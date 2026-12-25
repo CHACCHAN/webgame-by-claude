@@ -355,7 +355,7 @@ export function nearWall(look: WallLook) {
       // ---- the frame: round the opening, then its leaves, every other one a plane further in
       const n: N = max(how.y, 1).toVar(), pw: N = m1.sub(m0).div(n).toVar(), slides: N = step(1.5, n).mul(step(1e-3, row1.y)).toVar();
       // (the stairs of some blocks stand behind glass blocks, 19 cm square: one bay at the wall's end)
-      const blocks: N = full ? step(rnd(seed, 57), 0.17).mul(step(abs(col.sub(step(0.5, rnd(seed, 58)).mul(bays.sub(1)))), 0.5)).mul(step(2.5, bays)).mul(KINDS.element(front.toInt()).z).mul(float(1).sub(blur)).toVar() : float(0);
+      const blocks: N = full ? step(rnd(seed, 57), 0.11).mul(step(abs(col.sub(step(0.5, rnd(seed, 58)).mul(bays.sub(1)))), 0.5)).mul(step(2.5, bays)).mul(KINDS.element(front.toInt()).z).mul(float(1).sub(blur)).toVar() : float(0);
       const leaf0: N = clamp(floor(gx.sub(m0).div(pw)), 0, n.sub(1)).toVar(), inner: N = fract(leaf0.mul(0.5)).mul(2).mul(slides).toVar();
       const px2: N = gx.add(d.x.div(d.z).mul(inner.mul(0.032))).toVar(), py2: N = gy.add(d.y.div(d.z).mul(inner.mul(0.032))).toVar();
       const lx: N = px2.sub(m0).sub(leaf0.mul(pw)).toVar(), edgeX: N = min(lx, pw.sub(lx)).toVar(), fw: N = row1.y.toVar(), metalled: N = step(1e-3, fw).mul(float(1).sub(blocks)).toVar();
@@ -380,7 +380,8 @@ export function nearWall(look: WallLook) {
       const cw: N = mix(float(wide / 2), float(wide), office), lod: N = max(log2(max(pu.div(span).mul(cw), pv.div(h).mul(tall))).sub(0.3), 0).toVar();
       spot.assign(inCell(spot, lod, cw, float(tall)));
       const picture: N = shine((texture(pictures, vec2(at0.x.add(spot.x.div(across)), float(1).sub(at0.y).sub(float(1).sub(spot.y).div(rows)))) as N).level(lod).rgb).toVar();
-      const lampLight: N = level.mul(max(lamp, blocks)).mul(FACADE.room).toVar();
+      // (by day hardly any light comes out through glass blocks)
+      const lampLight: N = level.mul(max(lamp.mul(float(1).sub(blocks)), blocks.mul(FACADE.lit))).mul(FACADE.room).toVar();
       const seen: N = picture.mul(tint).mul(lampLight.mul(1.7).add(FACADE.sky.mul(0.12))).toVar();
       // the sky's light on what stands just behind the pane, and the lamps' from behind it
       const day: N = FACADE.sky.mul(0.3).add(FACADE.sun.mul(max(key.z, 0)).mul(0.1).mul(sunny)).toVar(), aside: N = abs(gx.sub(m0.add(m1).mul(0.5))).div(m1.sub(m0).mul(0.5)).toVar();
@@ -471,7 +472,7 @@ export function nearWall(look: WallLook) {
 export function farWall(set: WallSet) {
   const CL = cladTable(set), grime = set.at(SURFACES[SURFACES.length - 1]);
   return (q: WallIn, o: WallOut) => {
-    const { u, v, L, H, front, seed, pu, pv, d, ray, nor, dx, dy } = q, { albedo, rough, emit, metal, open, glass, mirror } = o;
+    const { u, v, L, H, front, seed, pu, pv, d, ray, nor, dx, dy } = q, { albedo, rough, emit, metal, slope, open, glass, mirror } = o;
     const { bays, clad: main, under, storeys, gap, age, tone, eaves, has } = unpack(q.face, q.grid);
     const ground: N = q.grid.x, storey: N = q.grid.y;
     const row0: N = TABLE.element(int4(front, 0)).toVar(), row1: N = TABLE.element(int4(front, 1)).toVar(), row2: N = TABLE.element(int4(front, 2)).toVar(), row3: N = TABLE.element(int4(front, 3)).toVar();
@@ -497,7 +498,7 @@ export function farWall(set: WallSet) {
     // (from afar a flat's windows end at its balcony's parapet)
     hole.z.assign(max(hole.z, has(HAS.balcony).mul(upper).mul(1.12)));
     const m0: N = hole.x, m1: N = hole.y, sill: N = hole.z, head: N = hole.w;
-    const has0: N = high.mul(roomy).toVar(), there: N = step(rnd(cell, row, 11), row3.w).mul(has0).toVar(), blur: N = smoothstep(0.35, 0.9, max(pu.div(bw), pv.div(h))).toVar();
+    const has0: N = high.mul(roomy).toVar(), throw0: N = rnd(cell, row, 11).toVar(), there: N = step(throw0, row3.w).mul(has0).toVar(), blur: N = smoothstep(0.35, 0.9, max(pu.div(bw), pv.div(h))).toVar();
     const share: N = mix(within(fx, pu, m0, m1).mul(within(fy, pv, sill, max(head, sill))).mul(there), m1.sub(m0).mul(head.sub(sill)).div(bw.mul(h)).mul(row3.w).mul(has0), blur).toVar();
     const office: N = step(2.5, row2.w).toVar(), { litShare, lamp, known, tint, level } = tenant(seed, col, bays, storeys, row, row2, office);
     const light: N = (ROOM.mean.element(known).xyz as N).mul(tint).toVar();
@@ -509,6 +510,8 @@ export function farWall(set: WallSet) {
     metal.assign(mix(metal, coat, pure)), rough.assign(mix(rough, 0.09, pure));
     emit.addAssign(shown.mul(pure).mul(float(1).sub(coat.mul(0.35))));
     glass.assign(pure);
+    // (each pane hangs a little askew: the sun flashes in some of them, it is no ball on the wall)
+    slope.assign(vec2(fract(throw0.mul(613.7)), fract(throw0.mul(97.1))).sub(0.5).mul(0.022).mul(pure).mul(float(1).sub(blur)));
     mirror.assign(meanOpposite(v, H, WIDE.element(gap.toInt()).x, ray, keyOn(nor).z.negate().max(0)).mul(pure));
     open.assign(float(1).sub(pure.mul(0.2)));
 

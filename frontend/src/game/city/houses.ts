@@ -186,13 +186,16 @@ export function lookOf(b: Building, seed: number, life: number, A: number): Look
   if (known) (front = known.front), (bay = known.bay);
   else if (high && front !== FRONT.curtain && front !== FRONT.hotel) b.use === USE.flats || b.use === USE.house ? ((front = FRONT.flats), (bay = Math.max(2.8, Math.min(3.6, bay)))) : ((front = d.pick([FRONT.office, FRONT.ribbon, FRONT.curtain])), (bay = front === FRONT.office ? d.pick([1.6, 2.2, 2.9]) : 1.6));
   if (high) (extra = Math.max(extra, 1.5)), (balcony = front === FRONT.flats);
-  const storey = Math.max(2.5, (H - extra) / n), ground = Math.min(H, storey + extra);
+  // (over the front of a shop of one storey there is room for its beam)
+  const storey = Math.max(2.5, (H - extra) / n), ground = n === 1 && trades(b) ? H - 0.42 : Math.min(H, storey + extra);
   const clad: Clad = known ? { clad: known.clad, colour: known.colour, under: CLAD.granite, tone: 9 + (own & 3) } : cladOf(front, b.use, n, own, high), r = hash(own, 208);
   // (towers are washed and new; a house of mortar has stood there since the sixties)
   const age = Math.min(7, Math.floor(8 * (tall ? 0.35 * r : front === FRONT.mortar ? 0.45 + 0.55 * r : front === FRONT.siding ? 0.05 + 0.7 * r : 0.12 + 0.85 * r)));
   return { front, storeys: n, storey: n > 1 ? (H - ground) / (n - 1) : storey, ground, colour: clad.colour, life, bay, seed: own, balcony, clad, age, high };
 }
 
+/** may have shops along the street */
+const trades = (b: Building) => b.use === USE.shop || b.use === USE.mixed || b.use === USE.office || b.use === USE.hotel;
 /** what one wall of it shows */
 function faceOf(l: Look, w: Wall, L: number, b: Building, corners = 0): Face {
   const seed = l.seed;
@@ -203,7 +206,8 @@ function faceOf(l: Look, w: Wall, L: number, b: Building, corners = 0): Face {
     // a gap one can hardly walk through: concrete with a few small windows (the long side of a high block has its windows whatever stands at its foot)
     if (front !== FRONT.siding && front !== FRONT.mortar && front !== FRONT.curtain) front = FRONT.blank;
   }
-  const shop = b.use === USE.shop || b.use === USE.mixed || (b.use === USE.office && l.life > 0.3) || (b.use === USE.hotel && l.life > 0.5);
+  // (a wall lower than a shop's door has windows)
+  const shop = l.ground > 2.5 && trades(b) && !(b.use === USE.office && l.life <= 0.3) && !(b.use === USE.hotel && l.life <= 0.5);
   if (street && w.street >= 1 && L > 2.2 && shop && front !== FRONT.blank) has |= hash(seed, 5) < 0.14 && l.life < 0.7 ? HAS.shutter : HAS.shop;
   else if (street && L > 6 && (b.use === USE.office || b.use === USE.hotel || b.use === USE.flats) && l.storeys > (front === FRONT.flats ? 2 : 3) && front !== FRONT.blank) has |= HAS.lobby;
   if (l.balcony && L > 5 && w.gap >= 3) has |= HAS.balcony;
@@ -261,7 +265,12 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   if (near) for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, f = new Plane(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero, Math.max(0.01, len[i]));
     planes.push(f);
-    if (!hasFront(b, l, b.walls[i], len[i], faces[i]) || tops[i] - zero < l.ground + 0.4) continue;
+    if (!hasFront(b, l, b.walls[i], len[i], faces[i])) continue;
+    // (where the wall is too low for a shop there are windows)
+    if (tops[i] - zero < l.ground + 0.4) {
+      faces[i] = { ...faces[i], has: (faces[i].has & ~(HAS.shop | HAS.shutter | HAS.lobby)) | HAS.home };
+      continue;
+    }
     shops[i] = true;
     streetFront(out, f, b, l, b.walls[i], faces[i], foot - zero, (x, z) => h.at(x * 100, z * 100) / 100 + 0.15);
     if (!out.taken?.(f)) frontSigns(out, f, l, b.walls[i], tops[i] - zero, A);
