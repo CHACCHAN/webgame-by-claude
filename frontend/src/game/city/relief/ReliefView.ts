@@ -348,7 +348,9 @@ function solid(at: N, [colour, surface]: THREE.Texture[]) {
   mat.roughnessNode = max(saturate(gloss.mul(float(1).sub(wet.mul(0.35))).add(old.mul(0.15))), mix(float(0.12), float(0.62), cut)) as never;
   mat.metalnessNode = metal.mul(0.9) as never;
   // (under a balcony's board or a gallery's ceiling there is less of the sky: the writer of the record worked it out)
-  mat.aoNode = citySky().mul(open).mul(kindV.z) as never;
+  // (bare metal in there mirrors the street it looks out on: a steel cap under a ceiling is no black hole)
+  const shut: N = open.mul(kindV.z).toVar();
+  mat.aoNode = citySky().mul(mix(shut, sqrt(shut), metal)) as never;
   mat.emissiveNode = own.mul(lit).mul(FACADE.sign as N).mul(FACADE.lit as N).mul(0.9).add(seen.mul(lampV).mul(open.mul(0.5).add(0.5))) as never;
   mat.normalNode = Fn(() => {
     // (its picture's own bumps: the picture's axes on the surface from how both change from pixel to pixel)
