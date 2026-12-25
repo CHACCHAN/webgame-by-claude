@@ -146,7 +146,9 @@ lying in the same mesh. So there is no second kind of asphalt, kerb or paint, an
   walls of a cut, a tunnel's walls and roof, abutments; each with its `stop`, from its foot to its top, so a vehicle under
   a deck does not meet the parapet on it.
 - Floor and ground, or two floors, meet on ONE straight line across the street (`cliffs.ts` `Joint`), with the same points
-  and heights on both sides. Two carriageways side by side end on the same line, each at its own height.
+  and heights on both sides. Two carriageways side by side end on the same line, each at its own height. The two meshes
+  need not have the same corners there: right under the line each hangs an upright strip (`structures.ts` `joint`), or one
+  sees the sky through a hairline.
 - Where the ground itself steps, its borders carry two heights (`Border.y`) and the ground's mesh makes the wall's face
   (`FACE`, `BANK`: concrete or laid stone, drawn by the ground's material); between two streets at different heights lies
   the top of a wall, a kind of its own (`KIND.wall`).
