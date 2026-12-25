@@ -389,11 +389,21 @@ export const probeShare = (rootOf: (object: THREE.Object3D) => THREE.Object3D | 
 
 /**
  * How far along `D` (world, unit) from `P` the thing is that the pictures show there: the ray is followed to the sphere
- * of the distance seen where it points, three times. `start`: a first guess (the ground, where the ray goes down).
+ * of the distance seen where it points, three times. `start`: a first guess (the ground, where the ray goes down); where the
+ * pictures show a thing just there, that is it. (Followed on from there all the same, a ray at a flat angle went further astray with every
+ * step: in the lower doors the edge of a road marking was torn into feathers.)
  */
 export function probeReach(P: N, D: N, start: N, lit = false): N {
   const t: N = float(start).toVar(), from: N = P.toVar(), way: N = D.toVar(), range: N = { start: 0, end: 3, name: 'again', type: 'int', condition: '<' };
-  Loop(range, () => t.assign(reachAgain(from, way, t, float(1), lit)));
+  Loop(range, () => {
+    const p: N = from.add(way.mul(t)).toVar(), c: N = middleOf(p.sub(middleOf(way))).toVar(), out: N = p.sub(c).toVar();
+    const r: N = float(1).div(max(seen(out, float(1), lit).a, 1 / 3000)).toVar();
+    If(out.length().sub(r).abs().lessThan(r.mul(0.04).add(0.03)), () => {
+      Break();
+    });
+    const q: N = from.sub(c).toVar(), b: N = dot(q, way).toVar();
+    t.assign(max(max(b.mul(b).sub(dot(q, q)).add(r.mul(r)), 0).sqrt().sub(b), 0.02));
+  });
   return t;
 }
 

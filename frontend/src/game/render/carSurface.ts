@@ -337,16 +337,17 @@ class SurroundingsNode extends TempNode {
             image.assign(mix(image, probeLight(P, normalize(dir.add(beads.xyz)), float(30), float(6.5), true).mul(DROP), beads.w));
           });
         });
-        return coat ? image.add(streaks).add(this.hung(P, dir, level)) : image;
+        return coat ? image.add(streaks).add(this.hung(P, dir, level, glass)) : image;
       }
       image = workedOut(dir);
-      return coat ? image.add(this.lampStreaks(level)).add(this.hung(positionWorld, dir, level)) : image;
+      return coat ? image.add(this.lampStreaks(level)).add(this.hung(positionWorld, dir, level, glass)) : image;
     })();
   }
 
-  /** the strips of light over a vehicle that is shown (`softbox.ts`) */
-  private hung(P: N, D: N, rough: N): N {
-    return softboxes(P, D, lengthAxis, dot(groundPlane.xyz, P).add(groundPlane.w), (rough as N).mul(rough).mul(2));
+  /** the strips of light over a vehicle that is shown (`softbox.ts`); fainter in a pane: whole, one of them made a side window a white sheet */
+  private hung(P: N, D: N, rough: N, glass: boolean): N {
+    const strips: N = softboxes(P, D, lengthAxis, dot(groundPlane.xyz, P).add(groundPlane.w), (rough as N).mul(rough).mul(2));
+    return glass ? strips.mul(0.3) : strips;
   }
 
   /** how far from `P` along `D` (world) the probe's pictures show something (m) */

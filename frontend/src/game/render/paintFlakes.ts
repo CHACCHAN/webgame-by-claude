@@ -28,7 +28,7 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 export const flakes = {
   /** the smallest cell (m), and the widest that still shows a flake's whole tilt */
   finest: 0.0006,
-  single: 0.0005,
+  single: 0.0003,
   /** a flake's own lobe (α) */
   alpha: 0.05,
   /** 1 = as described, 0 = none (for a pair of pictures) */
