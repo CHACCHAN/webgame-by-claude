@@ -150,7 +150,9 @@ def door(L):
     low = S.where(lambda v: S.ledge_of(v, z), lambda v: S.floor_of(v, z), S.blade_y(z) + 0.020, 0 * z + 0.620)
     line = lambda z, y: K.side_line(np.stack([z, y], 1), B, smooth=False)
     k = S.floor_of(low, z) > 0.0030
-    return pk.panel(S.DOOR, B, loop, creases=[[line(crease, y)], [line(foot - 0.002, y)], [line(z[k], low[k])]])
+    rim = S.where(lambda v: S.ledge_of(v, z), lambda v: 0 * v, S.blade_y(z) + 0.010, S.blade_y(z) + 0.120)      # where the ledge begins, under the light the sharpest edge of all
+    m = (S.floor_of(rim, z) > 0.0040) & (z < 0.712 + 0.458 * (0.492 - rim) - 0.004)
+    return pk.panel(S.DOOR, B, loop, creases=[[line(crease, y)], [line(foot - 0.002, y)], [line(z[k], low[k])], [line(z[m], rim[m] - 0.0006)]])
 
 
 def corner(L):

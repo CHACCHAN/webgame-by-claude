@@ -85,6 +85,8 @@ export function lined(out: Solids, r: Rim, from: number, to: number, roof: Roof,
 const FACE = paint('#b2aea3', STUFF.concrete), SLAB = paint('#96938a', STUFF.concrete);
 /** the breadth of a portal's outer pillars, how far its face stands before the walls, how high it goes up over the ceiling (m) */
 const PIER = 0.6, PROUD = 0.35, HEAD = 0.95;
+/** … what goes on behind an outer pillar, along the opening's edge: how thick, how far in (m) */
+const BACK = 0.3, REACH = 3.4;
 
 /** Draws the portals whose middle lies in this tile. */
 export function addPortals(o: { solids: Solids; low: Solids; stops: number[] }, fronts: readonly Front[], roof: Roof, far = false) {
@@ -102,9 +104,11 @@ export function addPortals(o: { solids: Solids; low: Solids; stops: number[] }, 
     const roads = open.map(({ up }) => y + up), lid = open.map(({ from, to }, i) => (deep > 0 ? roads[i] + CLEAR : Math.min(...[0.15, 0.5, 0.85].map((t) => roof(...at(from + (to - from) * t, 0.8), roads[i]))))), n = open.length;
     open.forEach(({ from, to }, i) => {
       box(from - 0.02, to + 0.02, -PROUD, 0.15, lid[i] - 0.12, lid[i] + HEAD, FACE, 0b111100);
-      if (deep > 0) box(from - (i ? (from - open[i - 1].to) / 2 : PIER), to + (i + 1 < n ? (open[i + 1].from - to) / 2 : PIER), 0.15, deep + 0.3, lid[i], lid[i] + 0.4, SLAB, 0b010000);
+      if (deep > 0) box(from - (i ? (from - open[i - 1].to) / 2 : PIER), to + (i + 1 < n ? (open[i + 1].from - to) / 2 : PIER), 0.15, deep + 0.9, lid[i], lid[i] + 0.4, SLAB, 0b010000);
     });
     stand(open[0].from - PIER, open[0].from, 0.15, roads[0] - 0.5, lid[0] + HEAD + 0.05), stand(open[n - 1].to, open[n - 1].to + PIER, 0.15, roads[n - 1] - 0.5, lid[n - 1] + HEAD + 0.05);
+    // (behind them the tunnel's own walls begin where its floor does, up to a step further in: without this one looks past them into the sky)
+    if (!far) for (const [i, u0, u1] of [[0, open[0].from - BACK, open[0].from], [n - 1, open[n - 1].to, open[n - 1].to + BACK]]) box(u0, u1, 0.15, Math.max(REACH, deep), roads[i] - 0.5, lid[i] + 0.1, FACE, 0b001111);
     for (let i = 0; i + 1 < n; i++) {
       // the pillar between two openings, with the black and yellow board that says one goes past it
       const m = (open[i].to + open[i + 1].from) / 2, w = Math.max(0.25, (open[i + 1].from - open[i].to) / 2), foot = Math.max(roads[i], roads[i + 1]);

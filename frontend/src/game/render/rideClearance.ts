@@ -19,6 +19,9 @@ const NEXT_ARCH: typeof ARCH = {
   hayate: [0.034, 0.068],
   raijin: [0.042, 0.031],
   u9: [0.034, 0.060],
+  shiden: [0.045, 0.056],
+  su7: [0.034, 0.035],
+  cybertruck: [0.074, 0.125], // under its black flares
 };
 
 // Round the first contact over 6 mm. The slope grows from 0 to 1.
@@ -53,7 +56,7 @@ export function poseShell(rig: CarRig, id: CarId, p: RidePose, steer: number) {
   // Allow for contact away from the hub plane at extreme pitch.
   const margin = 0.42 * Math.max(0, Math.abs(p.pitch) - 0.01);
   let front = arch[0] - margin;
-  if (id === 'shiden') front += 0.023 * (1 - smoothstep(0.06, 0.29, Math.abs(steer) + 5 * Math.abs(p.roll)));
+  if (id === 'shiden' && !rig.root.userData.remodelled) front += 0.023 * (1 - smoothstep(0.06, 0.29, Math.abs(steer) + 5 * Math.abs(p.roll)));
   if (id === 'hayate' && arch === ARCH.hayate) front += 0.055 * (1 - smoothstep(0.08, 0.43, Math.abs(steer) + 8 * Math.abs(p.roll)));
   // The S15's leading and trailing edges have different clearances.
   const left = stop(p.travel[0] + pitch - roll - front - (id === 's15' ? 0.003 * smoothstep(0.22, -0.05, steer) : 0));

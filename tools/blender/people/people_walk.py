@@ -1,0 +1,516 @@
+"""
+How the people move. Every clip is worked out here from numbers: the joint angles of normal gait over a stride as the
+textbooks print them (hip, knee and ankle in the sagittal plane, the foot's angle to the ground, the pelvis' and the
+trunk's small turns: D. A. Winter, The Biomechanics and Motor Control of Human Gait; J. Perry, Gait Analysis), then the
+standing foot is held to the ground: heel, sole and ball each stay where they touched while the body passes over them,
+the leg is bent to fit (two links), and what that changed runs out over the swing. So whoever is moved by one stride's
+length per cycle never slides. Nothing is recorded from anybody.
+
+A clip is a matrix per bone and frame that takes the body as it was modelled (`people_body.JOINTS`) to its pose, in the
+figure's own frame: standing at the origin, looking along z. The arms' and the head's matrices are relative to the
+chest, so that any arm goes with any gait. No bpy here: `python3 people_walk.py` draws a check.
+"""
+import math
+
+import numpy as np
+
+FRAMES = 32
+#: bones moved in the figure's frame; those of an arm and of the head, relative to the chest
+BODY = ['pelvis', 'spine', 'chest', 'thigh_l', 'shin_l', 'foot_l', 'toe_l', 'thigh_r', 'shin_r', 'foot_r', 'toe_r'] + [f'skirt_{i}' for i in range(8)] + [f'long_{i}' for i in range(8)]
+ARM = ['upper', 'fore', 'hand', 'hang']
+HEAD = ['neck', 'head']
+
+#: m the head stands higher over the shoulders than it was modelled (the clothes were draped on shoulders a little high)
+RISE = .015
+
+T = np.linspace(0, 1, 21)
+#: per 5 % of a stride from heel contact: the thigh to the vertical (ahead +), the knee's bend, the foot to the ground (toes up +)
+NORM = {
+    'thigh': [23, 22, 19, 15, 10, 5.5, 1, -4, -9, -14, -18, -19.5, -14, -4, 7, 16, 22, 25, 26, 25, 23],
+    'knee': [5, 11, 16.5, 18.5, 17, 14, 10.5, 7.5, 6, 6.5, 10, 19, 34, 50, 61, 62, 53, 37, 19, 6, 5],
+    'foot': [20, 9, 0, 0, 0, 0, 0, 0, -2, -6.5, -14.5, -30, -51, -62, -58, -43, -24, -6, 9, 18, 20],
+}
+
+
+def periodic(y):
+    """a smooth periodic curve through 20 (21) even points"""
+    y = np.asarray(y, float)[:20]
+    c = np.fft.rfft(y) / 20
+    c[9:] = 0
+
+    def f(p):
+        p = np.asarray(p, float)
+        out = np.full(p.shape, c[0].real)
+        for k in range(1, 9):
+            out = out + 2 * (c[k].real * np.cos(2 * np.pi * k * p) - c[k].imag * np.sin(2 * np.pi * k * p))
+        return out
+    return f
+
+
+def rx(a):
+    """a turn about x: looking along z, + lets the top fall ahead (z)"""
+    c, s = np.cos(a), np.sin(a)
+    m = np.zeros(np.shape(a) + (3, 3))
+    m[..., 0, 0] = 1
+    m[..., 1, 1], m[..., 1, 2], m[..., 2, 1], m[..., 2, 2] = c, -s, s, c
+    return m
+
+
+def ry(a):
+    """a turn about y: + to the left"""
+    c, s = np.cos(a), np.sin(a)
+    m = np.zeros(np.shape(a) + (3, 3))
+    m[..., 1, 1] = 1
+    m[..., 0, 0], m[..., 0, 2], m[..., 2, 0], m[..., 2, 2] = c, s, -s, c
+    return m
+
+
+def rz(a):
+    """a turn about z: + lifts the left side"""
+    c, s = np.cos(a), np.sin(a)
+    m = np.zeros(np.shape(a) + (3, 3))
+    m[..., 2, 2] = 1
+    m[..., 0, 0], m[..., 0, 1], m[..., 1, 0], m[..., 1, 1] = c, -s, s, c
+    return m
+
+
+def smooth(a, b, x):
+    t = np.clip((np.asarray(x, float) - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def unit(v):
+    return v / np.maximum(np.linalg.norm(v, axis=-1), 1e-9)[..., None]
+
+
+def ik(a, t, l1, l2, pole):
+    """the joint between two links from a to t, bent towards `pole`; the reach ends a hair before the leg is straight"""
+    d = t - a
+    L = np.clip(np.linalg.norm(d, axis=-1), abs(l1 - l2) + 1e-3, (l1 + l2) * .9995)
+    u = unit(d)
+    x = (l1 * l1 - l2 * l2 + L * L) / (2 * L)
+    h = np.sqrt(np.maximum(l1 * l1 - x * x, 0))
+    p = unit(pole - u * np.sum(pole * u, -1)[..., None])
+    return a + u * x[..., None] + p * h[..., None], a + u * L[..., None]
+
+
+def frame(down, ahead):
+    """a turned set of axes whose −y runs along `down` and whose z looks to `ahead`"""
+    y = -unit(down)
+    x = unit(np.cross(y, ahead))
+    return np.stack([x, y, np.cross(x, y)], -1)
+
+
+def place(R, at, bind_R, bind_at):
+    """the matrix (…, 3, 4) that takes a bone from how it was modelled to how it is"""
+    M = R @ np.swapaxes(np.broadcast_to(bind_R, R.shape), -1, -2)
+    return np.concatenate([M, (at - np.einsum('...ij,j->...i', M, bind_at))[..., None]], -1)
+
+
+# how far from the body's axis the skirts hang when nobody pushes them (m; measured on the draped ones, the nearest of
+# each set), by height over the ground, for the bearings 0, 45, 90, 135 and 180 degrees from straight ahead; the first set
+# is hinged for skirts that end over or at the knee, the second for those that end below it
+HANG = {
+    .48: ((.45, .55, .65, .75, .85), ((.071, .078, .085, .089, .088), (.092, .108, .114, .113, .110), (.160, .148, .162, .170, .166), (.154, .144, .155, .160, .160), (.112, .117, .118, .127, .130))),
+    .21: ((.25, .35, .45, .55, .65, .75, .85), ((.055, .066, .071, .078, .083, .092, .096), (.078, .085, .092, .105, .110, .117, .114), (.148, .160, .166, .168, .170, .174, .169), (.137, .146, .154, .151, .169, .173, .162), (.111, .121, .112, .120, .128, .138, .132))),
+}
+
+
+class Figure:
+    def __init__(self, joints, sole=.022):
+        self.j = {k: np.asarray(v, float) for k, v in joints.items()}
+        self.sole = sole
+        j = self.j
+        self.thigh = float(np.linalg.norm(j['knee'] - j['hip']))
+        self.shin = float(np.linalg.norm(j['ankle'] - j['knee']))
+        self.upper = float(np.linalg.norm(j['elbow'] - j['shoulder']))
+        self.fore = float(np.linalg.norm(j['wrist'] - j['elbow']))
+        # from the ankle to where the shoe touches the ground: heel, ball, toe
+        self.heel = np.array([0, -j['ankle'][1], j['heel'][2] - j['ankle'][2] - .004])
+        self.ball = np.array([0, -j['ankle'][1], j['ball'][2] - j['ankle'][2]])
+        self.tip = np.array([0, -j['ankle'][1], j['toe'][2] - j['ankle'][2] + .004])
+        # where the left hand holds a handle
+        d = unit(j['hand'] - j['wrist'])
+        ahead = unit(np.array([0, 0, 1.0]) - d * d[2])
+        out = np.cross(ahead, d)
+        self.grip = j['wrist'] + (1.0 if j['top'][1] > 1.65 else .905) * (d * .100 - out * np.sign(out[0]) * .020)
+
+    # ---- a leg's bones from hip, ankle and the foot's own turn
+
+    def leg(self, side, hip, ankle, foot, toe, pole):
+        j, s = self.j, np.array([side, 1, 1])
+        knee, ankle = ik(hip, ankle, self.thigh, self.shin, pole)
+        out = {}
+        for name, a, b in (('thigh', hip, knee), ('shin', knee, ankle)):
+            A, C = j['hip' if name == 'thigh' else 'knee'] * s, j['knee' if name == 'thigh' else 'ankle'] * s
+            out[name] = place(frame(b - a, pole), a, frame(C - A, np.array([0, 0, 1.0])), A)
+        out['foot'] = place(foot, ankle, np.eye(3), j['ankle'] * s)
+        ball = ankle + np.einsum('...ij,j->...i', foot, (j['ball'] - j['ankle']) * s)
+        out['toe'] = place(toe, ball, np.eye(3), j['ball'] * s)
+        out['knee_at'], out['ankle_at'] = knee, ankle
+        out['bend'] = np.degrees(np.pi - np.arccos(np.clip(np.sum(unit(hip - knee) * unit(ankle - knee), -1), -1, 1)))
+        return out
+
+    def upright(self, pelvis_at, pelvis_R, spine_R, chest_R):
+        """pelvis, spine and chest as a chain"""
+        j = self.j
+        P = place(pelvis_R, pelvis_at, np.eye(3), j['pelvis'])
+        at = pelvis_at + np.einsum('...ij,j->...i', pelvis_R, j['spine'] - j['pelvis'])
+        S = place(spine_R, at, np.eye(3), j['spine'])
+        at = at + np.einsum('...ij,j->...i', spine_R, j['chest'] - j['spine'])
+        return P, S, place(chest_R, at, np.eye(3), j['chest'])
+
+    def skirt(self, P, legs, frames, loose=1.0, hem=.48):
+        """
+        Eight hinges round the waist, each with its panel of cloth down to `hem` m over the ground: a leg that comes nearer
+        pushes the panel out at once (it never goes through), and it falls back a moment later.
+        """
+        j, out = self.j, []
+        waist = j['spine'][1] - .03
+        heights, hang = HANG[hem]
+        for i in range(8):
+            a = i * math.pi / 4
+            n, t = np.array([math.sin(a), 0, math.cos(a)]), np.array([math.cos(a), 0, -math.sin(a)])
+            hinge = np.array([0, waist, 0]) + n * (.145, 0, .10)
+            d0 = float(n @ (hinge * (1, 0, 1)))
+            # how the cloth hangs at rest
+            still = np.array(hang[min(i, 8 - i)])
+            need = np.zeros(frames)
+            for side, L in ((1, legs[0]), (-1, legs[1])):
+                hip = np.einsum('...ij,j->...i', P[..., :3], j['hip'] * (side, 1, 1)) + P[..., 3]
+                for s in np.linspace(.3, 1.95, 12):
+                    r = np.interp(s, [.3, .65, 1, 1.35, 1.7, 2], [.088, .076, .062, .062, .050, .040])
+                    p = hip * (1 - s) + L['knee_at'] * s if s <= 1 else L['knee_at'] * (2 - s) + L['ankle_at'] * (s - 1)
+                    b = np.einsum('...ji,...j->...i', P[..., :3], p - P[..., 3])
+                    drop = np.maximum(waist - b[..., 1], .05)
+                    # (what is below the hem touches nothing)
+                    firm = smooth(hem - .05, hem + .03, b[..., 1])
+                    side_ = np.maximum(.09, .42 * (b @ n))
+                    near = 1 - smooth(0, .11, np.abs(b @ t) - side_)
+                    rest = np.arctan((np.interp(b[..., 1], heights, still) - d0) / drop)
+                    # (a long one lies on the calf in a fold, not in a line)
+                    fold = .03 * (hem < .3) * (1 - smooth(.35, .5, b[..., 1]))
+                    need = np.maximum(need, near * firm * (np.arctan((b @ n + r + .012 + fold - d0) / drop) - rest))
+            need = loose * np.clip(need, 0, 1.0)
+            # (out at once, back with the cloth's own weight; over a few strides so that the round closes)
+            y, k, track = need[0], 1 - math.exp(-1 / (.09 * frames)), []
+            for q in range(4 * frames):
+                y = max(need[q % frames], y + k * (need[q % frames] - y))
+                track.append(y)
+            turn = np.array(track[-frames:])
+            c, s = np.cos(turn), np.sin(turn)
+            axis = np.array([n[2], 0, -n[0]])
+            # a turn about the level line through the waist, square to n, that lifts the hem outwards
+            K_ = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
+            R = np.eye(3) + s[:, None, None] * (-K_) + (1 - c)[:, None, None] * (K_ @ K_)
+            local = np.concatenate([R, (hinge - np.einsum('...ij,j->...i', R, hinge))[..., None]], -1)
+            out.append(np.concatenate([P[..., :3] @ local[..., :3], (np.einsum('...ij,...j->...i', P[..., :3], local[..., 3]) + P[..., 3])[..., None]], -1))
+        return out
+
+    # ---- walking
+
+    def walk(self, stride, stance=.62, width=.085, drop=None, bob=.021, sway=.018, lean=2.5, turn=4.5, side=4.0, trunk=4.5, stoop=0.0, bent=0.0, knees=1.0, clear=.012):
+        """a stride of `stride` metres in FRAMES frames; the left heel touches down at 0"""
+        j, n = self.j, FRAMES
+        p = np.arange(n) / n
+        thigh, knee, foot = (periodic(NORM[k]) for k in ('thigh', 'knee', 'foot'))
+        k = stride / 1.40 / (self.thigh + self.shin) * .807
+        reach = self.thigh + self.shin
+        # the pelvis: lowest just after both feet are down, over the standing leg between; it turns, tips and leans
+        up = [bob, .29, 0.0, 0.0]
+
+        def pelvis(q, d):
+            y = j['pelvis'][1] - d + up[0] * np.cos(4 * np.pi * (q - up[1])) + up[2] * np.cos(8 * np.pi * q) + up[3] * np.sin(8 * np.pi * q)
+            return np.stack([sway * np.cos(2 * np.pi * (q - .29)), y, j['pelvis'][2] + .006 * np.cos(4 * np.pi * (q - .06))], -1)
+
+        def tilt(q):
+            return ry(np.radians(-turn) * np.cos(2 * np.pi * (q - .02))) @ rz(np.radians(side) * np.cos(2 * np.pi * (q - .14))) @ rx(np.radians(lean * .3 + bent * .5) * np.ones_like(q))
+
+        def pitch(q):
+            a = foot(q)
+            # (flat while it stands flat)
+            flat = smooth(.055, .085, q % 1) * (1 - smooth(.33, .42, q % 1))
+            return np.radians(a * (1 - flat)) * np.where(np.abs(a) > 0, 1, 1)
+
+        ts, toe_out = stance, np.radians(6)
+        # (how far ahead of the hip the heel touches down: found below)
+        zero = [.2 * stride]
+
+        def stand(q):
+            """where the ankle must be while the foot stands: its contact goes back evenly with the ground"""
+            a = pitch(q)
+            R = rx(-a)
+            z0 = zero[0] - self.heel[2]
+            heel = np.stack([0 * q, 0 * q, z0 + self.heel[2] - stride * q], -1)
+            by_heel = heel - np.einsum('...ij,j->...i', R, self.heel)
+            tp = np.radians(-24) * smooth(.54, ts, q)
+            tip = np.stack([0 * q, 0 * q, z0 + self.tip[2] - stride * q], -1)
+            ball = tip - np.einsum('...ij,j->...i', rx(-tp), self.tip - self.ball)
+            by_ball = ball - np.einsum('...ij,j->...i', R, self.ball)
+            w = smooth(.14, .30, q)[..., None]
+            return by_heel * (1 - w) + by_ball * w, tp
+
+        def swing_free(q, d):
+            """the ankle by the textbook's angles alone, hung from the hip"""
+            a, b = np.radians(thigh(q) * k ** .9), np.radians(knee(q) * knees)
+            hip = pelvis(q, d)[..., 1:] + np.array([j['hip'][1] - j['pelvis'][1], j['hip'][2] - j['pelvis'][2]])
+            y = hip[..., 0] - self.thigh * np.cos(a) - self.shin * np.cos(a - b)
+            z = hip[..., 1] + self.thigh * np.sin(a) + self.shin * np.sin(a - b)
+            return np.stack([0 * q, y, z], -1)
+
+        def ankle(q, d):
+            q = q % 1
+            on, tp = stand(np.minimum(q, ts))
+            free = swing_free(q, d)
+            # what the ground asked for beyond the textbook runs out from toe-off to the next heel contact
+            off = stand(np.array([ts]))[0][0] - swing_free(np.array([ts]), d)[0]
+            to = stand(np.array([0.0]))[0][0] - swing_free(np.array([1.0]), d)[0]
+            t = np.clip((q - ts) / (1 - ts), 0, 1)
+            w = (t * t * (3 - 2 * t))[..., None]
+            air = free + off * (1 - w) + to * w
+            # toes, ball and heel clear the ground
+            R = rx(-pitch(q))
+            sole = np.min([np.einsum('...ij,j->...i', R, u)[..., 1] for u in (self.tip, self.ball, self.heel)], axis=0)
+            need = clear * np.sin(np.pi * np.clip(t, 0, 1))
+            air[..., 1] += np.maximum(need - air[..., 1] - sole, 0) * smooth(0, .15, t) * (1 - smooth(.93, 1, t))
+            standing = (q <= ts)[..., None]
+            return np.where(standing, on, air), np.where(q <= ts, tp, np.radians(-24) * (1 - smooth(ts, ts + .10, q)))
+
+        # How high the pelvis rides, how it rises and sinks, and how far ahead the heel comes down: so that the knee of the
+        # standing leg bends as the textbook's does, with the foot where it must be.
+        q = np.linspace(0, ts, 40)
+        want, at0 = knee(q) * knees, np.stack([np.full_like(q, width / 2), 0 * q, 0 * q], -1)
+
+        def off(v):
+            zero[0], up[:] = v[0] * stride, [v[2], v[3], v[4], v[5]]
+            a, _ = stand(q)
+            P, R = pelvis(q, v[1]), tilt(q)
+            hip = P + np.einsum('...ij,j->...i', R, j['hip'] - j['pelvis'])
+            L = np.linalg.norm(a + at0 - hip, axis=-1)
+            bend = np.degrees(np.arccos(np.clip((L ** 2 - self.thigh ** 2 - self.shin ** 2) / (2 * self.thigh * self.shin), -1, 1)))
+            stiff = ((v[2] - bob) / .004) ** 2 + ((v[3] - .29) / .02) ** 2 + (v[4] / .003) ** 2 + (v[5] / .003) ** 2 + ((v[0] - .2) / .03) ** 2
+            return float(np.mean((bend - want) ** 2)) + 1.5 * stiff + 3e4 * max(0, L.max() / reach - .9985)
+        dice, best = np.random.default_rng(7), np.array([.2, .03, bob, .29, 0, 0])
+        low, size = off(best), np.array([.02, .012, .004, .02, .003, .003])
+        for i in range(3000):
+            v = best + dice.normal(size=6) * size * (.05 + .95 * (1 - i / 3000)) * (dice.random(6) < .5)
+            m = off(v)
+            if m < low:
+                best, low = v, m
+        off(best)
+        drop, self.share, self.miss, self.up = best[1], best[0], math.sqrt(low), [round(float(u), 4) for u in up]
+        self.drop = drop
+
+        P, R = pelvis(p, drop), tilt(p)
+        legs = []
+        for s, q in ((1, p), (-1, (p + .5) % 1)):
+            a, tp = ankle(q, drop)
+            at = a + np.stack([np.full(n, s * width / 2), 0 * p, 0 * p], -1)
+            hip = P + np.einsum('...ij,j->...i', R, (j['hip'] * (s, 1, 1)) - j['pelvis'])
+            yaw = ry(np.full(n, s * toe_out))
+            F = yaw @ rx(-pitch(q))
+            legs.append(self.leg(s, hip, at, F, yaw @ rx(-np.where(q <= ts, tp, np.maximum(tp, pitch(q)) * 0 + tp * 1.0 + pitch(q) * (1 - smooth(ts - .02, ts + .001, q) * 0) * smooth(ts, ts + .10, q))), unit(np.stack([np.full(n, s * .10), 0 * p, np.ones(n)], -1))))
+        lean_, st = np.radians(lean), np.radians(stoop)
+        chest = ry(np.radians(trunk) * np.cos(2 * np.pi * (p - .02))) @ rz(np.radians(-side * .35) * np.cos(2 * np.pi * (p - .14))) @ rx(np.full(n, lean_ + st + np.radians(bent)))
+        spine = ry(np.radians(-turn * .3) * np.cos(2 * np.pi * (p - .02))) @ rz(np.radians(side * .25) * np.cos(2 * np.pi * (p - .14))) @ rx(np.full(n, lean_ * .7 + st * .4 + np.radians(bent) * .8))
+        U = self.upright(P, R, spine, chest)
+        return U, legs, chest
+
+    def run(self, stride, stance=.36, bob=.040, lean=8):
+        """a short trot: both feet off the ground between two steps"""
+        j, n = self.j, FRAMES
+        p = np.arange(n) / n
+        zero, drop = .16 * stride, .058
+        P = np.stack([.010 * np.cos(2 * np.pi * (p - .18)), j['pelvis'][1] - drop - bob * np.cos(4 * np.pi * (p - .16)), np.full(n, j['pelvis'][2])], -1)
+        R = ry(np.radians(-7) * np.cos(2 * np.pi * (p - .02))) @ rz(np.radians(4) * np.cos(2 * np.pi * (p - .16))) @ rx(np.full(n, np.radians(lean * .6)))
+        legs = []
+        A = -self.j['ankle'][1]
+        for s, q in ((1, p), (-1, (p + .5) % 1)):
+            t = np.clip((q - stance) / (1 - stance), 0, 1)
+            pitch = np.interp(q, [0, .08, .16, .24, .36, .46, .60, .76, .90, 1.0], [6, 0, 0, -10, -46, -78, -82, -40, 0, 6])
+            a = np.radians(pitch)
+            F = rx(-a)
+            ground = np.stack([0 * q, 0 * q, zero + self.ball[2] - stride * np.minimum(q, stance)], -1)
+            on = ground - np.einsum('...ij,j->...i', F, self.ball)
+            e0 = np.array([0, 0, zero + self.ball[2] - stride * stance]) - (rx(-np.radians(np.array([-46.])))[0] @ self.ball)
+            e1 = np.array([0, 0, zero + self.ball[2]]) - (rx(-np.radians(np.array([6.])))[0] @ self.ball)
+            w = t * t * (3 - 2 * t)
+            air = e0 * (1 - w)[..., None] + e1 * w[..., None]
+            air[..., 1] += .30 * np.sin(np.pi * t) ** 1.0 * (1 - .55 * t)
+            air[..., 2] += -.07 * np.sin(np.pi * np.clip(t * 1.7, 0, 1)) + .10 * np.sin(np.pi * np.clip((t - .45) / .55, 0, 1))
+            at = np.where((q <= stance)[..., None], on, air) + np.stack([np.full(n, s * .03), 0 * p, 0 * p], -1)
+            hip = P + np.einsum('...ij,j->...i', R, (j['hip'] * (s, 1, 1)) - j['pelvis'])
+            legs.append(self.leg(s, hip, at, F, rx(-np.where(q < stance, 0 * a, a * smooth(stance, stance + .1, q))), np.stack([0 * p + s * .05, 0 * p, np.ones(n)], -1)))
+        chest = ry(np.radians(9) * np.cos(2 * np.pi * (p - .02))) @ rx(np.full(n, np.radians(lean)))
+        spine = rx(np.full(n, np.radians(lean * .8)))
+        return self.upright(P, R, spine, chest), legs, chest
+
+    # ---- standing
+
+    def stand(self, shift=.0, hip_drop=0.0, feet=((.10, .02), (.10, -.03)), out=(9, 11), lean=0.0, sway=.006, twist=0.0, stoop=0.0, bent=0.0, two=False):
+        """
+        Standing over FRAMES frames (some eight seconds): the weight goes from one leg to the other and back (`shift` m),
+        the free side's hip sinks and its knee gives; `feet`: how far out and ahead each foot stands.
+        """
+        j, n = self.j, FRAMES
+        p = np.arange(n) / n
+        # (it stays on a leg for a while: a flattened wave)
+        w = np.tanh(2.2 * np.sin(2 * np.pi * p)) / np.tanh(2.2)
+        x = shift * w + sway * np.sin(2 * np.pi * (2 * p + .13))
+        reach = self.thigh + self.shin
+        P = np.stack([x, np.full(n, j['pelvis'][1] - .004), j['pelvis'][2] + .5 * sway * np.cos(2 * np.pi * (p + .3))], -1)
+        R = ry(np.radians(twist) * np.sin(2 * np.pi * (p + .1))) @ rz(np.radians(hip_drop) * w) @ rx(np.full(n, np.radians(bent * .5)))
+        legs = []
+        # as high as the straighter leg lets it
+        for turn in range(3):
+            over = np.full(n, -1.0)
+            for s, (fx, fz) in ((1, feet[0]), (-1, feet[1])):
+                hip = P + np.einsum('...ij,j->...i', R, (j['hip'] * (s, 1, 1)) - j['pelvis'])
+                at = np.array([s * fx, j['ankle'][1], j['ankle'][2] + fz])
+                flat = np.linalg.norm((at - hip)[..., [0, 2]], axis=-1)
+                over = np.maximum(over, (hip[..., 1] - at[1]) - np.sqrt((reach * .9975) ** 2 - flat ** 2))
+            P[..., 1] -= over
+        for s, (fx, fz), o in ((1, feet[0], out[0]), (-1, feet[1], out[1])):
+            hip = P + np.einsum('...ij,j->...i', R, (j['hip'] * (s, 1, 1)) - j['pelvis'])
+            at = np.broadcast_to(np.array([s * fx, j['ankle'][1], j['ankle'][2] + fz]), (n, 3))
+            F = ry(np.full(n, np.radians(s * o)))
+            legs.append(self.leg(s, hip, at, F, F, np.broadcast_to(unit(np.array([s * math.sin(math.radians(o)), 0, 1])), (n, 3))))
+        chest = ry(np.radians(-twist * 1.4) * np.sin(2 * np.pi * (p + .16))) @ rz(np.radians(-hip_drop * .55) * w) @ rx(np.full(n, np.radians(lean + stoop + bent)))
+        spine = rz(np.radians(-hip_drop * .2) * w) @ rx(np.full(n, np.radians(lean * .5 + stoop * .4 + bent * .8)))
+        return self.upright(P, R, spine, chest), legs, chest
+
+    # ---- arms, relative to the chest as it was modelled
+
+    def arm(self, side, flex, out, bend, inward=0.0, hand=0.0, roll=0.0, swing=0.0):
+        """
+        flex: the upper arm ahead of the body; out: away from it; bend: the elbow; inward: how far the forearm is turned
+        across the body; hand: the wrist's bend to the palm; roll: the hand turned about the forearm (thumb up +). Degrees,
+        each a number or one per frame. The last bone hangs from the grip and stays upright (what is carried); swing: how
+        far it lags behind.
+        """
+        j, n, s = self.j, FRAMES, np.array([side, 1, 1])
+        flex, out, bend, inward, hand, roll, swing = (np.radians(np.broadcast_to(np.asarray(v, float), (n,))) for v in (flex, out, bend, inward, hand, roll, swing))
+        S = j['shoulder'] * s
+        U = np.stack([side * np.sin(out), -np.cos(out) * np.cos(flex), np.cos(out) * np.sin(flex)], -1)
+        # the way the elbow opens: ahead, turned inwards
+        ahead = np.stack([-side * np.sin(inward), 0 * flex, np.cos(inward)], -1)
+        ahead = unit(ahead - U * np.sum(ahead * U, -1)[..., None])
+        V = U * np.cos(bend)[..., None] + ahead * np.sin(bend)[..., None]
+        E = S + U * self.upper
+        W = E + V * self.fore
+        bs, be, bw = j['shoulder'] * s, j['elbow'] * s, j['wrist'] * s
+        z = np.array([0, 0, 1.0])
+        up = place(frame(U, ahead), S, frame(be - bs, z), bs)
+        # (the forearm's own front: a little further round as the elbow bends)
+        fa = unit(ahead * np.cos(bend)[..., None] - U * np.sin(bend)[..., None])
+        side_ = np.cross(fa, V)
+        ra = fa * np.cos(roll)[..., None] + side * side_ * np.sin(roll)[..., None]
+        fo = place(frame(V, fa * np.cos(roll * .5)[..., None] + side * side_ * np.sin(roll * .5)[..., None]), E, frame(bw - be, z), be)
+        H = frame(V, ra)
+        bend_hand = rz(-side * hand)
+        ha = place(H @ bend_hand, W, frame(j['hand'] * s - bw, z), bw)
+        G = self.grip * s
+        ho = place(rx(swing), np.einsum('...ij,j->...i', ha[..., :3], G) + ha[..., 3], np.eye(3), G)
+        return np.stack([up, fo, ha, ho])
+
+
+def clips(joints, sex):
+    """
+    Everything one body can do. Returns {'body': [(name, stride m or 0, speed m/s, array bones × frames × 3 × 4)], 'arm_l', 'arm_r', 'head': the same}.
+    """
+    f, n = Figure(joints), FRAMES
+    p = np.arange(n) / n
+    m = sex == 'm'
+    k = (f.thigh + f.shin) / .807
+    wave = lambda at=0.0, times=1: np.cos(2 * np.pi * (times * p - at))
+    body, arms, heads = [], {1: [], -1: []}, []
+
+    def add(name, stride, speed, made, loose=1.0):
+        (P, S, C), (l, r), chest = made
+        rows = [P, S, C] + [l[b] for b in ('thigh', 'shin', 'foot', 'toe')] + [r[b] for b in ('thigh', 'shin', 'foot', 'toe')] + f.skirt(P, (l, r), n, loose=loose) + f.skirt(P, (l, r), n, loose=loose, hem=.21)
+        body.append((name, stride, speed, np.stack(rows)))
+        # the head that keeps level over a turning chest
+        N, H = f.j['neck'], f.j['head']
+        back = np.swapaxes(chest, -1, -2)
+        half = rx(np.zeros(n))
+        neck = place(back @ ry(np.radians(0) * p) @ rx(np.full(n, np.radians(6 if 'old' in name else 2))), np.broadcast_to(N + (0, .35 * RISE, 0), (n, 3)), np.eye(3), N)
+        at = np.einsum('...ij,j->...i', neck[..., :3], H) + neck[..., 3] + (0, .65 * RISE, 0)
+        head = place(back @ rx(np.radians(1.0) * wave(.12, 2) + np.radians(2 if 'old' in name else 0)) @ half, at, np.eye(3), H)
+        heads.append((name, np.stack([neck, head])))
+        return l, r
+
+    w = .085 if m else .070
+    for name, stride, speed, more in (
+        ('stroll', 1.10 * k, .85, dict(bob=.013, sway=.022, lean=1.5, turn=3.5, trunk=3, side=3.2, stance=.645, width=w + .01)),
+        ('walk', 1.40 * k, 1.30, dict(bob=.021, sway=.018, lean=2.5, turn=4.5 if m else 5.5, trunk=4.5, side=3.8 if m else 5.2, width=w)),
+        ('brisk', 1.62 * k, 1.70, dict(bob=.028, sway=.015, lean=4.5, turn=6, trunk=6, side=4.2 if m else 5.6, stance=.605, width=w - .01)),
+        ('old', .92 * k, .80, dict(bob=.009, sway=.024, lean=3, turn=2.5, trunk=2, side=2.5, stance=.67, width=w + .03, stoop=9, bent=5, knees=1.15)),
+    ):
+        add(name, stride, speed, f.walk(stride, **more))
+    add('run', 2.05 * k, 2.9, f.run(2.05 * k))
+    add('stand', 0, 0, f.stand(.042 if m else .046, 4.5 if m else 6, sway=.004, twist=1.5))
+    add('wait', 0, 0, f.stand(.012, 1.0, ((.095, 0), (.095, .015)) if m else ((.060, .01), (.060, 0)), sway=.007, twist=1))
+    add('talk', 0, 0, f.stand(.030, 3.5, ((.11, .05), (.10, -.05)), sway=.006, twist=5, lean=1))
+    add('oldstand', 0, 0, f.stand(.012, 1.0, ((.10, .02), (.10, -.02)), sway=.007, stoop=10, bent=6))
+
+    for side in (1, -1):
+        q = 0 if side > 0 else .5
+        go = wave(q)
+        # (the arm goes against its leg: right back when the heel of its side touches down)
+        put = lambda name, **a: arms[side].append((name, f.arm(side, **a)))
+        put('stroll', flex=-3 - 11 * go, out=9, bend=17 - 6 * wave(q + .06), inward=14, roll=10)
+        put('walk', flex=-3 - (16 if m else 18) * go - 1.5 * wave(2 * q, 2), out=8 if m else 9, bend=23 - 10 * wave(q + .06), inward=16, roll=12)
+        put('brisk', flex=-2 - 22 * go - 2 * wave(2 * q, 2), out=8, bend=32 - 14 * wave(q + .06), inward=20, roll=14)
+        put('old', flex=-6 - 7 * go, out=11, bend=26 - 4 * wave(q + .06), inward=16, roll=8)
+        put('run', flex=-14 - 34 * go, out=13, bend=84 - 10 * go, inward=26, roll=25)
+        hang = dict(flex=-2 + 1.2 * wave(.2 + q), out=8 + .8 * wave(.4), bend=15 + 1.5 * wave(.1), inward=14, roll=10)
+        for name in ('stand', 'wait', 'talk', 'oldstand'):
+            put(name, **(dict(hang, flex=-8, bend=24) if name == 'oldstand' else hang))
+        # what an arm does whatever the legs do
+        put('phone', flex=17 + .8 * wave(.3, 2), out=8, bend=94 + 1.2 * wave(.1, 2), inward=36, hand=-4, roll=58)
+        put('pocket', flex=-15 + 3 * -go, out=19, bend=44 + 2 * wave(.2), inward=40, hand=8, roll=0)
+        put('strap', flex=12 + 2 * -go, out=15, bend=138, inward=22, hand=15, roll=30)
+        put('carry', flex=-1 - 5 * go, out=10, bend=7, inward=8, roll=4, swing=3.5 * wave(q + .12))
+        put('umbrella', flex=13 + 1.5 * -go, out=10, bend=98 + 1.5 * wave(.1, 2), inward=16, hand=0, roll=80, swing=-7 + 1.2 * wave(.2, 2))
+        put('speak', flex=16 + 9 * wave(.1, 2) + 4 * wave(.3, 3), out=12 + 4 * wave(.5), bend=78 + 16 * wave(.25, 2) + 7 * wave(.6, 3), inward=20 + 10 * wave(.4), hand=-8, roll=34 + 18 * wave(.2, 2))
+        put('fold', flex=24, out=10, bend=100, inward=82 if side > 0 else 78, hand=10, roll=60)
+        put('clasp', flex=8 + .8 * wave(.2), out=5, bend=42, inward=52, hand=14, roll=30)
+    N, H = f.j['neck'], f.j['head']
+
+    def hold(name, nod, yaw=0 * p, tip=0 * p):
+        neck = place(rx(np.radians(nod) * .4 * np.ones(n)) @ ry(np.radians(yaw) * .35), np.broadcast_to(N + (0, .35 * RISE, 0), (n, 3)), np.eye(3), N)
+        at = np.einsum('...ij,j->...i', neck[..., :3], H) + neck[..., 3] + (0, .65 * RISE, 0)
+        heads.append((name, np.stack([neck, place(ry(np.radians(yaw)) @ rx(np.radians(nod) * np.ones(n)) @ rz(np.radians(tip) * np.ones(n)), at, np.eye(3), H)])))
+    hold('phone', 27 + 1.2 * wave(.2, 2), 3 * wave(.35))
+    hold('look', 2 + 2 * wave(.1, 2), 26 * np.tanh(1.8 * wave(.2)) + 6 * wave(.3, 3))
+    hold('speak', 2 + 4 * wave(.15, 3) + 2 * wave(.4, 5), 7 * wave(.3) + 4 * wave(.1, 2), 3 * wave(.6))
+    return {'body': body, 'arm_l': arms[1], 'arm_r': arms[-1], 'head': heads, 'figure': f}
+
+
+def check(joints, sex):
+    """how far the standing foot slides (mm), and the knee against the textbook"""
+    f = Figure(joints)
+    k = (f.thigh + f.shin) / .807
+    out = []
+    for name, stride in (('stroll', 1.10 * k), ('walk', 1.40 * k), ('brisk', 1.62 * k)):
+        U, (l, r), _ = f.walk(stride)
+        p = np.arange(FRAMES) / FRAMES
+        flat = (p > .10) & (p < .31)
+        sole = np.einsum('...ij,j->...i', l['foot'][..., :3], f.j['ball'] * (1, 0, 1)) + l['foot'][..., 3]
+        slide = sole[flat][:, 2] + stride * p[flat]
+        low = min(float((np.einsum('...ij,j->...i', l['foot'][..., :3], f.j[k2] * (1, 0, 1)) + l['foot'][..., 3])[:, 1].min()) for k2 in ('heel',))
+        out.append((name, round(stride, 3), 'slide mm', round(1000 * float(np.ptp(slide)), 2), 'drop cm', round(100 * f.drop, 1), 'heel ahead', round(f.share, 3), 'knee off', round(f.miss, 1), f.up, 'knee', [int(round(v)) for v in l['bend'][::2]], 'heel low mm', round(low * 1000, 1)))
+    return out
+
+
+if __name__ == '__main__':
+    import os
+    import sys
+    # (the joints without Blender: the same numbers)
+    sys.modules['bpy'] = sys.modules.get('bpy') or type(sys)('bpy')
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'people_body.py')).read()
+    ns = {'np': np}
+    exec(src[src.index('#: what a shoe'):src.index('#: level slices')], ns)
+    for sex in 'mw':
+        for row in check(ns['JOINTS'][sex], sex):
+            print(sex, *row)

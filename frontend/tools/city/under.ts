@@ -1,7 +1,8 @@
 // The underpasses that can be driven (新宿御苑トンネル, 諏訪通りトンネル): their tubes and open ramps as lines with
 // heights, cut into what lies in the open and what is covered, and the openings they need in the ground.
 import { AREA } from './area';
-import { UNDERPASS, samples, type Edge } from './network';
+import { UNDERPASS, pitOf, samples, type Edge } from './network';
+import { MOUTH, type PitMouth } from './pit';
 
 /** every `UNDER_STEP` metres along an underpass */
 export const UNDER_STEP = 2;
@@ -34,7 +35,7 @@ export function underpasses(edges: Edge[], ramps: number[], y: number[][], latti
   for (const e of edges) if ((e.level < 0 && UNDERPASS.has(e.way)) || ramps.includes(e.id)) mine.set(e.id, e);
   const at = new Map<number, Edge[]>();
   for (const e of mine.values()) for (const j of [e.a, e.b]) (at.get(j) ?? at.set(j, []).get(j)!).push(e);
-  const out: Underpass[] = [], done = new Set<number>();
+  const out: Underpass[] = [], done = new Set<number>(), pit = pitOf(edges, y);
   for (const t of mine.values()) {
     if (t.level >= 0 || done.has(t.id)) continue;
     // the chain: from this tube both ways as far as it goes
@@ -58,6 +59,11 @@ export function underpasses(edges: Edge[], ramps: number[], y: number[][], latti
       return fwd ? p : p.reverse();
     };
     for (const { e, fwd } of chain) for (const q of along(e, fwd).slice(line.length ? 1 : 0)) line.push(q[0], q[1]), h.push(q[2]);
+    /** the places where it comes out into the pit before the station */
+    const mouths = ([0, 1] as const).map((end) => {
+      const { e, fwd } = chain.at(-end)!, node = fwd === !!end ? e.b : e.a, i = end ? line.length - 2 : 0;
+      return pit?.streets.some((q) => q.a === node || q.b === node) ? [line[i], line[i + 1]] : null;
+    });
     if (straight) for (const end of [0, 1] as const) {
       const { e, fwd } = chain.at(end ? -1 : 0)!, node = fwd === !!end ? e.b : e.a, n = line.length, dx = end ? line[n - 2] - line[n - 4] : line[0] - line[2], dz = end ? line[n - 1] - line[n - 3] : line[1] - line[3];
       if (lattice(line[end ? n - 2 : 0], line[end ? n - 1 : 1]) - h[end ? h.length - 1 : 0] < OVER - 1) continue;
@@ -127,13 +133,34 @@ export function underpasses(edges: Edge[], ramps: number[], y: number[][], latti
       };
       (from = Math.max(0, Math.min(from, roof[0][0] - 2, clear(roof[0][0], -1)))), (to = Math.min(n, Math.max(to, roof.at(-1)![1] + 2, clear(roof.at(-1)![1], 1))));
     }
+    // (there a wall stands upright over the mouth: the roof begins right behind it)
+    mouths.forEach((m, end) => {
+      if (!m) return;
+      const far = (k: number) => Math.hypot(pts[3 * k] - m[0], pts[3 * k + 1] - m[1]);
+      let k = 0;
+      for (let i = 1; i <= n; i++) if (far(i) < far(k)) k = i;
+      if (end) (roof.at(-1)![1] = k + MOUTH / UNDER_STEP), (to = k + MOUTH / UNDER_STEP + 1);
+      else (roof[0][0] = k - MOUTH / UNDER_STEP), (from = k - MOUTH / UNDER_STEP - 1);
+    });
     out.push({ name: t.name, pts, half, fwd: t.fwd, back: t.back, roof, body: [from, to], edges: chain.map(({ e, fwd }) => (fwd ? e.id : -1 - e.id)) });
   }
   return out;
 }
 
+/** The ends of the roofs that come out at the bottom of the station's pit, and the way out of them: there its wall stands (`Pit.find`). */
+export function pitMouths(edges: Edge[], ramps: number[], y: number[][]): PitMouth[] {
+  const nodes = (pitOf(edges, y)?.streets ?? []).flatMap(({ line }) => [line.slice(0, 2), line.slice(-2)]);
+  // (where they lie does not depend on the ground over them)
+  return underpasses(edges, ramps, y, () => 1e3, () => true).flatMap(({ pts, half, roof }) => [roof[0][0], roof.at(-1)![1]].flatMap((k, end) => {
+    const x = pts[3 * k], z = pts[3 * k + 1], a = 3 * Math.max(0, k - 1), b = Math.min(pts.length - 3, 3 * k + 3), o = (end ? 1 : -1) / (Math.hypot(pts[b] - pts[a], pts[b + 1] - pts[a + 1]) || 1);
+    return nodes.some((n) => Math.hypot(n[0] - x, n[1] - z) < MOUTH + UNDER_STEP) ? [{ x, z, dx: (pts[b] - pts[a]) * o, dz: (pts[b + 1] - pts[a + 1]) * o, half: half + WALLS }] : [];
+  }));
+}
+
+/** the walls beside an open ramp (m) */
+const WALLS = 0.45;
 /** The openings in the ground: strips (rings) as wide as the ramp and its walls. */
-export function openings(u: Underpass, wall = 0.45) {
+export function openings(u: Underpass, wall = WALLS) {
   const out: number[][] = [], w = u.half + wall;
   const strip = (a: number, b: number) => {
     if (b <= a) return;

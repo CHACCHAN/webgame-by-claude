@@ -47,15 +47,15 @@ machine, and one of them at a time (`CITY_WORKERS=5` does the same for the step 
 | `extract`, `dem`, `bridges` | the survey's objects as plain JSON lines in the game's metres; the elevation tiles → a 2.5 m grid; the 48 surveyed bridges' heights, thickness and piers |
 | `ground` | the street network (`network.json`, from `network.ts`) and the kind of ground (`KIND`) of every 25 cm from the surveyed road surfaces, lots, parks, water; the kerbs' and pavements' edges laid as straight runs through the survey's bumps (`edges.ts` → `share.bin`, `all.bin`: how much of a cell lies on the road's side) |
 | `levels` | a height for every street and track along its line, on the ground and off it, solved over the whole network (`solve.ts`): smooth along, equal where they meet, with the clearance a bridge needs → `profiles.json`; what is off the ground as strips with a height and a width (`spans.ts`) → `spans.json` |
-| `surface` | what lies under bridges, what is open over an underpass; tidies the edges and gives crumbs and slivers (a yard under 1.5 m wide between a road and tracks, a dozen cells of anything) to what lies round them |
+| `surface` | what lies under bridges, what is open over an underpass; tidies the edges and gives crumbs and slivers (a yard under 1.5 m wide between a road and tracks, a dozen cells of anything) to what lies round them; cuts a pavement out of a big street's road where houses stand straight on its kerb and the lanes leave room for one (`walks.ts`); what of the station's west exit lies on the floor of its sunken plaza (`pit.ts` → `pit.json`) |
 | `land` | the ground's heights on the 2 m lattice (`height.bin`), and where it steps instead of sloping: retaining walls, river walls, abutments, the tops of walls between two streets side by side (`walls.bin`); the underpasses (`under.json`); the elevation model made sharp at the tunnels' mouths (`sharp` → `model.f32`); car parks and other open yards evened (`yards.ts`), what stays steep in them as planted banks (`banks.bin`) |
 | `tiles` | the borders between the kinds as polylines, per tile of 128 m; whose the ground round the buildings is and what covers it (`parcels.ts`: no open data has the parcels, so what lies straight before a front down to the street is that building's, and a gap is halved) |
 | `houses` | outlines, storeys, uses, which walls look on which street, surveyed roofs, the skyline |
-| `roads` | the network: lanes, edges, junctions, signals' controllers, stop lines, turn arrows; `deckways.json` |
-| `marks` | the paint: lines, crossings, stop lines, writing |
+| `roads` | the network: lanes, edges, junctions, signals' controllers, stop lines, turn arrows; `deckways.json`. A street has no more lanes than lie side by side on its road, and one of under 4.7 m is driven one way (`narrow.ts`; no sign says so). A street beside the expressway where that lies on the ground ends at its barrier (`streets.ts`: from above the two are one road); lanes lie against the median, but by the map's line where the road opens up to 8 m and more beside them (`lay` in `strands.ts`) |
+| `marks` | the paint: lines, crossings, stop lines, writing. A crossing lies where the survey drew one, else square across the street, else along the map's own way for people over a wide junction (`crossings.ts`); where two streets run into each other at a small angle only the bigger one keeps its lines (`yields`; on a deck too, where the two lie as high) |
 | `floors` | the grounds that are not the ground: bridges, the expressway, railway bridges, open cuts, tunnels (below) → `floors.ndjson` |
 | `props` | what stands there: signals, lamps, poles and wires, trees, signs, guide signs, stops, hedges, guard pipes; names |
-| `pack` | everything → `public/city/shinjuku`: a gzipped file per sheet, `roads.bin`, `far.bin`, `tops.bin`, `index.json` |
+| `pack` | everything → `public/city/shinjuku`: a gzipped file per sheet, `roads.bin` (a street over or under the ground gets the heights of the floor it lies on: `settle.ts`), `far.bin`, `tops.bin`, `index.json` |
 
 `src/game/city/format.ts` is the one place where the files' content is written down; writer and reader share it.
 
@@ -69,7 +69,9 @@ The pictures are made by scripts of ours, run by hand (`FONTS=<dir of the OFL fo
 | `visions.cjs` | the great screens' films and the words on the gates of 歌舞伎町 (`NIGHT=`, `DAWN=`: two pictures of our own courses, from `tools/shots.cjs`) → `visions{,-1k}.webp` |
 
 The traffic's cars for the distance (`npx tsx tools/traffic-wrap.ts`) and the four lines' trains
-(`npx tsx tools/traffic-trains.ts`) are baked from the game's own models → `public/models/traffic/`.
+(`npx tsx tools/traffic-trains.ts`) are baked from the game's own models → `public/models/traffic/`. The private line's
+train is a model of the town's own: `tools/blender/traffic/commuter.py` writes its three files itself (the call: its header).
+**After every new pack** `npx tsx tools/traffic-stops.ts`: the bus stops' poles for the traffic → `src/game/city/traffic/busStops.json`.
 `npx tsx tools/city-wav.ts <dir>` writes the town's sound as WAVs with their levels (nothing the game loads).
 
 What the pack weighs, by part and by place: `CITY_WORK=… npx tsx tools/city/weigh.ts [x,z …]`.
@@ -134,7 +136,8 @@ it; one that would add one per object is out. **Triangles**: 1.0–1.9 M at ultr
 **The ground under the wheels** (`CityPhysics`): a wheel asks the survey, not a mesh (`castGround` → `surface`): the
 lattice + how far the kind of ground stands above it, eased over a kerb, or the floor there (below). Where the lattice
 bends to a street at another height beside it, the ground's own faces count (`standing` in `ground.ts`): a wheel stands
-where the eye sees the road. Bodies meet colliders: walls (`stops`), posts, and the ground's mesh once a vehicle lies on
+where the eye sees the road. The drawn ground's triangles follow the lattice to 1.2 cm on streets (`NEAR` in `ground.ts`),
+and nothing laid on it may count on less. Bodies meet colliders: walls (`stops`), posts, and the ground's mesh once a vehicle lies on
 its side (`PhysicsWorld.wheelsOnly`). Colliders stand within 70 m of the simulated vehicles only (`CityPhysics.round`).
 
 **Above and below the ground.** A bridge, a viaduct, a cut and a tunnel are each a *floor* (`floors.ts`, `FLOOR`): a second
@@ -145,7 +148,9 @@ lying in the same mesh. So there is no second kind of asphalt, kerb or paint, an
   walls of a cut, a tunnel's walls and roof, abutments; each with its `stop`, from its foot to its top, so a vehicle under
   a deck does not meet the parapet on it.
 - Floor and ground, or two floors, meet on ONE straight line across the street (`cliffs.ts` `Joint`), with the same points
-  and heights on both sides. Two carriageways side by side end on the same line, each at its own height.
+  and heights on both sides. Two carriageways side by side end on the same line, each at its own height. The two meshes
+  need not have the same corners there: right under the line each hangs an upright strip (`structures.ts` `joint`), or one
+  sees the sky through a hairline.
 - Where the ground itself steps, its borders carry two heights (`Border.y`) and the ground's mesh makes the wall's face
   (`FACE`, `BANK`: concrete or laid stone, drawn by the ground's material); between two streets at different heights lies
   the top of a wall, a kind of its own (`KIND.wall`).
@@ -191,7 +196,13 @@ the model has the land lower than a tunnel's roof it is raised to it (`lidded` i
   whole road, and is open in front of it until nothing of the bank lies over the road any more, however askew that stands;
   where the map ends the tunnel while it is still under the bank its mouth reaches into the street before it (`ON`). Beside
   the open ramp of an underpass the lanes of the street next to it end at the ramp's wall (`streets.ts`). The pit of the
-  station's west exit has upright walls (`stepped` in `land.ts`: the elevation model draws them as a slope of ten metres).
+  station's west exit has upright walls (the elevation model draws them as a slope of ten metres): `pit.ts` finds its rim
+  once, and surface, land and tiles all ask the same map which side of the wall a place is on (over the tunnels that come out
+  into it there is ground from two metres before their ends on, `MOUTH`, whatever the model has there: the street above
+  runs right over those ends). Over each of those ends the wall runs straight across, a little before the roof's end and
+  wider than the opening (`pitMouths` in `under.ts`): askew it left shards of ground over the portal. The plaza's streets
+  carry heights of their own (`sunk` in `roads.ts`), since their ends lie under the street above: whoever asks the land
+  there gets that street's height.
 - **Light**: rows of lights along both sides under the ceiling, a lamp of the town's lamp field every 12 m for them. They
   burn by day too (`INDOOR` in `City.ts`), and light nothing over the ceiling (`hall` in `lampFieldNode.ts`: the street
   above lies two metres over them). A hall is as wide as its floor, not as its way (`rowAt`: how far the floor reaches to
@@ -212,7 +223,8 @@ piece), near by the rails' heads stand out as bodies.
   back to 1.6 m from the track's middle. A house of the survey that is nothing but a platform's shed (`shedsOf`) is left out
   of the pack (`floors` writes `sheds.json`, `pack` reads it): the platform has a roof of its own, and light under it.
 - **Fences** run along the ballast's edge (`fences`), not where a street crosses: there stand the crossing's posts with
-  their crossed boards, lamps and bars (`PROP.gate`). The bars stay up: they do not follow the trains.
+  their crossed boards, lamps and bars (`PROP.gate`). Behind the switch `cityline` they follow the trains (below, "What
+  moves"); without it the bars stay up for good.
 - **Under the ground** a track goes on in the pack with `level` −1, for the trains only; a front with dark openings
   stands before it (`PART.burrow`).
 
@@ -262,11 +274,77 @@ those near the player; `Traffic.ts` draws between two seconds, keeps them off th
 near ones a body. Parked cars stand in bays on `tarred` yards and at wide quiet kerbs, on level ground only and never
 before a front. Trains run on the survey's tracks: 山手線, 中央線快速, 中央・総武線, 埼京線, every 4–5.5 min a direction; the other
 railways wait for a model of theirs.
+How many vehicles a street holds goes by its class (`CROWD`), and within the third class by its width: up to 6 m between the
+kerbs it is a back street, from 8 m on (driven both ways, or one way in two lanes) as full as the next class; in the
+quarters that live by night (`NIGHT`) such streets are sought after four times as much.
 Behind the switch `cityfleet` the streets are filled with the town's own taxis, kei vans, hatchbacks, minivans, 2 t trucks
-and route buses instead of the game's cars. Trucks and buses keep to streets that are wide enough; buses do not call at
-stops yet.
+and route buses instead of the game's cars. Trucks and buses keep to streets that are wide enough. Buses call at the
+survey's stops beside their lane for 16–22 s, never with the tail in a junction. Free taxis wait at the kerbs of the wide
+through streets of the `NIGHT` quarters (`parking.ts` `RANK`), 空車 lit, and the lanes there lie 60 cm further out.
 
-**No pedestrians**, on purpose: people race through these streets.
+Behind the switch `cityline`, the private line of the ward's north (高田馬場 – 下落合 – 中井) and its level crossings:
+- The line (`rails.ts` `LOCAL`) runs every 5 min a direction with eight cars of the town's own model, calls at its four
+  platforms and turns round in the terminus for two minutes.
+- When a crossing is shut follows from the trains alone (`crossings.ts`): bell and lamps 30 s before the train, the arms
+  one drives in under down after 3 to 8 s, those one drives out under after 5 to 10 s, up again 1.5 s after the last car;
+  with less than 14 s between two trains it stays shut. **Whoever moves asks there**: `life.crossings.at(x, z)`, then
+  `shut(i, life.now)`. The traffic halts at the stop line and goes over only when it has room behind it; the chauffeur of
+  `?autodrive=1` halts too. A player is not held: the arm gives way and swings back, the train does not.
+- Arms and lamps of all crossings are two draw calls (`CrossingGates.ts`), the bell a voice of the town's sound.
+- At one-way streets the survey's posts stand on the side one drives in from only (seven crossings). Nothing announces a
+  crossing yet (踏切あり, 50–120 m before it): the traffic signs' sheet has no picture left for it.
+
+With people in the streets (`citypeople`) whoever turns off at a signal waits before the crosswalk he turns onto until
+those who set out with him are over (their way at 1.3 m/s and 3 s, at most 45 % of the green).
+
+**People** (`people/`, owner `City`; release switch `citypeople`; sheets `docs/visuals/city/people-*.jpg`): the traffic's
+younger siblings, and like it a function of the clock all players share, the survey and a seed: nothing is sent. A lower
+quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, then half, four fifths, all).
+
+- **Where one can walk** (`ways.ts`, in `people.worker.ts`). Along the edge of every carriageway runs a line, a sample a
+  metre, and across it the strip that is free: on a pavement from the poles at the kerb to the house fronts (0.5 m kept
+  from the one, 0.9 m from the other: `KERB`, `FRONT` in `told.ts`; where a pavement is narrow people go nearer to both,
+  and 1.2 m of it are enough for them to stay off the road),
+  a hand's breadth off the edge in a street without one, up to the middle where nobody drives through. Links lead from
+  strip to strip: painted crossings with their lights, straight on over a side street, across a quiet one. What stands in
+  the way is known at its true size (`ground.ts`: walls, rails, hedges, fences, poles, stairs, parked cars, steps of the
+  ground). It knows the survey only: a wall that the page adds by itself (a garden's, a parapet, where the ground steps)
+  has to be told there too, or people walk through it. Over rails on which trains run people go only at the level
+  crossings that `cityline` shuts (`Region.barred` in `trips.ts`): whoever would step onto one after its bell has begun waits
+  outside the arms until they are up, whoever is on it by then walks on and is over long before the train.
+- **Who walks there** (`trips.ts`). At every door dice name when a party of one to four comes out, to which door it goes,
+  how fast and by which way; from that and from the lights follows where they are at any second. Nobody has to be walked
+  there, so everybody works out the same, whenever he begins to listen. How they give way to each other (`ease.ts`) is a
+  function of the moment too. What decides who is where is made of + − × ÷ and `Math.sqrt` only (`traffic/timetable.ts`).
+- **How many** (`places.ts`): persons a square metre of the strip, by how lively the quarter is (`towns.ts`), by the
+  street's class, round the stations (`SPOTS`) and along the streets that are full on a Saturday night (`FULL`, by their
+  names); on the open squares before the stations people wait for each other, talk and look at their telephones
+  (`SQUARES`). Half as many in the rain; at dawn hardly any but near a station. Round the thickest place (靖国通り before
+  Kabukichō) 2000 are told of at a time by night, 1000 in the rain, 200 at dawn.
+- **On the page** (`Walkers.ts`) somebody follows a curve through the half seconds that were told of him (`told.ts`: 5 s
+  ahead, to 200 m round the player). While the clock stands (the photo mode) nobody moves.
+- **What stands loosely in the streets** (§5) keeps to the walls and the kerb; who cuts a corner, comes out of a door or
+  over the street would pass through it. The page bends his way to one side of it, from a step before to a step behind
+  (`round.ts`): of all that is seen of people in Kabukichō by night 0.17 % was in a thing without that, 0.03 % is with it.
+- **Vehicles** (`aside.ts`). Nobody can be hit. People look 1.3 to 2.4 s ahead; whom a vehicle would come too near to goes
+  by himself from then on: he waits at the kerb, steps back, runs, goes round what stands there, and afterwards finds his
+  way back. Who cannot get clear is out of the picture 0.3 s before anything would touch him. A horn makes those near turn
+  their heads, and who stands before that vehicle clears the way. That is each machine's own; people have no collider.
+- **The body** (`gait.ts`, `PeopleView.ts`). Everybody is the same tubes (head, hair, trunk, sleeves, hands, legs, skirt,
+  shoes, bag …) in one list of triangles a level; which shape lies in each and in what colours is a row of a texture
+  (`looks.ts`: 1024 outfits by who is about there), the bones' matrices of the gaits and poses are another. The cycle goes
+  on as fast as the ground goes by, so feet do not slide; who slows down takes shorter steps. Four levels, changed over
+  pixel by pixel; the nearest throw a shadow into the maps, everybody has the dark under his feet. A person is one record
+  in one to three draws: no mesh, material, texture or light of his own, nothing made while driving.
+- **Hair** ends where the second share of its square in the atlas says so (cut out, tips and single hairs); the scalp
+  under it is painted in its colour. Ears are pieces of their own; under a cut that covers them goes a head without
+  (`…-under`). In the rain umbrellas: clear foil, dark, a few coloured.
+- **Making them**: `tools/blender/people/people.py` (bodies, clothes, clips, atlas; `--sheet`), then `node
+  tools/people-atlas.cjs <work folder>`. Looking at them: `tools/people-sheet.cjs` (rows, faces from a metre and a half, a
+  walk, the levels) and `tools/city-look.cjs`; from above, with strips, links and doors: `tools/city/people-map.ts`.
+  Tests: `figures.test.ts`, `ways.test.ts`, `people.test.ts` (nobody on a carriageway but on a crossing while its people
+  may go, in no wall, through no pole, the same answer from any second), `walkers.test.ts`, `round.test.ts` (out of the
+  way of vehicles, round boards and bicycles).
 
 ## 4. Rules for anything added
 

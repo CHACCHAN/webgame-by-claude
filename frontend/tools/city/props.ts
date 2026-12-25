@@ -78,11 +78,11 @@ for (const n of misc.nodes) if (n.tags.railway === 'subway_entrance') {
     for (const slide of [0, 1.5, -1.5, 3, -3, 5, -5]) for (const d of [Math.max(1.9, lat), 1.9, 2.4, 3, 3.6]) for (const sign of [first, -first]) {
       const q = beside(st, st.s[i] + slide, side, d), dx = st.dx[i] * sign, dz = st.dz[i] * sign, spot = (u: number, v = 0): [number, number] => [q.x + dx * u - dz * v, q.z + dz * u + dx * v];
       if (Math.hypot(q.x - n.x, q.z - n.z) > 9) continue;
-      let ok = [1.6, 3.2, 4.8].every((u) => S.empty(...spot(u), 0, 1.5) && S.over(...spot(u)) > 3);
-      for (let u = -0.9; u <= STAIRS.long + 0.1 && ok; u += 0.45) for (const v of [-1.45, -0.7, 0, 0.7, 1.45]) if (!firm(...spot(u, v), 0)) ok = false;
+      let ok = [1.6, 3.2, 4.8].every((u) => S.empty(...spot(u), 0, 1.5, 1) && S.over(...spot(u)) > 3);
+      for (let u = -0.9; u <= STAIRS.long + 0.3 && ok; u += 0.3) for (const v of [-1.5, -0.75, 0, 0.75, 1.5]) if (!firm(...spot(u, v), 0)) ok = false;
       const o = ok && put(PROP.subway, q.x, q.z, dx, dz, 0, { gap: 1.2 });
       if (!o) continue;
-      for (const u of [1.6, 3.2, 4.8]) S.block(...spot(u), 1.5);
+      for (const u of [1.6, 3.2, 4.8, 5.5]) S.block(...spot(u), 1.5);
       return o;
     }
     return null;
@@ -378,13 +378,13 @@ for (const st of net.strands) for (let i = 1; i < st.n - 1; i += 2) {
 const poles: { /** wires along it: 3 on a bigger street, 2 */ p: number; list: Thing[] }[] = [];
 /** may wires hang between two poles: not over roofs, tracks or bridges */
 const clear = (p: Thing, q: Thing) => {
-  const L = Math.hypot(q.X - p.X, q.Z - p.Z), n = Math.ceil(L / 0.5);
+  const L = Math.hypot(q.X - p.X, q.Z - p.Z), n = Math.ceil(L / 0.25);
   if (L > 52 || L < 4) return false;
   let in_ = 0;
   for (let k = 1; k < n; k++) {
     const u = cellOf(p.X + ((q.X - p.X) * k) / n, p.Z + ((q.Z - p.Z) * k) / n);
     if (u < 0 || c.deck[u] || c.surface[u] === 8) return false;
-    if (built[u] > 128 && ++in_ > 1) return false;
+    if (built[u] > 128 && ++in_ > 3) return false;
   }
   return true;
 };

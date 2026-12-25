@@ -2,18 +2,19 @@
 // (`audio/city.ts`). Traffic, trains and signals go by the clock everybody shares, and their sound with them. No DOM.
 import * as THREE from 'three';
 import type { AudioEngine } from '../../audio/AudioEngine';
-import { AT, BIRDS, CARS, HORNS, PER, SCENE, TRAINS } from '../../audio/city';
+import { AT, BELLS, BIRDS, CARS, HORNS, PER, SCENE, TRAINS } from '../../audio/city';
 import type { CityProcessorOptions } from '../../audio/city.worklet';
 import cityWorkletUrl from '../../audio/city.worklet.ts?worker&url';
 import { HOLD, type Roads } from '../format';
 import { walk } from '../signals';
+import type { LevelCrossings } from './crossings';
 import type { Kind } from './fleet';
 import type { Heard } from './rails';
 import type { Car, Traffic } from './Traffic';
 import type { Trains } from './Trains';
 
-/** s from one word to the worklet to the next; m up to which a vehicle, a train, a crossing, a horn is heard by itself */
-const EVERY = 0.03, NEAR = 70, TRAIN = 480, CALLS = 75, HONK = 160;
+/** s from one word to the worklet to the next; m up to which a vehicle, a train, a crossing, a horn, a level crossing's bell is heard by itself */
+const EVERY = 0.03, NEAR = 70, TRAIN = 480, CALLS = 75, HONK = 160, BELL = 170;
 /** lanes of a street whose crossings call */
 const BIG = 4;
 
@@ -69,6 +70,7 @@ export class TownSound {
   private readonly loudest: (Car | null)[] = Array.from({ length: CARS }, () => null);
   private readonly loud = new Float64Array(CARS);
   private readonly trains: Heard[] = [];
+  private readonly ringing: { k: number; d: number }[] = [];
   private horns = 0;
   /** the listener: where it was, how fast it goes (m/s), what is on its right */
   private readonly at = new THREE.Vector3(NaN, 0, 0);
@@ -95,7 +97,7 @@ export class TownSound {
   }
 
   /** Per frame, after everything has moved: `now` = s of the shared clock, `dt` = s since the last frame. */
-  update(audio: AudioEngine | null, now: number, dt: number, eye: THREE.Vector3, camera: THREE.Camera, traffic: Traffic | null, trains: Trains | null, sky: { lampsOn: number; rain: number }) {
+  update(audio: AudioEngine | null, now: number, dt: number, eye: THREE.Vector3, camera: THREE.Camera, traffic: Traffic | null, trains: Trains | null, sky: { lampsOn: number; rain: number }, rails: LevelCrossings | null = null) {
     if (!audio) return;
     if (!this.started) void this.start(audio);
     if (!this.node) return;
@@ -125,6 +127,7 @@ export class TownSound {
     }
     // (they are switched off in the small hours, and dawn is one)
     if (sky.lampsOn > 0.5) this.calls(now);
+    if (rails) this.bells(rails, now);
     this.node.port.postMessage(s);
   }
 
@@ -176,6 +179,23 @@ export class TownSound {
         // (from the nearest corner, not from the middle of the crossing)
         (s[i] = 1 + 2 * c.controller + phase), (s[i + 1] = Math.max(6, d - 10)), (s[i + 2] = this.side(c.x, c.z) * Math.min(1, d / 25)), (s[i + 3] = phase ? t - g.cycle * g.split : t), (s[i + 4] = c.eastward[phase] ? 1 : 0);
       }
+    }
+  }
+
+  /** the bells of the level crossings that are shut: they ring until the last train is clear, lower once the arms are down */
+  private bells(rails: LevelCrossings, now: number) {
+    const { at, scene: s, ringing } = this;
+    ringing.length = 0;
+    for (let k = 0; k < rails.list.length; k++) {
+      const c = rails.list[k], d = Math.hypot(c.x - at.x, c.z - at.z);
+      if (d < BELL && !c.still && rails.shut(k, now)) ringing.push({ k, d });
+    }
+    // (more of them than voices: the nearest)
+    if (ringing.length > BELLS) ringing.sort((a, b) => a.d - b.d);
+    for (let n = 0; n < Math.min(BELLS, ringing.length); n++) {
+      const { k, d } = ringing[n], c = rails.list[k], i = AT.bells + n * PER.bell;
+      // (it hangs at the posts, not in the middle of the crossing)
+      (s[i] = 1 + k), (s[i + 1] = Math.max(3, d - c.deep)), (s[i + 2] = this.side(c.x, c.z) * Math.min(1, d / 12)), (s[i + 3] = now - rails.when(k, now).from), (s[i + 4] = rails.arm(k, now, true) >= 1 ? 1 : 0);
     }
   }
 

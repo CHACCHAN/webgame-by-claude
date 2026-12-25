@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Node, TextureNode } from 'three/webgpu';
-import { Fn, cos, cross, dot, float, int, mat2, normalize, screenCoordinate, select, sin, uniform, uv, vec2 } from 'three/tsl';
+import { Fn, cos, cross, dot, float, int, mat2, mix, normalize, screenCoordinate, select, sin, uniform, uv, vec2 } from 'three/tsl';
 import { scaledTexture, screenView, surfaceBlur } from './screenSpace';
 
 /**
@@ -21,7 +21,18 @@ export interface OcclusionOptions {
   samples: number;
   /** how dark full occlusion is (a number, or a uniform to change it live) */
   strength: number | Node<'float'>;
+  /** the scene's colour, if something in it may be marked by its alpha as left alone (`spare`) */
+  marked?: TextureNode | null;
 }
+
+/** the alpha of what the occlusion leaves alone; how much of the occlusion that is */
+const SPARED = 8, SPARES = 0.8;
+/**
+ * The alpha an opaque material gives (`outputNode`) where its surface has its own hollows painted on: a face. The taps lie
+ * as far apart there as a nose from an ear, and stood on the people's cheeks as dark blotches. `share`: 0 … 1 of it.
+ * (Far over 1, for lights that are added to the picture add their alpha too; under 0 is a wet road's.)
+ */
+export const spare = (share: Node<'float'>): Node<'float'> => share.mul(SPARED - 1).add(1);
 
 /** how dark the game's full occlusion is (`RenderHost`'s; live: `game.occlusion`) */
 export const occlusionStrength = uniform(1.6);
@@ -77,8 +88,10 @@ export function ambientOcclusion(depth: TextureNode, camera: THREE.PerspectiveCa
       closed.addAssign(over.mul(vv.div(reach.mul(reach)).oneMinus().saturate()));
       dir.assign(next.mul(dir));
     }
+    let shade: Node<'float'> = closed.mul(o.strength).mul(1 / o.samples).oneMinus().saturate();
+    if (o.marked) shade = mix(shade, 1, o.marked.sample(at).a.sub(SPARED * 0.4).div(SPARED * 0.5).saturate().mul(SPARES));
     // (the sky is open)
-    return select(depth.sample(at).r.greaterThanEqual(1), 1, closed.mul(o.strength).mul(1 / o.samples).oneMinus().saturate());
+    return select(depth.sample(at).r.greaterThanEqual(1), 1, shade);
   })();
 
   const noisy = makeTexture(raw, o.scale, 'occlusion');

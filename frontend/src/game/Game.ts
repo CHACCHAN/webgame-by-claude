@@ -291,9 +291,9 @@ const GARAGE_FIT_MAX = 4;
 const CLEAR_SAMPLES = 33, CLEAR_SWING = 1;
 const _clearPass1 = new Uint8Array(CLEAR_SAMPLES);
 const _clearEyes = new Float32Array(CLEAR_SAMPLES * 3);
-/** what the garage camera never counts as standing between it and the vehicle: the land and the road (their own rules), the forest (cleared round the camera), the traffic */
+/** what the garage camera never counts as standing between it and the vehicle: the land and the road (their own rules), the forest (cleared round the camera), the traffic, the people */
 const NOT_OCCLUDING = new Set([
-  'trees', 'clutter', 'traffic', 'terrain-near', 'terrain-far', 'road', REFLECTED,
+  'trees', 'clutter', 'traffic', 'town-people', 'terrain-near', 'terrain-far', 'road', REFLECTED,
   'city-ground', 'city-wires', 'city-ground-far', 'city-walls-far', 'city-solids-far',
 ]);
 const _tip = new THREE.Vector3(), _replayVelocity = new THREE.Vector3(), _houseFrom = new THREE.Vector3();
@@ -965,7 +965,7 @@ export class Game {
     // (every level of every tree stays in the scene until its shader is compiled)
     vegetationHold(RELEASED.citytrees);
     vendingSpot.on = false;
-    const things = RELEASED.citythings && surfaceDetail ? await loadThings() : null;
+    const things = RELEASED.citythings && surfaceDetail ? await orOff(loadThings(), off) : null;
     const city = (this.city = new City(files, this.track, this.course.landform, this.lights, { detail: surfaceDetail, shadows, reach: { near, far }, vegetation, things }));
     this.physics = city.physics;
     this.terrain = city.terrain;
@@ -2414,7 +2414,7 @@ export class Game {
             if (this.roam) this.roam.recover();
             else this.respawn(this.player);
           }
-          if (this.input.menuPressed('horn')) this.audio?.horn('short');
+          if (this.input.menuPressed('horn')) this.audio?.horn('short'), this.city?.people?.horn(this.player.sim.position.x, this.player.sim.position.z);
         }
       } else if (phase === 'countdown' || phase === 'roam') {
         // allow revving on the line, but hold the car

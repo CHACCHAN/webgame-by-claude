@@ -9,10 +9,14 @@ import type { ShadeBody, ShadeBox } from '../../render/vehicleShade';
 import type { MovingLamps } from '../../render/wetRoad';
 import type { CityFiles } from '../City';
 import type { CityPhysics } from '../CityPhysics';
-import { CLOSED, FLEET, fleetOf } from './fleet';
+import { RELEASED } from '../../release';
+import { LevelCrossings, levelCrossings } from './crossings';
+import { CLOSED, FLEET, NIGHT, fleetOf } from './fleet';
+import { CrossingGates } from './CrossingGates';
 import { Parked } from './Parked';
 import { Traffic, type Ground, type Player } from './Traffic';
 import { TownSound } from './TownSound';
+import { railways, type Way } from './rails';
 import { Trains, loadTrainFiles } from './Trains';
 import { TrafficView, loadTownModels } from './TrafficView';
 import type { At, Open, Told } from './traffic.worker';
@@ -26,6 +30,8 @@ export interface Vehicle {
 
 /** the same traffic for everybody: this number is part of it */
 const SEED = 20;
+/** the people on the pavements (`city/people`, release switch `citypeople`): while they are switched off the traffic drives as if there were none */
+const WALKERS = RELEASED.citypeople;
 /** the share of the vehicles there are that a machine shows, by the quality's detail (0 low … 3 ultra): fewer are some of the same */
 const SHARE = [0.4, 0.6, 0.85, 1];
 /** ms between two words to the worker; m the eye moves in a frame when it does not drive but jumps; s the loading screen waits */
@@ -44,6 +50,14 @@ export class TownLife {
   parked: Parked | null = null;
   view: TrafficView | null = null;
   trains: Trains | null = null;
+  /**
+   * The level crossings that shut for their trains, by the shared clock (`crossings.ts`; release switch `cityline`, null
+   * without it). Whoever moves in the town asks here: the traffic, the chauffeur, the arms and the bell. For people on
+   * foot: `crossings.at(x, z)`, then `crossings.shut(i, life.now)` before a step onto the rails.
+   */
+  readonly crossings: LevelCrossings | null;
+  /** their arms and lamps, at the posts of the tiles that are here (`City` hands them in) */
+  readonly gates: CrossingGates | null;
   readonly sound: TownSound;
   /** the vehicles and the trains' cars near the eye, for their shade on the ground */
   readonly near: ShadeBody[] = [];
@@ -60,12 +74,15 @@ export class TownLife {
   private heard = -1;
   /** hears of those that stand parked on a sheet (`STAND` numbers each) as it is told: nothing else is to stand there */
   onParked: ((stands: Float32Array) => void) | null = null;
+  /** somebody has been put down (`putDown`) */
+  onPutDown: ((v: Vehicle) => void) | null = null;
   private asked = -1e9;
   private time = NaN;
   /** s of the shared clock, evenly from frame to frame */
   now = NaN;
   private readonly eye = new THREE.Vector3(NaN, 0, 0);
-  private readonly players: (Player & { of: Vehicle | null })[] = [];
+  /** a box each (a train one per car), for this frame */
+  readonly players: (Player & { of: Vehicle | null })[] = [];
   private count = 0;
   private readonly seen = new Map<ShadeBox, { x: number; z: number; v: number; frame: number }>();
   private frame = 0;
@@ -73,38 +90,44 @@ export class TownLife {
   private dressed = { lampsOn: 1, rain: 0 };
   private readonly bodies: RAPIER.Collider[] = [];
   private readonly loaded: Promise<unknown>;
+  private readonly ways: Way[];
 
   constructor(files: CityFiles, physics: CityPhysics, farHeight: (x: number, z: number) => number, quality: { detail: number; shadows: boolean }, private readonly clock: () => number) {
     this.group.name = 'town-life';
     this.sound = new TownSound(files.roads);
+    this.ways = railways(files.index.tracks, files.index.lines);
+    this.crossings = RELEASED.cityline && files.roads ? new LevelCrossings(levelCrossings(files.roads, this.ways)) : null;
+    this.gates = this.crossings && new CrossingGates(this.crossings);
+    if (this.gates) this.group.add(this.gates.group);
     this.loaded = Promise.all([
       this.load(files, physics, farHeight, quality).catch((e) => {
         this.stats.error = String(e);
         console.warn('no traffic in the town', e);
       }),
-      this.railway(files, physics, farHeight, quality.shadows).catch((e) => {
+      this.railway(physics, farHeight, quality.shadows).catch((e) => {
         this.stats.noTrains = String(e);
         console.warn('no trains in the town', e);
       }),
     ]);
   }
 
-  private async railway({ index }: CityFiles, physics: CityPhysics, farHeight: (x: number, z: number) => number, shadows: boolean) {
+  private async railway(physics: CityPhysics, farHeight: (x: number, z: number) => number, shadows: boolean) {
     const files = await loadTrainFiles();
     if (this.over) return;
-    this.trains = new Trains(files, index.tracks, index.lines, shadows, physics, farHeight);
+    this.trains = new Trains(files, this.ways, shadows, physics, farHeight);
     this.trains.dress(this.dressed);
     this.group.add(this.trains.group);
   }
 
   private async load(files: CityFiles, physics: CityPhysics, farHeight: (x: number, z: number) => number, quality: { detail: number; shadows: boolean }) {
     if (!files.roads) return;
-    const { index } = files, rails = index.tracks.filter((t) => t.main && t.level === 0 && RUN.test(index.lines[t.name] ?? '')).map((t) => t.pts.filter((_, i) => i % 3 < 2));
+    // (streets across running rails are driven only where a crossing shuts for the trains)
+    const { index } = files, rails = this.crossings ? [] : index.tracks.filter((t) => t.main && t.level === 0 && RUN.test(index.lines[t.name] ?? '')).map((t) => t.pts.filter((_, i) => i % 3 < 2));
     const worker = (this.worker = new Worker(new URL('./traffic.worker.ts', import.meta.url), { type: 'module' }));
     const early: Told[] = [];
     worker.onmessage = (e: MessageEvent<Told>) => (this.traffic ? this.hear(e.data) : void early.push(e.data));
     worker.onerror = (e) => (this.stats.error = e.message || 'worker failed');
-    const open: Open = { job: 'open', base: new URL(files.base, location.href).href, stamp: index.stamp, sheets: index.sheets, closed: CLOSED, rails, tracks: index.tracks.filter((t) => t.level >= 0).map((t) => t.pts), fleet: fleetOf(FLEET), seed: SEED };
+    const open: Open = { job: 'open', base: new URL(files.base, location.href).href, stamp: index.stamp, sheets: index.sheets, closed: CLOSED, rails, crossings: [...(this.crossings?.list ?? [])], nights: NIGHT, ranks: FLEET.some((k) => k.waits), walkers: WALKERS, tracks: index.tracks.filter((t) => t.level >= 0).map((t) => t.pts), fleet: fleetOf(FLEET), seed: SEED };
     worker.postMessage(open);
     const models = await loadTownModels(FLEET);
     if (this.over) return;
@@ -114,6 +137,7 @@ export class TownLife {
     // (beyond the tiles that stand, the town's coarse ground)
     const ground: Ground = { surface: (x, z, from) => physics.surface(x, z, from) ?? farHeight(x, z), heightAt: (x, z) => physics.heightAt(x, z) ?? farHeight(x, z), kindAt: (x, z) => physics.kindAt(x, z), indoors: (x, z, y) => physics.indoors(x, z, y) };
     this.traffic = new Traffic(ground, FLEET, view.builds, files.roads.controllers, physics);
+    this.traffic.crossings = this.crossings;
     this.traffic.share = SHARE[Math.min(3, Math.max(0, quality.detail))];
     this.parked = new Parked(this.traffic, FLEET, view.builds, ground);
     for (const m of early) this.hear(m);
@@ -170,6 +194,7 @@ export class TownLife {
     const { traffic, view } = this;
     this.meet(dt);
     this.trains?.update(this.now, dt, eye, this.players, camera);
+    this.gates?.update(this.now, dt, this.players);
     this.near.length = 0;
     if (traffic && view) {
       if (!(Math.hypot(this.eye.x - eye.x, this.eye.z - eye.z) < JUMP)) this.jump(eye.x, eye.z);
@@ -181,7 +206,7 @@ export class TownLife {
       view.stripe(this.parked!);
     }
     this.trains?.shade.add(this.near);
-    if (camera) this.sound.update(this.audio(), this.now, dt, eye, camera, traffic, this.trains, this.dressed);
+    if (camera) this.sound.update(this.audio(), this.now, dt, eye, camera, traffic, this.trains, this.dressed, this.crossings);
   }
 
   /** The players' vehicles as the traffic sees them: a box each (a train one per car), and how fast it goes. */
@@ -206,6 +231,7 @@ export class TownLife {
     this.count = 0;
     this.box(v, v === this.own(), 0);
     for (let k = 0; k < this.count; k++) this.traffic?.part(this.players[k]);
+    this.onPutDown?.(v);
   }
   private box(v: Vehicle, solid: boolean, dt: number) {
     if (!v.root.visible) return;
@@ -227,7 +253,7 @@ export class TownLife {
       (s.x = _p.x), (s.z = _p.z), (s.frame = this.frame);
       const p = (this.players[this.count] ??= { x: 0, z: 0, heading: 0, speed: 0, halfLength: 0, halfWidth: 0, solid: false, put: false, of: null });
       this.count++;
-      (p.x = _p.x), (p.z = _p.z), (p.heading = Math.atan2(fx, fz)), (p.speed = s.v), (p.halfLength = b.half.z), (p.halfWidth = b.half.x), (p.solid = solid), (p.put = put), (p.of = v);
+      (p.x = _p.x), (p.y = _p.y), (p.z = _p.z), (p.heading = Math.atan2(fx, fz)), (p.speed = s.v), (p.halfLength = b.half.z), (p.halfWidth = b.half.x), (p.solid = solid), (p.put = put), (p.of = v);
     }
   }
 
@@ -245,13 +271,14 @@ export class TownLife {
     for (const c of trains) this.bodies.push(c);
     return this.bodies;
   }
-  readonly movingLamps: MovingLamps = (eye, reach, add) => this.view?.movingLamps(eye, reach, add);
+  readonly movingLamps: MovingLamps = (eye, reach, add) => (this.view?.movingLamps(eye, reach, add), this.gates?.movingLamps(eye, reach, add));
 
   /** the time of day */
   dress(p: { lampsOn: number; rain: number }) {
     (this.dressed.lampsOn = p.lampsOn), (this.dressed.rain = p.rain);
     this.view?.dress(this.dressed);
     this.trains?.dress(this.dressed);
+    this.gates?.dress(this.dressed);
   }
 
   dispose() {
@@ -261,6 +288,7 @@ export class TownLife {
     this.traffic?.dispose();
     this.view?.dispose();
     this.trains?.dispose();
+    this.gates?.dispose();
     this.traffic = this.view = this.parked = this.trains = null;
   }
 }

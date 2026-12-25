@@ -113,6 +113,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   node's number, so what was made anew (a course, the town) got new pipelines each time and none was freed. The matrices of
   instances are numbered within their shader now; a `uniformArray` gets a name (`setName`), and materials with nodes of
   their own are given back with their world (`forgetShaders`). Come and go six times and count (`renderer.info`).
+  On WebGL 2 a node's number stays in the shader's text, so programs of instances are built anew there. `beginQuery`
+  warnings on WebGL 2 belong to `?gputime`.
   `steadyAsyncBuilds` (same file): three.js builds a background compile's shaders in stages with frames in
   between, and a material's textures go through ONE shared reference node per property
   (`MaterialNode._propertyCache`) that every drawn object sets; the build's references are set back to its own
@@ -371,6 +373,9 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   stands or drives asks `CityPhysics.surface(x, z, from)` (the highest surface not over `from`), never the land's height
   alone (`heightAt`: in a cut there is only a floor and no land). A river bed can lie below sea level: 0 is a height, never
   a sign for "nothing here". `PROP.subway` stands at the middle of a stair's mouth, its measures are `STAIRS` in `format.ts`.
+  The network's heights (`Street.y`) come from the finished floors (`settle.ts`); the streets on the sunken plaza of the west exit have them though they
+  are level 0. Compare figures of `tools/city/drive.ts` only between runs of the same version of the tool. The pack's tests fail, not skip, with a pack of
+  another `FORMAT`.
   Whether a lamp can be seen from a place in the town is `CitySight.clear` (`city/sight.ts`: walls and decks) times `trains.shade.clear`: whatever
   lists lamps by distance alone shows those behind the houses (`filmEmitters`' `clear`, from `scenery.imageClear`).
   A tile's culling sphere comes from its real corners (`CityStream.geometryOf`), never from the tile's size. A whole number carried in a
@@ -471,7 +476,7 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   texture. The corner's colour says what glows only by night, always, or folds; the texture's alpha how much is paint, or how
   bright it burns. Plates, 空車 / 賃走, firms and routes are pictures one step apart in the texture; `looks` = how many the
   distance tells apart. `heavy` in `fleet.ts` (streets, tightest bend, pull) keeps trucks and buses on ways that fit (`routes` /
-  `astray` in `timetable.ts`); with the switch off the cars' timetable stays the same to the bit. Sound: `ENGINES` in
+  `astray` in `timetable.ts`); with the switch off none of them is in the timetable. Sound: `ENGINES` in
   `audio/city.ts`. In a tunnel everybody has the lamps on by day too (`Ground.indoors`). A probe that looks for crosswalks leaves
   out lanes with `level` ≠ 0.
 - Shinjuku's loose things (`src/game/city/things/`, switch `citythings`; docs/SHINJUKU.md §5): the tiles' workers say where they
@@ -482,6 +487,26 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   corners with the `SHIFT` flag. After a change of a picture: `tools/city/things-atlas.cjs`, `blender-models.cjs things`, then a
   build (the model and the code both hold the picture's places); of a sound: `knocks-wav.ts`; of the look: `things-sheet.cjs`.
   A profile shows the town's shadow maps under whatever is drawn first in a frame.
+- Shinjuku's private line and level crossings (switch `cityline`; `traffic/rails.ts` `LOCAL`, `crossings.ts`, `CrossingGates.ts`): when a
+  crossing is shut is a function of the clock, from the trains' timetable. Whatever moves near rails asks `life.crossings.at(x, z)`, then
+  `shut(i, life.now)`, never the arm. `cut` splits the streets there for the lanes: between the gates nobody stands. Arms stop nobody, the train is
+  solid. `commuter.py` writes the train's three files itself. After a new pack: `npx tsx tools/traffic-stops.ts`, then `rails.test.ts` and
+  `crossings.test.ts`. How full a street is: `CROWD` by class; `like(run, table)` lifts class 3 to the next class between 6 and 8 m from kerb to
+  kerb; `NIGHT` (`fleet.ts`) = quarters whose through streets are sought after. With `cityfleet` taxis wait there (`parking.ts` `RANK`), and the lanes
+  keep 0.6 m further out (`tracks.ts` `ASIDE`). A probe must not set the held clock back by a few seconds: the worker keeps only the last ones, and the
+  cars stay hidden. A car held up reckons before the rails where all those ahead will come to stand (`Car.stops`), and keeps every place it has yet to
+  drive over (`extend`, `stopAt` grow). Whoever is put down in the town is never put on the rails (`RoamDrive.free`).
+- Shinjuku's people (`src/game/city/people/`, switch `citypeople`; docs/SHINJUKU.md §3): like the traffic a function of the shared clock and the seed,
+  nothing sent. A worker (`ways.ts` where one can walk, `trips.ts` who comes out of which door when, `ease.ts` how they give way) tells half seconds;
+  the page follows curves through them (`Walkers.ts`) and bends them itself for vehicles (`aside.ts`: nobody can be hit, no collider) and loose things
+  (`round.ts`). In ways / trips / places / ease only + − × ÷ and `Math.sqrt`, dice only `roll`. The ways know only the survey: a wall the page adds by
+  itself (garden walls, ground steps, parapets) must also be told to `people/ground.ts`, or people walk through it. What stands loosely keeps within
+  `KERB` 0.5 m of the kerb or `FRONT` 0.9 m of the fronts (`told.ts`). At a shut level crossing they wait (`Region.barred`); a new line whose trains
+  cross streets needs its crossings in `life.crossings`. With people, whoever turns off at a signal waits for them (`WebOptions.walkers`). Drawing
+  (`PeopleView.ts`): one record a person in shared draws, four levels from one list of tubes (`people.bin`). Outfits come from `looks.ts` by dice in a
+  fixed order: add at the end, or everybody changes clothes. A haircut over the ears takes a `…-under` head. Skin marks itself in the scene's alpha for
+  the occlusion (`spare` in `ambientOcclusion.ts`). Models: `tools/blender/people/people.py`, then `tools/people-atlas.cjs`. Look:
+  `tools/people-sheet.cjs` (`close` = faces from 1.5 m); from above `tools/city/people-map.ts`.
 - **A smooth thing near street lamps needs `userData.lampGlint`** (`render/lampFieldNode.ts` `LAMP_GLINT`: windows, the
   cars' glass, the traffic's coat, trains): the lamps are points, and a point light's highlight at roughness 0.07 is fifty to eighty times
   as bright as the lamp's own lens is drawn; the bloom makes a white ball of it. It caps each lamp's image in the gloss
@@ -581,6 +606,10 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   `$FIT_HOME`, default `~/fit`; `/usr/bin/python3` has numpy / cv2 / PIL). A lamp or band that runs round a corner is laid out by bearing round a vertical axis
   (`su7_details.Wrap`). Check that cabin parts hung from the header are under the glass (the SU7's mirror stalk
   stood 6 cm through the windscreen; only the picture saw it).
+  The remodelled ones (`?nextcars=1`, `cars/<id>_next.py`; how they are made, and how one goes in for good after the owner's yes:
+  `docs/CAR_REMODEL.md`): bare metal on flat panels needs a roughness of 0.45 at least, or the low sun blooms into a ball
+  (`bareMetal.remodelled`). One `tire` mesh per wheel (`joinWheels` expects twelve parts). A shut line on a fold: `FOLD`. A flat panel needs
+  rows of points beside whatever shades it. `car-flicker.cjs`: compare dots between paints of one lightness only.
 - Never empty a texture slot of a material that has been drawn (`map = null` on a shadow caster): three.js 0.186
   builds the caster's shadow shader with a reference to the source material's `map` and never rebuilds it, so the
   next shadow map reads `null.matrix` and every frame from then on throws, on both backends (the cockroach's plain
@@ -970,8 +999,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   vehicles out of `VEHICLE_ORDER` / `vehiclesFor`, and the server's `tracks` / `cars` leave out every entry with
   `'release' => '<name>'` (the whole list stays as `catalog` for tests). A check build with an entry on:
   `VITE_<NAME>=1 npm run build`, `<NAME>=1 npx tsx tools/…`, `<NAME>=1 npx vitest run`. `edwards` is on since 11-13,
-  `tanks` since 11-20 (v2.8.0); `citytrees` (Shinjuku's street trees), `cityfleet` (its own traffic) and `citythings` (what
-  stands loose in its streets) are off until the owner has seen their sheets. Backend tests set the switch
+  `tanks` since 11-20 (v2.8.0); `citytrees` (Shinjuku's street trees), `cityfleet` (its own traffic), `citythings` (what
+  stands loose in its streets), `citypeople` and `cityline` (the private line and its crossings) are off until the owner has seen their sheets. Backend tests set the switch
   themselves (`TestCase::edwards(bool)`, `tanks(bool)`), so they hold either way.
 - Which vehicle runs where: ONE rule on the server, `App\Support\Vehicles` (`on($track)`, `allowedOn`, `fallback` =
   the course's first vehicle), read from `game.cars.<id>.courses` (none = everywhere); the game's side is

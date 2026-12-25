@@ -4,7 +4,7 @@ import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { GROUP_CAR, GROUP_PROXY, PHYSICS_DT, RAPIER, groups, initRapier } from '../../vehicle/PhysicsWorld';
 import type { Track } from '../format';
-import { BOGIES, CAR, LINES, STEP, Steady, leaves, railways, run, sew, spot, trains, type Line, type Way } from './rails';
+import { BOGIES, CAR, JR, LOCAL, STEP, Steady, leaves, railways, run, sew, spot, trains, type Line, type Way } from './rails';
 import { BLOCK, CHARTS, PART, onChart, readTrains } from './trainCars';
 
 /** two tracks side by side (3.8 m apart) from the west to the east, in pieces as a survey has them, with a gap in a bend and a branch */
@@ -38,8 +38,9 @@ function sound(ways: Way[]) {
       const d = Math.hypot(w.p[3 * i] - w.p[3 * i - 3], w.p[3 * i + 1] - w.p[3 * i - 2]);
       expect(d).toBeGreaterThan(STEP * 0.9);
       expect(d).toBeLessThan(STEP * 1.02);
-      expect(w.t[i]).toBeGreaterThan(w.t[i - 1]);
     }
+    // (a terminus: some of its track lies beyond the place where its trains stand)
+    for (let i = w.t.lastIndexOf(0) + 1; i < w.t.length; i++) expect(w.t[i]).toBeGreaterThan(w.t[i - 1]);
     // the other track lies on the right: trains keep to the left
     const o = ways[k ^ 1];
     for (let i = 5; i < n - 5; i += 7) {
@@ -49,10 +50,11 @@ function sound(ways: Way[]) {
         const e = Math.hypot(o.p[q] - x, o.p[q + 1] - z);
         if (e < d) (d = e), (right = (o.p[q] - x) * -dz + (o.p[q + 1] - z) * dx);
       }
-      if (d < 30) expect(right).toBeGreaterThan(0);
+      // (before a terminus both are the same track)
+      if (d < 30 && !(w.line.rest && d < 1.5)) expect(right).toBeGreaterThan(0);
     }
     // it moves as it says it does, never faster than the line allows, and pulls and brakes as a train does
-    const whole = w.t[n - 1];
+    const whole = w.t[w.t.length - 1];
     let last = 0, was = 0;
     for (let t = 0; t < whole; t += 0.5) {
       run(w, t, v);
@@ -101,7 +103,7 @@ describe('the trains\' ways', () => {
       for (const p of a) for (const q of a) if (p !== q && p.way === q.way) expect(Math.abs(p.s - q.s)).toBeGreaterThan(LINE.cars * CAR + 60);
     }
     // about every four minutes
-    const gaps = Array.from({ length: 50 }, (_, k) => leaves(ways[0], 0, 7e6 + k + 1) - leaves(ways[0], 0, 7e6 + k));
+    const gaps = Array.from({ length: 50 }, (_, k) => leaves(ways[0], 7e6 + k + 1) - leaves(ways[0], 7e6 + k));
     expect(Math.min(...gaps)).toBeGreaterThan(195), expect(Math.max(...gaps)).toBeLessThan(285);
   });
 });
@@ -147,9 +149,11 @@ const PACK = new URL('../../../../public/city/shinjuku/index.json', import.meta.
 describe.runIf(existsSync(PACK))('the trains of the pack', () => {
   it('run through the whole town on every line, on its tracks', () => {
     // (read in here: a suite that is left out has its body run all the same)
-    const index = JSON.parse(readFileSync(PACK, 'utf8')) as { tracks: Track[]; lines: string[] }, ways = railways(index.tracks, index.lines);
-    expect(ways.length).toBe(2 * LINES.length);
+    const index = JSON.parse(readFileSync(PACK, 'utf8')) as { tracks: Track[]; lines: string[] }, ways = railways(index.tracks, index.lines, [...JR, LOCAL]);
+    expect(ways.length).toBe(2 * JR.length + 2);
     sound(ways);
+    // (with the private line behind its switch the others are what they are without it)
+    expect(railways(index.tracks, index.lines, JR).map((w) => w.t)).toEqual(ways.slice(0, -2).map((w) => w.t));
     const cells = new Set<string>();
     for (const t of index.tracks) for (let i = 3; i < t.pts.length; i += 3) for (let f = 0; f <= 1; f += 0.125) cells.add(`${Math.round(t.pts[i - 3] + (t.pts[i] - t.pts[i - 3]) * f)},${Math.round(t.pts[i - 2] + (t.pts[i + 1] - t.pts[i - 2]) * f)}`);
     for (const w of ways) {
@@ -164,8 +168,8 @@ describe.runIf(existsSync(PACK))('the trains of the pack', () => {
       expect(off / open).toBeLessThan(0.01);
       expect((w.on.length - 1) * STEP).toBeGreaterThan(5500);
     }
-    // 大ガード: every line crosses 靖国通り there on a bridge
-    for (const w of ways) {
+    // 大ガード: every line of the big station crosses 靖国通り there on a bridge
+    for (const w of ways.slice(0, -2)) {
       let d = Infinity, on = 0;
       for (let i = 0; i < w.on.length; i++) {
         const e = Math.hypot(w.p[3 * i] + 915, w.p[3 * i + 1] - 706);
@@ -174,6 +178,23 @@ describe.runIf(existsSync(PACK))('the trains of the pack', () => {
       expect(d, w.line.id).toBeLessThan(25);
       expect(on, w.line.id).toBe(1);
     }
+    // the private line's terminus: the train that comes in stands there and goes out again, and never two at a time
+    const [out, home] = ways.slice(-2), a = new Float64Array(3), b = new Float64Array(3), end = (home.t.length - 1) * STEP, begin = out.t.lastIndexOf(0) * STEP;
+    spot(out, begin, a), spot(home, end, b);
+    expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])).toBeLessThan(0.01);
+    const T0 = 1.79e9, list: ReturnType<typeof trains> = [];
+    let stood = 0, came = 0, had = -1;
+    for (let t = T0; t < T0 + 3600; t++) {
+      const there = trains(ways, t, list).filter((q) => (ways[q.way] === home && q.s >= end - 1e-6) || (ways[q.way] === out && q.s <= begin + 1e-6));
+      expect(there.length).toBeLessThan(2);
+      if (there.length) stood++;
+      if (there.length && ways[there[0].way] === home && there[0].k !== had) came++, (had = there[0].k);
+      // (who is on the way out is the one that came in: the same number)
+      const next = list.filter((q) => ways[q.way] === out && q.s > begin).sort((p, q) => p.s - q.s)[0];
+      if (next && next.s < begin + 200 && had >= 0) expect(next.k).toBe(had);
+    }
+    expect(came).toBeGreaterThan(10);
+    expect(stood / came).toBeGreaterThan(LOCAL.rest! - 5), expect(stood / came).toBeLessThan(LOCAL.rest! + 15);
   }, 60000);
 });
 
@@ -184,7 +205,7 @@ describe('the trains\' cars', () => {
     const stamp = createHash('sha256'), cars = read();
     for (const l of cars.liveries) stamp.update(readFileSync(`${dir}trains/${l.id}.glb`));
     expect(cars.stamp).toBe(stamp.digest('hex').slice(0, 12));
-    expect(cars.liveries.map((l) => l.id).sort()).toEqual([...new Set(LINES.map((l) => l.model))].sort());
+    expect(cars.liveries.map((l) => l.id).sort()).toEqual([...new Set(JR.map((l) => l.model))].sort());
   });
 
   it('have a mesh each near by and one from afar, of a car\'s size, inside their square of the picture', () => {
@@ -205,5 +226,21 @@ describe('the trains\' cars', () => {
     for (const [k, [x, y, w, h]] of Object.entries(CHARTS)) expect(x + w <= BLOCK && y + h <= BLOCK, k).toBe(true);
     // (a middle car's right side is its left one turned round)
     expect(onChart('mid', 1.4, 2, 5)).toEqual(onChart('mid', -1.4, 2, -5));
+  });
+
+  it('of the private line are our own, as their script is now (else run it: tools/blender/traffic/commuter.py)', () => {
+    const cars = readTrains(new Uint8Array(gunzipSync(readFileSync(`${dir}traffic/commuter.bin`)))), stamp = createHash('sha256');
+    for (const f of ['traffic_shape', 'traffic_kit', 'traffic_paint', 'traffic_scenes', 'commuter']) stamp.update(readFileSync(new URL(`../../../../../tools/blender/traffic/${f}.py`, import.meta.url)));
+    expect(cars.stamp).toBe(stamp.digest('hex').slice(0, 16));
+    expect(cars.liveries.map((l) => l.id)).toEqual([LOCAL.model]);
+    expect(cars.lamps[LOCAL.model].head).toHaveLength(4);
+    for (const [name, most, parts] of [['head', 7000, [PART.body, PART.head, PART.tail, PART.led]], ['mid', 4500, [PART.body, PART.led, PART.pantograph]]] as const) {
+      const m = cars.meshes.find((q) => q.name === `${LOCAL.model}-${name}-near`)!, size = [0, 0, 0], own = new Set<number>();
+      expect(m.index.length / 3).toBeLessThan(most);
+      m.position.forEach((v, i) => (size[i % 3] = Math.max(size[i % 3], Math.abs(v))));
+      expect(size[0]).toBeGreaterThan(1420), expect(size[0]).toBeLessThan(1520), expect(size[2]).toBeGreaterThan(9900), expect(size[2]).toBeLessThan(10100);
+      for (let i = 3; i < m.normal.length; i += 4) own.add(m.normal[i]);
+      expect([...own].sort()).toEqual([...parts]);
+    }
   });
 });

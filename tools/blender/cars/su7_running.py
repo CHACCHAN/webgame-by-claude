@@ -124,10 +124,13 @@ def floor(soup, L):
     o = np.argsort(sill[:, 2])
     x = np.interp(zz, sill[o, 2], sill[o, 0]) - 0.012
     K.floor_piece(soup, [(0, zz[0]), *zip(x, zz), (0, zz[-1])], 0.1420, 'satin_black')
-    K.floor_piece(soup, [(0, 2.360), (0.45, 2.330), (0.62, 2.230), (0.62, 1.080), (0, 1.080)], 0.1420, 'satin_black')
-    K.floor_piece(soup, [(0, -1.060), (0.62, -1.060), (0.62, -2.200), (0.40, -2.330), (0, -2.340)], 0.1500, 'satin_black')
-    K.floor_piece(soup, [(0.62, 2.20), (0.86, 2.06), (0.88, 1.94), (0.62, 1.94)], 0.1420, 'satin_black')
-    K.floor_piece(soup, [(0.62, -1.97), (0.88, -1.97), (0.86, -2.09), (0.62, -2.18)], 0.1500, 'satin_black')
+    # ahead of the front wheels and behind the rear ones it lies level with the lips' lower edges, so that nobody looks over them onto it
+    K.floor_piece(soup, [(0, 2.410), (0.20, 2.352), (0.40, 2.250), (0.60, 2.165), (0.70, 2.062), (0.80, 1.950), (0.88, 1.920), (0.62, 1.920), (0, 1.920)],
+                  [0.2165, 0.2145, 0.2125, 0.2075, 0.2035, 0.1995, 0.1985, 0.1990, 0.1990], 'satin_black')
+    K.floor_piece(soup, [(0, 1.920), (0.62, 1.920), (0.62, 1.080), (0, 1.080)], [0.1990, 0.1990, 0.1420, 0.1420], 'satin_black')
+    K.floor_piece(soup, [(0, -1.060), (0.62, -1.060), (0.62, -1.960), (0, -1.960)], [0.1420, 0.1420, 0.2000, 0.2000], 'satin_black')
+    K.floor_piece(soup, [(0, -1.960), (0.62, -1.960), (0.87, -1.960), (0.82, -2.010), (0.70, -2.135), (0.60, -2.195), (0.40, -2.250), (0.20, -2.300), (0, -2.340)],
+                  [0.2000, 0.2000, 0.2000, 0.2005, 0.2025, 0.2035, 0.2055, 0.2065, 0.2085], 'satin_black')
 
 
 def core(soup, L):
@@ -135,14 +138,14 @@ def core(soup, L):
     def o(x0, x1, y0, y1, z0, z1):
         top = np.array([(x0, y1, z0), (x0, y1, z1), (x1, y1, z1), (x1, y1, z0)])
         soup.add('u_seal', pk.slab(top, np.array([0, y0 - y1, 0]), back=True), group='under')
-    o(-0.560, 0.560, 0.150, 0.560, 1.120, 2.180)
-    o(-0.560, 0.560, 0.155, 0.560, -2.260, -1.080)
+    o(-0.560, 0.560, 0.216, 0.560, 1.120, 2.180)
+    o(-0.560, 0.560, 0.210, 0.560, -2.260, -1.080)
     for s in (1, -1):
         side = lambda x0, x1, *r: o(*sorted((s * x0, s * x1)), *r)
-        side(0.555, 0.850, 0.150, 0.540, 1.930, 1.990)                      # ahead of the front wheel
+        side(0.555, 0.850, 0.202, 0.540, 1.930, 1.990)                      # ahead of the front wheel
         side(0.555, 0.870, 0.150, 0.640, 0.860, 1.030)                      # behind it
         side(0.500, 0.870, 0.155, 0.600, -1.030, -0.900)                    # ahead of the rear wheel
-        side(0.500, 0.850, 0.200, 0.600, -2.060, -1.990)                    # behind it
+        side(0.500, 0.850, 0.204, 0.600, -2.060, -1.990)                    # behind it
 
 
 PARTS = {f.__name__: f for f in (wheels, liners, floor, core)}

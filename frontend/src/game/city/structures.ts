@@ -7,7 +7,7 @@ import { Floors, isDeck, type Storey } from './floors';
 import type { Mesh2 } from './ground';
 import { STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
 import { rims, runs, sweep, type Rim, type Section } from './rims';
-import { CLEAR, lined, lining, roofUnder, waysOf } from './tunnels';
+import { CLEAR, COVER, lined, lining, roofUnder, waysOf } from './tunnels';
 
 export interface StructureOut {
   solids: Solids;
@@ -30,7 +30,7 @@ const LEVEL = 0.35, STEP = 0.03;
 /** a parapet's width at its top (m) */
 const BROAD = 0.25;
 
-const POST = paint('#8f9a94', STUFF.paint), SIDE = paint('#97948c', STUFF.concrete), UNDER = paint('#85827b', STUFF.concrete), WALL = paint('#a19e95', STUFF.concrete), DARK = paint('#33312d', STUFF.concrete);
+const POST = paint('#8f9a94', STUFF.paint), SIDE = paint('#97948c', STUFF.concrete), UNDER = paint('#85827b', STUFF.concrete), WALL = paint('#a19e95', STUFF.concrete), JOINT = paint('#6b6963', STUFF.concrete), DARK = paint('#33312d', STUFF.concrete);
 
 const solid = (k: number) => k !== KIND.air && k !== KIND.void, air = (k: number) => k === KIND.air, open = (k: number) => k === KIND.void;
 
@@ -116,6 +116,9 @@ function told(r: Rim, from: number, to: number, of: (i: number) => number | null
   return (i) => all[(((i - from) % n) + n) % n];
 }
 
+/** Where a floor goes on level into another one, or into the ground, the two meshes need not have the same corners: what stands right behind the hairline between them, or one sees through it (a black dashed line across the road). */
+const joint = (out: Solids, r: Rim, from: number, to: number) => sweep(out, r, from, to, (i) => [[0, r.y[i] - 0.25], [0, r.y[i]]], JOINT);
+
 /** `parts`: what the city's data says of these floors' edges; `light`: how much daylight gets to a place in a tunnel; `far`: seen from afar only, without the inner sides */
 export function addStructures(o: StructureOut, land: Land, list: readonly Storey[], parts: readonly Part[] = [], light: (x: number, z: number) => number = () => 0, far = false) {
   const all = new Floors(list), out = o.solids, roof = roofUnder((x, z) => land.at(x, z)), way = waysOf(parts);
@@ -134,6 +137,7 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
     // (where it should go on over the ground and nothing level lies there it is closed)
     if (!far) for (const r of rims(s.m, solid, open)) for (const { what, from, to } of runs(r, beyond(r))) {
       const e = mid(r, from % r.x.length);
+      if (what === 'level') joint(out, r, from, to);
       if (what === 'level' || Math.min(e.x, e.z) < 0.6 || Math.max(e.x, e.z) > TILE - 0.6) continue;
       sweep(out, r, from, to, (i) => parapet(r.y[i], 1.05), SIDE, true);
       for (let i = from; i <= to; i++) stop(o, r, i % r.x.length, -BROAD, r.y[i % r.x.length] - 0.4, r.y[i % r.x.length] + 1.45);
@@ -158,7 +162,10 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
         return w !== null && Math.abs(e.nz * w.dx - e.nx * w.dz) > 0.7;
       };
       for (const { what, from, to } of runs(r, (i) => (along(i) ? 'edge' : lies(i) === 'level' ? 'level' : held(i) ? 'bank' : 'edge'))) {
-        if (what === 'level') continue;
+        if (what === 'level') {
+          if (!far) joint(out, r, from, to);
+          continue;
+        }
         if (t === FLOOR.tunnel) {
           if (far) sweep(out, r, from, to, (i) => [[0, roof(r.x[i], r.z[i], r.y[i])], [0, r.y[i] - 0.2]], DARK);
           else lined(out, r, from, to, roof, light);
@@ -200,7 +207,10 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
       return deck !== null ? 'abutment' : 'hole';
     };
     for (const { what: w, from, to } of runs(r, what)) {
-      if (w === 'none') continue;
+      if (w === 'none') {
+        if (!far) joint(out, r, from, to);
+        continue;
+      }
       const n = r.x.length, own = told(r, from, to, (i) => {
         // (at the point itself, else a step along the edge from it: on the tile's side its own outside is another tile's)
         for (const o of [0, -1, 1]) {
@@ -223,7 +233,8 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
         for (let i = from; i <= to; i++) if (top(i % n) - r.y[i % n] > LEVEL) stop(o, r, i % n, 0.02, r.y[i % n] - 0.3, top(i % n));
       } else if (w === 'step') sweep(out, r, from, to, (i) => [[0, floor(i) - 0.05], [0, r.y[i]]], WALL);
       else {
-        const foot = (i: number) => (w === 'hole' ? r.y[i] - 0.5 : w === 'portal' ? floor(i) + CLEAR - 0.1 : floor(i) - 0.2);
+        // (over a tunnel it ends in the ceiling's concrete: behind a deep portal it hung out of it, a black line from wall to wall)
+        const foot = (i: number) => (w === 'hole' ? r.y[i] - 0.5 : w === 'portal' ? Math.min(floor(i) + CLEAR, r.y[i] - COVER) + 0.06 : floor(i) - 0.2);
         sweep(out, r, from, to, (i) => [[0, foot(i)], [0, r.y[i]]], WALL);
         sweep(out, r, from, to, (i) => parapet(r.y[i], 0.9), WALL, true);
         for (let i = from; i <= to; i++) stop(o, r, i % n, 0, w === 'wall' ? foot(i % n) : r.y[i % n] - 0.4, r.y[i % n] + 1.1);

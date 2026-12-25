@@ -178,6 +178,12 @@ describe.skipIf(!existsSync(MODEL))('the shapes of the streets\' loose things (p
       expect(free.at).toHaveLength(Array.from({ length: loose.length / PUT }, (_, i) => at(i, AT.when) & WHEN.night).filter(Boolean).length);
       expect(gone).toContain(n);
       expect(late).toEqual(early), expect(free.shown - early.shown).toBe(gone.length);
+      // and what was knocked over before the car was told does not come back into it
+      const things = new Things(files(), { detail: 3, shadows: false }), found: number[] = [];
+      things.add(t), things.dress({ night: 1, rain: 0 }), things.update(0, eye);
+      const s = things.tiles.get(t.key)!.mine!.find((s) => things.item[s] / PUT === n)!;
+      things.gone(s), things.parked(car), things.back(s), things.near(x - 0.01, z - 0.01, x + 0.01, z + 0.01, found);
+      expect(found).not.toContain(s), expect(things.lie.size).toBe(0);
       // (whoever is further from it than both reach stands where he did)
       expect(gone.every((i) => Math.hypot(t.x + at(i, AT.x) - car[0], t.z + at(i, AT.z) - car[1]) < 2.6 + 1.2)).toBe(true);
       expect(free.at.filter((i) => Math.hypot(t.x + at(i, AT.x) - car[0], t.z + at(i, AT.z) - car[1]) < 0.9).every((i) => gone.includes(i))).toBe(true);

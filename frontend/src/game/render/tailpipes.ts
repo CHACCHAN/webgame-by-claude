@@ -43,6 +43,7 @@ const nextMouths: Partial<Record<CarId, readonly Outlet[]>> = {
   ninjah2: [outlet(-0.215, 0.6069, -0.7902, 0.017, -0.074, 0.4027, -0.9123), outlet(-0.2163, 0.5703, -0.8062, 0.017, -0.074, 0.4027, -0.9123)],
   nsr250r: [-0.17, 0.17].map(x => outlet(x, 0.7339, -0.9291, 0.016, 0, 0.5873, -0.8094)),
   raijin: [outlet(0.4565, 0.296, -2.292, 0.0445, 0, -0.02)],
+  shiden: [outlet(-0.5385, 0.335, -2.156, 0.0285, 0, -0.02), outlet(-0.4685, 0.323, -2.17, 0.0285, 0, -0.02)],
 };
 
 export function tailpipes(id: CarId, remodelled = false): readonly Outlet[] {
