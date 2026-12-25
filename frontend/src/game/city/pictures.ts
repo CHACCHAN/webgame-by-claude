@@ -61,7 +61,7 @@ interface Backend {
 }
 
 /** `numbers`: what its colours say holds where nothing covers them too (a browser's decoder makes them 0 where alpha is) */
-async function picture(url: string, anisotropy: number, numbers = false): Promise<THREE.Texture> {
+export async function picture(url: string, anisotropy: number, numbers = false): Promise<THREE.Texture> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   const t = new THREE.Texture(await createImageBitmap(await res.blob(), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: numbers ? 'none' : 'default' }));

@@ -3,6 +3,7 @@
 // walls, the tracks of the wheels and the oil between them, a street older than the next (`streetFloor.ts`; put together
 // on the page by `NearnessMap.ts`).
 import { KIND, PER, TILE, type Roads, type Sheet, type Street } from './format';
+import { straightened } from './kerbLines';
 import { agesAlong, piece } from './roadJobs';
 import { lanesOf } from './traffic/paths';
 
@@ -49,7 +50,8 @@ export function nearness(sheet: Sheet, k: number, kinds: Uint8Array, roads: Road
     const t = sheet.tiles[j * PER + i], ox = (i - ci) * SIDE, oz = (j - cj) * SIDE;
     if (!t) continue;
     const own = i === ci && j === cj, reach = REACH.edge * 100, out = (x: number, z: number, x1: number, z1: number, r: number) => Math.max(x, x1) < -r || Math.max(z, z1) < -r || Math.min(x, x1) > SIDE + r || Math.min(z, z1) > SIDE + r;
-    for (const b of t.borders) {
+    // (its own borders as they are drawn)
+    for (const b of own ? straightened(t.borders) : t.borders) {
       if ((b.left === KIND.road) === (b.right === KIND.road)) continue;
       const p = b.pts, m = p.length / 2;
       for (let s = 0; s + 1 < m + (b.closed ? 1 : 0); s++) {

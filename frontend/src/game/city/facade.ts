@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraPosition, cameraViewMatrix, clamp, dFdx, dFdy, float, floor, fract, fwidth, mat4, max, mix, modelWorldMatrix, normalWorldGeometry, positionLocal, positionWorld, select,
+  Fn, If, abs, atan, attribute, cameraPosition, cameraViewMatrix, clamp, dFdx, dFdy, float, floor, fract, fwidth, mat4, max, mix, modelWorldMatrix, normalWorldGeometry, positionLocal, positionWorld, select, smoothstep,
   sqrt, step, uint, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { LAMP_GLINT } from '../render/lampFieldNode';
@@ -11,11 +11,11 @@ import { retroreflective } from '../render/retroreflect';
 import { citySky } from '../render/cityLight';
 import { boardLook } from './boardLook';
 import { FACADE, intoRoom, keyOn, rnd } from './facadeKit';
-import { FRONT } from './fronts';
+import { FRONT, GALLERY, HAS } from './fronts';
 import { PANE } from './glazing';
 import { paneLook } from './shopFront';
 import { StreetSurroundings, streetOpposite } from './streetMirror';
-import { climb, farWall, nearWall } from './wallFace';
+import { climb, colourOf, farWall, nearWall, unpack } from './wallFace';
 import { plainWalls, type WallSet } from './wallSet';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -56,6 +56,50 @@ export interface FacadeOptions {
   detail?: number;
 }
 
+/**
+ * A block's gallery (`FRONT.gallery`): the row of doors behind it, and what its lamps throw on its wall and its ceiling
+ * by night, at every distance: from the street a lit storey behind its parapet, bay by bay. (They hang behind the
+ * parapet and light nothing else: no light of the town's, `glow`.)
+ */
+function gallery({ u, v, L, grid, face, seed, nor }: { u: N; v: N; L: N; grid: N; face: N; seed: N; nor: N }, { albedo, rough, emit, slope, open }: { albedo: N; rough: N; emit: N; slope: N; open: N }) {
+  const bays: N = float(uint(face.z.add(0.5)).bitAnd(uint(511))), storeys: N = float(uint(face.w.add(0.5)).bitAnd(uint(127))), bw: N = L.div(bays), col: N = floor(u.div(bw)), x: N = u.sub(col.mul(bw)).toVar();
+  const tint: N = mix(vec3(0.9, 0.97, 1), vec3(1, 0.78, 0.54), step(0.62, rnd(seed, 91))).mul(FACADE.lens).mul(rnd(seed, 92).mul(0.03).add(0.035)).toVar(), along: N = x.sub(GALLERY.lamp).toVar();
+  const shine2 = (r2: N, h: number): N => {
+    const k: N = float(h * h).div(r2.add(h * h));
+    return k.mul(sqrt(k));
+  };
+  If(nor.y.lessThan(-0.5), () => {
+    // ---- the ceiling, `v` m out from the wall: a lamp close under it, and what comes up from the floor
+    albedo.assign(colourOf(grid)), rough.assign(0.9), open.assign(0.55);
+    const off: N = v.sub(GALLERY.out);
+    emit.assign(albedo.mul(tint).mul(shine2(along.mul(along).add(off.mul(off)), 0.3).add(0.16)));
+  }).Else(() => {
+    const up: N = v.sub(grid.x).toVar(), row: N = floor(up.div(grid.y)).add(1).toVar(), over: N = select(up.greaterThan(0), up.sub(row.sub(1).mul(grid.y)), v).toVar(), under: N = select(up.greaterThan(0), grid.y, grid.x).sub(over).sub(GALLERY.slab).toVar();
+    const housed: N = step(row, storeys.sub(0.5)).toVar();
+    // (the first storey's: only the parts built near the player know how the ground lies before them)
+    const door: N = step(abs(x.sub(GALLERY.door)), GALLERY.half).mul(step(over, GALLERY.tall)).mul(step(0.01, up)).mul(housed).toVar(), k: N = rnd(seed, 93).toVar();
+    albedo.assign(mix(albedo, mix(mix(vec3(0.06, 0.045, 0.035), vec3(0.2, 0.21, 0.21), step(0.35, k)), vec3(0.05, 0.075, 0.07), step(0.75, k)), door)), rough.assign(mix(rough, 0.5, door)), slope.assign(slope.mul(float(1).sub(door)));
+    emit.addAssign(albedo.mul(tint).mul(shine2(along.mul(along).add(under.mul(under)), GALLERY.out).mul(1.5).add(0.07)).mul(housed).mul(step(0, under)));
+  });
+}
+
+/**
+ * A wall with balconies or a gallery before it, storey by storey: how much of the sky it still sees between the board over
+ * it and the breast wall (a wall 1.4 m behind an edge has little of it under the ceiling, most at a man's height), and what
+ * its panes mirror: from the street one looks up into them and sees the underside of the board over them, no sky.
+ */
+function recessed({ v, grid, face, ray }: { v: N; grid: N; face: N; ray: N }, always: N, { open, glass, mirror }: { open: N; glass: N; mirror: N }) {
+  const { storeys, gap } = unpack(face, grid), up: N = v.sub(grid.x).toVar(), above: N = step(0, up).toVar(), row: N = floor(max(up, 0).div(grid.y)).add(above).toVar();
+  const deep: N = select(gap.greaterThanEqual(uint(4)), float(1.35), float(0.95)).toVar(), y: N = mix(v.max(0), up.sub(row.sub(1).mul(grid.y)), above).toVar();
+  // (over the uppermost there is a roof as a rule only over a gallery)
+  const lid: N = mix(grid.x, grid.y, above).sub(GALLERY.slab).toVar(), under: N = step(row, storeys.sub(mix(float(1.5), float(0.5), always))).toVar(), rim: N = above.mul(mix(float(0.62), float(0.85), always)).toVar();
+  const sky = (t: N): N => atan(t).add(t.div(t.mul(t).add(1))).mul(2 / Math.PI);
+  const seen: N = mix(float(1), sky(max(lid.sub(y), 0).div(deep)), under).sub(sky(max(rim.sub(y), 0).div(deep))).max(0);
+  open.mulAssign(seen.mul(0.72).add(0.28));
+  const at: N = y.add(ray.y.div(max(ray.z, 0.08)).mul(deep)).toVar(), shut: N = smoothstep(-0.04, 0.04, at.sub(lid)).mul(under).max(smoothstep(0.05, -0.05, at.sub(rim)).mul(above).mul(0.75)).toVar();
+  mirror.assign(mix(mirror, vec4(vec3(1, 0.97, 0.92).mul(FACADE.sky).mul(0.05), 1).mul(glass), shut));
+}
+
 export function facadeMaterial({ near, signs, rooms, shops, walls = plainWalls(), detail = 1 }: FacadeOptions): MeshStandardNodeMaterial {
   const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 1 });
   mat.name = near ? 'city-walls' : 'city-walls-far';
@@ -67,7 +111,7 @@ export function facadeMaterial({ near, signs, rooms, shops, walls = plainWalls()
   if (!near) mat.positionNode = farMask();
   else mat.positionNode = positionLocal.add((cameraPosition as N).sub((modelWorldMatrix as N).mul(vec4(positionLocal, 1)).xyz).mul(step(abs((attribute('face', 'vec4') as N).x.sub(FRONT.board)), 0.5).mul(2.5e-4)));
   const mirrors = near && detail >= 2;
-  const drawWall = near ? nearWall({ set: walls, rooms: rooms!, detail }) : farWall(walls);
+  const drawWall = near ? nearWall({ set: walls, signs, rooms: rooms!, detail }) : farWall(walls);
   // (a cell of the rooms' picture in pixels: a shop or an office takes a quarter of its width, a home an eighth)
   const wide = ((rooms?.image as { width?: number } | undefined)?.width ?? 2048) / 4, tall = wide / 2;
 
@@ -92,7 +136,15 @@ export function facadeMaterial({ near, signs, rooms, shops, walls = plainWalls()
     const rise: N = float(0).toVar();
     rise.assign(climb(wall.w, dx, dy));
 
-    const wallFace = () => drawWall({ u, v, L, H: wall.w, rise, face, grid, front, seed, pu, pv, d, ray, nor, dx, dy }, { albedo, rough, emit, metal, slope, open, sunny, glass, mirror, sheeting });
+    const wallFace = () => {
+      const wallIt = () => drawWall({ u, v, L, H: wall.w, rise, face, grid, front, seed, pu, pv, d, ray, nor, dx, dy }, { albedo, rough, emit, metal, slope, open, sunny, glass, mirror, sheeting });
+      // (what looks down is a gallery's ceiling: there are some near the player only)
+      if (near) If(nor.y.greaterThan(-0.5), wallIt);
+      else wallIt();
+      const back: N = select(front.equal(FRONT.gallery), float(1), float(0)).toVar();
+      If(back.greaterThan(0.5).or(uint(grid.z.add(0.5)).bitAnd(uint(HAS.balcony)).greaterThan(uint(0))).and(nor.y.greaterThan(-0.5)), () => recessed({ v, grid, face, ray }, back, { open, glass, mirror }));
+      If(front.equal(FRONT.gallery), () => gallery({ u, v, L, grid, face, seed, nor }, { albedo, rough, emit, slope, open }));
+    };
     if (!near) wallFace();
     else {
       const metre: N = max(fwidth(wall.z), fwidth(wall.w)).max(1e-4).toVar();

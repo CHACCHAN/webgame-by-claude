@@ -77,7 +77,8 @@ export class People {
     worker.onmessage = (e: MessageEvent<Told>) => this.hear(e.data);
     worker.onerror = (e) => (this.stats.error = e.message || 'worker failed');
     worker.postMessage({ type: 'open', base: new URL(files.base, location.href).href, stamp: files.index.stamp, crossings: [...(this.crossings?.list ?? [])] } satisfies Ask);
-    this.made = await loadPeopleFiles(detail < 2);
+    // (whole, and with their threads, they are 90 MB more on the card: who sees threads has `ultra`)
+    this.made = await loadPeopleFiles(detail < 3);
     if (!this.behind) await this.late();
   }
   private make() {

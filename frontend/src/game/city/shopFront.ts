@@ -22,7 +22,7 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  */
 
 /** m: the cameras' distance, how far to the side of the axis the outer ones stand (× FAR), the room behind the picture, how many steps a ray takes far off and close by, where k ends */
-const FAR = 6, SIDE = 1.25, ROOM = [5.6, 2.8] as const, STEPS = [10, 22] as const, LAST = 0.49;
+const FAR = 6, SIDE = 1.25, ROOM = [5.6, 2.8] as const, STEPS = [11, 28] as const, LAST = 0.49;
 
 export interface PaneIn {
   /** the walls' attributes: [u, v from the pavement, width of the front, height to the ceiling (m)], [FRONT.pane, seed, room, PANE], [light, the door's middle, its width, open?] */
@@ -67,7 +67,7 @@ function lookIn(shops: THREE.Texture, p: N, s: N, which: N, pu: N, pv: N): N {
   const speck: N = mix(float(0.5), grain(), gathering).toVar();
   // which camera stood nearest to this ray (where two are alike the pixels take turns)
   const from: N = p.x.div(FAR).sub(s.x).add(speck.sub(0.5).mul(0.12)).toVar(), first: N = step(SIDE / 2, from).sub(step(from, -SIDE / 2)).toVar();
-  const steps: N = mix(float(STEPS[1]), float(STEPS[0]), smoothstep(0.008, 0.026, pu)).toInt().toVar(), pace: N = float(1 - LAST).div(steps.toFloat()).toVar();
+  const steps: N = mix(float(STEPS[1]), float(STEPS[0]), smoothstep(0.01, 0.032, pv)).toInt().toVar(), pace: N = float(1 - LAST).div(steps.toFloat()).toVar();
   const cam: N = float(0).toVar(), a: N = vec2(0, 0).toVar(), b: N = vec2(0, 0).toVar(), size: N = vec2(1, 0.5).toVar(), corner: N = vec2(0, 0.5).toVar(), lod: N = float(0).toVar();
   const place = (k: N): N => {
     const q: N = a.add(b.mul(k)).div(vec2(ROOM[0], ROOM[1])).add(vec2(0.5, 0));

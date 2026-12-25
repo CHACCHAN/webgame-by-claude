@@ -500,7 +500,7 @@ export class CarVisual implements ShadeBody, MotionBody {
     this.shell.updateWorldMatrix(true, false);
     position.divideScalar(tails.length).applyMatrix4(this.shell.matrixWorld);
     back.set(0, 0, -1).transformDirection(this.shell.matrixWorld);
-    // (not `tailLampGain`: that makes up for a dark lens texture in the glow, up to 12×; the lamps behind it are alike)
+    // (not `tailLampGain`: that makes up for a dark lens texture in the glow, up to 2.3×; the lamps behind it are alike)
     return level;
   }
 

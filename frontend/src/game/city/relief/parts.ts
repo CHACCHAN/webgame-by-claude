@@ -8,7 +8,7 @@ import type { Plane } from '../shops';
 export const PARTS = [
   'ac', 'ac2', 'bracket', 'duct', 'ductend', 'lagged', 'hood', 'vent', 'pipe', 'clamp', 'swan', 'shoe', 'meter', 'gas', 'pull', 'conduit', 'cables', 'grate', 'sillrail', 'ornate', 'rail', 'halfrail', 'glassrail', 'slatrail', 'screen', 'arm', 'pole',
   'wash1', 'wash2', 'wash3', 'futon', 'hatch', 'stairs', 'landing', 'tank', 'tankr', 'tower', 'vrf', 'cubicle', 'aerial', 'dish', 'rod', 'cell', 'mushroom', 'boxes', 'post', 'canopy', 'eaves', 'lamp', 'camera', 'gutter', 'tiles', 'ridge', 'hook', 'heater',
-  'door1', 'door2', 'door3', 'bell', 'fence', 'gate', 'shed', 'case', 'shutters', 'sill', 'swing',
+  'door1', 'door2', 'door3', 'bell', 'fence', 'gate', 'shed', 'case', 'shutters', 'sill', 'swing', 'shaft', 'tube',
 ] as const;
 export type Part = (typeof PARTS)[number];
 export const PART = Object.fromEntries(PARTS.map((p, i) => [p, i])) as Record<Part, number>;
@@ -18,7 +18,7 @@ const FAR = new Set<number>((['tank', 'tankr', 'tower', 'vrf', 'cubicle', 'aeria
 
 /** how high over the street a small part is still worth its place (m): nobody comes nearer to it than that */
 const HIGH: Partial<Record<Part, number>> = {};
-for (const [y, list] of [[24, 'clamp shoe bell post camera arm cables conduit pull boxes'], [36, 'sill vent ductend lagged bracket meter gas hatch lamp hook'], [60, 'pipe duct ac wash1 wash2 wash3 pole hood grate case shutters eaves dish futon sillrail canopy screen']] as const) for (const p of list.split(' ')) HIGH[p as Part] = y;
+for (const [y, list] of [[24, 'clamp shoe bell post camera arm cables conduit pull boxes'], [36, 'sill vent ductend lagged bracket meter gas hatch lamp hook shaft tube'], [60, 'pipe duct ac wash1 wash2 wash3 pole hood grate case shutters eaves dish futon sillrail canopy screen']] as const) for (const p of list.split(' ')) HIGH[p as Part] = y;
 
 /**
  * What rain, rust and soot leave on a wall: cells of the stains' picture, laid on a wall as a thin sheet that darkens it.
@@ -49,11 +49,19 @@ export interface Put {
   lean?: number;
 }
 
+/** the share of the sky an upright face sees up to an edge that stands `t` times as high over it as it is away (`facade.ts` `recessed` works it out the same way) */
+export const skyUnder = (t: number) => (t <= 0 ? 0 : (Math.atan(t) + t / (1 + t * t)) * (2 / Math.PI));
+/** how high over its place the middle of an upright part is (m) */
+const MIDDLE: Partial<Record<Part, number>> = { ac: 0.35, door3: 1, screen: 0.95, pipe: 0.5, lagged: 0.5, shaft: 1, heater: -0.3, gas: 0.2, wash1: -0.4, wash2: -0.4, wash3: -0.3 };
+
 /** the records of a tile, growing */
 export class Relief {
   private a = new Uint32Array(1 << 14);
   private f = new Float32Array(this.a.buffer);
   n = 0;
+  /** the balcony or gallery what comes next stands in, if it does: its floor and the board over it (m over the building's zero), how deep, how high its breast wall */
+  recess: { floor: number; lid: number; deep: number; rim: number } | null = null;
+  private covered = 0;
   /** `x0`, `z0`: the tile's corner in the world (the records are the world's) */
   constructor(private readonly x0 = 0, private readonly z0 = 0) {}
   /** a part at a place (m, from the tile's corner), its front turned to `heading` (rad, 0 = +z) */
@@ -65,7 +73,7 @@ export class Relief {
     }
     const o = this.n++ * PUT, { a, f } = this, size = (v: number) => Math.min(65535, Math.round(v * SCALE)), c = typeof tint === 'string' ? linear(tint) : tint;
     (f[o] = x + this.x0), (f[o + 1] = y), (f[o + 2] = z + this.z0);
-    a[o + 3] = part | ((Math.round(heading * TURN) & 65535) << 16);
+    a[o + 3] = part | (this.covered << 8) | ((Math.round(heading * TURN) & 65535) << 16);
     a[o + 4] = size(sx) | (size(sy) << 16);
     a[o + 5] = size(sz) | ((Math.round(lean * TURN) & 65535) << 16);
     const root = (v: number) => Math.round(255 * Math.sqrt(Math.min(1, Math.max(0, v))));
@@ -75,7 +83,12 @@ export class Relief {
   /** a part on a wall as one stands before it: `u` from its left end, `y` over the building's zero, `o` out of the wall */
   on(f: Plane, part: Part, u: number, y: number, o = 0, p: Put = {}) {
     if (y > (HIGH[part] ?? 160)) return;
-    this.put(PART[part], f.x(u, o), f.zero + y, f.z(u, o), Math.atan2(f.nx, f.nz) + (p.turn ?? 0), p);
+    const q = this.recess;
+    if (q) {
+      const h = y + (MIDDLE[part] ?? 0.1) * (p.sy ?? 1) - q.floor, d = Math.max(q.deep - o, 0.08);
+      this.covered = o > q.deep - 0.02 ? 0 : Math.round(255 * 0.72 * (1 - Math.min(1, Math.max(0, skyUnder((q.lid - q.floor - h) / d) - skyUnder((q.rim - h) / d)))));
+    }
+    this.put(PART[part], f.x(u, o), f.zero + y, f.z(u, o), Math.atan2(f.nx, f.nz) + (p.turn ?? 0), p), (this.covered = 0);
   }
   /** a stain on a wall: `u`, `y` its middle, `w` × `h` m */
   stain(f: Plane, kind: number, u: number, y: number, w: number, h: number, strength: number, o = 0) {

@@ -165,7 +165,8 @@ const split = (n: number): [number, number] => [n >> 2, n & 3];
 
 /** does this wall get a front to the street? */
 export function hasFront(b: Building, l: Look, w: Wall, L: number, face: Face) {
-  return b.build !== 3 && w.street >= 1 && w.set <= 2 && w.gap >= 2 && L > 2.2 && (face.has & (HAS.shop | HAS.shutter | HAS.lobby)) !== 0 && l.ground > 2.5;
+  // (a hall may look on a square: `halls`, houses.ts)
+  return b.build !== 3 && ((w.street >= 1 && w.set <= 2) || (face.has & HAS.lobby) !== 0) && w.gap >= 2 && L > 2.2 && (face.has & (HAS.shop | HAS.shutter | HAS.lobby)) !== 0 && l.ground > 2.5;
 }
 
 /**

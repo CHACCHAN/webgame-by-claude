@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { clamp, exp, float, floor, max, min, mix, select, step, texture, vec2, vec4 } from 'three/tsl';
-import { FRONT, HAS } from './fronts';
-import { SHEETS } from './signs';
+import { abs, clamp, exp, float, floor, max, min, mix, select, step, texture, vec2, vec3, vec4 } from 'three/tsl';
+import { FRONT } from './fronts';
+import { SHEETS, SHOP } from './signs';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -10,13 +10,22 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  * paper (the sheet `glass`: `tools/city/signs/glass.js`). Who has something is thrown per storey and four windows from the wall's
  * own number: most on the lower floors, more where the streets live by night. The wall's shader asks twice: `filmOf` where it
  * works out whether the room is lit (who has his windows printed is open at night), `filmAt` on the pane.
+ *
+ * And where there is something to eat and drink upstairs (`diner`, `dinerCell`): the room behind is then one of the shops' pictures (a tavern, a noodle
+ * bar, a café), lit all night, its lamps under a low ceiling to be seen from the street.
  */
 export const FILM = {
   /** how many of the storeys right over the shops have something, where the streets live by night and elsewhere; by how much fewer a storey higher (e-folds) */
   lively: 0.66, quiet: 0.24, higher: 0.3,
   /** how wide a cell of the sheet (drawn 1.16) may be made against its height */
   slim: 0.74, broad: 1.45,
+  /** how many of those without a film are places to eat, on a lively street and elsewhere; by how much fewer a storey higher */
+  tables: 0.62, few: 0.1, fewer: 0.12,
+  /** how much of the room's light comes through a film; some have tubes of their own behind it and shine like a sign's box: how many, how brightly */
+  through: 0.56, boxes: 0.4, box: 1.5,
 };
+/** which shops' pictures they are (`SHOP`) */
+export const DINERS = [SHOP.izakaya, SHOP.cafe, SHOP.izakaya, SHOP.ramen];
 const LAYER = SHEETS.indexOf('glass'), CELLS = 8;
 
 export interface FilmWho {
@@ -25,29 +34,46 @@ export interface FilmWho {
   row: N;
   bays: N;
   front: N;
-  /** the wall's bits (`HAS`), whole */
-  has: N;
+  /** 0 or 1: does it stand on a street (`HAS.street`), do people go out there by night (`HAS.lively`) */
+  street: N;
+  lively: N;
   rnd: (a: N, b?: N, c?: N) => N;
 }
 
-const bit = (flags: N, b: number): N => step(0.5, (floor(flags.div(b).add(0.001)) as N).mul(0.5).fract());
-
-/** the cell of the sheet on this window (−1: clear glass) */
-export function filmOf({ seed, col, row, bays, front, has, rnd }: FilmWho): N {
+/** [the cell of the sheet on this window (−1: clear glass), the shop's picture behind it (−1: a room as any other), how much light comes through the film] */
+export function filmOf({ seed, col, row, bays, front, street, lively, rnd }: FilmWho): { film: N; diner: N; through: N } {
   // (four windows are one tenant's; the rest at the wall's end another's)
   const group: N = floor(col.div(4)), k: N = col.sub(group.mul(4)), n: N = min(bays.sub(group.mul(4)), 4), id: N = seed.mul(61).add(group.mul(7)).add(row).toVar();
   const offers: N = select(front.equal(FRONT.ribbon).or(front.equal(FRONT.office)).or(front.equal(FRONT.small)).or(front.equal(FRONT.mixed)), float(1), float(0));
-  const share: N = mix(float(FILM.quiet), float(FILM.lively), bit(has, HAS.lively)).mul(exp(row.sub(1).mul(-FILM.higher))).mul(offers).mul(bit(has, HAS.street)).mul(step(0.5, row));
-  const some: N = step(rnd(id, 61), share), kind: N = rnd(id, 62).toVar(), pick: N = rnd(id, 63).toVar();
-  // words of four letters, of two, or windows that say what they have to say by themselves
-  const four: N = step(3.5, n).mul(step(kind, 0.24)), two: N = step(1.5, n).mul(step(kind, 0.42)).mul(float(1).sub(four));
+  const share: N = mix(float(FILM.quiet), float(FILM.lively), lively).mul(exp(row.sub(1).mul(-FILM.higher))).mul(offers).mul(street).mul(step(0.5, row));
+  const thrown: N = rnd(id, 61).toVar(), some: N = step(thrown, share).toVar(), kind: N = rnd(id, 62).toVar();
+  // which one: from the house's own number on, so that no two of its tenants have the same
+  const pick: N = floor(rnd(seed.mul(61), 63).mul(64)).add(group.mul(3)).add(row.mul(7)).toVar(), of = (n: number): N => pick.sub(floor(pick.div(n).add(0.001)).mul(n));
+  // words of four letters, of two (and beside them another's), or windows that say what they have to say by themselves
   const pair: N = floor(k.mul(0.5)), odd: N = k.sub(pair.mul(2));
-  const cell: N = floor(pick.mul(20)).mul(2).add(odd);
-  const slot: N = mix(mix(cell, floor(pick.mul(4)).mul(2).add(40).add(odd), two), floor(pick.mul(4)).mul(4).add(48).add(k), four);
-  // (a word of two at the end of three windows would begin anew; and not every window of the others has something on it)
-  const whole: N = mix(mix(step(rnd(id, k.add(5), 64), 0.8), step(pair.mul(2).add(1.5), n), two), float(1), four);
-  return mix(float(-1), slot, some.mul(whole));
+  const four: N = step(3.5, n).mul(step(kind, 0.2)), two: N = step(1.5, n).mul(step(kind, 0.36)).mul(float(1).sub(four)).mul(float(1).sub(pair));
+  const slot: N = mix(mix(of(20).mul(2).add(odd), of(4).mul(2).add(40).add(odd), two), of(4).mul(4).add(48).add(k), four);
+  // (not every window of a tenant has something on it, but a word has all its letters)
+  const whole: N = mix(step(rnd(id, k.add(5), 64), 0.8), float(1), max(four, two));
+  // who eats and drinks there: a tavern (4), grilled meat (12), Chinese food (15), the words 餃子, 大衆酒場, 中華料理; and of those without a film a share
+  const is = (x: N, n: number): N => step(abs(x.sub(n)), 0.5), menu: N = max(max(is(of(20), 4), is(of(20), 12)), is(of(20), 15));
+  const eats: N = mix(mix(menu, is(of(4), 3), two), max(is(of(4), 1), is(of(4), 2)), four), rest: N = thrown.sub(share).div(max(float(1).sub(share), 0.01));
+  const spare: N = mix(float(FILM.few), float(FILM.tables), lively).mul(exp(row.sub(1).mul(-FILM.fewer))).mul(offers).mul(street).mul(step(0.5, row));
+  const dines: N = mix(step(rest, spare), eats, some).mul(step(1.5, n)), pic: N = floor(kind.mul(97).fract().mul(DINERS.length));
+  const shop: N = mix(mix(float(DINERS[0]), float(DINERS[1]), step(0.5, pic)), mix(float(DINERS[2]), float(DINERS[3]), step(2.5, pic)), step(1.5, pic));
+  return { film: mix(float(-1), slot, some.mul(whole)), diner: mix(float(-1), mix(shop, float(SHOP.izakaya), some), dines), through: mix(float(FILM.through), float(FILM.box), step(kind.mul(53).fract(), lively.mul(FILM.boxes))) };
 }
+
+/**
+ * Where such a place lies in the rooms' picture (`rooms`: the shops are its first sixteen cells, four to a row of eight): two windows are one room, the
+ * next two the same one seen the other way round. `yes` = is it one, `corner` = its cell, `before` = windows of it left of this one, `turned` = mirrored.
+ */
+export function dinerCell(diner: N, col: N): { yes: N; corner: N; before: N; turned: N } {
+  const pair: N = floor(col.div(2)).toVar(), row: N = floor(max(diner, 0).div(4).add(0.001)).toVar();
+  return { yes: step(-0.5, diner).toVar(), corner: vec2(max(diner, 0).sub(row.mul(4)).div(4), row.div(8)), before: col.sub(pair.mul(2)), turned: pair.sub(floor(pair.div(2).add(0.001)).mul(2)) };
+}
+/** the light that comes out of such a room (as the wall's shader has it for the others: brightness ~1), how strong it is burning */
+export const DINER = { light: vec3(1.48, 0.81, 0.31) as N, level: 0.95 };
 
 /**
  * The film at a place on the pane: its colour (already × how much it covers) and how much that is. `x` = m from the window's middle, `y` = m

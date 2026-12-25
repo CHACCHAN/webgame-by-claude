@@ -22,5 +22,5 @@
   {"name":"barkBeech","metres":1.8,"mean":[0.0913,0.065,0.0351],"rough":0.9258},
   {"name":"cast","metres":2,"mean":[0.25,0.23,0.196],"rough":0.771},
   {"name":"sprayed","metres":1.23,"mean":[0.202,0.186,0.158],"rough":0.8415},
-  {"name":"slab","metres":2.1,"mean":[0.315,0.288,0.242],"rough":0.8617}
+  {"name":"slab","metres":2.4,"mean":[0.315,0.288,0.242],"rough":0.7541}
 ]

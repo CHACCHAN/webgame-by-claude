@@ -23,15 +23,20 @@ export const FACADE = {
   vision: uniform(2),
   /** the street lamps' lenses, and their light on streets too far off for the lamp field */
   lens: uniform(0), street: uniform(0),
+  /** what the whole lit town throws on its walls by night, over the lamps too (no light of the scene stands for it) */
+  glow: uniform(0),
   /** a signal's lamp: by day it has to be seen against the sun */
   signal: uniform(3),
   /** in a tunnel: what its road and its walls send back to each other and up to the ceiling; the panes of its lights */
   bounced: uniform(0.1), tube: uniform(6),
 };
 
+/** the town's light on a wall `v` m over the street: little between the houses, all of it over their roofs, less again far up */
+export const townGlow = (v: N): N => vec3(1, 0.83, 0.62).mul(FACADE.glow as N).mul(smoothstep(0, 24, v).mul(0.8).add(0.2)).mul(exp(max(v, 0).div(-160)).mul(0.7).add(0.3));
+
 /** a table all tiles read: one for the picture (`renderGroup`), where three.js would give every tile a copy and send each of them every frame */
 export const table = renderTable;
-export const TABLE = table(Array.from({ length: 14 }, (_, k) => FRONTS[k]).flat().map((v) => new THREE.Vector4(...(v as [number, number, number, number]))));
+export const TABLE = table(Array.from({ length: 17 }, (_, k) => FRONTS[k] ?? FRONTS[0]).flat().map((v) => new THREE.Vector4(...(v as [number, number, number, number]))));
 
 /**
  * The light that comes out of the rooms, from the rooms' picture: [its colour (brightness 1 on average over the kind),

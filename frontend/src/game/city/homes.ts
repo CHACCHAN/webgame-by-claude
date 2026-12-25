@@ -46,6 +46,8 @@ export interface Side {
   top: number;
   /** a place in the sheet of the signs that stand out from it over the street: x, z (m) */
   mast?: readonly [number, number];
+  /** what else hangs on it over the ground floor: from, to along it, from, to over its foot (m) */
+  signs?: readonly [number, number, number, number][];
 }
 interface Window {
   col: number;
@@ -273,7 +275,7 @@ export function dress(out: HomeOut, b: Building, l: Look, sides: Side[], plan: P
       // the meters by the corner (their pipe goes up the wall, not over a window), a hood over a fan's mouth
       if (d.chance(0.5) && free(f.L - 0.6, f.L - 0.25) && !list.some((q) => q.u1 > f.L - 0.6)) f.box(low, f.L - 0.55, f.L - 0.31, 1.55, 1.85, 0, 0.13, GREY), low.tube(f.x(f.L - 0.43, 0.05), f.z(f.L - 0.43, 0.05), f.zero + 1.85, f.zero + H - 0.3, 0.018, 0.018, 5, GREY, false);
       if (d.chance(0.6)) f.box(low, 0.42, 0.62, l.ground - 0.42, l.ground - 0.2, 0, 0.12, STEEL, 63);
-      if (i === plan.wall) entrance(out, l, f, plan, d, floor, (u) => list.some((q) => q.row === 0 && q.u0 < u + 0.09 && q.u1 > u - 0.09));
+      if (i === plan.wall) entrance(out, l, f, plan, d, floor, (u, room = 0.09) => list.some((q) => q.row === 0 && q.u0 < u + room && q.u1 > u - room));
       else if (w.gap >= 3 && d.chance(0.3)) {
         // the water heater on its flank
         const u = f.L * d.range(0.3, 0.7), y = floor(u, 0.3) + 0.9;
@@ -285,7 +287,7 @@ export function dress(out: HomeOut, b: Building, l: Look, sides: Side[], plan: P
 }
 
 /** the way in: door, step, lamp and eaves; what stands before it; the yard with its wall and gate */
-function entrance(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: (u: number, o: number) => number, glazed: (u: number) => boolean) {
+function entrance(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: (u: number, o: number) => number, glazed: (u: number, room?: number) => boolean) {
   const { low, solids, glows } = out, u = plan.u, g = floor(u, 0.6), y = Math.max(0, g) + (d.chance(0.5) ? 0.17 : 0.32), D = plan.yard, tall = 2.08, frame = d.pick([ALU, BRONZE, BLACK]);
   out.spots?.keep(f, u - 0.8, u + 0.8, D ? D + 1 : 1.5);
   if (y + tall + 0.3 > l.ground + 0.25) return;
@@ -300,7 +302,11 @@ function entrance(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: (
   if (reach > 0.3) f.box(solids, u - 0.72, u + 0.72, g - 0.25, y, 0, reach, CONCRETE);
   if (reach > 0.45) f.box(solids, u - 0.8, u + 0.8, y + tall + 0.2, y + tall + 0.28, 0, Math.min(0.85, reach + 0.05), d.chance(0.5) ? frame : paint(l.colour, STUFF.plaster, 0.9), 63);
   const side = plan.u < f.L / 2 ? 0.66 : -0.66;
-  f.box(low, u + side - 0.05, u + side + 0.05, y + 1.72, y + 1.95, 0, 0.11, d.chance(0.8) ? WARM : COOL), glow(glows, f, u, 0.15, y + 1.85, 0.1, [1, 0.72, 0.42], 0.28);
+  // the lamp beside the door, clear of a window's shutter case; with a window on both sides a flat one under the eaves
+  const lamp = d.chance(0.8) ? WARM : COOL, by = [side, -side].find((o) => u + o > 0.1 && u + o < f.L - 0.1 && !glazed(u + o, 0.14));
+  if (by) f.box(low, u + by - 0.05, u + by + 0.05, y + 1.72, y + 1.95, 0, 0.11, lamp);
+  else f.box(low, u - 0.09, u + 0.09, y + tall + 0.12, y + tall + 0.18, 0.04, 0.2, lamp);
+  glow(glows, f, u, 0.15, y + 1.85, 0.1, [1, 0.72, 0.42], 0.28);
   // ---- between the house and the street
   if (D < 0.7) {
     // nothing but pots along the wall
@@ -447,13 +453,13 @@ function flank(out: HomeOut, b: Building, l: Look, f: Plane, w: Wall, face: Face
   const wall = paint(l.colour, STUFF.plaster, 0.85);
   // (between two windows, never across one)
   const piped = new Set<number>();
-  if (f.L > 4 && m[0] + m[1] > 0.28) for (let k = 0, n = d.int(4); k < n; k++) {
+  if (f.L > 4 && m[0] + m[1] > 0.28 && face.front !== FRONT.gallery) for (let k = 0, n = d.int(4); k < n; k++) {
     const bay = d.int(face.bays), u = bay * bw + (m[0] - m[1]) / 2 + d.range(-0.04, 0.04);
     if (u < 0.25 || piped.has(bay)) continue;
     piped.add(bay);
     low.tube(f.x(u, 0.08), f.z(u, 0.08), f.zero + floor(u, 0.1) - 0.1, f.zero + H, 0.055, 0.055, 6, k ? GREY : wall, false);
   }
-  if (l.life > 0.6 && (b.use === USE.shop || b.use === USE.mixed) && f.L > 3 && d.chance(0.4)) {
+  if (l.life > 0.6 && (b.use === USE.shop || b.use === USE.mixed) && f.L > 3 && face.front !== FRONT.gallery && d.chance(0.4)) {
     // what the kitchens blow out: up the wall in a sheet-iron duct
     const u = d.range(1, f.L - 1), s = d.range(0.35, 0.55);
     f.box(solids, u - s / 2, u + s / 2, 2.4, H + 0.9, 0.05, 0.05 + s, STEEL), f.box(solids, u - s / 2 - 0.08, u + s / 2 + 0.08, H + 0.9, H + 1.15, 0.05, 0.6 + s, STEEL, 63), f.box(solids, u - s / 2, u + s / 2, 2.4, 2.4 + s, 0.05 + s, 0.3 + s, STEEL, 63);

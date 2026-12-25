@@ -16,24 +16,29 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  *    keep less than their share and stay red, the bright ones more, and burn towards orange (all three of a camera's colours fill
  *    up there, not red alone).
  *  - most of the light goes along the vehicle: from the side a lens is a third as bright.
+ *    Diodes are red themselves and none of them is a bulb's white-hot wire: `led` keeps such a lamp red (an SU7's band was amber).
  *  - `whiteGlow` for the headlamps: whoever stands in the beam looks into the bulb, from beside it the bowl is lit glass with
  *    dark ribs.
  * One node each for all lenses; what a lamp is switched to is its material's `emissiveIntensity` as before (`CarVisual`).
  */
 
 /** live, for a probe */
-export const LENS = { level: 0.9, curve: 1.5, orange: 0.18, aside: 0.35, bowl: 5.5, beam: 14 };
+export const LENS = { level: 0.9, curve: 1.5, orange: 0.18, aside: 0.35, bowl: 5.5, knee: 0.8, beam: 40, led: 0.38 };
 
 const facing = (): N => clamp(dot(normalView as N, positionViewDirection), 0, 1);
 
 /** red light of the strength `c`: deep red up to white's level, from there on towards orange */
 export const burning = (c: N): N => vec3(c, c.mul(0.006).add(max(c.sub(0.7), 0).mul(LENS.orange)), c.mul(0.002).add(max(c.sub(2.5), 0).mul(0.02)));
 
-/** `light`: what the lens' texture lets through of its lamp (its colour's red is how bright it is) */
-export const redGlow = (light: N = materialEmissive): N =>
+/** … of red diodes: hardly over white's level however strong they are, then a little paler, never orange */
+export const diodes = (c: N): N => vec3(c, c.mul(0.012).add(max(c.sub(1.5), 0).mul(0.05)), c.mul(0.01).add(max(c.sub(1.5), 0).mul(0.03)));
+
+/** `light`: what the lens' texture lets through of its lamp (its colour's red is how bright it is); `led`: of diodes, not of a bulb */
+export const redGlow = (light: N = materialEmissive, led = false): N =>
   Fn(() => {
     const x: N = max(light.r, 0).mul(mix(float(LENS.aside), 1, facing().pow(2))).toVar();
-    return burning(pow(max(x, 1e-4), LENS.curve).mul(LENS.level).toVar());
+    const c: N = pow(max(x, 1e-4), LENS.curve).mul(LENS.level).toVar();
+    return led ? diodes(c.sqrt().mul(LENS.led).toVar()) : burning(c);
   })() as N;
 
 const ahead = new WeakMap<THREE.Object3D, THREE.Vector3>();
@@ -53,15 +58,15 @@ const whiteGlow = (): N =>
     const way: N = (cameraViewMatrix as N).mul(vec4(beamWay, 0)).xyz.normalize();
     const into: N = pow(clamp(dot(way, positionViewDirection), 0, 1), 24).mul(LENS.beam);
     // (from the side too the bowl's bright ribs burn out, all to about one level; what is dark between them stays dark)
-    return e.mul(x.mul(LENS.bowl).div(x.mul(x).add(2.2)).add(into));
+    return e.mul(x.mul(LENS.bowl).div(x.mul(x).add(LENS.knee)).add(into));
   })() as N;
 
-let red: N = null, white: N = null;
+let red: N = null, redLed: N = null, white: N = null;
 
 /** a tail lamp's lens: dark red glass, smooth outside (the street mirrors in it), what burns behind it as above */
-export function tailLens(): THREE.MeshStandardMaterial {
+export function tailLens(led = false): THREE.MeshStandardMaterial {
   const mat = new MeshStandardNodeMaterial({ color: '#4a0505', emissive: '#ff1a10', emissiveIntensity: 1.2, roughness: 0.07 });
-  mat.emissiveNode = red ??= redGlow();
+  mat.emissiveNode = led ? (redLed ??= redGlow(undefined, true)) : (red ??= redGlow());
   return mat as unknown as THREE.MeshStandardMaterial;
 }
 

@@ -15,7 +15,7 @@ import { wetness } from '../../render/weather';
 import { FACADE } from '../facade';
 import { TILE } from '../format';
 import { CORNER, FLAG, PIECE, UNIT, type ReliefFiles, type ReliefShapes } from './files';
-import { NONE, PARTS, PUT, SCALE, STAIN } from './parts';
+import { NONE, PART, PARTS, PUT, SCALE, STAIN } from './parts';
 
 /**
  * Draws what sticks out of the town's houses: some ten thousands of parts round the player, a hundred thousand triangles, in
@@ -314,7 +314,8 @@ function place({ records, corners, picks, table }: { records: N; corners: N; pic
     toneV.assign(vec4(root.mul(root), float(b.z.shiftRight(uint(24))).div(255)));
     // (it goes point by point before it is left out)
     const far: N = table.element(a.w.bitAnd(uint(255)).mul(uint(FACTS)).add(uint(2))).z.mul(reachNow).toVar();
-    kindV.assign(vec4(is(FLAG.lit), is(FLAG.glass), beat, list ? float(1) : smoothstep(far, far.mul(0.84), eye.sub(at).length())));
+    // (a gallery's lamp is brighter than a porch's)
+    kindV.assign(vec4(is(FLAG.lit).mul(a.w.bitAnd(uint(255)).equal(uint(PART.tube)).select(float(5), float(1))), is(FLAG.glass), float(1).sub(float(a.w.shiftRight(uint(8)).bitAnd(uint(255))).div(255)), list ? float(1) : smoothstep(far, far.mul(0.84), eye.sub(at).length())));
     return P;
   })();
 }
@@ -335,9 +336,12 @@ function solid(at: N, [colour, surface]: THREE.Texture[]) {
   const seen: N = own.mul(mix(vec3(1), vec3(0.5, 0.45, 0.38), old)).mul(float(1).sub(wet.mul(0.22).mul(float(1).sub(metal))));
   mat.colorNode = vec4(seen, 1) as never;
   // (a card's bars and scrolls are thinner than a pixel from some way off: with a gloss of their own they would only glitter)
-  mat.roughnessNode = max(saturate(s.z.mul(float(1).sub(wet.mul(0.35))).add(old.mul(0.15))), mix(float(0.12), float(0.62), cut)) as never;
+  // (paint out of doors is matter than out of the tin: at its new gloss a white case along the low sun was a bar of glare)
+  const gloss: N = mix(s.z, float(1), float(1).sub(metal).mul(float(1).sub(kindV.y)).mul(0.22));
+  mat.roughnessNode = max(saturate(gloss.mul(float(1).sub(wet.mul(0.35))).add(old.mul(0.15))), mix(float(0.12), float(0.62), cut)) as never;
   mat.metalnessNode = metal.mul(0.9) as never;
-  mat.aoNode = citySky().mul(open) as never;
+  // (under a balcony's board or a gallery's ceiling there is less of the sky: the writer of the record worked it out)
+  mat.aoNode = citySky().mul(open).mul(kindV.z) as never;
   mat.emissiveNode = own.mul(lit).mul(FACADE.sign as N).mul(FACADE.lit as N).mul(0.9) as never;
   mat.normalNode = Fn(() => {
     // (its picture's own bumps: the picture's axes on the surface from how both change from pixel to pixel)

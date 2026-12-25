@@ -59,6 +59,7 @@ WOOD = mat('wood', '#e0d6c8', 0.62, tint=1, vary=0.14, dirt=0.6, run=0.4, grain=
 RED = mat('red', '#a3271c', 0.5, vary=0.06, dirt=0.5, run=0.3)
 BRASS = mat('brass', '#8a6a35', 0.4, metal=1, vary=0.1, dirt=0.6, run=0.2)
 LENS = mat('lens', '#e9e0cc', 0.4, vary=0.02, dirt=0.15, run=0.0)
+OPAL = mat('opal', '#f0efea', 0.4, tint=1, vary=0.02, dirt=0.15, run=0.0)
 CREAM = mat('cream', '#cfc9b2', 0.48, vary=0.07, dirt=0.7, run=0.6, rust=0.3, wear=0.2, grain=0.1, scale=240)
 MESHM = mat('meshm', '#6d7274', 0.55, vary=0.08, dirt=0.5, run=0.1)
 POLY = mat('poly', '#6b5a48', 0.25, vary=0.1, dirt=0.4, run=0.4)
@@ -631,7 +632,7 @@ def stairs():
     for z in (0.015, W - 0.015):
         p.box((L / 2, H / 2 + 0.05, z), (l + 0.1, 0.22, 0.012), STEEL, 'tbfk', 0.002, 0.6, (0, 2), rot(0, 0, a), share='cheek')
         for h, r in ((1.02, 0.019), (0.62, 0.011)):
-            p.tube([(0, h + 0.1, z), (L, H + h + 0.1, z)], r, STEEL, 5, 0.5, (0, 0), share=f'rail{h}')
+            p.tube([(0, h + 0.1, z), (L, H + h + 0.1, z)], r, STEEL, 5, 0.5, (0, 0), 'ae', share=f'rail{h}')
         for k in range(5):
             x = 0.06 + k * (L - 0.12) / 4
             p.tube([(x, x / L * H + 0.08, z), (x, x / L * H + 1.1, z)], 0.013, STEEL, 4, 0.4, (0, 0), share='post')
@@ -1160,8 +1161,37 @@ def swing():
                 p.hlathe([(0.01, 0), (0.01, 0.008), (0.005, 0.009), (0.005, 0.016), (0, 0.016)], ZINC, (a, y + q, 0.012), 'z', 6)
 
 
+def shaft():
+    """the flush door before a flat's pipes and meters, beside its own on the gallery: louvres, a key's plate; y = 0 the floor"""
+    p = Part('shaft', far=120)
+    W, H, z = 0.42, 1.94, 0.022
+    p.hbox((0, H / 2, 0.006), (W + 0.05, H + 0.05, 0.012), PAINT, 0.003), p.hbox((0, H / 2, 0.012), (W + 0.004, H + 0.004, 0.0125), DARK, 0), p.hbox((0, H / 2, z / 2), (W, H, z), PAINT, 0.003)
+    for y0 in (0.16, 1.62):
+        p.hbox((0, y0 + 0.08, z), (0.26, 0.17, 0.004), DARK, 0.002)
+        for k in range(7):
+            p.hbox((0, y0 + 0.012 + k * 0.0225, z + 0.002), (0.25, 0.012, 0.006), PAINT, 0.001, rot(-28))
+    p.hbox((W / 2 - 0.045, 1.0, z + 0.001), (0.04, 0.1, 0.004), INOX, 0.004), p.hbox((W / 2 - 0.045, 1.0, z + 0.004), (0.022, 0.06, 0.004), DARK, 0.004), p.hlathe([(0.008, 0), (0.008, 0.002), (0, 0.0025)], INOX, (W / 2 - 0.045, 0.92, z + 0.001), 'z', 16)
+    p.hbox((-0.06, 1.36, z + 0.0006), (0.1, 0.035, 0.0012), WHITE, 0)
+    for k in range(4):
+        p.hbox((-0.093 + k * 0.022, 1.36, z + 0.0013), (0.013, 0.018, 0.0005), DARK, 0)
+    for y in (0.22, 1.72):
+        p.hcyl((-W / 2, y - 0.05, z), (-W / 2, y + 0.05, z), 0.006, INOX, 12)
+    p.lquad((-W / 2 - 0.025, -0.025, z), (W / 2 + 0.025, -0.025, z), (W / 2 + 0.025, H + 0.025, z), (-W / 2 - 0.025, H + 0.025, z), 0.85, 0, (0, 2))
+    p.lbox((0, H / 2, z / 2), (W + 0.05, H + 0.05, z), 'lrt', 0.3, (0, 0))
+
+
+def tube():
+    """a lamp under a gallery's ceiling (y = 0), as long as x: a white case with the clouded cover of its tube"""
+    p = Part('tube', wall=False, far=110)
+    p.box((0, -0.018, 0), (0.64, 0.036, 0.13), CASE2, 'lrfk', 0.004, 0.7, (0, 0))
+    p.hsheet(lambda s, t: ((s - 0.5) * 0.6, -0.036 - 0.036 * sin(pi * t), 0.052 * cos(pi * t)), 2, 24, OPAL)
+    for x in (-0.3, 0.3):
+        p.hbox((x, -0.05, 0), (0.012, 0.03, 0.1), CASE2, 0.004)
+    p.lbox((0, -0.053, 0), (0.6, 0.036, 0.104), 'lrfkb', 0.7, (0, 1), None, LIT)
+
+
 ALL = [ac, ac2, bracket, duct, ductend, lagged, hood, vent, pipe, clamp, swan, shoe, meter, gas, pull, conduit, cables, grate, sillrail, ornate, rail, halfrail, glassrail, slatrail, screen, arm, pole, wash1, wash2, wash3,
-       futon, hatch, stairs, landing, tank, tankr, tower, vrf, cubicle, aerial, dish, rod, cell, mushroom, boxes, post, canopy, eaves, lamp, camera, gutter, tiles, ridge, hook, heater, door1, door2, door3, bell, fence, gate, shed, case, shutters, sill, swing]
+       futon, hatch, stairs, landing, tank, tankr, tower, vrf, cubicle, aerial, dish, rod, cell, mushroom, boxes, post, canopy, eaves, lamp, camera, gutter, tiles, ridge, hook, heater, door1, door2, door3, bell, fence, gate, shed, case, shutters, sill, swing, shaft, tube]
 names = ONLY.split(',') if ONLY else None
 for f in ALL:
     if not names or f.__name__ in names:

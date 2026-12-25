@@ -7,15 +7,21 @@ import { addParts, addPartsFar, joints } from './bridges';
 import { feetOf } from './covers';
 import { Floors, storeys, type FloorCells } from './floors';
 import { addLandmarks, screened } from './landmarks';
+import { shineOf } from './lampLevel';
 import { lampDepths, lampSights, tileLight, type TileLight } from './light';
 import { KERB, RAISE, groundMesh, overCells, standing, tileOf, triangulate, upAt, type GroundMesh, type GroundOptions, type Mesh2, type Relief } from './ground';
 import { Walls, addBuilding, lookFor, type HouseOut } from './houses';
-import { laneColours } from './laneColours';
+import { kerbPaint, laneColours } from './laneColours';
+import { redLamps } from './redlamps';
 import { Layer, covers, digs, kerbs, paintRoad, tactile } from './paving';
+import { letDown } from './kerbDrops';
+import { straightened } from './kerbLines';
+import { bankShrubs } from './bankGreen';
 import { nearness } from './nearness';
 import { Solids, Wires, hash, linear, small, type Buffers } from './mesh';
 import { drops } from './relief/drops';
 import { Relief as Parts } from './relief/parts';
+import { weeds } from './weeds';
 import { layJobs } from './roadJobs';
 import { azaleas, beds, treeRows, treesOf, STREET_TREES, type Tree } from './planting';
 import { addRailway, addRailwayFar, beds as trackBeds } from './railway';
@@ -69,6 +75,8 @@ export interface NearTile {
   facts: LightFacts | null;
   /** what each place of its ground is near to (`nearness.ts`); not there where the ground is laid plainly */
   nearness?: Uint8Array;
+  /** what its shops and signs shine, for how bright the lamps burn beside them (`lampLevel.ts`); null without the finer light */
+  shine: Float32Array | null;
   sights: Uint8Array;
   depths: Uint8Array | null;
   /** the ground and the floors alone, without what is laid on them: so many of the last indices, and of the first points, of `ground` */
@@ -102,15 +110,19 @@ export interface Lighting {
  * `near`: with what each place of its ground is near to, by the town's streets.
  */
 export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = { tops: null, key: [0, 1, 0], depths: false }, boards: Boards = { guides: [], plates: [] }, planted = RELEASED.citytrees, strewn = RELEASED.citythings, relieved = false, near?: { roads: Roads | null }): NearTile | null {
-  const { tile, h } = tileOf(sheet, k);
-  if (!tile) return null;
+  const { tile: told, h } = tileOf(sheet, k);
+  if (!told) return null;
+  const tile: Tile = { ...told, borders: straightened(told.borders) };
   const seed = Math.imul(sheet.i * 4096 + sheet.j * 64 + k, 0x9e3779b1);
   const corner: [number, number] = [sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE];
-  const m = triangulate(tile, h), g = groundMesh(m, h, false, corner), { kinds, raise } = rasterOf(m, h);
+  const laid = letDown(tile), m = triangulate(tile, h, laid), yellow = near?.roads ? kerbPaint(near.roads, corner[0], corner[1]) : undefined;
+  // (where the kerb is let down for those who cross it bears no paint)
+  const paint = yellow && ((x: number, z: number) => (laid.drops && laid.drops.at(x, z) > 0.15 ? 0 : yellow(x, z)));
+  const g = groundMesh(m, h, false, corner, paint), { kinds, raise } = rasterOf(m, h);
   const layer = new Layer(m, (x, z) => upAt(h, x, z)), cell = (TILE * 100) / RASTER;
-  digs(layer, tile.borders, seed);
+  digs(layer, tile.borders, seed, tile.glyphs);
   covers(layer, tile, seed);
-  kerbs(layer, tile.borders, seed);
+  kerbs(layer, laid.drops?.borders ?? tile.borders, seed, paint);
   const kindAt = (x: number, z: number) => (x < 0 || z < 0 || x >= TILE * 100 || z >= TILE * 100 ? -1 : kinds[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] & 127);
   tactile(layer, tile, kindAt);
   paintRoad(layer, tile);
@@ -174,6 +186,8 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   for (const [l, hall] of halls) under.get(l)!.hall = hall;
   walled(tile.borders, out.stops, lies);
   if (boards.marks) addLandmarks(street, out.glows, boards.marks, corner[0], corner[1], TILE, over), put(over);
+  if (planted) bankShrubs({ h, houses: tile.buildings, kindAt, y: over, corner, spots, posts: street.posts }, things);
+  if (near) weeds({ houses: tile.buildings, stops: out.stops, posts: street.posts, kindAt, y: over, corner, alive, spots }, street.low);
   const loose = spots && strew(spots, { tile, seed, m, layer, stops: out.stops, posts: street.posts, alive, open: (x, z, y) => (lies.above(x, z, y + 1.5) ?? Infinity) > y + 3.5 });
   let low = Infinity, high = -Infinity;
   const position = ground.buffers.attributes.position.array;
@@ -184,7 +198,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     return { ring: b.ring, colour: linear(lookFor(b, lively).colour), lit: 0.25 + 0.45 * lively };
   });
   return {
-    facts: lit.finer ? lightFacts(sheet, k, h, kinds, RASTER, out.glows, street.lamps.filter((_, i) => street.lamps[i - (i % LAMP) + 3] !== INDOORS), houses) : null,
+    facts: lit.finer ? lightFacts(sheet, k, h, kinds, RASTER, out.glows, street.lamps.filter((_, i) => street.lamps[i - (i % LAMP) + 3] !== INDOORS), houses) : null, shine: lit.finer ? shineOf(out.glows) : null,
     light: tileLight(sheet, k, h, out.glows, lit.tops, lit.key), sights: lampSights(sheet, k, h, lit.tops, street.lamps, under), depths: lit.depths ? lampDepths(sheet, k, h, street.lamps, under) : null,
     ground: ground.buffers, floors: floors.map((f) => f.cells), ...(near && { nearness: nearness(sheet, k, kinds, near.roads) }), roofs: roofsOf(tile.parts, roof),
     walls: out.walls.buffers(), solids: out.solids.buffers(), stops: Float32Array.from(out.stops), kinds, raise, towns: quartersOf(tile), tall: street.tall.buffers(), little: street.low.buffers(), wires: street.wires.buffers(), lamps: Float32Array.from(street.lamps), posts: Float32Array.from(street.posts), feet: Float32Array.from(feet), gates: Float32Array.from(street.gates ?? []), things: Float32Array.from(things), solid: ground.solid, points: ground.points, low, high,
@@ -211,7 +225,7 @@ function joined(list: readonly { g: GroundMesh; layer: Layer | null; dark?: (x: 
   };
   for (const { g, dark, aloft } of list) {
     position.set(g.position, n * 3), normal.set(g.normal, n * 3), at.set(g.way, n * 2);
-    for (let i = 0; i < g.kind.length; i++) (area[4 * (n + i)] = g.kind[i]), aloft && (area[4 * (n + i) + 2] = 255);
+    for (let i = 0; i < g.kind.length; i++) (area[4 * (n + i)] = g.kind[i]), (area[4 * (n + i) + 2] = aloft ? 255 : g.shade ? g.shade[i] : 0);
     inside(n, g.kind.length, dark);
     for (let i = 0; i < g.index.length; i++) index[i < g.lying ? lying++ : faces++] = g.index[i] + n;
     n += g.kind.length;
@@ -326,6 +340,8 @@ export interface FarSheet {
   solids: Buffers;
   /** its trees (no shrubs), as `NearTile.things`: the same trees with the same numbers, m from the sheet's corner */
   things: Float32Array;
+  /** the red lamps on its high houses (`redlamps.ts`, RED numbers each), m from the sheet's corner */
+  reds: Float32Array;
   /** a bit for each of the PER × PER tiles that is there: where one is not the town is not built */
   tiles: number;
   low: number;
@@ -335,13 +351,13 @@ export interface FarSheet {
 const AFAR: GroundOptions = { fine: 14, coarse: 30, flat: true };
 /** a whole sheet, plain: bare bodies on a coarse ground; every vertex says which of the 16 tiles it belongs to (`planted`: as `buildNear`'s) */
 export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees): FarSheet {
-  const parts: { ground: ReturnType<typeof groundMesh>; out: HouseOut; k: number; dark?: boolean }[] = [], things: number[] = [];
+  const parts: { ground: ReturnType<typeof groundMesh>; out: HouseOut; k: number; dark?: boolean }[] = [], things: number[] = [], reds: number[] = [];
   let low = Infinity, high = -Infinity;
   for (let k = 0; k < PER * PER; k++) {
     const { tile, h } = tileOf(sheet, k);
     if (!tile) continue;
     const m = triangulate(tile, h, AFAR), out: HouseOut = { walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [], glows: [], names: new Map() };
-    for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), null);
+    for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), null), redLamps(b, reds, (k % PER) * TILE, Math.floor(k / PER) * TILE);
     const floors = storeys(tile, [0, 0], 0, AFAR);
     const kinds = floors.length ? rasterOf(m, h).kinds : null, cell = (v: number) => Math.min(RASTER - 1, Math.max(0, Math.floor((v * RASTER) / TILE)));
     const kind = (x: number, z: number) => (kinds ? kinds[cell(z) * RASTER + cell(x)] & 127 : -1);
@@ -379,7 +395,7 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
     for (let i = 0; i < n; i++) (area[4 * i] = g.kind[i]), (area[4 * i + 3] = dark ? 255 : 0);
     return { attributes: { position: { array: g.position, size: 3 }, normal: { array: g.normal, size: 3 }, area: { array: area, size: 4, normalized: true } }, index: g.index };
   });
-  return { ground, walls: merge((p) => p.out.walls.buffers()), solids: merge((p) => p.out.solids.buffers()), things: Float32Array.from(things), tiles: sheet.tiles.reduce((m, t, k) => (t ? m | (1 << k) : m), 0), low, high };
+  return { ground, walls: merge((p) => p.out.walls.buffers()), solids: merge((p) => p.out.solids.buffers()), things: Float32Array.from(things), reds: Float32Array.from(reds), tiles: sheet.tiles.reduce((m, t, k) => (t ? m | (1 << k) : m), 0), low, high };
 }
 
 /** the height of the ground's lattice at a place of a sheet (m from the sheet's corner → m) */

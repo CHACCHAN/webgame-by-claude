@@ -46,6 +46,8 @@ interface Far {
   group: THREE.Group;
   /** a bit per tile it has (`FarSheet.tiles`) */
   tiles: number;
+  /** the red lamps on its high houses */
+  reds: Float32Array;
 }
 interface Job {
   id: number;
@@ -357,7 +359,7 @@ export class CityStream {
     group.updateMatrixWorld(true);
     group.matrixAutoUpdate = false;
     if (probing()) reflects(group);
-    this.far.set(name, { name, group, tiles: f.tiles });
+    this.far.set(name, { name, group, tiles: f.tiles, reds: f.reds });
     this.group.add(group);
     this.mask(name);
     this.onFar?.(name, i * SHEET, j * SHEET, f.things);

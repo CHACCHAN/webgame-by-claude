@@ -3,7 +3,7 @@
 // aerials, a telephone company's mast. DOM-free, runs in the city's workers.
 import { USE, type Building } from '../format';
 import type { Look } from '../houses';
-import { Dice, STUFF, paint, type Paint, type Solids } from '../mesh';
+import { Dice, STUFF, hash, paint, type Paint, type Solids } from '../mesh';
 import { Plane } from '../shops';
 import { PART, type Relief } from './parts';
 
@@ -23,6 +23,8 @@ export interface Pitch {
   /** what lies on it (`STUFF`): only tiles have a row of rounds at the eaves */
   stuff: number;
   colour: string;
+  /** of a wing that runs into another roof at its end −u: where its eaves begin there and its ridge ends (m from the middle) */
+  inner?: readonly [number, number];
 }
 /** heading at which a part's x runs along (dx, dz) */
 const along = (dx: number, dz: number) => Math.atan2(-dz, dx);
@@ -32,8 +34,8 @@ export function eaves(r: Relief, s: Solids, g: Pitch, l: Look, age: number) {
   const e = new Dice(l.seed * 389 + 3), gutter = e.pick(['#5b4c40', '#dcdad2', '#8c9091', '#3f3a37']), p = (u: number, v: number) => [g.x + g.dx * u - g.dz * v, g.z + g.dz * u + g.dx * v] as const, tint = g.colour, dirt = age * 0.6, tiled = g.stuff === STUFF.roofTile;
   /** an edge of the roof from a to b (outside on the left), as a wall */
   const edge = (a: readonly [number, number], b: readonly [number, number]) => new Plane(a[0], a[1], b[0], b[1], g.y, Math.hypot(b[0] - a[0], b[1] - a[1]));
-  const wet = [edge(p(g.W, g.D), p(-g.W, g.D)), edge(p(-g.W, -g.D), p(g.W, -g.D))];
-  if (g.hip) wet.push(edge(p(g.W, -g.D), p(g.W, g.D)), edge(p(-g.W, g.D), p(-g.W, -g.D)));
+  const [I, R0] = g.inner ?? [g.W, g.R], ends = g.inner ? [1] : [1, -1], wet = [edge(p(g.W, g.D), p(-I, g.D)), edge(p(-I, -g.D), p(g.W, -g.D))];
+  if (g.hip) for (const q of ends) wet.push(edge(p(q * g.W, -q * g.D), p(q * g.W, q * g.D)));
   for (const f of wet) {
     const n = Math.max(1, Math.round(f.L / 1.06)), w = f.L / n, m = Math.max(1, Math.round(f.L)), q = f.L / m;
     if (tiled) for (let k = 0; k < n; k++) r.on(f, 'tiles', (k + 0.5) * w, 0.015, 0.02, { sx: w / 1.06, tint, dirt });
@@ -47,9 +49,9 @@ export function eaves(r: Relief, s: Solids, g: Pitch, l: Look, age: number) {
       r.put(PART.ridge, a[0] + (b[0] - a[0]) * t, ya + (yb - ya) * t - 0.02, a[1] + (b[1] - a[1]) * t, h, { sx: size, sy: tiled ? 1 : 0.45, sz: tiled ? 1 : 0.9, lean: Math.atan2(yb - ya, L), tint, dirt });
     }
   };
-  ridge(p(-g.R, 0), g.ridge, p(g.R, 0), g.ridge);
-  if (g.hip) for (const i of [1, -1]) for (const j of [1, -1]) ridge(p(i * g.W, j * g.D), g.y + 0.02, p(i * g.R, 0), g.ridge);
-  else for (const i of [1, -1]) {
+  ridge(p(-R0, 0), g.ridge, p(g.R, 0), g.ridge);
+  if (g.hip) for (const i of ends) for (const j of [1, -1]) ridge(p(i * g.W, j * g.D), g.y + 0.02, p(i * g.R, 0), g.ridge);
+  else for (const i of ends) {
     // the barge boards, a hand wide, before the roof's cut end, and the tiles' edge over them
     const f = i > 0 ? edge(p(g.W, -g.D), p(g.W, g.D)) : edge(p(-g.W, g.D), p(-g.W, -g.D)), c = paint(e.chance(0.5) ? '#5b4c40' : '#cfcabc', STUFF.paint), rise = g.ridge - g.y;
     for (const [u0, u1, y0, y1] of [[0, f.L / 2, 0, rise], [f.L / 2, f.L, rise, 0]]) {
@@ -67,6 +69,12 @@ function sloped(s: Solids, f: Plane, u0: number, y0: number, u1: number, y1: num
 export function coping(s: Solids, f: Plane, y: number, c: Paint, deep = 0.2) {
   if (f.L < 0.3) return;
   f.box(s, -0.03, f.L + 0.03, y - 0.055, y + 0.018, -deep - 0.03, 0.03, c, 63);
+}
+/** a rail on it, galvanised or painted, as a third of the higher blocks have: `high` m over the street */
+export function guardrail(r: Relief, f: Plane, y: number, l: Look, high: number, age: number) {
+  if (high < 9 || f.L < 1.2 || hash(l.seed, 87) > 0.34) return;
+  const n = Math.max(1, Math.round((f.L - 0.2) / 1.25)), w = (f.L - 0.2) / n, tint = hash(l.seed, 88) < 0.6 ? '#a9afb0' : hash(l.seed, 88) < 0.8 ? '#5b5148' : '#dcdad2';
+  for (let k = 0; k < n; k++) r.on(f, 'halfrail', 0.1 + (k + 0.5) * w, y + 0.018, -0.1, { sx: w, sy: 1.5, tint, dirt: age * 0.7 });
 }
 
 /**

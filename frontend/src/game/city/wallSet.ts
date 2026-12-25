@@ -2,19 +2,27 @@ import * as THREE from 'three';
 import type { GameRenderer } from '../render/RenderHost';
 import { SurfaceArray } from '../render/surfaceArray';
 import { SURFACES } from './cladding';
+import { picture } from './pictures';
 
 /** what the walls are read from (`cladding.ts`): the photographed set, or plain colour where its files are not to be had */
-export type WallSet = Pick<SurfaceArray, 'colour' | 'surface' | 'layers' | 'at' | 'upload' | 'dispose'>;
+export interface WallSet extends Pick<SurfaceArray, 'colour' | 'surface' | 'layers' | 'at' | 'upload' | 'dispose'> {
+  /** quality ultra: the offices and homes of the rooms' picture at twice its size (`rooms-upper.webp`: offices in the upper half, four a row, homes in the lower, eight) */
+  upper?: THREE.Texture | null;
+}
 
 /** px a surface has at each quality (`surfaceDetail` 0 … 3) */
 export const WALL_SIZE = [256, 256, 512, 1024] as const;
 
-export const loadWalls = (renderer: GameRenderer, size: number, off?: AbortSignal): Promise<WallSet> =>
-  SurfaceArray.load(renderer, 'walls', size, SURFACES, off).catch((e) => {
+export async function loadWalls(renderer: GameRenderer, size: number, off?: AbortSignal): Promise<WallSet> {
+  const rooms = size === WALL_SIZE[3] ? picture(asset('/textures/city/rooms-upper.webp'), 1).catch(() => null) : null;
+  const set = await SurfaceArray.load(renderer, 'walls', size, SURFACES, off).catch((e) => {
     off?.throwIfAborted();
     console.warn(`the town's walls: ${e}`);
     return plainWalls();
   });
+  const upper = await rooms;
+  return { colour: set.colour, surface: set.surface, layers: set.layers, at: (name) => set.at(name), upload: () => set.upload(), dispose: () => (upper?.dispose(), set.dispose()), upper };
+}
 
 /** paint and nothing on it */
 export function plainWalls(): WallSet {

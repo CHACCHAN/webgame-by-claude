@@ -151,7 +151,7 @@ roughness, occlusion), built by `SIZES=1024 node tools/surface-arrays.cjs nature
 | `barkBeech` | Poly Haven [chinese_hackberry_bark](https://polyhaven.com/a/chinese_hackberry_bark) (Charlotte Baglioni) | 1.8 m | buna |
 | `cast` | Poly Haven [concrete_wall_006](https://polyhaven.com/a/concrete_wall_006) (Dario Barresi, Charlotte Baglioni) | 2 m | beams, copings, kerbs, channels, structures |
 | `sprayed` | Poly Haven [rough_concrete](https://polyhaven.com/a/rough_concrete) (Dimitrios Savva) | 1.23 m | sprayed walls (吹付) |
-| `slab` | Poly Haven [gravel_concrete_03](https://polyhaven.com/a/gravel_concrete_03) (Charlotte Baglioni) | 2.1 m | Edwards' runway and apron |
+| `slab` | Poly Haven [granular_concrete](https://polyhaven.com/a/granular_concrete) (Michael Jenkins, Dario Barresi) | 2.4 m | Edwards' runway and apron |
 
 ## Car models (all our own since 2026-11-10; Sketchfab models before)
 Since 2026-11-10 every car is our own Blender model (table below); no third-party car model is left in the game.
@@ -401,6 +401,7 @@ the species' proportions are from botanical descriptions and photographs used fo
 | `birke` | silver birch | autobahn |
 | `yabu` | an evergreen thicket shrub | all courses |
 | `sasa` | bamboo grass (笹) | the three passes (thickets and undergrowth) |
+| `kuzu` | creepers: kudzu (葛) over the passes' cuttings, as bramble under the motorway's trees (quality ultra) | all but Edwards |
 | `shida` | fern | the three passes |
 | `kusa` | grass tufts | all courses |
 | `susuki` | pampas grass / tall weeds | all courses |
@@ -435,11 +436,13 @@ and junctions. No model, texture or photograph of any survey is in the game.
 | `more.webp` | 40 more fascias (letting agents, clinics, blank ones among them), 32 more projecting signs | same |
 | `print.webp` | what is stuck and hung on a front: posters, menus and wax dishes in their cases, a door's cloths, stickers, notices, film; the plates on poles; the faces of the drink machines | same, with 12 dishes of our own (Blender, Cycles: `tools/blender/city/dishes.py`) |
 | `side.webp` | small square signs, panels that cover a storey, paper lanterns, the cloths on lamp posts | same, same dishes |
+| `glass.webp` | what the businesses upstairs have on their windows: printed film, cut letters, frosted bands, sheets of flats to let; the alpha says how much of the pane is covered | same (`tools/city/signs/glass.js`), same dishes |
 | `shops/<0 … 15>.webp` | the shops as one looks into them from the front and from both sides (colour, and in the alpha how deep every point lies); quality ultra | own Blender models, Cycles: `tools/blender/city/shop_views.py`, packed by `tools/city/shops.cjs` |
 | `boards.webp` | the blue guide signs and the junctions' names, from the data's own index | `tools/city/boards.cjs` |
 | `rooms.webp` | the rooms behind the windows: 16 shops, 8 offices, 16 homes | own Blender models, Cycles: `tools/blender/city/interiors.py` (sheet: `docs/visuals/city/rooms.jpg`) |
+| `rooms-upper.webp` | the 8 offices and 16 homes at twice the size, for quality ultra | the same (`--only <their names> --samples 28`, then `rooms_pack.py` writes it) |
 | `leaves.webp` | the hedges' leaves | `tools/city/leaves.cjs` |
-| `visions.webp` | the great screens' six films (two with a picture of our own courses) and the words on 歌舞伎町's gates | `tools/city/visions.cjs` |
+| `visions.webp` | the great screens' six films (two with a picture of our own courses, one of our own town, one with a dish of `dishes.py`) and the words on 歌舞伎町's gates | `tools/city/visions.cjs` |
 | `../terrain/{512,1024}/street_c.webp` | the town's asphalt | `tools/city/street-texture.cjs` from `asphalt_albedo.webp` (ambientCG Asphalt025C, CC0) with its slow stains divided out |
 
 **What its houses are clad with** (`frontend/public/textures/walls/{1024,512,256}/<name>_c.webp`, `_s.avif` and `walls.json`; ultra /

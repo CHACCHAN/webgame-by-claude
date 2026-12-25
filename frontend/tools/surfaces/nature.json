@@ -22,5 +22,5 @@
   {"name": "barkBeech", "from": "polyhaven:chinese_hackberry_bark", "flat": 0.3, "quality": [70, 50]},
   {"name": "cast", "from": "polyhaven:concrete_wall_006", "level": [0.25, 0.23, 0.196], "flat": 0.5, "quality": [70, 50]},
   {"name": "sprayed", "from": "polyhaven:rough_concrete", "level": [0.202, 0.186, 0.158], "flat": 0.4, "quality": [70, 50]},
-  {"name": "slab", "from": "polyhaven:gravel_concrete_03", "level": [0.315, 0.288, 0.242], "flat": 0.85, "quality": [70, 50]}
+  {"name": "slab", "from": "polyhaven:granular_concrete", "level": [0.315, 0.288, 0.242], "flat": 0.9, "quality": [70, 50]}
 ]

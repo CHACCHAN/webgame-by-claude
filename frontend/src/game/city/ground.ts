@@ -6,6 +6,7 @@
 import Constrainautor from '@kninnug/constrainautor';
 import Delaunator from 'delaunator';
 import { KIND, LATTICE, POINTS, SHEET, TILE, type Border, type Sheet, type Tile } from './format';
+import type { Drops } from './kerbDrops';
 import { hash } from './mesh';
 
 const SIDE = TILE * 100, N = TILE / LATTICE, CM = LATTICE * 100;
@@ -18,6 +19,8 @@ export const RAISE: Record<number, number> = {
 };
 /** a kerb that can be driven over: a lot's edge on a street without pavement */
 const LOW = 0.04;
+/** … and what is left of one where people cross (cm) */
+const FELT = 2;
 /** the height a kind has where it meets another */
 const raiseAt = (kind: number, other: number) => {
   if (kind === KIND.road || kind === KIND.pavement || kind === KIND.island || kind === KIND.water || kind === KIND.void || kind === KIND.wall || kind === KIND.ballast) return RAISE[kind];
@@ -75,6 +78,8 @@ export interface GroundMesh {
    * is (`paving.ts` `strip`), and how far down from its edge
    */
   way: Float32Array;
+  /** a number of its own per vertex (0 … 1), only where there is one: how a kerb's face is painted (`paving.ts` `KERB_DASHED`) */
+  shade?: Uint8Array;
   index: Uint32Array;
   /** so many of the indices are what lies and the kerbs; the walls' faces follow (a body meets those as `stops`) */
   lying: number;
@@ -135,9 +140,11 @@ export interface GroundOptions {
   coarse: number;
   /** leave the kerbs flat (far tiles) */
   flat?: boolean;
+  /** where the kerbs are let down */
+  drops?: Drops | null;
 }
 // (wheels follow the lattice itself: with 2.5 cm here they stood up to 4 cm over the drawn street or in it)
-const NEAR: GroundOptions = { fine: 1.2, coarse: 7 };
+export const NEAR: GroundOptions = { fine: 1.2, coarse: 7 };
 
 export function triangulate(tile: Pick<Tile, 'mid' | 'borders'>, h: Relief, o: GroundOptions = NEAR): Mesh2 & { borders: Border[]; lost: number } {
   const xs: number[] = [], zs: number[] = [], ys: number[] = [], of = new Map<number, number>();
@@ -199,7 +206,8 @@ export function triangulate(tile: Pick<Tile, 'mid' | 'borders'>, h: Relief, o: G
       if (Math.abs(x - i * CM) < off && Math.abs(z - j * CM) < off) near[j * (N + 1) + i] = 1;
     }
   };
-  for (const b of tile.borders) {
+  const borders = o.drops?.borders ?? tile.borders;
+  for (const b of borders) {
     const n = b.pts.length / 2, kinds = (b.left << 5) | b.right;
     let run = 0;
     for (let k = 0; k + 1 < n + (b.closed ? 1 : 0); k++) {
@@ -235,6 +243,7 @@ export function triangulate(tile: Pick<Tile, 'mid' | 'borders'>, h: Relief, o: G
       point(i * CM, j * CM);
     }
   }
+  if (o.drops) for (let k = 0; k < o.drops.points.length; k += 2) point(o.drops.points[k], o.drops.points[k + 1]);
   const n = xs.length, c = new Float64Array(2 * n);
   for (let k = 0; k < n; k++) (c[2 * k] = xs[k]), (c[2 * k + 1] = zs[k]);
   const del = new Delaunator(c), con = new Constrainautor(del as never);
@@ -310,7 +319,11 @@ export function triangulate(tile: Pick<Tile, 'mid' | 'borders'>, h: Relief, o: G
       }
     }
   }
-  const raise = (p: number, k: number) => told.get(p * 32 + k) ?? (o.flat ? (k === KIND.water ? -50 : 0) : lift.get(p * 32 + k) ?? RAISE[k] * 100), own = new Uint8Array(xs.length);
+  const down = o.drops ? Float32Array.from(xs, (x, p) => o.drops!.at(x, zs[p])) : null, stands = (p: number, k: number) => {
+    const y = lift.get(p * 32 + k) ?? RAISE[k] * 100;
+    return down && down[p] && (k === KIND.pavement || k === KIND.island) ? y + (FELT - y) * down[p] : y;
+  };
+  const raise = (p: number, k: number) => told.get(p * 32 + k) ?? (o.flat ? (k === KIND.water ? -50 : 0) : stands(p, k)), own = new Uint8Array(xs.length);
   for (const q of told.keys()) own[q >> 5] = 1;
   return { x: Float64Array.from(xs), z: Float64Array.from(zs), y: Float64Array.from(ys), tri, kind, raise, own, along, borders: tile.borders, lost };
 }
@@ -378,8 +391,8 @@ function laid(m: Mesh2, flat: boolean): Int16Array {
 const LAID = [2, 0, 4, 1, 3, 2, 5, 0, 2, 4, 3, 6, 1, 2, 4, 7];
 /** … and of a forecourt: 0, 1 granite, 2, 3 pale tiles, 4, 5 dark slabs, 6, 7 bricks and small stones */
 const COURT = [0, 2, 6, 1, 3, 4, 7, 0, 2, 1, 6, 5];
-/** `corner`: the tile's corner in the city (m), for what is laid out over tiles */
-export function groundMesh(m: Mesh2 & { lost: number }, h: Relief, flat = false, corner: [number, number] = [0, 0]): GroundMesh {
+/** `corner`: the tile's corner in the city (m), for what is laid out over tiles; `paint`: what is painted on a kerb at a place (cm) */
+export function groundMesh(m: Mesh2 & { lost: number }, h: Relief, flat = false, corner: [number, number] = [0, 0], paint?: (x: number, z: number) => number): GroundMesh {
   const n = m.x.length, T = m.kind.length, of = new Map<number, number>(), way = laid(m, flat);
   const pos: number[] = [], nor: number[] = [], kinds: number[] = [], index: number[] = [], ways: number[] = [];
   const vertex = (p: number, k: number, w = 0, s = 0) => {
@@ -425,7 +438,7 @@ export function groundMesh(m: Mesh2 & { lost: number }, h: Relief, flat = false,
     else nor[v + 1] = 1;
   }
   // upright faces: every edge between two kinds of which one stands higher
-  const faces: number[] = [];
+  const faces: number[] = [], painted: number[] = [];
   for (let t = 0; t < T; t++) for (let e = 0; e < 3; e++) {
     const p = m.tri[3 * t + e], q = m.tri[3 * t + ((e + 1) % 3)], k = m.kind[t];
     if (k === KIND.void || k === KIND.air) continue;
@@ -453,6 +466,10 @@ export function groundMesh(m: Mesh2 & { lost: number }, h: Relief, flat = false,
     const high = Math.max(h0, h1) / 100, u0 = x0 * dx + z0 * dz, u1 = x1 * dx + z1 * dz;
     const face = high <= TALL ? KERB : o === KIND.water ? BANK : o === KIND.ballast || k === KIND.ballast ? CUT : FACE, to = high > TALL ? faces : index;
     for (let i = 0; i < 4; i++) nor.push(ox, 0, oz), kinds.push(face);
+    if (paint && face === KERB && o === KIND.road && (k === KIND.pavement || k === KIND.island)) {
+      const code = paint((m.x[p] + m.x[q]) / 2, (m.z[p] + m.z[q]) / 2);
+      if (code) painted.push(v, code);
+    }
     if (high > TALL) ways.push(u0, h0 / 100, u1, h1 / 100, u1, 0, u0, 0);
     else {
       const [r0, r1] = m.along?.get(p * n + q) ?? [u0 * 100, u1 * 100];
@@ -465,7 +482,12 @@ export function groundMesh(m: Mesh2 & { lost: number }, h: Relief, flat = false,
   }
   const lying = index.length;
   for (const v of faces) index.push(v);
-  return { position: Float32Array.from(pos), normal: Float32Array.from(nor), kind: Uint8Array.from(kinds), way: Float32Array.from(ways), index: Uint32Array.from(index), lying, lost: m.lost };
+  let shade: Uint8Array | undefined;
+  if (painted.length) {
+    shade = new Uint8Array(kinds.length);
+    for (let i = 0; i < painted.length; i += 2) shade.fill(Math.round(painted[i + 1] * 255), painted[i], painted[i] + 4);
+  }
+  return { position: Float32Array.from(pos), normal: Float32Array.from(nor), kind: Uint8Array.from(kinds), way: Float32Array.from(ways), shade, index: Uint32Array.from(index), lying, lost: m.lost };
 }
 
 /** Calls `put` for every cell of a raster (`n` × `n` over the tile) whose middle lies in triangle `t`: cell, place (cm), weights of the second and third corner. */

@@ -100,6 +100,8 @@ const burning = (z: N): N => mix(tails, heads, step(0, z));
 /** what the dipped lamps of the one behind throw on a vehicle's tail: up to their cut-off, a little under the lamps' height */
 const fromBehind = (n: N, y: N): N => vary(saturate(n.z.negate()).mul(smoothstep(0.95, 0.3, y).add(0.06)).mul(more.w)).mul(level('behind'));
 
+/** how much of a polished coat's image is left on what works in the streets every day: as clean as a player's car, the black taxis were of chrome */
+const USED = 0.55;
 /**
  * What paint, glass and bright metal mirror of the lit street (`gloss`: how much of the surface they are): in the traffic
  * round the player what the reflection probe's cube holds (quality ultra), else the fronts beside the street. Without
@@ -114,7 +116,7 @@ const mirrored = (gloss: N, level: number): N => Fn(() => {
     if (sharp) {
       const share: N = probeNear(P, 32, 60).toVar();
       If(share.greaterThan(0), () => {
-        light.assign(mix(light, probeLight(P, R, probeReach(P, R, float(20), true), sharp, true), share));
+        light.assign(mix(light, probeLight(P, R, probeReach(P, R, float(20), true), sharp, true).mul(USED), share));
       });
     }
     out.assign(light.mul(float(1).sub(saturate(dot(n, V))).pow(5).mul(0.95).add(0.045)).mul(g));
