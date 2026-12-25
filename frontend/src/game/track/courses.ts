@@ -9,6 +9,7 @@ import { RELEASED } from '../release';
 import type { TrainId } from '../vehicle/trains';
 import type { BikeId } from '../vehicle/bikes';
 import type { VoiceId } from '../audio/speech/text';
+import type { TimeOfDay } from '../render/Environment';
 
 export type RaceCourseId = 'oboro-downhill' | 'kirifuri-lakeside' | 'tenrou-skyline' | 'autobahn' | 'edwards';
 /** the places the game can show: the courses, and the town of the free mode (`city/City.ts`), which has no time to beat */
@@ -51,6 +52,8 @@ export interface CourseInfo {
   keeps: 'left' | 'right';
   tagline: string;
   description: string;
+  /** what a time of day is like there, where the common words do not say it (the time & weather screen) */
+  skies?: Partial<Record<TimeOfDay, string>>;
   design: CourseDesign;
   landform: Landform;
   rivals: Record<AILevel, RivalInfo>;
@@ -72,6 +75,7 @@ export const COURSES: Record<CourseId, CourseInfo> = {
     style: 'touge',
     keeps: 'left',
     tagline: '港町の夜景を見下ろすヘアピン地獄',
+    skies: { night: '眼下に港町の夜景。街灯とヘッドライトだけが頼りの、いちばん定番の時間。' },
     description: '断崖の展望コーナーから 4 連続ヘアピン、ロックシェッド、渓谷の橋へ。眼下に港町の灯りが広がる、夜の峠の王道コース。',
     design: OBORO_DOWNHILL,
     landform: BAY,
@@ -102,6 +106,7 @@ export const COURSES: Record<CourseId, CourseInfo> = {
     style: 'touge',
     keeps: 'left',
     tagline: '月を映すカルデラ湖へ駆け下りる',
+    skies: { night: '湖を囲む山の影と、月明かり。街灯のない区間は、ヘッドライトだけが頼り。' },
     description: '外輪山の稜線から杉林のヘアピンを抜け、湖畔の高速セクションへ。水面に映る月と温泉街の灯りが待つ、テクニカルで速いコース。',
     design: KIRIFURI_LAKESIDE,
     landform: CALDERA,
@@ -133,6 +138,7 @@ export const COURSES: Record<CourseId, CourseInfo> = {
     style: 'touge',
     keeps: 'left',
     tagline: '星空の稜線を全開で駆け抜ける',
+    skies: { night: '稜線の上は月と星だけ。街灯はまばらで、その先はヘッドライトだけが頼り。' },
     description: '風車の並ぶ稜線を200km/h近くで駆け抜け、最後は七曲りのヘアピンで一気に谷へ。度胸とブレーキングが試される高速コース。',
     design: TENROU_SKYLINE,
     landform: RIDGE,
@@ -164,6 +170,7 @@ export const COURSES: Record<CourseId, CourseInfo> = {
     style: 'autobahn',
     keeps: 'right',
     tagline: '速度無制限、夜の高原を一直線に',
+    skies: { night: '街灯はインターチェンジと、スタート・ゴールのまわりだけ。あとはヘッドライトと対向車の灯り。' },
     description: '森の高原から川の谷へ、約8kmを下る3車線の高速道路。跨道橋をくぐり、高架橋で谷を越える。カーブはすべて半径1200m以上、全開のまま踏み抜け。',
     design: AUTOBAHN,
     landform: PLATEAU,
@@ -198,6 +205,7 @@ export const COURSES: Record<CourseId, CourseInfo> = {
     style: 'airbase',
     keeps: 'right',
     tagline: '滑走路04Rから乾湖へ、音速の手前まで',
+    skies: { night: '灯りは格納庫のまわりと滑走路の灯火だけ。その先は真っ暗な砂漠。' },
     description: 'モハーヴェ砂漠の試験飛行の聖地。駐機場から誘導路を抜け、4.6kmのコンクリート滑走路を全開で駆け、ロジャース乾湖のコンパスローズをかすめて湖面滑走路へ。約12km、壁はひとつもない。戦闘機はここでだけ走れる。',
     design: EDWARDS,
     landform: MOJAVE,
@@ -236,6 +244,11 @@ export const COURSES: Record<CourseId, CourseInfo> = {
     style: 'city',
     keeps: 'left',
     tagline: '眠らない街を、好きなだけ',
+    skies: {
+      night: '看板と窓明かり、信号と街灯。深夜の新宿を走る、いちばん定番の時間。',
+      rain: '濡れた路面に信号と街灯が映り込む。グリップは2割落ちるので、ブレーキは早めに。',
+      dawn: '冬の朝。ビルの間から低い日が差し、街灯は消えている。標識も道の先もよく見える。',
+    },
     description: '測量データから起こした新宿区の全域。どの道を、どこまで走ってもいい。',
     design: SHINJUKU,
     landform: SHINJUKU_LAND,

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useApp } from '../../store/app';
 import { currentCourseId, useSettings } from '../../store/settings';
 import { useMenuInput, hoverSelect } from '../useMenuInput';
+import { useTouch } from '../touch';
 import { gameHolder } from '../GameCanvas';
 import { COURSES, type CourseInfo } from '../../game/track/courses';
 import { WET_GRIP } from '../../game/Game';
@@ -10,11 +11,11 @@ import { startRaceFromState } from './Menus';
 import { sfx } from '../sfx';
 import { FocusFrame, Hint, ScreenHead } from '../kit';
 
-/** Race conditions shown before the car select (the online lobby offers the same list). */
+/** Race conditions shown before the car select (the online lobby offers the same list); a course may have words of its own (`CourseInfo.skies`). */
 export const CONDITIONS: { id: TimeOfDay; en: string; jp: string; desc: string; lamps: string; sight: string }[] = [
-  { id: 'night', en: 'CLEAR NIGHT', jp: '深夜・晴れ', desc: '眼下に街の夜景。街灯とヘッドライトだけが頼りの定番コンディション。', lamps: '点灯', sight: '暗い' },
+  { id: 'night', en: 'CLEAR NIGHT', jp: '深夜・晴れ', desc: '街灯とヘッドライトだけが頼りの、いちばん定番の時間。', lamps: '点灯', sight: '暗い' },
   { id: 'rain', en: 'RAIN', jp: '深夜・雨', desc: '濡れた路面はグリップが2割落ちて滑りやすい。ライトが路面に映り込み、ラインが読みにくい。', lamps: '点灯', sight: '雨で悪い' },
-  { id: 'dawn', en: 'DAWN', jp: '夜明け', desc: '雲海の向こうから朝日が昇る。視界は良いが、街灯は消えている。', lamps: '消灯', sight: '良い' },
+  { id: 'dawn', en: 'DAWN', jp: '夜明け', desc: '雲の切れ間から朝日が差す。視界は良いが、街灯は消えている。', lamps: '消灯', sight: '良い' },
 ];
 
 /**
@@ -56,9 +57,9 @@ export function ConditionsScreen() {
  * The list of conditions itself, with the selected one's words and figures: the time & weather screen is this, and
  * so is an online room's change of conditions (`plain`: the words without the figures; `current`: the room's,
  * marked in the list; `over`: it stands over the screen that opened it). `onLook`: the condition the cursor rests
- * on, for the scene behind to show. `words`: what is said of each where a mountain road's words do not fit (the town).
+ * on, for the scene behind to show.
  */
-export function ConditionsSelect({ head, course, initial, current, plain, over, confirm = '決定', words, onLook, onChoose, onBack }: { head: ReactNode; course: CourseInfo; initial: TimeOfDay; current?: TimeOfDay; plain?: boolean; over?: boolean; confirm?: string; words?: Record<TimeOfDay, string>; onLook: (tod: TimeOfDay) => void; onChoose: (tod: TimeOfDay) => void; onBack: () => void }) {
+export function ConditionsSelect({ head, course, initial, current, plain, over, confirm = '決定', onLook, onChoose, onBack }: { head: ReactNode; course: CourseInfo; initial: TimeOfDay; current?: TimeOfDay; plain?: boolean; over?: boolean; confirm?: string; onLook: (tod: TimeOfDay) => void; onChoose: (tod: TimeOfDay) => void; onBack: () => void }) {
   const [i, setI] = useState(Math.max(0, CONDITIONS.findIndex((c) => c.id === initial)));
   const look = useRef(onLook);
   look.current = onLook;
@@ -94,7 +95,7 @@ export function ConditionsSelect({ head, course, initial, current, plain, over, 
       </div>
       {/* what the selected one means for the drive (the others' figures are a key away: the scene changes with them) */}
       <div className="cond-panel" key={i}>
-        <p>{words?.[sel.id] ?? sel.desc}</p>
+        <p>{course.skies?.[sel.id] ?? sel.desc}</p>
         {!plain && (
           <dl className="cond-read">
             <div className={sel.id === 'rain' ? 'warn' : ''}>
@@ -117,15 +118,16 @@ export function ConditionsSelect({ head, course, initial, current, plain, over, 
   );
 }
 
+/** (`desc`: how one shifts, on a phone with its buttons) */
 export const GEARBOXES = [
-  { auto: true, en: 'AT', jp: 'オートマチック', desc: 'シフトは自動。アクセルとブレーキ、ステアリングに集中できる。' },
-  { auto: false, en: 'MT', jp: 'マニュアル', desc: 'E / Q（パッドは Y / LB）で自分でシフト。回転を使い切れば AT より速く走れる。' },
+  { auto: true, en: 'AT', jp: 'オートマチック', desc: () => 'シフトは自動。アクセルとブレーキ、ステアリングに集中できる。' },
+  { auto: false, en: 'MT', jp: 'マニュアル', desc: (touch: boolean) => `${touch ? '＋ / − のボタン' : 'E / Q（パッドは Y / LB）'}で自分でシフト。回転を使い切れば AT より速く走れる。` },
 ];
 
 /** AT or MT, after the car. */
 export function TransmissionScreen() {
   const { go, mode } = useApp();
-  const autoShift = useSettings((s) => s.autoShift);
+  const autoShift = useSettings((s) => s.autoShift), touch = useTouch();
   const [i, setI] = useState(autoShift ? 0 : 1);
   const choose = (k = i) => {
     sfx.confirm();
@@ -148,7 +150,7 @@ export function TransmissionScreen() {
           <div key={g.en} className={`choice-card ${k === i ? 'active' : ''}`} {...hoverSelect(() => setI(k))} onClick={() => { setI(k); choose(k); }}>
             <div className="ch-big">{g.en}</div>
             <div className="ch-jp">{g.jp}</div>
-            <p>{g.desc}</p>
+            <p>{g.desc(touch)}</p>
           </div>
         ))}
         <FocusFrame on=".choice-card.active" deps={[i]} pad={5} />

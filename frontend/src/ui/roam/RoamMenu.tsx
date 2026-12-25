@@ -14,7 +14,6 @@ import { sfx } from '../sfx';
 import { hoverSelect, useMenuInput } from '../useMenuInput';
 import { useInBattle } from './Battle';
 import { changeVehicle, closePanel, closeTown, giveUp, openPanel, takePhoto, turnDial } from './link';
-import { TOWN_WORDS } from './RoamFlow';
 import { tell, useRoamUi } from './view';
 
 /** The free mode's pause menu. The town goes on behind it (others drive in it): the vehicle is brought to a halt, that is all. */
@@ -103,7 +102,6 @@ export function RoamSkyPanel({ touch }: { touch: boolean }) {
       course={COURSES.shinjuku}
       initial={useSettings.getState().timeOfDay}
       current={useSettings.getState().timeOfDay}
-      words={TOWN_WORDS}
       onLook={(tod) => useRoamUi.getState().panel === 'sky' && gameHolder.game?.roam?.setTime(tod)}
       onChoose={(tod) => {
         // (it is set as the list closes, `openPanel`)

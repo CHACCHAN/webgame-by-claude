@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api, loadPlayer } from '../../api/client';
 import { ROAD, SHEET, TILE, PER } from '../../game/city/format';
 import type { City } from '../../game/city/City';
-import type { TimeOfDay } from '../../game/render/Environment';
 import { fitBox, toScreen } from '../../game/roam/mapView';
 import { RoamTown } from '../../game/roam/RoamTown';
 import { COURSES } from '../../game/track/courses';
@@ -17,6 +16,7 @@ import { BootLog } from '../screens/Menus';
 import { ConditionsSelect, GEARBOXES } from '../screens/RaceSetup';
 import { sfx } from '../sfx';
 import { ownKeys } from '../heldKeys';
+import { useTouch } from '../touch';
 import { hoverSelect, useMenuInput } from '../useMenuInput';
 import { closeTown, driveOff, entered, keepVehicle, nameAsked, tryTownAgain } from './link';
 import { MAP_CREDIT, TownMap } from './mapPaint';
@@ -216,12 +216,6 @@ export function RoamCarScreen() {
   );
 }
 
-export const TOWN_WORDS: Record<TimeOfDay, string> = {
-  night: '看板と窓明かり、信号と街灯。人どおりの絶えた深夜の新宿を走る、いちばん定番の時間。',
-  rain: '濡れた路面に信号と街灯が映り込む。グリップは2割落ちるので、ブレーキは早めに。',
-  dawn: '冬の朝。ビルの間から低い日が差し、街灯は消えている。標識も道の先もよく見える。',
-};
-
 /** the vehicle stands beside the screen's panel, whole at every turn of the camera (`right` > 0: on the left of the picture) */
 function useFraming(right: number, zoom: number) {
   useEffect(() => {
@@ -242,7 +236,6 @@ export function RoamSkyScreen() {
       head={<ScreenHead jp="時間帯・天候" en="TIME & WEATHER" note="新宿・いつでも変えられます" />}
       course={COURSES.shinjuku}
       initial={useSettings.getState().timeOfDay}
-      words={TOWN_WORDS}
       onLook={(tod) => gameHolder.game?.applyTimeOfDay(tod)}
       onChoose={(tod) => {
         useSettings.getState().set({ timeOfDay: tod });
@@ -261,7 +254,7 @@ export function RoamSkyScreen() {
 export function RoamGearScreen() {
   const { go } = useApp();
   useFraming(2.1, 0.88);
-  const [i, setI] = useState(useSettings.getState().autoShift ? 0 : 1);
+  const [i, setI] = useState(useSettings.getState().autoShift ? 0 : 1), touch = useTouch();
   const choose = (k = i) => {
     sfx.confirm();
     useSettings.getState().set({ autoShift: GEARBOXES[k].auto });
@@ -280,7 +273,7 @@ export function RoamGearScreen() {
           <div key={g.en} className={`choice-card ${k === i ? 'active' : ''}`} {...hoverSelect(() => setI(k))} onClick={() => { setI(k); choose(k); }}>
             <div className="ch-big">{g.en}</div>
             <div className="ch-jp">{g.jp}</div>
-            <p>{g.desc}</p>
+            <p>{g.desc(touch)}</p>
           </div>
         ))}
         <FocusFrame on=".choice-card.active" deps={[i]} pad={5} />

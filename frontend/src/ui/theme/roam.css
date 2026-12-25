@@ -277,6 +277,8 @@
 .touch .hud.rm:has(.rm-card) .rm-side { visibility: hidden; }
 .touch .rm-tc:has(.rm-card) .rm-turn { scale: 0.72; transform-origin: 50% 0; }
 .touch .rm-tc:has(.rm-card) .rt-street { display: none; }
+/* (a battle's clock would come out from under it; the card says the time) */
+.touch .hud.rm:has(.rm-card):not(:has(.vc-train)) .rm-battle .hud-clock { visibility: hidden; }
 /* in a battle: its goal and its clock beside the map, the order under it, over the thumbs' corner */
 .touch .hud.rm:has(.rm-battle.show) :is(.rm-place, .rm-crossing) { display: none; }
 .touch .rm-battle.show { display: block; }

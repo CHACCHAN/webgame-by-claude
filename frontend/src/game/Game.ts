@@ -100,6 +100,7 @@ import { specForLivery, trainCars } from './vehicle/trains';
 import { City, openCity, orOff, type CityFiles } from './city/City';
 import type { RoamNet } from './net/RoamNet';
 import { openWay } from './roam/houseSight';
+import { showroom } from './roam/showroom';
 import { RoamDrive, type RoamStage } from './roam/RoamDrive';
 import { RoamMemory, type Spot } from './roam/roamHud';
 import { RoamTown } from './roam/RoamTown';
@@ -1450,7 +1451,9 @@ export class Game {
       visual.rig.train.startOnTrack(this.track);
     }
     const stand = this.city && this.cityStand(this.city, spec);
-    const p = stand ? new THREE.Vector3(stand.x, this.terrain.heightAt(stand.x, stand.z), stand.z) : this.track.pointAt(s, lateral);
+    // (the road's own height, as `placeInCity` takes it: the town's `terrain` answers whoever looks, and from over a railway
+    // bridge that is the rails)
+    const p = stand ? new THREE.Vector3(stand.x, this.city!.physics.heightAt(stand.x, stand.z) ?? this.terrain.heightAt(stand.x, stand.z), stand.z) : this.track.pointAt(s, lateral);
     const heading = stand ? stand.heading : this.track.headingAt(s);
     visual.root.position.copy(p);
     // the view per kind of vehicle (a train stands straight along the road, its cars trailing behind the root, and is
@@ -1505,13 +1508,10 @@ export class Game {
     else visual.dispose();
   }
 
-  /**
-   * In the town a vehicle is shown where the player's stood last, else at the start: in a lane of the next street that
-   * is wide enough for a train and for the camera.
-   */
-  private cityStand(city: City, { size }: CarSpec) {
+  /** In the town a vehicle is shown where the player's stood last, else at the start: `showroom`. */
+  private cityStand(city: City, spec: CarSpec) {
     const s = this.track.startS, at = this.roamMemory.at ?? { x: this.track.pointAt(s, 0, _v).x, z: _v.z, heading: this.track.headingAt(s) };
-    return RoamTown.of(city.files).berth(at.x, at.z, { heading: at.heading, wide: true, inside: true, width: size.width }) ?? at;
+    return showroom(RoamTown.of(city.files), city.physics, at, spec.size.width) ?? at;
   }
 
   /** The houses' walls round a place, all at once (else they come a tile a frame), and known to the rays. */

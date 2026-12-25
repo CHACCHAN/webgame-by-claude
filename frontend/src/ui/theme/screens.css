@@ -579,12 +579,13 @@
 .crs-tag.car em { position: absolute; left: -0.5rem; top: -0.5rem; width: 1rem; height: 1rem; border: 1.5px solid var(--text); border-radius: 50%; box-shadow: 0 0 0.9rem rgb(var(--c-cyan) / 0.9), inset 0 0 0.3rem rgb(var(--c-cyan) / 0.6); }
 /* a phone held sideways: the list and the film; the words have no room (the next screens say what the road is like) */
 @media (max-height: 500px) {
-  .crs-list { width: min(27rem, 44vw); }
+  /* (beside the two buttons in the corner: five rows reach down to them) */
+  .crs-list { left: calc(max(10px, env(safe-area-inset-left)) + 98px); width: min(300px, 40vw); }
   .crs-row { padding: 6px 10px 6px 14px; }
-  .crs-row .cw-jp { font-size: 20px; }
+  .crs-row .cw-jp { font-size: min(20px, 2.8vw); }
   .crs-km { font-size: 17px; }
   .crs-panel { display: none; }
-  .crs-stage { left: calc(var(--gutter) + min(27rem, 44vw) + 18px); top: calc(var(--bar) + 30px); bottom: calc(var(--bar) + 6px); }
+  .crs-stage { left: calc(max(10px, env(safe-area-inset-left)) + 98px + min(300px, 40vw) + 18px); top: calc(var(--bar) + 30px); bottom: calc(var(--bar) + 6px); }
 }
 /* a narrow, tall screen: the list, the film under it, the figures at the foot */
 @media (max-width: 900px) and (min-height: 501px) {
