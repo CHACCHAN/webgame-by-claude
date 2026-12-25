@@ -35,6 +35,8 @@ def unit(v):
 #: a top: columns from the middle of the front to the armhole, under the arm, from the armhole to the middle of the back;
 #: rows from the hem to the armhole's foot, up the armhole; columns of a half neck; rows of a sleeve
 FRONT, UNDER, BACK, LOW, HOLE, NECK, SLEEVE = 11, 6, 11, 24, 9, 5, 24
+#: so many rows of a shirt lie inside the trousers' band
+TUCKED = 6
 #: a sleeve's columns: down the armhole's front, under it, up its back
 ROUND = 2 * HOLE + UNDER
 HALF = FRONT + UNDER + BACK
@@ -227,20 +229,20 @@ def hull_line(y, r):
 #: from the breast; flare: how much wider the hem of what is longer than the hips; hem: its height over the ground;
 #: drop: how far the shoulder's seam lies out on the arm; deep: how far the armhole reaches under the arm's own; neck: how
 #: much wider than the neck, how low before and behind; sleeve: girths at the upper arm, elbow, cuff, where it ends (1
-#: elbow, 2 wrist), how far the cuff is pushed up (m); open: None, or half the width it gapes at (height, m) places, above
+#: elbow, 2 wrist), how far the cuff is pushed up (m); belt: the height of the trousers' edge it is put into; open: None, or half the width it gapes at (height, m) places, above
 #: `button`; then the cloth: weight, stiffness, how it bends, spare cloth, how firmly it keeps the form it was cut in
 #: (`set`: its sleeves).
 TOPS = {
     'm:suit': dict(ease=(.026, .020, .018, .016, .009), hang=.45, flare=.0, hem=.790, drop=.006, deep=.030, neck=(.010, .030, -.006), sleeve=(.356, .314, .262), end=2.03, push=.004, set=.30, button=1.03, open=[(1.03, .0), (1.12, .030), (1.25, .062), (1.36, .074), (1.43, .078)], mass=.45, stiff=3.0, bend=16, grow=.000, firm=.10, pad=.006),
     'm:coat': dict(ease=(.050, .036, .034, .028, .015), hang=.7, flare=.030, hem=.545, drop=.016, deep=.042, neck=(.014, .040, -.004), sleeve=(.396, .350, .296), end=2.05, push=.004, set=.22, button=1.10, open=[(1.10, .0), (1.20, .034), (1.30, .060), (1.43, .080)], mass=.55, stiff=2.6, bend=14, grow=.000, firm=.06, pad=.006),
-    'm:shirt': dict(ease=(.014, .016, .026, .020, .007), hang=.7, flare=.0, hem=.985, drop=.008, deep=.034, neck=(.006, .016, -.004), sleeve=(.374, .318, .218), end=2.0, push=.028, mass=.18, stiff=1.1, bend=.9, grow=.012, tucked=True),
+    'm:shirt': dict(ease=(.012, .014, .020, .020, .007), hang=.30, flare=.0, hem=.985, drop=.008, deep=.034, neck=(.006, .016, -.004), sleeve=(.374, .318, .218), end=2.0, push=.028, mass=.18, stiff=1.1, bend=.9, grow=.004, belt=1.035),
     'm:oxford': dict(ease=(.026, .026, .032, .024, .008), hang=.95, flare=.0, hem=.790, drop=.016, deep=.040, neck=(.008, .022, -.004), sleeve=(.376, .324, .226), end=2.0, push=.030, mass=.20, stiff=1.1, bend=1.2, grow=.012),
     'm:tee': dict(ease=(.028, .028, .038, .024, .008), hang=1, flare=.0, hem=.800, drop=.022, deep=.040, neck=(.016, .030, .006), sleeve=(.400, .390, .390), end=.78, push=.0, mass=.22, stiff=.9, bend=.8, grow=.010),
     'm:knit': dict(ease=(.020, .032, .044, .030, .012), hang=.95, flare=.0, hem=.830, drop=.030, deep=.052, neck=(.014, .026, .004), sleeve=(.400, .334, .222), end=2.03, push=.044, mass=.40, stiff=.8, bend=2.2, grow=.012, rib=.060),
     'm:hoodie': dict(ease=(.022, .040, .054, .038, .014), hang=1, flare=.0, hem=.815, drop=.044, deep=.064, neck=(.020, .034, .000), sleeve=(.440, .374, .232), end=2.05, push=.060, mass=.42, stiff=.9, bend=3.0, grow=.014, rib=.060),
     'm:blouson': dict(ease=(.018, .040, .052, .038, .015), hang=1, flare=.0, hem=.850, drop=.026, deep=.056, neck=(.014, .030, .000), sleeve=(.430, .372, .236), end=2.04, push=.050, mass=.35, stiff=1.6, bend=5, grow=.016, rib=.055),
     'm:parka': dict(ease=(.030, .042, .054, .040, .016), hang=1, flare=.004, hem=.800, drop=.030, deep=.060, neck=(.016, .034, .000), sleeve=(.432, .378, .280), end=2.04, push=.034, button=.0, open=[(.80, .072), (1.0, .066), (1.2, .058), (1.36, .056), (1.43, .062)], mass=.35, stiff=1.4, bend=4, grow=.014),
-    'w:blouse': dict(ease=(.012, .014, .030, .018, .006), hang=.75, flare=.0, hem=.925, drop=.008, deep=.032, neck=(.012, .034, .002), sleeve=(.350, .320, .192), end=1.98, push=.036, mass=.14, stiff=.7, bend=.4, grow=.020, tucked=True),
+    'w:blouse': dict(ease=(.010, .012, .022, .018, .006), hang=.35, flare=.0, hem=.925, drop=.008, deep=.032, neck=(.012, .034, .002), sleeve=(.350, .320, .192), end=1.98, push=.036, mass=.14, stiff=.7, bend=.4, grow=.008, belt=.984),
     'w:tee': dict(ease=(.022, .022, .036, .018, .006), hang=.95, flare=.0, hem=.770, drop=.026, deep=.038, neck=(.022, .040, .006), sleeve=(.380, .370, .370), end=.88, push=.0, mass=.20, stiff=.8, bend=.7, grow=.010),
     'w:knit': dict(ease=(.018, .032, .046, .026, .010), hang=1, flare=.0, hem=.775, drop=.040, deep=.056, neck=(.018, .034, .004), sleeve=(.384, .332, .206), end=2.06, push=.050, mass=.38, stiff=.8, bend=2.0, grow=.012, rib=.055),
     'w:crop': dict(ease=(.016, .026, .042, .024, .009), hang=.85, flare=.0, hem=.880, drop=.034, deep=.052, neck=(.014, .028, .004), sleeve=(.372, .322, .200), end=2.05, push=.044, mass=.36, stiff=.8, bend=1.8, grow=.012, rib=.050),
@@ -569,6 +571,48 @@ class Top:
         p = np.stack([q[:, 0] * c - q[:, 1] * n, q[:, 0] * n + q[:, 1] * c, q[:, 2]], -1) + s0 + (s1 - s0) * w[:, None]
         return p * np.stack([side, np.ones_like(side), np.ones_like(side)], -1)
 
+    def tuck(self):
+        """a shirt that is put into the trousers is wider than their band: where each point of its lowest rows lies then (flat before, what is
+        too much laid into folds at the sides and behind), and how much shorter its threads round the body are for it, by place"""
+        t, v, S = self.t, self.v, SUB
+        ys, mid, skin = girths(self.sex)
+        sk = np.hstack([skin, skin[:, :1]])
+        to, less, row = v.copy(), np.ones(len(v)), np.full(len(v), 1000)
+        for tag, side in (('l', 1), ('r', -1)):
+            low = self.parts['low_' + tag]
+            for i, ids in enumerate(low[:TUCKED + 4 * S]):
+                p = v[ids]
+                a = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p[:, [0, 2]], axis=0), axis=1))]
+                y = t['belt'] - (.033 if self.sex == 'm' else .046) + .0036 * min(i, TUCKED - 1)
+                c, th = np.interp(y, ys, mid), np.linspace(0, np.pi, 721)
+                r = self._bilinear(ys, THETA, sk, np.full(721, y), th * side) + .0015
+                # (its folds, not all alike; none beside the buttons)
+                n, far = 21, step(.35, .9, th)
+                r = r + .0030 * far * np.cos(n * th + side * 1.7 * np.sin(2.3 * th + side) + (0 if side > 0 else 2.1))
+                q = np.stack([r * np.sin(th), c + r * np.cos(th)], -1)
+                b = np.r_[0, np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]
+                w = .10 + step(.05, .16, a[1:]) * (1 + .25 * np.sin(a[1:] * 31 + side))
+                d = np.diff(a)
+                k = np.clip(1 - w * (a[-1] - b[-1]) / (w * d).sum(), .35, 1.2)
+                at = np.r_[0, np.cumsum(d * k)] * b[-1] / (d * k).sum()
+                less[ids], row[ids] = np.r_[k[0], (k[1:] + k[:-1]) / 2, k[-1]], i
+                to[ids] = np.stack([side * np.interp(at, b, q[:, 0]), np.full(len(ids), y), np.interp(at, b, q[:, 1])], -1)
+        self.tight = 1 - (1 - less) * (1 - step(TUCKED + S, TUCKED + 3 * S, row))
+        self.row = row
+        return to
+
+    def warp(self, pairs, L, kind):
+        """the lengths of a tucked shirt's threads: near the band those round the body are laid together"""
+        i, j = pairs[:, 0], pairs[:, 1]
+        v, c = self.v, self.tight
+        ys, mid, _ = girths(self.sex)
+        low = np.maximum(self.row[i], self.row[j]) < 1000
+        a = np.arctan2(v[:, 0], v[:, 2] - np.interp(v[:, 1], ys, mid))
+        r = np.hypot(v[:, 0], v[:, 2] - np.interp(v[:, 1], ys, mid))
+        turn = np.abs((a[i] - a[j] + np.pi) % (2 * np.pi) - np.pi)
+        h = np.minimum(turn * (r[i] + r[j]) / 2, L)
+        return np.where(low, np.sqrt(np.maximum(L ** 2 - h ** 2, 0) + (h * (c[i] + c[j]) / 2) ** 2), L)
+
     def hold(self):
         """how firmly each point keeps the place the pattern has it in"""
         t, v = self.t, self.v
@@ -592,9 +636,9 @@ class Top:
                 for part in ('low_', 'front_'):
                     e = self.parts[part + tag][:, :3]
                     h[e] = np.maximum(h[e], .06 if t['mass'] < .4 else .22)
-        if t.get('tucked'):
+        if t.get('belt'):
             for tag in 'lr':
-                h[self.parts['low_' + tag][:4]] = 1
+                h[self.parts['low_' + tag][:TUCKED]] = 1
         if t.get('pad'):
             s = self.j['shoulder'] + (.01, .03, 0)
             h = np.maximum(h, .5 * (1 - step(.05, .11, np.linalg.norm(np.abs(v) * (1, 0, 0) + v * (0, 1, 1) - s, axis=1))))
@@ -630,7 +674,12 @@ class Top:
         t, n = self.t, 9
         # (the arms come down evenly, the cuffs go up in the second half)
         poses = [self.posed(self.DEG * (1 - k / (n - 1)), step(.30, 1.0, k / (n - 1))) for k in range(n)]
-        return X.settle(self.v, self.q, self.body(), poses, self.hold(), grids=list(self.parts.values()), stiff=t['stiff'], bend=t['bend'], grow=t['grow'], mass=t['mass'], say=say)
+        if t.get('belt'):
+            # (and it goes into the trousers in the first half)
+            to = self.tuck()
+            low = (self.row < TUCKED)[:, None]
+            poses = [np.where(low, p + (to - p) * step(0, .55, k / (n - 1)), p) for k, p in enumerate(poses)]
+        return X.settle(self.v, self.q, self.body(), poses, self.hold(), grids=list(self.parts.values()), stiff=t['stiff'], bend=t['bend'], grow=t['grow'], mass=t['mass'], say=say, warp=self.warp if t.get('belt') else None)
 
 
 def make(name):

@@ -315,6 +315,13 @@ def trunk_marks(g, Q, ink, tube):
             ink.plate(within(F(np.maximum(np.abs(x - .092) - .056, np.abs(y - s(1.205)) - .062 + .010 * (1 - np.abs(x - .092) / .056))), .002), .0012, .20)
             ink.seam(Bk(np.abs(x) - .012, y < s(1.345)), .0012, .16)
         ink.seam(hem - .010, .0007, .10)
+        if t.get('belt'):
+            # (put into the band: what is too much of it stands in folds over the edge, none beside the buttons)
+            a = np.arctan2(x, z + .03)
+            far = step(.30, .75, np.abs(a)) * (1 - step(.035, .13 + .025 * np.sin(a * 9 + 1), hem))
+            fold = np.abs(np.sin(a * 11 + 1.3 * np.sin(a * 3.1 + .7) + 3 * hem * np.sin(a * 5))) ** .7
+            ink.h += .0052 * far * fold
+            ink.ao *= 1 - .50 * far * (1 - fold) ** 2
     elif kind in ('knit', 'crop', 'cardigan', 'hoodie', 'blouson'):
         rib = t['rib'] - .008
         low = within(hem - rib, .003)
