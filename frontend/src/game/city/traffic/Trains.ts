@@ -60,7 +60,8 @@ export async function loadTrainFiles(): Promise<TrainFiles> {
     return { cars, picture, skin };
   };
   loadSaloon();
-  const [files, own] = await Promise.all([stock('trains'), RELEASED.cityline ? stock('commuter') : null]);
+  // (where only the private line's files stay away, the others run)
+  const [files, own] = await Promise.all([stock('trains'), RELEASED.cityline ? stock('commuter').catch((e) => (console.warn('no trains of the private line', e), null)) : null]);
   for (const until = performance.now() + 3000; !saloonMap && performance.now() < until; ) await new Promise((r) => setTimeout(r, 30));
   return { ...files, own };
 }

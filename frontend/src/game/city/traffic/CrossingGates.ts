@@ -104,6 +104,9 @@ function lampMaterial(level: N) {
   return mat;
 }
 
+/** m from the crossing's edge within which a post is one of its own (where a street leads over the rails aslant, one stands further out) */
+export const BESIDE = 4;
+
 const _u = new THREE.Vector3(), _p = new THREE.Vector3(), _f = new THREE.Vector3();
 
 export class CrossingGates {
@@ -133,7 +136,7 @@ export class CrossingGates {
     const gates: Gate[] = [];
     for (let i = 0; i < list.length; i += 5) {
       const x = x0 + list[i], z = z0 + list[i + 2], a = list[i + 3], p = list[i + 4];
-      gates.push({ x, y: list[i + 1], z, s: Math.sin(a), c: Math.cos(a), k: p & 1 ? -1 : 1, long: Math.min(GATE.most, (p >> 1) / 10), no: this.crossings.at(x, z, 3), exit: (p & 1) === 1, aside: 0, way: 1, was: new THREE.Vector3(0, 0, 0) });
+      gates.push({ x, y: list[i + 1], z, s: Math.sin(a), c: Math.cos(a), k: p & 1 ? -1 : 1, long: Math.min(GATE.most, (p >> 1) / 10), no: this.crossings.at(x, z, BESIDE), exit: (p & 1) === 1, aside: 0, way: 1, was: new THREE.Vector3(0, 0, 0) });
     }
     this.tiles.set(key, gates);
   }

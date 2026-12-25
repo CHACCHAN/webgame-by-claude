@@ -70,6 +70,7 @@ export class TownSound {
   private readonly loudest: (Car | null)[] = Array.from({ length: CARS }, () => null);
   private readonly loud = new Float64Array(CARS);
   private readonly trains: Heard[] = [];
+  private readonly ringing: { k: number; d: number }[] = [];
   private horns = 0;
   /** the listener: where it was, how fast it goes (m/s), what is on its right */
   private readonly at = new THREE.Vector3(NaN, 0, 0);
@@ -183,12 +184,16 @@ export class TownSound {
 
   /** the bells of the level crossings that are shut: they ring until the last train is clear, lower once the arms are down */
   private bells(rails: LevelCrossings, now: number) {
-    const { at, scene: s } = this;
-    let n = 0;
-    for (let k = 0; k < rails.list.length && n < BELLS; k++) {
+    const { at, scene: s, ringing } = this;
+    ringing.length = 0;
+    for (let k = 0; k < rails.list.length; k++) {
       const c = rails.list[k], d = Math.hypot(c.x - at.x, c.z - at.z);
-      if (d > BELL || !rails.shut(k, now)) continue;
-      const i = AT.bells + n++ * PER.bell;
+      if (d < BELL && !c.still && rails.shut(k, now)) ringing.push({ k, d });
+    }
+    // (more of them than voices: the nearest)
+    if (ringing.length > BELLS) ringing.sort((a, b) => a.d - b.d);
+    for (let n = 0; n < Math.min(BELLS, ringing.length); n++) {
+      const { k, d } = ringing[n], c = rails.list[k], i = AT.bells + n * PER.bell;
       // (it hangs at the posts, not in the middle of the crossing)
       (s[i] = 1 + k), (s[i + 1] = Math.max(3, d - c.deep)), (s[i + 2] = this.side(c.x, c.z) * Math.min(1, d / 12)), (s[i + 3] = now - rails.when(k, now).from), (s[i + 4] = rails.arm(k, now, true) >= 1 ? 1 : 0);
     }

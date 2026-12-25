@@ -491,7 +491,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   `crossings.test.ts`. How full a street is: `CROWD` by class; `like(run, table)` lifts class 3 to the next class between 6 and 8 m from kerb to
   kerb; `NIGHT` (`fleet.ts`) = quarters whose through streets are sought after. With `cityfleet` taxis wait there (`parking.ts` `RANK`), and the lanes
   keep 0.6 m further out (`tracks.ts` `ASIDE`). A probe must not set the held clock back by a few seconds: the worker keeps only the last ones, and the
-  cars stay hidden.
+  cars stay hidden. A car held up reckons before the rails where all those ahead will come to stand (`Car.stops`), and keeps every place it has yet to
+  drive over (`extend`, `stopAt` grow). Whoever is put down in the town is never put on the rails (`RoamDrive.free`).
 - Shinjuku's people (`src/game/city/people/`, switch `citypeople`; docs/SHINJUKU.md §3): like the traffic a function of the shared clock and the seed,
   nothing sent. A worker (`ways.ts` where one can walk, `trips.ts` who comes out of which door when, `ease.ts` how they give way) tells half seconds;
   the page follows curves through them (`Walkers.ts`) and bends them itself for vehicles (`aside.ts`: nobody can be hit, no collider) and loose things

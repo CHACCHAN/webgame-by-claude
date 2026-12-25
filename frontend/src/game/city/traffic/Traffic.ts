@@ -55,8 +55,8 @@ export interface Build {
 
 export const MODE = { time: 0, late: 1, loose: 2, parked: 3 } as const;
 
-/** places kept of the line a vehicle drives along, numbers a place; seconds kept, numbers a second */
-const LINE = 64, L = 8, SECS = 16, S = 4;
+/** places kept of the line a vehicle drives along (one a second at most; as many as that of one that has been held up), numbers a place; seconds kept, numbers a second */
+const LINE = 64, LONGEST = 512, L = 8, SECS = 16, S = 4;
 /** m between the places where the ground under a vehicle is measured, and how many of them are kept */
 const KNOT = 1.5, KNOTS = 32;
 /** m of ground over a carriageway that make a tunnel of it (4.5 m for the vehicles, and what carries the ground) */
@@ -124,11 +124,15 @@ export class Car {
   out = false;
   /** in sight still, and nothing is known of it: it stands there with its hazard lights on until nobody looks */
   lost = false;
-  // ---- its line: LINE × (odometer, x, z, dx, dz, free speed, height of the bridge or underpass, 1 = that of an underpass), the newest at `n − 1`
-  readonly line = new Float64Array(LINE * L);
+  // ---- its line: LINE (or more: `extend`) × (odometer, x, z, dx, dz, free speed, height of the bridge or underpass, 1 = that of an underpass), the newest at `n − 1`
+  line = new Float64Array(LINE * L);
+  /** it is told no further: its place is too far behind */
+  cut = false;
   n = 0;
-  /** stop lines it has to pass if it is late: 8 × (odometer, light; `Second.lines`) */
-  readonly halts = new Float64Array(16).fill(-1);
+  /** m it can still go on before it will have to stand behind somebody, or at a light (`drive`) */
+  stops = 1e9;
+  /** stop lines it has to pass if it is late: 8 (or more: `stopAt`) × (odometer, light; `Second.lines`) */
+  halts = new Float64Array(16).fill(-1);
   halt = 0;
 
   // ---- on its own clock
@@ -284,11 +288,31 @@ export class Traffic {
     }
     for (let i = 0; i < lines.length; i += 3) {
       const c = this.cars.get(epoch * 8192 + lines[i]);
-      if (c) (c.halts[2 * (c.halt & 7)] = lines[i + 1]), (c.halts[2 * (c.halt++ & 7) + 1] = lines[i + 2]);
+      if (c) this.stopAt(c, lines[i + 1], lines[i + 2]);
     }
   }
+  private stopAt(c: Car, o: number, line: number) {
+    let i = 2 * (c.halt % (c.halts.length / 2));
+    // (one that has been held up has the oldest of them still before it)
+    if (c.halts[i] > c.o && c.mode !== MODE.time && c.halts.length < 128) {
+      const more = new Float64Array(2 * c.halts.length).fill(-1);
+      more.set(c.halts), (c.halt = c.halts.length / 2), (c.halts = more), (i = 2 * c.halt);
+    }
+    (c.halts[i] = o), (c.halts[i + 1] = line), c.halt++;
+  }
   private extend(c: Car, o: number, x: number, z: number, dx: number, dz: number, free: number, y: number, under: number) {
-    const a = c.line, end = Traffic.end(c), i = (c.n++ % LINE) * L;
+    if (c.cut) return;
+    let a = c.line;
+    const m = a.length / L, end = Traffic.end(c);
+    // the places it has yet to drive over are kept, however late somebody in its way has made it
+    if (c.n >= m && c.mode !== MODE.time && a[((c.n + 1) % m) * L] > c.o - c.kind.length - 3 * APART) {
+      // (kilometres: it goes on to the end of what it knows, and is gone when nobody looks)
+      if (m >= LONGEST) return void ((c.cut = true), (c.goneAt = Math.min(c.goneAt, c.last)));
+      a = new Float64Array(2 * a.length);
+      for (let k = c.n - m; k < c.n; k++) a.set(c.line.subarray((k % m) * L, (k % m) * L + L), (k % (2 * m)) * L);
+      c.line = a;
+    }
+    const i = (c.n++ % (a.length / L)) * L;
     // the ground past the end of its line was measured straight on: it may turn off there
     for (let k = 0; k < KNOTS; k++) if (c.hk[k] * KNOT > end) c.hk[k] = -1;
     (a[i] = o), (a[i + 1] = x), (a[i + 2] = z), (a[i + 3] = dx), (a[i + 4] = dz), (a[i + 5] = free), (a[i + 6] = y), (a[i + 7] = under);
@@ -296,7 +320,7 @@ export class Traffic {
 
   /** the odometer reading its line is known up to */
   private static end(c: Car) {
-    return c.n ? c.line[((c.n - 1) % LINE) * L] : 0;
+    return c.n ? c.line[((c.n - 1) % (c.line.length / L)) * L] : 0;
   }
 
   /** Where its time has a vehicle now. */
@@ -312,16 +336,16 @@ export class Traffic {
 
   /** The place on a vehicle's line at an odometer reading: a curve through the places it is given, whose directions are known too. */
   private at(c: Car, o: number) {
-    const a = c.line, n = c.n, oldest = Math.max(0, n - LINE);
+    const a = c.line, n = c.n, size = a.length / L, oldest = Math.max(0, n - size);
     let k = n - 1;
-    while (k > oldest && a[(k % LINE) * L] > o) k--;
-    const i = (k % LINE) * L, d = o - a[i];
+    while (k > oldest && a[(k % size) * L] > o) k--;
+    const i = (k % size) * L, d = o - a[i];
     if (k === n - 1 || d < 0) {
       // before the first place or past the last one: straight on
       (this.pdx = a[i + 3]), (this.pdz = a[i + 4]), (this.px = a[i + 1] + this.pdx * d), (this.pz = a[i + 2] + this.pdz * d), (this.pf = a[i + 5]), (this.py = a[i + 6]), (this.pu = a[i + 7]);
       return;
     }
-    const j = ((k + 1) % LINE) * L, h = a[j] - a[i], f = d / h, f2 = f * f, f3 = f2 * f, h1 = (f3 - 2 * f2 + f) * h, h2 = 3 * f2 - 2 * f3, h0 = 1 - h2, h3 = (f3 - f2) * h;
+    const j = ((k + 1) % size) * L, h = a[j] - a[i], f = d / h, f2 = f * f, f3 = f2 * f, h1 = (f3 - 2 * f2 + f) * h, h2 = 3 * f2 - 2 * f3, h0 = 1 - h2, h3 = (f3 - f2) * h;
     this.px = h0 * a[i + 1] + h1 * a[i + 3] + h2 * a[j + 1] + h3 * a[j + 3];
     this.pz = h0 * a[i + 2] + h1 * a[i + 4] + h2 * a[j + 2] + h3 * a[j + 4];
     const g0 = (6 * f2 - 6 * f) / h, g1 = 3 * f2 - 4 * f + 1, g3 = 3 * f2 - 2 * f, dx = g0 * (a[i + 1] - a[j + 1]) + g1 * a[i + 3] + g3 * a[j + 3], dz = g0 * (a[i + 2] - a[j + 2]) + g1 * a[i + 4] + g3 * a[j + 4], m = Math.hypot(dx, dz) || 1;
@@ -502,6 +526,12 @@ export class Traffic {
   private gap = 1e9;
   private lead = 0;
   private who: Car | Player | null = null;
+  /** m until it will have to stand, reckoned from where those ahead will */
+  private stops = 1e9;
+  /** somebody who is not in a queue, but in the way: more room is left before him */
+  private static strange(who: Car | Player, lead: number) {
+    return (!(who instanceof Car) || who.mode === MODE.loose || who.lost) && Math.abs(lead) < 1;
+  }
 
   /** Looks along the line ahead (from its front, `reach` m) for a box. */
   private look(c: Car, reach: number, x: number, z: number, sin: number, cos: number, hl: number, hw: number, v: number, who: Car | Player) {
@@ -521,16 +551,39 @@ export class Traffic {
       // (the one it is going round it passes closely)
       if (Math.abs(q) > ac * hl + al * hw + c.kind.width / 2 + (Math.abs(x - c.bx) < 1 && Math.abs(z - c.bz) < 1 ? -0.15 : 0.25)) continue;
       const g = this.pace * k + s - el;
-      if (g < this.gap) (this.gap = g), (this.lead = (sin * dx + cos * dz) * v), (this.who = who);
+      const lead = (sin * dx + cos * dz) * v;
+      if (g < this.gap) (this.gap = g), (this.lead = lead), (this.who = who);
+      // (whoever comes first may go round one further on, who stays)
+      this.stops = Math.min(this.stops, Math.max(0, g - (Traffic.strange(who, lead) ? ROUND : STAND)) + (who instanceof Car ? who.stops : lead > 0 ? (lead * lead) / (2 * SOFTLY) : 0));
       return;
     }
   }
 
+  /** the stop line before rails that is next (its place in `halts`), and which is near before or behind it: −1 = none */
+  private rails = -1;
+  private byRails = false;
+  private findRails(c: Car, reach: number) {
+    (this.rails = -1), (this.byRails = false);
+    if (this.crossings) for (let i = 0; i < c.halts.length; i += 2) {
+      const d = c.halts[i] - c.o;
+      if (c.halts[i + 1] >= -1 || c.halts[i] < 0 || d < -45 || d > reach) continue;
+      this.byRails = true;
+      // (who has come to stand a little over the line is not on the rails yet)
+      if (d >= 0.8 - LINE_OFF && this.rails < 0) this.rails = i;
+    }
+  }
+
   private drive(c: Car, dt: number, players: readonly Player[]) {
-    const late = c.mode === MODE.late, v = late ? c.v : c.sv, reach = 5 + 1.2 * v + (v * v) / (2 * SOFTLY);
+    const late = c.mode === MODE.late, v = late ? c.v : c.sv;
     if (!late) c.o = c.so;
+    let reach = 5 + 1.2 * v + (v * v) / (2 * SOFTLY);
+    this.findRails(c, reach);
+    // (before rails it looks as far as the place behind them where it would come to stand; just behind them it sees early
+    // how far it will get, for those who follow)
+    const { rails } = this, line = rails < 0 ? 0 : c.halts[rails] - c.o, beyond = rails < 0 ? 0 : line + LINE_OFF + 2 * this.crossings!.list[-2 - c.halts[rails + 1]].deep + c.kind.length;
+    if (this.byRails) reach = Math.max(reach, 25, beyond + ROUND + 1);
     // ---- what is in the way
-    (this.gap = 1e9), (this.ways = 0), (this.who = null);
+    (this.gap = this.stops = 1e9), (this.ways = 0), (this.who = null);
     const hx = c.x, hz = c.z, r = reach + 14;
     for (const p of players) {
       const dx = p.x - hx, dz = p.z - hz;
@@ -547,12 +600,15 @@ export class Traffic {
       const sin = this.sinOf(q), cos = this.cosOf(q), ahead = sin * this.sinOf(c) + cos * this.cosOf(c) < 0.8 ? Math.min(7, q.v * 0.7) : 0;
       this.look(c, reach, q.x + (sin * ahead) / 2, q.z + (cos * ahead) / 2, sin, cos, (q.kind.length + ahead) / 2, q.kind.width / 2, q.v, q);
     }
-    const who = this.who as Car | Player | null, strange = who !== null && (!(who instanceof Car) || who.mode === MODE.loose || who.lost) && Math.abs(this.lead) < 1, free = this.gap - (strange ? ROUND : STAND), u = Math.max(0, this.lead);
+    const who = this.who as Car | Player | null, free = this.gap - (who && Traffic.strange(who, this.lead) ? ROUND : STAND), u = Math.max(0, this.lead);
     // the speed from which it can still stop behind it
     let most = 1e9;
     if (who) most = free <= 0 ? 0 : Math.sqrt(0.25 * SOFTLY * SOFTLY + 2 * SOFTLY * free + u * u) - 0.5 * SOFTLY;
+    // no room behind the rails: it waits before them
+    c.stops = this.stops;
+    const wait = rails >= 0 && c.stops < beyond ? Math.sqrt(2 * SOFTLY * Math.max(0, line - 1)) : 1e9;
     if (!late) {
-      if (!who || c.sv <= most + 0.15) return;
+      if (c.sv <= Math.min(most, wait) + 0.15) return;
       this.leave(c);
     }
 
@@ -566,24 +622,23 @@ export class Traffic {
     if (c.q0 || c.q1) want = Math.min(want, 4.5);
     // the lights and stop lines its time has taken it over already
     let red = false;
-    for (let i = 0; i < 16; i += 2) {
+    for (let i = 0; i < c.halts.length; i += 2) {
       const d = c.halts[i] - c.o, k = c.halts[i + 1];
       if (c.halts[i] < 0 || d < 0.2 || c.halts[i] > c.so + 0.5 || d > reach + 10) continue;
       if (k < -1 && this.crossings) {
-        // before the rails: not while they are shut, nor while it could not stand behind them
-        const n = -2 - k, over = LINE_OFF + 2 * this.crossings.list[n].deep, shut = this.crossings.shut(n, this.now) && was * was < 2 * 3.4 * d;
-        if (shut || (who && u < 2 && free > d - 1 && free < d + over + c.kind.length)) (want = Math.min(want, Math.sqrt(2 * SOFTLY * Math.max(0, d - 1)))), (red = red || (shut && d < reach));
+        // before the rails: not while they are shut (nor while it could not stand behind them: `wait`)
+        if (this.crossings.shut(-2 - k, this.now) && was * was < 2 * 3.4 * d) (want = Math.min(want, Math.sqrt(2 * SOFTLY * Math.max(0, d - 1)))), (red = red || d < reach), (c.stops = Math.min(c.stops, d));
         else want = Math.min(want, 2.5 + 0.9 * Math.sqrt(2 * SOFTLY * d));
       } else if (k < 0) want = Math.min(want, 2.5 + 0.9 * Math.sqrt(2 * SOFTLY * d));
       else {
         const s = light(this.controllers[k >> 1], (k & 1) as 0 | 1, this.now);
-        if (s === 'red' || (s === 'yellow' && was * was < 2 * 3.4 * d)) (want = Math.min(want, Math.sqrt(2 * SOFTLY * Math.max(0, d - 1)))), (red = red || d < reach);
+        if (s === 'red' || (s === 'yellow' && was * was < 2 * 3.4 * d)) (want = Math.min(want, Math.sqrt(2 * SOFTLY * Math.max(0, d - 1)))), (red = red || d < reach), (c.stops = Math.min(c.stops, d));
       }
     }
     const held = most < want && most < 0.4;
-    want = Math.min(want, most);
+    want = Math.min(want, most, wait);
     // (never quicker than tyres allow; in an emergency as hard as they do)
-    const limit = most < was - 1.5 ? HARD : 3.4;
+    const limit = Math.min(most, wait) < was - 1.5 ? HARD : 3.4;
     let next = Math.max(was - limit * dt, Math.min(was + 2.3 * dt, want));
     if (next < 0.03 && want < 0.05) next = 0;
     c.v = Math.max(0, next);
@@ -592,7 +647,7 @@ export class Traffic {
     if (c.known && this.now < c.goneAt && to >= c.so - 0.02) {
       // never before its time; and on time again once nothing holds it up
       to = c.so;
-      if (most >= c.sv && Math.abs(c.v - c.sv) < 0.8 && !c.q0 && !c.q1) {
+      if (Math.min(most, wait) >= c.sv && Math.abs(c.v - c.sv) < 0.8 && !c.q0 && !c.q1) {
         (c.mode = MODE.time), (c.wait = c.horns = 0), (c.o = c.so), (c.v = c.sv);
         return;
       }

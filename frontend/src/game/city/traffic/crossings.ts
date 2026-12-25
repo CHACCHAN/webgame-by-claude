@@ -47,6 +47,8 @@ export interface Crossing {
   wide: number;
   passes: Pass[];
   over: Over[];
+  /** only service lanes lead over it: it has neither gates nor a bell */
+  still?: boolean;
 }
 
 /** s after a train has set out until its middle is at a place of its way (it has stood wherever it stands before that) */
@@ -126,7 +128,7 @@ export function levelCrossings(roads: Roads, ways: readonly Way[]): Crossing[] {
       const a = (h.x - x) * dx + (h.z - z) * dz, b = (h.z - z) * dx - (h.x - x) * dz;
       (deep = Math.max(deep, a < 0 ? -a : a)), (wide = Math.max(wide, (b < 0 ? -b : b) + h.wide));
     }
-    return { x, z, dx, dz, deep: deep + SIDE, wide, passes, over };
+    return { x, z, dx, dz, deep: deep + SIDE, wide, passes, over, still: over.every((o) => roads.streets[o.street].cls === ROAD.lane) };
   });
 }
 
