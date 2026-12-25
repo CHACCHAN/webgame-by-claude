@@ -15,6 +15,7 @@ import r34_details as D
 import r34_panels as P
 import r34_surface as R
 import surfkit as sk
+import wheelhouse
 from panelkit import unit
 
 SH = R.SHELL
@@ -117,6 +118,7 @@ def wheels(soup, L):
 def liners(soup, L):
     """the wheel houses: a tunnel from the arch's flange to an inner wall"""
     for line, zc in ((R.ARCH_F, R.AXLE), (R.ARCH_R, -R.AXLE)):
+        first = len(soup.items)
         q = np.array(sk.through([p for p in line if p[1] > 0.20], step=0.03))
         c = np.array([zc, 0.3150])
         d = q - c
@@ -135,6 +137,7 @@ def liners(soup, L):
         soup.add('u_black', part, both=True, group='under')
         wall = np.vstack([rows[-1], [(0.515, 0.20, rows[-1][-1][2]), (0.515, 0.20, rows[-1][0][2])]])
         soup.add('u_black', fk.facing(pk.polygon(wall), (1, 0, 0)), both=True, group='under')
+        wheelhouse.mark(soup, first, c3)
 
 
 def ramp_(y):

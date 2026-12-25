@@ -121,10 +121,9 @@ from one pool per species and level, filled in marked ranges as tiles come and g
 while driving. The car's reflections (quality ultra) show their impostors. The pools' sizes (`FAR_POOL`, `NEAR_POOL`,
 `LOW_POOL`) are counted against the packed city by `cityTrees.test.ts`: a denser survey needs larger ones. The models
 are `tools/blender/nature/{icho,keyaki,suzukake,sakura,kusu,shirakashi,tsutsuji}.py`, their pictures
-`docs/visuals/city-trees/`. **They are behind the release switch `citytrees`** (`release.ts`; off until the owner has
-seen the pictures): without it nothing of them is loaded, built or drawn, the hedges are whole bodies and `things` is
-empty. A check build has them with `VITE_CITYTREES=1 npm run build`, a tool with `CITYTREES=1 npx tsx tools/city/…`; the
-workers are told with their greeting (`Hello.planted`), `buildNear` and `buildFar` take it as their last argument.
+`docs/visuals/city-trees/`. **Their release switch is `citytrees`** (`release.ts`; on since v3.8.0, 2026-12-25): with it off nothing of them is
+loaded, built or drawn, the hedges are whole bodies and `things` is empty. The workers are told with their greeting
+(`Hello.planted`), `buildNear` and `buildFar` take it as their last argument.
 
 **What is only once in the city** (`landmarks.ts`): the great screens at 新宿駅東口, 大ガード西, 高田馬場 and the four gates
 of 歌舞伎町, a list of places by hand. Their steel and the light they throw on the street are made in the tile they stand
@@ -226,8 +225,8 @@ piece), near by the rails' heads stand out as bodies.
   back to 1.6 m from the track's middle. A house of the survey that is nothing but a platform's shed (`shedsOf`) is left out
   of the pack (`floors` writes `sheds.json`, `pack` reads it): the platform has a roof of its own, and light under it.
 - **Fences** run along the ballast's edge (`fences`), not where a street crosses: there stand the crossing's posts with
-  their crossed boards, lamps and bars (`PROP.gate`). Behind the switch `cityline` they follow the trains (below, "What
-  moves"); without it the bars stay up for good.
+  their crossed boards, lamps and bars (`PROP.gate`). They follow the trains (switch `cityline`, below, "What
+  moves"; with it off the bars stay up for good).
 - **Under the ground** a track goes on in the pack with `level` −1, for the trains only; a front with dark openings
   stands before it (`PART.burrow`).
 
@@ -280,12 +279,12 @@ railways wait for a model of theirs.
 How many vehicles a street holds goes by its class (`CROWD`), and within the third class by its width: up to 6 m between the
 kerbs it is a back street, from 8 m on (driven both ways, or one way in two lanes) as full as the next class; in the
 quarters that live by night (`NIGHT`) such streets are sought after four times as much.
-Behind the switch `cityfleet` the streets are filled with the town's own taxis, kei vans, hatchbacks, minivans, 2 t trucks
-and route buses instead of the game's cars. Trucks and buses keep to streets that are wide enough. Buses call at the
+The streets are filled with the town's own taxis, kei vans, hatchbacks, minivans, 2 t trucks and route buses (switch
+`cityfleet`, on since v3.8.0; with it off by the game's cars). Trucks and buses keep to streets that are wide enough. Buses call at the
 survey's stops beside their lane for 16–22 s, never with the tail in a junction. Free taxis wait at the kerbs of the wide
 through streets of the `NIGHT` quarters (`parking.ts` `RANK`), 空車 lit, and the lanes there lie 60 cm further out.
 
-Behind the switch `cityline`, the private line of the ward's north (高田馬場 – 下落合 – 中井) and its level crossings:
+The private line of the ward's north (高田馬場 – 下落合 – 中井) and its level crossings (switch `cityline`, on since v3.8.0):
 - The line (`rails.ts` `LOCAL`) runs every 5 min a direction with eight cars of the town's own model, calls at its four
   platforms and turns round in the terminus for two minutes.
 - When a crossing is shut follows from the trains alone (`crossings.ts`): bell and lamps 30 s before the train, the arms
@@ -297,14 +296,14 @@ Behind the switch `cityline`, the private line of the ward's north (高田馬場
 - At one-way streets the survey's posts stand on the side one drives in from only (seven crossings). Nothing announces a
   crossing yet (踏切あり, 50–120 m before it): the traffic signs' sheet has no picture left for it.
 
-With people in the streets (`citypeople`) whoever turns off at a signal waits before the crosswalk he turns onto until
+With people in the streets (switch `citypeople`) whoever turns off at a signal waits before the crosswalk he turns onto until
 those who set out are over (their way at 1.3 m/s and 3 s, at most 45 % of the green). Where those crosswalks lie, and with
 which vehicles their people have green, he knows from a list (`people/crosswalks.json`): the roads tell of a crosswalk only
 where a stop line stands before it, and half of the side streets have none. So he waits also where the people follow the
 signals of the junction next to his, which go round in a time of their own, and so does who goes straight on where his
 street bends by 30° and more.
 
-**People** (`people/`, owner `City`; release switch `citypeople`; sheets `docs/visuals/city/people-*.jpg`): the traffic's
+**People** (`people/`, owner `City`; release switch `citypeople`, on since v3.8.0; sheets `docs/visuals/city/people-*.jpg`): the traffic's
 younger siblings, and like it a function of the clock all players share, the survey and a seed: nothing is sent. A lower
 quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, then half, four fifths, all).
 
@@ -383,12 +382,10 @@ quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, t
 ## 5. The loose things of the streets
 
 Bicycles, boards before shops, lit stands, banners, plants, beer crates, barrels, refuse under its net, cones, rubber
-poles, umbrella stands: 21 kinds that stand about and can be knocked over (`src/game/city/things/`). **They are behind
-the release switch `citythings`** (`release.ts`, `config/game.php`; off until the owner has seen
-`docs/visuals/city/things-sheet.jpg` and `things-streets.jpg`): without it a tile holds not a byte of them and nothing
-is loaded, built or drawn. A check build has them with `VITE_CITYTHINGS=1 npm run build`, a tool or a test with
-`CITYTHINGS=1`; the workers are told with their greeting (`Hello.strewn`), `buildNear` takes it as its last argument. At
-quality low there are none.
+poles, umbrella stands: 21 kinds that stand about and can be knocked over (`src/game/city/things/`). **Their
+release switch is `citythings`** (`release.ts`, `config/game.php`; on since v3.8.0; pictures `docs/visuals/city/things-sheet.jpg`,
+`things-streets.jpg`): with it off a tile holds not a byte of them and nothing is loaded, built or drawn. The workers are
+told with their greeting (`Hello.strewn`), `buildNear` takes it as its last argument. At quality low there are none.
 
 **Which** (`kinds.ts`: size and weight of each, and where the figures are from). What the ward's streets show; each is
 as large and as heavy as a real one. **Where** (`strew.ts`, in the tiles' workers, from the survey and dice that belong
@@ -411,7 +408,7 @@ on the average of all 1,868 tiles with houses 84 / 75 / 77. On 100 m of a street
 shows 88 % of them, medium 62 %), a third of them bicycles, a third plants. Most stand round (−627, 627): some 2,900
 within 142 m.
 
-`CITYTHINGS=1 npx tsx tools/city/things.ts --every=1` counts them by quarter, `… things.ts 靖国通り 大久保通り` along streets.
+`npx tsx tools/city/things.ts --every=1` counts them by quarter, `… things.ts 靖国通り 大久保通り` along streets.
 
 **How they are drawn** (`Things.ts`, `ThingsView.ts`, `shapes.ts`). All shapes lie in one table of corners, in pieces of
 32 triangles; a thing is a record of 16 numbers in a texture; a frame's picture is a list of (thing, piece). So whatever
