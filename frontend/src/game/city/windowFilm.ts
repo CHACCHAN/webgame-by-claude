@@ -37,14 +37,15 @@ export function filmOf({ seed, col, row, bays, front, street, lively, rnd }: Fil
   const group: N = floor(col.div(4)), k: N = col.sub(group.mul(4)), n: N = min(bays.sub(group.mul(4)), 4), id: N = seed.mul(61).add(group.mul(7)).add(row).toVar();
   const offers: N = select(front.equal(FRONT.ribbon).or(front.equal(FRONT.office)).or(front.equal(FRONT.small)).or(front.equal(FRONT.mixed)), float(1), float(0));
   const share: N = mix(float(FILM.quiet), float(FILM.lively), lively).mul(exp(row.sub(1).mul(-FILM.higher))).mul(offers).mul(street).mul(step(0.5, row));
-  const some: N = step(rnd(id, 61), share), kind: N = rnd(id, 62).toVar(), pick: N = rnd(id, 63).toVar();
-  // words of four letters, of two, or windows that say what they have to say by themselves
-  const four: N = step(3.5, n).mul(step(kind, 0.24)), two: N = step(1.5, n).mul(step(kind, 0.42)).mul(float(1).sub(four));
+  const some: N = step(rnd(id, 61), share), kind: N = rnd(id, 62).toVar();
+  // which one: from the house's own number on, so that no two of its tenants have the same
+  const pick: N = floor(rnd(seed.mul(61), 63).mul(64)).add(group.mul(3)).add(row.mul(7)).toVar(), of = (n: number): N => pick.sub(floor(pick.div(n).add(0.001)).mul(n));
+  // words of four letters, of two (and beside them another's), or windows that say what they have to say by themselves
   const pair: N = floor(k.mul(0.5)), odd: N = k.sub(pair.mul(2));
-  const cell: N = floor(pick.mul(20)).mul(2).add(odd);
-  const slot: N = mix(mix(cell, floor(pick.mul(4)).mul(2).add(40).add(odd), two), floor(pick.mul(4)).mul(4).add(48).add(k), four);
-  // (a word of two at the end of three windows would begin anew; and not every window of the others has something on it)
-  const whole: N = mix(mix(step(rnd(id, k.add(5), 64), 0.8), step(pair.mul(2).add(1.5), n), two), float(1), four);
+  const four: N = step(3.5, n).mul(step(kind, 0.2)), two: N = step(1.5, n).mul(step(kind, 0.36)).mul(float(1).sub(four)).mul(float(1).sub(pair));
+  const slot: N = mix(mix(of(20).mul(2).add(odd), of(4).mul(2).add(40).add(odd), two), of(4).mul(4).add(48).add(k), four);
+  // (not every window of a tenant has something on it, but a word has all its letters)
+  const whole: N = mix(step(rnd(id, k.add(5), 64), 0.8), float(1), max(four, two));
   return mix(float(-1), slot, some.mul(whole));
 }
 
