@@ -7,7 +7,7 @@ import { STUFF, hash, paint, type Paint, type Solids } from './mesh';
 import type { Spots } from './things/spots';
 
 /** m along a wall from one place for a tuft to the next; how far off it one stands */
-const EVERY = 0.28, OFF = 0.06, SPREAD = 0.06;
+const EVERY = 0.22, OFF = 0.045, SPREAD = 0.05;
 /** m: how far before a wall there must be a street or a pavement, or nobody sees what grows there */
 const SEEN = [0.7, 1.6, 2.6, 3.8];
 /** m free beside a door's way and before it */
@@ -35,30 +35,48 @@ function leaf(t: Solids, x: number, y: number, z: number, a: number, long: numbe
   for (const [p, q, r] of [[0, 1, 2], [1, 3, 2], [2, 3, 4]]) t.index.push3(o + p, o + q, o + r), t.index.push3(o + p, o + r, o + q);
 }
 
+/** a small broad leaf, flat, its tip hanging: two triangles */
+function disc(t: Solids, x: number, y: number, z: number, a: number, long: number, wide: number, c: Paint) {
+  const dx = Math.sin(a), dz = Math.cos(a), sx = (dz * wide) / 2, sz = (-dx * wide) / 2, o = t.count;
+  const put = (r: number, h: number, s: number, shade: number) => t.vertex(x + dx * r + sx * s, y + h, z + dz * r + sz * s, dx * 0.45, 0.89, dz * 0.45, [c[0] * shade, c[1] * shade, c[2] * shade, c[3]]);
+  put(-long * 0.45, -long * 0.1, 0, 0.7), put(0, 0, -1, 0.95), put(0, 0, 1, 0.95), put(long * 0.55, -long * 0.3, 0, 1.1);
+  for (const [p, q, r] of [[0, 1, 2], [1, 3, 2]]) t.index.push3(o + p, o + q, o + r), t.index.push3(o + p, o + r, o + q);
+}
+
 /** one plant; `free` = the way it leans, away from what it grows at */
 function tuft(t: Solids, x: number, y: number, z: number, free: number, r: (n: number) => number) {
-  const kind = r(0), size = 0.6 + 0.75 * r(1) ** 1.6, dry = r(2) < 0.13, own = GREEN[Math.floor(r(3) * GREEN.length)], hue = 0.8 + 0.45 * r(4);
-  const c = (k: number): Paint => {
-    const p = dry || r(40 + k) < 0.09 ? DRY[k & 1] : own;
-    return [p[0] * hue, p[1] * hue, p[2] * hue, p[3]];
+  const kind = r(0), size = 0.55 + 0.8 * r(1) ** 1.7, dry = r(2) < 0.1, own = GREEN[Math.floor(r(3) * GREEN.length)], hue = 0.8 + 0.45 * r(4), fx = Math.sin(free), fz = Math.cos(free);
+  const c = (k: number, wilted = 0.06): Paint => {
+    const p = dry || r(40 + k) < wilted ? DRY[k & 1] : own, q = hue * (0.8 + 0.4 * r(90 + k));
+    return [p[0] * q, p[1] * q, p[2] * q, p[3]];
   };
   // (between the two sides of the wall: nothing grows into it)
-  const way = (k: number, n: number) => free + ((k + 0.5) / n - 0.5) * 2.7 + (r(10 + k) - 0.5) * 0.5;
-  if (kind < 0.62) {
-    // grass
-    const n = 7 + Math.floor(r(5) * 5);
-    for (let k = 0; k < n; k++) leaf(t, x + (r(20 + k) - 0.5) * 0.05, y, z + (r(30 + k) - 0.5) * 0.05, way(k, n), (0.09 + 0.12 * r(50 + k)) * size, 0.009 + 0.004 * size, [0.15 + 0.4 * r(60 + k), 0.7 + 0.8 * r(70 + k)], c(k));
-  } else if (kind < 0.88) {
+  const way = (k: number, n: number) => free + ((k + 0.5) / n - 0.5) * 2.7 + (r(10 + k) - 0.5) * 0.7;
+  if (kind < 0.42) {
+    // grass: its blades stand along the joint
+    const n = 10 + Math.floor(r(5) * 7);
+    for (let k = 0; k < n; k++) {
+      const u = (r(130 + k) - 0.5) * 0.09 * size, o = r(160 + k) * 0.02;
+      leaf(t, x + fz * u + fx * o, y, z - fx * u + fz * o, way((k * 7) % n, n), (0.07 + 0.15 * r(50 + k) ** 1.4) * size, 0.004 + 0.004 * size, [0.12 + 0.45 * r(60 + k), 0.6 + 1.1 * r(70 + k)], c(k));
+    }
+  } else if (kind < 0.6) {
     // a rosette: dandelion, plantain
-    const n = 6 + Math.floor(r(5) * 3);
-    for (let k = 0; k < n; k++) leaf(t, x, y, z, way(k, n) + (k & 1 ? 0.2 : -0.2), (0.07 + 0.06 * r(50 + k)) * size, 0.024 * size, [0.75 + 0.4 * r(60 + k), 1.25 + 0.35 * r(70 + k)], c(k));
+    const n = 7 + Math.floor(r(5) * 4);
+    for (let k = 0; k < n; k++) leaf(t, x, y, z, way((k * 4) % n, n), (0.06 + 0.07 * r(50 + k)) * size, 0.02 * size, [0.65 + 0.5 * r(60 + k), 1.2 + 0.4 * r(70 + k)], c(k));
+  } else if (kind < 0.92) {
+    // a cushion of small leaves: fish mint, wood sorrel, pellitory
+    const n = 18 + Math.floor(r(5) * 10), wide = (0.05 + 0.075 * r(6)) * size, high = (0.04 + 0.08 * r(7)) * size;
+    for (let k = 0; k < n; k++) {
+      const a = r(50 + k) * 2 * Math.PI, q = Math.sqrt((k + 0.5) / n), u = Math.cos(a) * q * wide, o = Math.abs(Math.sin(a)) * q * wide * 0.6;
+      disc(t, x + fz * u + fx * o, y + 0.012 + high * (1 - q * q * 0.85) * (0.7 + 0.5 * r(60 + k)), z - fx * u + fz * o, Math.atan2(fz * u + fx * (o + 0.02), fz * (o + 0.02) - fx * u) + (r(70 + k) - 0.5) * 1.4, 0.032 + 0.014 * r(110 + k), 0.026 + 0.012 * r(130 + k), c(k, 0.01));
+    }
   } else {
     // fleabane: a stalk with its leaves
-    const high = (0.18 + 0.22 * r(6)) * size, tilt = 0.1 + 0.15 * r(7), n = 7;
-    leaf(t, x, y, z, free, high * 1.08, 0.008, [tilt, tilt + 0.1], c(0));
+    const high = (0.16 + 0.2 * r(6)) * size, tilt = 0.08 + 0.2 * r(7), n = 10;
+    leaf(t, x, y, z, free, high * 1.06, 0.007, [tilt, tilt + 0.1], c(0));
     for (let k = 1; k < n; k++) {
-      const q = 0.2 + (0.75 * k) / n;
-      leaf(t, x + Math.sin(free) * Math.sin(tilt) * high * q, y + high * q, z + Math.cos(free) * Math.sin(tilt) * high * q, free + (((k * 2.4) % 3.6) - 1.8), (0.09 - 0.05 * q) * (0.7 + 0.5 * size), 0.016, [0.8, 1.3], c(k));
+      const q = 0.12 + (0.85 * k) / n, o = Math.sin(tilt + 0.03) * high * q;
+      leaf(t, x + fx * o, y + Math.cos(tilt) * high * q, z + fz * o, free + (((k * 2.4) % 6.28) - 3.14) * 0.62, (0.09 - 0.055 * q) * (0.7 + 0.5 * size), 0.014, [0.7, 1.35], c(k));
     }
   }
 }
@@ -96,12 +114,12 @@ export function weeds(o: WeedPlace, out: Solids): number {
     return o.spots.kept.some((k) => at(k.f, k.u0, k.u1)) || o.spots.shops.some((s) => at(s.f, s.u0, s.u1));
   };
   // (what is swept every day has few)
-  const least = 0.56 + 0.3 * Math.min(1, Math.max(0, o.alive));
+  const least = 0.61 + 0.27 * Math.min(1, Math.max(0, o.alive));
   let n = 0;
   const grow = (x: number, z: number, free: number, more: number) => {
     if (x < 0.4 || z < 0.4 || x > TILE - 0.4 || z > TILE - 0.4) return;
     const X = Math.round((x0 + x) * 20), Z = Math.round((z0 + z) * 20);
-    if (hash(X, Z, 83) > 0.6) return;
+    if (hash(X, Z, 83) > 0.7) return;
     const wide = clump(x0 + x, z0 + z, 6.5, 81) * 0.6 + more;
     if (wide + 0.4 < least || wide + clump(x0 + x, z0 + z, 1.7, 82) * 0.4 < least) return;
     if (!is(HARD, x, z) || built[Math.floor((z * 100) / CELL) * CELLS + Math.floor((x * 100) / CELL)] || walked(x, z)) return;

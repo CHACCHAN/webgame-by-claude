@@ -1,16 +1,23 @@
 // Where people cross the kerb is let down: at a zebra crossing the pavement comes down to the carriageway but for two
 // centimetres one feels with a stick, over a metre and a half of its depth, and the kerb's stones slope to both sides of it.
-// Told from the crossings painted in a tile: the borders with the points a slope needs, the points behind the kerb where it
-// begins, and how far down the pavement is at a place. The drawn ground, the wheels and the people all take it from the
+// And where one drives over the pavement into a car park: there five centimetres stay (the lowered kerb of a 車両乗入部).
+// Told from the crossings painted in a tile and from its tarred yards: the borders with the points a slope needs, the points
+// behind the kerb where it begins, and how far down the pavement is at a place. The drawn ground, the wheels and the people all take it from the
 // triangles (`ground.ts`). (DOM-free: the city's workers.)
 import { KIND, LEVEL, TILE, type Border, type Tile } from './format';
 import { NEAR, type GroundOptions } from './ground';
+import { groundOfTile } from './traffic/parking';
 
 const SIDE = TILE * 100;
 /** cm: how deep the slope is, how long the kerb's own slope beside the crossing, how far apart its points at most */
 const DEEP = 150, SLOPE = 80, STEP = 150;
 /** … how far beyond the paint's ends a kerb counts as the crossing's, and how much of the crossing's width is level */
 const REACH = 300, INSET = 10;
+/**
+ * A drive (cm): how wide at least and at most, one in how much of a yard's front, how deep the pavement before it may be and how much of
+ * the yard must lie open behind; how far down it comes (of what a crossing does); how far from a crossing
+ */
+const DRIVE = { least: 350, most: 520, every: 2400, deep: 700, yard: 400, down: 0.77, apart: 300 };
 
 export interface Drops {
   /** the tile's borders, with points where the slopes begin and end */
@@ -33,16 +40,68 @@ const crosses = (ax: number, az: number, bx: number, bz: number, cx: number, cz:
 };
 const walked = (k: number) => k === KIND.pavement || k === KIND.island;
 
-/** how the ground of a tile near the player is laid out */
-export const letDown = (tile: Pick<Tile, 'borders' | 'bars'>): GroundOptions => ({ ...NEAR, drops: kerbDrops(tile) });
+/** a place where kerbs are let down: its middle, the way over them and along them, half of its width, how far the kerbs are at most, how far down */
+interface Spot { x: number; z: number; cx: number; cz: number; ax: number; az: number; half: number; far: number; down: number; kerbs: number[][] }
 
-export function kerbDrops(tile: Pick<Tile, 'borders' | 'bars'>): Drops | null {
-  const bars = tile.bars.filter((b) => b.zebra && b.level === LEVEL.ground);
-  if (!bars.length) return null;
-  const spots = bars.map((b) => {
+/** what `kerbDrops` reads of a tile; without the rest of it there are no drives */
+type Told = Pick<Tile, 'borders' | 'bars'> & Partial<Tile>;
+
+/** how the ground of a tile near the player is laid out */
+export const letDown = (tile: Told): GroundOptions => ({ ...NEAR, drops: kerbDrops(tile) });
+
+/** where one drives over the pavement into a tarred yard: nothing stands at the kerb there, on the pavement or in the yard behind it */
+export function drives(tile: Tile): Spot[] {
+  const out: Spot[] = [], kerbs = tile.borders.filter((b) => !b.y && (b.left === KIND.road ? b.right : b.right === KIND.road ? b.left : -1) === KIND.pavement);
+  if (!kerbs.length || !tile.borders.some((b) => b.left === KIND.tarred || b.right === KIND.tarred)) return out;
+  const { g, n, cell } = groundOfTile(tile), at = (x: number, z: number) => (x < 0 || z < 0 || x >= SIDE || z >= SIDE ? KIND.void : g[Math.floor(z / cell) * n + Math.floor(x / cell)]);
+  const open = (x: number, z: number, nx: number, nz: number) => {
+    let d = 30, k: number = KIND.pavement;
+    // (the cells know the kerb to half a metre)
+    while (d < 60 && at(x + nx * d, z + nz * d) === KIND.road) d += 15;
+    for (; d < DRIVE.deep && (k = at(x + nx * d, z + nz * d)) === KIND.pavement; d += 25);
+    if (k !== KIND.tarred) return false;
+    for (const e = d + DRIVE.yard; d < e; d += 25) if (at(x + nx * d, z + nz * d) !== KIND.tarred) return false;
+    return true;
+  };
+  for (const b of kerbs) {
+    const road = b.left === KIND.road ? 1 : -1, m = b.pts.length / 2;
+    /** the open places along the kerb so far, one every half metre: x, z, the way behind it */
+    let row: number[][] = [];
+    const end = () => {
+      const L = row.length * 50, some = Math.max(1, Math.round(L / DRIVE.every)), wide = Math.min(DRIVE.most, L - 50);
+      if (wide >= DRIVE.least) for (let k = 0; k < some; k++) {
+        const [x, z, nx, nz] = row[Math.floor(((k + 0.5) / some) * row.length)];
+        // (not into a bend, where the kerb leaves the line it is measured by)
+        if (row.some((r) => Math.hypot(r[0] - x, r[1] - z) < wide / 2 && r[2] * nx + r[3] * nz < 0.94)) continue;
+        out.push({ x, z, cx: nx, cz: nz, ax: -nz, az: nx, half: wide / 2, far: 60, down: DRIVE.down, kerbs: [] });
+      }
+      row = [];
+    };
+    for (let i = 0; i < (b.closed ? m : m - 1); i++) {
+      const j = (i + 1) % m, x0 = b.pts[2 * i], z0 = b.pts[2 * i + 1], ex = b.pts[2 * j] - x0, ez = b.pts[2 * j + 1] - z0, L = Math.hypot(ex, ez);
+      if (L < 1) continue;
+      const nx = (ez / L) * -road, nz = (-ex / L) * -road;
+      for (let s = Math.min(25, L / 2); s < L; s += 50) {
+        const x = x0 + (ex * s) / L, z = z0 + (ez * s) / L;
+        if (open(x, z, nx, nz)) row.push([x, z, nx, nz]);
+        else end();
+      }
+    }
+    end();
+  }
+  return out;
+}
+
+export function kerbDrops(tile: Told): Drops | null {
+  const spots = tile.bars.filter((b) => b.zebra && b.level === LEVEL.ground).map((b): Spot => {
     const a = (b.a / 128) * Math.PI;
-    return { x: b.x, z: b.z, cx: -Math.cos(a), cz: Math.sin(a), ax: Math.sin(a), az: Math.cos(a), half: b.l / 2 + 20, far: b.w / 2 + REACH, kerbs: [] as number[][] };
+    return { x: b.x, z: b.z, cx: -Math.cos(a), cz: Math.sin(a), ax: Math.sin(a), az: Math.cos(a), half: b.l / 2 + 20, far: b.w / 2 + REACH, down: 1, kerbs: [] };
   });
+  if (tile.buildings && tile.props && tile.runs) {
+    const own = drives(tile as Tile), n = spots.length;
+    for (const d of own) if (!spots.slice(0, n).some((s) => Math.abs((d.x - s.x) * s.ax + (d.z - s.z) * s.az) < s.half + d.half + 2 * SLOPE + DRIVE.apart && Math.abs((d.x - s.x) * s.cx + (d.z - s.z) * s.cz) < s.far + 100)) spots.push(d);
+  }
+  if (!spots.length) return null;
   let any = false;
   const points: number[] = [], stood: number[][] = [];
   const borders = tile.borders.map((b): Border => {
@@ -110,10 +169,10 @@ export function kerbDrops(tile: Pick<Tile, 'borders' | 'bars'>): Drops | null {
       for (const s of spots) {
         if (!s.kerbs.length) continue;
         const a = Math.abs((x - s.x) * s.ax + (z - s.z) * s.az), c = Math.abs((x - s.x) * s.cx + (z - s.z) * s.cz), side = clamp((s.half + SLOPE - a) / (SLOPE + INSET));
-        if (side <= low || c > s.far + DEEP) continue;
+        if (side * s.down <= low || c > s.far + DEEP) continue;
         let d = Infinity;
         for (const k of s.kerbs) d = Math.min(d, apart(x, z, k));
-        low = Math.max(low, side * clamp(1 - d / DEEP));
+        low = Math.max(low, s.down * side * clamp(1 - d / DEEP));
       }
       // (the tile beside this one knows nothing of it)
       return low && low * clamp(Math.min(x, z, SIDE - x, SIDE - z) / 100);

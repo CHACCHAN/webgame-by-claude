@@ -17,6 +17,7 @@ import { byNight } from '../render/vegetation';
 import { wetness } from '../render/weather';
 import { GLYPH, KIND } from './format';
 import { roadGlyphs } from './glyphs';
+import { YARD_LEVEL } from './mounds';
 import { NEAR_WINDOW } from './NearnessMap';
 import { REACH } from './nearness';
 import { LANE_ARROW, LANE_RED, MARK } from './paving';
@@ -26,9 +27,10 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 export const KERB_FACE = 16, WALL_FACE = 18, BANK_FACE = 19;
 /**
  * how steep a yard may stand, as the height of its normal: from 23° on it is a bank with plants, from 41° one of stone. (Nobody paves
- * what is steeper than some 10° either: laid from photographs it is grass and bare soil from there on)
+ * what is steeper than some 10° either: laid from photographs it is grass and bare soil from there on; from 5° on where the land is a
+ * mound, from 17° before a door, `mounds.ts`)
  */
-export const BANK = { from: 0.92, stone: 0.755, grass: 0.985 };
+export const BANK = { from: 0.92, stone: 0.755, grass: 0.985, mound: 0.9957, door: 0.956 };
 
 /** 0 … 1 from a cell of a grid (whole numbers, either sign); a `Fn`: its steps need a stack wherever it is used */
 const cellHash = Fn(([c, salt]: N[]) => {
@@ -121,7 +123,9 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
     const kerb: N = mix(select(road, float(3), float(-3)), M.r.sub(128 / 255).mul(2 * REACH.edge), known).toVar(), wall: N = mix(float(REACH.house), M.g.mul(REACH.house), known).toVar();
     const lane: N = mix(float(2), M.b.mul(REACH.lane), known).toVar(), age: N = mix(float(0.5), M.a, known).toVar();
     // what has happened here: cracks, spots, stains, wear (every value as often as any other); leaves
-    const mf = vec2(Math.cos(1.1) / 4, Math.sin(1.1) / 4), mu: N = turned(p, mf).add(vec2(slow.r, slow.b).mul(0.35)).toVar(), mgx: N = turned(ddx, mf).toVar(), mgy: N = turned(ddy, mf).toVar(), sheet: N = of('masks');
+    // (on an upright face by the face's own metres: by the place they would run down it in streaks)
+    const stands: N = step(up.y, 0.5).toVar(), mf = vec2(Math.cos(1.1) / 4, Math.sin(1.1) / 4), mu: N = turned(mix(p, at, stands), mf).add(vec2(slow.r, slow.b).mul(0.35)).toVar();
+    const mgx: N = turned(mix(ddx, uvx, stands), mf).toVar(), mgy: N = turned(mix(ddy, uvy, stands), mf).toVar(), sheet: N = of('masks');
     const hap: N = read(set.colour, sheet, mu, mgx, mgy).toVar(), hap2: N = read(set.surface, sheet, mu, mgx, mgy).toVar();
     const wear: N = clamp(hap.a.sub(HEIGHT_FLOOR).div(1 - HEIGHT_FLOOR), 0, 1).toVar();
 
@@ -270,9 +274,10 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
 
     // ---- a yard that stands too steep to be one: a bank, for which the survey's outlines have no edge. It is planted,
     // and from some 40° on faced with stone
-    If(up.y.lessThan(BANK.grass + 0.01).and(mark.lessThan(0.5)).and(kind.equal(KIND.lot).or(kind.equal(KIND.tarred)).or(kind.equal(KIND.tiled)).or(kind.greaterThan(KIND.wood + 0.5).and(kind.lessThan(KIND.gravel + 0.5))).or(kind.equal(KIND.site)).or(kind.equal(KIND.earth))), () => {
+    const told: N = clamp(shade.sub(YARD_LEVEL).div(YARD_LEVEL), -1, 1).mul(step(shade, 0.9)).toVar(), grass: N = max(told, 0).mul(BANK.mound - BANK.grass).add(min(told, 0).mul(BANK.grass - BANK.door)).add(BANK.grass).toVar();
+    If(up.y.lessThan(grass.add(0.01)).and(mark.lessThan(0.5)).and(kind.equal(KIND.lot).or(kind.equal(KIND.tarred)).or(kind.equal(KIND.tiled)).or(kind.greaterThan(KIND.wood + 0.5).and(kind.lessThan(KIND.gravel + 0.5))).or(kind.equal(KIND.site)).or(kind.equal(KIND.earth))), () => {
       const bush: N = wide(2.3, 0.4).toVar(), clump: N = smoothstep(0.26, 0.66, bush.r.mul(0.5).add(wide(7.1, 1.9).g.mul(0.5))).toVar();
-      const over: N = float(BANK.grass).sub(up.y).add(bush.g.mul(0.6).add(mid.b.mul(0.4)).sub(0.5).mul(0.014)).add(wear.sub(0.5).mul(0.006)).toVar();
+      const over: N = grass.sub(up.y).add(bush.g.mul(0.6).add(mid.b.mul(0.4)).sub(0.5).mul(0.014).add(wear.sub(0.5).mul(0.006)).mul(float(1).sub(max(told, 0).mul(0.55)))).toVar();
       const on: N = smoothstep(0, px.mul(0.03).add(0.0008), over).toVar(), under: N = smoothstep(-0.005, 0, over).mul(float(1).sub(on));
       // blocks laid on their corners along the bank: by the nearest of four ways it can run
       const steps: N = floor(atan(up.z, up.x).div(Math.PI / 4).add(0.5)).mul(Math.PI / 4).toVar(), u: N = p.x.mul(sin(steps).negate()).add(p.y.mul(cos(steps))).toVar(), v: N = positionWorld.y.div(0.72).toVar();
@@ -442,7 +447,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
     const A: N = read(set.colour, la, qa.mul(sa), qax.mul(sa), qay.mul(sa)).toVar(), As: N = read(set.surface, la, qa.mul(sa), qax.mul(sa), qay.mul(sa)).toVar();
     // (which way the picture's own directions lie on the ground: by the frame, or by how `at` runs)
     const world = (n: N, f: N): N => vec2(n.x.mul(f.x).sub(n.y.mul(f.y)), n.x.mul(f.y).add(n.y.mul(f.x)));
-    const upright: N = step(up.y, 0.5).toVar(), nA: N = As.xy.mul(2).sub(1).toVar();
+    const upright: N = stands, nA: N = As.xy.mul(2).sub(1).toVar();
     const col: N = A.rgb.mul(tintA).toVar(), rough: N = As.z.sub(smooth).toVar(), pores: N = As.w.toVar(), high: N = A.a.toVar();
     const slope: N = mix(world(nA, fa), nA, upright).mul(bump).toVar();
     If(lk.greaterThan(0.004), () => {
