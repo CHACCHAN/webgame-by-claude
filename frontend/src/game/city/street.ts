@@ -57,7 +57,7 @@ export interface StreetOut {
   posts: number[];
   /** azaleas stand in the planting strips (`planting.ts`) */
   planted?: boolean;
-  /** where the level crossings' arms move: x, y, z, `a`, `p` of each post, and its arm is drawn by `traffic/Gates.ts`; without it the arms stand up for good */
+  /** where the level crossings' arms move: x, y, z, `a`, `p` of each post, and its arm is drawn by `traffic/CrossingGates.ts`; without it the arms stand up for good */
   gates?: number[];
 }
 export const LAMP = 6;

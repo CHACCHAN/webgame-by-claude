@@ -178,7 +178,7 @@ describe('buses', () => {
     expect(calls.filter((s) => s >= 15 && s <= 26).length / calls.length).toBeGreaterThan(0.9);
   });
   it('are the only ones: a town without them drives as if there were no stops', () => {
-    const a = new Timetable(served, roads.controllers, fleet, 7, E), b = new Timetable(web, roads.controllers, fleet, 7, E);
+    const none = fleetOf(TOWN.filter((k) => k.id !== 'bus')), a = new Timetable(served, roads.controllers, none, 7, E), b = new Timetable(web, roads.controllers, none, 7, E);
     for (let i = 0; i < 500; i++) a.step(), b.step();
     expect(Array.from(a.s)).toEqual(Array.from(b.s)), expect(Array.from(a.el)).toEqual(Array.from(b.el));
   });
