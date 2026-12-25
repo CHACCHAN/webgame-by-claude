@@ -69,7 +69,11 @@ async function stains() {
   if (from && fs.existsSync(path.join(from, 'relief.bin'))) fs.copyFileSync(path.join(from, 'relief.bin'), path.join(out, 'relief.bin'));
   if (from && fs.existsSync(path.join(from, 'colour.png'))) {
     await sharp(path.join(from, 'colour.png')).webp({ quality: 88, alphaQuality: 90, exact: true, effort: 6, smartSubsample: true }).toFile(path.join(out, 'relief.webp'));
-    await sharp(path.join(from, 'surface.png')).webp({ quality: 90, alphaQuality: 100, exact: true, effort: 6, smartSubsample: true }).toFile(path.join(out, 'relief-n.webp'));
+    // (no colours: packed with loss its channels bleed into one another, blocks to be seen in every pane near a lamp. In steps
+    // nobody sees, and without loss, it is as small)
+    const { data, info } = await sharp(path.join(from, 'surface.png')).ensureAlpha().raw().toBuffer({ resolveWithObject: true }), STEP = [2, 2, 6, 4], ZERO = [128, 128, 0, 0];
+    for (let i = 0; i < data.length; i++) data[i] = Math.min(255, Math.max(0, ZERO[i & 3] + Math.round((data[i] - ZERO[i & 3]) / STEP[i & 3]) * STEP[i & 3]));
+    await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).webp({ lossless: true, exact: true, effort: 6 }).toFile(path.join(out, 'relief-n.webp'));
   }
   for (const f of fs.readdirSync(out)) console.log(f, (fs.statSync(path.join(out, f)).size / 1024).toFixed(0), 'kB');
 })();

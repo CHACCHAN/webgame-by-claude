@@ -324,7 +324,8 @@ function solid(at: N, [colour, surface]: THREE.Texture[]) {
   const old: N = toneV.w.mul(mix(float(1), float(0.45), open)).toVar();
   const seen: N = own.mul(mix(vec3(1), vec3(0.5, 0.45, 0.38), old)).mul(float(1).sub(wet.mul(0.22).mul(float(1).sub(metal))));
   mat.colorNode = vec4(seen, 1) as never;
-  mat.roughnessNode = max(saturate(s.z.mul(float(1).sub(wet.mul(0.35))).add(old.mul(0.15))), 0.12) as never;
+  // (a card's bars and scrolls are thinner than a pixel from some way off: with a gloss of their own they would only glitter)
+  mat.roughnessNode = max(saturate(s.z.mul(float(1).sub(wet.mul(0.35))).add(old.mul(0.15))), mix(float(0.12), float(0.62), cut)) as never;
   mat.metalnessNode = metal.mul(0.9) as never;
   mat.aoNode = citySky().mul(open) as never;
   mat.emissiveNode = own.mul(lit).mul(FACADE.sign as N).mul(FACADE.lit as N).mul(0.9) as never;
@@ -332,7 +333,7 @@ function solid(at: N, [colour, surface]: THREE.Texture[]) {
     // (its picture's own bumps: the picture's axes on the surface from how both change from pixel to pixel)
     const g: N = normalViewGeometry.toVar(), px: N = dFdx(positionView), py: N = dFdy(positionView), ux: N = dFdx(uv).toVar(), uy: N = dFdy(uv).toVar();
     const a: N = cross(py, g).toVar(), b: N = cross(g, px).toVar(), t: N = a.mul(ux.x).add(b.mul(uy.x)).toVar(), w: N = a.mul(ux.y).add(b.mul(uy.y)).toVar();
-    const k: N = inverseSqrt(max(max(dot(t, t), dot(w, w)), 1e-20)), n: N = s.xy.mul(2).sub(1).toVar();
+    const k: N = inverseSqrt(max(max(dot(t, t), dot(w, w)), 1e-20)), n: N = s.xy.mul(2).sub(1).mul(mix(float(1), float(0.4), cut)).toVar();
     return g.add(t.mul(k.mul(n.x))).sub(w.mul(k.mul(n.y))).normalize();
   })() as never;
   mat.maskNode = Fn(() => {

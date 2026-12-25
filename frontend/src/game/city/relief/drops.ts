@@ -4,10 +4,11 @@
 import { Dice, type V3, type Wires } from '../mesh';
 import { PART, type Relief } from './parts';
 
-/** numbers of a hook's place: x, y, z, the way its wall faces (nx, nz), the wall's other end (x, z) */
-export const HOOK = 7;
+/** numbers of a hook's place: x, y, z, the way its wall faces (nx, nz), the wall's other end (x, z), how far down its cable goes on the wall here and there (y) */
+export const HOOK = 9;
 /** m from which a pole reaches a house */
 const REACH = 22;
+const TUBES = ['#d6d2c4', '#a9aba8', '#8c8f8e', '#6a5a4c'];
 
 export function drops(r: Relief, wires: Wires, hooks: readonly number[], poles: readonly (readonly number[])[], buildings: readonly { ring: ArrayLike<number>; base: number; height: number }[]) {
   const boxes = buildings.map((b) => {
@@ -28,18 +29,21 @@ export function drops(r: Relief, wires: Wires, hooks: readonly number[], poles: 
   });
   const load = new Map<number, number>();
   for (let i = 0; i + HOOK <= hooks.length; i += HOOK) {
-    const [x0, y, z0, nx, nz, x1, z1] = hooks.slice(i, i + HOOK), d = new Dice(Math.round(x0 * 31 + z0 * 17));
-    let best: { p: number; x: number; z: number } | null = null, least = REACH;
-    for (const [p, q] of poles.entries()) for (const [x, z] of [[x0, z0], [x1, z1]]) {
+    const [x0, y, z0, nx, nz, x1, z1, y0, y1] = hooks.slice(i, i + HOOK), d = new Dice(Math.round(x0 * 31 + z0 * 17));
+    let best: { p: number; x: number; z: number; low: number } | null = null, least = REACH;
+    for (const [p, q] of poles.entries()) for (const [x, z, low] of [[x0, z0, y0], [x1, z1, y1]]) {
       const ox = q[0] - x, oz = q[2] - z, L = Math.hypot(ox, oz);
       if (L < 2.2 || L > least || (ox * nx + oz * nz) / L < 0.12 || (load.get(p) ?? 0) > 9 || q[1] + 5.9 < y - 2.5) continue;
       if (meets(x + nx * 0.15, z + nz * 0.15, q[0], q[2], y)) continue;
-      (least = L), (best = { p, x, z });
+      (least = L), (best = { p, x, z, low });
     }
     if (!best) continue;
     load.set(best.p, (load.get(best.p) ?? 0) + 1);
-    const q = poles[best.p], { x, z } = best, L = least, h = Math.atan2(nx, nz);
-    r.put(PART.hook, x, y, z, h, { dirt: 0.3 }), r.put(PART.cables, x, y - 1.1, z, h, { sy: 1.1, dirt: 0.3 });
+    const q = poles[best.p], { x, z, low } = best, L = least, h = Math.atan2(nx, nz);
+    r.put(PART.hook, x, y, z, h, { dirt: 0.3 });
+    const n = Math.max(1, Math.round((y - 0.06 - low) / 1.5)), size = (y - 0.06 - low) / n, tint = d.pick(TUBES);
+    for (let k = 0; k < n; k++) r.put(PART.conduit, x, low + k * size, z, h, { sy: size, tint, dirt: 0.3 });
+    r.put(PART.pull, x, low - 0.1, z, h, { tint, dirt: 0.3 });
     // (it leaves the pole beside the arms, on the house's side)
     const line = (from: number, dy: number, out: number, w: number) => {
       const N = L > 12 ? 7 : 5, sag = L * L * 0.0016, a: V3 = [x + nx * out, y + dy, z + nz * out], b: V3 = [q[0] - ((q[0] - x) / L) * 0.16, q[1] + from, q[2] - ((q[2] - z) / L) * 0.16];

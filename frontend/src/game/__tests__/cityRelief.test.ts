@@ -74,13 +74,14 @@ describe("the houses' parts", () => {
 
   it('leads a wire from the pole to the wall that sees it, and through no house', () => {
     const box = (x0: number, z0: number, x1: number, z1: number) => ({ ring: [x0, z0, x1, z0, x1, z1, x0, z1].map((v) => v * 100), base: 0, height: 80 });
-    const hook = [0.5, 5.2, 0, 0, 1, 7.5, 0], house = box(0, -8, 8, 0), pole = [4, 0, 9], count = (between: ReturnType<typeof box>[]) => {
+    const hook = [0.5, 5.2, 0, 0, 1, 7.5, 0, 2.1, 3.9], house = box(0, -8, 8, 0), pole = [4, 0, 9], count = (between: ReturnType<typeof box>[]) => {
       const r = new Relief(), w = new Wires();
       drops(r, w, hook, [pole], [house, ...between]);
       return [r.n, w.pos.n];
     };
     const [hooks, points] = count([]);
-    expect(hooks).toBe(2), expect(points).toBeGreaterThan(30);
+    // (the hook, two lengths of tube, the box they end in)
+    expect(hooks).toBeGreaterThanOrEqual(3), expect(points).toBeGreaterThan(30);
     expect(count([box(-4, 3, 12, 6)])).toEqual([0, 0]);
     const w = new Wires();
     drops(new Relief(), w, hook, [pole], [house]);

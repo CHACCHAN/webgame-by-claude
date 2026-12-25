@@ -242,14 +242,16 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     faces.push(faceOf(l, b.walls[i], L, b));
   }
   // near the player the ground floors along the streets are built, not drawn: the wall starts over them
-  const starts: number[] = Array(n).fill(foot), planes: Plane[] = [], shops: boolean[] = Array(n).fill(false), tops = near ? wallTops(b, P, len, zero, top) : [];
+  const starts: number[] = Array(n).fill(foot), planes: Plane[] = [], shops: boolean[] = Array(n).fill(false), tops = near ? wallTops(b, P, len, zero, top) : [], masts: Side['mast'][] = [];
   if (near) for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, f = new Plane(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero, Math.max(0.01, len[i]));
     planes.push(f);
     if (!hasFront(b, l, b.walls[i], len[i], faces[i]) || tops[i] - zero < l.ground + 0.4) continue;
     shops[i] = true;
     streetFront(out, f, b, l, b.walls[i], faces[i], foot - zero, (x, z) => h.at(x * 100, z * 100) / 100 + 0.15);
+    const o = out.walls.count;
     if (!out.taken?.(f)) frontSigns(out, f, l, b.walls[i], tops[i] - zero, A);
+    if (out.relief) masts[i] = standsOut(out.walls, o, f);
     // (roof pieces do not quite follow the outline: a ledge closes the slit between the two)
     if (b.roofs.length) f.box(out.solids, 0, len[i], l.ground - 0.04, l.ground + 0.1, -0.7, 0.06, paint(l.colour, STUFF.concrete, 0.8), 63);
     starts[i] = zero + l.ground, faces[i] = { ...faces[i], has: faces[i].has & ~(HAS.shop | HAS.shutter | HAS.lobby) };
@@ -258,7 +260,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   const plan = near && homely(b, l) ? planHome(b, l, planes, faces, near) : null, sides: Side[] = [];
   const relief = near ? out.relief : undefined, age = ageOf(b, l);
   let pitch: Pitch | null = null;
-  if (b.roofs.length) pieces(out, b, P, faces, len, zero, starts, near !== null, l, shops, sides);
+  if (b.roofs.length) pieces(out, b, P, faces, len, zero, starts, near !== null, l, shops, sides, masts);
   else {
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
@@ -277,7 +279,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     if (!over) out.stops.push(ax, az, bx, bz, zero - 1.2, top);
     if (b.roofs.length === 0 && faces[i].has & HAS.balcony && !relief) balconies(out.solids, ax, az, bx, bz, len[i], zero, l, d, b.walls[i]);
   }
-  if (!b.roofs.length) for (let i = 0; i < n; i++) sides.push({ f: planes[i], w: b.walls[i], face: faces[i], shop: shops[i], top: top - zero });
+  if (!b.roofs.length) for (let i = 0; i < n; i++) sides.push({ f: planes[i], w: b.walls[i], face: faces[i], shop: shops[i], top: top - zero, mast: masts[i] });
   if (!over && relief) {
     const g = pitch;
     relieve({ ...out, relief, hooks: out.hooks ?? [] }, b, l, sides, plan, near, g && { eave: -0.15, long: (f) => {
@@ -320,7 +322,7 @@ export function wallTops(b: Building, P: number[], len: number[], zero: number, 
 }
 
 /** surveyed roof pieces: each an upright block; its walls only where the piece beside it is lower or there is none */
-function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: number[], zero: number, starts: number[], near: boolean, l: Look, shops: boolean[], sides: Side[]) {
+function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: number[], zero: number, starts: number[], near: boolean, l: Look, shops: boolean[], sides: Side[], masts: Side['mast'][]) {
   const n = P.length / 2, key = (x: number, z: number) => Math.round(x) * 20011 + Math.round(z);
   const edges = new Map<string, number>();
   const heightAt = (r: { ring: number[]; y: number[] }, i: number) => zero + (r.y.length > 1 ? r.y[i] : r.y[0]) / 10;
@@ -354,7 +356,7 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
       if (y[i] - zero > 45 && L > 4) asFront(face, l);
       const rim = level && wide > 12 ? 0.5 : 0;
       if (near && out.relief && rim && y[i] - zero < 120) coping(out.solids, new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], 0, L), y[i] + rim, COPE, 0.22);
-      if (near && beside === undefined && best < 0.6 && L > 1.3) sides.push({ f: new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), w: b.walls[f], face, shop: shops[f], top: Math.min(y[i], y[j]) - zero });
+      if (near && beside === undefined && best < 0.6 && L > 1.3) sides.push({ f: new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), w: b.walls[f], face, shop: shops[f], top: Math.min(y[i], y[j]) - zero, mast: masts[f] });
       out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], beside !== undefined ? beside - 0.1 : best > 0.6 && b.build !== 3 ? zero - 1.2 : starts[f], y[i] + rim, y[j] + rim, zero, 0, L, face);
     }
     if (near && out.relief && level && wide > 40 && b.build !== 3) {
@@ -454,6 +456,13 @@ interface Box {
   fill: number;
 }
 /** the smallest box round an outline that lies along one of its walls */
+/** where signs stand out over the street among the walls' faces from `from` on: x, z (m) */
+function standsOut(w: Walls, from: number, f: Plane): Side['mast'] {
+  const p = w.pos.a, x0 = f.x(0), z0 = f.z(0);
+  let x = 0, z = 0, n = 0;
+  for (let i = 3 * from; i < 3 * w.count; i += 3) if ((p[i] - x0) * f.nx + (p[i + 2] - z0) * f.nz > 0.55) (x += p[i]), (z += p[i + 2]), n++;
+  return n ? [x / n, z / n] : undefined;
+}
 export function boxOf(P: number[], A: number, least = 0.76): Box | null {
   let best: Box | null = null, size = Infinity;
   const n = P.length / 2;

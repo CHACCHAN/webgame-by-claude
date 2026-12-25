@@ -42,6 +42,8 @@ export interface Side {
   /** the ground floor is a shop's */
   shop: boolean;
   top: number;
+  /** a place in the sheet of the signs that stand out from it over the street: x, z (m) */
+  mast?: readonly [number, number];
 }
 interface Window {
   col: number;
@@ -407,9 +409,18 @@ function galleryOf(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: 
   out.stops.push(f.x(Math.max(a, e), o1), f.z(Math.max(a, e), o1), f.x(Math.min(a, e), o1), f.z(Math.min(a, e), o1), f.zero + g - 0.2, f.zero + g + 2.2);
 }
 
+/** where along a side a shop's big units may stand on the ground (m): kept free of loose things at every quality, though only `relieve` stands them there */
+export function groundUnits(b: Building, l: Look, f: Plane, w: Wall, shop: boolean): number[] {
+  const e = new Dice(l.seed * 331 + Math.round(f.L * 100) + 5);
+  if (shop || b.use === USE.flats || b.use === USE.house || w.gap < 3 || l.life <= 0.35 || !e.chance(0.5)) return [];
+  const u = f.L * e.range(0.15, 0.6);
+  return Array.from({ length: 1 + e.int(3) }, (_, k) => u + k * 1.12);
+}
+
 /** the sides of a taller block: pipes, the kitchens' ducts, the fire stairs */
 function flank(out: HomeOut, b: Building, l: Look, f: Plane, w: Wall, face: Face, d: Dice, shop: boolean, H: number, stairs: boolean, floor: (u: number, o: number) => number) {
   const { low, solids } = out, bw = f.L / face.bays, [m] = FRONTS[face.front];
+  for (const u of groundUnits(b, l, f, w, shop)) out.spots?.keep(f, u - 0.6, u + 0.6, 0.7);
   if (shop || w.street > 1) return;
   const wall = paint(l.colour, STUFF.plaster, 0.85);
   // (between two windows, never across one)
