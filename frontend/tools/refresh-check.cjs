@@ -1,6 +1,9 @@
 // Proves `render/ownRefresh.ts` in the running game: what it leaves out for an object is worked out after all, by
-// three.js' own whole refresh, and must find nothing left to send to the GPU. To be run after a change of that file, of a
-// value set per object (`onObjectUpdate`, `perObject`, `plainValue`), and on every three.js update.
+// three.js' own whole refresh, and must find nothing left to send to the GPU. The same for the plain materials at rest
+// that three.js leaves alone by itself (it looks at the object, its material and the lights, not at the haze): what they
+// read of the scene must lie in `renderGroup`. To be run after a change of that file, of a value set per object
+// (`onObjectUpdate`, `perObject`, `plainValue`), of what the fog or a light brings into every shader, and on every
+// three.js update.
 //   URL=http://127.0.0.1:4173/ [PLACES=garage,oboro-downhill,shinjuku] [TOD=night,rain,dawn] [SECONDS=4] [QUERY='?webgl=1']
 //     [CAR=r34] [QUALITY=ultra] [WHO=1] node tools/refresh-check.cjs
 // PLACES: `garage` (several vehicles and paints), a course's id (a rival battle under power), `shinjuku` (the free mode).
@@ -12,17 +15,19 @@ const SECONDS = Number(process.env.SECONDS || 4), CAR = process.env.CAR || 'r34'
 /** runs in the page: puts three.js' whole refresh behind every shorter one, and keeps count */
 function install() {
   const { renderer } = window.__game, { _nodes: nodes, _bindings: bindings, _geometries: geometries, backend } = renderer;
-  const FULL = 2, OWN = 3, short = nodes.needsRefresh, send = backend.updateBinding, remake = backend.updateBindings;
+  const SHARED = 1, FULL = 2, OWN = 3, short = nodes.needsRefresh, send = backend.updateBinding, remake = backend.updateBindings;
   const c = (window.__refresh = { frames: 0, full: 0, own: 0, none: 0, theirs: 0, missed: {}, who: {}, on: true });
   /** what a buffer that is always sent held when it was sent last */
   const sent = new WeakMap();
-  let open = null, during = null;
+  let open = null, during = null, shares = false;
   const name = (u) => {
     const n = u.nodeUniform?.node;
     return `${n?.name || n?.type || '?'}/${u.itemSize}`;
   };
   const told = (r) => `${r.object.name || r.object.parent?.name || r.object.type}: ${r.material.name || r.material.type}`;
   backend.updateBinding = function (b) {
+    // (what all objects share, three.js sends itself in a refresh of that kind)
+    if (shares && b.groupNode?.shared) return send.call(this, b);
     if (b.isNodeUniformsGroup) {
       if (open ?? during) for (const u of b.uniforms) if (!b.updateRanges.length || b.updateRanges.some((g) => g.start < u.offset + u.itemSize && g.start + g.count > u.offset)) (open ?? during).push(name(u));
     } else if (b.buffer) {
@@ -51,25 +56,25 @@ function install() {
       return type;
     }
     const m = r.getMonitor(), theirs = type !== OWN && !(m.hasNode || m.hasAnimation || m.hasDynamicInstancing(r.object) || m.needsVelocity(renderer));
-    if (theirs) {
-      c.theirs++;
-      return type;
-    }
-    if (type === OWN) {
+    if (theirs) c.theirs++;
+    else if (type === OWN) {
       c.own++;
       const d = mine(r), k = `${d.odd ? 'its own, buffers too' : d.shader.pictures ? 'its own, textures too' : d.shader.rests ? 'its own' : 'its own, never at rest'} | ${told(r)} | ${[...new Set(changed)].join(', ')}`;
       c.who[k] = (c.who[k] || 0) + 1;
     } else c.none++;
-    open = [];
+    // (a shadow map can be drawn from in here: what its objects send is theirs)
     nodes.updateBefore(r);
+    const list = (open = []);
+    shares = type === SHARED;
     geometries.updateForRender(r);
     nodes.updateForRender(r);
     bindings.updateForRender(r);
-    if (open.length) {
-      const k = `${type === OWN ? 'own' : 'none'} | ${told(r)} | ${[...new Set(open)].join(', ')}`;
+    if (list.length) {
+      const k = `${theirs ? 'plain' : type === OWN ? 'own' : 'none'} | ${told(r)} | ${[...new Set(list)].join(', ')}`;
       c.missed[k] = (c.missed[k] || 0) + 1;
     }
     open = null;
+    shares = false;
     return type;
   };
   const tick = () => ((c.frames += c.on ? 1 : 0), requestAnimationFrame(tick));

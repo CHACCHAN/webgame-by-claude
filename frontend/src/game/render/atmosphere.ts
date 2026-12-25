@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Fn, cameraPosition, cameraWorldMatrix, dot, exp, fog, length, max, mix, positionView, uniform, vec4 } from 'three/tsl';
+import { Fn, cameraPosition, cameraWorldMatrix, dot, exp, fog, length, max, mix, positionView, renderGroup, uniform, vec4 } from 'three/tsl';
 import type { Preset } from './Environment';
 import type { Float, Vec3 } from './tslNoise';
 
@@ -11,12 +11,16 @@ import type { Float, Vec3 } from './tslNoise';
  *
  * One profile per view. Even the additive lights use its transmission, but never add its colour a second time.
  * Only the coefficients change across courses, weather and cached worlds.
+ *
+ * They are the renderer's (`renderGroup`), one copy for all shaders. Kept per object, those of a plain material at
+ * rest (signs, posts, buildings) stayed on the GPU as they were: three.js does not look at the haze when it decides
+ * whether such an object has to be told anything, and the time of day before went on hanging over it.
  */
-const profile = uniform(new THREE.Vector4());
-const key = uniform(new THREE.Vector3(0, 1, 0));
-const away = uniform(new THREE.Color());
-const toward = uniform(new THREE.Color());
-const glow = uniform(new THREE.Color());
+const profile = uniform(new THREE.Vector4()).setGroup(renderGroup);
+const key = uniform(new THREE.Vector3(0, 1, 0)).setGroup(renderGroup);
+const away = uniform(new THREE.Color()).setGroup(renderGroup);
+const toward = uniform(new THREE.Color()).setGroup(renderGroup);
+const glow = uniform(new THREE.Color()).setGroup(renderGroup);
 const THIN = 0.6, THICK = 1.45;
 
 export function airProfile(p: Preset, level: number, out = new THREE.Vector4()) {

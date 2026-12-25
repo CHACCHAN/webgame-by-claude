@@ -357,7 +357,9 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   unmarked `onObjectUpdate` is right too, but costs the whole refresh for each of its objects. A table all objects read is
   `uniformArray(…).setGroup(renderGroup)`, else every object has a copy and sends it every frame. After a change of any of
   this, and on a three.js update (what to look at there: the file's header): `node tools/refresh-check.cjs` (`QUERY=?webgl=1`
-  once) must miss nothing; `renderer.ownRefresh.on = false` is three.js' own way, for a pair. On a Rapier update: whether
+  once, and once with `QUALITY=high`) must miss nothing; `renderer.ownRefresh.on = false` is three.js' own way, for a pair.
+  What the fog or a light brings into every shader lies in `renderGroup` too: below `ultra` three.js itself leaves plain materials at rest alone
+  and never asks about the haze (signs, posts and buildings kept the haze of the time of day before, 3.6.0–3.7.0). On a Rapier update: whether
   `mapNewSoftBodies` (`PhysicsWorld.ts`) still only looks for torn soft bodies.
 - Shinjuku (`src/game/city/`; read `docs/SHINJUKU.md` before touching it or `tools/city/`): workers build the tiles near
   the player from the packed survey, DOM-free and from the place alone (the same town for everyone); a tile is five merged

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { float, vec3 } from 'three/tsl';
 import { PRESETS } from './Environment';
-import { airDensity, airProfile, transmission } from './atmosphere';
+import { airDensity, airLight, airProfile, throughAir, transmission } from './atmosphere';
 
 describe('aerial perspective', () => {
   it('keeps the road ahead readable and separates ridges in the valley from higher ones', () => {
@@ -21,5 +22,15 @@ describe('aerial perspective', () => {
     expect(transmission(500, 0, a)).toBeLessThan(0.35);
     expect(transmission(1000, 0, a)).toBeLessThan(0.02);
     expect(transmission(2500, 0, a)).toBeLessThan(1e-10);
+  });
+  it('is told to every shader at once: a plain sign at rest would keep the haze of the time of day before', () => {
+    const groups: string[] = [];
+    for (const n of [airLight(vec3(0, 1, 0)), throughAir(float(10), float(0))]) {
+      (n as unknown as { traverse(f: (n: { isUniformNode?: boolean; groupNode?: { name: string } }) => void): void }).traverse((u) => {
+        if (u.isUniformNode) groups.push(u.groupNode!.name);
+      });
+    }
+    expect(new Set(groups)).toEqual(new Set(['render']));
+    expect(groups.length).toBeGreaterThanOrEqual(5);
   });
 });
