@@ -298,10 +298,10 @@ export class City {
     await orOff(life, off);
     // (their files may have come while the houses were still on their way)
     if (this.people) await orOff(this.people.gather(x, z, now, hour, true), off);
-    this.start.copy(eye);
+    this.start = eye;
     this.settle(eye);
   }
-  private readonly start = new THREE.Vector3();
+  private start = new THREE.Vector3();
   /** ends when the light round the place that was gathered is there (it wants the time of day: `dress`) */
   lit() {
     return this.finer?.first(this.start);
