@@ -1,6 +1,6 @@
 import { beforeAll, expect, it } from 'vitest';
 import { GROUP_CAR, GROUP_GROUND, GROUP_WALL, RAPIER, groups, initRapier } from '../../vehicle/PhysicsWorld';
-import { standsFree } from '../houseSight';
+import { goesOn, standsFree } from '../houseSight';
 
 beforeAll(initRapier);
 
@@ -21,5 +21,10 @@ it('finds the wall or the post a body would stand in, not the ground under it', 
   expect(standsFree(world, tank, at(-0.6, 0), 0)).toBe(true);
   expect(standsFree(world, car, at(0.5, 11), 0)).toBe(false);
   expect(standsFree(world, car, at(0.5, 8), 0)).toBe(true);
+  // from there the post is 1.7 m before its nose: no way on, but one back, and one past it
+  expect(goesOn(world, car, at(0.5, 8), 0, 4)).toBe(false);
+  expect(goesOn(world, car, at(0.5, 8), 0, 1)).toBe(true);
+  expect(goesOn(world, car, at(-0.5, 8), Math.PI, 4)).toBe(true);
+  expect(goesOn(world, car, at(1.4, 8), 0, 4)).toBe(true);
   world.free();
 });
