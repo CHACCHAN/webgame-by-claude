@@ -505,7 +505,8 @@ def head(name):
     in_ = np.abs(ex) < .0146
     eye = within(F(np.where(in_, np.maximum(ey - up, lo - ey), 9)), .0006)
     lit = step(.0000, .0036, up - ey)
-    white = (.80 - .10 * a) * (.42 + .58 * lit) * (1 - .30 * step(.0070, .0145, np.abs(ex)))
+    # (its white is no whiter than the skin round it: it lies in the lids' shade, and a bright one stares like a doll's)
+    white = (.64 - .08 * a) * (.36 + .64 * lit) * (1 - .30 * step(.0070, .0145, np.abs(ex)))
     dx, dy = ex + .0002 * np.sign(p[..., 0]), ey - .0004
     r_ = np.hypot(dx, dy)
     ray = np.sin(np.arctan2(dy, dx) * 23 + 4 * fine_) * .02
@@ -521,13 +522,13 @@ def head(name):
     ink.c = np.maximum(ink.c, .30 * line(F(lo - ey - .0007), .0004, .0008) * in_ * skin)
     # lashes: the upper lid's dark edge, thicker outwards (and with paint); a hint of the lower ones
     reach_ = within(np.abs(ex - .0008) - .0142, .0014)
-    lash = line(F(ey - up - .0004), (.0006 if m else .0008 + .0004 * up_) + (.0004 if m else .0005 + .0006 * up_) * step(-.006, .010, ex), .0008) * reach_
-    ink.bright *= 1 - (.80 if m else .90) * lash * (1 - eye * .6)
+    lash = line(F(ey - up - .0004), (.0010 if m else .0012 + .0004 * up_) + (.0005 if m else .0006 + .0006 * up_) * step(-.006, .010, ex), .0008) * reach_
+    ink.bright *= 1 - (.90 if m else .94) * lash * (1 - eye * .6)
     ink.bright *= 1 - (.18 + .22 * up_) * line(F(lo - ey - .0016), .0003, .0009) * step(-.006, .008, ex) * reach_ * skin
     # (painted lids: a breath of brown up to the fold)
     fold = up + .0022 + .0016 * t['fold'] - .0008 * a
     ink.bright *= 1 - .20 * up_ * within(np.maximum(up - ey, ey - fold - .0012), .0020) * reach_ * skin * face
-    ink.ao *= 1 - (.10 + .22 * t['fold']) * line(F(ey - fold), .0002, .0010) * within(np.abs(ex - .001) - .0140, .0035)
+    ink.ao *= 1 - (.16 + .26 * t['fold']) * line(F(ey - fold), .0002, .0010) * within(np.abs(ex - .001) - .0140, .0035)
     # under the eye thinner skin: a shade darker, more of it with the years
     ink.bright *= 1 - (.05 + .08 * a) * spot((lo - ey - .0055) / .0050, 1) * within(np.abs(ex + .003) - .0110, .0060) * face
     # ---- lips
