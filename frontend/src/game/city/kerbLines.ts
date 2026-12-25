@@ -78,8 +78,14 @@ function meets(pts: number[], self: number, all: readonly number[][], closed: re
   return false;
 }
 
-/** a tile's borders with their stairs taken out, but where that would bring one over another */
+const kept = new WeakMap<readonly Border[], Border[]>();
+/** a tile's borders with their stairs taken out, but where that would bring one over another (worked out once for a list) */
 export function straightened(borders: readonly Border[]): Border[] {
+  let out = kept.get(borders);
+  if (!out) kept.set(borders, (out = drawnStraight(borders)));
+  return out;
+}
+function drawnStraight(borders: readonly Border[]): Border[] {
   const ways = borders.map((b) => b.pts), closed = borders.map((b) => b.closed), done = new Uint8Array(borders.length);
   /** takes the new ways of some borders, if none of them then meets another */
   const take = (some: Map<number, number[]>) => {

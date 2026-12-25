@@ -1,10 +1,11 @@
 // The coloured pieces of a carriageway: blue arrowheads along the kerb that say a bicycle belongs there (矢羽根, 75 cm wide and
 // 1.5 m long, every ten metres), and the red anti-skid layer before some of the signals. Both go by the streets' lanes, not
-// by the tile: a neighbour lays its own half of one that crosses the edge (DOM-free: the city's workers).
+// by the tile: a neighbour lays its own half of one that crosses the edge. And the yellow of the kerbs: a metre on, a metre
+// off where nobody may park, all along where nobody may stop (DOM-free: the city's workers).
 import { HOLD, KIND, ROAD as CLASS, TILE, type Roads, type Street } from './format';
 import { hash } from './mesh';
 import { boxOf } from './nearness';
-import { LANE_ARROW, LANE_RED, MARK, type Layer } from './paving';
+import { KERB_DASHED, KERB_SOLID, LANE_ARROW, LANE_RED, MARK, type Layer } from './paving';
 import { lanesOf } from './traffic/paths';
 
 const ON = 1 << KIND.road, WIDE = 75, LONG = 150, EVERY = 1000;
@@ -13,6 +14,39 @@ const ON = 1 << KIND.road, WIDE = 75, LONG = 150, EVERY = 1000;
 export const cycled = (s: Street, i: number) => s.level === 0 && !s.link && s.cls >= CLASS.tertiary && s.cls < CLASS.motorway && s.fwd + s.back >= 2 && hash(s.name || i, s.name ? 5 : 6, 41) < 0.5;
 /** is the way up to one of its stop lines red? */
 export const reddened = (s: Street, i: number, back: boolean) => s.level === 0 && s.cls >= CLASS.tertiary && s.cls < CLASS.motorway && (back ? s.back : s.fwd) >= 2 && hash(i, back ? 1 : 2, 43) < 0.2;
+
+/** what is painted on its kerbs, the whole way of a name: a big street has something more often than not, a small one seldom */
+export const yellowed = (s: Street, i: number) => {
+  if (s.level !== 0 || s.link || s.cls < CLASS.street || s.cls >= CLASS.motorway) return 0;
+  const d = hash(s.name || i, s.name ? 8 : 9, 47), big = s.cls >= CLASS.tertiary;
+  return d < (big ? 0.42 : 0.1) ? KERB_DASHED : d > (big ? 0.9 : 0.98) ? KERB_SOLID : 0;
+};
+/** … at a place of a tile (cm from its corner `x`, `z`, m): what the nearest street has */
+export function kerbPaint(roads: Roads, x: number, z: number): (px: number, pz: number) => number {
+  const near: { s: Street; code: number }[] = [];
+  let any = false;
+  for (const [i, s] of roads.streets.entries()) {
+    const b = boxOf(s), room = 300;
+    if (s.level !== 0 || s.cls < CLASS.lane || b[2] < x * 10 - room || b[3] < z * 10 - room || b[0] > (x + TILE) * 10 + room || b[1] > (z + TILE) * 10 + room) continue;
+    const code = yellowed(s, i);
+    (any ||= code > 0), near.push({ s, code });
+  }
+  if (!any) return () => 0;
+  return (px, pz) => {
+    const qx = x * 10 + px / 10, qz = z * 10 + pz / 10;
+    let best = 40, code = 0;
+    for (const { s, code: c } of near) {
+      const p = s.line, b = boxOf(s), half = Math.max(s.l, s.r);
+      if (qx < b[0] - half - best || qx > b[2] + half + best || qz < b[1] - half - best || qz > b[3] + half + best) continue;
+      for (let k = 2; k < p.length; k += 2) {
+        const ex = p[k] - p[k - 2], ez = p[k + 1] - p[k - 1], t = Math.min(1, Math.max(0, ((qx - p[k - 2]) * ex + (qz - p[k - 1]) * ez) / (ex * ex + ez * ez || 1)));
+        const d = Math.abs(Math.hypot(qx - p[k - 2] - ex * t, qz - p[k - 1] - ez * t) - half);
+        if (d < best) (best = d), (code = c);
+      }
+    }
+    return code;
+  };
+}
 
 /** `x`, `z`: the tile's corner (m, from the city's origin) */
 export function laneColours(l: Layer, roads: Roads, x: number, z: number) {

@@ -78,6 +78,8 @@ export interface GroundMesh {
    * is (`paving.ts` `strip`), and how far down from its edge
    */
   way: Float32Array;
+  /** a number of its own per vertex (0 … 1), only where there is one: how a kerb's face is painted (`paving.ts` `KERB_DASHED`) */
+  shade?: Uint8Array;
   index: Uint32Array;
   /** so many of the indices are what lies and the kerbs; the walls' faces follow (a body meets those as `stops`) */
   lying: number;
@@ -389,8 +391,8 @@ function laid(m: Mesh2, flat: boolean): Int16Array {
 const LAID = [2, 0, 4, 1, 3, 2, 5, 0, 2, 4, 3, 6, 1, 2, 4, 7];
 /** … and of a forecourt: 0, 1 granite, 2, 3 pale tiles, 4, 5 dark slabs, 6, 7 bricks and small stones */
 const COURT = [0, 2, 6, 1, 3, 4, 7, 0, 2, 1, 6, 5];
-/** `corner`: the tile's corner in the city (m), for what is laid out over tiles */
-export function groundMesh(m: Mesh2 & { lost: number }, h: Relief, flat = false, corner: [number, number] = [0, 0]): GroundMesh {
+/** `corner`: the tile's corner in the city (m), for what is laid out over tiles; `paint`: what is painted on a kerb at a place (cm) */
+export function groundMesh(m: Mesh2 & { lost: number }, h: Relief, flat = false, corner: [number, number] = [0, 0], paint?: (x: number, z: number) => number): GroundMesh {
   const n = m.x.length, T = m.kind.length, of = new Map<number, number>(), way = laid(m, flat);
   const pos: number[] = [], nor: number[] = [], kinds: number[] = [], index: number[] = [], ways: number[] = [];
   const vertex = (p: number, k: number, w = 0, s = 0) => {
@@ -436,7 +438,7 @@ export function groundMesh(m: Mesh2 & { lost: number }, h: Relief, flat = false,
     else nor[v + 1] = 1;
   }
   // upright faces: every edge between two kinds of which one stands higher
-  const faces: number[] = [];
+  const faces: number[] = [], painted: number[] = [];
   for (let t = 0; t < T; t++) for (let e = 0; e < 3; e++) {
     const p = m.tri[3 * t + e], q = m.tri[3 * t + ((e + 1) % 3)], k = m.kind[t];
     if (k === KIND.void || k === KIND.air) continue;
@@ -464,6 +466,10 @@ export function groundMesh(m: Mesh2 & { lost: number }, h: Relief, flat = false,
     const high = Math.max(h0, h1) / 100, u0 = x0 * dx + z0 * dz, u1 = x1 * dx + z1 * dz;
     const face = high <= TALL ? KERB : o === KIND.water ? BANK : o === KIND.ballast || k === KIND.ballast ? CUT : FACE, to = high > TALL ? faces : index;
     for (let i = 0; i < 4; i++) nor.push(ox, 0, oz), kinds.push(face);
+    if (paint && face === KERB && o === KIND.road && (k === KIND.pavement || k === KIND.island)) {
+      const code = paint((m.x[p] + m.x[q]) / 2, (m.z[p] + m.z[q]) / 2);
+      if (code) painted.push(v, code);
+    }
     if (high > TALL) ways.push(u0, h0 / 100, u1, h1 / 100, u1, 0, u0, 0);
     else {
       const [r0, r1] = m.along?.get(p * n + q) ?? [u0 * 100, u1 * 100];
@@ -476,7 +482,12 @@ export function groundMesh(m: Mesh2 & { lost: number }, h: Relief, flat = false,
   }
   const lying = index.length;
   for (const v of faces) index.push(v);
-  return { position: Float32Array.from(pos), normal: Float32Array.from(nor), kind: Uint8Array.from(kinds), way: Float32Array.from(ways), index: Uint32Array.from(index), lying, lost: m.lost };
+  let shade: Uint8Array | undefined;
+  if (painted.length) {
+    shade = new Uint8Array(kinds.length);
+    for (let i = 0; i < painted.length; i += 2) shade.fill(Math.round(painted[i + 1] * 255), painted[i], painted[i] + 4);
+  }
+  return { position: Float32Array.from(pos), normal: Float32Array.from(nor), kind: Uint8Array.from(kinds), way: Float32Array.from(ways), shade, index: Uint32Array.from(index), lying, lost: m.lost };
 }
 
 /** Calls `put` for every cell of a raster (`n` × `n` over the tile) whose middle lies in triangle `t`: cell, place (cm), weights of the second and third corner. */

@@ -84,6 +84,13 @@ const off = (x: N, every: N | number): N => {
   const f: N = fract((x as N).div(every));
   return min(f, float(1).sub(f)).mul(every);
 };
+/** a metre on, a metre off along v, whose pixel is pv wide */
+const dashes = (v: N, pv: N): N => clamp(off(v, 2).sub(0.5).div(pv).add(0.5), 0, 1);
+/** how much an edge that is worn round over `wide` metres leans, `a` metres from it: spread over the pixel (`w`) where that is wider, or it is a string of beads */
+const wornEdge = (a: N, wide: number, w: N): N => {
+  const over: N = max(float(wide), w.mul(1.6));
+  return smoothstep(over, 0, a).mul(float(wide).div(over));
+};
 
 /**
  * [albedo, roughness], [slope x, slope z (upright: along, up), standing water, how far water covers it], [share of light thrown back, painted,
@@ -222,8 +229,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       const rub = vec2(1 / 7.3, 1 / 1.1), black: N = (texture(macro, at.mul(rub)) as N).grad(uvx.mul(rub), uvy.mul(rub)).toVar();
       tintA.mulAssign(float(1).sub(smoothstep(0.52, 0.72, black.g).mul(smoothstep(0.42, 0.62, black.b.mul(0.3).add(mid.a.mul(0.7)))).mul(smoothstep(0, 0.03, at.y)).mul(0.6)));
       joint.assign(lines(off(at.x, 0.6), 0.004, foot, 0.6).mul(0.8));
-      // (its round edge only while a pixel is finer than it: from further off a low kerb was a string of beads)
-      lean.assign(vec2(0, smoothstep(0.03, 0, at.y).mul(1.1).mul(smoothstep(0.012, 0.004, px))));
+      lean.assign(vec2(0, wornEdge(at.y, 0.03, max(abs(uvx.y).add(abs(uvy.y)), 1e-4)).mul(1.1)));
       dirt.assign(smoothstep(0.05, 0.16, at.y).mul(wear.mul(0.5).add(0.3)).add(smoothstep(0.55, 0.8, mid.g.mul(0.5).add(slow.a.mul(0.5))).mul(0.3))), stains.assign(0.4), back.assign(0.5);
     }).ElseIf(kind.greaterThan(WALL_FACE - 0.5), () => {
       // ---- retaining walls, river walls: `at` = metres along and over the foot
@@ -326,10 +332,15 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
         // the kerb's top: its edge worn round, grey from tyres, dirt in the joint behind it
         const a: N = abs(u).toVar();
         piece(0.96, 3), la.assign(select(age.lessThan(0.4), of('granite'), of('cast')));
-        lean.assign(across.mul(select(u.greaterThan(0), float(-1), float(1))).mul(smoothstep(0.035, 0, a)).mul(0.9));
+        lean.assign(across.mul(select(u.greaterThan(0), float(-1), float(1))).mul(wornEdge(a, 0.035, pu)).mul(0.9));
         joint.assign(max(joint, lines(abs(a.sub(0.176)), 0.004, pu, 10).mul(0.9)));
         dirt.assign(smoothstep(0.13, 0.18, a).mul(0.45).mul(wear).add(smoothstep(0.07, 0.01, a).mul(smoothstep(0.5, 0.72, mid.g.mul(0.5).add(slow.g.mul(0.5)))).mul(0.5)));
         leaves.assign(0.15), basin.assign(0);
+        // (yellow: a metre on, a metre off where nobody may park; it goes first from the edge)
+        If(shade.greaterThan(0.4), () => {
+          painted(max(step(0.6, shade), dashes(v, pv)).mul(clamp(float(0.142).sub(a).add(wear.sub(0.5).mul(0.012)).div(pu).add(0.5), 0, 1)), amber, 0);
+          thin.assign(clamp(thin.add(0.14).add(smoothstep(0.045, 0, a).mul(0.3)), 0.03, 0.85)), beads.assign(0.1);
+        });
       }).ElseIf(mark.equal(MARK.gutter), () => {
         // the gutter's pieces: they fall towards the kerb, dirt and leaves lie along it, the asphalt laps over their outer edge
         const a: N = abs(u).toVar(), end: N = smoothstep(0.04, 0, a);
@@ -415,6 +426,12 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
         iron.assign(grate.mul(solid)), ironAt.assign(vec2(0.03, 0.03)), ironBy.assign(0.8);
         basin.mulAssign(0.4), cover.assign(0.35), back.assign(GROUND_BACK.verge);
       });
+    });
+
+    // (the same yellow on the kerb's face, down to where the gutter's dirt and the tyres have taken it)
+    If(kind.equal(KERB_FACE).and(abs(shade.sub(0.6)).lessThan(0.2)), () => {
+      paintIt.assign(max(step(0.6, shade), dashes(at.x, max(abs(uvx.x).add(abs(uvy.x)), 1e-4)))), paint.assign(vec3(0.56, 0.31, 0.035).mul(float(1).sub(slow.b.mul(0.22))));
+      thin.assign(clamp(slow.a.mul(0.34).add(age.mul(0.2)).add(0.05).add(smoothstep(0.05, 0.15, at.y).mul(0.5)), 0.03, 0.9)), beads.assign(0.1);
     });
 
     // ---- the pictures

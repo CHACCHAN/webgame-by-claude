@@ -1,10 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { HOLD, KIND, PER, TILE, emptyTile, type Border, type Building, type Roads, type Sheet, type Street, type Tile } from '../city/format';
-import type { Mesh2 } from '../city/ground';
-import { cycled, laneColours, reddened } from '../city/laneColours';
+import { KERB, groundMesh, type Mesh2 } from '../city/ground';
+import { cycled, kerbPaint, laneColours, reddened, yellowed } from '../city/laneColours';
 import { NEARNESS, NEAR_CELL, REACH, nearness } from '../city/nearness';
-import { LANE_ARROW, LANE_RED, Layer, MARK } from '../city/paving';
+import { KERB_DASHED, KERB_SOLID, LANE_ARROW, LANE_RED, Layer, MARK, kerbs } from '../city/paving';
 import { agesAlong, jobsOf, layJobs } from '../city/roadJobs';
 import { FLOORS } from '../city/streetFloor';
 
@@ -128,4 +128,32 @@ it.skipIf(!existsSync(`${process.cwd()}/public/textures/floors/floors.json`))('t
   const names = (file: string) => (JSON.parse(readFileSync(`${process.cwd()}/${file}`, 'utf8')) as { name: string }[]).map((l) => l.name);
   expect(names('public/textures/floors/floors.json')).toEqual([...FLOORS]);
   expect(names('tools/surfaces/floors.json')).toEqual([...FLOORS]);
+});
+
+describe('the yellow of the kerbs', () => {
+  const by = (want: number) => { for (let i = 1; ; i++) if (yellowed(street({ name: i }), 0) === want) return i; };
+  it('goes by the name of the street a kerb lies on, not by the tile', () => {
+    const cross = { line: [640, 700, 640, TILE * 10], l: 30, r: 30 }, g = roads(street({ name: by(KERB_DASHED) }), street({ name: by(0), ...cross }), street({ name: by(KERB_SOLID), line: [0, 3000, 10, 3000] }));
+    const at = kerbPaint(g, 0, 0);
+    expect(at(3000, EDGE[0])).toBe(KERB_DASHED), expect(at(3000, EDGE[1])).toBe(KERB_DASHED), expect(at(6100, 9000)).toBe(0);
+    // (nothing that is not beside a street)
+    expect(at(3000, 1000)).toBe(0);
+    expect(kerbPaint(g, TILE, 0)(500, EDGE[0])).toBe(KERB_DASHED);
+  });
+  it('a big street has it more often than not, a small one seldom, a bridge never', () => {
+    const share = (over: Partial<Street>) => Array.from({ length: 400 }, (_, i) => yellowed(street({ name: i + 1, ...over }), 0) > 0).filter(Boolean).length / 400;
+    expect(share({ cls: 4 })).toBeGreaterThan(0.4), expect(share({ cls: 4 })).toBeLessThan(0.65);
+    expect(share({ cls: 2 })).toBeLessThan(0.2), expect(share({ cls: 4, level: 1 })).toBe(0);
+  });
+  it('is told to the stones of the top and to the face under them', () => {
+    const m = { x: Float64Array.of(0, 12800, 12800, 0, 12800, 0), z: Float64Array.of(0, 0, 5900, 5900, 9000, 9000), y: new Float64Array(6), tri: Uint32Array.of(0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5), kind: Uint8Array.of(KIND.pavement, KIND.pavement, KIND.road, KIND.road), raise: (_: number, k: number) => (k === KIND.pavement ? 15 : 0), own: new Uint8Array(6), lost: 0 };
+    const paint = () => KERB_SOLID, g = groundMesh(m, { p: () => 0, at: () => 0 }, false, [0, 0], paint), l = new Layer(m, () => [0, 1, 0]);
+    kerbs(l, [borders[0]], 1, paint);
+    const faces = [...g.kind].flatMap((k, i) => (k === KERB ? [g.shade![i]] : []));
+    expect(faces).toEqual([179, 179, 179, 179]);
+    const tops = l.area.flatMap((v, i) => (i % 4 === 1 && v === MARK.kerb ? [l.area[i + 1]] : []));
+    expect(tops.length).toBeGreaterThan(3), expect(new Set(tops)).toEqual(new Set([KERB_SOLID]));
+    // (and nothing where nobody says so)
+    expect(groundMesh(m, { p: () => 0, at: () => 0 }).shade).toBeUndefined();
+  });
 });

@@ -10,7 +10,7 @@ import { addLandmarks, screened } from './landmarks';
 import { lampDepths, lampSights, tileLight, type TileLight } from './light';
 import { KERB, RAISE, groundMesh, overCells, standing, tileOf, triangulate, upAt, type GroundMesh, type GroundOptions, type Mesh2, type Relief } from './ground';
 import { Walls, addBuilding, type HouseOut } from './houses';
-import { laneColours } from './laneColours';
+import { kerbPaint, laneColours } from './laneColours';
 import { Layer, covers, digs, kerbs, paintRoad, tactile } from './paving';
 import { letDown } from './kerbDrops';
 import { straightened } from './kerbLines';
@@ -97,11 +97,14 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const tile: Tile = { ...told, borders: straightened(told.borders) };
   const seed = Math.imul(sheet.i * 4096 + sheet.j * 64 + k, 0x9e3779b1);
   const corner: [number, number] = [sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE];
-  const m = triangulate(tile, h, letDown(tile)), g = groundMesh(m, h, false, corner), { kinds, raise } = rasterOf(m, h);
+  const laid = letDown(tile), m = triangulate(tile, h, laid), yellow = near?.roads ? kerbPaint(near.roads, corner[0], corner[1]) : undefined;
+  // (where the kerb is let down for those who cross it bears no paint)
+  const paint = yellow && ((x: number, z: number) => (laid.drops && laid.drops.at(x, z) > 0.15 ? 0 : yellow(x, z)));
+  const g = groundMesh(m, h, false, corner, paint), { kinds, raise } = rasterOf(m, h);
   const layer = new Layer(m, (x, z) => upAt(h, x, z)), cell = (TILE * 100) / RASTER;
   digs(layer, tile.borders, seed, tile.glyphs);
   covers(layer, tile, seed);
-  kerbs(layer, tile.borders, seed);
+  kerbs(layer, laid.drops?.borders ?? tile.borders, seed, paint);
   const kindAt = (x: number, z: number) => (x < 0 || z < 0 || x >= TILE * 100 || z >= TILE * 100 ? -1 : kinds[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] & 127);
   tactile(layer, tile, kindAt);
   paintRoad(layer, tile);
@@ -196,7 +199,7 @@ function joined(list: readonly { g: GroundMesh; layer: Layer | null; dark?: (x: 
   };
   for (const { g, dark, aloft } of list) {
     position.set(g.position, n * 3), normal.set(g.normal, n * 3), at.set(g.way, n * 2);
-    for (let i = 0; i < g.kind.length; i++) (area[4 * (n + i)] = g.kind[i]), aloft && (area[4 * (n + i) + 2] = 255);
+    for (let i = 0; i < g.kind.length; i++) (area[4 * (n + i)] = g.kind[i]), (area[4 * (n + i) + 2] = aloft ? 255 : g.shade ? g.shade[i] : 0);
     inside(n, g.kind.length, dark);
     for (let i = 0; i < g.index.length; i++) index[i < g.lying ? lying++ : faces++] = g.index[i] + n;
     n += g.kind.length;
