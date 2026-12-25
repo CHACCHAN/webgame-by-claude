@@ -2,7 +2,8 @@
 What sticks out of Shinjuku's houses: units and their pipes, rails, meters, stairs, tanks, washing (`relief_kit.py` says how a
 part is made and baked). All our own; no maker's name on anything.
 
-  blender -b --factory-startup -P tools/blender/city/relief.py -- --out <dir> [--samples 24] [--only ac,duct]
+  blender -b --factory-startup -P tools/blender/city/relief.py -- --out <dir> [--samples 24] [--only ac,duct] [--again ac,duct]
+  (--again: only these parts' pictures anew, laid into those which lie in <dir>: right as long as no face changed its size)
   → <dir>/relief.bin, colour.png, surface.png; then `node frontend/tools/city/relief-pictures.cjs <dir>` makes the game's files.
 """
 import math
@@ -242,7 +243,7 @@ def vent():
     p = Part('vent', far=100)
     p.hlathe([(0.088, 0), (0.088, 0.006), (0.078, 0.01), (0.078, 0.03)], PVC, (0, 0, 0), 'z', 40)
     # half a dome, open below behind slats
-    p.hsheet(lambda s, t: (0.076 * cos(pi * s) * -1 * (1 - 0.35 * t ** 2.5), 0.076 * sin(pi * s) * (1 - 0.35 * t ** 2.5) * 1.0 - 0.0, 0.03 + 0.04 * t), 24, 8, PVC)
+    p.hsheet(lambda s, t: (0.076 * cos(pi * s) * (1 - 0.35 * t ** 2.5), 0.076 * sin(pi * s) * (1 - 0.35 * t ** 2.5) * 1.0 - 0.0, 0.03 + 0.04 * t), 24, 8, PVC)
     p.hlathe([(0.05, 0.07), (0, 0.072)], PVC, (0, 0.0, 0), 'z', 32)
     for k in range(7):
         y = -0.07 + k * 0.0135
@@ -611,10 +612,14 @@ def futon():
 def hatch():
     """the way down through a balcony's floor in a fire, seen from below; y = 0 is the ceiling"""
     p = Part('hatch', wall=False, far=90)
-    p.hbox((0, -0.018, 0), (0.72, 0.036, 0.72), INOX, 0.004)
-    p.hbox((0, -0.037, 0), (0.62, 0.004, 0.62), INOX, 0.002)
-    p.hbox((0.0, -0.041, 0.24), (0.12, 0.006, 0.03), DARK, 0.002)
-    p.hbox((0.0, -0.0405, 0), (0.28, 0.0015, 0.09), RED, 0)
+    p.hbox((0, -0.018, 0), (0.72, 0.036, 0.72), CASE2, 0.004)
+    p.hbox((0, -0.037, 0), (0.62, 0.004, 0.62), CASE2, 0.002)
+    p.hbox((0.0, -0.041, 0.24), (0.12, 0.006, 0.03), INOX, 0.002)
+    for x in (-0.2, 0.2):
+        p.hcyl((x - 0.03, -0.039, -0.318), (x + 0.03, -0.039, -0.318), 0.007, INOX, 12)
+    p.hbox((0.0, -0.0395, 0.02), (0.2, 0.0012, 0.12), WHITE, 0), p.hbox((0.0, -0.0402, 0.06), (0.2, 0.0006, 0.026), RED, 0)
+    for k in range(3):
+        p.hbox((0.0, -0.0402, 0.03 - k * 0.022), (0.15 - 0.03 * k, 0.0006, 0.007), DARK, 0)
     p.lbox((0, -0.02, 0), (0.72, 0.042, 0.72), 'lrbfk', 0.6, (0, 1), None, 0, None, {'b': 0.8})
 
 
@@ -1184,7 +1189,7 @@ def tube():
     """a lamp under a gallery's ceiling (y = 0), as long as x: a white case with the clouded cover of its tube"""
     p = Part('tube', wall=False, far=110)
     p.box((0, -0.018, 0), (0.64, 0.036, 0.13), CASE2, 'lrfk', 0.004, 0.7, (0, 0))
-    p.hsheet(lambda s, t: ((s - 0.5) * 0.6, -0.036 - 0.036 * sin(pi * t), 0.052 * cos(pi * t)), 2, 24, OPAL)
+    p.hsheet(lambda s, t: ((s - 0.5) * 0.6, -0.036 - 0.036 * sin(pi * t), -0.052 * cos(pi * t)), 2, 24, OPAL)
     for x in (-0.3, 0.3):
         p.hbox((x, -0.05, 0), (0.012, 0.03, 0.1), CASE2, 0.004)
     p.lbox((0, -0.053, 0), (0.6, 0.036, 0.104), 'lrfkb', 0.7, (0, 1), None, LIT)
@@ -1200,4 +1205,5 @@ os.makedirs(OUT, exist_ok=True)
 pack(Part.all)
 write(Part.all, os.path.join(OUT, 'relief.bin'))
 if '--plain' not in args:
-    pictures(bake(Part.all, list(M.values()), int(opt('--samples', '24'))), Part.all, OUT)
+    some = [p for p in Part.all if not opt('--again') or p.name in opt('--again').split(',')]
+    pictures(bake(some, list(M.values()), int(opt('--samples', '24'))), some, OUT, bool(opt('--again')))

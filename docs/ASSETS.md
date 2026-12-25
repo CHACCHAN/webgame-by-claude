@@ -474,7 +474,7 @@ the car at (−763.7, 706.8), heading 3.42; the shared clock held at 1798100180 
 
 | File | What | Made by |
 |---|---|---|
-| `relief.bin` | 66 parts in two or three levels, 12 to 900 triangles each: air conditioners' units and their pipes, balconies' rails and boards, downpipes, gutters, hoods, meters, stairs, tanks, tiles, laundry ... No maker's name on anything | own shapes by script: `tools/blender/city/relief.py` (kit `relief_kit.py`) |
+| `relief.bin` | 68 parts in two or three levels, 12 to 900 triangles each: air conditioners' units and their pipes, balconies' rails and boards, downpipes, gutters, hoods, meters, stairs, tanks, tiles, laundry ... No maker's name on anything | own shapes by script: `tools/blender/city/relief.py` (kit `relief_kit.py`) |
 | `relief.webp`, `relief-n.webp` | their colour, and their normals / roughness / metal / openness to the sky: baked from the same scripts' fine models and own procedural materials | same, then `tools/city/relief-pictures.cjs` |
 | `stains.webp` | what rain, rust and soot leave on the walls: 4 x 2 cells | `tools/city/relief-pictures.cjs`: the runs of water and rust from ambientCG `Leaking001`, `Leaking003`, `Leaking005` (opacity masks of the 1K-PNG sets, https://ambientcg.com, CC0 1.0, downloaded 2026-12-25), tinted and faded by own numbers; the other cells own noise |
 

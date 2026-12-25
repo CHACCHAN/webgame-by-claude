@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { IndirectStorageBufferAttribute, MeshBasicNodeMaterial, MeshStandardNodeMaterial, StorageBufferAttribute, type ComputeNode, type NodeBuilder } from 'three/webgpu';
 import {
   Fn, If, Loop, Return, abs, atomicAdd as atomicAddNode, atomicStore, atomicSub, cos, cross, dFdx, dFdy, dot, float, instanceIndex, int, inverseSqrt, max, min, mix, normalLocal, normalViewGeometry, positionPrevious, positionView, renderGroup, saturate, sin, smoothstep,
-  step, storage, texture, uint, uintBitsToFloat as floatOf, uniform, uniformArray, varyingProperty, vec2, vec3, vec4, vertexIndex,
+  sqrt, step, storage, texture, uint, uintBitsToFloat as floatOf, uniform, uniformArray, varyingProperty, vec2, vec3, vec4, vertexIndex,
 } from 'three/tsl';
 import { markChanged } from '../../fx/SpritePool';
 import { lightTransmission } from '../../render/atmosphere';
@@ -13,6 +13,7 @@ import { probing } from '../../render/reflectionProbe';
 import { CASTER_LAYER, REFLECTION_LAYER } from '../../render/viewLayers';
 import { wetness } from '../../render/weather';
 import { FACADE } from '../facade';
+import { GALLERY } from '../fronts';
 import { TILE } from '../format';
 import { CORNER, FLAG, PIECE, UNIT, type ReliefFiles, type ReliefShapes } from './files';
 import { NONE, PART, PARTS, PUT, SCALE, STAIN } from './parts';
@@ -51,7 +52,7 @@ const eyeAt = new THREE.Vector3(), eye: N = (uniform(eyeAt) as N).setGroup(rende
 const clock: N = (uniform(0) as N).setGroup(renderGroup), clockWas: N = (uniform(0) as N).setGroup(renderGroup);
 const live = (read: () => number): N => (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(read);
 const stainsNow = live(() => RELIEF.stains), windNow = live(() => RELIEF.wind), reachNow = live(() => RELIEF.reach);
-const placeV: N = varyingProperty('vec4', 'vReliefPlace'), toneV: N = varyingProperty('vec4', 'vReliefTone'), kindV: N = varyingProperty('vec4', 'vReliefKind');
+const placeV: N = varyingProperty('vec4', 'vReliefPlace'), toneV: N = varyingProperty('vec4', 'vReliefTone'), kindV: N = varyingProperty('vec4', 'vReliefKind'), lampV: N = varyingProperty('vec3', 'vReliefLamp');
 
 /** by part: where its near and its middle level end (m) */
 export function levelsEnd(radius: number, far: number): [number, number] {
@@ -312,6 +313,12 @@ function place({ records, corners, picks, table }: { records: N; corners: N; pic
     placeV.assign(vec4(vec2(lo(c.w), hi(c.w)).div(65535), is(FLAG.cut), is(FLAG.tint)));
     const root: N = vec3(float(b.z.bitAnd(uint(255))), float(b.z.shiftRight(uint(8)).bitAnd(uint(255))), float(b.z.shiftRight(uint(16)).bitAnd(uint(255)))).div(255);
     toneV.assign(vec4(root.mul(root), float(b.z.shiftRight(uint(24))).div(255)));
+    // under a gallery's lamp (`Relief.recess`): what it gives each corner, as `gallery` in `facade.ts` has it on the wall
+    const l: N = b.w.toVar(), bits = (from: number, n: number): N => float(l.shiftRight(uint(from)).bitAnd(uint((1 << n) - 1)));
+    const nl: N = vec3(n.x.mul(cl).sub(n.y.mul(sl)), n.x.mul(sl).add(n.y.mul(cl)), n.z), pl: N = vec3(p.x.mul(cl).sub(p.y.mul(sl)), p.x.mul(sl).add(p.y.mul(cl)), p.z);
+    const D: N = vec3(bits(15, 6).div(8).sub(4), bits(21, 6).div(20), bits(27, 5).div(20).sub(0.9)).sub(pl).toVar(), r2: N = max(dot(D, D), 0.04).toVar();
+    const falls: N = max(dot(nl, D), 0).div(r2.mul(sqrt(r2))).mul(GALLERY.out * GALLERY.out * 1.5).add(0.07);
+    lampV.assign(mix(vec3(0.9, 0.97, 1), vec3(1, 0.78, 0.54), bits(11, 1)).mul(FACADE.lens as N).mul(bits(12, 3).mul(0.03 / 7).add(0.035)).mul(min(falls, 3)).mul(bits(10, 1)));
     // (it goes point by point before it is left out)
     const far: N = table.element(a.w.bitAnd(uint(255)).mul(uint(FACTS)).add(uint(2))).z.mul(reachNow).toVar();
     // (a gallery's lamp is brighter than a porch's)
@@ -341,8 +348,10 @@ function solid(at: N, [colour, surface]: THREE.Texture[]) {
   mat.roughnessNode = max(saturate(gloss.mul(float(1).sub(wet.mul(0.35))).add(old.mul(0.15))), mix(float(0.12), float(0.62), cut)) as never;
   mat.metalnessNode = metal.mul(0.9) as never;
   // (under a balcony's board or a gallery's ceiling there is less of the sky: the writer of the record worked it out)
-  mat.aoNode = citySky().mul(open).mul(kindV.z) as never;
-  mat.emissiveNode = own.mul(lit).mul(FACADE.sign as N).mul(FACADE.lit as N).mul(0.9) as never;
+  // (bare metal in there mirrors the street it looks out on: a steel cap under a ceiling is no black hole)
+  const shut: N = open.mul(kindV.z).toVar();
+  mat.aoNode = citySky().mul(mix(shut, sqrt(shut), metal)) as never;
+  mat.emissiveNode = own.mul(lit).mul(FACADE.sign as N).mul(FACADE.lit as N).mul(0.9).add(seen.mul(lampV).mul(open.mul(0.5).add(0.5))) as never;
   mat.normalNode = Fn(() => {
     // (its picture's own bumps: the picture's axes on the surface from how both change from pixel to pixel)
     const g: N = normalViewGeometry.toVar(), px: N = dFdx(positionView), py: N = dFdy(positionView), ux: N = dFdx(uv).toVar(), uy: N = dFdy(uv).toVar();
