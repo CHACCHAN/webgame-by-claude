@@ -122,6 +122,9 @@ def head_weights(sex, falls=False):
         low = -.030 - .055 * step(.0, .05, z)
         head = step(low - .035, low + .015, y)
         chest = 1 - step(-.055, .0, p[:, 1] - j['neck'][1])
+        # (the foot of the neck lies on the shoulders: turning with the neck it would come through what is worn)
+        up, wide = p[:, 1] - j['neck'][1], np.hypot(p[:, 0], z - j['neck'][2] - .010) * (1 if sex == 'm' else 1.12)
+        chest = np.maximum(chest, step(.066, .083, wide) * step(.055, .020, up))
         if falls:
             # hair that lies on the shoulders goes partly with them
             chest = step(-.10, -.26, y) * .85

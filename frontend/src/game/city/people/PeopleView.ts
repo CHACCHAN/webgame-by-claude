@@ -299,7 +299,7 @@ class FleshModel extends PhysicalLightingModel {
       const t: N = dot(normalize(strand.add((normalView as N).mul(shift))), H).toVar();
       return max(float(1).sub(t.mul(t)), 0).pow(power / 2);
     };
-    const shines: N = vec3(lobe(-0.1, 90).mul(0.03)).add(own.sqrt().mul(lobe(0.16, 28)).mul(0.05)).mul(smoothstep(-0.25, 0.55, nl)).mul(hair).mul(level('strand')).add(max(dot(normalView, H), 0).pow(420).mul(1.6).mul(eye)).mul(light).toVar();
+    const shines: N = vec3(lobe(-0.1, 90).mul(0.02)).add(own.sqrt().mul(lobe(0.16, 28)).mul(0.034)).mul(smoothstep(-0.25, 0.55, nl)).mul(hair).mul(level('strand')).add(max(dot(normalView, H), 0).pow(420).mul(1.6).mul(eye)).mul(light).toVar();
     sum.addAssign(shines.div(max(max(shines.x, shines.y), shines.z).mul(1.6).add(1)));
   }
 }
@@ -384,7 +384,9 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
       const turns = (d: N): N => ahead.mul(d.x).sub(q.x.mul(dot(d, front))), nearer = (d: N): N => dot(d, pole).sub(q.x.mul(d.x).add(ahead.mul(dot(d, front))).div(out));
       const ux: N = turns(restX).toVar(), uy: N = turns(restY).toVar(), way: N = q1.mul(ux).sub(q0.mul(uy)).mul(sign(ux.mul(nearer(restY)).sub(uy.mul(nearer(restX))))).toVar(), comb: N = normalize(way.sub(N0.mul(dot(way, N0))).add(V.mul(1e-9))).toVar();
       strand.assign(mix(V, comb, hair));
-      return normalize(mix(N0, n, step(1e-11, long)).add(cross(comb, N0).mul(thread.x.mul(hair).mul(0.7))) as N);
+      const bent: N = normalize(mix(N0, n, step(1e-11, long)).add(cross(comb, N0).mul(thread.x.mul(hair).mul(0.7))) as N).toVar(), up: N = (cameraViewMatrix.mul(vec4(0, 1, 0, 0)) as N).xyz.toVar();
+      // (skin that looks down, under a chin and a nose, gets light from the breast and the shoulders below it, which no light here knows of)
+      return normalize(bent.add(up.mul(max(dot(bent, up).negate(), 0).mul(skin).mul(0.55))) as N);
     })() as never;
     // ---- woven patterns, as far as they are not finer than the pixels
     const px: N = max(restX.length(), restY.length()).max(1e-5).toVar(), round: N = rest.x.add(rest.z.mul(0.85)).toVar();

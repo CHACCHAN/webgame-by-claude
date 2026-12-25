@@ -299,18 +299,23 @@ def hip_bag(sex, folder):
     return y, near, {k: v - near for k, v in far.items() if k}
 
 
-def lie(sex, folder, o, d, off=.005):
+def lie(sex, folder, o, d, off=.005, thin=None):
     """
     Where a strap lies on whoever wears it: a ray from outside at `o` the way `d` meets the thickest top there is there (they
     differ by a centimetre), `off` m before it; and the way outwards. (Laid over the bare body with room for a coat it stood
-    three centimetres off everybody.)
+    three centimetres off everybody.) `thin`: how far it is the thinnest one instead, as a share of the place (where the game
+    moves a strap out itself, by what is worn: `LAYER.out`).
     """
     d = unit(np.asarray(d, float))
-    o, best, n = np.asarray(o, float), 1.5, None
-    for rays in worn(sex, folder).values():
+    o, best, n, least = np.asarray(o, float), 1.5, None, 0
+    for kind, rays in worn(sex, folder).items():
         far, tri = rays.first(o[None], d[None])
         if far[0] < best:
             best, n = float(far[0]), rays.normal(int(tri[0]))
+        if kind and np.isfinite(far[0]) and far[0] < 1.5:
+            least = max(least, float(far[0]))
+    if thin is not None and least > best:
+        best += (least - best) * float(thin(o + d * best))
     if n is None:
         raise SystemExit(f'nothing for a strap to lie on at {o}')
     n = n * -np.sign(np.dot(n, d))
@@ -386,12 +391,15 @@ def bag(name, folder):
         t_ = unit(along_ - a_ * np.dot(along_, a_))
         t_ = t_ * np.sign(t_[2])
         c_ = (top_ + mid) / 2
+        # (what `vertex()` moves with the bag, and by how much; before the chest it goes over lapels)
+        moves = lambda p: step(.03, -.09, p[0] + .6 * p[2])
         rim = [ends[0], ends[1], top_]
         for q in np.radians(np.arange(0, 360, 9)):
             e = a_ * math.cos(q) + t_ * math.sin(q)
             if np.dot(e, unit(mid - c_)) > .80:
                 continue
-            rim.append(lie(sex, folder, c_ + e * .9, -e, .005)[0])
+            p_, n_ = lie(sex, folder, c_ + e * .9, -e, 0, moves)
+            rim.append(p_ + n_ * (.005 + .014 * step(.02, .07, p_[2])))
         flat = np.array([[np.dot(p - c_, a_), np.dot(p - c_, t_)] for p in rim])
         from scipy.spatial import ConvexHull
         loop = flat[ConvexHull(flat).vertices]
@@ -440,8 +448,8 @@ def bag(name, folder):
         # the back, and the same on the right
         left = [((.085 * s_, y1 - .040, back - .010), (0, .5, -1))]
         left += [lie(sex, folder, (.104 * s_, y1 + .5, z - turn * .5), (0, -1, turn)) for z, turn in ((-.060, .5), (-.015, .1), (.030, -.4))]
-        left += [lie(sex, folder, (x * s_, yy * k_ + SOLE, .6), (0, 0, -1)) for x, yy in ((.108, 1.390), (.112, 1.330), (.118, 1.270), (.128, 1.210), (.142, 1.160))]
-        for a, yy in ((50, 1.125), (80, 1.100), (112, 1.080)):
+        left += [lie(sex, folder, (x * s_, yy * k_ + SOLE, .6), (0, 0, -1)) for x, yy in ((.108, 1.390), (.112, 1.330), (.120, 1.270), (.134, 1.215))]
+        for a, yy in ((57, 1.168), (76, 1.128), (97, 1.090), (118, 1.052)):
             q = np.radians(a)
             left.append(lie(sex, folder, (.6 * math.sin(q), yy * k_ + SOLE, .6 * math.cos(q)), (-math.sin(q), 0, -math.cos(q))))
         left.append((np.array([.120 * s_, y1 - .375, back - .004]), np.array([0, 0, -1.0])))

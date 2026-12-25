@@ -448,6 +448,8 @@ def head(name):
     # where the neck's own mesh goes over into the head's: one line
     j = (1 - step(.0, .035, np.abs(c.v - .10)))[:, None]
     r = c.r * (1 - j) + blur(c.r, 12, 2) * j
+    # (its foot goes under what is worn, further than the coarser nets of that and of this are off)
+    r = r - .011 * step(.036, .004, c.v)[:, None]
     c.r = r
     c.P = c.O + c.D * r[..., None]
     P, N0 = c.P, c.N
@@ -456,7 +458,9 @@ def head(name):
     # (the plain head in the neck's mesh is somebody else's: it would stand out of a narrow cheek)
     v_, q_ = neck
     ao = L.shade(P, N0, [mesh, (v_, q_[v_[q_][:, :, 1].max(1) < f.j[1] - .075])], reach=.034, rays=48, lift=.0010)
-    ink.ao = .30 + .70 * np.clip(ao * 1.10, 0, 1)
+    # (under the chin light comes up from the breast and the collar)
+    chin = step(-.35, -.75, N0[..., 1]) * step(f.j[1] - .02, f.j[1] - .05, P[..., 1])
+    ink.ao = .30 + .22 * chin + (.70 - .22 * chin) * np.clip(ao * 1.10, 0, 1)
     # (down on the neck the rays start in its own mesh)
     foot = step(.25, .17, c.v)[:, None]
     ink.ao = ink.ao * (1 - foot) + np.maximum(ink.ao, .90) * foot
