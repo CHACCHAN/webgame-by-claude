@@ -67,6 +67,7 @@ const KINDS = {
       'hayate',
       'raijin',
       'u9',
+      'shiden',
       'su7',
       'cybertruck',
     ],
