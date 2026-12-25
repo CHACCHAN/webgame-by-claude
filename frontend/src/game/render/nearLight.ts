@@ -1,8 +1,9 @@
-import type * as THREE from 'three';
+import { Vector2, type PerspectiveCamera } from 'three';
 import type { Node, TextureNode } from 'three/webgpu';
 import { Fn, If, Loop, cross, dot, float, fract, int, ivec2, luminance, max, min, mix, normalize, renderGroup, screenCoordinate, select, smoothstep, uint, uniform, vec2, vec3, vec4, countOneBits } from 'three/tsl';
 import { scaledTexture, screenView, surfaceBlur, type ScreenView } from './screenSpace';
 import { TUCKED } from './temporalTargets';
+import { cityLight } from './cityLight';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -20,6 +21,11 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  * It is laid on the scene's picture before the frames are gathered over time (`TemporalAA`): eight taps a line and frame
  * are few, all of the frames' together are many. A surface's own colour is not known here; it is guessed from the pixel's (`TINT`).
  *
+ * And by night in the town (`cast`): the shops light the pavement, and whoever stands before a window has his shade on it. Their light
+ * is worked out without anything in between (`cityLight.ts`), so people, bicycles and parked cars stood on an evenly lit pavement as if
+ * pasted on. A third line looks further out for what is bright by itself and for what stands before it: as much light as is hidden
+ * is taken away.
+ *
  * Live: `game.near`.
  */
 export const NEAR = {
@@ -35,15 +41,28 @@ export const NEAR = {
   thick: uniform(0.6),
   /** above this light a surface is lit by something else than its surroundings and loses nothing */
   above: uniform(1.6),
+  /** how much of what the shops give is taken away where something stands before them (0: nothing); how far a shop's light is looked for (m); what is so light (from, to) lights others, and the most it counts */
+  cast: uniform(1),
+  shops: uniform(11),
+  bright: uniform(new Vector2(0.9, 1.8)),
+  brightest: uniform(5),
+  else: uniform(0.25),
 };
 /** lines and taps a side; the widest span on screen (a share of the picture's height); no farther than this (m) */
 const LINES = 2, TAPS = 6, SPAN = 0.28, FAR = 600;
+/** … and those of the line that looks for the shops */
+const SHOP_TAPS = 10, SHOP_SPAN = 0.6;
 /** a surface sends back this much of what falls on it, and this much of the guess is the pixel's own colour */
 const ALBEDO = 0.32, TINT = 0.8;
 
 /** goes on from frame to frame, so that the frames' lines are others */
 const beat: N = (uniform(0) as N).setGroup(renderGroup);
-export const nextNear = () => void (beat.value = (beat.value + 0.6180340) % 1);
+/** the shops light the street (by night in the town) */
+const lamplit: N = (uniform(0) as N).setGroup(renderGroup);
+export function nextNear() {
+  beat.value = (beat.value + 0.6180340) % 1;
+  lamplit.value = cityLight.on > 0 && cityLight.glow > 1 ? 1 : 0;
+}
 
 /** the surface's normal in screen space (`ScreenView`), from the scene pass (`temporalTargets.ts`) or, where a material leaves none, from the depth */
 function surfaceNormal(motion: N, view: ScreenView, texel: N, at: N, p: N, d: N, P: N): N {
@@ -66,7 +85,7 @@ function surfaceNormal(motion: N, view: ScreenView, texel: N, at: N, p: N, d: N,
  * `colour` (the scene's light as drawn) with its near surroundings' shade and light, as a node for a pass of the scene's size.
  * `scaled`: makes a texture of a share of that size.
  */
-export function nearLight(colour: TextureNode, depth: TextureNode, motion: TextureNode, camera: THREE.PerspectiveCamera, marked: (alpha: N) => N, scaled: typeof scaledTexture): Node<'vec4'> {
+export function nearLight(colour: TextureNode, depth: TextureNode, motion: TextureNode, camera: PerspectiveCamera, marked: (alpha: N) => N, scaled: typeof scaledTexture): Node<'vec4'> {
   const view = screenView(depth, camera), scene = colour as N, D = depth as N;
   const raw = Fn(() => {
     const full: N = ivec2(D.size(int(0))).toVar(), size: N = vec2(full).toVar(), texel: N = vec2(1).div(size).toVar();
@@ -83,11 +102,27 @@ export function nearLight(colour: TextureNode, depth: TextureNode, motion: Textu
       const c: N = screenCoordinate.floor().toVar();
       const turn: N = c.x.add(c.y.mul(2)).mod(5).div(5).add(beat), start: N = c.x.mul(2).add(c.y).mod(5).div(5).add(beat.mul(3)).fract().toVar(), round: N = fract(c.x.mul(0.754877).add(c.y.mul(0.569840)).add(beat.mul(7))).toVar();
       const light: N = vec3(0).toVar(), open: N = float(0).toVar(), weights: N = float(1e-4).toVar();
-      Loop({ start: 0, end: LINES, type: 'int', name: 'line' } as N, ({ line }: N) => {
-        const a: N = float(line).add(turn).mul(Math.PI / LINES), way: N = vec2(a.cos(), a.sin()).toVar();
+      /** the line across the picture at the angle `a`: its way, how much it counts, and which part (0 … 1) of the half-circle over the surface lies towards `v`, a direction on its `side` */
+      const lineAt = (a: N) => {
+        const way: N = vec2(a.cos(), a.sin()).toVar();
         const axis: N = normalize(cross(vec3(way, 0), V)).toVar(), T: N = cross(V, axis).toVar();
-        const cast: N = n.sub(axis.mul(dot(n, axis))).toVar(), weight: N = cast.length().max(1e-4).toVar();
-        const cosN: N = dot(cast, V).div(weight).toVar(), sinN: N = dot(cast, T).div(weight).toVar();
+        const flat: N = n.sub(axis.mul(dot(n, axis))).toVar(), weight: N = flat.length().max(1e-4).toVar();
+        const cosN: N = dot(flat, V).div(weight).toVar(), sinN: N = dot(flat, T).div(weight).toVar();
+        // (the sine of the angle from the surface's normal)
+        const part = (v: N, side: N): N => {
+          const cosV: N = dot(v, V).clamp(-1, 1).toVar(), sinV: N = cosV.mul(cosV).oneMinus().max(0).sqrt().mul(side).toVar();
+          const s: N = sinV.mul(cosN).sub(cosV.mul(sinN)), up: N = cosV.mul(cosN).add(sinV.mul(sinN));
+          return select(up.greaterThan(0), s, side).mul(0.5).add(0.5);
+        };
+        return { way, weight, part };
+      };
+      /** the thirty-second parts between the two ends of what covers a surface */
+      const bitsOf = (front: N, back: N, some: (bits: N) => void) => {
+        const from: N = uint(min(front, back).mul(32).add(round).min(32)).toVar(), until: N = uint(max(front, back).mul(32).add(round).min(32)).toVar();
+        If(until.greaterThan(from), () => some(uint(0xffffffff).shiftRight(uint(32).sub(until.sub(from))).shiftLeft(from).toVar()));
+      };
+      Loop({ start: 0, end: LINES, type: 'int', name: 'line' } as N, ({ line }: N) => {
+        const { way, part, weight } = lineAt(float(line).add(turn).mul(Math.PI / LINES));
         const taken: N = uint(0).toVar();
         Loop({ start: 0, end: TAPS * 2, type: 'int', name: 'tap' } as N, ({ tap }: N) => {
           const side: N = select(tap.lessThan(TAPS), float(1), float(-1)).toVar(), i: N = float(tap.mod(TAPS)).add(start).div(TAPS).toVar();
@@ -96,17 +131,9 @@ export function nearLight(colour: TextureNode, depth: TextureNode, motion: Textu
             const far: N = view.distance(q).toVar(), to: N = (view.point(q, far) as N).sub(P).toVar(), length: N = to.length().max(1e-4).toVar();
             const near: N = smoothstep(reach.mul(0.55), reach.mul(1.15), length).oneMinus().toVar();
             If(near.greaterThan(0).and(far.lessThan(FAR)), () => {
-              // the part of the half-circle it covers, from its front to its back: the sine of the angle from the surface's normal
-              const part = (v: N): N => {
-                const cosV: N = dot(v, V).clamp(-1, 1).toVar(), sinV: N = cosV.mul(cosV).oneMinus().max(0).sqrt().mul(side).toVar();
-                const s: N = sinV.mul(cosN).sub(cosV.mul(sinN)), up: N = cosV.mul(cosN).add(sinV.mul(sinN));
-                return select(up.greaterThan(0), s, side).mul(0.5).add(0.5);
-              };
-              const front: N = part(to.div(length)).toVar(), back: N = part(normalize(to.sub(V.mul(thick)))).toVar();
-              const end: N = mix(front, back, near).toVar();
-              const from: N = uint(min(front, end).mul(32).add(round).min(32)).toVar(), until: N = uint(max(front, end).mul(32).add(round).min(32)).toVar();
-              If(until.greaterThan(from), () => {
-                const bits: N = uint(0xffffffff).shiftRight(uint(32).sub(until.sub(from))).shiftLeft(from).toVar();
+              // (from its front to its back)
+              const front: N = part(to.div(length), side).toVar(), back: N = part(normalize(to.sub(V.mul(thick))), side).toVar();
+              bitsOf(front, mix(front, back, near), (bits) => {
                 const more: N = bits.bitAnd(taken.bitNot()).toVar();
                 taken.assign(taken.bitOr(bits));
                 If(more.notEqual(uint(0)), () => {
@@ -120,8 +147,36 @@ export function nearLight(colour: TextureNode, depth: TextureNode, motion: Textu
         open.addAssign(float(uint(32).sub((countOneBits(taken) as N))).mul(weight));
         weights.addAssign(weight);
       });
+      const hidden: N = float(0).toVar();
+      If(lamplit.mul(NEAR.cast).greaterThan(0).and(d.lessThan(60)), () => {
+        const { way, part, weight } = lineAt(turn.add(round.mul(0.2)).mul(Math.PI));
+        const span: N = min(NEAR.shops, size.y.mul(SHOP_SPAN).div(metre)).mul(metre).toVar();
+        const before: N = uint(0).toVar(), seen: N = uint(0).toVar(), given: N = float(0).toVar();
+        Loop({ start: 0, end: SHOP_TAPS * 2, type: 'int', name: 'tap' } as N, ({ tap }: N) => {
+          const side: N = select(tap.lessThan(SHOP_TAPS), float(1), float(-1)).toVar(), i: N = float(tap.mod(SHOP_TAPS)).add(start).div(SHOP_TAPS).toVar();
+          const q: N = middle(at.add(way.mul(side).mul(i.mul(i).mul(span).add(1.5).mul(texel)))).toVar();
+          If(q.greaterThan(0).all().and(q.lessThan(1).all()), () => {
+            const far: N = view.distance(q).toVar();
+            If(far.lessThan(FAR), () => {
+              const to: N = (view.point(q, far) as N).sub(P).toVar(), length: N = to.length().max(1e-4).toVar();
+              bitsOf(part(to.div(length), side), part(normalize(to.sub(V.mul(thick))), side), (bits) => {
+                const y: N = luminance(scene.load(ivec2(q.mul(size))).rgb).toVar(), own: N = smoothstep(NEAR.bright.x, NEAR.bright.y, y).toVar();
+                If(own.greaterThan(0), () => {
+                  const gives: N = own.mul(y.min(NEAR.brightest)).mul(smoothstep(NEAR.shops.mul(0.6), NEAR.shops, length).oneMinus());
+                  const more: N = bits.bitAnd(seen.bitNot()).toVar();
+                  given.addAssign(gives.mul(float(countOneBits(more) as N)));
+                  hidden.addAssign(gives.mul(float(countOneBits(more.bitAnd(before)) as N)));
+                  seen.assign(seen.bitOr(bits));
+                }).Else(() => before.assign(before.bitOr(bits)));
+              });
+            });
+          });
+        });
+        // (of all the light there is: the shops' and, `else`, what comes from elsewhere)
+        hidden.assign(hidden.div(given.add(NEAR.else.mul(32))).mul(weight.min(1)).mul(NEAR.cast).mul(smoothstep(35, 60, d).oneMinus()));
+      });
       const share: N = smoothstep(FAR * 0.6, FAR, d).oneMinus();
-      out.assign(vec4(light.div(weights.mul(32)).mul(share), mix(1, open.div(weights.mul(32)), share)));
+      out.assign(vec4(light.div(weights.mul(32)).mul(share), mix(1, open.div(weights.mul(32)).sub(hidden), share)));
     });
     return out;
   })();
@@ -144,7 +199,7 @@ export function nearLight(colour: TextureNode, depth: TextureNode, motion: Textu
     });
     const it: N = sum.div(weights).toVar();
     const y: N = luminance(c.rgb).max(1e-4).toVar(), lit: N = max(smoothstep(NEAR.above.mul(0.5), NEAR.above.mul(2), y), marked(c.a)).toVar();
-    const left: N = mix(it.a.max(1e-3).pow(NEAR.strength), 1, lit);
+    const left: N = mix(it.a.max(0.12).pow(NEAR.strength), 1, lit);
     const own: N = mix(vec3(1), c.rgb.div(y).min(2.5), TINT).mul(ALBEDO);
     return vec4(c.rgb.max(0).mul(left).add(own.mul(it.rgb).mul(NEAR.bounce).mul(lit.oneMinus())), c.a);
   })() as Node<'vec4'>;

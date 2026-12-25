@@ -469,7 +469,9 @@ export class RenderHost {
     lit = vec4(lit.rgb.mul(metered), lit.a);
     if (o.bloom) {
       // (where the camera opens for a street in the shade by day the lamps, whose light is the night's, keep the halo they had)
-      const halo = own(sized(bloom(vec4(bloomed.rgb.mul(metered.min(1.15)), 1), BLOOM.strength, BLOOM.radius, BLOOM.threshold), () => this.plan.limit));
+      // (and of a lit window's light what is held back for the picture glows no more either: it laid a white veil over whoever stood before it)
+      const bare = vec4(bloomed.rgb.mul(metered), 1), glows = lens && o.extraFx ? this.meter.held(bare, metered) : bare;
+      const halo = own(sized(bloom(vec4(glows.rgb.mul(float(1.15).div(metered).min(1)), 1), BLOOM.strength, BLOOM.radius, BLOOM.threshold), () => this.plan.limit));
       halo.smoothWidth = BLOOM.smooth;
       halo.highPassFn = overThreshold as unknown as typeof halo.highPassFn;
       lit = lit.add(halo);
