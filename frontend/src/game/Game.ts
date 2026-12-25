@@ -100,7 +100,7 @@ import { specForLivery, trainCars } from './vehicle/trains';
 import { City, openCity, orOff, type CityFiles } from './city/City';
 import type { RoamNet } from './net/RoamNet';
 import { openWay } from './roam/houseSight';
-import { showroom } from './roam/showroom';
+import { roadUnder, showroom } from './roam/showroom';
 import { RoamDrive, type RoamStage } from './roam/RoamDrive';
 import { RoamMemory, type Spot } from './roam/roamHud';
 import { RoamTown } from './roam/RoamTown';
@@ -1454,7 +1454,7 @@ export class Game {
     const stand = this.city && this.cityStand(this.city, spec);
     // (the road's own height, as `placeInCity` takes it: the town's `terrain` answers whoever looks, and from over a railway
     // bridge that is the rails)
-    const p = stand ? new THREE.Vector3(stand.x, this.city!.physics.heightAt(stand.x, stand.z) ?? this.terrain.heightAt(stand.x, stand.z), stand.z) : this.track.pointAt(s, lateral);
+    const p = stand ? new THREE.Vector3(stand.x, this.cityRoad(stand), stand.z) : this.track.pointAt(s, lateral);
     const heading = stand ? stand.heading : this.track.headingAt(s);
     visual.root.position.copy(p);
     // the view per kind of vehicle (a train stands straight along the road, its cars trailing behind the root, and is
@@ -1512,7 +1512,21 @@ export class Game {
   /** In the town a vehicle is shown where the player's stood last, else at the start: `showroom`. */
   private cityStand(city: City, spec: CarSpec) {
     const s = this.track.startS, at = this.roamMemory.at ?? { x: this.track.pointAt(s, 0, _v).x, z: _v.z, heading: this.track.headingAt(s) };
-    return showroom(RoamTown.of(city.files), city.physics, at, spec.size.width) ?? at;
+    return showroom(RoamTown.of(city.files), city.physics, (x, z, margin) => (city.life.crossings?.at(x, z, margin) ?? -1) >= 0, at, spec.size.width) ?? at;
+  }
+
+  /** how high the road is where a vehicle is put down in the town */
+  private cityRoad(at: Spot) {
+    return roadUnder(this.city!.physics, at) ?? this.terrain.heightAt(at.x, at.z);
+  }
+
+  /**
+   * The ground round what the garage shows, for its camera (`y`: the height that stands at). The town's `terrain` answers
+   * from where the eye was last: for whoever changed the vehicle up on the expressway that stayed the deck, metres over the
+   * street the vehicle stands on, and hid it.
+   */
+  private garageGround(x: number, z: number, y = this.garageFocus.y) {
+    return this.city?.physics.surface(x, z, y + 3) ?? this.terrain.heightAt(x, z);
   }
 
   /** The houses' walls round a place, all at once (else they come a tile a frame), and known to the rays. */
@@ -1589,14 +1603,14 @@ export class Game {
           // the sight line from the camera (1.7 m up at 8.6 m) to the car body (0.6 m); the ground clamp in
           // garageCamera() may lift the camera spot itself a little, but not onto a bank
           const sight = d >= 8.6 ? p.y + (this.garageLift - 0.4) * k : p.y + (0.6 + (this.garageLift - 0.6) * (d / 8.6)) * k;
-          if (this.terrain.heightAt(p.x + Math.sin(a) * d * k, p.z + Math.cos(a) * d * k) > sight) return false;
+          if (this.garageGround(p.x + Math.sin(a) * d * k, p.z + Math.cos(a) * d * k, p.y) > sight) return false;
         }
         if (far <= 1) continue;
         // further out: the spot itself as garageCamera() takes it (its bank rule), and the sight line from there
         const dist = 8.6 * k * far, y = p.y + this.garageLift * k * far;
-        if (this.terrain.heightAt(p.x + Math.sin(a) * dist, p.z + Math.cos(a) * dist) + 1.4 > y + 0.12 * dist) return false;
+        if (this.garageGround(p.x + Math.sin(a) * dist, p.z + Math.cos(a) * dist, p.y) + 1.4 > y + 0.12 * dist) return false;
         for (const f of [0.35, 0.55, 0.75, 0.9]) {
-          if (this.terrain.heightAt(p.x + Math.sin(a) * dist * f, p.z + Math.cos(a) * dist * f) > p.y + 0.6 * k + (y - p.y - 0.6 * k) * f) return false;
+          if (this.garageGround(p.x + Math.sin(a) * dist * f, p.z + Math.cos(a) * dist * f, p.y) > p.y + 0.6 * k + (y - p.y - 0.6 * k) * f) return false;
         }
       }
       // a line-up is long: the camera has to see its two ends as well (half a metre above the road there)
@@ -1606,7 +1620,7 @@ export class Game {
           const cx = p.x + Math.sin(a) * 8.6 * k, cz = p.z + Math.cos(a) * 8.6 * k, cy = p.y + this.garageLift * k;
           for (let i = 1; i < 12; i++) {
             const f = i / 12;
-            if (this.terrain.heightAt(cx + (t.x - cx) * f, cz + (t.z - cz) * f) > cy + (t.y + 0.5 - cy) * f) return false;
+            if (this.garageGround(cx + (t.x - cx) * f, cz + (t.z - cz) * f, p.y) > cy + (t.y + 0.5 - cy) * f) return false;
           }
         }
       }
@@ -1909,8 +1923,8 @@ export class Game {
 
   /** The player's vehicle put down in the town, standing (a start, R, a grid, a station): the others put it there too. */
   private placeInCity({ x, z, heading, y }: Spot) {
-    const r = this.player!, { physics } = this.city!, ground = y === undefined ? physics.heightAt(x, z) : physics.surface(x, z, y + 0.5);
-    r.sim.reset(_v.set(x, ground ?? this.terrain.heightAt(x, z), z), heading, 0);
+    const r = this.player!;
+    r.sim.reset(_v.set(x, this.cityRoad({ x, z, heading, y }), z), heading, 0);
     // (what is drawn goes there now, not with the next frame: a train's cars are laid out behind the place its cab stands
     // at, and the traffic makes room where it stands)
     r.visual.root.position.copy(r.sim.position);
@@ -3530,10 +3544,10 @@ export class Game {
       if (ok) {
         const ex = eye.x, ey = eye.y, ez = eye.z, dx = car.x - ex, dy = target - ey, dz = car.z - ez;
         if (
-          this.terrain.heightAt(ex + dx * 0.35, ez + dz * 0.35) > ey + dy * 0.35 ||
-          this.terrain.heightAt(ex + dx * 0.55, ez + dz * 0.55) > ey + dy * 0.55 ||
-          this.terrain.heightAt(ex + dx * 0.75, ez + dz * 0.75) > ey + dy * 0.75 ||
-          this.terrain.heightAt(ex + dx * 0.9, ez + dz * 0.9) > ey + dy * 0.9
+          this.garageGround(ex + dx * 0.35, ez + dz * 0.35) > ey + dy * 0.35 ||
+          this.garageGround(ex + dx * 0.55, ez + dz * 0.55) > ey + dy * 0.55 ||
+          this.garageGround(ex + dx * 0.75, ez + dz * 0.75) > ey + dy * 0.75 ||
+          this.garageGround(ex + dx * 0.9, ez + dz * 0.9) > ey + dy * 0.9
         ) ok = false;
       }
       _clearPass1[i] = ok ? 1 : 0;
@@ -3577,10 +3591,10 @@ export class Game {
     for (;;) {
       const dist = 8.6 * k * zoom;
       out.set(car.x + Math.sin(a) * dist, car.y + this.garageLift * k * zoom, car.z + Math.cos(a) * dist);
-      if (zoom <= 1 || this.terrain.heightAt(out.x, out.z) + 1.4 <= out.y + 0.12 * dist) break;
+      if (zoom <= 1 || this.garageGround(out.x, out.z) + 1.4 <= out.y + 0.12 * dist) break;
       zoom = Math.max(1, zoom - 0.1);
     }
-    out.y = Math.max(out.y, this.terrain.heightAt(out.x, out.z) + 1.4);
+    out.y = Math.max(out.y, this.garageGround(out.x, out.z) + 1.4);
     return zoom;
   }
 
@@ -3660,7 +3674,7 @@ export class Game {
       // stepping back further than the standard spot (the car select) must not carry the camera up a bank, from
       // where it would look down on the roof (the ground clamp below may lift it a little, some 7° more of a
       // downward look): it stays as much nearer as it has to
-      if (zoom <= 1 || this.terrain.heightAt(_v.x, _v.z) + 1.4 <= _v.y + 0.12 * dist) break;
+      if (zoom <= 1 || this.garageGround(_v.x, _v.z) + 1.4 <= _v.y + 0.12 * dist) break;
       zoom = Math.max(1, zoom - 0.1);
     }
     // no tree between the camera and what it shows, wherever it swings or is dragged: a clearing as wide as the
@@ -3672,9 +3686,9 @@ export class Game {
       if (open < 1) _v.lerpVectors(over, _v, open);
     }
     // steep cuttings (ridge courses) would swallow the camera: keep it, and its glide in, above ground
-    _v.y = Math.max(_v.y, this.terrain.heightAt(_v.x, _v.z) + 1.4);
+    _v.y = Math.max(_v.y, this.garageGround(_v.x, _v.z) + 1.4);
     cam.position.lerp(_v, cut ? 1 : 1 - Math.exp(-dt * (o ? 14 : 3)));
-    cam.position.y = Math.max(cam.position.y, this.terrain.heightAt(cam.position.x, cam.position.z) + 1.2);
+    cam.position.y = Math.max(cam.position.y, this.garageGround(cam.position.x, cam.position.z) + 1.2);
     // where the bank rule stepped the camera in, a wider view gives the vehicle back the size the framing asked for
     // (the two vehicle screens, whose framing is fitted; its side and part of the swing are chosen so that the bank
     // seldom has to: `fitGarage`)

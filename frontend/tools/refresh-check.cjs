@@ -4,6 +4,8 @@
 // read of the scene must lie in `renderGroup`. To be run after a change of that file, of a value set per object
 // (`onObjectUpdate`, `perObject`, `plainValue`), of what the fog or a light brings into every shader, and on every
 // three.js update.
+// Three times: as it is, with QUALITY=high, and with QUERY='?webgl=1' QUALITY=high. At ultra on WebGPU every object is asked
+// for its motion vectors, so three.js leaves next to nothing alone by itself there, and that part of the check looks at nothing.
 //   URL=http://127.0.0.1:4173/ [PLACES=garage,oboro-downhill,shinjuku] [TOD=night,rain,dawn] [SECONDS=4] [QUERY='?webgl=1']
 //     [CAR=r34] [QUALITY=ultra] [WHO=1] node tools/refresh-check.cjs
 // PLACES: `garage` (several vehicles and paints), a course's id (a rival battle under power), `shinjuku` (the free mode).
@@ -96,7 +98,7 @@ async function main() {
   await page.waitForFunction(() => window.__game && window.__game.phase === 'attract', null, { timeout: 240000 });
   console.log('backend:', await page.evaluate(() => (window.__game.renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2')), ' at work:', await page.evaluate(() => !!window.__game.renderer.ownRefresh?.on));
   await page.evaluate(install);
-  let bad = 0;
+  let bad = 0, alone = 0;
   const read = async (label) => {
     const c = await page.evaluate(() => {
       const c = window.__refresh, copy = { ...c };
@@ -108,6 +110,7 @@ async function main() {
     for (const [k, n] of missed.slice(0, 12)) console.log(`   MISSED ${n}× ${k}`);
     if (WHO) for (const [k, n] of Object.entries(c.who).sort((a, b) => b[1] - a[1]).slice(0, 40)) console.log(`   ${per(n)} ${k}`);
     bad += missed.length;
+    alone += c.theirs;
   };
   const wait = (ms) => page.waitForTimeout(ms);
   for (const place of PLACES) {
@@ -142,6 +145,7 @@ async function main() {
   await browser.close();
   console.log(`\n${bad ? `${bad} kinds of values were missed` : 'nothing was missed'}; ${errors.length} errors on the page`);
   for (const e of errors.slice(0, 5)) console.log('  ', e);
+  if (alone < 500) console.log(`(three.js left only ${alone} objects alone by itself: whether those keep the haze is not proved by this run; QUALITY=high does that)`);
   process.exitCode = bad || errors.length ? 1 : 0;
 }
 

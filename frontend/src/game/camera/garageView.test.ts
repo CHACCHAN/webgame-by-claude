@@ -1,3 +1,4 @@
+import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Game } from '../Game';
@@ -88,5 +89,25 @@ describe('automatic garage views', () => {
     game['garageCamera'](0);
     expect(camera.position).toEqual(initial);
     expect(game['garageOrbit']).toEqual(orbit);
+  });
+
+  it('in the town comes down from the deck the player stood on to the street the vehicle is shown on', async () => {
+    await RAPIER.init();
+    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 }), { game, camera } = garage(), deck = (x: number, from: number) => Math.abs(x) < 9 && from >= 12;
+    // (the town's `terrain` answers from where the eye was last, `City.heightAt`)
+    Object.assign(game, {
+      physics: { world }, terrain: { heightAt: (x: number) => (deck(x, camera.position.y + 1.5) ? 12 : 0) },
+      city: { physics: { surface: (x: number, _z: number, from: number) => (deck(x, from) ? 12 : 0) } },
+      garageCar: { spec: CAR_SPECS.r34, root: new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.3, 4.6)) }, garageScale: 1, garageFocus: new THREE.Vector3(),
+      garageFraming: { right: 0, up: 0, zoom: 1 },
+    });
+    for (const drag of [false, true]) {
+      camera.position.set(0, 14, -5);
+      if (drag) game.orbitGarage(40, 0);
+      for (let i = 0; i < 240; i++) game['garageCamera'](1 / 60);
+      expect(camera.position.y).toBeLessThan(5);
+      expect(camera.position.y).toBeGreaterThan(1);
+    }
+    world.free();
   });
 });

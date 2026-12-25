@@ -21,6 +21,7 @@ import { RoamPeers } from './RoamPeers';
 import { drivable, RoamTown, type Berth } from './RoamTown';
 import { emptyHud, type RoamHud, type RoamMemory, type RoamRow, type RoamTag, type Spot } from './roamHud';
 import { RouteLine } from './route';
+import { roadUnder } from './showroom';
 import type { Goal, Offer, Sprint } from './sprint';
 import { ROOM, wrap } from './StreetNet';
 import { kindOf, nextTurn, turnsOf, type Turn } from './turns';
@@ -288,9 +289,8 @@ export class RoamDrive {
   private bare(at: Spot) {
     return this.ground(at) === null;
   }
-  private ground({ x, z, y }: Spot) {
-    const { physics } = this.stage.city;
-    return y === undefined ? physics.heightAt(x, z) : physics.surface(x, z, y + 0.5);
+  private ground(at: Spot) {
+    return roadUnder(this.stage.city.physics, at);
   }
 
   /**

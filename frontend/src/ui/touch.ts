@@ -6,9 +6,13 @@ export function isTouchDevice() {
   return !!window.matchMedia?.('(pointer: coarse)').matches;
 }
 
+/** somebody has touched the screen since the page was opened: what comes up later knows it from its first picture on */
+let touched = false;
+if (typeof window !== 'undefined') window.addEventListener?.('touchstart', () => (touched = true), { once: true, passive: true, capture: true });
+
 /** Touch layout on: from the start on touch devices, or from the first touch (a laptop's touch screen). */
 export function useTouch() {
-  const [touch, setTouch] = useState(isTouchDevice);
+  const [touch, setTouch] = useState(() => touched || isTouchDevice());
   useEffect(() => {
     if (touch) return;
     const on = () => setTouch(true);

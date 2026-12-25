@@ -409,7 +409,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   `game.roamClock`): engine modules never import the store. `RoamScreen` / `RoamHud` mount instruments, maps and touch
   buttons themselves; per-frame figures go to the DOM from RoamHud's loop. Keys: `RoamScreen.act`; the pad's cross up is
   the camera's. A newcomer is built in steps (`RoamPeers` → `warmUp` → compile): an arrival must not cost a frame.
-  Another vehicle starts in the garage's stand (`cityStand`), only the same one where it was left. An untouched
+  Another vehicle starts in the garage's stand (`cityStand` → `roam/showroom.ts`: an open place along the street, no deck, cut or crossing by it; the garage's
+  camera asks `garageGround`, never `terrain.heightAt`, which answers from where the eye was last), only the same one where it was left. An untouched
   vehicle stays where it is (`pedals.ts`, `VehicleSim.stayPut`). Whom the game puts somewhere, or sends somewhere, it does
   on a street from which one gets everywhere (`StreetNet.joined`); the town ends 150 m over the ward's border (`Ward.open`),
   and who is over it, in water or under the land is brought back (`RoamDrive.border`). `Game.worldless`: a town or course that did not come

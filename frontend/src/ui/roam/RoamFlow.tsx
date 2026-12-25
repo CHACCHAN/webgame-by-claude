@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api, loadPlayer } from '../../api/client';
 import { ROAD, SHEET, TILE, PER } from '../../game/city/format';
 import type { City } from '../../game/city/City';
@@ -219,7 +219,8 @@ export function RoamCarScreen() {
 
 /** the vehicle stands beside the screen's panel, whole at every turn of the camera (`right` > 0: on the left of the picture) */
 function useFraming(right: number, zoom: number) {
-  useEffect(() => {
+  // (a layout effect, as the vehicle select's: the screen that comes sets its own framing only after this one's is given back)
+  useLayoutEffect(() => {
     const game = gameHolder.game;
     if (!game) return;
     const before = game.garageFraming;
