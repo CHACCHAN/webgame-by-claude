@@ -7,6 +7,7 @@ import { AREA } from './area';
 import { despeckle, tidy } from './arcs';
 import { CHUO, PIT, RANK, UNDERPASS, pitStrip, samples, type Edge, type Junction, type Rail } from './network';
 import { Pit } from './pit';
+import { pitMouths } from './under';
 import { asked, away, cutsOf, place, type Side, type Walk } from './walks';
 import { isClosed, readOsm, type OsmArea } from './osm';
 import type { RawBuilding, Ring } from './plateau';
@@ -215,7 +216,7 @@ log(`${(bridged / 4).toFixed(0)} m² of bridges`);
 
   // the open pit before the station's west exit (pit.ts): what lies down there and is not the loop's road is a yard, so
   // that the pit has walls
-  const pit = Pit.find(net.edges, profiles.y, { data: dem, ...m });
+  const pit = Pit.find(net.edges, profiles.y, { data: dem, ...m }, pitMouths(net.edges, profiles.ramps, profiles.y));
   if (pit) {
     pit.write();
     const roads = net.edges.filter((e) => PIT.has(e.way) && e.level === 0);

@@ -47,6 +47,10 @@ describe("the station's pit (tools/city/pit.ts)", () => {
     for (let x = -40; x < 0; x += 0.5) for (let z = -14; z < -6; z += 0.5) if (Math.abs(x + 22 - MOUTH) > 0.6) expect(p.on(x + 0.1, z + 0.1)).toBe(x < -22 + MOUTH ? 0 : 1);
     expect(p.on(-26, 0)).toBe(1);
   });
+  it('has its wall straight across the end of a tunnel\'s roof, a little before it, for the whole width of the opening', () => {
+    const l = Math.hypot(1, 0.3), t = { x: -24, z: -10, dx: 1 / l, dz: 0.3 / l, half: 4.3 }, p = Pit.find(edges, y, { ...m, data }, [t])!;
+    for (let a = -3.5; a < 3; a += 0.5) for (let b = -5; b <= 5; b += 0.5) if (Math.abs(a - 0.4) > 0.36) expect(p.on(t.x + t.dx * a - t.dz * b, t.z + t.dz * a + t.dx * b)).toBe(a < 0.4 ? 0 : 1);
+  });
   it("keeps a yard beside the loop's road and leaves the street above its strip and what lies behind the tunnel's mouth", () => {
     cells((x, z, on) => {
       if (Math.abs(z + 29) < 4.9) expect(on).toBe(0);

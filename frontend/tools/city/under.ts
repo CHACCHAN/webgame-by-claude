@@ -2,7 +2,7 @@
 // heights, cut into what lies in the open and what is covered, and the openings they need in the ground.
 import { AREA } from './area';
 import { UNDERPASS, pitOf, samples, type Edge } from './network';
-import { MOUTH } from './pit';
+import { MOUTH, type PitMouth } from './pit';
 
 /** every `UNDER_STEP` metres along an underpass */
 export const UNDER_STEP = 2;
@@ -147,8 +147,20 @@ export function underpasses(edges: Edge[], ramps: number[], y: number[][], latti
   return out;
 }
 
+/** The ends of the roofs that come out at the bottom of the station's pit, and the way out of them: there its wall stands (`Pit.find`). */
+export function pitMouths(edges: Edge[], ramps: number[], y: number[][]): PitMouth[] {
+  const nodes = (pitOf(edges, y)?.streets ?? []).flatMap(({ line }) => [line.slice(0, 2), line.slice(-2)]);
+  // (where they lie does not depend on the ground over them)
+  return underpasses(edges, ramps, y, () => 1e3, () => true).flatMap(({ pts, half, roof }) => [roof[0][0], roof.at(-1)![1]].flatMap((k, end) => {
+    const x = pts[3 * k], z = pts[3 * k + 1], a = 3 * Math.max(0, k - 1), b = Math.min(pts.length - 3, 3 * k + 3), o = (end ? 1 : -1) / (Math.hypot(pts[b] - pts[a], pts[b + 1] - pts[a + 1]) || 1);
+    return nodes.some((n) => Math.hypot(n[0] - x, n[1] - z) < MOUTH + UNDER_STEP) ? [{ x, z, dx: (pts[b] - pts[a]) * o, dz: (pts[b + 1] - pts[a + 1]) * o, half: half + WALLS }] : [];
+  }));
+}
+
+/** the walls beside an open ramp (m) */
+const WALLS = 0.45;
 /** The openings in the ground: strips (rings) as wide as the ramp and its walls. */
-export function openings(u: Underpass, wall = 0.45) {
+export function openings(u: Underpass, wall = WALLS) {
   const out: number[][] = [], w = u.half + wall;
   const strip = (a: number, b: number) => {
     if (b <= a) return;

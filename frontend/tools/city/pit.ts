@@ -22,6 +22,14 @@ const LINING = 1;
  * runs over that place, and with the wall there the corner of the opening lay in its lane
  */
 export const MOUTH = 2;
+/** the end of a tunnel's roof there and the way out of it, half the width between its walls (`pitMouths` in under.ts) */
+export interface PitMouth { x: number; z: number; dx: number; dz: number; half: number }
+/**
+ * Over such an end the pit's wall runs straight across, to this far beside the tunnel's walls (m), and stands a little in
+ * front of it: the opening there reaches into the ground above for its whole width. Where the wall ran askew over it,
+ * slivers of the floor lay behind the opening, and shards of ground hung between the two.
+ */
+const BESIDE = 1.6, LAP = 0.4;
 /** a pier or a nook smaller than this is the model's, not the pit's (m²) */
 const CRUMB = 12;
 /** how far around a place is asked which side of the walls it is on, to draw them straight (cells) */
@@ -41,7 +49,7 @@ export class Pit {
    * What of the ground round the loop is the pit's floor: its road and a yard beside it, and from there on as far as the
    * model lies under the middle of the walls; never the strip of a street above. `y`: the profiles (cm).
    */
-  static find(edges: Edge[], y: number[][], model: Model): Pit | null {
+  static find(edges: Edge[], y: number[][], model: Model, tunnels: PitMouth[] = []): Pit | null {
     const pit = pitOf(edges, y);
     if (!pit) return null;
     const i0 = Math.floor((pit.box[0] - AREA.x0) / CELL), j0 = Math.floor((pit.box[1] - AREA.z0) / CELL), w = Math.ceil((pit.box[2] - AREA.x0) / CELL) - i0, h = Math.ceil((pit.box[3] - AREA.z0) / CELL) - j0;
@@ -72,6 +80,10 @@ export class Pit {
     for (const e of edges) if (e.level < 0 && RANK[e.cls] >= 3 && within(e)) lay(e, pitStrip(e) + LINING, 2, false, [ends.has(e.a) ? -MOUTH : 0, ends.has(e.b) ? -MOUTH : 0]);
     for (const e of edges) if (!e.level && e.cls !== 'walk' && !mine.has(e.id) && within(e)) lay(e, (e.fwd + e.back) * 1.75 + 1.5, 2, false, [0, 0]);
     for (const e of pit.streets) lay(e, pitStrip(e) + YARD, 1, false, mouths(e));
+    for (const t of tunnels) for (let n = 0; n < sure.length; n++) {
+      const [x, z] = place(n), along = (x - t.x) * t.dx + (z - t.z) * t.dz, aside = Math.abs((x - t.x) * t.dz - (z - t.z) * t.dx);
+      if (aside <= t.half + BESIDE && along > -4 && along < LAP + 3) sure[n] = along < LAP ? 2 : 1;
+    }
     const low = new Uint8Array(w * h), front: number[] = [];
     for (let n = 0; n < low.length; n++) if (sure[n] === 1) (low[n] = 1), front.push(n);
     const free = (n: number) => sure[n] !== 2 && bilinear(model, ...place(n)) < pit.y + PIT_WALL;
