@@ -22,9 +22,9 @@ import { WALLS } from './render/weatheredConcrete';
 import { HILLSIDE } from './render/terrainMaterial';
 import { LITTER } from './render/litter';
 import { BLOOM, LENS } from './render/lens';
-import { METER } from './render/meter';
+import { HELD, METER } from './render/meter';
 import { NEAR } from './render/nearLight';
-import { SKY_PHOTO, loadSkyPhoto } from './render/skyPhoto';
+import { SKY_PHOTO, loadSkyPhotos } from './render/skyPhoto';
 import { TONE } from './render/tone';
 import { occlusionStrength } from './render/ambientOcclusion';
 import { COVER_SETS, loadedSpecies, vegetationFiles } from './render/vegetationPlanting';
@@ -380,12 +380,14 @@ export class Game {
   readonly bloom = BLOOM;
   /** how the scene's light becomes the picture's (`tone.ts`), live for a probe */
   readonly tone = TONE;
-  /** the photographed sky of the dawn (`skyPhoto.ts`), live for a probe */
+  /** the photographed sky of the dawn and the night (`skyPhoto.ts`), live for a probe */
   readonly skyPhoto = SKY_PHOTO;
   /** what things take from and give to the light of those beside them (`nearLight.ts`), live for a probe */
   readonly near = NEAR;
   /** the camera's light meter (`meter.ts`), live for a probe */
   readonly meter = METER;
+  /** how much of what is bright is held back where it stands (`meter.ts`), live for a probe */
+  readonly held = HELD;
   /** the title's and the replay's motion blur (`render/motionBlur.ts` `MOTION`: shutter, longest streak, hold): live, for a probe */
   readonly motionBlur = MOTION;
   /** the garage's, the title's and the replay's lens (`render/depthOfField.ts` `FOCUS`: f-numbers, widest blur) and what it does now: live, for a probe */
@@ -697,7 +699,7 @@ export class Game {
     const { surfaceDetail = 0, photoTextures, vegetation } = this.quality;
     const track = new Track(course.design);
     // (waited for before the sky is made)
-    void loadSkyPhoto(courseId, surfaceDetail);
+    void loadSkyPhotos(courseId, surfaceDetail);
     if (course.style === 'city') {
       const city = openCity(CITY_BASE, surfaceDetail < 2, off);
       return { track, city, terrain: Promise.resolve(null), assets: Promise.all([title, loadSurfaceTextures(course, Math.max(1, surfaceDetail), photoTextures), RELEASED.citytrees && loadStreetTrees(vegetation), RELEASED.citythings && surfaceDetail && loadThings()]), apron: null };
@@ -953,7 +955,7 @@ export class Game {
     else await this.buildCourse(course, ahead);
     await this.yieldFrame(0.75, '夜景を灯しています');
     off?.throwIfAborted();
-    this.env = buildEnvironment(this.terrain, this.lights, this.quality.surfaceDetail ?? 0, this.shading, this.scenery.lamps.filter((l) => l.lakefront), await loadSkyPhoto(courseId, this.quality.surfaceDetail ?? 0));
+    this.env = buildEnvironment(this.terrain, this.lights, this.quality.surfaceDetail ?? 0, this.shading, this.scenery.lamps.filter((l) => l.lakefront), await loadSkyPhotos(courseId, this.quality.surfaceDetail ?? 0));
     off?.throwIfAborted();
     this.leftEnv = undefined;
     this.shading = null;

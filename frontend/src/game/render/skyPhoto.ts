@@ -1,16 +1,18 @@
 import * as THREE from 'three';
-import { asin, atan, dot, float, fwidth, length, log2, max, normalize, pow, renderGroup, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { asin, atan, dot, float, fwidth, length, log2, max, normalize, pow, renderGroup, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { CourseId } from '../track/courses';
 import { asset } from '../../files';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /**
- * The dawn's sky at quality high and ultra: a photograph of one (Poly Haven, CC0; `tools/sky-photo.py` brings it into the form
- * read here, docs/ASSETS.md has the sources), turned so that its sun stands where the course's does. Until 12-25 the clouds were
- * marched through a noise in 32 steps a pixel: they never looked like clouds, and cost more than a texture. The game goes
- * on drawing what must hold together with the rest of the picture: the sun's disc and its glare, the haze at the horizon
- * (into which the far land fades), and the whole sky by night and in rain.
+ * The sky of the dawn and of the night at quality high and ultra: a photograph of one (Poly Haven, CC0; `tools/sky-photo.py`
+ * brings it into the form read here, docs/ASSETS.md has the sources), turned so that its sun stands where the course's sun or
+ * moon does. (Moonlight is sunlight, and the air and the clouds scatter it alike: a moonlit sky is a day's, four hundred thousand
+ * times as dark.) Until 12-25 the clouds were made of noise: they never looked like clouds, and cost more than a texture. The game
+ * goes on drawing what must hold together with the rest of the picture: the sun's or moon's disc and its glare, the stars where
+ * the sky is clear, the towns' light on the clouds and in the air, the haze at the horizon (into which the far land fades), and the
+ * whole sky in rain.
  */
 interface SkyPicture {
   file: string;
@@ -23,6 +25,8 @@ export const PICTURES = {
   cumulus: { file: '/textures/sky/cumulus.webp', sun: 7.9, gain: [0.64, 0.62, 0.66] },
   fleece: { file: '/textures/sky/fleece.webp', sun: 16.7, gain: [0.58, 0.56, 0.64] },
   cirrus: { file: '/textures/sky/cirrus.webp', sun: 5.8, gain: [0.46, 0.455, 0.49] },
+  // (the night's: a day's sky, by the light the drawn one had, bluer as the preset's moon is)
+  moonlit: { file: '/textures/sky/moonlit.webp', sun: 37.8, gain: [0.0125, 0.0185, 0.031] },
 } satisfies Record<string, SkyPicture>;
 type Picture = keyof typeof PICTURES;
 /** which of them stands over a course (the others: `cumulus`) */
@@ -39,10 +43,19 @@ export interface SkyPhoto extends SkyPicture {
 }
 const known = new Map<Picture, Promise<SkyPhoto | null>>();
 
-/** The picture for a course; null where it does not come (the drawn clouds stay). */
-export function loadSkyPhoto(course: CourseId, detail: number): Promise<SkyPhoto | null> {
-  if (detail < 2 || typeof createImageBitmap !== 'function') return Promise.resolve(null);
-  const which = OVER[course] ?? 'cumulus';
+export interface SkyPhotos {
+  dawn: SkyPhoto | null;
+  night: SkyPhoto | null;
+}
+
+/** The pictures for a course; null where one does not come (the drawn clouds stay). */
+export async function loadSkyPhotos(course: CourseId, detail: number): Promise<SkyPhotos> {
+  if (detail < 2 || typeof createImageBitmap !== 'function') return { dawn: null, night: null };
+  const [dawn, night] = await Promise.all([one(OVER[course] ?? 'cumulus'), one('moonlit')]);
+  return { dawn, night };
+}
+
+function one(which: Picture): Promise<SkyPhoto | null> {
   let it = known.get(which);
   if (!it) known.set(which, (it = fetchPhoto(PICTURES[which])));
   return it.then((p) => (p ?? known.delete(which), p));
@@ -67,13 +80,13 @@ async function fetchPhoto(p: SkyPicture): Promise<SkyPhoto | null> {
 const nothing = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
 nothing.needsUpdate = true;
 const picture = texture(nothing) as N;
-const shown: N = (uniform(0) as N).setGroup(renderGroup), bend: N = (uniform(1) as N).setGroup(renderGroup), gain: N = (uniform(new THREE.Vector3(1, 1, 1)) as N).setGroup(renderGroup);
+const shown: N = (uniform(0) as N).setGroup(renderGroup), most: N = (uniform(1 / 160) as N).setGroup(renderGroup), bend: N = (uniform(1) as N).setGroup(renderGroup), gain: N = (uniform(new THREE.Vector3(1, 1, 1)) as N).setGroup(renderGroup);
 
 /** live, for a probe (`game.skyPhoto`): 0 the drawn clouds, 1 the photograph (once there is one); its light */
 export const SKY_PHOTO = { shown, gain };
 
-/** `photo` over the course from now on (null: the drawn clouds), its sun at the height of `key` */
-export function showSkyPhoto(photo: SkyPhoto | null, key: THREE.Vector3) {
+/** `photo` over the course from now on (null: the drawn clouds), its sun at the height of `key`, by day or as a night's (`sun` false) */
+export function showSkyPhoto(photo: SkyPhoto | null, key: THREE.Vector3, sun: boolean) {
   shown.value = photo ? 1 : 0;
   if (!photo) return;
   const last = picture.value as THREE.Texture;
@@ -84,9 +97,14 @@ export function showSkyPhoto(photo: SkyPhoto | null, key: THREE.Vector3) {
   }
   bend.value = bendTo(photo.sun, key.y);
   gain.value.set(...photo.gain);
+  // (the glare round the picture's sun is wider than the moon: by night it stays under the moon's own disc)
+  most.value = sun ? 1 / 160 : 1 / 6;
 }
 
-/** whether there is one over the course (a number 0 … 1), and its light in the direction `d`, `key` towards the sun */
+/**
+ * whether there is one over the course (a number 0 … 1), and in the direction `d` its light and how much cloud there is (0 the
+ * clear sky … 1; `w`), `key` towards the sun
+ */
 export const photographed = shown;
 export function photoLight(d: N, key: N): N {
   const flat: N = normalize(vec2(key.x, key.z).add(vec2(1e-5, 0))).toVar();
@@ -95,5 +113,6 @@ export function photoLight(d: N, key: N): N {
   const v: N = pow(asin(max(d.y, 1e-4).min(1)).div(Math.PI / 2), bend).clamp(0.5 / 1024, 1);
   const lod: N = max(log2(max(length(fwidth(d)).mul(WIDTH / (2 * Math.PI)), 1e-3)), 0);
   const t: N = pow(picture.sample(vec2(round.div(2 * Math.PI).add(0.5), float(1).sub(v))).level(lod).rgb, vec3(2.2)).toVar();
-  return t.div(t.oneMinus().max(1 / 160)).mul(gain);
+  // (a cloud is white, the sky beside it blue)
+  return vec4(t.div(t.oneMinus().max(most)).mul(gain), smoothstep(0.42, 0.85, t.r.div(t.b.max(1e-3))));
 }
