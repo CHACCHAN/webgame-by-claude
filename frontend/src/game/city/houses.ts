@@ -3,7 +3,7 @@
 // by the facade's shader (`facade.ts`). What stands out from a wall or on a roof (balconies, parapets, plant, roofs of
 // houses) is built here, near the player only. DOM-free, runs in the city's workers.
 import { USE, type Building, type Wall } from './format';
-import { cladOf, plainClad, sideOf, type Clad } from './cladding';
+import { cladOf, coverOf, plainClad, sideOf, type Clad } from './cladding';
 import { FRONT, HAS, SHEETING, SKIN } from './fronts';
 import type { Heights } from './ground';
 import { Dice, Floats, Fours, Ints, STUFF, Solids, area2, ears, hash, linear, paint, small, type Buffers, type Paint, type V3 } from './mesh';
@@ -14,7 +14,7 @@ import type { Spots } from './things/spots';
 export class Walls {
   readonly pos = new Floats(1 << 14);
   private readonly nor = new Fours(Int8Array, 1 << 14);
-  /** u, v (m), the wall's length and height */
+  /** u, v (m), the wall's length and its height there (its top may slope) */
   readonly wall = new Floats(1 << 14);
   /** front, seed (0 … 4095), bays and cladding, storeys and what else the wall is like (`packed`) */
   readonly face = new Floats(1 << 14);
@@ -28,11 +28,11 @@ export class Walls {
   add(ax: number, az: number, bx: number, bz: number, y0: number, y1a: number, y1b: number, zero: number, u0: number, L: number, f: Face) {
     const l = Math.hypot(bx - ax, bz - az);
     if (l < 0.05 || (y1a <= y0 && y1b <= y0)) return;
-    const nx = (bz - az) / l, nz = -(bx - ax) / l, o = this.count, H = Math.max(y1a, y1b) - zero;
+    const nx = (bz - az) / l, nz = -(bx - ax) / l, o = this.count, Ha = y1a - zero, Hb = y1b - zero;
     // (seen from outside b is on the left: u runs from b to a)
     const ub = u0, ua = u0 + l, [bays, storeys] = packed(f);
     this.pos.push3(bx, y0, bz), this.pos.push3(ax, y0, az), this.pos.push3(ax, y1a, az), this.pos.push3(bx, y1b, bz);
-    this.wall.push4(ub, y0 - zero, L, H), this.wall.push4(ua, y0 - zero, L, H), this.wall.push4(ua, y1a - zero, L, H), this.wall.push4(ub, y1b - zero, L, H);
+    this.wall.push4(ub, y0 - zero, L, Hb), this.wall.push4(ua, y0 - zero, L, Ha), this.wall.push4(ua, Ha, L, Ha), this.wall.push4(ub, Hb, L, Hb);
     for (let i = 0; i < 4; i++) {
       this.nor.push(Math.round(127 * nx), 0, Math.round(127 * nz), 0);
       this.face.push4(f.front, f.seed, bays, storeys);
@@ -110,8 +110,6 @@ const pack565 = (hex: string) => {
   const v = parseInt(hex.slice(1), 16);
   return ((v >> 19) << 11) | (((v >> 10) & 63) << 5) | ((v >> 3) & 31);
 };
-
-const ROOFS = ['#3c4046', '#4b4a4c', '#5a4a42', '#39424d', '#6a5a50', '#474c44', '#2f3338'];
 
 export interface Look {
   front: number;
@@ -202,7 +200,7 @@ function faceOf(l: Look, w: Wall, L: number, b: Building, corners = 0): Face {
     const r = hash(seed, 9), skin = b.build === 0 ? (l.storeys <= 3 && r < 0.4 ? SKIN.sheets : SKIN.mortar) : r < 0.42 ? SKIN.panels : r < 0.74 ? SKIN.sprayed : r < 0.86 ? SKIN.cast : SKIN.mortar;
     has |= skin * HAS.skin, (clad = sideOf(skin, l.clad, seed));
   }
-  return { front, seed, bays: Math.max(1, Math.round(L / l.bay)), storeys: l.storeys, ground: l.ground, storey: l.storey, has, ...cladded(clad), gap: w.gap, age: l.age, corners };
+  return { front, seed, bays: Math.max(1, Math.round(L / (front === FRONT.blank ? Math.min(3, l.bay) : l.bay))), storeys: l.storeys, ground: l.ground, storey: l.storey, has, ...cladded(clad), gap: w.gap, age: l.age, corners };
 }
 const cladded = (c: Clad) => ({ clad: c.clad, under: c.under, tone: c.tone, colour: pack565(c.colour) });
 /** a wall that is as the building's front after all */
@@ -333,7 +331,8 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
     const j = (i + 1) % m;
     edges.set(key(r.ring[2 * j], r.ring[2 * j + 1]) + ':' + key(r.ring[2 * i], r.ring[2 * i + 1]), Math.min(heightAt(r, i), heightAt(r, j)));
   }
-  const top = paint(ROOFS[Math.floor(hash(l.seed, 3) * ROOFS.length)], STUFF.membrane, 1.6), flat = paint('#8b8d8c', STUFF.membrane, 0.9);
+  // (a sloping piece of a house is covered as houses are, a bigger building's with sheets)
+  const top = paint(...(l.front === FRONT.siding || l.front === FRONT.mortar || hash(l.seed, 4) < 0.3 ? coverOf(hash(l.seed, 3), hash(l.seed, 5)) : ([COATS[Math.floor(hash(l.seed, 3) * COATS.length)], STUFF.seam] as [string, number]))), flat = paint(COATS[Math.floor(hash(l.seed, 6) * COATS.length)], STUFF.membrane, 0.95);
   for (const r of b.roofs) {
     const m = r.ring.length / 2, Q = r.ring.map((v) => v / 100), y = Array.from({ length: m }, (_, i) => heightAt(r, i));
     const level = r.y.length === 1, wide = Math.abs(area2(Q)) / 2;
@@ -379,8 +378,10 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
   }
 }
 
+/** a flat roof's coat: urethane in greys and greens, sheets, cement */
+const COATS = ['#8f918f', '#a3a49f', '#7d8780', '#96948c', '#74797a', '#87928b', '#b1b0aa'];
 function flatRoof(s: Solids, P: number[], top: number, parapet: number, l: Look, near: boolean, A: number, d: Dice) {
-  const t = ears(P), n = P.length / 2, o = s.count, c = paint(d.pick(['#8f918f', '#a3a49f', '#7d8580', '#96948c']), STUFF.membrane);
+  const t = ears(P), n = P.length / 2, o = s.count, c = paint(d.pick(COATS), STUFF.membrane);
   for (let i = 0; i < n; i++) s.vertex(P[2 * i], top, P[2 * i + 1], 0, 1, 0, c);
   for (let q = 0; q < t.length; q += 3) s.index.push3(o + t[q], o + t[q + 2], o + t[q + 1]);
   if (!near) return;
@@ -473,7 +474,7 @@ function gable({ solids: s, walls }: HouseOut, b: Box, zero: number, top: number
   let { w, d: depth, dx, dz } = b;
   if (w < depth) [w, depth, dx, dz] = [depth, w, -dz, dx];
   const e = near ? 0.45 : 0.4, W = w / 2 + e, D = depth / 2 + e, slope = d.range(0.36, 0.52), rise = D * slope, y = top - 0.12, hip = d.chance(0.4) && w > depth * 1.15;
-  const c = paint(d.pick(ROOFS), d.chance(0.55) ? STUFF.roofTile : STUFF.metal, 1.5), under = paint('#c9c4b8', STUFF.paint);
+  const c = paint(...coverOf(d.next(), d.next())), under = paint('#c9c4b8', STUFF.paint);
   const p = (u: number, v: number, q: number): [number, number, number] => [b.x + dx * u - dz * v, q, b.z + dz * u + dx * v];
   const R = hip ? Math.max(0.3, W - D) : W, ridge = y + rise;
   // the two long slopes (v < 0 lies on the left of the direction)

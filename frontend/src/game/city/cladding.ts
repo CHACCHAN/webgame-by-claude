@@ -4,7 +4,7 @@
 // a window (`homes.ts`, `relief/`) have to agree on. DOM-free.
 import { USE } from './format';
 import { FRONT, HAS, SKIN } from './fronts';
-import { hash } from './mesh';
+import { STUFF, hash } from './mesh';
 
 /** kinds of cladding (rows of `CLADS`; at most 32) */
 export const CLAD = {
@@ -76,16 +76,16 @@ export const SURFACES = ['mosaic', 'longs', 'spray', 'stucco', 'rib', 'brick', '
 /** the colours each is made in (as one sees it: the photograph's tone is laid over that) */
 const COLOURS: Record<number, readonly string[]> = {
   [CLAD.paint]: ['#c9c5bb', '#b8b4aa', '#d6d2c7', '#a8a59d', '#c4b8a3'],
-  [CLAD.mosaic]: ['#d3d1c9', '#d8d6ce', '#cdc3ae', '#bcab90', '#c7b79c', '#a9a9a4', '#8f9190', '#94745b', '#7a5a47', '#5c483d', '#bfa28e', '#d0cabb', '#48494a', '#8d978c'],
-  [CLAD.lap]: ['#dcd8cd', '#e2dfd6', '#cfc5b2', '#c6b9a2', '#a8a59e', '#8d8c89', '#5d5650', '#d9cfbd', '#6b5b4e', '#48505a', '#ded6c4'],
+  [CLAD.mosaic]: ['#d3d1c9', '#d8d6ce', '#cdc3ae', '#bcab90', '#c7b79c', '#a9a9a4', '#8f9190', '#94745b', '#7a5a47', '#5c483d', '#bfa28e', '#d0cabb', '#48494a', '#8d978c', '#dedfdb', '#d9d5ca', '#e2e0d9'],
+  [CLAD.lap]: ['#dcd8cd', '#e2dfd6', '#cfc5b2', '#c6b9a2', '#a8a59e', '#8d8c89', '#5d5650', '#d9cfbd', '#6b5b4e', '#48505a', '#ded6c4', '#e4e2da', '#dddfdc', '#d6d2c6'],
   [CLAD.cast]: ['#a19f98', '#96938c', '#aba8a0'],
   [CLAD.panel]: ['#b9bcbc', '#a2a6a7', '#cfd0cc', '#8b8f91', '#777c7f', '#c5beb0', '#5a5e61', '#d8d8d3'],
   [CLAD.curtain]: ['#4d5a62', '#59646a', '#434d52'],
   [CLAD.longs]: ['#7f5c4c', '#8f735e', '#66504a', '#a28c74', '#5f5048', '#80746a', '#ae9f8a', '#704b40', '#beb2a0'],
-  [CLAD.spray]: ['#ddd8cb', '#d3cab9', '#e0ddd4', '#cabda6', '#d6cabb', '#c0baad', '#cdc4b6', '#d2c1b4', '#d6ccb1', '#b2aea6', '#e3e0d8'],
-  [CLAD.alc]: ['#d6d2c7', '#cbc6b9', '#dedbd2', '#bdb8ac', '#c9c0ae', '#b0ada6'],
-  [CLAD.coat]: ['#d2cabb', '#c4baa8', '#dcd6ca', '#b9ae9b', '#cdb9a6', '#aaa396', '#d8c9b4'],
-  [CLAD.stucco]: ['#ddd8cb', '#d0c5b0', '#c6ac97', '#cbbfa8', '#e0dcd2', '#b8ab97'],
+  [CLAD.spray]: ['#ddd8cb', '#d3cab9', '#e0ddd4', '#cabda6', '#d6cabb', '#c0baad', '#cdc4b6', '#d2c1b4', '#d6ccb1', '#b2aea6', '#e3e0d8', '#e4e1d8', '#dedcd5', '#e6e2d6', '#dfe0dc'],
+  [CLAD.alc]: ['#d6d2c7', '#cbc6b9', '#dedbd2', '#bdb8ac', '#c9c0ae', '#b0ada6', '#dfddd5'],
+  [CLAD.coat]: ['#d2cabb', '#c4baa8', '#dcd6ca', '#b9ae9b', '#cdb9a6', '#aaa396', '#d8c9b4', '#dfdcd3', '#d9d9d4', '#e2dfd6', '#d0cec7'],
+  [CLAD.stucco]: ['#ddd8cb', '#d0c5b0', '#c6ac97', '#cbbfa8', '#e0dcd2', '#b8ab97', '#e4e1d8', '#dfddd6'],
   [CLAD.brick]: ['#805a4b', '#704b3f', '#a18770', '#bdae98', '#84786c', '#624a42', '#8d6655'],
   [CLAD.border]: ['#787871', '#616462', '#aaa08f', '#8d735e', '#c6c0b1', '#4b4846', '#d0ccc1', '#6a5144'],
   [CLAD.rib]: ['#a7abac', '#4b3f38', '#2f3133', '#c3bba9', '#5b6a62', '#8b8f91', '#d3d1ca'],
@@ -179,4 +179,18 @@ export function opening(kind: number, seed: number, col: number, row: number, bw
   if (width < 0.35 || y1 < 1) return null;
   const mid = bw / 2 + (hash(cell, row, 13) - 0.5) * (bw - 0.3 - width);
   return { u0: mid - width / 2, u1: mid + width / 2, y0: Math.max(0.1, y1 - tall), y1 };
+}
+
+// ---- the roofs of homes
+
+/** a home's roof, a quarter of them each (colour as it was new and clean; `STUFF`) */
+export const COVERS: readonly (readonly [stuff: number, share: number, colours: readonly string[]])[] = [
+  [STUFF.slate, 48, ['#66625c', '#56575b', '#6b564c', '#57615a', '#77736b', '#494b50', '#6d5a50']],
+  [STUFF.roofTile, 27, ['#6c7074', '#777b7e', '#5f6367', '#6c7074', '#35506b', '#6b5040', '#565a5e']],
+  [STUFF.seam, 25, ['#4a5861', '#7f878b', '#6b4a3d', '#48685f', '#3d4145', '#9a9fa1', '#58798c', '#74523f']],
+];
+export function coverOf(r: number, tone: number): [string, number] {
+  let left = r * COVERS.reduce((s, [, n]) => s + n, 0);
+  const [stuff, , colours] = COVERS.find(([, n]) => (left -= n) < 0) ?? COVERS[0];
+  return [colours[Math.min(colours.length - 1, Math.floor(tone * colours.length))], stuff];
 }
