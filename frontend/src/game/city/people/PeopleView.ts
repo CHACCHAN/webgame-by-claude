@@ -595,14 +595,16 @@ export class PeopleView {
   private readonly trash: { dispose(): void }[] = [];
   private readonly triangles: number[];
   private readonly reach: number;
+  private readonly ends: number[];
   /** how many it has drawn */
   frame = 0;
   private rain = 0;
 
-  /** `reach`: × the distances of the levels */
-  constructor(files: PeopleFiles, { shadows, reach = 1 }: { shadows: boolean; reach?: number }) {
+  /** `reach`: × the distances of the levels, `near`: × that of the finest once more (it has five times the triangles of the next) */
+  constructor(files: PeopleFiles, { shadows, reach = 1, near = 1 }: { shadows: boolean; reach?: number; near?: number }) {
     this.group.name = 'people';
     this.reach = reach;
+    this.ends = REACH.map((m, k) => m * (k ? 1 : near));
     const { figures } = files;
     this.looks = Array.from({ length: LOOKS }, (_, i) => makeLook(i));
     this.all = repertoire(figures);
@@ -631,7 +633,7 @@ export class PeopleView {
 
   /** A frame: `now` = the clock everybody shares. */
   update(people: readonly Person[], now: number, dt: number, camera: THREE.Camera | undefined) {
-    const { levels, casters, under, umbrellas, foils, count, reach, rain, planes } = this, prev = this.frame++, farthest = (REACH[3] + OVER[3]) * reach;
+    const { levels, casters, under, umbrellas, foils, count, reach, ends, rain, planes } = this, prev = this.frame++, farthest = (REACH[3] + OVER[3]) * reach;
     if (camera) {
       _frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
       _frustum.planes.forEach(({ normal: n, constant }, k) => planes.set([n.x, n.y, n.z, constant], 4 * k));
@@ -659,7 +661,7 @@ export class PeopleView {
       // ---- which levels: at a boundary both, each with its share of the pixels
       let hi = 1;
       for (let k = 0; k < LEVELS && hi > 0; k++) {
-        const lo = Math.min(1, Math.max(0, (far - REACH[k] + OVER[k]) / (2 * OVER[k])));
+        const lo = Math.min(1, Math.max(0, (far - ends[k] + OVER[k]) / (2 * OVER[k])));
         if (lo < hi) {
           (r[7] = lo * p.there), (r[23] = hi * p.there);
           let to = k;
