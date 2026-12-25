@@ -256,7 +256,7 @@ export function nearWall(look: WallLook) {
     dirt.addAssign(nook.mul(0.35));
     dirt.addAssign(smoothstep(0.42, 0.85, wider.z).mul(0.2));
     const stain: N = clamp(dirt.mul(old).mul(wears.x), 0, 0.9).toVar();
-    albedo.mulAssign(mix(vec3(1, 1, 1), vec3(0.3, 0.275, 0.24), stain).mul(wider.z.sub(0.5).mul(0.1).mul(wears.x).add(1)));
+    albedo.mulAssign(mix(vec3(1, 1, 1), vec3(0.285, 0.28, 0.26), stain).mul(wider.z.sub(0.5).mul(0.1).mul(wears.x).add(1)));
     dull.assign(mix(dull, 0.92, stain.mul(0.75)));
     // green on the side the sun never reaches and between houses, from the foot up; paint gone pale on the south side
     const shady: N = smoothstep(-0.1, -0.7, nor.z).mul(0.7).add(yes(gap.lessThan(uint(3))).mul(0.6)).toVar();

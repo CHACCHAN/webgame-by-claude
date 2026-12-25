@@ -87,12 +87,12 @@ const COLOURS: Record<number, readonly string[]> = {
   [CLAD.coat]: ['#d2cabb', '#c4baa8', '#dcd6ca', '#b9ae9b', '#cdb9a6', '#aaa396', '#d8c9b4', '#dfdcd3', '#d9d9d4', '#e2dfd6', '#d0cec7'],
   [CLAD.stucco]: ['#ddd8cb', '#d0c5b0', '#c6ac97', '#cbbfa8', '#e0dcd2', '#b8ab97', '#e4e1d8', '#dfddd6'],
   [CLAD.brick]: ['#805a4b', '#704b3f', '#a18770', '#bdae98', '#84786c', '#624a42', '#8d6655'],
-  [CLAD.border]: ['#787871', '#616462', '#aaa08f', '#8d735e', '#c6c0b1', '#4b4846', '#d0ccc1', '#6a5144'],
+  [CLAD.border]: ['#787871', '#616462', '#aaa08f', '#8d735e', '#c6c0b1', '#4b4846', '#d0ccc1', '#6a5144', '#d9d6cc', '#bcb6a8'],
   [CLAD.rib]: ['#a7abac', '#4b3f38', '#2f3133', '#c3bba9', '#5b6a62', '#8b8f91', '#d3d1ca'],
   [CLAD.wave]: ['#7f8d92', '#8f8a80', '#7d8a7d', '#6f625a', '#9aa0a0'],
   [CLAD.wood]: ['#4a3d34', '#5a4636', '#3a332e', '#6d5a49'],
-  [CLAD.granite]: ['#8f8b88', '#6f6c6b', '#a9a39c', '#4a4949', '#a08a80', '#b9b4ac'],
-  [CLAD.slab]: ['#a9a59b', '#c5c0b4', '#8d8a84', '#d2cec4', '#77736d'],
+  [CLAD.granite]: ['#8f8b88', '#6f6c6b', '#a9a39c', '#4a4949', '#a08a80', '#b9b4ac', '#c3beb6'],
+  [CLAD.slab]: ['#a9a59b', '#c5c0b4', '#8d8a84', '#d2cec4', '#77736d', '#dad7ce'],
 };
 /** … and in what a ground floor of its own is made in under other walls (`FACE.under`): 16 of them, the shader's too */
 export const UNDER = ['#805a4b', '#624a42', '#7b756d', '#988874', '#5b534c', '#b3a999', '#7b5a4c', '#4d4a47', '#8f8b88', '#6f6c6b', '#4a4949', '#a9a39c', '#a19f98', '#b9ad98', '#787871', '#3f3a36'] as const;
@@ -111,8 +111,8 @@ type Odds = readonly (readonly [number, number])[];
 const ODDS: Record<number, Odds> = {
   [FRONT.curtain]: [[CLAD.curtain, 1]],
   [FRONT.ribbon]: [[CLAD.panel, 40], [CLAD.mosaic, 22], [CLAD.border, 10], [CLAD.slab, 12], [CLAD.granite, 16]],
-  [FRONT.office]: [[CLAD.mosaic, 30], [CLAD.border, 16], [CLAD.longs, 14], [CLAD.granite, 12], [CLAD.slab, 10], [CLAD.coat, 12], [CLAD.brick, 6]],
-  [FRONT.flats]: [[CLAD.mosaic, 48], [CLAD.longs, 15], [CLAD.border, 8], [CLAD.coat, 18], [CLAD.brick, 7], [CLAD.stucco, 4]],
+  [FRONT.office]: [[CLAD.mosaic, 36], [CLAD.border, 14], [CLAD.longs, 9], [CLAD.granite, 10], [CLAD.slab, 12], [CLAD.coat, 15], [CLAD.brick, 4]],
+  [FRONT.flats]: [[CLAD.mosaic, 50], [CLAD.longs, 12], [CLAD.border, 8], [CLAD.coat, 21], [CLAD.brick, 5], [CLAD.stucco, 4]],
   [FRONT.small]: [[CLAD.mosaic, 30], [CLAD.spray, 18], [CLAD.coat, 18], [CLAD.brick, 9], [CLAD.stucco, 10], [CLAD.alc, 8], [CLAD.longs, 7]],
   [FRONT.mixed]: [[CLAD.mosaic, 34], [CLAD.coat, 18], [CLAD.alc, 10], [CLAD.border, 11], [CLAD.longs, 9], [CLAD.stucco, 6], [CLAD.slab, 5], [CLAD.brick, 4], [CLAD.cast, 3]],
   [FRONT.siding]: [[CLAD.lap, 46], [CLAD.spray, 24], [CLAD.stucco, 10], [CLAD.rib, 8], [CLAD.brick, 6], [CLAD.alc, 6]],
