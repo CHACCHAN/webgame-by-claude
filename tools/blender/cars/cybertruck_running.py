@@ -1,5 +1,5 @@
 """
-The remodelled Cybertruck's wheels (a flat black casting: seven lobes round the hub, each split into a fork), the all-terrain tyres
+The Cybertruck's wheels (a flat black casting: seven lobes round the hub, each split into a fork), the all-terrain tyres
 with their shoulder blocks and the angular pattern on the sidewall, brakes, the angular wheel houses, the flat battery floor.
 Read off the photographs (docs/ASSETS.md).
 """
@@ -16,6 +16,7 @@ import hayate_kit as HK
 import panelkit as pk
 import skinkit as K
 import surfkit as sk
+import wheelhouse
 from panelkit import unit
 
 R_OUT, WHEEL_Y = S.R_TYRE, 0.4234
@@ -191,7 +192,7 @@ def wheels(soup, L):
 def houses(soup, L):
     """black, angular like the flares: a wall that runs in from the flare, a flat back"""
     for arch, back in ((P.ARCH_F, 0.4900), (P.ARCH_R, 0.5600)):
-        line = [tuple(p) for p in arch]
+        first, line = len(soup.items), [tuple(p) for p in arch]
         for j, k in ((0, 1), (-1, -2)):                                     # both legs down to the floor's height
             (z0, y0), (z1, y1) = line[j], line[k]
             if y0 > 0.28:
@@ -201,6 +202,7 @@ def houses(soup, L):
         c = (0.7, 0.45, 1.8175 if arch is P.ARCH_F else -1.8175)
         soup.add('c_liner', K.into(pk.loft(np.array([row(a, S.SW - 0.120), row(b, S.SW - 0.140), row(b, back + 0.05), row(P.inside(line, 0.0900), back)]), False, deg=20), c), both=True, group='under')
         soup.add('c_liner', fk.facing(pk.polygon(row(P.inside(line, 0.0900), back)), (1, 0, 0)), both=True, group='under')
+        wheelhouse.mark(soup, first, c)
 
 
 def floor(soup, L):

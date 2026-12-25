@@ -1,4 +1,4 @@
-"""Small parts the remodelled bikes share (game frame, numpy; the cars' kit does the geometry)."""
+"""Small parts the bikes share (game frame, numpy; the cars' kit does the geometry)."""
 import math
 
 import numpy as np

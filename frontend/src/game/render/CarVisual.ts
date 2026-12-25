@@ -267,17 +267,7 @@ export class CarVisual implements ShadeBody, MotionBody {
         const brake = measureBox(pivot, pivot, { skip: o => o === spin });
         const rim = measureBox(spin, spin, { skip: o => (o as THREE.Mesh).isMesh && !o.name.endsWith('_rim') });
         if (!brake || !rim) return [];
-        // The S15's rear liner shows below its brake through the spokes. Its front arch lip
-        // crosses the tyre at full lock. The SU7's rear well comes up to the disc from behind.
-        if (this.spec.id === 's15' && i >= 2) {
-          brake.center.y -= 0.1;
-          brake.half.y += 0.1;
-          brake.half.x += 0.04;
-          brake.half.z += 0.03;
-        }
-        const back = this.spec.id === 'su7' && i >= 2 ? 0 : -0.38 * tyre.halfWidth;
-        const halfWidth = this.spec.id === 's15' && i < 2 ? 0.88 * tyre.halfWidth : tyre.halfWidth;
-        return [{ pivot, spin, brake, back, halfWidth, radius: rim.half.y }];
+        return [{ pivot, spin, brake, back: -0.38 * tyre.halfWidth, halfWidth: tyre.halfWidth, radius: rim.half.y }];
       });
     }
     if (boxes.length) this.motionBoxes = boxes;

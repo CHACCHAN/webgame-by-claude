@@ -105,14 +105,14 @@ export class City {
   readonly lamps: CityLamps;
   readonly signals: SignalLamps;
   readonly light: CityLight;
-  /** null while they are not open to players (`release.ts` `citytrees`) */
+  /** null without the release switch `citytrees` */
   readonly trees: CityTrees | null;
-  /** null at quality low, and while they are not open to players (`release.ts` `citythings`) */
+  /** null at quality low, and without the release switch `citythings` */
   readonly things: Things | null;
   readonly visions: Visions;
   /** the traffic */
   readonly life: TownLife;
-  /** who walks there; null while they are not open to players (`release.ts` `citypeople`) */
+  /** who walks there; null without the release switch `citypeople` */
   readonly people: People | null;
   private readonly materials: THREE.Material[];
   private readonly ahead = new THREE.Vector3();

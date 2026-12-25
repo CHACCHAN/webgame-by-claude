@@ -1,5 +1,5 @@
-// What drives in the town's traffic. Until the owner has seen the sheets of the taxi, the vans, the truck and the bus
-// (`docs/visuals/city/fleet-<id>.jpg`; release switch `cityfleet`) it is the game's own cars, the everyday ones first.
+// What drives in the town's traffic: the town's own taxi, vans, hatchback, truck and bus (sheets:
+// `docs/visuals/city/fleet-<id>.jpg`); without the release switch `cityfleet` the game's own cars, the everyday ones first.
 //
 // The list is part of the clockwork (`timetable.ts`): everybody must have the same one, or the cars differ.
 import { RELEASED } from '../../release';
