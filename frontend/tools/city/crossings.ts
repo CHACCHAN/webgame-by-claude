@@ -62,7 +62,7 @@ export interface Hold {
   /** before a level crossing: everybody halts there, without the writing and the sign */
   rail: boolean;
 }
-/** where a street crosses the railway's tracks on the ground: its gate for the traffic that runs `dir` */
+/** where a street crosses the railway's tracks on the ground: the gate one comes to who goes `dir`, also where only people may */
 export interface Gate {
   st: Strand;
   S: number;
@@ -578,8 +578,10 @@ export function crossings(c: City, courses: (Course | null)[], js: Streets, net:
       while (k + 1 < list.length && list[k + 1] - list[k] < 18) k++;
       for (const dir of [1, -1] as const) {
         const S = dir > 0 ? list[i] - 3.4 : list[k] + 3.4;
-        if (!inside(st, S) || !runs(st, nearest(st, S), dir)) continue;
+        if (!inside(st, S)) continue;
+        // (a one-way street is shut on its far side too, without a line there: people come from both)
         gates.push({ st, S, dir });
+        if (!runs(st, nearest(st, S), dir)) continue;
         const h = halt(st, S - dir * 2, dir, 'stop', 0, 0, -1, null);
         if (h) h.rail = true;
       }
