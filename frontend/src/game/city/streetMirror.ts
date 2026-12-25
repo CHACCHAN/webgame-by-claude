@@ -1,6 +1,8 @@
 import type * as THREE from 'three';
 import { TempNode, type NodeBuilder } from 'three/webgpu';
-import { clamp, context, float, floor, fract, max, mix, pmremTexture, roughness, smoothstep, step, vec3, vec4 } from 'three/tsl';
+import { Fn, If, clamp, context, float, floor, fract, max, mix, pmremTexture, positionWorld, roughness, smoothstep, step, vec3, vec4 } from 'three/tsl';
+import { paneImage } from '../render/paneMirror';
+import { probing } from '../render/reflectionProbe';
 import { FACADE, rnd } from './facadeKit';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -94,7 +96,20 @@ export class StreetSurroundings extends TempNode {
     if (!env) return this.image ? this.mirror.xyz : vec3(0);
     let node = skies.get(env);
     if (!node) skies.set(env, (node = pmremTexture(env)));
-    return this.image ? node.mul(float(1).sub(this.mirror.w)).add(this.mirror.xyz) : node;
+    if (!this.image) return node;
+    const thrown: N = node.mul(float(1).sub(this.mirror.w)).add(this.mirror.xyz);
+    const ctx = builder.context as unknown as { getUV?: (n: unknown, b: NodeBuilder) => N };
+    if (!probing() || !ctx.getUV) return thrown;
+    // (near the shown car what really stands there, `paneMirror.ts`)
+    const way: N = ctx.getUV(this, builder);
+    return Fn(() => {
+      const light: N = vec3(thrown).toVar(), D: N = way.toVar(), P: N = positionWorld.toVar(), glass: N = this.mirror.w.toVar();
+      If(glass.greaterThan(0.02), () => {
+        const real: N = paneImage(P, D).toVar();
+        light.assign(mix(light, real.xyz, real.w));
+      });
+      return light;
+    })();
   }
 }
 const skies = new WeakMap<THREE.Texture, N>();

@@ -356,7 +356,7 @@ export class City {
     this.shining();
     F.key.value.copy(key);
     F.sun.value.copy(c).multiplyScalar(p.night ? 0 : p.keyIntensity);
-    const sun = this.day ? [c.r, c.g, c.b].map((v) => v * p.keyIntensity) : [0, 0, 0];
+    const sun = !p.night ? [c.r, c.g, c.b].map((v) => v * p.keyIntensity) : [0, 0, 0];
     // (what `shops.ts` says of a sign is what is drawn by night)
     void this.finer?.dress(this.lights.hemi, key, sun, { glass: F.shop.value, sign: F.sign.value / 2.2, rooms: F.lit.value, lamps: on }, turned);
     if (p.night) F.sky.value.setRGB(0, 0, 0);
