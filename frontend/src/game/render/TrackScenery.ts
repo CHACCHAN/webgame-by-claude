@@ -36,7 +36,7 @@ import { BLADE_FOREST, BLADE_LOOK, bladeGrass, sowVerge, type VergeStrip } from 
 import { buildAutobahnScenery } from './autobahnScenery';
 import { GROUND_BACK } from './beamPattern';
 import { plainPavement, receiveVehicleShade, type ShadeBody } from './vehicleShade';
-import type { MovingLamps } from './wetRoad';
+import type { ImageClear, MovingLamps } from './wetRoad';
 import { LensShapes, lensMaterial, METAL } from './structureMaterials';
 import { buildAirbaseScenery } from './airbaseScenery';
 import { buildTougeStructures, vendingSite } from './tougeStructures';
@@ -90,6 +90,8 @@ export interface SceneryResult {
   shadeBodies?: readonly ShadeBody[];
   /** lamps of the scenery's own vehicles (the autobahn's traffic), for their images in the wet road (`render/wetRoad.ts`) */
   movingLamps?: MovingLamps;
+  /** how much of a lamp's image in the wet road the houses and bridges leave (a town) */
+  imageClear?: ImageClear;
   /** `view`: the camera of the picture, when it is one that looks from `cameraPos` (the forest then draws what it sees) */
   update(time: number, cameraPos: THREE.Vector3, view?: THREE.Camera): void;
 }

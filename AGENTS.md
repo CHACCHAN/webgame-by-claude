@@ -365,6 +365,10 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   stands or drives asks `CityPhysics.surface(x, z, from)` (the highest surface not over `from`), never the land's height
   alone (`heightAt`: in a cut there is only a floor and no land). A river bed can lie below sea level: 0 is a height, never
   a sign for "nothing here". `PROP.subway` stands at the middle of a stair's mouth, its measures are `STAIRS` in `format.ts`.
+  Whether a lamp can be seen from a place in the town is `CitySight.clear` (`city/sight.ts`: walls and decks) times `trains.shade.clear`: whatever
+  lists lamps by distance alone shows those behind the houses (`filmEmitters`' `clear`, from `scenery.imageClear`).
+  A tile's culling sphere comes from its real corners (`CityStream.geometryOf`), never from the tile's size. A whole number carried in a
+  32-bit float is read as it is, never with + 0.5: from 2^23 on that makes the next number of it.
   What is worked out anew while driving is made beside what is shown, a little a frame, and changed over when it is
   whole (`CityLamps.update`; a frame of the town has 5 ms to spare at most).
   The street trees (`city/planting.ts` in the workers, `city/trees.ts` on the page; sheets in `docs/visuals/city-trees/`)

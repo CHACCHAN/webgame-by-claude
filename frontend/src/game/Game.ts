@@ -2373,7 +2373,7 @@ export class Game {
     const terrain = this.terrain;
     const course = this.phase !== 'garage';
     filmEmitters(view, wetness.value, this.lights.lamps.shown, this.lights.lamps.intensity, (x, z) => terrain.heightAt(x, z), this.drawnVehicles,
-      course ? this.scenery?.movingLamps : undefined, course ? this.exhaust.flames : undefined);
+      course ? this.scenery?.movingLamps : undefined, course ? this.exhaust.flames : undefined, course ? this.scenery?.imageClear : undefined);
   }
 
   /** The other players' vehicles in the picture: an online battle's, the free mode's. */

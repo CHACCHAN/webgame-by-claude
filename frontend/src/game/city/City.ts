@@ -20,6 +20,7 @@ import { decodeRoads, FORMAT, OTHER_FORMAT, type CityIndex, type Roads } from '.
 import { A_FRAME, CityLamps } from './lamps';
 import { WIRE } from './mesh';
 import { cityPictures, type CityPictures } from './pictures';
+import { CitySight, imageAt } from './sight';
 import { SignalLamps } from './SignalLamps';
 import { SHEEN, farGroundMaterial, groundMaterial, solidMaterial } from './surfaces';
 import { Things } from './things/Things';
@@ -151,8 +152,8 @@ export class City {
     this.lamps.reset();
     this.trees = planted ? new CityTrees(quality.vegetation, lights, quality.reach.near) : null;
     this.things = quality.things ? new Things(quality.things, { ...quality, lamps: lights.lamps }) : null;
-    this.stream.onNear = (t) => (this.physics.add(t), this.trees?.add(t), this.things?.add(t), this.lamps.changed(), this.roofed());
-    this.stream.onDrop = (t) => (this.physics.remove(t), this.trees?.remove(t), this.things?.remove(t), this.lamps.changed(), this.light.drop(t), this.roofed());
+    this.stream.onNear = (t) => (this.physics.add(t), this.sight.add(t), this.trees?.add(t), this.things?.add(t), this.lamps.changed(), this.roofed());
+    this.stream.onDrop = (t) => (this.physics.remove(t), this.sight.remove(t), this.trees?.remove(t), this.things?.remove(t), this.lamps.changed(), this.light.drop(t), this.roofed());
     this.stream.onShade = (t) => this.light.ground(t);
     this.stream.onFar = (name, x, z, things) => this.trees?.addFar(name, x, z, things);
     this.stream.onFarDrop = (name) => this.trees?.removeFar(name);
@@ -179,7 +180,7 @@ export class City {
     const plain = new THREE.MeshStandardMaterial();
     this.scenery = {
       group, lamps: this.lamps.list as SceneryResult['lamps'], roadMaterial: plain, terrainMaterial: plain, nightEmissive: [], covers: new Float32Array(0), roofs: [],
-      shadeBodies: this.life.near, movingLamps: this.life.movingLamps,
+      shadeBodies: this.life.near, movingLamps: this.life.movingLamps, imageClear: this.imageClear,
       update: (time, eye, camera) => this.update(time, eye, camera),
     };
   }
@@ -192,6 +193,38 @@ export class City {
     const y = this.stream.heightAt(x, z) ?? farHeight(this.files.far, x, z), eye = this.last.y + 1.5, floor = this.physics.floorUnder(x, z, eye);
     if (y <= eye) return floor !== null && floor > y ? floor : y;
     return floor ?? (this.under ? this.last.y - 2 : y);
+  }
+  private readonly sight = new CitySight();
+  /** the ground under the eye whose images are asked for, and where that eye is */
+  private readonly stood = new THREE.Vector3(NaN, 0, 0);
+  private floor = 0;
+  private aloft = false;
+  /**
+   * How much of a lamp's image in the wet road the town leaves: nothing where a house, a bridge or a train stands
+   * between the lamp and the place on the road its image lies on.
+   */
+  private readonly imageClear = (eye: THREE.Vector3, lamp: THREE.Vector3): number => {
+    // (a lamp of the street is looked for every few frames, not all in the same one: a metre or two of a drive)
+    let k = this.known.get(lamp);
+    if (k && k.x === lamp.x && k.z === lamp.z && this.frame < k.until) return k.seen;
+    if (!k) this.known.set(lamp, (k = { x: 0, z: 0, seen: 1, until: 0 }));
+    (k.x = lamp.x), (k.z = lamp.z), (k.until = this.frame + 3 + (this.turn++ & 3));
+    return (k.seen = this.sees(eye, lamp));
+  };
+  private readonly known = new WeakMap<THREE.Vector3, { x: number; z: number; seen: number; until: number }>();
+  private frame = 0;
+  private turn = 0;
+  private sees(eye: THREE.Vector3, lamp: THREE.Vector3): number {
+    if (!this.stood.equals(eye)) {
+      this.stood.copy(eye);
+      const land = this.physics.heightAt(eye.x, eye.z, eye.y), y = this.physics.surface(eye.x, eye.z, eye.y);
+      (this.floor = y ?? eye.y - 1.2), (this.aloft = y !== null && !(Math.abs((land ?? NaN) - y) < 1));
+    }
+    // (a lamp lower than the road under the eye: down the hill its own street shows it, from a bridge nothing does)
+    const at = imageAt(eye, lamp, this.floor);
+    if (!at && this.aloft) return 0;
+    const seen = this.sight.clear(at ?? eye, lamp);
+    return seen > 0 && this.life.trains ? seen * this.life.trains.shade.clear(at ?? eye, lamp) : seen;
   }
   /** the eye is in a cut or a tunnel; in a tunnel */
   private under = false;
@@ -261,6 +294,7 @@ export class City {
   /** Per frame. The tiles gather round a point ahead of the eye, the way it is going. */
   private update(time: number, eye: THREE.Vector3, camera?: THREE.Camera) {
     if (Number.isNaN(this.last.x)) this.last.copy(eye);
+    this.frame++;
     const ground = this.stream.heightAt(eye.x, eye.z);
     this.under = ground !== null && eye.y < ground - 1 && this.physics.floorUnder(eye.x, eye.z, eye.y) !== null;
     const inside = this.under && this.physics.indoors(eye.x, eye.z, eye.y);
