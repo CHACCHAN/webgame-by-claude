@@ -144,4 +144,15 @@ describe('what the driver’s hands do before, at and after the green light', ()
     expect(game.phase).toBe('countdown');
     expect(game.hud).toMatchObject({ wrongWay: false, progress: 0, rivalProgress: 0, ghostProgress: null, position: 1, gapMeters: 0 });
   });
+
+  it('a train that R puts some metres further on in the town stands straight there, not bent round the place it came from', async () => {
+    await start({ carId: 'e231' });
+    const { visual, sim } = game['player']!, at = new THREE.Vector3();
+    game.city = { physics: { heightAt: () => 5, surface: () => 5 } } as unknown as Game['city'];
+    for (const [x, z, heading] of [[0, 0, 0], [6, 4, 0.4]]) game['placeInCity']({ x, z, heading }), visual.syncFromSim(sim, 1, 1 / 60);
+    game.city = null;
+    const aside = visual.rig.train!.cars.map((car) => (car.updateWorldMatrix(true, false), at.setFromMatrixPosition(car.matrixWorld).sub(sim.position), Math.abs(at.x * Math.cos(0.4) - at.z * Math.sin(0.4))));
+    expect(aside).toHaveLength(3);
+    expect(Math.max(...aside)).toBeLessThan(0.05);
+  });
 });

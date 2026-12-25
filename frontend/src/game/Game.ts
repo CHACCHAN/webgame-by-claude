@@ -1893,6 +1893,9 @@ export class Game {
   private placeInCity({ x, z, heading, y }: Spot) {
     const r = this.player!, { physics } = this.city!, ground = y === undefined ? physics.heightAt(x, z) : physics.surface(x, z, y + 0.5);
     r.sim.reset(_v.set(x, ground ?? this.terrain.heightAt(x, z), z), heading, 0);
+    // (what is drawn goes there now, not with the next frame: a train's cars are laid out behind the place its cab stands at)
+    r.visual.root.position.copy(r.sim.position);
+    r.visual.root.quaternion.copy(r.sim.quaternion);
     r.visual.rig.train?.startOnTrack(this.track);
     r.visual.refresh();
     r.flippedTime = 0;
