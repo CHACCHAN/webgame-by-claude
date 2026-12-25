@@ -408,5 +408,7 @@ export class City {
     this.visions.dispose();
     for (const m of this.materials) m.dispose();
     this.signals.texture.dispose();
+    // (whatever still holds one of its parts, a kept shader or a list, no longer holds all the others through it)
+    this.scenery.group.clear();
   }
 }

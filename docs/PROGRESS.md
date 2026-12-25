@@ -4654,3 +4654,6 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
   **本物の nginx では試していない**（この環境に nginx はない）。
 - 本番イメージの前半（`.dockerignore` を通したファイルだけでの型検査とビルド）を手元で再現して、通ることを見た。`frontend/public` は 269 → 326 MB。
 - 画面の点検（スイッチなしと、5 つ全部入りの両方のビルド）: `gpu-errors.cjs` 0 件、`refresh-check.cjs` 見逃し 0、`shader-branches.cjs` 0（246 本と 291 本）。
+- **街に出入りするたびに残るもの**を測った（スイッチ 5 つ全部入り、6 回出入り）: GPU の形・画像・合計メモリは毎回同じ値に戻る。ページの側は、
+  小物の描画（`ThingsView`）が街一式の配列を約 11 MB ずつ残していた（three.js が共有の数値を読み取り関数ごと持ち続けるため）。直して、
+  配列の残りは 2 回で 0.26 MB（どれもメニューの粒の分で、街のものは 0）。スイッチを切った今の公開状態には、この漏れはなかった。

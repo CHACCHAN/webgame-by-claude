@@ -52,6 +52,13 @@ const spotV: N = varyingProperty('vec4', 'vThingSpot'), toneV: N = varyingProper
 /** the eye of the scene pass (in a shadow pass the camera is the light) */
 const eyeAt = new THREE.Vector3(), eye: N = (uniform(eyeAt) as N).setGroup(renderGroup);
 const clock: N = (uniform(0) as N).setGroup(renderGroup), clockWas: N = (uniform(0) as N).setGroup(renderGroup);
+/**
+ * A live number all materials share. These are made out here, never inside the view: three.js keeps what such a number is
+ * read with for as long as the page is open, and a function made in there holds the view with it, and so the whole town.
+ */
+const live = (read: () => number): N => (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(read);
+const windNow = live(() => LOOK.wind), litNow = live(() => LOOK.lit), underNow = live(() => LOOK.under), castNow = live(() => LOOK.cast);
+const levelsOf = (l: LampField) => ({ candela: live(() => l.intensity), beam: live(() => l.beam), spill: live(() => l.spill), walls: live(() => (l.hasDepth ? l.shade : 0)) });
 /** v turned by a quaternion */
 const spin = (q: N, v: N): N => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
 
@@ -167,7 +174,7 @@ export class ThingsView {
         o.assign(move(0).xyz), q.assign(move(1)), o0.assign(move(2).xyz), q0.assign(move(3));
       });
       // the wind in a banner: it swings out from its pole and ripples, more the further from it
-      const whole: N = step(0, more.w).toVar(), cloth: N = is(FLAG.cloth).mul(loose).mul(whole).toVar(), level: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => LOOK.wind);
+      const whole: N = step(0, more.w).toVar(), cloth: N = is(FLAG.cloth).mul(loose).mul(whole).toVar(), level: N = windNow;
       const blown = (t: N): N => {
         const s: N = t.add(more.w.mul(40)), gust: N = sin(s.mul(0.53)).mul(0.5).add(sin(s.mul(0.31).add(1.7)).mul(0.5)).add(0.35);
         return sin(s.mul(3.1).sub(a.x.mul(5)).add(a.y.mul(1.7))).mul(0.55).add(gust.mul(1.1)).mul(cloth).mul(level);
@@ -199,13 +206,13 @@ export class ThingsView {
     const mat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
     mat.name = 'things-under';
     mat.userData.reactive = 0;
-    const SOFT = 0.22, live = (read: () => number): N => (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(read), LUMA: N = vec3(0.2126, 0.7152, 0.0722);
+    const SOFT = 0.22, LUMA: N = vec3(0.2126, 0.7152, 0.0722);
     mat.positionNode = Fn(() => {
       const rec = this.record(int((attribute('pick', 'float') as N).div(4096).add(0.5)).toVar()), at = rec(0), turn = rec(1), look = rec(2), more = rec(3);
       const half: N = more.xy.mul(at.w).toVar(), foot: N = vec3(at.xyz).add(vec3(0, 0.06, 0)).toVar(), dense: N = floor(more.z.div(128)).toVar(), high: N = floor(more.z.sub(dense.mul(128))).div(50).mul(at.w).toVar();
       const cast: N = vec2(0).toVar(), share: N = float(0).toVar();
       if (lamps) {
-        const all: N = float(0).toVar(), best: N = float(0).toVar(), way: N = vec3(0, 1, 0).toVar(), candela = live(() => lamps.intensity), beam = live(() => lamps.beam), spill = live(() => lamps.spill), walls = live(() => (lamps.hasDepth ? lamps.shade : 0));
+        const all: N = float(0).toVar(), best: N = float(0).toVar(), way: N = vec3(0, 1, 0).toVar(), { candela, beam, spill, walls } = levelsOf(lamps);
         eachLamp(lamps, foot, fieldUniforms(lamps), (fixture, tint, id) => {
           // (what the lamp gives level ground: `LampFieldNode`)
           const up: N = fixture.sub(foot).toVar(), to: N = up.sub(vec3(0, LAMP_LIGHT_DROP, 0)).toVar(), far: N = to.length().max(0.1).toVar(), sine: N = max(to.y, 0).div(far).toVar(), d2: N = up.dot(up).max(0.01).toVar();
@@ -234,7 +241,7 @@ export class ThingsView {
       const o: N = abs(p).sub(sizeV.xy).toVar();
       return max(o, 0).length().add(min(max(o.x, o.y), 0));
     };
-    const p: N = patchV.xy, s: N = sizeV.zw, long: N = dot(s, s).toVar(), t: N = clamp(dot(p, s).div(max(long, 1e-4)), 0, 1).toVar(), under = live(() => LOOK.under), cast = live(() => LOOK.cast);
+    const p: N = patchV.xy, s: N = sizeV.zw, long: N = dot(s, s).toVar(), t: N = clamp(dot(p, s).div(max(long, 1e-4)), 0, 1).toVar(), under = underNow, cast = castNow;
     const d: N = max(box(p), 0).toVar(), wide: N = float(1).sub(smoothstep(0, SOFT, d)), foot: N = exp(d.div(-0.04)).mul(0.6).add(wide.mul(wide).mul(0.4)).mul(patchV.z).mul(under);
     // (sharp at its foot, softer the further its edge is from what throws it)
     const soft: N = t.mul(long.sqrt()).mul(0.12).add(0.05).toVar(), shade: N = float(1).sub(smoothstep(soft.mul(-0.8), soft, box(p.sub(s.mul(t))))).mul(float(1).sub(t.mul(0.35))).mul(patchV.w).mul(cast);
@@ -279,7 +286,7 @@ function material(place: N, [colour, surface]: THREE.Texture[], thin: boolean) {
   mat.roughnessNode = max(saturate(s.z.mul(float(1).sub(wet.mul(0.3)))), mix(float(0.09), float(0.82), leaf)) as never;
   mat.metalnessNode = metal as never;
   mat.aoNode = citySky().mul(open) as never;
-  mat.emissiveNode = own.mul(lit).mul(FACADE.sign as N).mul((uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => LOOK.lit)) as never;
+  mat.emissiveNode = own.mul(lit).mul(FACADE.sign as N).mul(litNow) as never;
   mat.normalNode = Fn(() => {
     // (its picture's own bumps, turned with it: the picture's axes on the surface from how both change from pixel to pixel)
     const g: N = normalViewGeometry.toVar(), px: N = dFdx(positionView), py: N = dFdy(positionView), ux: N = dFdx(uv).toVar(), uy: N = dFdy(uv).toVar();

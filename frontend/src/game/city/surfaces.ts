@@ -318,6 +318,8 @@ export function groundMaterial(detail: number, planted: boolean): MeshPhysicalNo
 
 /** how much of the lit fronts beside it a dry road shows to whoever looks right along it (a live number) */
 export const SHEEN = { level: 0.09 };
+// (one for all: three.js keeps such a number for as long as the page is open)
+const sheenLevel: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => SHEEN.level);
 /**
  * The shine of dry ground at a flat angle: from above asphalt is matt, along a street it carries the shops' and signs'
  * light towards the eye. (three.js takes a rough thing's shine from the environment map, and that is the night sky.)
@@ -329,7 +331,7 @@ const sheen = (share: N): N => Fn(() => {
   If(flat.greaterThan(0.68).and(part.greaterThan(0.02)), () => {
     out.assign(cityFrontsGlow(P, reflect(V.negate(), n)).mul(flat.sub(0.68).div(0.32).pow(1.7)).mul(part));
   });
-  return out.mul((uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => SHEEN.level));
+  return out.mul(sheenLevel);
 })() as N;
 
 /** the share of the light round a place in a tunnel that it gets from outside, by how far the daylight comes in */

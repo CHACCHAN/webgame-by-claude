@@ -413,7 +413,9 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   and who is over it, in water or under the land is brought back (`RoamDrive.border`). `Game.worldless`: a town or course that did not come
   leaves no world standing. Checks: `tools/roam-smoke.ts`, `tools/roam-stack.ts` (throw-away Laravel + Reverb),
   `e2e/tests/roam.spec.ts`; `?autodrive=1` = a chauffeur (with a destination set), `window.__roam`, `__roamUi`.
-  - Materials made for one world are given back with `forgetShaders`, or the kept shaders hold the whole world. `City.gather` throws what the
+  - Materials made for one world are given back with `forgetShaders`, or the kept shaders hold the whole world. A number shared through
+    `setGroup(renderGroup)` is kept by three.js for good, with the function it is read by: make that function at the top of the module,
+    never inside a class that belongs to the town (one in there kept 11 MB of the town per stay). `City.gather` throws what the
     loading screen shows; `openCity` gives `roads: null` only where there is no such file.
   - `driveOff` is called off by any change of screen. A battle is given up through `giveUp()`; one comes back into the town with
     `backToCity(accepts)`, using the menu's choice. The sky list is left through `openPanel`.
