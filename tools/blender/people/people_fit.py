@@ -48,7 +48,7 @@ WIRE, WIRED = even(34), (0, 1, 3, 5, 7, 9, 11, 13, 14, 15, 16)
 SLOTS = ['head', 'hair', 'top', 'hand_l', 'hand_r', 'bottom', 'skirt', 'shoes', 'bag', 'face', 'thing']
 TUBES = {
     'head': Tube('head', [even(4, 0, .16) + FACE[1:], even(3, 0, .16) + FACE[2::3], [0, .16, .35, .55, .8, 1], [0, .2, .5, .8, 1]], [52, 18, 8, 6], power=.58),
-    'ear': Tube('head', [[0, .22, .42, .68, 1], [0, .36, 1], [0, 1], [0, 1]], [9, 6, 3, 3], mirrored=True),
+    'ear': Tube('head', [[0, .22, .42, .68, 1], [0, .36, 1], [0, 1], [0, 1]], [15, 7, 3, 3], mirrored=True),
     # (the opening of the face closes at `SPLIT`: a ring right over that and one just under it, else its top is a notch)
     'hair': Tube('hair', [[-.05, 0, .08, .16, .24, .32, .40, .47, .53, SPLIT - .025, SPLIT + .010, .67, .72, .78, .84, .89, .95, 1], [-.05, 0, .16, .32, .47, SPLIT - .025, SPLIT + .010, .74, .87, 1], [0, .32, SPLIT - .025, SPLIT + .04, 1], [0, .45, SPLIT + .04, 1]], [26, 14, 8, 6], sheet=True),
     'locks': Tube('hair', sheet=True, pairs=True),
