@@ -69,10 +69,16 @@ const LAID: Laid[] = [
   { size: [0.1, 0.1], gap: 0.003, of: 'granite', a: [0.72, 0.7, 0.67], b: [0.55, 0.53, 0.52], share: 0.35, spread: 0.3 },
 ];
 
+// (made once for the page: three.js never lets go of what is shared this way)
+const rows = (n: number) => Array.from({ length: n }, () => new THREE.Vector4());
+const LAYER_ROWS = rows(FLOORS.length), LAID_ROWS = rows(3 * LAID.length);
+const table = (of: THREE.Vector4[], name: string): N => (uniformArray(of, 'vec4') as N).setName(name).setGroup(renderGroup);
+const layers = table(LAYER_ROWS, 'cityFloorLayers'), laid = table(LAID_ROWS, 'cityFloorLaid');
+
 /** what `length` long and `half` × 2 wide lines, `every` metres, cover of a pixel `w` wide whose middle lies `off` from the nearest */
-const lines = (off: N, half: number, w: N, every: N | number): N => {
-  const one: N = clamp(min(off.add(w.mul(0.5)), half).sub(max(off.sub(w.mul(0.5)), -half)), 0, w).div(w);
-  return mix(one, clamp(float(2 * half).div(every), 0, 1), smoothstep(0.3, 1, w.div(every)));
+const lines = (off: N, half: number | N, w: N, every: N | number): N => {
+  const h: N = float(half as N), one: N = clamp(min(off.add(w.mul(0.5)), h).sub(max(off.sub(w.mul(0.5)), h.negate())), 0, w).div(w);
+  return mix(one, clamp(h.mul(2).div(every), 0, 1), smoothstep(0.3, 1, w.div(every)));
 };
 /** how far x lies from the nearest whole multiple of `every` */
 const off = (x: N, every: N | number): N => {
@@ -86,9 +92,8 @@ const off = (x: N, every: N | number): N => {
  */
 export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: boolean): N {
   const macro = layerTexture('macro'), glyphs = roadGlyphs();
-  const table = (rows: THREE.Vector4[], name: string): N => renderTable(rows, name);
-  const layers = table(set.layers.map((l) => new THREE.Vector4(1 / l.metres, l.rough, 0, 0)), 'cityFloorLayers');
-  const laid = table(LAID.flatMap((l) => [new THREE.Vector4(...l.size, l.gap, set.at(l.of)), new THREE.Vector4(...l.a, l.share), new THREE.Vector4(...l.b, l.spread)]), 'cityFloorLaid');
+  FLOORS.forEach((name, i) => LAYER_ROWS[i].set(1 / set.layers[set.at(name)].metres, set.layers[set.at(name)].rough, 0, 0));
+  LAID.forEach((l, i) => (LAID_ROWS[3 * i].set(...l.size, l.gap, set.at(l.of)), LAID_ROWS[3 * i + 1].set(...l.a, l.share), LAID_ROWS[3 * i + 2].set(...l.b, l.spread)));
   const of = (name: (typeof FLOORS)[number]): N => float(set.at(name));
   const read = (t: THREE.Texture, layer: N, uv: N, gx: N, gy: N): N => (texture(t, uv) as N).depth(int(layer.add(0.5))).grad(gx, gy);
 
@@ -124,17 +129,24 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
     const basin: N = float(0).toVar(), cover: N = float(1).toVar(), back: N = float(GROUND_BACK.asphalt).toVar(), metal: N = float(0).toVar(), rain: N = float(0.55).toVar();
     /** the wheels' tracks and the oil between them */
     const track: N = float(0).toVar();
+    // (a joint that was sealed: a band of tar that shines a little)
+    const tar: N = float(0).toVar();
 
     If(road.or(kind.equal(KIND.void)).or(kind.equal(KIND.tarred)), () => {
-      const lot: N = select(kind.equal(KIND.tarred), float(1), float(0)).toVar();
-      const old: N = clamp(age.mul(0.8).add(slow.g.sub(0.5).mul(0.8)).add(mid.r.sub(0.5).mul(0.35)).add(lot.mul(0.08)).add(0.1), 0, 1).toVar();
-      la.assign(select(age.lessThan(0.6).and(lot.lessThan(0.5)), of('worn'), of('closed'))), lb.assign(of('tired'));
+      const lot: N = select(kind.equal(KIND.tarred), float(1), float(0)).toVar(), job: N = step(abs(mark.sub(MARK.job)), 0.5).toVar();
+      // a stretch laid in one go says itself how old it is, and which way the street runs: what the traffic draws on it are
+      // long streaks, and clouds only where it goes every way
+      age.assign(mix(age, shade, job));
+      const g = vec2(1 / 2.7, 1 / 58), run: N = (texture(macro, at.mul(g).add(vec2(age.mul(13), age.mul(7)))) as N).grad(uvx.mul(g), uvy.mul(g)).toVar();
+      run.assign(mix(vec4(mid.r, mid.g, slow.b, slow.a), run, job));
+      const old: N = clamp(age.mul(0.8).add(slow.g.sub(0.5).mul(mix(float(0.7), float(0.35), job))).add(run.r.sub(0.5).mul(0.35)).add(lot.mul(0.08)).add(0.1), 0, 1).toVar(), young: N = step(age, 0.13).mul(float(1).sub(lot)).toVar();
+      la.assign(select(young.greaterThan(0.5), of('fresh'), select(age.lessThan(0.6).and(lot.lessThan(0.5)), of('worn'), of('closed')))), lb.assign(of('tired'));
       lk.assign(smoothstep(0.62, 0.95, old.add(mid.b.sub(0.5).mul(0.5))).mul(0.9));
-      tintA.assign(vec3(1, 1, 1).mul(mix(float(0.7), float(1.2), old)).mul(slow.r.mul(0.3).add(0.85))), tintB.assign(tintA);
-      const w: N = lane.sub(0.76).div(0.27), here: N = float(1).sub(lot).mul(slow.a.mul(0.7).add(0.5)).toVar();
+      tintA.assign(vec3(1, 1, 1).mul(mix(mix(float(0.66), float(1.26), old), float(1.12), young)).mul(slow.r.mul(0.2).add(run.g.mul(0.26)).add(0.77))), tintB.assign(tintA);
+      const w: N = lane.sub(0.76).div(0.27), here: N = float(1).sub(lot).mul(run.a.mul(0.7).add(0.5)).toVar();
       track.assign(exp(w.mul(w).negate()).mul(here));
-      const oil: N = exp(lane.div(0.24).pow(2).negate()).mul(here).mul(smoothstep(0.25, 0.75, mid.g.mul(0.6).add(slow.b.mul(0.4)))).toVar();
-      tintA.mulAssign(track.mul(0.17).sub(oil.mul(0.3)).add(1)), tintB.mulAssign(track.mul(0.17).sub(oil.mul(0.3)).add(1));
+      const oil: N = exp(lane.div(0.24).pow(2).negate()).mul(here).mul(smoothstep(0.25, 0.75, run.b.mul(0.6).add(mid.g.mul(0.4)))).toVar();
+      tintA.mulAssign(track.mul(0.22).sub(oil.mul(0.32)).add(1)), tintB.mulAssign(track.mul(0.22).sub(oil.mul(0.32)).add(1));
       smooth.assign(track.mul(0.12).add(oil.mul(0.08))), bump.assign(float(1.15).sub(track.mul(0.45))), bumpB.assign(bump);
       split.assign(smoothstep(0.6, 1, old.add(mid.a.sub(0.5).mul(0.7)).sub(lot.mul(0.12))));
       // what the wheels do not sweep gathers along the gutter
@@ -145,6 +157,12 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       // the seam between two lanes' asphalt, along the kerb and three metres from it; it opens and closes
       const seam: N = lines(abs(kerb.sub(2.86).add(wear.sub(0.5).mul(0.02))), 0.006, px.max(0.004), 40).mul(smoothstep(0.42, 0.6, slow.b.mul(0.6).add(mid.g.mul(0.4)))).mul(float(1).sub(lot));
       joint.assign(seam.mul(0.75).mul(known));
+      // where an old stretch has cracked across, and where somebody has poured tar into the crack
+      const every = 10.7, nth: N = floor(at.y.div(every).add(age.mul(5))).toVar(), sort: N = cellRnd(vec2(nth, floor(age.mul(255)).add(step(0, at.x).mul(300))), 51).toVar();
+      const crossed: N = abs(fract(at.y.div(every).add(age.mul(5))).sub(sort.mul(0.5).add(0.25)).mul(every).add(mid.b.sub(0.5).mul(1.7)).add(wear.sub(0.5).mul(0.16))).toVar();
+      const poured: N = step(0.55, fract(sort.mul(37))).toVar(), there: N = job.mul(step(sort, age.mul(1.15).sub(0.36))).mul(smoothstep(0.24, 0.34, run.b.add(poured.mul(0.3)))).toVar();
+      const over: N = lines(crossed, mix(float(0.004), wear.mul(0.02).add(0.02), poured), px, 40).mul(there).toVar();
+      joint.assign(max(joint, over.mul(mix(float(0.75), float(0.92), poured)))), tar.assign(over.mul(poured));
       basin.assign(slow.g.mul(0.5).add(mid.r.mul(0.38)).add(track.mul(0.14)).add(side.mul(0.05)).add(smoothstep(0.5, 0.2, kerb.add(mid.b.sub(0.5).mul(0.5))).mul(float(1).sub(lot)).mul(0.3)));
       rain.assign(0.45);
     }).ElseIf(kind.equal(KIND.pavement).or(kind.equal(KIND.island)).or(kind.equal(KIND.tiled)), () => {
@@ -199,7 +217,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       // ---- a step's face: `at` = metres along the kerb, and down from its edge
       own.assign(1), la.assign(select(age.lessThan(0.4), of('granite'), of('cast')));
       const stone: N = floor(at.x.div(0.6)).toVar(), foot: N = max(abs(uvx.x).add(abs(uvy.x)), 1e-3);
-      tintA.assign(vec3(0.72, 0.72, 0.71).mul(cellRnd(vec2(stone, 3), 21).mul(0.3).add(0.8)).mul(slow.r.mul(0.2).add(0.9)));
+      tintA.assign(vec3(0.88, 0.88, 0.87).mul(cellRnd(vec2(stone, 3), 21).mul(0.3).add(0.8)).mul(slow.r.mul(0.2).add(0.9)));
       joint.assign(lines(off(at.x, 0.6), 0.004, foot, 0.6).mul(0.8));
       lean.assign(vec2(0, smoothstep(0.03, 0, at.y).mul(1.1)));
       dirt.assign(smoothstep(0.05, 0.16, at.y).mul(wear.mul(0.5).add(0.3)).add(smoothstep(0.55, 0.8, mid.g.mul(0.5).add(slow.a.mul(0.5))).mul(0.3))), stains.assign(0.4), back.assign(0.5);
@@ -263,7 +281,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
     const paintIt: N = float(0).toVar(), paint: N = vec3(0, 0, 0).toVar(), paintRough: N = float(0.66).toVar(), thin: N = float(0).toVar(), beads: N = float(1).toVar();
     // (one sheet of paper for the covers: where on it, its slope, and how much of the place it is)
     const iron: N = float(0).toVar(), turnOf: N = vec2(1, 0).toVar(), ironAt: N = vec2(0, 0).toVar(), ironBy: N = float(1).toVar();
-    If(mark.greaterThan(0.5), () => {
+    If(mark.greaterThan(0.5).and(mark.lessThan(MARK.job - 0.5)), () => {
       const u: N = at.x.toVar(), v: N = at.y.toVar(), pu: N = max(abs(uvx.x).add(abs(uvy.x)), 1e-4).toVar(), pv: N = max(abs(uvx.y).add(abs(uvy.y)), 1e-4).toVar();
       const det: N = ddx.x.mul(ddy.y).sub(ddx.y.mul(ddy.x)).toVar(), sure: N = select(abs(det).lessThan(1e-9), float(1e-9), det);
       const across: N = vec2(uvx.x.mul(ddy.y).sub(uvy.x.mul(ddx.y)), uvy.x.mul(ddx.x).sub(uvx.x.mul(ddy.x))).div(sure).add(vec2(1e-5, 0)).normalize().toVar();
@@ -303,7 +321,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       }).ElseIf(mark.equal(MARK.kerb), () => {
         // the kerb's top: its edge worn round, grey from tyres, dirt in the joint behind it
         const a: N = abs(u).toVar();
-        piece(0.8, 3), la.assign(select(age.lessThan(0.4), of('granite'), of('cast')));
+        piece(0.96, 3), la.assign(select(age.lessThan(0.4), of('granite'), of('cast')));
         lean.assign(across.mul(select(u.greaterThan(0), float(-1), float(1))).mul(smoothstep(0.035, 0, a)).mul(0.9));
         joint.assign(max(joint, lines(abs(a.sub(0.176)), 0.004, pu, 10).mul(0.9)));
         dirt.assign(smoothstep(0.13, 0.18, a).mul(0.45).mul(wear).add(smoothstep(0.07, 0.01, a).mul(smoothstep(0.5, 0.72, mid.g.mul(0.5).add(slow.g.mul(0.5)))).mul(0.5)));
@@ -313,7 +331,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
         const a: N = abs(u).toVar(), end: N = smoothstep(0.04, 0, a);
         const grateAt: N = fract(v.add(shade.mul(17)).div(20)).mul(20).sub(0.3).toVar(), frame: N = max(abs(grateAt).sub(0.25), abs(a.sub(0.215)).sub(0.165)).toVar(), seen: N = smoothstep(0.03, 0.009, pv).toVar();
         const drain: N = smoothstep(pv, pv.negate(), frame).toVar(), slot: N = smoothstep(0.24, 0.3, off(grateAt, 0.05).div(0.05)).mul(step(abs(a.sub(0.215)), 0.13)).mul(step(abs(grateAt), 0.215)).toVar();
-        piece(0.72, 5), la.assign(of('cast'));
+        piece(0.98, 5), la.assign(of('cast'));
         joint.assign(max(joint, end.mul(0.7)));
         lean.assign(across.mul(select(u.greaterThan(0), float(-1), float(1))).mul(0.06));
         // (the last centimetres are asphalt again)
@@ -360,7 +378,8 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
         joint.assign(max(joint.mul(float(1).sub(lk)), lines(abs(e), 0.004, pu, 10).mul(0.5).add(lines(abs(e.sub(0.006)), 0.012, pu, 10).mul(sealed).mul(0.5))));
         split.mulAssign(float(1).sub(lk.mul(smoothstep(0.9, 0.4, tone)))), basin.mulAssign(0.85);
       }).ElseIf(mark.equal(MARK.tar), () => {
-        joint.assign(max(joint, edged(shade.mul(0.5).add(mid.r.sub(0.5).mul(0.01))).mul(0.8)));
+        const band: N = edged(shade.mul(0.5).add(mid.r.sub(0.5).mul(0.01)));
+        joint.assign(max(joint, band.mul(0.85))), tar.assign(max(tar, band.mul(step(0.05, shade))));
       }).ElseIf(mark.equal(MARK.joint), () => {
         // the joint between two decks: two steel combs whose teeth reach into each other, set in bands of concrete
         const seen: N = smoothstep(0.05, 0.015, max(pu, pv)).toVar(), teeth: N = abs(fract(v.div(0.11)).sub(0.5)).mul(4).sub(1).mul(0.055);
@@ -424,7 +443,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
     col.assign(mix(col, vec3(0.066, 0.057, 0.046).mul(tall.mul(0.5).add(0.75)), film)), rough.assign(mix(rough, 0.95, film));
     const green: N = smoothstep(0.15, 0.6, moss.mul(1.2).sub(tall.mul(0.45)).add(wear.sub(0.5).mul(0.5))).mul(step(0.01, moss)).toVar();
     col.assign(mix(col, vec3(0.05, 0.057, 0.022).mul(wear.mul(0.7).add(0.65)), green.mul(0.85))), rough.assign(mix(rough, 0.97, green));
-    col.assign(mix(col, vec3(0.02, 0.0185, 0.017), joint)), rough.assign(mix(rough, 0.92, joint));
+    col.assign(mix(col, vec3(0.02, 0.0185, 0.017), joint)), rough.assign(mix(rough, mix(float(0.92), float(0.5), tar), joint));
     // (paint wears off the tops of the stones first, and where the road is worn; from afar one sees how much of it is left)
     const under: N = tall.mul(0.62).add(wear.mul(0.26)).add(hap2.b.mul(0.12)).sub(0.5).mul(1.5).add(0.5), soft: N = mix(float(0.12), float(0.42), smoothstep(0.006, 0.03, px));
     paintIt.mulAssign(smoothstep(soft.negate(), soft, float(1).sub(thin).sub(under))), col.assign(mix(col, paint.mul(mix(float(1), pores, 0.4)), paintIt)), slope.mulAssign(float(1).sub(paintIt.mul(0.45))), rough.assign(mix(rough, paintRough, paintIt));

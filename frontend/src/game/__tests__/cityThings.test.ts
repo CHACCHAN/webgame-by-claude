@@ -85,7 +85,7 @@ describe.skipIf(!existsSync(PACK))('what stands loosely in Shinjuku\'s streets (
     // ---- what lies on the ground, and the ground as a wheel meets it: corners and kind of each triangle, by cells of 4 m
     const { position, area } = t.ground.attributes, cells = () => Array.from({ length: 32 * 32 }, (): number[][] => []), marks = cells(), ground = cells(), at4 = (v: number) => Math.min(31, Math.max(0, Math.floor(v / 4)));
     for (let i = 0; i < t.ground.index.length; i += 3) {
-      const a = t.ground.index[i], m = area.array[4 * a + 1], laid = i >= t.solid;
+      const a = t.ground.index[i], m = area.array[4 * a + 1], laid = i < t.ground.index.length - t.solid;
       if (laid && m !== MARK.guide && m !== MARK.warn && m !== MARK.stripe) continue;
       const q = [0, 1, 2].flatMap((k) => Array.from(position.array.subarray(3 * t.ground.index[i + k], 3 * t.ground.index[i + k] + 3)));
       q.push(area.array[4 * a]);
