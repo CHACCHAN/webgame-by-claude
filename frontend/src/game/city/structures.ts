@@ -7,7 +7,7 @@ import { Floors, isDeck, type Storey } from './floors';
 import type { Mesh2 } from './ground';
 import { STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
 import { rims, runs, sweep, type Rim, type Section } from './rims';
-import { CLEAR, lined, lining, roofUnder, waysOf } from './tunnels';
+import { CLEAR, COVER, lined, lining, roofUnder, waysOf } from './tunnels';
 
 export interface StructureOut {
   solids: Solids;
@@ -223,7 +223,8 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
         for (let i = from; i <= to; i++) if (top(i % n) - r.y[i % n] > LEVEL) stop(o, r, i % n, 0.02, r.y[i % n] - 0.3, top(i % n));
       } else if (w === 'step') sweep(out, r, from, to, (i) => [[0, floor(i) - 0.05], [0, r.y[i]]], WALL);
       else {
-        const foot = (i: number) => (w === 'hole' ? r.y[i] - 0.5 : w === 'portal' ? floor(i) + CLEAR - 0.1 : floor(i) - 0.2);
+        // (over a tunnel it ends on the ceiling: behind a deep portal it hung out of it, a black line from wall to wall)
+        const foot = (i: number) => (w === 'hole' ? r.y[i] - 0.5 : w === 'portal' ? Math.min(floor(i) + CLEAR, r.y[i] - COVER) + 0.01 : floor(i) - 0.2);
         sweep(out, r, from, to, (i) => [[0, foot(i)], [0, r.y[i]]], WALL);
         sweep(out, r, from, to, (i) => parapet(r.y[i], 0.9), WALL, true);
         for (let i = from; i <= to; i++) stop(o, r, i % n, 0, w === 'wall' ? foot(i % n) : r.y[i % n] - 0.4, r.y[i % n] + 1.1);
