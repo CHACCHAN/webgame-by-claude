@@ -4,7 +4,7 @@
 // houses) is built here, near the player only. DOM-free, runs in the city's workers.
 import { USE, type Building, type Wall } from './format';
 import { cladOf, coverOf, plainClad, sideOf, type Clad } from './cladding';
-import { FRONT, HAS, SHEETING, SKIN } from './fronts';
+import { FRONT, GALLERY, HAS, SHEETING, SKIN } from './fronts';
 import type { Heights } from './ground';
 import { Dice, Floats, Fours, Ints, STUFF, Solids, area2, ears, hash, linear, paint, small, type Buffers, type Paint, type V3 } from './mesh';
 import { relieve, ageOf } from './relief/relieve';
@@ -43,6 +43,11 @@ export class Walls {
     }
     this.index.push3(o, o + 1, o + 2);
     this.index.push3(o, o + 2, o + 3);
+  }
+  /** the underside of a gallery's floor along the wall `f`, from u0 to u1, `deep` m out of it */
+  ceiling(f: Plane, u0: number, u1: number, y: number, deep: number, face: Face) {
+    const [bays, storeys] = packed(face);
+    this.plate([f.p(u0, y, deep), f.p(u1, y, deep), f.p(u1, y, 0), f.p(u0, y, 0)], [[u0, deep, f.L, 0], [u1, deep, f.L, 0], [u1, 0, f.L, 0], [u0, 0, f.L, 0]], [FRONT.gallery, face.seed, bays, storeys], [face.ground, face.storey, 0, pack565('#c3c0b8')]);
   }
   /** a flat face of another kind, its corners from the bottom left as seen from the front */
   private plate(p: readonly V3[], wall: readonly number[][], face: readonly number[], grid: readonly number[]) {
@@ -196,10 +201,41 @@ function faceOf(l: Look, w: Wall, L: number, b: Building, corners = 0): Face {
   if (street && l.storeys > 2 && b.use !== USE.house && b.use !== USE.flats) has |= HAS.street;
   let clad = l.clad;
   if (front === FRONT.blank) {
-    const r = hash(seed, 9), skin = b.build === 0 ? (l.storeys <= 3 && r < 0.4 ? SKIN.sheets : SKIN.mortar) : r < 0.42 ? SKIN.panels : r < 0.74 ? SKIN.sprayed : r < 0.86 ? SKIN.cast : SKIN.mortar;
+    const skin = skinOf(b, l);
     has |= skin * HAS.skin, (clad = sideOf(skin, l.clad, seed));
   }
   return { front, seed, bays: Math.max(1, Math.round(L / (front === FRONT.blank ? Math.min(3, l.bay) : l.bay))), storeys: l.storeys, ground: l.ground, storey: l.storey, has, ...cladded(clad), gap: w.gap, age: l.age, corners };
+}
+/**
+ * Which walls of a block of flats have the balconies: its long side to the south or to the street, and what looks the same way. Behind it is, in most, the open gallery
+ * its doors are on (`FRONT.gallery`); the narrow ends have a few small windows. Changes `faces`.
+ */
+function flatsWalls(b: Building, l: Look, P: readonly number[], len: readonly number[], faces: Face[]) {
+  if (!l.balcony || b.roofs.length) return;
+  const n = len.length, nx = (i: number) => (P[2 * ((i + 1) % n) + 1] - P[2 * i + 1]) / len[i], nz = (i: number) => -(P[2 * ((i + 1) % n)] - P[2 * i]) / len[i];
+  let main = -1, best = 0;
+  for (let i = 0; i < n; i++) {
+    const w = b.walls[i], score = faces[i].has & HAS.balcony ? Math.min(len[i], 30) * (1 + 0.35 * nz(i)) + (w.street ? 5 : 0) + (w.gap >= 4 ? 3 : 0) : 0;
+    if (score > best) (best = score), (main = i);
+  }
+  if (main < 0) return;
+  const open = l.storeys >= 3 && hash(l.seed, 81) < 0.72;
+  for (let i = 0; i < n; i++) {
+    if (i === main || !(faces[i].has & HAS.balcony)) continue;
+    const same = nx(i) * nx(main) + nz(i) * nz(main), L = len[i], face = faces[i];
+    if (same > 0.5 || (Math.abs(same) <= 0.5 && L > 13 && hash(l.seed, 82) < 0.6)) continue;
+    if (same < -0.7 && L > 7 && L > len[main] * 0.45) {
+      if (open) faces[i] = { ...face, front: FRONT.gallery, bays: Math.max(1, Math.round(L / Math.max(2.9, l.bay))), has: face.has & ~HAS.balcony };
+      continue;
+    }
+    // (tiles go round the corner in half of them)
+    faces[i] = { ...face, front: FRONT.blank, bays: Math.max(1, Math.round(L / Math.min(3, l.bay))), has: (face.has & ~HAS.balcony & (HAS.skin - 1)) | (skinOf(b, l) * HAS.skin), ...(hash(l.seed, 83) < 0.5 ? {} : cladded(sideOf(skinOf(b, l), l.clad, l.seed))) };
+  }
+}
+/** what a wall towards the next house is made of */
+function skinOf(b: Building, l: Look) {
+  const r = hash(l.seed, 9);
+  return b.build === 0 ? (l.storeys <= 3 && r < 0.4 ? SKIN.sheets : SKIN.mortar) : r < 0.42 ? SKIN.panels : r < 0.74 ? SKIN.sprayed : r < 0.86 ? SKIN.cast : SKIN.mortar;
 }
 const cladded = (c: Clad) => ({ clad: c.clad, under: c.under, tone: c.tone, colour: pack565(c.colour) });
 /** a wall that is as the building's front after all */
@@ -244,8 +280,9 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     faces.push(faceOf(l, b.walls[i], L, b, corners(P, i)));
     if (pitched) faces[i].eaves = true;
   }
+  flatsWalls(b, l, P, len, faces);
   // near the player the ground floors along the streets are built, not drawn: the wall starts over them
-  const starts: number[] = Array(n).fill(foot), planes: Plane[] = [], shops: boolean[] = Array(n).fill(false), tops = near ? wallTops(b, P, len, zero, top) : [], masts: Side['mast'][] = [];
+  const starts: number[] = Array(n).fill(foot), planes: Plane[] = [], shops: boolean[] = Array(n).fill(false), tops = near ? wallTops(b, P, len, zero, top) : [], masts: Side['mast'][] = [], signs: Side['signs'][] = [];
   if (near) for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, f = new Plane(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero, Math.max(0.01, len[i]));
     planes.push(f);
@@ -254,7 +291,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     streetFront(out, f, b, l, b.walls[i], faces[i], foot - zero, (x, z) => h.at(x * 100, z * 100) / 100 + 0.15);
     const o = out.walls.count;
     if (!out.taken?.(f)) frontSigns(out, f, l, b.walls[i], tops[i] - zero, A);
-    if (out.relief) masts[i] = standsOut(out.walls, o, f);
+    if (out.relief) (masts[i] = standsOut(out.walls, o, f)), (signs[i] = hangs(out.walls, o, f));
     // (roof pieces do not quite follow the outline: a ledge closes the slit between the two)
     if (b.roofs.length) f.box(out.solids, 0, len[i], l.ground - 0.04, l.ground + 0.1, -0.7, 0.06, paint(l.colour, STUFF.concrete, 0.8), 63);
     starts[i] = zero + l.ground, faces[i] = { ...faces[i], has: faces[i].has & ~(HAS.shop | HAS.shutter | HAS.lobby) };
@@ -280,9 +317,11 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, ax = P[2 * i], az = P[2 * i + 1], bx = P[2 * j], bz = P[2 * j + 1];
     if (!over) out.stops.push(ax, az, bx, bz, zero - 1.2, top);
-    if (b.roofs.length === 0 && faces[i].has & HAS.balcony && !relief) balconies(out.solids, ax, az, bx, bz, len[i], zero, l, d, b.walls[i]);
+    if (b.roofs.length === 0 && (faces[i].has & HAS.balcony || faces[i].front === FRONT.gallery) && !relief) balconies(out, planes[i], zero, l, d, b.walls[i], faces[i]);
   }
-  if (!b.roofs.length) for (let i = 0; i < n; i++) sides.push({ f: planes[i], w: b.walls[i], face: faces[i], shop: shops[i], top: top - zero, mast: masts[i] });
+  if (!b.roofs.length) for (let i = 0; i < n; i++) sides.push({ f: planes[i], w: b.walls[i], face: faces[i], shop: shops[i], top: top - zero, mast: masts[i], signs: signs[i] });
+  // (nothing loose before the doors of the ground floor's flats, at any quality)
+  for (const { f, face } of sides) if (face.front === FRONT.gallery && face.has & HAS.home) for (let k = 0; k < face.bays; k++) out.spots?.keep(f, (k * f.L) / face.bays + GALLERY.door - 0.55, (k * f.L) / face.bays + GALLERY.door + 0.55, 1.2);
   if (!over && relief) {
     const g = pitch;
     relieve({ ...out, relief, hooks: out.hooks ?? [] }, b, l, sides, plan, near, g && { eave: -0.15, long: (f) => {
@@ -480,6 +519,19 @@ function standsOut(w: Walls, from: number, f: Plane): Side['mast'] {
   for (let i = 3 * from; i < 3 * w.count; i += 3) if ((p[i] - x0) * f.nx + (p[i + 2] - z0) * f.nz > 0.55) (x += p[i]), (z += p[i + 2]), n++;
   return n ? [x / n, z / n] : undefined;
 }
+/** where the plates written since `from` are on a wall: a box round each, 6 cm wider (a mast's reach a little further along it) */
+function hangs(w: Walls, from: number, f: Plane): [number, number, number, number][] {
+  const p = w.pos.a, x0 = f.x(0), z0 = f.z(0), out: [number, number, number, number][] = [];
+  for (let i = from; i + 3 < w.count; i += 4) {
+    const r: [number, number, number, number] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (let k = 3 * i; k < 3 * i + 12; k += 3) {
+      const u = (p[k] - x0) * f.rx + (p[k + 2] - z0) * f.rz, y = p[k + 1] - f.zero;
+      (r[0] = Math.min(r[0], u - 0.06)), (r[1] = Math.max(r[1], u + 0.06)), (r[2] = Math.min(r[2], y - 0.06)), (r[3] = Math.max(r[3], y + 0.06));
+    }
+    out.push(r);
+  }
+  return out;
+}
 export function boxOf(P: number[], A: number, least = 0.76): Box | null {
   let best: Box | null = null, size = Infinity;
   const n = P.length / 2;
@@ -558,24 +610,26 @@ function underside(s: Solids, P: number[], y: number) {
 }
 
 /** the balconies of a block of flats along one wall: a slab and a breast wall per storey, screens between the flats */
-function balconies(s: Solids, ax: number, az: number, bx: number, bz: number, L: number, zero: number, l: Look, d: Dice, w: Wall) {
+function balconies({ solids: s, walls }: HouseOut, plane: Plane, zero: number, l: Look, d: Dice, w: Wall, face: Face) {
+  const { ax, az, bx, bz, L } = plane, gallery = face.front === FRONT.gallery;
   // (seen from outside, u runs from b to a)
   const dx = (ax - bx) / L, dz = (az - bz) / L, nx = -dz, nz = dx;
   // the outside is on the left of a → b
   const ox = (bz - az) / L, oz = -(bx - ax) / L;
   void nx, void nz;
-  const deep = Math.min(1.35, w.gap >= 4 ? 1.35 : 0.9), first = 1, slab = paint('#b7b3aa', STUFF.concrete), solid = d.chance(0.45);
+  const deep = Math.min(1.35, w.gap >= 4 ? 1.35 : 0.9), first = 1, slab = paint('#b7b3aa', STUFF.concrete), solid = d.chance(0.45) || gallery;
   const front = solid ? paint(l.colour, STUFF.tile, 0.95) : paint('#7f8b90', STUFF.glass), rail = paint('#9aa0a2', STUFF.metal), screen = paint('#cfcfc8', STUFF.metal);
   const m = 0.35, len = L - 2 * m;
   for (let f = first; f < l.storeys; f++) {
     const y = zero + l.ground + (f - 1) * l.storey, cx = (ax + bx) / 2 + (ox * deep) / 2, cz = (az + bz) / 2 + (oz * deep) / 2;
-    s.box(cx, cz, y - 0.16, y + 0.02, len, deep, dx, dz, slab, 0b111111);
+    s.box(cx, cz, y - 0.16, y + 0.02, len, deep, dx, dz, slab, gallery ? 0b011111 : 0b111111);
+    if (gallery) walls.ceiling(plane, m, L - m, y - 0.16 - zero, deep, face);
     // the breast wall stands on the slab's outer edge
     const fx = (ax + bx) / 2 + ox * (deep - 0.06), fz = (az + bz) / 2 + oz * (deep - 0.06);
     s.box(fx, fz, y + 0.02, y + (solid ? 1.12 : 0.98), len, 0.1, dx, dz, front, 0b011111);
     if (!solid) s.box(fx, fz, y + 1.08, y + 1.14, len, 0.07, dx, dz, rail, 0b111111);
     for (const q of [1, -1]) s.box((ax + bx) / 2 + dx * q * (len / 2 - 0.05) + (ox * deep) / 2, (az + bz) / 2 + dz * q * (len / 2 - 0.05) + (oz * deep) / 2, y + 0.02, y + 1.1, 0.1, deep, dx, dz, front, 0b011111);
-    const flats = Math.max(1, Math.round(L / (l.bay * 2)));
+    const flats = gallery ? 0 : Math.max(1, Math.round(L / (l.bay * 2)));
     for (let k = 1; k < flats; k++) {
       const u = (k / flats - 0.5) * L;
       s.box((ax + bx) / 2 + dx * u + (ox * deep) / 2, (az + bz) / 2 + dz * u + (oz * deep) / 2, y + 0.02, y + Math.min(2.2, l.storey - 0.4), 0.05, deep - 0.12, dx, dz, screen, 0b000011);

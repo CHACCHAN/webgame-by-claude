@@ -45,6 +45,8 @@ export interface Side {
   top: number;
   /** a place in the sheet of the signs that stand out from it over the street: x, z (m) */
   mast?: readonly [number, number];
+  /** what else hangs on it over the ground floor: from, to along it, from, to over its foot (m) */
+  signs?: readonly [number, number, number, number][];
 }
 interface Window {
   col: number;
@@ -454,13 +456,13 @@ function flank(out: HomeOut, b: Building, l: Look, f: Plane, w: Wall, face: Face
   const wall = paint(l.colour, STUFF.plaster, 0.85);
   // (between two windows, never across one)
   const piped = new Set<number>();
-  if (f.L > 4 && m[0] + m[1] > 0.28) for (let k = 0, n = d.int(4); k < n; k++) {
+  if (f.L > 4 && m[0] + m[1] > 0.28 && face.front !== FRONT.gallery) for (let k = 0, n = d.int(4); k < n; k++) {
     const bay = d.int(face.bays), u = bay * bw + (m[0] - m[1]) / 2 + d.range(-0.04, 0.04);
     if (u < 0.25 || piped.has(bay)) continue;
     piped.add(bay);
     low.tube(f.x(u, 0.08), f.z(u, 0.08), f.zero + floor(u, 0.1) - 0.1, f.zero + H, 0.055, 0.055, 6, k ? GREY : wall, false);
   }
-  if (l.life > 0.6 && (b.use === USE.shop || b.use === USE.mixed) && f.L > 3 && d.chance(0.4)) {
+  if (l.life > 0.6 && (b.use === USE.shop || b.use === USE.mixed) && f.L > 3 && face.front !== FRONT.gallery && d.chance(0.4)) {
     // what the kitchens blow out: up the wall in a sheet-iron duct
     const u = d.range(1, f.L - 1), s = d.range(0.35, 0.55);
     f.box(solids, u - s / 2, u + s / 2, 2.4, H + 0.9, 0.05, 0.05 + s, STEEL), f.box(solids, u - s / 2 - 0.08, u + s / 2 + 0.08, H + 0.9, H + 1.15, 0.05, 0.6 + s, STEEL, 63), f.box(solids, u - s / 2, u + s / 2, 2.4, 2.4 + s, 0.05 + s, 0.3 + s, STEEL, 63);

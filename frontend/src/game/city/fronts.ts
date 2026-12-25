@@ -7,6 +7,8 @@ export const FRONT = {
   curtain: 0, ribbon: 1, office: 2, flats: 3, small: 4, mixed: 5, siding: 6, mortar: 7, school: 8, works: 9, hotel: 10, store: 11, concrete: 12, blank: 13,
   /** not walls: a cell of the signs' picture, a shop's glass front (`shops.ts`) */
   board: 14, pane: 15,
+  /** the side of a block of flats its doors are on: a door and a kitchen's window to each bay, behind an open gallery */
+  gallery: 16,
 } as const;
 /** a board that is lit by nothing of its own and throws headlights back (in the place of a lit one's strength) */
 export const SHEETING = -1;
@@ -17,6 +19,9 @@ export const SHEETING = -1;
 export const HAS = { shop: 1, balcony: 2, blank: 4, lively: 8, lobby: 16, shutter: 32, home: 64, street: 128, skin: 256 } as const;
 /** a side wall: mortar; panels of light concrete 60 cm wide; concrete with sprayed paint, jointed by storey and bay; cast concrete as it came out of the forms; ribbed sheets */
 export const SKIN = { mortar: 0, panels: 1, sprayed: 2, cast: 3, sheets: 4 } as const;
+
+/** a gallery (`FRONT.gallery`): the middle of a bay's door, half its width, its height; its lamp's place along the bay, how far that hangs from the wall and over it (m) */
+export const GALLERY = { door: 0.95, half: 0.43, tall: 2, lamp: 1.5, out: 0.6, slab: 0.17 } as const;
 
 /** per kind of front: [margin left, right, sill, head], [recess, frame, panes per bay, mirror], [lit, cool, curtains, bays a room takes], [cladding, floor band, roughness, share of bays with a window] */
 export const FRONTS: Record<number, [number[], number[], number[], number[]]> = {
@@ -33,5 +38,6 @@ export const FRONTS: Record<number, [number[], number[], number[], number[]]> = 
   [FRONT.hotel]: [[0.62, 0.62, 0.72, 0.5], [0.14, 0.05, 1, 0.3], [0.38, 0.1, 0.8, 1], [1, 0, 0.55, 1]],
   [FRONT.store]: [[0.9, 0.9, 1, 1.2], [0.1, 0.05, 2, 0.3], [0.5, 0.6, 0.5, 4], [4, 0.2, 0.45, 0.2]],
   [FRONT.concrete]: [[0.15, 0.15, 1.05, 0.35], [0.45, 0, 1, 0], [0.7, 0.8, 0, 8], [3, 0, 0.85, 1]],
+  [FRONT.gallery]: [[1.75, 0.45, 1, 0.55], [0.09, 0.045, 2, 0.1], [0.3, 0.3, 0.85, 1], [1, 0, 0.6, 1]],
   [FRONT.blank]: [[1.1, 1.1, 1.1, 0.7], [0.08, 0.045, 1, 0.12], [0.35, 0.3, 0.6, 1], [7, 0, 0.88, 0.42]],
 };

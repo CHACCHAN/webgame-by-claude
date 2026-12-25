@@ -30,7 +30,7 @@ export const FACADE = {
 
 /** a table all tiles read: one for the picture (`renderGroup`), where three.js would give every tile a copy and send each of them every frame */
 export const table = (rows: THREE.Vector4[]): N => (uniformArray(rows, 'vec4') as N).setGroup(renderGroup);
-export const TABLE = table(Array.from({ length: 14 }, (_, k) => FRONTS[k]).flat().map((v) => new THREE.Vector4(...(v as [number, number, number, number]))));
+export const TABLE = table(Array.from({ length: 17 }, (_, k) => FRONTS[k] ?? FRONTS[0]).flat().map((v) => new THREE.Vector4(...(v as [number, number, number, number]))));
 
 /**
  * The light that comes out of the rooms, from the rooms' picture: [its colour (brightness 1 on average over the kind),

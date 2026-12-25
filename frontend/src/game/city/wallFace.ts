@@ -80,8 +80,8 @@ const cladTable = (set: WallSet) =>
 const linear = (hex: string) => new THREE.Color(hex);
 const UNDERS = table(UNDER.map((h) => { const c = linear(h); return new THREE.Vector4(c.r, c.g, c.b, 0); }));
 const OPEN = table(OPENINGS.flat().map(V4));
-/** per front: [row of `OPENINGS` or −1, is it a house of wood or light steel, may its stairs stand behind glass blocks] */
-const KINDS = table(Array.from({ length: 14 }, (_, f) => new THREE.Vector4(openingsOf(f), f === FRONT.siding || f === FRONT.mortar ? 1 : 0, f === FRONT.office || f === FRONT.mixed || f === FRONT.small ? 1 : 0, 0)));
+/** per front: [row of `OPENINGS` or −1, is it a house of wood or light steel, may its stairs stand behind glass blocks, are its windows all frosted] */
+const KINDS = table(Array.from({ length: 17 }, (_, f) => new THREE.Vector4(openingsOf(f), f === FRONT.siding || f === FRONT.mortar ? 1 : 0, f === FRONT.office || f === FRONT.mixed || f === FRONT.small ? 1 : 0, f === FRONT.gallery ? 1 : 0)));
 const WIDE = table(ACROSS.map((d) => new THREE.Vector4(d, 0, 0, 0)));
 /** the frames: aluminium as it is, bronze, black, white */
 const FRAME = table([[0.4, 0.405, 0.41, 0.42], [0.062, 0.047, 0.036, 0.4], [0.026, 0.026, 0.028, 0.42], [0.62, 0.62, 0.6, 0.5], [0.42, 0.425, 0.42, 0.42], [0.05, 0.043, 0.038, 0.4], [0.3, 0.29, 0.26, 0.42], [0.03, 0.03, 0.032, 0.42]].map(V4));
@@ -110,12 +110,12 @@ export const colourOf = (grid: N): N => {
 };
 /** the opening in a bay and storey: [left, right, foot, top] (m in them) and [is there one of its own kind (else the front's), leaves, frosted, wide enough] */
 export function openingAt(front: N, seed: N, col: N, row: N, bw: N, h: N, row0: N, row1: N): { at: N; how: N } {
-  const cell: N = seed.mul(97).add(col), kind: N = KINDS.element(front.toInt()).x.toVar(), own: N = kind.greaterThan(-0.5);
+  const cell: N = seed.mul(97).add(col), its: N = KINDS.element(front.toInt()).toVar(), kind: N = its.x, own: N = kind.greaterThan(-0.5);
   const o: N = OPEN.element(max(kind, 0).mul(8).add(min(floor(rnd(cell, row, 12).mul(8)), 7)).toInt()).toVar();
   const width: N = min(o.x, bw.sub(0.3)).toVar(), y1: N = min(h.sub(0.35), LINTEL).toVar(), mid: N = bw.mul(0.5).add(rnd(cell, row, 13).sub(0.5).mul(bw.sub(0.3).sub(width))).toVar();
   const at: N = select(own, vec4(mid.sub(width.mul(0.5)), mid.add(width.mul(0.5)), max(y1.sub(o.y), 0.1), y1), vec4(row0.x, bw.sub(row0.y), row0.z, h.sub(row0.w))).toVar();
   const frosted: N = step(rnd(cell, row, 14), o.w);
-  const how: N = select(own, vec4(1, o.z, frosted, yes(width.greaterThanEqual(0.35).and(y1.greaterThanEqual(1)))), vec4(0, row1.z, 0, yes(at.y.sub(at.x).greaterThan(0.5).and(at.w.sub(at.z).greaterThan(0.2))))).toVar();
+  const how: N = select(own, vec4(1, o.z, frosted, yes(width.greaterThanEqual(0.35).and(y1.greaterThanEqual(1)))), vec4(0, row1.z, its.w, yes(at.y.sub(at.x).greaterThan(0.5).and(at.w.sub(at.z).greaterThan(0.2))))).toVar();
   return { at, how };
 }
 
