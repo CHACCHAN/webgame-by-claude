@@ -359,7 +359,7 @@ export function sowVerge(track: Track, terrain: TerrainData, strips: readonly Ve
         load(row, col + 1, corner[3]);
         q.subVectors(corner[1], corner[0]).normalize();
         const area = corner[0].distanceTo(corner[1]) * ((corner[0].distanceTo(corner[2]) + corner[1].distanceTo(corner[3])) / 2);
-        for (let k = Math.floor(area * THICK * (wall ? 0.6 : 1) + r()); k > 0; k--) {
+        for (let k = Math.floor(area * THICK * (wall ? 0.45 : 1) + r()); k > 0; k--) {
           const u = r(), v = r(), inner = lerp(o0, o1, v) - strip.out[(row - 1) * cols], away = wall ? inner : lerp(o0, o1, v);
           const first = u + v <= 1, a = first ? corner[0] : corner[3];
           e.subVectors(first ? corner[1] : corner[2], a);
@@ -383,7 +383,7 @@ export function sowVerge(track: Track, terrain: TerrainData, strips: readonly Ve
 
       // beyond the strip, over the open ground up to the first bushes (over a wall as well: its brow is at eye level)
       const last = strip.out[(row - 1) * cols + cols - 1], reach = wall ? last + 6 : REACH;
-      for (let k = Math.floor((s1 - s0) * (reach - last) * THICK * 0.6 + r()); k > 0; k--) {
+      for (let k = Math.floor((s1 - s0) * (reach - last) * THICK * (wall ? 0.32 : 0.6) + r()); k > 0; k--) {
         const s = lerp(s0, s1, r()), away = last - 0.5 + (reach - last + 0.5) * r() ** 1.25;
         track.pointAt(s, side * (track.widthAt(s) / 2 + SHOULDER + away), p);
         const height = p.y, growth = vigour(), edge = reach - 3.2 + 3.2 * noise2(p.x / 9 - 4, p.z / 9 + 13);

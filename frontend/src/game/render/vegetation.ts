@@ -502,6 +502,13 @@ const leafSpan = (dist: N, least: N): N => {
 };
 // (each layer of a crown by numbers of its own: by the pixel's alone all the cards behind one another would be open in
 // the same frame, and a crown of ten layers let through as much of the sky as one)
+/** a creeper's spray seen along its own plane is a stroke, not leaves: it gives way there (`kin.drape`; 1 = whole) */
+const faceOn = (): N => {
+  const at: N = (positionView as N).toVar();
+  const way: N = cross(at.dFdx(), at.dFdy()).toVar();
+  const seen: N = way.dot(at).abs().div(way.length().mul(at.length()).max(1e-9));
+  return mix(1, smoothstep(0.1, 0.34, seen), kin.drape);
+};
 const leafCut = (a: N, span: N, seed: N): N =>
   a.greaterThan(fract(grain(float(2)).add((positionView as N).z.mul(1.618)).add(seed)).mul(2).sub(1).mul(span.y).add(span.x));
 
@@ -692,6 +699,8 @@ export interface PlantLook {
   bark?: PlantBark;
   /** 0…1 how far it lies along its slope instead of standing on it (creepers; bushes and trees 0) */
   drape?: number;
+  /** at quality ultra one shape stands for all its variants up close too: it covers ground, nobody meets it by itself */
+  alike?: boolean;
 }
 
 /** a species' bark from the photographed surfaces */
@@ -896,7 +905,7 @@ function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = fal
   const fade: N = varying(vec4(remaining(S.x, S.y, I.lod), remaining(S.z, S.w, I.lod), (soft ? leafSpan(I.dist, least) : vec2(least, 0)) as N));
   const tex: N = texture(kin.leaf, uv());
   // (in a town from a sharper mip, which still has the gaps between the leaves)
-  const mask: N = (town ? streetLeaves(tex.bias(-0.7).a, veg, fade.z) : soft ? leafCut(tex.a, fade.zw, veg.a) : tex.a.greaterThan(fade.z)).and(foliageFade(I, fade.x, fade.y));
+  const mask: N = (town ? streetLeaves(tex.bias(-0.7).a, veg, fade.z) : soft ? leafCut(tex.a, fade.zw, veg.a) : (!undergrowth && !tree && naturePhotos() ? tex.a.mul(faceOn()) : tex.a).greaterThan(fade.z)).and(foliageFade(I, fade.x, fade.y));
   // x: the hillside's shade; y: 0 near … 1 beyond the shadow map's reach, where nothing stands between a tree and
   // the sun in this picture: there the light through the leaves and the wet shine are taken back (a whole forest
   // glowed against a low sun, and glittered under the moon in the rain)
@@ -1540,8 +1549,8 @@ export class Forest {
       this.levels.push(level);
       if (far <= near) continue;
       species.forEach((sp, si) => {
-        // (turned and tilted each its own way one patch of creepers does for all: four draw calls less)
-        const alike = !!sp.look.drape && !opts.single?.[l], one = !!opts.single?.[l] || alike;
+        // (turned each its own way one patch of creepers, one clump of bamboo grass does for all: eight draw calls less)
+        const alike = !!sp.look.alike && !!naturePhotos() && !opts.single?.[l], one = !!opts.single?.[l] || alike;
         const shape = (v: Variant) => (shadow ? (v.hull ?? v.lods[2]) : v.lods[l]);
         sp.model.variants.forEach((variant, vi) => {
           if (one && vi > 0) return;
