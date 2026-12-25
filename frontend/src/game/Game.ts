@@ -22,6 +22,8 @@ import { WALLS } from './render/weatheredConcrete';
 import { HILLSIDE } from './render/terrainMaterial';
 import { LITTER } from './render/litter';
 import { BLOOM, LENS } from './render/lens';
+import { METER } from './render/meter';
+import { TONE } from './render/tone';
 import { occlusionStrength } from './render/ambientOcclusion';
 import { COVER_SETS, loadedSpecies, vegetationFiles } from './render/vegetationPlanting';
 import { CASTER_LAYER, PICTURE_LAYER } from './render/viewLayers';
@@ -374,6 +376,10 @@ export class Game {
   readonly lens = LENS;
   /** the bloom's uniforms (`render/lens.ts` `BLOOM`): live, for a probe */
   readonly bloom = BLOOM;
+  /** how the scene's light becomes the picture's (`tone.ts`), live for a probe */
+  readonly tone = TONE;
+  /** the camera's light meter (`meter.ts`), live for a probe */
+  readonly meter = METER;
   /** the title's and the replay's motion blur (`render/motionBlur.ts` `MOTION`: shutter, longest streak, hold): live, for a probe */
   readonly motionBlur = MOTION;
   /** the garage's, the title's and the replay's lens (`render/depthOfField.ts` `FOCUS`: f-numbers, widest blur) and what it does now: live, for a probe */
@@ -2245,7 +2251,7 @@ export class Game {
     this.player?.visual.bare(this.camera.position);
     this.rain.update(this.time, this.camera.position, _f);
     this.scenery.update(this.time, this.camera.position, this.camera);
-    if (this.city || photo) this.renderer.toneMappingExposure = this.env.preset.exposure * (this.city?.adapt(this.camera, frame) ?? 1) * 2 ** (photo?.ev ?? 0);
+    if (photo) this.renderer.toneMappingExposure = this.env.preset.exposure * 2 ** photo.ev;
     this.updateShade(frame);
     this.updateMotion(dt);
     this.updateBeams(dt);

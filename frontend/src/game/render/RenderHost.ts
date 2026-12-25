@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RenderPipeline, RTTNode, TextureNode, WebGPURenderer, type Node, type NodeBuilder } from 'three/webgpu';
-import { Fn, convertToTexture, luminance, pass, renderOutput, rtt, screenUV, smoothstep, texture, uniform, vec4 } from 'three/tsl';
+import { Fn, convertToTexture, luminance, pass, rtt, screenUV, smoothstep, texture, uniform, vec4 } from 'three/tsl';
 import { temporalFormats, temporalTargets } from './temporalTargets';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fsr1 } from 'three/addons/tsl/display/FSR1Node.js';
@@ -9,6 +9,8 @@ import { TAA, TemporalAA } from './temporalAA';
 import { ambientOcclusion, occlusionStrength } from './ambientOcclusion';
 import { scaledTexture } from './screenSpace';
 import { BLOOM, finish, overThreshold, vignetted } from './lens';
+import { ExposureMeter } from './meter';
+import { developed } from './tone';
 import { graded } from './grade';
 import { beamCones, updateVolume, volume, volumetricLights } from './volumetricLights';
 import { beforeDrawing, prepareBindings, compileAtPassDepth, compileHeldScene, countBuffers, fixInterleavedDispose, keepShaders, shareShadowShaders, steadyAsyncBuilds } from './threeFixes';
@@ -149,6 +151,15 @@ export class RenderHost {
    * one frame, and kept those of before.
    */
   private targets: ReturnType<typeof temporalTargets> | null = null;
+  /** the camera's light meter (one for the renderer's life: what is drawn while nothing is measured keeps the last exposure) */
+  readonly meter = new ExposureMeter();
+  /** told of a cut (`motionFrame`): whatever goes by the frames before begins anew */
+  private readonly cuts = {
+    resetHistory: () => {
+      (this.upscaler?.upscaler ?? this.taa)?.resetHistory();
+      this.meter.cut();
+    },
+  };
   private plan: ScenePlan = { mode: 'frame', scale: 1, limit: 1 };
   /** the passes whose size goes with the plan's, each with its own share of it */
   private readonly scaledPasses: { node: { setResolutionScale(scale: number): unknown }; share: number; of: 'scale' | 'limit' }[] = [];
@@ -376,7 +387,7 @@ export class RenderHost {
     const spatial = !temporal && plan.scale < 1;
     if (plan.scale < 1) scenePass.setResolutionScale(plan.scale);
     const colour = scenePass.getTextureNode('output');
-    // Negative scene alpha describes the local water film. Drop it before renderOutput,
+    // Negative scene alpha describes the local water film. Drop it before the film,
     // which treats alpha as coverage and unpremultiplies the colour for tone mapping.
     let hdr: Node<'vec4'> = vec4(colour.rgb, 1);
     if (temporal) {
@@ -396,6 +407,7 @@ export class RenderHost {
       // (the scene's alpha is of no use after it)
       hdr = vec4(((this.taa ?? this.upscaler) as unknown as Node<'vec4'>).rgb, 1);
     }
+    const metered = this.meter.of(colour) as unknown as Node<'float'>;
     const depth = scenePass.getTextureNode('depth');
     // (the wet ground's images, `roadReflection.ts`: the cube's too where frames are gathered over time. A game that takes
     // the probe's faces goes on with them when the quality is changed under way)
@@ -444,14 +456,16 @@ export class RenderHost {
         bloomed = focus.over(bloomed, true);
       }
     }
+    // (the metered exposure before the lens: what glows is what is bright on this picture)
+    lit = vec4(lit.rgb.mul(metered), lit.a);
     if (o.bloom) {
-      const halo = own(sized(bloom(bloomed, BLOOM.strength, BLOOM.radius, BLOOM.threshold), () => this.plan.limit));
+      const halo = own(sized(bloom(vec4(bloomed.rgb.mul(metered), 1), BLOOM.strength, BLOOM.radius, BLOOM.threshold), () => this.plan.limit));
       halo.smoothWidth = BLOOM.smooth;
       halo.highPassFn = overThreshold as unknown as typeof halo.highPassFn;
       lit = lit.add(halo);
     }
     if (lens) lit = vignetted(lit);
-    let out: Node<'vec4'> = graded(renderOutput(lit));
+    let out: Node<'vec4'> = graded(developed(lit));
     // the finished picture as a texture, where one is made anyway: the lens's lateral colour reads it off the pixel
     let picture: TextureNode | null = null;
     // (the temporal upscaler is the anti-aliasing, and sharpens by itself; FSR 1 wants an anti-aliased picture)
@@ -822,7 +836,7 @@ export class RenderHost {
   private moved() {
     const size = this.renderer.getDrawingBufferSize(_size);
     const up = this.upscaler?.upscaler ?? null;
-    const on = motionFrame(this.camera, size.x, size.y, !!this.motion && (!this.upscaler || !!up?.isReady), up ?? this.taa);
+    const on = motionFrame(this.camera, size.x, size.y, !!this.motion && (!this.upscaler || !!up?.isReady), this.cuts);
     if (this.upscaled && up && this.upscaled.value !== up.outputTexture) this.upscaled.value = up.outputTexture;
     this.motion?.update(on);
     this.focus?.update(focusFrame(this.camera, size.x, size.y, !this.upscaler || !!up?.isReady));
@@ -836,6 +850,7 @@ export class RenderHost {
     this.pendingOptions = null;
     const finish = () => {
       this.releasePipeline();
+      this.meter.dispose();
       this.renderer.dispose();
     };
     if (this.compiling || this.uploading) void this.compileQueue.then(finish, finish);

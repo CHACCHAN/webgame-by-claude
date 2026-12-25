@@ -14,6 +14,7 @@ import { SKY, aimSky, setSky, skyRadiance, type SkyPreset } from './sky';
 import type { TerrainData } from '../track/terrain';
 import { rng } from '../util/math';
 import { setGrade, type Grade } from './grade';
+import { setMetering, type Metering } from './meter';
 import { makeGlowTexture } from './textures';
 import { ownBuffers } from './threeFixes';
 import { waterSurface } from './waterSurface';
@@ -95,6 +96,17 @@ export interface Preset extends SkyPreset {
  * (docs/QUALITY_PLAN.md §6): change it only on the owner's word.
  */
 export const NIGHT = { level: 0.5 };
+
+/**
+ * The exposure (`meter.ts`). By day the preset's own is right for an open road in the sun and in its own shade; between houses the
+ * light is a stop and more less, and the picture is taken that much longer. By night it is right for the passes, whose road is
+ * dark outside its lamps' pools, and is never lengthened (the owner's night stays as dark as it is); among shops and signs
+ * it goes shorter, so that they and not the road are what is light.
+ */
+export const METERING: Record<'day' | 'night', Metering> = {
+  day: { even: -2.6, share: 0.6, least: 0.8, most: 2 },
+  night: { even: -5, share: 0.5, least: 0.58, most: 1 },
+};
 
 export const PRESETS: Record<TimeOfDay, Preset> = {
   night: {
@@ -397,6 +409,7 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail:
       setAtmosphere(p, lf.cloudLevel);
       renderer.toneMappingExposure = p.exposure;
       setGrade(p.grade);
+      setMetering(METERING[p.night ? 'night' : 'day']);
       showLandscape(relief);
       if (surface) {
         surface.scatter.value.set(p.sea).multiplyScalar(p.night ? 0.45 : 0.6);
