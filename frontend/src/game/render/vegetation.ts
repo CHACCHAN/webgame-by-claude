@@ -837,8 +837,14 @@ function photoBark(I: InstanceNodes, veg: N, leaf: N) {
   };
 }
 
-/** the upright of a plant: straight up, or for what creeps (`PlantLook.drape`) its ground's normal */
-const laidAlong = (I: InstanceNodes): N => (mix(vec3(0, 1, 0), I.ground, kin.drape) as N).normalize().toVar();
+/**
+ * The upright of a plant: straight up, or for what creeps (`PlantLook.drape`) its ground's normal, a little towards the light
+ * and each patch some fifteen degrees its own way: all in one plane they had one brightness, and across a valley lay as strokes.
+ */
+const laidAlong = (I: InstanceNodes): N => {
+  const a: N = I.seed.mul(2 * Math.PI);
+  return (mix(vec3(0, 1, 0), I.ground.add(vec3(cos(a).mul(0.3), 0.2, sin(a).mul(0.3))), kin.drape) as N).normalize().toVar();
+};
 /** `v` turned the short way that takes the vertical into `up` */
 const turnedTo = (up: N, v: N): N => {
   const w: N = vec3(up.z, 0, up.x.negate()), c: N = cross(w, v);
