@@ -2,7 +2,7 @@
 // the road. Each is cut out of the ground's own triangles, so it lies exactly on them whatever the slope, and carries
 // its own coordinates; the ground's material draws it (`ground.material.ts`): the pieces are part of the same mesh.
 // (DOM-free: the city's workers.)
-import { GLYPH_SIZE, KIND, LEVEL, TILE, type Border, type Tile } from './format';
+import { GLYPH_SIZE, KIND, LEVEL, TILE, type Border, type Glyph, type Tile } from './format';
 import { tilt, type Mesh2 } from './ground';
 import { Dice } from './mesh';
 
@@ -22,6 +22,8 @@ export const MARK = {
 export const PIT_SOIL = 0.25, PIT_GRATE = 0.75;
 /** what a coloured piece of the carriageway shows (its `shade`) */
 export const LANE_RED = 0.25, LANE_ARROW = 0.75;
+/** how a kerb is painted yellow (the `shade` of its top and of its face): a metre on, a metre off; all along */
+export const KERB_DASHED = 0.5, KERB_SOLID = 0.7;
 
 const CELL = 400, ACROSS = Math.ceil((TILE * 100) / CELL);
 
@@ -105,8 +107,8 @@ export class Layer {
     }
   }
 
-  /** a strip along a line, from `a` to `b` cm to its left; u (m) across from the line, v (m) along. `ends`: it may go on past an end that lies on the tile's edge */
-  strip(pts: number[], closed: boolean, a: number, b: number, kinds: number, mark: number, shade: number, lift?: number, v0 = 0, ends = true) {
+  /** a strip along a line, from `a` to `b` cm to its left; u (m) across from the line, v (m) along. `shade`: one, or by the place, a stretch at a time. `ends`: it may go on past an end that lies on the tile's edge */
+  strip(pts: number[], closed: boolean, a: number, b: number, kinds: number, mark: number, shade: number | ((x: number, z: number) => number), lift?: number, v0 = 0, ends = true) {
     const n = pts.length / 2, m = closed ? n : n - 1;
     let v = v0;
     for (let i = 0; i < m; i++) {
@@ -120,7 +122,7 @@ export class Layer {
       const wide = Math.max(Math.abs(a), Math.abs(b)), e = ends && !closed && i === 0 ? over(ax, az, tx, tz, wide) : 0, f = ends && !closed && j === n - 1 ? over(bx, bz, tx, tz, wide) : 0;
       const sx = ax - tx * e, sz = az - tz * e, ex = bx + tx * f, ez = bz + tz * f;
       this.lay([sx + p[0] * a, sz + p[1] * a, ex + q[0] * a, ez + q[1] * a, ex + q[0] * b, ez + q[1] * b, sx + p[0] * b, sz + p[1] * b],
-        [(-(ax * nx + az * nz)) / 100, nx / 100, nz / 100, v - (ax * tx + az * tz) / 100, tx / 100, tz / 100], kinds, mark, shade, lift);
+        [(-(ax * nx + az * nz)) / 100, nx / 100, nz / 100, v - (ax * tx + az * tz) / 100, tx / 100, tz / 100], kinds, mark, typeof shade === 'number' ? shade : shade((ax + bx) / 2, (az + bz) / 2), lift);
       v += L / 100;
     }
     return v;
@@ -182,8 +184,8 @@ function cut(P: number[], ax: number, az: number, bx: number, bz: number, s: num
 const bit = (...k: number[]) => k.reduce((s, v) => s | (1 << v), 0);
 const ROAD = bit(KIND.road), WALK = bit(KIND.pavement), EDGE = bit(KIND.pavement, KIND.island, KIND.lot, KIND.tarred, KIND.tiled, KIND.earth, KIND.green, KIND.wood, KIND.dirt, KIND.gravel, KIND.site);
 
-/** kerb stones, gutters and the rows of tactile paving, from the borders between road and what lies beside it */
-export function kerbs(l: Layer, borders: Border[], seed: number) {
+/** kerb stones and gutters, from the borders between road and what lies beside it; `paint`: what is painted on a kerb at a place (cm) */
+export function kerbs(l: Layer, borders: Border[], seed: number, paint?: (x: number, z: number) => number) {
   const d = new Dice(seed);
   /** where the strips laid so far end (cm), and in which layer they lie: two that meet at a corner cover one another there */
   const ends: number[][] = [];
@@ -198,9 +200,9 @@ export function kerbs(l: Layer, borders: Border[], seed: number) {
     let up = 0.35;
     while (up < 0.38 && met.some((e) => Math.abs(e[2] - up) < 0.005)) up += 0.01;
     for (const p of own) ends.push([p[0], p[1], up]);
-    const strip = (a: number, c: number, kinds: number, mark: number) => l.strip(b.pts, b.closed, to * Math.min(a, c), to * Math.max(a, c), kinds, mark, d.next(), up);
+    const strip = (a: number, c: number, kinds: number, mark: number, shade: Parameters<Layer['strip']>[6] = d.next()) => l.strip(b.pts, b.closed, to * Math.min(a, c), to * Math.max(a, c), kinds, mark, shade, up);
     if (pave || island) {
-      strip(0, -18, EDGE, MARK.kerb);
+      strip(0, -18, EDGE, MARK.kerb, paint ?? 0);
       strip(0, pave ? 45 : 30, ROAD, MARK.gutter);
     } else strip(0, 40, ROAD, MARK.gutter);
   }
@@ -284,7 +286,7 @@ export const cutWidth = (step: number) => (step < 15 ? 50 + 10 * step : 330);
  * Where the road has been dug up and closed again, as every street in Tokyo: trenches for pipes along the kerb with
  * their branches to the houses, single pits, a stretch of a lane laid anew. All of them follow the street.
  */
-export function digs(l: Layer, borders: Border[], seed: number) {
+export function digs(l: Layer, borders: Border[], seed: number, glyphs: readonly Glyph[] = []) {
   const d = new Dice(seed ^ 0x51f3);
   /** what is closed: the box round it, and how high it lies. No two over one another lie equally high (they would show through each other) */
   const laid: number[][] = [];
@@ -293,11 +295,13 @@ export function digs(l: Layer, borders: Border[], seed: number) {
     const tone = d.int(16), w = cutWidth(step), n = line.length;
     if (!whole(line, w)) return;
     const X = line.filter((_, i) => !(i & 1)), Z = line.filter((_, i) => i & 1), x0 = Math.min(...X) - w / 2, x1 = Math.max(...X) + w / 2, z0 = Math.min(...Z) - w / 2, z1 = Math.max(...Z) + w / 2;
+    // (what is written on the road brings the old asphalt along in its rectangle: none is cut under it)
+    if (glyphs.some((g) => g.level === LEVEL.ground && g.x > x0 - 200 && g.x < x1 + 200 && g.z > z0 - 200 && g.z < z1 + 200)) return;
     const under = laid.filter((q) => q[0] < x1 && q[1] > x0 && q[2] < z1 && q[3] > z0);
     while (lift < 0.27 && under.some((q) => Math.abs(q[4] - lift) < 0.01)) lift += 0.02;
     laid.push([x0, x1, z0, z1, lift]);
     l.strip(line, false, -w / 2, w / 2, ROAD, MARK.patch, (tone * 16 + step) / 255, lift);
-    for (const [i, j] of [[0, 2], [n - 2, n - 4]]) l.rect(line[i], line[i + 1], Math.atan2(line[j] - line[i], line[j + 1] - line[i + 1]) + Math.PI / 2, 8, w, ROAD, MARK.tar, 0.03, lift + 0.05);
+    for (const [i, j] of [[0, 2], [n - 2, n - 4]]) l.rect(line[i], line[i + 1], Math.atan2(line[j] - line[i], line[j + 1] - line[i + 1]) + Math.PI / 2, 8, w, ROAD, MARK.tar, ((tone / 15) * 7.3) % 1 > 0.6 ? 0.03 : 0.016, lift + 0.05);
   };
   for (const { b, to } of roadsides(borders)) {
     const len = lengthOf(b.pts);

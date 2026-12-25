@@ -11,13 +11,17 @@ import { shineOf } from './lampLevel';
 import { lampDepths, lampSights, tileLight, type TileLight } from './light';
 import { KERB, RAISE, groundMesh, overCells, standing, tileOf, triangulate, upAt, type GroundMesh, type GroundOptions, type Mesh2, type Relief } from './ground';
 import { Walls, addBuilding, lookFor, type HouseOut } from './houses';
-import { laneColours } from './laneColours';
+import { kerbPaint, laneColours } from './laneColours';
 import { redLamps } from './redlamps';
 import { Layer, covers, digs, kerbs, paintRoad, tactile } from './paving';
+import { letDown } from './kerbDrops';
+import { straightened } from './kerbLines';
+import { bankShrubs } from './bankGreen';
 import { nearness } from './nearness';
 import { Solids, Wires, hash, linear, small, type Buffers } from './mesh';
 import { drops } from './relief/drops';
 import { Relief as Parts } from './relief/parts';
+import { weeds } from './weeds';
 import { layJobs } from './roadJobs';
 import { azaleas, beds, treeRows, treesOf, STREET_TREES, type Tree } from './planting';
 import { addRailway, addRailwayFar, beds as trackBeds } from './railway';
@@ -106,15 +110,19 @@ export interface Lighting {
  * `near`: with what each place of its ground is near to, by the town's streets.
  */
 export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = { tops: null, key: [0, 1, 0], depths: false }, boards: Boards = { guides: [], plates: [] }, planted = RELEASED.citytrees, strewn = RELEASED.citythings, relieved = false, near?: { roads: Roads | null }): NearTile | null {
-  const { tile, h } = tileOf(sheet, k);
-  if (!tile) return null;
+  const { tile: told, h } = tileOf(sheet, k);
+  if (!told) return null;
+  const tile: Tile = { ...told, borders: straightened(told.borders) };
   const seed = Math.imul(sheet.i * 4096 + sheet.j * 64 + k, 0x9e3779b1);
   const corner: [number, number] = [sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE];
-  const m = triangulate(tile, h), g = groundMesh(m, h, false, corner), { kinds, raise } = rasterOf(m, h);
+  const laid = letDown(tile), m = triangulate(tile, h, laid), yellow = near?.roads ? kerbPaint(near.roads, corner[0], corner[1]) : undefined;
+  // (where the kerb is let down for those who cross it bears no paint)
+  const paint = yellow && ((x: number, z: number) => (laid.drops && laid.drops.at(x, z) > 0.15 ? 0 : yellow(x, z)));
+  const g = groundMesh(m, h, false, corner, paint), { kinds, raise } = rasterOf(m, h);
   const layer = new Layer(m, (x, z) => upAt(h, x, z)), cell = (TILE * 100) / RASTER;
-  digs(layer, tile.borders, seed);
+  digs(layer, tile.borders, seed, tile.glyphs);
   covers(layer, tile, seed);
-  kerbs(layer, tile.borders, seed);
+  kerbs(layer, laid.drops?.borders ?? tile.borders, seed, paint);
   const kindAt = (x: number, z: number) => (x < 0 || z < 0 || x >= TILE * 100 || z >= TILE * 100 ? -1 : kinds[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] & 127);
   tactile(layer, tile, kindAt);
   paintRoad(layer, tile);
@@ -178,6 +186,8 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   for (const [l, hall] of halls) under.get(l)!.hall = hall;
   walled(tile.borders, out.stops, lies);
   if (boards.marks) addLandmarks(street, out.glows, boards.marks, corner[0], corner[1], TILE, over), put(over);
+  if (planted) bankShrubs({ h, houses: tile.buildings, kindAt, y: over, corner, spots, posts: street.posts }, things);
+  if (near) weeds({ houses: tile.buildings, stops: out.stops, posts: street.posts, kindAt, y: over, corner, alive, spots }, street.low);
   const loose = spots && strew(spots, { tile, seed, m, layer, stops: out.stops, posts: street.posts, alive, open: (x, z, y) => (lies.above(x, z, y + 1.5) ?? Infinity) > y + 3.5 });
   let low = Infinity, high = -Infinity;
   const position = ground.buffers.attributes.position.array;
@@ -215,7 +225,7 @@ function joined(list: readonly { g: GroundMesh; layer: Layer | null; dark?: (x: 
   };
   for (const { g, dark, aloft } of list) {
     position.set(g.position, n * 3), normal.set(g.normal, n * 3), at.set(g.way, n * 2);
-    for (let i = 0; i < g.kind.length; i++) (area[4 * (n + i)] = g.kind[i]), aloft && (area[4 * (n + i) + 2] = 255);
+    for (let i = 0; i < g.kind.length; i++) (area[4 * (n + i)] = g.kind[i]), (area[4 * (n + i) + 2] = aloft ? 255 : g.shade ? g.shade[i] : 0);
     inside(n, g.kind.length, dark);
     for (let i = 0; i < g.index.length; i++) index[i < g.lying ? lying++ : faces++] = g.index[i] + n;
     n += g.kind.length;
