@@ -347,6 +347,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     const bend = m1.gb.sub(0.5).mul(vec2(0.3, 0.12));
     const clump = texture(macro, P.xz.add(P.zx.mul(vec2(0.21, -0.21))).div(15.7)) as unknown as Vec4;
     const open = float(1).sub(smoothstep(0.45, 0.95, forest).mul(0.75)).mul(smoothstep(1.5, 5, beyond)).mul(float(1).sub(urban));
+    const at = (tile: number, by: number) => texture(macro, P.xz.mul(vec2(1, 1.07)).div(tile).add(bend.mul(by))) as unknown as Vec4;
     let tuft: Float, tone: Float;
     if (look.ridge) {
       const { wx, wz } = rockSides;
@@ -378,7 +379,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
       const plan = float(1).sub(sheer.mul(0.92));
       relief = ribs.mul(steep).mul(0.95).add(tuft.mul(open).mul(0.42)).mul(plan)
         .add(hard.mul(0.95).add(thin.r.mul(0.5)).sub(joints.mul(0.6)).mul(bare)).add(thin.b.add(rill.g.mul(0.6)).mul(0.5).mul(sheer).mul(drape)) as Float;
-      tone = ribs.sub(0.55).mul(0.8).mul(steep).add(tuft.sub(0.5).mul(0.78).mul(open)).mul(plan)
+      tone = ribs.sub(0.55).mul(0.8).mul(steep).add(tuft.sub(0.5).mul(wild ? 0.35 : 0.78).mul(open)).mul(plan)
         .add(hard.sub(0.5).mul(0.3).add(thin.b.sub(0.5).mul(0.6)).sub(joints.mul(0.45)).mul(bare)).add(thin.b.sub(0.5).add(rill.g.sub(0.5)).mul(0.5).mul(sheer).mul(drape)) as Float;
       const turf = mix(vec3(0.62, 0.62, 0.46), vec3(0.5, 0.68, 0.34), smoothstep(0.42, 0.6, thin.r.mul(0.6).add(rill.a.mul(0.4))));
       rockCol = rockCol.mul(mix(vec3(1), mix(mix(vec3(0.76, 0.75, 0.66), vec3(0.98, 1.03, 1), hard), turf, drape), sheer)) as unknown as Vec3;
@@ -387,23 +388,22 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
         .mul(float(1).sub(smoothstep(0.42, 0.55, slope))).mul(HILLSIDE) as Float;
     } else {
       // tufts and bare earth in patches from a hand to some steps across, with edges
-      const at = (tile: number, by: number) => texture(macro, P.xz.mul(vec2(1, 1.07)).div(tile).add(bend.mul(by))) as unknown as Vec4;
       tuft = smoothstep(0.36, 0.64, clump.b.mul(0.3).add(at(5.3, 1.3).r.mul(0.36)).add(at(1.9, 2.1).g.mul(0.34))) as Float;
       // (the photographs have the shape and the dark of what grows there; a bump from steps between pixels breaks up into
       // blocks of two pixels on a slope a hundred metres off)
       relief = tuft.mul(open).mul(wild ? 0 : 0.25) as Float;
       tone = tuft.sub(0.5).mul(wild ? 0.35 : 0.8).mul(open) as Float;
-      if (wild) {
-        // What nobody mows is no lawn: tufts a step across with the dark of their feet between them, last year's straw in swathes
-        // (from where the photograph's own blades are smaller than a pixel)
-        const gentle = smoothstep(0.38, 0.24, slope).mul(smoothstep(5, 16, dist)).toVar();
-        const straw = smoothstep(0.42, 0.68, at(21, 0.6).b as Float), lawn = open.mul(gentle);
-        col = col.mul(mix(vec3(1), mix(vec3(0.5, 0.56, 0.52), vec3(1.2, 1.16, 1.02), tuft).mul(mix(vec3(1), vec3(1.14, 1.04, 0.9), straw)), lawn)) as unknown as Vec3;
-        // Under the trees no floor is swept either: ferns and seedlings in stands, the litter between them in hollows and heaps
-        const under = smoothstep(0.4, 0.8, forest).mul(gentle).mul(float(1).sub(urban)).toVar();
-        const fern = smoothstep(0.46, 0.6, clump.r.mul(0.5).add(tuft.mul(0.2)).add(at(9.7, 2.6).a.mul(0.3)));
-        col = mix(col.mul(mix(vec3(1), mix(vec3(0.5, 0.5, 0.5), vec3(1.14, 1.12, 1.08), tuft), under)), vec3(0.036, 0.055, 0.02).mul(tuft.mul(1.1).add(0.45)), fern.mul(under).mul(0.85)) as unknown as Vec3;
-      }
+    }
+    if (wild) {
+      // What nobody mows is no lawn: tufts a step across with the dark of their feet between them, last year's straw in swathes
+      // (from where the photograph's own blades are smaller than a pixel; not on a face, where what is laid out in plan smears)
+      const gentle = smoothstep(0.38, 0.24, slope).mul(smoothstep(5, 16, dist)).toVar();
+      const straw = smoothstep(0.42, 0.68, at(21, 0.6).b as Float), lawn = open.mul(gentle);
+      col = col.mul(mix(vec3(1), mix(vec3(0.5, 0.56, 0.52), vec3(1.2, 1.16, 1.02), tuft).mul(mix(vec3(1), vec3(1.14, 1.04, 0.9), straw)), lawn)) as unknown as Vec3;
+      // Under the trees no floor is swept either: ferns and seedlings in stands, the litter between them in hollows and heaps
+      const under = smoothstep(0.4, 0.8, forest).mul(gentle).mul(float(1).sub(urban)).toVar();
+      const fern = smoothstep(0.46, 0.6, clump.r.mul(0.5).add(tuft.mul(0.2)).add(at(9.7, 2.6).a.mul(0.3)));
+      col = mix(col.mul(mix(vec3(1), mix(vec3(0.5, 0.5, 0.5), vec3(1.14, 1.12, 1.08), tuft), under)), vec3(0.036, 0.055, 0.02).mul(tuft.mul(1.1).add(0.45)), fern.mul(under).mul(0.85)) as unknown as Vec3;
     }
     relief = relief.mul(HILLSIDE) as Float;
     // washed stones and shade in the bottoms, bleached growth on the ribs; dark between the clumps
