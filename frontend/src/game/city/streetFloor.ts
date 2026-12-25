@@ -126,7 +126,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
 
     If(road.or(kind.equal(KIND.void)).or(kind.equal(KIND.tarred)), () => {
       const lot: N = select(kind.equal(KIND.tarred), float(1), float(0)).toVar();
-      const old: N = clamp(age.mul(0.8).add(slow.g.sub(0.5).mul(0.8)).add(mid.r.sub(0.5).mul(0.35)).add(lot.mul(0.25)).add(0.1), 0, 1).toVar();
+      const old: N = clamp(age.mul(0.8).add(slow.g.sub(0.5).mul(0.8)).add(mid.r.sub(0.5).mul(0.35)).add(lot.mul(0.08)).add(0.1), 0, 1).toVar();
       la.assign(select(age.lessThan(0.6).and(lot.lessThan(0.5)), of('worn'), of('closed'))), lb.assign(of('tired'));
       lk.assign(smoothstep(0.62, 0.95, old.add(mid.b.sub(0.5).mul(0.5))).mul(0.9));
       tintA.assign(vec3(1, 1, 1).mul(mix(float(0.7), float(1.2), old)).mul(slow.r.mul(0.3).add(0.85))), tintB.assign(tintA);
@@ -135,7 +135,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       const oil: N = exp(lane.div(0.24).pow(2).negate()).mul(here).mul(smoothstep(0.25, 0.75, mid.g.mul(0.6).add(slow.b.mul(0.4)))).toVar();
       tintA.mulAssign(track.mul(0.17).sub(oil.mul(0.3)).add(1)), tintB.mulAssign(track.mul(0.17).sub(oil.mul(0.3)).add(1));
       smooth.assign(track.mul(0.12).add(oil.mul(0.08))), bump.assign(float(1.15).sub(track.mul(0.45))), bumpB.assign(bump);
-      split.assign(smoothstep(0.6, 1, old.add(mid.a.sub(0.5).mul(0.7)).sub(lot.mul(0.06))));
+      split.assign(smoothstep(0.6, 1, old.add(mid.a.sub(0.5).mul(0.7)).sub(lot.mul(0.12))));
       // what the wheels do not sweep gathers along the gutter
       const side: N = smoothstep(1.1, 0, kerb).mul(float(1).sub(lot)).toVar();
       dirt.assign(side.mul(0.35).mul(wear.mul(0.7).add(0.5)).add(lot.mul(smoothstep(0.9, 0, wall)).mul(0.5)));
