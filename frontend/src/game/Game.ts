@@ -978,7 +978,7 @@ export class Game {
     city.life.audio = () => this.audio;
     // (what stands loose in the streets: whom it meets, whose vehicle feels it)
     city.things?.meet({
-      world: city.physics.world, surface: (x, z, from) => city.physics.surface(x, z, from), vehicles: () => city.life.vehicles, own: () => city.life.own(), body: () => this.player?.sim.body, cars: () => city.life.traffic?.shown ?? [],
+      world: city.physics.world, surface: (x, z, from) => city.physics.surface(x, z, from), vehicles: () => city.life.vehicles, own: () => city.life.own(), body: () => this.player?.sim.body, cars: () => city.life.traffic?.shown ?? [], trains: () => city.life.trains?.rolling ?? [],
     }, () => this.audio);
     // (their files may come when somebody is driving already: no frame is to build their shaders)
     if (city.people) city.people.compile = (o, stale) => this.compileObject?.(o, stale) ?? null;

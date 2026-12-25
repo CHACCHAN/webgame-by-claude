@@ -30,7 +30,9 @@ export type LayerName =
   | 'rock_c' | 'rock_n' | 'floor_c' | 'floor_n' | 'moss_c' | 'moss_n' | 'grass_c' | 'grass_n' | 'gravel_c' | 'gravel_n'
   | 'shotcrete_c' | 'shotcrete_n' | 'concrete_c' | 'concrete_n' | 'blockwall_c' | 'blockwall_n' | 'cracks' | 'roadmarks' | 'macro' | 'wiremesh'
   /** the town's asphalt: the same scan without its stains (tools/city/street-texture.cjs) */
-  | 'street_c';
+  | 'street_c'
+  /** Edwards at quality ultra (mojave.ts): the ground underfoot, and the ranges as water has worn them */
+  | 'desert_ground' | 'desert_ranges';
 
 /** the alpha a colour texture's lowest point has (tools/surface-textures.cjs) */
 export const HEIGHT_FLOOR = 96 / 255;
@@ -39,10 +41,12 @@ const ASPHALT: SurfaceName[] = ['asphalt_albedo', 'asphalt_normal', 'asphalt_rou
 const PLAIN: SurfaceName[] = ['ground_detail', 'ground_normal', 'concrete_albedo', 'concrete_normal'];
 const ROCKS: SurfaceName[] = ['rock_albedo', 'rock_normal'];
 const BASE = new Set([...ASPHALT, ...PLAIN, ...ROCKS]);
+/** layers that lie beside the two sizes' folders: there is one of each */
+const ONE_SIZE = new Set<SurfaceName>(['macro', 'wiremesh', 'desert_ground', 'desert_ranges']);
 
 /** Match the inputs of roadMaterial, groundMaterial and the structures built for this course. */
 function layersFor(course: CourseInfo, detail: number): SurfaceName[] {
-  if (course.style === 'airbase') return [];
+  if (course.style === 'airbase') return detail >= 3 ? ['desert_ground', 'desert_ranges'] : [];
   // (the town's ground and fronts: `city/surfaces.ts`, `city/facade.ts`)
   if (course.style === 'city') return ['macro', 'roadmarks', 'street_c', 'asphalt_normal', 'concrete_c', 'concrete_n', 'grass_c', 'gravel_c'];
   const touge = course.style === 'touge';
@@ -101,7 +105,7 @@ async function loadPictures(names: SurfaceName[], size: number) {
   const bitmaps = size > 0 && typeof createImageBitmap === 'function';
   await Promise.all(names.map(async (n) => {
     if (images.has(n)) return;
-    const dir = BASE.has(n) ? '' : n === 'macro' || n === 'wiremesh' ? 'terrain/' : `terrain/${size}/`;
+    const dir = BASE.has(n) ? '' : ONE_SIZE.has(n) ? 'terrain/' : `terrain/${size}/`;
     const src = asset(`/textures/${dir}${n}.webp`);
     // The plain wall's canvas needs an image element even when the layered materials use bitmaps.
     const picture = bitmaps && n !== 'concrete_albedo' ? await asBitmap(src) : await asImage(src);
@@ -124,7 +128,7 @@ export async function loadSurfaceTextures(course: CourseInfo, detail: number, ph
     // another size than last time: the old pictures and the textures made from them go (and the base set when it
     // is wanted in the other form)
     for (const [n, p] of images) {
-      if (isBitmap(p) !== bitmaps || (!BASE.has(n) && n !== 'macro' && n !== 'wiremesh')) images.delete(n);
+      if (isBitmap(p) !== bitmaps || (!BASE.has(n) && !ONE_SIZE.has(n))) images.delete(n);
     }
     for (const t of textures.values()) t.dispose();
     textures.clear();
@@ -179,7 +183,7 @@ export function layerTexture(name: LayerName | 'asphalt_albedo' | 'asphalt_norma
   t = pictureTexture(img);
   if (name.endsWith('_c') || name === 'asphalt_albedo' || name === 'wiremesh') t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = name === 'macro' ? 2 : 8;
+  t.anisotropy = name === 'macro' ? 2 : name === 'desert_ground' ? 16 : 8;
   t.needsUpdate = !!img;
   textures.set(name, t);
   return t;

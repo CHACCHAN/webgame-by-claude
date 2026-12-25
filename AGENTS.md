@@ -324,6 +324,11 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
     plant moves. `weatheredConcrete.ts` (the walls' weather) needs the `wear` attribute of `roadside.ts`. `passPower.ts`: the power line stands on the
     hillside, never in an open view, trunks keep out of its `corridor()`; `POWERED` = the courses that have one. `HILLSIDE` (`terrainMaterial.ts`): rills
     above the tree line only (`look.ridge`), on wooded banks they smear.
+  - Edwards at ultra (12-25) is `render/mojave.ts` with two textures of its own: `desert_ranges.webp` (`tools/edwards-ranges.ts`, 3–4 min, again after a
+    change of `MOJAVE` or the course's extent: a vitest compares the stamp), `desert_ground.webp` (`tools/desert-ground.ts`). Fine detail on a plain comes from a
+    texture with anisotropy, not from noise faded by the pixel's footprint (soft from 15 m on). `desertGrowth` (`airbaseScrub.ts`): shrubs only from 305 m on.
+    The motorway's grass is `sowBanks` / `MOTORWAY_GRASS` (`nearGrass.ts`; its ranges are the cost). On a face too steep for soil (`sheer`,
+    `terrainMaterial.ts`) nothing laid out in plan may show: it smears down the face.
 - What draws, whatever goes wrong (reviewed 12-25; each has a test):
   - `RenderHost.targets` (`temporalTargets()`, the scene pass' outputs) is ONE node for the renderer's life: three.js keys every shader by its
     render context and that by this node's id; a new one built all of the scene's shaders again in one frame.

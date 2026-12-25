@@ -30,6 +30,7 @@ import {
 import { AutobahnTraffic } from './autobahnTraffic';
 import { buildAutobahnStructures, buildGuardrails } from './autobahnStructures';
 import { autobahnFields, meadow } from './autobahnFields';
+import { sowBanks } from './nearGrass';
 import { rootingPoint, turbineClearings } from './vegetationPlanting';
 import { cutout } from './instancing';
 import { lowGround } from './lowGround';
@@ -533,6 +534,8 @@ function placeAutobahn(track: Track, terrain: TerrainData, quality: SceneryQuali
   const OPP = -(2 * E + MEDIAN), OUT = -(3 * E + MEDIAN);
   const LM_LAT: [number, number] = [OUT - 0.6, E + 0.6];
   const keepOut: { x: number; z: number; r: number }[] = [];
+  /** the slip road: what keeps the trees off it, and the asphalt itself, for what grows right beside it */
+  const treesOff = new Set<(typeof keepOut)[number]>(), lane: typeof keepOut = [];
   const lamps: Lamp[] = [];
   const covers: number[] = [];
   const zones = (tag: Parameters<Track['zoneRanges']>[0]) => track.zoneRanges(tag);
@@ -610,15 +613,18 @@ function placeAutobahn(track: Track, terrain: TerrainData, quality: SceneryQuali
       slip.push({ left, r, w: 8, v: 110 + d, d });
     });
     // lamps along its outer edge, delineators on both sides, keep the trees off it
+    const others = keepOut.length;
     for (const row of slip) {
       const centre = row.left.clone().addScaledVector(row.r, row.w / 2);
       if (row.d % 10 === 0) keepOut.push({ x: centre.x, z: centre.z, r: 13 });
+      lane.push({ x: centre.x, z: centre.z, r: row.w / 2 + 0.1 });
       if (row.d >= 30 && row.d <= 340 && row.d % 40 === 30) {
         // Seat the 62 cm footing on the sloping shoulder, before its break.
         const position = row.left.clone().addScaledVector(row.r, row.w + 0.9).addScaledVector(UP, -0.115);
         lamps.push({ position, color: SODIUM.clone(), s: gore + row.d, aim: centre });
       }
     }
+    for (const k of keepOut.slice(others)) treesOff.add(k);
   }
   const slipLeft = (row: SlipRow, u: number) => row.left.clone().addScaledVector(row.r, u);
   const splitWidth = (row: SlipRow) => {
@@ -1346,6 +1352,11 @@ function placeAutobahn(track: Track, terrain: TerrainData, quality: SceneryQuali
       return !inRanges(s, forests, 2) || Math.abs(lat - E - 6) > 0.5;
     },
     banks: { edge: E, fill: slipFill, slip, posts: tallList },
+    // (quality ultra: blades on the verges and between the carriageways, `nearGrass.ts`)
+    turf: quality.vegetation?.blades && detail
+      ? sowBanks(banks.geometry, surface.near, terrain.roadDistAt, E + 15.5, [...keepOut.filter((k) => !treesOff.has(k)), ...lane], {
+          track, from: E + 3.3, to: E + 8.4, free: (s) => !inRanges(s, bridges, 8) && !inRanges(s, forests, 2) && (s < e0 - 6 || s > gore + 480) })
+      : undefined,
     rocks: false,
     vegetation: quality.vegetation,
     style: 'autobahn',

@@ -12,10 +12,11 @@ import { REFLECTION_LAYER } from './viewLayers';
 /**
  * Not in the reflections, by name (with all that is under it): the forest's levels and the undergrowth (picked for the
  * picture's view, and heavy), the street lamps (`fixedProps.ts`: picked per view; their light is in the coats already),
- * what is thinner than a texel (lenses, nets, fences, posts, wires) or a dot far away (wind turbines), the rails'
- * near level (22 000 triangles a stretch). The land is left out here for its stand-ins.
+ * what is thinner than a texel (lenses, nets, fences, posts, wires, the power line: a flank looked the same without it)
+ * or a dot far away (wind turbines), the rails' near level (22 000 triangles a stretch). The land is left out here for
+ * its stand-ins.
  */
-const LEAVE_OUT = /^(trees|clutter|street-lights|reflectors|delineators.*|fence.*|anti-glare|emergency-phones|curve-mirrors|turbines|beacons|service-wires|transformers|windsock|operations-flag|airbase-flora|roadside-(reflector|net|steel-\d+)|town-handrail)$/;
+const LEAVE_OUT = /^(trees|clutter|street-lights|reflectors|delineators.*|fence.*|anti-glare|emergency-phones|curve-mirrors|turbines|beacons|service-wires|transformers|pass-power|windsock|operations-flag|airbase-flora|roadside-(reflector|net|steel-\d+)|town-handrail)$/;
 
 /** the group of the stand-ins (also what the garage's camera never takes for an obstacle: `Game`'s `NOT_OCCLUDING`) */
 export const REFLECTED = 'reflected';
