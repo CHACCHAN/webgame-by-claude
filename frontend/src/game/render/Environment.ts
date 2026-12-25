@@ -16,6 +16,7 @@ import type { TerrainData } from '../track/terrain';
 import { rng } from '../util/math';
 import { setGrade, type Grade } from './grade';
 import { setMetering, type Metering } from './meter';
+import { NEAR } from './nearLight';
 import { makeGlowTexture } from './textures';
 import { ownBuffers } from './threeFixes';
 import { waterSurface } from './waterSurface';
@@ -414,6 +415,7 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail:
       renderer.toneMappingExposure = p.exposure;
       setGrade(p.grade);
       setMetering(METERING[p.night ? 'night' : 'day']);
+      NEAR.lamps.value = p.night ? 1 : 0.1;
       showLandscape(relief);
       if (surface) {
         surface.scatter.value.set(p.sea).multiplyScalar(p.night ? 0.45 : 0.6);
