@@ -581,9 +581,9 @@ measured; neither they nor anything that holds their pixels is in the repository
 
 | Model | Subject | Size | Published dimensions (length × width × height, wheelbase, seat) | Photographs' licences |
 |---|---|---|---|---|
-| `hayabusa.next.glb` | Suzuki GSX1300R Hayabusa (1999) with its rider | 176 k tris, 2.8 MB | 2,140 × 740 × 1,155 mm, 1,485, 805; rake 24.2°, trail 97–98; 120/70ZR17, 190/50ZR17 ([1](https://www.motorcyclespecs.co.za/model/suzu/suzuki_gsxr1300.htm), [2](https://wikiwand.com/en/Suzuki_GSX-1300R)) | nine: public domain, CC0, CC BY 2.5, CC BY-SA 2.0 / 3.0 / 4.0 |
+| `hayabusa.next.glb` | Suzuki GSX1300R Hayabusa (1999) with its rider | 175 k tris, 2.8 MB | 2,140 × 740 × 1,155 mm, 1,485, 805; rake 24.2°, trail 97–98; 120/70ZR17, 190/50ZR17 ([1](https://www.motorcyclespecs.co.za/model/suzu/suzuki_gsxr1300.htm), [2](https://wikiwand.com/en/Suzuki_GSX-1300R)) | nine: public domain, CC0, CC BY 2.5, CC BY-SA 2.0 / 3.0 / 4.0 |
 | `ninjah2.next.glb` | Kawasaki Ninja H2 (2015) with its rider | 180 k tris, 2.8 MB | 2,085 × 770 × 1,125 mm, 1,455, 825; rake 24.5°, trail 103–104; 120/70ZR17, 200/55ZR17 ([1](https://bikez.com/motorcycles/kawasaki_ninja_h2_2015.php), [2](https://www.motorcycle.com/specs/kawasaki/sport/2015/ninja/h2/detail.html)) | seven: CC BY 2.0 / 4.0, CC BY-SA 4.0 |
-| `nsr250r.next.glb` | Honda NSR250R (MC21, 1990) with its rider | NSRSIZE | 1,975 × 655 × 1,060 mm, 1,340 (some sources 1,345: the simulation's figure and the model's), 770; 110/70R17, 150/60R17 ([1](https://motorcyclespecs.co.za/model/Honda/honda_nsr250r_90.html), [2](https://nsr-world.com/nsr250r-history-mc21/)) | four: CC BY-SA 2.0 / 3.0 / 4.0 |
+| `nsr250r.next.glb` | Honda NSR250R (MC21, 1990) with its rider | 171 k tris, 2.5 MB | 1,975 × 655 × 1,060 mm, 1,340 (some sources 1,345: the simulation's figure and the model's), 770; 110/70R17, 150/60R17 ([1](https://motorcyclespecs.co.za/model/Honda/honda_nsr250r_90.html), [2](https://nsr-world.com/nsr250r-history-mc21/)) | four: CC BY-SA 2.0 / 3.0 / 4.0 |
 
 ### Music: Suno Pro (batch 3)
 All music was remade by the owner with Suno (Pro plan, which grants commercial use of songs made while subscribed)

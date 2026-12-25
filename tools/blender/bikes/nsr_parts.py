@@ -285,7 +285,7 @@ def letters(soup):
             a, b = mid - way * long / 2, mid + way * long / 2
             K.lay(soup, mat, text, s, (0.2, b[1], b[0]), (0.2, a[1], a[0]), height, side, **k)
 
-    word('mark_navy', 'HONDA', (.1370, .3110), (.825, -.565), .0520, .385, high=.0007, shear=0.0, wide=1.12, font=SLAB, space=1.05, fat=.0017)
-    word('mark_white', 'NSR', (.4300, .5640), (1, -.20), .0370, .150, high=.0007, shear=.25, wide=1.35, font=BLACK)
-    word('mark_red', 'RC', (.4250, .5330), (1, -.20), .0125, .034, off=-.030, high=.0007, shear=.25, wide=1.3, font=BLACK)
-    word('mark_white', 'VALVE', (.4250, .5330), (1, -.20), .0125, .052, off=.018, high=.0007, shear=.25, wide=1.0, font=BLACK)
+    word('mark_navy', 'HONDA', (.1378, .3037), (.819, -.574), .0465, .392, high=.0007, shear=0.0, wide=1.12, font=SLAB, space=1.05, fat=.0017)
+    word('mark_white', 'NSR', (.4370, .5590), (1, -.236), .0262, .150, high=.0007, shear=.25, wide=1.95, font=BLACK)
+    word('mark_red', 'RC', (.4280, .5320), (1, -.236), .0118, .046, off=-.033, high=.0007, shear=.25, wide=1.9, font=BLACK)
+    word('mark_white', 'VALVE', (.4280, .5320), (1, -.236), .0118, .060, off=.027, high=.0007, shear=.25, wide=1.15, font=BLACK)
