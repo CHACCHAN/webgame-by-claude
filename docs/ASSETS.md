@@ -492,10 +492,9 @@ outside)
 
 Each file knows the stamp of the models it was made from; a vitest fails when a model changed without it.
 
-**The town's people** (`frontend/public/models/people/`; own work: no scan, no photograph, no
-recorded movement, nobody's likeness, no brand and nothing written on their clothes)
-**The town's people** (`frontend/public/models/people/`, release switch `citypeople`; own work: no scan, no body or face of
-anybody else's; made in Python without Blender: `tools/blender/people/requirements.txt`):
+**The town's people** (`frontend/public/models/people/`; own work: no scan, no recorded movement, no body or face of
+anybody else's, no brand and nothing written on their clothes; made in Python without Blender:
+`tools/blender/people/requirements.txt`; the threads of the cloth are the one thing from photographs)
 
 | File | What | Built by |
 | --- | --- | --- |

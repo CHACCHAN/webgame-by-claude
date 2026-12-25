@@ -355,6 +355,8 @@ class Locks:
             S = unit(S * np.cos(twist) + Nn * np.sin(twist))
             Nn = np.cross(S, T)
             Nn *= np.sign(np.sum(Nn * ns, -1, keepdims=True) + 1e-9)
+            # (it takes the light as the hair it lies on: by its own plane a lock that turns away is a black chip in the shine)
+            Nn = unit(unit(ns) + .30 * Nn)
             self.rows.append((ps, S * W / 2, Nn))
         self.levels, self.gap = [], 0.0
         self.weigh = head_weights(sex, falls)

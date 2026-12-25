@@ -117,10 +117,11 @@ class Trousers:
                 y = np.maximum(loop[:, 1] + (hem - loop[:, 1]) * q, 0)
                 k = step(0, .16, q)
                 y = y * (1 - k) + (yc + (hem - yc) * q) * k
-                c = axis(-y)
-                L[i] = self._ray(np.stack([c[..., 0] if c.ndim > 1 else c[0] + 0 * y, y, c[..., 2]], -1), ang)
-                # (the heel and the instep are the shoe's: here it goes on as the ankle does, and a little narrower)
                 a, s_ = j['ankle'], 1 if sex == 'm' else .905
+                # (the heel and the instep are the shoe's: from over the ankle down it goes on as it is there, and a little narrower)
+                yr = np.maximum(y, .108 * s_)
+                c = axis(-yr)
+                L[i] = self._ray(np.stack([c[..., 0] if c.ndim > 1 else c[0] + 0 * y, yr, c[..., 2]], -1), ang) - np.stack([0 * y, yr - y, 0 * y], -1)
                 mid = np.array([a[0], 0, a[2]])
                 flat = (L[i] - mid) * (1, 0, 1)
                 r = np.linalg.norm(flat, axis=1)[:, None]
