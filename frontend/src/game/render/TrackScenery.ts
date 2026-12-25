@@ -31,7 +31,7 @@ import type { CourseId, CourseStyle } from '../track/courses';
 import { ChunkedLods } from './instancing';
 import { Forest, vegetationFrame, type VegetationQuality } from './vegetation';
 import { shadeScene, type ShadeCaster, type ShadeField, type ShadeScene } from './farShade';
-import { canopyCover, cityWeight, COVER_SETS, loadedSpecies, plantCover, plantTrees, rootingPoint, settleStones, townWeight, TREE_SETS, turbineClearings, UNDER_SETS, vergeGrowth, viewLimiter } from './vegetationPlanting';
+import { canopyCover, cityWeight, COVER_SETS, loadedSpecies, plantCover, plantTrees, rootingPoint, SCRUB_SETS, settleStones, townWeight, TREE_SETS, turbineClearings, UNDER_SETS, vergeGrowth, viewLimiter } from './vegetationPlanting';
 import { plantBankGrass, type AutobahnBanks } from './vegetationPlantingBank';
 import type { Planted } from './vegetation';
 import { BLADE_FOREST, BLADE_LOOK, MOTORWAY_GRASS, bladeGrass, sowVerge, type VergeStrip } from './nearGrass';
@@ -1489,7 +1489,7 @@ export function buildClutter(
   // the Blender-made bushes, rocks and undergrowth (medium quality and above); the lumps below are the low quality's
   const veg = opts.vegetation;
   const style = opts.style ?? 'touge';
-  const coverSet = veg && veg.tier !== 'legacy' ? loadedSpecies(COVER_SETS[style]) : null;
+  const coverSet = veg && veg.tier !== 'legacy' ? loadedSpecies([...COVER_SETS[style], ...(veg.scrub ? SCRUB_SETS[style] : [])]) : null;
   if (veg && coverSet?.ids.length) {
     const underSet = loadedSpecies(veg.undergrowth > 0 ? UNDER_SETS[style] : []);
     const planted = plantCover(track, terrain, density, keepOut, coverSet.ids, underSet.ids, {
