@@ -41,6 +41,18 @@ describe('painted panels', () => {
     }
   });
 
+  it.each(['hayate', 'shiden'] as const)('burns the pop-up lamps of the %s as the other headlamps burn, one material for both sides', async (id) => {
+    const { popUps, materials } = rigFromTemplate(await carScene(id), CAR_SPECS[id]);
+    const lens = popUps!.lens as THREE.MeshStandardMaterial & { emissiveNode?: unknown };
+    expect(lens.emissiveNode).toBeTruthy();
+    expect(lens.emissiveNode).toBe((materials.headlight as typeof lens).emissiveNode);
+    // (its light comes through its own picture, and it is dark until it is raised)
+    expect([lens.emissiveMap === lens.map, lens.emissiveIntensity]).toEqual([true, 0]);
+    const worn = new Set<unknown>();
+    for (const hinge of popUps!.hinges) hinge.traverse((o) => { if ((o as THREE.Mesh).isMesh && ((o as THREE.Mesh).material as THREE.Material).name === 'popup_lens') worn.add((o as THREE.Mesh).material); });
+    expect([...worn]).toEqual([lens]);
+  });
+
   it('covers the Hayate lenses with both pods shut and clears a level lower edge when open', async () => {
     const scene = await carScene('hayate');
     scene.traverse(o => {

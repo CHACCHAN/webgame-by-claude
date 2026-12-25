@@ -1,6 +1,7 @@
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { abs, attribute, clamp, float, floor, fract, fwidth, max, min, mix, normalMap, normalWorldGeometry, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { footprint, litter, numbers } from './litter';
+import { naturePhotos, photoConcrete } from './naturePhotos';
 import { HEIGHT_FLOOR, layerTexture } from './surfaceTextures';
 import type { Float, Vec2, Vec3, Vec4 } from './tslNoise';
 import { wetness } from './weather';
@@ -20,7 +21,8 @@ import { wetness } from './weather';
  *
  * `uv` is in metres (u along the road, v up the face from 0.35 m under the road's edge). The vertices also say, in
  * `wear`: how far below the wall's top they are (m, along the face), and for the cast parts which one it is (`CAST`).
- * No texture of its own: the wall's two and the slow noises.
+ * No texture of its own: the wall's two and the slow noises, and where the photographed surfaces are there (`naturePhotos.ts`) the
+ * mortar's, the cast concrete's and the blocks' grain from those.
  */
 export type WeatheredKind = 'block' | 'shotcrete' | 'cast';
 
@@ -82,11 +84,23 @@ export function weatheredConcrete(kind: WeatheredKind): MeshStandardNodeMaterial
     normal = normal.add(vec3(own.w.sub(0.5), fract(own.w.mul(7.31)).sub(0.5), 0).mul(0.13).mul(seen)) as unknown as Vec3;
     rough = float(0.9);
     bump = 1.15;
+    // (512 texels a metre end two metres before the camera: the grain of the cast stone from a photograph over it)
+    if (naturePhotos()) {
+      const grain = photoConcrete(at, 'cast', 0.7);
+      col = col.mul(mix(vec3(1), grain.colour.div(grain.mean), 0.75)) as unknown as Vec3;
+      normal = normal.add(grain.normal.sub(vec3(0.5, 0.5, 1))) as unknown as Vec3;
+    }
   } else if (kind === 'shotcrete') {
     // which field of the frame this is (none where the wall is too low to carry one): each was sprayed by itself
     const total = tall(at, below), storeys = beams(total);
     const field = vec2(floor(at.x.div(2)).mul(step(1.2, total)), min(floor(at.y.sub(BEAM).div(STOREY)).add(1), storeys)) as unknown as Vec2;
     own = numbers(field.add(vec2(71, 13)) as Vec2);
+    if (naturePhotos()) {
+      const mortar = photoConcrete(at, 'sprayed', 1);
+      col = mortar.colour.mul(mix(float(1), mix(float(0.78), 1.18, own.z), ownWeight)) as unknown as Vec3;
+      normal = mortar.normal;
+      height = mortar.height;
+    } else {
     const tile = at.div(3).add(own.xy);
     const c = (texture(layerTexture('shotcrete_c'), tile) as unknown as { grad(x: unknown, y: unknown): Vec4 }).grad(dx.div(3), dy.div(3));
     normal = (texture(layerTexture('shotcrete_n'), tile) as unknown as { grad(x: unknown, y: unknown): Vec4 }).grad(dx.div(3), dy.div(3)).rgb as Vec3;
@@ -94,8 +108,16 @@ export function weatheredConcrete(kind: WeatheredKind): MeshStandardNodeMaterial
     // (the photograph is of a stained floor: mortar is grey, the brown comes with the soil)
     const grey = c.rgb.dot(vec3(0.3, 0.55, 0.15));
     col = mix(c.rgb, vec3(grey).mul(vec3(1.01, 1, 0.95)), 0.62).mul(0.56).mul(mix(float(1), mix(float(0.8), 1.16, own.z), ownWeight)) as unknown as Vec3;
+    }
     rough = float(0.95);
     bump = 1.5;
+  } else if (naturePhotos()) {
+    const c = photoConcrete(at, 'cast', 1);
+    normal = c.normal;
+    height = c.height;
+    col = c.colour;
+    rough = float(0.9);
+    bump = 1.1;
   } else {
     const c = texture(layerTexture('concrete_c'), at.div(2.4)) as unknown as Vec4;
     normal = (texture(layerTexture('concrete_n'), at.div(2.4)) as unknown as Vec4).rgb as unknown as Vec3;
@@ -111,7 +133,7 @@ export function weatheredConcrete(kind: WeatheredKind): MeshStandardNodeMaterial
   const day = fract(floor(bay).mul(0.618).add(0.3));
   col = col.mul(slow.r.mul(0.34).add(0.83)).mul(day.mul(0.14).add(0.93)) as unknown as Vec3;
   const up = clamp(normalWorldGeometry.y, 0, 1) as Float;
-  let crust: Float, moss: Float, soil: Float, lime: Float = float(0), fallen: Float | null = null, leafCol: Vec3 | null = null;
+  let crust: Float, moss: Float, soil: Float, lime: Float = float(0), fallen: Float | null = null, leafCol: Vec3 | null = null, cushion: Float | null = null;
   const damp = line(0.42, 0.72, slow.g);
   if (kind === 'cast') {
     const part = wear.y as Float;
@@ -186,6 +208,15 @@ export function weatheredConcrete(kind: WeatheredKind): MeshStandardNodeMaterial
     const gap = abs(fract(bay.add(0.5)).sub(0.5)).mul(10) as Float;
     const felt = until(float(0.008).sub(pixel.mul(0.4)).max(0) as Float, float(0.012).add(pixel.mul(0.7)) as Float, gap).mul(min(float(0.02).div(pixel.max(1e-4)), 1));
     col = col.mul(felt.mul(0.75).oneMinus()) as unknown as Vec3;
+    // (from two metres moss is cushions with a rim: it takes hold in the pits and closes from there. As a soft film the runs
+    // above were green stripes painted down the wall. Quality ultra, over the photographed mortar)
+    if (naturePhotos()) {
+      const cushions = texture(macro, at.div(vec2(1.9, 1.7)).add(vec2(0.11, slow.b.mul(0.1)))) as unknown as Vec4;
+      const torn = cushions.g.mul(0.62).add(cushions.a.mul(0.2)).add(height.mul(0.42)).sub(0.07) as Float;
+      moss = mix(smoothstep(torn, torn.add(0.2), moss.mul(1.05)), moss, line(0.05, 0.2, pixel)) as Float;
+      // (young tips on old brown pads, not the streaks of the water that feeds it: those run a metre apart, all alike)
+      cushion = cushions.b.mul(0.75).add(cushions.r.mul(0.35)).add(height.mul(0.75)).add(0.12) as Float;
+    }
   }
   crust = crust.mul(weather) as Float;
   lime = lime.mul(weather) as Float;
@@ -195,7 +226,7 @@ export function weatheredConcrete(kind: WeatheredKind): MeshStandardNodeMaterial
   col = col.mul(mix(vec3(1), vec3(0.3, 0.3, 0.295), crust.mul(mix(float(1), 0.62, height)))) as unknown as Vec3;
   col = mix(col, vec3(0.5, 0.49, 0.45), lime.mul(0.62)) as unknown as Vec3;
   col = mix(col, vec3(0.052, 0.042, 0.03).mul(run.a.mul(0.9).add(0.55)), soil.mul(0.72)) as unknown as Vec3;
-  col = mix(col, vec3(0.045, 0.066, 0.02).mul(run.g.mul(1.5).add(height.mul(0.7)).add(0.2)), moss.mul(0.86)) as unknown as Vec3;
+  col = mix(col, vec3(0.045, 0.066, 0.02).mul(cushion ?? run.g.mul(1.5).add(height.mul(0.7)).add(0.2)), moss.mul(0.86)) as unknown as Vec3;
   rough = mix(rough, float(0.97), max(moss, soil)) as Float;
   if (fallen && leafCol) {
     col = mix(col, leafCol, fallen.mul(weather)) as unknown as Vec3;

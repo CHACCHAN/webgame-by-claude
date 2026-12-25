@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SHOULDER } from '../track/roadGeometry';
+import { RIDGE } from '../track/landforms';
 import type { TerrainData } from '../track/terrain';
 import type { Track } from '../track/Track';
 import { clamp, lerp, noise2, rng, smoothstep } from '../util/math';
@@ -48,7 +49,7 @@ export const BLADE_FOREST: ForestOptions = {
   shadows: 0,
   undergrowth: true,
   impostors: false,
-  capacity: [1600, 4200, 11000, 1],
+  capacity: [2200, 5800, 15000, 1],
   strides: [1.5, 3, 6, 8],
   single: [false, false, true, false],
   // (one lit pass: a second one costs the main thread five draws and saves the GPU next to nothing here)
@@ -280,7 +281,7 @@ export function bladeGrass(): PlantModel {
 // ------------------------------------------------------------------------------------------------ where it grows
 
 /** patches per square metre where the turf is thickest, and how far from the barrier line it is sown (m) */
-const THICK = 5.2, REACH = 11;
+const THICK = 6.8, REACH = 11;
 
 export interface VergeOptions {
   keepOut: readonly { x: number; z: number; r: number }[];
@@ -304,7 +305,9 @@ export function sowVerge(track: Track, terrain: TerrainData, strips: readonly Ve
     list.filter((k) => Math.hypot(k.x - x, k.z - z) < k.r + reach);
 
   /** what the soil at `p` bears there: 0 bare … 1 overgrown (the ground's own swathes, broken up at a pace's scale) */
-  const vigour = () => clamp(vergeGrowth(p.x, p.z) + 0.34 * noise2(p.x / 1.9 + 31, p.z / 1.9 - 7), 0, 1);
+  // (above the tree line nothing shades the verge: grass stands to the asphalt nearly everywhere, bare only where cars pull over)
+  const sunny = lf === RIDGE ? 0.3 : 0.1;
+  const vigour = () => clamp(sunny + (1 - sunny) * vergeGrowth(p.x, p.z) + 0.34 * noise2(p.x / 1.9 + 31, p.z / 1.9 - 7), 0, 1);
   /** `inner`: how far the root is from what is paved (m), `outwards` the way off it: a patch is no wider than that */
   const root = (variant: number, growth: number, scale: number, yaw: number, slope: { x: number; y: number; z: number }, inner = 9, outwards?: THREE.Vector3) => {
     const girth = (0.9 + 0.35 * r()) / Math.max(0.8, scale) ** 0.4, spread = TURF_RADIUS * scale * girth * 0.86;
@@ -356,7 +359,7 @@ export function sowVerge(track: Track, terrain: TerrainData, strips: readonly Ve
         load(row, col + 1, corner[3]);
         q.subVectors(corner[1], corner[0]).normalize();
         const area = corner[0].distanceTo(corner[1]) * ((corner[0].distanceTo(corner[2]) + corner[1].distanceTo(corner[3])) / 2);
-        for (let k = Math.floor(area * THICK * (wall ? 0.4 : 1) + r()); k > 0; k--) {
+        for (let k = Math.floor(area * THICK * (wall ? 0.45 : 1) + r()); k > 0; k--) {
           const u = r(), v = r(), inner = lerp(o0, o1, v) - strip.out[(row - 1) * cols], away = wall ? inner : lerp(o0, o1, v);
           const first = u + v <= 1, a = first ? corner[0] : corner[3];
           e.subVectors(first ? corner[1] : corner[2], a);
@@ -378,18 +381,17 @@ export function sowVerge(track: Track, terrain: TerrainData, strips: readonly Ve
         }
       }
 
-      // beyond the strip, over the open ground up to the first bushes
-      if (wall) continue;
-      const last = strip.out[(row - 1) * cols + cols - 1];
-      for (let k = Math.floor((s1 - s0) * (REACH - last) * THICK * 0.6 + r()); k > 0; k--) {
-        const s = lerp(s0, s1, r()), away = last - 0.5 + (REACH - last + 0.5) * r() ** 1.25;
+      // beyond the strip, over the open ground up to the first bushes (over a wall as well: its brow is at eye level)
+      const last = strip.out[(row - 1) * cols + cols - 1], reach = wall ? last + 6 : REACH;
+      for (let k = Math.floor((s1 - s0) * (reach - last) * THICK * (wall ? 0.32 : 0.6) + r()); k > 0; k--) {
+        const s = lerp(s0, s1, r()), away = last - 0.5 + (reach - last + 0.5) * r() ** 1.25;
         track.pointAt(s, side * (track.widthAt(s) / 2 + SHOULDER + away), p);
-        const height = p.y, growth = vigour(), edge = REACH - 3.2 + 3.2 * noise2(p.x / 9 - 4, p.z / 9 + 13);
+        const height = p.y, growth = vigour(), edge = reach - 3.2 + 3.2 * noise2(p.x / 9 - 4, p.z / 9 + 13);
         if (r() > (0.22 + 0.78 * growth) * smoothstep(edge + 1.5, edge - 1.5, away)) continue;
         // (inside a hairpin the other leg of the road may lie here)
         if (terrain.roadDistAt(p.x, p.z) < track.widthAt(s) / 2 + SHOULDER + 1.2) continue;
         const ground = rootingPoint(terrain.near, p.x, p.z);
-        if (ground.steep > 1.15 || Math.abs(ground.y - height) > 8 || (lf.waterLevel !== null && ground.y < lf.waterLevel + 0.4)) continue;
+        if (ground.steep > (wall ? 1.5 : 1.15) || Math.abs(ground.y - height) > (wall ? 14 : 8) || (lf.waterLevel !== null && ground.y < lf.waterLevel + 0.4)) continue;
         if (lf.flats?.some((site) => site.distance(p.x, p.z, 0.5) <= 0.5) || near(blocked)) continue;
         q.set(ground.nx, 1, ground.nz);
         p.y = ground.y;

@@ -4,6 +4,8 @@ import {
   Fn, abs, attribute, cameraProjectionMatrix, clamp, float, floor, fract, fwidth, max, min, mix, modelViewMatrix, normalMap, normalWorldGeometry, positionLocal, positionPrevious, positionWorld,
   screenSize, smoothstep, step, texture, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
+import { gathering } from './grain';
+import { dice, naturePhotos, photoConcrete } from './naturePhotos';
 import { retroreflective } from './retroreflect';
 import { layerTexture, type LayerName } from './surfaceTextures';
 import type { Float, Vec2, Vec3, Vec4 } from './tslNoise';
@@ -33,6 +35,9 @@ const LAYER: Record<ConcreteKind, { c: LayerName; n: LayerName; tile: number; ti
   block: { c: 'blockwall_c', n: 'blockwall_n', tile: 2, tint: [0.57, 0.575, 0.54], rough: 0.9, bump: 1.2 },
 };
 
+/** the mean colour (linear) of the photographed concretes: what weathered concrete has out of doors */
+const PHOTO_TONE: Record<ConcreteKind, [number, number, number]> = { cast: [0.21, 0.196, 0.168], formed: [0.195, 0.182, 0.156], shotcrete: [0.148, 0.136, 0.115], block: [0, 0, 0] };
+
 export function concreteMaterial(kind: ConcreteKind, opts: { doubleSide?: boolean; brightness?: number; uvScale?: number } = {}): MeshStandardNodeMaterial {
   const L = LAYER[kind];
   const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 1, side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide });
@@ -44,8 +49,10 @@ export function concreteMaterial(kind: ConcreteKind, opts: { doubleSide?: boolea
   const wet = wetness as unknown as Float;
   const macro = layerTexture('macro');
   const tile = at.div(L.tile) as Vec2;
-  const c = texture(layerTexture(L.c), tile) as unknown as Vec4;
-  let col = c.rgb.mul(vec3(...L.tint)) as unknown as Vec3;
+  // (quality ultra: from a photograph of such concrete, laid without a repeat, brought to the same tone)
+  const photo = naturePhotos() && kind !== 'block' ? photoConcrete(at, kind === 'shotcrete' ? 'sprayed' : 'cast', L.bump) : null;
+  const c = photo ? (vec4(photo.colour, photo.height) as unknown as Vec4) : (texture(layerTexture(L.c), tile) as unknown as Vec4);
+  let col = (photo ? photo.colour.div(photo.mean).mul(vec3(...PHOTO_TONE[kind])) : c.rgb.mul(vec3(...L.tint))) as unknown as Vec3;
   let rough: Float = float(L.rough);
   // slow change along the wall: pours of different days, patches that stay damp
   const slow = texture(macro, at.div(vec2(37, 19))) as unknown as Vec4;
@@ -84,7 +91,7 @@ export function concreteMaterial(kind: ConcreteKind, opts: { doubleSide?: boolea
   rough = rough.mul(float(1).sub(wet.mul(damp.mul(0.31).add(0.31)))) as Float;
   mat.colorNode = vec4(col, 1);
   mat.roughnessNode = clamp(rough, 0.05, 1);
-  mat.normalNode = normalMap(texture(layerTexture(L.n), tile), vec2(L.bump, L.bump));
+  mat.normalNode = photo ? normalMap(photo.normal) : normalMap(texture(layerTexture(L.n), tile), vec2(L.bump, L.bump));
   return mat;
 }
 
@@ -95,7 +102,8 @@ export const METAL: Record<string, [number, number, number, number, number]> = {
   bare: [0.41, 0.44, 0.45, 0.78, 0.41],
   grating: [0.1, 0.105, 0.11, 0.72, 0.55],
   post_white: [0.74, 0.74, 0.7, 0, 0.5],
-  rust: [0.12, 0.062, 0.036, 0.3, 0.85],
+  // (the posts of the rockfall fences: the dark brown paint such a fence has in a national park, gone matt; until 12-25 rust red)
+  rust: [0.064, 0.047, 0.037, 0.3, 0.66],
   // weathered wire rope: dark, so that a rope thinner than a pixel does not flicker bright under the upscaler
   rope: [0.15, 0.155, 0.15, 0.5, 0.65],
   pit: [0.003, 0.003, 0.003, 0, 1],
@@ -163,6 +171,19 @@ export function metalMaterial(layout: 'road' | 'motorway' = 'road'): MeshStandar
   mat.roughnessNode = clamp(dry.mul(float(1).sub(water.mul(0.54))), 0.24, 1);
   mat.normalNode = normalMap(vec3(fine.rg, 1), vec2(0.042, 0.024));
   return mat;
+}
+
+/** Reflecting tape (sign sheeting: `retroreflect.ts`) stuck on steel, one colour a vertex; the road's film of dirt is thickest low down. */
+export function tapeMaterial(): MeshStandardNodeMaterial {
+  const mat = new MeshStandardNodeMaterial({ roughness: 0.42, metalness: 0 });
+  mat.name = 'reflecting-tape';
+  mat.userData.lampBeam = 1;
+  // (8 mm before the beam: beyond 100 m the two would fight)
+  mat.polygonOffset = true;
+  mat.polygonOffsetFactor = -1;
+  mat.polygonOffsetUnits = -4;
+  mat.colorNode = vec4(attribute('tint', 'vec3') as unknown as Vec3, 1);
+  return retroreflective(mat, 'sheet');
 }
 
 /** the smallest a lens is drawn (pixels of the picture as drawn, across and up): `lensMaterial` */
@@ -277,7 +298,7 @@ export class LensShapes {
 }
 
 /** The wire mesh of a rockfall fence. Eight diamonds per metre. */
-export function netMaterial(): MeshStandardNodeMaterial {
+export function netMaterial(woven = false): MeshStandardNodeMaterial {
   const mat = new MeshStandardNodeMaterial({ metalness: 0.45, roughness: 0.62, side: THREE.DoubleSide });
   mat.name = 'roadside-net';
   const st = uv() as unknown as Vec2;
@@ -290,6 +311,20 @@ export function netMaterial(): MeshStandardNodeMaterial {
   const fine = max(w.x, w.y).mul(8) as Float;
   const level = mix(mix(float(0.3), float(0.16), smoothstep(0.08, 0.2, fine)), float(1.01), smoothstep(0.2, 0.3, fine));
   // (a mask, not alphaTest: see render/instancing.ts `cutOut`)
-  mat.maskNode = a.greaterThan(level);
+  if (!woven) {
+    mat.maskNode = a.greaterThan(level);
+    return mat;
+  }
+  // Quality ultra, where the frames are gathered over time (`gathering`): the net as it is made, wire of 3.6 mm in meshes of 5 cm, and as
+  // much of a pixel as it covers is the chance that it is drawn there. So it thins out to a veil and never ends at a post, as
+  // the cut-out does thirty metres off (the picture's wires, twelve millimetres thick, were a trellis).
+  const HALF = 0.036, across = vec2(st.x.add(st.y), st.x.sub(st.y)).mul(14.14) as unknown as Vec2, step1 = fwidth(across) as unknown as Vec2;
+  const wire = (at: Float, by: Float) => {
+    const off = abs(fract(at).sub(0.5)).negate().add(0.5) as Float, wide = max(by, 1e-3) as Float;
+    const line = clamp(float(HALF).sub(off).div(wide).add(0.5), 0, 1).mul(min(float(1), float(2 * HALF).div(wide))) as Float;
+    return mix(line, float(2 * HALF), smoothstep(0.45, 0.9, by)) as Float;
+  };
+  const open = float(1).sub(wire(across.x as Float, step1.x as Float)).mul(float(1).sub(wire(across.y as Float, step1.y as Float))) as Float;
+  mat.maskNode = mix(step(level, a), step(dice(3), float(0.999).sub(open)), gathering as Float).greaterThan(0.5);
   return mat;
 }

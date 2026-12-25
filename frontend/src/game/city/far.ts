@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, attribute, clamp, cos, float, floor, fract, max, min, mix, normalLocal, normalWorldGeometry, positionGeometry, positionLocal, positionPrevious, sin, smoothstep, step, uint, varying,
+  Fn, attribute, clamp, cos, float, floor, fract, mat3, max, min, mix, normalLocal, normalWorldGeometry, positionGeometry, positionLocal, positionPrevious, sin, smoothstep, step, uint, varying,
   vec2, vec3, vec4,
 } from 'three/tsl';
 import { FACADE } from './facade';
+import { townGlow } from './facadeKit';
 import { FORMAT, OTHER_FORMAT, PER, Reader, TILE } from './format';
 import { wetness } from '../render/weather';
 
@@ -68,8 +69,8 @@ function unitBox() {
 /**
  * Everything beyond the sheets: one mesh of ground and one of boxes. The boxes and the ground where a sheet is there
  * are left out (`hide`), tile by tile: the coarse ground would lie over a river's channel or a cutting, but where the
- * town is not built (the sheet has no tile) it is all there is. A box's windows are a pattern of its storeys, a share of them lit by night: at half a kilometre
- * and more a window is a pixel or less, and a town at night is made of those.
+ * town is not built (the sheet has no tile) it is all there is. A box's windows are a pattern of its storeys (bands, panes all over, the balconies of flats),
+ * a share of them lit by night: at half a kilometre and more a window is a pixel or less, and a town at night is made of those.
  */
 export class FarView {
   readonly group = new THREE.Group();
@@ -216,32 +217,41 @@ function skylineMaterial() {
   // places on a face in metres from its corner, and its storeys
   const along: N = varying(mix(P.x.add(1).mul(box.z), P.z.add(1).mul(box.w), step(0.5, (attribute('normal', 'vec3') as N).x.abs()))), up: N = varying(P.y.mul(look.z)), side: N = varying((attribute('normal', 'vec3') as N).dot(vec3(1, 0, 2)).add(3));
   const seed: N = varying(look.w), use: N = floor(seed), wall: N = step((normalWorldGeometry as N).y, 0.5);
+  // [colour], [light out of its windows, share of glass]
   const surface = Fn(() => {
-    const r1: N = fract(seed.mul(7.13)).toVar(), r2: N = fract(seed.mul(31.7)).toVar();
-    const office: N = step(use, 2.5).toVar();
-    const bay: N = mix(float(3.6), float(3.2), office), floorH: N = mix(float(2.95), float(3.9), office);
+    const r1: N = fract(seed.mul(7.13)).toVar(), r2: N = fract(seed.mul(31.7)).toVar(), r3: N = fract(seed.mul(71.9)).toVar(), r4: N = fract(seed.mul(173.3)).toVar();
+    const office: N = step(use, 2.5).toVar(), tall: N = smoothstep(42, 60, look.z).toVar();
+    // how its windows stand: of glass all over; in bands; behind the long balconies of flats; each by itself
+    const glazed: N = office.mul(step(r3, tall.mul(0.42).add(0.1))).toVar(), bands: N = office.mul(float(1).sub(glazed)).mul(step(r3, 0.45)).toVar(), flats: N = float(1).sub(office).mul(step(r3, 0.72)).toVar();
+    const bay: N = mix(mix(float(3.4), float(1.8), max(glazed, bands)), float(6.2), flats), floorH: N = mix(float(2.95), float(3.9), office);
+    const wide: N = mix(mix(r1.mul(0.25).add(0.45), float(0.93), max(glazed, bands)), float(0.95), flats), high: N = mix(mix(r1.mul(0.12).add(0.44), float(0.8), glazed), float(0.52), max(bands, flats));
     const u: N = along.div(bay), v: N = up.div(floorH), cell: N = vec2(floor(u), floor(v)).toVar();
     // the share of a pixel a window covers, once windows are smaller than pixels
     const fu: N = u.fwidth().max(1e-4), fv: N = v.fwidth().max(1e-4);
-    const glass: N = mix(float(0.42), float(0.62), r1.mul(office));
     const train = (x: N, w: N, f: N): N => clamp(min(fract(x), w).sub(max(fract(x).sub(f), 0)).div(f), 0, 1).mul(step(f, 1)).add(w.mul(step(1, f)));
-    const win: N = train(u, glass.add(0.1), fu).mul(train(v, glass, fv)).mul(wall).toVar();
+    const win: N = train(u, wide, fu).mul(train(v, high, fv)).mul(wall).toVar();
     const id: N = seed.mul(4096).add(side.mul(131));
     const lamp: N = rnd(cell.x, cell.y, id).toVar();
-    // offices are lit by the floor, flats by the room
-    const storey: N = rnd(cell.y, id, float(7));
-    const lit: N = mix(step(0.62, lamp), mix(step(0.5, storey), step(0.4, lamp), 0.5), office);
-    const many: N = smoothstep(0.7, 1.6, max(fu, fv));
-    const share: N = mix(lit, mix(float(0.36), float(0.5), office), many);
-    const tone: N = mix(vec3(0.3, 0.29, 0.275), mix(vec3(0.2, 0.17, 0.145), vec3(0.42, 0.41, 0.39), r2), 0.6).mul(r1.mul(0.5).add(0.6));
-    const body: N = mix(tone, vec3(0.03, 0.035, 0.04), win.mul(0.9));
-    const roof: N = vec3(0.2, 0.2, 0.195).mul(r2.mul(0.5).add(0.7));
-    return vec4(mix(roof, body, wall), win.mul(share).mul(0.55));
+    // offices are lit by the floor, from end to end or a few rooms of it, flats by the room, most of them dimly (as `tenant` in `wallFace.ts`)
+    const storey: N = rnd(cell.y, id, float(7)).toVar(), room: N = rnd(floor(cell.x.add(storey.mul(4)).div(4)), cell.y, id.add(17)).toVar();
+    const works: N = step(room, mix(float(0.05), fract(storey.mul(613.1)).mul(1.1).add(0.25), step(storey, 0.45))), home: N = step(0.62, lamp).mul(fract(lamp.mul(61.7)).mul(1.1).add(0.35));
+    const many: N = smoothstep(0.7, 1.6, max(fu.mul(mix(float(1), float(0.25), office)), fv));
+    const share: N = mix(mix(home, works, office), mix(float(0.32), float(0.4), office), many);
+    // white and pale tiles for the most part, then beige, grey, a brown one here and there (`COLOURS` in `cladding.ts`, as they average out)
+    const pale: N = mix(vec3(0.56, 0.55, 0.52), vec3(0.42, 0.4, 0.365), fract(r2.mul(7.7))), warm: N = mix(vec3(0.4, 0.34, 0.27), vec3(0.3, 0.29, 0.28), fract(r2.mul(5.3))), dark: N = mix(vec3(0.17, 0.115, 0.085), vec3(0.13, 0.13, 0.135), step(0.5, fract(r2.mul(9.1))));
+    const tone: N = mix(mix(pale, warm, step(0.52, r4)), dark, step(0.86, r4)).mul(r1.mul(0.25).add(0.8)).toVar();
+    // (the rain's marks under the roof, the air's over all of it)
+    tone.mulAssign(float(1).sub(float(1).sub(clamp(look.z.sub(up).div(9), 0, 1)).mul(0.22)).mul(r3.mul(0.15).add(0.82)));
+    // a recess behind a balcony is in its own shade and shows half the wall behind it; panes are dark
+    const behind: N = mix(vec3(0.03, 0.035, 0.04), tone.mul(0.22).add(vec3(0.02, 0.022, 0.024)), flats);
+    const body: N = mix(tone, behind, win.mul(0.92));
+    const cellar: N = rnd(floor(P.x.mul(box.z).div(2.7)).add(99), floor(P.z.mul(box.w).div(2.7)).add(99), id), roof: N = vec3(0.24, 0.24, 0.23).mul(r2.mul(0.5).add(0.7)).mul(mix(float(1), mix(float(1.7), float(0.45), step(0.5, fract(cellar.mul(17)))), step(cellar, 0.12)));
+    return mat3(mix(roof, body, wall) as N, vec3(win.mul(share).mul(mix(float(0.55), float(0.4), flats)), win.mul(mix(float(0.9), float(0.35), flats)), 0), vec3(0, 0, 0));
   });
-  const S: N = surface().toVar('skylineSurface');
-  mat.colorNode = vec4(S.xyz.mul(float(1).sub((wetness as N).mul(0.2))), 1);
-  const lampTone: N = mix(vec3(1, 0.76, 0.5), vec3(0.88, 0.95, 1), step(0.45, fract(seed.mul(31.7))));
-  mat.emissiveNode = lampTone.mul(S.w).mul(FACADE.room as N).mul(FACADE.lit as N);
-  mat.roughnessNode = mix(float(0.86), float(0.3), S.w);
+  const S: N = (surface() as N).toVar('skylineSurface');
+  mat.colorNode = vec4(S.element(0).mul(float(1).sub((wetness as N).mul(0.2))), 1);
+  const lampTone: N = mix(vec3(1, 0.76, 0.5), vec3(0.88, 0.95, 1), step(mix(float(0.7), float(0.2), step(use, 2.5)), fract(seed.mul(31.7))));
+  mat.emissiveNode = lampTone.mul(S.element(1).x).mul(FACADE.room as N).mul(FACADE.lit as N).add(S.element(0).mul(townGlow(up)).mul(wall));
+  mat.roughnessNode = mix(float(0.86), float(0.16), S.element(1).y);
   return mat;
 }

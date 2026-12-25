@@ -5,6 +5,7 @@ import { latticeAt } from '../build';
 import { KIND, LEVEL, PER, POINTS, RUN, SHEET, decodeRoads, decodeSheet, emptyTile, type Sheet } from '../format';
 import { CLOSED, NIGHT } from './fleet';
 import { BAY, STAND, STEEP, STRIPE, groundOf, park, rank, strips, type Ranked } from './parking';
+import { baysOf } from './WheelStops';
 import { along, courseOf, lanesOf, weave, type Spot } from './paths';
 import { Marks, Tracks } from './tracks';
 
@@ -57,6 +58,23 @@ describe('parked vehicles', () => {
     for (let i = 0; i < cars.length; i++) for (let j = 0; j < i; j++) expect(into(cars[i], cars[j])).toBeLessThan(-0.3);
     // the same ones every time
     expect(park(yard())).toEqual(p);
+  });
+
+  it('has a stop for the wheels at the back of every bay, where no parked wheel stands', () => {
+    const p = park(yard()), cars = each(p.stands), lines = each(p.stripes, STRIPE), told = new Float32Array(lines.length * 6), out = new Float32Array(5 * 200);
+    lines.forEach(([ax, az, bx, bz], i) => told.set([ax, 7, az, bx, 7, bz], 6 * i));
+    const n = baysOf(told, lines.length, out), stops = each(out.slice(0, 5 * n), 5);
+    // (a row of n bays has n + 1 lines)
+    expect(n).toBeGreaterThan(20);
+    expect(n).toBeLessThan(lines.length);
+    for (const [x, z, heading] of cars) {
+      const own = stops.filter(([sx, , sz]) => Math.hypot(sx - x, sz - z) < 2.4);
+      if (!own.length) continue; // (at a kerb)
+      const [sx, y, sz] = own.sort((a, b) => Math.hypot(a[0] - x, a[2] - z) - Math.hypot(b[0] - x, b[2] - z))[0], along = Math.abs((sx - x) * Math.sin(heading) + (sz - z) * Math.cos(heading));
+      expect(y).toBeCloseTo(7, 5);
+      expect(along).toBeGreaterThan(1.7);
+      expect(along).toBeLessThan(2.1);
+    }
   });
 
   it('leaves nobody on a slope or on a step of the ground', () => {

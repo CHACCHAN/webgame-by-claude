@@ -7,7 +7,7 @@ import { along, courseOf, sq, type Spot } from './paths';
 import { roll } from './timetable';
 
 /** the raster everything is decided on: cells of half a metre */
-const CELL = 0.5, N = SHEET / CELL, T = N / PER, CM = 100 * CELL;
+const CELL = 0.5, N = SHEET / CELL, T = N / PER, CM = 100 * CELL, SIDE = N;
 /** m: a bay's width and depth, the aisle before it, and what a way in needs beside its middle */
 export const BAY = { wide: 2.5, deep: 5.2, aisle: 4.5, way: 1.15 };
 /** bays in a row at least; how many of a hundred are taken; vehicles in one yard at most */
@@ -72,8 +72,14 @@ export function groundOf(sheet: Sheet): Uint8Array {
   sheet.tiles.forEach((t, k) => t && things(t, g, (k % PER) * T, Math.floor(k / PER) * T));
   return g;
 }
+/** … and on one tile alone, `T` × `T` cells of `CM` */
+export function groundOfTile(tile: Tile): { g: Uint8Array; n: number; cell: number } {
+  const g = new Uint8Array(T * T).fill(KIND.void);
+  kinds(tile, g, 0, 0, T), things(tile, g, 0, 0, T);
+  return { g, n: T, cell: CM };
+}
 /** The kinds of a tile: along every row from border to border (a border says what lies on either side of it). */
-function kinds(tile: Tile, g: Uint8Array, ox: number, oz: number) {
+function kinds(tile: Tile, g: Uint8Array, ox: number, oz: number, N = SIDE) {
   const rows: number[][] = Array.from({ length: T }, () => []), side: number[] = [];
   for (const { pts: p, closed, left, right } of tile.borders) {
     const n = p.length / 2;
@@ -99,7 +105,7 @@ function kinds(tile: Tile, g: Uint8Array, ox: number, oz: number) {
   });
 }
 /** What stands on it: buildings, posts, fences. */
-function things(tile: Tile, g: Uint8Array, ox: number, oz: number) {
+function things(tile: Tile, g: Uint8Array, ox: number, oz: number, N = SIDE) {
   const X = ox * CM, Z = oz * CM, put = (x: number, z: number, v: number) => {
     if (x >= 0 && z >= 0 && x < N && z < N) g[z * N + x] = v;
   };

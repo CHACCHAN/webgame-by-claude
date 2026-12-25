@@ -3,6 +3,7 @@
 // its number, `ThingsView.ts` draws it. DOM-free: a test holds this list against the model file and the picture.
 import atlas from './atlas.json';
 import { THING, type ThingName } from './kinds';
+import stands from './stands.json';
 
 /** a cell of the shared picture: x, y (from the top), width, height in px of 2048 */
 export type Cell = keyof typeof atlas;
@@ -30,7 +31,7 @@ const LOOKS: Record<ThingName, readonly Look[]> = {
   mama: [mama('#1c1d20'), mama('#c9cbc8'), mama('#571a20'), mama('#24334d'), mama('#4b3a2a'), mama('#5b5f45'), mama('#a9adb0', false), mama('#3c4147')],
   board: board('board'),
   poster: board('poster'),
-  lit: Array.from({ length: 16 }, (_, i) => ({ parts: ['lit'], colour: PLAIN, swap: ['lit0', `lit${i}` as Cell] })),
+  lit: stands.map((_, i) => ({ parts: ['lit'], colour: PLAIN, swap: ['lit0', `lit${i}` as Cell] })),
   flag: Array.from({ length: 7 }, (_, i) => ({ parts: ['flag', 'cloth'], colour: PLAIN, swap: ['flag0', `flag${i}` as Cell] })),
   pot: [pot('clay', 'low', 'leaf0'), pot('clay', 'low', 'leaf1'), pot('glazed', 'low', 'leaf2', '#23395c'), pot('square', 'low', 'leaf0', '#cfcdc4'), pot('glazed', 'low', 'leaf5', '#31463a'), pot('square', 'low', 'leaf6', '#5a3a28'), pot('clay', 'ivy', 'leaf7'), pot('glazed', 'low', 'leaf4', '#b9b4a4')],
   tall: [pot('tub', 'shrub', 'leaf4', '#8e8b84'), pot('tub', 'shrub', 'leaf3', '#4a3426'), pot('tub', 'shrub', 'leaf5', '#2b2c2d')],

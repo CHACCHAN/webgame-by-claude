@@ -182,7 +182,7 @@ function platform(o: RailwayOut, { p, pts }: Part, far: boolean) {
   // (their light on the platform and the tracks beside it)
   for (let v = from + 80; v <= to; v += 160) {
     const [a, b] = row(v), m = mix(a, b, 0.5), dx = b[0] - a[0], dz = b[2] - a[2], W = Math.hypot(dx, dz) || 1;
-    for (const e of [-1, 1]) o.glows.push(m[0], m[2], (e * dx) / W, (e * dz) / W, 8, VALLEY, LIT * 0.94, LIT * 0.98, LIT);
+    for (const e of [-1, 1]) o.glows.push(m[0], m[2], (e * dx) / W, (e * dz) / W, 8, VALLEY, LIT * 0.94, LIT * 0.98, LIT, m[1] + VALLEY, 0.15, LIT * 0.2, LIT * 0.205, LIT * 0.21, 2);
   }
   for (let v = from + 12; v + 13 <= to; v += 36) for (const t of [0.24, 0.76]) {
     const [a, b] = row(v), [a1, b1] = row(v + 12), h = VALLEY + (EAVES - VALLEY) * Math.abs(t - 0.5) * 2 - 0.13, q = up(mix(a, b, t), h), q1 = up(mix(a1, b1, t), h), dx = b[0] - a[0], dz = b[2] - a[2], W = Math.hypot(dx, dz) || 1, k = 0.08, off = (c: V3, u: number): V3 => [c[0] + (dx / W) * u, c[1], c[2] + (dz / W) * u];

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { BlendMode, type Node, type NodeBuilder } from 'three/webgpu';
-import { Fn, cameraProjectionMatrix, luminance, modelViewMatrix, modelWorldMatrix, mrt, output, positionLocal, positionPrevious, renderGroup, uniform, varying, vec3, vec4, velocity } from 'three/tsl';
+import { BlendMode, type NodeBuilder } from 'three/webgpu';
+import { Fn, cameraProjectionMatrix, luminance, modelViewMatrix, modelWorldMatrix, mrt, normalViewGeometry, output, positionLocal, positionPrevious, renderGroup, select, uniform, varying, vec2, vec3, vec4, velocity } from 'three/tsl';
+import { PROMISED, gpuRoom } from './gpuRoom';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -42,14 +43,25 @@ let picture = -1;
   return now.xy.div(now.z).sub(before.xy.div(before.z));
 };
 
+/** in the third channel over this: no normal there (an octahedron's coordinates stay within −1 … 1) */
+export const TUCKED = 2;
+
 /**
  * The motion vector a material leaves in the velocity target, with the weight it is blended in by: a surface that
  * writes depth leaves its own; smoke, lamps, rain and beams (see-through, no depth) leave the surface behind them
  * as it is, since the upscaler follows the depth buffer's surface.
+ * Behind the vector, in the two channels it leaves free, the way the surface faces in the view (its vertices' normal, unfolded
+ * from an octahedron), for the passes that light a surface by what stands round it (`nearLight.ts`). A pane that writes depth is
+ * blended by the last channel and leaves none; neither do lines and points, nor a machine that has no room for one value more
+ * from the vertices.
  */
 const surfaceVelocity = Fn((builder: NodeBuilder) => {
-  const m = builder.material;
-  return m && m.transparent && !m.depthWrite ? vec4(0) : vec4(velocity as unknown as Node<'vec2'>, 0, 1);
+  const m = builder.material, v = velocity as N;
+  if (m && m.transparent) return m.depthWrite ? vec4(v, TUCKED * 2, 1) as N : (vec4(0) as N);
+  if (gpuRoom.varyings <= PROMISED.varyings || !builder.geometry?.hasAttribute('normal')) return vec4(v, TUCKED * 2, 1) as N;
+  const n: N = vec3(normalViewGeometry as N).toVar(), e: N = n.xy.div(n.x.abs().add(n.y.abs()).add(n.z.abs()).max(1e-5)).toVar();
+  const folded: N = e.yx.abs().oneMinus().mul(vec2(select(e.x.greaterThanEqual(0), 1, -1), select(e.y.greaterThanEqual(0), 1, -1)));
+  return vec4(v, select(n.z.greaterThanEqual(0), e, folded));
 });
 
 /**
@@ -97,7 +109,6 @@ export function temporalTargets() {
 
 /** … in textures of the size they need (three.js gives each output one like the picture's, four half floats) */
 export function temporalFormats(scenePass: { getTexture(name: string): THREE.Texture }) {
-  scenePass.getTexture('velocity').format = THREE.RGFormat;
   const reactive = scenePass.getTexture('reactive');
   reactive.format = THREE.RedFormat;
   reactive.type = THREE.UnsignedByteType;

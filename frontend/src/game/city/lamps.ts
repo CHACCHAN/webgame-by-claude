@@ -3,6 +3,8 @@ import { FIELD_LAMPS, TOWN_LAMPS, TOWN_SIZE as SIZE, UNDER_LAMPS, lampOnGround, 
 import { LAMP_REACH } from '../render/lampFacts';
 import { CELLS_ROW, FIELD_TABLE, LAMP_ACROSS, LAMP_ROW, LAMP_TILE, TABLE_ROW } from '../render/lightAtlas';
 import type { CityStream, Near } from './CityStream';
+import { TILE } from './format';
+import { lampLevel } from './lampLevel';
 import { DEPTHS, SIGHT, SIGHTS, SIGHT_BYTES, sightFrom } from './light';
 import { LAMP } from './street';
 import { INDOORS } from './tunnels';
@@ -41,6 +43,8 @@ function lackOf(high: number) {
   if (!t) lacks.set(h, (t = Uint16Array.from({ length: 4 * LAMP_REACH + 1 }, (_, i) => Math.min(6e4, Math.max(0, 2600 * Math.log(60 / Math.max(1e-6, lampOnGround(i / 4, h))))))));
   return t;
 }
+/** a tile's place among all */
+const at = (i: number, j: number) => i * 65536 + j;
 const dim = (level: number) => Math.round(-2600 * Math.log(Math.max(0.01, Math.min(1, level))));
 
 interface Held {
@@ -49,6 +53,8 @@ interface Held {
   x: number;
   y: number;
   z: number;
+  /** how bright it burns (1: as `street.ts` says) */
+  level: number;
   /** its depth map is in the light texture */
   drawn: boolean;
 }
@@ -81,6 +87,10 @@ export class CityLamps {
   halls: FieldLamp[] = [];
   /** by day only the tunnels' burn (`changed` after a change) */
   day = false;
+  /** by night with the finer light each street lamp burns by what else lights its street (`lampLevel.ts`; `changed` after a change) */
+  finer = false;
+  /** what a whole step of the field's table stands for: the field shines so much of its light (`changed` after a change) */
+  scale = 1;
   private readonly at = new THREE.Vector3(1e9, 0, 0);
   private stale = true;
   /** the furthest lamp that is lit (m) */
@@ -145,29 +155,40 @@ export class CityLamps {
     const near = all.slice(0, MOST), keep = new Set(near.map((l) => `${l.t.key}:${l.i}`));
     this.reach = near.length ? Math.sqrt(near[near.length - 1].d) : 0;
     for (const [key, s] of this.slotOf) if (!keep.has(key) || !this.stream.near.has(this.slots[s]!.t.key)) this.slotOf.delete(key), (this.slots[s] = null);
-    const free: number[] = [];
+    const free: number[] = [], tiles = new Map<number, Float32Array | null>();
+    if (this.finer) for (const t of this.stream.near.values()) tiles.set(at(t.x / TILE, t.z / TILE), t.data.shine);
     for (let s = MOST - 1; s >= 0; s--) if (!this.slots[s]) free.push(s);
     for (const { t, i } of near) {
-      const key = `${t.key}:${i}`, l = t.data.lamps, known = this.slotOf.get(key);
-      // (a tile that went and came again has other arrays)
-      if (known !== undefined && this.slots[known]!.t === t) continue;
+      const key = `${t.key}:${i}`, l = t.data.lamps, known = this.slotOf.get(key), old = known === undefined ? null : this.slots[known]!;
+      // (a tile that went and came again has other arrays; another tile's shops may have come)
+      if (old?.t === t) {
+        old.level = this.levelOf(t, l, i * LAMP, tiles);
+        continue;
+      }
       const s = known ?? free.pop()!;
       this.slotOf.set(key, s);
-      this.slots[s] = { t, i, x: t.x + l[i * LAMP], y: l[i * LAMP + 1], z: t.z + l[i * LAMP + 2], drawn: false };
+      this.slots[s] = { t, i, x: t.x + l[i * LAMP], y: l[i * LAMP + 1], z: t.z + l[i * LAMP + 2], level: this.levelOf(t, l, i * LAMP, tiles), drawn: false };
     }
     const list: FieldLamp[] = [], halls: FieldLamp[] = [];
-    for (const h of this.slots) if (h) (this.tone(h) === INDOORS ? halls : list).push({ position: new THREE.Vector3(h.x, h.y, h.z), color: (this.tone(h) < 0.5 ? WARM : COOL).clone().multiplyScalar(h.t.data.lamps[h.i * LAMP + 4]) });
+    for (const h of this.slots) if (h) (this.tone(h) === INDOORS ? halls : list).push({ position: new THREE.Vector3(h.x, h.y, h.z), color: (this.tone(h) < 0.5 ? WARM : COOL).clone().multiplyScalar(this.power(h)) });
     this.grid.fill(0), this.weak.fill(65535);
     return { i0: Math.floor(focus.x / SIGHT) - SIZE / 2, j0: Math.floor(focus.z / SIGHT) - SIZE / 2, next: 0, under: false, used: [SIZE, SIZE, 0, 0], list, halls };
   }
   private tone(h: Held) {
     return h.t.data.lamps[h.i * LAMP + 3];
   }
+  private power(h: Held) {
+    return h.t.data.lamps[h.i * LAMP + 4] * h.level;
+  }
+  private levelOf(t: Near, l: Float32Array, o: number, tiles: Map<number, Float32Array | null>) {
+    const i = Math.round(t.x / TILE), j = Math.round(t.z / TILE);
+    return this.finer && l[o + 3] !== INDOORS ? lampLevel(l[o], l[o + 2], (a, b) => tiles.get(at(i + a, j + b))) : 1;
+  }
 
   /** one lamp into the lists of the cells it lights */
   private fill(w: Work, s: number) {
     const h = this.slots[s]!, { i0, j0, used } = w, { grid, weak } = this, bits = h.t.data.sights, first = h.i * SIGHT_BYTES;
-    const a = sightFrom(h.x) - i0, c = sightFrom(h.z) - j0, lack = lackOf(h.t.data.lamps[h.i * LAMP + 5]), less = dim(h.t.data.lamps[h.i * LAMP + 4]), last = this.most - 1, hall = this.tone(h) === INDOORS;
+    const a = sightFrom(h.x) - i0, c = sightFrom(h.z) - j0, lack = lackOf(h.t.data.lamps[h.i * LAMP + 5]), less = dim(this.power(h)), last = this.most - 1, hall = this.tone(h) === INDOORS;
     (used[0] = Math.min(used[0], a)), (used[1] = Math.min(used[1], c)), (used[2] = Math.max(used[2], a + SIGHTS)), (used[3] = Math.max(used[3], c + SIGHTS));
     for (let j = 0; j < SIGHTS; j++) {
       const Y = c + j, dz = (Y + j0 + 0.5) * SIGHT - h.z;
@@ -226,7 +247,7 @@ export class CityLamps {
       const o = table + 4 * (s + 1), b = o + 4 * ROW;
       put(o, (h.x - i0 * SIGHT) / side), put(o + 2, (h.z - j0 * SIGHT) / side), put(b, (h.y - LOW) / RANGE);
       const tone = this.tone(h);
-      (data[b + 2] = tone === INDOORS ? 128 : tone < 0.5 ? 0 : 255), (data[b + 3] = Math.round(255 * Math.min(1, h.t.data.lamps[h.i * LAMP + 4])));
+      (data[b + 2] = tone === INDOORS ? 128 : tone < 0.5 ? 0 : 255), (data[b + 3] = Math.round(255 * Math.min(1, this.power(h) / this.scale)));
     }
     // what the old one or the new one uses, from the first texel of its first cell to the second of its last
     const now = [Math.max(0, w.used[0]), Math.max(0, w.used[1]), Math.min(SIZE, w.used[2]), Math.min(SIZE, w.used[3])], both = [this.used, now].filter((r) => r[2] > r[0] && r[3] > r[1]);
