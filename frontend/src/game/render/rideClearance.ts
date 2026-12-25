@@ -20,7 +20,7 @@ const NEXT_ARCH: typeof ARCH = {
   raijin: [0.042, 0.031],
   u9: [0.034, 0.060],
   su7: [0.034, 0.035],
-  cybertruck: [0.051, 0.095],
+  cybertruck: [0.074, 0.125], // under its black flares
 };
 
 // Round the first contact over 6 mm. The slope grows from 0 to 1.
