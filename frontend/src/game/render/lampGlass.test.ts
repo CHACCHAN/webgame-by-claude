@@ -1,24 +1,24 @@
 import { existsSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { GLOWING, lightLenses } from './carAssets';
 import { standsFor } from './carSurface';
+import { GLOWING, lightLenses, ownGlow } from './lampGlass';
 
 describe('what burns behind the lenses', () => {
   it('has a painted picture for every car that is said to have one', () => {
     for (const id of GLOWING) expect(existsSync(new URL(`../../../public/textures/lamps/${id}.webp`, import.meta.url)), id).toBe(true);
   });
 
-  it('never gives a lens one texture in two slots: three.js would read it as a shader of its own', () => {
+  it('is a texture of its own, never the lens\' colour twice: three.js would share one binding for both', () => {
     const map = new THREE.Texture(), glow = new THREE.Texture();
-    const lens = (name: string) => new THREE.Mesh(new THREE.BufferGeometry(), Object.assign(new THREE.MeshStandardMaterial({ map }), { name }));
-    const [plain, painted, trim] = [lens('taillight'), lens('taillight'), lens('trim')];
-    lightLenses(plain, null);
-    lightLenses(new THREE.Group().add(painted, trim), glow);
-    expect(plain.material.emissiveMap).toBeTruthy();
-    expect(plain.material.emissiveMap).not.toBe(map);
-    expect(painted.material.emissiveMap).toBe(glow);
+    const part = (name: string) => new THREE.Mesh(new THREE.BufferGeometry(), Object.assign(new THREE.MeshStandardMaterial({ map }), { name }));
+    const lens = part('taillight'), trim = part('trim');
+    lightLenses(new THREE.Group().add(lens, trim), glow);
+    expect(lens.material.emissiveMap).toBe(glow);
     expect(trim.material.emissiveMap).toBeNull();
+    // (one twin a picture, however many vehicles have it)
+    expect(ownGlow(map)).not.toBe(map);
+    expect(ownGlow(map)).toBe(ownGlow(map));
   });
 });
 

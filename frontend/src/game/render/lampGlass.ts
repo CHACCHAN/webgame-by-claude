@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { Fn, cameraViewMatrix, clamp, dot, float, materialEmissive, max, mix, normalView, positionViewDirection, pow, uniform, vec3, vec4 } from 'three/tsl';
+import { asset } from '../../files';
 import { plainValue } from './ownRefresh';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -66,4 +67,45 @@ export function headLens(): THREE.MeshStandardMaterial {
   const mat = new MeshStandardNodeMaterial({ color: '#dfe6ee', emissive: '#fff4e0', emissiveIntensity: 0, roughness: 0.1, metalness: 0.4 });
   mat.emissiveNode = white ??= whiteGlow();
   return mat as unknown as THREE.MeshStandardMaterial;
+}
+
+/** vehicles whose lit tail lenses are painted (`tools/blender/cars/lens_glow.py`): the bulb's image in every rib and pillow */
+export const GLOWING: ReadonlySet<string> = new Set(['r34', 'hayate', 's15', 'shiden', 'supra', 'ninjah2', 'nsr250r', 'hayabusa']);
+
+export async function lensGlow(id: string): Promise<THREE.Texture | null> {
+  if (!GLOWING.has(id)) return null;
+  const loader = new THREE.ImageBitmapLoader();
+  loader.setOptions({ imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  const bitmap = await loader.loadAsync(asset(`/textures/lamps/${id}.webp`)).catch(() => null);
+  if (!bitmap) return null;
+  const t = new THREE.Texture(bitmap);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.flipY = false;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** What burns behind the tail lenses, on the template's own material (whose textures go when the model goes, `vehicleCache.ts`). */
+export function lightLenses(scene: THREE.Object3D, glow: THREE.Texture | null) {
+  scene.traverse((o) => {
+    const mat = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+    if (mat?.name === 'taillight' && mat.map) mat.emissiveMap = glow ?? ownGlow(mat.map);
+  });
+}
+
+const twins = new WeakMap<THREE.Texture, THREE.Texture>();
+/**
+ * The lens' own colour as its light, where nothing is painted for it. A texture of its own, never the same twice: three.js lets
+ * two slots with one texture share a binding, and its shader's key does not tell such a lens from one with two.
+ */
+export function ownGlow(map: THREE.Texture) {
+  let twin = twins.get(map);
+  if (!twin) {
+    twin = map.clone();
+    twin.needsUpdate = true;
+    twins.set(map, twin);
+  }
+  return twin;
 }

@@ -10,7 +10,7 @@ import { glassMaterial, onCarsGround, paintMaterial } from './carSurface';
 import { hasExhaust, type Finish } from '../vehicle/kinds';
 import { outlet, type Outlet, tailpipes } from './tailpipes';
 import { COLORS, paintFinishOf } from '../vehicle/paints';
-import { headLens, tailLens } from './lampGlass';
+import { headLens, ownGlow, tailLens } from './lampGlass';
 import { CAR_MOVED, type HullSource } from './shadowHull';
 
 /**
@@ -447,7 +447,7 @@ export function adoptMaterials(root: THREE.Object3D, spec: CarSpec, bodyColor?: 
           }
           // lamp lenses glow through their own texture (the bright parts of the lens light up)
           if (mat.name === 'taillight' || mat.name === 'headlight') {
-            target.emissiveMap = src.emissiveMap ?? src.map;
+            target.emissiveMap = src.emissiveMap ?? (mat.name === 'taillight' ? ownGlow(src.map) : src.map);
             target.color.set('#ffffff');
           }
         }

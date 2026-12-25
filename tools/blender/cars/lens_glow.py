@@ -160,6 +160,44 @@ def raijin():
     return np.where(clear, 0.0, out)
 
 
+def cybertruck():
+    """a bar of light over the whole width (left half: the bar, right half: the corner units with their dark parting line): one even band, its diodes hardly to be told"""
+    U, V = grid(1024, 64)
+    top = 1 - V
+    comb = 0.93 + 0.07 * np.cos(U * 2 * np.pi * 128)
+    bar = smooth(0.08, 0.20, top) * (1 - smooth(0.80, 0.92, top)) * (1 - smooth(0.492, 0.5, U))
+    unit = smooth(0.522, 0.53, U) * (1 - smooth(0.972, 0.98, U)) * smooth(0.03, 0.09, top) * (1 - smooth(0.90, 0.97, top)) * (1 - 0.95 * bump(top - 0.305, 0.03))
+    return 0.42 * np.where(U < 0.51, bar, unit) * comb + 0.012
+
+
+def ninjah2():
+    """four by nine diodes behind a lens of small pillows: every one of them to be seen"""
+    U, V = grid(256, 512)
+    a, b = (U * 4) % 1 - 0.5, ((1 - V) * 9) % 1 - 0.5
+    d = np.hypot(a, b * 0.95)
+    return 0.045 + 0.95 * bump(d, 0.15) + 0.22 * bump(d, 0.36) + 0.30 * bump(b, 0.05) * bump(a, 0.45)
+
+
+def nsr250r():
+    """two bulbs behind pillows; 0.20 x 0.075 m"""
+    U, V = grid(1024, 384)
+    return 0.030 + pillows(U * 0.200, V * 0.075, 0.0050, [(0.053, 0.037, 0.030, 1.0), (0.151, 0.037, 0.030, 1.0)], soft=0.13)
+
+
+def hayabusa():
+    """two bulbs behind upright ribs: each rib shows its bulb as a short upright line"""
+    U, V = grid(512, 256)
+    x, y, n = U * 0.17, V * 0.085, 32
+    a = (U * n) % 1 - 0.5
+    cx = (np.floor(U * n) + 0.5) / n * 0.17
+    out = np.full_like(U, 0.030)
+    for bx in (0.054, 0.119):
+        dx, dy = (cx - bx) / 0.026, (y - 0.045) / 0.020
+        fall = np.exp(-dx * dx)
+        out += fall * (0.95 * bump(a + dx * 0.30, 0.15) * np.exp(-dy * dy * 1.6) + 0.17 * np.exp(-dy * dy * 0.6) * (1 - 0.45 * smooth(0.34, 0.5, np.abs(a))))
+    return out
+
+
 def polygon(u, v, points, w, h):
     """inside the outline given in pixels of the lens' picture (from its top left)"""
     x, y = u * w, v * h
@@ -170,7 +208,8 @@ def polygon(u, v, points, w, h):
     return inside
 
 
-LENSES = {'r34': r34, 'hayate': hayate, 's15': s15, 'shiden': shiden, 'supra': supra, 'raijin': raijin}
+LENSES = {'r34': r34, 'hayate': hayate, 's15': s15, 'shiden': shiden, 'supra': supra, 'raijin': raijin,
+          'cybertruck': cybertruck, 'ninjah2': ninjah2, 'nsr250r': nsr250r, 'hayabusa': hayabusa}
 
 
 def main():
