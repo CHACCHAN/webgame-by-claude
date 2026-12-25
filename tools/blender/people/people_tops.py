@@ -51,8 +51,9 @@ COLUMNS = {
 }
 ROWS = {
     'low': _LOW, 'front_l': _H, 'front_r': _H, 'back': _H, 'sleeve': _SL,
-    'collar': [list(range(0, 121, 3)), list(range(0, 121, 10)), [0, 20, 40, 60, 80, 100, 120], [0, 60, 120]],
-    'under': [list(range(0, 73, 3)), list(range(0, 73, 9)), [0, 36, 72], [0, 72]],
+    # (closer where a shirt's collar ends in its points)
+    'collar': [[0, 1, 2, 4, 6, *range(9, 112, 3), 114, 116, 118, 119, 120], [0, 2, 7, 15, 25, 36, 48, 60, 72, 84, 95, 105, 113, 118, 120], [0, 5, 25, 60, 95, 115, 120], [0, 60, 120]],
+    'under': [[0, 1, 2, 4, 6, *range(9, 64, 3), 66, 68, 70, 71, 72], [0, 1, 4, 10, 20, 36, 52, 62, 68, 71, 72], [0, 36, 72], [0, 72]],
     'bib': [list(range(0, 43, 3)), list(range(0, 43, 7)), [0, 21, 42], [0, 42]],
     'arm': [list(range(0, 41, 4)), [0, 10, 20, 30, 40], [0, 20, 40], [0, 40]],
 }
@@ -62,7 +63,7 @@ SIZES = {'low': (448, 208), 'front_l': (112, 104), 'front_r': (112, 104), 'back'
 #: over its stand and ends just below the seam), the lapel's greatest width
 COLLARS = {
     'suit': ('lapel', .030, .040, .044, .078), 'coat': ('lapel', .036, .056, .060, .092), 'jacket': ('lapel', .024, .036, .038, .062), 'wcoat': ('lapel', .032, .058, .062, .092),
-    'shirt': ('shirt', .036, .017, .052, 0), 'oxford': ('shirt', .034, .018, .056, 0), 'blouse': ('shirt', .026, .015, .040, 0),
+    'shirt': ('shirt', .036, .017, .064, 0), 'oxford': ('shirt', .034, .018, .068, 0), 'blouse': ('shirt', .026, .015, .052, 0),
     'tee': ('band', .016, 0, 0, 0), 'knit': ('band', .022, 0, 0, 0), 'crop': ('band', .034, 0, 0, 0), 'hoodie': ('hood', .050, .090, .030, 0), 'parka': ('hood', .060, .100, .040, 0), 'blouson': ('stand', .046, 0, 0, 0),
 }
 
@@ -80,6 +81,7 @@ class Settled:
         self.cut = C.Top(name)
         self.v, self.q, self.Q = d['v'], d['q'], d['cut']
         self.parts, self.t = {k[5:]: d[k] for k in d.files if k.startswith('part_')}, self.cut.t
+        self.iron()
         # (whatever way the net was wound: outwards)
         for tag, side in (('l', 1), ('r', -1)):
             ids = self.parts['sleeve_' + tag]
@@ -99,6 +101,34 @@ class Settled:
         self.rays = K.Rays(self.v, self.q)
         self.ao = None
         self.extra = []
+
+    def iron(self):
+        """
+        Where the arms come down the trunk's cloth is pushed together, and the net lays that into even ripples three of its threads wide:
+        ribs all down a back in the light of a lamp overhead. What is narrower than a hand's breadth goes; the drapes stay.
+        """
+        from scipy.sparse import coo_matrix
+        from scipy.spatial import cKDTree
+        ids = np.unique(np.concatenate([self.parts[k + tag].ravel() for tag in 'lr' for k in ('low_', 'front_', 'back_')]))
+        q, wide = self.Q[ids], .0115
+        near = cKDTree(q).sparse_distance_matrix(cKDTree(q), 3 * wide, output_type='coo_matrix')
+        near = coo_matrix((np.exp(-.5 * (near.data / wide) ** 2), (near.row, near.col)), shape=near.shape).tocsr()
+        near = near.multiply(1 / np.asarray(near.sum(1))).tocsr()
+        # (at a hem or an opening its edge would shrink back: there it is the way from the cut that is evened out)
+        v = self.v[ids]
+        edge = step(.0025, .006, np.linalg.norm(near @ q - q, axis=1))[:, None]
+        soft = near @ v * (1 - edge) + (q + near @ (v - q)) * edge
+        self.v = self.v.copy()
+        self.v[ids] += (soft - v) * (.80 + .15 * step(.02, -.05, v[:, 2] - np.median(v[:, 2])))[:, None]
+        if self.t.get('belt'):
+            # (and whatever is under the trousers' edge is inside them)
+            ys, mid, skin = C.girths(self.sex)
+            p = self.v[ids]
+            c = np.interp(p[:, 1], ys, mid)
+            r, th = np.hypot(p[:, 0], p[:, 2] - c), np.arctan2(p[:, 0], p[:, 2] - c)
+            most = self.cut._bilinear(ys, C.THETA, np.hstack([skin, skin[:, :1]]), p[:, 1], th) - .0025 + 2.6 * np.clip(p[:, 1] - self.t['belt'] + .003, 0, 1)
+            k = np.minimum(1, most / np.maximum(r, 1e-6))
+            self.v[ids] = np.stack([p[:, 0] * k, p[:, 1], c + (p[:, 2] - c) * k], -1)
 
     def grid(self, tube):
         """a tube's points on the net (rows × columns)"""
@@ -193,7 +223,7 @@ def collar(g, rows=121, spec=None, rim=None, rays=None):
     up = np.array([0, 1.0, 0])
     # how far along: 0 at the ends … 1 at the nape; and how much of a lapel
     mid = 1 - np.abs(at - (a + b) / 2) / ((b - a) / 2)          # < 0 on the lapels
-    lift = unit(up + n * (.18 if how == 'lapel' else 0) - unit(away * (1, 0, 1)) * (.10 if how == 'lapel' else .40))
+    lift = unit(up + n * (.18 if how == 'lapel' else 0) - unit(away * (1, 0, 1)) * (np.full(rows, .10) if how == 'lapel' else .40 - (.26 if not spec else 0) * step(.45, .85, mid))[:, None])
     G = np.zeros((rows, 15, 3))
     if how in ('lapel', 'shirt'):
         if how == 'lapel':
@@ -207,7 +237,8 @@ def collar(g, rows=121, spec=None, rim=None, rays=None):
             wide = np.where((u >= notch) & (u < notch + .05) & (mid <= 0), coll * .45, wide)
         else:
             high = rise * (1 - .30 * step(.25, 0, mid))
-            wide = fall + (tip - fall) * step(.45, .02, mid) ** 1.6
+            # (straight to its points)
+            wide = fall + (tip - fall) * np.clip((.46 - mid) / .46, 0, 1) ** 1.35
             if spec:
                 # (under a jacket: only its front leaves are seen)
                 wide = wide * (1 - .72 * step(.30, .55, mid))
@@ -220,6 +251,11 @@ def collar(g, rows=121, spec=None, rim=None, rays=None):
         up_ = p + lift * (high * .52)[:, None] + w * (.006 + .30 * wide)[:, None] + n * .004
         h = step(.004, .022, high)[:, None]
         c[4] = mid_ * (1 - h) + up_ * h
+        if spec:
+            # (behind, only the stand's edge looks out of the jacket's collar: the leaf there would come through it)
+            back_ = step(.30, .52, mid)[:, None]
+            for i, k_ in ((3, .97), (4, .62), (5, .25), (6, .0)):
+                c[i] = c[i] * (1 - back_) + (p + lift * (high * k_)[:, None] - w * (.0004 if i == 3 else .0012)) * back_
         kn = np.array([0, 2, 4, 6, 9, 12, 14]) / 14
         G = K.curve(kn, np.stack(c, 0).reshape(7, -1))(k).reshape(15, rows, 3).transpose(1, 0, 2)
     elif how in ('band', 'stand'):
@@ -502,8 +538,8 @@ def shirt_neck(g):
     return P, N, s, 0, s[-1]
 
 
-def round_neck(sex, G, off=.0030):
-    """a strip stands round the neck of the head that is drawn, not in it"""
+def round_neck(sex, G, off=.0030, nape=None):
+    """a strip stands round the neck of the head that is drawn, `off` m from it (behind: `nape`), not in it"""
     import people_head as H
     rays = K.Rays(*H.skull(sex))
     p = G.reshape(-1, 3)
@@ -517,6 +553,9 @@ def round_neck(sex, G, off=.0030):
     # (its leaves one over the other still: the inner side nearest, the outer one a few mm further; and in one sweep, not point by point)
     over = np.interp(np.linspace(0, 1, G.shape[1]), np.array([0, 4, 6, 9, 12, 14]) / 14, [0, .0005, .003, .0045, .005, .003])
     low = step(n[1] - .045, n[1] - .015, p[:, 1])
+    if nape is not None:
+        behind = step(.30, .62, 1 - np.abs(np.linspace(-1, 1, G.shape[0])))
+        off = np.repeat(off + (nape - off) * behind, G.shape[1])
     far = np.where(np.isnan(t) | (t > .085), 0, t + off + np.tile(over, G.shape[0]))
     push = (np.maximum(far - r, 0) * low).reshape(G.shape[:2])
     push = np.max([np.take(push, np.clip(np.arange(G.shape[0]) + i, 0, G.shape[0] - 1), 0) for i in (-1, 0, 1)], 0)
@@ -576,7 +615,9 @@ def top(name, folder):
             G = strips['bib']
             G = collar(g, 73, ('shirt', .040, .024, .058, 0), shirt_neck(g), K.Rays(*sheet_mesh(G)))
             # (round the neck, not in it)
-            strips['under'] = round_neck(sex, G + blur3(C.Dummy(g.skin).out(G, .0032) - G, 1.5), .0085)
+            strips['under'] = round_neck(sex, G + blur3(C.Dummy(g.skin).out(G, .0032) - G, 1.5), .0085, .0020)
+            # (and the jacket's collar round that)
+            strips['collar'] = round_neck(sex, strips['collar'], -.03, .0085)
     if t['end'] < 1.5:
         strips['arm'] = forearm(sex, max(t['end'] - .22, .1))
     g.extra = [sheet_mesh(G) for G in strips.values()]
