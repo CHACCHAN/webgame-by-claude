@@ -288,7 +288,7 @@ class Part:
         f = [(i * n + k, (i + 1) * n + k, (i + 1) * n + (k + 1) % n, i * n + (k + 1) % n) for i in range(len(P) - 1) for k in range(n)]
         f = [q[::-1] for q in f]
         if caps:
-            f += [tuple(range(n)), tuple((len(P) - 1) * n + k for k in range(n))[::-1]]
+            f += [tuple(range(n))[::-1], tuple((len(P) - 1) * n + k for k in range(n))]
         self._hi(mat, bevel).add(v, f)
 
     def hcyl(self, a, b, r, mat, n=24, bevel=0.0, r1=None):
