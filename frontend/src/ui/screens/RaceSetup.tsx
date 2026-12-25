@@ -3,6 +3,9 @@ import { useApp } from '../../store/app';
 import { currentCourseId, useSettings } from '../../store/settings';
 import { useMenuInput, hoverSelect } from '../useMenuInput';
 import { useTouch } from '../touch';
+import { shiftBy } from '../controls';
+import { CAR_SPECS } from '../../game/vehicle/carSpecs';
+import { kindOf, type VehicleKind } from '../../game/vehicle/kinds';
 import { gameHolder } from '../GameCanvas';
 import { COURSES, type CourseInfo } from '../../game/track/courses';
 import { WET_GRIP } from '../../game/Game';
@@ -118,15 +121,15 @@ export function ConditionsSelect({ head, course, initial, current, plain, over, 
   );
 }
 
-/** (`desc`: how one shifts, on a phone with its buttons) */
+/** (`desc`: how one shifts that kind of vehicle, on a phone with its buttons) */
 export const GEARBOXES = [
   { auto: true, en: 'AT', jp: 'オートマチック', desc: () => 'シフトは自動。アクセルとブレーキ、ステアリングに集中できる。' },
-  { auto: false, en: 'MT', jp: 'マニュアル', desc: (touch: boolean) => `${touch ? '＋ / − のボタン' : 'E / Q（パッドは Y / LB）'}で自分でシフト。回転を使い切れば AT より速く走れる。` },
+  { auto: false, en: 'MT', jp: 'マニュアル', desc: (kind: VehicleKind, touch: boolean) => `${shiftBy(kind, touch)}で自分でシフト。回転を使い切れば AT より速く走れる。` },
 ];
 
 /** AT or MT, after the car. */
 export function TransmissionScreen() {
-  const { go, mode } = useApp();
+  const { go, mode, carId } = useApp(), kind = kindOf(CAR_SPECS[carId]);
   const autoShift = useSettings((s) => s.autoShift), touch = useTouch();
   const [i, setI] = useState(autoShift ? 0 : 1);
   const choose = (k = i) => {
@@ -150,7 +153,7 @@ export function TransmissionScreen() {
           <div key={g.en} className={`choice-card ${k === i ? 'active' : ''}`} {...hoverSelect(() => setI(k))} onClick={() => { setI(k); choose(k); }}>
             <div className="ch-big">{g.en}</div>
             <div className="ch-jp">{g.jp}</div>
-            <p>{g.desc(touch)}</p>
+            <p>{g.desc(kind, touch)}</p>
           </div>
         ))}
         <FocusFrame on=".choice-card.active" deps={[i]} pad={5} />

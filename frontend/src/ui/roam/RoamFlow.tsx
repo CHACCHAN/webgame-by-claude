@@ -6,6 +6,7 @@ import { fitBox, toScreen } from '../../game/roam/mapView';
 import { RoamTown } from '../../game/roam/RoamTown';
 import { COURSES } from '../../game/track/courses';
 import { CAR_SPECS, gearChoice, roamVehicles } from '../../game/vehicle/carSpecs';
+import { kindOf } from '../../game/vehicle/kinds';
 import { useAccount } from '../../store/account';
 import { useApp } from '../../store/app';
 import { useSettings } from '../../store/settings';
@@ -252,7 +253,7 @@ export function RoamSkyScreen() {
 }
 
 export function RoamGearScreen() {
-  const { go } = useApp();
+  const { go, carId } = useApp(), kind = kindOf(CAR_SPECS[carId]);
   useFraming(2.1, 0.88);
   const [i, setI] = useState(useSettings.getState().autoShift ? 0 : 1), touch = useTouch();
   const choose = (k = i) => {
@@ -273,7 +274,7 @@ export function RoamGearScreen() {
           <div key={g.en} className={`choice-card ${k === i ? 'active' : ''}`} {...hoverSelect(() => setI(k))} onClick={() => { setI(k); choose(k); }}>
             <div className="ch-big">{g.en}</div>
             <div className="ch-jp">{g.jp}</div>
-            <p>{g.desc(touch)}</p>
+            <p>{g.desc(kind, touch)}</p>
           </div>
         ))}
         <FocusFrame on=".choice-card.active" deps={[i]} pad={5} />

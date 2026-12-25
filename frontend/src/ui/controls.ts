@@ -87,6 +87,11 @@ export function controlsOf(spec: CarSpec, manual: boolean, armed = true): readon
   return [...(kind === 'tank' && !armed ? UNARMED : DRIVE[kind]), ...(shift ? [shift] : []), ...horn(kind), ...COMMON];
 }
 
+/** what a player shifts with, in a sentence: a phone's two buttons, or the keys and the pad's */
+export function shiftBy(kind: VehicleKind, touch: boolean): string {
+  const [, key, pad, buttons] = SHIFT[kind] ?? SHIFT.car!;
+  return touch ? `${buttons} のボタン` : `${key}（パッドは ${pad}）`;
+}
 /** A kind's whole list, for the controls screen. */
 export const controlsOfKind = (kind: VehicleKind): readonly ControlRow[] => [...DRIVE[kind], ...(SHIFT[kind] ? [SHIFT[kind]!] : []), ...(TOUCH_ONLY[kind] ?? []), ...horn(kind)];
 export const COMMON_CONTROLS: readonly ControlRow[] = [...COMMON, ['全画面表示の切り替え', 'F', '—', '左下 全画面']];
