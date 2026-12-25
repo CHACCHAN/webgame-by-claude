@@ -18,6 +18,12 @@ fi
 
 KEYS="${SECRETS_DIR:-/var/lib/touge}/keys.env"
 if [ -d "$(dirname "$KEYS")" ] && [ -w "$(dirname "$KEYS")" ]; then
+  # The releases up to v3.5.0 ran as root and left a file only root can read; Kubernetes hands a volume's files over to
+  # the pod's group (`fsGroup`) on some kinds of volume, not on `hostPath` ones. New keys are made then, once.
+  if [ -e "$KEYS" ] && [ ! -r "$KEYS" ]; then
+    mv -f "$KEYS" "$KEYS.unreadable" || true
+    echo "[entrypoint] keys.env was not readable by UID $(id -u), moved aside" >&2
+  fi
   if [ ! -s "$KEYS" ]; then
     (
       umask 077
@@ -29,8 +35,10 @@ if [ -d "$(dirname "$KEYS")" ] && [ -w "$(dirname "$KEYS")" ]; then
     )
     echo "[entrypoint] generated fallback keys in $(dirname "$KEYS")"
   fi
-  # shellcheck disable=SC1090
-  . "$KEYS"
+  if [ -r "$KEYS" ]; then
+    # shellcheck disable=SC1090
+    . "$KEYS"
+  fi
 fi
 
 if [ -z "${APP_KEY:-}" ]; then

@@ -59,6 +59,7 @@
    - **非 root 化（`www-data` UID/GID 33・コンテナ `:8000`）への初回アップグレード時**:
      - Service `:80` → コンテナ `:8000` へ自動転送されるため `cloudflared` の設定変更は不要です。
      - `fsGroup: 33` + `fsGroupChangePolicy: OnRootMismatch` が既存 PVC（`tts` / `desk` / `keys` / `backups`）の権限を初回マウント時に自動調整します（PostgreSQL は UID/GID `70`）。
+     - ただし `fsGroup` は `hostPath` 型のボリューム（k3s の local-path が作るもの。型は `kubectl get pv -o yaml` で見える）には効きません。その場合に困るのは root しか読めない `keys.env` だけで、起動スクリプトが脇へよけて新しい鍵を 1 回だけ作ります（鍵を Secret に書いていない環境では、全員が 1 回ログインし直しになる）。今の鍵を残すなら、**上げる前に**旧 Pod で `kubectl -n touge exec deploy/touge-nocturne -- chown 33:33 /var/lib/touge/keys.env` を実行します。
      - `livenessProbe` は `/up` に分離済み、`networkPolicy.enabled`（既定 `true`）が有効になります。Authentik や LLM ゲートウェイが特殊ポートにある場合は `networkPolicy` 設定を確認してください。
 4. 前節の **公開後 5 点確認** を実施。
 

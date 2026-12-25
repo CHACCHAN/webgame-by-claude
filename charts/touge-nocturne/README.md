@@ -26,7 +26,7 @@ TOUGE NOCTURNE（朧峠）を k3s クラスタへ **モジュラモノリス（1
 ## 2. 非 root 化に伴うアップグレード時の注意
 
 - アプリコンテナおよび `tts-fetch` / `backup` は **`www-data`（UID/GID `33`）**、同梱 PostgreSQL は **`postgres`（UID/GID `70`）** で動作します。
-- `podSecurityContext` に `fsGroup: 33`（PostgreSQL は `70`）と `fsGroupChangePolicy: OnRootMismatch` を設定しているため、旧 root 版リリースからの `helm upgrade` でも既存 PVC の権限は Pod 起動時に自動調整されます。
+- `podSecurityContext` に `fsGroup: 33`（PostgreSQL は `70`）と `fsGroupChangePolicy: OnRootMismatch` を設定しているため、旧 root 版リリースからの `helm upgrade` でも既存 PVC の権限は Pod 起動時に自動調整されます。ただし `fsGroup` は `hostPath` 型のボリューム（k3s の local-path が作るもの。型は `kubectl get pv -o yaml` で見える）には効きません。その場合に困るのは root しか読めない `keys.env` だけで、起動スクリプトが脇へよけて新しい鍵を 1 回だけ作ります（鍵を Secret に書いていない環境では、全員が 1 回ログインし直しになる）。今の鍵を残すなら、**上げる前に**旧 Pod で `kubectl -n touge exec deploy/touge-nocturne -- chown 33:33 /var/lib/touge/keys.env` を実行します。
 - コンテナ内の nginx ポートは `:8000` に変更されましたが、Service ポートは `:80` のままのため `cloudflared` の設定変更は不要です。Pod 内部から直接疎通確認する場合は `http://127.0.0.1:8000/...` を使用してください。
 
 ---

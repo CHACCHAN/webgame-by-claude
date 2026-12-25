@@ -56,6 +56,10 @@ Ansible 等で既存の Kubernetes `Secret` を作る場合は `secrets.existing
 | `REVERB_APP_KEY` / `REVERB_APP_SECRET` | Reverb WebSocket 鍵 | 推奨（固定すると再デプロイ後も部屋が再接続） |
 | `LLM_API_URL` / `LLM_API_KEY` | ライバル LLM・AI 窓口ゲートウェイ | 任意（空なら内蔵セリフ／レポート送信のみ） |
 | `AUTHENTIK_BASE_URL` / `AUTHENTIK_CLIENT_ID` / `AUTHENTIK_CLIENT_SECRET` / `AUTHENTIK_REDIRECT_URI` | Authentik OIDC ログイン | 任意（空なら全員ゲスト動作） |
+| `REVERB_MEMORY_LIMIT` | 中継（Reverb）のメモリの上限。既定 `512M` | 任意 |
+| `REVERB_APP_RATE_LIMITING_ENABLED` / `REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS` / `REVERB_APP_RATE_LIMIT_DECAY_SECONDS` / `REVERB_APP_RATE_LIMIT_TERMINATE` | 中継のメッセージ数の上限（値は `docs/HANDOVER.md` §3。既定は上限なし） | 任意 |
+
+Secret の値は起動時に読み込まれるので、変えたあとは `kubectl -n touge rollout restart deploy/touge-nocturne` が要ります。下の 2 行の名前は `values.yaml` にはなく、Secret に足すとそのまま環境変数になります（`envFrom`）。
 
 ---
 
@@ -86,7 +90,7 @@ http://touge-nocturne.touge.svc.cluster.local:80
 ### 非 root 実行・セキュリティ・既存環境からのアップグレード注意点
 
 - **非 root コンテナ（`www-data` UID/GID 33）とポート `8000`**: アプリコンテナは UID/GID `33` で動作し、nginx は非特権ポート `8000` で待ち受けます。Service は引き続き `:80` → `targetPort: http (8000)` を受けるため、`cloudflared` 側の転送先 URL（`http://touge-nocturne.touge.svc.cluster.local:80`）の変更は不要です。
-- **既存 PVC の権限移行（`fsGroup: 33` + `OnRootMismatch`）**: 旧 root 実行バージョンからアップグレードしても、`podSecurityContext` の `fsGroup: 33` + `fsGroupChangePolicy: OnRootMismatch` により、`tts` / `desk` / `keys` / `backups` PVC は自動的にグループ `33` で書き込み可能になります（PostgreSQL は UID/GID `70`・`fsGroup: 70` + `OnRootMismatch`）。
+- **既存 PVC の権限移行（`fsGroup: 33` + `OnRootMismatch`）**: 旧 root 実行バージョンからアップグレードしても、`podSecurityContext` の `fsGroup: 33` + `fsGroupChangePolicy: OnRootMismatch` により、`tts` / `desk` / `keys` / `backups` PVC は自動的にグループ `33` で書き込み可能になります（PostgreSQL は UID/GID `70`・`fsGroup: 70` + `OnRootMismatch`）。ただし `fsGroup` は `hostPath` 型のボリューム（k3s の local-path が作るもの。型は `kubectl get pv -o yaml` で見える）には効きません。その場合に困るのは root しか読めない `keys.env` だけで、起動スクリプトが脇へよけて新しい鍵を 1 回だけ作ります（鍵を Secret に書いていない環境では、全員が 1 回ログインし直しになる）。今の鍵を残すなら、**上げる前に**旧 Pod で `kubectl -n touge exec deploy/touge-nocturne -- chown 33:33 /var/lib/touge/keys.env` を実行します。
 - **ヘルスチェック分離**: `livenessProbe` は DB 非依存の `/up`（PHP-FPM + nginx のみ確認）に変更したため、DB の一時停止でアプリ Pod や Reverb 対戦ルームが連鎖再起動しにくくなっています（`startupProbe` / `readinessProbe` は引き続き DB 疎通込みの `/api/health`）。
 - **NetworkPolicy（`networkPolicy.enabled`）**: 既定で有効化され、PostgreSQL `:5432` への接続をアプリ・バックアップ Pod のみに制限します。Authentik や LLM ゲートウェイをクラスタ内・LAN 内の独自ポートで運用している場合は、`values.yaml` の `networkPolicy` 設定で許可範囲を確認してください。
 
