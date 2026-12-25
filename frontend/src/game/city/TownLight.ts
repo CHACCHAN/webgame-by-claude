@@ -57,6 +57,8 @@ export class TownLight {
   private table: Uint32Array | null = null;
   private wanted = 0;
   private last = 0;
+  /** the light everything is worked out under, as the workers were told it: for a probe (`tools/city/light-proof.ts`) */
+  told: LightAsk | null = null;
   readonly stats = { jobs: 0, ms: 0, worst: 0, sent: 0 };
 
   /** `coming`: whether a tile that is not there is still to come */
@@ -111,7 +113,7 @@ export class TownLight {
     const sky = await skyTable(renderer, SKY_WIDE, SKY_HIGH), { color: c, intensity: i } = hemi;
     if (mine !== this.wanted) return;
     for (let k = 0; k < sky.length; k += 3) (sky[k] += (c.r * i) / Math.PI), (sky[k + 1] += (c.g * i) / Math.PI), (sky[k + 2] += (c.b * i) / Math.PI);
-    this.tell({ job: 'look', sky, key: key.toArray(), sun, burn });
+    this.tell((this.told = { job: 'look', sky, key: key.toArray(), sun, burn }));
     this.look = mine;
   }
 

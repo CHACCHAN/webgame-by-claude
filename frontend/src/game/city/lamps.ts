@@ -81,6 +81,8 @@ export class CityLamps {
   halls: FieldLamp[] = [];
   /** by day only the tunnels' burn (`changed` after a change) */
   day = false;
+  /** how much brighter the tunnels' burn than the streets', beside what `tunnels.ts` says (`changed` after a change) */
+  indoors = 1;
   private readonly at = new THREE.Vector3(1e9, 0, 0);
   private stale = true;
   /** the furthest lamp that is lit (m) */
@@ -156,12 +158,15 @@ export class CityLamps {
       this.slots[s] = { t, i, x: t.x + l[i * LAMP], y: l[i * LAMP + 1], z: t.z + l[i * LAMP + 2], drawn: false };
     }
     const list: FieldLamp[] = [], halls: FieldLamp[] = [];
-    for (const h of this.slots) if (h) (this.tone(h) === INDOORS ? halls : list).push({ position: new THREE.Vector3(h.x, h.y, h.z), color: (this.tone(h) < 0.5 ? WARM : COOL).clone().multiplyScalar(h.t.data.lamps[h.i * LAMP + 4]) });
+    for (const h of this.slots) if (h) (this.tone(h) === INDOORS ? halls : list).push({ position: new THREE.Vector3(h.x, h.y, h.z), color: (this.tone(h) < 0.5 ? WARM : COOL).clone().multiplyScalar(this.power(h)) });
     this.grid.fill(0), this.weak.fill(65535);
     return { i0: Math.floor(focus.x / SIGHT) - SIZE / 2, j0: Math.floor(focus.z / SIGHT) - SIZE / 2, next: 0, under: false, used: [SIZE, SIZE, 0, 0], list, halls };
   }
   private tone(h: Held) {
     return h.t.data.lamps[h.i * LAMP + 3];
+  }
+  private power(h: Held) {
+    return h.t.data.lamps[h.i * LAMP + 4] * (this.tone(h) === INDOORS ? this.indoors : 1);
   }
 
   /** one lamp into the lists of the cells it lights */
@@ -226,7 +231,7 @@ export class CityLamps {
       const o = table + 4 * (s + 1), b = o + 4 * ROW;
       put(o, (h.x - i0 * SIGHT) / side), put(o + 2, (h.z - j0 * SIGHT) / side), put(b, (h.y - LOW) / RANGE);
       const tone = this.tone(h);
-      (data[b + 2] = tone === INDOORS ? 128 : tone < 0.5 ? 0 : 255), (data[b + 3] = Math.round(255 * Math.min(1, h.t.data.lamps[h.i * LAMP + 4])));
+      (data[b + 2] = tone === INDOORS ? 128 : tone < 0.5 ? 0 : 255), (data[b + 3] = Math.round(255 * Math.min(1, this.power(h))));
     }
     // what the old one or the new one uses, from the first texel of its first cell to the second of its last
     const now = [Math.max(0, w.used[0]), Math.max(0, w.used[1]), Math.min(SIZE, w.used[2]), Math.min(SIZE, w.used[3])], both = [this.used, now].filter((r) => r[2] > r[0] && r[3] > r[1]);

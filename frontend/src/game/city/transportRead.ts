@@ -28,8 +28,11 @@ export function facing(mean: number, x: number, y: number, z: number, n: readonl
   return Math.PI * mean * (a + (1 - a) * (p + 1) * q ** p);
 }
 
-/** the light on a face at (x, `ground` + `over`, z), m from the tile's corner, turned to `n`: r, g, b */
-export function lightAt(t: TileTransport, x: number, ground: number, over: number, z: number, n: readonly number[]): number[] {
+/**
+ * the light on a face at (x, `ground` + `over`, z), m from the tile's corner, turned to `n`: r, g, b. `p`: the face's own place,
+ * where the cells are asked a little before it (a wall)
+ */
+export function lightAt(t: TileTransport, x: number, ground: number, over: number, z: number, n: readonly number[], p: readonly number[] = [x, ground + over, z]): number[] {
   const u = Math.min(CELLS - 1.001, Math.max(0, x / STEP - 0.5)), v = Math.min(CELLS - 1.001, Math.max(0, z / STEP - 0.5)), k = Math.min(LEVELS - 1.001, Math.max(0, Math.log2(Math.max(1, (over - FOOT) / 2 + 1)) / RISE));
   const i = Math.floor(u), j = Math.floor(v), l = Math.floor(k), sum = new Array<number>(13).fill(0);
   for (let c = 0; c < 2; c++) for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) {
@@ -37,14 +40,14 @@ export function lightAt(t: TileTransport, x: number, ground: number, over: numbe
     unpackLight(t.volume, 4 * ((l + c) * CELLS * CELLS + (j + b) * CELLS + i + a)).forEach((e, q) => (sum[q] += w * e));
   }
   const out = [0, 1, 2].map((c) => facing(sum[c], sum[3 + c], sum[6 + c], sum[9 + c], n));
-  const ci = Math.floor(x / STEP), cj = Math.floor(z / STEP), fx = x / STEP - ci, fz = z / STEP - cj;
+  const ci = Math.min(CELLS - 1, Math.max(0, Math.floor(p[0] / STEP))), cj = Math.min(CELLS - 1, Math.max(0, Math.floor(p[2] / STEP))), fx = p[0] / STEP - ci, fz = p[2] / STEP - cj;
   for (let q = 0; q < LISTED; q++) {
     const w = t.lists[4 * ((2 * cj + (q >> 3)) * 2 * CELLS + 2 * ci + ((q >> 2) & 1)) + (q & 3)];
     if (!w) break;
     const sees = ((((w >>> 16) & 15) * (1 - fx) + ((w >>> 20) & 15) * fx) * (1 - fz) + (((w >>> 24) & 15) * (1 - fx) + ((w >>> 28) & 15) * fx) * fz) / 15, o = ((w & 0xffff) - 1) * RECT_WORDS, r = t.rects;
-    const e = rectLight([x - float(r[o]), ground + over - float(r[o + 1]), z - float(r[o + 2])], [halfOf(r[o + 3] & 0xffff), halfOf(r[o + 3] >>> 16)], [halfOf(r[o + 4] & 0xffff), halfOf(r[o + 4] >>> 16)], n);
+    const e = rectLight([p[0] - float(r[o]), p[1] - float(r[o + 1]), p[2] - float(r[o + 2])], [halfOf(r[o + 3] & 0xffff), halfOf(r[o + 3] >>> 16)], [halfOf(r[o + 4] & 0xffff), halfOf(r[o + 4] >>> 16)], n);
     if (!e) continue;
-    const d2 = (x - float(r[o])) ** 2 + (ground + over - float(r[o + 1])) ** 2 + (z - float(r[o + 2])) ** 2, s = Math.PI * e * sees * nearShare(d2, halfOf(r[o + 6] >>> 16));
+    const d2 = (p[0] - float(r[o])) ** 2 + (p[1] - float(r[o + 1])) ** 2 + (p[2] - float(r[o + 2])) ** 2, s = Math.PI * e * sees * nearShare(d2, halfOf(r[o + 6] >>> 16));
     (out[0] += s * halfOf(r[o + 5] & 0xffff)), (out[1] += s * halfOf(r[o + 5] >>> 16)), (out[2] += s * halfOf(r[o + 6] & 0xffff));
   }
   return out;
