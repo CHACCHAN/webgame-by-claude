@@ -142,7 +142,11 @@ export class People {
     if (last) this.behind = false;
     if (!this.view || this.over) return;
     if (this.heard !== this.serial || !(Math.hypot(this.eye.x - x, this.eye.z - z) < JUMP)) this.jump(x, z, now());
-    while (this.heard !== this.serial && performance.now() < until && !this.over && !this.stats.error) await wait(20);
+    while (this.heard !== this.serial && performance.now() < until && !this.over && !this.stats.error) {
+      await wait(20);
+      // (its sheets may take longer to come than the worker works on without being asked again)
+      if (performance.now() - this.asked > ASK) this.ask(x, z, now());
+    }
     if (this.heard !== this.serial) this.stats.late++;
   }
 

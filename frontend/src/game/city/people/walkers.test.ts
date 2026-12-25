@@ -53,7 +53,9 @@ function run(all: readonly One[], secs: number, boxes: (t: number) => Box[], fra
   const w = new Walkers(ground), keys: object[] = [], last = new Map<number, [number, number]>(), dt = 1 / HZ;
   const out = { w, nearest: 9, fastest: 0, inWall: 0, aside: new Set<number>(), gone: new Set<number>(), near: new Set<number>(), road: new Set<number>() };
   let fed = START * TICKS - 1;
-  for (let i = 0; i < secs * HZ; i++) {
+  // (they are there when one begins to look)
+  w.unseen = true;
+  for (let i = 0; i < secs * HZ; i++, w.unseen = false) {
     const t = i * dt, now = START + t;
     while (fed < now * TICKS + 6) w.feed(told(all, fed++));
     const list = boxes(t);

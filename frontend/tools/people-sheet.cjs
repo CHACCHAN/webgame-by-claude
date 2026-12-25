@@ -2,7 +2,7 @@
 // every kind in a row, near ones, a walk from the side, the levels next to each other, with umbrellas in the rain.
 //   VITE_CITYPEOPLE=1 npm run build && API_PROXY=http://127.0.0.1:9 npx vite preview --port 4173
 //   URL=http://127.0.0.1:4173/ node tools/people-sheet.cjs <out dir>
-// Env: TOD (dawn,night), QUALITY (ultra), QUERY ('?webgl=1'), W / H (1600 × 900), ONLY (row, near, close, walk, levels, kinds),
+// Env: TOD (dawn,night), QUALITY (ultra), QUERY ('?webgl=1'), W / H (1600 × 900), ONLY (row, near, close, face, other, walk, levels, kinds),
 // AT ('x,z': where they stand; the nearest open pavement), YAW (which way the camera looks there), FROM (first id).
 const { chromium, executablePath } = require('./browser.cjs');
 const fs = require('fs');
@@ -33,6 +33,9 @@ const SHEETS = {
   near: { up: [1.5, -0.03], rows: Array.from({ length: 4 }, (_, i) => ({ id: FROM + 31 * i + 5, kind: [0, 1, 2, 3][i], x: i * 0.8 - 1.2, d: 2.3, turn: PI + 0.4 * (i - 1.5), speed: 0, mode: [wait, talk, phone, look][i] })) },
   // faces from a metre and a half, as the photo mode can go up to somebody: hair tied back, glasses, a bun, a parting, grey hair
   close: { up: [1.5, -0.03], rows: [[1, 2, wait], [13, 1, wait], [9, 0, talk], [3, 1, look], [8, 3, wait]].map(([id, kind, mode], i) => ({ id, kind, mode, x: (i - 2) * 0.54, d: 1.5 - 0.06 * Math.abs(i - 2), turn: PI + 0.3 * (i - 2), speed: 0 })) },
+  // … and from 70 cm: the nearest a camera gets
+  face: { up: [1.52, -0.02], rows: [[1, 2, wait], [13, 1, wait], [8, 3, wait]].map(([id, kind, mode], i) => ({ id, kind, mode, x: (i - 1) * 0.42, d: 0.72, turn: PI + 0.25 * (i - 1), speed: 0 })) },
+  other: { up: [1.52, -0.02], rows: [[3, 1, wait], [9, 0, wait], [21, 2, wait]].map(([id, kind, mode], i) => ({ id, kind, mode, x: (i - 1) * 0.42, d: 0.72, turn: PI + 0.45 * (1 - i), speed: 0 })) },
   // one and the same in as many moments of the walk; a line below: older, quicker, running
   walk: { up: [1.3, -0.09], rows: [1.3, 0.8, 1.9, 3].flatMap((v, j) => Array.from({ length: 8 }, (_, i) => ({ id: FROM + 1000 * j + 7 * i, look: 40 + 5 * j, kind: j === 1 ? 3 : 0, x: i * (1 + 0.28 * j) - 3.5 * (1 + 0.28 * j), d: 4.4 + 1.6 * j, turn: PI / 2, speed: v, mode: walk }))) },
   // the four levels of the same person side by side, at a distance where all can be seen

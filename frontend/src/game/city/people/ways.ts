@@ -11,6 +11,7 @@ import { KIND } from '../format';
 import { FRONT, KERB } from './told';
 import { BUILT, CELL, SIDE, far, inClosed, type Ground, type Streets } from './ground';
 import { ALL_RED, WALK_OVER, YELLOW } from '../signals';
+import SHUT from './shut.json';
 
 /** m between two samples; the outermost places looked at across the line, and the step between them */
 export const STEP = 1;
@@ -103,13 +104,16 @@ export class Ways {
   /** rings from here on are the carriageways' */
   readonly twins: number;
   readonly links: Link[] = [];
+  /** the painted crossings nobody uses: the middle and the way over */
+  private readonly unused: [number, number, number, number][] = [];
   /** by sample: the links that begin there (index · 2, + 1 from its h) */
   readonly linked = new Map<number, number[]>();
   /** by cells of 4 m: the samples in it (without the twins) */
   private readonly cellAt = new Int32Array(FC * FC + 1);
   private cells = new Int32Array(0);
 
-  constructor(readonly ground: Ground, readonly streets: Streets) {
+  /** `shut`: the crossings nobody uses (`shut.json`: x, z of the middle, 0.1 m): the vehicles that go straight on there have green with their people */
+  constructor(readonly ground: Ground, readonly streets: Streets, private readonly shut: readonly number[] = SHUT) {
     const lines: { x: Float64Array; z: Float64Array; closed: boolean }[] = [], both: number[] = [];
     for (const e of ground.edges) {
       const l = sampled(e.x, e.z, e.closed);
@@ -453,6 +457,10 @@ export class Ways {
       }
       if (ends[0] < 0 || ends[1] < 0 || ends[0] === ends[1]) continue;
       const ax = q.x - q.ux * reach[0], az = q.z - q.uz * reach[0], bx = q.x + q.ux * reach[1], bz = q.z + q.uz * reach[1], len = reach[0] + reach[1], wide = Math.min(...parts.map((p) => zebras[p].wide));
+      if (this.isShut((ax + bx) / 2, (az + bz) / 2)) {
+        this.unused.push([(ax + bx) / 2, (az + bz) / 2, q.ux, q.uz]);
+        continue;
+      }
       // (each part follows the light at one of its ends: that stands beyond it and looks at who comes over. One that looks the other way at that end, on an island, is the other part's)
       const lit = (o: (typeof zebras)[0]) => {
         let signal = -1, least = 7 * 7;
@@ -481,6 +489,13 @@ export class Ways {
       const [ka, da] = behind(ax, az, -q.ux, -q.uz), [kb, db] = behind(bx, bz, q.ux, q.uz);
       this.links.push({ kind: LINK.zebra, g: ends[0], h: ends[1], signal, out: 0, ax, az, bx, bz, wide, ka, kb, da, db, then });
     }
+  }
+
+  /** Whether a painted crossing (its middle) is one of those nobody uses. */
+  private isShut(mx: number, mz: number) {
+    const { ground: { x0, z0 }, shut } = this, x = 10 * (mx + x0), z = 10 * (mz + z0);
+    for (let i = 0; i < shut.length; i += 2) if ((shut[i] - x) ** 2 + (shut[i + 1] - z) ** 2 < 20 * 20) return true;
+    return false;
   }
 
   /** Whether behind a crossing's end, the way (ux, uz), a carriageway begins again before long. */
@@ -560,7 +575,7 @@ export class Ways {
       if (!free || use > 1 || road > (use ? PLAIN + 1 : QUIET)) continue;
       // (a painted crossing beside it is the way to take)
       const mx = (px + qx) / 2, mz = (pz + qz) / 2;
-      let painted = false;
+      let painted = this.unused.some(([X, Z, ux, uz]) => far(X - mx, Z - mz) < 8 && (ux * tx + uz * tz) ** 2 > 0.6);
       for (let i = 0; i < crossings && !painted && g < first; i++) {
         const l = this.links[i], ux = l.bx - l.ax, uz = l.bz - l.az;
         painted = far((l.ax + l.bx) / 2 - mx, (l.az + l.bz) / 2 - mz) < 8 && (ux * tx + uz * tz) ** 2 > 0.6 * (ux * ux + uz * uz);

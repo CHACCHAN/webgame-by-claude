@@ -44,7 +44,7 @@ describe('the order in which the people are worked out', () => {
   });
 
   it('drops no region that is still wanted, on the way there and back', () => {
-    const { teller, built } = country(), v = 15, since = new Map<string, number>(), again: string[] = [];
+    const { teller, built } = country(), v = 25, since = new Map<string, number>(), again: string[] = [];
     // (out along a row of corners for two minutes, back again, and round once more)
     for (let t = 0; t < 480; t += 0.5) {
       const u = t % 240, x = v * (u < 120 ? u : 240 - u), z = SHEET + 40, n = built.length;

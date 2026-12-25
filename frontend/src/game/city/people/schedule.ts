@@ -36,7 +36,7 @@ interface Moment {
 }
 
 /** sheets the worker keeps in any case; m from the player to the middle of a sheet (the longer of the two ways) within which it keeps all: the regions 6 s ahead of him at 340 km/h want those round their own */
-const SHEETS = 24, REACH = 3.5 * SHEET;
+const SHEETS = 24, REACH = 4 * SHEET;
 /** Of the sheets that are held (names) those nobody needs any more round a place, the furthest first: a region keeps nothing of its sheets. */
 export function needless(held: Iterable<string>, x: number, z: number): string[] {
   const all = Array.from(held, (name) => {

@@ -15,13 +15,15 @@ vi.mock('./PeopleView', async (real) => ({ ...(await real<typeof import('./Peopl
 const figures = readFigures(new Uint8Array(gunzipSync(readFileSync(new URL('../../../../public/models/people/people.bin', import.meta.url)))));
 const picture = { width: 2048, height: 1504, close() {} } as unknown as ImageBitmap, files = (): PeopleFiles => ({ figures, cloth: picture, dye: picture });
 
-let asked: Extract<Ask, { type: 'at' }>[] = [];
+let asked: Extract<Ask, { type: 'at' }>[] = [], silent = 0;
 class Teller {
   onmessage: ((e: { data: Told }) => void) | null = null;
   terminate() {}
   postMessage(m: Ask) {
     if (m.type !== 'at') return;
     asked.push(m);
+    // (as the worker is while its sheets are on their way: it rests until it is asked again)
+    if (silent-- > 0) return;
     const from = Math.floor(m.now * TICKS), data = new Float32Array(4 * FIELDS);
     for (let i = 0; i < 4; i++) (data[i * FIELDS + FIELD.x] = m.x + 3 + i), (data[i * FIELDS + FIELD.z] = m.z + 10), (data[i * FIELDS + FIELD.mode] = MODE.look), (data[i * FIELDS + FIELD.there] = 1), (data[i * FIELDS + FIELD.kind] = KIND.casual);
     const ticks = Array.from({ length: 14 }, (_, k) => ({ t: from - 1 + k, ids: Uint32Array.from([4, 8, 12, 16]), data: data.slice() }));
@@ -37,7 +39,7 @@ const eye = new THREE.Vector3(0, 1.5, 0), camera = new THREE.PerspectiveCamera(6
 camera.position.copy(eye), camera.lookAt(0, 1.5, 10), camera.updateMatrixWorld(true);
 
 beforeEach(() => {
-  asked = [];
+  (asked = []), (silent = 0);
   vi.stubGlobal('Worker', Teller);
   vi.stubGlobal('location', { href: 'http://127.0.0.1/' });
 });
@@ -56,6 +58,17 @@ describe('the people behind the loading screen', () => {
     p.dispose();
   });
 
+  it('are asked for again while no word comes: the worker may rest before its sheets are there', async () => {
+    const p = people(), t0 = performance.now();
+    silent = 2;
+    come(files());
+    await p.gather(0, 0, () => 1000, RAIN);
+    expect(asked.length).toBe(3);
+    expect(performance.now() - t0).toBeLessThan(2000);
+    p.update(1000, eye, camera);
+    expect(p.walkers.shown.length).toBe(4);
+    p.dispose();
+  });
   it('go in when their files come while the houses are still on their way: that screen builds their shaders', async () => {
     vi.useFakeTimers();
     const p = people(), compile = vi.fn(() => Promise.resolve());
