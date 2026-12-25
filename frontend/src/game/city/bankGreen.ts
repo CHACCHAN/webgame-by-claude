@@ -9,15 +9,15 @@ import { THING } from './planting';
 import type { Spots } from './things/spots';
 
 const cos = (deg: number) => Math.cos((deg * Math.PI) / 180);
-/** the slope from which on shrubs hold a bank, and from which on it is faced with stone */
-const FROM = cos(12), TO = cos(41);
+/** the slope from which on shrubs hold a bank, on planted ground and in a yard, and from which on it is faced with stone */
+const GREEN = cos(8), FROM = cos(10.5), TO = cos(41);
 /** m: a place every so often, each moved a little; free to a wall, and to where one walks or drives; how far from there at most */
-const EVERY = 0.8, WALL = 0.42, FREE = 0.8, SEEN = 7, STEP = 1.4;
+const EVERY = 1, WALL = 0.42, FREE = 0.8, SEEN = 7, STEP = 1.4;
 /** m free to both sides of a door's way, and how far that goes out */
 const WAY = 0.55, OUT = 7;
 /** cells of the houses' raster (cm); of the land's lattice */
 const CELL = 25, CELLS = (TILE * 100) / CELL, N = TILE / LATTICE;
-const YARD = (1 << KIND.lot) | (1 << KIND.tarred) | (1 << KIND.tiled) | (1 << KIND.earth) | (1 << KIND.dirt) | (1 << KIND.site), STREET = (1 << KIND.road) | (1 << KIND.pavement);
+const PLANTED = (1 << KIND.green) | (1 << KIND.wood) | (1 << KIND.earth), YARD = PLANTED | (1 << KIND.lot) | (1 << KIND.tarred) | (1 << KIND.tiled) | (1 << KIND.dirt) | (1 << KIND.site), STREET = (1 << KIND.road) | (1 << KIND.pavement);
 
 /** a smooth number 0 … 1 by the place, in clumps some `size` m wide */
 const clump = (x: number, z: number, size: number, salt: number) => {
@@ -43,7 +43,7 @@ export interface BankPlace {
 export function bankShrubs(o: BankPlace, out: number[]): number {
   const [x0, z0] = o.corner, n = Math.floor(TILE / EVERY), was = out.length, { h, kindAt } = o;
   // (which cells of the lattice slope at all: that is soon seen, and most of a town does not)
-  const steep = new Uint8Array(N * N), rise = LATTICE * 100 * Math.tan((9 * Math.PI) / 180);
+  const steep = new Uint8Array(N * N), rise = LATTICE * 100 * Math.tan((6 * Math.PI) / 180);
   let any = false;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const a = h.p(i, j), b = h.p(i + 1, j), c = h.p(i, j + 1), d = h.p(i + 1, j + 1);
@@ -69,14 +69,15 @@ export function bankShrubs(o: BankPlace, out: number[]): number {
   };
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     if (!steep[Math.min(N - 1, Math.floor(((j + 0.5) * EVERY) / LATTICE)) * N + Math.min(N - 1, Math.floor(((i + 0.5) * EVERY) / LATTICE))]) continue;
-    const X = x0 + i * EVERY, Z = z0 + j * EVERY, x = (i + 0.5) * EVERY + (hash(X, Z, 61) - 0.5) * 0.4, z = (j + 0.5) * EVERY + (hash(X, Z, 62) - 0.5) * 0.4;
+    const X = x0 + i * EVERY, Z = z0 + j * EVERY, x = (i + 0.5) * EVERY + (hash(X, Z, 61) - 0.5) * 0.6, z = (j + 0.5) * EVERY + (hash(X, Z, 62) - 0.5) * 0.6;
     if (x < 0.9 || z < 0.9 || x > TILE - 0.9 || z > TILE - 0.9) continue;
     const k = kindAt(x * 100, z * 100);
     if (k < 0 || !((YARD >> k) & 1)) continue;
     const up = upAt(h, x * 100, z * 100);
-    if (up[1] > FROM || up[1] < TO) continue;
+    const from = (PLANTED >> k) & 1 ? GREEN : FROM;
+    if (up[1] > from || up[1] < TO) continue;
     // (more of them the steeper it is; in clumps, with grass between)
-    if (clump(x0 + x, z0 + z, 3.1, 63) * 0.75 + hash(X, Z, 64) * 0.25 > 0.45 + Math.min(0.35, (FROM - up[1]) * 6)) continue;
+    if (clump(x0 + x, z0 + z, 3.1, 63) * 0.75 + hash(X, Z, 64) * 0.25 > 0.45 + Math.min(0.35, (from - up[1]) * 6)) continue;
     let free = !built(x, z);
     for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (!free) break;
@@ -93,7 +94,7 @@ export function bankShrubs(o: BankPlace, out: number[]): number {
     for (let p = 0; free && o.posts && p < o.posts.length; p += 4) free = Math.hypot(o.posts[p] - x, o.posts[p + 1] - z) > o.posts[p + 2] + 0.45;
     if (!free) continue;
     // (it grows straight up; its foot goes into the slope)
-    const size = 0.85 + 0.7 * hash(X, Z, 65) ** 1.5;
+    const size = 0.95 + 0.7 * hash(X, Z, 65) ** 1.5;
     out.push(PROP.tree, x, o.y(x, z) - 0.09 * size, z, hash(X, Z, 66) * 2 * Math.PI, TREE.shrub * 8 + 3, size, 0.95 + 0.2 * hash(X, Z, 67), up[0] * 0.25, up[2] * 0.25);
   }
   return (out.length - was) / THING;

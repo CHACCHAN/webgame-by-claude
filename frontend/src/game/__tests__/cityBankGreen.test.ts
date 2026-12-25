@@ -26,12 +26,12 @@ describe('the shrubs that hold a bank', () => {
   it('stand where it is steep, and nowhere on level ground', () => {
     expect(plant(0)).toHaveLength(0), expect(plant(0.12)).toHaveLength(0);
     const all = plant(0.45);
-    expect(all.length).toBeGreaterThan(60);
+    expect(all.length).toBeGreaterThan(45);
     for (const [t, x, y, z, , p, size] of all) {
       expect([t, p >> 3]).toEqual([PROP.tree, TREE.shrub]);
       // (the slope begins and ends over a cell of the lattice)
       expect(z).toBeGreaterThan(11), expect(z).toBeLessThan(19);
-      expect(Math.abs(y - land(0.45).at(0, z * 100) / 100)).toBeLessThan(0.15), expect(size * STREET_TREES[TREE.shrub].tall).toBeLessThan(1.2);
+      expect(Math.abs(y - land(0.45).at(0, z * 100) / 100)).toBeLessThan(0.15), expect(size * STREET_TREES[TREE.shrub].tall).toBeLessThan(1.25);
       // (none in the house, none at its wall)
       if (x > 20 && x < 90) expect(z).toBeLessThan(18 - 0.3);
     }
@@ -43,12 +43,12 @@ describe('the shrubs that hold a bank', () => {
     const f = new Plane(20, 18, 90, 18, 0, 70), door = 30, x = f.x(door), free = plant(0.45, { spots: { kept: [{ f, u0: door - 1, u1: door + 1, o0: 0, o: 1.5 }], shops: [] } });
     expect(f.nz, 'the wall looks at the street').toBe(-1);
     expect(plant(0.45).some((r) => Math.abs(r[1] - x) < 1.5)).toBe(true);
-    expect(free.length).toBeGreaterThan(40), expect(free.some((r) => Math.abs(r[1] - x) < 1.5)).toBe(false);
+    expect(free.length).toBeGreaterThan(30), expect(free.some((r) => Math.abs(r[1] - x) < 1.5)).toBe(false);
   });
   const pack = new URL('../../../public/city/shinjuku/', import.meta.url);
   it.skipIf(!existsSync(pack))('have room where the town has most of them', () => {
-    // (counted over all of it with `buildNear`: the two hillsides with the most)
-    for (const [X, Z] of [[1984, -1344], [1216, 1600]]) {
+    // (counted over all of it with `buildNear`: the hillsides with the most)
+    for (const [X, Z] of [[-1344, -1984], [1984, 2112], [-1728, 1216]]) {
       const all: number[][] = [];
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
         const x = X + a * TILE, z = Z + b * TILE, i = Math.floor(x / SHEET), j = Math.floor(z / SHEET), f = new URL(`${i}_${j}.bin`, pack);
