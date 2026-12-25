@@ -204,13 +204,13 @@ function applyRecipe(mat: THREE.MeshPhysicalMaterial, r: Recipe, sheen: THREE.Co
 /**
  * Colour the body and give it its finish (`paintFinishOf`: the swatch's own, else the vehicle kind's), or for a
  * bare-metal body's own swatch (`CarSpec.bareMetal`) the metal itself: fully metallic, without a coat unless the
- * spec gives one. `remodelled`: the body is the one that waits for the owner (carAssets.ts `NEXT_CARS`).
+ * spec gives one.
  */
-export function paintFinish(mat: THREE.MeshPhysicalMaterial, spec: CarSpec, color: string, remodelled = false) {
+export function paintFinish(mat: THREE.MeshPhysicalMaterial, spec: CarSpec, color: string) {
   mat.color.set(color);
   const bare = spec.bareMetal?.colors.includes(color.toLowerCase()) ? spec.bareMetal : null;
   if (bare) {
-    applyRecipe(mat, { metalness: 1, roughness: (remodelled && bare.remodelled) || bare.roughness, clearcoat: bare.clearcoat || NO_COAT, clearcoatRoughness: 0.03, ior: 1.5, specularIntensity: 1 });
+    applyRecipe(mat, { metalness: 1, roughness: bare.roughness, clearcoat: bare.clearcoat || NO_COAT, clearcoatRoughness: 0.03, ior: 1.5, specularIntensity: 1 });
     return;
   }
   const f = paintFinishOf(spec, color);
@@ -286,7 +286,7 @@ export function paintParts(root: THREE.Object3D, spec: CarSpec, color: string) {
   }
 }
 
-export function createCarMaterials(spec: CarSpec, bodyColor = spec.colors.body, remodelled = false): CarMaterials {
+export function createCarMaterials(spec: CarSpec, bodyColor = spec.colors.body): CarMaterials {
   const mats: CarMaterials = {
     // paint, the two-tone's second colour and the glass mirror the car's surroundings (render/carSurface.ts)
     paint: paintMaterial({ color: bodyColor }),
@@ -310,7 +310,7 @@ export function createCarMaterials(spec: CarSpec, bodyColor = spec.colors.body, 
     rim: new THREE.MeshStandardMaterial({ color: '#b9bcc2', metalness: 0.95, roughness: 0.22 }),
     brake: new THREE.MeshStandardMaterial({ color: '#c41d14', roughness: 0.4, metalness: 0.3 }),
   };
-  paintFinish(mats.paint, spec, bodyColor, remodelled);
+  paintFinish(mats.paint, spec, bodyColor);
   applyRecipe(mats.accent as THREE.MeshPhysicalMaterial, FINISH.solid);
   // material names are the contract for GLB models (see docs/ASSETS.md)
   for (const [k, m] of Object.entries(mats)) m.name = k;
@@ -321,7 +321,7 @@ const WHEEL_NAMES = ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'];
 const LIVE_MATERIALS = new Set(['paint', 'accent', 'glass', 'headlight', 'taillight']);
 
 /**
- * The clear cover over a remodelled car's lamps (material `lamp_cover`): the panes' shader with next to no tint of its
+ * The clear cover over a vehicle's lamps (material `lamp_cover`): the panes' shader with next to no tint of its
  * own, so that the bowls stand behind it as they are and the surroundings mirror in it. (`GlassMaterial` adds the lit
  * colour whole: it must be near black, or the cover turns milky in the sun.)
  */
@@ -373,7 +373,7 @@ export function rigFromTemplate(template: THREE.Object3D, spec: CarSpec, opts: {
 
 /** Lamps from the model, exhaust bores from the fitted meshes in tailpipes.ts. */
 export function modelAnchors(root: THREE.Object3D, mats: CarMaterials, spec: CarSpec): CarRig['anchors'] {
-  const anchors = { outlets: tailpipes(spec.id, root.userData.remodelled === true), headlights: [] as THREE.Vector3[], taillights: [] as THREE.Vector3[] };
+  const anchors = { outlets: tailpipes(spec.id), headlights: [] as THREE.Vector3[], taillights: [] as THREE.Vector3[] };
   root.updateMatrixWorld(true);
   root.traverse((o) => {
     if (o.name.startsWith('anchor_headlight')) anchors.headlights.push(o.position.clone());
@@ -389,7 +389,7 @@ export function modelAnchors(root: THREE.Object3D, mats: CarMaterials, spec: Car
  * (and loses any transmission).
  */
 export function adoptMaterials(root: THREE.Object3D, spec: CarSpec, bodyColor?: string): CarMaterials {
-  const fresh = createCarMaterials(spec, bodyColor, root.userData.remodelled === true);
+  const fresh = createCarMaterials(spec, bodyColor);
   const byName = fresh as unknown as Record<string, THREE.Material>;
   const cloned = new Map<THREE.Material, THREE.Material>();
   // our own models (tools/blender/cars) are painted as the real car: only the materials the game changes at run time

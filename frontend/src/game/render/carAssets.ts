@@ -7,30 +7,10 @@ import { baked, mergeRigidParts } from './mergeParts';
 import { identifyOptics } from './rearOptics';
 import { asset } from '../../files';
 
-/**
- * The remodelled cars that wait for the owner's look (docs/CAR_REMODEL.md): `<id>.next.glb`, built beside the model the
- * game loads and shown in its place with `?nextcars=1`. Once the owner has taken one it becomes `<id>.glb` and leaves
- * this list.
- */
-export const NEXT_CARS: ReadonlySet<CarId> = new Set<CarId>([
-  'r34',
-  's15',
-  'supra',
-  'hayate',
-  'raijin',
-  'u9',
-  'shiden',
-  'su7',
-  'cybertruck',
-]);
-const next = typeof location !== 'undefined' && new URLSearchParams(location.search).get('nextcars') === '1';
-
 const SAME = new THREE.Matrix4();
 
 /** what a loaded car's scene becomes before the rigs clone it */
-export function prepareCar(id: CarId, scene: THREE.Object3D, remodelled = false) {
-  // (its measured places are its own: `tailpipes`)
-  scene.userData.remodelled = remodelled;
+export function prepareCar(id: CarId, scene: THREE.Object3D) {
   mergeRigidParts(scene);
   // three.js 0.186 keys a pipeline by an attribute's name, item size and stride counted in elements, not by its type
   // (`RenderObject.getGeometryCacheKey`): sixteen-bit normals would be read through the layout of the first car drawn
@@ -53,14 +33,13 @@ export async function loadCarTemplates(ids: CarId[]) {
   const loaded: CarId[] = [];
   await Promise.all(
     ids.map(async (id) => {
-      const remodelled = next && NEXT_CARS.has(id);
-      const url = asset(`/models/cars/${id}${remodelled ? '.next' : ''}.glb`);
+      const url = asset(`/models/cars/${id}.glb`);
       try {
         const head = await fetch(url, { method: 'HEAD' });
         const type = head.headers.get('content-type') ?? '';
         if (!head.ok || type.includes('text/html')) return;
         const gltf = await loader.loadAsync(url);
-        prepareCar(id, gltf.scene, remodelled);
+        prepareCar(id, gltf.scene);
         registerCarTemplate(id, gltf.scene);
         loaded.push(id);
       } catch (e) {

@@ -37,7 +37,8 @@ describe('a model prepared before its first vehicle', () => {
 
     await fresh('raijin');
     const plain = make(), without = bare(), shape = hulls(plain).map((g) => [g.attributes.position.count, g.index!.count]);
-    expect(without).toBeGreaterThanOrEqual(5);
+    // (one a wheel: the body's paint and its trim are a mesh each and seen from different sides, so they throw their own)
+    expect(without).toBeGreaterThanOrEqual(4);
 
     await fresh('raijin');
     let steps = 0;

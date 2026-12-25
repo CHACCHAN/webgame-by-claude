@@ -1,16 +1,13 @@
 import { Texture, TextureSource, type Material, type Mesh } from 'three';
 import type { GLTFLoaderPlugin, GLTFParser } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
-/** The bikes have 28 common images, including the tyres, carbon and leathers. Keep the suit
- * and helmet paints separate. A name only nominates a candidate, compare the bytes as well. */
-const common = /^(?:(?:bike_(?:carbon|rad|mesh|tyre)|grip_rubber|seat_leather|r_stretch)_(?:base|orm|nrm)|r_(?:suit|trim|perf)_(?:nrm|orm)|rider_helm_orm)$/;
 type Paint = { pbrMetallicRoughness?: { baseColorTexture?: { index: number } }; emissiveTexture?: { index: number } };
 type Image = { key: string; bytes: Uint8Array<ArrayBuffer> };
 const shared = new Map<string, { bytes: Uint8Array; texture: Promise<Texture> }>();
 const retired = new WeakSet<Texture>();
 
 /** VehicleTemplates disposes the texture when the last model using it goes. Never hold a
- * parser or its GLB here, just the compressed image slices (1 MB for the three bikes). */
+ * parser or its GLB here, just the compressed image slices. */
 function reuse({ key, bytes }: Image, load: () => Promise<Texture>) {
   const found = shared.get(key);
   if (found) {
@@ -48,11 +45,8 @@ async function restore(t: Texture, image: Image, loader: GLTFParser['textureLoad
   }
 }
 
-export function bikeTextures(parser: GLTFParser): GLTFLoaderPlugin {
-  return sharedVehicleTextures(parser, common);
-}
-
-/** Replaces the vehicle loader's EXT_texture_webp callback. GLTFLoader still decodes the first
+/** For models that carry the same images (the trains' series: `COMMON_MAPS`). `candidates`: a name only nominates an
+ * image, the bytes are compared as well. Replaces the vehicle loader's EXT_texture_webp callback. GLTFLoader still decodes the first
  * copy and sets up the sampler. Waiting for the same promise covers concurrent garage loads. */
 export function sharedVehicleTextures(parser: GLTFParser, candidates: RegExp): GLTFLoaderPlugin {
   const { json } = parser;

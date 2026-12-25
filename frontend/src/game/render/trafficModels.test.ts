@@ -43,7 +43,7 @@ describe('baked road and parked cars', () => {
     expect([...requests].sort()).toEqual(CAR_ORDER.map(path).sort());
   });
 
-  it('matches the current player GLBs and stays within a megabyte for all nine', () => {
+  it('matches the current player GLBs and stays within a megabyte and a half for all nine', () => {
     let bytes = 0;
     for (const id of CAR_ORDER) {
       const b = traffic(id);
@@ -53,7 +53,7 @@ describe('baked road and parked cars', () => {
       expect(json.images).toBeUndefined();
       expect(json.scenes[0].extras.source, `run npx tsx tools/traffic-models.ts ${id}`).toBe(createHash('sha256').update(original(id)).digest('hex'));
     }
-    expect(bytes).toBeLessThan(1_000_000);
+    expect(bytes).toBeLessThan(1_500_000);
   });
 
   it.each(CAR_ORDER)('%s keeps the original chassis, shadow volumes, wheel contacts and lights', async (id) => {

@@ -11,7 +11,7 @@ import { TrainPath, TrainPoint } from './TrainPath';
 import { liverySwatch, trainBogiePath, trainCars, trainModelKey, trainNoseZ, trainTailZ, type LampPair, type Livery, type TrainInfo } from '../vehicle/trains';
 import { createCarMaterials, type CarRig } from './CarModel';
 import type { HullSource } from './shadowHull';
-import { sharedVehicleTextures } from './bikeTextures';
+import { sharedVehicleTextures } from './sharedTextures';
 import { loadTrainFile } from './trainDelivery';
 import { hasSaloonGlass, loadSaloon, saloon, saloonEnds, saloonLight, saloonMap } from './trainInterior';
 import { boxInView } from './sceneryBounds';

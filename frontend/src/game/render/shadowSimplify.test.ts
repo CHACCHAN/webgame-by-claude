@@ -39,6 +39,26 @@ describe('car shadow profiles', () => {
     expect(row(crown, 1)).toEqual(row(before, 1));
   });
 
+  it('takes a tyre of any number of sections, with both corners of a hard edge', () => {
+    const g = new THREE.PlaneGeometry(0.2, 0.2, 60, 4), at = g.attributes.position, uv = g.attributes.uv, ix = Array.from(g.index!.array);
+    // the middle row twice: the quads below it stand on corners of their own
+    const add = <T extends THREE.BufferAttribute | THREE.InterleavedBufferAttribute>(a: T) => [...a.array, ...a.array.slice(2 * 61 * a.itemSize, 3 * 61 * a.itemSize)];
+    const hard = new THREE.BufferGeometry();
+    hard.setAttribute('position', new THREE.Float32BufferAttribute(add(at), 3)).setAttribute('uv', new THREE.Float32BufferAttribute(add(uv), 2));
+    hard.setIndex(ix.map((v, i) => (i >= ix.length / 2 && v >= 122 && v < 183 ? v + 183 : v)));
+    const p = Float32Array.from(hard.attributes.position.array), before = p.slice();
+    simplifyTyre(hard, p, 0);
+    const row = (a: Float32Array, i: number) => Array.from(a.slice(183 * i, 183 * (i + 1)));
+    for (const i of [0, 2, 4, 5]) expect(row(p, i)).toEqual(row(before, i));
+    for (const i of [1, 3]) expect(row(p, i)).toEqual(row(before, i + 1));
+    // corners that do not meet: not the tyre it looks like
+    const apart = before.slice();
+    apart[3 * 310] += 0.01;
+    const same = apart.slice();
+    simplifyTyre(hard, apart, 0);
+    expect(apart).toEqual(same);
+  });
+
   it('leaves incomplete UV grids, missing triangles and repeated half-quads alone', () => {
     for (const damage of ['uv', 'missing', 'duplicate']) {
       const g = grid(), p = Float32Array.from(g.attributes.position.array);

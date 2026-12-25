@@ -51,6 +51,9 @@ async function sampler(map: THREE.Texture) {
   };
 }
 
+/** how many sections a car's tyre has round it (`skinkit.tyre`), the first of them at any angle */
+const SECTIONS = 60;
+
 /** The passenger tyres are bodies of revolution. Keep the outer contour of each
  * section at half the original angular resolution. A general edge collapse
  * replaces the bead, shoulder and tread with long facets of alternating normals. */
@@ -58,11 +61,19 @@ function tread(geo: THREE.BufferGeometry) {
   const p = geo.attributes.position;
   geo.computeBoundingBox();
   const hub = geo.boundingBox!.getCenter(new THREE.Vector3());
-  const n = 32, section: number[][] = Array.from({ length: n }, () => []);
-  const v = new THREE.Vector3(), x: number[] = [], r: number[] = [];
+  const n = SECTIONS / 2, section: number[][] = Array.from({ length: n }, () => []);
+  const v = new THREE.Vector3(), x: number[] = [], r: number[] = [], at: number[] = [];
+  let s = 0, c = 0;
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i).sub(hub);
-    const t = Math.atan2(v.z, v.y) * n / (2 * Math.PI), j = Math.round(t);
+    at[i] = Math.atan2(v.z, v.y);
+    s += Math.sin(at[i] * SECTIONS);
+    c += Math.cos(at[i] * SECTIONS);
+  }
+  const first = Math.atan2(s, c) / SECTIONS;
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).sub(hub);
+    const t = (at[i] - first) * n / (2 * Math.PI), j = Math.round(t);
     if (Math.abs(j - t) > 0.04) continue;
     x[i] = v.x;
     r[i] = Math.hypot(v.y, v.z);
@@ -81,7 +92,7 @@ function tread(geo: THREE.BufferGeometry) {
     const mid = pick(i => r[i] - Math.abs(x[i]) * 0.15);
     // Use a radial normal across the smooth centre. A single groove wall
     // sampled here would tilt the highlight across the whole tread.
-    const angle = 2 * Math.PI * j / n;
+    const angle = first + 2 * Math.PI * j / n;
     geo.attributes.normal.setXYZ(mid, 0, Math.cos(angle), Math.sin(angle));
     return [...side(-1), mid, ...side(1).reverse()];
   });
@@ -288,11 +299,11 @@ function removeInterior(parts: Parts, positionBits: number) {
   for (const role of TRAFFIC_PARTS) {
     const p = parts[role];
     const n = p.indices.length;
-    if (role === 'matte' || role === 'gloss') {
-      const kept: number[] = [];
+    if (role !== 'lamp') {
+      const kept: number[] = [], least = role === 'paint' ? 1 : keep;
       for (let i = 0; i < p.indices.length; i += 3) {
         const face = base + i;
-        if (score[face] >= keep || atLamp(faces[face]) || atLamp(faces[face + 1]) || atLamp(faces[face + 2])) {
+        if (score[face] >= least || atLamp(faces[face]) || atLamp(faces[face + 1]) || atLamp(faces[face + 2])) {
           kept.push(p.indices[i], p.indices[i + 1], p.indices[i + 2]);
         }
       }
@@ -478,7 +489,8 @@ async function bake(id: CarId, io: NodeIO) {
     const mesh = o as CarMesh;
     if (!mesh.isMesh) return;
     if (Array.isArray(mesh.material)) throw new Error(`${id}: unexpected multi-material mesh`);
-    if (mesh.material.alphaTest > 0) return;
+    // (a clear cover would stand before the lamps as opaque as a window)
+    if (mesh.material.alphaTest > 0 || mesh.material.name === 'lamp_cover') return;
     meshes.push(mesh);
   });
   // Pop-up lamps are modelled raised. Mark what folds with them, for the traffic that has its lamps off.

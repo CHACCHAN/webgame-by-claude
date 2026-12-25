@@ -15,16 +15,15 @@ $release = [
     'edwards' => true,
     'tanks' => true,
     // (the free mode's street trees: nothing the server lists)
-    'citytrees' => false,
+    'citytrees' => true,
     // (the free mode's traffic: nothing the server lists)
-    'cityfleet' => false,
-    // (the free mode's people: nothing the server lists; the desk's resources/desk/knowledge.md says that nobody walks
-    // there: it changes with this)
-    'citypeople' => false,
+    'cityfleet' => true,
+    // (the free mode's people: nothing the server lists; the desk's resources/desk/knowledge.md tells of them)
+    'citypeople' => true,
     // (the free mode's private railway line and its level crossings: nothing the server lists)
-    'cityline' => false,
+    'cityline' => true,
     // (the loose things in the free mode's streets: nothing the server lists)
-    'citythings' => false,
+    'citythings' => true,
 ];
 $open = fn (array $list): array => array_filter($list, fn (array $e): bool => ! isset($e['release']) || $release[$e['release']]);
 
@@ -121,7 +120,7 @@ $cars = [
 ];
 
 return [
-    'version' => env('GAME_VERSION', '3.7.0'),
+    'version' => env('GAME_VERSION', '3.8.0'),
 
     'release' => $release,
     'catalog' => ['tracks' => $tracks, 'cars' => $cars],
