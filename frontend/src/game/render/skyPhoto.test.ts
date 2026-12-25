@@ -1,11 +1,11 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SKY, photoAir } from './sky';
-import { PICTURES, bendTo } from './skyPhoto';
+import { PICTURES, bendTo, skyFile } from './skyPhoto';
 
 describe('the photographed skies', () => {
   it('are there', () => {
-    for (const { file } of Object.values(PICTURES)) expect(existsSync(`public${file}`), file).toBe(true);
+    for (const { file } of Object.values(PICTURES)) expect(existsSync(`public${skyFile(file)}`), file).toBe(true);
   });
 
   it('have their sun where the course has its own', () => {
