@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { useVehicleTemplate, VehicleTemplates } from './vehicleCache';
 import type { CarId, CarSpec, RoadCarId } from '../vehicle/carSpecs';
 import { glassMaterial, onCarsGround, paintMaterial } from './carSurface';
+import { probing } from './reflectionProbe';
+import { hangWipers } from './wipers';
 import { hasExhaust, type Finish } from '../vehicle/kinds';
 import { outlet, type Outlet, tailpipes } from './tailpipes';
 import { COLORS, paintFinishOf } from '../vehicle/paints';
@@ -369,7 +371,7 @@ function withoutTransmission(mat: THREE.Material) {
  * Our models' tyres are painted as new rubber is, 1.4 % of the light: by night the four wheels were holes. One that has been driven on
  * is a dusty grey-brown of 3 %.
  */
-const DRIVEN = { car: [2.3, 2.17, 2], bike: [1.6, 1.53, 1.43] } as const;
+const DRIVEN = { car: [2.2, 2.13, 2.05], bike: [1.6, 1.53, 1.43] } as const;
 function inUse(mat: THREE.Material, spec: CarSpec) {
   const { color } = mat as THREE.MeshStandardMaterial, k = spec.bike ? DRIVEN.bike : DRIVEN.car;
   if (mat.name === 'tire' && color) color.setRGB(color.r * k[0], color.g * k[1], color.b * k[2]);
@@ -660,10 +662,12 @@ export interface CarRig {
   hullSources?: HullSource[];
 }
 
+const DRIVER_LEFT = new Set(['su7', 'u9', 'cybertruck']);
 export function buildCar(spec: CarSpec, opts: { bodyColor?: string; procedural?: boolean } = {}): CarRig {
   const rig = buildVehicle(spec, opts);
   // (what its paint and glass mirror of the road lies under this root)
   onCarsGround(rig.root);
+  if (probing() && !spec.bike && !spec.train) hangWipers(rig.root, DRIVER_LEFT.has(spec.id));
   // the scheme's other parts: a two-tone's lower body, a livery's stripes and wheels
   if (!spec.train && !spec.creature) paintParts(rig.root, spec, opts.bodyColor ?? spec.colors.body);
   return rig;

@@ -326,7 +326,7 @@ class SurroundingsNode extends TempNode {
         const P: N = (positionWorld as N).toVar();
         image = vec3(0).toVar();
         const streaks: N = coat ? this.lampStreaks(level).toVar() : null, sharp: N = probeMirror(dir, level).toVar();
-        const beads: N = drops().toVar();
+        const beads: N = drops(glass ? 'pane' : 'fine').toVar();
         If(share.lessThan(1), () => {
           image.assign(workedOut(dir));
         });
@@ -362,7 +362,9 @@ class SurroundingsNode extends TempNode {
    * rims were white and tyres grey.
    */
   private probed(P: N, D: N, rough: N, V: N, M: N, paint: boolean): N {
-    const light: N = vec3(0).toVar(), far: N = this.reach(P, D).toVar(), lobe = (lit: boolean) => light.assign(probeLobe(P, V, M, rough, far, 8, float(0), null, float(0), lit));
+    const light: N = vec3(0).toVar(), far: N = this.reach(P, D).toVar(), lobe = (lit: boolean) => {
+      light.assign(probeLobe(P, V, M, rough, far, 8, float(0), null, float(0), lit));
+    };
     if (paint) {
       If(flakeShare.greaterThan(0), () => lobe(true)).Else(() => lobe(false));
       return light;
@@ -477,11 +479,11 @@ function surroundings(): SurroundingsNode | null {
 const DROP = 2;
 
 /** Gives a physical node material the car's mirror images instead of the game's environment map. */
-function mirroring<T extends MeshPhysicalNodeMaterial>(mat: T): T {
+function mirroring<T extends MeshPhysicalNodeMaterial>(mat: T, pane = false): T {
   const node = surroundings();
   if (node) {
     mat.envNode = node as never;
-    rainOnCoat(mat, probing());
+    rainOnCoat(mat, probing() ? (pane ? 'pane' : 'fine') : 'plain');
     // (the lights: no point highlight in this material's coat, `coatGlint.ts`; the lamps are in its mirror image)
     mat.userData.lampImage = true;
   }
@@ -603,5 +605,5 @@ export function glassMaterial(params: THREE.MeshPhysicalMaterialParameters): THR
   // With the probe the lamps are in the coat's image as thin lines (`lampStreaks`), and nothing is left for the face under it:
   // its highlight lay over the windscreen as a wide grey veil.
   mat.userData.lampGlint = probing() ? 0.02 : LAMP_GLINT;
-  return mirroring(mat) as unknown as THREE.MeshPhysicalMaterial;
+  return mirroring(mat, true) as unknown as THREE.MeshPhysicalMaterial;
 }
