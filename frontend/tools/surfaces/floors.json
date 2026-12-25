@@ -12,7 +12,6 @@
   { "name": "gravel", "from": "polyhaven:gravel_ground_01", "level": [0.185, 0.172, 0.15], "flat": 0.6, "rough": [0.8, 1] },
   { "name": "lawn", "from": "polyhaven:grass_ground", "level": [0.082, 0.083, 0.037], "flat": 0.4, "rough": [0.88, 1] },
   { "name": "creeper", "from": "polyhaven:brown_mud_leaves_01", "level": [0.062, 0.062, 0.03], "flat": 0.3, "rough": [0.75, 1] },
-  { "name": "moss", "from": "polyhaven:concrete_moss", "level": [0.052, 0.058, 0.02], "flat": 0.5, "rough": [0.86, 1] },
   { "name": "covers", "from": "own:made/covers", "metres": 1.32 },
   { "name": "masks", "from": "own:made/masks", "metres": 4 }
 ]

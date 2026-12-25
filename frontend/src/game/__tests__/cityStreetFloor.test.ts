@@ -1,0 +1,102 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { HOLD, KIND, PER, TILE, emptyTile, type Border, type Building, type Roads, type Sheet, type Street, type Tile } from '../city/format';
+import type { Mesh2 } from '../city/ground';
+import { cycled, laneColours, reddened } from '../city/laneColours';
+import { NEARNESS, NEAR_CELL, REACH, nearness } from '../city/nearness';
+import { LANE_ARROW, LANE_RED, Layer, MARK } from '../city/paving';
+import { FLOORS } from '../city/streetFloor';
+
+const SIDE = TILE * 100, n = NEARNESS;
+/** a street ten metres wide from west to east through the middle of the sheet's first two tiles, a house to its south */
+const EDGE = [5900, 6900], street = (over: Partial<Street> = {}): Street => ({
+  a: 0, b: 1, cls: 3, link: false, oneway: false, fwd: 1, back: 1, level: 0, limit: 40, name: 0, line: [0, 640, TILE * 20, 640], l: 50, r: 50, pl: 30, pr: 30, ma: 0, mb: 0, y: [], turn: [], holds: [], ...over,
+}) as Street;
+const roads = (...streets: Street[]): Roads => ({ names: [''], nodes: [], streets, controllers: [] });
+const borders: Border[] = [
+  { left: KIND.pavement, right: KIND.road, closed: false, pts: [0, EDGE[0], SIDE, EDGE[0]] },
+  { left: KIND.road, right: KIND.pavement, closed: false, pts: [0, EDGE[1], SIDE, EDGE[1]] },
+];
+const house = { ring: [2000, 7200, 4000, 7200, 4000, 9000, 2000, 9000], build: 0 } as unknown as Building;
+const tiles: (Tile | null)[] = new Array(PER * PER).fill(null);
+tiles[0] = { ...emptyTile(KIND.pavement), borders, buildings: [house] }, tiles[1] = { ...emptyTile(KIND.pavement), borders };
+const sheet = { i: 0, j: 0, tiles } as unknown as Sheet;
+const kinds = new Uint8Array(n * n).map((_, q) => { const z = (Math.floor(q / n) + 0.5) * NEAR_CELL * 100; return z > EDGE[0] && z < EDGE[1] ? KIND.road : KIND.pavement; });
+const at = (map: Uint8Array, x: number, z: number) => [...map.subarray(4 * (Math.floor(z / NEAR_CELL) * n + Math.floor(x / NEAR_CELL)), 4 * (Math.floor(z / NEAR_CELL) * n + Math.floor(x / NEAR_CELL)) + 4)];
+
+describe('what a place of the ground is near to', () => {
+  const map = nearness(sheet, 0, kinds, roads(street())), edge = (v: number) => (v / 255 - 0.5) * 2 * REACH.edge;
+  it('how far the kerb is, from either side of it', () => {
+    // (cells lie at 25, 75 … cm)
+    expect(edge(at(map, 60, 61.3)[0])).toBeCloseTo(2.25, 1);
+    expect(edge(at(map, 60, 57.8)[0])).toBeCloseTo(-1.25, 1);
+    expect(edge(at(map, 60, 64)[0])).toBeCloseTo(REACH.edge, 1);
+    expect(edge(at(map, 60, 20)[0])).toBeCloseTo(-REACH.edge, 1);
+  });
+  it('how far a house is, and the middle of a lane', () => {
+    expect((at(map, 30, 70.7)[1] / 255) * REACH.house).toBeCloseTo(1.25, 1);
+    expect(at(map, 100, 70)[1]).toBe(255);
+    // (two lanes of 3.5 m: their middles 1.75 m to either side of the line at z = 64)
+    for (const z of [62.2, 65.7]) expect((at(map, 60, z)[2] / 255) * REACH.lane).toBeLessThan(0.3);
+    expect((at(map, 60, 64)[2] / 255) * REACH.lane).toBeGreaterThan(1.4);
+    expect(at(map, 60, 10)[2]).toBe(255);
+  });
+  it('goes on over the edge of a tile, and is the same for everyone', () => {
+    const next = nearness(sheet, 1, kinds, roads(street()));
+    for (let j = 0; j < n; j += 3) for (const c of [0, 2, 3]) expect(Math.abs(map[4 * (j * n + n - 1) + c] - next[4 * (j * n) + c]), `${j} ${c}`).toBeLessThanOrEqual(1);
+    expect(nearness(sheet, 0, kinds, roads(street()))).toEqual(map);
+  });
+  it('without the streets it still knows kerbs and houses', () => {
+    const alone = nearness(sheet, 0, kinds, null);
+    expect(at(alone, 60, 61.3)[0]).toBe(at(map, 60, 61.3)[0]);
+    expect(at(alone, 60, 62.2)[2]).toBe(255);
+  });
+});
+
+describe('the coloured pieces of a carriageway', () => {
+  const m: Mesh2 = { x: Float64Array.of(0, SIDE, SIDE, 0, 0, SIDE, SIDE, 0), z: Float64Array.of(0, 0, EDGE[0], EDGE[0], EDGE[0], EDGE[0], EDGE[1], EDGE[1]), y: new Float64Array(8), tri: Uint32Array.of(0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7), kind: Uint8Array.of(KIND.pavement, KIND.pavement, KIND.road, KIND.road), raise: () => 0, own: new Uint8Array(8) };
+  const lay = (g: Roads, x = 0) => {
+    const l = new Layer(m, () => [0, 1, 0]);
+    laneColours(l, g, x, 0);
+    return l.pos.length ? Array.from({ length: l.pos.length / 3 }, (_, i) => ({ x: l.pos[3 * i] + x, z: l.pos[3 * i + 2], kind: l.area[4 * i], mark: l.area[4 * i + 1], shade: l.area[4 * i + 2], u: l.at[2 * i], v: l.at[2 * i + 1] })) : [];
+  };
+  // (the dice say which streets have them: the first of these that has, and one that has none)
+  const some = Array.from({ length: 200 }, (_, name) => street({ name: name + 1 })), blue = some.find((s) => cycled(s, 0))!, plain = some.find((s) => !cycled(s, 0))!;
+
+  it('blue arrowheads lie along the kerb on either side and point the way the traffic there goes', () => {
+    const p = lay(roads(blue)).filter((q) => q.shade === LANE_ARROW);
+    expect(p.length).toBeGreaterThan(60);
+    expect(p.every((q) => q.mark === MARK.colour && q.kind === KIND.road)).toBe(true);
+    // (traffic keeps left: along the line, to the east, on the northern side)
+    for (const [side, east] of [[p.filter((q) => q.z < 64), 1], [p.filter((q) => q.z > 64), -1]] as const) {
+      expect(side.length).toBeGreaterThan(20);
+      expect(Math.max(...side.map((q) => Math.abs(q.z - 64)))).toBeLessThan(5);
+      expect(Math.min(...side.map((q) => Math.abs(q.z - 64)))).toBeGreaterThan(1.9);
+      const [a, b] = [side[0], side.find((q) => Math.abs(q.v - side[0].v) > 1 && Math.abs(q.x - side[0].x) < 2)!];
+      expect(Math.sign((b.v - a.v) * (b.x - a.x))).toBe(east);
+    }
+    expect(lay(roads(plain))).toEqual([]);
+  });
+  it('one that crosses the edge of a tile is laid by both, in one piece', () => {
+    // (the line's start moved until one lies on the edge)
+    const s = { ...blue, ma: 0, line: [-10 * 10 + (TILE * 10 - 90) % 100, 640, TILE * 20, 640] }, here = lay(roads(s)).filter((q) => q.x > TILE - 3 && q.z < 64), there = lay(roads(s), TILE).filter((q) => q.x < TILE + 3 && q.z < 64);
+    expect(here.length).toBeGreaterThan(0), expect(there.length).toBeGreaterThan(0);
+    const on = (list: typeof here) => list.filter((q) => Math.abs(q.x - TILE) < 1e-3).map((q) => Math.round(q.v * 1000) + 0).sort((a, b) => a - b);
+    expect([...new Set(on(here))]).toEqual([...new Set(on(there))]);
+  });
+  it('red ground lies before the stop line it belongs to, on that traffic\'s lanes only', () => {
+    const hold = (at: number, back: boolean) => ({ at, back, kind: HOLD.signal, signal: 1, phase: 0 as const });
+    const s = street({ fwd: 2, back: 2, l: 75, r: 75, holds: [hold(900, false), hold(300, true)] }), g = roads(...Array.from({ length: 300 }, () => s)), first = g.streets.findIndex((q, i) => reddened(q, i, false) && !reddened(q, i, true));
+    const only = roads(...g.streets.map((q, i) => (i === first ? q : street({ cls: 1 })))), p = lay(only).filter((q) => q.shade === LANE_RED);
+    expect(p.length).toBeGreaterThan(3);
+    expect(Math.max(...p.map((q) => q.x))).toBeLessThan(90);
+    expect(Math.min(...p.map((q) => q.x))).toBeGreaterThan(55);
+    expect(Math.max(...p.map((q) => q.z))).toBeLessThan(64.2);
+  });
+});
+
+it.skipIf(!existsSync(`${process.cwd()}/public/textures/floors/floors.json`))('the photographed floors have the layers the shader asks for', () => {
+  const names = (file: string) => (JSON.parse(readFileSync(`${process.cwd()}/${file}`, 'utf8')) as { name: string }[]).map((l) => l.name);
+  expect(names('public/textures/floors/floors.json')).toEqual([...FLOORS]);
+  expect(names('tools/surfaces/floors.json')).toEqual([...FLOORS]);
+});

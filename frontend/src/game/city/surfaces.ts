@@ -332,8 +332,8 @@ const sheen = (share: N): N => Fn(() => {
 /** the share of the light round a place in a tunnel that it gets from outside, by how far the daylight comes in */
 const indoors = (light: N): N => light.mul(0.8).add(0.015);
 
-/** the ground from further off: a colour per kind, no pieces */
-export function farGroundMaterial(): MeshStandardNodeMaterial {
+/** the ground from further off: a colour per kind, no pieces; `floors`: those of the photographed floors as `streetFloor.ts` lays them */
+export function farGroundMaterial(floors = false): MeshStandardNodeMaterial {
   const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.92 });
   mat.name = 'city-ground-far';
   mat.userData.lampBeam = 1;
@@ -341,11 +341,12 @@ export function farGroundMaterial(): MeshStandardNodeMaterial {
   const macro = layerTexture('macro');
   const area: N = attribute('area', 'vec4'), kind: N = floor(area.x.mul(255).add(0.5)), open: N = float(1).sub(step(0.002, area.w)), p: N = positionWorld.xz, slow: N = texture(macro, p.div(61)), mid: N = texture(macro, p.div(17));
   const is = (k: number): N => step(abs(kind.sub(k)), 0.5);
-  const col: N = vec3(0.105, 0.105, 0.108).mul(is(KIND.road)).add(vec3(0.13, 0.13, 0.133).mul(is(KIND.tarred))).add(vec3(0.24, 0.235, 0.225).mul(is(KIND.pavement).add(is(KIND.island)).add(is(KIND.tiled)))).add(vec3(0.045, 0.062, 0.024).mul(is(KIND.green).add(is(KIND.wood))))
-    .add(vec3(0.012, 0.02, 0.016).mul(is(KIND.water))).add(vec3(0.15, 0.115, 0.09).mul(is(KIND.ballast).add(is(KIND.gravel)).add(is(KIND.dirt)).add(is(KIND.site)).add(is(KIND.earth)))).add(vec3(0.17, 0.165, 0.155).mul(is(KIND.lot))).add(vec3(0.24, 0.235, 0.225).mul(is(KERB_FACE).add(is(KIND.wall)))).add(vec3(0.2, 0.197, 0.187).mul(step(WALL_FACE - 0.5, kind)));
+  const road: N = floors ? vec3(0.096, 0.096, 0.099) : vec3(0.105, 0.105, 0.108), tarred: N = floors ? vec3(0.108, 0.108, 0.11) : vec3(0.13, 0.13, 0.133), paved: N = floors ? vec3(0.19, 0.18, 0.17) : vec3(0.24, 0.235, 0.225), green: N = floors ? vec3(0.066, 0.066, 0.031) : vec3(0.045, 0.062, 0.024), yard: N = floors ? vec3(0.152, 0.149, 0.141) : vec3(0.17, 0.165, 0.155);
+  const col: N = road.mul(is(KIND.road)).add(tarred.mul(is(KIND.tarred))).add(paved.mul(is(KIND.pavement).add(is(KIND.island)).add(is(KIND.tiled)))).add(green.mul(is(KIND.green).add(is(KIND.wood))))
+    .add(vec3(0.012, 0.02, 0.016).mul(is(KIND.water))).add(vec3(0.15, 0.115, 0.09).mul(is(KIND.ballast).add(is(KIND.gravel)).add(is(KIND.dirt)).add(is(KIND.site)).add(is(KIND.earth)))).add(yard.mul(is(KIND.lot))).add(vec3(0.24, 0.235, 0.225).mul(is(KERB_FACE).add(is(KIND.wall)))).add(vec3(0.2, 0.197, 0.187).mul(step(WALL_FACE - 0.5, kind)));
   // (the banks of `groundMaterial`)
   const yards: N = is(KIND.lot).add(is(KIND.tarred)).add(is(KIND.tiled)).add(is(KIND.earth)).add(is(KIND.dirt)).add(is(KIND.gravel)).add(is(KIND.site)), lean: N = (normalWorldGeometry as N).y;
-  const bank: N = smoothstep(BANK.from + 0.008, BANK.from - 0.008, lean).mul(yards), ground: N = mix(col, mix(vec3(0.045, 0.057, 0.026), vec3(0.17, 0.168, 0.15), smoothstep(BANK.stone + 0.02, BANK.stone - 0.02, lean)), bank);
+  const steep = floors ? BANK.grass : BANK.from, bank: N = smoothstep(steep + 0.008, steep - 0.008, lean).mul(yards), ground: N = mix(col, mix(floors ? green : vec3(0.045, 0.057, 0.026), vec3(0.17, 0.168, 0.15), smoothstep(BANK.stone + 0.02, BANK.stone - 0.02, lean)), bank);
   const seen: N = ground.mul(slow.r.mul(0.4).add(mid.g.mul(0.3)).add(0.62)).mul(float(1).sub((wetness as N).mul(0.35))), street: N = is(KIND.road).add(is(KIND.pavement)).add(is(KIND.island)).add(is(KERB_FACE)).add(is(KIND.lot).add(is(KIND.tarred)).add(is(KIND.tiled)).add(is(KIND.earth)).mul(0.35).mul(float(1).sub(bank)));
   mat.colorNode = vec4(seen.mul(open.mul(0.9).add(0.1)), 1);
   // (the lamp field does not reach this far: its streets' light by itself)

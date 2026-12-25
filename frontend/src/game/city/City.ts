@@ -156,7 +156,7 @@ export class City {
       ground: groundMaterial(detail, planted, files.floors && this.nearness && { set: files.floors, near: this.nearness.texture }), walls: facadeMaterial({ near: true, ...files.pictures }), solids: solidMaterial({ leaves, planted }),
       street: solidMaterial({ leaves, planted, signals: this.signals.texture }), low: solidMaterial({ leaves, planted, signals: this.signals.texture, cut: true }),
       wires: wireMaterial({ unit: WIRE, near: [2.5, 7], far: [LOW * 0.75, LOW] }),
-      farGround: farGroundMaterial(), farWalls: facadeMaterial({ near: false }), farSolids: solidMaterial(),
+      farGround: farGroundMaterial(!!files.floors), farWalls: facadeMaterial({ near: false }), farSolids: solidMaterial(),
     };
     this.materials = Object.values(M);
     this.stream = new CityStream(index, new URL(files.base, location.href).href, index.towns.map((t) => lifeOf(t.name)), M, quality.reach, quality.shadows, planted, !!quality.things, !!files.floors);

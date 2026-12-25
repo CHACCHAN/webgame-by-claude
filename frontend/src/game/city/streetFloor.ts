@@ -23,8 +23,11 @@ import { LANE_ARROW, LANE_RED, MARK } from './paving';
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 /** upright faces (`ground.ts`): a kerb's; a wall's beside a street, over water, beside a railway */
 export const KERB_FACE = 16, WALL_FACE = 18, BANK_FACE = 19;
-/** how steep a yard may stand, as the height of its normal: from 23° on it is a bank with plants, from 41° one of stone */
-export const BANK = { from: 0.92, stone: 0.755 };
+/**
+ * how steep a yard may stand, as the height of its normal: from 23° on it is a bank with plants, from 41° one of stone. (Nobody paves
+ * what is steeper than some 13° either: laid from photographs it is grass and bare soil from there on)
+ */
+export const BANK = { from: 0.92, stone: 0.755, grass: 0.973 };
 
 /** 0 … 1 from a cell of a grid (whole numbers, either sign); a `Fn`: its steps need a stack wherever it is used */
 const cellHash = Fn(([c, salt]: N[]) => {
@@ -37,7 +40,7 @@ const cellHash = Fn(([c, salt]: N[]) => {
 export const cellRnd = (c: N, salt = 0): N => cellHash(c, uint(salt));
 
 /** the surfaces it is made of, in the order of the array's layers */
-export const FLOORS = ['worn', 'closed', 'fresh', 'tired', 'paver', 'pebble', 'granite', 'cast', 'floated', 'soil', 'gravel', 'lawn', 'creeper', 'moss', 'covers', 'masks'] as const;
+export const FLOORS = ['worn', 'closed', 'fresh', 'tired', 'paver', 'pebble', 'granite', 'cast', 'floated', 'soil', 'gravel', 'lawn', 'creeper', 'covers', 'masks'] as const;
 
 /**
  * How blocks are laid: their size (m, along the kerb and across), half their joint (m), the surface, two colours (what the
@@ -235,20 +238,20 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
 
     // ---- a yard that stands too steep to be one: a bank, for which the survey's outlines have no edge. It is planted,
     // and from some 40° on faced with stone
-    If(up.y.lessThan(BANK.from + 0.02).and(mark.lessThan(0.5)).and(kind.equal(KIND.lot).or(kind.equal(KIND.tarred)).or(kind.equal(KIND.tiled)).or(kind.greaterThan(KIND.wood + 0.5).and(kind.lessThan(KIND.gravel + 0.5))).or(kind.equal(KIND.site)).or(kind.equal(KIND.earth))), () => {
+    If(up.y.lessThan(BANK.grass + 0.01).and(mark.lessThan(0.5)).and(kind.equal(KIND.lot).or(kind.equal(KIND.tarred)).or(kind.equal(KIND.tiled)).or(kind.greaterThan(KIND.wood + 0.5).and(kind.lessThan(KIND.gravel + 0.5))).or(kind.equal(KIND.site)).or(kind.equal(KIND.earth))), () => {
       const bush: N = wide(2.3, 0.4).toVar(), clump: N = smoothstep(0.26, 0.66, bush.r.mul(0.5).add(wide(7.1, 1.9).g.mul(0.5))).toVar();
-      const over: N = float(BANK.from).sub(up.y).add(bush.g.mul(0.6).add(mid.b.mul(0.4)).sub(0.5).mul(0.034)).add(wear.sub(0.5).mul(0.012)).toVar();
-      const on: N = smoothstep(0, px.mul(0.06).add(0.0015), over).toVar(), under: N = smoothstep(-0.012, 0, over).mul(float(1).sub(on));
+      const over: N = float(BANK.grass).sub(up.y).add(bush.g.mul(0.6).add(mid.b.mul(0.4)).sub(0.5).mul(0.014)).add(wear.sub(0.5).mul(0.006)).toVar();
+      const on: N = smoothstep(0, px.mul(0.03).add(0.0008), over).toVar(), under: N = smoothstep(-0.005, 0, over).mul(float(1).sub(on));
       // blocks laid on their corners along the bank: by the nearest of four ways it can run
       const steps: N = floor(atan(up.z, up.x).div(Math.PI / 4).add(0.5)).mul(Math.PI / 4).toVar(), u: N = p.x.mul(sin(steps).negate()).add(p.y.mul(cos(steps))).toVar(), v: N = positionWorld.y.div(0.72).toVar();
       const q: N = vec2(u.add(v), v.sub(u)).div(0.44).toVar(), e: N = min(min(fract(q.x), float(1).sub(fract(q.x))), min(fract(q.y), float(1).sub(fract(q.y)))).mul(0.31).toVar();
       const seam: N = smoothstep(float(0.016).add(px.mul(0.7)), 0.008, e).mul(smoothstep(0.07, 0.02, px));
-      const faced: N = step(BANK.from - BANK.stone, over).toVar();
+      const faced: N = step(BANK.grass - BANK.stone, over).toVar(), wild: N = smoothstep(BANK.grass - BANK.from - 0.02, BANK.grass - BANK.from + 0.02, over).toVar();
       shadow.assign(float(1).sub(under.mul(0.45)));
-      lb.assign(select(faced.greaterThan(0.5), of('cast'), of('creeper'))), lk.assign(on);
+      lb.assign(select(faced.greaterThan(0.5), of('cast'), select(clump.mul(0.7).add(wear.mul(0.3)).add(wild.mul(0.3)).lessThan(0.34), of('soil'), select(wild.greaterThan(0.5), of('creeper'), of('lawn'))))), lk.assign(on);
       tintB.assign(mix(byNight(vec3(1.05, 1.1, 0.95).mul(clump.mul(0.75).add(0.5)).mul(mix(vec3(0.9, 0.95, 0.8), vec3(1.15, 1, 0.9), slow.g))), vec3(1, 0.98, 0.92).mul(cellRnd(floor(q), 3).mul(0.4).add(0.72)).mul(float(1).sub(seam.mul(0.6))), faced));
-      moss.assign(mix(moss, faced.mul(smoothstep(0.45, 0.7, mid.b)).mul(0.7), on)), bumpB.assign(mix(float(2.4), float(1), faced));
-      lean.assign(mix(lean, bush.rg.sub(0.5).mul(mix(float(0.9), float(0.1), faced)), on)), leaves.assign(mix(leaves, float(1).sub(faced).mul(0.7), on));
+      moss.assign(mix(moss, faced.mul(smoothstep(0.45, 0.7, mid.b)).mul(0.7), on)), bumpB.assign(mix(wild.mul(0.8).add(1.6), float(1), faced));
+      lean.assign(mix(lean, bush.rg.sub(0.5).mul(mix(wild.mul(0.6).add(0.3), float(0.1), faced)), on)), leaves.assign(mix(leaves, float(1).sub(faced).mul(0.7), on));
       for (const v of [joint, split, stains, dirt, gum, basin, cover]) v.mulAssign(float(1).sub(on));
       back.assign(mix(back, mix(float(GROUND_BACK.verge), float(0.5), faced), on));
     });

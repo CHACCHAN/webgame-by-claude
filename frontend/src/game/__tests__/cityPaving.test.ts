@@ -72,10 +72,10 @@ describe('where the road has been dug up', () => {
     covers(l, { ...emptyTile(KIND.road), borders }, 5);
     const big = pieces(l).filter((p) => p.mark === MARK.cover && p.ground === KIND.road && p.shade > 0.5);
     expect(big.length).toBeGreaterThan(8);
-    // (a row on each side: every corner of a cover lies within 65 cm of its row)
+    // (a row on each side: the corners of a cover's piece, a metre square with the ring of newer asphalt round it, lie within 71 cm of its row)
     for (const side of [1, -1]) {
       const row = big.filter((p) => p.left * side > 0).map((p) => p.left);
-      if (row.length) expect(Math.max(...row) - Math.min(...row)).toBeLessThan(130);
+      if (row.length) expect(Math.max(...row) - Math.min(...row)).toBeLessThan(142);
     }
   });
 });

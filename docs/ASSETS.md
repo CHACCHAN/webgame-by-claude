@@ -6,7 +6,7 @@ Every asset in the game is listed here with its source, licence and modification
 At the start the cloud network policy blocked the free asset hosts, so the first assets were generated
 procedurally in code (original work of this project, same licence as the code). The owner later allowed some
 domains: `ambientcg.com` downloads work, `api.polyhaven.com` works but `dl.polyhaven.org` (the file host) is
-still blocked, so Poly Haven files cannot be fetched. Every photo texture has a procedural fallback.
+still blocked, so Poly Haven files cannot be fetched (since 2026-12 they can: the town's floors below). Every photo texture has a procedural fallback.
 
 | Asset | Where | Source / method | Licence | Notes |
 |---|---|---|---|---|
@@ -73,6 +73,25 @@ Color with the Displacement map in alpha (from 96 to 255), `<layer>_n.webp` = No
 | `gravel` | Gravel040 | the verge along the road, towns |
 | `shotcrete` | Concrete035 (Color and Displacement only) | sprayed slopes |
 | `concrete` | Concrete034 | kerbs, gutters, copings, slope frames, rock shed, bridge, the autobahn's structures |
+
+### The town's ground (2026-12-25)
+For `city/streetFloor.ts` (Shinjuku at quality high and up, 512 px at high, 1024 px at ultra): one array of fifteen layers
+in `frontend/public/textures/floors/{1024,512}/`, `<layer>_c.webp` = colour with the height in alpha, `<layer>_s.avif` = normal x and y,
+roughness, occlusion; packed by `node tools/surface-arrays.cjs floors` from `tools/surfaces/floors.json` (which source, how
+wide, brought to which mean colour). All sources CC0 1.0.
+
+| Layer | Source | Used for |
+|---|---|---|
+| `worn`, `closed`, `fresh`, `tired` | ambientCG Asphalt031, Asphalt023L, Asphalt015, Asphalt022 | carriageways and car parks of four ages, closed cuts, rings round covers |
+| `granite` | ambientCG Granite002A | kerb stones, slabs, forecourts |
+| `cast`, `floated` | ambientCG Concrete047A, Concrete034 | gutters, kerbs, walls; yards round the houses |
+| `paver` | Poly Haven [Granular Concrete](https://polyhaven.com/a/granular_concrete), Dario Barresi, Michael Jenkins | concrete paving blocks, tactile paving |
+| `pebble` | Poly Haven [Gravel Concrete](https://polyhaven.com/a/gravel_concrete), Charlotte Baglioni, Dario Barresi | slabs with washed pebbles |
+| `soil` | Poly Haven [Park Dirt](https://polyhaven.com/a/park_dirt), Christopher Melani | bare soil, trees' pits |
+| `gravel` | Poly Haven [Gravel Ground 01](https://polyhaven.com/a/gravel_ground_01), Rob Tuytel | gravel, ballast |
+| `lawn` | Poly Haven [Grass Ground](https://polyhaven.com/a/grass_ground), Charlotte Baglioni | grass |
+| `creeper` | Poly Haven [Brown Mud Leaves 01](https://polyhaven.com/a/brown_mud_leaves_01), Rob Tuytel | planted ground, banks |
+| `covers`, `masks` | own, drawn by `node tools/surfaces/floors-own.cjs` (no source images) | iron covers with invented patterns, gutter grates; cracks, chewing gum, stains, wear, fallen leaves |
 
 Our own, drawn in code by the same tool (no source images): `blockwall_c/n` (32 split-faced concrete blocks laid on the
 diagonal; the weather on the walls, their weep holes and joints are drawn by `render/weatheredConcrete.ts`, before and
