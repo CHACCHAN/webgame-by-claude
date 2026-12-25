@@ -229,8 +229,11 @@ def front_bumper(soup, L):
 # ---------------------------------------------------------------------------------------------------- flares and sills
 
 def flares(soup, L):
-    """the angular bands round the wheels: a chamfer rises from the steel, a broad flat face, a rolled edge, the wall into the wheel house"""
-    sect = [(-0.0010, -0.0030), (0.0, 0.0035), (0.0230, 0.0210), (0.0640, 0.0225), (0.0710, 0.0170), (0.0730, -0.1300)]
+    """
+    the angular bands round the wheels: they stand 12 mm out of the steel, a chamfer, a broad flat face, a rolled edge, the wall into the
+    wheel house (a chamfer from the steel itself lay half in the shoulder's shade: steps of the shadow map on 23 mm)
+    """
+    sect = [(-0.0010, -0.0030), (0.0, 0.0120), (0.0230, 0.0212), (0.0640, 0.0225), (0.0710, 0.0170), (0.0730, -0.1300)]
     for name, out in (('front', P.ARCH_F), ('rear', P.ARCH_R)):
         o = list(out)
         if name == 'front':                                                 # down to the bumper's top
