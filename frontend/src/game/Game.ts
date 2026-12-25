@@ -28,7 +28,7 @@ import { CASTER_LAYER, PICTURE_LAYER } from './render/viewLayers';
 import { orderScenery } from './render/drawOrder';
 import { VOLUME_SPOTS, volume, volumeSpot } from './render/volumetricLights';
 import { gpuBytes } from './render/gpuBytes';
-import { forgetShaders } from './render/threeFixes';
+import { forgetShaders, freeBuffers } from './render/threeFixes';
 import { buildLampDepth } from './render/lampDepth';
 import { bakeShade, type ShadeScene } from './render/farShade';
 import { dawnSun } from './track/landforms';
@@ -1147,6 +1147,7 @@ export class Game {
       });
     }
     free.forEach((x) => x.dispose());
+    for (const g of [w.scenery.group, w.env.group]) g.traverse((o) => freeBuffers(this.renderer, o));
     w.env.dispose();
     w.city?.dispose();
     w.physics.dispose();

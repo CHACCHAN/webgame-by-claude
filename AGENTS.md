@@ -1261,7 +1261,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
     tank, `prepareGunFx`; `setUpGuns` takes it even while its compile runs). **Every `THREE.Sprite` shares one
     geometry (three.js' module-level InterleavedBuffer): never dispose a sprite's geometry**, a pool frees only its
     material (freed once after a late compile, smoke, spray, exhaust and the guns' sprites stopped drawing for the
-    session on WebGL 2; `threeFixes` rebuilds it on WebGPU only).
+    session on WebGL 2; `threeFixes` rebuilds it on WebGPU only). What a course's or the town's sprite reads per instance is named with
+    `ownBuffers(sprite, …nodes)` (`threeFixes.ts`): three.js frees such buffers only with the geometry, so without it they stay on the GPU.
   - **Particles and skid marks send marked ranges** (`fx/SpritePool.ts` `markChanged`, `pool.mark(i)` /
     `commit()`), never `DynamicDrawUsage` (226 kB a frame). **A value written without a mark is never sent**: the
     particle stands still without a word; `fx/marked.test.ts` drives every writer: a new writer goes in there.

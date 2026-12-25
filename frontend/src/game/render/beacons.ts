@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SpriteNodeMaterial } from 'three/webgpu';
 import { cameraPosition, cameraProjectionMatrix, clamp, exp, instancedBufferAttribute, max, modelViewMatrix, uniform, uv, vec3, vec4 } from 'three/tsl';
+import { ownBuffers } from './threeFixes';
 import type { Float, Vec3 } from './tslNoise';
 
 /**
@@ -71,5 +72,6 @@ export function buildBeacons(points: THREE.Vector3[], colour = '#ff1a0a'): Beaco
   sprite.count = points.length;
   sprite.frustumCulled = false;
   sprite.name = 'beacons';
+  ownBuffers(sprite, aPos);
   return { object: sprite, level };
 }

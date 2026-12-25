@@ -3,6 +3,7 @@ import { SpriteNodeMaterial } from 'three/webgpu';
 import { abs, cameraPosition, cameraProjectionMatrix, clamp, dot, exp, fract, instancedBufferAttribute, max, mix, modelViewMatrix,
   screenSize, select, smoothstep, step, uniform, uv, varying, vec4 } from 'three/tsl';
 import { lightTransmission } from './atmosphere';
+import { ownBuffers } from './threeFixes';
 import type { Float, Vec3, Vec4 } from './tslNoise';
 
 type Colour = readonly [number, number, number];
@@ -90,5 +91,6 @@ export function fieldLights(list: AirbaseLight[]) {
   object.count = n;
   object.frustumCulled = false;
   object.name = 'airfield-lights';
+  ownBuffers(object, station, rgb, aim, alternate);
   return { object, uniforms };
 }

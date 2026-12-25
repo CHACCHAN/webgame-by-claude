@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { SpriteNodeMaterial } from 'three/webgpu';
 import { cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp as clampNode, dot, exp, instancedBufferAttribute, instancedDynamicBufferAttribute, max, normalize, saturate as clamp01, select, smoothstep as smoothstepNode, uv, varying, vec4 } from 'three/tsl';
 import { lightTransmission } from './atmosphere';
+import { ownBuffers } from './threeFixes';
 import type { Float, Vec3, Vec4 } from './tslNoise';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Track } from '../track/Track';
@@ -244,6 +245,7 @@ export class AutobahnTraffic {
     this.points.count = n;
     this.points.frustumCulled = false;
     this.points.name = 'traffic-lights';
+    ownBuffers(this.points, aPos, aFacing, aGain, aColor, aSize);
     const bodyMat = new THREE.MeshStandardMaterial({ color: '#16181b', roughness: 0.45, metalness: 0.4 });
     const combined = new TrafficBodyMaterial();
     const fallback = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.5, roughness: 0.3, side: THREE.DoubleSide });

@@ -8,6 +8,7 @@ import { orOff } from '../city/City';
 import { COURSES } from '../track/courses';
 import { Track } from '../track/Track';
 import { pavementMaterial } from './airbasePavement';
+import { buildBeacons } from './beacons';
 import { gpuBytes } from './gpuBytes';
 import { roadMaterial } from './roadMaterial';
 import * as threeFixes from './threeFixes';
@@ -138,4 +139,20 @@ it('counts and releases the course-owned TSL atlases even when the same material
   expect(gpuBytes(game.scenery.group)).toBe(128);
   game['leaveWorld']();
   expect(dispose).toHaveBeenCalledTimes(2);
+});
+
+it('frees the buffers of the lamps drawn as sprites, which three.js frees only with a geometry, and theirs is everybody\'s', () => {
+  const { game, attach } = fixture();
+  const held = new Set<object>();
+  Object.assign(game.renderer, { _attributes: held });
+  const [here, there] = [1, 2].map((x) => buildBeacons([new THREE.Vector3(x, 0, 0)]).object as THREE.Sprite);
+  for (const o of [here, there]) for (const a of o.userData.buffers) held.add(a);
+  expect(held.size).toBe(2);
+  const quad = vi.fn();
+  here.geometry.addEventListener('dispose', quad);
+  game.keepBudget = 0;
+  attach('autobahn', here as unknown as THREE.Mesh);
+  game['leaveWorld']();
+  expect([...held]).toEqual(there.userData.buffers);
+  expect(quad).not.toHaveBeenCalled();
 });

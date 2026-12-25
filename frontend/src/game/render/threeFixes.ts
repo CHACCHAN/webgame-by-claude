@@ -193,6 +193,23 @@ export function forgetShaders(renderer: WebGPURenderer, materials: Iterable<THRE
   forgetting.get(renderer)?.(new Set(Array.from(materials, (m) => m.uuid)));
 }
 
+/**
+ * Says which buffers a sprite's nodes read per instance. three.js frees such buffers together with the object's geometry,
+ * and all sprites draw one shared quad that is never freed: what is not named here stays on the GPU, and its array with
+ * it, for good (a course's lamps in the distance: 0.4 MB at every course given back).
+ */
+export function ownBuffers(sprite: THREE.Object3D, ...nodes: object[]) {
+  sprite.userData.buffers = nodes.map((n) => (n as { value: THREE.BufferAttribute }).value);
+}
+
+/** Frees them, once the sprite's material is disposed. Reaches into `Renderer._attributes`: look at it on a three.js update. */
+export function freeBuffers(renderer: WebGPURenderer, sprite: THREE.Object3D) {
+  const buffers = sprite.userData.buffers as THREE.BufferAttribute[] | undefined;
+  if (!buffers) return;
+  const { _attributes: attributes } = renderer as unknown as { _attributes: { has(a: object): boolean; delete(a: object): void } };
+  for (const a of buffers) if (attributes.has(a)) attributes.delete(a);
+}
+
 type ShadowNodes = { version: number; colorNode: unknown; depthNode: unknown; positionNode: unknown };
 type Caster = THREE.Material & { alphaHash?: boolean; alphaMap?: unknown; castShadowNode?: unknown; maskShadowNode?: unknown; maskNode?: unknown };
 type ShadowRenderer = { _getShadowNodes?: (material: THREE.Material) => ShadowNodes; shadowMap: { transmitted?: boolean } };

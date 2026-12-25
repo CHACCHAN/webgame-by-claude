@@ -15,6 +15,7 @@ import type { TerrainData } from '../track/terrain';
 import { rng } from '../util/math';
 import { setGrade, type Grade } from './grade';
 import { makeGlowTexture } from './textures';
+import { ownBuffers } from './threeFixes';
 import { waterSurface } from './waterSurface';
 import type { FieldLamp } from './lampField';
 import type { ShadeScene } from './farShade';
@@ -596,5 +597,6 @@ function buildCityLights(terrain: TerrainData) {
   pts.count = n;
   pts.frustumCulled = false;
   pts.name = 'city';
+  ownBuffers(pts, aPos, aCol, aSize, aAnim);
   return { object: pts, uniforms };
 }
