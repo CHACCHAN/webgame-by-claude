@@ -475,8 +475,11 @@ function surroundings(): SurroundingsNode | null {
   return around.node;
 }
 
-/** how much more of the surroundings a drop sends back than the coat it lies on, seen from the same side (its flanks stand at every angle) */
-const DROP = 2;
+/**
+ * how much of the surroundings' mean a drop sends back, against the coat's mirror image: its flanks stand at every angle, but most of what
+ * they show is the dark ground and the car itself (at 2 the drops lay on a car like snow)
+ */
+const DROP = 0.8;
 
 /** Gives a physical node material the car's mirror images instead of the game's environment map. */
 function mirroring<T extends MeshPhysicalNodeMaterial>(mat: T, pane = false): T {
