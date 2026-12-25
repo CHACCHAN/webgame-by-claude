@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraPosition, cameraViewMatrix, ceil, clamp, cos, dFdx, dFdy, exp, exp2, float, floor, fract, fwidth, log2, mat4, max, min, mix, modelWorldMatrix, normalWorldGeometry, positionLocal, positionWorld, renderGroup, select, sin, smoothstep,
+  Fn, If, abs, attribute, cameraPosition, cameraViewMatrix, ceil, clamp, cos, dFdx, dFdy, exp, exp2, float, floor, fract, fwidth, int, log2, mat4, max, min, mix, modelWorldMatrix, normalWorldGeometry, positionLocal, positionWorld, renderGroup, select, sin, smoothstep,
   step, texture, uint, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
 import { LAMP_GLINT } from '../render/lampFieldNode';
@@ -14,7 +14,7 @@ import { citySky } from '../render/cityLight';
 import { FRONT, FRONTS, HAS, SKIN } from './fronts';
 import ROOMS from './rooms.json';
 import { PANE } from './shops';
-import { SECOND, THIRD } from './signs';
+import { boardLook } from './boardLook';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -105,10 +105,8 @@ export const farMask = () => {
 export interface FacadeOptions {
   /** rooms behind the glass, joints, stains, shops and signs; else flat panes */
   near: boolean;
-  /** the pictures of the signs and the rooms (`pictures.ts`) */
+  /** the sheets of the signs, one a layer, and the picture of the rooms (`pictures.ts`) */
   signs?: THREE.Texture;
-  names?: THREE.Texture;
-  boards?: THREE.Texture;
   rooms?: THREE.Texture;
 }
 
@@ -134,7 +132,7 @@ const inCell = (at: N, lod: N, w: N, h: N): N => {
 /** a lamp in the picture (it stops at white) shines */
 const shine = (c: N): N => c.mul(smoothstep(0.82, 1, max(c.x, max(c.y, c.z))).mul(2.6).add(1));
 
-export function facadeMaterial({ near, signs, names, boards, rooms }: FacadeOptions): MeshStandardNodeMaterial {
+export function facadeMaterial({ near, signs, rooms }: FacadeOptions): MeshStandardNodeMaterial {
   const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 1 });
   mat.name = near ? 'city-walls' : 'city-walls-far';
   mat.userData.lampBeam = 1;
@@ -379,19 +377,10 @@ export function facadeMaterial({ near, signs, names, boards, rooms }: FacadeOpti
       // (set, not only declared: three.js does not see what only `grad` uses and would make it inside the first branch)
       const place: N = vec2(u, v).toVar(), dx: N = vec2(0, 0).toVar(), dy: N = vec2(0, 0).toVar();
       dx.assign(dFdx(place)), dy.assign(dFdy(place));
+      const metre: N = max(fwidth(wall.z), fwidth(wall.w)).max(1e-4).toVar();
       If(front.equal(FRONT.board), () => {
-        // ---- a board: a cell of one of the three pictures, lit from within; or the sheeting of a traffic sign
-        const c: N = vec3(0).toVar(), lit: N = face.z;
-        If(u.greaterThan(THIRD - 0.5), () => {
-          c.assign((texture(boards!, vec2(u.sub(THIRD), v)) as N).grad(dx, dy).rgb);
-        }).ElseIf(u.greaterThan(SECOND - 0.5), () => {
-          c.assign((texture(names!, vec2(u.sub(SECOND), v)) as N).grad(dx, dy).rgb);
-        }).Else(() => {
-          c.assign((texture(signs!, place) as N).grad(dx, dy).rgb);
-        });
-        albedo.assign(c.mul(0.75)), rough.assign(0.32);
-        emit.assign(c.mul(max(lit, 0)).mul(FACADE.sign));
-        sheeting.assign(step(lit, -0.5));
+        // ---- a board: something written on a sign, a plate, a poster (`boardLook.ts`)
+        boardLook({ wall, face, grid, dx, dy, px: metre, sheets: signs!, level: FACADE.sign, rnd }, { albedo, rough, metal, emit, slope, sheeting });
       }).ElseIf(front.equal(FRONT.pane), () => {
         // ---- a shop's glass front, or its shutter
         const w: N = wall.z, h: N = wall.w, shop: N = floor(face.z.add(0.5)), made: N = floor(face.w.add(0.5)).toVar(), light: N = grid.x;
@@ -414,7 +403,7 @@ export function facadeMaterial({ near, signs, names, boards, rooms }: FacadeOpti
         const px0: N = pitch.mul(rnd(seed, bay, 63).mul(0.3).add(0.12)), size: N = rnd(seed, bay, 64).mul(0.16).add(0.24), py0: N = rnd(seed, bay, 65).mul(0.5).add(0.75);
         const q: N = vec2(x.sub(px0), v.sub(py0)).div(size), paper: N = step(0, q.x).mul(step(q.x, 1)).mul(step(0, q.y)).mul(step(q.y, 1)).mul(step(rnd(seed, bay, 66), 0.32)).mul(step(made, 1.5)).toVar();
         const tile: N = floor(rnd(seed, bay, 67).mul(32));
-        const sheet: N = (texture(signs!, vec2(fract(tile.div(16)).add(clamp(q.x, 0.02, 0.98).div(16)), float(1).sub(float(1664).add(floor(tile.div(16)).mul(128)).add(float(1).sub(clamp(q.y, 0.02, 0.98)).mul(128)).div(2048)))) as N).grad(dx.div(size.mul(16)), dy.div(size.mul(16))).rgb;
+        const sheet: N = ((texture(signs!, vec2(fract(tile.div(16)).add(clamp(q.x, 0.02, 0.98).div(16)), float(1).sub(float(1664).add(floor(tile.div(16)).mul(128)).add(float(1).sub(clamp(q.y, 0.02, 0.98)).mul(128)).div(2048)))) as N).depth(int(0)) as N).grad(dx.div(size.mul(16)), dy.div(size.mul(16))).rgb;
         const slats: N = sin(v.mul(78)).mul(smoothstep(0.05, 0.012, pv)), stain: N = texture(macro, vec2(u.div(3), v.div(5)).add(seed.mul(0.31))).r;
         If(slatted, () => {
           albedo.assign(vec3(0.33, 0.34, 0.34).mul(slats.mul(0.12).add(0.9)).mul(stain.mul(0.5).add(0.7)).mul(rnd(seed, 71).mul(0.5).add(0.6)));

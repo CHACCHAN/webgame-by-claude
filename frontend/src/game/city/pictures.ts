@@ -1,21 +1,60 @@
 import * as THREE from 'three';
 import { RELEASED } from '../release';
 import { asset } from '../../files';
+import type { GameRenderer } from '../render/RenderHost';
+import { SHEETS } from './signs';
 
 /**
- * The pictures the fronts need: everything written in the city (`tools/city/signs.cjs`: the signs, the tenants' names;
- * `boards.cjs`: guide signs, the junctions' names) and the rooms behind its glass (`tools/blender/city/interiors.py`);
+ * The pictures the fronts need: everything written in the city (`tools/city/signs.cjs`: the signs, the tenants' names …;
+ * `boards.cjs`: guide signs, the junctions' names), one sheet a layer and the rooms behind its glass (`tools/blender/city/interiors.py`);
  * and the leaves of its hedges (`leaves.cjs`). Decoded off the main thread, upside down, as the surfaces' photos are.
  */
 export interface CityPictures {
+  /** the sheets of `signs.ts`, one a layer of an array */
   signs: THREE.Texture;
-  names: THREE.Texture;
-  boards: THREE.Texture;
   rooms: THREE.Texture;
   /** a tile of leaves: how bright, which way they are turned (two), whether one is there at the outside */
   leaves: THREE.Texture;
   /** what the great screens and the gates show (`visions.cjs`) */
   visions: THREE.Texture;
+}
+
+/**
+ * Pictures of one size as the layers of one texture (one binding, one sampler whatever a material picks): copied to the card as the
+ * browser has decoded them when three.js makes the texture, as `render/surfaceArray.ts` does it.
+ */
+async function pictureArray(renderer: GameRenderer, name: string, urls: readonly string[], anisotropy: number): Promise<THREE.DataArrayTexture> {
+  const layers = await Promise.all(urls.map(async (url) => {
+    const res = await fetch(asset(url));
+    if (!res.ok) throw new Error(`${url}: ${res.status}`);
+    return createImageBitmap(await res.blob(), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  }));
+  const [{ width, height }] = layers, t = new THREE.DataArrayTexture(null, width, height, layers.length);
+  t.name = name, t.colorSpace = THREE.SRGBColorSpace, t.anisotropy = anisotropy;
+  t.magFilter = THREE.LinearFilter, t.minFilter = THREE.LinearMipmapLinearFilter, t.generateMipmaps = true;
+  t.source.dataReady = false;
+  t.onUpdate = () => {
+    const backend = renderer.backend as unknown as Backend, made = backend.get(t);
+    if (backend.isWebGPUBackend) layers.forEach((source, z) => backend.device.queue.copyExternalImageToTexture({ source }, { texture: made.texture, origin: { x: 0, y: 0, z }, premultipliedAlpha: false }, [width, height]));
+    else {
+      const { gl, state } = backend;
+      state.bindTexture(gl.TEXTURE_2D_ARRAY, made.textureGPU);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false), gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false), gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      layers.forEach((p, z) => gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, z, width, height, 1, gl.RGBA, gl.UNSIGNED_BYTE, p));
+    }
+    // (three.js makes the smaller sizes before it calls here, of nothing)
+    backend.generateMipmaps(t);
+  };
+  t.needsUpdate = true;
+  return t;
+}
+interface Backend {
+  isWebGPUBackend?: boolean;
+  device: GPUDevice;
+  gl: WebGL2RenderingContext;
+  state: { bindTexture(target: number, texture: WebGLTexture): void };
+  get(t: THREE.Texture): { texture: GPUTexture; textureGPU: WebGLTexture };
+  generateMipmaps(t: THREE.Texture): void;
 }
 
 /** `numbers`: what its colours say holds where nothing covers them too (a browser's decoder makes them 0 where alpha is) */
@@ -65,12 +104,12 @@ let held: Promise<CityPictures> | null = null;
 let heldSmall = false;
 
 /** kept for the page's life once loaded (`small`: half the size, quality medium) */
-export function cityPictures(small: boolean): Promise<CityPictures> {
+export function cityPictures(renderer: GameRenderer, small: boolean): Promise<CityPictures> {
   if (held && heldSmall === small) return held;
   heldSmall = small;
   const k = small ? '-1k' : '';
-  held = Promise.all([picture(`/textures/city/signs${k}.webp`, 8), picture(`/textures/city/names${k}.webp`, 8), picture(`/textures/city/boards${k}.webp`, 8), picture(`/textures/city/rooms${k}.webp`, 1).catch(plainRooms), picture(`/textures/city/leaves${k}.webp`, 4, RELEASED.citytrees).then(tiled), picture(`/textures/city/visions${k}.webp`, 8).catch(dark)])
-    .then(([signs, names, boards, rooms, leaves, visions]) => ({ signs, names, boards, rooms, leaves, visions }));
+  held = Promise.all([pictureArray(renderer, 'city-signs', SHEETS.map((s) => `/textures/city/${s}${k}.webp`), 8), picture(`/textures/city/rooms${k}.webp`, 1).catch(plainRooms), picture(`/textures/city/leaves${k}.webp`, 4, RELEASED.citytrees).then(tiled), picture(`/textures/city/visions${k}.webp`, 8).catch(dark)])
+    .then(([signs, rooms, leaves, visions]) => ({ signs, rooms, leaves, visions }));
   held.catch(() => (held = null));
   return held;
 }

@@ -3,9 +3,10 @@
 // roofs. Built near the player only. What of it is lit also says so to the light on the street (`glows`). DOM-free.
 import { USE, type Building, type Wall } from './format';
 import { FRONT, HAS } from './fronts';
-import type { Face, Look, Walls } from './houses';
+import type { Board, Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, linear, paint, type Paint, type Solids, type V3 } from './mesh';
-import { BLADES, SHOP, TENANTS, signCell, signUv, type Region } from './signs';
+import { BLADES, CASE, MAKE, SHOP, TENANTS, UPSTAIRS, burns, fascia, signCell, signUv, type Region } from './signs';
+import { bar } from './street';
 import type { Spots } from './things/spots';
 
 /** how a front of glass is made (the shader draws its frames: `facade.ts`) */
@@ -71,10 +72,26 @@ export class Plane {
     const u = (u0 + u1) / 2, o = (o0 + o1) / 2;
     s.box(this.x(u, o), this.z(u, o), this.zero + y0, this.zero + y1, u1 - u0, o1 - o0, this.rx, this.rz, c, faces);
   }
-  /** a cell of the signs' picture, facing the street */
-  board(w: Walls, r: Region, i: number, u0: number, u1: number, y0: number, y1: number, o: number, lit = signCell(r, i).lit) {
-    const [a, b, c, d] = signUv(r, i), i0 = 0.0025;
-    w.board(this.p(u0, y0, o), this.p(u1, y0, o), this.p(u1, y1, o), this.p(u0, y1, o), [a + i0, b + i0, c - i0, d - i0], lit);
+  /** a cell of the signs' pictures, facing the street */
+  board(w: Walls, r: Region, i: number, u0: number, u1: number, y0: number, y1: number, o: number, lit = signCell(r, i).lit, s: Board = {}) {
+    const [a, b, c, d] = signUv(r, i), i0 = 0.0012;
+    w.board(this.p(u0, y0, o), this.p(u1, y0, o), this.p(u1, y1, o), this.p(u0, y1, o), [a + i0, b + i0, c - i0, d - i0], lit, { make: signCell(r, i).make, ...s });
+  }
+}
+/** what a sign's case is painted with, by `CASE` */
+const CASES: Paint[] = [paint('#a4a8aa', STUFF.metal), paint('#d6d4cc', STUFF.paint), paint('#242628', STUFF.paint), paint('#54453a', STUFF.paint)];
+/** a sign's own number, its case, how weathered it is and how strongly it burns: drawn once for the whole of it */
+function sort(d: Dice, dark: boolean, wear = 1): { s: Board; case: Paint; burn: number } {
+  const box = dark ? d.pick([CASE.dark, CASE.dark, CASE.bronze, CASE.alu]) : d.pick([CASE.alu, CASE.alu, CASE.white, CASE.white, CASE.dark, CASE.bronze]), old = d.next();
+  return { s: { seed: d.int(4096), box, wear: Math.min(1, (0.15 + 0.85 * old * old) * wear + 0.05) }, case: CASES[box], burn: burns(d.next(), d.next()) };
+}
+/** lamps on arms over a painted board: from its upper edge out and down on it, one every 1.3 m */
+function armLamps(s: Solids, f: Plane, u0: number, u1: number, y: number, o: number) {
+  const n = Math.max(1, Math.round((u1 - u0) / 1.3));
+  for (let i = 0; i < n; i++) {
+    const u = u0 + ((i + 0.5) * (u1 - u0)) / n;
+    bar(s, f.p(u, y - 0.04, o), f.p(u, y + 0.16, o + 0.16), 0.009, 0.009, 5, DARK), bar(s, f.p(u, y + 0.16, o + 0.16), f.p(u, y + 0.13, o + 0.36), 0.009, 0.009, 5, DARK);
+    bar(s, f.p(u, y + 0.15, o + 0.42), f.p(u, y + 0.04, o + 0.35), 0.03, 0.062, 8, DARK), bar(s, f.p(u, y + 0.045, o + 0.353), f.p(u, y + 0.043, o + 0.352), 0.05, 0.05, 8, LENS);
   }
 }
 
@@ -109,6 +126,9 @@ const TRADES: Record<number, Trade> = {
 };
 const NIGHT = [SHOP.izakaya, SHOP.izakaya, SHOP.izakaya, SHOP.ramen, SHOP.ramen, SHOP.reception, SHOP.reception, SHOP.arcade, SHOP.parlour, SHOP.store, SHOP.drugs, SHOP.cafe, SHOP.electronics, SHOP.clothes, SHOP.izakaya];
 const DAY = [SHOP.store, SHOP.drugs, SHOP.cafe, SHOP.clothes, SHOP.books, SHOP.salon, SHOP.salon, SHOP.bank, SHOP.flowers, SHOP.bakery, SHOP.ramen, SHOP.izakaya, SHOP.electronics];
+
+/** a number of `fresh` for a fascia → its kind of shop, which of the four */
+const split = (n: number): [number, number] => [n >> 2, n & 3];
 
 /** does this wall get a front to the street? */
 export function hasFront(b: Building, l: Look, w: Wall, L: number, face: Face) {
@@ -175,15 +195,19 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
     if (k === 0 && G - head > 0.75) f.board(walls, 'H', 2 * SHOP.lobby + d.int(2), mid - 1.3, mid + 1.3, head + 0.1, head + 0.75, 0.03);
     return;
   }
-  // ---- the sign over it: a lit box the width of the shop; the picture's own ground runs on beside the name
-  const room = G + 0.35 - head - 0.12, h = Math.min(1.05, Math.max(0.5, room)), y = head + 0.1, deep = 0.22, c = signCell('H', cell), lit = shut ? c.lit * 0.12 : c.lit;
+  // ---- the sign over it, the width of the shop; the picture's own ground runs on beside the name
+  const [region, i] = fascia(kind, cell & 1 ? 1 + 2 * d.int(2) : 2 * d.int(2)), c = signCell(region, i), of = sort(d, c.make !== MAKE.box, shut ? 1.5 : 1), painted = c.make === MAKE.panel || c.make === MAKE.plate;
+  // (who is open has the sign on, most of them; over a shutter it is off)
+  const burn = shut ? (d.chance(0.15) ? 0.3 : 0) : Math.max(of.burn, d.chance(0.9) ? 0.45 : 0), lit = c.lit * burn;
+  const room = G + 0.35 - head - 0.12, h = Math.min(1.05, Math.max(0.5, room)) * (0.86 + 0.14 * d.next()), y = head + 0.1, deep = painted ? 0.07 : d.pick([0.16, 0.2, 0.24, 0.3]);
   if (room > 0.45) {
-    const a0 = u0 - 0.08, a1 = u1 + 0.08, half = Math.min((a1 - a0) / 2, h * 2 * 1.08), [s0, t0, s1, t1] = signUv('H', cell);
-    f.box(solids, a0, a1, y, y + h, 0, deep, DARK, 51);
-    const strip = (v0: number, v1: number, s: number) => v1 - v0 > 0.02 && walls.board(f.p(v0, y, deep), f.p(v1, y, deep), f.p(v1, y + h, deep), f.p(v0, y + h, deep), [s, t0 + 0.002, s, t1 - 0.002], lit);
-    strip(a0, mid - half, s0 + 0.0055), strip(mid + half, a1, s1 - 0.0055);
-    walls.board(f.p(mid - half, y, deep), f.p(mid + half, y, deep), f.p(mid + half, y + h, deep), f.p(mid - half, y + h, deep), [s0 + 0.0045, t0 + 0.002, s1 - 0.0045, t1 - 0.002], lit);
-    if (lit > 0.2) glow(glows, f, mid, w / 2, y + h / 2, deep, c.mean, lit * (a1 - a0) * h * 0.9);
+    const a0 = u0 - 0.08, a1 = u1 + 0.08, half = Math.min((a1 - a0) / 2, h * 2 * 1.04), [s0, t0, s1, t1] = signUv(region, i), W = a1 - a0, look = { ...of.s, make: c.make, W };
+    f.box(solids, a0, a1, y, y + h, 0, deep - 0.004, of.case, 51);
+    const strip = (v0: number, v1: number, s: number) => v1 - v0 > 0.02 && walls.board(f.p(v0, y, deep), f.p(v1, y, deep), f.p(v1, y + h, deep), f.p(v0, y + h, deep), [s, t0 + 0.001, s, t1 - 0.001], lit, { ...look, x0: v0 - a0 });
+    strip(a0, mid - half, s0 + 0.003), strip(mid + half, a1, s1 - 0.003);
+    walls.board(f.p(mid - half, y, deep), f.p(mid + half, y, deep), f.p(mid + half, y + h, deep), f.p(mid - half, y + h, deep), [s0 + 0.0015, t0 + 0.001, s1 - 0.0015, t1 - 0.001], lit, { ...look, x0: mid - half - a0 });
+    if (c.make === MAKE.panel) armLamps(solids, f, a0, a1, y + h, deep);
+    if (lit > 0.1) glow(glows, f, mid, w / 2, y + h / 2, deep, c.mean, lit * (a1 - a0) * h * (painted ? 0.5 : 0.9));
   }
   if (shut) return;
   // ---- what goes with the trade
@@ -208,19 +232,21 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
   }
   if (life > 0.5 && d.chance(0.5) && w > 2.6) {
     // a lit stand before the door
-    const a = d.chance(0.5) ? u0 + 0.35 : u1 - 0.35, i = d.pick(BLADES.night), y1 = y0 + 0.1, W = 0.42, H = 1.26, o = 0.55;
+    const a = d.chance(0.5) ? u0 + 0.35 : u1 - 0.35, i = d.pick(STANDS), y1 = y0 + 0.1, W = 0.42, H = 1.26, o = 0.55;
     if (out.spots) out.spots.lit.push({ f, u: a, o, sign: i });
     else stand(walls, solids, f, a, y1, W, H, o, i);
     glow(glows, f, a, 0.2, 0.8, o, signCell('V', i).mean, 0.7);
   }
 }
 
+/** the projecting signs (V) that are also on such a stand */
+const STANDS = [0, 1, 2, 3, 6, 7, 9, 10, 11, 12, 13, 14];
 /** a two-sided lit box standing on the pavement, its faces along the street */
 function stand(walls: Walls, solids: Solids, f: Plane, u: number, y: number, W: number, H: number, o: number, i: number) {
   const t = 0.09, [a, b, c, d] = signUv('V', i), uv: [number, number, number, number] = [a + 0.002, b + 0.002, c - 0.002, d - 0.002], q0 = o - W / 2, q1 = o + W / 2;
   solids.box(f.x(u, o), f.z(u, o), f.zero + y, f.zero + y + H, 2 * t, W, f.rx, f.rz, DARK, 28);
-  walls.board(f.p(u - t - 0.005, y, q0), f.p(u - t - 0.005, y, q1), f.p(u - t - 0.005, y + H, q1), f.p(u - t - 0.005, y + H, q0), uv, 1);
-  walls.board(f.p(u + t + 0.005, y, q1), f.p(u + t + 0.005, y, q0), f.p(u + t + 0.005, y + H, q0), f.p(u + t + 0.005, y + H, q1), uv, 1);
+  walls.board(f.p(u - t - 0.005, y, q0), f.p(u - t - 0.005, y, q1), f.p(u - t - 0.005, y + H, q1), f.p(u - t - 0.005, y + H, q0), uv, 1, { make: signCell('V', i).make, seed: i });
+  walls.board(f.p(u + t + 0.005, y, q1), f.p(u + t + 0.005, y, q0), f.p(u + t + 0.005, y + H, q0), f.p(u + t + 0.005, y + H, q1), uv, 1, { make: signCell('V', i).make, seed: i });
 }
 
 function awning(s: Solids, f: Plane, u0: number, u1: number, y: number, colours: string[]) {
@@ -247,10 +273,11 @@ function stairs(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, y0: nu
   const e = 0.32, wide = 2 * e, across = Math.max(1, Math.floor((u1 - u0) / (wide + 0.03))), rows = Math.min(3, Math.floor((G + 0.2 - head) / (e + 0.03)), Math.ceil((l.storeys - 1) / across));
   if (rows < 1) return;
   const list = tenants(out, f, mid, d, across * rows, l.storeys, l.life);
-  f.box(solids, u0, u1, head + 0.06, head + 0.11 + rows * (e + 0.03), 0, 0.1, STEEL, 51);
+  const of = sort(d, false);
+  f.box(solids, u0, u1, head + 0.06, head + 0.11 + rows * (e + 0.03), 0, 0.1, of.case, 51);
   for (const [k, i] of list.entries()) {
     const a = mid + ((k % across) - (across - 1) / 2) * (wide + 0.03), y = head + 0.1 + Math.floor(k / across) * (e + 0.03);
-    f.board(walls, 'N', i, a - e, a + e, y, y + e, 0.105, signCell('N', i).lit * 0.8);
+    f.board(walls, 'N', i, a - e, a + e, y, y + e, 0.105, signCell('N', i).lit * burns(d.next(), d.next()) * 0.9, { ...of.s, seed: d.int(4096) });
   }
 }
 
@@ -275,9 +302,15 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
     const y = l.ground + (k - 1) * H - 0.42, h = Math.min(0.92, H * 0.3), half = Math.min(L / 2 - 0.25, h * 2.05), mid = d.range(half + 0.2, L - half - 0.2);
     if (half < 0.9 || y + h > top - 0.2) continue;
     // a long sign as over a shop, or a tenant's plate, half as long
-    const plate = d.chance(0.5), r: Region = plate ? 'N' : 'H', i = plate ? tenants(out, f, mid, d, 1, n, life)[0] : fresh(out, 'H', f, mid, 55, () => 2 * d.pick(night ? NIGHT : DAY) + d.int(2)), c = signCell(r, i), q = plate ? half / 2 : half;
-    f.box(solids, mid - q, mid + q, y, y + h, 0, 0.16, DARK, 51), f.board(walls, r, i, mid - q, mid + q, y, y + h, 0.165);
-    glow(glows, f, mid, q, y + h / 2, 0.16, c.mean, c.lit * 4 * q * h * 0.5);
+    const plate = d.chance(0.5), up = !plate && d.chance(0.45);
+    let r: Region = 'N', i = 0;
+    if (plate) i = tenants(out, f, mid, d, 1, n, life)[0];
+    else if (up) (r = 'F'), (i = fresh(out, 'F', f, mid, 55, () => d.pick(UPSTAIRS)));
+    else [r, i] = fascia(...split(fresh(out, 'H', f, mid, 55, () => 4 * d.pick(night ? NIGHT : DAY) + d.int(4))));
+    const c = signCell(r, i), of = sort(d, c.make !== MAKE.box), lit = c.lit * of.burn, painted = c.make === MAKE.panel || c.make === MAKE.plate, q = plate ? half / 2 : half, o = painted ? 0.06 : 0.16;
+    f.box(solids, mid - q, mid + q, y, y + h, 0, o, of.case, 51), f.board(walls, r, i, mid - q, mid + q, y, y + h, o + 0.005, lit, of.s);
+    if (c.make === MAKE.panel) armLamps(solids, f, mid - q, mid + q, y + h, o);
+    if (lit > 0.05) glow(glows, f, mid, q, y + h / 2, 0.16, c.mean, lit * 4 * q * h * 0.5);
   }
   // ---- the mast of projecting signs
   if (n >= 3 && L > 3.4 && d.chance(homes ? life * 0.35 : 0.25 + life * 0.7)) {
@@ -287,20 +320,20 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
     const titles = d.chance(0.7) ? (night && d.chance(0.22) ? 2 : 1) : 0, flat = d.range(0.47, 0.6);
     const plates = tenants(out, f, u, d, night ? Math.round((n - 1) * d.pick([0.5, 1, 1.5, 2, 2.4])) : d.int(4), n, life);
     let sum = [0, 0, 0], area = 0;
+    const of = sort(d, false);
     for (let k = 0; k < titles + plates.length && y < y1 - 0.4; k++) {
-      const tall = k < titles && y1 - y > W * 2.6, h = tall ? W * 3 : W * flat, r: Region = tall ? 'V' : 'N';
+      const tall = k < titles && y1 - y > W * 2.6, h = tall ? W * 3 : W * flat;
       if (y + h > y1 + 0.4) break;
       if (k < titles && !tall) continue;
-      const i = tall ? fresh(out, 'V', f, u, 60, () => d.pick(night ? BLADES.night : BLADES.day)) : plates[k - titles];
-      const [a, b, c, e] = signUv(r, i), uv: [number, number, number, number] = [a + 0.002, b + 0.002, c - 0.002, e - 0.002], q = u - t - 0.004, s = u + t + 0.004, lit = signCell(r, i).lit;
-      walls.board(f.p(q, y, o0), f.p(q, y, o1), f.p(q, y + h, o1), f.p(q, y + h, o0), uv, lit), walls.board(f.p(s, y, o1), f.p(s, y, o0), f.p(s, y + h, o0), f.p(s, y + h, o1), uv, lit);
-      const m = signCell(r, i).mean;
-      for (let j = 0; j < 3; j++) sum[j] += m[j] * h * W * lit;
+      const list = night ? BLADES.night : BLADES.day, [r, i]: [Region, number] = tall ? list[fresh(out, 'V', f, u, 70, () => d.int(list.length))] : ['N', plates[k - titles]];
+      const [a, b, c, e] = signUv(r, i), uv: [number, number, number, number] = [a + 0.001, b + 0.001, c - 0.001, e - 0.001], q = u - t - 0.004, s = u + t + 0.004, sign = signCell(r, i), lit = sign.lit * burns(d.next(), d.next()), look = { ...of.s, make: sign.make, seed: d.int(4096) };
+      walls.board(f.p(q, y, o0), f.p(q, y, o1), f.p(q, y + h, o1), f.p(q, y + h, o0), uv, lit, look), walls.board(f.p(s, y, o1), f.p(s, y, o0), f.p(s, y + h, o0), f.p(s, y + h, o1), uv, lit, look);
+      for (let j = 0; j < 3; j++) sum[j] += sign.mean[j] * h * W * lit;
       area += h * W;
       y += h + (tall ? 0.05 : 0.025);
     }
     if (area) {
-      f.box(solids, u - t, u + t, y0 - 0.05, y, o0 - 0.02, o1 + 0.02, DARK, 59);
+      f.box(solids, u - t, u + t, y0 - 0.05, y, o0 - 0.02, o1 + 0.02, of.case, 59);
       for (let k = y0 + 0.4; k < y; k += 2.4) f.box(solids, u - 0.03, u + 0.03, k, k + 0.06, 0, o0, STEEL, 60);
       glow(glows, f, u, 0.6, Math.min(5, (y0 + y) / 2), (o0 + o1) / 2, [sum[0] / area, sum[1] / area, sum[2] / area], area * 0.6);
     }
@@ -308,7 +341,7 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
   // ---- a board on the roof's edge, over the wide streets
   if (w.street >= 5 && w.set <= 2 && life > 0.45 && top > 14 && top < 48 && wide > 90 && L > 8 && d.chance(0.3)) {
     const half = Math.min(L * 0.42, 6.5), h = half, i = d.int(4), y = top + 1.5, c = signCell('W', i), mid = L / 2, o = -1.2;
-    f.board(walls, 'W', i, mid - half, mid + half, y, y + h, o);
+    f.board(walls, 'W', i, mid - half, mid + half, y, y + h, o, c.lit, { seed: d.int(4096), wear: 0.3 });
     f.box(solids, mid - half - 0.1, mid + half + 0.1, y - 0.1, y + h + 0.1, o - 0.3, o - 0.01, STEEL, 63);
     for (let k = 0; k <= 4; k++) {
       const a = mid - half + (k / 4) * 2 * half;

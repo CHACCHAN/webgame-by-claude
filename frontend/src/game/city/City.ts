@@ -20,6 +20,7 @@ import { decodeRoads, FORMAT, OTHER_FORMAT, type CityIndex, type Roads } from '.
 import { A_FRAME, CityLamps } from './lamps';
 import { WIRE } from './mesh';
 import { People } from './people/People';
+import type { GameRenderer } from '../render/RenderHost';
 import { cityPictures, type CityPictures } from './pictures';
 import { CitySight, imageAt } from './sight';
 import { SignalLamps } from './SignalLamps';
@@ -53,8 +54,8 @@ async function unzip(res: Response): Promise<Uint8Array> {
 export const orOff = <T>(p: Promise<T>, off?: AbortSignal): Promise<T> => (off ? Promise.race([p, new Promise<never>((_, no) => (off.aborted ? no(off.reason) : off.addEventListener('abort', () => no(off.reason), { once: true })))]) : p);
 
 /** `small`: the pictures of signs and rooms at half their size; `off` calls the downloads off */
-export async function openCity(base: string, small = false, off?: AbortSignal): Promise<CityFiles> {
-  const drawn = cityPictures(small);
+export async function openCity(renderer: GameRenderer, base: string, small = false, off?: AbortSignal): Promise<CityFiles> {
+  const drawn = cityPictures(renderer, small);
   const res = await fetch(`${base}/index.json`, { cache: 'no-cache', signal: off });
   if (!res.ok) throw new Error(`${res.url}: ${res.status}`);
   const index = (await res.json()) as CityFiles['index'], v = `?v=${index.stamp}`;

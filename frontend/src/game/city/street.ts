@@ -4,7 +4,7 @@
 import { LEVEL, PROP, RUN, STAIRS, type Run } from './format';
 import type { Walls } from './houses';
 import { Dice, STUFF, outer, paint, type Paint, type Solids, type V3, type Wires } from './mesh';
-import { DISC, SIGNS, SUBWAY, guideUv, plateUv, signUv, type Boards } from './signs';
+import { DISC, MAKE, SIGNS, SUBWAY, guideUv, plateUv, signUv, type Boards } from './signs';
 
 const GALV = paint('#a3a8aa', STUFF.metal), BROWN = paint('#4a3b30', STUFF.paint), WHITE = paint('#dfe0dc', STUFF.paint), DARK = paint('#2b2d2f', STUFF.paint), GREY = paint('#8c9091', STUFF.paint), CONCRETE = paint('#a29e95', STUFF.concrete);
 const BLACK = paint('#151617', STUFF.paint), YELLOW = paint('#d8a514', STUFF.paint), CREAM = paint('#d9d3c2', STUFF.paint), RED = paint('#a81f1b', STUFF.paint), GLASS = paint('#1b2226', STUFF.glass);
@@ -147,7 +147,7 @@ function pole(o: StreetOut, q: Placed, seed: number) {
     for (let i = 0; i < 2 * N; i++) {
       const t0 = from + (i / N) * Math.PI, t1 = from + ((i + 1) / N) * Math.PI, u0 = ad[0] + ((ad[2] - ad[0]) * (i % N)) / N, u1 = u0 + (ad[2] - ad[0]) / N;
       const at = (t: number, h: number): V3 => [x + Math.sin(t) * r, y + h, z + Math.cos(t) * r];
-      o.faces.board(at(t0, 1.76), at(t1, 1.76), at(t1, 3.18), at(t0, 3.18), [u0, ad[1], u1, ad[3]], 0);
+      o.faces.board(at(t0, 1.76), at(t1, 1.76), at(t1, 3.18), at(t0, 3.18), [u0, ad[1], u1, ad[3]], 0, { make: MAKE.vinyl, seed: i, x0: ((i % N) * Math.PI * r) / N, W: 9 });
     }
   }
   if (!(p & 1) && d.chance(0.16)) {
