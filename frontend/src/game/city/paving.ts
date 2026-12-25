@@ -15,6 +15,8 @@ export const MARK = {
   track: 14,
   /** a coloured piece of the carriageway (`laneColours.ts`), only where the ground is laid from photographs */
   colour: 15,
+  /** a stretch of the carriageway laid in one go (`roadJobs.ts`): u across from the street's line, v along it; `shade`: how old it is */
+  job: 16,
 } as const;
 /** what a tree's pit shows (its `shade`): bare soil, or an iron grate with a round opening in its middle (`planting.ts`) */
 export const PIT_SOIL = 0.25, PIT_GRATE = 0.75;
@@ -103,8 +105,8 @@ export class Layer {
     }
   }
 
-  /** a strip along a line, from `a` to `b` cm to its left; u (m) across from the line, v (m) along */
-  strip(pts: number[], closed: boolean, a: number, b: number, kinds: number, mark: number, shade: number, lift?: number, v0 = 0) {
+  /** a strip along a line, from `a` to `b` cm to its left; u (m) across from the line, v (m) along. `ends`: it may go on past an end that lies on the tile's edge */
+  strip(pts: number[], closed: boolean, a: number, b: number, kinds: number, mark: number, shade: number, lift?: number, v0 = 0, ends = true) {
     const n = pts.length / 2, m = closed ? n : n - 1;
     let v = v0;
     for (let i = 0; i < m; i++) {
@@ -115,7 +117,7 @@ export class Layer {
       // mitred at the joints
       const p = i > 0 || closed ? miter(pts, n, i, closed) : [nx, nz], q = j < n - 1 || closed ? miter(pts, n, j, closed) : [nx, nz];
       // (a way cut off at the tile's edge goes on beyond it: a strip ends square, and one of its corners would stay open)
-      const wide = Math.max(Math.abs(a), Math.abs(b)), e = !closed && i === 0 ? over(ax, az, tx, tz, wide) : 0, f = !closed && j === n - 1 ? over(bx, bz, tx, tz, wide) : 0;
+      const wide = Math.max(Math.abs(a), Math.abs(b)), e = ends && !closed && i === 0 ? over(ax, az, tx, tz, wide) : 0, f = ends && !closed && j === n - 1 ? over(bx, bz, tx, tz, wide) : 0;
       const sx = ax - tx * e, sz = az - tz * e, ex = bx + tx * f, ez = bz + tz * f;
       this.lay([sx + p[0] * a, sz + p[1] * a, ex + q[0] * a, ez + q[1] * a, ex + q[0] * b, ez + q[1] * b, sx + p[0] * b, sz + p[1] * b],
         [(-(ax * nx + az * nz)) / 100, nx / 100, nz / 100, v - (ax * tx + az * tz) / 100, tx / 100, tz / 100], kinds, mark, shade, lift);

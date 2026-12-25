@@ -3,7 +3,7 @@
 // walls, the tracks of the wheels and the oil between them, a street older than the next (`streetFloor.ts`; put together
 // on the page by `NearnessMap.ts`).
 import { KIND, PER, TILE, type Roads, type Sheet, type Street } from './format';
-import { hash } from './mesh';
+import { agesAlong, piece } from './roadJobs';
 import { lanesOf } from './traffic/paths';
 
 /** cells along a tile's side; m a cell */
@@ -78,14 +78,19 @@ export function nearness(sheet: Sheet, k: number, kinds: Uint8Array, roads: Road
       if (s.level !== 0) continue;
       const b = boxOf(s);
       if (b[2] * 10 < x0 - room * 10 || b[3] * 10 < z0 - room * 10 || b[0] * 10 > x0 + SIDE + room * 10 || b[1] * 10 > z0 + SIDE + room * 10) continue;
-      // (streets of one name are one job more often than not; one stretch in three was done by itself)
-      const by = s.name && hash(i, 3, 17) < 0.67 ? hash(s.name, 1, 17) : hash(i, 2, 17), here = (q: number) => void (age[q] = by);
-      for (const ways of lanesOf(s)) for (const off of ways) for (let p = 2; p < s.line.length; p += 2) {
-        const ax = s.line[p - 2] * 10 - x0, az = s.line[p - 1] * 10 - z0, bx = s.line[p] * 10 - x0, bz = s.line[p + 1] * 10 - z0, L = Math.hypot(bx - ax, bz - az);
-        if (L < 1) continue;
-        // (right of a way that runs (tx, tz) is (−tz, tx): the map's x to the east, z to the south)
-        const nx = (-(bz - az) / L) * off * 100, nz = ((bx - ax) / L) * off * 100;
-        near(lane, most, ax + nx, az + nz, bx + nx, bz + nz, here);
+      const lanes = lanesOf(s).flat();
+      for (const part of agesAlong(roads, i)) {
+        const line = piece(s, part.from, part.to);
+        for (const off of lanes) {
+          const by = part.at(off), here = (q: number) => void (age[q] = by);
+          for (let p = 2; p < line.length; p += 2) {
+            const ax = line[p - 2] * 10 - x0, az = line[p - 1] * 10 - z0, bx = line[p] * 10 - x0, bz = line[p + 1] * 10 - z0, L = Math.hypot(bx - ax, bz - az);
+            if (L < 1) continue;
+            // (right of a way that runs (tx, tz) is (−tz, tx): the map's x to the east, z to the south)
+            const nx = (-(bz - az) / L) * off * 100, nz = ((bx - ax) / L) * off * 100;
+            near(lane, most, ax + nx, az + nz, bx + nx, bz + nz, here);
+          }
+        }
       }
     }
   }

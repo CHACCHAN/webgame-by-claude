@@ -5,6 +5,7 @@ import type { Mesh2 } from '../city/ground';
 import { cycled, laneColours, reddened } from '../city/laneColours';
 import { NEARNESS, NEAR_CELL, REACH, nearness } from '../city/nearness';
 import { LANE_ARROW, LANE_RED, Layer, MARK } from '../city/paving';
+import { agesAlong, jobsOf, layJobs } from '../city/roadJobs';
 import { FLOORS } from '../city/streetFloor';
 
 const SIDE = TILE * 100, n = NEARNESS;
@@ -92,6 +93,34 @@ describe('the coloured pieces of a carriageway', () => {
     expect(Math.max(...p.map((q) => q.x))).toBeLessThan(90);
     expect(Math.min(...p.map((q) => q.x))).toBeGreaterThan(55);
     expect(Math.max(...p.map((q) => q.z))).toBeLessThan(64.2);
+  });
+});
+
+describe('the stretches a street was laid in', () => {
+  const nodes = [{ x: 0, z: 640, signal: 0 }, { x: TILE * 20, z: 640, signal: 0 }], g: Roads = { ...roads(street({ ma: 80, mb: 80, name: 1 }), street({ level: 1 })), nodes }, long = TILE * 20;
+  it('lie one behind the other from junction to junction, from edge to edge; none on a bridge', () => {
+    const [mine, bridge] = jobsOf(g).of;
+    expect(bridge).toEqual([]);
+    expect(mine[0].from).toBe(80), expect(mine[mine.length - 1].to).toBeCloseTo(long - 80);
+    for (let d = 85; d < long - 80; d += 10) {
+      const here = mine.filter((j) => j.from <= d && j.to > d).sort((a, b) => a.left - b.left);
+      expect([here[0].left, here[here.length - 1].right, here.length === 2 ? here[1].left - here[0].right : 0]).toEqual([-50, 50, 0]);
+    }
+    // … and what is told of the lanes goes from one node to the other without a gap
+    const told = agesAlong(g, 0);
+    expect(told[0].from).toBe(0), expect(told[told.length - 1].to).toBeCloseTo(long);
+    for (let k = 1; k < told.length; k++) expect(told[k].from).toBeCloseTo(told[k - 1].to);
+  });
+  it('two tiles lay the same stretch on either side of their edge', () => {
+    const m: Mesh2 = { x: Float64Array.of(0, SIDE, SIDE, 0), z: Float64Array.of(EDGE[0], EDGE[0], EDGE[1], EDGE[1]), y: new Float64Array(4), tri: Uint32Array.of(0, 1, 2, 0, 2, 3), kind: Uint8Array.of(KIND.road, KIND.road), raise: () => 0, own: new Uint8Array(4) };
+    const at = (x: number, edge: number) => {
+      const l = new Layer(m, () => [0, 1, 0]), out = new Set<string>();
+      layJobs(l, g, x, 0);
+      for (let i = 0; i < l.pos.length / 3; i++) if (l.area[4 * i + 1] === MARK.job && Math.abs(l.pos[3 * i] - edge) < 1e-6) out.add([l.at[2 * i], l.at[2 * i + 1], l.area[4 * i + 2], l.pos[3 * i + 2]].map((v) => v.toFixed(3)).join());
+      return [...out].sort();
+    };
+    expect(at(0, TILE).length).toBeGreaterThan(1);
+    expect(at(0, TILE)).toEqual(at(TILE, 0));
   });
 });
 

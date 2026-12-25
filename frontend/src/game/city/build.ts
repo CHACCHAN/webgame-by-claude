@@ -13,6 +13,7 @@ import { Walls, addBuilding, type HouseOut } from './houses';
 import { laneColours } from './laneColours';
 import { Layer, covers, digs, kerbs, paintRoad, tactile } from './paving';
 import { nearness } from './nearness';
+import { layJobs } from './roadJobs';
 import { Solids, Wires, hash, small, type Buffers } from './mesh';
 import { azaleas, beds, treeRows, treesOf, STREET_TREES, type Tree } from './planting';
 import { addRailway, addRailwayFar, beds as trackBeds } from './railway';
@@ -65,7 +66,7 @@ export interface NearTile {
   nearness?: Uint8Array;
   sights: Uint8Array;
   depths: Uint8Array | null;
-  /** the ground and the floors alone, without what is laid on them: so many indices and points of `ground` */
+  /** the ground and the floors alone, without what is laid on them: so many of the last indices, and of the first points, of `ground` */
   solid: number;
   points: number;
   /** the lowest and highest point (m) */
@@ -101,7 +102,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const kindAt = (x: number, z: number) => (x < 0 || z < 0 || x >= TILE * 100 || z >= TILE * 100 ? -1 : kinds[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] & 127);
   tactile(layer, tile, kindAt);
   paintRoad(layer, tile);
-  if (near?.roads) laneColours(layer, near.roads, corner[0], corner[1]);
+  if (near?.roads) laneColours(layer, near.roads, corner[0], corner[1]), layJobs(layer, near.roads, corner[0], corner[1]);
   const floors = storeys(tile, corner, seed), lies = new Floors(floors), fronts = frontsOf(tile.parts), daylight = daylightOf(fronts);
 
   const over = (x: number, z: number) => {
@@ -175,14 +176,17 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
 
 /**
  * The ground and the floors as one mesh: first the points of all of them, then those of what is laid on them; of the
- * triangles first those that lie (what a body can touch), then the walls' faces, then what is laid. `dark`: how little of
+ * triangles first what is laid, then the walls' faces, last those that lie (what a body can touch): in this order the
+ * card finds what is covered before it has worked it out. `dark`: how little of
  * the daylight gets to a place of a tunnel (0 … 1). `aloft`: a bridge or a tunnel, not the ground (its `shade` says so: 1).
  */
 function joined(list: readonly { g: GroundMesh; layer: Layer | null; dark?: (x: number, z: number) => number; aloft?: boolean }[]): { buffers: Buffers; solid: number; points: number } {
   const points = list.reduce((s, { g }) => s + g.kind.length, 0), total = list.reduce((s, { layer }) => s + (layer ? layer.pos.length / 3 : 0), points);
   const position = new Float32Array(total * 3), normal = new Float32Array(total * 3), area = new Uint8Array(total * 4), at = new Float32Array(total * 2);
   const index = new Uint32Array(list.reduce((s, { g, layer }) => s + g.index.length + (layer?.index.length ?? 0), 0)), solid = list.reduce((s, { g }) => s + g.lying, 0);
-  let n = 0, e = points, lying = 0, rest = solid;
+  let n = 0, e = points, lying = index.length - solid, rest = 0;
+  const laid = list.reduce((s, { layer }) => s + (layer?.index.length ?? 0), 0);
+  let faces = laid;
   const inside = (from: number, m: number, dark?: (x: number, z: number) => number) => {
     // (at least 1: the ground's material tells a tunnel's road from any other by it)
     if (dark) for (let i = from; i < from + m; i++) area[4 * i + 3] = Math.max(1, Math.round(255 * dark(position[3 * i], position[3 * i + 2])));
@@ -191,7 +195,7 @@ function joined(list: readonly { g: GroundMesh; layer: Layer | null; dark?: (x: 
     position.set(g.position, n * 3), normal.set(g.normal, n * 3), at.set(g.way, n * 2);
     for (let i = 0; i < g.kind.length; i++) (area[4 * (n + i)] = g.kind[i]), aloft && (area[4 * (n + i) + 2] = 255);
     inside(n, g.kind.length, dark);
-    for (let i = 0; i < g.index.length; i++) index[i < g.lying ? lying++ : rest++] = g.index[i] + n;
+    for (let i = 0; i < g.index.length; i++) index[i < g.lying ? lying++ : faces++] = g.index[i] + n;
     n += g.kind.length;
   }
   for (const { layer, dark } of list) {
