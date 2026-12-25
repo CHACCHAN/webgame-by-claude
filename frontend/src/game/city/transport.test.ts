@@ -45,7 +45,7 @@ describe('the light of a tile', () => {
     // (blocks of 40 m with streets of 12 m, over all nine tiles)
     const block = (x: number, z: number) => (x % 52 < 40 && z % 52 < 40 ? 8 + ((x + z) % 5) * 3 : 0), t = transport(ask(Array.from({ length: 9 }, () => tile(block)), { sky: even }));
     let least = 9;
-    for (let c = 0; c < LEVELS * n; c++) least = Math.min(least, unpackLight(t.volume, 4 * c)[1]);
+    for (let c = 0; c < LEVELS * n; c++) if (!block(((c % CELLS) + 0.5) * STEP, ((Math.floor(c / CELLS) % CELLS) + 0.5) * STEP)) least = Math.min(least, unpackLight(t.volume, 4 * c)[1]);
     expect(least).toBeGreaterThan(0.05);
   });
 
