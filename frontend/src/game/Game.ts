@@ -19,7 +19,7 @@ import { REAR_LIGHT, rearLightSources } from './render/rearGround';
 import { clearing } from './render/instancing';
 import { canopyFace, crownDepth, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
 import { WALLS } from './render/weatheredConcrete';
-import { HILLSIDE } from './render/terrainMaterial';
+import { HILLSIDE, HILL_TUNE } from './render/terrainMaterial';
 import { LITTER } from './render/litter';
 import { BLOOM, LENS } from './render/lens';
 import { occlusionStrength } from './render/ambientOcclusion';
@@ -364,6 +364,7 @@ export class Game {
   readonly walls = WALLS;
   /** the rills and clumps of an open hillside (`render/terrainMaterial.ts`): live, for a pair */
   readonly hillside = HILLSIDE;
+  readonly hillTune = HILL_TUNE;
   /** fallen leaves on the road (`render/litter.ts`): live, for a pair */
   readonly litter = LITTER;
   /** how light the rocks are against their map, buried foot and free top: live, for a probe */
@@ -693,7 +694,7 @@ export class Game {
     const assets = Promise.all([
       title,
       loadSurfaceTextures(course, surfaceDetail, photoTextures),
-      loadProps(course),
+      loadProps(course, surfaceDetail >= 3),
       course.style === 'touge' && surfaceDetail ? loadRoadsideModels() : null,
       loadVegetation(vegetationFiles(course.style, vegetation.undergrowth > 0), vegetation.tier).then(() => {
         if (course.style === 'touge' && photoTextures && (vegetation.tier === 'legacy' || !loadedSpecies(COVER_SETS.touge).ids.length)) return loadRockPhotos();

@@ -952,12 +952,13 @@ export function plantCover(
           if (!(d > 7 && d < BANK_REACH)) continue;
           const q = rootingPoint(grid, x, z);
           if (q.steep < 0.28 || q.steep > 2.3) continue;
-          if (crowns[Math.round((z - grid.z0) / grid.cell) * grid.nx + Math.round((x - grid.x0) / grid.cell)] > 70) continue;
+          // (on a steep cutting the crowns that cover a place on the map stand high over it)
+          if (crowns[Math.round((z - grid.z0) / grid.cell) * grid.nx + Math.round((x - grid.x0) / grid.cell)] > 70 + 185 * smoothstep(0.85, 1.35, q.steep)) continue;
           if (lf.waterLevel !== null && q.y < lf.waterLevel + 0.4) continue;
           const patch = noise2(x / 11.3 + 21, z / 11.3 - 40) + 0.55 * noise2(x / 31 - 9, z / 31 + q.y / 23);
           const bare = smoothstep(0.75, 1.9, q.steep);
           const grown = smoothstep(-0.3 + 0.16 * bare, 0.56, patch + 0.3 * (soilPocket(x, q.y, z) - 0.75));
-          if (dice > grown * (0.9 - 0.2 * bare)) continue;
+          if (dice > grown * (0.9 - 0.12 * bare)) continue;
           if (lf.flats?.some((site) => site.distance(x, z, 0.5) <= 0.5)) continue;
           if (townWeight(terrain, x, z) > 0.2 || keepOut.some((k) => (x - k.x) ** 2 + (z - k.z) ** 2 < k.r * k.r)) continue;
           if (d < 26) {

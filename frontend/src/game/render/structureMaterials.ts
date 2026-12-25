@@ -15,8 +15,9 @@ import { wetness } from './weather';
  * size on every part.
  *
  *  - concrete: cast in place (kerbs, gutters, copings, the slope frames), cast against formwork (rock shed, bridge:
- *    panel joints and tie holes), sprayed on a cut slope (吹付), or the wall of sloped blocks (間知ブロック) with its
- *    weep holes. Rain water runs down a face in streaks, the foot of a wall is green, everything darkens when wet.
+ *    panel joints and tie holes), sprayed on a cut slope (吹付), or the wall of sloped blocks (間知ブロック). Rain
+ *    water runs down a face in streaks, the foot of a wall is green, everything darkens when wet. (At quality ultra
+ *    the passes' walls, copings and gutters are `weatheredConcrete.ts`.)
  *  - metal: one material for every steel part; a vertex says what it is (`tint` = colour and height, `pbr` = metalness,
  *    roughness), so a whole stretch of roadside steel is one draw call.
  *  - lens: the delineators' lenses throw a vehicle's headlights back to it (`retroreflect.ts`), drawn at least a
@@ -29,7 +30,7 @@ const LAYER: Record<ConcreteKind, { c: LayerName; n: LayerName; tile: number; ti
   cast: { c: 'concrete_c', n: 'concrete_n', tile: 2.4, tint: [0.4, 0.4, 0.39], rough: 0.86, bump: 0.7 },
   formed: { c: 'concrete_c', n: 'concrete_n', tile: 2.4, tint: [0.36, 0.36, 0.35], rough: 0.82, bump: 0.6 },
   shotcrete: { c: 'shotcrete_c', n: 'shotcrete_n', tile: 3, tint: [0.52, 0.51, 0.5], rough: 0.95, bump: 1.4 },
-  block: { c: 'blockwall_c', n: 'blockwall_n', tile: 2, tint: [0.7, 0.7, 0.68], rough: 0.9, bump: 1.2 },
+  block: { c: 'blockwall_c', n: 'blockwall_n', tile: 2, tint: [0.57, 0.575, 0.54], rough: 0.9, bump: 1.2 },
 };
 
 export function concreteMaterial(kind: ConcreteKind, opts: { doubleSide?: boolean; brightness?: number; uvScale?: number } = {}): MeshStandardNodeMaterial {

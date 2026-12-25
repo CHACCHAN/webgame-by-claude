@@ -1,3 +1,4 @@
+import { Vector4 } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
   abs, attribute, bumpMap, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, fract, fwidth, max, mix, normalWorldGeometry, normalize, positionView,
@@ -123,6 +124,7 @@ function cropTint(far: boolean, beyond: Float, m1: Vec4, m2: Vec4, patch: Float)
  * apart, and what grows on it stands in clumps, each with its own dark side. The low sun and the moon draw both.
  */
 export const HILLSIDE = uniform(1);
+export const HILL_TUNE = uniform(new Vector4(0.35, 0.1, 0.9, 0.3));
 
 export function groundMaterial(look: GroundLook, detail: GroundDetail, far = false): MeshStandardNodeMaterial {
   const planted = look.planted && !far;
@@ -225,7 +227,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     // Each 4.3 m scan contains a pale lip with a deep pocket. Let the slope's
     // folds take over both the albedo and the relief before the repetitions line up.
     // (sooner at ultra, where the hillside has a shape of its own: the pockets were a grid of dark dashes over a slope)
-    const distant = planted && detail >= 3 ? smoothstep(24, 96, dist).mul(1.1) : smoothstep(52, 215, dist);
+    const distant = planted && detail >= 3 && look.ridge ? smoothstep(24, 96, dist).mul(1.1) : smoothstep(52, 215, dist);
     const weathered = (fracture ? fracture.g.mul(0.72).add(m1.a.mul(0.28)) : m1.a).sub(0.5);
     // Mean linear RGB and height of rock_c in both surface packs.
     const face = vec4(vec3(0.084, 0.079, 0.065).mul(weathered.mul(0.82).add(1)), weathered.mul(0.36).add(0.765));
@@ -272,18 +274,33 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
       return mix(at(P.z), at(P.x), side) as unknown as Vec4;
     };
     // sharp in the bottoms, round on the ribs: gullies some ten metres apart, and in their sides rills a metre or two apart
-    const gully = run(61, 260, 1), rill = run(13.3, 47, 3.7);
+    const gully = run(61, 260, 1);
     const cut = (n: Float) => abs(n.sub(0.5).mul(2.8)).min(1).pow(0.72) as unknown as Float;
-    const ribs = cut(gully.g).mul(0.36).add(cut(gully.r).mul(0.2)).add(cut(rill.b).mul(0.44)) as Float;
     const clump = texture(macro, P.xz.add(P.zx.mul(vec2(0.21, -0.21))).div(15.7)) as unknown as Vec4;
-    const stand = texture(macro, P.xz.mul(vec2(1, 1.13)).div(5.3).add(gully.a.mul(0.4))) as unknown as Vec4;
+    let ribs: Float, stand: Float;
+    if (look.ridge) {
+      const rill = run(13.3, 47, 3.7);
+      ribs = cut(gully.g).mul(0.36).add(cut(gully.r).mul(0.2)).add(cut(rill.b).mul(0.44)) as Float;
+      const tufts = texture(macro, P.xz.mul(vec2(1, 1.13)).div(5.3).add(gully.a.mul(0.4))) as unknown as Vec4;
+      stand = smoothstep(0.24, 0.78, clump.b.mul(0.46).add(clump.g.mul(0.2)).add(tufts.r.mul(0.34))) as Float;
+    } else {
+      // Below the tree line no rain runs free over a bank: it is held by what grows on it, tufts and bare earth in patches
+      // of a hand to some steps, with edges. (The rills of the open ridge were a smeared curtain on a cutting of 60°.) On
+      // the steep the noise lies on the bank itself; seen from above it would be drawn out down the slope.
+      const lean = smoothstep(0.2, 0.42, slope);
+      const cling = (tile: number, by: number) => mix(texture(macro, P.xz.mul(vec2(1, 1.07)).div(tile).add(bend.mul(by))), run(tile, tile * 1.07, by), lean) as unknown as Vec4;
+      const tufts = cling(5.3, 1.3), blades = cling(1.9, 2.1);
+      const T = HILL_TUNE as unknown as Vec4;
+      ribs = cut(gully.g).mul(0.6).add(cut(gully.r).mul(0.4)).sub(0.55).mul(T.x).add(0.55) as Float;
+      stand = smoothstep(float(0.5).sub(T.y), float(0.5).add(T.y), clump.b.mul(0.3).add(tufts.r.mul(0.36)).add(blades.g.mul(0.34))) as Float;
+    }
     const steep = smoothstep(0.06, 0.24, slope).mul(smoothstep(3, 11, beyond)).mul(float(1).sub(urban));
     const open = float(1).sub(smoothstep(0.45, 0.95, forest).mul(0.75)).mul(smoothstep(1.5, 5, beyond)).mul(float(1).sub(urban));
-    const tuft = smoothstep(0.24, 0.78, clump.b.mul(0.46).add(clump.g.mul(0.2)).add(stand.r.mul(0.34))) as Float;
-    relief = ribs.mul(steep).mul(0.95).add(tuft.mul(open).mul(0.42)).mul(HILLSIDE) as Float;
+    const tuft = stand;
+    relief = ribs.mul(steep).mul(0.95).add(tuft.mul(open).mul(look.ridge ? 0.42 : (HILL_TUNE as unknown as Vec4).w)).mul(HILLSIDE) as Float;
     // washed stones and shade in the bottoms, bleached growth on the ribs; dark between the clumps
     const seen = smoothstep(9, 40, dist).mul(HILLSIDE);
-    const tone = ribs.sub(0.55).mul(0.8).mul(steep).add(tuft.sub(0.5).mul(0.78).mul(open)).mul(seen);
+    const tone = ribs.sub(0.55).mul(0.8).mul(steep).add(tuft.sub(0.5).mul(look.ridge ? 0.78 : (HILL_TUNE as unknown as Vec4).z).mul(open)).mul(seen);
     rockCol = rockCol.mul(tone.add(1)).mul(mix(vec3(1), vec3(0.94, 1.03, 0.86), tuft.mul(seen).mul(0.7))) as unknown as Vec3;
     col = col.mul(tone.add(1)) as unknown as Vec3;
   }
