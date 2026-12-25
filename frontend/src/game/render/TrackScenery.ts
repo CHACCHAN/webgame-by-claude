@@ -190,7 +190,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
   const trees = buildTrees(terrain, quality.treeDensity, quality.treeLod, {
     vegetation: quality.vegetation, views, shadowHalf: quality.shadowHalf, casters, crowns,
     keep: !views && sites.length ? (x, z) => !sites.some((s) => (x - s.x) ** 2 + (z - s.z) ** 2 < s.r ** 2) : undefined,
-    corridor: power?.corridor(),
+    corridor: power?.corridor(), leaning: quality.vegetation?.scrub,
   });
   const canopy = casters.length ? crowns?.cover : undefined;
   const look: GroundLook = {
@@ -1222,6 +1222,7 @@ export function buildTrees(
     crowns?: ReturnType<typeof canopyCover>;
     /** the power line's: no trunk here */
     corridor?: (x: number, z: number) => boolean;
+    leaning?: boolean;
   },
 ) {
   const group = new THREE.Group();
@@ -1518,12 +1519,13 @@ export function buildClutter(
     const full = veg.tier === 'full', compact = veg.tier === 'compact';
     const forests = [
       new Forest(coverSet.species, planted.cover, {
-        // (scrub on every bank is seen across a valley too: from 50 m on a bush is two crossed cards)
+        // (scrub on every bank is seen across a valley too: from 50 m on a bush is two crossed cards. Where they end lies the
+        // bare cut: at 228 m that was a line down the slope, half of it grown over and half of it striped earth)
         // (a bough card of a bush is a paper star the size of a hand's reach: only from where that is ten pixels)
-        ranges: veg.scrub ? [48, 100, 228] : [full ? 16 * veg.range : 0, 42 * veg.range, 120 * veg.range],
+        ranges: veg.scrub ? [48, 100, 480] : [full ? 16 * veg.range : 0, 42 * veg.range, 120 * veg.range],
         shadows: compact ? 0 : 30,
         impostors: false,
-        capacity: veg.scrub ? [900, 2600, 8000, 800] : [200, 800, 3000, 800],
+        capacity: veg.scrub ? [900, 2600, 14000, 800] : [200, 800, 3000, 800],
         single: [false, true, true, true],
         // (a bush is cards over cards as a tree is: lit once, where it is seen)
         prepass: !compact, compact,

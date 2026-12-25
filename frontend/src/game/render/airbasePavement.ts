@@ -302,7 +302,10 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film 
   const shot = blown && naturePhotos() ? { slab: photoOf('slab', at, { cells: 1.1, ...levelSteps() }), tar: photoOf('asphaltOld', at, levelSteps()) } : null;
   const aggregate = fine.mul(0.15).add(grain.mul(0.35)).mul(shot ? 0.3 : 1);
   const resolved = smoothstep(1.2, 5, pixel).oneMinus();
-  const tone = mix(float(0.5), age, resolved).mul(0.17).add(n1.mul(0.2)).add(n2.mul(0.095)).add(0.77);
+  // (poured one after another, each slab has a tone of its own and is even in itself; now and then one was poured anew)
+  const tone = shot
+    ? mix(float(0.5), age, resolved).mul(0.23).add(smoothstep(0.93, 0.95, fract(age.mul(37.1))).mul(resolved).mul(0.2)).add(n1.mul(0.13)).add(n2.mul(0.05)).add(0.79)
+    : mix(float(0.5), age, resolved).mul(0.17).add(n1.mul(0.2)).add(n2.mul(0.095)).add(0.77);
   let concrete = V3((shot ? vec3(0.36, 0.33, 0.278) : vec3(0.33, 0.325, 0.31)).mul(max(0.18, tone.add(aggregate).sub(stain).sub(lip.mul(0.29)))));
   concrete = V3(mix(concrete, vec3(0.053, 0.048, 0.042), max(joint.mul(0.72), crack.mul(0.58))));
   if (shot) concrete = V3(concrete.mul(mix(vec3(1), shot.slab.colour.div(shot.slab.mean), resolved.mul(0.7))));

@@ -9,7 +9,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { MeshBasicNodeMaterial, MeshLambertNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, If, atan, attribute, cameraViewMatrix, cameraWorldMatrix, cos, exp, exp2, float, floor, fract, lights, max, mix, normalLocal, normalViewGeometry, positionGeometry, positionLocal, positionPrevious,
+  Fn, If, atan, attribute, cameraViewMatrix, cameraWorldMatrix, cos, cross, exp, exp2, float, floor, fract, lights, max, mix, normalLocal, normalViewGeometry, positionGeometry, positionLocal, positionPrevious,
   positionView, positionWorld, renderGroup, screenCoordinate, sin, smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { gathering, grain } from './grain';
@@ -129,7 +129,12 @@ const night = uniform(0).setGroup(renderGroup);
  */
 export const canopyFace = uniform(0.35).setGroup(renderGroup);
 /** a leaf's colour as it is seen at this time of day (`night`); a town's hedges take it too */
-export const byNight = (c: N): N => (mix(c, vec3((c as N).dot(vec3(0.3, 0.55, 0.15))), (night as N).mul(0.5)) as N).mul(mix(1, 0.6, night));
+export const byNight = (c: N, much = 1): N => (mix(c, vec3((c as N).dot(vec3(0.3, 0.55, 0.15))), (night as N).mul(0.5 * much)) as N).mul(mix(1, 1 - 0.4 * much, night));
+/**
+ * How much of it what grows on the ground takes: whole up to quality high; where the ground itself is a photograph (ultra) a
+ * third: under a lamp the tufts stood grey on the ground they grow out of, which keeps its colour by night.
+ */
+const lowGrowth = (tree: boolean, town: boolean) => (!tree && !town && naturePhotos() ? 0.35 : 1);
 const foliageTint = (t: N): N => mix(vec3(0.7, 0.83, 0.75), vec3(1.22, 1.12, 0.86), t).mul(kin.tint);
 const WIND = new THREE.Vector2(0.86, 0.51);
 
@@ -833,6 +838,20 @@ function photoBark(I: InstanceNodes, veg: N, leaf: N) {
   };
 }
 
+/**
+ * The upright of a plant: straight up, or for what creeps (`PlantLook.drape`) its ground's normal, a little towards the light
+ * and each patch some fifteen degrees its own way: all in one plane they had one brightness, and across a valley lay as strokes.
+ */
+const laidAlong = (I: InstanceNodes): N => {
+  const a: N = I.seed.mul(2 * Math.PI);
+  return (mix(vec3(0, 1, 0), I.ground.add(vec3(cos(a).mul(0.3), 0.2, sin(a).mul(0.3))), kin.drape) as N).normalize().toVar();
+};
+/** `v` turned the short way that takes the vertical into `up` */
+const turnedTo = (up: N, v: N): N => {
+  const w: N = vec3(up.z, 0, up.x.negate()), c: N = cross(w, v);
+  return v.add(c).add(cross(w, c).div(up.y.add(1)));
+};
+
 /** what the picture's material and the depth-only one share: where a vertex goes and the cutout */
 function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = false, town = false, soft = false) {
   const I = instanceNodes(town);
@@ -855,11 +874,10 @@ function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = fal
         normal.y.subAssign(I.axis.xz.dot(normal.xz));
       }
       if (!tree && !undergrowth && !town) {
-        // (a blanket of creepers lies along its slope: sheared up and down, its normals by the inverse transpose)
-        const rise: N = I.ground.xz.div(I.ground.y).mul(kin.drape).negate().toVar();
-        offset.y.addAssign(offset.xz.dot(rise));
-        normal.xz.subAssign(rise.mul(normal.y));
-        normal.assign(normal.normalize());
+        // (a blanket of creepers lies along its slope: turned over with it. Sheared, its leaves hung as long strokes)
+        const up: N = laidAlong(I);
+        offset.assign(turnedTo(up, offset));
+        normal.assign(turnedTo(up, normal));
       }
       // Lay the roots across their triangle. Let the taller blades grow upright above it.
       if (undergrowth) {
@@ -938,6 +956,7 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
       .mul(deep ? boughTone(veg, leaf) : 1)
       .mul(mix(1, 0.68, wet))
       .mul(shade),
+    lowGrowth(tree, town),
   );
   mat.colorNode = vec4(albedo, 1);
   mat.aoNode = sky ? ao.mul(sky.ao) : ao;
@@ -979,7 +998,7 @@ function firstMaterial(span: Span, sway: boolean, undergrowth: boolean, tree: bo
   mat.positionNode = position(sway);
   mat.maskNode = mask;
   const hue: N = foliageTint(I.tint);
-  mat.colorNode = vec4(byNight(tex.rgb.mul(hue).mul(veg.r.mul(0.8).add(0.2)).mul(mix(1, 0.68, wet)).mul(shade)).mul(sky ? skyLight.mul(sky.seen) : skyLight), 1);
+  mat.colorNode = vec4(byNight(tex.rgb.mul(hue).mul(veg.r.mul(0.8).add(0.2)).mul(mix(1, 0.68, wet)).mul(shade), lowGrowth(tree, town)).mul(sky ? skyLight.mul(sky.seen) : skyLight), 1);
   return mat;
 }
 
@@ -1062,7 +1081,7 @@ function shadowMaterial(reach: Reach, hull: boolean) {
     const lp: N = I.place(positionLocal).toVar();
     const offset: N = I.turn(lp).toVar();
     if (hull) offset.xz.addAssign(I.axis.xz.mul(lp.y));
-    else offset.y.subAssign(offset.xz.dot(I.ground.xz).div(I.ground.y).mul(kin.drape));
+    else offset.assign(turnedTo(laidAlong(I), offset));
     return mix(I.foot, I.foot.add(offset).add(windPush(lp, veg, I.foot, I.seed, windNow).mul(kin.wind)), size);
   })();
   if (hull) {
@@ -1367,8 +1386,8 @@ function plantBounds(base: THREE.BufferGeometry, sp: ForestSpecies, undergrowth:
   }
   // windPush at maximum rain: gust <= 1.1, nod <= .12, flutter <= .024.
   const wind = sp.look.kind === 'rock' ? 0 : 1.35 * Math.abs(sp.look.wind ?? 1);
-  // (what lies along its slope reaches up and down it: on the steepest ground that is planted, 2.3, at its widest)
-  const along = (sp.look.drape ?? 0) * Math.sqrt(radius2) * 2.3 * 1.8;
+  // (what lies along its slope reaches up and down it, at its widest)
+  const along = (sp.look.drape ?? 0) * Math.sqrt(radius2) * 1.8;
   return { low, high, radius: Math.sqrt(radius2), wind, lift: 0.145 * wind + (undergrowth ? 0.24 : 0) + along, tree: !!sp.model.imp };
 }
 
@@ -1521,7 +1540,8 @@ export class Forest {
       this.levels.push(level);
       if (far <= near) continue;
       species.forEach((sp, si) => {
-        const one = !!opts.single?.[l];
+        // (turned and tilted each its own way one patch of creepers does for all: four draw calls less)
+        const alike = !!sp.look.drape && !opts.single?.[l], one = !!opts.single?.[l] || alike;
         const shape = (v: Variant) => (shadow ? (v.hull ?? v.lods[2]) : v.lods[l]);
         sp.model.variants.forEach((variant, vi) => {
           if (one && vi > 0) return;
@@ -1535,7 +1555,7 @@ export class Forest {
           }));
           const n = opts.pool ? Infinity : batches.reduce((sum, b) => sum + (shadow ? totalCast : total)[b.key], 0);
           if (!n) return;
-          const capacity = Math.min(n, (opts.capacity ?? CAPACITY)[l]);
+          const capacity = Math.min(n, (opts.capacity ?? CAPACITY)[l] * (alike ? sp.model.variants.length : 1));
           const { geo, data } = instanced(base, capacity);
           const prepass = !shadow && !!opts.prepass && sp.look.kind !== 'rock';
           const mat = shadow ? this.material(si, 4 + (variant.hull ? 1 : 0), span) : this.material(si, l, span, prepass);
