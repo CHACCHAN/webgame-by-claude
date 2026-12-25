@@ -13,7 +13,8 @@ import { graded } from './grade';
 import { beamCones, updateVolume, volume, volumetricLights } from './volumetricLights';
 import { beforeDrawing, prepareBindings, compileAtPassDepth, compileHeldScene, countBuffers, fixInterleavedDispose, keepShaders, shareShadowShaders, steadyAsyncBuilds } from './threeFixes';
 import { shadowProxies, watchShadowPasses, type ShadowPass } from './shadowCompile';
-import { ErrorBurst, wholeWebGPU } from './backendChoice';
+import { ErrorBurst, wholeAdapter } from './backendChoice';
+import { gpuRoom, limitsFor, roomOf } from './gpuRoom';
 import { refreshOwn } from './ownRefresh';
 import { Upscaler } from '@pmndrs/upscaler';
 import { SceneUpscaler, biasSceneTextures, sceneTextureBias, steadyProjection } from './sceneUpscale';
@@ -203,7 +204,10 @@ export class RenderHost {
   static async create(canvas: HTMLCanvasElement, options: RenderOptions, forceWebGL = false, onTrouble?: (kind: RenderTrouble, message: string) => void) {
     // (`?gputime`: the passes' GPU times, for tools/perf-pass.cjs)
     const timed = new URLSearchParams(location.search).has('gputime');
-    const renderer = new WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, forceWebGL: forceWebGL || !(await wholeWebGPU()), trackTimestamp: timed });
+    const adapter = forceWebGL ? null : await wholeAdapter();
+    // (before any material is made: what may bind more than the promised sixteen textures asks there)
+    Object.assign(gpuRoom, roomOf(adapter?.limits));
+    const renderer = new WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, forceWebGL: !adapter, requiredLimits: limitsFor(gpuRoom), trackTimestamp: timed });
     try {
       await renderer.init();
       fixInterleavedDispose(renderer);

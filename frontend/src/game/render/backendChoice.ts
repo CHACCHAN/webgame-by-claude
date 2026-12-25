@@ -61,8 +61,12 @@ const write = (store: Store | null, key: string, value: unknown) => {
   }
 };
 
+interface Adapter {
+  features: { has(name: string): boolean };
+  limits?: Readonly<Record<string, number>>;
+}
 interface Gpu {
-  requestAdapter(options: object): Promise<{ features: { has(name: string): boolean } } | null>;
+  requestAdapter(options: object): Promise<Adapter | null>;
 }
 
 /**
@@ -74,8 +78,13 @@ interface Gpu {
  * every quality there. (Every other browser with WebGPU names the feature: Chrome 139, Safari 26, Firefox 141.)
  */
 export async function wholeWebGPU(gpu: Gpu | undefined = (navigator as Navigator & { gpu?: Gpu }).gpu): Promise<boolean> {
+  return !!(await wholeAdapter(gpu));
+}
+
+/** … the adapter that has it, for what else is asked of it (`gpuRoom.ts`); null: not all of WebGPU, or none */
+export async function wholeAdapter(gpu: Gpu | undefined = (navigator as Navigator & { gpu?: Gpu }).gpu): Promise<Adapter | null> {
   const adapter = await gpu?.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null);
-  return !!adapter?.features.has('core-features-and-limits');
+  return adapter?.features.has('core-features-and-limits') ? adapter : null;
 }
 
 /** What to start the renderer with. `search` is the address' query (`?webgl=1` forces WebGL 2). */
