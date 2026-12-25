@@ -9,6 +9,8 @@ import type { Spots } from './things/spots';
 const N = TILE / LATTICE, M = POINTS - 1;
 /** lattice points to either side over which the land around counts */
 const WIDE = 4;
+/** … and how many beside a sheet's end are no mound, or less of one */
+const SIDE = 2;
 /** how much steeper (a metre a metre) a place must lie than its land to be a mound: from here on, and wholly */
 const FROM = 0.05, WHOLE = 0.09;
 /** cm between two neighbours in the lattice from which on they are the two sides of a wall */
@@ -31,16 +33,18 @@ export function moundsOf(sheet: Pick<Sheet, 'y'>, k: number): (x: number, z: num
     // (two points further than the tile to all sides)
     const u = i0 + i - 2, v = j0 + j - 2;
     if (u < 0 || v < 0 || u > M || v > M) continue;
-    const m = at(u, v), far = WIDE * 2 * LATTICE * 100;
-    const dx = slope(at(u - 1, v), m, at(u + 1, v)) - (at(u + WIDE, v) - at(u - WIDE, v)) / far, dz = slope(at(u, v - 1), m, at(u, v + 1)) - (at(u, v + WIDE) - at(u, v - WIDE)) / far;
-    // (where the sheet ends, the land beyond is not known, and the next sheet must come to the same)
-    odd[j * S + i] = Math.hypot(dx, dz) * smooth(0, WIDE, Math.min(u, v, M - u, M - v));
+    const m = at(u, v), l = Math.max(0, u - WIDE), r = Math.min(M, u + WIDE), t = Math.max(0, v - WIDE), d = Math.min(M, v + WIDE);
+    // (where the sheet ends the land beyond is not known: there the land on this side of it counts)
+    odd[j * S + i] = Math.hypot(
+      slope(u ? at(u - 1, v) : 2 * m - at(1, v), m, u < M ? at(u + 1, v) : 2 * m - at(M - 1, v)) - (at(r, v) - at(l, v)) / ((r - l) * LATTICE * 100),
+      slope(v ? at(u, v - 1) : 2 * m - at(u, 1), m, v < M ? at(u, v + 1) : 2 * m - at(u, M - 1)) - (at(u, d) - at(u, t)) / ((d - t) * LATTICE * 100),
+    );
   }
-  // (a mound's top lies level: what has its flank beside it belongs to it)
+  // (a mound's top lies level: what has its flank beside it belongs to it; and at a sheet's end the next one must come to the same)
   const all = new Float32Array((N + 1) * (N + 1));
   for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
     const q = (j + 2) * S + i + 2;
-    all[j * (N + 1) + i] = smooth(FROM, WHOLE, Math.max(odd[q], odd[q - 1], odd[q + 1], odd[q - S], odd[q + S]));
+    all[j * (N + 1) + i] = smooth(0, SIDE, Math.min(i0 + i, j0 + j, M - i0 - i, M - j0 - j)) * smooth(FROM, WHOLE, Math.max(odd[q], odd[q - 1], odd[q + 1], odd[q - S], odd[q + S]));
   }
   return (x, z) => {
     const u = Math.min(N, Math.max(0, x / LATTICE)), v = Math.min(N, Math.max(0, z / LATTICE)), i = Math.min(N - 1, Math.floor(u)), j = Math.min(N - 1, Math.floor(v)), a = u - i, b = v - j, q = j * (N + 1) + i;
