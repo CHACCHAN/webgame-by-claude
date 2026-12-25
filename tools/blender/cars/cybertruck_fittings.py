@@ -510,9 +510,10 @@ def _bevelled(q, r):
 
 
 def gap_backs(soup, L):
-    two = lambda *k: S.Planes(*k, r=0.0030)
-    lines = [(P.SIDE, L[k]) for k in ('door_a', 'door_b', 'door_c', 'seam_f', 'seam_r')]
-    lines += [(two('upper', 'hood'), L['hood_side']), (two('side', 'corner'), L['front']), (two('side', 'tail'), P.cut(L['tail_side'], 1, 0.6930, 1.2230))]
+    lines = [(P.SIDE, L[k]) for k in ('door_a', 'door_b', 'door_c')]
+    # the two short joints on the upper sheet end at a fold: a strip that ran on there would lie on the bonnet
+    lines += [(P.SIDE, L[k][np.argsort(L[k][:, 1])], (0.009, -0.012)) for k in ('seam_f', 'seam_r')]
+    # (the joints that lie on a fold need no strip: their sheets' turned-in edges cross)
     K.gap_backs(soup, lines, width=0.0070, arches=(L['arch_f'], L['arch_r']))
 
 

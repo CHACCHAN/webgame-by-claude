@@ -18,6 +18,8 @@ HOOD, FACE, TAIL = S.Planes('hood'), S.Planes('face', 'corner'), S.Planes('tail'
 X, Y, Z, BACK = sk.Flat('x'), sk.Flat('y'), sk.Flat('z', far=3.0), sk.Flat('z', -1, far=3.4)
 SHUT = Edge(gap=0.0028)                                                    # the truck's joints are wide: 5 to 6 mm
 FREE = raw(0.0012, 0.0120, flat=True)                                      # a cut edge of the sheet
+# a joint that lies on a fold: both sheets are turned in, dark towards the gap. With floors (SHUT) each sheet's floor would come out through the other sheet
+FOLD = raw(0.0010, 0.0100, gap=0.0026, flat=True, dim=True)
 REST = K.REST
 
 ARCH_F = [(2.3118, 0.6594), (2.1350, 0.9871), (1.5027, 0.9979), (1.2156, 0.5451), (1.2156, 0.3560)]       # the flares' outer outline (z, y)
@@ -116,6 +118,14 @@ def upright(L, k, down=False):
     return r[::-1] if down else r
 
 
+def tip(L, k, w=0.0120):
+    """a short joint that ends at a fold: its last centimetre has no floor (it would lie on the sheet beyond the fold)"""
+    P = L[k][np.argsort(L[k][:, 1])]
+    d = np.linalg.norm(P - P[-1], axis=1)
+    m = P[-1] + (P[0] - P[-1]) * w / d[0]
+    return (np.vstack([P[d > w + 0.002], m]), SHUT), (np.vstack([m, P[(d < w - 0.002)]]), FOLD)
+
+
 def sheet(body, chart, *runs, creases=(), h=0.16):
     return pk.panel(body, chart, mk.ring(*runs, reach=0.09), creases=creases, h=h, tol=0.0004, bend=4.0, turn=40, lmax=0.10)
 
@@ -125,16 +135,25 @@ def folds(z0, z1, *low):
     return [rolled(('side', 'upper'), z0, z1), *(rolled(('side', 'lower'), *r) for r in low)]
 
 
+def beside(arch, z0, z1):
+    """two rows on the sheet along a flare: the shade it throws ends within them, not at the far side of a large triangle"""
+    rows = []
+    for g in (0.0040, 0.0300):
+        q = straight(inside(arch, -g), 0.05)
+        rows.append([aside(q[(q[:, 0] > z0) & (q[:, 0] < z1) & (q[:, 1] > S.Y_LOW + 0.012)])])
+    return rows
+
+
 def fender(L):
     a = S.DOORS[0]
     arch = L['arch_f'][L['arch_f'][:, 1] > S.Y_LOW]
-    return sheet(SIDE, X, (cut(L['hood_side'], 2, 1.9200, 2.3650), SHUT), (L['front'], SHUT), (aside([(2.3980, 0.6380), (2.2900, 0.6380)]), FREE), (arch, REST),
-                 (aside([(1.1960, S.Y_LOW), (a, S.Y_LOW)]), FREE), *upright(L, 'door_a'), (L['sill'][L['sill'][:, 2] > a - 0.02], REST), (L['seam_f'], SHUT), creases=folds(a + 0.004, 2.352))
+    return sheet(SIDE, X, (cut(L['hood_side'], 2, 1.9200, 2.3650), FOLD), (L['front'], FOLD), (aside([(2.3980, 0.6380), (2.2900, 0.6380)]), FREE), (arch, REST),
+                 (aside([(1.1960, S.Y_LOW), (a, S.Y_LOW)]), FREE), *upright(L, 'door_a'), (L['sill'][L['sill'][:, 2] > a - 0.02], REST), *tip(L, 'seam_f'), creases=folds(a + 0.004, 2.352) + beside(ARCH_F, a + 0.012, 2.30))
 
 
 def cantrail(L):
     edge = np.vstack([cut(L['roof_side'], 2, S.Z_END - 0.0500, 9), L['screen_side'][1:], cut(L['hood_side'], 2, -9, 1.9200)[1:]])
-    return sheet(SIDE, X, (L['head'], REST), (L['seam_r'], SHUT), (edge, FREE), (L['seam_f'], SHUT), h=0.10)
+    return sheet(SIDE, X, (L['head'], REST), (L['seam_r'], SHUT), (edge, FREE), *tip(L, 'seam_f')[::-1], h=0.10)
 
 
 def door_front(L):
@@ -151,13 +170,13 @@ def quarter(L):
     c = S.DOORS[2]
     arch = L['arch_r'][L['arch_r'][:, 1] > S.Y_LOW]
     low = aside([(-2.4300, 0.6780), (-2.9300, 0.6930)])
-    return sheet(SIDE, X, *upright(L, 'door_c'), (L['end'], REST), (L['seam_r'], SHUT), (cut(L['roof_side'], 2, -9, S.Z_END - 0.0500), FREE), (L['tail_side'], SHUT), (low, FREE), (arch, REST),
-                 (aside([(-1.1480, S.Y_LOW), (c, S.Y_LOW)]), FREE), creases=folds(-2.90, c - 0.004, (-1.135, c - 0.004)))
+    return sheet(SIDE, X, *upright(L, 'door_c'), (L['end'], REST), (L['seam_r'], SHUT), (cut(L['roof_side'], 2, -9, S.Z_END - 0.0500), FREE), (L['tail_side'], FOLD), (low, FREE), (arch, REST),
+                 (aside([(-1.1480, S.Y_LOW), (c, S.Y_LOW)]), FREE), creases=folds(-2.90, c - 0.004, (-1.135, c - 0.004)) + beside(ARCH_R, -2.44, c - 0.012))
 
 
 def hood(L):
     mid = HOOD.seen(np.zeros(12), np.linspace(S.Z_BASE + 0.0060, 2.5360, 12), 'y', 1)
-    return sheet(HOOD, Y, (mid, CUT), (L['hood_front'], FREE), (L['hood_side'], SHUT), (L['hood_rear'], FREE))
+    return sheet(HOOD, Y, (mid, CUT), (L['hood_front'], FREE), (L['hood_side'], FOLD), (L['hood_rear'], FREE))
 
 
 def face(L):
@@ -165,12 +184,12 @@ def face(L):
     half = S.FOLD * np.tan(0.5 * np.arccos(S.PLANE['face'][0] @ S.PLANE['corner'][0]))
     e = np.array([meet('face', 'corner', y=v) for v in np.linspace(0.6400, 0.9430, 10)])
     rows = [pk.snap(FACE, e + [s * half, 0, 0]) for s in (-1, 0, 1)]
-    return sheet(FACE, Z, (mid, CUT), (L['face_top'], FREE), (L['front'], SHUT), (L['face_low'], FREE), creases=[rows])
+    return sheet(FACE, Z, (mid, CUT), (L['face_top'], FREE), (L['front'], FOLD), (L['face_low'], FREE), creases=[rows])
 
 
 def gate(L):
     mid = TAIL.seen(np.zeros(8), np.linspace(0.6930, 1.2230, 8), 'z', -1)
-    return sheet(TAIL, BACK, (mid, CUT), (L['gate_top'], FREE), (cut(L['tail_side'], 1, 0.6930, 1.2230), SHUT), (L['gate_low'], FREE))
+    return sheet(TAIL, BACK, (mid, CUT), (L['gate_top'], FREE), (cut(L['tail_side'], 1, 0.6930, 1.2230), FOLD), (L['gate_low'], FREE))
 
 
 def skin_of(f):
