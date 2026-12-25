@@ -5,6 +5,7 @@ import {
   vec2, vec3, vec4,
 } from 'three/tsl';
 import { FACADE } from './facade';
+import { townGlow } from './facadeKit';
 import { FORMAT, OTHER_FORMAT, PER, Reader, TILE } from './format';
 import { wetness } from '../render/weather';
 
@@ -250,7 +251,7 @@ function skylineMaterial() {
   const S: N = (surface() as N).toVar('skylineSurface');
   mat.colorNode = vec4(S.element(0).mul(float(1).sub((wetness as N).mul(0.2))), 1);
   const lampTone: N = mix(vec3(1, 0.76, 0.5), vec3(0.88, 0.95, 1), step(mix(float(0.7), float(0.2), step(use, 2.5)), fract(seed.mul(31.7))));
-  mat.emissiveNode = lampTone.mul(S.element(1).x).mul(FACADE.room as N).mul(FACADE.lit as N);
+  mat.emissiveNode = lampTone.mul(S.element(1).x).mul(FACADE.room as N).mul(FACADE.lit as N).add(S.element(0).mul(townGlow(up)).mul(wall));
   mat.roughnessNode = mix(float(0.86), float(0.16), S.element(1).y);
   return mat;
 }

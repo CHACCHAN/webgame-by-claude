@@ -399,6 +399,7 @@ export class City {
     F.lens.value = 22 * on;
     this.reds.dress(on);
     F.street.value = 0.05 * on;
+    F.glow.value = p.night ? 0.02 * on : 0;
     F.signal.value = p.night ? 6 : 3;
     // (a tunnel's lights burn day and night)
     const day = on < 0.2;

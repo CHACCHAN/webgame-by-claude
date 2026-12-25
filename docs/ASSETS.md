@@ -366,6 +366,7 @@ and junctions. No model, texture or photograph of any survey is in the game.
 | `names.webp` | 128 tenants' plates | same |
 | `boards.webp` | the blue guide signs and the junctions' names, from the data's own index | `tools/city/boards.cjs` |
 | `rooms.webp` | the rooms behind the windows: 16 shops, 8 offices, 16 homes | own Blender models, Cycles: `tools/blender/city/interiors.py` (sheet: `docs/visuals/city/rooms.jpg`) |
+| `rooms-upper.webp` | the 8 offices and 16 homes at twice the size, for quality ultra | the same (`--only <their names> --samples 28`, then `rooms_pack.py` writes it) |
 | `leaves.webp` | the hedges' leaves | `tools/city/leaves.cjs` |
 | `visions.webp` | the great screens' six films (two with a picture of our own courses) and the words on 歌舞伎町's gates | `tools/city/visions.cjs` |
 | `../terrain/{512,1024}/street_c.webp` | the town's asphalt | `tools/city/street-texture.cjs` from `asphalt_albedo.webp` (ambientCG Asphalt025C, CC0) with its slow stains divided out |

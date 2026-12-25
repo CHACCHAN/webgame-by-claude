@@ -5,7 +5,7 @@ import {
 import type { WallSet } from './wallSet';
 import { wetness } from '../render/weather';
 import { CLAD, CLADS, LINTEL, OPENINGS, SURFACES, UNDER, openingsOf } from './cladding';
-import { FACADE, ROOM, TABLE, bell, inCell, int4, intoRoom, keyOn, rnd, shine, table, train } from './facadeKit';
+import { FACADE, ROOM, TABLE, bell, inCell, int4, intoRoom, keyOn, rnd, shine, table, townGlow, train } from './facadeKit';
 import { FRONT, HAS } from './fronts';
 import { ACROSS, streetOpposite } from './streetMirror';
 
@@ -173,7 +173,8 @@ const meanOpposite = (v: N, H: N, D: N, r: N, back: N): N => {
 export function nearWall(look: WallLook) {
   const { set, rooms, detail } = look, full = detail >= 3, fine = detail >= 2;
   const CL = cladTable(set), grime = set.at(SURFACES[SURFACES.length - 1]);
-  const wide = ((rooms.image as { width?: number } | undefined)?.width ?? 2048) / 4, tall = wide / 2;
+  // the rooms' picture: how many rows it has, in which the offices and the homes begin, how wide an office is and how high (px)
+  const upper = full ? set.upper : null, pictures = upper ?? rooms, rows = upper ? 4 : 8, first = upper ? [0, 2] : [4, 6], wide = ((pictures.image as { width?: number } | undefined)?.width ?? 2048) / 4, tall = wide / 2;
 
   return (q: WallIn, o: WallOut) => {
     const { u, v, L, H, front, seed, pu, pv, d, ray, nor, dx, dy } = q, { albedo, rough, emit, metal, slope, open, sunny, glass, mirror, sheeting } = o;
@@ -375,10 +376,10 @@ export function nearWall(look: WallLook) {
       // ---- the room behind it: one of the picture's, offices across several bays, a home's behind each window
       const span: N = row2.w.mul(bw), rx: N = gx.add(inRoom.mul(bw)).toVar();
       const spot: N = intoRoom(vec2(rx, gy), d, vec3(span, h, mix(float(4), float(8), office))).toVar();
-      const across: N = mix(float(8), float(4), office), at0: N = vec2(fract(which.div(across)), mix(float(6), float(4), office).add(floor(which.div(across))).div(8));
+      const across: N = mix(float(8), float(4), office), at0: N = vec2(fract(which.div(across)), mix(float(first[1]), float(first[0]), office).add(floor(which.div(across))).div(rows));
       const cw: N = mix(float(wide / 2), float(wide), office), lod: N = max(log2(max(pu.div(span).mul(cw), pv.div(h).mul(tall))).sub(0.3), 0).toVar();
       spot.assign(inCell(spot, lod, cw, float(tall)));
-      const picture: N = shine((texture(rooms, vec2(at0.x.add(spot.x.div(across)), float(1).sub(at0.y).sub(float(1).sub(spot.y).div(8)))) as N).level(lod).rgb).toVar();
+      const picture: N = shine((texture(pictures, vec2(at0.x.add(spot.x.div(across)), float(1).sub(at0.y).sub(float(1).sub(spot.y).div(rows)))) as N).level(lod).rgb).toVar();
       const lampLight: N = level.mul(max(lamp, blocks)).mul(FACADE.room).toVar();
       const seen: N = picture.mul(tint).mul(lampLight.mul(1.7).add(FACADE.sky.mul(0.12))).toVar();
       // the sky's light on what stands just behind the pane, and the lamps' from behind it
@@ -459,7 +460,7 @@ export function nearWall(look: WallLook) {
     const wet: N = wetness;
     albedo.mulAssign(float(1).sub(wet.mul(0.25).mul(float(1).sub(share))));
     rough.mulAssign(float(1).sub(wet.mul(0.3)));
-
+    emit.addAssign(albedo.mul(open).mul(townGlow(v)));
   };
 }
 
@@ -512,7 +513,7 @@ export function farWall(set: WallSet) {
     open.assign(float(1).sub(pure.mul(0.2)));
 
     // (further off than the lamp field reaches: the street's light on the lower storeys)
-    emit.addAssign(albedo.mul(FACADE.street).mul(exp(v.max(0).div(-13))).mul(0.8));
+    emit.addAssign(albedo.mul((FACADE.street as N).mul(exp(v.max(0).div(-13))).mul(0.8).add(townGlow(v))));
     // ---- the ground floor from further off: a band of light under a band of signs (near, `shops.ts` builds it)
     If(upper.lessThan(0.5).and(v.greaterThan(0)), () => {
       const shop: N = has(HAS.shop), lobby: N = has(HAS.lobby), shut: N = has(HAS.shutter), lively: N = has(HAS.lively);

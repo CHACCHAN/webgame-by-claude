@@ -338,7 +338,7 @@ export function wallTops(b: Building, P: number[], len: number[], zero: number, 
 
 /** surveyed roof pieces: each an upright block; its walls only where the piece beside it is lower or there is none */
 function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: number[], zero: number, starts: number[], near: boolean, l: Look, shops: boolean[], sides: Side[]) {
-  const n = P.length / 2, key = (x: number, z: number) => Math.round(x) * 20011 + Math.round(z);
+  const n = P.length / 2, area = Math.abs(area2(P)) / 2, key = (x: number, z: number) => Math.round(x) * 20011 + Math.round(z);
   const edges = new Map<string, number>();
   const heightAt = (r: { ring: number[]; y: number[] }, i: number) => zero + (r.y.length > 1 ? r.y[i] : r.y[0]) / 10;
   for (const r of b.roofs) for (let i = 0, m = r.ring.length / 2; i < m; i++) {
@@ -370,6 +370,10 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
       if (best > 0.6) face.has &= ~(HAS.shop | HAS.lobby | HAS.shutter), face.front === FRONT.blank && L > 4 && asFront(face, l);
       // (a tower has windows on every side, whatever stands at its foot)
       if (y[i] - zero > 45 && L > 4) asFront(face, l);
+      // (what stands on a roof, the head of the stairs, the lifts' machines, the plant of a tower, has walls and no windows)
+      if (beside !== undefined && wide < Math.max(45, 0.16 * area) && wide < 700 && y[i] - beside < 13 && l.storeys >= 3 && y[i] - zero > l.ground + 2 * l.storey) {
+        Object.assign(face, { storeys: 0, has: 0 }, l.high ? cladded({ clad: CLAD.rib, colour: '#a7abac', under: CLAD.rib, tone: 0 }) : cladded({ ...l.clad, under: l.clad.clad, tone: 0 }));
+      }
       const rim = level && wide > 12 ? 0.5 : 0;
       if (near && beside === undefined && best < 0.6 && L > 1.3) sides.push({ f: new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), w: b.walls[f], face, shop: shops[f], top: Math.min(y[i], y[j]) - zero });
       out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], beside !== undefined ? beside - 0.1 : best > 0.6 && b.build !== 3 ? zero - 1.2 : starts[f], y[i] + rim, y[j] + rim, zero, 0, L, face);
