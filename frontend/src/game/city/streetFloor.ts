@@ -120,7 +120,9 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
     const kerb: N = mix(select(road, float(3), float(-3)), M.r.sub(128 / 255).mul(2 * REACH.edge), known).toVar(), wall: N = mix(float(REACH.house), M.g.mul(REACH.house), known).toVar();
     const lane: N = mix(float(2), M.b.mul(REACH.lane), known).toVar(), age: N = mix(float(0.5), M.a, known).toVar();
     // what has happened here: cracks, spots, stains, wear (every value as often as any other); leaves
-    const mf = vec2(Math.cos(1.1) / 4, Math.sin(1.1) / 4), mu: N = turned(p, mf).add(vec2(slow.r, slow.b).mul(0.35)).toVar(), mgx: N = turned(ddx, mf).toVar(), mgy: N = turned(ddy, mf).toVar(), sheet: N = of('masks');
+    // (on an upright face by the face's own metres: by the place they would run down it in streaks)
+    const stands: N = step(up.y, 0.5).toVar(), mf = vec2(Math.cos(1.1) / 4, Math.sin(1.1) / 4), mu: N = turned(mix(p, at, stands), mf).add(vec2(slow.r, slow.b).mul(0.35)).toVar();
+    const mgx: N = turned(mix(ddx, uvx, stands), mf).toVar(), mgy: N = turned(mix(ddy, uvy, stands), mf).toVar(), sheet: N = of('masks');
     const hap: N = read(set.colour, sheet, mu, mgx, mgy).toVar(), hap2: N = read(set.surface, sheet, mu, mgx, mgy).toVar();
     const wear: N = clamp(hap.a.sub(HEIGHT_FLOOR).div(1 - HEIGHT_FLOOR), 0, 1).toVar();
 
@@ -441,7 +443,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
     const A: N = read(set.colour, la, qa.mul(sa), qax.mul(sa), qay.mul(sa)).toVar(), As: N = read(set.surface, la, qa.mul(sa), qax.mul(sa), qay.mul(sa)).toVar();
     // (which way the picture's own directions lie on the ground: by the frame, or by how `at` runs)
     const world = (n: N, f: N): N => vec2(n.x.mul(f.x).sub(n.y.mul(f.y)), n.x.mul(f.y).add(n.y.mul(f.x)));
-    const upright: N = step(up.y, 0.5).toVar(), nA: N = As.xy.mul(2).sub(1).toVar();
+    const upright: N = stands, nA: N = As.xy.mul(2).sub(1).toVar();
     const col: N = A.rgb.mul(tintA).toVar(), rough: N = As.z.sub(smooth).toVar(), pores: N = As.w.toVar(), high: N = A.a.toVar();
     const slope: N = mix(world(nA, fa), nA, upright).mul(bump).toVar();
     If(lk.greaterThan(0.004), () => {
