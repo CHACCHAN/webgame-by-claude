@@ -381,6 +381,7 @@ outside)
 | `trains.bin`, `trains.webp`, `trains-skin.webp` | the trains of 山手線, 埼京線, 中央線快速 and 総武線各駅停車, a few thousand triangles a car, one picture for all | `tools/traffic-trains.ts` |
 | `taxi`, `keivan`, `hatchback`, `minivan`, `truck`, `bus` `.glb` | the town's own vehicles (switch `cityfleet`), 6,500–7,100 triangles, one texture each; firms, routes and plates invented | `tools/blender/traffic/<id>.py` |
 | `town.bin`, `town.webp` | the same six for the distance | `tools/traffic-wrap.ts town` |
+| `commuter.bin`, `commuter.webp`, `commuter-skin.webp` | the private line's train (switch `cityline`): a leading car of 4,661 triangles and a middle car of 4,448, one texture; a plain steel body with one band after no maker's, 各停 on its displays | `tools/blender/traffic/commuter.py` |
 
 Each file knows the stamp of the models it was made from; a vitest fails when a model changed without it.
 The town's sound is synthesised while it plays (`src/game/audio/city.ts`): no recording, no file.
