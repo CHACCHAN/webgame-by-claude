@@ -6,6 +6,7 @@
 import Constrainautor from '@kninnug/constrainautor';
 import Delaunator from 'delaunator';
 import { KIND, LATTICE, POINTS, SHEET, TILE, type Border, type Sheet, type Tile } from './format';
+import type { Drops } from './kerbDrops';
 import { hash } from './mesh';
 
 const SIDE = TILE * 100, N = TILE / LATTICE, CM = LATTICE * 100;
@@ -18,6 +19,8 @@ export const RAISE: Record<number, number> = {
 };
 /** a kerb that can be driven over: a lot's edge on a street without pavement */
 const LOW = 0.04;
+/** … and what is left of one where people cross (cm) */
+const FELT = 2;
 /** the height a kind has where it meets another */
 const raiseAt = (kind: number, other: number) => {
   if (kind === KIND.road || kind === KIND.pavement || kind === KIND.island || kind === KIND.water || kind === KIND.void || kind === KIND.wall || kind === KIND.ballast) return RAISE[kind];
@@ -135,9 +138,11 @@ export interface GroundOptions {
   coarse: number;
   /** leave the kerbs flat (far tiles) */
   flat?: boolean;
+  /** where the kerbs are let down */
+  drops?: Drops | null;
 }
 // (wheels follow the lattice itself: with 2.5 cm here they stood up to 4 cm over the drawn street or in it)
-const NEAR: GroundOptions = { fine: 1.2, coarse: 7 };
+export const NEAR: GroundOptions = { fine: 1.2, coarse: 7 };
 
 export function triangulate(tile: Pick<Tile, 'mid' | 'borders'>, h: Relief, o: GroundOptions = NEAR): Mesh2 & { borders: Border[]; lost: number } {
   const xs: number[] = [], zs: number[] = [], ys: number[] = [], of = new Map<number, number>();
@@ -199,7 +204,8 @@ export function triangulate(tile: Pick<Tile, 'mid' | 'borders'>, h: Relief, o: G
       if (Math.abs(x - i * CM) < off && Math.abs(z - j * CM) < off) near[j * (N + 1) + i] = 1;
     }
   };
-  for (const b of tile.borders) {
+  const borders = o.drops?.borders ?? tile.borders;
+  for (const b of borders) {
     const n = b.pts.length / 2, kinds = (b.left << 5) | b.right;
     let run = 0;
     for (let k = 0; k + 1 < n + (b.closed ? 1 : 0); k++) {
@@ -235,6 +241,7 @@ export function triangulate(tile: Pick<Tile, 'mid' | 'borders'>, h: Relief, o: G
       point(i * CM, j * CM);
     }
   }
+  if (o.drops) for (let k = 0; k < o.drops.points.length; k += 2) point(o.drops.points[k], o.drops.points[k + 1]);
   const n = xs.length, c = new Float64Array(2 * n);
   for (let k = 0; k < n; k++) (c[2 * k] = xs[k]), (c[2 * k + 1] = zs[k]);
   const del = new Delaunator(c), con = new Constrainautor(del as never);
@@ -310,7 +317,11 @@ export function triangulate(tile: Pick<Tile, 'mid' | 'borders'>, h: Relief, o: G
       }
     }
   }
-  const raise = (p: number, k: number) => told.get(p * 32 + k) ?? (o.flat ? (k === KIND.water ? -50 : 0) : lift.get(p * 32 + k) ?? RAISE[k] * 100), own = new Uint8Array(xs.length);
+  const down = o.drops ? Float32Array.from(xs, (x, p) => o.drops!.at(x, zs[p])) : null, stands = (p: number, k: number) => {
+    const y = lift.get(p * 32 + k) ?? RAISE[k] * 100;
+    return down && down[p] && (k === KIND.pavement || k === KIND.island) ? y + (FELT - y) * down[p] : y;
+  };
+  const raise = (p: number, k: number) => told.get(p * 32 + k) ?? (o.flat ? (k === KIND.water ? -50 : 0) : stands(p, k)), own = new Uint8Array(xs.length);
   for (const q of told.keys()) own[q >> 5] = 1;
   return { x: Float64Array.from(xs), z: Float64Array.from(zs), y: Float64Array.from(ys), tri, kind, raise, own, along, borders: tile.borders, lost };
 }
