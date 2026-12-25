@@ -271,11 +271,14 @@ quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, t
 
 - **Where one can walk** (`ways.ts`, in `people.worker.ts`). Along the edge of every carriageway runs a line, a sample a
   metre, and across it the strip that is free: on a pavement from the poles at the kerb to the house fronts (0.5 m kept
-  from the one, 0.9 m from the other: `KERB`, `FRONT` in `told.ts`; what stands loosely in the streets stays within
-  these; where a pavement is narrow people go nearer to both, and 1.2 m of it are enough for them to stay off the road),
+  from the one, 0.9 m from the other: `KERB`, `FRONT` in `told.ts`; where a pavement is narrow people go nearer to both,
+  and 1.2 m of it are enough for them to stay off the road),
   a hand's breadth off the edge in a street without one, up to the middle where nobody drives through. Links lead from
   strip to strip: painted crossings with their lights, straight on over a side street, across a quiet one. What stands in
-  the way is known at its true size (`ground.ts`: walls, rails, hedges, fences, poles, stairs, parked cars).
+  the way is known at its true size (`ground.ts`: walls, rails, hedges, fences, poles, stairs, parked cars, steps of the
+  ground). It knows the survey only: a wall that the page adds by itself (a garden's, a parapet, where the ground steps)
+  has to be told there too, or people walk through it. Nobody crosses rails on which trains run (there is no such
+  crossing in the ward); whoever lets trams or the Seibu line run must make people wait for them.
 - **Who walks there** (`trips.ts`). At every door dice name when a party of one to four comes out, to which door it goes,
   how fast and by which way; from that and from the lights follows where they are at any second. Nobody has to be walked
   there, so everybody works out the same, whenever he begins to listen. How they give way to each other (`ease.ts`) is a
@@ -283,9 +286,13 @@ quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, t
 - **How many** (`places.ts`): persons a square metre of the strip, by how lively the quarter is (`towns.ts`), by the
   street's class, round the stations (`SPOTS`) and along the streets that are full on a Saturday night (`FULL`, by their
   names); on the open squares before the stations people wait for each other, talk and look at their telephones
-  (`SQUARES`). Half as many in the rain; at dawn hardly any but near a station.
+  (`SQUARES`). Half as many in the rain; at dawn hardly any but near a station. Round the thickest place (靖国通り before
+  Kabukichō) 2000 are told of at a time by night, 1000 in the rain, 200 at dawn.
 - **On the page** (`Walkers.ts`) somebody follows a curve through the half seconds that were told of him (`told.ts`: 5 s
   ahead, to 200 m round the player). While the clock stands (the photo mode) nobody moves.
+- **What stands loosely in the streets** (§5) keeps to the walls and the kerb; who cuts a corner, comes out of a door or
+  over the street would pass through it. The page bends his way to one side of it, from a step before to a step behind
+  (`round.ts`): of all that is seen of people in Kabukichō by night 0.17 % was in a thing without that, 0.03 % is with it.
 - **Vehicles** (`aside.ts`). Nobody can be hit. People look 1.3 to 2.4 s ahead; whom a vehicle would come too near to goes
   by himself from then on: he waits at the kerb, steps back, runs, goes round what stands there, and afterwards finds his
   way back. Who cannot get clear is out of the picture 0.3 s before anything would touch him. A horn makes those near turn
@@ -297,12 +304,14 @@ quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, t
   pixel by pixel; the nearest throw a shadow into the maps, everybody has the dark under his feet. A person is one record
   in one to three draws: no mesh, material, texture or light of his own, nothing made while driving.
 - **Hair** ends where the second share of its square in the atlas says so (cut out, tips and single hairs); the scalp
-  under it is painted in its colour. In the rain umbrellas: clear foil, dark, a few coloured.
+  under it is painted in its colour. Ears are pieces of their own; under a cut that covers them goes a head without
+  (`…-under`). In the rain umbrellas: clear foil, dark, a few coloured.
 - **Making them**: `tools/blender/people/people.py` (bodies, clothes, clips, atlas; `--sheet`), then `node
   tools/people-atlas.cjs <work folder>`. Looking at them: `tools/people-sheet.cjs` (rows, near, a walk, the levels) and
   `tools/city-look.cjs`; from above, with strips, links and doors: `tools/city/people-map.ts`. Tests: `figures.test.ts`,
   `ways.test.ts`, `people.test.ts` (nobody on a carriageway but on a crossing while its people may go, in no wall, through
-  no pole, the same answer from any second).
+  no pole, the same answer from any second), `walkers.test.ts`, `round.test.ts` (out of the way of vehicles, round boards
+  and bicycles).
 
 ## 4. Rules for anything added
 
