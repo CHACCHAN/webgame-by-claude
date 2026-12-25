@@ -358,20 +358,20 @@ class SurroundingsNode extends TempNode {
 
   /**
    * the probe's surroundings in the layer under the coat, in bare metal, plastic or rubber: the lobe as it is, or, where it is wide, one
-   * blurred picture. `paint`: flakes take the pictures whose signs are as bright as signs are. Bare metal (a body's too: the stainless
+   * blurred picture, always the pictures as they are drawn. (`paint`: by those whose signs are as bright as signs are, a blue bumper across the
+   * street from a shop stood pale lavender; at night a photograph's paint is deep, and brighter only where such light falls on it: `FLAKE_GLOW`.) Bare metal (a body's too: the stainless
    * was a white slab) shows the street as one sees it, and what is rough gathers its light as the diffuse light does: by the brighter pictures
    * rims were white and tyres grey.
    */
   private probed(P: N, D: N, rough: N, V: N, M: N, paint: boolean): N {
-    const light: N = vec3(0).toVar(), far: N = this.reach(P, D).toVar(), lobe = (lit: boolean) => {
-      light.assign(probeLobe(P, V, M, rough, far, 8, float(0), null, float(0), lit));
-    };
+    const light: N = vec3(0).toVar(), far: N = this.reach(P, D).toVar(), lobe = () => light.assign(probeLobe(P, V, M, rough, far, 8));
     if (paint) {
-      If(flakeShare.greaterThan(0), () => lobe(true)).Else(() => lobe(false));
+      lobe();
+      light.mulAssign(max(light.r, max(light.g, light.b)).mul(2).clamp(0, 1).mul(FLAKE_GLOW).mul(flakeShare.greaterThan(0).select(1, 0)).add(1));
       return light;
     }
     If(rough.lessThan(0.62), () => {
-      lobe(false);
+      lobe();
     }).Else(() => {
       light.assign(probeLight(P, D, float(30), probeLevel(rough, false)));
     });
@@ -481,6 +481,8 @@ function surroundings(): SurroundingsNode | null {
  * they show is the dark ground and the car itself (at 2 the drops lay on a car like snow)
  */
 const DROP = 0.8;
+/** how much more a metallic paint's flakes send back of what is bright in the pictures of the surroundings */
+const FLAKE_GLOW = 0.5;
 
 /** Gives a physical node material the car's mirror images instead of the game's environment map. */
 function mirroring<T extends MeshPhysicalNodeMaterial>(mat: T, pane = false): T {
