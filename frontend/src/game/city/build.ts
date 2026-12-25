@@ -13,6 +13,7 @@ import { Walls, addBuilding, type HouseOut } from './houses';
 import { laneColours } from './laneColours';
 import { Layer, covers, digs, kerbs, paintRoad, tactile } from './paving';
 import { letDown } from './kerbDrops';
+import { straightened } from './kerbLines';
 import { nearness } from './nearness';
 import { layJobs } from './roadJobs';
 import { Solids, Wires, hash, small, type Buffers } from './mesh';
@@ -91,8 +92,9 @@ export interface Lighting {
  * `near`: with what each place of its ground is near to, by the town's streets.
  */
 export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = { tops: null, key: [0, 1, 0], depths: false }, boards: Boards = { guides: [], plates: [] }, planted = RELEASED.citytrees, strewn = RELEASED.citythings, near?: { roads: Roads | null }): NearTile | null {
-  const { tile, h } = tileOf(sheet, k);
-  if (!tile) return null;
+  const { tile: told, h } = tileOf(sheet, k);
+  if (!told) return null;
+  const tile: Tile = { ...told, borders: straightened(told.borders) };
   const seed = Math.imul(sheet.i * 4096 + sheet.j * 64 + k, 0x9e3779b1);
   const corner: [number, number] = [sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE];
   const m = triangulate(tile, h, letDown(tile)), g = groundMesh(m, h, false, corner), { kinds, raise } = rasterOf(m, h);
