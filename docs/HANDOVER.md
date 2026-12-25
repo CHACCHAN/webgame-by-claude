@@ -5,7 +5,7 @@
 
 11-20 までの作業メモ（RESUME / FABLE_PLAN / PLAN と旧版のこのファイル）は 12-03 に削除した。中身は git の履歴と PROGRESS に残っている。
 
-## 1. 現在の状態（v3.7.0、2026-12-25）
+## 1. 現在の状態（v3.8.0、2026-12-25）
 
 - コース 5（朧峠・霧降湖・天狼スカイライン・アウトバーン・エドワーズ空軍基地）と、フリーモードの街 1（東京都新宿区の全域）。
   乗り物 32（車・EV・バイク・電車・新幹線・リニア・戦闘機・戦車・ゴキブリ。すべて自作 Blender モデル）。
@@ -17,6 +17,8 @@
 - 12-24 のオーナーの依頼「大幅改造」（現実に近い品質、1080p まで、最高画質は RX 9070 XT ＋ RAM 32 GB を想定、車両別のメーター、
   発進前のギアの不具合、新宿区のフリーモード）を v3.7.0 としてまとめた。項目ごとの記録は PROGRESS の 12-24 の各節。
   作り方は街が `docs/SHINJUKU.md`、メーターが `docs/METERS.md`、品質の計画が `docs/QUALITY_PLAN.md`。
+- 12-25 のオーナーのひとこと「全部」（`docs/visuals/waiting.jpg` の 17 点すべて）を v3.8.0 で入れた: 作り直した車・EV 9 台と
+  バイク 3 台（ライダーごと）がふつうの車・バイクになり、新宿のスイッチ 5 つ（街路樹・街の車・小物・歩行者・私鉄線）を開けた。
 - 本番: k3s。`Dockerfile`（nginx＋PHP-FPM＋Reverb の 1 イメージ、非 root `www-data`・`docker/rootfs/`）と `charts/touge-nocturne/` のチャート。GitHub Release → GHCR（イメージとチャート）→ オーナーが Ansible で `helm upgrade`。手順は `docs/wiki/release-cicd.md`・`deploy-k3s-helm.md`・`operations-runbook.md`。
 
 ## 2. オーナーの決まりごと（必ず守る）
@@ -43,23 +45,10 @@
 
 ## 3. オーナーの確認待ち・決めてほしいこと
 
-- **シートを見て決めてほしいもの**（自作の新しいモデル。コードには入っているが、ふつうには出ない。「入れて」のひとことで入れる。
-  全部を番号つきで 1 枚に並べた一覧: `docs/visuals/waiting.jpg`）:
-
-  | 何を | シート | 見る方法 | 入れ方 |
-  |---|---|---|---|
-  | 作り直した車・EV 9 台: AE86（`hayate`）、インプレッサ（`raijin`）、RX-7（`shiden`）、スープラ、R34、S15、サイバートラック、U9、SU7 | `docs/visuals/cars/remodel-<id>.jpg` | `?nextcars=1` | `docs/CAR_REMODEL.md`「オーナーがよしと言ったあと」 |
-  | 作り直したバイク 3 台とライダー: NSR250R、Ninja H2、隼 | `docs/visuals/bikes/remodel-<id>.jpg` | `?nextcars=1` | 同上 |
-  | 新宿の街路樹とツツジ 7 種 | `docs/visuals/city-trees/` | スイッチ `citytrees` | 下 |
-  | 街の車 6 種（タクシー・軽バン・バスなど） | `docs/visuals/city/fleet-*.jpg` | `cityfleet` | 下 |
-  | 倒せる小物（自転車・置き看板・コーンなど） | `docs/visuals/city/things-*.jpg` | `citythings` | 下 |
-  | 歩行者 | `docs/visuals/city/people-*.jpg` | `citypeople` | 下 |
-  | 私鉄線の通勤電車と踏切 | `docs/visuals/city/{train-commuter,crossings}.jpg` | `cityline` | 下 |
-
-  スイッチの入れ方: `frontend/src/game/release.ts` の `asked('…')` を `true` にし、`backend/config/game.php` の `$release` も `true` にする
-  （2 つが違うとテストが落ちる）。ためしに見るだけなら `VITE_CITYTREES=1 VITE_CITYFLEET=1 VITE_CITYTHINGS=1 VITE_CITYPEOPLE=1
-  VITE_CITYLINE=1 npm run build`。歩行者を開ける時は、案内係の知識 `backend/resources/desk/knowledge.md` の「歩行者はいない」も直す
-  （ファイルは上限の 12,288 バイトまであと 2 バイト。`DeskTest` の上限も見る）。5 つは互いに独立で、1 つずつ入れられる。
+- シートの確認待ちのモデルはない（12-25 「全部」。上の §1）。新しいモデルは、これからもシートを見てもらってから入れる。
+- **撮り直しがまだのもの**（見た目をまとめて変える作業が続いているので、最後に 1 度で撮る）: 乗り物の小さい写真
+  （`node tools/thumbs.cjs`。車・バイク 12 台は前のモデルのまま）、コース選択の動画（走っている車が前の AE86）、コースの絵。
+  テストはこの 3 つの古さを見ないので、忘れても落ちない。
 - **決めてほしいこと**:
   - 街の中の対戦でも、街の交通（車・信号・電車）をそのまま走らせてよいか（今はそのまま）。
   - フリーモードの曲 4 つ（`docs/ASSET_REQUESTS.md` 第 5 弾）。届くまでは、街の音とカーラジオ、対戦中は `bgm_rival`。

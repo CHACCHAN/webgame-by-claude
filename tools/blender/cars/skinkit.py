@@ -1,5 +1,5 @@
 """
-What the remodelled cars after the R34 have in common: lines laid on the bodies, small parts, panes, plates, wipers, the
+What the cars after the R34 have in common: lines laid on the bodies, small parts, panes, plates, wipers, the
 strips under the shut lines, liners, floors, the cabin's pieces. Nothing in here knows a car: every function is given the
 bodies (surfkit.Body), lines and measures it needs. Frame: the game's (x the car's left, y up, z ahead).
 """
@@ -12,6 +12,7 @@ import fitkit as fk
 import hayate_kit as HK
 import panelkit as pk
 import surfkit as sk
+import wheelhouse
 from panelkit import CUT, Edge, on, raw, unit
 
 ramp = sk.ramp
@@ -413,6 +414,7 @@ def wheels(soup, rim, tyre, r_out, front, rear, spins, text='NOCTURNE', tyre_rea
 
 def liner(soup, body, arch, zc, yc=0.300, floor=0.20, top=0.655, out=0.0215, deep=(0.78, 0.60, 0.535, 0.515), swell=0.012):
     """a wheel house: a tunnel from the arch's flange (`arch`: its line in the side view, z, y) to an inner wall"""
+    first = len(soup.items)
     q = np.array(sk.through([p for p in arch if p[1] > floor], step=0.03))
     c = np.array([zc, yc])
     d = q - c
@@ -427,6 +429,7 @@ def liner(soup, body, arch, zc, yc=0.300, floor=0.20, top=0.655, out=0.0215, dee
     soup.add('u_black', into(pk.loft(np.array(rows), closed=False, deg=40), (0.70, yc, zc)), both=True, group='under')
     wall = np.vstack([rows[-1], [(g, floor, rows[-1][-1][2]), (g, floor, rows[-1][0][2])]])
     soup.add('u_black', fk.facing(pk.polygon(wall), (1, 0, 0)), both=True, group='under')
+    wheelhouse.mark(soup, first, (0.70, yc, zc))
 
 
 def floor_piece(soup, o, y, mat='u_seal'):

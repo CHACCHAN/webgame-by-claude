@@ -25,7 +25,7 @@ const sheet = (i: number, j: number) => {
   return sheets.get(f)!;
 };
 const roads = decodeRoads(gunzipSync(readFileSync(`${pack}roads.bin`))), index = JSON.parse(readFileSync(`${pack}index.json`, 'utf8')) as CityIndex;
-// (CITYLINE=1: with the private line, at whose crossings they wait)
+// (with the private line, at whose crossings they wait)
 const cast = new Cast(roads, new Places(index, roads), sheet, RELEASED.cityline ? new LevelCrossings(levelCrossings(roads, railways(index.tracks, index.lines))) : null);
 
 type RGB = readonly [number, number, number];
