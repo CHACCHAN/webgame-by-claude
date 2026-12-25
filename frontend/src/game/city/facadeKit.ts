@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { abs, clamp, ceil, exp2, float, floor, fract, max, min, select, smoothstep, step, uint, uniform, vec2, vec3 } from 'three/tsl';
+import { abs, clamp, ceil, exp, exp2, float, floor, fract, max, min, select, smoothstep, step, uint, uniform, vec2, vec3 } from 'three/tsl';
 import { renderTable } from '../render/renderTable';
 import { FRONTS } from './fronts';
 import ROOMS from './rooms.json';
@@ -70,6 +70,9 @@ export const train = (x: N, w: N, p: N, a: N, b: N): N => {
   const h: N = max(w, 1e-3);
   return I(x.add(h.mul(0.5))).sub(I(x.sub(h.mul(0.5)))).div(h);
 };
+
+/** e^(−x²): never `pow`, which knows no numbers below 0 */
+export const bell = (x: N): N => exp((x.mul(x) as N).negate());
 
 export const bit = (flags: N, b: number): N => step(0.5, fract(floor(flags.div(b).add(0.001)).mul(0.5)));
 

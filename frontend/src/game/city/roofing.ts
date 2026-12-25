@@ -1,6 +1,6 @@
-import { Fn, If, abs, clamp, cos, dFdx, dFdy, dot, exp, float, floor, fract, mat4, max, mix, select, sin, smoothstep, step, texture, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, clamp, cos, dFdx, dFdy, dot, float, floor, fract, mat4, max, mix, select, sin, smoothstep, step, texture, vec2, vec3, vec4 } from 'three/tsl';
 import { layerTexture } from '../render/surfaceTextures';
-import { rnd, train } from './facadeKit';
+import { bell, rnd, train } from './facadeKit';
 import { STUFF } from './mesh';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -55,7 +55,7 @@ export const roofing = (stuff: N, paint: N, g: N, P: N): N =>
         const pale: N = smoothstep(0.35, 0.8, runs.r.mul(0.55).add(slow.g.mul(0.5))), damp: N = smoothstep(0.5, 0.85, slow.b.mul(0.6).add(runs.g.mul(0.45)));
         const mean: N = dot(paint, vec3(0.3, 0.5, 0.2));
         col.assign(mix(col, col.mul(0.5).add(vec3(0.115, 0.113, 0.107).mul(mean.mul(4).add(0.35))), pale.mul(0.5)));
-        col.assign(mix(col, col.mul(vec3(0.55, 0.62, 0.42)), damp.mul(0.7)));
+        col.assign(mix(col, col.mul(vec3(0.58, 0.62, 0.48)), damp.mul(0.6)));
         col.mulAssign(fine.mul(0.5).add(0.75));
         rough.assign(0.9);
       });
@@ -73,7 +73,7 @@ export const roofing = (stuff: N, paint: N, g: N, P: N): N =>
       });
       If(coat.greaterThan(0.5), () => {
         const broad: N = (texture(macro, P.xz.div(23.3).add(0.27)) as N).grad(dFdx(P.xz).div(23.3), dFdy(P.xz).div(23.3)).toVar();
-        const pond: N = broad.r.mul(0.6).add(slow.b.mul(0.5)).toVar(), rim: N = exp(pond.sub(0.52).div(0.018).pow(2).negate()).add(exp(pond.sub(0.57).div(0.012).pow(2).negate()).mul(0.6)), stood: N = smoothstep(0.51, 0.56, pond);
+        const pond: N = broad.r.mul(0.6).add(slow.b.mul(0.5)).toVar(), rim: N = bell(pond.sub(0.52).div(0.018)).add(bell(pond.sub(0.57).div(0.012)).mul(0.6)), stood: N = smoothstep(0.51, 0.56, pond);
         // (a second coat from a roller, square by square, where it once leaked)
         const pc: N = vec2(floor(u.div(2.3)), floor(v.div(1.7))).toVar(), patched: N = step(rnd(pc.x, pc.y, 9), 0.07);
         col.assign(paint.mul(slow.g.mul(0.34).add(0.82)).mul(fine.mul(0.45).add(0.77)).mul(float(1).sub(stood.mul(0.2))).mul(float(1).sub(rim.mul(0.24))).mul(patched.mul(0.16).add(1)));
