@@ -427,19 +427,28 @@ export function groundMesh(m: Mesh2 & { lost: number }, h: Relief, flat = false,
     if (o === KIND.void || o === KIND.air) continue;
     const a1 = m.raise(p, k), b1 = m.raise(q, k), a0 = m.raise(p, o), b0 = m.raise(q, o);
     if (a1 - a0 < 1 && b1 - b0 < 1) continue;
-    const v = kinds.length, x0 = m.x[p] / 100, z0 = m.z[p] / 100, x1 = m.x[q] / 100, z1 = m.z[q] / 100, l = Math.hypot(x1 - x0, z1 - z0) || 1;
+    const v = kinds.length;
+    let x0 = m.x[p] / 100, z0 = m.z[p] / 100, x1 = m.x[q] / 100, z1 = m.z[q] / 100, y0 = m.y[p] + a1, y1 = m.y[q] + b1, h0 = a1 - a0, h1 = b1 - b0;
     // outwards, away from triangle t
-    const c = m.tri[3 * t + ((e + 2) % 3)];
-    let ox = (z1 - z0) / l, oz = -(x1 - x0) / l;
+    const c = m.tri[3 * t + ((e + 2) % 3)], l = Math.hypot(x1 - x0, z1 - z0) || 1, dx = (x1 - x0) / l, dz = (z1 - z0) / l;
+    let ox = dz, oz = -dx;
     if ((m.x[c] / 100 - x0) * ox + (m.z[c] / 100 - z0) * oz > 0) (ox = -ox), (oz = -oz);
-    pos.push(x0, (m.y[p] + a1) / 100, z0, x1, (m.y[q] + b1) / 100, z1, x1, (m.y[q] + b0) / 100 - 0.02, z1, x0, (m.y[p] + a0) / 100 - 0.02, z0);
-    const high = Math.max(a1 - a0, b1 - b0) / 100, u0 = (x0 * (x1 - x0) + z0 * (z1 - z0)) / l;
+    // Where the step turns over on the way (this side the higher one at one end, the other at the other), this side's
+    // face ends where the two meet. As one crossed face each, the two sides' lay over one another, one of them lit
+    // from behind, and stood up over the ground between.
+    if (h0 < 0 || h1 < 0) {
+      const s = h0 / (h0 - h1), x = x0 + (x1 - x0) * s, z = z0 + (z1 - z0) * s, y = y0 + (y1 - y0) * s;
+      if (h0 < 0) (x0 = x), (z0 = z), (y0 = y), (h0 = 0);
+      else (x1 = x), (z1 = z), (y1 = y), (h1 = 0);
+    }
+    pos.push(x0, y0 / 100, z0, x1, y1 / 100, z1, x1, (y1 - h1) / 100 - 0.02, z1, x0, (y0 - h0) / 100 - 0.02, z0);
+    const high = Math.max(h0, h1) / 100, u0 = x0 * dx + z0 * dz, u1 = x1 * dx + z1 * dz;
     const face = high <= TALL ? KERB : o === KIND.water ? BANK : o === KIND.ballast || k === KIND.ballast ? CUT : FACE, to = high > TALL ? faces : index;
     for (let i = 0; i < 4; i++) nor.push(ox, 0, oz), kinds.push(face);
-    if (high > TALL) ways.push(u0, (a1 - a0) / 100, u0 + l, (b1 - b0) / 100, u0 + l, 0, u0, 0);
+    if (high > TALL) ways.push(u0, h0 / 100, u1, h1 / 100, u1, 0, u0, 0);
     else ways.push(0, 0, 0, 0, 0, 0, 0, 0);
     // (front face outwards: (x1 − x0) × down · out > 0?)
-    const front = (z1 - z0) * ox - (x1 - x0) * oz > 0;
+    const front = dz * ox - dx * oz > 0;
     if (front) to.push(v, v + 1, v + 2, v, v + 2, v + 3);
     else to.push(v, v + 2, v + 1, v, v + 3, v + 2);
   }

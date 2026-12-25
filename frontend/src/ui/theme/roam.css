@@ -38,8 +38,10 @@
 .rl-name { width: min(34rem, 86vw); padding: 1rem 1.2rem 1.1rem; display: grid; gap: 0.6rem; --edge: var(--line-hot); animation: var(--kf-rise) var(--t-enter) var(--e-out) both; }
 .rl-name label { font-weight: 700; font-size: var(--fs-m); }
 .rl-name label small { display: block; margin-top: 0.15rem; font-weight: 400; font-size: var(--fs-s); color: var(--muted); }
-/* (a low window: the form needs the place of the town's figures) */
-@media (max-height: 650px) { .roam-load:has(.rl-name) > :is(.rl-facts, .rl-now) { display: none; } }
+.rl-long { margin: 0; width: min(34rem, 86vw); padding-left: 0.9rem; border-left: 2px solid var(--amber); font-size: var(--fs-s); line-height: 1.8; color: var(--text-2); animation: var(--kf-rise) var(--t-enter) var(--e-out) both; }
+.rl-long b { display: block; color: var(--amber); }
+/* (a low window: the form, or that it takes long, needs the place of the town's figures) */
+@media (max-height: 650px) { .roam-load:has(.rl-name, .rl-long) > :is(.rl-facts, .rl-now) { display: none; } }
 .map-credit { margin: 0; font-size: max(9px, 0.66rem); line-height: 1.5; color: rgb(var(--c-steel) / 0.9); }
 .roam-load > .map-credit { position: absolute; right: var(--gutter); bottom: 1rem; }
 
@@ -278,6 +280,11 @@
 .touch .rm-battle.show { display: block; }
 .touch .rm-battle .hud-clock { position: absolute; left: calc(9.8rem + 0.7rem); top: calc(-9.8rem - 14px + 34px); }
 .rm-back { position: absolute; z-index: 12; left: max(10px, env(safe-area-inset-left)); bottom: max(4px, env(safe-area-inset-bottom)); min-width: 88px; }
+/* a window no wider than high (half a screen): the map and the instruments do not fit side by side, so it stands over them */
+@media (max-aspect-ratio: 1/1) {
+  .app:not(.touch) .rm-bl { bottom: calc(2.4vh + 17.4rem); }
+  .app:not(.touch) .rm-near { bottom: calc(2.4vh + 34rem); }
+}
 @media (max-height: 500px) {
   .rm-side { gap: 2px; }
   .rm-street { font-size: 18px; }
@@ -330,7 +337,10 @@
   .roam-load > .rl-facts { top: calc(7vh + 108px); gap: 18px; }
   .rl-facts dd { font-size: 20px; }
   .roam-load > .rl-now { top: calc(7vh + 156px); }
+  /* (beside the shell's buttons, as on every menu screen of a phone) */
+  .roam-load { --nav: calc(max(10px, env(safe-area-inset-left)) + 98px); padding-left: var(--nav); }
   .rl-name { padding: 8px 12px; gap: 5px; width: 400px; }
+  .rl-long { width: 400px; line-height: 1.5; }
   .roam-load .boot-console { width: 400px; }
-  .roam-load > .map-credit { bottom: 4px; max-width: min(46vw, 100vw - 400px - 3 * var(--gutter)); text-align: right; }
+  .roam-load > .map-credit { bottom: 4px; max-width: min(46vw, 100vw - 400px - var(--nav) - 2 * var(--gutter)); text-align: right; }
 }

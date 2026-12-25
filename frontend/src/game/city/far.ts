@@ -5,7 +5,7 @@ import {
   vec2, vec3, vec4,
 } from 'three/tsl';
 import { FACADE } from './facade';
-import { FORMAT, PER, Reader, TILE } from './format';
+import { FORMAT, OTHER_FORMAT, PER, Reader, TILE } from './format';
 import { wetness } from '../render/weather';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -30,7 +30,7 @@ export const BOX = 8;
 
 export function decodeFar(b: Uint8Array): FarField {
   const r = new Reader(b);
-  if (r.u8() !== FORMAT) throw new Error('the city\'s data is of another version');
+  if (r.u8() !== FORMAT) throw new Error(OTHER_FORMAT);
   const x0 = r.s(), z0 = r.s(), step = r.u(), nx = r.u(), nz = r.u(), n = nx * nz;
   const y = new Float32Array(n), green = new Float32Array(n), water = new Float32Array(n), street = new Float32Array(n);
   for (let k = 0, v = 0; k < n; k++) y[k] = (v += r.s()) / 10;

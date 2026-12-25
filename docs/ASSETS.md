@@ -386,6 +386,34 @@ outside)
 Each file knows the stamp of the models it was made from; a vitest fails when a model changed without it.
 The town's sound is synthesised while it plays (`src/game/audio/city.ts`): no recording, no file.
 
+**The loose things of the streets** (`frontend/public/models/things/`; behind the release switch `citythings` until the
+owner has seen `docs/visuals/city/things-sheet.jpg` and `things-streets.jpg`; all own work, invented names, no brands)
+
+| File | What | Made by |
+|---|---|---|
+| `things.glb` | 21 kinds (bicycles, boards, banners, plants, crates, refuse, cones, poles, umbrella stands …), three levels of detail each, 0.78 MB | own Blender models: `tools/blender/things/`, built by `tools/blender-models.cjs things` |
+| `things.webp`, `things-n.webp` | the one picture all of them share: colour (2048²); slopes, roughness and metal (1024²) | `tools/city/things-atlas.cjs` (drawn in a browser's canvas; the lit stands show the signs of `signs.webp`) |
+
+Their knocks are worked out by the game (`src/game/city/things/knocks.ts`): no recording, no file. How such streets look
+was seen on Wikimedia Commons (186 photographs, looked at only; nothing of them is in the repository or in a picture):
+
+| Category there | Looked at | Licences of those |
+|---|---|---|
+| Shinjuku Golden Gai | 26 | CC BY 2.0 |
+| Bicycles in Tokyo | 26 | CC BY 2.0 / 3.0 / 4.0, CC BY-SA 3.0 |
+| Alleys in Tokyo | 26 | CC BY 2.0 / 3.0, CC BY-SA 2.0 / 3.0 / 4.0, CC0 |
+| Beer crates in Japan | 12 | CC BY 2.0, CC BY-SA 2.0 / 3.0 / 4.0, public domain |
+| Potted plants in Japan | 12 | CC BY 3.0, CC BY-SA 2.0 / 3.0 / 4.0, CC0 |
+| Traffic cones in Japan | 12 | CC BY 2.0 / 4.0, CC BY-SA 2.0 / 4.0, CC0 |
+| Umbrella stands in Japan | 12 | CC BY 2.0 / 3.0 / 4.0, CC BY-SA 2.0 / 4.0, CC0 |
+| Delineators in Japan | 12 | CC BY-SA 3.0 / 4.0 |
+| Kagurazaka | 12 | CC BY 2.0 / 4.0, CC BY-SA 2.0 / 4.0, CC0, public domain |
+| Ōkubo, Tokyo | 12 | CC BY 2.0, CC BY-SA 3.0 / 4.0, public domain |
+| Night in Shinjuku | 12 | CC BY 2.0 / 4.0, CC BY-SA 2.0 / 4.0, public domain |
+| Signs in Shinjuku | 12 | CC BY-SA 2.0 / 4.0, CC0, public domain |
+
+Sizes and weights come from standards and dealers' tables, named kind by kind in the header of `things/kinds.ts`.
+
 The fonts these pictures were drawn with, all SIL OFL 1.1, from npm `@fontsource/*`, used for drawing only (no font
 file of these is shipped beyond the two the interface has anyway): Zen Kaku Gothic New, Shippori Mincho, Dela Gothic
 One, Reggae One, Potta One, Yusei Magic, Kaisei Decol, Yuji Syuku, Mochiy Pop One, Zen Antique, M PLUS Rounded 1c,

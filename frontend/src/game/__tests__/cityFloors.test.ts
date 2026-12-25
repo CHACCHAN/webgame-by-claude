@@ -9,7 +9,7 @@ import type { CityStream, Near } from '../city/CityStream';
 import { RAISE, buildNear, latticeAt, type NearTile } from '../city/build';
 import { FloorRelief, floorAt, isDeck } from '../city/floors';
 import { FLOOR, KIND, NONE, PER, POINTS, SHEET, SIDE_POINTS, TILE, decodeSheet, emptyTile, type Border, type CityIndex, type Floor, type Sheet } from '../city/format';
-import { tileOf, triangulate } from '../city/ground';
+import { groundMesh, tileOf, triangulate } from '../city/ground';
 import { SHINJUKU } from '../city/shinjuku';
 import { Track } from '../track/Track';
 import { RAPIER, initRapier } from '../vehicle/PhysicsWorld';
@@ -87,6 +87,26 @@ describe('the ground beside a street that lies higher', () => {
     let worst = 0;
     for (let z = 2; z < 126; z += 0.3) for (const d of [0.4, 0.8, 1.2, 1.6, 2, 2.5, 3, 4]) worst = Math.max(worst, Math.abs(p.surface(line(z) - d, z, 12)! - 10), Math.abs(p.surface(line(z) + 2 + d, z, 17)! - 15));
     expect(worst).toBeLessThan(0.02);
+  });
+
+  it('shows each side its own part of a step that turns over on the way, and nothing that stands over the ground', () => {
+    // flat land, a road that climbs 3 m beside a yard that falls by as much: they meet in the middle of the tile
+    const y = new Int16Array(POINTS * POINTS).fill(1000), t = emptyTile(KIND.tarred);
+    t.borders.push({ left: KIND.road, right: KIND.tarred, closed: false, pts: [5000, 0, 5000, 12800], y: [1000, 1300, 1300, 1000] });
+    const { tile, h } = tileOf({ i: 0, j: 0, y, tiles: [t] }, 0), { position: p, normal: n, index } = groundMesh(triangulate(tile!, h), h);
+    let area = 0;
+    for (let k = 0; k < index.length; k += 3) {
+      const [a, b, c] = [3 * index[k], 3 * index[k + 1], 3 * index[k + 2]];
+      if (n[a + 1]) continue;
+      // (drawn from the side its normal looks to, and nowhere higher than the higher ground there)
+      const uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2], x = uy * vz - uz * vy;
+      expect(x * n[a]).toBeGreaterThanOrEqual(0);
+      const mid = (p[a + 2] + p[b + 2] + p[c + 2]) / 3, high = (p[a + 1] + p[b + 1] + p[c + 1]) / 3;
+      expect(high).toBeLessThan(10 + 3 * Math.max(mid / 128, 1 - mid / 128) + 0.001);
+      area += Math.abs(x) / 2;
+    }
+    expect(area).toBeGreaterThan(191);
+    expect(area).toBeLessThan(196);
   });
 });
 

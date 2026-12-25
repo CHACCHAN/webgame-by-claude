@@ -1,4 +1,4 @@
-import { GROUP_CAR, GROUP_GROUND, GROUP_WALL, PhysicsWorld, RAPIER, groups, type GroundHit } from '../vehicle/PhysicsWorld';
+import { GROUP_CAR, GROUP_GROUND, GROUP_THING, GROUP_WALL, PhysicsWorld, RAPIER, groups, type GroundHit } from '../vehicle/PhysicsWorld';
 import type { Track } from '../track/Track';
 import { QUARTERS, RASTER, STEPS } from './build';
 import type { CityStream, Near } from './CityStream';
@@ -26,8 +26,10 @@ const key = (x: number, z: number) => (Math.floor(x / TILE) + 4096) * 8192 + Mat
 const SAME = 0.4;
 /** a deck no more than this under the ground at a place is the surface there: they meet (m) */
 const LAPPED = 0.45;
-/** colliders stand within this of a vehicle (m), and go beyond that */
-const STAND = 70, GO = 150;
+const GROUND = groups(GROUP_GROUND, GROUP_CAR | GROUP_THING), WALL = groups(GROUP_WALL, GROUP_CAR | GROUP_THING);
+/** the walls of the houses stand within this of a vehicle (m), and go beyond that */
+export const STAND = 70;
+const GO = 150;
 
 export class CityPhysics extends PhysicsWorld {
   override readonly wheelsOnly = true;
@@ -67,7 +69,7 @@ export class CityPhysics extends PhysicsWorld {
     const { data, x, z } = g.t, ground = data.ground;
     const put = (d: RAPIER.ColliderDesc) => g.bodies.push(this.world.createCollider(d.setTranslation(x, 0, z)));
     const n = data.solid, v = ground.attributes.position.array as Float32Array;
-    put(RAPIER.ColliderDesc.trimesh(v.slice(0, data.points * 3), Uint32Array.from(ground.index.subarray(0, n))).setCollisionGroups(groups(GROUP_GROUND, GROUP_CAR)).setFriction(0.9));
+    put(RAPIER.ColliderDesc.trimesh(v.slice(0, data.points * 3), Uint32Array.from(ground.index.subarray(0, n))).setCollisionGroups(GROUND).setFriction(0.9));
     const s = data.stops, walls = s.length / 6;
     if (walls) {
       const p = new Float32Array(walls * 12), q = new Uint32Array(walls * 6);
@@ -76,12 +78,12 @@ export class CityPhysics extends PhysicsWorld {
         p.set([s[o], s[o + 4], s[o + 1], s[o + 2], s[o + 4], s[o + 3], s[o + 2], s[o + 5], s[o + 3], s[o], s[o + 5], s[o + 1]], 12 * i);
         q.set([4 * i, 4 * i + 1, 4 * i + 2, 4 * i, 4 * i + 2, 4 * i + 3], 6 * i);
       }
-      put(RAPIER.ColliderDesc.trimesh(p, q).setCollisionGroups(groups(GROUP_WALL, GROUP_CAR)).setFriction(0.05).setRestitution(0.15));
+      put(RAPIER.ColliderDesc.trimesh(p, q).setCollisionGroups(WALL).setFriction(0.05).setRestitution(0.15));
     }
     const { posts, feet } = data;
     for (let i = 0; i < posts.length; i += 4) {
       const h = posts[i + 3] / 2, y = feet[i / 4];
-      g.bodies.push(this.world.createCollider(RAPIER.ColliderDesc.cylinder(h, posts[i + 2]).setTranslation(x + posts[i], y + h, z + posts[i + 1]).setCollisionGroups(groups(GROUP_WALL, GROUP_CAR)).setFriction(0.2).setRestitution(0.1)));
+      g.bodies.push(this.world.createCollider(RAPIER.ColliderDesc.cylinder(h, posts[i + 2]).setTranslation(x + posts[i], y + h, z + posts[i + 1]).setCollisionGroups(WALL).setFriction(0.2).setRestitution(0.1)));
     }
   }
 

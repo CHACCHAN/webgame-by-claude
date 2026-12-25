@@ -214,7 +214,10 @@ export class SkidMarks {
       this.used--;
       head = (head + 1) % MAX_SEGMENTS;
     }
-    this.mesh.geometry.setDrawRange(head * 6, this.used * 6);
+    // With none left the last refilled print is drawn, which shows nothing: an empty range is a draw call all the same,
+    // and Chrome's console remarks on it.
+    if (this.used) this.mesh.geometry.setDrawRange(head * 6, this.used * 6);
+    else this.mesh.geometry.setDrawRange(((head + MAX_SEGMENTS - 1) % MAX_SEGMENTS) * 6, 6);
   }
 
   private head() {
