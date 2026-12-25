@@ -41,7 +41,7 @@ const level: N = live(() => flakes.level), alpha: N = live(() => flakes.alpha), 
 export const flakeShare: N = plainValue(uniform(0) as N).onObjectUpdate(({ material }: { material: THREE.Material | null }) => (material?.userData.flakes as number | undefined) ?? 0);
 
 /** metres of the panel in one pixel, seen square on */
-const pixel = (): N => (positionView as N).z.negate().max(0.05).mul(2).div((cameraProjectionMatrix as N).element(1).y.mul(screenSize.y));
+export const panelPixel = (): N => (positionView as N).z.negate().max(0.05).mul(2).div((cameraProjectionMatrix as N).element(1).y.mul(screenSize.y));
 
 /**
  * How far the flakes show singly: whole near by, less and less as more of them share a cell or the panel turns away
@@ -80,7 +80,7 @@ export function paintNodes() {
   };
   const normal = Fn(() => {
     const n: N = (materialNormal as N).toVar(), out: N = vec3(n).toVar();
-    const px: N = pixel().toVar(), s: N = share(px).toVar();
+    const px: N = panelPixel().toVar(), s: N = share(px).toVar();
     If(s.greaterThan(0.04), () => {
       const p: N = positionLocal.mul(modelScale).toVar(), side: N = abs(normalLocal).toVar();
       const onX = side.x.greaterThan(max(side.y, side.z)), onY = side.y.greaterThan(side.z);
@@ -103,7 +103,7 @@ export function paintNodes() {
   })();
   const roughness = Fn(() => {
     const a: N = materialRoughness.mul(materialRoughness);
-    return sqrt(sqrt(a.mul(a).sub(spread(share(pixel())))));
+    return sqrt(sqrt(a.mul(a).sub(spread(share(panelPixel())))));
   })();
   return (nodes = { normal, roughness });
 }

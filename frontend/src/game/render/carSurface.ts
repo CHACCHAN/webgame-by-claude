@@ -9,7 +9,7 @@ import { LAMP_GLINT, lampPool } from './lampFieldNode';
 import { wetness } from './weather';
 import { reflectLandscape } from './landscape';
 import { coatLobe } from './coatLobe';
-import { rainOnCoat } from './rainBeads';
+import { drops, rainOnCoat } from './rainBeads';
 import { skyRadiance } from './sky';
 import { plainValue } from './ownRefresh';
 import { flakeShare, paintNodes } from './paintFlakes';
@@ -326,11 +326,16 @@ class SurroundingsNode extends TempNode {
         const P: N = (positionWorld as N).toVar();
         image = vec3(0).toVar();
         const streaks: N = coat ? this.lampStreaks(level).toVar() : null, sharp: N = probeMirror(dir, level).toVar();
+        const beads: N = drops().toVar();
         If(share.lessThan(1), () => {
           image.assign(workedOut(dir));
         });
         If(share.greaterThan(0), () => {
           image.assign(mix(image, probeLight(P, dir, this.reach(P, dir), sharp, true), share));
+          // (a drop is a small round mirror: nearly all that is round the car, on every one; steep at its rim, so it sends back more than the coat)
+          If(beads.w.greaterThan(0), () => {
+            image.assign(mix(image, probeLight(P, normalize(dir.add(beads.xyz)), float(30), float(6.5), true).mul(DROP), beads.w));
+          });
         });
         return coat ? image.add(streaks).add(this.hung(P, dir, level)) : image;
       }
@@ -468,12 +473,15 @@ function surroundings(): SurroundingsNode | null {
   return around.node;
 }
 
+/** how much more of the surroundings a drop sends back than the coat it lies on, seen from the same side (its flanks stand at every angle) */
+const DROP = 2;
+
 /** Gives a physical node material the car's mirror images instead of the game's environment map. */
 function mirroring<T extends MeshPhysicalNodeMaterial>(mat: T): T {
   const node = surroundings();
   if (node) {
     mat.envNode = node as never;
-    rainOnCoat(mat);
+    rainOnCoat(mat, probing());
     // (the lights: no point highlight in this material's coat, `coatGlint.ts`; the lamps are in its mirror image)
     mat.userData.lampImage = true;
   }
