@@ -3,6 +3,7 @@ import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { buildNear, type NearTile } from '../city/build';
 import { KIND, PER, SHEET, TILE, decodeSheet } from '../city/format';
+import { groundUnit } from '../city/homes';
 import { Wires } from '../city/mesh';
 import { Plane } from '../city/shops';
 import { drops } from '../city/relief/drops';
@@ -33,6 +34,32 @@ describe("the houses' parts", () => {
     }
     // (twelve bits of a pick are a piece's number)
     expect(shapes.pieces).toBeLessThan(4096);
+  });
+
+  it('shows the outside of everything: the triangles go round as their normals say', () => {
+    const { table, runs } = shapes, at = (o: number) => [(table[o] & 65535) - 32768, (table[o] >>> 16) - 32768, (table[o + 1] & 65535) - 32768];
+    const normal = (v: number) => {
+      const x = (v & 65535) / 32767.5 - 1, y = (v >>> 16) / 32767.5 - 1, z = 1 - Math.abs(x) - Math.abs(y), k = Math.max(-z, 0);
+      return [x - (x >= 0 ? k : -k), y - (y >= 0 ? k : -k), z];
+    };
+    for (const [i, name] of PARTS.entries()) {
+      let wrong = 0;
+      for (const [first, n] of [0, 2, 4].map((k) => runs[i].slice(k, k + 2))) for (let q = first * PIECE; q < (first + n) * PIECE; q++) {
+        const o = q * 3 * CORNER, [a, b, c] = [0, 1, 2].map((k) => at(o + k * CORNER)), m = [0, 1, 2].map((k) => normal(table[o + k * CORNER + 2])), e = b.map((v, k) => v - a[k]), g = c.map((v, k) => v - a[k]);
+        const face = [e[1] * g[2] - e[2] * g[1], e[2] * g[0] - e[0] * g[2], e[0] * g[1] - e[1] * g[0]];
+        if (face.reduce((s, v, k) => s + v * (m[0][k] + m[1][k] + m[2][k]), 0) < 0) wrong++;
+      }
+      expect(wrong, name).toBe(0);
+    }
+  });
+
+  it("leads a unit's pipes up beside the windows, never across one", () => {
+    const f = new Plane(10, 0, 0, 0, 0, 10), pane = (row: number, u0: number, u1: number, foot = 0.9) => ({ col: 0, row, u0, u1, y0: row * 3 + foot, y1: row * 3 + 2.1 }), up = pane(1, 4, 5.6);
+    expect(groundUnit([up], up, f)).toEqual({ pipe: 5.77, at: 5.77 - 0.42 });
+    // a window under it that reaches further to the right: on its left side then; a glass door there: the unit stands clear of it
+    expect(groundUnit([pane(0, 5, 7), up], up, f)?.pipe).toBeCloseTo(3.83);
+    expect(groundUnit([pane(0, 3.95, 5.6, 0.1), up], up, f)?.at).toBeCloseTo(5.77 + 0.42);
+    expect(groundUnit([pane(0, 3, 7), up], up, f)).toBeNull();
   });
 
   it('writes down where a part stands as it was told', () => {

@@ -391,9 +391,9 @@ class Part:
         ch, new = self._chart(2 * math.pi * max(R) * part, L, dense, bool(flags & CUT), share)
         for i in range(len(P) - 1):
             for k in range(n):
-                self._face([rings[i][k + 1], rings[i][k], rings[i + 1][k], rings[i + 1][k + 1]],
-                           [((k + 1) / n, long[i] / L), (k / n, long[i] / L), (k / n, long[i + 1] / L), ((k + 1) / n, long[i + 1] / L)], ch, new,
-                           [nor[i][k + 1], nor[i][k], nor[i + 1][k], nor[i + 1][k + 1]], flags, lod)
+                self._face([rings[i][k], rings[i][k + 1], rings[i + 1][k + 1], rings[i + 1][k]],
+                           [(k / n, long[i] / L), ((k + 1) / n, long[i] / L), ((k + 1) / n, long[i + 1] / L), (k / n, long[i + 1] / L)], ch, new,
+                           [nor[i][k], nor[i][k + 1], nor[i + 1][k + 1], nor[i + 1][k]], flags, lod)
         for end in caps:
             ring, t = (rings[0], unit(P[0] - P[1])) if end == 'a' else (rings[-1], unit(P[-1] - P[-2]))
             self.lfan(ring[:n] if part >= 1 else ring, t, dense, lod, flags, None if share is None else (share, end))
@@ -699,7 +699,9 @@ def write(parts, path, stamp=''):
                     continue
                 uv, k = uv_of(f), len(f.p)
                 for i in range(1, k - 1):
-                    for j in (0, i, i + 1):
+                    # (the way round that its normals say: a tube wound the other way shows the inside of its far half, black)
+                    round_ = np.cross(f.p[i] - f.p[0], f.p[i + 1] - f.p[0]) @ (f.n[0] + f.n[i] + f.n[i + 1]) >= 0
+                    for j in (0, i, i + 1) if round_ else (0, i + 1, i):
                         q = f.p[j]
                         lo, hi = np.minimum(lo, q), np.maximum(hi, q)
                         x, y, z = (max(0, min(65535, round(c * UNIT) + 32768)) for c in q)

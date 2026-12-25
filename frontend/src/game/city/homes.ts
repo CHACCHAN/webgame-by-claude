@@ -237,10 +237,11 @@ export function dress(out: HomeOut, b: Building, l: Look, sides: Side[], plan: P
     const list = windows(l, f, face, (face.has & HAS.home) !== 0 ? 0 : 1, H), hung = l.front === FRONT.small || l.front === FRONT.mixed;
     if (i === balcony) balconyOf(out, l, f, face, d);
     for (const q of list) {
+      let boxed = false;
       if (plan) {
         const wide = q.u1 - q.u0, under = i === balcony && q.row === 1;
         if (cases) f.box(low, q.u0 - 0.06, q.u1 + 0.06, q.y1 + 0.01, q.y1 + 0.22, 0, 0.15, frame);
-        else if (old && q.u1 + 0.45 < (q.col + 1) * (f.L / face.bays) + 0.05 && d.chance(0.7)) f.box(low, q.u1 + 0.02, q.u1 + 0.42, q.y0 - 0.04, q.y1 + 0.04, 0, 0.11, paint('#6d5947', STUFF.wood));
+        else if (old && q.u1 + 0.45 < (q.col + 1) * (f.L / face.bays) + 0.05 && d.chance(0.7)) boxed = true, f.box(low, q.u1 + 0.02, q.u1 + 0.42, q.y0 - 0.04, q.y1 + 0.04, 0, 0.11, paint('#6d5947', STUFF.wood));
         if (hoods && !under) f.box(low, q.u0 - 0.14, q.u1 + 0.14, q.y1 + 0.24, q.y1 + 0.28, 0, 0.36, frame, 63);
         f.box(low, q.u0 - 0.05, q.u1 + 0.05, q.y0 - 0.045, q.y0, 0, 0.06, frame, 27);
         if (gratings && q.row === 0 && wide < 2.4 && d.chance(0.6)) {
@@ -259,11 +260,13 @@ export function dress(out: HomeOut, b: Building, l: Look, sides: Side[], plan: P
         condenser(low, f, u, y, 0.08), f.box(low, u - 0.4, u + 0.4, y - 0.03, y, 0, 0.36, GREY, 63), f.box(low, u + 0.41, u + 0.47, y + 0.2, q.y0 + 0.35, 0, 0.06, IVORY);
         continue;
       }
-      const u = q.u1 + 0.17, y = floor(u, 0.3);
-      if (!free(u - 0.75, u + 0.1) || q.y1 - y < 2) continue;
-      busy.push([u - 0.85, u + 0.12]);
+      const stand = groundUnit(list, q, f, boxed ? 0.52 : 0.17);
+      if (!stand) continue;
+      const { pipe: u, at } = stand, y = floor(at, 0.3);
+      if (!free(Math.min(u, at) - 0.33, Math.max(u, at) + 0.33) || q.y1 - y < 2) continue;
+      busy.push([Math.min(u - 0.12, at - 0.43), Math.max(u + 0.12, at + 0.43)]);
       f.box(low, u - 0.036, u + 0.036, y + 0.35, q.y1 - 0.12, 0, 0.065, IVORY), f.box(low, u - 0.06, u + 0.06, q.y1 - 0.14, q.y1 - 0.02, 0, 0.09, IVORY);
-      condenser(low, f, u - 0.42, y, 0.1);
+      condenser(low, f, at, y, 0.1);
     }
     if (plan) {
       // the meters by the corner, a hood over a fan's mouth
@@ -407,6 +410,22 @@ function galleryOf(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: 
   }
   out.spots?.keep(f, Math.min(a, e) - 0.9, Math.max(a, e) + 0.9, o1 + 0.1, o0 - 0.1);
   out.stops.push(f.x(Math.max(a, e), o1), f.z(Math.max(a, e), o1), f.x(Math.min(a, e), o1), f.z(Math.min(a, e), o1), f.zero + g - 0.2, f.zero + g + 2.2);
+}
+
+/**
+ * A room's unit that stands on the ground beside or under its window `q`: where its pipes go up the wall (m along it) and
+ * where it stands itself; past the windows of the storeys under it, never across one, and not before a pane that reaches
+ * down to it. `out`: how far beside the window's right side the pipes may begin (the case of night shutters). Null: nowhere.
+ */
+export function groundUnit(list: readonly Window[], q: Window, f: Plane, out = 0.17): { pipe: number; at: number } | null {
+  for (const [pipe, ways] of [[q.u1 + out, [-1, 1]], [q.u0 - 0.17, [1, -1]]] as const) {
+    if (pipe < 0.12 || pipe > f.L - 0.12 || list.some((p) => p.row <= q.row && p !== q && p.u0 < pipe + 0.09 && p.u1 > pipe - 0.09)) continue;
+    for (const s of ways) {
+      const at = pipe + s * 0.42;
+      if (at > 0.47 && at < f.L - 0.47 && !list.some((p) => p.row === 0 && p.y0 < 0.72 && p.u0 < at + 0.42 && p.u1 > at - 0.42)) return { pipe, at };
+    }
+  }
+  return null;
 }
 
 /** where along a side a shop's big units may stand on the ground (m): kept free of loose things at every quality, though only `relieve` stands them there */
