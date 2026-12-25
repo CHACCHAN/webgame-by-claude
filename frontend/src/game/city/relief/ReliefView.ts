@@ -336,7 +336,9 @@ function solid(at: N, [colour, surface]: THREE.Texture[]) {
   const seen: N = own.mul(mix(vec3(1), vec3(0.5, 0.45, 0.38), old)).mul(float(1).sub(wet.mul(0.22).mul(float(1).sub(metal))));
   mat.colorNode = vec4(seen, 1) as never;
   // (a card's bars and scrolls are thinner than a pixel from some way off: with a gloss of their own they would only glitter)
-  mat.roughnessNode = max(saturate(s.z.mul(float(1).sub(wet.mul(0.35))).add(old.mul(0.15))), mix(float(0.12), float(0.62), cut)) as never;
+  // (paint out of doors is matter than out of the tin: at its new gloss a white case along the low sun was a bar of glare)
+  const gloss: N = mix(s.z, float(1), float(1).sub(metal).mul(float(1).sub(kindV.y)).mul(0.22));
+  mat.roughnessNode = max(saturate(gloss.mul(float(1).sub(wet.mul(0.35))).add(old.mul(0.15))), mix(float(0.12), float(0.62), cut)) as never;
   mat.metalnessNode = metal.mul(0.9) as never;
   // (under a balcony's board or a gallery's ceiling there is less of the sky: the writer of the record worked it out)
   mat.aoNode = citySky().mul(open).mul(kindV.z) as never;
