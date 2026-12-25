@@ -140,5 +140,9 @@ describe('what is heard of the town', () => {
     expect(s[bells + 4]).toBe(1);
     sound.update(audio, 151, 0.04, eye, camera, town([]), null, NIGHT, rails(false, 0.9));
     expect(s[bells]).toBe(0);
+    // more of them than voices: the nearest; and one with nothing but lanes over it has no bell
+    const many = { ...rails(true, 1), list: [{ x: 40, z: 190, deep: 5 }, { x: 150, z: 40, deep: 5 }, { x: 40, z: 30, deep: 5, still: true }, { x: 40, z: 60, deep: 5 }] } as unknown as LevelCrossings;
+    sound.update(audio, 152, 0.04, eye, camera, town([]), null, NIGHT, many);
+    expect([s[bells], s[bells + PER.bell]]).toEqual([4, 2]);
   });
 });

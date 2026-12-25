@@ -1,15 +1,20 @@
 // The level crossings of a made-up town with a railway across it: shut by the clock, in time for every train, and nobody is
 // on the rails when one comes.
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import type { Track } from '../format';
+import { PER, PROP, SHEET, TILE, decodeRoads, decodeSheet, type CityIndex, type Track } from '../format';
 import { CLEAR, ENTRY, EXIT, FALL, LevelCrossings, SIDE, WARN, cut, levelCrossings } from './crossings';
 import { FLEET, TOWN, fleetOf } from './fleet';
-import { CrossingGates } from './CrossingGates';
+import { BESIDE, CrossingGates } from './CrossingGates';
 import { weave } from './paths';
-import { CAR, railways, spot, trains, type Line } from './rails';
+import { CAR, JR, LOCAL, railways, spot, trains, type Line } from './rails';
+import { Schedule } from './schedule';
 import { testTown } from './testTown';
 import { EPOCH, Timetable } from './timetable';
-import type { Player } from './Traffic';
+import { Marks } from './tracks';
+import { MODE, Traffic, type Build, type Ground, type Player } from './Traffic';
 
 const roads = testTown();
 /** two tracks from the west to the east, across all seven streets that lead north and south */
@@ -147,6 +152,48 @@ describe.each([['today\'s cars', FLEET], ['the town\'s own', TOWN]] as const)('t
   }, 60000);
 });
 
+describe('a player who stands behind a level crossing', () => {
+  const town = cut(roads, list), web = weave(town, { crossings: list }), fleet = fleetOf(FLEET);
+  const builds: Build[] = FLEET.map((k) => ({ nose: k.length / 2, front: k.length / 2 - 0.85, rear: 0.95 - k.length / 2, track: k.width / 2 - 0.12, radius: 0.32, height: 1.4 }));
+  const flat: Ground = { surface: () => 0, heightAt: () => 0, kindAt: () => 0 };
+  const from = E * EPOCH + 150, N = 330;
+
+  // (a street of two lanes and the one of four)
+  it.each([[1, [1.8]], [3, [1.9, 5.4]]] as const)('makes nobody wait on the rails, nor lose his way: crossing %i', (k, lanes) => {
+    const c = list[k], on = busy(from, N + 1)[k], T = new Traffic(flat, FLEET, builds, town.controllers, null), S = new Schedule(web, town, fleet, 7, new Marks(), () => true, new LevelCrossings(list));
+    T.crossings = new LevelCrossings(list);
+    // (one drives on the left: +z has x to its left)
+    const me: Player[] = lanes.map((o) => ({ x: c.x + o, z: c.z + c.deep + 10, heading: 0, speed: 0, halfLength: 2.2, halfWidth: 0.9 })), eye = new Vector3(c.x, 2, c.z);
+    let hit = 0, stood = 0, waited = 0, long = 0, astray = 0, asked = -1;
+    for (let t = from; t < from + N; t += 0.05) {
+      if (t - asked > 0.25) {
+        asked = t;
+        for (const s of S.advance(t, c.x, c.z, 1e9, { keep: T.old })) T.feed(s);
+      }
+      T.update(t, 0.05, eye, me);
+      for (const q of T.shown) {
+        if (q.line.length > 64 * 8) long++;
+        // a car held up is somewhere on its line still, which lies on the streets
+        if (q.mode === MODE.late) {
+          let near = 1e9;
+          for (let i = 0; i < Math.min(q.n, q.line.length / 8); i++) near = Math.min(near, Math.hypot(q.line[8 * i + 1] - q.x, q.line[8 * i + 2] - q.z));
+          if (near > 25) astray++;
+        }
+        if (q.v > 0.3 || Math.abs(q.x - c.x) > c.wide) continue;
+        const d = Math.abs(q.z - c.z) - q.kind.length / 2;
+        if (d < SIDE - 0.4) stood++, (hit += on[Math.floor(t - from)]);
+        else if (q.z < c.z && d < c.deep + 25) waited++;
+      }
+    }
+    expect(hit).toBe(0);
+    // (one that was on the rails when he appeared before it may have to stand there for a while)
+    expect(stood * 0.05).toBeLessThan(60);
+    expect(waited * 0.05).toBeGreaterThan(60);
+    expect(long).toBeGreaterThan(0);
+    expect(astray).toBe(0);
+  }, 60000);
+});
+
 describe('the gates', () => {
   /** a post's record as the tiles hand it over: its foot, the way it looks, the arm's length (dm) and its side */
   const post = (x: number, z: number, angle: number, exit: boolean) => [x, 0, z, angle, 2 * 32 + (exit ? 1 : 0)];
@@ -183,5 +230,27 @@ describe('the gates', () => {
     for (let i = 0; i < 30; i++) G.update(t, 0.016, [{ ...me, speed: -5 }]);
     expect(arm()[2]).toBeLessThan(-0.85);
     G.dispose();
+  });
+});
+
+const PACK = new URL('../../../../public/city/shinjuku/', import.meta.url).pathname;
+describe.runIf(existsSync(`${PACK}index.json`))('the crossings of the pack', () => {
+  const index = JSON.parse(readFileSync(`${PACK}index.json`, 'utf8')) as CityIndex, streets = decodeRoads(gunzipSync(readFileSync(`${PACK}roads.bin`)));
+  const all = levelCrossings(streets, railways(index.tracks, index.lines, [...JR, LOCAL])), L = new LevelCrossings(all), posts: { x: number; z: number; exit: boolean }[] = [];
+  for (const f of readdirSync(PACK)) {
+    const m = /^(-?\d+)_(-?\d+)\.bin$/.exec(f);
+    if (m) decodeSheet(gunzipSync(readFileSync(`${PACK}${f}`))).tiles.forEach((t, k) => t?.props.forEach((p) => p.t === PROP.gate && posts.push({ x: +m[1] * SHEET + (k % PER) * TILE + p.x, z: +m[2] * SHEET + Math.floor(k / PER) * TILE + p.z, exit: (p.p & 1) === 1 })));
+  }
+  it('have every post that stands at them, no post is between two, and the others are far from all trains', () => {
+    expect(posts.length).toBeGreaterThan(20);
+    for (const p of posts) {
+      const mine = all.filter((_, i) => new LevelCrossings([all[i]]).at(p.x, p.z, BESIDE) === 0), next = Math.min(...all.map((c) => Math.hypot(c.x - p.x, c.z - p.z)));
+      expect(mine.length, `the post at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}, ${next.toFixed(0)} m from the next crossing`).toBe(next < 60 ? 1 : 0);
+    }
+  });
+  it('ring where a post stands, and not where only lanes lead over the rails', () => {
+    const own = new Set(posts.map((p) => L.at(p.x, p.z, BESIDE)));
+    expect(all.filter((c) => c.still).length).toBeGreaterThan(0);
+    all.forEach((c, i) => c.still && expect(own.has(i), `the lane at ${c.x.toFixed(0)}, ${c.z.toFixed(0)}`).toBe(false));
   });
 });

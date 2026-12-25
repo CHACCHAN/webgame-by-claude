@@ -1,11 +1,11 @@
-# 引き継ぎ書（2026-12-03 全面改訂、12-24 更新）
+# 引き継ぎ書（2026-12-03 全面改訂、12-25 更新）
 
 次のセッションはこのファイル、`AGENTS.md`（構成・コマンド・落とし穴）、`docs/PROGRESS.md` の末尾（作業ログ。新しいものが下）の順に読むこと。
 環境・リリース・運用の手順は `docs/wiki/`（索引は `docs/README.md`）、素材の出典とライセンスは `docs/ASSETS.md`。
 
 11-20 までの作業メモ（RESUME / FABLE_PLAN / PLAN と旧版のこのファイル）は 12-03 に削除した。中身は git の履歴と PROGRESS に残っている。
 
-## 1. 現在の状態（v3.7.0、2026-12-24）
+## 1. 現在の状態（v3.7.0、2026-12-25）
 
 - コース 5（朧峠・霧降湖・天狼スカイライン・アウトバーン・エドワーズ空軍基地）と、フリーモードの街 1（東京都新宿区の全域）。
   乗り物 32（車・EV・バイク・電車・新幹線・リニア・戦闘機・戦車・ゴキブリ。すべて自作 Blender モデル）。
@@ -43,12 +43,22 @@
 
 ## 3. オーナーの確認待ち・決めてほしいこと
 
-- **シートを見て決めてほしいもの**（自作の新しいモデル。コードには入っているが、公開スイッチがオフか、並べて見るための
-  `?nextcars=1` を付けたときだけ出る。「入れて」のひとことで入れる）:
-  - 新宿の街路樹とツツジ 7 種（`docs/visuals/city-trees/`、スイッチ `citytrees`）。
-  - 作り直した車・EV・バイク（`docs/visuals/cars/remodel-<id>.jpg`、`docs/visuals/bikes/remodel-<id>.jpg`。R34 と S15 が最初）。
-  - 街の車（タクシー・軽バンなど。`cityfleet`）、歩行者（`citypeople`）、倒せる小物（自転車・置き看板など。`citythings`）。
-    シートは `docs/visuals/city/`。
+- **シートを見て決めてほしいもの**（自作の新しいモデル。コードには入っているが、ふつうには出ない。「入れて」のひとことで入れる）:
+
+  | 何を | シート | 見る方法 | 入れ方 |
+  |---|---|---|---|
+  | 作り直した車・EV 9 台: AE86（`hayate`）、インプレッサ（`raijin`）、RX-7（`shiden`）、スープラ、R34、S15、サイバートラック、U9、SU7 | `docs/visuals/cars/remodel-<id>.jpg` | `?nextcars=1` | `docs/CAR_REMODEL.md`「オーナーがよしと言ったあと」 |
+  | 作り直したバイク 3 台とライダー: NSR250R、Ninja H2、隼 | `docs/visuals/bikes/remodel-<id>.jpg` | `?nextcars=1` | 同上 |
+  | 新宿の街路樹とツツジ 7 種 | `docs/visuals/city-trees/` | スイッチ `citytrees` | 下 |
+  | 街の車 6 種（タクシー・軽バン・バスなど） | `docs/visuals/city/fleet-*.jpg` | `cityfleet` | 下 |
+  | 倒せる小物（自転車・置き看板・コーンなど） | `docs/visuals/city/things-*.jpg` | `citythings` | 下 |
+  | 歩行者 | `docs/visuals/city/people-*.jpg` | `citypeople` | 下 |
+  | 私鉄線の通勤電車と踏切 | `docs/visuals/city/{train-commuter,crossings}.jpg` | `cityline` | 下 |
+
+  スイッチの入れ方: `frontend/src/game/release.ts` の `asked('…')` を `true` にし、`backend/config/game.php` の `$release` も `true` にする
+  （2 つが違うとテストが落ちる）。ためしに見るだけなら `VITE_CITYTREES=1 VITE_CITYFLEET=1 VITE_CITYTHINGS=1 VITE_CITYPEOPLE=1
+  VITE_CITYLINE=1 npm run build`。歩行者を開ける時は、案内係の知識 `backend/resources/desk/knowledge.md` の「歩行者はいない」も直す
+  （ファイルは上限の 12,288 バイトまであと 2 バイト。`DeskTest` の上限も見る）。5 つは互いに独立で、1 つずつ入れられる。
 - **決めてほしいこと**:
   - 街の中の対戦でも、街の交通（車・信号・電車）をそのまま走らせてよいか（今はそのまま）。
   - フリーモードの曲 4 つ（`docs/ASSET_REQUESTS.md` 第 5 弾）。届くまでは、街の音とカーラジオ、対戦中は `bgm_rival`。
@@ -60,8 +70,8 @@
 - **実機でしか確かめられないもの**: RX 9070 XT での負荷、本物のスマートフォンとゲームパッド、フルスクリーン中に Esc を押しても
   全画面が解除されないこと（Chrome 系）、耳での音（街の音・カーラジオの釣り合い、戦車、`bgm_race_edwards` と
   `bgm_race_autobahn` のループのつなぎ目）、実際の回線での 24 人、実ログインでの発見の保存。
-- 12-24 の作業の枝（`.claude/worktrees/agent-*`）: 車・EV・バイクは `feat/cars` から、街の構造物は `feat/city-data`。
-  `main` に取り込んだ順番と確かめたことは PROGRESS の 12-24 の各節。
+- 12-24〜25 の作業の枝（`.claude/worktrees/agent-*`、`feat/city-data`、`feat/cars` など）のうち、`git branch --no-merged main` に出ないものは
+  取り込み済みで、消してよい。取り込んだ順番と確かめたことは PROGRESS の 12-24・12-25 の各節。
 
 ## 4. 確かめ方（変更の種類ごと）
 

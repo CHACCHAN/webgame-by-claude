@@ -113,6 +113,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   node's number, so what was made anew (a course, the town) got new pipelines each time and none was freed. The matrices of
   instances are numbered within their shader now; a `uniformArray` gets a name (`setName`), and materials with nodes of
   their own are given back with their world (`forgetShaders`). Come and go six times and count (`renderer.info`).
+  On WebGL 2 a node's number stays in the shader's text, so programs of instances are built anew there. `beginQuery`
+  warnings on WebGL 2 belong to `?gputime`.
   `steadyAsyncBuilds` (same file): three.js builds a background compile's shaders in stages with frames in
   between, and a material's textures go through ONE shared reference node per property
   (`MaterialNode._propertyCache`) that every drawn object sets; the build's references are set back to its own
@@ -371,6 +373,9 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   stands or drives asks `CityPhysics.surface(x, z, from)` (the highest surface not over `from`), never the land's height
   alone (`heightAt`: in a cut there is only a floor and no land). A river bed can lie below sea level: 0 is a height, never
   a sign for "nothing here". `PROP.subway` stands at the middle of a stair's mouth, its measures are `STAIRS` in `format.ts`.
+  The network's heights (`Street.y`) come from the finished floors (`settle.ts`); the streets on the sunken plaza of the west exit have them though they
+  are level 0. Compare figures of `tools/city/drive.ts` only between runs of the same version of the tool. The pack's tests fail, not skip, with a pack of
+  another `FORMAT`.
   Whether a lamp can be seen from a place in the town is `CitySight.clear` (`city/sight.ts`: walls and decks) times `trains.shade.clear`: whatever
   lists lamps by distance alone shows those behind the houses (`filmEmitters`' `clear`, from `scenery.imageClear`).
   A tile's culling sphere comes from its real corners (`CityStream.geometryOf`), never from the tile's size. A whole number carried in a
@@ -489,7 +494,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   `crossings.test.ts`. How full a street is: `CROWD` by class; `like(run, table)` lifts class 3 to the next class between 6 and 8 m from kerb to
   kerb; `NIGHT` (`fleet.ts`) = quarters whose through streets are sought after. With `cityfleet` taxis wait there (`parking.ts` `RANK`), and the lanes
   keep 0.6 m further out (`tracks.ts` `ASIDE`). A probe must not set the held clock back by a few seconds: the worker keeps only the last ones, and the
-  cars stay hidden.
+  cars stay hidden. A car held up reckons before the rails where all those ahead will come to stand (`Car.stops`), and keeps every place it has yet to
+  drive over (`extend`, `stopAt` grow). Whoever is put down in the town is never put on the rails (`RoamDrive.free`).
 - Shinjuku's people (`src/game/city/people/`, switch `citypeople`; docs/SHINJUKU.md §3): like the traffic a function of the shared clock and the seed,
   nothing sent. A worker (`ways.ts` where one can walk, `trips.ts` who comes out of which door when, `ease.ts` how they give way) tells half seconds;
   the page follows curves through them (`Walkers.ts`) and bends them itself for vehicles (`aside.ts`: nobody can be hit, no collider) and loose things

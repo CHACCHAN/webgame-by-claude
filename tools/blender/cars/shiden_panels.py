@@ -14,10 +14,10 @@ import surfkit as sk
 from panelkit import CUT, raw
 from skinkit import ARCH, DOOR, GAP, HEM, REST, cut, over, space_line, upright
 
-SH, LO = S.SHELL, S.LOWER
+SH, LO, NO = S.SHELL, S.LOWER, S.NOSE
 
 # the rims of the openings: their walls go on from the roll (an Edge each: `walls` finds its run by it)
-MOUTH_RIM, DUCT_RIM, INSERT_RIM = raw(0.0080), raw(0.0070), raw(0.0030, 0.012, dim=True)
+MOUTH_RIM, DUCT_RIM, INSERT_RIM, LAMP_RIM, RECESS_RIM = raw(0.0080), raw(0.0070), raw(0.0030, 0.012, dim=True), raw(0.0030, 0.012, dim=True), raw(0.0060)
 SEAL = raw(0.0030)                                                          # the band of the tail lamps: a hairline of black round it
 LID = raw(0.0030, 0.0120, dim=True)                                        # round the pop-up lamps
 
@@ -25,6 +25,18 @@ LID = raw(0.0030, 0.0120, dim=True)                                        # rou
 def seen(p, axis, side, far):
     q = np.array(p, float)
     return SH.seen(q[:, 0], q[:, 1], axis, side, far=far)
+
+
+def middle(body, y0, y1, side):
+    """the car's middle on a body seen from ahead or behind, evenly spaced along it"""
+    return sk.resample(upright(body, y0, y1, side, 500), 0.004)
+
+
+def nose_lamp(L):
+    """the closed outline of the lamp in the nose"""
+    q = L['lamp_low']
+    k = K.nearest(q, (0.6000, None, None))
+    return fk.closed(sk.chain((L['lamp_top'], GAP), (q[:k + 1], GAP), (q[k:], GAP), near=0.05))
 
 
 def lines():
@@ -51,7 +63,16 @@ def lines():
     L['lid_in'] = ln(W['LID1'])                                             # front inner corner → rear → outer rear corner
     L['lid_out'] = ln(W['LID2'])                                            # outer rear corner → front → inner front corner
     L['wing_joint'] = ln(W['WJ'])                                           # lamp lid → arch
+    # the lid's inner front corner is a long soft bend between the two traced lines; the joints that come to the lid end on its outline
+    L['lid_out'] = ln(W['LID2'], [(0.4506, 0.6222, 1.7935), (0.4500, 0.6270, 1.7840), (0.4503, 0.6320, 1.7740)], L['lid_in'][:1])
+    L['lid_in'] = ln(W['LID1'], L['lid_out'][:1])
+    L['bonnet_front'] = ln(W['BGF'], [(0.4500, 0.6250, 1.7875)])
+    q = L['lid_out']
+    L['wing_joint'] = ln(q[K.nearest(q, L['wing_joint'][0])][None], W['WJ'])
     L['arch_f'], L['arch_r'] = ln(W['ARF']), ln(W['ARR'])                   # rear foot → front foot; front foot → rear foot
+    # the bumper's joint runs on into the arch: both panels then begin their arch at that one point
+    q = L['arch_f'][L['arch_f'][:, 2] > S.AXLE]
+    L['wing_joint'] = ln(L['wing_joint'][:1], W['WJ'], q[K.nearest(q, (None, W['WJ'][-1][1], None))][None])
     L['hatch_front'] = ln(S.HATCH_FRONT)                                    # middle → corner
     L['hatch'] = ln(W['HTCH'], S.HATCH_REAR)                                # corner → the tail band
     L['glass'] = ln(S.GLASS_TOP, W['RGL'], S.GLASS_LOW)                     # top middle → side → lower middle
@@ -64,9 +85,11 @@ def lines():
     L['nose_low'] = ln(S.NOSE_LOW)                                          # middle → arch
     L['stern_low'] = ln(S.STERN_LOW)                                        # middle → the joint with the rear wing
     L['heel'] = ln(S.HEEL)                                                  # the rear wing's lower end behind the wheel: joint → arch
-    L['mouth'] = K.view_line(sk.rounded(S.MOUTH, S.MOUTH_R, 10), SH, 1)      # lower middle → side → upper middle
+    L['mouth'] = K.view_line(sk.rounded(S.MOUTH, S.MOUTH_R, 10), NO, 1)      # lower middle → side → upper middle
     L['lamp_top'] = ln(W['FLA'])                                            # the lamp in the nose: inner corner → over it → outer corner
     L['lamp_low'] = ln(W['FLB'])                                            # outer corner → under it → inner corner
+    x, y0, y1 = S.RECESS[1][0], S.RECESS[2][1], S.RECESS[1][1]
+    L['recess'] = K.view_line(sk.rounded([(-0.05, y1), (0.0, y1), (x, y1), (S.RECESS[2][0], y0), (0.0, y0), (-0.05, y0)], [0, 0, 0.012, 0.012, 0, 0], 5), SH, -1)      # the plate's recess: upper middle → side → lower middle
     L['duct'] = K.ring(S.DUCT, SH, 'z', 1, r=S.DUCT_R, step=0.003)
     L['insert'] = K.ring(S.INSERT, SH, 'x', 1, r=0.018, step=0.003)
     return L
@@ -84,7 +107,7 @@ STERN_CHART = sk.Globe((0.0, 0.50, -1.40), -1, 0.80)
 def wing(L):
     joint = L['wing_joint']
     lid = L['lid_out'][:K.nearest(L['lid_out'], joint[0]) + 1]
-    loop = sk.chain((L['gap_f'][::-1], DOOR), (L['foot'], REST), (L['bonnet_side'], GAP), (lid, LID), (joint, GAP), (L['arch_f'][::-1], ARCH), (cut(L['sill'], 0.45, None, 2), HEM), (L['wing_foot'][::-1], GAP), near=0.05)
+    loop = sk.chain((L['gap_f'][::-1], DOOR), (L['foot'], REST), (L['bonnet_side'], GAP), (lid, LID), (joint, GAP), (L['arch_f'][:K.nearest(L['arch_f'], joint[-1]) + 1][::-1], ARCH), (cut(L['sill'], 0.45, None, 2), HEM), (L['wing_foot'][::-1], GAP), near=0.05)
     return pk.panel(SH, WING_CHART, loop, [fk.loop_of(L['insert'], INSERT_RIM)])
 
 
@@ -127,15 +150,14 @@ def front_bumper(L):
     m, b = L['mouth'], L['bonnet_front']
     joint = L['wing_joint']
     lid = L['lid_out'][K.nearest(L['lid_out'], joint[0]):]
-    arch = L['arch_f'][K.nearest(L['arch_f'], (None, 0.52, 1.50)):]
-    y0 = float(L['nose_low'][0][1])
-    loop = sk.chain((cut(b, lo=0.0), GAP), (lid[::-1], LID), (joint, GAP), (arch, ARCH), (L['nose_low'][::-1], HEM), (upright(SH, y0, float(m[0][1]), 1, 16), CUT), (m, MOUTH_RIM), (upright(SH, float(m[-1][1]), float(b[0][1]), 1), CUT), near=0.05)
-    return pk.panel(SH, sk.Squeezed(NOSE_CHART, 0.8), loop, [fk.loop_of(L['duct'], DUCT_RIM)], lmin=0.004)
+    arch = L['arch_f'][K.nearest(L['arch_f'], joint[-1]):]
+    loop = sk.chain((cut(b, lo=0.0), GAP), (lid[::-1], LID), (joint, GAP), (arch, ARCH), (L['nose_low'][::-1], HEM), (middle(NO, float(L['nose_low'][0][1]), float(m[0][1]), 1), CUT), (m, MOUTH_RIM), (middle(NO, float(m[-1][1]), float(b[0][1]), 1), CUT), near=0.05)
+    return pk.panel(NO, sk.Squeezed(NOSE_CHART, 0.8), loop, [fk.loop_of(L['duct'], DUCT_RIM), fk.loop_of(nose_lamp(L), LAMP_RIM)], lmin=0.004)
 
 
 def rear_bumper(L):
-    t, low = L['band_low'], L['stern_low']
-    loop = sk.chain((upright(SH, float(t[0][1]), float(low[0][1]), -1), CUT), (low, HEM), (L['tail_joint'][::-1], GAP), (t[::-1], SEAL), near=0.05)
+    t, low, r = L['band_low'], L['stern_low'], L['recess']
+    loop = sk.chain((middle(SH, float(t[0][1]), float(r[0][1]), -1), CUT), (r, RECESS_RIM), (middle(SH, float(r[-1][1]), float(low[0][1]), -1), CUT), (low, HEM), (L['tail_joint'][::-1], GAP), (t[::-1], SEAL), near=0.05)
     return pk.panel(SH, STERN_CHART, loop, lmin=0.004)
 
 

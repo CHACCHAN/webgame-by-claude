@@ -56,7 +56,7 @@ function start(x: number, z: number, ground: (x: number, z: number) => boolean =
       vi.advanceTimersByTime(1000 / 60);
     }
   };
-  return { drive, sim, placed, spots, memory, run, physics };
+  return { drive, sim, placed, spots, memory, run, physics, stage };
 }
 
 describe('back onto the road', () => {
@@ -117,6 +117,23 @@ describe('back onto the road', () => {
     const tight = start(303.7, 402, undefined, undefined, undefined, undefined, row);
     tight.drive.recover();
     expect(row(...tight.placed.at(-1)!)).toBe(false);
+  });
+
+  it('puts nobody back on the rails of a level crossing', () => {
+    // (two tracks across the street: 5.4 m of it on either side of the crossing's middle)
+    const rails = { at: (x: number, z: number, margin = 0) => (Math.abs(x - 300) < 5.4 + margin && Math.abs(z - 400) < 3 + margin ? 0 : -1) };
+    const at = (x: number, crossings: typeof rails | null) => {
+      const t = start(x, 402);
+      Object.assign(t.stage.city, { life: { crossings } });
+      t.drive.recover();
+      return t.placed.at(-1)!;
+    };
+    for (const x of [296, 300, 303]) {
+      expect(rails.at(...at(x, rails), 2.9)).toBe(-1);
+      expect(Math.hypot(at(x, rails)[0] - x, at(x, rails)[1] - 402)).toBeLessThan(20);
+      // (without the line he stays where he was)
+      expect(Math.abs(at(x, null)[0] - x)).toBeLessThan(1);
+    }
   });
 
   it('asks for the houses again where they are not known yet from where the vehicle is', () => {

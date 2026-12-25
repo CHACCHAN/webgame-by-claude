@@ -6,9 +6,11 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { FORMAT, LATTICE, PER, POINTS, SHEET, TOP_STEP, Writer, decodeSheet, emptyTile, encodeSheet, encodeTops, fill, type Building, type CityIndex, type Tile, type Under } from '../../src/game/city/format';
+import { FORMAT, LATTICE, PER, POINTS, SHEET, TOP_STEP, Writer, decodeRoads, decodeSheet, emptyTile, encodeRoads, encodeSheet, encodeTops, fill, type Building, type CityIndex, type Tile, type Under } from '../../src/game/city/format';
+import { storeys } from '../../src/game/city/floors';
 import { AREA, TILE } from './area';
 import type { Rail } from './network';
+import { settle, type Lying } from './settle';
 import type { TileFloors } from './floors';
 import type { TileGround } from './tiles';
 
@@ -115,7 +117,21 @@ log(`${sheets.length} sheets, ${(bytes / 1e6).toFixed(2)} MB (median ${(sizes.so
   }
   log(`roofs: ${(save('tops.bin', encodeTops({ x0: AREA.x0, z0: AREA.z0, cell, nx, nz, a })) / 1e3).toFixed(0)} kB, ${((100 * a.reduce((s, v) => s + (v ? 1 : 0), 0)) / a.length).toFixed(0)} % built over`);
 }
-if (existsSync(file('roads.bin'))) log(`streets: ${(save('roads.bin', readFileSync(file('roads.bin'))) / 1e3).toFixed(0)} kB`);
+if (existsSync(file('roads.bin'))) {
+  // (a street over or under the ground is as high as the floor it lies on)
+  const made = new Map<number, Lying[]>(), floorsOf = (i: number, j: number) => {
+    const k = j * TX + i, t = tiles.get(k);
+    return made.get(k) ?? made.set(k, t ? storeys(t, [AREA.x0 + i * TILE, AREA.z0 + j * TILE], 0, { fine: 1.2, coarse: 7 }) : []).get(k)!;
+  };
+  const net = decodeRoads(readFileSync(file('roads.bin'))), off: number[] = [];
+  for (const s of net.streets) if (s.y.length > 1) {
+    const y = settle(s, floorsOf);
+    y.forEach((h, k) => off.push(Math.abs(h - s.y[k])));
+    s.y = y;
+  }
+  off.sort((a, b) => a - b);
+  log(`streets: ${(save('roads.bin', encodeRoads(net)) / 1e3).toFixed(0)} kB; the heights over and under the ground settled by ${off[Math.floor(off.length * 0.95)]} cm at 95 %, ${off.at(-1)} cm at most (${off.length})`);
+}
 
 // ---- the index
 const profiles = json<{ rails: (Rail & { y: number[] })[] }>('profiles.json');

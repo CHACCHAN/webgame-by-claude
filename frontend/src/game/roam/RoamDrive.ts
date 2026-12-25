@@ -325,10 +325,15 @@ export class RoamDrive {
     }
     return fits ?? first;
   }
-  /** no wall and no post is where the vehicle's body would be (nor known to be: their colliders stand round it only) */
+  /** no wall and no post is where the vehicle's body would be (nor known to be: their colliders stand round it only), and no rails: the next train comes before he has driven off */
   private free(at: Spot) {
     const { physics } = this.stage.city, { sim } = this.stage.car(), y = this.ground(at);
+    if (this.onRails(at.x, at.z, 3) && (y === null || y < (physics.heightAt(at.x, at.z) ?? y) + 2)) return false;
     return y === null || standsFree(physics.world, sim.collider.shape, { x: at.x, y: y + sim.rideHeight + 0.05, z: at.z }, at.heading);
+  }
+  /** on a level crossing, or within `margin` m of it */
+  private onRails(x: number, z: number, margin: number) {
+    return (this.stage.city.life?.crossings?.at(x, z, margin) ?? -1) >= 0;
   }
   /** … and none is right before it: room enough to steer round the next pole */
   private goes(at: Spot) {
@@ -497,10 +502,10 @@ export class RoamDrive {
     const p = this.stage.car().sim.position, physics = this.stage.city.physics;
     const racers = [{ car_id: this.stage.car().sim.spec.id }, ...others.map((id) => ({ car_id: this.net?.peer(id)?.car ?? ('hayate' as CarId) }))];
     return this.town.planner.plan(p.x, p.z, goal, racers, {
-      // (where the ground stands it has to be road: no island, no post)
+      // (where the ground stands it has to be road: no island, no post; and nobody waits for the start on the rails)
       clear: (x, z) => {
         const k = physics.kindAt(x, z);
-        return k < 0 || k === KIND.road;
+        return (k < 0 || k === KIND.road) && !this.onRails(x, z, 1);
       },
       breathe: () => new Promise((r) => setTimeout(r, 0)),
     });

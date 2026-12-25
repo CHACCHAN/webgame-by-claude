@@ -196,7 +196,7 @@ describe('the signs of the expressway (tools/city/exits.ts)', () => {
   });
 });
 
-describe.skipIf(index?.format !== 3)('the bridges of the town\'s pack', () => {
+describe.skipIf(!index)('the bridges of the town\'s pack', () => {
   it('stand on columns from the ground up to the deck, none of them in a lane, with lamps and signs on their decks', () => {
     const roads = decodeRoads(gunzipSync(readFileSync(`${PACK}/roads.bin`))), C = 16, lanes = new Map<number, number[]>(), key = (x: number, z: number) => Math.floor(z / C) * 8192 + Math.floor(x / C);
     for (const s of roads.streets) if (s.level === 0 && s.cls > 1) for (let i = 0; i + 3 < s.line.length; i += 2) {

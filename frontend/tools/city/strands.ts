@@ -3,6 +3,7 @@
 // lanes, and where the lines between lanes are broken by a junction.
 import type { Core, Streets } from './junctions';
 import { RANK } from './network';
+import { PASS, abreast, fewer, lasts, room } from './narrow';
 import { cellOf, osmRoads, type City, type Course, type Lv } from './streets';
 import { AREA } from './area';
 
@@ -18,6 +19,8 @@ export interface Part {
   nf: number;
   nb: number;
   tags: Record<string, string>;
+  /** its road is too narrow for two cars to pass each other */
+  tight?: boolean;
 }
 
 /** how the lanes lie across the carriageway: offsets to the right of the line (m) */
@@ -165,7 +168,15 @@ function lay(l: number, r: number, nf: number, nb: number, ml: boolean, mr: bool
   }
   // one way: the lanes lie against the median, what is left over lies along the kerb
   const n = nf + nb, far = nf ? mr : ml, inner = far ? 0.3 : 0.45, w = Math.min(3.5, Math.max(2.4, (W - inner - 0.45) / n)), rest = Math.max(0.1, W - inner - n * w);
-  return nf ? { mid: r, w, left: r - inner - n * w, right: r - inner } : { mid: -l, w, left: -l + inner, right: r - rest };
+  // (where the road is wider still than a bay for buses beyond them this is an open place, a junction over a tunnel's mouth, a
+  // forecourt: there the lanes come over to the map's line, which is drawn down their middle)
+  const over = Math.min(1, Math.max(0, (rest - 8) / 4)), to = (edge: number, line: number) => edge + over * (line - edge);
+  if (nf) {
+    const right = to(r - inner, Math.max((n * w) / 2, n * w + 0.45 - l));
+    return { mid: right + inner, w, left: right - n * w, right };
+  }
+  const left = to(-l + inner, Math.min((-n * w) / 2, r - 0.45 - n * w));
+  return { mid: left - inner, w, left, right: left + n * w };
 }
 
 export function strands(c: City, courses: (Course | null)[], js: Streets): Net {
@@ -241,6 +252,17 @@ export function strands(c: City, courses: (Course | null)[], js: Streets): Net {
       else if (t - last > 2.5) break;
     }
     return last;
+  }
+  /** the stretches of road (m) across a street between its kerbs, from the left */
+  function across(st: Strand, i: number) {
+    const out: number[] = [];
+    let run = 0;
+    for (let o = -st.l[i] + 0.12; ; o += 0.25) {
+      const k = o < st.r[i] ? cellOf(st.x[i] - st.dz[i] * o, st.z[i] + st.dx[i] * o) : -1;
+      if (k >= 0 && c.surface[k] === 0) run += 0.25;
+      else if (run) out.push(run), (run = 0);
+      if (o >= st.r[i]) return out;
+    }
   }
   function build(chain: { id: number; back: boolean }[], number: number): Strand {
     let n = 1;
@@ -332,6 +354,15 @@ export function strands(c: City, courses: (Course | null)[], js: Streets): Net {
       const bare = i > from ? st.s[i - 1] - st.s[from] : 0;
       if (bare > 17 && bare < 75) st.open.fill(0, from, i);
       from = i + 1;
+    }
+    // no more lanes than lie side by side on the road there is
+    for (const p of st.parts) {
+      const at: number[] = [], step: number[] = [], roads: number[][] = [];
+      for (let i = p.from; i <= p.to; i++) if (st.open[i] && !st.lv[i]) at.push(i), step.push((st.s[Math.min(p.to, i + 1)] - st.s[Math.max(p.from, i - 1)]) / 2), roads.push(across(st, i));
+      const e = p.q.e, wide = roads.map((l) => Math.max(0, ...l)), n = p.nf + p.nb;
+      if (!at.length || p.q.inner) continue;
+      if (n > 1) [p.nf, p.nb] = fewer(p.nf, p.nb, room(n, roads.map(abreast), step, e.length, e.link));
+      p.tight = !e.oneway && lasts((i) => wide[i] < PASS, step, e.length, false);
     }
     for (const [p, raw, k, side] of [[st.pl, st.l0, st.kl, -1], [st.pr, st.r0, st.kr, 1]] as const) for (let i = 0; i < n; i++) if (k[i] && st.lv[i] !== 2) p[i] = pavement(st, i, raw[i], side);
     const mid = f(), wide = f(), left = f(), right = f();
