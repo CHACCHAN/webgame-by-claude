@@ -121,6 +121,8 @@ export class ReliefView {
     }
     this.trash.push(seen, cast, stains, ...this.passes);
   }
+  /** `RELIEF`, for a probe: `game.city.relief.live` */
+  readonly live = RELIEF;
   private readonly run: (passes: ComputeNode[]) => void;
 
   /** the pass that goes through all records: `picks` and how many of them, per list */
