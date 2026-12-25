@@ -621,21 +621,6 @@ def make(name):
     return Top(name) if name in TOPS else L.Skirt(name) if name in L.SKIRTS else L.Trousers(name)
 
 
-def show(rows, path_, wide=1100, high=560, yaws=(0, 60, 180), ground=False):
-    """rows: lists of (vertices, faces, colour); each drawn from some sides"""
-    K.empty_scene()
-    for i, parts in enumerate(rows):
-        for k, yaw in enumerate(yaws):
-            c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
-            for n, (v, q, col) in enumerate(parts):
-                p = np.stack([v[:, 0] * c + v[:, 2] * s, v[:, 1], v[:, 2] * c - v[:, 0] * s], -1)
-                name = 'c' + col
-                m = K.bpy.data.materials.get(name) or K.paint(name, K.srgb(col), .8)
-                o = K.blend(f'{i}{k}{n}', p, q, m)
-                o.location = ((k - (len(yaws) - 1) / 2) * .80, 0, -i * 1.0)
-    return K
-
-
 def drape(job):
     out, name = job
     t = time.time()
@@ -645,16 +630,19 @@ def drape(job):
     return f'{name} {len(v)} points {time.time() - t:.0f} s, from {v.min(0).round(2).tolist()} to {v.max(0).round(2).tolist()}'
 
 
-if __name__ == '__main__':
-    # people_cut.py <folder> <garment> …: four at a time
+def settle(names, folder, jobs=4):
+    """settles garments, some at a time, and keeps them in a folder"""
     from multiprocessing import get_context
 
     import people_cut
-    out = sys.argv[1]
-    os.makedirs(out, exist_ok=True)
-    jobs = [(out, n) for n in sys.argv[2:]]
-    for sex in {n[1][0] for n in jobs}:
+    os.makedirs(folder, exist_ok=True)
+    for sex in {n[0] for n in names}:
         dummy(sex, Top.DEG), kept(f'whole-{sex}', lambda: B.body(sex, .006))
-    with get_context('spawn').Pool(min(4, len(jobs))) as pool:
-        for line in pool.imap_unordered(people_cut.drape, jobs):
+    with get_context('spawn').Pool(min(jobs, len(names))) as pool:
+        for line in pool.imap_unordered(people_cut.drape, [(folder, n) for n in names]):
             print(line, flush=True)
+
+
+if __name__ == '__main__':
+    # people_cut.py <folder> <garment> …
+    settle(sys.argv[2:], sys.argv[1])

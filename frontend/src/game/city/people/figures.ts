@@ -22,7 +22,8 @@ interface Header {
   body: number;
   arm: number;
   head: number;
-  tubes: { name: string; slot: string; mirrored: boolean; flip: number; rings: number[]; columns: number[]; v: number[][] }[];
+  /** each a net of rows (`v`: where they lie on its square) and columns (`u`), a list a level; `pairs`: strips of two columns each, side by side */
+  tubes: { name: string; slot: string; mirrored: boolean; pairs: boolean; flip: number; u: number[][]; v: number[][] }[];
   slots: string[];
   shapes: Record<string, string[]>;
   squares: Record<string, Record<string, [number, number, number, number]>[]>;
@@ -80,7 +81,7 @@ export function readFigures(bytes: Uint8Array): Figures {
     throw new Error(`people.bin: ${name} of type ${b.type}`);
   };
   // ---- where everything lies: level by level, slot by slot, shape by shape (one more in front: nothing)
-  const tubes = h.tubes, of = (slot: string) => tubes.filter((t) => t.slot === slot), size = (t: Header['tubes'][number], l: number) => t.rings[l] * (t.columns[l] + 1);
+  const tubes = h.tubes, of = (slot: string) => tubes.filter((t) => t.slot === slot), size = (t: Header['tubes'][number], l: number) => t.v[l].length * t.u[l].length;
   const start: Record<string, number>[] = [], many: Record<string, number>[] = [];
   let total = 0;
   for (let l = 0; l < LEVELS; l++) {
@@ -115,11 +116,11 @@ export function readFigures(bytes: Uint8Array): Figures {
       const name = store(slot);
       let inside = 0;
       for (const t of of(name)) {
-        const n = size(t, l), sides = !t.mirrored ? [1] : slot === 'hand_l' ? [1] : slot === 'hand_r' ? [-1] : [1, -1], columns = t.columns[l] + 1;
+        const n = size(t, l), sides = !t.mirrored ? [1] : slot === 'hand_l' ? [1] : slot === 'hand_r' ? [-1] : [1, -1], columns = t.u[l].length, rows = t.v[l].length;
         for (const side of sides) {
           const first = vertices.length / STRIDE;
-          for (let r = 0; r < t.rings[l]; r++) for (let c = 0; c < columns; c++) vertices.push(start[l][name] + inside + r * columns + c, many[l][name], slotNo, side, c / t.columns[l], t.v[l][r], squareAt[t.name], 0);
-          for (let r = 0; r + 1 < t.rings[l]; r++) for (let c = 0; c + 1 < columns; c++) {
+          for (let r = 0; r < rows; r++) for (let c = 0; c < columns; c++) vertices.push(start[l][name] + inside + r * columns + c, many[l][name], slotNo, side, t.u[l][c], t.v[l][r], squareAt[t.name], 0);
+          for (let r = 0; r + 1 < rows; r++) for (let c = 0; c + 1 < columns; c += t.pairs ? 2 : 1) {
             const a = first + r * columns + c, b = a + 1, d = a + columns, e = d + 1;
             if (t.flip * side > 0) index.push(a, b, e, a, e, d);
             else index.push(a, e, b, a, d, e);

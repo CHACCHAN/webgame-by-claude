@@ -304,6 +304,11 @@ class Rays:
         out[k] = np.maximum(np.sum((a - o[k]) * n, -1) / np.where(np.abs(w) < 1e-15, 1e-15, w), 0)
         return out, t
 
+    def normal(self, t):
+        a, b, c = self.v[self.t[t]]
+        n = np.cross(b - a, c - a)
+        return n / max(np.linalg.norm(n), 1e-15)
+
 
 def normals(v, q):
     """a normal per vertex, by area"""

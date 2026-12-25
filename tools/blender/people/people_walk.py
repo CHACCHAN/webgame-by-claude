@@ -20,9 +20,6 @@ BODY = ['pelvis', 'spine', 'chest', 'thigh_l', 'shin_l', 'foot_l', 'toe_l', 'thi
 ARM = ['upper', 'fore', 'hand', 'hang']
 HEAD = ['neck', 'head']
 
-#: m the head stands higher over the shoulders than it was modelled (the clothes were draped on shoulders a little high)
-RISE = .015
-
 T = np.linspace(0, 1, 21)
 #: per 5 % of a stride from heel contact: the thigh to the vertical (ahead +), the knee's bend, the foot to the ground (toes up +)
 NORM = {
@@ -111,8 +108,8 @@ def place(R, at, bind_R, bind_at):
 # each set), by height over the ground, for the bearings 0, 45, 90, 135 and 180 degrees from straight ahead; the first set
 # is hinged for skirts that end over or at the knee, the second for those that end below it
 HANG = {
-    .48: ((.45, .55, .65, .75, .85), ((.071, .078, .085, .089, .088), (.092, .108, .114, .113, .110), (.160, .148, .162, .170, .166), (.154, .144, .155, .160, .160), (.112, .117, .118, .127, .130))),
-    .21: ((.25, .35, .45, .55, .65, .75, .85), ((.055, .066, .071, .078, .083, .092, .096), (.078, .085, .092, .105, .110, .117, .114), (.148, .160, .166, .168, .170, .174, .169), (.137, .146, .154, .151, .169, .173, .162), (.111, .121, .112, .120, .128, .138, .132))),
+    .48: ((.45, .55, .65, .75, .85), ((.075, .082, .090, .098, .108), (.145, .141, .141, .145, .150), (.159, .166, .173, .180, .187), (.152, .156, .162, .170, .170), (.133, .134, .135, .136, .131))),
+    .21: ((.25, .35, .45, .55, .65, .75, .85), ((.190, .190, .186, .182, .171, .158, .143), (.095, .095, .104, .114, .124, .134, .145), (.300, .290, .271, .251, .231, .210, .190), (.219, .215, .202, .195, .186, .179, .170), (.188, .180, .169, .159, .150, .140, .132))),
 }
 
 
@@ -433,8 +430,8 @@ def clips(joints, sex):
         N, H = f.j['neck'], f.j['head']
         back = np.swapaxes(chest, -1, -2)
         half = rx(np.zeros(n))
-        neck = place(back @ ry(np.radians(0) * p) @ rx(np.full(n, np.radians(6 if 'old' in name else 2))), np.broadcast_to(N + (0, .35 * RISE, 0), (n, 3)), np.eye(3), N)
-        at = np.einsum('...ij,j->...i', neck[..., :3], H) + neck[..., 3] + (0, .65 * RISE, 0)
+        neck = place(back @ ry(np.radians(0) * p) @ rx(np.full(n, np.radians(6 if 'old' in name else 2))), np.broadcast_to(N, (n, 3)), np.eye(3), N)
+        at = np.einsum('...ij,j->...i', neck[..., :3], H) + neck[..., 3]
         head = place(back @ rx(np.radians(1.0) * wave(.12, 2) + np.radians(2 if 'old' in name else 0)) @ half, at, np.eye(3), H)
         heads.append((name, np.stack([neck, head])))
         return l, r
@@ -478,8 +475,8 @@ def clips(joints, sex):
     N, H = f.j['neck'], f.j['head']
 
     def hold(name, nod, yaw=0 * p, tip=0 * p):
-        neck = place(rx(np.radians(nod) * .4 * np.ones(n)) @ ry(np.radians(yaw) * .35), np.broadcast_to(N + (0, .35 * RISE, 0), (n, 3)), np.eye(3), N)
-        at = np.einsum('...ij,j->...i', neck[..., :3], H) + neck[..., 3] + (0, .65 * RISE, 0)
+        neck = place(rx(np.radians(nod) * .4 * np.ones(n)) @ ry(np.radians(yaw) * .35), np.broadcast_to(N, (n, 3)), np.eye(3), N)
+        at = np.einsum('...ij,j->...i', neck[..., :3], H) + neck[..., 3]
         heads.append((name, np.stack([neck, place(ry(np.radians(yaw)) @ rx(np.radians(nod) * np.ones(n)) @ rz(np.radians(tip) * np.ones(n)), at, np.eye(3), H)])))
     hold('phone', 27 + 1.2 * wave(.2, 2), 3 * wave(.35))
     hold('look', 2 + 2 * wave(.1, 2), 26 * np.tanh(1.8 * wave(.2)) + 6 * wave(.3, 3))
