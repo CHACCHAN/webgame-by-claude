@@ -36,6 +36,10 @@ def shoe(name):
     size = 1.0 if m else .905
     f = K.Field((.03, -.02, -.16), (.18, .30, .26), .0020)
     B.shoe(f, sex, kind, shaft=.20 if kind == 'boot' else None)
+    if kind == 'pump':
+        # (the bare foot goes up inside the leg as thick as that is there: the one runs into the other without a step)
+        o = j['ankle']
+        f.add(K.rod(o + (0, -.004, -.006), o + (0, .026, -.005), .0325 * size, .0325 * size), .010)
     v, q = f.mesh()
     v = K.smooth(v, q, 1)
     a, b = j['ankle'], j['ball']
