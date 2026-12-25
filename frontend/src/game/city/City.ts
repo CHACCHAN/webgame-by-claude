@@ -168,6 +168,7 @@ export class City {
     this.life = new TownLife(files, this.physics, (x, z) => farHeight(far, x, z), quality, () => this.clock());
     this.people = RELEASED.citypeople ? new People(files, this.physics, (x, z) => farHeight(far, x, z), quality, this.life.crossings) : null;
     this.life.onParked = (stands) => this.things?.parked(stands);
+    this.life.onPutDown = (v) => this.things?.shoves?.putDown(v);
     if (this.people && this.things) this.people.goRound(this.things);
 
     const group = new THREE.Group();

@@ -965,7 +965,7 @@ export class Game {
     // (every level of every tree stays in the scene until its shader is compiled)
     vegetationHold(RELEASED.citytrees);
     vendingSpot.on = false;
-    const things = RELEASED.citythings && surfaceDetail ? await loadThings() : null;
+    const things = RELEASED.citythings && surfaceDetail ? await orOff(loadThings(), off) : null;
     const city = (this.city = new City(files, this.track, this.course.landform, this.lights, { detail: surfaceDetail, shadows, reach: { near, far }, vegetation, things }));
     this.physics = city.physics;
     this.terrain = city.terrain;

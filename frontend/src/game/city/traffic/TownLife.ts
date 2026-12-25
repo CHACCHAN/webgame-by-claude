@@ -74,6 +74,8 @@ export class TownLife {
   private heard = -1;
   /** hears of those that stand parked on a sheet (`STAND` numbers each) as it is told: nothing else is to stand there */
   onParked: ((stands: Float32Array) => void) | null = null;
+  /** somebody has been put down (`putDown`) */
+  onPutDown: ((v: Vehicle) => void) | null = null;
   private asked = -1e9;
   private time = NaN;
   /** s of the shared clock, evenly from frame to frame */
@@ -229,6 +231,7 @@ export class TownLife {
     this.count = 0;
     this.box(v, v === this.own(), 0);
     for (let k = 0; k < this.count; k++) this.traffic?.part(this.players[k]);
+    this.onPutDown?.(v);
   }
   private box(v: Vehicle, solid: boolean, dt: number) {
     if (!v.root.visible) return;

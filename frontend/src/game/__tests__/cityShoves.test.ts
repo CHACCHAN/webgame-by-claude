@@ -171,6 +171,19 @@ describe.skipIf(!existsSync(MODEL))('the loose things of the streets under vehic
     expect(n.things.look[i]).toBeGreaterThan(1), expect(n.things.off[i]).toBe(OFF.moved), expect(n.things.y[i]).toBeLessThan(0.1);
   });
 
+  it('stay where they are when somebody is put down before them, however near that is', () => {
+    const jump = (who: 'own' | 'peer', told: boolean) => {
+      const s = street([['cone', 0, 0], ['sack', 0.5, 0.6], ['bicycle', -0.4, 1]], CAR, 0, { z0: -8, who }).run(0.2), { things, body } = s, { around } = things.shoves as unknown as { around: Around }, v = around.vehicles().at(-1)!;
+      body.setTranslation({ x: 0, y: CAR[2], z: -3.6 }, true), v.root.position.set(0, CAR[2], -3.6);
+      if (told) things.shoves!.putDown(v);
+      s.run(0.5);
+      return things.lie.size;
+    };
+    expect([jump('own', true), jump('peer', true)]).toEqual([0, 0]);
+    // (it is the word that does it: 4 m in a frame are 260 m/s)
+    expect(jump('peer', false)).toBeGreaterThan(0);
+  });
+
   it('bend and come up again where they are bolted to the road', () => {
     const s = street([['post', 0, 0], ['post', 2.4, 0]], CAR, 4), { things } = s, i = s.put(0);
     let deep = 0;

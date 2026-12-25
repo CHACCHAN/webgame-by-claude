@@ -18,7 +18,8 @@ $release = [
     'citytrees' => false,
     // (the free mode's traffic: nothing the server lists)
     'cityfleet' => false,
-    // (the free mode's people: nothing the server lists)
+    // (the free mode's people: nothing the server lists; the desk's resources/desk/knowledge.md says that nobody walks
+    // there: it changes with this)
     'citypeople' => false,
     // (the free mode's private railway line and its level crossings: nothing the server lists)
     'cityline' => false,

@@ -263,6 +263,13 @@ export class Shoves {
     }
     (m.x = _p.x), (m.y = _p.y), (m.z = _p.z), (m.yaw = yaw), (m.pitch = Math.asin(max(-0.7, min(0.7, fy)))), (m.w = b.half.x), (m.h = b.half.y), (m.l = b.half.z), (m.own = own), (m.far = own ? 0 : hypot(m.x - first.x, m.z - first.z));
   }
+  /** It has just been put down somewhere: the way there was no drive, however short it is (`mover` begins anew). */
+  putDown(v: Vehicle) {
+    for (const b of v.shade) {
+      const m = this.byKey.get(b);
+      if (m) this.idle(m), this.byKey.delete(b);
+    }
+  }
   private idle(m: Mover) {
     if (!m.blade) return;
     m.blade.rigid.setEnabled(false);

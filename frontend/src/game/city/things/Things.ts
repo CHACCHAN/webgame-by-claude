@@ -161,14 +161,18 @@ export class Things {
     for (const tile of this.tiles.values()) if (tile.mine && here.has(square(tile.t.x, tile.t.z))) this.giveWay(tile);
   }
   private giveWay({ t, mine }: Strewn) {
-    const cars = this.cars.get(square(t.x, t.z)), { x, z, off, kind } = this;
-    if (cars) for (const s of mine!) {
-      const { size: [w, , l] } = KINDS[kind[s]], half = this.at(s, AT.scale) / 2, turn = this.at(s, AT.turn), a = Math.sin(turn), b = Math.cos(turn);
-      if (!off[s]) for (let i = 0; i < cars.length; i += 4) {
-        const dx = x[s] - cars[i], dz = z[s] - cars[i + 1], sn = cars[i + 2], c = cars[i + 3], along = Math.abs(a * sn + b * c), across = Math.abs(a * c - b * sn);
-        if (Math.abs(dx * c - dz * sn) < CAR[0] + (w * along + l * across) * half && Math.abs(dx * sn + dz * c) < CAR[1] + (l * along + w * across) * half) off[s] = OFF.gone;
-      }
+    if (this.cars.has(square(t.x, t.z))) for (const s of mine!) if (!this.off[s] && this.inCar(s)) this.off[s] = OFF.gone;
+  }
+  /** where the town puts it stands one of the town's own cars */
+  private inCar(s: number) {
+    const { t } = this.home[s]!, cars = this.cars.get(square(t.x, t.z)), { x, z } = this;
+    if (!cars) return false;
+    const { size: [w, , l] } = KINDS[this.kind[s]], half = this.at(s, AT.scale) / 2, turn = this.at(s, AT.turn), a = Math.sin(turn), b = Math.cos(turn);
+    for (let i = 0; i < cars.length; i += 4) {
+      const dx = x[s] - cars[i], dz = z[s] - cars[i + 1], sn = cars[i + 2], c = cars[i + 3], along = Math.abs(a * sn + b * c), across = Math.abs(a * c - b * sn);
+      if (Math.abs(dx * c - dz * sn) < CAR[0] + (w * along + l * across) * half && Math.abs(dx * sn + dz * c) < CAR[1] + (l * along + w * across) * half) return true;
     }
+    return false;
   }
   private leave(tile: Strewn) {
     for (const s of tile.mine ?? []) this.shoves?.forget(s), this.clear(s), this.free.push(s);
@@ -270,9 +274,10 @@ export class Things {
     this.unpatch(s), (this.off[s] = OFF.gone), this.lie.add(s), (this.view.records[s * ROOM + REC.body] = 0);
     this.fresh = true;
   }
-  /** it stands in its place again */
+  /** it stands in its place again, unless a car has parked there meanwhile */
   back(s: number) {
     this.clear(s), this.stand(s);
+    if (this.inCar(s)) this.off[s] = OFF.gone;
     this.fresh = true;
   }
   private unpatch(s: number) {
