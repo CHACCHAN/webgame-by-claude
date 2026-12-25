@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { RoamBattle } from '../../api/roam';
 import type { AudioEngine } from '../audio/AudioEngine';
 import type { City } from '../city/City';
+import { STAND } from '../city/CityPhysics';
 import { KIND } from '../city/format';
 import type { LocalState } from '../net/NetLink';
 import { REACH, type RoamNet, type RoamPeer } from '../net/RoamNet';
@@ -14,14 +15,14 @@ import { BattleRun, gridPlaces, phaseOf, standing, type BattlePhase } from './ba
 import { chauffeur } from './chauffeur';
 import { flashLevel } from './flash';
 import { Gates } from './Gates';
-import { inSight } from './houseSight';
+import { inSight, standsFree } from './houseSight';
 import { rest, stand } from './pedals';
 import { RoamPeers } from './RoamPeers';
-import { RoamTown, type Berth } from './RoamTown';
-import { emptyHud, type RoamHud, type RoamMemory, type RoamRow, type RoamTag } from './roamHud';
+import { drivable, RoamTown, type Berth } from './RoamTown';
+import { emptyHud, type RoamHud, type RoamMemory, type RoamRow, type RoamTag, type Spot } from './roamHud';
 import { RouteLine } from './route';
 import type { Goal, Offer, Sprint } from './sprint';
-import { wrap } from './StreetNet';
+import { ROOM, wrap } from './StreetNet';
 import { kindOf, nextTurn, turnsOf, type Turn } from './turns';
 
 /**
@@ -44,7 +45,7 @@ export interface RoamStage {
   audio(): AudioEngine | null;
   car(): { sim: VehicleSim; visual: CarVisual; input: VehicleInput };
   /** the player's vehicle put on the ground somewhere, standing: everybody is told, nobody is solid at once */
-  place(x: number, z: number, heading: number): void;
+  place(at: Spot): void;
   compile(o: THREE.Object3D, stale: () => boolean): Promise<unknown> | null;
   rideHeight(car: CarId): number;
   /** the vehicles' lamps at this time of day; 1 by night, 0 by day */
@@ -85,14 +86,18 @@ interface Duel {
 interface Cut {
   /** false: there is no reason for it any more, everything stays as it is */
   act: () => boolean | void;
-  place: { x: number; z: number; heading: number } | null;
-  done: () => void;
+  place: Spot | null;
+  /** its ground could not be had: it leads back to where one was */
+  back: boolean;
+  /** `there`: at the place it was made for */
+  done: (there: boolean) => void;
   /** 'due': once no lamps flash any more (a yes is seen before one is taken to the grid) */
   stage: 'due' | 'out' | 'wait';
   at: number;
 }
 
-const DARKEN = 0.28, LIGHTEN = 0.5, WAIT = 7000;
+/** ms the dark lasts at most until the houses stand, and until a place is given up whose ground does not come (a slow line) */
+const DARKEN = 0.28, LIGHTEN = 0.5, WAIT = 7000, WAIT_GROUND = 40_000;
 /** the ground has to stand within so much of where one is put (m) */
 const GROUND = 110;
 /** s outside the town (`Ward.open`) until one is brought back; at once so far beyond the ward's border (m), or so near the end of the land */
@@ -110,6 +115,8 @@ export class RoamDrive {
   readonly hud: RoamHud = emptyHud();
   readonly peers: RoamPeers;
   readonly gates: Gates;
+  /** their shaders are there, or nobody wants them any more */
+  private readonly made: Promise<void>;
   /** a menu lies over the picture: the vehicle rolls to a stop by itself */
   handsOff = false;
   /** whether somebody takes requests (their own setting: the server's list) */
@@ -151,7 +158,7 @@ export class RoamDrive {
       rideHeight: (c) => stage.rideHeight(c), compile: (o, stale) => stage.compile(o, stale), lamps: () => stage.lamps(),
     });
     this.gates = new Gates(
-      (x, z) => city.physics.heightAt(x, z) ?? city.terrain.heightAt(x, z),
+      (x, z, y) => (y === null ? city.physics.heightAt(x, z) : city.physics.surface(x, z, y + 1)) ?? city.terrain.heightAt(x, z),
       (x, z, heading) => this.roadAt(x, z, heading),
     );
     // (made and compiled now, shown when there is a battle: none of it may build a shader while somebody drives)
@@ -162,7 +169,7 @@ export class RoamDrive {
     };
     this.gates.light(stage.night());
     this.gates.bare(true);
-    void (stage.compile(box, () => this.over) ?? Promise.resolve()).catch(() => undefined).then(settled);
+    this.made = (stage.compile(box, () => this.over) ?? Promise.resolve()).catch(() => undefined).then(settled);
     this.hud.waypoint = memory.waypoint;
     this.pathSeq++;
   }
@@ -246,43 +253,101 @@ export class RoamDrive {
 
   /** Back on the road, in a lane (R, or a vehicle on its roof): in a battle where one left the route. */
   recover() {
+    // (a vehicle on its roof asks at every step: one way through the dark is enough)
+    if (this.cuts.some((c) => c.place)) return;
     const { sim } = this.stage.car(), p = sim.position, h = this.heading(), d = this.duel;
-    let at: { x: number; z: number; heading: number } | null = null;
+    let at: Spot | null = null;
     if (d && d.phase === 'racing') {
-      const on = d.run.line.sample(Math.max(0, d.run.s - 2)), b = this.town.berth(on.x, on.z, { max: 40, heading: on.heading });
-      at = b && Math.cos(b.heading - on.heading) > 0 ? { x: b.x, z: b.z, heading: b.heading } : on;
-    } else at = this.berthHere(p.x, p.z, h);
+      // (where a house stands in the lane: a little further back on the route)
+      for (let back = 2; back < 50 && !(at && this.free(at)); back += 8) {
+        const on = d.run.line.sample(Math.max(0, d.run.s - back)), b = this.town.berth(on.x, on.z, { max: 40, heading: on.heading, width: sim.spec.size.width });
+        at = this.aloft(on.x, on.z, on.heading, 4) ?? (b && Math.cos(b.heading - on.heading) > 0 ? b : on);
+      }
+    } else {
+      const road = this.stage.city.physics.floorUnder(p.x, p.z, p.y + 1);
+      if (road !== null && road > p.y - 3) at = this.aloft(p.x, p.z, h, 12);
+      if (!at || Math.abs(at.y! - p.y) > 2 || !this.free(at)) at = this.berthHere(p.x, p.z, h);
+    }
     at ??= { x: p.x, z: p.z, heading: h };
-    if (Math.hypot(at.x - p.x, at.z - p.z) > 150) void this.cut(null, at);
+    // (further off than that nobody knows yet whether a house stands there: through the dark, at the end of which it is
+    // asked again. In a battle no second is lost with that)
+    const far = (q: { x: number; z: number }) => Math.hypot(q.x - p.x, q.z - p.z) > (d ? 150 : STAND);
+    // (no ground has come to there: rather where there was some last)
+    if (!far(at) && this.bare(at) && this.memory.at) at = this.memory.at;
+    if (far(at)) void this.cut(null, at);
     else this.put(at);
   }
 
-  private berthHere(x: number, z: number, heading: number): Berth | null {
-    return this.town.ward.open(x, z) ? this.town.berth(x, z, { heading }) : this.town.berthInside(x, z, heading);
+  /** no ground has come to a place (a slow line, a lost one): nothing would carry a vehicle there */
+  private bare(at: Spot) {
+    return this.ground(at) === null;
+  }
+  private ground({ x, z, y }: Spot) {
+    const { physics } = this.stage.city;
+    return y === undefined ? physics.heightAt(x, z) : physics.surface(x, z, y + 0.5);
   }
 
-  private put(at: { x: number; z: number; heading: number }) {
+  /**
+   * The lane of the bridge or the tunnel at a place, on its own road. (`berth` knows the streets on the land only: under a
+   * bridge that is the river, the railway or another street.) Null where the street there is one of those.
+   */
+  private aloft(x: number, z: number, heading: number, max: number): Spot | null {
+    const { net } = this.town, on = net.nearest(x, z, { max, heading, only: drivable }), s = on && net.streets[on.street];
+    if (!on || !s?.level || !net.joined(on.street) || net.height(on) === null) return null;
+    return net.lane(on, s.oneway || Math.cos(on.heading - heading) >= 0 ? 0 : 1, this.size.width);
+  }
+
+  /**
+   * The lane next to a place that has room for the vehicle. In many an alley a house, a garden's wall or a pole of the
+   * survey stands inside the kerbs: then it is some metres further along, or on the next street (they are known only near
+   * by; where none has room the first will do).
+   */
+  private berthHere(x: number, z: number, heading: number): Berth | null {
+    const but = new Set<number>(), of = { heading, ...this.size, but };
+    let first: Berth | null = null;
+    while (but.size < 9) {
+      const b = this.town.ward.open(x, z) ? this.town.berth(x, z, of) : this.town.berthInside(x, z, of);
+      if (!b) break;
+      for (const d of [0, 7, -7, 14, -14]) {
+        const on = this.town.net.along(b.on.street, b.on.s + d), at = d ? this.town.berth(on.x, on.z, of) : b;
+        if (at && this.free(at)) return at;
+      }
+      first ??= b;
+      but.add(b.on.street);
+    }
+    return first;
+  }
+  /** no wall and no post is where the vehicle's body would be (nor known to be: their colliders stand round it only) */
+  private free(at: Spot) {
+    const { physics } = this.stage.city, { sim } = this.stage.car(), y = this.ground(at);
+    return y === null || standsFree(physics.world, sim.collider.shape, { x: at.x, y: y + sim.rideHeight + 0.05, z: at.z }, at.heading);
+  }
+  /** what a street has to have for this vehicle (a tank is wider than many an alley) */
+  private get size() {
+    const { width } = this.stage.car().sim.spec.size;
+    return { width, least: width + ROOM };
+  }
+
+  private put(at: Spot) {
     const { position: p } = this.stage.car().sim;
     if (Math.hypot(at.x - p.x, at.z - p.z) > 80) (this.jumped = true), (this.timers.place = 0);
-    this.stage.place(at.x, at.z, at.heading);
+    this.stage.place(at);
     this.duel?.run.moved();
     if (this.path) this.path.lost = 0;
   }
 
-  /** Somewhere else in the town, through the dark (a station on the map). Resolves when one is there. */
+  /** Somewhere else in the town, through the dark (a station on the map). Resolves when one is there; false: one is not. */
   async warp(x: number, z: number): Promise<boolean> {
-    const at = this.town.berth(x, z, { max: 700, wide: true, inside: true }) ?? this.town.berthInside(x, z);
-    if (!at || this.duel) return false;
-    await this.cut(null, at);
-    return true;
+    const at = this.town.berth(x, z, { max: 700, wide: true, inside: true, ...this.size }) ?? this.town.berthInside(x, z, this.size);
+    return !!at && !this.duel && this.cut(null, at);
   }
 
   /**
    * The picture goes dark, `act` happens and the vehicle is put to `place`; it comes back once the ground there stands
-   * (`City` builds it round the camera).
+   * (`City` builds it round the camera). Where none comes one is taken back to where there was some.
    */
-  private cut(act: Cut['act'] | null, place: Cut['place']): Promise<void> {
-    return new Promise((done) => this.cuts.push({ act: act ?? (() => undefined), place, done, stage: 'due', at: 0 }));
+  private cut(act: Cut['act'] | null, place: Cut['place']): Promise<boolean> {
+    return new Promise((done) => this.cuts.push({ act: act ?? (() => undefined), place, back: false, done, stage: 'due', at: 0 }));
   }
 
   private darkness(real: number) {
@@ -301,11 +366,21 @@ export class RoamDrive {
       c.at = now;
       return;
     }
-    if (c.place && now - c.at < WAIT && (now - c.at < 60 || this.stage.city.stream.progress(c.place.x, c.place.z, GROUND)[0])) return;
-    // (on the ground as it is now, which may lie a little higher than the one known from far)
-    if (c.place) this.put(c.place);
+    const s = now - c.at, coming = !!c.place && (s < 60 || this.stage.city.stream.progress(c.place.x, c.place.z, GROUND)[0] > 0);
+    // no ground: it is waited for while it is on its way, else where there was some last (what could not be had is asked
+    // for again). A grid's place holds the vehicle until the green light, and whoever goes on to one does not wait here.
+    if (c.place && !this.duel && this.cuts.length < 2 && this.bare(c.place)) {
+      if (c.back || !this.memory.at || (coming && s < WAIT_GROUND)) return;
+      this.put((c.place = this.memory.at));
+      c.back = true;
+      c.at = now;
+      return;
+    }
+    if (coming && s < WAIT) return;
+    // (on the ground as it is now, which may lie a little higher than the one known from far; and not in a post there)
+    if (c.place) this.put(this.duel || this.free(c.place) ? c.place : (this.berthHere(c.place.x, c.place.z, c.place.heading) ?? c.place));
     this.cuts.shift();
-    c.done();
+    c.done(!c.back);
   }
 
   // ------------------------------------------------------------------ the way
@@ -387,10 +462,10 @@ export class RoamDrive {
   }
 
   private roadAt(x: number, z: number, heading: number) {
-    const net = this.town.net, on = net.nearest(x, z, { max: 18, heading });
-    if (!on || Math.abs(Math.cos(on.heading - heading)) < 0.7) return { x, z, half: 4 };
+    const net = this.town.net, on = net.nearest(x, z, { max: 18, heading, only: drivable });
+    if (!on || Math.abs(Math.cos(on.heading - heading)) < 0.7) return { x, z, half: 4, y: null };
     const m = net.middle(on.street);
-    return { x: on.x - Math.cos(on.heading) * m, z: on.z + Math.sin(on.heading) * m, half: Math.max(1.8, net.width(on.street) / 2) };
+    return { x: on.x - Math.cos(on.heading) * m, z: on.z + Math.sin(on.heading) * m, half: Math.max(1.8, net.width(on.street) / 2), y: net.height(on) };
   }
 
   // ------------------------------------------------------------------ a battle
@@ -566,8 +641,8 @@ export class RoamDrive {
       this.find();
     }
     if ((this.timers.at -= real) <= 0 && !this.cuts.length && !sim.isFlipped && this.town.ward.open(h.x, h.z)) {
-      this.timers.at = 1;
-      this.memory.at = { x: h.x, z: h.z, heading: h.heading };
+      const at = { x: h.x, z: h.z, heading: h.heading, y: sim.position.y };
+      if (!this.bare(at)) (this.timers.at = 1), (this.memory.at = at);
     }
   }
 
@@ -624,7 +699,8 @@ export class RoamDrive {
     const step = 0.2;
     this.timers.edge = step;
     const { physics } = this.stage.city, over = sim.position.y + 1;
-    this.timers.wet = physics.kindAt(x, z) === KIND.water ? this.timers.wet + step : 0;
+    // (a bridge's road lies over the water: whoever is on it is not in it)
+    this.timers.wet = physics.kindAt(x, z) === KIND.water && physics.floorUnder(x, z, over) === null ? this.timers.wet + step : 0;
     // (nothing carries a vehicle that has got under the land)
     this.timers.under = (physics.surface(x, z, over) ?? -Infinity) > over ? this.timers.under + step : 0;
     if (this.timers.under > 0.5) return (this.timers.under = 0), this.recover();
@@ -690,10 +766,13 @@ export class RoamDrive {
 
   dispose() {
     this.over = true;
-    for (const c of this.cuts) c.done();
+    // (the stay is over: nobody is to be told that a place was not reached)
+    for (const c of this.cuts) c.done(true);
     this.cuts = [];
     this.connect(null);
     this.peers.dispose();
-    this.gates.dispose();
+    this.gates.group.removeFromParent();
+    // (never under their compile: it would hand them to the renderer again, and nobody would free them)
+    void this.made.then(() => this.gates.dispose());
   }
 }

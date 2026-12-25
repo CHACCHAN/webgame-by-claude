@@ -242,6 +242,8 @@ function groups(scope: Element, transformOf: (el: Element) => string): Group[] {
  */
 async function picture({ el, u }: Planned, box: Rect, dpr: number, k: number) {
   const svg = (el instanceof SVGSVGElement ? el : el.querySelector('svg')!).cloneNode(true) as SVGSVGElement;
+  // (a part that is on a canvas already is hidden on the page: its next picture must not be)
+  svg.style.visibility = '';
   const w = (box[2] - box[0]) * k, h = (box[3] - box[1]) * k;
   svg.setAttribute('viewBox', [(box[0] / dpr - u.e) / u.a, (box[1] / dpr - u.f) / u.d, (box[2] - box[0]) / dpr / u.a, (box[3] - box[1]) / dpr / u.d].join(' '));
   svg.setAttribute('width', String(w));

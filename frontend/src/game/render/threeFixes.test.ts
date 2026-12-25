@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { Color, Matrix3, Texture } from 'three';
-import type { WebGPURenderer } from 'three/webgpu';
-import { prepareBindings, compileHeldScene } from './threeFixes';
+import { BoxGeometry, Color, InstancedMesh, Matrix3, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Texture, type Material } from 'three';
+import { MeshBasicNodeMaterial, WebGPURenderer, WGSLNodeBuilder } from 'three/webgpu';
+import { instanceIndex, int, lights, uniformArray } from 'three/tsl';
+import { compileHeldScene, countBuffers, forgetShaders, keepShaders, prepareBindings } from './threeFixes';
 
 // Exercise three's installed clone, initial upload and shared-group paths. These
 // internal classes have no type declarations. Only the GPU backend is a stub.
@@ -36,6 +37,35 @@ describe('reusing shaders after a vehicle is evicted', () => {
     expect(uploads).toEqual([current, current, next, next]);
     for (const binding of first.bindings) expect(binding.texture).toBe(current);
     for (const binding of second.bindings) expect(binding.texture).toBe(next);
+  });
+});
+
+describe('shaders nobody draws with any more', () => {
+  it('keeps them, but for those of materials that were made for a world and went with it', async () => {
+    const { default: NodeManager } = await internal('nodes/NodeManager');
+    const nodes = new NodeManager({}, {});
+    const renderer = { _nodes: nodes } as unknown as WebGPURenderer;
+    keepShaders(renderer);
+    const light = new MeshBasicMaterial();
+    const draw = (key: number, material: MeshBasicMaterial, inShadowMap = false) => {
+      const drawn = { isRenderObject: true, initialCacheKey: key, object: new Mesh(undefined, material), material: inShadowMap ? light : material };
+      const state = nodes.nodeBuilderCache.get(key) ?? { usedTimes: 0 };
+      state.usedTimes++;
+      nodes.nodeBuilderCache.set(key, state);
+      nodes.get(drawn).nodeBuilderState = state;
+      return drawn;
+    };
+    const [car, street, wall] = [new MeshBasicMaterial(), new MeshBasicMaterial(), new MeshBasicMaterial()];
+    // (a street's shaders are kept while the town goes on: what is dropped and streamed in again finds them)
+    for (const gone of [draw(1, car), draw(2, street), draw(3, street, true)]) nodes.delete(gone);
+    expect([...nodes.nodeBuilderCache.keys()]).toEqual([1, 2, 3]);
+    const again = draw(2, street), shared = draw(4, wall), other = draw(4, car);
+    nodes.delete(again);
+    nodes.delete(shared);
+    forgetShaders(renderer, [street, wall]);
+    expect([...nodes.nodeBuilderCache.keys()]).toEqual([1, 4]);
+    nodes.delete(other);
+    expect([...nodes.nodeBuilderCache.keys()]).toEqual([1, 4]);
   });
 });
 
@@ -196,5 +226,30 @@ describe('a WebGPU course compile behind the loading screen', () => {
       expect(submit()).toHaveLength(1);
       driver[0].finish();
     });
+  });
+});
+
+describe('the shader of a mesh of instances', () => {
+  it('has the same text when the mesh is made anew: its course is built again, its pipeline is not', () => {
+    countBuffers();
+    const renderer = new WebGPURenderer({ canvas: { width: 1, height: 1 } as HTMLCanvasElement });
+    renderer.hasFeature = () => false;
+    Object.assign(renderer.backend, { capabilities: { getUniformBufferLimit: () => 65536 } });
+    const shaders = () => {
+      const material = new MeshBasicNodeMaterial();
+      // (a second list without a name, told apart from the matrices)
+      material.colorNode = uniformArray<'color'>([new Color(1, 0, 0), new Color(0, 1, 0)], 'color').element(int(instanceIndex.mod(2)));
+      const mesh = new InstancedMesh(new BoxGeometry(), material, 3);
+      const builder = new WGSLNodeBuilder(mesh, renderer) as InstanceType<typeof WGSLNodeBuilder> & { context: { material: Material }; build(): void; vertexShader: string; fragmentShader: string };
+      Object.assign(builder, { scene: new Scene(), camera: new PerspectiveCamera(), lightsNode: lights([]) });
+      builder.context.material = material;
+      builder.build();
+      return [builder.vertexShader, builder.fragmentShader];
+    };
+    const [first, again] = [shaders(), shaders()];
+    expect(again).toEqual(first);
+    const lists = [...first.join('\n').matchAll(/var<uniform> (\w*Buffer_\w+) : /g)].map((m) => m[1]);
+    expect(new Set(lists).size).toBe(2);
+    expect(first[0]).toMatch(/mat4x4<f32>, 3/);
   });
 });

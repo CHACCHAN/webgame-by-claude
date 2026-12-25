@@ -158,7 +158,9 @@ if [ "${START_REVERB:-true}" = "true" ]; then
     trap stop_supervisor TERM INT
 
     while true; do
-      php artisan reverb:start --host="${REVERB_SERVER_HOST:-127.0.0.1}" --port="${REVERB_SERVER_PORT:-8080}" &
+      # (a memory limit of its own, far over what it needs: it keeps what a socket does not read without any bound, and
+      # at the pod's limit the API and nginx would go with it. This way it alone ends and is back in a second)
+      php -d memory_limit="${REVERB_MEMORY_LIMIT:-512M}" artisan reverb:start --host="${REVERB_SERVER_HOST:-127.0.0.1}" --port="${REVERB_SERVER_PORT:-8080}" &
       CHILD_PID=$!
       echo "$CHILD_PID" > "$REVERB_PID_FILE"
       wait "$CHILD_PID" || true

@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { NodeBuilder, ReferenceBaseNode, ReferenceNode, type WebGPURenderer } from 'three/webgpu';
+import { NodeBuilder, ReferenceBaseNode, ReferenceNode, RendererUtils, WGSLNodeBuilder, type WebGPURenderer } from 'three/webgpu';
 
 type Stored = { buffer?: { destroy(): void } };
 type Backend = {
@@ -29,9 +29,35 @@ export function fixInterleavedDispose(renderer: WebGPURenderer) {
   };
 }
 
+/** what three.js changes while it draws, besides what its own `RendererUtils` keep */
+const WHILE_DRAWING = ['_callDepth', '_currentRenderContext', '_currentSourceMaterial', 'autoClearColor', 'autoClearDepth', 'autoClearStencil', 'transparent', 'opaque', 'lighting', 'contextNode'];
+
+/**
+ * The renderer and the scene as they are before a frame; the function it returns puts them back after one that threw.
+ * three.js gives back what a render call changes at the call's end, not when something throws in between: after one
+ * such frame (a buffer that could not be made because memory was short) the tone mapping stayed off and the scene's
+ * target set, and the picture was black for good; and as the depth of the nested calls is part of every shader's key,
+ * all of the scene's were built again. On a three.js update: do the names above still exist?
+ */
+export function beforeDrawing(renderer: WebGPURenderer, scene: THREE.Scene): () => void {
+  const r = renderer as unknown as Record<string, unknown>;
+  const state = RendererUtils.saveRendererState(renderer as never), own = RendererUtils.saveSceneState(scene), rest = WHILE_DRAWING.map((k) => r[k]), xr = renderer.xr.enabled;
+  return () => {
+    RendererUtils.restoreRendererState(renderer as never, state);
+    RendererUtils.restoreSceneState(scene, own);
+    WHILE_DRAWING.forEach((k, i) => (r[k] = rest[i]));
+    renderer.xr.enabled = xr;
+  };
+}
+
 type BuiltShader = { usedTimes: number };
-type NodeManager = { get(o: object): { nodeBuilderState?: BuiltShader }; delete(o: object): unknown };
-type RenderObjectLike = { isRenderObject?: boolean; object?: THREE.Object3D & { count?: number; isBatchedMesh?: boolean }; geometry?: THREE.BufferGeometry };
+type NodeManager = {
+  get(o: object): { nodeBuilderState?: BuiltShader };
+  delete(o: object): unknown;
+  getForRenderCacheKey(o: object): number;
+  nodeBuilderCache: Map<number, BuiltShader>;
+};
+type RenderObjectLike = { isRenderObject?: boolean; object?: THREE.Object3D & { count?: number; isBatchedMesh?: boolean; material?: THREE.Material | THREE.Material[] }; geometry?: THREE.BufferGeometry };
 type Pipelines = { _releasePipeline?: (p: unknown) => void; _releaseProgram?: (p: unknown) => void };
 
 type UniformSpan = { start: number; count: number };
@@ -119,27 +145,52 @@ export function prepareBindings(renderer: WebGPURenderer) {
  * time a car was shown and at every race start). One use that never ends keeps them; the GPU's pipelines and shader
  * modules likewise. What can pile up is bounded by the shapes of material the game has: shaders whose key names
  * one object (an `InstancedMesh`, morph targets) are left to three.js, or every course's trees would stay.
+ *
+ * A material with nodes made for one world (a uniform of its own, a texture drawn for it) is a shape of its own as
+ * well, a node being part of the key by its id: once that world is gone nothing finds its shaders again, and through
+ * their nodes and bindings they held all of it (the free mode's town: some 60 MB of arrays left behind per stay).
+ * Whoever throws such materials away says so with `forgetShaders`.
  */
 export function keepShaders(renderer: WebGPURenderer) {
   const inner = renderer as unknown as { _nodes?: NodeManager; _pipelines?: Pipelines };
   const nodes = inner._nodes;
   if (nodes && typeof nodes.delete === 'function' && typeof nodes.get === 'function') {
     const drop = nodes.delete.bind(nodes);
+    /** the shaders our use keeps: their place in three.js' cache and the material (its uuid) they were kept for */
+    const kept = new Map<BuiltShader, { key: number; material?: string }>();
     nodes.delete = (o: object) => {
       const ro = o as RenderObjectLike;
       if (ro.isRenderObject && ro.object) {
         const own = (ro.object as THREE.InstancedMesh).isInstancedMesh || (ro.object.count ?? 1) > 1 || ro.object.isBatchedMesh || Object.keys(ro.geometry?.morphAttributes ?? {}).length > 0;
         const state = nodes.get(o).nodeBuilderState;
-        if (!own && state && state.usedTimes === 1) state.usedTimes++;
+        if (!own && state && state.usedTimes === 1) {
+          state.usedTimes++;
+          // (the object's own material: in a shadow map it is drawn with the light's)
+          kept.set(state, { key: nodes.getForRenderCacheKey(o), material: [ro.object.material].flat()[0]?.uuid });
+        }
       }
       return drop(o);
     };
+    forgetting.set(renderer, (gone) => {
+      for (const [state, { key, material }] of kept) {
+        if (material === undefined || !gone.has(material)) continue;
+        kept.delete(state);
+        if (--state.usedTimes === 0) nodes.nodeBuilderCache.delete(key);
+      }
+    });
   }
   const pipelines = inner._pipelines;
   if (pipelines?._releasePipeline && pipelines._releaseProgram) {
     pipelines._releasePipeline = () => {};
     pipelines._releaseProgram = () => {};
   }
+}
+
+const forgetting = new WeakMap<WebGPURenderer, (gone: Set<string>) => void>();
+
+/** These materials are gone for good (disposed) and nothing like them comes again: their shaders are not kept. */
+export function forgetShaders(renderer: WebGPURenderer, materials: Iterable<THREE.Material>) {
+  forgetting.get(renderer)?.(new Set(Array.from(materials, (m) => m.uuid)));
 }
 
 type ShadowNodes = { version: number; colorNode: unknown; depthNode: unknown; positionNode: unknown };
@@ -276,6 +327,35 @@ export function steadyAsyncBuilds() {
     return buildAsync.call(this).finally(() => building.delete(this));
   };
   proto.buildAsync = Object.assign(steady, { steady: true });
+}
+
+type NamingBuilder = { getUniformFromNode: ((node: object, type: string, stage: string, name?: string | null) => { name: string }) & { counted?: boolean } };
+
+/**
+ * A thing made anew finds the shaders it had (WebGPU). three.js 0.186 looks a program up by its text, and writes a
+ * uniform buffer without a name into it as `NodeBuffer_<the node's id>`: the matrices of an `InstancedMesh` of up to
+ * 1024 are one. So whatever stood in such meshes had other shaders each time its course was built again, word for
+ * word the same but for that number: a pipeline each for the driver to build, and never freed (`keepShaders`): 8 for
+ * every way into the free mode's town and out, 15–20 for every course left and built again (12-25). Here they are
+ * numbered within their shader. (The bindings go by the nodes, not by these names. On WebGL 2 the name is also what
+ * finds the block, and one node shares it with every shader: there it stays as it is.)
+ */
+export function countBuffers() {
+  const proto = WGSLNodeBuilder.prototype as unknown as NamingBuilder;
+  const own = proto.getUniformFromNode;
+  if (typeof own !== 'function' || own.counted) return;
+  const met = new WeakMap<object, Map<object, string>>();
+  const counted = function (this: object, node: object, type: string, stage: string, name?: string | null) {
+    const uniform = own.call(this as NamingBuilder, node, type, stage, name);
+    if (type === 'buffer' && !name) {
+      let names = met.get(this);
+      if (!names) met.set(this, (names = new Map()));
+      if (!names.has(node)) names.set(node, `UniformBuffer_${names.size}`);
+      uniform.name = names.get(node)!;
+    }
+    return uniform;
+  };
+  proto.getUniformFromNode = Object.assign(counted, { counted: true });
 }
 
 type CompileNodes = {

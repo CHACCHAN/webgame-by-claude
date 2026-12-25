@@ -43,7 +43,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   (frame cost, any backend; compare builds with `URL=before@http://…:4174/,after@http://…:4173/`, settings with
   `VARIANTS='{"native":{},"quality":{"upscale":true}}'`, see the file header).
   GPU time per render pass (WebGPU only; says which pass a difference comes from, and holds while the CPU is busy):
-  `node tools/perf-pass.cjs`.
+  `node tools/perf-pass.cjs`. Two builds on a machine that is busy with other things: `node tools/perf-pair.cjs` (both
+  in one browser, drawing in turn; its header says how far to trust it).
 - The look, on fixed viewpoints (every course × time of day, contact sheets): `node tools/shots.cjs <label> <out dir>`.
   `SET='<settings JSON>'` changes the stored settings, `MOVING=<km/h>` takes each picture on the move.
 - Release (`docs/wiki/release-cicd.md`): the version lives in `frontend/package.json` (the image, the chart and the
@@ -305,9 +306,17 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   - What stands beside a mountain road and must stay free of grass gets a footing in `sowVerge`'s `keepOut` (`nearGrass.ts`).
   - What every lit material carries (the shadow filter in `keyShadow.ts`, the mirror's rays in `reflectionProbe.ts`) is a `Loop` of the shader,
     never a `for` of the page: three.js needs its time for every node, and written out they cost a course's load at ultra 7.8 s instead of 5.4 s.
-  - Cost on a busy machine: `perf-pass.cjs` runs one after the other came out up to 1.8× apart (the GPU's clock). Load both builds in one
-    browser, let one page draw 20 frames while the other's loop stands, take the minimum of ten rounds in turn: 17 of 18 equal places came out
-    within ±0.1 ms (load 12–25).
+- What draws, whatever goes wrong (reviewed 12-25; each has a test):
+  - `RenderHost.targets` (`temporalTargets()`, the scene pass' outputs) is ONE node for the renderer's life: three.js keys every shader by its
+    render context and that by this node's id; a new one built all of the scene's shaders again in one frame.
+  - A frame that throws: `threeFixes.beforeDrawing` puts back what three.js changes while it draws (private names `_callDepth`,
+    `_currentRenderContext`, `_currentSourceMaterial`: look at them on a three.js update). A pass of our own that changes the scene or a
+    light's shadow while it draws needs its own try / finally (`captureProbe`).
+  - `RenderHost.start(frame, rule)` asks for the drawing rule again when the screen's pixel ratio changes; nobody else needs to listen for it.
+  - The waiting room's reflections are taken from the middle of the line-up (`lobbyView.focus`).
+  - WebGPU hands a fragment shader sixteen things from the vertices, `front_facing` among them, and every `varying()` is one however small.
+    With a seventeenth the pipeline fails with one line on the console and the thing is not drawn (its lamps and shade are): put single
+    numbers four at a time into a `vec4` (`TrafficView.ts`). `shader-branches.cjs` counts them, and the textures.
 - TSL (three.js 0.186), besides the values shared by branches above:
   - `normalWorld`, `positionView`, `modelViewMatrix` … are one variable per shader, set where first asked for: ask before the `If` that uses
     them. A `.toVar()` nobody reads is not written at all: `const n = vec3(0).toVar(); n.assign(normalWorld)`. (`modelViewMatrix` asked for
@@ -340,13 +349,22 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   before another). A yard steeper than 23° is drawn as a planted bank, from 41° as stone (`surfaces.ts` `BANK`).
   Bridges, viaducts, cuts and tunnels are grounds of their own over and under the land (`floors.ts`, `structures.ts`): what
   stands or drives asks `CityPhysics.surface(x, z, from)` (the highest surface not over `from`), never the land's height
-  alone. What is worked out anew while driving is made beside what is shown, a little a frame, and changed over when it is
+  alone (`heightAt`: in a cut there is only a floor and no land). A river bed can lie below sea level: 0 is a height, never
+  a sign for "nothing here". `PROP.subway` stands at the middle of a stair's mouth, its measures are `STAIRS` in `format.ts`.
+  What is worked out anew while driving is made beside what is shown, a little a frame, and changed over when it is
   whole (`CityLamps.update`; a frame of the town has 5 ms to spare at most).
   The street trees (`city/planting.ts` in the workers, `city/trees.ts` on the page; sheets in `docs/visuals/city-trees/`)
   are behind the release switch `citytrees`; the workers learn it from `Hello.planted`. The forest's code draws them
   (`Forest` with `town: true`) from pools of a fixed size: nothing is made while driving, and `cityTrees.test.ts` counts
   the pools against the pack. What hung in a tile that goes is let go through `release(group)` (`CityStream.ts`): three.js
   0.186 keeps every drawn mesh with its arrays until the mesh or its material dispatches `dispose`.
+  The lamps' grid is flat (4 m cells, twelve lamps each): a tunnel's low, close lamps once took every place of the cells they
+  share with the street above, and a dark square lay on it. Each side keeps half at least (`city/lamps.ts` `room`).
+  By night the town is lit by its shops and signs, the lamps only fill in (`cityLight.glow` in `City.ts` against `POWER` in
+  `street.ts`; to weigh them, one kind of light at a time: a lamp field has two parts, `intensity` and `beam`), and the moon
+  not at all: where a preset's `keyIntensity` is 0 its shadow map is neither read nor drawn (−1.6 ms). What mirrors
+  the town and has no picture of it (the traffic, below `ultra` every vehicle) takes `cityFronts`, rough ground
+  `cityFrontsGlow` (`render/cityLight.ts`; live `game.city.tune.fronts` / `.sheen`).
 - Free mode (`src/game/roam/`, `src/ui/roam/`, `store/roam.ts`, `game/net/RoamNet.ts`; server `RoamController`,
   `Services/RoamStreet.php`, `config/game.php` `roam`: its rules and figures; the file headers say how each part works).
   `ui/roam/link.ts` is the only place that loads the town, starts a stay (`driveOff`), changes the vehicle, leaves
@@ -361,13 +379,38 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   and who is over it, in water or under the land is brought back (`RoamDrive.border`). `Game.worldless`: a town or course that did not come
   leaves no world standing. Checks: `tools/roam-smoke.ts`, `tools/roam-stack.ts` (throw-away Laravel + Reverb),
   `e2e/tests/roam.spec.ts`; `?autodrive=1` = a chauffeur, `window.__roam`, `__roamUi`.
-- Photo mode (`ui/photo/PhotoMode.tsx`, `camera/PhotoCamera.ts`; key K in the town, the pause menu in a single race): `Game.openPhoto` /
+  - Materials made for one world are given back with `forgetShaders`, or the kept shaders hold the whole world. `City.gather` throws what the
+    loading screen shows; `openCity` gives `roads: null` only where there is no such file.
+  - `driveOff` is called off by any change of screen. A battle is given up through `giveUp()`; one comes back into the town with
+    `backToCity(accepts)`, using the menu's choice. The sky list is left through `openPanel`.
+  - Nobody is let go where there is no ground (`RoamDrive.darkness`): `memory.at` is only ever a place with ground, `warp` resolves false when
+    one was taken back. A berth is asked for with the vehicle's `width` (`least` for the street); pieces of the net wider than long are
+    junction stubs; walls and poles stand inside many alleys' kerbs, so R and jumps ask `standsFree` first.
+  - A request's card is `RoamHud`'s, or `RoamScreen`'s (`.rm-over`) over a whole panel, never both; where nobody can see it, it is declined. A
+    change of the seat without an answer goes with the next beat. A parked car told anew leaves its bay empty where a player stands.
+  - What is drawn on a canvas does not follow the page's lettering: the town's maps take `growth()` (`ui/roam/marks.ts`). A browser test that
+    measures a layout finishes the entrance animations first.
+- Limits and what one changed page may do to the others (12-24, reviewed from the attacker's side):
+  - A plain `throttle:<n>,<m>` needs a name of its own as third parameter, or all of them share one counter per address.
+    `AuthenticatePlayer` implements `AuthenticatesRequests`, so the limits count per player.
+  - Requests about one street scene go one after another and each waiting one holds a PHP worker: addresses are counted in tens of
+    seconds (60 requests, 24 joins). Three battle requests withdrawn within 30 s cost the wait of a no (`RoamStreet::TRIES`). From
+    `/api/roam/{code}/…` 410 = the seat is on another page (stay out), 403 / 404 = no seat (come back in).
+  - Reverb runs with `memory_limit` 512M (`REVERB_MEMORY_LIMIT`) and ends at 1024 open files (`select()`): hence nginx's 900 / 100
+    sockets on `/app/`. Its process keeps its cache to itself, so `artisan reverb:restart` does nothing: end the process.
+  - A new number in a packet needs its bound in `MOST` (`net/codec.ts`). A stream that does not fit in number and stamp begins anew
+    (`PeerReceiver.another`). What the server says of others' vehicles goes through `withKnownVehicles`.
+  - `RoomController::removeMember` holds the room's row. A finish is told with every poll until the server has it. `storeSave` keeps
+    the parts the writing page leaves out. A panel that hides the request cards must decline requests (`ui/roam/link.ts` `hear`).
+- Photo mode (`ui/photo/PhotoMode.tsx`, `camera/PhotoCamera.ts`; key K in the town and in the replay, the pause menu in a single race): `Game.openPhoto` /
   `closePhoto` hold everything still (`game.photo` is set: no step, no traffic, no HUD loop of the town; what must go on with the wall
   clock asks for `photo`), and give back the view, the grade, the exposure and the shared clock. In the town the others see the vehicle
   standing and nobody can ask. The preview's lettering and the file's are one drawing (`photo/frame.ts` `letter`); **a picture of the town
   always carries its sources** (`PHOTO_CREDIT`). The f-numbers are those of a plate camera (`PLATE`): a small frame blurs nothing at a car's
   length. `GameCanvas.photograph` draws the one frame at quality low with the pixels of the best quality; `lensBlur` brings the
-  blur's passes to a quality without them. A new kind of thing that moves by itself must stand still while `photo`.
+  blur's passes to a quality without them. A new kind of thing that moves by itself must stand still while `photo`. It closes
+  only once the shutter has closed. Its first view asks `hiddenBehind` (`camera/photoPlace.ts`, the garage's sum) from which corner the
+  vehicle is seen whole: what is no obstacle there goes into `NOT_OCCLUDING` (`Game.ts`).
 - Shinjuku's moving life (`src/game/city/traffic/`; owner `TownLife`, made by `City`): **traffic, parked cars and trains
   are functions of the shared clock and the seed; nothing of them is sent.** A worker drives the whole ward second by
   second (`paths.ts` lanes and ways out of `Roads`, `timetable.ts` epochs of 20 min, `schedule.ts`, `tracks.ts` = where a
@@ -389,8 +432,27 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   change `npx tsx tools/city-wav.ts <dir>`. Switch `cityfleet`: the town's own vehicles (`TOWN` in `fleet.ts`). Live:
   `game.city.life.stats`, `.traffic.count`, `.view.count`, `.trains.count`. A probe that holds the clock must call
   `life.jump(x, z)` after setting it.
+- The town's own vehicles (switch `cityfleet`; six: taxi, kei van, hatchback, minivan, 2 t truck, route bus):
+  `tools/blender/traffic/<id>.py` on a shared kit (`traffic_shape` a body from numbers, `traffic_kit` mesh and GLB,
+  `traffic_paint` the texture, `traffic_scenes` wheels, lamps, cabin; `traffic_studio` only takes check pictures). Build:
+  `BLENDER=<bin> node tools/blender-models.cjs traffic [ids]`, then `npx tsx tools/traffic-wrap.ts town` (a vitest compares the
+  stamps; after a change of one of the first four kit files all six again). Contract: parts paint / gloss / matte / lamp, one
+  texture. The corner's colour says what glows only by night, always, or folds; the texture's alpha how much is paint, or how
+  bright it burns. Plates, 空車 / 賃走, firms and routes are pictures one step apart in the texture; `looks` = how many the
+  distance tells apart. `heavy` in `fleet.ts` (streets, tightest bend, pull) keeps trucks and buses on ways that fit (`routes` /
+  `astray` in `timetable.ts`); with the switch off the cars' timetable stays the same to the bit. Sound: `ENGINES` in
+  `audio/city.ts`. In a tunnel everybody has the lamps on by day too (`Ground.indoors`). A probe that looks for crosswalks leaves
+  out lanes with `level` ≠ 0.
+- Shinjuku's loose things (`src/game/city/things/`, switch `citythings`; docs/SHINJUKU.md §5): the tiles' workers say where they
+  stand, from the place alone (`strew.ts`: a new fixture in the street needs its room there), `ThingsView.ts` draws them all in
+  three draw calls and one per shadow map, only near tiles have records. A vehicle never touches a thing: it pushes a blade
+  (`Shoves.ts`, `GROUP_THING`). A body that waits is disabled, never put to sleep by hand (Rapier 0.21: the ground wakes it, and
+  what a contact wakes may fall through). Nothing stands where a car is parked (`Things.parked`). A look's `swap` works only on
+  corners with the `SHIFT` flag. After a change of a picture: `tools/city/things-atlas.cjs`, `blender-models.cjs things`, then a
+  build (the model and the code both hold the picture's places); of a sound: `knocks-wav.ts`; of the look: `things-sheet.cjs`.
+  A profile shows the town's shadow maps under whatever is drawn first in a frame.
 - **A smooth thing near street lamps needs `userData.lampGlint`** (`render/lampFieldNode.ts` `LAMP_GLINT`: windows, the
-  traffic's coat, trains): the lamps are points, and a point light's highlight at roughness 0.07 is fifty to eighty times
+  cars' glass, the traffic's coat, trains): the lamps are points, and a point light's highlight at roughness 0.07 is fifty to eighty times
   as bright as the lamp's own lens is drawn; the bloom makes a white ball of it. It caps each lamp's image in the gloss
   and the clear coat, and draws the sun's and the headlights' highlight in that coat as wide as on the players' cars
   (`coatGlint.ts`). What passes a lamp's head at arm's length (a tree's crown, a train on a bridge) needs
@@ -719,8 +781,9 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   `tokens.css` (and `instruments.css`: the vehicles' dials). Shape: a cut panel is one shared rule in `base.css` (`--c` cut, `--edge`, `--fill`): add a new
   panel's class to that selector list. Type: Saira Variable for Latin and figures (width axis `--w-tight` /
   `--w-cond` / `--w-norm`, tabular figures), Zen Kaku Gothic New, Shippori Mincho for place names; 1rem follows the
-  screen's height. Motion: durations and easings are tokens; entrances use `var(--kf-*)` so that `.motion-off` (the
-  setting UI アニメーション, or reduced motion) swaps them for fades; screen changes go through `ui/motion.ts`
+  screen's height (12 px to 48 px, so 4K shows the same layout). Motion: durations and easings are tokens; entrances use
+  `var(--kf-*)` so that `.motion-off` (the setting UI アニメーション, or reduced motion) swaps them for fades (an endless
+  animation gets `none` there, only the busy mark blinks); screen changes go through `ui/motion.ts`
   `useScreenWipe` (the incoming screen is uncovered by a **mask, never a clip path**: a clip path takes the pointer
   away for the wipe's 240 ms); figures count through `data-count`; `FocusFrame` is the moving focus marker; what must
   move while the main thread is blocked (the busy mark, the boot bar) is a CSS transform / opacity animation only.
@@ -781,9 +844,20 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   knows moves. **Turn nothing by CSS while driving**: `stage.ts` draws `Moving` / `Needle` / `Carriage` on a canvas (a
   changed rotation re-sorts the page's layers); lettering in a turning part is drawn as strokes. Figures and lamps
   change on `readingBeat`. Colours: `theme/instruments.css` only. Touch controls: `hands.tsx` per kind; levers stay
-  where they are left; `VehicleInput.way` = a train's reverser. Key guide: `ui/controls.ts`. A fighter has no reverse.
+  where they are left within a drive and are at rest at the next (`hud.drive.start` counts the drives); `VehicleInput.way` = a
+  train's reverser. What runs by itself on an instrument goes by `drive.time`, not by `f.now` (it stands in the pause and on the grid).
+  `stage.ts` makes its pictures anew at every change of size or lighting. Key guide: `ui/controls.ts`. A fighter has no reverse.
   A new vehicle needs its own cluster and its place in the kind's `index.tsx`. Check: `node tools/meters.cjs <out> [ids]`,
   look at the sheets; cost: `node tools/meters-cost.cjs` at a load under 15.
+- Keys, pads and what is held down (12-24). Presses are cleared at every start and when the game goes on (`InputManager.clearPressed`: a gear
+  asked for on the grid once started the race in third); a gear change stands until a physics step has taken it, however short the frame
+  (`race/driversHands.test.ts` drives `Game.step` in Node). `keyup` is heard in the capture phase: a text field that keeps its key events to
+  itself must not leave a pedal down. A key's repeats belong to whoever saw it pressed (`ui/heldKeys.ts`: `pressedHere`; `ownKeys` for a field
+  that takes the focus by itself), else the key that drove over the line writes into the next screen. Whoever reads a gamepad asks
+  `padInHand()` (`input/pads.ts`: with two connected the one last used). Never a Ctrl key for driving (Ctrl+W closes the page). What is
+  worked while the drive goes on (the free mode's panels, the menu of an online race) takes `usePanelInput` and sets `input.panel`, never
+  `useMenuInput`. What went down for a menu stays the menu's until it is let go of (`clearPressed` and `panel = false` say when the hands
+  come back; B closes a menu and is the handbrake).
 - Course select (`Menus.tsx` `CoursesScreen`, 11-12: the owner found the cards with grains under them added-on,
   proposed the sync below and chose this layout; **not too much on it: figures tire**, the owner's word): a list
   (`.crs-list`, the conditions screen's rows), the selected course's words and three figures bottom left
@@ -860,8 +934,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   vehicles out of `VEHICLE_ORDER` / `vehiclesFor`, and the server's `tracks` / `cars` leave out every entry with
   `'release' => '<name>'` (the whole list stays as `catalog` for tests). A check build with an entry on:
   `VITE_<NAME>=1 npm run build`, `<NAME>=1 npx tsx tools/…`, `<NAME>=1 npx vitest run`. `edwards` is on since 11-13,
-  `tanks` since 11-20 (v2.8.0); `citytrees` (Shinjuku's street trees) and `cityfleet` (its own traffic) are off until
-  the owner has seen their sheets. Backend tests set the switch
+  `tanks` since 11-20 (v2.8.0); `citytrees` (Shinjuku's street trees), `cityfleet` (its own traffic) and `citythings` (what
+  stands loose in its streets) are off until the owner has seen their sheets. Backend tests set the switch
   themselves (`TestCase::edwards(bool)`, `tanks(bool)`), so they hold either way.
 - Which vehicle runs where: ONE rule on the server, `App\Support\Vehicles` (`on($track)`, `allowedOn`, `fallback` =
   the course's first vehicle), read from `game.cars.<id>.courses` (none = everywhere); the game's side is

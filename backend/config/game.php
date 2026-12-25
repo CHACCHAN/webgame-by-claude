@@ -18,6 +18,8 @@ $release = [
     'citytrees' => false,
     // (the free mode's traffic: nothing the server lists)
     'cityfleet' => false,
+    // (the loose things in the free mode's streets: nothing the server lists)
+    'citythings' => false,
 ];
 $open = fn (array $list): array => array_filter($list, fn (array $e): bool => ! isset($e['release']) || $release[$e['release']]);
 
@@ -150,7 +152,7 @@ return [
         'beat_ms' => 25_000,
         'silent_ms' => 90_000,
         // a battle request: how many can be asked at once, how long it stays open, and how long the asker has to wait
-        // before asking the same player again after a no
+        // before asking the same player again after a no (or after the third request taken back before an answer)
         'max_asked' => 3,
         'ask_ms' => 25_000,
         'cooldown_ms' => 30_000,

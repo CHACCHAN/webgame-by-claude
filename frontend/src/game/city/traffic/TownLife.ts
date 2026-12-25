@@ -9,7 +9,7 @@ import type { ShadeBody, ShadeBox } from '../../render/vehicleShade';
 import type { MovingLamps } from '../../render/wetRoad';
 import type { CityFiles } from '../City';
 import type { CityPhysics } from '../CityPhysics';
-import { CLOSED, FLEET } from './fleet';
+import { CLOSED, FLEET, fleetOf } from './fleet';
 import { Parked } from './Parked';
 import { Traffic, type Ground, type Player } from './Traffic';
 import { TownSound } from './TownSound';
@@ -58,6 +58,8 @@ export class TownLife {
   private worker: Worker | null = null;
   private serial = 0;
   private heard = -1;
+  /** hears of those that stand parked on a sheet (`STAND` numbers each) as it is told: nothing else is to stand there */
+  onParked: ((stands: Float32Array) => void) | null = null;
   private asked = -1e9;
   private time = NaN;
   /** s of the shared clock, evenly from frame to frame */
@@ -102,7 +104,7 @@ export class TownLife {
     const early: Told[] = [];
     worker.onmessage = (e: MessageEvent<Told>) => (this.traffic ? this.hear(e.data) : void early.push(e.data));
     worker.onerror = (e) => (this.stats.error = e.message || 'worker failed');
-    const open: Open = { job: 'open', base: new URL(files.base, location.href).href, stamp: index.stamp, sheets: index.sheets, closed: CLOSED, rails, tracks: index.tracks.filter((t) => t.level >= 0).map((t) => t.pts), fleet: { length: FLEET.map((k) => k.length), share: FLEET.map((k) => k.share), heavy: FLEET.map((k) => !!k.heavy) }, seed: SEED };
+    const open: Open = { job: 'open', base: new URL(files.base, location.href).href, stamp: index.stamp, sheets: index.sheets, closed: CLOSED, rails, tracks: index.tracks.filter((t) => t.level >= 0).map((t) => t.pts), fleet: fleetOf(FLEET), seed: SEED };
     worker.postMessage(open);
     const models = await loadTownModels(FLEET);
     if (this.over) return;
@@ -110,7 +112,7 @@ export class TownLife {
     view.dress(this.dressed);
     this.group.add(view.group);
     // (beyond the tiles that stand, the town's coarse ground)
-    const ground: Ground = { surface: (x, z, from) => physics.surface(x, z, from) ?? farHeight(x, z), heightAt: (x, z) => physics.heightAt(x, z) ?? farHeight(x, z), kindAt: (x, z) => physics.kindAt(x, z) };
+    const ground: Ground = { surface: (x, z, from) => physics.surface(x, z, from) ?? farHeight(x, z), heightAt: (x, z) => physics.heightAt(x, z) ?? farHeight(x, z), kindAt: (x, z) => physics.kindAt(x, z), indoors: (x, z, y) => physics.indoors(x, z, y) };
     this.traffic = new Traffic(ground, FLEET, view.builds, files.roads.controllers, physics);
     this.traffic.share = SHARE[Math.min(3, Math.max(0, quality.detail))];
     this.parked = new Parked(this.traffic, FLEET, view.builds, ground);
@@ -119,7 +121,7 @@ export class TownLife {
 
   private hear(m: Told) {
     if (m.error) (this.stats.error = m.error), console.warn('the town\'s traffic', m.error);
-    if (m.parked) this.parked?.tell(m.parked.name, m.parked.stands, m.parked.stripes);
+    if (m.parked) this.parked?.tell(m.parked.name, m.parked.stands, m.parked.stripes), this.onParked?.(m.parked.stands);
     if (m.serial !== this.serial || !this.traffic) return;
     this.heard = m.serial;
     for (const s of m.seconds) this.traffic.feed(s);

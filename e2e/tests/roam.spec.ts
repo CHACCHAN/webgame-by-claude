@@ -22,6 +22,19 @@ const town = (page: Page) => page.evaluate(() => {
   return { phase: g.phase, status: v.status, code: v.code as string, members: v.members.length, asked: !!v.asked, battle: v.battle?.status ?? null, at: h ? [h.x, h.z] as [number, number] : null, race: h?.race?.phase ?? null };
 });
 
+/** which parts of the town's loading screen lie over each other, each at the end of its entrance (while the page is busy
+    no frame is drawn, and an entrance stands at its first one) */
+const overlaps = (page: Page) => page.evaluate(() => {
+  const parts = ['.rl-head', '.rl-facts', '.rl-now', '.rl-name', '.boot-console', '.map-credit'].flatMap((name) => {
+    const part = document.querySelector(`.roam-load ${name}`);
+    part?.getAnimations().forEach((a) => a.finish());
+    const box = part?.getBoundingClientRect();
+    return box?.width ? [{ name, box }] : [];
+  });
+  const over = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+  return parts.flatMap((p, i) => parts.slice(i + 1).filter((q) => over(p.box, q.box)).map((q) => `${p.name} ${q.name}`));
+});
+
 /** A player without a game: in the town, saying where they are, asking and answering. */
 async function apiPlayer(request: APIRequestContext, name: string) {
   const { id, token } = await (await request.post('/api/players', { data: { name } })).json();
@@ -72,11 +85,19 @@ test('free mode, two players through the API: asked, refused, a sprint, its resu
 
 test('free mode: when the town does not come, the screen says so and leads back', async ({ page }) => {
   await prepare(page);
-  await page.route('**/city/shinjuku/**', (r) => r.abort());
+  const mode = page.locator('.menu-list li', { hasText: 'フリーモード' });
+  // a line that brings nothing any more: the shell's ◀ 戻る (all there is on a phone) calls the town off
+  await page.route('**/city/shinjuku/**', () => {});
   await freeRoam(page);
+  await page.locator('.shell-nav .touch-back').click();
+  await expect(mode).toBeVisible({ timeout: 240_000 });
+  expect(await page.evaluate(() => (window as any).__game.phase)).toBe('attract');
+  // a line that is cut
+  await page.route('**/city/shinjuku/**', (r) => r.abort());
+  await mode.click();
   await expect(page.locator('.notice')).toContainText('街のデータを読み込めませんでした', { timeout: 120_000 });
   await page.locator('.notice button', { hasText: 'モード選択へ' }).click();
-  await expect(page.locator('.menu-list li', { hasText: 'フリーモード' })).toBeVisible({ timeout: 240_000 });
+  await expect(mode).toBeVisible({ timeout: 240_000 });
   expect(await page.evaluate(() => (window as any).__game.phase)).toBe('attract');
 });
 
@@ -89,6 +110,15 @@ test('free mode: into Shinjuku, the menu, the map, a sprint against somebody, an
   // the map's sources are named as soon as one is shown; a guest says who they are while the town is built
   await expect(page.locator('.map-credit')).toContainText('国土交通省 PLATEAU');
   await expect(page.locator('.map-credit')).toContainText('© OpenStreetMap contributors');
+  // (on a phone held sideways too the form has a place of its own)
+  await expect(page.locator('.rl-facts')).toHaveCount(1, slow);
+  const size = page.viewportSize()!;
+  for (const [width, height] of [[844, 390], [740, 360]]) {
+    await page.setViewportSize({ width, height });
+    await expect(page.locator('.rl-name')).toBeVisible(slow);
+    await expect.poll(() => overlaps(page), slow).toEqual([]);
+  }
+  await page.setViewportSize(size);
   await page.locator('#roam-name').fill(`RG${tag}`);
   await page.locator('#roam-name').press('Enter');
   // everything but the fighters
@@ -149,13 +179,18 @@ test('free mode: into Shinjuku, the menu, the map, a sprint against somebody, an
   expect(plan).not.toBeNull();
   const { at } = await town(page), self = await page.evaluate(() => (window as any).__roam.store.getState().selfId as number);
   await other.beat(me.code, at![0] + 10, at![1]);
+  // (with the map open: what is asked lies over it)
+  await page.keyboard.press('KeyM');
+  await expect(page.locator('.roam-map')).toBeVisible(slow);
   const asked = await other.ask(me.code, self, plan);
   expect(asked.status, JSON.stringify(asked.body)).toBe(200);
   await expect(page.locator('.rm-card.asked')).toContainText(`RO${tag}`, { timeout: 60_000 });
   await expect(page.locator('.rm-card.asked')).toContainText('市街スプリント');
+  await page.locator('.rm-card.asked .yes').click({ trial: true });
   await page.keyboard.press('KeyY');
   // on the grid behind the start line, under the asker's sky, and away by the server's clock
   await expect.poll(async () => (await town(page)).battle, slow).toBe('racing');
+  await expect(page.locator('.roam-map')).toHaveCount(0);
   await expect(page.locator('.rm-battle.show .online-standings li')).toHaveCount(2, slow);
   await expect.poll(async () => (await town(page)).race, slow).toBe('racing');
   expect(await page.evaluate(() => (window as any).__game.timeOfDay)).toBe('dawn');

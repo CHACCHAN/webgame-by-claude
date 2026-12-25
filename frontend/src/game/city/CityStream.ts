@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { WIRE, Wires, type Buffers } from './mesh';
 import type { NearTile } from './build';
-import { PER, SHEET, TILE, type CityIndex } from './format';
+import { OTHER_FORMAT, PER, SHEET, TILE, type CityIndex } from './format';
 import { latticeAt } from './build';
 import type { Answer, Ask, Hello } from './protocol';
 import { landmarksOf } from './landmarks';
@@ -86,8 +86,12 @@ function release(group: THREE.Object3D) {
   });
 }
 
-/** the arrays as a mesh's geometry */
-function geometryOf(b: Buffers, cx: number, cz: number, low: number, high: number, r: number): THREE.BufferGeometry {
+/**
+ * The arrays as a mesh's geometry, with the sphere it is culled by: round `middle`, over every corner. (A house belongs
+ * to the tile its middle stands on, and a wing of it reaches up to 60 m over the tile's edge: by the tile's own size
+ * alone half of the tiles lost walls at the picture's edge that were still in view.)
+ */
+export function geometryOf(b: Buffers, middle: THREE.Vector3): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   for (const [name, a] of Object.entries(b.attributes)) {
     const at = new THREE.BufferAttribute(a.array, a.size, a.normalized);
@@ -95,7 +99,14 @@ function geometryOf(b: Buffers, cx: number, cz: number, low: number, high: numbe
   }
   const index = new THREE.BufferAttribute(b.index, 1);
   g.setIndex(index);
-  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, (low + high) / 2, cz), Math.hypot(r, (high - low) / 2 + 1));
+  const p = b.attributes.position.array;
+  let most = 0;
+  for (let i = 0; i < p.length; i += 3) {
+    const x = p[i] - middle.x, y = p[i + 1] - middle.y, z = p[i + 2] - middle.z, d = x * x + y * y + z * z;
+    if (d > most) most = d;
+  }
+  // (and what a shader moves: a board's picture, a wire's width)
+  g.boundingSphere = new THREE.Sphere(middle, Math.sqrt(most) + 1);
   return g;
 }
 
@@ -122,6 +133,12 @@ export class CityStream {
   /** which light the workers know: tiles asked for before it changed get their shade again */
   private aim = 0;
   readonly stats = { jobs: 0, ms: 0, worst: 0, shown: 0, dropped: 0, errors: '' };
+  /** a worker does not run (its script is gone since the page was opened, or the browser cannot): its sheets never come */
+  failed = false;
+  /** what comes is written for a newer game than this page runs (it was open while the game was updated): the town ends where it is built */
+  outdated = false;
+  /** told whenever something of it could not be read for that */
+  onOutdated: (() => void) | null = null;
   /** called when a tile has come or goes (the physics, the furniture) */
   onNear: ((t: Near) => void) | null = null;
   onDrop: ((t: Near) => void) | null = null;
@@ -131,8 +148,8 @@ export class CityStream {
   onFar: ((name: string, x: number, z: number, things: Float32Array) => void) | null = null;
   onFarDrop: ((name: string) => void) | null = null;
 
-  constructor(readonly index: CityIndex & { stamp: string }, base: string, life: number[], readonly materials: CityMaterials, readonly reach: Reach, private readonly shadows: boolean, planted: boolean) {
-    this.hello = { job: 'hello', base, stamp: index.stamp, life, boards: { ...boardsOf(index), marks: landmarksOf(base) }, key: [0, 1, 0], depths: shadows, planted };
+  constructor(readonly index: CityIndex & { stamp: string }, base: string, life: number[], readonly materials: CityMaterials, readonly reach: Reach, private readonly shadows: boolean, planted: boolean, strewn = false) {
+    this.hello = { job: 'hello', base, stamp: index.stamp, life, boards: { ...boardsOf(index), marks: landmarksOf(base) }, key: [0, 1, 0], depths: shadows, planted, strewn };
     this.group.name = 'city';
     const none = new Wires();
     none.line([[0, 0, 0], [0, 0, 0]], WIRE);
@@ -145,7 +162,7 @@ export class CityStream {
       const w = new Worker(new URL('./city.worker.ts', import.meta.url), { type: 'module' });
       w.postMessage(this.hello);
       w.onmessage = (e: MessageEvent<Answer>) => this.take(e.data);
-      w.onerror = (e) => (this.stats.errors = e.message || 'worker failed');
+      w.onerror = (e) => ((this.stats.errors = e.message || 'worker failed'), (this.failed = true));
       this.workers.push(w);
       this.busy.push(0);
     }
@@ -187,6 +204,7 @@ export class CityStream {
       this.stats.errors = answer.error;
       this.missing.set(job.key, performance.now() + 5000);
       this.asked.delete(job.key);
+      if (answer.error.includes(OTHER_FORMAT)) (this.outdated = true), this.onOutdated?.();
       return;
     }
     if (job.ask.job === 'shade') {
@@ -290,7 +308,7 @@ export class CityStream {
 
   private mesh(b: Buffers, m: THREE.Material, name: string, order: number, low: number, high: number, size: number, cast: boolean) {
     if (!b.index.length) return null;
-    const mesh = new THREE.Mesh(geometryOf(b, size / 2, size / 2, low, high, size * 0.7072), m);
+    const mesh = new THREE.Mesh(geometryOf(b, new THREE.Vector3(size / 2, (low + high) / 2, size / 2)), m);
     mesh.name = name;
     mesh.renderOrder = order;
     mesh.castShadow = cast && this.shadows;

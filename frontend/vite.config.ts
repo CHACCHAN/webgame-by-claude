@@ -40,5 +40,6 @@ export default defineConfig({
     environment: 'node',
     include: ['src/**/*.test.ts'],
     testTimeout: 120000,
+    hookTimeout: 120000,
   },
 });

@@ -94,6 +94,18 @@ function divided(r: Rim, banks: readonly Bank[]): Rim {
   return q;
 }
 
+/** a rim with a point at least every `most` metres: a ramp's road is no straight line between two corners of its wall */
+function pieces(r: Rim, most: number): Rim {
+  const q: Rim = { closed: r.closed, x: [], z: [], y: [], nx: [], nz: [] }, n = r.x.length;
+  for (let i = 0; i < n; i++) {
+    q.x.push(r.x[i]), q.z.push(r.z[i]), q.y.push(r.y[i]), q.nx.push(r.nx[i]), q.nz.push(r.nz[i]);
+    if (!r.closed && i === n - 1) break;
+    const j = (i + 1) % n, dx = r.x[j] - r.x[i], dz = r.z[j] - r.z[i], L = Math.hypot(dx, dz) || 1, k = Math.ceil(L / most);
+    for (let t = 1; t < k; t++) q.x.push(r.x[i] + (dx * t) / k), q.z.push(r.z[i] + (dz * t) / k), q.y.push(r.y[i] + ((r.y[j] - r.y[i]) * t) / k), q.nx.push(-dz / L), q.nz.push(dx / L);
+  }
+  return q;
+}
+
 /** what `of` says of the points of a rim's edges `from` … `to`; where it says nothing (at a corner, on the tile's side) as at the point nearest along it that has something */
 function told(r: Rim, from: number, to: number, of: (i: number) => number | null): (i: number) => number | null {
   const n = r.x.length, list = Array.from({ length: to - from + 2 }, (_, q) => of((from + q) % n));
@@ -177,7 +189,8 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
     }
   }
   // the ground's own rims: along a cut its walls, over a tunnel's mouth the portal, under a bridge the abutment
-  for (const r of rims(land.m, solid, open)) {
+  for (const rim of rims(land.m, solid, open)) {
+    const r = far ? rim : pieces(rim, 8);
     const what = (i: number) => {
       const e = mid(r, i), x = e.x + e.nx * 0.45, z = e.z + e.nz * 0.45, deck = all.above(x, z, e.y + STEP, isDeck), under = all.below(x, z, e.y - STEP);
       const level = all.below(x, z, e.y + LEVEL), near = level !== null && level > e.y - LEVEL;
@@ -189,9 +202,14 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
     for (const { what: w, from, to } of runs(r, what)) {
       if (w === 'none') continue;
       const n = r.x.length, own = told(r, from, to, (i) => {
-        for (const d of [0.45, 0.9, 1.6]) {
-          const x = r.x[i] + r.nx[i] * d, z = r.z[i] + r.nz[i] * d, y = w === 'abutment' ? all.above(x, z, r.y[i] - 0.02) : all.below(x, z, r.y[i] + 0.02);
-          if (y !== null) return y;
+        // (at the point itself, else a step along the edge from it: on the tile's side its own outside is another tile's)
+        for (const o of [0, -1, 1]) {
+          if (!r.closed && (i + o < 0 || i + o >= n)) continue;
+          const j = (i + o + n) % n, L = Math.hypot(r.x[j] - r.x[i], r.z[j] - r.z[i]) || 1, a = o ? Math.min(1.5, L / 2) / L : 0;
+          for (const d of [0.45, 0.9, 1.6]) {
+            const x = r.x[i] + (r.x[j] - r.x[i]) * a + r.nx[i] * d, z = r.z[i] + (r.z[j] - r.z[i]) * a + r.nz[i] * d, y = w === 'abutment' ? all.above(x, z, r.y[i] - 0.02) : all.below(x, z, r.y[i] + 0.02);
+            if (y !== null) return y;
+          }
         }
         return null;
       }), floor = (i: number) => own(i) ?? r.y[i];

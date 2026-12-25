@@ -1,4 +1,5 @@
 import { ROAD, type Roads, type Street } from '../city/format';
+import type { Spot } from './roamHud';
 
 /**
  * The city's streets as something to find one's way in (`City.files.roads`): which street a place lies on, what it is
@@ -52,6 +53,10 @@ const LEAST = 0.6, LEAST_CITY = 0.88;
 const turnCost = (a: number) => (a < 0.45 ? 0 : a < 2.3 ? 10 + 22 * a : 150);
 /** m it costs to set off against the way the vehicle looks */
 const AGAINST = 120;
+/** m between a kerb and the side of a vehicle that is put down in a lane */
+const OFF_KERB = 0.2;
+/** m by which a street has to be wider than the vehicle that is put down in it, or sent along it */
+export const ROOM = 0.3;
 const CELL = 64;
 
 export const wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
@@ -242,11 +247,21 @@ export class StreetNet {
     return other ? [on, other] : [on];
   }
 
+  /** the road's height at a place of a street that does not lie on the land (a bridge, a tunnel, a cut, the ramps into them); null: it does (m) */
+  height(on: OnStreet): number | null {
+    const { y } = this.streets[on.street];
+    if (y.length < 2) return null;
+    const f = Math.max(0, Math.min(1, on.s / (this.length[on.street] || 1))) * (y.length - 1), i = Math.min(y.length - 2, Math.floor(f));
+    return (y[i] + (y[i + 1] - y[i]) * (f - i)) / 100;
+  }
+
   /**
    * Where a vehicle stands on a street that it follows in a direction: in the middle of a lane, the left one of two and
-   * of a wide street's one in the middle; on a street without lines a quarter of the way in from its left edge.
+   * of a wide street's one in the middle; on a street without lines a quarter of the way in from its left edge. One of
+   * this `width` (m) keeps its sides off the kerbs, and stands in the middle where there is no room for that. `y`: how
+   * high its body is on a street with a height of its own (`Spot`).
    */
-  lane(on: OnStreet, dir: 0 | 1): { x: number; z: number; heading: number } {
+  lane(on: OnStreet, dir: 0 | 1, width = 0): Spot {
     const s = this.streets[on.street], h = on.heading + (dir ? Math.PI : 0), lanes = s.fwd + s.back, own = dir ? s.back : s.fwd;
     // (to the right of the line; left of the way it goes is, with the line, the side `l`)
     let side: number;
@@ -254,7 +269,12 @@ export class StreetNet {
       const w = (s.l + s.r) / 10 / lanes, k = (own - 1) >> 1;
       side = dir ? s.r / 10 - (k + 0.5) * w : (k + 0.5) * w - s.l / 10;
     } else side = s.oneway ? (s.r - s.l) / 20 : dir ? s.r / 20 : -s.l / 20;
-    return { x: on.x - Math.cos(on.heading) * side, z: on.z + Math.sin(on.heading) * side, heading: wrap(h) };
+    if (width) {
+      const middle = this.middle(on.street), room = Math.max(0, (this.width(on.street) - width) / 2 - OFF_KERB);
+      side = middle + Math.max(-room, Math.min(room, side - middle));
+    }
+    const at = { x: on.x - Math.cos(on.heading) * side, z: on.z + Math.sin(on.heading) * side, heading: wrap(h) }, y = this.height(on);
+    return y === null ? at : { ...at, y: y + 0.5 };
   }
 
   // ------------------------------------------------------------------ ways

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Fn, If, abs, clamp, dot, exp, float, floor, ivec2, max, mix, normalWorld, positionWorld, renderGroup, smoothstep, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, clamp, dot, exp, float, floor, fract, ivec2, max, mix, normalWorld, positionWorld, renderGroup, sin, smoothstep, step, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { BOUNCE_MOST } from './lampFacts';
 import type { LightAtlas } from './lightAtlas';
 
@@ -42,6 +42,9 @@ const u = () =>
     bounce: (uniform(cityLight.bounce) as N).setGroup(renderGroup), from: (uniform(cityLight.from) as N).setGroup(renderGroup),
   });
 
+let frontsLevel: N = null;
+const fronts = (): N => (frontsLevel ??= value(() => FRONTS.level));
+
 /** four texels of a wrapped part, blended by hand */
 const wrapped = (atlas: LightAtlas, at: N, cell: number, size: number, x: number): N => {
   const g: N = at.div(cell).sub(0.5).toVar(), i: N = floor(g).toVar(), f: N = g.sub(i).toVar();
@@ -68,8 +71,8 @@ const streetLight = Fn(([P, normal]: N[]) => {
     If(share.greaterThan(0), () => {
       const at: N = before(P, n).toVar(), a: N = wrapped(atlasOf!, at, GLOW_CELL, GLOW_SIZE, 0).toVar(), b: N = wrapped(atlasOf!, at, SHADE_CELL, SHADE_CELLS, SHADE_X).toVar();
       const over: N = P.y.sub(b.x.mul(255 * GROUND_STEP)).toVar(), high: N = max(over, 0).toVar();
-      // (signs hang up to three storeys high; a wall gets more of their light than the ground, a ceiling little)
-      const turned: N = mix(float(1.9), float(1), abs(n.y)).mul(clamp(n.y.mul(0.8).add(1), 0.25, 1));
+      // (signs hang up to three storeys high; a wall gets as much of their light as the ground, a ceiling little)
+      const turned: N = clamp(n.y.mul(0.8).add(1), 0.25, 1);
       // (… and the top of a roof or a deck over them hardly any)
       const topped: N = float(1).sub(smoothstep(2.8, 3.8, over).mul(smoothstep(0.35, 0.75, n.y)).mul(0.85));
       // (nothing of it gets down into a tunnel)
@@ -86,6 +89,72 @@ const streetLight = Fn(([P, normal]: N[]) => {
   return out;
 }) as unknown as (P: N, n: N) => N;
 
+/**
+ * The lit fronts beside a street as they are seen from `P` along `D` (world, unit): for what mirrors them and has no
+ * picture of them (the reflection probe is there at quality ultra only, round the player). What a front throws on the
+ * pavement before it is known, and it is about half as bright itself again: the ray is followed over the ground to
+ * three distances, and where it comes by over a lit pavement there is a front, a little beyond.
+ *  - `level`: how bright a front is beside the light on the pavement before it (irradiance).
+ */
+export const FRONTS = { level: 2 };
+const LOOKS = [3.5, 7.5, 13] as const;
+/** … its brightness, and where the ray meets it: x, z and m over the pavement */
+const frontOn = (P: N, D: N): { light: N; x: N; z: N; high: N } => {
+  const { glow } = u(), flat: N = max(D.xz.length(), 0.02).toVar(), way: N = D.xz.div(flat).toVar(), rise: N = D.y.div(flat).toVar();
+  const over: N = P.y.sub(wrapped(atlasOf!, P.xz, SHADE_CELL, SHADE_CELLS, SHADE_X).x.mul(255 * GROUND_STEP)).toVar();
+  const light: N = vec3(0).toVar(), all: N = float(1e-6).toVar(), far: N = float(0).toVar();
+  // (weighed by how bright it is there, so that nothing jumps from one distance to the next)
+  for (const d of LOOKS) {
+    const a: N = wrapped(atlasOf!, P.xz.add(way.mul(d)), GLOW_CELL, GLOW_SIZE, 0).toVar(), c: N = a.xyz.mul(a.xyz).toVar(), w: N = max(c.x, max(c.y, c.z)).pow(2).toVar();
+    light.addAssign(c.mul(w)), far.addAssign(w.mul(d)), all.addAssign(w);
+  }
+  far.assign(far.div(all).add(1.5));
+  const at: N = P.xz.add(way.mul(far)).toVar();
+  // (who drives under a street sees nothing of its shops)
+  const seen: N = inside(P).mul(smoothstep(-4, -2, over));
+  return { light: light.div(all).mul(glow.mul(fronts()).mul(GLOW_MOST).mul(seen)), x: at.x, z: at.y, high: over.add(rise.mul(far)) };
+};
+const dice = (n: N): N => fract(sin(n).mul(4375.85));
+/** 1 between `a` and `b`, its edges `w` wide */
+const band = (v: N, a: number, b: number, w: number): N => smoothstep(a - w, a + w, v).mul(smoothstep(b + w, b - w, v));
+
+/**
+ * … in paint and glass: a mirror shows shapes, not a glow. So the light is given to what a front has: windows up to the
+ * head of the door, the sign over them, pillars between one shop and the next, some lit rooms further up. Which ones is
+ * thrown by the place, so the lights run along a car's flank as it drives by them.
+ */
+export const cityFronts = Fn(([P, D]: N[]) => {
+  const out: N = vec3(0).toVar(), from: N = P.toVar(), way: N = D.toVar();
+  If(u().on.greaterThan(0.5), () => {
+    const { light, x, z, high } = frontOn(from, way), h: N = high.toVar();
+    // (along a street of any direction but one; a shop is some five metres wide)
+    const along: N = x.div(4.7).add(z.div(5.3)).toVar(), shop: N = floor(along).toVar(), across: N = fract(along).toVar();
+    const wide: N = band(across, 0.09, 0.91, 0.03), says: N = dice(shop).toVar();
+    const storey: N = h.sub(4).div(3.3).toVar(), room: N = dice(floor(along.mul(2)).add(floor(storey).mul(17.3)));
+    const window: N = band(h, 0.45, 2.55, 0.12).mul(says.mul(0.9).add(0.55)), sign: N = band(h, 2.85, 3.7, 0.08).mul(fract(says.mul(7.7)).mul(1.1).add(0.7));
+    const rooms: N = band(fract(storey), 0.25, 0.78, 0.05).mul(band(fract(along.mul(2)), 0.12, 0.88, 0.04)).mul(step(0.58, room)).mul(step(0, storey)).mul(exp(max(h, 0).div(-22))).mul(0.6);
+    out.assign(light.mul(max(window, sign).mul(wide).add(rooms).add(band(h, -0.2, 4, 0.5).mul(0.12))));
+  });
+  return out;
+}) as unknown as (P: N, D: N) => N;
+/** m */
+const GLOW_AHEAD = 8;
+/**
+ * … and in what is too rough for that (dry asphalt at a flat angle): their glow alone. A street's ground is a third of the
+ * picture, so it is one look `GLOW_AHEAD` m up the ray, not three (16 texels read there cost 0.8 ms at 1080p, 12-25).
+ */
+export const cityFrontsGlow = Fn(([P, D]: N[]) => {
+  const out: N = vec3(0).toVar(), from: N = P.toVar(), way: N = D.xz.normalize().toVar();
+  If(u().on.greaterThan(0.5), () => {
+    const a: N = wrapped(atlasOf!, from.xz.add(way.mul(GLOW_AHEAD)), GLOW_CELL, GLOW_SIZE, 0).toVar();
+    // (a deck over the street and a road under it have none of this light: the ground's height from the cell it lies in)
+    const cell: N = ivec2(floor(from.xz.div(SHADE_CELL)) as N), ground: N = textureLoad(atlasOf!.texture, (cell as N).bitAnd(ivec2(SHADE_CELLS - 1)).add(ivec2(SHADE_X, 0)) as N).x.mul(255 * GROUND_STEP);
+    const over: N = from.y.sub(ground).toVar();
+    out.assign(a.xyz.mul(a.xyz).mul(u().glow.mul(fronts()).mul(GLOW_MOST).mul(inside(from))).mul(smoothstep(-4, -2, over)).mul(smoothstep(6, 2.5, over)));
+  });
+  return out;
+}) as unknown as (P: N, D: N) => N;
+
 let atlasOf: LightAtlas | null = null;
 /** the texture all of this is read from (`LightRig`: one for the page's life) */
 export function cityLightFrom(atlas: LightAtlas) {
@@ -96,6 +165,8 @@ export function cityLightFrom(atlas: LightAtlas) {
 export const cityGlow = (): N => streetLight(positionWorld, normalWorld).xyz;
 /** a city material's `aoNode`: the sky between the houses */
 export const citySky = (): N => max(streetLight(positionWorld, normalWorld).w, 0.02);
+/** both for level ground at a point: the light, the share of the sky */
+export const streetLightAt = (P: N): N => streetLight(P, vec3(0, 1, 0));
 /** 1 under the open sky, 0 in a tunnel: for what has the sky from the game's environment map whatever stands round it (the vehicles) */
 export const cityOpen = Fn(([P]: N[]) => {
   const out: N = float(1).toVar();

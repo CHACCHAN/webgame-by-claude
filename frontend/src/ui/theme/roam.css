@@ -38,11 +38,17 @@
 .rl-name { width: min(34rem, 86vw); padding: 1rem 1.2rem 1.1rem; display: grid; gap: 0.6rem; --edge: var(--line-hot); animation: var(--kf-rise) var(--t-enter) var(--e-out) both; }
 .rl-name label { font-weight: 700; font-size: var(--fs-m); }
 .rl-name label small { display: block; margin-top: 0.15rem; font-weight: 400; font-size: var(--fs-s); color: var(--muted); }
+.rl-long { margin: 0; width: min(34rem, 86vw); padding-left: 0.9rem; border-left: 2px solid var(--amber); font-size: var(--fs-s); line-height: 1.8; color: var(--text-2); animation: var(--kf-rise) var(--t-enter) var(--e-out) both; }
+.rl-long b { display: block; color: var(--amber); }
+/* (a low window: the form, or that it takes long, needs the place of the town's figures) */
+@media (max-height: 650px) { .roam-load:has(.rl-name, .rl-long) > :is(.rl-facts, .rl-now) { display: none; } }
 .map-credit { margin: 0; font-size: max(9px, 0.66rem); line-height: 1.5; color: rgb(var(--c-steel) / 0.9); }
 .roam-load > .map-credit { position: absolute; right: var(--gutter); bottom: 1rem; }
 
 /* ------------------------------------------------------------- the instruments */
-.rm-fade { position: absolute; inset: 0; background: rgb(var(--c-black)); opacity: 0; }
+.rm-fade { position: absolute; inset: 0; display: grid; place-content: center; background: rgb(var(--c-black)); opacity: 0; }
+.rm-fade span { display: none; font-family: var(--font-jp); font-size: var(--fs-m); color: var(--text-2); }
+.rm-fade span.show { display: block; }
 /* a panel over the whole picture: the instruments under it go */
 .overlay:has(.roam-map, .roam-keys, .cond) .hud.rm > :not(.rm-fade) { visibility: hidden; }
 
@@ -105,6 +111,9 @@
 
 /* top centre: what waits for an answer, then the way */
 .rm-tc { position: absolute; left: 50%; top: 2.4vh; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 0.7rem; }
+/* (asked while a panel covers the road: on top of that; the pad's cross is the panel's meanwhile) */
+.rm-over { z-index: 11; }
+.rm-tc.rm-over .k-pad { display: none; }
 .rm-turn { display: none; align-items: center; gap: 0.9rem; white-space: nowrap; }
 .rm-turn.show { display: flex; animation: var(--kf-pop) 0.25s var(--e-out) both; }
 .rt-arrow { flex: none; width: 4.2rem; height: 4.2rem; padding: 0.35rem; background: var(--cyan); clip-path: polygon(0.7rem 0, 100% 0, 100% calc(100% - 0.7rem), calc(100% - 0.7rem) 100%, 0 100%, 0 0.7rem); }
@@ -271,6 +280,11 @@
 .touch .rm-battle.show { display: block; }
 .touch .rm-battle .hud-clock { position: absolute; left: calc(9.8rem + 0.7rem); top: calc(-9.8rem - 14px + 34px); }
 .rm-back { position: absolute; z-index: 12; left: max(10px, env(safe-area-inset-left)); bottom: max(4px, env(safe-area-inset-bottom)); min-width: 88px; }
+/* a window no wider than high (half a screen): the map and the instruments do not fit side by side, so it stands over them */
+@media (max-aspect-ratio: 1/1) {
+  .app:not(.touch) .rm-bl { bottom: calc(2.4vh + 17.4rem); }
+  .app:not(.touch) .rm-near { bottom: calc(2.4vh + 34rem); }
+}
 @media (max-height: 500px) {
   .rm-side { gap: 2px; }
   .rm-street { font-size: 18px; }
@@ -323,7 +337,10 @@
   .roam-load > .rl-facts { top: calc(7vh + 108px); gap: 18px; }
   .rl-facts dd { font-size: 20px; }
   .roam-load > .rl-now { top: calc(7vh + 156px); }
+  /* (beside the shell's buttons, as on every menu screen of a phone) */
+  .roam-load { --nav: calc(max(10px, env(safe-area-inset-left)) + 98px); padding-left: var(--nav); }
   .rl-name { padding: 8px 12px; gap: 5px; width: 400px; }
+  .rl-long { width: 400px; line-height: 1.5; }
   .roam-load .boot-console { width: 400px; }
-  .roam-load > .map-credit { bottom: 4px; max-width: 46vw; text-align: right; }
+  .roam-load > .map-credit { bottom: 4px; max-width: min(46vw, 100vw - 400px - var(--nav) - 2 * var(--gutter)); text-align: right; }
 }

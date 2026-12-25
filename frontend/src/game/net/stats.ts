@@ -16,7 +16,8 @@ export class ArrivalStats {
   jitter = 0;
   /** ms from the sender's stamp (on our clock) to arrival, smoothed: one-way delay once the clocks are matched */
   transit = 0;
-  private highest = -1;
+  /** the newest packet's sequence number (−1: none yet) */
+  highest = -1;
   private lastArrival = 0;
   private lastTransit = 0;
   /** arrivals of the last seconds: [time, sequence numbers missing before it] */

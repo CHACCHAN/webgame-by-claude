@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { ClockSync } from './clock';
-import type { NetState } from './codec';
+import { seqDelta, type NetState } from './codec';
 import { ArrivalStats } from './stats';
 import { newPose, PeerTrack, type TrackPose } from './PeerTrack';
 
@@ -51,6 +51,8 @@ const PER_GAP = 5;
 const SNAP = 8;
 /** the buffered mode's delay follows the measured one with this time constant (ms), so the picture is not warped */
 const LAG_TAU = 1000;
+/** a stamp this far (ms) from what the sender's clock has to show by now is none of the clock heard so far */
+const OTHER_CLOCK = 5000;
 
 const _before = newPose(), _after = newPose();
 const _e = new Vector3(), _qe = new Quaternion(), _id = new Quaternion();
@@ -63,8 +65,8 @@ const _e = new Vector3(), _qe = new Quaternion(), _id = new Quaternion();
  * at once (holding on to the old one as well measured worse: after a crash it carried the car on into the wall).
  */
 export class PeerReceiver {
-  readonly clock = new ClockSync();
-  readonly arrivals = new ArrivalStats();
+  clock = new ClockSync();
+  arrivals = new ArrivalStats();
   readonly track = new PeerTrack();
   mode: LagMode = 'present';
   /** our clock at the newest packet's arrival (ms; 0 = none yet), and that packet's stamp on their clock */
@@ -88,6 +90,8 @@ export class PeerReceiver {
   readonly corrections: number[] = [];
   private aheadShare = 0;
   private horizon = 0;
+  /** how often the stream has begun anew (`another`) */
+  private streams = 0;
 
   constructor(readonly id: number) {}
 
@@ -96,6 +100,7 @@ export class PeerReceiver {
    * us completes a clock exchange). False when the packet was late or a duplicate.
    */
   receive(st: NetState, arrival: number, selfId: number) {
+    if (this.track.length && this.another(st, arrival)) this.restart();
     // (what is on screen now, before this packet changes the clock or the path)
     const had = this.track.length > 0 && this.display(arrival, _before);
     const respawned = this.track.newest !== null && this.track.newest.ep !== st.ep;
@@ -130,6 +135,30 @@ export class PeerReceiver {
     return true;
   }
 
+  /**
+   * Is this packet none of the stream heard so far? The player has come in again from another page (this one crashed, or
+   * another machine), which counts its packets anew and has a clock of its own; or one of the two machines slept, and
+   * its clock stood still. In one stream numbers and stamps go up together, and the stamps keep to their clock. Taken
+   * for late ones, the new page's packets would be dropped for as long as the old one had been open.
+   */
+  private another(st: NetState, arrival: number) {
+    const crossed = seqDelta(st.seq, this.arrivals.highest) > 0 ? st.t < this.lastStamp : st.t > this.lastStamp;
+    return crossed || Math.abs(st.t - this.clock.toRemote(arrival)) > OTHER_CLOCK;
+  }
+
+  /** Nothing of the old stream holds for the new one: the vehicle is put where its first packet says. */
+  private restart() {
+    this.streams++;
+    this.clock = new ClockSync();
+    this.arrivals = new ArrivalStats();
+    this.track.clear();
+    this.e0.set(0, 0, 0);
+    this.de0.set(0, 0, 0);
+    this.q0.identity();
+    this.jumped = true;
+    this.snaps++;
+  }
+
   /** Once per frame: the clock offset and the buffer delay move slowly towards their estimates. */
   tick(dtMs: number) {
     this.clock.tick(dtMs);
@@ -152,7 +181,10 @@ export class PeerReceiver {
 
   /** The path alone, without the easing. */
   raw(local: number, out: TrackPose) {
-    return this.track.sample(this.clock.toRemote(local) - this.lag, out);
+    if (!this.track.sample(this.clock.toRemote(local) - this.lag, out)) return false;
+    // (a respawn's number is of its stream)
+    out.epoch += this.streams * 4;
+    return true;
   }
 
   /** Statistics of a drawn frame (call once per rendered frame with the pose shown). */

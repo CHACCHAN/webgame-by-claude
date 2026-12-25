@@ -60,7 +60,12 @@ describe('marks on the road', () => {
     expect(g.attributes.position.getZ(g.index!.getX(start))).toBe(n - 2);
     expect(g.attributes.position.getZ(g.index!.getX(start + count - 1))).toBe(n + 2);
     s.update(2);
-    expect(g.drawRange.count).toBe(0);
+    // The last print, refilled like the others: never an empty draw call.
+    expect(g.drawRange.count).toBe(6);
+    expect(g.attributes.position.getZ(g.index!.getX(g.drawRange.start + 5))).toBe(n + 2);
+    s.add(0, at(0, n + 3), up, 0.3, 0.1, true);
+    expect(g.drawRange.count).toBe(6);
+    expect(g.attributes.position.getZ(g.index!.getX(g.drawRange.start + 5))).toBe(n + 3);
   });
 });
 

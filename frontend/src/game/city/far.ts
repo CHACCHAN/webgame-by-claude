@@ -5,7 +5,7 @@ import {
   vec2, vec3, vec4,
 } from 'three/tsl';
 import { FACADE } from './facade';
-import { FORMAT, PER, Reader, TILE } from './format';
+import { FORMAT, OTHER_FORMAT, PER, Reader, TILE } from './format';
 import { wetness } from '../render/weather';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -30,7 +30,7 @@ export const BOX = 8;
 
 export function decodeFar(b: Uint8Array): FarField {
   const r = new Reader(b);
-  if (r.u8() !== FORMAT) throw new Error('the city\'s data is of another version');
+  if (r.u8() !== FORMAT) throw new Error(OTHER_FORMAT);
   const x0 = r.s(), z0 = r.s(), step = r.u(), nx = r.u(), nz = r.u(), n = nx * nz;
   const y = new Float32Array(n), green = new Float32Array(n), water = new Float32Array(n), street = new Float32Array(n);
   for (let k = 0, v = 0; k < n; k++) y[k] = (v += r.s()) / 10;
@@ -176,10 +176,11 @@ export class FarView {
     const col: N = mix(vec3(0.15, 0.148, 0.142), vec3(0.04, 0.055, 0.022), share.x);
     mat.colorNode = vec4(mix(col, vec3(0.012, 0.02, 0.016), share.y).mul(float(1).sub((wetness as N).mul(0.3))), 1);
     mat.emissiveNode = vec3(1, 0.86, 0.66).mul(share.z).mul(FACADE.street as N).mul(0.35);
-    // (sunk at the sheets' edges, which lie on the survey itself)
-    mat.positionNode = positionLocal.sub(vec3(0, 1.2, 0));
     const m = new THREE.Mesh(g, mat);
     m.name = 'terrain-far';
+    // (sunk at the sheets' edges, which lie on the survey itself: the object, since what a material moves counts as
+    // moving in every frame, and the ground at rest was gathered as if it sank 1.2 m a frame)
+    m.position.y = -1.2;
     m.receiveShadow = true;
     return m;
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ErrorBurst, RETRY_AFTER, forgetFailures, noteDeviceLost, planBackend, rememberFailure } from './backendChoice';
+import { ErrorBurst, RETRY_AFTER, forgetFailures, noteDeviceLost, planBackend, rememberFailure, wholeWebGPU } from './backendChoice';
 
 const store = () => {
   const m = new Map<string, string>();
@@ -14,6 +14,14 @@ describe('the renderer backend plan', () => {
     expect(planBackend('auto', '?webgl=1', 0, s)).toEqual({ forceWebGL: true, reason: 'query' });
     expect(planBackend('webgl2', '', 0, s)).toEqual({ forceWebGL: true, reason: 'setting' });
     expect(planBackend('webgpu', '?webgl=1', 0, s).reason).toBe('query');
+  });
+
+  it('counts a machine with only the compatibility level of WebGPU as one without', async () => {
+    const machine = (...features: string[]) => ({ requestAdapter: async () => ({ features: new Set(features) }) });
+    expect(await wholeWebGPU(machine('core-features-and-limits', 'timestamp-query'))).toBe(true);
+    expect(await wholeWebGPU(machine('texture-compression-etc2'))).toBe(false);
+    expect(await wholeWebGPU({ requestAdapter: async () => null })).toBe(false);
+    expect(await wholeWebGPU({ requestAdapter: () => Promise.reject(new Error('blocked')) })).toBe(false);
   });
 
   it('remembers a failure for a week, and not against an explicit choice of WebGPU', () => {

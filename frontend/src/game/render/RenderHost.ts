@@ -11,13 +11,13 @@ import { scaledTexture } from './screenSpace';
 import { BLOOM, finish, overThreshold, vignetted } from './lens';
 import { graded } from './grade';
 import { beamCones, updateVolume, volume, volumetricLights } from './volumetricLights';
-import { prepareBindings, compileAtPassDepth, compileHeldScene, fixInterleavedDispose, keepShaders, shareShadowShaders, steadyAsyncBuilds } from './threeFixes';
+import { beforeDrawing, prepareBindings, compileAtPassDepth, compileHeldScene, countBuffers, fixInterleavedDispose, keepShaders, shareShadowShaders, steadyAsyncBuilds } from './threeFixes';
 import { shadowProxies, watchShadowPasses, type ShadowPass } from './shadowCompile';
-import { ErrorBurst } from './backendChoice';
+import { ErrorBurst, wholeWebGPU } from './backendChoice';
 import { refreshOwn } from './ownRefresh';
 import { Upscaler } from '@pmndrs/upscaler';
 import { SceneUpscaler, biasSceneTextures, sceneTextureBias, steadyProjection } from './sceneUpscale';
-import { DynamicResolution, scenePlan, type ScenePlan, type SceneRule } from './drawingRatio';
+import { DynamicResolution, scenePlan, type DrawingRule, type ScenePlan, type SceneRule } from './drawingRatio';
 import { motionBlur, motionFrame, type MotionBlurPasses } from './motionBlur';
 import { depthOfField, focusFrame, type FocusPasses } from './depthOfField';
 import { nextGrain } from './grain';
@@ -140,6 +140,13 @@ export class RenderHost {
   private scenePass!: ReturnType<typeof pass>;
   private upscaler: SceneUpscaler | null = null;
   private taa: TemporalAA | null = null;
+  /**
+   * The scene pass' outputs where frames are gathered: one node for the renderer's life. three.js keys every shader by
+   * it (a render context per node): with a new one per pipeline each change between `taa` and `upscale` (the upscaler
+   * switched, a window taken over 1920 × 1080 pixels to full screen and back) built all shaders of the scene again in
+   * one frame, and kept those of before.
+   */
+  private targets: ReturnType<typeof temporalTargets> | null = null;
   private plan: ScenePlan = { mode: 'frame', scale: 1, limit: 1 };
   /** the passes whose size goes with the plan's, each with its own share of it */
   private readonly scaledPasses: { node: { setResolutionScale(scale: number): unknown }; share: number; of: 'scale' | 'limit' }[] = [];
@@ -186,8 +193,8 @@ export class RenderHost {
 
   /**
    * Creates the renderer on `canvas` (sized by its parent element): WebGPU, or the WebGL 2 backend when `forceWebGL`
-   * or when the browser gives no WebGPU device (three.js then takes its fallback by itself). Rejects when the renderer
-   * could not be built: on WebGPU the caller tries again with `forceWebGL` on a new canvas (one that has given a
+   * or when the machine has not all of WebGPU (or gives no device: three.js then takes its fallback by itself). Rejects
+   * when the renderer could not be built: on WebGPU the caller tries again with `forceWebGL` on a new canvas (one that has given a
    * `webgpu` context gives no `webgl2` one). `onTrouble`: the running renderer stopped being usable
    * (`render/backendChoice.ts` decides what follows): the device or context is lost (nothing is drawn any more), or
    * the WebGPU device reports errors in a burst, or that it is out of memory.
@@ -195,7 +202,7 @@ export class RenderHost {
   static async create(canvas: HTMLCanvasElement, options: RenderOptions, forceWebGL = false, onTrouble?: (kind: RenderTrouble, message: string) => void) {
     // (`?gputime`: the passes' GPU times, for tools/perf-pass.cjs)
     const timed = new URLSearchParams(location.search).has('gputime');
-    const renderer = new WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, forceWebGL, trackTimestamp: timed });
+    const renderer = new WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, forceWebGL: forceWebGL || !(await wholeWebGPU()), trackTimestamp: timed });
     try {
       await renderer.init();
       fixInterleavedDispose(renderer);
@@ -203,6 +210,7 @@ export class RenderHost {
       prepareBindings(renderer);
       shareShadowShaders(renderer);
       steadyAsyncBuilds();
+      countBuffers();
       // (`game.renderer.ownRefresh.on = false`: three.js' own way, for a pair)
       Object.assign(renderer, { ownRefresh: refreshOwn(renderer) });
       const host = new RenderHost(renderer, canvas, options);
@@ -367,7 +375,7 @@ export class RenderHost {
     // which treats alpha as coverage and unpremultiplies the colour for tone mapping.
     let hdr: Node<'vec4'> = vec4(colour.rgb, 1);
     if (temporal) {
-      scenePass.setMRT(temporalTargets());
+      scenePass.setMRT((this.targets ??= temporalTargets()));
       temporalFormats(scenePass);
       biasSceneTextures();
       // jitters the camera, gathers the frames at the output's resolution and sharpens: everything after it works at full size
@@ -730,9 +738,14 @@ export class RenderHost {
     return new Promise((resolve) => this.wanted.push(resolve));
   }
 
-  /** Starts the frame loop: `frame(dt)` with the seconds since the previous frame, then the render. */
-  start(frame: (dt: number) => void) {
+  /**
+   * Starts the frame loop: `frame(dt)` with the seconds since the previous frame, then the render. `rule`: how many
+   * pixels are drawn, asked again when a CSS pixel has become another number of the screen's (the window dragged to
+   * another screen, the browser's zoom).
+   */
+  start(frame: (dt: number) => void, rule?: () => DrawingRule) {
     this.last = 0;
+    let dpr = globalThis.devicePixelRatio;
     let prevWall = 0;
     let prevNormal = false;
     void this.renderer.setAnimationLoop((ms: number) => {
@@ -750,6 +763,11 @@ export class RenderHost {
         this.renderer.setRenderTarget(null);
         this.renderer.setMRT(null);
       }
+      if (rule && dpr !== globalThis.devicePixelRatio) {
+        dpr = globalThis.devicePixelRatio;
+        const { pixelRatio, pixelBudget, pixelFloor } = rule();
+        this.configure({ ...(this.pendingOptions ?? this.options), pixelRatio, pixelBudget, pixelFloor });
+      }
       frame(dt);
       if (this.options.volumetric) updateVolume(this.camera);
       beamCones.value = !this.options.volumetric && volume.cones ? 1 : 0;
@@ -761,9 +779,11 @@ export class RenderHost {
           steadyProjection.copy(this.camera.projectionMatrix);
         }
         this.moved();
+        const giveBack = beforeDrawing(this.renderer, this.scene);
         try {
           this.pipeline.render();
         } catch (err) {
+          giveBack();
           // (a backend that throws on every frame: counted with the device's errors, see `watch`)
           this.renderThrew?.(err);
           throw err;
