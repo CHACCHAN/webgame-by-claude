@@ -60,7 +60,7 @@ function draw<T>(list: Bag<T>, r: number): T {
 const even = <T>(list: readonly T[]): Bag<T> => list.map((q) => [q, 1] as const);
 
 // (skin as measured on faces, L* 55 … 75, not as it looks in a well lit photograph)
-const SKIN: Bag<string> = [['#cda78c', 5], ['#c29a7d', 5], ['#d6b398', 3.2], ['#b58c6e', 2.8], ['#a67c60', 1], ['#8a6750', 0.4], ['#6f4f3f', 0.4]];
+const SKIN: Bag<string> = [['#cda78c', 5], ['#c29a7d', 5], ['#d6b398', 3.2], ['#b58c6e', 2.8], ['#a67c60', 1], ['#8a6750', 0.25], ['#6f4f3f', 0.15]];
 /** what is redder in it: knuckles, finger tips */
 const BLOOD = '#a4564c', RED = 0.32;
 /** the faces there are (`tools/blender/people/people_head.py`): the young, those round forty, the old */
@@ -241,7 +241,7 @@ export function makeLook(i: number): Look {
   // (bags do not stop anybody from holding an umbrella: that is the other hand's then)
   const umbrella = of([[1, 4.6], [2, 3.6], [3, m ? 0.4 : 2.2], [0, kind === rider ? 20 : 0.9]]);
   return {
-    sex, kind, scale: 1 + 0.17 * height - (old ? 0.035 : 0), girth: 0.985 + (m ? 0.14 : 0.13) * broad + (old ? 0.02 : 0), wear, left, right, short, umbrella, shade: umbrella === 3 ? of(GAY) : of(UMBRELLA),
+    sex, kind, scale: 1 + 0.17 * height - (old ? 0.035 : 0), girth: (m ? 0.965 : 0.955) + (m ? 0.14 : 0.13) * broad + (old ? 0.02 : 0), wear, left, right, short, umbrella, shade: umbrella === 3 ? of(GAY) : of(UMBRELLA),
   };
 }
 
@@ -256,7 +256,7 @@ export const LAYER = { low: 0.34, step: 0.035, narrow: 0.04, out: 0.006, lean: 0
 const LEANS: Record<string, number> = { 'w:tight': 3, 'w:flare': 5, 'w:pleats': 5, 'w:long': 5, 'w:flow': 2, 'm:wide': 1, 'w:coat': 5, 'm:coat': 4 };
 const four = (v: number) => Math.max(0, Math.min(15, Math.round(v)));
 /** what the blackest cloth and leather still send back, and the blackest hair */
-const BLACK = 0.021, BLACK_HAIR = 0.009;
+const BLACK = 0.013, BLACK_HAIR = 0.005;
 
 /**
  * All looks as the shader reads them: a row a look, three RGBA bytes a slot: colour A and the shape's number, colour B

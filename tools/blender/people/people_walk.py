@@ -501,13 +501,13 @@ def clips(joints, sex):
         go = wave(q)
         # (the arm goes against its leg: right back when the heel of its side touches down)
         put = lambda name, **a: arms[side].append((name, f.arm(side, **a)))
-        put('stroll', flex=-3 - 11 * go, out=6.5, bend=15 - 6 * wave(q + .06), inward=14, roll=10)
-        put('walk', flex=-3 - (16 if m else 18) * go - 1.5 * wave(2 * q, 2), out=5.5 if m else 6.5, bend=21 - 10 * wave(q + .06), inward=16, roll=12)
-        put('brisk', flex=-2 - 22 * go - 2 * wave(2 * q, 2), out=6, bend=31 - 14 * wave(q + .06), inward=20, roll=14)
-        put('own', **(dict(flex=-2 - 14 * go, out=8, bend=28 - 9 * wave(q + .06), inward=10, roll=22) if not m else dict(flex=-5 - 15 * go, out=11, bend=20 - 8 * wave(q + .06), inward=26, roll=4)))
+        put('stroll', flex=-3 - 11 * go, out=5, bend=15 - 6 * wave(q + .06), inward=8, roll=8)
+        put('walk', flex=-3 - (16 if m else 18) * go - 1.5 * wave(2 * q, 2), out=4.5 if m else 5.5, bend=21 - 10 * wave(q + .06), inward=10, roll=10)
+        put('brisk', flex=-2 - 22 * go - 2 * wave(2 * q, 2), out=5, bend=31 - 14 * wave(q + .06), inward=14, roll=12)
+        put('own', **(dict(flex=-2 - 14 * go, out=6.5, bend=28 - 9 * wave(q + .06), inward=6, roll=18) if not m else dict(flex=-5 - 15 * go, out=9, bend=20 - 8 * wave(q + .06), inward=18, roll=4)))
         put('old', flex=-6 - 7 * go, out=8.5, bend=26 - 4 * wave(q + .06), inward=16, roll=8)
         put('run', flex=-14 - 34 * go, out=13, bend=84 - 10 * go, inward=26, roll=25)
-        hang = dict(flex=-2 + 1.2 * wave(.2 + q), out=5.5 + .8 * wave(.4), bend=13 + 1.5 * wave(.1), inward=14, roll=10)
+        hang = dict(flex=-2 + 1.2 * wave(.2 + q), out=4.5 + .8 * wave(.4), bend=12 + 1.5 * wave(.1), inward=6, roll=8)
         for name in ('stand', 'wait', 'talk', 'oldstand'):
             put(name, **(dict(hang, flex=-8, bend=24) if name == 'oldstand' else hang))
         # what an arm does whatever the legs do

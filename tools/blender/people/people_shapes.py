@@ -211,6 +211,9 @@ def box_skin(tube, size, middle_, half, round_=5.0, weigh=None, marks=None, tape
     if not dome:
         prof_y[4] = h - top_
         vs[3:5] = [.700, .860]
+    if open_:
+        # (its lid is the way down into it)
+        prof_y[-1] = h - .07
     m = np.asarray(middle_, float)
     R = np.eye(3) if turn is None else np.array([[math.cos(turn), 0, math.sin(turn)], [0, 1, 0], [-math.sin(turn), 0, math.cos(turn)]])
 
@@ -235,9 +238,9 @@ def box_skin(tube, size, middle_, half, round_=5.0, weigh=None, marks=None, tape
     if open_:
         # (what one sees from above: a rim, and in it the dark of its inside)
         v_ = c.v[:, None]
-        in_ = step(.885 + open_, .885 + open_ + .02, v_) * np.ones(c.r.shape)
+        in_ = step(.885 + open_, .885 + open_ + .012, v_) * np.ones(c.r.shape)
         ink.bright *= 1 - .72 * in_
-        ink.ao *= 1 - .55 * in_
+        ink.ao *= 1 - .60 * in_
     if marks:
         marks(ink, (c.P - m) @ R, c)
     return Skin(c, ink.marks(), closed=(True, True), tight=.12, weigh=weigh)
@@ -357,7 +360,7 @@ def bag(name, folder):
                 ink.ao *= 1 - .22 * line(np.where(np.abs(z) > h[2] * .8, x, 9), .0015, .010)
                 ink.b = within(np.abs(y + .040) - .034, .001) * .85
         case = box_skin('case', (128, 96), mid, h, 16 if kind == 'shopper' else 5, hang, marks, taper=0 if kind == 'shopper' else -.06, bow=.03 if kind == 'shopper' else .10,
-                        edge=.0035 if kind == 'shopper' else .009, open_=.040, gusset=.014 if kind == 'shopper' else 0, crumple=.0012 if kind == 'shopper' else .0050)
+                        edge=.0035 if kind == 'shopper' else .009, open_=.012, gusset=.014 if kind == 'shopper' else 0, crumple=.0012 if kind == 'shopper' else .0050)
         w = .055
         pts = [mid + (0, h[1] - .03, -w), mid + (0, h[1] + .08, -w * .9), mid + (0, h[1] + .148, -.018), mid + (0, h[1] + .148, .018), mid + (0, h[1] + .08, w * .9), mid + (0, h[1] - .03, w)]
         strap = ribbon(pts, (1.0, 0, 0), .010 if kind == 'tote' else .005, .004, hang)

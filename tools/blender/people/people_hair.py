@@ -253,12 +253,12 @@ def lock_picture():
     for k in range(KINDS):
         x = (np.arange(one) + .5) / one * 2 - 1
         best, s, b = np.zeros((h, one)), np.zeros((h, one)), np.ones((h, one))
-        n = 24 + 4 * (k % 3)
+        n = 40 + 6 * (k % 3)
         for i in range(n):
             at = rng.uniform(-.72, .72)
             # (they start together and run apart or cross; each ends at its own length, in a point)
             way = at * (.62 + .30 * v) + rng.uniform(-.22, .22) * v ** 2 + .05 * np.sin(v * rng.uniform(3, 8) + rng.uniform(0, 6))
-            long, wide = rng.uniform(.66, 1.0), rng.uniform(.030, .075)
+            long, wide = rng.uniform(.62, 1.0), rng.uniform(.016, .042)
             thick = wide * np.clip((long - v) / .45, 0, 1) ** .7 * (.6 + .4 * np.clip(v / .10, 0, 1))
             d = (x[None] - way) / np.maximum(thick, 1e-3)
             there = np.clip((1.15 - np.abs(d)) / .5, 0, 1) * (thick > .006)
@@ -271,7 +271,7 @@ def lock_picture():
     # (its corners are nothing, whatever is drawn beside it)
     edge = np.abs((np.arange(w) + .5) % one / one * 2 - 1)
     hole = np.maximum(hole, step(.90, .97, edge)[None])
-    _lock.update(normal=np.stack([slope * .62, 0 * slope], -1), ao=np.ones((h, w)), b=hole, c=np.zeros((h, w)), bright=bright)
+    _lock.update(normal=np.stack([slope * .34, 0 * slope], -1), ao=np.ones((h, w)), b=hole, c=np.zeros((h, w)), bright=bright)
     return _lock
 
 
@@ -289,6 +289,8 @@ class Locks:
         h, w = g.shape
         area = np.linalg.norm(np.gradient(P, axis=0), axis=-1) * np.linalg.norm(np.gradient(P, axis=1), axis=-1)
         weight = area * (cut < .25) * step(where[0] - .006, where[0] + .006, g) * step(where[1] + .006, where[1] - .006, g)
+        # (on top of the head they would lie flat like chips: few there)
+        weight = weight * (1 - .7 * step(.55, .88, N[..., 1]))
         weight[:INSIDE + 1] = weight[-INSIDE - 3:] = 0
         if weight.sum() <= 0:
             raise SystemExit('nowhere for loose locks')
@@ -329,7 +331,7 @@ class Locks:
                     d = unit(d - nn * np.dot(d, nn))
                     d = unit(d + side * np.cross(nn, d))
                     # (its root lies in the shell, not on it: an end that stands out is a stub)
-                    p = base + nn * (.0030 * step(0, .30, t) - .0012 + up_ * t ** 1.4)
+                    p = base + nn * (.0050 * step(0, .25, t) - .0015 + up_ * t ** 1.4)
                     # (so many rows and columns that way)
                     net = np.stack([-down / 2, across], 1)
                     step_ = np.linalg.lstsq(net, d * ds, rcond=1e-3)[0]
