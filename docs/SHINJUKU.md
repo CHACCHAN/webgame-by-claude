@@ -69,7 +69,9 @@ The pictures are made by scripts of ours, run by hand (`FONTS=<dir of the OFL fo
 | `visions.cjs` | the great screens' films and the words on the gates of 歌舞伎町 (`NIGHT=`, `DAWN=`: two pictures of our own courses, from `tools/shots.cjs`) → `visions{,-1k}.webp` |
 
 The traffic's cars for the distance (`npx tsx tools/traffic-wrap.ts`) and the four lines' trains
-(`npx tsx tools/traffic-trains.ts`) are baked from the game's own models → `public/models/traffic/`.
+(`npx tsx tools/traffic-trains.ts`) are baked from the game's own models → `public/models/traffic/`. The private line's
+train is a model of the town's own: `tools/blender/traffic/commuter.py` writes its three files itself (the call: its header).
+**After every new pack** `npx tsx tools/traffic-stops.ts`: the bus stops' poles for the traffic → `src/game/city/traffic/busStops.json`.
 `npx tsx tools/city-wav.ts <dir>` writes the town's sound as WAVs with their levels (nothing the game loads).
 
 What the pack weighs, by part and by place: `CITY_WORK=… npx tsx tools/city/weigh.ts [x,z …]`.
@@ -212,7 +214,8 @@ piece), near by the rails' heads stand out as bodies.
   back to 1.6 m from the track's middle. A house of the survey that is nothing but a platform's shed (`shedsOf`) is left out
   of the pack (`floors` writes `sheds.json`, `pack` reads it): the platform has a roof of its own, and light under it.
 - **Fences** run along the ballast's edge (`fences`), not where a street crosses: there stand the crossing's posts with
-  their crossed boards, lamps and bars (`PROP.gate`). The bars stay up: they do not follow the trains.
+  their crossed boards, lamps and bars (`PROP.gate`). Behind the switch `cityline` they follow the trains (below, "What
+  moves"); without it the bars stay up for good.
 - **Under the ground** a track goes on in the pack with `level` −1, for the trains only; a front with dark openings
   stands before it (`PART.burrow`).
 
@@ -262,9 +265,28 @@ those near the player; `Traffic.ts` draws between two seconds, keeps them off th
 near ones a body. Parked cars stand in bays on `tarred` yards and at wide quiet kerbs, on level ground only and never
 before a front. Trains run on the survey's tracks: 山手線, 中央線快速, 中央・総武線, 埼京線, every 4–5.5 min a direction; the other
 railways wait for a model of theirs.
+How many vehicles a street holds goes by its class (`CROWD`), and within the third class by its width: up to 6 m between the
+kerbs it is a back street, from 8 m on (driven both ways, or one way in two lanes) as full as the next class; in the
+quarters that live by night (`NIGHT`) such streets are sought after four times as much.
 Behind the switch `cityfleet` the streets are filled with the town's own taxis, kei vans, hatchbacks, minivans, 2 t trucks
-and route buses instead of the game's cars. Trucks and buses keep to streets that are wide enough; buses do not call at
-stops yet.
+and route buses instead of the game's cars. Trucks and buses keep to streets that are wide enough. Buses call at the
+survey's stops beside their lane for 16–22 s, never with the tail in a junction. Free taxis wait at the kerbs of the wide
+through streets of the `NIGHT` quarters (`parking.ts` `RANK`), 空車 lit, and the lanes there lie 60 cm further out.
+
+Behind the switch `cityline`, the private line of the ward's north (高田馬場 – 下落合 – 中井) and its level crossings:
+- The line (`rails.ts` `LOCAL`) runs every 5 min a direction with eight cars of the town's own model, calls at its four
+  platforms and turns round in the terminus for two minutes.
+- When a crossing is shut follows from the trains alone (`crossings.ts`): bell and lamps 30 s before the train, the arms
+  one drives in under down after 3 to 8 s, those one drives out under after 5 to 10 s, up again 1.5 s after the last car;
+  with less than 14 s between two trains it stays shut. **Whoever moves asks there**: `life.crossings.at(x, z)`, then
+  `shut(i, life.now)`. The traffic halts at the stop line and goes over only when it has room behind it; the chauffeur of
+  `?autodrive=1` halts too. A player is not held: the arm gives way and swings back, the train does not.
+- Arms and lamps of all crossings are two draw calls (`CrossingGates.ts`), the bell a voice of the town's sound.
+- At one-way streets the survey's posts stand on the side one drives in from only (seven crossings). Nothing announces a
+  crossing yet (踏切あり, 50–120 m before it): the traffic signs' sheet has no picture left for it.
+
+With people in the streets (`citypeople`) whoever turns off at a signal waits before the crosswalk he turns onto until
+those who set out with him are over (their way at 1.3 m/s and 3 s, at most 45 % of the green).
 
 **People** (`people/`, owner `City`; release switch `citypeople`; sheets `docs/visuals/city/people-*.jpg`): the traffic's
 younger siblings, and like it a function of the clock all players share, the survey and a seed: nothing is sent. A lower

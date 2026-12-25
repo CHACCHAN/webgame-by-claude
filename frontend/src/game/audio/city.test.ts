@@ -21,7 +21,7 @@ const rms = (x: Float32Array, from = 0, to = x.length / RATE) => Math.sqrt(x.sub
 describe('the town as it is heard', () => {
   it('stays under the vehicle one drives, whatever comes together', () => {
     // (dB(A) in the same bus, tools/rain-mix.ts: a car under power −23 … −25, coasting −27 … −31)
-    const most: Record<string, [number, number]> = { quiet: [-62, -54], avenue: [-46, -40], pass: [-36, -31], 'pass-wet': [-35, -29.5], idling: [-57, -50], truck: [-36, -31], bus: [-36, -31], 'bus-halts': [-39, -33], 'idling-truck': [-51, -44], 'idling-bus': [-51, -44], 'train-beside': [-45, -38], 'train-bridge': [-37, -30], cuckoo: [-53, -45], piyo: [-54, -45], horn: [-37, -31], all: [-33, -28.5] };
+    const most: Record<string, [number, number]> = { quiet: [-62, -54], avenue: [-46, -40], pass: [-36, -31], 'pass-wet': [-35, -29.5], idling: [-57, -50], truck: [-36, -31], bus: [-36, -31], 'bus-halts': [-39, -33], 'idling-truck': [-51, -44], 'idling-bus': [-51, -44], 'train-beside': [-45, -38], 'train-bridge': [-37, -30], cuckoo: [-53, -45], piyo: [-54, -45], bell: [-39, -33], 'bell-down': [-43, -37], horn: [-37, -31], all: [-33, -28.5] };
     for (const name of Object.keys(SCENES)) {
       const { L, R } = render(name), { peak } = loudness(L, R);
       expect(L.every(Number.isFinite) && R.every(Number.isFinite), name).toBe(true);

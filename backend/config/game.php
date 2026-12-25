@@ -20,6 +20,8 @@ $release = [
     'cityfleet' => false,
     // (the free mode's people: nothing the server lists)
     'citypeople' => false,
+    // (the free mode's private railway line and its level crossings: nothing the server lists)
+    'cityline' => false,
     // (the loose things in the free mode's streets: nothing the server lists)
     'citythings' => false,
 ];

@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { GROUP_CAR, GROUP_PROXY, GROUP_WALL, RAPIER, groups } from '../../vehicle/PhysicsWorld';
 import { KIND, type Controller } from '../format';
 import { light } from '../signals';
+import type { LevelCrossings } from './crossings';
 import type { Kind } from './fleet';
 import { APART, BACK, FIELD, FIELDS, FLAG, SPOT, wanted, type Second } from './schedule';
 import { EPOCH } from './timetable';
@@ -68,6 +69,8 @@ const SOLID = 42, SOFT = 56, BODIES = 24;
 const SIGHT = 430, CLOSE = 32;
 /** m/s² it brakes with when it must; what it leaves between itself and the one before it, and what it leaves to be able to go round what should not stand there (m) */
 const HARD = 7.5, SOFTLY = 3, STAND = 1.8, ROUND = 5;
+/** m from the stop line before a level crossing to its gate */
+const LINE_OFF = 2;
 /** m/s: a push that changes its speed by more than this is a hit */
 const HIT = 0.9;
 /** m that are free before and behind somebody who is put down on the road, and beside him */
@@ -124,7 +127,7 @@ export class Car {
   // ---- its line: LINE × (odometer, x, z, dx, dz, free speed, height of the bridge or underpass, 1 = that of an underpass), the newest at `n − 1`
   readonly line = new Float64Array(LINE * L);
   n = 0;
-  /** stop lines it has to pass if it is late: 8 × (odometer, light) */
+  /** stop lines it has to pass if it is late: 8 × (odometer, light; `Second.lines`) */
   readonly halts = new Float64Array(16).fill(-1);
   halt = 0;
 
@@ -172,8 +175,8 @@ export class Car {
 
   body: Body | null = null;
 
-  /** `home`: where it stands parked (it has no time then) */
-  constructor(readonly key: number, readonly epoch: number, readonly id: number, readonly type: number, readonly kind: Kind, readonly build: Build, readonly home: { x: number; z: number; heading: number } | null = null) {
+  /** `home`: where it stands parked (it has no time then); `waits`: a taxi, its driver at the wheel */
+  constructor(readonly key: number, readonly epoch: number, readonly id: number, readonly type: number, readonly kind: Kind, readonly build: Build, readonly home: { x: number; z: number; heading: number; waits?: boolean } | null = null) {
     if (home) (this.mode = MODE.parked), (this.shown = true), (this.x = home.x), (this.z = home.z), (this.heading = home.heading), (this.age = 9);
   }
 }
@@ -215,6 +218,8 @@ export class Traffic {
   readonly horns: Call[] = [];
   /** how many of all the vehicles there are (0 … 1); the same ones for everybody */
   share = 1;
+  /** the level crossings that shut (null: there are none that do) */
+  crossings: LevelCrossings | null = null;
   /** live numbers for a probe */
   readonly count = { shown: 0, late: 0, loose: 0, parked: 0, bodies: 0, hidden: 0 };
 
@@ -564,7 +569,12 @@ export class Traffic {
     for (let i = 0; i < 16; i += 2) {
       const d = c.halts[i] - c.o, k = c.halts[i + 1];
       if (c.halts[i] < 0 || d < 0.2 || c.halts[i] > c.so + 0.5 || d > reach + 10) continue;
-      if (k < 0) want = Math.min(want, 2.5 + 0.9 * Math.sqrt(2 * SOFTLY * d));
+      if (k < -1 && this.crossings) {
+        // before the rails: not while they are shut, nor while it could not stand behind them
+        const n = -2 - k, over = LINE_OFF + 2 * this.crossings.list[n].deep, shut = this.crossings.shut(n, this.now) && was * was < 2 * 3.4 * d;
+        if (shut || (who && u < 2 && free > d - 1 && free < d + over + c.kind.length)) (want = Math.min(want, Math.sqrt(2 * SOFTLY * Math.max(0, d - 1)))), (red = red || (shut && d < reach));
+        else want = Math.min(want, 2.5 + 0.9 * Math.sqrt(2 * SOFTLY * d));
+      } else if (k < 0) want = Math.min(want, 2.5 + 0.9 * Math.sqrt(2 * SOFTLY * d));
       else {
         const s = light(this.controllers[k >> 1], (k & 1) as 0 | 1, this.now);
         if (s === 'red' || (s === 'yellow' && was * was < 2 * 3.4 * d)) (want = Math.min(want, Math.sqrt(2 * SOFTLY * Math.max(0, d - 1)))), (red = red || d < reach);

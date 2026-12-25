@@ -242,8 +242,8 @@ export class RoamDrive {
       input.handbrake = true;
       return true;
     }
-    const f = sim.forward;
-    chauffeur(path.line, path.turns, path.s, { x: sim.position.x, z: sim.position.z, heading: Math.atan2(f.x, f.z), speed: sim.forwardSpeed }, input);
+    const f = sim.forward, { life } = this.stage.city, rails = life.crossings;
+    chauffeur(path.line, path.turns, path.s, { x: sim.position.x, z: sim.position.z, heading: Math.atan2(f.x, f.z), speed: sim.forwardSpeed }, input, rails ? (x, z) => rails.shut(rails.at(x, z), life.now) : undefined);
     return true;
   }
 
