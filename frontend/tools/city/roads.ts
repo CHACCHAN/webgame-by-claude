@@ -12,7 +12,7 @@ import { readStock } from './floors';
 import { arrows } from './lanes';
 import { streetName } from './names';
 import { noon, oneWay } from './narrow';
-import { RANK, TUBES, samples, type Edge, type Rail } from './network';
+import { RANK, TUBES, pitOf, samples, type Edge, type Rail } from './network';
 import { SPAN, Strips, place, readSpans } from './spans';
 import { edgeAt, nearest } from './strands';
 import { cellOf, json, log, median, tileOf, work } from './streets';
@@ -22,6 +22,8 @@ const sections = json<Record<string, { l: number[]; r: number[]; pl: number[]; p
 const tubes = new Set<number>();
 for (const u of c.under) for (const i of u.edges) tubes.add(i < 0 ? -1 - i : i);
 for (const e of edges) if (e.level < 0 && TUBES.has(e.way)) tubes.add(e.id);
+/** the streets at the bottom of the station's plaza: they lie on the land, but their ends run in under the street above, whose height one would get from the land there */
+const sunk = new Set(pitOf(edges, c.y)?.streets.map((e) => e.id));
 
 /** in the list: whatever touches the built zone and can be driven on: no way under ground but the underpasses and the expressway's tunnels */
 const wanted = (e: Edge) => (e.level >= 0 || tubes.has(e.id)) && samples(e.line, 16).some((p) => {
@@ -123,7 +125,7 @@ for (const e of order) {
   const tube = tubes.has(e.id), street: Street = {
     a: at(e.a), b: at(e.b), cls: ROAD[e.cls], link: e.link, oneway: e.oneway === 1, fwd: Math.min(15, fwd), back: Math.min(15, back),
     level: tube ? (e.level < 0 ? -1 : 0) : Math.max(0, e.level), limit: e.limit, name: n, line, l: dm(l), r: dm(r), pl: dm(pl), pr: dm(pr),
-    ma: dm(ma), mb: Math.floor(mb * 10), y: tube || e.level > 0 ? c.y[e.id] : [], turn: [], holds: [],
+    ma: dm(ma), mb: Math.floor(mb * 10), y: tube || e.level > 0 || sunk.has(e.id) ? c.y[e.id] : [], turn: [], holds: [],
   };
   index[e.id] = g.streets.length;
   g.streets.push(street);
