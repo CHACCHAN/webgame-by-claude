@@ -1,8 +1,6 @@
 // What the shader makes of a tile's light (`render/townLight.ts`), in plain numbers: for tests and tools.
 import { CELLS, FOOT, LEVELS, LISTED, RECT_WORDS, RISE, STEP, nearShare, type TileTransport } from './transport';
 
-const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
-const float = (w: number) => ((u32[0] = w), f32[0]);
 const halfOf = (h: number) => {
   const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 31, m = h & 1023;
   return e ? s * 2 ** (e - 15) * (1 + m / 1024) : s * 2 ** -14 * (m / 1024);
@@ -18,6 +16,12 @@ export function unpackLight(a: Uint32Array, q: number): number[] {
     sky |= (v >>> 30) << (2 * e);
   }
   return [...out, sky / 63];
+}
+
+/** a rectangle's texel (`packRect`) as numbers: its middle, the way it looks, half its size, its colour, its range */
+export function unpackRect(r: Uint32Array, o: number) {
+  const a = ((r[o + 1] >>> 14) & 4095) * (Math.PI / 2048), s = 2 ** ((r[o + 2] >>> 27) - 24);
+  return { at: [(r[o] & 65535) / 341 - 32, (r[o + 1] & 16383) / 50 - 20, (r[o] >>> 16) / 341 - 32], way: [Math.cos(a), Math.sin(a)], size: [halfOf(r[o + 3] & 0xffff), halfOf(r[o + 3] >>> 16)], colour: [0, 9, 18].map((e) => ((r[o + 2] >>> e) & 511) * s), range: (r[o + 1] >>> 26) / 4 };
 }
 
 /** the light a face turned to `n` gets from a mean and what leans (as the shader: sharper than a straight sum, never under 0) */
@@ -44,11 +48,9 @@ export function lightAt(t: TileTransport, x: number, ground: number, over: numbe
   for (let q = 0; q < LISTED; q++) {
     const w = t.lists[4 * ((2 * cj + (q >> 3)) * 2 * CELLS + 2 * ci + ((q >> 2) & 1)) + (q & 3)];
     if (!w) break;
-    const sees = ((((w >>> 16) & 15) * (1 - fx) + ((w >>> 20) & 15) * fx) * (1 - fz) + (((w >>> 24) & 15) * (1 - fx) + ((w >>> 28) & 15) * fx) * fz) / 15, o = ((w & 0xffff) - 1) * RECT_WORDS, r = t.rects;
-    const e = rectLight([p[0] - float(r[o]), p[1] - float(r[o + 1]), p[2] - float(r[o + 2])], [halfOf(r[o + 3] & 0xffff), halfOf(r[o + 3] >>> 16)], [halfOf(r[o + 4] & 0xffff), halfOf(r[o + 4] >>> 16)], n);
-    if (!e) continue;
-    const d2 = (p[0] - float(r[o])) ** 2 + (p[1] - float(r[o + 1])) ** 2 + (p[2] - float(r[o + 2])) ** 2, s = Math.PI * e * sees * nearShare(d2, halfOf(r[o + 6] >>> 16));
-    (out[0] += s * halfOf(r[o + 5] & 0xffff)), (out[1] += s * halfOf(r[o + 5] >>> 16)), (out[2] += s * halfOf(r[o + 6] & 0xffff));
+    const sees = ((((w >>> 16) & 15) * (1 - fx) + ((w >>> 20) & 15) * fx) * (1 - fz) + (((w >>> 24) & 15) * (1 - fx) + ((w >>> 28) & 15) * fx) * fz) / 15, { at, way, size, colour, range } = unpackRect(t.rects, ((w & 0xffff) - 1) * RECT_WORDS), to = [0, 1, 2].map((c) => p[c] - at[c]);
+    const e = rectLight(to, way, size, n);
+    if (e) for (let c = 0; c < 3; c++) out[c] += Math.PI * e * sees * nearShare(to[0] ** 2 + to[1] ** 2 + to[2] ** 2, range) * colour[c];
   }
   return out;
 }

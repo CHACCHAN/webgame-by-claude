@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { LEVEL, shineOf } from './lampLevel';
 import { GLOW } from './shops';
-import { CELLS, HEIGHTS, LEVELS, RECT, SKY_HIGH, SKY_WIDE, STEP, nearRange, nearShare, packLight, shared, transport, type LightFacts, type TransportAsk } from './transport';
-import { facing, lightAt, rectLight, unpackLight } from './transportRead';
+import { CELLS, HEIGHTS, LEVELS, RECT, SKY_HIGH, SKY_WIDE, STEP, nearRange, nearShare, packLight, packRect, shared, transport, type LightFacts, type TransportAsk } from './transport';
+import { facing, lightAt, rectLight, unpackLight, unpackRect } from './transportRead';
 
 const n = CELLS * CELLS, NONE = -32768;
 /** a tile of level ground, with walls where `house` says how high (m) */
@@ -134,6 +134,20 @@ describe('the light of a tile', () => {
       expect(r / l, `z ${z}`).toBeGreaterThan(0.8);
       expect(r / l, `z ${z}`).toBeLessThan(1.25);
     }
+  });
+
+  it('puts a rectangle into one texel', () => {
+    const t = new Uint32Array(8);
+    for (const [x, y, z, a, range] of [[-14.9, -3.2, 142.8, 0.001, 3.25], [64.37, 41.26, 0.02, 3.1, 7.5], [127.9, 289.4, 90.111, 6.2829, 15]]) {
+      packRect(t, 4, [x, y, z, Math.cos(a), Math.sin(a), 3.21, 0.4, 0.031, 2.4, 0.7, range]);
+      const r = unpackRect(t, 4);
+      for (const [c, v] of [x, y, z].entries()) expect(Math.abs(r.at[c] - v)).toBeLessThan(0.011);
+      expect(r.way[0] * Math.cos(a) + r.way[1] * Math.sin(a)).toBeGreaterThan(0.999999);
+      expect(r.range).toBe(range);
+      for (const [got, was] of [[r.size[0], 3.21], [r.size[1], 0.4], [r.colour[1], 2.4], [r.colour[2], 0.7]]) expect(got / was).toBeCloseTo(1, 2);
+      expect(r.colour[0]).toBeCloseTo(0.031, 2);
+    }
+    expect([...t.subarray(0, 4)]).toEqual([0, 0, 0, 0]);
   });
 
   it('never makes light darker than none', () => {
