@@ -68,6 +68,12 @@ const LAID: Laid[] = [
   { size: [0.1, 0.1], gap: 0.003, of: 'granite', a: [0.72, 0.7, 0.67], b: [0.55, 0.53, 0.52], share: 0.35, spread: 0.3 },
 ];
 
+// (made once for the page: three.js never lets go of what is shared this way)
+const rows = (n: number) => Array.from({ length: n }, () => new THREE.Vector4());
+const LAYER_ROWS = rows(FLOORS.length), LAID_ROWS = rows(3 * LAID.length);
+const table = (of: THREE.Vector4[], name: string): N => (uniformArray(of, 'vec4') as N).setName(name).setGroup(renderGroup);
+const layers = table(LAYER_ROWS, 'cityFloorLayers'), laid = table(LAID_ROWS, 'cityFloorLaid');
+
 /** what `length` long and `half` × 2 wide lines, `every` metres, cover of a pixel `w` wide whose middle lies `off` from the nearest */
 const lines = (off: N, half: number, w: N, every: N | number): N => {
   const one: N = clamp(min(off.add(w.mul(0.5)), half).sub(max(off.sub(w.mul(0.5)), -half)), 0, w).div(w);
@@ -85,9 +91,8 @@ const off = (x: N, every: N | number): N => {
  */
 export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: boolean): N {
   const macro = layerTexture('macro'), glyphs = roadGlyphs();
-  const table = (rows: THREE.Vector4[], name: string): N => (uniformArray(rows, 'vec4') as N).setName(name).setGroup(renderGroup);
-  const layers = table(set.layers.map((l) => new THREE.Vector4(1 / l.metres, l.rough, 0, 0)), 'cityFloorLayers');
-  const laid = table(LAID.flatMap((l) => [new THREE.Vector4(...l.size, l.gap, set.at(l.of)), new THREE.Vector4(...l.a, l.share), new THREE.Vector4(...l.b, l.spread)]), 'cityFloorLaid');
+  FLOORS.forEach((name, i) => LAYER_ROWS[i].set(1 / set.layers[set.at(name)].metres, set.layers[set.at(name)].rough, 0, 0));
+  LAID.forEach((l, i) => (LAID_ROWS[3 * i].set(...l.size, l.gap, set.at(l.of)), LAID_ROWS[3 * i + 1].set(...l.a, l.share), LAID_ROWS[3 * i + 2].set(...l.b, l.spread)));
   const of = (name: (typeof FLOORS)[number]): N => float(set.at(name));
   const read = (t: THREE.Texture, layer: N, uv: N, gx: N, gy: N): N => (texture(t, uv) as N).depth(int(layer.add(0.5))).grad(gx, gy);
 
