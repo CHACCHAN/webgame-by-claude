@@ -328,7 +328,8 @@ export class RoamDrive {
   /** no wall and no post is where the vehicle's body would be (nor known to be: their colliders stand round it only), and no rails: the next train comes before he has driven off */
   private free(at: Spot) {
     const { physics } = this.stage.city, { sim } = this.stage.car(), y = this.ground(at);
-    if (this.onRails(at.x, at.z, 3) && (y === null || y < (physics.heightAt(at.x, at.z) ?? y) + 2)) return false;
+    // (a place with a height of its own lies on a bridge or in a tunnel)
+    if (at.y === undefined && this.onRails(at.x, at.z, Math.max(3, sim.spec.size.length / 2))) return false;
     return y === null || standsFree(physics.world, sim.collider.shape, { x: at.x, y: y + sim.rideHeight + 0.05, z: at.z }, at.heading);
   }
   /** on a level crossing, or within `margin` m of it */

@@ -600,7 +600,7 @@ export class Traffic {
       const sin = this.sinOf(q), cos = this.cosOf(q), ahead = sin * this.sinOf(c) + cos * this.cosOf(c) < 0.8 ? Math.min(7, q.v * 0.7) : 0;
       this.look(c, reach, q.x + (sin * ahead) / 2, q.z + (cos * ahead) / 2, sin, cos, (q.kind.length + ahead) / 2, q.kind.width / 2, q.v, q);
     }
-    const who = this.who as Car | Player | null, free = this.gap - (who && Traffic.strange(who, this.lead) ? ROUND : STAND), u = Math.max(0, this.lead);
+    const who = this.who as Car | Player | null, strange = !!who && Traffic.strange(who, this.lead), free = this.gap - (strange ? ROUND : STAND), u = Math.max(0, this.lead);
     // the speed from which it can still stop behind it
     let most = 1e9;
     if (who) most = free <= 0 ? 0 : Math.sqrt(0.25 * SOFTLY * SOFTLY + 2 * SOFTLY * free + u * u) - 0.5 * SOFTLY;
@@ -635,7 +635,8 @@ export class Traffic {
         if (s === 'red' || (s === 'yellow' && was * was < 2 * 3.4 * d)) (want = Math.min(want, Math.sqrt(2 * SOFTLY * Math.max(0, d - 1)))), (red = red || d < reach), (c.stops = Math.min(c.stops, d));
       }
     }
-    const held = most < want && most < 0.4;
+    // (before the rails too it goes round whoever stands behind them)
+    const held = most < want ? most < 0.4 : strange && wait < 0.4;
     want = Math.min(want, most, wait);
     // (never quicker than tyres allow; in an emergency as hard as they do)
     const limit = Math.min(most, wait) < was - 1.5 ? HARD : 3.4;

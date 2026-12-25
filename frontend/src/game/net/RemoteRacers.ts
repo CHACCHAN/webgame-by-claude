@@ -46,6 +46,8 @@ interface RemoteCar {
   tag: THREE.Sprite;
   /** the car as its packets describe it (`body.rx`: clock, path, corrections) and its solid stand-in (`body.proxy`) */
   body: RemoteBody;
+  /** its place on the grid */
+  parked: THREE.Vector3;
   wheelSpin: number;
   /** a fighter's landing gear (0 = down … 1 = stowed), as its take-off has it */
   gear: number;
@@ -54,7 +56,7 @@ interface RemoteCar {
   exhaust: ExhaustState;
 }
 
-const _pose = newPose(), _scratch = newPose();
+const _pose = newPose(), _scratch = newPose(), _shove = new THREE.Vector3();
 
 /**
  * Other players' cars in an online race, driven by network packets (`NetLink` → one `PeerReceiver` each). A car
@@ -95,7 +97,7 @@ export class RemoteRacers {
       // a train's cars are placed by its rig, not by the root: without this they stay at the origin until the first state
       visual.rig.train?.startOnTrack(track);
       visual.refresh();
-      this.cars.set(peer.id, { peer, track, visual, tag, body: new RemoteBody(this.link.peer(peer.id), _scratch), wheelSpin: 0, gear: 0, fx: { speed: 0 }, exhaust: newExhaustState() });
+      this.cars.set(peer.id, { peer, track, visual, tag, parked: visual.root.position.clone(), body: new RemoteBody(this.link.peer(peer.id), _scratch), wheelSpin: 0, gear: 0, fx: { speed: 0 }, exhaust: newExhaustState() });
     }
   }
 
@@ -147,7 +149,11 @@ export class RemoteRacers {
     const wallMs = Math.min(250, Math.max(0, at - this.lastUpdate));
     this.lastUpdate = at;
     for (const car of this.cars.values()) {
-      if (!car.body.frame(at, wallMs, _pose)) continue;
+      if (!car.body.frame(at, wallMs, _pose)) {
+        // nothing heard yet: on its grid place, and a little off it when hit (a train's cars hang on their own rig)
+        if (car.body.proxy && !car.visual.rig.train) car.visual.root.position.copy(car.parked).add(car.body.proxy.shove(_shove));
+        continue;
+      }
       car.fx = { speed: _pose.speed / this.timeScale, th: _pose.throttle, rp: _pose.rpm };
       car.wheelSpin += (_pose.speed / CAR_SPECS[car.peer.carId].wheelRadius) * (wallMs / 1000);
       const jet = car.visual.rig.jet;

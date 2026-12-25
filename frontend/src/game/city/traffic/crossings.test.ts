@@ -165,6 +165,7 @@ describe('a player who stands behind a level crossing', () => {
     // (one drives on the left: +z has x to its left)
     const me: Player[] = lanes.map((o) => ({ x: c.x + o, z: c.z + c.deep + 10, heading: 0, speed: 0, halfLength: 2.2, halfWidth: 0.9 })), eye = new Vector3(c.x, 2, c.z);
     let hit = 0, stood = 0, waited = 0, long = 0, astray = 0, asked = -1;
+    const came = new Set<number>(), past = new Set<number>();
     for (let t = from; t < from + N; t += 0.05) {
       if (t - asked > 0.25) {
         asked = t;
@@ -179,6 +180,7 @@ describe('a player who stands behind a level crossing', () => {
           for (let i = 0; i < Math.min(q.n, q.line.length / 8); i++) near = Math.min(near, Math.hypot(q.line[8 * i + 1] - q.x, q.line[8 * i + 2] - q.z));
           if (near > 25) astray++;
         }
+        if (Math.abs(q.x - c.x) < c.wide + 1 && Math.cos(q.heading) > 0.9) q.z < c.z - c.deep ? came.add(q.key) : q.z > me[0].z + 5 && came.has(q.key) && past.add(q.key);
         if (q.v > 0.3 || Math.abs(q.x - c.x) > c.wide) continue;
         const d = Math.abs(q.z - c.z) - q.kind.length / 2;
         if (d < SIDE - 0.4) stood++, (hit += on[Math.floor(t - from)]);
@@ -190,6 +192,8 @@ describe('a player who stands behind a level crossing', () => {
     expect(stood * 0.05).toBeLessThan(60);
     expect(waited * 0.05).toBeGreaterThan(60);
     expect(long).toBeGreaterThan(0);
+    // (on the wide street, where there is a way round him)
+    expect(past.size).toBeGreaterThan(k === 3 ? 8 : 0);
     expect(astray).toBe(0);
   }, 60000);
 });

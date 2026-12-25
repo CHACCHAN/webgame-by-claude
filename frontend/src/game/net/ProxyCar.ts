@@ -3,7 +3,7 @@ import { GROUP_CAR, GROUP_PROXY, PHYSICS_DT, PhysicsWorld, RAPIER, groups } from
 import type { CarSpec } from '../vehicle/carSpecs';
 import { newSteerMemory, steerProxy } from './steer';
 
-const _p = new Vector3(), _q = new Quaternion();
+const _p = new Vector3(), _q = new Quaternion(), _still = new Vector3();
 const _cmd: [number, number, number] = [0, 0, 0];
 
 /**
@@ -20,6 +20,9 @@ export class ProxyCar {
   private memory = newSteerMemory();
   /** where the network had the car at the end of the last step: the body's distance from it is what hits did */
   private aim = new Vector3();
+  /** where it was put before its game said anything */
+  private berth: { at: Vector3; turn: Quaternion };
+  private parked = false;
   /** solid again only once the local car's centre is so far away (m) */
   clearance = 5;
 
@@ -43,6 +46,16 @@ export class ProxyCar {
       this.body,
     );
     this.aim.copy(position);
+    this.berth = { at: position.clone(), turn: quaternion.clone() };
+  }
+
+  /**
+   * One physics step of a car whose game has said nothing yet: it stands on its place and gives way to a hit like any
+   * other. (Left to itself the body, which knows neither ground nor gravity, went on for ever after one touch.)
+   */
+  park(now = 0) {
+    this.follow(this.berth.at, this.berth.turn, _still, now, false);
+    this.parked = true;
   }
 
   /**
@@ -51,6 +64,13 @@ export class ProxyCar {
    * the last step (see `steerProxy`).
    */
   drive(target: Vector3, targetQ: Quaternion, velocity: Vector3, now = 0, gap = false) {
+    // (its first word: from the berth to where it is by now is no way it drove, and nothing to be flung along)
+    if (this.parked) this.memory = newSteerMemory();
+    this.parked = false;
+    this.follow(target, targetQ, velocity, now, gap);
+  }
+
+  private follow(target: Vector3, targetQ: Quaternion, velocity: Vector3, now: number, gap: boolean) {
     const t = this.body.translation();
     if (_p.set(target.x - t.x, target.y - t.y, target.z - t.z).lengthSq() > 64) return this.teleport(target, targetQ, now);
     const v = this.body.linvel();
