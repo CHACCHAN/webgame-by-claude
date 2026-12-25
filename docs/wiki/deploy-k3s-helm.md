@@ -59,7 +59,7 @@ Ansible 等で既存の Kubernetes `Secret` を作る場合は `secrets.existing
 | `REVERB_MEMORY_LIMIT` | 中継（Reverb）のメモリの上限。既定 `512M` | 任意 |
 | `REVERB_APP_RATE_LIMITING_ENABLED` / `REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS` / `REVERB_APP_RATE_LIMIT_DECAY_SECONDS` / `REVERB_APP_RATE_LIMIT_TERMINATE` | 中継のメッセージ数の上限（値は `docs/HANDOVER.md` §3。既定は上限なし） | 任意 |
 
-Secret の値は起動時に読み込まれるので、変えたあとは `kubectl -n touge rollout restart deploy/touge-nocturne` が要ります。下の 2 行の名前は `values.yaml` にはなく、Secret に足すとそのまま環境変数になります（`envFrom`）。
+Secret の値は起動時に読み込まれるので、変えたあとは `kubectl -n touge rollout restart deploy/touge-nocturne` が要ります。表の最後の 2 行の名前は `values.yaml` にはなく、Secret に足すとそのまま環境変数になります（`envFrom`）。
 
 ---
 

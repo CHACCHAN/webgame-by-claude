@@ -4680,3 +4680,5 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 - 中継の上限（HANDOVER §3）とメモリの上限を、本番でどこに書くかを Wiki に足した（既存 Secret のキー）。
 - レビューが手元で確かめたこと: CI と同じ手順、データベースの移行と巻き戻し（sqlite。PostgreSQL は出る SQL を読んだ）、v3.5.0 のページを開いたままの更新、
   nginx のひな形を読む代わりのサーバーでの全画面。**本物の nginx・helm・k3s では未確認。**
+- CI とリリースの「フロントエンド」の制限時間を 15 → 30 分にした。街のテストが増え、2 コアに絞った手元の再現で全体 11〜15 分かかる（4 コアなら 7 分前後）。
+  GitHub の機械での時間は未確認。
