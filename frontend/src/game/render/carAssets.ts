@@ -16,6 +16,7 @@ export const NEXT_CARS: ReadonlySet<CarId> = new Set<CarId>([
   'r34',
   's15',
   'supra',
+  'hayate',
   'raijin',
   'u9',
 ]);

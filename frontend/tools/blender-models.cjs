@@ -55,12 +55,14 @@ const KINDS = {
   // `?nextcars=1` shows them. Their panels are cut finer than the budget allows, so triangles are taken away here within
   // an error per part (`simplify`: name of the mesh, metres, metres of error a unit of normal counts for, the degrees no
   // normal may stray by; the first that fits). A glossy panel shows the steps of meshopt's 8-bit normals as facets in its reflections: `fine`.
+  // `crumples` lists the places where the light on a packed panel breaks although the surface does not (crumples.cjs): look at them from 1 m.
   nextcars: {
-    dir: path.join(BLENDER_DIR, 'cars'), script: '_next', out: path.join(MODELS_DIR, 'cars'), suffix: '.next', palette: false, textureSize: 2048, big: {}, fine: true,
+    dir: path.join(BLENDER_DIR, 'cars'), script: '_next', out: path.join(MODELS_DIR, 'cars'), suffix: '.next', palette: false, textureSize: 2048, big: {}, fine: true, crumples: true,
     ids: [
       'r34',
       's15',
       'supra',
+      'hayate',
       'raijin',
       'u9',
     ],
@@ -415,6 +417,10 @@ async function optimise(raw, out, id) {
     steps.push(F.meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 15, quantizeNormal: 11, quantizeTexcoord: 14 }));
   } else steps.push(F.meshopt({ encoder: MeshoptEncoder, level: 'high' }));
   await doc.transform(...steps);
+  if (kind.crumples) {
+    const { crumples, report } = require('./crumples.cjs');
+    console.log(report(crumples(doc)));
+  }
   // Some recipes can render a plain material without their source PNGs.
   // Do not overwrite a car with blank lenses if its inputs were left behind.
   if (kind === KINDS.cars || kind === KINDS.nextcars) {

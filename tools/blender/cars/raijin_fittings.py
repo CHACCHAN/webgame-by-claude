@@ -146,7 +146,8 @@ def front_bumper(soup, L):
     under(soup, LO, K.cut(L['grille_top'], 0.0) + [0, 0, -0.0100], 0.0130, 0.0155)
 
 
-COVER_DENT = lambda x, y: 0.0125 * ramp(0.4550, 0.5330, x) * (x < 0.5400) * ramp(0.2880, 0.3020, y) * ramp(0.4440, 0.4300, y)
+# (gone at both ends of the slot: beyond them its deep side would stand open)
+COVER_DENT = lambda x, y: 0.0125 * ramp(0.4550, 0.5330, x) * (x < 0.5400) * ramp(0.2975, 0.3125, y) * ramp(0.4345, 0.4195, y)
 COVER = sk.Body(lambda x, y, z: SH.f(x, y, z) + COVER_DENT(x, y))
 
 
@@ -155,9 +156,10 @@ def fog_cover(soup, L):
     (x0, y0), (x1, y1) = S.COVER_SLOT
     o = fk.dense(sk.rounded([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], 0.0030, 3), 0.0035)
     slot = np.stack([o[:, 0], o[:, 1], ahead(o, COVER)[:, 2]], 1)
-    xs, ys = np.array([0.4560, 0.4750, 0.4950, 0.5150, 0.5270]), np.linspace(0.3060, 0.4270, 24)
-    rows = [ahead(np.stack([np.full(24, x), ys], 1), COVER) for x in xs]
-    p = pk.panel(COVER, P.NOSE_CHART, fk.loop_of(L['cover'], GAP), [fk.loop_of(slot, P.SLOT_RIM)], creases=[rows], lmin=0.004)
+    xs, ys = np.array([0.4560, 0.4750, 0.4950, 0.5150, 0.5270]), np.linspace(0.3155, 0.4165, 20)
+    rows = [ahead(np.stack([np.full(20, x), ys], 1), COVER) for x in xs]
+    ledge = lambda h: [ahead(np.stack([np.linspace(0.4600, 0.5290, 14), np.full(14, y)], 1), COVER) for y in h]
+    p = pk.panel(COVER, P.NOSE_CHART, fk.loop_of(L['cover'], GAP), [fk.loop_of(slot, P.SLOT_RIM)], creases=[rows, ledge((0.2985, 0.3020, 0.3050, 0.3080, 0.3115)), ledge((0.4205, 0.4240, 0.4270, 0.4300, 0.4335))], lmin=0.003)
     K.skinned(soup, p, 'fog_cover')
     w, far = pk.walls(p.rings[1], P.SLOT_RIM, lambda Q: Q * [1, 1, 0] + [0, 0, ahead([(0.540, 0.366)], SH)[0, 2] - 0.0340], rows=1)
     put(soup, 'satin_black', w, 'front')
@@ -826,7 +828,7 @@ def gap_backs(soup, L):
     for c in (L['tail_low'][-1], L['lamp_top'][0]):
         put(soup, 'u_seal', fk.turn([(0.0220, -0.0085), (0.0, -0.0085)], c, SH.normal(c[None])[0], 16)[:3], 'gaps')
     for k, z in (('skirt_f', 1), ('skirt_r', -1)):                           # the skirt's ends
-        q = L[k][L[k][:, 1] > 0.1920] - [0.0015, 0, 0.0030 * z]
+        q = L[k][L[k][:, 1] > 0.1920] - [0.0015, 0, -0.0006 * z]           # (before the rim's own wall: that is painted)
         put(soup, 'satin_black', fk.facing(pk.polygon(np.vstack([q, [(0.730, q[-1, 1], q[-1, 2]), (0.730, q[0, 1], q[0, 2])]])), (0, 0, z)), 'gaps')
     under(soup, SH, K.cut(L['sill'], -0.88, 0.80, 2), 0.0140, 0.0120)
 

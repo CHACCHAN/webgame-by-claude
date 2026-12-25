@@ -20,6 +20,7 @@ from fitkit import grid_uv, rgb, smooth
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIVE = {'paint', 'glass', 'lamp_cover', 'headlight', 'taillight', 'tire', 'plate'}
+PLATE = os.path.join(os.path.dirname(HERE), 'textures', 'plate_japan.png')  # the Japanese cars' (plate_picture.py)
 # plain materials beside car_common's: colour, roughness, metalness
 LOOKS = {
     'rubber_seal': ('#0a0a0b', 0.62, 0.0), 'satin_black': ('#0d0e0f', 0.42, 0.0), 'trim_plastic': ('#111214', 0.66, 0.0), 'frit': ('#030304', 0.12, 0.0),
@@ -225,22 +226,35 @@ def build(car, cached=None, shade=True):
     bpy.context.view_layer.update()
     print('TRIS total', soup.tris(), 'in', len(made), 'meshes')
     if shade:
-        share = shade_all(made)
+        share = shade_all(made, {n: v['popupClosed'] for n, v in car.extras.items() if 'popupClosed' in v})
         if car.lettering:
             pk.tone(car.seams, share)
     return root, mats, made
 
 
-def shade_all(made):
-    """the share of the sky every point sees: into the paint's texture coordinate and the other parts' vertex colour"""
+def shade_all(made, closed=None):
+    """
+    The share of the sky every point sees: into the paint's texture coordinate and the other parts' vertex colour. closed {node:
+    angle}: a pop-up lamp's paint is shaded as its lid lies in the bonnet, or the lid would be another white by day.
+    """
+    closed = closed or {}
     dark = pk.PAINTS + ('glass', 'lamp_cover', 'plate', 'headlight', 'taillight', 'popup_lens')
     bvh = pk.tree([o for (n, k, g), o in made.items() if k != 'lamp_cover'], skip=('glass', 'lamp_cover'))
-    share = pk.shade_paint([o for (n, k, g), o in made.items() if k in pk.PAINTS], bvh)
+    share = pk.shade_paint([o for (n, k, g), o in made.items() if k in pk.PAINTS and n not in closed], bvh)
     pk.shade_parts([o for (n, k, g), o in made.items() if not n.startswith(('wheel', 'spin')) and k not in dark], lambda o: (bvh, 0.16))
     # a wheel is shaded by itself and the arch over it, evenly round (it turns)
     for (n, k, g), o in made.items():
         if n.startswith(('wheel', 'spin')):
             pk.shade_parts([o], lambda o: (bvh, 0.38))
+    lids = [o for (n, k, g), o in made.items() if k in pk.PAINTS and n in closed]
+    if lids:
+        hinges = {n: next(o.parent for (m, k, g), o in made.items() if m == n) for n in closed}
+        for turn in (1.0, 0.0):
+            for n, h in hinges.items():
+                h.rotation_euler.x = closed[n] * turn
+            bpy.context.view_layer.update()
+            if turn:
+                pk.shade_paint(lids, pk.tree([o for (n, k, g), o in made.items() if k != 'lamp_cover'], skip=('glass', 'lamp_cover')))
     return share
 
 

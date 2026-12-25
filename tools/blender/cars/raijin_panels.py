@@ -122,8 +122,10 @@ def door_r(L, holes=()):
 def skirt(L):
     loop = sk.chain((L['skirt_f'], END), (L['skirt_low'], HEM), (L['skirt_r'][::-1], END), (L['skirt_top'][::-1], DOOR))
     row = lambda line, d, z0, z1, n: SI.seen(np.linspace(z0, z1, n), line(np.linspace(z0, z1, n)) + d, 'x', 1, far=1.3)
+    front = lambda z: 0.2900 - (z - 0.800) * 0.61 / 0.79                     # where its front end folds in (`S.SILL_FOLD`)
     creases = [[row(S.SILL_CREST, d, 0.780, -0.874, 90) for d in (0.0055, 0.0016, -0.0016)],
-               [row(line, d, -0.250, -0.874, 40) for line, d in ((S.SILL_WEDGE, 0.0016), (S.SILL_WEDGE, -0.0016), (S.SILL_BAND, 0.0016), (S.SILL_BAND, -0.0016))]]
+               [row(line, d, -0.290, -0.874, 40) for line, d in ((S.SILL_WEDGE, 0.0016), (S.SILL_WEDGE, -0.0016), (S.SILL_BAND, 0.0016), (S.SILL_BAND, -0.0016))],
+               [row(front, d, 0.8060, 0.8900, 26) for d in (-0.0050, -0.0016, 0.0016, 0.0050)]]
     return pk.panel(SI, SILL_CHART, loop, creases=creases, lmin=0.0095)
 
 

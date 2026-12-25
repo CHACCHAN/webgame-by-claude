@@ -25,6 +25,7 @@ const CLEAR_REVERSES = new Set([
   's15',
   'r34',
   'supra',
+  'hayate',
 ]);
 // The cars whose `lens_red` above 0.8 m is the high stop lamp.
 const RED_STOPS = new Set([
