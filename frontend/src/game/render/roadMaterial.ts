@@ -392,7 +392,7 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
     const damp = smoothstep(reach, reach.mul(0.72).sub(0.12), rim).mul(held) as Float, runs = smoothstep(reach.mul(0.66), reach.mul(0.3).sub(0.1), rim).mul(held) as Float;
     const full = clamp(damp.mul(0.66).add(runs.mul(0.34)), 0, 1);
     col = col.mul(mix(vec3(1), vec3(0.47, 0.46, 0.45), full)) as unknown as Vec3;
-    rough = mix(rough, float(0.3), runs.mul(laid.height.mul(0.5).add(0.5)).add(damp.mul(0.22)).min(1)) as Float;
+    rough = mix(rough, float(0.44), runs.mul(laid.height.mul(0.5).add(0.5)).add(damp.mul(0.22)).min(1)) as Float;
   }
   if (look.brightness !== undefined && look.brightness !== 1) col = col.mul(look.brightness) as unknown as Vec3;
 

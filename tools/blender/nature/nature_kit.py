@@ -366,7 +366,9 @@ def foliage(spec, rng, trunk):
             continue
         start = lf.get('start', 0.1)
         # (`tips`: branches of those levels carry one card at their end)
-        n = 0 if tip_only else max(1, int(round(lf['per_m'] * br.length * (1 - start))))
+        # (`more_by`: closer together towards the top, where few boughs carry them and the stem stood bare like a pole)
+        close = lf['more_by'](br.pts[0][1] / trunk.height) if 'more_by' in lf else 1.0
+        n = 0 if tip_only else max(1, int(round(lf['per_m'] * close * br.length * (1 - start))))
         for i in range(n + 1):
             tip = i == n
             t = 1.0 if tip else start + (1 - start) * (i + rng.u(0.1, 0.9)) / n

@@ -218,7 +218,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     const wood = either(over_(zone.r as Float, 0.6), kind('mossFloor', 0.082, 0.076, 0.036), either(over_(zone.b as Float, 0.53), kind('leaves', 0.08, 0.064, 0.044), kind('needles', 0.105, 0.072, 0.046)));
     // in the open: turf, with the bare brown soil and its first green on what is too steep for it
     // (grass and creepers hold on up to some 50°; bare are patches, and the cut while it is new)
-    const bare = over_(slope.mul(1.2).add(zone.g.mul(0.42)).add(cut.mul(0.08)) as Float, 0.62);
+    const bare = over_(slope.mul(1.2).add(zone.g.mul(0.42)).add(cut.mul(0.08)) as Float, 0.68);
     const turf = look.grass === 'grass' ? kind('grass', 0.072, 0.078, 0.027) : either(over_(zone.a as Float, 0.52), kind('grass', 0.058, 0.074, 0.024), kind('twigs', 0.085, 0.084, 0.04));
     const field = look.fields ? kind('grass', 0.1268, 0.1614, 0.0346) : either(bare, kind('bank', 0.082, 0.067, 0.041), turf);
     coverKind = look.fields ? field : either(step(dice(4), floorW), wood, field);

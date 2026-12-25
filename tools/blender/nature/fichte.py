@@ -55,10 +55,10 @@ def crown(f):
 
 
 RECIPE = {
-    'trunk': dict(height=18.70, vary=0.11, radius=0.27, segs=20, sides=12, rep=2.0, taper=0.9, lean=0.025, wiggle=0.01, flare=0.45, collar=0.27),
+    'trunk': dict(height=18.70, vary=0.11, radius=0.27, segs=20, sides=12, rep=2.0, taper=1.1, lean=0.025, wiggle=0.01, flare=0.45, collar=0.27),
     'levels': [
         # the boughs: down and out, the end swept up
-        dict(n=150, span=(0.07, 0.985), angle=lambda f, r: 100 - 42 * f ** 1.4 + r.n(5), length=lambda f, p, r: crown(f) * r.u(0.84, 1.12),
+        dict(n=160, span=(0.07, 0.99), bias=0.88, angle=lambda f, r: 100 - 42 * f ** 1.4 + r.n(5), length=lambda f, p, r: crown(f) * r.u(0.84, 1.12),
              droop=0.35, droop_by=lambda f: 1 - 0.6 * f, upturn=0.8, wiggle=0.12, segs=6, radius_per_m=0.012, tip=0.004, flex=0.5),
         # the branchlets: they hang
         dict(n=lambda p, r: max(2, int(p.length / 0.3)), span=(0.05, 0.95), planar=True, angle=lambda f, r: 62 + r.n(7),
@@ -67,6 +67,7 @@ RECIPE = {
     ],
     'leaf': dict(level=2, tips=[1], mode='fan', per_m=3.4, size=0.86, aspect=0.6, angle=34, roll=34, bend=0.45, start=0.04,
                  cells=['twig0', 'twig1'], tip_scale=1.15, flex=0.3,
+                 more_by=lambda h: 1 + 1.0 * min(1.0, max(0.0, (h - 0.5) / 0.3)),
                  # a spire ends in a leader and two or three short whorls
                  size_by=lambda h: 1 - 0.5 * max(0.0, (h - 0.55) / 0.45) ** 1.4),
     'clump1': 1, 'clump2': 1, 'clump_end': 0.5, 'lod1_twigs': 8, 'lod1_grow': 0.85, 'lod2_every': 2, 'lod2_grow': 1.16,

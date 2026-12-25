@@ -965,13 +965,8 @@ export function plantCover(
           const level = q.steep < 0.28;
           if (level && (ridge || shade > 24)) continue;
           if (lf.waterLevel !== null && q.y < lf.waterLevel + 0.4) continue;
-          const patch = noise2(x / 11.3 + 21, z / 11.3 - 40) + 0.55 * noise2(x / 31 - 9, z / 31 + q.y / 23);
-          const bare = smoothstep(0.75, 1.9, q.steep);
-          // On a steep face it holds on in stands with earth between them, not one by one all over: a slope dotted with single
-          // bushes is a slope somebody has planted.
-          const pocket = patch + 0.3 * (soilPocket(x, q.y, z) - 0.75) + 0.34 * bare * noise2(x / 4.3 - 17, z / 4.3 + q.y / 5.1);
-          const grown = smoothstep(-0.42 + 0.08 * bare, 0.5 - 0.5 * bare, pocket);
-          if (dice > grown * (level ? 0.62 : 0.94)) continue;
+          const bare = smoothstep(0.3, 0.95, q.steep), grown = stand(x, q.y, z, bare);
+          if (dice > grown * (level ? 0.62 : 0.94 - 0.16 * bare) || grown < 0.34 * bare) continue;
           if (lf.flats?.some((site) => site.distance(x, z, 0.5) <= 0.5)) continue;
           if (townWeight(terrain, x, z) > 0.2 || keepOut.some((k) => (x - k.x) ** 2 + (z - k.z) ** 2 < k.r * k.r)) continue;
           if (d < 26) {
@@ -983,8 +978,12 @@ export function plantCover(
             if (opts.accept && !opts.accept(proj.s, proj.lateral)) continue;
           }
           const mat = own() < 0.46 + 0.2 * bare;
-          const bush = put(cover, coverIds, mat ? 'sasa' : 'yabu', q, ((mat ? 0.66 : 0.38) + (0.42 + 0.34 * bare) * grown * (mat ? 1 : 0.7 + 0.6 * dice)) * (level ? 0.8 : 1 - 0.12 * bare), 0.05 + q.steep * 0.1, false, 1.3 + 0.3 * bare, own);
-          if (bush) bush.lean = 0.7;
+          const size = ((mat ? 0.66 : 0.38) + (0.42 + 0.5 * bare) * grown * (mat ? 1 : 0.7 + 0.6 * dice)) * (level ? 0.8 : 1 - 0.12 * bare);
+          const bush = put(cover, coverIds, mat ? 'sasa' : 'yabu', q, size, 0.05 + q.steep * 0.1, false, 1.3 + 0.3 * bare, own);
+          if (!bush) continue;
+          bush.lean = 0.7;
+          // (kept low for a view it spreads instead: cushions that touch, not small bushes far apart)
+          if (bush.girth) bush.girth *= clamp((size * SPECIES[mat ? 'sasa' : 'yabu'].scale[0]) / bush.scale, 1, 2.2);
         }
       }
     }
@@ -1011,14 +1010,15 @@ export function plantCover(
     for (let s = 0; s < track.length; s += 1) {
       const edge = track.width[clamp(Math.round(s), 0, track.count - 1)] / 2 + SHOULDER, wood = !!opts.wood?.(s);
       for (const side of [1, -1]) {
-        for (let n = 0; n < 4; n++) {
+        for (let n = 0; n < (wood ? 9 : 5); n++) {
           const along = s + own(), deep = own() ** 1.4, dice = own(), size = own();
           const off = edge + (side < 0 ? divided.left + 1.5 : 14) + deep * 30;
           const g = spot(along, side * off, true);
           if (!g || g.steep > 1.4 || (!wood && g.steep < 0.24)) continue;
           const patch = noise2(g.x / 9.7 - 31, g.z / 9.7 + 14) + 0.5 * noise2(g.x / 27 + 3, g.z / 27);
-          if (dice > smoothstep(-0.4 + 0.3 * deep, 0.45 + 0.2 * deep, patch) * (wood ? 0.9 : 0.6)) continue;
-          put(cover, coverIds, 'yabu', g, 0.26 + 0.34 * size + 0.2 * smoothstep(0, 0.6, patch), 0.06 + g.steep * 0.12, false, 1.3, own);
+          const grown = smoothstep(-0.5 + 0.3 * deep, 0.05 + 0.25 * deep, patch);
+          if (dice > grown * (wood ? 0.95 : 0.8)) continue;
+          put(cover, coverIds, 'yabu', g, 0.2 + 0.34 * size + 0.3 * grown * smoothstep(-0.1, 0.6, patch), 0.06 + g.steep * 0.12, false, 1.45, own);
         }
       }
     }
@@ -1027,14 +1027,25 @@ export function plantCover(
 }
 
 /**
- * Stones on a cutting (quality ultra, after the planting: nothing else moves): what lies loose on a steep face has come down
- * from it. A few rest in the hollows, sunk to the shoulders; one by one all over the slope they looked thrown there.
+ * How closed the scrub of a bank is at a place, 0 … 1 (`bare`: how steep it is there). On a steep face it holds on in stands with
+ * earth between them, not one by one all over: a slope dotted with single bushes is a slope somebody has planted.
+ */
+function stand(x: number, y: number, z: number, bare: number) {
+  const patch = noise2(x / 11.3 + 21, z / 11.3 - 40) + 0.55 * noise2(x / 31 - 9, z / 31 + y / 23);
+  const pocket = patch + 0.3 * (soilPocket(x, y, z) - 0.75) + 0.34 * bare * noise2(x / 4.3 - 17, z / 4.3 + y / 5.1);
+  return smoothstep(-0.42 - 0.02 * bare, 0.5 - 0.66 * bare, pocket);
+}
+
+/**
+ * What was sown one by one on a cutting (quality ultra, after the planting: nothing else moves). What lies loose on a steep face
+ * has come down from it: a few stones rest in the hollows, sunk to the shoulders; one by one all over the slope they looked
+ * thrown there. And a bush stands with others or not at all (`stand`).
  */
 export function settleStones(cover: Planted[], stone: number, near: TerrainData['near']) {
   return cover.filter((p) => {
-    if (p.species !== stone) return true;
     const g = rootingPoint(near, p.x, p.z), face = smoothstep(0.55, 0.9, g.steep);
     if (!face) return true;
+    if (p.species !== stone) return stand(p.x, g.y, p.z, smoothstep(0.3, 0.95, g.steep)) > 0.34 * face;
     if (noise2(p.x / 9.1 + 4, p.z / 9.1 + g.y / 6.7) < 0.24 * face) return false;
     p.y -= 0.24 * face * p.scale;
     if (p.embed !== undefined) p.embed += 0.24 * face;

@@ -795,11 +795,14 @@ function photoBark(I: InstanceNodes, veg: N, leaf: N) {
   const at: N = vec2(round.mul(mix(1, kin.bark.y, stem)), mix(coat.x.mul(2.3), up.x.div(kin.bark.z), stem)).toVar();
   const place: N = at.add(vec2(up.y.mul(7.31), up.y.mul(17.7))).toVar();
   const finer: N = exp2(sceneTextureBias);
-  const dx: N = at.dFdx().mul(finer).toVar(), dy: N = at.dFdy().mul(finer).toVar();
+  const dx: N = at.dFdx().mul(finer), dy: N = at.dFdy().mul(finer);
   const read = (t: THREE.DataArrayTexture): N =>
     Fn(() => {
       const out: N = vec4(0.5, 0.5, 0.9, 1).toVar();
-      const p: N = vec2(place).toVar(), x: N = vec2(dx).toVar(), y: N = vec2(dy).toVar(), l: N = kin.bark.x.max(0).add(0.5).floor().toInt().toVar();
+      const p: N = vec2(place).toVar(), x: N = vec2(0, 0).toVar(), y: N = vec2(0, 0).toVar(), l: N = kin.bark.x.max(0).add(0.5).floor().toInt().toVar();
+      // (assigned here: what only `grad` reads would be worked out inside the branch, where the neighbours' values are missing)
+      x.assign(dx);
+      y.assign(dy);
       If(share.greaterThan(0.01), () => {
         out.assign((texture(t, p) as N).depth(l).grad(x, y));
       });
