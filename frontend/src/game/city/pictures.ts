@@ -28,7 +28,7 @@ export interface CityPictures {
  */
 async function pictureArray(renderer: GameRenderer, name: string, urls: readonly string[], anisotropy: number): Promise<THREE.DataArrayTexture> {
   const layers = await Promise.all(urls.map(async (url) => {
-    const res = await fetch(asset(url));
+    const res = await fetch(url);
     if (!res.ok) throw new Error(`${url}: ${res.status}`);
     return createImageBitmap(await res.blob(), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   }));
@@ -62,7 +62,7 @@ interface Backend {
 
 /** `numbers`: what its colours say holds where nothing covers them too (a browser's decoder makes them 0 where alpha is) */
 async function picture(url: string, anisotropy: number, numbers = false): Promise<THREE.Texture> {
-  const res = await fetch(asset(url));
+  const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   const t = new THREE.Texture(await createImageBitmap(await res.blob(), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: numbers ? 'none' : 'default' }));
   t.flipY = false;
@@ -114,10 +114,10 @@ export function cityPictures(renderer: GameRenderer, detail: number): Promise<Ci
   const at = Math.min(3, Math.max(1, detail));
   if (held && heldAt === at) return held;
   heldAt = at;
-  const k = at < 2 ? '-1k' : '', url = (name: string) => `/textures/city/${name}${k}.webp`;
+  const k = at < 2 ? '-1k' : '', url = (name: string) => asset(`/textures/city/${name}${k}.webp`);
   held = Promise.all([
     pictureArray(renderer, 'city-signs', SHEETS.map(url), 8), picture(url('rooms'), 1).catch(plainRooms), picture(url('leaves'), 4, RELEASED.citytrees).then(tiled), picture(url('visions'), 8).catch(dark),
-    at > 2 ? pictureArray(renderer, 'city-shops', Array.from({ length: SHOPS }, (_, i) => `/textures/city/shops/${i}.webp`), 4).catch(() => null) : null,
+    at > 2 ? pictureArray(renderer, 'city-shops', Array.from({ length: SHOPS }, (_, i) => asset(`/textures/city/shops/${i}.webp`)), 4).catch(() => null) : null,
   ]).then(([signs, rooms, leaves, visions, shops]) => ({ signs, rooms, leaves, visions, shops }));
   held.catch(() => (held = null));
   return held;
