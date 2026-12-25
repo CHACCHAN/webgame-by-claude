@@ -14,6 +14,7 @@ import { OFF, Things } from '../city/things/Things';
 import { BODIES, REC, ROOM } from '../city/things/ThingsView';
 import type { Vehicle } from '../city/traffic/TownLife';
 import type { Car } from '../city/traffic/Traffic';
+import type { Rolling } from '../city/traffic/Trains';
 import { GROUP_CAR, GROUP_GROUND, GROUP_THING, GROUP_WALL, PHYSICS_DT, RAPIER, groups, initRapier } from '../vehicle/PhysicsWorld';
 
 const MODEL = new URL('../../../public/models/things/things.glb', import.meta.url);
@@ -33,7 +34,7 @@ describe.skipIf(!existsSync(MODEL))('the loose things of the streets under vehic
   });
 
   /** a flat street with things in it, and a vehicle that rolls along it (+z) at v m/s: the player's own, or somebody else's (another player's, the town's) while the own stands 12 m aside */
-  function street(puts: readonly Put[], [half, kg, up]: Rider, v: number, { z0 = -9, wall = NaN, who = 'own' as 'own' | 'peer' | 'traffic' } = {}) {
+  function street(puts: readonly Put[], [half, kg, up]: Rider, v: number, { z0 = -9, wall = NaN, who = 'own' as 'own' | 'peer' | 'traffic' | 'rails' } = {}) {
     const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 }), n = 30, verts: number[] = [], idx: number[] = [];
     world.timestep = PHYSICS_DT;
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) verts.push((i - n / 2) * 9 + 0.7, 0, (j - n / 2) * 9 + 1.1);
@@ -49,10 +50,10 @@ describe.skipIf(!existsSync(MODEL))('the loose things of the streets under vehic
     const root = new THREE.Object3D(), vehicle = { root, spec: {}, shade: [{ node: root, center: new THREE.Vector3(), half: new THREE.Vector3(...half) }] } as unknown as Vehicle, heard: number[] = [];
     const aside = new THREE.Object3D(), mine = { root: aside, spec: {}, shade: [{ node: aside, center: new THREE.Vector3(), half: new THREE.Vector3(0.9, 0.36, 2.25) }] } as unknown as Vehicle, parked = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setGravityScale(0).setTranslation(12, 0.52, 0));
     aside.position.set(12, 0.52, 0), world.createCollider(RAPIER.ColliderDesc.cuboid(0.9, 0.36, 2.25).setMass(1500).setCollisionGroups(groups(GROUP_CAR, GROUP_WALL)), parked);
-    const bus = { x: 0, y: 0, z: z0, v, vx: 0, vz: 0, heading: 0, pitch: 0, kind: { length: 2 * half[2], width: 2 * half[0] }, build: { height: 1.5 } } as unknown as Car;
+    const bus = { x: 0, y: 0, z: z0, v, vx: 0, vz: 0, heading: 0, pitch: 0, kind: { length: 2 * half[2], width: 2 * half[0] }, build: { height: 1.5 } } as unknown as Car, carriage = bus as unknown as Rolling;
     const around: Around = {
       world, surface: () => 0, vehicles: () => (who === 'own' ? [vehicle] : who === 'peer' ? [mine, vehicle] : [mine]), own: () => (who === 'own' ? vehicle : mine), body: () => (who === 'own' ? body : parked),
-      cars: () => (who === 'traffic' ? [bus] : []), heard: (_k, _l, _kg, hard) => void heard.push(hard),
+      cars: () => (who === 'traffic' ? [bus] : []), trains: () => (who === 'rails' ? [carriage] : []), heard: (_k, _l, _kg, hard) => void heard.push(hard),
     };
     things.meet(around);
     const eye = new THREE.Vector3(0, 3, -10), was = new THREE.Vector3(0, up, z0), now = was.clone();
@@ -146,6 +147,13 @@ describe.skipIf(!existsSync(MODEL))('the loose things of the streets under vehic
       expect(s.heard.length, who).toBeGreaterThan(0), expect(s.low, who).toBeGreaterThan(-0.12), expect(s.top, who).toBeLessThan(16);
       expect(speed(s)).toBeCloseTo(9, 3), expect([v.x, v.y, v.z, at.x, at.z].map((q) => +q.toFixed(4))).toEqual([0, 0, 0, 12, 0]), expect(things.shoves!.count.felt).toBe(0);
     }
+  });
+
+  it('are swept off the rails by a train of the town, and what stands beside them stays', () => {
+    const s = street([['bicycle', 0.3, 0, 1.2], ['crate', -0.5, 0.8], ['bicycle', 2.9, 0.5, 0.1], ['cone', -1.9, 1]], TRAIN, 14, { who: 'rails', z0: -30 }).run(7), { things } = s;
+    expect([0, 1, 2, 3].map((i) => things.off[s.put(i)])).toEqual([OFF.moved, OFF.moved, OFF.home, OFF.home]);
+    expect(Math.hypot(things.x[s.put(0)] - 0.3, things.z[s.put(0)])).toBeGreaterThan(1.5);
+    expect(s.heard.length).toBeGreaterThan(0), expect(s.low).toBeGreaterThan(-0.12), expect(s.top).toBeLessThan(25), expect(speed(s)).toBeCloseTo(14, 3);
   });
 
   it('are never thrown about by being caught, nor more than there are bodies for', () => {

@@ -150,7 +150,19 @@ interface Solid {
   on: boolean;
   /** m to the player who is near it */
   d: number;
+  /** what the loose things see of it: another one for every car it is lent to */
+  roll: Rolling;
 }
+/** a car of a train that has a body: the middle of its floor at the height of the rails, where it faces, its slope (nose up > 0), m/s */
+export interface Rolling {
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+  pitch: number;
+  v: number;
+}
+const rolling = (): Rolling => ({ x: 0, y: -500, z: 0, heading: 0, pitch: 0, v: 0 });
 /** a player's vehicle; `solid`: it is moved by this machine's physics */
 export interface Near {
   x: number;
@@ -183,6 +195,8 @@ export class Trains {
   private readonly trash: { dispose(): void }[] = [];
   private readonly pool: Solid[] = [];
   private readonly solid: RAPIER.Collider[] = [];
+  /** the cars that have a body: they push what lies loose on the rails (`things/Shoves.ts`) */
+  readonly rolling: Rolling[] = [];
   /** the cars near the eye, for their shade on the ground */
   readonly shade = new TrainShade(new THREE.Vector3(0, HALF.y + 0.25, 0), new THREE.Vector3(HALF.x, HALF.y, HALF.z));
   /** the moment the bodies stand at */
@@ -294,7 +308,7 @@ export class Trains {
     if (!s) {
       s = pool.find((q) => !q.on) ?? (pool.length < BODIES ? this.make(this.physics.world) : undefined) ?? pool.reduce((a, b) => (b.d > a.d ? b : a));
       if (s.on && s.d <= d) return;
-      (s.way = t.way), (s.k = t.k), (s.car = car), (s.on = true), (s.d = d);
+      (s.way = t.way), (s.k = t.k), (s.car = car), (s.on = true), (s.d = d), (s.roll = rolling());
       this.set(s, this.steady.time, true);
       s.collider.setEnabled(true);
     }
@@ -303,19 +317,19 @@ export class Trains {
   private make(world: RAPIER.World): Solid {
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -500, 0));
     const collider = world.createCollider(RAPIER.ColliderDesc.cuboid(HALF.x, HALF.y, HALF.z).setTranslation(0, HALF.y + 0.25, 0).setFriction(0.3).setRestitution(0).setCollisionGroups(groups(GROUP_PROXY, GROUP_CAR)), body);
-    const s: Solid = { body, collider, way: 0, k: 0, car: 0, on: false, d: Infinity };
+    const s: Solid = { body, collider, way: 0, k: 0, car: 0, on: false, d: Infinity, roll: rolling() };
     this.pool.push(s);
     return s;
   }
   private give() {
-    this.solid.length = 0;
+    this.solid.length = this.rolling.length = 0;
     for (const s of this.pool) {
       if (s.on && s.d === Infinity) {
         s.on = false;
         s.collider.setEnabled(false);
         s.body.setTranslation({ x: 0, y: -500, z: 0 }, false);
       }
-      if (s.on) this.solid.push(s.collider);
+      if (s.on) this.solid.push(s.collider), this.rolling.push(s.roll);
     }
     this.count.bodies = this.solid.length;
   }
@@ -327,8 +341,9 @@ export class Trains {
     const m = _run.s + ((w.line.cars - 1) / 2 - s.car) * CAR;
     spot(w, m + BOGIES / 2, ENDS), spot(w, m - BOGIES / 2, ENDS, 3);
     const dx = ENDS[0] - ENDS[3], dz = ENDS[1] - ENDS[4], dy = ENDS[2] - ENDS[5];
-    _q.setFromEuler(_e.set(-Math.atan2(dy, Math.hypot(dx, dz)), Math.atan2(dx, dz), 0));
-    const p = { x: (ENDS[0] + ENDS[3]) / 2, y: (ENDS[2] + ENDS[5]) / 2, z: (ENDS[1] + ENDS[4]) / 2 };
+    const p = { x: (ENDS[0] + ENDS[3]) / 2, y: (ENDS[2] + ENDS[5]) / 2, z: (ENDS[1] + ENDS[4]) / 2 }, { roll } = s;
+    (roll.pitch = Math.atan2(dy, Math.hypot(dx, dz))), (roll.heading = Math.atan2(dx, dz)), (roll.v = _run.v), (roll.x = p.x), (roll.y = p.y), (roll.z = p.z);
+    _q.setFromEuler(_e.set(-roll.pitch, roll.heading, 0));
     if (jump) s.body.setTranslation(p, true), s.body.setRotation(_q, true);
     s.body.setNextKinematicTranslation(p);
     s.body.setNextKinematicRotation(_q);

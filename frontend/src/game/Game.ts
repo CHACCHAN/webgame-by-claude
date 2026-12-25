@@ -978,7 +978,7 @@ export class Game {
     city.life.audio = () => this.audio;
     // (what stands loose in the streets: whom it meets, whose vehicle feels it)
     city.things?.meet({
-      world: city.physics.world, surface: (x, z, from) => city.physics.surface(x, z, from), vehicles: () => city.life.vehicles, own: () => city.life.own(), body: () => this.player?.sim.body, cars: () => city.life.traffic?.shown ?? [],
+      world: city.physics.world, surface: (x, z, from) => city.physics.surface(x, z, from), vehicles: () => city.life.vehicles, own: () => city.life.own(), body: () => this.player?.sim.body, cars: () => city.life.traffic?.shown ?? [], trains: () => city.life.trains?.rolling ?? [],
     }, () => this.audio);
     const p = this.track.pointAt(this.track.startS, 0);
     await city.gather(p.x, p.z, near, (share) => this.emit({ type: 'loading', progress: 0.25 + share * 0.5, label: '街を建てています' }), off);

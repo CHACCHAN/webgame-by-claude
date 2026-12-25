@@ -21,6 +21,7 @@ import { GROUP_CAR, GROUP_GROUND, GROUP_THING, GROUP_WALL, PHYSICS_DT, RAPIER, g
 import type { ShadeBox } from '../../render/vehicleShade';
 import type { Car } from '../traffic/Traffic';
 import type { Vehicle } from '../traffic/TownLife';
+import type { Rolling } from '../traffic/Trains';
 import { bladeOf, hullOf } from './hulls';
 import { AT, KINDS, MADE, THING } from './kinds';
 import { LOOKS_OF } from './looks';
@@ -39,6 +40,8 @@ export interface Around {
   body(): RAPIER.RigidBody | null | undefined;
   /** the town's traffic, as it is drawn */
   cars(): readonly Car[];
+  /** the cars of trains that have a body, near a player */
+  trains?(): readonly Rolling[];
   /** something was knocked: which kind and look, its weight (kg), how hard (m/s), where */
   heard?(kind: number, look: number, kg: number, hard: number, x: number, y: number, z: number): void;
 }
@@ -46,6 +49,8 @@ export interface Around {
 const { abs, atan2, cos, hypot, max, min, sin } = Math;
 /** m from the player's vehicle in which others knock things over: the ground stands as a collider round him only (`CityPhysics.round`) */
 const WITHIN = 45;
+/** half a train car's width and length (m), as its body has them (`Trains.ts`) */
+const TRAIN = { x: 1.48, z: 9.85 };
 /** vehicles that can push at once; m beside a blade at which a thing gets its body */
 const BLADES = 14, EDGE = 0.3;
 /** m/s the own vehicle loses at most: in a step (`VehicleSim.impact` takes more for a crash), and in all, gone again at `ease` m/s a second */
@@ -235,6 +240,13 @@ export class Shoves {
       (m.x = c.x), (m.y = c.y + (top + 0.18) / 2), (m.z = c.z), (m.yaw = c.heading), (m.pitch = c.pitch), (m.w = c.kind.width / 2), (m.h = (top - 0.18) / 2), (m.l = c.kind.length / 2);
       const slid = c.vx !== 0 || c.vz !== 0;
       (m.vx = slid ? c.vx : s * c.v), (m.vy = 0), (m.vz = slid ? c.vz : k * c.v), (m.spin = 0), (m.far = hypot(c.x - at.x, c.z - at.z));
+    }
+    // (a train clears its rails: from a hand over them up to its windows)
+    if (at?.own && around.trains) for (const t of around.trains()) {
+      if (abs(t.x - at.x) > WITHIN || abs(t.z - at.z) > WITHIN) continue;
+      const m = this.mover(t);
+      (m.x = t.x), (m.y = t.y + 1.2), (m.z = t.z), (m.yaw = t.heading), (m.pitch = t.pitch), (m.w = TRAIN.x), (m.h = 1.02), (m.l = TRAIN.z);
+      (m.vx = sin(t.heading) * t.v), (m.vy = 0), (m.vz = cos(t.heading) * t.v), (m.spin = 0), (m.far = hypot(t.x - at.x, t.z - at.z));
     }
     for (const [key, m] of this.byKey) if (m.frame !== this.frame) this.idle(m), this.byKey.delete(key);
   }
