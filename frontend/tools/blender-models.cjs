@@ -62,6 +62,7 @@ const KINDS = {
       'supra',
       'hayate',
       'raijin',
+      'u9',
       'shiden',
     ],
     simplify: [
