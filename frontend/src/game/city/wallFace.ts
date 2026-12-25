@@ -5,7 +5,7 @@ import {
 import type { WallSet } from './wallSet';
 import { wetness } from '../render/weather';
 import { CLAD, CLADS, LINTEL, OPENINGS, SURFACES, UNDER, openingsOf } from './cladding';
-import { FACADE, ROOM, TABLE, inCell, int4, intoRoom, keyOn, rnd, shine, table, train } from './facadeKit';
+import { FACADE, ROOM, TABLE, bell, inCell, int4, intoRoom, keyOn, rnd, shine, table, train } from './facadeKit';
 import { FRONT, HAS } from './fronts';
 import { ACROSS, streetOpposite } from './streetMirror';
 
@@ -242,7 +242,7 @@ export function nearWall(look: WallLook) {
     const fall: N = select(below.greaterThan(0.5), sill.sub(fy), h.sub(fy).add(hers.at.z)).toVar();
     const sills: N = step(rnd(cell, its, 11), row3.w).mul(step(its, storeys.sub(0.5))).mul(step(select(below.greaterThan(0.5), y0, y0.add(h)).add(hers.at.z).add(0.74), H)).mul(roomy).mul(how.w).mul(float(1).sub(within(fx, pu, m0, m1).mul(within(fy, pv, sill, head)).mul(there))).mul(yes(main.notEqual(uint(CLAD.curtain)))).toVar();
     const far0: N = rnd(cell, its, 61).toVar(), far1: N = fract(far0.mul(71.3));
-    const run1 = (x: N, long: N): N => exp(x.div(0.028).pow(2).negate()).add(exp(x.div(0.09).pow(2).negate()).mul(runs.mul(1.2).add(0.15)).mul(0.6)).mul(exp(fall.div(long.mul(1.3).add(0.35)).negate()));
+    const run1 = (x: N, long: N): N => bell(x.div(0.028)).add(bell(x.div(0.09)).mul(runs.mul(1.2).add(0.15)).mul(0.6)).mul(exp(fall.div(long.mul(1.3).add(0.35)).negate()));
     const wash: N = run1(fx.sub(s0).add(0.02), far0).add(run1(fx.sub(s1).sub(0.02), far1)).mul(0.62).add(step(s0, fx).mul(step(fx, s1)).mul(exp(fall.div(-0.9))).mul(smoothstep(0.05, 0.5, runs)).mul(0.7)).mul(sills).toVar();
     dirt.addAssign(wash.mul(cloud.mul(0.8).add(0.5)).mul(wears.y));
     // what stands in the storeys' joints creeps out under them

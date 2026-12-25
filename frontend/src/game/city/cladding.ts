@@ -61,7 +61,7 @@ export const CLADS: Record<number, { surface: string; look: [number, number, num
   [CLAD.spray]: { surface: 'spray', look: [1, 0.8, 1], tile: [0, 0, 0, 0], joint: [0, 0, 0.012, 0.3], age: [1, 1, 0.1, 0.9] },
   [CLAD.alc]: { surface: 'spray', look: [1, 0.75, 1], tile: [0.6, 3, 0, 0.035], joint: [0.6, -1, 0.011, 0.38], age: [0.85, 1, 0.1, 0.2] },
   [CLAD.coat]: { surface: 'spray', look: [1, 0.9, 1], tile: [0, 0, 0, 0], joint: [-2, -1, 0.022, 0.4], age: [1, 1, 0.12, 0.75] },
-  [CLAD.stucco]: { surface: 'stucco', look: [0.6, 1, 1], tile: [0, 0, 0, 0], joint: [0, -1, 0.022, 0.4], age: [1.05, 0.9, 0.1, 0.8] },
+  [CLAD.stucco]: { surface: 'stucco', look: [0.35, 0.5, 1], tile: [0, 0, 0, 0], joint: [0, -1, 0.022, 0.4], age: [1.05, 0.9, 0.1, 0.8] },
   [CLAD.brick]: { surface: 'brick', look: [0.9, 1, 1], tile: [0, 0, 0, 0], joint: [-3, -1, 0.014, 0.35], age: [0.5, 0.45, 0, 0] },
   [CLAD.border]: { surface: 'border', look: [1, 1, 0.8], tile: [0.05, 2 / 13, 0, 0.12], joint: [-2, -1, 0.014, 0.4], age: [0.5, 0.6, 0.05, 0] },
   [CLAD.rib]: { surface: 'rib', look: [1, 1, 1], tile: [0, 0, 0, 0], joint: [0, 0, 0.012, 0.4], age: [0.5, 0.8, 0.8, 0] },
@@ -185,7 +185,7 @@ export function opening(kind: number, seed: number, col: number, row: number, bw
 
 /** a home's roof, a quarter of them each (colour as it was new and clean; `STUFF`) */
 export const COVERS: readonly (readonly [stuff: number, share: number, colours: readonly string[]])[] = [
-  [STUFF.slate, 48, ['#66625c', '#56575b', '#6b564c', '#57615a', '#77736b', '#494b50', '#6d5a50']],
+  [STUFF.slate, 48, ['#66625c', '#56575b', '#5e514b', '#57605a', '#706e69', '#494b50', '#5b524d', '#4f5154']],
   [STUFF.roofTile, 27, ['#6c7074', '#777b7e', '#5f6367', '#6c7074', '#35506b', '#6b5040', '#565a5e']],
   [STUFF.seam, 25, ['#4a5861', '#7f878b', '#6b4a3d', '#48685f', '#3d4145', '#9a9fa1', '#58798c', '#74523f']],
 ];
