@@ -978,7 +978,7 @@ def ear(sex, old):
 
 
 #: a head's square: the face is the one place somebody looks at from 70 cm
-HEAD = (336, 384)
+HEAD_SQUARE = (336, 384)
 
 
 def head(name):
@@ -987,9 +987,9 @@ def head(name):
     kind, _, under = kind.partition('-')
     j, m = B.JOINTS[sex], sex == 'm'
     old, young = kind == 'old', kind == 'young'
-    c = Cover('head', HEAD, head_way(sex), .30).meet(skull(sex, True, old))
+    c = Cover('head', HEAD_SQUARE, head_way(sex), .30).meet(skull(sex, True, old))
     # (how many texels lie where the numbers for blurs were found: a square of 256)
-    kx, ky = HEAD[0] / 256, HEAD[1] / 256
+    kx, ky = HEAD_SQUARE[0] / 256, HEAD_SQUARE[1] / 256
     ink, P = Ink(c.r.shape), c.P
     S = np.array([1, 1, 1]) if m else np.array([.945, .930, .942])
     p = (P - j['head']) / S
@@ -1086,11 +1086,13 @@ def head(name):
     # ---- under the hair the skin is the hair's colour, and as dark as hair lies in its own shade; the border is of single
     # hairs, wanders a little, and before it a finger's breadth of short ones
     th, g = arc(P, sex)
-    wander = .0035 * noise(c.r.shape, (5, 15), 41) + .0015 * noise(c.r.shape, (9, 47), 42)
-    deep = (within_hair(th, g, HAIRLINE) + wander) / .008
+    wander = .0030 * noise(c.r.shape, (5, 15), 41) + .0012 * noise(c.r.shape, (9, 47), 42)
+    # (m from a line 12 mm before the border: that much lies on the skin's side of it)
+    before = within_hair(th, g, [(h - .012, max(w - .13, .02)) for h, w in HAIRLINE[:-1]] + [(HAIRLINE[-1][0] - .012, .0)])
+    deep = np.where(before > .001, before - .012 + wander, -1) / .008
     grown = step(-.30, .55, deep - .50 + .60 * hairs) * step(0, .30, deep) * (g > -.10) * (p[..., 1] > -.045)
-    near = np.clip((within_hair(th, g, [(h - .009, max(w - .08, .02)) for h, w in HAIRLINE[:-1]] + [(HAIRLINE[-1][0] - .009, .0)]) + wander) / .012, 0, 1)
-    roots = near ** 2.2 * (.34 + .46 * hairs).clip(0, .8) * (g > -.02)
+    near = np.clip(np.where(before > .001, before - .004 + wander, 0) / .012, 0, 1)
+    roots = near ** 2 * (.40 + .42 * hairs).clip(0, .8) * (g > -.02)
     behind = spot(np.abs(th) - 1.66, .22) * within(np.abs(g + .006) - .034, .004)
     ink.bright *= 1 - .30 * grown * (1 - behind) * (0 if old else 1)
     ink.b = np.maximum(ink.b, np.maximum(grown * ((.97 + .03 * hairs) if not old else (.42 + .22 * hairs)), roots * (1 if not old else .5)) * (1 - behind))
@@ -1423,7 +1425,7 @@ def worn(sex, folder, _kept={}):
     if sex not in _kept:
         _kept[sex] = []
         for slot, name in [('top', n) for n in TOPS if sexof(n) == sex] + [('head', f'{sex}:young')]:
-            path = f'{folder}/../shapes/{slot}-{name.replace(":", "-")}.pickle'
+            path = f'{os.path.dirname(folder)}/shapes/{slot}-{name.replace(":", "-")}.pickle'
             P = pickle.load(open(path, 'rb'))['tubes']['trunk' if slot == 'top' else 'head']['levels'][0]['P'].astype(float)
             n = TUBES['trunk' if slot == 'top' else 'head'].columns[0] + 1
             i, k = np.divmod(np.arange((len(P.reshape(-1, 3)) // n - 1) * (n - 1)), n - 1)
@@ -1507,14 +1509,16 @@ def bag(name, folder):
         # (over the chest and the back it lies on what is worn; towards the hip it hangs free of the hem)
         m = sex == 'm'
         high = y + (.475 if m else .440)
-        for x, yy, off in ((-.150, y + .10, .014), (-.118, y + .19, .009), (-.080, y + .28, .006), (-.040, y + .37, .005), (.012, y + .445 if m else y + .415, .005), (.052, high + .045, .005)):
-            p, n_ = lie(sex, folder, (x, yy, .6), (0, 0, -1), off)
+        at, over = (-.155, y + .09), (.106 if m else .094, high + .055)
+        way_ = lambda f: (at[0] + (over[0] - at[0]) * f, at[1] + (over[1] - at[1]) * f)
+        for f, off in ((0, .014), (.16, .010), (.32, .007), (.48, .005), (.64, .005), (.80, .005), (.94, .005)):
+            p, n_ = lie(sex, folder, (*way_(f), .6), (0, 0, -1), off)
             pts.append(p), out.append(n_)
-        for z, turn in ((.045, -.5), (.0, 0), (-.045, .5)):
-            p, n_ = lie(sex, folder, (.082, high + .5, z - turn * .5), (0, -1, turn))
+        for z, turn in ((.040, -.5), (.0, 0), (-.045, .5)):
+            p, n_ = lie(sex, folder, (over[0], high + .5, z - turn * .5), (0, -1, turn))
             pts.append(p), out.append(n_)
-        for x, yy, off in ((.050, high + .030, .005), (.005, y + .42, .005), (-.050, y + .32, .006), (-.105, y + .20, .009), (-.150, y + .10, .014)):
-            p, n_ = lie(sex, folder, (x, yy, -.6), (0, 0, 1), off)
+        for f, off in ((.92, .005), (.72, .005), (.50, .006), (.26, .009), (0, .014)):
+            p, n_ = lie(sex, folder, (*way_(f), -.6), (0, 0, 1), off)
             pts.append(p), out.append(n_)
         pts.append(mid + (.010, .070, -.098)), out.append(np.array([-1.0, 0, -.3]))
         strap = ribbon(pts, np.array(out), .013, .0035, both_)
@@ -1544,9 +1548,9 @@ def bag(name, folder):
         s_, k_ = (1, 1) if sex == 'm' else (.9, .928)
         # up from the pack over the left shoulder, down the chest, round the ribs under the arm to the pack's lower corner, behind
         # the back, and the same on the right
-        left = [((.075 * s_, y1 - .040, back - .010), (0, .5, -1))]
-        left += [lie(sex, folder, (.084 * s_, y1 + .5, z - turn * .5), (0, -1, turn)) for z, turn in ((-.060, .5), (-.015, .1), (.030, -.4))]
-        left += [lie(sex, folder, (x * s_, yy * k_ + SOLE, .6), (0, 0, -1)) for x, yy in ((.100, 1.390), (.112, 1.330), (.120, 1.270), (.130, 1.210), (.143, 1.160))]
+        left = [((.085 * s_, y1 - .040, back - .010), (0, .5, -1))]
+        left += [lie(sex, folder, (.104 * s_, y1 + .5, z - turn * .5), (0, -1, turn)) for z, turn in ((-.060, .5), (-.015, .1), (.030, -.4))]
+        left += [lie(sex, folder, (x * s_, yy * k_ + SOLE, .6), (0, 0, -1)) for x, yy in ((.108, 1.390), (.112, 1.330), (.118, 1.270), (.128, 1.210), (.142, 1.160))]
         for a, yy in ((50, 1.118), (80, 1.090), (115, 1.070)):
             q = np.radians(a)
             left.append(lie(sex, folder, (.6 * math.sin(q), yy * k_ + SOLE, .6 * math.cos(q)), (-math.sin(q), 0, -math.cos(q))))
