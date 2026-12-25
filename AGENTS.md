@@ -89,8 +89,9 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   `game.occlusion`). Quality `low` draws a pixel budget (`LOW_PIXELS` = 0.5 MP in `store/settings.ts`,
   `render/drawingRatio.ts`: between 0.75 CSS px and 0.75 × DPR, e.g. 1040×480 on an 844×390 DPR-3 phone) with automatic
   dynamic resolution (`DynamicResolution`: steps down in 3 rungs towards 0.75 CSS px when the 45-frame wall-clock
-  median exceeds 18.5 ms, with hysteresis and a 2-failure rung lock; check with `tools/perf-res.cjs`). `?webgl=1` forces the WebGL 2 backend; without WebGPU, or when it fails while running
-  (errors in a burst, a lost device), the game goes to WebGL 2 by itself (`render/backendChoice.ts`, settings 描画方式;
+  median exceeds 18.5 ms, with hysteresis and a 2-failure rung lock; check with `tools/perf-res.cjs`). `?webgl=1` forces the WebGL 2 backend; without WebGPU, with only its compatibility level (`wholeWebGPU`: there most of
+  ultra's shaders are refused with one line each on the console), or when it fails while running (errors in a burst, a lost
+  device), the game goes to WebGL 2 by itself (`render/backendChoice.ts`, settings 描画方式;
   check with `node tools/backend-fallback.cjs` on the GPU). Custom
   shaders are TSL node materials only: no `ShaderMaterial`, no `onBeforeCompile`, no `THREE.Points` with a size
   (WebGPU points are 1 px: particles and lamps are instanced `Sprite`s, `fx/SpritePool.ts`). Plain three.js materials
@@ -108,6 +109,10 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   them, so every car leaving the scene cost its 22–32 shaders again at the next one (0.3–0.6 s); they are kept now
   (not those keyed by one object: `InstancedMesh`, morph targets). It reaches into `renderer._nodes` /
   `_pipelines`: check both when three.js is updated (count the shaders built per step: `renderer.info`).
+  A shader is found again by its text (`countBuffers`, WebGPU): three.js writes an unnamed uniform buffer into it under its
+  node's number, so what was made anew (a course, the town) got new pipelines each time and none was freed. The matrices of
+  instances are numbered within their shader now; a `uniformArray` gets a name (`setName`), and materials with nodes of
+  their own are given back with their world (`forgetShaders`). Come and go six times and count (`renderer.info`).
   `steadyAsyncBuilds` (same file): three.js builds a background compile's shaders in stages with frames in
   between, and a material's textures go through ONE shared reference node per property
   (`MaterialNode._propertyCache`) that every drawn object sets; the build's references are set back to its own
@@ -341,7 +346,9 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   meshes; no light, material or texture per tile. What stands in the streets keeps to the survey, 道路標識令 and invented
   names. After a new pack run `tools/city/boards.cjs`, then `city*.test.ts`. Look at it with `tools/city-look.cjs` (views
   from the driver's seat, by street name: `tools/city/eyes.ts`), drive it without a screen with `tools/city/drive.ts`,
-  weigh it with `tools/city/weigh.ts`. The pack belongs to the code that reads it: commit both together.
+  weigh it with `tools/city/weigh.ts`. The pack belongs to the code that reads it: commit both together,
+  and raise `FORMAT` (`city/format.ts`) by one with a pack that the game of before would misread: a page left open over the
+  update then loads itself anew, once and never over a drive (`ui/loadAnew.ts`).
   Wires go into `StreetOut.wires` (`Wires.line`: ribbons by `render/wireMaterial.ts`), never as solid bars: over the sky
   those are dashes wherever frames are not gathered over time. What lies millimetres before another face fights with it
   from 130 m on: `facadeMaterial` moves the boards' pictures towards the eye; do the same for a new kind of such faces.
