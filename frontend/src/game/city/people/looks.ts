@@ -145,7 +145,8 @@ export function makeLook(i: number): Look {
     if (school) put('top', 'suit', blazer, '#e4e6e8', of(TIE), 0.88);
     else if (top === 'suit' || top === 'coat') {
       const cloth = top === 'suit' ? of(SUIT) : of(COAT), shirt = of(SHIRT), tied = kind === office && odds(0.62);
-      put('top', top === 'suit' && !tied ? 'open' : top, cloth, shirt, tied ? of(TIE) : shirt, 0.86, top === 'coat' ? CLOTH.tweed : odds(0.22) ? CLOTH.pin : CLOTH.plain);
+      // (a coat is cut with a tie in its opening)
+      put('top', top === 'suit' && !tied ? 'open' : top, cloth, shirt, tied ? of(TIE) : top === 'coat' ? draw(TIE, roll(i, 0x48, 0x5b1)) : shirt, 0.86, top === 'coat' ? CLOTH.tweed : odds(0.22) ? CLOTH.pin : CLOTH.plain);
     } else if (top === 'shirt') {
       const plain = of(SHIRT), gay = loose && odds(0.5) ? of(TOPS) : plain;
       // (worn over the trousers when nobody waits in an office)

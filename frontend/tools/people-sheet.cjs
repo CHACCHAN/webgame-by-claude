@@ -6,6 +6,7 @@
 // AT ('x,z': where they stand; the nearest open pavement; SUN=1: one the sun or the moon reaches), YAW (which way the camera looks there), FROM (first id),
 // HERE ('x,z,yaw;x,z,yaw…': on these very places instead, one after the other, the street cleared of its traffic),
 // FOV (degrees), SERIES (so many pictures of each, the camera going aside at the pace of a slow car; '8:street,lens' = of these sheets only), TUNE ('{"soft":0}': live numbers of the view),
+// PACE (60: frames a second of their walk, whatever the card manages here),
 // LIVE ('[["noao","g.occlusion.value=0","g.occlusion.value=1"],…]': the same picture again with this done, then undone; g = the game, t = the view's numbers; a fourth entry: only for these sheets).
 const { chromium, executablePath } = require('./browser.cjs');
 const fs = require('fs');
@@ -120,6 +121,13 @@ const SHEETS = {
     Object.assign(g.city.people.view.tune, tune);
   }, [+(process.env.FOV || 0), JSON.parse(process.env.TUNE || '{}')]);
   if (HERE) await page.evaluate(() => void (window.__game.city.life.view.group.visible = false));
+  // they walk on by so much a frame, however long a frame takes here: at five frames a second a foot is half a metre further in each, and no
+  // anti-aliasing over time follows that (at the wheel one sees them at PACE = 60)
+  await page.evaluate((pace) => {
+    const p = window.__game.city.people, update = p.update.bind(p);
+    let t = NaN;
+    p.update = (now, ...rest) => update(Number.isNaN(now) ? now : (t = (Number.isNaN(t) ? now : t) + 1 / pace), ...rest);
+  }, +(process.env.PACE || 60));
   const go = ([x, z, yaw]) => page.evaluate(async ([x, z, yaw]) => {
     const g = window.__game, V = g.camera.position.constructor;
     window.__lookOf = g.city.people.lookOf;

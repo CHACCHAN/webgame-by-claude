@@ -82,7 +82,9 @@ def arm_weights(sex):
     def f(p):
         s = along_arm(sex, p)
         hand = step(1.88, 2.06, s)
-        fore = step(.80, 1.20, s) * (1 - hand)
+        # (a corner outside, where the elbow is, and a wider bend in its crook)
+        out = step(.020, -.030, p[:, 2] - np.interp(s, [0, 1, 2], [B.JOINTS[sex][k][2] for k in ('shoulder', 'elbow', 'wrist')]))
+        fore = step(.80 + .10 * out, 1.18 - .08 * out, s) * (1 - hand)
         inner = (1 - step(-.18, .26, s)) * .9 + .55 * step(.0, -.045, p[:, 0] - B.JOINTS[sex]['shoulder'][0]) * (1 - step(.15, .45, s))
         chest = np.clip(inner, 0, 1)
         return shares(CLASS['arm'], (CHEST, chest), (UPPER, np.clip(1 - chest - fore - hand, 0, 1)), (FORE, fore), (HAND, hand))
@@ -124,7 +126,8 @@ def head_weights(sex, falls=False):
         chest = 1 - step(-.055, .0, p[:, 1] - j['neck'][1])
         # (the foot of the neck lies on the shoulders: turning with the neck it would come through what is worn)
         up, wide = p[:, 1] - j['neck'][1], np.hypot(p[:, 0], z - j['neck'][2] - .010) * (1 if sex == 'm' else 1.12)
-        chest = np.maximum(chest, step(.066, .083, wide) * step(.055, .020, up))
+        # (at the front that ends below the throat: what stands out further up is the chin)
+        chest = np.maximum(chest, step(.066, .083, wide) * step(.055, .020, up + .050 * step(-.015, .025, z)))
         if falls:
             # hair that lies on the shoulders goes partly with them
             chest = step(-.10, -.26, y) * .85

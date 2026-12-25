@@ -469,10 +469,12 @@ def mask(name):
 
     def way(v, u):
         th = (u - .5) * 2 * 1.42
-        y = j[1] + S * (-.046 + .086 * v + .0 * u) * (1 - 0) + 0
-        # (it narrows to the ears)
-        side = step(.45, 1.35, np.abs(th))
-        y = y * (1 - .55 * side) + (j[1] + .012 * S) * .55 * side
+        # (highest on the bridge of the nose, deepest under the chin; its sides end before the ears, where only the loops go on)
+        nose = np.exp(-(th / .26) ** 2)
+        y = j[1] + S * (-.047 - .004 * nose + (.080 + .014 * nose - .006 * step(.35, .95, np.abs(th))) * v)
+        ear, end = step(.98, 1.14, np.abs(th)), step(.45, 1.0, np.abs(th))
+        mid = j[1] + S * (.002 + .010 * step(1.0, 1.35, np.abs(th)))
+        y = mid + (y - mid) * (1 - .22 * end) * (1 - .92 * ear)
         return np.stack([0 * y, y, 0 * y + h0[2]], -1), level(th)
     # (one mask for young and old, over whichever nose stands out further; it is stretched from the tip of the nose to the
     # cheeks and the chin, and shows nothing of what lies between)
@@ -483,9 +485,15 @@ def mask(name):
         out = np.max([np.take(out, np.clip(np.arange(out.shape[axis]) + i, 0, out.shape[axis] - 1), axis) for i in range(-n, n + 1)], 0)
     c.lay(np.maximum(blur(out, 6, 3, False), face + .0015) + .0030)
     ink = Ink(c.r.shape)
-    for q in (.33, .55, .77):
-        ink.seam((c.v[:, None] - q) * .09 * np.ones_like(c.r), .0010, .05)
-    ink.seam((c.v[:, None] - .95) * .09 * np.ones_like(c.r), .0010, .15)
+    # (the pleats are folded at the sides and open over the nose and the mouth; a wire along the top)
+    th = np.abs(c.u[None, :] - .5) * 2 * 1.42
+    held = (.18 + .82 * step(.20, .95, th)) * (1 - step(.98, 1.08, th))
+    for q in (.36, .56, .75):
+        d = (c.v[:, None] - q) * .09 * np.ones_like(c.r)
+        ink.h += .0009 * held * step(-.004, .004, d)
+        ink.ao *= 1 - .10 * held * line(d, .0006, .003)
+    ink.seam((c.v[:, None] - .93) * .09 * np.ones_like(c.r), .0004, .06)
+    ink.ao *= 1 - .12 * line(th - 1.0, .02, .05)
     return dict(slot='face', name=name, tubes={'mask': Skin(c, ink.marks(), weigh=rigid('head', HEAD), tight=.2)})
 
 
