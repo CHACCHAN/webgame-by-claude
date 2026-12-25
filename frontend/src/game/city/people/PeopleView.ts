@@ -201,7 +201,7 @@ function levelGeometry({ vertices, index }: Figures['levels'][number]) {
 
 const FACE = 9, THING = 10;
 /** m: half the thickness of a glasses' rim (`people_shapes.py`), and how much is put round it at most */
-const RIM = 0.00135, ROUND = 0.006;
+const RIM = 0.00135, PUT_ROUND = 0.006;
 
 /** what a vertex is, before anything is bent: read once, first thing in the vertex stage */
 function vertex(fig: Figure) {
@@ -244,7 +244,7 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
       // the skin before which it lies)
       const weave: N = floor(c.w.mul(255).div(16).add(0.5)).toVar(), rim: N = step(abs(v.slot.sub(FACE)), 0.5).mul(step(abs(weave.sub(CLOTH.leather)), 0.5)).toVar();
       const pixel: N = (cameraViewMatrix.mul(vec4(at.xyz, 1)) as N).z.negate().max(0.2).mul(2).div((screenSize as N).y.max(1)).div((cameraProjectionMatrix as N)[1][1]);
-      const wider: N = clamp(pixel.mul(0.55).sub(RIM), 0, ROUND).mul(rim).toVar(), second: N = b.xyz.mul(b.xyz).toVar();
+      const wider: N = clamp(pixel.mul(0.55).sub(RIM), 0, PUT_ROUND).mul(rim).toVar(), second: N = b.xyz.mul(b.xyz).toVar();
       If(rim.greaterThan(0.5), () => {
         const skin: N = fig.look(float(0)).toVar();
         second.assign(mix(skin.xyz.mul(skin.xyz), second, float(RIM).div(wider.add(RIM))));
