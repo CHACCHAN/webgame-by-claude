@@ -48,6 +48,9 @@ for (const name of ['board', 'poster', 'lit', 'pot', 'tall', 'planter', 'crate',
 /** m: they are asked for so far round the eye, and again when it has come so far; frames between two times at most (one may be knocked over) */
 const LOOSE = { seen: 34, step: 2, every: 20 };
 
+/** in how many frames all on foot have been looked at once, and how far (m) further off than they count they are kept for it */
+const ROUND = { frames: 16, more: 8 };
+
 export class Bystanders {
   readonly grid = new Uint32Array(side * side * words);
   /** m² from the middle of the cell, for each word: the nearest stay when a cell is full */
@@ -56,6 +59,9 @@ export class Bystanders {
   private readonly held = new Uint8Array(side * side);
   private x = 0;
   private z = 0;
+  /** those on foot round the eye, and how far the next look at all of them has come */
+  private crowd: Walker[] = [];
+  private readonly from = { list: null as readonly Walker[] | null, x: NaN, z: NaN, next: 0, coming: [] as Walker[] };
   /** the loose things round the eye: x, z, half their width, how high; when they were asked for */
   private readonly loose: number[] = [];
   private readonly found: number[] = [];
@@ -72,13 +78,26 @@ export class Bystanders {
     this.grid.fill(0);
     this.held.fill(0);
     (this.x = eye.x), (this.z = eye.z), (this.count = 0), (this.ground = ground);
-    for (const p of walkers) if (p.there > 0.5 && this.near(p.x, p.z) && this.level(p.x, p.z, p.y)) this.stand(p.x, p.z, PERSON.wide, PERSON.high);
+    this.gather(walkers, eye);
+    for (const p of this.crowd) if (p.there > 0.5 && this.near(p.x, p.z) && this.level(p.x, p.z, p.y)) this.stand(p.x, p.z, PERSON.wide, PERSON.high);
     for (const c of cars) if (this.near(c.x, c.z) && this.level(c.x, c.z, c.y)) this.lay(c.x, c.z, c.heading, c.kind.length / 2, c.kind.width / 2, c.kind.heavy ? 2.8 : c.kind.town ? 1.8 : 1.4);
     for (const p of players) if (this.near(p.x, p.z) && this.level(p.x, p.z, p.y)) this.lay(p.x, p.z, p.heading, p.halfLength, p.halfWidth, p.halfWidth * 1.5);
     const { loose, asked } = this;
     if (!things) return void (asked.x = NaN);
     if (!(Math.hypot(eye.x - asked.x, eye.z - asked.z) < LOOSE.step) || ++asked.since > LOOSE.every) this.ask(things, eye);
     for (let i = 0; i < loose.length; i += 4) this.stand(loose[i], loose[i + 1], loose[i + 2], loose[i + 3], LOW);
+  }
+  /** Of the two thousand on foot those round the eye: a part of them is looked at each frame, all at once after a jump. */
+  private gather(walkers: readonly Walker[], { x, z }: { x: number; z: number }) {
+    const { from, crowd } = this, all = from.list !== walkers || !(Math.hypot(x - from.x, z - from.z) < ROUND.more), r = SEEN + ROUND.more;
+    (from.list = walkers), (from.x = x), (from.z = z);
+    if (all) (from.next = 0), (from.coming.length = 0);
+    for (let n = all ? walkers.length : Math.ceil(walkers.length / ROUND.frames); n > 0 && from.next < walkers.length; n--) {
+      const p = walkers[from.next++];
+      if (Math.abs(p.x - x) < r && Math.abs(p.z - z) < r) from.coming.push(p);
+    }
+    if (from.next < walkers.length) return;
+    (this.crowd = from.coming), (from.coming = crowd), (crowd.length = 0), (from.next = 0);
   }
   private ask(things: Loose, { x, z }: { x: number; z: number }) {
     const { loose, found, asked } = this, r = LOOSE.seen;
