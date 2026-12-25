@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { LEVEL, shineOf } from './lampLevel';
+import { GLOW } from './shops';
 import { CELLS, HEIGHTS, LEVELS, RECT, SKY_HIGH, SKY_WIDE, STEP, nearRange, nearShare, packLight, shared, transport, type LightFacts, type TransportAsk } from './transport';
 import { facing, lightAt, rectLight, unpackLight } from './transportRead';
 
 const n = CELLS * CELLS, NONE = -32768;
 /** a tile of level ground, with walls where `house` says how high (m) */
 function tile(house: (x: number, z: number) => number = () => 0, rects: number[] = []): LightFacts {
-  const f: LightFacts = { roof: new Int16Array(n).fill(NONE), ground: new Int16Array(n), deck: new Int16Array(n).fill(NONE), skin: new Uint8Array(4 * n), floor: new Uint8Array(n).fill(51), rects: Float32Array.from(rects), lamps: new Float32Array(0) };
+  const f: LightFacts = { roof: new Int16Array(n).fill(NONE), ground: new Int16Array(n), deck: new Int16Array(n).fill(NONE), skin: new Uint8Array(4 * n), floor: new Uint8Array(n).fill(51), rects: Float32Array.from(rects), lamps: new Float32Array(0), shine: shineOf([]) };
   for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) {
     const h = house((i + 0.5) * STEP, (j + 0.5) * STEP), o = j * CELLS + i;
     if (h > 0) f.roof[o] = h * 100;
@@ -39,6 +41,14 @@ describe('the light of a tile', () => {
     expect(wall / (Math.PI * (0.5 + 0.5 * 0.2))).toBeGreaterThan(0.85);
     expect(wall / (Math.PI * (0.5 + 0.5 * 0.2))).toBeLessThan(1.15);
     expect(unpackLight(t.volume, 4 * (32 * CELLS + 32))[12]).toBeGreaterThan(0.95);
+  });
+
+  it('gives a place by night more of the sky where nothing shines, and says the same of how open it is', () => {
+    const shop = Array.from({ length: 40 }, (_, i) => Object.assign(new Array<number>(GLOW).fill(0), { 0: 44 + i, 1: 64, 3: 1, 4: 2.5, 10: 1.2, 11: 1, 12: 1, 13: 1 })).flat(), night = { glass: 0, sign: 0, rooms: 0, lamps: 1 };
+    const at = (f: LightFacts, burn = night) => unpackLight(transport(ask(alone(f), { sky: even, burn })).volume, 4 * (32 * CELLS + 32)), quiet = at(tile()), busy = at({ ...tile(), shine: shineOf(shop) }), day = at(tile(), { ...night, lamps: 0 });
+    expect(quiet[0] / day[0]).toBeCloseTo(LEVEL.sky, 1);
+    expect(busy[0] / day[0]).toBeLessThan(1.3);
+    expect([quiet[12], busy[12]]).toEqual([day[12], day[12]]);
   });
 
   it('knows the light in every open place, up to the tile’s edges', () => {

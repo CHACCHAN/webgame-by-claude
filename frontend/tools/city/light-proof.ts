@@ -8,6 +8,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { TILE } from '../../src/game/city/format';
+import { lampLevel } from '../../src/game/city/lampLevel';
 import { CELLS, RECT, STEP, lampOnFace, transport, type TileTransport } from '../../src/game/city/transport';
 import { lightAt } from '../../src/game/city/transportRead';
 import { tilesOf } from './made';
@@ -17,6 +18,8 @@ interface View { from: number[]; at: number[]; fov: number; told: { sky: number[
 if (what === 'scene') mkdirSync(dir, { recursive: true }), writeFileSync(path.join(dir, 'view.json'), readFileSync(a));
 const view = JSON.parse(readFileSync(path.join(dir, 'view.json'), 'utf8')) as View, { from, told } = view, tile = tilesOf(told.key), I = Math.floor(from[0] / TILE), J = Math.floor(from[2] / TILE);
 const sky = Float32Array.from(Object.values(told.sky));
+/** how bright a lamp of tile i, j burns, by night among shops or without */
+const burning = (l: Float32Array, q: number, i: number, j: number) => l[q + 4] * told.burn.lamps * lampLevel(l[q], l[q + 2], (u, v) => tile(i + u, j + v)?.shine);
 /** tiles each way round the eye's */
 const N = 2;
 
@@ -46,7 +49,7 @@ if (what === 'scene') {
       const r = f.rects.subarray(q, q + RECT), k = burns[r[10]];
       if (Math.max(r[7], r[8], r[9]) * k * r[5] * r[6] > 0.002) rects.push(r[0] + ox - from[0], r[1], r[2] + oz - from[2], r[3], r[4], r[5], r[6], r[7] * k, r[8] * k, r[9] * k);
     }
-    if (told.burn.lamps > 0) for (let q = 0; q < f.lamps.length; q += 6) lamps.push(f.lamps[q] + ox - from[0], f.lamps[q + 1], f.lamps[q + 2] + oz - from[2], f.lamps[q + 4] * told.burn.lamps, f.lamps[q + 3]);
+    if (told.burn.lamps > 0) for (let q = 0; q < f.lamps.length; q += 6) lamps.push(f.lamps[q] + ox - from[0], f.lamps[q + 1], f.lamps[q + 2] + oz - from[2], burning(f.lamps, q, i, j), f.lamps[q + 3]);
   }
   save('at.f32', Float32Array.from(at)), save('colour.f32', Float32Array.from(colour)), save('index.u32', Uint32Array.from(index)), save('rects.f32', Float32Array.from(rects)), save('lamps.f32', Float32Array.from(lamps)), save('sky.f32', sky);
   // (a lamp's light by the distance and by how far under its horizontal: × the distance² for a light that falls with its square)
@@ -72,7 +75,7 @@ if (what === 'scene') {
   const lamps: number[][] = [];
   if (told.burn.lamps > 0) for (let j = J - N; j <= J + N; j++) for (let i = I - N; i <= I + N; i++) {
     const f = tile(i, j)?.facts;
-    if (f) for (let q = 0; q < f.lamps.length; q += 6) lamps.push([f.lamps[q] + i * TILE, f.lamps[q + 1], f.lamps[q + 2] + j * TILE, f.lamps[q + 4] * told.burn.lamps, f.lamps[q + 3]]);
+    if (f) for (let q = 0; q < f.lamps.length; q += 6) lamps.push([f.lamps[q] + i * TILE, f.lamps[q + 1], f.lamps[q + 2] + j * TILE, burning(f.lamps, q, i, j), f.lamps[q + 3]]);
   }
   for (let q = 0; q < n; q++) {
     const x = P[6 * q] + from[0], y = P[6 * q + 1], z = P[6 * q + 2] + from[2], N3 = [P[6 * q + 3], P[6 * q + 4], P[6 * q + 5]];

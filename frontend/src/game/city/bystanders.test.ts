@@ -32,6 +32,20 @@ describe('who stands in the light of the shop fronts', () => {
     expect(b.count).toBe(0);
     expect(b.grid.every((w) => w === 0)).toBe(true);
   });
+  it('finds whoever comes near among two thousand within a third of a second, and at once after a jump', () => {
+    const b = new Bystanders(), all = Array.from({ length: 2000 }, (_, k) => person(200 + (k % 50), 200 + Math.floor(k / 50))), eye = { x: 0, z: 0 };
+    b.update(eye, flat, all, [], []);
+    expect(b.count).toBe(0);
+    Object.assign(all[1234], { x: 3, z: 3 });
+    let frames = 0;
+    while (!b.count && frames < 60) b.update(eye, flat, all, [], []), frames++;
+    expect(b.count).toBe(1);
+    expect(frames).toBeLessThanOrEqual(33);
+    b.update(eye, flat, all, [], []);
+    expect(b.count).toBe(1);
+    b.update({ x: 220, z: 220 }, flat, all, [], []);
+    expect(b.count).toBe(1999);
+  });
   it('takes the signs and the pots before the shops, not the cycles, and asks for them again only when the eye has moved on', () => {
     const list = [{ kind: THING.poster, x: 3, z: 3 }, { kind: THING.mama, x: 5, z: 3 }, { kind: THING.tall, x: 60, z: 3 }];
     let asked = 0;
