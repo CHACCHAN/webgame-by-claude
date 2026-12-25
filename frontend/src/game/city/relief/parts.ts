@@ -13,6 +13,9 @@ export const PARTS = [
 export type Part = (typeof PARTS)[number];
 export const PART = Object.fromEntries(PARTS.map((p, i) => [p, i])) as Record<Part, number>;
 
+/** what stands on the roofs and up whole houses: seen over the street as far as the near tiles go */
+const FAR = new Set<number>((['tank', 'tankr', 'tower', 'vrf', 'cubicle', 'aerial', 'rod', 'cell', 'stairs', 'landing'] as const).map((p) => PART[p]));
+
 /**
  * What rain, rust and soot leave on a wall: cells of the stains' picture, laid on a wall as a thin sheet that darkens it.
  * `drip`: runs under a sill or a slab; `rust`: under steel; `soot`: over and under a hood; `damp`: at a wall's foot;
@@ -73,7 +76,14 @@ export class Relief {
   stain(f: Plane, kind: number, u: number, y: number, w: number, h: number, strength: number, o = 0) {
     this.put(kind, f.x(u, o), f.zero + y, f.z(u, o), Math.atan2(f.nx, f.nz), { sx: w, sy: h, dirt: strength });
   }
-  get out() {
-    return this.a.slice(0, this.n * PUT);
+  /** all of them, those seen from far off first; `afar`: how many those are */
+  finish(): { relief: Uint32Array; afar: number } {
+    const out = new Uint32Array(this.n * PUT);
+    let afar = 0, k = 0;
+    for (const far of [true, false]) {
+      for (let o = 0; o < this.n * PUT; o += PUT) if (FAR.has(this.a[o + 3] & 255) === far) out.set(this.a.subarray(o, o + PUT), PUT * k++);
+      if (far) afar = k;
+    }
+    return { relief: out, afar };
   }
 }

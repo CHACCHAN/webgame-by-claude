@@ -105,6 +105,7 @@ import { RoamDrive, type RoamStage } from './roam/RoamDrive';
 import { RoamMemory, type Spot } from './roam/roamHud';
 import { RoamTown } from './roam/RoamTown';
 import { CITY_BASE } from './city/shinjuku';
+import { loadRelief } from './city/relief/files';
 import { loadThings } from './city/things/shapes';
 import { loadStreetTrees } from './city/trees';
 import { RELEASED } from './release';
@@ -686,7 +687,7 @@ export class Game {
     const track = new Track(course.design);
     if (course.style === 'city') {
       const city = openCity(CITY_BASE, surfaceDetail < 2, off);
-      return { track, city, terrain: Promise.resolve(null), assets: Promise.all([title, loadSurfaceTextures(course, Math.max(1, surfaceDetail), photoTextures), RELEASED.citytrees && loadStreetTrees(vegetation), RELEASED.citythings && surfaceDetail && loadThings()]), apron: null };
+      return { track, city, terrain: Promise.resolve(null), assets: Promise.all([title, loadSurfaceTextures(course, Math.max(1, surfaceDetail), photoTextures), RELEASED.citytrees && loadStreetTrees(vegetation), RELEASED.citythings && surfaceDetail && loadThings(), this.relieved && loadRelief()]), apron: null };
     }
     // Queue the worker script before the large pictures. Without workers, start the requests before doing the
     // heights synchronously on this thread.
@@ -958,6 +959,11 @@ export class Game {
   /** what shades the course just built, on its way to its environment */
   private shading: ShadeScene | null = null;
 
+  /** the town's houses have what sticks out of them as parts of their own: at quality ultra, where the graphics card can choose them (`ReliefView`) */
+  private get relieved() {
+    return !!this.quality.probe && !!(this.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend;
+  }
+
   /** The free mode's town: only what lies round the start is made here, the rest while driving (`city/City.ts`). */
   private async buildCity(files: CityFiles, assets: Promise<unknown>, off?: AbortSignal) {
     // (the pictures are every course's: they go on coming, whoever leaves)
@@ -967,7 +973,8 @@ export class Game {
     vegetationHold(RELEASED.citytrees);
     vendingSpot.on = false;
     const things = RELEASED.citythings && surfaceDetail ? await orOff(loadThings(), off) : null;
-    const city = (this.city = new City(files, this.track, this.course.landform, this.lights, { detail: surfaceDetail, shadows, reach: { near, far }, vegetation, things }));
+    const parts = this.relieved ? await orOff(loadRelief(), off) : null, relief = parts && { files: parts, run: (passes: Parameters<typeof this.renderer.compute>[0]) => void this.renderer.compute(passes) };
+    const city = (this.city = new City(files, this.track, this.course.landform, this.lights, { detail: surfaceDetail, shadows, reach: { near, far }, vegetation, things, relief }));
     this.physics = city.physics;
     this.terrain = city.terrain;
     this.scenery = city.scenery;

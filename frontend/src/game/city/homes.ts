@@ -53,7 +53,8 @@ interface Window {
 }
 
 const ALU = paint('#8f9496', STUFF.metal), BRONZE = paint('#3b3531', STUFF.metal), BLACK = paint('#1c1e20', STUFF.paint), IVORY = paint('#d8d5c8', STUFF.paint), WHITE = paint('#e4e3dd', STUFF.paint), GREY = paint('#8c9091', STUFF.paint), DARK = paint('#2a2c2e', STUFF.paint);
-const BROWN = paint('#5b4c40', STUFF.paint), CONCRETE = paint('#a9a59b', STUFF.concrete), STEEL = paint('#7f8688', STUFF.metal), GLASS = paint('#1b2226', STUFF.glass), LEAF = ['#33491f', '#42592b', '#2c4322', '#566a34'].map((c) => paint(c, STUFF.leaf));
+const BROWN = paint('#5b4c40', STUFF.paint), CONCRETE = paint('#a9a59b', STUFF.concrete), STEEL = paint('#7f8688', STUFF.metal), GLASS = paint('#1b2226', STUFF.glass);
+export const LEAF = ['#33491f', '#42592b', '#2c4322', '#566a34'].map((c) => paint(c, STUFF.leaf));
 /** a porch lamp's globe; a tube under a gallery's roof */
 const WARM: Paint = [1, 0.74, 0.44, STUFF.lamp], COOL: Paint = [0.93, 0.98, 1, STUFF.lamp];
 const DOORS = ['#4a3222', '#5f432c', '#26282a', '#3a2a22', '#777c7e', '#6b4a30', '#343f38'];
@@ -61,11 +62,11 @@ const DOORS = ['#4a3222', '#5f432c', '#26282a', '#3a2a22', '#777c7e', '#6b4a30',
 /** is it somebody's home, with a door of its own to the street? */
 export const homely = (b: Building, l: Look) => (b.use === USE.house || b.use === USE.flats) && !b.roofs.length && b.build !== 3 && l.storeys <= 4 && (l.front === FRONT.siding || l.front === FRONT.mortar || l.front === FRONT.small);
 
-const floorOf = (l: Look, row: number) => (row ? l.ground + (row - 1) * l.storey : 0);
+export const floorOf = (l: Look, row: number) => (row ? l.ground + (row - 1) * l.storey : 0);
 /** the storeys a wall of height `H` has room for (a surveyed roof may end some walls far under the building's own height) */
-const storeysUnder = (l: Look, H: number) => Math.max(1, Math.min(l.storeys, 1 + Math.floor((H + 0.5 - l.ground) / l.storey)));
+export const storeysUnder = (l: Look, H: number) => Math.max(1, Math.min(l.storeys, 1 + Math.floor((H + 0.5 - l.ground) / l.storey)));
 /** the windows the shader draws into a wall of height `H`, from storey `from` up */
-function windows(l: Look, f: Plane, face: Face, from: number, H: number): Window[] {
+export function windows(l: Look, f: Plane, face: Face, from: number, H: number): Window[] {
   const [m, , , last] = FRONTS[face.front], bw = f.L / face.bays, out: Window[] = [];
   if (bw - m[0] - m[1] < 0.5) return out;
   for (let row = from; row < face.storeys; row++) for (let col = 0; col < face.bays; col++) {
@@ -122,7 +123,7 @@ function condenser(s: Solids, f: Plane, u: number, y: number, o: number) {
 }
 
 /** leaves: a ball that is not round */
-function bush(s: Solids, x: number, y: number, z: number, r: number, h: number, c: Paint) {
+export function bush(s: Solids, x: number, y: number, z: number, r: number, h: number, c: Paint) {
   // (twice: the body, and over it its outermost leaves, cut out one by one)
   const rings = 5, n = 9, key = s.count;
   for (const more of [0, 0.03]) {
@@ -143,7 +144,7 @@ function bush(s: Solids, x: number, y: number, z: number, r: number, h: number, 
 }
 const POTS = ['#8a4a2f', '#d6d2c6', '#3a3c3e', '#6f5a48', '#5d6b70'].map((c) => paint(c, STUFF.plaster));
 /** a pot before a wall: one of the loose things where the tile has them, made here where it has not */
-function potted(out: HomeOut, f: Plane, u: number, o: number, floor: (u: number, o: number) => number, d: Dice) {
+export function potted(out: HomeOut, f: Plane, u: number, o: number, floor: (u: number, o: number) => number, d: Dice) {
   if (!out.spots) return pot(out.low, f.x(u, o), f.zero + floor(u, o), f.z(u, o), d);
   out.spots.pots.push({ f, u, o });
   // (what else the house throws stays the same: `pot` takes six)

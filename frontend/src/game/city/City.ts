@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { ComputeNode } from 'three/webgpu';
 import { RELEASED } from '../release';
 import type { LightRig } from '../render/LightRig';
 import type { SceneryResult } from '../render/TrackScenery';
@@ -23,6 +24,8 @@ import { People } from './people/People';
 import { cityPictures, type CityPictures } from './pictures';
 import { CitySight, imageAt } from './sight';
 import { SignalLamps } from './SignalLamps';
+import { ReliefView } from './relief/ReliefView';
+import type { ReliefFiles } from './relief/files';
 import { SHEEN, farGroundMaterial, groundMaterial, solidMaterial } from './surfaces';
 import { Things } from './things/Things';
 import type { ThingFiles } from './things/shapes';
@@ -77,6 +80,8 @@ export interface CityQuality {
   vegetation: VegetationQuality;
   /** the small loose things of the streets (`things/`); none: the streets stay bare */
   things?: ThingFiles | null;
+  /** what sticks out of the houses as parts of their own (`relief/`), and who runs the passes that choose them; none: plain boxes in the walls' meshes */
+  relief?: { files: ReliefFiles; run: (passes: ComputeNode[]) => void } | null;
 }
 
 /**
@@ -109,6 +114,8 @@ export class City {
   readonly trees: CityTrees | null;
   /** null at quality low, and while they are not open to players (`release.ts` `citythings`) */
   readonly things: Things | null;
+  /** what sticks out of the houses, chosen and drawn by the graphics card; null below quality ultra and on WebGL 2 */
+  readonly relief: ReliefView | null;
   readonly visions: Visions;
   /** the traffic */
   readonly life: TownLife;
@@ -147,16 +154,17 @@ export class City {
       farGround: farGroundMaterial(), farWalls: facadeMaterial({ near: false }), farSolids: solidMaterial(),
     };
     this.materials = Object.values(M);
-    this.stream = new CityStream(index, new URL(files.base, location.href).href, index.towns.map((t) => lifeOf(t.name)), M, quality.reach, quality.shadows, planted, !!quality.things);
+    this.stream = new CityStream(index, new URL(files.base, location.href).href, index.towns.map((t) => lifeOf(t.name)), M, quality.reach, quality.shadows, planted, !!quality.things, !!quality.relief);
     this.physics = new CityPhysics(track, this.stream);
     this.lamps = new CityLamps(this.stream, detail > 1 ? TOWN_LAMPS : FIELD_LAMPS);
     lights.farShade.leave();
     this.light = new CityLight(lights.atlas);
     this.lamps.reset();
     this.trees = planted ? new CityTrees(quality.vegetation, lights, quality.reach.near) : null;
+    this.relief = quality.relief ? new ReliefView(quality.relief.files, { shadows: quality.shadows, run: quality.relief.run }) : null;
     this.things = quality.things ? new Things(quality.things, { ...quality, lamps: lights.lamps }) : null;
-    this.stream.onNear = (t) => (this.physics.add(t), this.sight.add(t), this.trees?.add(t), this.things?.add(t), this.life.gates?.add(t.key, t.x, t.z, t.data.gates), this.lamps.changed(), this.roofed());
-    this.stream.onDrop = (t) => (this.physics.remove(t), this.sight.remove(t), this.trees?.remove(t), this.things?.remove(t), this.life.gates?.remove(t.key), this.lamps.changed(), this.light.drop(t), this.roofed());
+    this.stream.onNear = (t) => (this.physics.add(t), this.sight.add(t), this.trees?.add(t), this.things?.add(t), this.relief?.add(t), this.life.gates?.add(t.key, t.x, t.z, t.data.gates), this.lamps.changed(), this.roofed());
+    this.stream.onDrop = (t) => (this.physics.remove(t), this.sight.remove(t), this.trees?.remove(t), this.things?.remove(t), this.relief?.remove(t.key), this.life.gates?.remove(t.key), this.lamps.changed(), this.light.drop(t), this.roofed());
     this.stream.onShade = (t) => this.light.ground(t);
     this.stream.onFar = (name, x, z, things) => this.trees?.addFar(name, x, z, things);
     this.stream.onFarDrop = (name) => this.trees?.removeFar(name);
@@ -177,6 +185,7 @@ export class City {
     if (this.trees) group.add(this.trees.group);
     if (this.people) group.add(this.people.group);
     if (this.things) group.add(this.things.group);
+    if (this.relief) group.add(this.relief.group);
     this.visions = new Visions(landmarksOf(files.base), files.pictures.visions);
     if (this.visions.mesh) group.add(this.visions.mesh);
     // (in the reflections of the shown car the tiles come and go with the distance, `CityStream`; the skyline and the
@@ -323,6 +332,7 @@ export class City {
     this.life.update(time, eye, camera);
     this.people?.update(this.life.now, eye, camera, this.life);
     this.things?.update(time, eye, camera);
+    this.relief?.update(time, eye, camera, this.quality.shadows);
     if (this.trees) {
       vegetationFrame(time, eye);
       this.trees.update(eye, camera);
@@ -403,6 +413,7 @@ export class City {
     this.life.dispose();
     this.people?.dispose();
     this.things?.dispose();
+    this.relief?.dispose();
     this.stream.dispose();
     this.far.dispose();
     this.visions.dispose();

@@ -19,6 +19,8 @@ export interface Hello {
   planted: boolean;
   /** what stands loosely in its streets is there (`citythings`) */
   strewn: boolean;
+  /** what sticks out of the houses comes as parts (`relief/`), not as plain boxes in their walls */
+  relieved: boolean;
 }
 export type Ask = { id: number } & ({ job: 'near'; sheet: string; k: number } | { job: 'shade'; sheet: string; k: number } | { job: 'far'; sheet: string } | { job: 'land'; sheet: string });
 export interface Land {

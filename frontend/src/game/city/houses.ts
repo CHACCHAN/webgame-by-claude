@@ -6,6 +6,9 @@ import { USE, type Building, type Wall } from './format';
 import { FRONT, HAS, SHEETING, SKIN } from './fronts';
 import type { Heights } from './ground';
 import { Dice, Floats, Fours, Ints, STUFF, Solids, area2, ears, hash, linear, paint, small, type Buffers, type Paint, type V3 } from './mesh';
+import { relieve, ageOf } from './relief/relieve';
+import type { Relief } from './relief/parts';
+import { coping, eaves, rooftop, type Pitch } from './relief/roofs';
 import { buried, dress, homely, machineAt, planHome, vending, type Land, type Side } from './homes';
 import { Plane, frontSigns, hasFront, streetFront } from './shops';
 import type { Spots } from './things/spots';
@@ -89,7 +92,7 @@ export interface Face {
   has: number;
   colour: number;
 }
-const pack565 = (hex: string) => {
+export const pack565 = (hex: string) => {
   const v = parseInt(hex.slice(1), 16);
   return ((v >> 19) << 11) | (((v >> 10) & 63) << 5) | ((v >> 3) & 31);
 };
@@ -216,6 +219,9 @@ export interface HouseOut {
   taken?: (f: Plane) => boolean;
   /** where loose things may stand before it (`things/`) */
   spots?: Spots;
+  /** the parts that stick out of the houses go here (`relief/`), not as plain boxes into `solids` and `low`; where a wire may take hold */
+  relief?: Relief;
+  hooks?: number[];
 }
 
 /**
@@ -250,6 +256,8 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   }
   if (near) buried(planes, faces, near);
   const plan = near && homely(b, l) ? planHome(b, l, planes, faces, near) : null, sides: Side[] = [];
+  const relief = near ? out.relief : undefined, age = ageOf(b, l);
+  let pitch: Pitch | null = null;
   if (b.roofs.length) pieces(out, b, P, faces, len, zero, starts, near !== null, l, shops, sides);
   else {
     for (let i = 0; i < n; i++) {
@@ -258,18 +266,25 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
       out.walls.add(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], starts[i], top + parapet, top + parapet, zero, 0, len[i], faces[i]);
     }
     const box = pitched ? boxOf(P, A) : null;
-    if (box) gable(out.solids, box, top, l, d, near !== null);
-    else flatRoof(out.solids, P, top, parapet, l, near !== null, A, d);
+    if (box) pitch = gable(out.solids, box, top, l, d, near !== null);
+    else flatRoof(out.solids, P, top, parapet, l, near !== null, A, d, relief && !over ? { r: relief, b, age, H: top - zero } : undefined);
+    if (pitch && relief) eaves(relief, out.solids, pitch, l, age);
   }
   if (over) underside(out.solids, P, foot);
   if (!near) return;
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, ax = P[2 * i], az = P[2 * i + 1], bx = P[2 * j], bz = P[2 * j + 1];
     if (!over) out.stops.push(ax, az, bx, bz, zero - 1.2, top);
-    if (b.roofs.length === 0 && faces[i].has & HAS.balcony) balconies(out.solids, ax, az, bx, bz, len[i], zero, l, d, b.walls[i]);
+    if (b.roofs.length === 0 && faces[i].has & HAS.balcony && !relief) balconies(out.solids, ax, az, bx, bz, len[i], zero, l, d, b.walls[i]);
   }
   if (!b.roofs.length) for (let i = 0; i < n; i++) sides.push({ f: planes[i], w: b.walls[i], face: faces[i], shop: shops[i], top: top - zero });
-  if (!over) dress(out, b, l, sides, plan, near);
+  if (!over && relief) {
+    const g = pitch;
+    relieve({ ...out, relief, hooks: out.hooks ?? [] }, b, l, sides, plan, near, g && { eave: -0.15, long: (f) => {
+      const v = -(f.x(f.L / 2) - g.x) * g.dz + (f.z(f.L / 2) - g.z) * g.dx, u = (f.x(f.L / 2) - g.x) * g.dx + (f.z(f.L / 2) - g.z) * g.dz, k = Math.abs(-f.nx * g.dz + f.nz * g.dx);
+      return k > 0.9 ? Math.abs(v) > g.D - 0.65 : g.hip && k < 0.4 && Math.abs(u) > g.W - 0.65;
+    } });
+  } else if (!over) dress(out, b, l, sides, plan, near);
   const m = machineAt(b, l, planes, shops, plan, near);
   if (m) vending(out, m.f, m.u, m.y, 0.05, new Dice(seed ^ 0x77));
   if (!over) out.spots?.houses.push({ b, l, planes, shops, plan });
@@ -338,8 +353,13 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
       // (a tower has windows on every side, whatever stands at its foot)
       if (y[i] - zero > 45 && L > 4) asFront(face, l);
       const rim = level && wide > 12 ? 0.5 : 0;
+      if (near && out.relief && rim && y[i] - zero < 120) coping(out.solids, new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], 0, L), y[i] + rim, COPE, 0.22);
       if (near && beside === undefined && best < 0.6 && L > 1.3) sides.push({ f: new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), w: b.walls[f], face, shop: shops[f], top: Math.min(y[i], y[j]) - zero });
       out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], beside !== undefined ? beside - 0.1 : best > 0.6 && b.build !== 3 ? zero - 1.2 : starts[f], y[i] + rim, y[j] + rim, zero, 0, L, face);
+    }
+    if (near && out.relief && level && wide > 40 && b.build !== 3) {
+      const box = boxOf(Q, wide, 0.5), own = Math.max(1, Math.round((y[0] - zero) / l.storey));
+      if (box) rooftop(out.relief, out.solids, Q, y[0], 0.5, b, { ...l, storeys: Math.min(own, l.storeys) }, wide, ageOf(b, l), box, within, y[0] - zero);
     }
     const t = ears(Q), o = out.solids.count, c = level ? flat : top;
     // the slope of a piece that does not lie level: from three of its corners
@@ -359,7 +379,8 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
   }
 }
 
-function flatRoof(s: Solids, P: number[], top: number, parapet: number, l: Look, near: boolean, A: number, d: Dice) {
+const COPE = paint('#a2a5a5', STUFF.metal);
+function flatRoof(s: Solids, P: number[], top: number, parapet: number, l: Look, near: boolean, A: number, d: Dice, on?: { r: Relief; b: Building; age: number; H: number }) {
   const t = ears(P), n = P.length / 2, o = s.count, c = paint(d.pick(['#8f918f', '#a3a49f', '#7d8580', '#96948c']), STUFF.membrane);
   for (let i = 0; i < n; i++) s.vertex(P[2 * i], top, P[2 * i + 1], 0, 1, 0, c);
   for (let q = 0; q < t.length; q += 3) s.index.push3(o + t[q], o + t[q + 2], o + t[q + 1]);
@@ -372,7 +393,13 @@ function flatRoof(s: Solids, P: number[], top: number, parapet: number, l: Look,
     // inwards: the right-hand side of a → b
     const ix = (-(bz - az) / L) * w, iz = ((bx - ax) / L) * w, y = top + parapet;
     s.quad([ax + ix, top, az + iz], [bx + ix, top, bz + iz], [bx + ix, y, bz + iz], [ax + ix, y, az + iz], wall);
-    s.quad([ax + ix, y, az + iz], [bx + ix, y, bz + iz], [bx, y, bz], [ax, y, az], cope);
+    if (on) coping(s, new Plane(ax, az, bx, bz, 0, L), y, COPE);
+    else s.quad([ax + ix, y, az + iz], [bx + ix, y, bz + iz], [bx, y, bz], [ax, y, az], cope);
+  }
+  if (on) {
+    const box = A > 30 ? boxOf(P, A, 0.5) : null;
+    if (box) rooftop(on.r, s, P, top, parapet, on.b, l, A, on.age, box, within, on.H);
+    return;
   }
   if (A > 45 && l.storeys >= 3) plant(s, P, top, l, d, A);
 }
@@ -449,11 +476,11 @@ export function boxOf(P: number[], A: number, least = 0.76): Box | null {
 }
 
 /** a house's roof over the box round it: gable or hip, with eaves */
-function gable(s: Solids, b: Box, top: number, l: Look, d: Dice, near: boolean) {
+function gable(s: Solids, b: Box, top: number, l: Look, d: Dice, near: boolean): Pitch {
   let { w, d: depth, dx, dz } = b;
   if (w < depth) [w, depth, dx, dz] = [depth, w, -dz, dx];
   const e = near ? 0.45 : 0.4, W = w / 2 + e, D = depth / 2 + e, slope = d.range(0.36, 0.52), rise = D * slope, y = top - 0.12, hip = d.chance(0.4) && w > depth * 1.15;
-  const c = paint(d.pick(ROOFS), d.chance(0.55) ? STUFF.roofTile : STUFF.metal, 1.5), under = paint('#b9b2a4', STUFF.wood), end = paint(l.colour, STUFF.siding);
+  const colour = d.pick(ROOFS), tiled = d.chance(0.55), c = paint(colour, tiled ? STUFF.roofTile : STUFF.metal, 1.5), under = paint('#b9b2a4', STUFF.wood), end = paint(l.colour, STUFF.siding);
   const p = (u: number, v: number, q: number): [number, number, number] => [b.x + dx * u - dz * v, q, b.z + dz * u + dx * v];
   const R = hip ? Math.max(0.3, W - D) : W, ridge = y + rise;
   // the two long slopes (v < 0 lies on the left of the direction)
@@ -471,7 +498,8 @@ function gable(s: Solids, b: Box, top: number, l: Look, d: Dice, near: boolean) 
       s.tri(p(q * g, q * k, up - 0.02), p(q * g, -q * k, up - 0.02), p(q * g, 0, ridge - 0.03), end);
     }
   }
-  if (!near) return;
+  const laid: Pitch = { x: b.x, z: b.z, dx, dz, W, D, y, ridge, hip, R, tiled, colour };
+  if (!near) return laid;
   // the eaves' edge and underside
   const t = 0.16, ring: [number, number][] = [[-W, D], [W, D], [W, -D], [-W, -D]];
   for (let i = 0; i < 4; i++) {
@@ -480,6 +508,7 @@ function gable(s: Solids, b: Box, top: number, l: Look, d: Dice, near: boolean) 
     s.quad(p(au, av, y - t), p(bu, bv, y - t), p(bu, bv, y), p(au, av, y), c);
   }
   s.quad(p(-W, -D, y - t), p(W, -D, y - t), p(W, D, y - t), p(-W, D, y - t), under);
+  return laid;
 }
 
 function underside(s: Solids, P: number[], y: number) {

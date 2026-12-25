@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { IndirectStorageBufferAttribute, MeshBasicNodeMaterial, MeshStandardNodeMaterial, StorageBufferAttribute, type ComputeNode, type NodeBuilder } from 'three/webgpu';
 import {
-  Fn, If, Loop, Return, abs, atomicAdd, atomicStore, atomicSub, cos, cross, dFdx, dFdy, dot, float, instanceIndex, int, inverseSqrt, max, min, mix, normalLocal, normalViewGeometry, positionGeometry, positionPrevious, positionView, renderGroup, saturate, sin, smoothstep,
-  step, storage, texture, uint, uintBitsToFloat, uniform, uniformArray, varyingProperty, vec2, vec3, vec4, vertexIndex,
+  Fn, If, Loop, Return, abs, atomicAdd as atomicAddNode, atomicStore, atomicSub, cos, cross, dFdx, dFdy, dot, float, instanceIndex, int, inverseSqrt, max, min, mix, normalLocal, normalViewGeometry, positionPrevious, positionView, renderGroup, saturate, sin, smoothstep,
+  step, storage, texture, uint, uintBitsToFloat as floatOf, uniform, uniformArray, varyingProperty, vec2, vec3, vec4, vertexIndex,
 } from 'three/tsl';
 import { markChanged } from '../../fx/SpritePool';
 import { lightTransmission } from '../../render/atmosphere';
@@ -14,6 +14,7 @@ import { probing } from '../../render/reflectionProbe';
 import { CASTER_LAYER, REFLECTION_LAYER } from '../../render/viewLayers';
 import { wetness } from '../../render/weather';
 import { FACADE } from '../facade';
+import { TILE } from '../format';
 import { CORNER, FLAG, PIECE, UNIT, type ReliefFiles, type ReliefShapes } from './files';
 import { NONE, PARTS, PUT, SCALE, STAIN } from './parts';
 
@@ -29,9 +30,13 @@ import { NONE, PARTS, PUT, SCALE, STAIN } from './parts';
  * below quality ultra, the houses keep the plain parts that are built into their walls (`homes.ts`).
  */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+// (three.js' types know neither of these by what comes out of them)
+const uintBitsToFloat = floatOf as unknown as (v: N) => N, atomicAdd = atomicAddNode as unknown as (at: N, n: N) => N;
 
 /** parts there can be at once; pieces in the picture, among what throws shadows; stains in the picture */
-export const MOST_PARTS = 131072, MOST_SEEN = 65536, MOST_CAST = 49152, MOST_STAINS = 16384;
+export const MOST_PARTS = 524288, MOST_SEEN = 65536, MOST_CAST = 49152, MOST_STAINS = 16384;
+/** m from a tile to where all its parts are in the list; further off only those that are seen from there */
+const FULL = 200;
 const LISTS = [MOST_SEEN, MOST_CAST, MOST_STAINS] as const, FIRST = [0, MOST_SEEN, MOST_SEEN + MOST_CAST] as const;
 /** texels a part's facts take: the middle of its box and half its diagonal; its runs of pieces; the third run, how far it is seen, where its levels change */
 const FACTS = 4;
@@ -69,8 +74,10 @@ export class ReliefView {
   private readonly reach: N = uniform(1);
   private readonly cast: N = uniform(0);
   private readonly trash: { dispose(): void }[] = [];
-  /** by tile: its first record, how many */
+  /** by tile: what its worker wrote and where it is (m); its first record, how many (none of them, those seen from far off, all) */
+  private readonly tiles = new Map<string, { data: Uint32Array; afar: number; x: number; z: number }>();
   private readonly held = new Map<string, [number, number]>();
+  private readonly stood = new THREE.Vector3(NaN, 0, 0);
   /** records in use, and how far down the list any are */
   count = 0;
   private end = 0;
@@ -130,8 +137,8 @@ export class ReliefView {
       const turn: N = float(a.w.shiftRight(uint(16))).mul((2 * Math.PI) / 65536).toVar(), stain: N = part.greaterThanEqual(uint(STAIN.drip)).toVar();
       const row: N = part.mul(uint(FACTS)).toVar(), hull: N = vec4(0, 0, 0, 0.7).toVar();
       If(stain.not(), () => void hull.assign(table.element(row)));
-      const c: N = hull.xyz.mul(size).toVar(), mid: N = at.add(vec3(cos(turn).mul(c.x).add(sin(turn).mul(c.z)), c.y, cos(turn).mul(c.z).sub(sin(turn).mul(c.x)))).toVar();
-      const r: N = hull.w.mul(max(size.x, max(size.y, size.z.mul(stain.select(float(0), float(1)))))).toVar(), d: N = mid.sub(from).length().toVar(), seen: N = float(1).toVar();
+      const c: N = hull.xyz.mul(size).toVar(), cs: N = cos(turn).toVar(), sn: N = sin(turn).toVar(), mid: N = at.add(vec3(cs.mul(c.x).add(sn.mul(c.z)), c.y, cs.mul(c.z).sub(sn.mul(c.x)))).toVar();
+      const r: N = hull.w.mul(max(size.x, max(size.y, size.z.mul(mix(float(1), float(0), float(stain)))))).toVar(), d: N = mid.sub(from).length().toVar(), seen: N = float(1).toVar();
       Loop({ start: int(0), end: int(5), type: 'int', condition: '<', name: 'p' } as never, ({ p }: N) => {
         const q: N = planes.element(p).toVar();
         seen.mulAssign(step(r.negate(), dot(q.xyz, mid).add(q.w)));
@@ -175,7 +182,7 @@ export class ReliefView {
       // (0 1 2, 0 2 3 of a square)
       const s: N = float(k.equal(int(1)).or(k.equal(int(2))).or(k.equal(int(4))).select(float(1), float(0))).toVar(), t: N = float(k.equal(int(2)).or(k.equal(int(4))).or(k.equal(int(5))).select(float(1), float(0))).toVar();
       const turn: N = float(a.w.shiftRight(uint(16))).mul((2 * Math.PI) / 65536).toVar(), w: N = float(b.x.bitAnd(uint(65535))).div(SCALE), h: N = float(b.x.shiftRight(uint(16))).div(SCALE);
-      const x: N = s.sub(0.5).mul(w).toVar(), P: N = uintBitsToFloat(a.xyz).add(vec3(cos(turn).mul(x).add(sin(turn).mul(0.004)), t.sub(0.5).mul(h), cos(turn).mul(0.004).sub(sin(turn).mul(x)))).toVar();
+      const cs: N = cos(turn).toVar(), sn: N = sin(turn).toVar(), x: N = s.sub(0.5).mul(w).toVar(), P: N = uintBitsToFloat(a.xyz).add(vec3(cs.mul(x).add(sn.mul(0.004)), t.sub(0.5).mul(h), cs.mul(0.004).sub(sn.mul(x)))).toVar();
       const cell: N = float(a.w.bitAnd(uint(255)).sub(uint(STAIN.drip))).toVar(), to: N = eye.sub(P).toVar(), d: N = to.length().toVar();
       // (every other one the other way round, so that neighbours are not twins; a little inside its cell)
       const flip: N = float(b.w.bitAnd(uint(1))).toVar(), u: N = mix(s, float(1).sub(s), flip).mul(0.98).add(0.01);
@@ -188,11 +195,29 @@ export class ReliefView {
     return mat;
   }
 
-  /** what a tile's worker wrote */
-  add(key: string, data: Uint32Array | undefined) {
+  /** a tile is there: its parts, `relief.afar` of them first that are seen from far off; it goes */
+  add({ key, x, z, data: { relief, afar = 0 } }: { key: string; x: number; z: number; data: { relief?: Uint32Array; afar?: number } }) {
     this.remove(key);
-    const n = (data?.length ?? 0) / PUT;
-    if (!data || !n) return;
+    if (relief?.length) this.tiles.set(key, { data: relief, afar, x, z }), this.stood.setX(NaN);
+  }
+  remove(key: string) {
+    this.tiles.delete(key), this.drop(key);
+  }
+  /** a tile's records come or go with its distance from the eye */
+  private follow(eye: THREE.Vector3) {
+    if (this.stood.distanceToSquared(eye) < 64) return;
+    let next: string | null = null, least = Infinity, want = 0;
+    for (const [key, t] of this.tiles) {
+      const d = Math.hypot(Math.max(t.x - eye.x, 0, eye.x - t.x - TILE), Math.max(t.z - eye.z, 0, eye.z - t.z - TILE)), now = this.held.get(key)?.[1] ?? -1, all = t.data.length / PUT;
+      const n = d < (now === all ? FULL + 25 : FULL) ? all : t.afar;
+      if (now !== n && d < least) (least = d), (next = key), (want = n);
+    }
+    if (next) this.hold(next, this.tiles.get(next)!.data, want);
+    else this.stood.copy(eye);
+  }
+  private hold(key: string, data: Uint32Array, n: number) {
+    this.drop(key);
+    if (!n) return void this.held.set(key, [0, 0]);
     // the first gap that is long enough
     const list = [...this.held.values()].sort((p, q) => p[0] - q[0]);
     let at = 0;
@@ -201,14 +226,15 @@ export class ReliefView {
       at = first + count;
     }
     if (at + n > MOST_PARTS) return void console.warn(`the houses' parts: no room for ${n} more`);
-    this.array.set(data, at * PUT), this.held.set(key, [at, n]);
+    this.array.set(n * PUT === data.length ? data : data.subarray(0, n * PUT), at * PUT), this.held.set(key, [at, n]);
     markChanged(this.records, at * PUT, n * PUT);
     this.counted();
   }
-  remove(key: string) {
+  private drop(key: string) {
     const h = this.held.get(key);
     if (!h) return;
     this.held.delete(key);
+    if (!h[1]) return;
     this.array.fill(NONE, h[0] * PUT, (h[0] + h[1]) * PUT);
     markChanged(this.records, h[0] * PUT, h[1] * PUT);
     this.counted();
@@ -221,6 +247,7 @@ export class ReliefView {
   /** once a frame, before it is drawn: which parts are in its picture; `sun`: somebody asks for their shadows */
   update(time: number, at: THREE.Vector3, camera: THREE.Camera | undefined, sun: boolean) {
     if (!camera) return;
+    for (let n = this.held.size < 6 ? 4 : 1; n--; ) this.follow(at);
     eyeAt.copy(at), this.from.value.copy(at);
     (clockWas.value = Math.abs(time - clock.value) < 0.5 ? clock.value : time), (clock.value = time);
     camera.updateMatrixWorld();
@@ -308,6 +335,5 @@ function solid(at: N, [colour, surface]: THREE.Texture[]) {
   })() as never;
   mat.maskNode = mix(float(1), step(grain(), c.a), cut).greaterThan(0.5) as never;
   mat.maskShadowNode = mix(float(1), step(0.35, c.a), cut).greaterThan(0.5) as never;
-  void positionGeometry;
   return mat;
 }
