@@ -55,7 +55,7 @@ machine, and one of them at a time (`CITY_WORKERS=5` does the same for the step 
 | `marks` | the paint: lines, crossings, stop lines, writing. A crossing lies where the survey drew one, else square across the street, else along the map's own way for people over a wide junction (`crossings.ts`); where two streets run into each other at a small angle only the bigger one keeps its lines (`yields`; on a deck too, where the two lie as high) |
 | `floors` | the grounds that are not the ground: bridges, the expressway, railway bridges, open cuts, tunnels (below) → `floors.ndjson` |
 | `props` | what stands there: signals, lamps, poles and wires, trees, signs, guide signs, stops, hedges, guard pipes; names |
-| `pack` | everything → `public/city/shinjuku`: a gzipped file per sheet, `roads.bin`, `far.bin`, `tops.bin`, `index.json` |
+| `pack` | everything → `public/city/shinjuku`: a gzipped file per sheet, `roads.bin` (a street over or under the ground gets the heights of the floor it lies on: `settle.ts`), `far.bin`, `tops.bin`, `index.json` |
 
 `src/game/city/format.ts` is the one place where the files' content is written down; writer and reader share it.
 
