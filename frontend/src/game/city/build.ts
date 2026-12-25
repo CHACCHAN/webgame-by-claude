@@ -9,9 +9,9 @@ import { Floors, storeys, type FloorCells } from './floors';
 import { addLandmarks, screened } from './landmarks';
 import { lampDepths, lampSights, tileLight, type TileLight } from './light';
 import { KERB, RAISE, groundMesh, overCells, standing, tileOf, triangulate, upAt, type GroundMesh, type GroundOptions, type Mesh2, type Relief } from './ground';
-import { Walls, addBuilding, type HouseOut } from './houses';
+import { Walls, addBuilding, lookFor, type HouseOut } from './houses';
 import { Layer, covers, digs, kerbs, paintRoad, tactile } from './paving';
-import { Solids, Wires, hash, small, type Buffers } from './mesh';
+import { Solids, Wires, hash, linear, small, type Buffers } from './mesh';
 import { azaleas, beds, treeRows, treesOf, STREET_TREES, type Tree } from './planting';
 import { addRailway, addRailwayFar, beds as trackBeds } from './railway';
 import type { Boards } from './signs';
@@ -19,7 +19,8 @@ import { LAMP, addRun, addThing, type StreetOut } from './street';
 import { addStructures } from './structures';
 import { Spots } from './things/spots';
 import { strew } from './things/strew';
-import { addClosed, addLights, addPortals, daylightOf, frontsOf, roofUnder, roofsOf } from './tunnels';
+import { lightFacts, type LightFacts } from './transport';
+import { INDOORS, addClosed, addLights, addPortals, daylightOf, frontsOf, roofUnder, roofsOf } from './tunnels';
 
 /** cells of the ground's raster along a tile's side (50 cm each) */
 export const RASTER = 256;
@@ -59,6 +60,8 @@ export interface NearTile {
   loose?: Float32Array;
   /** the light and the shade in its streets; per lamp the cells it sees and what stands in its light (`light.ts`) */
   light: TileLight;
+  /** what the finer light of quality ultra is worked out from (`transport.ts`), or null */
+  facts: LightFacts | null;
   sights: Uint8Array;
   depths: Uint8Array | null;
   /** the ground and the floors alone, without what is laid on them: so many indices and points of `ground` */
@@ -77,6 +80,8 @@ export interface Lighting {
   tops: Tops | null;
   key: readonly number[];
   depths: boolean;
+  /** the finer light is wanted (`transport.ts`) */
+  finer?: boolean;
 }
 
 /**
@@ -159,7 +164,12 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const position = ground.buffers.attributes.position.array;
   for (let i = 1; i < position.length; i += 3) (low = Math.min(low, position[i])), (high = Math.max(high, position[i]));
   for (const p of [out.walls.pos, out.solids.pos, street.tall.pos]) for (let i = 1; i < p.n; i += 3) (low = Math.min(low, p.a[i])), (high = Math.max(high, p.a[i]));
+  const houses = !lit.finer ? [] : tile.buildings.filter((b) => b.build !== 3).map((b) => {
+    const lively = life(b.town);
+    return { ring: b.ring, colour: linear(lookFor(b, lively).colour), lit: 0.25 + 0.45 * lively };
+  });
   return {
+    facts: lit.finer ? lightFacts(sheet, k, h, kinds, RASTER, out.glows, street.lamps.filter((_, i) => street.lamps[i - (i % LAMP) + 3] !== INDOORS), houses) : null,
     light: tileLight(sheet, k, h, out.glows, lit.tops, lit.key), sights: lampSights(sheet, k, h, lit.tops, street.lamps, under), depths: lit.depths ? lampDepths(sheet, k, h, street.lamps, under) : null,
     ground: ground.buffers, floors: floors.map((f) => f.cells), roofs: roofsOf(tile.parts, roof),
     walls: out.walls.buffers(), solids: out.solids.buffers(), stops: Float32Array.from(out.stops), kinds, raise, towns: quartersOf(tile), tall: street.tall.buffers(), little: street.low.buffers(), wires: street.wires.buffers(), lamps: Float32Array.from(street.lamps), posts: Float32Array.from(street.posts), feet: Float32Array.from(feet), gates: Float32Array.from(street.gates ?? []), things: Float32Array.from(things), solid: ground.solid, points: ground.points, low, high,

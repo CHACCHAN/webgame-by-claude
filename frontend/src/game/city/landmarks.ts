@@ -91,7 +91,7 @@ export function addLandmarks(out: StreetOut, glows: number[], marks: Landmarks, 
     for (const h of [0.5, 1]) box(0, 1, 1.04, y0 - rim - 0.05 + h - 0.03, y0 - rim - 0.05 + h, s.w + 0.5, STEEL);
     for (let k = 0, n = Math.ceil(s.w / 1.8); k <= n; k++) box((k / n - 0.5) * (s.w + 0.4), 1, 1.04, y0 - rim - 0.05, y0 - rim + 0.95, 0.04, STEEL);
     const [gx, gz] = at(0, SCREEN_OUT), lit = s.w * s.h * 1.6;
-    glows.push(gx, gz, s.nx, s.nz, s.w / 2, Math.max(4, s.y - over(x + s.nx * 6, z + s.nz * 6)), MEAN[0] * lit, MEAN[1] * lit, MEAN[2] * lit);
+    glows.push(gx, gz, s.nx, s.nz, s.w / 2, Math.max(4, s.y - over(x + s.nx * 6, z + s.nz * 6)), MEAN[0] * lit, MEAN[1] * lit, MEAN[2] * lit, s.y, s.h / 2, MEAN[0] * 2.4, MEAN[1] * 2.4, MEAN[2] * 2.4, 1);
   }
   for (const g of marks.gates) {
     if (!here(g)) continue;
@@ -127,7 +127,7 @@ export function addLandmarks(out: StreetOut, glows: number[], marks: Landmarks, 
       if (k) box(ua, 0, head + 0.16, ya + 0.02, 0.07, 0.1, steel, 15);
     }
     const c = light, lit = wide * GATE.sign * 0.9;
-    for (const o of [-1, 1]) glows.push(x + g.nx * o * 0.3, z + g.nz * o * 0.3, g.nx * o, g.nz * o, wide, GATE.clear + 0.8, (c[0] * 0.6 + 0.25) * lit, (c[1] * 0.6 + 0.25) * lit, (c[2] * 0.6 + 0.25) * lit);
+    for (const o of [-1, 1]) glows.push(x + g.nx * o * 0.3, z + g.nz * o * 0.3, g.nx * o, g.nz * o, wide, GATE.clear + 0.8, (c[0] * 0.6 + 0.25) * lit, (c[1] * 0.6 + 0.25) * lit, (c[2] * 0.6 + 0.25) * lit, foot + GATE.sign / 2, GATE.sign / 2, c[0] * 1.3 + 0.55, c[1] * 1.3 + 0.55, c[2] * 1.3 + 0.55, 1);
   }
 }
 

@@ -167,7 +167,7 @@ export function vending(o: HomeOut, f: Plane, u: number, y: number, back: number
     face(u - 0.43, u + 0.43, y + 0.875 + r * 0.29, y + 0.9 + r * 0.29, front + 0.012, DARK);
   }
   face(u - 0.36, u + 0.14, y + 0.16, y + 0.4, front + 0.008, BLACK), face(u + 0.24, u + 0.4, y + 0.5, y + 0.72, front + 0.008, STEEL);
-  glow(o.glows, f, u, 0.45, y + 1.25, front, [0.9, 0.97, 1.05], 0.9);
+  glow(o.glows, f, u, 0.45, y + 1.25, front, [0.9, 0.97, 1.05], 0.9, 0.5, 1.5);
   o.stops.push(f.x(u + W, front), f.z(u + W, front), f.x(u - W, front), f.z(u - W, front), f.zero + y, f.zero + y + 1.8);
 }
 

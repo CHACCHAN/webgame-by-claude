@@ -174,6 +174,10 @@ export function lookOf(b: Building, seed: number, life: number, A: number): Look
   return { front, storeys: n, storey: n > 1 ? (H - ground) / (n - 1) : storey, ground, colour: d.pick(colours), life, bay, seed: Math.floor(hash(seed, 77) * 4096), balcony };
 }
 
+const seedOf = (b: Building) => Math.imul(b.ring[0] + 7919 * b.ring[1], 31) + b.height;
+/** … by itself, as `addBuilding` builds it */
+export const lookFor = (b: Building, life: number) => lookOf(b, seedOf(b), life, Math.abs(area2(b.ring.map((v) => v / 100))) / 2);
+
 /** what one wall of it shows */
 function faceOf(l: Look, w: Wall, L: number, b: Building): Face {
   const seed = l.seed;
@@ -224,7 +228,7 @@ export interface HouseOut {
  */
 export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number, near: Land | null) {
   const n = b.ring.length / 2, P = b.ring.map((v) => v / 100), A = Math.abs(area2(P)) / 2;
-  const seed = Math.imul(b.ring[0] + 7919 * b.ring[1], 31) + b.height, l = lookOf(b, seed, life, A);
+  const seed = seedOf(b), l = lookOf(b, seed, life, A);
   const zero = b.base / 10, top = zero + b.height / 10, d = new Dice(seed ^ 0x51ed);
   const over = b.build === 3, foot = over ? zero + 5 : zero - 1.2;
   const pitched = !b.roofs.length && l.storeys <= 3 && b.height < 115 && (l.front === FRONT.siding || l.front === FRONT.mortar);
