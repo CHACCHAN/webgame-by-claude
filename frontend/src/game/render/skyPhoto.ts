@@ -25,12 +25,13 @@ export const PICTURES = {
   cumulus: { file: '/textures/sky/cumulus.webp', sun: 7.9, gain: [0.64, 0.62, 0.66] },
   fleece: { file: '/textures/sky/fleece.webp', sun: 16.7, gain: [0.58, 0.56, 0.64] },
   cirrus: { file: '/textures/sky/cirrus.webp', sun: 5.8, gain: [0.46, 0.455, 0.49] },
-  // (the night's: a day's sky, by the light the drawn one had, bluer as the preset's moon is)
-  moonlit: { file: '/textures/sky/moonlit.webp', sun: 37.8, gain: [0.0125, 0.0185, 0.031] },
+  // (the night's: a day's, by the light the drawn sky had, blue as the preset's moon is)
+  moonlitCumulus: { file: '/textures/sky/moonlit-cumulus.webp', sun: 43.1, gain: [0.0105, 0.0155, 0.029] },
+  moonlitFleece: { file: '/textures/sky/moonlit-fleece.webp', sun: 37.8, gain: [0.0115, 0.017, 0.0285] },
 } satisfies Record<string, SkyPicture>;
 type Picture = keyof typeof PICTURES;
-/** which of them stands over a course (the others: `cumulus`) */
-const OVER: Partial<Record<CourseId, Picture>> = { 'kirifuri-lakeside': 'fleece', edwards: 'cirrus' };
+/** which of them stands over a course, at dawn and by night (the others: the cumulus) */
+const OVER: Partial<Record<CourseId, { dawn: Picture; night: Picture }>> = { 'kirifuri-lakeside': { dawn: 'fleece', night: 'moonlitFleece' }, edwards: { dawn: 'cirrus', night: 'moonlitFleece' } };
 
 /** a row's place in the file, 0 the horizon … 1 overhead, is (elevation / 90°) to this power (`tools/sky-photo.py` `BEND`) */
 const BEND = 0.7, WIDTH = 4096;
@@ -51,7 +52,7 @@ export interface SkyPhotos {
 /** The pictures for a course; null where one does not come (the drawn clouds stay). */
 export async function loadSkyPhotos(course: CourseId, detail: number): Promise<SkyPhotos> {
   if (detail < 2 || typeof createImageBitmap !== 'function') return { dawn: null, night: null };
-  const [dawn, night] = await Promise.all([one(OVER[course] ?? 'cumulus'), one('moonlit')]);
+  const [dawn, night] = await Promise.all([one(OVER[course]?.dawn ?? 'cumulus'), one(OVER[course]?.night ?? 'moonlitCumulus')]);
   return { dawn, night };
 }
 

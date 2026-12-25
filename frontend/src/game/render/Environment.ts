@@ -207,14 +207,15 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     fog: '#b7a7a6',
     fogDensity: 0.00032,
     haze: 0.003,
-    keyColor: '#ffbf80',
+    // ('#ffbf80' until 12-25: beside photographs of roads in the first hour of sun, whose lit asphalt is close to neutral, ours was orange)
+    keyColor: '#ffca96',
     // (2.6 until 12-17, set against a sky counted twice: the hemisphere light over the environment's irradiance,
     // and a dome orange all round. With the sky's light counted once (`hemiLight` 0) the sun gave level ground half
     // the sky's light: a sunlit apron was 1.1× its shade. Under a clear sky 9 degrees up the sun gives level ground
     // about as much as the whole sky or more, so sunlit asphalt and concrete are warm and their shade is blue. At 3.9
     // Edwards' sunlit apron (shots.cjs 00) is (89,85,99), B - R +10, against +8 before wave 1 and +25 with the sky
     // counted twice under the new dome; the sunlit road of the passes is warmer than before, its shade stays blue.)
-    keyIntensity: 3.9,
+    keyIntensity: 3.65,
     keyDir: new THREE.Vector3(...DAWN_SUN).normalize(),
     hemiSky: '#9cb6d6',
     hemiGround: '#3d3427',

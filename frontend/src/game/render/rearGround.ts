@@ -60,8 +60,10 @@ export const rearIrradiance = Fn(() => {
       const tint = (rows.element(k.add(2)) as unknown as Vec4).xyz;
       const along = dot(facing.xyz, to).negate().toVar();
       const inv = d2.add(0.018).sqrt().reciprocal().toVar();
-      const forward = smoothstep(0.04, 0.45, along.mul(inv).add(facing.w.mul(0.82)));
-      const clear = smoothstep(0.03, 0.32, along.add(facing.w.mul(0.31)));
+      // (a lens sends most of its light straight back and less and less downwards. Up to 12-25 it was all or nothing within half a
+      // metre: a red band began across the road with a straight edge behind the bumper)
+      const forward = along.mul(inv).add(facing.w.mul(0.82)).clamp().pow2();
+      const clear = smoothstep(-0.02, 0.32, along.add(facing.w.mul(0.31)));
       const incidence = dot(to, normal).mul(inv).clamp();
       const gain = incidence.mul(forward).mul(clear).mul(smoothstep(9, 36, d2).oneMinus());
       sum.addAssign(tint.mul(first.w.mul(gain).div(d2.add(0.018))));
