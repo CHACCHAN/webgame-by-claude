@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { KIND, LEVEL, POINTS, TILE, type Bar, type Sheet } from '../city/format';
+import { KIND, LEVEL, POINTS, RUN, TILE, emptyTile, type Bar, type Building, type Run, type Sheet, type Tile } from '../city/format';
 import { Heights, triangulate } from '../city/ground';
 import { RASTER, rasterOf } from '../city/build';
-import { kerbDrops, letDown } from '../city/kerbDrops';
+import { drives, kerbDrops, letDown } from '../city/kerbDrops';
 
 const S = TILE * 100, level = new Heights({ y: new Int16Array(POINTS * POINTS), tiles: [] } as unknown as Sheet, 0, 0);
 /** a street 9 m wide from side to side of the tile, pavements 3 m deep, and one crossing over it */
@@ -42,5 +42,34 @@ describe('the kerb where people cross (city/kerbDrops.ts)', () => {
     const { at } = heights(t);
     expect(at(6400, 6420)).toBeLessThan(6);
     expect(at(4000, 6450)).toBe(17);
+  });
+});
+
+describe('the kerb before a car park', () => {
+  /** the same street; behind the pavement of its south side a tarred yard from x = 50 to 62 m, 12 m deep */
+  const yard = (more: Partial<Tile> = {}): Tile => {
+    const { mid, borders, bars } = street([]);
+    return { ...emptyTile(), mid, bars, borders: [...borders.slice(0, 3), { left: KIND.pavement, right: KIND.lot, closed: false, pts: [0, 7200, 5000, 7200] }, { left: KIND.pavement, right: KIND.tarred, closed: false, pts: [5000, 7200, 6200, 7200] }, { left: KIND.pavement, right: KIND.lot, closed: false, pts: [6200, 7200, S, 7200] }, { left: KIND.lot, right: KIND.tarred, closed: false, pts: [6200, 7200, 6200, 8400, 5000, 8400, 5000, 7200] }], ...more };
+  };
+  it('comes down to five centimetres where one drives in, and only there', () => {
+    const { at } = heights(yard() as never), all = drives(yard());
+    expect(all).toHaveLength(1);
+    expect(all[0].x).toBeGreaterThan(5400), expect(all[0].x).toBeLessThan(5800);
+    for (const d of [-150, 0, 150]) expect(at(all[0].x + d, 6915)).toBeGreaterThan(2), expect(at(all[0].x + d, 6915)).toBeLessThan(8);
+    for (const x of [4900, 6300, 1000]) expect(at(x, 6915)).toBe(15);
+    expect(at(all[0].x, 5985)).toBe(15);
+  });
+  it('stays whole behind a guard pipe, before a house and where it is too narrow', () => {
+    const pipe: Run = { t: RUN.guard, p: 0, level: LEVEL.ground, pts: [4000, 6942, 7000, 6942] };
+    expect(drives(yard({ runs: [pipe] }))).toHaveLength(0);
+    const house = { ring: [5000, 7300, 5000, 8300, 6200, 8300, 6200, 7300], walls: [], build: 1 } as unknown as Building;
+    expect(drives(yard({ buildings: [house] }))).toHaveLength(0);
+    expect(drives(yard({ runs: [{ ...pipe, pts: [5300, 6942, 7000, 6942] }] }))).toHaveLength(0);
+  });
+  it('is one kerb with the crossing\'s where the two would meet', () => {
+    expect(drives(yard())).toHaveLength(1);
+    const t = yard({ bars: street([{ x: 5900 }]).bars as Bar[] }), drops = kerbDrops(t)!;
+    // (only the crossing's: whole again beside its slope)
+    expect(drops.at(5900, 6900)).toBeCloseTo(1, 2), expect(drops.at(5400, 6900)).toBe(0);
   });
 });
