@@ -284,20 +284,25 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
       const tufts = texture(macro, P.xz.mul(vec2(1, 1.13)).div(5.3).add(gully.a.mul(0.4))) as unknown as Vec4;
       tuft = smoothstep(0.24, 0.78, clump.b.mul(0.46).add(clump.g.mul(0.2)).add(tufts.r.mul(0.34))) as Float;
       // Where the slope is too steep for soil it is the cut through the beds that one sees: hard ones stand out as
-      // ledges, pale and broken by joints, soft ones lie back between them, brown and in their shade. Nothing that is
-      // laid out in plan may show there (it runs down the face as a smear), and what falls off lies at its foot.
+      // ledges, pale and broken by joints, soft ones lie back between them, brown and in their shade; over a good half of
+      // it the soil has slid down again and grass has taken hold (`drape`). Nothing that is laid out in plan may show
+      // there (it runs down the face as a smear), and what falls off lies at its foot.
       const sheer = smoothstep(0.24, 0.4, slope).mul(smoothstep(3, 8, beyond)).mul(HILLSIDE).toVar();
-      const strike = P.x.mul(0.76).add(P.z.mul(0.65)), lie = P.y.add(strike.mul(0.09)).add(m1.g.sub(0.5).mul(9)).add(m1.b.sub(0.5).mul(4));
-      const thick = texture(macro, vec2(strike.div(97), lie.div(17))) as unknown as Vec4;
-      const thin = texture(macro, vec2(strike.div(23).add(0.3), lie.div(5.3))) as unknown as Vec4;
-      const hard = smoothstep(0.43, 0.57, thick.r.mul(0.6).add(thin.g.mul(0.4))).toVar();
+      const strike = P.x.mul(0.76).add(P.z.mul(0.65)), lie = P.y.add(strike.mul(0.17)).add(m1.g.sub(0.5).mul(5)).add(m1.b.sub(0.5).mul(2.5));
+      const thick = texture(macro, vec2(strike.div(61), lie.div(19))) as unknown as Vec4;
+      const thin = texture(macro, vec2(strike.div(13).add(0.3), lie.div(5.3))) as unknown as Vec4;
+      const slid = texture(macro, vec2(strike.div(47).add(P.y.div(90)), P.y.div(38).add(0.4))) as unknown as Vec4;
+      const drape = smoothstep(0.4, 0.58, slid.r.mul(0.55).add(thin.a.mul(0.25)).add(rill.r.mul(0.2))).toVar();
+      const bare = sheer.mul(drape.oneMinus());
+      const hard = smoothstep(0.4, 0.62, thick.r.mul(0.5).add(thin.g.mul(0.5))).toVar();
       const joints = float(1).sub(cut(rill.b)).mul(hard).mul(0.55);
       const plan = float(1).sub(sheer.mul(0.92));
       relief = ribs.mul(steep).mul(0.95).add(tuft.mul(open).mul(0.42)).mul(plan)
-        .add(hard.mul(1.15).add(thin.r.mul(0.5)).sub(joints.mul(0.6)).mul(sheer)) as Float;
+        .add(hard.mul(0.95).add(thin.r.mul(0.5)).sub(joints.mul(0.6)).mul(bare)).add(thin.b.add(rill.g.mul(0.6)).mul(0.5).mul(sheer).mul(drape)) as Float;
       tone = ribs.sub(0.55).mul(0.8).mul(steep).add(tuft.sub(0.5).mul(0.78).mul(open)).mul(plan)
-        .add(hard.sub(0.5).mul(0.62).add(thin.b.sub(0.5).mul(0.7)).sub(joints.mul(0.5)).mul(sheer)) as Float;
-      rockCol = rockCol.mul(mix(vec3(1), mix(vec3(0.98, 0.8, 0.6), vec3(1.2, 1.14, 1.03), hard), sheer)) as unknown as Vec3;
+        .add(hard.sub(0.5).mul(0.3).add(thin.b.sub(0.5).mul(0.6)).sub(joints.mul(0.45)).mul(bare)).add(thin.b.sub(0.5).add(rill.g.sub(0.5)).mul(0.5).mul(sheer).mul(drape)) as Float;
+      const turf = mix(vec3(0.62, 0.62, 0.46), vec3(0.5, 0.68, 0.34), smoothstep(0.42, 0.6, thin.r.mul(0.6).add(rill.a.mul(0.4))));
+      rockCol = rockCol.mul(mix(vec3(1), mix(mix(vec3(0.76, 0.75, 0.66), vec3(0.98, 1.03, 1), hard), turf, drape), sheer)) as unknown as Vec3;
       tuft = tuft.mul(plan) as Float;
       rubble = smoothstep(0.1, 0.5, convex.negate().add(clump.r.sub(0.5).mul(0.5))).mul(smoothstep(0.1, 0.24, slope)).mul(smoothstep(4, 10, beyond))
         .mul(float(1).sub(smoothstep(0.42, 0.55, slope))).mul(HILLSIDE) as Float;

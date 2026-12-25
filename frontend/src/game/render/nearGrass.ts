@@ -412,7 +412,16 @@ export function sowBanks(
   banks: THREE.BufferGeometry, near: TerrainData['near'], roadDistAt: TerrainData['roadDistAt'], limit: number, keepOut: VergeOptions['keepOut'],
   beyond: { track: Track; from: number; to: number; free(s: number): boolean },
 ): Planted[] {
-  const out: Planted[] = [], r = rng(30071), stops = keepOut.filter((k) => roadDistAt(k.x, k.z) < limit + k.r);
+  const out: Planted[] = [], r = rng(30071);
+  const stops = new Map<number, typeof keepOut[number][]>(), cell = (v: number) => Math.floor(v / 32), key = (i: number, j: number) => i * 65536 + j;
+  for (const k of keepOut) {
+    if (roadDistAt(k.x, k.z) > limit + k.r) continue;
+    for (let i = cell(k.x - k.r); i <= cell(k.x + k.r); i++) for (let j = cell(k.z - k.r); j <= cell(k.z + k.r); j++) {
+      const at = stops.get(key(i, j));
+      if (at) at.push(k);
+      else stops.set(key(i, j), [k]);
+    }
+  }
   const at = banks.getAttribute('position'), surf = banks.getAttribute('surf'), idx = banks.index!;
   const a = new THREE.Vector3(), e = new THREE.Vector3(), f = new THREE.Vector3(), n = new THREE.Vector3(), p = new THREE.Vector3();
   const root = (off: number, slope: { x: number; z: number }) => {
@@ -420,7 +429,7 @@ export function sowBanks(
     const mower = 1.75 + 0.35 * noise2(p.x / 7, p.z / 7), tall = smoothstep(mower - 0.12, mower + 0.35, off);
     // (bare gravel by the asphalt, then turf, then hay that stands in clumps)
     if (r() > lerp(smoothstep(0.02, 1, off) * (0.35 + 0.65 * growth), 0.42 + 0.4 * growth, tall)) return;
-    if (stops.some((k) => (p.x - k.x) ** 2 + (p.z - k.z) ** 2 < k.r * k.r)) return;
+    if (stops.get(key(cell(p.x), cell(p.z)))?.some((k) => (p.x - k.x) ** 2 + (p.z - k.z) ** 2 < k.r * k.r)) return;
     const scale = lerp(0.6 + 0.2 * growth + 0.16 * r(), 1.45 + 0.5 * growth + 0.75 * r() ** 2, tall);
     out.push({
       species: 0, variant: TURF, x: p.x, y: p.y - 0.012 * scale, z: p.z, yaw: r() * 6.283, scale, girth: (1 + 0.35 * r()) / Math.max(0.8, scale) ** 0.45,
