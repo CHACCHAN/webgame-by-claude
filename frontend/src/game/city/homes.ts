@@ -412,9 +412,11 @@ function flank(out: HomeOut, b: Building, l: Look, f: Plane, w: Wall, face: Face
   if (shop || w.street > 1) return;
   const wall = paint(l.colour, STUFF.plaster, 0.85);
   // (between two windows, never across one)
+  const piped = new Set<number>();
   if (f.L > 4 && m[0] + m[1] > 0.28) for (let k = 0, n = d.int(4); k < n; k++) {
-    const u = d.int(face.bays) * bw + (m[0] - m[1]) / 2 + d.range(-0.04, 0.04);
-    if (u < 0.25) continue;
+    const bay = d.int(face.bays), u = bay * bw + (m[0] - m[1]) / 2 + d.range(-0.04, 0.04);
+    if (u < 0.25 || piped.has(bay)) continue;
+    piped.add(bay);
     low.tube(f.x(u, 0.08), f.z(u, 0.08), f.zero + floor(u, 0.1) - 0.1, f.zero + H, 0.055, 0.055, 6, k ? GREY : wall, false);
   }
   if (l.life > 0.6 && (b.use === USE.shop || b.use === USE.mixed) && f.L > 3 && d.chance(0.4)) {

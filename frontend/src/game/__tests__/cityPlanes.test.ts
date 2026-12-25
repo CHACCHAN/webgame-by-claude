@@ -76,6 +76,12 @@ describe.skipIf(!existsSync(`${PACK}/index.json`))('two things of the town never
     expect(shared(body, of(t.little, STUFF.sprig), 0.005)).toBeLessThan(0.1);
   });
 
+  it('two pipes on one wall', () => {
+    const t = tileAt(-7.6, -439.2), of = (stuff: number) => faces(t.little, 'look', (q, o) => q[o + 3] === stuff), walled = of(STUFF.plaster);
+    expect(walled.length).toBeGreaterThan(10);
+    expect(shared(walled, of(STUFF.paint), 0.005)).toBeLessThan(0.1);
+  });
+
   it('one cut closed in the asphalt and another', () => {
     const t = tileAt(-374.1, -267.8), cuts = faces(t.ground, 'area', (q, o) => q[o + 1] === MARK.patch || q[o + 1] === MARK.tar);
     expect(cuts.length).toBeGreaterThan(100);
