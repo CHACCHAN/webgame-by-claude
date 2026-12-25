@@ -196,7 +196,12 @@ def fender(L):
     _, rear, _, _ = arch_parts(L)
     _, lamp = lamp_parts(L)
     k = K.nearest(L['sill'], L['door_f'][-1])
-    loop = mk.ring((hood_parts(L)[1], GAP), (L['foot'], FINE), (L['door_f'], DOOR), (L['sill'][:k + 1], HEM), (rear, ARCH), (L['cheek'], GAP), (lamp, LAMP), (L['bridge'], GAP))
+    # behind the wheel the arch turns back into the sill: the measured sheet ends there, and beyond its last centimetre it is crumpled
+    foot = pk.snap(B, np.array([(0.944, 0.2760, 1.0805), (0.940, 0.2640, 1.0740), (0.937, 0.2520, 1.0665), (0.934, 0.2440, 1.0600)]), n=8)
+    sill = L['sill'][(L['sill'][:, 2] < 1.0530) | (np.arange(len(L['sill'])) > k)][:k + 1]
+    sill = sill[:K.nearest(sill, L['door_f'][-1]) + 1]
+    rear = np.vstack([rear[rear[:, 1] > 0.2880], foot, sill[:1]])
+    loop = mk.ring((hood_parts(L)[1], GAP), (L['foot'], FINE), (L['door_f'], DOOR), (sill, HEM), (rear, ARCH), (L['cheek'], GAP), (lamp, LAMP), (L['bridge'], GAP))
     return pk.panel(B, B, loop, [[(L['vent'], ROLL)]])
 
 
