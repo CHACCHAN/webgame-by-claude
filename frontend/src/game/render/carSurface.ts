@@ -486,7 +486,7 @@ function surroundings(): SurroundingsNode | null {
  * how much of the surroundings' mean a drop sends back, against the coat's mirror image: its flanks stand at every angle, but most of what
  * they show is the dark ground and the car itself (at 2 the drops lay on a car like snow)
  */
-const DROP = 0.8;
+const DROP = 0.5;
 /** one over the most light a coat's image sends back (1: as bright as white) */
 const RIM = 0.4;
 /** how much more a metallic paint's flakes send back of what is bright in the pictures of the surroundings */

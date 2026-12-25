@@ -178,7 +178,12 @@ const VIEW = {
     }
     where = TOWN[name] ? 'town' : name;
     for (const tod of TODS) {
-      await page.evaluate((t) => window.__game.applyTimeOfDay(t), tod);
+      await page.evaluate((t) => {
+        const g = window.__game;
+        g.applyTimeOfDay(t);
+        // (a course's vehicle was given its lamps at the start of the race, for the time of day it had then)
+        if (g.phase === 'racing') g.player.visual.setHeadlights(g.env.preset.lampsOn > 0.5 ? 1 : 0.6);
+      }, tod);
       if (TOWN[name]) {
         await page.evaluate(async ([x, z, heading]) => {
           const g = window.__game, V = g.camera.position.constructor;
