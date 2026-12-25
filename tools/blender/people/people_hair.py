@@ -15,6 +15,8 @@ from people_way import along
 step = K.step
 
 TOP = .1 * np.pi / 2
+#: which way from the head's middle the hair is tied (as `BAND` and `BUN` in `PeopleView.ts`)
+POLES = {'pony': (0, .41, -.912), 'bun': (0, .80, -.60)}
 
 
 def hair_way(sex, low, opening):
@@ -77,8 +79,8 @@ HAIR = {
     'w:bob': dict(loose=(130, (.060, .110), .015, .0050, (-.070, .135), .9, .12), low=-.118, open=[(-.118, .86), (-.06, .78), (.0, .80), (.024, .74), (.034, .46), (.040, .0)], g=(-.12, -.04, .02, .07, .11, TOP), front=(.012, .014, .014, .018, .024, .025), side=(.014, .020, .023, .024, .025, .025), back=(.012, .024, .028, .027, .025, .025), locks=(15, .0024), tuft=(.080, .0022), seed=5, falls=.9, fringe=(.015, .008), ends=(.016, .006)),
     'w:medium': dict(loose=(140, (.080, .140), .016, .0070, (-.110, .130), .8, .2), low=(-.165, -.128, -.190), open=[(-.185, 1.05), (-.12, .84), (-.04, .78), (.000, .80), (.030, .80), (.052, .72), (.070, .54), (.084, .32), (.092, .0)], g=(-.19, -.10, -.02, .06, .11, TOP), front=(.012, .012, .012, .014, .024, .027), side=(.022, .020, .020, .022, .026, .027), back=(.034, .026, .026, .027, .027, .027), locks=(12, .0034), tuft=(.080, .0030), seed=6, falls=.9, part=.18, thins=.007, ends=(.018, .022)),
     'w:long': dict(loose=(140, (.110, .190), .017, .0070, (-.240, .125), .9, .12), low=-.330, open=[(-.330, 1.95), (-.22, 1.72), (-.14, 1.22), (-.06, .82), (.016, .84), (.030, .58), (.040, .0)], g=(-.33, -.22, -.13, -.04, .05, TOP), front=(.012, .012, .012, .012, .016, .026), side=(.012, .010, .012, .019, .022, .026), back=(.068, .054, .028, .027, .026, .026), locks=(13, .0030), tuft=(.090, .0024), seed=7, falls=.95, fringe=(.015, .012), ends=(.018, .036)),
-    'w:tied': dict(loose=(70, (.030, .060), .008, .0045, (-.010, .140), .7, .25), low=-.062, open=[(-.062, 2.60), (-.030, 2.10), (.008, 1.98), (.022, 1.86), (.027, 1.36), (.030, 1.02), (.034, .74), (.039, .42), (.043, .0)], g=(-.06, -.02, .03, .07, .11, TOP), front=(.003, .005, .012, .015, .021, .022), side=(.002, .005, .010, .015, .020, .022), back=(.004, .008, .013, .018, .021, .022), locks=(24, .0020), tuft=(.080, .0016), seed=8, tail='pony', fringe=(.011, .020), thins=.008),
-    'w:bun': dict(loose=(60, (.025, .050), .007, .0050, (-.010, .140), .6, .3), low=-.062, open=[(-.062, 2.60), (-.030, 2.10), (.008, 1.98), (.024, 1.90), (.032, 1.44)] + OVER_EAR[5:], g=(-.06, -.02, .03, .07, .11, TOP), front=(.003, .004, .008, .014, .023, .024), side=(.002, .006, .010, .016, .022, .024), back=(.004, .008, .013, .019, .023, .024), locks=(22, .0022), tuft=(.080, .0016), seed=9, tail='bun', thins=.008),
+    'w:tied': dict(loose=(34, (.025, .050), .005, .0030, (-.030, .030), .7, .20), low=-.062, open=[(-.062, 2.60), (-.030, 2.10), (.008, 1.98), (.024, 1.90), (.032, 1.44)] + OVER_EAR[5:], g=(-.06, -.02, .03, .07, .11, TOP), front=(.002, .003, .004, .006, .011, .014), side=(.002, .004, .006, .008, .012, .014), back=(.004, .007, .010, .013, .014, .014), locks=(34, .0022), tuft=(.070, .0018), seed=8, tail='pony', thins=.018, part=.32),
+    'w:bun': dict(loose=(34, (.025, .045), .005, .0035, (-.030, .030), .6, .3), low=-.062, open=[(-.062, 2.60), (-.030, 2.10), (.008, 1.98), (.024, 1.90), (.032, 1.44)] + OVER_EAR[5:], g=(-.06, -.02, .03, .07, .11, TOP), front=(.002, .003, .005, .008, .014, .017), side=(.002, .004, .007, .010, .015, .017), back=(.004, .007, .010, .014, .017, .017), locks=(30, .0022), tuft=(.070, .0018), seed=9, tail='bun', thins=.018),
     'w:perm': dict(loose=(150, (.035, .065), .015, .0110, (-.050, .140), .5, .9), low=-.088, open=[(-.088, 1.95), (-.05, 1.50), (-.02, 1.22), (.02, 1.04), (.044, .92), (.056, .70), (.064, .38), (.068, .0)], g=(-.09, -.02, .03, .07, .11, TOP), front=(.008, .012, .016, .022, .032, .034), side=(.010, .022, .028, .032, .034, .034), back=(.010, .022, .031, .035, .035, .034), locks=(11, .0060), tuft=(.040, .0050), seed=10, curls=1, fringe=(.016, .012), ends=(.016, .010)),
     'm:cap': dict(low=-.082, open=[(-.082, 2.42), (-.045, 2.12), (.008, 2.00), (.018, 1.90), (.024, 1.55), (.029, 1.1), (.033, .6), (.035, .0)], g=(-.08, -.02, .03, .07, .11, TOP), front=(.004, .004, .008, .016, .022, .024), side=(.001, .005, .011, .016, .022, .024), back=(.001, .006, .014, .018, .023, .024), locks=(17, .0018), seed=11, tail='visor', cap=.036),
     'w:beanie': dict(low=-.160, open=[(-.160, 1.10), (-.10, .86), (-.03, .86), (.018, .94), (.028, .74), (.035, .45), (.038, .0)], g=(-.16, -.06, .02, .05, .11, TOP), front=(.010, .010, .010, .016, .022, .036), side=(.016, .018, .020, .024, .026, .036), back=(.020, .022, .024, .026, .030, .038), locks=(12, .0030), seed=12, falls=.9, cap=.036, knit=1, ends=(.018, .022)),
@@ -118,11 +120,21 @@ def hair(name):
     n, deep = q['locks']
     # (long smooth hair bends less: it would lie in rings)
     warp = (1.15 * noise(r.shape, (4, 7), q['seed']) + .4 * noise(r.shape, (9, 13), q['seed'] + 1)) * (.42 if q.get('falls') else 1)
-    a = th * n / (2 * np.pi) + warp + rng.uniform()
-    own = rng.uniform(.35, 1.25, 97)[np.floor(a).astype(int) % 97]
-    ridge = (np.abs(np.sin(a * np.pi)) ** .7 - .62) * own
-    a2 = th * n * 2.3 / (2 * np.pi) + 1.6 * warp + rng.uniform()
-    ridge2 = (np.abs(np.sin(a2 * np.pi)) ** .8 - .6) * rng.uniform(.2, 1.3, 211)[np.floor(a2).astype(int) % 211]
+    # (they run down from the crown; what is tied back runs to its band)
+    run = th
+    if q.get('tail') in POLES:
+        d, pole = c.O + c.D * r[..., None] - head_middle(sex), np.array(POLES[q['tail']])
+        run = np.arctan2(d[..., 0], d @ np.array([0, -pole[2], pole[1]]))
+        warp = warp * .5
+    # (no two alike: soft swellings of three sizes, broad ones over a finger's breadth, and where two meet a narrow furrow. Even
+    # ridges with sharp valleys between them looked carved)
+    a = run * n / (2 * np.pi) + warp + rng.uniform()
+    k_, f_ = np.floor(a).astype(int), a - np.floor(a)
+    own, off = rng.uniform(.25, 1.0, 97), rng.uniform(-.22, .22, 97)
+    f_ = np.clip((f_ + off[k_ % 97] * 4 * f_ * (1 - f_)), 0, 1)
+    ridge = ((4 * f_ * (1 - f_)) ** .5 - .78) * own[k_ % 97]
+    strips = lambda cells, seed: noise(r.shape, cells, seed) if run is th else np.interp(np.angle(np.exp(1j * (run + .25 * warp))), np.linspace(-np.pi, np.pi, 1024), noise((1, 1024), (1, cells[1]), seed)[0])
+    ridge2 = .55 * strips((4, 34), q['seed'] + 90) + .40 * strips((5, 84), q['seed'] + 91)
     fade = step(TOP, TOP - .05, g) * (.35 + .65 * step(-.02, .03, thick - .006) + .3)
     size, high = q.get('tuft', (.05, 0))
     # (tufts: what breaks the outline)
@@ -135,13 +147,13 @@ def hair(name):
         r = r + deep * curl * fade
         ink.ao *= 1 + .22 * curl.clip(-1, 0)
     else:
-        r = r + deep * (ridge + .45 * ridge2) * fade
-        ink.ao *= 1 - .26 * np.exp(-(ridge + .62) / .16) * min(deep / .003, 1.2) * fade
+        r = r + deep * (.50 * ridge + .38 * ridge2) * fade
+        ink.ao *= 1 - .22 * np.exp(-(ridge + .78 * own[k_ % 97]) / .14) * fade
     if 'part' in q:
         # a parting: a line from the front to the crown
         d = (np.angle(np.exp(1j * (th - q['part'])))) * np.cos(np.clip(g, 0, TOP) / .10) * .09
         up = step(.070, .092, g) * (np.cos(th) > 0)
-        r = r - .010 * np.exp(-(d / .010) ** 2) * up
+        r = r - (.010 if not q.get('tail') else .004) * np.exp(-(d / .010) ** 2) * up
         ink.ao *= 1 - .35 * line(d, .0008, .004) * up
     cap = q.get('cap')
     hat = None
@@ -156,7 +168,9 @@ def hair(name):
     # how the edges lie: hair combed off the face rises from its line, a fringe hangs a finger's breadth before the skin
     rim = np.minimum(u, 1 - u)
     if hat is None:
-        close = np.maximum(step(.0, .032, rim), step(crown - .012, crown + .010, g))
+        # (combed off the face it rises from its line over a hand's breadth, not as a ledge)
+        away_ = within_hair(th, g, q['open'])
+        close = step(-.001, .024, away_) if fringe else step(-.002, .050, away_) ** .7
         lie = .0070 * step(1.05, .5, np.abs(np.angle(np.exp(1j * th)))) if fringe else .0015
         r = np.where(g > -.02, skin + lie + np.maximum(r - skin - lie, 0) * np.maximum(close, step(-.02, -.06, g)), r)
     c.lay(np.maximum(r, skin + .001))
@@ -167,7 +181,7 @@ def hair(name):
     ink.bright *= 1 + (.36 if q.get('tail') in ('pony', 'bun') else .26) * fine
     if not q.get('curls'):
         # the locks' backs catch the light, and round the crown runs the band where straight hair shines
-        ink.bright *= 1 + .34 * np.clip(ridge + .2, -.4, .5) * fade
+        ink.bright *= 1 + (.22 * np.clip(ridge + .2, -.4, .5) + .10 * ridge2.clip(-1.2, 1.2)) * fade
         ink.bright *= 1 + .45 * np.exp(-((g - .104 - .010 * warp) / .017) ** 2) * (.75 + .5 * fine).clip(0, 1.4)
     # ---- where it ends
     side_, away = np.abs((th + np.pi) % (2 * np.pi) - np.pi), within_hair(th, g, q['open'])
@@ -239,12 +253,12 @@ def lock_picture():
     for k in range(KINDS):
         x = (np.arange(one) + .5) / one * 2 - 1
         best, s, b = np.zeros((h, one)), np.zeros((h, one)), np.ones((h, one))
-        n = 24 + 4 * (k % 3)
+        n = 40 + 6 * (k % 3)
         for i in range(n):
             at = rng.uniform(-.72, .72)
             # (they start together and run apart or cross; each ends at its own length, in a point)
             way = at * (.62 + .30 * v) + rng.uniform(-.22, .22) * v ** 2 + .05 * np.sin(v * rng.uniform(3, 8) + rng.uniform(0, 6))
-            long, wide = rng.uniform(.66, 1.0), rng.uniform(.030, .075)
+            long, wide = rng.uniform(.62, 1.0), rng.uniform(.016, .042)
             thick = wide * np.clip((long - v) / .45, 0, 1) ** .7 * (.6 + .4 * np.clip(v / .10, 0, 1))
             d = (x[None] - way) / np.maximum(thick, 1e-3)
             there = np.clip((1.15 - np.abs(d)) / .5, 0, 1) * (thick > .006)
@@ -257,7 +271,7 @@ def lock_picture():
     # (its corners are nothing, whatever is drawn beside it)
     edge = np.abs((np.arange(w) + .5) % one / one * 2 - 1)
     hole = np.maximum(hole, step(.90, .97, edge)[None])
-    _lock.update(normal=np.stack([slope * .62, 0 * slope], -1), ao=np.ones((h, w)) * (.70 + .30 * np.clip(v / .35, 0, 1)), b=hole, c=np.zeros((h, w)), bright=bright)
+    _lock.update(normal=np.stack([slope * .34, 0 * slope], -1), ao=np.ones((h, w)), b=hole, c=np.zeros((h, w)), bright=bright)
     return _lock
 
 
@@ -275,6 +289,8 @@ class Locks:
         h, w = g.shape
         area = np.linalg.norm(np.gradient(P, axis=0), axis=-1) * np.linalg.norm(np.gradient(P, axis=1), axis=-1)
         weight = area * (cut < .25) * step(where[0] - .006, where[0] + .006, g) * step(where[1] + .006, where[1] - .006, g)
+        # (on top of the head they would lie flat like chips: few there)
+        weight = weight * (1 - .7 * step(.55, .88, N[..., 1]))
         weight[:INSIDE + 1] = weight[-INSIDE - 3:] = 0
         if weight.sum() <= 0:
             raise SystemExit('nowhere for loose locks')
@@ -286,15 +302,18 @@ class Locks:
         m = 25
         # (they lie as all hair does: down from the crown, or back to the band or the bun it is tied into)
         tied = q.get('tail') in ('pony', 'bun')
-        pole = np.array(dict(pony=(0, .41, -.912), bun=(0, .80, -.60)).get(q.get('tail'), (0, 1.0, 0)))
+        pole = np.array(POLES.get(q.get('tail'), (0, 1.0, 0)))
         mid = head_middle(sex)
         for i, k in enumerate(pick):
             r, col = float(k // w), float(k % w)
             L, W = rng.uniform(*long), wide * rng.uniform(.7, 1.3)
             # (over the forehead they end with the fringe, not before the eyes)
             ahead = step(1.35, .85, abs(np.angle(np.exp(1j * th.flat[k]))))
-            L = min(L, L + (max(g.flat[k] - crown_of(q), 0) * 1.02 + rng.uniform(.006, .018) - L) * ahead) if ahead else L
+            L = min(L, L + (max(g.flat[k] - crown_of(q), 0) * 1.02 + rng.uniform(.006, .018) - L) * ahead) if ahead and q.get('fringe') else min(L, .060) if ahead else L
             up_, side = lift * rng.uniform(.25, 1) ** 1.3, turn * rng.uniform(-1, 1)
+            # (at the line over the brow they lie close, and come off the face: backwards, or to both sides of the parting)
+            brow = 0 if q.get('fringe') else step(1.25, .70, abs(np.angle(np.exp(1j * th.flat[k])))) * step(crown_of(q) + .075, crown_of(q) + .030, g.flat[k])
+            up_ *= 1 - .75 * brow
             p, ds, free = P[int(r), int(col)].copy(), L / (m - 1), False
             ps, ns, ts = [], [], []
             t0 = None
@@ -307,9 +326,12 @@ class Locks:
                     j1 = min(max(j0 + 1, 1), w - 1)
                     across = P[i0, j1] - P[i0, j1 - 1]
                     d = (1 if tied else -1) * pole - .35 * unit(base - mid) * (1 if tied else 0)
+                    if brow and not tied:
+                        d = d * (1 - brow) + brow * np.array([(.9 if np.sin(th.flat[k] - q['part']) > 0 else -.9) if 'part' in q else .25 * np.sin(th.flat[k]), .55 if 'part' not in q else .10, -.75])
                     d = unit(d - nn * np.dot(d, nn))
                     d = unit(d + side * np.cross(nn, d))
-                    p = base + nn * (.0012 + up_ * t ** 1.4)
+                    # (its root lies in the shell, not on it: an end that stands out is a stub)
+                    p = base + nn * (.0050 * step(0, .25, t) - .0015 + up_ * t ** 1.4)
                     # (so many rows and columns that way)
                     net = np.stack([-down / 2, across], 1)
                     step_ = np.linalg.lstsq(net, d * ds, rcond=1e-3)[0]

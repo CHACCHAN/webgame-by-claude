@@ -13,7 +13,7 @@ from people_bottoms import bottom, skirt
 from people_fit import Cover, Skin, blur, unit
 from people_hair import HAIR, hair
 from people_head import FACES, UP, fine, head, head_middle, level, skull
-from people_ink import BONE, CLASS, HAND, HANG, HEAD, Ink, arm_weights, rigid, shares, sexof, shoe_weights, step, within
+from people_ink import BONE, CLASS, HAND, HANG, HEAD, Ink, arm_weights, line, noise, rigid, shares, sexof, shoe_weights, step, within
 from people_tops import TOPS, top
 from people_way import along
 
@@ -199,10 +199,11 @@ def hand_parts(f, sex, curl, part):
 
 # ---- what is carried
 
-def box_skin(tube, size, middle_, half, round_=5.0, weigh=None, marks=None, taper=0.0, lean=0.0, bow=0.0, dome=0.0, turn=None):
-    """A bag: a box with soft edges round a vertical line; half = (across, high, along); `dome`: m its top is rounded over; `turn`: its bearing."""
+def box_skin(tube, size, middle_, half, round_=5.0, weigh=None, marks=None, taper=0.0, lean=0.0, bow=0.0, dome=0.0, turn=None, edge=None, open_=0.0, gusset=0.0, crumple=0.0):
+    """A bag: a box with soft edges round a vertical line; half = (across, high, along); `dome`: m its top is rounded over; `turn`: its bearing.
+    `edge`: how round its edges are (m); `open_`: open above, so far down it is dark; `gusset`: how far its narrow sides are folded in; `crumple`: m of dents."""
     a, h, b = half
-    e = min(.018, a * .45)
+    e = min(.018, a * .45) if edge is None else edge
     top_ = max(dome, e)
     vs = [0, .115, .140, .700, .800, .885, 1]
     prof_y = [-h, -h, -h + e, h - top_, h - top_ * .38, h, h]
@@ -210,6 +211,9 @@ def box_skin(tube, size, middle_, half, round_=5.0, weigh=None, marks=None, tape
     if not dome:
         prof_y[4] = h - top_
         vs[3:5] = [.700, .860]
+    if open_:
+        # (its lid is the way down into it)
+        prof_y[-1] = h - .07
     m = np.asarray(middle_, float)
     R = np.eye(3) if turn is None else np.array([[math.cos(turn), 0, math.sin(turn)], [0, 1, 0], [-math.sin(turn), 0, math.cos(turn)]])
 
@@ -224,10 +228,19 @@ def box_skin(tube, size, middle_, half, round_=5.0, weigh=None, marks=None, tape
         k = 1 - taper * (y * .5 + .5)
         s = (np.abs(np.sin(th) / (a * k)) ** round_ + np.abs(np.cos(th) / (b * k)) ** round_) ** (-1 / round_)
         bulge = 1 + bow * (1 - y ** 2) * np.abs(np.sin(th)) ** 2
+        # (the narrow sides' fold: deepest at its middle, nothing at the bottom)
+        bulge = bulge - gusset / b * np.clip(1 - np.abs(np.tan(th)) * b / a, 0, 1) * np.clip(y * .5 + .55, 0, 1) ** .7
         # (its ends are inset by the edge's own radius)
-        return np.maximum(s * bulge - np.interp(v, vs, inset), 0) * np.interp(v, vs, [0, 1, 1, 1, 1, 1, 0])
+        dent = crumple * (noise(np.broadcast(v, u).shape, (4, 7), 5) + .5 * noise(np.broadcast(v, u).shape, (9, 15), 6)) * step(-1, -.7, y) if crumple and np.broadcast(v, u).ndim == 2 else 0
+        return np.maximum(s * bulge + dent - np.interp(v, vs, inset), 0) * np.interp(v, vs, [0, 1, 1, 1, 1, 1, 0])
     c = Cover(tube, size, way).lay(r)
     ink = Ink(c.r.shape)
+    if open_:
+        # (what one sees from above: a rim, and in it the dark of its inside)
+        v_ = c.v[:, None]
+        in_ = step(.885 + open_, .885 + open_ + .012, v_) * np.ones(c.r.shape)
+        ink.bright *= 1 - .72 * in_
+        ink.ao *= 1 - .60 * in_
     if marks:
         marks(ink, (c.P - m) @ R, c)
     return Skin(c, ink.marks(), closed=(True, True), tight=.12, weigh=weigh)
@@ -342,9 +355,12 @@ def bag(name, folder):
             if kind == 'tote':
                 ink.plate(within(np.maximum(np.abs(z) - .075, np.abs(y + .035) - .070), .002), .0016, .22)
             else:
-                ink.seam(np.abs(np.abs(p[..., 2]) - h[2] * .5) * (np.abs(x) < h[0] * .9) + 9 * (np.abs(x) >= h[0] * .9) * 0 + 9 * (np.abs(z) > h[2]), .0010, .10)
-                ink.b = 0 * y
-        case = box_skin('case', (128, 96), mid, h, 7 if kind == 'shopper' else 4, hang, marks, taper=-.06, bow=.12)
+                # (the turned-in edge above, the fold a hand over the bottom, and a printed band)
+                ink.seam(y + h[1] - .070, .0007, .10)
+                ink.ao *= 1 - .22 * line(np.where(np.abs(z) > h[2] * .8, x, 9), .0015, .010)
+                ink.b = within(np.abs(y + .040) - .034, .001) * .85
+        case = box_skin('case', (128, 96), mid, h, 16 if kind == 'shopper' else 5, hang, marks, taper=0 if kind == 'shopper' else -.06, bow=.03 if kind == 'shopper' else .10,
+                        edge=.0035 if kind == 'shopper' else .009, open_=.012, gusset=.014 if kind == 'shopper' else 0, crumple=.0012 if kind == 'shopper' else .0050)
         w = .055
         pts = [mid + (0, h[1] - .03, -w), mid + (0, h[1] + .08, -w * .9), mid + (0, h[1] + .148, -.018), mid + (0, h[1] + .148, .018), mid + (0, h[1] + .08, w * .9), mid + (0, h[1] - .03, w)]
         strap = ribbon(pts, (1.0, 0, 0), .010 if kind == 'tote' else .005, .004, hang)
@@ -460,7 +476,7 @@ def mask(name):
     c.lay(np.maximum(blur(out, 6, 3, False), face + .0015) + .0030)
     ink = Ink(c.r.shape)
     for q in (.33, .55, .77):
-        ink.seam((c.v[:, None] - q) * .09 * np.ones_like(c.r), .0016, .09)
+        ink.seam((c.v[:, None] - q) * .09 * np.ones_like(c.r), .0010, .05)
     ink.seam((c.v[:, None] - .95) * .09 * np.ones_like(c.r), .0010, .15)
     return dict(slot='face', name=name, tubes={'mask': Skin(c, ink.marks(), weigh=rigid('head', HEAD), tight=.2)})
 

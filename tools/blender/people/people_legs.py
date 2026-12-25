@@ -30,10 +30,10 @@ BARE = ('m:bare', 'w:bare')
 
 #: the hem's height, its girth, how far the seat's width goes down before it flares, pleats and their depth; the cloth
 SKIRTS = {
-    'w:flare': dict(low=.400, hem=1.40, folds=10, deep=.026, ease=(.004, .012), mass=.22, stiff=1.0, bend=1.2, grow=.000),
+    'w:flare': dict(low=.400, hem=1.40, folds=10, deep=.026, firm=.14, ease=(.004, .012), mass=.22, stiff=1.0, bend=1.2, grow=.000),
     'w:tight': dict(low=.455, hem=.93, folds=0, deep=0, ease=(.004, .009), mass=.34, stiff=2.4, bend=7.0, grow=.000),
-    'w:pleats': dict(low=.480, hem=1.35, folds=20, deep=.013, ease=(.004, .012), mass=.26, stiff=1.6, bend=4.0, grow=.000),
-    'w:long': dict(low=.190, hem=1.32, folds=11, deep=.021, ease=(.004, .013), mass=.18, stiff=.9, bend=.8, grow=.004),
+    'w:pleats': dict(low=.480, hem=1.35, folds=20, deep=.013, firm=.20, ease=(.004, .012), mass=.26, stiff=1.6, bend=4.0, grow=.000),
+    'w:long': dict(low=.190, hem=1.32, folds=11, deep=.021, firm=.10, ease=(.004, .013), mass=.18, stiff=.9, bend=.8, grow=.004),
 }
 
 
@@ -203,7 +203,8 @@ class Skirt:
         around = 0
         for i in range(m + 1):
             y = t['low'] + (top - t['low']) * i / m
-            r = np.array([np.interp(np.clip(y, hip, ys[-1]), ys, env[:, k]) for k in range(env.shape[1])])
+            # (over the hips it follows the body up into the waist, under them it hangs from their widest place)
+            r = np.array([np.interp(np.clip(y, hip, ys[-1]), ys, (skin if y > hip + .02 else env)[:, k]) for k in range(env.shape[1])])
             r = r + t['ease'][1] + (t['ease'][0] - t['ease'][1]) * step(hip + .04, top - .01, y)
             r = np.r_[r, r[:1]]
             c = np.interp(np.clip(y, hip, 9), ys, mid)
@@ -213,7 +214,8 @@ class Skirt:
             if k > 0:
                 round_ = t['hem'] / (2 * np.pi)
                 kk = k ** .9
-                x, z = x * (1 - kk) + round_ * np.sin(full) * kk, z * (1 - kk) + round_ * np.cos(full) * kk
+                # (wider than deep, as the hips are)
+                x, z = x * (1 - kk) + 1.15 * round_ * np.sin(full) * kk, z * (1 - kk) + .84 * round_ * np.cos(full) * kk
                 c = c * (1 - kk) + (j['hip'][2] + .004) * kk
             arc = np.r_[0, np.cumsum(np.hypot(np.diff(x), np.diff(z)))]
             around = arc[-1]
@@ -226,17 +228,23 @@ class Skirt:
                 e = np.hypot(x, z)
                 x, z = x * (1 + w / e), z * (1 + w / e)
             P[i] = np.stack([x, 0 * x + y, z + c], -1)
-        self.dummy = C.Dummy(kept(f'legs-{sex}', lambda: B.body(sex, .006, arms=False)))
+        self.dummy = C.Dummy(kept(f'under-{sex}', lambda: self.under()))
         P = self.dummy.out(P, .003)
         P = np.concatenate([P, P[:, :1]], 1)
         N = Net()
         self.parts = {'skirt': N.panel([[(i, k % n) for k in range(n + 1)] for i in range(m + 1)], P, 1)}
         self.v, self.q = N.mesh()
 
+    def under(self):
+        """what it hangs over: the legs, and between them what keeps it from falling in there (the slip under it does that)"""
+        f = B.body(self.sex, .006, arms=False)
+        return f.add(K.trunk((.10, .30, .45, .60, .70, .80), ((.10, .012, -.050), (.10, .034, -.056), (.10, .058, -.044), (.11, .071, -.062), (.12, .078, -.084), (.13, .080, -.120)), 2.6), .01)
+
     def settle(self, say=None):
         import people_solve as X
         t = self.t
         f = self.dummy.f
         top = self.v[:, 1].max()
-        hold = step(top - .035, top - .012, self.v[:, 1])
+        # (folds stay where they were pressed or cut: without it all the spare cloth falls into two or three of them)
+        hold = np.maximum(step(top - .035, top - .012, self.v[:, 1]), t.get('firm', 0))
         return X.settle(self.v, self.q, [X.Solid(f)], [self.v], hold, grids=list(self.parts.values()), stiff=t['stiff'], bend=t['bend'], grow=t['grow'], mass=t['mass'], down=.3, still=1.0, say=say)

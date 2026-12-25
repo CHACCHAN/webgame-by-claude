@@ -49,7 +49,7 @@ const RECORD = ['manAt', 'manIs', 'manDo', 'manArms', 'manWas', 'manMore'];
 /** how bright a lamp's image is at most on cloth, skin and hair (a point light's highlight stood on locks and leather like splinters of glass; the pavement under a lamp has about as much) */
 const SHEEN = 0.12;
 /** live numbers for a probe: how bright a telephone is and the face over it; how dark it is under the feet */
-export const PEOPLE = { screen: 0.9, face: 0.05, under: 0.62, hollow: 0.65, soft: 1, strand: 1, fuzz: 1, weave: 1 };
+export const PEOPLE = { screen: 0.9, face: 0.05, under: 0.62, hollow: 0.65, soft: 1, strand: 1, fuzz: 1, weave: 1, gloss: 1 };
 /** the squares of `weave` (`tools/people-weave.cjs`): cotton, knitwear, denim, wool, leather, skin; m each is wide in reality; the last: hair */
 const WOVEN = [0.16, 0.062, 0.2, 0.11, 0.17, 0.05], WEAVES = WOVEN.length + 1;
 /** m a texel of a garment's square covers (`people_lay.py`), and one of a head's */
@@ -217,9 +217,11 @@ function levelGeometry({ vertices, index }: Figures['levels'][number]) {
   return g;
 }
 
-const FACE = SLOTS.indexOf('face'), THING = SLOTS.indexOf('thing'), BOTTOM = SLOTS.indexOf('bottom'), SKIRT = SLOTS.indexOf('skirt'), BAG = SLOTS.indexOf('bag');
-/** how narrow trousers are under a hem, m over which they are drawn in, and which way a shoulder bag hangs off the hip (`people_shapes.py` `HIP_BAG`) */
-const DRAWN = 0.9, DRAWN_IN = 0.08, HIP = [Math.sin((-128 * Math.PI) / 180), Math.cos((-128 * Math.PI) / 180)] as const;
+const FACE = SLOTS.indexOf('face'), THING = SLOTS.indexOf('thing'), BOTTOM = SLOTS.indexOf('bottom'), SKIRT = SLOTS.indexOf('skirt'), BAG = SLOTS.indexOf('bag'), TOP = SLOTS.indexOf('top');
+/** how narrow trousers are under a hem and under a coat, m over which they are drawn in and a skirt under a jacket, and which way a shoulder bag hangs off the hip (`people_shapes.py` `HIP_BAG`) */
+const DRAWN = 0.9, DRAWN_LONG = 0.8, DRAWN_IN = 0.08, SKIRT_IN = 0.36, HIP = [Math.sin((-128 * Math.PI) / 180), Math.cos((-128 * Math.PI) / 180)] as const;
+/** a bag that is carried: where the hand holds it, how long it hangs, and how far out a skirt or a coat may stand beside it (m) */
+const HAND_AT = 0.74, HANGS = 0.42, BESIDE = 0.145;
 /** m: half the thickness of a glasses' rim (`people_shapes.py`), and how much is put round it at most */
 const RIM = 0.00135, PUT_ROUND = 0.006;
 
@@ -239,10 +241,22 @@ function vertex(fig: Figure) {
   const n: N = normalize(vec3(mix(two.x, float(1).sub(abs(two.y)).mul(sign(two.x)), back), y, mix(two.y, float(1).sub(abs(two.x)).mul(sign(two.y)), back))).toVar();
   const p: N = vec3(one.x.mul(flip), one.y, one.z).toVar(), is_ = (k: number): N => step(abs(slot.sub(k)), 0.5), skirt: N = is_(SKIRT).toVar(), bag: N = is_(BAG).toVar(), four = (k: N): N => mod(floor(fig.look(k).w.mul(255).add(0.5)), 16);
   If(is_(BOTTOM).add(skirt).greaterThan(0.5), () => {
-    const hem: N = four(float(3 * BOTTOM + 2)).toVar(), k: N = mix(float(DRAWN), float(1).sub(four(float(3 * SKIRT + 2)).mul(LAYER.narrow)), skirt), top: N = hem.mul(LAYER.step).add(LAYER.low - 0.02);
-    p.xz.mulAssign(mix(float(1), k, smoothstep(top.sub(DRAWN_IN), top, p.y).mul(step(0.5, hem))));
+    // (legs under a skirt go in with it, or the thighs would stand through)
+    const hem: N = four(float(3 * BOTTOM + 2)).toVar(), narrow: N = four(float(3 * SKIRT + 2)).toVar(), skirted: N = max(skirt, step(0.5, narrow)).toVar();
+    const k: N = mix(mix(float(DRAWN), float(DRAWN_LONG), step(hem.mul(LAYER.step).add(LAYER.low), 0.62)), float(1).sub(narrow.mul(LAYER.narrow)), skirted), top: N = hem.mul(LAYER.step).add(LAYER.low - 0.02);
+    p.xz.mulAssign(mix(float(1), k, smoothstep(top.sub(mix(float(DRAWN_IN), float(SKIRT_IN), skirted)), top, p.y).mul(step(0.5, hem))));
   });
-  If(bag.greaterThan(0.5), () => void p.xz.addAssign(vec2(HIP[0], HIP[1]).mul(four(float(3 * BAG + 2)).mul(LAYER.out)).mul(smoothstep(0.03, -0.09, p.x.add(p.z.mul(0.6))))));
+  // (beside a bag in the hand a skirt or a coat is pressed in)
+  If(is_(TOP).add(skirt).mul(step(p.x, -BESIDE)).mul(step(p.y, 0.8)).greaterThan(0.5), () => {
+    const carried: N = step(3.5, mod(floor(fig.look(float(WORN - 1)).w.mul(255).add(0.5)), 8)), by: N = carried.mul(smoothstep(0.27, 0.15, abs(p.z))).mul(smoothstep(0.8, 0.7, p.y));
+    p.x.subAssign(p.x.add(BESIDE).mul(0.75).mul(by));
+  });
+  If(bag.greaterThan(0.5), () => {
+    // (one at the hip lies further out over a coat; one in the hand leans on what it hangs beside)
+    const far: N = four(float(3 * BAG + 2)).toVar(), hand: N = step(0.5, cls);
+    p.xz.addAssign(vec2(HIP[0], HIP[1]).mul(far.mul(LAYER.out)).mul(smoothstep(0.03, -0.09, p.x.add(p.z.mul(0.6)))).mul(float(1).sub(hand)));
+    p.x.subAssign(far.mul(LAYER.lean).mul(clamp(float(HAND_AT).sub(p.y).div(HANGS), 0, 1)).mul(hand));
+  });
   return { a, shape, slot, p, n: vec3(n.x.mul(flip), n.y, n.z).toVar() as N, cls: cls.add(arm.mul(mirrored)).toVar() as N, bones, shares };
 }
 
@@ -252,6 +266,8 @@ interface Flesh {
   hair: N;
   eye: N;
   strand: N;
+  /** how much of a plain surface's shine there is: cloth is rough below what a normal says, most of its shine ends in it */
+  gloss: N;
 }
 
 /**
@@ -266,18 +282,24 @@ class FleshModel extends PhysicalLightingModel {
   constructor(private readonly flesh: Flesh) {
     super();
   }
+  /** (after all lights: three.js' own specular colour does not reach what a light mirrors at a flat angle) */
+  override start(builder: NodeBuilder) {
+    super.start(builder);
+    const { reflectedLight } = builder.context as unknown as { reflectedLight: { directSpecular: N; indirectSpecular: N } }, { gloss } = this.flesh;
+    reflectedLight.directSpecular.mulAssign(gloss), reflectedLight.indirectSpecular.mulAssign(gloss);
+  }
   override direct(...args: Parameters<PhysicalLightingModel['direct']>) {
     const [{ lightDirection, lightColor, reflectedLight }] = args, { skin, hair, eye, strand } = this.flesh, L: N = lightDirection, light: N = lightColor, sum: N = reflectedLight.directDiffuse, V: N = positionViewDirection;
     super.direct(...args);
     const nl: N = dot(normalView, L).toVar(), own: N = (diffuseColor as N).xyz;
     // (Lambert's cosine, wrapped round by a share of its own for red, green and blue, each keeping its sum)
-    const far = vec3(0.34, 0.14, 0.08), round: N = max(nl.add(far).div(far.add(1).mul(far.add(1))), 0).sub(max(nl, 0));
+    const far = vec3(0.13, 0.05, 0.028), round: N = max(nl.add(far).div(far.add(1).mul(far.add(1))), 0).sub(max(nl, 0));
     sum.addAssign(light.mul(own).mul(round).mul(skin.mul(level('soft')).div(Math.PI)));
     const H: N = normalize(L.add(V)).toVar(), lobe = (shift: number, power: number): N => {
       const t: N = dot(normalize(strand.add((normalView as N).mul(shift))), H).toVar();
       return max(float(1).sub(t.mul(t)), 0).pow(power / 2);
     };
-    const shines: N = vec3(lobe(-0.1, 90).mul(0.05)).add(own.sqrt().mul(lobe(0.16, 28)).mul(0.075)).mul(smoothstep(-0.25, 0.55, nl)).mul(hair).mul(level('strand')).add(max(dot(normalView, H), 0).pow(420).mul(1.6).mul(eye)).mul(light).toVar();
+    const shines: N = vec3(lobe(-0.1, 90).mul(0.03)).add(own.sqrt().mul(lobe(0.16, 28)).mul(0.05)).mul(smoothstep(-0.25, 0.55, nl)).mul(hair).mul(level('strand')).add(max(dot(normalView, H), 0).pow(420).mul(1.6).mul(eye)).mul(light).toVar();
     sum.addAssign(shines.div(max(max(shines.x, shines.y), shines.z).mul(1.6).add(1)));
   }
 }
@@ -341,7 +363,8 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
     const restX: N = dFdx(rest).toVar(), restY: N = dFdy(rest).toVar(), pole: N = mix(mix(vec3(...CROWN), vec3(...BAND), tied) as N, vec3(...BUN), bun).toVar(), front: N = vec3(0, pole.z.negate(), pole.y).toVar(), q: N = rest.sub(vec3(...MIDDLE_OF_HEAD)).toVar();
     const ahead: N = dot(q, front).toVar(), out: N = vec2(q.x, ahead).length().max(1e-4).toVar(), combed: N = vec2(atan(q.x, ahead).mul(STRANDS / (2 * Math.PI)), dot(q, pole).sub(out).div(STRAND));
     if (weave) {
-      const of = [[CLOTH.knit, 1], [CLOTH.denim, 2], [CLOTH.tweed, 3], [CLOTH.leather, 4]] as const, layer: N = of.reduce((l: N, [cloth_, k]) => l.add(kind(cloth_).mul(k)), float(0)).toVar(), wide: N = of.reduce((l: N, [cloth_, k]) => l.add(kind(cloth_).mul(1 / WOVEN[k] - 1 / WOVEN[0])), float(1 / WOVEN[0])).toVar();
+      // (what is worn under a cardigan or a coat is a shirt: its second colour is of plain cloth)
+      const of = [[CLOTH.knit, 1], [CLOTH.denim, 2], [CLOTH.tweed, 3], [CLOTH.leather, 4]] as const, itself: N = float(1).sub(step(0.5, ink.x)).toVar(), layer: N = of.reduce((l: N, [cloth_, k]) => l.add(kind(cloth_).mul(k)), float(0)).mul(itself).toVar(), wide: N = of.reduce((l: N, [cloth_, k]) => l.add(kind(cloth_).mul(1 / WOVEN[k] - 1 / WOVEN[0])), float(0)).mul(itself).add(1 / WOVEN[0]).toVar();
       const texels: N = spot.mul(size), flesh: N = max(head, bare);
       const uv: N = mix(mix(texels.mul(wide).mul(TEXEL), texels.mul(vec2(TEXEL_HEAD[0], TEXEL_HEAD[1])).div(WOVEN[5]), flesh), combed, hair);
       const drawn: N = (texture(weave, uv) as N).depth(int(mix(mix(layer, float(5), flesh), float(6), hair).add(0.5))).toVar(), much: N = level('weave').mul(float(1).sub(max(hair.mul(ink.y), eye))).toVar();
@@ -387,15 +410,15 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
     // (lips are smoother than the skin round them, and it is oily where it is thick: over the brows and on the nose)
     this.roughnessNode = clamp(mix(A.w, float(0.5), bare).sub(ink.y.mul(head).mul(0.12)).add(ink.x.mul(head).mul(0.2)).add(thread.z.sub(0.5).mul(-0.3)).mul(float(1).sub(wet.mul(0.35))).mul(float(1).sub(eye.mul(0.8))), 0.1, 1) as never;
     this.aoNode = citySky().mul(deep) as never;
-    this._flesh = { skin, hair: hair.mul(float(1).sub(ink.y)), eye, strand };
+    this._flesh = { skin, hair: hair.mul(float(1).sub(ink.y)), eye, strand, gloss: mix(1, mix(mix(mix(float(0.38), float(1), smoothstep(0.72, 0.42, A.w)), float(0.35), hair), float(0.72), skin).max(eye), level('gloss')).toVar() };
     // a telephone's glass, and what it throws on a face
     this.emissiveNode = vec3(0.72, 0.85, 1).mul(step(C.w, -0.5).mul(ink.x).mul(level('screen')).mul(dark.mul(0.75).add(0.25)).add(shown.mul(max(C.w, 0)).mul(level('face')))) as never;
     // Where hair ends, in tips or single hairs, it is left out (its second share says where): the scalp under it is of its
     // colour. The edge is as soft as a pixel where frames are gathered over time, else it is cut.
     const lo: N = vary(is.w), hi: N = vary(more.w), d: N = grain(), ends: N = hair.mul(ink.x);
     this.maskNode = d.greaterThanEqual(lo).and(d.lessThan(hi)).and(ends.lessThan(d.mul(0.5).add(0.25))) as never;
-    // (a face has its hollows painted on: the picture's occlusion would stand on it in blotches)
-    this.outputNode = vec4(output.rgb, spare(head)) as never;
+    // (a face has its hollows painted on: the picture's occlusion would stand on it in blotches, and round every loose lock)
+    this.outputNode = vec4(output.rgb, spare(max(head, hair))) as never;
   }
 
   override setupLightingModel() {

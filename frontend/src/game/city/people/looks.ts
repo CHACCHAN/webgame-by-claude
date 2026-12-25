@@ -60,7 +60,7 @@ function draw<T>(list: Bag<T>, r: number): T {
 const even = <T>(list: readonly T[]): Bag<T> => list.map((q) => [q, 1] as const);
 
 // (skin as measured on faces, L* 55 … 75, not as it looks in a well lit photograph)
-const SKIN: Bag<string> = [['#cda78c', 5], ['#c29a7d', 5], ['#d6b398', 3.2], ['#b58c6e', 2.8], ['#a67c60', 1], ['#8a6750', 0.4], ['#6f4f3f', 0.4]];
+const SKIN: Bag<string> = [['#cda78c', 5], ['#c29a7d', 5], ['#d6b398', 3.2], ['#b58c6e', 2.8], ['#a67c60', 1], ['#8a6750', 0.25], ['#6f4f3f', 0.15]];
 /** what is redder in it: knuckles, finger tips */
 const BLOOD = '#a4564c', RED = 0.32;
 /** the faces there are (`tools/blender/people/people_head.py`): the young, those round forty, the old */
@@ -241,7 +241,7 @@ export function makeLook(i: number): Look {
   // (bags do not stop anybody from holding an umbrella: that is the other hand's then)
   const umbrella = of([[1, 4.6], [2, 3.6], [3, m ? 0.4 : 2.2], [0, kind === rider ? 20 : 0.9]]);
   return {
-    sex, kind, scale: 1 + 0.17 * height - (old ? 0.035 : 0), girth: 1 + (m ? 0.2 : 0.17) * broad + (old ? 0.03 : 0), wear, left, right, short, umbrella, shade: umbrella === 3 ? of(GAY) : of(UMBRELLA),
+    sex, kind, scale: 1 + 0.17 * height - (old ? 0.035 : 0), girth: (m ? 0.965 : 0.955) + (m ? 0.14 : 0.13) * broad + (old ? 0.02 : 0), wear, left, right, short, umbrella, shade: umbrella === 3 ? of(GAY) : of(UMBRELLA),
   };
 }
 
@@ -249,12 +249,14 @@ const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) 
 /**
  * What lies over what, in the four bits beside the cloth's number (0: nothing): under a top's hem trousers and skirts are
  * drawn in (the hem's height, at the trousers' slot; how far a skirt is, at its own), and a thick coat holds a shoulder bag
- * further out.
+ * further out, a wide skirt one in the hand.
  */
-export const LAYER = { low: 0.34, step: 0.035, narrow: 0.04, out: 0.006 } as const;
+export const LAYER = { low: 0.34, step: 0.035, narrow: 0.04, out: 0.006, lean: 0.02 } as const;
+/** how far the bottom of a bag in the hand is held off by what is worn beside it (in `LAYER.lean`) */
+const LEANS: Record<string, number> = { 'w:tight': 3, 'w:flare': 5, 'w:pleats': 5, 'w:long': 5, 'w:flow': 2, 'm:wide': 1, 'w:coat': 5, 'm:coat': 4 };
 const four = (v: number) => Math.max(0, Math.min(15, Math.round(v)));
 /** what the blackest cloth and leather still send back, and the blackest hair */
-const BLACK = 0.021, BLACK_HAIR = 0.009;
+const BLACK = 0.013, BLACK_HAIR = 0.005;
 
 /**
  * All looks as the shader reads them: a row a look, three RGBA bytes a slot: colour A and the shape's number, colour B
@@ -274,6 +276,7 @@ export function wardrobe(looks: readonly Look[], figures: Figures) {
       (out[o + 3] = figures.shape(slot, w.shape)), (out[o + 7] = Math.round(255 * w.rough)), (out[o + 11] = 16 * w.cloth);
     });
     const top = l.wear.top && figures.layers[l.wear.top.shape], beside = (slot: Slot, v: number) => void (l.wear[slot] && (out[4 * (i * WORN + 3 * SLOTS.indexOf(slot)) + 11] += four(v)));
+    if (l.right === 'carry') beside('bag', Math.max(...(['top', 'skirt', 'bottom'] as const).map((q) => LEANS[l.wear[q]?.shape ?? ''] ?? 0)));
     if (top) {
       if (top.hem) beside('bottom', Math.max(1, (top.hem - LAYER.low) / LAYER.step)), l.wear.skirt && beside('skirt', Math.ceil((top.skirts[l.wear.skirt.shape] ?? 0) / LAYER.narrow - 0.25));
       if (l.wear.bag?.shape.endsWith(':shoulder')) beside('bag', top.hip / LAYER.out);
