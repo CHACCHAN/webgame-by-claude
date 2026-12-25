@@ -34,9 +34,9 @@ function sheet(name: string) {
 
 const life = (town: number) => hello.life[town] ?? 0.3;
 
-/** the roofs of the whole city, for the light in the streets; without them each sheet's own houses do */
+/** the roofs of the whole city, for the light in the streets; without them each sheet's own houses do (and the next one asks again) */
 let tops: Promise<Tops | null> | null = null;
-const roofs = () => (tops ??= fetch(`${hello.base}/tops.bin?v=${hello.stamp}`).then(unpack).then(decodeTops).catch(() => null));
+const roofs = () => (tops ??= fetch(`${hello.base}/tops.bin?v=${hello.stamp}`).then(unpack).then(decodeTops).catch(() => (tops = null)));
 
 self.onmessage = async (e: MessageEvent<Hello | Ask>) => {
   const m = e.data;

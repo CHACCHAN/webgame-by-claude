@@ -828,7 +828,7 @@ def gap_backs(soup, L):
     for c in (L['tail_low'][-1], L['lamp_top'][0]):
         put(soup, 'u_seal', fk.turn([(0.0220, -0.0085), (0.0, -0.0085)], c, SH.normal(c[None])[0], 16)[:3], 'gaps')
     for k, z in (('skirt_f', 1), ('skirt_r', -1)):                           # the skirt's ends
-        q = L[k][L[k][:, 1] > 0.1920] - [0.0015, 0, 0.0030 * z]
+        q = L[k][L[k][:, 1] > 0.1920] - [0.0015, 0, -0.0006 * z]           # (before the rim's own wall: that is painted)
         put(soup, 'satin_black', fk.facing(pk.polygon(np.vstack([q, [(0.730, q[-1, 1], q[-1, 2]), (0.730, q[0, 1], q[0, 2])]])), (0, 0, z)), 'gaps')
     under(soup, SH, K.cut(L['sill'], -0.88, 0.80, 2), 0.0140, 0.0120)
 
