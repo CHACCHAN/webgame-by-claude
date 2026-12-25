@@ -1,0 +1,17 @@
+[
+  { "name": "mosaic", "from": "own:walls/mosaic", "metres": 2 },
+  { "name": "longs", "from": "own:walls/longs", "metres": 1.896 },
+  { "name": "spray", "from": "own:walls/spray", "metres": 1.2 },
+  { "name": "stucco", "from": "own:walls/stucco", "metres": 1.6 },
+  { "name": "rib", "from": "own:walls/rib", "metres": 1.2 },
+  { "name": "brick", "from": "polyhaven:exterior_wall_cladding_02", "flat": 0.6 },
+  { "name": "border", "from": "polyhaven:rectangular_facade_tiles", "flat": 0.7 },
+  { "name": "lap", "from": "polyhaven:exterior_wall_cladding_03", "flat": 0.7 },
+  { "name": "wave", "from": "polyhaven:corrugated_iron_03", "flat": 0.5 },
+  { "name": "cast", "from": "polyhaven:concrete_wall_008", "flat": 0.5 },
+  { "name": "plain", "from": "polyhaven:concrete_wall_009", "flat": 0.6 },
+  { "name": "wood", "from": "polyhaven:japanese_wooden_wall", "flat": 0.3 },
+  { "name": "granite", "from": "polyhaven:granite_tile_03", "flat": 0.5 },
+  { "name": "slab", "from": "polyhaven:concrete_tile_facade", "flat": 0.6 },
+  { "name": "grime", "from": "own:walls/grime", "metres": 4 }
+]

@@ -18,6 +18,7 @@ import { FACADE, farMask } from './facade';
 import { SIGNALS_ACROSS } from './SignalLamps';
 import { STUFF } from './mesh';
 import { MARK } from './paving';
+import { roofing } from './roofing';
 import { HIGH, LOW } from './tunnels';
 import { roadGlyphs } from './glyphs';
 
@@ -405,10 +406,10 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
   let rough: N = float(0.88).sub(is(STUFF.metal).mul(0.4)).sub(is(STUFF.glass).mul(0.76)).sub(is(STUFF.tile).mul(0.3)).sub(is(STUFF.roofTile).mul(0.25)).sub(is(STUFF.paint).add(is(STUFF.fan)).mul(0.42));
   if (close) {
     const c: N = texture(layerTexture('concrete_c'), q.div(2.2)).r, px: N = max(fwidth(q.x), fwidth(q.y));
-    col = col.mul(mix(float(1), c.mul(0.7).add(0.62), is(STUFF.concrete).add(is(STUFF.plaster)).add(is(STUFF.membrane))));
-    // courses of roof tiles, siding boards
+    col = col.mul(mix(float(1), c.mul(0.7).add(0.62), is(STUFF.concrete).add(is(STUFF.plaster))));
+    // courses of siding boards
     const course: N = fract(q.y.div(0.24)), line: N = smoothstep(0.12, 0.02, course).mul(smoothstep(0.1, 0.03, px));
-    col = col.mul(float(1).sub(line.mul(0.5).mul(is(STUFF.roofTile).add(is(STUFF.siding)))));
+    col = col.mul(float(1).sub(line.mul(0.5).mul(is(STUFF.siding))));
     const dirt: N = smoothstep(0.45, 0.85, texture(macro, q.div(vec2(1.7, 9)).add(0.4)).g.mul(0.7).add(slow.b.mul(0.3)));
     col = col.mul(float(1).sub(dirt.mul(0.3)));
     rough = rough.add(dirt.mul(0.1));
@@ -425,10 +426,13 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
     col = mix(col, close.planted ? byNight(grown) : grown, green);
     // (a leaf shines, a hedge does not: what its leaves' slopes scatter goes into the roughness as they get smaller than a pixel)
     const small: N = smoothstep(0.004, 0.03, px);
+    // roofs: what they are covered with, course by course
+    const cover: N = signals || close.cut ? null : (roofing(stuff, paint, g, positionGeometry) as N).toVar('cityRoofing');
+    if (cover) (col = mix(col, cover.element(0).xyz, cover.element(1).w)), (rough = mix(rough, cover.element(0).w, cover.element(1).w));
     rough = mix(rough, mix(float(0.72), float(0.97), small), green);
     soaks = mix(soaks, mix(float(0.35), float(0.2), small), green);
     const tilt: N = leaf.yz.sub(0.5).mul(vec2(1.7, -1.7)).mul(green).mul(float(1).sub(small.mul(0.6))), turned: N = select(level, vec3(tilt.x, 0, tilt.y), select(east, vec3(0, tilt.y, tilt.x), vec3(tilt.x, tilt.y, 0)));
-    mat.normalNode = (g.add(turned).normalize() as N).transformDirection(cameraViewMatrix);
+    mat.normalNode = ((cover ? g.add(turned).add(cover.element(1).xyz) : g.add(turned)).normalize() as N).transformDirection(cameraViewMatrix);
     if (close.cut) {
       // a net of wire: diamonds of 5 cm; where a wire is thinner than a pixel, a share of the pixels
       const wire = 0.0016, mesh: N = vec2(q.x.add(q.y), q.x.sub(q.y)).div(0.0707), off: N = abs(fract(mesh).sub(0.5)), way: N = float(0.5).sub(max(off.x, off.y)).mul(0.05);

@@ -236,6 +236,8 @@ export const STUFF = {
   fan: 20,
   /** a tunnel's lining (what stands in place of its colour: `tunnels.ts`); the pane of a light in there */
   lining: 21, tube: 22,
+  /** roofs of cement slates, of coated steel sheets with ribs (`roofing.ts`) */
+  slate: 23, seam: 24,
 } as const;
 /** the paint of a plant's outermost leaves */
 export const outer = (c: Paint): Paint => [c[0], c[1], c[2], STUFF.sprig];

@@ -370,6 +370,26 @@ and junctions. No model, texture or photograph of any survey is in the game.
 | `visions.webp` | the great screens' six films (two with a picture of our own courses) and the words on 歌舞伎町's gates | `tools/city/visions.cjs` |
 | `../terrain/{512,1024}/street_c.webp` | the town's asphalt | `tools/city/street-texture.cjs` from `asphalt_albedo.webp` (ambientCG Asphalt025C, CC0) with its slow stains divided out |
 
+**What its houses are clad with** (`frontend/public/textures/walls/{1024,512,256}/<name>_c.webp`, `_s.avif` and `walls.json`; ultra /
+high / medium and low; packed by `frontend/tools/surface-arrays.cjs walls` from the list `frontend/tools/surfaces/walls.json`; slow
+stains taken out, colours laid over by the game). Photographs from Poly Haven (https://polyhaven.com, CC0 1.0), fetched 2026-12-25:
+
+| Layer | Poly Haven asset | Used for |
+|---|---|---|
+| `brick` | `exterior_wall_cladding_02` | brick siding |
+| `border` | `rectangular_facade_tiles` | slim tiles on end |
+| `lap` | `exterior_wall_cladding_03` | lap siding |
+| `wave` | `corrugated_iron_03` | corrugated iron |
+| `cast` | `concrete_wall_008` | fair-faced concrete |
+| `plain` | `concrete_wall_009` | painted concrete, a house's footing |
+| `wood` | `japanese_wooden_wall` | dark boards |
+| `granite` | `granite_tile_03` | stone on ground floors |
+| `slab` | `concrete_tile_facade` | combed slabs |
+
+Own work, drawn by `frontend/tools/surfaces/walls.py` (numpy; the pictures it writes are not in the repository): `mosaic` (glazed
+tiles 45 × 95 mm), `longs` (60 × 227 mm), `spray` and `stucco` (sprayed mortar), `rib` (folded steel sheet), `grime` (not a picture
+but numbers: where rain has run, cracks, clouds, spots).
+
 **Its picture** `frontend/public/img/courses/shinjuku.webp` (About, the list of courses): an in-game picture of our own
 build of 2026-12-24, the R34 on 靖国通り before セントラルロード's gate in the rain (quality ultra, WebGPU, 1920×1080 →
 1600×900 WebP q84). To take it again: `game.spy` from (−766.6, 713.6), 0.55 m above the ground, to (−763.9, 690), 4.3 m;

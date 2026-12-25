@@ -20,7 +20,8 @@ export interface Pitch {
   hip: boolean;
   /** half the ridge's length */
   R: number;
-  tiled: boolean;
+  /** what lies on it (`STUFF`): only tiles have a row of rounds at the eaves */
+  stuff: number;
   colour: string;
 }
 /** heading at which a part's x runs along (dx, dz) */
@@ -28,22 +29,22 @@ const along = (dx: number, dz: number) => Math.atan2(-dz, dx);
 
 /** gutters, the lowest row of tiles, ridges and barge boards of a pitched roof */
 export function eaves(r: Relief, s: Solids, g: Pitch, l: Look, age: number) {
-  const e = new Dice(l.seed * 389 + 3), gutter = e.pick(['#5b4c40', '#dcdad2', '#8c9091', '#3f3a37']), p = (u: number, v: number) => [g.x + g.dx * u - g.dz * v, g.z + g.dz * u + g.dx * v] as const, tint = g.colour, dirt = age * 0.6;
+  const e = new Dice(l.seed * 389 + 3), gutter = e.pick(['#5b4c40', '#dcdad2', '#8c9091', '#3f3a37']), p = (u: number, v: number) => [g.x + g.dx * u - g.dz * v, g.z + g.dz * u + g.dx * v] as const, tint = g.colour, dirt = age * 0.6, tiled = g.stuff === STUFF.roofTile;
   /** an edge of the roof from a to b (outside on the left), as a wall */
   const edge = (a: readonly [number, number], b: readonly [number, number]) => new Plane(a[0], a[1], b[0], b[1], g.y, Math.hypot(b[0] - a[0], b[1] - a[1]));
   const wet = [edge(p(g.W, g.D), p(-g.W, g.D)), edge(p(-g.W, -g.D), p(g.W, -g.D))];
   if (g.hip) wet.push(edge(p(g.W, -g.D), p(g.W, g.D)), edge(p(-g.W, g.D), p(-g.W, -g.D)));
   for (const f of wet) {
     const n = Math.max(1, Math.round(f.L / 1.06)), w = f.L / n, m = Math.max(1, Math.round(f.L)), q = f.L / m;
-    if (g.tiled) for (let k = 0; k < n; k++) r.on(f, 'tiles', (k + 0.5) * w, 0.015, 0.02, { sx: w / 1.06, tint, dirt });
-    else f.box(s, 0, f.L, -0.05, 0.012, -0.12, 0.012, paint(tint, STUFF.metal, 1.4), 63);
+    if (tiled) for (let k = 0; k < n; k++) r.on(f, 'tiles', (k + 0.5) * w, 0.015, 0.02, { sx: w / 1.06, tint, dirt });
+    else f.box(s, 0, f.L, -0.05, 0.012, -0.12, 0.012, paint(tint, g.stuff, 1.4), 63);
     for (let k = 0; k < m; k++) r.on(f, 'gutter', (k + 0.5) * q, -0.045, 0.012, { sx: q, tint: gutter, dirt });
   }
   const ridge = (a: readonly [number, number], ya: number, b: readonly [number, number], yb: number) => {
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L)), h = along((b[0] - a[0]) / L, (b[1] - a[1]) / L), size = Math.hypot(L, yb - ya) / n;
     for (let k = 0; k < n; k++) {
       const t = (k + 0.5) / n;
-      r.put(PART.ridge, a[0] + (b[0] - a[0]) * t, ya + (yb - ya) * t - 0.02, a[1] + (b[1] - a[1]) * t, h, { sx: size, sy: g.tiled ? 1 : 0.45, sz: g.tiled ? 1 : 0.9, lean: Math.atan2(yb - ya, L), tint, dirt });
+      r.put(PART.ridge, a[0] + (b[0] - a[0]) * t, ya + (yb - ya) * t - 0.02, a[1] + (b[1] - a[1]) * t, h, { sx: size, sy: tiled ? 1 : 0.45, sz: tiled ? 1 : 0.9, lean: Math.atan2(yb - ya, L), tint, dirt });
     }
   };
   ridge(p(-g.R, 0), g.ridge, p(g.R, 0), g.ridge);
@@ -52,7 +53,7 @@ export function eaves(r: Relief, s: Solids, g: Pitch, l: Look, age: number) {
     // the barge boards, a hand wide, before the roof's cut end, and the tiles' edge over them
     const f = i > 0 ? edge(p(g.W, -g.D), p(g.W, g.D)) : edge(p(-g.W, g.D), p(-g.W, -g.D)), c = paint(e.chance(0.5) ? '#5b4c40' : '#cfcabc', STUFF.paint), rise = g.ridge - g.y;
     for (const [u0, u1, y0, y1] of [[0, f.L / 2, 0, rise], [f.L / 2, f.L, rise, 0]]) {
-      sloped(s, f, u0, y0 - 0.02, u1, y1 - 0.02, -0.03, 0.025, 0.2, c), sloped(s, f, u0, y0 + 0.03, u1, y1 + 0.03, -0.14, 0.05, 0.05, paint(tint, g.tiled ? STUFF.roofTile : STUFF.metal, 1.4));
+      sloped(s, f, u0, y0 - 0.02, u1, y1 - 0.02, -0.03, 0.025, 0.2, c), sloped(s, f, u0, y0 + 0.03, u1, y1 + 0.03, -0.14, 0.05, 0.05, paint(tint, g.stuff, 1.4));
     }
   }
 }
