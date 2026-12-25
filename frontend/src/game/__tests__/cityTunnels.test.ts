@@ -263,7 +263,7 @@ describe('a tile with a tunnel', () => {
   });
 });
 
-describe.skipIf(index?.format !== 3)('the tunnels of the town\'s pack', () => {
+describe.skipIf(!index)('the tunnels of the town\'s pack', () => {
   it('have lights in a row on their roads and at least 4.5 m of room under the ground above', () => {
     let lamps = 0, mouths = 0, closed = 0;
     const wrong: string[] = [];
