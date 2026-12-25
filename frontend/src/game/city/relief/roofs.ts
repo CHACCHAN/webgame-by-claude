@@ -40,8 +40,8 @@ export function eaves(r: Relief, s: Solids, g: Pitch, l: Look, age: number) {
     // (over a hip's corner the gutters of its two sides run on into one another)
     const corner = (u: number) => (g.hip && !(g.inner && [1, -1].some((j) => Math.hypot(f.x(u, 0) - p(-I, j * g.D)[0], f.z(u, 0) - p(-I, j * g.D)[1]) < 0.05)) ? 0.115 : 0);
     const n = Math.max(1, Math.round(f.L / 1.06)), w = f.L / n, a = -corner(0), z = f.L + corner(f.L), m = Math.max(1, Math.round(z - a)), q = (z - a) / m;
-    // (behind the tiles' waves the eaves are closed, or one sees the sky through them from below)
-    if (tiled) f.box(s, 0, f.L, -0.05, 0.012, -0.05, 0.016, paint(tint, g.stuff, 0.8), 63);
+    // (close behind the tiles' waves the eaves are closed, or one looks up through them from along the wall)
+    if (tiled) f.box(s, 0, f.L, -0.05, 0.012, -0.05, 0.022, paint(tint, g.stuff, 0.8), 63);
     if (tiled) for (let k = 0; k < n; k++) r.on(f, 'tiles', (k + 0.5) * w, 0.015, 0.02, { sx: w / 1.06, tint, dirt });
     else f.box(s, 0, f.L, -0.05, 0.012, -0.12, 0.012, paint(tint, g.stuff, 1.4), 63);
     for (let k = 0; k < m; k++) r.on(f, 'gutter', a + (k + 0.5) * q, -0.045, 0.012, { sx: q, tint: gutter, dirt });
