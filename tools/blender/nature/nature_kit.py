@@ -854,6 +854,14 @@ class Tree:
         quad(g, [P(lo[0], lo[1], mid[2]), P(lo[0], hi[1], mid[2]), P(hi[0], hi[1], mid[2]), P(hi[0], lo[1], mid[2])], CELLS['top'], 1.0, sw, branch.phase, mirror=turned, trim=trim)
         if side_card:
             quad(g, [P(lo[0], mid[1], lo[2]), P(lo[0], mid[1], hi[2]), P(hi[0], mid[1], hi[2]), P(hi[0], mid[1], lo[2])], CELLS['side'], 1.0, sw, branch.phase, mirror=turned, trim=trim)
+        # (`clump_end`: a bough that comes towards the eye shows neither of those two but its hanging end, or one sees the
+        # bare trunk through the middle of the crown: the same picture hung up by its foot, this share of the bough long)
+        end = self.spec.get('clump_end', 0)
+        if end:
+            long, wide = (hi[0] - lo[0]) * end, s * ((hi[1] - lo[1]) * 0.42)
+            foot = P(lo[0] + (hi[0] - lo[0]) * 0.6, mid[1], mid[2]) + UP * (long * 0.45)
+            tip = foot + unit(a * np.array([1, 0, 1]) * 0.35 - UP) * long
+            quad(g, [foot - wide, foot + wide, tip + wide, tip - wide], CELLS['top'], 1.0, sw, branch.phase, mirror=branch.phase > 0.5, trim=trim)
 
     def lod1(self):
         g = Geo()

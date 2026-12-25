@@ -23,6 +23,7 @@ import { DISTANT_COVER, groundMaterial, type GroundDetail, type GroundLook } fro
 import { rootShade } from './rootShade';
 import { cullPassGround, cullRoad } from './groundCull';
 import { roadMaterial as roadSurface } from './roadMaterial';
+import { dampen } from './seeps';
 import { findCorners } from '../track/corners';
 import { placeProp, prop, type PropModel } from './props';
 import { beaconPulse, buildBeacons } from './beacons';
@@ -157,16 +158,21 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
   // ------------------------------------------------------------------ road
   const town = track.design.id === 'kirifuri-lakeside' ? track.zone.indexOf('finish') : -1;
   const roofs = roofSpans(track);
+  // (quality ultra; not on the ridge, which has no hill over it)
+  const draining = detail >= 3 && terrain.landform !== RIDGE;
   const roadMaterial = layersLoaded()
     ? (roadSurface({
         markings: 'touge',
         bare: terrain.landform === RIDGE,
+        seeps: draining,
         roofs,
         townFrom: town < 0 ? undefined : town * DS,
         entries: town < 0 ? undefined : [{ ...KIRIFURI_TOWN.access, street: true }, KIRIFURI_F1.access],
       }, detail) as unknown as THREE.MeshStandardMaterial)
     : plainRoadMaterial(surfaceImage, surfaceTexture);
-  const road = new THREE.Mesh(buildRoadGeometry(track), roadMaterial);
+  const roadway = buildRoadGeometry(track);
+  if (draining) dampen(roadway, track, sides);
+  const road = new THREE.Mesh(roadway, roadMaterial);
   road.receiveShadow = true;
   road.name = 'road';
   cullRoad(road);
@@ -1493,6 +1499,7 @@ export function buildClutter(
       style,
       views: opts.views,
       banks: veg.scrub ? opts.crowns : undefined,
+      hedges: veg.scrub,
     });
     if (opts.banks && veg.tier === 'full') {
       plantBankGrass(track, terrain, opts.banks, planted.under, underSet.ids.indexOf('kusa'), rootingPoint, vergeGrowth);

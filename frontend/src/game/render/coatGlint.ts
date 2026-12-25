@@ -211,8 +211,9 @@ class BeamLightNode extends SpotLightNode {
       // (what gets out past the pattern, on every side ahead: no shadow, it comes from the whole nose of the car)
       const bare: N = (self as unknown as { baseColorNode: N | null }).baseColorNode ?? self.colorNode;
       const lit: N = (normalView as N).dot(lightDirection).mul(foliage ? 0.5 : 0.85).add(foliage ? 0.5 : 0.15).clamp();
-      // (the verge and the first trees; beyond a field's edge it is less than the night's own light: a hillside 100 m off stood there like snow)
-      this.spill = bare.mul(fall).mul(smoothstep(78, 20, d)).mul(spillNode(along)).mul(u.pattern).mul(foliage ? lit.mul(leafGain) : lit);
+      // (the verge and the first trees; beyond a field's edge it is less than the night's own light: a hillside that faces the
+      // car stood there like snow, so open ground and stone take it only from near by)
+      this.spill = bare.mul(fall).mul(foliage ? smoothstep(78, 20, d) : smoothstep(44, 10, d)).mul(spillNode(along)).mul(u.pattern).mul(foliage ? lit.mul(leafGain) : lit);
     }
     // a ground in the light of another vehicle's lamps: the vehicles between them throw their shadow (`vehicleShade.ts`)
     if (!light.castShadow && takesVehicleShade(builder.material)) lightColor = lightColor.mul(beamShade(positionWorld, lightPosition(light), u.own, cone.mul(window)));

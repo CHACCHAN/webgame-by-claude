@@ -58,23 +58,23 @@ RECIPE = {
     'trunk': dict(height=18.70, vary=0.11, radius=0.27, segs=20, sides=12, rep=2.0, taper=0.9, lean=0.025, wiggle=0.01, flare=0.45, collar=0.27),
     'levels': [
         # the boughs: down and out, the end swept up
-        dict(n=104, span=(0.1, 0.985), angle=lambda f, r: 100 - 42 * f ** 1.4 + r.n(5), length=lambda f, p, r: crown(f) * r.u(0.84, 1.12),
+        dict(n=150, span=(0.07, 0.985), angle=lambda f, r: 100 - 42 * f ** 1.4 + r.n(5), length=lambda f, p, r: crown(f) * r.u(0.84, 1.12),
              droop=0.35, droop_by=lambda f: 1 - 0.6 * f, upturn=0.8, wiggle=0.12, segs=6, radius_per_m=0.012, tip=0.004, flex=0.5),
         # the branchlets: they hang
-        dict(n=lambda p, r: max(2, int(p.length / 0.25)), span=(0.14, 0.95), planar=True, angle=lambda f, r: 62 + r.n(7),
+        dict(n=lambda p, r: max(2, int(p.length / 0.3)), span=(0.05, 0.95), planar=True, angle=lambda f, r: 62 + r.n(7),
              length=lambda f, p, r: p.length * 0.42 * (1 - 0.6 * f) * r.u(0.7, 1.12), droop=0.95, wiggle=0.08, segs=3, radius_per_m=0.008,
              rmin=0.003, tip=0.002, flex=0.4, lift=0.1, min=0.12),
     ],
-    'leaf': dict(level=2, tips=[1], mode='fan', per_m=3.4, size=0.75, aspect=0.58, angle=34, roll=34, bend=0.45, start=0.04,
+    'leaf': dict(level=2, tips=[1], mode='fan', per_m=3.4, size=0.86, aspect=0.6, angle=34, roll=34, bend=0.45, start=0.04,
                  cells=['twig0', 'twig1'], tip_scale=1.15, flex=0.3),
-    'clump1': 1, 'clump2': 1, 'lod1_twigs': 12, 'lod1_grow': 0.85, 'lod2_every': 2, 'lod2_grow': 1.16,
+    'clump1': 1, 'clump2': 1, 'clump_end': 0.5, 'lod1_twigs': 8, 'lod1_grow': 0.85, 'lod2_every': 2, 'lod2_grow': 1.16,
     # Follow the hanging sprays more than the cone of the whole crown.
     'inner_dark': 0.3, 'volume_normal': 0.35,
 }
 
 BARK = plates('#261c17', '#5f4838', '#6f5642', '#6d655c', size=0.55)
 
-SPECIES = dict(id='fichte', seed=59, variants=3, recipe=RECIPE, twigs={'twig0': twig, 'twig1': twig}, twig_ao=0.02, alpha_gain=1.7,
+SPECIES = dict(id='fichte', seed=59, variants=3, recipe=RECIPE, twigs={'twig0': twig, 'twig1': twig}, twig_ao=0.02, alpha_gain=2.0,
                bark_height=BARK[0], bark_colour=BARK[1], bark_relief=2.0, impostor=(128, 352))
 
 if __name__ == '__main__':

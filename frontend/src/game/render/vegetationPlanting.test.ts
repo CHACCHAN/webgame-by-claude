@@ -262,11 +262,15 @@ describe('vegetation planting', () => {
       expect(banks.slice(0, c.cover.length)).toEqual(c.cover);
       const scrub = banks.slice(c.cover.length);
       expect(scrub.length).toBeGreaterThan(2000);
-      expect(scrub.length).toBeLessThan(40000);
+      expect(scrub.length).toBeLessThan(60000);
+      if (process.env.COUNT) console.log(course.id, 'scrub', scrub.length, 'level', scrub.filter((p) => rootingPoint(terrain.near, p.x, p.z).steep < 0.28).length);
       for (const p of scrub) {
         expect(['sasa', 'yabu']).toContain(coverIds[p.species]);
         expect(terrain.roadDistAt(p.x, p.z)).toBeLessThan(150);
-        expect(rootingPoint(terrain.near, p.x, p.z).steep).toBeGreaterThan(0.27);
+        // (level ground only where no crown shades it)
+        const { steep } = rootingPoint(terrain.near, p.x, p.z), grid = terrain.near;
+        const over = crowns.cover[Math.round((p.z - grid.z0) / grid.cell) * grid.nx + Math.round((p.x - grid.x0) / grid.cell)];
+        if (steep < 0.27) expect(over).toBeLessThan(25);
         // (what is lower than a driver's eye is in nobody's way)
         const root = rootingPoint(terrain.near, p.x, p.z).y;
         expect(p.y + SPECIES[coverIds[p.species]].tall! * p.scale).toBeLessThanOrEqual(Math.max(limit(p.x, p.z) + 0.11, root + UNDER_EYE + 0.01));

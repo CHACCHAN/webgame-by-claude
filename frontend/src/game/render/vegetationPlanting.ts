@@ -632,6 +632,8 @@ export interface CoverOptions {
   views?: (x: number, z: number) => number;
   /** thickets where no tree may stand (under a view, above the tree line), so far from the road (m; default 130, 0: none) */
   thickets?: number;
+  /** a motorway's banks grown over in belts (quality ultra) */
+  hedges?: boolean;
   /** low scrub on the cuttings and the open banks (quality ultra): the crowns that cover the ground (`canopyCover`) */
   banks?: Uint8Array;
 }
@@ -951,14 +953,19 @@ export function plantCover(
           const d = terrain.roadDistAt(x, z);
           if (!(d > 7 && d < BANK_REACH)) continue;
           const q = rootingPoint(grid, x, z);
-          if (q.steep < 0.28 || q.steep > 2.3) continue;
+          if (q.steep > 2.3) continue;
+          const shade = crowns[Math.round((z - grid.z0) / grid.cell) * grid.nx + Math.round((x - grid.x0) / grid.cell)];
           // (on a steep cutting the crowns that cover a place on the map stand high over it)
-          if (crowns[Math.round((z - grid.z0) / grid.cell) * grid.nx + Math.round((x - grid.x0) / grid.cell)] > 70 + 185 * smoothstep(0.85, 1.35, q.steep)) continue;
+          if (shade > 70 + 185 * smoothstep(0.85, 1.35, q.steep)) continue;
+          // level ground is the thickets' (above), but what no tree shades and nobody mows is no lawn either: it closes too, in
+          // lower and looser stands (not the grassland over the tree line)
+          const level = q.steep < 0.28;
+          if (level && (ridge || shade > 24)) continue;
           if (lf.waterLevel !== null && q.y < lf.waterLevel + 0.4) continue;
           const patch = noise2(x / 11.3 + 21, z / 11.3 - 40) + 0.55 * noise2(x / 31 - 9, z / 31 + q.y / 23);
           const bare = smoothstep(0.75, 1.9, q.steep);
-          const grown = smoothstep(-0.3 + 0.16 * bare, 0.56, patch + 0.3 * (soilPocket(x, q.y, z) - 0.75));
-          if (dice > grown * (0.9 - 0.12 * bare)) continue;
+          const grown = smoothstep(-0.42 + 0.2 * bare, 0.5, patch + 0.3 * (soilPocket(x, q.y, z) - 0.75));
+          if (dice > grown * (level ? 0.62 : 0.94 - 0.1 * bare)) continue;
           if (lf.flats?.some((site) => site.distance(x, z, 0.5) <= 0.5)) continue;
           if (townWeight(terrain, x, z) > 0.2 || keepOut.some((k) => (x - k.x) ** 2 + (z - k.z) ** 2 < k.r * k.r)) continue;
           if (d < 26) {
@@ -970,9 +977,27 @@ export function plantCover(
             if (opts.accept && !opts.accept(proj.s, proj.lateral)) continue;
           }
           const mat = own() < 0.46 + 0.2 * bare;
-          const bush = put(cover, coverIds, mat ? 'sasa' : 'yabu', q, ((mat ? 0.62 : 0.34) + 0.36 * grown) * (1 - 0.22 * bare), 0.05 + q.steep * 0.1, false, 1.2, own);
+          const bush = put(cover, coverIds, mat ? 'sasa' : 'yabu', q, ((mat ? 0.66 : 0.38) + 0.42 * grown) * (level ? 0.8 : 1 - 0.18 * bare), 0.05 + q.steep * 0.1, false, 1.3, own);
           if (bush) bush.lean = 0.7;
         }
+      }
+    }
+  }
+  if (opts.hedges && divided) {
+    // Between the mown strip and the fields a motorway's bank is left to itself: blackthorn, hazel and young ash in belts
+    // as long as a train, man high in the middle and knee high along the edge. (Numbers of its own, last in the list.)
+    const own = rng(7411);
+    for (let s = 0; s < track.length; s += 1.1) {
+      for (const side of [1, -1]) {
+        const along = s + own() * 1.1, across = own(), dice = own();
+        const edge = track.width[clamp(Math.round(s), 0, track.count - 1)] / 2 + SHOULDER;
+        const off = edge + (side < 0 ? divided.left - 4.2 + across * 7.5 : 8.6 + across * 7.8);
+        const g = spot(along, side * off, true);
+        if (!g || g.steep > 1.1) continue;
+        const belt = smoothstep(-0.2, 0.34, noise2(along / 74 + side * 31, side * 9.7) + 0.4 * noise2(g.x / 13 - 50, g.z / 13 + 8));
+        const middle = 1 - Math.abs(across * 2 - 1);
+        if (dice > belt * (0.35 + 0.65 * smoothstep(0, 0.4, middle))) continue;
+        put(cover, coverIds, 'yabu', g, 0.42 + 0.6 * belt * smoothstep(0, 0.7, middle) + 0.16 * own(), 0.06 + g.steep * 0.12, false, 1.15, own);
       }
     }
   }

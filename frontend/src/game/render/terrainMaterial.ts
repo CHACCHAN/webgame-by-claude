@@ -215,7 +215,8 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     // under the trees: needles and twigs of the cedars, elsewhere broad leaves, moss where it stays damp
     const wood = either(over_(zone.r as Float, 0.6), kind('mossFloor', 0.082, 0.076, 0.036), either(over_(zone.b as Float, 0.53), kind('leaves', 0.08, 0.064, 0.044), kind('needles', 0.105, 0.072, 0.046)));
     // in the open: turf, with the bare brown soil and its first green on what is too steep for it
-    const bare = over_(slope.mul(1.7).add(zone.g.mul(0.4)) as Float, 0.62);
+    // (grass and creepers hold on up to some 50°; bare are patches, and the cut while it is new)
+    const bare = over_(slope.mul(1.2).add(zone.g.mul(0.42)).add(cut.mul(0.08)) as Float, 0.62);
     const turf = look.grass === 'grass' ? kind('grass', 0.072, 0.078, 0.027) : either(over_(zone.a as Float, 0.52), kind('grass', 0.058, 0.074, 0.024), kind('twigs', 0.085, 0.084, 0.04));
     const field = look.fields ? kind('grass', 0.1268, 0.1614, 0.0346) : either(bare, kind('bank', 0.082, 0.067, 0.041), turf);
     coverKind = look.fields ? field : either(step(dice(4), floorW), wood, field);
@@ -276,7 +277,13 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
   ) as unknown as Vec4 : null;
   let rockC: Vec4;
   let rockSides: { atX: Vec2; atZ: Vec2; wx: Float; wz: Float; sx: Float; sz: Float } | null = null;
-  if (far) rockC = c4('rock_c', P.xz.div(47));
+  if (far && detail >= 3 && !look.fields && naturePhotos()) {
+    // (seen from above the rock runs down the crater's walls in streaks: here too it is a hillside from the air, laid from
+    // the side the face looks to, in the colour and at the height the layer has)
+    const wall = kind(look.ridge ? 'farCrags' : 'farRocks', 0.084, 0.079, 0.065);
+    const seen = photoOnLand(P, N, wall.index, wall.metres.mul(1.7) as Float, { k: 2, turn: 0.12, cells: 1.1 });
+    rockC = vec4(dressed(seen.colour, { ...wall, grey: float(0.8) }), seen.height.mul(0.36).add(0.6)) as unknown as Vec4;
+  } else if (far) rockC = c4('rock_c', P.xz.div(47));
   // Rolling farmland has no sheer cliffs. A top projection saves a second
   // rock sample and both cliff normal samples on the motorway.
   else if (look.fields) rockC = wild ? grassC : c4('rock_c', P.xz.div(4.3));
@@ -487,7 +494,9 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     if (wild) {
       const onTop = max(tRock, tGravel ?? 0);
       nW = normalize(mix(mix(N, cover!.normal, float(1).sub(pool)), stone!.normal.add(vec3(0, planted ? ledge.mul(0.19) : 0, 0)), onTop)) as unknown as Vec3;
-      rough = mix(rough, mix(cover!.rough, stone!.rough, onTop).mul(0.5).add(0.48), float(1).sub(wet)) as Float;
+      // (a scan measures one blade's gloss, and the ground is thousands of them in every direction: at the scan's own number
+      // a meadow under a low moon shone like snow)
+      rough = mix(rough, mix(cover!.rough.mul(0.16).add(0.82), stone!.rough.mul(0.5).add(0.48), onTop), float(1).sub(wet)) as Float;
       mat.roughnessNode = rough;
     } else if (detail >= 2 && rockSides) {
       const { atX, atZ, wx, wz, sx, sz } = rockSides;

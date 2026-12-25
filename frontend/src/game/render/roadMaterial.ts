@@ -42,6 +42,8 @@ export interface RoadLook {
   entries?: { s: number; side: number; street?: boolean }[];
   /** above the trees: grit and soil lie along the edge, hardly a leaf */
   bare?: boolean;
+  /** the hillside drains onto it here and there: `road` has a third number (`seeps.ts`), looked at only over the photographed asphalt */
+  seeps?: boolean;
 }
 
 /** how far (m) into a roofed stretch the rain still wets the road (blown in at its mouths) */
@@ -72,7 +74,7 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
   const mat = new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 1 });
   mat.name = 'road';
   const paving = look.localPaving ? attribute('paving', 'vec4') : null;
-  const road = paving ?? attribute('road', 'vec2'), st = uv() as unknown as Vec2;
+  const road = paving ?? attribute('road', look.seeps ? 'vec3' : 'vec2'), st = uv() as unknown as Vec2;
   const lat = (paving ? st.x : road.x) as Float, hw = road.y as Float;
   const s = st.y as Float;
   const at = vec2(lat, s) as Vec2;
@@ -380,6 +382,17 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
     leaf = max(leaf, silt.mul(0.75)) as Float;
     rough = mix(rough, float(0.9), leaf) as Float;
     paint = paint.mul(float(1).sub(leaf)) as Float;
+  }
+  if (look.seeps && laid) {
+    // damp from the hillside: dark where the pores are full, a shine only in the middle where it still runs, its rim torn
+    // by the grain it creeps through (in the rain all of the road is wet)
+    const reach = (road as unknown as Vec3).z as Float;
+    const rim = inside.sub(0.05).add(marks.b.sub(0.5).mul(0.24)).add(marks2.b.sub(0.5).mul(0.2)).add(mA.a.sub(0.5).mul(1.1)).add(mB.b.sub(0.5).mul(0.7)) as Float;
+    const held = smoothstep(0.02, 0.25, reach).mul(float(1).sub(wet)).mul(LITTER).toVar() as Float;
+    const damp = smoothstep(reach, reach.mul(0.72).sub(0.12), rim).mul(held) as Float, runs = smoothstep(reach.mul(0.66), reach.mul(0.3).sub(0.1), rim).mul(held) as Float;
+    const full = clamp(damp.mul(0.66).add(runs.mul(0.34)), 0, 1);
+    col = col.mul(mix(vec3(1), vec3(0.47, 0.46, 0.45), full)) as unknown as Vec3;
+    rough = mix(rough, float(0.3), runs.mul(laid.height.mul(0.5).add(0.5)).add(damp.mul(0.22)).min(1)) as Float;
   }
   if (look.brightness !== undefined && look.brightness !== 1) col = col.mul(look.brightness) as unknown as Vec3;
 
