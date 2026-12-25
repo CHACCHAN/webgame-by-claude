@@ -308,14 +308,14 @@ export function relieve(out: ReliefOut, b: Building, l: Look, sides: Side[], pla
       hook++, out.hooks.push(f.x(at), f.zero + y, f.z(at), f.nx, f.nz, f.x(f.L - at), f.z(f.L - at), f.zero + a, f.zero + z);
       taken.push([at - 0.17, at + 0.17, a - 0.2, y + 0.12], [f.L - at - 0.17, f.L - at + 0.17, z - 0.2, y + 0.12]);
     }
-    if (i === balcony) balconyOf(out, l, f, face, d, e, age);
+    const over = i === balcony ? balconyOf(out, l, f, face, d, e, age) : null;
     for (const q of list) {
       const wide = q.u1 - q.u0, tall = q.y1 - q.y0, mid = (q.u0 + q.u1) / 2, own = { tint: frame, dirt: age * 0.7 };
       let boxed = false;
       if (plan) {
         const under = i === balcony && q.row === 1;
         if (cases) r.on(f, 'case', mid, q.y1 + 0.005, 0, { ...own, sx: wide + 0.12 });
-        else if (old && q.u1 + 0.45 < (q.col + 1) * (f.L / face.bays) + 0.05 && d.chance(0.7)) boxed = true, r.on(f, 'shutters', q.u1 + 0.24, q.y0 - 0.04, 0, { sx: 0.52, sy: (tall + 0.08) / 1.2, tint: '#8a6d55', dirt: age });
+        else if (old && q.u1 + 0.45 < (q.col + 1) * (f.L / face.bays) + 0.05 && d.chance(0.7) && !(plan.wall === i && q.row === 0 && Math.abs(q.u1 + 0.24 - plan.u) < 0.8)) boxed = true, r.on(f, 'shutters', q.u1 + 0.24, q.y0 - 0.04, 0, { sx: 0.52, sy: (tall + 0.08) / 1.2, tint: '#8a6d55', dirt: age });
         if (hoods && !under && q.y1 + 0.55 < H) run(r, f, 'eaves', q.u0 - 0.14, q.u1 + 0.14, q.y1 + (cases ? 0.37 : 0.26), 0, own);
         r.on(f, 'sill', mid, q.y0, 0, { ...own, sx: wide + 0.1 });
         if (gratings && q.row === 0 && wide < 2.4 && d.chance(0.6)) r.on(f, 'grate', mid, q.y0 + 0.01, 0, { ...own, sx: wide, sy: tall - 0.02 });
@@ -359,7 +359,7 @@ export function relieve(out: ReliefOut, b: Building, l: Look, sides: Side[], pla
       if (d.chance(0.6)) bare(0.52, l.ground - 0.31, 0.25) ? (r.on(f, 'hood', 0.52, l.ground - 0.31, 0, { tint: STEEL, dirt: age, sx: 0.8, sy: 0.8, sz: 0.75 }), r.stain(f, STAIN.soot, 0.52, l.ground - 0.5, 0.6, 0.9, age * 0.6)) : mouth(0.32, l.ground - 0.2);
       else if (e.chance(0.5)) mouth(0.34, l.ground - 0.4);
       if (e.chance(0.45) && l.storeys > 1) mouth(f.L - 0.35, l.ground + l.storey - 0.35);
-      if (i === plan.wall) entrance(out, l, f, face, plan, d, e, floor, age, (u) => under(u, 0));
+      if (i === plan.wall) entrance(out, l, f, face, plan, d, e, floor, age, (u) => under(u, 0), over !== null && over[0] < plan.u + 0.9 && over[1] > plan.u - 0.9);
       else if (w.gap >= 3 && d.chance(0.3)) {
         // the water heater on its flank
         const u = f.L * d.range(0.3, 0.7), y = floor(u, 0.3) + 0.9;
@@ -396,7 +396,7 @@ function meter(r: Relief, f: Plane, u: number, y: number, up: number, age: numbe
 }
 
 /** the way in: door, step, lamp and eaves; what stands before it; the yard with its wall and gate */
-function entrance(out: ReliefOut, l: Look, f: Plane, face: Face, plan: Plan, d: Dice, e: Dice, floor: (u: number, o: number) => number, age: number, window: (u: number) => boolean) {
+function entrance(out: ReliefOut, l: Look, f: Plane, face: Face, plan: Plan, d: Dice, e: Dice, floor: (u: number, o: number) => number, age: number, window: (u: number) => boolean, roofed: boolean) {
   const { solids, glows, relief: r } = out, u = plan.u, g = floor(u, 0.6), y = Math.max(0, g) + (d.chance(0.5) ? 0.17 : 0.32), D = plan.yard, tall = 2.08, frame = d.pick([ALU, BRONZE, BLACK]);
   out.spots?.keep(f, u - 0.8, u + 0.8, D ? D + 1 : 1.5);
   if (y + tall + 0.3 > l.ground + 0.25) return;
@@ -413,8 +413,9 @@ function entrance(out: ReliefOut, l: Look, f: Plane, face: Face, plan: Plan, d: 
     slab(solids, f, u - 0.68, u + 0.68, two ? m : g - 0.25, y, 0, two ? reach - 0.29 : reach, c);
   }
   if (reach > 0.45) {
-    if (d.chance(0.5)) r.on(f, 'canopy', u, y + tall + 0.2, 0, { tint: frame, dirt: age, sz: Math.min(1, (reach + 0.05) / 0.85) });
-    else {
+    // (under a balcony the door needs no roof of its own)
+    if (d.chance(0.5)) !roofed && r.on(f, 'canopy', u, y + tall + 0.2, 0, { tint: frame, dirt: age, sz: Math.min(1, (reach + 0.05) / 0.85) });
+    else if (!roofed) {
       const c = paint(l.colour, STUFF.plaster, 0.9), o = Math.min(0.85, reach + 0.05);
       f.box(solids, u - 0.85, u + 0.85, y + tall + 0.2, y + tall + 0.32, 0, o, c, 63), f.box(solids, u - 0.87, u + 0.87, y + tall + 0.32, y + tall + 0.345, 0, o + 0.02, paint(frame, STUFF.metal), 63);
     }
@@ -502,8 +503,8 @@ function yard(out: ReliefOut, l: Look, f: Plane, own: Face, plan: Plan, d: Dice,
   }
 }
 
-/** a balcony before the upper rooms of a house */
-function balconyOf(out: ReliefOut, l: Look, f: Plane, face: Face, d: Dice, e: Dice, age: number) {
+/** a balcony before the upper rooms of a house; from where to where it goes */
+function balconyOf(out: ReliefOut, l: Look, f: Plane, face: Face, d: Dice, e: Dice, age: number): [number, number] {
   const bw = f.L / face.bays, n = Math.max(1, Math.round(face.bays * d.range(0.5, 1))), a = d.int(face.bays - n + 1), u0 = Math.max(0.05, a * bw + 0.12), u1 = Math.min(f.L - 0.05, (a + n) * bw - 0.12), deep = d.range(0.85, 1.15), y = l.ground - 0.05, solid = d.chance(0.6);
   const colour = solid && !d.chance(0.6) ? '#ded9cd' : l.colour, metal = d.pick([BRONZE, ALU, WHITE]), { relief: r, solids } = out;
   const s: Style = { kind: solid ? (e.chance(0.55) ? 'solid' : 'half') : e.chance(0.6) ? 'bars' : 'slats', metal, pane: '#dfe6e4', own: colour === l.colour, colour, slab: paint(solid ? colour : '#b7b3aa', solid ? STUFF.siding : STUFF.concrete), roof: false, pipe: metal };
@@ -515,6 +516,7 @@ function balconyOf(out: ReliefOut, l: Look, f: Plane, face: Face, d: Dice, e: Di
   if (f.nz - f.nx * 0.6 > 0.3 && e.chance(0.3)) r.put(DISH, f.x(u1 - 0.2, deep - 0.02), f.zero + y + 1.02, f.z(u1 - 0.2, deep - 0.02), -0.77, { dirt: age * 0.5 });
   if (e.chance(0.5)) r.on(f, 'ac', u0 + 0.5, y, 0.08, { tint: e.pick(CASES), dirt: age * 0.6 });
   if (solid) for (let k = 0; k < 2; k++) if (e.chance(0.3 + age * 0.5)) r.stain(f, STAIN.drip, e.range(u0 + 0.4, u1 - 0.4), y + 0.5, e.range(0.5, 1.2), 1, age * e.range(0.4, 0.9), deep + 0.003);
+  return [u0, u1];
 }
 
 /** a flight of steel stairs along the wall between two heights, in half storeys of the model's */

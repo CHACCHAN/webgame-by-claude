@@ -656,6 +656,10 @@ function gable({ solids: s, walls }: HouseOut, b: RoofPart, zero: number, top: n
       const a = p(q * W, e2 * D, y - t), f = p(q * W, 0, ridge - t), h = p(q * W, 0, ridge + 0.03), j = p(q * W, e2 * D, y + 0.03), a1 = p(q * g, e2 * D, y - t + 0.05), f1 = p(q * g, 0, ridge - t + 0.05), a2 = p(q * W, e2 * D, y - t + 0.05), f2 = p(q * W, 0, ridge - t + 0.05);
       if (q * e2 > 0) s.quad(a, f, h, j, trim), s.quad(f, a, j, h, trim), s.quad(a1, f1, f2, a2, under);
       else s.quad(f, a, j, h, trim), s.quad(a, f, h, j, trim), s.quad(f1, a1, a2, f2, under);
+      // (the end of the boxed eaves, beside the wall's corner: open, one saw the sky through the roof there)
+      const k = depth / 2, q0 = p(q * g, e2 * k, y - t), q1 = p(q * g, e2 * D, y - t), q2 = p(q * g, e2 * D, y - t + 0.05), q3 = p(q * g, e2 * k, y - t + 0.05 + (D - k) * slope);
+      if (q * e2 > 0) s.quad(q1, q0, q3, q2, under);
+      else s.quad(q0, q1, q2, q3, under);
     }
   }
   return laid;

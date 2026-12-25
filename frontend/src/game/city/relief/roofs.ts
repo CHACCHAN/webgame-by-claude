@@ -37,10 +37,14 @@ export function eaves(r: Relief, s: Solids, g: Pitch, l: Look, age: number) {
   const [I, R0] = g.inner ?? [g.W, g.R], ends = g.inner ? [1] : [1, -1], wet = [edge(p(g.W, g.D), p(-I, g.D)), edge(p(-I, -g.D), p(g.W, -g.D))];
   if (g.hip) for (const q of ends) wet.push(edge(p(q * g.W, -q * g.D), p(q * g.W, q * g.D)));
   for (const f of wet) {
-    const n = Math.max(1, Math.round(f.L / 1.06)), w = f.L / n, m = Math.max(1, Math.round(f.L)), q = f.L / m;
+    // (over a hip's corner the gutters of its two sides run on into one another)
+    const corner = (u: number) => (g.hip && !(g.inner && [1, -1].some((j) => Math.hypot(f.x(u, 0) - p(-I, j * g.D)[0], f.z(u, 0) - p(-I, j * g.D)[1]) < 0.05)) ? 0.115 : 0);
+    const n = Math.max(1, Math.round(f.L / 1.06)), w = f.L / n, a = -corner(0), z = f.L + corner(f.L), m = Math.max(1, Math.round(z - a)), q = (z - a) / m;
+    // (behind the tiles' waves the eaves are closed, or one sees the sky through them from below)
+    if (tiled) f.box(s, 0, f.L, -0.05, 0.012, -0.05, 0.016, paint(tint, g.stuff, 0.8), 63);
     if (tiled) for (let k = 0; k < n; k++) r.on(f, 'tiles', (k + 0.5) * w, 0.015, 0.02, { sx: w / 1.06, tint, dirt });
     else f.box(s, 0, f.L, -0.05, 0.012, -0.12, 0.012, paint(tint, g.stuff, 1.4), 63);
-    for (let k = 0; k < m; k++) r.on(f, 'gutter', (k + 0.5) * q, -0.045, 0.012, { sx: q, tint: gutter, dirt });
+    for (let k = 0; k < m; k++) r.on(f, 'gutter', a + (k + 0.5) * q, -0.045, 0.012, { sx: q, tint: gutter, dirt });
   }
   const ridge = (a: readonly [number, number], ya: number, b: readonly [number, number], yb: number) => {
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L)), h = along((b[0] - a[0]) / L, (b[1] - a[1]) / L), size = Math.hypot(L, yb - ya) / n;
