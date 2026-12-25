@@ -8,6 +8,7 @@ import { useVehicleTemplate, VehicleTemplates } from './vehicleCache';
 import type { CarId, CarSpec, RoadCarId } from '../vehicle/carSpecs';
 import { glassMaterial, onCarsGround, paintMaterial } from './carSurface';
 import { probing } from './reflectionProbe';
+import { wornBlack } from './roadFilm';
 import { hangWipers } from './wipers';
 import { hasExhaust, type Finish } from '../vehicle/kinds';
 import { outlet, type Outlet, tailpipes } from './tailpipes';
@@ -374,9 +375,15 @@ function withoutTransmission(mat: THREE.Material) {
  * is a dusty grey-brown of 3 %.
  */
 const DRIVEN = { car: [2.2, 2.13, 2.05], bike: [1.6, 1.53, 1.43] } as const;
+/** … its black parts and the rider's leathers have seen the road (`wornBlack`), */
+const WORN_PARTS = new Set(['trim', 'rider_suit']);
+/** … and the leathers shine as finished cowhide does: broad lights along the shoulders and folds, where the model's were cloth */
+const LEATHER = 0.78;
 function inUse(mat: THREE.Material, spec: CarSpec) {
-  const { color } = mat as THREE.MeshStandardMaterial, k = spec.bike ? DRIVEN.bike : DRIVEN.car;
+  const m = mat as THREE.MeshStandardMaterial & { colorNode?: unknown }, { color } = m, k = spec.bike ? DRIVEN.bike : DRIVEN.car;
   if (mat.name === 'tire' && color) color.setRGB(color.r * k[0], color.g * k[1], color.b * k[2]);
+  if (mat.name === 'rider_suit') m.roughness *= LEATHER;
+  if (WORN_PARTS.has(mat.name) && probing()) m.colorNode = wornBlack;
   return mat;
 }
 
