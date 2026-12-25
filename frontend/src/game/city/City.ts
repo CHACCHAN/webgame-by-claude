@@ -9,6 +9,7 @@ import { FRONTS, cityLight } from '../render/cityLight';
 import { FIELD_LAMPS, LAMP_BEAM, LAMP_CANDELA, TOWN_LAMPS } from '../render/lampField';
 import { probing, reflects } from '../render/reflectionProbe';
 import type { GameRenderer } from '../render/RenderHost';
+import { townReading } from '../render/townLight';
 import { vegetationFrame, type VegetationQuality } from '../render/vegetation';
 import { volume } from '../render/volumetricLights';
 import { wireMaterial } from '../render/wireMaterial';
@@ -28,6 +29,7 @@ import { SHEEN, farGroundMaterial, groundMaterial, solidMaterial } from './surfa
 import { Things } from './things/Things';
 import type { ThingFiles } from './things/shapes';
 import { lifeOf } from './towns';
+import { TownLight } from './TownLight';
 import { TownLife } from './traffic/TownLife';
 import { CityTrees } from './trees';
 import { Visions } from './Visions';
@@ -100,6 +102,8 @@ export class City {
   readonly lamps: CityLamps;
   readonly signals: SignalLamps;
   readonly light: CityLight;
+  /** the finer light round the player (quality ultra on WebGPU) */
+  readonly finer: TownLight | null;
   /** null while they are not open to players (`release.ts` `citytrees`) */
   readonly trees: CityTrees | null;
   /** null at quality low, and while they are not open to players (`release.ts` `citythings`) */
@@ -133,17 +137,18 @@ export class City {
       farGround: farGroundMaterial(), farWalls: facadeMaterial({ near: false, walls: files.walls, detail }), farSolids: solidMaterial(),
     };
     this.materials = Object.values(M);
-    this.stream = new CityStream(index, new URL(files.base, location.href).href, index.towns.map((t) => lifeOf(t.name)), M, quality.reach, quality.shadows, planted, !!quality.things);
+    this.stream = new CityStream(index, new URL(files.base, location.href).href, index.towns.map((t) => lifeOf(t.name)), M, quality.reach, quality.shadows, planted, !!quality.things, townReading());
     this.physics = new CityPhysics(track, this.stream);
     this.lamps = new CityLamps(this.stream, detail > 1 ? TOWN_LAMPS : FIELD_LAMPS);
     lights.farShade.leave();
     this.light = new CityLight(lights.atlas);
+    this.finer = townReading() ? new TownLight((key) => this.stream.expected(key)) : null;
     this.lamps.reset();
     this.trees = planted ? new CityTrees(quality.vegetation, lights, quality.reach.near) : null;
     this.things = quality.things ? new Things(quality.things, { ...quality, lamps: lights.lamps }) : null;
-    this.stream.onNear = (t) => (this.physics.add(t), this.sight.add(t), this.trees?.add(t), this.things?.add(t), this.life.gates?.add(t.key, t.x, t.z, t.data.gates), this.lamps.changed(), this.roofed());
-    this.stream.onDrop = (t) => (this.physics.remove(t), this.sight.remove(t), this.trees?.remove(t), this.things?.remove(t), this.life.gates?.remove(t.key), this.lamps.changed(), this.light.drop(t), this.roofed());
-    this.stream.onShade = (t) => this.light.ground(t);
+    this.stream.onNear = (t) => (this.physics.add(t), this.finer?.add(t), this.sight.add(t), this.trees?.add(t), this.things?.add(t), this.life.gates?.add(t.key, t.x, t.z, t.data.gates), this.lamps.changed(), this.roofed());
+    this.stream.onDrop = (t) => (this.physics.remove(t), this.finer?.drop(t), this.sight.remove(t), this.trees?.remove(t), this.things?.remove(t), this.life.gates?.remove(t.key), this.lamps.changed(), this.light.drop(t), this.roofed());
+    this.stream.onShade = (t) => (this.light.ground(t), this.finer?.shade(t));
     this.stream.onFar = (name, x, z, things) => this.trees?.addFar(name, x, z, things);
     this.stream.onFarDrop = (name) => this.trees?.removeFar(name);
     this.far = new FarView(far);
@@ -268,7 +273,13 @@ export class City {
     await orOff(life, off);
     // (their files may have come while the houses were still on their way)
     if (this.people) await orOff(this.people.gather(x, z, now, hour, true), off);
+    this.start.copy(eye);
     this.settle(eye);
+  }
+  private readonly start = new THREE.Vector3();
+  /** ends when the light round the place that was gathered is there (it wants the time of day: `dress`) */
+  lit() {
+    return this.finer?.first(this.start);
   }
 
   /** `lamps`: how many of them may be looked at in this frame (none said: all) */
@@ -306,6 +317,7 @@ export class City {
     this.signals.update(now);
     this.visions.update(now);
     this.settle(eye, A_FRAME);
+    this.finer?.update(eye, time);
     this.life.update(time, eye, camera);
     this.people?.update(this.life.now, eye, camera, this.life);
     this.things?.update(time, eye, camera);
@@ -318,7 +330,7 @@ export class City {
   /** the lights of the town at a time of day */
   dress(p: { lampsOn: number; night: number; rain: number; keyColor: string; keyIntensity: number }, key: THREE.Vector3) {
     const on = p.lampsOn, F = FACADE;
-    this.stream.key([key.x, key.y, key.z]);
+    const turned = this.stream.key([key.x, key.y, key.z]);
     this.life.dress(p);
     this.people?.dress(p);
     this.things?.dress(p);
@@ -344,12 +356,16 @@ export class City {
     this.shining();
     F.key.value.copy(key);
     F.sun.value.copy(c).multiplyScalar(p.night ? 0 : p.keyIntensity);
+    const sun = this.day ? [c.r, c.g, c.b].map((v) => v * p.keyIntensity) : [0, 0, 0];
+    // (what `shops.ts` says of a sign is what is drawn by night)
+    void this.finer?.dress(this.lights.hemi, key, sun, { glass: F.shop.value, sign: F.sign.value / 2.2, rooms: F.lit.value, lamps: on }, turned);
     if (p.night) F.sky.value.setRGB(0, 0, 0);
     else F.sky.value.setRGB(0.32, 0.4, 0.52);
   }
 
   dispose() {
     cityLight.on = 0;
+    this.finer?.dispose();
     this.life.dispose();
     this.people?.dispose();
     this.things?.dispose();

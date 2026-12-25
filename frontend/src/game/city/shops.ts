@@ -45,8 +45,14 @@ function tenants(out: FrontOut, f: Plane, u: number, d: Dice, n: number, storeys
   }
   return list.sort((a, b) => signCell('N', a).floor! - signCell('N', b).floor!);
 }
-/** x, z (m from the tile's corner), the way it faces (x, z), its half width, its middle's height over the street, r, g, b × area */
-export const GLOW = 9;
+/**
+ * x, z (m from the tile's corner), the way it faces (x, z), its half width, its middle's height over the street, r, g, b ×
+ * area; then as what is drawn there (`transport.ts`): its middle's height over the sea, half its height (0: nothing of its
+ * own), r, g, b as by night, what it is (`BURNS`)
+ */
+export const GLOW = 15;
+/** how brightly a sign is drawn by night, beside its picture (`FACADE.sign`); and what comes out of a shop beside its `glow` (its lamps hang over the glass: the pavement sees them, the street does not) */
+const SIGN = 2.2, INSIDE = 1.5;
 
 /** a wall as one stands before it: u from its left end, y over the building's zero, `o` out of the wall towards the street */
 export class Plane {
@@ -169,7 +175,7 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
   const base = shut ? 0.02 : t.base, pane = shut ? PANE.shutter : t.pane, light = shut ? 0 : 1;
   wall(u0, u1, foot, y0 + base), wall(u0, u1, head, G);
   opening(out, f, u0, u1, y0 + base, head, pane === PANE.open ? 0.3 : 0.16, shut ? ALU : t.frame, seed, kind, pane, light);
-  if (light) glow(glows, f, mid, w / 2, (y0 + head) / 2, 0, t.glow, w * (head - y0 - base) * 0.32);
+  if (light) glow(glows, f, mid, w / 2, (y0 + head) / 2, 0, t.glow, w * (head - y0 - base) * 0.32, (head - y0 - base) / 2, INSIDE, 0);
   if (office) {
     // a hall has its name on the wall beside it, or nothing
     if (k === 0 && G - head > 0.75) f.board(walls, 'H', 2 * SHOP.lobby + d.int(2), mid - 1.3, mid + 1.3, head + 0.1, head + 0.75, 0.03);
@@ -183,7 +189,7 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
     const strip = (v0: number, v1: number, s: number) => v1 - v0 > 0.02 && walls.board(f.p(v0, y, deep), f.p(v1, y, deep), f.p(v1, y + h, deep), f.p(v0, y + h, deep), [s, t0 + 0.002, s, t1 - 0.002], lit);
     strip(a0, mid - half, s0 + 0.0055), strip(mid + half, a1, s1 - 0.0055);
     walls.board(f.p(mid - half, y, deep), f.p(mid + half, y, deep), f.p(mid + half, y + h, deep), f.p(mid - half, y + h, deep), [s0 + 0.0045, t0 + 0.002, s1 - 0.0045, t1 - 0.002], lit);
-    if (lit > 0.2) glow(glows, f, mid, w / 2, y + h / 2, deep, c.mean, lit * (a1 - a0) * h * 0.9);
+    if (lit > 0.2) glow(glows, f, mid, w / 2, y + h / 2, deep, c.mean, lit * (a1 - a0) * h * 0.9, h / 2, lit * SIGN);
   }
   if (shut) return;
   // ---- what goes with the trade
@@ -203,7 +209,7 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
       // paper lanterns under the sign
       const a = u0 + 0.35 + i * 0.55, x = f.x(a, 0.34), z = f.z(a, 0.34), q = f.zero + head - 0.62, red: Paint = [1, 0.13, 0.04, STUFF.board];
       solids.tube(x, z, q, q + 0.09, 0.1, 0.19, 10, red, false), solids.tube(x, z, q + 0.09, q + 0.41, 0.19, 0.19, 10, red, false), solids.tube(x, z, q + 0.41, q + 0.5, 0.19, 0.1, 10, red, false), solids.tube(x, z, q + 0.5, q + 0.55, 0.1, 0.1, 8, DARK);
-      if (i === 0) glow(glows, f, a, 0.2, head - 0.4, 0.34, [1, 0.25, 0.1], 0.5);
+      if (i === 0) glow(glows, f, a, 0.2, head - 0.4, 0.54, [1, 0.25, 0.1], 0.5, 0.25, 1.6);
     }
   }
   if (life > 0.5 && d.chance(0.5) && w > 2.6) {
@@ -211,7 +217,7 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
     const a = d.chance(0.5) ? u0 + 0.35 : u1 - 0.35, i = d.pick(BLADES.night), y1 = y0 + 0.1, W = 0.42, H = 1.26, o = 0.55;
     if (out.spots) out.spots.lit.push({ f, u: a, o, sign: i });
     else stand(walls, solids, f, a, y1, W, H, o, i);
-    glow(glows, f, a, 0.2, 0.8, o, signCell('V', i).mean, 0.7);
+    glow(glows, f, a, 0.2, 0.8, o, signCell('V', i).mean, 0.7, 0), sides(glows, f, a, 0.1, y1 + H / 2, o - W / 2, o + W / 2, H / 2, signCell('V', i).mean, SIGN);
   }
 }
 
@@ -241,7 +247,7 @@ function stairs(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, y0: nu
   opening(out, f, u0, u1, y0, head, deep, paint(d.pick(['#a9a397', '#8d8880', '#b9b0a0']), STUFF.tile), Math.floor(d.next() * 4096), SHOP.lobby, PANE.hall, 0.8);
   const mid = (u0 + u1) / 2, q = 0.16;
   solids.quad(f.p(mid - q, head - 0.012, -0.7), f.p(mid + q, head - 0.012, -0.7), f.p(mid + q, head - 0.012, -0.4), f.p(mid - q, head - 0.012, -0.4), LENS);
-  glow(glows, f, mid, 0.6, 1.4, 0, [0.9, 0.85, 0.72], 1.1);
+  glow(glows, f, mid, 0.6, 1.4, 0, [0.9, 0.85, 0.72], 1.1, (head - y0) / 2, 0.9, 0);
   if (l.life < 0.25) return;
   // over the way in: the plates side by side, in as many rows as there is room for
   const e = 0.32, wide = 2 * e, across = Math.max(1, Math.floor((u1 - u0) / (wide + 0.03))), rows = Math.min(3, Math.floor((G + 0.2 - head) / (e + 0.03)), Math.ceil((l.storeys - 1) / across));
@@ -254,11 +260,17 @@ function stairs(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, y0: nu
   }
 }
 
-/** a light on the street: `area` (m²) of `rgb` at (u, y), facing the street */
-export function glow(out: number[], f: Plane, u: number, half: number, y: number, o: number, rgb: readonly [number, number, number], area: number) {
+/** half the height a small lamp counts as (m), when nothing is said of it: as bright as its `area` makes it */
+const LAMP_TALL = 0.12;
+/** a light on the street: `area` (m²) of `rgb` at (u, y), facing the street; then as it is drawn: half its height, how much brighter than `rgb`, what it is (`GLOW`) */
+export function glow(out: number[], f: Plane, u: number, half: number, y: number, o: number, rgb: readonly [number, number, number], area: number, tall = LAMP_TALL, burns = tall === LAMP_TALL ? area / (4 * half * tall) : 1, what = tall === LAMP_TALL ? 2 : 1) {
   // (a sign's mean has its white letters in it: what is seen on the pavement is the colour of its ground)
   const grey = rgb[0] * 0.3 + rgb[1] * 0.59 + rgb[2] * 0.11, c = (v: number) => Math.max(0, grey + (v - grey) * 1.6) * area;
-  out.push(f.x(u, o), f.z(u, o), f.nx, f.nz, half, Math.max(0.4, y), c(rgb[0]), c(rgb[1]), c(rgb[2]));
+  out.push(f.x(u, o), f.z(u, o), f.nx, f.nz, half, Math.max(0.4, y), c(rgb[0]), c(rgb[1]), c(rgb[2]), f.zero + y, tall, rgb[0] * burns, rgb[1] * burns, rgb[2] * burns, what);
+}
+/** … and the two faces of what hangs or stands out from the wall, `o0` to `o1` from it: told to the finer light only (`transport.ts`) */
+export function sides(out: number[], f: Plane, u: number, thick: number, y: number, o0: number, o1: number, tall: number, rgb: readonly [number, number, number], burns: number) {
+  for (const s of [-1, 1]) out.push(f.x(u + s * thick, (o0 + o1) / 2), f.z(u + s * thick, (o0 + o1) / 2), f.rx * s, f.rz * s, (o1 - o0) / 2, y, 0, 0, 0, f.zero + y, tall, rgb[0] * burns, rgb[1] * burns, rgb[2] * burns, 1);
 }
 
 /**
@@ -277,7 +289,7 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
     // a long sign as over a shop, or a tenant's plate, half as long
     const plate = d.chance(0.5), r: Region = plate ? 'N' : 'H', i = plate ? tenants(out, f, mid, d, 1, n, life)[0] : fresh(out, 'H', f, mid, 55, () => 2 * d.pick(night ? NIGHT : DAY) + d.int(2)), c = signCell(r, i), q = plate ? half / 2 : half;
     f.box(solids, mid - q, mid + q, y, y + h, 0, 0.16, DARK, 51), f.board(walls, r, i, mid - q, mid + q, y, y + h, 0.165);
-    glow(glows, f, mid, q, y + h / 2, 0.16, c.mean, c.lit * 4 * q * h * 0.5);
+    glow(glows, f, mid, q, y + h / 2, 0.17, c.mean, c.lit * 4 * q * h * 0.5, h / 2, c.lit * SIGN);
   }
   // ---- the mast of projecting signs
   if (n >= 3 && L > 3.4 && d.chance(homes ? life * 0.35 : 0.25 + life * 0.7)) {
@@ -302,7 +314,7 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
     if (area) {
       f.box(solids, u - t, u + t, y0 - 0.05, y, o0 - 0.02, o1 + 0.02, DARK, 59);
       for (let k = y0 + 0.4; k < y; k += 2.4) f.box(solids, u - 0.03, u + 0.03, k, k + 0.06, 0, o0, STEEL, 60);
-      glow(glows, f, u, 0.6, Math.min(5, (y0 + y) / 2), (o0 + o1) / 2, [sum[0] / area, sum[1] / area, sum[2] / area], area * 0.6);
+      glow(glows, f, u, 0.6, Math.min(5, (y0 + y) / 2), (o0 + o1) / 2, [sum[0] / area, sum[1] / area, sum[2] / area], area * 0.6, 0), sides(glows, f, u, t, (y0 + y) / 2, o0, o1, (y - y0) / 2, [sum[0] / area, sum[1] / area, sum[2] / area], SIGN);
     }
   }
   // ---- a board on the roof's edge, over the wide streets
@@ -314,7 +326,7 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
       const a = mid - half + (k / 4) * 2 * half;
       f.box(solids, a - 0.07, a + 0.07, top - 0.1, y, o - 0.2, o - 0.06, STEEL, 15), f.box(solids, a - 0.05, a + 0.05, top - 0.1, y + h * 0.6, o - 1.6, o - 1.5, STEEL, 15);
     }
-    glow(glows, f, mid, half, 9, 0, c.mean, half * h * 0.6);
+    glow(glows, f, mid, half, 9, 0, c.mean, half * h * 0.6, 0), glow(glows, f, mid, half, y + h / 2, o, c.mean, 0, h / 2, signCell('W', i).lit * SIGN);
   }
   void hash, void linear;
 }
