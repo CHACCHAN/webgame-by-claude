@@ -5,8 +5,8 @@ Every asset in the game is listed here with its source, licence and modification
 ## Environment constraint
 At the start the cloud network policy blocked the free asset hosts, so the first assets were generated
 procedurally in code (original work of this project, same licence as the code). The owner later allowed some
-domains: `ambientcg.com` downloads work, `api.polyhaven.com` works but `dl.polyhaven.org` (the file host) is
-still blocked, so Poly Haven files cannot be fetched. Every photo texture has a procedural fallback.
+domains: `ambientcg.com` downloads work, and since 12-25 Poly Haven's too (`api.polyhaven.com`, files from
+`dl.polyhaven.org`; before that the file host was blocked). Both are CC0. Photo textures have a procedural fallback.
 
 | Asset | Where | Source / method | Licence | Notes |
 |---|---|---|---|---|
