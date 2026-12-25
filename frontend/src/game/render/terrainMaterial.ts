@@ -396,8 +396,13 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
       if (wild) {
         // What nobody mows is no lawn: tufts a step across with the dark of their feet between them, last year's straw in swathes
         // (from where the photograph's own blades are smaller than a pixel)
-        const straw = smoothstep(0.42, 0.68, at(21, 0.6).b as Float), lawn = open.mul(smoothstep(0.24, 0.1, slope)).mul(smoothstep(5, 16, dist));
+        const gentle = smoothstep(0.38, 0.24, slope).mul(smoothstep(5, 16, dist)).toVar();
+        const straw = smoothstep(0.42, 0.68, at(21, 0.6).b as Float), lawn = open.mul(gentle);
         col = col.mul(mix(vec3(1), mix(vec3(0.5, 0.56, 0.52), vec3(1.2, 1.16, 1.02), tuft).mul(mix(vec3(1), vec3(1.14, 1.04, 0.9), straw)), lawn)) as unknown as Vec3;
+        // Under the trees no floor is swept either: ferns and seedlings in stands, the litter between them in hollows and heaps
+        const under = smoothstep(0.4, 0.8, forest).mul(gentle).mul(float(1).sub(urban)).toVar();
+        const fern = smoothstep(0.46, 0.6, clump.r.mul(0.5).add(tuft.mul(0.2)).add(at(9.7, 2.6).a.mul(0.3)));
+        col = mix(col.mul(mix(vec3(1), mix(vec3(0.5, 0.5, 0.5), vec3(1.14, 1.12, 1.08), tuft), under)), vec3(0.036, 0.055, 0.02).mul(tuft.mul(1.1).add(0.45)), fern.mul(under).mul(0.85)) as unknown as Vec3;
       }
     }
     relief = relief.mul(HILLSIDE) as Float;
