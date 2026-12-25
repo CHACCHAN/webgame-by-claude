@@ -9,6 +9,8 @@ import type { Spots } from './things/spots';
 const N = TILE / LATTICE, M = POINTS - 1;
 /** lattice points to either side over which the land around counts */
 const WIDE = 4;
+/** … and how many beside a sheet's end are no mound, or less of one */
+const SIDE = 2;
 /** how much steeper (a metre a metre) a place must lie than its land to be a mound: from here on, and wholly */
 const FROM = 0.05, WHOLE = 0.09;
 /** cm between two neighbours in the lattice from which on they are the two sides of a wall */
@@ -31,16 +33,18 @@ export function moundsOf(sheet: Pick<Sheet, 'y'>, k: number): (x: number, z: num
     // (two points further than the tile to all sides)
     const u = i0 + i - 2, v = j0 + j - 2;
     if (u < 0 || v < 0 || u > M || v > M) continue;
-    const m = at(u, v), far = WIDE * 2 * LATTICE * 100;
-    const dx = slope(at(u - 1, v), m, at(u + 1, v)) - (at(u + WIDE, v) - at(u - WIDE, v)) / far, dz = slope(at(u, v - 1), m, at(u, v + 1)) - (at(u, v + WIDE) - at(u, v - WIDE)) / far;
-    // (where the sheet ends, the land beyond is not known, and the next sheet must come to the same)
-    odd[j * S + i] = Math.hypot(dx, dz) * smooth(0, WIDE, Math.min(u, v, M - u, M - v));
+    const m = at(u, v), l = Math.max(0, u - WIDE), r = Math.min(M, u + WIDE), t = Math.max(0, v - WIDE), d = Math.min(M, v + WIDE);
+    // (where the sheet ends the land beyond is not known: there the land on this side of it counts)
+    odd[j * S + i] = Math.hypot(
+      slope(u ? at(u - 1, v) : 2 * m - at(1, v), m, u < M ? at(u + 1, v) : 2 * m - at(M - 1, v)) - (at(r, v) - at(l, v)) / ((r - l) * LATTICE * 100),
+      slope(v ? at(u, v - 1) : 2 * m - at(u, 1), m, v < M ? at(u, v + 1) : 2 * m - at(u, M - 1)) - (at(u, d) - at(u, t)) / ((d - t) * LATTICE * 100),
+    );
   }
-  // (a mound's top lies level: what has its flank beside it belongs to it)
+  // (a mound's top lies level: what has its flank beside it belongs to it; and at a sheet's end the next one must come to the same)
   const all = new Float32Array((N + 1) * (N + 1));
   for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
     const q = (j + 2) * S + i + 2;
-    all[j * (N + 1) + i] = smooth(FROM, WHOLE, Math.max(odd[q], odd[q - 1], odd[q + 1], odd[q - S], odd[q + S]));
+    all[j * (N + 1) + i] = smooth(0, SIDE, Math.min(i0 + i, j0 + j, M - i0 - i, M - j0 - j)) * smooth(FROM, WHOLE, Math.max(odd[q], odd[q - 1], odd[q + 1], odd[q - S], odd[q + S]));
   }
   return (x, z) => {
     const u = Math.min(N, Math.max(0, x / LATTICE)), v = Math.min(N, Math.max(0, z / LATTICE)), i = Math.min(N - 1, Math.floor(u)), j = Math.min(N - 1, Math.floor(v)), a = u - i, b = v - j, q = j * (N + 1) + i;
@@ -63,12 +67,26 @@ export const entered = (spots: Pick<Spots, 'kept' | 'shops'> | undefined, whole 
 export const YARD_LEVEL = 0.4;
 const YARDS = (1 << KIND.lot) | (1 << KIND.tarred) | (1 << KIND.tiled) | (1 << KIND.site) | (1 << KIND.earth) | (1 << KIND.dirt) | (1 << KIND.gravel) | (1 << KIND.ballast) | (1 << KIND.void);
 
-/** writes it into the first `n` points of a tile's ground (`area`: four bytes a point, its kind first; `position` in m) */
-export function tellYards(area: ArrayLike<number> & { [i: number]: number }, position: ArrayLike<number>, n: number, mound: (x: number, z: number) => number, spots?: Pick<Spots, 'kept' | 'shops'>) {
-  const door = entered(spots);
+/** how steep (a metre a metre) a triangle of a yard must lie to be a mound whatever the smooth land says: from here on, and wholly; and how big it is (m²) */
+const FACE = [0.18, 0.28, 0.3] as const;
+
+/** writes it into the first `n` points of a tile's ground (`area`: four bytes a point, its kind first; `position` in m; `index`: its triangles) */
+export function tellYards(area: ArrayLike<number> & { [i: number]: number }, position: ArrayLike<number>, index: ArrayLike<number>, n: number, mound: (x: number, z: number) => number, spots?: Pick<Spots, 'kept' | 'shops'>) {
+  const door = entered(spots), yard = (i: number) => area[4 * i] <= 31 && ((YARDS >> area[4 * i]) & 1) === 1;
+  // (between the points the land's slope is told from, a triangle can stand far steeper than it)
+  const steep = new Float32Array(n), p = position;
+  for (let q = 0; q + 2 < index.length; q += 3) {
+    const a = index[q], b = index[q + 1], c = index[q + 2];
+    if (a >= n || b >= n || c >= n || area[4 * a + 1] || !yard(a) || !yard(b) || !yard(c)) continue;
+    const ux = p[3 * b] - p[3 * a], uy = p[3 * b + 1] - p[3 * a + 1], uz = p[3 * b + 2] - p[3 * a + 2], vx = p[3 * c] - p[3 * a], vy = p[3 * c + 1] - p[3 * a + 1], vz = p[3 * c + 2] - p[3 * a + 2];
+    const wide = Math.abs(uz * vx - ux * vz);
+    if (wide / 2 < FACE[2]) continue;
+    const s = smooth(FACE[0], FACE[1], Math.hypot(uy * vz - uz * vy, ux * vy - uy * vx) / wide);
+    if (s) for (const i of [a, b, c]) steep[i] = Math.max(steep[i], s);
+  }
   for (let i = 0; i < n; i++) {
-    if (area[4 * i] > 31 || !((YARDS >> area[4 * i]) & 1)) continue;
-    const x = position[3 * i], z = position[3 * i + 2];
-    area[4 * i + 2] = Math.round(255 * YARD_LEVEL * (door(x, z) ? 0 : 1 + mound(x, z)));
+    if (!yard(i)) continue;
+    const x = p[3 * i], z = p[3 * i + 2];
+    area[4 * i + 2] = Math.round(255 * YARD_LEVEL * (door(x, z) ? 0 : 1 + Math.max(steep[i], mound(x, z))));
   }
 }

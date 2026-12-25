@@ -27,10 +27,10 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 export const KERB_FACE = 16, WALL_FACE = 18, BANK_FACE = 19;
 /**
  * how steep a yard may stand, as the height of its normal: from 23° on it is a bank with plants, from 41° one of stone. (Nobody paves
- * what is steeper than some 8.5° either: laid from photographs it is grass and bare soil from there on; from 5° on where the land is a
+ * what is steeper than some 8° either: laid from photographs it is grass and bare soil from there on; from 5° on where the land is a
  * mound, from 17° before a door, `mounds.ts`)
  */
-export const BANK = { from: 0.92, stone: 0.755, grass: 0.9885, mound: 0.9957, door: 0.956 };
+export const BANK = { from: 0.92, stone: 0.755, grass: 0.991, mound: 0.9963, door: 0.956 };
 
 /** 0 … 1 from a cell of a grid (whole numbers, either sign); a `Fn`: its steps need a stack wherever it is used */
 const cellHash = Fn(([c, salt]: N[]) => {
