@@ -23,6 +23,7 @@ import { HILLSIDE } from './render/terrainMaterial';
 import { LITTER } from './render/litter';
 import { BLOOM, LENS } from './render/lens';
 import { METER } from './render/meter';
+import { NEAR } from './render/nearLight';
 import { TONE } from './render/tone';
 import { occlusionStrength } from './render/ambientOcclusion';
 import { COVER_SETS, loadedSpecies, vegetationFiles } from './render/vegetationPlanting';
@@ -378,6 +379,8 @@ export class Game {
   readonly bloom = BLOOM;
   /** how the scene's light becomes the picture's (`tone.ts`), live for a probe */
   readonly tone = TONE;
+  /** what things take from and give to the light of those beside them (`nearLight.ts`), live for a probe */
+  readonly near = NEAR;
   /** the camera's light meter (`meter.ts`), live for a probe */
   readonly meter = METER;
   /** the title's and the replay's motion blur (`render/motionBlur.ts` `MOTION`: shutter, longest streak, hold): live, for a probe */

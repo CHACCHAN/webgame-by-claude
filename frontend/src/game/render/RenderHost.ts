@@ -1,15 +1,16 @@
 import * as THREE from 'three';
 import { RenderPipeline, RTTNode, TextureNode, WebGPURenderer, type Node, type NodeBuilder } from 'three/webgpu';
-import { Fn, convertToTexture, luminance, pass, rtt, screenUV, smoothstep, texture, uniform, vec4 } from 'three/tsl';
+import { Fn, convertToTexture, float, luminance, pass, rtt, screenUV, smoothstep, texture, uniform, vec4 } from 'three/tsl';
 import { temporalFormats, temporalTargets } from './temporalTargets';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fsr1 } from 'three/addons/tsl/display/FSR1Node.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 import { TAA, TemporalAA } from './temporalAA';
-import { ambientOcclusion, occlusionStrength } from './ambientOcclusion';
+import { ambientOcclusion, occlusionStrength, spared } from './ambientOcclusion';
 import { scaledTexture } from './screenSpace';
 import { BLOOM, finish, overThreshold, vignetted } from './lens';
 import { ExposureMeter } from './meter';
+import { nearLight, nextNear } from './nearLight';
 import { developed } from './tone';
 import { graded } from './grade';
 import { beamCones, updateVolume, volume, volumetricLights } from './volumetricLights';
@@ -377,6 +378,7 @@ export class RenderHost {
     const draw = scenePass.updateBefore.bind(scenePass);
     scenePass.updateBefore = (frame) => {
       nextGrain(temporal);
+      nextNear();
       draw(frame);
       captureProbe(this.renderer, this.scene, scenePass);
     };
@@ -384,6 +386,7 @@ export class RenderHost {
     this.taa = null;
     // over time where the backend has compute passes and the motion vectors' own blending (WebGPU), else within the frame
     const temporal = plan.mode !== 'frame';
+    const near = o.ao && plan.mode === 'taa';
     const spatial = !temporal && plan.scale < 1;
     if (plan.scale < 1) scenePass.setResolutionScale(plan.scale);
     const colour = scenePass.getTextureNode('output');
@@ -395,9 +398,15 @@ export class RenderHost {
       temporalFormats(scenePass);
       biasSceneTextures();
       // jitters the camera, gathers the frames at the output's resolution and sharpens: everything after it works at full size
-      const inputs = [colour, scenePass.getTextureNode('depth'), scenePass.getTextureNode('velocity'), scenePass.getTextureNode('reactive'), this.camera] as const;
+      const inputs = [colour, scenePass.getTextureNode('depth'), scenePass.getTextureNode('velocity'), scenePass.getTextureNode('reactive'), this.camera] as [TextureNode & { renderTarget?: THREE.RenderTarget }, TextureNode, TextureNode, TextureNode, THREE.PerspectiveCamera];
       if (plan.mode === 'taa') {
         sceneTextureBias.value = TAA_TEXTURE_BIAS;
+        if (near) {
+          // (the near surroundings' shade and light, laid on each frame before the frames are gathered: `nearLight.ts`)
+          const lit = nearLight(colour, inputs[1], inputs[2], this.camera, RELEASED.citypeople ? spared : () => float(0), scaled);
+          inputs[0] = sizes(own(rtt(lit, null, null, { depthBuffer: false, resolutionScale: plan.scale }) as unknown as TextureNode), 1, 'scale');
+          if (inputs[0].renderTarget) inputs[0].renderTarget.texture.name = 'near.laid';
+        }
         this.taa = new TemporalAA(...inputs);
       } else {
         sceneTextureBias.value = Math.log2(plan.scale);
@@ -414,7 +423,7 @@ export class RenderHost {
     const probe = probeOnWater(this.backend === 'webgpu') && (o.probe === true || probing());
     probePace(o.probe === true ? 1 : 3);
     // (the occlusion goes in where the picture is put together, not in a pass of its own: a full-size pass less)
-    const shade = o.ao ? ambientOcclusion(depth, this.camera, { ...AO, marked: RELEASED.citypeople ? colour : null }, scaled) : null;
+    const shade = o.ao && !near ? ambientOcclusion(depth, this.camera, { ...AO, marked: RELEASED.citypeople ? colour : null }, scaled) : null;
     const glow = o.volumetric ? volumetricLights(depth, colour, this.camera, probe ? VOLUME_SCALE_FULL : VOLUME_SCALE, scaled, probe) : null;
     /** the scene's light seen at `at`: `colour` occluded, and the lights' glow in the haze over it, occluded or not */
     const litAt = (colour: Node<'vec4'>, at: Node<'vec2'>, ao = shade, volume = glow): Node<'vec4'> => {
