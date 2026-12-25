@@ -16,6 +16,7 @@ import { wetness } from '../render/weather';
 import { GLYPH, KIND } from './format';
 import { FACADE, farMask } from './facade';
 import { SIGNALS_ACROSS } from './SignalLamps';
+import { masonry } from './masonryLook';
 import { STUFF } from './mesh';
 import { MARK } from './paving';
 import { roofing } from './roofing';
@@ -369,6 +370,8 @@ export interface SolidOptions {
   cut?: boolean;
   /** hedges and climbers stand among the town's trees: by night they darken as those do */
   planted?: boolean;
+  /** concrete and block walls have a skin of their own close by (`masonryLook.ts`) */
+  fine?: boolean;
 }
 /** a condenser's fan (`STUFF.fan`) at the place (0 … 1, 0 … 1) of its square: the dark mouth, three blades, the rings of wire before it, its rim */
 const fanFace = Fn(([at, px]: N[]) => {
@@ -403,19 +406,24 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
   let col: N = paint.mul(slow.r.mul(0.36).add(0.8));
   // (how much smoother the rain makes it: what lies flat holds the water)
   let soaks: N = flat.mul(0.35).add(0.15);
+  // (concrete's skin; a block wall's courses at a distance and at lower qualities are worked out plainly below)
+  const skin: N | null = close?.fine ? (masonry(stuff, g, q, flat) as N).toVar('cityMasonry') : null;
   let rough: N = float(0.88).sub(is(STUFF.metal).mul(0.4)).sub(is(STUFF.glass).mul(0.76)).sub(is(STUFF.tile).mul(0.3)).sub(is(STUFF.roofTile).mul(0.25)).sub(is(STUFF.paint).add(is(STUFF.fan)).mul(0.42));
   if (close) {
     const c: N = texture(layerTexture('concrete_c'), q.div(2.2)).r, px: N = max(fwidth(q.x), fwidth(q.y));
-    col = col.mul(mix(float(1), c.mul(0.7).add(0.62), is(STUFF.concrete).add(is(STUFF.plaster))));
+    if (skin) (col = mix(col, paint.mul(skin.element(0)), is(STUFF.concrete).add(is(STUFF.block)))), (rough = rough.add(skin.element(2).x));
+    col = col.mul(mix(float(1), c.mul(0.7).add(0.62), (skin ? is(STUFF.plaster) : is(STUFF.concrete).add(is(STUFF.plaster))) as N));
     // courses of siding boards
     const course: N = fract(q.y.div(0.24)), line: N = smoothstep(0.12, 0.02, course).mul(smoothstep(0.1, 0.03, px));
     col = col.mul(float(1).sub(line.mul(0.5).mul(is(STUFF.siding))));
     const dirt: N = smoothstep(0.45, 0.85, texture(macro, q.div(vec2(1.7, 9)).add(0.4)).g.mul(0.7).add(slow.b.mul(0.3)));
-    col = col.mul(float(1).sub(dirt.mul(0.3)));
+    col = col.mul(float(1).sub(dirt.mul(skin ? mix(float(0.3), float(0.1), is(STUFF.concrete).add(is(STUFF.block))) : 0.3)));
     rough = rough.add(dirt.mul(0.1));
     // a block wall's courses (20 × 40 cm)
-    const by: N = q.y.div(0.2), bx: N = q.x.div(0.4).add(floor(by).mul(0.5)), joint: N = max(smoothstep(0.07, 0.02, min(fract(by), float(1).sub(fract(by)))), smoothstep(0.035, 0.01, min(fract(bx), float(1).sub(fract(bx))))).mul(smoothstep(0.08, 0.03, px));
-    col = col.mul(float(1).sub(joint.mul(0.35).mul(is(STUFF.block)))).mul(mix(float(1), c.mul(0.6).add(0.65), is(STUFF.block)));
+    if (!skin) {
+      const by: N = q.y.div(0.2), bx: N = q.x.div(0.4).add(floor(by).mul(0.5)), joint: N = max(smoothstep(0.07, 0.02, min(fract(by), float(1).sub(fract(by)))), smoothstep(0.035, 0.01, min(fract(bx), float(1).sub(fract(bx))))).mul(smoothstep(0.08, 0.03, px));
+      col = col.mul(float(1).sub(joint.mul(0.35).mul(is(STUFF.block)))).mul(mix(float(1), c.mul(0.6).add(0.65), is(STUFF.block)));
+    }
     // leaves, laid on along the axis the face looks along most (the tile's own metres: finer than the world's)
     const L: N = positionGeometry, Lx: N = dFdx(L), Ly: N = dFdy(L), level: N = abs(g.y).greaterThan(0.6), east: N = abs(g.x).greaterThan(abs(g.z));
     const on = (v: N): N => select(level, v.xz, select(east, v.zy, v.xy)).div(LEAVES.side);
@@ -431,7 +439,7 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
     if (cover) (col = mix(col, cover.element(0).xyz, cover.element(1).w)), (rough = mix(rough, cover.element(0).w, cover.element(1).w));
     rough = mix(rough, mix(float(0.72), float(0.97), small), green);
     soaks = mix(soaks, mix(float(0.35), float(0.2), small), green);
-    const tilt: N = leaf.yz.sub(0.5).mul(vec2(1.7, -1.7)).mul(green).mul(float(1).sub(small.mul(0.6))), turned: N = select(level, vec3(tilt.x, 0, tilt.y), select(east, vec3(0, tilt.y, tilt.x), vec3(tilt.x, tilt.y, 0)));
+    const tilt: N = leaf.yz.sub(0.5).mul(vec2(1.7, -1.7)).mul(green).mul(float(1).sub(small.mul(0.6))), leaning: N = select(level, vec3(tilt.x, 0, tilt.y), select(east, vec3(0, tilt.y, tilt.x), vec3(tilt.x, tilt.y, 0))), turned: N = skin ? leaning.add(skin.element(1)) : leaning;
     mat.normalNode = ((cover ? g.add(turned).add(cover.element(1).xyz) : g.add(turned)).normalize() as N).transformDirection(cameraViewMatrix);
     if (close.cut) {
       // a net of wire: diamonds of 5 cm; where a wire is thinner than a pixel, a share of the pixels

@@ -150,12 +150,12 @@ export class City {
   private covered = '';
 
   constructor(readonly files: CityFiles, track: Track, landform: Landform, private readonly lights: LightRig, readonly quality: CityQuality) {
-    const { index, far } = files, detail = Math.max(1, quality.detail), planted = RELEASED.citytrees, leaves = files.pictures.leaves;
+    const { index, far } = files, detail = Math.max(1, quality.detail), fine = detail >= 3, planted = RELEASED.citytrees, leaves = files.pictures.leaves;
     this.signals = new SignalLamps(files.roads?.controllers ?? []);
     files.walls?.upload();
     const M = {
-      ground: groundMaterial(detail, planted), walls: facadeMaterial({ near: true, ...files.pictures, walls: files.walls, detail }), solids: solidMaterial({ leaves, planted }),
-      street: solidMaterial({ leaves, planted, signals: this.signals.texture }), low: solidMaterial({ leaves, planted, signals: this.signals.texture, cut: true }),
+      ground: groundMaterial(detail, planted), walls: facadeMaterial({ near: true, ...files.pictures, walls: files.walls, detail }), solids: solidMaterial({ leaves, planted, fine }),
+      street: solidMaterial({ leaves, planted, fine, signals: this.signals.texture }), low: solidMaterial({ leaves, planted, signals: this.signals.texture, cut: true }),
       wires: wireMaterial({ unit: WIRE, near: [2.5, 7], far: [LOW * 0.75, LOW] }),
       farGround: farGroundMaterial(), farWalls: facadeMaterial({ near: false, walls: files.walls, detail }), farSolids: solidMaterial(),
     };

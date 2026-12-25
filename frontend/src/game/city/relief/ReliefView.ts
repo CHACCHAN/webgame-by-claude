@@ -315,7 +315,7 @@ function place({ records, corners, picks, table }: { records: N; corners: N; pic
     // (it goes point by point before it is left out)
     const far: N = table.element(a.w.bitAnd(uint(255)).mul(uint(FACTS)).add(uint(2))).z.mul(reachNow).toVar();
     // (a gallery's lamp is brighter than a porch's)
-    kindV.assign(vec4(is(FLAG.lit).mul(a.w.bitAnd(uint(255)).equal(uint(PART.tube)).select(float(5), float(1))), is(FLAG.glass), beat, list ? float(1) : smoothstep(far, far.mul(0.84), eye.sub(at).length())));
+    kindV.assign(vec4(is(FLAG.lit).mul(a.w.bitAnd(uint(255)).equal(uint(PART.tube)).select(float(5), float(1))), is(FLAG.glass), float(1).sub(float(a.w.shiftRight(uint(8)).bitAnd(uint(255))).div(255)), list ? float(1) : smoothstep(far, far.mul(0.84), eye.sub(at).length())));
     return P;
   })();
 }
@@ -338,7 +338,8 @@ function solid(at: N, [colour, surface]: THREE.Texture[]) {
   // (a card's bars and scrolls are thinner than a pixel from some way off: with a gloss of their own they would only glitter)
   mat.roughnessNode = max(saturate(s.z.mul(float(1).sub(wet.mul(0.35))).add(old.mul(0.15))), mix(float(0.12), float(0.62), cut)) as never;
   mat.metalnessNode = metal.mul(0.9) as never;
-  mat.aoNode = citySky().mul(open) as never;
+  // (under a balcony's board or a gallery's ceiling there is less of the sky: the writer of the record worked it out)
+  mat.aoNode = citySky().mul(open).mul(kindV.z) as never;
   mat.emissiveNode = own.mul(lit).mul(FACADE.sign as N).mul(FACADE.lit as N).mul(0.9) as never;
   mat.normalNode = Fn(() => {
     // (its picture's own bumps: the picture's axes on the surface from how both change from pixel to pixel)

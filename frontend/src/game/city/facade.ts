@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dFdx, dFdy, float, floor, fract, fwidth, log2, mat4, max, min, mix, modelWorldMatrix, normalWorldGeometry, positionLocal, positionWorld, select, sin, smoothstep,
+  Fn, If, abs, atan, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dFdx, dFdy, float, floor, fract, fwidth, log2, mat4, max, min, mix, modelWorldMatrix, normalWorldGeometry, positionLocal, positionWorld, select, sin, smoothstep,
   sqrt, step, texture, uint, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { LAMP_GLINT } from '../render/lampFieldNode';
@@ -11,11 +11,11 @@ import { retroreflective } from '../render/retroreflect';
 import { layerTexture } from '../render/surfaceTextures';
 import { citySky } from '../render/cityLight';
 import { FACADE, inCell, intoRoom, keyOn, rnd, shine, table } from './facadeKit';
-import { FRONT, GALLERY } from './fronts';
+import { FRONT, GALLERY, HAS } from './fronts';
 import { PANE } from './shops';
 import { SECOND, THIRD } from './signs';
 import { StreetSurroundings, streetOpposite } from './streetMirror';
-import { climb, colourOf, farWall, nearWall } from './wallFace';
+import { climb, colourOf, farWall, nearWall, unpack } from './wallFace';
 import { plainWalls, type WallSet } from './wallSet';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -86,6 +86,23 @@ function gallery({ u, v, L, grid, face, seed, nor }: { u: N; v: N; L: N; grid: N
   });
 }
 
+/**
+ * A wall with balconies or a gallery before it, storey by storey: how much of the sky it still sees between the board over
+ * it and the breast wall (a wall 1.4 m behind an edge has little of it under the ceiling, most at a man's height), and what
+ * its panes mirror: from the street one looks up into them and sees the underside of the board over them, no sky.
+ */
+function recessed({ v, grid, face, ray }: { v: N; grid: N; face: N; ray: N }, always: N, { open, glass, mirror }: { open: N; glass: N; mirror: N }) {
+  const { storeys, gap } = unpack(face, grid), up: N = v.sub(grid.x).toVar(), above: N = step(0, up).toVar(), row: N = floor(max(up, 0).div(grid.y)).add(above).toVar();
+  const deep: N = select(gap.greaterThanEqual(uint(4)), float(1.35), float(0.95)).toVar(), y: N = mix(v.max(0), up.sub(row.sub(1).mul(grid.y)), above).toVar();
+  // (over the uppermost there is a roof as a rule only over a gallery)
+  const lid: N = mix(grid.x, grid.y, above).sub(GALLERY.slab).toVar(), under: N = step(row, storeys.sub(mix(float(1.5), float(0.5), always))).toVar(), rim: N = above.mul(mix(float(0.62), float(0.85), always)).toVar();
+  const sky = (t: N): N => atan(t).add(t.div(t.mul(t).add(1))).mul(2 / Math.PI);
+  const seen: N = mix(float(1), sky(max(lid.sub(y), 0).div(deep)), under).sub(sky(max(rim.sub(y), 0).div(deep))).max(0);
+  open.mulAssign(seen.mul(0.72).add(0.28));
+  const at: N = y.add(ray.y.div(max(ray.z, 0.08)).mul(deep)).toVar(), shut: N = smoothstep(-0.04, 0.04, at.sub(lid)).mul(under).max(smoothstep(0.05, -0.05, at.sub(rim)).mul(above).mul(0.75)).toVar();
+  mirror.assign(mix(mirror, vec4(vec3(1, 0.97, 0.92).mul(FACADE.sky).mul(0.05), 1).mul(glass), shut));
+}
+
 export function facadeMaterial({ near, signs, names, boards, rooms, walls = plainWalls(), detail = 1 }: FacadeOptions): MeshStandardNodeMaterial {
   const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 1 });
   mat.name = near ? 'city-walls' : 'city-walls-far';
@@ -127,6 +144,8 @@ export function facadeMaterial({ near, signs, names, boards, rooms, walls = plai
       // (what looks down is a gallery's ceiling: there are some near the player only)
       if (near) If(nor.y.greaterThan(-0.5), wallIt);
       else wallIt();
+      const back: N = select(front.equal(FRONT.gallery), float(1), float(0)).toVar();
+      If(back.greaterThan(0.5).or(uint(grid.z.add(0.5)).bitAnd(uint(HAS.balcony)).greaterThan(uint(0))).and(nor.y.greaterThan(-0.5)), () => recessed({ v, grid, face, ray }, back, { open, glass, mirror }));
       If(front.equal(FRONT.gallery), () => gallery({ u, v, L, grid, face, seed, nor }, { albedo, rough, emit, slope, open }));
     };
     if (!near) wallFace();

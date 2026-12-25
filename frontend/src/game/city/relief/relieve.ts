@@ -14,7 +14,7 @@ import { Dice, STUFF, hash, outer, paint, type Paint } from '../mesh';
 import { Plane, glow } from '../shops';
 import { free, pillar, slab } from './masonry';
 import { STAIN, type Part, type Put, type Relief } from './parts';
-import { ribs, ribsOf, type Rect } from './ribs';
+import { ribs, ribsOf, turns, type Rect } from './ribs';
 
 export interface ReliefOut extends HomeOut {
   relief: Relief;
@@ -190,6 +190,7 @@ function balconies(out: ReliefOut, l: Look, { f, w, face, top: H, mast }: Side, 
     f.box(solids, u0 + 0.01, u1 - 0.01, y - 0.17, y, 0, deep - 0.01, s.slab, 63);
     edge(out, f, s, face, u0, u1, y, deep, dirt, flats);
     for (const [i, q] of ends(f, u0, u1, deep).entries()) edge(out, q, s, face, i ? 0 : 0.02, i ? deep - 0.02 : deep, y, 0, dirt, 1);
+    r.recess = { floor: y, lid: last && !s.roof ? 99 : y + clear, deep, rim: s.kind === 'solid' ? 1.05 : s.kind === 'half' ? 0.62 : 0.4 };
     if (last && s.roof && H - y > clear * 0.9) f.box(solids, u0 - 0.05, u1 + 0.05, Math.min(H - 0.05, y + l.storey) - 0.15, Math.min(H - 0.05, y + l.storey), 0, deep + 0.05, s.slab, 63);
     for (let k = 0; k < flats; k++) {
       const a = Math.max(u0, (k / flats) * f.L), z = Math.min(u1, ((k + 1) / flats) * f.L);
@@ -215,6 +216,7 @@ function balconies(out: ReliefOut, l: Look, { f, w, face, top: H, mast }: Side, 
       if (s.kind !== 'bars' && s.kind !== 'slats') for (let i = 0; i < 2; i++) if (e.chance(0.25 + age * 0.6)) r.stain(f, e.chance(0.5) ? STAIN.drip : STAIN.drip2, e.range(a + 0.4, z - 0.4), y + (s.kind === 'glass' ? -0.06 : 0.3), e.range(0.5, 1.5), s.kind === 'glass' ? 0.25 : e.range(0.5, 0.95), age * e.range(0.35, 0.9), deep + 0.003);
     }
     if (piped[flats]) rise(r, f, 'pipe', u1 - 0.15, y, Math.min(H - 0.02, y + l.storey) - 0.17, 0, { tint: s.pipe, dirt });
+    r.recess = null;
   }
 }
 const DISH = 40;
@@ -244,6 +246,7 @@ function access(out: ReliefOut, l: Look, { f, w, face, top: H, mast }: Side, s: 
     // (a roof over the uppermost)
     if (row === rows - 1 && row && built && lid - y > 2.2) f.box(solids, u0 - 0.04, u1 + 0.04, c, lid, 0, deep + 0.05, s.slab, 27), walls.ceiling(f, u0 - 0.04, u1 + 0.04, c, deep + 0.05, face);
     if (row ? !built : !home) continue;
+    r.recess = { floor: y, lid: c, deep, rim: !row ? 0 : st.kind === 'solid' ? 1.05 : st.kind === 'half' ? 0.62 : 0.4 };
     if (lid - y > 2.4) lay(r, f, 'conduit', u0 + 0.05, u1 - 0.05, c - 0.05, 0, { dirt });
     for (let k = 0; k < face.bays; k++) {
       const a = k * bw, u = a + GALLERY.door;
@@ -259,6 +262,7 @@ function access(out: ReliefOut, l: Look, { f, w, face, top: H, mast }: Side, s: 
       if (!row && k % 2 === 0) glow(glows, f, a + GALLERY.lamp, 0.3, c - 0.1, GALLERY.out, lamp as [number, number, number], 0.3);
       if (row && k && k % 3 === 0) rise(r, f, 'pipe', a, y, c, deep - 0.24, { tint: s.pipe, dirt });
     }
+    r.recess = null;
   }
 }
 
@@ -316,6 +320,7 @@ export function relieve(out: ReliefOut, b: Building, l: Look, sides: Side[], pla
         if (gratings && q.row === 0 && wide < 2.4 && d.chance(0.6)) r.on(f, 'grate', mid, q.y0 + 0.01, 0, { ...own, sx: wide, sy: tall - 0.02 });
         else if (rails && q.row > 0 && !under) r.on(f, 'sillrail', mid, q.y0 + 0.02, 0, { ...own, sx: wide - 0.02 });
       } else if (!balconied || q.row === 0) {
+        if (face.front === FRONT.gallery && q.row) r.recess = { floor: floorOf(l, q.row), lid: floorOf(l, q.row) + l.storey - GALLERY.slab, deep: w.gap >= 4 ? 1.4 : 1.05, rim: 0.7 };
         r.on(f, 'sill', mid, q.y0, 0, { ...own, sx: wide });
         if (face.front === FRONT.gallery) barred && r.on(f, 'grate', mid, q.y0 + 0.01, 0, { ...own, sx: wide, sy: tall - 0.02 });
         else if (small || face.front === FRONT.blank || face.front === FRONT.flats) {
@@ -324,6 +329,7 @@ export function relieve(out: ReliefOut, b: Building, l: Look, sides: Side[], pla
           if (roofs && q.y1 + 0.45 < H) run(r, f, 'eaves', q.u0 - 0.12, q.u1 + 0.12, q.y1 + 0.14, 0, own);
         }
       }
+      r.recess = null;
       // what runs off a sill's two ends
       if (q.y0 - floorOf(l, q.row) > 0.5 && (!balconied || q.row === 0)) for (const u of [q.u0 + 0.02, q.u1 - 0.02]) if (e.chance(0.2 + 0.7 * age)) r.stain(f, e.chance(0.5) ? STAIN.drip : STAIN.drip2, u, q.y0 - 0.06 - (q.row ? 0.55 : 0.4), e.range(0.22, 0.5), q.row ? 1.1 : 0.8, age * e.range(0.4, 1));
       // ---- the room's unit: on the ground with its pipes up the wall, or hung under the window
@@ -363,7 +369,7 @@ export function relieve(out: ReliefOut, b: Building, l: Look, sides: Side[], pla
       }
       foot(r, f, floor, age, e);
     } else {
-      if (i !== stairs && !plan) taken.push(...ribs(out, l, side, depth, age, taken));
+      if (i !== stairs && !plan) taken.push(...ribs(out, l, side, depth, turns(sides, i, depth.ledge && depth.ledge + depth.pier), age, taken));
       const climb = flank(out, b, l, f, w, face, d, e, shop, H, i === stairs, floor, age, sparse, list, taken);
       if (balconied) balconies(out, l, side, style, age, land, climb);
       else if (face.front === FRONT.gallery) access(out, l, side, style, age, land, climb);
@@ -439,7 +445,7 @@ function yard(out: ReliefOut, l: Look, f: Plane, own: Face, plan: Plan, d: Dice,
   // (blocks as they are; or rendered, or tiled: then faces with a cladding of their own)
   const blocks = d.chance(0.5) ? paint(d.pick(['#a7a59d', '#9a948a', '#b8b2a5']), STUFF.block) : null, render = blocks ? '#cfc9bc' : d.chance(0.5) ? l.colour : '#cfc9bc', laid = e.chance(0.4) ? e.pick(LAID) : null;
   const clad = (c: number, hex: string): Face => ({ front: FRONT.blank, seed: own.seed, bays: 1, storeys: 0, ground: 9, storey: 3, has: HAS.blank, colour: pack565(hex), clad: c, under: c, tone: 0, gap: own.gap, age: Math.max(2, own.age ?? 3) });
-  const wall = blocks ?? (laid ? clad(laid[0], e.pick(laid[1])) : clad(e.chance(0.7) ? CLAD.spray : CLAD.stucco, render)), leaf = d.pick(LEAF), high = kind < 0.4 ? 1.4 : kind < 0.75 ? 0.62 : 1.25;
+  const wall = blocks ?? (laid ? clad(laid[0], e.pick(laid[1])) : clad(e.chance(0.7) || render === l.colour ? CLAD.spray : CLAD.stucco, render)), leaf = d.pick(LEAF), high = kind < 0.4 ? 1.4 : kind < 0.75 ? 0.62 : 1.25;
   const stretch = (p: number, q: number, along: boolean, at: number) => {
     // (level pieces of up to 2 m, each on its own ground)
     const n = Math.max(1, Math.ceil((q - p) / 2));
@@ -471,7 +477,7 @@ function yard(out: ReliefOut, l: Look, f: Plane, own: Face, plan: Plan, d: Dice,
     if (a1 === L) stretch(0.05, o - 0.1, false, L - 0.08);
   }
   // ---- the gate between its posts, the letter box and the bell in one of them
-  const y = floor(u, o), hue = d.pick(['#8a7f72', '#d3cdc0', '#5c5650', '#b7a48c']), post = laid && 'front' in wall ? wall : clad(e.pick([CLAD.spray, CLAD.spray, CLAD.longs, CLAD.granite, CLAD.mosaic]), hue), metal = e.chance(0.6) ? BRONZE : ALU;
+  const y = floor(u, o), hue = d.pick(['#8a7f72', '#d3cdc0', '#5c5650', '#b7a48c']), post = laid && 'front' in wall ? wall : clad(e.pick([CLAD.spray, CLAD.spray, CLAD.longs, CLAD.brick, CLAD.mosaic]), hue), metal = e.chance(0.6) ? BRONZE : ALU;
   for (const q of [u - gate - 0.14, u + gate + 0.14]) pillar(out.walls, f, q - 0.15, q + 0.15, y, y - 0.25, y + 1.42, o - 0.15, o + 0.15, post), slab(solids, f, q - 0.175, q + 0.175, y + 1.42, y + 1.48, o - 0.175, o + 0.175, COPE, 0.014, false);
   const q = u + gate + 0.14;
   r.on(f, 'post', q, y + 0.93, o + 0.15, { sx: 0.78, sy: 0.9, sz: 0.6, tint: metal }), r.on(f, 'bell', q, y + 1.21, o + 0.15);

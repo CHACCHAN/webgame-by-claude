@@ -42,8 +42,24 @@ function rest(a: number, b: number, off: readonly (readonly [number, number])[],
   return out;
 }
 
-/** They on one side of it; `but`: what is on the wall already. Returns where the piers stand. */
-export function ribs(out: HomeOut & { relief: Relief }, l: Look, { f, face, shop, top: H, signs = [] }: Side, how: Ribs, age: number, but: readonly Rect[]): Rect[] {
+/** how far a ledge `o` deep runs on past either end of a wall to meet the one round the corner */
+export function turns(sides: readonly Side[], i: number, o: number): [number, number] {
+  const { f } = sides[i], past = (end: boolean) => {
+    const u = end ? f.L : 0, x = f.x(u), z = f.z(u);
+    for (const [j, { f: q, face, w }] of sides.entries()) {
+      const c = end ? 0 : q.L;
+      if (j === i || Math.hypot(q.x(c) - x, q.z(c) - z) > 0.04 || w.gap < 2 || face.front === FRONT.blank || face.has & HAS.balcony || q.L < 3) continue;
+      // (it goes back from this wall's face: an outer corner)
+      const turn = Math.acos(Math.min(1, Math.max(-1, f.nx * q.nx + f.nz * q.nz)));
+      if ((q.x(q.L - c) - x) * f.nx + (q.z(q.L - c) - z) * f.nz < -0.1 && turn < 1.9) return o * Math.tan(turn / 2);
+    }
+    return 0;
+  };
+  return o ? [past(false), past(true)] : [0, 0];
+}
+
+/** They on one side of it; `past`: `turns`; `but`: what is on the wall already. Returns where the piers stand. */
+export function ribs(out: HomeOut & { relief: Relief }, l: Look, { f, face, shop, top: H, signs = [] }: Side, how: Ribs, past: readonly [number, number], age: number, but: readonly Rect[]): Rect[] {
   const { walls, solids, relief: r } = out, bw = f.L / face.bays, first = shop ? l.ground + 0.62 : 0, stands: Rect[] = [];
   if (face.front === FRONT.blank || face.has & HAS.balcony || f.L < 3 || (!how.ledge && !how.pier)) return stands;
   const shell: Face = { ...face, storeys: 0, has: HAS.blank }, tone = paint(l.colour, STUFF.concrete, 0.94);
@@ -63,7 +79,7 @@ export function ribs(out: HomeOut & { relief: Relief }, l: Look, { f, face, shop
   if (how.ledge) for (let row = shop ? 2 : 1, n = storeysUnder(l, H); row < n; row++) {
     const y = floorOf(l, row) - 0.1, tall = 0.13 + how.ledge * 0.12, off = signs.filter(([, , a, b]) => b > y - 0.1 && a < y + tall + 0.1).map(([p, q]) => [p - 0.02, q + 0.02] as const);
     for (const [u0, u1] of rest(-0.0, f.L, off, 0.8)) {
-      ledge(solids, f, u0, u1, y, tall, how.ledge + (how.pier ? how.pier : 0), tone);
+      ledge(solids, f, u0 < 0.001 ? -past[0] : u0, u1 > f.L - 0.001 ? f.L + past[1] : u1, y, tall, how.ledge + (how.pier ? how.pier : 0), tone);
       for (let u = u0 + 0.6; u < u1 - 0.6; u += 1.3 + 2.4 * hash(l.seed, row, Math.round(u * 10))) if (hash(l.seed + 7, row, Math.round(u * 10)) < 0.25 + age * 0.6) r.stain(f, hash(l.seed + 3, row, Math.round(u * 10)) < 0.5 ? STAIN.drip : STAIN.drip2, u, y + tall / 2, 0.9, tall * 1.1, age * 0.8, how.ledge + (how.pier ? how.pier : 0) + 0.003);
     }
   }

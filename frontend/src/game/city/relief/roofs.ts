@@ -3,7 +3,7 @@
 // aerials, a telephone company's mast. DOM-free, runs in the city's workers.
 import { USE, type Building } from '../format';
 import type { Look } from '../houses';
-import { Dice, STUFF, paint, type Paint, type Solids } from '../mesh';
+import { Dice, STUFF, hash, paint, type Paint, type Solids } from '../mesh';
 import { Plane } from '../shops';
 import { PART, type Relief } from './parts';
 
@@ -67,6 +67,12 @@ function sloped(s: Solids, f: Plane, u0: number, y0: number, u1: number, y1: num
 export function coping(s: Solids, f: Plane, y: number, c: Paint, deep = 0.2) {
   if (f.L < 0.3) return;
   f.box(s, -0.03, f.L + 0.03, y - 0.055, y + 0.018, -deep - 0.03, 0.03, c, 63);
+}
+/** a rail on it, galvanised or painted, as a third of the higher blocks have: `high` m over the street */
+export function guardrail(r: Relief, f: Plane, y: number, l: Look, high: number, age: number) {
+  if (high < 9 || f.L < 1.2 || hash(l.seed, 87) > 0.34) return;
+  const n = Math.max(1, Math.round((f.L - 0.2) / 1.25)), w = (f.L - 0.2) / n, tint = hash(l.seed, 88) < 0.6 ? '#a9afb0' : hash(l.seed, 88) < 0.8 ? '#5b5148' : '#dcdad2';
+  for (let k = 0; k < n; k++) r.on(f, 'halfrail', 0.1 + (k + 0.5) * w, y + 0.018, -0.1, { sx: w, sy: 1.5, tint, dirt: age * 0.7 });
 }
 
 /**

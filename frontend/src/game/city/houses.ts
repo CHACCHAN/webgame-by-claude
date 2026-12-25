@@ -9,7 +9,7 @@ import type { Heights } from './ground';
 import { Dice, Floats, Fours, Ints, STUFF, Solids, area2, ears, hash, linear, paint, small, type Buffers, type Paint, type V3 } from './mesh';
 import { relieve, ageOf } from './relief/relieve';
 import type { Relief } from './relief/parts';
-import { coping, eaves, rooftop, type Pitch } from './relief/roofs';
+import { coping, guardrail, eaves, rooftop, type Pitch } from './relief/roofs';
 import { buried, dress, homely, machineAt, planHome, vending, type Land, type Side } from './homes';
 import { Plane, frontSigns, hasFront, streetFront } from './shops';
 import type { Spots } from './things/spots';
@@ -409,7 +409,10 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
       // (a tower has windows on every side, whatever stands at its foot)
       if (y[i] - zero > 45 && L > 4) asFront(face, l);
       const rim = level && wide > 12 ? 0.5 : 0;
-      if (near && out.relief && rim && y[i] - zero < 120) coping(out.solids, new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], 0, L), y[i] + rim, COPE, 0.22);
+      if (near && out.relief && rim && y[i] - zero < 120) {
+        const edge = new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], 0, L);
+        coping(out.solids, edge, y[i] + rim, COPE, 0.22), guardrail(out.relief, edge, y[i] + rim, l, y[i] - zero, ageOf(b, l));
+      }
       if (near && beside === undefined && best < 0.6 && L > 1.3) sides.push({ f: new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), w: b.walls[f], face, shop: shops[f], top: Math.min(y[i], y[j]) - zero, mast: masts[f] });
       out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], beside !== undefined ? beside - 0.1 : best > 0.6 && b.build !== 3 ? zero - 1.2 : starts[f], y[i] + rim, y[j] + rim, zero, 0, L, face);
     }
@@ -451,7 +454,7 @@ function flatRoof(s: Solids, P: number[], top: number, parapet: number, l: Look,
     // inwards: the right-hand side of a → b
     const ix = (-(bz - az) / L) * w, iz = ((bx - ax) / L) * w, y = top + parapet;
     s.quad([ax + ix, top, az + iz], [bx + ix, top, bz + iz], [bx + ix, y, bz + iz], [ax + ix, y, az + iz], wall);
-    if (on) coping(s, new Plane(ax, az, bx, bz, 0, L), y, COPE);
+    if (on) coping(s, new Plane(ax, az, bx, bz, 0, L), y, COPE), guardrail(on.r, new Plane(ax, az, bx, bz, 0, L), y, l, on.H, on.age);
     else s.quad([ax + ix, y, az + iz], [bx + ix, y, bz + iz], [bx, y, bz], [ax, y, az], cope);
   }
   if (on) {
