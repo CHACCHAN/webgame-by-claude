@@ -190,7 +190,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
   const trees = buildTrees(terrain, quality.treeDensity, quality.treeLod, {
     vegetation: quality.vegetation, views, shadowHalf: quality.shadowHalf, casters, crowns,
     keep: !views && sites.length ? (x, z) => !sites.some((s) => (x - s.x) ** 2 + (z - s.z) ** 2 < s.r ** 2) : undefined,
-    corridor: power?.corridor(),
+    corridor: power?.corridor(), leaning: quality.vegetation?.scrub,
   });
   const canopy = casters.length ? crowns?.cover : undefined;
   const look: GroundLook = {
@@ -1222,6 +1222,7 @@ export function buildTrees(
     crowns?: ReturnType<typeof canopyCover>;
     /** the power line's: no trunk here */
     corridor?: (x: number, z: number) => boolean;
+    leaning?: boolean;
   },
 ) {
   const group = new THREE.Group();

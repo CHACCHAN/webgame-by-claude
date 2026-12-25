@@ -346,6 +346,8 @@ export interface TreeOptions {
   extra?: (add: (x: number, z: number, scale: number) => void) => void;
   /** the road's views (`viewLimiter`): no tree stands between an open stretch and what is seen from it */
   views?: (x: number, z: number) => number;
+  /** trees on a bank beside the road lean out to its light, the broadleaves most (quality ultra) */
+  leaning?: boolean;
 }
 
 /**
@@ -560,7 +562,10 @@ export function plantTrees(terrain: TerrainData, density: number, style: CourseS
       // (the hillside's normal: a forest on the side away from the sun is in the mountain's shade)
       nx: -dx / 6 / length,
       nz: -dz / 6 / length,
-      lean: hills ? smoothstep(14, 35, d) * (0.08 + 0.48 * u + 0.44 * edge) : 0,
+      lean: Math.max(hills ? smoothstep(14, 35, d) * (0.08 + 0.48 * u + 0.44 * edge) : 0,
+        // (never so far that its crown comes over the lane, nor in a view it was kept out of)
+        opts.leaning && d < 60 && d > 11 + 0.12 * tall * scale && room === Infinity
+          ? smoothstep(60, 24, d) * (id === 'sugi' || id === 'hinoki' ? 0.22 * u : 0.35 + 0.65 * u) : 0),
       seed: r(),
       // (a young tree is as small in the picture as a grown one further away: `Planted.small`)
       small: clamp(GROWN / Math.max(visible, 1), 1, 3.1),
