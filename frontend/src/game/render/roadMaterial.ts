@@ -111,11 +111,11 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
 
   // ---- asphalt
   // (the photographed asphalts, ultra: which one lies here is known only once the sections and patches are, below)
-  const photographed = touge && !paving && detail >= 3 && !!naturePhotos();
+  const photographed = detail >= 3 && !!naturePhotos();
   const scan = touge && !photographed ? asphaltScan(at) : null;
   const tile = scan?.tile ?? at.div(2.7);
   let col: Vec3, rough: Float, atlasCol: Vec3 | null = null, laid: Photo | null = null, heap: Float | null = null;
-  if (photographed) {
+  if (photographed && touge) {
     col = vec3(0.11);
     rough = float(0.86);
   } else if (touge) {
@@ -192,26 +192,34 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
     const kind = layerOf;
     const plain = kind('asphalt'), young = kind('asphaltNew'), aged = kind('asphaltOld');
     const late = step(0.5, fresh).toVar() as Float;
-    const tired = step(0.62, hash2(vec2(sec, lane.add(11.3)))).mul(float(1).sub(late)).toVar() as Float;
+    const tired = step(0.74, hash2(vec2(sec, lane.add(11.3)))).mul(float(1).sub(late)).toVar() as Float;
     // Along the edge lies what the wheels' wind and the rain leave there, a photograph too: a mat of needles, twigs and
     // leaves, a hand wide or a step where it drifts, its rim torn by the clumps it lies in, grit where there is no wood.
     const drift = smoothstep(0.36, 0.7, mB.a.mul(0.45).add(mA.g.mul(0.55)));
     const torn = marks.b.sub(0.5).mul(0.34).add(marks2.b.sub(0.5).mul(0.26)).add(mA.a.sub(0.5).mul(0.3)).add(dice(5).sub(0.5).mul(0.05));
-    heap = step(inside.add(torn), drift.mul(0.62).add(0.05)).mul(LITTER).mul(dirt).toVar() as Float;
+    // (a town's streets are swept, a motorway's hard shoulder is blown clean)
+    heap = touge && !paving ? (step(inside.add(torn), drift.mul(0.62).add(0.05)).mul(LITTER).mul(dirt).toVar() as Float) : null;
     const soft = kind('needles'), broad = kind('leaves'), sand = kind('gravel');
     const leafy = step(0.5, mA.b.mul(0.6).add(marks2.b.mul(0.4))), grey = step(0.62, mA.r.mul(0.7).add(marks.b.mul(0.3)));
     const pick = (f: (k: ReturnType<typeof layerOf>) => number) => {
       const road = float(f(plain)).mul(float(1).sub(late).sub(tired)).add(late.mul(f(young))).add(tired.mul(f(aged)));
-      return mix(road, mix(mix(float(f(soft)), float(f(broad)), leafy), float(f(sand)), grey), heap!) as Float;
+      return heap ? (mix(road, mix(mix(float(f(soft)), float(f(broad)), leafy), float(f(sand)), grey), heap) as Float) : (road as Float);
     };
     laid = photo(at, pick((k) => k.index), pick((k) => k.metres));
-    stones = mix(laid.colour, vec3(0.05), heap) as unknown as Vec3;
+    stones = heap ? (mix(laid.colour, vec3(0.05), heap) as unknown as Vec3) : laid.colour;
     const age = mix(mA.b, mB.b, 0.35).sub(0.555).mul(0.55).add(wear.sub(0.5).mul(0.42)).add(hash2(vec2(sec, lane.add(17.9))).sub(0.5).mul(0.2)).add(1);
     const to = (k: ReturnType<typeof layerOf>, r: number, g: number, b: number) => vec3(r / k.mean[0], g / k.mean[1], b / k.mean[2]);
     const litterTint = mix(mix(to(soft, 0.088, 0.062, 0.041), to(broad, 0.074, 0.06, 0.041), leafy), to(sand, 0.105, 0.098, 0.083), grey);
-    col = laid.colour.mul(mix(vec3(age), litterTint, heap)).mul(laid.open.mul(0.5).add(0.5)) as unknown as Vec3;
+    col = laid.colour.mul(heap ? mix(vec3(age), litterTint, heap) : age).mul(laid.open.mul(0.5).add(0.5)) as unknown as Vec3;
     // (where the binder is gone the light goes into the pores)
-    rough = mix(laid.rough.mul(0.35).add(0.58).add(wear.sub(0.5).mul(0.1)), 0.95, heap) as Float;
+    rough = laid.rough.mul(0.35).add(0.58).add(wear.sub(0.5).mul(0.1)) as Float;
+    if (heap) rough = mix(rough, 0.95, heap) as Float;
+    // (a motorway's lines come from its atlas: whatever is as light as paint there)
+    if (atlasCol) {
+      const lines = smoothstep(0.17, 0.32, atlasCol.g) as Float;
+      col = mix(col.mul(0.92), atlasCol.mul(laid.colour.g.div(plain.mean[1]).mul(0.3).add(0.7)), lines) as unknown as Vec3;
+      rough = mix(rough, 0.68, lines) as Float;
+    }
   } else {
     col = col.mul(mix(float(1), float(0.72), fresh)) as unknown as Vec3;
     rough = mix(rough, rough.mul(0.94), fresh) as Float;

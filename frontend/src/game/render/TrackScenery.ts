@@ -1246,7 +1246,8 @@ export function buildTrees(
     }
     const forest = new Forest(set.species, plants, {
       soft: veg.soft,
-      ranges: [full ? 28 * veg.range : 0, (full ? 80 : 60) * veg.range, (full ? 190 : 160) * veg.range],
+      // (at ultra every twig is a card of its own to 58 m: the bough cards that follow are flat fans, plain to see at 40 m)
+      ranges: veg.soft ? [58, 130, 250] : [full ? 28 * veg.range : 0, (full ? 80 : 60) * veg.range, (full ? 190 : 160) * veg.range],
       // (the shadow map is a square around a point ahead of the camera: the trees in a circle that covers all of
       // it but the corners)
       shadows: compact ? 0 : (opts.shadowHalf ?? 60) * 1.33,
@@ -1508,10 +1509,11 @@ export function buildClutter(
     const forests = [
       new Forest(coverSet.species, planted.cover, {
         // (scrub on every bank is seen across a valley too: from 50 m on a bush is two crossed cards)
-        ranges: [full ? 16 * veg.range : 0, 42 * veg.range, (veg.scrub ? 190 : 120) * veg.range],
+        // (a bough card of a bush is a paper star the size of a hand's reach: only from where that is ten pixels)
+        ranges: veg.scrub ? [48, 100, 228] : [full ? 16 * veg.range : 0, 42 * veg.range, 120 * veg.range],
         shadows: compact ? 0 : 30,
         impostors: false,
-        capacity: [200, 800, veg.scrub ? 8000 : 3000, 800],
+        capacity: veg.scrub ? [900, 2600, 8000, 800] : [200, 800, 3000, 800],
         single: [false, true, true, true],
         // (a bush is cards over cards as a tree is: lit once, where it is seen)
         prepass: !compact, compact,

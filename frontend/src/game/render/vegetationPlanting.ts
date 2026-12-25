@@ -32,18 +32,18 @@ const PINE_YAW = [0, 85 * Math.PI / 180, 110 * Math.PI / 180] as const;
 /** every species the game has a model for (tools/blender/nature/<id>.py) */
 export const SPECIES: Record<string, SpeciesDef> = {
   // 杉: the planted forest of the lower and middle slopes
-  sugi: { look: { tint: [1, 1, 1], translucency: 0.7 }, scale: [0.72, 1.15], bare: 5, tall: 19.5 },
+  sugi: { look: { tint: [1, 1, 1], translucency: 0.7, bark: { layer: 'barkCedar', low: [0.105, 0.075, 0.056], high: [0.13, 0.082, 0.056], moss: 0.55 } }, scale: [0.72, 1.15], bare: 5, tall: 19.5 },
   // 檜: planted too, on the drier slopes
-  hinoki: { look: { tint: [1, 1, 1], translucency: 0.8 }, scale: [0.75, 1.1], bare: 4.5, tall: 17.8 },
+  hinoki: { look: { tint: [1, 1, 1], translucency: 0.8, bark: { layer: 'barkCedar', low: [0.135, 0.1, 0.078], moss: 0.45, metres: 1.8 } }, scale: [0.75, 1.1], bare: 4.5, tall: 17.8 },
   // ブナ: the natural forest higher up, and the edges
-  buna: { look: { tint: [1, 1, 1], translucency: 1.3 }, scale: [0.7, 1.15], bare: 4, tall: 19 },
+  buna: { look: { tint: [1, 1, 1], translucency: 1.3, bark: { layer: 'barkBeech', low: [0.2, 0.19, 0.165], moss: 0.55 } }, scale: [0.7, 1.15], bare: 4, tall: 19 },
   // 赤松: ridges and rocky, dry places
   akamatsu: {
-    look: { tint: [1, 1, 1], translucency: 0.7, sharedYaw: PINE_YAW },
+    look: { tint: [1, 1, 1], translucency: 0.7, sharedYaw: PINE_YAW, bark: { layer: 'barkPine', low: [0.115, 0.09, 0.074], high: [0.235, 0.125, 0.076], moss: 0.3 } },
     scale: [0.75, 1.15], bare: 6.5, tall: 18,
   },
   // Fichte (Norway spruce): the autobahn's forests
-  fichte: { look: { tint: [1, 1, 1], translucency: 0.6 }, scale: [0.75, 1.2], bare: 2, tall: 21 },
+  fichte: { look: { tint: [1, 1, 1], translucency: 0.6, bark: { layer: 'barkPine', low: [0.1, 0.082, 0.07], high: [0.135, 0.1, 0.08], round: 2, metres: 0.75, moss: 0.4 } }, scale: [0.75, 1.2], bare: 2, tall: 21 },
   // Birke: the edges of those forests and the copses in the fields
   birke: { look: { tint: [0.78, 0.84, 0.74], translucency: 1.1 }, scale: [0.7, 1.1], bare: 4, tall: 19 },
   // 藪: the bushes of the roadside

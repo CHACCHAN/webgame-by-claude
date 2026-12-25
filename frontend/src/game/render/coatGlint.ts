@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { DirectionalLightNode, PhysicalLightingModel, SpotLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
-import { BRDF_GGX, BRDF_Lambert, clearcoatNormalView, clearcoatRoughness, diffuseContribution, float, lightPosition, lightTargetDirection, max, min, mix, normalView, positionView, positionViewDirection, positionWorld, renderGroup, uniform, vec3 } from 'three/tsl';
-import { beamBackNode, beamBackOf, mainBeamNode } from './beamPattern';
+import { DirectionalLightNode, PhongLightingModel, PhysicalLightingModel, SpotLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
+import { BRDF_GGX, BRDF_Lambert, clearcoatNormalView, clearcoatRoughness, diffuseColor, diffuseContribution, float, lightPosition, lightTargetDirection, max, min, mix, normalView, positionView, positionViewDirection, positionWorld, renderGroup, uniform, vec3 } from 'three/tsl';
+import { beamBackNode, beamBackOf, beamDetail, leafGain, mainBeamNode, spillNode } from './beamPattern';
 import { retroCap, retroFactor, retroOf, type RetroKind } from './retroreflect';
 import { beamShade, takesVehicleShade } from './vehicleShade';
 import type { FarShade } from './farShade';
@@ -175,6 +175,8 @@ class BeamLightNode extends SpotLightNode {
   private back: N | null = null;
   /** what a retroreflector sends back towards the eye (`retroreflect.ts`): its kind, and the light it is worked out from (unshadowed, × gain × lobe × entrance); null = none */
   private retro: { kind: RetroKind; light: N } | null = null;
+  /** the lamps' light past their pattern (`BEAM.spill`), × the surface's cosine */
+  private spill: N | null = null;
   /**
    * three.js' spot light (cone × fall-off with the distance), and inside the cone the headlamps' distribution
    * (`mainBeamNode`) by as much as the light says (`BeamLight.pattern`, `dip`, `kink`): per light only uniforms. A rough
@@ -203,6 +205,14 @@ class BeamLightNode extends SpotLightNode {
     const window: N = self.cutoffDistanceNode.greaterThan(0).select(d.div(self.cutoffDistanceNode.max(1e-3)).pow4().oneMinus().clamp().pow2(), float(1));
     const reach: N = cone.mul(beam).mul(fall).mul(window);
     let lightColor: N = self.colorNode.mul(reach);
+    if (beamDetail.sides) {
+      const foliage = (builder.material.userData as { foliage?: boolean }).foliage === true;
+      if (foliage) lightColor = lightColor.mul(mix(float(1), leafGain, u.pattern));
+      // (what gets out past the pattern, on every side ahead: no shadow, it comes from the whole nose of the car)
+      const bare: N = (self as unknown as { baseColorNode: N | null }).baseColorNode ?? self.colorNode;
+      const lit: N = (normalView as N).dot(lightDirection).mul(foliage ? 0.5 : 0.85).add(foliage ? 0.5 : 0.15).clamp();
+      this.spill = bare.mul(fall).mul(window).mul(spillNode(along)).mul(u.pattern).mul(foliage ? lit.mul(leafGain) : lit);
+    }
     // a ground in the light of another vehicle's lamps: the vehicles between them throw their shadow (`vehicleShade.ts`)
     if (!light.castShadow && takesVehicleShade(builder.material)) lightColor = lightColor.mul(beamShade(positionWorld, lightPosition(light), u.own, cone.mul(window)));
     const share = beamBackOf(builder.material);
@@ -224,12 +234,15 @@ class BeamLightNode extends SpotLightNode {
   override setup(builder: NodeBuilder) {
     this.back = null;
     this.retro = null;
+    this.spill = null;
     // (in a wet road's film a vehicle's lamps are images of their own, `wetRoad.ts`: only the garage's plain cone keeps its highlight there)
     const light = this.light as unknown as BeamLight;
     softGlint(builder, light, () => super.setup(builder), () => this.seen, () => float(1).sub(beams.get(light)!.pattern));
     // the grain's return: matt light on top of what the surface's own cosine gave (the gloss lobe is not raised)
     const context = builder.context as unknown as { lightingModel: unknown; reflectedLight: { directDiffuse: N } };
-    if (!this.seen || !(context.lightingModel instanceof PhysicalLightingModel)) return undefined as never;
+    const physical = context.lightingModel instanceof PhysicalLightingModel, spill = this.spill as N | null;
+    if (spill && (physical || context.lightingModel instanceof PhongLightingModel)) context.reflectedLight.directDiffuse.addAssign(spill.mul((BRDF_Lambert as N)({ diffuseColor: physical ? diffuseContribution : (diffuseColor as N).rgb })));
+    if (!this.seen || !physical) return undefined as never;
     const matt: N = this.seen.lightColor.mul((BRDF_Lambert as N)({ diffuseColor: diffuseContribution }));
     if (this.back) context.reflectedLight.directDiffuse.addAssign(matt.mul(this.back));
     // a retroreflector's return: the light it is worked out from held under its cap, so that the black on a sign stays black

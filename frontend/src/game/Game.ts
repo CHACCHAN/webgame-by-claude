@@ -17,7 +17,7 @@ import { CarVisual, TAIL_LAMP } from './render/CarVisual';
 import { jetLightSources } from './render/jetGround';
 import { REAR_LIGHT, rearLightSources } from './render/rearGround';
 import { clearing } from './render/instancing';
-import { canopyFace, crownDepth, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
+import { canopyFace, crownDepth, crownFill, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
 import { WALLS } from './render/weatheredConcrete';
 import { HILLSIDE } from './render/terrainMaterial';
 import { LITTER } from './render/litter';
@@ -38,7 +38,7 @@ import { LAMP_BEAM, LAMP_CANDELA } from './render/lampField';
 import { registerLampField } from './render/lampFieldNode';
 import { LightAtlas } from './render/lightAtlas';
 import { HEADLIGHT, LightRig } from './render/LightRig';
-import { BEAM } from './render/beamPattern';
+import { BEAM, beamDetail } from './render/beamPattern';
 import { RETRO, retroLevel } from './render/retroreflect';
 import { barriersAround, lampStreak, lampsAround, mirrorLamps, showSurroundings } from './render/carSurface';
 import { PROBE, followProbe, makeProbe, probeCut } from './render/reflectionProbe';
@@ -364,6 +364,7 @@ export class Game {
   /** leaves cut out by chance where frames are gathered over time (`render/vegetation.ts`), and the weather on the walls (`render/weatheredConcrete.ts`): live, for a pair */
   readonly softLeaves = softLeaves;
   readonly crownDepth = crownDepth;
+  readonly crownFill = crownFill;
   readonly walls = WALLS;
   /** the rills and clumps of an open hillside (`render/terrainMaterial.ts`): live, for a pair */
   readonly hillside = HILLSIDE;
@@ -727,6 +728,7 @@ export class Game {
     this.exhaust.density = this.quality.treeDensity < 0.6 ? 0.6 : 1;
     this.rain.setShare(this.quality.surfaceDetail ? 1 : 0.5, (this.quality.surfaceDetail ?? 0) >= 2);
     this.remotes = new RemoteRacers(this.root, (id) => this.rideHeightOf(id), false, this.net);
+    beamDetail.sides = (this.quality.surfaceDetail ?? 0) >= 3;
     // the lights: all of them now, none later (the street lamps are one of them, whatever the course)
     registerLampField(this.renderer);
     LightAtlas.renderer = () => this.renderer;

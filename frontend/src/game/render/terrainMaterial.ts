@@ -68,15 +68,23 @@ interface Kind {
   metres: Float;
   tint: Vec3;
   mean: Vec3;
+  /** 0 … 1: how much of the picture's own hues is left out (a hillside seen from the air: only its light and dark) */
+  grey: Float;
 }
 /** `to`: the mean colour (linear) it has here: the pictures come as warm as the day they were taken on */
 const kind = (name: NatureLayer, ...to: [number, number, number]): Kind => {
   const l = layerOf(name);
-  return { index: float(l.index), metres: float(l.metres), tint: vec3(to[0] / l.mean[0], to[1] / l.mean[1], to[2] / l.mean[2]), mean: vec3(...l.mean) };
+  return { index: float(l.index), metres: float(l.metres), tint: vec3(to[0] / l.mean[0], to[1] / l.mean[1], to[2] / l.mean[2]), mean: vec3(...l.mean), grey: float(0) };
 };
 const either = (when: Float, a: Kind, b: Kind): Kind => {
   // (`mix` with 0 or 1, not `select`: what a branch computes first is not there after it)
-  return { index: mix(b.index, a.index, when) as Float, metres: mix(b.metres, a.metres, when) as Float, tint: mix(b.tint, a.tint, when) as unknown as Vec3, mean: mix(b.mean, a.mean, when) as unknown as Vec3 };
+  return { index: mix(b.index, a.index, when) as Float, metres: mix(b.metres, a.metres, when) as Float, tint: mix(b.tint, a.tint, when) as unknown as Vec3, mean: mix(b.mean, a.mean, when) as unknown as Vec3, grey: mix(b.grey, a.grey, when) as Float };
+};
+const light = (c: Vec3) => c.dot(vec3(0.3, 0.59, 0.11)) as Float;
+/** what a picture shows, in the colour its kind has here */
+const dressed = (colour: Vec3, k: Kind): Vec3 => {
+  const own = colour.mul(k.tint).toVar() as unknown as Vec3, to = k.mean.mul(k.tint).toVar() as unknown as Vec3;
+  return mix(own, to.mul(light(own).div(light(to))), k.grey) as unknown as Vec3;
 };
 
 /** how much of a layer of weight `w` shows over a base: the higher surface wins around w = 0.5 */
@@ -217,7 +225,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     const wide = (near: Kind, name: NatureLayer, to: [number, number, number], k: number): Kind => {
       const f = kind(name, ...to), l = layerOf(name);
       // (the colour of what lies there × the far picture's light and dark; grey: its own hue would be another ground's)
-      return either(step(dice(k), away), { ...f, tint: near.tint.mul(near.mean).div(vec3(...l.mean)) as unknown as Vec3 }, near);
+      return either(step(dice(k), away), { ...f, grey: float(0.8), tint: near.tint.mul(near.mean).div(vec3(...l.mean)) as unknown as Vec3 }, near);
     };
     if (!look.fields) coverKind = wide(coverKind, 'farTurf', [0.08, 0.08, 0.04], 6);
     cover = photoOnLand(P, N, coverKind.index, coverKind.metres, { bend, k: 1, steep: 0.8 });
@@ -245,7 +253,8 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     P.xz.add(P.zx.mul(vec2(0.32, -0.32))).div(vec2(12, 7)).add(drift),
   ).g as Float : float(0);
   const grassTint = look.fields ? cropTint(far, beyond, m1, m2, patch) : vec3(...TINT[grassName]);
-  let col = (wild ? grassC.rgb.mul(coverKind!.tint).mul(look.fields ? grassTint : 1) : mix(grassC.rgb.mul(grassTint), floorC.rgb.mul(vec3(...TINT.floor)), tFloor)) as unknown as Vec3;
+  const stoneCol = stone ? (dressed(stone.colour, stoneKind!).toVar() as unknown as Vec3) : null;
+  let col = (wild ? dressed(cover!.colour, coverKind!).mul(look.fields ? grassTint : 1) : mix(grassC.rgb.mul(grassTint), floorC.rgb.mul(vec3(...TINT.floor)), tFloor)) as unknown as Vec3;
   let height = mix(grassH, floorH, tFloor) as Float;
   let rough = mix(float(0.84), float(0.93), tFloor) as Float;
   // how much rain darkens a surface: soil drinks it, stone only shines
@@ -253,7 +262,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
 
   let tGravel: Float | null = null;
   if (!far) {
-    const gravelC = wild ? (vec4(stone!.colour.mul(stoneKind!.tint), stone!.height.mul(1 - HEIGHT_FLOOR).add(HEIGHT_FLOOR)) as unknown as Vec4) : c4('gravel_c', gravelAt);
+    const gravelC = wild ? (vec4(stoneCol!, stone!.height.mul(1 - HEIGHT_FLOOR).add(HEIGHT_FLOOR)) as unknown as Vec4) : c4('gravel_c', gravelAt);
     tGravel = over(gravelW, height, heightOf(gravelC));
     col = mix(col, wild ? gravelC.rgb : gravelC.rgb.mul(vec3(...TINT.gravel)), tGravel) as unknown as Vec3;
     height = mix(height, heightOf(gravelC), tGravel) as Float;
@@ -272,7 +281,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
   // rock sample and both cliff normal samples on the motorway.
   else if (look.fields) rockC = wild ? grassC : c4('rock_c', P.xz.div(4.3));
   else if (wild) {
-    rockC = vec4(stone!.colour.mul(stoneKind!.tint), stone!.height.mul(1 - HEIGHT_FLOOR).add(HEIGHT_FLOOR)) as unknown as Vec4;
+    rockC = vec4(stoneCol!, stone!.height.mul(1 - HEIGHT_FLOOR).add(HEIGHT_FLOOR)) as unknown as Vec4;
     rockSides = { atX: P.zy, atZ: P.xy, wx: N.x.mul(N.x) as Float, wz: N.z.mul(N.z) as Float, sx: sign(N.x) as Float, sz: sign(N.z) as Float };
   }
   else {
@@ -318,7 +327,8 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     ledge = joint.mul(face).mul(streak.mul(0.7).add(0.3)) as Float;
     const stone = mix(vec3(0.47, 0.52, 0.57), vec3(1.09, 1.02, 0.87), streak);
     const growth = smoothstep(0.57, 0.85, m1.g.add(rockH.sub(0.5).mul(0.65))).mul(float(1).sub(smoothstep(0.45, 0.87, slope)));
-    const tint = mix(stone, vec3(0.32, 0.49, 0.24), growth);
+    // (a photographed rock has its own streaks and moss)
+    const tint = wild ? vec3(1) : mix(stone, vec3(0.32, 0.49, 0.24), growth);
     rockCol = rockCol.mul(mix(vec3(1), tint, face)).mul(float(1).sub(ledge.mul(0.48))) as unknown as Vec3;
   }
   // (only macro is read here: the ground takes all sixteen textures a fragment shader may have)
@@ -426,7 +436,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     const cover = max(verge, SKY.isSun.mul(grass).mul(above).mul(urban.oneMinus()));
     const blade = mix(0.24, 0.065, grass.mul(SKY.isSun));
     const gloss = mix(1, blade, cover.mul(float(1).sub(wet)));
-    const turf = mix(vec3(0.86, 0.93, 1.08), vec3(0.34, 0.62, 0.39), soil);
+    const turf = wild ? mix(vec3(0.98, 0.98, 0.96), vec3(0.62, 0.72, 0.56), soil) : mix(vec3(0.86, 0.93, 1.08), vec3(0.34, 0.62, 0.39), soil);
     col = col.mul(mix(vec3(1), turf, bankLight)) as unknown as Vec3;
     mat.specularIntensityNode = mix(gloss, mix(0.14, 0.035, soil), bankLight);
   }

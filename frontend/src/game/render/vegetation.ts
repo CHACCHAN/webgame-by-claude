@@ -9,13 +9,15 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { MeshBasicNodeMaterial, MeshLambertNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, If, atan, attribute, cameraViewMatrix, cos, float, floor, fract, lights, max, mix, normalLocal, normalViewGeometry, positionGeometry, positionLocal, positionPrevious,
+  Fn, If, atan, attribute, cameraViewMatrix, cameraWorldMatrix, cos, exp, exp2, float, floor, fract, lights, max, mix, normalLocal, normalViewGeometry, positionGeometry, positionLocal, positionPrevious,
   positionView, positionWorld, renderGroup, screenCoordinate, sin, smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { gathering, grain } from './grain';
 import { clearing } from './instancing';
 import { SHADOW_LAYER } from './viewLayers';
+import { dice, layerOf, naturePhotos, photoOnLand, type NatureLayer } from './naturePhotos';
 import { probing, standIn, whileProbing } from './reflectionProbe';
+import { sceneTextureBias } from './sceneUpscale';
 import { asset } from '../../files';
 
 /**
@@ -505,6 +507,11 @@ const leafCut = (a: N, span: N, seed: N): N =>
  */
 export const crownDepth = uniform(1).setGroup(renderGroup);
 const crownShade = (veg: N): N => mix(veg.r, veg.r.mul(veg.r).mul(1.16).min(1.06), crownDepth);
+/**
+ * The light the leaves hand on to each other: the inside of a crown is dim and green, not black (live for a pair; 0 = as
+ * the occlusion says it). A leaf lets a sixth of the light through and throws back as much.
+ */
+export const crownFill = uniform(0.3).setGroup(renderGroup);
 const boughTone = (veg: N, leaf: N): N =>
   mix(1, mix(veg.r.mul(mix(1, 0.5, smoothstep(0.02, 0.25, veg.g))), sin(veg.a.mul(41)).mul(0.15).add(1), leaf), crownDepth);
 
@@ -675,6 +682,21 @@ export interface PlantLook {
   kind?: 'plant' | 'rock';
   /** rocks: how much moss grows on what faces the sky (0…1) */
   moss?: number;
+  /** the stem in a photograph (`photoBark`, quality ultra) */
+  bark?: PlantBark;
+}
+
+/** a species' bark from the photographed surfaces */
+export interface PlantBark {
+  layer: NatureLayer;
+  /** its colour (linear) near the ground, and `high` up the stem where that is another one */
+  low: [number, number, number];
+  high?: [number, number, number];
+  /** how often the picture goes round the stem, and m of stem to a picture (without them once, and as wide as high) */
+  round?: number;
+  metres?: number;
+  /** 0…1 how much moss and algae climb it */
+  moss?: number;
 }
 
 /**
@@ -694,6 +716,17 @@ interface Kin {
   wind: number;
   translucency: number;
   moss: number;
+  /** the picture's number (-1: none), times round the stem, m of stem to a picture, moss */
+  bark: THREE.Vector4;
+  barkLow: THREE.Vector3;
+  barkHigh: THREE.Vector3;
+}
+
+function barkOf(look: PlantLook): Pick<Kin, 'bark' | 'barkLow' | 'barkHigh'> {
+  const b = naturePhotos() && look.bark;
+  if (!b) return { bark: new THREE.Vector4(-1, 1, 1, 0), barkLow: new THREE.Vector3(1, 1, 1), barkHigh: new THREE.Vector3(1, 1, 1) };
+  const l = layerOf(b.layer), over = (c: readonly number[]) => new THREE.Vector3(...c.map((v, i) => v / l.mean[i]));
+  return { bark: new THREE.Vector4(l.index, b.round ?? 1, b.metres ?? 1.4, b.moss ?? 0.5), barkLow: over(b.low), barkHigh: over(b.high ?? b.low) };
 }
 
 function kinOf(model: PlantModel, look: PlantLook, compact = false): Kin {
@@ -702,6 +735,7 @@ function kinOf(model: PlantModel, look: PlantLook, compact = false): Kin {
     leaf: model.leaf, leafN: model.leafN, imp: model.imp, impN: model.impN,
     cell: cell ? new THREE.Vector3(cell[0], cell[2], cell[3]) : new THREE.Vector3(),
     tint: new THREE.Vector3(...((compact ? null : look.hue) ?? look.tint ?? [1, 1, 1])), wind: look.wind ?? 1, translucency: look.translucency ?? 1, moss: look.moss ?? 1,
+    ...barkOf(look),
   };
 }
 
@@ -717,7 +751,7 @@ const kin = (() => {
   // A texture node cannot ask to be brought up to date per object (three.js sets its update type itself), so the
   // numbers do it for them: every one of these shaders has one, and it is asked for before the object's textures
   // are bound.
-  const per = (start: number | THREE.Vector3, pick: (k: Kin) => number | THREE.Vector3): N =>
+  const per = (start: number | THREE.Vector3 | THREE.Vector4, pick: (k: Kin) => number | THREE.Vector3 | THREE.Vector4): N =>
     (uniform(start as never) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => {
       const k = object?.userData.kin as Kin | undefined;
       if (!k) return undefined;
@@ -731,8 +765,62 @@ const kin = (() => {
     wind: per(1, (k) => k.wind),
     translucency: per(1, (k) => k.translucency),
     moss: per(1, (k) => k.moss),
+    bark: per(new THREE.Vector4(-1, 1, 1, 0), (k) => k.bark),
+    barkLow: per(new THREE.Vector3(1, 1, 1), (k) => k.barkLow),
+    barkHigh: per(new THREE.Vector3(1, 1, 1), (k) => k.barkHigh),
   };
 })();
+
+/** m from the viewer to where the photographed bark has gone over into the model's own */
+const BARK_REACH = 85;
+/** the bark's place in a plant's own picture (`nature_kit.py`: BARK_V, seen from above) */
+const BARK_BAND = [776 / 1024, 1016 / 1024];
+
+/**
+ * The wood of a tree near by, from a photograph of such bark (quality ultra; the models' own band is 256 texels round a
+ * stem, which a few metres off is a blur in patches). It goes once or twice round a stem and a bough by the model's own
+ * coordinate, up a stem by the height, so that nothing turns back on itself, and every tree starts at another place of it.
+ * Moss and algae climb from the foot, further on the side away from the sun. Gives the share that is such wood, its colour,
+ * and the picture's slope and roughness; `leaf`: 1 where the plant's picture shows a leaf.
+ */
+function photoBark(I: InstanceNodes, veg: N, leaf: N) {
+  const photos = naturePhotos()!;
+  const scale: N = (attribute('instB', 'vec4') as N).x;
+  const up: N = varying(vec4((positionGeometry as N).y.mul(scale), I.seed, smoothstep(BARK_REACH * 0.7, BARK_REACH, I.dist), step(veg.g.add(veg.a), 0.004)));
+  const coat: N = uv();
+  const share: N = step(BARK_BAND[0] - 0.004, coat.y).mul(step(leaf, 0.5)).mul(step(0, kin.bark.x)).mul(float(1).sub(up.z)).toVar();
+  const stem: N = step(0.5, up.w);
+  const round: N = coat.y.sub(BARK_BAND[0]).div(BARK_BAND[1] - BARK_BAND[0]);
+  // (a bough is a fifth of the stem's girth: its bark is as much finer)
+  const at: N = vec2(round.mul(mix(1, kin.bark.y, stem)), mix(coat.x.mul(2.3), up.x.div(kin.bark.z), stem)).toVar();
+  const place: N = at.add(vec2(up.y.mul(7.31), up.y.mul(17.7))).toVar();
+  const finer: N = exp2(sceneTextureBias);
+  const dx: N = at.dFdx().mul(finer).toVar(), dy: N = at.dFdy().mul(finer).toVar();
+  const read = (t: THREE.DataArrayTexture): N =>
+    Fn(() => {
+      const out: N = vec4(0.5, 0.5, 0.9, 1).toVar();
+      const p: N = vec2(place).toVar(), x: N = vec2(dx).toVar(), y: N = vec2(dy).toVar(), l: N = kin.bark.x.max(0).add(0.5).floor().toInt().toVar();
+      If(share.greaterThan(0.01), () => {
+        out.assign((texture(t, p) as N).depth(l).grad(x, y));
+      });
+      return out;
+    })().toVar();
+  const shape: N = read(photos.surface), colour: N = read(photos.colour);
+  const height: N = colour.a.sub(96 / 255).div(1 - 96 / 255);
+  const north: N = (cameraWorldMatrix as N).mul(vec4(normalViewGeometry, 0)).z.negate();
+  const patchy: N = sin(up.x.mul(2.3).add(up.y.mul(40))).mul(sin(at.x.mul(6.28).add(up.y.mul(23)))).mul(0.16);
+  const moss: N = smoothstep(0.62, 1.02, exp(up.x.div(-1.1)).mul(0.6).add(north.mul(0.3)).add(patchy).add(height.mul(0.36)).add(kin.bark.w.sub(0.5).mul(0.7))).mul(0.85).toVar();
+  const own: N = colour.rgb.mul(mix(kin.barkLow, kin.barkHigh, smoothstep(2.4, 6.5, up.x.add(patchy.mul(4)))));
+  const green: N = vec3(0.052, 0.068, 0.02).mul(height.mul(0.9).add(0.45));
+  return {
+    share,
+    colour: mix(own, green, moss),
+    slope: shape.xy.mul(2).sub(1).mul(1.25),
+    at,
+    rough: mix(shape.z, 0.95, moss),
+    open: shape.w,
+  };
+}
 
 /** what the picture's material and the depth-only one share: where a vertex goes and the cutout */
 function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = false, town = false, soft = false) {
@@ -806,6 +894,7 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
   mat.side = THREE.DoubleSide;
   const { I, veg, position, mask, tex, shade, far, sky, ground } = plantNodes(span, undergrowth, tree, false, town, soft);
   if (town) mat.userData.lampSoft = LAMP_SOFT;
+  else mat.userData.foliage = true;
   mat.positionNode = position(sway);
   const texN: N = normals ? texture(kin.leafN, uv()) : vec4(0.5, 0.5, 1, 1);
   if (second) {
@@ -815,7 +904,7 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
   const leaf: N = texN.a;
   const hue: N = foliageTint(I.tint);
   const deep = soft && tree;
-  const ao: N = deep ? crownShade(veg).toVar() : veg.r;
+  const ao: N = deep ? mix(crownShade(veg), 1, crownFill).toVar() : veg.r;
   // Albedo already carries the bough's occlusion. Ease the second application on
   // exposed, translucent leaves seen against the morning sun. Keep the shaded
   // core, wood and the moonlit silhouette, and taper out before the far canopy.
@@ -823,9 +912,10 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
     ? varying(smoothstep(0.55, 0.95, I.behind).mul(float(1).sub(night)).mul(smoothstep(0.45, 0.8, ao)))
     : null;
   const through: N = tree ? mix(ao, 1, rim.mul(leaf).mul(float(1).sub(far))) : ao;
+  const bark = deep && normals && !town && naturePhotos() ? photoBark(I, veg, leaf) : null;
+  const plain: N = tex.rgb.mul(mix(vec3(1), hue, leaf.mul(0.75).add(0.25)));
   const albedo: N = byNight(
-    tex.rgb
-      .mul(mix(vec3(1), hue, leaf.mul(0.75).add(0.25)))
+    (bark ? mix(plain, bark.colour.mul(bark.open.mul(0.5).add(0.5)), bark.share) : plain)
       .mul(ao.mul(0.8).add(0.2))
       .mul(deep ? boughTone(veg, leaf) : 1)
       .mul(mix(1, 0.68, wet))
@@ -834,7 +924,9 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
   mat.colorNode = vec4(albedo, 1);
   mat.aoNode = sky ? ao.mul(sky) : ao;
   const n: N = texN.rgb.mul(2).sub(1);
-  mat.normalNode = (mix(normals ? perturb(normalViewGeometry, vec3(n.xy.mul(0.86), n.z), uv()) : normalViewGeometry, ground.xyz, ground.w) as N).normalize();
+  const own: N = normals ? perturb(normalViewGeometry, vec3(n.xy.mul(0.86), n.z), uv()) : normalViewGeometry;
+  const surface: N = bark ? mix(own, perturb(normalViewGeometry, vec3(bark.slope, 1), bark.at), bark.share) : own;
+  mat.normalNode = (mix(surface, ground.xyz, ground.w) as N).normalize();
   // Three adds this term directly, with no Lambert 1/π. Keep transmission of a thin blade
   // comparable to its diffuse reflection at most. Wood, roots and inner branches stay in shade.
   const glow: N = albedo.mul(leaf).mul(through).mul(kin.translucency).mul(mix(0.29, 0.052, far));
@@ -847,7 +939,8 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
   mat.envMapIntensity = 0.3;
   // (wet leaves shine, but not as mirrors: at 0.3 a forest in the rain glittered white under the moon, and at 0.5 the
   // boughs of a street's tree beside a lamp stood white)
-  mat.roughnessNode = mix(mix(0.92, 0.79, leaf), town ? 0.68 : 0.5, wet.mul(0.85).mul(float(1).sub(far)));
+  const dry: N = mix(0.92, 0.79, leaf);
+  mat.roughnessNode = mix(bark ? mix(dry, bark.rough, bark.share) : dry, town ? 0.68 : 0.5, wet.mul(0.85).mul(float(1).sub(far)));
   // (far foliage is dark, and against a low sun or the moon its surface shine was more light than its colour: a
   // hillside of pale dots, whatever the leaves' colour was set to)
   mat.specularIntensityNode = mix(mix(0.36, undergrowth ? 0.14 : 0.25, leaf), 0.08, far).mul(ao);
@@ -874,6 +967,17 @@ function firstMaterial(span: Span, sway: boolean, undergrowth: boolean, tree: bo
 
 /** a rock's own lightness against its map, at the buried foot and where it stands free */
 export const rockLight = uniform(new THREE.Vector2(0.8, 1.7)).setGroup(renderGroup);
+
+/** the mean of the boulders' own map (linear) */
+const STONE = [0.112, 0.108, 0.1] as const;
+
+/** the photographed face of a boulder: its grain (1 = the picture's mean), the world's normal bent by it, and the rest */
+function stoneFace(world: N, moss: N) {
+  const rock = layerOf('rock'), mossy = layerOf('rockMossy');
+  const w: N = step(dice(2), moss.mul(1.4)).toVar();
+  const p = photoOnLand(positionWorld as N, world, mix(rock.index, mossy.index, w), mix(rock.metres * 0.7, mossy.metres * 0.7, w), { turn: 1, steep: 1, bend: float(0.9), k: 3 });
+  return { grain: (p.colour as N).div(mix(vec3(...rock.mean), vec3(...mossy.mean), w)) as N, normal: p.normal as N, rough: p.rough as N, open: p.open as N };
+}
 
 /** a rock: its colour and normal from the octahedral map, moss on what faces the sky, darker and shinier in rain */
 function rockMaterial(normals: boolean, span: Span) {
@@ -904,13 +1008,18 @@ function rockMaterial(normals: boolean, span: Span) {
   const moss: N = smoothstep(0.5, 0.82, world.y.mul(0.7).add(texN.a.mul(0.5))).mul(kin.moss).mul(mix(1, 0.74, exposed));
   const steep: N = float(1).sub(smoothstep(0.42, 0.86, I.ground.y));
   const shade: N = mix(0.82, 1.12, I.tint).mul(mix(1, 0.82, steep));
-  const albedo: N = mix(tex.rgb.mul(shade).mul(kin.tint), vec3(0.075, 0.115, 0.035).mul(tex.g.mul(1.6).add(0.45)), moss).mul(mix(1, 0.62, wet));
+  // (quality ultra: the grain and the cracks of a stone from a photograph, mossy ones where the moss is; the model's own map,
+  // 1024 texels round a boulder, says only where it is light and dark)
+  const photo = naturePhotos() ? stoneFace(world, moss) : null;
+  const stone: N = photo ? mix(vec3(...STONE), tex.rgb, 0.45).mul(photo.grain) : tex.rgb;
+  const growth: N = photo ? vec3(0.062, 0.082, 0.026).mul(photo.grain.g.mul(0.8).add(0.3)) : vec3(0.075, 0.115, 0.035).mul(tex.g.mul(1.6).add(0.45));
+  const albedo: N = mix(stone.mul(shade).mul(kin.tint), growth, moss).mul(mix(1, 0.62, wet));
   // Weathered stone is lighter than the soil it lies in (0.12…0.15 of the light): at 0.24…0.92 of the map, whose mean
   // is 0.11, the rocks of a moonlit or sunny bank were black holes in it. The foot has its own dark by `aoNode`.
   mat.colorNode = vec4(albedo.mul(mix((rockLight as N).x, (rockLight as N).y, exposed)).mul(mix(vec3(1), vec3(0.78, 0.85, 0.72), steep)), 1);
-  mat.aoNode = mix(0.47, 1, exposed);
-  mat.roughnessNode = mix(mix(0.88, 0.97, moss), mix(0.38, 0.7, moss), wet.mul(0.85));
-  mat.normalNode = (cameraViewMatrix as N).mul(vec4(world, 0)).xyz.normalize();
+  mat.aoNode = photo ? mix(0.47, 1, exposed).mul(photo.open) : mix(0.47, 1, exposed);
+  mat.roughnessNode = mix(mix(photo ? photo.rough : 0.88, 0.97, moss), mix(0.38, 0.7, moss), wet.mul(0.85));
+  mat.normalNode = (cameraViewMatrix as N).mul(vec4(photo ? photo.normal : world, 0)).xyz.normalize();
   return mat;
 }
 

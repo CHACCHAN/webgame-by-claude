@@ -1,6 +1,7 @@
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { abs, attribute, clamp, float, floor, fract, fwidth, max, min, mix, normalMap, normalWorldGeometry, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { footprint, litter, numbers } from './litter';
+import { naturePhotos, photoConcrete } from './naturePhotos';
 import { HEIGHT_FLOOR, layerTexture } from './surfaceTextures';
 import type { Float, Vec2, Vec3, Vec4 } from './tslNoise';
 import { wetness } from './weather';
@@ -20,7 +21,8 @@ import { wetness } from './weather';
  *
  * `uv` is in metres (u along the road, v up the face from 0.35 m under the road's edge). The vertices also say, in
  * `wear`: how far below the wall's top they are (m, along the face), and for the cast parts which one it is (`CAST`).
- * No texture of its own: the wall's two and the slow noises.
+ * No texture of its own: the wall's two and the slow noises, and where the photographed surfaces are there (`naturePhotos.ts`) the
+ * mortar's, the cast concrete's and the blocks' grain from those.
  */
 export type WeatheredKind = 'block' | 'shotcrete' | 'cast';
 
@@ -82,11 +84,23 @@ export function weatheredConcrete(kind: WeatheredKind): MeshStandardNodeMaterial
     normal = normal.add(vec3(own.w.sub(0.5), fract(own.w.mul(7.31)).sub(0.5), 0).mul(0.13).mul(seen)) as unknown as Vec3;
     rough = float(0.9);
     bump = 1.15;
+    // (512 texels a metre end two metres before the camera: the grain of the cast stone from a photograph over it)
+    if (naturePhotos()) {
+      const grain = photoConcrete(at, 'cast', 0.7);
+      col = col.mul(mix(vec3(1), grain.colour.div(grain.mean), 0.75)) as unknown as Vec3;
+      normal = normal.add(grain.normal.sub(vec3(0.5, 0.5, 1))) as unknown as Vec3;
+    }
   } else if (kind === 'shotcrete') {
     // which field of the frame this is (none where the wall is too low to carry one): each was sprayed by itself
     const total = tall(at, below), storeys = beams(total);
     const field = vec2(floor(at.x.div(2)).mul(step(1.2, total)), min(floor(at.y.sub(BEAM).div(STOREY)).add(1), storeys)) as unknown as Vec2;
     own = numbers(field.add(vec2(71, 13)) as Vec2);
+    if (naturePhotos()) {
+      const mortar = photoConcrete(at, 'sprayed', 1);
+      col = mortar.colour.mul(mix(float(1), mix(float(0.78), 1.18, own.z), ownWeight)) as unknown as Vec3;
+      normal = mortar.normal;
+      height = mortar.height;
+    } else {
     const tile = at.div(3).add(own.xy);
     const c = (texture(layerTexture('shotcrete_c'), tile) as unknown as { grad(x: unknown, y: unknown): Vec4 }).grad(dx.div(3), dy.div(3));
     normal = (texture(layerTexture('shotcrete_n'), tile) as unknown as { grad(x: unknown, y: unknown): Vec4 }).grad(dx.div(3), dy.div(3)).rgb as Vec3;
@@ -94,8 +108,16 @@ export function weatheredConcrete(kind: WeatheredKind): MeshStandardNodeMaterial
     // (the photograph is of a stained floor: mortar is grey, the brown comes with the soil)
     const grey = c.rgb.dot(vec3(0.3, 0.55, 0.15));
     col = mix(c.rgb, vec3(grey).mul(vec3(1.01, 1, 0.95)), 0.62).mul(0.56).mul(mix(float(1), mix(float(0.8), 1.16, own.z), ownWeight)) as unknown as Vec3;
+    }
     rough = float(0.95);
     bump = 1.5;
+  } else if (naturePhotos()) {
+    const c = photoConcrete(at, 'cast', 1);
+    normal = c.normal;
+    height = c.height;
+    col = c.colour;
+    rough = float(0.9);
+    bump = 1.1;
   } else {
     const c = texture(layerTexture('concrete_c'), at.div(2.4)) as unknown as Vec4;
     normal = (texture(layerTexture('concrete_n'), at.div(2.4)) as unknown as Vec4).rgb as unknown as Vec3;
