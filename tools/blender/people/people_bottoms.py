@@ -31,12 +31,41 @@ ROWS = {
 SIZES = {'seat': (384, 96), 'leg': (200, 384), 'skirt': (448, 240)}
 
 
+#: how much of the even room between leg and cloth is left (as `people_tops.SLIM`)
+SLIM = {'slacks': .52, 'jeans': .55, 'wide': .82, 'tapered': .55, 'slim': .80, 'straight': .70, 'flow': .90}
+
+
+def slim(v, leg, sex, kind):
+    """a leg's cloth taken in evenly towards the leg, its folds left as deep as they fell: it stood off all round, and everybody walked in sacks"""
+    from people_fit import blur
+    j = B.JOINTS[sex]
+    G = leg[:, :-1]
+    p = v[G]
+    best, at = np.full(p.shape[:2], 9.0), np.zeros_like(p)
+    for a, b in ((j['hip'], j['knee']), (j['knee'], j['ankle'])):
+        t = np.clip(np.sum((p - a) * (b - a), -1) / np.sum((b - a) ** 2), 0, 1)
+        o = a + (b - a) * t[..., None]
+        d = np.linalg.norm(p - o, axis=-1)
+        at, best = np.where((d < best)[..., None], o, at), np.minimum(best, d)
+    off = np.maximum(C.kept(f'legs-{sex}', lambda: B.body(sex, .006, arms=False)).at(p), 0)
+    even = blur(off, 4, 7)
+    y = p[..., 1]
+    # (from under the crotch down; over the shoe it keeps the room it has)
+    w = step(j['hip'][1] - .08, j['hip'][1] - (.30 if sex == 'm' else .42), y) * (.45 + .55 * step(.10, .26, y))
+    in_ = np.minimum(even * (1 - SLIM.get(kind, .7)) * w, np.maximum(off - .006, 0))
+    v = v.copy()
+    v[G] = at + (p - at) * ((best - in_) / np.maximum(best, 1e-6))[..., None]
+    return v
+
+
 def bottom(name, folder):
     sex, kind = name.split(':')
     j, bare = B.JOINTS[sex], kind == 'bare'
     d = np.load(f'{folder}/{name.replace(":", "-")}.npz')
     v, q, Q = d['v'], d['q'], d['cut']
     seat, leg = d['part_seat'], d['part_leg']
+    if not bare:
+        v = slim(v, leg, sex, kind)
     # (the whole pair: the settled half and its mirror image)
     w = np.vstack([v, v * (-1, 1, 1)])
     n = L.normals(w, np.vstack([q, q[:, ::-1] + len(v)]))[:len(v)]
@@ -130,7 +159,7 @@ def leg_marks(P, u, sex, kind):
     girth = .070
     if kind in ('slacks', 'wide', 'flow', 'straight'):
         crease = np.exp(-(np.angle(np.exp(1j * (th - .03))) / .09) ** 2) + np.exp(-(np.angle(np.exp(1j * (th - np.pi + .03))) / .09) ** 2)
-        ink.h += (.0014 if kind != 'flow' else .0010) * crease * step(j['hip'][1] - .02, j['hip'][1] - .16, y)
+        ink.h += (.0026 if kind != 'flow' else .0016) * crease * step(j['hip'][1] - .02, j['hip'][1] - .16, y)
     for at in (np.pi / 2, -np.pi / 2):
         ink.seam(np.angle(np.exp(1j * (th - at))) * girth, .0012 if kind != 'jeans' else .0022, .16 if kind != 'jeans' else .28)
     if kind == 'jeans':

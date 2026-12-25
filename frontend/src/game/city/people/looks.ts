@@ -59,15 +59,15 @@ function draw<T>(list: Bag<T>, r: number): T {
 }
 const even = <T>(list: readonly T[]): Bag<T> => list.map((q) => [q, 1] as const);
 
-// (skin as measured on faces, L* 55 … 75, not as it looks in a well lit photograph)
-const SKIN: Bag<string> = [['#cda78c', 5], ['#c29a7d', 5], ['#d6b398', 3.2], ['#b58c6e', 2.8], ['#a67c60', 1], ['#8a6750', 0.25], ['#6f4f3f', 0.15]];
+// (skin as measured on faces, L* 52 … 71, most 61 … 67, not as it looks in a well lit photograph)
+const SKIN: Bag<string> = [['#c39a80', 5], ['#b88f74', 5], ['#cda68c', 2.6], ['#ab8066', 2.8], ['#9c7259', 1], ['#8a6750', 0.25], ['#6f4f3f', 0.15]];
 /** what is redder in it: knuckles, finger tips */
 const BLOOD = '#a4564c', RED = 0.32;
 /** the faces there are (`tools/blender/people/people_head.py`): the young, those round forty, the old */
 const FACES: Record<Sex, Record<'young' | 'grown' | 'old', readonly string[]>> = { m: { young: ['a', 'b', 'c'], grown: ['d', 'e'], old: ['old'] }, w: { young: ['a', 'b', 'c'], grown: ['d'], old: ['old'] } };
 /** haircuts that lie over the ears: a head without them goes under these */
 const UNDER = ['messy', 'bob', 'medium', 'long', 'perm', 'beanie'];
-const HAIR: Bag<string> = [['#1a1716', 9], ['#201b19', 6], ['#28201c', 4], ['#32271f', 2.6], ['#3f3127', 1.3], ['#54422f', 0.4], ['#6b5a4c', 0.2]];
+const HAIR: Bag<string> = [['#171414', 11], ['#1c1817', 7], ['#251d1a', 4], ['#2f241d', 2.2], ['#3b2e25', 1], ['#4d3c2b', 0.3], ['#6b5a4c', 0.1]];
 const GREY: Bag<string> = [['#4a4643', 2], ['#6d6965', 2.5], ['#8d8984', 2.5], ['#aaa69f', 1.5], ['#2e2926', 1.5]];
 /** by night in Kabukichō a few have it bleached or tinted */
 const DYED: Bag<string> = [['#8a7354', 3], ['#a08c70', 2], ['#7d6a63', 2], ['#6b4a50', 1]];

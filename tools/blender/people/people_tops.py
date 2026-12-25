@@ -63,7 +63,7 @@ SIZES = {'low': (448, 208), 'front_l': (112, 104), 'front_r': (112, 104), 'back'
 #: over its stand and ends just below the seam), the lapel's greatest width
 COLLARS = {
     'suit': ('lapel', .025, .036, .044, .078), 'coat': ('lapel', .036, .056, .060, .092), 'jacket': ('lapel', .024, .036, .038, .062), 'wcoat': ('lapel', .032, .058, .062, .092),
-    'shirt': ('shirt', .034, .015, .050, 0), 'oxford': ('shirt', .032, .016, .054, 0), 'blouse': ('shirt', .024, .013, .043, 0),
+    'shirt': ('shirt', .034, .013, .056, 0), 'oxford': ('shirt', .032, .014, .060, 0), 'blouse': ('shirt', .024, .013, .043, 0),
     'tee': ('band', .016, 0, 0, 0), 'knit': ('band', .022, 0, 0, 0), 'crop': ('band', .034, 0, 0, 0), 'hoodie': ('hood', .050, .090, .030, 0), 'parka': ('hood', .060, .100, .040, 0), 'blouson': ('stand', .046, 0, 0, 0),
 }
 
@@ -72,6 +72,8 @@ COLLARS = {
 LEAN = .30
 
 
+#: m that the neck's opening comes in at each side
+GATHER = {'m': .0125, 'w': .0100}
 #: how much of the even ease is left: (trunk, sleeve)
 SLIM = {
     'knit': (.50, .50), 'crop': (.60, .52), 'cardigan': (.60, .55), 'hoodie': (.52, .55), 'blouson': (.55, .55), 'parka': (.62, .62), 'tee': (.52, .62),
@@ -91,6 +93,7 @@ class Settled:
         self.skin = C.kept(f'whole-{self.sex}', lambda: B.body(self.sex, .006))
         self.iron()
         self.slim()
+        self.gather()
         # (whatever way the net was wound: outwards)
         for tag, side in (('l', 1), ('r', -1)):
             ids = self.parts['sleeve_' + tag]
@@ -185,6 +188,19 @@ class Settled:
             v = np.linspace(0, 1, len(G))[:, None]
             in_ = np.minimum(even * (1 - ks) * step(.03, .34, v), np.maximum(off - .006, 0)) if self.t['end'] > 1.5 else np.minimum(even * (1 - ks) * step(.05, .7, v), np.maximum(off - .006, 0))
             self.v[G[1:]] = (at + (p - at) * ((best - in_) / np.maximum(best, 1e-6))[..., None])[1:]
+
+    def gather(self):
+        """the opening round the neck comes in to the neck that is drawn: it is slimmer across than the one the cloth was laid round"""
+        p = self.parts
+        rim = np.concatenate([np.r_[p['front_' + t][-1, :NA + 1], p['back_' + t][-1, :NA + 1]] for t in 'lr'])
+        ids = np.unique(np.concatenate([p[k + t].ravel() for t in 'lr' for k in ('front_', 'back_')]))
+        from scipy.spatial import cKDTree
+        w = 1 - step(.0, .085, cKDTree(self.Q[rim]).query(self.Q[ids])[0])
+        v, c = self.v[ids], self.cut.stand['neck'][2] + .010
+        across = np.abs(v[:, 0]) / np.maximum(np.hypot(v[:, 0], v[:, 2] - c), 1e-6)
+        by = GATHER[self.sex] * w * step(.35, .95, across)
+        # (up the slope of the shoulder, as it goes)
+        self.v[ids] = v + np.stack([-np.sign(v[:, 0]) * by, .55 * by, 0 * by], -1)
 
     def grid(self, tube):
         """a tube's points on the net (rows × columns)"""
@@ -294,7 +310,7 @@ def collar(g, rows=121, spec=None, rim=None, rays=None):
         else:
             high = rise * (1 - .30 * step(.25, 0, mid))
             # (straight to its points)
-            wide = fall + (tip - fall) * np.clip((.46 - mid) / .46, 0, 1) ** 1.35
+            wide = fall + (tip - fall) * np.clip((.40 - mid) / .40, 0, 1) ** 1.7
             if spec:
                 # (under a jacket: only its front leaves are seen)
                 wide = wide * (1 - .72 * step(.30, .55, mid))
@@ -584,10 +600,15 @@ def shirt_neck(g):
     # (as if the arms hung: the neck does not move)
     c = np.array([0, 0, j[2] + .008])
     r = np.hypot(h[:, 0], h[:, 2] - c[2])
-    want = (.0560 if g.sex == 'm' else .050) * np.ones(len(h))
-    f = (want / np.maximum(r, 1e-6))[:, None]
-    h = np.stack([h[:, 0] * f[:, 0], j[1] - .018 + .030 * step(0, 1, np.linspace(0, 1, len(h))), c[2] + (h[:, 2] - c[2]) * f[:, 0]], -1)
-    h = C.Dummy(g.skin).out(h, .0040)
+    import people_head as H
+    # (round the neck that is drawn, 4 mm off it)
+    k = np.linspace(0, 1, len(h))
+    y = j[1] + np.interp(k, [0, .25, .5, .75, 1], [-.018, -.004, .020, .018, .012])
+    d = np.stack([h[:, 0], 0 * r, h[:, 2] - c[2]], -1) / np.maximum(r, 1e-6)[:, None]
+    t, _ = K.Rays(*H.skull(g.sex)).first(c + y[:, None] * (0, 1, 0), d)
+    t = np.minimum(np.where(np.isnan(t), .07, t), .072 if g.sex == 'm' else .064) + .0045
+    t = np.convolve(np.r_[[t[0]] * 6, t, [t[-1]] * 6], np.ones(13) / 13, 'valid')
+    h = c + d * t[:, None] + y[:, None] * (0, 1, 0)
     h[[0, -1], 0] = 0
     P = np.vstack([h, h[-2::-1] * (-1, 1, 1)])
     N = unit((P - np.array([0, 0, c[2]])) * (1, 0, 1) + np.array([0, .035, 0]))
@@ -679,7 +700,7 @@ def top(name, folder):
         strips['bib'] = beneath(g, strips['bib'])
         if sex == 'm' and cloth in ('suit', 'coat'):
             G = strips['bib']
-            G = collar(g, 73, ('shirt', .036, .019, .044, 0), shirt_neck(g), K.Rays(*sheet_mesh(G)))
+            G = collar(g, 73, ('shirt', .034, .026, .060, 0), shirt_neck(g), K.Rays(*sheet_mesh(G)))
             # (round the neck, not in it)
             strips['under'] = round_neck(sex, G + blur3(C.Dummy(g.skin).out(G, .0032) - G, 1.5), .0050, .0020, snug=1)
             # (and the jacket's collar round that)

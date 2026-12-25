@@ -14,7 +14,7 @@ from people_fit import Cover, Skin, blur, unit
 from people_hair import HAIR, hair
 from people_head import FACES, UP, fine, head, head_middle, level, skull
 from people_ink import BONE, CLASS, HAND, HANG, HEAD, Ink, arm_weights, line, noise, rigid, shares, sexof, shoe_weights, step, within
-from people_tops import TOPS, top
+from people_tops import TOPS, settled, top
 from people_way import along
 
 SOLE = B.SOLE
@@ -269,13 +269,12 @@ def worn(sex, folder, _kept={}):
     if sex not in _kept:
         _kept[sex] = {'': K.Rays(*skull(sex))}
         for kind in dict.fromkeys(c for n, (c, _) in TOPS.items() if sexof(n) == sex):
-            d = np.load(f'{folder}/{sex}-{kind}.npz')
-            arms = np.zeros(len(d['v']), bool)
-            for k in d.files:
-                if k.startswith('part_sleeve'):
-                    arms[d[k].ravel()] = True
-            q = d['q']
-            _kept[sex][kind] = K.Rays(d['v'], q[~arms[q].any(1)])
+            # (as it is drawn, not as the solver left it)
+            g = settled(f'{sex}:{kind}', folder)
+            arms = np.zeros(len(g.v), bool)
+            for k in 'lr':
+                arms[g.parts['sleeve_' + k].ravel()] = True
+            _kept[sex][kind] = K.Rays(g.v, g.q[~arms[g.q].any(1)])
     return _kept[sex]
 
 

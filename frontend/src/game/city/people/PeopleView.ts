@@ -301,7 +301,7 @@ class FleshModel extends PhysicalLightingModel {
       const t: N = dot(normalize(strand.add((normalView as N).mul(shift))), H).toVar();
       return max(float(1).sub(t.mul(t)), 0).pow(power / 2);
     };
-    const shines: N = vec3(lobe(-0.1, 90).mul(0.02)).add(own.sqrt().mul(lobe(0.16, 28)).mul(0.034)).mul(smoothstep(-0.25, 0.55, nl)).mul(hair).mul(level('strand')).add(max(dot(normalView, H), 0).pow(420).mul(1.6).mul(eye)).mul(light).toVar();
+    const shines: N = vec3(lobe(-0.1, 90).mul(0.02)).add(own.sqrt().mul(lobe(0.16, 28)).mul(0.026)).mul(smoothstep(-0.25, 0.55, nl)).mul(hair).mul(level('strand')).add(max(dot(normalView, H), 0).pow(420).mul(1.6).mul(eye)).mul(light).toVar();
     sum.addAssign(shines.div(max(max(shines.x, shines.y), shines.z).mul(1.6).add(1)));
   }
 }
@@ -457,12 +457,13 @@ function underMaterial(fig: Figure) {
   const q: N = varyingProperty('vec3', 'manUnder');
   mat.positionNode = Fn(() => {
     const g: N = positionGeometry, foot: N = step(0.5, abs(g.z)).toVar(), side: N = sign(g.z).toVar();
+    // (by day it is the sky alone that he takes away, and the sun's own shade is in the shadow map: at night's strength it stood round every shoe as a brown stain)
     // (the right leg's bones follow the left one's)
     const bone: N = vec3(mix(float(FOOT + 4), float(FOOT), step(0, side)), 0, 0).toVar(), one: N = vec3(1, 0, 0);
     const { now } = fig.bend(vec3(side.mul(SOLE[0]), SOLE[1], SOLE[2]), null, float(0), bone, one, false), sole: N = now.toVar();
     const at_: N = stand(vec3(sole.x, 0, sole.z).mul(foot).add(vec3(g.x, 0, g.y)), at.w, at.xyz).toVar();
     const lifted: N = smoothstep(0.075, 0.012, max(sole.y, 0)).toVar(), P: N = at_.add(vec3(0, 0.004, 0)).toVar();
-    const wide: N = mix(float(0.54), float(0.1), foot), long: N = mix(float(0.54), float(0.19), foot), much: N = level('under').mul(mix(float(0.6) as N, lifted.mul(1.25), foot)), air: N = lightTransmission(P);
+    const wide: N = mix(float(0.54), float(0.1), foot), long: N = mix(float(0.54), float(0.19), foot), much: N = level('under').mul(mix(float(0.6) as N, lifted.mul(1.25), foot)).mul(dark.mul(0.6).add(0.4)), air: N = lightTransmission(P);
     q.assign(vec3(g.x.div(wide), g.y.div(long), much.mul(more.w).mul(air)) as N);
     // (towards the eye along the line of sight until it is 5 cm higher: the paving under it is drawn that exactly at best)
     const eye: N = cameraPosition.sub(P);
