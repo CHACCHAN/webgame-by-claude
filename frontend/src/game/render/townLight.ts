@@ -20,11 +20,12 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  *  - rows 0 … 511: the light. The town goes round every 512 m; level k lies at ((k & 3) · 256, (k >> 2) · 256).
  *  - rows 512 … 1023, columns 0 … 511: per cell 2 × 2 texels, the rectangles that light it by themselves.
  *  - columns 512 … 1023: from row 512 the rectangles (16 tiles of 1024, two texels each), from row 576 a table of how a
- *    rough surface smears a straight-edged light (`LTC`, 64 × 64, eight half floats a texel).
+ *    rough surface smears a straight-edged light (`LTC`, 64 × 64, eight half floats a texel) and beside it, from column
+ *    640, who stands about (`city/Bystanders.ts`: 32 × 32 cells of two texels).
  * What is far from the eye, high up or under the ground has the old light (`cityLight.ts`): `townShare` says how much of
  * each. Where it is 0 (a course, another quality) nothing else of this is read.
  */
-export const TOWN_LIGHT = { size: 1024, lists: 512, rects: 512, table: 576 };
+export const TOWN_LIGHT = { size: 1024, lists: 512, rects: 512, table: 576, stand: 640 };
 
 /** live numbers (a probe can change them) */
 export const townLight = {
@@ -91,7 +92,7 @@ fn townShareOf(P: vec3<f32>, over: f32, on: f32, frame: vec4<f32>, tiles: mat4x4
 }`);
 
 const lightOf = wgslFn(/* wgsl */ `
-fn townLightOf(T: texture_2d<u32>, P: vec3<f32>, N: vec3<f32>, R: vec3<f32>, V: vec3<f32>, over: f32, rough: f32, streak: f32, gain: vec4<f32>) -> mat4x4<f32> {
+fn townLightOf(T: texture_2d<u32>, P: vec3<f32>, N: vec3<f32>, R: vec3<f32>, V: vec3<f32>, over: f32, rough: f32, streak: f32, floor_: f32, gain: vec4<f32>) -> mat4x4<f32> {
   // ---- what arrives in the cells round a place a little before the surface
   let at = (P.xz + N.xz * 1.4) * 0.5 - 0.5;
   let i = vec2<i32>(floor(at));
@@ -156,6 +157,18 @@ fn townLightOf(T: texture_2d<u32>, P: vec3<f32>, N: vec3<f32>, R: vec3<f32>, V: 
     smear = mat3x3<f32>(vec3<f32>(t1.x, 0.0, t1.y), vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(t1.z, 0.0, t1.w)) * transpose(mat3x3<f32>(side, turned, N));
     strength = lying * (0.04 * t2.x + 0.96 * t2.y);
   }
+  // (who stands about: each an upright round, x and z from here, how high, how wide)
+  var who = array<vec4<f32>, 8>();
+  var many = 0;
+  if (floor_ > 0.0 && gain.w > 4.0) {
+    let c = vec2<i32>(floor(P.xz * 0.25));
+    let from_ = vec2<f32>(c) * 4.0 - 8.0 - P.xz;
+    for (; many < 8; many++) {
+      let w = textureLoad(T, vec2<i32>(640 + (c.x & 31) * 2 + (many >> 2), 576 + (c.y & 31)), 0)[many & 3];
+      if (w == 0u) { break; }
+      who[many] = vec4<f32>(from_ + vec2<f32>(f32(w & 1023u), f32((w >> 10u) & 1023u)) * (20.0 / 1023.0), f32((w >> 20u) & 63u) * 0.1, f32(w >> 26u) * 0.03);
+    }
+  }
   var words = vec4<u32>(0u);
   let most = i32(gain.w);
   for (var e = 0; e < most; e++) {
@@ -180,7 +193,21 @@ fn townLightOf(T: texture_2d<u32>, P: vec3<f32>, N: vec3<f32>, R: vec3<f32>, V: 
     let c1 = along - high - to;
     let c2 = along + high - to;
     let c3 = high - along - to;
-    let much = sees * whole * whole * vec3<f32>(unpack2x16float(r1.y), blue.x);
+    // (what a body hides of it: as wide as it looks from here on the rectangle's face, up to where the head comes)
+    var free = 1.0;
+    let before = dot(to.xz, way);
+    let beside = dot(to.xz, vec2<f32>(-way.y, way.x));
+    for (var b = 0; b < many; b++) {
+      let o = who[b];
+      let ahead = -dot(o.xy, way);
+      if (ahead <= 0.0 || ahead >= before) { continue; }
+      let s = before / max(ahead, 0.04);
+      let at_ = beside + dot(o.xy, vec2<f32>(-way.y, way.x)) * s;
+      let wide = max(0.0, min(at_ + o.w * s, size.x) - max(at_ - o.w * s, -size.x)) / (2.0 * size.x);
+      let tall = clamp((o.z * s + to.y + size.y) / (2.0 * size.y), 0.0, 1.0);
+      free *= 1.0 - wide * tall * floor_ * (1.0 - smoothstep(3.0, 5.0, length(o.xy)));
+    }
+    let much = free * sees * whole * whole * vec3<f32>(unpack2x16float(r1.y), blue.x);
     let straight = townFace(c0, c1, c2, c3);
     // (either way round: it faces us)
     let round = sign(dot(straight, -to));
@@ -238,11 +265,13 @@ export function lightFromTown(builder: NodeBuilder, ground: boolean) {
   const { isMeshStandardNodeMaterial: glossy } = builder.material as { isMeshStandardNodeMaterial?: boolean };
   const P: N = positionWorld, n: N = (normalWorld as N).toVar(), V: N = (cameraPosition as N).sub(P).normalize().toVar(), rough: N = glossy ? (max(roughness as N, 0.04).toVar() as N) : float(1);
   model.indirect = function (b: NodeBuilder) {
-    const { gain, sky, ground: below } = u(), { over, share } = here(P);
+    const { gain, frame, sky, ground: below } = u(), { over, share } = here(P);
     const image: N = vec3(0).toVar();
     If(share.greaterThan(0.002), () => {
       const R: N = mix(reflect(V.negate(), n), n, rough.mul(rough).mul(rough).mul(rough)).normalize().toVar();
-      const all: N = (lightOf as N)(texture(townTexture()), P, n, R, V, over, rough, ground ? step(0.6, n.y).mul(gain.z) : float(0), gain).toVar(), light: N = all.element(0).toVar(), mirrored: N = all.element(1).toVar(), left: N = float(1).sub(share).toVar();
+      // (whoever stands on the street, seen from near by)
+      const stood: N = float(1).sub(smoothstep(44, 56, P.xz.sub(frame.xy).length())).mul(step(over.abs(), 1.5));
+      const all: N = (lightOf as N)(texture(townTexture()), P, n, R, V, over, rough, ground ? step(0.6, n.y).mul(gain.z) : float(0), ground ? stood.mul(step(0.6, n.y)) : float(0), gain).toVar(), light: N = all.element(0).toVar(), mirrored: N = all.element(1).toVar(), left: N = float(1).sub(share).toVar();
       context.iblIrradiance.mulAssign(left);
       context.irradiance.assign(max(context.irradiance.sub(mix(below, sky, n.y.mul(0.5).add(0.5)).mul(share)), vec3(0)).add(light.xyz.mul(share)));
       if (!own && glossy) {

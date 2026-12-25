@@ -192,6 +192,8 @@ export class City {
     };
   }
 
+  /** the land, whatever is built over or under it */
+  private readonly landAt = (x: number, z: number) => this.stream.heightAt(x, z);
   /**
    * The ground at a place, as whoever looks sees it: on a bridge the bridge, in an underpass its road, and under the
    * earth beside one nothing that would lift a camera through the roof.
@@ -282,10 +284,10 @@ export class City {
     await orOff(life, off);
     // (their files may have come while the houses were still on their way)
     if (this.people) await orOff(this.people.gather(x, z, now, hour, true), off);
-    this.start.copy(eye);
+    this.start = eye;
     this.settle(eye);
   }
-  private readonly start = new THREE.Vector3();
+  private start = new THREE.Vector3();
   /** ends when the light round the place that was gathered is there (it wants the time of day: `dress`) */
   lit() {
     return this.finer?.first(this.start);
@@ -329,6 +331,7 @@ export class City {
     this.finer?.update(eye, time);
     this.life.update(time, eye, camera);
     this.people?.update(this.life.now, eye, camera, this.life);
+    this.finer?.stood(eye, this.landAt, this.people ? (this.people.posed.length ? this.people.posed : this.people.walkers.shown) : [], this.life.traffic?.shown ?? [], this.life.players, this.things);
     this.things?.update(time, eye, camera);
     if (this.trees) {
       vegetationFrame(time, eye);

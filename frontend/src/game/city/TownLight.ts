@@ -3,6 +3,7 @@ import type { Renderer } from 'three/webgpu';
 import { LightAtlas } from '../render/lightAtlas';
 import { TOWN_LIGHT, smearTable, townLight, townTexture } from '../render/townLight';
 import { skyTable } from '../render/townSky';
+import { Bystanders, STAND, type Standing } from './Bystanders';
 import type { Near } from './CityStream';
 import { PER, TILE } from './format';
 import type { LightAnswer, LightAsk } from './protocol';
@@ -59,6 +60,9 @@ export class TownLight {
   private last = 0;
   /** the light everything is worked out under, as the workers were told it: for a probe (`tools/city/light-proof.ts`) */
   told: LightAsk | null = null;
+  private readonly stand = new Bystanders();
+  /** whether people, vehicles and loose things stand in its light (for a pair of pictures) */
+  shades = true;
   readonly stats = { jobs: 0, ms: 0, worst: 0, sent: 0 };
 
   /** `coming`: whether a tile that is not there is still to come */
@@ -162,6 +166,14 @@ export class TownLight {
       this.asked.set(id, { place: best, look: this.look });
       w.worker.postMessage({ job: 'light', id, round: this.round(best.tile)! } satisfies LightAsk);
     }
+  }
+
+  /** Per frame, when everybody is where the picture has him: who throws a shade in the light of the fronts. */
+  stood(eye: THREE.Vector3, ground: (x: number, z: number) => number | null, ...[walkers, cars, players, things]: Standing) {
+    if (!this.look) return;
+    if (this.shades) this.stand.update(eye, ground, walkers, cars, players, things);
+    else this.stand.update(eye, ground, [], [], []);
+    this.send(this.stand.grid, TOWN_LIGHT.stand, TOWN_LIGHT.table, (STAND.side * STAND.words) / 4, STAND.side);
   }
 
   /** the tiles about one, or null while one of them is still to come (or its shade is) */
