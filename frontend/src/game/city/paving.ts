@@ -179,6 +179,8 @@ const ROAD = bit(KIND.road), WALK = bit(KIND.pavement), EDGE = bit(KIND.pavement
 /** kerb stones, gutters and the rows of tactile paving, from the borders between road and what lies beside it */
 export function kerbs(l: Layer, borders: Border[], seed: number) {
   const d = new Dice(seed);
+  /** where the strips laid so far end (cm), and in which layer they lie: two that meet at a corner cover one another there */
+  const ends: number[][] = [];
   for (const b of borders) {
     const roadLeft = b.left === KIND.road, roadRight = b.right === KIND.road;
     if (roadLeft === roadRight) continue;
@@ -186,11 +188,15 @@ export function kerbs(l: Layer, borders: Border[], seed: number) {
     if (other === KIND.void || other === KIND.air || other === KIND.water || other === KIND.ballast) continue;
     // (the strips are laid to the left of the way: towards the road when it lies there)
     const to = roadLeft ? 1 : -1;
-    const strip = (a: number, c: number, kinds: number, mark: number, lift: number) => l.strip(b.pts, b.closed, to * Math.min(a, c), to * Math.max(a, c), kinds, mark, d.next(), lift);
+    const own = b.closed ? [] : [b.pts.slice(0, 2), b.pts.slice(-2)], met = ends.filter((e) => own.some((p) => Math.hypot(p[0] - e[0], p[1] - e[1]) < 50));
+    let up = 0.35;
+    while (up < 0.38 && met.some((e) => Math.abs(e[2] - up) < 0.005)) up += 0.01;
+    for (const p of own) ends.push([p[0], p[1], up]);
+    const strip = (a: number, c: number, kinds: number, mark: number) => l.strip(b.pts, b.closed, to * Math.min(a, c), to * Math.max(a, c), kinds, mark, d.next(), up);
     if (pave || island) {
-      strip(0, -18, EDGE, MARK.kerb, 0.35);
-      strip(0, pave ? 45 : 30, ROAD, MARK.gutter, 0.35);
-    } else strip(0, 40, ROAD, MARK.gutter, 0.35);
+      strip(0, -18, EDGE, MARK.kerb);
+      strip(0, pave ? 45 : 30, ROAD, MARK.gutter);
+    } else strip(0, 40, ROAD, MARK.gutter);
   }
 }
 
