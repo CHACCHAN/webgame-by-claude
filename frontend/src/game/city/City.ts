@@ -33,6 +33,7 @@ import type { ThingFiles } from './things/shapes';
 import { lifeOf } from './towns';
 import { TownLife } from './traffic/TownLife';
 import { CityTrees } from './trees';
+import { RedLamps } from './RedLampsView';
 import { Visions } from './Visions';
 import { landmarksOf } from './landmarks';
 import { loadWalls, type WallSet } from './wallSet';
@@ -122,6 +123,8 @@ export class City {
   /** what sticks out of the houses, chosen and drawn by the graphics card; null below quality ultra and on WebGL 2 */
   readonly relief: ReliefView | null;
   readonly visions: Visions;
+  /** on the high houses */
+  readonly reds: RedLamps;
   /** the traffic */
   readonly life: TownLife;
   /** who walks there; null without the release switch `citypeople` */
@@ -194,6 +197,8 @@ export class City {
     if (this.relief) group.add(this.relief.group);
     this.visions = new Visions(landmarksOf(files.base), files.pictures.visions);
     if (this.visions.mesh) group.add(this.visions.mesh);
+    this.reds = new RedLamps(far);
+    group.add(this.reds.sprite);
     // (in the reflections of the shown car the tiles come and go with the distance, `CityStream`; the skyline and the
     // great screens are one draw call each)
     group.userData.mirrorsItself = true;
@@ -302,7 +307,7 @@ export class City {
 
   /** `lamps`: how many of them may be looked at in this frame (none said: all) */
   private settle(eye: THREE.Vector3, lamps?: number) {
-    this.far.hide(this.stream.far.values());
+    this.far.hide(this.stream.far.values()), this.reds.show(this.stream.far);
     this.light.update(eye, this.stream.near.values());
     if (this.lamps.update(eye, this.lights.lamps, lamps)) this.shining();
   }
@@ -333,7 +338,7 @@ export class City {
     this.stream.update(eye, this.ahead);
     const now = this.clock() / 1000;
     this.signals.update(now);
-    this.visions.update(now);
+    this.visions.update(now), this.reds.update(now);
     this.settle(eye, A_FRAME);
     this.life.update(time, eye, camera);
     this.people?.update(this.life.now, eye, camera, this.life);
@@ -402,7 +407,9 @@ export class City {
     F.vision.value = p.night ? 2.4 : 1.6;
     F.shop.value = p.night ? 1 : 0.6;
     F.lens.value = 22 * on;
+    this.reds.dress(on);
     F.street.value = 0.05 * on;
+    F.glow.value = p.night ? 0.02 * on : 0;
     F.signal.value = p.night ? 6 : 3;
     // (a tunnel's lights burn day and night)
     const day = on < 0.2;
@@ -424,7 +431,7 @@ export class City {
     this.relief?.dispose();
     this.stream.dispose();
     this.far.dispose();
-    this.visions.dispose();
+    this.visions.dispose(), this.reds.dispose();
     for (const m of this.materials) m.dispose();
     this.signals.texture.dispose();
     this.files.walls?.dispose();

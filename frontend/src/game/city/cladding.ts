@@ -55,7 +55,7 @@ export const CLADS: Record<number, { surface: string; look: [number, number, num
   [CLAD.mosaic]: { surface: 'mosaic', look: [1, 1, 1], tile: [0.1, 0.05, 0, 0.1], joint: [-2, -1, 0.014, 0.4], age: [0.55, 0.8, 0.1, 0] },
   [CLAD.lap]: { surface: 'lap', look: [1, 0.9, 1.1], tile: [0, 0, 0, 0], joint: [3.03, 0, 0.01, 0.5], age: [0.6, 0.75, 0.05, 0] },
   [CLAD.cast]: { surface: 'cast', look: [1, 1, 1.1], tile: [0, 0, 0, 0], joint: [0, -1, 0.02, 0.5], age: [1, 1, 0.12, 0.6] },
-  [CLAD.panel]: { surface: 'spray', look: [0.12, 0.05, 0.48], tile: [0, 0, 0, 0], joint: [-1, 0.9, 0.014, 0.6], age: [0.45, 0.7, 0.1, 0] },
+  [CLAD.panel]: { surface: 'spray', look: [0.12, 0.05, 0.56], tile: [0, 0, 0, 0], joint: [-1, 0.9, 0.014, 0.6], age: [0.45, 0.7, 0.1, 0] },
   [CLAD.curtain]: { surface: 'spray', look: [0.05, 0, 0.2], tile: [0, 0, 0, 0], joint: [0, 0, 0.01, 0], age: [0.2, 0.2, 0, 0] },
   [CLAD.longs]: { surface: 'longs', look: [1, 1, 1], tile: [0.237, 1.896 / 28, 0.5, 0.2], joint: [-3, -1, 0.018, 0.4], age: [0.5, 0.45, 0.05, 0] },
   [CLAD.spray]: { surface: 'spray', look: [1, 0.8, 1], tile: [0, 0, 0, 0], joint: [0, 0, 0.012, 0.3], age: [1, 1, 0.1, 0.9] },
@@ -130,11 +130,66 @@ const pick = (odds: Odds, r: number) => {
 };
 const colourOf = (clad: number, r: number) => COLOURS[clad][Math.min(COLOURS[clad].length - 1, Math.floor(r * COLOURS[clad].length))];
 
+/**
+ * What towers are clad with (over 60 m; nobody hangs mortar or brick up there): glass and aluminium, stone on panels of
+ * concrete, for flats pale tiles cast into the panels, a dark one now and then.
+ */
+export const TOWER = 60;
+type Coat = readonly [clad: number, share: number, colours: readonly string[]];
+const HIGH: Record<number, readonly Coat[]> = {
+  // (the opaque glass or the sheets between the storeys' windows)
+  [FRONT.curtain]: [[CLAD.curtain, 1, ['#2a3034', '#4d5a62', '#59646a', '#39444b', '#7f8f99', '#9fb0ba', '#a9b0b2', '#5f5a52', '#434d52', '#c0c7c9']]],
+  [FRONT.ribbon]: [[CLAD.panel, 60, ['#c3c6c5', '#a9adae', '#d3d4d0', '#8b8f91', '#b9b3a8', '#6d7275']], [CLAD.slab, 20, ['#cfcac0', '#b9b4aa', '#dad7ce']], [CLAD.granite, 20, ['#b9b4ac', '#a9a39c', '#c3beb6']]],
+  [FRONT.office]: [[CLAD.granite, 36, ['#b9b4ac', '#c3beb6', '#a9a39c', '#a08a80', '#8f8b88']], [CLAD.panel, 40, ['#d0d1cd', '#c0c3c2', '#a9adae', '#b8aea2', '#8d7f74', '#d9d9d5']], [CLAD.slab, 24, ['#d2cec4', '#c5c0b4', '#dad7ce']]],
+  [FRONT.hotel]: [[CLAD.slab, 34, ['#d2cec4', '#c5c0b4', '#dad7ce']], [CLAD.coat, 34, ['#dfdcd3', '#d9d9d4', '#d0c8b8', '#c9c2b6']], [CLAD.granite, 16, ['#b9b4ac', '#c3beb6']], [CLAD.mosaic, 16, ['#d8d6ce', '#dedfdb', '#cdc3ae']]],
+  [FRONT.flats]: [[CLAD.mosaic, 58, ['#dedfdb', '#d8d6ce', '#d0cabb', '#c9c7c1', '#cdc3ae', '#a9a9a4', '#8f9190', '#e2e0d9', '#6f6a66', '#8d7a6c']], [CLAD.border, 20, ['#d9d6cc', '#c6c0b1', '#787871', '#aaa08f']], [CLAD.coat, 22, ['#dfdcd3', '#d9d9d4', '#e2dfd6', '#d0cec7']]],
+};
+export interface Tower {
+  front: number;
+  clad: number;
+  colour: string;
+  /** how far its windows stand apart (m) */
+  bay: number;
+}
+const stands = (front: number, clad: number, colour: string, bay: number): Tower => ({ front, clad, colour, bay });
+/**
+ * The best known of them, as they stand there: by their height (dm) and ground (m²) in the survey, which is all a building
+ * says of itself in its tile (`cladding.test.ts` finds every one of them in the pack: after a new one the keys change).
+ */
+export const TOWERS: Record<string, Tower> = {
+  // 西新宿: pale stone in a grid, twice; aluminium with square windows; black; brown; silver ribs that spread at the foot; beige
+  '2427:4180': stands(FRONT.office, CLAD.granite, '#b7b2a8', 1.6),
+  '1569:4149': stands(FRONT.office, CLAD.granite, '#b7b2a8', 1.6),
+  '2115:13217': stands(FRONT.office, CLAD.panel, '#cfd1ce', 2.9),
+  '2049:2704': stands(FRONT.curtain, CLAD.curtain, '#1d2124', 1.6),
+  '2155:2866': stands(FRONT.office, CLAD.panel, '#8a776b', 1.7),
+  '2021:3324': stands(FRONT.office, CLAD.panel, '#bdbdb8', 1.5),
+  '2186:1942': stands(FRONT.office, CLAD.panel, '#b3a798', 2.2),
+  '2153:4782': stands(FRONT.office, CLAD.granite, '#c4bcae', 1.8),
+  '1887:4232': stands(FRONT.office, CLAD.granite, '#b2a69c', 2.4),
+  '1728:8057': stands(FRONT.hotel, CLAD.slab, '#c4beb2', 3),
+  '1315:7461': stands(FRONT.hotel, CLAD.coat, '#dcdcd6', 3.2),
+  '1968:4174': stands(FRONT.curtain, CLAD.curtain, '#59666f', 1.6),
+  '1988:2545': stands(FRONT.flats, CLAD.mosaic, '#cfccc4', 3.2),
+  '1097:2991': stands(FRONT.curtain, CLAD.curtain, '#cdd2d3', 1.9),
+  // … and round the station, 歌舞伎町, 代々木 and 初台
+  '2152:2901': stands(FRONT.curtain, CLAD.curtain, '#a9bcc8', 1.5),
+  '1680:18416': stands(FRONT.curtain, CLAD.curtain, '#8f9ca4', 1.6),
+  '1300:4045': stands(FRONT.hotel, CLAD.coat, '#cfc7b8', 3),
+  '2406:1401': stands(FRONT.office, CLAD.granite, '#c3b8a7', 2),
+  '2433:11500': stands(FRONT.office, CLAD.granite, '#b6b3ad', 1.7),
+};
+export const towerKey = (H: number, A: number) => `${Math.round(H * 10)}:${Math.round(A)}`;
+
 /** a place in `UNDER`, + 1 */
 const under = (of: readonly number[], r: number) => of[Math.floor(r * of.length)] + 1;
 
-/** what a building's walls are clad with, by its front, use and dice */
-export function cladOf(front: number, use: number, storeys: number, seed: number): Clad {
+/** what a building's walls are clad with, by its front, use and dice (`high`: over `TOWER` m) */
+export function cladOf(front: number, use: number, storeys: number, seed: number, high = false): Clad {
+  if (high) {
+    const row = HIGH[front] ?? HIGH[FRONT.office], clad = pick(row as unknown as Odds, hash(seed, 201)), of = row.find(([c]) => c === clad)![2];
+    return { clad, colour: of[Math.floor(hash(seed, 202) * of.length)], under: CLAD.granite, tone: 9 + Math.floor(hash(seed, 204) * 4) };
+  }
   const clad = pick(ODDS[front] ?? ODDS[FRONT.mixed], hash(seed, 201)), home = front === FRONT.siding || front === FRONT.mortar || (front === FRONT.small && use === USE.house);
   const colour = colourOf(clad, hash(seed, 202)), r = hash(seed, 203), k = hash(seed, 204);
   // (a newer house often wears brick or dark boards round its ground floor, a block stone or bigger tiles)
