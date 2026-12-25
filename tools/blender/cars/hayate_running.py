@@ -36,7 +36,7 @@ PIPE = ((0.4203, 0.3037 - S.LIFT, -2.2021), 0.0230)                        # the
 
 def looks(rim, mats):
     rim.swatch('rim', '#bcbdba', 0.40, 0.62)
-    rim.swatch('rim_lip', '#cfd0d1', 0.20, 1.0)
+    rim.swatch('rim_lip', '#cfd0d1', 0.34, 1.0)                               # (turned, not chromed: at 0.20 a street lamp in it was a white ball over the wheel)
     rim.swatch('rim_cap', '#3b3b3c', 0.36, 0.60)
     rim.swatch('rim_barrel', '#3c3d3e', 0.60, 0.40)
     rim.swatch('rim_black', '#0b0b0c', 0.22, 0.10)
