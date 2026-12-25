@@ -5,6 +5,7 @@ import { gathering, grain } from '../render/grain';
 import { layerTexture } from '../render/surfaceTextures';
 import { wetness } from '../render/weather';
 import { PANE } from './glazing';
+import { SHOP } from './signs';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -68,10 +69,10 @@ function lookIn(shops: THREE.Texture, p: N, s: N, which: N, pu: N, pv: N): N {
   // which camera stood nearest to this ray (where two are alike the pixels take turns)
   const from: N = p.x.div(FAR).sub(s.x).add(speck.sub(0.5).mul(0.12)).toVar(), first: N = step(SIDE / 2, from).sub(step(from, -SIDE / 2)).toVar();
   const steps: N = mix(float(STEPS[1]), float(STEPS[0]), smoothstep(0.01, 0.032, pv)).toInt().toVar(), pace: N = float(1 - LAST).div(steps.toFloat()).toVar();
-  const cam: N = first.toVar(), a: N = vec2(0, 0).toVar(), b: N = vec2(0, 0).toVar(), size: N = vec2(1, 0.5).toVar(), corner: N = vec2(0, 0.5).toVar(), lod: N = float(0).toVar();
+  const cam: N = first.toVar(), a: N = vec2(0, 0).toVar(), b: N = vec2(0, 0).toVar(), size: N = vec2(1, 0.5).toVar(), corner: N = vec2(0, 0.5).toVar(), lod: N = float(0).toVar(), wide: N = float(1).toVar(), sway: N = vec2(0, 0).toVar();
   const place = (k: N): N => {
     const q: N = a.add(b.mul(k)).div(vec2(ROOM[0], ROOM[1])).add(vec2(0.5, 0));
-    return corner.add(vec2(clamp(q.x, 0.012, 0.988), clamp(q.y, 0.006, 0.994)).mul(size));
+    return corner.add(vec2(clamp(q.x, 0.012, 0.988), clamp(q.y, 0.006, 0.994)).mul(size)).add(sway);
   };
   const deep = (k: N): N => (texture(shops, place(k)) as N).depth(which).level(lod).a;
   // Along the ray in one camera's picture: `found` = where it meets something (k), `off` = how far that lies from the ray there: ~0, or the ray went behind it.
@@ -84,7 +85,10 @@ function lookIn(shops: THREE.Texture, p: N, s: N, which: N, pu: N, pv: N): N {
     // in the picture (m on the opening) the ray is a + b·k; the straight view fills the upper half of its layer, the other two share the lower
     a.assign((vec2(cam.mul(SIDE * FAR), ROOM[1] / 2) as N).add(s.mul(FAR))), b.assign(p.sub(a));
     size.assign(vec2(mix(float(1), float(0.5), aside), 0.5)), corner.assign(vec2(step(0.5, cam).mul(0.5), float(0.5).mul(float(1).sub(aside))));
-    lod.assign(max(log2(max(pu.mul(size.x).mul(1024 / ROOM[0]), pv.mul(512 / ROOM[1]))), 0));
+    wide.assign(max(pu.mul(size.x).mul(1024 / ROOM[0]), pv.mul(512 / ROOM[1]))), lod.assign(max(log2(wide), 0));
+    // (the depth's edges run in steps from texel to texel. Nearer than a few metres those would be seen, as saw teeth: there the picture
+    // is taken a little aside in every frame, and the frames together make the edge soft)
+    sway.assign(vec2(speck.sub(0.5), fract(speck.mul(5)).sub(0.5)).mul(smoothstep(1.1, 0.5, wide)).mul(gathering).mul(1.4 / 1024));
     // Where it is behind something, the place is halved between the last step before that and this one; `jump` is then how far the surface
     // leaps there. A small one is a surface: that is it. Behind an edge the ray may pass (a lamp, a rail, a table's leaf): it goes on and
     // keeps the best it has met.
@@ -140,10 +144,12 @@ export function paneLook({ wall, face, grid, d, pu, pv, rooms, wide, tall, shops
     // (as large as it is; a front wider than the room, or higher, stretches it. A narrower one shows a part of it)
     const sx: N = min(float(ROOM[0]).div(span), 1).toVar(), sy: N = min(float(ROOM[1]).div(h.add(0.02)), 1).toVar();
     const x: N = u.sub(k.add(0.5).mul(span)).mul(sx).add(max(float(ROOM[0]).sub(span), 0).mul(rnd(seed, k.add(3), 81).sub(0.5))).toVar(), y: N = max(v, 0).mul(sy).toVar();
+    // (the halls of offices and hotels stand in a row at some houses: every other one is the other way round. What is written there is too small to be read)
+    const way: N = select(shop.greaterThan(SHOP.reception - 0.5).and(rnd(seed, k.add(3), 83).lessThan(0.5)), float(-1), float(1)).toVar();
     const seen: N = vec3(0).toVar();
-    if (shops) seen.assign(lookIn(shops, vec2(x, y), vec2(d.x.mul(sx), d.y.mul(sy)).div(d.z), shop.toInt(), pu.mul(sx), pv.mul(sy)));
+    if (shops) seen.assign(lookIn(shops, vec2(x.mul(way), y), vec2(d.x.mul(sx).mul(way), d.y.mul(sy)).div(d.z), shop.toInt(), pu.mul(sx), pv.mul(sy)));
     else {
-      const at: N = intoRoom(vec2(x.add(ROOM[0] / 2), y), vec3(d.x.mul(sx), d.y.mul(sy), d.z), vec3(ROOM[0], ROOM[1], 5.5)).toVar(), lod: N = max(log2(max(pu.mul(sx).div(ROOM[0]).mul(wide), pv.mul(sy).div(ROOM[1]).mul(tall))).sub(0.4), 0).toVar();
+      const at: N = intoRoom(vec2(x.mul(way).add(ROOM[0] / 2), y), vec3(d.x.mul(sx).mul(way), d.y.mul(sy), d.z), vec3(ROOM[0], ROOM[1], 5.5)).toVar(), lod: N = max(log2(max(pu.mul(sx).div(ROOM[0]).mul(wide), pv.mul(sy).div(ROOM[1]).mul(tall))).sub(0.4), 0).toVar();
       const half: N = exp2(ceil(lod)).mul(0.5), m: N = vec2(half.div(wide), half.div(tall));
       at.assign(clamp(at, m, vec2(1, 1).sub(m)));
       seen.assign((texture(rooms, vec2(fract(shop.div(4)).add(at.x.div(4)), float(1).sub(floor(shop.div(4)).add(float(1).sub(at.y)).div(8)))) as N).level(lod).rgb);
