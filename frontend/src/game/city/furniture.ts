@@ -358,7 +358,7 @@ export function machine(o: { walls: Walls; solids: Solids; low: Solids }, f: Pla
   return front;
 }
 
-const GLASS = paint('#1b2226', STUFF.glass), INOX = paint('#a9adae', STUFF.metal), TUBE: Paint = [1, 1, 0.97, STUFF.lamp];
+const FILM = paint('#b4bdbb', STUFF.plaster), EDGE = paint('#6f9a8c', STUFF.paint), INOX = paint('#a9adae', STUFF.metal), TUBE: Paint = [1, 1, 0.97, STUFF.lamp];
 /** the posters a town rents to advertisers */
 const POSTERS = [16, 17, 18, 19, 21, 22];
 
@@ -378,10 +378,12 @@ export function shelter(o: StreetOut, { x, y, z, a }: Placed, seed: number) {
   for (const [r0, f0, r1, f1] of [[-2.45, 0.42, 2.45, 0.42], [2.45, 0.42, 2.45, -1.08], [2.45, -1.08, -2.45, -1.08], [-2.45, -1.08, -2.45, 0.42]]) out.quad(roof(r0, f0, -0.05), roof(r1, f1, -0.05), roof(r1, f1, 0.05), roof(r0, f0, 0.05), dark);
   bar(out, roof(-2.47, -1.1, 0), roof(2.47, -1.1, 0), 0.045, 0.045, 7, dark), bar(low, at(2.15, back - 0.05, -1.05), at(2.15, 0.05, -1.05), 0.026, 0.026, 7, dark);
   low.quad(roof(-1.9, -0.24, -0.02), roof(1.9, -0.24, -0.02), roof(1.9, -0.17, -0.02), roof(-1.9, -0.17, -0.02), TUBE);
-  // panes between the posts, a band of dots at the eyes' height, clips that hold them
+  // panes between the posts: clear glass is seen by its green edges, by the frosted bands on it and by the clips that hold it (an
+  // opaque pane that mirrors stood there as a black board)
   for (const k of [-1, 1]) {
     const m = k * 1.075;
-    box(out, m, -0.92, 0.2, 2.18, 1.98, 0.012, GLASS, 63), box(low, m, -0.92, 1.35, 1.44, 1.98, 0.016, paint('#a9b3b2', STUFF.plaster), 63);
+    for (const h of [0.2, 2.168]) box(low, m, -0.92, h, h + 0.012, 1.98, 0.012, EDGE, 63);
+    for (const [h, t] of [[1.44, 0.03], [1.36, 0.05], [1.26, 0.07]]) box(low, m, -0.92, h, h + t, 1.98, 0.008, FILM, 63);
     for (const u of [-0.99, 0.99]) for (const h of [0.45, 1.9]) box(low, m + u, -0.92, h, h + 0.05, 0.05, 0.03, INOX, 63);
   }
   // the bench: three slats on two feet, and arms between the seats
@@ -406,12 +408,12 @@ export function stairway(o: StreetOut, { x, y, z, a }: Placed, L: number, W: num
     const r = (k * W) / 2;
     box(out, r, L / 2, 0, 0.98, 0.18, L, tile), box(out, r, L / 2 - 0.02, 0.98, 1.05, 0.25, L + 0.06, cap, 63);
     for (let i = 0; i <= n; i++) { const p = at(r, 0, 0.07 + i * step); rounded(out, p[0], p[2], y + 1.05, y + 2.62, 0.075, 0.075, c, -s, 0.012, INOX, 0.004); }
-    for (let i = 0; i < n; i++) box(out, r, 0.07 + (i + 0.5) * step, 1.12, 2.3, 0.014, step - 0.1, GLASS, 63);
+    for (let i = 0; i < n; i++) box(out, r, 0.07 + (i + 0.5) * step, 1.42, 1.52, 0.008, step - 0.1, FILM, 63);
     for (const h of [1.07, 2.3]) box(low, r, L / 2, h, h + 0.05, 0.05, L - 0.14, INOX, 63);
     // the rail one holds on the way down
     pipe(low, [at(k * (W / 2 - 0.2), 0.02, -0.32), at(k * (W / 2 - 0.2), 0.86, -0.32), at(k * (W / 2 - 0.2), 0.9, -0.05), at(k * (W / 2 - 0.2), 0.02, 1.5)], 0.02, 7, INOX);
   }
-  box(out, 0, L, 0, 0.98, W, 0.18, tile), box(out, 0, L, 0.98, 1.05, W + 0.25, 0.25, cap, 63), box(out, 0, L, 1.12, 2.3, W - 0.1, 0.014, GLASS, 63);
+  box(out, 0, L, 0, 0.98, W, 0.18, tile), box(out, 0, L, 0.98, 1.05, W + 0.25, 0.25, cap, 63), box(out, 0, L, 1.42, 1.52, W - 0.1, 0.008, FILM, 63), box(low, 0, L, 1.07, 1.12, W - 0.1, 0.05, INOX, 63), box(low, 0, L, 2.3, 2.35, W - 0.1, 0.05, INOX, 63);
   const p = at(0, 0, L / 2 - 0.25);
   rounded(out, p[0], p[2], y + 2.68, y + 2.86, W + 0.62, L + 1.1, c, -s, 0.07, paint('#80888b', STUFF.metal), 0.05), box(out, 0, L / 2 - 0.25, 2.678, 2.68, W + 0.5, L + 0.96, paint('#d9dad6', STUFF.paint), 32);
   for (const r of [-0.55, 0.55]) low.quad(at(r - 0.05, 2.672, 0.2), at(r + 0.05, 2.672, 0.2), at(r + 0.05, 2.672, L - 0.4), at(r - 0.05, 2.672, L - 0.4), TUBE);
