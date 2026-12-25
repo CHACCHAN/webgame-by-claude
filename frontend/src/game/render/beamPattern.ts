@@ -100,6 +100,19 @@ export const BEAM = {
    * of 0.75. With the concrete's share (0.7) a threshold bar in the hot spot burnt out. Its own, like the lines'.
    */
   paint: 0.3,
+  /**
+   * What gets out of the lamps past the pattern (a share of the hot spot): the glass, the housing and the lit road before
+   * the car send some light everywhere ahead, far beyond the cone. A real pair gives some 100–300 cd at 60° to the side,
+   * a five-hundredth of its hot spot: next to a street lamp nothing, on an unlit pass the trunks and the bank beside one.
+   * (Five times that here, as the pictures of such roads are exposed for the verge and not for the hot spot, which burns out.)
+   */
+  spill: 0.024,
+  /**
+   * Foliage in a vehicle's lamps against the same leaves in every other light. A card's colour is a crown's by the sky's
+   * light: half of it is the shade the leaves throw on each other. A lamp beside the eye lights just the leaves one sees,
+   * without their shade, and a verge in the headlights is lighter than the road.
+   */
+  leaf: 5,
 };
 
 /**
@@ -182,6 +195,16 @@ export const groundBack = (share: number): N => float(share).mul(uBack.x).mul(mi
 export const lineBack: N = uBack.x.mul(uBack.z).mul(mix(float(1), uBack.w, wetness));
 /** an airfield's paint's share: a ground's, at `BEAM.paint` */
 export const paintBack: N = uPaint.mul(uBack.x).mul(mix(float(1), uBack.y, wetness));
+
+/** quality ultra: the lamps' light past their pattern, and foliage's own answer to them (set before any shader is built: `Game.load`) */
+export const beamDetail = { sides: false };
+
+const sides = new THREE.Vector2();
+const uSides: N = uniform(sides).setGroup(renderGroup).onRenderUpdate(() => sides.set(BEAM.spill, BEAM.leaf));
+/** the lamps' light outside their pattern, as a share of the hot spot (`along`: the cosine off their axis) */
+export const spillNode = (along: N): N => smoothstep(-0.25, 0.75, along).mul(uSides.x);
+/** `userData.foliage`: leaves in a vehicle's lamps (`BEAM.leaf`) */
+export const leafGain: N = uSides.y;
 
 const perPixel = new WeakMap<Material, N>();
 /**

@@ -366,12 +366,16 @@ def foliage(spec, rng, trunk):
             continue
         start = lf.get('start', 0.1)
         # (`tips`: branches of those levels carry one card at their end)
-        n = 0 if tip_only else max(1, int(round(lf['per_m'] * br.length * (1 - start))))
+        # (`more_by`: closer together towards the top, where few boughs carry them and the stem stood bare like a pole)
+        close = lf['more_by'](br.pts[0][1] / trunk.height) if 'more_by' in lf else 1.0
+        n = 0 if tip_only else max(1, int(round(lf['per_m'] * close * br.length * (1 - start))))
         for i in range(n + 1):
             tip = i == n
             t = 1.0 if tip else start + (1 - start) * (i + rng.u(0.1, 0.9)) / n
             p, tang, r, sw = br.at(min(t, 0.999))
             length = lf['size'] * rng.u(0.75, 1.2) * (lf.get('tip_scale', 1.0) if tip else 1.0)
+            # (`size_by`: smaller sprays towards the top, or a spire ends as a broom)
+            length *= lf['size_by'](p[1] / trunk.height) if 'size_by' in lf else 1.0
             width = length * lf.get('aspect', 0.66)
             if lf.get('mode', 'fan') == 'fan':
                 plane = UP if lf.get('face') == 'up' else br.plane
@@ -854,6 +858,14 @@ class Tree:
         quad(g, [P(lo[0], lo[1], mid[2]), P(lo[0], hi[1], mid[2]), P(hi[0], hi[1], mid[2]), P(hi[0], lo[1], mid[2])], CELLS['top'], 1.0, sw, branch.phase, mirror=turned, trim=trim)
         if side_card:
             quad(g, [P(lo[0], mid[1], lo[2]), P(lo[0], mid[1], hi[2]), P(hi[0], mid[1], hi[2]), P(hi[0], mid[1], lo[2])], CELLS['side'], 1.0, sw, branch.phase, mirror=turned, trim=trim)
+        # (`clump_end`: a bough that comes towards the eye shows neither of those two but its hanging end, or one sees the
+        # bare trunk through the middle of the crown: the same picture hung up by its foot, this share of the bough long)
+        end = self.spec.get('clump_end', 0)
+        if end:
+            long, wide = (hi[0] - lo[0]) * end, s * ((hi[1] - lo[1]) * 0.42)
+            foot = P(lo[0] + (hi[0] - lo[0]) * 0.6, mid[1], mid[2]) + UP * (long * 0.45)
+            tip = foot + unit(a * np.array([1, 0, 1]) * 0.35 - UP) * long
+            quad(g, [foot - wide, foot + wide, tip + wide, tip - wide], CELLS['top'], 1.0, sw, branch.phase, mirror=branch.phase > 0.5, trim=trim)
 
     def lod1(self):
         g = Geo()

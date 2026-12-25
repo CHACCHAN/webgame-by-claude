@@ -6,7 +6,7 @@ import { throughAir } from './atmosphere';
 import { traceLandscape } from './landscape';
 import { hotelFaces, reflectedLamps, reflectHotels } from './townReflection';
 import type { FieldLamp } from './lampField';
-import type { Vec3 } from './tslNoise';
+import type { Float, Vec2, Vec3 } from './tslNoise';
 import { weatherTexture } from './weatherTextures';
 
 /** At normal incidence air/water reflects just over 2% of the light. */
@@ -38,12 +38,21 @@ export function waterSurface(detail: number, openSea: boolean, lakeside = false,
     // The capillary waves disappear into the lobe as pixels begin to cover many of them.
     const far = smoothstep(60, 520, dist);
     const chop = mix(openSea ? 0.135 : 0.075, 0.16, SKY.overcast);
-    const slope = long.sub(0.5).add(short.sub(0.5).mul(mix(0.75, 0.08, far))).mul(chop);
+    let slope = long.sub(0.5).add(short.sub(0.5).mul(mix(0.75, 0.08, far))) as unknown as Vec2, ruffled = float(0) as unknown as Float;
+    if (detail >= 3) {
+      // Close by, the ripples a hand long that break the edge of an image up into glitter: without them the hills' image ended
+      // in round blots. And a lake is never evenly rough: the wind goes over it in streaks, smooth water lies between them.
+      const fine = texture(t, vec2(p.z.mul(0.96).add(p.x.mul(0.28)), p.x.mul(0.96).sub(p.z.mul(0.28))).mul(1 / 7.3).add(vec2(clock.mul(0.043), clock.mul(-0.031)))).rg;
+      const wind = texture(t, vec2(p.x.mul(1 / 610), p.z.mul(1 / 230)).add(vec2(clock.mul(0.0013), clock.mul(0.0021)))).b;
+      ruffled = smoothstep(0.38, 0.64, wind).toVar() as unknown as Float;
+      slope = slope.mul(ruffled.mul(0.75).add(0.55)).add(fine.sub(0.5).mul(float(1).sub(smoothstep(24, 150, dist))).mul(ruffled.mul(0.7).add(0.35))) as unknown as Vec2;
+    }
+    slope = slope.mul(chop) as unknown as Vec2;
     const n = normalize(vec3(slope.x, 1, slope.y)).toVar();
     const ray = reflect(v.negate(), n).toVar();
     const cosine = dot(n, v).clamp(0, 1);
     const f = float(1).sub(cosine).pow(5).mul(1 - WATER_F0).add(WATER_F0);
-    const width = far.mul(0.033).add(0.009).add(SKY.overcast.mul(0.04)).toVar();
+    const width = far.mul(ruffled.mul(0.02).add(detail >= 3 ? 0.024 : 0.033)).add(0.009).add(SKY.overcast.mul(0.04)).toVar();
     // At grazing angles a tilted wave can send the ray into another wave. Only the upward
     // ray sees the sky. Even there it sees it just down to the actual skyline across the water.
     const image = normalize(vec3(ray.x, max(ray.y, 0.002), ray.z)).toVar();

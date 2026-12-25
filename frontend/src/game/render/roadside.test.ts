@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Track } from '../track/Track';
 import { BAY } from '../track/landforms';
 import { gpuBytes } from './gpuBytes';
-import { layBridges, layRoadside, Roadside, Shape } from './roadside';
+import { layBridges, layRoadside, Roadside, Shape, studStations } from './roadside';
 import { loadRoadsideModels, roadsidePart } from './roadsideModels';
 import { METAL } from './structureMaterials';
 
@@ -278,5 +278,15 @@ describe('roadside attribute storage', () => {
       expect(a.lensAt.getZ(count - 1)).toBe(3);
       expect(a.lensSize.getX(count - 1)).toBe(0.25);
     }
+  });
+
+  it('studs the centre line of the bends only', () => {
+    const track = new Track({
+      id: 'studs', start: { x: 0, y: 0, z: 0, heading: 0 }, baseWidth: 9, sectors: 1,
+      segs: [{ len: 120, g: 0 }, { r: 30, deg: 110, g: 0 }, { len: 120, g: 0 }], startS: 5, runoff: 5,
+    });
+    const at = studStations(track), bend = Array.from(track.curvature, (c, i) => (Math.abs(c) > 1 / 75 ? i : -1)).filter((i) => i >= 0);
+    expect(at.length).toBeGreaterThan(3);
+    for (const s of at) expect(s).toBeGreaterThanOrEqual(bend[0]), expect(s).toBeLessThanOrEqual(bend.at(-1)!);
   });
 });

@@ -5,8 +5,8 @@ Every asset in the game is listed here with its source, licence and modification
 ## Environment constraint
 At the start the cloud network policy blocked the free asset hosts, so the first assets were generated
 procedurally in code (original work of this project, same licence as the code). The owner later allowed some
-domains: `ambientcg.com` downloads work, `api.polyhaven.com` works but `dl.polyhaven.org` (the file host) is
-still blocked, so Poly Haven files cannot be fetched. Every photo texture has a procedural fallback.
+domains: `ambientcg.com` downloads work, `api.polyhaven.com` works; `dl.polyhaven.org` (the file host) was
+blocked until 2026-12-25 and works since. Every photo texture has a procedural fallback.
 
 | Asset | Where | Source / method | Licence | Notes |
 |---|---|---|---|---|
@@ -98,6 +98,39 @@ is drawn). From Poly Haven (https://polyhaven.com, CC0 1.0, no attribution requi
 | `cirrus.webp` (175 kB) | Rocky Ridge (Pure Sky) | Greg Zaal | Edwards |
 | `moonlit-cumulus.webp` (365 kB) | Sunflowers (Pure Sky) | Sergej Majboroda, sky edits Jarod Guest | by night (a day's sky, darkened and tinted by the game): Oboro, Tenrou, the autobahn, Shinjuku |
 | `moonlit-fleece.webp` (316 kB) | Kloofendal 38d Partly Cloudy (Pure Sky) | Greg Zaal, sky edits Jarod Guest | by night: Kirifuri, Edwards |
+### Photographed grounds, bark and concrete of the courses (quality ultra, 2026-12-25)
+
+One array of 24 pictures, `frontend/public/textures/nature/1024/<layer>_c.webp` (colour, height in alpha) and `_s.avif` (normal,
+roughness, occlusion), built by `SIZES=1024 node tools/surface-arrays.cjs nature` from `tools/surfaces/nature.json`: scaled to
+1,024 px, the slow stains divided out, some brought to a measured mean colour. 18 MB, fetched at quality ultra only
+(`render/naturePhotos.ts`; an airfield fetches three of them). All sources are CC0 1.0; credited here all the same.
+
+| Layer | Source | Wide | Used for |
+|---|---|---|---|
+| `asphalt` | ambientCG [Asphalt031](https://ambientcg.com/view?id=Asphalt031) | 1.7 m | the passes', the motorway's and the towns' common asphalt |
+| `asphaltNew` | Poly Haven [asphalt_pit_lane](https://polyhaven.com/a/asphalt_pit_lane) (Dimitrios Savva) | 2 m | newer sections and repair patches |
+| `asphaltOld` | Poly Haven [asphalt_02](https://polyhaven.com/a/asphalt_02) (Rob Tuytel) | 3 m | old sections with long cracks; Edwards' taxiways |
+| `needles` | Poly Haven [forest_leaves_04](https://polyhaven.com/a/forest_leaves_04) (Rob Tuytel) | 1.5 m | woods' floors, the heap along the road's edge |
+| `leaves` | Poly Haven [forest_leaves_03](https://polyhaven.com/a/forest_leaves_03) (Rob Tuytel, Dimitrios Savva) | 2.3 m | woods' floors, the heap along the road's edge |
+| `mossFloor` | Poly Haven [forest_leaves_02](https://polyhaven.com/a/forest_leaves_02) (Rob Tuytel) | 3.001 m | damp woods |
+| `twigs` | Poly Haven [forrest_ground_01](https://polyhaven.com/a/forrest_ground_01) (Rob Tuytel) | 2 m | open ground between shrubs |
+| `bank` | Poly Haven [brown_mud_leaves_01](https://polyhaven.com/a/brown_mud_leaves_01) (Rob Tuytel) | 1.3 m | bare banks and cuts |
+| `stony` | Poly Haven [rocks_ground_02](https://polyhaven.com/a/rocks_ground_02) (Rob Tuytel) | 2 m | the foot of slopes |
+| `gravel` | Poly Haven [rocky_trail](https://polyhaven.com/a/rocky_trail) (Amal Kumar) | 2 m | shoulders, grit in the gutter |
+| `grass` | ambientCG [Grass004](https://ambientcg.com/view?id=Grass004) | 2 m | turf |
+| `rockMossy` | Poly Haven [mossy_rock](https://polyhaven.com/a/mossy_rock) (Rob Tuytel) | 3 m | mossy boulders and faces |
+| `rock` | Poly Haven [rock_wall_02](https://polyhaven.com/a/rock_wall_02) (Rob Tuytel) | 2 m | boulders and faces |
+| `strata` | Poly Haven [lichen_rock](https://polyhaven.com/a/lichen_rock) (Rico Cilliers) | 2 m | the caldera's beds |
+| `crag` | Poly Haven [rock_face_03](https://polyhaven.com/a/rock_face_03) (Dario Barresi, Rico Cilliers) | 2.7 m | the caldera's crags |
+| `farTurf` | Poly Haven [aerial_grass_rock](https://polyhaven.com/a/aerial_grass_rock) (Rob Tuytel) | 15 m | hillsides from 16–62 m on (light and dark only) |
+| `farRocks` | Poly Haven [aerial_rocks_02](https://polyhaven.com/a/aerial_rocks_02) (Rob Tuytel) | 50 m | rock faces from there on (light and dark only) |
+| `farCrags` | Poly Haven [aerial_rocks_04](https://polyhaven.com/a/aerial_rocks_04) (Rob Tuytel) | 80 m | the caldera's faces from there on (light and dark only) |
+| `barkPine` | Poly Haven [pine_bark](https://polyhaven.com/a/pine_bark) (Dimitrios Savva) | 2 m | akamatsu, Fichte |
+| `barkCedar` | Poly Haven [japanese_cedar_bark](https://polyhaven.com/a/japanese_cedar_bark) (Charlotte Baglioni) | 1 m | sugi, hinoki |
+| `barkBeech` | Poly Haven [chinese_hackberry_bark](https://polyhaven.com/a/chinese_hackberry_bark) (Charlotte Baglioni) | 1.8 m | buna |
+| `cast` | Poly Haven [concrete_wall_006](https://polyhaven.com/a/concrete_wall_006) (Dario Barresi, Charlotte Baglioni) | 2 m | beams, copings, kerbs, channels, structures |
+| `sprayed` | Poly Haven [rough_concrete](https://polyhaven.com/a/rough_concrete) (Dimitrios Savva) | 1.23 m | sprayed walls (吹付) |
+| `slab` | Poly Haven [gravel_concrete_03](https://polyhaven.com/a/gravel_concrete_03) (Charlotte Baglioni) | 2.1 m | Edwards' runway and apron |
 
 ## Car models (all our own since 2026-11-10; Sketchfab models before)
 Since 2026-11-10 every car is our own Blender model (table below); no third-party car model is left in the game.

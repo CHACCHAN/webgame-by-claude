@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SHOULDER } from '../track/roadGeometry';
+import { RIDGE } from '../track/landforms';
 import type { TerrainData } from '../track/terrain';
 import type { Track } from '../track/Track';
 import { clamp, lerp, noise2, rng, smoothstep } from '../util/math';
@@ -48,7 +49,7 @@ export const BLADE_FOREST: ForestOptions = {
   shadows: 0,
   undergrowth: true,
   impostors: false,
-  capacity: [1600, 4200, 11000, 1],
+  capacity: [2200, 5800, 15000, 1],
   strides: [1.5, 3, 6, 8],
   single: [false, false, true, false],
   // (one lit pass: a second one costs the main thread five draws and saves the GPU next to nothing here)
@@ -280,7 +281,7 @@ export function bladeGrass(): PlantModel {
 // ------------------------------------------------------------------------------------------------ where it grows
 
 /** patches per square metre where the turf is thickest, and how far from the barrier line it is sown (m) */
-const THICK = 5.2, REACH = 11;
+const THICK = 6.8, REACH = 11;
 
 export interface VergeOptions {
   keepOut: readonly { x: number; z: number; r: number }[];
@@ -304,7 +305,9 @@ export function sowVerge(track: Track, terrain: TerrainData, strips: readonly Ve
     list.filter((k) => Math.hypot(k.x - x, k.z - z) < k.r + reach);
 
   /** what the soil at `p` bears there: 0 bare … 1 overgrown (the ground's own swathes, broken up at a pace's scale) */
-  const vigour = () => clamp(vergeGrowth(p.x, p.z) + 0.34 * noise2(p.x / 1.9 + 31, p.z / 1.9 - 7), 0, 1);
+  // (above the tree line nothing shades the verge: grass stands to the asphalt nearly everywhere, bare only where cars pull over)
+  const sunny = lf === RIDGE ? 0.3 : 0.1;
+  const vigour = () => clamp(sunny + (1 - sunny) * vergeGrowth(p.x, p.z) + 0.34 * noise2(p.x / 1.9 + 31, p.z / 1.9 - 7), 0, 1);
   /** `inner`: how far the root is from what is paved (m), `outwards` the way off it: a patch is no wider than that */
   const root = (variant: number, growth: number, scale: number, yaw: number, slope: { x: number; y: number; z: number }, inner = 9, outwards?: THREE.Vector3) => {
     const girth = (0.9 + 0.35 * r()) / Math.max(0.8, scale) ** 0.4, spread = TURF_RADIUS * scale * girth * 0.86;

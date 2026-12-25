@@ -134,8 +134,8 @@ async function layer(r, size) {
   }
   const dir = path.join(OUT, String(size)), raw = { raw: { width: size, height: size, channels: 4 } };
   fs.mkdirSync(dir, { recursive: true });
-  await sharp(rgba, raw).webp({ quality: 80, alphaQuality: 80, exact: true, effort: 6, smartSubsample: true }).toFile(path.join(dir, `${r.name}_c.webp`));
-  await sharp(s4, raw).avif({ quality: 62, chromaSubsampling: '4:4:4', effort: 5 }).toFile(path.join(dir, `${r.name}_s.avif`));
+  await sharp(rgba, raw).webp({ quality: r.quality?.[0] ?? 80, alphaQuality: r.quality?.[0] ?? 80, exact: true, effort: 6, smartSubsample: true }).toFile(path.join(dir, `${r.name}_c.webp`));
+  await sharp(s4, raw).avif({ quality: r.quality?.[1] ?? 62, chromaSubsampling: '4:4:4', effort: 5 }).toFile(path.join(dir, `${r.name}_s.avif`));
   return { name: r.name, metres: round(r.metres ?? (m.metres || 2)), mean: lin.map((v) => round(mean(v))), rough: round(mean(rough)) };
 }
 

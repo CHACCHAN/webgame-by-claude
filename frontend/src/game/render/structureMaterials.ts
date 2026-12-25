@@ -4,6 +4,7 @@ import {
   Fn, abs, attribute, cameraProjectionMatrix, clamp, float, floor, fract, fwidth, max, min, mix, modelViewMatrix, normalMap, normalWorldGeometry, positionLocal, positionPrevious, positionWorld,
   screenSize, smoothstep, step, texture, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
+import { naturePhotos, photoConcrete } from './naturePhotos';
 import { retroreflective } from './retroreflect';
 import { layerTexture, type LayerName } from './surfaceTextures';
 import type { Float, Vec2, Vec3, Vec4 } from './tslNoise';
@@ -33,6 +34,9 @@ const LAYER: Record<ConcreteKind, { c: LayerName; n: LayerName; tile: number; ti
   block: { c: 'blockwall_c', n: 'blockwall_n', tile: 2, tint: [0.57, 0.575, 0.54], rough: 0.9, bump: 1.2 },
 };
 
+/** the mean colour (linear) of the photographed concretes: what weathered concrete has out of doors */
+const PHOTO_TONE: Record<ConcreteKind, [number, number, number]> = { cast: [0.21, 0.196, 0.168], formed: [0.195, 0.182, 0.156], shotcrete: [0.148, 0.136, 0.115], block: [0, 0, 0] };
+
 export function concreteMaterial(kind: ConcreteKind, opts: { doubleSide?: boolean; brightness?: number; uvScale?: number } = {}): MeshStandardNodeMaterial {
   const L = LAYER[kind];
   const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 1, side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide });
@@ -44,8 +48,10 @@ export function concreteMaterial(kind: ConcreteKind, opts: { doubleSide?: boolea
   const wet = wetness as unknown as Float;
   const macro = layerTexture('macro');
   const tile = at.div(L.tile) as Vec2;
-  const c = texture(layerTexture(L.c), tile) as unknown as Vec4;
-  let col = c.rgb.mul(vec3(...L.tint)) as unknown as Vec3;
+  // (quality ultra: from a photograph of such concrete, laid without a repeat, brought to the same tone)
+  const photo = naturePhotos() && kind !== 'block' ? photoConcrete(at, kind === 'shotcrete' ? 'sprayed' : 'cast', L.bump) : null;
+  const c = photo ? (vec4(photo.colour, photo.height) as unknown as Vec4) : (texture(layerTexture(L.c), tile) as unknown as Vec4);
+  let col = (photo ? photo.colour.div(photo.mean).mul(vec3(...PHOTO_TONE[kind])) : c.rgb.mul(vec3(...L.tint))) as unknown as Vec3;
   let rough: Float = float(L.rough);
   // slow change along the wall: pours of different days, patches that stay damp
   const slow = texture(macro, at.div(vec2(37, 19))) as unknown as Vec4;
@@ -84,7 +90,7 @@ export function concreteMaterial(kind: ConcreteKind, opts: { doubleSide?: boolea
   rough = rough.mul(float(1).sub(wet.mul(damp.mul(0.31).add(0.31)))) as Float;
   mat.colorNode = vec4(col, 1);
   mat.roughnessNode = clamp(rough, 0.05, 1);
-  mat.normalNode = normalMap(texture(layerTexture(L.n), tile), vec2(L.bump, L.bump));
+  mat.normalNode = photo ? normalMap(photo.normal) : normalMap(texture(layerTexture(L.n), tile), vec2(L.bump, L.bump));
   return mat;
 }
 
@@ -95,7 +101,8 @@ export const METAL: Record<string, [number, number, number, number, number]> = {
   bare: [0.41, 0.44, 0.45, 0.78, 0.41],
   grating: [0.1, 0.105, 0.11, 0.72, 0.55],
   post_white: [0.74, 0.74, 0.7, 0, 0.5],
-  rust: [0.12, 0.062, 0.036, 0.3, 0.85],
+  // (the posts of the rockfall fences: the dark brown paint such a fence has in a national park, gone matt; until 12-25 rust red)
+  rust: [0.064, 0.047, 0.037, 0.3, 0.66],
   // weathered wire rope: dark, so that a rope thinner than a pixel does not flicker bright under the upscaler
   rope: [0.15, 0.155, 0.15, 0.5, 0.65],
   pit: [0.003, 0.003, 0.003, 0, 1],
