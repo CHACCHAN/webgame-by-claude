@@ -1,4 +1,4 @@
-import { PerspectiveCamera, Vector3 } from 'three';
+import { Object3D, PerspectiveCamera, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { GROUP_CAR, GROUP_PROXY, RAPIER, groups, initRapier } from '../../vehicle/PhysicsWorld';
 import { HOLD, ROAD } from '../format';
@@ -10,6 +10,7 @@ import { testTown } from './testTown';
 import { EPOCH, Timetable, type Fleet } from './timetable';
 import { Marks } from './tracks';
 import { Parked } from './Parked';
+import { TownLife, type Vehicle } from './TownLife';
 import { MODE, Traffic, type Build, type Car, type Ground, type Player } from './Traffic';
 
 const roads = testTown(), web = weave(roads), fleet: Fleet = fleetOf(FLEET);
@@ -375,6 +376,23 @@ describe('a player who is put down on the road', () => {
       if (A.traffic.shown.some((q) => overlap(box, q))) touched++;
     }
     expect(touched).toBe(0);
+  });
+  it('has it before the next step of the physics, however short the way was: out of a crash back into the lane, where the queue stands', async () => {
+    await initRapier();
+    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 }), A = new Client(360, 360, { world }), root = new Object3D();
+    const own = { root, spec: {}, shade: [{ node: root, center: new Vector3(0, 0.7, 0), half: new Vector3(0.9, 0.6, 2.2) }] } as unknown as Vehicle;
+    const life = Object.assign(Object.create(TownLife.prototype), { traffic: A.traffic, vehicles: [own], own: () => own, players: [], seen: new Map(), frame: 0, count: 0 }) as TownLife;
+    let t = E * EPOCH + 150, c: Car | undefined;
+    for (; !c; t += 0.05) A.tick(t, 0.05), (c = A.traffic.shown.find((q) => q.v < 0.05 && Math.hypot(q.x - 360, q.z - 360) < 90));
+    /** so many metres to its right, along its road */
+    const beside = (d: number) => (root.position.set(c!.x - Math.cos(c!.heading) * d, 0, c!.z + Math.sin(c!.heading) * d), (root.rotation.y = c!.heading));
+    beside(3.4);
+    for (let i = 0; i < 6; i++) life['meet'](1 / 60), A.tick((t += 1 / 60), 1 / 60, life['players']);
+    expect([c.shown, !!c.body]).toEqual([true, true]);
+    beside(0.2);
+    life.putDown(own);
+    expect([c.shown, c.body]).toEqual([false, null]);
+    world.free();
   });
   it('and those told anew after a jump across the town do not stand in him either', () => {
     const A = new Client(360, 360), t = E * EPOCH + 400;
