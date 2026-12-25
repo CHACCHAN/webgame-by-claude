@@ -117,7 +117,7 @@ function told(r: Rim, from: number, to: number, of: (i: number) => number | null
 }
 
 /** Where a floor goes on level into another one, or into the ground, the two meshes need not have the same corners: what stands right behind the hairline between them, or one sees through it (a black dashed line across the road). */
-const joint = (out: Solids, r: Rim, from: number, to: number) => sweep(out, r, from, to, (i) => [[0, r.y[i] - 0.25], [0, r.y[i] - 0.004]], JOINT);
+const joint = (out: Solids, r: Rim, from: number, to: number) => sweep(out, r, from, to, (i) => [[0, r.y[i] - 0.25], [0, r.y[i]]], JOINT);
 
 /** `parts`: what the city's data says of these floors' edges; `light`: how much daylight gets to a place in a tunnel; `far`: seen from afar only, without the inner sides */
 export function addStructures(o: StructureOut, land: Land, list: readonly Storey[], parts: readonly Part[] = [], light: (x: number, z: number) => number = () => 0, far = false) {
@@ -233,8 +233,8 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
         for (let i = from; i <= to; i++) if (top(i % n) - r.y[i % n] > LEVEL) stop(o, r, i % n, 0.02, r.y[i % n] - 0.3, top(i % n));
       } else if (w === 'step') sweep(out, r, from, to, (i) => [[0, floor(i) - 0.05], [0, r.y[i]]], WALL);
       else {
-        // (over a tunnel it ends on the ceiling: behind a deep portal it hung out of it, a black line from wall to wall)
-        const foot = (i: number) => (w === 'hole' ? r.y[i] - 0.5 : w === 'portal' ? Math.min(floor(i) + CLEAR, r.y[i] - COVER) + 0.01 : floor(i) - 0.2);
+        // (over a tunnel it ends in the ceiling's concrete: behind a deep portal it hung out of it, a black line from wall to wall)
+        const foot = (i: number) => (w === 'hole' ? r.y[i] - 0.5 : w === 'portal' ? Math.min(floor(i) + CLEAR, r.y[i] - COVER) + 0.06 : floor(i) - 0.2);
         sweep(out, r, from, to, (i) => [[0, foot(i)], [0, r.y[i]]], WALL);
         sweep(out, r, from, to, (i) => parapet(r.y[i], 0.9), WALL, true);
         for (let i = from; i <= to; i++) stop(o, r, i % n, 0, w === 'wall' ? foot(i % n) : r.y[i % n] - 0.4, r.y[i % n] + 1.1);

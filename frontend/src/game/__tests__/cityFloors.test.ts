@@ -188,12 +188,12 @@ describe('floors over and under the ground', () => {
     // (the cut and its tunnel meet across the road at z = 60: upright faces right under it, one that looks back at who drives in, one at who drives out)
     const { position } = near.solids.attributes, v = position.array as Float32Array, ix = near.solids.index!, across = { in: 0, out: 0 };
     for (let k = 0; k < ix.length; k += 3) {
-      const [a, b, c] = [ix[k], ix[k + 1], ix[k + 2]], on = [a, b, c].every((i) => Math.abs(v[3 * i + 2] - 60) < 0.01 && v[3 * i] > 89.9 && v[3 * i] < 98.1 && v[3 * i + 1] > 3.7 && v[3 * i + 1] < 4);
+      const [a, b, c] = [ix[k], ix[k + 1], ix[k + 2]], on = [a, b, c].every((i) => Math.abs(v[3 * i + 2] - 60) < 0.01 && v[3 * i] > 89.9 && v[3 * i] < 98.1 && v[3 * i + 1] > 3.7 && v[3 * i + 1] < 4.001);
       if (!on) continue;
       const n = (v[3 * b] - v[3 * a]) * (v[3 * c + 1] - v[3 * a + 1]) - (v[3 * b + 1] - v[3 * a + 1]) * (v[3 * c] - v[3 * a]);
       across[n < 0 ? 'in' : 'out'] += Math.abs(n) / 2;
     }
-    for (const w of [across.in, across.out]) expect(w).toBeCloseTo(8 * 0.246, 1);
+    for (const w of [across.in, across.out]) expect(w).toBeCloseTo(8 * 0.25, 1);
   });
   it('leave 4.5 m over the road in the tunnel, and turn every face outward', () => {
     const { position } = near.solids.attributes, v = position.array as Float32Array;
