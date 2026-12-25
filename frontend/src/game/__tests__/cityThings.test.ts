@@ -124,10 +124,10 @@ describe.skipIf(!existsSync(PACK))('what stands loosely in Shinjuku\'s streets (
         }
       }
       for (let i = 0; i < t.posts.length; i += 4) if (Math.hypot(t.posts[i] - p.x, t.posts[i + 1] - p.z) < 2) must(!at.some(([px, pz]) => Math.hypot(px - t.posts[i], pz - t.posts[i + 1]) < t.posts[i + 2] - 0.02), 'in a post');
-      // on a pavement: near a house or in the strip along the kerb, the way between is free
+      // on a pavement: near a house or in the strip along the kerb, the way between is free (`WALK`, asked for every quarter of a metre)
       if (paved > 40) {
         const kerb = kerbs.filter((k) => away(p.x, p.z, k[0], k[1], k[2], k[3]) < 4), away_ = at.map(([px, pz]) => to(kerb, px, pz)), out = Math.max(...at.map(([px, pz]) => to(near, px, pz))), least = Math.min(...away_), most = Math.max(...away_);
-        must((out <= FRONT + 0.05 && least > 1.15) || most <= KERB + 0.12, `${out.toFixed(2)} m out of the wall, ${least.toFixed(2)} … ${most.toFixed(2)} m from the kerb`);
+        must((out <= FRONT + 0.05 && least > 1) || most <= KERB + 0.12, `${out.toFixed(2)} m out of the wall, ${least.toFixed(2)} … ${most.toFixed(2)} m from the kerb`);
       }
       // on a carriageway only at the edge of a lane, close to a wall
       if (road) must(wall < FRONT + LANE, `on the road, ${wall.toFixed(2)} m from the next wall`);

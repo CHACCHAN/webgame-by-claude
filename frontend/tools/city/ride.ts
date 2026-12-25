@@ -139,6 +139,8 @@ function ride(w: World, s: Way, id: number, off: number, faults: Fault[], apart:
         continue;
       }
       if (t !== null && !off) apart[s.level ? 1 : 0][Math.min(200, Math.round(Math.abs(now - t) * 100))]++;
+      // (who is put down on the road, or a gate that stands there, takes the network's word for it)
+      if (t !== null && !off && !TRACKS && Math.abs(now - t) > 0.1) say('high', p, now, now - t);
       if (t !== null && Math.abs(now - t) > (TRACKS ? 0.3 : 0.6) && !off) say('off', p, now, now - t, `the network says ${t.toFixed(1)}`);
       if (y !== null && last && Math.hypot(p.x - last.x, p.z - last.z) < 1.2) {
         if (Math.abs(now - y) > 0.24) say('step', p, now, now - y);
@@ -197,7 +199,7 @@ for (const k of [0, 1]) {
 }
 if (opt('out', '')) writeFileSync(opt('out', ''), JSON.stringify(faults));
 const { call } = ways(), LIST = +opt('list', '12');
-for (const what of ['hole', 'off', 'step', 'wall', 'post']) for (const deck of [false, true]) {
+for (const what of ['hole', 'off', 'high', 'step', 'wall', 'post']) for (const deck of [false, true]) {
   const list = faults.filter((f) => f.what === what && (f.level !== 0) === deck).sort((a, b) => Math.abs(b.by) - Math.abs(a.by)), at: { f: Fault; n: number; x1: number; z1: number }[] = [];
   for (const f of list) {
     const o = at.find((a) => Math.hypot(a.f.x - f.x, a.f.z - f.z) < 12 && Math.abs(a.f.y - f.y) < 4);
@@ -205,5 +207,5 @@ for (const what of ['hole', 'off', 'step', 'wall', 'post']) for (const deck of [
     else at.push({ f, n: 1, x1: f.x, z1: f.z });
   }
   console.log(`${what.padEnd(5)} ${deck ? 'over or under the ground' : 'on the ground           '}: ${String(list.length).padStart(5)} spots at ${at.length} places`);
-  for (const { f, n } of at.sort((a, b) => (what === 'step' || what === 'off' ? Math.abs(b.f.by) - Math.abs(a.f.by) : b.n - a.n)).slice(0, LIST)) console.log(`      (${f.x.toFixed(1)}, ${f.z.toFixed(1)}) y ${f.y.toFixed(1)}${f.by ? ` ${f.by > 0 ? '+' : ''}${f.by.toFixed(2)} m` : ''}, ${n} spots, L${f.level} ${call(f.s)} off ${f.off.toFixed(1)} ${f.text}`);
+  for (const { f, n } of at.sort((a, b) => (what === 'step' || what === 'off' || what === 'high' ? Math.abs(b.f.by) - Math.abs(a.f.by) : b.n - a.n)).slice(0, LIST)) console.log(`      (${f.x.toFixed(1)}, ${f.z.toFixed(1)}) y ${f.y.toFixed(1)}${f.by ? ` ${f.by > 0 ? '+' : ''}${f.by.toFixed(2)} m` : ''}, ${n} spots, L${f.level} ${call(f.s)} off ${f.off.toFixed(1)} ${f.text}`);
 }

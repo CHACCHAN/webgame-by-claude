@@ -134,7 +134,8 @@ function lane(g: Roads, step: Step, whole = false): { pts: Spot[]; length: numbe
   const n = pts.length;
   if (!step.away) pts.reverse();
   for (let k = 1; k < n; k++) run.push(run[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
-  const left = (step.away ? s.l : s.r) / 10, right = (step.away ? s.r : s.l) / 10, off = s.oneway || left + right < ALONE ? (left - right) / 2 : left * 0.5, all = run[n - 1];
+  // (a piece with no open street between its two ends lies in a junction: as wide as that one, it has no lane)
+  const left = (step.away ? s.l : s.r) / 10, right = (step.away ? s.r : s.l) / 10, all = run[n - 1], off = s.ma + s.mb >= 10 * all ? 0 : s.oneway || left + right < ALONE ? (left - right) / 2 : left * 0.5;
   const cut = whole ? 0 : Math.min(8, Math.hypot(pts[n - 1][0] - pts[0][0], pts[n - 1][1] - pts[0][1]) * 0.3), height = (u: number) => {
     if (s.y.length < 2) return null;
     const f = Math.max(0, Math.min(1, u / (all || 1))) * (s.y.length - 1), i = Math.min(s.y.length - 2, Math.floor(f)), y = (s.y[i] + (s.y[i + 1] - s.y[i]) * (f - i)) / 100;
