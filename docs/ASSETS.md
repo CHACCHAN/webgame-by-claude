@@ -117,7 +117,7 @@ roughness, occlusion), built by `SIZES=1024 node tools/surface-arrays.cjs nature
 | `barkBeech` | Poly Haven [chinese_hackberry_bark](https://polyhaven.com/a/chinese_hackberry_bark) (Charlotte Baglioni) | 1.8 m | buna |
 | `cast` | Poly Haven [concrete_wall_006](https://polyhaven.com/a/concrete_wall_006) (Dario Barresi, Charlotte Baglioni) | 2 m | beams, copings, kerbs, channels, structures |
 | `sprayed` | Poly Haven [rough_concrete](https://polyhaven.com/a/rough_concrete) (Dimitrios Savva) | 1.23 m | sprayed walls (吹付) |
-| `slab` | Poly Haven [gravel_concrete_03](https://polyhaven.com/a/gravel_concrete_03) (Charlotte Baglioni) | 2.1 m | Edwards' runway and apron |
+| `slab` | Poly Haven [granular_concrete](https://polyhaven.com/a/granular_concrete) (Michael Jenkins, Dario Barresi) | 2.4 m | Edwards' runway and apron |
 
 ## Car models (all our own since 2026-11-10; Sketchfab models before)
 Since 2026-11-10 every car is our own Blender model (table below); no third-party car model is left in the game.
@@ -367,6 +367,7 @@ the species' proportions are from botanical descriptions and photographs used fo
 | `birke` | silver birch | autobahn |
 | `yabu` | an evergreen thicket shrub | all courses |
 | `sasa` | bamboo grass (笹) | the three passes (thickets and undergrowth) |
+| `kuzu` | creepers: kudzu (葛) over the passes' cuttings, as bramble under the motorway's trees (quality ultra) | all but Edwards |
 | `shida` | fern | the three passes |
 | `kusa` | grass tufts | all courses |
 | `susuki` | pampas grass / tall weeds | all courses |

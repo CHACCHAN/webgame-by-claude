@@ -128,7 +128,12 @@ const night = uniform(0).setGroup(renderGroup);
  */
 export const canopyFace = uniform(0.35).setGroup(renderGroup);
 /** a leaf's colour as it is seen at this time of day (`night`); a town's hedges take it too */
-export const byNight = (c: N): N => (mix(c, vec3((c as N).dot(vec3(0.3, 0.55, 0.15))), (night as N).mul(0.5)) as N).mul(mix(1, 0.6, night));
+export const byNight = (c: N, much = 1): N => (mix(c, vec3((c as N).dot(vec3(0.3, 0.55, 0.15))), (night as N).mul(0.5 * much)) as N).mul(mix(1, 1 - 0.4 * much, night));
+/**
+ * How much of it what grows on the ground takes: whole up to quality high; where the ground itself is a photograph (ultra) a
+ * third: under a lamp the tufts stood grey on the ground they grow out of, which keeps its colour by night.
+ */
+const lowGrowth = (tree: boolean, town: boolean) => (!tree && !town && naturePhotos() ? 0.35 : 1);
 const foliageTint = (t: N): N => mix(vec3(0.7, 0.83, 0.75), vec3(1.22, 1.12, 0.86), t).mul(kin.tint);
 const WIND = new THREE.Vector2(0.86, 0.51);
 
@@ -937,6 +942,7 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
       .mul(deep ? boughTone(veg, leaf) : 1)
       .mul(mix(1, 0.68, wet))
       .mul(shade),
+    lowGrowth(tree, town),
   );
   mat.colorNode = vec4(albedo, 1);
   mat.aoNode = sky ? ao.mul(sky) : ao;
@@ -978,7 +984,7 @@ function firstMaterial(span: Span, sway: boolean, undergrowth: boolean, tree: bo
   mat.positionNode = position(sway);
   mat.maskNode = mask;
   const hue: N = foliageTint(I.tint);
-  mat.colorNode = vec4(byNight(tex.rgb.mul(hue).mul(veg.r.mul(0.8).add(0.2)).mul(mix(1, 0.68, wet)).mul(shade)).mul(sky ? skyLight.mul(sky) : skyLight), 1);
+  mat.colorNode = vec4(byNight(tex.rgb.mul(hue).mul(veg.r.mul(0.8).add(0.2)).mul(mix(1, 0.68, wet)).mul(shade), lowGrowth(tree, town)).mul(sky ? skyLight.mul(sky) : skyLight), 1);
   return mat;
 }
 

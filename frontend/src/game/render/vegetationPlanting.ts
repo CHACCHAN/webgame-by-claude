@@ -53,7 +53,7 @@ export const SPECIES: Record<string, SpeciesDef> = {
   // (its leaves are pale: in a low sun a thicket shone out of the darker forest)
   sasa: { look: { tint: [0.6, 0.66, 0.62], translucency: 0.8, wind: 0.6 }, scale: [0.75, 1.4], bare: 0, tall: 1.3 },
   // 葛: the creepers that close over a cutting (beside a motorway bramble), lying along the slope
-  kuzu: { look: { tint: [0.86, 0.9, 0.84], translucency: 0.85, wind: 0.35, drape: 1 }, scale: [0.8, 1.25], bare: 0 },
+  kuzu: { look: { tint: [0.86, 0.9, 0.84], translucency: 0.85, wind: 0.35, drape: 1 }, scale: [0.8, 1.25], bare: 0, tall: 0.6 },
   // 岩: boulders and stones
   iwa: { look: { kind: 'rock', moss: 1 }, scale: [0.3, 1.25], bare: 0 },
   // 草: grass tufts
@@ -989,7 +989,7 @@ export function plantCover(
             put(cover, coverIds, 'kuzu', q, (0.62 + 0.52 * grown) * (0.86 + 0.28 * own()), 0.05, false, 1.05 + 0.25 * bare, own);
             continue;
           }
-          const size = mat ? 0.6 + 0.3 * grown : (0.38 + (0.42 + 0.26 * bare) * grown * (0.7 + 0.6 * dice)) * (level ? 0.8 : 1);
+          const size = mat ? 0.5 + 0.2 * grown : (0.38 + (0.42 + 0.26 * bare) * grown * (0.7 + 0.6 * dice)) * (level ? 0.8 : 1);
           const bush = put(cover, coverIds, mat ? 'sasa' : 'yabu', q, size, 0.05 + q.steep * 0.1, false, mat ? 1.15 : 1.3, own);
           if (bush) bush.lean = 0.7;
         }
