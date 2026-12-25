@@ -6,7 +6,7 @@ import { noise2, rng, smoothstep } from '../util/math';
 const TAU = Math.PI * 2;
 const frame = edwardsFrame();
 type Facilities = { fuelA: number; fuelB: number; arffA: number; arffB: number };
-type Plant = { a: number; b: number; radius: number; height: number; kind: 'joshua' | 'sage' | 'creosote' | 'brush' | 'weed' };
+type Plant = { a: number; b: number; radius: number; height: number; kind: 'joshua' | 'sage' | 'creosote' | 'bush' | 'brush' | 'weed' };
 
 /** Reserve the whole crown. The ground shader starts mixing in clay up to 31 m before the shore. */
 function canGrow(a: number, b: number, r: number, tree: boolean, sites: Facilities) {
@@ -85,28 +85,28 @@ export function desertGrowth(sites: Facilities) {
   const share = (a: number, b: number) => 0.12 + 1.35 * smoothstep(0.36, 0.66, 0.5 + noise2(a / 47 + 3, b / 34 - 8) * 0.65 + noise2(a / 13, b / 13 + 40) * 0.35);
   function sow(count: number, a0: number, a1: number, b0: number, b1: number, whole: boolean) {
     for (let i = 0; i < count; i++) {
-      const a = a0 + random() * (a1 - a0), b = b0 + random() ** 1.35 * (b1 - b0), size = 0.38 + 0.75 * random() ** 1.4, kind = random();
+      const a = a0 + random() * (a1 - a0), b = b0 + random() ** 1.35 * (b1 - b0), size = 0.38 + 0.75 * random() ** 1.4, kind = whole ? 'bush' : 'brush';
       if (random() > share(a, b) * smoothstep(length - 120, length - 1500, a)) continue;
       // (beyond the flight line's own strip of ground: nothing is built there but behind the ramp)
       const within = Math.min(Math.abs(b), 565 - size - 0.01);
       if (!canGrow(a, Math.sign(b) * within, size, false, sites) || (b > 565 && a > apron.a0 - 260 && a < apron.a1 + 260)) continue;
       const height = size * (0.66 + random() * 0.45);
-      (whole ? near : low).push({ a, b, radius: size, height, kind: whole ? (kind < 0.36 ? 'sage' : 'creosote') : 'brush' });
+      (whole ? near : low).push({ a, b, radius: size, height, kind });
     }
   }
-  sow(1500, -150, way + 60, 305, 336, true);
-  sow(4300, -150, way + 60, 437, 492, true);
+  sow(1300, -150, way + 60, 305, 336, true);
+  sow(3400, -150, way + 60, 437, 492, true);
   sow(5200, -150, way + 60, 492, 860, false);
   sow(5000, way + 60, 4080, 305, 900, false);
   sow(11500, -240, length - 160, -305, -800, false);
   // the taxiway's edges, metres from its centre line: the pavement ends at 11.5
-  for (let i = 0; i < 15000; i++) {
+  for (let i = 0; i < 11500; i++) {
     const a = 60 + random() * (way - 80), side = random() < 0.5 ? -1 : 1;
     const out = i % 4 ? 11.7 + 46 * random() ** 1.9 : 11.55 + 0.5 * random();
     const b = taxiway + side * out;
     if (random() > share(a + 900, b) * (i % 4 ? 0.8 : 0.62)) continue;
-    const size = (0.09 + 0.2 * random() ** 1.7) * (i % 4 ? 1 : 0.8);
-    low.push({ a, b, radius: size, height: size * (0.62 + 0.5 * random()), kind: 'weed' });
+    const size = (0.11 + 0.22 * random() ** 1.7) * (i % 4 ? 1 : 0.8);
+    low.push({ a, b, radius: size, height: size * (0.7 + 0.45 * random()), kind: 'weed' });
   }
   return { near, low };
 }
@@ -114,7 +114,7 @@ export function desertGrowth(sites: Facilities) {
 const bark = new THREE.Color('#725843'), skirt = new THREE.Color('#947144');
 const olive = new THREE.Color('#586536'), yucca = new THREE.Color('#74874b');
 const sage = new THREE.Color('#868c6e'), creosote = new THREE.Color('#777739');
-const straw = new THREE.Color('#a48b5c'), dead = new THREE.Color('#7d6c52');
+const straw = new THREE.Color('#d6c08e'), dead = new THREE.Color('#9a8868'), greasewood = new THREE.Color('#6d7040');
 
 /** One opaque indexed mesh including all trunks. No per-plant objects, alpha masks or frame updates. */
 export function buildAirbaseScrub(plants: readonly Plant[], ground: (x: number, z: number) => number, shadows: boolean) {
@@ -161,32 +161,48 @@ export function buildAirbaseScrub(plants: readonly Plant[], ground: (x: number, 
     fan(foot, hub, n);
   }
 
-  // A shrub from far away: a foot, three shoots and a top.
-  function brush(p: Plant, yaw: number) {
-    const leaf = random() < 0.62 ? creosote : random() < 0.6 ? sage : dead, tone = 0.6 + random() * 0.45;
-    const foot = point(0, -0.12, 0, bark, 0.2), top = point((random() - 0.5) * p.radius * 0.5, p.height, (random() - 0.5) * p.radius * 0.5, leaf, tone);
-    for (let i = 0; i < 3; i++) {
-      const theta = yaw + (i + random() * 0.4) * TAU / 3, r = p.radius * (0.7 + 0.3 * random());
-      point(Math.cos(theta) * r, p.height * (0.4 + 0.45 * random()), Math.sin(theta) * r, leaf, tone * (0.6 + 0.4 * random()));
-    }
-    for (let i = 0; i < 3; i++) {
-      const j = top + 1 + i, k = top + 1 + (i + 1) % 3;
-      indices.push(foot, j, k, k, j, top);
+  // What grows out of one root and is seen from both sides: the light falls on it as on the round of the whole plant.
+  const shoots: number[] = [];
+  const leafOf = () => (random() < 0.6 ? greasewood : random() < 0.62 ? sage : dead);
+
+  // A shrub as it stands: sprays from the root in every direction, ragged at the top, open at the foot.
+  function bush(p: Plant, yaw: number) {
+    const leaf = leafOf(), tone = 0.72 + random() * 0.42, n = 13;
+    for (let i = 0; i < n; i++) {
+      const theta = yaw + i * 2.39996 + random() * 0.5, rise = 0.1 + 1.38 * ((i + 0.5) / n) ** 0.8;
+      const c = Math.cos(theta), s = Math.sin(theta), long = 0.74 + 0.26 * random();
+      const out = Math.cos(rise) * p.radius * long, up = Math.sin(rise) * p.height * (0.72 + 0.28 * random()), w = p.radius * (0.15 + 0.1 * random());
+      const first = point(c * out * 0.08, -0.03, s * out * 0.08, bark, 0.3);
+      point(c * out * 0.62 - s * w, up * 0.66, s * out * 0.62 + c * w, leaf, tone * (0.5 + 0.2 * random()));
+      point(c * out * 0.62 + s * w, up * 0.66, s * out * 0.62 - c * w, leaf, tone * (0.62 + 0.2 * random()));
+      point(c * out, up, s * out, leaf, tone * (0.92 + 0.3 * random()));
+      indices.push(first, first + 1, first + 2, first + 2, first + 1, first, first + 1, first + 3, first + 2, first + 2, first + 3, first + 1);
+      shoots.push(first, 4, c * Math.cos(rise), 0.35 + Math.sin(rise), s * Math.cos(rise));
     }
   }
 
+  // The same from far away: a ragged heap that stands on the ground.
+  function brush(p: Plant, yaw: number) {
+    const leaf = leafOf(), tone = 0.62 + random() * 0.4, first = pos.length / 3, n = 5;
+    for (let i = 0; i < n; i++) {
+      const theta = yaw + (i + random() * 0.5) * TAU / n, r = p.radius * (0.62 + 0.38 * random()), high = p.height * (random() < 0.45 ? 0.5 + 0.3 * random() : -0.05);
+      point(Math.cos(theta) * r, high, Math.sin(theta) * r, leaf, tone * (high > 0 ? 0.9 : 0.45));
+    }
+    point((random() - 0.5) * p.radius * 0.7, p.height, (random() - 0.5) * p.radius * 0.7, leaf, tone * 1.1);
+    for (let i = 0; i < n; i++) indices.push(first + i, first + n, first + (i + 1) % n);
+  }
+
   // Dry stalks from one root. They take the light as the ground does: both faces, the normal upwards.
-  const stalks: number[] = [];
   function weed(p: Plant, yaw: number) {
     const colour = random() < 0.66 ? straw : random() < 0.55 ? dead : sage, tone = 0.7 + 0.5 * random();
-    for (let i = 0; i < 6; i++) {
-      const theta = yaw + (i + 0.6 * random()) * TAU / 6, out = p.radius * (0.35 + 0.65 * random()), w = p.radius * 0.09 + 0.004;
+    for (let i = 0; i < 9; i++) {
+      const theta = yaw + i * 2.39996 + random() * 0.6, out = p.radius * (0.15 + 0.85 * Math.sqrt((i + random()) / 9)), w = p.radius * 0.085 + 0.004;
       const c = Math.cos(theta), s = Math.sin(theta), first = pos.length / 3;
-      point(-s * w, -0.02, c * w, colour, tone * 0.42);
-      point(s * w, -0.02, -c * w, colour, tone * 0.42);
-      point(c * out, p.height * (0.55 + 0.45 * random()), s * out, colour, tone * (0.85 + 0.3 * random()));
+      point(-s * w, -0.02, c * w, colour, tone * 0.55);
+      point(s * w, -0.02, -c * w, colour, tone * 0.55);
+      point(c * out, p.height * (1.08 - 0.5 * (out / p.radius) * random()), s * out, colour, tone * (0.85 + 0.3 * random()));
       indices.push(first, first + 1, first + 2, first + 2, first + 1, first);
-      stalks.push(first, c, s);
+      shoots.push(first, 3, c * 0.45, 0.8, s * 0.45);
     }
   }
 
@@ -262,6 +278,7 @@ export function buildAirbaseScrub(plants: readonly Plant[], ground: (x: number, 
     close = p.b > 0 && p.a < field.apron.a1 + 90;
     const yaw = TAU * random();
     if (p.kind === 'joshua') joshua(p.height, yaw);
+    else if (p.kind === 'bush') bush(p, yaw);
     else if (p.kind === 'brush') brush(p, yaw);
     else if (p.kind === 'weed') weed(p, yaw);
     else shrub(p, yaw);
@@ -272,7 +289,10 @@ export function buildAirbaseScrub(plants: readonly Plant[], ground: (x: number, 
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const normal = geometry.getAttribute('normal');
-  for (let i = 0; i < stalks.length; i += 3) for (let j = 0; j < 3; j++) normal.setXYZ(stalks[i] + j, stalks[i + 1] * 0.45, 0.8, stalks[i + 2] * 0.45);
+  for (let i = 0; i < shoots.length; i += 5) {
+    const long = Math.hypot(shoots[i + 2], shoots[i + 3], shoots[i + 4]);
+    for (let j = 0; j < shoots[i + 1]; j++) normal.setXYZ(shoots[i] + j, shoots[i + 2] / long, shoots[i + 3] / long, shoots[i + 4] / long);
+  }
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = material.name = 'airbase-flora';

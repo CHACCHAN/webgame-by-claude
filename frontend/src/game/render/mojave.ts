@@ -72,8 +72,8 @@ export function desertFloor(tile: Tile, big: { n1: Float; n2: Float; wash: Float
   const { near, mid, wide } = tile;
   const patch = mid.z.mul(0.44).add(near.z.mul(0.2)).add(wide.z.mul(0.24)).add(big.n1.mul(0.3)).toVar();
   const swept = smoothstep(0.86, 1.1, patch).mul(big.wash.mul(0.7).add(0.3)).mul(graded.mul(0.55).oneMinus());
-  const sand = V3(mix(vec3(0.335, 0.262, 0.172), vec3(0.42, 0.338, 0.232), smoothstep(0.55, 1.5, near.z.mul(0.35).add(mid.z.mul(0.65)))));
-  const stones = V3(mix(vec3(0.225, 0.172, 0.122), vec3(0.262, 0.208, 0.152), big.n2));
+  const sand = V3(mix(vec3(0.365, 0.294, 0.2), vec3(0.462, 0.382, 0.27), smoothstep(0.55, 1.5, near.z.mul(0.35).add(mid.z.mul(0.65)))));
+  const stones = V3(mix(vec3(0.248, 0.196, 0.142), vec3(0.292, 0.236, 0.174), big.n2));
   // (the grader's rows and the wheels that follow them: lines that run with the pavement)
   const rows = vnoise(vec2(b.mul(1.9), a.div(70)) as Vec2).sub(0.5).mul(0.2).add(vnoise(vec2(b.mul(0.37), a.div(210)) as Vec2).sub(0.5).mul(0.16)).mul(graded);
   return V3(mix(sand.mul(mix(float(1), near.y, 0.42)), stones.mul(near.y.mul(1.08).sub(0.08)), swept).mul(rows.add(1)));
@@ -109,13 +109,13 @@ export function lakeClay(tile: Tile, big: { n1: Float; n2: Float }, wet: Float) 
   const bare = smoothstep(0.72, 1.16, mid.z.mul(0.6).add(big.n2.mul(0.5)).add(near.z.mul(0.12)));
   const base = V3(mix(vec3(0.455, 0.4, 0.312), vec3(0.555, 0.5, 0.405), big.n1.mul(1.1)));
   const sheets = wide.z.sub(1).mul(0.15).add(mid.z.sub(1).mul(0.1)).add(near.z.sub(1).mul(0.05));
-  return V3(base.mul(mix(float(1), near.x, bare.mul(0.62).add(0.14))).mul(mix(float(1), mid.x, 0.24)).mul(mix(float(1), wide.x, 0.2)).mul(sheets.mul(wet.oneMinus()).add(1)));
+  return V3(base.mul(mix(float(1), near.x, bare.mul(0.62).add(0.14))).mul(mix(float(1), mid.x, 0.24)).mul(mix(float(1), wide.x, 0.13)).mul(sheets.mul(wet.oneMinus()).add(1)));
 }
 
 /** sand blown over a pavement's edge: tongues some metres long, none where wheels run. `inside`: metres from the edge */
 export function blownSand(tile: Tile, inside: Float, reach: number) {
   const { near, mid } = tile;
-  const tongue = smoothstep(0.75, 1.5, mid.z).mul(reach).add(0.25);
+  const tongue = smoothstep(0.95, 1.6, mid.z).mul(reach).add(0.12);
   return F(smoothstep(tongue, tongue.mul(0.25), inside).mul(smoothstep(0.45, 0.95, near.z.mul(0.75).add(mid.z.mul(0.25)))));
 }
 export const BLOWN = vec3(0.35, 0.275, 0.182);
@@ -124,14 +124,15 @@ export const BLOWN = vec3(0.35, 0.275, 0.182);
 export function rangeRock(at: Vec2, foot: Float, n1: Float) {
   const uv = vec2(at.x.sub(RANGES.x0).div(RANGES.w), float(1).sub(at.y.sub(RANGES.z0).div(RANGES.d)));
   const worn = V3(texture(layerTexture('desert_ranges'), uv).rgb.toVar());
-  const slope = V2(worn.xy.mul(2).sub(255 / 254).mul(foot));
+  const slope = V2(worn.xy.mul(2).sub(255 / 254).mul(1.18).mul(foot));
   const normal = V3(normalize(vec3(slope.x, max(0.05, float(1).sub(dot(slope, slope))).sqrt(), slope.y)));
   const y = (positionWorld as unknown as Vec3).y;
   // (knobs and brush under the picture's own texel; the beds lie in it, a little tilted)
   const rough = V3(texture(layerTexture('desert_ground'), turned(at, 0.8, 610)).rgb.toVar());
+  const fine = F(texture(layerTexture('desert_ground'), turned(at, 2.6, 215)).b);
   const beds = vnoise(vec2(y.div(23).add(n1.mul(3)), at.x.add(at.y).div(2600)) as Vec2);
   const steep = smoothstep(0.93, 0.8, normal.y);
-  const t = worn.z.add(beds.sub(0.5).mul(0.24).mul(steep)).add(rough.z.sub(MEAN.soil).mul(0.3)).add(rough.y.sub(MEAN.stone).mul(0.5)).clamp();
+  const t = worn.z.add(beds.sub(0.5).mul(0.24).mul(steep)).add(rough.z.sub(MEAN.soil).mul(0.3)).add(rough.y.sub(MEAN.stone).mul(0.5)).add(fine.sub(MEAN.soil).mul(0.42).mul(steep.mul(0.7).add(0.3))).clamp();
   const bare = V3(mix(vec3(0.098, 0.071, 0.054), mix(vec3(0.225, 0.158, 0.112), vec3(0.2, 0.168, 0.132), smoothstep(0.35, 0.65, n1)), smoothstep(0.02, 0.4, t)));
   return { normal, colour: V3(mix(bare, vec3(0.39, 0.312, 0.218), smoothstep(0.34, 0.92, t))) };
 }

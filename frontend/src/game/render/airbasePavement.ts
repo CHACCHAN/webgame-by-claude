@@ -423,7 +423,7 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film 
   let paint = F(max(max(white, yellow), redPaint));
   // quality ultra: the desert comes over the edge (mojave.ts), over the lines too; the wheels keep the rest clear
   if (blown) {
-    const sand = blownSand(desertTile(at), inside, 3.4).mul(step(kind, 1.5)).mul(dry.mul(0.86).add(0.06));
+    const sand = blownSand(desertTile(at), inside, 2.3).mul(step(kind, 1.5)).mul(dry.mul(0.86).add(0.06));
     col = V3(mix(col, BLOWN, sand));
     rough = F(mix(rough, float(0.96), sand));
     paint = F(paint.mul(sand.oneMinus()));

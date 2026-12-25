@@ -129,7 +129,7 @@ export function desertMaterial(marks: LakeMarks, far: boolean, film = !far, fine
   const surf = attribute('surf', 'vec4') as unknown as Vec4;
   const tile = fine && !far ? desertTile(at) : null;
   if (tile) desert = desertFloor(tile, { n1, n2, wash }, F(float(1).sub(smoothstep(0.1, 0.8, surf.x))), a, b);
-  else if (fine) desert = V3(mix(vec3(0.262, 0.202, 0.14), vec3(0.325, 0.255, 0.17), n1.mul(1.15)).mul(n2.mul(0.2).add(0.9)));
+  else if (fine) desert = V3(mix(vec3(0.285, 0.227, 0.16), vec3(0.355, 0.286, 0.2), n1.mul(1.15)).mul(n2.mul(0.2).add(0.9)));
   else if (!far) {
     // bare, levelled ground around the pavements and where the course runs beside them
     const graded = F(float(1).sub(smoothstep(0.1, 0.8, surf.x)));

@@ -926,7 +926,7 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   const plants = scrubPlants(detail, { fuelA, fuelB, arffA, arffB });
   // (quality ultra: the scrub as thick as it grows there, and dry weeds along the taxiway; one more mesh in all)
   const growth = detail >= 3 ? desertGrowth({ fuelA, fuelB, arffA, arffB }) : null;
-  group.add(buildAirbaseScrub(growth ? plants.concat(growth.near) : plants, ground, shadows));
+  group.add(buildAirbaseScrub(growth ? plants.map((p) => (p.kind === 'joshua' ? p : { ...p, kind: 'bush' as const })).concat(growth.near) : plants, ground, shadows));
   if (growth) group.add(buildAirbaseScrub(growth.low, ground, false));
 
   // ============================================================================================
