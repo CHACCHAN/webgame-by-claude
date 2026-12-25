@@ -380,20 +380,22 @@ export class City {
     // (after the time of day's own: `Game.applyTimeOfDay`)
     if (p.night) setMetering(METERING.town);
     cityLight.on = 1;
-    cityLight.glow = p.night ? 3.2 : 0.5;
+    // (by day a lit room is two stops darker than the street, even one in the shade: on photographs shop windows are dim then, the
+    // offices over them dark, and the picture's exposure opens for the street, not for them)
+    cityLight.glow = p.night ? 3.2 : 0.12;
     // (walls send back four tenths of the sun, a little warmer; the moon's would not be seen)
     const c = new THREE.Color(p.keyColor);
     cityLight.bounce.set(c.r * 0.42, c.g * 0.39, c.b * 0.35).multiplyScalar(p.night ? 0 : p.keyIntensity);
     cityLight.from.set(-key.x, -key.z).normalize();
-    F.lit.value = p.night ? 1 : 0.35;
-    F.room.value = p.night ? 0.55 : 0.4;
+    F.lit.value = p.night ? 1 : 0.1;
+    F.room.value = p.night ? 0.55 : 0.3;
     // (who stands before a shop throws his shade in the finer light itself, `Bystanders.ts`: not a second time out of the picture)
     NEAR.cast.value = this.finer ? 0 : 1;
     const truer = p.night && this.finer ? TRUER : { shop: 1, sign: 1, lamps: 1, sky: 1 };
     cityLight.dim = truer.sky;
-    F.sign.value = p.night ? 2.2 * truer.sign : 0.4;
+    F.sign.value = p.night ? 2.2 * truer.sign : 0.16;
     F.vision.value = p.night ? 2.4 : 1.6;
-    F.shop.value = p.night ? truer.shop : 0.6;
+    F.shop.value = p.night ? truer.shop : 0.12;
     F.lens.value = 22 * on;
     this.reds.dress(on);
     F.street.value = 0.05 * on * (truer === TRUER ? 0.6 : 1);
