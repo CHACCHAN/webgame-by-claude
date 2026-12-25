@@ -234,7 +234,9 @@ export function lightFromTown(builder: NodeBuilder, ground: boolean) {
   model[DONE] = true;
   const before = model.indirect;
   // (asked for before the `If` that uses them)
-  const P: N = positionWorld, n: N = (normalWorld as N).toVar(), V: N = (cameraPosition as N).sub(P).normalize().toVar(), rough: N = max(roughness as N, 0.04).toVar();
+  // (a matt material has no roughness of its own)
+  const { isMeshStandardNodeMaterial: glossy } = builder.material as { isMeshStandardNodeMaterial?: boolean };
+  const P: N = positionWorld, n: N = (normalWorld as N).toVar(), V: N = (cameraPosition as N).sub(P).normalize().toVar(), rough: N = glossy ? (max(roughness as N, 0.04).toVar() as N) : float(1);
   model.indirect = function (b: NodeBuilder) {
     const { gain, sky, ground: below } = u(), { over, share } = here(P);
     const image: N = vec3(0).toVar();
@@ -243,7 +245,7 @@ export function lightFromTown(builder: NodeBuilder, ground: boolean) {
       const all: N = (lightOf as N)(texture(townTexture()), P, n, R, V, over, rough, ground ? step(0.6, n.y).mul(gain.z) : float(0), gain).toVar(), light: N = all.element(0).toVar(), mirrored: N = all.element(1).toVar(), left: N = float(1).sub(share).toVar();
       context.iblIrradiance.mulAssign(left);
       context.irradiance.assign(max(context.irradiance.sub(mix(below, sky, n.y.mul(0.5).add(0.5)).mul(share)), vec3(0)).add(light.xyz.mul(share)));
-      if (!own) {
+      if (!own && glossy) {
         // (what it mirrors: the open sky over the houses, under their edge the light in the street)
         const edge: N = float(1).sub(light.w), soft: N = rough.mul(0.5).add(0.12), clear: N = smoothstep(edge.sub(soft), edge.add(soft), R.y);
         context.radiance.assign(mix(context.radiance, mix(mirrored.xyz, context.radiance, clear), share));
