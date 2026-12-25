@@ -12,7 +12,7 @@ import { clump } from './weeds';
 
 const cos = (deg: number) => Math.cos((deg * Math.PI) / 180);
 /** the slope from which on shrubs hold a bank, on planted ground, in a yard, on a mound (`mounds.ts`) and beside a railway's tracks, and from which on it is faced with stone */
-const GREEN = cos(8), FROM = cos(10.5), MOUND = cos(6), RAIL = cos(17), TO = cos(41);
+const GREEN = cos(8), FROM = cos(9.5), MOUND = cos(6), RAIL = cos(17), TO = cos(41);
 /** m: a place every so often, each moved a little; free to a wall, and to where one walks or drives; how far from there at most */
 const EVERY = 1, WALL = 0.42, FREE = 0.8, SEEN = 7, STEP = 1.4;
 /** m free to both sides of a door's way, and how far that goes out */
