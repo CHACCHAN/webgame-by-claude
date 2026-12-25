@@ -1,11 +1,12 @@
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
   abs, attribute, bumpMap, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, fract, fwidth, max, mix, normalWorldGeometry, normalize, positionView,
-  positionWorld, sign, smoothstep, texture, uniform, vec2, vec3, vec4,
+  positionWorld, sign, smoothstep, step, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { distantAir } from './farAir';
 import { SoilMaterial } from './dielectric';
 import { HEIGHT_FLOOR, layerTexture, type LayerName } from './surfaceTextures';
+import { dice, layerOf, naturePhotos, photoOnLand, type NatureLayer } from './naturePhotos';
 import { SKY } from './sky';
 import type { Float, Vec2, Vec3, Vec4 } from './tslNoise';
 import { BANK_SEAMS } from './vegetationPlantingBank';
@@ -61,6 +62,23 @@ const c4 = (name: LayerName, at: Vec2) => texture(layerTexture(name), at) as unk
 const n2 = (name: LayerName, at: Vec2) => (texture(layerTexture(name), at) as unknown as Vec4).xy.mul(2).sub(1) as Vec2;
 /** the height a colour texture carries in its alpha, 0..1 */
 const heightOf = (c: Vec4) => c.a.sub(HEIGHT_FLOOR).div(1 - HEIGHT_FLOOR) as Float;
+/** One of the photographed grounds per pixel: its number in the array, how wide it is and what it is multiplied with. */
+interface Kind {
+  index: Float;
+  metres: Float;
+  tint: Vec3;
+  mean: Vec3;
+}
+/** `to`: the mean colour (linear) it has here: the pictures come as warm as the day they were taken on */
+const kind = (name: NatureLayer, ...to: [number, number, number]): Kind => {
+  const l = layerOf(name);
+  return { index: float(l.index), metres: float(l.metres), tint: vec3(to[0] / l.mean[0], to[1] / l.mean[1], to[2] / l.mean[2]), mean: vec3(...l.mean) };
+};
+const either = (when: Float, a: Kind, b: Kind): Kind => {
+  // (`mix` with 0 or 1, not `select`: what a branch computes first is not there after it)
+  return { index: mix(b.index, a.index, when) as Float, metres: mix(b.metres, a.metres, when) as Float, tint: mix(b.tint, a.tint, when) as unknown as Vec3, mean: mix(b.mean, a.mean, when) as unknown as Vec3 };
+};
+
 /** how much of a layer of weight `w` shows over a base: the higher surface wins around w = 0.5 */
 const over = (w: Float, base: Float, top: Float) => clamp(w.sub(0.5).mul(4.4).add(top.sub(base).mul(1.2)).add(0.5), 0, 1) as Float;
 
@@ -175,8 +193,45 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
   const grassAt = drift ? grassUV.add(drift.mul(1.5)) as Vec2 : grassUV;
   const floorAt = P.xz.div(3.3 * k) as Vec2, gravelAt = P.xz.div(2.1) as Vec2;
   const grassName = look.grass === 'grass' ? 'grass' : 'moss';
-  let grassC = c4(`${grassName}_c`, grassAt), floorC = c4('floor_c', floorAt);
-  if (!far && detail >= 3) {
+  let grassC: Vec4, floorC: Vec4;
+  // ---- the photographed grounds (quality ultra, `naturePhotos.ts`): what lies on top of the soil, and the stones and rock
+  // that come through it, one picture each per pixel
+  const wild = !far && detail >= 3 && !!naturePhotos();
+  let cover: ReturnType<typeof photoOnLand> | null = null, stone: ReturnType<typeof photoOnLand> | null = null;
+  let coverKind: Kind | null = null, stoneKind: Kind | null = null;
+  const bend = wild ? mix(float(1.15), float(0.3), smoothstep(44, 200, dist)) as Float : float(1);
+  if (wild) {
+    const zone = texture(macro, P.xz.add(P.zx.mul(vec2(0.31, -0.31))).div(37)) as unknown as Vec4, near = texture(macro, P.xz.add(P.zx.mul(vec2(-0.47, 0.47))).div(6.1)) as unknown as Vec4;
+    const loose = dice(3).sub(0.5).mul(0.1).toVar(), speck = near.g.sub(0.5).mul(0.55).add(near.b.sub(0.5).mul(0.35)).add(loose).toVar() as Float;
+    const over_ = (v: Float, from: number) => step(from, v.add(speck)) as Float;
+    // under the trees: needles and twigs of the cedars, elsewhere broad leaves, moss where it stays damp
+    const wood = either(over_(zone.r as Float, 0.6), kind('mossFloor', 0.082, 0.076, 0.036), either(over_(zone.b as Float, 0.53), kind('leaves', 0.08, 0.064, 0.044), kind('needles', 0.105, 0.072, 0.046)));
+    // in the open: turf, with the bare brown soil and its first green on what is too steep for it
+    const bare = over_(slope.mul(1.7).add(zone.g.mul(0.4)) as Float, 0.62);
+    const turf = look.grass === 'grass' ? kind('grass', 0.072, 0.078, 0.027) : either(over_(zone.a as Float, 0.52), kind('grass', 0.058, 0.074, 0.024), kind('twigs', 0.085, 0.084, 0.04));
+    const field = look.fields ? kind('grass', 0.1268, 0.1614, 0.0346) : either(bare, kind('bank', 0.082, 0.067, 0.041), turf);
+    coverKind = look.fields ? field : either(step(dice(4), floorW), wood, field);
+    // From some way off neither a leaf nor a stone is seen any more, but the clumps, hollows and outcrops they lie in: there
+    // the ground takes its light and dark from a photograph of a hillside from the air, in its own colour.
+    const away = smoothstep(16, 62, dist).toVar() as Float;
+    const wide = (near: Kind, name: NatureLayer, to: [number, number, number], k: number): Kind => {
+      const f = kind(name, ...to), l = layerOf(name);
+      // (the colour of what lies there × the far picture's light and dark; grey: its own hue would be another ground's)
+      return either(step(dice(k), away), { ...f, tint: near.tint.mul(near.mean).div(vec3(...l.mean)) as unknown as Vec3 }, near);
+    };
+    if (!look.fields) coverKind = wide(coverKind, 'farTurf', [0.08, 0.08, 0.04], 6);
+    cover = photoOnLand(P, N, coverKind.index, coverKind.metres, { bend, k: 1, steep: 0.8 });
+    // stones: crushed ones by the road, what came down at the foot of a slope, and the rock itself
+    const cliff = step(gravelW.add(0.02), rockW.add(loose)) as Float;
+    const crag = look.ridge ? either(over_(zone.r as Float, 0.55), kind('strata', 0.088, 0.082, 0.071), kind('crag', 0.15, 0.13, 0.105)) : either(over_(zone.r as Float, 0.5), kind('rockMossy', 0.12, 0.122, 0.088), kind('rock', 0.125, 0.117, 0.098));
+    const grit = either(over_(zone.g as Float, 0.56), kind('stony', 0.11, 0.098, 0.077), kind('gravel', 0.135, 0.127, 0.108));
+    stoneKind = look.fields ? grit : wide(either(cliff, crag, grit), look.ridge ? 'farCrags' : 'farRocks', [0.1, 0.1, 0.08], 7);
+    stone = photoOnLand(P, N, stoneKind.index, stoneKind.metres, { bend, k: 2, turn: 0.12, cells: 1.1 });
+    grassC = floorC = vec4(cover.colour, cover.height.mul(1 - HEIGHT_FLOOR).add(HEIGHT_FLOOR)) as unknown as Vec4;
+  } else {
+    grassC = c4(`${grassName}_c`, grassAt), floorC = c4('floor_c', floorAt);
+  }
+  if (!wild && !far && detail >= 3) {
     // from a distance the same photo every three metres shows as a pattern: a second, wider copy takes over
     const wide = smoothstep(18, 70, dist).mul(0.75);
     const at = planted ? m1.ra.sub(0.5).mul(0.68) : vec2(0);
@@ -190,7 +245,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     P.xz.add(P.zx.mul(vec2(0.32, -0.32))).div(vec2(12, 7)).add(drift),
   ).g as Float : float(0);
   const grassTint = look.fields ? cropTint(far, beyond, m1, m2, patch) : vec3(...TINT[grassName]);
-  let col = mix(grassC.rgb.mul(grassTint), floorC.rgb.mul(vec3(...TINT.floor)), tFloor) as unknown as Vec3;
+  let col = (wild ? grassC.rgb.mul(coverKind!.tint).mul(look.fields ? grassTint : 1) : mix(grassC.rgb.mul(grassTint), floorC.rgb.mul(vec3(...TINT.floor)), tFloor)) as unknown as Vec3;
   let height = mix(grassH, floorH, tFloor) as Float;
   let rough = mix(float(0.84), float(0.93), tFloor) as Float;
   // how much rain darkens a surface: soil drinks it, stone only shines
@@ -198,9 +253,9 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
 
   let tGravel: Float | null = null;
   if (!far) {
-    const gravelC = c4('gravel_c', gravelAt);
+    const gravelC = wild ? (vec4(stone!.colour.mul(stoneKind!.tint), stone!.height.mul(1 - HEIGHT_FLOOR).add(HEIGHT_FLOOR)) as unknown as Vec4) : c4('gravel_c', gravelAt);
     tGravel = over(gravelW, height, heightOf(gravelC));
-    col = mix(col, gravelC.rgb.mul(vec3(...TINT.gravel)), tGravel) as unknown as Vec3;
+    col = mix(col, wild ? gravelC.rgb : gravelC.rgb.mul(vec3(...TINT.gravel)), tGravel) as unknown as Vec3;
     height = mix(height, heightOf(gravelC), tGravel) as Float;
     rough = mix(rough, float(0.88), tGravel) as Float;
     soak = mix(soak, float(0.6), tGravel) as Float;
@@ -215,7 +270,11 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
   if (far) rockC = c4('rock_c', P.xz.div(47));
   // Rolling farmland has no sheer cliffs. A top projection saves a second
   // rock sample and both cliff normal samples on the motorway.
-  else if (look.fields) rockC = c4('rock_c', P.xz.div(4.3));
+  else if (look.fields) rockC = wild ? grassC : c4('rock_c', P.xz.div(4.3));
+  else if (wild) {
+    rockC = vec4(stone!.colour.mul(stoneKind!.tint), stone!.height.mul(1 - HEIGHT_FLOOR).add(HEIGHT_FLOOR)) as unknown as Vec4;
+    rockSides = { atX: P.zy, atZ: P.xy, wx: N.x.mul(N.x) as Float, wz: N.z.mul(N.z) as Float, sx: sign(N.x) as Float, sz: sign(N.z) as Float };
+  }
   else {
     const sx = sign(N.x) as Float, sz = sign(N.z) as Float;
     const seams = m1.gb.sub(0.5).mul(1.32).add(m2.ra.sub(0.5).mul(1.67)).mul(smoothstep(18, 100, dist));
@@ -234,9 +293,9 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     rockSides = { atX, atZ, wx, wz, sx, sz };
   }
   // moss creeps over rock that is not too steep; the cutting's rock is fresh and bare
-  const mossy = smoothstep(0.55, 0.3, slope).mul(smoothstep(0.35, 0.7, m1.a)).mul(float(1).sub(cut)).mul(0.6) as Float;
+  const mossy = smoothstep(0.55, 0.3, slope).mul(smoothstep(0.35, 0.7, m1.a)).mul(float(1).sub(cut)).mul(wild ? 0 : 0.6) as Float;
   // (far away the pale rock of a whole mountainside read as snow under the moon)
-  let rockCol = mix(rockC.rgb.mul(vec3(...TINT.rock)).mul(far ? 0.72 : 1), rockC.rgb.mul(vec3(0.5, 0.74, 0.34)), mossy) as unknown as Vec3;
+  let rockCol = (wild ? rockC.rgb : mix(rockC.rgb.mul(vec3(...TINT.rock)).mul(far ? 0.72 : 1), rockC.rgb.mul(vec3(0.5, 0.74, 0.34)), mossy)) as unknown as Vec3;
   const rockH = heightOf(rockC).mul(0.7).add(0.3) as Float;
   // A steep wall has very little variation in XZ. Let the beds run across its
   // height, broken by folds, damp streaks and ledges. Fade the narrow
@@ -310,8 +369,10 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
       // tufts and bare earth in patches from a hand to some steps across, with edges
       const at = (tile: number, by: number) => texture(macro, P.xz.mul(vec2(1, 1.07)).div(tile).add(bend.mul(by))) as unknown as Vec4;
       tuft = smoothstep(0.36, 0.64, clump.b.mul(0.3).add(at(5.3, 1.3).r.mul(0.36)).add(at(1.9, 2.1).g.mul(0.34))) as Float;
-      relief = tuft.mul(open).mul(0.25) as Float;
-      tone = tuft.sub(0.5).mul(0.8).mul(open) as Float;
+      // (the photographs have the shape and the dark of what grows there; a bump from steps between pixels breaks up into
+      // blocks of two pixels on a slope a hundred metres off)
+      relief = tuft.mul(open).mul(wild ? 0 : 0.25) as Float;
+      tone = tuft.sub(0.5).mul(wild ? 0.35 : 0.8).mul(open) as Float;
     }
     relief = relief.mul(HILLSIDE) as Float;
     // washed stones and shade in the bottoms, bleached growth on the ribs; dark between the clumps
@@ -327,7 +388,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
   soak = mix(soak, float(0.72), tRock) as Float;
 
   if (rubble && tGravel) {
-    const stones = c4('gravel_c', gravelAt.div(3.7).add(0.41) as Vec2);
+    const stones = wild ? rockC : c4('gravel_c', gravelAt.div(3.7).add(0.41) as Vec2);
     const lie = clamp(rubble.mul(1.5).sub(0.4).add(heightOf(stones).sub(0.5).mul(1.3)), 0, 1);
     col = mix(col, stones.rgb.mul(vec3(0.5, 0.45, 0.38)), lie) as unknown as Vec3;
   }
@@ -342,7 +403,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     col = col.mul(mix(vec3(1), tint, bank)) as unknown as Vec3;
   }
   // the small shadows between stones and leaves
-  col = col.mul(height.mul(0.34).add(0.66)) as unknown as Vec3;
+  col = (wild ? col.mul(mix(cover!.open, stone!.open, max(tRock, tGravel ?? 0)).mul(0.75).add(0.25)) : col.mul(height.mul(0.34).add(0.66))) as unknown as Vec3;
   if (mat instanceof SoilMaterial && look.fields) {
     // Dry crops break up the sky's reflection at grazing angles. Let the
     // wet ground take it back in rain.
@@ -409,11 +470,16 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
   } else {
     // (the grid's cells are metres wide: far away a normal map's detail is smaller than a pixel and only flickers)
     const strength = mix(float(1), float(planted ? 0.16 : 0.35), planted ? smoothstep(44, 166, dist) : smoothstep(40, 160, dist)).mul(float(1).sub(pool)) as Float;
-    let flat = mix(n2(`${grassName}_n`, grassAt), n2('floor_n', floorAt), tFloor) as unknown as Vec2;
-    if (detail >= 2 && tGravel) flat = mix(flat, n2('gravel_n', gravelAt), tGravel) as unknown as Vec2;
+    let flat = (wild ? vec2(0) : mix(n2(`${grassName}_n`, grassAt), n2('floor_n', floorAt), tFloor)) as unknown as Vec2;
+    if (!wild && detail >= 2 && tGravel) flat = mix(flat, n2('gravel_n', gravelAt), tGravel) as unknown as Vec2;
     // seen from above: the texture's u runs along +X, its v along +Z
     const nTop = normalize(vec3(N.x.add(flat.x.mul(strength)), N.y, N.z.add(flat.y.mul(strength)))) as unknown as Vec3;
-    if (detail >= 2 && rockSides) {
+    if (wild) {
+      const onTop = max(tRock, tGravel ?? 0);
+      nW = normalize(mix(mix(N, cover!.normal, float(1).sub(pool)), stone!.normal.add(vec3(0, planted ? ledge.mul(0.19) : 0, 0)), onTop)) as unknown as Vec3;
+      rough = mix(rough, mix(cover!.rough, stone!.rough, onTop).mul(0.5).add(0.48), float(1).sub(wet)) as Float;
+      mat.roughnessNode = rough;
+    } else if (detail >= 2 && rockSides) {
       const { atX, atZ, wx, wz, sx, sz } = rockSides;
       const rx = n2('rock_n', atX).mul(strength.mul(1.25)) as Vec2, rz = n2('rock_n', atZ).mul(strength.mul(1.25)) as Vec2;
       // a side view's u runs along the wall (mirrored with the side it faces), its v upwards
@@ -426,7 +492,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     const nV = cameraViewMatrix.mul(vec4(nW, 0)).xyz.normalize() as unknown as Vec3;
     // (the bump of `relief`, metres, from its steps between pixels: in view space, where they are not lost in the
     // coordinates' rounding)
-    if (relief) {
+    if (relief && !(wild && !look.ridge)) {
       const x = dFdx(positionView) as unknown as Vec3, y = dFdy(positionView) as unknown as Vec3;
       const r1 = cross(y, nV), r2 = cross(nV, x), det = dot(x, r1);
       const lift = r1.mul(dFdx(relief)).add(r2.mul(dFdy(relief))).mul(sign(det));
