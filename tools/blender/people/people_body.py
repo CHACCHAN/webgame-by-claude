@@ -182,7 +182,9 @@ def head(f, sex, k=1.0, features=True, old=False, ears=True):
     g, lo, hi = K.trunk(face[:, 0], face[:, 1:], 2.15)
     f.add((lambda x, y, z: g((x - j[0]) / S[0], (y - j[1]) / S[1], (z - j[2]) / S[2]) * float(S.mean()), j + S * np.array(lo), j + S * np.array(hi)), .016)
     both(f, K.rod(at(.0455 * n, .010, -.004), at(.0390 * n, -.0140, .020), r(.0105 if m else .0095), r(.0085)), .020)
-    both(f, K.ball(at(.0480, .036, .054), r(.0165)), .022)
+    both(f, K.ball(at(.0480, .036, .054), r(.0155)), .021)
+    # the cheeks' flesh between the bone and the jaw: without it every lamp from above threw two dark wedges beside the mouth
+    both(f, K.egg(at(.0360, .0060, .0525 if not old else .0495), S * (.0190, .0270, .0185)), .016)
     # the chin's knob
     f.add(e((0, -.0405, .0745), (.0150 if m else .0125, .0110, .0125)), .012)
     if features:
@@ -195,8 +197,8 @@ def head(f, sex, k=1.0, features=True, old=False, ears=True):
             # the upper lid's fold over the lower one
             f.cut(K.rod(at(s * .0200, .0555, .0915), at(s * .0445, .0572, .0845), r(.0010)), .0022)
         # nose
-        f.add(K.rod(at(0, .062, .0900), at(0, .030, .1075), r(.0062), r(.0086)), .010)
-        both(f, K.ball(at(.0098, .0240, .0975), r(.0074)), .007)
+        f.add(K.rod(at(0, .062, .0900), at(0, .030, .1070), r(.0060), r(.0080)), .010)
+        both(f, K.ball(at(.0100, .0232, .0968), r(.0066)), .007)
         both(f, K.ball(at(.0048, .0200, .1015), r(.0046)), .005)
         for s in (1, -1):
             f.cut(K.ball(at(s * .0056, .0165, .0995), r(.0018)), .003)

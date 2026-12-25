@@ -71,7 +71,10 @@ The pictures are made by scripts of ours, run by hand (`FONTS=<dir of the OFL fo
 The traffic's cars for the distance (`npx tsx tools/traffic-wrap.ts`) and the four lines' trains
 (`npx tsx tools/traffic-trains.ts`) are baked from the game's own models → `public/models/traffic/`. The private line's
 train is a model of the town's own: `tools/blender/traffic/commuter.py` writes its three files itself (the call: its header).
-**After every new pack** `npx tsx tools/traffic-stops.ts`: the bus stops' poles for the traffic → `src/game/city/traffic/busStops.json`.
+**After every new pack** `npx tsx tools/traffic-stops.ts`: the bus stops' poles for the traffic → `src/game/city/traffic/busStops.json`,
+and `npx tsx tools/city/crosswalks.ts` (a minute): the crossings with a light, for the traffic, and those nobody uses →
+`src/game/city/people/crosswalks.json`, `shut.json`; the latter also after a change of how the lanes are woven
+(`traffic/paths.ts`) or the crossings are found (`people/ways.ts`): `people/crosswalks.test.ts` fails while they do not match.
 `npx tsx tools/city-wav.ts <dir>` writes the town's sound as WAVs with their levels (nothing the game loads).
 
 What the pack weighs, by part and by place: `CITY_WORK=… npx tsx tools/city/weigh.ts [x,z …]`.
@@ -295,7 +298,11 @@ Behind the switch `cityline`, the private line of the ward's north (高田馬場
   crossing yet (踏切あり, 50–120 m before it): the traffic signs' sheet has no picture left for it.
 
 With people in the streets (`citypeople`) whoever turns off at a signal waits before the crosswalk he turns onto until
-those who set out with him are over (their way at 1.3 m/s and 3 s, at most 45 % of the green).
+those who set out are over (their way at 1.3 m/s and 3 s, at most 45 % of the green). Where those crosswalks lie, and with
+which vehicles their people have green, he knows from a list (`people/crosswalks.json`): the roads tell of a crosswalk only
+where a stop line stands before it, and half of the side streets have none. So he waits also where the people follow the
+signals of the junction next to his, which go round in a time of their own, and so does who goes straight on where his
+street bends by 30° and more.
 
 **People** (`people/`, owner `City`; release switch `citypeople`; sheets `docs/visuals/city/people-*.jpg`): the traffic's
 younger siblings, and like it a function of the clock all players share, the survey and a seed: nothing is sent. A lower
@@ -312,6 +319,10 @@ quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, t
   has to be told there too, or people walk through it. Over rails on which trains run people go only at the level
   crossings that `cityline` shuts (`Region.barred` in `trips.ts`): whoever would step onto one after its bell has begun waits
   outside the arms until they are up, whoever is on it by then walks on and is over long before the train.
+  A wide crossing with an island has a light for each half: that of the lamp at the far end of the half. No crossing lets
+  people over while vehicles that go straight on have green there (`crosswalks.test.ts`, over the whole ward): the 32 of
+  1437 at which the survey's signals would do that (big junctions whose halves are not told apart, pairs of junctions with
+  clocks of their own) are painted, but nobody uses them (`people/shut.json`).
 - **Who walks there** (`trips.ts`). At every door dice name when a party of one to four comes out, to which door it goes,
   how fast and by which way; from that and from the lights follows where they are at any second. Nobody has to be walked
   there, so everybody works out the same, whenever he begins to listen. How they give way to each other (`ease.ts`) is a
@@ -339,12 +350,20 @@ quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, t
 - **Hair** ends where the second share of its square in the atlas says so (cut out, tips and single hairs); the scalp
   under it is painted in its colour. Ears are pieces of their own; under a cut that covers them goes a head without
   (`…-under`). In the rain umbrellas: clear foil, dark, a few coloured.
+- **Faces** are painted for a look from 0.7 m (`head()` in `people_shapes.py`, a square of its own size, `HEAD_SQUARE`), the
+  hair's border too. Skin painted brighter than 1.24 is the white of an eye, nearly black skin the wet of its iris
+  (`PeopleView.ts`). Masks and glasses are laid over the skull: after a change of the head build `--only head,face`. Straps
+  lie on the thickest top there is, found by rays (`lie`): after a change of a top build `--only top,bag`.
+- **Late files.** The loading screen waits for the people a moment only. What comes later opens the view as soon as it is
+  there: its shaders are built beside the drive (`People.open`), also the one for the shadow maps, although the people move
+  their corners themselves (`userData.shadowAhead`, `render/shadowCompile.ts`).
 - **Making them**: `tools/blender/people/people.py` (bodies, clothes, clips, atlas; `--sheet`), then `node
-  tools/people-atlas.cjs <work folder>`. Looking at them: `tools/people-sheet.cjs` (rows, faces from a metre and a half, a
-  walk, the levels) and `tools/city-look.cjs`; from above, with strips, links and doors: `tools/city/people-map.ts`.
+  tools/people-atlas.cjs <work folder>`. Looking at them: `tools/people-sheet.cjs` (rows, faces from 1.5 m and from
+  0.7 m, a walk, the levels) and `tools/city-look.cjs`; from above, with strips, links and doors: `tools/city/people-map.ts`.
   Tests: `figures.test.ts`, `ways.test.ts`, `people.test.ts` (nobody on a carriageway but on a crossing while its people
-  may go, in no wall, through no pole, the same answer from any second), `walkers.test.ts`, `round.test.ts` (out of the
-  way of vehicles, round boards and bicycles).
+  may go, in no wall, through no pole, the same answer from any second), `crosswalks.test.ts` (the lights, over the whole
+  ward), `schedule.test.ts` (which regions the worker builds, keeps and tells when), `walkers.test.ts`, `round.test.ts` (out
+  of the way of vehicles, round boards and bicycles), `page.test.ts` (late files, the first word).
 
 ## 4. Rules for anything added
 

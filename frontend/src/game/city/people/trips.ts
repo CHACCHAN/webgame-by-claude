@@ -19,6 +19,8 @@ import { HALT, LINK, SORT, Ways, YARD, green, walked, type Link } from './ways';
 
 /** s after its slot has begun nobody of a door is under way any more, nor of a place where one stands; how long before its slot such a party is thought of (it has to come there first) */
 export const LONGEST = 720, STAYED = 1300, EARLY = 300;
+/** s a party is kept after its end, and by how much a second that is asked for may lie before the latest one (the telling goes back and forth by 9 s): the clock put back by more, and everything is thought of anew */
+const KEPT = 12;
 /** m: nobody goes farther from the door he came out of */
 export const AWAY = 190;
 /** m: so far beside a level crossing's street one still walks over its rails; who comes nearer to them than this before the line of the gates is on them */
@@ -599,11 +601,11 @@ export class Region {
     const { parties, doors, stands, own, mine, ways: w, ground: { x0, z0 } } = this, until = t + lead, m = own.length;
     if (hour !== this.hour || !this.known.length) (parties.length = 0), (this.known = new Float64Array(m + mine.length).fill(-1e18)), (this.hour = hour);
     let k = 0;
-    for (const p of parties) if (p.end > t - 6 && (!p.plan || !p.near(x, z, r) || this.lay(p, t, hour))) parties[k++] = p;
+    for (const p of parties) if (p.end > t - KEPT && (!p.plan || !p.near(x, z, r) || this.lay(p, t, hour))) parties[k++] = p;
     parties.length = k;
     const { known } = this, X = x - x0, Z = z - z0, R = (r + AWAY) * (r + AWAY);
     for (let i = 0; i < m + mine.length; i++) {
-      if (known[i] >= until && known[i] < until + 90) continue;
+      if (known[i] >= until && known[i] < until + KEPT) continue;
       const s = i < m ? null : stands[mine[i - m]], d = i < m ? doors[own[i]] : null, a = d ? d.x : w.x[s!.g], b = d ? d.z : w.z[s!.g];
       if ((a - X) * (a - X) + (b - Z) * (b - Z) > R) continue;
       const q = d ? own[i] : 0x4000 + i - m;

@@ -16,8 +16,8 @@ import { Region } from './trips';
 const KNOWN = FAR + 15, SPARE = 35, ONWARD = 2.2;
 /** the ticks before and after over which one steps aside, and their weights; how often who is too near is pushed apart, and again when that has been made even */
 const EVEN = [1, 2, 3, 2, 1], HALF = 2, ROUNDS = 8, AGAIN = 3;
-/** ticks that are kept; regions that are kept */
-const KEEP = 24, REGIONS = 10;
+/** ticks that are kept; regions that are kept (at 340 km/h eleven are wanted at once) */
+const KEEP = 24, REGIONS = 12;
 
 /** one tick as far as it has been worked out: everybody on his own line; with how far each steps aside; where they are */
 interface Moment {
@@ -33,6 +33,17 @@ interface Moment {
   Z: Float64Array;
   U: Float64Array;
   V: Float64Array;
+}
+
+/** sheets the worker keeps in any case; m from the player to the middle of a sheet (the longer of the two ways) within which it keeps all: the regions 6 s ahead of him at 340 km/h want those round their own */
+const SHEETS = 24, REACH = 4 * SHEET;
+/** Of the sheets that are held (names) those nobody needs any more round a place, the furthest first: a region keeps nothing of its sheets. */
+export function needless(held: Iterable<string>, x: number, z: number): string[] {
+  const all = Array.from(held, (name) => {
+    const [i, j] = name.split('_').map(Number);
+    return { name, d: Math.max(Math.abs((i + 0.5) * SHEET - x), Math.abs((j + 0.5) * SHEET - z)) };
+  }).sort((a, b) => b.d - a.d);
+  return all.slice(0, Math.max(0, all.length - SHEETS)).filter((s) => s.d > REACH).map((s) => s.name);
 }
 
 /** m from a place to a sheet */
@@ -178,8 +189,8 @@ export class Cast {
 }
 const EMPTY = new Float64Array(0);
 
-/** s of the clock told before anything else is worked out; how far ahead the player's way is followed (s), at which times on it regions are looked for */
-const SOON = 1.5, AHEADS = [1.5, 3, 4.5, 6];
+/** how far ahead the player's way is followed (s), at which times on it regions are looked for */
+const AHEADS = [1.5, 3, 4.5, 6];
 /** m the place a tick was told for may lie off the player's at that time: at once, and more for every second it is ahead */
 const OFF = 20, OFF_A_SECOND = 20;
 /** m/s: faster nobody drives */
@@ -188,7 +199,8 @@ const FASTEST = 95;
 /**
  * What is worked out and told next: `step` does one piece of work after the other, the nearest and soonest first, until
  * everything is told up to AHEAD seconds from now. After a jump the people of the player's own region come first; the
- * others follow, and the same ticks are told once more with everybody in them.
+ * others follow, and the same ticks are told once more with everybody in them. A region may take a second and more, and
+ * who is not told of is not to be seen: so before each of them all the seconds are told with those there are.
  */
 export class Teller {
   private x = 0;
@@ -223,11 +235,12 @@ export class Teller {
     if (this.now < -1e17) return null;
     const { told } = this, first = Math.floor(now * TICKS), here = this.place(now), round = Cast.round(here[0], here[1], KNOWN);
     for (const t of told.keys()) if (t < first - 1) told.delete(t);
-    // the region the player is in
+    // the region the player is in (as long as its sheets are on their way there is nothing to tell: no word is not "nobody")
     if (round.length && this.build(round[0])) return true;
-    // what is needed at once
-    for (let t = first; t <= first + SOON * TICKS; t++) if (!this.right(t, now, false)) return this.tell(t);
-    // the regions round him, and then the seconds to come
+    if (round.length && !this.known(here[0], here[1])) return null;
+    // the seconds to come
+    for (let t = first; t <= first + AHEAD * TICKS; t++) if (!this.right(t, now, false)) return this.tell(t);
+    // the regions round him, and the same seconds with everybody
     for (const q of round) if (this.build(q)) return true;
     for (let t = first; t <= first + AHEAD * TICKS; t++) if (!this.right(t, now, true)) return this.tell(t);
     for (const s of AHEADS) for (const q of Cast.round(...this.place(now + s), KNOWN)) if (this.build(q)) return true;
@@ -239,11 +252,12 @@ export class Teller {
     const dt = Math.max(0, at - this.now);
     return [this.x + this.vx * dt, this.z + this.vz * dt];
   }
-  /** works a region out if it is not there yet and can be */
+  /** Works a region out if it is not there yet and can be. (One that is there has been wanted again: the one that has not been for longest goes first.) */
   private build([i, j]: [number, number]) {
-    if (this.cast.regions.has(`${i}_${j}`) || !this.ready(i, j)) return false;
+    const there = this.cast.regions.has(`${i}_${j}`);
+    if (!there && !this.ready(i, j)) return false;
     this.cast.region(i, j);
-    return true;
+    return !there;
   }
   /** how many regions are known of those whose people can be near a place */
   private known(x: number, z: number) {

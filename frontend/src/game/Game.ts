@@ -980,8 +980,10 @@ export class Game {
     city.things?.meet({
       world: city.physics.world, surface: (x, z, from) => city.physics.surface(x, z, from), vehicles: () => city.life.vehicles, own: () => city.life.own(), body: () => this.player?.sim.body, cars: () => city.life.traffic?.shown ?? [], trains: () => city.life.trains?.rolling ?? [],
     }, () => this.audio);
+    // (their files may come when somebody is driving already: no frame is to build their shaders)
+    if (city.people) city.people.compile = (o, stale) => this.compileObject?.(o, stale) ?? null;
     const p = this.track.pointAt(this.track.startS, 0);
-    await city.gather(p.x, p.z, near, (share) => this.emit({ type: 'loading', progress: 0.25 + share * 0.5, label: '街を建てています' }), off);
+    await city.gather(p.x, p.z, near, (share) => this.emit({ type: 'loading', progress: 0.25 + share * 0.5, label: '街を建てています' }), off, PRESETS[this.timeOfDay] ?? PRESETS.night);
     this.wallsRound(p);
   }
 
@@ -3379,7 +3381,7 @@ export class Game {
     const free = frame.free;
     if (this.lobby || !car || !free) {
       // (the line-up's camera has its place before the start gantry: a narrow free part gets a wider lens instead)
-      const { stand } = this.lobbyView;
+      const stand = this.lobby ? this.lobbyView.stand : 1;
       this.garageFit = this.lobby ? { ...frame, stand, zoom: Math.min(frame.zoom, 2.4 * stand) } : frame;
       return;
     }

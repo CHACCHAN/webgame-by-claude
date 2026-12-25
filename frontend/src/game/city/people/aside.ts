@@ -15,6 +15,8 @@ import { KIND as GROUND } from '../format';
 export interface Footing {
   /** the highest surface at a place that is not over `from` */
   surface(x: number, z: number, from: number): number;
+  /** the height of the land at a place, whatever lies over it (null: not known, or an open cut) */
+  land?(x: number, z: number): number | null;
   /** `KIND` of the ground at a place, −1 = not known */
   kindAt?(x: number, z: number): number;
   /** a wall, a pole, a rail is there, or closer than a shoulder is wide */
@@ -42,8 +44,10 @@ export const SKIN = 0.27;
 const EASY = 3.2, HARD = 9.5;
 /** m/s over the pace of his way at which somebody makes up for what he has lost, and on a carriageway */
 const CATCH = 0.6, OVER = 1.5;
-/** s: a horn is minded so long; then a vehicle counts as one that comes at this speed (m/s) */
-const HORN = 2.6, COMES = 4;
+/** s: a horn is minded so long; then a vehicle counts as one that comes at this speed (m/s); m from its outline within which a horn is its own */
+const HORN = 2.6, COMES = 4, ITS = 1;
+/** rad/s: a vehicle that stands and turns faster than this sweeps its corners round */
+const SWEEPS = 0.15;
 /** m of height between somebody and a vehicle's middle over which they have nothing to do with each other (a bridge) */
 const STOREY = 2.6;
 
@@ -195,9 +199,12 @@ export class Aside {
   end() {
     if (this.known.size > this.vehicles.length) for (const [k, v] of this.known) if (v.frame !== this.frame) this.known.delete(k);
   }
-  /** a horn is sounded at a place: the vehicle there is the one that is meant */
+  /** a horn is sounded at a place: the vehicle there is the one that is meant (of a train the place is its leading bogie, 7 m before that car's middle) */
   horn(x: number, z: number) {
-    for (const v of this.known.values()) if ((v.x - x) * (v.x - x) + (v.z - z) * (v.z - z) < 16) v.quiet = 0;
+    for (const v of this.known.values()) {
+      const rx = x - v.x, rz = z - v.z;
+      if (Math.abs(rx * v.sin + rz * v.cos) < v.halfLength + ITS && Math.abs(rx * v.cos - rz * v.sin) < v.halfWidth + ITS) v.quiet = 0;
+    }
   }
   clear() {
     this.known.clear();
@@ -227,7 +234,8 @@ export class Aside {
       (t = enter > 0 ? enter : 0), (step = ((leave < ahead ? leave : ahead) - t) / 3);
     }
     let worst = -1e9;
-    const turns = speed > 0.5 && (v.turn > 0.04 || v.turn < -0.04) ? v.turn : 0;
+    // (one that stands turns too: a tank, on the spot)
+    const turns = (speed > 0.5 && (v.turn > 0.04 || v.turn < -0.04)) || v.turn > SWEEPS || v.turn < -SWEEPS ? v.turn : 0;
     for (; n > 0; n--, t += step) {
       let a = along + da * t, c = across + dc * t;
       if (turns) {

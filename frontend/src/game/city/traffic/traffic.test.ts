@@ -4,7 +4,7 @@ import { GROUP_CAR, GROUP_PROXY, RAPIER, groups, initRapier } from '../../vehicl
 import { HOLD, ROAD } from '../format';
 import { light } from '../signals';
 import { FLEET, fleetOf, TOWN } from './fleet';
-import { like, weave, lanesOf, type Web } from './paths';
+import { TURN, like, weave, lanesOf, type Web } from './paths';
 import { FIELDS, Schedule, wanted, type Second } from './schedule';
 import { testTown } from './testTown';
 import { EPOCH, TRAIL, Timetable, type Fleet } from './timetable';
@@ -218,6 +218,61 @@ describe('whoever turns off at a signal', () => {
     // fewer turn off than without them, as at any crossing full of people, but it goes on, and none of them is caught in the junction
     expect(now.over).toBeGreaterThan(0.75 * plain.over);
     expect(now.late).toBe(0);
+  });
+  /** the crosswalks before the signals, as a list; `light`: with which vehicles the people of one walk */
+  const crosswalks = (town: typeof roads, light: (s: (typeof roads.streets)[0], signal: number, phase: number) => number) => town.streets.flatMap((s) => [s.a, s.b].flatMap((node, end) => {
+    const { signal } = town.nodes[node], [ax, az, bx, bz] = s.line, L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, d = end ? L - s.mb - 10 : s.ma + 10, x = ax + ux * d, z = az + uz * d, w = s.l + 10, row = Math.abs(ux) > Math.abs(uz);
+    return signal ? [x + uz * w, z - ux * w, x - uz * w, z + ux * w].map(Math.round).concat(light(s, signal, row ? 0 : 1)) : [];
+  }));
+  it('knows the crosswalks from a list as well, also those that follow the signals next to his', () => {
+    const own = weave(roads, { walkers: true, crosswalks: crosswalks(roads, (_, signal, phase) => 2 * signal + 1 - phase) });
+    for (const w of over) expect(own.over[w]).toBe(walked.light[w]), expect(Math.abs(own.zebra[w] - walked.zebra[w])).toBeLessThan(4), expect(own.crowd[w]).toBeGreaterThan(5);
+    // (whoever goes straight on meets none: his light keeps them off)
+    for (let w = own.lanes; w < own.n; w++) if (own.moves.turn[own.moveOf[w]] === TURN.ahead) expect(own.crowd[w]).toBe(0);
+    // a light of another round for all of them
+    const more = { ...roads, controllers: [...roads.controllers, { cycle: 70, offset: 11, split: 0.5 } as (typeof roads.controllers)[0]] }, no = more.controllers.length - 1, web = weave(more, { walkers: true, crosswalks: crosswalks(more, () => 2 * no) });
+    const drive = (W: Web) => {
+      const T = new Timetable(W, more.controllers, fleet, 7, E) as unknown as Inside, el = new Int32Array(T.n), at = new Float64Array(T.n), count = { over: 0, early: 0 };
+      for (let i = 0; i < 1350; i++) {
+        el.set(T.el), at.set(T.s), T.step();
+        const since = (T.t + 11) % 70;
+        for (const w of over) for (const e of [w, W.to[w]]) for (let c = T.last[e]; c >= 0; c = T.fore[c]) {
+          if (e !== w && T.trailEl[c * TRAIL + ((T.trail[c] - 1 + TRAIL) % TRAIL)] !== w) continue;
+          const d = web.zebra[w], s = T.s[c] + (e === w ? 0 : W.length[w]), was = el[c] === w ? at[c] : el[c] === W.to[w] ? at[c] + W.length[w] : -1;
+          // (one who was too near when they got their green goes by before they are there)
+          if (was < d && s >= d) count.over++, since > 3 && since < Math.min(web.crowd[w], 12) && count.early++;
+        }
+      }
+      return count;
+    };
+    for (const w of over) expect(web.over[w]).toBe(2 * no);
+    const plain = drive(own), now = drive(web);
+    expect(plain.early).toBeGreaterThan(40);
+    expect(now.early).toBe(0);
+    expect(now.over).toBeGreaterThan(0.75 * plain.over);
+  });
+  it('and whoever goes straight on where his street bends, if the people behind the bend have his light', () => {
+    // all rows bend by 35° at the fourth column
+    const town = testTown(), bend = (x: number) => Math.max(0, x - 3600) * 0.7;
+    for (const n of town.nodes) n.z += bend(n.x);
+    for (const s of town.streets) (s.line[1] += bend(s.line[0])), (s.line[3] += bend(s.line[2]));
+    const east = (s: (typeof roads.streets)[0]) => Math.max(s.line[0], s.line[2]) > 3700 && Math.min(s.line[0], s.line[2]) > 3500, list = crosswalks(town, (s, signal, phase) => 2 * signal + (east(s) ? phase : 1 - phase)), W = weave(town, { walkers: true, crosswalks: list });
+    const ways = Array.from({ length: W.n - W.lanes }, (_, k) => k + W.lanes).filter((w) => W.moves.turn[W.moveOf[w]] === TURN.ahead && W.light[w] && W.crowd[w] > 0);
+    expect(ways.length).toBeGreaterThan(2);
+    const T = new Timetable(W, town.controllers, fleet, 7, E) as unknown as Inside, el = new Int32Array(T.n), at = new Float64Array(T.n);
+    let gone = 0, early = 0;
+    for (let i = 0; i < 1350; i++) {
+      el.set(T.el), at.set(T.s), T.step();
+      for (const w of ways) {
+        const c = town.controllers[W.light[w] >> 1], h = (((T.t + c.offset) % c.cycle) + c.cycle) % c.cycle, since = W.light[w] & 1 ? h - c.cycle * c.split : h;
+        for (const e of [w, W.to[w]]) for (let q = T.last[e]; q >= 0; q = T.fore[q]) {
+          const s = T.s[q] + (e === w ? 0 : W.length[w]), was = el[q] === w ? at[q] : el[q] === W.to[w] && e !== w ? at[q] + W.length[w] : 1e9;
+          if (was < W.zebra[w] && s >= W.zebra[w] && T.trail[q]) gone++, since >= 0 && since < 5 && early++;
+        }
+      }
+    }
+    expect(gone).toBeGreaterThan(20);
+    expect(early).toBe(0);
   });
   it('and all the rules of the road hold with that too', () => {
     const bad = watch(walked, roads.controllers, new Timetable(walked, roads.controllers, fleet, 7, E) as unknown as Inside, 900);

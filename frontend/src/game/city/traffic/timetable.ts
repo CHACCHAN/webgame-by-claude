@@ -222,7 +222,7 @@ export class Timetable {
     (this.near = new Int32Array(n)), (this.nearAt = new Int32Array(n).fill(-1)), (this.nearNext = new Int32Array(4 * N + 64)), (this.nearCar = new Int32Array(4 * N + 64)), (this.nearD = new Float64Array(4 * N + 64));
     (this.lamp = new Uint8Array(2 * controllers.length + 2)), (this.till = new Float64Array(2 * controllers.length + 2)), (this.since = new Float64Array(2 * controllers.length + 2).fill(1e9));
     this.crowd = web.crowd.map((s, w) => {
-      const l = web.light[w], c = controllers[l >> 1];
+      const l = web.over[w], c = controllers[l >> 1];
       return s && c ? Math.min(s, PATIENT * (c.cycle * (l & 1 ? 1 - c.split : c.split) - YELLOW - ALL_RED)) : 0;
     });
     this.walkers = this.crowd.some((s) => s > 0);
@@ -390,9 +390,10 @@ export class Timetable {
     const r = this.web.rails[w];
     return r > 0 && this.bars[r - 1] >= least;
   }
-  /** Whether people crowd over the street a way turns into: they have set out with it. */
-  private walked(w: number) {
-    return this.crowd[w] > 0 && this.since[this.web.light[w]] < this.crowd[w];
+  /** Whether people crowd over the street a way turns into: they have set out with it. (`d` m before them, at `v` m/s: where another signal's people set out just before a vehicle, it goes by; they need their time to its lane.) */
+  private walked(w: number, d: number, v: number) {
+    const { over, light } = this.web;
+    return this.crowd[w] > 0 && this.since[over[w]] < this.crowd[w] && (over[w] === light[w] || v * v <= 2 * YIELD * d);
   }
   /** Whether a vehicle `d` m before a stop line has to halt for its light. */
   private stops(k: number, d: number, v: number) {
@@ -536,7 +537,7 @@ export class Timetable {
       }
       // (who turns stands before the stripes until the people are over; they may begin on the lane he comes to)
       if (walkers) {
-        const w = e >= lanes ? e : sc < REACH && this.trail[c] ? this.trailEl[c * TRAIL + ((this.trail[c] - 1) % TRAIL)] : -1, d = w < lanes || !this.walked(w) ? -1 : zebra[w] - sc - (e < lanes ? length[w] : 0);
+        const w = e >= lanes ? e : sc < REACH && this.trail[c] ? this.trailEl[c * TRAIL + ((this.trail[c] - 1) % TRAIL)] : -1, before = w < lanes ? -1 : zebra[w] - sc - (e < lanes ? length[w] : 0), d = w < lanes || !this.walked(w, before - TOES, vc) ? -1 : before;
         if (d > 0) {
           const x = safe(d - TOES, vc, 0, BRAKE);
           if (x < u) (u = x), (why = 1);
@@ -548,7 +549,7 @@ export class Timetable {
         if (sc < curve[e]) u = Math.min(u, safe(curve[e] - sc, vc, this.round(c, e), 1.9));
         if (!clear[c] && wait[e] >= 0) {
           // it waits in the middle of the junction
-          if ((a < 0 || clear[a]) && !this.walked(e) && this.free(c, e, base, 0)) (clear[c] = 1), (this.load[to[e]] += len[c] + SPACE);
+          if ((a < 0 || clear[a]) && !this.walked(e, zebra[e] - sc - TOES, vc) && this.free(c, e, base, 0)) (clear[c] = 1), (this.load[to[e]] += len[c] + SPACE);
           else {
             const w = safe(wait[e] - sc, vc, 0, BRAKE);
             if (w <= u) (u = w), (why = 2);
@@ -593,7 +594,7 @@ export class Timetable {
                 break;
               }
             } else {
-              if (ask && !this.walked(w) && this.free(c, w, end, k)) k = Math.max(k, granted[c] - 1);
+              if (ask && !this.walked(w, end + zebra[w] - TOES, vc) && this.free(c, w, end, k)) k = Math.max(k, granted[c] - 1);
               else {
                 // into the junction as far as the place where it waits, if that is empty
                 const in_ = ask && this.middle(c, w), first = end - ahead[w], x = safe(in_ ? end + wait[w] : first > 0 ? first - LINE - own * 0.6 : end - 0.4, vc, 0, BRAKE);
@@ -604,7 +605,7 @@ export class Timetable {
           }
           k++;
           u = Math.min(u, safe(end + curve[w], vc, this.round(c, w), 1.9));
-          if (this.walked(w)) {
+          if (this.walked(w, end + zebra[w] - TOES, vc)) {
             const x = safe(end + zebra[w] - TOES, vc, 0, BRAKE);
             if (x < u) (u = x), (why = 1);
           }

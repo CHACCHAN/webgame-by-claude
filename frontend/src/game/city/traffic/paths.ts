@@ -130,6 +130,8 @@ export interface Web {
    */
   zebra: Float64Array;
   crowd: Float64Array;
+  /** … signal · 2 + phase of the vehicles its people walk with: his own light, or that of the signals next to his */
+  over: Int32Array;
   /** of a way: how far into it a vehicle that has to give way there may go (m; −1 = it waits before the junction) */
   wait: Float64Array;
   /** of a way: what it crosses [first, last) */
@@ -244,6 +246,11 @@ export interface WebOptions {
   stops?: readonly number[];
   /** people walk in this town: whoever turns off at a signal lets those over who set out with him */
   walkers?: boolean;
+  /**
+   * the crossings with a light they walk over (`people/crosswalks.json`): five numbers each, from (x, z) to (x, z) in 0.1 m
+   * and signal · 2 + phase of the vehicles they walk with. None: they are looked for behind the stop lines there are.
+   */
+  crosswalks?: readonly number[];
   /** quarters that live by night: their through streets are sought after */
   nights?: readonly { x: number; z: number; r: number }[];
 }
@@ -535,7 +542,7 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
     holdAt: new Int32Array(lanes + 1), holds: { at: new Float64Array(0), kind: new Uint8Array(0), light: new Int32Array(0) }, stripes: new Float64Array(lanes), callAt: new Int32Array(lanes + 1), calls: new Float64Array(0),
     from: new Int32Array(n).fill(-1), to: new Int32Array(n).fill(-1), moveOf: new Int32Array(n).fill(-1),
     way: { at: new Int32Array(n + 1), x: new Float64Array(0), z: new Float64Array(0), s: new Float64Array(0) },
-    lead: fresh(), aside: fresh(), tight: fresh(), light: new Int32Array(n), ahead: fresh(), rails: new Int32Array(n), zebra: fresh(), crowd: fresh(), wait: fresh().fill(-1),
+    lead: fresh(), aside: fresh(), tight: fresh(), light: new Int32Array(n), ahead: fresh(), rails: new Int32Array(n), zebra: fresh(), crowd: fresh(), over: new Int32Array(n), wait: fresh().fill(-1),
     crossAt: new Int32Array(n + 1), cross: null as unknown as Cross, forkAt: new Int32Array(n + 1), fork: null as unknown as Web['fork'],
     moveAt: new Int32Array(runs.length + 1), moves: null as unknown as Web['moves'], inlets: [], outlet: new Uint8Array(runs.length),
   };
@@ -595,14 +602,17 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
   W.moveAt[runs.length] = mTo.length;
   W.moves = { to: Int32Array.from(mTo), turn: Uint8Array.from(mTurn), weight: Float64Array.from(mWeight), way: Int32Array.from(mWay) };
   // ways
+  const walks = opts.crosswalks && crosswalks(opts.crosswalks);
   const wx: number[] = [], wz: number[] = [], ws: number[] = [];
   ways.forEach((w, k) => {
     const i = lanes + k, r = w.move.from;
     (W.length[i] = w.length), (W.speed[i] = w.speed), (W.from[i] = w.from), (W.to[i] = w.to), (W.moveOf[i] = number.get(w.move)!), (W.way.at[i] = wx.length), (W.lead[i] = w.lead), (W.aside[i] = w.aside), (W.tight[i] = w.tight);
     (W.light[i] = r.rule === RULE.signal ? 2 * r.signal + r.phase : 0), (W.ahead[i] = r.line);
-    const z = behind.get(w.move.to);
-    // (the people cross the other street's vehicles' way while those stand)
-    if (opts.walkers && z && r.rule === RULE.signal && w.move.turn !== TURN.ahead && z.light === 2 * r.signal + 1 - r.phase) (W.zebra[i] = w.length + z.at), (W.crowd[i] = z.wide / WALK + TAIL);
+    // (the people cross the other street's vehicles' way while those stand; whoever goes on along his street meets them, too, where that bends)
+    if (opts.walkers && r.rule === RULE.signal && (w.move.turn !== TURN.ahead || bends(w.move, courses))) {
+      const z = walks ? walks(w, courses) : behind.get(w.move.to), at = z && (walks ? z.at : w.length + z.at);
+      if (z && at! > FIRST && (walks || z.light === 2 * r.signal + 1 - r.phase)) (W.zebra[i] = at!), (W.crowd[i] = z.wide / WALK + TAIL), (W.over[i] = walks ? z.light : W.light[i]);
+    }
     for (let u = 0; u < w.x.length; u++) wx.push(w.x[u]), wz.push(w.z[u]), ws.push(w.s[u]);
     // (over the rails: it comes past the crossing's middle)
     opts.crossings?.forEach((c, no) => {
@@ -624,6 +634,54 @@ function push<T>(map: Map<number, T[]>, k: number, v: T) {
   const l = map.get(k);
   if (l) l.push(v);
   else map.set(k, [v]);
+}
+
+/** Whether who goes on along a street comes round a corner there (30°): the people behind it have the same light then. */
+function bends({ from, to }: Move, courses: Course[]) {
+  const p = from.pieces[from.pieces.length - 1], q = to.pieces[0], a = placeOn(courses[p.street], p, p.length), b = placeOn(courses[q.street], q, 0);
+  return a[2] * b[2] + a[3] * b[3] < 0.87;
+}
+
+/** m of the street behind a junction on which a crosswalk is looked for; m a crosswalk is taken for longer at both ends; m from its middle to where the stripes begin; m a way goes before the first */
+const BEYOND = 25, ENDS = 1, HALF = 2.2, FIRST = 2;
+/**
+ * The first crosswalk a way (and the street it leads to) goes over whose people have green while he drives: with his own
+ * light, or with that of other signals, which have a round of their own.
+ */
+function crosswalks(list: readonly number[]) {
+  const CELL = 32, cells = new Map<number, number[]>(), cell = (x: number, z: number) => (Math.floor(x / CELL) + 512) * 1024 + Math.floor(z / CELL) + 512;
+  for (let i = 0; i < list.length; i += 5) {
+    const [ax, az, bx, bz] = list.slice(i, i + 4).map((v) => v / 10), n = Math.max(1, Math.ceil(far(bx - ax, bz - az) / 8)), at = new Set<number>();
+    for (let k = 0; k <= n; k++) at.add(cell(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n));
+    for (const c of at) push(cells, c, i);
+  }
+  return (w: Way, courses: Course[]) => {
+    const { from, to } = w.move, own = 2 * from.signal + from.phase, x = w.x.slice(), z = w.z.slice(), s = w.s.slice();
+    // (on along the lane it comes to: as far beside the street's middle as it ends there)
+    const first = placeOn(courses[to.pieces[0].street], to.pieces[0], 0), n = x.length - 1, beside = (x[n] - first[0]) * -first[3] + (z[n] - first[1]) * first[2];
+    for (let d = 2, k = 0; d <= Math.min(BEYOND, to.length); d += 2) {
+      while (k + 1 < to.pieces.length && to.pieces[k + 1].at <= d) k++;
+      const p = to.pieces[k], g = placeOn(courses[p.street], p, Math.min(p.length, d - p.at));
+      x.push(g[0] - g[3] * beside), z.push(g[1] + g[2] * beside), s.push(w.length + d);
+    }
+    let best: { at: number; light: number; wide: number } | undefined;
+    for (let u = 1; u < x.length && !best; u++) {
+      const dx = x[u] - x[u - 1], dz = z[u] - z[u - 1], m = far(dx, dz), near = new Set([...cells.get(cell(x[u - 1], z[u - 1])) ?? [], ...cells.get(cell(x[u], z[u])) ?? []]);
+      if (m < 1e-6) continue;
+      for (const i of near) {
+        const light = list[i + 4], ax = list[i] / 10, az = list[i + 1] / 10, ex = list[i + 2] / 10 - ax, ez = list[i + 3] / 10 - az, wide = far(ex, ez), det = dx * ez - dz * ex;
+        // (his own signal's other half: they stand while he drives)
+        if (light >> 1 === from.signal && light !== own) continue;
+        if (det * det < (0.4 * m * wide) ** 2) continue;
+        const f = ((ax - x[u - 1]) * ez - (az - z[u - 1]) * ex) / det, g = ((ax - x[u - 1]) * dz - (az - z[u - 1]) * dx) / det;
+        if (f < 0 || f > 1 || g < -ENDS / wide || g > 1 + ENDS / wide) continue;
+        const at = s[u - 1] + (s[u] - s[u - 1]) * f - (HALF * m * wide) / Math.abs(det);
+        // (one he stands before already is no matter of his way)
+        if (at > FIRST && (!best || at < best.at)) best = { at, light, wide };
+      }
+    }
+    return best;
+  };
 }
 
 /**

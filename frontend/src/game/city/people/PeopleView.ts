@@ -222,9 +222,13 @@ function vertex(fig: Figure) {
 
 /** everybody, at any distance */
 class PeopleMaterial extends MeshStandardNodeMaterial {
+  /** the two large pictures, where `RenderHost.upload` looks for them: when people come late they go to the GPU a frame each (`_`: no part of the shader's key) */
+  _cloth: THREE.Texture;
+  _dye: THREE.Texture;
   constructor(fig: Figure, cloth: THREE.Texture, dye: THREE.Texture) {
     super({ metalness: 0, roughness: 0.85 });
     this.name = 'town-people';
+    (this._cloth = cloth), (this._dye = dye);
     this.userData.lampBeam = 1;
     this.userData.lampGlint = SHEEN;
     const { atlas } = fig.f;
@@ -288,9 +292,11 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
     const wet: N = wetness.mul(smoothstep(1.3, 0.15, rest.y).mul(0.6).add(0.25)).toVar();
     // (hollows get less light from all sides, and a fold's bottom from a lamp too)
     const hollow: N = min(fold.z.mul(1.1), 1).toVar(), deep: N = mix(float(1), hollow, level('hollow').mul(float(1).sub(kind(CLOTH.skin).mul(0.6)))).toVar();
-    const skin: N = mix(mix(own, B.xyz, ink.x), C.xyz, ink.y).mul(ink.z.mul(2)).toVar();
+    // (what is brighter than half as much again as the skin is the white of an eye, no skin; the eyes are wet)
+    const ball: N = smoothstep(0.62, 0.78, ink.z).mul(kind(CLOTH.skin)).toVar(), eye: N = max(ball, smoothstep(0.2, 0.08, ink.z).mul(kind(CLOTH.skin)));
+    const skin: N = mix(mix(mix(own, B.xyz, ink.x), C.xyz, ink.y).mul(ink.z.mul(2)), vec3(0.5, 0.47, 0.45).mul(ink.z.sub(0.8).mul(3.3).add(0.4)), ball).toVar();
     this.colorNode = vec4(skin.mul(deep).mul(float(1).sub(wet.mul(0.32))), 1) as never;
-    this.roughnessNode = clamp(A.w.add(ink.y.mul(kind(CLOTH.skin)).mul(-0.1)).mul(float(1).sub(wet.mul(0.35))), 0.2, 1) as never;
+    this.roughnessNode = clamp(mix(A.w, float(0.22), eye).add(ink.y.mul(kind(CLOTH.skin)).mul(-0.1)).mul(float(1).sub(wet.mul(0.35))), 0.2, 1) as never;
     this.aoNode = citySky().mul(deep) as never;
     // a telephone's glass, and what it throws on a face
     this.emissiveNode = vec3(0.72, 0.85, 1).mul(step(C.w, -0.5).mul(ink.x).mul(level('screen')).mul(dark.mul(0.75).add(0.25)).add(skin.mul(max(C.w, 0)).mul(level('face')))) as never;
@@ -467,7 +473,7 @@ export class PeopleView {
     for (const b of this.levels) b.mesh.receiveShadow = shadows;
     const thin = casterMaterial(fig), feet = underMaterial(), closed = umbrellaMaterial(fig, false), foil = umbrellaMaterial(fig, true);
     this.casters = shadows ? this.put(new Batch('people-shadow', shapes[2], thin, ROOM, CASTERS, RECORD), 0) : null;
-    if (this.casters) this.casters.mesh.layers.set(CASTER_LAYER), (this.casters.mesh.castShadow = true);
+    if (this.casters) this.casters.mesh.layers.set(CASTER_LAYER), (this.casters.mesh.castShadow = this.casters.mesh.userData.shadowAhead = true);
     this.under = this.put(new Batch('people-ground', underGeometry(), feet, 4, UNDER, ['manFeet']), 2.1);
     this.umbrellas = this.put(new Batch('people-umbrellas', umbrellaGeometry(true), closed, ROOM, UMBRELLAS, RECORD), DRAW_ORDER.vehicle + 0.1);
     this.foils = this.put(new Batch('people-umbrellas-clear', umbrellaGeometry(false), foil, ROOM, UMBRELLAS, RECORD), 2.6);

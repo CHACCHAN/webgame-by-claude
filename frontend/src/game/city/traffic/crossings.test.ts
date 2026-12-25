@@ -157,6 +157,7 @@ describe('a player who stands behind a level crossing', () => {
   const builds: Build[] = FLEET.map((k) => ({ nose: k.length / 2, front: k.length / 2 - 0.85, rear: 0.95 - k.length / 2, track: k.width / 2 - 0.12, radius: 0.32, height: 1.4 }));
   const flat: Ground = { surface: () => 0, heightAt: () => 0, kindAt: () => 0 };
   const from = E * EPOCH + 150, N = 330;
+  let grown = 0;
 
   // (a street of two lanes and the one of four)
   it.each([[1, [1.8]], [3, [1.9, 5.4]]] as const)('makes nobody wait on the rails, nor lose his way: crossing %i', (k, lanes) => {
@@ -191,11 +192,13 @@ describe('a player who stands behind a level crossing', () => {
     // (one that was on the rails when he appeared before it may have to stand there for a while)
     expect(stood * 0.05).toBeLessThan(60);
     expect(waited * 0.05).toBeGreaterThan(60);
-    expect(long).toBeGreaterThan(0);
+    grown += long;
     // (on the wide street, where there is a way round him)
     expect(past.size).toBeGreaterThan(k === 3 ? 8 : 0);
     expect(astray).toBe(0);
   }, 60000);
+  // (whom he holds up at which of the two hangs on the fleet; without anybody whose line grows that long this tells nothing)
+  it('has held somebody up for so long that his line had to grow', () => expect(grown).toBeGreaterThan(0));
 });
 
 describe('the gates', () => {

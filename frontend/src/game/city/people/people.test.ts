@@ -70,6 +70,18 @@ describe('the people of a small town', () => {
     expect(same).toBeGreaterThan(40);
   });
 
+  it('are all there when the clock is put back', () => {
+    // (a clock that was fast is put right by the server's first answer; the telling itself goes back and forth by some seconds)
+    for (const back of [5, 9, 20, 80, 200]) {
+      const c = make(), t = TICKS * (START + 100);
+      for (const k of [0, 8, 16]) c.at(t + k, M, M, 'night');
+      const a = by(c.at(t + 16 - TICKS * back, M, M, 'night')), b = by(make().at(t + 16 - TICKS * back, M, M, 'night'));
+      expect(b.size).toBeGreaterThan(20);
+      expect([...a.keys()].sort(), `${back} s`).toEqual([...b.keys()].sort());
+      for (const [id, o] of b) expect(off(o, a.get(id)!), `person ${id}, ${back} s`).toBeLessThan(0.002);
+    }
+  });
+
   it('are told by the worker as they are worked out, after a jump too', () => {
     const teller = new Teller(make(), () => true), mine = make();
     let jumps = 0;

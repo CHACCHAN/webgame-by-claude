@@ -22,17 +22,21 @@ const SHARE = [0.2, 0.5, 0.8, 1];
 const REACH = [0.6, 0.75, 0.9, 1];
 /** ms between two words to the worker; m the eye moves in a frame when it does not drive but jumps; s the loading screen waits */
 const ASK = 250, JUMP = 150, WAIT = 5;
+/** s it waits once more when their files came while it was busy with the houses */
+const AGAIN = 1;
 /** s of the clock that are no frame but a leap; m from the eye (east and south) within which vehicles are minded */
 const LEAP = 2.5, MINDED = 190;
 
 export class People {
   readonly group = new THREE.Group();
   /**
-   * Null until their files are there (and for good when they cannot be had). It is made behind a loading screen only
-   * (`gather`), whose compile builds its shaders: when the files come later than that waits, the streets stay empty until
-   * the next one.
+   * Null until their files are there and their shaders built (and for good when the files cannot be had). Behind a
+   * loading screen (`gather`) it goes into the town as it is, and that screen's compile builds its shaders. When the files
+   * come later than that, somebody is looking: they are built beside the picture first (`compile`), then it goes in.
    */
   view: PeopleView | null = null;
+  /** builds what an object is drawn with while it is not in the scene yet (`Game.compileObject`; none: it goes in as it is) */
+  compile: ((o: THREE.Object3D, stale: () => boolean) => Promise<unknown> | null) | null = null;
   readonly walkers: Walkers;
   /** for a sheet or a probe: these are drawn instead of who is really there (`tools/people-sheet.cjs`) */
   readonly posed: Person[] = [];
@@ -50,6 +54,8 @@ export class People {
   private dressed = { night: 1, rain: 0 };
   private readonly loaded: Promise<unknown>;
   private made: PeopleFiles | null = null;
+  /** a loading screen is up whose compile is still to come */
+  private behind = true;
   /** the way the eye looks */
   private readonly to = { x: 0, z: 1 };
 
@@ -57,7 +63,7 @@ export class People {
     this.group.name = 'town-people';
     const detail = Math.min(3, Math.max(0, quality.detail));
     const closed = new Closed((x, z) => physics.tileAt(x, z), (x, z) => physics.heightAt(x, z));
-    this.walkers = new Walkers({ surface: (x, z, from) => physics.surface(x, z, from) ?? farHeight(x, z), kindAt: (x, z) => physics.kindAt(x, z), closed: closed.at });
+    this.walkers = new Walkers({ surface: (x, z, from) => physics.surface(x, z, from) ?? farHeight(x, z), land: (x, z) => physics.heightAt(x, z), kindAt: (x, z) => physics.kindAt(x, z), closed: closed.at });
     this.walkers.share = SHARE[detail];
     this.loaded = this.load(files, detail).catch((e) => {
       this.stats.error = String(e);
@@ -72,13 +78,28 @@ export class People {
     worker.onerror = (e) => (this.stats.error = e.message || 'worker failed');
     worker.postMessage({ type: 'open', base: new URL(files.base, location.href).href, stamp: files.index.stamp, crossings: [...(this.crossings?.list ?? [])] } satisfies Ask);
     this.made = await loadPeopleFiles(detail < 2);
+    if (!this.behind) await this.late();
   }
-  private open() {
-    if (this.view || !this.made || this.over) return;
-    const detail = Math.min(3, Math.max(0, this.quality.detail)), view = (this.view = new PeopleView(this.made, { shadows: this.quality.shadows, reach: REACH[detail] }));
+  private make() {
+    if (this.view || !this.made || this.over) return null;
+    const detail = Math.min(3, Math.max(0, this.quality.detail)), view = new PeopleView(this.made, { shadows: this.quality.shadows, reach: REACH[detail] });
     this.made = null;
     view.dress(this.dressed);
-    this.group.add(view.group);
+    return view;
+  }
+  private open(view = this.make()) {
+    if (!view) return;
+    view.dress(this.dressed);
+    this.group.add((this.view = view).group);
+  }
+  /** the files are there while somebody looks */
+  private async late() {
+    const view = this.make();
+    if (!view) return;
+    await this.compile?.(view.group, () => this.over)?.catch(() => undefined);
+    // (nothing is freed under its compile)
+    if (this.over) view.dispose();
+    else this.open(view);
   }
 
   private hear(m: Told) {
@@ -107,14 +128,25 @@ export class People {
     this.ask(x, z, now);
   }
 
-  /** the people round a place at a second of the shared clock (the loading screen waits for them, but not for long) */
-  async gather(x: number, z: number, now: () => number) {
-    const until = performance.now() + WAIT * 1000, wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-    if (!this.view) await Promise.race([this.loaded, wait(WAIT * 1000)]);
+  /**
+   * The people round a place at a second of the shared clock (the loading screen waits for them, but not for long);
+   * `hour`: the time of day that is to be shown there (none said: the one that is). `last`: everything else is there, and the
+   * screen's compile comes next: what has come of theirs meanwhile goes in, and nothing more is waited for.
+   */
+  async gather(x: number, z: number, now: () => number, hour?: { night: number; rain: number }, last = false) {
+    const secs = last ? AGAIN : WAIT, until = performance.now() + secs * 1000, wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+    if (hour) this.dress(hour);
+    this.walkers.unseen = true;
+    if (!this.view && !last) await Promise.race([this.loaded, wait(secs * 1000)]);
     this.open();
+    if (last) this.behind = false;
     if (!this.view || this.over) return;
     if (this.heard !== this.serial || !(Math.hypot(this.eye.x - x, this.eye.z - z) < JUMP)) this.jump(x, z, now());
-    while (this.heard !== this.serial && performance.now() < until && !this.over && !this.stats.error) await wait(20);
+    while (this.heard !== this.serial && performance.now() < until && !this.over && !this.stats.error) {
+      await wait(20);
+      // (its sheets may take longer to come than the worker works on without being asked again)
+      if (performance.now() - this.asked > ASK) this.ask(x, z, now());
+    }
     if (this.heard !== this.serial) this.stats.late++;
   }
 
@@ -134,6 +166,8 @@ export class People {
     this.eye.set(eye.x, 0, eye.z);
     this.meet(eye, dt, life);
     if (camera) (this.to.x = -camera.matrixWorld.elements[8]), (this.to.z = -camera.matrixWorld.elements[10]);
+    // (from now on somebody looks: whoever is told of comes in gently)
+    walkers.unseen = false;
     walkers.update(now, dt, eye, camera ? this.to : undefined);
     view.update(this.posed.length ? this.posed : walkers.shown, now, dt, camera);
     this.stats.ms += (performance.now() - t - this.stats.ms) * 0.05;

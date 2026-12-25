@@ -94,6 +94,20 @@ describe('the shadow compile stand-ins', () => {
     proxies.dispose();
   });
 
+  it('a caster that moves its vertices itself is built ahead when it says so', () => {
+    const base = lightMaterial(), root = new THREE.Group(), mesh = new THREE.Mesh(box(), new MeshBasicNodeMaterial());
+    (mesh.material as MeshBasicNodeMaterial).positionNode = positionLocal.mul(2);
+    mesh.castShadow = true;
+    root.add(mesh);
+    const pass: ShadowPass = { material: base, target: new THREE.RenderTarget() };
+    expect(shadowProxies(root, pass, false).root.children.length).toBe(0);
+    mesh.userData.shadowAhead = true;
+    const { root: proxies, dispose } = shadowProxies(root, pass, false), stand = proxies.children[0] as THREE.Mesh;
+    expect(proxies.children.length).toBe(1);
+    expect(stand.geometry).toBe(mesh.geometry);
+    expect(drawn(stand, null)).toEqual(drawn(mesh, base));
+    dispose();
+  });
   it('ask for exactly the shaders a frame draws their casters with', () => {
     const base = lightMaterial();
     const what = new THREE.Group();

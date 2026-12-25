@@ -511,7 +511,11 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   (`PeopleView.ts`): one record a person in shared draws, four levels from one list of tubes (`people.bin`). Outfits come from `looks.ts` by dice in a
   fixed order: add at the end, or everybody changes clothes. A haircut over the ears takes a `…-under` head. Skin marks itself in the scene's alpha for
   the occlusion (`spare` in `ambientOcclusion.ts`). Models: `tools/blender/people/people.py`, then `tools/people-atlas.cjs`. Look:
-  `tools/people-sheet.cjs` (`close` = faces from 1.5 m); from above `tools/city/people-map.ts`.
+  `tools/people-sheet.cjs` (`close` = faces from 1.5 m, `face` from 0.7 m); from above `tools/city/people-map.ts`.
+  After a new pack or a change of `traffic/paths.ts` or `people/ways.ts`: `npx tsx tools/city/crosswalks.ts` (a minute: which crossings have a light,
+  which nobody uses), then `crosswalks.test.ts`. A caster with a `positionNode` of its own that enters the scene during a drive needs
+  `userData.shadowAhead = true`, or its shadow shader is built in a frame somebody sees. After a change of a head build `--only head,face`, of a top
+  `--only top,bag`; skin painted brighter than 1.24 is the white of an eye. Run the town's tests with all five switches on as well.
 - **A smooth thing near street lamps needs `userData.lampGlint`** (`render/lampFieldNode.ts` `LAMP_GLINT`: windows, the
   cars' glass, the traffic's coat, trains): the lamps are points, and a point light's highlight at roughness 0.07 is fifty to eighty times
   as bright as the lamp's own lens is drawn; the bloom makes a white ball of it. It caps each lamp's image in the gloss

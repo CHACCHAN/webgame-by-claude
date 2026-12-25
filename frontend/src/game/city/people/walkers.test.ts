@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { KIND as GROUND } from '../format';
 import { Walkers, type Footing } from './Walkers';
-import { FIELDS, MODE, TICKS, type Tick } from './told';
+import { DECK, FIELDS, MODE, TICKS, type Tick } from './told';
 
 // A pavement 4.5 m wide along z (x 0 … 4.5), a carriageway west of it, the houses' walls east of it, and on it people as
 // close as they go on a Saturday night, in five lanes, two of them the other way.
@@ -53,7 +53,9 @@ function run(all: readonly One[], secs: number, boxes: (t: number) => Box[], fra
   const w = new Walkers(ground), keys: object[] = [], last = new Map<number, [number, number]>(), dt = 1 / HZ;
   const out = { w, nearest: 9, fastest: 0, inWall: 0, aside: new Set<number>(), gone: new Set<number>(), near: new Set<number>(), road: new Set<number>() };
   let fed = START * TICKS - 1;
-  for (let i = 0; i < secs * HZ; i++) {
+  // (they are there when one begins to look)
+  w.unseen = true;
+  for (let i = 0; i < secs * HZ; i++, w.unseen = false) {
     const t = i * dt, now = START + t;
     while (fed < now * TICKS + 6) w.feed(told(all, fed++));
     const list = boxes(t);
@@ -121,6 +123,53 @@ describe('the people on the page', () => {
   });
 });
 
+describe('who is told of', () => {
+  const some = (n: number, x = 2) => Array.from({ length: n }, (_, i): One => ({ id: 4 + i, x, z: 2 * i - n, v: 0, mode: MODE.look }));
+  const told0 = (w: Walkers, all: readonly One[], from = START * TICKS) => {
+    for (let t = from - 1; t < from + 8; t++) w.feed(told(all, t));
+  };
+
+  it('stands under a bridge on the ground, not on the bridge, unless he walks on it', () => {
+    // (a deck 5.2 m up over x 1 … 4; a kerb raises the ground there a little over the land the survey knows)
+    const w = new Walkers({ ...ground, land: () => 0, surface: (x, _z, from) => (x > 1 && x < 4 && from >= 5.2 ? 5.2 : 0.15) }), all = some(6);
+    told0(w, [...all, { id: 99, x: 2.5, z: 0, v: 0, mode: MODE.look + DECK }]);
+    w.update(START, 1 / 60, { x: 0, y: 3, z: 0 });
+    for (const p of w.shown) expect(p.y, `person ${p.id}`).toBeCloseTo(p.id === 99 ? 5.2 : 0.15, 5);
+  });
+
+  it('comes into the picture gently while somebody looks, and is there at once behind a loading screen', () => {
+    const w = new Walkers(ground), eye = { x: 0, y: 3, z: 0 };
+    w.unseen = true;
+    told0(w, some(4));
+    w.unseen = false;
+    w.update(START, 0, eye);
+    expect(w.shown.map((p) => p.there)).toEqual([1, 1, 1, 1]);
+    // (somewhere else at once)
+    w.clear(), told0(w, some(4));
+    let was = 0, most = 0;
+    for (let i = 0; i < 60; i++) {
+      w.update(START + i / 60, 1 / 60, eye);
+      const { there } = w.shown[0];
+      (most = Math.max(most, there - was)), (was = there);
+      for (const p of w.shown) p.drawnAt = i;
+    }
+    expect(most).toBeLessThan(0.05);
+    expect(was).toBe(1);
+  });
+
+  it('is there with all of his party, or none of them, where a machine shows a share', () => {
+    // (parties of three, their numbers four apart)
+    const all = some(1200).filter((p) => p.id % 4 < 3);
+    for (const share of [0.2, 0.5, 0.8]) {
+      const w = new Walkers(ground), parties = new Map<number, number>();
+      (w.share = share), told0(w, all);
+      for (const p of w.shown) parties.set(p.id >> 2, (parties.get(p.id >> 2) ?? 0) + 1);
+      expect([...parties.values()].every((n) => n === 3), `${share}`).toBe(true);
+      expect(Math.abs(w.shown.length / all.length - share)).toBeLessThan(0.08);
+    }
+  });
+});
+
 describe('a vehicle on the pavement', () => {
   for (const [name, v, size, clear] of [['a car at 5 m/s', 5, CAR, 0.9], ['a car at 15 m/s', 15, CAR, 0.8], ['a car at 30 m/s', 30, CAR, 0.6], ['a tank at 8 m/s', 8, TANK, 0.5]] as const) it(`${name}: nobody is touched, and most get clear`, () => {
     const r = run(crowd(), 130 / v + 3, along(v, size));
@@ -185,7 +234,49 @@ describe('a vehicle on the pavement', () => {
   });
 });
 
+describe('a tank that turns on the spot', () => {
+  it('sweeps nobody along: who is in the way of its corners steps back before they come', () => {
+    const all: One[] = Array.from({ length: 90 }, (_, i) => ({ id: 4 * i + 4, x: (2.6 + 0.55 * Math.sqrt(i)) * Math.cos(i * 2.39996), z: 1.5 * (2.6 + 0.55 * Math.sqrt(i)) * Math.sin(i * 2.39996), v: 0, mode: i % 3 ? MODE.phone : MODE.talk }));
+    for (const rate of [0.4, 0.7]) {
+      const w = new Walkers({ surface: () => 0.15, kindAt: () => GROUND.pavement, closed: () => false }), key = {}, last = new Map<number, [number, number]>(), pushed = new Map<number, number>();
+      let fed = START * TICKS - 1, inside = 0;
+      for (let i = 0; i < 60 * 14; i++) {
+        const t = i / 60, dt = i ? 1 / 60 : 0, box: Box = { x: 0, z: 0, heading: Math.max(0, t - 4) * rate, speed: 0, ...TANK };
+        while (fed < (START + t) * TICKS + 8) w.feed(told(all, fed++));
+        w.aside.begin(0, -20), w.aside.add(key, 0, 1, 0, box.heading, 0, TANK.halfLength, TANK.halfWidth, false, dt), w.aside.end();
+        w.update(START + t, dt, { x: 0, y: 3, z: -20 });
+        for (const p of w.shown) {
+          p.drawnAt = i;
+          const l = last.get(p.id);
+          if (p.there < 0.15) {
+            last.delete(p.id);
+            continue;
+          }
+          if (t > 4 && away(box, p.x, p.z) < 0) inside++;
+          // (moved by the hull, with legs that stand still)
+          const e = l && p.own && t > 4 ? Math.hypot(p.x - l[0] - p.vx * dt, p.z - l[1] - p.vz * dt) : 0;
+          if (e > 0.002 && Math.abs(p.speed) < 0.3) pushed.set(p.id, (pushed.get(p.id) ?? 0) + e);
+          last.set(p.id, [p.x, p.z]);
+        }
+      }
+      expect(inside).toBe(0);
+      expect([...pushed.values()].filter((d) => d > 0.05).length, `${rate} rad/s`).toBeLessThan(3);
+    }
+  });
+});
+
 describe('a horn', () => {
+  it('is that of the vehicle it is sounded at: of a train too, whose place is its leading bogie, and not of the car beside it', () => {
+    const w = new Walkers(ground), { aside } = w;
+    aside.begin(0, 0);
+    // (a train's first car, 20 m long: its middle lies 6.9 m behind the bogie; a car in the lane beside it, one 3.5 m before it)
+    aside.add({}, 0, 1, -6.9, 0, 0, 10, 1.4, false, 1 / 60), aside.add({}, 3.3, 1, 0, 0, 0, 2.2, 0.9, true, 1 / 60), aside.add({}, 0, 1, 8.8, 0, 0, 2.2, 0.9, true, 1 / 60);
+    aside.end();
+    w.horn(0, 0);
+    expect(aside.vehicles.map((v) => v.quiet === 0)).toEqual([true, false, false]);
+  });
+
+
   it('turns the heads of who is near, and who stands before the vehicle clears the way', () => {
     const all: One[] = [];
     for (let i = 0; i < 40; i++) all.push({ id: i + 1, x: 0.7 + 0.8 * (i % 5), z: 4 + 1.1 * Math.floor(i / 5), v: 0, mode: MODE.look });

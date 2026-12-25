@@ -162,7 +162,7 @@ self.onmessage = async (e: MessageEvent<Open | At>) => {
     const roads = decodeRoads(await bytes('roads.bin'));
     if (m.ranks) rank(roads, m.nights);
     const { closed, rails, crossings, nights } = m, ways = crossings.length ? cut(roads, crossings) : roads;
-    schedule = new Schedule(weave(ways, { closed, rails, crossings, nights, walkers: m.walkers, stops: m.fleet.heavy?.some((h) => h?.calls) ? stops : undefined }), ways, m.fleet, m.seed, marks, sheet, crossings.length ? new LevelCrossings(crossings) : null);
+    schedule = new Schedule(weave(ways, { closed, rails, crossings, nights, walkers: m.walkers, crosswalks: m.walkers ? (await import('../people/crosswalks.json')).default : undefined, stops: m.fleet.heavy?.some((h) => h?.calls) ? stops : undefined }), ways, m.fleet, m.seed, marks, sheet, crossings.length ? new LevelCrossings(crossings) : null);
     (streets = roads), (shut = strips(roads, m.tracks, m.closed));
     wake();
   } catch (err) {
