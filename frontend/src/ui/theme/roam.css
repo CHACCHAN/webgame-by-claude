@@ -44,6 +44,8 @@
 @media (max-height: 650px) { .roam-load:has(.rl-name, .rl-long) > :is(.rl-facts, .rl-now) { display: none; } }
 .map-credit { margin: 0; font-size: max(9px, 0.66rem); line-height: 1.5; color: rgb(var(--c-steel) / 0.9); }
 .roam-load > .map-credit { position: absolute; right: var(--gutter); bottom: 1rem; }
+/* (hardly wider than high: over the town's name, for the shell's buttons stand where it would lie) */
+@media (max-aspect-ratio: 6/5) and (min-height: 501px) { .roam-load > .map-credit { left: var(--gutter); top: 1rem; bottom: auto; } }
 
 /* ------------------------------------------------------------- the instruments */
 .rm-fade { position: absolute; inset: 0; display: grid; place-content: center; background: rgb(var(--c-black)); opacity: 0; }
