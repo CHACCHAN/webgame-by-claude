@@ -196,7 +196,8 @@ the model has the land lower than a tunnel's roof it is raised to it (`lidded` i
   the open ramp of an underpass the lanes of the street next to it end at the ramp's wall (`streets.ts`). The pit of the
   station's west exit has upright walls (the elevation model draws them as a slope of ten metres): `pit.ts` finds its rim
   once, and surface, land and tiles all ask the same map which side of the wall a place is on (over the tunnels that come out
-  into it there is ground from their mouths on, whatever the model has there).
+  into it there is ground from two metres before their ends on, `MOUTH`, whatever the model has there: the street above
+  runs right over those ends).
 - **Light**: rows of lights along both sides under the ceiling, a lamp of the town's lamp field every 12 m for them. They
   burn by day too (`INDOOR` in `City.ts`), and light nothing over the ceiling (`hall` in `lampFieldNode.ts`: the street
   above lies two metres over them). A hall is as wide as its floor, not as its way (`rowAt`: how far the floor reaches to

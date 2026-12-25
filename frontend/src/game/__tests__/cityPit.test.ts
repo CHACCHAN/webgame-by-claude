@@ -82,6 +82,10 @@ describe("the station's pit (tools/city/pit.ts)", () => {
     const [a, b] = steps([{ left: KIND.road, right: KIND.tarred, closed: false, pts: kerb }, { left: KIND.road, right: KIND.wall, closed: false, pts: rim }], sides as never);
     for (const h of [...a.l, ...a.r, ...b.l]) expect(h).toBeCloseTo(DEEP, 3);
     for (const h of b.r) expect(h).toBeCloseTo(HIGH, 3);
+    // (a kerb on the ground above that ends before the wall: from the square on that has a corner on the floor it has heights of its own)
+    const above = Array.from({ length: 12 }, (_, i) => [x0 - 6 + i * 0.5, 1]).flat(), [c] = steps([{ left: KIND.road, right: KIND.tarred, closed: false, pts: above }], sides as never), from = Math.floor(x0 / 2) * 2;
+    c.told.forEach((t, i) => (expect(t).toBe(c.x[i] + 0.3 >= from ? 1 : 0), t && (expect(c.l[i]).toBeCloseTo(HIGH, 3), expect(c.r[i]).toBeCloseTo(HIGH, 3))));
+    expect(c.told.at(-1)).toBe(1);
     const [dx, dz] = pit.off(x0 + 0.2, 0)!;
     expect(pit.on(x0 + 0.2 + dx, dz)).toBe(0);
     expect(pit.off(0, 0)).toBeNull();
