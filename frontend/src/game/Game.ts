@@ -24,6 +24,7 @@ import { LITTER } from './render/litter';
 import { BLOOM, LENS } from './render/lens';
 import { METER } from './render/meter';
 import { NEAR } from './render/nearLight';
+import { SKY_PHOTO, loadSkyPhoto } from './render/skyPhoto';
 import { TONE } from './render/tone';
 import { occlusionStrength } from './render/ambientOcclusion';
 import { COVER_SETS, loadedSpecies, vegetationFiles } from './render/vegetationPlanting';
@@ -379,6 +380,8 @@ export class Game {
   readonly bloom = BLOOM;
   /** how the scene's light becomes the picture's (`tone.ts`), live for a probe */
   readonly tone = TONE;
+  /** the photographed sky of the dawn (`skyPhoto.ts`), live for a probe */
+  readonly skyPhoto = SKY_PHOTO;
   /** what things take from and give to the light of those beside them (`nearLight.ts`), live for a probe */
   readonly near = NEAR;
   /** the camera's light meter (`meter.ts`), live for a probe */
@@ -693,6 +696,8 @@ export class Game {
     const course = COURSES[courseId];
     const { surfaceDetail = 0, photoTextures, vegetation } = this.quality;
     const track = new Track(course.design);
+    // (waited for before the sky is made)
+    void loadSkyPhoto(courseId, surfaceDetail);
     if (course.style === 'city') {
       const city = openCity(CITY_BASE, surfaceDetail < 2, off);
       return { track, city, terrain: Promise.resolve(null), assets: Promise.all([title, loadSurfaceTextures(course, Math.max(1, surfaceDetail), photoTextures), RELEASED.citytrees && loadStreetTrees(vegetation), RELEASED.citythings && surfaceDetail && loadThings()]), apron: null };
@@ -948,7 +953,8 @@ export class Game {
     else await this.buildCourse(course, ahead);
     await this.yieldFrame(0.75, '夜景を灯しています');
     off?.throwIfAborted();
-    this.env = buildEnvironment(this.terrain, this.lights, this.quality.surfaceDetail ?? 0, this.shading, this.scenery.lamps.filter((l) => l.lakefront));
+    this.env = buildEnvironment(this.terrain, this.lights, this.quality.surfaceDetail ?? 0, this.shading, this.scenery.lamps.filter((l) => l.lakefront), await loadSkyPhoto(courseId, this.quality.surfaceDetail ?? 0));
+    off?.throwIfAborted();
     this.leftEnv = undefined;
     this.shading = null;
     if (this.quality.probe) reflectScenery(this.scenery.group, this.env.group, this.terrain);

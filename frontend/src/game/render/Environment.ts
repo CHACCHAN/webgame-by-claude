@@ -8,7 +8,8 @@ import {
   positionLocal, positionWorld, select, sin, smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { GameRenderer } from './RenderHost';
-import { cloudBank, cloudLayer, cloudMap } from './clouds';
+import { cloudLayer, cloudMap } from './clouds';
+import { showSkyPhoto, type SkyPhoto } from './skyPhoto';
 import type { Float, Vec3 } from './tslNoise';
 import { SKY, aimSky, setSky, skyRadiance, type SkyPreset } from './sky';
 import type { TerrainData } from '../track/terrain';
@@ -266,7 +267,6 @@ const NO_AHEAD = new THREE.Vector3();
 function skyMaterial(detail: number) {
   const mat = new MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false });
   mat.map = cloudMap();
-  if (detail >= 2) Object.assign(mat, { bank: cloudBank() });
   mat.colorNode = Fn(() => vec4(skyRadiance(normalize(positionLocal), detail), 1))();
   // (z = w: on the far plane whatever the dome's size and the camera's far; land beyond the dome's 9 km stays in front)
   mat.vertexNode = Fn(() => {
@@ -302,7 +302,7 @@ export interface EnvironmentRig {
   holdParts(on: boolean): void;
 }
 
-export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail: number, shading: ShadeScene | null, lakefront: FieldLamp[] = []): EnvironmentRig {
+export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail: number, shading: ShadeScene | null, lakefront: FieldLamp[] = [], photo: SkyPhoto | null = null): EnvironmentRig {
   const group = new THREE.Group();
   group.name = 'environment';
 
@@ -393,6 +393,7 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail:
       rig.preset = p;
       SKY.cloudOrigin.value.set(...lf.cloudOrigin);
       setSky(p, tod === 'dawn', lf.cities, lf.cityGlow ?? 1, (x, z) => terrain.heightAt(x, z));
+      showSkyPhoto(tod === 'dawn' ? photo : null, p.keyDir);
       // (the reflection environment is drawn from the dome as it stands from the camera now)
       aimSky(sky.position);
       key.color.set(p.keyColor);

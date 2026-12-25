@@ -85,6 +85,17 @@ and `terrain/desert_ranges.webp` (2048 px, 329 kB: the far ranges' normals and w
 course's own land down; `frontend/tools/edwards-ranges.ts`, three to four minutes, to be run again after a change of that
 land: a vitest compares the stamp); before and after in [the courses' sheet](visuals/courses/look-5.jpg).
 
+### Photographed skies of the dawn (2026-12-25)
+Quality high and ultra lay a photograph of a sky over the courses and the town at dawn (`render/skyPhoto.ts`; night and rain
+are drawn). From Poly Haven (https://polyhaven.com, CC0 1.0, no attribution required), the "pure sky" 8k `.hdr` files, brought into
+`frontend/public/textures/sky/` by `python3 frontend/tools/sky-photo.py` (upper half, 4096 x 1024, the sun in the middle column).
+
+| File | Poly Haven asset | Author | Where |
+|---|---|---|---|
+| `cumulus.webp` (275 kB) | Kloppenheim 06 (Pure Sky) | Greg Zaal | Oboro, Tenrou, the autobahn, Shinjuku |
+| `fleece.webp` (337 kB) | Evening Road 01 (Pure Sky) | Sergej Majboroda | Kirifuri |
+| `cirrus.webp` (175 kB) | Rocky Ridge (Pure Sky) | Greg Zaal | Edwards |
+
 ## Car models (all our own since 2026-11-10; Sketchfab models before)
 Since 2026-11-10 every car is our own Blender model (table below); no third-party car model is left in the game.
 History: the owner first asked to replace the cars with Sketchfab models for a private game played by friends and family. The car

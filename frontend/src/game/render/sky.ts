@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { cloudLayer, sunlitBank } from './clouds';
+import { cloudLayer } from './clouds';
+import { photoLight, photographed } from './skyPhoto';
 import { throughAir } from './atmosphere';
 import { If, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, length, luminance, max, mix, normalize, pow, renderGroup, sin, smoothstep, step, uniform, uniformArray, vec2, vec3 } from 'three/tsl';
 import { fbm, hash3 } from './tslNoise';
@@ -286,10 +287,12 @@ export function skyRadiance(d: N, view: number | 'mirror' | 'sea'): N {
   const horizonAir: N = smoothstep(-0.18, -0.006, h);
   if (view === 'sea') return mix(SKY.ground, mix(col, SKY.ground, SKY.overcast).add(SKY.glow.mul(towns)), horizonAir);
   const above: N = step(0, h);
+  let orb: N = float(0);
   if (detail >= 0) {
     // ---- the disc: its size from `discR`, its edge one pixel wide
     const edge: N = max(fwidth(off), 1e-5);
     const disc: N = smoothstep(SKY.discR.sub(edge.mul(0.5)), SKY.discR.add(edge.mul(0.5)), off).oneMinus().mul(above).toVar();
+    orb = disc;
     If(disc.greaterThan(0), () => {
       // the moon's maria, in the disc's own frame (they keep their place on it whatever its size)
       const q: N = vec2(dot(d.sub(key), SKY.discU), dot(d.sub(key), SKY.discV)).div(SKY.discR);
@@ -327,7 +330,7 @@ export function skyRadiance(d: N, view: number | 'mirror' | 'sea'): N {
     // finite thickness at grazing incidence. The higher, sheared layer catches light at dawn.
     const dir = d.xz.div(max(h, 0).add(0.115));
     const wind = vec2(SKY.time.mul(0.00034), SKY.time.mul(-0.00017));
-    const { density, exposed, top, veil: cirrus, warp, billow } =
+    const { density, exposed, top, veil: cirrus } =
       cloudLayer(dir.mul(0.154).add(wind).add(SKY.cloudOrigin), key.xz, SKY.time);
     const cover = smoothstep(0.462, 0.63, density);
     const closed = SKY.overcast;
@@ -341,20 +344,15 @@ export function skyRadiance(d: N, view: number | 'mirror' | 'sea'): N {
     const behind = mix(1, smoothstep(0.018, 0.17, off).mul(0.59).add(0.41), SKY.isSun);
     const thin = smoothstep(0.475, 0.7, cirrus).mul(0.34);
     if (detail >= 2) {
-      // The medium and low paths never allocate the 3D texture. On the two
-      // upper settings this branch is uniform across a frame.
-      If(SKY.isSun.greaterThan(0), () => {
-        const along = cameraPosition.xz.add(wind.mul(17500));
-        const travel = vec2(dot(along, keyFlat.xz), dot(along, vec2(keyFlat.z.negate(), keyFlat.x))).div(9600);
-        const origin = SKY.cloudOrigin.add(travel);
-        // Used by both the march and the high layer behind it.
-        const sun = lit.mul(vec3(1.18, 0.89, 0.73)).toVar();
-        const bank = sunlitBank(d, keyFlat.xz, key.y, sun, origin, warp, billow, detail);
-        const high = mix(col, SKY.cloudColor.add(sun), thin);
-        const layer = high.mul(bank.through).add(bank.radiance);
-        col.assign(mix(col, layer, low.mul(behind).mul(0.89)));
+      // A photograph of a dawn where there is one (`skyPhoto.ts`). The haze at the horizon stays the drawn sky's, which the far
+      // land fades into; the glare close to the sun and its disc lie over the picture's own.
+      If(photographed.greaterThan(0), () => {
+        const near: N = core.mul(core).div(off.mul(off).add(core.mul(core))).mul(0.9).add(pow(kd, 48).mul(0.15));
+        const photo: N = photoLight(d, key).add(SKY.glare.mul(near));
+        col.assign(mix(col, photo, smoothstep(0.0, 0.12, h).mul(orb.oneMinus())));
       }).Else(() => {
-        col.assign(mix(col, mix(SKY.ground, deck, through), alpha.mul(low)));
+        const high = mix(col, SKY.cloudColor.add(lit), thin.mul(SKY.isSun).mul(low));
+        col.assign(mix(high, mix(SKY.ground, deck, through), alpha.mul(low).mul(behind)));
       });
     } else {
       const high = mix(col, SKY.cloudColor.add(lit), thin.mul(SKY.isSun).mul(low));
