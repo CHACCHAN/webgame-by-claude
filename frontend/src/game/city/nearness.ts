@@ -15,7 +15,7 @@ const STEP = 100 * NEAR_CELL, SIDE = TILE * 100;
 
 /** a street's bounds (dm), made once */
 const boxes = new WeakMap<Street, [number, number, number, number]>();
-const boxOf = (s: Street) => {
+export const boxOf = (s: Street) => {
   let b = boxes.get(s);
   if (!b) {
     b = [Infinity, Infinity, -Infinity, -Infinity];

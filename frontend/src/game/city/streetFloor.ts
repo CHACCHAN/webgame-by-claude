@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import {
   Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, dFdx, dFdy, exp, float, floor, fract, int, mat4, max, min, mix, normalWorldGeometry, positionWorld,
-  renderGroup, select, sin, smoothstep, step, texture, uint, uniformArray, vec2, vec3, vec4,
+  renderGroup, select, sign, sin, smoothstep, step, texture, uint, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
 import { GROUND_BACK } from '../render/beamPattern';
 import { HEIGHT_FLOOR, layerTexture } from '../render/surfaceTextures';
@@ -18,7 +18,7 @@ import { GLYPH, KIND } from './format';
 import { roadGlyphs } from './glyphs';
 import { NEAR_WINDOW } from './NearnessMap';
 import { REACH } from './nearness';
-import { MARK } from './paving';
+import { LANE_ARROW, LANE_RED, MARK } from './paving';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 /** upright faces (`ground.ts`): a kerb's; a wall's beside a street, over water, beside a railway */
@@ -53,7 +53,7 @@ const LAID: Laid[] = [
   { size: [0.6, 0.3], gap: 0.003, of: 'granite', a: [0.86, 0.85, 0.83], b: [0.7, 0.69, 0.69], share: 0.25, spread: 0.12 },
   { size: [0.45, 0.45], gap: 0.003, of: 'pebble', a: [0.98, 0.97, 0.94], b: [0.8, 0.79, 0.78], share: 0.15, spread: 0.12 },
   { size: [60, 60], gap: 0, of: 'closed', a: [0.84, 0.84, 0.85], b: [0.84, 0.84, 0.85], share: 0, spread: 0 },
-  { size: [60, 60], gap: 0, of: 'fresh', a: [1.9, 1.62, 1.45], b: [1.9, 1.62, 1.45], share: 0, spread: 0 },
+  { size: [60, 60], gap: 0, of: 'closed', a: [1.35, 1.12, 0.98], b: [1.35, 1.12, 0.98], share: 0, spread: 0 },
   // forecourts: granite, pale tiles, dark slabs, bricks
   { size: [0.6, 0.3], gap: 0.002, of: 'granite', a: [1.02, 1, 0.97], b: [0.88, 0.87, 0.86], share: 0.2, spread: 0.09 },
   { size: [0.6, 0.6], gap: 0.002, of: 'granite', a: [0.74, 0.73, 0.73], b: [0.66, 0.65, 0.65], share: 0.3, spread: 0.08 },
@@ -130,9 +130,9 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       const w: N = lane.sub(0.76).div(0.27), here: N = float(1).sub(lot).mul(slow.a.mul(0.7).add(0.5)).toVar();
       track.assign(exp(w.mul(w).negate()).mul(here));
       const oil: N = exp(lane.div(0.24).pow(2).negate()).mul(here).mul(smoothstep(0.25, 0.75, mid.g.mul(0.6).add(slow.b.mul(0.4)))).toVar();
-      tintA.mulAssign(track.mul(0.13).sub(oil.mul(0.24)).add(1)), tintB.mulAssign(track.mul(0.13).sub(oil.mul(0.24)).add(1));
+      tintA.mulAssign(track.mul(0.17).sub(oil.mul(0.3)).add(1)), tintB.mulAssign(track.mul(0.17).sub(oil.mul(0.3)).add(1));
       smooth.assign(track.mul(0.12).add(oil.mul(0.08))), bump.assign(float(1.15).sub(track.mul(0.45))), bumpB.assign(bump);
-      split.assign(smoothstep(0.52, 0.9, old.add(mid.a.sub(0.5).mul(0.7)).add(lot.mul(0.1))));
+      split.assign(smoothstep(0.6, 1, old.add(mid.a.sub(0.5).mul(0.7)).add(lot.mul(0.1))));
       // what the wheels do not sweep gathers along the gutter
       const side: N = smoothstep(1.1, 0, kerb).mul(float(1).sub(lot)).toVar();
       dirt.assign(side.mul(0.35).mul(wear.mul(0.7).add(0.5)).add(lot.mul(smoothstep(0.9, 0, wall)).mul(0.5)));
@@ -159,7 +159,10 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       // (a few have sunk, or were taken out and put back: they lean, their joints are wide)
       const loose: N = step(0.965, fate).mul(clear).mul(blocks).toVar();
       joint.assign(max(jx, jy).mul(blocks).mul(loose.mul(0.5).add(0.62)));
-      const tip: N = vec2(cellRnd(cell, 8).sub(0.5), cellRnd(cell, 9).sub(0.5)).mul(mix(float(0.018), float(0.07), loose)).mul(blocks).mul(clear);
+      const tip: N = vec2(cellRnd(cell, 8).sub(0.5), cellRnd(cell, 9).sub(0.5)).mul(mix(float(0.018), float(0.07), loose)).mul(blocks).mul(clear).toVar();
+      // (their edges are worn round: the last millimetres fall towards the joint)
+      const fx: N = fract(x.div(how.x)), fy: N = fract(q.y.div(how.y)), round = (f: N, size: N, foot: N): N => sign(f.sub(0.5)).mul(smoothstep(0.009, 0.002, min(f, float(1).sub(f)).mul(size))).mul(smoothstep(0.012, 0.004, foot));
+      tip.addAssign(vec2(round(fx, how.x, foot.x), round(fy, how.y, foot.y)).mul(0.55).mul(blocks));
       lean.assign(vec2(tip.x.mul(fa.x).sub(tip.y.mul(fa.y)), tip.x.mul(fa.y).add(tip.y.mul(fa.x))));
       split.assign(blocks.mul(step(fate, 0.03)).mul(clear).mul(0.9).add(float(1).sub(blocks).mul(smoothstep(0.55, 0.85, slow.b.mul(0.5).add(mid.a.mul(0.5))))));
       // along the kerb a row of plain blocks laid the other way; dirt at the houses' feet
@@ -168,7 +171,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       joint.assign(max(joint.mul(float(1).sub(course)), lines(abs(edge.sub(0.115)), 0.004, px, 10).mul(known).mul(0.7).mul(select(court, float(0), float(1)))));
       const foul: N = smoothstep(0.55, 0, wall).toVar();
       dirt.assign(foul.mul(wear.mul(0.5).add(0.25)).add(smoothstep(0.5, 0.8, mid.b.mul(0.6).add(slow.a.mul(0.4))).mul(0.16)));
-      moss.assign(foul.mul(smoothstep(0.45, 0.7, mid.g)).mul(0.6)), stains.assign(select(court, float(0.22), float(0.42))), gum.assign(select(court, float(0.35), float(0.8)).mul(smoothstep(0.3, 0.7, slow.a.mul(0.5).add(mid.r.mul(0.5))))), specks.assign(0.5);
+      moss.assign(foul.mul(smoothstep(0.5, 0.75, mid.g)).mul(0.34)), stains.assign(select(court, float(0.22), float(0.42))), gum.assign(select(court, float(0.35), float(0.8)).mul(smoothstep(0.3, 0.7, slow.a.mul(0.5).add(mid.r.mul(0.5))))), specks.assign(0.5);
       leaves.assign(smoothstep(0.7, 0.1, min(wall, abs(edge))).mul(smoothstep(0.45, 0.7, mid.g.mul(0.6).add(slow.g.mul(0.4)))));
       bump.assign(0.8), basin.assign(slow.g.mul(0.45).add(mid.r.mul(0.35)).add(loose.mul(0.1))), back.assign(0.5), rain.assign(0.62);
     }).ElseIf(kind.equal(KIND.green).or(kind.equal(KIND.wood)), () => {
@@ -225,8 +228,8 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       shiftA.assign(vec2(bay.mul(3), bay.mul(7))), shiftB.assign(shiftA);
       joint.assign(max(lines(off(q.x, 3.1), 0.004, foot.x, 3.1), lines(off(q.y, 2.7), 0.004, foot.y, 2.7)).mul(0.7));
       const foul: N = smoothstep(0.9, 0, wall).toVar();
-      split.assign(smoothstep(0.6, 0.85, mid.a.mul(0.5).add(bay.mul(0.5)))), stains.assign(0.55), dirt.assign(foul.mul(wear.mul(0.6).add(0.25)).add(0.05)), moss.assign(foul.mul(smoothstep(0.35, 0.65, mid.g)).mul(0.85));
-      leaves.assign(smoothstep(1.4, 0.1, wall).mul(smoothstep(0.4, 0.65, slow.g))), gum.assign(0.3);
+      split.assign(smoothstep(0.6, 0.85, mid.a.mul(0.5).add(bay.mul(0.5)))), stains.assign(0.55), dirt.assign(foul.mul(wear.mul(0.6).add(0.25)).add(0.05)), moss.assign(foul.mul(smoothstep(0.45, 0.72, mid.g)).mul(0.5));
+      leaves.assign(smoothstep(1.2, 0.1, wall).mul(smoothstep(0.45, 0.7, slow.g)).mul(0.7)), gum.assign(0.3);
       basin.assign(slow.g.mul(0.4).add(mid.b.mul(0.35))), back.assign(0.5), rain.assign(0.58);
     });
 
@@ -251,7 +254,8 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
     });
 
     // ---- what is laid or painted on it. Its own coordinates run across and along it (m); `across`: which way the first runs
-    const paintIt: N = float(0).toVar(), paint: N = vec3(0, 0, 0).toVar(), paintRough: N = float(0.66).toVar();
+    // (`thin`: how much of the paint the wheels have taken; where it goes first the grain under it decides, further down)
+    const paintIt: N = float(0).toVar(), paint: N = vec3(0, 0, 0).toVar(), paintRough: N = float(0.66).toVar(), thin: N = float(0).toVar(), beads: N = float(1).toVar();
     // (one sheet of paper for the covers: where on it, its slope, and how much of the place it is)
     const iron: N = float(0).toVar(), turnOf: N = vec2(1, 0).toVar(), ironAt: N = vec2(0, 0).toVar(), ironBy: N = float(1).toVar();
     If(mark.greaterThan(0.5), () => {
@@ -259,7 +263,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       const det: N = ddx.x.mul(ddy.y).sub(ddx.y.mul(ddy.x)).toVar(), sure: N = select(abs(det).lessThan(1e-9), float(1e-9), det);
       const across: N = vec2(uvx.x.mul(ddy.y).sub(uvy.x.mul(ddx.y)), uvy.x.mul(ddx.x).sub(uvx.x.mul(ddy.x))).div(sure).add(vec2(1e-5, 0)).normalize().toVar();
       turnOf.assign(across);
-      const worn: N = track.mul(0.3).add(slow.a.mul(0.32)).add(age.mul(0.14)).toVar();
+      const worn: N = slow.a.mul(0.34).add(age.mul(0.2)).sub(0.08).add(split.mul(0.08)).toVar();
       const white: N = vec3(0.6, 0.6, 0.585), amber: N = vec3(0.56, 0.31, 0.035);
       /** concrete cast in pieces 60 cm long */
       const piece = (shadeOf: number, salt: number) => {
@@ -271,9 +275,11 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       };
       /** paint laid on it: `c` of the place, `rub`: how much more the wheels take of it */
       const painted = (c: N, colour: N, rub: number) => {
-        const share: N = worn.add(track.mul(rub)).add(split.mul(0.1)).toVar();
-        paintIt.assign(c.mul(smoothstep(share.sub(0.16), share.add(0.16), wear.mul(0.62).add(hap2.b.mul(0.38)))).mul(float(1).sub(hap.r.mul(split).mul(0.8))));
-        paint.assign(colour.mul(float(1).sub(slow.b.mul(0.24)).sub(track.mul(0.2)).sub(hap.b.mul(0.2))));
+        // (rubber lies on it in streaks along the way of the wheels)
+        const streak: N = (texture(macro, vec2(lane.mul(1.3), p.x.add(p.y).mul(0.012))) as N).level(2).r;
+        thin.assign(clamp(worn.add(track.mul(rub)), 0.03, 0.8));
+        paintIt.assign(c.mul(float(1).sub(hap.r.mul(split).mul(0.8))));
+        paint.assign(colour.mul(float(1).sub(slow.b.mul(0.22)).sub(track.mul(streak.mul(0.45).add(0.05))).sub(hap.b.mul(0.2))));
       };
       const rough: N = wear.sub(0.5).mul(0.012);
       const edged = (half: N): N => clamp(half.sub(abs(u).add(rough)).div(pu).add(0.5), 0, 1);
@@ -283,6 +289,12 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
         const id: N = floor(shade.mul(64).add(0.5)), g: N = vec2(fract(id.div(8)).mul(8).add(clamp(u, 0.01, 0.99)), floor(id.div(8)).add(clamp(v, 0.01, 0.99))).div(vec2(8, 4));
         // (speed limits are yellow, the rest is white)
         painted(smoothstep(0.35, 0.65, (texture(glyphs, g) as N).grad(uvx.div(vec2(8, 4)), uvy.div(vec2(8, 4))).r), select(id.greaterThan(GLYPH.limit20 - 0.5).and(id.lessThan(GLYPH.limit60 + 0.5)), amber, white), 0.2);
+      }).ElseIf(mark.equal(MARK.colour), () => {
+        // the red anti-skid layer: resin with fine stones in it; a blue arrowhead, its two edges at 1 : 1.6
+        const d: N = v.add(abs(u).mul(1.6)).toVar(), pd: N = pv.add(pu.mul(1.6)), arrow: N = step((LANE_ARROW + LANE_RED) / 2, shade).toVar();
+        const head: N = clamp(float(0.75).sub(d).div(pd).add(0.5), 0, 1).mul(clamp(d.add(0.15).div(pd).add(0.5), 0, 1)).mul(clamp(float(0.375).sub(abs(u)).div(pu).add(0.5), 0, 1));
+        painted(mix(float(1), head, arrow), mix(vec3(0.235, 0.062, 0.04), vec3(0.035, 0.13, 0.33), arrow), 0.3);
+        paintRough.assign(0.82), beads.assign(0.12), thin.assign(thin.mul(mix(float(0.8), float(1), arrow)));
       }).ElseIf(mark.equal(MARK.kerb), () => {
         // the kerb's top: its edge worn round, grey from tyres, dirt in the joint behind it
         const a: N = abs(u).toVar();
@@ -300,8 +312,8 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
         joint.assign(max(joint, end.mul(0.7)));
         lean.assign(across.mul(select(u.greaterThan(0), float(-1), float(1))).mul(0.06));
         // (the last centimetres are asphalt again)
-        lb.assign(select(age.lessThan(0.6), of('worn'), of('closed'))), lk.assign(smoothstep(0.41, 0.45, a.add(wear.sub(0.5).mul(0.05)))), tintB.assign(vec3(0.92, 0.92, 0.93));
-        joint.assign(max(joint, lines(abs(a.sub(0.43).add(wear.sub(0.5).mul(0.05))), 0.007, pu, 10).mul(0.7)));
+        lb.assign(select(age.lessThan(0.6), of('worn'), of('closed'))), lk.assign(clamp(a.sub(0.428).add(wear.sub(0.5).mul(0.014)).add(mid.r.sub(0.5).mul(0.03)).div(pu.max(0.004)).add(0.5), 0, 1)), tintB.assign(vec3(0.92, 0.92, 0.93));
+        joint.assign(max(joint, lines(abs(a.sub(0.428).add(wear.sub(0.5).mul(0.014)).add(mid.r.sub(0.5).mul(0.03))), 0.005, pu, 10).mul(0.6)));
         dirt.assign(smoothstep(0.24, 0.02, a).mul(wear.mul(0.55).add(0.25)).add(smoothstep(0.35, 0.8, slow.g).mul(0.25)));
         leaves.assign(smoothstep(0.3, 0.08, a).mul(smoothstep(0.35, 0.6, mid.g.mul(0.6).add(slow.a.mul(0.4)))));
         basin.addAssign(smoothstep(0.35, 0.05, a).mul(0.22));
@@ -316,7 +328,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
         const high: N = mix(float(0.45), select(mark.equal(MARK.warn), knob, bars), seen).toVar(), tone: N = cellRnd(cell, 31).toVar();
         piece(1, 7), la.assign(of('paver')), shiftA.assign(vec2(tone.mul(7), tone.mul(3)));
         const old: N = smoothstep(0.3, 0.75, slow.a.mul(0.6).add(tone.mul(0.4))).toVar();
-        tintA.assign(mix(vec3(2.35, 1.6, 0.36), vec3(1.7, 1.38, 0.72), old).mul(tone.mul(0.3).add(0.85)).mul(high.mul(0.32).add(0.76)));
+        tintA.assign(mix(vec3(2.1, 1.5, 0.42), vec3(1.55, 1.3, 0.74), old).mul(tone.mul(0.3).add(0.85)).mul(high.mul(0.32).add(0.76)));
         joint.assign(max(lines(off(u.add(0.15), 0.3), 0.003, pu, 0.3), lines(off(v, 0.3), 0.003, pv, 0.3)).mul(0.8));
         dirt.assign(float(1).sub(high).mul(wear).mul(0.42).add(old.mul(0.1))), stains.assign(0.35), gum.assign(0.5), basin.assign(0), bump.assign(0.6);
       }).ElseIf(mark.equal(MARK.cover), () => {
@@ -334,13 +346,13 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       }).ElseIf(mark.equal(MARK.patch), () => {
         // a cut that has been closed: asphalt of another day, dark while it is new; its edge is where the saw and the roller went
         const id: N = floor(shade.mul(255).add(0.5)).toVar(), broad: N = id.sub(floor(id.div(16)).mul(16)).toVar(), tone: N = floor(id.div(16)).div(15).toVar();
-        const half: N = select(broad.greaterThan(14.5), float(1.65), broad.mul(0.05).add(0.25)), e: N = abs(u).sub(half.sub(0.05)).add(wear.sub(0.5).mul(0.018)).add(mid.r.sub(0.5).mul(0.05)).toVar();
+        const half: N = select(broad.greaterThan(14.5), float(1.65), broad.mul(0.05).add(0.25)), e: N = abs(u).sub(half.sub(0.05)).add(wear.sub(0.5).mul(0.007)).add(mid.r.sub(0.5).mul(0.05)).toVar();
         lb.assign(select(tone.lessThan(0.45), of('fresh'), select(tone.lessThan(0.75), of('worn'), of('closed')))), lk.assign(clamp(e.negate().div(pu).add(0.5), 0, 1));
         shiftB.assign(vec2(tone.mul(3.7), tone.mul(1.9)));
         const by: N = select(tone.lessThan(0.45), tone.mul(1.3).add(1.05), tone.mul(0.62).add(0.42)).toVar();
         tintB.assign(vec3(1, 1, 1.01).mul(by).mul(slow.r.mul(0.2).add(0.9)).mul(track.mul(0.12).add(1)));
         const sealed: N = step(0.6, fract(tone.mul(7.3)));
-        joint.assign(max(joint.mul(float(1).sub(lk)), lines(abs(e), 0.004, pu, 10).mul(0.62).add(lines(abs(e.sub(0.006)), 0.018, pu, 10).mul(sealed).mul(0.75))));
+        joint.assign(max(joint.mul(float(1).sub(lk)), lines(abs(e), 0.004, pu, 10).mul(0.5).add(lines(abs(e.sub(0.006)), 0.012, pu, 10).mul(sealed).mul(0.5))));
         split.mulAssign(float(1).sub(lk.mul(smoothstep(0.9, 0.4, tone)))), basin.mulAssign(0.85);
       }).ElseIf(mark.equal(MARK.tar), () => {
         joint.assign(max(joint, edged(shade.mul(0.5).add(mid.r.sub(0.5).mul(0.01))).mul(0.8)));
@@ -396,10 +408,10 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
     });
 
     // ---- what has happened to it
-    const close: N = smoothstep(0.05, 0.012, px).toVar(), tall: N = clamp(high.sub(HEIGHT_FLOOR).div(1 - HEIGHT_FLOOR), 0, 1).toVar();
+    const close: N = smoothstep(0.028, 0.007, px).toVar(), tall: N = clamp(high.sub(HEIGHT_FLOOR).div(1 - HEIGHT_FLOOR), 0, 1).toVar();
     col.mulAssign(mix(float(1), pores, 0.55)), col.mulAssign(shadow);
     const crack: N = hap.r.mul(split).toVar();
-    col.mulAssign(float(1).sub(crack.mul(0.62))), slope.addAssign(world(hap2.xy.mul(2).sub(1), vec2(Math.cos(1.1), Math.sin(1.1))).mul(max(split, gum).mul(close)).mul(float(1).sub(upright)));
+    col.mulAssign(float(1).sub(crack.mul(0.7))), slope.addAssign(world(hap2.xy.mul(2).sub(1), vec2(Math.cos(1.1), Math.sin(1.1))).mul(max(split, gum).mul(close).mul(0.4)).mul(float(1).sub(upright)));
     col.mulAssign(float(1).sub(hap.b.mul(stains).mul(0.55))), rough.subAssign(hap.b.mul(stains).mul(0.1));
     const spot: N = clamp(hap.g.sub(0.5).mul(2), -1, 1).toVar();
     col.assign(mix(col, vec3(0.05, 0.048, 0.046), clamp(spot.negate(), 0, 1).mul(gum).mul(0.7))), col.assign(mix(col, vec3(0.36, 0.35, 0.33), clamp(spot, 0, 1).mul(specks).mul(0.6)));
@@ -408,7 +420,9 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
     const green: N = smoothstep(0.15, 0.6, moss.mul(1.2).sub(tall.mul(0.45)).add(wear.sub(0.5).mul(0.5))).mul(step(0.01, moss)).toVar();
     col.assign(mix(col, vec3(0.05, 0.057, 0.022).mul(wear.mul(0.7).add(0.65)), green.mul(0.85))), rough.assign(mix(rough, 0.97, green));
     col.assign(mix(col, vec3(0.02, 0.0185, 0.017), joint)), rough.assign(mix(rough, 0.92, joint));
-    paintIt.mulAssign(smoothstep(-0.25, 0.3, paintIt.mul(1.2).sub(tall.mul(0.42)))), col.assign(mix(col, paint.mul(mix(float(1), pores, 0.4)), paintIt)), slope.mulAssign(float(1).sub(paintIt.mul(0.45))), rough.assign(mix(rough, paintRough, paintIt));
+    // (paint wears off the tops of the stones first, and where the road is worn; from afar one sees how much of it is left)
+    const under: N = tall.mul(0.62).add(wear.mul(0.26)).add(hap2.b.mul(0.12)).sub(0.5).mul(1.5).add(0.5), soft: N = mix(float(0.12), float(0.42), smoothstep(0.006, 0.03, px));
+    paintIt.mulAssign(smoothstep(soft.negate(), soft, float(1).sub(thin).sub(under))), col.assign(mix(col, paint.mul(mix(float(1), pores, 0.4)), paintIt)), slope.mulAssign(float(1).sub(paintIt.mul(0.45))), rough.assign(mix(rough, paintRough, paintIt));
     // iron: the covers' own pictures (a plain place of them for bars and rails)
     If(iron.greaterThan(0.002), () => {
       const gx: N = vec2(0, 0).toVar(), gy: N = vec2(0, 0).toVar(), R: N = mix(float(0.19), float(0.31), step(0.5, shade)), is: N = mark.equal(MARK.cover);
@@ -430,6 +444,6 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
     const wet: N = (wetness as N).mul(float(1).sub(dry)).toVar(), puddle: N = smoothstep(0.56, 0.66, basin.add(float(0.5).sub(tall).mul(0.05))).mul(wet).mul(cover).toVar();
     cover.mulAssign(float(1).sub(dry));
     col.mulAssign(mix(float(1), mix(rain, float(0.68), paintIt), wet));
-    return mat4(vec4(col, clamp(rough, 0.04, 1)), vec4(slope, puddle, cover), vec4(back, paintIt, clamp(tall.sub(0.35).mul(1.6), 0, 1).mul(float(1).sub(paintIt)), metal), vec4(dark, 0, 0, 0));
+    return mat4(vec4(col, clamp(rough, 0.04, 1)), vec4(slope, puddle, cover), vec4(back, paintIt.mul(beads), clamp(tall.sub(0.35).mul(1.6), 0, 1).mul(float(1).sub(paintIt)), metal), vec4(dark, 0, 0, 0));
   })().toVar('cityGround') as N;
 }

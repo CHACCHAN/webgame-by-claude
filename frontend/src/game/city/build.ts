@@ -10,6 +10,7 @@ import { addLandmarks, screened } from './landmarks';
 import { lampDepths, lampSights, tileLight, type TileLight } from './light';
 import { KERB, RAISE, groundMesh, overCells, standing, tileOf, triangulate, upAt, type GroundMesh, type GroundOptions, type Mesh2, type Relief } from './ground';
 import { Walls, addBuilding, type HouseOut } from './houses';
+import { laneColours } from './laneColours';
 import { Layer, covers, digs, kerbs, paintRoad, tactile } from './paving';
 import { nearness } from './nearness';
 import { Solids, Wires, hash, small, type Buffers } from './mesh';
@@ -100,6 +101,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const kindAt = (x: number, z: number) => (x < 0 || z < 0 || x >= TILE * 100 || z >= TILE * 100 ? -1 : kinds[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] & 127);
   tactile(layer, tile, kindAt);
   paintRoad(layer, tile);
+  if (near?.roads) laneColours(layer, near.roads, corner[0], corner[1]);
   const floors = storeys(tile, corner, seed), lies = new Floors(floors), fronts = frontsOf(tile.parts), daylight = daylightOf(fronts);
 
   const over = (x: number, z: number) => {

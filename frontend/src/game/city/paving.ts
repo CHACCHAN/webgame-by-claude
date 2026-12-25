@@ -13,9 +13,13 @@ export const MARK = {
   joint: 13,
   /** a track, u across from its middle, v along: sleepers and rails in the ballast (shade ≥ 0.5), or the rails alone with their grooves in a road; + 0.25: the trams' wider gauge (`railway.ts`) */
   track: 14,
+  /** a coloured piece of the carriageway (`laneColours.ts`), only where the ground is laid from photographs */
+  colour: 15,
 } as const;
 /** what a tree's pit shows (its `shade`): bare soil, or an iron grate with a round opening in its middle (`planting.ts`) */
 export const PIT_SOIL = 0.25, PIT_GRATE = 0.75;
+/** what a coloured piece of the carriageway shows (its `shade`) */
+export const LANE_RED = 0.25, LANE_ARROW = 0.75;
 
 const CELL = 400, ACROSS = Math.ceil((TILE * 100) / CELL);
 

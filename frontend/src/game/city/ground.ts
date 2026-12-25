@@ -375,7 +375,7 @@ function laid(m: Mesh2, flat: boolean): Int16Array {
 }
 
 /** the looks of a pavement, two of each kind (`streetFloor.ts` `LAID`; the plain way halves them): 0, 1 square slabs, 2, 3 small blocks, 4, 5 long slabs, 6, 7 asphalt */
-const LAID = [0, 1, 0, 1, 2, 3, 2, 3, 2, 4, 5, 4, 6, 7, 6];
+const LAID = [2, 0, 4, 1, 3, 2, 5, 0, 2, 4, 3, 6, 1, 2, 4, 7];
 /** … and of a forecourt: 0, 1 granite, 2, 3 pale tiles, 4, 5 dark slabs, 6, 7 bricks and small stones */
 const COURT = [0, 2, 6, 1, 3, 4, 7, 0, 2, 1, 6, 5];
 /** `corner`: the tile's corner in the city (m), for what is laid out over tiles */
