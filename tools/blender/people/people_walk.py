@@ -20,9 +20,6 @@ BODY = ['pelvis', 'spine', 'chest', 'thigh_l', 'shin_l', 'foot_l', 'toe_l', 'thi
 ARM = ['upper', 'fore', 'hand', 'hang']
 HEAD = ['neck', 'head']
 
-#: m the head stands higher over the shoulders than it was modelled (the clothes were draped on shoulders a little high)
-RISE = .015
-
 T = np.linspace(0, 1, 21)
 #: per 5 % of a stride from heel contact: the thigh to the vertical (ahead +), the knee's bend, the foot to the ground (toes up +)
 NORM = {
@@ -111,8 +108,8 @@ def place(R, at, bind_R, bind_at):
 # each set), by height over the ground, for the bearings 0, 45, 90, 135 and 180 degrees from straight ahead; the first set
 # is hinged for skirts that end over or at the knee, the second for those that end below it
 HANG = {
-    .48: ((.45, .55, .65, .75, .85), ((.071, .078, .085, .089, .088), (.092, .108, .114, .113, .110), (.160, .148, .162, .170, .166), (.154, .144, .155, .160, .160), (.112, .117, .118, .127, .130))),
-    .21: ((.25, .35, .45, .55, .65, .75, .85), ((.055, .066, .071, .078, .083, .092, .096), (.078, .085, .092, .105, .110, .117, .114), (.148, .160, .166, .168, .170, .174, .169), (.137, .146, .154, .151, .169, .173, .162), (.111, .121, .112, .120, .128, .138, .132))),
+    .48: ((.45, .55, .65, .75, .85), ((.129, .125, .121, .120, .120), (.132, .128, .124, .124, .124), (.155, .156, .158, .160, .166), (.137, .137, .140, .143, .143), (.134, .134, .135, .137, .130))),
+    .21: ((.25, .35, .45, .55, .65, .75, .85), ((.149, .143, .139, .136, .132, .128, .124), (.165, .154, .149, .144, .140, .137, .130), (.195, .190, .186, .183, .183, .180, .174), (.165, .161, .158, .154, .150, .147, .144), (.151, .147, .144, .141, .138, .135, .129))),
 }
 
 
@@ -147,7 +144,7 @@ class Figure:
         out['foot'] = place(foot, ankle, np.eye(3), j['ankle'] * s)
         ball = ankle + np.einsum('...ij,j->...i', foot, (j['ball'] - j['ankle']) * s)
         out['toe'] = place(toe, ball, np.eye(3), j['ball'] * s)
-        out['knee_at'], out['ankle_at'] = knee, ankle
+        out['hip_at'], out['knee_at'], out['ankle_at'] = hip, knee, ankle
         out['bend'] = np.degrees(np.pi - np.arccos(np.clip(np.sum(unit(hip - knee) * unit(ankle - knee), -1), -1, 1)))
         return out
 
@@ -167,6 +164,15 @@ class Figure:
         """
         j, out = self.j, []
         waist = j['spine'][1] - .03
+        # (cloth hangs down from the waist, whichever way the hips tip under it)
+        R0 = P[..., :3]
+        level_, tip = ry(np.arctan2(R0[..., 0, 2], R0[..., 2, 2])), .3
+        X = R0[..., 0] * tip + level_[..., 0] * (1 - tip)
+        Y = unit(R0[..., 1] * tip + level_[..., 1] * (1 - tip))
+        X = unit(X - Y * np.sum(X * Y, -1)[..., None])
+        R0 = np.stack([X, Y, np.cross(X, Y)], -1)
+        band = np.array([0, waist, j['pelvis'][2]])
+        P = np.concatenate([R0, (np.einsum('...ij,j->...i', P[..., :3], band) + P[..., 3] - np.einsum('...ij,j->...i', R0, band))[..., None]], -1)
         heights, hang = HANG[hem]
         for i in range(8):
             a = i * math.pi / 4
@@ -177,7 +183,7 @@ class Figure:
             still = np.array(hang[min(i, 8 - i)])
             need = np.zeros(frames)
             for side, L in ((1, legs[0]), (-1, legs[1])):
-                hip = np.einsum('...ij,j->...i', P[..., :3], j['hip'] * (side, 1, 1)) + P[..., 3]
+                hip = L['hip_at']
                 for s in np.linspace(.3, 1.95, 12):
                     r = np.interp(s, [.3, .65, 1, 1.35, 1.7, 2], [.088, .076, .062, .062, .050, .040])
                     p = hip * (1 - s) + L['knee_at'] * s if s <= 1 else L['knee_at'] * (2 - s) + L['ankle_at'] * (s - 1)
@@ -209,7 +215,7 @@ class Figure:
 
     # ---- walking
 
-    def walk(self, stride, stance=.62, width=.085, drop=None, bob=.021, sway=.018, lean=2.5, turn=4.5, side=4.0, trunk=4.5, stoop=0.0, bent=0.0, knees=1.0, clear=.012):
+    def walk(self, stride, stance=.62, width=.085, drop=None, bob=.021, sway=.018, lean=2.5, turn=4.5, side=4.0, trunk=4.5, stoop=0.0, bent=0.0, knees=1.0, clear=.012, out=6):
         """a stride of `stride` metres in FRAMES frames; the left heel touches down at 0"""
         j, n = self.j, FRAMES
         p = np.arange(n) / n
@@ -232,7 +238,7 @@ class Figure:
             flat = smooth(.055, .085, q % 1) * (1 - smooth(.33, .42, q % 1))
             return np.radians(a * (1 - flat)) * np.where(np.abs(a) > 0, 1, 1)
 
-        ts, toe_out = stance, np.radians(6)
+        ts, toe_out = stance, np.radians(out)
         # (how far ahead of the hip the heel touches down: found below)
         zero = [.2 * stride]
 
@@ -433,8 +439,8 @@ def clips(joints, sex):
         N, H = f.j['neck'], f.j['head']
         back = np.swapaxes(chest, -1, -2)
         half = rx(np.zeros(n))
-        neck = place(back @ ry(np.radians(0) * p) @ rx(np.full(n, np.radians(6 if 'old' in name else 2))), np.broadcast_to(N + (0, .35 * RISE, 0), (n, 3)), np.eye(3), N)
-        at = np.einsum('...ij,j->...i', neck[..., :3], H) + neck[..., 3] + (0, .65 * RISE, 0)
+        neck = place(back @ ry(np.radians(0) * p) @ rx(np.full(n, np.radians(6 if 'old' in name else 2))), np.broadcast_to(N, (n, 3)), np.eye(3), N)
+        at = np.einsum('...ij,j->...i', neck[..., :3], H) + neck[..., 3]
         head = place(back @ rx(np.radians(1.0) * wave(.12, 2) + np.radians(2 if 'old' in name else 0)) @ half, at, np.eye(3), H)
         heads.append((name, np.stack([neck, head])))
         return l, r
@@ -444,6 +450,10 @@ def clips(joints, sex):
         ('stroll', 1.10 * k, .85, dict(bob=.013, sway=.022, lean=1.5, turn=3.5, trunk=3, side=3.2, stance=.645, width=w + .01)),
         ('walk', 1.40 * k, 1.30, dict(bob=.021, sway=.018, lean=2.5, turn=4.5 if m else 5.5, trunk=4.5, side=3.8 if m else 5.2, width=w)),
         ('brisk', 1.62 * k, 1.70, dict(bob=.028, sway=.015, lean=4.5, turn=6, trunk=6, side=4.2 if m else 5.6, stance=.605, width=w - .01)),
+        # (high heels: short steps nearly on one line, the hips turn and tip; a broad man's: his feet apart and turned out, his weight over
+        # each in turn)
+        ('own', 1.22 * k, 1.20, dict(bob=.017, sway=.020, lean=.5, turn=8, trunk=4.5, side=6.6, stance=.625, width=.040, out=3, knees=1.05)) if not m else
+        ('own', 1.36 * k, 1.25, dict(bob=.020, sway=.030, lean=1, turn=4, trunk=6.5, side=3.0, stance=.63, width=w + .045, out=13)),
         ('old', .92 * k, .80, dict(bob=.009, sway=.024, lean=3, turn=2.5, trunk=2, side=2.5, stance=.67, width=w + .03, stoop=9, bent=5, knees=1.15)),
     ):
         add(name, stride, speed, f.walk(stride, **more))
@@ -458,19 +468,20 @@ def clips(joints, sex):
         go = wave(q)
         # (the arm goes against its leg: right back when the heel of its side touches down)
         put = lambda name, **a: arms[side].append((name, f.arm(side, **a)))
-        put('stroll', flex=-3 - 11 * go, out=9, bend=17 - 6 * wave(q + .06), inward=14, roll=10)
-        put('walk', flex=-3 - (16 if m else 18) * go - 1.5 * wave(2 * q, 2), out=8 if m else 9, bend=23 - 10 * wave(q + .06), inward=16, roll=12)
-        put('brisk', flex=-2 - 22 * go - 2 * wave(2 * q, 2), out=8, bend=32 - 14 * wave(q + .06), inward=20, roll=14)
-        put('old', flex=-6 - 7 * go, out=11, bend=26 - 4 * wave(q + .06), inward=16, roll=8)
+        put('stroll', flex=-3 - 11 * go, out=6.5, bend=15 - 6 * wave(q + .06), inward=14, roll=10)
+        put('walk', flex=-3 - (16 if m else 18) * go - 1.5 * wave(2 * q, 2), out=5.5 if m else 6.5, bend=21 - 10 * wave(q + .06), inward=16, roll=12)
+        put('brisk', flex=-2 - 22 * go - 2 * wave(2 * q, 2), out=6, bend=31 - 14 * wave(q + .06), inward=20, roll=14)
+        put('own', **(dict(flex=-2 - 14 * go, out=8, bend=28 - 9 * wave(q + .06), inward=10, roll=22) if not m else dict(flex=-5 - 15 * go, out=11, bend=20 - 8 * wave(q + .06), inward=26, roll=4)))
+        put('old', flex=-6 - 7 * go, out=8.5, bend=26 - 4 * wave(q + .06), inward=16, roll=8)
         put('run', flex=-14 - 34 * go, out=13, bend=84 - 10 * go, inward=26, roll=25)
-        hang = dict(flex=-2 + 1.2 * wave(.2 + q), out=8 + .8 * wave(.4), bend=15 + 1.5 * wave(.1), inward=14, roll=10)
+        hang = dict(flex=-2 + 1.2 * wave(.2 + q), out=5.5 + .8 * wave(.4), bend=13 + 1.5 * wave(.1), inward=14, roll=10)
         for name in ('stand', 'wait', 'talk', 'oldstand'):
             put(name, **(dict(hang, flex=-8, bend=24) if name == 'oldstand' else hang))
         # what an arm does whatever the legs do
         put('phone', flex=17 + .8 * wave(.3, 2), out=8, bend=94 + 1.2 * wave(.1, 2), inward=36, hand=-4, roll=58)
         put('pocket', flex=-15 + 3 * -go, out=19, bend=44 + 2 * wave(.2), inward=40, hand=8, roll=0)
         put('strap', flex=12 + 2 * -go, out=15, bend=138, inward=22, hand=15, roll=30)
-        put('carry', flex=-1 - 5 * go, out=10, bend=7, inward=8, roll=4, swing=3.5 * wave(q + .12))
+        put('carry', flex=-1 - 5 * go, out=8.5, bend=7, inward=8, roll=4, swing=3.5 * wave(q + .12))
         put('umbrella', flex=13 + 1.5 * -go, out=10, bend=98 + 1.5 * wave(.1, 2), inward=16, hand=0, roll=80, swing=-7 + 1.2 * wave(.2, 2))
         put('speak', flex=16 + 9 * wave(.1, 2) + 4 * wave(.3, 3), out=12 + 4 * wave(.5), bend=78 + 16 * wave(.25, 2) + 7 * wave(.6, 3), inward=20 + 10 * wave(.4), hand=-8, roll=34 + 18 * wave(.2, 2))
         put('fold', flex=24, out=10, bend=100, inward=82 if side > 0 else 78, hand=10, roll=60)
@@ -478,8 +489,8 @@ def clips(joints, sex):
     N, H = f.j['neck'], f.j['head']
 
     def hold(name, nod, yaw=0 * p, tip=0 * p):
-        neck = place(rx(np.radians(nod) * .4 * np.ones(n)) @ ry(np.radians(yaw) * .35), np.broadcast_to(N + (0, .35 * RISE, 0), (n, 3)), np.eye(3), N)
-        at = np.einsum('...ij,j->...i', neck[..., :3], H) + neck[..., 3] + (0, .65 * RISE, 0)
+        neck = place(rx(np.radians(nod) * .4 * np.ones(n)) @ ry(np.radians(yaw) * .35), np.broadcast_to(N, (n, 3)), np.eye(3), N)
+        at = np.einsum('...ij,j->...i', neck[..., :3], H) + neck[..., 3]
         heads.append((name, np.stack([neck, place(ry(np.radians(yaw)) @ rx(np.radians(nod) * np.ones(n)) @ rz(np.radians(tip) * np.ones(n)), at, np.eye(3), H)])))
     hold('phone', 27 + 1.2 * wave(.2, 2), 3 * wave(.35))
     hold('look', 2 + 2 * wave(.1, 2), 26 * np.tanh(1.8 * wave(.2)) + 6 * wave(.3, 3))
