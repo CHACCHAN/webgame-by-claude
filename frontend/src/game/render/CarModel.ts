@@ -367,11 +367,14 @@ function withoutTransmission(mat: THREE.Material) {
 /**
  * Our models' tyres are painted as new rubber is, 1.4 % of the light, and what shades them (their arch, their own shape) comes on
  * top: by night the four wheels were holes. A tyre that has been driven on is a dusty grey-brown of 3–4 %; the wheels' and calipers'
- * colours come up by what their baked shade and the picture's own occlusion take away twice.
+ * colours come up by what their baked shade and the picture's own occlusion take away twice (silver ones, which have half of the
+ * light already, by less: they came out as white plastic).
  */
-const IN_USE: Record<string, readonly [number, number, number]> = { tire: [2.7, 2.55, 2.35], rim: [2.3, 2.3, 2.3] };
-function inUse(mat: THREE.Material) {
-  const k = IN_USE[mat.name], { color } = mat as THREE.MeshStandardMaterial;
+const IN_USE: Record<string, readonly [number, number, number]> = { tire: [2.7, 2.55, 2.35], rim: [1.45, 1.45, 1.45], darkRim: [2.2, 2.2, 2.2], bikeTire: [1.6, 1.53, 1.43] };
+const DARK_WHEELS = new Set(['r34', 'su7', 'u9', 'cybertruck']);
+function inUse(mat: THREE.Material, spec: CarSpec) {
+  const name = mat.name === 'rim' && DARK_WHEELS.has(spec.id) ? 'darkRim' : mat.name === 'tire' && spec.bike ? 'bikeTire' : mat.name;
+  const k = IN_USE[name], { color } = mat as THREE.MeshStandardMaterial;
   if (k && color) color.setRGB(color.r * k[0], color.g * k[1], color.b * k[2]);
   return mat;
 }
@@ -450,7 +453,7 @@ export function adoptMaterials(root: THREE.Object3D, spec: CarSpec, bodyColor?: 
         }
         return target;
       }
-      if (!cloned.has(mat)) cloned.set(mat, mat.name === 'lamp_cover' ? lampCover() : inUse(withoutTransmission(mat.clone())));
+      if (!cloned.has(mat)) cloned.set(mat, mat.name === 'lamp_cover' ? lampCover() : inUse(withoutTransmission(mat.clone()), spec));
       return cloned.get(mat)!;
     };
     m.material = Array.isArray(m.material) ? m.material.map(swap) : swap(m.material);

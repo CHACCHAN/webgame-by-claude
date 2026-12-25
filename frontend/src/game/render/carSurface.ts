@@ -99,6 +99,17 @@ export function onCarsGround<T extends THREE.Object3D>(root: T): T {
   return root;
 }
 
+/**
+ * A mesh that stands for another one of the same vehicle, made after `onCarsGround` (the four wheels drawn as one, `wheelDraw.ts`):
+ * it mirrors what that one would. (Left out until 12-26: at quality ultra every car's rims and tyres stood under the open sky while its
+ * paint stood in the street, white as plastic at dawn and blue under the moon.)
+ */
+export function standsFor(mesh: THREE.Mesh, part: THREE.Mesh) {
+  const root = roots.get(part), { envNode } = part.material as { envNode?: unknown };
+  if (root) roots.set(mesh, root);
+  if (envNode) (mesh.material as { envNode?: unknown }).envNode = envNode;
+}
+
 const NO_CAR = new THREE.Vector4(0, 1, 0, 1e4);
 const _n = new THREE.Vector3(), _o = new THREE.Vector3();
 /**

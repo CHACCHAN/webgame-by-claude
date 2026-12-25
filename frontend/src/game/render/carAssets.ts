@@ -10,7 +10,7 @@ import { asset } from '../../files';
 const SAME = new THREE.Matrix4();
 
 /** cars whose lit tail lenses are painted (`tools/blender/cars/lens_glow.py`): the bulb's image in every rib and pillow */
-const GLOWING = new Set<CarId>(['r34', 'hayate', 's15', 'shiden', 'supra']);
+export const GLOWING: ReadonlySet<CarId> = new Set<CarId>(['r34', 'hayate', 's15', 'shiden', 'supra']);
 
 async function lensGlow(id: CarId): Promise<THREE.Texture | null> {
   if (!GLOWING.has(id)) return null;
