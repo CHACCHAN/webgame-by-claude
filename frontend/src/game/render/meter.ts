@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { NodeMaterial, NodeUpdateType, QuadMesh, RendererUtils, TempNode, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu';
-import { Fn, Loop, context, cos, exp, exp2, float, int, ivec2, log2, luminance, mix, screenUV, select, sin, texture, toneMappingExposure, uniform, uv, vec2, vec4 } from 'three/tsl';
+import { Fn, Loop, context, cos, exp, exp2, float, int, ivec2, log2, luminance, mix, screenUV, select, sin, texture, toneMappingExposure, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -15,8 +15,12 @@ export interface Metering {
   most: number;
 }
 
-/** as the shaders have it (`game.meter`, live for a probe; `read()`: [the factor, the mean light in stops] of the frame before) */
-export const METER = { even: uniform(-3), share: uniform(0), bounds: uniform(new THREE.Vector2(0, 0)), read: async (): Promise<number[]> => [1, 0] };
+/**
+ * as the shaders have it (`game.meter`, live for a probe; `read()`: [the factor, the mean light in stops] of the frame before). `shade`: the
+ * white balance where the camera has opened by a stop or more: that is a place in the shade, lit by the blue of the sky, and a camera
+ * takes a good part of that blue away (white paint in a street was as blue as (130, 145, 174)). By night it never opens (`METERING`).
+ */
+export const METER = { even: uniform(-3), share: uniform(0), bounds: uniform(new THREE.Vector2(0, 0)), shade: uniform(new THREE.Vector3(1.09, 0.995, 0.85)), read: async (): Promise<number[]> => [1, 0] };
 
 /** how pictures are exposed from now on (with a time of day: `Environment`) */
 export function setMetering(m: Metering) {
@@ -152,6 +156,11 @@ export class ExposureMeter extends TempNode<'float'> {
       const rate: N = select(aim.lessThan(was), this._lapse.mul(2.2), this._lapse.mul(1.3)).negate().exp().oneMinus();
       return vec4(exp2(mix(was, aim, select(this._lapse.lessThan(0), 1, rate))), mean, 0, 1);
     })();
+  }
+
+  /** `light` under the metered exposure `metered` and its white balance (`METER.shade`) */
+  exposed(light: N, metered: N): N {
+    return light.mul(metered).mul(mix(vec3(1), METER.shade, log2((metered as N).max(1)).min(1)));
   }
 
   /**
