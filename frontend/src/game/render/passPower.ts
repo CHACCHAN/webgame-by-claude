@@ -203,7 +203,7 @@ export class PassPower {
 }
 
 /**
- * The pole from far off: a shaft, the arms and their insulators, 96 triangles. Each part takes the colour the model has
+ * The pole from far off: a shaft, the arms and their insulators, 92 triangles. Each part takes the colour the model has
  * there, one place of its texture.
  */
 function plainPole(model: PropModel) {

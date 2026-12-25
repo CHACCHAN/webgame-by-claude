@@ -17,7 +17,7 @@ import { CarVisual, TAIL_LAMP } from './render/CarVisual';
 import { jetLightSources } from './render/jetGround';
 import { REAR_LIGHT, rearLightSources } from './render/rearGround';
 import { clearing } from './render/instancing';
-import { canopyFace, crownDepth, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
+import { canopyFace, crownDepth, leafBlock, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
 import { WALLS } from './render/weatheredConcrete';
 import { HILLSIDE, HILL_TUNE } from './render/terrainMaterial';
 import { LITTER } from './render/litter';
@@ -362,6 +362,7 @@ export class Game {
   /** leaves cut out by chance where frames are gathered over time (`render/vegetation.ts`), and the weather on the walls (`render/weatheredConcrete.ts`): live, for a pair */
   readonly softLeaves = softLeaves;
   readonly crownDepth = crownDepth;
+  readonly leafBlock = leafBlock;
   readonly walls = WALLS;
   /** the rills and clumps of an open hillside (`render/terrainMaterial.ts`): live, for a pair */
   readonly hillside = HILLSIDE;

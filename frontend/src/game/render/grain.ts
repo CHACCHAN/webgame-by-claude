@@ -11,8 +11,8 @@ const beat: N = (uniform(0) as N).setGroup(renderGroup);
  * of an edge if every pixel took the same ones. Only the pass' anti-aliasing over time makes it smooth: where there is
  * none (SMAA), take a fixed pattern with enough samples instead.
  */
-export const grain = (): N => {
-  const p: N = (screenCoordinate as N).xy.floor();
+export const grain = (cell?: N): N => {
+  const p: N = (cell ? (screenCoordinate as N).xy.div(cell) : (screenCoordinate as N).xy).floor();
   return fract(fract(p.x.mul(0.06711056).add(p.y.mul(0.00583715))).mul(52.9829189).add(beat));
 };
 

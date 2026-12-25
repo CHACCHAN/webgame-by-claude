@@ -7,7 +7,7 @@ import { buildTerrain } from '../track/terrain';
 import { smoothstep } from '../util/math';
 import { buildTurbines } from './TrackScenery';
 import { Forest, type PlantModel } from './vegetation';
-import { canopyCover, cityWeight, COVER_SETS, plantCover, plantTrees, roadViews, rootingPoint, SPECIES, TREE_SETS, turbineClearings, UNDER_SETS, vegetationFiles, vergeGrowth, viewLimiter } from './vegetationPlanting';
+import { canopyCover, cityWeight, COVER_SETS, plantCover, plantTrees, roadViews, rootingPoint, SPECIES, TREE_SETS, turbineClearings, UNDER_EYE, UNDER_SETS, vegetationFiles, vergeGrowth, viewLimiter } from './vegetationPlanting';
 import { soilPocket } from './vegetationPlantingBank';
 
 describe('vegetation planting', () => {
@@ -255,6 +255,22 @@ describe('vegetation planting', () => {
       const coverIds = COVER_SETS[course.style];
       const c = plantCover(track, terrain, 1, [], coverIds, [], { undergrowth: 0, style: course.style, views: limit });
       expect(c.cover.length).toBeGreaterThan(1500);
+      // quality ultra's scrub comes after them all, so that nothing else moves: on slopes, near the road, under the views
+      const crowns = canopyCover(terrain.near);
+      for (const p of plants) if (!p.far) crowns.add(p.x, p.z, 1.6 * p.scale * p.girth);
+      const banks = plantCover(track, terrain, 1, [], coverIds, [], { undergrowth: 0, style: course.style, views: limit, banks: crowns.cover }).cover;
+      expect(banks.slice(0, c.cover.length)).toEqual(c.cover);
+      const scrub = banks.slice(c.cover.length);
+      expect(scrub.length).toBeGreaterThan(2000);
+      expect(scrub.length).toBeLessThan(40000);
+      for (const p of scrub) {
+        expect(['sasa', 'yabu']).toContain(coverIds[p.species]);
+        expect(terrain.roadDistAt(p.x, p.z)).toBeLessThan(150);
+        expect(rootingPoint(terrain.near, p.x, p.z).steep).toBeGreaterThan(0.27);
+        // (what is lower than a driver's eye is in nobody's way)
+        const root = rootingPoint(terrain.near, p.x, p.z).y;
+        expect(p.y + SPECIES[coverIds[p.species]].tall! * p.scale).toBeLessThanOrEqual(Math.max(limit(p.x, p.z) + 0.11, root + UNDER_EYE + 0.01));
+      }
       if (course.id === 'oboro-downhill') {
         const brush = c.cover.filter(p => p.lean && coverIds[p.species] !== 'iwa');
         const roots = new Set<string>();
