@@ -1,0 +1,26 @@
+import { Vector4 } from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { ROWS, renderTable } from './renderTable';
+
+type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+const rows = (n: number, x: number) => Array.from({ length: n }, (_, i) => new Vector4(x, i, 0, 0));
+
+describe('the one buffer of the small tables', () => {
+  it('gives each table its own rows and sees what is written into them', () => {
+    const a = rows(3, 1), b = rows(5, 2), ta = renderTable(a), tb = renderTable(b);
+    const one: N = ta.element(2), two: N = tb.element(0), whole = one.node.array as Vector4[];
+    expect(two.node).toBe(one.node);
+    const first = whole.indexOf(a[0]);
+    expect(whole.slice(first, first + 8)).toEqual([...a, ...b]);
+    b[4].x = 7;
+    expect(whole[first + 7].x).toBe(7);
+  });
+
+  it('never runs over: a table without room has a buffer of its own', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const big: N = renderTable(rows(ROWS, 3)).element(0), small: N = renderTable(rows(1, 4)).element(0);
+    expect(big.node).not.toBe(small.node);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+});

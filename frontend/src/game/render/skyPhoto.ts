@@ -20,9 +20,9 @@ interface SkyPicture {
   gain: readonly [number, number, number];
 }
 export const PICTURES = {
-  cumulus: { file: '/textures/sky/cumulus.webp', sun: 7.9, gain: [0.57, 0.53, 0.61] },
-  fleece: { file: '/textures/sky/fleece.webp', sun: 16.7, gain: [0.53, 0.49, 0.62] },
-  cirrus: { file: '/textures/sky/cirrus.webp', sun: 5.8, gain: [0.43, 0.43, 0.49] },
+  cumulus: { file: '/textures/sky/cumulus.webp', sun: 7.9, gain: [0.64, 0.62, 0.66] },
+  fleece: { file: '/textures/sky/fleece.webp', sun: 16.7, gain: [0.58, 0.56, 0.64] },
+  cirrus: { file: '/textures/sky/cirrus.webp', sun: 5.8, gain: [0.46, 0.455, 0.49] },
 } satisfies Record<string, SkyPicture>;
 type Picture = keyof typeof PICTURES;
 /** which of them stands over a course (the others: `cumulus`) */
