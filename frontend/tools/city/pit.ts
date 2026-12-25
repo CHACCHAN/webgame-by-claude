@@ -17,6 +17,11 @@ const CELL = 0.5, nx = (AREA.x1 - AREA.x0) / CELL, work = process.env.CITY_WORK 
 export const YARD = 1.2;
 /** … and so much ground over a tunnel beside its road, for its walls (m) */
 const LINING = 1;
+/**
+ * … and the wall over a tunnel's mouth stands so far before the place where the map ends the tunnel (m): the street above
+ * runs over that place, and with the wall there the corner of the opening lay in its lane
+ */
+export const MOUTH = 2;
 /** a pier or a nook smaller than this is the model's, not the pit's (m²) */
 const CRUMB = 12;
 /** how far around a place is asked which side of the walls it is on, to draw them straight (cells) */
@@ -43,7 +48,8 @@ export class Pit {
     const place = (n: number) => [AREA.x0 + (i0 + (n % w) + 0.5) * CELL, AREA.z0 + (j0 + Math.floor(n / w) + 0.5) * CELL] as const;
     // 1 = the loop's road and its yard, 2 = a street's above, 0 = the model says
     const sure = new Uint8Array(w * h), below = new Set(edges.filter((e) => e.level < 0).flatMap((e) => [e.a, e.b]));
-    const lay = (e: Edge, half: number, v: number, over: boolean, open: [boolean, boolean]) => {
+    // (`open`: at its end by a mouth it reaches so far, a loop's road from there on)
+    const lay = (e: Edge, half: number, v: number, over: boolean, open: [number, number]) => {
       const at = samples(e.line, 0.4);
       at.forEach((p, q) => {
         // (nothing of it beyond the mouth of the tunnel it comes from)
@@ -52,19 +58,19 @@ export class Pit {
           const i = ci + a, j = cj + b, n = j * w + i;
           if (i < 0 || j < 0 || i >= w || j >= h || (sure[n] && !over)) continue;
           const [x, z] = place(n), dx = x - p.x, dz = z - p.z, along = dx * p.dx + dz * p.dz;
-          if (dx * dx + dz * dz > half * half || (open[0] && q < half / 0.4 && (x - at[0].x) * at[0].dx + (z - at[0].z) * at[0].dz < 0) || (open[1] && at.length - 1 - q < half / 0.4 && (x - at.at(-1)!.x) * at.at(-1)!.dx + (z - at.at(-1)!.z) * at.at(-1)!.dz > 0) || Math.abs(along) > half) continue;
+          if (dx * dx + dz * dz > half * half || (open[0] && q < (half + MOUTH) / 0.4 && (x - at[0].x) * at[0].dx + (z - at[0].z) * at[0].dz < open[0]) || (open[1] && at.length - 1 - q < (half + MOUTH) / 0.4 && (at.at(-1)!.x - x) * at.at(-1)!.dx + (at.at(-1)!.z - z) * at.at(-1)!.dz < open[1]) || Math.abs(along) > half) continue;
           sure[n] = v;
         }
       });
     };
-    const mouths = (e: Edge): [boolean, boolean] => [below.has(e.a), below.has(e.b)];
+    const mouths = (e: Edge): [number, number] => [below.has(e.a) ? MOUTH : 0, below.has(e.b) ? MOUTH : 0];
     for (const e of pit.streets) lay(e, pitStrip(e), 1, true, mouths(e));
     // the ground over the tunnels they come from, from the mouth on: the model, which has a slope there, would leave the first
     // metres of a tunnel without a roof and its portal standing free
     const [x0, z0, x1, z1] = pit.box, mine = new Set(pit.streets.map((e) => e.id)), ends = new Set(pit.streets.flatMap((e) => [e.a, e.b]));
     const within = (e: Edge) => samples(e.line, 4).some((p) => p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1);
-    for (const e of edges) if (e.level < 0 && RANK[e.cls] >= 3 && within(e)) lay(e, pitStrip(e) + LINING, 2, false, [ends.has(e.a), ends.has(e.b)]);
-    for (const e of edges) if (!e.level && e.cls !== 'walk' && !mine.has(e.id) && within(e)) lay(e, (e.fwd + e.back) * 1.75 + 1.5, 2, false, [false, false]);
+    for (const e of edges) if (e.level < 0 && RANK[e.cls] >= 3 && within(e)) lay(e, pitStrip(e) + LINING, 2, false, [ends.has(e.a) ? -MOUTH : 0, ends.has(e.b) ? -MOUTH : 0]);
+    for (const e of edges) if (!e.level && e.cls !== 'walk' && !mine.has(e.id) && within(e)) lay(e, (e.fwd + e.back) * 1.75 + 1.5, 2, false, [0, 0]);
     for (const e of pit.streets) lay(e, pitStrip(e) + YARD, 1, false, mouths(e));
     const low = new Uint8Array(w * h), front: number[] = [];
     for (let n = 0; n < low.length; n++) if (sure[n] === 1) (low[n] = 1), front.push(n);

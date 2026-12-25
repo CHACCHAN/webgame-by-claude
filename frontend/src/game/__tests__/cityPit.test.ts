@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { steps } from '../../../tools/city/cliffs';
 import type { Edge } from '../../../tools/city/network';
-import { Pit } from '../../../tools/city/pit';
+import { MOUTH, Pit } from '../../../tools/city/pit';
 import { KIND } from '../city/format';
 
 /** a pit of 60 × 50 m, 7 m deep, as the survey's five metre grid shows it: its walls a slope of ten metres */
@@ -38,12 +38,13 @@ describe("the station's pit (tools/city/pit.ts)", () => {
       if (inside > 3) expect(on).toBe(1);
       if (inside < -3) expect(on).toBe(0);
     });
-    expect(Math.abs(floor / 4 - 3000)).toBeLessThan(250);
+    // (without the ground over its two mouths)
+    expect(Math.abs(floor / 4 - (3000 - 2 * MOUTH * 9.6))).toBeLessThan(250);
   });
-  it('has the ground above over a tunnel from its mouth on, though the model lies low there', () => {
+  it('has the ground above over a tunnel from a little before its end on, though the model lies low there', () => {
     // (the loop comes out of its tunnel eight metres before the wall)
     const line = [-120, -10, -22, -10], out = [-22, -10, 5, -12, 5, 12], es = edges.map((e) => (e.id === 0 ? { ...e, line } : e.id === 1 ? { ...e, line: out } : e)), p = Pit.find(es, y, { ...m, data })!;
-    for (let x = -40; x < 0; x += 0.5) for (let z = -14; z < -6; z += 0.5) if (Math.abs(x + 22) > 0.6) expect(p.on(x + 0.1, z + 0.1)).toBe(x < -22 ? 0 : 1);
+    for (let x = -40; x < 0; x += 0.5) for (let z = -14; z < -6; z += 0.5) if (Math.abs(x + 22 - MOUTH) > 0.6) expect(p.on(x + 0.1, z + 0.1)).toBe(x < -22 + MOUTH ? 0 : 1);
     expect(p.on(-26, 0)).toBe(1);
   });
   it("keeps a yard beside the loop's road and leaves the street above its strip and what lies behind the tunnel's mouth", () => {
