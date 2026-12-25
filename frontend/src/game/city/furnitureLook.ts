@@ -43,7 +43,9 @@ function drawn({ look, stuff, paint, g, L, Lx, Ly, albedo, rough, metal }: Look)
   const own: N = look.mul(255).toVar(), h: N = own.x.mul(16 / 255).toVar(), t: N = atan(g.x, g.z).div(6.28318).toVar(), whole = (v: N): N => fract(v.add(0.5)).sub(0.5);
   const dx: N = vec2(whole(dFdx(t)), dFdx(h)).toVar(), dy: N = vec2(whole(dFdy(t)), dFdy(h)).toVar(), px: N = max(max(abs(dx.x), abs(dy.x)), max(abs(dx.y), abs(dy.y))).add(1e-5).toVar();
   const level: N = abs(g.y).greaterThan(0.7), east: N = abs(g.x).greaterThan(abs(g.z)), on = (v: N): N => select(level, v.xz, select(east, v.zy, v.xy));
-  const p: N = on(L).toVar(), qx: N = on(Lx).toVar(), qy: N = on(Ly).toVar();
+  const p: N = on(L).toVar(), qx: N = vec2(0, 0).toVar(), qy: N = vec2(0, 0).toVar();
+  // (what goes only into `.grad` must be set by hand before the branches, or the second one reads 0)
+  qx.assign(on(Lx)), qy.assign(on(Ly));
   const m = (size: number, off = 0): N => (texture(macro, p.div(size).add(off)) as N).grad(qx.div(size), qy.div(size));
   If(abs(stuff.sub(STUFF.pole)).lessThan(0.5), () => {
     const seed: N = floor(own.y.add(0.5)).toVar(), which: N = own.z, s: N = seed.mul(0.137);
