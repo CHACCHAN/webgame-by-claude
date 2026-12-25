@@ -67,12 +67,26 @@ export const entered = (spots: Pick<Spots, 'kept' | 'shops'> | undefined, whole 
 export const YARD_LEVEL = 0.4;
 const YARDS = (1 << KIND.lot) | (1 << KIND.tarred) | (1 << KIND.tiled) | (1 << KIND.site) | (1 << KIND.earth) | (1 << KIND.dirt) | (1 << KIND.gravel) | (1 << KIND.ballast) | (1 << KIND.void);
 
-/** writes it into the first `n` points of a tile's ground (`area`: four bytes a point, its kind first; `position` in m) */
-export function tellYards(area: ArrayLike<number> & { [i: number]: number }, position: ArrayLike<number>, n: number, mound: (x: number, z: number) => number, spots?: Pick<Spots, 'kept' | 'shops'>) {
-  const door = entered(spots);
+/** how steep (a metre a metre) a triangle of a yard must lie to be a mound whatever the smooth land says: from here on, and wholly; and how big it is (m²) */
+const FACE = [0.18, 0.28, 0.3] as const;
+
+/** writes it into the first `n` points of a tile's ground (`area`: four bytes a point, its kind first; `position` in m; `index`: its triangles) */
+export function tellYards(area: ArrayLike<number> & { [i: number]: number }, position: ArrayLike<number>, index: ArrayLike<number>, n: number, mound: (x: number, z: number) => number, spots?: Pick<Spots, 'kept' | 'shops'>) {
+  const door = entered(spots), yard = (i: number) => area[4 * i] <= 31 && ((YARDS >> area[4 * i]) & 1) === 1;
+  // (between the points the land's slope is told from, a triangle can stand far steeper than it)
+  const steep = new Float32Array(n), p = position;
+  for (let q = 0; q + 2 < index.length; q += 3) {
+    const a = index[q], b = index[q + 1], c = index[q + 2];
+    if (a >= n || b >= n || c >= n || area[4 * a + 1] || !yard(a) || !yard(b) || !yard(c)) continue;
+    const ux = p[3 * b] - p[3 * a], uy = p[3 * b + 1] - p[3 * a + 1], uz = p[3 * b + 2] - p[3 * a + 2], vx = p[3 * c] - p[3 * a], vy = p[3 * c + 1] - p[3 * a + 1], vz = p[3 * c + 2] - p[3 * a + 2];
+    const wide = Math.abs(uz * vx - ux * vz);
+    if (wide / 2 < FACE[2]) continue;
+    const s = smooth(FACE[0], FACE[1], Math.hypot(uy * vz - uz * vy, ux * vy - uy * vx) / wide);
+    if (s) for (const i of [a, b, c]) steep[i] = Math.max(steep[i], s);
+  }
   for (let i = 0; i < n; i++) {
-    if (area[4 * i] > 31 || !((YARDS >> area[4 * i]) & 1)) continue;
-    const x = position[3 * i], z = position[3 * i + 2];
-    area[4 * i + 2] = Math.round(255 * YARD_LEVEL * (door(x, z) ? 0 : 1 + mound(x, z)));
+    if (!yard(i)) continue;
+    const x = p[3 * i], z = p[3 * i + 2];
+    area[4 * i + 2] = Math.round(255 * YARD_LEVEL * (door(x, z) ? 0 : 1 + Math.max(steep[i], mound(x, z))));
   }
 }

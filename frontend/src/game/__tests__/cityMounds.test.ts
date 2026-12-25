@@ -20,13 +20,20 @@ describe('which yards are mounds', () => {
     const land = (x: number, z: number) => 0.8 * Math.sin(x / 5) * Math.cos(z / 6), s = sheet(land), left = moundsOf(s, K), right = moundsOf(s, K + 1);
     for (let z = 0; z <= TILE; z += 5) expect(left(TILE, z)).toBeCloseTo(right(0, z), 6);
     // (at a sheet's own side both say nothing)
-    for (let z = 0; z <= TILE; z += 5) expect(moundsOf(s, 0)(0, z)).toBeLessThan(0.3);
+    for (let z = 0; z <= TILE; z += 5) expect(moundsOf(s, 0)(0, z)).toBe(0);
+    expect(Math.max(...[2, 6, 10, 14, 18].map((z) => moundsOf(s, 0)(3, z)))).toBeGreaterThan(0.3);
   });
   it('tells the yards alone, and before a door it stays paved', () => {
     const f = new Plane(20, 18, 90, 18, 0, 70), x = f.x(30), spots = { kept: [{ f, u0: 29, u1: 31, o0: 0, o: 1.5 }], shops: [] };
     const kinds = [KIND.road, KIND.lot, KIND.lot, KIND.pavement, KIND.tarred], area = new Uint8Array(kinds.flatMap((k) => [k, 0, 0, 0])), position = [x, 0, 16, x, 0, 16, x + 9, 0, 16, 5, 0, 5, 5, 0, 5];
-    tellYards(area, position, kinds.length, (px) => (px < 10 ? 1 : 0), spots);
+    tellYards(area, position, [], kinds.length, (px) => (px < 10 ? 1 : 0), spots);
     expect(kinds.map((_, i) => area[4 * i + 2])).toEqual([0, 0, Math.round(255 * YARD_LEVEL), 0, Math.round(510 * YARD_LEVEL)]);
     expect(510 * YARD_LEVEL, 'from 0.9 on it would be a bridge').toBeLessThan(0.9 * 255);
+  });
+  it('takes a face that stands steep for one, whatever the smooth land says', () => {
+    // (two triangles 4 m wide: one rises 1.4 m over 4 m, the other lies level)
+    const position = [0, 0, 0, 4, 0, 0, 0, 1.4, 4, 20, 0, 0, 24, 0, 0, 20, 0, 4], area = new Uint8Array(24).map((_, i) => (i % 4 ? 0 : KIND.lot));
+    tellYards(area, position, [0, 2, 1, 3, 5, 4], 6, () => 0);
+    expect([0, 1, 2, 3, 4, 5].map((i) => area[4 * i + 2])).toEqual([204, 204, 204, 102, 102, 102]);
   });
 });
