@@ -1,7 +1,7 @@
 import { reflectBarriers, showBarriers, type BarrierSurvey } from './barrierReflection';
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, TempNode, type NodeBuilder } from 'three/webgpu';
-import { Fn, If, cameraViewMatrix, clearcoat, context, clearcoatNormalView, clearcoatRoughness, dot, exp, float, getDistanceAttenuation, materialOpacity, materialReference, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, select, smoothstep, specularF90, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
+import { Fn, If, cameraViewMatrix, clearcoat, context, clearcoatNormalView, clearcoatRoughness, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, select, smoothstep, specularF90, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
 import { LAND, groundLight, type Preset } from './Environment';
 import { cityFronts, cityGlow, cityOpen } from './cityLight';
 import { LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, type FieldLamp, type LampField } from './lampField';
@@ -12,7 +12,7 @@ import { coatLobe } from './coatLobe';
 import { rainOnCoat } from './rainBeads';
 import { skyRadiance } from './sky';
 import { plainValue } from './ownRefresh';
-import { paintNodes } from './paintFlakes';
+import { flakeShare, paintNodes } from './paintFlakes';
 import { roadFilm } from './roadFilm';
 import { softboxes } from './softbox';
 import { probeDiffuse, probeLevel, probeLight, probeLobe, probeMirror, probeNight, probeReach, probeShare, probing } from './reflectionProbe';
@@ -359,8 +359,7 @@ class SurroundingsNode extends TempNode {
   private probed(P: N, D: N, rough: N, V: N, M: N, paint: boolean): N {
     const light: N = vec3(0).toVar(), far: N = this.reach(P, D).toVar(), lobe = (lit: boolean) => light.assign(probeLobe(P, V, M, rough, far, 8, float(0), null, float(0), lit));
     if (paint) {
-      const metal: N = materialReference('metalness', 'float');
-      If(metal.greaterThan(0.05).and(metal.lessThan(0.9)), () => lobe(true)).Else(() => lobe(false));
+      If(flakeShare.greaterThan(0), () => lobe(true)).Else(() => lobe(false));
       return light;
     }
     If(rough.lessThan(0.62), () => {
