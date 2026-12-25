@@ -14,6 +14,8 @@ export interface RoadAt {
   x: number;
   z: number;
   half: number;
+  /** its height where it does not lie on the land (a bridge's: the marks stood under it) */
+  y: number | null;
 }
 
 const BEAM = 5.5, POST = 0.16;
@@ -146,7 +148,7 @@ export class Gates {
   private shown = '';
   private laidAt = -1;
 
-  constructor(private readonly surface: (x: number, z: number) => number, private readonly road: (x: number, z: number, heading: number) => RoadAt) {
+  constructor(private readonly surface: (x: number, z: number, y: number | null) => number, private readonly road: (x: number, z: number, heading: number) => RoadAt) {
     const c = document.createElement('canvas');
     c.width = c.height = 64;
     const g = c.getContext('2d')!;
@@ -238,12 +240,17 @@ export class Gates {
   }
 
   private stand(p: Portal, line: RouteLine, s: number, at = line.sample(s)) {
-    const w = this.road(at.x, at.z, at.heading), half = w.half + 0.9, cos = Math.cos(at.heading), sin = Math.sin(at.heading), y = (u: number) => this.surface(w.x + cos * u, w.z - sin * u);
-    p.stand(w.x, w.z, at.heading, half, [y(half), y(0), y(-half)]);
+    const w = this.road(at.x, at.z, at.heading), half = w.half + 0.9, cos = Math.cos(at.heading), sin = Math.sin(at.heading), mid = this.surface(w.x, w.z, w.y);
+    // (beside a bridge there is only what lies under it)
+    const y = (u: number) => {
+      const own = this.surface(w.x + cos * u, w.z - sin * u, w.y);
+      return w.y !== null && Math.abs(own - mid) > 1.5 ? mid : own;
+    };
+    p.stand(w.x, w.z, at.heading, half, [y(half), mid, y(-half)]);
   }
   private lay(l: Line, x: number, z: number, heading: number) {
     const w = this.road(x, z, heading);
-    l.lay(w.x, w.z, heading, w.half, this.surface);
+    l.lay(w.x, w.z, heading, w.half, (px, pz) => this.surface(px, pz, w.y));
   }
 
   dispose() {

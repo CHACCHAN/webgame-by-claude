@@ -278,11 +278,32 @@ describe('a sprint', () => {
     expect(await planner.plan(9000, 9000, goal, cars(2))).toBeNull();
   });
 
+  it('leads nobody along a street that the widest of them does not fit into', async () => {
+    const roads = fakeRoads();
+    // side streets of 4.4 m, and on the way south from the avenue 200 m of the main street that are 3 m wide
+    for (const s of roads.streets) if (s.cls === ROAD.street) s.l = s.r = 22;
+    const alley = roads.streets.find((s) => s.line.join() === '8000,8000,8000,10000')!;
+    alley.l = alley.r = 15;
+    const planner = new SprintPlanner(new StreetNet(roads), fakePlaces, inside), goal = planner.goals.find((g) => g.name === '南の社')!;
+    const byTheAlley = async (...ids: CarId[]) => {
+      const line = new RouteLine((await planner.plan(150, 780, goal, ids.map((car_id) => ({ car_id }))))!.route.points);
+      return Array.from({ length: Math.floor(line.length / 10) }, (_, k) => line.sample(k * 10)).some((p) => Math.abs(p.x - 800) < 10 && Math.abs(p.z - 900) < 50);
+    };
+    expect(await byTheAlley('hayate', 'r34')).toBe(true);
+    // (whoever of them it is)
+    expect(await byTheAlley('hayate', 'm1a2')).toBe(false);
+    expect(await byTheAlley('type10', 'hayate')).toBe(false);
+  });
+
   it('has a checkpoint after each corner and on the long straights', () => {
     expect(gatesOf(2000, [300, 900])).toEqual([332, 932, 1466]);
     // two corners close together: one gate; none right before the finish
     expect(gatesOf(900, [300, 380, 850])).toEqual([332]);
     expect(gatesOf(500, [])).toEqual([]);
+    // (a tunnel from 900 to 1300 m has no room for one: behind it; where the next one is near there before it, or none)
+    expect(gatesOf(2000, [300, 900], [[900, 1300]])).toEqual([332, 1330, 1466]);
+    expect(gatesOf(2000, [300, 900], [[900, 1400]])).toEqual([332, 870, 1466]);
+    expect(gatesOf(2000, [700, 900], [[850, 1500]])).toEqual([366, 732, 1530]);
   });
 });
 

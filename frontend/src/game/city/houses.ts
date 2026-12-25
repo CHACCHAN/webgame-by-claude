@@ -8,6 +8,7 @@ import type { Heights } from './ground';
 import { Dice, Floats, Fours, Ints, STUFF, Solids, area2, ears, hash, linear, paint, small, type Buffers, type Paint, type V3 } from './mesh';
 import { buried, dress, homely, machineAt, planHome, vending, type Land, type Side } from './homes';
 import { Plane, frontSigns, hasFront, streetFront } from './shops';
+import type { Spots } from './things/spots';
 
 export class Walls {
   readonly pos = new Floats(1 << 14);
@@ -213,6 +214,8 @@ export interface HouseOut {
   names: Map<string, number[]>;
   /** a great screen hangs on this wall: no other signs there */
   taken?: (f: Plane) => boolean;
+  /** where loose things may stand before it (`things/`) */
+  spots?: Spots;
 }
 
 /**
@@ -269,6 +272,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   if (!over) dress(out, b, l, sides, plan, near);
   const m = machineAt(b, l, planes, shops, plan, near);
   if (m) vending(out, m.f, m.u, m.y, 0.05, new Dice(seed ^ 0x77));
+  if (!over) out.spots?.houses.push({ b, l, planes, shops, plan });
 }
 
 /** a wall against the next house that nobody sees from further off (a high one stands over its neighbour's roof) */

@@ -450,7 +450,7 @@ export class TrafficView {
   private lampMaterial() {
     const mat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide });
     mat.name = 'town-lamps';
-    const k: N = positionGeometry.z, lamp: N = (uniformArray(this.lampAt) as N).element(int(kind.mul(8).add(k).add(0.5)));
+    const k: N = positionGeometry.z, lamp: N = (uniformArray(this.lampAt).setName('townLampAt') as N).element(int(kind.mul(8).add(k).add(0.5)));
     const is = (a: number, b: number): N => step(a - 0.5, k).mul(step(k, b + 0.5));
     const isHead = is(0, 1), isTail = is(2, 3), isBlink = is(4, 7), forward: N = isHead.add(is(4, 5));
     // (0: left, 1: right; both for the hazard lights)

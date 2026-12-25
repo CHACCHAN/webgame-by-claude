@@ -30,6 +30,20 @@ const CASES = [
   { name: 'no navigator.gpu', init: () => Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined }), expect: 'webgl2' },
   { name: 'no adapter', init: () => (navigator.gpu.requestAdapter = async () => null), expect: 'webgl2' },
   {
+    // (older phones, cards with Direct3D 11 only: three.js takes this level, which cannot draw ultra nor the upscaler)
+    name: 'only the compatibility level',
+    settings: { quality: 'ultra' },
+    init: () => {
+      const real = navigator.gpu.requestAdapter.bind(navigator.gpu);
+      navigator.gpu.requestAdapter = async (o) => {
+        const adapter = o?.featureLevel === 'compatibility' ? await real(o) : null;
+        if (adapter) Object.defineProperty(adapter, 'features', { value: new Set([...adapter.features].filter((f) => f !== 'core-features-and-limits')) });
+        return adapter;
+      };
+    },
+    expect: 'webgl2',
+  },
+  {
     name: 'the device is refused',
     init: () => {
       const real = navigator.gpu.requestAdapter.bind(navigator.gpu);

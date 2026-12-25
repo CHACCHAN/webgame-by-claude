@@ -156,7 +156,7 @@ export function App() {
         <div className="wipe-host" ref={wipeHost} />
         <i className="wipe-scan" ref={wipeScan} />
         {shelled && <ShellTop />}
-        {(shelled || screen === 'title') && <ShellNav screen={screen} back={shelled} />}
+        {(shelled || screen === 'title' || screen === 'roamLoad') && <ShellNav screen={screen} back={screen !== 'title'} />}
       </div>
       {/* the grains over the menus: not in a race (the HUD has the frame's time), not when motion is off */}
       {!calm && screen !== 'race' && screen !== 'roam' && screen !== 'replay' && screen !== 'boot' && <Cloud />}
