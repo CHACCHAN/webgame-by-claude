@@ -82,7 +82,7 @@ def relief(t, sex):
         (.0580, .0860, -.0018, .0100, .0160),                                                       # where the temple begins
         (.0340, .0735, .0026 if m else .0006, .0150, .0050), (.0130, .0725, .0022 if m else .0004, .0075, .0050),  # the ridge under the brows
         (.0200, .0045, -.0010 - .0010 * old, .0060, .0100),
-    ]
+    ] + ([] if m else [(.0340, low(-.0100), .0018 * (1 - 1.6 * old) + .0010 * (c - 1.4), .0170, .0170), (.0200, low(-.0360), .0008, .0100, .0080)])   # a woman's cheek runs down full to the chin
     side = [
         (.0290, .0360, (.0024 if m else .0014) * w, .0220, .0085),                                                    # the cheekbone's bow to the ear
         (.0080, low(-.0050), .0028 if m else -.0004, .0170, .0190), (.0040, low(-.0190), .0016 if m else -.0008, .0110, .0080),  # the jaw's muscle, its corner
@@ -97,7 +97,7 @@ def of(name):
     sex = name[0]
     t = dict(MEAN)
     if sex == 'w':
-        t.update(jaw=.94, chin=.80, long=.935, eye=1.20, brow=.62, lips=1.06, bridge=-.0012, wing=.86, cheek=1.55, nose=.95, tip=.92)
+        t.update(jaw=.92, chin=.74, long=.935, eye=1.20, brow=.62, lips=1.06, bridge=-.0012, wing=.86, cheek=1.55, nose=.95, tip=.92)
     for k, v in FACES[name].items():
         t[k] = v * t[k] if k in ('jaw', 'chin', 'brow', 'lips', 'wing', 'cheek', 'eye', 'long', 'nose', 'tip') and sex == 'w' else v
     return t
@@ -191,10 +191,12 @@ class Face:
 
         def column(X, Y, Z):
             d = Z - mid(Y)
-            return (np.sqrt(X * X + d * d) - wide(Y) * rn)
+            # (broader from front to back than across, the more the higher up)
+            x = X / (.88 + .12 * step(q[1] + .02, q[1] - .05, Y))
+            return (np.sqrt(x * x + d * d) - wide(Y) * rn) * .94
         f.add((column, at(-.075, -.17, -.10), at(.075, .050, .05)), .013)
         # (from behind the ear to the breastbone; the throat)
-        both(f, K.limb(spline([at(.0440, .0040, -.036), at(.0380, -.0480, -.006), q + (.011, -.034, .050)]), np.linspace(.0100, .0070, 9)[:, None] * np.ones((9, 3))), .020)
+        both(f, K.limb(spline([at(.0415, .0040, -.036), at(.0345, -.0480, -.006), q + (.011, -.034, .050)]), np.linspace(.0100, .0070, 9)[:, None] * np.ones((9, 3))), .020)
         if m:
             f.add(ball(q + (0, .010, .0545), .0070), .016)
         f.add(egg(at(0, -.0400, .0300), np.array([.0300, .0110, .0300])), .014)
@@ -340,12 +342,17 @@ def fine(name):
     return _kept[name]
 
 
+def slender(sex):
+    """the bare neck: broader from front to back than across (clothes lie on a rounder one: `people_body.neck`)"""
+    return B.neck(sex, np.array([[0, 0, 0], [-.0040, 0, 0], [-.0075, 0, 0], [-.0075, 0, 0]]) * (1 if sex == 'm' else .85))
+
+
 def _shelf(key):
     """where a skull is kept between runs (PEOPLE_KEEP), until what it is made by changes"""
     if not os.environ.get('PEOPLE_KEEP'):
         return None
     here = os.path.dirname(os.path.abspath(__file__))
-    text = ''.join(inspect.getsource(o) for o in (block, Face, skull)) + ''.join(open(os.path.join(here, n)).read() for n in ('people_body.py', 'people_kit.py')) + repr((SECTIONS.tolist(), sorted(of(f'{key[0]}:a').items())))
+    text = ''.join(inspect.getsource(o) for o in (block, Face, skull, slender)) + ''.join(open(os.path.join(here, n)).read() for n in ('people_body.py', 'people_kit.py')) + repr((SECTIONS.tolist(), sorted(of(f'{key[0]}:a').items())))
     return f"{os.environ['PEOPLE_KEEP']}/skull-{key[0]}-{int(key[1])}-{hashlib.sha256(text.encode()).hexdigest()[:12]}.npz"
 
 
@@ -363,9 +370,9 @@ def skull(sex, trunk=True):
         w = K.Field((-.15, n[1] - .13, -.16), (.15, B.JOINTS[sex]['top'][1] + .02, .15), .0022) if trunk else K.Field((-.10, j[1] - .40, -.14), (.10, B.JOINTS[sex]['top'][1] + .02, .14), .0022)
         if trunk:
             B.torso(w, sex)
-            w.add(B.neck(sex), .03)
+            w.add(slender(sex), .026)
         else:
-            w.add(K.rod(n + (0, -.30, .004), j + (0, 0, -.012), .054 if sex == 'm' else .045))
+            w.add(K.rod(n + (0, -.30, .004), j + (0, 0, -.012), .050 if sex == 'm' else .042))
         lo, hi = g.lo + .004, g.lo + (g.n - 2) * g.h
         w.add((lambda x, y, z: g.at((np.stack(np.broadcast_arrays(x, y, z), -1) - j) / f.S), f.world(lo), f.world(hi)), .012)
         v, q = w.mesh()
