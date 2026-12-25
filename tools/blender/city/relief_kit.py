@@ -662,8 +662,9 @@ def pictures(b, parts, home):
                 alpha[s] = cover[s]
     A = np.dstack([srgb(np.clip(col, 0, 1)), alpha])
     k = np.clip(opn[..., 0], 0, 1)
+    # (a gap between the two: what a packed picture gets wrong by a step or two must not turn paint into metal)
     metal = surf[..., 1] > 0.5
-    B = np.dstack([nor[..., 0], nor[..., 1], np.clip(surf[..., 0], 0.04, 1), np.where(metal, 0.5 + 0.5 * k, 0.5 * k)])
+    B = np.dstack([nor[..., 0], nor[..., 1], np.clip(surf[..., 0], 0.04, 1), np.where(metal, 0.54 + 0.46 * k, 0.46 * k)])
     for name, q in (('colour', A), ('surface', B)):
         img = bpy.data.images.new(name + '-out', SIZE, SIZE, alpha=True)
         img.colorspace_settings.name = 'Non-Color'

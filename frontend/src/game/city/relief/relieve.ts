@@ -115,7 +115,7 @@ function edge(out: ReliefOut, f: Plane, s: Style, face: Face, u0: number, u1: nu
     walls.add(f.x(e, o), f.z(e, o), f.x(a, o), f.z(a, o), f.zero + y0, f.zero + y1, f.zero + y1, f.zero, a, f.L, breast(face, s.own, s.colour, cells));
     // its back, its top under a cap that stands over a finger's breadth, the nose the rain drips from
     f.box(solids, a, e, y0 + 0.1, y1, o - 0.13, o - 0.004, s.slab, 4), f.box(solids, a - 0.02, e + 0.02, y1 - 0.012, y1 + 0.028, o - 0.155, o + 0.026, paint(s.kind === 'solid' ? '#a9a8a3' : s.metal, STUFF.metal), 63);
-    f.box(solids, a, e, y0 - 0.02, y0 + 0.004, o - 0.05, o + 0.001, s.slab, 63);
+    f.box(solids, a, e, y0 - 0.02, y0 + 0.035, o - 0.05, o + 0.001, s.slab, 63);
   };
   switch (s.kind) {
     case 'solid': return wall(u0, u1, y - 0.19, y + 1.1);
@@ -270,7 +270,7 @@ export function relieve(out: ReliefOut, b: Building, l: Look, sides: Side[], pla
       // the meters by the corner, a hood over a fan's mouth
       const under = (u: number, row: number) => list.some((q) => q.row === row && q.u0 < u + 0.25 && q.u1 + (old ? 0.45 : 0) > u - 0.25);
       if (d.chance(0.5) && free(f.L - 0.6, f.L - 0.25)) meter(r, f, f.L - 0.43, 1.8, Math.min(H - 0.3, 5.6), age);
-      if (d.chance(0.6)) under(0.52, 0) ? r.on(f, 'vent', 0.32, l.ground - 0.2, 0, { dirt: age }) : (r.on(f, 'hood', 0.52, l.ground - 0.31, 0, { tint: STEEL, dirt: age }), r.stain(f, STAIN.soot, 0.52, l.ground - 0.5, 0.6, 0.9, age * 0.6));
+      if (d.chance(0.6)) under(0.52, 0) ? r.on(f, 'vent', 0.32, l.ground - 0.2, 0, { dirt: age }) : (r.on(f, 'hood', 0.52, l.ground - 0.31, 0, { tint: STEEL, dirt: age, sx: 0.8, sy: 0.8, sz: 0.75 }), r.stain(f, STAIN.soot, 0.52, l.ground - 0.5, 0.6, 0.9, age * 0.6));
       else if (e.chance(0.5)) r.on(f, 'vent', 0.34, l.ground - 0.4, 0, { dirt: age });
       if (e.chance(0.45) && l.storeys > 1 && !list.some((q) => q.row === 1 && q.u1 > f.L - 0.55)) r.on(f, 'vent', f.L - 0.35, l.ground + l.storey - 0.35, 0, { dirt: age });
       if (i === plan.wall) entrance(out, l, f, plan, d, e, floor, age, (u) => under(u, 0));

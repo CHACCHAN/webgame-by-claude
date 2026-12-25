@@ -3,7 +3,7 @@
 //   LEAK=<dir> node tools/city/relief-pictures.cjs <dir> [out dir]                        (default public/models/city)
 //     → relief.bin       as Blender wrote it
 //       relief.webp      colour; alpha = how much of a thing's own colour goes over it, or where something is at all
-//       relief-n.webp    normal x, y, roughness; alpha = metal (upper half) and how open to the sky
+//       relief-n.webp    normal x, y, roughness; alpha = how open to the sky, 0 to 0.46, or for bare metal 0.54 to 1
 //       stains.webp      4 × 2 cells of what rain, rust and soot leave on a wall (`STAIN` in `parts.ts`): colour = what is
 //                        left of the wall's light (linear), alpha = how much of the stain is there. Only with LEAK: the
 //                        unpacked ambientCG sets Leaking001, 003 and 005 (1K-PNG, CC0) in folders of their names.
@@ -69,7 +69,7 @@ async function stains() {
   if (from && fs.existsSync(path.join(from, 'relief.bin'))) fs.copyFileSync(path.join(from, 'relief.bin'), path.join(out, 'relief.bin'));
   if (from && fs.existsSync(path.join(from, 'colour.png'))) {
     await sharp(path.join(from, 'colour.png')).webp({ quality: 88, alphaQuality: 90, exact: true, effort: 6, smartSubsample: true }).toFile(path.join(out, 'relief.webp'));
-    await sharp(path.join(from, 'surface.png')).webp({ quality: 90, alphaQuality: 90, exact: true, effort: 6, smartSubsample: true }).toFile(path.join(out, 'relief-n.webp'));
+    await sharp(path.join(from, 'surface.png')).webp({ quality: 90, alphaQuality: 100, exact: true, effort: 6, smartSubsample: true }).toFile(path.join(out, 'relief-n.webp'));
   }
   for (const f of fs.readdirSync(out)) console.log(f, (fs.statSync(path.join(out, f)).size / 1024).toFixed(0), 'kB');
 })();

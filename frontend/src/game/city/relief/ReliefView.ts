@@ -317,7 +317,7 @@ function solid(at: N, [colour, surface]: THREE.Texture[]) {
   mat.positionNode = at;
   const uv: N = placeV.xy, cut: N = placeV.z, lit: N = kindV.x;
   const c: N = (texture(colour, uv) as N).toVar(), s: N = (texture(surface, uv) as N).toVar(), wet: N = wetness;
-  const metal: N = step(0.5, s.w).toVar(), open: N = saturate(s.w.mul(2).sub(metal)).toVar();
+  const metal: N = step(0.5, s.w).toVar(), open: N = saturate(s.w.sub(metal.mul(0.54)).div(0.46)).toVar();
   // its own colour where the picture says so (a card of bars says there where it is, and is all of its own colour)
   const own: N = c.rgb.mul(mix(vec3(1), toneV.xyz, mix(c.a, placeV.w, cut))).toVar();
   // what years add: darker and browner, most where the rain does not get to
