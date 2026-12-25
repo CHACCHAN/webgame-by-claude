@@ -4,6 +4,8 @@ Packs the finished rooms (host python3 + PIL + numpy; run by interiors.py):
     python3 rooms_pack.py <dir> [--install] [--view name,name]
 rooms.webp          2048 x 2048: rows of 256 px from the top; 0-3 shops, 4-5 offices (512 px wide), 6-7 homes (256 px)
 rooms-1k.webp       the same at half size
+rooms-upper.webp    4096 x 2048: the offices and the homes alone as large as they are rendered (rows of 512 px: offices 1024 px wide, homes
+                    512), for the best quality; only when cells of that size are there (rendered with --samples 28)
 rooms.json          name, kind, size in metres and mean linear colour of every cell, in the order of the cells
 rooms.jpg           every cell in its room's proportions, with its name
 rooms-oblique.jpg   some rooms as the game's shader shows them, from the front and from the side
@@ -24,7 +26,7 @@ REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 SIZE = 2048
 CELL = {'shop': (512, 256), 'office': (512, 256), 'home': (256, 256)}
 ROW = {'shop': 0, 'office': 1024, 'home': 1536}
-PLACE = {'rooms.webp': 'frontend/public/textures/city', 'rooms-1k.webp': 'frontend/public/textures/city',
+PLACE = {'rooms.webp': 'frontend/public/textures/city', 'rooms-upper.webp': 'frontend/public/textures/city', 'rooms-1k.webp': 'frontend/public/textures/city',
          'rooms.json': 'frontend/src/game/city', 'rooms.jpg': 'docs/visuals/city', 'rooms-oblique.jpg': 'docs/visuals/city'}
 OBLIQUE = ('konbini', 'ramen', 'clothes', 'arcade', 'office-dense', 'studio', 'living-sofa', 'tatami')
 GROUND, INK, FAINT = (24, 26, 30), (236, 236, 232), (150, 154, 160)
@@ -190,6 +192,15 @@ def main():
         lines.append(json.dumps({**r, 'mean': [round(float(c), 3) for c in cell.reshape(-1, 3).mean(axis=0)]}))
     for name, px in (('rooms', atlas), ('rooms-1k', half)):
         image(px).save(os.path.join(out, name + '.webp'), quality=90, method=6)
+    fine = [r for r in plan if r['kind'] != 'shop']
+    if not any(r['name'] in missing for r in fine):
+        upper = np.zeros((2048, 4096, 3), 'float32')
+        for k, r in enumerate([r for r in fine if r['kind'] == 'office'] + [r for r in fine if r['kind'] == 'home']):
+            w = 1024 if r['kind'] == 'office' else 512
+            i, top = (k, 0) if w == 1024 else (k - 8, 1024)
+            y, x = top + i // (4096 // w) * 512, i % (4096 // w) * w
+            upper[y:y + 512, x:x + w] = np.clip(resized(np.load(os.path.join(out, 'cells', r['name'] + '.npy')), w, 512), 0, 1)
+        image(upper).save(os.path.join(out, 'rooms-upper.webp'), quality=88, method=6)
     if missing:
         print('no sheets yet, rooms without a render: ' + ' '.join(missing))
         return

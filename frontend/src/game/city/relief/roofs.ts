@@ -23,6 +23,8 @@ export interface Pitch {
   /** what lies on it (`STUFF`): only tiles have a row of rounds at the eaves */
   stuff: number;
   colour: string;
+  /** of a wing that runs into another roof at its end −u: where its eaves begin there and its ridge ends (m from the middle) */
+  inner?: readonly [number, number];
 }
 /** heading at which a part's x runs along (dx, dz) */
 const along = (dx: number, dz: number) => Math.atan2(-dz, dx);
@@ -32,8 +34,8 @@ export function eaves(r: Relief, s: Solids, g: Pitch, l: Look, age: number) {
   const e = new Dice(l.seed * 389 + 3), gutter = e.pick(['#5b4c40', '#dcdad2', '#8c9091', '#3f3a37']), p = (u: number, v: number) => [g.x + g.dx * u - g.dz * v, g.z + g.dz * u + g.dx * v] as const, tint = g.colour, dirt = age * 0.6, tiled = g.stuff === STUFF.roofTile;
   /** an edge of the roof from a to b (outside on the left), as a wall */
   const edge = (a: readonly [number, number], b: readonly [number, number]) => new Plane(a[0], a[1], b[0], b[1], g.y, Math.hypot(b[0] - a[0], b[1] - a[1]));
-  const wet = [edge(p(g.W, g.D), p(-g.W, g.D)), edge(p(-g.W, -g.D), p(g.W, -g.D))];
-  if (g.hip) wet.push(edge(p(g.W, -g.D), p(g.W, g.D)), edge(p(-g.W, g.D), p(-g.W, -g.D)));
+  const [I, R0] = g.inner ?? [g.W, g.R], ends = g.inner ? [1] : [1, -1], wet = [edge(p(g.W, g.D), p(-I, g.D)), edge(p(-I, -g.D), p(g.W, -g.D))];
+  if (g.hip) for (const q of ends) wet.push(edge(p(q * g.W, -q * g.D), p(q * g.W, q * g.D)));
   for (const f of wet) {
     const n = Math.max(1, Math.round(f.L / 1.06)), w = f.L / n, m = Math.max(1, Math.round(f.L)), q = f.L / m;
     if (tiled) for (let k = 0; k < n; k++) r.on(f, 'tiles', (k + 0.5) * w, 0.015, 0.02, { sx: w / 1.06, tint, dirt });
@@ -47,9 +49,9 @@ export function eaves(r: Relief, s: Solids, g: Pitch, l: Look, age: number) {
       r.put(PART.ridge, a[0] + (b[0] - a[0]) * t, ya + (yb - ya) * t - 0.02, a[1] + (b[1] - a[1]) * t, h, { sx: size, sy: tiled ? 1 : 0.45, sz: tiled ? 1 : 0.9, lean: Math.atan2(yb - ya, L), tint, dirt });
     }
   };
-  ridge(p(-g.R, 0), g.ridge, p(g.R, 0), g.ridge);
-  if (g.hip) for (const i of [1, -1]) for (const j of [1, -1]) ridge(p(i * g.W, j * g.D), g.y + 0.02, p(i * g.R, 0), g.ridge);
-  else for (const i of [1, -1]) {
+  ridge(p(-R0, 0), g.ridge, p(g.R, 0), g.ridge);
+  if (g.hip) for (const i of ends) for (const j of [1, -1]) ridge(p(i * g.W, j * g.D), g.y + 0.02, p(i * g.R, 0), g.ridge);
+  else for (const i of ends) {
     // the barge boards, a hand wide, before the roof's cut end, and the tiles' edge over them
     const f = i > 0 ? edge(p(g.W, -g.D), p(g.W, g.D)) : edge(p(-g.W, g.D), p(-g.W, -g.D)), c = paint(e.chance(0.5) ? '#5b4c40' : '#cfcabc', STUFF.paint), rise = g.ridge - g.y;
     for (const [u0, u1, y0, y1] of [[0, f.L / 2, 0, rise], [f.L / 2, f.L, rise, 0]]) {
