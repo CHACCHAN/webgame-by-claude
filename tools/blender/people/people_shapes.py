@@ -1577,9 +1577,14 @@ def mask(name):
         side = step(.45, 1.35, np.abs(th))
         y = y * (1 - .55 * side) + (j[1] + .012 * S) * .55 * side
         return np.stack([0 * y, y, 0 * y + h0[2]], -1), level(th)
-    c = Cover('mask', (96, 64), way, .22).meet(skull(sex, True))
-    base = blur(c.r, 5, 5, False)
-    c.lay(np.maximum(base, c.r) + .0045 + .006 * np.exp(-((c.u[None] - .5) / .10) ** 2) * np.exp(-((c.v[:, None] - .55) / .32) ** 2))
+    # (one mask for young and old, over whichever nose stands out further; it is stretched from the tip of the nose to the
+    # cheeks and the chin, and shows nothing of what lies between)
+    c, aged = (Cover('mask', (96, 64), way, .22).meet(skull(sex, True, q)) for q in (False, True))
+    face = np.maximum(c.r, aged.r)
+    out = face
+    for axis, n in ((0, 9), (1, 4)):
+        out = np.max([np.take(out, np.clip(np.arange(out.shape[axis]) + i, 0, out.shape[axis] - 1), axis) for i in range(-n, n + 1)], 0)
+    c.lay(np.maximum(blur(out, 6, 3, False), face + .0015) + .0030)
     ink = Ink(c.r.shape)
     for q in (.33, .55, .77):
         ink.seam((c.v[:, None] - q) * .09 * np.ones_like(c.r), .0016, .09)
