@@ -320,10 +320,10 @@ function yard(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: (u: n
     const n = Math.max(1, Math.ceil((q - p) / 2));
     for (let k = 0; k < n; k++) {
       const s = p + ((q - p) * k) / n, e = p + ((q - p) * (k + 1)) / n, ys = along ? floor(s, o) : floor(at, s), ye = along ? floor(e, o) : floor(at, e), lo = Math.min(ys, ye) - 0.25, hi = Math.max(ys, ye);
-      const put = (t: Solids, y0: number, y1: number, w: number, c: Paint) => (along ? f.box(t, s, e, y0, y1, o - w / 2, o + w / 2, c) : f.box(t, at - w / 2, at + w / 2, y0, y1, s, e, c));
+      const put = (t: Solids, y0: number, y1: number, w: number, c: Paint, on = 0) => (along ? f.box(t, s - on, e + on, y0, y1, o - w / 2, o + w / 2, c) : f.box(t, at - w / 2, at + w / 2, y0, y1, s - on, e + on, c));
       if (kind >= 0.75) {
         const top = hi + high * d.range(0.93, 1.06);
-        put(solids, lo, top, 0.5, leaf), put(low, lo, top + 0.035, 0.57, outer(leaf));
+        put(solids, lo, top, 0.5, leaf), put(low, lo, top + 0.035, 0.57, outer(leaf), 0.035);
       }
       else {
         put(solids, lo, hi + high, 0.12, wall), put(solids, hi + high, hi + high + 0.05, 0.16, cope);

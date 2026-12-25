@@ -3,7 +3,7 @@ import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { buildNear, type NearTile } from '../city/build';
 import { PER, SHEET, TILE, decodeSheet } from '../city/format';
-import type { Buffers } from '../city/mesh';
+import { STUFF, type Buffers } from '../city/mesh';
 import { MARK } from '../city/paving';
 
 const PACK = `${process.cwd()}/public/city/shinjuku`;
@@ -69,6 +69,13 @@ const shared = (A: Face[], B: Face[], gap: number) => {
 };
 
 describe.skipIf(!existsSync(`${PACK}/index.json`))('two things of the town never show through each other out of one plane', () => {
+  it('the outer leaves at the ends of a hedge and its body', () => {
+    // (their undersides both lie in the ground)
+    const t = tileAt(-2051.2, -839.2), of = (b: Buffers, stuff: number) => faces(b, 'look', (q, o) => q[o + 3] === stuff).filter((f) => f.n[1] > -0.5), body = of(t.solids, STUFF.leaf);
+    expect(body.length).toBeGreaterThan(10);
+    expect(shared(body, of(t.little, STUFF.sprig), 0.005)).toBeLessThan(0.1);
+  });
+
   it('one cut closed in the asphalt and another', () => {
     const t = tileAt(-374.1, -267.8), cuts = faces(t.ground, 'area', (q, o) => q[o + 1] === MARK.patch || q[o + 1] === MARK.tar);
     expect(cuts.length).toBeGreaterThan(100);
