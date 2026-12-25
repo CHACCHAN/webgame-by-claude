@@ -9,7 +9,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { MeshBasicNodeMaterial, MeshLambertNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, If, atan, attribute, cameraViewMatrix, cameraWorldMatrix, cos, exp, exp2, float, floor, fract, lights, max, mix, normalLocal, normalViewGeometry, positionGeometry, positionLocal, positionPrevious,
+  Fn, If, atan, attribute, cameraViewMatrix, cameraWorldMatrix, cos, cross, exp, exp2, float, floor, fract, lights, max, mix, normalLocal, normalViewGeometry, positionGeometry, positionLocal, positionPrevious,
   positionView, positionWorld, renderGroup, screenCoordinate, sin, smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { gathering, grain } from './grain';
@@ -837,6 +837,14 @@ function photoBark(I: InstanceNodes, veg: N, leaf: N) {
   };
 }
 
+/** the upright of a plant: straight up, or for what creeps (`PlantLook.drape`) its ground's normal */
+const laidAlong = (I: InstanceNodes): N => (mix(vec3(0, 1, 0), I.ground, kin.drape) as N).normalize().toVar();
+/** `v` turned the short way that takes the vertical into `up` */
+const turnedTo = (up: N, v: N): N => {
+  const w: N = vec3(up.z, 0, up.x.negate()), c: N = cross(w, v);
+  return v.add(c).add(cross(w, c).div(up.y.add(1)));
+};
+
 /** what the picture's material and the depth-only one share: where a vertex goes and the cutout */
 function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = false, town = false, soft = false) {
   const I = instanceNodes(town);
@@ -859,11 +867,10 @@ function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = fal
         normal.y.subAssign(I.axis.xz.dot(normal.xz));
       }
       if (!tree && !undergrowth && !town) {
-        // (a blanket of creepers lies along its slope: sheared up and down, its normals by the inverse transpose)
-        const rise: N = I.ground.xz.div(I.ground.y).mul(kin.drape).negate().toVar();
-        offset.y.addAssign(offset.xz.dot(rise));
-        normal.xz.subAssign(rise.mul(normal.y));
-        normal.assign(normal.normalize());
+        // (a blanket of creepers lies along its slope: turned over with it. Sheared, its leaves hung as long strokes)
+        const up: N = laidAlong(I);
+        offset.assign(turnedTo(up, offset));
+        normal.assign(turnedTo(up, normal));
       }
       // Lay the roots across their triangle. Let the taller blades grow upright above it.
       if (undergrowth) {
@@ -1064,7 +1071,7 @@ function shadowMaterial(reach: Reach, hull: boolean) {
     const lp: N = I.place(positionLocal).toVar();
     const offset: N = I.turn(lp).toVar();
     if (hull) offset.xz.addAssign(I.axis.xz.mul(lp.y));
-    else offset.y.subAssign(offset.xz.dot(I.ground.xz).div(I.ground.y).mul(kin.drape));
+    else offset.assign(turnedTo(laidAlong(I), offset));
     return mix(I.foot, I.foot.add(offset).add(windPush(lp, veg, I.foot, I.seed, windNow).mul(kin.wind)), size);
   })();
   if (hull) {
@@ -1366,8 +1373,8 @@ function plantBounds(base: THREE.BufferGeometry, sp: ForestSpecies, undergrowth:
   }
   // windPush at maximum rain: gust <= 1.1, nod <= .12, flutter <= .024.
   const wind = sp.look.kind === 'rock' ? 0 : 1.35 * Math.abs(sp.look.wind ?? 1);
-  // (what lies along its slope reaches up and down it: on the steepest ground that is planted, 2.3, at its widest)
-  const along = (sp.look.drape ?? 0) * Math.sqrt(radius2) * 2.3 * 1.8;
+  // (what lies along its slope reaches up and down it, at its widest)
+  const along = (sp.look.drape ?? 0) * Math.sqrt(radius2) * 1.8;
   return { low, high, radius: Math.sqrt(radius2), wind, lift: 0.145 * wind + (undergrowth ? 0.24 : 0) + along, tree: !!sp.model.imp };
 }
 

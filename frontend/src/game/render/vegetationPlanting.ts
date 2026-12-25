@@ -970,7 +970,7 @@ export function plantCover(
           const level = q.steep < 0.28;
           if (level && (ridge || shade > 24)) continue;
           if (lf.waterLevel !== null && q.y < lf.waterLevel + 0.4) continue;
-          const bare = smoothstep(0.3, 0.95, q.steep), grown = stand(x, q.y, z, bare);
+          const bare = smoothstep(0.3, 0.95, q.steep), grown = stand(x, q.y, z, bare, smoothstep(1.05, 1.75, q.steep));
           if (dice > grown * (level ? 0.62 : 0.94 - 0.16 * bare) || grown < 0.34 * bare) continue;
           if (lf.flats?.some((site) => site.distance(x, z, 0.5) <= 0.5)) continue;
           if (townWeight(terrain, x, z) > 0.2 || keepOut.some((k) => (x - k.x) ** 2 + (z - k.z) ** 2 < k.r * k.r)) continue;
@@ -984,7 +984,8 @@ export function plantCover(
           }
           // Creepers close over what is steep, bushes stand up out of them. (Bamboo grass stays at its own size, on gentler
           // ground: drawn half as large again on a cutting its leaves were half a metre long, a slope full of palms.)
-          const kind = own(), creeper = kind < 0.12 + 0.5 * bare, mat = !creeper && kind > 1 - 0.42 * (1 - 0.85 * bare);
+          // (each in stands of its own, ten to twenty metres across: one mixture all over was a lawn)
+          const kind = own(), vines = 0.12 + 0.5 * bare + 0.62 * noise2(x / 15 + 61, z / 15 + q.y / 13 - 7), creeper = kind < vines, mat = !creeper && kind > 1 - 0.42 * (1 - 0.85 * bare);
           if (creeper) {
             put(cover, coverIds, 'kuzu', q, (0.62 + 0.52 * grown) * (0.86 + 0.28 * own()), 0.05, false, 1.05 + 0.25 * bare, own);
             continue;
@@ -1020,9 +1021,10 @@ export function plantCover(
       for (const side of [1, -1]) {
         for (let n = 0; n < (wood ? 9 : 5); n++) {
           const along = s + own(), deep = own() ** 1.4, dice = own(), size = own();
-          const off = edge + (side < 0 ? divided.left + 1.5 : 14) + deep * 30;
+          // (across the other carriageway it begins at the mown strip itself: its bank is looked at straight on)
+          const off = edge + (side < 0 ? divided.left - 3.5 : 14) + deep * 30;
           const g = spot(along, side * off, true);
-          if (!g || g.steep > 1.4 || (!wood && g.steep < 0.24)) continue;
+          if (!g || g.steep > 1.4 || (g.steep < 0.24 && (!wood || (side < 0 && off < edge + divided.left + 1.5)))) continue;
           const patch = noise2(g.x / 9.7 - 31, g.z / 9.7 + 14) + 0.5 * noise2(g.x / 27 + 3, g.z / 27);
           const grown = smoothstep(-0.5 + 0.3 * deep, 0.05 + 0.25 * deep, patch);
           if (dice > grown * (wood ? 0.95 : 0.8)) continue;
@@ -1038,12 +1040,13 @@ export function plantCover(
 
 /**
  * How closed the scrub of a bank is at a place, 0 … 1 (`bare`: how steep it is there). On a steep face it holds on in stands with
- * earth between them, not one by one all over: a slope dotted with single bushes is a slope somebody has planted.
+ * earth between them, not one by one all over: a slope dotted with single bushes is a slope somebody has planted. Where it is
+ * `sheer`, rock, they keep to its ledges and seams.
  */
-function stand(x: number, y: number, z: number, bare: number) {
+function stand(x: number, y: number, z: number, bare: number, sheer = 0) {
   const patch = noise2(x / 11.3 + 21, z / 11.3 - 40) + 0.55 * noise2(x / 31 - 9, z / 31 + y / 23);
   const pocket = patch + 0.3 * (soilPocket(x, y, z) - 0.75) + 0.34 * bare * noise2(x / 4.3 - 17, z / 4.3 + y / 5.1);
-  return smoothstep(-0.42 - 0.02 * bare, 0.5 - 0.66 * bare, pocket);
+  return smoothstep(-0.42 - 0.02 * bare + 0.42 * sheer, 0.5 - 0.66 * bare + 0.42 * sheer, pocket);
 }
 
 /**
