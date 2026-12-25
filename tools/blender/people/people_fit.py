@@ -47,9 +47,13 @@ FACE = [.16 + .84 * (e + 56) / 146 for e in (-56, -48, -41, -35, -30, -26, -22, 
 #: how far along the hair's rings the opening of the face ends
 SPLIT = .615
 
+#: a pair of glasses' line: 34 corners (ear, hinge and twelve round a glass, the unseen way over to the nose, the bridge, and back), and which of a half are left from ten metres on
+WIRE, WIRED = even(34), (0, 1, 3, 5, 7, 9, 11, 13, 14, 15, 16)
+
 SLOTS = ['head', 'hair', 'top', 'hand_l', 'hand_r', 'bottom', 'skirt', 'shoes', 'bag', 'face', 'thing']
 TUBES = {
     'head': Tube('head', [even(4, 0, .16) + FACE[1:], even(3, 0, .16) + FACE[2::2], [0, .16, .35, .55, .8, 1], [0, .2, .5, .8, 1]], [32, 16, 8, 6], power=.58),
+    'ear': Tube('head', [[0, .22, .42, .68, 1], [0, .36, 1], [0, 1], [0, 1]], [9, 6, 3, 3], mirrored=True),
     # (the opening of the face closes at `SPLIT`: a ring right over that and one just under it, else its top is a notch)
     'hair': Tube('hair', [[-.05, 0, .08, .16, .24, .32, .40, .47, .53, SPLIT - .025, SPLIT + .010, .67, .72, .78, .84, .89, .95, 1], [-.05, 0, .16, .32, .47, SPLIT - .025, SPLIT + .010, .74, .87, 1], [0, .32, SPLIT - .025, SPLIT + .04, 1], [0, .45, SPLIT + .04, 1]], [26, 14, 8, 6], sheet=True),
     'tail': Tube('hair', [even(9), even(5), even(3), [0, 1]], [8, 6, 4, 3]),
@@ -65,7 +69,7 @@ TUBES = {
     'case': Tube('bag', [even(9), even(6), even(4), [0, .5, 1]], [16, 12, 6, 4]),
     'strap': Tube('bag', [even(25), even(13), even(5), [0, 1]], [4, 4, 3, 3]),
     'mask': Tube('face', [even(6), even(3), [0, 1], [0, 1]], [14, 8, 4, 3], sheet=True),
-    'wire': Tube('face', [even(19), even(10), [0, 1], [0, 1]], [4, 3, 3, 3]),
+    'wire': Tube('face', [WIRE, [WIRE[k] for k in (*WIRED, *(33 - k for k in WIRED[::-1]))], [0, 1], [0, 1]], [4, 3, 3, 3]),
     'thing': Tube('thing', [even(5), even(3), [0, 1], [0, 1]], [8, 4, 4, 4]),
 }
 

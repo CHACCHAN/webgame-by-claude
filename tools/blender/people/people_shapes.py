@@ -807,6 +807,9 @@ def hand(name):
             ink.ao *= 1 - .10 * step(.45, .60, t)
         nail = step(.90, .93, t) * (np.abs(c.u[None] - .5) < .18)
         ink.bright += .10 * nail
+        # (a little redder over the knuckles and at the tips)
+        for at_, how in ((.40, .34), (.66, .24), (.95, .26)) if part == 'palm' else ((.55, .24), (.95, .26)):
+            ink.c = np.maximum(ink.c, how * np.exp(-((t - at_) / .055) ** 2) * np.ones(c.r.shape))
         tubes[part] = Skin(c, ink.marks(), closed=(False, True), tight=.22, weigh=arm_weights(sex))
     return dict(slot='hand', name=name, tubes=tubes)
 
@@ -892,18 +895,18 @@ def skull(sex, features=True, old=False, trunk=True, _kept={}):
         else:
             f.add(K.rod(n + (0, -.30, .004), j['head'] + (0, 0, -.012), .054 if sex == 'm' else .045))
         g = K.Field(j['head'] + (-.10, -.09, -.13), j['head'] + (.10, .20, .14), .0019)
-        B.head(g, sex, features=features, old=old)
+        B.head(g, sex, features=features, old=old, ears=False)
         f.add((lambda x, y, z: np.where(True, g.at(np.stack(np.broadcast_arrays(x, y, z), -1)), 0), g.lo + .004, g.lo + (g.n - 2) * g.h), .012)
         v, q = f.mesh()
         _kept[key] = (K.smooth(v, q, 1), q)
     return _kept[key]
 
 
-#: where hair grows, as half the opening of the face (rad) by the height over the head's middle (m of arc): the forehead is
-#: 19 cm over the chin's point at its middle, runs level to over the eyes, falls to the temples and to a sideburn
-HAIRLINE = [(-.120, 2.60), (-.078, 2.25), (-.040, 1.98), (-.026, 1.92), (-.020, 1.50), (.000, 1.37), (.018, 1.17), (.034, 1.04), (.050, .99), (.064, .92), (.074, .78), (.081, .56), (.086, .30), (.088, .0)]
+#: where hair grows, as half the opening of the face (rad) by the height over the head's middle (m of arc): 4 cm over the
+#: brows at its middle, level to over the eyes; it falls to the temples and to a sideburn
+HAIRLINE = [(-.120, 2.60), (-.078, 2.25), (-.040, 1.98), (-.026, 1.92), (-.020, 1.50), (.000, 1.35), (.016, 1.13), (.029, 1.01), (.039, .97), (.049, .90), (.057, .77), (.064, .56), (.069, .30), (.071, .0)]
 #: … and where a short cut stands off the skin: over the ear and behind it
-OVER_EAR = [(-.082, 2.42), (-.045, 2.12), (.010, 1.99), (.024, 1.88), (.032, 1.47), (.042, 1.14), (.054, 1.00), (.066, .92), (.075, .78), (.082, .56), (.087, .30), (.089, .0)]
+OVER_EAR = [(-.082, 2.42), (-.045, 2.12), (.010, 2.02), (.026, 1.93), (.034, 1.47), (.040, 1.12), (.047, .98), (.054, .90), (.061, .77), (.067, .56), (.071, .30), (.073, .0)]
 
 
 def arc(P, sex):
@@ -925,8 +928,57 @@ def within_hair(th, g, opening):
     return np.where((dv < .9) & (du < .9), dv * du / np.maximum(np.hypot(dv, du), 1e-6), np.minimum(dv, du))
 
 
+def ear(sex, old):
+    """
+    the left ear, a leaf over its own plane: from its root in the head over the rolled rim, the trough, the inner ridge down
+    into the bowl. A man's is 63 × 33 mm; it leans back, and its hind edge stands off the head
+    """
+    j, k = B.JOINTS[sex]['head'], (1.0 if sex == 'm' else .915) * (1.04 if old else 1)
+    S = np.array([1, 1, 1]) if sex == 'm' else np.array([.945, .930, .942])
+    mid = j + S * (.0800, .0400, -.0125)
+    t = K.rot('y', .46) @ K.rot('x', -.17)
+    # (its plane's axes: out of the head, up, back; turned with its hind edge outwards)
+    out, up, back = (t @ np.array(e, float) for e in ((1, 0, 0), (0, 1, 0), (0, 0, -1)))
+
+    def way(v, u):
+        a = np.asarray(u, float) * 2 * np.pi
+        v, a = np.broadcast_arrays(np.asarray(v, float), a)
+        c, s_ = np.cos(a), np.sin(a)
+        # (its outline: broad above, narrow at the lobe, flat before; c: back, s: up)
+        wide = np.where(c > 0, .0185 - .0050 * np.clip(-s_, 0, 1), .0130 - .0025 * np.clip(-s_, 0, 1))
+        high = np.where(s_ > 0, .0315, .0315)
+        q = np.interp(v, [0, .22, .42, .68, 1], [.86, 1.0, .86, .52, 0])
+        x, y = wide * c * q, high * s_ * q
+        hind = np.clip(.5 + .5 * c + .35 * np.clip(s_, 0, 1), 0, 1)
+        lobe = np.clip((-s_ - .72) / .28, 0, 1)
+        # (what stands over the plane: the rim, rolled; the trough; the ridge; the bowl, open to the front; the lobe is flat)
+        rim = np.exp(-((q - .90) / .085) ** 2) * (.0030 + .0038 * hind) * (1 - .55 * lobe)
+        trough = -np.exp(-((q - .74) / .09) ** 2) * .0022 * hind * (1 - lobe)
+        ridge = np.exp(-((q - .56) / .11) ** 2) * .0040 * hind * (1 - lobe)
+        d = np.sqrt(((x + .0015) / .0085) ** 2 + ((y + .0015) / .0125) ** 2)
+        bowl = -.0092 * np.clip(1.25 - d, 0, 1) ** .8
+        # (the little flap before it)
+        flap = .0042 * np.exp(-(((x + .0105) / .0036) ** 2 + ((y + .0035) / .0060) ** 2))
+        h = np.where(v < .22, np.interp(v, [0, .10, .22], [-.0165, -.0060, .0010]), rim + trough + ridge + bowl + flap + .0010 * lobe)
+        O = mid + k * (back * x[..., None] + up * y[..., None] + out * h[..., None])
+        return O, out + .45 * (back * c[..., None] + up * s_[..., None]) * np.clip(q * 1.4 - .4, 0, 1)[..., None]
+    c = Cover('ear', (64, 48), way).lay(lambda v, u: 0 * v * u)
+    ink = Ink(c.r.shape)
+    a, v = c.u[None] * 2 * np.pi, c.v[:, None]
+    q = np.interp(v, [0, .22, .42, .68, 1], [.86, 1.0, .86, .52, 0])
+    hind = np.clip(.5 + .5 * np.cos(a) + .35 * np.clip(np.sin(a), 0, 1), 0, 1)
+    ink.ao *= 1 - .42 * np.exp(-((q - .74) / .07) ** 2) * hind * (v > .3)
+    ink.ao *= 1 - .55 * np.clip(1 - q / .50, 0, 1) ** .7
+    ink.ao *= 1 - .45 * step(.16, .02, v)
+    # (thin and full of blood: redder than the face)
+    ink.c = .34 * np.exp(-((q - .92) / .12) ** 2) + .16
+    return Skin(c, ink.marks(), closed=(False, True), tight=.16, weigh=head_weights(sex), hollow=.6)
+
+
 def head(name):
+    """`…-under`: the same without ears, for whom the hair covers them"""
     sex, kind = name.split(':')
+    kind, _, under = kind.partition('-')
     j, m = B.JOINTS[sex], sex == 'm'
     old = kind == 'old'
     c = Cover('head', (256, 256), head_way(sex), .30).meet(skull(sex, True, old))
@@ -936,66 +988,81 @@ def head(name):
     x, y, z = np.abs(p[..., 0]), p[..., 1], p[..., 2]
     face = (z > .02) & (c.v[:, None] > .2)
     F = lambda d: np.where(face, d, 9)
-    # brows: nearly level, a little higher over the eye's outer half
-    by = (.0762 if m else .0770) + .0024 * step(.012, .038, x) - .0044 * step(.040, .055, x)
-    thick = (.0036 if m else .0023) * (1 - .55 * step(.032, .054, x)) * (.80 + .20 * step(.010, .020, x))
-    brow = within(F(np.maximum(np.abs(y - by) - thick, np.abs(x - .032) - .0205)), .0022)
-    ink.b = np.maximum(ink.b, brow * ((.80 if m else .66) if not old else .5))
+    spot = lambda d, w: np.exp(-(d / w) ** 2)
+    # brows: nearly level, a little higher over the eye's outer half (they and the lashes are what a face is read by from a few metres)
+    by = (.0758 if m else .0768) + .0024 * step(.012, .038, x) - .0044 * step(.040, .055, x)
+    thick = (.0044 if m else .0031) * (1 - .50 * step(.032, .054, x)) * (.80 + .20 * step(.010, .020, x))
+    brow = within(F(np.maximum(np.abs(y - by) - thick, np.abs(x - .032) - .0215)), .0020)
+    ink.b = np.maximum(ink.b, brow * ((.97 if m else .88) if not old else .62))
     ink.h += .0008 * brow
     # eyes: lids a slit open, the white, the iris, the lash's line over it
     ex, ey = x - .0318, y - .0566 - .10 * (x - .0318) * .5
     # (seen from a few metres an eye is a dark stroke in a hollow: that much must be left of it when the picture gets small)
-    open_ = .0042 if not old else .0034
+    open_ = .0043 if not old else .0035
     arch = lambda w: np.sqrt(np.maximum(1 - (ex / w) ** 2, 0))
     lid = np.maximum(np.abs(ey) - open_ * arch(.0138), np.abs(ex) - .0138)
     eye = within(F(lid), .0012)
-    ink.bright += (1.45 - ink.bright) * eye
-    iris = within(F(np.hypot(ex, ey - .0006) - .0061), .0012) * eye
-    ink.bright += (.06 - ink.bright) * iris
-    lash = line(F(ey - open_ * arch(.0150) - .0006), .0012 if m else .0018, .0016) * within(np.abs(ex) - .0150, .0015)
-    ink.bright *= 1 - (.76 if m else .90) * lash
-    ink.ao *= 1 - .22 * line(F(ey + open_ * arch(.0145) + .0008), .0005, .0016) * within(np.abs(ex) - .0130, .002)
+    ink.bright += (1.30 - ink.bright) * eye
+    iris = within(F(np.hypot(ex, ey - .0006) - .0064), .0012) * eye
+    ink.bright += (.05 - ink.bright) * iris
+    lash = line(F(ey - open_ * arch(.0155) - .0007), .0017 if m else .0024, .0016) * within(np.abs(ex) - .0158, .0015)
+    ink.bright *= 1 - (.90 if m else .95) * lash
+    ink.ao *= 1 - .34 * line(F(ey + open_ * arch(.0145) + .0008), .0006, .0016) * within(np.abs(ex) - .0130, .002)
     ink.ao *= 1 - .24 * line(F(ey - open_ * arch(.0155) - .0052), .0005, .0020) * within(np.abs(ex) - .0140, .003)
-    ink.ao *= 1 - .13 * np.exp(-((ex / .018) ** 2 + ((ey - .006) / .008) ** 2)) * face
-    ink.ao *= 1 - .12 * np.exp(-(((x - .0150) / .0060) ** 2 + ((y - .0600) / .0095) ** 2)) * face
-    # beside the nose down to its wing, under the lower lip, and what is a little redder than the rest
+    ink.ao *= 1 - .20 * np.exp(-((ex / .018) ** 2 + ((ey - .006) / .008) ** 2)) * face
+    ink.ao *= 1 - .20 * np.exp(-(((x - .0150) / .0060) ** 2 + ((y - .0600) / .0095) ** 2)) * face
+    # the shade under the brow's edge, beside the nose down to its wing, under its tip, under the lower lip and the chin
     f_ = np.clip((.056 - y) / .034, 0, 1)
-    ink.ao *= 1 - .09 * np.exp(-((x - .0120 - .0050 * f_) / .0040) ** 2) * within(np.abs(y - .038) - .017, .006) * face
-    ink.ao *= 1 - .10 * np.exp(-((x / .0140) ** 2 + ((y + .0220) / .0045) ** 2)) * face
-    red = .15 * np.exp(-(((x - .044) / .020) ** 2 + ((y - .022) / .016) ** 2)) + .12 * np.exp(-((x / .011) ** 2 + ((y - .026) / .011) ** 2))
+    ink.ao *= 1 - .14 * spot(x - .0120 - .0050 * f_, .0040) * within(np.abs(y - .038) - .017, .006) * face
+    ink.ao *= 1 - .20 * spot(x, .0125) * spot(y - .0098, .0048) * face
+    ink.ao *= 1 - .20 * spot(x, .0145) * spot(y + .0215, .0046) * face
+    ink.ao *= 1 - .10 * spot(x - .043, .012) * spot(y - .002, .014) * face
+    # what is a little redder than the rest: the cheeks, the nose's tip and wings, the chin
+    red = .27 * spot(x - .043, .019) * spot(y - .024, .015) + .30 * spot(x, .0125) * spot(y - .026, .0100) + .10 * spot(x, .014) * spot(y + .040, .010)
     # lips
     yl = y + .0062
     upper = .0064 * np.maximum(1 - (x / .0236) ** 1.7, 0) - .0014 * np.exp(-((x / .0042) ** 2))
     lower = .0076 * np.maximum(1 - (x / .0205) ** 2, 0)
     lip = within(F(np.where(yl > 0, yl - upper, -yl - lower) + .02 * np.maximum(x - .0225, 0)), .0026)
-    ink.c = np.maximum(lip * (.30 if m else .62) * (1 - .3 * step(.012, .023, x)), red * face)
-    ink.ao *= 1 - .10 * lip * (yl > 0)
-    ink.ao *= 1 - .40 * line(F(y + .0062 - .0010 * (x / .0225) ** 2), .0005, .0020) * within(x - .0225, .002)
+    ink.c = np.maximum(lip * (.42 if m else .70) * (1 - .3 * step(.012, .023, x)), red * face)
+    ink.ao *= 1 - .14 * lip * (yl > 0)
+    ink.ao *= 1 - .48 * line(F(y + .0062 - .0010 * (x / .0225) ** 2), .0005, .0020) * within(x - .0225, .002)
     # nostrils, the fold under the lower lip
-    ink.ao *= 1 - .40 * within(F(np.hypot(x - .0058, (y - .0166) * 1.6) - .0028), .0014) * (z > .085)
+    ink.ao *= 1 - .50 * within(F(np.hypot(x - .0058, (y - .0166) * 1.6) - .0028), .0014) * (z > .085)
     if m:
         # a shaved beard's shade
         beard = step(.030, .004, y) * step(.015, .050, z) * (1 - lip) * step(-.075, -.050, y)
         ink.b = np.maximum(ink.b, beard * (.05 if kind == 'young' else .10))
     if old:
-        for q in (.093, .102, .111):
+        for q in (.090, .098, .106):
             ink.seam(F(np.hypot(y - q - .03 * x - .0012 * np.sin(x * 160 + q * 900), .16 * np.maximum(x - .018, 0))), .0006, .05)
         ink.bright *= 1 + .05 * noise(c.r.shape, (20, 26), 3)
         ink.seam(F(np.hypot(ey - .3 * (ex - .014), .3 * np.maximum(np.abs(ex - .020) - .005, 0))), .0006, .07)
-    # under the hair the skin is the hair's colour; the hair's border is of single hairs, not a line
+    # (skin is not of one colour: blood under it, here more, there less)
+    ink.bright *= 1 + .035 * blur(noise(c.r.shape, (9, 11), 12), 2, 2) * (1 - eye)
+    # under the hair the skin is the hair's colour; the hair's border is of single hairs, not a line, and before it the skin
+    # darkens towards their roots over a finger's breadth
     th, g = arc(P, sex)
     hairs = .62 * noise(c.r.shape, (9, 110), 17) + .38 * noise(c.r.shape, (16, 128), 18)
     deep = within_hair(th, g, HAIRLINE) / .008
     grown = step(-.30, .42, deep - .45 + .55 * hairs) * step(0, .12, deep) * (g > -.10) * (p[..., 1] > -.045)
-    ear = np.exp(-((np.abs(th) - 1.66) / .22) ** 2) * within(np.abs(g + .006) - .034, .004)
-    ink.b = np.maximum(ink.b, grown * (1 - ear) * ((.90 + .10 * hairs) if not old else (.42 + .22 * hairs)))
+    near = np.clip(within_hair(th, g, [(h - .011, max(w - .10, .02)) for h, w in HAIRLINE[:-1]] + [(HAIRLINE[-1][0] - .011, .0)]) / .013, 0, 1)
+    roots = near ** 1.6 * (.40 + .34 * hairs).clip(.05, .8) * (g > -.02)
+    behind = spot(np.abs(th) - 1.66, .22) * within(np.abs(g + .006) - .034, .004)
+    ink.b = np.maximum(ink.b, np.maximum(grown * ((.90 + .10 * hairs) if not old else (.42 + .22 * hairs)), roots * (1 if not old else .5)) * (1 - behind))
+    # (the root of the ear lies in the shade of it)
+    if not under:
+        ink.ao *= 1 - .30 * spot(np.abs(th) - 1.80, .10) * within(np.abs(g + .008) - .026, .010) * (c.v[:, None] > .16)
     # (the neck's rays graze it under the jaw: no wrinkles from that)
     soft = (step(.24, .17, c.v) * step(.0, .03, c.v))[:, None, None]
     c.N = unit(c.N * (1 - soft) + blur(c.N, 5, 7) * soft)
     # (light goes into skin and comes out beside it: under one hard lamp every cheekbone threw a black crescent, so what
     # lies closer together than two centimetres is lit alike by more than half)
     c.N = unit(.42 * c.N + .58 * blur(c.N, 13, 9))
-    return dict(slot='head', name=name, tubes={'head': Skin(c, ink.marks(), closed=(False, True), tight=.24, weigh=head_weights(sex), hollow=.25)})
+    tubes = {'head': Skin(c, ink.marks(), closed=(False, True), tight=.24, weigh=head_weights(sex), hollow=.25)}
+    if not under:
+        tubes['ear'] = ear(sex, old)
+    return dict(slot='head', name=name, tubes=tubes)
 
 
 # ---- hair
@@ -1061,12 +1128,12 @@ HAIR = {
     'm:messy': dict(low=-.088, open=[(-.088, 2.30), (-.050, 2.05), (-.018, 1.90), (.000, 1.66), (.012, 1.28), (.024, 1.00), (.033, .66), (.038, .0)], g=(-.09, -.02, .03, .07, .11, TOP), front=(.006, .009, .013, .022, .034, .035), side=(.003, .012, .021, .028, .034, .035), back=(.003, .012, .022, .029, .034, .035), locks=(12, .0045), tuft=(.052, .0070), seed=3, fringe=(.017, .017), ends=(.014, .010)),
     'm:thin': dict(low=-.080, open=[(-.080, 2.40), (-.045, 2.12), (.010, 1.99), (.024, 1.88), (.034, 1.50), (.060, 1.14), (.085, .95), (.104, .70), (.116, .0)], g=(-.08, -.02, .03, .07, .11, TOP), front=(.002, .003, .003, .003, .004, .005), side=(.001, .005, .009, .009, .006, .005), back=(.001, .006, .011, .011, .007, .005), locks=(20, .0012), tuft=(.05, .0012), seed=4, thins=.026),
     'w:bob': dict(low=-.118, open=[(-.118, .86), (-.06, .78), (.0, .80), (.024, .74), (.034, .46), (.040, .0)], g=(-.12, -.04, .02, .07, .11, TOP), front=(.012, .014, .014, .018, .024, .025), side=(.014, .020, .023, .024, .025, .025), back=(.012, .024, .028, .027, .025, .025), locks=(15, .0024), tuft=(.080, .0022), seed=5, falls=.9, fringe=(.015, .008), ends=(.016, .006)),
-    'w:medium': dict(low=(-.165, -.128, -.190), open=[(-.185, 1.05), (-.12, .84), (-.04, .82), (.020, .94), (.054, .92), (.070, .70), (.079, .40), (.083, .0)], g=(-.19, -.10, -.02, .06, .11, TOP), front=(.012, .012, .012, .012, .026, .028), side=(.022, .020, .020, .023, .027, .028), back=(.034, .026, .026, .027, .027, .028), locks=(12, .0036), tuft=(.080, .0030), seed=6, falls=.9, part=-.35, fringe=(.020, .010), ends=(.018, .022)),
+    'w:medium': dict(low=(-.165, -.128, -.190), open=[(-.185, 1.05), (-.12, .84), (-.04, .82), (.020, .94), (.046, .90), (.057, .70), (.065, .40), (.069, .0)], g=(-.19, -.10, -.02, .06, .11, TOP), front=(.012, .012, .012, .012, .026, .028), side=(.022, .020, .020, .023, .027, .028), back=(.034, .026, .026, .027, .027, .028), locks=(12, .0036), tuft=(.080, .0030), seed=6, falls=.9, part=-.35, fringe=(.020, .010), ends=(.018, .022)),
     'w:long': dict(low=-.330, open=[(-.330, 1.95), (-.22, 1.72), (-.14, 1.22), (-.06, .82), (.016, .84), (.030, .58), (.040, .0)], g=(-.33, -.22, -.13, -.04, .05, TOP), front=(.012, .012, .012, .012, .016, .026), side=(.012, .010, .012, .019, .022, .026), back=(.068, .054, .028, .027, .026, .026), locks=(13, .0030), tuft=(.090, .0024), seed=7, falls=.95, fringe=(.015, .012), ends=(.018, .036)),
-    'w:tied': dict(low=-.062, open=[(-.062, 2.60), (-.030, 2.10), (.008, 1.98), (.022, 1.86), (.030, 1.42)] + OVER_EAR[5:], g=(-.06, -.02, .03, .07, .11, TOP), front=(.003, .004, .006, .008, .015, .017), side=(.002, .005, .008, .011, .015, .017), back=(.004, .008, .012, .016, .017, .017), locks=(24, .0014), seed=8, tail='pony', thins=.006),
-    'w:bun': dict(low=-.062, open=[(-.062, 2.60), (-.030, 2.10), (.008, 1.98), (.022, 1.86), (.030, 1.42)] + OVER_EAR[5:], g=(-.06, -.02, .03, .07, .11, TOP), front=(.003, .004, .007, .009, .018, .019), side=(.002, .006, .009, .013, .017, .019), back=(.004, .008, .012, .017, .019, .019), locks=(22, .0016), seed=9, tail='bun', thins=.006),
-    'w:perm': dict(low=-.088, open=[(-.088, 1.95), (-.05, 1.50), (-.02, 1.22), (.02, 1.04), (.052, .92), (.068, .70), (.076, .38), (.080, .0)], g=(-.09, -.02, .03, .07, .11, TOP), front=(.008, .012, .016, .022, .032, .034), side=(.010, .022, .028, .032, .034, .034), back=(.010, .022, .031, .035, .035, .034), locks=(11, .0060), tuft=(.040, .0050), seed=10, curls=1, fringe=(.016, .012), ends=(.016, .010)),
-    'm:cap': dict(low=-.082, open=OVER_EAR[:4] + [(.022, 1.60), (.028, 1.1), (.032, .6), (.034, .0)], g=(-.08, -.02, .03, .07, .11, TOP), front=(.004, .004, .008, .016, .022, .024), side=(.001, .005, .011, .016, .022, .024), back=(.001, .006, .014, .018, .023, .024), locks=(17, .0018), seed=11, tail='visor', cap=.036),
+    'w:tied': dict(low=-.062, open=[(-.062, 2.60), (-.030, 2.10), (.008, 1.98), (.024, 1.90), (.032, 1.44)] + OVER_EAR[5:], g=(-.06, -.02, .03, .07, .11, TOP), front=(.003, .004, .006, .008, .015, .017), side=(.002, .005, .008, .011, .015, .017), back=(.004, .008, .012, .016, .017, .017), locks=(24, .0014), seed=8, tail='pony', thins=.006),
+    'w:bun': dict(low=-.062, open=[(-.062, 2.60), (-.030, 2.10), (.008, 1.98), (.024, 1.90), (.032, 1.44)] + OVER_EAR[5:], g=(-.06, -.02, .03, .07, .11, TOP), front=(.003, .004, .007, .009, .018, .019), side=(.002, .006, .009, .013, .017, .019), back=(.004, .008, .012, .017, .019, .019), locks=(22, .0016), seed=9, tail='bun', thins=.006),
+    'w:perm': dict(low=-.088, open=[(-.088, 1.95), (-.05, 1.50), (-.02, 1.22), (.02, 1.04), (.044, .92), (.056, .70), (.064, .38), (.068, .0)], g=(-.09, -.02, .03, .07, .11, TOP), front=(.008, .012, .016, .022, .032, .034), side=(.010, .022, .028, .032, .034, .034), back=(.010, .022, .031, .035, .035, .034), locks=(11, .0060), tuft=(.040, .0050), seed=10, curls=1, fringe=(.016, .012), ends=(.016, .010)),
+    'm:cap': dict(low=-.082, open=[(-.082, 2.42), (-.045, 2.12), (.008, 2.00), (.018, 1.90), (.024, 1.55), (.029, 1.1), (.033, .6), (.035, .0)], g=(-.08, -.02, .03, .07, .11, TOP), front=(.004, .004, .008, .016, .022, .024), side=(.001, .005, .011, .016, .022, .024), back=(.001, .006, .014, .018, .023, .024), locks=(17, .0018), seed=11, tail='visor', cap=.036),
     'w:beanie': dict(low=-.160, open=[(-.160, 1.10), (-.10, .86), (-.03, .86), (.018, .94), (.028, .74), (.035, .45), (.038, .0)], g=(-.16, -.06, .02, .05, .11, TOP), front=(.010, .010, .010, .016, .022, .036), side=(.016, .018, .020, .024, .026, .036), back=(.020, .022, .024, .026, .030, .038), locks=(12, .0030), seed=12, falls=.9, cap=.036, knit=1, ends=(.018, .022)),
 }
 
@@ -1428,25 +1495,33 @@ def mask(name):
 
 
 def glasses(name):
-    """a wire: from the left ear to the hinge, round the glass, over the nose, and the same on the right"""
+    """a wire: from the left ear to the hinge, round the glass (twelve corners), over the nose, and the same on the right"""
     sex = sexof(name)
     j, S = B.JOINTS[sex]['head'], np.array([1, 1, 1]) if sex == 'm' else np.array([.945, .930, .942])
-    half = [(.079, .058, .000), (.064, .064, .083), (.058, .044, .091), (.040, .0385, .0985), (.018, .043, .1010), (.0125, .060, .1015), (.022, .0705, .1010), (.046, .0700, .0960), (.060, .0665, .0880), (.0135, .0655, .1020)]
-    pts = [np.array(p) for p in half[:-1]] + [np.array(half[-1])] + [np.array(p) * (-1, 1, 1) for p in half[:-1][::-1]]
-    pts = [j + S * p for p in pts]
+    # (a glass is 47 × 36 mm, a little fuller above; it lies round the face)
+    turn = np.radians(24 - 30 * np.arange(13))
+    x, y = .0375 + .0235 * np.sign(np.cos(turn)) * np.abs(np.cos(turn)) ** .82, .0550 + .0178 * np.sign(np.sin(turn)) * np.abs(np.sin(turn)) ** .82
+    front = lambda x: .1020 - 5.4 * (x - .0125) ** 2
+    ring = np.stack([x, y, front(x)], -1)
+    nose = ring[8]
+    half = np.array([(.0790, .0600, .000), *ring, ring[-1], nose, nose, ])
+    pts = j + S * np.concatenate([half, half[::-1] * (-1, 1, 1)])
+    # (over to the nose the line goes unseen: as thick as nothing)
+    thick = np.r_[1, np.ones(13), 0, 0, 1]
+    thick = .00135 * np.r_[thick, thick[::-1]]
+    n = len(pts) - 1
+    T = unit(np.array([pts[min(i + 1, n)] - pts[max(i - 1, 0)] for i in range(n + 1)]))
 
     def way(v, u):
-        n = len(pts) - 1
-        A = np.array(pts)
         s = v * n
         i = np.minimum(np.floor(s).astype(int), n - 1)
         f = (s - i)[..., None]
-        T = unit(A[i + 1] - A[i])
+        t = unit(T[i] * (1 - f) + T[i + 1] * f)
         th = u * 2 * np.pi - np.pi
-        Z = np.broadcast_to(np.array([0, 0, 1.0]), T.shape)
-        Z = unit(Z - T * np.sum(Z * T, -1)[..., None] + np.array([1e-4, 0, 0]))
-        return A[i] * (1 - f) + A[i + 1] * f, np.cross(Z, T) * np.sin(th)[..., None] + Z * np.cos(th)[..., None]
-    c = Cover('wire', (16, 64), way).lay(lambda v, u: .0021 + 0 * u * v)
+        Z = np.broadcast_to(np.array([0, 0, 1.0]), t.shape)
+        Z = unit(Z - t * np.sum(Z * t, -1)[..., None] + np.array([1e-4, 0, 0]))
+        return pts[i] * (1 - f) + pts[i + 1] * f, np.cross(Z, t) * np.sin(th)[..., None] + Z * np.cos(th)[..., None]
+    c = Cover('wire', (16, 160), way).lay(lambda v, u: np.interp(v, np.linspace(0, 1, n + 1), thick) + 0 * u)
     ink = Ink(c.r.shape)
     ink.b += 1
     return dict(slot='face', name=name, tubes={'wire': Skin(c, ink.marks(), weigh=rigid('head', HEAD), tight=.02)})
@@ -1477,7 +1552,7 @@ def telephone(name):
 
 #: everything there is, slot by slot, in the order the game numbers it (0 = nothing)
 SHAPES = {
-    'head': ['m:young', 'm:grown', 'm:old', 'w:young', 'w:old'],
+    'head': ['m:young', 'm:grown', 'm:old', 'w:young', 'w:old', 'm:young-under', 'm:grown-under', 'm:old-under', 'w:young-under', 'w:old-under'],
     'hair': list(HAIR),
     'top': list(TOPS),
     'hand': ['m:rest', 'm:grip', 'w:rest', 'w:grip'],

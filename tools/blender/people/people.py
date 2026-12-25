@@ -82,7 +82,8 @@ def shapes(work, only, part=None):
 
 def pack(made, size=SIZE):
     """places every square on shelves; returns {(slot, name, tube): (x, y, w, h)} and the pictures (rows from v = 0 up)"""
-    items = [(slot, s['name'], tube, *t['ao'].shape) for slot, list_ in made.items() for s in list_ for tube, t in s['tubes'].items()]
+    # (a head without its ears is painted like the one that has them)
+    items = [(slot, s['name'], tube, *t['ao'].shape) for slot, list_ in made.items() for s in list_ if not s['name'].endswith('-under') for tube, t in s['tubes'].items()]
     items.sort(key=lambda i: (-i[3], -i[4], i[0], i[1], i[2]))
     gap, where, shelves = 4, {}, []
     for slot, name, tube, h, w in items:
@@ -97,6 +98,9 @@ def pack(made, size=SIZE):
             shelves.append(shelf)
         where[slot, name, tube] = (shelf[2], shelf[0], w, h)
         shelf[2] += w + gap
+    for s in made['head']:
+        if s['name'].endswith('-under'):
+            where['head', s['name'], 'head'] = where['head', s['name'].removesuffix('-under'), 'head']
     used = shelves[-1][0] + shelves[-1][1]
     a, b = np.zeros((size[1], size[0], 3), np.float32), np.zeros((size[1], size[0], 3), np.float32)
     a[:] = (.5, .5, 1)
@@ -387,6 +391,7 @@ if __name__ == '__main__':
     p.add_argument('--work', required=True)
     p.add_argument('--out')
     p.add_argument('--sheet')
+    p.add_argument('--pictures', default='front,back,heads,walk', help='which of the sheets')
     p.add_argument('--only', default='')
     p.add_argument('--part', help='i/n: only makes every n-th shape (several of these at once share the work)')
     a = p.parse_args(sys.argv[sys.argv.index('--') + 1:])
@@ -408,4 +413,4 @@ if __name__ == '__main__':
         print('people.bin', os.path.getsize(f'{a.out}/people.bin'), 'bytes', flush=True)
     if a.sheet:
         import people_sheet
-        people_sheet.sheet(Stage(made, where, one, two, used), a.sheet)
+        people_sheet.sheet(Stage(made, where, one, two, used), a.sheet, a.pictures.split(','))

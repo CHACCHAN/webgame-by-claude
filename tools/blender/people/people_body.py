@@ -159,7 +159,7 @@ def foot(f, sex):
     return f
 
 
-def head(f, sex, k=1.0, features=True, old=False):
+def head(f, sex, k=1.0, features=True, old=False, ears=True):
     """
     a head without hair: skull, face, ears; the lids closed over the eyes' balls down to a slit that is painted. The lower
     face is a loft through measured breadths (cheekbones 14.4 cm, the jaw's corners 11, a man's; a woman's 13.2 and 9.8)
@@ -209,8 +209,8 @@ def head(f, sex, k=1.0, features=True, old=False):
             # (a crease from the nose's wing to the corner of the mouth)
             for s in (1, -1):
                 f.cut(K.rod(at(s * .0185, .0215, .0965), at(s * .0315, -.0030, .0855), r(.0010)), .0060)
-        # ears: a shell with its bowl
-        for s in (1, -1):
+        # ears: a shell with its bowl (the game's are pieces of their own: `people_shapes.ear`)
+        for s in (1, -1) if ears else ():
             t = K.rot('y', -s * .42) @ K.rot('x', -.16)
             f.add(K.egg(at(s * .0775, .040, -.012), S * (.0068, .0305, .0180), t), .006)
             f.cut(K.egg(at(s * .0848, .044, -.0085), S * (.0055, .0200, .0100), t), .004)
