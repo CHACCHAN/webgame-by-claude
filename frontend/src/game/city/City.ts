@@ -8,7 +8,9 @@ import type { TerrainData } from '../track/terrain';
 import type { Track } from '../track/Track';
 import { FRONTS, cityLight } from '../render/cityLight';
 import { NEAR } from '../render/nearLight';
+import { METERING } from '../render/Environment';
 import { FIELD_LAMPS, LAMP_BEAM, LAMP_CANDELA, TOWN_LAMPS } from '../render/lampField';
+import { setMetering } from '../render/meter';
 import { probing, reflects } from '../render/reflectionProbe';
 import type { GameRenderer } from '../render/RenderHost';
 import { townLight, townReading } from '../render/townLight';
@@ -369,6 +371,8 @@ export class City {
     this.life.dress(p);
     this.people?.dress(p);
     this.things?.dress(p);
+    // (after the time of day's own: `Game.applyTimeOfDay`)
+    if (p.night) setMetering(METERING.town);
     cityLight.on = 1;
     cityLight.glow = p.night ? 3.2 : 0.5;
     // (walls send back four tenths of the sun, a little warmer; the moon's would not be seen)
