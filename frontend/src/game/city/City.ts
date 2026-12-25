@@ -10,6 +10,7 @@ import { FIELD_LAMPS, LAMP_BEAM, LAMP_CANDELA, TOWN_LAMPS } from '../render/lamp
 import { probing, reflects } from '../render/reflectionProbe';
 import type { GameRenderer } from '../render/RenderHost';
 import { townLight, townReading } from '../render/townLight';
+import { SurfaceArray } from '../render/surfaceArray';
 import { vegetationFrame, type VegetationQuality } from '../render/vegetation';
 import { volume } from '../render/volumetricLights';
 import { wireMaterial } from '../render/wireMaterial';
@@ -22,9 +23,11 @@ import { decodeRoads, FORMAT, OTHER_FORMAT, type CityIndex, type Roads } from '.
 import { A_FRAME, CityLamps } from './lamps';
 import { WIRE } from './mesh';
 import { People } from './people/People';
+import { NearnessMap } from './NearnessMap';
 import { cityPictures, type CityPictures } from './pictures';
 import { CitySight, imageAt } from './sight';
 import { SignalLamps } from './SignalLamps';
+import { FLOORS } from './streetFloor';
 import { SHEEN, farGroundMaterial, groundMaterial, solidMaterial } from './surfaces';
 import { Things } from './things/Things';
 import type { ThingFiles } from './things/shapes';
@@ -46,6 +49,8 @@ export interface CityFiles {
   pictures: CityPictures;
   /** what its walls are clad with (`wallSet.ts`): its own, given back with it; none: paint */
   walls?: WallSet;
+  /** the photographed floors (`streetFloor.ts`); none: the ground is laid plainly */
+  floors?: SurfaceArray | null;
 }
 
 async function unzip(res: Response): Promise<Uint8Array> {
@@ -58,10 +63,12 @@ async function unzip(res: Response): Promise<Uint8Array> {
 /** `p`, or an end at once when it is called off, however long `p` itself still takes */
 export const orOff = <T>(p: Promise<T>, off?: AbortSignal): Promise<T> => (off ? Promise.race([p, new Promise<never>((_, no) => (off.aborted ? no(off.reason) : off.addEventListener('abort', () => no(off.reason), { once: true })))]) : p);
 
-/** `small`: the pictures of signs and rooms at half their size; `off` calls the downloads off; `walls`: the photographed surfaces of the houses, so many px wide each */
-export async function openCity(base: string, small = false, off?: AbortSignal, walls?: { renderer: GameRenderer; size: number }): Promise<CityFiles> {
+/** `small`: the pictures of signs and rooms at half their size; `off` calls the downloads off; `walls`, `photographed`: the photographed surfaces of the houses and of the ground, so many px wide each */
+export async function openCity(base: string, small = false, off?: AbortSignal, walls?: { renderer: GameRenderer; size: number }, photographed?: { renderer: GameRenderer; size: number }): Promise<CityFiles> {
   const drawn = cityPictures(small), clad = walls && loadWalls(walls.renderer, walls.size, off);
   clad?.catch(() => {});
+  // (without the photographs the ground is laid plainly)
+  const pictured = photographed ? SurfaceArray.load(photographed.renderer, 'floors', photographed.size, FLOORS, off).catch((e) => (off?.aborted || console.warn(`the town's floors: ${e}`), null)) : null;
   const res = await fetch(`${base}/index.json`, { cache: 'no-cache', signal: off });
   if (!res.ok) throw new Error(`${res.url}: ${res.status}`);
   const index = (await res.json()) as CityFiles['index'], v = `?v=${index.stamp}`;
@@ -73,7 +80,7 @@ export async function openCity(base: string, small = false, off?: AbortSignal, w
     // map, no way to anywhere, no signals, traffic or battles, and nobody would say so)
     fetch(`${base}/roads.bin${v}`, { signal: off }).then((r) => (r.status === 404 || (r.ok && r.headers.get('content-type')?.includes('text/html')) ? null : unzip(r).then(decodeRoads))),
   ]);
-  return { base, index, far, roads, pictures, walls: await clad };
+  return { base, index, far, roads, pictures, walls: await clad, floors: await pictured };
 }
 
 export interface CityQuality {
@@ -113,6 +120,8 @@ export class City {
   readonly light: CityLight;
   /** the finer light round the player (quality ultra on WebGPU) */
   readonly finer: TownLight | null;
+  /** what each place of the ground is near to; null where the ground is laid plainly */
+  readonly nearness: NearnessMap | null;
   /** null without the release switch `citytrees` */
   readonly trees: CityTrees | null;
   /** null at quality low, and without the release switch `citythings` */
@@ -139,14 +148,16 @@ export class City {
     const { index, far } = files, detail = Math.max(1, quality.detail), planted = RELEASED.citytrees, leaves = files.pictures.leaves;
     this.signals = new SignalLamps(files.roads?.controllers ?? []);
     files.walls?.upload();
+    this.nearness = files.floors ? new NearnessMap() : null;
+    files.floors?.upload();
     const M = {
-      ground: groundMaterial(detail, planted), walls: facadeMaterial({ near: true, ...files.pictures, walls: files.walls, detail }), solids: solidMaterial({ leaves, planted }),
+      ground: groundMaterial(detail, planted, files.floors && this.nearness && { set: files.floors, near: this.nearness.texture }), walls: facadeMaterial({ near: true, ...files.pictures, walls: files.walls, detail }), solids: solidMaterial({ leaves, planted }),
       street: solidMaterial({ leaves, planted, signals: this.signals.texture }), low: solidMaterial({ leaves, planted, signals: this.signals.texture, cut: true }),
       wires: wireMaterial({ unit: WIRE, near: [2.5, 7], far: [LOW * 0.75, LOW] }),
-      farGround: farGroundMaterial(), farWalls: facadeMaterial({ near: false, walls: files.walls, detail }), farSolids: solidMaterial(),
+      farGround: farGroundMaterial(!!files.floors), farWalls: facadeMaterial({ near: false, walls: files.walls, detail }), farSolids: solidMaterial(),
     };
     this.materials = Object.values(M);
-    this.stream = new CityStream(index, new URL(files.base, location.href).href, index.towns.map((t) => lifeOf(t.name)), M, quality.reach, quality.shadows, planted, !!quality.things, townReading());
+    this.stream = new CityStream(index, new URL(files.base, location.href).href, index.towns.map((t) => lifeOf(t.name)), M, quality.reach, quality.shadows, planted, !!quality.things, townReading(), !!files.floors);
     this.physics = new CityPhysics(track, this.stream);
     this.lamps = new CityLamps(this.stream, detail > 1 ? TOWN_LAMPS : FIELD_LAMPS);
     lights.farShade.leave();
@@ -156,7 +167,7 @@ export class City {
     this.trees = planted ? new CityTrees(quality.vegetation, lights, quality.reach.near) : null;
     this.things = quality.things ? new Things(quality.things, { ...quality, lamps: lights.lamps }) : null;
     this.stream.onNear = (t) => (this.physics.add(t), this.finer?.add(t), this.sight.add(t), this.trees?.add(t), this.things?.add(t), this.life.gates?.add(t.key, t.x, t.z, t.data.gates), this.lamps.changed(), this.roofed());
-    this.stream.onDrop = (t) => (this.physics.remove(t), this.finer?.drop(t), this.sight.remove(t), this.trees?.remove(t), this.things?.remove(t), this.life.gates?.remove(t.key), this.lamps.changed(), this.light.drop(t), this.roofed());
+    this.stream.onDrop = (t) => (this.physics.remove(t), this.finer?.drop(t), this.sight.remove(t), this.trees?.remove(t), this.things?.remove(t), this.life.gates?.remove(t.key), this.lamps.changed(), this.light.drop(t), this.nearness?.drop(t), this.roofed());
     this.stream.onShade = (t) => (this.light.ground(t), this.finer?.shade(t));
     this.stream.onFar = (name, x, z, things) => this.trees?.addFar(name, x, z, things);
     this.stream.onFarDrop = (name) => this.trees?.removeFar(name);
@@ -297,6 +308,7 @@ export class City {
   private settle(eye: THREE.Vector3, lamps?: number) {
     this.far.hide(this.stream.far.values());
     this.light.update(eye, this.stream.near.values());
+    this.nearness?.update(eye, this.stream.near.values());
     if (this.lamps.update(eye, this.lights.lamps, lamps)) this.shining();
   }
   /** shows, while a loading screen's compile looks, what may only turn up on the way */
@@ -392,6 +404,8 @@ export class City {
     for (const m of this.materials) m.dispose();
     this.signals.texture.dispose();
     this.files.walls?.dispose();
+    this.nearness?.dispose();
+    this.files.floors?.dispose();
     // (whatever still holds one of its parts, a kept shader or a list, no longer holds all the others through it)
     this.scenery.group.clear();
   }

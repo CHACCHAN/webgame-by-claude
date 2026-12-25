@@ -19,6 +19,7 @@ import { TownSound } from './TownSound';
 import { railways, type Way } from './rails';
 import { Trains, loadTrainFiles } from './Trains';
 import { TrafficView, loadTownModels } from './TrafficView';
+import { WheelStops } from './WheelStops';
 import type { At, Open, Told } from './traffic.worker';
 
 /** a vehicle of the game in the town (`CarVisual`): the own one, another player's, the one in the garage */
@@ -48,6 +49,7 @@ export class TownLife {
   /** null until the vehicles' models are there (and for good when they cannot be had) */
   traffic: Traffic | null = null;
   parked: Parked | null = null;
+  private stops: WheelStops | null = null;
   view: TrafficView | null = null;
   trains: Trains | null = null;
   /**
@@ -140,6 +142,8 @@ export class TownLife {
     this.traffic.crossings = this.crossings;
     this.traffic.share = SHARE[Math.min(3, Math.max(0, quality.detail))];
     this.parked = new Parked(this.traffic, FLEET, view.builds, ground);
+    this.stops = new WheelStops(quality.shadows);
+    this.group.add(this.stops.mesh);
     for (const m of early) this.hear(m);
   }
 
@@ -204,6 +208,7 @@ export class TownLife {
       traffic.update(this.now, dt, eye, this.players, camera);
       view.update(traffic.shown, this.now, dt, camera);
       view.stripe(this.parked!);
+      this.stops?.lay(this.parked!);
     }
     this.trains?.shade.add(this.near);
     if (camera) this.sound.update(this.audio(), this.now, dt, eye, camera, traffic, this.trains, this.dressed, this.crossings);
@@ -289,6 +294,7 @@ export class TownLife {
     this.view?.dispose();
     this.trains?.dispose();
     this.gates?.dispose();
+    this.stops?.dispose();
     this.traffic = this.view = this.parked = this.trains = null;
   }
 }

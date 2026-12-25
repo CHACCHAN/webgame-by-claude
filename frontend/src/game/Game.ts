@@ -704,7 +704,7 @@ export class Game {
     // (waited for before the sky is made)
     void loadSkyPhotos(courseId, surfaceDetail);
     if (course.style === 'city') {
-      const city = openCity(CITY_BASE, surfaceDetail < 2, off, { renderer: this.renderer, size: WALL_SIZE[surfaceDetail] });
+      const city = openCity(CITY_BASE, surfaceDetail < 2, off, { renderer: this.renderer, size: WALL_SIZE[surfaceDetail] }, surfaceDetail > 1 ? { renderer: this.renderer, size: surfaceDetail > 2 ? 1024 : 512 } : undefined);
       return { track, city, terrain: Promise.resolve(null), assets: Promise.all([title, loadSurfaceTextures(course, Math.max(1, surfaceDetail), photoTextures), RELEASED.citytrees && loadStreetTrees(vegetation), RELEASED.citythings && surfaceDetail && loadThings()]), apron: null };
     }
     // Queue the worker script before the large pictures. Without workers, start the requests before doing the

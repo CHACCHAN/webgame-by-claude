@@ -3,10 +3,11 @@ import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu
 import {
   Fn, If, abs, atan, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, ivec2, mat4, max, min, mix, normalWorldGeometry, positionGeometry, positionWorld,
   reflect, renderGroup, screenCoordinate, select, sin, smoothstep, step,
-  texture, textureLoad, uint, uniform, vec2, vec3, vec4,
+  texture, textureLoad, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { GROUND_BACK, beamBackPerPixel, groundBack, lineBack } from '../render/beamPattern';
 import { LAMP_GLINT } from '../render/lampFieldNode';
+import type { SurfaceArray } from '../render/surfaceArray';
 import { layerTexture } from '../render/surfaceTextures';
 import { cityFrontsGlow, citySky } from '../render/cityLight';
 import { byNight } from '../render/vegetation';
@@ -21,40 +22,50 @@ import { MARK } from './paving';
 import { roofing } from './roofing';
 import { HIGH, LOW } from './tunnels';
 import { roadGlyphs } from './glyphs';
+import { BANK, BANK_FACE, KERB_FACE, WALL_FACE, cellRnd, streetFloor } from './streetFloor';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
-/** upright faces (`ground.ts`): a kerb's; a wall's beside a street, over water, beside a railway */
-const KERB_FACE = 16, WALL_FACE = 18, BANK_FACE = 19;
-
-/** how steep a yard may stand, as the height of its normal: from 23° on it is a bank with plants, from 41° one of stone */
-const BANK = { from: 0.92, stone: 0.755 };
-/** 0 … 1 from a cell of a grid (whole numbers, either sign); a `Fn`: its steps need a stack wherever it is used */
-const cellHash = Fn(([c, salt]: N[]) => {
-  const h: N = uint(c.x.toInt()).mul(uint(0x9e3779b1)).bitXor(uint(c.y.toInt()).add(salt).mul(uint(0x85ebca6b))).toVar();
-  h.assign(h.bitXor(h.shiftRight(uint(15))).mul(uint(0x2c1b3c6d)));
-  h.assign(h.bitXor(h.shiftRight(uint(12))).mul(uint(0x297a2d39)));
-  h.assign(h.bitXor(h.shiftRight(uint(15))));
-  return float(h.shiftRight(uint(8))).div(16777216);
-}) as unknown as (c: N, salt: N) => N;
-const cellRnd = (c: N, salt = 0): N => cellHash(c, uint(salt));
 
 /**
  * The city's ground in one material: carriageways, pavements, lots, planted ground, and on them what is laid or
  * painted (`paving.ts`), which is part of the same mesh and only says so in its vertices. In rain it carries the
- * roads' film of water (`render/wetRoad.ts`). `planted`: there are trees' pits and planting strips in it.
+ * roads' film of water (`render/wetRoad.ts`). `planted`: there are trees' pits and planting strips in it. `floors`: the
+ * photographed floors and what each place is near to; with them it is laid by `streetFloor.ts`, else plainly, here.
  */
-export function groundMaterial(detail: number, planted: boolean): MeshPhysicalNodeMaterial {
+export function groundMaterial(detail: number, planted: boolean, floors: { set: SurfaceArray; near: THREE.Texture } | null = null): MeshPhysicalNodeMaterial {
   const mat = new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 1 });
   mat.name = 'city-ground';
   mat.userData.lampBeam = 1;
   // (a kerb with its back to the lamps: half of what it faces is the lit gutter and asphalt at its foot)
   mat.userData.lampBack = 0.16;
+  const surface: N = floors ? streetFloor(floors.set, floors.near, planted) : plainFloor(planted);
+
+  mat.colorNode = vec4(surface.element(0).xyz, 1);
+  mat.roughnessNode = surface.element(0).w;
+  mat.metalnessNode = surface.element(2).w;
+  const g: N = normalWorldGeometry;
+  // (a kerb's upright face leans back a little: so much of a lamp's light over it comes back up from the gutter at its foot.
+  // An upright face's slope runs along it and up)
+  const asNormal = (xy: N): N => (g.add(mix(vec3(g.z.mul(xy.x).negate(), xy.y.add(0.22), g.x.mul(xy.x)), vec3(xy.x, 0, xy.y), step(0.5, g.y))).normalize() as N).transformDirection(cameraViewMatrix);
+  mat.normalNode = asNormal(surface.element(1).xy);
+  beamBackPerPixel(mat, mix((groundBack(1) as N).mul(surface.element(2).x), lineBack, surface.element(2).y).mul(float(1).sub(surface.element(1).z.mul(0.7))));
+  if (detail >= 1) waterFilm(mat, { puddle: surface.element(1).z, where: surface.element(1).w, tops: surface.element(2).z, bumps: surface.element(1).xy, rings: null, normal: asNormal });
+  const dark: N = surface.element(3).x;
+  mat.aoNode = mix(citySky(), indoors(float(1).sub(dark)), step(0.002, dark));
+  // (wet ground has its film; planted ground and metal have no such shine; a vehicle on the ground stands before the fronts)
+  if (detail >= 2) mat.emissiveNode = vehicleSky().mul(sheen(float(1).sub((wetness as N).mul(surface.element(1).w)).mul(smoothstep(0.98, 0.9, surface.element(0).w)).mul(float(1).sub(surface.element(2).w)))) as never;
+  receiveVehicleShade(mat);
+  return mat;
+}
+
+/** the plain way: one surface a kind, the same everywhere */
+function plainFloor(planted: boolean): N {
   const macro = layerTexture('macro'), marksMap = layerTexture('roadmarks'), glyphs = roadGlyphs();
   const asphalt = layerTexture('street_c'), asphaltN = layerTexture('asphalt_normal'), concrete = layerTexture('concrete_c'), concreteN = layerTexture('concrete_n');
   const grass = layerTexture('grass_c'), gravel = layerTexture('gravel_c');
 
   // [albedo, roughness], [slope x, slope z, standing water, how far water covers it], [share of light thrown back (asphalt, line), stones' tops, metal]
-  const surface = Fn(() => {
+  return Fn(() => {
     const area: N = attribute('area', 'vec4'), at: N = attribute('at', 'vec2');
     const kind: N = floor(area.x.mul(255).add(0.5)).toVar(), mark: N = floor(area.y.mul(255).add(0.5)).toVar(), shade: N = area.z;
     const p: N = positionWorld.xz.toVar(), ddx: N = dFdx(p).toVar(), ddy: N = dFdy(p).toVar();
@@ -236,7 +247,7 @@ export function groundMaterial(detail: number, planted: boolean): MeshPhysicalNo
         rough.assign(0.8);
       }).ElseIf(mark.equal(MARK.cover), () => {
         // an iron cover: a ring, a rim and its pattern
-        const R: N = select(shade.greaterThan(0.4), float(0.31), float(0.19)), r: N = vec2(u, v).length();
+        const R: N = select(shade.greaterThan(0.5), float(0.31), float(0.19)), r: N = vec2(u, v).length();
         const on: N = smoothstep(pu, pu.negate(), r.sub(R)).toVar(), rim: N = smoothstep(0.012, 0.004, abs(r.sub(R.sub(0.035)))), seen: N = smoothstep(0.02, 0.006, pu);
         const studs: N = smoothstep(-0.15, 0.15, sin(u.mul(72)).mul(sin(v.mul(72)))).mul(seen).add(float(0.5).mul(float(1).sub(seen)));
         const round: N = smoothstep(R.add(0.1).add(pu), R.add(0.1), r);
@@ -299,22 +310,6 @@ export function groundMaterial(detail: number, planted: boolean): MeshPhysicalNo
     col.mulAssign(mix(float(1), mix(float(0.55), float(0.68), paintIt), wet));
     return mat4(vec4(col, clamp(rough, 0.04, 1)), vec4(slope, puddle, cover), vec4(back, paintIt, tops.mul(float(1).sub(paintIt)), metal), vec4(dark, 0, 0, 0));
   })().toVar('cityGround') as N;
-
-  mat.colorNode = vec4(surface.element(0).xyz, 1);
-  mat.roughnessNode = surface.element(0).w;
-  mat.metalnessNode = surface.element(2).w;
-  const g: N = normalWorldGeometry;
-  // (a kerb's upright face leans back a little: so much of a lamp's light over it comes back up from the gutter at its foot)
-  const asNormal = (xy: N): N => (g.add(mix(vec3(0, 0.22, 0), vec3(xy.x, 0, xy.y), step(0.5, g.y))).normalize() as N).transformDirection(cameraViewMatrix);
-  mat.normalNode = asNormal(surface.element(1).xy);
-  beamBackPerPixel(mat, mix((groundBack(1) as N).mul(surface.element(2).x), lineBack, surface.element(2).y).mul(float(1).sub(surface.element(1).z.mul(0.7))));
-  if (detail >= 1) waterFilm(mat, { puddle: surface.element(1).z, where: surface.element(1).w, tops: surface.element(2).z, bumps: surface.element(1).xy, rings: null, normal: asNormal });
-  const dark: N = surface.element(3).x;
-  mat.aoNode = mix(citySky(), indoors(float(1).sub(dark)), step(0.002, dark));
-  // (wet ground has its film; planted ground and metal have no such shine; a vehicle on the ground stands before the fronts)
-  if (detail >= 2) mat.emissiveNode = vehicleSky().mul(sheen(float(1).sub((wetness as N).mul(surface.element(1).w)).mul(smoothstep(0.98, 0.9, surface.element(0).w)).mul(float(1).sub(surface.element(2).w)))) as never;
-  receiveVehicleShade(mat);
-  return mat;
 }
 
 /** how much of the lit fronts beside it a dry road shows to whoever looks right along it (a live number) */
@@ -338,8 +333,8 @@ const sheen = (share: N): N => Fn(() => {
 /** the share of the light round a place in a tunnel that it gets from outside, by how far the daylight comes in */
 const indoors = (light: N): N => light.mul(0.8).add(0.015);
 
-/** the ground from further off: a colour per kind, no pieces */
-export function farGroundMaterial(): MeshStandardNodeMaterial {
+/** the ground from further off: a colour per kind, no pieces; `floors`: those of the photographed floors as `streetFloor.ts` lays them */
+export function farGroundMaterial(floors = false): MeshStandardNodeMaterial {
   const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.92 });
   mat.name = 'city-ground-far';
   mat.userData.lampBeam = 1;
@@ -347,11 +342,12 @@ export function farGroundMaterial(): MeshStandardNodeMaterial {
   const macro = layerTexture('macro');
   const area: N = attribute('area', 'vec4'), kind: N = floor(area.x.mul(255).add(0.5)), open: N = float(1).sub(step(0.002, area.w)), p: N = positionWorld.xz, slow: N = texture(macro, p.div(61)), mid: N = texture(macro, p.div(17));
   const is = (k: number): N => step(abs(kind.sub(k)), 0.5);
-  const col: N = vec3(0.105, 0.105, 0.108).mul(is(KIND.road)).add(vec3(0.13, 0.13, 0.133).mul(is(KIND.tarred))).add(vec3(0.24, 0.235, 0.225).mul(is(KIND.pavement).add(is(KIND.island)).add(is(KIND.tiled)))).add(vec3(0.045, 0.062, 0.024).mul(is(KIND.green).add(is(KIND.wood))))
-    .add(vec3(0.012, 0.02, 0.016).mul(is(KIND.water))).add(vec3(0.15, 0.115, 0.09).mul(is(KIND.ballast).add(is(KIND.gravel)).add(is(KIND.dirt)).add(is(KIND.site)).add(is(KIND.earth)))).add(vec3(0.17, 0.165, 0.155).mul(is(KIND.lot))).add(vec3(0.24, 0.235, 0.225).mul(is(KERB_FACE).add(is(KIND.wall)))).add(vec3(0.2, 0.197, 0.187).mul(step(WALL_FACE - 0.5, kind)));
+  const road: N = floors ? vec3(0.096, 0.096, 0.099) : vec3(0.105, 0.105, 0.108), tarred: N = floors ? vec3(0.108, 0.108, 0.11) : vec3(0.13, 0.13, 0.133), paved: N = floors ? vec3(0.19, 0.18, 0.17) : vec3(0.24, 0.235, 0.225), green: N = floors ? vec3(0.066, 0.066, 0.031) : vec3(0.045, 0.062, 0.024), yard: N = floors ? vec3(0.152, 0.149, 0.141) : vec3(0.17, 0.165, 0.155);
+  const col: N = road.mul(is(KIND.road)).add(tarred.mul(is(KIND.tarred))).add(paved.mul(is(KIND.pavement).add(is(KIND.island)).add(is(KIND.tiled)))).add(green.mul(is(KIND.green).add(is(KIND.wood))))
+    .add(vec3(0.012, 0.02, 0.016).mul(is(KIND.water))).add(vec3(0.15, 0.115, 0.09).mul(is(KIND.ballast).add(is(KIND.gravel)).add(is(KIND.dirt)).add(is(KIND.site)).add(is(KIND.earth)))).add(yard.mul(is(KIND.lot))).add(vec3(0.24, 0.235, 0.225).mul(is(KERB_FACE).add(is(KIND.wall)))).add(vec3(0.2, 0.197, 0.187).mul(step(WALL_FACE - 0.5, kind)));
   // (the banks of `groundMaterial`)
   const yards: N = is(KIND.lot).add(is(KIND.tarred)).add(is(KIND.tiled)).add(is(KIND.earth)).add(is(KIND.dirt)).add(is(KIND.gravel)).add(is(KIND.site)), lean: N = (normalWorldGeometry as N).y;
-  const bank: N = smoothstep(BANK.from + 0.008, BANK.from - 0.008, lean).mul(yards), ground: N = mix(col, mix(vec3(0.045, 0.057, 0.026), vec3(0.17, 0.168, 0.15), smoothstep(BANK.stone + 0.02, BANK.stone - 0.02, lean)), bank);
+  const steep = floors ? BANK.grass : BANK.from, bank: N = smoothstep(steep + 0.008, steep - 0.008, lean).mul(yards), ground: N = mix(col, mix(floors ? green : vec3(0.045, 0.057, 0.026), vec3(0.17, 0.168, 0.15), smoothstep(BANK.stone + 0.02, BANK.stone - 0.02, lean)), bank);
   const seen: N = ground.mul(slow.r.mul(0.4).add(mid.g.mul(0.3)).add(0.62)).mul(float(1).sub((wetness as N).mul(0.35))), street: N = is(KIND.road).add(is(KIND.pavement)).add(is(KIND.island)).add(is(KERB_FACE)).add(is(KIND.lot).add(is(KIND.tarred)).add(is(KIND.tiled)).add(is(KIND.earth)).mul(0.35).mul(float(1).sub(bank)));
   mat.colorNode = vec4(seen.mul(open.mul(0.9).add(0.1)), 1);
   // (the lamp field does not reach this far: its streets' light by itself)

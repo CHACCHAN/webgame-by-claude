@@ -1,6 +1,6 @@
 // A worker of the city: fetches sheets, keeps the last few unpacked and makes tiles and far sheets from them.
 import { buildFar, buildNear } from './build';
-import { decodeSheet, decodeTops, type Sheet, type Tops } from './format';
+import { decodeRoads, decodeSheet, decodeTops, type Roads, type Sheet, type Tops } from './format';
 import { tileOf } from './ground';
 import { tileShade } from './light';
 import { buffersOf } from './mesh';
@@ -37,21 +37,24 @@ const life = (town: number) => hello.life[town] ?? 0.3;
 /** the roofs of the whole city, for the light in the streets; without them each sheet's own houses do (and the next one asks again) */
 let tops: Promise<Tops | null> | null = null;
 const roofs = () => (tops ??= fetch(`${hello.base}/tops.bin?v=${hello.stamp}`).then(unpack).then(decodeTops).catch(() => (tops = null)));
+/** the town's streets, for the ground's lanes; without them it has none */
+let streets: Promise<Roads | null> | null = null;
+const roads = () => (streets ??= fetch(`${hello.base}/roads.bin?v=${hello.stamp}`).then(unpack).then(decodeRoads).catch(() => (streets = null)));
 
 self.onmessage = async (e: MessageEvent<Hello | Ask>) => {
   const m = e.data;
   if (m.job === 'hello') {
     hello = m;
-    void roofs();
+    void roofs(), hello.floors && void roads();
     return;
   }
   const answer: Answer = { id: m.id, ms: 0 };
   let move: ArrayBufferLike[] = [];
   try {
-    const s = await sheet(m.sheet), high = m.job === 'near' || m.job === 'shade' ? await roofs() : null, t0 = performance.now();
+    const s = await sheet(m.sheet), high = m.job === 'near' || m.job === 'shade' ? await roofs() : null, ways = m.job === 'near' && hello.floors ? { roads: await roads() } : undefined, t0 = performance.now();
     if (m.job === 'near') {
-      const t = (answer.near = buildNear(s, m.k, life, { tops: high, key: hello.key, depths: hello.depths, finer: hello.finer }, hello.boards, hello.planted, hello.strewn));
-      if (t) move = [t.ground, t.walls, t.solids, t.tall, t.little, t.wires].flatMap(buffersOf).concat([t.stops, t.kinds, t.raise, t.lamps, t.posts, t.feet, t.gates, t.things, t.sights, ...t.floors.map((f) => f.y), ...(t.depths ? [t.depths] : []), ...(t.loose ? [t.loose] : []), ...(t.facts ? Object.values(t.facts) : []), ...Object.values(t.light)].map((a) => a.buffer));
+      const t = (answer.near = buildNear(s, m.k, life, { tops: high, key: hello.key, depths: hello.depths, finer: hello.finer }, hello.boards, hello.planted, hello.strewn, ways));
+      if (t) move = [t.ground, t.walls, t.solids, t.tall, t.little, t.wires].flatMap(buffersOf).concat([t.stops, t.kinds, t.raise, t.lamps, t.posts, t.feet, t.gates, t.things, t.sights, ...t.floors.map((f) => f.y), ...(t.depths ? [t.depths] : []), ...(t.loose ? [t.loose] : []), ...(t.facts ? Object.values(t.facts) : []), ...(t.nearness ? [t.nearness] : []), ...Object.values(t.light)].map((a) => a.buffer));
     } else if (m.job === 'shade') {
       const { tile, h } = tileOf(s, m.k);
       answer.shade = tile ? tileShade(s, m.k, h, high, hello.key) : null;

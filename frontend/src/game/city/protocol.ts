@@ -22,6 +22,8 @@ export interface Hello {
   strewn: boolean;
   /** tiles bring along what the light workers need to know of them (`NearTile.facts`) */
   finer: boolean;
+  /** the ground wants to know what it is near to (`nearness.ts`) */
+  floors: boolean;
 }
 export type Ask = { id: number } & ({ job: 'near'; sheet: string; k: number } | { job: 'shade'; sheet: string; k: number } | { job: 'far'; sheet: string } | { job: 'land'; sheet: string });
 export interface Land {
