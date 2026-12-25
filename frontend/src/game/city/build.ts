@@ -173,7 +173,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const mound = near && moundsOf(sheet, k);
   if (mound) tellYards(ground.buffers.attributes.area.array, ground.buffers.attributes.position.array, g.kind.length, mound, spots);
   if (planted) bankShrubs({ h, houses: tile.buildings, kindAt, y: over, corner, spots, posts: street.posts, mound }, things);
-  if (near) weeds({ houses: tile.buildings, stops: out.stops, posts: street.posts, kindAt, y: over, corner, alive, spots }, street.low);
+  if (near) weeds({ houses: tile.buildings, stops: out.stops, posts: street.posts, feet, kindAt, y: over, corner, alive, spots }, street.low);
   const loose = spots && strew(spots, { tile, seed, m, layer, stops: out.stops, posts: street.posts, alive, open: (x, z, y) => (lies.above(x, z, y + 1.5) ?? Infinity) > y + 3.5 });
   let low = Infinity, high = -Infinity;
   const position = ground.buffers.attributes.position.array;

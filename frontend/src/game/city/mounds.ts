@@ -61,7 +61,7 @@ export const entered = (spots: Pick<Spots, 'kept' | 'shops'> | undefined, whole 
 
 /** what `area.z` says of a yard: from 0 (paved however steep) over this (as steep as `BANK` allows) to twice this (a mound) */
 export const YARD_LEVEL = 0.4;
-const YARDS = (1 << KIND.lot) | (1 << KIND.tarred) | (1 << KIND.tiled) | (1 << KIND.site) | (1 << KIND.earth) | (1 << KIND.dirt) | (1 << KIND.gravel);
+const YARDS = (1 << KIND.lot) | (1 << KIND.tarred) | (1 << KIND.tiled) | (1 << KIND.site) | (1 << KIND.earth) | (1 << KIND.dirt) | (1 << KIND.gravel) | (1 << KIND.ballast) | (1 << KIND.void);
 
 /** writes it into the first `n` points of a tile's ground (`area`: four bytes a point, its kind first; `position` in m) */
 export function tellYards(area: ArrayLike<number> & { [i: number]: number }, position: ArrayLike<number>, n: number, mound: (x: number, z: number) => number, spots?: Pick<Spots, 'kept' | 'shops'>) {
