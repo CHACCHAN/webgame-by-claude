@@ -208,6 +208,13 @@ export function weatheredConcrete(kind: WeatheredKind): MeshStandardNodeMaterial
     const gap = abs(fract(bay.add(0.5)).sub(0.5)).mul(10) as Float;
     const felt = until(float(0.008).sub(pixel.mul(0.4)).max(0) as Float, float(0.012).add(pixel.mul(0.7)) as Float, gap).mul(min(float(0.02).div(pixel.max(1e-4)), 1));
     col = col.mul(felt.mul(0.75).oneMinus()) as unknown as Vec3;
+    // (from two metres moss is cushions with a rim: it takes hold in the pits and closes from there. As a soft film the runs
+    // above were green stripes painted down the wall. Quality ultra, over the photographed mortar)
+    if (naturePhotos()) {
+      const cushions = texture(macro, at.div(vec2(1.9, 1.7)).add(vec2(0.11, slow.b.mul(0.1)))) as unknown as Vec4;
+      const torn = cushions.g.mul(0.62).add(cushions.a.mul(0.2)).add(height.mul(0.42)).sub(0.12) as Float;
+      moss = mix(smoothstep(torn, torn.add(0.2), moss.mul(1.05)), moss, line(0.05, 0.2, pixel)) as Float;
+    }
   }
   crust = crust.mul(weather) as Float;
   lime = lime.mul(weather) as Float;

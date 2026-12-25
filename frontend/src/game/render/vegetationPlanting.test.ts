@@ -268,10 +268,10 @@ describe('vegetation planting', () => {
       for (const p of scrub) {
         expect(['sasa', 'yabu', 'kuzu']).toContain(scrubIds[p.species]);
         expect(terrain.roadDistAt(p.x, p.z)).toBeLessThan(150);
-        // (level ground only where no crown shades it)
+        // (level ground only where no crown shades it, but for a wood's edge beside the road, which closes down to the ground)
         const { steep } = rootingPoint(terrain.near, p.x, p.z), grid = terrain.near;
         const over = crowns.cover[Math.round((p.z - grid.z0) / grid.cell) * grid.nx + Math.round((p.x - grid.x0) / grid.cell)];
-        if (steep < 0.27) expect(over).toBeLessThan(25);
+        if (steep < 0.27 && terrain.roadDistAt(p.x, p.z) > 19) expect(over).toBeLessThan(25);
         // (what is lower than a driver's eye is in nobody's way)
         const root = rootingPoint(terrain.near, p.x, p.z).y;
         expect(p.y + SPECIES[scrubIds[p.species]].tall! * p.scale).toBeLessThanOrEqual(Math.max(limit(p.x, p.z) + 0.11, root + UNDER_EYE + 0.01));

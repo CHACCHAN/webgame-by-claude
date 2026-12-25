@@ -958,17 +958,19 @@ export function plantCover(
         for (let n = 0; n < 11; n++) {
           const x = x0 + own() * step, z = z0 + own() * step, dice = own();
           const d = terrain.roadDistAt(x, z);
-          if (!(d > 7 && d < BANK_REACH)) continue;
+          if (!(d > 6 && d < BANK_REACH)) continue;
           const q = rootingPoint(grid, x, z);
           // (more of it on the steep, where the ground between is seen from the side of the road straight on)
           if (q.steep > 2.3 || (n > 7 && q.steep < 0.7)) continue;
           const shade = crowns[Math.round((z - grid.z0) / grid.cell) * grid.nx + Math.round((x - grid.x0) / grid.cell)];
           // (on a steep cutting the crowns that cover a place on the map stand high over it)
-          if (shade > 70 + 185 * smoothstep(0.85, 1.35, q.steep)) continue;
+          // (and beside the road the light comes in from the side: a wood's edge closes down to the ground, or its floor lies open)
+          const mantle = ridge ? 0 : smoothstep(19, 12, d);
+          if (shade > 70 + 185 * Math.max(smoothstep(0.85, 1.35, q.steep), mantle)) continue;
           // level ground is the thickets' (above), but what no tree shades and nobody mows is no lawn either: it closes too, in
           // lower and looser stands (not the grassland over the tree line)
           const level = q.steep < 0.28;
-          if (level && (ridge || shade > 24)) continue;
+          if (level && (ridge || shade > 24 + 231 * mantle)) continue;
           if (lf.waterLevel !== null && q.y < lf.waterLevel + 0.4) continue;
           const bare = smoothstep(0.3, 0.95, q.steep), grown = stand(x, q.y, z, bare, smoothstep(1.05, 1.75, q.steep));
           if (dice > grown * (level ? 0.62 : 0.94 - 0.16 * bare) || grown < 0.34 * bare) continue;
@@ -978,7 +980,7 @@ export function plantCover(
             track.project(x, q.y, z, -1, proj);
             const i = clamp(Math.round(proj.s), 0, track.count - 1);
             if (track.zone[i] === 'bridge' || track.zone[i] === 'rockshed') continue;
-            if (Math.abs(proj.lateral) < track.width[i] / 2 + SHOULDER + 2.2) continue;
+            if (Math.abs(proj.lateral) < track.width[i] / 2 + SHOULDER + 1.7) continue;
             if (proj.s < track.startS + 45 && Math.abs(proj.lateral) < 16) continue;
             if (opts.accept && !opts.accept(proj.s, proj.lateral)) continue;
           }

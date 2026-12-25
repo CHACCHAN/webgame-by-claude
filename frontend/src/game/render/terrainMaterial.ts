@@ -451,8 +451,10 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     // shrubs. This part of the slope sees the sun at grazing incidence.
     const grass = tFloor.oneMinus().mul(tRock.oneMinus()).mul((tGravel ?? gravelW).oneMinus());
     const above = look.waterLevel === null ? float(1) : smoothstep(0.5, 2.4, P.y.sub(look.waterLevel));
-    const cover = max(verge, SKY.isSun.mul(grass).mul(above).mul(urban.oneMinus()));
-    const blade = mix(0.24, 0.065, grass.mul(SKY.isSun));
+    // (at ultra by the moon too: an open slope against it was white between black bushes, as if it had snowed)
+    const low = wild || farSoil ? float(1) : SKY.isSun;
+    const cover = max(verge, low.mul(grass).mul(above).mul(urban.oneMinus()));
+    const blade = mix(0.24, 0.065, grass.mul(low));
     const gloss = mix(1, blade, cover.mul(float(1).sub(wet)));
     const turf = wild ? mix(vec3(0.98, 0.98, 0.96), vec3(0.62, 0.72, 0.56), soil) : mix(vec3(0.86, 0.93, 1.08), vec3(0.34, 0.62, 0.39), soil);
     col = col.mul(mix(vec3(1), turf, bankLight)) as unknown as Vec3;
