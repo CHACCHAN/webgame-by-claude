@@ -11,6 +11,7 @@ import { KIND } from '../format';
 import { FRONT, KERB } from './told';
 import { BUILT, CELL, SIDE, far, inClosed, type Ground, type Streets } from './ground';
 import { ALL_RED, WALK_OVER, YELLOW } from '../signals';
+import { sq } from '../traffic/paths';
 import SHUT from './shut.json';
 
 /** m between two samples; the outermost places looked at across the line, and the step between them */
@@ -443,7 +444,7 @@ export class Ways {
           const px = q.x + d * q.ux * out, pz = q.z + d * q.uz * out;
           if (g >= 0 && !this.isle(px, pz, d * q.ux, d * q.uz)) break;
           zebras.forEach((o, i) => {
-            if (done[i] || (o.ux * q.ux + o.uz * q.uz) ** 2 < 0.9) return;
+            if (done[i] || sq(o.ux * q.ux + o.uz * q.uz) < 0.9) return;
             const m = ((o.x - px) * q.ux + (o.z - pz) * q.uz) * d - o.half, off = (o.x - px) * q.uz - (o.z - pz) * q.ux;
             if (m > -1 && m < least && off * off < 6.25) (least = m), (next = i);
           });
@@ -465,8 +466,8 @@ export class Ways {
       const lit = (o: (typeof zebras)[0]) => {
         let signal = -1, least = 7 * 7;
         for (const l of lights) {
-          if ((l.fx * q.ux + l.fz * q.uz) ** 2 < 0.75) continue;
-          const end = l.fx * o.ux + l.fz * o.uz > 0 ? -1 : 1, d = (l.x - o.x - end * o.ux * o.half) ** 2 + (l.z - o.z - end * o.uz * o.half) ** 2;
+          if (sq(l.fx * q.ux + l.fz * q.uz) < 0.75) continue;
+          const end = l.fx * o.ux + l.fz * o.uz > 0 ? -1 : 1, d = sq(l.x - o.x - end * o.ux * o.half) + sq(l.z - o.z - end * o.uz * o.half);
           if (d < least) (least = d), (signal = l.controller * 2 + l.phase);
         }
         return signal >= 0 && streets.roads.controllers[signal >> 1]?.cycle ? signal : -1;
@@ -494,7 +495,7 @@ export class Ways {
   /** Whether a painted crossing (its middle) is one of those nobody uses. */
   private isShut(mx: number, mz: number) {
     const { ground: { x0, z0 }, shut } = this, x = 10 * (mx + x0), z = 10 * (mz + z0);
-    for (let i = 0; i < shut.length; i += 2) if ((shut[i] - x) ** 2 + (shut[i + 1] - z) ** 2 < 20 * 20) return true;
+    for (let i = 0; i < shut.length; i += 2) if (sq(shut[i] - x) + sq(shut[i + 1] - z) < 20 * 20) return true;
     return false;
   }
 
@@ -575,10 +576,10 @@ export class Ways {
       if (!free || use > 1 || road > (use ? PLAIN + 1 : QUIET)) continue;
       // (a painted crossing beside it is the way to take)
       const mx = (px + qx) / 2, mz = (pz + qz) / 2;
-      let painted = this.unused.some(([X, Z, ux, uz]) => far(X - mx, Z - mz) < 8 && (ux * tx + uz * tz) ** 2 > 0.6);
+      let painted = this.unused.some(([X, Z, ux, uz]) => far(X - mx, Z - mz) < 8 && sq(ux * tx + uz * tz) > 0.6);
       for (let i = 0; i < crossings && !painted && g < first; i++) {
         const l = this.links[i], ux = l.bx - l.ax, uz = l.bz - l.az;
-        painted = far((l.ax + l.bx) / 2 - mx, (l.az + l.bz) / 2 - mz) < 8 && (ux * tx + uz * tz) ** 2 > 0.6 * (ux * ux + uz * uz);
+        painted = far((l.ax + l.bx) / 2 - mx, (l.az + l.bz) / 2 - mz) < 8 && sq(ux * tx + uz * tz) > 0.6 * (ux * ux + uz * uz);
       }
       if (!painted) this.links.push({ kind: LINK.mouth, g, h: best, signal: -1, out: 0, ax: px, az: pz, bx: qx, bz: qz, wide, ka: 0, kb: 0, da: 0, db: 0 });
     }

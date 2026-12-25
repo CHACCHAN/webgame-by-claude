@@ -164,6 +164,7 @@ export const GIVE = { never: 0, always: 1, inside: 2 } as const;
 
 /** √(x² + z²), written out: `x ** 2` and `Math.hypot` may differ between browsers in the last bit */
 const far = (x: number, z: number) => Math.sqrt(x * x + z * z);
+export const sq = (x: number) => x * x;
 
 /**
  * The lanes' middles of a street for its two directions, each from the left of its own traffic, as metres to the right
@@ -672,7 +673,7 @@ function crosswalks(list: readonly number[]) {
         const light = list[i + 4], ax = list[i] / 10, az = list[i + 1] / 10, ex = list[i + 2] / 10 - ax, ez = list[i + 3] / 10 - az, wide = far(ex, ez), det = dx * ez - dz * ex;
         // (his own signal's other half: they stand while he drives)
         if (light >> 1 === from.signal && light !== own) continue;
-        if (det * det < (0.4 * m * wide) ** 2) continue;
+        if (det * det < sq(0.4 * m * wide)) continue;
         const f = ((ax - x[u - 1]) * ez - (az - z[u - 1]) * ex) / det, g = ((ax - x[u - 1]) * dz - (az - z[u - 1]) * dx) / det;
         if (f < 0 || f > 1 || g < -ENDS / wide || g > 1 + ENDS / wide) continue;
         const at = s[u - 1] + (s[u] - s[u - 1]) * f - (HALF * m * wide) / Math.abs(det);

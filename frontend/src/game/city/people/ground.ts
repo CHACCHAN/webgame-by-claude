@@ -6,7 +6,7 @@
 // to the last bit in every browser, a sine or `Math.hypot` need not.
 import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, TILE, USE, fill, type Bar, type Building, type Roads, type Sheet, type Street, type Tile } from '../format';
 import { CLOSED } from '../traffic/fleet';
-import { along, courseOf, type Spot } from '../traffic/paths';
+import { along, courseOf, sq, type Spot } from '../traffic/paths';
 import { STEEP } from '../traffic/parking';
 import { roll } from '../traffic/timetable';
 
@@ -339,7 +339,7 @@ export class Ground {
   private park({ roads }: Streets, sheet: (i: number, j: number) => Sheet | null, signs: number[], stops: number[], bars: number[]) {
     const { x0, z0 } = this, p: Spot = [0, 0, 0, 1], shut = this.shut(), on = (x: number, z: number) => Math.floor((z + z0) / SHEET) * 4096 + Math.floor((x + x0) / SHEET);
     const clear = (list: number[], x: number, z: number, r: number, own: number) => {
-      for (let i = 0; i < list.length; i += 2) if ((list[i] - x) ** 2 + (list[i + 1] - z) ** 2 < r * r && on(list[i], list[i + 1]) === own) return false;
+      for (let i = 0; i < list.length; i += 2) if (sq(list[i] - x) + sq(list[i + 1] - z) < r * r && on(list[i], list[i + 1]) === own) return false;
       return true;
     };
     for (const [n, s] of roads.streets.entries()) {

@@ -12,7 +12,7 @@
 .online-results .ol-panel, .room-gone .ol-panel { left: 0; right: 0; margin: 0 auto; width: min(42rem, 94vw); }
 
 /* ---- lobby */
-.ol-section { display: grid; gap: 0.5rem; min-width: 0; }
+.ol-section { display: grid; align-content: start; gap: 0.5rem; min-width: 0; }
 .ol-section label { display: flex; align-items: center; gap: 0.7rem; font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.24em; color: var(--cyan); }
 .ol-section label::after { content: ''; flex: 1; height: 1px; background: var(--line-soft); }
 .ol-help { font-size: var(--fs-s); color: var(--muted); }

@@ -3,7 +3,7 @@
 // streets that are wide enough for it. Worked out from the sheet alone (in the traffic's worker; DOM-free), so
 // everybody finds the same ones. Nobody parks before a front that looks on a street: its doors are there; nor on a slope.
 import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, STAIRS, TILE, isLot, type Roads, type Sheet, type Street, type Tile } from '../format';
-import { along, courseOf, type Spot } from './paths';
+import { along, courseOf, sq, type Spot } from './paths';
 import { roll } from './timetable';
 
 /** the raster everything is decided on: cells of half a metre */
@@ -35,7 +35,7 @@ export type Ranked = Street & { ranks?: boolean };
 export function rank(roads: Roads, quarters: readonly { x: number; z: number; r: number }[]) {
   for (const s of roads.streets as Ranked[]) {
     const n = s.line.length, x = (s.line[0] + s.line[n - 2]) / 20, z = (s.line[1] + s.line[n - 1]) / 20, wide = (s.l + s.r) / 10;
-    if (s.cls === ROAD.tertiary && !s.level && !s.link && s.fwd === 1 && s.back === 1 && wide >= RANK.wide[0] && wide < RANK.wide[1] && quarters.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r)) s.ranks = true;
+    if (s.cls === ROAD.tertiary && !s.level && !s.link && s.fwd === 1 && s.back === 1 && wide >= RANK.wide[0] && wide < RANK.wide[1] && quarters.some((q) => sq(q.x - x) + sq(q.z - z) < q.r * q.r)) s.ranks = true;
   }
 }
 
@@ -193,7 +193,7 @@ export function park(sheet: Sheet, roads: Roads | null = null, shut: readonly St
   // ---- the edges a row can have its back to: borders of tarred ground, and walls that look on no street
   const edges: number[][] = [];
   const edge = (ax: number, az: number, bx: number, bz: number) => {
-    const L = Math.sqrt((bx - ax) ** 2 + (bz - az) ** 2);
+    const L = Math.sqrt(sq(bx - ax) + sq(bz - az));
     if (L >= ROW * BAY.wide + 0.4) edges.push([ax, az, (bx - ax) / L, (bz - az) / L, L]);
   };
   const taken = new Uint8Array(N * N);
@@ -232,7 +232,7 @@ export function park(sheet: Sheet, roads: Roads | null = null, shut: readonly St
     // the ground before a front stays free
     for (const b of t.buildings) b.walls.forEach((w, i) => {
       if (!w.street) return;
-      const n = b.ring.length / 2, j = (i + 1) % n, ax = X + b.ring[2 * i] / 100, az = Z + b.ring[2 * i + 1] / 100, bx = X + b.ring[2 * j] / 100, bz = Z + b.ring[2 * j + 1] / 100, L = Math.sqrt((bx - ax) ** 2 + (bz - az) ** 2) || 1, ux = (bx - ax) / L, uz = (bz - az) / L;
+      const n = b.ring.length / 2, j = (i + 1) % n, ax = X + b.ring[2 * i] / 100, az = Z + b.ring[2 * i + 1] / 100, bx = X + b.ring[2 * j] / 100, bz = Z + b.ring[2 * j + 1] / 100, L = Math.sqrt(sq(bx - ax) + sq(bz - az)) || 1, ux = (bx - ax) / L, uz = (bz - az) / L;
       for (let s = 0.2; s < L; s += 0.4) for (let d = 0.2; d < FRONT; d += 0.4) {
         const x = Math.floor((ax + ux * s + uz * d) / CELL), z = Math.floor((az + uz * s - ux * d) / CELL);
         if (x >= 0 && z >= 0 && x < N && z < N) taken[z * N + x] = 1;
@@ -305,7 +305,7 @@ function kerbs(sheet: Sheet, g: Uint8Array, roads: Roads, shut: readonly Strip[]
     for (const b of t.bars) bars.push(X + b.x / 100, Z + b.z / 100);
   });
   const clear = (list: number[], by: number, x: number, z: number, r: number) => {
-    for (let i = 0; i < list.length; i += by) if ((list[i] - x) ** 2 + (list[i + 1] - z) ** 2 < r * r) return false;
+    for (let i = 0; i < list.length; i += by) if (sq(list[i] - x) + sq(list[i + 1] - z) < r * r) return false;
     return true;
   };
   /** whether one can stand there, its nose along dx, dz and the kerb on its left */
@@ -347,7 +347,7 @@ function kerbs(sheet: Sheet, g: Uint8Array, roads: Roads, shut: readonly Strip[]
       // 25 cm off the left kerb
       const [, , dx, dz] = p, o = s.l / 10 - 0.25 - 0.92, x = p[0] + dz * o, z = p[1] - dx * o;
       // (not in a quarter for people on foot)
-      if (shut.some((q) => q.pts.length === 4 && (q.pts[0] - x) ** 2 + (q.pts[1] - z) ** 2 < q.r * q.r && q.pts[0] === q.pts[2])) continue;
+      if (shut.some((q) => q.pts.length === 4 && sq(q.pts[0] - x) + sq(q.pts[1] - z) < q.r * q.r && q.pts[0] === q.pts[2])) continue;
       if (room(x, z, dx, dz)) out.push(x, z, Math.atan2(dx, dz), roll(n, k, 0x15));
     }
   }

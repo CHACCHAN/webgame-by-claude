@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode, type WheelEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode, type WheelEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { gameHolder } from '../GameCanvas';
 import { useApp } from '../../store/app';
@@ -21,6 +21,8 @@ import { CONDITIONS, ConditionsSelect } from './RaceSetup';
 import { CourseSelect } from './Menus';
 import { useOverScreen } from '../Shell';
 import { neighbourVehicle, OnlineVehicle } from '../garage/OnlineVehicle';
+import { catalogueBox, garageFramingFor } from '../garage/picker';
+import type { Game } from '../../game/Game';
 import type { TimeOfDay } from '../../game/render/Environment';
 import { cameFromCity } from '../../store/roam';
 import { returnToTown } from '../roam/link';
@@ -60,6 +62,9 @@ export function OnlineLobbyScreen() {
   const [code, setCode] = useState('');
   // the car select open over this screen (on which vehicle); its keys replace this screen's meanwhile
   const [picking, setPicking] = useState<CarId | null>(null);
+  // the entered vehicle, in what the panel leaves free (the car select over the screen has a framing of its own)
+  const { garage } = traitsOf(CAR_SPECS[carId]);
+  const free = usePanelFraming(!picking, useCallback((view: { w: number; h: number }, left: number) => garageFramingFor(view, catalogueBox(view.h, left, view.w), garage), [garage]));
   // the fighters race only at Edwards: picking another course swaps one for the first vehicle it allows
   useEffect(() => {
     if (!vehiclesFor(course).includes(useOnline.getState().carId)) chooseCar(vehiclesFor(course)[0]);
@@ -80,9 +85,9 @@ export function OnlineLobbyScreen() {
     }
   }, !picking);
   return (
-    <div className="screen online-lobby">
+    <div className="screen online-lobby" ref={free.root}>
       <ScreenHead jp="オンライン対戦" en="ONLINE BATTLE" note={`最大${MAX_PLAYERS}人・ルームコードで集まる`} />
-      <div className="ol-panel stagger">
+      <div className="ol-panel stagger" ref={free.panel}>
         {!player ? (
           <form className="ol-section" onSubmit={(e) => { e.preventDefault(); sfx.confirm(); void registerName(name); }}>
             <label>走り屋ネーム（16文字まで）</label>
@@ -293,8 +298,8 @@ function LobbyTags({ room, playerId, choosing }: { room: RoomState; playerId: nu
   );
 }
 
-/** The line-up behind the room stands in the part of the screen its panel leaves free (`lineupFraming`). */
-function useLineupFraming(shown: boolean) {
+/** What stands behind the screen is framed in the part its panel leaves free (`aim`, from the window and the panel's right edge). */
+function usePanelFraming(shown: boolean, aim: (view: { w: number; h: number }, left: number) => Game['garageFraming']) {
   const root = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = root.current, side = panel.current, game = gameHolder.game;
@@ -304,12 +309,12 @@ function useLineupFraming(shown: boolean) {
     const frame = () => {
       const w = el.clientWidth, h = el.clientHeight;
       if (!w || !h) return;
-      // (a window hardly wider than the panel has no free part: the line-up stays in the middle, behind it)
+      // (a window hardly wider than the panel has no free part: it stays in the middle, behind it)
       const x = side.offsetLeft + side.offsetWidth, left = w - x > 0.2 * w ? x : 0;
       const key = [w, h, left].join();
       if (key === last) return;
       last = key;
-      game.garageFraming = lineupFraming({ w, h }, left, w);
+      game.garageFraming = aim({ w, h }, left);
     };
     frame();
     const watch = new ResizeObserver(frame);
@@ -319,9 +324,12 @@ function useLineupFraming(shown: boolean) {
       watch.disconnect();
       game.garageFraming = before;
     };
-  }, [shown]);
+  }, [shown, aim]);
   return { root, panel };
 }
+
+/** the room's line-up */
+const lineupAim = (view: { w: number; h: number }, left: number) => lineupFraming(view, left, view.w);
 
 /**
  * The room: code to share, its course and conditions (the host's to change: the course select and the conditions
@@ -337,7 +345,7 @@ export function OnlineRoomScreen() {
   const [setup, setSetup] = useState<'course' | 'conditions' | null>(null);
   useOverScreen(!!setup);
   // (the car select over the room has a framing of its own)
-  const free = useLineupFraming(!!room && !!player && !picking);
+  const free = usePanelFraming(!!room && !!player && !picking, lineupAim);
   useEffect(() => {
     void gameHolder.game?.audio?.playMusic('bgm_online');
     // the members' vehicles on the course (again after a picker that showed the garage)

@@ -10,6 +10,7 @@
 import { KIND as GROUND, PER, PROP, SHEET, TILE, USE, type Sheet } from '../format';
 import { BLINK } from '../signals';
 import type { Crossing, LevelCrossings } from '../traffic/crossings';
+import { sq } from '../traffic/paths';
 import { roll } from '../traffic/timetable';
 import { BODY, BUILT, DOWN, Ground, RIM, SIDE, far, heading, type Streets } from './ground';
 import type { Crowd } from './ease';
@@ -183,7 +184,7 @@ export class Party {
       else (v = pace), (d = d0 + (pace * up) / 2 + pace * (e - up));
     }
     const here = this.where(d, spot), ox = here.x, oz = here.z, { file, on } = here;
-    if ((ox + this.x0 - cx) ** 2 + (oz + this.z0 - cz) ** 2 > r * r) return;
+    if (sq(ox + this.x0 - cx) + sq(oz + this.z0 - cz) > r * r) return;
     // how much it stands (0 … 1), and at which stop: two seconds to gather and to set off again
     let still = 0, i = -1;
     if (stop) (i = k / 7), (still = soft((e - lasts + 1.3) / 2.1));
@@ -387,7 +388,7 @@ export class Region {
       const dx = b[5 * k + 2] - b[5 * k], dz = b[5 * k + 3] - b[5 * k + 1], L = far(dx, dz);
       // a front to the street, not met at a flat angle, and not its corner
       const X = px + nx * m, Z = pz + nz * m;
-      if (!h.walls[ground.wall[k]]?.street || L < 1.6 || !clear(X, Z, -nx, -nz, m - w.hi[g]) || (dx * nx + dz * nz) ** 2 > 0.3 * L * L || Math.min(far(X - b[5 * k], Z - b[5 * k + 1]), far(X - b[5 * k + 2], Z - b[5 * k + 3])) < 0.6) continue;
+      if (!h.walls[ground.wall[k]]?.street || L < 1.6 || !clear(X, Z, -nx, -nz, m - w.hi[g]) || sq(dx * nx + dz * nz) > 0.3 * L * L || Math.min(far(X - b[5 * k], Z - b[5 * k + 1]), far(X - b[5 * k + 2], Z - b[5 * k + 3])) < 0.6) continue;
       // (in a corner the rays draw together)
       const near = doors[doors.length - 1];
       if (near && far(near.x - X, near.z - Z) < APART) continue;
@@ -404,7 +405,7 @@ export class Region {
         for (const [ux, uz] of [[s.dz, -s.dx], [-s.dz, s.dx], [s.dx, s.dz], [-s.dx, -s.dz]]) {
           const g = w.nearest(x, z, 9, ux, uz, 0.6);
           if (g < 0) continue;
-          const o = Math.min(w.hi[g], Math.max(w.lo[g], (x - w.x[g]) * w.nx[g] + (z - w.z[g]) * w.nz[g])), d = (w.x[g] + w.nx[g] * o - x) ** 2 + (w.z[g] + w.nz[g] * o - z) ** 2 + q;
+          const o = Math.min(w.hi[g], Math.max(w.lo[g], (x - w.x[g]) * w.nx[g] + (z - w.z[g]) * w.nz[g])), d = sq(w.x[g] + w.nx[g] * o - x) + sq(w.z[g] + w.nz[g] * o - z) + q;
           if (d < least) (least = d), (best = g);
         }
       }
