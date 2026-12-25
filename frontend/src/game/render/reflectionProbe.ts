@@ -383,8 +383,12 @@ export const probeOn: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate
 /** how much of the cube something at `P` mirrors that is no player's vehicle: all of it up to `near` metres from the cube's middle, nothing from `far` on */
 export const probeNear = (P: N, near: number, far: number): N => (centres.element(0).xyz.sub(P).length() as N).smoothstep(near, far).oneMinus().mul(probeOn);
 
-/** steps of `probeTrace`: from `FIRST` metres on, each `WIDER` times as far; a crossing is halved `REFINE` times */
-const STEPS = 18, FIRST = 0.7, WIDER = 1.45, REFINE = 4;
+/**
+ * steps of `probeTrace`: from `FIRST` metres on, each `NEARER` times as far up to `CLOSE` metres and `WIDER` times beyond; a crossing is halved
+ * `REFINE` times. (A ray that leaves the road at a flat angle is under the kerb and the pavement for a metre or two only: with steps of
+ * 1.45 all the way one pixel in ten stepped over it and showed the lit window beyond, rows of bright dots along the gutter, 12-26.)
+ */
+const STEPS = 21, FIRST = 0.7, NEARER = 1.25, CLOSE = 10, WIDER = 1.55, REFINE = 4;
 /** the cube's level for a ray whose end the cube cannot see: the light of a few degrees round its direction */
 const UNSEEN = 4.5;
 
@@ -409,10 +413,10 @@ export function probeTrace(P: N, D: N, first: N | null = null): N {
     const r: N = float(1).div(max(seen(from, float(0)).a, 1 / 3000)).toVar(), b: N = dot(q, D).toVar();
     return vec2(from.length().sub(r), max(b.mul(b).sub(dot(q, q)).add(r.mul(r)), 0).sqrt().sub(b));
   };
-  const t: N = (first ? float(WIDER).pow(first).mul(FIRST) : float(FIRST)).toVar(), before: N = float(0).toVar(), hit: N = float(0).toVar();
+  const t: N = (first ? float(NEARER).pow(first).mul(FIRST) : float(FIRST)).toVar(), before: N = float(0).toVar(), hit: N = float(0).toVar();
   const off: N = float(-1).toVar(), outline: N = float(0).toVar();
   Loop(STEPS, () => {
-    const now: N = look(t).toVar();
+    const now: N = look(t).toVar(), next: N = t.mul(select(t.lessThan(CLOSE), float(NEARER), float(WIDER))).toVar();
     If(now.x.greaterThan(0).and(off.lessThanEqual(0)), () => {
       const lo: N = before.toVar(), hi: N = t.toVar(), gap: N = now.x.toVar();
       // (an index of its own: the loop round it has `i`)
@@ -434,7 +438,7 @@ export function probeTrace(P: N, D: N, first: N | null = null): N {
         Break();
       });
       outline.assign(lo);
-    }).ElseIf(now.x.lessThanEqual(0).and(now.y.lessThan(t.mul(WIDER))), () => {
+    }).ElseIf(now.x.lessThanEqual(0).and(now.y.lessThan(next)), () => {
       // before something nearer than the next step: is it what the ray meets? (a sign far ahead is lower than a step
       // is long, and the next point would already be over it)
       const at: N = now.y.mul(1.012).add(0.02).toVar(), o: N = look(at).x.toVar();
@@ -445,7 +449,7 @@ export function probeTrace(P: N, D: N, first: N | null = null): N {
     });
     off.assign(now.x);
     before.assign(t);
-    t.mulAssign(WIDER);
+    t.assign(next);
   });
   // (nothing met: the sky, if that is what is seen at the end; else the ray ended behind something, or began there)
   return select(hit.greaterThan(0), vec3(hit, 0, 0), select(off.lessThan(0), vec3(600, 0, 0), select(outline.greaterThan(1), vec3(outline, 0, 1), vec3(600, UNSEEN, 0))));
