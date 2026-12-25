@@ -92,7 +92,9 @@ const SHEETS = {
       const p = { x: x + c * a + s * d, y: P.surface(x, z, 1e4) + 1.2, z: z - s * a + c * d };
       return g.city.sight.clear(p, { x: p.x + 150 * k.x, y: p.y + 150 * k.y, z: p.z + 150 * k.z }) > 0.9;
     });
-    const open = (x, z) => [[0, 0], [0, 4], [-3, 5], [3, 5], [0, 8], [-3, 9], [3, 9], [0, 12]].every(([a, d]) => [1, 13].includes(P.kindAt(x + c * a + s * d, z - s * a + c * d))) && (!sun || lit(x, z));
+    // (and level: on steps or a terrace they would stand on different floors)
+    const flat = (x, z, a, d) => Math.abs(P.surface(x + c * a + s * d, z - s * a + c * d, 1e4) - P.surface(x, z, 1e4)) < 0.12 + 0.02 * d;
+    const open = (x, z) => [[0, 0], [0, 4], [-3, 5], [3, 5], [0, 8], [-3, 9], [3, 9], [0, 12]].every(([a, d]) => [1, 13].includes(P.kindAt(x + c * a + s * d, z - s * a + c * d)) && flat(x, z, a, d)) && (!sun || lit(x, z));
     for (let r = 0; r < 60; r += 0.7) for (let k = 0, n = Math.max(1, Math.round(r * 6)); k < n; k++) {
       const x = x0 + r * Math.cos((k / n) * 2 * Math.PI), z = z0 + r * Math.sin((k / n) * 2 * Math.PI);
       if (open(x, z)) return [x, z];

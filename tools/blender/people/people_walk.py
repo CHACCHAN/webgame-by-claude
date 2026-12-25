@@ -108,8 +108,8 @@ def place(R, at, bind_R, bind_at):
 # each set), by height over the ground, for the bearings 0, 45, 90, 135 and 180 degrees from straight ahead; the first set
 # is hinged for skirts that end over or at the knee, the second for those that end below it
 HANG = {
-    .48: ((.45, .55, .65, .75, .85), ((.129, .125, .121, .120, .120), (.132, .128, .124, .124, .124), (.155, .156, .158, .160, .166), (.137, .137, .140, .143, .143), (.134, .134, .135, .137, .130))),
-    .21: ((.25, .35, .45, .55, .65, .75, .85), ((.149, .143, .139, .136, .132, .128, .124), (.165, .154, .149, .144, .140, .137, .130), (.195, .190, .186, .183, .183, .180, .174), (.165, .161, .158, .154, .150, .147, .144), (.151, .147, .144, .141, .138, .135, .129))),
+    .48: ((.45, .55, .65, .75, .85), ((.128, .123, .121, .117, .111), (.119, .117, .118, .115, .112), (.161, .166, .172, .176, .176), (.139, .146, .153, .159, .159), (.126, .131, .134, .136, .126))),
+    .21: ((.25, .35, .45, .55, .65, .75, .85), ((.158, .148, .142, .134, .127, .119, .107), (.170, .160, .150, .142, .132, .124, .112), (.213, .210, .207, .204, .200, .193, .177), (.167, .171, .170, .171, .170, .169, .157), (.155, .153, .152, .151, .148, .142, .126))),
 }
 
 
@@ -174,30 +174,63 @@ class Figure:
         band = np.array([0, waist, j['pelvis'][2]])
         P = np.concatenate([R0, (np.einsum('...ij,j->...i', P[..., :3], band) + P[..., 3] - np.einsum('...ij,j->...i', R0, band))[..., None]], -1)
         heights, hang = HANG[hem]
+        around = np.arange(8) * math.pi / 4
+        n_ = np.stack([np.sin(around), 0 * around, np.cos(around)], -1)
+        hinges = np.array([0, waist, 0]) + n_ * (.145, 0, .10)
+        d0s = np.sum(n_ * hinges * (1, 0, 1), -1)
+        # what the legs reach at each height, as cloth spans it: the hull of both, from the axis outwards
+        phi = np.linspace(0, 2 * np.pi, 72, endpoint=False)
+        cos_ = np.cos(np.arange(32)[:, None] * math.pi / 16 - phi[None])
+        lines = []
+        for L in legs:
+            hip = L['hip_at']
+            q = [(hip * (1 - s) + L['knee_at'] * s if s <= 1 else L['knee_at'] * (2 - s) + L['ankle_at'] * (s - 1)) for s in np.linspace(.2, 2, 37)]
+            q = np.stack(q, 1)
+            lines.append(np.einsum('...ji,...nj->...ni', P[..., :3], q - P[:, None, :, 3]))
+        r_ = np.interp(np.linspace(.2, 2, 37), [.3, .65, 1, 1.35, 1.7, 2], [.088, .076, .064, .062, .050, .040])
+        levels = np.linspace(hem, waist - .20, 8)
+        need = np.full((frames, 8), -1.0)
+        for y in levels:
+            h = np.full((frames, len(phi)), -9.0)
+            for b in lines:
+                far = np.abs(b[..., 1] - y)
+                k = far.argmin(1)
+                f = np.arange(frames)
+                c, on = b[f, k], far[f, k] < .06
+                h = np.maximum(h, np.where(on[:, None], c[:, :1] * np.sin(phi) + c[:, 2:] * np.cos(phi) + r_[k][:, None], -9))
+            fine = np.min(np.where(cos_[None] > .1, np.maximum(h, .06)[:, None] / np.maximum(cos_, .1)[None], 9), -1) + .012
+            # (between two hinges the cloth goes with both: what reaches out there lifts them both)
+            rho = fine[:, ::4].copy()
+            for _ in range(4):
+                for k in (1, 2, 3):
+                    t = k / 4
+                    lack = np.maximum(fine[:, k::4] - rho * (1 - t) - np.roll(rho, -1, 1) * t, 0) / ((1 - t) ** 2 + t ** 2)
+                    rho += lack * (1 - t) + np.roll(lack * t, 1, 1)
+            # (a long one lies on the calf in a fold, not in a line)
+            rho = rho + .02 * (hem < .3) * (1 - smooth(.35, .5, y))
+            still = np.array([np.interp(y, heights, hang[min(i, 8 - i)]) for i in range(8)])
+            need = np.maximum(need, np.arctan((rho - d0s) / (waist - y)) - np.arctan((still - d0s) / (waist - y)))
+        # what is pushed out ahead and behind is drawn in at the sides: the hem is only so long
+        still = np.array([np.interp(hem, heights, hang[min(i, 8 - i)]) for i in range(8)])
+        rest = np.arctan((still - d0s) / (waist - hem))
+
+        def girth(turn):
+            r = d0s + np.tan(np.clip(turn + rest, -1.2, 1.2)) * (waist - hem)
+            x, z = r * np.sin(around), r * np.cos(around)
+            return np.sum(np.hypot(x - np.roll(x, 1, -1), z - np.roll(z, 1, -1)), -1)
+        most = {.48: 1.06, .21: 1.16}[hem]
+        lo, hi = np.full(frames, -.20), np.zeros(frames)
+        for _ in range(20):
+            m_ = (lo + hi) / 2
+            big = girth(np.maximum(need, m_[:, None])) > most
+            lo, hi = np.where(big, lo, m_), np.where(big, m_, hi)
+        needs = np.clip(np.maximum(need, lo[:, None]), -.25, 1.0)
+        needs = np.where(needs > 0, needs * loose, needs)
         for i in range(8):
             a = i * math.pi / 4
-            n, t = np.array([math.sin(a), 0, math.cos(a)]), np.array([math.cos(a), 0, -math.sin(a)])
-            hinge = np.array([0, waist, 0]) + n * (.145, 0, .10)
-            d0 = float(n @ (hinge * (1, 0, 1)))
-            # how the cloth hangs at rest
-            still = np.array(hang[min(i, 8 - i)])
-            need = np.zeros(frames)
-            for side, L in ((1, legs[0]), (-1, legs[1])):
-                hip = L['hip_at']
-                for s in np.linspace(.3, 1.95, 12):
-                    r = np.interp(s, [.3, .65, 1, 1.35, 1.7, 2], [.088, .076, .062, .062, .050, .040])
-                    p = hip * (1 - s) + L['knee_at'] * s if s <= 1 else L['knee_at'] * (2 - s) + L['ankle_at'] * (s - 1)
-                    b = np.einsum('...ji,...j->...i', P[..., :3], p - P[..., 3])
-                    drop = np.maximum(waist - b[..., 1], .05)
-                    # (what is below the hem touches nothing)
-                    firm = smooth(hem - .05, hem + .03, b[..., 1])
-                    side_ = np.maximum(.09, .42 * (b @ n))
-                    near = 1 - smooth(0, .11, np.abs(b @ t) - side_)
-                    rest = np.arctan((np.interp(b[..., 1], heights, still) - d0) / drop)
-                    # (a long one lies on the calf in a fold, not in a line)
-                    fold = .03 * (hem < .3) * (1 - smooth(.35, .5, b[..., 1]))
-                    need = np.maximum(need, near * firm * (np.arctan((b @ n + r + .012 + fold - d0) / drop) - rest))
-            need = loose * np.clip(need, 0, 1.0)
+            n = n_[i]
+            hinge = hinges[i]
+            need = needs[:, i]
             # (out at once, back with the cloth's own weight; over a few strides so that the round closes)
             y, k, track = need[0], 1 - math.exp(-1 / (.09 * frames)), []
             for q in range(4 * frames):

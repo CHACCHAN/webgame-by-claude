@@ -271,7 +271,7 @@ class FleshModel extends PhysicalLightingModel {
     super.direct(...args);
     const nl: N = dot(normalView, L).toVar(), own: N = (diffuseColor as N).xyz;
     // (Lambert's cosine, wrapped round by a share of its own for red, green and blue, each keeping its sum)
-    const far = vec3(0.34, 0.14, 0.08), round: N = max(nl.add(far).div(far.add(1).mul(far.add(1))), 0).sub(max(nl, 0));
+    const far = vec3(0.17, 0.07, 0.04), round: N = max(nl.add(far).div(far.add(1).mul(far.add(1))), 0).sub(max(nl, 0));
     sum.addAssign(light.mul(own).mul(round).mul(skin.mul(level('soft')).div(Math.PI)));
     const H: N = normalize(L.add(V)).toVar(), lobe = (shift: number, power: number): N => {
       const t: N = dot(normalize(strand.add((normalView as N).mul(shift))), H).toVar();

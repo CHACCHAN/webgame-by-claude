@@ -140,7 +140,7 @@ def skirt(name, folder):
     v, q, Q, ids = d['v'], d['q'], d['cut'], d['part_skirt']
     n = L.normals(v, q)
     ao = L.shade(v, n, [(v, q), C.kept(f'legs-{sex}', lambda: B.body(sex, .006, arms=False)).mesh()], reach=.09)
-    s = L.Sheet('skirt', v[ids], n[ids], Q[ids], ao[ids], SIZES['skirt'], rows=ROWS['skirt'], cols=COLUMNS['skirt'], closed=True, hems=(.005, None), weigh=body_weights(sex, 1.0, kind in ('flare', 'long')))
+    s = L.Sheet('skirt', v[ids], n[ids], Q[ids], ao[ids], SIZES['skirt'], rows=ROWS['skirt'], cols=COLUMNS['skirt'], closed=True, hems=(.005, None), weigh=body_weights(sex, .86 if kind in ('flare', 'pleats') else 1.0, kind == 'long'))
     r, c = s.texels()
     P = L.between(s.Q, r, c)
     ink, y = Ink(P.shape[:2]), P[..., 1]

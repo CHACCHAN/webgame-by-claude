@@ -6,7 +6,10 @@ likeness: numbers, drawn apart from each other. Sculpted from soft solids on a g
 with their lids over them, nose with wings and openings, lips, chin, ears; laid over by the head's tube (people_fit.py).
 Lengths in metres from the head's joint (its middle, 5 cm over the chin), on a man's head; a woman's is scaled.
 """
+import hashlib
+import inspect
 import math
+import os
 
 import numpy as np
 
@@ -63,9 +66,9 @@ def of(name):
     sex = name[0]
     t = dict(MEAN)
     if sex == 'w':
-        t.update(jaw=.925, chin=.80, eye=1.12, brow=.66, lips=1.12, bridge=-.0006, wing=.93, cheek=1.30)
+        t.update(jaw=.90, chin=.78, long=.955, eye=1.16, brow=.62, lips=1.16, bridge=-.0010, wing=.90, cheek=1.55)
     for k, v in FACES[name].items():
-        t[k] = v * t[k] if k in ('jaw', 'chin', 'brow', 'lips', 'wing', 'cheek', 'eye') and sex == 'w' else v
+        t[k] = v * t[k] if k in ('jaw', 'chin', 'brow', 'lips', 'wing', 'cheek', 'eye', 'long') and sex == 'w' else v
     return t
 
 
@@ -148,9 +151,9 @@ class Face:
         # ---- the neck behind and under the jaw
         n = B.JOINTS[self.sex]['neck'] - self.j
         q = n / self.S
-        rn = (.0575 if m else .0492) / self.S[0]
+        rn = (.0570 if m else .0470) / self.S[0]
         mid = K.curve([q[1] - .09, q[1] - .03, q[1] + .02, -.034, .022, .06], [q[2] - .004, q[2] + .001, q[2] + .006, -.012, -.026, -.036])
-        wide = K.curve([q[1] - .09, q[1] - .03, q[1] + .02, -.034, .022, .06], [1.25, 1.08, 1.0, .97, .95, .80])
+        wide = K.curve([q[1] - .09, q[1] - .03, q[1] + .02, -.034, .022, .06], [1.25, 1.08, 1.0, .97, .95, .80] if m else [1.25, 1.06, .96, .90, .90, .78])
 
         def column(X, Y, Z):
             d = Z - mid(Y)
@@ -162,8 +165,10 @@ class Face:
             f.add(ball(q + (0, .010, .0545), .0070), .016)
         # ---- cheekbones, the jaw's muscle, its corner; the temples go in a little
         both(f, egg(at(.0470 * w, .0365, .0420), np.array([.0130, .0085, .0190]), K.rot('y', -.80)), .024)
-        both(f, egg(at(.0500 * jw, .0020, .0050), np.array([.0090, .0260, .0200])), .028)
-        both_cut(f, egg(at(.0880, .0830, .0440), np.array([.0120, .0200, .0260])), .018)
+        both(f, egg(at(.0500 * jw, .0020, .0050), np.array([.0090, .0260, .0200]) * (1 if m else .82)), .028)
+        # (the cheeks' own flesh, between the bone and the jaw)
+        both(f, egg(at(.0365 * jw, .0060, .0570), np.array([.0165, .0210, .0165]) * ((.74 if m else .92) + .06 * t['cheek'] - .10 * a)), .026)
+        both_cut(f, egg(at(.0880, .0830, .0440), np.array([.0120, .0200, .0260]) * (1 if m else .85)), .018)
         if a > .3:
             both_cut(f, egg(at(.0610, .0120, .0640), np.array([.0100, .0170, .0130]) * (.6 + .6 * a)), .024)
         f.add(egg(at(0, -.0400, .0300), np.array([.0330, .0120, .0330])), .016)
@@ -314,10 +319,23 @@ def fine(name):
     return _kept[name]
 
 
+def _shelf(key):
+    """where a skull is kept between runs (PEOPLE_KEEP), until what it is made by changes"""
+    if not os.environ.get('PEOPLE_KEEP'):
+        return None
+    here = os.path.dirname(os.path.abspath(__file__))
+    text = ''.join(inspect.getsource(o) for o in (block, Face, skull)) + ''.join(open(os.path.join(here, n)).read() for n in ('people_body.py', 'people_kit.py')) + repr((SECTIONS.tolist(), sorted(of(f'{key[0]}:a').items())))
+    return f"{os.environ['PEOPLE_KEEP']}/skull-{key[0]}-{int(key[1])}-{hashlib.sha256(text.encode()).hexdigest()[:12]}.npz"
+
+
 def skull(sex, trunk=True):
     """the head without a face, on its neck; `trunk`: and on its shoulders"""
     key = sex, trunk
     if key not in _kept:
+        keep = _shelf(key)
+        if keep and os.path.exists(keep):
+            _kept[key] = tuple(np.load(keep)[k] for k in 'vq')
+            return _kept[key]
         f = Face(f'{sex}:a')
         j, n = f.j, B.JOINTS[sex]['neck']
         g = f.sculpt(.0019, features=False)
@@ -331,6 +349,8 @@ def skull(sex, trunk=True):
         w.add((lambda x, y, z: g.at((np.stack(np.broadcast_arrays(x, y, z), -1) - j) / f.S), f.world(lo), f.world(hi)), .012)
         v, q = w.mesh()
         _kept[key] = (K.smooth(v, q, 2), q)
+        if keep:
+            np.savez(keep, v=_kept[key][0], q=q)
     return _kept[key]
 
 
@@ -467,7 +487,7 @@ def head(name):
             ink.bright *= 1 - rng.uniform(.05, .14) * step(w * 1.7, w * .5, np.hypot(p[..., 0] - mx, y - my) * (1 + .3 * fine_)) * (z > 0)
     # ---- brows: nearly level, a little higher over the eye's outer half, broad at a third of their length and thin outside,
     # of strokes that lie outwards
-    by = (.0752 if m else .0768) + .0030 * step(.014, .040, x) - .0052 * step(.041, .057, x) + .06 * t['slant'] * x
+    by = (.0752 if m else .0782) + (.0030 if m else .0016) * step(.014, .040, x) - (.0052 if m else .0040) * step(.041, .057, x) + .06 * t['slant'] * x
     thick = np.interp(x, [.009, .017, .030, .046, .057], [.0032, .0046, .0043, .0030, .0010]) * t['brow'] * (1 if m else 1.0)
     lie = noise(r.shape, (110, 90), 31 + seed) * .9 + .16 * np.sin((x * 1.15 + (y - by) * (1.6 + 40 * np.clip(x - .012, 0, .03))) * 2 * np.pi / .0021 + 7 * noise(r.shape, (60, 60), 32 + seed))
     brow = step(1.35, .30, np.abs(y - by) / thick + .30 * lie) * step(.0078, .0165, x + .0012 * lie) * step(.0590, .0470, x) * (z > .03)
