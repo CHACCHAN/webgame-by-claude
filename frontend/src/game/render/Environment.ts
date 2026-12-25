@@ -105,7 +105,7 @@ export const NIGHT = { level: 0.5 };
  * it goes shorter, so that they and not the road are what is light.
  */
 export const METERING: Record<'day' | 'night', Metering> = {
-  day: { even: -2.6, share: 0.6, least: 0.8, most: 2 },
+  day: { even: -2.6, share: 0.6, least: 0.8, most: 2.7 },
   night: { even: -5, share: 0.5, least: 0.58, most: 1 },
 };
 
