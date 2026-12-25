@@ -1,5 +1,5 @@
 """
-The remodelled Hayabusa's bodywork (numpy only): skins fitted to photographs (fitdata/hayabusa/skins.json; how: docs/CAR_REMODEL.md),
+The Hayabusa's bodywork (numpy only): skins fitted to photographs (fitdata/hayabusa/skins.json; how: docs/CAR_REMODEL.md),
 the stylists' folds, intakes and lamps on top of them, and the lines the panels are cut along.
 
 Frame: metres, +z ahead, +x the bike's left, y up from the road, z = 0 midway between the tyres' contacts. Lines of the

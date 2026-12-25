@@ -1,6 +1,6 @@
 // Sheets of the people of the free mode's town (`src/game/city/people/`), as the game draws them, on the GPU: people of
 // every kind in a row, near ones, a walk from the side, the levels next to each other, with umbrellas in the rain.
-//   VITE_CITYPEOPLE=1 npm run build && API_PROXY=http://127.0.0.1:9 npx vite preview --port 4173
+//   npm run build && API_PROXY=http://127.0.0.1:9 npx vite preview --port 4173
 //   URL=http://127.0.0.1:4173/ node tools/people-sheet.cjs <out dir>
 // Env: TOD (dawn,night), QUALITY (ultra), QUERY ('?webgl=1'), W / H (1600 × 900), ONLY (names in `SHEETS`, or with a time of day: night-street),
 // AT ('x,z': where they stand; the nearest open pavement; SUN=1: one the sun or the moon reaches), YAW (which way the camera looks there), FROM (first id),
@@ -85,7 +85,7 @@ const SHEETS = {
     window.__game.startRoam({ carId: 'r34' });
   });
   await page.waitForFunction(() => window.__game.phase === 'roam', null, { timeout: 180000 });
-  if (!(await page.evaluate(() => !!window.__game.city.people?.view))) throw new Error('this build has no people (VITE_CITYPEOPLE=1), or their files did not come');
+  if (!(await page.evaluate(() => !!window.__game.city.people?.view))) throw new Error('this build has no people (release.ts `citypeople`), or their files did not come');
   // an open piece of pavement near the place, 14 m deep the way the camera looks
   const HERE = process.env.HERE?.split(';').map((q) => q.split(',').map(Number));
   const at = HERE ? HERE[0] : await page.evaluate(async ([x0, z0, yaw, sun]) => {

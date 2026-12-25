@@ -335,8 +335,8 @@ def coarse(parts, tris):
     P, T = P[first], inv.reshape(-1)[T]
     T = T[(T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2])]
     try:
-        import rider_next
-        P, T = rider_next.thinned(P, T, tris / len(T))
+        import rider
+        P, T = rider.thinned(P, T, tris / len(T))
     except (ImportError, AttributeError, TypeError):
         pass
     f = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])

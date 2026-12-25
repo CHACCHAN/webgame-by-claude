@@ -337,7 +337,7 @@ const CARS: Record<RoadCarId, CarSpec> = {
     driftiness: 0.9,
     stats: { power: 7, grip: 7, drift: 10, weight: 7 },
     colors: { body: '#f5cf30', accent: '#111111' },
-    // our own model (tools/blender/cars/s15*.py, fitted to photos; stock spec-R without the wing, `s15.py --wing` adds it)
+    // our own model (tools/blender/cars/s15*.py, fitted to photos; spec-R without the rear wing)
     model: { title: 'シルビア S15 spec-R', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },
   cybertruck: {

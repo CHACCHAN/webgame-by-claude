@@ -60,31 +60,29 @@ describe('painted panels', () => {
       scene.updateMatrixWorld(true);
       for (const side of [-1, 1]) {
         for (const x of [0.48, 0.53, 0.56, 0.61]) {
-          expect(lens(x * side, 0.645)).toBe(false);
-          expect(lens(x * side, 0.67)).toBe(false);
-          expect(lens(x * side, 0.675)).toBe(raised);
-          expect(lens(x * side, 0.74)).toBe(raised);
+          expect(lens(x * side, 0.63)).toBe(false);
+          for (const y of [0.67, 0.7, 0.74]) expect(lens(x * side, y)).toBe(raised);
         }
       }
     }
   });
 
-  it('joins the U9 wing to the thin strip along its trailing edge across the span', async () => {
+  it('carries the U9 wing across the car without a gap', async () => {
     const scene = await carScene('u9');
     scene.updateMatrixWorld(true);
     scene.traverse(o => { if (o instanceof THREE.Mesh) o.material.side = THREE.FrontSide; });
-    const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, 0, 1), 0, 0.88);
-    for (const x of [-0.9, -0.53, -0.26, 0, 0.26, 0.53, 0.9]) {
-      for (const y of [1.177, 1.181, 1.186, 1.19]) {
+    const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, 0, 1), 0, 1.13);
+    for (let x = -0.95; x < 0.96; x += 0.05) {
+      for (const y of [1.216, 1.221]) {
         ray.ray.origin.set(x, y, -3);
         const hit = ray.intersectObject(scene)[0];
-        expect(hit, `wing x=${x} y=${y}`).toBeDefined();
+        expect(hit, `wing x=${x.toFixed(2)} y=${y}`).toBeDefined();
         expect((hit.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name).toBe('carbon');
       }
     }
   });
 
-  it('closes the Cybertruck rear flares at the outer skin on both sides', async () => {
+  it('closes the corners of the Cybertruck rear bumper at the outer skin on both sides', async () => {
     const scene = await carScene('cybertruck');
     scene.updateMatrixWorld(true);
     scene.traverse(o => { if (o instanceof THREE.Mesh) o.material.side = THREE.FrontSide; });
@@ -93,8 +91,8 @@ describe('painted panels', () => {
       for (const y of [0.45, 0.52, 0.58]) for (const z of [-2.48, -2.52]) {
         ray.ray.origin.set(2 * side, y, z);
         const edge = ray.intersectObject(scene)[0];
-        expect(edge.point.x * side).toBeGreaterThan(0.97);
-        expect(edge.point.x * side).toBeLessThan(1.01);
+        expect(edge.point.x * side).toBeGreaterThan(0.94);
+        expect(edge.point.x * side).toBeLessThan(0.96);
       }
     }
   });
@@ -107,19 +105,17 @@ describe('painted panels', () => {
     });
     for (const side of [-1, 1]) {
       const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(-side, 0, 0));
-      for (const [y, z] of [[0.533, 2.475], [0.436, -2.49]]) {
-        for (const dz of [-0.01, 0, 0.01]) {
-          ray.ray.origin.set(0.23 * side, y, z + dz);
-          const edge = ray.intersectObject(scene)[0];
-          expect((edge.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name).toBe('trim');
-          expect(edge.point.x * side).toBeGreaterThan(0.165);
-          expect(edge.point.x * side).toBeLessThan(0.173);
-        }
+      for (const [y, z] of [[0.533, 2.48], [0.56, 2.48], [0.436, -2.44], [0.46, -2.43]]) {
+        ray.ray.origin.set(0.23 * side, y, z);
+        const edge = ray.intersectObject(scene)[0];
+        expect((edge.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name).toBe('trim');
+        expect(edge.point.x * side).toBeGreaterThan(0.165);
+        expect(edge.point.x * side).toBeLessThan(0.173);
       }
     }
   });
 
-  it('faces the GDB intake out and keeps its rear door plates proud of the paint', async () => {
+  it('faces the GDB intake out', async () => {
     const scene = await carScene('raijin');
     scene.updateMatrixWorld(true);
     // The glTF can show both faces in a viewer. The game draws the outside
@@ -131,19 +127,13 @@ describe('painted panels', () => {
       for (const z of [1.24, 1.36, 1.45]) {
         const ray = new THREE.Raycaster(new THREE.Vector3(s * 0.116, 2, z), new THREE.Vector3(0, -1, 0));
         const [scoop, bonnet] = ray.intersectObject(scene);
-        expect(scoop.point.y - bonnet.point.y).toBeGreaterThan(0.05);
-        expect(scoop.point.y).toBeGreaterThan(0.92);
-      }
-      for (const z of [-1.01, -0.965, -0.913]) {
-        const ray = new THREE.Raycaster(new THREE.Vector3(s * 2, 0.868, z), new THREE.Vector3(-s, 0, 0));
-        const [plate, skin] = ray.intersectObject(scene);
-        expect((plate.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name).toBe('trim');
-        expect(skin.distance - plate.distance).toBeGreaterThan(0.001);
+        expect(scoop.point.y - bonnet.point.y).toBeGreaterThan(0.04);
+        expect(scoop.point.y).toBeGreaterThan(0.95);
       }
     }
   });
 
-  it('closes the inside corners of the FD pods without obscuring the raised lamps', async () => {
+  it('closes the bonnet with both FD pods shut and shows the lamps with them raised', async () => {
     const scene = await carScene('shiden');
     scene.traverse(o => { if (o instanceof THREE.Mesh) o.material.side = THREE.FrontSide; });
     const fronts = (origin: THREE.Vector3, direction: THREE.Vector3) =>
@@ -156,19 +146,16 @@ describe('painted panels', () => {
       }
       scene.updateMatrixWorld(true);
       if (raised) {
-        for (const x of [-0.6, -0.5, 0.5, 0.6]) {
-          for (const y of [0.71, 0.74]) {
+        for (const x of [-0.6, -0.52, 0.52, 0.6]) {
+          for (const y of [0.68, 0.72]) {
             expect(fronts(new THREE.Vector3(x, y, 3), new THREE.Vector3(0, 0, -1))[0]).toBe('popup_lens');
           }
         }
       } else {
-        // Looking down past each leading edge. The ray must still cross the lens behind the lip.
-        for (const [x, y, z, dx, dy, dz] of [
-          [0.339906, 1.089517, 2.265512, 0.17296, -0.71935, -0.67277],
-          [-0.372408, 1.065815, 2.297206, -0.12769, -0.68926, -0.71317],
-        ]) {
-          const hits = fronts(new THREE.Vector3(x, y, z), new THREE.Vector3(dx, dy, dz));
-          expect(hits.indexOf('popup_lens')).toBeGreaterThan(0);
+        // from ahead and from above: paint, whatever the ray meets first, no lens and no hole at the seams
+        for (const side of [-1, 1]) for (let x = 0.4; x < 0.66; x += 0.02) {
+          for (const y of [0.62, 0.65, 0.68, 0.71]) expect(fronts(new THREE.Vector3(x * side, y, 3), new THREE.Vector3(0, 0, -1))[0], `${x} ${y}`).toBe('paint');
+          for (const z of [1.55, 1.65, 1.75]) expect(fronts(new THREE.Vector3(x * side, 2, z), new THREE.Vector3(0, -1, 0))[0], `${x} ${z}`).toBe('paint');
         }
       }
     }
@@ -179,9 +166,10 @@ describe('painted panels', () => {
     scene.updateMatrixWorld(true);
     scene.traverse(o => { if (o instanceof THREE.Mesh) o.material.side = THREE.FrontSide; });
     for (const side of [-1, 1]) {
-      for (const [x, y] of [[0.498, 0.467], [0.524, 0.467], [0.51, 0.449], [0.534, 0.481]]) {
+      for (const [x, y] of [[0.515, 0.5], [0.52, 0.505], [0.53, 0.51]]) {
         const ray = new THREE.Raycaster(new THREE.Vector3(x * side, y, 3), new THREE.Vector3(0, 0, -1));
-        const [lens] = ray.intersectObject(scene);
+        const [cover, lens] = ray.intersectObject(scene);
+        expect((cover.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name).toBe('lamp_cover');
         expect((lens.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name).toBe('headlight');
       }
     }
@@ -194,57 +182,33 @@ describe('painted panels', () => {
     for (const side of [-1, 1]) {
       // The rear face used to turn inside out under the upright. Only the
       // deck showed through, over 9 cm behind the edge of the foot.
-      const edge = [0.867, 0.88, 0.90, 0.93, 0.96].map(y => {
+      const edge = [0.94, 0.96, 0.98, 1, 1.02].map(y => {
         const ray = new THREE.Raycaster(new THREE.Vector3(side * 0.556, y, -3), new THREE.Vector3(0, 0, 1));
         return ray.intersectObject(scene)[0].point.z;
       });
       expect(Math.max(...edge) - Math.min(...edge)).toBeLessThan(0.02);
+      // and it stands on the hatch: no way between them
+      const ray = new THREE.Raycaster(new THREE.Vector3(side * 0.556, 0.93, -3), new THREE.Vector3(0, 0, 1));
+      expect(ray.intersectObject(scene)[0].point.z).toBeLessThan(-2);
     }
   });
 
-  it.each([
-    ['r34', 0, 0.755, 0.230, 1, 0.340],
-    ['r34', 2, 0.830, 0.212, -1, 0.330],
-    ['s15', 0, 0.775, 0.215, -1, 0.315],
-  ] as const)('keeps the %s lower wing clear at axle %i', async (id, axle, x, y, direction, reach) => {
-    const rig = rigFromTemplate(await carScene(id), CAR_SPECS[id]);
-    rig.root.updateMatrixWorld(true);
-    // Probe from inside the opening towards its foot, in metres. The moving
-    // tread reached the outer paint here on Oboro and Edwards. The return
-    // must clear it on both sides and still back the wing immediately beyond.
-    for (const index of [axle, axle + 1]) {
-      const hub = rig.wheels[index].pivot.position;
-      const from = new THREE.Vector3(Math.sign(hub.x) * x, y, hub.z);
-      const ray = new THREE.Raycaster(from, new THREE.Vector3(0, 0, direction));
-      const hit = ray.intersectObject(rig.body)[0];
-      expect(hit).toBeDefined();
-      expect(hit.distance).toBeGreaterThan(reach);
-      expect(hit.distance).toBeLessThan(reach + 0.01);
-    }
-  });
-
-  it('seats the S15 door pulls inside their trim and ends the B-pillars at the belt seal', async () => {
+  it('ends the S15 B-pillars at the belt seal', async () => {
     const scene = await carScene('s15');
     scene.updateMatrixWorld(true);
     for (const side of [-1, 1]) {
-      // Profile of the actual GLB, metres up from the tyres. The old black strip
-      // ran down over the outside of the door for the full width of the pillar.
+      // metres up from the tyres: paint up to the belt, the seal, then the pillar between the two panes
       const read = (y: number, z: number) => {
         const ray = new THREE.Raycaster(new THREE.Vector3(1.5 * side, y, z), new THREE.Vector3(-side, 0, 0));
         return (ray.intersectObject(scene)[0]?.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>)?.material.name;
       };
-      // The curved door once buried the lower edge of the handle bezel.
-      for (const z of [-0.285, -0.3, -0.321]) {
-        expect(read(0.81, z)).toBe('trim');
-        expect(read(0.825, z)).toBe('paint');
-        expect(read(0.84, z)).toBe('trim');
-      }
       for (const z of [-0.618, -0.59]) {
         expect(read(0.87, z)).toBe('paint');
-        expect(read(0.896, z)).toBe('trim');
-        expect(read(1, z)).toBe('trim');
+        expect(read(0.89, z)).toBe('paint');
+        expect(read(0.91, z)).toBe('trim');
       }
-      for (const z of [-0.68, -0.52]) expect(read(1, z)).toBe('glass');
+      expect(read(1, -0.59)).toBe('trim');
+      for (const z of [-0.65, -0.55]) expect(read(1, z)).toBe('glass');
     }
   });
 

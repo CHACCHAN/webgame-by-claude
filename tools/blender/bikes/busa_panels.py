@@ -1,4 +1,4 @@
-"""The remodelled Hayabusa's painted panels and the parts set into them: cut out of busa_body's surfaces along their real lines."""
+"""The Hayabusa's painted panels and the parts set into them: cut out of busa_body's surfaces along their real lines."""
 import math
 
 import numpy as np
