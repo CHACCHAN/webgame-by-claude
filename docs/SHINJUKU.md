@@ -308,11 +308,11 @@ quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, t
   under it is painted in its colour. Ears are pieces of their own; under a cut that covers them goes a head without
   (`…-under`). In the rain umbrellas: clear foil, dark, a few coloured.
 - **Making them**: `tools/blender/people/people.py` (bodies, clothes, clips, atlas; `--sheet`), then `node
-  tools/people-atlas.cjs <work folder>`. Looking at them: `tools/people-sheet.cjs` (rows, near, a walk, the levels) and
-  `tools/city-look.cjs`; from above, with strips, links and doors: `tools/city/people-map.ts`. Tests: `figures.test.ts`,
-  `ways.test.ts`, `people.test.ts` (nobody on a carriageway but on a crossing while its people may go, in no wall, through
-  no pole, the same answer from any second), `walkers.test.ts`, `round.test.ts` (out of the way of vehicles, round boards
-  and bicycles).
+  tools/people-atlas.cjs <work folder>`. Looking at them: `tools/people-sheet.cjs` (rows, faces from a metre and a half, a
+  walk, the levels) and `tools/city-look.cjs`; from above, with strips, links and doors: `tools/city/people-map.ts`.
+  Tests: `figures.test.ts`, `ways.test.ts`, `people.test.ts` (nobody on a carriageway but on a crossing while its people
+  may go, in no wall, through no pole, the same answer from any second), `walkers.test.ts`, `round.test.ts` (out of the
+  way of vehicles, round boards and bicycles).
 
 ## 4. Rules for anything added
 

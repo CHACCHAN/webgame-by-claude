@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type NodeBuilder } from 'three/webgpu';
 import {
-  Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, ivec2, log2, max, min, mix, mod, normalLocal, normalView, normalViewGeometry, normalize, output, positionGeometry, positionPrevious,
-  positionView, positionViewDirection, sign, sin, smoothstep, step, texture, textureLoad, uniform, varying, varyingProperty, vec2, vec3, vec4,
+  Fn, If, abs, atan, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, ivec2, log2, max, min, mix, mod, normalLocal, normalView, normalViewGeometry, normalize, output, positionGeometry, positionPrevious,
+  positionView, positionViewDirection, screenSize, sign, sin, smoothstep, step, texture, textureLoad, uniform, varying, varyingProperty, vec2, vec3, vec4,
 } from 'three/tsl';
 import { asset } from '../../../files';
 import { spare } from '../../render/ambientOcclusion';
@@ -199,7 +199,9 @@ function levelGeometry({ vertices, index }: Figures['levels'][number]) {
   return g;
 }
 
-const THING = 10;
+const FACE = 9, THING = 10;
+/** m: half the thickness of a glasses' rim (`people_shapes.py`), and how much is put round it at most */
+const RIM = 0.00135, ROUND = 0.006;
 
 /** what a vertex is, before anything is bent: read once, first thing in the vertex stage */
 function vertex(fig: Figure) {
@@ -238,12 +240,22 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
       // (the light of a telephone on the face over it, from before and below)
       const lit: N = max(dot(v.n, vec3(0.1, -0.5, 0.86)), 0).mul(step(2.5, v.cls)).mul(phone);
       A.assign(vec4(mix(v.a.xyz.mul(v.a.xyz), vec3(0.012), isPhone) as N, mix(b.w, 0.3, isPhone)));
-      B.assign(vec4(mix(b.xyz.mul(b.xyz), vec3(0.03), isPhone), floor(c.w.mul(255).div(16).add(0.5))));
+      // (glasses: a rim thinner than a pixel breaks up into dashes, so it is drawn a pixel wide, and paler in the same measure: nearer to
+      // the skin before which it lies)
+      const weave: N = floor(c.w.mul(255).div(16).add(0.5)).toVar(), rim: N = step(abs(v.slot.sub(FACE)), 0.5).mul(step(abs(weave.sub(CLOTH.leather)), 0.5)).toVar();
+      const pixel: N = (cameraViewMatrix.mul(vec4(at.xyz, 1)) as N).z.negate().max(0.2).mul(2).div((screenSize as N).y.max(1)).div((cameraProjectionMatrix as N)[1][1]);
+      const wider: N = clamp(pixel.mul(0.55).sub(RIM), 0, ROUND).mul(rim).toVar(), second: N = b.xyz.mul(b.xyz).toVar();
+      If(rim.greaterThan(0.5), () => {
+        const skin: N = fig.look(float(0)).toVar();
+        second.assign(mix(skin.xyz.mul(skin.xyz), second, float(RIM).div(wider.add(RIM))));
+      });
+      B.assign(vec4(mix(second, vec3(0.03), isPhone), weave));
       C.assign(vec4(c.xyz.mul(c.xyz), mix(lit, step(1023.5, is.x).mul(-1), isPhone)));
       const { now, turned, was: before } = fig.bend(v.p, v.n, v.cls, v.bones, v.shares, moves);
+      const round: N = turned.mul(wider).toVar();
       normalLocal.assign(stand(turned, at.w, vec3(0)));
-      if (moves) positionPrevious.assign(stand(before, was.w, was.xyz));
-      return stand(now, at.w, at.xyz);
+      if (moves) positionPrevious.assign(stand(before.add(round), was.w, was.xyz));
+      return stand(now.add(round), at.w, at.xyz);
     })();
     // ---- the pictures: no smaller than an eighth (their squares lie four texels apart)
     const size = vec2(atlas[0], atlas[1]), dx: N = dFdx(spot).toVar(), dy: N = dFdy(spot).toVar(), small: N = cloth.image ? (cloth.image as ImageBitmap).width / atlas[0] : 1;

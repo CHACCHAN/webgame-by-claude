@@ -150,7 +150,7 @@ export class Gait {
     };
     // ---- standing: in a talk everybody speaks for some seconds in turn; who waits may look at his telephone
     const speaks = who.mode === MODE.talk && roll(Math.floor(now / 3.7 + dice(16)), who.id, 0x77) < 0.4, reads = !held && (who.mode === MODE.phone || (who.mode === MODE.wait && dice(14) < 0.42));
-    const manner = dice(15), both = !reads && !up && !speaks && !look.left && look.right !== 'carry' && who.mode !== MODE.talk ? (manner < 0.13 ? arm.fold : manner < 0.33 ? arm.clasp : manner < 0.5 ? arm.pocket : 0) : 0;
+    const manner = dice(15), thick = look.wear.top?.shape.endsWith(':coat'), both = !reads && !up && !speaks && !look.left && look.right !== 'carry' && who.mode !== MODE.talk ? (manner < 0.13 ? arm.fold : manner < 0.33 ? (thick ? arm.pocket : arm.clasp) : manner < 0.5 ? arm.pocket : 0) : 0;
     const name = who.mode === MODE.talk ? 'talk' : who.mode === MODE.wait || dice(17) < 0.4 ? 'wait' : 'stand';
     const rest: Pose = {
       clip: moves.idle[who.kind === KIND.older && name !== 'talk' ? 'oldstand' : name],
