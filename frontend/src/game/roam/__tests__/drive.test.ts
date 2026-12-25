@@ -27,7 +27,10 @@ const index = { towns: [], border: [[-50, -50, 1650, -50, 1650, 1650, -50, 1650]
 function start(x: number, z: number, ground: (x: number, z: number) => boolean = () => true, coming = () => false, width = 1.6, roads = fakeRoads(), house: (x: number, z: number) => boolean = () => false) {
   const sim = { position: new THREE.Vector3(x, 0.5, z), forward: new THREE.Vector3(1, 0, 0), velocity: new THREE.Vector3(), isFlipped: false, spec: { id: 'hayate', size: { width } }, rideHeight: 0.4, collider: { shape: {} } };
   const placed: [number, number][] = [], spots: Spot[] = [], memory = new RoamMemory(), heightAt = (px: number, pz: number): number | null => (ground(px, pz) ? 0 : null);
-  const physics = { heightAt, surface: (px: number, pz: number, _from: number) => heightAt(px, pz), kindAt: () => 0 as number, floorUnder: (_x: number, _z: number, _from: number): number | null => null, townAt: () => 0, world: { intersectionWithShape: (p: THREE.Vector3) => (house(p.x, p.z) ? {} : null) } };
+  const physics = { heightAt, surface: (px: number, pz: number, _from: number) => heightAt(px, pz), kindAt: () => 0 as number, floorUnder: (_x: number, _z: number, _from: number): number | null => null, townAt: () => 0, world: {
+    intersectionWithShape: (p: THREE.Vector3) => (house(p.x, p.z) ? {} : null),
+    castShape: (p: THREE.Vector3, _turn: unknown, way: THREE.Vector3) => ([0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].some((k) => house(p.x + way.x * k, p.z + way.z * k)) ? {} : null),
+  } };
   const stage = {
     city: {
       files: { index: { ...index }, roads, far: { x0: -2000, z0: -2000, nx: 60, nz: 60, step: 100 } }, terrain: { heightAt: () => 0 },
@@ -97,6 +100,23 @@ describe('back onto the road', () => {
     const shut = start(300, 402, undefined, undefined, undefined, undefined, () => true);
     shut.drive.recover();
     expect(Math.abs(shut.placed.at(-1)![1] - 400)).toBeLessThan(3);
+  });
+
+  it('puts whoever stands with his nose at a pole where he can drive on', () => {
+    // (a pole in the lane at x = 306: the middle of a car 4.4 m long cannot be nearer to it than 2.2 m)
+    const pole = (x: number, z: number) => Math.abs(x - 306) < 2.2 && Math.abs(z - 400) < 3;
+    const { drive, placed, spots } = start(303.7, 402, undefined, undefined, undefined, undefined, pole);
+    for (let k = 0; k < 3; k++) {
+      drive.recover();
+      const [x, z] = placed.at(-1)!, { heading } = spots.at(-1)!;
+      for (let on = 0; on <= 3.9; on += 0.3) expect(pole(x + Math.sin(heading) * on, z + Math.cos(heading) * on)).toBe(false);
+    }
+    expect(Math.hypot(placed[0][0] - 303.7, placed[0][1] - 402)).toBeLessThan(12);
+    // where one cannot drive on anywhere, a place with room for the vehicle still comes before a house
+    const row = (x: number, z: number) => pole(x, z) || (Math.floor((x + z) / 3) % 2 !== 0 && !(Math.abs(x - 303.7) < 0.5));
+    const tight = start(303.7, 402, undefined, undefined, undefined, undefined, row);
+    tight.drive.recover();
+    expect(row(...tight.placed.at(-1)!)).toBe(false);
   });
 
   it('asks for the houses again where they are not known yet from where the vehicle is', () => {

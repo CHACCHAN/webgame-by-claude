@@ -399,7 +399,14 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
     `backToCity(accepts)`, using the menu's choice. The sky list is left through `openPanel`.
   - Nobody is let go where there is no ground (`RoamDrive.darkness`): `memory.at` is only ever a place with ground, `warp` resolves false when
     one was taken back. A berth is asked for with the vehicle's `width` (`least` for the street); pieces of the net wider than long are
-    junction stubs; walls and poles stand inside many alleys' kerbs, so R and jumps ask `standsFree` first.
+    junction stubs; walls and poles stand inside many alleys' kerbs, so R and jumps ask `standsFree` first, and R before that `goes` (4 m free
+    ahead as well). `berth` knows the streets on the land only: bridges and tunnels are `RoamDrive.aloft`, a remembered place has its height.
+  - Whoever is put down in the town clears his place at once (`TownLife.putDown`, from `Game.placeInCity`, for others from `RoamPeers` at a new
+    epoch): `Player.put` alone sees jumps over 12 m only, a frame late. `placeInCity` takes `{ x, z, heading, y? }`: three numbers put the
+    player nowhere, without an error.
+  - A town on its way is called off through `closeTown`; the next `switchCourse` comes when that load has settled. Photo mode opens through
+    `takePhoto()`; a battle's card over the road is one notion (`cardShown`, `useInBattle`, `putAway`). A sprint's route asks for the widest
+    racer's width, and no checkpoint stands in a tunnel.
   - A request's card is `RoamHud`'s, or `RoamScreen`'s (`.rm-over`) over a whole panel, never both; where nobody can see it, it is declined. A
     change of the seat without an answer goes with the next beat. A parked car told anew leaves its bay empty where a player stands.
   - What is drawn on a canvas does not follow the page's lettering: the town's maps take `growth()` (`ui/roam/marks.ts`). A browser test that

@@ -15,7 +15,7 @@ import { BattleRun, gridPlaces, phaseOf, standing, type BattlePhase } from './ba
 import { chauffeur } from './chauffeur';
 import { flashLevel } from './flash';
 import { Gates } from './Gates';
-import { inSight, standsFree } from './houseSight';
+import { goesOn, inSight, standsFree } from './houseSight';
 import { rest, stand } from './pedals';
 import { RoamPeers } from './RoamPeers';
 import { drivable, RoamTown, type Berth } from './RoamTown';
@@ -102,6 +102,8 @@ const DARKEN = 0.28, LIGHTEN = 0.5, WAIT = 7000, WAIT_GROUND = 40_000;
 const GROUND = 110;
 /** s outside the town (`Ward.open`) until one is brought back; at once so far beyond the ward's border (m), or so near the end of the land */
 const OUTSIDE = 8, LOST = 280, END = 45;
+/** m of free way before a vehicle that was put back: a pole nearer than that cannot be steered round */
+const AWAY = 4;
 /** the waypoint is reached (m) */
 const THERE = 28;
 /** somebody's name is shown up to so far away (m), so many of them */
@@ -259,11 +261,14 @@ export class RoamDrive {
     const { sim } = this.stage.car(), p = sim.position, h = this.heading(), d = this.duel;
     let at: Spot | null = null;
     if (d && d.phase === 'racing') {
-      // (where a house stands in the lane: a little further back on the route)
-      for (let back = 2; back < 50 && !(at && this.free(at)); back += 8) {
+      // (where a house stands in the lane, or a pole right before it: a little further back on the route)
+      let fits: Spot | null = null;
+      for (let back = 2; back < 50 && !(at && this.goes(at)); back += 8) {
         const on = d.run.line.sample(Math.max(0, d.run.s - back)), b = this.town.berth(on.x, on.z, { max: 40, heading: on.heading, width: sim.spec.size.width });
         at = this.aloft(on.x, on.z, on.heading, 4) ?? (b && Math.cos(b.heading - on.heading) > 0 ? b : on);
+        if (!fits && this.free(at)) fits = at;
       }
+      if (fits && !this.goes(at!)) at = fits;
     } else {
       const road = this.stage.city.physics.floorUnder(p.x, p.z, p.y + 1);
       if (road !== null && road > p.y - 3) at = this.aloft(p.x, p.z, h, 12);
@@ -301,27 +306,37 @@ export class RoamDrive {
   /**
    * The lane next to a place that has room for the vehicle. In many an alley a house, a garden's wall or a pole of the
    * survey stands inside the kerbs: then it is some metres further along, or on the next street (they are known only near
-   * by; where none has room the first will do).
+   * by; where none has room the first will do). Whoever stands with his nose at such a pole and asks for R wants to get
+   * away from it: a place he can drive on from comes before one where he only fits.
    */
   private berthHere(x: number, z: number, heading: number): Berth | null {
     const but = new Set<number>(), of = { heading, ...this.size, but };
-    let first: Berth | null = null;
+    let first: Berth | null = null, fits: Berth | null = null;
     while (but.size < 9) {
       const b = this.town.ward.open(x, z) ? this.town.berth(x, z, of) : this.town.berthInside(x, z, of);
       if (!b) break;
       for (const d of [0, 7, -7, 14, -14]) {
         const on = this.town.net.along(b.on.street, b.on.s + d), at = d ? this.town.berth(on.x, on.z, of) : b;
-        if (at && this.free(at)) return at;
+        if (at && this.goes(at)) return at;
+        if (at && !fits && this.free(at)) fits = at;
       }
       first ??= b;
       but.add(b.on.street);
     }
-    return first;
+    return fits ?? first;
   }
   /** no wall and no post is where the vehicle's body would be (nor known to be: their colliders stand round it only) */
   private free(at: Spot) {
     const { physics } = this.stage.city, { sim } = this.stage.car(), y = this.ground(at);
     return y === null || standsFree(physics.world, sim.collider.shape, { x: at.x, y: y + sim.rideHeight + 0.05, z: at.z }, at.heading);
+  }
+  /** … and none is right before it: room enough to steer round the next pole */
+  private goes(at: Spot) {
+    if (!this.free(at)) return false;
+    const { physics } = this.stage.city, { sim } = this.stage.car(), y = this.ground(at);
+    if (y === null) return true;
+    const on = this.ground({ ...at, x: at.x + Math.sin(at.heading) * AWAY, z: at.z + Math.cos(at.heading) * AWAY }) ?? y;
+    return goesOn(physics.world, sim.collider.shape, { x: at.x, y: y + sim.rideHeight + 0.05, z: at.z }, at.heading, AWAY, on - y);
   }
   /** what a street has to have for this vehicle (a tank is wider than many an alley) */
   private get size() {
