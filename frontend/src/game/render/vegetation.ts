@@ -13,7 +13,6 @@ import {
   positionView, positionWorld, renderGroup, screenCoordinate, sin, smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { gathering, grain } from './grain';
-import { vnoise } from './tslNoise';
 import { clearing } from './instancing';
 import { SHADOW_LAYER } from './viewLayers';
 import { dice, layerOf, naturePhotos, photoOnLand, type NatureLayer } from './naturePhotos';
@@ -1076,11 +1075,33 @@ function rockMaterial(normals: boolean, span: Span) {
 /** the gaps between the leaves in a tree's shade (quality ultra; live for a pair: 0 = only the gaps between its boughs) */
 export const sunflecks = uniform(1).setGroup(renderGroup);
 
+/** soft noise of two sizes that repeats: 6.4 m of leaves, 128 texels a side (a shadow map is most of its cost in what each texel asks for) */
+let leafGaps: THREE.DataTexture | undefined;
+function gapsOf(side = 128) {
+  if (leafGaps) return leafGaps;
+  const cells = (n: number, salt: number) => {
+    const hash = (i: number, j: number) => { const h = Math.sin(((i + n) % n) * 127.1 + ((j + n) % n) * 311.7 + salt) * 43758.5453; return h - Math.floor(h); };
+    return (x: number, y: number) => {
+      const i = Math.floor(x * n), j = Math.floor(y * n), u = x * n - i, v = y * n - j, s = u * u * (3 - 2 * u), t = v * v * (3 - 2 * v);
+      return (hash(i, j) * (1 - s) + hash(i + 1, j) * s) * (1 - t) + (hash(i, j + 1) * (1 - s) + hash(i + 1, j + 1) * s) * t;
+    };
+  };
+  const large = cells(32, 0), small = cells(75, 7.3), data = new Uint8Array(side * side);
+  for (let j = 0, k = 0; j < side; j++) for (let i = 0; i < side; i++) data[k++] = Math.round(255 * (large(i / side, j / side) * 0.6 + small(i / side, j / side) * 0.4));
+  const t = (leafGaps = new THREE.DataTexture(data, side, side, THREE.RedFormat));
+  t.name = 'gaps between leaves';
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
 /**
  * The material of the shadow meshes: only where the vertex goes and the cutout. `hull`: a tree's closed shape
- * (`hullOf`), one side of it, opened out along the outline by the nearest light-facing view of its crown.
+ * (`hullOf`), one side of it, opened out along the outline by the nearest light-facing view of its crown. `dappled`: with
+ * the gaps between its leaves (`sunflecks`; only for a picture gathered from many frames).
  */
-function shadowMaterial(reach: Reach, hull: boolean) {
+function shadowMaterial(reach: Reach, hull: boolean, dappled: boolean) {
   const mat = new MeshBasicNodeMaterial();
   mat.side = hull ? THREE.FrontSide : THREE.DoubleSide;
   const I = instanceNodes();
@@ -1111,8 +1132,8 @@ function shadowMaterial(reach: Reach, hull: boolean) {
     const limit: N = mix(0.36, 0.08, smoothstep(0.1, 0.58, facing));
     // (the picture of the crown holds its boughs; between them a crown is leaves, and the sun comes through by the gaps of a hand's width:
     // at ultra the shade of a tree is dappled, its light blurred by how far it fell, and no longer a few smooth shapes)
-    const at: N = vec2(x, (positionGeometry as N).y).toVar(), leaves: N = vnoise(at.mul(5)).mul(0.6).add(vnoise(at.mul(11.7).add(7.3)).mul(0.4));
-    mat.maskShadowNode = coverage.greaterThan(mix(-0.15, limit, crown)).and(leaves.greaterThan(sunflecks.mul(gathering).mul(crown).mul(0.4)));
+    const boughs: N = coverage.greaterThan(mix(-0.15, limit, crown));
+    mat.maskShadowNode = dappled ? boughs.and((texture(gapsOf(), vec2(x, (positionGeometry as N).y).div(6.4)) as N).r.greaterThan(sunflecks.mul(gathering).mul(crown).mul(0.4))) : boughs;
   } else mat.maskShadowNode = (texture(kin.leaf, uv()) as N).a.greaterThan(0.4);
   return mat;
 }
@@ -1712,7 +1733,7 @@ export class Forest {
       kin.use(this.kins[species]);
       if (level >= 12) m = impostorMaterial(normals, span, this.onePass ? 'single' : level === 12 ? 'first' : 'second', this.town, this.opts.soft) as unknown as THREE.Material;
       else if (level >= 8) m = firstMaterial(span, level === 8, this.undergrowth, !!sp.model.imp, this.town, this.opts.soft) as unknown as THREE.Material;
-      else if (level >= 4) m = shadowMaterial(this.reach, level === 5) as unknown as THREE.Material;
+      else if (level >= 4) m = shadowMaterial(this.reach, level === 5, !!(this.opts.soft || this.town)) as unknown as THREE.Material;
       else m = (rock ? rockMaterial(normals, span) : plantMaterial(normals, span, prepass, level === 0, this.undergrowth, !!sp.model.imp, this.compact, this.town, this.opts.soft)) as unknown as THREE.Material;
       this.materials.set(key, m);
     }
