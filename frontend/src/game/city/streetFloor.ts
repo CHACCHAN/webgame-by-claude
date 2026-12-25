@@ -72,7 +72,7 @@ const LAID: Laid[] = [
 // (made once for the page: three.js never lets go of what is shared this way)
 const rows = (n: number) => Array.from({ length: n }, () => new THREE.Vector4());
 const LAYER_ROWS = rows(FLOORS.length), LAID_ROWS = rows(3 * LAID.length);
-const table = (of: THREE.Vector4[], name: string): N => (uniformArray(of, 'vec4') as N).setName(name).setGroup(renderGroup);
+const table = (of: THREE.Vector4[], name: string): N => renderTable(of, name);
 const layers = table(LAYER_ROWS, 'cityFloorLayers'), laid = table(LAID_ROWS, 'cityFloorLaid');
 
 /** what `length` long and `half` × 2 wide lines, `every` metres, cover of a pixel `w` wide whose middle lies `off` from the nearest */

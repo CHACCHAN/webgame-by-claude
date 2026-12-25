@@ -21,8 +21,8 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  * (`rooms`) is laid on the walls of a box.
  */
 
-/** m: the cameras' distance, how far to the side of the axis the outer ones stand (× FAR), the room behind the picture, how many steps a ray takes */
-const FAR = 6, SIDE = 1.25, ROOM = [5.6, 2.8] as const, STEPS = 11, LAST = 0.49;
+/** m: the cameras' distance, how far to the side of the axis the outer ones stand (× FAR), the room behind the picture, how many steps a ray takes far off and close by, where k ends */
+const FAR = 6, SIDE = 1.25, ROOM = [5.6, 2.8] as const, STEPS = [10, 22] as const, LAST = 0.49;
 
 export interface PaneIn {
   /** the walls' attributes: [u, v from the pavement, width of the front, height to the ceiling (m)], [FRONT.pane, seed, room, PANE], [light, the door's middle, its width, open?] */
@@ -67,6 +67,7 @@ function lookIn(shops: THREE.Texture, p: N, s: N, which: N, pu: N, pv: N): N {
   const speck: N = mix(float(0.5), grain(), gathering).toVar();
   // which camera stood nearest to this ray (where two are alike the pixels take turns)
   const from: N = p.x.div(FAR).sub(s.x).add(speck.sub(0.5).mul(0.12)).toVar(), first: N = step(SIDE / 2, from).sub(step(from, -SIDE / 2)).toVar();
+  const steps: N = mix(float(STEPS[1]), float(STEPS[0]), smoothstep(0.008, 0.026, pu)).toInt().toVar(), pace: N = float(1 - LAST).div(steps.toFloat()).toVar();
   const cam: N = float(0).toVar(), a: N = vec2(0, 0).toVar(), b: N = vec2(0, 0).toVar(), size: N = vec2(1, 0.5).toVar(), corner: N = vec2(0, 0.5).toVar(), lod: N = float(0).toVar();
   const place = (k: N): N => {
     const q: N = a.add(b.mul(k)).div(vec2(ROOM[0], ROOM[1])).add(vec2(0.5, 0));
@@ -81,19 +82,29 @@ function lookIn(shops: THREE.Texture, p: N, s: N, which: N, pu: N, pv: N): N {
     a.assign((vec2(cam.mul(SIDE * FAR), ROOM[1] / 2) as N).add(s.mul(FAR))), b.assign(p.sub(a));
     size.assign(vec2(mix(float(1), float(0.5), aside), 0.5)), corner.assign(vec2(step(0.5, cam).mul(0.5), float(0.5).mul(float(1).sub(aside))));
     lod.assign(max(log2(max(pu.mul(size.x).mul(1024 / ROOM[0]), pv.mul(512 / ROOM[1]))), 0));
-    const k0: N = float(1).toVar(), over: N = float(0).toVar(), k: N = float(1).sub(speck.mul((1 - LAST) / STEPS)).toVar();
+    // Where it is behind something, the place is halved between the last step before that and this one; `jump` is then how far the surface
+    // leaps there. A small one is a surface: that is it. Behind an edge the ray may pass (a lamp, a rail, a table's leaf): it goes on and
+    // keeps the best it has met.
+    const k0: N = float(1).toVar(), over: N = float(0).toVar(), k: N = float(1).sub(speck.mul(pace)).toVar(), best: N = float(9).toVar();
     found.assign(LAST);
-    Loop({ start: int(0), end: int(STEPS), type: 'int', condition: '<', name } as N, () => {
+    Loop({ start: int(0), end: steps, type: 'int', condition: '<', name } as N, () => {
       const h: N = deep(k).sub(k).toVar();
       If(h.greaterThan(0), () => {
-        // (between the last two places the ray and the surface are taken as straight)
-        found.assign(mix(k0, k, clamp(over.div(over.add(h).max(1e-4)), 0, 1)));
-        Break();
-      });
-      over.assign(h.negate()), k0.assign(k), k.subAssign((1 - LAST) / STEPS);
+        const a0: N = float(0).toVar(), b0: N = float(0).toVar(), ha: N = float(0).toVar(), hb: N = float(0).toVar();
+        a0.assign(k0), b0.assign(k), ha.assign(over), hb.assign(h);
+        for (let j = 0; j < 2; j++) {
+          const m: N = mix(a0, b0, clamp(ha.div(ha.add(hb).max(1e-5)), 0.2, 0.8)).toVar(), q: N = deep(m).sub(m).toVar();
+          If(q.greaterThan(0), () => void (b0.assign(m), hb.assign(q))).Else(() => void (a0.assign(m), ha.assign(q.negate())));
+        }
+        const jump: N = ha.add(hb).toVar();
+        If(jump.lessThan(best), () => void (best.assign(jump), found.assign(mix(a0, b0, clamp(ha.div(jump.max(1e-5)), 0, 1)))));
+        If(jump.lessThan(0.03), () => void Break());
+        over.assign(0);
+      }).Else(() => void over.assign(h.negate()));
+      k0.assign(k), k.subAssign(pace);
     });
     const miss: N = deep(found).sub(found).toVar();
-    found.addAssign(clamp(miss, -0.012, 0.012).mul(0.5)), off.assign(abs(miss));
+    found.addAssign(clamp(miss, -0.012, 0.012).mul(0.5)), off.assign(select(best.greaterThan(8), abs(miss), best));
   };
   const k1: N = float(LAST).toVar(), off1: N = float(0).toVar(), at: N = vec2(0, 0).toVar(), across: N = float(1).toVar();
   walk(first, 'lookOne', k1, off1);
