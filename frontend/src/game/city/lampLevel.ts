@@ -4,7 +4,8 @@
 // A photograph is taken for the light of its street. Among shops that is theirs: a lamp gives the road 10 to 20 lx, a shop
 // its pavement 100 to 300, so there the lamps hardly count and the road between two bright pavements is dark. In a street
 // without shops the same lamps are all there is: the picture is taken three stops longer, and what one sees are their pools,
-// one behind the other. Here the picture has one exposure, so the lamps are dimmed among shops instead, each by those round it.
+// one behind the other, and under a town's bright sky the yards between them. Here the picture has one exposure, so the lamps
+// are dimmed among shops instead, each by those round it, and the sky's light with them.
 import { TILE } from './format';
 import { GLOW } from './shops';
 
@@ -12,8 +13,11 @@ import { GLOW } from './shops';
 const CELL = 8, SIDE = TILE / CELL;
 /** m: shops further off than this are another street's */
 const ROUND = 36;
-/** the level of a lamp among many shops and of one without any (beside `street.ts`' `POWER`), and how much shining takes it half way (m² of white) */
-export const LEVEL = { least: 0.2, alone: 1.2, half: 60, bend: 1.5 };
+/**
+ * the level of a lamp among many shops and of one without any (beside `street.ts`' `POWER`), and how much shining takes it half
+ * way (m² of white); `sky`: how many times as much the night sky gives a place where nothing shines as a street of shops
+ */
+export const LEVEL = { least: 0.2, alone: 1.2, half: 60, bend: 1.5, sky: 4 };
 
 /** What a tile's shops and signs shine in each cell of 8 m: m² as bright as white paper is drawn. */
 export function shineOf(glows: readonly number[]): Float32Array {
@@ -38,3 +42,6 @@ export function lampLevel(x: number, z: number, tile: (i: number, j: number) => 
   }
   return LEVEL.least + (LEVEL.alone - LEVEL.least) / (1 + (sum / LEVEL.half) ** LEVEL.bend);
 }
+
+/** the level of the night sky's light at a place: 1 among shops */
+export const skyLevel = (...at: Parameters<typeof lampLevel>) => 1 + ((LEVEL.sky - 1) * (lampLevel(...at) - LEVEL.least)) / (LEVEL.alone - LEVEL.least);

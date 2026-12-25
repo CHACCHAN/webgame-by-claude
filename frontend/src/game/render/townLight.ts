@@ -270,7 +270,7 @@ export function lightFromTown(builder: NodeBuilder, ground: boolean) {
     If(share.greaterThan(0.002), () => {
       const R: N = mix(reflect(V.negate(), n), n, rough.mul(rough).mul(rough).mul(rough)).normalize().toVar();
       // (whoever stands on the street, seen from near by)
-      const stood: N = float(1).sub(smoothstep(44, 56, P.xz.sub(frame.xy).length())).mul(step(over.abs(), 1.5));
+      const stood: N = float(1).sub(smoothstep(36, 46, P.xz.sub(frame.xy).length())).mul(step(over.abs(), 1.5));
       const all: N = (lightOf as N)(texture(townTexture()), P, n, R, V, over, rough, ground ? step(0.6, n.y).mul(gain.z) : float(0), ground ? stood.mul(step(0.6, n.y)) : float(0), gain).toVar(), light: N = all.element(0).toVar(), mirrored: N = all.element(1).toVar(), left: N = float(1).sub(share).toVar();
       context.iblIrradiance.mulAssign(left);
       context.irradiance.assign(max(context.irradiance.sub(mix(below, sky, n.y.mul(0.5).add(0.5)).mul(share)), vec3(0)).add(light.xyz.mul(share)));

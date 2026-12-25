@@ -18,7 +18,7 @@ import { lampOnGround } from '../render/lampFacts';
 import { coversOf } from './covers';
 import { KIND, PER, SHEET, TILE, fill, type Sheet } from './format';
 import type { Heights } from './ground';
-import { lampLevel, shineOf } from './lampLevel';
+import { lampLevel, skyLevel, shineOf } from './lampLevel';
 import { rasterOf as roofsOf } from './light';
 import { GLOW } from './shops';
 
@@ -269,6 +269,7 @@ export function transport(ask: TransportAsk): TileTransport {
   lap();
 
   // ---- what shines, straight
+  const shining = (i: number, j: number) => (i < 0 || j < 0 || i > 2 || j > 2 ? null : ask.facts[3 * j + i]?.shine);
   direct.fill(0), outer.fill(0), glazed.fill(0);
   const { glass, sign, lamps: lampsOn } = ask.burn, burns = [glass, sign, Math.max(sign, lampsOn)], near: number[] = [];
   for (let t = 0; t < 9; t++) {
@@ -288,12 +289,13 @@ export function transport(ask: TransportAsk): TileTransport {
       const x = f.lamps[q] + ox, z = f.lamps[q + 2] + oz;
       // (it lights none of the cells asked for)
       if (Math.min(x, z) < TILE - OUT || Math.max(x, z) > 2 * TILE + OUT) continue;
-      hang(x, f.lamps[q + 1], z, f.lamps[q + 4] * lampsOn * lampLevel(x, z, (i, j) => (i < 0 || j < 0 || i > 2 || j > 2 ? null : ask.facts[3 * j + i]?.shine)), f.lamps[q + 3] ? COOL : WARM);
+      hang(x, f.lamps[q + 1], z, f.lamps[q + 4] * lampsOn * lampLevel(x, z, shining), f.lamps[q + 3] ? COOL : WARM);
     }
   }
   lap();
 
   // ---- the sky over the roofs' edges
+  nightly = lampsOn > 0 ? (x, z) => skyLevel(x, z, shining) : null;
   const core = (i: number, j: number) => i >= CORE && j >= CORE && i < CORE + B && j < CORE + B;
   for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) if (core(i, j)) overhead(i, j);
   coarsely((i, j) => !core(i, j), overhead, above);
@@ -435,7 +437,11 @@ function overhead(i: number, j: number) {
       if (lid > h) sky(a, Math.max(tan[k], (lid - h) / (edge || 150)), at + N * k, -1, on);
     }
   }
+  const more = nightly?.(x, z) ?? 1;
+  if (more !== 1) for (let k = 0; k < LEVELS; k++) for (let e = 0; e < N; e++) if (e !== 12) above[at + N * k + e] *= more;
 }
+/** how much of the night sky's light a place gets (by day: as it is) */
+let nightly: ((x: number, z: number) => number) | null = null;
 const tan = new Float32Array(LEVELS);
 /** the sky over a horizon of the slope `rise` one way, into `above`; `on`: the cosine between that way and the one the wall beside it looks */
 function sky(a: number, rise: number, p: number, sign: number, on: number) {

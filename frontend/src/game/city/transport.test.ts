@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { shineOf } from './lampLevel';
+import { LEVEL, shineOf } from './lampLevel';
+import { GLOW } from './shops';
 import { CELLS, HEIGHTS, LEVELS, RECT, SKY_HIGH, SKY_WIDE, STEP, nearRange, nearShare, packLight, shared, transport, type LightFacts, type TransportAsk } from './transport';
 import { facing, lightAt, rectLight, unpackLight } from './transportRead';
 
@@ -40,6 +41,14 @@ describe('the light of a tile', () => {
     expect(wall / (Math.PI * (0.5 + 0.5 * 0.2))).toBeGreaterThan(0.85);
     expect(wall / (Math.PI * (0.5 + 0.5 * 0.2))).toBeLessThan(1.15);
     expect(unpackLight(t.volume, 4 * (32 * CELLS + 32))[12]).toBeGreaterThan(0.95);
+  });
+
+  it('gives a place by night more of the sky where nothing shines, and says the same of how open it is', () => {
+    const shop = Array.from({ length: 40 }, (_, i) => Object.assign(new Array<number>(GLOW).fill(0), { 0: 44 + i, 1: 64, 3: 1, 4: 2.5, 10: 1.2, 11: 1, 12: 1, 13: 1 })).flat(), night = { glass: 0, sign: 0, rooms: 0, lamps: 1 };
+    const at = (f: LightFacts, burn = night) => unpackLight(transport(ask(alone(f), { sky: even, burn })).volume, 4 * (32 * CELLS + 32)), quiet = at(tile()), busy = at({ ...tile(), shine: shineOf(shop) }), day = at(tile(), { ...night, lamps: 0 });
+    expect(quiet[0] / day[0]).toBeCloseTo(LEVEL.sky, 1);
+    expect(busy[0] / day[0]).toBeLessThan(1.3);
+    expect([quiet[12], busy[12]]).toEqual([day[12], day[12]]);
   });
 
   it('knows the light in every open place, up to the tile’s edges', () => {
