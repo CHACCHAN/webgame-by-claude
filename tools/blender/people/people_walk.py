@@ -113,6 +113,14 @@ HANG = {
 }
 
 
+def narrower(y):
+    """how much of its draped width the longest skirt keeps, by height: it fell as a bell, and hangs"""
+    return 1 - .17 * smooth(.86, .26, y)
+
+
+HANG[.21] = HANG[.21][0], tuple(tuple(r * narrower(y) for r, y in zip(row, HANG[.21][0])) for row in HANG[.21][1])
+
+
 class Figure:
     def __init__(self, joints, sole=.022):
         self.j = {k: np.asarray(v, float) for k, v in joints.items()}
@@ -480,9 +488,9 @@ def clips(joints, sex):
 
     w = .085 if m else .070
     for name, stride, speed, more in (
-        ('stroll', 1.10 * k, .85, dict(bob=.013, sway=.022, lean=1.5, turn=3.5, trunk=3, side=3.2, stance=.645, width=w + .01)),
-        ('walk', 1.40 * k, 1.30, dict(bob=.021, sway=.018, lean=2.5, turn=4.5 if m else 5.5, trunk=4.5, side=3.8 if m else 5.2, width=w)),
-        ('brisk', 1.62 * k, 1.70, dict(bob=.028, sway=.015, lean=4.5, turn=6, trunk=6, side=4.2 if m else 5.6, stance=.605, width=w - .01)),
+        ('stroll', 1.10 * k, .85, dict(bob=.013, sway=.022, lean=.5, turn=3.5, trunk=3, side=3.2, stance=.645, width=w + .01)),
+        ('walk', 1.40 * k, 1.30, dict(bob=.021, sway=.018, lean=1, turn=4.5 if m else 5.5, trunk=4.5, side=3.8 if m else 5.2, width=w)),
+        ('brisk', 1.62 * k, 1.70, dict(bob=.028, sway=.015, lean=3, turn=6, trunk=6, side=4.2 if m else 5.6, stance=.605, width=w - .01)),
         # (high heels: short steps nearly on one line, the hips turn and tip; a broad man's: his feet apart and turned out, his weight over
         # each in turn)
         ('own', 1.22 * k, 1.20, dict(bob=.017, sway=.020, lean=.5, turn=8, trunk=4.5, side=6.6, stance=.625, width=.040, out=3, knees=1.05)) if not m else
@@ -501,13 +509,13 @@ def clips(joints, sex):
         go = wave(q)
         # (the arm goes against its leg: right back when the heel of its side touches down)
         put = lambda name, **a: arms[side].append((name, f.arm(side, **a)))
-        put('stroll', flex=-3 - 11 * go, out=5, bend=15 - 6 * wave(q + .06), inward=8, roll=8)
-        put('walk', flex=-3 - (16 if m else 18) * go - 1.5 * wave(2 * q, 2), out=4.5 if m else 5.5, bend=21 - 10 * wave(q + .06), inward=10, roll=10)
-        put('brisk', flex=-2 - 22 * go - 2 * wave(2 * q, 2), out=5, bend=31 - 14 * wave(q + .06), inward=14, roll=12)
-        put('own', **(dict(flex=-2 - 14 * go, out=6.5, bend=28 - 9 * wave(q + .06), inward=6, roll=18) if not m else dict(flex=-5 - 15 * go, out=9, bend=20 - 8 * wave(q + .06), inward=18, roll=4)))
-        put('old', flex=-6 - 7 * go, out=8.5, bend=26 - 4 * wave(q + .06), inward=16, roll=8)
+        put('stroll', flex=2 - 11 * go, out=5, bend=15 - 6 * wave(q + .06), inward=8, roll=8)
+        put('walk', flex=3 - (16 if m else 18) * go - 1.5 * wave(2 * q, 2), out=4.5 if m else 5.5, bend=21 - 10 * wave(q + .06), inward=10, roll=10)
+        put('brisk', flex=4 - 22 * go - 2 * wave(2 * q, 2), out=5, bend=31 - 14 * wave(q + .06), inward=14, roll=12)
+        put('own', **(dict(flex=3 - 14 * go, out=6.5, bend=28 - 9 * wave(q + .06), inward=6, roll=18) if not m else dict(flex=0 - 15 * go, out=9, bend=20 - 8 * wave(q + .06), inward=18, roll=4)))
+        put('old', flex=-2 - 7 * go, out=8.5, bend=26 - 4 * wave(q + .06), inward=16, roll=8)
         put('run', flex=-14 - 34 * go, out=13, bend=84 - 10 * go, inward=26, roll=25)
-        hang = dict(flex=-2 + 1.2 * wave(.2 + q), out=4.5 + .8 * wave(.4), bend=12 + 1.5 * wave(.1), inward=6, roll=8)
+        hang = dict(flex=2.5 + 1.2 * wave(.2 + q), out=(4.5 if m else 7) + .8 * wave(.4), bend=12 + 1.5 * wave(.1), inward=6, roll=8)
         for name in ('stand', 'wait', 'talk', 'oldstand'):
             put(name, **(dict(hang, flex=-8, bend=24) if name == 'oldstand' else hang))
         # what an arm does whatever the legs do

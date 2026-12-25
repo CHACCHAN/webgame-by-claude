@@ -62,14 +62,21 @@ SIZES = {'low': (448, 208), 'front_l': (112, 104), 'front_r': (112, 104), 'back'
 #: the collar: kind, how far it stands up, how far from the neck's seam its leaf ends (behind, at the ends: a shirt's is folded down
 #: over its stand and ends just below the seam), the lapel's greatest width
 COLLARS = {
-    'suit': ('lapel', .030, .040, .044, .078), 'coat': ('lapel', .036, .056, .060, .092), 'jacket': ('lapel', .024, .036, .038, .062), 'wcoat': ('lapel', .032, .058, .062, .092),
-    'shirt': ('shirt', .036, .017, .064, 0), 'oxford': ('shirt', .034, .018, .068, 0), 'blouse': ('shirt', .026, .015, .052, 0),
+    'suit': ('lapel', .025, .036, .044, .078), 'coat': ('lapel', .036, .056, .060, .092), 'jacket': ('lapel', .024, .036, .038, .062), 'wcoat': ('lapel', .032, .058, .062, .092),
+    'shirt': ('shirt', .034, .015, .050, 0), 'oxford': ('shirt', .032, .016, .054, 0), 'blouse': ('shirt', .024, .013, .043, 0),
     'tee': ('band', .016, 0, 0, 0), 'knit': ('band', .022, 0, 0, 0), 'crop': ('band', .034, 0, 0, 0), 'hoodie': ('hood', .050, .090, .030, 0), 'parka': ('hood', .060, .100, .040, 0), 'blouson': ('stand', .046, 0, 0, 0),
 }
 
 
 #: how far a shirt collar's points stand apart: aside for each m they reach down
 LEAN = .30
+
+
+#: how much of the even ease is left: (trunk, sleeve)
+SLIM = {
+    'knit': (.50, .50), 'crop': (.60, .52), 'cardigan': (.60, .55), 'hoodie': (.52, .55), 'blouson': (.55, .55), 'parka': (.62, .62), 'tee': (.52, .62),
+    'shirt': (.62, .62), 'oxford': (.52, .60), 'blouse': (.82, .66), 'suit': (.80, .80), 'coat': (.72, .74), 'jacket': (.85, .82),
+}
 
 
 class Settled:
@@ -81,7 +88,9 @@ class Settled:
         self.cut = C.Top(name)
         self.v, self.q, self.Q = d['v'], d['q'], d['cut']
         self.parts, self.t = {k[5:]: d[k] for k in d.files if k.startswith('part_')}, self.cut.t
+        self.skin = C.kept(f'whole-{self.sex}', lambda: B.body(self.sex, .006))
         self.iron()
+        self.slim()
         # (whatever way the net was wound: outwards)
         for tag, side in (('l', 1), ('r', -1)):
             ids = self.parts['sleeve_' + tag]
@@ -96,7 +105,6 @@ class Settled:
             if np.sum(n * (a.mean(1) - mid[row[self.q[f]].min(1)])) < 0:
                 self.q[f] = self.q[f][:, ::-1]
         self.n = L.normals(self.v, self.q)
-        self.skin = C.kept(f'whole-{self.sex}', lambda: B.body(self.sex, .006))
         self.skin_mesh = self.skin.mesh()
         self.rays = K.Rays(self.v, self.q)
         self.ao = None
@@ -129,6 +137,54 @@ class Settled:
             most = self.cut._bilinear(ys, C.THETA, np.hstack([skin, skin[:, :1]]), p[:, 1], th) - .0025 + 2.6 * np.clip(p[:, 1] - self.t['belt'] + .003, 0, 1)
             k = np.minimum(1, most / np.maximum(r, 1e-6))
             self.v[ids] = np.stack([p[:, 0] * k, p[:, 1], c + (p[:, 2] - c) * k], -1)
+
+    def slim(self):
+        """
+        The solver's cloth stands off the body as a foil would: it does not know its own softness, and everybody looked padded. The even
+        part of what stands off is taken in (`SLIM`: trunk, sleeve), the folds stay as deep as they fell.
+        """
+        from scipy.sparse import coo_matrix
+        from scipy.spatial import cKDTree
+        kt, ks = SLIM.get(self.name, SLIM.get(self.kind, (.70, .70)))
+        ys, mid, skin = C.girths(self.sex)
+        S = self.cut.stand
+        rings = np.concatenate([self.Q[self.parts['sleeve_' + t][0, :-1]] for t in 'lr'])
+        ids = np.unique(np.concatenate([self.parts[k + tag].ravel() for tag in 'lr' for k in ('low_', 'front_', 'back_')]))
+        p, q, wide = self.v[ids], self.Q[ids], .035
+        near = cKDTree(q).sparse_distance_matrix(cKDTree(q), 2.2 * wide, output_type='coo_matrix')
+        near = coo_matrix((np.exp(-.5 * (near.data / wide) ** 2), (near.row, near.col)), shape=near.shape).tocsr()
+        near = near.multiply(1 / np.asarray(near.sum(1))).tocsr()
+        c = np.interp(p[:, 1], ys, mid)
+        r, th = np.hypot(p[:, 0], p[:, 2] - c), np.arctan2(p[:, 0], p[:, 2] - c)
+        # (it hangs from the breast: what the body draws in under it is not the cloth's ease)
+        env = np.stack([C.hull_line(ys, skin[:, k]) for k in range(skin.shape[1])], -1)
+        off = r - self.cut._bilinear(ys, C.THETA, np.hstack([env, env[:, :1]]), np.clip(p[:, 1], ys[0], ys[-1]), th)
+        even = near @ np.maximum(off, 0)
+        pit = S['shoulder'][1] - .10
+        # (at the hem the thighs need their room at every step)
+        w = step(pit + .02, pit - .10, p[:, 1]) * (.45 + .55 * step(S['hip'][1] - .06, S['hip'][1] + .14, p[:, 1])) * step(.02, .09, cKDTree(rings).query(q)[0])
+        if self.t.get('belt'):
+            w = w * step(self.t['belt'], self.t['belt'] + .06, p[:, 1])
+        in_ = np.minimum(even * (1 - kt) * w, np.maximum(off - .011, 0))
+        k = (r - in_) / np.maximum(r, 1e-6)
+        self.v = self.v.copy()
+        self.v[ids] = np.stack([p[:, 0] * k, p[:, 1], c + (p[:, 2] - c) * k], -1)
+        for tag, side in (('l', 1), ('r', -1)):
+            G = self.parts['sleeve_' + tag]
+            p = self.v[G]
+            J = [S[n] * (side, 1, 1) for n in ('shoulder', 'elbow', 'wrist', 'hand')]
+            best, at = np.full(p.shape[:2], 9.0), np.zeros_like(p)
+            for a, b in zip(J[:-1], J[1:]):
+                t = np.clip(np.sum((p - a) * (b - a), -1) / np.sum((b - a) ** 2), 0, 1)
+                o = a + (b - a) * t[..., None]
+                d = np.linalg.norm(p - o, axis=-1)
+                at, best = np.where((d < best)[..., None], o, at), np.minimum(best, d)
+            off = np.maximum(self.skin.at(p), 0)
+            even = blur(off[:, :-1], 3, 5)
+            even = np.hstack([even, even[:, :1]])
+            v = np.linspace(0, 1, len(G))[:, None]
+            in_ = np.minimum(even * (1 - ks) * step(.03, .34, v), np.maximum(off - .006, 0)) if self.t['end'] > 1.5 else np.minimum(even * (1 - ks) * step(.05, .7, v), np.maximum(off - .006, 0))
+            self.v[G[1:]] = (at + (p - at) * ((best - in_) / np.maximum(best, 1e-6))[..., None])[1:]
 
     def grid(self, tube):
         """a tube's points on the net (rows × columns)"""
@@ -264,7 +320,8 @@ def collar(g, rows=121, spec=None, rim=None, rays=None):
         lean = lift + inn * (.42 if how == 'band' else .05)
         lean = unit(lean)
         thick = .0022 if how == 'band' else .004
-        c = [p - w * -.002 + n * .0005, p + n * .0025 + lean * (.25 * high)[:, None], p + n * .0025 + lean * (.6 * high)[:, None], p + n * .002 + lean * (.94 * high)[:, None], p + lean * high[:, None] - n * thick * .3, p + lean * (.9 * high)[:, None] - n * thick, p + lean * (.2 * high)[:, None] - n * thick * 1.3]
+        # (sewn on from outside: it reaches down over the opening's edge)
+        c = [cross(rays, p, w, n, np.full(rows, .0085 if how == 'stand' else .0055)) + n * .0012, p + n * .0025 + lean * (.25 * high)[:, None], p + n * .0025 + lean * (.6 * high)[:, None], p + n * .002 + lean * (.94 * high)[:, None], p + lean * high[:, None] - n * thick * .3, p + lean * (.9 * high)[:, None] - n * thick, p + lean * (.2 * high)[:, None] - n * thick * 1.3]
         kn = np.array([0, 2, 4, 6, 9, 12, 14]) / 14
         G = K.curve(kn, np.stack(c, 0).reshape(7, -1))(k).reshape(15, rows, 3).transpose(1, 0, 2)
         # (outside first: the same way round as the others)
@@ -527,7 +584,7 @@ def shirt_neck(g):
     # (as if the arms hung: the neck does not move)
     c = np.array([0, 0, j[2] + .008])
     r = np.hypot(h[:, 0], h[:, 2] - c[2])
-    want = (.0605 if g.sex == 'm' else .052) * np.ones(len(h))
+    want = (.0560 if g.sex == 'm' else .050) * np.ones(len(h))
     f = (want / np.maximum(r, 1e-6))[:, None]
     h = np.stack([h[:, 0] * f[:, 0], j[1] - .018 + .030 * step(0, 1, np.linspace(0, 1, len(h))), c[2] + (h[:, 2] - c[2]) * f[:, 0]], -1)
     h = C.Dummy(g.skin).out(h, .0040)
@@ -538,8 +595,8 @@ def shirt_neck(g):
     return P, N, s, 0, s[-1]
 
 
-def round_neck(sex, G, off=.0030, nape=None):
-    """a strip stands round the neck of the head that is drawn, `off` m from it (behind: `nape`), not in it"""
+def round_neck(sex, G, off=.0030, nape=None, snug=0.0):
+    """a strip stands round the neck of the head that is drawn, `off` m from it (behind: `nape`), not in it; `snug`: how much of a wider way round is taken in"""
     import people_head as H
     rays = K.Rays(*H.skull(sex))
     p = G.reshape(-1, 3)
@@ -560,6 +617,12 @@ def round_neck(sex, G, off=.0030, nape=None):
     push = (np.maximum(far - r, 0) * low).reshape(G.shape[:2])
     push = np.max([np.take(push, np.clip(np.arange(G.shape[0]) + i, 0, G.shape[0] - 1), 0) for i in (-1, 0, 1)], 0)
     push = np.maximum(blur3(push, 2.5), 0)
+    if snug:
+        # (a leaf that is folded over keeps what it stands out by: the strip as a whole goes in)
+        room = np.where(np.isnan(t) | (t > .085), 0, r - t - off).reshape(G.shape[:2])[:, :6].min(1)
+        # (its outer leaf lies on what it is buttoned over, not in it)
+        push[:, 7:] += .0030
+        push = push - (blur3(np.clip(room, 0, .03)[:, None], 4) * snug * step(0, .10, 1 - np.abs(np.linspace(-1, 1, len(G))))[:, None]) * low.reshape(G.shape[:2])
     return G + d.reshape(G.shape) * push[..., None]
 
 
@@ -613,9 +676,9 @@ def top(name, folder):
         strips['bib'] = beneath(g, strips['bib'])
         if sex == 'm' and cloth in ('suit', 'coat'):
             G = strips['bib']
-            G = collar(g, 73, ('shirt', .040, .024, .058, 0), shirt_neck(g), K.Rays(*sheet_mesh(G)))
+            G = collar(g, 73, ('shirt', .036, .019, .044, 0), shirt_neck(g), K.Rays(*sheet_mesh(G)))
             # (round the neck, not in it)
-            strips['under'] = round_neck(sex, G + blur3(C.Dummy(g.skin).out(G, .0032) - G, 1.5), .0085, .0020)
+            strips['under'] = round_neck(sex, G + blur3(C.Dummy(g.skin).out(G, .0032) - G, 1.5), .0050, .0020, snug=1)
             # (and the jacket's collar round that)
             strips['collar'] = round_neck(sex, strips['collar'], -.03, .0085)
     if t['end'] < 1.5:
@@ -624,7 +687,7 @@ def top(name, folder):
     g.lit()
     g.lifted()
     tubes = {}
-    trunk, arm = panel_weights(sex, .90 if cloth == 'coat' else 1.0 if sex == 'w' else .45), arm_weights(sex)
+    trunk, arm = panel_weights(sex, .90 if cloth == 'coat' else 1.0 if sex == 'w' else .56), arm_weights(sex)
     hem = .003 if t['mass'] < .3 else .005
     for tube in ('low', 'front_l', 'front_r', 'back', 'sleeve'):
         ids = g.grid(tube)

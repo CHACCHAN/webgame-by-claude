@@ -301,7 +301,7 @@ def neckline(sex, th):
     c, s = np.cos(th), np.sin(th)
     away = np.abs(np.arctan2(s, c))
     y = K.curve([0, .7, 1.5, 2.3, math.pi], [-.113 * k, -.072 * k, .002 * k, .005 * k, -.008 * k])(away)
-    r = r + .055 * (K.curve([0, 1.5, math.pi], [.25, .75, .45])(away) - 1)
+    r = r + .055 * (K.curve([0, .7, 1.3, 1.8, 2.4, math.pi], [.25, .55, .66, .55, .42, .40])(away) - 1)
     return np.stack([r * 1.02 * s, n[1] + y, n[2] + .010 + r * c * (1.02 + .12 * (c > 0) * c)], -1)
 
 
@@ -316,7 +316,8 @@ def head_way(sex):
         d0 = unit(neckline(sex, th) - n0)
         e = np.radians(-14 - 14 * np.cos(th))[..., None]
         d1 = flat * np.cos(e) + UP * np.sin(e)
-        lo = np.radians(-62 + 6 * np.cos(th))
+        # (behind no lower than the hair's edge: a ray straight down there comes out of the nape's foot, under those of the neck)
+        lo = np.radians(-60 - 7 * np.cos(th) + 11 * np.cos(th) ** 2)
         f = np.clip((v - .16) / .84, 0, 1)
         e = (lo + (np.pi / 2 - lo) * f)[..., None]
         D = flat * np.cos(e) + UP * np.sin(e)
@@ -592,8 +593,12 @@ def head(name):
     # where the neck's own mesh goes over into the head's: one line
     j = (1 - step(.0, .035, np.abs(c.v - .10)))[:, None]
     r = c.r * (1 - j) + blur(c.r, 12, 2) * j
+    # (on the shoulders it goes no further out than the clothes' openings: a ray along them comes out at their end)
+    foot_ = neckline(sex, TUBES['head'].around(c.u)) - (0, 0, B.JOINTS[sex]['neck'][2] + .010)
+    P = c.O + c.D * r[..., None] - (0, 0, B.JOINTS[sex]['neck'][2] + .010)
+    r = r * np.where(c.v[:, None] < .10, np.minimum(1, 1.02 * np.hypot(foot_[:, 0], foot_[:, 2])[None] / np.maximum(np.hypot(P[..., 0], P[..., 2]), 1e-6)), 1)
     # (its foot goes under what is worn, further than the coarser nets of that and of this are off)
-    r = r - .011 * step(.036, .004, c.v)[:, None]
+    r = r - (.011 + .005 * step(.5, 1.2, np.abs(TUBES['head'].around(c.u))))[None] * step(.036, .004, c.v)[:, None]
     c.r = r
     c.P = c.O + c.D * r[..., None]
     P, N0 = c.P, c.N

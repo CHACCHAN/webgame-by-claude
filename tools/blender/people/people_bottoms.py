@@ -146,14 +146,27 @@ def skirt(name, folder):
     j, t = B.JOINTS[sex], G.SKIRTS[name]
     d = np.load(f'{folder}/{name.replace(":", "-")}.npz')
     v, q, Q, ids = d['v'], d['q'], d['cut'], d['part_skirt']
+    if kind == 'long':
+        from people_walk import narrower
+        k, c = narrower(v[:, 1]), np.array([0, 0, v[ids[:, :-1]].mean((0, 1))[2]])
+        v = c + (v - c) * np.stack([k, 1 + 0 * k, k], -1)
     n = L.normals(v, q)
     ao = L.shade(v, n, [(v, q), C.kept(f'legs-{sex}', lambda: B.body(sex, .006, arms=False)).mesh()], reach=.09)
     s = L.Sheet('skirt', v[ids], n[ids], Q[ids], ao[ids], SIZES['skirt'], rows=ROWS['skirt'], cols=COLUMNS['skirt'], closed=True, hems=(.005, None), weigh=body_weights(sex, .86 if kind in ('flare', 'pleats') else 1.0, kind == 'long'))
     r, c = s.texels()
     P = L.between(s.Q, r, c)
     ink, y = Ink(P.shape[:2]), P[..., 1]
-    band = within(Q[:, 1].max() - .032 - y, .002)
+    girdle_ = Q[:, 1].max()
+    band = within(girdle_ - .032 - y, .002)
     ink.plate(band, .0018, .30)
+    if kind in ('flare', 'long'):
+        # (what the solver's net is too coarse for: the falls between the big folds, from under the hip down, deeper to the hem)
+        th = np.arctan2(P[..., 0], P[..., 2] + .01)
+        run = th * 9 + 1.7 * np.sin(th * 2 + .8) + 1.1 * np.sin(th * 5 + 2.1) + .5 * np.sin(y * 7 + th * 3)
+        fall = np.sin(run) ** 2 / (np.sin(run) ** 2 + .30) * 1.3
+        down = step(girdle_ - .10, t['low'] + .10, y)
+        ink.h += (.0070 if kind == 'long' else .0055) * down * fall
+        ink.ao *= 1 - .42 * down * (1 - fall) ** 2
     ink.seam(y - (t['low'] + .024), .0007, .10)
     if kind == 'tight':
         ink.seam(np.where(P[..., 2] < 0, P[..., 0], 9), .0012, .18)

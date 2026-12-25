@@ -55,6 +55,8 @@ const WOVEN = [0.16, 0.062, 0.2, 0.11, 0.17, 0.05], WEAVES = WOVEN.length + 1;
 /** m a texel of a garment's square covers (`people_lay.py`), and one of a head's */
 const TEXEL = 0.0024, TEXEL_HEAD = [0.0011, 0.0006];
 /** how often the square of strands goes round a head, m it is long, a head's middle, and where the hair runs together: at the crown, at a pony tail's band, at a bun */
+/** texels: only the square with the kinds of locks is this wide (`people_groom.py` `LOCK_SQUARE`) */
+const LOCKS = 900;
 const STRANDS = 7, STRAND = 0.16, MIDDLE_OF_HEAD = [0, 1.45, -0.018] as const, CROWN = [0, 1, 0] as const, BAND = [0, 0.41, -0.912] as const, BUN = [0, 0.8, -0.6] as const;
 
 export interface PeopleFiles {
@@ -320,11 +322,11 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
     const { atlas } = fig.f;
     // what the vertex stage hands on: three colours (linear) with the roughness, the cloth and the light of a telephone;
     // the place in the pictures; the place on the body at rest
-    const A: N = varyingProperty('vec4', 'manA'), B: N = varyingProperty('vec4', 'manB'), C: N = varyingProperty('vec4', 'manC'), spot: N = varyingProperty('vec2', 'manSpot'), rest: N = varyingProperty('vec3', 'manRest');
+    const A: N = varyingProperty('vec4', 'manA'), B: N = varyingProperty('vec4', 'manB'), C: N = varyingProperty('vec4', 'manC'), spotOf: N = varyingProperty('vec3', 'manSpot'), rest: N = varyingProperty('vec3', 'manRest');
     this.positionNode = Fn((builder: NodeBuilder) => {
       const v = vertex(fig), moves = builder.renderer.getMRT()?.has('velocity') ?? false, sq: N = data('manSquare');
       const b: N = fig.look(v.slot.mul(3).add(1)).toVar(), c: N = fig.look(v.slot.mul(3).add(2)).toVar(), square: N = fig.texel(sq.z.add(v.shape).add(0.5)).toVar();
-      spot.assign(vec2(square.x.add(sq.x.mul(square.z)).div(atlas[0]), square.y.add(sq.y.mul(square.w)).div(atlas[1])));
+      spotOf.assign(vec3(square.x.add(sq.x.mul(square.z)).div(atlas[0]), square.y.add(sq.y.mul(square.w)).div(atlas[1]), step(LOCKS, square.z)));
       rest.assign(v.p);
       const isPhone: N = step(THING - 0.5, v.slot), phone: N = step(1023.5, is.x).mul(dark);
       // (the light of a telephone on the face over it, from before and below)
@@ -348,7 +350,7 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
       return stand(now.add(round), at.w, at.xyz);
     })();
     // ---- the pictures: no smaller than an eighth (their squares lie four texels apart)
-    const size = vec2(atlas[0], atlas[1]), dx: N = dFdx(spot).toVar(), dy: N = dFdy(spot).toVar(), small: N = cloth.image ? (cloth.image as ImageBitmap).width / atlas[0] : 1;
+    const spot: N = spotOf.xy.toVar(), lock: N = step(0.5, spotOf.z).toVar(), size = vec2(atlas[0], atlas[1]), dx: N = dFdx(spot).toVar(), dy: N = dFdy(spot).toVar(), small: N = cloth.image ? (cloth.image as ImageBitmap).width / atlas[0] : 1;
     const lod: N = clamp(log2(max(max(dot(dx.mul(size), dx.mul(size)), dot(dy.mul(size), dy.mul(size))), 1e-6)).mul(0.5).add(Math.log2(small)).sub(0.4), 0, small < 1 ? 2 : 3).toVar();
     const fold: N = (texture(cloth, spot) as N).level(lod).toVar(), ink: N = (texture(dye, spot) as N).level(lod).toVar();
     const kind = (k: number): N => step(abs(B.w.sub(k)), 0.5);
@@ -367,7 +369,7 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
       const of = [[CLOTH.knit, 1], [CLOTH.denim, 2], [CLOTH.tweed, 3], [CLOTH.leather, 4]] as const, itself: N = float(1).sub(step(0.5, ink.x)).toVar(), layer: N = of.reduce((l: N, [cloth_, k]) => l.add(kind(cloth_).mul(k)), float(0)).mul(itself).toVar(), wide: N = of.reduce((l: N, [cloth_, k]) => l.add(kind(cloth_).mul(1 / WOVEN[k] - 1 / WOVEN[0])), float(0)).mul(itself).add(1 / WOVEN[0]).toVar();
       const texels: N = spot.mul(size), flesh: N = max(head, bare);
       const uv: N = mix(mix(texels.mul(wide).mul(TEXEL), texels.mul(vec2(TEXEL_HEAD[0], TEXEL_HEAD[1])).div(WOVEN[5]), flesh), combed, hair);
-      const drawn: N = (texture(weave, uv) as N).depth(int(mix(mix(layer, float(5), flesh), float(6), hair).add(0.5))).toVar(), much: N = level('weave').mul(float(1).sub(max(hair.mul(ink.y), eye))).toVar();
+      const drawn: N = (texture(weave, uv) as N).depth(int(mix(mix(layer, float(5), flesh), float(6), hair).add(0.5))).toVar(), much: N = level('weave').mul(float(1).sub(max(hair.mul(max(ink.y, lock.mul(0.65))), eye))).toVar();
       thread = vec4(drawn.xy.mul(2).sub(1).mul(much), mix(float(0.5), drawn.z, much), 0);
     }
     thread = thread.toVar();
@@ -383,8 +385,10 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
       // (which way on the picture the strands run: where the angle round the pole stays the same)
       const turns = (d: N): N => ahead.mul(d.x).sub(q.x.mul(dot(d, front))), nearer = (d: N): N => dot(d, pole).sub(q.x.mul(d.x).add(ahead.mul(dot(d, front))).div(out));
       const ux: N = turns(restX).toVar(), uy: N = turns(restY).toVar(), way: N = q1.mul(ux).sub(q0.mul(uy)).mul(sign(ux.mul(nearer(restY)).sub(uy.mul(nearer(restX))))).toVar(), comb: N = normalize(way.sub(N0.mul(dot(way, N0))).add(V.mul(1e-9))).toVar();
-      strand.assign(mix(V, comb, hair));
-      const bent: N = normalize(mix(N0, n, step(1e-11, long)).add(cross(comb, N0).mul(thread.x.mul(hair).mul(0.7))) as N).toVar(), up: N = (cameraViewMatrix.mul(vec4(0, 1, 0, 0)) as N).xyz.toVar();
+      // (a lock's own picture has them run down it)
+      const down: N = mix(comb, V, lock).toVar();
+      strand.assign(mix(V, down, hair));
+      const bent: N = normalize(mix(N0, n, step(1e-11, long)).add(cross(down, N0).mul(thread.x.mul(hair).mul(0.7))) as N).toVar(), up: N = (cameraViewMatrix.mul(vec4(0, 1, 0, 0)) as N).xyz.toVar();
       // (skin that looks down, under a chin and a nose, gets light from the breast and the shoulders below it, which no light here knows of)
       return normalize(bent.add(up.mul(max(dot(bent, up).negate(), 0).mul(skin).mul(0.55))) as N);
     })() as never;
@@ -395,7 +399,7 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
       const w: N = px.div(period), t: N = abs(fract(v.div(period)).sub(0.5)).mul(2);
       return mix(smoothstep(float(1 - share).sub(w), float(1 - share).add(w), t), float(share), smoothstep(0.18, 0.42, w));
     };
-    const stripes: N = lines(rest.y, 0.042, 0.42).mul(kind(CLOTH.stripes)), check: N = lines(rest.y, 0.07, 0.4).add(lines(round, 0.07, 0.4)).mul(0.5).mul(kind(CLOTH.check)), pin: N = lines(round, 0.016, 0.1).mul(kind(CLOTH.pin));
+    const stripes: N = lines(rest.y, 0.042, 0.42).mul(kind(CLOTH.stripes)), check: N = lines(rest.y, 0.07, 0.4).add(lines(round, 0.07, 0.4)).mul(0.5).mul(kind(CLOTH.check)), pin: N = lines(spot.x.mul(atlas[0] * TEXEL), 0.016, 0.1).mul(kind(CLOTH.pin));
     const other: N = mix(vec3(0.6, 0.59, 0.56) as N, vec3(0.03, 0.035, 0.05), step(0.2, light));
     // (jeans are worn pale on the thighs)
     const worn: N = kind(CLOTH.denim).mul(smoothstep(0.02, 0.09, rest.z)).mul(smoothstep(0.42, 0.6, rest.y)).mul(smoothstep(0.86, 0.72, rest.y));
@@ -448,7 +452,8 @@ const FOOT = 5, SOLE = [0.096, 0, 0.044] as const;
 function underMaterial(fig: Figure) {
   const mat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   mat.name = 'town-people-ground';
-  mat.userData.reactive = 0;
+  // (it goes where they go: what frames before had of it would stay behind on the paving as a torn dark mark at every step)
+  mat.userData.reactive = 1;
   const q: N = varyingProperty('vec3', 'manUnder');
   mat.positionNode = Fn(() => {
     const g: N = positionGeometry, foot: N = step(0.5, abs(g.z)).toVar(), side: N = sign(g.z).toVar();
@@ -456,7 +461,7 @@ function underMaterial(fig: Figure) {
     const bone: N = vec3(mix(float(FOOT + 4), float(FOOT), step(0, side)), 0, 0).toVar(), one: N = vec3(1, 0, 0);
     const { now } = fig.bend(vec3(side.mul(SOLE[0]), SOLE[1], SOLE[2]), null, float(0), bone, one, false), sole: N = now.toVar();
     const at_: N = stand(vec3(sole.x, 0, sole.z).mul(foot).add(vec3(g.x, 0, g.y)), at.w, at.xyz).toVar();
-    const lifted: N = smoothstep(0.13, 0.015, max(sole.y, 0)).toVar(), P: N = at_.add(vec3(0, 0.004, 0)).toVar();
+    const lifted: N = smoothstep(0.075, 0.012, max(sole.y, 0)).toVar(), P: N = at_.add(vec3(0, 0.004, 0)).toVar();
     const wide: N = mix(float(0.54), float(0.1), foot), long: N = mix(float(0.54), float(0.19), foot), much: N = level('under').mul(mix(float(0.6) as N, lifted.mul(1.25), foot)), air: N = lightTransmission(P);
     q.assign(vec3(g.x.div(wide), g.y.div(long), much.mul(more.w).mul(air)) as N);
     // (towards the eye along the line of sight until it is 5 cm higher: the paving under it is drawn that exactly at best)

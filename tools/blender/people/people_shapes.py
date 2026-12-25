@@ -540,13 +540,20 @@ def telephone(name):
     mid = g + d * -.012 - out * .004 + ahead * .012
     half = (.0368, .0045, .0745)
 
+    # (its eight columns: two at each of its corners)
+    c0 = math.atan2(half[0], half[2])
+    at = np.array([c0 - math.pi - .12, c0 - math.pi + .20, -c0 - .20, -c0 + .12, c0 - .12, c0 + .20, math.pi - c0 - .20, math.pi - c0 + .12, c0 + math.pi - .12])
+
+    def round_(u):
+        return np.interp(np.asarray(u) * 8, np.arange(9), at)
+
     def way(v, u):
-        th = u * 2 * np.pi - np.pi
+        th = round_(u)
         y = np.interp(v, [0, .24, .26, .74, .76, 1], [-1, -1, -.9, .9, 1, 1]) * half[1]
         return mid - out * y[..., None], d * np.sin(th)[..., None] + ahead * np.cos(th)[..., None]
 
     def r(v, u):
-        th = u * 2 * np.pi - np.pi
+        th = round_(u)
         s = (np.abs(np.sin(th) / half[0]) ** 9 + np.abs(np.cos(th) / half[2]) ** 9) ** (-1 / 9)
         return s * np.interp(v, [0, .24, .76, 1], [0, 1, 1, 0])
     c = Cover('thing', (64, 64), way).lay(r)
