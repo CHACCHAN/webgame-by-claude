@@ -6,7 +6,8 @@ wheelbase 2,900 mm) hold the scale. docs/ASSETS.md lists the sources.
 
 BASE carries all that is painted below the glass, HOUSE windscreen, roof, side windows and engine cover, DECK the tail's deck out to its
 sharp trailing edge (a third sheet, through that edge and the split; it joins BASE along DECK_CUT). What is finer than the sheets' triangles is laid on them as folds: the steps in the bonnet (BONNET), the pocket beside it (FENDER), the panel let into
-the door (DOOR).
+the door (DOOR). At the arch's foot behind the rear wheel (within 45 mm of (0.97, 0.47, -1.84)) the traced sheet had a crumple; thirty of
+its points were laid anew there (a thin plate through the points round them), nothing else was moved.
 
 Frame: the game's car frame, origin on the ground between the axles, +x the car's left, +z ahead.
 """

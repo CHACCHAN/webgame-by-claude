@@ -6,8 +6,8 @@
 // A line must look the same in all columns. The numbers count what is wrong over the whole car: `dots` = pixels at
 // least T (24 of 255) brighter or darker than all but one of the eight round them, per picture (a line of three pixels
 // or more counts nothing; a broken one counts its ends).
-// Env: MODELS (default `next`): comma list of `present`, `next` or `<name>@<file.glb>` (the page gets that file instead
-// of `<id>.next.glb`), one block of rows each; SET (JSON merged into the settings, e.g.
+// Env: MODELS (default `now`): comma list of `now` (the file the game loads) or `<name>@<file.glb>` (the page gets that file
+// instead), one block of rows each; SET (JSON merged into the settings, e.g.
 // '{"upscale":true,"upscaleMode":"quality"}'), ONLY (view labels), RAW=<dir> (keeps the whole pictures), QUALITY,
 // PICTURES, URL, CHROME, PW_MODULE. Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`.
 const { chromium, executablePath } = require('./browser.cjs');
@@ -140,7 +140,7 @@ async function views(browser, name, file, tod) {
   const rows = [];
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   await ctx.route((url) => url.pathname.startsWith('/api/'), (r) => r.abort());
-  if (file) await ctx.route((url) => url.pathname.endsWith(`/${id}.next.glb`), (r) => r.fulfill({ path: file, contentType: 'model/gltf-binary' }));
+  if (file) await ctx.route((url) => /^\/models\/(cars|bikes)\/[^/]+$/.test(url.pathname) && url.pathname.endsWith(`/${id}.glb`), (r) => r.fulfill({ path: file, contentType: 'model/gltf-binary' }));
   const page = await ctx.newPage();
   const fail = (m) => { console.error(name, tod, m.slice(0, 400)); process.exitCode = 1; };
   require('./asset-errors.cjs')(page, fail);
@@ -151,7 +151,7 @@ async function views(browser, name, file, tod) {
   });
   const settings = { quality: process.env.QUALITY || 'ultra', resolutionScale: 1, timeOfDay: tod, masterVolume: 0, sfxVolume: 0, musicVolume: 0, courseId: 'kirifuri-lakeside', controlsGuide: false, cornerGuide: false, showFps: false, ...JSON.parse(process.env.SET || '{}') };
   await page.addInitScript((s) => localStorage.setItem('touge-settings', JSON.stringify({ state: s, version: 1 })), settings);
-  await page.goto(URL_ + (name === 'present' ? '' : '?nextcars=1'));
+  await page.goto(URL_);
   await page.waitForFunction(() => window.__game && window.__game.phase === 'attract', null, { timeout: 240000 });
   await page.addStyleTag({ content: '.overlay, .hud, .touch-controls, .grains, .fs-toggle { display: none !important; }' });
   await page.evaluate((car) => {
@@ -235,7 +235,7 @@ async function views(browser, name, file, tod) {
   const browser = await chromium.launch({ executablePath, headless: true, args });
   const rows = [];
   try {
-    const models = (process.env.MODELS || 'next').split(',').map((m) => m.split('@'));
+    const models = (process.env.MODELS || 'now').split(',').map((m) => m.split('@'));
     for (let i = 0; i < models.length; i += 2) rows.push(...(await Promise.all(models.slice(i, i + 2).map((m) => run(browser, m)))).flat());
   } finally {
     await browser.close();
