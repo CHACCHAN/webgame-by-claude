@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { cloudLayer } from './clouds';
 import { photoLight, photographed } from './skyPhoto';
-import { throughAir } from './atmosphere';
+import { setAirLight, throughAir } from './atmosphere';
 import { If, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, length, luminance, max, mix, normalize, pow, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
 import { renderTable } from './renderTable';
 import { fbm, hash3 } from './tslNoise';
@@ -97,6 +97,8 @@ export const SKY = {
   townsDeck: renderTable(townsDeck),
   reach: uniform(20000),
   deck: uniform(0.5),
+  /** 1: the horizon's colours are a photographed sky's (`photoAir`) */
+  airy: uniform(0),
   /** the clouds: how much of the sky (0 … 1), how closed (0 wisps … 1 a closed deck), their own colour, the key's light on them */
   clouds: uniform(0),
   cloudOrigin: uniform(new THREE.Vector2()),
@@ -182,6 +184,16 @@ export function setSky(p: SkyPreset, sun: boolean, cities: readonly CityDef[], l
   }));
   townLook = { strength: p.cityGlow * landGlow, height: p.glowHeight, reach: p.glowReach };
   SKY.reach.value = p.glowReach;
+}
+
+/** The air at the horizon and the haze over the land in the light of the photographed sky (null: the preset's own). After `setSky` and `setAtmosphere`. */
+export function photoAir(air: { away: readonly [number, number, number]; toward: readonly [number, number, number] } | null | undefined) {
+  SKY.airy.value = air ? 1 : 0;
+  if (!air) return;
+  SKY.horizonAway.value.setRGB(...air.away);
+  SKY.horizon.value.setRGB(...air.toward);
+  SKY.ground.value.lerpColors(SKY.horizonAway.value, SKY.horizon.value, 0.4);
+  setAirLight(SKY.horizonAway.value, SKY.horizon.value);
 }
 
 /**
@@ -307,7 +319,8 @@ export function skyRadiance(d: N, view: number | 'mirror' | 'sea'): N {
   const keyFlat: N = normalize(vec3(key.x, 0, key.z).add(vec3(1e-5, 0, 0)));
   // ---- the clear sky: by height, and at the horizon by the bearing from the sun
   const toward: N = dot(flat, keyFlat).toVar();
-  const horizon: N = mix(SKY.horizonAway, SKY.horizon, smoothstep(-0.6, 1, toward));
+  // (under a photographed sky as its own air is, and as the haze over the land is: `airLight`)
+  const horizon: N = mix(SKY.horizonAway, SKY.horizon, mix(smoothstep(-0.6, 1, toward), toward.max(0).pow2(), SKY.airy));
   const col: N = mix(horizon, SKY.zenith, pow(clamp(h, 0, 1), SKY.curve)).toVar();
   col.assign(mix(horizon.mul(0.55), col, smoothstep(-0.25, 0, h)));
   // the band above the earth's shadow, opposite a low sun

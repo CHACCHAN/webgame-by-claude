@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { SKY, photoAir } from './sky';
 import { PICTURES, bendTo } from './skyPhoto';
 
 describe('the photographed skies', () => {
@@ -15,5 +16,20 @@ describe('the photographed skies', () => {
       expect(power).toBeGreaterThan(0.3);
       expect(power).toBeLessThan(1.6);
     }
+  });
+
+  it('give the haze over the land their own colour, by day only', () => {
+    const { air } = PICTURES.fleece;
+    photoAir(air);
+    expect(SKY.airy.value).toBe(1);
+    expect(SKY.horizonAway.value.toArray()).toEqual([...air.away]);
+    // (golden towards the sun, blue away from it)
+    for (const p of [PICTURES.cumulus, PICTURES.fleece, PICTURES.cirrus]) {
+      expect(p.air.toward[0]).toBeGreaterThan(p.air.toward[2]);
+      expect(p.air.away[2]).toBeGreaterThan(p.air.away[0]);
+    }
+    for (const p of [PICTURES.moonlitCumulus, PICTURES.moonlitFleece]) expect(p).not.toHaveProperty('air');
+    photoAir(null);
+    expect(SKY.airy.value).toBe(0);
   });
 });
