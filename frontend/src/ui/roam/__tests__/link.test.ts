@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RoamBattle, RoamChallenge } from '../../../api/roam';
 import type { Game } from '../../../game/Game';
+import { OTHER_FORMAT } from '../../../game/city/format';
 import type { RoamEvent, RoamView } from '../../../game/roam/RoamSession';
 
 // The ways into the free mode, across and out of it (`link.ts`), with a made-up game, session and room.
@@ -22,6 +23,8 @@ const at = vi.hoisted(() => {
     hold: (name: string) => new Promise<void>((r) => gates.set(name, r)),
     release: (name: string) => (gates.get(name)?.(), gates.delete(name)),
     held: new Set<string>(),
+    /** the ids found in the town by whoever plays */
+    found: [] as string[],
     /** what the town's server does not do */
     refused: new Set<string>(),
     game: null as unknown,
@@ -36,7 +39,7 @@ vi.mock('../../GameCanvas', () => ({ gameHolder: { get game() { return at.game; 
 vi.mock('../../sfx', () => ({ sfx: new Proxy({}, { get: () => () => {} }) }));
 vi.mock('../../hud/meters/VehicleCluster', () => ({ preloadCluster: async () => {} }));
 vi.mock('../../../game/roam/RoamTown', () => ({ RoamTown: { of: () => ({ planner: { goals: [] }, arrival: () => ({ x: 1, z: 2, heading: 0 }) }) } }));
-vi.mock('../../../api/client', () => ({ loadFound: () => [], saveFound: () => {}, loadPlayer: () => ({ id: 1 }) }));
+vi.mock('../../../api/client', () => ({ loadFound: () => at.found, saveFound: () => {}, loadPlayer: () => ({ id: 1 }) }));
 vi.mock('../../../store/account', () => ({ useAccount: { getState: () => ({ known: true, member: null }) } }));
 vi.mock('../../../store/online', () => ({
   useOnline: { getState: () => ({ room: at.room, error: null }) },
@@ -71,13 +74,27 @@ beforeEach(() => {
   at.view = { asking: null, asked: null, battle: null, members: [] };
   at.room = at.back = null;
   at.game = {
-    city: { files: {} }, track: { startS: 0, pointAt: () => ({ x: 0, z: 0 }) }, roamMemory: { found: new Set(), at: null }, input: { clearPressed: () => {} },
+    city: { files: {}, stream: {} }, track: { startS: 0, pointAt: () => ({ x: 0, z: 0 }) }, roamMemory: { found: new Set(), at: null }, input: { clearPressed: () => {} },
     initAudio: () => {}, startAttract: () => void at.log.push('the title\'s drive'),
     prepareRace: ({ carId }: { carId: string }) => wait(carId), switchCourse: (id: string) => (at.log.push(`course ${id}`), wait('course')),
     startRoam: ({ carId }: { carId: string }) => void at.log.push(`drives ${carId}`),
   };
   useApp.getState().set({ carId: 'hayate', carColor: null, busy: null });
-  useRoamUi.setState({ panel: 'none', inside: false, driven: null, name: null, feed: [] });
+  useRoamUi.setState({ panel: 'none', inside: false, driven: null, name: null, feed: [], putAway: null });
+});
+
+describe('what was found in the town', () => {
+  it('is that of whoever plays now: nothing of a member is left on the page after a logout', async () => {
+    const { found } = (at.game as { roamMemory: { found: Set<string> } }).roamMemory;
+    at.found = ['gyoen', 'tocho'];
+    void link.openTown();
+    await settle();
+    expect([...found]).toEqual(['gyoen', 'tocho']);
+    at.found = [];
+    void link.openTown();
+    await settle();
+    expect([...found]).toEqual([]);
+  });
 });
 
 describe('out onto the street', () => {
@@ -117,6 +134,107 @@ describe('out onto the street', () => {
     expect(screen()).toBe('roam');
     expect(at.log).toEqual(['into the town with r34', 'drives r34']);
     expect(useApp.getState()).toMatchObject({ carId: 'r34', busy: null });
+  });
+});
+
+describe('the town that is still on its way', () => {
+  /** the engine's side of it: it comes when the test lets it, or ends as soon as it is called off */
+  const slowly = () => Object.assign(at.game as object, { switchCourse: (id: string, off?: AbortSignal) => {
+    at.log.push(`course ${id}`);
+    return id === 'shinjuku' ? Promise.race([at.hold('course'), new Promise((_, no) => off!.addEventListener('abort', () => (at.log.push('called off'), no(off!.reason))))]) : Promise.resolve();
+  } });
+
+  it('is called off by going back, before the next world begins, and nobody is told that it failed', async () => {
+    slowly();
+    void link.openTown();
+    await settle();
+    expect(screen()).toBe('roamLoad');
+    void link.closeTown();
+    expect(screen()).toBe('loading');
+    await settle();
+    expect(screen()).toBe('modes');
+    expect(at.log).toEqual(['course shinjuku', 'out of the town', 'called off', 'course oboro-downhill', 'the title\'s drive']);
+    expect(useRoamUi.getState().failed).toBeNull();
+    // (and it can be asked for again)
+    void link.openTown();
+    await settle();
+    at.release('course');
+    await settle();
+    expect(screen()).toBe('roamCar');
+  });
+
+  it('puts nobody on its streets who left while the vehicle was got ready', async () => {
+    at.back = { car_id: 'r34', color: null };
+    at.held.add('r34');
+    void link.returnToTown();
+    await settle();
+    expect(screen()).toBe('roamLoad');
+    void link.closeTown();
+    await settle();
+    at.release('r34');
+    await settle();
+    expect(screen()).toBe('modes');
+    expect(at.log).not.toContain('drives r34');
+  });
+});
+
+describe('a page that was open while the game was updated', () => {
+  const reload = vi.fn(), kept = new Map<string, string>();
+  beforeEach(() => {
+    vi.useFakeTimers();
+    reload.mockClear();
+    kept.clear();
+    vi.stubGlobal('location', { reload });
+    vi.stubGlobal('sessionStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+  const turned = () => vi.advanceTimersByTimeAsync(5000);
+
+  it('is loaded anew, once, when the town is of the new version, and says so first', async () => {
+    Object.assign(at.game as object, { switchCourse: async () => { throw new Error(OTHER_FORMAT); } });
+    void link.openTown();
+    await vi.advanceTimersByTimeAsync(100);
+    expect([useApp.getState().loading?.label, useRoamUi.getState().failed, reload.mock.calls.length]).toEqual([expect.stringContaining('更新されました'), null, 0]);
+    await turned();
+    expect(reload).toHaveBeenCalledOnce();
+    // (it did not help: no second time, but a word)
+    void link.openTown();
+    await turned();
+    expect(reload).toHaveBeenCalledOnce();
+    expect(useRoamUi.getState().failed).toContain('版が合いません');
+  });
+
+  it('drives on in the town, is told, and is loaded anew on the way out', async () => {
+    const stream = { outdated: false, onOutdated: null as (() => void) | null };
+    Object.assign((at.game as { city: object }).city, { stream });
+    const drive = { setBattle() {} };
+    Object.assign(at.game as object, { roam: drive, on: (f: (e: object) => void) => f({ type: 'phase', phase: 'roam' }), tune() {} });
+    link.wireRoam(at.game as Game);
+    stream.outdated = true;
+    for (let k = 0; k < 5; k++) stream.onOutdated!();
+    expect(useRoamUi.getState().feed.map((l) => l.text)).toEqual([expect.stringContaining('更新されました')]);
+    expect(reload).not.toHaveBeenCalled();
+    void link.closeTown();
+    await turned();
+    expect(reload).toHaveBeenCalledOnce();
+    expect(at.log).not.toContain('course oboro-downhill');
+  });
+
+  it('says in its own words why the town did not come', async () => {
+    const why = async (e: Error) => {
+      Object.assign(at.game as object, { switchCourse: async () => { throw e; } });
+      void link.openTown();
+      await turned();
+      return useRoamUi.getState().failed;
+    };
+    expect(await why(new Error('https://a.host/city/shinjuku/index.json: 503'))).toBe('データを受け取れませんでした（503）');
+    expect(await why(new TypeError('Failed to fetch'))).toBe('サーバーに接続できません');
+    expect(await why(new SyntaxError('Unexpected token <'))).toBe('データを受け取れませんでした');
+    expect(await why(new Error('地面と建物が届きませんでした'))).toBe('地面と建物が届きませんでした');
   });
 });
 
@@ -198,6 +316,42 @@ describe('a battle given up', () => {
     await settle();
     expect(at.log).toEqual(['retire', 'retire']);
     expect(said()).toEqual(['対戦をリタイアしました']);
+  });
+});
+
+describe('home before the others', () => {
+  const racer = (id: number, name: string, finish_ms: number | null, place: number | null = null) => ({ id, name, finish_ms, retired: false, place });
+  const said = () => useRoamUi.getState().feed.map((l) => l.text);
+  const racing = (mine: number | null) => ({ id: 5, status: 'racing', racers: [racer(1, 'わたし', mine), racer(2, 'カナエ', null)] }) as unknown as RoamBattle;
+  const over = { id: 5, status: 'finished', racers: [racer(1, 'わたし', 92_000, 2), racer(2, 'カナエ', 91_000, 1)] } as unknown as RoamBattle;
+
+  it('one can close the card that waits for them, and the result comes as a line', () => {
+    Object.assign(at.view, { selfId: 1, battle: racing(null) });
+    expect(link.cardShown()).toBe(false);
+    at.view.battle = racing(92_000);
+    expect(link.cardShown()).toBe(true);
+    link.closeCard();
+    expect(link.cardShown()).toBe(false);
+    expect(at.log).toEqual([]);
+    at.view.battle = over;
+    at.hear({ type: 'result', battle: over });
+    expect(said()).toEqual(['対戦結果：2位　1位は カナエ　1:31.000']);
+    expect(at.log).toEqual(['dismiss']);
+  });
+
+  it('… or leaves it open: then the card says it and no line', () => {
+    Object.assign(at.view, { selfId: 1, battle: over });
+    at.hear({ type: 'result', battle: over });
+    expect([link.cardShown(), said()]).toEqual([true, []]);
+    link.closeCard();
+    expect(at.log).toEqual(['dismiss']);
+  });
+
+  it('hears of a battle that ended behind the next one', () => {
+    Object.assign(at.view, { selfId: 1, battle: { ...racing(null), id: 6 } });
+    at.hear({ type: 'result', battle: over });
+    expect(said()).toHaveLength(1);
+    expect(at.log).toEqual([]);
   });
 });
 

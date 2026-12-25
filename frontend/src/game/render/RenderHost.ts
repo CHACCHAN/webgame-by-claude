@@ -11,9 +11,9 @@ import { scaledTexture } from './screenSpace';
 import { BLOOM, finish, overThreshold, vignetted } from './lens';
 import { graded } from './grade';
 import { beamCones, updateVolume, volume, volumetricLights } from './volumetricLights';
-import { beforeDrawing, prepareBindings, compileAtPassDepth, compileHeldScene, fixInterleavedDispose, keepShaders, shareShadowShaders, steadyAsyncBuilds } from './threeFixes';
+import { beforeDrawing, prepareBindings, compileAtPassDepth, compileHeldScene, countBuffers, fixInterleavedDispose, keepShaders, shareShadowShaders, steadyAsyncBuilds } from './threeFixes';
 import { shadowProxies, watchShadowPasses, type ShadowPass } from './shadowCompile';
-import { ErrorBurst } from './backendChoice';
+import { ErrorBurst, wholeWebGPU } from './backendChoice';
 import { refreshOwn } from './ownRefresh';
 import { Upscaler } from '@pmndrs/upscaler';
 import { SceneUpscaler, biasSceneTextures, sceneTextureBias, steadyProjection } from './sceneUpscale';
@@ -194,8 +194,8 @@ export class RenderHost {
 
   /**
    * Creates the renderer on `canvas` (sized by its parent element): WebGPU, or the WebGL 2 backend when `forceWebGL`
-   * or when the browser gives no WebGPU device (three.js then takes its fallback by itself). Rejects when the renderer
-   * could not be built: on WebGPU the caller tries again with `forceWebGL` on a new canvas (one that has given a
+   * or when the machine has not all of WebGPU (or gives no device: three.js then takes its fallback by itself). Rejects
+   * when the renderer could not be built: on WebGPU the caller tries again with `forceWebGL` on a new canvas (one that has given a
    * `webgpu` context gives no `webgl2` one). `onTrouble`: the running renderer stopped being usable
    * (`render/backendChoice.ts` decides what follows): the device or context is lost (nothing is drawn any more), or
    * the WebGPU device reports errors in a burst, or that it is out of memory.
@@ -203,7 +203,7 @@ export class RenderHost {
   static async create(canvas: HTMLCanvasElement, options: RenderOptions, forceWebGL = false, onTrouble?: (kind: RenderTrouble, message: string) => void) {
     // (`?gputime`: the passes' GPU times, for tools/perf-pass.cjs)
     const timed = new URLSearchParams(location.search).has('gputime');
-    const renderer = new WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, forceWebGL, trackTimestamp: timed });
+    const renderer = new WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, forceWebGL: forceWebGL || !(await wholeWebGPU()), trackTimestamp: timed });
     try {
       await renderer.init();
       fixInterleavedDispose(renderer);
@@ -211,6 +211,7 @@ export class RenderHost {
       prepareBindings(renderer);
       shareShadowShaders(renderer);
       steadyAsyncBuilds();
+      countBuffers();
       // (`game.renderer.ownRefresh.on = false`: three.js' own way, for a pair)
       Object.assign(renderer, { ownRefresh: refreshOwn(renderer) });
       const host = new RenderHost(renderer, canvas, options);

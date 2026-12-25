@@ -1,8 +1,12 @@
 import * as THREE from 'three';
+import { color } from 'three/tsl';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { afterEach, expect, it, vi } from 'vitest';
 import { qualityProfile } from '../../store/settings';
 import { Game } from '../Game';
+import { orOff } from '../city/City';
 import { COURSES } from '../track/courses';
+import { Track } from '../track/Track';
 import { pavementMaterial } from './airbasePavement';
 import { gpuBytes } from './gpuBytes';
 import { roadMaterial } from './roadMaterial';
@@ -77,18 +81,50 @@ it('leaves a world once when the next one does not come, asks for that one again
   expect(game.keptCourses.map((c) => c.id)).toEqual(['autobahn']);
 });
 
-it('lets go of the built shaders of a town with the town', () => {
+it('calls a town off that is on its way: at once, with what there was of it given back, and the course left is there again', async () => {
+  const { game, attach } = fixture();
+  vi.stubGlobal('location', { href: 'http://town/' });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry());
+  game.keepBudget = 500;
+  attach('autobahn', mesh);
+  let half: { dispose(): void; physics: { dispose(): void } } | null = null;
+  const never = new Promise<never>(() => {});
+  Object.assign(game, { async yieldFrame() {} });
+  // on a line that brings nothing any more: before its files are there, and with half of the town standing
+  for (const stage of ['files', 'streets']) {
+    Object.assign(game, { survey: () => ({ track: new Track(COURSES.shinjuku.design), city: stage === 'files' ? never : Promise.resolve({}), assets: Promise.resolve() }) });
+    if (stage === 'streets') Object.assign(game, { buildCity: (_: unknown, __: unknown, off: AbortSignal) => {
+      game.city = (half = { dispose: vi.fn(), physics: { dispose: vi.fn() } }) as unknown as Game['city'];
+      return orOff(never, off);
+    } });
+    const off = new AbortController(), load = game.switchCourse('shinjuku', off.signal);
+    let end = '';
+    load.then(() => (end = 'open'), () => (end = 'called off'));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(end).toBe('');
+    off.abort();
+    await load.catch(() => {});
+    expect(end).toBe('called off');
+    await game.switchCourse('autobahn');
+    expect([game.course.id, game.city, game.scenery.group.children]).toEqual(['autobahn', null, [mesh]]);
+  }
+  expect(half!.dispose).toHaveBeenCalledOnce();
+  expect(half!.physics.dispose).toHaveBeenCalledOnce();
+});
+
+it('lets go of the built shaders that are never found again: a town\'s, and those with nodes made for a course', () => {
   const { game, attach } = fixture();
   const forget = vi.spyOn(threeFixes, 'forgetShaders');
   const street = new THREE.MeshBasicMaterial(), town = { dispose() {}, physics: { dispose() {} } };
-  game.keepBudget = 500;
-  attach('autobahn', new THREE.Mesh(new THREE.BoxGeometry()));
+  const prop = new THREE.MeshBasicMaterial(), road = new MeshBasicNodeMaterial();
+  road.colorNode = color(1, 0, 0);
+  game.keepBudget = 0;
+  attach('autobahn', ...[prop, road].map((m) => new THREE.Mesh(new THREE.BoxGeometry(), m)));
   game['leaveWorld']();
-  expect(forget).not.toHaveBeenCalled();
   attach('shinjuku', new THREE.Mesh(new THREE.BoxGeometry(), street));
   game.city = town as unknown as Game['city'];
   game['leaveWorld']();
-  expect(forget.mock.calls.map(([, gone]) => gone)).toEqual([[street]]);
+  expect(forget.mock.calls.map(([, gone]) => gone)).toEqual([[road], [street]]);
 });
 
 it('counts and releases the course-owned TSL atlases even when the same material draws twice', () => {
