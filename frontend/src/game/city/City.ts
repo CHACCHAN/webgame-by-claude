@@ -321,16 +321,18 @@ export class City {
     // (after the time of day's own: `Game.applyTimeOfDay`)
     if (p.night) setMetering(METERING.town);
     cityLight.on = 1;
-    cityLight.glow = p.night ? 3.2 : 0.5;
+    // (by day a lit room is two stops darker than the street, even one in the shade: on photographs shop windows are dim then, the
+    // offices over them dark, and the picture's exposure opens for the street, not for them)
+    cityLight.glow = p.night ? 3.2 : 0.12;
     // (walls send back four tenths of the sun, a little warmer; the moon's would not be seen)
     const c = new THREE.Color(p.keyColor);
     cityLight.bounce.set(c.r * 0.42, c.g * 0.39, c.b * 0.35).multiplyScalar(p.night ? 0 : p.keyIntensity);
     cityLight.from.set(-key.x, -key.z).normalize();
-    F.lit.value = p.night ? 1 : 0.35;
-    F.room.value = p.night ? 0.55 : 0.4;
-    F.sign.value = p.night ? 2.2 : 0.4;
+    F.lit.value = p.night ? 1 : 0.1;
+    F.room.value = p.night ? 0.55 : 0.3;
+    F.sign.value = p.night ? 2.2 : 0.16;
     F.vision.value = p.night ? 2.4 : 1.6;
-    F.shop.value = p.night ? 1 : 0.6;
+    F.shop.value = p.night ? 1 : 0.12;
     F.lens.value = 22 * on;
     F.street.value = 0.05 * on;
     F.signal.value = p.night ? 6 : 3;
