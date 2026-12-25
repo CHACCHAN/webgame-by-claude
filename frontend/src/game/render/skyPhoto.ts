@@ -41,7 +41,7 @@ export const PICTURES = {
   cirrus: { file: 'cirrus', sun: 5.8, gain: [0.455, 0.46, 0.475], air: { away: [0.13, 0.138, 0.17], toward: [1.033, 0.869, 0.693] } },
   // (the night's: a day's, by the light the drawn sky had, blue as the preset's moon is)
   moonlitCumulus: { file: 'moonlit-cumulus', sun: 43.1, gain: [0.0105, 0.0155, 0.029] },
-  moonlitTown: { file: 'moonlit-cumulus', sun: 43.1, gain: [0.0105, 0.0155, 0.029], town: 0.0105 },
+  moonlitTown: { file: 'moonlit-cumulus', sun: 43.1, gain: [0.0105, 0.0155, 0.029], town: 0.014 },
   moonlitFleece: { file: 'moonlit-fleece', sun: 37.8, gain: [0.0115, 0.017, 0.0285] },
 } satisfies Record<string, SkyPicture>;
 type Picture = keyof typeof PICTURES;
