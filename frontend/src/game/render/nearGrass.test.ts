@@ -6,7 +6,7 @@ import { qualityProfile } from '../../store/settings';
 import { BAY } from '../track/landforms';
 import { Track } from '../track/Track';
 import type { TerrainData } from '../track/terrain';
-import { BLADE_FOREST, BLADE_LOOK, bladeGrass, sowVerge } from './nearGrass';
+import { BLADE_FOREST, BLADE_LOOK, bladeGrass, sowBanks, sowVerge } from './nearGrass';
 import { layRoadside, Roadside } from './roadside';
 import { loadRoadsideModels } from './roadsideModels';
 import { Forest, type Planted } from './vegetation';
@@ -116,5 +116,33 @@ describe('the grass of the verges', () => {
     const levels = forest.stats().levels.map((l) => l.instances);
     expect(levels[0]).toBeGreaterThan(20);
     expect(levels[1]).toBeGreaterThan(levels[0]);
+  });
+});
+
+describe("the grass of the motorway's verge", () => {
+  const { track, terrain } = road(false), EDGE = 5;
+  /** level ground from the asphalt's edge to 14 m beyond it, as `bankSurface` tells it: surf.x = (metres + 2) / 34 */
+  const banks = new THREE.PlaneGeometry(14, 300, 14, 60).rotateX(-Math.PI / 2).translate(EDGE + 7, 0, 160);
+  const at = banks.attributes.position;
+  banks.setAttribute('surf', new THREE.Uint8BufferAttribute(new Uint8Array(at.count * 4), 4, true));
+  for (let i = 0; i < at.count; i++) banks.attributes.surf.setX(i, (at.getX(i) - EDGE + 2) / 34);
+  const beyond = { track, from: 9, to: 14, free: () => false };
+  const plant = (keepOut: { x: number; z: number; r: number }[]) => sowBanks(banks, terrain.near, terrain.roadDistAt, EDGE + 15, keepOut, beyond);
+
+  it('is mown up to a bar\'s width behind the asphalt and stands tall behind it', () => {
+    const grass = plant([]), off = (p: Planted) => p.x - EDGE;
+    expect(plant([])).toEqual(grass);
+    expect(grass.filter((p) => off(p) < 0)).toEqual([]);
+    const mean = (l: Planted[]) => l.reduce((s, p) => s + p.scale, 0) / l.length;
+    const mown = grass.filter((p) => off(p) > 0.3 && off(p) < 1.2), hay = grass.filter((p) => off(p) > 2.6);
+    expect(mown.length).toBeGreaterThan(200);
+    expect(hay.length).toBeGreaterThan(500);
+    expect(mean(hay)).toBeGreaterThan(2 * mean(mown));
+  });
+
+  it('leaves out what it is told to, across the cells of its list', () => {
+    const stops = [{ x: 9, z: 64, r: 4 }, { x: 15, z: 200, r: 40 }], grass = plant(stops);
+    expect(grass.length).toBeGreaterThan(300);
+    expect(grass.filter((p) => stops.some((k) => Math.hypot(p.x - k.x, p.z - k.z) < k.r))).toEqual([]);
   });
 });
