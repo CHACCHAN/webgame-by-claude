@@ -1,16 +1,16 @@
 # クルマの再モデリング（2026-12-24 開始）
 
-オーナーの依頼（12-24）「再モデリング、AAA級品質」のクルマの部分。新しいモデルは、オーナーがシートを見てよしと言うまで、
-今のモデルの隣に置く。ゲームはふだん今のモデルを読む。
+オーナーの依頼（12-24）「再モデリング、AAA級品質」のクルマとバイクの部分。9 台のクルマ・3 台のバイクとライダーは、オーナーがシートを見て
+「全部」と答え（12-25）、v3.8.0 からゲームのモデルになった。この文書は、その作り方と、次に作り直すときの決まり。
 
 ## 見方
 
-- 新しいモデル: `frontend/public/models/cars/<id>.next.glb`。URL に `?nextcars=1` を付けると、そのクルマだけ新しいほうになる
-  （`render/carAssets.ts` の `NEXT_CARS` にあるもの）。
-- 比較シート: `docs/visuals/cars/remodel-<id>.jpg`。左が今のモデル、右が新しいモデル。ゲームの画面（1080p・最高品質）から等倍で切り出したもの。
-  作り直すとき: `cd frontend && URL=http://127.0.0.1:4173/ node tools/car-sheet.cjs <id> ../docs/visuals/cars/remodel-<id>.jpg`。
-
-- 走っているときのちらつき: `cd frontend && URL=http://127.0.0.1:4173/ MODELS=present,next node tools/car-flicker.cjs <id> <出力.jpg>`。
+- モデル: `frontend/public/models/cars/<id>.glb`・`bikes/<id>.glb`。
+- シート: `docs/visuals/cars/remodel-<id>.jpg`（左が前のモデル、右が今のモデル）。ゲームの画面（1080p・最高品質）から等倍で切り出したもの。
+  今のモデルだけを撮る: `cd frontend && URL=http://127.0.0.1:4173/ node tools/car-sheet.cjs <id> <出力.jpg>`。
+  直す前と後を並べる: 前のファイルをどこかへ取っておき（`git show <コミット>:frontend/public/models/cars/<id>.glb > 前.glb`）、
+  `MODELS=前@<前.glb>,now` を付ける。
+- 走っているときのちらつき: `cd frontend && URL=http://127.0.0.1:4173/ MODELS=前@<前.glb>,now node tools/car-flicker.cjs <id> <出力.jpg>`。
   カメラを 0.1° ずつ回した 8 枚から、同じ所を等倍で切って並べ、クルマ全体の「1 画素だけの点」を数える。
   アップスケーリングを入れた時は `SET='{"upscale":true,"upscaleMode":"quality"}'`。できたものは `docs/visuals/cars/flicker-<id>*.jpg`。
 
@@ -27,24 +27,25 @@ Blender のスクリプトで、外板を 1 枚の式（符号付き距離）か
 | `nextkit.py` | 1 台を GLB にまとめる（`Car`・`main`）。色・灯火の絵・塗装の中の文字（`lettered`）もここで渡す |
 | `<id>_surface.py` | そのクルマの面と線。数字は寸法表と写真から |
 | `<id>_panels.py` / `_details.py` / `_running.py` / `_cabin.py` | 外板 / 灯火・ガラス・バンパーの中身 / 車輪・床下・排気 / 室内 |
-| `<id>_next.py` | 組み立て、材質、GLB への書き出し |
+| `wheelhouse.py` | 室内の床・壁・内張りから、ホイールハウスの中へ入る所を切り取る。タイヤの通り道に室内が残っていたらビルドを止める |
+| `<id>.py` | 組み立て、材質、GLB への書き出し |
 
-ビルド: `cd frontend && BLENDER=/opt/blender/blender node tools/blender-models.cjs nextcars <id>`。
+ビルド: `cd frontend && BLENDER=/opt/blender/blender node tools/blender-models.cjs cars <id>`。
 書き出したあと `simplify` が三角形を減らす。面ごとに許す誤差が決まっていて、塗装面は法線が 1.2° より多くずれる所を残す。
 
 守ること:
 
-- ノード・材質の名前は今のモデルと同じ（`body`、`wheel_*` / `spin_*`、`paint`・`glass`・`headlight`・`taillight` …）。
-  三角形 20 万・3 MB・テクスチャ 2048 px まで。`src/game/render/nextCars.test.ts` が見る。
+- ノード・材質の名前は決まっている（`body`、`wheel_*` / `spin_*`、`paint`・`glass`・`headlight`・`taillight` …）。
+  三角形 20 万・3 MB・テクスチャ 2048 px まで。`src/game/render/carModels.test.ts` が見る。
 - 深い折れ目には、折れ目に沿った頂点の列を足す（`panel` の `creases`、正面から見えない面は `beside`）。足りないと、映り込みが波打つ。
   ビルドの `normals over 2 deg off` が大きいパネルは、列が足りない。
 - 合わせ目は、すき間の底まで続く 1 本の座標で描く（`panelkit.seam_v`）。遠くでも線が途切れないため。
 - **1 画素より細い形に、それだけの法線や色を持たせない**（下の節）。
-- 新しいモデルの排気口は `render/tailpipes.ts` の `nextMouths`、車輪が上がれる高さは `render/rideClearance.ts` の `NEXT_ARCH` に、測って入れる。
+- 排気口は `render/tailpipes.ts` の `mouths`、車輪が上がれる高さは `render/rideClearance.ts` の `ARCH` に、測って入れる。
 - 面を別の面で切り落とすときは `surfkit.capped`（効き始めをなだらかにする）。`np.where` で切り替えると、そこに段が残って映り込みが折れる。
 - 側面を平面図の輪郭からの距離で作るときは、内側への寄せを角の丸みの半径より小さくする。大きいと、角に稜線が立つ（AE86 の後ろの
   上の角）。寄せが大きい所は、2 枚の面に分けて角を丸める（`hayate_surface.tail`）。
-- 車輪の中心の高さとタイヤの半径は、今のモデルと同じにする（物理がその数字で走る。テストは 2 mm まで）。写真の車高との差は
+- 車輪の中心の高さとタイヤの半径は、`carModels.test.ts` の `PLACES` のとおりにする（物理がその数字で走る。2 mm まで）。写真の車高との差は
   `nextkit.Car(lift=, pitch=)` で車体の側を動かす。
 - 起き上がるライトは、軸の位置に `popup_l` / `popup_r` を置き（`Car(pivots=, extras={…: {'popupClosed': 角度}})`）、起きた姿で作る。
   ふたの塗装の陰は、閉じた姿で焼かれる（`nextkit.shade_all`）。そうしないと、閉じたふただけボンネットと違う白になる。
@@ -68,7 +69,7 @@ Blender のスクリプトで、外板を 1 枚の式（符号付き距離）か
      5〜20 cm ふくらんでも誤差には出ない。真横の写真の輪郭と、上から見た形（中央の位置と丸み）を別に与える。
    - 展示車のドアミラーは畳んである写真が多い。開いた形は開いている写真だけで測る。
 2. **線の間に面を張る。** 三角形の面を有限要素で曲げの変化が最小になるように張る（`meshkit.Skin` が読む `fitdata/<id>/skin.npz`、
-   線は `lines.json`）。線を折れ目にする所だけ曲げを切る（`folds`）。線のない広い所は、今のモデルの面を線に合わせて曲げたものを弱い支えにする。
+   線は `lines.json`）。線を折れ目にする所だけ曲げを切る（`folds`）。線のない広い所は、前のモデルの面を線に合わせて曲げたものを弱い支えにする。
 3. **パネルは線で囲んで切る。** `panelkit.panel(面, 面, meshkit.ring((線, 縁), …))`。線は両隣のパネルで同じものを使う。
    羽根・ディフューザー・空気の道のように外板でない形は、面にせず `loft` と `meshkit.woven` で別に作る。
 4. **向こうが見える隙間を機械で探す。** 仕上げの前に、部品の集まりを 6 方向から線で描き、車体の内側を通り抜ける画素を数える。
@@ -80,8 +81,8 @@ Blender のスクリプトで、外板を 1 枚の式（符号付き距離）か
    - 前の角の口（縦の吸気口）は真正面の写真の 4 隅で測る。斜めの写真から出した輪郭には、奥の壁が混ざって鉤形になる。
    - 角で終わる縁（テールの羽根の端）は、隣のパネルの皮を角まで引き出して受ける（`su7_panels.cornered`）。間を黒い箱で埋めると、黒い塊に見える。
    - 床板はリップの下端と同じ高さに置く。低いと、上から見た時にリップの下から灰色の板が覗く。
-   - 今のモデルは四隅の下側が実車より 5〜10 cm 外へ張り出していた（灯火の下・吸気口・テールの下）。真上から見た丸みは、
-     寸法表では気づけない。前後 3/4 の写真に今のモデルの輪郭を重ねて確かめる。
+   - 前のモデルは四隅の下側が実車より 5〜10 cm 外へ張り出していた（灯火の下・吸気口・テールの下）。真上から見た丸みは、
+     寸法表では気づけない。前後 3/4 の写真に前のモデルの輪郭を重ねて確かめる。
 6. **平らな板でできたクルマ（サイバートラック）。** 面は 1 枚ずつの平面なので、写真から解くのは平面の位置と傾きだけでよい（`cybertruck_surface.py`）。
    - 平らな板でも、公表値と真横の図だけで組むと比率がずれる。初めは側面を平行とみなし、公表の全幅を鋼板の幅とし、写真の中心を光軸とした。出来上がりを写真へ重ねると、
      後ろの端が 70 mm 高く、ドアの下の黒い板が半分の高さしかなかった。板の角を写真 8 枚で一度に解き、カメラごとに光軸の位置（切り抜かれた写真は真ん中にない）、
@@ -146,7 +147,7 @@ Blender のスクリプトで、外板を 1 枚の式（符号付き距離）か
 - **線も輪郭も通らない所では、合わせた高さの表が波を打つ**（リアドアの窓の後ろの肩、テールランプの上の角）。合わせたあとで
   断面を 2 cm ごとに 2 階の差分つきで印刷し、符号が行ったり来たりする所を直す（`raijin_surface.CORNER`）。画だけでは
   「なんとなくへこんで見える」までしか分からない。
-- ドアのように、すき間とすき間の間が広い面には、いまのモデルの面を両端のすき間に合わせてずらした「仮の線」を何本か足す。
+- ドアのように、すき間とすき間の間が広い面には、前のモデルの面を両端のすき間に合わせてずらした「仮の線」を何本か足す。
 - 角はやわらかく、横腹はかたく。表の横軸を、角の所だけ引き伸ばした長さにする（`ALONG`）。
 - `smax` の角丸（双曲線）は端でも k/2 だけ太る。柱の付け根のような細い所は `rounded_max`（範囲の外では何も足さない）を使う。
 - 輪郭をいちばん強い明暗の境目に吸い寄せると、縁のすぐ内側の映り込みに付くことがある。吸い寄せたあと、必ず写真に重ねて見る。
@@ -184,7 +185,7 @@ RX-7 で足したもの:
 - 起き上がるライトは、**閉じた姿勢に回した箱の角が、ふたの面より 10 mm 以上下にあるか**を数で確かめる。開いた姿の画では、
   ふたを突き抜けていても分からない。ふたの角は、来る合わせ目を線の上まで延ばして閉じる（でないと角に黒い穴が残る）。
 - `taillight` は赤い光を掛けて光る。橙の方向指示灯のレンズは別の、光らない絵にする（赤く見えてしまう）。
-- 車輪の中心の高さは、いまのモデルに合わせる（検査は 2 mm まで）。本物のタイヤは荷重で 1 cm ほどつぶれているので、
+- 車輪の中心の高さは `carModels.test.ts` の `PLACES` に合わせる（検査は 2 mm まで）。本物のタイヤは荷重で 1 cm ほどつぶれているので、
   外径を実物どおりにして、足りない分は路面に沈めておく。
 - **継ぎ目の線がアーチの手前で終わっていると、両側のパネルが別々の弦で閉じて、片方が相手の上に重なる**（前のアーチの前に 5 × 23 cm の
   二重の皮ができ、ゲームでは細い破線に見えた）。線は相手の線の上の 1 点まで伸ばし、両方のパネルをその点で切る。詰めたあとのファイルで、
@@ -195,7 +196,7 @@ RX-7 で足したもの:
 
 ### 折れの一覧（`crumples.cjs`）
 
-`blender-models.cjs nextcars` は、パックのたびに「塗装の面で、法線がまわりの平均から 12° より離れる所」を並べる（2 cm² 未満の
+`blender-models.cjs cars` は、パックのたびに「塗装の面で、法線がまわりの平均から 12° より離れる所」を並べる（2 cm² 未満の
 三角形だけ。シャープな縁と、丸めた縁が続いている所は数えない）。1 台に数十か所出るが、ほとんどはミリの細工で、1 m からは
 見えない。写真で見て、見えるものだけを直す。5 台で見えたものは、どれも網目ではなく面の側に原因があった:
 
@@ -225,11 +226,10 @@ RX-7 で足したもの:
 
 ## バイクとライダー（2026-12-25）
 
-`hayabusa`・`ninjah2`・`nsr250r` の 3 台と、3 台に共通のライダー。クルマと同じく、オーナーがシートを見てよしと言うまで今のモデルの隣に置く。
+`hayabusa`・`ninjah2`・`nsr250r` の 3 台と、3 台に共通のライダー（v3.8.0 からゲームのモデル）。
 
-- 新しいモデル: `frontend/public/models/bikes/<id>.next.glb`。同じ `?nextcars=1` で出る（`render/BikeModel.ts` の `NEXT_BIKES`）。
-- 比較シート: `docs/visuals/bikes/remodel-<id>.jpg`。作り方もちらつきの見方もクルマと同じ道具（`tools/car-sheet.cjs`・`tools/car-flicker.cjs`）。
-- ビルド: `cd frontend && BLENDER=/opt/blender/blender node tools/blender-models.cjs nextbikes <id>`（1 台 5 分ほど）。
+- シート: `docs/visuals/bikes/remodel-<id>.jpg`。作り方もちらつきの見方もクルマと同じ道具（`tools/car-sheet.cjs`・`tools/car-flicker.cjs`）。
+- ビルド: `cd frontend && BLENDER=/opt/blender/blender node tools/blender-models.cjs bikes <id>`（1 台 5 分ほど）。
   `PARTS=<フォルダ>` を付けると部品ごとの結果を残し、`ONLY=<部品,…>` でその部品だけ作り直せる。
 
 形の作り方は 4 つあり、部品に合わせて選ぶ（`tools/blender/bikes/`）。
@@ -242,33 +242,41 @@ RX-7 で足したもの:
 | 鋳物（符号付き距離）・回転体 | `cast.py`・`running.py`・`nets.py` | フレーム、スイングアーム、キャリパー、車輪、フォーク、チェーン |
 
 共通の小物（ステップ、ペダル、セパレートハンドル、ナンバー、ウインカー、ラジエーター）は `bikeparts.py`、1 台にまとめるのは `bikenext.py`（`Bike`）、
-部品の表と色は `<id>_next.py`。
+部品の表と色は `<id>.py`。ナンバーの絵は `plate_pictures.py`。
 
 ライダーは 1 人で、姿勢だけがバイクごとに違う。`rider_form.Pose` に腰・握り・ステップ・膝・肘の位置を渡すと、体・革のしわ・縫い目・パッド・
 手袋（指が握りを巻き、1 本がレバーに掛かる）・ブーツ・ヘルメットが、その姿勢で作られる（`rider_form` 体、`rider_suit` 革のしわと図柄、`rider_net` 網と絵、
-`rider_gear` ヘルメット・手袋・ブーツ、`rider_next` まとめ）。色は `rider_next.Rider` の引数。
+`rider_gear` ヘルメット・手袋・ブーツ、`rider` まとめ）。色は `rider.Rider` の引数。
 
 守ること（クルマの節に加えて）:
 
-- 三角形 18 万・3 MB まで（ライダー込み）。`src/game/render/nextBikes.test.ts` が見る。減らす規則は部品の名前ごとに
-  `blender-models.cjs` の `nextbikes.simplify`。前の規則から順に当たる。新しい部品の名前（`group`）はどれかに当たるようにする。
+- 三角形 18 万・3 MB まで（ライダー込み）。`src/game/render/bikeModels.test.ts` が見る。減らす規則は部品の名前ごとに
+  `blender-models.cjs` の `bikes.simplify`。前の規則から順に当たる。新しい部品の名前（`group`）はどれかに当たるようにする。
 - 部品の名前を `body`・`wheel_`・`spin_`・`steer`・`popup_`・`anchor_`・`headlight_target` で始めない（ゲームが動く軸と取り違える）。`exhaust`・`muffler`・`tailpipe` も使わない。
 - ゲームが色を変える材質（`paint`、隼の `livery_silver`、NSR の `livery_red`・`accent2`・`rim`）は `Bike` の色か `live` に入れる。それ以外は 1 枚の絵 `trim` にまとまる。
   `toned` に入れた材質（NSR の車輪）は、焼き込んだ陰を頂点の色で持つ。
 - 外板の裏に敷く暗い面（`liner`）は、外板を直したら必ず作り直す。古いままだと塗装の表へ黒いギザギザが出る。
 - 3 mm の薄い板を `cast` の 5 mm の網で作ると穴だらけになる。薄い物は帯（`panelkit.sweep` / `loft`）か、縁つきの面（`cage.panel`）で作る。
-- 排気口は `render/tailpipes.ts` の `nextMouths`。ビルドの後に測って入れ、`tailpipes.test.ts` で確かめる。
+- 排気口は `render/tailpipes.ts` の `mouths`。ビルドの後に測って入れ、`tailpipes.test.ts` で確かめる。
 - 自分の目の高さの視点では、レース中だけ `head`（ヘルメット・首・襟）を描かない（`BikeRig.bare`）。手と計器はこの視点から見える。車体が傾くと目は首のところまで動くので、
   目の前へ来る物は `head` に付ける。
 - 文字は `cage.letters`・`cage.lay` で置く。クルマの `fitkit.letters` は大文字の高さを文字の大きさの 0.733 倍と見ているが、今の Blender（5.2）が描くのは
   Noto CJK で 0.26 倍、ほかの書体で 0.48〜0.61 倍なので、そのまま使うと頼んだ高さの 1/3 ほどになる。
 
-よしと言われたら: `<id>.next.glb` を `<id>.glb` にして `NEXT_BIKES` から外し、`nextMouths` の数字を本体の表へ移し、`node tools/thumbs.cjs <id>` で車種選択の絵を撮り直す。
-`docs/ASSETS.md` の行を書き換え、古いスクリプト（`<id>.py`・`bike_*.py`・`rider.py`）を消す。
+## 室内とホイールハウス（2026-12-25）
 
-## オーナーがよしと言ったあと
+8 台で、床・隔壁・クォーターの内張りが後ろの車輪（サイバートラックは前の車輪）の中を通っていて、RX-7 とインプレッサではスポークの間から見えていた。
+シートの画は車輪を斜め前から 1 枚しか撮らないので、誰も気づかなかった。いまは:
 
-1. `<id>.next.glb` を `<id>.glb` にし、`blender-models.cjs` の `cars` の側でそのスクリプトを使う。`NEXT_CARS` から外す。
-2. `tailpipes.ts` と `rideClearance.ts` の数字を本体の表へ移す。`ASSETS.md` の行を書き換える。
-3. アウトバーンの対向車（`tools/traffic-models.ts`）とサムネイル（`tools/thumbs.cjs <id>`）を作り直す。
-4. 古いスクリプトを消す（ほかのクルマが使っている共通部品は残す）。
+- `skinkit.liner` など、ホイールハウスを作るものは `wheelhouse.mark` を呼ぶ。`nextkit` と `r34.py` は、部品がそろったところで
+  `wheelhouse.cut` を呼び、室内の部品（`group='cabin'`）のうちハウスの中にある分を切り取る。切り口はハウスの板の外側 2.5 mm。
+- `wheelhouse.check` は、タイヤの通り道（ぶら下がった高さから、ゲームの底突き `rideClearance.ts` の `ARCH` まで。前輪は
+  `carSpecs.ts` の `maxSteerDeg` まで左右いっぱい）に室内の部品が残っていたら、名前と mm を出してビルドを止める。
+- できたファイルは `carModels.test.ts` が同じ計算で見る。シートには後ろの車輪の段（`rearwheel`）を足した。
+
+## 直したモデルを入れるとき
+
+1. `BLENDER=/opt/blender/blender node tools/blender-models.cjs cars <id>`（`bikes <id>`）。スクリプトが同じなら、できるファイルも 1 バイトまで同じ。
+2. `npx vitest run src/game/render`。`tailpipes.ts` の排気口、`rideClearance.ts` の `ARCH`、`rearOptics.ts` の灯火の場所は、形が動いたら測り直す。
+3. クルマはアウトバーンと新宿の車も作り直す: `npx tsx tools/traffic-models.ts <id>`、`npx tsx tools/traffic-wrap.ts`（印が合わないとテストが落ちる）。
+4. サムネイル（`node tools/thumbs.cjs <id>`）、見た目が大きく変わったらコースの映像と絵も。

@@ -389,6 +389,18 @@ def panel(body, chart, outer, holes=(), creases=(), h=0.075, tol=None, bend=None
                 continue
             break
         Q = np.concatenate([Q, qm[split]]); P = np.concatenate([P, Pm[split]])
+    lost = np.isnan(Pv).any(1)
+    if lost.any():                                                          # no ray met the body there (its sheet ends): the point lies between its neighbours
+        e = edges_of(T)
+        e = np.concatenate([e[:, :2], e[:, 1::-1]])
+        for _ in range(4):
+            k = e[lost[e[:, 0]] & ~lost[e[:, 1]]]
+            if not len(k):
+                break
+            n = np.bincount(k[:, 0], minlength=len(Pv))
+            Pv, Nv = (np.where((n > 0)[:, None], np.stack([np.bincount(k[:, 0], X[k[:, 1], c], len(Pv)) for c in range(3)], 1) / np.maximum(n, 1)[:, None], X) for X in (Pv, Nv))
+            Nv = np.where((n > 0)[:, None], unit(Nv), Nv)
+            lost &= n == 0
     out = Panel()
     used = np.unique(T)
     no = np.full(len(V), -1); no[used] = np.arange(len(used))
@@ -816,6 +828,8 @@ class Soup:
             if uv is None and mat in PAINTS:                       # clear of any seam
                 uv = np.ones((len(P), 2))
         P, N, T = np.asarray(P, float), np.asarray(N, float), np.asarray(T, int)
+        if np.isnan(P[T]).any():                                            # (the exporter would take it for the origin and draw a sheet to the middle of the car)
+            raise ValueError(f'{group or node}: {int(np.isnan(P[T]).any(2).any(1).sum())} triangles of {mat} have a corner nowhere')
         for m in ((False, True) if both else (mirror,)):
             p, n, t = (sk.mirrored(P), sk.mirrored(N), T[:, ::-1]) if m else (P, N, T)
             self.items.append(dict(mat=mat, P=p, N=n, T=t, uv=None if uv is None else np.asarray(uv, float), node=node, group=group))

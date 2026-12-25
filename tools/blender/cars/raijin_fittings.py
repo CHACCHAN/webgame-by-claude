@@ -280,8 +280,8 @@ ALONG0 = float(np.interp(0.5840, _o[:, 0], _l)) + 0.0125
 
 def lens_uv(q):
     """
-    The picture's coordinates: metres along the lamp from its reversing bulbs, metres up, in the box of the present model's lens
-    (raijin_data.TAIL_BOX): the game lights the two white bulbs at the same place of both (rearOptics.ts `combined`)
+    The picture's coordinates: metres along the lamp from its reversing bulbs, metres up, in the box of the lens
+    of the model before: the game finds the two white bulbs by these coordinates (rearOptics.ts `combined`)
     """
     q = np.asarray(q, float)
     k = np.argmin((q[:, None, 0] - _o[None, :, 0]) ** 2 + (q[:, None, 2] - _o[None, :, 2]) ** 2, 1)
