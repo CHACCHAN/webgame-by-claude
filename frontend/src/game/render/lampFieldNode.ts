@@ -7,6 +7,7 @@ import { lampOcclusion } from './lampDepthNode';
 import { lampShade, takesVehicleShade } from './vehicleShade';
 import { filmImages, isFilm } from './wetRoad';
 import { rearIrradiance } from './rearGround';
+import { lightFromTown } from './townLight';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -120,6 +121,8 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     // (the free mode's town: what its shops and signs throw on everything, `cityLight.ts`; not dimmed by the shade
     // from the sky, as above)
     context.irradiance.addAssign(cityGlow().div(ambientOcclusion));
+    // (… and near the player at quality ultra all that light from its real side and shape, `townLight.ts`)
+    lightFromTown(builder, pool > 0);
     if (film) filmImages(model as never);
   }
 }

@@ -950,7 +950,7 @@ export class Game {
     // (no frame between the world going into the scene and the compile that holds the picture: a frame there built
     // every shader of the new world at once, on the main thread, and the compile then built them a second time)
     this.emit({ type: 'loading', progress: 0.92, label: 'シェーダーを準備中' });
-    await this.precompile(true);
+    await Promise.all([this.precompile(true), (this.city as City | null)?.lit()]);
     vegetationHold(false);
     await this.yieldFrame(1, '準備完了');
   }

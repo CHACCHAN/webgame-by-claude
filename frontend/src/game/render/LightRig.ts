@@ -6,6 +6,7 @@ import { cityLightFrom } from './cityLight';
 import { FarShade } from './farShade';
 import { LampField } from './lampField';
 import { LightAtlas } from './lightAtlas';
+import { townLightFrom } from './townLight';
 import { BEAM_LAYER, CASTER_LAYER, SHADOW_LAYER } from './viewLayers';
 
 /**
@@ -126,6 +127,7 @@ export class LightRig {
     this.lamps = new LampField(this.atlas);
     this.farShade = new FarShade(this.atlas);
     cityLightFrom(this.atlas);
+    townLightFrom(this.hemi, this.atlas);
     this.group.name = 'lights';
     const key = this.key;
     key.castShadow = q.shadows;

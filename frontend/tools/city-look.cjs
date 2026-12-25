@@ -84,6 +84,9 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
           g.city.physics.round([{ x: o.car[0], z: o.car[1] }]);
         }
         await frames(70);
+        // (the finer light of quality ultra comes from its own workers, tile by tile)
+        for (const end = performance.now() + 15000; g.city.finer && !g.city.finer.lit(f[0], f[2], 150) && performance.now() < end; ) await frames(5);
+        await frames(50);
         const out = { at: [Math.round(f[0]), Math.round(f[2])], near: g.city.stream.near.size, far: g.city.stream.far.size, lamps: g.city.lamps.list.length, reach: Math.round(g.city.lamps.reach), draws: g.renderer.info.render.drawCalls, triangles: g.renderer.info.render.triangles, errors: g.city.stream.stats.errors, worst: Math.round(g.city.stream.stats.worst) };
         if (cost) {
           const t = performance.now();

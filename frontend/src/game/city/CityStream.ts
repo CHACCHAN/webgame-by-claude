@@ -148,8 +148,8 @@ export class CityStream {
   onFar: ((name: string, x: number, z: number, things: Float32Array) => void) | null = null;
   onFarDrop: ((name: string) => void) | null = null;
 
-  constructor(readonly index: CityIndex & { stamp: string }, base: string, life: number[], readonly materials: CityMaterials, readonly reach: Reach, private readonly shadows: boolean, planted: boolean, strewn = false) {
-    this.hello = { job: 'hello', base, stamp: index.stamp, life, boards: { ...boardsOf(index), marks: landmarksOf(base) }, key: [0, 1, 0], depths: shadows, planted, strewn };
+  constructor(readonly index: CityIndex & { stamp: string }, base: string, life: number[], readonly materials: CityMaterials, readonly reach: Reach, private readonly shadows: boolean, planted: boolean, strewn = false, finer = false) {
+    this.hello = { job: 'hello', base, stamp: index.stamp, life, boards: { ...boardsOf(index), marks: landmarksOf(base) }, key: [0, 1, 0], depths: shadows, planted, strewn, finer };
     this.group.name = 'city';
     const none = new Wires();
     none.line([[0, 0, 0], [0, 0, 0]], WIRE);
@@ -169,13 +169,14 @@ export class CityStream {
   }
 
   /** the way to the sun or the moon has changed (a unit vector) */
-  key(dir: readonly [number, number, number]) {
+  key(dir: readonly [number, number, number]): boolean {
     const k = this.hello.key;
-    if (dir.every((v, i) => Math.abs(v - k[i]) < 1e-4)) return;
+    if (dir.every((v, i) => Math.abs(v - k[i]) < 1e-4)) return false;
     this.hello.key = [...dir];
     this.aim++;
     for (const w of this.workers) w.postMessage(this.hello);
     for (const t of this.near.values()) this.shade(t);
+    return true;
   }
   private shade(t: Near) {
     this.ask(`shade:${t.key}`, t.sheet, (id) => ({ id, job: 'shade', sheet: t.sheet, k: t.k }));
@@ -399,6 +400,10 @@ export class CityStream {
   heightAt(x: number, z: number): number | null {
     const i = Math.floor(x / SHEET), j = Math.floor(z / SHEET), y = this.lands.get(`${i}_${j}`);
     return y ? latticeAt(y, x - i * SHEET, z - j * SHEET) : null;
+  }
+  /** whether a near tile is there or on its way (or would be, nearer to the eye); not where the town has nothing */
+  expected(key: string): boolean {
+    return this.known.has(key.slice(0, key.lastIndexOf('_'))) && !((this.missing.get(key) ?? 0) > performance.now());
   }
   /** the near tile a place lies on */
   tileAt(x: number, z: number): Near | undefined {
