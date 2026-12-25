@@ -275,7 +275,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
     // ---- a yard that stands too steep to be one: a bank, for which the survey's outlines have no edge. It is planted,
     // and from some 40° on faced with stone
     const told: N = clamp(shade.sub(YARD_LEVEL).div(YARD_LEVEL), -1, 1).mul(step(shade, 0.9)).toVar(), grass: N = max(told, 0).mul(BANK.mound - BANK.grass).add(min(told, 0).mul(BANK.grass - BANK.door)).add(BANK.grass).toVar();
-    If(up.y.lessThan(grass.add(0.01)).and(mark.lessThan(0.5)).and(kind.equal(KIND.lot).or(kind.equal(KIND.tarred)).or(kind.equal(KIND.tiled)).or(kind.greaterThan(KIND.wood + 0.5).and(kind.lessThan(KIND.gravel + 0.5))).or(kind.equal(KIND.site)).or(kind.equal(KIND.earth))), () => {
+    If(up.y.lessThan(grass.add(0.01)).and(mark.lessThan(0.5)).and(kind.equal(KIND.lot).or(kind.equal(KIND.tarred)).or(kind.equal(KIND.tiled)).or(kind.greaterThan(KIND.wood + 0.5).and(kind.lessThan(KIND.ballast + 0.5))).or(kind.equal(KIND.site)).or(kind.equal(KIND.earth)).or(kind.equal(KIND.void))), () => {
       const bush: N = wide(2.3, 0.4).toVar(), clump: N = smoothstep(0.26, 0.66, bush.r.mul(0.5).add(wide(7.1, 1.9).g.mul(0.5))).toVar();
       const over: N = grass.sub(up.y).add(bush.g.mul(0.6).add(mid.b.mul(0.4)).sub(0.5).mul(0.014).add(wear.sub(0.5).mul(0.006)).mul(float(1).sub(max(told, 0).mul(0.55)))).toVar();
       const on: N = smoothstep(0, px.mul(0.03).add(0.0008), over).toVar(), under: N = smoothstep(-0.005, 0, over).mul(float(1).sub(on));

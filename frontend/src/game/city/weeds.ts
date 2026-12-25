@@ -85,8 +85,9 @@ export interface WeedPlace {
   houses: readonly Pick<Building, 'ring' | 'build'>[];
   /** the walls of houses and yards: from x, z to x, z, from y to y (m), six numbers each */
   stops: readonly number[];
-  /** poles, trees …: x, z, radius, how high */
+  /** poles, trees …: x, z, radius, how high; and how high their feet are (m) */
   posts: readonly number[];
+  feet?: readonly number[];
   /** the ground at a place (cm from the tile's corner), −1 beyond the tile; its height there (m, places in m) */
   kindAt: (x: number, z: number) => number;
   y: (x: number, z: number) => number;
@@ -141,14 +142,16 @@ export function weeds(o: WeedPlace, out: Solids): number {
           seen = SEEN.some((r) => is(STREET, px + nx * r, pz + nz * r));
         }
         if (!seen) continue;
-        const off = OFF + SPREAD * hash(k, q, 85);
+        // (the parapet of a bridge over it is no wall that stands there, nor one of a passage under it)
+        const off = OFF + SPREAD * hash(k, q, 85), y = o.y(ax + ux * u + nx * off, az + uz * u + nz * off);
+        if (y < stops[q + 4] - 0.4 || y > stops[q + 5]) continue;
         grow(ax + ux * u + nx * off, az + uz * u + nz * off, free, 0);
       }
     }
   }
   for (let p = 0; p < posts.length; p += 4) {
     const x = posts[p], z = posts[p + 1], r = posts[p + 2];
-    if (r > 0.45 || posts[p + 3] < 1) continue;
+    if (r > 0.45 || posts[p + 3] < 1 || (o.feet && Math.abs(o.feet[p / 4] - o.y(x, z)) > 0.4)) continue;
     for (let k = 0; k < 4; k++) {
       const a = (k + hash(p, k, 86)) * (Math.PI / 2);
       grow(x + Math.sin(a) * (r + 0.03), z + Math.cos(a) * (r + 0.03), a, 0.04);

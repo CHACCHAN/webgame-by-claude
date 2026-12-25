@@ -40,4 +40,9 @@ describe('the weeds at the foot of the walls', () => {
     expect(grown({ stops: [], posts }).n).toBeGreaterThan(3);
     expect(grown({ stops: [], posts, kindAt: () => KIND.ballast }).n).toBe(0);
   });
+  it('grow at what stands on the ground there, not under a bridge\'s parapet or a lamp that stands up on it', () => {
+    expect(grown({ stops: [10, 11, 118, 11, 8.6, 9.8] }).n).toBe(0), expect(grown({ stops: [10, 11, 118, 11, -4, 0.5] }).n).toBe(0);
+    const posts = Array.from({ length: 25 }, (_, i) => [4 + 4 * i, 10.5, 0.17, 8]).flat(), feet = (y: number) => posts.filter((_, i) => i % 4 === 0).map(() => y);
+    expect(grown({ stops: [], posts, feet: feet(3) }).n).toBe(grown({ stops: [], posts }).n), expect(grown({ stops: [], posts, feet: feet(9) }).n).toBe(0);
+  });
 });
