@@ -25,7 +25,7 @@ export interface FrontOut {
   spots?: Spots;
 }
 /** the first of a few draws that does not hang within `r` m of here yet */
-function fresh(out: FrontOut, region: Region | 'over', f: Plane, u: number, r: number, draw: () => number): number {
+function fresh(out: FrontOut, region: Region | 'over' | 'stand', f: Plane, u: number, r: number, draw: () => number): number {
   const x = f.x(u), z = f.z(u);
   let best = 0, far = -1;
   for (let k = 0; k < 9; k++) {
@@ -283,7 +283,7 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
   }
   if (life > 0.5 && d.chance(0.5) && w > 2.6) {
     // a lit stand before the front, clear of the door
-    const side = d.chance(0.5), left = way.u - u0 < 1.4 ? false : u1 - way.u < 1.4 ? true : side, a = left ? u0 + 0.35 : u1 - 0.35, i = d.pick(STANDS), y1 = y0 + 0.1, W = 0.42, H = 1.26, o = 0.55;
+    const side = d.chance(0.5), left = way.u - u0 < 1.4 ? false : u1 - way.u < 1.4 ? true : side, a = left ? u0 + 0.35 : u1 - 0.35, i = standAt(out, f, a, d), y1 = y0 + 0.1, W = 0.42, H = 1.26, o = 0.55;
     if (out.spots) out.spots.lit.push({ f, u: a, o, sign: i });
     else stand(walls, solids, f, a, y1, W, H, o, i);
     glow(glows, f, a, 0.2, 0.8, o, signCell('V', i).mean, 0.7);
@@ -292,6 +292,11 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
 
 /** the projecting signs (V) that are also on such a stand */
 const STANDS = [0, 1, 2, 3, 6, 7, 9, 10, 11, 12, 13, 14];
+/** which of them stands at `u`: one draw, and from there on the first that stands nowhere near */
+function standAt(out: FrontOut, f: Plane, u: number, d: Dice): number {
+  let n = d.int(STANDS.length);
+  return fresh(out, 'stand', f, u, 45, () => STANDS[n++ % STANDS.length]);
+}
 /** a two-sided lit box standing on the pavement, its faces along the street */
 function stand(walls: Walls, solids: Solids, f: Plane, u: number, y: number, W: number, H: number, o: number, i: number) {
   const t = 0.09, [a, b, c, d] = signUv('V', i), uv: [number, number, number, number] = [a + 0.002, b + 0.002, c - 0.002, d - 0.002], q0 = o - W / 2, q1 = o + W / 2;
@@ -348,7 +353,7 @@ function stairs(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, y0: nu
   passage(out, f, u0, u1, y0, head, deep, list, inside);
   // (where the bars are, their lit stands crowd beside the way in: one or two on either side)
   if (l.life > 0.55) for (const k of [-1, 1]) for (let i = 0, n = inside.int(3); i < n; i++) {
-    const u = (k < 0 ? u0 : u1) + k * (0.2 + 0.34 * i), sign = inside.pick(STANDS);
+    const u = (k < 0 ? u0 : u1) + k * (0.2 + 0.34 * i), sign = standAt(out, f, u, inside);
     if (u < 0.2 || u > f.L - 0.2) continue;
     // (one behind another: only as loose things, which look for their own room)
     out.spots?.lit.push({ f, u, o: 0.5, sign });

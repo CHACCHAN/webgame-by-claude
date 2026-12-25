@@ -15,6 +15,7 @@ import { FRONT, FRONTS, HAS, SKIN } from './fronts';
 import ROOMS from './rooms.json';
 import { boardLook } from './boardLook';
 import { paneLook } from './shopFront';
+import { filmAt, filmOf } from './windowFilm';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -282,6 +283,9 @@ export function facadeMaterial({ near, signs, rooms, shops }: FacadeOptions): Me
       const office: N = step(2.5, row2.w);
       const room: N = floor(col.div(row2.w)).toVar();
       const lamp: N = mix(step(rnd(seed.mul(97).add(room), row, 21), litShare), step(rnd(seed, row, 22), litShare).mul(step(rnd(seed.mul(97).add(room), row, 23), 0.88)), office).toVar();
+      // what is on its panes (`windowFilm.ts`): who has his windows printed is open at night, most of them
+      const film: N = filmOf({ seed, col, row, bays, front, has, rnd }).toVar(), printed: N = vec4(0, 0, 0, 0).toVar();
+      lamp.assign(max(lamp, step(-0.5, film).mul(step(0.5, FACADE.lit)).mul(step(rnd(seed.mul(97).add(room), row, 26), 0.85))));
       // which of the picture's rooms it is; some homes have a white ceiling lamp instead of the picture's warm ones
       const which: N = floor(rnd(seed.mul(97).add(room), row, 31).mul(mix(float(16), float(8), office))).toVar(), known: N = which.add(mix(float(8), float(0), office)).toInt();
       const tint: N = mix(vec3(1, 1, 1), ROOM.white.element(known).xyz, step(rnd(seed.mul(97).add(room), row, 24), row2.y.add(0.2)).mul(float(1).sub(office))).toVar();
@@ -324,6 +328,9 @@ export function facadeMaterial({ near, signs, rooms, shops }: FacadeOptions): Me
         // (lit from the room's middle: brighter towards the top, darker at the sides)
         const curtain: N = linen.mul(mix(vec3(1, 1, 1), ROOM.mean.element(known).xyz, 0.6).mul(tint).mul(lampLight).mul(gy.div(h).mul(0.35).add(0.24)).mul(float(1).sub(aside.mul(aside).mul(0.35))).add(FACADE.sky.mul(0.2)));
         seen.assign(mix(seen, curtain, cloth));
+        // (behind the pane, before the curtain: the room's light comes through the film)
+        printed.assign(filmAt(signs!, film, gx.sub(m0.add(m1).mul(0.5)), gy.sub(sill), m1.sub(m0), head.sub(sill), pu, pv).mul(float(1).sub(blur)));
+        seen.assign(seen.mul(float(1).sub(printed.w)).add(printed.xyz.mul(light).mul(lampLight.mul(0.56).add(FACADE.sky.mul(0.1)))));
         glass.assign(mix(seen, average, blur));
         // (the pane reflects more the flatter one looks at it, and shows less of the room)
         glass.mulAssign(float(1).sub(float(1).sub(facing).pow(5).mul(0.9)));
@@ -344,8 +351,8 @@ export function facadeMaterial({ near, signs, rooms, shops }: FacadeOptions): Me
       });
       // glass: dark, smooth, a coated one mirrors like metal
       const mirror: N = row1.w;
-      albedo.assign(mix(albedo, mix(vec3(0.012, 0.014, 0.015), vec3(0.32, 0.38, 0.42), mirror), share));
-      metal.assign(mix(metal, mirror, share));
+      albedo.assign(mix(albedo, mix(vec3(0.012, 0.014, 0.015), vec3(0.32, 0.38, 0.42), mirror).mul(float(1).sub(printed.w)).add(printed.xyz.mul(0.8)), share));
+      metal.assign(mix(metal, mirror.mul(float(1).sub(printed.w)), share));
       rough.assign(mix(rough, 0.07, share));
       emit.addAssign(glass.mul(share).mul(float(1).sub(mirror.mul(0.35))).mul(float(1).sub(mark)));
       albedo.assign(mix(albedo, vec3(0.5, 0.012, 0.014), mark)), metal.mulAssign(float(1).sub(mark)), rough.assign(mix(rough, 0.35, mark)), sheeting.assign(mark.mul(0.35));

@@ -1,7 +1,7 @@
 // Draws what is written on the city's shop fronts, projecting signs, roof boards and traffic signs, and what is stuck on
 // its glass.
 //   FONTS=<dir> node tools/city/signs.cjs [out dir]     (default public/textures/city) → <sheet>.webp for each sheet of
-//   `signs/` (signs, names, more, print, side), each also at half its size (-1k), and src/game/city/signs.json (per cell: its
+//   `signs/` (signs, names, more, print, side, glass; ONLY=<names> draws some of them), each also at half its size (-1k), and src/game/city/signs.json (per cell: its
 //   colours, for the light it throws, and how such a sign is built)
 // Every shop, bank, hotel and drink here is invented; what is not a name is the plain word for the trade. The traffic
 // signs follow the Japanese order on road signs (道路標識令): shapes, colours, figures.
@@ -10,6 +10,7 @@
 // FOOD=<dir> holds the dishes for the menus and posters (`tools/blender/city/dishes.py`); without it `print` and `side` keep their old pictures.
 const fs = require('node:fs');
 const path = require('node:path');
+const sharp = require('sharp');
 const { chromium, executablePath } = require('../browser.cjs');
 
 const FONTS = process.env.FONTS, OUT = process.argv[2] || path.join(__dirname, '../../public/textures/city'), JSON_ = path.join(__dirname, '../../src/game/city/signs.json');
@@ -22,7 +23,7 @@ const FAMILIES = {
   'yuji-syuku': ['400'], 'mochiy-pop-one': ['400'], 'zen-antique': ['400'], 'm-plus-rounded-1c': ['800'], 'rocknroll-one': ['400'],
   'biz-udpgothic': ['400', '700'], 'noto-sans-jp': ['500', '900'], 'noto-serif-jp': ['600', '900'], 'yuji-boku': ['400'], 'zen-maru-gothic': ['700'], 'kaisei-tokumin': ['800'], dotgothic16: ['400'], oswald: ['400', '600'], 'barlow-condensed': ['600'],
 };
-const SHEETS = ['signs', 'names', 'more', ...(process.env.FOOD ? ['print', 'side'] : [])];
+const SHEETS = ['signs', 'names', 'more', ...(process.env.FOOD ? ['print', 'side', 'glass'] : [])].filter((s) => !process.env.ONLY || process.env.ONLY.split(',').includes(s));
 
 (async () => {
   const css = Object.entries(FAMILIES).flatMap(([f, weights]) => {
@@ -35,7 +36,7 @@ const SHEETS = ['signs', 'names', 'more', ...(process.env.FOOD ? ['print', 'side
   const page = await browser.newPage();
   page.on('pageerror', (e) => (console.error(e.stack), (process.exitCode = 1)));
   await page.goto(`file://${page0}`);
-  const scripts = ['kit', 'fronts', 'names', 'more', 'print', 'side'].map((f) => path.join(__dirname, 'signs', `${f}.js`)).filter((f) => fs.existsSync(f));
+  const scripts = ['kit', 'fronts', 'names', 'more', 'print', 'side', 'glass'].map((f) => path.join(__dirname, 'signs', `${f}.js`)).filter((f) => fs.existsSync(f));
   for (const s of scripts) await page.addScriptTag({ path: s });
   // every glyph that is drawn has to be there before (the fonts come in pieces by range of characters)
   const all = [...new Set(scripts.map((s) => fs.readFileSync(s, 'utf8')).join('').match(/[^\x00-\x7f]/g))].join('') + Array.from({ length: 95 }, (_, k) => String.fromCharCode(32 + k)).join('');
@@ -61,10 +62,17 @@ const SHEETS = ['signs', 'names', 'more', ...(process.env.FOOD ? ['print', 'side
   }
   const old = fs.existsSync(JSON_) ? JSON.parse(fs.readFileSync(JSON_, 'utf8')) : [], cells = [];
   fs.mkdirSync(OUT, { recursive: true });
-  const save = (name, url) => fs.writeFileSync(path.join(OUT, name), Buffer.from(url.split(',')[1], 'base64'));
+  const bytes = (url) => Buffer.from(url.split(',')[1], 'base64');
+  // (a sheet with an alpha comes as two pictures: a canvas loses the colours where it is thin)
+  const both = async ([rgb, alpha]) => {
+    const { data, info } = await sharp(bytes(rgb)).ensureAlpha().raw().toBuffer({ resolveWithObject: true }), a = await sharp(bytes(alpha)).removeAlpha().raw().toBuffer();
+    for (let k = 0; k < info.width * info.height; k++) data[4 * k + 3] = a[3 * k];
+    return sharp(data, { raw: info }).webp({ quality: 86, alphaQuality: 90, effort: 6, smartSubsample: true, exact: true }).toBuffer();
+  };
+  const save = async (name, url) => fs.writeFileSync(path.join(OUT, name), Array.isArray(url) ? await both(url) : bytes(url));
   for (const s of SHEETS) {
     const p = await page.evaluate((n) => window.SHEETS[n](), s);
-    save(`${s}.webp`, p.big), save(`${s}-1k.webp`, p.small), cells.push(...p.cells);
+    await save(`${s}.webp`, p.big), await save(`${s}-1k.webp`, p.small), cells.push(...p.cells);
     console.log(`${s}: ${p.cells.length} cells, ${(fs.statSync(path.join(OUT, `${s}.webp`)).size / 1e3).toFixed(0)} kB, half ${(fs.statSync(path.join(OUT, `${s}-1k.webp`)).size / 1e3).toFixed(0)} kB`);
   }
   await browser.close();

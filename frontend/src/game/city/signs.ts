@@ -7,7 +7,7 @@ import type { Landmarks } from './landmarks';
 import cells from './signs.json';
 
 /** the sheets in the order of the array they are bound as (`pictures.ts`): a place on sheet k has 2k more in u (`boardLook.ts`) */
-export const SHEETS = ['signs', 'names', 'boards', 'more', 'print', 'side'] as const;
+export const SHEETS = ['signs', 'names', 'boards', 'more', 'print', 'side', 'glass'] as const;
 export const SECOND = 2, THIRD = 4, FOURTH = 6, FIFTH = 8, SIXTH = 10;
 /**
  * x, y, w, h of a region's first cell, how many cells run across (px of 2048, y from the top), and its sheet: fascias, projecting signs,
