@@ -64,7 +64,7 @@ describe('the people\'s walk', () => {
     const c = f.clip(sex, name), shoes = sex === 'm' ? 'm:leather' : 'w:pump', F = f.frames - 1;
     return { c, F, at: Array.from({ length: F + 1 }, (_, k) => bent(1, 'shoes', shoes, c.at, k, side)) };
   };
-  for (const sex of ['m', 'w'] as const) for (const name of ['stroll', 'walk', 'brisk', 'run', 'old']) it(`${sex} ${name}: the foot on the ground stands still, and never under it`, () => {
+  for (const sex of ['m', 'w'] as const) for (const name of ['stroll', 'walk', 'brisk', 'own', 'run', 'old']) it(`${sex} ${name}: the foot on the ground stands still, and never under it`, () => {
     for (const side of [1, -1]) {
       const { c, F, at } = soles(sex, name, side);
       let down = 0, slid = 0, low = Infinity;
@@ -105,7 +105,7 @@ describe('the people\'s walk', () => {
         expect(g.mix).toBeLessThanOrEqual(1);
         if (k < 100 || who.speed === 0) continue;
         // on by as much of the cycle as the ground is of the stride (of the two that are mixed)
-        const of = (at: number) => [...all[l.sex].gaits, all[l.sex].old].find((c) => c.at === at)?.stride ?? 0, long = (of(g.a) * (1 - g.mix) + of(g.b) * g.mix) * size;
+        const of = (at: number) => [...all[l.sex].gaits, all[l.sex].own, all[l.sex].old].find((c) => c.at === at)?.stride ?? 0, long = (of(g.a) * (1 - g.mix) + of(g.b) * g.mix) * size;
         expect(g.da || g.db).toBeCloseTo((who.speed * dt) / long, 5);
       }
     }

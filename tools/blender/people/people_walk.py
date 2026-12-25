@@ -206,7 +206,7 @@ class Figure:
 
     # ---- walking
 
-    def walk(self, stride, stance=.62, width=.085, drop=None, bob=.021, sway=.018, lean=2.5, turn=4.5, side=4.0, trunk=4.5, stoop=0.0, bent=0.0, knees=1.0, clear=.012):
+    def walk(self, stride, stance=.62, width=.085, drop=None, bob=.021, sway=.018, lean=2.5, turn=4.5, side=4.0, trunk=4.5, stoop=0.0, bent=0.0, knees=1.0, clear=.012, out=6):
         """a stride of `stride` metres in FRAMES frames; the left heel touches down at 0"""
         j, n = self.j, FRAMES
         p = np.arange(n) / n
@@ -229,7 +229,7 @@ class Figure:
             flat = smooth(.055, .085, q % 1) * (1 - smooth(.33, .42, q % 1))
             return np.radians(a * (1 - flat)) * np.where(np.abs(a) > 0, 1, 1)
 
-        ts, toe_out = stance, np.radians(6)
+        ts, toe_out = stance, np.radians(out)
         # (how far ahead of the hip the heel touches down: found below)
         zero = [.2 * stride]
 
@@ -441,6 +441,10 @@ def clips(joints, sex):
         ('stroll', 1.10 * k, .85, dict(bob=.013, sway=.022, lean=1.5, turn=3.5, trunk=3, side=3.2, stance=.645, width=w + .01)),
         ('walk', 1.40 * k, 1.30, dict(bob=.021, sway=.018, lean=2.5, turn=4.5 if m else 5.5, trunk=4.5, side=3.8 if m else 5.2, width=w)),
         ('brisk', 1.62 * k, 1.70, dict(bob=.028, sway=.015, lean=4.5, turn=6, trunk=6, side=4.2 if m else 5.6, stance=.605, width=w - .01)),
+        # (high heels: short steps nearly on one line, the hips turn and tip; a broad man's: his feet apart and turned out, his weight over
+        # each in turn)
+        ('own', 1.22 * k, 1.20, dict(bob=.017, sway=.020, lean=.5, turn=8, trunk=4.5, side=6.6, stance=.625, width=.040, out=3, knees=1.05)) if not m else
+        ('own', 1.36 * k, 1.25, dict(bob=.020, sway=.030, lean=1, turn=4, trunk=6.5, side=3.0, stance=.63, width=w + .045, out=13)),
         ('old', .92 * k, .80, dict(bob=.009, sway=.024, lean=3, turn=2.5, trunk=2, side=2.5, stance=.67, width=w + .03, stoop=9, bent=5, knees=1.15)),
     ):
         add(name, stride, speed, f.walk(stride, **more))
@@ -458,6 +462,7 @@ def clips(joints, sex):
         put('stroll', flex=-3 - 11 * go, out=9, bend=17 - 6 * wave(q + .06), inward=14, roll=10)
         put('walk', flex=-3 - (16 if m else 18) * go - 1.5 * wave(2 * q, 2), out=8 if m else 9, bend=23 - 10 * wave(q + .06), inward=16, roll=12)
         put('brisk', flex=-2 - 22 * go - 2 * wave(2 * q, 2), out=8, bend=32 - 14 * wave(q + .06), inward=20, roll=14)
+        put('own', **(dict(flex=-2 - 14 * go, out=11, bend=30 - 9 * wave(q + .06), inward=10, roll=22) if not m else dict(flex=-5 - 15 * go, out=14, bend=20 - 8 * wave(q + .06), inward=26, roll=4)))
         put('old', flex=-6 - 7 * go, out=11, bend=26 - 4 * wave(q + .06), inward=16, roll=8)
         put('run', flex=-14 - 34 * go, out=13, bend=84 - 10 * go, inward=26, roll=25)
         hang = dict(flex=-2 + 1.2 * wave(.2 + q), out=8 + .8 * wave(.4), bend=15 + 1.5 * wave(.1), inward=14, roll=10)

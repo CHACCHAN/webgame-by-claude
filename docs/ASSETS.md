@@ -399,13 +399,14 @@ outside)
 
 Each file knows the stamp of the models it was made from; a vitest fails when a model changed without it.
 
-**The town's people** (`frontend/public/models/people/`, release switch `citypeople`; own work: no scan, no photograph, no
-recorded movement, nobody's likeness, no brand and nothing written on their clothes)
+**The town's people** (`frontend/public/models/people/`, release switch `citypeople`; own work: no scan, no body or face of
+anybody else's; made in Python without Blender: `tools/blender/people/requirements.txt`):
 
-| File | What | Made by |
-|---|---|---|
-| `people.bin` | the shapes (heads, hair, clothes, shoes, bags, glasses, masks, telephones) at four levels, the bones' matrices of the gaits and poses, where each shape's square lies in the pictures | `tools/blender/people/people.py`: bodies built after the published means of Japanese adults (AIST body dimensions 1991-92, size survey 2004-06: heights of the joints, breadths, girths), clothes draped on them by Blender's cloth, a gait worked out from the textbooks' joint angles of normal walking (Winter; Perry) with the standing foot held to the ground |
-| `cloth.webp`, `dye.webp` | folds and hollows; where the second and third colour go, light and dark of the cloth, where hair ends | same, then `tools/people-atlas.cjs` |
+| File | What | Built by |
+| --- | --- | --- |
+| `people.bin` | the shapes (eleven heads, hair, clothes, shoes, bags, glasses, masks, telephones) at four levels, the bones' matrices of the gaits and poses, where each shape's square lies in the pictures | `tools/blender/people/people.py`: bodies and heads built after the published means of Japanese adults (AIST body dimensions 1991-92, head dimensions 2001, size survey 2004-06), clothes cut from flat patterns, sewn and settled on them by a cloth solver of our own (`people_cut.py`, `people_solve.py`), a gait worked out from the textbooks' joint angles of normal walking (Winter; Perry) with the standing foot held to the ground |
+| `cloth.webp`, `dye.webp` | folds, seams and hollows; where the second and third colour go, light and dark of the cloth and the skin, where hair ends | same, then `tools/people-atlas.cjs` |
+| `weave.avif` | threads of cotton, knitwear, denim, wool, the grain of leather (slopes and light and dark), pores | `tools/people-weave.cjs` from ambientCG (CC0 1.0, https://ambientcg.com) Fabric036, Fabric018, Fabric069, Fabric030, Leather037 (1K-JPG, downloaded 2026-12-26); the pores are worked out in the script |
 
 Umbrellas are drawn in code (`src/game/city/people/PeopleView.ts`). Sheets: `docs/visuals/city/people-*.jpg`.
 

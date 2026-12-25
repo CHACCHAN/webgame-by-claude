@@ -135,9 +135,8 @@ def nets(made):
                 net = [dict(size=l['P'].shape[:2], u=np.round(l['uv'][0, :, 0], 5).tolist(), v=np.round(l['uv'][:, 0, 1], 5).tolist()) for l in t['levels']]
                 if out.setdefault(n, dict(net=net, flip=0))['net'] != net:
                     raise SystemExit(f'{s["name"]} {n}: another net than the others of its kind')
-                for i, l in enumerate(t['levels'][:3]):
-                    if TUBES[n].pairs and i > 1:
-                        continue
+                # (the coarser ones have the same net, and few points that lie nearly in a line)
+                for i, l in enumerate(t['levels'][:2]):
                     k = outwards(l, grid(*net[i]['size'], TUBES[n].pairs))
                     if out[n]['flip'] not in (0, k):
                         raise SystemExit(f'{s["name"]} {n} level {i}: its faces look inwards')

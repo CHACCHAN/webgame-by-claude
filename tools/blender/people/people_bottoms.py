@@ -62,7 +62,7 @@ def bottom(name, folder):
         s.marks = seat_marks(P, kind, waist)
         s.bake()
         tubes['seat'] = s
-    s = L.Sheet('leg', v[leg], n[leg], Q[leg], ao[leg], SIZES['leg'], rows=ROWS['leg'], cols=COLUMNS['leg'], raw='a', closed=True, hems=(None, None if bare else .005), weigh=weigh)
+    s = L.Sheet('leg', v[leg], n[leg], Q[leg], ao[leg], SIZES['leg'], rows=ROWS['leg'], cols=COLUMNS['leg'], raw='a', closed=True, hems=(None, .005), weigh=weigh)
     r, c = s.texels()
     s.marks = leg_marks(L.between(s.P, r, c), c / (NO + NI), sex, kind)
     s.bake()

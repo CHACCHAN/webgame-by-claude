@@ -365,7 +365,7 @@ def tail(sex, kind, seed):
             out = np.clip((z + .100 - np.sqrt(np.maximum(.105 ** 2 - (1.15 * x) ** 2, 0))) / .060, 0, 1)
             y = np.interp(v, [0, .24, .26, .74, .76, 1], [1, 1, .9, -.9, -1, -1]) * .0022 - 4.6 * x ** 2 * out
             return mid + up * y[..., None], np.array([1.0, 0, 0]) * np.sin(th)[..., None] + ahead * np.cos(th)[..., None]
-        c = Cover('tail', (64, 64), way).lay(r)
+        c = Cover('tail', (64, 96), way).lay(r)
         ink = Ink(c.r.shape)
         ink.c += 1
         return Skin(c, ink.marks(), closed=(True, True), weigh=head_weights(sex), tight=.02)
