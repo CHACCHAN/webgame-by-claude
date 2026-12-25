@@ -316,7 +316,9 @@ const _beamFwd = new THREE.Vector3(), _beamTo = new THREE.Vector3();
  */
 const PUFFS = {
   smoke: { albedo: 0.75, day: '#d9d4cf' },
-  exhaust: { albedo: 0.3, day: '#c4c1bd' },
+  // (by day a third of it: what a warm engine lets out is not seen in the sun, and in the shade of the houses, in the sun's own colour
+  // ('#c4c1bd'), it hung as a brown stain over the road)
+  exhaust: { albedo: 0.3, day: '#b2b6bc' },
   gun: { albedo: 0.5, day: '#cfc9c2' },
 };
 /**
@@ -1983,6 +1985,7 @@ export class Game {
     const p = this.env.preset;
     puffLook(this.smoke.look, p, PUFFS.smoke.albedo, PUFFS.smoke.day);
     puffLook(this.exhaust.look, p, PUFFS.exhaust.albedo, PUFFS.exhaust.day);
+    this.exhaust.seen = p.night ? 1 : 0.3;
     if (this.gunFx) puffLook(this.gunFx.look, p, PUFFS.gun.albedo, PUFFS.gun.day);
     rainLook(this.rain.look, p);
   }
