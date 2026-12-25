@@ -81,6 +81,8 @@ export interface VegetationQuality {
   soft?: boolean;
   /** low scrub on the cuttings and the open banks beside a mountain road (`CoverOptions.banks`), seen from further away */
   scrub?: boolean;
+  /** a coppice that leans over a mountain road (`plantOverhang`) */
+  overhang?: boolean;
 }
 
 // ------------------------------------------------------------------------------------------------ frame state

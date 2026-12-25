@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { generators, SIDE, type Field } from './weatherFields';
+import { generators, type Field } from './weatherFields';
 
 /** The three fields are the same for all courses. Prepare them alongside the terrain and downloads.
  * No loading dependency: if a worker was blocked, slow or absent, build just the missing tile on demand.
@@ -10,7 +10,7 @@ export function prepareWeather(detail: number) {
   if (started || typeof Worker === 'undefined') return;
   started = true;
   const fields = (Object.keys(generators) as Field[]).filter((k) =>
-    !maps.has(k) && (detail > 0 || k !== 'beads'));
+    !maps.has(k) && (detail > 0 || k !== 'beads') && (detail > 1 || k !== 'billows'));
   if (!fields.length) return;
   let worker: Worker | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -31,7 +31,7 @@ export function prepareWeather(detail: number) {
 }
 
 function store(field: Field, bytes: Uint8Array) {
-  const tile = new THREE.DataTexture(bytes, SIDE, SIDE);
+  const side = Math.sqrt(bytes.length / 4), tile = new THREE.DataTexture(bytes, side, side);
   tile.name = 'weather-' + field;
   tile.wrapS = tile.wrapT = THREE.RepeatWrapping;
   tile.generateMipmaps = true;

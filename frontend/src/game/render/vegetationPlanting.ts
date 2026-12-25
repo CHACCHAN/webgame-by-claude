@@ -84,12 +84,12 @@ export const UNDER_SETS: Record<CourseStyle, string[]> = { touge: ['kusa', 'susu
 /** what grows on the banks besides (quality ultra, `CoverOptions.banks` / `hedges`): after `COVER_SETS`' own in the list */
 export const SCRUB_SETS: Record<CourseStyle, string[]> = { touge: ['kuzu'], autobahn: ['kuzu'], airbase: [], city: [] };
 
-/** the trees that lean out over the road (quality ultra, `plantOverhang`) */
+/** the trees that lean out over the road (quality high and up, `plantOverhang`) */
 export const OVERHANG_SETS: Record<CourseStyle, string[]> = { touge: ['zoki'], autobahn: [], airbase: [], city: [] };
 
-/** the model files a course of this style needs (`undergrowth`: the quality has any; `scrub`: and overgrown banks) */
-export function vegetationFiles(style: CourseStyle, undergrowth = true, scrub = false) {
-  return [...new Set([...TREE_SETS[style], ...COVER_SETS[style], ...(undergrowth ? UNDER_SETS[style] : []), ...(scrub ? [...SCRUB_SETS[style], ...OVERHANG_SETS[style]] : [])])];
+/** the model files a course of this style needs (`undergrowth`: the quality has any; `scrub`: and overgrown banks; `overhang`: and what leans over the road) */
+export function vegetationFiles(style: CourseStyle, undergrowth = true, scrub = false, overhang = scrub) {
+  return [...new Set([...TREE_SETS[style], ...COVER_SETS[style], ...(undergrowth ? UNDER_SETS[style] : []), ...(scrub ? SCRUB_SETS[style] : []), ...(overhang ? OVERHANG_SETS[style] : [])])];
 }
 
 /** the species of `ids` whose model is loaded */

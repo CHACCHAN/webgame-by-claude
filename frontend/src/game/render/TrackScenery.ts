@@ -193,7 +193,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
   const trees = buildTrees(terrain, quality.treeDensity, quality.treeLod, {
     vegetation: quality.vegetation, views, shadowHalf: quality.shadowHalf, casters, crowns,
     keep: !views && sites.length ? (x, z) => !sites.some((s) => (x - s.x) ** 2 + (z - s.z) ** 2 < s.r ** 2) : undefined,
-    corridor: power?.corridor(), leaning: quality.vegetation?.scrub,
+    corridor: power?.corridor(), leaning: quality.vegetation?.overhang,
   });
   const canopy = casters.length ? crowns?.cover : undefined;
   const look: GroundLook = {
@@ -300,7 +300,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
   // ------------------------------------------------------------- trees
   group.add(trees);
   const clutter = buildClutter(track, terrain, quality.treeDensity, surfaceTexture, keepOut, { vegetation: quality.vegetation, views, keepRoot, walls, crowns: crowns?.cover, verge: verge && { strips: verge, bases } });
-  const arch = quality.vegetation?.scrub && views && sights ? buildOverhang(track, terrain, quality, casters, {
+  const arch = quality.vegetation?.overhang && views && sights ? buildOverhang(track, terrain, quality, casters, {
     views, sights, clear: (at, r) => walls.clear(at, r), corridor: power?.corridor(),
     keepOut: [...keepOut, ...lamps.map(({ position: { x, z } }) => ({ x, z, r: 4 })), ...mirrors.map(({ position: { x, z } }) => ({ x, z, r: 4.5 }))],
   }) : undefined;

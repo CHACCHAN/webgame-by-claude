@@ -724,7 +724,7 @@ export class Game {
       loadNaturePhotos(this.renderer, course, surfaceDetail),
       loadProps(course, surfaceDetail >= 3),
       course.style === 'touge' && surfaceDetail ? loadRoadsideModels() : null,
-      loadVegetation(vegetationFiles(course.style, vegetation.undergrowth > 0, vegetation.scrub), vegetation.tier).then(() => {
+      loadVegetation(vegetationFiles(course.style, vegetation.undergrowth > 0, vegetation.scrub, vegetation.overhang), vegetation.tier).then(() => {
         if (course.style === 'touge' && photoTextures && (vegetation.tier === 'legacy' || !loadedSpecies(COVER_SETS.touge).ids.length)) return loadRockPhotos();
       }),
       // Both the moving and parked cars use the small pre-baked meshes, independent of the player's rig.
