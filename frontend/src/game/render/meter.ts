@@ -34,6 +34,8 @@ export const HELD = { share: uniform(0.45), from: uniform(-0.6), like: uniform(1
 
 /** the tiles the picture is cut into; each reads `TAPS` × `TAPS` places */
 const TILES = [160, 90] as const, TAPS = 4;
+/** the tiles are gathered into so many blocks first (one pixel that reads all the tiles by itself took 0.6 ms: its reads go one after another) */
+const BLOCKS = [16, 9] as const, ACROSS = TILES[0] / BLOCKS[0] / 2;
 /** how far round a pixel its surroundings reach (tiles), and at how many places they are read */
 const ROUND = 4.2, PLACES = 14;
 
@@ -53,9 +55,11 @@ export class ExposureMeter extends TempNode<'float'> {
   }
   // (`_` names: three.js walks a node's other properties as parts of the graph)
   private readonly _tiles = target('meter.tiles', ...TILES, THREE.LinearFilter);
+  private readonly _blocks = target('meter.blocks', ...BLOCKS);
   private readonly _now = target('meter', 1, 1);
   private readonly _then = target('meter.before', 1, 1);
   private readonly _measure = new NodeMaterial();
+  private readonly _gather = new NodeMaterial();
   private readonly _settle = new NodeMaterial();
   private readonly _lapse = uniform(0);
   private _colour: TextureNode | null = null;
@@ -69,8 +73,9 @@ export class ExposureMeter extends TempNode<'float'> {
   constructor() {
     super('float');
     (this as N).updateBeforeType = NodeUpdateType.FRAME;
-    for (const m of [this._measure, this._settle]) m.depthTest = m.depthWrite = false;
+    for (const m of [this._measure, this._gather, this._settle]) m.depthTest = m.depthWrite = false;
     this._measure.name = 'meter.tiles';
+    this._gather.name = 'meter.blocks';
     this._settle.name = 'meter';
   }
 
@@ -94,8 +99,9 @@ export class ExposureMeter extends TempNode<'float'> {
       this._made = true;
       this._measure.contextNode = context(b.getSharedContext());
       this._measure.fragmentNode = this._mean();
+      this._gather.fragmentNode = this._weigh();
       this._settle.fragmentNode = this._follow();
-      this._settle.needsUpdate = true;
+      this._gather.needsUpdate = this._settle.needsUpdate = true;
     }
     return (texture(this._now.texture) as N).load(ivec2(0)).r;
   }
@@ -114,22 +120,30 @@ export class ExposureMeter extends TempNode<'float'> {
     })();
   }
 
-  /** the frame's mean from the tiles', and the exposure on its way to what that asks for */
-  private _follow(): N {
-    const tiles = texture(this._tiles.texture) as N, before = texture(this._then.texture) as N;
+  /** a block's light, weighed by where it stands in the picture (x), and the weights (y) */
+  private _weigh(): N {
+    const tiles = texture(this._tiles.texture) as N;
     return Fn(() => {
-      const sum: N = float(0).toVar(), weights: N = float(0).toVar();
+      const sum: N = vec2(0).toVar(), step: N = vec2(2 / TILES[0], 2 / TILES[1]), corner: N = uv().sub(step.mul(ACROSS / 2 - 0.5)).toVar();
       // (between four tiles each: every one counts)
-      const across = TILES[0] / 2, down = TILES[1] / 2;
-      Loop(across * down, ({ i }: N) => {
-        const at: N = vec2(int(i).mod(across), int(i).div(across)).add(0.5).div(vec2(across, down)).toVar();
+      Loop(ACROSS * ACROSS, ({ i }: N) => {
+        const at: N = corner.add(step.mul(vec2(int(i).mod(ACROSS), int(i).div(ACROSS)))).toVar();
         // (the sky and the picture's edges count little: what a driver looks at is before him, a little under the middle)
         const p: N = at.sub(vec2(0.5, 0.58)).div(vec2(0.42, 0.3)).toVar();
         const w: N = exp(p.dot(p).negate()).add(0.06).toVar();
-        sum.addAssign(tiles.sample(at).level(0).r.mul(w));
-        weights.addAssign(w);
+        sum.addAssign(vec2(tiles.sample(at).level(0).r, 1).mul(w));
       });
-      const mean: N = sum.div(weights).toVar();
+      return vec4(sum.div(ACROSS * ACROSS), 0, 1);
+    })();
+  }
+
+  /** the frame's mean from the blocks', and the exposure on its way to what that asks for */
+  private _follow(): N {
+    const blocks = texture(this._blocks.texture) as N, before = texture(this._then.texture) as N;
+    return Fn(() => {
+      const sum: N = vec2(0).toVar();
+      Loop(BLOCKS[0] * BLOCKS[1], ({ i }: N) => sum.addAssign(blocks.load(ivec2(int(i).mod(BLOCKS[0]), int(i).div(BLOCKS[0]))).xy));
+      const mean: N = sum.x.div(sum.y).toVar();
       const aim: N = (METER.even as N).sub(mean).mul(METER.share).clamp(METER.bounds.x, METER.bounds.y).toVar();
       const was: N = log2(before.load(ivec2(0)).r.max(1e-3)).toVar();
       // (closing is quicker than opening, as an eye's)
@@ -173,7 +187,7 @@ export class ExposureMeter extends TempNode<'float'> {
     this._cut = false;
     this._last = now;
     state = RendererUtils.resetRendererState(renderer, state);
-    for (const [material, to] of [[this._measure, this._tiles], [this._settle, this._now]] as const) {
+    for (const [material, to] of [[this._measure, this._tiles], [this._gather, this._blocks], [this._settle, this._now]] as const) {
       renderer.setRenderTarget(to);
       quad.material = material;
       quad.name = material.name;
@@ -189,9 +203,11 @@ export class ExposureMeter extends TempNode<'float'> {
   dispose() {
     super.dispose();
     this._tiles.dispose();
+    this._blocks.dispose();
     this._now.dispose();
     this._then.dispose();
     this._measure.dispose();
+    this._gather.dispose();
     this._settle.dispose();
   }
 }
