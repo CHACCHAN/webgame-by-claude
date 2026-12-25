@@ -1533,7 +1533,8 @@ export class Forest {
       this.levels.push(level);
       if (far <= near) continue;
       species.forEach((sp, si) => {
-        const one = !!opts.single?.[l];
+        // (turned and tilted each its own way one patch of creepers does for all: four draw calls less)
+        const alike = !!sp.look.drape && !opts.single?.[l], one = !!opts.single?.[l] || alike;
         const shape = (v: Variant) => (shadow ? (v.hull ?? v.lods[2]) : v.lods[l]);
         sp.model.variants.forEach((variant, vi) => {
           if (one && vi > 0) return;
@@ -1547,7 +1548,7 @@ export class Forest {
           }));
           const n = opts.pool ? Infinity : batches.reduce((sum, b) => sum + (shadow ? totalCast : total)[b.key], 0);
           if (!n) return;
-          const capacity = Math.min(n, (opts.capacity ?? CAPACITY)[l]);
+          const capacity = Math.min(n, (opts.capacity ?? CAPACITY)[l] * (alike ? sp.model.variants.length : 1));
           const { geo, data } = instanced(base, capacity);
           const prepass = !shadow && !!opts.prepass && sp.look.kind !== 'rock';
           const mat = shadow ? this.material(si, 4 + (variant.hull ? 1 : 0), span) : this.material(si, l, span, prepass);
