@@ -3,6 +3,8 @@ import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { lights } from 'three/tsl';
+import { WebGPURenderer, WGSLNodeBuilder } from 'three/webgpu';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Near } from '../city/CityStream';
 import { buildNear } from '../city/build';
@@ -11,8 +13,10 @@ import { AT, KINDS, PUT, THING, WHEN } from '../city/things/kinds';
 import { CELL, LOOKS_OF, PARTS } from '../city/things/looks';
 import { CORNER, FLAG, LEVELS, MOST_PIECES, PIECE, pack, readParts, type PartMesh, type Shapes, type ThingFiles } from '../city/things/shapes';
 import { Things } from '../city/things/Things';
-import { MOST_CAST, MOST_DRAWN, MOST_THINGS } from '../city/things/ThingsView';
+import { MOST_CAST, MOST_DRAWN, MOST_THINGS, ThingsView } from '../city/things/ThingsView';
 import { lifeOf } from '../city/towns';
+import { cityLightFrom } from '../render/cityLight';
+import { LightAtlas } from '../render/lightAtlas';
 
 const MODEL = new URL('../../../public/models/things/things.glb', import.meta.url), PACK = new URL('../../../public/city/shinjuku/', import.meta.url);
 const picture = () => ({ width: 8, height: 8 }) as unknown as ImageBitmap;
@@ -78,6 +82,20 @@ describe.skipIf(!existsSync(MODEL))('the shapes of the streets\' loose things (p
       }
     }));
     expect([...bad]).toEqual([]);
+  });
+
+  it('are told apart by the shader, however many there are', () => {
+    // (a number of a list is thing · 4096 + piece: from 2^23 on 32 bits hold no halves, and the half added to it before it
+    // was cut to a whole number made every odd one the next)
+    cityLightFrom(new LightAtlas());
+    const { mesh } = new ThingsView({ shapes, colour: picture(), surface: picture() }, { shadows: false }).solid, renderer = new WebGPURenderer({ canvas: { addEventListener() {}, style: {} } as never });
+    renderer.hasFeature = () => false;
+    const builder = new WGSLNodeBuilder(mesh, renderer) as WGSLNodeBuilder & { context: { material: THREE.Material }; build(): void; vertexShader: string };
+    Object.assign(builder, { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), lightsNode: lights([]) });
+    builder.context.material = mesh.material as THREE.Material;
+    builder.build();
+    const asked = /i32\( (.*\bpick\b.*) \);/.exec(builder.vertexShader)![1], read = new Function('pick', `return Math.trunc(Math.fround(${asked}))`) as (pick: number) => number;
+    for (const n of [0, 1, 2048 * 4096 - 1, 2048 * 4096 + 1, MOST_THINGS * 4096 - 1]) expect(read(n)).toBe(n);
   });
 
   describe.skipIf(!existsSync(PACK))('drawn round the player', () => {

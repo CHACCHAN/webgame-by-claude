@@ -179,6 +179,8 @@ const ROAD = bit(KIND.road), WALK = bit(KIND.pavement), EDGE = bit(KIND.pavement
 /** kerb stones, gutters and the rows of tactile paving, from the borders between road and what lies beside it */
 export function kerbs(l: Layer, borders: Border[], seed: number) {
   const d = new Dice(seed);
+  /** where the strips laid so far end (cm), and in which layer they lie: two that meet at a corner cover one another there */
+  const ends: number[][] = [];
   for (const b of borders) {
     const roadLeft = b.left === KIND.road, roadRight = b.right === KIND.road;
     if (roadLeft === roadRight) continue;
@@ -186,11 +188,15 @@ export function kerbs(l: Layer, borders: Border[], seed: number) {
     if (other === KIND.void || other === KIND.air || other === KIND.water || other === KIND.ballast) continue;
     // (the strips are laid to the left of the way: towards the road when it lies there)
     const to = roadLeft ? 1 : -1;
-    const strip = (a: number, c: number, kinds: number, mark: number, lift: number) => l.strip(b.pts, b.closed, to * Math.min(a, c), to * Math.max(a, c), kinds, mark, d.next(), lift);
+    const own = b.closed ? [] : [b.pts.slice(0, 2), b.pts.slice(-2)], met = ends.filter((e) => own.some((p) => Math.hypot(p[0] - e[0], p[1] - e[1]) < 50));
+    let up = 0.35;
+    while (up < 0.38 && met.some((e) => Math.abs(e[2] - up) < 0.005)) up += 0.01;
+    for (const p of own) ends.push([p[0], p[1], up]);
+    const strip = (a: number, c: number, kinds: number, mark: number) => l.strip(b.pts, b.closed, to * Math.min(a, c), to * Math.max(a, c), kinds, mark, d.next(), up);
     if (pave || island) {
-      strip(0, -18, EDGE, MARK.kerb, 0.35);
-      strip(0, pave ? 45 : 30, ROAD, MARK.gutter, 0.35);
-    } else strip(0, 40, ROAD, MARK.gutter, 0.35);
+      strip(0, -18, EDGE, MARK.kerb);
+      strip(0, pave ? 45 : 30, ROAD, MARK.gutter);
+    } else strip(0, 40, ROAD, MARK.gutter);
   }
 }
 
@@ -274,12 +280,18 @@ export const cutWidth = (step: number) => (step < 15 ? 50 + 10 * step : 330);
  */
 export function digs(l: Layer, borders: Border[], seed: number) {
   const d = new Dice(seed ^ 0x51f3);
-  /** along `line`; the seams along it are the shader's, those across it are strips of tar */
+  /** what is closed: the box round it, and how high it lies. No two over one another lie equally high (they would show through each other) */
+  const laid: number[][] = [];
+  /** along `line`, `lift` (a multiple of 0.02 cm) or the next free layer over it; the seams along it are the shader's, those across it are strips of tar, between the layers */
   const close = (line: number[], step: number, lift: number) => {
     const tone = d.int(16), w = cutWidth(step), n = line.length;
     if (!whole(line, w)) return;
+    const X = line.filter((_, i) => !(i & 1)), Z = line.filter((_, i) => i & 1), x0 = Math.min(...X) - w / 2, x1 = Math.max(...X) + w / 2, z0 = Math.min(...Z) - w / 2, z1 = Math.max(...Z) + w / 2;
+    const under = laid.filter((q) => q[0] < x1 && q[1] > x0 && q[2] < z1 && q[3] > z0);
+    while (lift < 0.27 && under.some((q) => Math.abs(q[4] - lift) < 0.01)) lift += 0.02;
+    laid.push([x0, x1, z0, z1, lift]);
     l.strip(line, false, -w / 2, w / 2, ROAD, MARK.patch, (tone * 16 + step) / 255, lift);
-    for (const [i, j] of [[0, 2], [n - 2, n - 4]]) l.rect(line[i], line[i + 1], Math.atan2(line[j] - line[i], line[j + 1] - line[i + 1]) + Math.PI / 2, 8, w, ROAD, MARK.tar, 0.05, lift + 0.04);
+    for (const [i, j] of [[0, 2], [n - 2, n - 4]]) l.rect(line[i], line[i + 1], Math.atan2(line[j] - line[i], line[j + 1] - line[i + 1]) + Math.PI / 2, 8, w, ROAD, MARK.tar, 0.05, lift + 0.05);
   };
   for (const { b, to } of roadsides(borders)) {
     const len = lengthOf(b.pts);
@@ -299,7 +311,7 @@ export function digs(l: Layer, borders: Border[], seed: number) {
         s += L;
       } else if (what < 0.7) {
         const L = d.range(110, 420), line = beside(b.pts, s, s + L, to * d.range(110, 480));
-        if (line) close(line, 4 + d.int(11), 0.17);
+        if (line) close(line, 4 + d.int(11), 0.18);
       } else {
         let L = Math.min(d.range(700, 2600), len - s), line = beside(b.pts, s, s + L, to * (45 + cutWidth(15) / 2));
         while (line && L > 400 && !whole(line, cutWidth(15))) line = beside(b.pts, s, s + (L *= 0.8), to * (45 + cutWidth(15) / 2));

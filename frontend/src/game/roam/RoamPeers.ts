@@ -29,6 +29,8 @@ export interface PeerStage {
   compile(o: THREE.Object3D, stale: () => boolean): Promise<unknown> | null;
   /** the level of the vehicles' lamps at this time of day (`CarVisual.setHeadlights`) */
   lamps(): number;
+  /** somebody has been put down somewhere (R, a grid, a station): the traffic makes room there, as it does on his own screen */
+  putDown?(v: CarVisual): void;
 }
 
 interface Drawn {
@@ -114,11 +116,13 @@ export class RoamPeers {
     d.fx.rp = p.rpm;
     d.spin += (p.speed / CAR_SPECS[d.peer.car].wheelRadius) * (wallMs / 1000);
     // (put somewhere: a train's cars stand behind it there, they do not come along through the houses)
-    if (d.epoch !== p.epoch) {
+    const put = d.epoch !== p.epoch;
+    if (put) {
       d.epoch = p.epoch;
       v.rig.train?.startOnTrack(this.stage.track);
     }
     v.syncFromPose({ position: p.position, quaternion: p.quaternion, steer: p.steer, wheelRotations: [d.spin, d.spin, d.spin, d.spin] }, dt);
+    if (put) this.stage.putDown?.(v);
     v.setBrakeLights(p.brake);
     v.rig.tank?.setAim(p.turret, p.gunPitch);
   }
