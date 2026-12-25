@@ -11,7 +11,7 @@ import type { GameRenderer } from './RenderHost';
 import { cloudLayer, cloudMap } from './clouds';
 import { showSkyPhoto, type SkyPhotos } from './skyPhoto';
 import type { Float, Vec3 } from './tslNoise';
-import { SKY, aimSky, setSky, skyRadiance, type SkyPreset } from './sky';
+import { SKY, aimSky, photoAir, setSky, skyRadiance, type SkyPreset } from './sky';
 import type { TerrainData } from '../track/terrain';
 import { rng } from '../util/math';
 import { setGrade, type Grade } from './grade';
@@ -410,6 +410,7 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail:
       scene.fog = fog;
       scene.fogNode = aerialPerspective;
       setAtmosphere(p, lf.cloudLevel);
+      photoAir(tod === 'dawn' ? photos.dawn?.air : null);
       renderer.toneMappingExposure = p.exposure;
       setGrade(p.grade);
       setMetering(METERING[p.night ? 'night' : 'day']);

@@ -20,11 +20,18 @@ interface SkyPicture {
   sun: number;
   /** what the light in it is multiplied by: as light as the preset's own sky, on level ground */
   gain: readonly [number, number, number];
+  /**
+   * the light of its own air at the horizon (by day), away from the sun and towards it: the mean of the picture 2 to 8 degrees up,
+   * times `gain`, as a constant and the square of the cosine from the sun. The game's haze takes these colours, and so do the far hills in it: with the
+   * preset's they stood as a wall of brown cardboard before a grey-blue sky
+   */
+  air?: { away: Light; toward: Light };
 }
+type Light = readonly [number, number, number];
 export const PICTURES = {
-  cumulus: { file: '/textures/sky/cumulus.webp', sun: 7.9, gain: [0.63, 0.63, 0.65] },
-  fleece: { file: '/textures/sky/fleece.webp', sun: 16.7, gain: [0.58, 0.575, 0.61] },
-  cirrus: { file: '/textures/sky/cirrus.webp', sun: 5.8, gain: [0.455, 0.46, 0.475] },
+  cumulus: { file: '/textures/sky/cumulus.webp', sun: 7.9, gain: [0.63, 0.63, 0.65], air: { away: [0.264, 0.286, 0.316], toward: [0.72, 0.513, 0.347] } },
+  fleece: { file: '/textures/sky/fleece.webp', sun: 16.7, gain: [0.58, 0.575, 0.61], air: { away: [0.247, 0.316, 0.376], toward: [1.065, 0.961, 0.8] } },
+  cirrus: { file: '/textures/sky/cirrus.webp', sun: 5.8, gain: [0.455, 0.46, 0.475], air: { away: [0.13, 0.138, 0.17], toward: [1.033, 0.869, 0.693] } },
   // (the night's: a day's, by the light the drawn sky had, blue as the preset's moon is)
   moonlitCumulus: { file: '/textures/sky/moonlit-cumulus.webp', sun: 43.1, gain: [0.0105, 0.0155, 0.029] },
   moonlitFleece: { file: '/textures/sky/moonlit-fleece.webp', sun: 37.8, gain: [0.0115, 0.017, 0.0285] },
