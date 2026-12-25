@@ -54,6 +54,8 @@ const LINES = 2, TAPS = 6, SPAN = 0.28, FAR = 600;
 const SHOP_TAPS = 10, SHOP_SPAN = 0.6;
 /** a surface sends back this much of what falls on it, and this much of the guess is the pixel's own colour */
 const ALBEDO = 0.32, TINT = 0.8;
+/** … if it is at least one part in so many as light as what lights it; a darker one the less */
+const DARK = 5;
 
 /** goes on from frame to frame, so that the frames' lines are others */
 const beat: N = (uniform(0) as N).setGroup(renderGroup);
@@ -167,7 +169,9 @@ export function nearLight(colour: TextureNode, depth: TextureNode, motion: Textu
                   given.addAssign(gives.mul(float(countOneBits(more) as N)));
                   hidden.addAssign(gives.mul(float(countOneBits(more.bitAnd(before)) as N)));
                   seen.assign(seen.bitOr(bits));
-                }).Else(() => before.assign(before.bitOr(bits)));
+                }).Else(() => {
+                  before.assign(before.bitOr(bits));
+                });
               });
             });
           });
@@ -200,7 +204,10 @@ export function nearLight(colour: TextureNode, depth: TextureNode, motion: Textu
     const it: N = sum.div(weights).toVar();
     const y: N = luminance(c.rgb).max(1e-4).toVar(), lit: N = max(smoothstep(NEAR.above.mul(0.5), NEAR.above.mul(2), y), marked(c.a)).toVar();
     const left: N = mix(it.a.max(0.12).pow(NEAR.strength), 1, lit);
-    const own: N = mix(vec3(1), c.rgb.div(y).min(2.5), TINT).mul(ALBEDO);
+    // (what is far darker than what lights it is dark by itself: a tyre, fresh asphalt. It takes little: without this tyres stood brown
+    // beside a sunlit road, and the road before a yellow car had orange smears)
+    const from: N = luminance(it.rgb).div(it.a.oneMinus().max(0.05)).toVar(), dark: N = y.mul(DARK).div(from.add(1e-4)).clamp(0.06, 1);
+    const own: N = mix(vec3(1), c.rgb.div(y).min(2.5), TINT).mul(dark.mul(ALBEDO));
     return vec4(c.rgb.max(0).mul(left).add(own.mul(it.rgb).mul(NEAR.bounce).mul(lit.oneMinus())), c.a);
   })() as Node<'vec4'>;
 }

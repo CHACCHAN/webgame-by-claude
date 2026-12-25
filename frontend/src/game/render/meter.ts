@@ -142,7 +142,9 @@ export class ExposureMeter extends TempNode<'float'> {
     const blocks = texture(this._blocks.texture) as N, before = texture(this._then.texture) as N;
     return Fn(() => {
       const sum: N = vec2(0).toVar();
-      Loop(BLOCKS[0] * BLOCKS[1], ({ i }: N) => sum.addAssign(blocks.load(ivec2(int(i).mod(BLOCKS[0]), int(i).div(BLOCKS[0]))).xy));
+      Loop(BLOCKS[0] * BLOCKS[1], ({ i }: N) => {
+        sum.addAssign(blocks.load(ivec2(int(i).mod(BLOCKS[0]), int(i).div(BLOCKS[0]))).xy);
+      });
       const mean: N = sum.x.div(sum.y).toVar();
       const aim: N = (METER.even as N).sub(mean).mul(METER.share).clamp(METER.bounds.x, METER.bounds.y).toVar();
       const was: N = log2(before.load(ivec2(0)).r.max(1e-3)).toVar();
