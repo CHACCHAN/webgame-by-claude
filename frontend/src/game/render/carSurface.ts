@@ -350,10 +350,15 @@ class SurroundingsNode extends TempNode {
     })();
   }
 
-  /** the strips of light over a vehicle that is shown (`softbox.ts`); fainter in a pane: whole, one of them made a side window a white sheet */
+  /**
+   * the strips of light over a vehicle that is shown (`softbox.ts`); fainter in a pane, and never more than a light grey where one looks
+   * along it: whole, one of them made a side window a white sheet
+   */
   private hung(P: N, D: N, rough: N, glass: boolean): N {
     const strips: N = softboxes(P, D, lengthAxis, dot(groundPlane.xyz, P).add(groundPlane.w), (rough as N).mul(rough).mul(2));
-    return glass ? strips.mul(0.3) : strips;
+    if (!glass) return strips;
+    const faint: N = strips.mul(0.3).toVar(), flat: N = float(1).sub(max(dot(normalView, positionViewDirection), 0)).pow(5).mul(0.96).add(0.04);
+    return faint.div(max(faint.r, max(faint.g, faint.b)).mul(flat).mul(PANE).add(1));
   }
 
   /** how far from `P` along `D` (world) the probe's pictures show something (m) */
@@ -490,6 +495,8 @@ function surroundings(): SurroundingsNode | null {
 const DROP = 0.5;
 /** one over the most light a coat's image sends back (1: as bright as white) */
 const RIM = 0.4;
+/** one over the most of a softbox a pane sends back */
+const PANE = 5;
 /** how much more a metallic paint's flakes send back of what is bright in the pictures of the surroundings */
 const FLAKE_GLOW = 0.5;
 /** … and by rims, discs, pipes and glossy trim: a ray-traced R34 in the same street has rims twice as bright as the plain pictures made them */
