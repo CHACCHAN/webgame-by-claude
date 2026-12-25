@@ -55,6 +55,12 @@ export const BLADE_FOREST: ForestOptions = {
   prepass: false,
 };
 
+/**
+ * The same for the motorway's verges (`sowBanks`): never nearer to a driver than the hard shoulder is wide, so the
+ * turf alone and its two lower levels only, two draws in all.
+ */
+export const MOTORWAY_GRASS: ForestOptions = { ...BLADE_FOREST, ranges: [0, 21, 78], capacity: [1, 4200, 12000, 1], strides: [8, 3, 7, 8] };
+
 // ------------------------------------------------------------------------------------------------ the blades
 
 /** columns of the colour texture: greens, yellowing blades, straw, a seed head, broad leaves (linear, at half height) */
@@ -391,6 +397,69 @@ export function sowVerge(track: Track, terrain: TerrainData, strips: readonly Ve
         root(TURF, growth, 0.85 + 0.45 * growth + 0.35 * r(), r() * 6.283, q);
         if (opts.keepRoot && !opts.keepRoot(out[count])) out.length = count;
       }
+    }
+  }
+  return out;
+}
+
+/**
+ * Sow a motorway's verges at quality ultra, on the triangles the ground beside the asphalt is drawn with (`banks`: its
+ * `surf.x` says how far beyond the edge a place is). In front of the rail and round its posts the grass is kept short and
+ * thin over the gravel; a pace behind it the mower's edge runs, and from there on it stands knee-high until the summer's cut.
+ * `beyond`: the open ground on the right of the banks, lateral offsets along `track`, where `free(s)`.
+ */
+export function sowBanks(
+  banks: THREE.BufferGeometry, near: TerrainData['near'], roadDistAt: TerrainData['roadDistAt'], limit: number, keepOut: VergeOptions['keepOut'],
+  beyond: { track: Track; from: number; to: number; free(s: number): boolean },
+): Planted[] {
+  const out: Planted[] = [], r = rng(30071), stops = keepOut.filter((k) => roadDistAt(k.x, k.z) < limit + k.r);
+  const at = banks.getAttribute('position'), surf = banks.getAttribute('surf'), idx = banks.index!;
+  const a = new THREE.Vector3(), e = new THREE.Vector3(), f = new THREE.Vector3(), n = new THREE.Vector3(), p = new THREE.Vector3();
+  const root = (off: number, slope: { x: number; z: number }) => {
+    const growth = clamp(vergeGrowth(p.x, p.z) + 0.3 * noise2(p.x / 2.3 + 31, p.z / 2.3 - 7), 0, 1);
+    const mower = 1.75 + 0.35 * noise2(p.x / 7, p.z / 7), tall = smoothstep(mower - 0.12, mower + 0.35, off);
+    // (bare gravel by the asphalt, then turf, then hay that stands in clumps)
+    if (r() > lerp(smoothstep(0.02, 1, off) * (0.35 + 0.65 * growth), 0.42 + 0.4 * growth, tall)) return;
+    if (stops.some((k) => (p.x - k.x) ** 2 + (p.z - k.z) ** 2 < k.r * k.r)) return;
+    const scale = lerp(0.6 + 0.2 * growth + 0.16 * r(), 1.45 + 0.5 * growth + 0.75 * r() ** 2, tall);
+    out.push({
+      species: 0, variant: TURF, x: p.x, y: p.y - 0.012 * scale, z: p.z, yaw: r() * 6.283, scale, girth: (1 + 0.35 * r()) / Math.max(0.8, scale) ** 0.45,
+      nx: slope.x, nz: slope.z, tint: clamp(0.74 - 0.5 * growth + 0.16 * tall + (r() - 0.5) * 0.4, 0, 1), seed: r(), casts: false,
+    });
+  };
+  for (let t = 0; t < idx.count; t += 3) {
+    const i = idx.getX(t), j = idx.getX(t + 1), k = idx.getX(t + 2);
+    const [u0, u1, u2] = [i, j, k].map((v) => surf.getX(v) * 34 - 2);
+    if (Math.min(u0, u1, u2) > 4.6) continue;
+    a.fromBufferAttribute(at, i);
+    e.fromBufferAttribute(at, j).sub(a);
+    f.fromBufferAttribute(at, k).sub(a);
+    p.copy(a).addScaledVector(e, 1 / 3).addScaledVector(f, 1 / 3);
+    if (roadDistAt(p.x, p.z) > limit) continue;
+    n.crossVectors(e, f);
+    const area = n.length() / 2;
+    n.normalize();
+    if (n.y < 0) n.negate();
+    if (n.y < 0.6) continue;
+    for (let c = Math.floor(area * 3.9 + r()); c > 0; c--) {
+      let u = r(), v = r();
+      if (u + v > 1) (u = 1 - u), (v = 1 - v);
+      p.copy(a).addScaledVector(e, u).addScaledVector(f, v);
+      const ground = rootingPoint(near, p.x, p.z), under = ground.y > p.y;
+      if (under) p.y = ground.y;
+      root(u0 + (u1 - u0) * u + (u2 - u0) * v, under ? { x: ground.nx, z: ground.nz } : { x: n.x / n.y, z: n.z / n.y });
+    }
+  }
+  const { track, from, to } = beyond;
+  for (let s = 0; s < track.count - 1; s++) {
+    if (!beyond.free(s)) continue;
+    for (let c = Math.floor((to - from) * 0.95 + r()); c > 0; c--) {
+      const lat = from + (to - from) * r() ** 1.4;
+      track.pointAt(s + r(), lat, p);
+      const ground = rootingPoint(near, p.x, p.z);
+      if (ground.steep > 1 || Math.abs(ground.y - p.y) > 6) continue;
+      p.y = ground.y;
+      root(4, { x: ground.nx, z: ground.nz });
     }
   }
   return out;

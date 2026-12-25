@@ -30,6 +30,7 @@ import {
 import { AutobahnTraffic } from './autobahnTraffic';
 import { buildAutobahnStructures, buildGuardrails } from './autobahnStructures';
 import { autobahnFields, meadow } from './autobahnFields';
+import { sowBanks } from './nearGrass';
 import { rootingPoint, turbineClearings } from './vegetationPlanting';
 import { cutout } from './instancing';
 import { lowGround } from './lowGround';
@@ -1346,6 +1347,11 @@ function placeAutobahn(track: Track, terrain: TerrainData, quality: SceneryQuali
       return !inRanges(s, forests, 2) || Math.abs(lat - E - 6) > 0.5;
     },
     banks: { edge: E, fill: slipFill, slip, posts: tallList },
+    // (quality ultra: blades on the verges and between the carriageways, `nearGrass.ts`)
+    turf: quality.vegetation?.blades && detail
+      ? sowBanks(banks.geometry, surface.near, terrain.roadDistAt, E + 15.5, keepOut, {
+          track, from: E + 3.3, to: E + 8.4, free: (s) => !inRanges(s, bridges, 8) && !inRanges(s, forests, 2) && (s < e0 - 6 || s > gore + 480) })
+      : undefined,
     rocks: false,
     vegetation: quality.vegetation,
     style: 'autobahn',

@@ -263,7 +263,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     rockCol = rockCol.mul(mix(vec3(1), tint, face)).mul(float(1).sub(ledge.mul(0.48))) as unknown as Vec3;
   }
   // (only macro is read here: the ground takes all sixteen textures a fragment shader may have)
-  let relief: Float | null = null;
+  let relief: Float | null = null, rubble: Float | null = null;
   if (planted && detail >= 3 && rockSides) {
     const bend = m1.gb.sub(0.5).mul(vec2(0.3, 0.12));
     const clump = texture(macro, P.xz.add(P.zx.mul(vec2(0.21, -0.21))).div(15.7)) as unknown as Vec4;
@@ -283,8 +283,24 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
       const ribs = cut(gully.g).mul(0.36).add(cut(gully.r).mul(0.2)).add(cut(rill.b).mul(0.44)) as Float;
       const tufts = texture(macro, P.xz.mul(vec2(1, 1.13)).div(5.3).add(gully.a.mul(0.4))) as unknown as Vec4;
       tuft = smoothstep(0.24, 0.78, clump.b.mul(0.46).add(clump.g.mul(0.2)).add(tufts.r.mul(0.34))) as Float;
-      relief = ribs.mul(steep).mul(0.95).add(tuft.mul(open).mul(0.42)) as Float;
-      tone = ribs.sub(0.55).mul(0.8).mul(steep).add(tuft.sub(0.5).mul(0.78).mul(open)) as Float;
+      // Where the slope is too steep for soil it is the cut through the beds that one sees: hard ones stand out as
+      // ledges, pale and broken by joints, soft ones lie back between them, brown and in their shade. Nothing that is
+      // laid out in plan may show there (it runs down the face as a smear), and what falls off lies at its foot.
+      const sheer = smoothstep(0.24, 0.4, slope).mul(smoothstep(3, 8, beyond)).mul(HILLSIDE).toVar();
+      const strike = P.x.mul(0.76).add(P.z.mul(0.65)), lie = P.y.add(strike.mul(0.09)).add(m1.g.sub(0.5).mul(9)).add(m1.b.sub(0.5).mul(4));
+      const thick = texture(macro, vec2(strike.div(97), lie.div(17))) as unknown as Vec4;
+      const thin = texture(macro, vec2(strike.div(23).add(0.3), lie.div(5.3))) as unknown as Vec4;
+      const hard = smoothstep(0.43, 0.57, thick.r.mul(0.6).add(thin.g.mul(0.4))).toVar();
+      const joints = float(1).sub(cut(rill.b)).mul(hard).mul(0.55);
+      const plan = float(1).sub(sheer.mul(0.92));
+      relief = ribs.mul(steep).mul(0.95).add(tuft.mul(open).mul(0.42)).mul(plan)
+        .add(hard.mul(1.15).add(thin.r.mul(0.5)).sub(joints.mul(0.6)).mul(sheer)) as Float;
+      tone = ribs.sub(0.55).mul(0.8).mul(steep).add(tuft.sub(0.5).mul(0.78).mul(open)).mul(plan)
+        .add(hard.sub(0.5).mul(0.62).add(thin.b.sub(0.5).mul(0.7)).sub(joints.mul(0.5)).mul(sheer)) as Float;
+      rockCol = rockCol.mul(mix(vec3(1), mix(vec3(0.98, 0.8, 0.6), vec3(1.2, 1.14, 1.03), hard), sheer)) as unknown as Vec3;
+      tuft = tuft.mul(plan) as Float;
+      rubble = smoothstep(0.1, 0.5, convex.negate().add(clump.r.sub(0.5).mul(0.5))).mul(smoothstep(0.1, 0.24, slope)).mul(smoothstep(4, 10, beyond))
+        .mul(float(1).sub(smoothstep(0.42, 0.55, slope))).mul(HILLSIDE) as Float;
     } else {
       // tufts and bare earth in patches from a hand to some steps across, with edges
       const at = (tile: number, by: number) => texture(macro, P.xz.mul(vec2(1, 1.07)).div(tile).add(bend.mul(by))) as unknown as Vec4;
@@ -304,6 +320,12 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
   height = mix(height, rockH, tRock) as Float;
   rough = mix(rough, float(planted ? 0.92 : 0.8), tRock) as Float;
   soak = mix(soak, float(0.72), tRock) as Float;
+
+  if (rubble && tGravel) {
+    const stones = c4('gravel_c', gravelAt.div(3.7).add(0.41) as Vec2);
+    const lie = clamp(rubble.mul(1.5).sub(0.4).add(heightOf(stones).sub(0.5).mul(1.3)), 0, 1);
+    col = mix(col, stones.rgb.mul(vec3(0.5, 0.45, 0.38)), lie) as unknown as Vec3;
+  }
 
   // ---- the land's own variation: lighter and darker hillsides, drier patches
   col = col.mul(m2.r.mul(0.5).add(0.74)).mul(m1.a.mul(0.24).add(0.88)) as unknown as Vec3;
