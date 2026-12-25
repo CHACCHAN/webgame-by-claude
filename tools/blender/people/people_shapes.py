@@ -1003,9 +1003,9 @@ def head(name):
     # ---- brows: nearly level, a little higher over the eye's outer half, broad at a third of their length and thin outside;
     # they fade at every edge (single hairs are finer than a texel: strokes of them only broke the brow into beads)
     by = (.0758 if m else .0768) + .0024 * step(.012, .038, x) - .0044 * step(.040, .055, x)
-    thick = np.interp(x, [.008, .019, .034, .048, .057], [.0026, .0040, .0036, .0024, .0010]) * (1 if m else .74)
-    brow = step(1.30, .25, np.abs(y - by) / thick) * step(.0070, .0185, x) * step(.0590, .0450, x) * (.90 + .10 * hairs) * face
-    ink.b = np.maximum(ink.b, brow * ((.80 if m else .66) if not old else .50))
+    thick = np.interp(x, [.008, .019, .034, .048, .057], [.0030, .0046, .0043, .0030, .0014]) * (1 if m else .74)
+    brow = step(1.25, .45, np.abs(y - by) / thick) * step(.0070, .0185, x) * step(.0590, .0450, x) * (.90 + .10 * hairs) * face
+    ink.b = np.maximum(ink.b, brow * ((.94 if m else .80) if not old else .60))
     ink.h += .0005 * brow
     # ---- eyes: between two lids of different curves the ball with its iris; the upper lid throws a shade on it
     # (seen from a few metres an eye is a dark stroke in a hollow: that much must be left of it when the picture gets small)
@@ -1031,7 +1031,7 @@ def head(name):
     ink.c = np.maximum(ink.c, .30 * line(F(ey + lo + .0009), .0004, .0010) * in_)
     # lashes: the upper lid's dark edge, thicker outwards; a hint of the lower ones
     reach_ = within(np.abs(ex - .0006) - wide, .0016)
-    lash = line(F(ey - up - .0004), (.0006 if m else .0009) + (.0004 if m else .0007) * step(-.006, .010, ex), .0009) * reach_
+    lash = line(F(ey - up - .0004), (.0008 if m else .0011) + (.0005 if m else .0008) * step(-.006, .010, ex), .0010) * reach_
     ink.bright *= 1 - (.86 if m else .92) * lash
     ink.bright *= 1 - .22 * line(F(ey + lo + .0022), .0003, .0010) * step(-.006, .008, ex) * reach_
     # the lid's fold over them, and the light on the lid between
@@ -1051,7 +1051,7 @@ def head(name):
     ink.ao *= 1 - .16 * spot(np.hypot(x - .0105, (y - .0235) * .9) - .0068, .0014) * (x > .0105) * face
     ink.ao *= 1 - .55 * within(F(np.hypot((x - .0056) * .85, (y - .0168) * 1.7) - .0022), .0016) * (z > .085)
     # what is a little redder than the rest: broad and faint (the third colour is the lips', which is darker too)
-    red = (.045 * spot(x - .040, .024) * spot(y - .026, .018) + .075 * spot(x, .0115) * spot(y - .026, .0090) + .03 * spot(x, .014) * spot(y + .040, .010)) * step(.020, .055, z)
+    red = (.045 * spot(x - .040, .024) * spot(y - .026, .018) + .045 * spot(x, .0115) * spot(y - .026, .0090) + .03 * spot(x, .014) * spot(y + .040, .010)) * step(.020, .055, z)
     # ---- lips: the upper one with its bow and in its own shade, the lower one full in the light; their edge is no line
     yl = y + .0062
     upper = .0060 * round_(1 - (x / .0238) ** 1.6) - .0013 * spot(x, .0036) + .0004 * spot(x - .0062, .0030)
