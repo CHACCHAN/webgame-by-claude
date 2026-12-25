@@ -47,7 +47,7 @@ export const RELIEF = { reach: 1, cast: 55, stains: 1, wind: 0.035, show: 1 };
 const eyeAt = new THREE.Vector3(), eye: N = (uniform(eyeAt) as N).setGroup(renderGroup);
 const clock: N = (uniform(0) as N).setGroup(renderGroup), clockWas: N = (uniform(0) as N).setGroup(renderGroup);
 const live = (read: () => number): N => (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(read);
-const stainsNow = live(() => RELIEF.stains), windNow = live(() => RELIEF.wind);
+const stainsNow = live(() => RELIEF.stains), windNow = live(() => RELIEF.wind), reachNow = live(() => RELIEF.reach);
 const placeV: N = varyingProperty('vec4', 'vReliefPlace'), toneV: N = varyingProperty('vec4', 'vReliefTone'), kindV: N = varyingProperty('vec4', 'vReliefKind');
 
 /** by part: where its near and its middle level end (m) */
@@ -98,7 +98,7 @@ export class ReliefView {
     const n = { records: 2 * MOST_PARTS, corners: corners.count, picks: picks.count };
     this.passes = this.cull({ records: storage(this.records, 'uvec4', n.records).toReadOnly(), table: storage(table, 'vec4', table.count).toReadOnly(), picks: storage(picks, 'uint', n.picks), args: (storage(args, 'uint', 12) as N).toAtomic() });
     // ---- what draws the lists
-    const read = { records: storage(this.records, 'uvec4', n.records).toReadOnly() as N, corners: storage(corners, 'uvec4', n.corners).toReadOnly() as N, picks: storage(picks, 'uint', n.picks).toReadOnly() as N };
+    const read = { records: storage(this.records, 'uvec4', n.records).toReadOnly() as N, corners: storage(corners, 'uvec4', n.corners).toReadOnly() as N, picks: storage(picks, 'uint', n.picks).toReadOnly() as N, table: storage(table, 'vec4', table.count).toReadOnly() as N };
     const pictures = [picture(files.colour, THREE.SRGBColorSpace), picture(files.surface, THREE.NoColorSpace)];
     this.group.name = 'relief';
     const put = (name: string, list: number, material: THREE.Material, order: number) => {
@@ -273,7 +273,7 @@ export class ReliefView {
 }
 
 /** a corner of a piece of a part, in the world */
-function place({ records, corners, picks }: { records: N; corners: N; picks: N }, list: number): N {
+function place({ records, corners, picks, table }: { records: N; corners: N; picks: N; table: N }, list: number): N {
   return Fn((builder: NodeBuilder) => {
     const pick: N = picks.element(instanceIndex.add(uint(FIRST[list]))).toVar(), i: N = pick.shiftRight(uint(12)).mul(uint(2)).toVar();
     const a: N = records.element(i).toVar(), b: N = records.element(i.add(uint(1))).toVar(), c: N = corners.element(pick.bitAnd(uint(4095)).mul(uint(3 * PIECE)).add(uint(vertexIndex))).toVar();
@@ -302,7 +302,9 @@ function place({ records, corners, picks }: { records: N; corners: N; picks: N }
     placeV.assign(vec4(vec2(lo(c.w), hi(c.w)).div(65535), is(FLAG.cut), is(FLAG.tint)));
     const root: N = vec3(float(b.z.bitAnd(uint(255))), float(b.z.shiftRight(uint(8)).bitAnd(uint(255))), float(b.z.shiftRight(uint(16)).bitAnd(uint(255)))).div(255);
     toneV.assign(vec4(root.mul(root), float(b.z.shiftRight(uint(24))).div(255)));
-    kindV.assign(vec4(is(FLAG.lit), is(FLAG.glass), beat, 0));
+    // (it goes point by point before it is left out)
+    const far: N = table.element(a.w.bitAnd(uint(255)).mul(uint(FACTS)).add(uint(2))).z.mul(reachNow).toVar();
+    kindV.assign(vec4(is(FLAG.lit), is(FLAG.glass), beat, list ? float(1) : smoothstep(far, far.mul(0.84), eye.sub(at).length())));
     return P;
   })();
 }
@@ -333,7 +335,10 @@ function solid(at: N, [colour, surface]: THREE.Texture[]) {
     const k: N = inverseSqrt(max(max(dot(t, t), dot(w, w)), 1e-20)), n: N = s.xy.mul(2).sub(1).toVar();
     return g.add(t.mul(k.mul(n.x))).sub(w.mul(k.mul(n.y))).normalize();
   })() as never;
-  mat.maskNode = mix(float(1), step(grain(), c.a), cut).greaterThan(0.5) as never;
+  mat.maskNode = Fn(() => {
+    const g: N = grain().toVar();
+    return mix(float(1), step(g, c.a), cut).mul(step(g, kindV.w)).greaterThan(0.5);
+  })() as never;
   mat.maskShadowNode = mix(float(1), step(0.35, c.a), cut).greaterThan(0.5) as never;
   return mat;
 }

@@ -16,6 +16,10 @@ export const PART = Object.fromEntries(PARTS.map((p, i) => [p, i])) as Record<Pa
 /** what stands on the roofs and up whole houses: seen over the street as far as the near tiles go */
 const FAR = new Set<number>((['tank', 'tankr', 'tower', 'vrf', 'cubicle', 'aerial', 'rod', 'cell', 'stairs', 'landing'] as const).map((p) => PART[p]));
 
+/** how high over the street a small part is still worth its place (m): nobody comes nearer to it than that */
+const HIGH: Partial<Record<Part, number>> = {};
+for (const [y, list] of [[24, 'clamp shoe bell post camera arm cables conduit pull boxes'], [36, 'sill vent ductend lagged bracket meter gas hatch lamp hook'], [60, 'pipe duct ac wash1 wash2 wash3 pole hood grate case shutters eaves dish futon sillrail canopy screen']] as const) for (const p of list.split(' ')) HIGH[p as Part] = y;
+
 /**
  * What rain, rust and soot leave on a wall: cells of the stains' picture, laid on a wall as a thin sheet that darkens it.
  * `drip`: runs under a sill or a slab; `rust`: under steel; `soot`: over and under a hood; `damp`: at a wall's foot;
@@ -70,10 +74,12 @@ export class Relief {
   }
   /** a part on a wall as one stands before it: `u` from its left end, `y` over the building's zero, `o` out of the wall */
   on(f: Plane, part: Part, u: number, y: number, o = 0, p: Put = {}) {
+    if (y > (HIGH[part] ?? 160)) return;
     this.put(PART[part], f.x(u, o), f.zero + y, f.z(u, o), Math.atan2(f.nx, f.nz) + (p.turn ?? 0), p);
   }
   /** a stain on a wall: `u`, `y` its middle, `w` × `h` m */
   stain(f: Plane, kind: number, u: number, y: number, w: number, h: number, strength: number, o = 0) {
+    if (y > 60) return;
     this.put(kind, f.x(u, o), f.zero + y, f.z(u, o), Math.atan2(f.nx, f.nz), { sx: w, sy: h, dirt: strength });
   }
   /** all of them, those seen from far off first; `afar`: how many those are */
