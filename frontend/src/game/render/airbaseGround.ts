@@ -29,6 +29,10 @@ export interface LakeMarks {
   tracks?: ReturnType<typeof lakeTracks>;
 }
 
+/** the ranges at the grid's end stand for mountains much further off (`MOJAVE` in track/landforms.ts): the air of so many times
+ * the way lies before them (it closes with the square of the way: at their true distance nothing of them would be left) */
+const RANGES_FURTHER = 1.35;
+
 const F = (n: unknown) => n as Float;
 const V3 = (n: unknown) => n as Vec3;
 
@@ -254,6 +258,6 @@ export function desertMaterial(marks: LakeMarks, far: boolean, film = !far, fine
   }
   mat.userData.lampBeam = 0.6;
   mat.userData.beamBack = GROUND_BACK.desert;
-  if (far) distantAir(mat);
+  if (far) distantAir(mat, fine ? RANGES_FURTHER : 1);
   return mat;
 }

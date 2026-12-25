@@ -964,8 +964,11 @@ export function plantCover(
           if (lf.waterLevel !== null && q.y < lf.waterLevel + 0.4) continue;
           const patch = noise2(x / 11.3 + 21, z / 11.3 - 40) + 0.55 * noise2(x / 31 - 9, z / 31 + q.y / 23);
           const bare = smoothstep(0.75, 1.9, q.steep);
-          const grown = smoothstep(-0.42 + 0.2 * bare, 0.5, patch + 0.3 * (soilPocket(x, q.y, z) - 0.75));
-          if (dice > grown * (level ? 0.62 : 0.94 - 0.1 * bare)) continue;
+          // On a steep face it holds on in stands with earth between them, not one by one all over: a slope dotted with single
+          // bushes is a slope somebody has planted.
+          const pocket = patch + 0.3 * (soilPocket(x, q.y, z) - 0.75) + 0.34 * bare * noise2(x / 4.3 - 17, z / 4.3 + q.y / 5.1);
+          const grown = smoothstep(-0.42 + 0.34 * bare, 0.5 - 0.2 * bare, pocket);
+          if (dice > grown * (level ? 0.62 : 0.94)) continue;
           if (lf.flats?.some((site) => site.distance(x, z, 0.5) <= 0.5)) continue;
           if (townWeight(terrain, x, z) > 0.2 || keepOut.some((k) => (x - k.x) ** 2 + (z - k.z) ** 2 < k.r * k.r)) continue;
           if (d < 26) {
@@ -977,7 +980,7 @@ export function plantCover(
             if (opts.accept && !opts.accept(proj.s, proj.lateral)) continue;
           }
           const mat = own() < 0.46 + 0.2 * bare;
-          const bush = put(cover, coverIds, mat ? 'sasa' : 'yabu', q, ((mat ? 0.66 : 0.38) + 0.42 * grown) * (level ? 0.8 : 1 - 0.18 * bare), 0.05 + q.steep * 0.1, false, 1.3, own);
+          const bush = put(cover, coverIds, mat ? 'sasa' : 'yabu', q, ((mat ? 0.66 : 0.38) + (0.42 + 0.34 * bare) * grown * (mat ? 1 : 0.7 + 0.6 * dice)) * (level ? 0.8 : 1 - 0.12 * bare), 0.05 + q.steep * 0.1, false, 1.3, own);
           if (bush) bush.lean = 0.7;
         }
       }

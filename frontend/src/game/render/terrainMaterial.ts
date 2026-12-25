@@ -233,7 +233,8 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     // stones: crushed ones by the road, what came down at the foot of a slope, and the rock itself
     const cliff = step(gravelW.add(0.02), rockW.add(loose)) as Float;
     const crag = look.ridge ? either(over_(zone.r as Float, 0.55), kind('strata', 0.088, 0.082, 0.071), kind('crag', 0.15, 0.13, 0.105)) : either(over_(zone.r as Float, 0.5), kind('rockMossy', 0.12, 0.122, 0.088), kind('rock', 0.125, 0.117, 0.098));
-    const grit = either(over_(zone.g as Float, 0.56), kind('stony', 0.11, 0.098, 0.077), kind('gravel', 0.118, 0.106, 0.088));
+    // (a yard is crushed stone: no slab of the hillside comes through there)
+    const grit = either(over_(zone.g.sub(urban) as Float, 0.56), kind('stony', 0.11, 0.098, 0.077), kind('gravel', 0.118, 0.106, 0.088));
     stoneKind = look.fields ? grit : wide(either(cliff, crag, grit), look.ridge ? 'farCrags' : 'farRocks', [0.1, 0.1, 0.08], 7);
     stone = photoOnLand(P, N, stoneKind.index, stoneKind.metres, { bend, k: 2, turn: 0.12, cells: 1.1 });
     grassC = floorC = vec4(cover.colour, cover.height.mul(1 - HEIGHT_FLOOR).add(HEIGHT_FLOOR)) as unknown as Vec4;
@@ -397,6 +398,13 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     tone = tone.mul(seen) as Float;
     rockCol = rockCol.mul(tone.add(1)).mul(mix(vec3(1), vec3(0.94, 1.03, 0.86), tuft.mul(seen).mul(0.7))) as unknown as Vec3;
     col = col.mul(tone.add(1)) as unknown as Vec3;
+  }
+  if (wild && look.fields) {
+    // A mown bank is no lawn: a hand's to some steps' breadth of thick and thin, moss and last year's straw
+    const at = (tile: number) => texture(macro, P.xz.add(P.zx.mul(vec2(0.27, -0.27))).div(tile)) as unknown as Vec4;
+    const tufts = smoothstep(0.34, 0.66, at(5.9).r.mul(0.55).add(at(2.1).g.mul(0.45))) as Float, straw = smoothstep(0.5, 0.72, at(23).b as Float) as Float;
+    const sown = smoothstep(0.015, 0.06, slope).mul(smoothstep(6, 22, dist));
+    col = col.mul(mix(vec3(1), mix(vec3(0.68, 0.72, 0.66), vec3(1.2, 1.17, 1.05), tufts).mul(mix(vec3(1), vec3(1.22, 1.02, 0.86), straw)), sown)) as unknown as Vec3;
   }
   const tRock = over(rockW, height, rockH);
   col = mix(col, rockCol, tRock) as unknown as Vec3;
