@@ -13,7 +13,7 @@ import { pack565, type Face, type Look } from '../houses';
 import { Dice, STUFF, hash, outer, paint, type Paint } from '../mesh';
 import { Plane, glow } from '../shops';
 import { free, pillar, slab } from './masonry';
-import { STAIN, type Part, type Put, type Relief } from './parts';
+import { STAIN, type Part, type Put, type Relief, type Lamps } from './parts';
 import { ribs, ribsOf, turns, type Rect } from './ribs';
 
 export interface ReliefOut extends HomeOut {
@@ -28,6 +28,7 @@ const CASES = ['#ffffff', '#f6f3e8', '#ece7d8', '#ffffff', '#dcd9cf', '#cfd1cf']
 const CONCRETE = paint('#a9a59b', STUFF.concrete), COPE = paint('#96938b', STUFF.concrete);
 /** a tube under a gallery's roof; the same with a warm one in it */
 const COOL: Paint = [0.93, 0.98, 1, STUFF.lamp], WARM = [1, 0.78, 0.54];
+const lampsOf = (f: Plane, face: Face): Lamps => ({ bay: f.L / face.bays, level: hash(face.seed, 92), warm: hash(face.seed, 91) >= 0.62 });
 /** what a garden's wall is laid with, and its colours */
 const LAID: readonly (readonly [number, readonly string[]])[] = [[CLAD.longs, ['#7f5c4c', '#8f735e', '#80746a', '#a28c74']], [CLAD.brick, ['#805a4b', '#a18770', '#84786c']], [CLAD.slab, ['#a9a59b', '#8d8a84', '#c5c0b4']], [CLAD.granite, ['#8f8b88', '#a9a39c']]];
 
@@ -229,7 +230,7 @@ function access(out: ReliefOut, l: Look, { f, w, face, top: H, mast }: Side, s: 
   const { relief: r, solids, walls, glows } = out, deep = w.gap >= 4 ? 1.4 : 1.05, bw = f.L / face.bays, rows = storeysUnder(l, H), e = new Dice(l.seed * 523 + 11), T = GALLERY.slab, [u0, u1] = room(f, but, mast), under = overRoad(f, deep, land);
   if (u1 - u0 < 1.5) return;
   const k0 = e.next(), st: Style = { ...s, kind: k0 < 0.55 ? 'solid' : k0 < 0.7 ? 'half' : k0 < 0.88 ? 'bars' : 'slats' }, shell: Face = { ...face, front: l.front }, door = e.pick(DOORS), shaft = e.chance(0.55), leaf = e.chance(0.5) ? l.colour : '#b9b6ad';
-  const lamp = hash(face.seed, 91) >= 0.62 ? WARM : COOL.slice(0, 3), home = (face.has & HAS.home) !== 0;
+  const lamps = lampsOf(f, face), lamp = lamps.warm ? WARM : COOL.slice(0, 3), home = (face.has & HAS.home) !== 0;
   for (let row = 0; row < rows; row++) {
     const y = floorOf(l, row), lid = Math.min(H - 0.03, row ? y + l.storey : l.ground), c = lid - T, dirt = age * e.range(0.5, 0.9), built = !row || y >= under;
     if (row && !built) run(r, f, 'rail', u0, u1, y + 0.02, 0.1, { tint: st.metal, dirt }), f.box(solids, u0, u1, y - 0.1, y + 0.02, 0, 0.14, s.slab, 63);
@@ -246,7 +247,7 @@ function access(out: ReliefOut, l: Look, { f, w, face, top: H, mast }: Side, s: 
     // (a roof over the uppermost)
     if (row === rows - 1 && row && built && lid - y > 2.2) f.box(solids, u0 - 0.04, u1 + 0.04, c, lid, 0, deep + 0.05, s.slab, 27), walls.ceiling(f, u0 - 0.04, u1 + 0.04, c, deep + 0.05, face);
     if (row ? !built : !home) continue;
-    r.recess = { floor: y, lid: c, deep, rim: !row ? 0 : st.kind === 'solid' ? 1.05 : st.kind === 'half' ? 0.62 : 0.4 };
+    r.recess = { floor: y, lid: c, deep, rim: !row ? 0 : st.kind === 'solid' ? 1.05 : st.kind === 'half' ? 0.62 : 0.4, lamps };
     if (lid - y > 2.4) lay(r, f, 'conduit', u0 + 0.05, u1 - 0.05, c - 0.05, 0, { dirt });
     for (let k = 0; k < face.bays; k++) {
       const a = k * bw, u = a + GALLERY.door;
@@ -320,7 +321,7 @@ export function relieve(out: ReliefOut, b: Building, l: Look, sides: Side[], pla
         if (gratings && q.row === 0 && wide < 2.4 && d.chance(0.6)) r.on(f, 'grate', mid, q.y0 + 0.01, 0, { ...own, sx: wide, sy: tall - 0.02 });
         else if (rails && q.row > 0 && !under) r.on(f, 'sillrail', mid, q.y0 + 0.02, 0, { ...own, sx: wide - 0.02 });
       } else if (!balconied || q.row === 0) {
-        if (face.front === FRONT.gallery && q.row) r.recess = { floor: floorOf(l, q.row), lid: floorOf(l, q.row) + l.storey - GALLERY.slab, deep: w.gap >= 4 ? 1.4 : 1.05, rim: 0.7 };
+        if (face.front === FRONT.gallery && q.row) r.recess = { floor: floorOf(l, q.row), lid: floorOf(l, q.row) + l.storey - GALLERY.slab, deep: w.gap >= 4 ? 1.4 : 1.05, rim: 0.7, lamps: lampsOf(f, face) };
         r.on(f, 'sill', mid, q.y0, 0, { ...own, sx: wide });
         if (face.front === FRONT.gallery) barred && r.on(f, 'grate', mid, q.y0 + 0.01, 0, { ...own, sx: wide, sy: tall - 0.02 });
         else if (small || face.front === FRONT.blank || face.front === FRONT.flats) {

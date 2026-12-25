@@ -2,7 +2,8 @@
 What sticks out of Shinjuku's houses: units and their pipes, rails, meters, stairs, tanks, washing (`relief_kit.py` says how a
 part is made and baked). All our own; no maker's name on anything.
 
-  blender -b --factory-startup -P tools/blender/city/relief.py -- --out <dir> [--samples 24] [--only ac,duct]
+  blender -b --factory-startup -P tools/blender/city/relief.py -- --out <dir> [--samples 24] [--only ac,duct] [--again ac,duct]
+  (--again: only these parts' pictures anew, laid into those which lie in <dir>: right as long as no face changed its size)
   → <dir>/relief.bin, colour.png, surface.png; then `node frontend/tools/city/relief-pictures.cjs <dir>` makes the game's files.
 """
 import math
@@ -1184,7 +1185,7 @@ def tube():
     """a lamp under a gallery's ceiling (y = 0), as long as x: a white case with the clouded cover of its tube"""
     p = Part('tube', wall=False, far=110)
     p.box((0, -0.018, 0), (0.64, 0.036, 0.13), CASE2, 'lrfk', 0.004, 0.7, (0, 0))
-    p.hsheet(lambda s, t: ((s - 0.5) * 0.6, -0.036 - 0.036 * sin(pi * t), 0.052 * cos(pi * t)), 2, 24, OPAL)
+    p.hsheet(lambda s, t: ((s - 0.5) * 0.6, -0.036 - 0.036 * sin(pi * t), -0.052 * cos(pi * t)), 2, 24, OPAL)
     for x in (-0.3, 0.3):
         p.hbox((x, -0.05, 0), (0.012, 0.03, 0.1), CASE2, 0.004)
     p.lbox((0, -0.053, 0), (0.6, 0.036, 0.104), 'lrfkb', 0.7, (0, 1), None, LIT)
@@ -1200,4 +1201,5 @@ os.makedirs(OUT, exist_ok=True)
 pack(Part.all)
 write(Part.all, os.path.join(OUT, 'relief.bin'))
 if '--plain' not in args:
-    pictures(bake(Part.all, list(M.values()), int(opt('--samples', '24'))), Part.all, OUT)
+    some = [p for p in Part.all if not opt('--again') or p.name in opt('--again').split(',')]
+    pictures(bake(some, list(M.values()), int(opt('--samples', '24'))), some, OUT, bool(opt('--again')))

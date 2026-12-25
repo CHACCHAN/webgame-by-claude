@@ -3,6 +3,7 @@
 // read by the graphics card as they are (`ReliefView.ts`). DOM-free.
 import { linear } from '../mesh';
 import type { Plane } from '../shops';
+import { GALLERY } from '../fronts';
 
 /** the order of `ALL` in `relief.py`: a number a record keeps (the loader compares) */
 export const PARTS = [
@@ -29,7 +30,7 @@ export const STAIN = { drip: 192, drip2: 193, rust: 194, rust2: 195, soot: 196, 
 /** a slot nobody uses */
 export const NONE = 255;
 
-/** numbers a record: x, y, z (m, as floats); part + turn; its size across and up; its size outwards + its lean; colour + dirt; its own beat */
+/** numbers a record: x, y, z (m, as floats); part + turn; its size across and up; its size outwards + its lean; colour + dirt; its own beat + where the lamp over it is */
 export const PUT = 8;
 /** steps a unit of size has */
 export const SCALE = 4096;
@@ -54,14 +55,27 @@ export const skyUnder = (t: number) => (t <= 0 ? 0 : (Math.atan(t) + t / (1 + t 
 /** how high over its place the middle of an upright part is (m) */
 const MIDDLE: Partial<Record<Part, number>> = { ac: 0.35, door3: 1, screen: 0.95, pipe: 0.5, lagged: 0.5, shaft: 1, heater: -0.3, gas: 0.2, wash1: -0.4, wash2: -0.4, wash3: -0.3 };
 
+/** a gallery's lamps: one a bay of `bay` m, `level` 0 … 1 as bright as they come, all warm or all cold (`gallery` in `facade.ts` lights the wall by the same) */
+export interface Lamps {
+  bay: number;
+  level: number;
+  warm: boolean;
+}
+/** where such a lamp is from a part (m: along the wall, up, out of the wall), in the 22 bits over its beat; `ReliefView.ts` reads it */
+const lampBits = ({ bay, level, warm }: Lamps, u: number, up: number, o: number) => {
+  const whole = (v: number, n: number) => Math.min((1 << n) - 1, Math.max(0, Math.round(v))), along = Math.floor(u / bay) * bay + GALLERY.lamp - u;
+  return ((1 << 10) | (+warm << 11) | (whole(level * 7, 3) << 12) | (whole((along + 4) * 8, 6) << 15) | (whole(up * 20, 6) << 21) | (whole((GALLERY.out - o + 0.9) * 20, 5) << 27)) >>> 0;
+};
+
 /** the records of a tile, growing */
 export class Relief {
   private a = new Uint32Array(1 << 14);
   private f = new Float32Array(this.a.buffer);
   n = 0;
   /** the balcony or gallery what comes next stands in, if it does: its floor and the board over it (m over the building's zero), how deep, how high its breast wall */
-  recess: { floor: number; lid: number; deep: number; rim: number } | null = null;
+  recess: { floor: number; lid: number; deep: number; rim: number; lamps?: Lamps } | null = null;
   private covered = 0;
+  private lit = 0;
   /** `x0`, `z0`: the tile's corner in the world (the records are the world's) */
   constructor(private readonly x0 = 0, private readonly z0 = 0) {}
   /** a part at a place (m, from the tile's corner), its front turned to `heading` (rad, 0 = +z) */
@@ -78,7 +92,7 @@ export class Relief {
     a[o + 5] = size(sz) | ((Math.round(lean * TURN) & 65535) << 16);
     const root = (v: number) => Math.round(255 * Math.sqrt(Math.min(1, Math.max(0, v))));
     a[o + 6] = root(c[0]) | (root(c[1]) << 8) | (root(c[2]) << 16) | (Math.round(255 * Math.min(1, dirt)) << 24);
-    a[o + 7] = (Math.imul(this.n, 0x9e3779b1) ^ Math.round(x * 100) ^ (Math.round(z * 100) << 8)) >>> 0;
+    a[o + 7] = (((Math.imul(this.n, 0x9e3779b1) ^ Math.round(x * 100) ^ (Math.round(z * 100) << 8)) & 1023) | this.lit) >>> 0;
   }
   /** a part on a wall as one stands before it: `u` from its left end, `y` over the building's zero, `o` out of the wall */
   on(f: Plane, part: Part, u: number, y: number, o = 0, p: Put = {}) {
@@ -87,8 +101,9 @@ export class Relief {
     if (q) {
       const h = y + (MIDDLE[part] ?? 0.1) * (p.sy ?? 1) - q.floor, d = Math.max(q.deep - o, 0.08);
       this.covered = o > q.deep - 0.02 ? 0 : Math.round(255 * 0.72 * (1 - Math.min(1, Math.max(0, skyUnder((q.lid - q.floor - h) / d) - skyUnder((q.rim - h) / d)))));
+      if (q.lamps && part !== 'tube') this.lit = lampBits(q.lamps, u, q.lid - y, o);
     }
-    this.put(PART[part], f.x(u, o), f.zero + y, f.z(u, o), Math.atan2(f.nx, f.nz) + (p.turn ?? 0), p), (this.covered = 0);
+    this.put(PART[part], f.x(u, o), f.zero + y, f.z(u, o), Math.atan2(f.nx, f.nz) + (p.turn ?? 0), p), (this.covered = this.lit = 0);
   }
   /** a stain on a wall: `u`, `y` its middle, `w` × `h` m */
   stain(f: Plane, kind: number, u: number, y: number, w: number, h: number, strength: number, o = 0) {

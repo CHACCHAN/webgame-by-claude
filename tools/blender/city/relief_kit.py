@@ -648,7 +648,8 @@ def spread(rgb, there, steps=24):
     return rgb
 
 
-def pictures(b, parts, home):
+def pictures(b, parts, home, into=False):
+    """`into`: only these parts' places, in the pictures which lie there"""
     srgb = lambda c: np.where(c <= 0.0031308, c * 12.92, 1.055 * np.clip(c, 0, 1) ** (1 / 2.4) - 0.055)
     hit = b['hit'][..., 0] > 0.5
     # (its share of a texel: four samples)
@@ -666,6 +667,17 @@ def pictures(b, parts, home):
     metal = surf[..., 1] > 0.5
     B = np.dstack([nor[..., 0], nor[..., 1], np.clip(surf[..., 0], 0.04, 1), np.where(metal, 0.54 + 0.46 * k, 0.46 * k)])
     for name, q in (('colour', A), ('surface', B)):
+        if into:
+            old = bpy.data.images.load(os.path.join(home, f'{name}.png'))
+            old.colorspace_settings.name = 'Non-Color'
+            old.alpha_mode = 'CHANNEL_PACKED'
+            was = np.empty(SIZE * SIZE * 4, dtype=np.float32)
+            old.pixels.foreach_get(was)
+            was = was.reshape(SIZE, SIZE, 4)
+            for c in (c for p in parts for c in p.charts):
+                s = np.s_[c.y - PAD:c.y + c.ph + PAD, c.x - PAD:c.x + c.pw + PAD]
+                was[s] = q[s]
+            q = was
         img = bpy.data.images.new(name + '-out', SIZE, SIZE, alpha=True)
         img.colorspace_settings.name = 'Non-Color'
         img.alpha_mode = 'CHANNEL_PACKED'
