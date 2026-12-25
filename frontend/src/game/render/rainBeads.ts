@@ -6,7 +6,9 @@ import { weatherTexture } from './weatherTextures';
 import { wetness } from './weather';
 
 // The period in metres on the panel, independent of whether the mesh has a UV.
-const PERIOD = 0.24;
+const PERIOD = 0.17;
+/** how much of what lies on a level panel stays on an upright one: there a drop runs as soon as it is large */
+const UPRIGHT = 0.5;
 /** slope 0 in the picture's first two channels */
 const HALF: N = vec3(128 / 255, 128 / 255, 0);
 
@@ -27,7 +29,7 @@ function buildFilm(kind: Rained) {
   // that undoes the quantisation on the node. Moving or rotating a vehicle must not move its drops.
   const wet: N = Fn(() => {
     const n = materialClearcoatNormal.toVar();
-    const modified: N = vec4(n, 0).toVar(), single: N = fine ? smoothstep(0.0045, 0.0015, panelPixel()).toVar() : float(1);
+    const modified: N = vec4(n, 0).toVar(), single: N = fine ? smoothstep(0.0032, 0.0011, panelPixel()).toVar() : float(1);
     If(wetness.greaterThan(0), () => {
       const p = positionLocal.mul(modelScale).div(PERIOD).toVar();
       const weight = abs(normalLocal).pow(6);
@@ -35,7 +37,8 @@ function buildFilm(kind: Rained) {
       const at = (uv: N, share: N): N => (texture(beads, uv).rgb as N).sub(HALF).mul(share).toVar();
       const x = at(p.zy, w.x), y = at(p.xz, w.y), z = at(p.xy, w.z);
       // (what fell since the last stroke stays)
-      const left: N = kind === 'pane' ? wiped().mul(-0.9).add(1).toVar() : float(1);
+      const left: N = (kind === 'pane' ? wiped().mul(-0.9).add(1) : float(1)).toVar();
+      if (fine) left.mulAssign(mix(float(UPRIGHT), 1, w.y));
       const slope = vec3(y.x.add(z.x), x.y.add(z.y), x.x.add(y.y));
       // (not `modelViewMatrix`: that is one variable of the whole shader, worked out where it is first asked for. Asked
       // for in here it stayed zero in dry weather, and with it the motion vector of all paint, glass and trim was

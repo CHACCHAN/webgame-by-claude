@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CubeRenderTarget, NodeMaterial, QuadMesh } from 'three/webgpu';
 import { renderTable } from './renderTable';
-import { Break, Fn, If, Loop, cameraWorldMatrix, cos, cubeTexture, dFdx, dFdy, dot, float, floor, fract, int, log2, max, min, renderGroup, select, sin, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { Break, Fn, If, Loop, cameraWorldMatrix, cos, cubeTexture, dFdx, dFdy, dot, float, floor, fract, int, log2, max, min, renderGroup, select, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { GameRenderer } from './RenderHost';
 import { REFLECTION_LAYER } from './viewLayers';
 import { perObject } from './ownRefresh';
@@ -137,7 +137,7 @@ let shot: THREE.RenderTarget | null = null;
 let like: THREE.RenderTarget | null = null;
 let quad: QuadMesh | null = null;
 /** the resolve's inputs */
-const look = { along: uniform(new THREE.Vector3()), s: uniform(new THREE.Vector3()), t: uniform(new THREE.Vector3()), right: uniform(new THREE.Vector3()), up: uniform(new THREE.Vector3()), cap: uniform(PROBE.cap), lift: uniform(0) };
+const look = { along: uniform(new THREE.Vector3()), s: uniform(new THREE.Vector3()), t: uniform(new THREE.Vector3()), right: uniform(new THREE.Vector3()), up: uniform(new THREE.Vector3()), cap: uniform(PROBE.cap), lift: uniform(0), high: uniform(HEIGHT) };
 let shotColour: N = null, shotDepth: N = null;
 const eye = new THREE.PerspectiveCamera(90, 1, 0.15, 16000);
 eye.layers.set(REFLECTION_LAYER);
@@ -260,11 +260,14 @@ function resolver() {
     for (const [x, y] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) {
       const p: N = at.add(vec2(x / SHOT, y / SHOT));
       const c: N = max((shotColour as N).sample(p).rgb, 0).toVar();
+      // one over the depth
+      const z: N = float(far).sub((shotDepth as N).sample(p).r.mul(far - near)).div(near * far).toVar();
       const shine: N = max(c.r, max(c.g, c.b)).sub(LIFT.from).div(LIFT.over).clamp(0, 1.6);
-      c.mulAssign(shine.pow(1.5).mul(LIFT.times).mul(look.lift).add(1));
+      // (nothing on the ground near by shines by itself: a yellow line under a strong lamp stood in a door as if of neon)
+      const above: N = max(smoothstep(0.1, 0.4, (look.high as N).add(d.y.sub(0.03).div(max(z, 1e-5)))), smoothstep(1 / 20, 1 / 35, z));
+      c.mulAssign(shine.pow(1.5).mul(LIFT.times).mul(look.lift).mul(above).add(1));
       const top: N = max(c.r, max(c.g, c.b));
-      const z: N = (shotDepth as N).sample(p).r;
-      sum.addAssign(vec4(c.mul(min(1, (look.cap as N).div(max(top, 1e-4)))), float(far).sub(z.mul(far - near)).div(near * far).div(slant)));
+      sum.addAssign(vec4(c.mul(min(1, (look.cap as N).div(max(top, 1e-4)))), z.div(slant)));
     }
     return sum.mul(0.25);
   })();
@@ -339,6 +342,7 @@ export function captureProbe(renderer: GameRenderer, scene: THREE.Scene, pass: P
       else look.t.value.negate();
       look.up.value.copy(up);
       look.right.value.crossVectors(along, up);
+      look.high.value = height;
       r.setMRT(null);
       for (const to of [cube, bright]) {
         look.lift.value = to === bright ? night * PROBE.lift : 0;

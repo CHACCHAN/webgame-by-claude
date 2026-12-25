@@ -197,13 +197,13 @@ function flakeRoughness(base: number, color: THREE.Color) {
 /**
  * A swatch is the colour a panel has in a photograph: by daylight, with the sky's white in its clear coat. What the coat shows is
  * drawn here by itself, so the layer under it is purer than that: its strongest channel stays, the others fall behind it (the
- * ratio to the power of 1.4), and a pure colour gives a third less in all. With the swatch itself as the layer a blue car by night was a
+ * ratio to the power of 1.4), and a pure colour gives a little less in all (a third less was too much: beside its road a blue car in a photograph by night is brighter). With the swatch itself as the layer a blue car by night was a
  * pale one, as if of plastic. A silver, a grey and a black have nothing to purify and stay. For finishes of flakes only: a solid's
  * pigment is what one sees.
  */
 const PURER = 1.4;
 export function deep(color: THREE.Color) {
-  const top = Math.max(color.r, color.g, color.b, 1e-4), pure = 1 - Math.min(color.r, color.g, color.b) / top, k = top * (1 - 0.35 * pure);
+  const top = Math.max(color.r, color.g, color.b, 1e-4), pure = 1 - Math.min(color.r, color.g, color.b) / top, k = top * (1 - 0.12 * pure);
   return color.setRGB((color.r / top) ** PURER * k, (color.g / top) ** PURER * k, (color.b / top) ** PURER * k);
 }
 const LAYERED: ReadonlySet<Finish> = new Set<Finish>(['metallic', 'pearl']);
@@ -326,7 +326,7 @@ export function createCarMaterials(spec: CarSpec, bodyColor = spec.colors.body):
     chrome: new THREE.MeshStandardMaterial({ color: '#d8dade', metalness: 1, roughness: 0.12 }),
     headlight: headLens(),
     // (three cars' lenses are wired lamp by lamp: `rearOptics.ts` makes their material of this one)
-    taillight: WIRED.has(spec.id) ? new THREE.MeshStandardMaterial({ color: '#4a0505', emissive: '#ff1a10', emissiveIntensity: 1.2, roughness: 0.07 }) : tailLens(),
+    taillight: WIRED.has(spec.id) ? new THREE.MeshStandardMaterial({ color: '#4a0505', emissive: '#ff1a10', emissiveIntensity: 1.2, roughness: 0.07 }) : tailLens(DIODES.has(spec.id)),
     tire: new THREE.MeshStandardMaterial({ color: '#151515', roughness: 0.92, metalness: 0 }),
     rim: new THREE.MeshStandardMaterial({ color: '#b9bcc2', metalness: 0.95, roughness: 0.22 }),
     brake: new THREE.MeshStandardMaterial({ color: '#c41d14', roughness: 0.4, metalness: 0.3 }),
@@ -339,6 +339,8 @@ export function createCarMaterials(spec: CarSpec, bodyColor = spec.colors.body):
 }
 
 const WIRED = new Set(['raijin', 'su7', 'cybertruck']);
+/** … and of the others these have diodes behind their lenses, not bulbs */
+const DIODES = new Set(['u9', 'ninjah2']);
 const WHEEL_NAMES = ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'];
 const LIVE_MATERIALS = new Set(['paint', 'accent', 'glass', 'headlight', 'taillight']);
 

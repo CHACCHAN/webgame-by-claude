@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { Fn, attribute, exp, float, fract, fwidth, length, materialColor, materialEmissive, max, min, mix, modelScale, positionLocal, smoothstep, uniform, uv, vec2, vec3 } from 'three/tsl';
 import { sameSurroundings } from './carSurface';
-import { burning, redGlow } from './lampGlass';
+import { diodes, redGlow } from './lampGlass';
 import { retroreflective } from './retroreflect';
 import { plainValue } from './ownRefresh';
 
@@ -136,8 +136,8 @@ const highStop = Fn(() => {
   const x = positionLocal.x.mul(modelScale.x).div(0.011), wide = fwidth(x);
   // (a square is a product: `pow` of a negative number is not a number)
   const off = fract(x).sub(0.5).div(0.2), diode = exp(off.mul(off).negate()).div(0.354);
-  const light = mix(diode.mul(0.75).add(0.25), 1, smoothstep(0.3, 0.8, wide)).mul(1.5);
-  return burning(light).mul(switches.y);
+  const light = mix(diode.mul(0.75).add(0.25), 1, smoothstep(0.3, 0.8, wide));
+  return diodes(light).mul(switches.y);
 })();
 const lensLight = Fn(() => {
   const clear = materialColor.rgb.mul(0.87).add(0.13);
@@ -177,7 +177,7 @@ const combined = Fn(() => {
 const arcs = Fn(() => {
   const lobe = smoothstep(0.241, 0.258, uv().x.sub(0.5).abs());
   const level = mix(float(TAIL_LEVEL.day), TAIL_LEVEL.night, switches.z).div(TAIL_LEVEL.brake);
-  return redGlow(materialEmissive.mul(mix(float(1), level, switches.y.mul(lobe.oneMinus()))));
+  return redGlow(materialEmissive.mul(mix(float(1), level, switches.y.mul(lobe.oneMinus()))), true);
 })();
 
 // The Cybertruck's lens (cybertruck.py `lamps`) has a smoked, darker band on either side
@@ -185,7 +185,7 @@ const arcs = Fn(() => {
 // two corner units (u > 0.5) and the central third light remain on.
 const truckBar = Fn(() => {
   const band = smoothstep(0.101, 0.105, uv().x.sub(0.25).abs()).mul(smoothstep(0.496, 0.5, uv().x).oneMinus());
-  return redGlow(materialEmissive.mul(mix(float(1), switches.y.oneMinus(), band)));
+  return redGlow(materialEmissive.mul(mix(float(1), switches.y.oneMinus(), band)), true);
 })();
 
 export function wireOptics(mesh: THREE.Mesh, id: string, state: THREE.Vector3) {

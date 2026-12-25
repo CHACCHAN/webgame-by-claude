@@ -328,6 +328,8 @@ class SurroundingsNode extends TempNode {
         image = vec3(0).toVar();
         const streaks: N = coat ? this.lampStreaks(level).toVar() : null, sharp: N = probeMirror(dir, level).toVar();
         const beads: N = drops(glass ? 'pane' : 'fine').toVar();
+        /** how much of it the coat sends back (Schlick) */
+        const flat: N = float(1).sub(max(dot(glass ? normalView : clearcoatNormalView, positionViewDirection), 0)).pow(5).mul(0.96).add(0.04).toVar();
         If(share.lessThan(1), () => {
           image.assign(workedOut(dir));
         });
@@ -337,6 +339,10 @@ class SurroundingsNode extends TempNode {
           If(beads.w.greaterThan(0), () => {
             image.assign(mix(image, probeLight(P, normalize(dir.add(beads.xyz)), float(30), float(6.5), true).mul(DROP), beads.w));
           });
+          // A body's edge mirrors whole what a panel seen square on mirrors by a twenty-fifth: of a sign that was ten times as bright as white,
+          // and a pixel the edge only touches was as white as the edge itself, a line of steps round the whole car.
+          const sent: N = max(image.r, max(image.g, image.b)).mul(flat).mul(RIM);
+          image.divAssign(sent.mul(sent).add(1).sqrt());
         });
         return coat ? image.add(streaks).add(this.hung(P, dir, level, glass)) : image;
       }
@@ -359,20 +365,20 @@ class SurroundingsNode extends TempNode {
 
   /**
    * the probe's surroundings in the layer under the coat, in bare metal, plastic or rubber: the lobe as it is, or, where it is wide, one
-   * blurred picture. `paint`: flakes take the pictures whose signs are as bright as signs are. Bare metal (a body's too: the stainless
+   * blurred picture, always the pictures as they are drawn. (`paint`: by those whose signs are as bright as signs are, a blue bumper across the
+   * street from a shop stood pale lavender; at night a photograph's paint is deep, and brighter only where such light falls on it: `FLAKE_GLOW`.) Bare metal (a body's too: the stainless
    * was a white slab) shows the street as one sees it, and what is rough gathers its light as the diffuse light does: by the brighter pictures
    * rims were white and tyres grey.
    */
   private probed(P: N, D: N, rough: N, V: N, M: N, paint: boolean): N {
-    const light: N = vec3(0).toVar(), far: N = this.reach(P, D).toVar(), lobe = (lit: boolean) => {
-      light.assign(probeLobe(P, V, M, rough, far, 8, float(0), null, float(0), lit));
-    };
+    const light: N = vec3(0).toVar(), far: N = this.reach(P, D).toVar(), lobe = () => light.assign(probeLobe(P, V, M, rough, far, 8));
     if (paint) {
-      If(flakeShare.greaterThan(0), () => lobe(true)).Else(() => lobe(false));
+      lobe();
+      light.mulAssign(max(light.r, max(light.g, light.b)).mul(2).clamp(0, 1).mul(FLAKE_GLOW).mul(flakeShare.greaterThan(0).select(1, 0)).add(1));
       return light;
     }
     If(rough.lessThan(0.62), () => {
-      lobe(false);
+      lobe();
     }).Else(() => {
       light.assign(probeLight(P, D, float(30), probeLevel(rough, false)));
     });
@@ -481,7 +487,11 @@ function surroundings(): SurroundingsNode | null {
  * how much of the surroundings' mean a drop sends back, against the coat's mirror image: its flanks stand at every angle, but most of what
  * they show is the dark ground and the car itself (at 2 the drops lay on a car like snow)
  */
-const DROP = 0.8;
+const DROP = 0.5;
+/** one over the most light a coat's image sends back (1: as bright as white) */
+const RIM = 0.4;
+/** how much more a metallic paint's flakes send back of what is bright in the pictures of the surroundings */
+const FLAKE_GLOW = 0.5;
 
 /** Gives a physical node material the car's mirror images instead of the game's environment map. */
 function mirroring<T extends MeshPhysicalNodeMaterial>(mat: T, pane = false): T {
