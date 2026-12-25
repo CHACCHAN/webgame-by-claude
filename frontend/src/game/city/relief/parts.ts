@@ -1,0 +1,95 @@
+// The parts that stick out of the town's houses (`tools/blender/city/relief.py`), by name in the order of the model file, and
+// how one that stands somewhere is written down: PUT whole numbers of 32 bits. Written by the city's workers (`relieve.ts`),
+// read by the graphics card as they are (`ReliefView.ts`). DOM-free.
+import { linear } from '../mesh';
+import type { Plane } from '../shops';
+
+/** the order of `ALL` in `relief.py`: a number a record keeps (the loader compares) */
+export const PARTS = [
+  'ac', 'ac2', 'bracket', 'duct', 'ductend', 'lagged', 'hood', 'vent', 'pipe', 'clamp', 'swan', 'shoe', 'meter', 'gas', 'pull', 'conduit', 'cables', 'grate', 'sillrail', 'ornate', 'rail', 'halfrail', 'glassrail', 'slatrail', 'screen', 'arm', 'pole',
+  'wash1', 'wash2', 'wash3', 'futon', 'hatch', 'stairs', 'landing', 'tank', 'tankr', 'tower', 'vrf', 'cubicle', 'aerial', 'dish', 'rod', 'cell', 'mushroom', 'boxes', 'post', 'canopy', 'eaves', 'lamp', 'camera', 'gutter', 'tiles', 'ridge', 'hook', 'heater',
+  'door1', 'door2', 'door3', 'bell', 'fence', 'gate', 'shed', 'case', 'shutters', 'sill', 'swing',
+] as const;
+export type Part = (typeof PARTS)[number];
+export const PART = Object.fromEntries(PARTS.map((p, i) => [p, i])) as Record<Part, number>;
+
+/** what stands on the roofs and up whole houses: seen over the street as far as the near tiles go */
+const FAR = new Set<number>((['tank', 'tankr', 'tower', 'vrf', 'cubicle', 'aerial', 'rod', 'cell', 'stairs', 'landing'] as const).map((p) => PART[p]));
+
+/** how high over the street a small part is still worth its place (m): nobody comes nearer to it than that */
+const HIGH: Partial<Record<Part, number>> = {};
+for (const [y, list] of [[24, 'clamp shoe bell post camera arm cables conduit pull boxes'], [36, 'sill vent ductend lagged bracket meter gas hatch lamp hook'], [60, 'pipe duct ac wash1 wash2 wash3 pole hood grate case shutters eaves dish futon sillrail canopy screen']] as const) for (const p of list.split(' ')) HIGH[p as Part] = y;
+
+/**
+ * What rain, rust and soot leave on a wall: cells of the stains' picture, laid on a wall as a thin sheet that darkens it.
+ * `drip`: runs under a sill or a slab; `rust`: under steel; `soot`: over and under a hood; `damp`: at a wall's foot;
+ * `edge`: the dark where something meets the wall, all round it.
+ */
+export const STAIN = { drip: 192, drip2: 193, rust: 194, rust2: 195, soot: 196, damp: 197, edge: 198, under: 199 } as const;
+/** a slot nobody uses */
+export const NONE = 255;
+
+/** numbers a record: x, y, z (m, as floats); part + turn; its size across and up; its size outwards + its lean; colour + dirt; its own beat */
+export const PUT = 8;
+/** steps a unit of size has */
+export const SCALE = 4096;
+
+const TURN = 65536 / (2 * Math.PI);
+export interface Put {
+  /** sizes against the model's own, across, up, out of the wall */
+  sx?: number;
+  sy?: number;
+  sz?: number;
+  /** its own colour, '#rrggbb' or linear */
+  tint?: string | readonly number[];
+  /** how dirty it is over what its picture shows, 0 … 1 */
+  dirt?: number;
+  /** turned about the vertical beside the way the wall faces; leant about its own way out (rad) */
+  turn?: number;
+  lean?: number;
+}
+
+/** the records of a tile, growing */
+export class Relief {
+  private a = new Uint32Array(1 << 14);
+  private f = new Float32Array(this.a.buffer);
+  n = 0;
+  /** `x0`, `z0`: the tile's corner in the world (the records are the world's) */
+  constructor(private readonly x0 = 0, private readonly z0 = 0) {}
+  /** a part at a place (m, from the tile's corner), its front turned to `heading` (rad, 0 = +z) */
+  put(part: number, x: number, y: number, z: number, heading: number, { sx = 1, sy = 1, sz = 1, tint = '#ffffff', dirt = 0, lean = 0 }: Put = {}) {
+    if (!(sx > 0.004 && sy > 0.004 && sz > 0.004)) return;
+    if ((this.n + 1) * PUT > this.a.length) {
+      const b = new Uint32Array(this.a.length * 2);
+      b.set(this.a), (this.a = b), (this.f = new Float32Array(b.buffer));
+    }
+    const o = this.n++ * PUT, { a, f } = this, size = (v: number) => Math.min(65535, Math.round(v * SCALE)), c = typeof tint === 'string' ? linear(tint) : tint;
+    (f[o] = x + this.x0), (f[o + 1] = y), (f[o + 2] = z + this.z0);
+    a[o + 3] = part | ((Math.round(heading * TURN) & 65535) << 16);
+    a[o + 4] = size(sx) | (size(sy) << 16);
+    a[o + 5] = size(sz) | ((Math.round(lean * TURN) & 65535) << 16);
+    const root = (v: number) => Math.round(255 * Math.sqrt(Math.min(1, Math.max(0, v))));
+    a[o + 6] = root(c[0]) | (root(c[1]) << 8) | (root(c[2]) << 16) | (Math.round(255 * Math.min(1, dirt)) << 24);
+    a[o + 7] = (Math.imul(this.n, 0x9e3779b1) ^ Math.round(x * 100) ^ (Math.round(z * 100) << 8)) >>> 0;
+  }
+  /** a part on a wall as one stands before it: `u` from its left end, `y` over the building's zero, `o` out of the wall */
+  on(f: Plane, part: Part, u: number, y: number, o = 0, p: Put = {}) {
+    if (y > (HIGH[part] ?? 160)) return;
+    this.put(PART[part], f.x(u, o), f.zero + y, f.z(u, o), Math.atan2(f.nx, f.nz) + (p.turn ?? 0), p);
+  }
+  /** a stain on a wall: `u`, `y` its middle, `w` × `h` m */
+  stain(f: Plane, kind: number, u: number, y: number, w: number, h: number, strength: number, o = 0) {
+    if (y > 60) return;
+    this.put(kind, f.x(u, o), f.zero + y, f.z(u, o), Math.atan2(f.nx, f.nz), { sx: w, sy: h, dirt: strength });
+  }
+  /** all of them, those seen from far off first; `afar`: how many those are */
+  finish(): { relief: Uint32Array; afar: number } {
+    const out = new Uint32Array(this.n * PUT);
+    let afar = 0, k = 0;
+    for (const far of [true, false]) {
+      for (let o = 0; o < this.n * PUT; o += PUT) if (FAR.has(this.a[o + 3] & 255) === far) out.set(this.a.subarray(o, o + PUT), PUT * k++);
+      if (far) afar = k;
+    }
+    return { relief: out, afar };
+  }
+}

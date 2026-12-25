@@ -44,6 +44,8 @@ export interface Side {
   /** the ground floor is a shop's */
   shop: boolean;
   top: number;
+  /** a place in the sheet of the signs that stand out from it over the street: x, z (m) */
+  mast?: readonly [number, number];
 }
 interface Window {
   col: number;
@@ -55,7 +57,8 @@ interface Window {
 }
 
 const ALU = paint('#8f9496', STUFF.metal), BRONZE = paint('#3b3531', STUFF.metal), BLACK = paint('#1c1e20', STUFF.paint), IVORY = paint('#d8d5c8', STUFF.paint), WHITE = paint('#e4e3dd', STUFF.paint), GREY = paint('#8c9091', STUFF.paint), DARK = paint('#2a2c2e', STUFF.paint);
-const BROWN = paint('#5b4c40', STUFF.paint), CONCRETE = paint('#a9a59b', STUFF.concrete), STEEL = paint('#7f8688', STUFF.metal), GLASS = paint('#1b2226', STUFF.glass), LEAF = ['#33491f', '#42592b', '#2c4322', '#566a34'].map((c) => paint(c, STUFF.leaf));
+const BROWN = paint('#5b4c40', STUFF.paint), CONCRETE = paint('#a9a59b', STUFF.concrete), STEEL = paint('#7f8688', STUFF.metal), GLASS = paint('#1b2226', STUFF.glass);
+export const LEAF = ['#33491f', '#42592b', '#2c4322', '#566a34'].map((c) => paint(c, STUFF.leaf));
 /** a porch lamp's globe; a tube under a gallery's roof */
 const WARM: Paint = [1, 0.74, 0.44, STUFF.lamp], COOL: Paint = [0.93, 0.98, 1, STUFF.lamp];
 const DOORS = ['#4a3222', '#5f432c', '#26282a', '#3a2a22', '#777c7e', '#6b4a30', '#343f38'];
@@ -63,11 +66,11 @@ const DOORS = ['#4a3222', '#5f432c', '#26282a', '#3a2a22', '#777c7e', '#6b4a30',
 /** is it somebody's home, with a door of its own to the street? */
 export const homely = (b: Building, l: Look) => (b.use === USE.house || b.use === USE.flats) && !b.roofs.length && b.build !== 3 && l.storeys <= 4 && (l.front === FRONT.siding || l.front === FRONT.mortar || l.front === FRONT.small);
 
-const floorOf = (l: Look, row: number) => (row ? l.ground + (row - 1) * l.storey : 0);
+export const floorOf = (l: Look, row: number) => (row ? l.ground + (row - 1) * l.storey : 0);
 /** the storeys a wall of height `H` has room for (a surveyed roof may end some walls far under the building's own height) */
-const storeysUnder = (l: Look, H: number) => Math.max(1, Math.min(l.storeys, 1 + Math.floor((H + 0.5 - l.ground) / l.storey)));
+export const storeysUnder = (l: Look, H: number) => Math.max(1, Math.min(l.storeys, 1 + Math.floor((H + 0.5 - l.ground) / l.storey)));
 /** the windows the shader draws into a wall of height `H`, from storey `from` up */
-function windows(l: Look, f: Plane, face: Face, from: number, H: number): Window[] {
+export function windows(l: Look, f: Plane, face: Face, from: number, H: number): Window[] {
   const [m, , , last] = FRONTS[face.front], bw = f.L / face.bays, kind = openingsOf(face.front), out: Window[] = [];
   if (kind < 0 && bw - m[0] - m[1] < 0.5) return out;
   for (let row = from; row < face.storeys; row++) for (let col = 0; col < face.bays; col++) {
@@ -131,7 +134,7 @@ function condenser(s: Solids, f: Plane, u: number, y: number, o: number) {
 }
 
 /** leaves: a ball that is not round */
-function bush(s: Solids, x: number, y: number, z: number, r: number, h: number, c: Paint) {
+export function bush(s: Solids, x: number, y: number, z: number, r: number, h: number, c: Paint) {
   // (twice: the body, and over it its outermost leaves, cut out one by one)
   const rings = 5, n = 9, key = s.count;
   for (const more of [0, 0.03]) {
@@ -152,7 +155,7 @@ function bush(s: Solids, x: number, y: number, z: number, r: number, h: number, 
 }
 const POTS = ['#8a4a2f', '#d6d2c6', '#3a3c3e', '#6f5a48', '#5d6b70'].map((c) => paint(c, STUFF.plaster));
 /** a pot before a wall: one of the loose things where the tile has them, made here where it has not */
-function potted(out: HomeOut, f: Plane, u: number, o: number, floor: (u: number, o: number) => number, d: Dice) {
+export function potted(out: HomeOut, f: Plane, u: number, o: number, floor: (u: number, o: number) => number, d: Dice) {
   if (!out.spots) return pot(out.low, f.x(u, o), f.zero + floor(u, o), f.z(u, o), d);
   out.spots.pots.push({ f, u, o });
   // (what else the house throws stays the same: `pot` takes six)
@@ -235,10 +238,11 @@ export function dress(out: HomeOut, b: Building, l: Look, sides: Side[], plan: P
     const list = windows(l, f, face, (face.has & HAS.home) !== 0 ? 0 : 1, H), hung = l.front === FRONT.small || l.front === FRONT.mixed;
     if (i === balcony) balconyOf(out, l, f, face, d);
     for (const q of list) {
+      let boxed = false;
       if (plan) {
         const wide = q.u1 - q.u0, under = i === balcony && q.row === 1;
         if (cases) f.box(low, q.u0 - 0.06, q.u1 + 0.06, q.y1 + 0.01, q.y1 + 0.22, 0, 0.15, frame);
-        else if (old && q.u1 + 0.45 < (q.col + 1) * (f.L / face.bays) + 0.05 && d.chance(0.7)) f.box(low, q.u1 + 0.02, q.u1 + 0.42, q.y0 - 0.04, q.y1 + 0.04, 0, 0.11, paint('#6d5947', STUFF.wood));
+        else if (old && q.u1 + 0.45 < (q.col + 1) * (f.L / face.bays) + 0.05 && d.chance(0.7)) boxed = true, f.box(low, q.u1 + 0.02, q.u1 + 0.42, q.y0 - 0.04, q.y1 + 0.04, 0, 0.11, paint('#6d5947', STUFF.wood));
         if (hoods && !under) f.box(low, q.u0 - 0.14, q.u1 + 0.14, q.y1 + 0.24, q.y1 + 0.28, 0, 0.36, frame, 63);
         f.box(low, q.u0 - 0.05, q.u1 + 0.05, q.y0 - 0.045, q.y0, 0, 0.06, frame, 27);
         if (gratings && q.row === 0 && wide < 2.4 && d.chance(0.6)) {
@@ -257,11 +261,13 @@ export function dress(out: HomeOut, b: Building, l: Look, sides: Side[], plan: P
         condenser(low, f, u, y, 0.08), f.box(low, u - 0.4, u + 0.4, y - 0.03, y, 0, 0.36, GREY, 63), f.box(low, u + 0.41, u + 0.47, y + 0.2, q.y0 + 0.35, 0, 0.06, IVORY);
         continue;
       }
-      const u = q.u1 + 0.17, y = floor(u, 0.3);
-      if (!free(u - 0.75, u + 0.1) || q.y1 - y < 2) continue;
-      busy.push([u - 0.85, u + 0.12]);
+      const stand = groundUnit(list, q, f, boxed ? 0.52 : 0.17);
+      if (!stand) continue;
+      const { pipe: u, at } = stand, y = floor(at, 0.3);
+      if (!free(Math.min(u, at) - 0.33, Math.max(u, at) + 0.33) || q.y1 - y < 2) continue;
+      busy.push([Math.min(u - 0.12, at - 0.43), Math.max(u + 0.12, at + 0.43)]);
       f.box(low, u - 0.036, u + 0.036, y + 0.35, q.y1 - 0.12, 0, 0.065, IVORY), f.box(low, u - 0.06, u + 0.06, q.y1 - 0.14, q.y1 - 0.02, 0, 0.09, IVORY);
-      condenser(low, f, u - 0.42, y, 0.1);
+      condenser(low, f, at, y, 0.1);
     }
     if (plan) {
       // the meters by the corner (their pipe goes up the wall, not over a window), a hood over a fan's mouth
@@ -409,9 +415,34 @@ function galleryOf(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: 
   out.stops.push(f.x(Math.max(a, e), o1), f.z(Math.max(a, e), o1), f.x(Math.min(a, e), o1), f.z(Math.min(a, e), o1), f.zero + g - 0.2, f.zero + g + 2.2);
 }
 
+/**
+ * A room's unit that stands on the ground beside or under its window `q`: where its pipes go up the wall (m along it) and
+ * where it stands itself; past the windows of the storeys under it, never across one, and not before a pane that reaches
+ * down to it. `out`: how far beside the window's right side the pipes may begin (the case of night shutters). Null: nowhere.
+ */
+export function groundUnit(list: readonly Window[], q: Window, f: Plane, out = 0.17): { pipe: number; at: number } | null {
+  for (const [pipe, ways] of [[q.u1 + out, [-1, 1]], [q.u0 - 0.17, [1, -1]]] as const) {
+    if (pipe < 0.12 || pipe > f.L - 0.12 || list.some((p) => p.row <= q.row && p !== q && p.u0 < pipe + 0.09 && p.u1 > pipe - 0.09)) continue;
+    for (const s of ways) {
+      const at = pipe + s * 0.42;
+      if (at > 0.47 && at < f.L - 0.47 && !list.some((p) => p.row === 0 && p.y0 < 0.72 && p.u0 < at + 0.42 && p.u1 > at - 0.42)) return { pipe, at };
+    }
+  }
+  return null;
+}
+
+/** where along a side a shop's big units may stand on the ground (m): kept free of loose things at every quality, though only `relieve` stands them there */
+export function groundUnits(b: Building, l: Look, f: Plane, w: Wall, shop: boolean): number[] {
+  const e = new Dice(l.seed * 331 + Math.round(f.L * 100) + 5);
+  if (shop || b.use === USE.flats || b.use === USE.house || w.gap < 3 || l.life <= 0.35 || !e.chance(0.5)) return [];
+  const u = f.L * e.range(0.15, 0.6);
+  return Array.from({ length: 1 + e.int(3) }, (_, k) => u + k * 1.12);
+}
+
 /** the sides of a taller block: pipes, the kitchens' ducts, the fire stairs */
 function flank(out: HomeOut, b: Building, l: Look, f: Plane, w: Wall, face: Face, d: Dice, shop: boolean, H: number, stairs: boolean, floor: (u: number, o: number) => number) {
   const { low, solids } = out, bw = f.L / face.bays, [m] = FRONTS[face.front];
+  for (const u of groundUnits(b, l, f, w, shop)) out.spots?.keep(f, u - 0.6, u + 0.6, 0.7);
   if (shop || w.street > 1) return;
   const wall = paint(l.colour, STUFF.plaster, 0.85);
   // (between two windows, never across one)

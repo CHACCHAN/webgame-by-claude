@@ -10,6 +10,7 @@ import {
   select, sign, sin, smoothstep, step, texture, uint, vec2, vec3, vec4,
 } from 'three/tsl';
 import { GROUND_BACK } from '../render/beamPattern';
+import { renderTable } from '../render/renderTable';
 import { HEIGHT_FLOOR, layerTexture } from '../render/surfaceTextures';
 import type { SurfaceArray } from '../render/surfaceArray';
 import { byNight } from '../render/vegetation';

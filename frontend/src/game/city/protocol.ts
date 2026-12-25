@@ -24,6 +24,8 @@ export interface Hello {
   finer: boolean;
   /** the ground wants to know what it is near to (`nearness.ts`) */
   floors: boolean;
+  /** what sticks out of the houses comes as parts (`relief/`), not as plain boxes in their walls */
+  relieved: boolean;
 }
 export type Ask = { id: number } & ({ job: 'near'; sheet: string; k: number } | { job: 'shade'; sheet: string; k: number } | { job: 'far'; sheet: string } | { job: 'land'; sheet: string });
 export interface Land {
