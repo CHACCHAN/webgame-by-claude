@@ -468,7 +468,7 @@ export class Roadside {
     add(this.block, old ? weatheredConcrete('block') : concreteMaterial('block'), 'roadside-block');
     add(this.shotcrete, old ? weatheredConcrete('shotcrete') : concreteMaterial('shotcrete'), 'roadside-shotcrete');
     add(this.ground, this.opts.ground, 'roadside-verge');
-    add(this.net, netMaterial(), 'roadside-net');
+    add(this.net, netMaterial(old), 'roadside-net');
     add(this.reflector, lensMaterial(), 'roadside-reflector');
     add(this.tape, tapeMaterial(), 'roadside-tape');
     const metal = metalMaterial();
