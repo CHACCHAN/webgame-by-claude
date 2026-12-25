@@ -37,7 +37,10 @@ def material(name, kind, png=None):
     if kind == 'c':
         attr, sep, mul = N('ShaderNodeAttribute'), N('ShaderNodeSeparateColor'), N('ShaderNodeVectorMath')
         attr.attribute_name, mul.operation = 'Color', 'SCALE'
-        Lk(attr.outputs['Color'], sep.inputs['Color']), Lk(tex.outputs['Color'], mul.inputs[0]), Lk(sep.outputs['Red'], mul.inputs['Scale'])
+        # (the dark by the trunk is that of a crown seen from beside it: from above one looks at its tip, the lightest of it)
+        lift = N('ShaderNodeMapRange')
+        lift.inputs['To Min'].default_value = 0.78
+        Lk(attr.outputs['Color'], sep.inputs['Color']), Lk(tex.outputs['Color'], mul.inputs[0]), Lk(sep.outputs['Red'], lift.inputs['Value']), Lk(lift.outputs['Result'], mul.inputs['Scale'])
         # (no two crowns of one green)
         info, hue, var = N('ShaderNodeObjectInfo'), N('ShaderNodeHueSaturation'), N('ShaderNodeMapRange')
         var.inputs['To Min'].default_value, var.inputs['To Max'].default_value = 0.62, 1.42
@@ -130,6 +133,8 @@ def main():
     # what shows between the crowns is the wood's floor in deep shade
     a = got['c'][..., 3:]
     floor = {'c': (0.16, 0.17, 0.08), 'n': (0.5, 0.5, 1.0), 'h': (0.02,) * 3, 'a': (0.12,) * 3}
+    high = got['h'][..., :1] / max(float(np.percentile(got['h'][..., 0], 97)), 1e-3)
+    got['c'][..., :3] *= np.clip(0.55 + 0.55 * high, 0.55, 1.2)
     for p in 'cnha':
         rgb = got[p][..., :3] * a + np.array(floor[p]) * (1 - a)
         K.save_png(os.path.join(out, f'{kind}_{p}.png'), np.dstack([rgb, np.ones(a.shape[:2])]))

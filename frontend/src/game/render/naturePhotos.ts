@@ -1,4 +1,4 @@
-import { cameraWorldMatrix, cos, dFdx, dFdy, exp2, float, floor, fract, mix, normalize, positionView, sign, sin, step, texture, vec2, vec3, vec4 } from 'three/tsl';
+import { cameraWorldMatrix, cos, cross, dFdx, dFdy, exp2, float, floor, fract, mix, normalize, positionView, sign, sin, step, texture, vec2, vec3, vec4 } from 'three/tsl';
 import type { CourseInfo } from '../track/courses';
 import { gpuRoom } from './gpuRoom';
 import { grain } from './grain';
@@ -159,13 +159,17 @@ export const dice = (k: number): Float => fract(grain().mul(7.137 + k * 4.719).a
  */
 export function photoOnLand(P: Vec3, N: Vec3, layer: Float, metres: Float, options: { turn?: number; cells?: number; steep?: number; bend?: Float; k?: number }): Photo & { normal: Vec3 } {
   const { steep = 1, bend = float(1), k = 0 } = options;
-  const w = vec3(N.x.abs().mul(steep), N.y.abs(), N.z.abs().mul(steep)).pow(6).toVar();
+  // (by the triangle's own lie: where a cliff meets the gentle land above it, the corners' normals say "gentle" half way down
+  // the face, and the picture laid from above ran down the ribs in streaks)
+  const along = worldStep(dFdx(positionView) as unknown as Vec3).toVar(), down = worldStep(dFdy(positionView) as unknown as Vec3).toVar();
+  const own = cross(along, down).toVar(), face = mix(N.abs(), own.abs().div(own.length().max(1e-12)), 0.75);
+  const w = vec3(face.x.mul(steep), face.y, face.z.mul(steep)).pow(6).toVar();
   const d = dice(k).mul(w.x.add(w.y).add(w.z)).toVar();
   const top = step(d, w.y).toVar(), sideX = float(1).sub(top).mul(step(d, w.y.add(w.x))).toVar(), sideZ = float(1).sub(top).sub(sideX).toVar();
   const sx = sign(N.x), sz = sign(N.z);
   // (a side view's u runs along the wall, mirrored with the side it faces, its v upwards)
   const flat = (v: Vec3) => v.xz.mul(top).add(vec2(v.z.mul(sx).negate(), v.y).mul(sideX)).add(vec2(v.x.mul(sz), v.y).mul(sideZ)) as Vec2;
-  const p = photo(flat(P).toVar() as Vec2, layer, metres, { ...options, along: flat(worldStep(dFdx(positionView) as unknown as Vec3).toVar()), down: flat(worldStep(dFdy(positionView) as unknown as Vec3).toVar()) });
+  const p = photo(flat(P).toVar() as Vec2, layer, metres, { ...options, along: flat(along), down: flat(down) });
   const n = p.slope.mul(bend).toVar();
   const out = vec3(n.x.mul(top.add(sideZ.mul(sz))), n.y.mul(sideX.add(sideZ)), n.y.mul(top).sub(n.x.mul(sx).mul(sideX)));
   return { ...p, normal: normalize(N.add(out)) as unknown as Vec3 };

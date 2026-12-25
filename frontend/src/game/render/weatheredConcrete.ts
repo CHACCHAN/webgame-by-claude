@@ -61,7 +61,8 @@ export function weatheredConcrete(kind: WeatheredKind): MeshStandardNodeMaterial
   // The slow noises: patches of some metres (damp corners, days of work), tongues (what runs down from the top), runs
   const slow = texture(macro, at.div(vec2(37, 19))) as unknown as Vec4;
   const tongue = texture(macro, at.div(vec2(3.3, 47)).add(vec2(0.37, 0.11))) as unknown as Vec4;
-  const run = texture(macro, at.div(vec2(0.86, 11)).add(vec2(slow.a.mul(0.06), 0.5))) as unknown as Vec4;
+  // (shifted by the tongues, or the runs come back every 86 cm: the moss had the same teeth in every field of a frame)
+  const run = texture(macro, at.div(vec2(0.86, 11)).add(vec2(slow.a.mul(0.06).add(tongue.a.mul(0.7)), 0.5))) as unknown as Vec4;
 
   // ---- the concrete itself
   let col: Vec3, normal: Vec3, height: Float, rough: Float, bump: number, own: Vec4 | null = null;
@@ -161,7 +162,9 @@ export function weatheredConcrete(kind: WeatheredKind): MeshStandardNodeMaterial
     crust = until(reach.mul(0.3) as Float, reach as Float, below).mul(run.g.mul(0.5).add(0.55)) as Float;
     // … thin runs further down, thinning out
     crust = max(crust, line(0.52, 0.74, run.r).mul(line(0.35, 0.65, tongue.b)).mul(0.6).mul(until(1, 5, below))) as Float;
-    const foot = until(0.35, 1.15, at.y.add(run.a.sub(0.5).mul(0.8)) as Float);
+    // (how high the damp climbs is another matter every few metres, and in every field of a frame)
+    const climb = slow.a.sub(0.5).mul(1.7).add(tongue.g.sub(0.5).mul(1.3)).add(kind === 'shotcrete' ? own!.x.sub(0.5).mul(0.8) : 0);
+    const foot = until(0.35, 1.15, at.y.add(run.a.sub(0.5).mul(0.55)).add(climb) as Float);
     soil = foot.mul(0.75) as Float;
     const hollow = until(0.16, 0.42, height);
     const wetSide = line(0.44, 0.62, slow.g.mul(0.7).add(run.a.mul(0.3)).add(foot.mul(0.16)));
@@ -173,7 +176,8 @@ export function weatheredConcrete(kind: WeatheredKind): MeshStandardNodeMaterial
       const under = min(fract(g.x.add(g.y)).oneMinus(), fract(g.x.sub(g.y))).mul(TILE / BLOCKS);
       lime = until(0.02, 0.34, under as Float).mul(line(0.6, 0.78, run.b)).mul(line(0.5, 0.68, tongue.g)) as Float;
     } else {
-      moss = clamp(foot.mul(wetSide).add(hollow.mul(wetSide).mul(0.6)), 0, 1) as Float;
+      const taken = line(0.3, 0.62, own!.y.mul(0.5).add(slow.b.mul(0.55)));
+      moss = clamp(foot.mul(wetSide).add(hollow.mul(wetSide).mul(0.6)).mul(taken.mul(0.85).add(0.15)), 0, 1) as Float;
       // under each beam and the coping it stays dark, on each beam soil gathers and the first moss
       const storey = at.y.sub(BEAM).div(STOREY), rise = fract(storey).mul(STOREY);
       const which = floor(storey), last = beams(tall(at, below)).sub(1);

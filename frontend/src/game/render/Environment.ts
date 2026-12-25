@@ -329,7 +329,7 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail:
   const lf = terrain.landform;
   const relief = detail && shading ? surveyLandscape(shading) : null;
   const wdef = lf.water ?? { x: 0, z: 0, w: 1, d: 1 };
-  const surface = lf.waterLevel !== null ? waterSurface(detail, wdef.w > 20000, lf.cities.some((c) => c.built), lakefront) : null;
+  const surface = lf.waterLevel !== null ? waterSurface(detail, wdef.w > 20000, lf.cities.some((c) => c.built), lakefront, lights.farShade) : null;
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(wdef.w, wdef.d).rotateX(-Math.PI / 2), surface?.material ?? new THREE.MeshBasicMaterial());
   sea.position.set(wdef.x, (lf.waterLevel ?? -1000) + 0.2, wdef.z);
   sea.visible = lf.waterLevel !== null;

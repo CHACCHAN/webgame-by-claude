@@ -152,17 +152,29 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
   // sections laid in different years, each lane by itself on the mountain road, a tar joint straight across where they
   // meet: one in every 47 m, somewhere in its first half. (Until 12-24 a noise over the lane moved the joint by up to
   // nine metres: the newer asphalt ended in long tongues.)
-  const lane = (touge && !paving ? step(0, lat).mul(1.9) : float(0)) as Float;
+  // (a motorway's are milled off and laid again lane by lane, for a hundred metres and more, and the joint between the old and
+  // the new runs beside the lane's line. Until 12-26 it had the mountain road's patches: dark rectangles across two lanes)
+  const motorway = !low && !touge && !paving && !!look.lanes?.length;
+  const years = motorway ? 173 : 47;
+  let lane = (touge && !paving ? step(0, lat).mul(1.9) : float(0)) as Float;
+  if (motorway) {
+    const c = [...look.lanes!].sort((a, b) => a - b);
+    for (let i = 0; i <= c.length; i++) {
+      const wide = c.length > 1 ? c[1] - c[0] : 3.75;
+      const edge = i === 0 ? c[0] - wide / 2 : c[i - 1] + wide / 2;
+      lane = lane.add(step(edge + 0.13, lat).mul(1.9)) as Float;
+    }
+  }
   let sec: Float, newer: Float, secEdge: Float;
   if (low) {
     sec = s.div(47).add(mB.r.mul(0.4)) as Float;
     newer = step(0.6, hash2(vec2(floor(sec), 3.7))) as Float;
     secEdge = min(fract(sec), float(1).sub(fract(sec))).mul(47) as Float;
   } else {
-    const meets = (k: Float) => hash2(vec2(k, lane.add(8.6))).mul(0.5).add(k).mul(47) as Float;
-    const year = floor(s.div(47)) as Float, since = s.sub(meets(year)) as Float;
+    const meets = (k: Float) => hash2(vec2(k, lane.add(8.6))).mul(0.5).add(k).mul(years) as Float;
+    const year = floor(s.div(years)) as Float, since = s.sub(meets(year)) as Float;
     sec = year.sub(step(since, 0)) as Float;
-    newer = step(0.6, hash2(vec2(sec, lane.add(3.7)))) as Float;
+    newer = step(motorway ? 0.7 : 0.6, hash2(vec2(sec, lane.add(3.7)))) as Float;
     secEdge = min(abs(since), meets(year.add(1)).sub(s)).add(marks.b.sub(0.5).mul(0.012)) as Float;
   }
   const alongPixel = fwidth(s);
@@ -175,7 +187,7 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
   };
   let tar = seal(secEdge, alongPixel) as Float;
   let fresh = newer.mul(0.8) as Float;
-  if (!paving) {
+  if (!paving && !motorway) {
     // repair patches: a rectangle cut out of one lane and filled, its edge sealed
     const cell = vec2(floor(s.div(9.1)), step(0, lat)) as Vec2;
     const ph = hash2(cell) as Float, ph2 = hash2(cell.add(vec2(5.3, 1.7))) as Float;

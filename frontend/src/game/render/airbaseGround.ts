@@ -195,15 +195,19 @@ export function desertMaterial(marks: LakeMarks, far: boolean, film = !far, fine
       .add(drift.sub(0.5).mul(0.125).mul(resolved)).mul(wet.oneMinus());
     playa = tile ? lakeClay(tile, { n1, n2 }, wet) : V3(playa.mul(dust.sub(n2).mul(0.18).add(grain.mul(0.22)).add(relief).add(deposits).add(1)));
     if (marks.tracks) playa = V3(playa.mul(trackCover(at, marks.tracks).mul(0.17).oneMinus()));
+    const frayed = silt.sub(0.5).mul(0.5).add(drift.sub(0.5).mul(0.3)).mul(resolved);
+    const worn = smoothstep(0.3, 0.7, drift.mul(0.5).add(silt.mul(0.3)).add(n2.mul(0.2)));
     for (const r of marks.runways) {
       const u = F(P.x.sub(r.x).mul(r.dx).add(P.z.sub(r.z).mul(r.dz)));
       const v = F(P.x.sub(r.x).mul(r.dz).sub(P.z.sub(r.z).mul(r.dx)));
       const on = between(u, r.from, r.to);
-      // 8 ft dark oil edge stripes + crisp dashed lakebed centreline + distance tick chevrons every 300 m!
-      oil = F(max(oil, line(F(abs(abs(v).sub(r.half))), 1.25).mul(on)));
+      // 8 ft of oil along the edges, a dashed centre line, a tick every 300 m. It was sprayed on bare silt, by a lorry, years
+      // ago: the rim is ragged, and along the middle, where everybody lands, the wheels have taken most of it. (With a
+      // sharp rim and as black as fresh tar a dash before the nose was a second shadow of the car.)
+      oil = F(max(oil, line(F(abs(abs(v).sub(r.half)).add(frayed)), 1.25).mul(on)));
       const clDash = F(step(fract(u.div(80)), 0.45));
-      oil = F(max(oil, line(F(abs(v)), 0.65).mul(clDash).mul(on)));
-      const tick300 = F(line(F(abs(fract(u.div(300).add(0.5)).sub(0.5)).mul(300)), 1.0).mul(between(F(abs(v)), r.half - 7, r.half)));
+      oil = F(max(oil, line(F(abs(v).add(frayed)), 0.62).mul(clDash).mul(on).mul(worn.mul(0.5).oneMinus()).mul(0.72)));
+      const tick300 = F(line(F(abs(fract(u.div(300).add(0.5)).sub(0.5)).mul(300).add(frayed)), 1.0).mul(between(F(abs(v)), r.half - 7, r.half)));
       oil = F(max(oil, tick300.mul(on)));
       // a bar across each end
       for (const end of [r.from, r.to]) oil = F(max(oil, line(F(abs(u.sub(end))), 1.6).mul(step(abs(v), r.half))));
@@ -230,8 +234,9 @@ export function desertMaterial(marks: LakeMarks, far: boolean, film = !far, fine
     const SQ = 5;
     const check = F(abs(floor(fu.div(SQ)).add(floor(fv.div(SQ))).mod(2)));
     oil = F(max(oil, check.mul(between(fu, 0, 2 * SQ)).mul(between(F(abs(fv)), -1, fin.half))));
-    oil = F(oil.mul(dust.mul(-0.24).add(0.99)));
-    playa = V3(mix(playa, vec3(0.028, 0.025, 0.021), oil));
+    oil = F(oil.mul(dust.mul(-0.24).add(0.99)).mul(worn.mul(-0.3).add(1)));
+    // (soaked in and bleached: the clay's own plates and cracks still show in it)
+    playa = V3(mix(playa, playa.mul(vec3(0.15, 0.142, 0.135)).add(vec3(0.006, 0.005, 0.004)), oil));
   }
 
   let col = V3(mix(desert, playa, lake));

@@ -389,10 +389,15 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
       // it the soil has slid down again and grass has taken hold (`drape`). Nothing that is laid out in plan may show
       // there (it runs down the face as a smear), and what falls off lies at its foot.
       const sheer = smoothstep(0.24, 0.4, slope).mul(smoothstep(3, 8, beyond)).mul(HILLSIDE).toVar();
-      const strike = P.x.mul(0.76).add(P.z.mul(0.65)), lie = P.y.add(strike.mul(0.17)).add(m1.g.sub(0.5).mul(5)).add(m1.b.sub(0.5).mul(2.5));
-      const thick = texture(macro, vec2(strike.div(61), lie.div(19))) as unknown as Vec4;
-      const thin = texture(macro, vec2(strike.div(13).add(0.3), lie.div(5.3))) as unknown as Vec4;
-      const slid = texture(macro, vec2(strike.div(47).add(P.y.div(90)), P.y.div(38).add(0.4))) as unknown as Vec4;
+      // (across the face along x or z, whichever it runs with: on a face at right angles to one strike for all, the beds were
+      // smears without an end. A little blurred: the bump comes from steps between pixels, and sharp noise gives it blocks)
+      const lie = P.y.add(P.x.mul(0.13)).add(P.z.mul(0.11)).add(m1.g.sub(0.5).mul(5)).add(m1.b.sub(0.5).mul(2.5)).toVar();
+      const bed = (u: number, v: number, by: number) => {
+        const at = (across: Float) => (texture(macro, vec2(across.div(u).add(by), lie.div(v))) as unknown as { bias(k: number): unknown }).bias(1.1) as Vec4;
+        return mix(at(P.z), at(P.x), side).toVar() as unknown as Vec4;
+      };
+      const thick = bed(43, 19, 0), thin = bed(8.7, 5.3, 0.3);
+      const slid = texture(macro, vec2(P.x.add(P.z).div(41).add(P.y.div(90)), P.y.div(38).add(0.4))) as unknown as Vec4;
       const drape = smoothstep(0.4, 0.58, slid.r.mul(0.55).add(thin.a.mul(0.25)).add(rill.r.mul(0.2))).toVar();
       const bare = sheer.mul(drape.oneMinus());
       const hard = smoothstep(0.4, 0.62, thick.r.mul(0.5).add(thin.g.mul(0.5))).toVar();
@@ -512,7 +517,8 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     // sheen up close and fold the fine relief into roughness at a distance.
     const wash = y.add(height.sub(0.5).mul(0.62)).add(m1.g.sub(0.5).mul(0.84));
     const damp = smoothstep(0.96, 0.16, wash);
-    const stone = vec3(0.2, 0.19, 0.165).mul(height.mul(0.68).add(0.51)).mul(damp.mul(-0.4).add(1));
+    // (from across the lake the bank is wet stone and roots under the leaves, not a pale line drawn round the water)
+    const stone = vec3(0.2, 0.19, 0.165).mul(far && detail >= 3 ? 0.42 : 1).mul(height.mul(0.68).add(0.51)).mul(damp.mul(-0.4).add(1));
     col = mix(col, stone, smoothstep(2.4, 0.5, wash).mul(0.75)) as unknown as Vec3;
     col = mix(col, vec3(0.02, 0.035, 0.04), smoothstep(-0.3, -3.5, y)) as unknown as Vec3;
     if (!far) {

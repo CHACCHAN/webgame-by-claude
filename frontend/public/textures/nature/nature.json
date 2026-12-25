@@ -17,6 +17,8 @@
   {"name":"farTurf","metres":15,"mean":[0.171,0.1234,0.0284],"rough":0.8087},
   {"name":"farRocks","metres":50,"mean":[0.173,0.1222,0.0514],"rough":0.8165},
   {"name":"farCrags","metres":80,"mean":[0.1357,0.0899,0.0309],"rough":0.7951},
+  {"name":"farCanopy","metres":90,"mean":[0.0418,0.0744,0.0131],"rough":0.9176},
+  {"name":"farCedar","metres":90,"mean":[0.0385,0.0628,0.013],"rough":0.9176},
   {"name":"barkPine","metres":2,"mean":[0.1387,0.0891,0.0541],"rough":0.7065},
   {"name":"barkCedar","metres":1,"mean":[0.0662,0.0367,0.0183],"rough":0.9087},
   {"name":"barkBeech","metres":1.8,"mean":[0.0913,0.065,0.0351],"rough":0.9258},
