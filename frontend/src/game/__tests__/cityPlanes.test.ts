@@ -69,6 +69,12 @@ const shared = (A: Face[], B: Face[], gap: number) => {
 };
 
 describe.skipIf(!existsSync(`${PACK}/index.json`))('two things of the town never show through each other out of one plane', () => {
+  it('a gable end and the wall it reaches down over', () => {
+    const t = tileAt(-3127, -3050.2), gables = faces(t.solids, 'look', (q, o) => q[o + 3] === STUFF.siding);
+    expect(gables.length).toBeGreaterThan(10);
+    expect(shared(gables, faces(t.walls), 0.005)).toBeLessThan(0.1);
+  });
+
   it('the outer leaves at the ends of a hedge and its body', () => {
     // (their undersides both lie in the ground)
     const t = tileAt(-2051.2, -839.2), of = (b: Buffers, stuff: number) => faces(b, 'look', (q, o) => q[o + 3] === stuff).filter((f) => f.n[1] > -0.5), body = of(t.solids, STUFF.leaf);
