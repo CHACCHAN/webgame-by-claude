@@ -45,7 +45,7 @@ export function catenary(start: THREE.Vector3, end: THREE.Vector3, a: number) {
 }
 
 export function townCables() {
-  const cables: { points: THREE.Vector3[]; radius: number }[] = [];
+  const cables: Cable[] = [];
   const last = townPoles.length - 1;
   for (const [x, y, z, a, radius] of RUNS) {
     const at = (i: number) => attachment(i, x, y, z);
@@ -69,11 +69,13 @@ export function townCables() {
   return cables;
 }
 
+export interface Cable { points: THREE.Vector3[]; radius: number }
+
 /** One mesh, no per-frame tessellation: ribbons (`wireMaterial`). */
-export function wireMesh() {
+export function cableMesh(cables: Cable[]) {
   const xyz: number[] = [], paths: number[] = [], index: number[] = [];
   const tangent = new THREE.Vector3();
-  for (const { points, radius } of townCables()) {
+  for (const { points, radius } of cables) {
     for (let i = 0; i < points.length; i++) {
       tangent.subVectors(points[Math.min(points.length - 1, i + 1)], points[Math.max(0, i - 1)]).normalize();
       const j = xyz.length / 3;
@@ -88,8 +90,11 @@ export function wireMesh() {
   g.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3));
   g.setAttribute('wire', new THREE.Float32BufferAttribute(paths, 4));
   g.setIndex(index);
+  return new THREE.Mesh(g, wireMaterial());
+}
 
-  const mesh = new THREE.Mesh(g, wireMaterial());
+export function wireMesh() {
+  const mesh = cableMesh(townCables());
   mesh.name = 'service-wires';
   return mesh;
 }

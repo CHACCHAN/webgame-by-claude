@@ -20,6 +20,7 @@ from fitkit import grid_uv, rgb, smooth
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIVE = {'paint', 'glass', 'lamp_cover', 'headlight', 'taillight', 'tire', 'plate'}
+PLATE = os.path.join(os.path.dirname(HERE), 'textures', 'plate_japan.png')  # the Japanese cars' (plate_picture.py)
 # plain materials beside car_common's: colour, roughness, metalness
 LOOKS = {
     'rubber_seal': ('#0a0a0b', 0.62, 0.0), 'satin_black': ('#0d0e0f', 0.42, 0.0), 'trim_plastic': ('#111214', 0.66, 0.0), 'frit': ('#030304', 0.12, 0.0),
@@ -39,14 +40,15 @@ class Car:
     wheels' looks and the tyre's material, disc: disc_maps' arguments, plate: the plate's picture, lettering() → `lettered(…)`,
     pivots {node: place} of what moves besides the wheels (pop-up lamps), own: names in `pictures` which the car draws itself,
     pitch: how the body stands on its wheels against the surfaces' frame (radians, positive: nose up), extras {node: {name:
-    value}}: what the game reads from a node's own properties (a pop-up lamp's `popupClosed`).
+    value}}: what the game reads from a node's own properties (a pop-up lamp's `popupClosed`), bend(P, N) → (P, N): a last
+    correction of the body's shape (a car drawn with straight sides that narrows to its ends), before it is lifted.
     """
 
-    def __init__(self, name, paint, wheels, y, lines, parts, lamps, rim, lift=0.0, looks=None, pictures=None, disc=None, plate=None, live=(), materials=None, lettering=None, pivots=None, own=(), pitch=0.0, extras=None):
+    def __init__(self, name, paint, wheels, y, lines, parts, lamps, rim, lift=0.0, looks=None, pictures=None, disc=None, plate=None, live=(), materials=None, lettering=None, pivots=None, own=(), pitch=0.0, extras=None, bend=None):
         self.name, self.paint, self.wheels, self.y, self.lines, self.parts, self.lamps, self.rim, self.lift = name, paint, wheels, y, lines, parts, lamps, rim, lift
         self.looks, self.pictures, self.disc = looks or {}, pictures, disc or dict(drilled=False, slotted=False)
         self.plate = plate or os.path.join(os.path.dirname(HERE), 'textures', name, 'plate.png')
-        self.live, self.materials, self.lettering, self.pivots, self.own, self.pitch, self.extras = set(live), materials, lettering, pivots or {}, set(own), pitch, extras or {}
+        self.live, self.materials, self.lettering, self.pivots, self.own, self.pitch, self.extras, self.bend = set(live), materials, lettering, pivots or {}, set(own), pitch, extras or {}, bend
 
 
 def lettered(marks, h=128):
@@ -190,6 +192,10 @@ def build(car, cached=None, shade=True):
     """the whole car into the scene → (root, materials, objects)"""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     soup = make_soup(car, cached)
+    if car.bend:
+        for it in soup.items:
+            if it['node'] == 'body':
+                it['P'], it['N'] = car.bend(it['P'], it['N'])
     soup.move(car.lift, pitch=car.pitch)
     live = LIVE | car.live
     mats = materials(car)
@@ -225,22 +231,35 @@ def build(car, cached=None, shade=True):
     bpy.context.view_layer.update()
     print('TRIS total', soup.tris(), 'in', len(made), 'meshes')
     if shade:
-        share = shade_all(made)
+        share = shade_all(made, {n: v['popupClosed'] for n, v in car.extras.items() if 'popupClosed' in v})
         if car.lettering:
             pk.tone(car.seams, share)
     return root, mats, made
 
 
-def shade_all(made):
-    """the share of the sky every point sees: into the paint's texture coordinate and the other parts' vertex colour"""
+def shade_all(made, closed=None):
+    """
+    The share of the sky every point sees: into the paint's texture coordinate and the other parts' vertex colour. closed {node:
+    angle}: a pop-up lamp's paint is shaded as its lid lies in the bonnet, or the lid would be another white by day.
+    """
+    closed = closed or {}
     dark = pk.PAINTS + ('glass', 'lamp_cover', 'plate', 'headlight', 'taillight', 'popup_lens')
     bvh = pk.tree([o for (n, k, g), o in made.items() if k != 'lamp_cover'], skip=('glass', 'lamp_cover'))
-    share = pk.shade_paint([o for (n, k, g), o in made.items() if k in pk.PAINTS], bvh)
+    share = pk.shade_paint([o for (n, k, g), o in made.items() if k in pk.PAINTS and n not in closed], bvh)
     pk.shade_parts([o for (n, k, g), o in made.items() if not n.startswith(('wheel', 'spin')) and k not in dark], lambda o: (bvh, 0.16))
     # a wheel is shaded by itself and the arch over it, evenly round (it turns)
     for (n, k, g), o in made.items():
         if n.startswith(('wheel', 'spin')):
             pk.shade_parts([o], lambda o: (bvh, 0.38))
+    lids = [o for (n, k, g), o in made.items() if k in pk.PAINTS and n in closed]
+    if lids:
+        hinges = {n: next(o.parent for (m, k, g), o in made.items() if m == n) for n in closed}
+        for turn in (1.0, 0.0):
+            for n, h in hinges.items():
+                h.rotation_euler.x = closed[n] * turn
+            bpy.context.view_layer.update()
+            if turn:
+                pk.shade_paint(lids, pk.tree([o for (n, k, g), o in made.items() if k != 'lamp_cover'], skip=('glass', 'lamp_cover')))
     return share
 
 

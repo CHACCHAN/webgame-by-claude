@@ -58,7 +58,8 @@ describe.each([...NEXT_CARS] as RoadCarId[])('the remodelled %s', (id) => {
     const { paint } = adoptMaterials(next, CAR_SPECS[id]);
     expect(paint.map?.name).toBe('panel_seams');
     expect(paint.clearcoatMap).toBe(paint.map);
-    expect(meshes(next).filter((m) => m.material === paint)).toHaveLength(1);
+    const lid = (m: THREE.Object3D | null): boolean => !!m && (/^popup_/.test(m.name) || lid(m.parent));     // (a pop-up lamp's lid turns: a mesh of its own)
+    expect(meshes(next).filter((m) => m.material === paint && !lid(m))).toHaveLength(1);
     for (const m of meshes(next)) expect(m.geometry.attributes.normal.array, m.name).not.toBeInstanceOf(Int16Array);
   });
 
@@ -89,6 +90,16 @@ describe.each([...NEXT_CARS] as RoadCarId[])('the remodelled %s', (id) => {
     expect(names.filter((n) => n.startsWith('wheels-')).sort()).toEqual(['wheels-rim', 'wheels-tire']);
   });
 
+  it('gives a bare metal body its own roughness and leaves the present one as it is', async () => {
+    const spec = CAR_SPECS[id], metal = spec.bareMetal;
+    if (!metal?.remodelled) return;
+    for (const [name, remodelled, roughness] of [[id, false, metal.roughness], [`${id}.next`, true, metal.remodelled]] as const) {
+      const root = await scene(name);
+      prepareCar(id, root, remodelled);
+      expect((rigFromTemplate(root, spec, { bodyColor: metal.colors[0] }).materials.paint as THREE.MeshPhysicalMaterial).roughness).toBe(roughness);
+    }
+  });
+
   it('has the same lamps at the back as the present model', async () => {
     // reversing lamps, fog lamp, high stop lamp, plate light: what `identifyOptics` found, and how many reversing lamps
     const kinds = async (file: string, remodelled: boolean) => {
@@ -106,9 +117,12 @@ describe.each([...NEXT_CARS] as RoadCarId[])('the remodelled %s', (id) => {
         }
       }
       expect(behind).toBe(true);
-      return [found.map((n, k) => (n > 0 ? 'RFBP'[k] : '.')).join(''), reverseSockets(root).length];
+      return [found.map((n, k) => (n > 0 ? 'RFBP'[k] : '.')).join(''), reverseSockets(root).length] as const;
     };
-    expect(await kinds(`${id}.next`, true)).toEqual(await kinds(id, false));
+    const [now, lamps] = await kinds(`${id}.next`, true), [then, before] = await kinds(id, false);
+    // a plate may be new, with the light over it (the present Cybertruck carries an empty holder)
+    expect([now.slice(0, 3), lamps]).toEqual([then.slice(0, 3), before]);
+    if (then[3] === 'P') expect(now[3]).toBe('P');
   });
 
   it('keeps its arches off the tyres when the springs are down', async () => {

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AudioEngine } from '../../audio/AudioEngine';
 import { AT, CARS, PER } from '../../audio/city';
 import { light, walk } from '../signals';
+import type { LevelCrossings } from './crossings';
 import type { Car, Traffic } from './Traffic';
 import type { Trains } from './Trains';
 import { TownSound, crossingsOf } from './TownSound';
@@ -123,5 +124,21 @@ describe('what is heard of the town', () => {
     lost.update({ ctx: {}, sfx: {} } as unknown as AudioEngine, 1, 0.04, eye, camera, null, null, NIGHT);
     await new Promise((r) => setTimeout(r));
     expect(lost.node).toBeNull();
+  });
+
+  it('rings at the level crossings that are shut, lower once the arms are down, and nowhere else', async () => {
+    const { sound, eye } = await listener(40, 40), s = sound.scene, { bells } = AT;
+    const rails = (shut: boolean, arm: number) => ({ list: [{ x: 40, z: 1000, deep: 5 }, { x: 20, z: 60, deep: 5 }], shut: () => shut, when: () => ({ from: 100, to: 150 }), arm: () => arm }) as unknown as LevelCrossings;
+    sound.update(audio, 104, 0.04, eye, camera, town([]), null, NIGHT, rails(true, 0.4));
+    expect(s[bells]).toBe(2);
+    expect(s[bells + 1]).toBeCloseTo(Math.hypot(20, 20) - 5, 4);
+    expect(s[bells + 2]).toBeCloseTo(Math.SQRT1_2, 2);
+    expect(s[bells + 3]).toBeCloseTo(4, 5);
+    expect(s[bells + 4]).toBe(0);
+    expect(s[bells + PER.bell]).toBe(0);
+    sound.update(audio, 112, 0.04, eye, camera, town([]), null, NIGHT, rails(true, 1));
+    expect(s[bells + 4]).toBe(1);
+    sound.update(audio, 151, 0.04, eye, camera, town([]), null, NIGHT, rails(false, 0.9));
+    expect(s[bells]).toBe(0);
   });
 });

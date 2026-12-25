@@ -51,6 +51,8 @@ export interface NearTile {
   lamps: Float32Array;
   posts: Float32Array;
   feet: Float32Array;
+  /** the posts of the level crossings whose arms move: x, y, z, `a`, `p` (`street.ts`) */
+  gates: Float32Array;
   /** what is drawn from models (trees, the azaleas of the planting strips): THING numbers each (`planting.ts`) */
   things: Float32Array;
   /** what stands loosely in its streets and can be knocked over: PUT numbers each (`things/`); not there while that is not open */
@@ -103,7 +105,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     // (beside a step the lattice is a slope: there the cell's middle says how high it is)
     return ((kinds[q] & STEPS ? h.at((i + 0.5) * cell, (j + 0.5) * cell) : h.at(X, Z)) + raise[q]) / 100;
   };
-  const things: number[] = [], walls = new Walls(), street: StreetOut = { tall: new Solids(), low: new Solids(), wires: new Wires(), faces: walls, boards, lamps: [], posts: [], planted };
+  const things: number[] = [], walls = new Walls(), street: StreetOut = { tall: new Solids(), low: new Solids(), wires: new Wires(), faces: walls, boards, lamps: [], posts: [], planted, gates: RELEASED.cityline ? [] : undefined };
   const feet: number[] = [], put = (y: (x: number, z: number) => number) => {
     for (let i = feet.length; i < street.posts.length / 4; i++) feet.push(y(street.posts[4 * i], street.posts[4 * i + 1]));
   };
@@ -160,7 +162,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   return {
     light: tileLight(sheet, k, h, out.glows, lit.tops, lit.key), sights: lampSights(sheet, k, h, lit.tops, street.lamps, under), depths: lit.depths ? lampDepths(sheet, k, h, street.lamps, under) : null,
     ground: ground.buffers, floors: floors.map((f) => f.cells), roofs: roofsOf(tile.parts, roof),
-    walls: out.walls.buffers(), solids: out.solids.buffers(), stops: Float32Array.from(out.stops), kinds, raise, towns: quartersOf(tile), tall: street.tall.buffers(), little: street.low.buffers(), wires: street.wires.buffers(), lamps: Float32Array.from(street.lamps), posts: Float32Array.from(street.posts), feet: Float32Array.from(feet), things: Float32Array.from(things), solid: ground.solid, points: ground.points, low, high,
+    walls: out.walls.buffers(), solids: out.solids.buffers(), stops: Float32Array.from(out.stops), kinds, raise, towns: quartersOf(tile), tall: street.tall.buffers(), little: street.low.buffers(), wires: street.wires.buffers(), lamps: Float32Array.from(street.lamps), posts: Float32Array.from(street.posts), feet: Float32Array.from(feet), gates: Float32Array.from(street.gates ?? []), things: Float32Array.from(things), solid: ground.solid, points: ground.points, low, high,
     ...(loose && { loose }),
   };
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /** nodes the game moves by themselves (CarModel's GLB contract): what hangs under one stays under it */
-const PIVOT = /^(body|wheel_|spin_|popup_|steer|headlight_target|anchor_)/;
+const PIVOT = /^(body|wheel_|spin_|popup_|steer|headlight_target|anchor_|head$)/;
 /** parts found again by their name (the tailpipe: CarModel.deriveAnchors) */
 const KEEP = /muffler|exhaust|tailpipe/i;
 

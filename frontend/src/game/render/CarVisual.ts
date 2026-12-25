@@ -664,7 +664,7 @@ export class CarVisual implements ShadeBody, MotionBody {
     if (this.rig.train) this.rig.train.setLivery(color);
     else if (this.rig.creature) this.rig.creature.setLivery(color);
     else {
-      paintFinish(this.rig.materials.paint, this.spec, color);
+      paintFinish(this.rig.materials.paint, this.spec, color, this.rig.root.userData.remodelled === true);
       paintParts(this.rig.root, this.spec, color);
     }
   }
@@ -743,6 +743,11 @@ export class CarVisual implements ShadeBody, MotionBody {
   /** a bike's lean (rad, + = left; 0 for anything else): the rider's view rolls with it */
   get lean() {
     return this.rig.bike?.lean ?? 0;
+  }
+
+  /** what is not drawn for an eye inside the vehicle: a rider's own helmet */
+  bare(eye: THREE.Vector3) {
+    this.rig.bike?.bare(eye);
   }
 
   /** how far a creature's wings are out (0…1; 0 for anything else): its sound flutters with them */

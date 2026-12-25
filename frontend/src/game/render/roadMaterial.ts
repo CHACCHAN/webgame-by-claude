@@ -5,6 +5,7 @@ import { layerTexture } from './surfaceTextures';
 import { hash2, type Float, type Vec2, type Vec3, type Vec4 } from './tslNoise';
 import { wetness } from './weather';
 import { GROUND_BACK, beamBackPerPixel, groundBack, lineBack } from './beamPattern';
+import { LITTER, litter } from './litter';
 import { contactShade } from './vehicleShade';
 import { waterFilm } from './wetRoad';
 
@@ -299,10 +300,30 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
     mat.metalnessNode = iron.mul(0.85);
   }
 
+  let leaf: Float = float(0);
   // grit and dirt creeping in from the edge; the skirt under the verge is all dirt
   const grit = smoothstep(0.5, -0.05, inside.add(marks.b.sub(0.5).mul(0.5)).add(mA.g.sub(0.5).mul(0.55))).mul(float(1).sub(paint.mul(0.7))).mul(dirt) as Float;
   col = mix(col, vec3(0.075, 0.066, 0.052).mul(marks2.b.mul(0.9).add(0.5)), grit) as unknown as Vec3;
   rough = mix(rough, float(0.96), grit) as Float;
+  if (detail >= 3 && touge && !paving) {
+    // What the wind of the wheels leaves along the edge: a brown mat of needles, bits of leaves and silt, a hand to a
+    // step wide where it drifts and gone where it does not, single leaves on and beside it, and a few out on the lane.
+    const drift = smoothstep(0.4, 0.68, mB.a.mul(0.5).add(mA.g.mul(0.5)));
+    const ragged = inside.add(marks.b.sub(0.5).mul(0.16)).add(mA.a.sub(0.5).mul(0.24)) as Float;
+    const width = drift.mul(0.5).add(0.07) as Float;
+    const dry = float(1).sub(iron).mul(dirt) as Float;
+    const silt = smoothstep(width, width.mul(0.45), ragged).mul(LITTER).mul(dry) as Float;
+    const crumbs = marks2.b.mul(0.55).add(dot(stones, vec3(1.9))).add(0.3);
+    col = mix(col, vec3(0.068, 0.047, 0.029).mul(crumbs), silt.mul(0.82)) as unknown as Vec3;
+    const edge = smoothstep(1.15, 0.15, ragged);
+    const amount = edge.mul(drift.mul(0.8).add(0.12)).add(drift.mul(0.014).add(0.004).mul(float(1).sub(polish.mul(0.8)))) as Float;
+    const leaves = litter(at, amount, max(alongPixel, acrossPixel) as Float);
+    leaf = leaves.cover.mul(dry) as Float;
+    col = mix(col, leaves.colour, leaf) as unknown as Vec3;
+    leaf = max(leaf, silt.mul(0.75)) as Float;
+    rough = mix(rough, float(0.9), leaf) as Float;
+    paint = paint.mul(float(1).sub(leaf)) as Float;
+  }
   if (look.brightness !== undefined && look.brightness !== 1) col = col.mul(look.brightness) as unknown as Vec3;
 
   // ---- rain
@@ -337,7 +358,7 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
   beamBackPerPixel(mat, mix(groundBack(GROUND_BACK.asphalt), lineBack, beads).mul(float(1).sub(puddle.mul(0.7))));
 
   // ---- the surface's small shape: the aggregate, flattened by paint and tar (the water's own shape is the film's)
-  const bump = float(1).sub(max(paint.mul(0.6), tar.mul(0.8))).mul(mix(float(1), float(0.7), fresh)) as Float;
+  const bump = float(1).sub(max(max(paint.mul(0.6), tar.mul(0.8)), leaf.mul(0.8))).mul(mix(float(1), float(0.7), fresh)) as Float;
   const nt = (texture(layerTexture(detail ? 'asphalt_normal' : 'asphalt_n'), tile) as unknown as Vec4).xyz as unknown as Vec3;
   const slope = nt.xy.mul(2).sub(1);
   const grain = (scan ? scan.slope(slope) : slope).mul(bump).mul(wear.mul(0.46).add(0.94)) as Vec2;

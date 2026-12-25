@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, abs, attribute, cameraProjectionMatrix, clamp, float, fract, fwidth, max, min, mix, modelViewMatrix, normalMap, normalWorldGeometry, positionLocal, positionPrevious, positionWorld,
-  screenSize, smoothstep, texture, uv, varying, vec2, vec3, vec4,
+  Fn, abs, attribute, cameraProjectionMatrix, clamp, float, floor, fract, fwidth, max, min, mix, modelViewMatrix, normalMap, normalWorldGeometry, positionLocal, positionPrevious, positionWorld,
+  screenSize, smoothstep, step, texture, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { retroreflective } from './retroreflect';
 import { layerTexture, type LayerName } from './surfaceTextures';
@@ -15,8 +15,9 @@ import { wetness } from './weather';
  * size on every part.
  *
  *  - concrete: cast in place (kerbs, gutters, copings, the slope frames), cast against formwork (rock shed, bridge:
- *    panel joints and tie holes), sprayed on a cut slope (吹付), or the wall of sloped blocks (間知ブロック) with its
- *    weep holes. Rain water runs down a face in streaks, the foot of a wall is green, everything darkens when wet.
+ *    panel joints and tie holes), sprayed on a cut slope (吹付), or the wall of sloped blocks (間知ブロック). Rain
+ *    water runs down a face in streaks, the foot of a wall is green, everything darkens when wet. (At quality ultra
+ *    the passes' walls, copings and gutters are `weatheredConcrete.ts`.)
  *  - metal: one material for every steel part; a vertex says what it is (`tint` = colour and height, `pbr` = metalness,
  *    roughness), so a whole stretch of roadside steel is one draw call.
  *  - lens: the delineators' lenses throw a vehicle's headlights back to it (`retroreflect.ts`), drawn at least a
@@ -29,7 +30,7 @@ const LAYER: Record<ConcreteKind, { c: LayerName; n: LayerName; tile: number; ti
   cast: { c: 'concrete_c', n: 'concrete_n', tile: 2.4, tint: [0.4, 0.4, 0.39], rough: 0.86, bump: 0.7 },
   formed: { c: 'concrete_c', n: 'concrete_n', tile: 2.4, tint: [0.36, 0.36, 0.35], rough: 0.82, bump: 0.6 },
   shotcrete: { c: 'shotcrete_c', n: 'shotcrete_n', tile: 3, tint: [0.52, 0.51, 0.5], rough: 0.95, bump: 1.4 },
-  block: { c: 'blockwall_c', n: 'blockwall_n', tile: 2, tint: [0.7, 0.7, 0.68], rough: 0.9, bump: 1.2 },
+  block: { c: 'blockwall_c', n: 'blockwall_n', tile: 2, tint: [0.57, 0.575, 0.54], rough: 0.9, bump: 1.2 },
 };
 
 export function concreteMaterial(kind: ConcreteKind, opts: { doubleSide?: boolean; brightness?: number; uvScale?: number } = {}): MeshStandardNodeMaterial {
@@ -101,6 +102,9 @@ export const METAL: Record<string, [number, number, number, number, number]> = {
   blue: [0.02, 0.09, 0.3, 0, 0.5],
 };
 
+/** added to a guardrail's `uv.y`, which is then where in its span of 4 m a vertex lies (m; other parts: their height) */
+export const SPAN = 10;
+
 export function metalMaterial(layout: 'road' | 'motorway' = 'road'): MeshStandardNodeMaterial {
   const mat = new MeshStandardNodeMaterial({ side: THREE.DoubleSide });
   mat.userData.lampBeam = 1;
@@ -130,9 +134,26 @@ export function metalMaterial(layout: 'road' | 'motorway' = 'road'): MeshStandar
   // Flecks of dull zinc show through the white paint before the
   // coating is eaten through. The motorway has exposed steel already.
   const wear = n.a.mul(0.58).add(fine.a.mul(0.42));
-  const flake = bay ? float(0) : smoothstep(0.72, 0.88, wear).mul(rail);
-  const rusty = smoothstep(0.73, 0.91, wear.sub(rail.mul(0.068))).mul(smoothstep(0.03, 0.12, pbr.x)) as Float;
-  const paint = tint.rgb.mul(n.r.mul(0.29).add(0.84)).mul(float(1).sub(grime.mul(vec3(0.31, 0.35, 0.4))));
+  const flake = bay ? float(0) : smoothstep(0.79, 0.93, wear).mul(rail);
+  let rusty = smoothstep(0.73, 0.91, wear.sub(rail.mul(0.068))).mul(smoothstep(0.03, 0.12, pbr.x)) as Float;
+  let stained: Float = float(0);
+  if (!bay) {
+    // A painted rail rusts where it is bolted: at the post in the middle of a span of 4 m and at the joint of two beams,
+    // on some of them, and the rain draws the stain down over the paint (`SPAN`: where in its span a vertex is). A
+    // post rusts at its foot. Elsewhere a few small scabs. (Until 12-25 the slow noise alone said where: brown patches
+    // with sharp edges, which the folds of the beam bent into chevrons, anywhere along the rail.)
+    const span = at.y.sub(SPAN), bolted = step(0, span);
+    const bolt = min(abs(span.sub(2)), min(span, float(4).sub(span)));
+    const luck = fract(floor(at.x.sub(span).add(0.5)).mul(0.6180340).add(step(1, abs(span.sub(2))).mul(0.37)));
+    const near = float(1).sub(smoothstep(0.012, luck.mul(0.07).add(0.05), bolt.add(fine.r.sub(0.5).mul(0.06))));
+    const under = float(1).sub(smoothstep(0.6, 0.66, tint.a));
+    const run = near.mul(under).mul(bolted).mul(smoothstep(0.38, 0.8, luck));
+    const foot = float(1).sub(smoothstep(0.02, 0.13, tint.a.add(fine.b.sub(0.5).mul(0.1)))).mul(bolted);
+    const scab = smoothstep(0.86, 0.95, fine.a.mul(0.7).add(n.b.mul(0.3)));
+    stained = clamp(run.mul(0.75).add(foot.mul(0.6)), 0, 1).mul(rail) as Float;
+    rusty = mix(rusty, max(scab.mul(0.8), run.mul(smoothstep(0.55, 0.9, fine.g)).mul(0.7)), rail) as Float;
+  }
+  const paint = tint.rgb.mul(n.r.mul(0.29).add(0.84)).mul(float(1).sub(grime.mul(vec3(0.31, 0.35, 0.4)))).mul(mix(vec3(1), vec3(0.62, 0.42, 0.27), stained));
   const exposed = mix(paint, vec3(0.43, 0.45, 0.45).mul(fine.b.mul(0.36).add(0.79)), flake);
   const col = mix(exposed, vec3(0.13, 0.065, 0.035), rusty) as unknown as Vec3;
   const water = wet.mul(fine.g.mul(0.25).add(0.64).add(clamp(normalWorldGeometry.y, 0, 1).mul(0.11))) as Float;

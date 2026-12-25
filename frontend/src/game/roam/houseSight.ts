@@ -35,3 +35,10 @@ export function inSight(world: RAPIER.World, from: Vector3, to: Vector3): boolea
 export function standsFree(world: RAPIER.World, body: RAPIER.Shape, at: { x: number; y: number; z: number }, heading: number): boolean {
   return world.intersectionWithShape(at, { x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) }, body, undefined, WALLS) === null;
 }
+
+/** … nor in the first `way` metres straight on from there (`rise`: how much higher the ground lies at their end) */
+export function goesOn(world: RAPIER.World, body: RAPIER.Shape, at: { x: number; y: number; z: number }, heading: number, way: number, rise = 0): boolean {
+  const turn = { x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) };
+  const along = { x: Math.sin(heading) * way, y: rise, z: Math.cos(heading) * way };
+  return world.castShape(at, turn, along, body, 0, 1, true, undefined, WALLS) === null;
+}

@@ -33,12 +33,15 @@ export class Parked {
   private readonly sheets = new Map<string, Told>();
   /** which kinds there are, by the dice */
   private readonly pick: { type: number; upTo: number }[] = [];
+  /** the kind that waits at the kerbs, −1 = none */
+  private readonly taxi: number;
   private last = -1e9;
   private x = NaN;
   private z = NaN;
 
   constructor(private readonly traffic: Traffic, private readonly fleet: readonly Kind[], private readonly builds: readonly Build[], private readonly ground: Ground) {
     const fit = fleet.map((k) => (k.heavy || k.length > LONG ? 0 : (k.parks ?? k.share))), sum = fit.reduce((a, b) => a + b, 0) || 1;
+    this.taxi = fleet.findIndex((k) => k.waits);
     let upTo = 0;
     fit.forEach((s, type) => s && this.pick.push({ type, upTo: (upTo += s / sum) }));
   }
@@ -71,10 +74,11 @@ export class Parked {
           continue;
         }
         if (d > NEAR) continue;
-        const dice = s.stands[i + 3], id = Math.floor(dice * 8192), type = (this.pick.find((p) => dice < p.upTo) ?? this.pick[this.pick.length - 1]).type;
+        const dice = s.stands[i + 3], id = Math.floor(dice * 8192), waits = dice >= 1, type = waits ? this.taxi : (this.pick.find((p) => dice < p.upTo) ?? this.pick[this.pick.length - 1]).type;
+        if (type < 0) continue;
         // (nobody sees it come: a sheet may be told late)
         if (!wanted(id, traffic.share) || (d < NEAR - 2 * STEP && !traffic.fresh && traffic.seen(x, NaN, z))) continue;
-        const car = new Car(-1, -1, id, type, this.fleet[type], this.builds[type], { x, z, heading: s.stands[i + 2] });
+        const car = new Car(-1, -1, id, type, this.fleet[type], this.builds[type], { x, z, heading: s.stands[i + 2], waits });
         (s.cars[k] = car), traffic.parked.add(car);
       }
       for (let i = 0; i < s.stripes.length && this.count < MOST; i += STRIPE) {

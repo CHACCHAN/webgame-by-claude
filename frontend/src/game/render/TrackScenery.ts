@@ -33,10 +33,11 @@ import { shadeScene, type ShadeCaster, type ShadeField, type ShadeScene } from '
 import { canopyCover, cityWeight, COVER_SETS, loadedSpecies, plantCover, plantTrees, rootingPoint, townWeight, TREE_SETS, turbineClearings, UNDER_SETS, vergeGrowth, viewLimiter } from './vegetationPlanting';
 import { plantBankGrass, type AutobahnBanks } from './vegetationPlantingBank';
 import { BLADE_FOREST, BLADE_LOOK, bladeGrass, sowVerge, type VergeStrip } from './nearGrass';
+import { PassPower, POWERED } from './passPower';
 import { buildAutobahnScenery } from './autobahnScenery';
 import { GROUND_BACK } from './beamPattern';
 import { plainPavement, receiveVehicleShade, type ShadeBody } from './vehicleShade';
-import type { MovingLamps } from './wetRoad';
+import type { ImageClear, MovingLamps } from './wetRoad';
 import { LensShapes, lensMaterial, METAL } from './structureMaterials';
 import { buildAirbaseScenery } from './airbaseScenery';
 import { buildTougeStructures, vendingSite } from './tougeStructures';
@@ -90,6 +91,8 @@ export interface SceneryResult {
   shadeBodies?: readonly ShadeBody[];
   /** lamps of the scenery's own vehicles (the autobahn's traffic), for their images in the wet road (`render/wetRoad.ts`) */
   movingLamps?: MovingLamps;
+  /** how much of a lamp's image in the wet road the houses and bridges leave (a town) */
+  imageClear?: ImageClear;
   /** `view`: the camera of the picture, when it is one that looks from `cameraPos` (the forest then draws what it sees) */
   update(time: number, cameraPos: THREE.Vector3, view?: THREE.Camera): void;
 }
@@ -121,7 +124,7 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
   if (quality.style === 'autobahn') return buildAutobahnScenery(track, terrain, quality);
   if (quality.style === 'airbase') return buildAirbaseScenery(track, terrain, quality);
   // Build the callback outside the placement scope so the road view cache can go.
-  const { scenery, trees, clutter, turbines, tougeStruct, roadsideUpdate, contacts } = placePass(track, terrain, quality);
+  const { scenery, trees, clutter, turbines, tougeStruct, roadsideUpdate, contacts, line } = placePass(track, terrain, quality);
   return {
     ...scenery,
     update(time, cameraPos, view) {
@@ -132,6 +135,7 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
       turbines.update(time);
       tougeStruct.update(time);
       roadsideUpdate?.(cameraPos);
+      line?.update(cameraPos);
     },
   };
 }
@@ -173,9 +177,12 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
   const views = quality.vegetation && quality.vegetation.tier !== 'legacy' ? viewLimiter(track, terrain) : undefined;
   const casters: ShadeCaster[] = [];
   const crowns = detail && views ? canopyCover(terrain.near) : undefined;
+  // (before the trees, which leave its corridor free; built once everything beside the road has its place)
+  const power = detail >= 3 && views && POWERED.has(track.design.id) && prop('utilityPole') ? new PassPower(track, terrain, sides, views) : undefined;
   const trees = buildTrees(terrain, quality.treeDensity, quality.treeLod, {
     vegetation: quality.vegetation, views, shadowHalf: quality.shadowHalf, casters, crowns,
     keep: !views && sites.length ? (x, z) => !sites.some((s) => (x - s.x) ** 2 + (z - s.z) ** 2 < s.r ** 2) : undefined,
+    corridor: power?.corridor(),
   });
   const canopy = casters.length ? crowns?.cover : undefined;
   const look: GroundLook = {
@@ -272,10 +279,16 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
     const { x, z } = track.pointAt(s, side * (track.widthAt(s) / 2 + SHOULDER + 1));
     keepOut.push({ x, z, r: 7.2 });
   }
+  power?.settle([...keepOut, ...avoid.map(({ x, z }) => ({ x, z, r: 1.6 }))]);
+  const line = power?.build(quality.shadows);
+  if (line) {
+    group.add(line.group);
+    keepOut.push(...power!.runs.flat().map(({ at }) => ({ x: at.x, z: at.z, r: 0.9 })));
+  }
 
   // ------------------------------------------------------------- trees
   group.add(trees);
-  const clutter = buildClutter(track, terrain, quality.treeDensity, surfaceTexture, keepOut, { vegetation: quality.vegetation, views, keepRoot, walls, verge: verge && { strips: verge, bases } });
+  const clutter = buildClutter(track, terrain, quality.treeDensity, surfaceTexture, keepOut, { vegetation: quality.vegetation, views, keepRoot, walls, crowns: crowns?.cover, verge: verge && { strips: verge, bases } });
   walls.release();
   group.add(clutter);
   const turbines = buildTurbines(terrain, nightEmissive, terrainMat);
@@ -295,7 +308,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
     barriers,
     roadMirrors,
   };
-  return { scenery, trees, clutter, turbines, tougeStruct, roadsideUpdate, contacts };
+  return { scenery, trees, clutter, turbines, tougeStruct, roadsideUpdate, contacts, line };
 }
 
 /** the plain delineators' lens colours (as `roadside.ts`' lenses: `structureMaterials.ts` `lensMaterial`) */
@@ -1199,6 +1212,8 @@ export function buildTrees(
     /** Outputs needed only while building the scenery. No tree list stays on the scene. */
     casters: ShadeCaster[];
     crowns?: ReturnType<typeof canopyCover>;
+    /** the power line's: no trunk here */
+    corridor?: (x: number, z: number) => boolean;
   },
 ) {
   const group = new THREE.Group();
@@ -1208,7 +1223,8 @@ export function buildTrees(
   if (veg && set?.ids.length) {
     // levels of detail: the twig cards up close, bough cards, a few big cards, then the impostors
     const full = veg.tier === 'full', compact = veg.tier === 'compact';
-    const plants = plantTrees(terrain, density, opts.style ?? 'touge', set.ids, opts);
+    let plants = plantTrees(terrain, density, opts.style ?? 'touge', set.ids, opts);
+    if (opts.corridor) plants = plants.filter((p) => p.far || !opts.corridor!(p.x, p.z));
     if (terrain.landform === CALDERA) plants.push(...gardens(terrain, set.ids, opts.views));
     // What the trees shade far from the camera, where no shadow map reaches (`render/farShade.ts`): a crown each, as
     // wide as it is on the whole (0.6 of its widest).
@@ -1228,6 +1244,7 @@ export function buildTrees(
       opts.crowns?.add(p.x, p.z, r);
     }
     const forest = new Forest(set.species, plants, {
+      soft: veg.soft,
       ranges: [full ? 28 * veg.range : 0, (full ? 80 : 60) * veg.range, (full ? 190 : 160) * veg.range],
       // (the shadow map is a square around a point ahead of the camera: the trees in a circle that covers all of
       // it but the corners)
@@ -1456,7 +1473,7 @@ export function buildClutter(
   surfaceTexture: (n: SurfaceName, srgb: boolean) => THREE.Texture | null,
   keepOut: { x: number; z: number; r: number }[],
   /** the autobahn's: where along / beside the road (+ = right) clutter may go, and no rocks */
-  opts: { banks?: AutobahnBanks; verge?: { strips: VergeStrip[]; bases: LampBase[] }; walls?: WallClearance; keepRoot?: ReturnType<typeof clearRoadbed>; accept?: (s: number, lateral: number) => boolean; rocks?: boolean; vegetation?: VegetationQuality; style?: CourseStyle; views?: (x: number, z: number) => number } = {},
+  opts: { banks?: AutobahnBanks; verge?: { strips: VergeStrip[]; bases: LampBase[] }; walls?: WallClearance; keepRoot?: ReturnType<typeof clearRoadbed>; accept?: (s: number, lateral: number) => boolean; rocks?: boolean; vegetation?: VegetationQuality; style?: CourseStyle; views?: (x: number, z: number) => number; crowns?: Uint8Array } = {},
 ) {
   const group = new THREE.Group();
   group.name = 'clutter';
@@ -1472,6 +1489,7 @@ export function buildClutter(
       undergrowth: veg.undergrowth,
       style,
       views: opts.views,
+      banks: veg.scrub ? opts.crowns : undefined,
     });
     if (opts.banks && veg.tier === 'full') {
       plantBankGrass(track, terrain, opts.banks, planted.under, underSet.ids.indexOf('kusa'), rootingPoint, vergeGrowth);
@@ -1488,10 +1506,11 @@ export function buildClutter(
     const full = veg.tier === 'full', compact = veg.tier === 'compact';
     const forests = [
       new Forest(coverSet.species, planted.cover, {
-        ranges: [full ? 16 * veg.range : 0, 42 * veg.range, 120 * veg.range],
+        // (scrub on every bank is seen across a valley too: from 50 m on a bush is two crossed cards)
+        ranges: [full ? 16 * veg.range : 0, 42 * veg.range, (veg.scrub ? 190 : 120) * veg.range],
         shadows: compact ? 0 : 30,
         impostors: false,
-        capacity: [200, 800, 3000, 800],
+        capacity: [200, 800, veg.scrub ? 8000 : 3000, 800],
         single: [false, true, true, true],
         // (a bush is cards over cards as a tree is: lit once, where it is seen)
         prepass: !compact, compact,

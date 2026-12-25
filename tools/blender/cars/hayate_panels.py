@@ -64,7 +64,7 @@ def lines():
     L['lamp_rear'] = side_line(S.CORNER_REAR, LO)                          # the corner lamp's rear edge, upwards
     L['lamp_top'] = front_line(S.CORNER_TOP, LO)                        # rear → front
     q = L['quarter']
-    a, b = K.nearest(q, (None, None, -0.9880)), K.nearest(q, (None, 0.9410, -1.7080))
+    a, b = K.nearest(q, (None, 1.2194, -0.9880)), K.nearest(q, (None, 0.9318, -1.7087))
     L['quarter_top'] = q[a:b + 1]                                          # the quarter window's upper edge along the hatch: front → rear
     L['quarter_rest'] = np.vstack([q[b:-1], q[:a + 1]])                    # the rest of it: rear corner → below → front → top
     return L
@@ -146,7 +146,8 @@ def bonnet(L, holes=()):
 
 
 def lid(L):
-    loop = sk.chain((L['lid_side'], GAP), (cut(L['front_edge'], lo=0.36)[::-1], NOSE), (L['lid_in'][::-1], GAP))
+    side = raw(0.0026, 0.0150, gap=0.0021)                                 # (it stands in the light when it is up: a painted flange, no gap's floor)
+    loop = sk.chain((L['lid_side'], side), (cut(L['front_edge'], lo=0.36)[::-1], NOSE), (L['lid_in'][::-1], side))
     return pk.panel(LO, TOP_CHART, loop)
 
 
