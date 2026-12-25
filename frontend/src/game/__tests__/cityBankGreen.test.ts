@@ -31,7 +31,10 @@ describe('the shrubs that hold a bank', () => {
       expect([t, p >> 3]).toEqual([PROP.tree, TREE.shrub]);
       // (the slope begins and ends over a cell of the lattice)
       expect(z).toBeGreaterThan(11), expect(z).toBeLessThan(19);
-      expect(Math.abs(y - land(0.45).at(0, z * 100) / 100)).toBeLessThan(0.15), expect(size * STREET_TREES[TREE.shrub].tall).toBeLessThan(1.25);
+      const low = y - land(0.45).at(0, z * 100) / 100;
+      expect(low).toBeLessThan(-0.04 * size), expect(low).toBeGreaterThan(-0.361 * size), expect(size * STREET_TREES[TREE.shrub].tall).toBeLessThan(1.25);
+      // (on the slope its foot is as low as the ground under its lower side)
+      if (z > 12.95 && z < 17) expect(y).toBeLessThan(land(0.45).at(0, (z - 0.5 * size) * 100) / 100);
       // (none in the house, none at its wall)
       if (x > 20 && x < 90) expect(z).toBeLessThan(18 - 0.3);
     }

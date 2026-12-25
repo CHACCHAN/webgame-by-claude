@@ -7,15 +7,18 @@ import { upAt, type Relief } from './ground';
 import { hash } from './mesh';
 import { THING } from './planting';
 import type { Spots } from './things/spots';
+import { entered } from './mounds';
 import { clump } from './weeds';
 
 const cos = (deg: number) => Math.cos((deg * Math.PI) / 180);
-/** the slope from which on shrubs hold a bank, on planted ground and in a yard, and from which on it is faced with stone */
-const GREEN = cos(8), FROM = cos(10.5), TO = cos(41);
+/** the slope from which on shrubs hold a bank, on planted ground, in a yard and on a mound (`mounds.ts`), and from which on it is faced with stone */
+const GREEN = cos(8), FROM = cos(10.5), MOUND = cos(6), TO = cos(41);
 /** m: a place every so often, each moved a little; free to a wall, and to where one walks or drives; how far from there at most */
 const EVERY = 1, WALL = 0.42, FREE = 0.8, SEEN = 7, STEP = 1.4;
 /** m free to both sides of a door's way, and how far that goes out */
 const WAY = 0.55, OUT = 7;
+/** of a shrub's size: how far from its middle its foot looks for the lowest ground, and how deep it goes in at most */
+const BELOW = 0.55, DEEP = 0.36;
 /** cells of the houses' raster (cm); of the land's lattice */
 const CELL = 25, CELLS = (TILE * 100) / CELL, N = TILE / LATTICE;
 const PLANTED = (1 << KIND.green) | (1 << KIND.wood) | (1 << KIND.earth), YARD = PLANTED | (1 << KIND.lot) | (1 << KIND.tarred) | (1 << KIND.tiled) | (1 << KIND.dirt) | (1 << KIND.site), STREET = (1 << KIND.road) | (1 << KIND.pavement);
@@ -31,13 +34,15 @@ export interface BankPlace {
   /** where the doors are; x, z, r, height each: what else stands there */
   spots?: Pick<Spots, 'kept' | 'shops'>;
   posts?: readonly number[];
+  /** 0 … 1 how much of a mound it is there (`mounds.ts`) */
+  mound?: (x: number, z: number) => number;
 }
 
 /** puts the shrubs of a tile's banks into `out`, THING numbers each (`planting.ts`), and says how many they are */
 export function bankShrubs(o: BankPlace, out: number[]): number {
   const [x0, z0] = o.corner, n = Math.floor(TILE / EVERY), was = out.length, { h, kindAt } = o;
   // (which cells of the lattice slope at all: that is soon seen, and most of a town does not)
-  const steep = new Uint8Array(N * N), rise = LATTICE * 100 * Math.tan((6 * Math.PI) / 180);
+  const steep = new Uint8Array(N * N), rise = LATTICE * 100 * Math.tan((4 * Math.PI) / 180);
   let any = false;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const a = h.p(i, j), b = h.p(i + 1, j), c = h.p(i, j + 1), d = h.p(i + 1, j + 1);
@@ -54,13 +59,7 @@ export function bankShrubs(o: BankPlace, out: number[]): number {
     return i < 0 || j < 0 || i >= CELLS || j >= CELLS || taken[j * CELLS + i] === 1;
   };
   /** whether one goes in and out there */
-  const way = (x: number, z: number) => {
-    const at = (f: Spots['kept'][number]['f'], u0: number, u1: number) => {
-      const dx = x - f.bx, dz = z - f.bz, u = dx * f.rx + dz * f.rz, d = dx * f.nx + dz * f.nz;
-      return d > -0.5 && d < OUT && u > u0 - WAY && u < u1 + WAY;
-    };
-    return !!o.spots && (o.spots.kept.some((k) => at(k.f, k.u0, k.u1)) || o.spots.shops.some((s) => at(s.f, s.door - 0.6, s.door + 0.6)));
-  };
+  const way = entered(o.spots, false, OUT, WAY);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     if (!steep[Math.min(N - 1, Math.floor(((j + 0.5) * EVERY) / LATTICE)) * N + Math.min(N - 1, Math.floor(((i + 0.5) * EVERY) / LATTICE))]) continue;
     const X = x0 + i * EVERY, Z = z0 + j * EVERY, x = (i + 0.5) * EVERY + (hash(X, Z, 61) - 0.5) * 0.6, z = (j + 0.5) * EVERY + (hash(X, Z, 62) - 0.5) * 0.6;
@@ -68,7 +67,7 @@ export function bankShrubs(o: BankPlace, out: number[]): number {
     const k = kindAt(x * 100, z * 100);
     if (k < 0 || !((YARD >> k) & 1)) continue;
     const up = upAt(h, x * 100, z * 100);
-    const from = (PLANTED >> k) & 1 ? GREEN : FROM;
+    const from = (PLANTED >> k) & 1 ? GREEN : FROM + (o.mound ? o.mound(x, z) * (MOUND - FROM) : 0);
     if (up[1] > from || up[1] < TO) continue;
     // (more of them the steeper it is; in clumps, with grass between)
     if (clump(x0 + x, z0 + z, 3.1, 63) * 0.75 + hash(X, Z, 64) * 0.25 > 0.45 + Math.min(0.35, (from - up[1]) * 6)) continue;
@@ -87,9 +86,10 @@ export function bankShrubs(o: BankPlace, out: number[]): number {
     if (!seen || way(x, z)) continue;
     for (let p = 0; free && o.posts && p < o.posts.length; p += 4) free = Math.hypot(o.posts[p] - x, o.posts[p + 1] - z) > o.posts[p + 2] + 0.45;
     if (!free) continue;
-    // (it grows straight up; its foot goes into the slope)
-    const size = 0.95 + 0.7 * hash(X, Z, 65) ** 1.5;
-    out.push(PROP.tree, x, o.y(x, z) - 0.09 * size, z, hash(X, Z, 66) * 2 * Math.PI, TREE.shrub * 8 + 3, size, 0.95 + 0.2 * hash(X, Z, 67), up[0] * 0.25, up[2] * 0.25);
+    // (it grows straight up, so its foot goes into the slope as far as its lower side hangs over it: there one would look under its
+    // leaves, at the dark cards of its inside)
+    const size = 0.95 + 0.7 * hash(X, Z, 65) ** 1.5, r = BELOW * size, y = o.y(x, z), foot = Math.min(y - 0.05 * size, o.y(x - r, z), o.y(x + r, z), o.y(x, z - r), o.y(x, z + r));
+    out.push(PROP.tree, x, Math.max(foot - 0.04 * size, y - DEEP * size), z, hash(X, Z, 66) * 2 * Math.PI, TREE.shrub * 8 + 3, size, 0.95 + 0.2 * hash(X, Z, 67), up[0] * 0.25, up[2] * 0.25);
   }
   return (out.length - was) / THING;
 }

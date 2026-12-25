@@ -15,6 +15,7 @@ import { Layer, covers, digs, kerbs, paintRoad, tactile } from './paving';
 import { letDown } from './kerbDrops';
 import { straightened } from './kerbLines';
 import { bankShrubs } from './bankGreen';
+import { moundsOf, tellYards } from './mounds';
 import { nearness } from './nearness';
 import { weeds } from './weeds';
 import { layJobs } from './roadJobs';
@@ -169,7 +170,9 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   for (const [l, hall] of halls) under.get(l)!.hall = hall;
   walled(tile.borders, out.stops, lies);
   if (boards.marks) addLandmarks(street, out.glows, boards.marks, corner[0], corner[1], TILE, over), put(over);
-  if (planted) bankShrubs({ h, houses: tile.buildings, kindAt, y: over, corner, spots, posts: street.posts }, things);
+  const mound = near && moundsOf(sheet, k);
+  if (mound) tellYards(ground.buffers.attributes.area.array, ground.buffers.attributes.position.array, g.kind.length, mound, spots);
+  if (planted) bankShrubs({ h, houses: tile.buildings, kindAt, y: over, corner, spots, posts: street.posts, mound }, things);
   if (near) weeds({ houses: tile.buildings, stops: out.stops, posts: street.posts, kindAt, y: over, corner, alive, spots }, street.low);
   const loose = spots && strew(spots, { tile, seed, m, layer, stops: out.stops, posts: street.posts, alive, open: (x, z, y) => (lies.above(x, z, y + 1.5) ?? Infinity) > y + 3.5 });
   let low = Infinity, high = -Infinity;
