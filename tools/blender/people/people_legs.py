@@ -18,7 +18,7 @@ step = K.step
 #: girths (m) at thigh, knee and hem; the hem's height over the ground, how much longer than that it is cut; room at waist
 #: and seat; what is worn on the feet; the cloth: weight, stiffness, how it bends, spare cloth
 TROUSERS = {
-    'm:slacks': dict(girth=(.630, .465, .400), low=.036, long=.002, ease=(.006, .015), shoe='leather', mass=.28, stiff=1.6, bend=3.0, grow=.004),
+    'm:slacks': dict(girth=(.610, .445, .375), low=.042, long=.002, ease=(.006, .015), shoe='leather', mass=.28, stiff=1.6, bend=3.0, grow=.004),
     'm:jeans': dict(girth=(.590, .435, .385), low=.034, long=.020, ease=(.006, .010), shoe='sneaker', mass=.42, stiff=3.0, bend=6.0, grow=.006),
     'm:wide': dict(girth=(.700, .620, .580), low=.032, long=.004, ease=(.006, .020), shoe='sneaker', mass=.30, stiff=1.6, bend=2.4, grow=.004),
     'm:tapered': dict(girth=(.610, .430, .330), low=.078, long=.004, ease=(.006, .014), shoe='sneaker', mass=.28, stiff=1.6, bend=3.0, grow=.006),

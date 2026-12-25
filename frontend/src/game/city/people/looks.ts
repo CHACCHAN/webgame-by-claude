@@ -79,18 +79,20 @@ const TIE = even(['#24324f', '#5a2430', '#2c3d3a', '#3b3b44', '#6b5a35', '#7a2f3
 const DARK: Bag<string> = [['#1b1c20', 5], ['#23262d', 3], ['#1f2a3c', 3], ['#34363b', 2], ['#2f2b28', 1.4]];
 const TOPS: Bag<string> = [
   ['#1d1e22', 5], ['#e2e0db', 4], ['#d9d2c3', 3], ['#8a8f93', 2.5], ['#1f2a3c', 3], ['#5c5f63', 2], ['#5c6650', 1.3], ['#b8a58c', 1.6], ['#7d5a47', 1], ['#5f2d33', 0.8], ['#c9c9c7', 1.6], ['#3d4c5c', 1.4], ['#8f9c8a', 0.6],
+  ['#2f5d4c', 0.5], ['#2f4f8c', 0.6], ['#a8322f', 0.4], ['#b98a34', 0.4],
 ];
 const SOFT: Bag<string> = [
   ['#e2dfd8', 4], ['#d9cfc0', 3], ['#1d1e22', 3.2], ['#b9b3ab', 2], ['#a9b4bf', 1.4], ['#c2a79c', 1.4], ['#8c7b6d', 1.6], ['#1f2a3c', 1.8], ['#a3a897', 1], ['#c7b2b6', 0.9], ['#6e4b45', 0.8], ['#d6c79a', 0.5], ['#7f8f9e', 0.9],
+  ['#9cc9b6', 0.4], ['#a83a46', 0.4], ['#6f5a8c', 0.3], ['#3f66a0', 0.4],
 ];
-const JACKET: Bag<string> = [['#1d1f23', 5], ['#2a3140', 3], ['#4c5140', 2.2], ['#8b7a5f', 1.6], ['#4a4743', 1.6], ['#6d7175', 1.2], ['#5a3a2c', 0.7]];
+const JACKET: Bag<string> = [['#1d1f23', 5], ['#2a3140', 3], ['#4c5140', 2.2], ['#8b7a5f', 1.6], ['#4a4743', 1.6], ['#6d7175', 1.2], ['#5a3a2c', 0.7], ['#2f5a48', 0.3], ['#8c2f2c', 0.25]];
 const COAT: Bag<string> = [['#1c1d21', 4], ['#23293a', 3], ['#a08a69', 2.6], ['#5f5d5a', 2], ['#8a7c69', 1.2], ['#3d3a36', 1.2]];
 const JEANS: Bag<string> = [['#33415a', 4], ['#232c3e', 3.4], ['#4f627e', 2], ['#1c1d21', 2.4], ['#8397ad', 0.8]];
 const CHINOS: Bag<string> = [['#1d1e22', 5], ['#a3947a', 2.4], ['#35383f', 2.6], ['#55543f', 1.3], ['#c9c2b2', 1], ['#5a4d42', 1.2]];
-const SKIRT: Bag<string> = [['#1f2024', 4], ['#a5937c', 2.4], ['#5a5f4c', 1.4], ['#d8d2c6', 1.6], ['#394257', 1.6], ['#6e4d42', 1.2], ['#8d8a87', 1.6], ['#b7a3a0', 0.8]];
+const SKIRT: Bag<string> = [['#1f2024', 4], ['#a5937c', 2.4], ['#5a5f4c', 1.4], ['#d8d2c6', 1.6], ['#394257', 1.6], ['#6e4d42', 1.2], ['#8d8a87', 1.6], ['#b7a3a0', 0.8], ['#7a2f3a', 0.4], ['#5d4a7c', 0.25]];
 const SHOES: Bag<string> = [['#141211', 5], ['#1a1614', 3], ['#3a2417', 2], ['#54382a', 1]];
 const TRAINERS: Bag<string> = [['#dcdad4', 5], ['#1f2022', 3.4], ['#8c8f92', 1.6], ['#c9c2b4', 1], ['#2b3448', 0.8], ['#6c5646', 0.4]];
-const BAGS: Bag<string> = [['#1a1a1c', 6], ['#2a2320', 2], ['#4b3427', 1.6], ['#232a38', 1.4], ['#6d5a45', 1.2], ['#7a7b7c', 0.6]];
+const BAGS: Bag<string> = [['#1a1a1c', 6], ['#2a2320', 2], ['#4b3427', 1.6], ['#232a38', 1.4], ['#6d5a45', 1.2], ['#7a7b7c', 0.6], ['#2f558c', 0.3], ['#7c2f2f', 0.25]];
 const TOTES: Bag<string> = [['#d6cebc', 3], ['#1b1b1d', 3.4], ['#6d553f', 1.4], ['#8c8170', 1], ['#303b4c', 1]];
 const PAPER = even(['#cbb798', '#e6e3dd', '#b9b6b0', '#e2ddd2']);
 const FRAME: Bag<string> = [['#17161a', 4], ['#3a2a20', 2], ['#6a6c70', 2], ['#8d7a55', 1]];
@@ -232,7 +234,7 @@ export function makeLook(i: number): Look {
   const knuckles = mixed(skin, BLOOD, RED);
   put('hand_l', 'rest', skin, skin, knuckles, 0.5, CLOTH.skin);
   put('hand_r', held ? 'grip' : 'rest', skin, skin, knuckles, 0.5, CLOTH.skin);
-  if (odds(old ? 0.2 : 0.11)) put('face', 'mask', of(MASK), undefined, undefined, 0.8);
+  if (odds(old ? 0.3 : 0.18)) put('face', 'mask', of(MASK), undefined, undefined, 0.8);
   else if (odds(old ? 0.42 : kind === office ? 0.3 : 0.17)) {
     const f = of(FRAME);
     put('face', 'glasses', f, f, f, 0.35, CLOTH.leather);
