@@ -204,8 +204,8 @@ export class WallClearance {
     const radius = species.map(({ model, look }) => {
       let r = 0;
       for (const v of model.variants) for (const geo of v.lods) if (geo) r = Math.max(r, radiusOf(geo));
-      // (creepers root behind the coping and hang over it: kept off by their whole reach they left every wall a bare brow)
-      return look.drape ? r * 0.4 : r;
+      // (creepers root behind the coping and hang over it by a hand)
+      return look.drape ? r * 0.85 : r;
     });
     const clear = (p: Planted) => this.clear(p, radius[p.species] * p.scale * Math.max(1, p.girth));
     if (!this.gutters.size || !species.some(sp => sp.look.kind === 'rock')) return clear;

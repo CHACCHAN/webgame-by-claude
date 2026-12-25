@@ -51,9 +51,9 @@ export const SPECIES: Record<string, SpeciesDef> = {
   yabu: { look: { tint: [0.8, 0.84, 0.8], hue: [1.12, 0.8, 0.9], translucency: 0.8, wind: 0.5 }, scale: [0.55, 1.25], bare: 0, tall: 2.7 },
   // 笹: bamboo grass, as thickets among the bushes and as undergrowth
   // (its leaves are pale: in a low sun a thicket shone out of the darker forest)
-  sasa: { look: { tint: [0.6, 0.66, 0.62], translucency: 0.8, wind: 0.6 }, scale: [0.75, 1.4], bare: 0, tall: 1.3 },
+  sasa: { look: { tint: [0.6, 0.66, 0.62], translucency: 0.8, wind: 0.6, alike: true }, scale: [0.75, 1.4], bare: 0, tall: 1.3 },
   // 葛: the creepers that close over a cutting (beside a motorway bramble), lying along the slope
-  kuzu: { look: { tint: [0.86, 0.9, 0.84], translucency: 0.85, wind: 0.35, drape: 1 }, scale: [0.8, 1.25], bare: 0, tall: 0.6 },
+  kuzu: { look: { tint: [0.86, 0.9, 0.84], translucency: 0.85, wind: 0.35, drape: 1, alike: true }, scale: [0.62, 0.95], bare: 0, tall: 0.6 },
   // 岩: boulders and stones
   iwa: { look: { kind: 'rock', moss: 1 }, scale: [0.3, 1.25], bare: 0 },
   // 草: grass tufts
@@ -965,6 +965,7 @@ export function plantCover(
           const d = terrain.roadDistAt(x, z);
           if (!(d > 6 && d < BANK_REACH)) continue;
           const q = rootingPoint(grid, x, z);
+          let room = Infinity;
           // (more of it on the steep, where the ground between is seen from the side of the road straight on)
           if (q.steep > 2.3 || (n > 7 && q.steep < 0.7)) continue;
           const shade = crowns[Math.round((z - grid.z0) / grid.cell) * grid.nx + Math.round((x - grid.x0) / grid.cell)];
@@ -987,7 +988,8 @@ export function plantCover(
             track.project(x, q.y, z, -1, proj);
             const i = clamp(Math.round(proj.s), 0, track.count - 1);
             if (track.zone[i] === 'bridge' || track.zone[i] === 'rockshed') continue;
-            if (Math.abs(proj.lateral) < track.width[i] / 2 + SHOULDER + 1.7) continue;
+            room = Math.abs(proj.lateral) - track.width[i] / 2 - SHOULDER - 1.55;
+            if (room < 0.15) continue;
             if (proj.s < track.startS + 45 && Math.abs(proj.lateral) < 16) continue;
             if (opts.accept && !opts.accept(proj.s, proj.lateral)) continue;
           }
@@ -996,7 +998,11 @@ export function plantCover(
           // (each in stands of its own, ten to twenty metres across: one mixture all over was a lawn)
           const kind = own(), vines = 0.12 + 0.5 * bare + 0.3 * brow + 0.62 * noise2(x / 15 + 61, z / 15 + q.y / 13 - 7), creeper = kind < vines, mat = !creeper && kind > 1 - 0.42 * (1 - 0.85 * bare);
           if (creeper) {
-            put(cover, coverIds, 'kuzu', q, (0.62 + 0.52 * grown) * (0.86 + 0.28 * own()), 0.05, false, 1.05 + 0.25 * bare, own);
+            const patch = put(cover, coverIds, 'kuzu', q, (0.62 + 0.52 * grown) * (0.86 + 0.28 * own()), 0.05, false, 1.05 + 0.25 * bare, own);
+            // (its runners reach the coping and hang over it by a hand, not through the wall and across the lane)
+            const reach = patch ? CREEPER * patch.scale * patch.girth! : 0;
+            if (patch && reach > room) patch.scale *= room / reach;
+            if (patch && patch.scale < 0.22) cover.pop();
             continue;
           }
           const size = mat ? 0.5 + 0.2 * grown : (0.38 + (0.42 + 0.26 * bare) * grown * (0.7 + 0.6 * dice)) * (level ? 0.8 : 1);
@@ -1077,3 +1083,5 @@ export function settleStones(cover: Planted[], stone: number, near: TerrainData[
 
 /** m from the road: how far the banks are given scrub of their own (`CoverOptions.banks`) */
 const BANK_REACH = 150;
+/** m: how far the longest runners of a patch of creepers go from its middle, at scale 1 */
+const CREEPER = 2.45;
