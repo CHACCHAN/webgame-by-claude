@@ -4,6 +4,7 @@
 // rounded, and the ways across the junctions bent to meet them. Nothing here changes what a vehicle does
 // (`timetable.ts` counts metres along the lane), only where it is seen.
 import { KIND, PER, PROP, SHEET, TILE, type Roads, type Sheet, type Street } from '../format';
+import type { Ranked } from './parking';
 import { courseOf, lanesOf, placeOn, type Course, type Spot, type Web } from './paths';
 
 /** m between the places at which a lane is laid */
@@ -238,6 +239,8 @@ interface Laid {
 const NOTHING = new Float64Array(2);
 /** m: vehicles beside each other stay this far apart, middle to middle; the cells in which the streets are found */
 const ABREAST = 2.4, CELL = 32;
+/** m a lane lies further from the kerb where taxis wait at it */
+const ASIDE = 0.6;
 
 export class Tracks {
   private readonly courses: (Course | undefined)[] = [];
@@ -310,7 +313,7 @@ export class Tracks {
     let l = this.laid.get(run);
     if (l) return l;
     const { web, roads } = this, r = web.runs[run], n = Math.max(2, Math.ceil(r.length / STEP) + 1), step = r.length / (n - 1), at: Spot = [0, 0, 0, 1];
-    const px = new Float64Array(n), pz = new Float64Array(n), ox = new Float64Array(n), oz = new Float64Array(n), o = Array.from({ length: r.lanes }, () => new Float64Array(n)), found = o.map((a) => a.slice().fill(NaN)), apart = o.map((a) => a.slice().fill(NaN)), deck = new Uint8Array(n), own = new Set(r.pieces.map((p) => p.street));
+    const px = new Float64Array(n), pz = new Float64Array(n), ox = new Float64Array(n), oz = new Float64Array(n), o = Array.from({ length: r.lanes }, () => new Float64Array(n)), found = o.map((a) => a.slice().fill(NaN)), apart = o.map((a) => a.slice().fill(NaN)), deck = new Uint8Array(n), ranks = new Float64Array(n), own = new Set(r.pieces.map((p) => p.street));
     for (let i = 0, k = 0; i < n; i++) {
       const s = step * i;
       while (k < r.pieces.length - 1 && r.pieces[k + 1].at <= s) k++;
@@ -318,6 +321,7 @@ export class Tracks {
       placeOn(this.course(p.street), p, Math.min(p.length, s - p.at), at);
       (px[i] = at[0]), (pz[i] = at[1]), (ox[i] = at[2]), (oz[i] = at[3]);
       const mine = both[p.back ? 1 : 0], other = both[p.back ? 0 : 1];
+      if ((st as Ranked).ranks) ranks[i] = ASIDE;
       for (let u = 0; u < r.lanes; u++) o[u][i] = mine[u] * sign;
       if (st.level !== 0) {
         deck[i] = 1;
@@ -398,6 +402,8 @@ export class Tracks {
       if (abreast(at, deck[i] ? [] : this.marks.across(sx[i], sz[i], dx[i], dz[i], LOOK + 4 + Math.abs(o[0][i]) + Math.abs(o[r.lanes - 1][i]), step / 2 + 0.6))) (close = true), at.forEach((p, u) => (more[u][i] = p - o[u][i]));
     }
     if (close) more.forEach((m, u) => round(m, Math.max(1, Math.round(5 / step))).forEach((by, i) => (o[u][i] += by)));
+    // off the taxis that wait at its kerb (all along it: nobody weaves in and out between them)
+    if (ranks.some((v) => v)) smooth(ranks, 2).forEach((by, i) => o.forEach((q) => (q[i] += by)));
     this.laid.set(run, (l = { step, x: sx, z: sz, dx, dz, o }));
     return l;
   }

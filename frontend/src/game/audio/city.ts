@@ -10,6 +10,7 @@
  *  - trains: the roar of the wheels and the rails' joints under the axles; on a bridge the girders sound too, low and
  *    much louder.
  *  - the crossings' birds while people have green: one call each way, the two ends of the crossing answering each other.
+ *  - the bells of the level crossings that shut: two tones that rub against each other, struck 130 times a minute.
  *  - horns.
  *
  * It is a bed under the own vehicle (`LEVEL`; tools/city-wav.ts holds it against the vehicles' figures of
@@ -20,7 +21,7 @@
  */
 
 /** voices there are of each kind */
-export const CARS = 5, TRAINS = 2, BIRDS = 2, HORNS = 2;
+export const CARS = 5, TRAINS = 2, BIRDS = 2, BELLS = 2, HORNS = 2;
 /**
  * What there is to hear, as numbers (`Scene`): the murmur (its sound pressure in units of one car at 50 km/h, 7.5 m
  * away), how wet the road is, then for each
@@ -28,10 +29,11 @@ export const CARS = 5, TRAINS = 2, BIRDS = 2, HORNS = 2;
  *  - train: who, m to the nearest part of it, side, m/s, 1 = that part is on a bridge, m its front is past the rail joint
  *    there, how many cars
  *  - bird: which crossing, m, side, s since the people's green began, 1 = カッコー, 0 = ピヨ
+ *  - bell: which level crossing, m, side, s since it began to ring, 1 = the arms are down (it rings lower then)
  *  - horn: a number that is new with each, m, side, pitch
  */
-export const PER = { car: 6, train: 7, bird: 5, horn: 4 } as const;
-export const AT = { murmur: 0, wet: 1, cars: 2, trains: 2 + CARS * PER.car, birds: 2 + CARS * PER.car + TRAINS * PER.train, horns: 2 + CARS * PER.car + TRAINS * PER.train + BIRDS * PER.bird } as const;
+export const PER = { car: 6, train: 7, bird: 5, bell: 5, horn: 4 } as const;
+export const AT = { murmur: 0, wet: 1, cars: 2, trains: 2 + CARS * PER.car, birds: 2 + CARS * PER.car + TRAINS * PER.train, bells: 2 + CARS * PER.car + TRAINS * PER.train + BIRDS * PER.bird, horns: 2 + CARS * PER.car + TRAINS * PER.train + BIRDS * PER.bird + BELLS * PER.bell } as const;
 export const SCENE = AT.horns + HORNS * PER.horn;
 export type Scene = Float32Array;
 
@@ -47,11 +49,13 @@ const ENGINES = [
 const CAR_LENGTH = 20, AXLES = [2.05, 4.15, 15.85, 17.95];
 /** s between two calls of a crossing's birds */
 const CALL = 1.5;
+/** a level crossing's bell: its two tones (Hz), s from stroke to stroke */
+const BELL = [700, 752], STROKE = 60 / 130;
 /** nobody tells it anything for so long (s): the game stands still, or the town is left; it fades */
 const DEAF = 0.4;
 
 /** the parts' levels, and what the ward hums by itself in the murmur's units */
-const LEVEL = { murmur: 0.034, tyres: 0.036, spray: 0.025, engine: 0.017, air: 0.07, roar: 0.03, bridge: 0.26, joint: 0.9, bird: 0.0105, horn: 0.05 };
+const LEVEL = { murmur: 0.034, tyres: 0.036, spray: 0.025, engine: 0.017, air: 0.07, roar: 0.03, bridge: 0.26, joint: 0.9, bird: 0.0105, bell: 0.036, horn: 0.05 };
 const HUM = 0.11;
 /** what comes together never comes near the own engine: above this (−32 dB(A)) three more are heard as one */
 const CEILING = 0.025, RATIO = 3;
@@ -141,6 +145,10 @@ class BirdVoice extends Voice {
   cuckoo = false;
   phase = 0;
 }
+class BellVoice extends Voice {
+  since = -1;
+  down = 0;
+}
 class HornVoice extends Voice {
   left = 0;
   pitch = 1;
@@ -169,6 +177,7 @@ export class CitySynth {
   private readonly cars: CarVoice[];
   private readonly trains: TrainVoice[];
   private readonly birds: BirdVoice[];
+  private readonly bells: BellVoice[];
   private readonly horns: HornVoice[];
   private s: number;
   private murmur = 0;
@@ -191,6 +200,7 @@ export class CitySynth {
     this.cars = Array.from({ length: CARS }, () => new CarVoice(rate));
     this.trains = Array.from({ length: TRAINS }, () => new TrainVoice(rate));
     this.birds = Array.from({ length: BIRDS }, () => new BirdVoice());
+    this.bells = Array.from({ length: BELLS }, () => new BellVoice());
     this.horns = Array.from({ length: HORNS }, () => new HornVoice(rate));
     this.bands = [430, 430, 1100, 1100].map((f, i) => new Band(rate, f, i < 2 ? 0.45 : 0.6));
   }
@@ -241,6 +251,13 @@ export class CitySynth {
       if (id !== b.id || Math.abs(b.since - a[i + 3]) > 0.1) (b.id = id), (b.since = a[i + 3]);
       b.cuckoo = a[i + 4] > 0.5;
       b.aim(10 / Math.max(5, a[i + 1]), a[i + 2]);
+    });
+    this.bells.forEach((b, k) => {
+      const i = AT.bells + k * PER.bell, id = a[i];
+      if (!id) return void ((b.id = 0), (b.since = -1), b.aim(0, 0), (b.l = b.r = 0));
+      if (id !== b.id || Math.abs(b.since - a[i + 3]) > 0.1) (b.id = id), (b.since = a[i + 3]);
+      b.down = a[i + 4];
+      b.aim(6 / Math.max(3, a[i + 1]), a[i + 2]);
     });
     this.horns.forEach((h, k) => {
       const i = AT.horns + k * PER.horn;
@@ -341,6 +358,19 @@ export class CitySynth {
       }
       b.since += dt;
       if (b.phase > 1e4) b.phase %= 2 * Math.PI;
+    }
+    // ---- the level crossings' bells
+    for (const b of this.bells) {
+      if (b.since < 0) continue;
+      const loud = LEVEL.bell * (b.down ? 0.6 : 1), w = 2 * Math.PI;
+      for (let i = 0; i < n; i++) {
+        const t = (b.since + i / rate) % STROKE, env = Math.min(1, t / 0.0015) * Math.exp(-t / 0.15) * Math.min(1, (STROKE - t) / 0.01);
+        let y = 0;
+        for (const f of BELL) y += Math.sin(w * f * t) + 0.32 * Math.sin(2 * w * f * t + 0.7) + 0.2 * Math.sin(2.76 * w * f * t);
+        b.l += (b.tl - b.l) * near, b.r += (b.tr - b.r) * near;
+        (L[i] += y * env * loud * b.l), (R[i] += y * env * loud * b.r);
+      }
+      b.since += dt;
     }
     // ---- horns
     for (const h of this.horns) {

@@ -3,7 +3,7 @@
  * to hold against the vehicles':
  *   npx tsx tools/city-wav.ts [<dir for the WAVs>]
  * Scenes: a quiet quarter, a big street, a car passing at 3 m (dry, wet), a truck and a bus, one that halts, a train beside one and on the bridge overhead,
- * the crossings' birds, a horn, and all of it at once. For each the level over its whole length and of its loudest
+ * the crossings' birds, a level crossing's bell, a horn, and all of it at once. For each the level over its whole length and of its loudest
  * quarter of a second, dB(A) re full scale as tools/rain-wav.ts has them: they compare with the figures of
  * tools/rain-mix.ts (same bus: a car under power −23 … −25, coasting −27 … −31, a commuter train's cab at 60 km/h −35.5,
  * the rain −36.6). Nothing here may come near a car under power.
@@ -55,6 +55,8 @@ export const SCENES: Record<string, { seconds: number; plan: Plan }> = {
   piyo: { seconds: 6, plan: (t, s) => put(s, 'bird', 0, [1, 14, -0.4, t, 0]) },
   'idling-truck': { seconds: 5, plan: (_, s) => put(s, 'car', 0, [1, 5, -0.5, 0, 0, 2]) },
   'idling-bus': { seconds: 5, plan: (_, s) => put(s, 'car', 0, [1, 5, -0.5, 0, 0, 3]) },
+  bell: { seconds: 8, plan: (t, s) => put(s, 'bell', 0, [1, 6, -0.3, t, 0]) },
+  'bell-down': { seconds: 8, plan: (t, s) => put(s, 'bell', 0, [1, 6, -0.3, t, 1]) },
   horn: { seconds: 4, plan: (t, s) => t > 2 && put(s, 'horn', 0, [1, 8, 0.3, 1]) },
   all: {
     seconds: 24, plan: (t, s) => {

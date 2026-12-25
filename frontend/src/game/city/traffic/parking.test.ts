@@ -3,9 +3,10 @@ import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { latticeAt } from '../build';
 import { KIND, LEVEL, PER, POINTS, RUN, SHEET, decodeRoads, decodeSheet, emptyTile, type Sheet } from '../format';
-import { CLOSED } from './fleet';
-import { BAY, STAND, STEEP, STRIPE, groundOf, park, strips } from './parking';
-import { courseOf, lanesOf } from './paths';
+import { CLOSED, NIGHT } from './fleet';
+import { BAY, STAND, STEEP, STRIPE, groundOf, park, rank, strips, type Ranked } from './parking';
+import { along, courseOf, lanesOf, weave, type Spot } from './paths';
+import { Marks, Tracks } from './tracks';
 
 /** a yard of 128 × 108 m south of a street, a building in its middle whose front looks at the street, a fence with a gate */
 function yard(): Sheet {
@@ -116,5 +117,42 @@ describe.runIf(existsSync(`${PACK}index.json`))('parked vehicles in the town of 
     }
     expect(all).toBeGreaterThan(150);
     expect(kerbs).toBeGreaterThan(3);
+  }, 60000);
+
+  it('are taxis too, at the kerbs of the quarters that live by night, and whoever drives there passes them', () => {
+    const read = (f: string) => new Uint8Array(gunzipSync(readFileSync(PACK + f)));
+    const index = JSON.parse(readFileSync(`${PACK}index.json`, 'utf8')) as { sheets: string[] }, roads = decodeRoads(read('roads.bin')), marks = new Marks(), sheets = index.sheets.filter((n) => {
+      const [i, j] = n.split('_').map(Number);
+      return NIGHT.some((q) => Math.hypot(Math.max(0, Math.abs((i + 0.5) * SHEET - q.x) - SHEET / 2), Math.max(0, Math.abs((j + 0.5) * SHEET - q.z) - SHEET / 2)) < q.r);
+    }).map((n) => {
+      const sheet = decodeSheet(read(`${n}.bin`));
+      marks.add(n, sheet);
+      return sheet;
+    }), taxis = () => sheets.flatMap((q) => each(park(q, roads, []).stands)).filter((q) => q[3] >= 1);
+    expect(taxis()).toEqual([]);
+    rank(roads, NIGHT);
+    const all = taxis(), streets = roads.streets.filter((q: Ranked) => q.ranks), p: Spot = [0, 0, 0, 1];
+    expect(new Set(streets.map((q) => roads.names[q.name]))).toContain('区役所通り');
+    expect(all.length).toBeGreaterThan(30);
+    const web = weave(roads, { closed: CLOSED, nights: NIGHT }), tracks = new Tracks(web, roads, marks), lanes = web.runs.filter((r) => r.pieces.some((q) => (roads.streets[q.street] as Ranked).ranks));
+    for (const [x, z, a] of all) {
+      const near = streets.map((q) => {
+        const c = courseOf(q);
+        let least = 99, end = 0, side = 0;
+        for (let m = 0; m <= c.length; m += 0.5) {
+          along(c, m, p);
+          const d = Math.hypot(p[0] - x, p[1] - z);
+          if (d < least) (least = d), (end = Math.min(m, c.length - m)), (side = (x - p[0]) * Math.cos(a) - (z - p[1]) * Math.sin(a));
+        }
+        return { least, end, side };
+      }).sort((q, r) => q.least - r.least)[0];
+      // on the left as it looks, off the corners
+      expect(near.side, `${x},${z}`).toBeGreaterThan(2);
+      expect(near.end, `${x},${z}`).toBeGreaterThan(8);
+      let least = 99;
+      for (const r of lanes) if (Math.abs(r.from[0] - x) < 300 && Math.abs(r.from[1] - z) < 300) for (let m = 0; m < r.length; m += 1) tracks.pose(r.first, m, 0, p), (least = Math.min(least, Math.hypot(p[0] - x, p[1] - z)));
+      expect(least, `the lane beside the one at ${x},${z}`).toBeGreaterThan(0.85 + 0.85 + 0.2);
+    }
+    for (let i = 0; i < all.length; i++) for (let j = 0; j < i; j++) if (Math.hypot(all[i][0] - all[j][0], all[i][1] - all[j][1]) < 6) expect(into(all[i], all[j])).toBeLessThan(0);
   }, 60000);
 });

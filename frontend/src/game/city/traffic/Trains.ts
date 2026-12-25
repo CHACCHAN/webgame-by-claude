@@ -11,11 +11,11 @@ import { DRAW_ORDER } from '../../render/drawOrder';
 import { LAMP_GLINT } from '../../render/lampFieldNode';
 import { loadSaloon, saloon, saloonEnds, saloonLight, saloonMap } from '../../render/trainInterior';
 import { GROUP_CAR, GROUP_PROXY, RAPIER, groups } from '../../vehicle/PhysicsWorld';
-import type { Track } from '../format';
 import { Batch } from './batch';
-import { BOGIES, CAR, STEP, Steady, heard, leaves, railways, run, spot, trains, type Heard, type Run, type Train, type Way } from './rails';
+import { BOGIES, CAR, STEP, Steady, heard, leaves, run, spot, trains, type Heard, type Run, type Train, type Way } from './rails';
 import { TrainShade } from './trainShade';
 import { PART, SIDE, readTrains, type CarMesh, type TrainCars } from './trainCars';
+import { RELEASED } from '../../release';
 import { asset } from '../../../files';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -34,12 +34,17 @@ const HALF = { x: 1.48, y: 1.7, z: 9.85 };
 /** live numbers for a probe: light behind the windows, displays, lamps and their glare */
 export const TRAIN_LAMPS = { window: 2.4, led: 1.6, head: 5, tail: 1.3, glareHead: 2.2, glareTail: 0.8 };
 
-export interface TrainFiles {
+/** cars and the picture they share */
+interface Stock {
   cars: TrainCars;
   picture: ImageBitmap;
   skin: ImageBitmap;
 }
-/** the models' file and pictures, and the saloon behind their windows (which may stay away: then the windows are plainly lit) */
+export interface TrainFiles extends Stock {
+  /** the town's own train (tools/blender/traffic/commuter.py), once it is shown: a picture for itself */
+  own: Stock | null;
+}
+/** the models' files and pictures, and the saloon behind their windows (which may stay away: then the windows are plainly lit) */
 export async function loadTrainFiles(): Promise<TrainFiles> {
   const get = async (file: string) => {
     const res = await fetch(asset(`/models/traffic/${file}`));
@@ -47,13 +52,17 @@ export async function loadTrainFiles(): Promise<TrainFiles> {
     return res;
   };
   const image = (file: string) => get(file).then((r) => r.blob()).then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
+  const stock = async (name: string): Promise<Stock> => {
+    const [cars, picture, skin] = await Promise.all([
+      get(`${name}.bin`).then((r) => new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()).then((b) => readTrains(new Uint8Array(b))),
+      image(`${name}.webp`), image(`${name}-skin.webp`),
+    ]);
+    return { cars, picture, skin };
+  };
   loadSaloon();
-  const [cars, picture, skin] = await Promise.all([
-    get('trains.bin').then((r) => new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()).then((b) => readTrains(new Uint8Array(b))),
-    image('trains.webp'), image('trains-skin.webp'),
-  ]);
+  const [files, own] = await Promise.all([stock('trains'), RELEASED.cityline ? stock('commuter') : null]);
   for (const until = performance.now() + 3000; !saloonMap && performance.now() < until; ) await new Promise((r) => setTimeout(r, 30));
-  return { cars, picture, skin };
+  return { ...files, own };
 }
 
 const data = (name: string): N => attribute(name, 'vec4');
@@ -63,7 +72,8 @@ const left: N = normalize(vec3(fwd.z, 0, fwd.x.negate())), up: N = cross(fwd.xyz
 const turned = (n: N): N => left.mul(n.x).add(up.mul(n.y)).add(fwd.xyz.mul(n.z));
 
 class TrainMaterial extends MeshStandardNodeMaterial {
-  constructor(picture: THREE.Texture, skin: THREE.Texture, night: N) {
+  /** `side`: how many liveries the picture holds each way */
+  constructor(picture: THREE.Texture, skin: THREE.Texture, night: N, side: number) {
     super({ side: THREE.DoubleSide });
     this.name = 'town-train';
     this.userData.lampGlint = LAMP_GLINT;
@@ -78,7 +88,7 @@ class TrainMaterial extends MeshStandardNodeMaterial {
       if (builder.renderer.getMRT()?.has('velocity')) positionPrevious.assign(q.sub(fwd.xyz.mul(at.w)));
       return q;
     })();
-    const spotAt: N = varying(uv().add(vec2(mod(fwd.w, SIDE), floor(fwd.w.div(SIDE).add(0.01)))).div(SIDE));
+    const spotAt: N = varying(uv().add(vec2(mod(fwd.w, side), floor(fwd.w.div(side).add(0.01)))).div(side));
     const c: N = texture(picture, spotAt).toVar(), s: N = texture(skin, spotAt).toVar(), part: N = varying(corner.w.mul(127)), lamps: N = varying(more.x);
     const is = (k: number): N => step(k - 0.5, part).mul(step(part, k + 0.5));
     const pos: N = varying(p), window: N = clamp(float(1).sub(c.a).mul(2), 0, 1);
@@ -162,9 +172,10 @@ export class Trains {
   private readonly near: Batch[] = [];
   private readonly far: Batch[] = [];
   private readonly glare: Batch;
-  /** by line: its livery's square, its model */
+  /** by line: its livery's square, its model, and where its cars' meshes for afar are in `far` */
   private readonly square: number[];
   private readonly model: number[];
+  private readonly afar: number[];
   /** where a way runs under the ground: nothing is drawn there */
   private readonly deep: Uint8Array[];
   private readonly night = { value: 1 };
@@ -176,12 +187,14 @@ export class Trains {
   /** the moment the bodies stand at */
   private readonly steady = new Steady();
 
-  constructor(files: TrainFiles, tracks: readonly Track[], names: readonly string[], shadows: boolean, private readonly physics: { world: RAPIER.World } | null, ground: (x: number, z: number) => number) {
+  constructor(files: TrainFiles, ways: readonly Way[], shadows: boolean, private readonly physics: { world: RAPIER.World } | null, ground: (x: number, z: number) => number) {
     this.group.name = 'trains';
-    const { cars, picture, skin } = files, models = [...new Set(cars.liveries.map((l) => l.model))];
-    this.ways = railways(tracks, names).filter((w) => cars.liveries.some((l) => l.id === w.line.model));
-    this.square = this.ways.map((w) => cars.liveries.findIndex((l) => l.id === w.line.model));
-    this.model = this.square.map((k) => models.indexOf(cars.liveries[k].model));
+    const stocks: Stock[] = files.own ? [files, files.own] : [files], models = stocks.map(({ cars }) => [...new Set(cars.liveries.map((l) => l.model))]), all = models.flat();
+    const of = (w: Way) => stocks.findIndex(({ cars }) => cars.liveries.some((l) => l.id === w.line.model)), livery = (w: Way) => stocks[of(w)].cars.liveries.findIndex((l) => l.id === w.line.model);
+    this.ways = ways.filter((w) => of(w) >= 0);
+    this.square = this.ways.map(livery);
+    this.model = this.ways.map((w) => all.indexOf(stocks[of(w)].cars.liveries[livery(w)].model));
+    this.afar = this.ways.map((w) => 2 * of(w));
     this.deep = this.ways.map((w) => w.on.map((on, i) => (on === 2 && ground(w.p[3 * i], w.p[3 * i + 1]) > w.p[3 * i + 2] + 2.5 ? 1 : 0)));
     const map = (image: ImageBitmap, space: THREE.ColorSpace) => {
       const t = new THREE.Texture(image as unknown as HTMLImageElement);
@@ -189,27 +202,34 @@ export class Trains {
       this.trash.push(t);
       return t;
     };
-    const night: N = (uniform(1) as N).onRenderUpdate(() => this.night.value), body = new TrainMaterial(map(picture, THREE.SRGBColorSpace), map(skin, THREE.NoColorSpace), night);
-    const put = (name: string, most: number, look: string, mid: boolean, order: number) => {
-      const b = new Batch(`train-${name}`, geometry(cars.meshes.find((m) => m.name === name)!), body, ROOM, most, RECORD);
-      // (what the windows look into: the same for every car of a mesh)
-      b.mesh.userData.trainWindows = { layout: saloon(look, mid ? 1 : 0, 2.95), ends: saloonEnds(look, mid ? 1 : 0) };
-      (b.mesh.renderOrder = order), (b.mesh.receiveShadow = shadows);
-      this.group.add(b.mesh);
-      return b;
-    };
-    for (const m of models) for (const kind of ['head', 'mid']) {
-      const b = put(`${m}-${kind}-near`, FEW, m, kind === 'mid', DRAW_ORDER.vehicle + 0.05);
-      b.mesh.castShadow = shadows;
-      this.near.push(b);
-    }
-    for (const kind of ['head', 'mid']) this.far.push(put(`${kind}-far`, MANY, models[0], kind === 'mid', DRAW_ORDER.vehicle + 0.06));
-    const places = models.flatMap((m) => [cars.lamps[m].head, cars.lamps[m].tail].flatMap(([x, y, z, half], tail) => [1, -1].map((side) => new THREE.Vector4(side * x, y, z, tail ? half * 5 : half * 8))));
+    const night: N = (uniform(1) as N).onRenderUpdate(() => this.night.value);
+    stocks.forEach(({ cars, picture, skin }, i) => {
+      const body = new TrainMaterial(map(picture, THREE.SRGBColorSpace), map(skin, THREE.NoColorSpace), night, i ? 1 : SIDE);
+      // (the town's own train has the saloon of the other trains, and is 10 cm narrower)
+      const put = (name: string, from: TrainCars, most: number, model: string, mid: boolean, order: number) => {
+        const b = new Batch(`train-${name}`, geometry(from.meshes.find((m) => m.name === name)!), body, ROOM, most, RECORD), look = i ? 'e233' : model;
+        // (what the windows look into: the same for every car of a mesh)
+        b.mesh.userData.trainWindows = { layout: saloon(look, mid ? 1 : 0, i ? 2.85 : 2.95), ends: saloonEnds(look, mid ? 1 : 0) };
+        (b.mesh.renderOrder = order), (b.mesh.receiveShadow = shadows);
+        this.group.add(b.mesh);
+        return b;
+      };
+      for (const m of models[i]) for (const kind of ['head', 'mid']) {
+        const b = put(`${m}-${kind}-near`, cars, FEW, m, kind === 'mid', DRAW_ORDER.vehicle + 0.05);
+        b.mesh.castShadow = shadows;
+        this.near.push(b);
+      }
+      // (from afar all trains have one shape)
+      for (const kind of ['head', 'mid']) this.far.push(put(`${kind}-far`, files.cars, MANY, models[i][0], kind === 'mid', DRAW_ORDER.vehicle + 0.06));
+      this.trash.push(body);
+    });
+    const lamps = stocks.flatMap(({ cars }, i) => models[i].map((m) => cars.lamps[m]));
+    const places = lamps.flatMap((l) => [l.head, l.tail].flatMap(([x, y, z, half], tail) => [1, -1].map((side) => new THREE.Vector4(side * x, y, z, tail ? half * 5 : half * 8))));
     const glare = glareMaterial(places);
     this.glare = new Batch('train-lamps', quads(), glare, ROOM, MANY / 4, RECORD);
     this.glare.mesh.renderOrder = 3;
     this.group.add(this.glare.mesh);
-    this.trash.push(body, glare);
+    this.trash.push(glare);
   }
 
   /** A frame: `now` = s of the clock everybody shares. */
@@ -241,7 +261,7 @@ export class Trains {
         const visible = !camera || _f.intersectsSphere(_s.set(_s.center.set(x, y + 2, z), 10.6)), close = d < NEAR;
         // (a near one out of sight still throws its shadow)
         if (!visible && !(close && near[0].mesh.castShadow)) continue;
-        const l = turn / Math.hypot(ENDS[0] - ENDS[3], ENDS[1] - ENDS[4], ENDS[2] - ENDS[5]), into = close ? near[2 * this.model[t.way] + (head ? 0 : 1)] : far[head ? 0 : 1];
+        const l = turn / Math.hypot(ENDS[0] - ENDS[3], ENDS[1] - ENDS[4], ENDS[2] - ENDS[5]), into = close ? near[2 * this.model[t.way] + (head ? 0 : 1)] : far[this.afar[t.way] + (head ? 0 : 1)];
         const put = (to: Batch) => {
           const o = to.add(), r = to.data;
           if (o < 0) return;
@@ -301,7 +321,7 @@ export class Trains {
   /** a body where its car is at a moment */
   private set(s: Solid, now: number, jump: boolean) {
     const w = this.ways[s.way];
-    run(w, now - leaves(w, s.way, s.k), _run);
+    run(w, now - leaves(w, s.k), _run);
     if (_run.s < 0) return;
     const m = _run.s + ((w.line.cars - 1) / 2 - s.car) * CAR;
     spot(w, m + BOGIES / 2, ENDS), spot(w, m - BOGIES / 2, ENDS, 3);

@@ -471,7 +471,7 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   texture. The corner's colour says what glows only by night, always, or folds; the texture's alpha how much is paint, or how
   bright it burns. Plates, 空車 / 賃走, firms and routes are pictures one step apart in the texture; `looks` = how many the
   distance tells apart. `heavy` in `fleet.ts` (streets, tightest bend, pull) keeps trucks and buses on ways that fit (`routes` /
-  `astray` in `timetable.ts`); with the switch off the cars' timetable stays the same to the bit. Sound: `ENGINES` in
+  `astray` in `timetable.ts`); with the switch off none of them is in the timetable. Sound: `ENGINES` in
   `audio/city.ts`. In a tunnel everybody has the lamps on by day too (`Ground.indoors`). A probe that looks for crosswalks leaves
   out lanes with `level` ≠ 0.
 - Shinjuku's loose things (`src/game/city/things/`, switch `citythings`; docs/SHINJUKU.md §5): the tiles' workers say where they
@@ -482,6 +482,25 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   corners with the `SHIFT` flag. After a change of a picture: `tools/city/things-atlas.cjs`, `blender-models.cjs things`, then a
   build (the model and the code both hold the picture's places); of a sound: `knocks-wav.ts`; of the look: `things-sheet.cjs`.
   A profile shows the town's shadow maps under whatever is drawn first in a frame.
+- Shinjuku's private line and level crossings (switch `cityline`; `traffic/rails.ts` `LOCAL`, `crossings.ts`, `CrossingGates.ts`): when a
+  crossing is shut is a function of the clock, from the trains' timetable. Whatever moves near rails asks `life.crossings.at(x, z)`, then
+  `shut(i, life.now)`, never the arm. `cut` splits the streets there for the lanes: between the gates nobody stands. Arms stop nobody, the train is
+  solid. `commuter.py` writes the train's three files itself. After a new pack: `npx tsx tools/traffic-stops.ts`, then `rails.test.ts` and
+  `crossings.test.ts`. How full a street is: `CROWD` by class; `like(run, table)` lifts class 3 to the next class between 6 and 8 m from kerb to
+  kerb; `NIGHT` (`fleet.ts`) = quarters whose through streets are sought after. With `cityfleet` taxis wait there (`parking.ts` `RANK`), and the lanes
+  keep 0.6 m further out (`tracks.ts` `ASIDE`). A probe must not set the held clock back by a few seconds: the worker keeps only the last ones, and the
+  cars stay hidden.
+- Shinjuku's people (`src/game/city/people/`, switch `citypeople`; docs/SHINJUKU.md §3): like the traffic a function of the shared clock and the seed,
+  nothing sent. A worker (`ways.ts` where one can walk, `trips.ts` who comes out of which door when, `ease.ts` how they give way) tells half seconds;
+  the page follows curves through them (`Walkers.ts`) and bends them itself for vehicles (`aside.ts`: nobody can be hit, no collider) and loose things
+  (`round.ts`). In ways / trips / places / ease only + − × ÷ and `Math.sqrt`, dice only `roll`. The ways know only the survey: a wall the page adds by
+  itself (garden walls, ground steps, parapets) must also be told to `people/ground.ts`, or people walk through it. What stands loosely keeps within
+  `KERB` 0.5 m of the kerb or `FRONT` 0.9 m of the fronts (`told.ts`). At a shut level crossing they wait (`Region.barred`); a new line whose trains
+  cross streets needs its crossings in `life.crossings`. With people, whoever turns off at a signal waits for them (`WebOptions.walkers`). Drawing
+  (`PeopleView.ts`): one record a person in shared draws, four levels from one list of tubes (`people.bin`). Outfits come from `looks.ts` by dice in a
+  fixed order: add at the end, or everybody changes clothes. A haircut over the ears takes a `…-under` head. Skin marks itself in the scene's alpha for
+  the occlusion (`spare` in `ambientOcclusion.ts`). Models: `tools/blender/people/people.py`, then `tools/people-atlas.cjs`. Look:
+  `tools/people-sheet.cjs` (`close` = faces from 1.5 m); from above `tools/city/people-map.ts`.
 - **A smooth thing near street lamps needs `userData.lampGlint`** (`render/lampFieldNode.ts` `LAMP_GLINT`: windows, the
   cars' glass, the traffic's coat, trains): the lamps are points, and a point light's highlight at roughness 0.07 is fifty to eighty times
   as bright as the lamp's own lens is drawn; the bloom makes a white ball of it. It caps each lamp's image in the gloss
@@ -974,8 +993,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   vehicles out of `VEHICLE_ORDER` / `vehiclesFor`, and the server's `tracks` / `cars` leave out every entry with
   `'release' => '<name>'` (the whole list stays as `catalog` for tests). A check build with an entry on:
   `VITE_<NAME>=1 npm run build`, `<NAME>=1 npx tsx tools/…`, `<NAME>=1 npx vitest run`. `edwards` is on since 11-13,
-  `tanks` since 11-20 (v2.8.0); `citytrees` (Shinjuku's street trees), `cityfleet` (its own traffic) and `citythings` (what
-  stands loose in its streets) are off until the owner has seen their sheets. Backend tests set the switch
+  `tanks` since 11-20 (v2.8.0); `citytrees` (Shinjuku's street trees), `cityfleet` (its own traffic), `citythings` (what
+  stands loose in its streets), `citypeople` and `cityline` (the private line and its crossings) are off until the owner has seen their sheets. Backend tests set the switch
   themselves (`TestCase::edwards(bool)`, `tanks(bool)`), so they hold either way.
 - Which vehicle runs where: ONE rule on the server, `App\Support\Vehicles` (`on($track)`, `allowedOn`, `fallback` =
   the course's first vehicle), read from `game.cars.<id>.courses` (none = everywhere); the game's side is

@@ -1,0 +1,571 @@
+import * as THREE from 'three';
+import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type NodeBuilder } from 'three/webgpu';
+import {
+  Fn, If, abs, atan, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, ivec2, log2, max, min, mix, mod, normalLocal, normalView, normalViewGeometry, normalize, output, positionGeometry, positionPrevious,
+  positionView, positionViewDirection, screenSize, sign, sin, smoothstep, step, texture, textureLoad, uniform, varying, varyingProperty, vec2, vec3, vec4,
+} from 'three/tsl';
+import { asset } from '../../../files';
+import { spare } from '../../render/ambientOcclusion';
+import { lightTransmission } from '../../render/atmosphere';
+import { citySky } from '../../render/cityLight';
+import { DRAW_ORDER } from '../../render/drawOrder';
+import { grain } from '../../render/grain';
+import { LAMP_GLINT } from '../../render/lampFieldNode';
+import { CASTER_LAYER } from '../../render/viewLayers';
+import { wetness } from '../../render/weather';
+import { Batch } from '../traffic/batch';
+import { LEVELS, STRIDE, WIDE, readFigures, type Figures } from './figures';
+import { Gait, repertoire, type Person, type Repertoire } from './gait';
+import { CLOTH, LOOKS, WORN, makeLook, wardrobe, type Look } from './looks';
+
+/**
+ * Draws the people `Walkers.ts` moves about. A person is a record of `ROOM` numbers; everybody in the picture is in one of
+ * `LEVELS` draw calls (by the distance, all of one material), those near the player once more for the shadow maps, once for
+ * the dark under their feet, and with their umbrellas when it rains. What a person looks like stands in textures:
+ *  - `places`: every shape's vertices (`figures.ts`); a vertex of a level's list picks the one of the shape that is worn;
+ *  - `looks`: which shape lies in each slot, and its colours (`looks.ts`), a row an outfit;
+ *  - `clips`: the bones' matrices, a column a row of a matrix, a row a frame of a gait or a pose (`gait.ts` says which);
+ *  - `cloth` and `dye`: the folds, the hollows, where the second and third colour go.
+ * From one level to the next, and where somebody comes or goes, the pixels change over one by one (`grain`). Nothing is
+ * made while driving: meshes, buffers and shaders are there from the loading screen on, and no light is added.
+ */
+type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** m up to which each level is drawn, and over how many m to each side it changes over to the next (× the quality's reach) */
+const REACH = [10, 26, 62, 160], OVER = [1, 2.2, 5, 10];
+/** people a level can hold; who does not find room is drawn a level coarser */
+const MOST = [24, 130, 320, 640];
+/** m: who throws a shadow into the maps, who stands in the dark of his feet; so many of them at most */
+const CASTS = 38, SHADES = 70, CASTERS = 120, UNDER = 320, UMBRELLAS = 420;
+/** m a shadow reaches from who throws it: outside the picture by more than that nobody is asked for his */
+const THROWN = 4;
+/** numbers a person: his place and the way he faces; look (+ 1024 × the telephone's shape), height, breadth, where the grain begins to show him; the two
+ * clips and their phases; the share of the second, what the left arm, the right one and the head do instead (from + 4096 ×
+ * to); his place a frame ago; how far the phases went since then, how far the head is turned, where the grain ends */
+const ROOM = 24;
+const RECORD = ['manAt', 'manIs', 'manDo', 'manArms', 'manWas', 'manMore'];
+/** how bright a lamp's image is at most on cloth, skin and hair (a point light's highlight stood on locks and leather like splinters of glass; the pavement under a lamp has about as much) */
+const SHEEN = 0.12;
+/** live numbers for a probe: how bright a telephone is and the face over it; how dark it is under the feet */
+export const PEOPLE = { screen: 0.9, face: 0.05, under: 0.62, hollow: 0.65 };
+
+export interface PeopleFiles {
+  figures: Figures;
+  cloth: ImageBitmap;
+  dye: ImageBitmap;
+}
+
+/** What the view needs. `small`: the pictures at half their size. */
+export async function loadPeopleFiles(small: boolean): Promise<PeopleFiles> {
+  const get = async (file: string) => {
+    const res = await fetch(asset(`/models/people/${file}`));
+    if (!res.ok || res.headers.get('content-type')?.includes('text/html')) throw new Error(`/models/people/${file}: ${res.status}`);
+    return res;
+  };
+  const picture = async (file: string) => {
+    const b = await (await get(file)).blob(), plain = { colorSpaceConversion: 'none', premultiplyAlpha: 'none' } as const, whole = await createImageBitmap(b, plain);
+    if (!small) return whole;
+    const half = await createImageBitmap(whole, { ...plain, resizeWidth: whole.width >> 1, resizeHeight: whole.height >> 1, resizeQuality: 'high' });
+    whole.close();
+    return half;
+  };
+  const [figures, cloth, dye] = await Promise.all([get('people.bin').then(unzip).then(readFigures), picture('cloth.webp'), picture('dye.webp')]);
+  return { figures, cloth, dye };
+}
+async function unzip(res: Response): Promise<Uint8Array> {
+  const b = new Uint8Array(await res.arrayBuffer());
+  if (b[0] !== 0x1f || b[1] !== 0x8b) return b;
+  return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+}
+
+// ---- the record in the vertex stage
+const data = (name: string): N => attribute(name, 'vec4');
+const vary = (node: N): N => varying(node);
+const at = data('manAt'), is = data('manIs'), does = data('manDo'), arms = data('manArms'), was = data('manWas'), more = data('manMore');
+/** a live number (`PEOPLE`) */
+const level = (key: keyof typeof PEOPLE): N => (uniform(0) as N).onRenderUpdate(() => PEOPLE[key]);
+/** 1 by night */
+const dark: N = uniform(1);
+/** a place in a figure's own frame (he looks along z), in the world */
+const stand = (p: N, a: N, spot: N): N => {
+  const c: N = cos(a), s: N = sin(a);
+  return vec3(p.x.mul(c).add(p.z.mul(s)), p.y, p.z.mul(c).sub(p.x.mul(s))).add(spot);
+};
+
+/** the textures, and how a figure is put together from them in the vertex stage */
+class Figure {
+  readonly places: THREE.DataTexture;
+  readonly clips: THREE.DataTexture;
+  readonly looks: THREE.DataTexture;
+  constructor(readonly f: Figures, looks: readonly Look[]) {
+    const make = (data: BufferSource, w: number, h: number, type: THREE.TextureDataType) => {
+      const t = new THREE.DataTexture(data as never, w, h, THREE.RGBAFormat, type);
+      t.needsUpdate = true;
+      return t;
+    };
+    this.places = make(f.places as never, WIDE, f.rows, THREE.FloatType);
+    this.looks = make(wardrobe(looks, f) as never, WORN, looks.length, THREE.UnsignedByteType);
+    this.clips = make(f.clips as never, f.columns, f.frames, THREE.HalfFloatType);
+    this.clips.minFilter = this.clips.magFilter = THREE.LinearFilter;
+  }
+  dispose() {
+    this.places.dispose(), this.clips.dispose(), this.looks.dispose();
+  }
+
+  /** a row of a matrix at a phase of its clip */
+  private row(column: N, phase: N): N {
+    const { columns, frames } = this.f;
+    return (texture(this.clips, vec2(column.add(0.5).div(columns), phase.mul(frames - 1).add(0.5).div(frames))) as N).level(0);
+  }
+  /** the three rows of a bone's matrix */
+  private bone(column: N, bone: N, phase: N): N[] {
+    const c: N = column.add(bone.mul(3)).toVar();
+    return [0, 1, 2].map((q) => this.row(c.add(q), phase));
+  }
+  /** what the look's texel `k` says (`WORN` of them) */
+  look(k: N): N {
+    return textureLoad(this.looks, ivec2(int(k.add(0.5)), int(mod(is.x, 1024).add(0.5))));
+  }
+  /** the texel of the places' texture with this number */
+  texel(i: N): N {
+    const k: N = int(i);
+    return textureLoad(this.places, ivec2(k.mod(WIDE), k.div(WIDE)));
+  }
+
+  /**
+   * Bends a place (and a normal) of the body at rest. `cls`: 0 the trunk's and the legs' bones, 1 and 2 the left and the
+   * right arm's, 3 the head's, which are told relative to the chest; `bones`, `shares`: three of each, the strongest first
+   * (31: the chest itself). `before`: also where it was a frame ago (from the strongest bone alone).
+   */
+  bend(p: N, n: N | null, cls: N, bones: N, shares: N, before: boolean): { now: N; turned: N | null; was: N } {
+    const { f } = this, body: N = step(cls, 0.5).toVar(), head: N = step(2.5, cls).toVar(), right: N = step(1.5, cls).mul(float(1).sub(head)).toVar();
+    // ---- the two columns: a clip's own arm or head, or what it does instead
+    const over: N = mix(mix(arms.y, arms.z, right), arms.w, head).toVar(), to: N = floor(over.div(4096)).toVar(), from: N = over.sub(to.mul(4096)).toVar();
+    const own: N = mix(float(f.arms), float(f.neck), head).toVar(), side: N = right.mul(f.right);
+    const column = (clip: N, instead: N): N => clip.add(mix(mix(own, instead.sub(clip), step(0.5, instead)).add(side), 0, body)).toVar();
+    const a: N = column(does.x, from), b: N = column(does.z, to), second: N = arms.x;
+    const rows = [vec4(0).toVar(), vec4(0).toVar(), vec4(0).toVar()] as N[], unit = [vec4(1, 0, 0, 0), vec4(0, 1, 0, 0), vec4(0, 0, 1, 0)] as N[];
+    const add = (bone: N, column: N, phase: N, w: N) => {
+      const self: N = step(30.5, bone).mul(float(1).sub(body)).toVar(), m = this.bone(column, bone.mul(float(1).sub(self)), phase);
+      rows.forEach((r, q) => r.addAssign(mix(m[q], unit[q], self).mul(w)));
+    };
+    const all = (column: N, phase: N, by: N) => {
+      // (made before the three `If`s that read it)
+      const much: N = by.toVar();
+      for (const k of ['x', 'y', 'z']) If(shares[k].greaterThan(0.004), () => add(bones[k], column, phase, shares[k].mul(much)));
+    };
+    all(a, does.y, float(1).sub(second));
+    If(second.greaterThan(0.002), () => all(b, does.w, second));
+    // ---- the chest carries the arms and the head
+    const CHEST = 2, chest = [vec4(1, 0, 0, 0).toVar(), vec4(0, 1, 0, 0).toVar(), vec4(0, 0, 1, 0).toVar()] as N[];
+    If(body.lessThan(0.5), () => {
+      const m = this.bone(does.x, float(CHEST), does.y), k = this.bone(does.z, float(CHEST), does.w);
+      chest.forEach((r, q) => r.assign(mix(m[q], k[q], second)));
+    });
+    const by = (m: N[], v: N, w: number): N => {
+      const q: N = vec4(v, w).toVar();
+      return vec3(dot(m[0], q), dot(m[1], q), dot(m[2], q)).toVar();
+    };
+    // the head turns about the neck's middle, the neck half as far (told relative to the chest: turned before it)
+    const yaw: N = more.z.mul(head).mul(dot(shares, step(abs(bones.sub(1)), vec3(0.5)).add(step(abs(bones), vec3(0.5)).mul(0.5)))).toVar(), cy: N = cos(yaw).toVar(), sy: N = sin(yaw).toVar(), NECK = -0.036;
+    const turn = (v: N, middle: number): N => vec3(v.x.mul(cy).add(v.z.sub(middle).mul(sy)), v.y, v.z.sub(middle).mul(cy).sub(v.x.mul(sy)).add(middle)).toVar();
+    // (a broad body has no broader head)
+    const slim: N = mix(float(1), float(1).div(is.z), head.mul(0.8)), P: N = vec3(p.x.mul(slim), p.y, p.z.mul(slim)).toVar();
+    const now: N = by(chest, turn(by(rows, P, 1), NECK), 1), turned: N | null = n && by(chest, turn(by(rows, n, 0), 0), 0);
+    const past: N = now.toVar();
+    if (before) {
+      const later: N = step(0.5, second).toVar(), col: N = mix(a, b, later).toVar(), clip: N = mix(does.x, does.z, later).toVar(), phase: N = mix(does.y, does.w, later).toVar(), ago: N = fract(phase.sub(mix(more.x, more.y, later)).add(1)).toVar();
+      const self: N = step(30.5, bones.x).mul(float(1).sub(body)).toVar(), bone: N = bones.x.mul(float(1).sub(self));
+      const place = (at_: N): N => {
+        const m = this.bone(col, bone, at_), q: N = mix(by(m, P, 1), P, self).toVar();
+        If(body.lessThan(0.5), () => void q.assign(by(this.bone(clip, float(CHEST), at_), q, 1)));
+        return q;
+      };
+      past.addAssign(place(ago).sub(place(phase)));
+    }
+    const size: N = vec3(is.y.mul(is.z), is.y, is.y.mul(is.z));
+    return { now: now.mul(size), turned, was: past.mul(size) };
+  }
+}
+
+/** a level's list of vertices as a geometry (the places are zeros: they come out of the texture) */
+function levelGeometry({ vertices, index }: Figures['levels'][number]) {
+  const g = new THREE.BufferGeometry(), n = vertices.length / STRIDE, both = new THREE.InterleavedBuffer(vertices, STRIDE);
+  g.setAttribute('position', new THREE.BufferAttribute(new Uint8Array(n * 4), 4, true));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(n * 4), 4, true));
+  g.setAttribute('manVertex', new THREE.InterleavedBufferAttribute(both, 4, 0));
+  g.setAttribute('manSquare', new THREE.InterleavedBufferAttribute(both, 4, 4));
+  g.setIndex(new THREE.BufferAttribute(n < 65536 ? new Uint16Array(index) : index, 1));
+  return g;
+}
+
+const FACE = 9, THING = 10;
+/** m: half the thickness of a glasses' rim (`people_shapes.py`), and how much is put round it at most */
+const RIM = 0.00135, PUT_ROUND = 0.006;
+
+/** what a vertex is, before anything is bent: read once, first thing in the vertex stage */
+function vertex(fig: Figure) {
+  const v: N = data('manVertex'), slot: N = v.z;
+  const a: N = fig.look(slot.mul(3)).toVar();
+  // (the telephone is in nobody's outfit: it is in the hand while he looks at it)
+  const shape: N = mix(floor(a.w.mul(255).add(0.5)), floor(is.x.div(1024)), step(THING - 0.5, slot)).toVar();
+  const i: N = v.x.add(shape.mul(v.y)).mul(2).toVar(), one: N = fig.texel(i.add(0.5)).toVar(), two: N = fig.texel(i.add(1.5)).toVar();
+  const cls: N = floor(one.w.div(32768)).toVar(), bits: N = one.w.sub(cls.mul(32768)).toVar(), b2: N = floor(bits.div(1024)).toVar(), b1: N = floor(bits.sub(b2.mul(1024)).div(32)).toVar(), b0: N = bits.sub(b2.mul(1024)).sub(b1.mul(32));
+  // the right side is the left one's mirror image
+  const arm: N = step(abs(cls.sub(1)), 0.5), mirrored: N = step(v.w, 0).toVar(), flip: N = float(1).sub(mirrored.mul(2)).toVar();
+  const legs: N = step(cls, 0.5).mul(mirrored), other = (b: N): N => b.add(step(2.5, b).mul(step(b, 6.5)).mul(4).mul(legs));
+  const bones: N = vec3(other(b0), other(b1), other(b2)).toVar(), shares: N = vec3(two.z, two.w, max(float(1).sub(two.z).sub(two.w), 0)).toVar();
+  const y: N = float(1).sub(abs(two.x)).sub(abs(two.y)).toVar(), back: N = step(y, 0).toVar();
+  const n: N = normalize(vec3(mix(two.x, float(1).sub(abs(two.y)).mul(sign(two.x)), back), y, mix(two.y, float(1).sub(abs(two.x)).mul(sign(two.y)), back))).toVar();
+  return { a, shape, slot, p: vec3(one.x.mul(flip), one.y, one.z).toVar() as N, n: vec3(n.x.mul(flip), n.y, n.z).toVar() as N, cls: cls.add(arm.mul(mirrored)).toVar() as N, bones, shares };
+}
+
+/** everybody, at any distance */
+class PeopleMaterial extends MeshStandardNodeMaterial {
+  constructor(fig: Figure, cloth: THREE.Texture, dye: THREE.Texture) {
+    super({ metalness: 0, roughness: 0.85 });
+    this.name = 'town-people';
+    this.userData.lampBeam = 1;
+    this.userData.lampGlint = SHEEN;
+    const { atlas } = fig.f;
+    // what the vertex stage hands on: three colours (linear) with the roughness, the cloth and the light of a telephone;
+    // the place in the pictures; the place on the body at rest
+    const A: N = varyingProperty('vec4', 'manA'), B: N = varyingProperty('vec4', 'manB'), C: N = varyingProperty('vec4', 'manC'), spot: N = varyingProperty('vec2', 'manSpot'), rest: N = varyingProperty('vec3', 'manRest');
+    this.positionNode = Fn((builder: NodeBuilder) => {
+      const v = vertex(fig), moves = builder.renderer.getMRT()?.has('velocity') ?? false, sq: N = data('manSquare');
+      const b: N = fig.look(v.slot.mul(3).add(1)).toVar(), c: N = fig.look(v.slot.mul(3).add(2)).toVar(), square: N = fig.texel(sq.z.add(v.shape).add(0.5)).toVar();
+      spot.assign(vec2(square.x.add(sq.x.mul(square.z)).div(atlas[0]), square.y.add(sq.y.mul(square.w)).div(atlas[1])));
+      rest.assign(v.p);
+      const isPhone: N = step(THING - 0.5, v.slot), phone: N = step(1023.5, is.x).mul(dark);
+      // (the light of a telephone on the face over it, from before and below)
+      const lit: N = max(dot(v.n, vec3(0.1, -0.5, 0.86)), 0).mul(step(2.5, v.cls)).mul(phone);
+      A.assign(vec4(mix(v.a.xyz.mul(v.a.xyz), vec3(0.012), isPhone) as N, mix(b.w, 0.3, isPhone)));
+      // (glasses: a rim thinner than a pixel breaks up into dashes, so it is drawn a pixel wide, and paler in the same measure: nearer to
+      // the skin before which it lies)
+      const weave: N = floor(c.w.mul(255).div(16).add(0.5)).toVar(), rim: N = step(abs(v.slot.sub(FACE)), 0.5).mul(step(abs(weave.sub(CLOTH.leather)), 0.5)).toVar();
+      const pixel: N = (cameraViewMatrix.mul(vec4(at.xyz, 1)) as N).z.negate().max(0.2).mul(2).div((screenSize as N).y.max(1)).div((cameraProjectionMatrix as N)[1][1]);
+      const wider: N = clamp(pixel.mul(0.55).sub(RIM), 0, PUT_ROUND).mul(rim).toVar(), second: N = b.xyz.mul(b.xyz).toVar();
+      If(rim.greaterThan(0.5), () => {
+        const skin: N = fig.look(float(0)).toVar();
+        second.assign(mix(skin.xyz.mul(skin.xyz), second, float(RIM).div(wider.add(RIM))));
+      });
+      B.assign(vec4(mix(second, vec3(0.03), isPhone), weave));
+      C.assign(vec4(c.xyz.mul(c.xyz), mix(lit, step(1023.5, is.x).mul(-1), isPhone)));
+      const { now, turned, was: before } = fig.bend(v.p, v.n, v.cls, v.bones, v.shares, moves);
+      const round: N = turned.mul(wider).toVar();
+      normalLocal.assign(stand(turned, at.w, vec3(0)));
+      if (moves) positionPrevious.assign(stand(before.add(round), was.w, was.xyz));
+      return stand(now.add(round), at.w, at.xyz);
+    })();
+    // ---- the pictures: no smaller than an eighth (their squares lie four texels apart)
+    const size = vec2(atlas[0], atlas[1]), dx: N = dFdx(spot).toVar(), dy: N = dFdy(spot).toVar(), small: N = cloth.image ? (cloth.image as ImageBitmap).width / atlas[0] : 1;
+    const lod: N = clamp(log2(max(max(dot(dx.mul(size), dx.mul(size)), dot(dy.mul(size), dy.mul(size))), 1e-6)).mul(0.5).add(Math.log2(small)).sub(0.4), 0, small < 1 ? 2 : 3).toVar();
+    const fold: N = (texture(cloth, spot) as N).level(lod).toVar(), ink: N = (texture(dye, spot) as N).level(lod).toVar();
+    const kind = (k: number): N => step(abs(B.w.sub(k)), 0.5);
+    // ---- the folds: a slope in the net's own directions, which the picture's derivatives give (skin lets light through:
+    // what is hollow in a face is hardly half as deep in its shade)
+    this.normalNode = Fn(() => {
+      const N0: N = normalViewGeometry, q0: N = dFdx(positionView).toVar(), q1: N = dFdy(positionView).toVar(), det: N = dx.x.mul(dy.y).sub(dy.x.mul(dx.y)).toVar(), f: N = sign(det).toVar();
+      const du: N = q0.mul(dy.y).sub(q1.mul(dx.y)).mul(f).toVar(), dv: N = q1.mul(dx.x).sub(q0.mul(dy.x)).mul(f).toVar();
+      const along: N = du.sub(N0.mul(dot(du, N0))).toVar(), long: N = along.length().toVar();
+      const U: N = along.div(max(long, 1e-12)).toVar(), across: N = cross(N0, U).toVar(), V: N = across.mul(sign(dot(across, dv)).add(1e-4)).toVar();
+      const s: N = (texture(cloth, spot) as N).level(lod).xy.mul(2).sub(1).mul(float(1).sub(kind(CLOTH.skin).mul(0.45)).sub(kind(CLOTH.hair).mul(0.4))).toVar();
+      const n: N = U.mul(s.x).add(V.mul(s.y)).add(N0.mul(max(float(1).sub(dot(s, s)), 0.04).sqrt()));
+      return normalize(mix(N0, n, step(1e-11, long)) as N);
+    })() as never;
+    // ---- woven patterns, as far as they are not finer than the pixels
+    const px: N = max(dFdx(rest).length(), dFdy(rest).length()).max(1e-5).toVar(), round: N = rest.x.add(rest.z.mul(0.85)).toVar();
+    const light: N = dot(A.xyz, vec3(0.2126, 0.7152, 0.0722)).toVar();
+    const lines = (v: N, period: number, share: number): N => {
+      const w: N = px.div(period), t: N = abs(fract(v.div(period)).sub(0.5)).mul(2);
+      return mix(smoothstep(float(1 - share).sub(w), float(1 - share).add(w), t), float(share), smoothstep(0.18, 0.42, w));
+    };
+    const stripes: N = lines(rest.y, 0.042, 0.42).mul(kind(CLOTH.stripes)), check: N = lines(rest.y, 0.07, 0.4).add(lines(round, 0.07, 0.4)).mul(0.5).mul(kind(CLOTH.check)), pin: N = lines(round, 0.016, 0.1).mul(kind(CLOTH.pin));
+    const other: N = mix(vec3(0.6, 0.59, 0.56) as N, vec3(0.03, 0.035, 0.05), step(0.2, light));
+    // (jeans are worn pale on the thighs)
+    const worn: N = kind(CLOTH.denim).mul(smoothstep(0.02, 0.09, rest.z)).mul(smoothstep(0.42, 0.6, rest.y)).mul(smoothstep(0.86, 0.72, rest.y));
+    const own: N = mix(A.xyz, other, stripes.mul(0.85).add(check.mul(0.4)).add(pin.mul(0.16))).mul(worn.mul(0.45).add(1));
+    const wet: N = wetness.mul(smoothstep(1.3, 0.15, rest.y).mul(0.6).add(0.25)).toVar();
+    // (hollows get less light from all sides, and a fold's bottom from a lamp too)
+    const hollow: N = min(fold.z.mul(1.1), 1).toVar(), deep: N = mix(float(1), hollow, level('hollow').mul(float(1).sub(kind(CLOTH.skin).mul(0.6)))).toVar();
+    const skin: N = mix(mix(own, B.xyz, ink.x), C.xyz, ink.y).mul(ink.z.mul(2)).toVar();
+    this.colorNode = vec4(skin.mul(deep).mul(float(1).sub(wet.mul(0.32))), 1) as never;
+    this.roughnessNode = clamp(A.w.add(ink.y.mul(kind(CLOTH.skin)).mul(-0.1)).mul(float(1).sub(wet.mul(0.35))), 0.2, 1) as never;
+    this.aoNode = citySky().mul(deep) as never;
+    // a telephone's glass, and what it throws on a face
+    this.emissiveNode = vec3(0.72, 0.85, 1).mul(step(C.w, -0.5).mul(ink.x).mul(level('screen')).mul(dark.mul(0.75).add(0.25)).add(skin.mul(max(C.w, 0)).mul(level('face')))) as never;
+    // Where hair ends, in tips or single hairs, it is left out (its second share says where): the scalp under it is of its
+    // colour. The edge is as soft as a pixel where frames are gathered over time, else it is cut.
+    const lo: N = vary(is.w), hi: N = vary(more.w), d: N = grain(), ends: N = kind(CLOTH.hair).mul(ink.x);
+    this.maskNode = d.greaterThanEqual(lo).and(d.lessThan(hi)).and(ends.lessThan(d.mul(0.5).add(0.25))) as never;
+    // (a face has its hollows painted on: the picture's occlusion would stand on it in blotches)
+    this.outputNode = vec4(output.rgb, spare(kind(CLOTH.skin))) as never;
+  }
+}
+
+/** the same figure for the shadow maps: only where it is */
+function casterMaterial(fig: Figure) {
+  const mat = new MeshBasicNodeMaterial();
+  mat.name = 'town-people-shadow';
+  mat.positionNode = Fn(() => {
+    const v = vertex(fig);
+    return stand(fig.bend(v.p, null, v.cls, v.bones, v.shares, false).now, at.w, at.xyz);
+  })();
+  return mat;
+}
+
+/** the dark under somebody's feet: x, y, z, how dark */
+function underMaterial() {
+  const mat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+  mat.name = 'town-people-ground';
+  mat.userData.reactive = 0;
+  const spot: N = data('manFeet'), q: N = positionGeometry.xy, P: N = spot.xyz.add(vec3(q.x, 0.004, q.y)).toVar();
+  // (towards the eye along the line of sight until it is 5 cm higher: the paving under it is drawn that exactly at best)
+  const eye: N = cameraPosition.sub(P);
+  mat.positionNode = P.add(eye.mul(min(float(0.05).div(max(eye.y, 0.4)), 0.1)));
+  const r: N = vary(q).length().div(0.5);
+  mat.colorNode = vec4(vec3(0), smoothstep(1, 0.12, r).mul(vary(spot.w.mul(lightTransmission(P)))).mul(level('under')) as N) as never;
+  return mat;
+}
+function underGeometry() {
+  const g = new THREE.BufferGeometry(), p: number[] = [];
+  for (let k = 0; k < 8; k++) p.push(Math.sin((k * Math.PI) / 4) * 0.54, Math.cos((k * Math.PI) / 4) * 0.54, 0);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)), g.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 6, 0, 6, 7]);
+  return g;
+}
+
+/** an umbrella's canopy: eight ribs of 58 cm; m from the hand up to its top */
+const RIBS = 8, WIDTH = 0.5, SHAFT = 0.8, DOME = 0.2;
+/**
+ * An umbrella in its own frame (the hand at the origin, the shaft along y): `uv.x` 0 = frame, 1 = canopy, `uv.y` how far out
+ * on it; `whole`: with shaft, handle and tip.
+ */
+function umbrellaGeometry(whole: boolean) {
+  const g = new THREE.BufferGeometry(), p: number[] = [], n: number[] = [], uv: number[] = [], q: number[] = [];
+  const rows = [0, 0.34, 0.68, 1], columns = 2 * RIBS, B = 0.95;
+  for (const t of rows) for (let c = 0; c <= columns; c++) {
+    const a = (c / columns) * 2 * Math.PI, between = c % 2, r = (WIDTH * Math.sin(t * B)) / Math.sin(B) * (between ? 1 - 0.095 * t : 1), y = SHAFT - (DOME * (1 - Math.cos(t * B))) / (1 - Math.cos(B)) + (between ? 0.012 * t : 0);
+    const slope = Math.min(1.2, (DOME * Math.sin(t * B) * Math.sin(B)) / ((1 - Math.cos(B)) * WIDTH * Math.max(0.2, Math.cos(t * B)))), l = Math.hypot(slope, 1);
+    p.push(r * Math.sin(a), y, r * Math.cos(a)), n.push((slope / l) * Math.sin(a), 1 / l, (slope / l) * Math.cos(a)), uv.push(1, t);
+  }
+  for (let r = 0; r + 1 < rows.length; r++) for (let c = 0; c < columns; c++) {
+    const a = r * (columns + 1) + c, b = a + 1, d = a + columns + 1, e = d + 1;
+    if (r) q.push(a, d, b);
+    q.push(b, d, e);
+  }
+  if (whole) {
+    // shaft, tip and a hooked handle as one bent rod
+    const line: [number, number, number][] = [[SHAFT + 0.05, 0, 0.003], [SHAFT, 0, 0.0045], [0.05, 0, 0.0045], [0.045, 0, 0.0115], [-0.06, 0, 0.0115], [-0.085, 0.012, 0.0115], [-0.093, 0.035, 0.0115], [-0.078, 0.058, 0.0105]], sides = 5;
+    const first = p.length / 3;
+    line.forEach(([y, z, r]) => {
+      for (let k = 0; k <= sides; k++) {
+        const a = (k / sides) * 2 * Math.PI;
+        p.push(r * Math.sin(a), y, z + r * Math.cos(a)), n.push(Math.sin(a), 0, Math.cos(a)), uv.push(0, y < 0.049 ? 1 : 0);
+      }
+    });
+    for (let r = 0; r + 1 < line.length; r++) for (let k = 0; k < sides; k++) {
+      const a = first + r * (sides + 1) + k, b = a + 1, d = a + sides + 1, e = d + 1;
+      q.push(a, d, b, b, d, e);
+    }
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)), g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)), g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)), g.setIndex(q);
+  return g;
+}
+/** `clear`: the canopies of clear foil alone, over what is seen through them; else everything of the others, and the clear ones' frames */
+function umbrellaMaterial(fig: Figure, clear: boolean) {
+  const mat = new MeshStandardNodeMaterial({ metalness: 0, side: THREE.DoubleSide, transparent: clear, depthWrite: !clear });
+  mat.name = clear ? 'town-umbrella-clear' : 'town-umbrella';
+  mat.userData.lampBeam = 1;
+  mat.userData.lampGlint = LAMP_GLINT;
+  const part: N = attribute('uv', 'vec2'), shade: N = varyingProperty('vec4', 'manShade'), rest: N = vary(positionGeometry), { m, w } = fig.f.figures;
+  mat.positionNode = Fn((builder: NodeBuilder) => {
+    const o: N = fig.look(float(WORN - 1)).toVar(), type: N = floor(o.w.mul(255).add(0.5)).toVar(), woman: N = step(7.5, type).toVar(), left: N = step(3.5, type.sub(woman.mul(8))).toVar();
+    const foil: N = step(type.sub(woman.mul(8)).sub(left.mul(4)), 1.5).toVar(), grip: N = mix(vec3(...m.grip), vec3(...w.grip), woman).toVar();
+    grip.x.mulAssign(left.mul(2).sub(1));
+    const { now } = fig.bend(grip, null, mix(float(2), float(1), left), vec3(3, 0, 0), vec3(1, 0, 0), false);
+    const hand: N = now.toVar();
+    // the shaft leans to the head: its top is over it, however the hand moves
+    const top: N = vec3(hand.x.mul(0.18), hand.y.add(SHAFT), hand.z.mul(0.42).add(0.01)), Y: N = normalize(top.sub(hand)).toVar(), X: N = normalize(cross(Y, vec3(0, 0, 1))).toVar(), Z: N = cross(X, Y).toVar();
+    // (turned any way in the hand)
+    const a: N = fract(mod(is.x, 1024).mul(0.618)).mul(Math.PI / 4), c: N = cos(a), s: N = sin(a), spin = (v: N): N => vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s)));
+    const place = (v: N): N => X.mul(v.x).add(Y.mul(v.y)).add(Z.mul(v.z));
+    // a canopy that is the other mesh's to draw is drawn together in one point
+    const here: N = mix(float(1), clear ? foil : float(1).sub(foil), part.x), g: N = positionGeometry, q: N = hand.add(place(spin(mix(vec3(0, SHAFT, 0), g, here)))).toVar();
+    shade.assign(vec4(mix(mix(vec3(0.045), vec3(0.55), step(part.y, 0.5)), o.xyz.mul(o.xyz), part.x), part.x));
+    normalLocal.assign(stand(place(spin(attribute('normal', 'vec3'))), at.w, vec3(0)));
+    if (builder.renderer.getMRT()?.has('velocity')) positionPrevious.assign(stand(q, was.w, was.xyz));
+    return stand(q, at.w, at.xyz);
+  })();
+  mat.aoNode = citySky() as never;
+  if (clear) {
+    // ---- foil: hardly there but for its ribs, its rim and what shines on it
+    const turn: N = fract(atan(rest.x, rest.z).mul(RIBS / (2 * Math.PI)).add(8.5)).sub(0.5).mul((2 * Math.PI) / RIBS), r: N = rest.xz.length(), px: N = max(dFdx(rest).length(), dFdy(rest).length()).max(1e-5);
+    const rib: N = smoothstep(px.mul(0.8).add(0.003), px.mul(0.2), abs(turn).mul(r)).mul(min(float(0.006).div(px), 1)), rim: N = smoothstep(px.add(0.012), px.mul(0.3), abs(r.sub(WIDTH * 0.965))).mul(min(float(0.01).div(px), 1));
+    const flat: N = abs(dot(normalView, positionViewDirection)), edge: N = float(1).sub(flat).pow(3);
+    mat.colorNode = vec4(0.72, 0.75, 0.77, 1) as never;
+    mat.roughnessNode = float(0.16) as never;
+    mat.opacityNode = clamp(max(rib.mul(0.7), rim.mul(0.5)).add(edge.mul(0.42)).add(0.1), 0, 0.85) as never;
+  } else {
+    mat.colorNode = vec4(shade.xyz, 1) as never;
+    mat.roughnessNode = mix(float(0.4), float(0.62), shade.w) as never;
+  }
+  const lo: N = vary(is.w), hi: N = vary(more.w), d: N = grain();
+  mat.maskNode = d.greaterThanEqual(lo).and(d.lessThan(hi)) as never;
+  return mat;
+}
+
+/** what the view remembers of somebody */
+export class Drawn {
+  readonly record = new Float32Array(ROOM);
+  readonly gait: Gait;
+  readonly umbrella: number;
+  frame = -2;
+  constructor(who: Person, looks: readonly Look[], all: Repertoire) {
+    const l = looks[who.look], r = this.record;
+    this.gait = new Gait(who, l, all);
+    this.umbrella = l.umbrella;
+    (r[5] = l.scale), (r[6] = l.girth);
+  }
+}
+
+const _m = new THREE.Matrix4(), _frustum = new THREE.Frustum();
+/** m round somebody's middle (so high over his feet) that he and what he carries take up */
+const MIDDLE = 0.95, ROUND = 1.25;
+
+export class PeopleView {
+  readonly group = new THREE.Group();
+  readonly tune = PEOPLE;
+  /** live numbers for a probe */
+  readonly count = { drawn: 0, levels: [0, 0, 0, 0], casters: 0, umbrellas: 0, triangles: 0 };
+  readonly looks: readonly Look[];
+
+  private readonly levels: Batch[];
+  private readonly casters: Batch | null;
+  private readonly under: Batch;
+  private readonly umbrellas: Batch;
+  private readonly foils: Batch;
+  private readonly all: Repertoire;
+  /** the picture's six planes, four numbers each */
+  private readonly planes = new Float64Array(24);
+  private readonly trash: { dispose(): void }[] = [];
+  private readonly triangles: number[];
+  private readonly reach: number;
+  /** how many it has drawn */
+  frame = 0;
+  private rain = 0;
+
+  /** `reach`: × the distances of the levels */
+  constructor(files: PeopleFiles, { shadows, reach = 1 }: { shadows: boolean; reach?: number }) {
+    this.group.name = 'people';
+    this.reach = reach;
+    const { figures } = files;
+    this.looks = Array.from({ length: LOOKS }, (_, i) => makeLook(i));
+    this.all = repertoire(figures);
+    const fig = new Figure(figures, this.looks), cloth = pictureOf(files.cloth), dye = pictureOf(files.dye), body = new PeopleMaterial(fig, cloth, dye), shapes = figures.levels.map(levelGeometry);
+    this.triangles = figures.levels.map((l) => l.index.length / 3);
+    this.levels = shapes.map((g, l) => this.put(new Batch(`people-${l}`, g, body, ROOM, MOST[l], RECORD), DRAW_ORDER.vehicle + 0.06 + 0.01 * l));
+    for (const b of this.levels) b.mesh.receiveShadow = shadows;
+    const thin = casterMaterial(fig), feet = underMaterial(), closed = umbrellaMaterial(fig, false), foil = umbrellaMaterial(fig, true);
+    this.casters = shadows ? this.put(new Batch('people-shadow', shapes[2], thin, ROOM, CASTERS, RECORD), 0) : null;
+    if (this.casters) this.casters.mesh.layers.set(CASTER_LAYER), (this.casters.mesh.castShadow = true);
+    this.under = this.put(new Batch('people-ground', underGeometry(), feet, 4, UNDER, ['manFeet']), 2.1);
+    this.umbrellas = this.put(new Batch('people-umbrellas', umbrellaGeometry(true), closed, ROOM, UMBRELLAS, RECORD), DRAW_ORDER.vehicle + 0.1);
+    this.foils = this.put(new Batch('people-umbrellas-clear', umbrellaGeometry(false), foil, ROOM, UMBRELLAS, RECORD), 2.6);
+    this.trash.push(fig, cloth, dye, body, thin, feet, closed, foil, ...shapes);
+  }
+  private put(b: Batch, order: number) {
+    b.mesh.renderOrder = order;
+    this.group.add(b.mesh);
+    return b;
+  }
+
+  /** the time of day: telephones shine by night; umbrellas are up in the rain */
+  dress(p: { night: number; rain: number }) {
+    (dark.value = p.night), (this.rain = p.rain);
+  }
+
+  /** A frame: `now` = the clock everybody shares. */
+  update(people: readonly Person[], now: number, dt: number, camera: THREE.Camera | undefined) {
+    const { levels, casters, under, umbrellas, foils, count, reach, rain, planes } = this, prev = this.frame++, farthest = (REACH[3] + OVER[3]) * reach;
+    if (camera) {
+      _frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
+      _frustum.planes.forEach(({ normal: n, constant }, k) => planes.set([n.x, n.y, n.z, constant], 4 * k));
+    }
+    for (const b of levels) b.n = 0;
+    under.n = umbrellas.n = foils.n = count.drawn = 0;
+    if (casters) casters.n = 0;
+    for (const p of people) {
+      if (p.there <= 0.01 || p.far > farthest) continue;
+      const out = camera ? outside(planes, p.x, p.y + MIDDLE, p.z) : 0, seen = out < ROUND, throws = casters !== null && p.far < CASTS && p.there > 0.5 && out < ROUND + THROWN;
+      if (!seen && !throws) continue;
+      const far = p.far / reach, l = (p.drawn ??= new Drawn(p, this.looks, this.all)) as Drawn, r = l.record, g = l.gait;
+      // (what somebody's body does is worked out only while he is seen)
+      if (l.frame !== prev) g.forget();
+      g.update(dt, now, rain);
+      // ---- where he is, and where he was
+      if (l.frame === prev) (r[16] = r[0]), (r[17] = r[1]), (r[18] = r[2]), (r[19] = r[3]);
+      (r[0] = p.x), (r[1] = p.y), (r[2] = p.z), (r[3] = p.heading);
+      if (l.frame !== prev) (r[16] = r[0]), (r[17] = r[1]), (r[18] = r[2]), (r[19] = r[3]);
+      l.frame = this.frame;
+      (r[4] = p.look + (g.phone > 0.5 ? (this.looks[p.look].sex === 'm' ? 1024 : 2048) : 0)), (r[8] = g.a), (r[9] = g.pa), (r[10] = g.b), (r[11] = g.pb), (r[12] = g.mix), (r[13] = g.left), (r[14] = g.right), (r[15] = g.head), (r[20] = g.da), (r[21] = g.db), (r[22] = p.head);
+      if (throws) (r[7] = 0), (r[23] = 1), push(casters!, r);
+      if (!seen) continue;
+      count.drawn++, (p.drawnAt = this.frame);
+      // ---- which levels: at a boundary both, each with its share of the pixels
+      let hi = 1;
+      for (let k = 0; k < LEVELS && hi > 0; k++) {
+        const lo = Math.min(1, Math.max(0, (far - REACH[k] + OVER[k]) / (2 * OVER[k])));
+        if (lo < hi) {
+          (r[7] = lo * p.there), (r[23] = hi * p.there);
+          let to = k;
+          while (to < LEVELS - 1 && levels[to].n >= levels[to].most) to++;
+          push(levels[to], r);
+        }
+        hi = lo;
+      }
+      if (rain > 0.5 && l.umbrella) {
+        (r[7] = Math.min(1, Math.max(0, (far - REACH[3] + OVER[3]) / (2 * OVER[3]))) * p.there), (r[23] = p.there);
+        push(umbrellas, r);
+        if (l.umbrella === 1) push(foils, r);
+      }
+      if (p.far < SHADES) spot(under, p, p.there * Math.min(1, (SHADES - p.far) / 15));
+    }
+    for (const b of levels) b.commit();
+    under.commit(), umbrellas.commit(), foils.commit(), casters?.commit();
+    count.triangles = 0;
+    for (let k = 0; k < LEVELS; k++) (count.levels[k] = levels[k].n), (count.triangles += levels[k].n * this.triangles[k]);
+    (count.casters = casters?.n ?? 0), (count.umbrellas = umbrellas.n);
+  }
+
+  dispose() {
+    for (const b of [...this.levels, this.under, this.umbrellas, this.foils, this.casters]) b?.mesh.geometry.dispose();
+    for (const t of this.trash) t.dispose();
+  }
+}
+
+function push(b: Batch, r: Float32Array) {
+  const o = b.add(), d = b.data;
+  if (o >= 0) for (let k = 0; k < ROOM; k++) d[o + k] = r[k];
+}
+
+/** m a place lies outside the picture (0: in it) */
+function outside(q: Float64Array, x: number, y: number, z: number) {
+  let out = 0;
+  for (let k = 0; k < 24; k += 4) {
+    const d = -(q[k] * x + q[k + 1] * y + q[k + 2] * z + q[k + 3]);
+    if (d > out && (out = d) > ROUND + THROWN) break;
+  }
+  return out;
+}
+
+/** a round place under somebody */
+function spot(b: Batch, p: Person, much: number) {
+  const o = b.add(), d = b.data;
+  if (o >= 0) (d[o] = p.x), (d[o + 1] = p.y), (d[o + 2] = p.z), (d[o + 3] = much);
+}
+
+function pictureOf(b: ImageBitmap) {
+  const t = new THREE.Texture(b as unknown as HTMLImageElement);
+  (t.flipY = false), (t.colorSpace = THREE.NoColorSpace), (t.generateMipmaps = true), (t.minFilter = THREE.LinearMipmapLinearFilter), (t.needsUpdate = true);
+  return t;
+}

@@ -94,6 +94,11 @@ export class CityPhysics extends PhysicsWorld {
     return (this.last = this.tiles.get(key(x, z)) ?? null);
   }
 
+  /** the tile that stands at a place */
+  tileAt(x: number, z: number): Near | null {
+    return this.groundOf(x, z)?.t ?? null;
+  }
+
   /** the kind of ground at a place (KIND), or −1 where no tile stands */
   kindAt(x: number, z: number) {
     const g = this.groundOf(x, z);

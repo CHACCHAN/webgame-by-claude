@@ -19,6 +19,7 @@ import { FarView, decodeFar, farHeight, type FarField } from './far';
 import { decodeRoads, FORMAT, OTHER_FORMAT, type CityIndex, type Roads } from './format';
 import { A_FRAME, CityLamps } from './lamps';
 import { WIRE } from './mesh';
+import { People } from './people/People';
 import { cityPictures, type CityPictures } from './pictures';
 import { CitySight, imageAt } from './sight';
 import { SignalLamps } from './SignalLamps';
@@ -111,6 +112,8 @@ export class City {
   readonly visions: Visions;
   /** the traffic */
   readonly life: TownLife;
+  /** who walks there; null while they are not open to players (`release.ts` `citypeople`) */
+  readonly people: People | null;
   private readonly materials: THREE.Material[];
   private readonly ahead = new THREE.Vector3();
   private readonly last = new THREE.Vector3(NaN, 0, 0);
@@ -152,8 +155,8 @@ export class City {
     this.lamps.reset();
     this.trees = planted ? new CityTrees(quality.vegetation, lights, quality.reach.near) : null;
     this.things = quality.things ? new Things(quality.things, { ...quality, lamps: lights.lamps }) : null;
-    this.stream.onNear = (t) => (this.physics.add(t), this.sight.add(t), this.trees?.add(t), this.things?.add(t), this.lamps.changed(), this.roofed());
-    this.stream.onDrop = (t) => (this.physics.remove(t), this.sight.remove(t), this.trees?.remove(t), this.things?.remove(t), this.lamps.changed(), this.light.drop(t), this.roofed());
+    this.stream.onNear = (t) => (this.physics.add(t), this.sight.add(t), this.trees?.add(t), this.things?.add(t), this.life.gates?.add(t.key, t.x, t.z, t.data.gates), this.lamps.changed(), this.roofed());
+    this.stream.onDrop = (t) => (this.physics.remove(t), this.sight.remove(t), this.trees?.remove(t), this.things?.remove(t), this.life.gates?.remove(t.key), this.lamps.changed(), this.light.drop(t), this.roofed());
     this.stream.onShade = (t) => this.light.ground(t);
     this.stream.onFar = (name, x, z, things) => this.trees?.addFar(name, x, z, things);
     this.stream.onFarDrop = (name) => this.trees?.removeFar(name);
@@ -163,12 +166,15 @@ export class City {
     this.terrain = { near: grid, far: grid, landform, heightAt: (x, z) => this.heightAt(x, z), roadDistAt: () => 1e6 };
 
     this.life = new TownLife(files, this.physics, (x, z) => farHeight(far, x, z), quality, () => this.clock());
+    this.people = RELEASED.citypeople ? new People(files, this.physics, (x, z) => farHeight(far, x, z), quality, this.life.crossings) : null;
     this.life.onParked = (stands) => this.things?.parked(stands);
+    if (this.people && this.things) this.people.goRound(this.things);
 
     const group = new THREE.Group();
     group.name = 'city-world';
     group.add(this.stream.group, this.far.group, this.life.group);
     if (this.trees) group.add(this.trees.group);
+    if (this.people) group.add(this.people.group);
     if (this.things) group.add(this.things.group);
     this.visions = new Visions(landmarksOf(files.base), files.pictures.visions);
     if (this.visions.mesh) group.add(this.visions.mesh);
@@ -260,7 +266,7 @@ export class City {
     // (what could not be had counts as there and is asked for again after 5 s, `CityStream.missing`: once more for the ground at the place itself)
     let there = false, more = 200;
     // (in an open cut there is no ground, but the floor of the road)
-    const life = this.life.gather(x, z), bare = () => this.physics.surface(x, z, Infinity) === null;
+    const life = Promise.all([this.life.gather(x, z), this.people?.gather(x, z, () => this.clock() / 1000)]), bare = () => this.physics.surface(x, z, Infinity) === null;
     void this.stream.whole(x, z, r).then(() => (there = true));
     while (!there || (bare() && more-- > 0)) {
       off?.throwIfAborted();
@@ -312,6 +318,7 @@ export class City {
     this.visions.update(now);
     this.settle(eye, A_FRAME);
     this.life.update(time, eye, camera);
+    this.people?.update(this.life.now, eye, camera, this.life);
     this.things?.update(time, eye, camera);
     if (this.trees) {
       vegetationFrame(time, eye);
@@ -361,6 +368,7 @@ export class City {
     const on = p.lampsOn, F = FACADE;
     this.stream.key([key.x, key.y, key.z]);
     this.life.dress(p);
+    this.people?.dress(p);
     this.things?.dress(p);
     cityLight.on = 1;
     cityLight.glow = p.night ? 3.2 : 0.5;
@@ -390,6 +398,7 @@ export class City {
   dispose() {
     cityLight.on = 0;
     this.life.dispose();
+    this.people?.dispose();
     this.things?.dispose();
     this.stream.dispose();
     this.far.dispose();

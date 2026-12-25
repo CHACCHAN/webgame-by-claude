@@ -389,8 +389,20 @@ outside)
 | `trains.bin`, `trains.webp`, `trains-skin.webp` | the trains of 山手線, 埼京線, 中央線快速 and 総武線各駅停車, a few thousand triangles a car, one picture for all | `tools/traffic-trains.ts` |
 | `taxi`, `keivan`, `hatchback`, `minivan`, `truck`, `bus` `.glb` | the town's own vehicles (switch `cityfleet`), 6,500–7,100 triangles, one texture each; firms, routes and plates invented | `tools/blender/traffic/<id>.py` |
 | `town.bin`, `town.webp` | the same six for the distance | `tools/traffic-wrap.ts town` |
+| `commuter.bin`, `commuter.webp`, `commuter-skin.webp` | the private line's train (switch `cityline`): a leading car of 4,661 triangles and a middle car of 4,448, one texture; a plain steel body with one band after no maker's, 各停 on its displays | `tools/blender/traffic/commuter.py` |
 
 Each file knows the stamp of the models it was made from; a vitest fails when a model changed without it.
+
+**The town's people** (`frontend/public/models/people/`, release switch `citypeople`; own work: no scan, no photograph, no
+recorded movement, nobody's likeness, no brand and nothing written on their clothes)
+
+| File | What | Made by |
+|---|---|---|
+| `people.bin` | the shapes (heads, hair, clothes, shoes, bags, glasses, masks, telephones) at four levels, the bones' matrices of the gaits and poses, where each shape's square lies in the pictures | `tools/blender/people/people.py`: bodies built after the published means of Japanese adults (AIST body dimensions 1991-92, size survey 2004-06: heights of the joints, breadths, girths), clothes draped on them by Blender's cloth, a gait worked out from the textbooks' joint angles of normal walking (Winter; Perry) with the standing foot held to the ground |
+| `cloth.webp`, `dye.webp` | folds and hollows; where the second and third colour go, light and dark of the cloth, where hair ends | same, then `tools/people-atlas.cjs` |
+
+Umbrellas are drawn in code (`src/game/city/people/PeopleView.ts`). Sheets: `docs/visuals/city/people-*.jpg`.
+
 The town's sound is synthesised while it plays (`src/game/audio/city.ts`): no recording, no file.
 
 **The loose things of the streets** (`frontend/public/models/things/`; behind the release switch `citythings` until the
