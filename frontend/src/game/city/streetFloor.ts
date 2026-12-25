@@ -25,9 +25,9 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 export const KERB_FACE = 16, WALL_FACE = 18, BANK_FACE = 19;
 /**
  * how steep a yard may stand, as the height of its normal: from 23° on it is a bank with plants, from 41° one of stone. (Nobody paves
- * what is steeper than some 13° either: laid from photographs it is grass and bare soil from there on)
+ * what is steeper than some 10° either: laid from photographs it is grass and bare soil from there on)
  */
-export const BANK = { from: 0.92, stone: 0.755, grass: 0.973 };
+export const BANK = { from: 0.92, stone: 0.755, grass: 0.985 };
 
 /** 0 … 1 from a cell of a grid (whole numbers, either sign); a `Fn`: its steps need a stack wherever it is used */
 const cellHash = Fn(([c, salt]: N[]) => {
@@ -135,7 +135,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       const oil: N = exp(lane.div(0.24).pow(2).negate()).mul(here).mul(smoothstep(0.25, 0.75, mid.g.mul(0.6).add(slow.b.mul(0.4)))).toVar();
       tintA.mulAssign(track.mul(0.17).sub(oil.mul(0.3)).add(1)), tintB.mulAssign(track.mul(0.17).sub(oil.mul(0.3)).add(1));
       smooth.assign(track.mul(0.12).add(oil.mul(0.08))), bump.assign(float(1.15).sub(track.mul(0.45))), bumpB.assign(bump);
-      split.assign(smoothstep(0.6, 1, old.add(mid.a.sub(0.5).mul(0.7)).add(lot.mul(0.1))));
+      split.assign(smoothstep(0.6, 1, old.add(mid.a.sub(0.5).mul(0.7)).sub(lot.mul(0.06))));
       // what the wheels do not sweep gathers along the gutter
       const side: N = smoothstep(1.1, 0, kerb).mul(float(1).sub(lot)).toVar();
       dirt.assign(side.mul(0.35).mul(wear.mul(0.7).add(0.5)).add(lot.mul(smoothstep(0.9, 0, wall)).mul(0.5)));
@@ -144,7 +144,8 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       // the seam between two lanes' asphalt, along the kerb and three metres from it; it opens and closes
       const seam: N = lines(abs(kerb.sub(2.86).add(wear.sub(0.5).mul(0.02))), 0.006, px.max(0.004), 40).mul(smoothstep(0.42, 0.6, slow.b.mul(0.6).add(mid.g.mul(0.4)))).mul(float(1).sub(lot));
       joint.assign(seam.mul(0.75).mul(known));
-      basin.assign(slow.g.mul(0.5).add(mid.r.mul(0.38)).add(track.mul(0.1)).add(side.mul(0.05)));
+      basin.assign(slow.g.mul(0.5).add(mid.r.mul(0.38)).add(track.mul(0.14)).add(side.mul(0.05)).add(smoothstep(0.5, 0.2, kerb.add(mid.b.sub(0.5).mul(0.5))).mul(float(1).sub(lot)).mul(0.3)));
+      rain.assign(0.45);
     }).ElseIf(kind.equal(KIND.pavement).or(kind.equal(KIND.island)).or(kind.equal(KIND.tiled)), () => {
       const court: N = kind.equal(KIND.tiled).toVar(), n: N = int(floor(at.y.mul(8)).add(select(court, float(8), float(0))).add(0.5)).mul(3).toVar();
       const how: N = laid.element(n).toVar(), one: N = laid.element(n.add(1)).toVar(), two: N = laid.element(n.add(2)).toVar();
@@ -176,7 +177,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       dirt.assign(foul.mul(wear.mul(0.5).add(0.25)).add(smoothstep(0.5, 0.8, mid.b.mul(0.6).add(slow.a.mul(0.4))).mul(0.16)));
       moss.assign(foul.mul(smoothstep(0.5, 0.75, mid.g)).mul(0.34)), stains.assign(select(court, float(0.22), float(0.42))), gum.assign(select(court, float(0.35), float(0.8)).mul(smoothstep(0.3, 0.7, slow.a.mul(0.5).add(mid.r.mul(0.5))))), specks.assign(0.5);
       leaves.assign(smoothstep(0.7, 0.1, min(wall, abs(edge))).mul(smoothstep(0.45, 0.7, mid.g.mul(0.6).add(slow.g.mul(0.4)))));
-      bump.assign(0.8), basin.assign(slow.g.mul(0.45).add(mid.r.mul(0.35)).add(loose.mul(0.1))), back.assign(0.5), rain.assign(0.62);
+      bump.assign(0.8), basin.assign(slow.g.mul(0.45).add(mid.r.mul(0.35)).add(loose.mul(0.1))), back.assign(0.5), rain.assign(0.52);
     }).ElseIf(kind.equal(KIND.green).or(kind.equal(KIND.wood)), () => {
       const wood: N = select(kind.equal(KIND.wood), float(1), float(0)), some: N = mid.r.mul(0.55).add(slow.b.mul(0.3)).add(wear.mul(0.15)).toVar();
       la.assign(select(slow.g.add(wood.mul(0.25)).greaterThan(0.55), of('creeper'), of('lawn'))), lb.assign(of('soil'));
@@ -233,7 +234,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       const foul: N = smoothstep(0.9, 0, wall).toVar();
       split.assign(smoothstep(0.6, 0.85, mid.a.mul(0.5).add(bay.mul(0.5)))), stains.assign(0.55), dirt.assign(foul.mul(wear.mul(0.6).add(0.25)).add(0.05)), moss.assign(foul.mul(smoothstep(0.45, 0.72, mid.g)).mul(0.5));
       leaves.assign(smoothstep(1.2, 0.1, wall).mul(smoothstep(0.45, 0.7, slow.g)).mul(0.7)), gum.assign(0.3);
-      basin.assign(slow.g.mul(0.4).add(mid.b.mul(0.35))), back.assign(0.5), rain.assign(0.58);
+      basin.assign(slow.g.mul(0.4).add(mid.b.mul(0.35))), back.assign(0.5), rain.assign(0.5);
     });
 
     // ---- a yard that stands too steep to be one: a bank, for which the survey's outlines have no edge. It is planted,
@@ -274,7 +275,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
         own.assign(1), fa.assign(across), lk.assign(0), shiftA.assign(vec2(cellRnd(vec2(stone, salt), 22).mul(5), 0)), bump.assign(0.9), smooth.assign(0), split.assign(0), lean.assign(vec2(0, 0)), track.assign(0);
         tintA.assign(vec3(1, 1, 0.985).mul(shadeOf).mul(cellRnd(vec2(stone, salt), 21).mul(0.34).add(0.83)).mul(slow.r.mul(0.24).add(0.88)));
         joint.assign(lines(off(v, 0.6), 0.004, pv, 0.6).mul(0.85));
-        stains.assign(0.4), gum.assign(0.2), moss.assign(0), back.assign(0.5), rain.assign(0.6);
+        stains.assign(0.4), gum.assign(0.2), moss.assign(0), back.assign(0.5), rain.assign(0.48);
       };
       /** paint laid on it: `c` of the place, `rub`: how much more the wheels take of it */
       const painted = (c: N, colour: N, rub: number) => {
@@ -319,7 +320,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
         joint.assign(max(joint, lines(abs(a.sub(0.428).add(wear.sub(0.5).mul(0.014)).add(mid.r.sub(0.5).mul(0.03))), 0.005, pu, 10).mul(0.6)));
         dirt.assign(smoothstep(0.24, 0.02, a).mul(wear.mul(0.55).add(0.25)).add(smoothstep(0.35, 0.8, slow.g).mul(0.25)));
         leaves.assign(smoothstep(0.3, 0.08, a).mul(smoothstep(0.35, 0.6, mid.g.mul(0.6).add(slow.a.mul(0.4)))));
-        basin.addAssign(smoothstep(0.35, 0.05, a).mul(0.22));
+        basin.assign(basin.mul(0.35).add(smoothstep(0.02, -0.06, a.sub(mid.b.mul(0.34)).sub(slow.g.mul(0.2)).add(0.02)).mul(0.62)));
         iron.assign(drain.mul(0.999));
         ironBy.assign(mix(mix(float(1.5), float(0.12), slot), float(0.72), float(1).sub(seen)).mul(smoothstep(0.004, 0.012, abs(frame)).mul(0.5).add(0.5)));
         ironAt.assign(vec2(0.03, 0.03));
