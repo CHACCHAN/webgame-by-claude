@@ -124,6 +124,38 @@ def fold(a, b, z0, z1, step=0.05):
     return along(p, q, max(2, int(np.linalg.norm(q - p) / step) + 1))
 
 
+# ---------------------------------------------------------------------------------------------- from the drawing board to the car
+# Everything is drawn with sides that run straight along the car. Its corners solved from eight photographs together (a camera, a
+# crop, a bent lens and a ride height each) say how the real one differs: it narrows by 50 mm towards the tail and by 25 mm towards
+# the nose, its belt hangs 30 and 20 mm lower at both ends, the roof is 28 mm lower over the belt. The published width (2,027 mm)
+# goes over the flares, the published height (1,791 mm) wants the body 29 mm up on its springs.
+
+LIFT = 0.0290
+
+
+def _ease(a, b, x):
+    t = np.clip((x - a) / (b - a), 0.0, 1.0)
+    return t * t * (3 - 2 * t)
+
+
+def _high(y, z):
+    """how high a place at (y, z) of the drawing really lies"""
+    t, f = _ease(-2.25, -2.50, z), _ease(2.15, 2.35, z)
+    y0, c, b, yb = Y_LOW + t * (0.640 - Y_LOW) + f * (0.660 - Y_LOW), 0.0240 * t + 0.0090 * f, -0.0034 * z * z, belt(z)
+    return y + np.where(y > yb, b - 0.047 * (y - yb), c + (b - c) * np.clip((y - y0) / (yb - y0), 0.0, 1.0))
+
+
+def true(P, N):
+    """places and normals of the drawing → of the car"""
+    x, y, z = np.asarray(P, float).T
+    wide = lambda q: (1.0045 - 0.0049 * (q - 0.15) ** 2) / SW
+    a, da, e = wide(z), -0.0098 * (z - 0.15) / SW, 1e-4
+    up, along_ = (_high(y + e, z) - _high(y - e, z)) / (2 * e), (_high(y, z + e) - _high(y, z - e)) / (2 * e)
+    n = np.stack([N[:, 0] / a, N[:, 1] / up, N[:, 2]], 1)
+    n[:, 2] -= x * da * n[:, 0] + along_ * n[:, 1]
+    return np.stack([x * a, _high(y, z), z], 1), n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+
+
 # ---------------------------------------------------------------------------------------------- the side windows' lines
 # heights measured in a photograph from straight beside the car (1.5 mm a pixel): the steel strip under the roof's edge, 55 mm
 # at the peak and wider forwards and backwards, the strip between the glass and the belt, 66 mm in front, 88 mm at the rear

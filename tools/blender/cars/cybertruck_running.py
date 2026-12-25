@@ -178,7 +178,12 @@ def _block(sect, uv):
 def wheels(soup, L):
     front = dict(r=0.1830, x=0.0150, th=0.0340, r_hat=0.0980, mid=8.0, half=40.0, r_in=0.1180, mat='cal_dark')
     rear = dict(r=0.1780, x=0.0180, th=0.0260, r_hat=0.0980, mid=172.0, half=32.0, r_in=0.1200, mat='cal_dark')
+    n = len(soup.items)
     K.wheels(soup, rim_part(), TYRE, R_OUT, front, rear, {'fl': 9.0, 'fr': -21.0, 'rl': 33.0, 'rr': 4.0}, text='')
+    for it in soup.items[n:]:                                               # the tyre's flank stands level with the flare, not beyond it
+        it['P'] = it['P'] - np.array([0.0080 if it['node'].endswith('l') else -0.0080, 0, 0])
+        if it['mat'] == 'tire':                                             # one mesh of rubber a wheel: the game joins the wheels by it (wheelDraw.ts)
+            it['group'] = 'tyre'
 
 
 # ---------------------------------------------------------------------------------------------------- wheel houses, the underside
@@ -189,8 +194,8 @@ def houses(soup, L):
         line = [tuple(p) for p in arch]
         for j, k in ((0, 1), (-1, -2)):                                     # both legs down to the floor's height
             (z0, y0), (z1, y1) = line[j], line[k]
-            if y0 > 0.34:
-                line[j] = (z0 + (z1 - z0) * (0.3300 - y0) / (y1 - y0), 0.3300)
+            if y0 > 0.28:
+                line[j] = (z0 + (z1 - z0) * (0.2700 - y0) / (y1 - y0), 0.2700)
         a, b = P.inside(line, 0.0735), P.inside(line, 0.0600)
         row = lambda q, x: np.stack([np.full(len(q), x), q[:, 1], q[:, 0]], 1)
         c = (0.7, 0.45, 1.8175 if arch is P.ARCH_F else -1.8175)
@@ -200,9 +205,9 @@ def houses(soup, L):
 
 def floor(soup, L):
     """the battery's flat floor between the axles, the skid plates before and behind it"""
-    K.floor_piece(soup, [(0, 1.120), (0.9100, 1.120), (0.9300, 0.0), (0.9300, -1.080), (0, -1.080)], 0.3180, 'satin_black')
-    K.floor_piece(soup, [(0, 2.500), (0.600, 2.500), (0.760, 2.420), (0.760, 2.290), (0.500, 2.200), (0.500, 1.120), (0, 1.120)], [0.3080, 0.3080, 0.3080, 0.3100, 0.3150, 0.3180, 0.3180], 'satin_black')
-    K.floor_piece(soup, [(0, -1.080), (0.560, -1.080), (0.560, -2.480), (0, -2.480)], [0.3180, 0.3180, 0.3600, 0.3600], 'satin_black')
+    K.floor_piece(soup, [(0, 1.120), (0.9100, 1.120), (0.9300, 0.0), (0.9300, -1.080), (0, -1.080)], 0.2620, 'satin_black')
+    K.floor_piece(soup, [(0, 2.500), (0.600, 2.500), (0.760, 2.420), (0.760, 2.290), (0.500, 2.200), (0.500, 1.120), (0, 1.120)], [0.3000, 0.3000, 0.3000, 0.2950, 0.2800, 0.2620, 0.2620], 'satin_black')
+    K.floor_piece(soup, [(0, -1.080), (0.560, -1.080), (0.560, -2.480), (0, -2.480)], [0.2620, 0.2620, 0.3300, 0.3300], 'satin_black')
 
 
 def core(soup, L):
@@ -210,14 +215,15 @@ def core(soup, L):
     def o(x0, x1, y0, y1, z0, z1):
         top = np.array([(x0, y1, z0), (x0, y1, z1), (x1, y1, z1), (x1, y1, z0)])
         soup.add('u_seal', pk.slab(top, np.array([0, y0 - y1, 0]), back=True), group='under')
-    o(-0.480, 0.480, 0.310, 0.490, 1.150, 1.400)                            # (the cabin's floor lies at 0.500 up to 1.380)
+    o(-0.480, 0.480, 0.270, 0.490, 1.150, 1.400)                            # (the cabin's floor lies at 0.500 up to 1.380)
     o(-0.480, 0.480, 0.310, 0.640, 1.400, 2.560)
-    o(-0.550, 0.550, 0.330, 0.640, -2.900, -1.080)
+    o(-0.550, 0.550, 0.275, 0.640, -1.600, -1.080)
+    o(-0.550, 0.550, 0.332, 0.640, -2.900, -1.600)
     for s in (1, -1):
         side = lambda x0, x1, *r: o(*sorted((s * x0, s * x1)), *r)
         side(0.480, 0.985, 0.275, 0.600, 2.325, 2.400)                      # ahead of the front wheel, down to the deflector's edge
-        side(0.480, 0.930, 0.322, 0.490, 1.060, 1.130)
-        side(0.550, 0.930, 0.322, 0.490, -1.080, -1.010)
+        side(0.480, 0.930, 0.268, 0.490, 1.060, 1.130)
+        side(0.550, 0.930, 0.268, 0.490, -1.080, -1.010)
         side(0.560, 0.930, 0.300, 0.620, -2.470, -2.400)
 
 

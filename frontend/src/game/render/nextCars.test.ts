@@ -107,9 +107,12 @@ describe.each([...NEXT_CARS] as RoadCarId[])('the remodelled %s', (id) => {
         }
       }
       expect(behind).toBe(true);
-      return [found.map((n, k) => (n > 0 ? 'RFBP'[k] : '.')).join(''), reverseSockets(root).length];
+      return [found.map((n, k) => (n > 0 ? 'RFBP'[k] : '.')).join(''), reverseSockets(root).length] as const;
     };
-    expect(await kinds(`${id}.next`, true)).toEqual(await kinds(id, false));
+    const [now, lamps] = await kinds(`${id}.next`, true), [then, before] = await kinds(id, false);
+    // a plate may be new, with the light over it (the present Cybertruck carries an empty holder)
+    expect([now.slice(0, 3), lamps]).toEqual([then.slice(0, 3), before]);
+    if (then[3] === 'P') expect(now[3]).toBe('P');
   });
 
   it('keeps its arches off the tyres when the springs are down', async () => {

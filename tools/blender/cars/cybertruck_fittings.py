@@ -277,16 +277,24 @@ def _turned(part, c, out=True):
 
 
 def sills(soup, L):
-    """the black board under the doors: a narrow ledge, a face that leans outwards, a bevel, the underside; the fin ahead of the rear wheel"""
-    z = np.array([1.2200, 0.0, -1.1700])
-    x = np.array([P.SIDE.seen(v, S.Y_LOW, 'x', 1)[0] for v in z])
-    prof = [(-0.0200, 0.3930), (0.0070, 0.3860), (0.0180, 0.3790), (0.0090, 0.3300), (0.0020, 0.3245), (-0.0900, 0.3200)]
-    rows = np.array([np.stack([x + dx, np.full(3, y), z], 1) for dx, y in prof])
-    put(soup, 'clad', K.out_of(pk.loft(rows, False, deg=20)), 'sills')
-    x1 = x[2]
-    for x0, thick in ((x1 + 0.0050, 0.0300),):
-        q = np.array([(x0, 0.3260, -1.0900), (x0, 0.3260, -1.1800), (x0, 0.2330, -1.1800), (x0, 0.2780, -1.1300)])
-        put(soup, 'clad', pk.slab(q, np.array([-thick, 0, 0]), 0.0040, 1, back=True, deg=20), 'sills')
+    """the black board under the doors: a ledge, a face that turns out to the flares' feet at both ends; the deflector it ends in, ahead of the rear wheel"""
+    z = np.array([1.2850, 1.0700, 0.0, -0.9300, -1.1510, -1.2620])
+    foot = np.array([P.SIDE.seen(v, S.Y_LOW, 'x', 1)[0] for v in z])
+    face = np.array([SW + 0.0270, foot[1] + 0.0120, foot[2] + 0.0120, foot[3] + 0.0120, 0, SW + 0.0270])
+    face[4] = np.interp(z[4], [z[5], z[3]], [face[5], face[3]])
+    at = lambda k, dx, y: np.array([face[k] + dx, y, z[k]])
+    low = [0.2470] * 5 + [0.1640]                                            # the last fold runs down to the deflector's corner
+    rows = np.array([[np.array([foot[k] - 0.0400, 0.4400, z[k]]), np.array([foot[k] - 0.0300, 0.3640, z[k]]), at(k, -0.0040, 0.3570), at(k, 0.0, 0.3530), at(k, -0.0120, low[k] + 0.0050)] for k in range(6)]).transpose(1, 0, 2)
+    put(soup, 'clad', fk.facing(pk.loft(rows, False, deg=3), (1, 0, 0)), 'sills')
+    under = np.array([[at(k, -0.0120, 0.2520), at(k, -0.0180, 0.2465), at(k, -0.1000, 0.2440)] for k in range(5)]).transpose(1, 0, 2)
+    put(soup, 'clad', K.out_of(pk.loft(under, False, deg=20)), 'sills')
+    a, b = at(4, -0.0120, 0.2520), at(5, -0.0120, 0.1690)                   # the deflector: a plate across the road ahead of the tyre, deep outside, shallow inside
+    q = np.array([a, b, (0.7600, 0.2320, -1.2150), (0.7600, 0.2440, -1.1700)])
+    put(soup, 'clad', pk.slab(q, np.array([0, 0.0060, -0.0120]), 0.0, 1, back=True, deg=20), 'sills')
+    end = np.array([at(5, -0.0010, 0.3530), at(5, -0.0120, 0.1690), (0.9000, 0.2100, z[5]), (0.9000, 0.3640, z[5])])
+    flat(soup, 'clad', end, (0, 0, -1), group='sills')
+    end = np.array([at(0, 0.0, 0.3530), at(0, -0.0120, 0.2520), (0.9000, 0.2440, z[0]), (0.9000, 0.3640, z[0])])
+    flat(soup, 'clad', end, (0, 0, 1), group='sills')
 
 
 # ---------------------------------------------------------------------------------------------------- glass
@@ -436,7 +444,7 @@ def tail_foot(soup, L):
     r = lambda h: np.array([t(a, y0, h), t(b, y0, h), t(b, y1, h), t(a, y1, h)])
     put(soup, 'lens_ruby', pk.slab(r(-0.0020), -back * 0.0120, 0.0030, 1, deg=20), 'tail')
     flat(soup, 'reflector', inset(r(-0.0014), 0.0040), back, 0.0, 'tail')
-    q = np.array([(SW - 0.0060, y0, -2.9000), (SW - 0.0060, y0, -2.8100), (SW - 0.0060, y1, -2.8100), (SW - 0.0060, y1, -2.9000)])
+    q = np.array([(SW - 0.0060, y, z) for y, z in ((0.6630, -2.8070), (0.6630, -2.7210), (0.6910, -2.7210), (0.6910, -2.8070))])
     put(soup, 'lens_ruby', pk.slab(q, np.array([-0.0080, 0, 0]), 0.0030, 1, deg=20), 'tail')
     flat(soup, 'reflector', inset(q + [0.0006, 0, 0], 0.0040), (1, 0, 0), 0.0, 'tail')
 
@@ -446,13 +454,16 @@ REAR_Z, STEP_Z = -3.0259, -2.9360
 
 def rear_bumper(soup, L):
     """two steps with chamfered corners, the plate's place between them over a low sill, a narrower block under it all, the hitch"""
-    wing = [(0.3300, STEP_Z), (0.3620, REAR_Z), (0.8720, REAR_Z), (0.9918, REAR_Z + 0.0830), (0.9918, -2.3950), (0.8300, -2.3950), (0.8300, STEP_Z + 0.02), (0.3300, STEP_Z + 0.02)]
-    put(soup, 'clad', block(wing, 0.4799, 0.6317, 0.0070), 'rear')
+    wing = [(0.3300, STEP_Z), (0.3620, REAR_Z), (0.8720, REAR_Z), (0.9918, REAR_Z + 0.0830), (0.9918, -2.6600), (0.9918, -2.3600), (0.8300, -2.3600), (0.8300, -2.6600), (0.8300, STEP_Z + 0.02), (0.3300, STEP_Z + 0.02)]
+    q = block(wing, 0.4799, 0.6317, 0.0070)
+    fall = lambda z: 0.1230 * np.clip((z + 2.9400) / 0.5450, 0, 1.07)       # its lower edge comes down towards the wheel
+    q[0][:, 1] -= np.where(q[0][:, 1] < 0.55, fall(q[0][:, 2]), 0)
+    put(soup, 'clad', q, 'rear')
     put(soup, 'clad', block([(-0.3600, -2.8800), (-0.3600, REAR_Z + 0.0040), (0.3600, REAR_Z + 0.0040), (0.3600, -2.8800)], 0.4799, 0.4960, 0.0060), 'rear', both=False)
     flat(soup, 'satin_black', [(-0.3400, 0.4850, STEP_Z), (0.3400, 0.4850, STEP_Z), (0.3400, 0.6317, STEP_Z), (-0.3400, 0.6317, STEP_Z)], (0, 0, -1), group='rear', both=False)
     ribbon(soup, 'clad', [(-0.3400, 0.6317, STEP_Z), (0.3400, 0.6317, STEP_Z)], [(-0.3400, 0.6330, -2.9000), (0.3400, 0.6330, -2.9000)], (0, 1, 0), 'rear', both=False)
-    low = [(-0.6600, -2.9533), (0.6600, -2.9533), (0.7262, -2.8900), (0.7262, -2.4700), (-0.7262, -2.4700), (-0.7262, -2.8900)]
-    put(soup, 'clad', block(low, 0.2820, 0.4805, 0.0060, foot=0.0560), 'rear', both=False)
+    low = [(-0.7700, -2.8850), (0.7700, -2.8850), (0.8400, -2.8200), (0.8400, -2.4700), (-0.8400, -2.4700), (-0.8400, -2.8200)]
+    put(soup, 'clad', block(low, 0.3200, 0.4805, 0.0060, foot=0.0560), 'rear', both=False)
     # two treads on every step
     for z in (-2.9900, -2.9640):
         box(soup, 'satin_black', (0.6150, 0.6317, z), (0.4300, 0.0050, 0.0110), 0.0022, group='rear', both=True)
@@ -462,8 +473,8 @@ def rear_bumper(soup, L):
         box(soup, 'u_seal', c + [0, 0, -0.0020], (0.1440, 0.0270, 0.0120), 0.0030, group='tail')
         box(soup, 'reverse', c + [0, 0, -0.0085], (0.1280, 0.0180, 0.0050), 0.0015, group='tail')
     K.plate(soup, (0, 0.5800, STEP_Z - 0.0140), -1, 0.0, screws=True)
-    box(soup, 'satin_black', (0, 0.3050, -2.8900), (0.1000, 0.0800, 0.1400), 0.0070, group='rear')
-    box(soup, 'u_seal', (0, 0.3050, -2.9600), (0.0640, 0.0500, 0.0040), 0.0010, group='rear')
+    box(soup, 'satin_black', (0, 0.3450, -2.8500), (0.1000, 0.0800, 0.1400), 0.0070, group='rear')
+    box(soup, 'u_seal', (0, 0.3450, -2.9200), (0.0640, 0.0500, 0.0040), 0.0010, group='rear')
 
 
 # ---------------------------------------------------------------------------------------------------- mirrors, joints
@@ -472,11 +483,11 @@ def mirrors(soup, L):
     """a wedge on a flat arm: high at the car, low outside, its front edges running together"""
     ring = lambda z, q: np.array([(x, y, z + (y - 1.20) * lean) for x, y in _bevelled(q, 0.0100)])
     lean = 0.0
-    R = [ring(0.8650, [(1.0560, 1.2030), (1.2420, 1.2060), (1.2420, 1.2500), (1.0560, 1.3480)]), ring(0.8720, [(1.0500, 1.1970), (1.2480, 1.2000), (1.2480, 1.2560), (1.0500, 1.3560)]),
-         ring(0.9400, [(1.0500, 1.1960), (1.2470, 1.1990), (1.2470, 1.2540), (1.0500, 1.3500)]), ring(1.1000, [(1.0600, 1.2020), (1.1960, 1.2060), (1.1960, 1.2260), (1.0640, 1.2700)]),
+    R = [ring(0.8130, [(1.0560, 1.2030), (1.2420, 1.2060), (1.2420, 1.2690), (1.0560, 1.3800)]), ring(0.8200, [(1.0500, 1.1970), (1.2480, 1.2000), (1.2480, 1.2750), (1.0500, 1.3880)]),
+         ring(0.9000, [(1.0500, 1.1960), (1.2470, 1.1990), (1.2470, 1.2720), (1.0500, 1.3780)]), ring(1.1000, [(1.0600, 1.2020), (1.1960, 1.2060), (1.1960, 1.2260), (1.0640, 1.2800)]),
          ring(1.1200, [(1.0700, 1.2100), (1.1800, 1.2120), (1.1800, 1.2220), (1.0740, 1.2520)])]
     put(soup, 'clad', K.out_of(pk.loft(np.array(R), True, (False, True), deg=20)), 'mirror')
-    g = ring(0.8700, [(1.0640, 1.2110), (1.2340, 1.2140), (1.2340, 1.2450), (1.0640, 1.3360)])
+    g = ring(0.8180, [(1.0640, 1.2110), (1.2340, 1.2140), (1.2340, 1.2640), (1.0640, 1.3680)])
     ribbon(soup, 'gloss_black', np.vstack([R[0], R[0][:1]]), np.vstack([g, g[:1]]), (0, 0, -1), 'mirror')
     put(soup, 'mirror_chrome', fk.facing(pk.polygon(g), (0, 0, -1)), 'mirror')
     # the arm: from the door's upper strip to the housing's lower side
