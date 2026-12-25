@@ -5,6 +5,7 @@ import { gathering, grain } from '../render/grain';
 import { layerTexture } from '../render/surfaceTextures';
 import { wetness } from '../render/weather';
 import { PANE } from './glazing';
+import { SHOP } from './signs';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -141,10 +142,12 @@ export function paneLook({ wall, face, grid, d, pu, pv, rooms, wide, tall, shops
     // (as large as it is; a front wider than the room, or higher, stretches it. A narrower one shows a part of it)
     const sx: N = min(float(ROOM[0]).div(span), 1).toVar(), sy: N = min(float(ROOM[1]).div(h.add(0.02)), 1).toVar();
     const x: N = u.sub(k.add(0.5).mul(span)).mul(sx).add(max(float(ROOM[0]).sub(span), 0).mul(rnd(seed, k.add(3), 81).sub(0.5))).toVar(), y: N = max(v, 0).mul(sy).toVar();
+    // (the halls of offices and hotels stand in a row at some houses: every other one is the other way round. What is written there is too small to be read)
+    const way: N = select(shop.greaterThan(SHOP.reception - 0.5).and(rnd(seed, k.add(3), 83).lessThan(0.5)), float(-1), float(1)).toVar();
     const seen: N = vec3(0).toVar();
-    if (shops) seen.assign(lookIn(shops, vec2(x, y), vec2(d.x.mul(sx), d.y.mul(sy)).div(d.z), shop.toInt(), pu.mul(sx), pv.mul(sy)));
+    if (shops) seen.assign(lookIn(shops, vec2(x.mul(way), y), vec2(d.x.mul(sx).mul(way), d.y.mul(sy)).div(d.z), shop.toInt(), pu.mul(sx), pv.mul(sy)));
     else {
-      const at: N = intoRoom(vec2(x.add(ROOM[0] / 2), y), vec3(d.x.mul(sx), d.y.mul(sy), d.z), vec3(ROOM[0], ROOM[1], 5.5)).toVar(), lod: N = max(log2(max(pu.mul(sx).div(ROOM[0]).mul(wide), pv.mul(sy).div(ROOM[1]).mul(tall))).sub(0.4), 0).toVar();
+      const at: N = intoRoom(vec2(x.mul(way).add(ROOM[0] / 2), y), vec3(d.x.mul(sx).mul(way), d.y.mul(sy), d.z), vec3(ROOM[0], ROOM[1], 5.5)).toVar(), lod: N = max(log2(max(pu.mul(sx).div(ROOM[0]).mul(wide), pv.mul(sy).div(ROOM[1]).mul(tall))).sub(0.4), 0).toVar();
       const half: N = exp2(ceil(lod)).mul(0.5), m: N = vec2(half.div(wide), half.div(tall));
       at.assign(clamp(at, m, vec2(1, 1).sub(m)));
       seen.assign((texture(rooms, vec2(fract(shop.div(4)).add(at.x.div(4)), float(1).sub(floor(shop.div(4)).add(float(1).sub(at.y)).div(8)))) as N).level(lod).rgb);
