@@ -1,5 +1,6 @@
 import type { CityIndex, Roads, Street } from '../city/format';
 import { ROAD } from '../city/format';
+import type { Spot } from './roamHud';
 import { SprintPlanner } from './sprint';
 import { StreetNet, type OnStreet, type Way } from './StreetNet';
 import { Ward } from './Ward';
@@ -23,10 +24,7 @@ export interface Find {
 }
 
 /** a place where a vehicle can be put down: on the road, in a lane, looking the way it goes */
-export interface Berth {
-  x: number;
-  z: number;
-  heading: number;
+export interface Berth extends Spot {
   on: OnStreet;
 }
 
@@ -49,7 +47,7 @@ export interface Crossing {
 
 const NO_ROADS: Roads = { names: [''], nodes: [], streets: [], controllers: [] };
 /** open to vehicles */
-const drivable = (s: Street) => s.cls !== ROAD.walk && s.cls !== ROAD.motorway;
+export const drivable = (s: Street) => s.cls !== ROAD.walk && s.cls !== ROAD.motorway;
 
 /** 32 bits of a name (FNV-1a) as six letters */
 export function placeId(kind: string, name: string) {

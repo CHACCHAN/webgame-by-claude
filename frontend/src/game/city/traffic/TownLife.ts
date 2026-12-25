@@ -58,6 +58,8 @@ export class TownLife {
   private worker: Worker | null = null;
   private serial = 0;
   private heard = -1;
+  /** hears of those that stand parked on a sheet (`STAND` numbers each) as it is told: nothing else is to stand there */
+  onParked: ((stands: Float32Array) => void) | null = null;
   private asked = -1e9;
   private time = NaN;
   /** s of the shared clock, evenly from frame to frame */
@@ -119,7 +121,7 @@ export class TownLife {
 
   private hear(m: Told) {
     if (m.error) (this.stats.error = m.error), console.warn('the town\'s traffic', m.error);
-    if (m.parked) this.parked?.tell(m.parked.name, m.parked.stands, m.parked.stripes);
+    if (m.parked) this.parked?.tell(m.parked.name, m.parked.stands, m.parked.stripes), this.onParked?.(m.parked.stands);
     if (m.serial !== this.serial || !this.traffic) return;
     this.heard = m.serial;
     for (const s of m.seconds) this.traffic.feed(s);
