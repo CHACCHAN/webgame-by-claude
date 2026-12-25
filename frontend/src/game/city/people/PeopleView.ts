@@ -217,9 +217,11 @@ function levelGeometry({ vertices, index }: Figures['levels'][number]) {
   return g;
 }
 
-const FACE = SLOTS.indexOf('face'), THING = SLOTS.indexOf('thing'), BOTTOM = SLOTS.indexOf('bottom'), SKIRT = SLOTS.indexOf('skirt'), BAG = SLOTS.indexOf('bag');
+const FACE = SLOTS.indexOf('face'), THING = SLOTS.indexOf('thing'), BOTTOM = SLOTS.indexOf('bottom'), SKIRT = SLOTS.indexOf('skirt'), BAG = SLOTS.indexOf('bag'), TOP = SLOTS.indexOf('top');
 /** how narrow trousers are under a hem and under a coat, m over which they are drawn in and a skirt under a jacket, and which way a shoulder bag hangs off the hip (`people_shapes.py` `HIP_BAG`) */
 const DRAWN = 0.9, DRAWN_LONG = 0.8, DRAWN_IN = 0.08, SKIRT_IN = 0.36, HIP = [Math.sin((-128 * Math.PI) / 180), Math.cos((-128 * Math.PI) / 180)] as const;
+/** a bag that is carried: where the hand holds it, how long it hangs, and how far out a skirt or a coat may stand beside it (m) */
+const HAND_AT = 0.74, HANGS = 0.42, BESIDE = 0.145;
 /** m: half the thickness of a glasses' rim (`people_shapes.py`), and how much is put round it at most */
 const RIM = 0.00135, PUT_ROUND = 0.006;
 
@@ -239,10 +241,22 @@ function vertex(fig: Figure) {
   const n: N = normalize(vec3(mix(two.x, float(1).sub(abs(two.y)).mul(sign(two.x)), back), y, mix(two.y, float(1).sub(abs(two.x)).mul(sign(two.y)), back))).toVar();
   const p: N = vec3(one.x.mul(flip), one.y, one.z).toVar(), is_ = (k: number): N => step(abs(slot.sub(k)), 0.5), skirt: N = is_(SKIRT).toVar(), bag: N = is_(BAG).toVar(), four = (k: N): N => mod(floor(fig.look(k).w.mul(255).add(0.5)), 16);
   If(is_(BOTTOM).add(skirt).greaterThan(0.5), () => {
-    const hem: N = four(float(3 * BOTTOM + 2)).toVar(), k: N = mix(mix(float(DRAWN), float(DRAWN_LONG), step(hem.mul(LAYER.step).add(LAYER.low), 0.62)), float(1).sub(four(float(3 * SKIRT + 2)).mul(LAYER.narrow)), skirt), top: N = hem.mul(LAYER.step).add(LAYER.low - 0.02);
-    p.xz.mulAssign(mix(float(1), k, smoothstep(top.sub(mix(float(DRAWN_IN), float(SKIRT_IN), skirt)), top, p.y).mul(step(0.5, hem))));
+    // (legs under a skirt go in with it, or the thighs would stand through)
+    const hem: N = four(float(3 * BOTTOM + 2)).toVar(), narrow: N = four(float(3 * SKIRT + 2)).toVar(), skirted: N = max(skirt, step(0.5, narrow)).toVar();
+    const k: N = mix(mix(float(DRAWN), float(DRAWN_LONG), step(hem.mul(LAYER.step).add(LAYER.low), 0.62)), float(1).sub(narrow.mul(LAYER.narrow)), skirted), top: N = hem.mul(LAYER.step).add(LAYER.low - 0.02);
+    p.xz.mulAssign(mix(float(1), k, smoothstep(top.sub(mix(float(DRAWN_IN), float(SKIRT_IN), skirted)), top, p.y).mul(step(0.5, hem))));
   });
-  If(bag.greaterThan(0.5), () => void p.xz.addAssign(vec2(HIP[0], HIP[1]).mul(four(float(3 * BAG + 2)).mul(LAYER.out)).mul(smoothstep(0.03, -0.09, p.x.add(p.z.mul(0.6))))));
+  // (beside a bag in the hand a skirt or a coat is pressed in)
+  If(is_(TOP).add(skirt).mul(step(p.x, -BESIDE)).mul(step(p.y, 0.8)).greaterThan(0.5), () => {
+    const carried: N = step(3.5, mod(floor(fig.look(float(WORN - 1)).w.mul(255).add(0.5)), 8)), by: N = carried.mul(smoothstep(0.27, 0.15, abs(p.z))).mul(smoothstep(0.8, 0.7, p.y));
+    p.x.subAssign(p.x.add(BESIDE).mul(0.75).mul(by));
+  });
+  If(bag.greaterThan(0.5), () => {
+    // (one at the hip lies further out over a coat; one in the hand leans on what it hangs beside)
+    const far: N = four(float(3 * BAG + 2)).toVar(), hand: N = step(0.5, cls);
+    p.xz.addAssign(vec2(HIP[0], HIP[1]).mul(far.mul(LAYER.out)).mul(smoothstep(0.03, -0.09, p.x.add(p.z.mul(0.6)))).mul(float(1).sub(hand)));
+    p.x.subAssign(far.mul(LAYER.lean).mul(clamp(float(HAND_AT).sub(p.y).div(HANGS), 0, 1)).mul(hand));
+  });
   return { a, shape, slot, p, n: vec3(n.x.mul(flip), n.y, n.z).toVar() as N, cls: cls.add(arm.mul(mirrored)).toVar() as N, bones, shares };
 }
 

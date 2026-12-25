@@ -165,12 +165,14 @@ class Face:
             f.add(ball(q + (0, .010, .0545), .0070), .016)
         # ---- cheekbones, the jaw's muscle, its corner; the temples go in a little
         both(f, egg(at(.0470 * w, .0365, .0420), np.array([.0130, .0085, .0190]), K.rot('y', -.80)), .024)
-        both(f, egg(at(.0500 * jw, .0020, .0050), np.array([.0090, .0260, .0200]) * (1 if m else .82)), .028)
+        both(f, egg(at(.0500 * jw, .0020, .0050), np.array([.0090, .0260, .0200]) * (1 if m else .82)), .040)
+        # (from there to the cheek it is one surface: no dimple before the muscle)
+        both(f, egg(at(.0470 * jw, .0040, .0300), np.array([.0120, .0230, .0200]) * (.92 if m else .84)), .036)
         # (the cheeks' own flesh, between the bone and the jaw)
         both(f, egg(at(.0365 * jw, .0060, .0570), np.array([.0165, .0210, .0165]) * ((.74 if m else .92) + .06 * t['cheek'] - .10 * a)), .026)
         both_cut(f, egg(at(.0880, .0830, .0440), np.array([.0120, .0200, .0260]) * (1 if m else .85)), .018)
         if a > .3:
-            both_cut(f, egg(at(.0610, .0120, .0640), np.array([.0100, .0170, .0130]) * (.6 + .6 * a)), .024)
+            both_cut(f, egg(at(.0620, .0130, .0640), np.array([.0090, .0170, .0130]) * (.35 + .45 * a)), .036)
         f.add(egg(at(0, -.0400, .0300), np.array([.0330, .0120, .0330])), .016)
         # chin
         f.add(egg(at(0, low(-.0400), .0715), np.array([.0165 * t['chin'], .0110, .0132])), .010)
@@ -230,7 +232,7 @@ class Face:
             k = (a - .3) / .65
             both_cut(f, K.limb(spline([at(.0205 * wg, y1 - .001, .0845), at(.0270, .0080, .0830), at(.0330, ym + .001, .0765)]), np.full((9, 3), .0005 + .0008 * k)), .0060)
             both_cut(f, K.limb(spline([at(.0200, .0465, .0800), at(.0300, .0405, .0795), at(.0410, .0440, .0735)]), np.full((9, 3), .0004 + .0006 * k)), .0050)
-            both(f, egg(at(.0390 * jw, low(-.0290), .0420), np.array([.0110, .0080, .0150])), .012)
+            both(f, egg(at(.0390 * jw, low(-.0270), .0420), np.array([.0100, .0090, .0170]) * (.5 + .5 * a)), .026)
         # ---- eyes: the balls, and lids over them with an opening
         s, p = f.box((-.062, .030, .05), (.062, .088, .115))
         x, y, z = np.abs(p[0]) - EYE[0] * t['apart'], p[1] - EYE[1], p[2] - EYE[2]

@@ -126,11 +126,15 @@ def hair(name):
         d, pole = c.O + c.D * r[..., None] - head_middle(sex), np.array(POLES[q['tail']])
         run = np.arctan2(d[..., 0], d @ np.array([0, -pole[2], pole[1]]))
         warp = warp * .5
+    # (no two alike: soft swellings of three sizes, broad ones over a finger's breadth, and where two meet a narrow furrow. Even
+    # ridges with sharp valleys between them looked carved)
     a = run * n / (2 * np.pi) + warp + rng.uniform()
-    own = rng.uniform(.35, 1.25, 97)[np.floor(a).astype(int) % 97]
-    ridge = (np.abs(np.sin(a * np.pi)) ** .7 - .62) * own
-    a2 = run * n * 2.3 / (2 * np.pi) + 1.6 * warp + rng.uniform()
-    ridge2 = (np.abs(np.sin(a2 * np.pi)) ** .8 - .6) * rng.uniform(.2, 1.3, 211)[np.floor(a2).astype(int) % 211]
+    k_, f_ = np.floor(a).astype(int), a - np.floor(a)
+    own, off = rng.uniform(.25, 1.0, 97), rng.uniform(-.22, .22, 97)
+    f_ = np.clip((f_ + off[k_ % 97] * 4 * f_ * (1 - f_)), 0, 1)
+    ridge = ((4 * f_ * (1 - f_)) ** .5 - .78) * own[k_ % 97]
+    strips = lambda cells, seed: noise(r.shape, cells, seed) if run is th else np.interp(np.angle(np.exp(1j * (run + .25 * warp))), np.linspace(-np.pi, np.pi, 1024), noise((1, 1024), (1, cells[1]), seed)[0])
+    ridge2 = .55 * strips((4, 34), q['seed'] + 90) + .40 * strips((5, 84), q['seed'] + 91)
     fade = step(TOP, TOP - .05, g) * (.35 + .65 * step(-.02, .03, thick - .006) + .3)
     size, high = q.get('tuft', (.05, 0))
     # (tufts: what breaks the outline)
@@ -143,8 +147,8 @@ def hair(name):
         r = r + deep * curl * fade
         ink.ao *= 1 + .22 * curl.clip(-1, 0)
     else:
-        r = r + deep * (ridge + .45 * ridge2) * fade
-        ink.ao *= 1 - .26 * np.exp(-(ridge + .62) / .16) * min(deep / .003, 1.2) * fade
+        r = r + deep * (.50 * ridge + .38 * ridge2) * fade
+        ink.ao *= 1 - .22 * np.exp(-(ridge + .78 * own[k_ % 97]) / .14) * fade
     if 'part' in q:
         # a parting: a line from the front to the crown
         d = (np.angle(np.exp(1j * (th - q['part'])))) * np.cos(np.clip(g, 0, TOP) / .10) * .09
@@ -177,7 +181,7 @@ def hair(name):
     ink.bright *= 1 + (.36 if q.get('tail') in ('pony', 'bun') else .26) * fine
     if not q.get('curls'):
         # the locks' backs catch the light, and round the crown runs the band where straight hair shines
-        ink.bright *= 1 + .34 * np.clip(ridge + .2, -.4, .5) * fade
+        ink.bright *= 1 + (.22 * np.clip(ridge + .2, -.4, .5) + .10 * ridge2.clip(-1.2, 1.2)) * fade
         ink.bright *= 1 + .45 * np.exp(-((g - .104 - .010 * warp) / .017) ** 2) * (.75 + .5 * fine).clip(0, 1.4)
     # ---- where it ends
     side_, away = np.abs((th + np.pi) % (2 * np.pi) - np.pi), within_hair(th, g, q['open'])
@@ -267,7 +271,7 @@ def lock_picture():
     # (its corners are nothing, whatever is drawn beside it)
     edge = np.abs((np.arange(w) + .5) % one / one * 2 - 1)
     hole = np.maximum(hole, step(.90, .97, edge)[None])
-    _lock.update(normal=np.stack([slope * .62, 0 * slope], -1), ao=np.ones((h, w)) * (.70 + .30 * np.clip(v / .35, 0, 1)), b=hole, c=np.zeros((h, w)), bright=bright)
+    _lock.update(normal=np.stack([slope * .62, 0 * slope], -1), ao=np.ones((h, w)), b=hole, c=np.zeros((h, w)), bright=bright)
     return _lock
 
 
@@ -324,7 +328,8 @@ class Locks:
                         d = d * (1 - brow) + brow * np.array([(.9 if np.sin(th.flat[k] - q['part']) > 0 else -.9) if 'part' in q else .25 * np.sin(th.flat[k]), .55 if 'part' not in q else .10, -.75])
                     d = unit(d - nn * np.dot(d, nn))
                     d = unit(d + side * np.cross(nn, d))
-                    p = base + nn * (.0012 + up_ * t ** 1.4)
+                    # (its root lies in the shell, not on it: an end that stands out is a stub)
+                    p = base + nn * (.0030 * step(0, .30, t) - .0012 + up_ * t ** 1.4)
                     # (so many rows and columns that way)
                     net = np.stack([-down / 2, across], 1)
                     step_ = np.linalg.lstsq(net, d * ds, rcond=1e-3)[0]
