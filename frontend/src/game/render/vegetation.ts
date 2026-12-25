@@ -685,6 +685,8 @@ export interface PlantLook {
   moss?: number;
   /** the stem in a photograph (`photoBark`, quality ultra) */
   bark?: PlantBark;
+  /** 0…1 how far it lies along its slope instead of standing on it (creepers; bushes and trees 0) */
+  drape?: number;
 }
 
 /** a species' bark from the photographed surfaces */
@@ -721,6 +723,7 @@ interface Kin {
   bark: THREE.Vector4;
   barkLow: THREE.Vector3;
   barkHigh: THREE.Vector3;
+  drape: number;
 }
 
 function barkOf(look: PlantLook): Pick<Kin, 'bark' | 'barkLow' | 'barkHigh'> {
@@ -735,7 +738,7 @@ function kinOf(model: PlantModel, look: PlantLook, compact = false): Kin {
   return {
     leaf: model.leaf, leafN: model.leafN, imp: model.imp, impN: model.impN,
     cell: cell ? new THREE.Vector3(cell[0], cell[2], cell[3]) : new THREE.Vector3(),
-    tint: new THREE.Vector3(...((compact ? null : look.hue) ?? look.tint ?? [1, 1, 1])), wind: look.wind ?? 1, translucency: look.translucency ?? 1, moss: look.moss ?? 1,
+    tint: new THREE.Vector3(...((compact ? null : look.hue) ?? look.tint ?? [1, 1, 1])), wind: look.wind ?? 1, translucency: look.translucency ?? 1, moss: look.moss ?? 1, drape: look.drape ?? 0,
     ...barkOf(look),
   };
 }
@@ -766,6 +769,7 @@ const kin = (() => {
     wind: per(1, (k) => k.wind),
     translucency: per(1, (k) => k.translucency),
     moss: per(1, (k) => k.moss),
+    drape: per(0, (k) => k.drape),
     bark: per(new THREE.Vector4(-1, 1, 1, 0), (k) => k.bark),
     barkLow: per(new THREE.Vector3(1, 1, 1), (k) => k.barkLow),
     barkHigh: per(new THREE.Vector3(1, 1, 1), (k) => k.barkHigh),
@@ -849,6 +853,13 @@ function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = fal
         offset.xz.addAssign(I.axis.xz.mul(lp.y));
         // Inverse transpose of the shear.
         normal.y.subAssign(I.axis.xz.dot(normal.xz));
+      }
+      if (!tree && !undergrowth && !town) {
+        // (a blanket of creepers lies along its slope: sheared up and down, its normals by the inverse transpose)
+        const rise: N = I.ground.xz.div(I.ground.y).mul(kin.drape).negate().toVar();
+        offset.y.addAssign(offset.xz.dot(rise));
+        normal.xz.subAssign(rise.mul(normal.y));
+        normal.assign(normal.normalize());
       }
       // Lay the roots across their triangle. Let the taller blades grow upright above it.
       if (undergrowth) {
@@ -1051,6 +1062,7 @@ function shadowMaterial(reach: Reach, hull: boolean) {
     const lp: N = I.place(positionLocal).toVar();
     const offset: N = I.turn(lp).toVar();
     if (hull) offset.xz.addAssign(I.axis.xz.mul(lp.y));
+    else offset.y.subAssign(offset.xz.dot(I.ground.xz).div(I.ground.y).mul(kin.drape));
     return mix(I.foot, I.foot.add(offset).add(windPush(lp, veg, I.foot, I.seed, windNow).mul(kin.wind)), size);
   })();
   if (hull) {
@@ -1355,7 +1367,9 @@ function plantBounds(base: THREE.BufferGeometry, sp: ForestSpecies, undergrowth:
   }
   // windPush at maximum rain: gust <= 1.1, nod <= .12, flutter <= .024.
   const wind = sp.look.kind === 'rock' ? 0 : 1.35 * Math.abs(sp.look.wind ?? 1);
-  return { low, high, radius: Math.sqrt(radius2), wind, lift: 0.145 * wind + (undergrowth ? 0.24 : 0), tree: !!sp.model.imp };
+  // (what lies along its slope reaches up and down it: on the steepest ground that is planted, 2.3, at its widest)
+  const along = (sp.look.drape ?? 0) * Math.sqrt(radius2) * 2.3 * 1.8;
+  return { low, high, radius: Math.sqrt(radius2), wind, lift: 0.145 * wind + (undergrowth ? 0.24 : 0) + along, tree: !!sp.model.imp };
 }
 
 function outside(sides: THREE.Vector3[], b: PlantBounds, dx: number, dy: number, dz: number,

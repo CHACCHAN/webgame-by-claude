@@ -52,6 +52,8 @@ export const SPECIES: Record<string, SpeciesDef> = {
   // 笹: bamboo grass, as thickets among the bushes and as undergrowth
   // (its leaves are pale: in a low sun a thicket shone out of the darker forest)
   sasa: { look: { tint: [0.6, 0.66, 0.62], translucency: 0.8, wind: 0.6 }, scale: [0.75, 1.4], bare: 0, tall: 1.3 },
+  // 葛: the creepers that close over a cutting (beside a motorway bramble), lying along the slope
+  kuzu: { look: { tint: [0.86, 0.9, 0.84], translucency: 0.85, wind: 0.35, drape: 1 }, scale: [0.8, 1.25], bare: 0 },
   // 岩: boulders and stones
   iwa: { look: { kind: 'rock', moss: 1 }, scale: [0.3, 1.25], bare: 0 },
   // 草: grass tufts
@@ -77,9 +79,12 @@ export const COVER_SETS: Record<CourseStyle, string[]> = { touge: ['yabu', 'sasa
 /** what grows on the ground near the road (ススキ is East Asian: not on a German verge, 12-03) */
 export const UNDER_SETS: Record<CourseStyle, string[]> = { touge: ['kusa', 'susuki', 'shida', 'sasa'], autobahn: ['kusa'], airbase: [], city: [] };
 
-/** the model files a course of this style needs (`undergrowth`: the quality has any) */
-export function vegetationFiles(style: CourseStyle, undergrowth = true) {
-  return [...new Set([...TREE_SETS[style], ...COVER_SETS[style], ...(undergrowth ? UNDER_SETS[style] : [])])];
+/** what grows on the banks besides (quality ultra, `CoverOptions.banks` / `hedges`): after `COVER_SETS`' own in the list */
+export const SCRUB_SETS: Record<CourseStyle, string[]> = { touge: ['kuzu'], autobahn: ['kuzu'], airbase: [], city: [] };
+
+/** the model files a course of this style needs (`undergrowth`: the quality has any; `scrub`: and overgrown banks) */
+export function vegetationFiles(style: CourseStyle, undergrowth = true, scrub = false) {
+  return [...new Set([...TREE_SETS[style], ...COVER_SETS[style], ...(undergrowth ? UNDER_SETS[style] : []), ...(scrub ? SCRUB_SETS[style] : [])])];
 }
 
 /** the species of `ids` whose model is loaded */
@@ -977,13 +982,16 @@ export function plantCover(
             if (proj.s < track.startS + 45 && Math.abs(proj.lateral) < 16) continue;
             if (opts.accept && !opts.accept(proj.s, proj.lateral)) continue;
           }
-          const mat = own() < 0.46 + 0.2 * bare;
-          const size = ((mat ? 0.66 : 0.38) + (0.42 + 0.5 * bare) * grown * (mat ? 1 : 0.7 + 0.6 * dice)) * (level ? 0.8 : 1 - 0.12 * bare);
-          const bush = put(cover, coverIds, mat ? 'sasa' : 'yabu', q, size, 0.05 + q.steep * 0.1, false, 1.3 + 0.3 * bare, own);
-          if (!bush) continue;
-          bush.lean = 0.7;
-          // (kept low for a view it spreads instead: cushions that touch, not small bushes far apart)
-          if (bush.girth) bush.girth *= clamp((size * SPECIES[mat ? 'sasa' : 'yabu'].scale[0]) / bush.scale, 1, 2.2);
+          // Creepers close over what is steep, bushes stand up out of them. (Bamboo grass stays at its own size, on gentler
+          // ground: drawn half as large again on a cutting its leaves were half a metre long, a slope full of palms.)
+          const kind = own(), creeper = kind < 0.12 + 0.5 * bare, mat = !creeper && kind > 1 - 0.42 * (1 - 0.85 * bare);
+          if (creeper) {
+            put(cover, coverIds, 'kuzu', q, (0.62 + 0.52 * grown) * (0.86 + 0.28 * own()), 0.05, false, 1.05 + 0.25 * bare, own);
+            continue;
+          }
+          const size = mat ? 0.6 + 0.3 * grown : (0.38 + (0.42 + 0.26 * bare) * grown * (0.7 + 0.6 * dice)) * (level ? 0.8 : 1);
+          const bush = put(cover, coverIds, mat ? 'sasa' : 'yabu', q, size, 0.05 + q.steep * 0.1, false, mat ? 1.15 : 1.3, own);
+          if (bush) bush.lean = 0.7;
         }
       }
     }
@@ -1018,7 +1026,9 @@ export function plantCover(
           const patch = noise2(g.x / 9.7 - 31, g.z / 9.7 + 14) + 0.5 * noise2(g.x / 27 + 3, g.z / 27);
           const grown = smoothstep(-0.5 + 0.3 * deep, 0.05 + 0.25 * deep, patch);
           if (dice > grown * (wood ? 0.95 : 0.8)) continue;
-          put(cover, coverIds, 'yabu', g, 0.2 + 0.34 * size + 0.3 * grown * smoothstep(-0.1, 0.6, patch), 0.06 + g.steep * 0.12, false, 1.45, own);
+          // (bramble along the ground, the bushes up out of it)
+          if (own() < 0.55) put(cover, coverIds, 'kuzu', g, 0.6 + 0.5 * grown * size, 0.05, false, 1.1, own);
+          else put(cover, coverIds, 'yabu', g, 0.2 + 0.34 * size + 0.3 * grown * smoothstep(-0.1, 0.6, patch), 0.06 + g.steep * 0.12, false, 1.45, own);
         }
       }
     }

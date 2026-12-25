@@ -417,7 +417,7 @@ describe('vegetation planting', () => {
     }
   });
 
-  it('stones on a cutting lie in its hollows, sunk to the shoulders; on level ground none moves', () => {
+  it('stones on a cutting lie in its hollows, sunk to the shoulders, and no bush stands there alone; on level ground nothing moves', () => {
     const course = COURSES['oboro-downhill'], track = new Track(course.design), terrain = buildTerrain(track, course.landform);
     const ids = COVER_SETS.touge, stone = ids.indexOf('iwa');
     const before = plantCover(track, terrain, 1, [], ids, [], { undergrowth: 0, style: 'touge' }).cover;
@@ -427,7 +427,11 @@ describe('vegetation planting', () => {
     const faces = (l: typeof before) => l.filter((p) => p.species === stone && steep(p) > 0.95).length;
     expect(faces(after)).toBeGreaterThan(20);
     expect(faces(after)).toBeLessThan(faces(before) * 0.5);
-    expect(after.filter((p) => p.species !== stone).length).toBe(before.filter((p) => p.species !== stone).length);
+    // (what is taken out of the bushes stood on a steep face, and most of them stay)
+    const left = new Set(after), gone = before.filter((p) => p.species !== stone && !left.has(p));
+    for (const p of gone) expect(steep(p)).toBeGreaterThan(0.55);
+    expect(gone.length).toBeGreaterThan(0);
+    expect(gone.length).toBeLessThan(before.filter((p) => p.species !== stone).length * 0.1);
     for (const p of after) {
       const old = was.get(p)!;
       if (p.species !== stone || steep(p) < 0.5) expect(p.y).toBe(old.y);
