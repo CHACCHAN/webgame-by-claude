@@ -3,7 +3,7 @@
 // everything thin goes among the small parts (`low`), which are drawn close by. DOM-free.
 import type { Walls } from './houses';
 import { STUFF, paint, type Dice, type Paint, type Solids, type V3 } from './mesh';
-import { bar } from './street';
+import { bar } from './shapes';
 
 /** how a front of glass is made */
 export const PANE = { doors: 0, lattice: 1, shutter: 2, hall: 3, open: 4 } as const;
@@ -48,7 +48,7 @@ function doorOf(q: Front, d: Dice): Door {
   const w = q.u1 - q.u0, wide = q.pane === PANE.open ? Math.max(1.5, w * d.range(0.42, 0.62)) : w > 3.6 && d.chance(q.pane === PANE.hall ? 0.45 : 0.75) ? d.range(1.6, 1.84) : d.range(0.86, 0.98);
   if (w < wide + 0.5) return { u: (q.u0 + q.u1) / 2, w: Math.min(wide, w - 0.12) };
   // (in the middle, or at one end with a strip of glass beside it)
-  const at = q.pane === PANE.open ? 0.5 : d.pick([0.5, 0.06, 0.94, 0.3, 0.7]), free = w - wide - 0.24;
+  const at = q.pane === PANE.open ? 0.5 : d.pick([0.5, 0.5, 0.06, 0.94, 0.32, 0.68]), free = w - wide - 0.24;
   return { u: q.u0 + 0.12 + wide / 2 + free * at, w: wide };
 }
 

@@ -3,12 +3,13 @@
 // roofs. Built near the player only. What of it is lit also says so to the light on the street (`glows`). DOM-free.
 import { USE, type Building, type Wall } from './format';
 import { FRONT, HAS } from './fronts';
+import { machine } from './furniture';
 import { PANE, glaze } from './glazing';
-import { dressing, pasted } from './papers';
 import type { Board, Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, linear, paint, type Paint, type Solids, type V3 } from './mesh';
+import { dressing, pasted } from './papers';
+import { bar } from './shapes';
 import { BLADES, CASE, MAKE, SHOP, TENANTS, UPSTAIRS, burns, fascia, signCell, signUv, type Region } from './signs';
-import { bar } from './street';
 import type { Spots } from './things/spots';
 
 export interface FrontOut {
@@ -24,7 +25,7 @@ export interface FrontOut {
   spots?: Spots;
 }
 /** the first of a few draws that does not hang within `r` m of here yet */
-function fresh(out: FrontOut, region: Region, f: Plane, u: number, r: number, draw: () => number): number {
+function fresh(out: FrontOut, region: Region | 'over', f: Plane, u: number, r: number, draw: () => number): number {
   const x = f.x(u), z = f.z(u);
   let best = 0, far = -1;
   for (let k = 0; k < 9; k++) {
@@ -187,13 +188,15 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
   const cell = office ? 2 * big + d.int(2) : fresh(out, 'H', f, mid, 75, () => 2 * (life > 0.62 ? d.pick(d.chance(0.72) ? NIGHT : DAY) : d.pick(DAY)) + d.int(2)), kind = cell >> 1, t = TRADES[kind];
   const shut = !office && d.chance(life > 0.8 ? 0.06 : life > 0.5 ? 0.16 : 0.42);
   const told = out.spots?.shop(f, u0, u1, cell, shut, office, life);
+  // (its look has dice of its own: which shops there are, and what stands before them, does not change with it)
+  const q = new Dice(seed ^ 0x2d35);
   // (of those that are closed some have no shutter down: a dark room behind the glass, a lamp left on far back)
-  const dark = shut && t.pane !== PANE.open && d.chance(0.35), pane = shut && !dark ? PANE.shutter : t.pane, light = dark ? d.range(0.012, 0.05) : shut ? 0 : 1, frame = pane === PANE.shutter ? ALU : t.frame;
+  const dark = shut && t.pane !== PANE.open && q.chance(0.35), pane = shut && !dark ? PANE.shutter : t.pane, light = dark ? q.range(0.012, 0.05) : shut ? 0 : 1, frame = pane === PANE.shutter ? ALU : t.frame;
   wall(u0, u1, head, G);
   // (over a wall under the windows; at the door it goes down to the threshold)
   let last = u0;
   const under = (a: number, b: number) => (wall(last, a, foot, y0), wall(a, b, foot, y0 + (pane === PANE.shutter ? 0.02 : Math.min(t.base, head - y0 - 1.4))), (last = b));
-  const way = glaze(walls, solids, low, f, { u0, u1, y0, head, pane, base: t.base, frame, deep: pane === PANE.open ? 0.3 : 0.16, seed, room: kind, light }, d, under);
+  const way = glaze(walls, solids, low, f, { u0, u1, y0, head, pane, base: t.base, frame, deep: pane === PANE.open ? 0.3 : 0.16, seed, room: kind, light }, q, under);
   wall(last, u1, foot, y0);
   if (told) told.door = way.u;
   if (!shut) glow(glows, f, mid, w / 2, (y0 + head) / 2, 0, t.glow, w * (head - y0 - t.base) * 0.32);
@@ -203,10 +206,10 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
     return;
   }
   // ---- the sign over it, the width of the shop; the picture's own ground runs on beside the name
-  const [region, i] = fascia(kind, cell & 1 ? 1 + 2 * d.int(2) : 2 * d.int(2)), c = signCell(region, i), of = sort(d, c.make !== MAKE.box, shut ? 1.5 : 1), painted = c.make === MAKE.panel || c.make === MAKE.plate;
+  const [region, i] = fascia(kind, cell & 1 ? 1 + 2 * q.int(2) : 2 * q.int(2)), c = signCell(region, i), of = sort(q, c.make !== MAKE.box, shut ? 1.5 : 1), painted = c.make === MAKE.panel || c.make === MAKE.plate;
   // (who is open has the sign on, most of them; over a shutter it is off)
-  const burn = shut ? (d.chance(0.15) ? 0.3 : 0) : Math.max(of.burn, d.chance(0.9) ? 0.45 : 0), lit = c.lit * burn;
-  const room = G + 0.35 - head - 0.12, h = Math.min(1.05, Math.max(0.5, room)) * (0.86 + 0.14 * d.next()), y = head + 0.1, deep = painted ? 0.07 : d.pick([0.16, 0.2, 0.24, 0.3]);
+  const burn = shut ? (q.chance(0.15) ? 0.3 : 0) : Math.max(of.burn, q.chance(0.9) ? 0.45 : 0), lit = c.lit * burn;
+  const room = G + 0.35 - head - 0.12, h = Math.min(1.05, Math.max(0.5, room)) * (0.86 + 0.14 * q.next()), y = head + 0.1, deep = painted ? 0.07 : q.pick([0.16, 0.2, 0.24, 0.3]);
   if (room > 0.45) {
     const a0 = u0 - 0.08, a1 = u1 + 0.08, half = Math.min((a1 - a0) / 2, h * 2 * 1.04), [s0, t0, s1, t1] = signUv(region, i), W = a1 - a0, look = { ...of.s, make: c.make, W };
     f.box(solids, a0, a1, y, y + h, 0, deep - 0.004, of.case, 51);
@@ -216,12 +219,22 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
     if (c.make === MAKE.panel) armLamps(low, f, a0, a1, y + h, deep);
     if (lit > 0.1) glow(glows, f, mid, w / 2, y + h / 2, deep, c.mean, lit * (a1 - a0) * h * (painted ? 0.5 : 0.9));
   }
-  if (pane === PANE.shutter) pasted(out, f, u0, u1, y0, -0.16, d);
+  if (pane === PANE.shutter) {
+    // (before a shutter that stays down there is room for a machine or two, set back into the front)
+    const m = new Dice(seed ^ 0x5a7), n = w > 2.6 && m.chance(0.34) ? (w > 4.4 && m.chance(0.45) ? 2 : 1) : 0, left = m.chance(0.5), wide = n * 1.04 + 0.12;
+    for (let i = 0; i < n; i++) {
+      const u = left ? u0 + 0.6 + i * 1.04 : u1 - 0.6 - i * 1.04;
+      glow(glows, f, u, 0.45, y0 + 1.25, machine(out, f, u, y0, -0.6, m), [0.9, 0.97, 1.05], 0.9);
+    }
+    if (n) out.spots?.keep(f, left ? u0 : u1 - wide, left ? u0 + wide : u1, 0.85);
+    pasted(out, f, n && left ? u0 + wide : u0, n && !left ? u1 - wide : u1, y0, -0.16, q);
+  }
   if (shut) return;
   // ---- what goes with the trade
-  dressing(out, f, { u0, u1, y0, head, o: pane === PANE.open ? -0.3 : -0.16, pane }, kind, way, d, life);
+  dressing(out, f, { u0, u1, y0, head, o: pane === PANE.open ? -0.3 : -0.16, pane }, kind, way, q, life);
   if (t.awning && w > 2.4 && d.chance(0.55)) awning(solids, f, u0, u1, head + 0.08, t.awning);
   if (kind === SHOP.izakaya || kind === SHOP.ramen) {
+    d.next(), d.next();
     if (kind === SHOP.izakaya) for (let i = 0, m = 1 + d.int(3); i < m; i++) {
       // paper lanterns under the sign
       const a = u0 + 0.35 + i * 0.55, x = f.x(a, 0.34), z = f.z(a, 0.34), q = f.zero + head - 0.62, red: Paint = [1, 0.13, 0.04, STUFF.board];
@@ -230,8 +243,8 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
     }
   }
   if (life > 0.5 && d.chance(0.5) && w > 2.6) {
-    // a lit stand before the door
-    const a = d.chance(0.5) ? u0 + 0.35 : u1 - 0.35, i = d.pick(STANDS), y1 = y0 + 0.1, W = 0.42, H = 1.26, o = 0.55;
+    // a lit stand before the front, clear of the door
+    const side = d.chance(0.5), left = way.u - u0 < 1.4 ? false : u1 - way.u < 1.4 ? true : side, a = left ? u0 + 0.35 : u1 - 0.35, i = d.pick(STANDS), y1 = y0 + 0.1, W = 0.42, H = 1.26, o = 0.55;
     if (out.spots) out.spots.lit.push({ f, u: a, o, sign: i });
     else stand(walls, solids, f, a, y1, W, H, o, i);
     glow(glows, f, a, 0.2, 0.8, o, signCell('V', i).mean, 0.7);
@@ -248,14 +261,34 @@ function stand(walls: Walls, solids: Solids, f: Plane, u: number, y: number, W: 
   walls.board(f.p(u + t + 0.005, y, q1), f.p(u + t + 0.005, y, q0), f.p(u + t + 0.005, y + H, q0), f.p(u + t + 0.005, y + H, q1), uv, 1, { make: signCell('V', i).make, seed: i });
 }
 
+/** cloth over a shop's front on a frame that folds: it hangs a little between its arms, the sun has bleached what looks up, its lower edge is cut in waves */
 function awning(s: Solids, f: Plane, u0: number, u1: number, y: number, colours: string[]) {
-  const n = Math.max(2, Math.round((u1 - u0) / 0.45)), deep = 0.95, drop = 0.42, w = (u1 - u0) / n, flap = 0.2;
+  const n = Math.max(2, Math.round((u1 - u0) / 0.45)), deep = 0.95, drop = 0.42, w = (u1 - u0) / n, flap = 0.2, rows = 4, arms = Math.max(1, Math.round((u1 - u0) / 1.8)), age = hash(Math.round(f.ax * 10), Math.round(u0 * 10));
+  const sag = (u: number, t: number) => 0.035 * Math.sin(t * Math.PI) * (0.5 + Math.abs(Math.sin(((u - u0) / (u1 - u0)) * arms * Math.PI)));
+  const at = (u: number, t: number): V3 => f.p(u, y - drop * t - sag(u, t), 0.01 + (deep - 0.01) * t);
+  // (the dye that is left: least in the middle of the slope; soot near the wall)
+  const dyed = (c: Paint, t: number): Paint => { const k = age * 0.5 * (1 - Math.abs(t - 0.55)), g = 0.16 * k; return [c[0] * (1 - k * 0.45) + g, c[1] * (1 - k * 0.4) + g, c[2] * (1 - k * 0.4) + g, c[3]]; };
   for (let i = 0; i < n; i++) {
-    const c = paint(colours[i % colours.length], STUFF.plaster), a = u0 + i * w, b = a + w, back = f.p(a, y, 0.01), back1 = f.p(b, y, 0.01), front = f.p(a, y - drop, deep), front1 = f.p(b, y - drop, deep);
-    s.quad(front, front1, back1, back, c), s.quad(front1, front, back, back1, c);
-    const low = f.p(a, y - drop - flap, deep), low1 = f.p(b, y - drop - flap, deep);
-    s.quad(low, low1, front1, front, c), s.quad(low1, low, front, front1, c);
+    const c = paint(colours[i % colours.length], STUFF.plaster), a = u0 + i * w, b = a + w;
+    for (const up of [true, false]) for (let r = 0; r < rows; r++) {
+      const t0 = r / rows, t1 = (r + 1) / rows, o = s.count, l = Math.hypot(drop, deep), k = up ? 1 : -1, shade = (t: number) => (up ? dyed(c, t) : c);
+      for (const [u, t] of [[a, t1], [b, t1], [b, t0], [a, t0]]) { const v = at(u, t); s.vertex(v[0], v[1] - (up ? 0 : 0.004), v[2], ((f.nx * drop) / l) * k, (deep / l) * k, ((f.nz * drop) / l) * k, shade(t)); }
+      if (up) s.index.push3(o, o + 1, o + 2), s.index.push3(o, o + 2, o + 3);
+      else s.index.push3(o, o + 2, o + 1), s.index.push3(o, o + 3, o + 2);
+    }
+    // the valance: three waves a stripe, blown in or out a little
+    const e = dyed(c, 1), top = y - drop;
+    for (let j = 0; j < 3; j++) {
+      const p = a + (j * w) / 3, q = p + w / 3, m = (p + q) / 2, lean = 0.02 * Math.sin(p * 2.3), v = (u: number, h: number): V3 => f.p(u, top - h, deep + (h / flap) * lean), P = [v(p, 0), v(p, flap * 0.86), v(m, flap), v(q, flap * 0.86), v(q, 0)];
+      s.quad(P[1], P[3], P[4], P[0], e), s.tri(P[1], P[2], P[3], e), s.quad(P[3], P[1], P[0], P[4], c), s.tri(P[3], P[2], P[1], c);
+    }
   }
+  for (const u of [u0, u1]) {
+    const c = dyed(paint(colours[(u === u0 ? 0 : n - 1) % colours.length], STUFF.plaster), 0.6), A = at(u, 0), B = at(u, 1), C = f.p(u, y - drop, 0.01);
+    s.tri(A, B, C, c), s.tri(A, C, B, c);
+  }
+  for (let i = 0; i <= arms; i++) { const u = u0 + 0.05 + ((u1 - u0 - 0.1) * i) / arms; bar(s, f.p(u, y - drop - 0.03, 0.02), f.p(u, y - drop - 0.01, deep - 0.02), 0.012, 0.012, 5, STEEL); }
+  bar(s, f.p(u0, y - drop - 0.005, deep - 0.01), f.p(u1, y - drop - 0.005, deep - 0.01), 0.016, 0.016, 6, STEEL);
 }
 
 /** the way up to the other floors: a lit recess with a lift's door, the tenants' plates beside it */
@@ -305,7 +338,7 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
     let r: Region = 'N', i = 0;
     if (plate) i = tenants(out, f, mid, d, 1, n, life)[0];
     else if (up) (r = 'F'), (i = fresh(out, 'F', f, mid, 55, () => d.pick(UPSTAIRS)));
-    else [r, i] = fascia(...split(fresh(out, 'H', f, mid, 55, () => 4 * d.pick(night ? NIGHT : DAY) + d.int(4))));
+    else [r, i] = fascia(...split(fresh(out, 'over', f, mid, 55, () => 4 * d.pick(night ? NIGHT : DAY) + d.int(4))));
     const c = signCell(r, i), of = sort(d, c.make !== MAKE.box), lit = c.lit * of.burn, painted = c.make === MAKE.panel || c.make === MAKE.plate, q = plate ? half / 2 : half, o = painted ? 0.06 : 0.16;
     f.box(solids, mid - q, mid + q, y, y + h, 0, o, of.case, 51), f.board(walls, r, i, mid - q, mid + q, y, y + h, o + 0.005, lit, of.s);
     if (c.make === MAKE.panel) armLamps(low, f, mid - q, mid + q, y + h, o);

@@ -6,7 +6,7 @@ import type { Dice, V3 } from './mesh';
 import { STUFF, paint } from './mesh';
 import type { FrontOut, Plane } from './shops';
 import { CASE, MAKE, SHOP, signUv, type Region } from './signs';
-import { bar } from './street';
+import { bar } from './shapes';
 
 /** the front they go on: from … to along the wall, the pavement and the lintel (m over the building's zero), where its glass stands (m out of the wall) */
 interface On {
@@ -63,13 +63,17 @@ export function dressing(out: FrontOut, f: Plane, q: On, kind: number, door: Doo
   if (!set) return;
   /** what stands before a window: from … to, up to which height */
   let taken: [number, number, number] = [0, 0, 0];
-  const eats = kind === SHOP.izakaya || kind === SHOP.ramen || kind === SHOP.cafe, [a, b] = (door.panes ?? []).reduce((p, r) => (r[1] - r[0] > p[1] - p[0] ? r : p), [0, 0] as [number, number]);
+  const eats = kind === SHOP.izakaya || kind === SHOP.ramen || kind === SHOP.cafe;
+  // (the cloths over the door reach a hand's breadth past it on both sides)
+  const cloths = eats && kind !== SHOP.cafe && d.chance(0.88) ? Math.min(1.9, Math.max(1.3, door.w + 0.1)) : 0, long = d.pick([0.46, 0.46, 0.62]), top = 2.12;
+  // (the widest pane, as far as the cloths leave it free)
+  const [a, b] = (door.panes ?? []).map(([p, r]): [number, number] => (r <= door.u ? [p, Math.min(r, door.u - cloths / 2 - 0.02)] : [Math.max(p, door.u + cloths / 2 + 0.02), r])).reduce((p, r) => (r[1] - r[0] > p[1] - p[0] ? r : p), [0, 0]);
   if (!eats || b - a < 1) taken = [0, 0, 0];
-  else if (kind !== SHOP.izakaya && d.chance(0.55)) {
+  else if (kind !== SHOP.izakaya && d.chance(0.45)) {
     // ---- the dishes in wax, in a lit case on a cabinet before the window
     const W = Math.min(1.35, b - a - 0.1), H = W * 0.62, m = d.chance(0.5) ? a + W / 2 + 0.05 : b - W / 2 - 0.05, c0 = y0 + 0.62, deep = 0.36, wood = d.chance(0.5) ? OAK : DARK;
     taken = [m - W / 2, m + W / 2, c0 + H - y0 + 0.05];
-    out.spots?.keep(f, m - W / 2, m + W / 2, 0.55);
+    out.spots?.keep(f, m - W / 2, m + W / 2, 0.4);
     f.box(low, m - W / 2, m + W / 2, y0 - 0.02, c0, 0.01, deep, wood, 27);
     f.box(low, m - W / 2, m + W / 2, c0 + H, c0 + H + 0.05, 0.01, deep, wood, 59);
     for (const e of [-1, 1]) f.box(low, m + e * (W / 2 - 0.015) - 0.015, m + e * (W / 2 - 0.015) + 0.015, c0, c0 + H, 0.01, deep, wood, 15);
@@ -82,8 +86,6 @@ export function dressing(out: FrontOut, f: Plane, q: On, kind: number, door: Doo
     f.box(low, m - W / 2, m + W / 2, c0, c0 + H, 0, 0.07, d.chance(0.5) ? ALU : DARK, 59);
     f.board(walls, 'J', i, m - W / 2 + 0.02, m + W / 2 - 0.02, c0 + 0.02, c0 + H - 0.02, 0.092, SHINES * 1.15, { make: MAKE.box, box: CASE.dark, seed: d.int(4096), wear: 0.3 });
   }
-  // (the cloths over the door reach a hand's breadth past it on both sides)
-  const cloths = eats && kind !== SHOP.cafe && d.chance(0.88) ? Math.min(1.9, Math.max(1.3, door.w + 0.1)) : 0, long = d.pick([0.46, 0.46, 0.62]), top = 2.12;
   // ---- on the glass beside the door: film, then posters at the height of the eye, clear of the frames
   for (const [p, r] of door.panes ?? []) {
     if (set.film) film(out, f, set.film[0], p + 0.03, r - 0.03, y0 + Math.max(base + 0.05, set.film[1]), set.film[2], glass, THROUGH, d);
