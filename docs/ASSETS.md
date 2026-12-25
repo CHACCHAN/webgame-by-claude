@@ -367,11 +367,12 @@ and junctions. No model, texture or photograph of any survey is in the game.
 | `more.webp` | 40 more fascias (letting agents, clinics, blank ones among them), 32 more projecting signs | same |
 | `print.webp` | what is stuck and hung on a front: posters, menus and wax dishes in their cases, a door's cloths, stickers, notices, film; the plates on poles; the faces of the drink machines | same, with 12 dishes of our own (Blender, Cycles: `tools/blender/city/dishes.py`) |
 | `side.webp` | small square signs, panels that cover a storey, paper lanterns, the cloths on lamp posts | same, same dishes |
+| `glass.webp` | what the businesses upstairs have on their windows: printed film, cut letters, frosted bands, sheets of flats to let; the alpha says how much of the pane is covered | same (`tools/city/signs/glass.js`), same dishes |
 | `shops/<0 … 15>.webp` | the shops as one looks into them from the front and from both sides (colour, and in the alpha how deep every point lies); quality ultra | own Blender models, Cycles: `tools/blender/city/shop_views.py`, packed by `tools/city/shops.cjs` |
 | `boards.webp` | the blue guide signs and the junctions' names, from the data's own index | `tools/city/boards.cjs` |
 | `rooms.webp` | the rooms behind the windows: 16 shops, 8 offices, 16 homes | own Blender models, Cycles: `tools/blender/city/interiors.py` (sheet: `docs/visuals/city/rooms.jpg`) |
 | `leaves.webp` | the hedges' leaves | `tools/city/leaves.cjs` |
-| `visions.webp` | the great screens' six films (two with a picture of our own courses) and the words on 歌舞伎町's gates | `tools/city/visions.cjs` |
+| `visions.webp` | the great screens' six films (two with a picture of our own courses, one of our own town, one with a dish of `dishes.py`) and the words on 歌舞伎町's gates | `tools/city/visions.cjs` |
 | `../terrain/{512,1024}/street_c.webp` | the town's asphalt | `tools/city/street-texture.cjs` from `asphalt_albedo.webp` (ambientCG Asphalt025C, CC0) with its slow stains divided out |
 
 **Its picture** `frontend/public/img/courses/shinjuku.webp` (About, the list of courses): an in-game picture of our own

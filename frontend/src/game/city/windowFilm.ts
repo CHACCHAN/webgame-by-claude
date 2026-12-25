@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, exp, float, floor, max, min, mix, select, step, texture, vec2, vec4 } from 'three/tsl';
-import { FRONT, HAS } from './fronts';
+import { FRONT } from './fronts';
 import { SHEETS } from './signs';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -25,19 +25,18 @@ export interface FilmWho {
   row: N;
   bays: N;
   front: N;
-  /** the wall's bits (`HAS`), whole */
-  has: N;
+  /** 0 or 1: does it stand on a street (`HAS.street`), do people go out there by night (`HAS.lively`) */
+  street: N;
+  lively: N;
   rnd: (a: N, b?: N, c?: N) => N;
 }
 
-const bit = (flags: N, b: number): N => step(0.5, (floor(flags.div(b).add(0.001)) as N).mul(0.5).fract());
-
 /** the cell of the sheet on this window (−1: clear glass) */
-export function filmOf({ seed, col, row, bays, front, has, rnd }: FilmWho): N {
+export function filmOf({ seed, col, row, bays, front, street, lively, rnd }: FilmWho): N {
   // (four windows are one tenant's; the rest at the wall's end another's)
   const group: N = floor(col.div(4)), k: N = col.sub(group.mul(4)), n: N = min(bays.sub(group.mul(4)), 4), id: N = seed.mul(61).add(group.mul(7)).add(row).toVar();
   const offers: N = select(front.equal(FRONT.ribbon).or(front.equal(FRONT.office)).or(front.equal(FRONT.small)).or(front.equal(FRONT.mixed)), float(1), float(0));
-  const share: N = mix(float(FILM.quiet), float(FILM.lively), bit(has, HAS.lively)).mul(exp(row.sub(1).mul(-FILM.higher))).mul(offers).mul(bit(has, HAS.street)).mul(step(0.5, row));
+  const share: N = mix(float(FILM.quiet), float(FILM.lively), lively).mul(exp(row.sub(1).mul(-FILM.higher))).mul(offers).mul(street).mul(step(0.5, row));
   const some: N = step(rnd(id, 61), share), kind: N = rnd(id, 62).toVar(), pick: N = rnd(id, 63).toVar();
   // words of four letters, of two, or windows that say what they have to say by themselves
   const four: N = step(3.5, n).mul(step(kind, 0.24)), two: N = step(1.5, n).mul(step(kind, 0.42)).mul(float(1).sub(four));
