@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { asin, atan, dot, float, fwidth, length, log2, max, normalize, pow, renderGroup, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { asin, atan, dot, float, fwidth, length, log2, luminance, max, mix, normalize, pow, renderGroup, select, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { CourseId } from '../track/courses';
 import { asset } from '../../files';
 
@@ -27,6 +27,12 @@ interface SkyPicture {
    * than that bank made white hills before a dark sky)
    */
   air?: { away: Light; toward: Light };
+  /**
+   * by night over the middle of a town: the light of its own lamps on a white cloud, in place of `gain`. That light comes from below and lies over
+   * the moon's, on the clouds and on the air between them: on photographs from Shinjuku's streets the sky is (9, 10, 14) or (7, 7, 7) of 255, under
+   * cloud (31, 28, 23), and never the deep blue of a moonlit pass
+   */
+  town?: number;
 }
 type Light = readonly [number, number, number];
 export const PICTURES = {
@@ -35,13 +41,14 @@ export const PICTURES = {
   cirrus: { file: 'cirrus', sun: 5.8, gain: [0.455, 0.46, 0.475], air: { away: [0.13, 0.138, 0.17], toward: [1.033, 0.869, 0.693] } },
   // (the night's: a day's, by the light the drawn sky had, blue as the preset's moon is)
   moonlitCumulus: { file: 'moonlit-cumulus', sun: 43.1, gain: [0.0105, 0.0155, 0.029] },
+  moonlitTown: { file: 'moonlit-cumulus', sun: 43.1, gain: [0.0105, 0.0155, 0.029], town: 0.0105 },
   moonlitFleece: { file: 'moonlit-fleece', sun: 37.8, gain: [0.0115, 0.017, 0.0285] },
 } satisfies Record<string, SkyPicture>;
 type Picture = keyof typeof PICTURES;
 /** its address, with the stamp of what is in it */
 export const skyFile = (name: string) => asset(`/textures/sky/${name}.webp`);
 /** which of them stands over a course, at dawn and by night (the others: the cumulus) */
-const OVER: Partial<Record<CourseId, { dawn: Picture; night: Picture }>> = { 'kirifuri-lakeside': { dawn: 'fleece', night: 'moonlitFleece' }, edwards: { dawn: 'cirrus', night: 'moonlitFleece' } };
+const OVER: Partial<Record<CourseId, { dawn: Picture; night: Picture }>> = { 'kirifuri-lakeside': { dawn: 'fleece', night: 'moonlitFleece' }, edwards: { dawn: 'cirrus', night: 'moonlitFleece' }, shinjuku: { dawn: 'cumulus', night: 'moonlitTown' } };
 
 /** a row's place in the file, 0 the horizon … 1 overhead, is (elevation / 90°) to this power (`tools/sky-photo.py` `BEND`) */
 const BEND = 0.7, WIDTH = 4096;
@@ -93,8 +100,11 @@ nothing.needsUpdate = true;
 const picture = texture(nothing) as N;
 const shown: N = (uniform(0) as N).setGroup(renderGroup), most: N = (uniform(1 / 160) as N).setGroup(renderGroup), bend: N = (uniform(1) as N).setGroup(renderGroup), gain: N = (uniform(new THREE.Vector3(1, 1, 1)) as N).setGroup(renderGroup);
 
-/** live, for a probe (`game.skyPhoto`): 0 the drawn clouds, 1 the photograph (once there is one); its light */
-export const SKY_PHOTO = { shown, gain };
+/** `SkyPicture.town`, 0 where there is none */
+const town: N = (uniform(0) as N).setGroup(renderGroup);
+
+/** live, for a probe (`game.skyPhoto`): 0 the drawn clouds, 1 the photograph (once there is one); its light, and a town's on it */
+export const SKY_PHOTO = { shown, gain, town };
 
 /** `photo` over the course from now on (null: the drawn clouds), its sun at the height of `key`, by day or as a night's (`sun` false) */
 export function showSkyPhoto(photo: SkyPhoto | null, key: THREE.Vector3, sun: boolean) {
@@ -108,6 +118,7 @@ export function showSkyPhoto(photo: SkyPhoto | null, key: THREE.Vector3, sun: bo
   }
   bend.value = bendTo(photo.sun, key.y);
   gain.value.set(...photo.gain);
+  town.value = photo.town ?? 0;
   // (the glare round the picture's sun is wider than the moon: by night it stays under the moon's own disc)
   most.value = sun ? 1 / 160 : 1 / 6;
 }
@@ -125,5 +136,8 @@ export function photoLight(d: N, key: N): N {
   const lod: N = max(log2(max(length(fwidth(d)).mul(WIDTH / (2 * Math.PI)), 1e-3)), 0);
   const t: N = pow(picture.sample(vec2(round.div(2 * Math.PI).add(0.5), float(1).sub(v))).level(lod).rgb, vec3(2.2)).toVar();
   // (a cloud is white, the sky beside it blue)
-  return vec4(t.div(t.oneMinus().max(most)).mul(gain), smoothstep(0.42, 0.85, t.r.div(t.b.max(1e-3))));
+  const cloud: N = smoothstep(0.42, 0.85, t.r.div(t.b.max(1e-3))).toVar(), light: N = t.div(t.oneMinus().max(most)).toVar();
+  // (lit from below the clouds stand out less than in the moon's light: they are all as near to the lamps. Warm on the cloud, nearly grey between)
+  const below: N = mix(vec3(0.93, 0.97, 1.13), vec3(1.08, 0.98, 0.9), cloud).mul(pow(luminance(light), 0.55)).mul(town);
+  return vec4(select(town.greaterThan(0), below, light.mul(gain)), cloud);
 }
