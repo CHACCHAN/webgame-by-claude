@@ -12,8 +12,10 @@ to frontend/public/textures/city/shops/<k>.webp (tools/city/shops.cjs packs them
 
 A view is what a camera sees that stands FAR metres before the opening (w x h, plane z = 0) and SIDE x FAR beside its axis,
 the picture's edges are the opening's. A point z metres in lies at C + (p - C) * k in the picture (p, C: the point's
-and the camera's place in the opening's plane), k = FAR / (FAR + z), and k is what the alpha holds: along any ray it
-changes in a straight line with the place in the picture.
+and the camera's place in the opening's plane), k = FAR / (FAR + z): along any ray it changes in a straight line with the
+place in the picture. The alpha holds k from DEEP to 1 as 0 ... 1: with 0 ... 1 for 0 ... 1 its steps were 3 to 5 cm on a
+side wall, and what is written there had saw teeth. (The sixteen pictures of 12-26 were kept with those steps and made
+smooth afterwards, each point within half a step; rendered again they are the same or a little finer.)
 """
 import math
 import os
@@ -30,7 +32,7 @@ import numpy as np                                                              
 import room_kit as kit                                                                                          # noqa: E402
 import interiors                                                                                                # noqa: E402
 
-FAR, SIDE = 6.0, 1.25
+FAR, SIDE, DEEP = 6.0, 1.25, .48
 VIEWS = (('mid', 0.0, 1024, 512), ('left', -SIDE, 512, 512), ('right', SIDE, 512, 512))
 
 
@@ -110,7 +112,7 @@ def main():
                 rgb, k0 = interiors.develop(lay, mean)
             else:
                 rgb = interiors.picture(*lay, k0).astype(np.float32)
-            done[v] = np.dstack([srgb(np.clip(rgb, 0, 1)), np.clip(FAR / np.maximum(deep(path(v)), 1e-3), .3, 1)])
+            done[v] = np.dstack([srgb(np.clip(rgb, 0, 1)), np.clip((FAR / np.maximum(deep(path(v)), 1e-3) - DEEP) / (1 - DEEP), 0, 1)])
         save(os.path.join(out, 'shops', '%d.png' % k), np.vstack([done['mid'], np.hstack([done['left'], done['right']])]))
         print('SHOP %2d %-10s %.0f s' % (k, name, time.time() - t), flush=True)
     with open(os.path.join(out, 'shops', 'names.txt'), 'w') as f:
