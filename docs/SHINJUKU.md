@@ -199,7 +199,10 @@ the model has the land lower than a tunnel's roof it is raised to it (`lidded` i
   station's west exit has upright walls (the elevation model draws them as a slope of ten metres): `pit.ts` finds its rim
   once, and surface, land and tiles all ask the same map which side of the wall a place is on (over the tunnels that come out
   into it there is ground from two metres before their ends on, `MOUTH`, whatever the model has there: the street above
-  runs right over those ends).
+  runs right over those ends). Over each of those ends the wall runs straight across, a little before the roof's end and
+  wider than the opening (`pitMouths` in `under.ts`): askew it left shards of ground over the portal. The plaza's streets
+  carry heights of their own (`sunk` in `roads.ts`), since their ends lie under the street above: whoever asks the land
+  there gets that street's height.
 - **Light**: rows of lights along both sides under the ceiling, a lamp of the town's lamp field every 12 m for them. They
   burn by day too (`INDOOR` in `City.ts`), and light nothing over the ceiling (`hall` in `lampFieldNode.ts`: the street
   above lies two metres over them). A hall is as wide as its floor, not as its way (`rowAt`: how far the floor reaches to
