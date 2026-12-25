@@ -111,7 +111,7 @@ export function facadeMaterial({ near, signs, rooms, shops, walls = plainWalls()
   if (!near) mat.positionNode = farMask();
   else mat.positionNode = positionLocal.add((cameraPosition as N).sub((modelWorldMatrix as N).mul(vec4(positionLocal, 1)).xyz).mul(step(abs((attribute('face', 'vec4') as N).x.sub(FRONT.board)), 0.5).mul(2.5e-4)));
   const mirrors = near && detail >= 2;
-  const drawWall = near ? nearWall({ set: walls, rooms: rooms!, detail }) : farWall(walls);
+  const drawWall = near ? nearWall({ set: walls, signs, rooms: rooms!, detail }) : farWall(walls);
   // (a cell of the rooms' picture in pixels: a shop or an office takes a quarter of its width, a home an eighth)
   const wide = ((rooms?.image as { width?: number } | undefined)?.width ?? 2048) / 4, tall = wide / 2;
 

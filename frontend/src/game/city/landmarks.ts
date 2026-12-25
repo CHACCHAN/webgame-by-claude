@@ -63,7 +63,7 @@ export const landmarksOf = (base: string): Landmarks => (/\/shinjuku\/?$/.test(b
 export const FILMS = 6;
 export const FILM_CELL = { w: 682 / 2048, h: 384 / 1024 }, SIGN_CELL = { w: 682 / 2048, h: 128 / 1024, top: 768 / 1024 };
 /** the mean light of the films (linear), for what falls on the street */
-const MEAN = [0.35, 0.28, 0.23];
+const MEAN = [0.24, 0.16, 0.12];
 
 /** how far a screen's face stands before its wall; a gate's: the free height under it, its sign, its posts */
 export const SCREEN_OUT = 0.66;
