@@ -634,6 +634,8 @@ export interface CoverOptions {
   thickets?: number;
   /** a motorway's banks grown over in belts (quality ultra) */
   hedges?: boolean;
+  /** with `hedges`: where along a motorway a wood comes up to it */
+  wood?: (s: number) => boolean;
   /** low scrub on the cuttings and the open banks (quality ultra): the crowns that cover the ground (`canopyCover`) */
   banks?: Uint8Array;
 }
@@ -948,12 +950,13 @@ export function plantCover(
       for (let x0 = grid.x0; x0 < gx1 - step; x0 += step) {
         const near = terrain.roadDistAt(x0 + step / 2, z0 + step / 2);
         if (!(near < BANK_REACH)) continue;
-        for (let n = 0; n < 8; n++) {
+        for (let n = 0; n < 11; n++) {
           const x = x0 + own() * step, z = z0 + own() * step, dice = own();
           const d = terrain.roadDistAt(x, z);
           if (!(d > 7 && d < BANK_REACH)) continue;
           const q = rootingPoint(grid, x, z);
-          if (q.steep > 2.3) continue;
+          // (more of it on the steep, where the ground between is seen from the side of the road straight on)
+          if (q.steep > 2.3 || (n > 7 && q.steep < 0.7)) continue;
           const shade = crowns[Math.round((z - grid.z0) / grid.cell) * grid.nx + Math.round((x - grid.x0) / grid.cell)];
           // (on a steep cutting the crowns that cover a place on the map stand high over it)
           if (shade > 70 + 185 * smoothstep(0.85, 1.35, q.steep)) continue;
@@ -967,7 +970,7 @@ export function plantCover(
           // On a steep face it holds on in stands with earth between them, not one by one all over: a slope dotted with single
           // bushes is a slope somebody has planted.
           const pocket = patch + 0.3 * (soilPocket(x, q.y, z) - 0.75) + 0.34 * bare * noise2(x / 4.3 - 17, z / 4.3 + q.y / 5.1);
-          const grown = smoothstep(-0.42 + 0.34 * bare, 0.5 - 0.2 * bare, pocket);
+          const grown = smoothstep(-0.42 + 0.08 * bare, 0.5 - 0.5 * bare, pocket);
           if (dice > grown * (level ? 0.62 : 0.94)) continue;
           if (lf.flats?.some((site) => site.distance(x, z, 0.5) <= 0.5)) continue;
           if (townWeight(terrain, x, z) > 0.2 || keepOut.some((k) => (x - k.x) ** 2 + (z - k.z) ** 2 < k.r * k.r)) continue;
@@ -980,7 +983,7 @@ export function plantCover(
             if (opts.accept && !opts.accept(proj.s, proj.lateral)) continue;
           }
           const mat = own() < 0.46 + 0.2 * bare;
-          const bush = put(cover, coverIds, mat ? 'sasa' : 'yabu', q, ((mat ? 0.66 : 0.38) + (0.42 + 0.34 * bare) * grown * (mat ? 1 : 0.7 + 0.6 * dice)) * (level ? 0.8 : 1 - 0.12 * bare), 0.05 + q.steep * 0.1, false, 1.3, own);
+          const bush = put(cover, coverIds, mat ? 'sasa' : 'yabu', q, ((mat ? 0.66 : 0.38) + (0.42 + 0.34 * bare) * grown * (mat ? 1 : 0.7 + 0.6 * dice)) * (level ? 0.8 : 1 - 0.12 * bare), 0.05 + q.steep * 0.1, false, 1.3 + 0.3 * bare, own);
           if (bush) bush.lean = 0.7;
         }
       }
@@ -1003,8 +1006,40 @@ export function plantCover(
         put(cover, coverIds, 'yabu', g, 0.42 + 0.6 * belt * smoothstep(0, 0.7, middle) + 0.16 * own(), 0.06 + g.steep * 0.12, false, 1.15, own);
       }
     }
+    // Behind it, on the banks and under the first rows of a wood, what no mower reaches: bramble and young beech, closed along
+    // the edge where the light comes in, thinner inside. Between the trunks one saw a lawn there.
+    for (let s = 0; s < track.length; s += 1) {
+      const edge = track.width[clamp(Math.round(s), 0, track.count - 1)] / 2 + SHOULDER, wood = !!opts.wood?.(s);
+      for (const side of [1, -1]) {
+        for (let n = 0; n < 4; n++) {
+          const along = s + own(), deep = own() ** 1.4, dice = own(), size = own();
+          const off = edge + (side < 0 ? divided.left + 1.5 : 14) + deep * 30;
+          const g = spot(along, side * off, true);
+          if (!g || g.steep > 1.4 || (!wood && g.steep < 0.24)) continue;
+          const patch = noise2(g.x / 9.7 - 31, g.z / 9.7 + 14) + 0.5 * noise2(g.x / 27 + 3, g.z / 27);
+          if (dice > smoothstep(-0.4 + 0.3 * deep, 0.45 + 0.2 * deep, patch) * (wood ? 0.9 : 0.6)) continue;
+          put(cover, coverIds, 'yabu', g, 0.26 + 0.34 * size + 0.2 * smoothstep(0, 0.6, patch), 0.06 + g.steep * 0.12, false, 1.3, own);
+        }
+      }
+    }
   }
   return { cover, under };
+}
+
+/**
+ * Stones on a cutting (quality ultra, after the planting: nothing else moves): what lies loose on a steep face has come down
+ * from it. A few rest in the hollows, sunk to the shoulders; one by one all over the slope they looked thrown there.
+ */
+export function settleStones(cover: Planted[], stone: number, near: TerrainData['near']) {
+  return cover.filter((p) => {
+    if (p.species !== stone) return true;
+    const g = rootingPoint(near, p.x, p.z), face = smoothstep(0.55, 0.9, g.steep);
+    if (!face) return true;
+    if (noise2(p.x / 9.1 + 4, p.z / 9.1 + g.y / 6.7) < 0.24 * face) return false;
+    p.y -= 0.24 * face * p.scale;
+    if (p.embed !== undefined) p.embed += 0.24 * face;
+    return true;
+  });
 }
 
 /** m from the road: how far the banks are given scrub of their own (`CoverOptions.banks`) */

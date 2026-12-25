@@ -153,7 +153,9 @@ export const HILLSIDE = uniform(1);
 
 export function groundMaterial(look: GroundLook, detail: GroundDetail, far = false): MeshStandardNodeMaterial {
   const planted = look.planted && !far;
-  const mat = planted || (look.fields && !far) ? new SoilMaterial() : new MeshStandardNodeMaterial();
+  // (quality ultra: the far land is the same soil under the same crowns, or a pale strip shows where the fine grid ends)
+  const farSoil = far && detail >= 3 && !look.fields && !!look.planted && !!naturePhotos();
+  const mat = planted || farSoil || (look.fields && !far) ? new SoilMaterial() : new MeshStandardNodeMaterial();
   mat.metalness = 0;
   mat.roughness = 1;
   mat.name = far ? 'ground-far' : 'ground';
@@ -438,10 +440,11 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     // Under crowns, cooler dark litter persists in open shade. On the bank, let the
     // green of the short growth survive the grass cards' last fade into the terrain.
     const crowns = smoothstep(0.37, 0.96, forest);
-    const canopy = look.woodland ? crowns : crowns.mul(float(1).sub(smoothstep(20, 32, beyond)));
+    // (where no single crown is known, at ultra a wood's floor is still a wood's floor: it lay as pale sand behind the trunks)
+    const canopy = look.woodland ? crowns : crowns.mul(float(1).sub(smoothstep(20, 32, beyond).mul(wild || farSoil ? 0.2 : 1)));
     const bank = float(1).sub(smoothstep(7, 25, beyond)).mul(float(1).sub(urban)).mul(float(1).sub(tRock));
     const sward = regrowth.mul(bank);
-    col = col.mul(mix(vec3(1), vec3(0.81, 1.07, 0.79), sward)).mul(mix(vec3(1), vec3(0.53, 0.62, 0.66), canopy)) as unknown as Vec3;
+    col = col.mul(mix(vec3(1), vec3(0.81, 1.07, 0.79), sward)).mul(mix(vec3(1), vec3(0.53, 0.62, 0.66), farSoil && look.woodland ? float(0) : canopy)) as unknown as Vec3;
     // A low sun catches a few blade tips. A continuous highlight across the gaps reads as pale sand.
     const verge = max(canopy, smoothstep(0, 1.4, beyond).mul(bank));
     // An opening in the tree line still has a mat of grass between

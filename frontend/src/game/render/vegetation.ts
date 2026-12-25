@@ -812,8 +812,11 @@ function photoBark(I: InstanceNodes, veg: N, leaf: N) {
   const moss: N = smoothstep(0.62, 1.02, exp(up.x.div(-1.1)).mul(0.6).add(north.mul(0.3)).add(patchy).add(height.mul(0.36)).add(kin.bark.w.sub(0.5).mul(0.7))).mul(0.85).toVar();
   const own: N = colour.rgb.mul(mix(kin.barkLow, kin.barkHigh, smoothstep(2.4, 6.5, up.x.add(patchy.mul(4)))));
   const green: N = vec3(0.052, 0.068, 0.02).mul(height.mul(0.9).add(0.45));
+  // (a birch has no photograph: its white is a stem's in the open, in a stand it is grey, and black and furrowed at the foot)
+  const pale: N = step(kin.bark.x, -0.5).mul(step(leaf, 0.5));
   return {
     share,
+    bare: mix(1, smoothstep(0.1, 2.1, up.x.add(patchy.mul(4))).mul(0.4).add(0.2), pale) as N,
     colour: mix(own, green, moss),
     slope: shape.xy.mul(2).sub(1).mul(1.25),
     at,
@@ -915,7 +918,7 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
   const bark = deep && normals && !town && naturePhotos() ? photoBark(I, veg, leaf) : null;
   const plain: N = tex.rgb.mul(mix(vec3(1), hue, leaf.mul(0.75).add(0.25)));
   const albedo: N = byNight(
-    (bark ? mix(plain, bark.colour.mul(bark.open.mul(0.5).add(0.5)), bark.share) : plain)
+    (bark ? mix(plain.mul(bark.bare), bark.colour.mul(bark.open.mul(0.5).add(0.5)), bark.share) : plain)
       .mul(ao.mul(0.8).add(0.2))
       .mul(deep ? boughTone(veg, leaf) : 1)
       .mul(mix(1, 0.68, wet))

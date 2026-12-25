@@ -31,7 +31,7 @@ import type { CourseId, CourseStyle } from '../track/courses';
 import { ChunkedLods } from './instancing';
 import { Forest, vegetationFrame, type VegetationQuality } from './vegetation';
 import { shadeScene, type ShadeCaster, type ShadeField, type ShadeScene } from './farShade';
-import { canopyCover, cityWeight, COVER_SETS, loadedSpecies, plantCover, plantTrees, rootingPoint, townWeight, TREE_SETS, turbineClearings, UNDER_SETS, vergeGrowth, viewLimiter } from './vegetationPlanting';
+import { canopyCover, cityWeight, COVER_SETS, loadedSpecies, plantCover, plantTrees, rootingPoint, settleStones, townWeight, TREE_SETS, turbineClearings, UNDER_SETS, vergeGrowth, viewLimiter } from './vegetationPlanting';
 import { plantBankGrass, type AutobahnBanks } from './vegetationPlantingBank';
 import type { Planted } from './vegetation';
 import { BLADE_FOREST, BLADE_LOOK, MOTORWAY_GRASS, bladeGrass, sowVerge, type VergeStrip } from './nearGrass';
@@ -1482,7 +1482,7 @@ export function buildClutter(
   surfaceTexture: (n: SurfaceName, srgb: boolean) => THREE.Texture | null,
   keepOut: { x: number; z: number; r: number }[],
   /** the autobahn's: where along / beside the road (+ = right) clutter may go, and no rocks */
-  opts: { banks?: AutobahnBanks; turf?: Planted[]; verge?: { strips: VergeStrip[]; bases: LampBase[] }; walls?: WallClearance; keepRoot?: ReturnType<typeof clearRoadbed>; accept?: (s: number, lateral: number) => boolean; rocks?: boolean; vegetation?: VegetationQuality; style?: CourseStyle; views?: (x: number, z: number) => number; crowns?: Uint8Array } = {},
+  opts: { banks?: AutobahnBanks; turf?: Planted[]; verge?: { strips: VergeStrip[]; bases: LampBase[] }; walls?: WallClearance; keepRoot?: ReturnType<typeof clearRoadbed>; accept?: (s: number, lateral: number) => boolean; rocks?: boolean; vegetation?: VegetationQuality; style?: CourseStyle; views?: (x: number, z: number) => number; crowns?: Uint8Array; wood?: (s: number) => boolean } = {},
 ) {
   const group = new THREE.Group();
   group.name = 'clutter';
@@ -1500,7 +1500,9 @@ export function buildClutter(
       views: opts.views,
       banks: veg.scrub ? opts.crowns : undefined,
       hedges: veg.scrub,
+      wood: opts.wood,
     });
+    if (veg.scrub && style === 'touge') planted.cover = settleStones(planted.cover, coverSet.ids.indexOf('iwa'), terrain.near);
     if (opts.banks && veg.tier === 'full') {
       plantBankGrass(track, terrain, opts.banks, planted.under, underSet.ids.indexOf('kusa'), rootingPoint, vergeGrowth);
     }

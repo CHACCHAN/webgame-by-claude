@@ -7,7 +7,7 @@ import { buildTerrain } from '../track/terrain';
 import { smoothstep } from '../util/math';
 import { buildTurbines } from './TrackScenery';
 import { Forest, type PlantModel } from './vegetation';
-import { canopyCover, cityWeight, COVER_SETS, plantCover, plantTrees, roadViews, rootingPoint, SPECIES, TREE_SETS, turbineClearings, UNDER_EYE, UNDER_SETS, vegetationFiles, vergeGrowth, viewLimiter } from './vegetationPlanting';
+import { canopyCover, cityWeight, COVER_SETS, plantCover, plantTrees, roadViews, rootingPoint, settleStones, SPECIES, TREE_SETS, turbineClearings, UNDER_EYE, UNDER_SETS, vegetationFiles, vergeGrowth, viewLimiter } from './vegetationPlanting';
 import { soilPocket } from './vegetationPlantingBank';
 
 describe('vegetation planting', () => {
@@ -395,6 +395,47 @@ describe('vegetation planting', () => {
     expect(bushes).toBeLessThan(240);
     expect(pairs / bushes).toBeGreaterThan(0.16);
     expect(pockets / bushes).toBeGreaterThan(0.58);
+  });
+
+  it('a motorway at ultra: hedges and a wood\'s own floor come after everything else, never on the mown strip', () => {
+    const course = COURSES.autobahn, track = new Track(course.design), terrain = buildTerrain(track, course.landform);
+    const ids = COVER_SETS.autobahn, opts = { undergrowth: 0, style: 'autobahn', rocks: false } as const;
+    const plain = plantCover(track, terrain, 0.6, [], ids, [], opts).cover;
+    const wood = (s: number) => s > 1000 && s < 1400;
+    const full = plantCover(track, terrain, 0.6, [], ids, [], { ...opts, hedges: true, wood }).cover;
+    expect(full.slice(0, plain.length)).toEqual(plain);
+    const belts = plantCover(track, terrain, 0.6, [], ids, [], { ...opts, hedges: true }).cover;
+    expect(belts.length).toBeGreaterThan(plain.length + 1500);
+    // (closed under the trees; elsewhere only what is too steep for the mower)
+    expect(full.length).toBeGreaterThan(belts.length + 400);
+    expect(full.length).toBeLessThan(45000);
+    const at = { index: 0, s: 0, lateral: 0, height: 0 } as ReturnType<Track['project']>;
+    for (const p of full.slice(plain.length)) {
+      track.project(p.x, p.y, p.z, -1, at);
+      const width = track.width[Math.min(track.count - 1, Math.max(0, Math.round(at.s)))] / 2;
+      expect(Math.abs(at.lateral)).toBeGreaterThan(width + 6);
+    }
+  });
+
+  it('stones on a cutting lie in its hollows, sunk to the shoulders; on level ground none moves', () => {
+    const course = COURSES['oboro-downhill'], track = new Track(course.design), terrain = buildTerrain(track, course.landform);
+    const ids = COVER_SETS.touge, stone = ids.indexOf('iwa');
+    const before = plantCover(track, terrain, 1, [], ids, [], { undergrowth: 0, style: 'touge' }).cover;
+    const was = new Map(before.map((p) => [p, { y: p.y, embed: p.embed }]));
+    const after = settleStones(before, stone, terrain.near);
+    const steep = (p: { x: number; z: number }) => rootingPoint(terrain.near, p.x, p.z).steep;
+    const faces = (l: typeof before) => l.filter((p) => p.species === stone && steep(p) > 0.95).length;
+    expect(faces(after)).toBeGreaterThan(20);
+    expect(faces(after)).toBeLessThan(faces(before) * 0.5);
+    expect(after.filter((p) => p.species !== stone).length).toBe(before.filter((p) => p.species !== stone).length);
+    for (const p of after) {
+      const old = was.get(p)!;
+      if (p.species !== stone || steep(p) < 0.5) expect(p.y).toBe(old.y);
+      else {
+        expect(p.y).toBeLessThanOrEqual(old.y);
+        expect(p.y + p.embed! * p.scale).toBeCloseTo(old.y + old.embed! * p.scale, 6);
+      }
+    }
   });
 
   it('every species a course asks for has its numbers', () => {
