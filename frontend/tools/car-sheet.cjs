@@ -1,6 +1,7 @@
-// The sheet a remodelled car is judged by: the model the game loads now (left) beside the new one of
-// `public/models/cars/<id>.next.glb` (right), in the game itself, at one place, in one light, through one camera.
-//   URL=http://127.0.0.1:4173/ node tools/car-sheet.cjs r34 ../docs/visuals/cars/remodel-r34.jpg
+// The sheet a car is judged by: the model the game loads, in the game itself, at one place, in one light, through one camera;
+// with MODELS several models of it side by side.
+//   URL=http://127.0.0.1:4173/ node tools/car-sheet.cjs r34 ../docs/visuals/cars/r34.jpg
+//   MODELS=before@/tmp/r34-old.glb,now node tools/car-sheet.cjs r34 /tmp/pair.jpg
 // Every picture is a cut of 960×540 pixels, 1:1, out of a 1920×1080 frame at quality ultra: what a player at 1080p has
 // on the screen, not a scaled-down beauty shot. By day the car stands at Kirifuri's lake with the morning sun on its
 // left front (s 2270); by night 90 m further on under a street lamp (s 2360), its lamps on; the garage as the car
@@ -8,8 +9,9 @@
 // A bike (an id under public/models/bikes) is taken with its rider, from as near as its size asks for, the rider in rows of his own.
 // Views are in the car's own frame (['c', left, up, forward], metres from the ground between the axles; tools/look.cjs);
 // a car whose lamps are elsewhere gets its own targets in CARS.
-// Env: URL, CHROME, PW_MODULE, QUALITY (ultra), COURSE, STATION, ONLY (labels, comma list), RAW=<dir> (keeps the cuts),
-// COLOR (hex, default the car's first swatch). Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`.
+// Env: MODELS (default `now`): comma list of `now` (the file the game loads) or `<name>@<file.glb>` (the page gets that file
+// instead), one column each; URL, CHROME, PW_MODULE, QUALITY (ultra), COURSE, STATION, ONLY (labels, comma list),
+// RAW=<dir> (keeps the cuts), COLOR (hex, default the car's first swatch). Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`.
 const { chromium, executablePath } = require('./browser.cjs');
 const sharp = require('sharp');
 const fs = require('fs');
@@ -24,6 +26,7 @@ const URL_ = process.env.URL || 'http://127.0.0.1:4173/';
 const COURSE = process.env.COURSE || 'kirifuri-lakeside';
 const STATION = +(process.env.STATION || 2270), NIGHT_STATION = +(process.env.NIGHT_STATION || 2360);
 const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
+const MODELS = (process.env.MODELS || 'now').split(',').map((m) => m.split('@'));
 const W = 1920, H = 1080, CW = 960, CH = 540;
 
 /** where a car's details are (left side; m from the ground between the axles) */
@@ -62,6 +65,7 @@ const DAY = BIKE ? [
   ['head', 'ヘッドランプ', ...near(at.head, [0.62, 0.22, 1.15])],
   ['tail', 'テールランプ', ...near(at.tail, [0.45, 0.24, -1.2])],
   ['wheel', '前輪とフェンダー', ...near(at.wheel, [1.25, 0.22, 0.55])],
+  ['rearwheel', '後輪とフェンダー', ...near([at.wheel[0], at.wheel[1], -at.wheel[2]], [1.25, 0.10, 0.35])],
   ['door', 'ドア・窓・合わせ目', ...near(at.door, [1.9, 0.5, 0.75])],
 ];
 const NIGHT = BIKE ? [
@@ -72,11 +76,12 @@ const NIGHT = BIKE ? [
   ['night-rear', '夜 後ろ（灯火点灯）', ['c', 2.7, 1.3, -4.3], ['c', 0, 0.6, -0.35]],
 ];
 
-async function pictures(browser, query, tod, views, garage) {
+async function pictures(browser, [name, file], tod, views, garage) {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   await ctx.route((url) => url.pathname.startsWith('/api/'), (r) => r.abort());
+  if (file) await ctx.route((url) => url.pathname === `/models/${KIND}/${id}.glb`, (r) => r.fulfill({ path: file, contentType: 'model/gltf-binary' }));
   const page = await ctx.newPage();
-  const fail = (m) => { console.error(query || 'present', tod, m.slice(0, 400)); process.exitCode = 1; };
+  const fail = (m) => { console.error(name, tod, m.slice(0, 400)); process.exitCode = 1; };
   require('./asset-errors.cjs')(page, fail);
   page.on('pageerror', (e) => fail('PAGE ERROR ' + e.message));
   page.on('console', (m) => {
@@ -85,12 +90,12 @@ async function pictures(browser, query, tod, views, garage) {
   });
   const settings = { quality: process.env.QUALITY || 'ultra', resolutionScale: 1, timeOfDay: tod, masterVolume: 0, sfxVolume: 0, musicVolume: 0, courseId: COURSE, controlsGuide: false, cornerGuide: false, showFps: false };
   await page.addInitScript((s) => localStorage.setItem('touge-settings', JSON.stringify({ state: s, version: 1 })), settings);
-  await page.goto(URL_ + query);
+  await page.goto(URL_);
   await page.waitForFunction(() => window.__game && window.__game.phase === 'attract', null, { timeout: 240000 });
   await page.addStyleTag({ content: '.overlay, .hud, .touch-controls, .grains, .fs-toggle { display: none !important; }' });
   const cut = async (label, png) => {
     const jpg = await sharp(png).extract({ left: (W - CW) / 2, top: (H - CH) / 2, width: CW, height: CH }).png().toBuffer();
-    if (process.env.RAW) fs.writeFileSync(path.join(process.env.RAW, `${id}${query ? '-new' : '-old'}-${label}.png`), jpg);
+    if (process.env.RAW) fs.writeFileSync(path.join(process.env.RAW, `${id}-${name}-${label}.png`), jpg);
     shots[label] = jpg;
   };
   const shots = {};
@@ -163,30 +168,33 @@ async function pictures(browser, query, tod, views, garage) {
   if (process.env.RAW) fs.mkdirSync(process.env.RAW, { recursive: true });
   const args = ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU'];
   const browser = await chromium.launch({ executablePath, headless: true, args });
-  const both = async (tod, views, garage) => Promise.all(['', '?nextcars=1'].map((q) => pictures(browser, q, tod, views, garage)));
+  const all = async (tod, views, garage) => {
+    const made = [];                                                        // (two pages at a time)
+    for (let i = 0; i < MODELS.length; i += 2) made.push(...await Promise.all(MODELS.slice(i, i + 2).map((m) => pictures(browser, m, tod, views, garage))));
+    return made;
+  };
   let day, night;
   try {
     const wantNight = !ONLY || ONLY.some((l) => /night|garage/.test(l));
-    [day, night] = [await both('dawn', DAY, false), wantNight ? await both('night', NIGHT, true) : null];
+    [day, night] = [await all('dawn', DAY, false), wantNight ? await all('night', NIGHT, true) : null];
   } finally {
     await browser.close();
   }
-  const models = path.join(__dirname, '../public/models', KIND);
-  const size = (f) => (fs.statSync(path.join(models, f)).size / 1e6).toFixed(2);
+  const size = (f) => (fs.statSync(f).size / 1e6).toFixed(2);
   const n = (x) => Math.round(x).toLocaleString('en');
-  const heads = [`今のモデル  ${id}.glb  ${size(`${id}.glb`)} MB・三角形 ${n(day[0].count.triangles)}`, `新しいモデル  ${id}.next.glb  ${size(`${id}.next.glb`)} MB・三角形 ${n(day[1].count.triangles)}`];
-  for (const [i, who] of ['present', 'next'].entries()) {
-    console.log(who, 'triangles', n(day[i].count.triangles), 'meshes', day[i].count.meshes, 'frame:', Object.entries(day[i].calls).map(([l, c]) => `${l} ${c.drawCalls ?? c.calls} calls ${n(c.triangles)} tris`).join(', '));
+  const heads = MODELS.map(([name, file], i) => `${name === 'now' ? id : `${name}  ${id}`}  ${size(file ?? path.join(__dirname, '../public/models', KIND, `${id}.glb`))} MB・三角形 ${n(day[i].count.triangles)}`);
+  for (const [i, [name]] of MODELS.entries()) {
+    console.log(name, 'triangles', n(day[i].count.triangles), 'meshes', day[i].count.meshes, 'frame:', Object.entries(day[i].calls).map(([l, c]) => `${l} ${c.drawCalls ?? c.calls} calls ${n(c.triangles)} tris`).join(', '));
   }
-  // the sheet: a head line, then one row per view, the present model on the left
+  // the sheet: a head line, then one row per view, one column per model
   const rows = [...DAY, ...NIGHT, ['garage', 'ガレージ（夜）']].filter(([l]) => (day[0].shots[l] || night?.[0].shots[l]) && (!ONLY || ONLY.includes(l)));
   const GAP = 8, TOP = 54;
-  const width = CW * 2 + GAP * 3, height = TOP + rows.length * (CH + GAP);
+  const width = MODELS.length * (CW + GAP) + GAP, height = TOP + rows.length * (CH + GAP);
   const text = (x, y, s, px, fill) => `<text x="${x}" y="${y}" font-family="Noto Sans CJK JP, IPAGothic, sans-serif" font-size="${px}" fill="${fill}">${s}</text>`;
   const layers = [];
   let svg = heads.map((s, i) => text(GAP * (i + 1) + CW * i + 6, 36, s, 24, '#e9edf5')).join('');
   rows.forEach(([label, name], r) => {
-    [0, 1].forEach((i) => {
+    MODELS.forEach((_, i) => {
       const left = GAP + i * (CW + GAP), top = TOP + r * (CH + GAP);
       layers.push({ input: day[i].shots[label] || night[i].shots[label], left, top });
       svg += `<rect x="${left}" y="${top}" width="${name.length * 20 + 24}" height="32" fill="#0b111c" fill-opacity="0.62"/>` + text(left + 10, top + 23, name, 19, '#e9edf5');
