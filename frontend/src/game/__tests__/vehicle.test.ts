@@ -11,6 +11,10 @@ import { OBORO_DOWNHILL } from '../track/courseDesign';
 import { RacingLine } from '../ai/RacingLine';
 import { AIDriver, AI_PROFILES } from '../ai/AIDriver';
 import { ProxyCar } from '../net/ProxyCar';
+import { RemoteBody } from '../net/RemoteBody';
+import { PeerReceiver } from '../net/PeerReceiver';
+import { newPose } from '../net/PeerTrack';
+import type { NetState } from '../net/codec';
 import { Quaternion } from 'three';
 
 beforeAll(async () => {
@@ -458,6 +462,47 @@ describe('online stand-in car', () => {
     expect(pushed).toBeGreaterThan(0.15); // ...which gave way a little
     expect(proxy.position.distanceTo(target)).toBeLessThan(0.3); // and went back to its network track
     expect(minGap).toBeGreaterThan((CAR_SPECS.supra.size.length + CAR_SPECS.s15.size.length) / 2 - 0.4);
+    phys.world.free();
+  });
+
+  it('gives way on its grid place while nothing has been heard of it, and is not flung by its first word', () => {
+    const phys = flatPad();
+    const probe = new VehicleSim(phys, CAR_SPECS.supra, new Vector3(0, 0, -50), 0);
+    const berth = new Vector3(0, probe.rideHeight, 14);
+    probe.dispose();
+    const rx = new PeerReceiver(2), body = new RemoteBody(rx, newPose());
+    const proxy = body.proxy = new ProxyCar(phys, CAR_SPECS.supra, berth, new Quaternion());
+    const rammer = new VehicleSim(phys, CAR_SPECS.s15, new Vector3(0, 0, 0), 0);
+    rammer.reset(new Vector3(0, 0, 0), 0, 20);
+    let pushed = 0, step = 0;
+    const run = (seconds: number) => {
+      for (const end = step + Math.round(seconds / PHYSICS_DT); step < end; step++) {
+        const at = 1000 + step * PHYSICS_DT * 1000;
+        body.step(at, at, rammer.position);
+        rammer.input = emptyInput();
+        rammer.preStep(PHYSICS_DT);
+        phys.world.step();
+        rammer.postStep(PHYSICS_DT);
+        pushed = Math.max(pushed, proxy.position.distanceTo(berth));
+      }
+    };
+    run(6);
+    expect(pushed).toBeGreaterThan(0.15);
+    expect(proxy.position.distanceTo(berth)).toBeLessThan(0.05);
+    // its game speaks at last, from three metres to the side: it is led over there, not shot
+    const now = 1000 + step * PHYSICS_DT * 1000;
+    const there = berth.clone().add(new Vector3(3, 0, 0));
+    const word: NetState = {
+      seq: 1, t: now, age: 0, p: [there.x, there.y, there.z], q: [0, 0, 0, 1], vel: [0, 0, 0], acc: [0, 0, 0], w: [0, 0, 0], st: 0, s: 14, br: 0, ep: 0, th: 0, rp: 0.1,
+    };
+    expect(rx.receive(word, now, 1)).toBe(true);
+    let fastest = 0;
+    for (let k = 0; k < 30; k++) {
+      run(PHYSICS_DT);
+      const v = proxy.body.linvel();
+      fastest = Math.max(fastest, Math.hypot(v.x, v.y, v.z));
+    }
+    expect(fastest).toBeLessThan(10);
     phys.world.free();
   });
 });

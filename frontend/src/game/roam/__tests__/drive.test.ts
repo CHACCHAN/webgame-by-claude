@@ -25,7 +25,7 @@ const index = { towns: [], border: [[-50, -50, 1650, -50, 1650, 1650, -50, 1650]
 
 /** `ground`: where there is any; `coming`: what is not there is on its way (else it could not be had); `house`: where a body would stand in one */
 function start(x: number, z: number, ground: (x: number, z: number) => boolean = () => true, coming = () => false, width = 1.6, roads = fakeRoads(), house: (x: number, z: number) => boolean = () => false) {
-  const sim = { position: new THREE.Vector3(x, 0.5, z), forward: new THREE.Vector3(1, 0, 0), velocity: new THREE.Vector3(), isFlipped: false, spec: { id: 'hayate', size: { width } }, rideHeight: 0.4, collider: { shape: {} } };
+  const sim = { position: new THREE.Vector3(x, 0.5, z), forward: new THREE.Vector3(1, 0, 0), velocity: new THREE.Vector3(), isFlipped: false, spec: { id: 'hayate', size: { width, length: 4.4 } }, rideHeight: 0.4, collider: { shape: {} } };
   const placed: [number, number][] = [], spots: Spot[] = [], memory = new RoamMemory(), heightAt = (px: number, pz: number): number | null => (ground(px, pz) ? 0 : null);
   const physics = { heightAt, surface: (px: number, pz: number, _from: number) => heightAt(px, pz), kindAt: () => 0 as number, floorUnder: (_x: number, _z: number, _from: number): number | null => null, townAt: () => 0, world: {
     intersectionWithShape: (p: THREE.Vector3) => (house(p.x, p.z) ? {} : null),
