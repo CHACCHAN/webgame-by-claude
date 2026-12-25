@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { shineOf } from './lampLevel';
 import { CELLS, HEIGHTS, LEVELS, RECT, SKY_HIGH, SKY_WIDE, STEP, nearRange, nearShare, packLight, shared, transport, type LightFacts, type TransportAsk } from './transport';
 import { facing, lightAt, rectLight, unpackLight } from './transportRead';
 
 const n = CELLS * CELLS, NONE = -32768;
 /** a tile of level ground, with walls where `house` says how high (m) */
 function tile(house: (x: number, z: number) => number = () => 0, rects: number[] = []): LightFacts {
-  const f: LightFacts = { roof: new Int16Array(n).fill(NONE), ground: new Int16Array(n), deck: new Int16Array(n).fill(NONE), skin: new Uint8Array(4 * n), floor: new Uint8Array(n).fill(51), rects: Float32Array.from(rects), lamps: new Float32Array(0) };
+  const f: LightFacts = { roof: new Int16Array(n).fill(NONE), ground: new Int16Array(n), deck: new Int16Array(n).fill(NONE), skin: new Uint8Array(4 * n), floor: new Uint8Array(n).fill(51), rects: Float32Array.from(rects), lamps: new Float32Array(0), shine: shineOf([]) };
   for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) {
     const h = house((i + 0.5) * STEP, (j + 0.5) * STEP), o = j * CELLS + i;
     if (h > 0) f.roof[o] = h * 100;

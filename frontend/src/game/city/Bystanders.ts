@@ -8,11 +8,12 @@ import { AT, KINDS, THING, type ThingName } from './things/kinds';
 
 /** cells along a side (they go round every `CELL · SIDE` m), m of a cell, words of one (as many bodies at most) */
 export const STAND = { side: 32, cell: 4, words: 8 };
-/** a body reaches the ground so far (m) by its shade, one no higher than a sign on the pavement `LOW`; further ones and those out of sight are left out */
-const REACH = 5, LOW = 3, SEEN = 58;
+/** a body reaches the ground so far (m) by its shade, one no higher than a sign on the pavement, or over `FAR` m from the eye, `LOW`; further ones are left out */
+const REACH = 5, LOW = 3, SEEN = 46;
+const FAR = 26;
 /** how a body lies in a word: x and z (10 bits) over the cell and `EDGE` m round it, its height and its half width (6 bits each) */
 export const PACK = { edge: 8, high: 0.1, wide: 0.03 };
-const { side, cell, words } = STAND, SPAN = cell + 2 * PACK.edge;
+const { side, cell, words } = STAND, SPAN = cell + 2 * PACK.edge, FINE = 1023 / SPAN;
 /** a person: half the width of the shoulders seen from any side, and how high */
 const PERSON = { wide: 0.21, high: 1.68 };
 
@@ -51,28 +52,35 @@ export class Bystanders {
   readonly grid = new Uint32Array(side * side * words);
   /** m² from the middle of the cell, for each word: the nearest stay when a cell is full */
   private readonly off = new Float32Array(side * side * words);
+  /** how many words of a cell are taken */
+  private readonly held = new Uint8Array(side * side);
   private x = 0;
   private z = 0;
   /** the loose things round the eye: x, z, half their width, how high; when they were asked for */
   private readonly loose: number[] = [];
   private readonly found: number[] = [];
   private asked = { x: NaN, z: NaN, since: 0 };
+  /** the land's height in the middle of each cell, and which cell that was: whether somebody is on a bridge is a matter of metres */
+  private readonly land = new Float32Array(side * side);
+  private readonly landOf = new Float64Array(side * side).fill(NaN);
+  private ground: (x: number, z: number) => number | null = () => null;
   /** how many bodies there are */
   count = 0;
 
   /** `ground`: the land's height at a place (whoever is on a bridge or under the land throws none here) */
   update(eye: { x: number; z: number }, ground: (x: number, z: number) => number | null, ...[walkers, cars, players, things]: Standing) {
     this.grid.fill(0);
-    (this.x = eye.x), (this.z = eye.z), (this.count = 0);
-    for (const p of walkers) if (p.there > 0.5 && this.near(p.x, p.z) && level(ground(p.x, p.z), p.y)) this.stand(p.x, p.z, PERSON.wide, PERSON.high);
-    for (const c of cars) if (this.near(c.x, c.z) && level(ground(c.x, c.z), c.y)) this.lay(c.x, c.z, c.heading, c.kind.length / 2, c.kind.width / 2, c.kind.heavy ? 2.8 : c.kind.town ? 1.8 : 1.4);
-    for (const p of players) if (this.near(p.x, p.z) && level(ground(p.x, p.z), p.y)) this.lay(p.x, p.z, p.heading, p.halfLength, p.halfWidth, p.halfWidth * 1.5);
+    this.held.fill(0);
+    (this.x = eye.x), (this.z = eye.z), (this.count = 0), (this.ground = ground);
+    for (const p of walkers) if (p.there > 0.5 && this.near(p.x, p.z) && this.level(p.x, p.z, p.y)) this.stand(p.x, p.z, PERSON.wide, PERSON.high);
+    for (const c of cars) if (this.near(c.x, c.z) && this.level(c.x, c.z, c.y)) this.lay(c.x, c.z, c.heading, c.kind.length / 2, c.kind.width / 2, c.kind.heavy ? 2.8 : c.kind.town ? 1.8 : 1.4);
+    for (const p of players) if (this.near(p.x, p.z) && this.level(p.x, p.z, p.y)) this.lay(p.x, p.z, p.heading, p.halfLength, p.halfWidth, p.halfWidth * 1.5);
     const { loose, asked } = this;
     if (!things) return void (asked.x = NaN);
-    if (!(Math.hypot(eye.x - asked.x, eye.z - asked.z) < LOOSE.step) || ++asked.since > LOOSE.every) this.ask(things, eye, ground);
+    if (!(Math.hypot(eye.x - asked.x, eye.z - asked.z) < LOOSE.step) || ++asked.since > LOOSE.every) this.ask(things, eye);
     for (let i = 0; i < loose.length; i += 4) this.stand(loose[i], loose[i + 1], loose[i + 2], loose[i + 3], LOW);
   }
-  private ask(things: Loose, { x, z }: { x: number; z: number }, ground: (x: number, z: number) => number | null) {
+  private ask(things: Loose, { x, z }: { x: number; z: number }) {
     const { loose, found, asked } = this, r = LOOSE.seen;
     (asked.x = x), (asked.z = z), (asked.since = 0), (loose.length = 0), (found.length = 0);
     things.near(x - r, z - r, x + r, z + r, found);
@@ -81,11 +89,21 @@ export class Bystanders {
       // (what a vehicle has knocked over lies flat)
       if (!SOLID[k] || things.off[s]) continue;
       const [w, h, l] = KINDS[k].size, size = things.at(s, AT.scale);
-      if (level(ground(things.x[s], things.z[s]), things.at(s, AT.y))) loose.push(things.x[s], things.z[s], ((w + l) / 4) * size, h * size + things.at(s, AT.lift));
+      if (this.level(things.x[s], things.z[s], things.at(s, AT.y))) loose.push(things.x[s], things.z[s], ((w + l) / 4) * size, h * size + things.at(s, AT.lift));
     }
   }
   private near(x: number, z: number) {
     return Math.abs(x - this.x) < SEEN && Math.abs(z - this.z) < SEEN;
+  }
+  /** whether somebody at a height stands on the land (where there is none yet, he does) */
+  private level(x: number, z: number, y = NaN) {
+    const i = Math.floor(x / cell), j = Math.floor(z / cell), at = (j & (side - 1)) * side + (i & (side - 1)), of = i * 65536 + j;
+    if (this.landOf[at] !== of) {
+      const y = this.ground((i + 0.5) * cell, (j + 0.5) * cell);
+      if (y === null) return true;
+      (this.landOf[at] = of), (this.land[at] = y);
+    }
+    return !(Math.abs(y - this.land[at]) > 2);
   }
   /** a long body: rounds one behind the other, the first and the last lower where they are a car's bonnet and boot */
   private lay(x: number, z: number, heading: number, half: number, wide: number, high: number) {
@@ -97,19 +115,22 @@ export class Bystanders {
   }
   private stand(x: number, z: number, wide: number, high: number, reach = REACH) {
     this.count++;
-    const { grid, off } = this, last = Math.floor((x + reach) / cell), end = Math.floor((z + reach) / cell);
-    const h = Math.min(63, Math.round(high / PACK.high)), r = Math.min(63, Math.max(1, Math.round(wide / PACK.wide)));
-    for (let j = Math.floor((z - reach) / cell); j <= end; j++) for (let i = Math.floor((x - reach) / cell); i <= last; i++) {
-      const dx = x - (i + 0.5) * cell, dz = z - (j + 0.5) * cell, d = dx * dx + dz * dz;
-      const at = ((j & (side - 1)) * side + (i & (side - 1))) * words;
-      let e = 0, worst = at;
-      for (; e < words && grid[at + e]; e++) if (off[at + e] > off[worst]) worst = at + e;
-      if (e < words) worst = at + e;
-      else if (d >= off[worst]) continue;
-      const px = Math.round(((x - i * cell + PACK.edge) / SPAN) * 1023), pz = Math.round(((z - j * cell + PACK.edge) / SPAN) * 1023);
-      (grid[worst] = (px | (pz << 10) | (h << 20) | (r << 26)) >>> 0), (off[worst] = d);
+    if (Math.abs(x - this.x) > FAR || Math.abs(z - this.z) > FAR) reach = LOW;
+    const { grid, off, held } = this, i0 = Math.floor((x - reach) / cell), i1 = Math.floor((x + reach) / cell), j1 = Math.floor((z + reach) / cell);
+    const body = ((Math.min(63, Math.round(high / PACK.high)) << 20) | (Math.min(63, Math.max(1, Math.round(wide / PACK.wide))) << 26)) >>> 0;
+    for (let j = Math.floor((z - reach) / cell); j <= j1; j++) {
+      const dz = z - (j + 0.5) * cell, pz = ((dz + SPAN / 2) * FINE + 0.5) | 0;
+      for (let i = i0; i <= i1; i++) {
+        const dx = x - (i + 0.5) * cell, d = dx * dx + dz * dz, of = (j & (side - 1)) * side + (i & (side - 1)), first = of * words, n = held[of];
+        let at = first + n;
+        if (n < words) held[of] = n + 1;
+        else {
+          at = first;
+          for (let e = first + 1; e < first + words; e++) if (off[e] > off[at]) at = e;
+          if (d >= off[at]) continue;
+        }
+        (grid[at] = body | ((dx + SPAN / 2) * FINE + 0.5) | (pz << 10)), (off[at] = d);
+      }
     }
   }
 }
-/** whether somebody at a height stands on the land */
-const level = (land: number | null, y = NaN) => land === null || !(Math.abs(y - land) > 2);

@@ -18,6 +18,7 @@ import { lampOnGround } from '../render/lampFacts';
 import { coversOf } from './covers';
 import { KIND, PER, SHEET, TILE, fill, type Sheet } from './format';
 import type { Heights } from './ground';
+import { lampLevel, shineOf } from './lampLevel';
 import { rasterOf as roofsOf } from './light';
 import { GLOW } from './shops';
 
@@ -52,6 +53,8 @@ export interface LightFacts {
   rects: Float32Array;
   /** as `NearTile.lamps` */
   lamps: Float32Array;
+  /** what its shops shine, for how bright those burn (`lampLevel.ts`) */
+  shine: Float32Array;
 }
 /** the mean light of a wall whose windows are all lit, seen from the street */
 const ROOMS = 0.12;
@@ -89,7 +92,7 @@ const paleOf = (kind: number) => PALE[kind] ?? 0.22;
 /** `houses`: each building's outline with its wall's colour (linear) and how much of it is lit by night (0 … 1) */
 export function lightFacts(sheet: Sheet, k: number, h: Heights, kinds: Uint8Array, raster: number, glows: readonly number[], lamps: readonly number[], houses: readonly { ring: ArrayLike<number>; colour: readonly number[]; lit: number }[]): LightFacts {
   const n = CELLS * CELLS, roofs = roofsOf(sheet), covers = coversOf(sheet), i0 = (k % PER) * CELLS, j0 = Math.floor(k / PER) * CELLS, wide = SHEET / STEP;
-  const out: LightFacts = { roof: new Int16Array(n), ground: new Int16Array(n), deck: new Int16Array(n), skin: new Uint8Array(4 * n), floor: new Uint8Array(n), rects: new Float32Array(0), lamps: Float32Array.from(lamps) };
+  const out: LightFacts = { roof: new Int16Array(n), ground: new Int16Array(n), deck: new Int16Array(n), skin: new Uint8Array(4 * n), floor: new Uint8Array(n), rects: new Float32Array(0), lamps: Float32Array.from(lamps), shine: shineOf(glows) };
   const cm = (y: number) => Math.max(NONE + 1, Math.min(32767, Math.round(y * 100)));
   for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) {
     const o = j * CELLS + i, x = (i + 0.5) * STEP, z = (j + 0.5) * STEP, roof = roofs[(j0 + j) * wide + i0 + i], cut = covers.cutAt(x + i0 * STEP, z + j0 * STEP), deck = covers.deckAt(x + i0 * STEP, z + j0 * STEP);
@@ -281,7 +284,12 @@ export function transport(ask: TransportAsk): TileTransport {
       shine(x, y, z, nx, nz, w, area, r, g, b, reach, range);
       cover(x, y, z, nx, nz, w, h);
     }
-    if (lampsOn > 0) for (let q = 0; q < f.lamps.length; q += 6) hang(f.lamps[q] + ox, f.lamps[q + 1], f.lamps[q + 2] + oz, f.lamps[q + 4] * lampsOn, f.lamps[q + 3] ? COOL : WARM);
+    if (lampsOn > 0) for (let q = 0; q < f.lamps.length; q += 6) {
+      const x = f.lamps[q] + ox, z = f.lamps[q + 2] + oz;
+      // (it lights none of the cells asked for)
+      if (Math.min(x, z) < TILE - OUT || Math.max(x, z) > 2 * TILE + OUT) continue;
+      hang(x, f.lamps[q + 1], z, f.lamps[q + 4] * lampsOn * lampLevel(x, z, (i, j) => (i < 0 || j < 0 || i > 2 || j > 2 ? null : ask.facts[3 * j + i]?.shine)), f.lamps[q + 3] ? COOL : WARM);
+    }
   }
   lap();
 
@@ -381,8 +389,10 @@ function add(a: Float32Array, q: number, r: number, g: number, b: number, x: num
   (a[q + WALL] += r * on), (a[q + WALL + 1] += g * on), (a[q + WALL + 2] += b * on);
 }
 /** a street lamp's light, for what it sends back only */
+/** m: so far a lamp's own light is followed here, and so far from the middle tile one still counts */
+const HANGS = 26, OUT = RING * STEP + HANGS;
 function hang(x: number, y: number, z: number, power: number, colour: readonly number[]) {
-  const reach = 26, i0 = Math.max(R0, Math.floor((x - reach) / STEP)), i1 = Math.min(R0 + R - 1, Math.floor((x + reach) / STEP)), j0 = Math.max(R0, Math.floor((z - reach) / STEP)), j1 = Math.min(R0 + R - 1, Math.floor((z + reach) / STEP));
+  const reach = HANGS, i0 = Math.max(R0, Math.floor((x - reach) / STEP)), i1 = Math.min(R0 + R - 1, Math.floor((x + reach) / STEP)), j0 = Math.max(R0, Math.floor((z - reach) / STEP)), j1 = Math.min(R0 + R - 1, Math.floor((z + reach) / STEP));
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const o = j * G + i, px = (i + 0.5) * STEP, pz = (j + 0.5) * STEP, dx = px - x, dz = pz - z, flat = Math.hypot(dx, dz);
     if (flat > reach || !free(o, floor[o] + HEIGHTS[LEVELS - 1])) continue;

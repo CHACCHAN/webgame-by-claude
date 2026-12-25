@@ -96,11 +96,12 @@ const INDOOR = { lamps: 0.6, light: 1.2 };
  * By night with the finer light (quality ultra), where a pavement gets just what the fronts before it send: a shop's room and
  * a lit sign burn as bright beside the street lamps as they do. (A street lamp gives the road 10 to 20 lx, a shop its
  * pavement 100 to 300, and its lit room is a hundred times as bright as that road: on a photograph taken for the street the
- * fronts are over the top. Beside lamps as bright as the coarser light has them the road looked evenly lit. `sky`: how much of
- * the night sky's light, as it is drawn, reaches the streets: a town's sky gives them a hundredth of what its lamps do, and
- * the dark corners are dark.)
+ * fronts are over the top. Beside lamps as bright as the coarser light has them the road looked evenly lit; a street without
+ * shops has them as they are: `lampLevel.ts`. `lamps`: what the lamps' field shines with, and so the most one of them can have
+ * (its table has 255 steps). `sky`: how much of the night sky's light, as it is drawn, reaches the streets: a town's sky gives
+ * them a hundredth of what its lamps do, and the dark corners are dark.)
  */
-const TRUER = { shop: 2.4, sign: 1.35, lamps: 0.2, sky: 0.2 };
+const TRUER = { shop: 2.4, sign: 1.35, lamps: 0.42, sky: 0.2 };
 const luma = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
 /**
@@ -412,20 +413,19 @@ export class City {
     F.vision.value = p.night ? 2.4 : 1.6;
     F.shop.value = p.night ? truer.shop : 0.6;
     F.lens.value = 22 * on;
-    F.street.value = 0.05 * on * truer.lamps;
+    F.street.value = 0.05 * on * (truer === TRUER ? 0.6 : 1);
     (this.lights.lamps.intensity *= truer.lamps), (this.lights.lamps.beam *= truer.lamps);
     F.signal.value = p.night ? 6 : 3;
     // (a tunnel's lights burn day and night)
     const day = on < 0.2;
     F.bounced.value = 0.2 * (day ? INDOOR.lamps : 1);
     F.tube.value = 7;
-    // (… and by night as bright as ever: only the streets' lamps give way to the shops)
-    const halls = day ? 1 : 1 / truer.lamps;
-    if (day !== this.lamps.day || halls !== this.lamps.indoors) (this.lamps.day = day), (this.lamps.indoors = halls), this.lamps.changed();
+    const finer = truer === TRUER && !day;
+    if (day !== this.lamps.day || finer !== this.lamps.finer) (this.lamps.day = day), (this.lamps.finer = finer), (this.lamps.scale = finer ? truer.lamps : 1), this.lamps.changed();
     this.shining();
     const sun = this.day ? [c.r, c.g, c.b].map((v) => v * p.keyIntensity) : [0, 0, 0];
     // (what `shops.ts` says of a sign is what is drawn by night)
-    void this.finer?.dress(this.lights.hemi, key, sun, { glass: F.shop.value, sign: F.sign.value / 2.2, rooms: F.lit.value, lamps: on * truer.lamps }, truer.sky, turned);
+    void this.finer?.dress(this.lights.hemi, key, sun, { glass: F.shop.value, sign: F.sign.value / 2.2, rooms: F.lit.value, lamps: day ? 0 : on }, truer.sky, turned);
     if (p.night) F.sky.value.setRGB(0, 0, 0);
     else F.sky.value.setRGB(0.32, 0.4, 0.52);
   }

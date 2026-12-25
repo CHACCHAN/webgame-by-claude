@@ -7,6 +7,7 @@ import { addParts, addPartsFar, joints } from './bridges';
 import { feetOf } from './covers';
 import { Floors, storeys, type FloorCells } from './floors';
 import { addLandmarks, screened } from './landmarks';
+import { shineOf } from './lampLevel';
 import { lampDepths, lampSights, tileLight, type TileLight } from './light';
 import { KERB, RAISE, groundMesh, overCells, standing, tileOf, triangulate, upAt, type GroundMesh, type GroundOptions, type Mesh2, type Relief } from './ground';
 import { Walls, addBuilding, lookFor, type HouseOut } from './houses';
@@ -62,6 +63,8 @@ export interface NearTile {
   light: TileLight;
   /** what the finer light of quality ultra is worked out from (`transport.ts`), or null */
   facts: LightFacts | null;
+  /** what its shops and signs shine, for how bright the lamps burn beside them (`lampLevel.ts`); null without the finer light */
+  shine: Float32Array | null;
   sights: Uint8Array;
   depths: Uint8Array | null;
   /** the ground and the floors alone, without what is laid on them: so many indices and points of `ground` */
@@ -169,7 +172,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     return { ring: b.ring, colour: linear(lookFor(b, lively).colour), lit: 0.25 + 0.45 * lively };
   });
   return {
-    facts: lit.finer ? lightFacts(sheet, k, h, kinds, RASTER, out.glows, street.lamps.filter((_, i) => street.lamps[i - (i % LAMP) + 3] !== INDOORS), houses) : null,
+    facts: lit.finer ? lightFacts(sheet, k, h, kinds, RASTER, out.glows, street.lamps.filter((_, i) => street.lamps[i - (i % LAMP) + 3] !== INDOORS), houses) : null, shine: lit.finer ? shineOf(out.glows) : null,
     light: tileLight(sheet, k, h, out.glows, lit.tops, lit.key), sights: lampSights(sheet, k, h, lit.tops, street.lamps, under), depths: lit.depths ? lampDepths(sheet, k, h, street.lamps, under) : null,
     ground: ground.buffers, floors: floors.map((f) => f.cells), roofs: roofsOf(tile.parts, roof),
     walls: out.walls.buffers(), solids: out.solids.buffers(), stops: Float32Array.from(out.stops), kinds, raise, towns: quartersOf(tile), tall: street.tall.buffers(), little: street.low.buffers(), wires: street.wires.buffers(), lamps: Float32Array.from(street.lamps), posts: Float32Array.from(street.posts), feet: Float32Array.from(feet), gates: Float32Array.from(street.gates ?? []), things: Float32Array.from(things), solid: ground.solid, points: ground.points, low, high,
