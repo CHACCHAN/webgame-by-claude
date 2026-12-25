@@ -86,8 +86,12 @@ function release(group: THREE.Object3D) {
   });
 }
 
-/** the arrays as a mesh's geometry */
-function geometryOf(b: Buffers, cx: number, cz: number, low: number, high: number, r: number): THREE.BufferGeometry {
+/**
+ * The arrays as a mesh's geometry, with the sphere it is culled by: round `middle`, over every corner. (A house belongs
+ * to the tile its middle stands on, and a wing of it reaches up to 60 m over the tile's edge: by the tile's own size
+ * alone half of the tiles lost walls at the picture's edge that were still in view.)
+ */
+export function geometryOf(b: Buffers, middle: THREE.Vector3): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   for (const [name, a] of Object.entries(b.attributes)) {
     const at = new THREE.BufferAttribute(a.array, a.size, a.normalized);
@@ -95,7 +99,14 @@ function geometryOf(b: Buffers, cx: number, cz: number, low: number, high: numbe
   }
   const index = new THREE.BufferAttribute(b.index, 1);
   g.setIndex(index);
-  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, (low + high) / 2, cz), Math.hypot(r, (high - low) / 2 + 1));
+  const p = b.attributes.position.array;
+  let most = 0;
+  for (let i = 0; i < p.length; i += 3) {
+    const x = p[i] - middle.x, y = p[i + 1] - middle.y, z = p[i + 2] - middle.z, d = x * x + y * y + z * z;
+    if (d > most) most = d;
+  }
+  // (and what a shader moves: a board's picture, a wire's width)
+  g.boundingSphere = new THREE.Sphere(middle, Math.sqrt(most) + 1);
   return g;
 }
 
@@ -297,7 +308,7 @@ export class CityStream {
 
   private mesh(b: Buffers, m: THREE.Material, name: string, order: number, low: number, high: number, size: number, cast: boolean) {
     if (!b.index.length) return null;
-    const mesh = new THREE.Mesh(geometryOf(b, size / 2, size / 2, low, high, size * 0.7072), m);
+    const mesh = new THREE.Mesh(geometryOf(b, new THREE.Vector3(size / 2, (low + high) / 2, size / 2)), m);
     mesh.name = name;
     mesh.renderOrder = order;
     mesh.castShadow = cast && this.shadows;

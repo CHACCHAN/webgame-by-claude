@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { City, openCity } from '../city/City';
-import { CityStream, type CityMaterials } from '../city/CityStream';
+import { CityStream, geometryOf, type CityMaterials } from '../city/CityStream';
 import { FORMAT, OTHER_FORMAT, SHEET, type CityIndex } from '../city/format';
 import type { Answer, Ask, Hello } from '../city/protocol';
 
@@ -95,6 +95,16 @@ describe('a town whose parts do not come', () => {
     const end = loading();
     await vi.advanceTimersByTimeAsync(10_000);
     expect([asked, end()]).toEqual([2, 'open']);
+  });
+});
+
+describe('a tile of the town', () => {
+  it('is culled by a sphere that holds the wings its houses put over its edge', () => {
+    // (tile 4_3/0 of the pack: a wall 57 m beyond the edge of 128 m)
+    const position = new Float32Array([0, 28, 0, 128, 28, 128, 184.6, 27.5, 58.7, 60, 92, 60]);
+    const g = geometryOf({ attributes: { position: { array: position, size: 3 } }, index: new Uint16Array([0, 1, 2]) }, new THREE.Vector3(64, 60, 64));
+    for (let i = 0; i < 4; i++) expect(g.boundingSphere!.containsPoint(new THREE.Vector3().fromArray(position, 3 * i))).toBe(true);
+    expect(g.boundingSphere!.radius).toBeLessThan(127);
   });
 });
 
