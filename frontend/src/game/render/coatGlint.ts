@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DirectionalLightNode, PhysicalLightingModel, SpotLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
-import { BRDF_GGX, BRDF_Lambert, clearcoatNormalView, clearcoatRoughness, diffuseContribution, float, lightPosition, lightTargetDirection, max, mix, normalView, positionView, positionViewDirection, positionWorld, renderGroup, uniform, vec3 } from 'three/tsl';
+import { BRDF_GGX, BRDF_Lambert, clearcoatNormalView, clearcoatRoughness, diffuseContribution, float, lightPosition, lightTargetDirection, max, min, mix, normalView, positionView, positionViewDirection, positionWorld, renderGroup, uniform, vec3 } from 'three/tsl';
 import { beamBackNode, beamBackOf, mainBeamNode } from './beamPattern';
 import { retroCap, retroFactor, retroOf, type RetroKind } from './retroreflect';
 import { beamShade, takesVehicleShade } from './vehicleShade';
@@ -21,17 +21,24 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  * wide as the source is seen from the panel and so much fainter. So for these materials the coat's highlight is
  * drawn here: as wide as the roughness `size` makes it, and `gain` of it (the moon: next to nothing). The paint under
  * the coat, and every other material, get the light as three.js gives it.
+ * `most` bounds it, in shares of the light's own colour: whoever drives towards a low sun has the car's roof between
+ * the eye and its image all the way, and that image came out some hundred times as bright as the sun's disc is drawn
+ * in the sky: the bloom hung a white ball over the car. An image is no brighter than what it mirrors
+ * (`Game.applyTimeOfDay`: the disc's light over the key's).
  */
 export interface CoatGlint {
   size: number;
   gain: number;
+  most: number;
 }
+/** no bound: a lamp's image, which its distance and `gain` keep in its place */
+export const FREE_GLINT = 1e5;
 
 /** the sun or moon */
 export class KeyLight extends THREE.DirectionalLight {
   /** Low skips live shadow maps. Reuse the lamp atlas for hills, trees and roofs. */
   baked: FarShade | null = null;
-  coat: CoatGlint = { size: 0.08, gain: 1 };
+  coat: CoatGlint = { size: 0.08, gain: 1, most: FREE_GLINT };
 }
 
 /**
@@ -40,7 +47,7 @@ export class KeyLight extends THREE.DirectionalLight {
  * lights are part of the fixed set the shaders are built for (`LightRig`).
  */
 export class BeamLight extends THREE.SpotLight {
-  coat: CoatGlint = { size: 0.12, gain: 0.6 };
+  coat: CoatGlint = { size: 0.12, gain: 0.6, most: FREE_GLINT };
   /** how much of the cone is a vehicle's main beam: 0 = the plain cone (the garage's light), 1 = the beam */
   pattern = 0;
   /** how far the beam is dipped: 0 = main beam … 1 = dipped (`beamPattern.ts`; the level is the vehicle's: its intensity) */
@@ -80,7 +87,7 @@ interface Model {
   clearcoatSpecularDirect: N;
 }
 
-const uniforms = new WeakMap<object, { size: N; gain: N }>();
+const uniforms = new WeakMap<object, { size: N; gain: N; most: N }>();
 
 /**
  * the light without its highlight in the coat (`plain`: three.js' own set-up, which leaves its direction and colour in `seen`), then ours.
@@ -109,12 +116,15 @@ function softGlint(builder: NodeBuilder, light: { coat: CoatGlint }, plain: () =
   const direct = seen();
   if (!direct) return;
   let u = uniforms.get(light);
-  if (!u) uniforms.set(light, (u = { size: uniform(0).setGroup(renderGroup).onRenderUpdate(() => light.coat.size), gain: uniform(0).setGroup(renderGroup).onRenderUpdate(() => light.coat.gain) }));
-  const { size, gain } = u;
+  if (!u) {
+    const value = (key: keyof CoatGlint) => uniform(0).setGroup(renderGroup).onRenderUpdate(() => light.coat[key]);
+    uniforms.set(light, (u = { size: value('size'), gain: value('gain'), most: value('most') }));
+  }
+  const { size, gain, most } = u;
   const { lightDirection, lightColor } = direct;
   const facing: N = (clearcoatNormalView as N).dot(lightDirection).clamp();
   const lobe: N = (BRDF_GGX as N)({ lightDirection, f0: vec3(0.04), f90: float(1), roughness: max(clearcoatRoughness, size), normalView: clearcoatNormalView });
-  model.clearcoatSpecularDirect.addAssign(lightColor.mul(facing).mul(lobe).mul(gain));
+  model.clearcoatSpecularDirect.addAssign(lightColor.mul(min(lobe.mul(facing), most)).mul(gain));
 }
 
 class KeyLightNode extends DirectionalLightNode {

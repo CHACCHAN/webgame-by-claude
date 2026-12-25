@@ -37,6 +37,20 @@ export const VIEW_DISTANCE = 8.6;
 export const GATE_CLEAR = 2;
 /** width of road (m) that camera takes in beside the menu panel at scale 1 */
 const VIEW_WIDTH = 4.6;
+/** height of what that camera takes in (m) */
+const VIEW_HEIGHT = 2 * VIEW_DISTANCE * Math.tan((19 * Math.PI) / 180);
+
+/**
+ * How that camera aims (`Game.garageFraming`) for the line-up to stand in the middle of the screen's free part beside
+ * the room's panel: `view` = the screen, `left` … `right` = the free part (px). Where that is narrower than the
+ * line-up (a phone) the view gets as much wider (`zoom`; the camera itself stays before the start gantry).
+ */
+export function lineupFraming(view: { w: number; h: number }, left: number, right: number) {
+  const perPx = VIEW_HEIGHT / Math.max(1, view.h);
+  return { right: (view.w / 2 - (left + right) / 2) * perPx, up: 0, zoom: Math.min(1.6, Math.max(1, (1.2 * VIEW_WIDTH) / Math.max(1, (right - left) * perPx))) };
+}
+/** the nearest that camera comes for the start gantry's sake, as a share of its distance (its lens gets as much wider) */
+const NEAREST = 0.45;
 /**
  * The point the camera frames, as a share of the line-up's length from its front: nearer the front than the middle,
  * since the rows nearest the camera are the largest in the picture.
@@ -81,12 +95,14 @@ export const cameraAhead = (scale: number) => VIEW_DISTANCE * scale * Math.sin(M
  * scale of the camera's view (1 = the garage's single car). They stand in the rows of the start grid (`onlineGrid`:
  * rows that fit the road whatever the mix, trains at the back), the whole grid moved back along the road until the
  * camera in front of it stands before the start line — as far as the road behind allows (`onlineGrid` keeps the
- * last row on it: a room full of trains stays further forward).
+ * last row on it: a room full of trains stays further forward). What is missing then the camera comes nearer by
+ * (`stand`, a share of its distance): beyond the gantry the banner hung across the front row.
  */
-export function lineupPlan(entries: readonly LineupEntry[], startS: number, width?: number): { spots: Map<number, GridSpot>; span: RoadSpan; scale: number } {
-  if (!entries.length) return { spots: new Map(), span: { s0: startS - 22, s1: startS - 18, l0: -1, l1: 1 }, scale: 1 };
+export function lineupPlan(entries: readonly LineupEntry[], startS: number, width?: number): { spots: Map<number, GridSpot>; span: RoadSpan; scale: number; stand: number } {
+  if (!entries.length) return { spots: new Map(), span: { s0: startS - 22, s1: startS - 18, l0: -1, l1: 1 }, scale: 1, stand: 1 };
   const grid = gridSpan(entries, startS, width);
   const scale = viewScale(grid.span);
   const back = focusOf(grid.span) + cameraAhead(scale) - (startS - GATE_CLEAR);
-  return { ...(back > 0 ? gridSpan(entries, startS - back, width) : grid), scale };
+  const plan = back > 0 ? gridSpan(entries, startS - back, width) : grid;
+  return { ...plan, scale, stand: Math.min(1, Math.max(NEAREST, (startS - GATE_CLEAR - focusOf(plan.span)) / cameraAhead(scale))) };
 }

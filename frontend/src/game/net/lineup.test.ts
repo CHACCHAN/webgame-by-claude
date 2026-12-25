@@ -3,7 +3,7 @@ import { COURSES, COURSE_ORDER } from '../track/courses';
 import { CAR_SPECS, VEHICLE_ORDER, type CarId } from '../vehicle/carSpecs';
 import { TRAIN_ORDER } from '../vehicle/trains';
 import { footprint, onlineGrid, GRID_MIN_S } from './grid';
-import { cameraAhead, focusOf, GATE_CLEAR, lineupPlan, LONG_SHOWN, type LineupEntry } from './lineup';
+import { cameraAhead, focusOf, GATE_CLEAR, lineupFraming, lineupPlan, LONG_SHOWN, type LineupEntry } from './lineup';
 
 const room = (...cars: CarId[]): LineupEntry[] => cars.map((carId, slot) => ({ slot, carId, browsing: false }));
 const starts = [...new Set(COURSE_ORDER.map((id) => COURSES[id].design.startS ?? 40))];
@@ -30,6 +30,15 @@ describe('lineupPlan (the waiting room: where the vehicles stand, what the camer
         expect(focusOf(plan.span) + cameraAhead(plan.scale), `${n} cars, start at ${startS}`).toBeLessThanOrEqual(startS - GATE_CLEAR + 1e-6);
       }
     }
+  });
+
+  it('comes nearer where the road behind is too short to stand back, so that the gantry stays out of the picture', () => {
+    const near = lineupPlan(room('hayate', 'cybertruck', 'nsr250r', 'type10', 'e235'), 40);
+    expect(near.stand).toBeLessThan(1);
+    expect(focusOf(near.span) + cameraAhead(near.scale) * near.stand).toBeLessThanOrEqual(40 - GATE_CLEAR + 1e-6);
+    expect(lineupPlan(room('hayate', 'supra', 'r34', 's15', 'shiden'), 40).stand).toBeCloseTo(1, 9);
+    // (never closer than makes a picture: five trains stand under the gantry whatever the camera does)
+    expect(lineupPlan(room(...[...TRAIN_ORDER].slice(0, 5)), 40).stand).toBeGreaterThan(0.4);
   });
 
   it('keeps every vehicle on the road behind the start line, whatever the mix', () => {
@@ -65,6 +74,23 @@ describe('lineupPlan (the waiting room: where the vehicles stand, what the camer
     expect(train.scale).toBeLessThan(five.scale + 2.5);
     const alone = lineupPlan(room('e235'), 40);
     expect(alone.span.s1 - alone.span.s0).toBeCloseTo(LONG_SHOWN, 6);
+  });
+
+  it('stands the line-up in the middle of what the panel leaves free, and wider where that is narrow', () => {
+    // px of the screen that the aim beside the line-up moves it from the middle (38° of view, 8.6 m away)
+    const shift = (h: number, f: { right: number; zoom: number }) => (-f.right * h) / (2 * 8.6 * Math.tan((19 * Math.PI) / 180));
+    for (const [w, h, left] of [[1280, 720, 459], [1920, 1080, 688], [2560, 1080, 688]]) {
+      const f = lineupFraming({ w, h }, left, w);
+      expect(w / 2 + shift(h, f)).toBeCloseTo((left + w) / 2, 6);
+      expect(f.zoom).toBe(1);
+    }
+    // a phone lying on its side: 844 px less the buttons and the panel
+    const phone = lineupFraming({ w: 844, h: 390 }, 568, 844);
+    expect(844 / 2 + shift(390, phone)).toBeCloseTo((568 + 844) / 2, 6);
+    expect(phone.zoom).toBeGreaterThan(1);
+    expect(phone.zoom).toBeLessThanOrEqual(1.6);
+    // no panel: the middle of the screen
+    expect(lineupFraming({ w: 1280, h: 720 }, 0, 1280).right).toBeCloseTo(0, 9);
   });
 
   it('an empty room frames a place on the road', () => {

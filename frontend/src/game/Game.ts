@@ -51,7 +51,7 @@ import { town } from './render/lakesideTown';
 import { MOTION, motionCut, motionScene, motionState, type MotionBody } from './render/motionBlur';
 import { FOCUS, focusScene, focusState } from './render/depthOfField';
 import { LOOKS, setGrade } from './render/grade';
-import { registerRigLights } from './render/coatGlint';
+import { FREE_GLINT, registerRigLights } from './render/coatGlint';
 import { ATTRACT_CAR, ensureVehicleModels, onModelWait, releaseUnusedVehicleModels, vehicleModelKey, vehicleModelReady, type VehicleModel } from './render/vehicleModels';
 import { KIRIFURI_CARS, loadTrafficModels } from './render/trafficModels';
 import { loadParkedJets, parkedStats } from './render/parkedJets';
@@ -575,7 +575,7 @@ export class Game {
   /** the online waiting room's vehicles, in place of the garage's single car (`showLobby`) */
   private lobby: LobbyLineup | null = null;
   /** where the line-up's camera is heading (the framing follows the members as they come, go and change vehicles) */
-  private lobbyView = { focus: new THREE.Vector3(), scale: 1, ends: [new THREE.Vector3(), new THREE.Vector3()] as const };
+  private lobbyView = { focus: new THREE.Vector3(), scale: 1, stand: 1, ends: [new THREE.Vector3(), new THREE.Vector3()] as const };
   timeOfDay: TimeOfDay = 'night';
   assist: AssistLevel = 1;
   autoShift = true;
@@ -1166,6 +1166,8 @@ export class Game {
     // (the moon's light was far brighter than the moon up to v3.4.1 and its highlight in a clear coat next to nothing,
     // 0.04 of it: the highlight stays what it was, whatever the night's level)
     this.lights.key.coat.gain = tod === 'dawn' ? 1 : Math.min(1, 0.04 / Math.max(NIGHT.level, 0.04));
+    // (the sun's image in it: as bright as its disc in the sky at most)
+    this.lights.key.coat.most = tod === 'dawn' ? SKY.disc.value.r / this.lights.key.intensity : FREE_GLINT;
     this.scene.background = null;
     // the lamps' light (by day they are off: what is left of them is their glass and the pools under them, faint),
     // and their glow in the haze, as bright
@@ -1647,8 +1649,10 @@ export class Game {
     this.lobby.set(entries);
     if (entries.some((e) => CAR_SPECS[e.carId]?.tank)) this.prepareGunFx();
     const view = this.lobbyView;
-    const { s, scale, radius } = this.lobby.frame(view.focus, view.ends[0], view.ends[1]);
+    const { s, scale, stand, radius } = this.lobby.frame(view.focus, view.ends[0], view.ends[1]);
     view.scale = scale;
+    view.stand = stand;
+    this.garageFitFor.frame = null; // (the lens again: `fitGarage`)
     // one key light over them all: wide enough for the rows, as bright on the road as the garage's
     const h = Math.max(8, radius * 1.15);
     const light = this.lights.showroom;
@@ -3374,7 +3378,9 @@ export class Game {
     this.garageFitFor = { frame, car, aspect: this.camera.aspect };
     const free = frame.free;
     if (this.lobby || !car || !free) {
-      this.garageFit = frame;
+      // (the line-up's camera has its place before the start gantry: a narrow free part gets a wider lens instead)
+      const { stand } = this.lobbyView;
+      this.garageFit = this.lobby ? { ...frame, stand, zoom: Math.min(frame.zoom, 2.4 * stand) } : frame;
       return;
     }
     // (what has to stand in the free part of the screen: a train is framed on its leading car)

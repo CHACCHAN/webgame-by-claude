@@ -44,6 +44,7 @@ export class LobbyLineup {
   private entries: LineupEntry[] = [];
   private span: RoadSpan = { s0: 0, s1: 0, l0: 0, l1: 0 };
   private scale = 1;
+  private stand = 1;
   private lamps = 1;
   private disposed = false;
   /** visuals whose compile has not settled: disposed only after it has (`discard`) */
@@ -60,9 +61,10 @@ export class LobbyLineup {
   set(entries: readonly LineupEntry[]) {
     if (this.disposed) return;
     this.entries = entries.map((e) => ({ ...e })).sort((a, b) => a.slot - b.slot);
-    const { spots, span, scale } = lineupPlan(this.entries, this.track.startS, this.track.design.gridWidth);
+    const { spots, span, scale, stand } = lineupPlan(this.entries, this.track.startS, this.track.design.gridWidth);
     this.span = span;
     this.scale = scale;
+    this.stand = stand;
     for (const [slot, st] of this.slots) {
       if (this.entries.some((e) => e.slot === slot)) continue;
       this.discard(st.visual);
@@ -182,14 +184,14 @@ export class LobbyLineup {
    * What the camera frames: a point of the line-up (on the road, into `focus`), its distance along the course, the
    * scale of the view (1 = the garage's single car) and the radius around the point the key light has to cover (m).
    */
-  frame(focus: THREE.Vector3, front?: THREE.Vector3, back?: THREE.Vector3): { s: number; scale: number; radius: number } {
+  frame(focus: THREE.Vector3, front?: THREE.Vector3, back?: THREE.Vector3): { s: number; scale: number; stand: number; radius: number } {
     const { s0, s1, l0, l1 } = this.span;
     const s = focusOf(this.span);
     this.track.pointAt(s, (l0 + l1) / 2, focus);
     // (the two ends of the stretch of road the vehicles take)
     if (front) this.track.pointAt(s1, (l0 + l1) / 2, front);
     if (back) this.track.pointAt(s0, (l0 + l1) / 2, back);
-    return { s, scale: this.scale, radius: Math.hypot(Math.max(s1 - s, s - s0), (l1 - l0) / 2) };
+    return { s, scale: this.scale, stand: this.stand, radius: Math.hypot(Math.max(s1 - s, s - s0), (l1 - l0) / 2) };
   }
 
   /** World position of a seat's name tag: above the vehicle (a train: above its cab). */
