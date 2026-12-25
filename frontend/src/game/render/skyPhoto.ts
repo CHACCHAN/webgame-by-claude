@@ -22,9 +22,9 @@ interface SkyPicture {
   gain: readonly [number, number, number];
 }
 export const PICTURES = {
-  cumulus: { file: '/textures/sky/cumulus.webp', sun: 7.9, gain: [0.64, 0.62, 0.66] },
-  fleece: { file: '/textures/sky/fleece.webp', sun: 16.7, gain: [0.58, 0.56, 0.64] },
-  cirrus: { file: '/textures/sky/cirrus.webp', sun: 5.8, gain: [0.46, 0.455, 0.49] },
+  cumulus: { file: '/textures/sky/cumulus.webp', sun: 7.9, gain: [0.63, 0.63, 0.65] },
+  fleece: { file: '/textures/sky/fleece.webp', sun: 16.7, gain: [0.58, 0.575, 0.61] },
+  cirrus: { file: '/textures/sky/cirrus.webp', sun: 5.8, gain: [0.455, 0.46, 0.475] },
   // (the night's: a day's, by the light the drawn sky had, blue as the preset's moon is)
   moonlitCumulus: { file: '/textures/sky/moonlit-cumulus.webp', sun: 43.1, gain: [0.0105, 0.0155, 0.029] },
   moonlitFleece: { file: '/textures/sky/moonlit-fleece.webp', sun: 37.8, gain: [0.0115, 0.017, 0.0285] },
