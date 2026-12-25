@@ -1,7 +1,7 @@
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  attribute, bumpMap, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, fract, fwidth, max, mix, normalWorldGeometry, normalize, positionView,
-  positionWorld, sign, smoothstep, texture, vec2, vec3, vec4,
+  abs, attribute, bumpMap, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, fract, fwidth, max, mix, normalWorldGeometry, normalize, positionView,
+  positionWorld, sign, smoothstep, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { distantAir } from './farAir';
 import { SoilMaterial } from './dielectric';
@@ -116,6 +116,14 @@ function cropTint(far: boolean, beyond: Float, m1: Vec4, m2: Vec4, patch: Float)
   return mix(field, path, edge.mul(open).mul(SKY.isSun));
 }
 
+/**
+ * The shape of an open hillside between the size of its stones and that of the grid's cells (quality ultra), live for a
+ * pair (1, 0 = without). The photographs of grass and rock are a flat colour from 30 m on, and a slope over a wall was
+ * a painted sheet. What is seen of a real one at 30–300 m: rain has cut it into rills that run straight down, 1–14 m
+ * apart, and what grows on it stands in clumps, each with its own dark side. The low sun and the moon draw both.
+ */
+export const HILLSIDE = uniform(1);
+
 export function groundMaterial(look: GroundLook, detail: GroundDetail, far = false): MeshStandardNodeMaterial {
   const planted = look.planted && !far;
   const mat = planted || (look.fields && !far) ? new SoilMaterial() : new MeshStandardNodeMaterial();
@@ -216,7 +224,8 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     rockC = c4('rock_c', atX).mul(wx).add(c4('rock_c', atZ).mul(wz)).div(wx.add(wz).add(1e-4)) as unknown as Vec4;
     // Each 4.3 m scan contains a pale lip with a deep pocket. Let the slope's
     // folds take over both the albedo and the relief before the repetitions line up.
-    const distant = smoothstep(52, 215, dist);
+    // (sooner at ultra, where the hillside has a shape of its own: the pockets were a grid of dark dashes over a slope)
+    const distant = planted && detail >= 3 ? smoothstep(24, 96, dist).mul(1.1) : smoothstep(52, 215, dist);
     const weathered = (fracture ? fracture.g.mul(0.72).add(m1.a.mul(0.28)) : m1.a).sub(0.5);
     // Mean linear RGB and height of rock_c in both surface packs.
     const face = vec4(vec3(0.084, 0.079, 0.065).mul(weathered.mul(0.82).add(1)), weathered.mul(0.36).add(0.765));
@@ -251,6 +260,27 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     const growth = smoothstep(0.57, 0.85, m1.g.add(rockH.sub(0.5).mul(0.65))).mul(float(1).sub(smoothstep(0.45, 0.87, slope)));
     const tint = mix(stone, vec3(0.32, 0.49, 0.24), growth);
     rockCol = rockCol.mul(mix(vec3(1), tint, face)).mul(float(1).sub(ledge.mul(0.48))) as unknown as Vec3;
+  }
+  // (only macro is read here: the ground takes all sixteen textures a fragment shader may have)
+  let relief: Float | null = null;
+  if (planted && detail >= 3 && rockSides) {
+    const { wx, wz } = rockSides;
+    const bend = m1.gb.sub(0.5).mul(vec2(0.3, 0.12));
+    const run = (u: Float) => texture(macro, vec2(u.div(61), P.y.div(260)).add(bend)) as unknown as Vec4;
+    const rill = run(P.z).mul(wx).add(run(P.x).mul(wz)).div(wx.add(wz).add(1e-4)) as Vec4;
+    // sharp in the bottoms, round on the ribs
+    const rib = abs(rill.g.sub(0.5).mul(2.6)).min(1) as Float, small = abs(rill.r.sub(0.5).mul(2.6)).min(1) as Float;
+    const clump = texture(macro, P.xz.add(P.zx.mul(vec2(0.21, -0.21))).div(15.7)) as unknown as Vec4;
+    const steep = smoothstep(0.06, 0.24, slope).mul(smoothstep(3, 11, beyond)).mul(float(1).sub(urban));
+    const open = float(1).sub(smoothstep(0.45, 0.95, forest).mul(0.75)).mul(smoothstep(1.5, 5, beyond)).mul(float(1).sub(urban));
+    const tuft = smoothstep(0.24, 0.78, clump.b.mul(0.62).add(clump.g.mul(0.38))) as Float;
+    const ribs = rib.mul(0.7).add(small.mul(0.3)) as Float;
+    relief = ribs.mul(steep).mul(0.85).add(tuft.mul(open).mul(0.42)).mul(HILLSIDE) as Float;
+    // washed stones and shade in the bottoms, bleached growth on the ribs; dark between the clumps
+    const seen = smoothstep(9, 40, dist).mul(HILLSIDE);
+    const tone = ribs.sub(0.5).mul(0.62).mul(steep).add(tuft.sub(0.5).mul(0.78).mul(open)).mul(seen);
+    rockCol = rockCol.mul(tone.add(1)).mul(mix(vec3(1), vec3(0.94, 1.03, 0.86), tuft.mul(seen).mul(0.7))) as unknown as Vec3;
+    col = col.mul(tone.add(1)) as unknown as Vec3;
   }
   const tRock = over(rockW, height, rockH);
   col = mix(col, rockCol, tRock) as unknown as Vec3;
@@ -349,7 +379,15 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
       const nRock = normalize(planted ? sides.add(vec3(0, ledge.mul(0.19), 0)) : sides) as unknown as Vec3;
       nW = normalize(mix(nTop, nRock, tRock)) as unknown as Vec3;
     } else nW = nTop;
-    mat.normalNode = cameraViewMatrix.mul(vec4(nW, 0)).xyz.normalize();
+    const nV = cameraViewMatrix.mul(vec4(nW, 0)).xyz.normalize() as unknown as Vec3;
+    // (the bump of `relief`, metres, from its steps between pixels: in view space, where they are not lost in the
+    // coordinates' rounding)
+    if (relief) {
+      const x = dFdx(positionView) as unknown as Vec3, y = dFdy(positionView) as unknown as Vec3;
+      const r1 = cross(y, nV), r2 = cross(nV, x), det = dot(x, r1);
+      const lift = r1.mul(dFdx(relief)).add(r2.mul(dFdy(relief))).mul(sign(det));
+      mat.normalNode = normalize(nV.mul(abs(det)).sub(lift));
+    } else mat.normalNode = nV;
   }
   if (far) distantAir(mat);
   return mat;

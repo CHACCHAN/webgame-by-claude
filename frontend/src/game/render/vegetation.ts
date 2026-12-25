@@ -9,9 +9,10 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { MeshBasicNodeMaterial, MeshLambertNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, If, atan, attribute, cameraViewMatrix, cos, float, floor, fract, lights, max, mix, normalLocal, normalViewGeometry, positionGeometry, positionLocal, positionPrevious,
-  positionView, positionWorld, renderGroup, screenCoordinate, sin, smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4,
+  Fn, If, atan, attribute, cameraViewMatrix, cos, float, floor, fract, int, lights, max, mix, normalLocal, normalViewGeometry, positionGeometry, positionLocal, positionPrevious,
+  positionView, positionWorld, renderGroup, screenCoordinate, sin, smoothstep, step, texture, textureSize, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
+import { gathering, grain } from './grain';
 import { clearing } from './instancing';
 import { SHADOW_LAYER } from './viewLayers';
 import { probing, standIn, whileProbing } from './reflectionProbe';
@@ -132,10 +133,13 @@ const WIND = new THREE.Vector2(0.86, 0.51);
  */
 const MIRROR = 190, MIRROR_ROOM = 3000, MIRROR_MOVE = 30;
 let mirrorSpan: Span | null = null;
-const mirrorWas = { eye: new THREE.Vector3(), near: 0, band: 0 };
+const mirrorWas = { eye: new THREE.Vector3(), near: 0, band: 0, gathering: 0 };
 whileProbing((on, middle) => {
   if (on) mirrorWas.eye.copy(viewer.value);
   viewer.value.copy(on ? middle : mirrorWas.eye);
+  // (a face of the cube is one frame: nothing averages its grain)
+  if (on) mirrorWas.gathering = gathering.value;
+  gathering.value = on ? 0 : mirrorWas.gathering;
   if (!mirrorSpan) return;
   if (on) {
     mirrorWas.near = mirrorSpan.value.x;
@@ -466,6 +470,31 @@ function speckle(p: N): N {
   return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
 }
 
+/**
+ * How a leaf texture is cut out (live for a pair: 0 = by one opacity, as on the qualities that do not gather their
+ * frames, 1 = by chance). Cut by one opacity, a crown further off than its texture has texels for is a solid shape
+ * with a torn paper edge: a small mip's alpha is the share of the texel that leaves cover, and everything over a
+ * quarter was drawn whole. Where the frames are gathered over time (`grain.ts`) that share is what is drawn: a pixel
+ * of a leaf is there in as many frames of a hundred as the leaves cover of it in per cent, and the gathered picture has
+ * thin crowns with the sky in them, soft at the rim. Close by, where a texel is larger than a pixel, it is the leaf's
+ * outline over one pixel.
+ */
+export const softLeaves = uniform(1).setGroup(renderGroup);
+/** `gain`: thickens what is thin (a far card stands for more leaves than it has) */
+const leafCut = (map: N, at: N, a: N, least: N, seed: N, gain: N = float(1)): N =>
+  Fn(() => {
+    const size: N = vec2(textureSize(map, int(0)) as N);
+    const x: N = at.dFdx().mul(size).toVar(), y: N = at.dFdy().mul(size).toVar();
+    // (texels to a pixel, the mean of the two ways)
+    const texels: N = x.dot(x).mul(y.dot(y)).pow(0.25);
+    const edge: N = a.fwidth().mul(0.5).clamp(0.03, 0.5);
+    const wide: N = mix(edge, 0.5, smoothstep(0.6, 1.8, texels));
+    // (each layer of a crown by numbers of its own: by the pixel's alone all the cards behind one another would be
+    // open in the same frame, and a crown of ten layers let through as much of the sky as one)
+    const chance: N = fract(grain().add((positionView as N).z.mul(1.618)).add(seed));
+    return a.mul(gain).greaterThan(mix(least, chance.mul(2).sub(1).mul(wide).add(0.5), softLeaves.mul(gathering)));
+  })();
+
 /** cells of the speckle across a leaf texture: about a leaf each on its twig cards, a few on a bough card */
 const LEAF_GRAIN = 26;
 /**
@@ -728,7 +757,7 @@ function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = fal
   const fade: N = varying(vec3(remaining(S.x, S.y, I.lod), remaining(S.z, S.w, I.lod), least));
   const tex: N = texture(kin.leaf, uv());
   // (in a town from a sharper mip, which still has the gaps between the leaves)
-  const mask: N = (town ? streetLeaves(tex.bias(-0.7).a, veg, fade.z) : tex.a.greaterThan(fade.z)).and(foliageFade(I, fade.x, fade.y));
+  const mask: N = (town ? streetLeaves(tex.bias(-0.7).a, veg, fade.z) : leafCut(kin.leaf, uv(), tex.a, fade.z, veg.a)).and(foliageFade(I, fade.x, fade.y));
   // x: the hillside's shade; y: 0 near … 1 beyond the shadow map's reach, where nothing stands between a tree and
   // the sun in this picture: there the light through the leaves and the wet shine are taken back (a whole forest
   // glowed against a low sun, and glittered under the moon in the rain)
@@ -973,17 +1002,18 @@ function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second'
   const sky: N = town ? varying(streetSky(I, corner.y.mul(F.y).add(F.z))) : null;
   const shelter: N = mix(0.55, 1.16, smoothstep(0.18, 0.89, uv().y));
   const albedo: N = byNight(tex.rgb.mul(mix(vec3(1), hue, 0.85)).mul(mix(1, 0.68, wet)).mul(varying(I.shade(true, pass === 'first').mul(canopy))).mul(shelter));
+  const cut: N = town ? tex.a.greaterThan(fade.y) : leafCut(kin.imp, coord, tex.a, fade.y, varying(I.seed));
   if (pass === 'first') {
     const first = new MeshBasicNodeMaterial();
     first.positionNode = position;
-    first.maskNode = tex.a.greaterThan(fade.y).and(foliageFade(I, fade.x, float(1))).and(uv().y.lessThan(fade.z));
+    first.maskNode = cut.and(foliageFade(I, fade.x, float(1))).and(uv().y.lessThan(fade.z));
     first.colorNode = vec4(albedo.mul(skyLight), 1);
     return first;
   }
   const mat = new MeshLambertNodeMaterial();
   mat.positionNode = position;
   if (pass === 'single') {
-    mat.maskNode = tex.a.greaterThan(fade.y).and(foliageFade(I, fade.x, float(1))).and(uv().y.lessThan(fade.z));
+    mat.maskNode = cut.and(foliageFade(I, fade.x, float(1))).and(uv().y.lessThan(fade.z));
   } else {
     mat.depthFunc = THREE.EqualDepth;
     mat.depthWrite = false;
@@ -1117,6 +1147,8 @@ interface LevelMesh {
 }
 
 interface Level {
+  /** the shader's own limits of it (live for a probe: change `lo2`, `hi2` with it) */
+  span: Span;
   /** squared picking distances by smallness step, including the overlap and travel until the next pick */
   lo2: number[];
   hi2: number[];
@@ -1323,7 +1355,7 @@ export class Forest {
         hi2.push((far / scale + margin) ** 2);
       }
       const level: Level = {
-        lo2, hi2, reach: far + margin, start: near - span.value.y, end: far, stride,
+        span, lo2, hi2, reach: far + margin, start: near - span.value.y, end: far, stride,
         at: new THREE.Vector3(1e9, 0, 0), az: 0, half: Math.PI, meshes: [], sides: [],
       };
       this.levels.push(level);

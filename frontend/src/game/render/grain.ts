@@ -16,7 +16,11 @@ export const grain = (): N => {
   return fract(fract(p.x.mul(0.06711056).add(p.y.mul(0.00583715))).mul(52.9829189).add(beat));
 };
 
+/** 1 while the frames are gathered over time (the grain moves), 0 else: what is dithered only where nobody sees the dither */
+export const gathering: N = (uniform(0) as N).setGroup(renderGroup);
+
 /** Once a frame, before the scene is drawn; `gathered`: its frames are averaged over time. */
 export function nextGrain(gathered: boolean) {
+  gathering.value = gathered ? 1 : 0;
   if (gathered) beat.value = (beat.value + 0.618034) % 1;
 }
