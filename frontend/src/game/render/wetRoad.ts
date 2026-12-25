@@ -284,7 +284,8 @@ interface Candidate {
 const candidate = (): Candidate => ({ head: false, at: new THREE.Vector3(), dir: new THREE.Vector3(), up: new THREE.Vector3(), tint: new THREE.Color(), light: 0, face: 0, lum: 0, dip: 0, d: 0, w: 0 });
 const pool: Candidate[] = [];
 const sorted: Candidate[] = [];
-const nearer = (a: Candidate, b: Candidate) => a.d - b.d;
+const nearer = (a: { d: number }, b: { d: number }) => a.d - b.d;
+const placeOf = (c: Candidate) => c.at;
 let used = 0;
 const beamPool = Array.from({ length: 16 }, volumeSpot);
 const picked: { d: number; lamp: FieldLamp; w: number }[] = [];
@@ -299,7 +300,7 @@ export interface FilmView {
 
 /**
  * How much of a lamp at `at` the camera at `eye` sees past the land (`heightAt`): 1 clear, 0 behind a ridge, soft
- * within half a metre of the line. (Not the trees, walls or vehicles.)
+ * within half a metre of the line. (Not the trees, walls or vehicles; a town's houses: `ImageClear`.)
  */
 export function landClear(eye: THREE.Vector3, at: THREE.Vector3, heightAt: (x: number, z: number) => number, steps = 8): number {
   let least = Infinity;
@@ -324,11 +325,33 @@ export function inView(view: FilmView, dx: number, dz: number): number {
 }
 
 /**
+ * How much of a lamp's image a town's houses, bridges and trains leave (1 all … 0 nothing), for an eye and a lamp
+ * (`city/City.ts`). A course has none.
+ */
+export type ImageClear = (eye: THREE.Vector3, lamp: THREE.Vector3) => number;
+
+/**
+ * Of a list sorted by distance the first `most` that `clear` lets through, and the one after them: in a town most
+ * lamps round the eye stand behind houses, and those must not take the places of the ones in its street.
+ */
+function through<T extends { w: number }>(list: T[], most: number, at: (p: T) => THREE.Vector3, eye: THREE.Vector3, clear: ImageClear) {
+  let n = 0;
+  for (let i = 0; i < list.length && n <= most; i++) {
+    const p = list[i], seen = clear(eye, at(p));
+    if (seen <= 0) continue;
+    p.w *= seen;
+    list[n++] = p;
+  }
+  list.length = n;
+}
+const lampAt = (p: { lamp: FieldLamp }) => p.lamp.position;
+
+/**
  * The street lamps whose images are drawn: the nearest `FILM_LAMPS` in the view's width within `reach`, each
  * with a weight (the view's edge, the land between, and the list's own edge: the list ends where its furthest
  * lamp would be the next one out, and a lamp counts for nothing there: none pops in or out).
  */
-export function pickLamps(view: FilmView, lamps: readonly FieldLamp[], reach: number, heightAt: (x: number, z: number) => number) {
+export function pickLamps(view: FilmView, lamps: readonly FieldLamp[], reach: number, heightAt: (x: number, z: number) => number, clear?: ImageClear) {
   picked.length = 0;
   let edge = reach * reach;
   const eye = view.eye;
@@ -338,6 +361,10 @@ export function pickLamps(view: FilmView, lamps: readonly FieldLamp[], reach: nu
     if (d >= edge) continue;
     const w = inView(view, p.x - eye.x, p.z - eye.z);
     if (w <= 0) continue;
+    if (clear) {
+      picked.push({ d, lamp, w });
+      continue;
+    }
     let k = picked.length;
     while (k > 0 && picked[k - 1].d > d) k--;
     picked.splice(k, 0, { d, lamp, w });
@@ -345,6 +372,11 @@ export function pickLamps(view: FilmView, lamps: readonly FieldLamp[], reach: nu
       picked.length = FILM_LAMPS + 1;
       edge = picked[FILM_LAMPS].d;
     }
+  }
+  if (clear) {
+    picked.sort(nearer);
+    through(picked, FILM_LAMPS, lampAt, eye, clear);
+    if (picked.length > FILM_LAMPS) edge = picked[FILM_LAMPS].d;
   }
   const last = Math.sqrt(edge);
   if (picked.length > FILM_LAMPS) picked.length = FILM_LAMPS;
@@ -360,9 +392,9 @@ export function pickLamps(view: FilmView, lamps: readonly FieldLamp[], reach: nu
 /**
  * Per frame: the list of lamps whose images the film shows (the uniforms of `filmImages`). `light` is the street
  * lamps' light (`LampField.intensity`, 0 by day); `cars` the vehicles that are drawn (not ghosts); `moving` the
- * course's traffic, if it has any. Nothing on a dry road.
+ * course's traffic, if it has any; `clear`: what stands in a town. Nothing on a dry road.
  */
-export function filmEmitters(view: FilmView, wet: number, lamps: readonly FieldLamp[], light: number, heightAt: (x: number, z: number) => number, cars: readonly LampCarrier[], moving?: MovingLamps, flashes?: Flashes) {
+export function filmEmitters(view: FilmView, wet: number, lamps: readonly FieldLamp[], light: number, heightAt: (x: number, z: number) => number, cars: readonly LampCarrier[], moving?: MovingLamps, flashes?: Flashes, clear?: ImageClear) {
   ends.lamps = ends.tails = ends.heads = 0;
   if (!(wet > 0)) return;
   const eye = view.eye;
@@ -377,7 +409,7 @@ export function filmEmitters(view: FilmView, wet: number, lamps: readonly FieldL
   // ---- the street lamps
   if (light > 0 && WET_ROAD.lamps > 0) {
     const level = light / LAMP_CANDELA;
-    for (const p of pickLamps(view, lamps, WET_ROAD.reach, heightAt)) {
+    for (const p of pickLamps(view, lamps, WET_ROAD.reach, heightAt, clear)) {
       if (!(p.w > 0)) continue;
       const w = p.w * WET_ROAD.lamps;
       put(p.lamp.position, WET_ROAD.lampFace, p.lamp.color, light * w, null, 0, null, WET_ROAD.lampLum * level * w);
@@ -457,6 +489,7 @@ export function filmEmitters(view: FilmView, wet: number, lamps: readonly FieldL
   list.length = 0;
   for (let i = 0; i < used; i++) list.push(pool[i]);
   list.sort(nearer);
+  if (clear) through(list, FILM_VEHICLE_LAMPS, placeOf, eye, clear);
   const last = list.length > FILM_VEHICLE_LAMPS ? list[FILM_VEHICLE_LAMPS].d : reach;
   list.length = Math.min(list.length, FILM_VEHICLE_LAMPS);
   for (const c of list) {

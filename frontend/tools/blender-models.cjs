@@ -3,6 +3,7 @@
 //   node tools/blender-models.cjs cars [ids]     ../tools/blender/cars/<id>.py     → public/models/cars/<id>.glb
 //   node tools/blender-models.cjs nextcars [ids] ../tools/blender/cars/<id>_next.py → public/models/cars/<id>.next.glb
 //   node tools/blender-models.cjs bikes [ids]    ../tools/blender/bikes/<id>.py    → public/models/bikes/<id>.glb
+//   node tools/blender-models.cjs nextbikes [ids] ../tools/blender/bikes/<id>_next.py → public/models/bikes/<id>.next.glb
 //   node tools/blender-models.cjs props [ids]    ../tools/blender/props/<id>.py    → public/models/props/<id>.glb
 //   node tools/blender-models.cjs roadside [ids] ../tools/blender/roadside/<id>.py → public/models/roadside/<id>.glb
 //   node tools/blender-models.cjs creatures      ../tools/blender/creatures/roach.py → public/models/roach/roach.glb
@@ -18,6 +19,7 @@
 // (KINDS[kind].ids). Separate ids by commas or spaces, before --render.
 //
 // PARTS=<dir> hands a `_next` car's script the parts it finds there (<part>.npz) instead of building them: for work on it.
+// A `_next` bike's keeps its parts there; with ONLY=<part>,… it makes those anew and takes the others as they are.
 //
 // Optimisation (glTF-Transform): meshopt geometry, one mesh per material per node, WebP textures. Trains also merge
 // their solid-colour materials into palette textures (the game keeps a train's materials as they are); cars and props
@@ -66,6 +68,8 @@ const KINDS = {
       'raijin',
       'u9',
       'shiden',
+      'su7',
+      'cybertruck',
     ],
     simplify: [
       [/_tyre$/, 0, 0], [/^(spin|wheel)_/, 0.00045, 0.006, 12], [/^(cabin|under)$/, 0.0016, 0.006], [/^(seals|wipers|plates|front|rear)$/, 0.0006, 0.006, 14],
@@ -74,6 +78,25 @@ const KINDS = {
   },
   // the motorcycles: nodes steer / spin_f / spin_r stay apart (render/BikeModel.ts turns and spins them)
   bikes: { dir: path.join(BLENDER_DIR, 'bikes'), out: path.join(MODELS_DIR, 'bikes'), palette: false, textureSize: 2048, big: {}, ids: ['nsr250r', 'ninjah2', 'hayabusa'] },
+  // the remodelled ones that wait for the owner's look, shown by `?nextcars=1` like the cars'
+  nextbikes: {
+    dir: path.join(BLENDER_DIR, 'bikes'), script: '_next', out: path.join(MODELS_DIR, 'bikes'), suffix: '.next', palette: false, textureSize: 2048, fine: true,
+    big: { rider_suit_orm: [1024, 88], rider_suit_nrm: [2048, 80], bike_tyre_nrm: [2048, 78] },
+    ids: [
+      'hayabusa',
+      'ninjah2',
+      'nsr250r',
+    ],
+    // (the cast and turned parts come from nets of 2–6 mm: they are thinned to what two metres' distance shows, 1 px = 1.2 mm; the rider's leathers come
+    // thinned; `turn` 0 = no corner is held: right for small parts of one colour each, where holding every fillet kept two thirds of the triangles)
+    simplify: [
+      [/^(tyre|letters|discs_edge|rider_suit|mouths)/, 0, 0], [/^(lamps|lamp_cover|plate)/, 0.0002, 0.01, 9], [/^dash/, 0.0006, 0.008, 18], [/_fold/, 0.0006, 0.003, 26],
+      [/^seat/, 0.0009, 0.006, 8], [/^part_wheel/, 0.0013, 0.004, 0],
+      [/^(screen|nose|flank|tank|seat|tail|guard|hump|scoop|exit|panel|upper|side|belly)/, 0.0006, 0.014, 2.8], [/^(helmet|visor)/, 0.0009, 0.010, 14],
+      [/^gloves/, 0.00045, 0.008, 0], [/^shells/, 0.0006, 0.006, 0], [/^boots/, 0.0006, 0.008, 0], [/^mirrors/, 0.0015, 0.006, 34], [/^discs/, 0.0008, 0.004, 40],
+      [/^(engine|tray|radiator)/, 0.0022, 0.004, 0], [/^(chain|rests|swingarm|frame|silencers|yokes|liner)/, 0.0014, 0.004, 0], [/./, 0.0010, 0.004, 0],
+    ],
+  },
   // (a prop's script bakes each of its textures at the size it should have, 2048 px at most: ../tools/blender/props/prop_bake.py)
   props: {
     dir: path.join(BLENDER_DIR, 'props'), out: path.join(MODELS_DIR, 'props'), palette: false, textureSize: 2048, big: {}, outDir: true,
@@ -401,8 +424,9 @@ async function optimise(raw, out, id) {
   // the palettes lossless (lossy WebP smears neighbouring colour blocks into each other), the rest as good-quality WebP
   // (a pattern is tried on the name and on the URI, which is empty for embedded images: never match an empty string)
   const big = Object.keys(kind.big);
-  for (const [name, size] of Object.entries(kind.big)) {
-    steps.push(F.textureCompress({ encoder: sharp, targetFormat: 'webp', pattern: new RegExp(`^${name}(\\.|$)`), resize: [size, size], quality: 92 }));
+  for (const [name, wish] of Object.entries(kind.big)) {
+    const [size, quality] = [].concat(wish, 92);
+    steps.push(F.textureCompress({ encoder: sharp, targetFormat: 'webp', pattern: new RegExp(`^${name}(\\.|$)`), resize: [size, size], quality }));
   }
   const others = new RegExp(`^(?!(${['Palette', ...big].join('|')})(\\.|$|[A-Z0-9]))..*$`);
   steps.push(F.textureCompress({ encoder: sharp, targetFormat: 'webp', pattern: others, resize: [kind.sizes?.[id] ?? kind.textureSize, kind.sizes?.[id] ?? kind.textureSize], quality: 90 }));
@@ -424,7 +448,7 @@ async function optimise(raw, out, id) {
   }
   // Some recipes can render a plain material without their source PNGs.
   // Do not overwrite a car with blank lenses if its inputs were left behind.
-  if (kind === KINDS.cars || kind === KINDS.nextcars) {
+  if ([KINDS.cars, KINDS.nextcars, KINDS.nextbikes].includes(kind)) {
     const materials = doc.getRoot().listMaterials();
     for (const role of ['headlight', 'taillight']) {
       const lens = materials.find(m => m.getName() === role);
@@ -452,8 +476,10 @@ async function optimise(raw, out, id) {
       const raw = kind.outDir ? path.join(tmp, `${id}.glb`) : path.join(tmp, `${name}.raw.glb`);
       // (a nature script renders its sheet from what it has just built: in the same run)
       const sheet = kind.textures && renderDir !== null ? ['--render', path.resolve(renderDir || path.join(os.tmpdir(), `${id}-render`))] : [];
-      const cached = kind.script && process.env.PARTS ? ['--parts', process.env.PARTS] : [];
-      const log = build(script, [...cached, ...(variant ? ['--variant', variant] : []), '--out', kind.outDir ? tmp : raw, ...sheet]).toString();
+      const cached = kind.script && process.env.PARTS ? ['--parts', process.env.PARTS, ...(process.env.ONLY ? ['--only', process.env.ONLY] : [])] : [];
+      // (RAW=<file>: a GLB one's own run of the script has written; only what comes after Blender)
+      if (process.env.RAW) fs.copyFileSync(process.env.RAW, raw);
+      const log = process.env.RAW ? '' : build(script, [...cached, ...(variant ? ['--variant', variant] : []), '--out', kind.outDir ? tmp : raw, ...sheet]).toString();
       for (const line of log.split('\n')) if (/^(TRIS|MATERIALS|PROP|NATURE|SHEET)/.test(line)) console.log(`  ${line}`);
       const out = path.join(kind.out, `${name}${kind.suffix ?? ''}.glb`);
       fs.mkdirSync(kind.out, { recursive: true });

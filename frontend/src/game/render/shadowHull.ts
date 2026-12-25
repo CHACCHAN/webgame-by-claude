@@ -28,8 +28,11 @@ import { CASTER_LAYER } from './viewLayers';
  */
 export { CASTER_LAYER };
 
-/** the materials of a car model's parts that throw shadows (the lamps, the cabin and the brakes sit inside the shell) */
-export const SHADOW_PARTS = /^(paint|accent|trim|glass|tire|rim|airframe|armor|track_l|track_r)$/;
+/**
+ * the materials of a car model's parts that throw shadows (the lamps, the cabin and the brakes sit inside the shell); a
+ * bike's second colour and its rider's leathers and helmet too: without them the shadow is that of a bike in rags
+ */
+export const SHADOW_PARTS = /^(paint|accent|trim|glass|tire|rim|airframe|armor|track_l|track_r|livery_silver|livery_red|rider_suit|rider_helmet)$/;
 
 const named = (m: THREE.Mesh, test: (name: string) => boolean) => ([] as THREE.Material[]).concat(m.material).some((x) => test(x.name));
 

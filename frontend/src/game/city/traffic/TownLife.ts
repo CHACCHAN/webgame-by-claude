@@ -45,7 +45,7 @@ export class TownLife {
   view: TrafficView | null = null;
   trains: Trains | null = null;
   readonly sound: TownSound;
-  /** the vehicles near the eye, for their shade on the ground */
+  /** the vehicles and the trains' cars near the eye, for their shade on the ground */
   readonly near: ShadeBody[] = [];
   /** everybody's vehicles in the picture, and which of them has a body in this physics world (set by `Game`) */
   vehicles: readonly Vehicle[] = [];
@@ -170,6 +170,7 @@ export class TownLife {
     const { traffic, view } = this;
     this.meet(dt);
     this.trains?.update(this.now, dt, eye, this.players, camera);
+    this.near.length = 0;
     if (traffic && view) {
       if (!(Math.hypot(this.eye.x - eye.x, this.eye.z - eye.z) < JUMP)) this.jump(eye.x, eye.z);
       else if (performance.now() - this.asked > ASK) this.ask(eye.x, eye.z);
@@ -179,6 +180,7 @@ export class TownLife {
       view.update(traffic.shown, this.now, dt, camera);
       view.stripe(this.parked!);
     }
+    this.trains?.shade.add(this.near);
     if (camera) this.sound.update(this.audio(), this.now, dt, eye, camera, traffic, this.trains, this.dressed);
   }
 

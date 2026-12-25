@@ -5,9 +5,9 @@ import type { WheelState } from '../vehicle/VehicleSim';
 import type { CarSpec } from '../vehicle/carSpecs';
 import { adoptMaterials, createCarMaterials, modelAnchors, schemePartNames, type CarMaterials, type CarRig } from './CarModel';
 import { damp, clamp, smoothstep, wrapAngle } from '../util/math';
-import { mergeRigidParts } from './mergeParts';
+import { baked, mergeRigidParts } from './mergeParts';
 import { BIKE_MOVED, type HullSource } from './shadowHull';
-import { BIKE_ORDER, BIKE_SPECS } from '../vehicle/bikes';
+import { BIKE_ORDER, BIKE_SPECS, type BikeId } from '../vehicle/bikes';
 import { mergeBikeParts } from './bikeFinishes';
 import { bikeTextures } from './bikeTextures';
 import { asset } from '../../files';
@@ -17,13 +17,39 @@ import { asset } from '../../files';
  * stand-in while one is missing. GLB contract: metres, +Z forward, +X = the bike's left, ground at y = 0, origin on the
  * ground midway between the tyre contact points; node `body` (frame, fairing, engine, swingarm, exhaust; the rider as
  * its child `rider`), `steer` (child of body: forks, yokes, bars; its local +Y is the steering axis), wheel pivots
- * `wheel_f` (child of steer) and `wheel_r` (child of body) with spinning children `spin_f` / `spin_r`.
+ * `wheel_f` (child of steer) and `wheel_r` (child of body) with spinning children `spin_f` / `spin_r`. `head` (child of
+ * rider, the remodelled bikes only): the helmet, not drawn for the rider's own eyes (`BikeRig.bare`).
  *
  * The bike leans by the lateral acceleration of whatever moves it (a live sim, a ghost, an online peer): speed × yaw
  * rate of the visual's root, so all three look the same. A live sim adds the front going light at the wheelie limit
  * and the rear at the stoppie limit.
  */
 const templates = new VehicleTemplates();
+
+/**
+ * Remodelled bikes (tools/blender/bikes/<id>_next.py, docs/CAR_REMODEL.md) that wait for the owner's look: built as
+ * `<id>.next.glb` beside the model the game loads and shown in its place with `?nextcars=1`, like the cars'
+ * (`NEXT_CARS` in carAssets.ts). Once the owner has taken one it becomes `<id>.glb` and leaves this list.
+ */
+export const NEXT_BIKES: ReadonlySet<BikeId> = new Set<BikeId>([
+  'hayabusa',
+  'ninjah2',
+  'nsr250r',
+]);
+const next = typeof location !== 'undefined' && new URLSearchParams(location.search).get('nextcars') === '1';
+const SAME = new THREE.Matrix4();
+
+/** what a loaded bike's scene becomes before the rigs clone it */
+export function prepareBike(id: BikeId, scene: THREE.Object3D, remodelled = false) {
+  // (its measured places are its own: `tailpipes`)
+  scene.userData.remodelled = remodelled;
+  mergeBikeParts(scene, id, schemePartNames(BIKE_SPECS[id]));
+  // the panels' sixteen-bit normals must not meet a pipeline made for eight bits (carAssets.ts `prepareCar`)
+  if (remodelled) scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh && m.geometry.attributes.normal?.array instanceof Int16Array) m.geometry = baked(m.geometry, SAME);
+  });
+}
 
 export async function loadBikeModels(ids: string[]) {
   const todo = ids.filter((id) => !templates.has(id));
@@ -36,9 +62,10 @@ export async function loadBikeModels(ids: string[]) {
   await Promise.all(
     todo.map(async (id) => {
       try {
-        const gltf = await loader.loadAsync(asset(`/models/bikes/${id}.glb`));
         const bike = BIKE_ORDER.find((key) => key === id);
-        if (bike) mergeBikeParts(gltf.scene, bike, schemePartNames(BIKE_SPECS[bike]));
+        const remodelled = next && !!bike && NEXT_BIKES.has(bike);
+        const gltf = await loader.loadAsync(asset(`/models/bikes/${id}${remodelled ? '.next' : ''}.glb`));
+        if (bike) prepareBike(bike, gltf.scene, remodelled);
         else mergeRigidParts(gltf.scene, { seeThrough: false });
         templates.set(id, gltf.scene);
       } catch {
@@ -59,6 +86,8 @@ export interface BikeRig {
   readonly chassis: THREE.Object3D;
   /** lean angle (rad, + = to the left) */
   readonly lean: number;
+  /** the rider's helmet is there for everyone but the eye that looks out of it (his own view stands inside or just behind it) */
+  bare(eye: THREE.Vector3): void;
   /** per frame: lean by the motion of `anchor` since the last call; `live` adds the sim's wheelie / stoppie state */
   update(anchor: THREE.Object3D, dt: number, live?: { wheelie: number; stoppie: number; wheels?: readonly RoadHit[] }): void;
 }
@@ -66,6 +95,8 @@ export interface BikeRig {
 /** front lift at the wheelie limit / rear lift at the stoppie limit (rad) */
 const WHEELIE = 0.07;
 const STOPPIE = 0.035;
+/** an eye nearer than this to the helmet's middle (m) is the rider's own */
+const OWN_EYE = 0.6;
 /** share of the sim's steer angle the bars show (a bike turns its bars far less than a car its wheels) */
 const BAR_SHARE = 0.45;
 
@@ -167,6 +198,7 @@ export function buildBike(spec: CarSpec, opts: { bodyColor?: string; procedural?
   if (tpl) {
     const scene = tpl.clone(true);
     useVehicleTemplate(tpl, root);
+    root.userData.remodelled = tpl.userData.remodelled === true;
     hullSources = [{ template: tpl, clone: scene, moved: BIKE_MOVED }];
     mats = adoptMaterials(scene, spec, opts.bodyColor);
     model.add(scene);
@@ -187,6 +219,9 @@ export function buildBike(spec: CarSpec, opts: { bodyColor?: string; procedural?
     anchors.outlets = [outlet(-0.17, spec.wheelRadius + 0.12 + dy / 4, -half * 0.75 + dz / 4, 0.05, 0, dy, dz)];
   }
   const supportF = wheelF && tyreSupport(wheelF), supportR = wheelR && tyreSupport(wheelR);
+  const head = root.getObjectByName('head');
+  const middle = head && head.worldToLocal(new THREE.Box3().setFromObject(head).getCenter(new THREE.Vector3()));
+  const at = new THREE.Vector3();
   const up = new THREE.Vector3();
 
   // the sim drives four wheels: stand-ins whose state the update copies onto the two real ones (not in the scene)
@@ -209,6 +244,9 @@ export function buildBike(spec: CarSpec, opts: { bodyColor?: string; procedural?
     chassis: model,
     get lean() {
       return leanAngle;
+    },
+    bare(eye) {
+      if (head && middle) head.visible = head.localToWorld(at.copy(middle)).distanceTo(eye) > OWN_EYE;
     },
     update(anchor, dt, live) {
       if (dt > 0) {

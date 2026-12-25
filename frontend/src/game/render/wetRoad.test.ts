@@ -57,6 +57,21 @@ describe('the lamps seen in a wet road', () => {
     },
   });
 
+  it('gives the places of lamps behind houses to those that are seen', () => {
+    // forty lamps ahead, every other one behind a house
+    const lamps = Array.from({ length: 40 }, (_, k) => lamp(k % 2 ? 5 : -5, 20 + 6 * k)), clear = (_: THREE.Vector3, at: THREE.Vector3) => (at.x < 0 ? 0 : 1);
+    const picked = pickLamps(view(), lamps, WET_ROAD.reach, flat, clear);
+    expect(picked.length).toBe(FILM_LAMPS);
+    expect(picked.every((p) => p.lamp.position.x > 0)).toBe(true);
+    expect(picked.map((p) => p.d)).toEqual(picked.map((p) => p.d).sort((a, b) => a - b));
+    // the last one is just before the next one out: it counts for next to nothing
+    expect(picked[0].w).toBe(1);
+    expect(picked[FILM_LAMPS - 1].w).toBeLessThan(0.15);
+    // nothing in the way: the same list as on a course
+    const all = pickLamps(view(), lamps, WET_ROAD.reach, flat, () => 1).map((p) => [p.lamp, p.w]);
+    expect(all).toEqual(pickLamps(view(), lamps, WET_ROAD.reach, flat).map((p) => [p.lamp, p.w]));
+  });
+
   it('uses the exit radius and radiance of a jet in place of tail-lamp photometry', () => {
     const jet: LampCarrier = {
       beamsInto: () => 0,

@@ -1,7 +1,7 @@
 // The ground's, the road's and the roadside's tiling textures (public/textures/terrain/<size>/…): photo sets from
 // ambientCG (CC0, docs/ASSETS.md) repacked for the terrain material, and our own tiles computed here from numbers
 // (the block wall, the sprayed concrete's lumps, the road's cracks, the fence's wire mesh, the macro noise).
-//   node tools/surface-textures.cjs [photo|own|compact|all]
+//   node tools/surface-textures.cjs [photo|own|blocks|roadmarks|compact|all]
 // ACG=<dir> holds the unpacked ambientCG 1K-JPG sets, one folder per asset id (required;
 // download: https://ambientcg.com/get?file=<id>_1K-JPG.zip). Deterministic: the same inputs give the same files.
 // Per layer: <name>_c.webp = colour (sRGB) with the height in alpha (the material blends layers by it),
@@ -183,11 +183,30 @@ const bytes = (f, size) => {
 };
 
 /**
- * 間知ブロックの谷積み: split-faced concrete blocks laid on the diagonal, four diamonds across a 2 m tile, mortar joints
- * set back 25 mm, a drain pipe (水抜き) in the middle of the tile with the streak it leaves.
+ * 間知ブロックの谷積み: concrete blocks with a split face, laid on the diagonal, four diamonds across a 2 m tile (32 blocks).
+ * Each face is broken stone: flats of a hand's width tilted this way and that, ridges between them, a dressed margin
+ * round it, then a chamfer down into an open joint. Nothing that hangs together over more than one block is in here
+ * (no stains, no moss, no drain pipes): the material deals the blocks out anew (`concreteMaterial('block')`) and lays
+ * the weather over the whole wall.
  */
 async function blockWall(size) {
-  const T = 2.0, n = 4;
+  const T = 2.0, n = 4, S = T / (n * Math.SQRT2);
+  // the broken stone: over a grid of 8 cm, flats round scattered points, each with a tilt of its own
+  const CELLS = 24;
+  const flat = (u, v) => {
+    const x = u * CELLS, y = v * CELLS, ix = Math.floor(x), iy = Math.floor(y);
+    let top = -9, next = -9;
+    for (let oy = -2; oy <= 2; oy++)
+      for (let ox = -2; ox <= 2; ox++) {
+        const cx = ix + ox, cy = iy + oy, r = (s) => hash(cx, cy, CELLS, s) - 0.5;
+        const dx = x - cx - 0.5 - 0.8 * r(201), dy = y - cy - 0.5 - 0.8 * r(207);
+        // (a plane through a point of random height that falls away from it a little on all sides: the highest wins,
+        // which leaves flats with sharp ridges and no steps)
+        const h = r(213) * 0.6 + dx * r(219) * 1.3 + dy * r(223) * 1.3 - (dx * dx + dy * dy) * 0.5;
+        if (h > top) { next = top; top = h; } else if (h > next) next = h;
+      }
+    return { h: top, ridge: smooth(0.1, 0, top - next) };
+  };
   const h = new Float32Array(size * size), rgb = Buffer.alloc(size * size * 3);
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
@@ -195,44 +214,29 @@ async function blockWall(size) {
       const a = (u + v) * n, b = (u - v) * n;
       const ca = Math.floor(a), cb = Math.floor(b);
       const fa = a - ca, fb = b - cb;
-      // distance to the block's edge (in block units) with slightly irregular joints
-      const wob = (fbm(u, v, 16, 2, 5) - 0.5) * 0.05;
-      const e = Math.min(fa, 1 - fa, fb, 1 - fb) + wob;
-      const id = hash(ca, cb, n, 3), id2 = hash(ca, cb, n, 9);
-      const face = smooth(0.035, 0.11, e);
-      // the split face: a pillow with coarse breaks, each block its own
-      const rough = fbm(u + id, v + id2, 24, 4, 21) - 0.5;
-      const pillow = Math.pow(Math.max(0, Math.min(1, e / 0.5)), 0.45);
-      let height = -0.025 * (1 - face) + face * (0.012 * pillow + rough * 0.022 + (id - 0.5) * 0.008);
-      // the weep hole at the tile's centre, in a joint crossing
-      const du = (u - 0.5) * T, dv = (v - 0.5) * T;
-      const hole = Math.hypot(du, dv);
-      const pipe = smooth(0.05, 0.04, hole);
-      const lip = smooth(0.062, 0.05, hole) * (1 - pipe);
-      height = height * (1 - Math.max(pipe, lip)) + lip * 0.016 - pipe * 0.06;
-      h[y * size + x] = height;
-      // colour: weathered grey concrete, each block a little different, dark damp joints
-      const grain = fbm(u, v, 96, 3, 40) - 0.5;
-      const blot = fbm(u, v, 6, 3, 60);
-      let c = 132 + (id - 0.5) * 34 + grain * 30 + rough * 36 - (1 - face) * 62;
-      let r = c * 1.0, g = c * 0.985, bl = c * 0.94;
-      // lichen and dirt in blotches
-      const dirt = smooth(0.52, 0.72, blot);
-      r = r * (1 - dirt * 0.28);
-      g = g * (1 - dirt * 0.2);
-      bl = bl * (1 - dirt * 0.34);
-      // the streak under the pipe (image y grows downwards = down the wall)
-      const streak = smooth(0.11, 0.0, Math.abs(du) + fbm(u, v, 32, 2, 77) * 0.05) * smooth(-0.02, 0.05, dv) * smooth(0.95, 0.1, dv);
-      const dark = 1 - 0.5 * streak - 0.8 * pipe;
-      r *= dark * (1 - 0.0 * streak);
-      g *= dark * (1 + 0.04 * streak);
-      bl *= dark * (1 - 0.1 * streak);
+      const id = hash(ca, cb, n * 2, 3), id2 = hash(ca, cb, n * 2, 9);
+      // m from the block's edge; its arris is chipped here and there
+      const chip = Math.max(0, fbm(u, v, 26, 4, 5) - 0.56) * 0.09;
+      const e = Math.min(fa, 1 - fa, fb, 1 - fb) * S - chip;
+      // the joint is open for 5 mm on either side, the chamfer 9 mm wide, the dressed margin another 12
+      const rise = smooth(0.004, 0.014, e), broken = smooth(0.016, 0.04, e);
+      const stone = flat(u, v);
+      const fine = fbm(u, v, 60, 4, 21) - 0.5, pit = smooth(0.7, 0.82, fbm(u, v, 150, 2, 31));
+      const relief = (0.008 + stone.h * 0.05 * (0.7 + id * 0.6) + fine * 0.011) * broken + fine * 0.002 - pit * 0.0018;
+      h[y * size + x] = -0.028 * (1 - rise) + relief * rise;
+      // colour: cement skin on the margin, the aggregate's colours where the face is broken, pale along the ridges,
+      // dark in the hollows and at the bottom of the joint
+      const grit = hash(x, y, size, 41) - 0.5, grain = fbm(u, v, 200, 2, 40) - 0.5, tone = fbm(u, v, 14, 4, 60) - 0.5;
+      let c = 128 + (id - 0.5) * 8 + grain * 46 + grit * 14 + tone * 34;
+      c += broken * ((stone.h - 0.12) * 92 + stone.ridge * 16 + fine * 60) - pit * 26;
+      c *= 0.36 + 0.64 * smooth(0.002, 0.018, e);
+      const warm = (id2 - 0.5) * 4 + tone * 8 + (hash(x >> 2, y >> 2, size >> 2, 43) - 0.5) * 7 * broken;
       const o = (y * size + x) * 3;
-      rgb[o] = Math.max(0, Math.min(255, r));
-      rgb[o + 1] = Math.max(0, Math.min(255, g));
-      rgb[o + 2] = Math.max(0, Math.min(255, bl));
+      rgb[o] = Math.max(0, Math.min(255, c + warm));
+      rgb[o + 1] = Math.max(0, Math.min(255, c + warm * 0.35 - 0.5));
+      rgb[o + 2] = Math.max(0, Math.min(255, c - warm * 0.75 - 4));
     }
-  return [await writeColour('blockwall', size, rgb, bytes(h, size)), await writeNormal('blockwall', size, normalsOf(h, size, T / size, 1.3))];
+  return [await writeColour('blockwall', size, rgb, bytes(h, size)), await writeNormal('blockwall', size, normalsOf(h, size, T / size, 1))];
 }
 
 /** sprayed mortar (モルタル吹付): lumps of several sizes over a 3 m tile; the colour comes from the photo set */
@@ -369,6 +373,7 @@ async function own() {
 (async () => {
   const what = process.argv[2] || 'all';
   if (what === 'compact' || what === 'all') await compact();
+  if (what === 'blocks') for (const size of SIZES) console.log(`${size}: blockwall ${((await blockWall(size)).reduce((a, b) => a + b) / 1024) | 0} KiB`);
   if (what === 'roadmarks') for (const size of SIZES) console.log(`${size}: roadmarks ${((await roadMarks(size)) / 1024) | 0} KiB`);
   if (what === 'photo' || what === 'all') await photo();
   // (after the photos: the sprayed concrete's normal map is ours and replaces the photo set's)

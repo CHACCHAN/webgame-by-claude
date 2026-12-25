@@ -78,6 +78,8 @@ export interface ShadeBody {
   readonly shade: readonly ShadeBox[];
   shadeSlot: number;
   shadeSlots: number;
+  /** how much it counts (0 … 1), where the list it comes from ends near by; 1 when it says nothing */
+  readonly shadeShare?: number;
 }
 
 /**
@@ -140,7 +142,7 @@ export function shadeBodies(eye: THREE.Vector3, bodies: readonly ShadeBody[], dt
   call++;
   for (const { body, d } of _order) {
     if (body.shadeSlot < 0) continue;
-    const target = 1 - THREE.MathUtils.smoothstep(d, edge * 0.8, edge);
+    const target = (1 - THREE.MathUtils.smoothstep(d, edge * 0.8, edge)) * (body.shadeShare ?? 1);
     const was = weights.get(body);
     const weight = Math.min(target, (was && was.call === call - 1 ? was.weight : 0) + dt / SHADE_FADE);
     weights.set(body, { weight, call });

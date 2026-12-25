@@ -316,6 +316,12 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   - What stands beside a mountain road and must stay free of grass gets a footing in `sowVerge`'s `keepOut` (`nearGrass.ts`).
   - What every lit material carries (the shadow filter in `keyShadow.ts`, the mirror's rays in `reflectionProbe.ts`) is a `Loop` of the shader,
     never a `for` of the page: three.js needs its time for every node, and written out they cost a course's load at ultra 7.8 s instead of 5.4 s.
+  - The mountain courses at ultra (12-25). `vegetation.soft`: leaves cut out by chance (`leafSpan` / `leafCut` in `vegetation.ts`); every hole
+    lets one more layer of cards be shaded (0.2–0.4 ms in a wood), so the span is worked out per vertex and one number serves four pixels
+    (`grain(2)`); bushes and undergrowth stay hard-cut. `vegetation.scrub`: sown last in `plantCover` with random numbers of its own, so no other
+    plant moves. `weatheredConcrete.ts` (the walls' weather) needs the `wear` attribute of `roadside.ts`. `passPower.ts`: the power line stands on the
+    hillside, never in an open view, trunks keep out of its `corridor()`; `POWERED` = the courses that have one. `HILLSIDE` (`terrainMaterial.ts`): rills
+    above the tree line only (`look.ridge`), on wooded banks they smear.
 - What draws, whatever goes wrong (reviewed 12-25; each has a test):
   - `RenderHost.targets` (`temporalTargets()`, the scene pass' outputs) is ONE node for the renderer's life: three.js keys every shader by its
     render context and that by this node's id; a new one built all of the scene's shaders again in one frame.
@@ -365,6 +371,10 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   stands or drives asks `CityPhysics.surface(x, z, from)` (the highest surface not over `from`), never the land's height
   alone (`heightAt`: in a cut there is only a floor and no land). A river bed can lie below sea level: 0 is a height, never
   a sign for "nothing here". `PROP.subway` stands at the middle of a stair's mouth, its measures are `STAIRS` in `format.ts`.
+  Whether a lamp can be seen from a place in the town is `CitySight.clear` (`city/sight.ts`: walls and decks) times `trains.shade.clear`: whatever
+  lists lamps by distance alone shows those behind the houses (`filmEmitters`' `clear`, from `scenery.imageClear`).
+  A tile's culling sphere comes from its real corners (`CityStream.geometryOf`), never from the tile's size. A whole number carried in a
+  32-bit float is read as it is, never with + 0.5: from 2^23 on that makes the next number of it.
   What is worked out anew while driving is made beside what is shown, a little a frame, and changed over when it is
   whole (`CityLamps.update`; a frame of the town has 5 ms to spare at most).
   The street trees (`city/planting.ts` in the workers, `city/trees.ts` on the page; sheets in `docs/visuals/city-trees/`)
@@ -571,6 +581,10 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   `$FIT_HOME`, default `~/fit`; `/usr/bin/python3` has numpy / cv2 / PIL). A lamp or band that runs round a corner is laid out by bearing round a vertical axis
   (`su7_details.Wrap`). Check that cabin parts hung from the header are under the glass (the SU7's mirror stalk
   stood 6 cm through the windscreen; only the picture saw it).
+  The remodelled ones (`?nextcars=1`, `cars/<id>_next.py`; how they are made, and how one goes in for good after the owner's yes:
+  `docs/CAR_REMODEL.md`): bare metal on flat panels needs a roughness of 0.45 at least, or the low sun blooms into a ball
+  (`bareMetal.remodelled`). One `tire` mesh per wheel (`joinWheels` expects twelve parts). A shut line on a fold: `FOLD`. A flat panel needs
+  rows of points beside whatever shades it. `car-flicker.cjs`: compare dots between paints of one lightness only.
 - Never empty a texture slot of a material that has been drawn (`map = null` on a shadow caster): three.js 0.186
   builds the caster's shadow shader with a reference to the source material's `map` and never rebuilds it, so the
   next shadow map reads `null.matrix` and every frame from then on throws, on both backends (the cockroach's plain
@@ -712,6 +726,11 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   (`render/BikeModel.ts`: GLB nodes `steer`/`spin_f`/`spin_r` in `public/models/bikes/<id>.glb`, else procedural), the
   rider-view camera rolls with it (`BIKE_CAMERA`). Medals: `BIKE_MEDALS`. Check with `npx tsx tools/handling-feel.ts
   nsr250r,ninjah2,hayabusa` (the vehicle test bounds the bikes' corner slip).
+  The remodelled ones (`?nextcars=1`: `NEXT_BIKES`, `bikes/<id>.next.glb`): `tools/blender/bikes/<id>_next.py` on `bikenext.py`, the rider
+  `rider_next.py`; build `blender-models.cjs nextbikes <id>` (`PARTS=`, `ONLY=` for a trial), outlets in `nextMouths`. What can come before the
+  rider's own eye (helmet, neck, collar) belongs in the node `head`, which that camera does not draw (`CarVisual.bare`). Words on a bike:
+  `cage.letters` / `cage.lay`; `fitkit.letters` draws 0.355 of the height asked for (its `cap` is in real millimetres). `shader-branches.cjs` and
+  `car-flicker.cjs` take the vehicle by id (`CAR=<id>` for the first).
 - The cockroach (joke entry, `vehicle/roach.ts`, id `roach`, last in `VEHICLE_ORDER`): a car-like sim on one fixed
   ratio (`singleRatio` → no AT/MT) with ~2.6× a sports car's grip (half the steering lock, else it turns twice as hard),
   Mach 1 at the top (the chase camera's lag is capped for it); drawn by `render/RoachModel.ts` from a

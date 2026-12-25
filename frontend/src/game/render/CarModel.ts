@@ -204,13 +204,13 @@ function applyRecipe(mat: THREE.MeshPhysicalMaterial, r: Recipe, sheen: THREE.Co
 /**
  * Colour the body and give it its finish (`paintFinishOf`: the swatch's own, else the vehicle kind's), or for a
  * bare-metal body's own swatch (`CarSpec.bareMetal`) the metal itself: fully metallic, without a coat unless the
- * spec gives one.
+ * spec gives one. `remodelled`: the body is the one that waits for the owner (carAssets.ts `NEXT_CARS`).
  */
-export function paintFinish(mat: THREE.MeshPhysicalMaterial, spec: CarSpec, color: string) {
+export function paintFinish(mat: THREE.MeshPhysicalMaterial, spec: CarSpec, color: string, remodelled = false) {
   mat.color.set(color);
   const bare = spec.bareMetal?.colors.includes(color.toLowerCase()) ? spec.bareMetal : null;
   if (bare) {
-    applyRecipe(mat, { metalness: 1, roughness: bare.roughness, clearcoat: bare.clearcoat || NO_COAT, clearcoatRoughness: 0.03, ior: 1.5, specularIntensity: 1 });
+    applyRecipe(mat, { metalness: 1, roughness: (remodelled && bare.remodelled) || bare.roughness, clearcoat: bare.clearcoat || NO_COAT, clearcoatRoughness: 0.03, ior: 1.5, specularIntensity: 1 });
     return;
   }
   const f = paintFinishOf(spec, color);
@@ -286,7 +286,7 @@ export function paintParts(root: THREE.Object3D, spec: CarSpec, color: string) {
   }
 }
 
-export function createCarMaterials(spec: CarSpec, bodyColor = spec.colors.body): CarMaterials {
+export function createCarMaterials(spec: CarSpec, bodyColor = spec.colors.body, remodelled = false): CarMaterials {
   const mats: CarMaterials = {
     // paint, the two-tone's second colour and the glass mirror the car's surroundings (render/carSurface.ts)
     paint: paintMaterial({ color: bodyColor }),
@@ -310,7 +310,7 @@ export function createCarMaterials(spec: CarSpec, bodyColor = spec.colors.body):
     rim: new THREE.MeshStandardMaterial({ color: '#b9bcc2', metalness: 0.95, roughness: 0.22 }),
     brake: new THREE.MeshStandardMaterial({ color: '#c41d14', roughness: 0.4, metalness: 0.3 }),
   };
-  paintFinish(mats.paint, spec, bodyColor);
+  paintFinish(mats.paint, spec, bodyColor, remodelled);
   applyRecipe(mats.accent as THREE.MeshPhysicalMaterial, FINISH.solid);
   // material names are the contract for GLB models (see docs/ASSETS.md)
   for (const [k, m] of Object.entries(mats)) m.name = k;
@@ -389,7 +389,7 @@ export function modelAnchors(root: THREE.Object3D, mats: CarMaterials, spec: Car
  * (and loses any transmission).
  */
 export function adoptMaterials(root: THREE.Object3D, spec: CarSpec, bodyColor?: string): CarMaterials {
-  const fresh = createCarMaterials(spec, bodyColor);
+  const fresh = createCarMaterials(spec, bodyColor, root.userData.remodelled === true);
   const byName = fresh as unknown as Record<string, THREE.Material>;
   const cloned = new Map<THREE.Material, THREE.Material>();
   // our own models (tools/blender/cars) are painted as the real car: only the materials the game changes at run time

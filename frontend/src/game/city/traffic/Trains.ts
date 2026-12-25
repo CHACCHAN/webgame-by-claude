@@ -14,6 +14,7 @@ import { GROUP_CAR, GROUP_PROXY, RAPIER, groups } from '../../vehicle/PhysicsWor
 import type { Track } from '../format';
 import { Batch } from './batch';
 import { BOGIES, CAR, STEP, Steady, heard, leaves, railways, run, spot, trains, type Heard, type Run, type Train, type Way } from './rails';
+import { TrainShade } from './trainShade';
 import { PART, SIDE, readTrains, type CarMesh, type TrainCars } from './trainCars';
 import { asset } from '../../../files';
 
@@ -170,6 +171,8 @@ export class Trains {
   private readonly trash: { dispose(): void }[] = [];
   private readonly pool: Solid[] = [];
   private readonly solid: RAPIER.Collider[] = [];
+  /** the cars near the eye, for their shade on the ground */
+  readonly shade = new TrainShade(new THREE.Vector3(0, HALF.y + 0.25, 0), new THREE.Vector3(HALF.x, HALF.y, HALF.z));
   /** the moment the bodies stand at */
   private readonly steady = new Steady();
 
@@ -220,6 +223,7 @@ export class Trains {
     glare.n = 0;
     for (const s of this.pool) s.d = Infinity;
     count.trains = 0;
+    this.shade.begin();
     for (const t of list) {
       const w = ways[t.way], { cars } = w.line, long = (w.on.length - 1) * STEP;
       spot(w, t.s, ENDS);
@@ -232,6 +236,7 @@ export class Trains {
         const x = (ENDS[0] + ENDS[3]) / 2, z = (ENDS[1] + ENDS[4]) / 2, y = (ENDS[2] + ENDS[5]) / 2, d = Math.hypot(x - eye.x, z - eye.z, y - eye.y);
         if (d > SIGHT) continue;
         for (const p of players) if (p.solid) this.lend(t, i, Math.hypot(x - p.x, z - p.z));
+        this.shade.offer((t.way * 1e9 + t.k) * 100 + i, d, x, y, z, ENDS[0] - ENDS[3], ENDS[2] - ENDS[5], ENDS[1] - ENDS[4]);
         const last = i === cars - 1, head = i === 0 || last, turn = last ? -1 : 1;
         const visible = !camera || _f.intersectsSphere(_s.set(_s.center.set(x, y + 2, z), 10.6)), close = d < NEAR;
         // (a near one out of sight still throws its shadow)

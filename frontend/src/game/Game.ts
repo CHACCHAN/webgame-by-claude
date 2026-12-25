@@ -17,7 +17,10 @@ import { CarVisual, TAIL_LAMP } from './render/CarVisual';
 import { jetLightSources } from './render/jetGround';
 import { REAR_LIGHT, rearLightSources } from './render/rearGround';
 import { clearing } from './render/instancing';
-import { canopyFace, loadVegetation, rockLight, SHADOW_LAYER, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
+import { canopyFace, crownDepth, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
+import { WALLS } from './render/weatheredConcrete';
+import { HILLSIDE } from './render/terrainMaterial';
+import { LITTER } from './render/litter';
 import { BLOOM, LENS } from './render/lens';
 import { occlusionStrength } from './render/ambientOcclusion';
 import { COVER_SETS, loadedSpecies, vegetationFiles } from './render/vegetationPlanting';
@@ -356,6 +359,14 @@ export class Game {
   readonly skyUniforms = SKY;
   /** how far the far trees' light leans towards the side the viewer sees (`render/vegetation.ts` `canopyFace`): live, for a probe */
   readonly canopyFace = canopyFace;
+  /** leaves cut out by chance where frames are gathered over time (`render/vegetation.ts`), and the weather on the walls (`render/weatheredConcrete.ts`): live, for a pair */
+  readonly softLeaves = softLeaves;
+  readonly crownDepth = crownDepth;
+  readonly walls = WALLS;
+  /** the rills and clumps of an open hillside (`render/terrainMaterial.ts`): live, for a pair */
+  readonly hillside = HILLSIDE;
+  /** fallen leaves on the road (`render/litter.ts`): live, for a pair */
+  readonly litter = LITTER;
   /** how light the rocks are against their map, buried foot and free top: live, for a probe */
   readonly rockLight = rockLight;
   /** what the camera leaves on the picture (`render/lens.ts` `LENS`: lateral colour, vignette, grain, dither): live, for a probe */
@@ -683,7 +694,7 @@ export class Game {
     const assets = Promise.all([
       title,
       loadSurfaceTextures(course, surfaceDetail, photoTextures),
-      loadProps(course),
+      loadProps(course, surfaceDetail >= 3),
       course.style === 'touge' && surfaceDetail ? loadRoadsideModels() : null,
       loadVegetation(vegetationFiles(course.style, vegetation.undergrowth > 0), vegetation.tier).then(() => {
         if (course.style === 'touge' && photoTextures && (vegetation.tier === 'legacy' || !loadedSpecies(COVER_SETS.touge).ids.length)) return loadRockPhotos();
@@ -2200,6 +2211,7 @@ export class Game {
     }
     this.env.update(this.time, this.camera.position, this.camera.getWorldDirection(_f));
     lampsAround(this.camera.position);
+    this.player?.visual.bare(this.camera.position);
     this.rain.update(this.time, this.camera.position, _f);
     this.scenery.update(this.time, this.camera.position, this.camera);
     if (this.city || photo) this.renderer.toneMappingExposure = this.env.preset.exposure * (this.city?.adapt(this.camera, frame) ?? 1) * 2 ** (photo?.ev ?? 0);
@@ -2373,7 +2385,7 @@ export class Game {
     const terrain = this.terrain;
     const course = this.phase !== 'garage';
     filmEmitters(view, wetness.value, this.lights.lamps.shown, this.lights.lamps.intensity, (x, z) => terrain.heightAt(x, z), this.drawnVehicles,
-      course ? this.scenery?.movingLamps : undefined, course ? this.exhaust.flames : undefined);
+      course ? this.scenery?.movingLamps : undefined, course ? this.exhaust.flames : undefined, course ? this.scenery?.imageClear : undefined);
   }
 
   /** The other players' vehicles in the picture: an online battle's, the free mode's. */

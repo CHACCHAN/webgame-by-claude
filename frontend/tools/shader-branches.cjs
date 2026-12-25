@@ -2,7 +2,7 @@
 // variable at its first use, and when that first use is inside an `If`, the branch next to it (or what comes after it)
 // reads the variable as 0. No error, no warning: a sign is plain red, a puddle dry. This collects the WGSL of every
 // shader the game builds on the way through the places named and lists such reads.
-//   URL=http://127.0.0.1:4173/ PLACES=garage,oboro-downhill,shinjuku [TOD=night,rain,dawn] node tools/shader-branches.cjs [out dir]
+//   URL=http://127.0.0.1:4173/ PLACES=garage,oboro-downhill,shinjuku [TOD=night,rain,dawn] [CAR=r34] node tools/shader-branches.cjs [out dir]
 // PLACES: `garage`, a course's id (a race's start on it; `shinjuku`: the free mode's town). With an out dir the shaders
 // found faulty are written there. Exit 1 when there is one.
 // The cure in the TSL: `.toVar()` before the `If` for whatever two branches share; what is used only by `.grad(…)` is not
@@ -14,7 +14,7 @@ const fs = require('fs');
 const path = require('path');
 
 const OUT = process.argv[2], URL_ = process.env.URL || 'http://127.0.0.1:4173/';
-const PLACES = (process.env.PLACES || 'garage,oboro-downhill,shinjuku').split(','), TODS = (process.env.TOD || 'night').split(',');
+const PLACES = (process.env.PLACES || 'garage,oboro-downhill,shinjuku').split(','), TODS = (process.env.TOD || 'night').split(','), CAR = process.env.CAR || 'r34';
 
 /** the reads of a shader's variables that no write leads to: [variable, line, text] */
 function strayReads(code) {
@@ -101,15 +101,15 @@ async function main() {
   await page.goto(URL_);
   await page.waitForFunction(() => window.__game && window.__game.phase === 'attract', null, { timeout: 240000 });
   for (const place of PLACES) {
-    await page.evaluate(async ([p, tods]) => {
+    await page.evaluate(async ([p, tods, carId]) => {
       const g = window.__game, wait = (ms) => new Promise((r) => setTimeout(r, ms));
-      if (p === 'garage') return g.showGarage('r34'), wait(3000);
+      if (p === 'garage') return g.showGarage(carId), wait(3000);
       await g.switchCourse(p);
-      if (p === 'shinjuku') g.startRoam({ carId: 'r34' });
-      else g.startRace({ mode: 'free', carId: 'r34', timeOfDay: tods[0] });
+      if (p === 'shinjuku') g.startRoam({ carId });
+      else g.startRace({ mode: 'free', carId, timeOfDay: tods[0] });
       for (let i = 0; i < 600 && !['roam', 'countdown', 'racing'].includes(g.phase); i++) await wait(200);
       for (const t of tods) g.applyTimeOfDay(t), await wait(3500);
-    }, [place, TODS]);
+    }, [place, TODS, CAR]);
     console.log(place, await page.evaluate(() => [window.__game.phase, window.__wgsl.length]));
   }
   const all = await page.evaluate(() => window.__wgsl);
