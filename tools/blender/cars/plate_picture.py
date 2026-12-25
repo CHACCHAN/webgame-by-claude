@@ -1,5 +1,5 @@
 """
-The number plate the remodelled Japanese cars share → ../textures/plate_japan.png (1024 × 512 px for 330 × 165 mm):
+The number plate the Japanese cars share → ../textures/plate_japan.png (1024 × 512 px for 330 × 165 mm):
 
     python3 plate_picture.py
 

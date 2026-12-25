@@ -2,7 +2,7 @@
 
 ブラウザ向け 3D ダウンヒルレースゲーム **TOUGE NOCTURNE（朧峠）** の開発・3D モデル制作・テスト・リリース・k3s 本番運用をまとめた Wiki です。
 
-> **現行バージョン**: `v3.7.0`（正は `frontend/package.json`。コース 5 種・車両 32 種・最大 5 人のオンライン対戦・東京都新宿区のフリーモード）
+> **現行バージョン**: `v3.8.0`（正は `frontend/package.json`。コース 5 種・車両 32 種・最大 5 人のオンライン対戦・東京都新宿区のフリーモード）
 
 ---
 
@@ -14,7 +14,7 @@
 | **設計** | フリーモードの街（測量データ・読み込み・交通・人・出典とライセンス）を知る | [新宿の街](./SHINJUKU.md) |
 | **設計** | 車両ごとのメーターと操作画面を知る | [メーター](./METERS.md) |
 | **設計** | 画の品質の計画と結果を見る | [品質計画](./QUALITY_PLAN.md) |
-| **制作・検証** | 作り直した車・バイクの作り方と、正式に入れる手順 | [車の作り直し](./CAR_REMODEL.md) |
+| **制作・検証** | 車・バイクのモデルの作り方と、直したモデルを入れる手順 | [車の作り直し](./CAR_REMODEL.md) |
 | **開発** | DevContainer で開発を始める・ホスト IP で直接遊ぶ | [開発環境（DevContainer・GPU・ホスト IP プレイ）](./wiki/devcontainer.md) |
 | **制作・検証** | Blender で 3D モデルを作る・実 GPU で描画検証する | [3D モデル制作（Blender）と実 GPU 検証](./wiki/blender-and-gpu.md) |
 | **本番導入** | Helm チャートの設定・Ansible 記述例・values 雛形を見る | [charts/touge-nocturne/README.md](../charts/touge-nocturne/README.md) / [charts/touge-nocturne/values.example.yaml](../charts/touge-nocturne/values.example.yaml) |

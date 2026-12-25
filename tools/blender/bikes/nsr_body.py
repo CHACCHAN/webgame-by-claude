@@ -1,5 +1,5 @@
 """
-The NSR250R's (MC21, 1990) bodywork: the cowl's sections and lines as they were measured on photographs of the present model's fit
+The NSR250R's (MC21, 1990) bodywork: the cowl's sections and lines as they were measured on photographs for the model before this one
 (fitdata/nsr250r: cams.json, annot.json), cut into panels along its shut lines; tank and seat cowl as cages.
 
 `paint` the ground, `livery_red` and `accent2` (blue) the fields a paint scheme may recolour (vehicle/paints.ts).
