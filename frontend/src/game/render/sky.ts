@@ -366,7 +366,9 @@ export function skyRadiance(d: N, view: number | 'mirror' | 'sea'): N {
       // (the towns' light on the clouds: as the air's over them. The closed deck's patch lay under these clouds as a disc)
       const all: N = photo.rgb.add(SKY.glare.mul(near)).add(stars.mul(photo.w.oneMinus())).add(SKY.glow.mul(towns).mul(photo.w));
       col.assign(mix(col, all, smoothstep(0.0, mix(0.2, 0.12, SKY.isSun), h).mul(orb.oneMinus())));
-    }).Else(() => col.assign(clouded(d, col, kd, off, detail)));
+    }).Else(() => {
+      col.assign(clouded(d, col, kd, off, detail));
+    });
   } else col.assign(clouded(d, col, kd, off, detail));
   // ---- the towns' light on the air between the eye and the clouds: brightest towards the horizon over a town, under
   // a deck as under a clear sky (up to 12-16 the deck was laid over it: in rain a dark band stood over the town's
