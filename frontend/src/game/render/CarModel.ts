@@ -195,13 +195,14 @@ function flakeRoughness(base: number, color: THREE.Color) {
 /**
  * A swatch is the colour a panel has in a photograph: by daylight, with the sky's white in its clear coat. What the coat shows is
  * drawn here by itself, so the layer under it is purer than that: its strongest channel stays, the others fall behind it (the
- * ratio to the power of 1.9), and a pure colour gives a third less in all. With the swatch itself as the layer a blue car by night was a
+ * ratio to the power of 1.4), and a pure colour gives a third less in all. With the swatch itself as the layer a blue car by night was a
  * pale one, as if of plastic. A silver, a grey and a black have nothing to purify and stay. For finishes of flakes only: a solid's
  * pigment is what one sees.
  */
+const PURER = 1.4;
 export function deep(color: THREE.Color) {
   const top = Math.max(color.r, color.g, color.b, 1e-4), pure = 1 - Math.min(color.r, color.g, color.b) / top, k = top * (1 - 0.35 * pure);
-  return color.setRGB((color.r / top) ** 1.9 * k, (color.g / top) ** 1.9 * k, (color.b / top) ** 1.9 * k);
+  return color.setRGB((color.r / top) ** PURER * k, (color.g / top) ** PURER * k, (color.b / top) ** PURER * k);
 }
 const LAYERED: ReadonlySet<Finish> = new Set<Finish>(['metallic', 'pearl']);
 
@@ -365,17 +366,13 @@ function withoutTransmission(mat: THREE.Material) {
 }
 
 /**
- * Our models' tyres are painted as new rubber is, 1.4 % of the light, and what shades them (their arch, their own shape) comes on
- * top: by night the four wheels were holes. A tyre that has been driven on is a dusty grey-brown of 3–4 %; the wheels' and calipers'
- * colours come up by what their baked shade and the picture's own occlusion take away twice (silver ones, which have half of the
- * light already, by less: they came out as white plastic).
+ * Our models' tyres are painted as new rubber is, 1.4 % of the light: by night the four wheels were holes. One that has been driven on
+ * is a dusty grey-brown of 3 %.
  */
-const IN_USE: Record<string, readonly [number, number, number]> = { tire: [2.7, 2.55, 2.35], rim: [1.45, 1.45, 1.45], darkRim: [2.2, 2.2, 2.2], bikeTire: [1.6, 1.53, 1.43] };
-const DARK_WHEELS = new Set(['r34', 'su7', 'u9', 'cybertruck']);
+const DRIVEN = { car: [2.3, 2.17, 2], bike: [1.6, 1.53, 1.43] } as const;
 function inUse(mat: THREE.Material, spec: CarSpec) {
-  const name = mat.name === 'rim' && DARK_WHEELS.has(spec.id) ? 'darkRim' : mat.name === 'tire' && spec.bike ? 'bikeTire' : mat.name;
-  const k = IN_USE[name], { color } = mat as THREE.MeshStandardMaterial;
-  if (k && color) color.setRGB(color.r * k[0], color.g * k[1], color.b * k[2]);
+  const { color } = mat as THREE.MeshStandardMaterial, k = spec.bike ? DRIVEN.bike : DRIVEN.car;
+  if (mat.name === 'tire' && color) color.setRGB(color.r * k[0], color.g * k[1], color.b * k[2]);
   return mat;
 }
 

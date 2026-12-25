@@ -302,7 +302,7 @@ class SurroundingsNode extends TempNode {
           // What lights a panel is counted once: the shops' and signs' share that every material gets from the lamps' node
           // (`cityGlow`) is in the cube already. And the plain cube, not the one whose signs are lifted for the mirror images:
           // lit by those a white car stood brighter than the shop windows it was lit by.
-          light.assign(mix(light, diffuse ? max((probeDiffuse(dir) as N).sub(cityGlow().div(Math.PI)), 0) : this.probed(P, dir, level, V, M), share));
+          light.assign(mix(light, diffuse ? max((probeDiffuse(dir) as N).sub(cityGlow().div(Math.PI)), 0) : this.probed(P, dir, level, V, M, builder.material instanceof PaintMaterial), share));
         });
         return light;
       })();
@@ -350,13 +350,17 @@ class SurroundingsNode extends TempNode {
     return probeReach(P, D, select(dip.greaterThan(0.004), min(height.div(max(dip, 0.004)), 400), 400), true);
   }
 
-  /** the probe's surroundings in the layer under the coat, in bare metal, plastic or rubber: the lobe as it is, or, where it is wide, one blurred picture */
-  private probed(P: N, D: N, rough: N, V: N, M: N): N {
+  /**
+   * the probe's surroundings in the layer under the coat, in bare metal, plastic or rubber: the lobe as it is, or, where it is wide, one
+   * blurred picture. `lit`: the pictures whose signs are as bright as signs are, for the flakes of a paint. Bare metal shows the street as one
+   * sees it, and what is rough gathers its light as the diffuse light does: by the brighter pictures rims were white and tyres grey.
+   */
+  private probed(P: N, D: N, rough: N, V: N, M: N, lit: boolean): N {
     const light: N = vec3(0).toVar();
     If(rough.lessThan(0.62), () => {
-      light.assign(probeLobe(P, V, M, rough, this.reach(P, D), 8, float(0), null, float(0), true));
+      light.assign(probeLobe(P, V, M, rough, this.reach(P, D), 8, float(0), null, float(0), lit));
     }).Else(() => {
-      light.assign(probeLight(P, D, float(30), probeLevel(rough, true), true));
+      light.assign(probeLight(P, D, float(30), probeLevel(rough, lit), lit));
     });
     return light;
   }
