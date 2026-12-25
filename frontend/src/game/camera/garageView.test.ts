@@ -110,4 +110,16 @@ describe('automatic garage views', () => {
     }
     world.free();
   });
+
+  it('in the town looks for a side from which no deck lies between its camera and the vehicle', () => {
+    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 }), { game } = garage(), p = new THREE.Vector3();
+    // (an expressway 7 m over the street, 20 to 34 m to the left of it: right where a train's camera would stand)
+    const surface = (x: number, _z: number, from: number) => (x > 20 && x < 34 && from >= 7 ? 7 : 0);
+    Object.assign(game, { physics: { world }, terrain: { heightAt: () => 0 }, city: { physics: { surface } } });
+    expect(game['houseFree'](new THREE.Vector3(38, 7.4, 0), p, 2.7)).toBe(false);
+    expect(game['houseFree'](new THREE.Vector3(27, 7.4, 0), p, 2.7)).toBe(false);
+    expect(game['houseFree'](new THREE.Vector3(-38, 7.4, 0), p, 2.7)).toBe(true);
+    expect(game['houseFree'](new THREE.Vector3(8, 1.8, 0), p, 1)).toBe(true);
+    world.free();
+  });
 });

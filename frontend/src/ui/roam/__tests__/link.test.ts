@@ -97,6 +97,16 @@ describe('what was found in the town', () => {
   });
 });
 
+describe('a new visit to the town', () => {
+  it('begins where the town does, not where the last one ended', async () => {
+    const memory = (at.game as { roamMemory: { at: unknown } }).roamMemory;
+    memory.at = { x: 1828, z: -1155, heading: 0, y: 20 };
+    void link.openTown();
+    await settle();
+    expect(memory.at).toBeNull();
+  });
+});
+
 describe('out onto the street', () => {
   const go = (carId: 'hayate' | 'r34') => (useApp.getState().set({ carId }), void link.driveOff());
 

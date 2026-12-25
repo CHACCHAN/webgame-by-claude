@@ -311,6 +311,8 @@ let onward: () => unknown = entered;
 export async function openTown() {
   const app = useApp.getState();
   onward = entered;
+  // (a new visit begins where the town does, not where the last one ended)
+  if (gameHolder.game) gameHolder.game.roamMemory.at = null;
   useRoamUi.setState({ panel: 'none', feed: [], inside: false, driven: null, failed: null });
   app.set({ loading: { progress: 0, label: '' } });
   app.go('roamLoad');

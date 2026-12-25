@@ -983,7 +983,8 @@ export class Game {
     }, () => this.audio);
     // (their files may come when somebody is driving already: no frame is to build their shaders)
     if (city.people) city.people.compile = (o, stale) => this.compileObject?.(o, stale) ?? null;
-    const p = this.track.pointAt(this.track.startS, 0);
+    // (whoever comes back from a battle on a course goes on where he was, and that can be on a bridge: its deck has to be there)
+    const start = this.track.pointAt(this.track.startS, 0), last = this.roamMemory.at, p = last ? start.set(last.x, start.y, last.z) : start;
     await city.gather(p.x, p.z, near, (share) => this.emit({ type: 'loading', progress: 0.25 + share * 0.5, label: '街を建てています' }), off, PRESETS[this.timeOfDay] ?? PRESETS.night);
     this.wallsRound(p);
   }
@@ -1536,9 +1537,18 @@ export class Game {
     this.physics.step();
   }
 
-  /** whether no house stands between the garage's vehicle and a camera there (a course has its banks and roadside instead) */
+  /**
+   * Whether no house, no deck and no bank stands between the garage's vehicle and a camera there (a course has its banks
+   * and roadside instead). A train's camera stands 7 m up and 40 m off, where an expressway can be.
+   */
   private houseFree(eye: THREE.Vector3, car: THREE.Vector3, k: number) {
-    return !this.city || openWay(this.physics.world, _houseFrom.set(car.x, car.y + 0.9 * k, car.z), eye) >= 1;
+    if (!this.city) return true;
+    if (openWay(this.physics.world, _houseFrom.set(car.x, car.y + 0.9 * k, car.z), eye) < 1) return false;
+    for (let i = 0; i < 7; i++) {
+      const f = i * 0.15, y = this.city.physics.surface(eye.x + (car.x - eye.x) * f, eye.z + (car.z - eye.z) * f, eye.y + 1.5);
+      if (y !== null && y > eye.y + (car.y + 0.6 * k - eye.y) * f - (i ? 0 : 1)) return false;
+    }
+    return true;
   }
 
   private placeGarage(visual: CarVisual, color: string | undefined, s: number, p: THREE.Vector3, heading: number) {
