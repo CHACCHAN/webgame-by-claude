@@ -13,6 +13,7 @@ import {
   positionView, positionWorld, renderGroup, screenCoordinate, sin, smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { gathering, grain } from './grain';
+import { vnoise } from './tslNoise';
 import { clearing } from './instancing';
 import { SHADOW_LAYER } from './viewLayers';
 import { dice, layerOf, naturePhotos, photoOnLand, type NatureLayer } from './naturePhotos';
@@ -1033,6 +1034,9 @@ function rockMaterial(normals: boolean, span: Span) {
   return mat;
 }
 
+/** the gaps between the leaves in a tree's shade (quality ultra; live for a pair: 0 = only the gaps between its boughs) */
+export const sunflecks = uniform(1).setGroup(renderGroup);
+
 /**
  * The material of the shadow meshes: only where the vertex goes and the cutout. `hull`: a tree's closed shape
  * (`hullOf`), one side of it, opened out along the outline by the nearest light-facing view of its crown.
@@ -1065,7 +1069,10 @@ function shadowMaterial(reach: Reach, hull: boolean) {
     const crown: N = varying(veg.a);
     const facing: N = (varying(I.turn(normalLocal)) as N).normalize().dot(keyDir as N).abs();
     const limit: N = mix(0.36, 0.08, smoothstep(0.1, 0.58, facing));
-    mat.maskShadowNode = coverage.greaterThan(mix(-0.15, limit, crown));
+    // (the picture of the crown holds its boughs; between them a crown is leaves, and the sun comes through by the gaps of a hand's width:
+    // at ultra the shade of a tree is dappled, its light blurred by how far it fell, and no longer a few smooth shapes)
+    const at: N = vec2(x, (positionGeometry as N).y).toVar(), leaves: N = vnoise(at.mul(5)).mul(0.6).add(vnoise(at.mul(11.7).add(7.3)).mul(0.4));
+    mat.maskShadowNode = coverage.greaterThan(mix(-0.15, limit, crown)).and(leaves.greaterThan(sunflecks.mul(gathering).mul(crown).mul(0.4)));
   } else mat.maskShadowNode = (texture(kin.leaf, uv()) as N).a.greaterThan(0.4);
   return mat;
 }

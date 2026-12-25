@@ -34,6 +34,8 @@ export const NEAR = {
   /** how much of the light that comes back is added; the most a thing may give (linear light: a lamp's own face counts as this) */
   bounce: uniform(1),
   most: uniform(1.5),
+  /** … and how much of a signal colour's light (a lit tail lens): all by night; by day the lens is drawn as bright as it looks, but the road beside it sees none of it */
+  lamps: uniform(1),
   /** how far things take part (m), and how much farther per metre of distance */
   reach: uniform(2.5),
   wider: uniform(0.02),
@@ -140,7 +142,8 @@ export function nearLight(colour: TextureNode, depth: TextureNode, motion: Textu
                 taken.assign(taken.bitOr(bits));
                 If(more.notEqual(uint(0)), () => {
                   const c2: N = scene.load(ivec2(q.mul(size))).rgb.max(0).toVar(), top: N = max(c2.x, max(c2.y, c2.z)).max(1e-4);
-                  light.addAssign(c2.mul(min(1, NEAR.most.div(top))).mul(float(countOneBits(more) as N)).mul(weight));
+                  const lens: N = smoothstep(0.8, 0.95, float(1).sub(min(c2.x, min(c2.y, c2.z)).div(top))).mul(smoothstep(0.5, 1, top));
+                  light.addAssign(c2.mul(min(1, NEAR.most.div(top))).mul(mix(1, NEAR.lamps, lens)).mul(float(countOneBits(more) as N)).mul(weight));
                 });
               });
             });

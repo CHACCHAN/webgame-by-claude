@@ -16,6 +16,20 @@ describe('the one buffer of the small tables', () => {
     expect(whole[first + 7].x).toBe(7);
   });
 
+  it('gives a table that is made anew with a world its old place, under its name', () => {
+    const first = rows(4, 5), one: N = renderTable(first, 'floors').element(0), whole = one.node.array as Vector4[];
+    const at = whole.indexOf(first[0]), after = rows(1, 6);
+    renderTable(after);
+    const again = rows(3, 7);
+    renderTable(again, 'floors');
+    expect(whole.slice(at, at + 3)).toEqual(again);
+    expect(whole.indexOf(after[0])).toBe(at + 4);
+    // (a larger one than there is room for gets a new place)
+    const larger = rows(6, 8);
+    renderTable(larger, 'floors');
+    expect(whole.indexOf(larger[0])).toBe(at + 5);
+  });
+
   it('never runs over: a table without room has a buffer of its own', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const big: N = renderTable(rows(ROWS, 3)).element(0), small: N = renderTable(rows(1, 4)).element(0);
