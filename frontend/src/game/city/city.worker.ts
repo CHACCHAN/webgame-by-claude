@@ -58,7 +58,7 @@ self.onmessage = async (e: MessageEvent<Hello | Ask>) => {
       if (answer.shade) move = [answer.shade.buffer];
     } else if (m.job === 'far') {
       const f = (answer.far = buildFar(s, life, hello.planted));
-      move = [...buffersOf(f.ground), ...buffersOf(f.walls), ...buffersOf(f.solids), f.things.buffer];
+      move = [...buffersOf(f.ground), ...buffersOf(f.walls), ...buffersOf(f.solids), f.things.buffer, f.reds.buffer];
     } else answer.land = { y: s.y.slice() }, (move = [answer.land.y.buffer]);
     answer.ms = performance.now() - t0;
   } catch (err) {

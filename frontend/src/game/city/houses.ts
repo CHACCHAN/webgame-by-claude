@@ -3,11 +3,12 @@
 // by the facade's shader (`facade.ts`). What stands out from a wall or on a roof (balconies, parapets, plant, roofs of
 // houses) is built here, near the player only. DOM-free, runs in the city's workers.
 import { USE, type Building, type Wall } from './format';
-import { cladOf, coverOf, plainClad, sideOf, type Clad } from './cladding';
+import { CLAD, TOWER, TOWERS, cladOf, coverOf, plainClad, sideOf, towerKey, type Clad } from './cladding';
 import { FRONT, HAS, SHEETING, SKIN } from './fronts';
 import type { Heights } from './ground';
 import { Dice, Floats, Fours, Ints, STUFF, Solids, area2, ears, hash, linear, paint, small, type Buffers, type Paint, type V3 } from './mesh';
 import { buried, dress, homely, machineAt, planHome, vending, type Land, type Side } from './homes';
+import { addMasts } from './redlamps';
 import { Plane, frontSigns, hasFront, streetFront } from './shops';
 import type { Spots } from './things/spots';
 
@@ -50,6 +51,15 @@ export class Walls {
       this.wall.push4(wall[i][0], wall[i][1], wall[i][2], wall[i][3]), this.face.push4(face[0], face[1], face[2], face[3]), this.grid.push4(grid[0], grid[1], grid[2], grid[3]);
     }
     this.index.push3(o, o + 1, o + 2), this.index.push3(o, o + 2, o + 3);
+  }
+  /** a wall that leans back: any flat outline (x, z in `Q`, heights in `y`) in triangles `t`, looking along (nx, ny, nz); bays and storeys run over it as over the others */
+  lean(Q: readonly number[], y: readonly number[], t: readonly number[], [nx, ny, nz]: V3, zero: number, bay: number, f: Face) {
+    const l = Math.hypot(nx, nz), n = Q.length / 2, o = this.count, along = Array.from({ length: n }, (_, i) => (Q[2 * i] * nz - Q[2 * i + 1] * nx) / l), from = Math.min(...along), L = Math.max(...along) - from, H = Math.max(...y) - zero, [bays, storeys] = packed({ ...f, bays: Math.max(1, Math.round(L / bay)), corners: 0 });
+    for (let i = 0; i < n; i++) {
+      this.pos.push3(Q[2 * i], y[i], Q[2 * i + 1]), this.nor.push(Math.round(127 * nx), Math.round(127 * ny), Math.round(127 * nz), 0);
+      this.wall.push4(along[i] - from, y[i] - zero, L, H), this.face.push4(f.front, f.seed, bays, storeys), this.grid.push4(f.ground, f.storey, f.has, f.colour);
+    }
+    for (let q = 0; q < t.length; q += 3) this.index.push3(o + t[q], o + t[q + 2], o + t[q + 1]);
   }
   /** a cell (u0, v0, u1, v1) of the signs' picture, lit from within by `lit` */
   board(a: V3, b: V3, c: V3, d: V3, [u0, v0, u1, v1]: readonly [number, number, number, number], lit: number) {
@@ -125,6 +135,8 @@ export interface Look {
   /** what its walls are clad with (`colour` is this one's), how old it looks (0 … 7) */
   clad: Clad;
   age: number;
+  /** over `TOWER` m */
+  high: boolean;
 }
 
 /** What a building looks like: from its use, height, storeys, size and quarter. */
@@ -168,11 +180,16 @@ export function lookOf(b: Building, seed: number, life: number, A: number): Look
     default:
       front = tall ? FRONT.curtain : n <= 2 ? FRONT.siding : FRONT.mixed;
   }
+  const own = Math.floor(hash(seed, 77) * 4096), high = H > TOWER, known = high ? TOWERS[towerKey(H, A)] : undefined;
+  // (at that height nothing has the front of a school, a car park or a small house)
+  if (known) (front = known.front), (bay = known.bay);
+  else if (high && front !== FRONT.curtain && front !== FRONT.hotel) b.use === USE.flats || b.use === USE.house ? ((front = FRONT.flats), (bay = Math.max(2.8, Math.min(3.6, bay)))) : ((front = d.pick([FRONT.office, FRONT.ribbon, FRONT.curtain])), (bay = front === FRONT.office ? d.pick([1.6, 2.2, 2.9]) : 1.6));
+  if (high) (extra = Math.max(extra, 1.5)), (balcony = front === FRONT.flats);
   const storey = Math.max(2.5, (H - extra) / n), ground = Math.min(H, storey + extra);
-  const own = Math.floor(hash(seed, 77) * 4096), clad = cladOf(front, b.use, n, own), r = hash(own, 208);
+  const clad: Clad = known ? { clad: known.clad, colour: known.colour, under: CLAD.granite, tone: 9 + (own & 3) } : cladOf(front, b.use, n, own, high), r = hash(own, 208);
   // (towers are washed and new; a house of mortar has stood there since the sixties)
   const age = Math.min(7, Math.floor(8 * (tall ? 0.35 * r : front === FRONT.mortar ? 0.45 + 0.55 * r : front === FRONT.siding ? 0.05 + 0.7 * r : 0.12 + 0.85 * r)));
-  return { front, storeys: n, storey: n > 1 ? (H - ground) / (n - 1) : storey, ground, colour: clad.colour, life, bay, seed: own, balcony, clad, age };
+  return { front, storeys: n, storey: n > 1 ? (H - ground) / (n - 1) : storey, ground, colour: clad.colour, life, bay, seed: own, balcony, clad, age, high };
 }
 
 /** what one wall of it shows */
@@ -265,6 +282,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     else flatRoof(out.solids, P, top, parapet, l, near !== null, A, d);
   }
   if (over) underside(out.solids, P, foot);
+  if (!over && l.high) addMasts(out.solids, b);
   if (!near) return;
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, ax = P[2 * i], az = P[2 * i + 1], bx = P[2 * j], bz = P[2 * j + 1];
@@ -368,6 +386,12 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
         if (len2 > size) (size = len2), (nx = x / len2), (ny = w / len2), (nz = z / len2);
       }
       if (ny < 0) (nx = -nx), (ny = -ny), (nz = -nz);
+    }
+    // (what stands steeper than 60° on a big building is no roof, but a wall that leans: a tower that spreads at its foot)
+    if (!level && ny < 0.5 && wide / Math.max(ny, 0.05) > 60 && l.storeys >= 8 && t.length) {
+      const face: Face = { ...faces[0], has: faces[0].has & ~(HAS.shop | HAS.lobby | HAS.shutter) };
+      asFront(face, l), out.walls.lean(Q, y, t, [nx, ny, nz], zero, l.bay, face);
+      continue;
     }
     for (let i = 0; i < m; i++) out.solids.vertex(Q[2 * i], y[i], Q[2 * i + 1], nx, ny, nz, c);
     for (let q = 0; q < t.length; q += 3) out.solids.index.push3(o + t[q], o + t[q + 2], o + t[q + 1]);

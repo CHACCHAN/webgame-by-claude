@@ -231,11 +231,11 @@ function skylineMaterial() {
     const win: N = train(u, wide, fu).mul(train(v, high, fv)).mul(wall).toVar();
     const id: N = seed.mul(4096).add(side.mul(131));
     const lamp: N = rnd(cell.x, cell.y, id).toVar();
-    // offices are lit by the floor, flats by the room
-    const storey: N = rnd(cell.y, id, float(7));
-    const lit: N = mix(step(0.62, lamp), mix(step(0.5, storey), step(0.4, lamp), 0.5), office);
-    const many: N = smoothstep(0.7, 1.6, max(fu, fv));
-    const share: N = mix(lit, mix(float(0.36), float(0.5), office), many);
+    // offices are lit by the floor, from end to end or a few rooms of it, flats by the room, most of them dimly (as `tenant` in `wallFace.ts`)
+    const storey: N = rnd(cell.y, id, float(7)).toVar(), room: N = rnd(floor(cell.x.add(storey.mul(4)).div(4)), cell.y, id.add(17)).toVar();
+    const works: N = step(room, mix(float(0.05), fract(storey.mul(613.1)).mul(1.1).add(0.25), step(storey, 0.45))), home: N = step(0.62, lamp).mul(fract(lamp.mul(61.7)).mul(1.1).add(0.35));
+    const many: N = smoothstep(0.7, 1.6, max(fu.mul(mix(float(1), float(0.25), office)), fv));
+    const share: N = mix(mix(home, works, office), mix(float(0.32), float(0.4), office), many);
     // white and pale tiles for the most part, then beige, grey, a brown one here and there (`COLOURS` in `cladding.ts`, as they average out)
     const pale: N = mix(vec3(0.56, 0.55, 0.52), vec3(0.42, 0.4, 0.365), fract(r2.mul(7.7))), warm: N = mix(vec3(0.4, 0.34, 0.27), vec3(0.3, 0.29, 0.28), fract(r2.mul(5.3))), dark: N = mix(vec3(0.17, 0.115, 0.085), vec3(0.13, 0.13, 0.135), step(0.5, fract(r2.mul(9.1))));
     const tone: N = mix(mix(pale, warm, step(0.52, r4)), dark, step(0.86, r4)).mul(r1.mul(0.25).add(0.8)).toVar();
@@ -249,7 +249,7 @@ function skylineMaterial() {
   });
   const S: N = (surface() as N).toVar('skylineSurface');
   mat.colorNode = vec4(S.element(0).mul(float(1).sub((wetness as N).mul(0.2))), 1);
-  const lampTone: N = mix(vec3(1, 0.76, 0.5), vec3(0.88, 0.95, 1), step(0.45, fract(seed.mul(31.7))));
+  const lampTone: N = mix(vec3(1, 0.76, 0.5), vec3(0.88, 0.95, 1), step(mix(float(0.7), float(0.2), step(use, 2.5)), fract(seed.mul(31.7))));
   mat.emissiveNode = lampTone.mul(S.element(1).x).mul(FACADE.room as N).mul(FACADE.lit as N);
   mat.roughnessNode = mix(float(0.86), float(0.16), S.element(1).y);
   return mat;
