@@ -7,7 +7,7 @@ import { hash } from './mesh';
 import { STREET_TREES, THING } from './planting';
 
 /**
- * The town's trees and the azaleas along its kerbs (`planting.ts`: where each stands and how it is pruned), drawn as
+ * The town's trees and the azaleas along its kerbs and on its banks (`planting.ts`, `bankGreen.ts`: where each stands and how it is pruned), drawn as
  * the mountains' forests are (`render/vegetation.ts`: the levels, the wind, the night), in the light between houses.
  *
  * What stands near comes with its tile and is drawn as meshes; what is seen from afar comes with its sheet and is
@@ -35,8 +35,8 @@ const LATE = 30;
 export const FAR_POOL = 2048;
 /** most trees of a species and shape in lod0, of a species in lod1, lod2 and in the shadow map */
 export const NEAR_POOL: [number, number, number, number] = [48, 192, 320, 192];
-/** the same for the azaleas */
-export const LOW_POOL: [number, number, number, number] = [256, 640, 1280, 1];
+/** the same for the azaleas, those that hold a bank among them (`bankGreen.ts`) */
+export const LOW_POOL: [number, number, number, number] = [448, 960, 2048, 1];
 
 /** the models of the street trees, for this quality */
 export const loadStreetTrees = (q: VegetationQuality) => loadVegetation(STREET_TREES.map((t) => t.id), q.tier);
