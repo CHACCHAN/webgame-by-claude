@@ -935,8 +935,8 @@ def ear(sex, old):
     """
     j, k = B.JOINTS[sex]['head'], (1.0 if sex == 'm' else .915) * (1.04 if old else 1)
     S = np.array([1, 1, 1]) if sex == 'm' else np.array([.945, .930, .942])
-    mid = j + S * (.0800, .0400, -.0125)
-    t = K.rot('y', .46) @ K.rot('x', -.17)
+    mid = j + S * (.0788, .0405, -.0125)
+    t = K.rot('y', -.38) @ K.rot('x', -.17)
     # (its plane's axes: out of the head, up, back; turned with its hind edge outwards)
     out, up, back = (t @ np.array(e, float) for e in ((1, 0, 0), (0, 1, 0), (0, 0, -1)))
 
@@ -971,7 +971,7 @@ def ear(sex, old):
     ink.ao *= 1 - .55 * np.clip(1 - q / .50, 0, 1) ** .7
     ink.ao *= 1 - .45 * step(.16, .02, v)
     # (thin and full of blood: redder than the face)
-    ink.c = .34 * np.exp(-((q - .92) / .12) ** 2) + .16
+    ink.c = .22 * np.exp(-((q - .92) / .12) ** 2) + .09
     return Skin(c, ink.marks(), closed=(False, True), tight=.16, weigh=head_weights(sex), hollow=.6)
 
 
