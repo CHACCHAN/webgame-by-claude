@@ -265,13 +265,13 @@ def lock_picture():
             over = there * rng.uniform(.6, 1) > best
             best = np.maximum(best, there)
             s = np.where(over, np.clip(d, -1, 1), s)
-            b = np.where(over, rng.uniform(.72, 1.30) * (1 - .25 * np.abs(d).clip(0, 1)), b)
+            b = np.where(over, rng.uniform(.86, 1.14) * (1 - .12 * np.abs(d).clip(0, 1)), b)
         c = slice(k * one, (k + 1) * one)
         slope[:, c], hole[:, c], bright[:, c] = s, 1 - best, b
     # (its corners are nothing, whatever is drawn beside it)
     edge = np.abs((np.arange(w) + .5) % one / one * 2 - 1)
     hole = np.maximum(hole, step(.90, .97, edge)[None])
-    _lock.update(normal=np.stack([slope * .34, 0 * slope], -1), ao=np.ones((h, w)), b=hole, c=np.zeros((h, w)), bright=bright)
+    _lock.update(normal=np.stack([slope * .16, 0 * slope], -1), ao=np.ones((h, w)), b=hole, c=np.zeros((h, w)), bright=bright)
     return _lock
 
 
@@ -369,7 +369,7 @@ class Locks:
                 big = 1.25 if l == 1 else 1
                 for e, sgn in ((0, -1), (1, 1)):
                     A[:, 2 * i + e] = ps[at] + S[at] * sgn * big
-                    Nn[:, 2 * i + e] = unit(nn[at] + unit(S[at] + 1e-9) * sgn * .55)
+                    Nn[:, 2 * i + e] = unit(nn[at] + unit(S[at] + 1e-9) * sgn * .14)
                     u[2 * i + e] = (i % KINDS + (.04 if e == 0 else .96)) / KINDS
             v = (INSIDE + np.linspace(0, 1, points) * (LOCK_SQUARE[1] - 2 * INSIDE)) / LOCK_SQUARE[1]
             uv = np.stack([np.broadcast_to(u[None], A.shape[:2]), np.broadcast_to(v[:, None], A.shape[:2])], -1)

@@ -5,7 +5,7 @@
 // Env: TOD (dawn,night), QUALITY (ultra), QUERY ('?webgl=1'), W / H (1600 × 900), ONLY (names in `SHEETS`, or with a time of day: night-street),
 // AT ('x,z': where they stand; the nearest open pavement; SUN=1: one the sun or the moon reaches), YAW (which way the camera looks there), FROM (first id),
 // HERE ('x,z,yaw;x,z,yaw…': on these very places instead, one after the other, the street cleared of its traffic),
-// FOV (degrees), SERIES (so many pictures of each, the camera going aside at the pace of a slow car), TUNE ('{"soft":0}': live numbers of the view),
+// FOV (degrees), SERIES (so many pictures of each, the camera going aside at the pace of a slow car; '8:street,lens' = of these sheets only), TUNE ('{"soft":0}': live numbers of the view),
 // LIVE ('[["noao","g.occlusion.value=0","g.occlusion.value=1"],…]': the same picture again with this done, then undone; g = the game, t = the view's numbers; a fourth entry: only for these sheets).
 const { chromium, executablePath } = require('./browser.cjs');
 const fs = require('fs');
@@ -138,7 +138,7 @@ const SHEETS = {
       await page.evaluate((v) => ((window.__fov = v), window.__game.camera.updateProjectionMatrix()), fov || +(process.env.FOV || 0));
       await page.evaluate(pose, [rows, place, YAW, up]);
       await page.waitForTimeout(1500);
-      const many = +(process.env.SERIES || 0);
+      const [times, moved] = (process.env.SERIES || '0').split(':'), many = !moved || moved.split(',').includes(name) ? +times : 0;
       if (many) await page.evaluate(([c, s]) => {
         const g = window.__game, spy = g.spy, go = () => g.spy === spy && ((spy.from.x += c / 40), (spy.from.z -= s / 40), (spy.at.x += c / 40), (spy.at.z -= s / 40), requestAnimationFrame(go));
         go();

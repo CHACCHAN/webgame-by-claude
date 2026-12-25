@@ -67,7 +67,7 @@ const BLOOD = '#a4564c', RED = 0.32;
 const FACES: Record<Sex, Record<'young' | 'grown' | 'old', readonly string[]>> = { m: { young: ['a', 'b', 'c'], grown: ['d', 'e'], old: ['old'] }, w: { young: ['a', 'b', 'c'], grown: ['d'], old: ['old'] } };
 /** haircuts that lie over the ears: a head without them goes under these */
 const UNDER = ['messy', 'bob', 'medium', 'long', 'perm', 'beanie'];
-const HAIR: Bag<string> = [['#1d1917', 7], ['#231d1a', 5], ['#2b221d', 4], ['#372820', 3], ['#46332a', 1.6], ['#5a4334', 0.7], ['#6b5a4c', 0.25]];
+const HAIR: Bag<string> = [['#1a1716', 9], ['#201b19', 6], ['#28201c', 4], ['#32271f', 2.6], ['#3f3127', 1.3], ['#54422f', 0.4], ['#6b5a4c', 0.2]];
 const GREY: Bag<string> = [['#4a4643', 2], ['#6d6965', 2.5], ['#8d8984', 2.5], ['#aaa69f', 1.5], ['#2e2926', 1.5]];
 /** by night in Kabukichō a few have it bleached or tinted */
 const DYED: Bag<string> = [['#8a7354', 3], ['#a08c70', 2], ['#7d6a63', 2], ['#6b4a50', 1]];
@@ -258,7 +258,7 @@ export const LAYER = { low: 0.34, step: 0.035, narrow: 0.04, out: 0.006, lean: 0
 const LEANS: Record<string, number> = { 'w:tight': 3, 'w:flare': 5, 'w:pleats': 5, 'w:long': 5, 'w:flow': 2, 'm:wide': 1, 'w:coat': 5, 'm:coat': 4 };
 const four = (v: number) => Math.max(0, Math.min(15, Math.round(v)));
 /** what the blackest cloth and leather still send back, and the blackest hair */
-const BLACK = 0.013, BLACK_HAIR = 0.005;
+const BLACK = 0.016, BLACK_HAIR = 0.005;
 
 /**
  * All looks as the shader reads them: a row a look, three RGBA bytes a slot: colour A and the shape's number, colour B
