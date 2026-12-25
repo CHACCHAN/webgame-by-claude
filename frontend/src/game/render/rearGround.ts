@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Fn, If, Loop, dot, int, normalWorldGeometry, positionWorld, renderGroup, smoothstep, uniform, uniformArray, vec3 } from 'three/tsl';
+import { Fn, If, Loop, dot, int, normalWorldGeometry, positionWorld, renderGroup, smoothstep, uniform, vec3 } from 'three/tsl';
+import { renderTable } from './renderTable';
 import type { Vec4 } from './tslNoise';
 
 // Irradiance at one metre, in the street lamps' units. The lenses are
@@ -19,7 +20,7 @@ export interface Flashes {
 
 const limit = 8;
 const entries = Array.from({ length: 3 * limit }, () => new THREE.Vector4());
-const rows = uniformArray(entries).setGroup(renderGroup);
+const rows = renderTable(entries);
 const count = uniform(0, 'int').setGroup(renderGroup);
 const red = new THREE.Color(1, 0.011, 0.005), white = new THREE.Color(1, 0.94, 0.79);
 

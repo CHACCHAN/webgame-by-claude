@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Material } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { output, Fn, If, Loop, abs, float, int, max, min, mix, positionWorld, renderGroup, smoothstep, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { output, Fn, If, Loop, abs, float, int, max, min, mix, positionWorld, renderGroup, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { renderTable } from './renderTable';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -93,8 +94,8 @@ const TYRE_BASE = SHADE_BODIES * 4;
 const rows = Array.from({ length: TYRE_BASE * 2 }, () => new THREE.Vector4(0, 0, 0, 0));
 const colours = Array.from({ length: SHADE_BODIES }, () => new THREE.Vector4());
 const bulbs = Array.from({ length: 4 * SHADE_BODIES }, () => new THREE.Vector4(0, 0, 0, 0));
-const paints = uniformArray(colours).setGroup(renderGroup);
-const lights = uniformArray(bulbs).setGroup(renderGroup);
+const paints = renderTable(colours);
+const lights = renderTable(bulbs);
 let used = 0;
 
 const _m = new THREE.Matrix4(), _c = new THREE.Vector3(), _a = new THREE.Vector3();
@@ -304,7 +305,7 @@ function u(): Shared {
   if (!shared) {
     const value = (read: () => number): N => (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(read);
     shared = {
-      rows: (uniformArray(rows) as N).setGroup(renderGroup),
+      rows: renderTable(rows),
       count: value(() => used),
       lamp: value(() => VEHICLE_SHADE.lamp),
       beam: value(() => VEHICLE_SHADE.beam),

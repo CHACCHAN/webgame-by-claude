@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { cloudLayer } from './clouds';
 import { photoLight, photographed } from './skyPhoto';
 import { throughAir } from './atmosphere';
-import { If, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, length, luminance, max, mix, normalize, pow, renderGroup, sin, smoothstep, step, uniform, uniformArray, vec2, vec3 } from 'three/tsl';
+import { If, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, length, luminance, max, mix, normalize, pow, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
+import { renderTable } from './renderTable';
 import { fbm, hash3 } from './tslNoise';
 import type { CityDef } from '../track/landforms';
 
@@ -91,9 +92,9 @@ export const SKY = {
    * base's light over a town against the air's at that town's horizon (live for a probe: `game.skyUniforms.deck`).
    */
   glow: uniform(new THREE.Color(0, 0, 0)),
-  towns: uniformArray(towns).setGroup(renderGroup),
-  townsUp: uniformArray(townsUp).setGroup(renderGroup),
-  townsDeck: uniformArray(townsDeck).setGroup(renderGroup),
+  towns: renderTable(towns),
+  townsUp: renderTable(townsUp),
+  townsDeck: renderTable(townsDeck),
   reach: uniform(20000),
   deck: uniform(0.5),
   /** the clouds: how much of the sky (0 … 1), how closed (0 wisps … 1 a closed deck), their own colour, the key's light on them */

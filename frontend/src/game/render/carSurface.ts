@@ -1,7 +1,8 @@
 import { reflectBarriers, showBarriers, type BarrierSurvey } from './barrierReflection';
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, TempNode, type NodeBuilder } from 'three/webgpu';
-import { Fn, If, cameraViewMatrix, clearcoat, context, clearcoatNormalView, clearcoatRoughness, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, select, smoothstep, specularF90, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
+import { Fn, If, cameraViewMatrix, clearcoat, context, clearcoatNormalView, clearcoatRoughness, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, select, smoothstep, specularF90, uniform, vec3, vec4 } from 'three/tsl';
+import { renderTable } from './renderTable';
 import { LAND, groundLight, type Preset } from './Environment';
 import { cityFronts, cityOpen } from './cityLight';
 import { LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, type FieldLamp, type LampField } from './lampField';
@@ -198,8 +199,8 @@ class Shared {
   /** a lamp's light to all sides (colour × candela) and the strength of the pool under it, as the lamp field has them now */
   readonly lampLight: N;
   readonly beam: N;
-  readonly at: N = uniformArray(nearAt).setGroup(renderGroup);
-  readonly tint: N = uniformArray(nearTint).setGroup(renderGroup);
+  readonly at: N = renderTable(nearAt);
+  readonly tint: N = renderTable(nearTint);
   readonly pmrem = new WeakMap<THREE.Texture, N>();
   /** how much of the probe's cube the vehicle mirrors (0 … 1, per object); null: the game has none (below quality ultra) */
   readonly share: N = probing() ? probeShare((o) => roots.get(o)) : null;

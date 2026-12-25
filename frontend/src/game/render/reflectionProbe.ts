@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CubeRenderTarget, NodeMaterial, QuadMesh } from 'three/webgpu';
-import { Break, Fn, If, Loop, cameraWorldMatrix, cos, cubeTexture, dot, float, floor, fract, int, log2, max, min, renderGroup, select, sin, texture, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { Break, Fn, If, Loop, cameraWorldMatrix, cos, cubeTexture, dot, float, floor, fract, int, log2, max, min, renderGroup, select, sin, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { renderTable } from './renderTable';
 import type { GameRenderer } from './RenderHost';
 import { REFLECTION_LAYER } from './viewLayers';
 import { perObject } from './ownRefresh';
@@ -110,7 +111,7 @@ const LAYERS: readonly [THREE.Vector3, THREE.Vector3, THREE.Vector3][] = [
 
 /** where each picture was taken from (world), by the world axis of `FACES`; w: 1 once it holds something */
 const taken = FACES.map(() => new THREE.Vector4(0, 0, 0, 0));
-const centres: N = uniformArray(taken).setGroup(renderGroup);
+const centres: N = renderTable(taken);
 
 let cube: CubeRenderTarget | null = null;
 /**

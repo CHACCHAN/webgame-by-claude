@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { MeshPhysicalNodeMaterial } from 'three/webgpu';
-import { BRDF_GGX, F_Schlick, If, Loop, cameraViewMatrix, clearcoat, clearcoatNormalView, clearcoatRoughness, cross, float, int, max, mix, positionViewDirection, positionWorld, renderGroup, smoothstep, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
+import { BRDF_GGX, F_Schlick, If, Loop, cameraViewMatrix, clearcoat, clearcoatNormalView, clearcoatRoughness, cross, float, int, max, mix, positionViewDirection, positionWorld, renderGroup, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
+import { renderTable } from './renderTable';
 import { BEAM, dipKinkNode, mainBeamNode, packDip } from './beamPattern';
 import { LAMP_CANDELA, LAMP_CUT, type FieldLamp } from './lampField';
 import { filmOutput } from './roadReflection';
@@ -135,7 +136,7 @@ function u(): Shared {
   if (!shared) {
     const value = (read: () => number): N => (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(read);
     shared = {
-      rows: (uniformArray(rows) as N).setGroup(renderGroup),
+      rows: renderTable(rows),
       lamps: value(() => ends.lamps),
       tails: value(() => ends.tails),
       heads: value(() => ends.heads),

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { abs, clamp, ceil, exp2, float, floor, fract, max, min, renderGroup, select, smoothstep, step, uint, uniform, uniformArray, vec2, vec3 } from 'three/tsl';
+import { abs, clamp, ceil, exp2, float, floor, fract, max, min, select, smoothstep, step, uint, uniform, vec2, vec3 } from 'three/tsl';
+import { renderTable } from '../render/renderTable';
 import { FRONTS } from './fronts';
 import ROOMS from './rooms.json';
 
@@ -29,7 +30,7 @@ export const FACADE = {
 };
 
 /** a table all tiles read: one for the picture (`renderGroup`), where three.js would give every tile a copy and send each of them every frame */
-export const table = (rows: THREE.Vector4[]): N => (uniformArray(rows, 'vec4') as N).setGroup(renderGroup);
+export const table = renderTable;
 export const TABLE = table(Array.from({ length: 14 }, (_, k) => FRONTS[k]).flat().map((v) => new THREE.Vector4(...(v as [number, number, number, number]))));
 
 /**
