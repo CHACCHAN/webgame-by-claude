@@ -7,7 +7,6 @@ import {
 import { markChanged } from '../../fx/SpritePool';
 import { lightTransmission } from '../../render/atmosphere';
 import { citySky } from '../../render/cityLight';
-import { DRAW_ORDER } from '../../render/drawOrder';
 import { grain } from '../../render/grain';
 import { LAMP_GLINT } from '../../render/lampFieldNode';
 import { probing } from '../../render/reflectionProbe';
@@ -35,6 +34,8 @@ const uintBitsToFloat = floatOf as unknown as (v: N) => N, atomicAdd = atomicAdd
 
 /** parts there can be at once; pieces in the picture, among what throws shadows; stains in the picture */
 export const MOST_PARTS = 524288, MOST_SEEN = 65536, MOST_CAST = 49152, MOST_STAINS = 16384;
+/** drawn after the houses' walls and what else stands: thousands of parts lie behind the next row of houses, and none of them is worked out then */
+const AFTER_WALLS = -9.05;
 /** m from a tile to where all its parts are in the list; further off only those that are seen from there */
 const FULL = 200;
 const LISTS = [MOST_SEEN, MOST_CAST, MOST_STAINS] as const, FIRST = [0, MOST_SEEN, MOST_SEEN + MOST_CAST] as const;
@@ -43,6 +44,8 @@ const FACTS = 4;
 
 /** live numbers for a probe: how far parts are seen against their own measure, how far off they throw shadows (m); how strong stains are; the wind in the washing (m) */
 export const RELIEF = { reach: 1, cast: 55, stains: 1, wind: 0.035, show: 1 };
+
+const WASHING = PARTS.indexOf('wash1'), BEDDING = PARTS.indexOf('futon');
 
 const eyeAt = new THREE.Vector3(), eye: N = (uniform(eyeAt) as N).setGroup(renderGroup);
 const clock: N = (uniform(0) as N).setGroup(renderGroup), clockWas: N = (uniform(0) as N).setGroup(renderGroup);
@@ -73,6 +76,8 @@ export class ReliefView {
   private readonly from: N = uniform(new THREE.Vector3());
   private readonly reach: N = uniform(1);
   private readonly cast: N = uniform(0);
+  /** the last part of what hangs on the balconies that hangs there now (`WASHING` … `BEDDING`; less: nothing) */
+  private readonly out: N = uniform(BEDDING);
   private readonly trash: { dispose(): void }[] = [];
   /** by tile: what its worker wrote and where it is (m); its first record, how many (none of them, those seen from far off, all) */
   private readonly tiles = new Map<string, { data: Uint32Array; afar: number; x: number; z: number }>();
@@ -112,7 +117,7 @@ export class ReliefView {
       return m;
     };
     const seen = solid(place(read, 0), pictures), cast = solid(place(read, 1), pictures), stains = this.stains(read, picture(files.stains, THREE.NoColorSpace));
-    put('relief', 0, seen, DRAW_ORDER.vehicle + 0.08).receiveShadow = shadows;
+    put('relief', 0, seen, AFTER_WALLS).receiveShadow = shadows;
     put('relief-stains', 2, stains, 1.3);
     if (shadows || probing()) {
       const m = put('relief-shadow', 1, cast, 0);
@@ -127,7 +132,7 @@ export class ReliefView {
 
   /** the pass that goes through all records: `picks` and how many of them, per list */
   private cull({ records, table, picks, args }: Record<string, N>): ComputeNode[] {
-    const planes: N = uniformArray(this.planes, 'vec4'), from = this.from, reach = this.reach, cast = this.cast;
+    const planes: N = uniformArray(this.planes, 'vec4'), from = this.from, reach = this.reach, cast = this.cast, out = this.out;
     const clear = (Fn(() => {
       for (const list of [0, 1, 2]) atomicStore(args.element(uint(list * 4 + 1)), uint(0));
     })() as N).compute(1, [1]);
@@ -161,6 +166,8 @@ export class ReliefView {
       // (sizes: a part drawn twice as big is seen twice as far)
       const far: N = more.z.mul(reach).toVar();
       If(d.greaterThan(far), () => void Return());
+      // (in the rain nobody has washing out, by night no bedding)
+      If(part.greaterThanEqual(uint(WASHING)).and(part.lessThan(uint(BEDDING + 1))).and(float(part).greaterThan(out)), () => void Return());
       const run: N = vec2(runs.zw).toVar();
       If(d.lessThan(more.w), () => void run.assign(runs.xy)).ElseIf(d.greaterThan(ends.x), () => void run.assign(more.xy));
       If(seen.greaterThan(0.5).and(run.y.greaterThan(0.5)), () => write(0, uint(run.x), uint(run.y)));
@@ -261,6 +268,7 @@ export class ReliefView {
       this.planes[k++].set(n.x, n.y, n.z, constant + 0.3);
     }
     this.reach.value = RELIEF.show ? RELIEF.reach : 0;
+    this.out.value = (wetness as N).value > 0.25 ? WASHING - 0.5 : (FACADE.lit as N).value > 0.5 ? BEDDING - 0.5 : BEDDING;
     this.cast.value = !RELIEF.show ? 0 : sun ? RELIEF.cast : probing() ? 35 : 0;
     // (at least a handful, so that its shader is built behind the loading screen)
     (this.passes[1] as N).count = Math.max(64, this.end);
@@ -339,8 +347,9 @@ function solid(at: N, [colour, surface]: THREE.Texture[]) {
     return g.add(t.mul(k.mul(n.x))).sub(w.mul(k.mul(n.y))).normalize();
   })() as never;
   mat.maskNode = Fn(() => {
+    // (what covers a tenth of a pixel and less is let go of: bars that thin were a few dark dots on a light wall wherever too few frames had been gathered)
     const g: N = grain().toVar();
-    return mix(float(1), step(g, c.a), cut).mul(step(g, kindV.w)).greaterThan(0.5);
+    return mix(float(1), step(g, c.a.sub(0.1).mul(1.22)), cut).mul(step(g, kindV.w)).greaterThan(0.5);
   })() as never;
   mat.maskShadowNode = mix(float(1), step(0.35, c.a), cut).greaterThan(0.5) as never;
   return mat;

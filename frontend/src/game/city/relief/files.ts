@@ -5,7 +5,7 @@ import { asset } from '../../../files';
 import { PARTS } from './parts';
 
 /** triangles in a piece; whole numbers of 32 bits a corner; levels of detail */
-export const PIECE = 16, CORNER = 4, LEVELS = 3;
+export const PIECE = 6, CORNER = 4, LEVELS = 3;
 /** flags of a corner (`relief_kit.py`) */
 export const FLAG = { cut: 0, tint: 1, lit: 2, both: 3, sway: 4, glass: 5 } as const;
 /** steps a metre of a corner's place */

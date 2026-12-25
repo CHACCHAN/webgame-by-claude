@@ -550,7 +550,8 @@ function flank(out: ReliefOut, b: Building, l: Look, f: Plane, w: Wall, face: Fa
     if (clear(u - 0.55, u + 0.65, 0, 1.5) && Math.abs(floor(u, 0.3)) < 0.8) {
       const y = floor(u, 0.3);
       f.box(solids, u - 0.55, u + 0.55, y - 0.1, y + 0.1, 0.12, 0.6, CONCRETE), r.on(f, 'ac2', u, y + 0.1, 0.2, { tint: e.pick(CASES), dirt }), taken.push([u - 0.55, u + 0.65, -9, l.ground + 0.5]);
-      rise(r, f, 'lagged', u + 0.55, y + 0.3, l.ground + e.range(-0.5, 0.4), 0, { dirt });
+      const up = l.ground + e.range(-0.5, 0.4);
+      rise(r, f, 'lagged', u + 0.55, y + 0.3, up, 0, { dirt }), r.on(f, 'ductend', u + 0.55, up + 0.02, 0, { tint: '#e9e4d6', dirt });
     }
   }
   // ---- the mouths of kitchens and bathrooms, a pull box with its conduits, the bundle of cables down to it
