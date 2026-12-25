@@ -66,7 +66,7 @@ server {
 
     # Static 3D models (GLB)
     location /models/ {
-        types { model/gltf-binary glb; }
+        types { model/gltf-binary glb; image/webp webp; }
         default_type application/octet-stream;
         expires 7d;
         add_header Cache-Control "public, max-age=604800, stale-while-revalidate=86400";

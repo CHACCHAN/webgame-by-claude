@@ -4643,3 +4643,14 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
   ページの側は 1 フレーム +1.0〜2.6 ms で、**目標の 0.6 ms を超えている**。
 - 取り込んだあとの確認: 型検査、全テスト（スイッチなし 1,825 件、街のテストは 5 つ全部入りでも）。
 - **未確認**: 実機のスマホ、RX 9070 XT、2 人で並んで見た時。0.7 m まで寄ると、耳の角ばりと、フードの上の肩ひもの折れが見える。
+
+
+## 2026-12-25　v3.7.0 にまとめた
+
+- 版を 3.7.0 に上げた（`package.json`・`package-lock.json`・`config/game.php`・`Chart.yaml`）。
+- **コース選択の映像 5 本**を今の見た目で撮り直した（朧峠・天狼は夜、霧降・エドワーズ・アウトバーンは夜明け。画質「最高」、合計 60 MB、前より 3 MB 増）。
+  どれも録画中のエラー 0。1 本につき 3 か所の静止画を目で見た。
+- nginx: `/models/` の下に増えた `.webp`（街の車・人・小物の絵）を `image/webp` で返すようにした（前は種類なしの `octet-stream`）。
+  **本物の nginx では試していない**（この環境に nginx はない）。
+- 本番イメージの前半（`.dockerignore` を通したファイルだけでの型検査とビルド）を手元で再現して、通ることを見た。`frontend/public` は 269 → 326 MB。
+- 画面の点検（スイッチなしと、5 つ全部入りの両方のビルド）: `gpu-errors.cjs` 0 件、`refresh-check.cjs` 見逃し 0、`shader-branches.cjs` 0（246 本と 291 本）。

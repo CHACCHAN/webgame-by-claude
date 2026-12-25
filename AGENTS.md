@@ -1078,7 +1078,7 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   `zoneRoll.lakebed 2`, `gridWidth 80` (the apron's start grid). Lights: the apron's and the finish's masts are lamps
   of the lamp field; the airfield's own lights (edge, threshold, approach, taxiway, lanterns) are sprites that light
   nothing; roofs and the tower's mast carry `render/beacons.ts` lights. Films: the course select's film is the
-  hayate at dawn (296 s, 7.2 MB).
+  hayate at dawn (296 s, 15 MB).
   The parked aircraft are the fighters' own models, baked into `public/models/jets/parked.glb` by
   `npx tsx tools/parked-jets.ts` (per type in `PARKED_TYPES` a simplified airframe + glass, one shared atlas pair;
   only `f15c` since 12-03: the 412th Test Wing's type, no JASDF F-15J or the one Su-47 there; rerun after any
