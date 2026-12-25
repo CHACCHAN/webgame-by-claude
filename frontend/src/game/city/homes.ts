@@ -264,7 +264,8 @@ export function dress(out: HomeOut, b: Building, l: Look, sides: Side[], plan: P
         condenser(low, f, u, y, 0.08), f.box(low, u - 0.4, u + 0.4, y - 0.03, y, 0, 0.36, GREY, 63), f.box(low, u + 0.41, u + 0.47, y + 0.2, q.y0 + 0.35, 0, 0.06, IVORY);
         continue;
       }
-      const u = q.u1 + 0.17, y = floor(u, 0.3);
+      // (the duct beside the window, past none of those under it)
+      const u = [q.u1 + 0.17, q.u0 - 0.17].find((o) => !list.some((p) => p.row <= q.row && p.u0 < o + 0.1 && p.u1 > o - 0.1)) ?? -1, y = floor(u, 0.3);
       if (!free(u - 0.75, u + 0.1) || q.y1 - y < 2) continue;
       busy.push([u - 0.85, u + 0.12]);
       f.box(low, u - 0.036, u + 0.036, y + 0.35, q.y1 - 0.12, 0, 0.065, IVORY), f.box(low, u - 0.06, u + 0.06, q.y1 - 0.14, q.y1 - 0.02, 0, 0.09, IVORY);

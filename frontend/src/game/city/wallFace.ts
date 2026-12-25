@@ -143,12 +143,13 @@ export interface WallLook {
  *  - **Offices** go dark floor by floor: where one still works, a part of the floor is lit, end to end or a few rooms of it;
  *    on the others hardly a window. One bay of a tower is its stairs or its lift hall, lit on every floor. The tubes are the
  *    same white all over the house, but for the tenant who has changed his (in a tower the rooms' own colours are held back).
+ *    (`lively`: where people go out in the evening more floors are open.)
  *  - **Homes** are lit one by one, most of them dimly; some have a white ceiling lamp instead of the picture's warm ones.
  * (Throws are dear, 10 whole-number products each: they are cut up here.)
  */
-const tenant = (seed: N, col: N, bays: N, storeys: N, row: N, row2: N, office: N) => {
+const tenant = (seed: N, col: N, bays: N, storeys: N, row: N, row2: N, office: N, lively: N) => {
   // (by day an office has its tubes on; at home hardly a lamp burns)
-  const litShare: N = row2.x.mul(FACADE.lit).mul(mix(FACADE.lit, float(1), office)).toVar(), house: N = rnd(seed, 59).toVar(), floor1: N = rnd(seed, row, 22).toVar();
+  const litShare: N = row2.x.add(lively.mul(office).mul(0.13)).mul(FACADE.lit).mul(mix(FACADE.lit, float(1), office)).toVar(), house: N = rnd(seed, 59).toVar(), floor1: N = rnd(seed, row, 22).toVar();
   const along: N = col.add(floor(fract(floor1.mul(97.3)).mul(row2.w)).mul(office)).toVar(), room: N = floor(along.div(row2.w)).toVar(), who: N = seed.mul(97).add(room).toVar();
   const a: N = rnd(who, row, 21).toVar(), b: N = rnd(who, row, 31).toVar(), strength: N = fract(a.mul(61.7)).toVar();
   const core: N = office.mul(step(12, storeys)).mul(step(abs(col.sub(floor(house.mul(bays)))), 0.5)).mul(step(0.2, litShare)).toVar();
@@ -325,7 +326,7 @@ export function nearWall(look: WallLook) {
     const mark: N = float(0).toVar(), shown: N = vec3(0, 0, 0).toVar();
 
     If(share.greaterThan(0.004), () => {
-      const { litShare, lamp, which, known, tint, level, inRoom } = tenant(seed, col, bays, storeys, row, row2, office);
+      const { litShare, lamp, which, known, tint, level, inRoom } = tenant(seed, col, bays, storeys, row, row2, office, has(HAS.lively));
       const average: N = mix(ROOM.home, ROOM.office, office).mul(together(litShare, lamp, level, pu, pv, bw.mul(row2.w), h)).mul(FACADE.room).mul(0.53).add(FACADE.sky.mul(0.05));
       // where the ray meets the pane, set back in the wall; what of the opening is its side
       const deep: N = row1.x.toVar(), back: N = deep.div(d.z).toVar();
@@ -384,7 +385,7 @@ export function nearWall(look: WallLook) {
       const lampLight: N = level.mul(max(lamp.mul(float(1).sub(blocks)), blocks.mul(FACADE.lit))).mul(FACADE.room).toVar();
       const seen: N = picture.mul(tint).mul(lampLight.mul(1.7).add(FACADE.sky.mul(0.12))).toVar();
       // the sky's light on what stands just behind the pane, and the lamps' from behind it
-      const day: N = FACADE.sky.mul(0.3).add(FACADE.sun.mul(max(key.z, 0)).mul(0.1).mul(sunny)).toVar(), aside: N = abs(gx.sub(m0.add(m1).mul(0.5))).div(m1.sub(m0).mul(0.5)).toVar();
+      const day: N = FACADE.sky.mul(0.2).add(FACADE.sun.mul(max(key.z, 0)).mul(0.1).mul(sunny)).toVar(), aside: N = abs(gx.sub(m0.add(m1).mul(0.5))).div(m1.sub(m0).mul(0.5)).toVar();
       const from: N = mix(vec3(1, 1, 1), ROOM.mean.element(known).xyz, 0.6).mul(tint).mul(lampLight).mul(gy.div(h).mul(0.35).add(0.24)).mul(float(1).sub(aside.mul(aside).mul(0.35))).toVar();
       const throw1: N = rnd(cell, row, 41).toVar(), drawn: N = step(throw1, row2.z).toVar(), part: N = rnd(cell, row, 42).toVar(), third: N = fract(part.mul(37.7)).toVar();
       if (full) {
@@ -500,10 +501,10 @@ export function farWall(set: WallSet) {
     const m0: N = hole.x, m1: N = hole.y, sill: N = hole.z, head: N = hole.w;
     const has0: N = high.mul(roomy).toVar(), throw0: N = rnd(cell, row, 11).toVar(), there: N = step(throw0, row3.w).mul(has0).toVar(), blur: N = smoothstep(0.35, 0.9, max(pu.div(bw), pv.div(h))).toVar();
     const share: N = mix(within(fx, pu, m0, m1).mul(within(fy, pv, sill, max(head, sill))).mul(there), m1.sub(m0).mul(head.sub(sill)).div(bw.mul(h)).mul(row3.w).mul(has0), blur).toVar();
-    const office: N = step(2.5, row2.w).toVar(), { litShare, lamp, known, tint, level } = tenant(seed, col, bays, storeys, row, row2, office);
+    const office: N = step(2.5, row2.w).toVar(), { litShare, lamp, known, tint, level } = tenant(seed, col, bays, storeys, row, row2, office, has(HAS.lively));
     const light: N = (ROOM.mean.element(known).xyz as N).mul(tint).toVar();
     // (a drawn curtain is paler by day than an empty room; the frames take a tenth of the opening)
-    const drawn: N = mix(step(rnd(cell, row, 41), row2.z), row2.z, blur).mul(0.5).toVar(), day: N = FACADE.sky.mul(mix(float(0.05), float(0.22), drawn));
+    const drawn: N = mix(step(rnd(cell, row, 41), row2.z), row2.z, blur).mul(0.5).toVar(), day: N = FACADE.sky.mul(mix(float(0.05), float(0.15), drawn));
     const average: N = mix(ROOM.home, ROOM.office, office).mul(together(litShare, lamp, level, pu, pv, bw.mul(row2.w), h)).mul(FACADE.room).mul(0.53).add(day), shown: N = mix(light.mul(level).mul(lamp).mul(FACADE.room).mul(0.55).mul(float(1).sub(drawn.mul(0.7))).add(day), average, blur);
     const coat: N = row1.w.toVar(), pure: N = share.mul(0.88).toVar();
     albedo.assign(mix(albedo, mix(vec3(0.012, 0.014, 0.015), vec3(0.32, 0.38, 0.42), coat), pure));
