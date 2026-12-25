@@ -6,7 +6,8 @@ import type { CarRig } from './CarModel';
 // Usable travel (m) from the loaded hubs. Fitted to the swept tyre against
 // the exposed upper arch of each packed car, excluding the inner returns.
 // Recheck these when changing a shell, tyre or wheel pivot.
-const ARCH: Partial<Record<CarId, readonly [front: number, rear: number]>> = {
+// (tools/blender/cars/wheelhouse.py reads them from here)
+export const ARCH: Partial<Record<CarId, readonly [front: number, rear: number]>> = {
   shiden: [0.045, 0.056], hayate: [0.034, 0.068], s15: [0.048, 0.036],
   supra: [0.042, 0.028], raijin: [0.042, 0.031], r34: [0.024, 0.018],
   u9: [0.034, 0.060], su7: [0.034, 0.035],
