@@ -9,7 +9,7 @@ import {
 } from 'three/tsl';
 import type { GameRenderer } from './RenderHost';
 import { cloudLayer, cloudMap } from './clouds';
-import { showSkyPhoto, type SkyPhoto } from './skyPhoto';
+import { showSkyPhoto, type SkyPhotos } from './skyPhoto';
 import type { Float, Vec3 } from './tslNoise';
 import { SKY, aimSky, setSky, skyRadiance, type SkyPreset } from './sky';
 import type { TerrainData } from '../track/terrain';
@@ -302,7 +302,7 @@ export interface EnvironmentRig {
   holdParts(on: boolean): void;
 }
 
-export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail: number, shading: ShadeScene | null, lakefront: FieldLamp[] = [], photo: SkyPhoto | null = null): EnvironmentRig {
+export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail: number, shading: ShadeScene | null, lakefront: FieldLamp[] = [], photos: SkyPhotos = { dawn: null, night: null }): EnvironmentRig {
   const group = new THREE.Group();
   group.name = 'environment';
 
@@ -393,7 +393,7 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail:
       rig.preset = p;
       SKY.cloudOrigin.value.set(...lf.cloudOrigin);
       setSky(p, tod === 'dawn', lf.cities, lf.cityGlow ?? 1, (x, z) => terrain.heightAt(x, z));
-      showSkyPhoto(tod === 'dawn' ? photo : null, p.keyDir);
+      showSkyPhoto(tod === 'rain' ? null : photos[tod], p.keyDir, tod === 'dawn');
       // (the reflection environment is drawn from the dome as it stands from the camera now)
       aimSky(sky.position);
       key.color.set(p.keyColor);

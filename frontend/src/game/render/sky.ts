@@ -289,6 +289,7 @@ export function skyRadiance(d: N, view: number | 'mirror' | 'sea'): N {
   if (view === 'sea') return mix(SKY.ground, mix(col, SKY.ground, SKY.overcast).add(SKY.glow.mul(towns)), horizonAir);
   const above: N = step(0, h);
   let orb: N = float(0);
+  const stars: N = vec3(0).toVar();
   if (detail >= 0) {
     // ---- the disc: its size from `discR`, its edge one pixel wide
     const edge: N = max(fwidth(off), 1e-5);
@@ -312,7 +313,8 @@ export function skyRadiance(d: N, view: number | 'mirror' | 'sea'): N {
     const dotR: N = max(px.mul(0.7), 0.16);
     const star: N = smoothstep(dotR, dotR.mul(0.25), length(fract(sp).sub(0.5)));
     const tw: N = sin(SKY.time.mul(r.mul(5).add(2)).add(r.mul(90))).mul(float(0.12).mul(float(1).sub(smoothstep(0.05, 0.4, h)))).add(1);
-    col.addAssign(vec3(r.mul(60).fract().mul(0.25).add(0.75), 0.88, 1).mul(seen).mul(star).mul(tw).mul(2.2).mul(SKY.stars).mul(above));
+    stars.assign(vec3(r.mul(60).fract().mul(0.25).add(0.75), 0.88, 1).mul(seen).mul(star).mul(tw).mul(2.2).mul(SKY.stars).mul(above));
+    col.addAssign(stars);
   }
   // ---- clouds: their own colour, the key's light on them (bright near it), and the towns' from below
   const lit: N = SKY.cloudLit.mul(pow(kd, 4).mul(1.5).add(0.5));
@@ -345,12 +347,13 @@ export function skyRadiance(d: N, view: number | 'mirror' | 'sea'): N {
     const behind = mix(1, smoothstep(0.018, 0.17, off).mul(0.59).add(0.41), SKY.isSun);
     const thin = smoothstep(0.475, 0.7, cirrus).mul(0.34);
     if (detail >= 2) {
-      // A photograph of a dawn where there is one (`skyPhoto.ts`). The haze at the horizon stays the drawn sky's, which the far
-      // land fades into; the glare close to the sun and its disc lie over the picture's own.
+      // A photograph of a dawn or a night where there is one (`skyPhoto.ts`). The haze at the horizon stays the drawn sky's, which
+      // the far land fades into; the glare close to the sun or the moon and the disc lie over the picture's own.
       If(photographed.greaterThan(0), () => {
         const near: N = core.mul(core).div(off.mul(off).add(core.mul(core))).mul(0.9).add(pow(kd, 48).mul(0.15));
-        const photo: N = photoLight(d, key).add(SKY.glare.mul(near));
-        col.assign(mix(col, photo, smoothstep(0.0, 0.12, h).mul(orb.oneMinus())));
+        const photo: N = photoLight(d, key).toVar();
+        const all: N = photo.rgb.add(SKY.glare.mul(near)).add(stars.mul(photo.w.oneMinus())).add(fromBelow.mul(photo.w));
+        col.assign(mix(col, all, smoothstep(0.0, 0.12, h).mul(orb.oneMinus())));
       }).Else(() => {
         const high = mix(col, SKY.cloudColor.add(lit), thin.mul(SKY.isSun).mul(low));
         col.assign(mix(high, mix(SKY.ground, deck, through), alpha.mul(low).mul(behind)));

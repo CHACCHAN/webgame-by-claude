@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { NodeMaterial, NodeUpdateType, QuadMesh, RendererUtils, TempNode, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu';
-import { Fn, Loop, context, exp, exp2, float, int, ivec2, log2, luminance, mix, select, texture, uniform, uv, vec2, vec4 } from 'three/tsl';
+import { Fn, Loop, context, cos, exp, exp2, float, int, ivec2, log2, luminance, mix, screenUV, select, sin, texture, toneMappingExposure, uniform, uv, vec2, vec4 } from 'three/tsl';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -25,8 +25,17 @@ export function setMetering(m: Metering) {
   METER.bounds.value.set(Math.log2(m.least), Math.log2(m.most));
 }
 
+/**
+ * How what is bright is held back where it stands (`ExposureMeter.held`; `game.held`, live for a probe): of every stop its surroundings
+ * lie over `from` (log2 of the light under the exposure; white paper in the light the picture is exposed for is about 0), `share` is
+ * taken away. `like`: how near in light (stops) a surrounding must be to count as the same thing.
+ */
+export const HELD = { share: uniform(0.35), from: uniform(-0.6), like: uniform(1.3) };
+
 /** the tiles the picture is cut into; each reads `TAPS` × `TAPS` places */
-const TILES = [32, 18] as const, TAPS = 4;
+const TILES = [160, 90] as const, TAPS = 4;
+/** how far round a pixel its surroundings reach (tiles), and at how many places they are read */
+const ROUND = 4.2, PLACES = 14;
 
 /**
  * The camera's light meter (12-25): the mean of the picture's light in stops, weighed towards the road before the car, measured
@@ -43,7 +52,7 @@ export class ExposureMeter extends TempNode<'float'> {
     return 'ExposureMeter';
   }
   // (`_` names: three.js walks a node's other properties as parts of the graph)
-  private readonly _tiles = target('meter.tiles', ...TILES);
+  private readonly _tiles = target('meter.tiles', ...TILES, THREE.LinearFilter);
   private readonly _now = target('meter', 1, 1);
   private readonly _then = target('meter.before', 1, 1);
   private readonly _measure = new NodeMaterial();
@@ -91,17 +100,17 @@ export class ExposureMeter extends TempNode<'float'> {
     return (texture(this._now.texture) as N).load(ivec2(0)).r;
   }
 
-  /** a tile's mean light in stops */
+  /** a tile's mean light in stops (and, `y`, with its brightest as they are) */
   private _mean(): N {
     const colour = this._colour as N;
     return Fn(() => {
-      const sum: N = float(0).toVar(), step: N = vec2(1 / (TILES[0] * TAPS), 1 / (TILES[1] * TAPS)), corner: N = uv().sub(step.mul(TAPS / 2 - 0.5)).toVar();
+      const sum: N = vec2(0).toVar(), step: N = vec2(1 / (TILES[0] * TAPS), 1 / (TILES[1] * TAPS)), corner: N = uv().sub(step.mul(TAPS / 2 - 0.5)).toVar();
       Loop(TAPS * TAPS, ({ i }: N) => {
         const at: N = corner.add(step.mul(vec2(int(i).mod(TAPS), int(i).div(TAPS))));
-        // (a lamp's lens counts as white and no more, the darkest corner as nearly black)
-        sum.addAssign(log2(luminance(colour.sample(at).level(0).rgb).max(1 / 512).min(4)));
+        // (for the exposure a lamp's lens counts as white and no more; the darkest corner as nearly black)
+        sum.addAssign(log2(vec2(luminance(colour.sample(at).level(0).rgb).max(1 / 512)).min(vec2(4, 256))));
       });
-      return vec4(sum.div(TAPS * TAPS), 0, 0, 1);
+      return vec4(sum.div(TAPS * TAPS), 0, 1);
     })();
   }
 
@@ -110,12 +119,14 @@ export class ExposureMeter extends TempNode<'float'> {
     const tiles = texture(this._tiles.texture) as N, before = texture(this._then.texture) as N;
     return Fn(() => {
       const sum: N = float(0).toVar(), weights: N = float(0).toVar();
-      Loop(TILES[0] * TILES[1], ({ i }: N) => {
-        const at: N = ivec2(int(i).mod(TILES[0]), int(i).div(TILES[0])).toVar();
+      // (between four tiles each: every one counts)
+      const across = TILES[0] / 2, down = TILES[1] / 2;
+      Loop(across * down, ({ i }: N) => {
+        const at: N = vec2(int(i).mod(across), int(i).div(across)).add(0.5).div(vec2(across, down)).toVar();
         // (the sky and the picture's edges count little: what a driver looks at is before him, a little under the middle)
-        const p: N = vec2(at).add(0.5).div(vec2(...TILES)).sub(vec2(0.5, 0.58)).div(vec2(0.42, 0.3)).toVar();
+        const p: N = at.sub(vec2(0.5, 0.58)).div(vec2(0.42, 0.3)).toVar();
         const w: N = exp(p.dot(p).negate()).add(0.06).toVar();
-        sum.addAssign(tiles.load(at).r.mul(w));
+        sum.addAssign(tiles.sample(at).level(0).r.mul(w));
         weights.addAssign(w);
       });
       const mean: N = sum.div(weights).toVar();
@@ -124,6 +135,34 @@ export class ExposureMeter extends TempNode<'float'> {
       // (closing is quicker than opening, as an eye's)
       const rate: N = select(aim.lessThan(was), this._lapse.mul(2.2), this._lapse.mul(1.3)).negate().exp().oneMinus();
       return vec4(exp2(mix(was, aim, select(this._lapse.lessThan(0), 1, rate))), mean, 0, 1);
+    })();
+  }
+
+  /**
+   * `lit` (the scene's light under the metered exposure `metered`) with what is bright held back where it stands, as a phone's
+   * camera and a printer's hands do it (dodging and burning): a shop's window in a night street is five stops brighter than the
+   * pavement before it, and on one curve for the whole picture its shelves, its signs' colours and a dawn's clouds burn out. The
+   * light is lowered by the mean of what is alike round a pixel, so what is drawn in a window keeps its own contrast, nothing gets a
+   * dark rim, and a lamp alone in the dark still burns out.
+   */
+  held(lit: N, metered: N): N {
+    const tiles = texture(this._tiles.texture) as N;
+    return Fn(() => {
+      const here: N = log2(luminance(lit.rgb).mul(toneMappingExposure as N).max(1 / 4096)).toVar();
+      const by: N = log2(metered.mul(toneMappingExposure as N)).toVar(), where: N = screenUV.toVar();
+      const sum: N = float(0).toVar(), weights: N = float(0).toVar();
+      Loop(PLACES, ({ i }: N) => {
+        const turn: N = float(i).mul(2.39996).toVar();
+        const at: N = vec2(cos(turn), sin(turn)).mul(float(i).add(0.5).div(PLACES).sqrt().mul(ROUND)).div(vec2(...TILES));
+        const there: N = tiles.sample(where.add(at)).level(0).g.add(by).toVar();
+        const off: N = there.sub(here).div(HELD.like).toVar();
+        // (nothing alike round it: what is round it counts, and a lamp in the dark stays as it is)
+        const w: N = exp(off.mul(off).mul(-0.5)).add(0.015).toVar();
+        sum.addAssign(there.mul(w));
+        weights.addAssign(w);
+      });
+      const over: N = sum.div(weights).sub(HELD.from).toVar();
+      return vec4(lit.rgb.mul(exp2(over.add(over.mul(over).add(0.25).sqrt()).mul(-0.5).mul(HELD.share))), lit.a);
     })();
   }
 
@@ -160,8 +199,8 @@ export class ExposureMeter extends TempNode<'float'> {
 const quad = new QuadMesh(undefined as never);
 let state: ReturnType<typeof RendererUtils.resetRendererState>;
 
-function target(name: string, w: number, h: number) {
-  const t = new THREE.RenderTarget(w, h, { depthBuffer: false, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+function target(name: string, w: number, h: number, filter: THREE.MagnificationTextureFilter = THREE.NearestFilter) {
+  const t = new THREE.RenderTarget(w, h, { depthBuffer: false, type: THREE.HalfFloatType, minFilter: filter, magFilter: filter });
   t.texture.name = name;
   return t;
 }

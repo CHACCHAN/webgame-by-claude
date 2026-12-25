@@ -473,6 +473,7 @@ export class RenderHost {
       halo.highPassFn = overThreshold as unknown as typeof halo.highPassFn;
       lit = lit.add(halo);
     }
+    if (lens && o.extraFx) lit = this.meter.held(lit, metered);
     if (lens) lit = vignetted(lit);
     let out: Node<'vec4'> = graded(developed(lit));
     // the finished picture as a texture, where one is made anyway: the lens's lateral colour reads it off the pixel
