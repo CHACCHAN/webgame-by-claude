@@ -379,6 +379,7 @@ class SurroundingsNode extends TempNode {
     }
     If(rough.lessThan(0.62), () => {
       lobe();
+      light.mulAssign(max(light.r, max(light.g, light.b)).mul(2).clamp(0, 1).mul(METAL_GLOW).add(1));
     }).Else(() => {
       light.assign(probeLight(P, D, float(30), probeLevel(rough, false)));
     });
@@ -492,6 +493,8 @@ const DROP = 0.5;
 const RIM = 0.4;
 /** how much more a metallic paint's flakes send back of what is bright in the pictures of the surroundings */
 const FLAKE_GLOW = 0.5;
+/** … and by rims, discs, pipes and glossy trim: a ray-traced R34 in the same street has rims twice as bright as the plain pictures made them */
+const METAL_GLOW = 0.8;
 
 /** Gives a physical node material the car's mirror images instead of the game's environment map. */
 function mirroring<T extends MeshPhysicalNodeMaterial>(mat: T, pane = false): T {
