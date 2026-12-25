@@ -8,6 +8,7 @@ import { LampField } from './lampField';
 import { LightAtlas } from './lightAtlas';
 import { townLightFrom } from './townLight';
 import { softbox } from './softbox';
+import { spotFilter } from './spotShadow';
 import { BEAM_LAYER, CASTER_LAYER, SHADOW_LAYER } from './viewLayers';
 
 /**
@@ -170,6 +171,7 @@ export class LightRig {
       const spot = new BeamLight(HEADLIGHT.color, 0, HEADLIGHT.distance, HEADLIGHT.angle, HEADLIGHT.penumbra, HEADLIGHT.decay);
       spot.castShadow = i === 0 && q.headlightShadows;
       spot.shadow.mapSize.set(1024, 1024);
+      Object.assign(spot.shadow, { filterNode: spotFilter(1024) });
       spot.shadow.camera.near = 0.5;
       spot.shadow.camera.far = HEADLIGHT.distance;
       // the picture's layer and the vehicles' shadow hulls (`shadowHull.ts`; with a layer of its own the map no

@@ -22,7 +22,7 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  */
 
 /** live, for a probe */
-export const LENS = { level: 0.9, curve: 1.5, orange: 0.18, aside: 0.35, beam: 14 };
+export const LENS = { level: 0.9, curve: 1.5, orange: 0.18, aside: 0.35, bowl: 5.5, beam: 14 };
 
 const facing = (): N => clamp(dot(normalView as N, positionViewDirection), 0, 1);
 
@@ -52,7 +52,8 @@ const whiteGlow = (): N =>
     const e: N = (materialEmissive as N).toVar(), x: N = max(e.r, 0).toVar();
     const way: N = (cameraViewMatrix as N).mul(vec4(beamWay, 0)).xyz.normalize();
     const into: N = pow(clamp(dot(way, positionViewDirection), 0, 1), 24).mul(LENS.beam);
-    return e.mul(x.mul(0.22).add(0.2).add(into));
+    // (from the side too the bowl's bright ribs burn out, all to about one level; what is dark between them stays dark)
+    return e.mul(x.mul(LENS.bowl).div(x.mul(x).add(2.2)).add(into));
   })() as N;
 
 let red: N = null, white: N = null;

@@ -470,14 +470,20 @@ function modelPopUps(root: THREE.Object3D): CarRig['popUps'] {
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
       if (m?.name === 'popup_lens' && !lenses.includes(m)) lenses.push(m);
     });
-  // one lens material per rig (both sides share it after the optimiser's de-duplication)
-  for (const m of lenses) {
-    m.emissive.set('#fff4e0');
-    m.emissiveMap = m.map;
-    m.emissiveIntensity = 0;
+  // one lens material per rig (both sides share it after the optimiser's de-duplication), which burns as the other headlamps do
+  let lens: THREE.MeshStandardMaterial | null = null;
+  if (lenses.length) {
+    const from = lenses[0];
+    lens = headLens();
+    lens.name = from.name;
+    lens.color.copy(from.color);
+    for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap'] as const) lens[k] = from[k];
+    lens.roughness = from.roughness;
+    lens.metalness = from.metalness;
+    lens.emissiveMap = from.map;
+    for (const h of hinges) h.traverse((o) => (lenses.includes((o as THREE.Mesh).material as THREE.MeshStandardMaterial) ? ((o as THREE.Mesh).material = lens!) : null));
   }
-  for (const m of lenses.slice(1)) for (const h of hinges) h.traverse((o) => ((o as THREE.Mesh).material === m ? ((o as THREE.Mesh).material = lenses[0]) : null));
-  return { hinges, lens: lenses[0] ?? null, closed: (hinges[0].userData.popupClosed as number | undefined) ?? 1.2 };
+  return { hinges, lens, closed: (hinges[0].userData.popupClosed as number | undefined) ?? 1.2 };
 }
 
 /**
