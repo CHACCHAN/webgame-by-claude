@@ -374,7 +374,7 @@ MASK_Z = Rows([
     Row(0.7035, lambda x: _mask(x) - 0.0340),
     Row(0.730, lambda x: _mask(x) - 0.085),
 ], span=ACROSS)
-MASK_X = Curve((0.500, 0.366), (0.545, 0.364), (0.575, 0.3745), (0.620, 0.3835), (0.6757, 0.3950), (0.72, 0.404))
+MASK_X = Curve((0.500, 0.3500), (0.530, 0.3515), (0.550, 0.3605), (0.575, 0.3745), (0.620, 0.3835), (0.6757, 0.3950), (0.72, 0.404))      # (its foot on the edge of the step below: 9 mm beside it, it hung over the shelf)
 
 
 def mask(x, y, z):
@@ -384,7 +384,7 @@ def mask(x, y, z):
     lamp = 0.388 + 0.19 * (y - 0.5753)
     back = np.maximum(MASK_Z(lamp, yy) - face(lamp, y), 0.02)
     f = smax((z - zm) * 0.93, x - MASK_X(y) - (lamp - MASK_X(y)) / back * np.maximum(0, zm - z), 0.010)
-    return smax(f, 0.530 - y, 0.004)                                      # it stands on the bumper's shelf
+    return smax(f, 0.526 - y, 0.010)                                      # it stands on the bumper's shelf
 
 
 def nose(x, y, z):

@@ -39,6 +39,8 @@ interface Drawn {
   key: string;
   visual: CarVisual | null;
   state: 'model' | 'build' | 'shown';
+  /** not to be built before this time (ms, the page's): the last try failed */
+  again: number;
   /** in the scene and seen */
   visible: boolean;
   /** s it has been out of reach: it is taken down after a while */
@@ -56,6 +58,8 @@ interface Drawn {
 const SLACK = 60, KEEP = 12;
 /** a vehicle is shown once its shaders are made, or after this long (ms) if that never comes back */
 const COMPILE_WAIT = 4000;
+/** … and one whose building failed is tried again after so long (ms) */
+const AGAIN = 5000;
 /** engines are heard of so many, up to so far (m) */
 const VOICES = 3, HEARD = 110;
 const _box = new THREE.Box3();
@@ -88,7 +92,7 @@ export class RoamPeers {
       wanted.add(p.id);
       const key = `${p.car}|${p.color ?? ''}`;
       if (had && (had.key !== key || had.peer !== p)) this.remove(p.id, had);
-      if (!this.all.has(p.id)) this.all.set(p.id, { peer: p, key, visual: null, state: 'model', visible: false, away: 0, spin: 0, epoch: undefined, top: 1.4, fx: { speed: 0 }, exhaust: newExhaustState(), heard: false });
+      if (!this.all.has(p.id)) this.all.set(p.id, { peer: p, key, visual: null, state: 'model', again: 0, visible: false, away: 0, spin: 0, epoch: undefined, top: 1.4, fx: { speed: 0 }, exhaust: newExhaustState(), heard: false });
     }
     for (const [id, d] of this.all) {
       const on = wanted.has(id);
@@ -132,7 +136,7 @@ export class RoamPeers {
     if (this.building || this.gone) return;
     for (const id of wanted) {
       const d = this.all.get(id)!;
-      if (d.state !== 'model') continue;
+      if (d.state !== 'model' || d.again > performance.now()) continue;
       const paint = paintFor(d.peer.car, d.peer.color), model = { carId: d.peer.car, color: paint };
       this.building = true;
       const over = () => void (this.building = false);
@@ -141,7 +145,14 @@ export class RoamPeers {
         void ensureVehicleModels([model], { background: true, stale: () => this.gone || this.all.get(id) !== d }).then(over, over);
         return;
       }
-      void this.build(id, d, paint).then(over, over);
+      void this.build(id, d, paint).then(over, (e: unknown) => {
+        over();
+        console.warn('a vehicle of the town could not be built', e);
+        if (this.all.get(id) !== d || d.state !== 'build') return;
+        // (as if he had just come, but not at once: what fails at once would fail in every frame)
+        this.remove(id, d);
+        this.all.set(id, { ...d, visual: null, state: 'model', again: performance.now() + AGAIN, visible: false });
+      });
       return;
     }
   }

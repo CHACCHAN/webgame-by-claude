@@ -117,7 +117,7 @@ def materials():
     m['lamp_cover'].surface_render_method = 'BLENDED'
     make('headlight', '#dfe6ee', 0.12, 0.4, CC.new_image('headlight_map', head), emissive='#fff4e0')
     make('taillight', '#7a0a08', 0.22, 0.0, CC.new_image('taillight_map', tail), emissive='#ff1a10')
-    make('plate', '#f2f2ee', 0.4, image=bpy.data.images.load(os.path.join(TEX, 'plate.png')))
+    make('plate', '#f2f2ee', 0.4, image=bpy.data.images.load(os.path.join(os.path.dirname(TEX), 'plate_japan.png')))
     return m
 
 

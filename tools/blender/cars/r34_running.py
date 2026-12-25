@@ -107,7 +107,7 @@ def wheels(soup, L):
             soup.add(mat, fk.moved(part, M), uv=uv, node=f'spin_{w}', group='rim')
         s = pk.Soup()
         mid, half = (8.0, 27.0) if rear else (8.5, 36.0)
-        fk.caliper(s, 'x', r, 0.0120, th, 180 - mid if right else mid, half, 0.098 if rear else 0.095, text='NOCTURNE', side=-1 if right else 1)
+        fk.caliper(s, 'x', r, 0.0120, th, 180 - mid if right else mid, half, 0.098 if rear else 0.095, text='NOCTURNE', side=-1 if right else 1, cap=None)
         for i in s.items:
             soup.add(i['mat'], fk.moved((i['P'], i['N'], i['T']), turn), node=f'wheel_{w}', group='rim')
 
