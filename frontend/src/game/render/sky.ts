@@ -352,8 +352,9 @@ export function skyRadiance(d: N, view: number | 'mirror' | 'sea'): N {
       If(photographed.greaterThan(0), () => {
         const near: N = core.mul(core).div(off.mul(off).add(core.mul(core))).mul(0.9).add(pow(kd, 48).mul(0.15));
         const photo: N = photoLight(d, key).toVar();
-        const all: N = photo.rgb.add(SKY.glare.mul(near)).add(stars.mul(photo.w.oneMinus())).add(fromBelow.mul(photo.w));
-        col.assign(mix(col, all, smoothstep(0.0, 0.12, h).mul(orb.oneMinus())));
+        // (the towns' light on the clouds: as the air's over them. The closed deck's patch lay under these clouds as a disc)
+        const all: N = photo.rgb.add(SKY.glare.mul(near)).add(stars.mul(photo.w.oneMinus())).add(SKY.glow.mul(towns).mul(photo.w));
+        col.assign(mix(col, all, smoothstep(0.0, mix(0.2, 0.12, SKY.isSun), h).mul(orb.oneMinus())));
       }).Else(() => {
         const high = mix(col, SKY.cloudColor.add(lit), thin.mul(SKY.isSun).mul(low));
         col.assign(mix(high, mix(SKY.ground, deck, through), alpha.mul(low).mul(behind)));

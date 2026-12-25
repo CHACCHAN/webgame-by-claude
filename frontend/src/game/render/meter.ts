@@ -30,7 +30,7 @@ export function setMetering(m: Metering) {
  * lie over `from` (log2 of the light under the exposure; white paper in the light the picture is exposed for is about 0), `share` is
  * taken away. `like`: how near in light (stops) a surrounding must be to count as the same thing.
  */
-export const HELD = { share: uniform(0.35), from: uniform(-0.6), like: uniform(1.3) };
+export const HELD = { share: uniform(0.45), from: uniform(-0.6), like: uniform(1.3) };
 
 /** the tiles the picture is cut into; each reads `TAPS` × `TAPS` places */
 const TILES = [160, 90] as const, TAPS = 4;

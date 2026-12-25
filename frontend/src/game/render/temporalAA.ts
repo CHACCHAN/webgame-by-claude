@@ -78,9 +78,13 @@ const opened = (c: N): N => c.div(max(c.r, max(c.g, c.b)).min(0.999).oneMinus().
  * sun's glint on paint): that of the darkest of them (`least`, `most`: squeezed). A resampling as sharp as this one
  * takes from a pixel what it gives to the next; beside something ten times as bright that is more than the pixel has,
  * and frame after frame it goes black. It comes in between 2 and 5 of light: what the day lights stays under it, and
- * keeps all of its detail.
+ * keeps all of its detail. The same beside what is two to four times as light, however dark it all is: in motion every painted line
+ * on a night road, white and yellow, had a black hair along both its edges (seen on 12-26 in eight frames running, 0.1 m apart).
  */
-const besideLight = (least: N, most: N): N => least.mul(smoothstep(0.04, 0.09, max(most.r, max(most.g, most.b))));
+const besideLight = (least: N, most: N): N => {
+  const top: N = max(most.r, max(most.g, most.b)).toVar(), under: N = max(least.r, max(least.g, least.b)).max(1e-5);
+  return least.mul(max(smoothstep(0.04, 0.09, top), smoothstep(1.8, 4, top.div(under)).mul(0.9)));
+};
 
 const toYCoCg = (c: N): N => vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25)));
 const fromYCoCg = (c: N): N => vec3(c.x.add(c.y).sub(c.z), c.x.add(c.z), c.x.sub(c.y).sub(c.z));
