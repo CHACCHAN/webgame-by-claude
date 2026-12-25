@@ -177,9 +177,27 @@ def tube(geo, pts, rad, sides, rep, ao, sway, phase, collar=0, rings=False):
     geo.add(P, N, UV, C, T, False)
 
 
-def card(geo, base, axis, side, nrm, length, width, cell, ao, sway, phase, bend=0.0, segs=2, flutter=(0.15, 1.0), mirror=False):
-    """a twig card: a strip from `base` along `axis`, `width` across, sagging by `bend` × length at its tip"""
+def card(geo, base, axis, side, nrm, length, width, cell, ao, sway, phase, bend=0.0, segs=2, flutter=(0.15, 1.0), mirror=False, fold=0.0):
+    """
+    a twig card: a strip from `base` along `axis`, `width` across, sagging by `bend` × length at its tip. `fold`: its two
+    halves hang down from the middle like a roof by this angle (rad), or a crown seen from under it is a pile of sheets
+    """
     P, N, UV, C, T = [], [], [], [], []
+    if fold:
+        hang, reach = math.sin(fold), math.cos(fold)
+        for j in range(segs + 1):
+            t = j / segs
+            c = base + axis * (length * t) - nrm * (bend * length * t * t)
+            for e in (0, 0.5, 1):
+                P.append(c + side * (width * (e - 0.5) * reach) - nrm * (width * abs(e - 0.5) * hang))
+                N.append(unit(nrm * reach + side * ((e - 0.5) * 2 * hang)))
+                UV.append(cell.uv((1 - e) if mirror else e, t))
+                C.append((ao, sway[0] + (sway[1] - sway[0]) * t, flutter[0] + (flutter[1] - flutter[0]) * t, phase))
+        for j in range(segs):
+            for a in (j * 3, j * 3 + 1):
+                T += [(a, a + 1, a + 4), (a, a + 4, a + 3)]
+        geo.add(P, N, UV, C, T, True)
+        return
     for j in range(segs + 1):
         t = j / segs
         c = base + axis * (length * t) - nrm * (bend * length * t * t)
@@ -326,6 +344,9 @@ def _spawn(spec, rng, parent, H):
             b = np.cross(tang, a)
             radial = math.cos(turn) * a + math.sin(turn) * b
             d = math.cos(ang) * tang + math.sin(ang) * radial
+            if 'pull' in L:
+                # (`pull`: a way all branches of this level lean to, on top of their own)
+                d = unit(d + np.asarray(L['pull'](f, rng), float))
             plane = None
         length = L['length'](f, parent, rng)
         env = spec.get('envelope')
@@ -813,7 +834,7 @@ class Tree:
             rep, rings = self.limb(b, 1.0 if b.rad[0] > 0.04 else 0.5)
             tube(g, b.pts, b.rad, sides, rep, np.ones(len(b.pts)), b.sway(), b.phase, rings=rings)
         for s in self.sites:
-            card(g, s.base, s.axis, s.side, s.nrm, s.length, s.width, CELLS[s.cell], 1.0, s.sway, s.phase, s.bend, self.spec['leaf'].get('card_segs', 2), mirror=s.phase > 0.5)
+            card(g, s.base, s.axis, s.side, s.nrm, s.length, s.width, CELLS[s.cell], 1.0, s.sway, s.phase, s.bend, self.spec['leaf'].get('card_segs', 2), mirror=s.phase > 0.5, fold=self.spec['leaf'].get('fold', 0.0))
         # (from near a tuft is seen to hang on its own twig)
         return self.finish(g, gap=0.2)
 

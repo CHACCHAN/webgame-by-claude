@@ -1,4 +1,6 @@
 # pictures the generators write (walls.py), packed by tools/surface-arrays.cjs
 walls/
+# a forest from above (tools/blender/nature/canopy.py)
+canopy/
 # drawn anew by floors-own.cjs
 made/

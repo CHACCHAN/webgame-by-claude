@@ -508,6 +508,17 @@ const faceOn = (): N => {
   const seen: N = way.dot(at).abs().div(way.length().mul(at.length()).max(1e-9));
   return mix(1, smoothstep(0.1, 0.34, seen), kin.drape);
 };
+/**
+ * A crown's card seen nearly along its own plane is a feather, a hard dark stroke with teeth, and no tree has any: it loses its
+ * leaves as it turns away (live for a pair: 0 = drawn whole). The bark, in the picture's lowest quarter, is round and stays.
+ */
+export const turnedCards = uniform(1).setGroup(renderGroup);
+const turnedLeaf = (): N => {
+  const at: N = (positionView as N).toVar();
+  const way: N = cross(at.dFdx(), at.dFdy()).toVar();
+  const seen: N = way.dot(at).abs().div(way.length().mul(at.length()).max(1e-9));
+  return mix(1, max(smoothstep(0.09, 0.36, seen), step(0.75, (uv() as N).y)), turnedCards);
+};
 const leafCut = (a: N, span: N, seed: N): N =>
   a.greaterThan(fract(grain(float(2)).add((positionView as N).z.mul(1.618)).add(seed)).mul(2).sub(1).mul(span.y).add(span.x));
 
@@ -526,6 +537,14 @@ const crownShade = (veg: N): N => mix(veg.r, veg.r.mul(veg.r).mul(1.16).min(1.06
 export const crownFill = uniform(0.3).setGroup(renderGroup);
 const boughTone = (veg: N, leaf: N): N =>
   mix(1, mix(veg.r.mul(mix(1, 0.5, smoothstep(0.02, 0.25, veg.g))), sin(veg.a.mul(41)).mul(0.15).add(1), leaf), crownDepth);
+
+/**
+ * How a tree some hundred metres off is drawn at quality ultra (live for a pair, 0 = as before): by a firm outline and in its
+ * own light. Cut out by the share of leaves in a texel (`leafSpan`) a crown of ten pixels was see-through all over and
+ * lay on the slope like a thumb's smudge; and so that such dabs closed, each was drawn nearly twice as wide as it is.
+ * The slope behind them is a wood itself now (`DISTANT_WOOD`), so a crown may be as wide, as dark and as round as it is.
+ */
+export const firmCrowns = uniform(1).setGroup(renderGroup);
 
 /** cells of the speckle across a leaf texture: about a leaf each on its twig cards, a few on a bough card */
 const LEAF_GRAIN = 26;
@@ -904,7 +923,7 @@ function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = fal
   const fade: N = varying(vec4(remaining(S.x, S.y, I.lod), remaining(S.z, S.w, I.lod), (soft ? leafSpan(I.dist, least) : vec2(least, 0)) as N));
   const tex: N = texture(kin.leaf, uv());
   // (in a town from a sharper mip, which still has the gaps between the leaves)
-  const mask: N = (town ? streetLeaves(tex.bias(-0.7).a, veg, fade.z) : soft ? leafCut(tex.a, fade.zw, veg.a) : (!undergrowth && !tree && naturePhotos() ? tex.a.mul(faceOn()) : tex.a).greaterThan(fade.z)).and(foliageFade(I, fade.x, fade.y));
+  const mask: N = (town ? streetLeaves(tex.bias(-0.7).a, veg, fade.z) : soft ? leafCut(tree ? tex.a.mul(turnedLeaf()) : tex.a, fade.zw, veg.a) : (!undergrowth && !tree && naturePhotos() ? tex.a.mul(faceOn()) : tex.a).greaterThan(fade.z)).and(foliageFade(I, fade.x, fade.y));
   // x: the hillside's shade; y: 0 near … 1 beyond the shadow map's reach, where nothing stands between a tree and
   // the sun in this picture: there the light through the leaves and the wet shine are taken back (a whole forest
   // glowed against a low sun, and glittered under the moon in the rain)
@@ -1169,7 +1188,7 @@ function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second'
     const size: N = I.open.mul(step(S.x.sub(S.y), I.lod));
     // (far away the cards are drawn wider: the crowns of a hillside close into a canopy, where trees a few pixels
     // wide with the dark ground between them were a grain; a street's trees stand apart at any distance)
-    const wide: N = town ? float(1) : mix(1, 1.8, smoothstep(S.x, S.x.add(350), I.dist));
+    const wide: N = town ? float(1) : mix(1, soft ? mix(1.8, 1.25, firmCrowns) : 1.8, smoothstep(S.x, S.x.add(350), I.dist));
     const at: N = I.foot
       .add(right.mul(corner.x.mul(F.x).mul(B.x).mul(B.y).mul(wide)))
       .add(I.axis.mul(corner.y.mul(F.y).add(F.z).mul(B.x)))
@@ -1207,7 +1226,7 @@ function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second'
   const sky: N = town ? varying(streetSky(I, corner.y.mul(F.y).add(F.z))) : null;
   const shelter: N = mix(0.55, 1.16, smoothstep(0.18, 0.89, uv().y));
   const albedo: N = byNight(tex.rgb.mul(mix(vec3(1), hue, 0.85)).mul(mix(1, 0.68, wet)).mul(varying(I.shade(true, pass === 'first').mul(canopy))).mul(shelter));
-  const cut: N = soft ? leafCut(tex.a, varying(leafSpan(I.dist, sparse)), varying(I.seed)) : tex.a.greaterThan(fade.y);
+  const cut: N = soft ? leafCut(tex.a, varying(mix(leafSpan(I.dist, sparse), vec2(0.32, 0.13) as N, smoothstep(260, 520, I.dist).mul(firmCrowns).mul(softLeaves).mul(gathering) as N) as N), varying(I.seed)) : tex.a.greaterThan(fade.y);
   if (pass === 'first') {
     const first = new MeshBasicNodeMaterial();
     first.positionNode = position;
@@ -1233,7 +1252,7 @@ function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second'
   // (far away a tree is lit as its hillside's canopy is, from the side the viewer sees (`InstanceNodes.canopy`): with
   // its own round shape every tree of a sunlit slope had a bright side and a dark one, a few pixels each, and the
   // slope was a field of dots instead of a canopy)
-  const flat: N = varying(vec4(I.canopy, smoothstep(S.x.sub(S.y), S.x.add(210), I.lod).mul(0.36).add(0.34)));
+  const flat: N = varying(vec4(I.canopy, smoothstep(S.x.sub(S.y), S.x.add(210), I.lod).mul(soft ? mix(0.36, 0.12, firmCrowns) : 0.36).add(0.34)));
   const world: N = mix(own, flat.xyz, flat.w);
   mat.normalNode = (cameraViewMatrix as N).mul(vec4(world, 0)).xyz.normalize();
   // (a tree this far away is out of the lamps' and the headlights' reach; a town's lamps are lit that far and further)

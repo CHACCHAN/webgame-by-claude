@@ -7,6 +7,7 @@ import type { Near } from '../city/CityStream';
 import { buildFar, buildNear } from '../city/build';
 import { KIND, LEVEL, PER, POINTS, PROP, RUN, SHEET, TILE, TREE, decodeSheet, emptyTile, type Sheet, type Tile } from '../city/format';
 import { MARK } from '../city/paving';
+import { groundAt } from '../city/parkGreen';
 import { STREET_TREES, THING, azaleas, treesOf } from '../city/planting';
 import { CityTrees, FAR_POOL, LOW_POOL, NEAR_POOL, loadStreetTrees } from '../city/trees';
 import type { LightRig } from '../render/LightRig';
@@ -300,5 +301,35 @@ describe('the trees as they are drawn (city/trees.ts)', () => {
       far = Math.max(far, ...n.slice(0, TREE.shrub));
     }
     expect(far).toBeLessThanOrEqual(FAR_POOL);
+  });
+});
+
+describe('the trees of parks (city/parkGreen.ts)', () => {
+  /** a lawn in the west, a wood in the east, a path between them, a road along the north side */
+  const park = () => {
+    const t = emptyTile(KIND.green);
+    t.borders.push(
+      { left: KIND.road, right: KIND.green, closed: false, pts: [0, 1000, 12800, 1000] },
+      { left: KIND.pavement, right: KIND.green, closed: false, pts: [6000, 1000, 6000, 12800] },
+      { left: KIND.wood, right: KIND.pavement, closed: false, pts: [6300, 1000, 6300, 12800] },
+    );
+    return t;
+  };
+  it('know the ground by its nearest border', () => {
+    const t = park();
+    expect([groundAt(t, 3000, 500).kind, groundAt(t, 3000, 5000).kind, groundAt(t, 6150, 5000).kind, groundAt(t, 9000, 5000).kind]).toEqual([KIND.road, KIND.green, KIND.pavement, KIND.wood]);
+    expect(groundAt(t, 5000, 5000).far).toBeCloseTo(1000, 5);
+  });
+  it('stand on the planted ground only, clear of its ways, thicker in the wood', () => {
+    const s = sheetOf(park()), trees = treesOf(s, K), wood = trees.filter((t) => t.x > 63), lawn = trees.filter((t) => t.x < 60);
+    expect(trees.length).toBe(wood.length + lawn.length);
+    expect(wood.length).toBeGreaterThan(50);
+    expect(lawn.length).toBeLessThan(wood.length);
+    for (const t of trees) {
+      expect(t.z).toBeGreaterThan(11.6);
+      expect(Math.min(Math.abs(t.x - 60), Math.abs(t.x - 63))).toBeGreaterThan(1);
+      expect(t.p >> 3).toBe(t.species);
+    }
+    expect(treesOf(s, K)).toEqual(trees);
   });
 });

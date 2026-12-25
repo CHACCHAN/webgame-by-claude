@@ -31,13 +31,14 @@ import type { CourseId, CourseStyle } from '../track/courses';
 import { ChunkedLods } from './instancing';
 import { Forest, vegetationFrame, type VegetationQuality } from './vegetation';
 import { shadeScene, type ShadeCaster, type ShadeField, type ShadeScene } from './farShade';
-import { canopyCover, cityWeight, COVER_SETS, loadedSpecies, plantCover, plantTrees, rootingPoint, SCRUB_SETS, settleStones, townWeight, TREE_SETS, turbineClearings, UNDER_SETS, vergeGrowth, viewLimiter } from './vegetationPlanting';
+import { canopyCover, cityWeight, COVER_SETS, loadedSpecies, OVERHANG_SETS, plantCover, plantOverhang, plantTrees, roadViews, rootingPoint, SCRUB_SETS, settleStones, townWeight, TREE_SETS, turbineClearings, UNDER_SETS, vergeGrowth, viewLimiter } from './vegetationPlanting';
 import { plantBankGrass, type AutobahnBanks } from './vegetationPlantingBank';
 import type { Planted } from './vegetation';
 import { BLADE_FOREST, BLADE_LOOK, MOTORWAY_GRASS, bladeGrass, sowVerge, type VergeStrip } from './nearGrass';
 import { PassPower, POWERED } from './passPower';
+import type { OverhangOptions } from './vegetationPlanting';
 import { buildAutobahnScenery } from './autobahnScenery';
-import { GROUND_BACK } from './beamPattern';
+import { BEAM, GROUND_BACK } from './beamPattern';
 import { plainPavement, receiveVehicleShade, type ShadeBody } from './vehicleShade';
 import type { ImageClear, MovingLamps } from './wetRoad';
 import { LensShapes, lensMaterial, METAL } from './structureMaterials';
@@ -126,13 +127,14 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
   if (quality.style === 'autobahn') return buildAutobahnScenery(track, terrain, quality);
   if (quality.style === 'airbase') return buildAirbaseScenery(track, terrain, quality);
   // Build the callback outside the placement scope so the road view cache can go.
-  const { scenery, trees, clutter, turbines, tougeStruct, roadsideUpdate, contacts, line } = placePass(track, terrain, quality);
+  const { scenery, trees, arch, clutter, turbines, tougeStruct, roadsideUpdate, contacts, line } = placePass(track, terrain, quality);
   return {
     ...scenery,
     update(time, cameraPos, view) {
       contacts?.(cameraPos);
       vegetationFrame(time, cameraPos);
       updateTreeLods(trees, cameraPos, view);
+      if (arch) updateTreeLods(arch, cameraPos, view);
       updateTreeLods(clutter, cameraPos, view);
       turbines.update(time);
       tougeStruct.update(time);
@@ -182,7 +184,8 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
   const lf = terrain.landform;
   const sites = turbineClearings(terrain);
   // (the road's views: what the vegetation keeps open, and the ground under it there)
-  const views = quality.vegetation && quality.vegetation.tier !== 'legacy' ? viewLimiter(track, terrain) : undefined;
+  const sights = quality.vegetation && quality.vegetation.tier !== 'legacy' ? roadViews(track, terrain) : undefined;
+  const views = sights && viewLimiter(track, terrain, sights);
   const casters: ShadeCaster[] = [];
   const crowns = detail && views ? canopyCover(terrain.near) : undefined;
   // (before the trees, which leave its corridor free; built once everything beside the road has its place)
@@ -297,6 +300,11 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
   // ------------------------------------------------------------- trees
   group.add(trees);
   const clutter = buildClutter(track, terrain, quality.treeDensity, surfaceTexture, keepOut, { vegetation: quality.vegetation, views, keepRoot, walls, crowns: crowns?.cover, verge: verge && { strips: verge, bases } });
+  const arch = quality.vegetation?.scrub && views && sights ? buildOverhang(track, terrain, quality, casters, {
+    views, sights, clear: (at, r) => walls.clear(at, r), corridor: power?.corridor(),
+    keepOut: [...keepOut, ...lamps.map(({ position: { x, z } }) => ({ x, z, r: 4 })), ...mirrors.map(({ position: { x, z } }) => ({ x, z, r: 4.5 }))],
+  }) : undefined;
+  if (arch) group.add(arch);
   walls.release();
   group.add(clutter);
   const turbines = buildTurbines(terrain, nightEmissive, terrainMat);
@@ -316,7 +324,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
     barriers,
     roadMirrors,
   };
-  return { scenery, trees, clutter, turbines, tougeStruct, roadsideUpdate, contacts, line };
+  return { scenery, trees, arch, clutter, turbines, tougeStruct, roadsideUpdate, contacts, line };
 }
 
 /** the plain delineators' lens colours (as `roadside.ts`' lenses: `structureMaterials.ts` `lensMaterial`) */
@@ -1147,19 +1155,34 @@ function buildSigns(
     vendingSpot.on = true;
   }
 
-  // start & finish lines on the road (their gates are tougeStructures.ts'; the cones on the shoulders went on 12-03)
-  for (const s of [track.startS, track.finishS]) {
-    const i = Math.round(s);
-    const hw = track.width[i] / 2 + SHOULDER + 0.6;
-    const yaw = track.heading[i];
-    track.pointAt(i, 0, p);
-    // painted line across the road
-    const lineMat = new THREE.MeshBasicMaterial({ color: '#f0f0f0' });
-    const line = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2 - 1.2, 0.4), lineMat);
-    line.rotation.x = -Math.PI / 2;
-    line.rotation.z = -yaw;
-    line.position.set(p.x, p.y + 0.03, p.z);
-    group.add(line);
+  // start & finish lines on the road (their gates are tougeStructures.ts'; the cones on the shoulders went on 12-03):
+  // laid on the road's own surface, crossfall and slope (a flat board 3 cm over the middle went under on Kirifuri)
+  {
+    const at: number[] = [], ix: number[] = [], ACROSS = 12, HALF = 0.2, LIFT = 0.012;
+    for (const s of [track.startS, track.finishS]) {
+      const hw = track.widthAt(s) / 2 - 0.1, base = at.length / 3;
+      for (const ds of [-HALF, HALF]) {
+        for (let c = 0; c <= ACROSS; c++) {
+          track.pointAt(s + ds, (c / ACROSS * 2 - 1) * hw, p);
+          at.push(p.x, p.y + LIFT, p.z);
+        }
+      }
+      for (let c = 0; c < ACROSS; c++) {
+        const a = base + c, b = a + 1, far = ACROSS + 1;
+        ix.push(a, b, a + far, b, b + far, a + far);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+    geometry.setIndex(ix);
+    geometry.computeVertexNormals();
+    const paint = new THREE.MeshStandardMaterial({ color: '#c9c9c4', roughness: 0.62, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
+    paint.userData.beamBack = BEAM.line;
+    paint.userData.lampBeam = 1;
+    const lines = new THREE.Mesh(geometry, paint);
+    lines.name = 'road-lines';
+    lines.receiveShadow = true;
+    group.add(lines);
   }
 
   // curve mirrors (カーブミラー)
@@ -1193,6 +1216,26 @@ function buildSigns(
     }
   }
   return false;
+}
+
+/** the coppice that leans over the road (`plantOverhang`): a forest of its own, since it is planted when all else beside the road stands */
+function buildOverhang(track: Track, terrain: TerrainData, quality: SceneryQuality, casters: ShadeCaster[], opts: Omit<OverhangOptions, 'species'>) {
+  const [species] = loadedSpecies(OVERHANG_SETS.touge).species, veg = quality.vegetation!;
+  if (!species) return undefined;
+  const plants = plantOverhang(track, terrain, { ...opts, species });
+  if (!plants.length) return undefined;
+  for (const p of plants) {
+    const frame = (species.model.variants[p.variant] ?? species.model.variants[0])?.impostor, tall = (frame?.height ?? 12) * p.scale;
+    casters.push({ x: p.x, z: p.z, r: (frame?.half ?? 4) * p.scale * p.girth * 0.55, top: p.y + tall * 0.92 });
+  }
+  const forest = new Forest([species], plants, {
+    soft: veg.soft, ranges: [58, 130, 250], shadows: (quality.shadowHalf ?? 60) * 1.33, shadowsAt: 'map', prepass: true, single: [false, true, true, true],
+  });
+  const group = new THREE.Group();
+  group.name = 'overhang';
+  group.add(forest.group);
+  group.userData.lods = forest;
+  return group;
 }
 
 /**

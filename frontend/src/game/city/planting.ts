@@ -5,6 +5,7 @@
 import { KIND, LEVEL, PER, PROP, RUN, SHEET, TILE, TREE, type Run, type Sheet, type Tile } from './format';
 import { MARK, PIT_GRATE, PIT_SOIL, type Layer } from './paving';
 import { Dice, STUFF, hash, paint, type Solids } from './mesh';
+import { parkTrees } from './parkGreen';
 
 /**
  * The species by TREE (`format.ts`): the model (tools/blender/nature/<id>.py) and, measured on it at its own size (m),
@@ -85,7 +86,7 @@ const LEAN = 0.07;
 /** The trees of one tile. The same for the tile up close and for the sheet it is seen in from afar. */
 export function treesOf(sheet: Sheet, k: number): Tree[] {
   const tile = sheet.tiles[k], out: Tree[] = [];
-  if (!tile?.props.some((p) => p.t === PROP.tree)) return out;
+  if (!tile) return out;
   const houses = housesOf(sheet), ox = (k % PER) * TILE, oz = Math.floor(k / PER) * TILE, X = sheet.i * SHEET + ox, Z = sheet.j * SHEET + oz;
   const kerbs = tile.borders.filter((b) => (b.left === KIND.road) !== (b.right === KIND.road)), strips = tile.runs.filter((r) => r.t === RUN.hedge && r.level === LEVEL.ground);
   for (const p of tile.props) {
@@ -119,6 +120,15 @@ export function treesOf(sheet: Sheet, k: number): Tree[] {
       kerb: edge && { d: edge[0] / 100, tx: edge[3], tz: edge[4], nx: edge[4] * road, nz: -edge[3] * road },
       strip: strips.some((r) => nearest(r.pts, false, p.x, p.z, r.p * 5 + 50) !== null), wall: wall ? wall[0] : Infinity,
     });
+  }
+  const wallAt = (x: number, z: number, most: number) => {
+    let far = most;
+    for (const h of houses) if (Math.abs(h.x - x - ox) < h.r + far && Math.abs(h.z - z - oz) < h.r + far) far = nearest(h.ring, true, x + ox, z + oz, far)?.[0] ?? far;
+    return far;
+  };
+  const mapped = out.length, taken = (x: number, z: number) => out.slice(0, mapped).some((t) => Math.hypot(t.x - x, t.z - z) < 4);
+  for (const t of parkTrees(tile, X, Z, wallAt, taken)) {
+    out.push({ ...t, p: t.species * 8 + 5, lx: (hash(X + t.x, Z + t.z, 1) - 0.5) * 0.1, lz: (hash(X + t.x, Z + t.z, 2) - 0.5) * 0.1, kerb: null, strip: false, wall: Infinity });
   }
   return out;
 }

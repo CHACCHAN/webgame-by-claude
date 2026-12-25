@@ -22,13 +22,13 @@ import type { Float, Vec2, Vec3, Vec4 } from './tslNoise';
  */
 export type NatureLayer =
   | 'asphalt' | 'asphaltNew' | 'asphaltOld' | 'needles' | 'leaves' | 'mossFloor' | 'twigs' | 'bank' | 'stony' | 'gravel' | 'grass'
-  | 'rockMossy' | 'rock' | 'strata' | 'crag' | 'farTurf' | 'farRocks' | 'farCrags' | 'barkPine' | 'barkCedar' | 'barkBeech' | 'cast' | 'sprayed' | 'slab';
+  | 'rockMossy' | 'rock' | 'strata' | 'crag' | 'farTurf' | 'farRocks' | 'farCrags' | 'farCanopy' | 'farCedar' | 'barkPine' | 'barkCedar' | 'barkBeech' | 'cast' | 'sprayed' | 'slab';
 
 /** what a course lays out of them: an airfield wants three, the roads through the land all the others */
 const FIELD: readonly NatureLayer[] = ['asphalt', 'asphaltOld', 'slab'];
 const LAND: readonly NatureLayer[] = [
   'asphalt', 'asphaltNew', 'asphaltOld', 'needles', 'leaves', 'mossFloor', 'twigs', 'bank', 'stony', 'gravel', 'grass', 'rockMossy', 'rock', 'strata',
-  'crag', 'farTurf', 'farRocks', 'farCrags', 'barkPine', 'barkCedar', 'barkBeech', 'cast', 'sprayed',
+  'crag', 'farTurf', 'farRocks', 'farCrags', 'farCanopy', 'farCedar', 'barkPine', 'barkCedar', 'barkBeech', 'cast', 'sprayed',
 ];
 export const NATURE_LAYERS = { field: FIELD, land: LAND } as const;
 type Kit = keyof typeof NATURE_LAYERS;

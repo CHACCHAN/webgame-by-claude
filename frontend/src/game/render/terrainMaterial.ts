@@ -80,6 +80,9 @@ const either = (when: Float, a: Kind, b: Kind): Kind => {
   // (`mix` with 0 or 1, not `select`: what a branch computes first is not there after it)
   return { index: mix(b.index, a.index, when) as Float, metres: mix(b.metres, a.metres, when) as Float, tint: mix(b.tint, a.tint, when) as unknown as Vec3, mean: mix(b.mean, a.mean, when) as unknown as Vec3, grey: mix(b.grey, a.grey, when) as Float };
 };
+/** a wood from above: what came by itself, or in stands of some hundred metres what was planted */
+const woodOf = (m1: Vec4, m2: Vec4): Kind =>
+  either(step(0.5, m1.b.mul(0.6).add(m2.g.mul(0.4))) as Float, kind('farCedar', 0.024, 0.037, 0.016), kind('farCanopy', 0.036, 0.052, 0.018));
 const light = (c: Vec3) => c.dot(vec3(0.3, 0.59, 0.11)) as Float;
 /** what a picture shows, in the colour its kind has here */
 const dressed = (colour: Vec3, k: Kind): Vec3 => {
@@ -151,6 +154,15 @@ function cropTint(far: boolean, beyond: Float, m1: Vec4, m2: Vec4, patch: Float)
  */
 export const HILLSIDE = uniform(1);
 
+/**
+ * The wood that covers the land where single trees no longer do (quality ultra; live for a pair, 0 = without). From a few
+ * hundred metres on a photograph of a wooded mountain shows no ground: crown stands beside crown, each with its lit
+ * head and the dark between them. Ours had trees a few pixels wide on a smooth, darkened slope, and read as smudges. So
+ * the land itself wears a forest seen from above, made of the game's own trees (tools/blender/nature/canopy.py), and
+ * the trees that are drawn stand up out of it.
+ */
+export const DISTANT_WOOD = uniform(1);
+
 export function groundMaterial(look: GroundLook, detail: GroundDetail, far = false): MeshStandardNodeMaterial {
   const planted = look.planted && !far;
   // (quality ultra: the far land is the same soil under the same crowns, or a pale strip shows where the fine grid ends)
@@ -209,6 +221,8 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
   const wild = !far && detail >= 3 && !!naturePhotos();
   let cover: ReturnType<typeof photoOnLand> | null = null, stone: ReturnType<typeof photoOnLand> | null = null;
   let coverKind: Kind | null = null, stoneKind: Kind | null = null;
+  // (`DISTANT_WOOD`: 1 where this pixel shows the crowns of a wood instead of the ground under them)
+  let crown: Float | null = null, crowns_: { colour: Vec3; normal: Vec3 } | null = null;
   const bend = wild ? mix(float(1.15), float(0.3), smoothstep(44, 200, dist)) as Float : float(1);
   if (wild) {
     const zone = texture(macro, P.xz.add(P.zx.mul(vec2(0.31, -0.31))).div(37)) as unknown as Vec4, near = texture(macro, P.xz.add(P.zx.mul(vec2(-0.47, 0.47))).div(6.1)) as unknown as Vec4;
@@ -231,7 +245,11 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
       return either(step(dice(k), away), { ...f, grey: float(0.8), tint: near.tint.mul(near.mean).div(vec3(...l.mean)) as unknown as Vec3 }, near);
     };
     if (!look.fields) coverKind = wide(coverKind, 'farTurf', [0.08, 0.08, 0.04], 6);
-    cover = photoOnLand(P, N, coverKind.index, coverKind.metres, { bend, k: 1, steep: 0.8 });
+    if (!look.fields) {
+      crown = step(dice(8), smoothstep(120, 280, dist).mul(smoothstep(0.4, 0.62, forest)).mul(smoothstep(0.46, 0.34, slope)).mul(urban.oneMinus()).mul(DISTANT_WOOD)).toVar() as Float;
+      coverKind = either(crown, woodOf(m1, m2), coverKind);
+    }
+    cover = photoOnLand(P, N, coverKind.index, coverKind.metres, { bend: crown ? mix(bend, float(1), crown) as Float : bend, k: 1, steep: 0.8 });
     // stones: crushed ones by the road, what came down at the foot of a slope, and the rock itself
     const cliff = step(gravelW.add(0.02), rockW.add(loose)) as Float;
     const crag = look.ridge ? either(over_(zone.r as Float, 0.55), kind('strata', 0.088, 0.082, 0.071), kind('crag', 0.15, 0.13, 0.105)) : either(over_(zone.r as Float, 0.5), kind('rockMossy', 0.12, 0.122, 0.088), kind('rock', 0.125, 0.117, 0.098));
@@ -284,7 +302,10 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     // (seen from above the rock runs down the crater's walls in streaks: here too it is a hillside from the air, laid from
     // the side the face looks to, in the colour and at the height the layer has)
     const wall = kind(look.ridge ? 'farCrags' : 'farRocks', 0.084, 0.079, 0.065);
-    const seen = photoOnLand(P, N, wall.index, wall.metres.mul(1.7) as Float, { k: 2, turn: 0.12, cells: 1.1 });
+    crown = step(dice(8), smoothstep(0.3, 0.5, forest).mul(smoothstep(0.48, 0.36, slope)).mul(urban.oneMinus()).mul(DISTANT_WOOD)).toVar() as Float;
+    const what = either(crown, woodOf(m1, m2), { ...wall, metres: wall.metres.mul(1.7) as Float });
+    const seen = photoOnLand(P, N, what.index, what.metres, { k: 2, turn: 0.12, cells: 1.1 });
+    crowns_ = { colour: dressed(seen.colour, what).mul(seen.open.mul(0.8).add(0.2)).toVar() as unknown as Vec3, normal: seen.normal };
     rockC = vec4(dressed(seen.colour, { ...wall, grey: float(0.8) }), seen.height.mul(0.36).add(0.6)) as unknown as Vec4;
   } else if (far) rockC = c4('rock_c', P.xz.div(47));
   // Rolling farmland has no sheer cliffs. A top projection saves a second
@@ -477,6 +498,13 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     const stand = smoothstep(24, 32, beyond).mul(forest);
     col = col.mul(mix(vec3(1), far ? vec3(0.29, 0.42, 0.36) : vec3(0.63, 0.78, 0.68), stand)) as unknown as Vec3;
   }
+  if (crown) {
+    // (in place of all that was worked out for the ground, its shade under the trees with it: here one looks at the trees)
+    const wood = crowns_?.colour ?? (dressed(cover!.colour, coverKind!).mul(cover!.open.mul(0.8).add(0.2)) as unknown as Vec3);
+    col = mix(col, wood.mul(m2.r.mul(0.5).add(0.74)).mul(m1.a.mul(0.24).add(0.88)), crown) as unknown as Vec3;
+    rough = mix(rough, 0.92, crown) as Float;
+    if (mat instanceof SoilMaterial) mat.specularIntensityNode = mix((mat.specularIntensityNode as unknown as Float | null) ?? float(1), 0.3, crown);
+  }
   if (look.waterLevel !== null) {
     const y = P.y.sub(look.waterLevel) as Float;
     // The wash line follows the height of the stones. Near the water
@@ -507,6 +535,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
   if (far) {
     // the far land has no normal maps: the hillside noise as bumps, so slopes ten kilometres off are not smooth cones
     mat.normalNode = bumpMap((texture(macro, P.xz.div(160)) as unknown as Vec4).r.mul(0.6).add((texture(macro, P.xz.div(37)) as unknown as Vec4).g.mul(0.4)) as never, float(26));
+    if (crown && crowns_) mat.normalNode = normalize(mix(mat.normalNode as unknown as Vec3, cameraViewMatrix.mul(vec4(crowns_.normal, 0)).xyz, crown));
     nW = N;
   } else {
     // (the grid's cells are metres wide: far away a normal map's detail is smaller than a pixel and only flickers)
@@ -516,7 +545,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     // seen from above: the texture's u runs along +X, its v along +Z
     const nTop = normalize(vec3(N.x.add(flat.x.mul(strength)), N.y, N.z.add(flat.y.mul(strength)))) as unknown as Vec3;
     if (wild) {
-      const onTop = max(tRock, tGravel ?? 0);
+      const onTop = max(tRock, tGravel ?? 0).mul(crown ? crown.oneMinus() : 1);
       nW = normalize(mix(mix(N, cover!.normal, float(1).sub(pool)), stone!.normal.add(vec3(0, planted ? ledge.mul(0.19) : 0, 0)), onTop)) as unknown as Vec3;
       // (a scan measures one blade's gloss, and the ground is thousands of them in every direction: at the scan's own number
       // a meadow under a low moon shone like snow)

@@ -212,8 +212,9 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
     }).ElseIf(kind.equal(KIND.green).or(kind.equal(KIND.wood)), () => {
       const wood: N = select(kind.equal(KIND.wood), float(1), float(0)), some: N = mid.r.mul(0.55).add(slow.b.mul(0.3)).add(wear.mul(0.15)).toVar();
       la.assign(select(slow.g.add(wood.mul(0.25)).greaterThan(0.55), of('creeper'), of('lawn'))), lb.assign(of('soil'));
-      lk.assign(smoothstep(0.42, 0.7, some.add(wood.mul(0.12)))), tintA.assign(byNight(vec3(1, 1, 1).mul(mid.g.mul(0.5).add(0.75)))), tintB.assign(vec3(0.72, 0.7, 0.68));
-      bump.assign(1.6), bumpB.assign(1.3), stains.assign(0), leaves.assign(smoothstep(0.35, 0.65, slow.a).mul(0.8).add(0.2));
+      // (a park's lawn is grass, bare where it is trodden; under the trees of a wood the soil shows)
+      lk.assign(smoothstep(0.6, 0.84, some.add(wood.mul(0.2)))), tintA.assign(byNight(vec3(1, 1, 1).mul(mid.g.mul(0.5).add(0.75)))), tintB.assign(vec3(0.72, 0.7, 0.68));
+      bump.assign(1.6), bumpB.assign(1.3), stains.assign(0), leaves.assign(smoothstep(0.35, 0.65, slow.a).mul(wood.mul(0.65).add(0.2)).add(wood.mul(0.15)).add(0.04));
       lean.assign(mid.rb.sub(0.5).mul(0.16)), cover.assign(0), back.assign(GROUND_BACK.verge), rain.assign(0.6);
     }).ElseIf(kind.equal(KIND.gravel).or(kind.equal(KIND.ballast)).or(kind.equal(KIND.dirt)).or(kind.equal(KIND.site)).or(kind.equal(KIND.earth)), () => {
       const bed: N = select(kind.equal(KIND.ballast), float(1), float(0)), yard: N = select(kind.equal(KIND.earth), float(1), float(0));
