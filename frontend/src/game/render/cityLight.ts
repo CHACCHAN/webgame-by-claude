@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Fn, If, abs, clamp, dot, exp, float, floor, fract, ivec2, max, mix, normalWorld, positionWorld, renderGroup, sin, smoothstep, step, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { BOUNCE_MOST } from './lampFacts';
 import type { LightAtlas } from './lightAtlas';
+import { townShare } from './townLight';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -14,7 +15,8 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  *  - (0 … 511)²: every 2 m, light on level ground (√ of a share of `GLOW_MOST`) and the share of the sky;
  *  - (512 … 767, 0 … 255): every 4 m, the ground's height (¼ m), the height of the houses round it (m), how high over
  *    the ground the key light is hidden (m), and the light that lit walls throw there (√ of a share of `BOUNCE_MOST`).
- * On a course nothing of it is read (`cityLight.on` 0: one test a pixel).
+ * On a course nothing of it is read (`cityLight.on` 0: one test a pixel). At quality ultra the streets round the player have
+ * a finer light (`townLight.ts`): `townShare` says how much of it, and what is said here goes with the rest.
  */
 export const GLOW_SIZE = 512, SHADE_CELLS = 256, SHADE_X = 512;
 /** m */
@@ -29,16 +31,18 @@ export const cityLight = {
   frame: new THREE.Vector4(0, 0, 330, 356),
   glow: 1,
   sky: 1,
+  /** how much of its light the sky gives the streets (less by night beside the finer light: `City.ts` TRUER) */
+  dim: 1,
   /** the light a wall in the key light sends back (irradiance; by night none), and the way it comes from: away from the key */
   bounce: new THREE.Vector3(),
   from: new THREE.Vector2(1, 0),
 };
 
 const value = (read: () => number): N => (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(read);
-let shared: { on: N; frame: N; glow: N; sky: N; bounce: N; from: N } | null = null;
+let shared: { on: N; frame: N; glow: N; sky: N; dim: N; bounce: N; from: N } | null = null;
 const u = () =>
   (shared ??= {
-    on: value(() => cityLight.on), frame: (uniform(cityLight.frame) as N).setGroup(renderGroup), glow: value(() => cityLight.glow), sky: value(() => cityLight.sky),
+    on: value(() => cityLight.on), frame: (uniform(cityLight.frame) as N).setGroup(renderGroup), glow: value(() => cityLight.glow), sky: value(() => cityLight.sky), dim: value(() => cityLight.dim),
     bounce: (uniform(cityLight.bounce) as N).setGroup(renderGroup), from: (uniform(cityLight.from) as N).setGroup(renderGroup),
   });
 
@@ -60,14 +64,17 @@ const inside = (P: N): N => {
 /** a wall's light is what falls before it, not under it */
 const before = (P: N, n: N): N => P.xz.add(n.xz.mul(float(1).sub(abs(n.y))).mul(2.3));
 
-/** the light of shops and signs on a surface (irradiance), and the share of the sky it sees */
-const streetLight = Fn(([P, normal]: N[]) => {
+/** the ground's height as the streets' light has it (m over the sea) */
+export const groundHeight = (P: N): N => wrapped(atlasOf!, P.xz, SHADE_CELL, SHADE_CELLS, SHADE_X).x.mul(255 * GROUND_STEP);
+
+/** the light of shops and signs on a surface (irradiance), and the share of the sky it sees; `finer`: how much of that `townLight.ts` knows better */
+const streetLight = Fn(([P, normal, finer]: N[]) => {
   // (the normal is made here, before the `If`: first made inside, the rest of the shader reads 0 where it is not taken;
   // `tools/shader-branches.cjs` finds such reads)
-  const out: N = vec4(0, 0, 0, 1).toVar(), n: N = normal.toVar();
-  const { on, glow, sky, bounce, from } = u();
-  If(on.greaterThan(0.5), () => {
-    const share: N = inside(P).toVar();
+  const out: N = vec4(0, 0, 0, 1).toVar(), n: N = normal.toVar(), left: N = float(1).sub(finer).toVar();
+  const { on, glow, sky, dim, bounce, from } = u();
+  If(on.greaterThan(0.5).and(left.greaterThan(0.002)), () => {
+    const share: N = inside(P).mul(left).toVar();
     If(share.greaterThan(0), () => {
       const at: N = before(P, n).toVar(), a: N = wrapped(atlasOf!, at, GLOW_CELL, GLOW_SIZE, 0).toVar(), b: N = wrapped(atlasOf!, at, SHADE_CELL, SHADE_CELLS, SHADE_X).toVar();
       const over: N = P.y.sub(b.x.mul(255 * GROUND_STEP)).toVar(), high: N = max(over, 0).toVar();
@@ -83,11 +90,11 @@ const streetLight = Fn(([P, normal]: N[]) => {
       // one turned away hardly any)
       const met: N = clamp(dot(n.xz, from).mul(0.8).add(0.2), 0, 1).mul(float(1).sub(abs(n.y))).mul(1.9).add(max(n.y, 0)).add(max(n.y.negate(), 0).mul(0.15));
       out.xyz.addAssign(bounce.mul(b.w.mul(b.w).mul(BOUNCE_MOST)).mul(met).mul(mix(float(1), float(0.35), open)).mul(share).mul(down));
-      out.w.assign(mix(float(1), mix(a.w, 1, open), sky.mul(share)));
+      out.w.assign(mix(float(1), mix(a.w, 1, open).mul(dim), sky.mul(share)));
     });
   });
   return out;
-}) as unknown as (P: N, n: N) => N;
+}) as unknown as (P: N, n: N, finer: N) => N;
 
 /**
  * The lit fronts beside a street as they are seen from `P` along `D` (world, unit): for what mirrors them and has no
@@ -144,13 +151,13 @@ const GLOW_AHEAD = 8;
  * picture, so it is one look `GLOW_AHEAD` m up the ray, not three (16 texels read there cost 0.8 ms at 1080p, 12-25).
  */
 export const cityFrontsGlow = Fn(([P, D]: N[]) => {
-  const out: N = vec3(0).toVar(), from: N = P.toVar(), way: N = D.xz.normalize().toVar();
-  If(u().on.greaterThan(0.5), () => {
+  const out: N = vec3(0).toVar(), from: N = P.toVar(), way: N = D.xz.normalize().toVar(), finer: N = townShare(from).toVar();
+  If(u().on.greaterThan(0.5).and(finer.lessThan(0.998)), () => {
     const a: N = wrapped(atlasOf!, from.xz.add(way.mul(GLOW_AHEAD)), GLOW_CELL, GLOW_SIZE, 0).toVar();
     // (a deck over the street and a road under it have none of this light: the ground's height from the cell it lies in)
     const cell: N = ivec2(floor(from.xz.div(SHADE_CELL)) as N), ground: N = textureLoad(atlasOf!.texture, (cell as N).bitAnd(ivec2(SHADE_CELLS - 1)).add(ivec2(SHADE_X, 0)) as N).x.mul(255 * GROUND_STEP);
     const over: N = from.y.sub(ground).toVar();
-    out.assign(a.xyz.mul(a.xyz).mul(u().glow.mul(fronts()).mul(GLOW_MOST).mul(inside(from))).mul(smoothstep(-4, -2, over)).mul(smoothstep(6, 2.5, over)));
+    out.assign(a.xyz.mul(a.xyz).mul(u().glow.mul(fronts()).mul(GLOW_MOST).mul(inside(from)).mul(float(1).sub(finer))).mul(smoothstep(-4, -2, over)).mul(smoothstep(6, 2.5, over)));
   });
   return out;
 }) as unknown as (P: N, D: N) => N;
@@ -162,11 +169,11 @@ export function cityLightFrom(atlas: LightAtlas) {
 }
 
 /** what the lamp field adds to a material's irradiance (`LampFieldNode`) */
-export const cityGlow = (): N => streetLight(positionWorld, normalWorld).xyz;
+export const cityGlow = (): N => streetLight(positionWorld, normalWorld, townShare(positionWorld)).xyz;
 /** a city material's `aoNode`: the sky between the houses */
-export const citySky = (): N => max(streetLight(positionWorld, normalWorld).w, 0.02);
+export const citySky = (): N => max(streetLight(positionWorld, normalWorld, townShare(positionWorld)).w, 0.02);
 /** both for level ground at a point: the light, the share of the sky */
-export const streetLightAt = (P: N): N => streetLight(P, vec3(0, 1, 0));
+export const streetLightAt = (P: N): N => streetLight(P, vec3(0, 1, 0), float(0));
 /** 1 under the open sky, 0 in a tunnel: for what has the sky from the game's environment map whatever stands round it (the vehicles) */
 export const cityOpen = Fn(([P]: N[]) => {
   const out: N = float(1).toVar();
@@ -178,8 +185,14 @@ export const cityOpen = Fn(([P]: N[]) => {
 }) as unknown as (P: N) => N;
 /** … and that of a vehicle in the traffic, which may be in a tunnel */
 export const trafficSky = (): N => citySky().mul(cityOpen(positionWorld).mul(0.8).add(0.2));
-/** the same for level ground at a point (a tree's crown, per vertex: `vegetation.ts`) */
-export const citySkyAt = (P: N): N => max(streetLight(P, vec3(0, 1, 0)).w, 0.02);
+/**
+ * For level ground at a point (a tree's crown, per vertex: `vegetation.ts`): x, the share of the sky seen between the houses;
+ * y, the same as an `aoNode` (1 where `townLight.ts` knows the light itself).
+ */
+export const citySkyAt = (P: N): N => {
+  const open: N = max(streetLight(P, vec3(0, 1, 0), float(0)).w, 0.02);
+  return vec2(open, mix(open, float(1), townShare(P)));
+};
 
 /** 1 where the key light reaches a point past the houses, 0 in their shade (beyond the shadow map: `keyShadowNode`) */
 export const cityShade = Fn(([P]: N[]) => {

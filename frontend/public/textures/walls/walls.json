@@ -1,0 +1,17 @@
+[
+  {"name":"mosaic","metres":2,"mean":[0.5031,0.5031,0.5031],"rough":0.3893},
+  {"name":"longs","metres":1.896,"mean":[0.4498,0.449,0.4483],"rough":0.666},
+  {"name":"spray","metres":1.2,"mean":[0.5026,0.5026,0.5026],"rough":0.882},
+  {"name":"stucco","metres":1.6,"mean":[0.4887,0.4887,0.4887],"rough":0.7849},
+  {"name":"rib","metres":1.2,"mean":[0.475,0.475,0.475],"rough":0.4218},
+  {"name":"brick","metres":1.99,"mean":[0.1167,0.0426,0.0227],"rough":0.5726},
+  {"name":"border","metres":2,"mean":[0.098,0.0926,0.0786],"rough":0.9342},
+  {"name":"lap","metres":1.96,"mean":[0.4172,0.386,0.3269],"rough":0.6534},
+  {"name":"wave","metres":2,"mean":[0.1521,0.1824,0.1815],"rough":0.7574},
+  {"name":"cast","metres":2.71,"mean":[0.2658,0.2368,0.1609],"rough":0.7369},
+  {"name":"plain","metres":1.805,"mean":[0.3557,0.3184,0.2616],"rough":0.7983},
+  {"name":"wood","metres":1.82,"mean":[0.0081,0.0081,0.0082],"rough":0.9262},
+  {"name":"granite","metres":1.802,"mean":[0.1302,0.1054,0.0855],"rough":0.8997},
+  {"name":"slab","metres":2.09,"mean":[0.0375,0.0395,0.0457],"rough":0.5075},
+  {"name":"grime","metres":4,"mean":[0.5002,0.5029,0.5003],"rough":0.5004}
+]

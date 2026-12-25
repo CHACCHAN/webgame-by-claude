@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Fn, If, Loop, dot, int, normalWorldGeometry, positionWorld, renderGroup, smoothstep, uniform, uniformArray, vec3 } from 'three/tsl';
+import { Fn, If, Loop, dot, int, normalWorldGeometry, positionWorld, renderGroup, smoothstep, uniform, vec3 } from 'three/tsl';
+import { renderTable } from './renderTable';
 import type { Vec4 } from './tslNoise';
 
 // Irradiance at one metre, in the street lamps' units. The lenses are
@@ -19,7 +20,7 @@ export interface Flashes {
 
 const limit = 8;
 const entries = Array.from({ length: 3 * limit }, () => new THREE.Vector4());
-const rows = uniformArray(entries).setGroup(renderGroup);
+const rows = renderTable(entries);
 const count = uniform(0, 'int').setGroup(renderGroup);
 const red = new THREE.Color(1, 0.011, 0.005), white = new THREE.Color(1, 0.94, 0.79);
 
@@ -59,8 +60,10 @@ export const rearIrradiance = Fn(() => {
       const tint = (rows.element(k.add(2)) as unknown as Vec4).xyz;
       const along = dot(facing.xyz, to).negate().toVar();
       const inv = d2.add(0.018).sqrt().reciprocal().toVar();
-      const forward = smoothstep(0.04, 0.45, along.mul(inv).add(facing.w.mul(0.82)));
-      const clear = smoothstep(0.03, 0.32, along.add(facing.w.mul(0.31)));
+      // (a lens sends most of its light straight back and less and less downwards. Up to 12-25 it was all or nothing within half a
+      // metre: a red band began across the road with a straight edge behind the bumper)
+      const forward = along.mul(inv).add(facing.w.mul(0.82)).clamp().pow2();
+      const clear = smoothstep(-0.02, 0.32, along.add(facing.w.mul(0.31)));
       const incidence = dot(to, normal).mul(inv).clamp();
       const gain = incidence.mul(forward).mul(clear).mul(smoothstep(9, 36, d2).oneMinus());
       sum.addAssign(tint.mul(first.w.mul(gain).div(d2.add(0.018))));

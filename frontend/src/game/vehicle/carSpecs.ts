@@ -385,8 +385,8 @@ const CARS: Record<RoadCarId, CarSpec> = {
     colors: { body: '#b9bdc0', accent: '#1b1c1f' },
     // the body is bare brushed stainless (the other swatches are wraps)
     bareMetal: { colors: ['#b9bdc0'], roughness: 0.45 },
-    // the light bar's lens texture is smoked dark, as on the unlit truck: the lamps glow through it
-    tailLampGain: 12,
+    // the light bar's lens is smoked: its light (`lens_glow.py`) is painted at less than half of the others'
+    tailLampGain: 2.3,
     lamp: 'led',
     model: { title: 'Cybertruck（Cyberbeast）', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },

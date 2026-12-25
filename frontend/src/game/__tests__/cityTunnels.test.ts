@@ -253,7 +253,7 @@ describe('a tile with a tunnel', () => {
   });
   it('has a road that lies under the ground, and the ground over it whole', () => {
     const p = near.ground.attributes.position.array, list = near.ground.index!, area = { road: 0, land: 0 };
-    for (let k = 0; k < near.solid; k += 3) {
+    for (let k = list.length - near.solid; k < list.length; k += 3) {
       const [a, b, c] = [0, 1, 2].map((e) => 3 * list[k + e]), up = (p[b + 2] - p[a + 2]) * (p[c] - p[a]) - (p[b] - p[a]) * (p[c + 2] - p[a + 2]);
       expect(up).toBeGreaterThan(-1e-3);
       area[p[a + 1] < 12 ? 'road' : 'land'] += up / 2;

@@ -9,7 +9,7 @@ import { RidePose } from '../vehicle/ride';
 import { poseShell } from './rideClearance';
 import { reverseSockets, TAIL_LEVEL, wireOptics } from './rearOptics';
 import type { RearLamp } from './rearGround';
-import { insideGlass } from './carSurface';
+import { insideGlass, sameSurroundings } from './carSurface';
 import { buildCar, paintFinish, paintParts, type CarRig } from './CarModel';
 import { clamp, damp } from '../util/math';
 import { beamCones, type VolumeSpot } from './volumetricLights';
@@ -500,7 +500,7 @@ export class CarVisual implements ShadeBody, MotionBody {
     this.shell.updateWorldMatrix(true, false);
     position.divideScalar(tails.length).applyMatrix4(this.shell.matrixWorld);
     back.set(0, 0, -1).transformDirection(this.shell.matrixWorld);
-    // (not `tailLampGain`: that makes up for a dark lens texture in the glow, up to 12×; the lamps behind it are alike)
+    // (not `tailLampGain`: that makes up for a dark lens texture in the glow, up to 2.3×; the lamps behind it are alike)
     return level;
   }
 
@@ -634,7 +634,7 @@ export class CarVisual implements ShadeBody, MotionBody {
     });
     const from = part as THREE.Mesh | null;
     if (!from) return [];
-    const lit = lens.clone();
+    const lit = sameSurroundings(lens.clone(), lens);
     lit.emissiveIntensity = 1;
     const standIn = new THREE.Mesh(from.geometry, lit);
     standIn.castShadow = from.castShadow;

@@ -66,6 +66,13 @@ function ball(views) {
     for (let i = 0; i < 45; i++) g.update(1 / 60);
     g.setPaused(true);
   });
+  // (exposed two stops under the picture: the paint is white in the sun, and a glint on it could not be told from it)
+  await page.evaluate(() => {
+    const g = window.__game;
+    if (g.meter) g.meter.share.value = 0;
+    if (g.held) g.held.share.value = 0;
+    g.renderer.toneMappingExposure *= 0.25;
+  });
   await page.evaluate(ball, VIEWS);
   for (const [k, [name]] of VIEWS.entries()) {
     await page.evaluate((k) => new Promise((done) => { window.__view(k); let i = 0; const f = () => (++i > 100 ? done() : requestAnimationFrame(f)); f(); }), k);

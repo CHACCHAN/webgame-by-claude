@@ -8,12 +8,15 @@ import {
   positionLocal, positionWorld, select, sin, smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { GameRenderer } from './RenderHost';
-import { cloudBank, cloudLayer, cloudMap } from './clouds';
+import { cloudLayer, cloudMap } from './clouds';
+import { showSkyPhoto, type SkyPhotos } from './skyPhoto';
 import type { Float, Vec3 } from './tslNoise';
-import { SKY, aimSky, setSky, skyRadiance, type SkyPreset } from './sky';
+import { SKY, aimSky, photoAir, setSky, skyRadiance, type SkyPreset } from './sky';
 import type { TerrainData } from '../track/terrain';
 import { rng } from '../util/math';
 import { setGrade, type Grade } from './grade';
+import { setMetering, type Metering } from './meter';
+import { NEAR } from './nearLight';
 import { makeGlowTexture } from './textures';
 import { ownBuffers } from './threeFixes';
 import { waterSurface } from './waterSurface';
@@ -95,6 +98,21 @@ export interface Preset extends SkyPreset {
  * (docs/QUALITY_PLAN.md §6): change it only on the owner's word.
  */
 export const NIGHT = { level: 0.5 };
+
+/**
+ * The exposure (`meter.ts`). By day the preset's own is right for an open road in the sun and in its own shade; between houses the
+ * light is a stop and more less, and the picture is taken that much longer. By night it is right for the passes, whose road is
+ * dark outside its lamps' pools, and is never lengthened (the owner's night stays as dark as it is); among shops and signs
+ * it goes shorter, so that they and not the road are what is light. In the town (`town`, by night) it goes up to three quarters of a stop
+ * longer as well: an office quarter's avenue under a few cut-off lamps came out black but for the lit windows and the red of one's own
+ * brake lamps on the road, where every photograph of such a street has a grey road. By day white paint and a wall in the sun are white (`open`): on
+ * photographs of streets the lightest hundredth of the picture stands at 244 to 254 of 255, ours was at 216.
+ */
+export const METERING: Record<'day' | 'night' | 'town', Metering> = {
+  day: { even: -2.45, share: 0.6, least: 0.8, most: 2.7, open: 1.4 },
+  night: { even: -5, share: 0.5, least: 0.58, most: 1, open: 0.9 },
+  town: { even: -5, share: 0.5, least: 0.58, most: 1.7, open: 0.9 },
+};
 
 export const PRESETS: Record<TimeOfDay, Preset> = {
   night: {
@@ -194,14 +212,16 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     fog: '#b7a7a6',
     fogDensity: 0.00032,
     haze: 0.003,
-    keyColor: '#ffbf80',
+    // ('#ffbf80' until 12-25: beside photographs of roads in the first hour of sun ours was pink. Sunlit asphalt there has
+    // a fifth more red than green and a quarter less blue; with the sky's blue on it ours had as much blue as green.)
+    keyColor: '#ffd69c',
     // (2.6 until 12-17, set against a sky counted twice: the hemisphere light over the environment's irradiance,
     // and a dome orange all round. With the sky's light counted once (`hemiLight` 0) the sun gave level ground half
     // the sky's light: a sunlit apron was 1.1× its shade. Under a clear sky 9 degrees up the sun gives level ground
     // about as much as the whole sky or more, so sunlit asphalt and concrete are warm and their shade is blue. At 3.9
     // Edwards' sunlit apron (shots.cjs 00) is (89,85,99), B - R +10, against +8 before wave 1 and +25 with the sky
     // counted twice under the new dome; the sunlit road of the passes is warmer than before, its shade stays blue.)
-    keyIntensity: 3.9,
+    keyIntensity: 3.3,
     keyDir: new THREE.Vector3(...DAWN_SUN).normalize(),
     hemiSky: '#9cb6d6',
     hemiGround: '#3d3427',
@@ -254,7 +274,6 @@ const NO_AHEAD = new THREE.Vector3();
 function skyMaterial(detail: number) {
   const mat = new MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false });
   mat.map = cloudMap();
-  if (detail >= 2) Object.assign(mat, { bank: cloudBank() });
   mat.colorNode = Fn(() => vec4(skyRadiance(normalize(positionLocal), detail), 1))();
   // (z = w: on the far plane whatever the dome's size and the camera's far; land beyond the dome's 9 km stays in front)
   mat.vertexNode = Fn(() => {
@@ -290,7 +309,7 @@ export interface EnvironmentRig {
   holdParts(on: boolean): void;
 }
 
-export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail: number, shading: ShadeScene | null, lakefront: FieldLamp[] = []): EnvironmentRig {
+export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail: number, shading: ShadeScene | null, lakefront: FieldLamp[] = [], photos: SkyPhotos = { dawn: null, night: null }): EnvironmentRig {
   const group = new THREE.Group();
   group.name = 'environment';
 
@@ -381,6 +400,7 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail:
       rig.preset = p;
       SKY.cloudOrigin.value.set(...lf.cloudOrigin);
       setSky(p, tod === 'dawn', lf.cities, lf.cityGlow ?? 1, (x, z) => terrain.heightAt(x, z));
+      showSkyPhoto(tod === 'rain' ? null : photos[tod], p.keyDir, tod === 'dawn');
       // (the reflection environment is drawn from the dome as it stands from the camera now)
       aimSky(sky.position);
       key.color.set(p.keyColor);
@@ -395,8 +415,11 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail:
       scene.fog = fog;
       scene.fogNode = aerialPerspective;
       setAtmosphere(p, lf.cloudLevel);
+      photoAir(tod === 'dawn' ? photos.dawn?.air : null);
       renderer.toneMappingExposure = p.exposure;
       setGrade(p.grade);
+      setMetering(METERING[p.night ? 'night' : 'day']);
+      NEAR.lamps.value = p.night ? 1 : 0.1;
       showLandscape(relief);
       if (surface) {
         surface.scatter.value.set(p.sea).multiplyScalar(p.night ? 0.45 : 0.6);

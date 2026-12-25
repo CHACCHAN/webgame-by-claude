@@ -3,6 +3,7 @@ import { gunzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildNear } from '../city/build';
 import { KIND, LEVEL, PER, PROP, STAIRS, TILE, decodeSheet, type Sheet } from '../city/format';
+import { straightened } from '../city/kerbLines';
 import { MARK } from '../city/paving';
 import { AT, KINDS, PUT, THING, WHEN, whenOf } from '../city/things/kinds';
 import { Spots, type ShopSpot } from '../city/things/spots';
@@ -85,14 +86,14 @@ describe.skipIf(!existsSync(PACK))('what stands loosely in Shinjuku\'s streets (
     // ---- what lies on the ground, and the ground as a wheel meets it: corners and kind of each triangle, by cells of 4 m
     const { position, area } = t.ground.attributes, cells = () => Array.from({ length: 32 * 32 }, (): number[][] => []), marks = cells(), ground = cells(), at4 = (v: number) => Math.min(31, Math.max(0, Math.floor(v / 4)));
     for (let i = 0; i < t.ground.index.length; i += 3) {
-      const a = t.ground.index[i], m = area.array[4 * a + 1], laid = i >= t.solid;
+      const a = t.ground.index[i], m = area.array[4 * a + 1], laid = i < t.ground.index.length - t.solid;
       if (laid && m !== MARK.guide && m !== MARK.warn && m !== MARK.stripe) continue;
       const q = [0, 1, 2].flatMap((k) => Array.from(position.array.subarray(3 * t.ground.index[i + k], 3 * t.ground.index[i + k] + 3)));
       q.push(area.array[4 * a]);
       for (let j = at4(Math.min(q[2], q[5], q[8])); j <= at4(Math.max(q[2], q[5], q[8])); j++) for (let k = at4(Math.min(q[0], q[3], q[6])); k <= at4(Math.max(q[0], q[3], q[6])); k++) (laid ? marks : ground)[j * 32 + k].push(q);
     }
     const kerbs: number[][] = [], walls = Array.from({ length: t.stops.length / 6 }, (_, i) => Array.from(t.stops.subarray(6 * i, 6 * i + 4)));
-    for (const b of tile.borders) if ((b.left === KIND.road) !== (b.right === KIND.road)) for (let i = 0; i < b.pts.length - (b.closed ? 0 : 2); i += 2) kerbs.push([b.pts[i], b.pts[i + 1], b.pts[(i + 2) % b.pts.length], b.pts[(i + 3) % b.pts.length]].map((v) => v / 100));
+    for (const b of straightened(tile.borders)) if ((b.left === KIND.road) !== (b.right === KIND.road)) for (let i = 0; i < b.pts.length - (b.closed ? 0 : 2); i += 2) kerbs.push([b.pts[i], b.pts[i + 1], b.pts[(i + 2) % b.pts.length], b.pts[(i + 3) % b.pts.length]].map((v) => v / 100));
     const doors = shops.mock.results.map((r) => r.value as ShopSpot).filter((s) => !s.shut), to = (of: number[][], px: number, pz: number) => of.reduce((d, w) => Math.min(d, away(px, pz, w[0], w[1], w[2], w[3])), Infinity);
 
     for (const p of all) {

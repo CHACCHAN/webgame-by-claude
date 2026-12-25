@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { registerCarTemplate } from './CarModel';
 import type { CarId } from '../vehicle/carSpecs';
+import { lensGlow, lightLenses } from './lampGlass';
 import { baked, mergeRigidParts } from './mergeParts';
 import { identifyOptics } from './rearOptics';
 import { asset } from '../../files';
@@ -38,8 +39,9 @@ export async function loadCarTemplates(ids: CarId[]) {
         const head = await fetch(url, { method: 'HEAD' });
         const type = head.headers.get('content-type') ?? '';
         if (!head.ok || type.includes('text/html')) return;
-        const gltf = await loader.loadAsync(url);
+        const [gltf, glow] = await Promise.all([loader.loadAsync(url), lensGlow(id)]);
         prepareCar(id, gltf.scene);
+        lightLenses(gltf.scene, glow);
         registerCarTemplate(id, gltf.scene);
         loaded.push(id);
       } catch (e) {

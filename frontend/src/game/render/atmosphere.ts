@@ -38,6 +38,12 @@ export function setAtmosphere(p: Preset, level: number) {
   glow.value.set(p.keyColor).multiplyScalar((p.night ? 0.006 : 0.55) * (1 - p.overcast));
 }
 
+/** the air's own light, away from the sun and towards it, where a photograph of the sky says it (`skyPhoto.ts`; after `setAtmosphere`) */
+export function setAirLight(from: THREE.Color, to: THREE.Color) {
+  away.value.copy(from);
+  toward.value.copy(to);
+}
+
 /** At a lamp or a headlight the scattered light scales with the same local density as the view through it. */
 export function airDensity(y: number, a = profile.value) {
   return THREE.MathUtils.clamp(1 + (a.z - y) * a.w, THIN, THICK);

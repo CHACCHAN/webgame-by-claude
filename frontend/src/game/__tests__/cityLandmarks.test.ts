@@ -6,6 +6,7 @@ import { KIND, PER, SHEET, TILE, decodeSheet, type Sheet } from '../city/format'
 import { tileOf, triangulate } from '../city/ground';
 import { FILMS, GATE, addLandmarks, landmarksOf } from '../city/landmarks';
 import { Solids } from '../city/mesh';
+import { GLOW } from '../city/shops';
 import type { StreetOut } from '../city/street';
 
 const PACK = `${process.cwd()}/public/city/shinjuku`, there = existsSync(`${PACK}/index.json`);
@@ -30,7 +31,7 @@ describe('the great signs of the town', () => {
     const build = (x0: number, z0: number) => {
       const out = { tall: new Solids(), posts: [] as number[] } as StreetOut, glows: number[] = [];
       addLandmarks(out, glows, marks, x0, z0, TILE, () => 33);
-      return { faces: out.tall.index.n / 3, posts: out.posts.length / 4, glows: glows.length / 9 };
+      return { faces: out.tall.index.n / 3, posts: out.posts.length / 4, glows: glows.length / GLOW };
     };
     const corners = new Set([...marks.screens, ...marks.gates].map((m) => `${Math.floor(m.x / TILE) * TILE},${Math.floor(m.z / TILE) * TILE}`)), sum = { posts: 0, glows: 0 };
     for (const c of corners) {

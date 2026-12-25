@@ -910,14 +910,14 @@ function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = fal
   // glowed against a low sun, and glittered under the moon in the rain)
   // Levels beginning within 60 m already receive the key's shadow (including the
   // atlas). Reserve the four extra reads per vertex for levels without that light.
-  // z, in a town: the sky its houses leave to this height of the crown.
-  const far: N = smoothstep(50, 110, I.dist);
-  const lit: N = town ? varying(vec3(1, far, streetSky(I, (positionGeometry as N).y))) : varying(vec2(span.value.x < 60 ? float(1) : I.shade(false, first), far));
+  // In a town x: the sky its houses leave to this height of the crown, z: the same for `aoNode` (`citySkyAt`).
+  const far: N = smoothstep(50, 110, I.dist), street: N = town ? streetSky(I, (positionGeometry as N).y) : null;
+  const lit: N = town ? varying(vec3(street.x, far, street.y)) : varying(vec2(span.value.x < 60 ? float(1) : I.shade(false, first), far));
   // As blades merge in the distance the hillside gives their average normal.
   // Trees blend towards their canopy normal as they approach the impostors.
   const weight = undergrowth ? mix(0.38, 0.69, smoothstep(5, 22, I.dist)) : smoothstep(45, 175, I.lod).mul(0.48);
   const ground: N = varying(vec4((cameraViewMatrix as N).mul(vec4(undergrowth ? I.ground : I.canopy, 0)).xyz, weight));
-  return { I, veg, position, mask, tex, shade: lit.x, far: lit.y, sky: town ? lit.z : null, ground };
+  return { I, veg, position, mask, tex, shade: town ? float(1) : lit.x, far: lit.y, sky: town ? { seen: lit.x, ao: lit.z } : null, ground };
 }
 
 /** m: how a crown in a town takes the lamp whose head it grows round (`LampFieldNode`) */
@@ -967,7 +967,7 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
     lowGrowth(tree, town),
   );
   mat.colorNode = vec4(albedo, 1);
-  mat.aoNode = sky ? ao.mul(sky) : ao;
+  mat.aoNode = sky ? ao.mul(sky.ao) : ao;
   const n: N = texN.rgb.mul(2).sub(1);
   const own: N = normals ? perturb(normalViewGeometry, vec3(n.xy.mul(0.86), n.z), uv()) : normalViewGeometry;
   const surface: N = bark ? mix(own, perturb(normalViewGeometry, vec3(bark.slope, 1), bark.at), bark.share) : own;
@@ -976,7 +976,7 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
   // comparable to its diffuse reflection at most. Wood, roots and inner branches stay in shade.
   const glow: N = albedo.mul(leaf).mul(through).mul(kin.translucency).mul(mix(0.29, 0.052, far));
   if (mat instanceof MeshLambertNodeMaterial) {
-    (mat as N).emissiveNode = sky ? canopySky(albedo).mul(through).mul(sky) : canopySky(albedo).mul(through);
+    (mat as N).emissiveNode = sky ? canopySky(albedo).mul(through).mul(sky.seen) : canopySky(albedo).mul(through);
     if (mat instanceof ThinLeafMaterial) mat.throughNode = glow;
     return mat;
   }
@@ -1006,7 +1006,7 @@ function firstMaterial(span: Span, sway: boolean, undergrowth: boolean, tree: bo
   mat.positionNode = position(sway);
   mat.maskNode = mask;
   const hue: N = foliageTint(I.tint);
-  mat.colorNode = vec4(byNight(tex.rgb.mul(hue).mul(veg.r.mul(0.8).add(0.2)).mul(mix(1, 0.68, wet)).mul(shade), lowGrowth(tree, town)).mul(sky ? skyLight.mul(sky) : skyLight), 1);
+  mat.colorNode = vec4(byNight(tex.rgb.mul(hue).mul(veg.r.mul(0.8).add(0.2)).mul(mix(1, 0.68, wet)).mul(shade), lowGrowth(tree, town)).mul(sky ? skyLight.mul(sky.seen) : skyLight), 1);
   return mat;
 }
 
@@ -1072,11 +1072,36 @@ function rockMaterial(normals: boolean, span: Span) {
   return mat;
 }
 
+/** the gaps between the leaves in a tree's shade (quality ultra; live for a pair: 0 = only the gaps between its boughs) */
+export const sunflecks = uniform(1).setGroup(renderGroup);
+
+/** soft noise of two sizes that repeats: 6.4 m of leaves, 128 texels a side (a shadow map is most of its cost in what each texel asks for) */
+let leafGaps: THREE.DataTexture | undefined;
+function gapsOf(side = 128) {
+  if (leafGaps) return leafGaps;
+  const cells = (n: number, salt: number) => {
+    const hash = (i: number, j: number) => { const h = Math.sin(((i + n) % n) * 127.1 + ((j + n) % n) * 311.7 + salt) * 43758.5453; return h - Math.floor(h); };
+    return (x: number, y: number) => {
+      const i = Math.floor(x * n), j = Math.floor(y * n), u = x * n - i, v = y * n - j, s = u * u * (3 - 2 * u), t = v * v * (3 - 2 * v);
+      return (hash(i, j) * (1 - s) + hash(i + 1, j) * s) * (1 - t) + (hash(i, j + 1) * (1 - s) + hash(i + 1, j + 1) * s) * t;
+    };
+  };
+  const large = cells(32, 0), small = cells(75, 7.3), data = new Uint8Array(side * side);
+  for (let j = 0, k = 0; j < side; j++) for (let i = 0; i < side; i++) data[k++] = Math.round(255 * (large(i / side, j / side) * 0.6 + small(i / side, j / side) * 0.4));
+  const t = (leafGaps = new THREE.DataTexture(data, side, side, THREE.RedFormat));
+  t.name = 'gaps between leaves';
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
 /**
  * The material of the shadow meshes: only where the vertex goes and the cutout. `hull`: a tree's closed shape
- * (`hullOf`), one side of it, opened out along the outline by the nearest light-facing view of its crown.
+ * (`hullOf`), one side of it, opened out along the outline by the nearest light-facing view of its crown. `dappled`: with
+ * the gaps between its leaves (`sunflecks`; only for a picture gathered from many frames).
  */
-function shadowMaterial(reach: Reach, hull: boolean) {
+function shadowMaterial(reach: Reach, hull: boolean, dappled: boolean) {
   const mat = new MeshBasicNodeMaterial();
   mat.side = hull ? THREE.FrontSide : THREE.DoubleSide;
   const I = instanceNodes();
@@ -1105,7 +1130,10 @@ function shadowMaterial(reach: Reach, hull: boolean) {
     const crown: N = varying(veg.a);
     const facing: N = (varying(I.turn(normalLocal)) as N).normalize().dot(keyDir as N).abs();
     const limit: N = mix(0.36, 0.08, smoothstep(0.1, 0.58, facing));
-    mat.maskShadowNode = coverage.greaterThan(mix(-0.15, limit, crown));
+    // (the picture of the crown holds its boughs; between them a crown is leaves, and the sun comes through by the gaps of a hand's width:
+    // at ultra the shade of a tree is dappled, its light blurred by how far it fell, and no longer a few smooth shapes)
+    const boughs: N = coverage.greaterThan(mix(-0.15, limit, crown));
+    mat.maskShadowNode = dappled ? boughs.and((texture(gapsOf(), vec2(x, (positionGeometry as N).y).div(6.4)) as N).r.greaterThan(sunflecks.mul(gathering).mul(crown).mul(0.4))) : boughs;
   } else mat.maskShadowNode = (texture(kin.leaf, uv()) as N).a.greaterThan(0.4);
   return mat;
 }
@@ -1196,8 +1224,8 @@ function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second'
     mat.depthWrite = false;
   }
   mat.colorNode = vec4(albedo, 1);
-  (mat as N).emissiveNode = sky ? canopySky(albedo).mul(sky) : canopySky(albedo);
-  if (sky) (mat.aoNode = sky), (mat.userData.lampSoft = LAMP_SOFT);
+  (mat as N).emissiveNode = sky ? canopySky(albedo).mul(sky.x) : canopySky(albedo);
+  if (sky) (mat.aoNode = sky.y), (mat.userData.lampSoft = LAMP_SOFT);
   // the baked normal is in the view's frame: right, up, towards the viewer
   const basis: N = varying(vec4(right.x, right.z, dir.x, dir.y));
   const n: N = normals ? (texture(kin.impN, coord) as N).rgb.mul(2).sub(1) : vec3(0, 0, 1);
@@ -1705,7 +1733,7 @@ export class Forest {
       kin.use(this.kins[species]);
       if (level >= 12) m = impostorMaterial(normals, span, this.onePass ? 'single' : level === 12 ? 'first' : 'second', this.town, this.opts.soft) as unknown as THREE.Material;
       else if (level >= 8) m = firstMaterial(span, level === 8, this.undergrowth, !!sp.model.imp, this.town, this.opts.soft) as unknown as THREE.Material;
-      else if (level >= 4) m = shadowMaterial(this.reach, level === 5) as unknown as THREE.Material;
+      else if (level >= 4) m = shadowMaterial(this.reach, level === 5, !!(this.opts.soft || this.town)) as unknown as THREE.Material;
       else m = (rock ? rockMaterial(normals, span) : plantMaterial(normals, span, prepass, level === 0, this.undergrowth, !!sp.model.imp, this.compact, this.town, this.opts.soft)) as unknown as THREE.Material;
       this.materials.set(key, m);
     }

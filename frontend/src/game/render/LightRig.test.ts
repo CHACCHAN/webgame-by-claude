@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { softbox } from './softbox';
 import { HEADLIGHT, LightRig, type BeamSource } from './LightRig';
 import type { BeamLight } from './coatGlint';
 import { gpuBytes } from './gpuBytes';
@@ -79,12 +80,18 @@ describe('the light rig', () => {
     // (a source that says nothing of its lamps: the common colour, a level body, a point)
     expect(s[1].color.getHexString()).toBe(new THREE.Color(HEADLIGHT.color).getHexString());
     expect([s[1].bodyUp.y, s[1].near, s[1].pattern, s[1].dip, s[1].kink]).toEqual([1, 0, 1, 0, 0]);
-    // the garage takes the first spot: three.js' own cone and fall-off, the coat's highlight as it was
+    // the garage takes the first spot: three.js' own cone and fall-off, hardly a point in the coat (the strips of light over the vehicle
+    // are what it shows, `softbox.ts`)
     rig.showroomOn = true;
     rig.showroom.intensity = 70;
     rig.beams([halogen]);
-    expect([s[0].pattern, s[0].dip, s[0].kink, s[0].near, s[0].coat.gain, s[0].shadow.focus]).toEqual([0, 0, 0, 0, 0.6, 1]);
+    expect([s[0].pattern, s[0].dip, s[0].kink, s[0].near, s[0].coat.gain, s[0].shadow.focus]).toEqual([0, 0, 0, 0, 0.1, 1]);
+    expect(softbox.at.w).toBe(softbox.level);
     expect([s[1].pattern, s[1].dip, s[1].kink, s[1].near]).toEqual([1, 0.5, 1, 4.9]);
+    // … and gives it back with the shadow of a lamp, not of a soft box
+    rig.showroomOn = false;
+    rig.beams([halogen]);
+    expect([softbox.at.w, s[0].shadow.radius]).toEqual([0, 1]);
   });
 });
 

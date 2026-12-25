@@ -6,6 +6,7 @@ import { FRONT } from '../city/fronts';
 import { Heights, triangulate } from '../city/ground';
 import { addBuilding, wallTops, type HouseOut, Walls } from '../city/houses';
 import { Solids } from '../city/mesh';
+import { CASE, MAKE } from '../city/signs';
 
 const LOT = 3, street = (k: number) => k <= 2;
 /** a map of characters: `.` lot, `=` road, `g` green; cells of 1 m from (0, 0) */
@@ -96,10 +97,12 @@ describe('a building whose surveyed roof lies under its own height', () => {
 
 describe('the signs on a front', () => {
   /** the boards of a building that look along x or z: which way, how far out, from … to along it, from … to in height (m) */
-  const boards = ({ walls }: HouseOut) => {
+  // (the paper of a lantern is a board to the shader, bent round: it hangs before a front, never flat on it)
+  const LANTERN = MAKE.vinyl + 8 * CASE.bronze;
+  const boards = ({ walls }: HouseOut, lanterns = false) => {
     const { position: { array: P }, normal: { array: N }, face: { array: F } } = walls.buffers().attributes, list: { way: string; out: number; a: [number, number]; y: [number, number] }[] = [];
     for (let i = 0; 3 * i < P.length; i += 4) {
-      if (F[4 * i] !== FRONT.board) continue;
+      if (F[4 * i] !== FRONT.board || (F[4 * i + 3] === LANTERN) !== lanterns) continue;
       const nx = N[4 * i], nz = N[4 * i + 2], c = nx ? 2 : 0, p = P[3 * i + c], q = P[3 * i + 3 + c];
       list.push({ way: `${nx},${nz}`, out: (P[3 * i + 2 - c] * (nx || nz)) / 127, a: [Math.min(p, q), Math.max(p, q)], y: [P[3 * i + 1], P[3 * i + 7]] });
     }
@@ -107,19 +110,22 @@ describe('the signs on a front', () => {
   };
   it('hang clear of one another: none before a second one', () => {
     const wall = { gap: 7, street: 5, set: 0 }, sheet = { y: new Int16Array(POINTS * POINTS), tiles: [] } as unknown as Sheet;
-    let all = 0;
+    let all = 0, lit = 0;
     for (let k = 0; k < 120; k++) {
       const out: HouseOut = { walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [], glows: [], names: new Map() }, o = 1000 * k, w = 800 + 75 * (k % 13), storeys = 2 + (k % 8);
       addBuilding(out, { ring: [0, 0, w, 0, w, 1200, 0, 1200].map((v) => v + o), base: 0, height: 36 * storeys, storeys, use: [USE.shop, USE.mixed, USE.office][k % 3], build: 2, town: 0, walls: [wall, wall, wall, wall], roofs: [] }, new Heights(sheet, 0, 0), 0.9, { kind: () => KIND.pavement, y: () => 0 });
       const list = boards(out);
       all += list.length;
+      // (lanterns hang under the shops' signs, not before them, and high enough to walk past)
+      const signs = list.filter((p) => p.a[1] - p.a[0] > 1.5 && p.y[0] > 2);
+      for (const p of boards(out, true)) lit++, expect(p.y[0]).toBeGreaterThan(1.7), signs.length && expect(p.y[1]).toBeLessThanOrEqual(Math.min(...signs.map((q) => q.y[0])));
       for (const [i, p] of list.entries()) for (const q of list.slice(i + 1)) {
         const wide = Math.min(p.a[1], q.a[1]) - Math.max(p.a[0], q.a[0]), high = Math.min(p.y[1], q.y[1]) - Math.max(p.y[0], q.y[0]);
         // (the first long sign hung before the shops' own)
         if (p.way === q.way && Math.abs(p.out - q.out) < 0.6) expect(Math.min(wide, high), `house ${k} at ${p.y[0].toFixed(1)} m and ${q.y[0].toFixed(1)} m`).toBeLessThan(0.02);
       }
     }
-    expect(all).toBeGreaterThan(2000);
+    expect(all).toBeGreaterThan(2000), expect(lit).toBeGreaterThan(500);
   });
 });
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { If, Loop, cross, dot, float, int, max, mix, renderGroup, smoothstep, uniform, uniformArray, vec3 } from 'three/tsl';
+import { If, Loop, cross, dot, float, int, max, mix, smoothstep, uniform, vec3 } from 'three/tsl';
+import { renderTable } from './renderTable';
 import { LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, lampCut, type LampField } from './lampField';
 import { smoothstep as smooth } from '../util/math';
 import type { Float, Vec3, Vec4 } from './tslNoise';
@@ -15,7 +16,7 @@ const REACH = 29;
 const STRIDE = 4;
 const VERTICAL = new THREE.Vector4(0, 1, 0, 0);
 const entries = Array.from({ length: BARRIER_COUNT * STRIDE }, () => new THREE.Vector4());
-const data = uniformArray(entries).setGroup(renderGroup);
+const data = renderTable(entries);
 const count = uniform(0, 'int');
 
 interface Panel {

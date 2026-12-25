@@ -35,7 +35,7 @@ export interface TileLight {
 const N = SHEET / FINE;
 /** the height (m over the sea) of the roof over each 2 m of a sheet, 0 = open: once per sheet */
 const rasters = new WeakMap<Sheet, Float32Array>();
-function rasterOf(sheet: Sheet): Float32Array {
+export function rasterOf(sheet: Sheet): Float32Array {
   let r = rasters.get(sheet);
   if (r) return r;
   r = new Float32Array(N * N);
