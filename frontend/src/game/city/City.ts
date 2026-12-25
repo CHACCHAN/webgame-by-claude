@@ -7,6 +7,7 @@ import type { Landform } from '../track/landforms';
 import type { TerrainData } from '../track/terrain';
 import type { Track } from '../track/Track';
 import { FRONTS, cityLight } from '../render/cityLight';
+import { NEAR } from '../render/nearLight';
 import { FIELD_LAMPS, LAMP_BEAM, LAMP_CANDELA, TOWN_LAMPS } from '../render/lampField';
 import { probing, reflects } from '../render/reflectionProbe';
 import type { GameRenderer } from '../render/RenderHost';
@@ -376,6 +377,8 @@ export class City {
     cityLight.from.set(-key.x, -key.z).normalize();
     F.lit.value = p.night ? 1 : 0.35;
     F.room.value = p.night ? 0.55 : 0.4;
+    // (who stands before a shop throws his shade in the finer light itself, `Bystanders.ts`: not a second time out of the picture)
+    NEAR.cast.value = this.finer ? 0 : 1;
     const truer = p.night && this.finer ? TRUER : { shop: 1, sign: 1, lamps: 1, sky: 1 };
     cityLight.dim = truer.sky;
     F.sign.value = p.night ? 2.2 * truer.sign : 0.4;
