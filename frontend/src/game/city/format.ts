@@ -11,7 +11,7 @@
  * before would misread, or whose files do not belong to the index of the one before: a page left open while the game
  * is updated then reads nothing of it (`OTHER_FORMAT`), and is loaded anew.
  */
-export const FORMAT = 3;
+export const FORMAT = 4;
 /** what is thrown over data of another `FORMAT` */
 export const OTHER_FORMAT = 'the city\'s data is of another version';
 export const TILE = 128;

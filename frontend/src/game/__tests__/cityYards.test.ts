@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { banksOf, evened } from '../../../tools/city/yards';
-import { CLASS, banked, riversOf, sharp, stepped } from '../../../tools/city/land';
+import { CLASS, banked, riversOf, sharp } from '../../../tools/city/land';
 
 const W = 80, H = 60, CELL = 2;
 /** a field of heights, the outermost points held */
@@ -92,24 +92,5 @@ describe('the banks of the rivers in the elevation model (tools/city/land.ts)', 
     expect(rivers[12 * W2 + 50]).toBe(1);
     expect(rivers[50 * W2 + 40]).toBe(0);
     expect(rivers[2 * W2 + 2]).toBe(0);
-  });
-});
-
-describe("the station's pit in the elevation model (tools/city/land.ts)", () => {
-  it('has a floor and a rim, both level, and nothing between them', () => {
-    // a pit 40 m wide and 7 m deep whose walls the model draws as slopes 10 m long, on ground that falls by 2 %
-    const m = { x0: 0, z0: 0, cell: 2.5, nx: 60, nz: 60 }, rim = (x: number) => 39 + (75 - x) * 0.02, dem = Float32Array.from({ length: 3600 }, (_, k) => {
-      const x = (k % 60) * 2.5, z = Math.floor(k / 60) * 2.5, out = Math.max(Math.abs(x - 75), Math.abs(z - 75)) - 20;
-      return out <= -5 ? 32 : out >= 5 ? rim(x) : 32 + ((rim(x) - 32) * (out + 5)) / 10;
-    });
-    const out = stepped(dem, m, [20, 20, 130, 130], 35.5);
-    for (let k = 0; k < 3600; k++) {
-      const x = (k % 60) * 2.5, z = Math.floor(k / 60) * 2.5;
-      if (out[k] < 35.5) expect(out[k]).toBeCloseTo(32, 1);
-      else expect(Math.abs(out[k] - rim(x))).toBeLessThan(0.2);
-      expect(out[k] < 35.5).toBe(dem[k] < 35.5);
-      // (outside the box nothing is touched)
-      if (x < 17 || z > 133) expect(out[k]).toBe(dem[k]);
-    }
   });
 });

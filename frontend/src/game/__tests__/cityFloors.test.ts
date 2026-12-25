@@ -8,7 +8,7 @@ import { CityPhysics } from '../city/CityPhysics';
 import type { CityStream, Near } from '../city/CityStream';
 import { RAISE, buildNear, latticeAt, type NearTile } from '../city/build';
 import { FloorRelief, floorAt, isDeck } from '../city/floors';
-import { FLOOR, KIND, NONE, PER, POINTS, SHEET, SIDE_POINTS, TILE, decodeSheet, emptyTile, type Border, type CityIndex, type Floor, type Sheet } from '../city/format';
+import { FLOOR, KIND, NONE, PER, POINTS, SHEET, SIDE_POINTS, TILE, decodeSheet, emptyTile, type Border, type Floor, type Sheet } from '../city/format';
 import { groundMesh, tileOf, triangulate } from '../city/ground';
 import { SHINJUKU } from '../city/shinjuku';
 import { Track } from '../track/Track';
@@ -184,6 +184,17 @@ describe('floors over and under the ground', () => {
     expect(blocked(near.stops, 80, 30, 94, 30, 10.5)).toBe(true);
     expect(blocked(near.stops, 80, 100, 108, 100, 10.5)).toBe(false);
   });
+  it('close the hairline where two of them meet level, from both sides', () => {
+    // (the cut and its tunnel meet across the road at z = 60: upright faces right under it, one that looks back at who drives in, one at who drives out)
+    const { position } = near.solids.attributes, v = position.array as Float32Array, ix = near.solids.index!, across = { in: 0, out: 0 };
+    for (let k = 0; k < ix.length; k += 3) {
+      const [a, b, c] = [ix[k], ix[k + 1], ix[k + 2]], on = [a, b, c].every((i) => Math.abs(v[3 * i + 2] - 60) < 0.01 && v[3 * i] > 89.9 && v[3 * i] < 98.1 && v[3 * i + 1] > 3.7 && v[3 * i + 1] < 4.001);
+      if (!on) continue;
+      const n = (v[3 * b] - v[3 * a]) * (v[3 * c + 1] - v[3 * a + 1]) - (v[3 * b + 1] - v[3 * a + 1]) * (v[3 * c] - v[3 * a]);
+      across[n < 0 ? 'in' : 'out'] += Math.abs(n) / 2;
+    }
+    for (const w of [across.in, across.out]) expect(w).toBeCloseTo(8 * 0.25, 1);
+  });
   it('leave 4.5 m over the road in the tunnel, and turn every face outward', () => {
     const { position } = near.solids.attributes, v = position.array as Float32Array;
     let low = Infinity;
@@ -193,8 +204,8 @@ describe('floors over and under the ground', () => {
   });
 });
 
-const PACK = `${process.cwd()}/public/city/shinjuku`, there = existsSync(`${PACK}/index.json`) && (JSON.parse(readFileSync(`${PACK}/index.json`, 'utf8')) as CityIndex).format === 3;
-describe.skipIf(!there)('the floors of the town\'s pack', () => {
+const PACK = `${process.cwd()}/public/city/shinjuku`;
+describe.skipIf(!existsSync(`${PACK}/index.json`))('the floors of the town\'s pack', () => {
   it('keep every border, and lie as high as the ground where they meet it', () => {
     // the southern station front, the upper streets of 西新宿, 飯田橋, 四谷見附, 曙橋
     for (const [x, z] of [[-740, 1190], [-1600, 1150], [3170, -280], [1853, 1588], [1238, 855], [-880, 1210], [-1470, 1060]]) {

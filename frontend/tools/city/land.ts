@@ -15,7 +15,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AREA } from './area';
-import { PIT, PIT_WALL, pitOf, pitStrip, samples, type Edge, type Rail } from './network';
+import { PIT, samples, type Edge, type Rail } from './network';
+import { Pit } from './pit';
 import { blur, roughly } from './raster';
 import { Joints, jointsOf, jointsUnder, type Joint } from './cliffs';
 import { Lines, SPAN, Strips, groundNodes, lay as laid, mouths, place, readSpans, type Cut, type Laid } from './spans';
@@ -41,27 +42,28 @@ export const classOf = (kind: number): number => (kind <= 2 || kind === WALL ? C
 /** The streets and tracks on the ground one by one: which of them a place belongs to where several lie side by side. */
 export class Owners {
   private readonly cells = new Map<number, number[]>();
-  /** ax, az, bx, bz, height at a, at b, class, bits: 1 = nothing of it before a, 2 = nothing beyond b, 4 … = 4 × the line it begins at; how far it reaches */
+  /** ax, az, bx, bz, height at a, at b, class, bits: 1 = nothing of it before a, 2 = nothing beyond b, 4 … = 4 × the line it begins at */
   private readonly s: number[] = [];
   private readonly cut: (Cut | null)[] = [null];
-  /** `lines`: where the bridges end that go on from them; `joints`: the abutments there */
-  constructor(edges: Edge[], y: number[][], ramps: number[], rails: (Rail & { y: number[] })[], lines: Lines, private readonly joints: Joints) {
+  /** `lines`: where the bridges end that go on from them; `joints`: the abutments there; `pit`: the station's, its floor is told apart from all else */
+  constructor(edges: Edge[], y: number[][], ramps: number[], rails: (Rail & { y: number[] })[], lines: Lines, private readonly joints: Joints, private readonly pit: Pit | null = null) {
     const ends = new Set<number>(), deep = new Set(ramps), railEnds = new Set<number>();
     for (const e of edges) if (e.level) ends.add(e.a), ends.add(e.b);
     for (const r of rails) if (r.level) railEnds.add(r.a), railEnds.add(r.b);
-    const put = (line: number[], h: number[], cls: number, a: boolean, b: boolean, from: string, to: string, far = 34) => {
+    const put = (line: number[], h: number[], cls: number, a: boolean, b: boolean, from: string, to: string) => {
       const at = samples(line, 4), R = 30, [c0, c1] = lines.ends(from, to, at), n0 = c0 ? this.cut.push(c0) - 1 : 0, n1 = c1 ? this.cut.push(c1) - 1 : 0;
       for (let k = 0; k + 1 < at.length; k++) {
         const p = at[k], q = at[k + 1], n = this.s.length, mine = k < 3 && n0 ? n0 : k + 4 >= at.length && n1 ? n1 : 0;
-        this.s.push(p.x, p.z, q.x, q.z, h[k] / 100, h[k + 1] / 100, cls, (a && k === 0 && !c0 ? 1 : 0) | (b && k + 2 === at.length && !c1 ? 2 : 0) | (4 * mine), far);
+        this.s.push(p.x, p.z, q.x, q.z, h[k] / 100, h[k + 1] / 100, cls, (a && k === 0 && !c0 ? 1 : 0) | (b && k + 2 === at.length && !c1 ? 2 : 0) | (4 * mine));
         for (let j = Math.floor((Math.min(p.z, q.z) - R) / 16); j <= Math.floor((Math.max(p.z, q.z) + R) / 16); j++) for (let i = Math.floor((Math.min(p.x, q.x) - R) / 16); i <= Math.floor((Math.max(p.x, q.x) + R) / 16); i++) (this.cells.get(j * 4096 + i) ?? this.cells.set(j * 4096 + i, []).get(j * 4096 + i)!).push(n);
       }
     };
-    for (const e of edges) if (!e.level && !deep.has(e.id)) put(e.line, y[e.id], CLASS.street, ends.has(e.a), ends.has(e.b), `${e.a}`, `${e.b}`, PIT.has(e.way) ? pitStrip(e) + 0.6 : undefined);
+    for (const e of edges) if (!e.level && !deep.has(e.id) && !(pit && PIT.has(e.way))) put(e.line, y[e.id], CLASS.street, ends.has(e.a), ends.has(e.b), `${e.a}`, `${e.b}`);
     for (const r of rails) if (!r.level) put(r.line, r.y, CLASS.rail, railEnds.has(r.a), railEnds.has(r.b), `r${r.a}`, `r${r.b}`);
   }
   /** the height (m) of the street or track a place belongs to: the nearest that is reached without crossing another's kerb */
   at(cls: number, x: number, z: number, kind: (x: number, z: number) => number): number {
+    if (this.pit?.on(x, z) === 1) return this.pit.floor(x, z);
     const { s } = this, lane = cls === CLASS.rail ? 8 : 0, own = kind(x, z), walls = this.joints.near(x, z);
     let best = 34, y = NaN;
     for (const n of this.cells.get(Math.floor(z / 16) * 4096 + Math.floor(x / 16)) ?? []) {
@@ -71,7 +73,7 @@ export class Owners {
       const line = this.cut[s[n + 7] >> 2];
       if (line && (x - line.x) * line.dx + (z - line.z) * line.dz < 0) continue;
       const c = Math.min(1, Math.max(0, t)), ox = ax + dx * c - x, oz = az + dz * c - z, d = Math.hypot(ox, oz);
-      if (d >= best || d > s[n + 8]) continue;
+      if (d >= best) continue;
       // (each time the way there leaves the carriageway and comes to one again it is another street's)
       let cost = d, was = own === lane, off = !was && classOf(own) === cls;
       for (let q = 0.5; q < d; q += 0.5) {
@@ -227,6 +229,7 @@ export class Sides {
   private readonly clear: Uint8Array;
   private readonly sides: Int16Array;
   private readonly height: Int16Array;
+  readonly pit = Pit.read();
   /** `kind`: what the ground is at a place (SURFACE); `cap`: how high the land may reach there (under a deck) */
   constructor(private readonly kind: (x: number, z: number) => number, private readonly owners: Owners | null, private readonly ends: Ends | null = null, private readonly cap: (x: number, z: number) => number = () => Infinity, given?: { clear: Uint8Array; sides: Int16Array; height: Int16Array }) {
     const load = (f: string) => new Uint8Array(readFileSync(path.join(work, f)));
@@ -236,10 +239,20 @@ export class Sides {
     this.sides = given?.sides ?? new Int16Array(load('sides.bin').buffer);
     this.height = given?.height ?? new Int16Array(load('height.bin').buffer);
   }
-  /** the model as it is (m) */
+  /** the model as it is (m); beside the walls of the station's pit what it says of this side of them */
   model(x: number, z: number) {
-    const { dem, meta: m } = this, u = (x - m.x0) / m.cell, v = (z - m.z0) / m.cell, i = Math.min(m.nx - 2, Math.max(0, Math.floor(u))), j = Math.min(m.nz - 2, Math.max(0, Math.floor(v)));
+    const { dem, meta: m, pit } = this, u = (x - m.x0) / m.cell, v = (z - m.z0) / m.cell, i = Math.min(m.nx - 2, Math.max(0, Math.floor(u))), j = Math.min(m.nz - 2, Math.max(0, Math.floor(v)));
     const a = Math.min(1, Math.max(0, u - i)), b = Math.min(1, Math.max(0, v - j)), k = j * m.nx + i;
+    if (pit?.on(x, z) === 1) return pit.floor(x, z);
+    if (pit?.near(x, z, 6)) {
+      let sum = 0, y = 0;
+      for (let q = -1; q <= 2; q++) for (let p = -1; p <= 2; p++) {
+        if (pit.on(m.x0 + (i + p) * m.cell, m.z0 + (j + q) * m.cell) === 1) continue;
+        const w = 1 / (0.2 + (u - i - p) ** 2 + (v - j - q) ** 2) ** 2;
+        (sum += w), (y += w * dem[k + q * m.nx + p]);
+      }
+      if (sum) return y / sum;
+    }
     return (dem[k] * (1 - a) + dem[k + 1] * a) * (1 - b) + (dem[k + m.nx] * (1 - a) + dem[k + m.nx + 1] * a) * b;
   }
   /** the lattice as the game reads it (m) */
@@ -266,10 +279,24 @@ export class Sides {
       if (!Number.isNaN(y)) return y;
     }
     const u = (x - AREA.x0) / M, v = (z - AREA.z0) / M, i = Math.min(GX - 2, Math.max(0, Math.floor(u))), j = Math.min(GZ - 2, Math.max(0, Math.floor(v))), a = u - i, b = v - j;
+    if (this.pit?.near(x, z, 5)) return this.beside(cls, x + inx, z + inz);
     const s = this.sides, o = (cls - 1) * GX * GZ + j * GX + i;
     let sum = 0, w = 0;
     for (const [k, q] of [[o, (1 - a) * (1 - b)], [o + 1, a * (1 - b)], [o + GX, (1 - a) * b], [o + GX + 1, a * b]] as const) if (s[k] !== NONE) (sum += s[k] * q), (w += q);
     return w > 0.05 ? sum / w / 100 : NaN;
+  }
+  /** `said` beside the walls of the station's pit: its floor's height, or the lattice's points on the ground above */
+  private beside(cls: number, x: number, z: number) {
+    const pit = this.pit!, u = Math.round((x - AREA.x0) / M), v = Math.round((z - AREA.z0) / M), s = this.sides, o = (cls - 1) * GX * GZ;
+    if (pit.on(x, z) === 1) return pit.floor(x, z);
+    let sum = 0, y = 0;
+    for (let j = v - 2; j <= v + 2; j++) for (let i = u - 2; i <= u + 2; i++) {
+      const px = AREA.x0 + i * M, pz = AREA.z0 + j * M, h = s[o + j * GX + i];
+      if (h === NONE || pit.on(px, pz) === 1) continue;
+      const w = 1 / (0.3 + (px - x) ** 2 + (pz - z) ** 2) ** 2;
+      (sum += w), (y += w * h);
+    }
+    return sum ? y / sum / 100 : NaN;
   }
   /**
    * The land at a place at its edge: a plane through the model's points around it that lie on the same piece of land,
@@ -278,11 +305,12 @@ export class Sides {
    * paved ground so far from any street's line that none of them says how high it is)
    */
   land(x: number, z: number, on: number = CLASS.land) {
-    const { dem, clear, meta: m } = this, u = (x - m.x0) / m.cell, v = (z - m.z0) / m.cell, R = 4;
+    const { dem, clear, meta: m, pit } = this, u = (x - m.x0) / m.cell, v = (z - m.z0) / m.cell, R = 4;
+    if (pit?.on(x, z) === 1) return pit.floor(x, z);
     let w0 = 0, wx = 0, wz = 0, wxx = 0, wzz = 0, wxz = 0, wy = 0, wxy = 0, wzy = 0, free = 0;
     for (let j = Math.max(0, Math.ceil(v - R)); j <= Math.min(m.nz - 1, v + R); j++) for (let i = Math.max(0, Math.ceil(u - R)); i <= Math.min(m.nx - 1, u + R); i++) {
       const c = clear[j * m.nx + i];
-      if (!c) continue;
+      if (!c || pit?.on(m.x0 + i * m.cell, m.z0 + j * m.cell) === 1) continue;
       const dx = (i - u) * m.cell, dz = (j - v) * m.cell, d2 = dx * dx + dz * dz;
       if (d2 > 100) continue;
       // on the same piece of land: nothing else in between
@@ -327,9 +355,12 @@ export class Sides {
   held(x: number, z: number, y: number) {
     return this.ends ? this.ends.hold(CLASS.rail, x, z, this.ends.hold(CLASS.street, x, z, y)) : y;
   }
-  /** the height of one side of a border (m): what lies there (its kind), what the other side is, a step into this side */
-  side(kind: number, other: number, x: number, z: number, inx: number, inz: number) {
+  /** the height of one side of a border (m): what lies there (its kind), what the other side is, a step into this side; `down`: it lies on the floor of the station's pit */
+  side(kind: number, other: number, x: number, z: number, inx: number, inz: number, down = false) {
+    if (down) return this.held(x, z, this.pit!.floor(x, z));
     const c = classOf(kind), o = classOf(other);
+    // (where that pit's wall ends beside its floor the step into it does so on the floor)
+    if (kind === WALL && this.pit?.on(x + inx, z + inz) === 1) [inx, inz] = this.pit.off(x, z) ?? [inx, inz];
     if (c !== CLASS.land) {
       const y = this.of(c, x, z, inx, inz), h = Number.isNaN(y) ? this.land(x + inx, z + inz, c) : y;
       // (a wall's top under a bridge stays under it)
@@ -462,28 +493,6 @@ export function banked(dem: Float32Array, m: { nx: number; nz: number }, river: 
   return out;
 }
 
-/** over how many of the model's points a wall between two levels is blurred in it */
-const BLUR = 3;
-/**
- * The elevation model round a pit with upright walls: what lies under `level` becomes its floor, what lies over it the
- * ground round it, and nothing is left of the slope the model has in between. `box`: x0, z0, x1, z1.
- */
-export function stepped(dem: Float32Array, m: { x0: number; z0: number; cell: number; nx: number; nz: number }, box: readonly [number, number, number, number], level: number): Float32Array {
-  const out = dem.slice(), at = (v: number, o: number) => Math.round((v - o) / m.cell);
-  for (let j = Math.max(BLUR, at(box[1], m.z0)); j <= Math.min(m.nz - 1 - BLUR, at(box[3], m.z0)); j++) for (let i = Math.max(BLUR, at(box[0], m.x0)); i <= Math.min(m.nx - 1 - BLUR, at(box[2], m.x0)); i++) {
-    const k = j * m.nx + i, low = dem[k] < level;
-    let y = dem[k], both = false;
-    for (let b = -BLUR; b <= BLUR; b++) for (let a = -BLUR; a <= BLUR; a++) {
-      if (a * a + b * b > BLUR * BLUR + 1) continue;
-      const q = dem[k + b * m.nx + a];
-      if (q < level !== low) both = true;
-      else y = low ? Math.min(y, q) : Math.max(y, q);
-    }
-    if (both) out[k] = y;
-  }
-  return out;
-}
-
 /** the open ramps to the underpasses: where one is still within a hand of the ground beside it the ground takes its height */
 const SINK = 0.3;
 
@@ -499,15 +508,14 @@ function make() {
   };
   const N = GX * GZ, cls = new Uint8Array(N);
   for (let v = 0; v < GZ; v++) for (let u = 0; u < GX; u++) cls[v * GX + u] = classOf(surface[Math.min(nz - 1, v * 4) * nx + Math.min(nx - 1, u * 4)]);
-  const rivers = riversOf(cls, GX);
+  const rivers = riversOf(cls, GX), pit = Pit.read();
   {
     const raw = new Float32Array(new Uint8Array(readFileSync(path.join(work, 'dem.f32'))).buffer), m = JSON.parse(readFileSync(path.join(work, 'dem.json'), 'utf8')) as { x0: number; z0: number; cell: number; nx: number; nz: number };
     let model = banked(sharp(raw, m, mouthsOf(spans, [])), m, (i, j) => {
       const u = Math.round((m.x0 + i * m.cell - AREA.x0) / M), v = Math.round((m.z0 + j * m.cell - AREA.z0) / M);
       return u >= 0 && v >= 0 && u < GX && v < GZ && rivers[v * GX + u] === 1;
     });
-    const pit = pitOf(net.edges, prof.y);
-    if (pit) model = stepped(model, m, pit.box, pit.y + PIT_WALL);
+    if (pit) model = pit.stepped({ data: model, ...m });
     let more = 0;
     for (let k = 0; k < raw.length; k++) if (model[k] - raw[k] > 0.3) more++;
     writeFileSync(path.join(work, 'model.f32'), Buffer.from(model.buffer));
@@ -544,12 +552,21 @@ function make() {
     }
   };
   for (const e of net.edges) {
-    if (e.level || ramps.has(e.id)) continue;
-    const [l, r] = prof.half[e.id].map((v) => v / 10);
-    lay(e.line, prof.y[e.id], l, r, PIT.has(e.way) ? pitStrip(e) + 0.6 : Math.min(24, Math.max(l, r)) + 7, !ends.has(e.a), !ends.has(e.b), false, `${e.a}`, `${e.b}`);
+    if (e.level || ramps.has(e.id) || (pit && PIT.has(e.way))) continue;
+    // (a short piece between two carriageways is not as wide as the junction round it: its height ran on along the strip
+    // between them, a trench of half a metre in the plaza over 諏訪通り's underpass)
+    const most = e.length < 40 ? Math.max(5, 0.35 * e.length) : 99, [l, r] = prof.half[e.id].map((v) => v / 10);
+    lay(e.line, prof.y[e.id], Math.min(l, most), Math.min(r, most), Math.min(24, Math.max(l, r)) + 7, !ends.has(e.a), !ends.has(e.b), false, `${e.a}`, `${e.b}`);
   }
   for (const r of prof.rails) if (!r.level) lay(r.line, r.y, 5, 5, 9, !railEnds.has(r.a), !railEnds.has(r.b), true, `r${r.a}`, `r${r.b}`);
   for (let k = 0; k < N; k++) (S[k] = Sw[k] > 0 ? S[k] / Sw[k] : NaN), (R[k] = Rw[k] > 0 ? R[k] / Rw[k] : NaN);
+  // (down in the station's pit its floor's height, whatever runs along its rim)
+  const inPit: number[] = [];
+  if (pit) for (let v = Math.ceil(pit.j0 / 4) - 4; v <= (pit.j0 + pit.h) / 4 + 4; v++) for (let u = Math.ceil(pit.i0 / 4) - 4; u <= (pit.i0 + pit.w) / 4 + 4; u++) {
+    const k = v * GX + u, x = AREA.x0 + u * M, z = AREA.z0 + v * M;
+    if (pit.on(x, z) === 1) (S[k] = pit.floor(x, z)), (R[k] = NaN);
+    if (pit.near(x, z, 14)) inPit.push(k);
+  }
   log('streets and tracks laid on the lattice');
   // what is left of dents where streets of slightly different heights meet: the paved ground is ironed out over a few
   // metres; a slope stays as it is, and so does a step between two levels
@@ -612,10 +629,11 @@ function make() {
   log('distances');
 
   // ---- the land itself
-  const owners = new Owners(net.edges, prof.y, prof.ramps, prof.rails, lines, abutments);
+  const owners = new Owners(net.edges, prof.y, prof.ramps, prof.rails, lines, abutments, pit);
   const own = new Float32Array(N), sidesOut = new Int16Array(4 * N).fill(NONE), height = new Int16Array(N), given = { clear, sides: sidesOut, height }, plain = new Sides(kind, owners, meets, undefined, given);
   for (let v = 0; v < GZ; v++) for (let u = 0; u < GX; u++) own[v * GX + u] = plain.model(AREA.x0 + u * M, AREA.z0 + v * M);
   const land = blur(own, GX, GZ, 1, 2), y = new Float32Array(N);
+  for (const k of inPit) land[k] = own[k];
   // ---- streets side by side at different heights: there each place takes the height of the one it belongs to, and
   // where two such pieces touch the upper one ends in the top of a wall (under a bridge it is the lower one that does:
   // the foot of its abutment)
@@ -629,6 +647,7 @@ function make() {
       // (beside it too the lattice carries a street's height: that of another one that passes there lower or higher)
       for (const o of [1, GX, -1, -GX]) if (cls[k + o] === c ? o > 0 && Math.abs((Number.isNaN(F[k + o]) ? land[k + o] : F[k + o]) - y) > 0.45 : !Number.isNaN(F[k + o]) && Math.abs(F[k + o] - y) > 0.45) list.push(k, k + o);
     }
+    for (const k of inPit) mixed[k] = 1;
     for (const k of list) for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) if (k + b * GX + a >= 0 && k + b * GX + a < N) mixed[k + b * GX + a] = 1;
     const cells = new Map<number, number>(), of = (i: number, j: number) => {
       const k = j * nx + i, was = cells.get(k);
@@ -704,6 +723,8 @@ function make() {
       was.add(off(i, j + 1) <= off(i + s, j) ? g + nx : g + s), joined++;
     }
     log(`${joined} of its corners filled`);
+    // (all round the station's pit, whatever the ground is there)
+    for (const g of pit?.rim() ?? []) was.add(g);
     (tops.length = 0), was.forEach((g) => tops.push(g));
   }
   // (what the land asks of the streets and tracks beside it)

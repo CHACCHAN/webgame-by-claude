@@ -44,12 +44,10 @@ describe('the lanes on the ground', () => {
     }
     const tracks = new Tracks(web, roads, marks) as unknown as { lane(run: number): { o: Float64Array[]; x: Float64Array; z: Float64Array } };
     let places = 0, close = 0, least = 9;
-    // (open in the city's data: three lanes on the 13 m of the slip road at the station's west exit, where an island leaves 3.7 m)
-    const known = (x: number, z: number) => Math.hypot(x + 1165, z - 783) < 4;
     for (const r of web.runs) {
       if (r.lanes < 2) continue;
       const { o, x, z } = tracks.lane(r.id);
-      for (let i = 0; i < x.length; i++) for (let u = 1; u < r.lanes && here(x[i], z[i]) && !known(x[i], z[i]); u++) {
+      for (let i = 0; i < x.length; i++) for (let u = 1; u < r.lanes && here(x[i], z[i]); u++) {
         const d = o[u][i] - o[u - 1][i];
         places++, (least = Math.min(least, d));
         if (d < 2.3) close++;

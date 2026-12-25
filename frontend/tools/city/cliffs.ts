@@ -136,6 +136,8 @@ function even(v: Float64Array, closed: boolean) {
   }
 }
 
+/** a place and what lies a step from it (m): a border's points are half a metre apart */
+const AROUND = [[0, 0], [0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]] as const;
 /** Works out where borders (metres, points every half metre or so) step, and which others run too near a step. */
 export function steps(arcs: { left: number; right: number; closed: boolean; pts: number[]; on?: Uint8Array }[], sides: Sides): Stepped[] {
   const broken = new Set<number>(), cell = (x: number, z: number) => Math.floor((z - AREA.z0) / M) * 8192 + Math.floor((x - AREA.x0) / M);
@@ -144,8 +146,20 @@ export function steps(arcs: { left: number; right: number; closed: boolean; pts:
     for (let i = 0; i < n; i++) (s.x[i] = pts[2 * i]), (s.z[i] = pts[2 * i + 1]);
     return s;
   });
-  const find = (s: Stepped, i: number) => {
+  // On the floor of the station's pit a side of a border lies as a whole or not at all, a wall stands all round it. It is
+  // asked for the whole border: where three kinds meet a step into one of them ends in another, and the floor climbed the
+  // wall there.
+  const down = (s: Stepped, kind: number, k: 1 | -1) => {
     const n = s.x.length;
+    let on = 0;
+    if (sides.pit && kind !== WALL && kind !== VOID) for (let i = 0; i < n; i++) {
+      const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = s.x[b] - s.x[a], dz = s.z[b] - s.z[a], f = (0.6 * k) / (Math.hypot(dx, dz) || 1);
+      if (sides.pit.on(s.x[i] + dz * f, s.z[i] - dx * f) === 1) on++;
+    }
+    return on * 2 > n;
+  }, below = new Map(out.map((s) => [s, [down(s, s.left, 1), down(s, s.right, -1)]]));
+  const find = (s: Stepped, i: number) => {
+    const n = s.x.length, [dl, dr] = below.get(s)!;
     let tx = 0, tz = 0;
     // (points moved onto a bridge's line may lie on one another)
     for (let w = 2; w < 7 && Math.hypot(tx, tz) < 0.5; w++) {
@@ -154,8 +168,8 @@ export function steps(arcs: { left: number; right: number; closed: boolean; pts:
     }
     const k = 0.4 / (Math.hypot(tx, tz) || 1);
     // (left of the way: (dz, −dx))
-    s.l[i] = sides.side(s.left, s.right, s.x[i], s.z[i], tz * k, -tx * k);
-    s.r[i] = sides.side(s.right, s.left, s.x[i], s.z[i], -tz * k, tx * k);
+    s.l[i] = sides.side(s.left, s.right, s.x[i], s.z[i], tz * k, -tx * k, dl);
+    s.r[i] = sides.side(s.right, s.left, s.x[i], s.z[i], -tz * k, tx * k, dr);
   };
   for (const s of out) {
     if ((s.left === VOID) !== (s.right === VOID)) {
@@ -172,7 +186,7 @@ export function steps(arcs: { left: number; right: number; closed: boolean; pts:
         far[i] = own[i];
         if (!s.on[i] && Math.abs(own[i] - sides.lattice(s.x[i], s.z[i])) < 0.1) continue;
         s.told[i] = 2;
-        for (const [a, b] of [[0, 0], [0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]]) broken.add(cell(s.x[i] + a, s.z[i] + b));
+        for (const [a, b] of AROUND) broken.add(cell(s.x[i] + a, s.z[i] + b));
       }
       continue;
     }
@@ -186,13 +200,21 @@ export function steps(arcs: { left: number; right: number; closed: boolean; pts:
     if (classOf(s.right) === CLASS.land) even(s.r, s.closed);
     for (let i = 0; i < n; i++) if (Math.abs(s.l[i] - s.r[i]) >= STEP) {
       s.told[i] = 2;
-      for (const [a, b] of [[0, 0], [0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]]) broken.add(cell(s.x[i] + a, s.z[i] + b));
+      for (const [a, b] of AROUND) broken.add(cell(s.x[i] + a, s.z[i] + b));
     }
   }
+  // (… and the lattice's squares with a corner on either side of the pit's wall, also where the wall's own line only comes
+  // close: another border across such a one hung three metres down into the pit)
+  const torn = (x: number, z: number) => {
+    const i = Math.floor((x - AREA.x0) / M), j = Math.floor((z - AREA.z0) / M);
+    let is = 0;
+    for (let q = 0; q < 4; q++) is |= sides.pit!.on(AREA.x0 + (i + (q & 1)) * M, AREA.z0 + (j + (q >> 1)) * M) === 1 ? 1 : 2;
+    return is === 3;
+  }, split = (x: number, z: number) => broken.has(cell(x, z)) || (!!sides.pit && AROUND.some(([a, b]) => torn(x + a, z + b)));
   for (const s of out) {
     if (s.left === VOID && s.right === VOID) continue;
     const n = s.x.length, open = s.left === VOID || s.right === VOID;
-    for (let i = 0; i < n; i++) if (broken.has(cell(s.x[i], s.z[i]))) {
+    for (let i = 0; i < n; i++) if (split(s.x[i], s.z[i])) {
       if (s.told[i] !== 2 && !open) find(s, i);
       s.told[i] = 1;
     }

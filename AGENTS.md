@@ -373,6 +373,9 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   stands or drives asks `CityPhysics.surface(x, z, from)` (the highest surface not over `from`), never the land's height
   alone (`heightAt`: in a cut there is only a floor and no land). A river bed can lie below sea level: 0 is a height, never
   a sign for "nothing here". `PROP.subway` stands at the middle of a stair's mouth, its measures are `STAIRS` in `format.ts`.
+  The network's heights (`Street.y`) come from the finished floors (`settle.ts`); the streets on the sunken plaza of the west exit have them though they
+  are level 0. Compare figures of `tools/city/drive.ts` only between runs of the same version of the tool. The pack's tests fail, not skip, with a pack of
+  another `FORMAT`.
   Whether a lamp can be seen from a place in the town is `CitySight.clear` (`city/sight.ts`: walls and decks) times `trains.shade.clear`: whatever
   lists lamps by distance alone shows those behind the houses (`filmEmitters`' `clear`, from `scenery.imageClear`).
   A tile's culling sphere comes from its real corners (`CityStream.geometryOf`), never from the tile's size. A whole number carried in a
