@@ -275,7 +275,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
 
   // ------------------------------------------------------------- trees
   group.add(trees);
-  const clutter = buildClutter(track, terrain, quality.treeDensity, surfaceTexture, keepOut, { vegetation: quality.vegetation, views, keepRoot, walls, verge: verge && { strips: verge, bases } });
+  const clutter = buildClutter(track, terrain, quality.treeDensity, surfaceTexture, keepOut, { vegetation: quality.vegetation, views, keepRoot, walls, crowns: crowns?.cover, verge: verge && { strips: verge, bases } });
   walls.release();
   group.add(clutter);
   const turbines = buildTurbines(terrain, nightEmissive, terrainMat);
@@ -1228,6 +1228,7 @@ export function buildTrees(
       opts.crowns?.add(p.x, p.z, r);
     }
     const forest = new Forest(set.species, plants, {
+      soft: veg.soft,
       ranges: [full ? 28 * veg.range : 0, (full ? 80 : 60) * veg.range, (full ? 190 : 160) * veg.range],
       // (the shadow map is a square around a point ahead of the camera: the trees in a circle that covers all of
       // it but the corners)
@@ -1456,7 +1457,7 @@ export function buildClutter(
   surfaceTexture: (n: SurfaceName, srgb: boolean) => THREE.Texture | null,
   keepOut: { x: number; z: number; r: number }[],
   /** the autobahn's: where along / beside the road (+ = right) clutter may go, and no rocks */
-  opts: { banks?: AutobahnBanks; verge?: { strips: VergeStrip[]; bases: LampBase[] }; walls?: WallClearance; keepRoot?: ReturnType<typeof clearRoadbed>; accept?: (s: number, lateral: number) => boolean; rocks?: boolean; vegetation?: VegetationQuality; style?: CourseStyle; views?: (x: number, z: number) => number } = {},
+  opts: { banks?: AutobahnBanks; verge?: { strips: VergeStrip[]; bases: LampBase[] }; walls?: WallClearance; keepRoot?: ReturnType<typeof clearRoadbed>; accept?: (s: number, lateral: number) => boolean; rocks?: boolean; vegetation?: VegetationQuality; style?: CourseStyle; views?: (x: number, z: number) => number; crowns?: Uint8Array } = {},
 ) {
   const group = new THREE.Group();
   group.name = 'clutter';
@@ -1472,6 +1473,7 @@ export function buildClutter(
       undergrowth: veg.undergrowth,
       style,
       views: opts.views,
+      banks: veg.scrub ? opts.crowns : undefined,
     });
     if (opts.banks && veg.tier === 'full') {
       plantBankGrass(track, terrain, opts.banks, planted.under, underSet.ids.indexOf('kusa'), rootingPoint, vergeGrowth);
@@ -1488,10 +1490,12 @@ export function buildClutter(
     const full = veg.tier === 'full', compact = veg.tier === 'compact';
     const forests = [
       new Forest(coverSet.species, planted.cover, {
-        ranges: [full ? 16 * veg.range : 0, 42 * veg.range, 120 * veg.range],
+        soft: veg.soft,
+        // (scrub on every bank is seen across a valley too: from 50 m on a bush is two crossed cards)
+        ranges: [full ? 16 * veg.range : 0, 42 * veg.range, (veg.scrub ? 190 : 120) * veg.range],
         shadows: compact ? 0 : 30,
         impostors: false,
-        capacity: [200, 800, 3000, 800],
+        capacity: [200, 800, veg.scrub ? 8000 : 3000, 800],
         single: [false, true, true, true],
         // (a bush is cards over cards as a tree is: lit once, where it is seen)
         prepass: !compact, compact,
@@ -1500,6 +1504,7 @@ export function buildClutter(
     if (planted.under.length) {
       forests.push(
         new Forest(underSet.species, planted.under, {
+          soft: veg.soft,
           // (what is this small is not seen further away; the density is the quality's, not the reach)
           // two levels only (a draw call costs more than these few triangles): the modelled blades, then crossed cards
           ranges: [full ? 24 : 0, 24, 62 * Math.min(veg.range, 1.1)],

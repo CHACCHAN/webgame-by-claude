@@ -5,7 +5,7 @@ import { layerTexture } from './surfaceTextures';
 import { hash2, type Float, type Vec2, type Vec3, type Vec4 } from './tslNoise';
 import { wetness } from './weather';
 import { GROUND_BACK, beamBackPerPixel, groundBack, lineBack } from './beamPattern';
-import { litter } from './litter';
+import { LITTER, litter } from './litter';
 import { contactShade } from './vehicleShade';
 import { waterFilm } from './wetRoad';
 
@@ -306,15 +306,22 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
   col = mix(col, vec3(0.075, 0.066, 0.052).mul(marks2.b.mul(0.9).add(0.5)), grit) as unknown as Vec3;
   rough = mix(rough, float(0.96), grit) as Float;
   if (detail >= 3 && touge && !paving) {
-    // fallen leaves: blown together along the edge in drifts, a few on the lane between and beside the wheels
-    const drift = smoothstep(0.42, 0.72, mB.a.mul(0.5).add(mA.g.mul(0.5)));
-    const edge = smoothstep(0.95, 0.12, inside.add(mA.a.sub(0.5).mul(0.5)));
-    const amount = edge.mul(drift.mul(0.75).add(0.16)).add(drift.mul(0.012).add(0.004).mul(float(1).sub(polish.mul(0.8)))).mul(dirt) as Float;
-    const dry = float(1).sub(iron);
+    // What the wind of the wheels leaves along the edge: a brown mat of needles, bits of leaves and silt, a hand to a
+    // step wide where it drifts and gone where it does not, single leaves on and beside it, and a few out on the lane.
+    const drift = smoothstep(0.4, 0.68, mB.a.mul(0.5).add(mA.g.mul(0.5)));
+    const ragged = inside.add(marks.b.sub(0.5).mul(0.16)).add(mA.a.sub(0.5).mul(0.24)) as Float;
+    const width = drift.mul(0.5).add(0.07) as Float;
+    const dry = float(1).sub(iron).mul(dirt) as Float;
+    const silt = smoothstep(width, width.mul(0.45), ragged).mul(LITTER).mul(dry) as Float;
+    const crumbs = marks2.b.mul(0.55).add(dot(stones, vec3(1.9))).add(0.3);
+    col = mix(col, vec3(0.068, 0.047, 0.029).mul(crumbs), silt.mul(0.82)) as unknown as Vec3;
+    const edge = smoothstep(1.15, 0.15, ragged);
+    const amount = edge.mul(drift.mul(0.8).add(0.12)).add(drift.mul(0.014).add(0.004).mul(float(1).sub(polish.mul(0.8)))) as Float;
     const leaves = litter(at, amount, max(alongPixel, acrossPixel) as Float);
     leaf = leaves.cover.mul(dry) as Float;
     col = mix(col, leaves.colour, leaf) as unknown as Vec3;
-    rough = mix(rough, float(0.8), leaf) as Float;
+    leaf = max(leaf, silt.mul(0.75)) as Float;
+    rough = mix(rough, float(0.9), leaf) as Float;
     paint = paint.mul(float(1).sub(leaf)) as Float;
   }
   if (look.brightness !== undefined && look.brightness !== 1) col = col.mul(look.brightness) as unknown as Vec3;

@@ -266,19 +266,24 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
   if (planted && detail >= 3 && rockSides) {
     const { wx, wz } = rockSides;
     const bend = m1.gb.sub(0.5).mul(vec2(0.3, 0.12));
-    const run = (u: Float) => texture(macro, vec2(u.div(61), P.y.div(260)).add(bend)) as unknown as Vec4;
-    const rill = run(P.z).mul(wx).add(run(P.x).mul(wz)).div(wx.add(wz).add(1e-4)) as Vec4;
-    // sharp in the bottoms, round on the ribs
-    const rib = abs(rill.g.sub(0.5).mul(2.6)).min(1) as Float, small = abs(rill.r.sub(0.5).mul(2.6)).min(1) as Float;
+    const side = wz.div(wx.add(wz).add(1e-4)) as Float;
+    const run = (u: number, v: number, by: number) => {
+      const at = (across: Float) => texture(macro, vec2(across.div(u), P.y.div(v)).add(bend.mul(by))) as unknown as Vec4;
+      return mix(at(P.z), at(P.x), side) as unknown as Vec4;
+    };
+    // sharp in the bottoms, round on the ribs: gullies some ten metres apart, and in their sides rills a metre or two apart
+    const gully = run(61, 260, 1), rill = run(13.3, 47, 3.7);
+    const cut = (n: Float) => abs(n.sub(0.5).mul(2.8)).min(1).pow(0.72) as unknown as Float;
+    const ribs = cut(gully.g).mul(0.36).add(cut(gully.r).mul(0.2)).add(cut(rill.b).mul(0.44)) as Float;
     const clump = texture(macro, P.xz.add(P.zx.mul(vec2(0.21, -0.21))).div(15.7)) as unknown as Vec4;
+    const stand = texture(macro, P.xz.mul(vec2(1, 1.13)).div(5.3).add(gully.a.mul(0.4))) as unknown as Vec4;
     const steep = smoothstep(0.06, 0.24, slope).mul(smoothstep(3, 11, beyond)).mul(float(1).sub(urban));
     const open = float(1).sub(smoothstep(0.45, 0.95, forest).mul(0.75)).mul(smoothstep(1.5, 5, beyond)).mul(float(1).sub(urban));
-    const tuft = smoothstep(0.24, 0.78, clump.b.mul(0.62).add(clump.g.mul(0.38))) as Float;
-    const ribs = rib.mul(0.7).add(small.mul(0.3)) as Float;
-    relief = ribs.mul(steep).mul(0.85).add(tuft.mul(open).mul(0.42)).mul(HILLSIDE) as Float;
+    const tuft = smoothstep(0.24, 0.78, clump.b.mul(0.46).add(clump.g.mul(0.2)).add(stand.r.mul(0.34))) as Float;
+    relief = ribs.mul(steep).mul(0.95).add(tuft.mul(open).mul(0.42)).mul(HILLSIDE) as Float;
     // washed stones and shade in the bottoms, bleached growth on the ribs; dark between the clumps
     const seen = smoothstep(9, 40, dist).mul(HILLSIDE);
-    const tone = ribs.sub(0.5).mul(0.62).mul(steep).add(tuft.sub(0.5).mul(0.78).mul(open)).mul(seen);
+    const tone = ribs.sub(0.55).mul(0.8).mul(steep).add(tuft.sub(0.5).mul(0.78).mul(open)).mul(seen);
     rockCol = rockCol.mul(tone.add(1)).mul(mix(vec3(1), vec3(0.94, 1.03, 0.86), tuft.mul(seen).mul(0.7))) as unknown as Vec3;
     col = col.mul(tone.add(1)) as unknown as Vec3;
   }

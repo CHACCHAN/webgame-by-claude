@@ -47,7 +47,8 @@ export const SPECIES: Record<string, SpeciesDef> = {
   // Birke: the edges of those forests and the copses in the fields
   birke: { look: { tint: [0.78, 0.84, 0.74], translucency: 1.1 }, scale: [0.7, 1.1], bare: 4, tall: 19 },
   // 藪: the bushes of the roadside
-  yabu: { look: { tint: [0.8, 0.84, 0.8], translucency: 0.8, wind: 0.5 }, scale: [0.55, 1.25], bare: 0, tall: 2.7 },
+  // (its leaves are green three to one over red, an emerald nothing else in a picture had: two to one is a shrub's)
+  yabu: { look: { tint: [0.8, 0.84, 0.8], hue: [1.12, 0.8, 0.9], translucency: 0.8, wind: 0.5 }, scale: [0.55, 1.25], bare: 0, tall: 2.7 },
   // 笹: bamboo grass, as thickets among the bushes and as undergrowth
   // (its leaves are pale: in a low sun a thicket shone out of the darker forest)
   sasa: { look: { tint: [0.6, 0.66, 0.62], translucency: 0.8, wind: 0.6 }, scale: [0.75, 1.4], bare: 0, tall: 1.3 },
@@ -58,7 +59,7 @@ export const SPECIES: Record<string, SpeciesDef> = {
   // ススキ: the tall grass along the rails
   susuki: { look: { tint: [0.79, 0.82, 0.74], translucency: 0.68, wind: 1 }, scale: [0.55, 1.0], bare: 0, tall: 1.85 },
   // シダ: ferns
-  shida: { look: { translucency: 0.88, wind: 0.5 }, scale: [0.7, 1.3], bare: 0 },
+  shida: { look: { hue: [1.16, 0.93, 1], translucency: 0.88, wind: 0.5 }, scale: [0.7, 1.3], bare: 0 },
 };
 
 /** the trees of a course, by its style (a species without a model is left out) */
@@ -631,6 +632,8 @@ export interface CoverOptions {
   views?: (x: number, z: number) => number;
   /** thickets where no tree may stand (under a view, above the tree line), so far from the road (m; default 130, 0: none) */
   thickets?: number;
+  /** low scrub on the cuttings and the open banks (quality ultra): the crowns that cover the ground (`canopyCover`) */
+  banks?: Uint8Array;
 }
 
 /** Moist swathes and dry breaks along the verge. The ground and its grass share this field. */
@@ -932,5 +935,48 @@ export function plantCover(
       }
     }
   }
+  if (opts.banks && touge) {
+    // What has come up by itself on the cuttings and wherever else no tree stands: scrub and bamboo grass knee to chest
+    // high, in clumps, closed in the hollows and along the foot, single on the steep. Without it a bank over a wall was a
+    // sheet of ground texture. (Numbers of its own and last in the list: nothing else moves for it.)
+    const grid = terrain.near, own = rng(4093), step = 5, crowns = opts.banks;
+    const proj = { index: 0, s: 0, lateral: 0, height: 0 } as ReturnType<Track['project']>;
+    const gx1 = grid.x0 + (grid.nx - 1) * grid.cell, gz1 = grid.z0 + (grid.nz - 1) * grid.cell;
+    for (let z0 = grid.z0; z0 < gz1 - step; z0 += step) {
+      for (let x0 = grid.x0; x0 < gx1 - step; x0 += step) {
+        const near = terrain.roadDistAt(x0 + step / 2, z0 + step / 2);
+        if (!(near < BANK_REACH)) continue;
+        for (let n = 0; n < 8; n++) {
+          const x = x0 + own() * step, z = z0 + own() * step, dice = own();
+          const d = terrain.roadDistAt(x, z);
+          if (!(d > 7 && d < BANK_REACH)) continue;
+          const q = rootingPoint(grid, x, z);
+          if (q.steep < 0.28 || q.steep > 2.3) continue;
+          if (crowns[Math.round((z - grid.z0) / grid.cell) * grid.nx + Math.round((x - grid.x0) / grid.cell)] > 70) continue;
+          if (lf.waterLevel !== null && q.y < lf.waterLevel + 0.4) continue;
+          const patch = noise2(x / 11.3 + 21, z / 11.3 - 40) + 0.55 * noise2(x / 31 - 9, z / 31 + q.y / 23);
+          const bare = smoothstep(0.75, 1.9, q.steep);
+          const grown = smoothstep(-0.3 + 0.16 * bare, 0.56, patch + 0.3 * (soilPocket(x, q.y, z) - 0.75));
+          if (dice > grown * (0.9 - 0.2 * bare)) continue;
+          if (lf.flats?.some((site) => site.distance(x, z, 0.5) <= 0.5)) continue;
+          if (townWeight(terrain, x, z) > 0.2 || keepOut.some((k) => (x - k.x) ** 2 + (z - k.z) ** 2 < k.r * k.r)) continue;
+          if (d < 26) {
+            track.project(x, q.y, z, -1, proj);
+            const i = clamp(Math.round(proj.s), 0, track.count - 1);
+            if (track.zone[i] === 'bridge' || track.zone[i] === 'rockshed') continue;
+            if (Math.abs(proj.lateral) < track.width[i] / 2 + SHOULDER + 2.2) continue;
+            if (proj.s < track.startS + 45 && Math.abs(proj.lateral) < 16) continue;
+            if (opts.accept && !opts.accept(proj.s, proj.lateral)) continue;
+          }
+          const mat = own() < 0.46 + 0.2 * bare;
+          const bush = put(cover, coverIds, mat ? 'sasa' : 'yabu', q, ((mat ? 0.62 : 0.34) + 0.36 * grown) * (1 - 0.22 * bare), 0.05 + q.steep * 0.1, false, 1.2, own);
+          if (bush) bush.lean = 0.7;
+        }
+      }
+    }
+  }
   return { cover, under };
 }
+
+/** m from the road: how far the banks are given scrub of their own (`CoverOptions.banks`) */
+const BANK_REACH = 150;

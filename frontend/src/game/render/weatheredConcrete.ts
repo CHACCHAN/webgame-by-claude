@@ -161,7 +161,8 @@ export function weatheredConcrete(kind: WeatheredKind): MeshStandardNodeMaterial
       crust = max(crust, drip.mul(0.6)) as Float;
       soil = clamp(soil.add(lies.mul(corner.mul(0.4).add(0.6))), 0, 1) as Float;
       moss = clamp(moss.add(lies.mul(line(0.4, 0.65, slow.g.mul(0.5).add(run.r.mul(0.5)))).mul(0.8)), 0, 1) as Float;
-      lime = line(0.68, 0.84, run.b).mul(line(0.55, 0.72, tongue.g)).mul(0.8) as Float;
+      // (lime in some fields only, those with a leak behind them)
+      lime = line(0.68, 0.84, run.b).mul(line(0.55, 0.72, tongue.g)).mul(line(0.52, 0.66, own!.w)).mul(line(0.4, 0.56, slow.b)).mul(0.85) as Float;
     }
     // weep holes: a pipe of 65 mm in a crossing of the joints, every 2 m, every 1.5 m up; each has its own trail
     const cell = vec2(floor(at.x.div(2)), floor(at.y.sub(0.25).div(1.5)));
