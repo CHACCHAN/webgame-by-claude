@@ -14,9 +14,9 @@ import { LAMP_GLINT } from '../../render/lampFieldNode';
 import { CASTER_LAYER } from '../../render/viewLayers';
 import { wetness } from '../../render/weather';
 import { Batch } from '../traffic/batch';
-import { LEVELS, STRIDE, WIDE, readFigures, type Figures } from './figures';
+import { LEVELS, SLOTS, STRIDE, WIDE, readFigures, type Figures } from './figures';
 import { Gait, repertoire, type Person, type Repertoire } from './gait';
-import { CLOTH, LOOKS, WORN, makeLook, wardrobe, type Look } from './looks';
+import { CLOTH, LAYER, LOOKS, WORN, makeLook, wardrobe, type Look } from './looks';
 
 /**
  * Draws the people `Walkers.ts` moves about. A person is a record of `ROOM` numbers; everybody in the picture is in one of
@@ -50,10 +50,12 @@ const RECORD = ['manAt', 'manIs', 'manDo', 'manArms', 'manWas', 'manMore'];
 const SHEEN = 0.12;
 /** live numbers for a probe: how bright a telephone is and the face over it; how dark it is under the feet */
 export const PEOPLE = { screen: 0.9, face: 0.05, under: 0.62, hollow: 0.65, soft: 1, strand: 1, fuzz: 1, weave: 1 };
-/** the squares of `weave` (`tools/people-weave.cjs`): cotton, knitwear, denim, wool, leather, skin; m each is wide in reality */
-const WOVEN = [0.16, 0.062, 0.2, 0.11, 0.17, 0.05], WEAVES = WOVEN.length;
+/** the squares of `weave` (`tools/people-weave.cjs`): cotton, knitwear, denim, wool, leather, skin; m each is wide in reality; the last: hair */
+const WOVEN = [0.16, 0.062, 0.2, 0.11, 0.17, 0.05], WEAVES = WOVEN.length + 1;
 /** m a texel of a garment's square covers (`people_lay.py`), and one of a head's */
 const TEXEL = 0.0024, TEXEL_HEAD = [0.0011, 0.0006];
+/** how often the square of strands goes round a head, m it is long, a head's middle, and where the hair runs together: at the crown, at a pony tail's band, at a bun */
+const STRANDS = 7, STRAND = 0.16, MIDDLE_OF_HEAD = [0, 1.45, -0.018] as const, CROWN = [0, 1, 0] as const, BAND = [0, 0.41, -0.912] as const, BUN = [0, 0.8, -0.6] as const;
 
 export interface PeopleFiles {
   figures: Figures;
@@ -185,8 +187,8 @@ class Figure {
     // the head turns about the neck's middle, the neck half as far (told relative to the chest: turned before it)
     const yaw: N = more.z.mul(head).mul(dot(shares, step(abs(bones.sub(1)), vec3(0.5)).add(step(abs(bones), vec3(0.5)).mul(0.5)))).toVar(), cy: N = cos(yaw).toVar(), sy: N = sin(yaw).toVar(), NECK = -0.036;
     const turn = (v: N, middle: number): N => vec3(v.x.mul(cy).add(v.z.sub(middle).mul(sy)), v.y, v.z.sub(middle).mul(cy).sub(v.x.mul(sy)).add(middle)).toVar();
-    // (a broad body has no broader head)
-    const slim: N = mix(float(1), float(1).div(is.z), head.mul(0.8)), P: N = vec3(p.x.mul(slim), p.y, p.z.mul(slim)).toVar();
+    // (a broad body has no broader head; the neck's foot is the body's)
+    const slim: N = mix(float(1), float(1).div(is.z), head.mul(dot(shares, step(bones, vec3(1.5)))).mul(0.8)), P: N = vec3(p.x.mul(slim), p.y, p.z.mul(slim)).toVar();
     const now: N = by(chest, turn(by(rows, P, 1), NECK), 1), turned: N | null = n && by(chest, turn(by(rows, n, 0), 0), 0);
     const past: N = now.toVar();
     if (before) {
@@ -215,7 +217,9 @@ function levelGeometry({ vertices, index }: Figures['levels'][number]) {
   return g;
 }
 
-const FACE = 9, THING = 10;
+const FACE = SLOTS.indexOf('face'), THING = SLOTS.indexOf('thing'), BOTTOM = SLOTS.indexOf('bottom'), SKIRT = SLOTS.indexOf('skirt'), BAG = SLOTS.indexOf('bag');
+/** how narrow trousers are under a hem, m over which they are drawn in, and which way a shoulder bag hangs off the hip (`people_shapes.py` `HIP_BAG`) */
+const DRAWN = 0.9, DRAWN_IN = 0.08, HIP = [Math.sin((-128 * Math.PI) / 180), Math.cos((-128 * Math.PI) / 180)] as const;
 /** m: half the thickness of a glasses' rim (`people_shapes.py`), and how much is put round it at most */
 const RIM = 0.00135, PUT_ROUND = 0.006;
 
@@ -233,7 +237,13 @@ function vertex(fig: Figure) {
   const bones: N = vec3(other(b0), other(b1), other(b2)).toVar(), shares: N = vec3(two.z, two.w, max(float(1).sub(two.z).sub(two.w), 0)).toVar();
   const y: N = float(1).sub(abs(two.x)).sub(abs(two.y)).toVar(), back: N = step(y, 0).toVar();
   const n: N = normalize(vec3(mix(two.x, float(1).sub(abs(two.y)).mul(sign(two.x)), back), y, mix(two.y, float(1).sub(abs(two.x)).mul(sign(two.y)), back))).toVar();
-  return { a, shape, slot, p: vec3(one.x.mul(flip), one.y, one.z).toVar() as N, n: vec3(n.x.mul(flip), n.y, n.z).toVar() as N, cls: cls.add(arm.mul(mirrored)).toVar() as N, bones, shares };
+  const p: N = vec3(one.x.mul(flip), one.y, one.z).toVar(), is_ = (k: number): N => step(abs(slot.sub(k)), 0.5), skirt: N = is_(SKIRT).toVar(), bag: N = is_(BAG).toVar(), four = (k: N): N => mod(floor(fig.look(k).w.mul(255).add(0.5)), 16);
+  If(is_(BOTTOM).add(skirt).greaterThan(0.5), () => {
+    const hem: N = four(float(3 * BOTTOM + 2)).toVar(), k: N = mix(float(DRAWN), float(1).sub(four(float(3 * SKIRT + 2)).mul(LAYER.narrow)), skirt), top: N = hem.mul(LAYER.step).add(LAYER.low - 0.02);
+    p.xz.mulAssign(mix(float(1), k, smoothstep(top.sub(DRAWN_IN), top, p.y).mul(step(0.5, hem))));
+  });
+  If(bag.greaterThan(0.5), () => void p.xz.addAssign(vec2(HIP[0], HIP[1]).mul(four(float(3 * BAG + 2)).mul(LAYER.out)).mul(smoothstep(0.03, -0.09, p.x.add(p.z.mul(0.6))))));
+  return { a, shape, slot, p, n: vec3(n.x.mul(flip), n.y, n.z).toVar() as N, cls: cls.add(arm.mul(mirrored)).toVar() as N, bones, shares };
 }
 
 /** what the lights' part of the shader asks of the colours': how much of a pixel is skin, how much hair, how much the wet of an eye; the way the hair lies */
@@ -261,7 +271,7 @@ class FleshModel extends PhysicalLightingModel {
     super.direct(...args);
     const nl: N = dot(normalView, L).toVar(), own: N = (diffuseColor as N).xyz;
     // (Lambert's cosine, wrapped round by a share of its own for red, green and blue, each keeping its sum)
-    const far = vec3(0.42, 0.17, 0.1), round: N = max(nl.add(far).div(far.add(1).mul(far.add(1))), 0).sub(max(nl, 0));
+    const far = vec3(0.34, 0.14, 0.08), round: N = max(nl.add(far).div(far.add(1).mul(far.add(1))), 0).sub(max(nl, 0));
     sum.addAssign(light.mul(own).mul(round).mul(skin.mul(level('soft')).div(Math.PI)));
     const H: N = normalize(L.add(V)).toVar(), lobe = (shift: number, power: number): N => {
       const t: N = dot(normalize(strand.add((normalView as N).mul(shift))), H).toVar();
@@ -300,7 +310,7 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
       A.assign(vec4(mix(v.a.xyz.mul(v.a.xyz), vec3(0.012), isPhone) as N, mix(b.w, 0.3, isPhone)));
       // (glasses: a rim thinner than a pixel breaks up into dashes, so it is drawn a pixel wide, and paler in the same measure: nearer to
       // the skin before which it lies)
-      const weave: N = floor(c.w.mul(255).div(16).add(0.5)).toVar(), rim: N = step(abs(v.slot.sub(FACE)), 0.5).mul(step(abs(weave.sub(CLOTH.leather)), 0.5)).toVar();
+      const weave: N = floor(c.w.mul(255).add(0.5).div(16)).toVar(), rim: N = step(abs(v.slot.sub(FACE)), 0.5).mul(step(abs(weave.sub(CLOTH.leather)), 0.5)).toVar();
       const pixel: N = (cameraViewMatrix.mul(vec4(at.xyz, 1)) as N).z.negate().max(0.2).mul(2).div((screenSize as N).y.max(1)).div((cameraProjectionMatrix as N)[1][1]);
       const wider: N = clamp(pixel.mul(0.55).sub(RIM), 0, PUT_ROUND).mul(rim).toVar(), second: N = b.xyz.mul(b.xyz).toVar();
       If(rim.greaterThan(0.5), () => {
@@ -322,19 +332,22 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
     const kind = (k: number): N => step(abs(B.w.sub(k)), 0.5);
     // ---- what the place is of: skin on a head and on hands, and on arms and legs that are bare (there both shares are whole), an eye
     // (whole both, on a head: its own light and dark stand in the brightness)
-    const head: N = kind(CLOTH.skin).toVar(), hair: N = kind(CLOTH.hair).toVar(), both: N = smoothstep(0.55, 0.9, min(ink.x, ink.y)).mul(float(1).sub(hair)).toVar(), eye: N = both.mul(head).toVar(), bare: N = both.mul(float(1).sub(head)).toVar();
+    const head: N = kind(CLOTH.skin).toVar(), tied: N = kind(CLOTH.tied).toVar(), bun: N = kind(CLOTH.bun).toVar(), hair: N = kind(CLOTH.hair).add(tied).add(bun).toVar(), both: N = smoothstep(0.55, 0.9, min(ink.x, ink.y)).mul(float(1).sub(hair)).toVar(), eye: N = both.mul(head).toVar(), bare: N = both.mul(float(1).sub(head)).toVar();
     // (what is painted with the second colour on a head is hair: brows, a beard, the roots)
     const skin: N = head.mul(float(1).sub(eye)).mul(float(1).sub(ink.x.mul(0.8))).add(bare).toVar();
     // ---- threads and pores, for who is near
-    const thread: N = vec4(0, 0, 0.5, 0).toVar();
+    let thread: N = vec4(0, 0, 0.5, 0);
+    // (hair runs from the crown down whatever way its net was laid: by the place on the head)
+    const restX: N = dFdx(rest).toVar(), restY: N = dFdy(rest).toVar(), pole: N = mix(mix(vec3(...CROWN), vec3(...BAND), tied) as N, vec3(...BUN), bun).toVar(), front: N = vec3(0, pole.z.negate(), pole.y).toVar(), q: N = rest.sub(vec3(...MIDDLE_OF_HEAD)).toVar();
+    const ahead: N = dot(q, front).toVar(), out: N = vec2(q.x, ahead).length().max(1e-4).toVar(), combed: N = vec2(atan(q.x, ahead).mul(STRANDS / (2 * Math.PI)), dot(q, pole).sub(out).div(STRAND));
     if (weave) {
       const of = [[CLOTH.knit, 1], [CLOTH.denim, 2], [CLOTH.tweed, 3], [CLOTH.leather, 4]] as const, layer: N = of.reduce((l: N, [cloth_, k]) => l.add(kind(cloth_).mul(k)), float(0)).toVar(), wide: N = of.reduce((l: N, [cloth_, k]) => l.add(kind(cloth_).mul(1 / WOVEN[k] - 1 / WOVEN[0])), float(1 / WOVEN[0])).toVar();
       const texels: N = spot.mul(size), flesh: N = max(head, bare);
-      const uv: N = mix(texels.mul(wide).mul(TEXEL), texels.mul(vec2(TEXEL_HEAD[0], TEXEL_HEAD[1])).div(WOVEN[5]), flesh);
-      thread.assign((texture(weave, uv) as N).depth(int(mix(layer, float(5), flesh).add(0.5))));
-      thread.xy.assign(thread.xy.mul(2).sub(1).mul(level('weave')).mul(float(1).sub(max(hair, eye))));
-      thread.z.assign(mix(float(0.5), thread.z, level('weave').mul(float(1).sub(max(hair, eye)))));
+      const uv: N = mix(mix(texels.mul(wide).mul(TEXEL), texels.mul(vec2(TEXEL_HEAD[0], TEXEL_HEAD[1])).div(WOVEN[5]), flesh), combed, hair);
+      const drawn: N = (texture(weave, uv) as N).depth(int(mix(mix(layer, float(5), flesh), float(6), hair).add(0.5))).toVar(), much: N = level('weave').mul(float(1).sub(max(hair.mul(ink.y), eye))).toVar();
+      thread = vec4(drawn.xy.mul(2).sub(1).mul(much), mix(float(0.5), drawn.z, much), 0);
     }
+    thread = thread.toVar();
     // ---- the folds: a slope in the net's own directions, which the picture's derivatives give
     const strand: N = property('vec3', 'manStrand');
     this.normalNode = Fn(() => {
@@ -342,13 +355,16 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
       const du: N = q0.mul(dy.y).sub(q1.mul(dx.y)).mul(f).toVar(), dv: N = q1.mul(dx.x).sub(q0.mul(dy.x)).mul(f).toVar();
       const along: N = du.sub(N0.mul(dot(du, N0))).toVar(), long: N = along.length().toVar();
       const U: N = along.div(max(long, 1e-12)).toVar(), across: N = cross(N0, U).toVar(), V: N = across.mul(sign(dot(across, dv)).add(1e-4)).toVar();
-      const s: N = fold.xy.mul(2).sub(1).mul(float(1).sub(hair.mul(0.25))).add(thread.xy.mul(mix(float(0.8), float(0.35), max(head, bare)))).toVar();
+      const s: N = fold.xy.mul(2).sub(1).mul(float(1).sub(hair.mul(0.25))).add(thread.xy.mul(mix(mix(float(0.8), float(0.35), max(head, bare)), float(0), hair))).toVar();
       const n: N = U.mul(s.x).add(V.mul(s.y)).add(N0.mul(max(float(1).sub(dot(s, s)), 0.04).sqrt()));
-      strand.assign(V);
-      return normalize(mix(N0, n, step(1e-11, long)) as N);
+      // (which way on the picture the strands run: where the angle round the pole stays the same)
+      const turns = (d: N): N => ahead.mul(d.x).sub(q.x.mul(dot(d, front))), nearer = (d: N): N => dot(d, pole).sub(q.x.mul(d.x).add(ahead.mul(dot(d, front))).div(out));
+      const ux: N = turns(restX).toVar(), uy: N = turns(restY).toVar(), way: N = q1.mul(ux).sub(q0.mul(uy)).mul(sign(ux.mul(nearer(restY)).sub(uy.mul(nearer(restX))))).toVar(), comb: N = normalize(way.sub(N0.mul(dot(way, N0))).add(V.mul(1e-9))).toVar();
+      strand.assign(mix(V, comb, hair));
+      return normalize(mix(N0, n, step(1e-11, long)).add(cross(comb, N0).mul(thread.x.mul(hair).mul(0.7))) as N);
     })() as never;
     // ---- woven patterns, as far as they are not finer than the pixels
-    const px: N = max(dFdx(rest).length(), dFdy(rest).length()).max(1e-5).toVar(), round: N = rest.x.add(rest.z.mul(0.85)).toVar();
+    const px: N = max(restX.length(), restY.length()).max(1e-5).toVar(), round: N = rest.x.add(rest.z.mul(0.85)).toVar();
     const light: N = dot(A.xyz, vec3(0.2126, 0.7152, 0.0722)).toVar();
     const lines = (v: N, period: number, share: number): N => {
       const w: N = px.div(period), t: N = abs(fract(v.div(period)).sub(0.5)).mul(2);
@@ -361,13 +377,13 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
     const own: N = mix(A.xyz, other, stripes.mul(0.85).add(check.mul(0.4)).add(pin.mul(0.16))).mul(worn.mul(0.45).add(1));
     const wet: N = wetness.mul(smoothstep(1.3, 0.15, rest.y).mul(0.6).add(0.25)).toVar();
     // (hollows get less light from all sides, and a fold's bottom from a lamp too)
-    const hollow: N = min(fold.z.mul(1.1), 1).toVar(), deep: N = mix(float(1), hollow, level('hollow')).toVar();
+    const hollow: N = min(fold.z.mul(1.1), 1).toVar(), deep: N = mix(float(1), hollow, level('hollow')).toVar(), lamplit: N = mix(deep, float(1), skin.mul(0.7)).toVar();
     // (an eye's own light: up to a quarter the iris' brown, over a half the white)
     const painted: N = mix(mix(own, B.xyz, ink.x), C.xyz, ink.y.mul(float(1).sub(both))).mul(ink.z.mul(2)), iris: N = mix(vec3(0.62, 0.36, 0.22) as N, vec3(0.8, 0.76, 0.73), smoothstep(0.22, 0.47, ink.z)).mul(ink.z);
     // (what stands off cloth, wool most, catches light where one looks along it)
     const fuzz: N = float(1).sub(max(dot(normalView, positionViewDirection), 0)).pow(3).mul(kind(CLOTH.knit).add(kind(CLOTH.tweed)).mul(0.5).add(0.3)).mul(float(1).sub(max(max(head, hair), max(bare, kind(CLOTH.leather))))).mul(level('fuzz'));
     const shown: N = mix(painted.mul(thread.z.mul(2)).mul(fuzz.add(1)), iris, eye).toVar();
-    this.colorNode = vec4(shown.mul(deep).mul(float(1).sub(wet.mul(0.32))), 1) as never;
+    this.colorNode = vec4(shown.mul(lamplit).mul(float(1).sub(wet.mul(0.32))), 1) as never;
     // (lips are smoother than the skin round them, and it is oily where it is thick: over the brows and on the nose)
     this.roughnessNode = clamp(mix(A.w, float(0.5), bare).sub(ink.y.mul(head).mul(0.12)).add(ink.x.mul(head).mul(0.2)).add(thread.z.sub(0.5).mul(-0.3)).mul(float(1).sub(wet.mul(0.35))).mul(float(1).sub(eye.mul(0.8))), 0.1, 1) as never;
     this.aoNode = citySky().mul(deep) as never;
@@ -376,7 +392,7 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
     this.emissiveNode = vec3(0.72, 0.85, 1).mul(step(C.w, -0.5).mul(ink.x).mul(level('screen')).mul(dark.mul(0.75).add(0.25)).add(shown.mul(max(C.w, 0)).mul(level('face')))) as never;
     // Where hair ends, in tips or single hairs, it is left out (its second share says where): the scalp under it is of its
     // colour. The edge is as soft as a pixel where frames are gathered over time, else it is cut.
-    const lo: N = vary(is.w), hi: N = vary(more.w), d: N = grain(), ends: N = kind(CLOTH.hair).mul(ink.x);
+    const lo: N = vary(is.w), hi: N = vary(more.w), d: N = grain(), ends: N = hair.mul(ink.x);
     this.maskNode = d.greaterThanEqual(lo).and(d.lessThan(hi)).and(ends.lessThan(d.mul(0.5).add(0.25))) as never;
     // (a face has its hollows painted on: the picture's occlusion would stand on it in blotches)
     this.outputNode = vec4(output.rgb, spare(head)) as never;

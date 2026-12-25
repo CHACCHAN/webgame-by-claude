@@ -30,10 +30,10 @@ BARE = ('m:bare', 'w:bare')
 
 #: the hem's height, its girth, how far the seat's width goes down before it flares, pleats and their depth; the cloth
 SKIRTS = {
-    'w:flare': dict(low=.400, hem=1.90, folds=9, deep=.022, ease=(.004, .012), mass=.22, stiff=1.0, bend=1.2, grow=.000),
+    'w:flare': dict(low=.400, hem=1.40, folds=10, deep=.026, ease=(.004, .012), mass=.22, stiff=1.0, bend=1.2, grow=.000),
     'w:tight': dict(low=.455, hem=.93, folds=0, deep=0, ease=(.004, .009), mass=.34, stiff=2.4, bend=7.0, grow=.000),
     'w:pleats': dict(low=.480, hem=1.35, folds=20, deep=.013, ease=(.004, .012), mass=.26, stiff=1.6, bend=4.0, grow=.000),
-    'w:long': dict(low=.190, hem=1.75, folds=11, deep=.016, ease=(.004, .013), mass=.18, stiff=.9, bend=.8, grow=.004),
+    'w:long': dict(low=.190, hem=1.32, folds=11, deep=.021, ease=(.004, .013), mass=.18, stiff=.9, bend=.8, grow=.004),
 }
 
 
@@ -94,7 +94,7 @@ class Trousers:
         g = K.curve([-yc, -yc + .10, -j['knee'][1], -.04], np.array([t['girth'][0], t['girth'][0], t['girth'][1], t['girth'][2]]) / (2 * np.pi))
         axis = K.curve([-j['hip'][1], -j['knee'][1], -j['ankle'][1], .1], [j['hip'] + (.004, 0, -.004), j['knee'] + (.002, 0, 0), j['ankle'] + (0, 0, .010), j['ankle'] * (1, 0, 1) + (0, -.1, .012)])
         ang = np.radians(-90) + 2 * np.pi * (np.arange(M) + nI / 2) / M
-        hem = t['low'] - t.get('long', 0) if not self.bare else j['ankle'][1] - .030
+        hem = t['low'] - t.get('long', 0) if not self.bare else j['ankle'][1] - .060
         L = np.zeros((nL + 1, M, 3))
         L[0] = loop
         for i in range(1, nL + 1):
@@ -119,6 +119,13 @@ class Trousers:
                 y = y * (1 - k) + (yc + (hem - yc) * q) * k
                 c = axis(-y)
                 L[i] = self._ray(np.stack([c[..., 0] if c.ndim > 1 else c[0] + 0 * y, y, c[..., 2]], -1), ang)
+                # (the heel and the instep are the shoe's: here it goes on as the ankle does, and a little narrower)
+                a, s_ = j['ankle'], 1 if sex == 'm' else .905
+                mid = np.array([a[0], 0, a[2]])
+                flat = (L[i] - mid) * (1, 0, 1)
+                r = np.linalg.norm(flat, axis=1)[:, None]
+                low = step(.085 * s_, .060 * s_, y)[..., None]
+                L[i] = L[i] + flat / np.maximum(r, 1e-6) * (np.minimum(r, .0335 * s_) * (1 - .16 * step(.056 * s_, .034 * s_, y)[..., None]) - r) * low
             L[1:14] = even_out(np.concatenate([L[:15], L[:15, :2]], 1), 20, lambda p: d.on(p, 0, 4))[1:14, :M]
         else:
             L[1:] = d.out(L[1:], ease)

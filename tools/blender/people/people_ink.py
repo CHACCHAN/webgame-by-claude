@@ -104,8 +104,14 @@ def leg_weights(sex, shoe_on=.45):
 
 
 def shoe_weights(sex):
+    """the foot and its toes; what goes up round the ankle bends with the shin"""
     j = B.JOINTS[sex]
-    return lambda p: shares(CLASS['body'], (BONE['foot_l'], 1 - step(j['ball'][2] - .025, j['ball'][2] + .015, p[:, 2])), (BONE['toe_l'], step(j['ball'][2] - .025, j['ball'][2] + .015, p[:, 2])))
+
+    def f(p):
+        toe = step(j['ball'][2] - .025, j['ball'][2] + .015, p[:, 2])
+        shin = step(j['ankle'][1] - .02, j['ankle'][1] + .08, p[:, 1]) * (1 - toe)
+        return shares(CLASS['body'], (BONE['foot_l'], (1 - toe) * (1 - shin)), (BONE['toe_l'], toe), (BONE['shin_l'], shin))
+    return f
 
 
 def head_weights(sex, falls=False):

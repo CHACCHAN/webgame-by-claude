@@ -43,6 +43,10 @@ def bottom(name, folder):
     mid = np.abs(v[:, 0]) < 1e-9
     n[mid, 0] = 0
     n = n / np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]
+    if not bare:
+        # (clear of any shoe: they are all laid on one)
+        v = v + n * (.0045 * step(.175, .115, v[:, 1]))[:, None]
+        w = np.vstack([v, v * (-1, 1, 1)])
     f = K.Field((-.22, -.02, -.24), (.22, j['spine'][1] + .1, .24), .005)
     if not bare:
         f = C.kept(f'legs-{sex}', lambda: B.body(sex, .006, arms=False))

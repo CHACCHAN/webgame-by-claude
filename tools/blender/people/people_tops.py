@@ -62,7 +62,7 @@ SIZES = {'low': (448, 208), 'front_l': (112, 104), 'front_r': (112, 104), 'back'
 COLLARS = {
     'suit': ('lapel', .030, .040, .044, .078), 'coat': ('lapel', .036, .056, .060, .092), 'jacket': ('lapel', .024, .036, .038, .062), 'wcoat': ('lapel', .032, .058, .062, .092),
     'shirt': ('shirt', .036, .040, .070, 0), 'oxford': ('shirt', .036, .042, .076, 0), 'blouse': ('shirt', .026, .030, .052, 0),
-    'tee': ('band', .016, 0, 0, 0), 'knit': ('band', .022, 0, 0, 0), 'hoodie': ('hood', .050, .090, .030, 0), 'parka': ('hood', .060, .100, .040, 0), 'blouson': ('stand', .046, 0, 0, 0),
+    'tee': ('band', .016, 0, 0, 0), 'knit': ('band', .022, 0, 0, 0), 'crop': ('band', .034, 0, 0, 0), 'hoodie': ('hood', .050, .090, .030, 0), 'parka': ('hood', .060, .100, .040, 0), 'blouson': ('stand', .046, 0, 0, 0),
 }
 
 
@@ -295,7 +295,7 @@ def trunk_marks(g, Q, ink, tube):
             ink.plate(within(F(np.maximum(np.abs(x - .092) - .056, np.abs(y - s(1.205)) - .062 + .010 * (1 - np.abs(x - .092) / .056))), .002), .0012, .20)
             ink.seam(Bk(np.abs(x) - .012, y < s(1.345)), .0012, .16)
         ink.seam(hem - .010, .0007, .10)
-    elif kind in ('knit', 'cardigan', 'hoodie', 'blouson'):
+    elif kind in ('knit', 'crop', 'cardigan', 'hoodie', 'blouson'):
         rib = t['rib'] - .008
         low = within(hem - rib, .003)
         ink.seam(hem - rib, .0016, .18, .002)
@@ -366,7 +366,7 @@ def sleeve_marks(g, size, rider=False):
         ink.seam((u - .78) * .28, .0009, .12)
         if kind == 'wcoat':
             ink.plate(within(np.abs(end - .075) - .014, .002), .0030, .35)
-    elif kind in ('knit', 'cardigan', 'hoodie', 'blouson'):
+    elif kind in ('knit', 'crop', 'cardigan', 'hoodie', 'blouson'):
         cuff = within(end - .062, .003)
         ink.seam(end - .062, .0020, .24, .002)
         ink.h += .0010 * np.sin(u * 2 * np.pi * 24) * cuff
@@ -497,7 +497,7 @@ def forearm(sex, start, rows=41, cols=41):
 #: name in the game → (cloth it is cut from, tie)
 TOPS = {
     'm:suit': ('suit', True), 'm:open': ('suit', False), 'm:coat': ('coat', True), 'm:shirt': ('shirt', False), 'm:oxford': ('oxford', False), 'm:knit': ('knit', False), 'm:tee': ('tee', False), 'm:hoodie': ('hoodie', False), 'm:blouson': ('blouson', False), 'm:parka': ('parka', False), 'm:rider': ('blouson', False),
-    'w:blouse': ('blouse', False), 'w:knit': ('knit', False), 'w:tee': ('tee', False), 'w:jacket': ('jacket', False), 'w:cardigan': ('cardigan', False), 'w:coat': ('coat', False), 'w:hoodie': ('hoodie', False),
+    'w:blouse': ('blouse', False), 'w:knit': ('knit', False), 'w:crop': ('crop', False), 'w:tee': ('tee', False), 'w:jacket': ('jacket', False), 'w:cardigan': ('cardigan', False), 'w:coat': ('coat', False), 'w:hoodie': ('hoodie', False),
 }
 _settled = {}
 
@@ -531,7 +531,7 @@ def top(name, folder):
     g.lit()
     g.lifted()
     tubes = {}
-    trunk, arm = panel_weights(sex, 1.0 if sex == 'w' else .75 if cloth == 'coat' else .45), arm_weights(sex)
+    trunk, arm = panel_weights(sex, .62 if cloth == 'coat' else 1.0 if sex == 'w' else .45), arm_weights(sex)
     hem = .003 if t['mass'] < .3 else .005
     for tube in ('low', 'front_l', 'front_r', 'back', 'sleeve'):
         ids = g.grid(tube)
@@ -568,7 +568,7 @@ def top(name, folder):
         elif tube == 'arm':
             ink.b += 1
             ink.c += 1
-        elif cloth in ('knit', 'tee', 'blouson'):
+        elif cloth in ('knit', 'crop', 'tee', 'blouson'):
             v = np.arange(size[1])[:, None] / size[1]
             ink.h += .0008 * np.sin(v * 2 * np.pi * (64 if cloth != 'tee' else 90)) * np.ones(size[0]) * (0 if cloth == 'tee' else 1)
             u = np.arange(size[0])[None] / size[0]

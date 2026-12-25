@@ -17,8 +17,8 @@ export interface Wear {
   rough: number;
   cloth: number;
 }
-/** drawn by the shader over the first colour */
-export const CLOTH = { plain: 0, stripes: 1, check: 2, pin: 3, denim: 4, tweed: 5, leather: 6, skin: 7, hair: 8, knit: 9 } as const;
+/** drawn by the shader over the first colour (`tied`, `bun`: hair that runs to a band behind, to a bun) */
+export const CLOTH = { plain: 0, stripes: 1, check: 2, pin: 3, denim: 4, tweed: 5, leather: 6, skin: 7, hair: 8, knit: 9, tied: 10, bun: 11 } as const;
 
 export interface Look {
   sex: Sex;
@@ -132,7 +132,7 @@ export function makeLook(i: number): Look {
   const school = kind === student && roll(i, 0x40, 0x5b1) < 0.3, blazer = school ? (roll(i, 0x41, 0x5b1) < 0.7 ? '#1c2438' : '#2a2c31') : '', grey = roll(i, 0x42, 0x5b1) < 0.5 ? '#5a5d63' : '#343a48';
   const hat = of(DARK), tie = of(DARK);
   // (where its second colour would be a head of hair ends: `PeopleView.ts` leaves that out; the third is a hat or a hair tie)
-  put('hair', cut, hair, hair, cut === 'cap' || cut === 'beanie' ? hat : tie, 0.56, CLOTH.hair);
+  put('hair', cut, hair, hair, cut === 'cap' || cut === 'beanie' ? hat : tie, 0.56, cut === 'tied' ? CLOTH.tied : cut === 'bun' ? CLOTH.bun : CLOTH.hair);
 
   // ---- what is worn above
   const loose = kind !== office && kind !== rider;
@@ -194,17 +194,21 @@ export function makeLook(i: number): Look {
     put('shoes', smart ? 'leather' : 'sneaker', s, smart ? shaded(s, -0.3) : odds(0.7) ? '#dedbd3' : shaded(s, -0.3), smart ? s : odds(0.6) ? '#dedbd3' : s, smart ? 0.36 : 0.68, smart ? CLOTH.leather : CLOTH.plain);
   } else {
     const drawn = of<string>(kind === office ? [['tight', 3], ['slim', 2.6], ['flow', 3], ['flare', 1.2]] : old ? [['slim', 4], ['flow', 3], ['long', 2.4]] : kind === student ? [['flow', 2.4], ['slim', 2.6], ['pleats', 2.4], ['long', 1.8], ['flare', 1.4]] : kind === out ? [['flare', 2.6], ['tight', 2], ['slim', 2.4], ['flow', 1.6], ['long', 1.8], ['pleats', 1.4]] : [['slim', 3], ['flow', 3.2], ['long', 2.6], ['flare', 1.6], ['pleats', 1.4]]);
-    const legs = school ? 'pleats' : drawn;
+    // (a jacket goes over a narrow skirt)
+    const legs = school ? 'pleats' : under === 'jacket' && ['flare', 'pleats', 'long'].includes(drawn) ? 'tight' : drawn;
     if (legs === 'slim' || legs === 'flow') {
       const jeans = legs === 'slim' && kind !== office && odds(0.6), c = under === 'jacket' && kind === office ? wear.top!.a : jeans ? of(JEANS) : legs === 'flow' ? of(SKIRT) : of(CHINOS);
       put('bottom', legs === 'slim' && roll(i, 0x46, 0x5b1) < 0.45 ? 'straight' : legs, c, c, c, 0.87, jeans ? CLOTH.denim : CLOTH.plain);
     } else {
       const c = under === 'jacket' && kind === office ? wear.top!.a : school ? grey : of(SKIRT), tights = !school && legs !== 'long' && odds(old ? 0.8 : kind === office ? 0.35 : 0.4), leg = tights ? (kind === office && odds(0.6) ? shaded(skin, -0.12) : '#1b1a1d') : skin;
+      // (over a wide skirt no long jumper: one that ends at the waist)
+      const over = wear.top!, wide = legs !== 'tight';
+      if (['w:knit', 'w:tee', 'w:hoodie'].includes(over.shape) || (over.shape === 'w:cardigan' && wide && roll(i, 0x47, 0x5b1) < (legs === 'long' ? 0.6 : 1))) put('top', 'crop', over.a, over.shape === 'w:cardigan' || over.shape === 'w:tee' ? over.a : over.b, over.a, over.rough, over.cloth);
       put('skirt', legs, c, c, c, 0.88, legs === 'flare' && odds(0.2) ? CLOTH.check : CLOTH.plain);
       put('bottom', 'bare', leg, !tights && kind === student && (odds(0.6) || school) ? (odds(school ? 0.35 : 0.6) ? '#e2e0da' : '#1c1c20') : leg, leg, tights ? 0.72 : 0.5, tights ? CLOTH.plain : CLOTH.skin);
       short = legs === 'tight' || legs === 'long';
     }
-    const bare = wear.bottom!.a, own = of<string>(kind === office ? [['pump', 6], ['leather', 2]] : old ? [['leather', 3], ['sneaker', 3]] : kind === out ? [['pump', 4], ['boot', 3], ['leather', 1.4], ['sneaker', 1]] : [['sneaker', 4.4], ['pump', 1.6], ['leather', 2], ['boot', 1.8]]), shoes = school ? 'leather' : own;
+    const bare = wear.bottom!.a, own = of<string>(kind === office ? [['pump', 6], ['leather', 2]] : old ? [['leather', 3], ['sneaker', 3]] : kind === out ? [['pump', 4], ['boot', 3], ['leather', 1.4], ['sneaker', 1]] : [['sneaker', 4.4], ['pump', 1.6], ['leather', 2], ['boot', 1.8]]), shoes = school || (own === 'boot' && (wear.bottom!.shape === 'w:slim' || wear.bottom!.shape === 'w:straight')) ? 'leather' : own;
     const s = shoes === 'sneaker' ? of(TRAINERS) : odds(0.75) ? of(SHOES) : of(even(['#8a7058', '#c2b6a4', '#5d4a40']));
     put('shoes', shoes, s, shoes === 'sneaker' ? '#dedbd3' : shaded(s, -0.35), shoes === 'pump' ? (wear.skirt ? bare : skin) : shoes === 'sneaker' && odds(0.6) ? '#dedbd3' : s, shoes === 'sneaker' ? 0.68 : 0.38, shoes === 'sneaker' ? CLOTH.plain : CLOTH.leather);
     if (shoes === 'pump' && kind !== student) short ||= odds(0.5);
@@ -242,26 +246,38 @@ export function makeLook(i: number): Look {
 }
 
 const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-/** what the blackest cloth, leather and hair still send back */
-const BLACK = 0.021;
+/**
+ * What lies over what, in the four bits beside the cloth's number (0: nothing): under a top's hem trousers and skirts are
+ * drawn in (the hem's height, at the trousers' slot; how far a skirt is, at its own), and a thick coat holds a shoulder bag
+ * further out.
+ */
+export const LAYER = { low: 0.34, step: 0.035, narrow: 0.04, out: 0.006 } as const;
+const four = (v: number) => Math.max(0, Math.min(15, Math.round(v)));
+/** what the blackest cloth and leather still send back, and the blackest hair */
+const BLACK = 0.021, BLACK_HAIR = 0.009;
 
 /**
  * All looks as the shader reads them: a row a look, three RGBA bytes a slot: colour A and the shape's number, colour B
- * and the roughness, colour C and the cloth; last the umbrella's colour and its sort (+ 4 in the left hand, + 8 in a
+ * and the roughness, colour C and the cloth (with `LAYER`); last the umbrella's colour and its sort (+ 4 in the left hand, + 8 in a
  * woman's). Colours as the square root of their linear value.
  */
 export function wardrobe(looks: readonly Look[], figures: Figures) {
-  const out = new Uint8Array(WORN * looks.length * 4), colour = (hex: string, o: number) => {
+  const out = new Uint8Array(WORN * looks.length * 4), colour = (hex: string, o: number, black = BLACK) => {
     const v = parseInt(hex.slice(1), 16);
-    for (let q = 0; q < 3; q++) out[o + q] = Math.round(255 * Math.sqrt(BLACK + (1 - BLACK) * linear(((v >> (16 - 8 * q)) & 255) / 255)));
+    for (let q = 0; q < 3; q++) out[o + q] = Math.round(255 * Math.sqrt(black + (1 - black) * linear(((v >> (16 - 8 * q)) & 255) / 255)));
   };
   looks.forEach((l, i) => {
     SLOTS.forEach((slot, s) => {
       const w = l.wear[slot], o = 4 * (i * WORN + 3 * s);
       if (!w) return;
-      colour(w.a, o), colour(w.b, o + 4), colour(w.c, o + 8);
+      colour(w.a, o, slot === 'hair' ? BLACK_HAIR : BLACK), colour(w.b, o + 4), colour(w.c, o + 8);
       (out[o + 3] = figures.shape(slot, w.shape)), (out[o + 7] = Math.round(255 * w.rough)), (out[o + 11] = 16 * w.cloth);
     });
+    const top = l.wear.top && figures.layers[l.wear.top.shape], beside = (slot: Slot, v: number) => void (l.wear[slot] && (out[4 * (i * WORN + 3 * SLOTS.indexOf(slot)) + 11] += four(v)));
+    if (top) {
+      if (top.hem) beside('bottom', Math.max(1, (top.hem - LAYER.low) / LAYER.step)), l.wear.skirt && beside('skirt', Math.ceil((top.skirts[l.wear.skirt.shape] ?? 0) / LAYER.narrow - 0.25));
+      if (l.wear.bag?.shape.endsWith(':shoulder')) beside('bag', top.hip / LAYER.out);
+    }
     const o = 4 * ((i + 1) * WORN - 1);
     colour(l.shade, o), (out[o + 3] = l.umbrella + (l.right === 'carry' ? 4 : 0) + (l.sex === 'w' ? 8 : 0));
   });

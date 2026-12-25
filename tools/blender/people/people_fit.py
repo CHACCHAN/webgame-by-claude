@@ -59,7 +59,7 @@ TUBES = {
     'palm': Tube('hand', [even(9), even(5), [0, .5, 1], [0, 1]], [10, 6, 4, 3], mirrored=True),
     'thumb': Tube('hand', [even(5), even(3), [0, 1], [0, 1]], [6, 4, 3, 3], mirrored=True),
     'seat': Tube('bottom', sheet=True), 'leg': Tube('bottom', mirrored=True), 'skirt': Tube('skirt'),
-    'shoe': Tube('shoes', [even(12), even(7), even(4), [0, .5, 1]], [14, 8, 5, 4], mirrored=True),
+    'shoe': Tube('shoes', [[0, .096, .148, .156, .19, .26, .34, .43, .52, .62, .72, .82, .90, .955, 1], [0, .10, .155, .26, .42, .60, .80, 1], [0, .155, .30, .7, 1], [0, .155, .5, 1]], [16, 8, 5, 4], mirrored=True),
     'case': Tube('bag', [even(9), even(6), even(4), [0, .5, 1]], [16, 12, 6, 4]),
     'strap': Tube('bag', [even(25), even(13), even(5), [0, 1]], [4, 4, 3, 3]),
     'mask': Tube('face', [even(6), even(3), [0, 1], [0, 1]], [14, 8, 4, 3], sheet=True),

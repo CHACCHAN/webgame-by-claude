@@ -150,8 +150,8 @@ def layers(made, cloth):
     shoulder bag is held further out by it. Clothes were hung on bodies, not on each other: `PeopleView.ts` `vertex` draws in what
     is out of sight.
     """
-    def reach(tubes, y):
-        """per bearing (24 of them) how far tubes come from the middle at a height"""
+    def reach(tubes, y, share=100):
+        """per bearing (24 of them) how far tubes come from the middle at a height (`share`: their folds left out)"""
         p = np.vstack([t['levels'][0]['P'].reshape(-1, 3) for t in tubes])
         p = np.vstack([p, p * (-1, 1, 1)])
         p = p[np.abs(p[:, 1] - y) < .022]
@@ -159,7 +159,7 @@ def layers(made, cloth):
         for i in range(24):
             k = np.abs(np.angle(np.exp(1j * (at - i * np.pi / 12)))) < .16
             if k.any():
-                out[i] = far[k].max()
+                out[i] = np.percentile(far[k], share)
         return out
     out = {}
     hips = {sex: S.hip_bag(sex, cloth)[2] for sex in 'mw'}
@@ -169,7 +169,7 @@ def layers(made, cloth):
         hem = 0 if tucked else float(np.percentile(low[..., 1].min(0), 90))
         skirts = {}
         for s in made['skirt'] if sex == 'w' and not tucked else []:
-            k = [reach([top['tubes']['low']], y) / reach(list(s['tubes'].values()), y) for y in np.arange(hem + .02, 1.02, .03)]
+            k = [reach([top['tubes']['low']], y, 30) / reach(list(s['tubes'].values()), y) for y in np.arange(hem + .02, 1.02, .03)]
             skirts[s['name']] = round(float(np.clip(1.03 - np.nanmin(k), 0, .56)), 3)
         out[name] = dict(hem=round(hem, 3), skirts=skirts, hip=round(hips[sex][S.TOPS[name][0]], 4))
     return out

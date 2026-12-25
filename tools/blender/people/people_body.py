@@ -170,8 +170,8 @@ def arms(sex, joints=None, h=.005):
     return f
 
 
-def shoe(f, sex, kind='leather'):
-    """both shoes of a pair, solid (closed over the foot)"""
+def shoe(f, sex, kind='leather', shaft=None):
+    """both shoes of a pair, solid (closed over the foot); `shaft`: how high a boot's goes"""
     j, s = JOINTS[sex], 1.0 if sex == 'm' else .905
     a, b, t, h = j['ankle'], j['ball'], j['toe'], j['heel']
     thick = {'leather': .026, 'sneaker': .030, 'pump': .022, 'boot': .028}[kind]
@@ -179,15 +179,21 @@ def shoe(f, sex, kind='leather'):
     x = lambda z: b[0] + (z - b[2]) * .05
     # the last: heel, waist, ball, toe
     long = {'leather': .012, 'sneaker': .006, 'pump': .006, 'boot': .006}[kind]
-    pts = [(a[0], .036 * s + thick * .5, h[2] - .004), (a[0], .046 * s + thick * .5, h[2] + .030 * s), (x(a[2] + .045), .048 * s + thick * .5, a[2] + .050 * s), (x(b[2]), .030 * s + thick * .5, b[2]), (x(t[2]), .017 * s + thick * .5, t[2] - .022 * s + long), (x(t[2]), .010 * s + thick * .5, t[2] + long)]
+    pts = [(a[0], .036 * s + thick * .5, h[2] + .014), (a[0], .046 * s + thick * .5, h[2] + .030 * s), (x(a[2] + .045), .048 * s + thick * .5, a[2] + .050 * s), (x(b[2]), .030 * s + thick * .5, b[2]), (x(t[2]), .017 * s + thick * .5, t[2] - .022 * s + long), (x(t[2]), .010 * s + thick * .5, t[2] + long)]
     w = {'leather': .92, 'sneaker': 1.02, 'pump': .90, 'boot': .97}[kind] * s
-    rows = [(.026 * w, .034 * s, .036 * s), (.032 * w, .044 * s, .046 * s), (.036 * w, .040 * s, .048 * s), (.0475 * w, .026 * s, .030 * s), (.036 * w, .017 * s, .017 * s), (.014 * w, .009 * s, .010 * s)]
+    rows = [(.026 * w, .026 * s, .032 * s), (.031 * w, .036 * s, .044 * s), (.035 * w, .038 * s, .048 * s), (.0475 * w, .026 * s, .030 * s), (.036 * w, .017 * s, .017 * s), (.014 * w, .009 * s, .010 * s)]
     # (for a limb that runs ahead "front" is up)
     last = K.limb(pts, np.array(rows) + room, n=2.3)
     both(f, last, .01)
     top = {'leather': .055, 'sneaker': .062, 'pump': .030, 'boot': .125}[kind] * s
-    leg = {'leather': .036, 'sneaker': .040, 'pump': .030, 'boot': .043}[kind] * s
-    both(f, K.rod(a + (0, -.035 * s, -.004), a + (0, top - .040 * s, -.004), leg + room, leg + room * .6), .022)
+    # (it closes round the ankle; the pump holds a bare foot, which goes up inside the leg)
+    leg, up = {'leather': (.034, .032), 'sneaker': (.037, .034), 'pump': (.031, .021), 'boot': (.043, .043)}[kind]
+    both(f, K.rod(a + (0, -.035 * s, -.006), a + (0, top - .036 * s, -.006), leg * s + room, up * s + room * .6), .022)
+    # (round the heel it stands upright and leans in to the leg)
+    hz, r_ = h[2], {'pump': .0010, 'leather': .0045, 'sneaker': .0065, 'boot': .0065}[kind]
+    both(f, K.limb([(a[0], .010, hz + .034 * s), (a[0], .034 * s, hz + .035 * s), (a[0], .062 * s, hz + .040 * s), (a[0], (.094 if kind != 'pump' else .112) * s, hz + .046 * s)], np.array([(.029 * w / s, .036, .033), (.031 * w / s, .038, .0355), (.0305, .034, .0325), (.0295, .031, .0285)]) * s + r_, n=2.2), .006)
+    if shaft:
+        both(f, K.limb([a + (0, -.01, -.004), a + (0, .035, -.004), a + (0, .080, -.006), (a[0], shaft + .03, a[2] - .010)], np.array([[.034, .036, .038], [.036, .037, .040], [.042, .043, .048], [.046, .048, .056]]) * s + .004), .015)
     # the sole: flat below, a little wider than the upper
     lo, hi = np.array([-.30, 0, -.2]), np.array([.30, .30, .28])
     f.cut((lambda x, y, z: y - .001 + 0 * x + 0 * z, (-.3, -.1, -.2), (.3, .001, .3)), 0)

@@ -63,9 +63,9 @@ def of(name):
     sex = name[0]
     t = dict(MEAN)
     if sex == 'w':
-        t.update(jaw=.97, chin=.88, eye=1.06, brow=.72, lips=1.06, bridge=-.0006, wing=.95, cheek=1.08)
+        t.update(jaw=.925, chin=.80, eye=1.12, brow=.66, lips=1.12, bridge=-.0006, wing=.93, cheek=1.30)
     for k, v in FACES[name].items():
-        t[k] = v * t[k] if k in ('jaw', 'chin', 'brow', 'lips', 'wing', 'cheek') and sex == 'w' else v
+        t[k] = v * t[k] if k in ('jaw', 'chin', 'brow', 'lips', 'wing', 'cheek', 'eye') and sex == 'w' else v
     return t
 
 

@@ -3,7 +3,8 @@
 //   VITE_CITYPEOPLE=1 npm run build && API_PROXY=http://127.0.0.1:9 npx vite preview --port 4173
 //   URL=http://127.0.0.1:4173/ node tools/people-sheet.cjs <out dir>
 // Env: TOD (dawn,night), QUALITY (ultra), QUERY ('?webgl=1'), W / H (1600 × 900), ONLY (names in `SHEETS`, or with a time of day: night-street),
-// AT ('x,z': where they stand; the nearest open pavement), YAW (which way the camera looks there), FROM (first id).
+// AT ('x,z': where they stand; the nearest open pavement; SUN=1: one the sun or the moon reaches), YAW (which way the camera looks there), FROM (first id),
+// FOV (degrees), SERIES (so many pictures of each, the camera going aside at the pace of a slow car), TUNE ('{"soft":0}': live numbers of the view).
 const { chromium, executablePath } = require('./browser.cjs');
 const fs = require('fs');
 const path = require('path');
@@ -45,12 +46,15 @@ const SHEETS = {
   // every haircut, from the side they are told apart by
   hair: { up: [1.62, -0.10], rows: ['m:short', 'm:parted', 'm:messy', 'm:thin', 'm:cap', 'w:bob', 'w:medium', 'w:long', 'w:tied', 'w:bun', 'w:perm', 'w:beanie'].map((hair, i) => ({ id: 4 * i + 2, wears: { hair }, nth: 1, kind: 1, mode: wait, x: ((i % 6) - 2.5) * 0.5, d: i > 5 ? 1.7 : 2.6, turn: PI + (i % 2 ? 0.7 : -0.7), speed: 0 })) },
   // everything that is worn above, and below; and the same from behind
-  ...Object.fromEntries([['tops', 0], ['backs', PI]].map(([name, back]) => [name, { up: [1.45, -0.10], rows: ['m:suit', 'm:open', 'm:shirt', 'm:oxford', 'm:knit', 'm:tee', 'm:hoodie', 'm:blouson', 'm:parka', 'm:coat', 'w:jacket', 'w:blouse', 'w:cardigan', 'w:knit', 'w:tee', 'w:hoodie', 'w:coat', 'm:rider'].map((top, i) => ({ id: 4 * i + 2, wears: { top }, nth: 2, kind: 1, mode: wait, x: ((i % 9) - 4) * (i > 8 ? 0.62 : 0.82), d: i > 8 ? 3.4 : 5, turn: PI + back + 0.35 * ((i % 3) - 1), speed: 0 })) }])),
-  legs: { up: [0.75, -0.06], rows: [['m:slacks'], ['m:tapered'], ['m:jeans'], ['m:wide'], ['w:slim'], ['w:straight'], ['w:flow'], ['w:bare', 'w:tight'], ['w:bare', 'w:flare'], ['w:bare', 'w:pleats'], ['w:bare', 'w:long']].map(([bottom, skirt], i) => ({ id: 4 * i + 2, wears: { bottom, ...(skirt ? { skirt } : {}) }, nth: 1, kind: 1, mode: i % 2 ? walk : wait, x: (i - 5) * 0.52, d: 3.1, turn: PI + 0.4 * ((i % 3) - 1), speed: i % 2 ? 1.2 : 0 })) },
+  ...Object.fromEntries([['tops', 0], ['backs', PI]].map(([name, back]) => [name, { up: [1.45, -0.10], rows: ['m:suit', 'm:open', 'm:shirt', 'm:oxford', 'm:knit', 'm:tee', 'm:hoodie', 'm:blouson', 'm:parka', 'm:coat', 'w:jacket', 'w:blouse', 'w:cardigan', 'w:knit', 'w:tee', 'w:hoodie', 'w:coat', 'w:crop'].map((top, i) => ({ id: 4 * i + 2, wears: { top }, nth: 2, kind: 1, mode: wait, x: ((i % 9) - 4) * (i > 8 ? 0.62 : 0.82), d: i > 8 ? 3.4 : 5, turn: PI + back + 0.35 * ((i % 3) - 1), speed: 0 })) }])),
+  legs: { up: [0.72, -0.13], rows: [['m:slacks'], ['m:tapered'], ['m:jeans'], ['m:wide'], ['w:slim'], ['w:straight'], ['w:flow'], ['w:bare', 'w:tight'], ['w:bare', 'w:flare'], ['w:bare', 'w:pleats'], ['w:bare', 'w:long']].map(([bottom, skirt], i) => ({ id: 4 * i + 2, wears: { bottom, ...(skirt ? { skirt } : {}) }, nth: 1, kind: 1, mode: i % 2 ? walk : wait, x: (i - 5) * 0.42, d: 2.2, turn: PI + 0.4 * ((i % 3) - 1), speed: i % 2 ? 1.2 : 0 })) },
+  skirts: { up: [1.3, -0.10], rows: ['w:tight', 'w:flare', 'w:pleats', 'w:long', 'w:long', 'w:pleats', 'w:flare', 'w:tight'].map((skirt, i) => ({ id: 4 * i + 2, wears: { skirt }, nth: 1 + i, kind: 1, mode: i % 3 ? walk : wait, x: (i - 3.5) * 0.62, d: 3.2, turn: PI + [0.3, -0.5, 1.4, -0.2, 0.6, -1.3, 2.6, 0][i], speed: i % 3 ? 1.25 : 0 })) },
   shoes: { up: [0.55, -0.34], rows: ['m:leather', 'm:sneaker', 'w:pump', 'w:leather', 'w:sneaker', 'w:boot'].map((shoes, i) => ({ id: 4 * i + 2, wears: { shoes }, nth: 1, kind: 1, mode: wait, x: (i - 2.5) * 0.4, d: 1.3, turn: PI + 0.7 * (i - 2.5) / 2.5, speed: 0 })) },
   bags: { up: [1.35, -0.09], rows: ['m:briefcase', 'm:pack', 'm:shoulder', 'm:tote', 'm:shopper', 'm:cube', 'w:tote', 'w:shoulder', 'w:pack', 'w:shopper'].map((bag, i) => ({ id: 4 * i + 2, wears: { bag }, nth: 1, kind: 1, mode: walk, x: (i - 4.5) * 0.56, d: 3.3, turn: PI + (i % 2 ? 1 : -1) * 0.8, speed: 1.3 })) },
   // what somebody at the wheel sees of a pavement: from 3 to 22 m
   street: { up: [1.15, 0.0], rows: Array.from({ length: 26 }, (_, i) => ({ id: FROM + 29 * i, kind: [0, 1, 0, 2, 1, 3, 5][i % 7], x: ((i * 0.618) % 1 - 0.5) * (2.2 + 0.32 * i), d: 3 + 0.74 * i, turn: (i % 3 ? PI : 0) + 0.3 * (((i * 0.37) % 1) - 0.5), speed: i % 5 === 4 ? 0 : 1.1 + 0.4 * ((i * 0.43) % 1), mode: i % 5 === 4 ? phone : walk })) },
+  // a crossing from the kerb: they come and go across the picture
+  crossing: { up: [1.5, -0.02], rows: Array.from({ length: 40 }, (_, i) => ({ id: FROM + 37 * i, kind: [0, 1, 0, 1, 2, 5, 3, 1][i % 8], x: (((i * 0.618) % 1) - 0.5) * (4 + 0.5 * i), d: 4 + 0.36 * i, turn: (i % 2 ? 1 : -1) * (1.25 + 0.5 * (((i * 0.37) % 1) - 0.5)), speed: 1.1 + 0.4 * ((i * 0.43) % 1), mode: walk })) },
   // one and the same in as many moments of the walk; a line below: older, quicker, running
   walk: { up: [1.3, -0.09], rows: [1.3, 0.8, 1.9, 3].flatMap((v, j) => Array.from({ length: 8 }, (_, i) => ({ id: FROM + 1000 * j + 7 * i, look: 40 + 5 * j, kind: j === 1 ? 3 : 0, x: i * (1 + 0.28 * j) - 3.5 * (1 + 0.28 * j), d: 4.4 + 1.6 * j, turn: PI / 2, speed: v, mode: walk }))) },
   // the four levels of the same person side by side, at a distance where all can be seen
@@ -78,19 +82,28 @@ const SHEETS = {
   await page.waitForFunction(() => window.__game.phase === 'roam', null, { timeout: 180000 });
   if (!(await page.evaluate(() => !!window.__game.city.people?.view))) throw new Error('this build has no people (VITE_CITYPEOPLE=1), or their files did not come');
   // an open piece of pavement near the place, 14 m deep the way the camera looks
-  const at = await page.evaluate(async ([x0, z0, yaw]) => {
+  const at = await page.evaluate(async ([x0, z0, yaw, sun]) => {
     const g = window.__game, P = g.city.physics, s = Math.sin(yaw), c = Math.cos(yaw), V = g.camera.position.constructor;
     window.__lookOf = g.city.people.lookOf;
     g.spy = { from: new V(x0, g.terrain.heightAt(x0, z0) + 2, z0), at: new V(x0 + s, g.terrain.heightAt(x0, z0) + 2, z0 + c) };
     await new Promise((r) => setTimeout(r, 300));
     await g.city.gather(x0, z0, g.city.quality.reach.near);
-    const open = (x, z) => [[0, 0], [0, 4], [-3, 5], [3, 5], [0, 8], [-3, 9], [3, 9], [0, 12]].every(([a, d]) => [1, 13].includes(P.kindAt(x + c * a + s * d, z - s * a + c * d)));
+    const k = g.env.preset.keyDir, lit = (x, z) => [[0, 3], [-2, 6], [2, 6], [0, 9]].every(([a, d]) => {
+      const p = { x: x + c * a + s * d, y: P.surface(x, z, 1e4) + 1.2, z: z - s * a + c * d };
+      return g.city.sight.clear(p, { x: p.x + 150 * k.x, y: p.y + 150 * k.y, z: p.z + 150 * k.z }) > 0.9;
+    });
+    const open = (x, z) => [[0, 0], [0, 4], [-3, 5], [3, 5], [0, 8], [-3, 9], [3, 9], [0, 12]].every(([a, d]) => [1, 13].includes(P.kindAt(x + c * a + s * d, z - s * a + c * d))) && (!sun || lit(x, z));
     for (let r = 0; r < 60; r += 0.7) for (let k = 0, n = Math.max(1, Math.round(r * 6)); k < n; k++) {
       const x = x0 + r * Math.cos((k / n) * 2 * Math.PI), z = z0 + r * Math.sin((k / n) * 2 * Math.PI);
       if (open(x, z)) return [x, z];
     }
     return [x0, z0];
-  }, [...AT, YAW]);
+  }, [...AT, YAW, !!process.env.SUN]);
+  await page.evaluate(([fov, tune]) => {
+    const g = window.__game;
+    if (fov) Object.defineProperty(g.camera, 'fov', { get: () => fov, set() {} }), g.camera.updateProjectionMatrix();
+    Object.assign(g.city.people.view.tune, tune);
+  }, [+(process.env.FOV || 0), JSON.parse(process.env.TUNE || '{}')]);
   console.log('at', at.map((v) => v.toFixed(1)).join(', '));
   for (const tod of tods) {
     await page.evaluate((t) => window.__game.applyTimeOfDay(t), tod);
@@ -98,7 +111,12 @@ const SHEETS = {
       if (ONLY && !ONLY.includes(name) && !ONLY.includes(`${tod}-${name}`)) continue;
       await page.evaluate(pose, [rows, at, YAW, up]);
       await page.waitForTimeout(1500);
-      await page.screenshot({ path: path.join(OUT, `${tod}-${name}.jpg`), type: 'jpeg', quality: 90 });
+      const many = +(process.env.SERIES || 0);
+      if (many) await page.evaluate(([c, s]) => {
+        const g = window.__game, spy = g.spy, go = () => g.spy === spy && ((spy.from.x += c / 40), (spy.from.z -= s / 40), (spy.at.x += c / 40), (spy.at.z -= s / 40), requestAnimationFrame(go));
+        go();
+      }, [Math.cos(YAW), Math.sin(YAW)]);
+      for (let i = 0; i < (many || 1); i++) await page.screenshot({ path: path.join(OUT, `${tod}-${name}${many ? `-${i}` : ''}.jpg`), type: 'jpeg', quality: 90 });
       console.log(tod, name, JSON.stringify(await page.evaluate(() => window.__game.city.people.view.count)));
     }
   }

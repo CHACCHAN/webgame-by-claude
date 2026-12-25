@@ -22,29 +22,76 @@ SOLE = B.SOLE
 
 # ---- shoes and hands
 
+#: how high a shoe's edge stands over the heel, beside the ankle and over the instep (m, a man's)
+EDGE = {'leather': (.090, .072, .106), 'sneaker': (.096, .080, .114), 'pump': (.150, .150, .150), 'boot': (.215, .215, .215)}
+
+#: the share of a shoe's rows that lie within its edge
+LIP = .155
+
+
 def shoe(name):
+    """from its edge down over the heel and ahead to the toe; inside the edge it goes down again, dark (the pump: with the foot in it)"""
     sex, kind = name.split(':')
     j, m = B.JOINTS[sex], sex == 'm'
-    f = K.Field((.03, -.02, -.16), (.18, .24, .26), .0022)
-    B.shoe(f, sex, kind)
+    size = 1.0 if m else .905
+    f = K.Field((.03, -.02, -.16), (.18, .30, .26), .0020)
+    B.shoe(f, sex, kind, shaft=.20 if kind == 'boot' else None)
     v, q = f.mesh()
     v = K.smooth(v, q, 1)
-    z0, z1 = v[:, 2].min() + .001, v[:, 2].max() - .001
-    x = lambda z: j['ball'][0] + (z - j['ball'][2]) * .05
-    ax = [np.array([x(z), .030, z]) for z in np.linspace(z0, z1, 7)]
-    c = Cover('shoe', (160, 144), along(ax, UP), .20).meet((v, q))
-    if kind != 'boot':
-        # (what stands higher than the ankle is inside the trousers: narrower than these are there)
-        a, k = j['ankle'], 1 - .26 * step(.080, .120, c.P[..., 1])
-        c.P[..., 0], c.P[..., 2] = a[0] + (c.P[..., 0] - a[0]) * k, a[2] + (c.P[..., 2] - a[2]) * k
+    a, b = j['ankle'], j['ball']
+    z1 = v[:, 2].max()
+    x = lambda z: b[0] + (z - b[2]) * .05
+    back, side, front = (np.array(EDGE[kind]) * size)
+    over = lambda z: K.curve([a[2] - .055 * size, a[2] - .005, a[2] + .045 * size], [back, side, front])(np.clip(z, a[2] - .055 * size, a[2] + .045 * size))
+    high = max(back, front)
+    line_ = [(high, a[2] - .001), (min(.090 * size, high - .012), a[2] - .003), (.056 * size, a[2] + .010), (.044 * size, a[2] + .052 * size), (.031 * size, b[2]), (.022 * size, z1 - .003)]
+    ahead = [(0, .0, 1.0), (0, .18, 1.0), (0, .8, .6), (0, 1.0, .1), (0, 1.0, 0), (0, 1.0, 0)]
+    c = Cover('shoe', (160, 144), along([np.array([x(z) if z > a[2] + .02 else a[0], y, z]) for y, z in line_], ahead), .20).meet((v, q))
+    # (each column begins anew at the edge; within it the sock's ankle comes up out of the shoe)
+    lip = LIP * c.h if kind != 'pump' else -1
+    row = np.arange(c.h)[:, None]
+    if kind != 'pump':
+        past = c.P[..., 1] - over(c.P[..., 2])
+        first = np.argmax(past <= 0, 0)
+        k = np.maximum(first - 1, 0), np.arange(c.w)
+        p0, p1 = past[k], past[first, k[1]]
+        first = np.where(first > 0, k[0] + p0 / np.maximum(p0 - p1, 1e-9), 0)
+        src = first + (row - lip) / (c.h - 1 - lip) * (c.h - 1 - first)
+        i = np.clip(np.floor(src).astype(int), 0, c.h - 2)
+        f_ = np.clip(src - i, 0, 1)[..., None]
+        col = np.arange(c.w)[None]
+        P, N = c.P[i, col] * (1 - f_) + c.P[i + 1, col] * f_, c.N[i, col] * (1 - f_) + c.N[i + 1, col] * f_
+        edge = P[int(np.ceil(lip))]
+        mid = np.array([a[0], 0, a[2] - .002])
+        way = (edge - mid) * (1, 0, 1)
+        far = np.linalg.norm(way, axis=1)[:, None]
+        way = way / far
+        tall = .165 * size if kind != 'boot' else high - .030
+        thin = .029 * size if kind != 'boot' else .036
+        at = lambda r, y_: mid + way * r + np.stack([0 * y_, y_, 0 * y_], -1)[:, :]
+        rings = [at(thin * .9, np.full(c.w, tall)), at(thin, np.minimum(edge[:, 1] - .016, tall)), at(far - .009, edge[:, 1] - .014), at(far - .0065, edge[:, 1] - .003), at(far - .003, edge[:, 1] + .001), edge]
+        t = np.clip(row[:, 0] / lip, 0, 1)
+        inside = np.stack([np.interp(t, [0, .62, .74, .90, .96, 1], [r_[k_, x_] for r_ in rings]) for k_ in range(c.w) for x_ in range(3)], -1).reshape(c.h, c.w, 3)
+        within_ = (row < lip)
+        c.P = np.where(within_[..., None], inside, P)
+        c.N = N
+        n = N.copy()
+        c.slopes()
+        c.N = unit(np.where((row < lip + 1.5)[..., None], c.N, n))
     ink = Ink(c.r.shape)
     y, z = c.P[..., 1], c.P[..., 2]
     thick = {'leather': .026, 'sneaker': .030, 'pump': .022, 'boot': .028}[kind]
     sole = within(y - thick * .86, .0015)
     ink.b = sole
     ink.seam(y - thick * .86, .0014, .45)
-    a, b = j['ankle'], j['ball']
     top_ = np.abs(c.P[..., 0] - x(z))
+    if kind != 'pump':
+        ink.ao *= np.where(row < lip, np.interp(row / lip, [0, .45, .62, .78, .92, 1], [.62, .5, .22, .2, .6, 1]), 1)
+        ink.bright *= 1 - .45 * (row < lip * .7)
+        ink.seam(np.where(row > lip, over(z) - y - .005, 9), .0008, .14)
+    if kind != 'pump':
+        # (none of the marks inside)
+        y = np.where(row < lip, 0, y)
     if kind == 'sneaker':
         up_ = y > thick
         # (the outsole's own edge; a cap over the toes, the panels the laces hold, one round the heel, a stripe between)
@@ -68,7 +115,17 @@ def shoe(name):
         ink.seam(np.where(up_, y - .062 - .10 * np.clip(a[2] - z, 0, .1), 9), .0012, .22, .002)
     elif kind == 'leather':
         ink.seam(np.where(y > thick, z - (b[2] + .012), 9), .0010, .25)
-        ink.seam(np.where((y > thick) & (z < b[2]), top_ - .020, 9), .0010, .22)
+        if m:
+            # (laced: the two flaps over the tongue)
+            up_ = (y > thick) & (z < b[2] - .012) & (z > a[2] + .020)
+            ink.plate(within(np.where(up_, top_ - .031, 9), .0016) * (top_ > .006), .0016, .30)
+            k = within(np.where(up_, top_ - .015, 9), .0016) * step(.2, .6, np.sin(z * 2 * np.pi / .0125))
+            ink.h += .0018 * k
+            ink.ao *= 1 - .25 * within(np.where(up_, top_ - .006, 9), .0016) * (1 - k)
+        else:
+            # (a loafer: the apron's seam, a strap over the instep)
+            ink.seam(np.where((y > thick) & (z < b[2] + .030), top_ - .026 + .30 * np.clip(z - b[2] + .005, 0, .1), 9), .0013, .28)
+            ink.plate(within(np.where(y > thick, np.abs(z - (b[2] - .030)) - .010, 9), .0014), .0018, .30)
     elif kind == 'pump':
         # the foot's skin above the opening
         ink.c = within(-(y - (thick + .016 + .30 * np.clip(a[2] + .02 - z, 0, .1) + .10 * np.clip(z - b[2] + .01, 0, .1))), .002) * (z < b[2] + .030)

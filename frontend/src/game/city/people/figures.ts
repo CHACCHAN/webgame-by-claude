@@ -30,7 +30,15 @@ interface Header {
   figures: Record<Sex, { high: number; eye: number; grip: [number, number, number] }>;
   clips: { sex: Sex; name: string; stride: number; speed: number; at: number }[];
   overs: { sex: Sex; part: 'arm' | 'head'; name: string; at: number }[];
+  over: Record<string, Over>;
   blocks: { name: string; type: string; at: number; count: number; of: number }[];
+}
+
+/** what a top does to what lies under it: the height of its hem (m; 0: tucked in), by how much each skirt is narrower under it, m a shoulder bag is held further out */
+export interface Over {
+  hem: number;
+  skirts: Record<string, number>;
+  hip: number;
 }
 
 export interface Clip {
@@ -61,6 +69,8 @@ export interface Figures {
   over(sex: Sex, part: 'arm' | 'head', name: string): number;
   /** a shape's number in its slot (0 = nothing) */
   shape(slot: Slot, name: string): number;
+  /** by the top's name (`people.py` `layers`) */
+  layers: Record<string, Over>;
   figures: Header['figures'];
 }
 
@@ -137,7 +147,7 @@ export function readFigures(bytes: Uint8Array): Figures {
     return q;
   };
   return {
-    atlas: h.atlas, places, rows, levels, clips: raw('clips') as Uint16Array, columns: h.clip[0], frames: h.clip[1], arms: 3 * h.body, right: 3 * h.arm, neck: 3 * (h.body + 2 * h.arm), figures: h.figures,
+    atlas: h.atlas, places, rows, levels, clips: raw('clips') as Uint16Array, columns: h.clip[0], frames: h.clip[1], arms: 3 * h.body, right: 3 * h.arm, neck: 3 * (h.body + 2 * h.arm), layers: h.over, figures: h.figures,
     clip: (sex, name) => find(h.clips, (q) => q.sex === sex && q.name === name, `clip ${sex} ${name}`),
     over: (sex, part, name) => find(h.overs, (q) => q.sex === sex && q.part === part && q.name === name, `${part} ${sex} ${name}`).at,
     shape: (slot, name) => {
