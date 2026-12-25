@@ -100,14 +100,21 @@ export function onCarsGround<T extends THREE.Object3D>(root: T): T {
 }
 
 /**
- * A mesh that stands for another one of the same vehicle, made after `onCarsGround` (the four wheels drawn as one, `wheelDraw.ts`):
- * it mirrors what that one would. (Left out until 12-26: at quality ultra every car's rims and tyres stood under the open sky while its
- * paint stood in the street, white as plastic at dawn and blue under the moon.)
+ * A material made anew from one of a vehicle's (the optics of its lamps and plates, the four wheels drawn as one) mirrors what
+ * that one would: three.js' `copy` leaves the surroundings out. (Until 12-26 every car's rims, tyres, plates, black trim and cabin
+ * stood under the open sky while its paint stood in the street: white as plastic at dawn, blue under the moon.)
  */
+export function sameSurroundings<T extends THREE.Material>(material: T, source: THREE.Material): T {
+  const { envNode } = source as { envNode?: unknown };
+  if (envNode) (material as { envNode?: unknown }).envNode = envNode;
+  return material;
+}
+
+/** A mesh that stands for a part of a vehicle, made after `onCarsGround`: it belongs to that vehicle. */
 export function standsFor(mesh: THREE.Mesh, part: THREE.Mesh) {
-  const root = roots.get(part), { envNode } = part.material as { envNode?: unknown };
+  const root = roots.get(part);
   if (root) roots.set(mesh, root);
-  if (envNode) (mesh.material as { envNode?: unknown }).envNode = envNode;
+  sameSurroundings(mesh.material as THREE.Material, part.material as THREE.Material);
 }
 
 const NO_CAR = new THREE.Vector4(0, 1, 0, 1e4);

@@ -53,9 +53,9 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  * A face of the cube and the picture it is averaged from (px): the faces have no other anti-aliasing. (256 from 512
  * costs 0.27 ms of GPU time a face, 512 from 768 0.55 ms on a RX 5700 XT; a door panel's image is crisper with it.)
  */
-const SIZE = 512, SHOT = 1024;
-/** … and of the vehicles' own cube (`bright`): in a flat pane a texel of 512 was seven pixels of the picture wide */
-const FINE = 1024;
+const SIZE = 512, SHOT = 896;
+/** … and of the vehicles' own cube (`bright`): in a flat pane a texel of 512 was seven pixels of the picture wide (1024 cost the town 0.8 ms of GPU time a frame more than 768) */
+const FINE = 896;
 /** a car up to `NEAR` metres from the cube's middle mirrors the cube, from `FAR` on the worked-out surroundings */
 const NEAR = 14, FAR = 36;
 /** a move (m) between two frames over what the car drives in the longest one the game counts (s): everything is taken anew */

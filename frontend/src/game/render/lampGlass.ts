@@ -26,12 +26,14 @@ export const LENS = { level: 0.5, curve: 1.5, orange: 0.12, aside: 0.35, beam: 1
 
 const facing = (): N => clamp(dot(normalView as N, positionViewDirection), 0, 1);
 
+/** red light of the strength `c`: deep red up to white's level, from there on towards orange */
+export const burning = (c: N): N => vec3(c, c.mul(0.006).add(max(c.sub(0.7), 0).mul(LENS.orange)), c.mul(0.002).add(max(c.sub(2.5), 0).mul(0.02)));
+
 /** `light`: what the lens' texture lets through of its lamp (its colour's red is how bright it is) */
 export const redGlow = (light: N = materialEmissive): N =>
   Fn(() => {
     const x: N = max(light.r, 0).mul(mix(float(LENS.aside), 1, facing().pow(2))).toVar();
-    const c: N = pow(max(x, 1e-4), LENS.curve).mul(LENS.level).toVar();
-    return vec3(c, c.mul(0.006).add(max(c.sub(0.7), 0).mul(LENS.orange)), c.mul(0.002).add(max(c.sub(2.5), 0).mul(0.02)));
+    return burning(pow(max(x, 1e-4), LENS.curve).mul(LENS.level).toVar());
   })() as N;
 
 const ahead = new WeakMap<THREE.Object3D, THREE.Vector3>();
@@ -70,7 +72,7 @@ export function headLens(): THREE.MeshStandardMaterial {
 }
 
 /** vehicles whose lit tail lenses are painted (`tools/blender/cars/lens_glow.py`): the bulb's image in every rib and pillow */
-export const GLOWING: ReadonlySet<string> = new Set(['r34', 'hayate', 's15', 'shiden', 'supra', 'ninjah2', 'nsr250r', 'hayabusa']);
+export const GLOWING: ReadonlySet<string> = new Set(['r34', 'hayate', 's15', 'shiden', 'supra', 'raijin', 'cybertruck', 'ninjah2', 'nsr250r', 'hayabusa']);
 
 export async function lensGlow(id: string): Promise<THREE.Texture | null> {
   if (!GLOWING.has(id)) return null;
