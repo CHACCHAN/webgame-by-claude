@@ -291,7 +291,7 @@ export function digs(l: Layer, borders: Border[], seed: number) {
     while (lift < 0.27 && under.some((q) => Math.abs(q[4] - lift) < 0.01)) lift += 0.02;
     laid.push([x0, x1, z0, z1, lift]);
     l.strip(line, false, -w / 2, w / 2, ROAD, MARK.patch, (tone * 16 + step) / 255, lift);
-    for (const [i, j] of [[0, 2], [n - 2, n - 4]]) l.rect(line[i], line[i + 1], Math.atan2(line[j] - line[i], line[j + 1] - line[i + 1]) + Math.PI / 2, 8, w, ROAD, MARK.tar, 0.05, lift + 0.05);
+    for (const [i, j] of [[0, 2], [n - 2, n - 4]]) l.rect(line[i], line[i + 1], Math.atan2(line[j] - line[i], line[j + 1] - line[i + 1]) + Math.PI / 2, 8, w, ROAD, MARK.tar, 0.03, lift + 0.05);
   };
   for (const { b, to } of roadsides(borders)) {
     const len = lengthOf(b.pts);
@@ -322,6 +322,9 @@ export function digs(l: Layer, borders: Border[], seed: number) {
   }
 }
 
+/** a cover's `shade`: big or small, and which of four pictures */
+const coverOf = (big: boolean, picture: number) => (big ? 0.5 : 0) + (picture + 0.5) / 8;
+
 /** iron covers: the sewer's in a row along the carriageway, small ones by the kerb, a few on the pavements */
 export function covers(l: Layer, tile: Tile, seed: number) {
   const d = new Dice(seed ^ 0x3c1);
@@ -329,13 +332,13 @@ export function covers(l: Layer, tile: Tile, seed: number) {
     const len = lengthOf(b.pts), off = d.range(190, 330);
     for (let s = d.range(300, 3500); s < len; s += d.range(2200, 4200)) {
       const big = beside(b.pts, s, s + 10, to * off), small = d.chance(0.5) ? beside(b.pts, s + 600, s + 610, to * d.range(70, 110)) : null;
-      if (big && whole(big, 125)) l.rect(big[0], big[1], d.next() * 6.28, 88, 88, ROAD, MARK.cover, 0.75, 0.3);
-      if (small && whole(small, 85)) l.rect(small[0], small[1], d.next() * 6.28, 60, 60, ROAD, MARK.cover, 0.25, 0.3);
+      if (big && whole(big, 142)) l.rect(big[0], big[1], d.next() * 6.28, 100, 100, ROAD, MARK.cover, coverOf(true, d.int(3)), 0.3);
+      if (small && whole(small, 95)) l.rect(small[0], small[1], d.next() * 6.28, 66, 66, ROAD, MARK.cover, coverOf(false, d.int(4)), 0.3);
     }
   }
   for (let i = 0; i < 8; i++) {
-    const x = d.range(100, TILE * 100 - 100), z = d.range(100, TILE * 100 - 100), big = d.chance(0.6), r = big ? 88 : 60;
-    l.rect(x, z, d.next() * 6.28, r, r, WALK, MARK.cover, big ? 0.75 : 0.25, 0.3);
+    const x = d.range(100, TILE * 100 - 100), z = d.range(100, TILE * 100 - 100), big = d.chance(0.6), r = big ? 64 : 40;
+    l.rect(x, z, d.next() * 6.28, r, r, WALK, MARK.cover, coverOf(big, d.int(3)), 0.3);
   }
 }
 

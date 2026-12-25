@@ -19,6 +19,8 @@ export interface Hello {
   planted: boolean;
   /** what stands loosely in its streets is there (`citythings`) */
   strewn: boolean;
+  /** the ground wants to know what it is near to (`nearness.ts`) */
+  floors: boolean;
 }
 export type Ask = { id: number } & ({ job: 'near'; sheet: string; k: number } | { job: 'shade'; sheet: string; k: number } | { job: 'far'; sheet: string } | { job: 'land'; sheet: string });
 export interface Land {
