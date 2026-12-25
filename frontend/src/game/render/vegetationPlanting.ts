@@ -972,7 +972,9 @@ export function plantCover(
           const level = q.steep < 0.28;
           if (level && (ridge || shade > 24 + 231 * mantle)) continue;
           if (lf.waterLevel !== null && q.y < lf.waterLevel + 0.4) continue;
-          const bare = smoothstep(0.3, 0.95, q.steep), grown = stand(x, q.y, z, bare, smoothstep(1.05, 1.75, q.steep));
+          // (the brow over a wall or a kerb gets the road's light and no mower: closed nearly everywhere, by what creeps)
+          const brow = ridge || level ? 0 : smoothstep(17, 11, d) * smoothstep(1.9, 1.3, q.steep);
+          const bare = smoothstep(0.3, 0.95, q.steep), grown = Math.max(stand(x, q.y, z, bare, smoothstep(1.05, 1.75, q.steep)), brow * (0.62 + 0.3 * noise2(x / 6 + 5, z / 6 - 23)));
           if (dice > grown * (level ? 0.62 : 0.94 - 0.16 * bare) || grown < 0.34 * bare) continue;
           if (lf.flats?.some((site) => site.distance(x, z, 0.5) <= 0.5)) continue;
           if (townWeight(terrain, x, z) > 0.2 || keepOut.some((k) => (x - k.x) ** 2 + (z - k.z) ** 2 < k.r * k.r)) continue;
@@ -987,7 +989,7 @@ export function plantCover(
           // Creepers close over what is steep, bushes stand up out of them. (Bamboo grass stays at its own size, on gentler
           // ground: drawn half as large again on a cutting its leaves were half a metre long, a slope full of palms.)
           // (each in stands of its own, ten to twenty metres across: one mixture all over was a lawn)
-          const kind = own(), vines = 0.12 + 0.5 * bare + 0.62 * noise2(x / 15 + 61, z / 15 + q.y / 13 - 7), creeper = kind < vines, mat = !creeper && kind > 1 - 0.42 * (1 - 0.85 * bare);
+          const kind = own(), vines = 0.12 + 0.5 * bare + 0.3 * brow + 0.62 * noise2(x / 15 + 61, z / 15 + q.y / 13 - 7), creeper = kind < vines, mat = !creeper && kind > 1 - 0.42 * (1 - 0.85 * bare);
           if (creeper) {
             put(cover, coverIds, 'kuzu', q, (0.62 + 0.52 * grown) * (0.86 + 0.28 * own()), 0.05, false, 1.05 + 0.25 * bare, own);
             continue;
