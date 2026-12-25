@@ -242,7 +242,7 @@ export function nearWall(look: WallLook) {
     dirt.addAssign(nook.mul(0.35));
     dirt.addAssign(smoothstep(0.42, 0.85, wider.z).mul(0.2));
     const stain: N = clamp(dirt.mul(old).mul(wears.x), 0, 0.9).toVar();
-    albedo.mulAssign(mix(vec3(1, 1, 1), vec3(0.3, 0.275, 0.24), stain).mul(cloud.sub(0.5).mul(0.15).mul(wears.x).add(1)));
+    albedo.mulAssign(mix(vec3(1, 1, 1), vec3(0.3, 0.275, 0.24), stain).mul(wider.z.sub(0.5).mul(0.1).mul(wears.x).add(1)));
     dull.assign(mix(dull, 0.92, stain.mul(0.75)));
     // green on the side the sun never reaches and between houses, from the foot up; paint gone pale on the south side
     const shady: N = smoothstep(-0.1, -0.7, nor.z).mul(0.7).add(yes(gap.lessThan(uint(3))).mul(0.6)).toVar();
@@ -299,7 +299,7 @@ export function nearWall(look: WallLook) {
         return clamp(min(sx.sub(m0), m1.sub(sx)).div(soft).add(0.5), 0, 1).mul(clamp(min(sy.sub(sill), head.sub(sy)).div(soft).add(0.5), 0, 1));
       };
       const depth: N = mix(z, deep, pane), sx: N = mix(fx.add(d.x.mul(run)), gx, pane), sy: N = mix(fy.add(d.y.mul(run)), gy, pane);
-      if (fine) sunny.assign(mix(float(1), sunAt(sx, sy, depth), share.mul(float(1).sub(blur)).mul(step(0, key.z))));
+      if (fine) sunny.assign(mix(float(1), sunAt(sx, sy, depth).mul(step(0, key.z)), share.mul(float(1).sub(blur))));
       const side: N = share.mul(float(1).sub(pane)).toVar();
       // (a sill of aluminium or cement, dirty at its back; jambs as the wall is)
       albedo.assign(mix(albedo, mix(albedo.mul(0.9), vec3(0.36, 0.355, 0.34).mul(float(1).sub(cloud.mul(old).mul(0.5))), level0.mul(0.7)), side));
@@ -341,9 +341,9 @@ export function nearWall(look: WallLook) {
       const drawn: N = step(rnd(cell, row, 41), row2.z).toVar(), part: N = rnd(cell, row, 42).toVar(), third: N = fract(part.mul(37.7)).toVar();
       if (full) {
         // things against the glass: boxes and files in an office, the back of a shelf, bottles on a kitchen's sill
-        const box: N = floor(gx.div(0.34)).toVar(), high: N = rnd(box.add(512), cell, row).mul(mix(float(0.24), float(0.62), office)).toVar(), some: N = step(rnd(cell, row, 45), mix(float(0.3), float(0.26), office)).mul(step(0.16, high)).mul(step(sill, 1.3)).toVar();
-        const hue: N = mix(mix(vec3(0.34, 0.24, 0.15), vec3(0.62, 0.61, 0.57), step(0.5, fract(high.mul(91)))), vec3(0.13, 0.17, 0.24), step(0.8, fract(high.mul(173))));
-        seen.assign(mix(seen, hue.mul(day.mul(0.8).add(from.mul(0.35))).mul(thin(gx.sub(box.mul(0.34)), 0.008, pu).mul(-0.6).add(1)), some.mul(clamp(sill.add(high).sub(gy).div(pv).add(0.5), 0, 1))));
+        const wide1: N = part.mul(0.22).add(0.2), box: N = floor(gx.div(wide1)).toVar(), high: N = rnd(box.add(512), cell, row).mul(mix(float(0.24), float(0.5), office)).toVar(), some: N = step(rnd(cell, row, 45), mix(float(0.3), float(0.17), office)).mul(step(0.15, high)).mul(step(sill, 1.3)).toVar();
+        const hue: N = mix(mix(vec3(0.34, 0.24, 0.15), vec3(0.4, 0.4, 0.38), step(0.5, fract(high.mul(91)))), vec3(0.13, 0.17, 0.24), step(0.8, fract(high.mul(173))));
+        seen.assign(mix(seen, hue.mul(day.mul(0.6).add(from.mul(0.35))).mul(thin(gx.sub(box.mul(wide1)), 0.008, pu).mul(-0.6).add(1)), some.mul(clamp(sill.add(high).sub(gy).div(pv).add(0.5), 0, 1))));
       }
       // curtains: to the sides or half across, a net all over; in offices blinds let down some way
       const cloth: N = mix(step(part.mul(1.4).sub(0.25), aside), step(head.sub(head.sub(sill).mul(part.mul(0.85).add(0.1))), gy), office).mul(drawn).toVar();

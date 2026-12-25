@@ -162,16 +162,23 @@ def grime():
         runs[yy[:, None], col] = np.maximum(runs[yy[:, None], col] * 0.75 + shape * 0.45, shape)
     runs = np.clip(runs * (1 + 0.22 * noise(62, 60, 700, 0.4, 1.0, 0.12)), 0, 1)
     cracks = np.zeros((N, N))
-    for k in range(9):
-        x, y, a = r.uniform(0, N), r.uniform(0, N), r.uniform(0, 2 * np.pi)
-        for i in range(int(N * r.uniform(0.35, 1.1))):
-            a += r.normal(0, 0.16) + 0.012 * np.sin(i / 50)
-            x, y = x + np.cos(a), y + np.sin(a)
+    ways = []
+    for k in range(11):
+        # (mortar cracks along what lies under it: down, across, or slanting from a window's corner; some fork)
+        ways.append((r.uniform(0, N), r.uniform(0, N), r.choice([0.5, 0.5, 0.0, 0.25, 0.3, 0.72]) * np.pi + r.normal(0, 0.12), int(N * r.uniform(0.2, 0.75))))
+    while ways:
+        x, y, main, long = ways.pop()
+        a = 0.0
+        for i in range(long):
+            a = a * 0.93 + r.normal(0, 0.17)
+            x, y = x + np.cos(main + a), y + np.sin(main + a)
+            if long > 150 and r.random() < 1.1 / long:
+                ways.append((x, y, main + r.choice([-1, 1]) * r.uniform(0.5, 1.1), int(long * r.uniform(0.15, 0.4))))
             for dx in range(-2, 3):
                 for dy in range(-2, 3):
                     px, py = int(x) + dx, int(y) + dy
                     e = np.hypot(px + 0.5 - x, py + 0.5 - y)
-                    cracks[py % N, px % N] = max(cracks[py % N, px % N], np.exp(-(e / 1.0) ** 2))
+                    cracks[py % N, px % N] = max(cracks[py % N, px % N], np.exp(-(e / 0.9) ** 2) * min(1.0, (long - i) / 90))
     clouds = noise(63, 1, 90, 1.25)
     clouds = np.clip(0.5 + clouds * 0.21, 0, 1)
     spots = noise(64, 14, 200, 0.55) + 0.7 * noise(65, 2, 10, 0.6)

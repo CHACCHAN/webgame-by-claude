@@ -183,8 +183,8 @@ function faceOf(l: Look, w: Wall, L: number, b: Building, corners = 0): Face {
   let has = l.life > 0.45 ? HAS.lively : 0, front = l.front;
   const seen = w.gap >= 3, street = w.street >= 1 && w.set <= 2;
   if (w.gap <= 1) front = FRONT.blank, has |= HAS.blank;
-  else if (!seen && !street) {
-    // a gap one can hardly walk through: concrete with a few small windows
+  else if (!seen && !street && !(l.storeys >= 8 && L > 10)) {
+    // a gap one can hardly walk through: concrete with a few small windows (the long side of a high block has its windows whatever stands at its foot)
     if (front !== FRONT.siding && front !== FRONT.mortar && front !== FRONT.curtain) front = FRONT.blank;
   }
   const shop = b.use === USE.shop || b.use === USE.mixed || (b.use === USE.office && l.life > 0.3) || (b.use === USE.hotel && l.life > 0.5);

@@ -61,7 +61,7 @@ export const CLADS: Record<number, { surface: string; look: [number, number, num
   [CLAD.spray]: { surface: 'spray', look: [1, 0.8, 1], tile: [0, 0, 0, 0], joint: [0, 0, 0.012, 0.3], age: [1, 1, 0.1, 0.9] },
   [CLAD.alc]: { surface: 'spray', look: [1, 0.75, 1], tile: [0.6, 3, 0, 0.035], joint: [0.6, -1, 0.011, 0.38], age: [0.85, 1, 0.1, 0.2] },
   [CLAD.coat]: { surface: 'spray', look: [1, 0.9, 1], tile: [0, 0, 0, 0], joint: [-2, -1, 0.022, 0.4], age: [1, 1, 0.12, 0.75] },
-  [CLAD.stucco]: { surface: 'stucco', look: [1, 1, 1], tile: [0, 0, 0, 0], joint: [0, -1, 0.022, 0.4], age: [1.05, 0.9, 0.1, 0.8] },
+  [CLAD.stucco]: { surface: 'stucco', look: [0.6, 1, 1], tile: [0, 0, 0, 0], joint: [0, -1, 0.022, 0.4], age: [1.05, 0.9, 0.1, 0.8] },
   [CLAD.brick]: { surface: 'brick', look: [0.9, 1, 1], tile: [0, 0, 0, 0], joint: [-3, -1, 0.014, 0.35], age: [0.5, 0.45, 0, 0] },
   [CLAD.border]: { surface: 'border', look: [1, 1, 0.8], tile: [0.05, 2 / 13, 0, 0.12], joint: [-2, -1, 0.014, 0.4], age: [0.5, 0.6, 0.05, 0] },
   [CLAD.rib]: { surface: 'rib', look: [1, 1, 1], tile: [0, 0, 0, 0], joint: [0, 0, 0.012, 0.4], age: [0.5, 0.8, 0.8, 0] },

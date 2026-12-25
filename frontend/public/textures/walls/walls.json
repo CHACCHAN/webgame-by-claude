@@ -13,5 +13,5 @@
   {"name":"wood","metres":1.82,"mean":[0.0081,0.0081,0.0082],"rough":0.9262},
   {"name":"granite","metres":1.802,"mean":[0.1302,0.1054,0.0855],"rough":0.8997},
   {"name":"slab","metres":2.09,"mean":[0.0375,0.0395,0.0457],"rough":0.5075},
-  {"name":"grime","metres":4,"mean":[0.5006,0.5029,0.5008],"rough":0.5023}
+  {"name":"grime","metres":4,"mean":[0.5002,0.5029,0.5003],"rough":0.5004}
 ]
