@@ -1,7 +1,7 @@
 import { reflectBarriers, showBarriers, type BarrierSurvey } from './barrierReflection';
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, TempNode, type NodeBuilder } from 'three/webgpu';
-import { Fn, If, cameraViewMatrix, clearcoat, context, clearcoatNormalView, clearcoatRoughness, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, select, smoothstep, specularF90, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
+import { Fn, If, cameraViewMatrix, clearcoat, context, clearcoatNormalView, clearcoatRoughness, dot, exp, float, getDistanceAttenuation, materialOpacity, materialReference, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, select, smoothstep, specularF90, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
 import { LAND, groundLight, type Preset } from './Environment';
 import { cityFronts, cityGlow, cityOpen } from './cityLight';
 import { LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, type FieldLamp, type LampField } from './lampField';
@@ -352,15 +352,21 @@ class SurroundingsNode extends TempNode {
 
   /**
    * the probe's surroundings in the layer under the coat, in bare metal, plastic or rubber: the lobe as it is, or, where it is wide, one
-   * blurred picture. `lit`: the pictures whose signs are as bright as signs are, for the flakes of a paint. Bare metal shows the street as one
-   * sees it, and what is rough gathers its light as the diffuse light does: by the brighter pictures rims were white and tyres grey.
+   * blurred picture. `paint`: flakes take the pictures whose signs are as bright as signs are. Bare metal (a body's too: the stainless
+   * was a white slab) shows the street as one sees it, and what is rough gathers its light as the diffuse light does: by the brighter pictures
+   * rims were white and tyres grey.
    */
-  private probed(P: N, D: N, rough: N, V: N, M: N, lit: boolean): N {
-    const light: N = vec3(0).toVar();
+  private probed(P: N, D: N, rough: N, V: N, M: N, paint: boolean): N {
+    const light: N = vec3(0).toVar(), far: N = this.reach(P, D).toVar(), lobe = (lit: boolean) => light.assign(probeLobe(P, V, M, rough, far, 8, float(0), null, float(0), lit));
+    if (paint) {
+      const metal: N = materialReference('metalness', 'float');
+      If(metal.greaterThan(0.05).and(metal.lessThan(0.9)), () => lobe(true)).Else(() => lobe(false));
+      return light;
+    }
     If(rough.lessThan(0.62), () => {
-      light.assign(probeLobe(P, V, M, rough, this.reach(P, D), 8, float(0), null, float(0), lit));
+      lobe(false);
     }).Else(() => {
-      light.assign(probeLight(P, D, float(30), probeLevel(rough, lit), lit));
+      light.assign(probeLight(P, D, float(30), probeLevel(rough, false)));
     });
     return light;
   }
