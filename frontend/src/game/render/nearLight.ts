@@ -153,24 +153,34 @@ export function nearLight(colour: TextureNode, depth: TextureNode, motion: Textu
       If(lamplit.mul(NEAR.cast).greaterThan(0).and(d.lessThan(60)), () => {
         const { way, part, weight } = lineAt(turn.add(round.mul(0.2)).mul(Math.PI));
         const span: N = min(NEAR.shops, size.y.mul(SHOP_SPAN).div(metre)).mul(metre).toVar();
-        const before: N = uint(0).toVar(), seen: N = uint(0).toVar(), given: N = float(0).toVar();
+        const shining: N = uint(0).toVar(), shut: N = uint(0).toVar(), given: N = float(0).toVar(), gives: N = float(0).toVar(), away: N = float(0).toVar();
+        // (from the far end inwards: first what shines, then what stands before it)
         Loop({ start: 0, end: SHOP_TAPS * 2, type: 'int', name: 'tap' } as N, ({ tap }: N) => {
-          const side: N = select(tap.lessThan(SHOP_TAPS), float(1), float(-1)).toVar(), i: N = float(tap.mod(SHOP_TAPS)).add(start).div(SHOP_TAPS).toVar();
+          const side: N = select(tap.lessThan(SHOP_TAPS), float(1), float(-1)).toVar(), i: N = float(int(SHOP_TAPS - 1).sub(tap.mod(SHOP_TAPS))).add(start).div(SHOP_TAPS).toVar();
+          If(tap.equal(int(SHOP_TAPS)), () => {
+            away.assign(0);
+          });
           const q: N = middle(at.add(way.mul(side).mul(i.mul(i).mul(span).add(1.5).mul(texel)))).toVar();
           If(q.greaterThan(0).all().and(q.lessThan(1).all()), () => {
             const far: N = view.distance(q).toVar();
             If(far.lessThan(FAR), () => {
-              const to: N = (view.point(q, far) as N).sub(P).toVar(), length: N = to.length().max(1e-4).toVar();
-              bitsOf(part(to.div(length), side), part(normalize(to.sub(V.mul(thick))), side), (bits) => {
-                const y: N = luminance(scene.load(ivec2(q.mul(size))).rgb).toVar(), own: N = smoothstep(NEAR.bright.x, NEAR.bright.y, y).toVar();
-                If(own.greaterThan(0), () => {
-                  const gives: N = own.mul(y.min(NEAR.brightest)).mul(smoothstep(NEAR.shops.mul(0.6), NEAR.shops, length).oneMinus());
-                  const more: N = bits.bitAnd(seen.bitNot()).toVar();
-                  given.addAssign(gives.mul(float(countOneBits(more) as N)));
-                  hidden.addAssign(gives.mul(float(countOneBits(more.bitAnd(before)) as N)));
-                  seen.assign(seen.bitOr(bits));
-                }).Else(() => {
-                  before.assign(before.bitOr(bits));
+              const to: N = (view.point(q, far) as N).sub(P).toVar(), length: N = to.length().max(1e-4).toVar(), front: N = part(to.div(length), side).toVar();
+              const y: N = luminance(scene.load(ivec2(q.mul(size))).rgb).toVar(), own: N = smoothstep(NEAR.bright.x, NEAR.bright.y, y).mul(smoothstep(NEAR.shops.mul(0.6), NEAR.shops, length).oneMinus()).toVar();
+              If(own.greaterThan(0.02), () => {
+                // (a shop's window goes down to the street, and what stands before it hides that part from the camera as from the
+                // ground: seen from the pavement a light up to a storey high is taken to reach down to it)
+                const down: N = n.y.lessThan(-0.6).and(dot(to, n).lessThan(5));
+                bitsOf(front, select(down, side.mul(0.5).add(0.5), part(normalize(to.sub(V.mul(thick))), side)), (bits) => {
+                  gives.assign(own.mul(y.min(NEAR.brightest)));
+                  away.assign(length);
+                  given.addAssign(gives.mul(float(countOneBits(bits.bitAnd(shining.bitNot())) as N)));
+                  shining.assign(shining.bitOr(bits));
+                });
+              }).ElseIf(length.lessThan(away.mul(0.8)), () => {
+                bitsOf(front, part(normalize(to.sub(V.mul(thick))), side), (bits) => {
+                  const more: N = bits.bitAnd(shining).bitAnd(shut.bitNot()).toVar();
+                  hidden.addAssign(gives.mul(float(countOneBits(more) as N)));
+                  shut.assign(shut.bitOr(more));
                 });
               });
             });
