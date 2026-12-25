@@ -4,6 +4,7 @@
 // begins, and how far down the pavement is at a place. The drawn ground, the wheels and the people all take it from the
 // triangles (`ground.ts`). (DOM-free: the city's workers.)
 import { KIND, LEVEL, TILE, type Border, type Tile } from './format';
+import { NEAR, type GroundOptions } from './ground';
 
 const SIDE = TILE * 100;
 /** cm: how deep the slope is, how long the kerb's own slope beside the crossing, how far apart its points at most */
@@ -31,6 +32,9 @@ const crosses = (ax: number, az: number, bx: number, bz: number, cx: number, cz:
   return o(ax, az, bx, bz, cx, cz) > 0 !== o(ax, az, bx, bz, dx, dz) > 0 && o(cx, cz, dx, dz, ax, az) > 0 !== o(cx, cz, dx, dz, bx, bz) > 0;
 };
 const walked = (k: number) => k === KIND.pavement || k === KIND.island;
+
+/** how the ground of a tile near the player is laid out */
+export const letDown = (tile: Pick<Tile, 'borders' | 'bars'>): GroundOptions => ({ ...NEAR, drops: kerbDrops(tile) });
 
 export function kerbDrops(tile: Pick<Tile, 'borders' | 'bars'>): Drops | null {
   const bars = tile.bars.filter((b) => b.zebra && b.level === LEVEL.ground);

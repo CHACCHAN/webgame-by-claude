@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { KIND, LEVEL, POINTS, TILE, type Bar, type Sheet } from '../city/format';
-import { Heights, NEAR, triangulate } from '../city/ground';
+import { Heights, triangulate } from '../city/ground';
 import { RASTER, rasterOf } from '../city/build';
-import { kerbDrops } from '../city/kerbDrops';
+import { kerbDrops, letDown } from '../city/kerbDrops';
 
 const S = TILE * 100, level = new Heights({ y: new Int16Array(POINTS * POINTS), tiles: [] } as unknown as Sheet, 0, 0);
 /** a street 9 m wide from side to side of the tile, pavements 3 m deep, and one crossing over it */
@@ -12,7 +12,7 @@ const street = (bars: Partial<Bar>[]) => ({
   bars: bars.map((b) => ({ zebra: true, x: 6400, z: 6450, a: 64, w: 800, l: 400, level: LEVEL.ground, ...b })),
 });
 const heights = (tile: ReturnType<typeof street>) => {
-  const drops = kerbDrops(tile), m = triangulate(tile, level, { ...NEAR, drops }), { raise } = rasterOf(m, level);
+  const drops = kerbDrops(tile), m = triangulate(tile, level, letDown(tile)), { raise } = rasterOf(m, level);
   return { drops, m, at: (x: number, z: number) => raise[Math.floor((z / S) * RASTER) * RASTER + Math.floor((x / S) * RASTER)] };
 };
 
