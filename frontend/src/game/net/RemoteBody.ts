@@ -39,7 +39,7 @@ export class RemoteBody {
     const gap = Math.abs(at - this.steppedAt - due) > due / 2;
     this.steppedAt = at;
     // (no packet yet: parked on its grid place)
-    if (!rx.display(at, pose)) return;
+    if (!rx.display(at, pose)) return proxy.park(now);
     if (rx.jumped) {
       rx.jumped = false;
       proxy.teleport(pose.position, pose.quaternion, now);
@@ -53,7 +53,7 @@ export class RemoteBody {
 
   /**
    * Per frame: the pose to draw at `at` (ms, our clock), `wallMs` after the last frame. False while nothing has
-   * been heard (the car stays parked).
+   * been heard (the car stays parked; what hits do to its stand-in: `proxy.shove`).
    */
   frame(at: number, wallMs: number, out: TrackPose) {
     const rx = this.rx;
