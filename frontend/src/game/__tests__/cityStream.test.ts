@@ -115,7 +115,7 @@ describe('the town\'s own files', () => {
   /** the streets' file as `streets` answers for it, every other file there */
   const open = (streets: () => Response | Promise<never>, format = FORMAT) => {
     vi.stubGlobal('fetch', async (url: string) => (url.includes('/index.json') ? Response.json({ stamp: 't', format }) : url.includes('/roads.bin') ? streets() : new Response(new Uint8Array(4))));
-    return openCity('/city/town').then((f) => f.roads, (e: Error) => (e.message === OTHER_FORMAT ? 'of another game' : 'not opened'));
+    return openCity({} as Parameters<typeof openCity>[0], '/city/town').then((f) => f.roads, (e: Error) => (e.message === OTHER_FORMAT ? 'of another game' : 'not opened'));
   };
   afterEach(() => vi.unstubAllGlobals());
 

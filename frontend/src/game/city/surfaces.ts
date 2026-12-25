@@ -16,6 +16,7 @@ import { waterFilm } from '../render/wetRoad';
 import { wetness } from '../render/weather';
 import { GLYPH, KIND } from './format';
 import { FACADE, farMask } from './facade';
+import { furnitureLook, signalFace } from './furnitureLook';
 import { SIGNALS_ACROSS } from './SignalLamps';
 import { STUFF } from './mesh';
 import { MARK } from './paving';
@@ -395,7 +396,7 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
   // places on the face in metres: along and up a wall, x and z on a roof
   const q: N = mix(vec2(P.x.mul(g.z).sub(P.z.mul(g.x)), P.y), P.xz, flat);
   const macro = layerTexture('macro'), slow: N = texture(macro, q.div(vec2(11, 17)));
-  const metalness: N = is(STUFF.metal).mul(0.35).add(is(STUFF.rust).mul(0.2));
+  let metalness: N = is(STUFF.metal).mul(0.35).add(is(STUFF.rust).mul(0.2));
   let col: N = paint.mul(slow.r.mul(0.36).add(0.8));
   // (how much smoother the rain makes it: what lies flat holds the water)
   let soaks: N = flat.mul(0.35).add(0.15);
@@ -429,6 +430,8 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
     soaks = mix(soaks, mix(float(0.35), float(0.2), small), green);
     const tilt: N = leaf.yz.sub(0.5).mul(vec2(1.7, -1.7)).mul(green).mul(float(1).sub(small.mul(0.6))), turned: N = select(level, vec3(tilt.x, 0, tilt.y), select(east, vec3(0, tilt.y, tilt.x), vec3(tilt.x, tilt.y, 0)));
     mat.normalNode = ((cover ? g.add(turned).add(cover.element(1).xyz) : g.add(turned)).normalize() as N).transformDirection(cameraViewMatrix);
+    // poles, zinc, chipped paint: what stands in the street
+    if (signals) ({ albedo: col, rough, metal: metalness } = furnitureLook({ look, stuff, paint, g, L, Lx, Ly, albedo: col, rough, metal: metalness }));
     if (close.cut) {
       // a net of wire: diamonds of 5 cm; where a wire is thinner than a pixel, a share of the pixels
       const wire = 0.0016, mesh: N = vec2(q.x.add(q.y), q.x.sub(q.y)).div(0.0707), off: N = abs(fract(mesh).sub(0.5)), way: N = float(0.5).sub(max(off.x, off.y)).mul(0.05);
@@ -463,15 +466,17 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
   mat.metalnessNode = metalness;
   if (signals) {
     // what shines: the street lamps' lenses, lit boards, the signals' lamps (their colour numbers are not a colour)
-    const own: N = floor(look.mul(255).add(0.5)), over: N = floor(own.y.div(2)), ctl: N = own.x.add(over.mul(256)).add(0.5).toInt(), which: N = own.z;
+    // (a lamp's numbers carry the place on it as well: `furniture.ts` `lens`)
+    const own: N = look.mul(255), high: N = floor(own.y.div(16)), which: N = floor(own.z.div(32)), at2: N = vec2(own.z.sub(which.mul(32)).sub(1).div(29), own.y.sub(high.mul(16)).sub(1).div(13)), over: N = floor(high.div(2)), ctl: N = floor(own.x.add(0.5)).add(over.mul(256)).add(0.5).toInt();
     const state: N = (textureLoad(signals, ivec2(ctl.mod(SIGNALS_ACROSS), ctl.div(SIGNALS_ACROSS))) as N).mul(255).add(0.5).floor();
-    const p1: N = own.y.sub(over.mul(2)), shown: N = mix(state.x, state.y, p1), walk: N = mix(state.z, state.w, p1);
+    const p1: N = high.sub(over.mul(2)), shown: N = mix(state.x, state.y, p1), walk: N = mix(state.z, state.w, p1);
     const at = (v: N, k: number): N => step(abs(v.sub(k)), 0.5);
     const on: N = at(which, 0).mul(at(shown, 0)).add(at(which, 1).mul(at(shown, 1))).add(at(which, 2).mul(at(shown, 2))).add(at(which, 3).mul(at(walk, 0))).add(at(which, 4).mul(at(walk, 2)));
     const tone: N = (vec3(0.02, 0.95, 0.62) as N).mul(at(which, 0).add(at(which, 3))).add(vec3(1, 0.62, 0.03).mul(at(which, 1))).add(vec3(1, 0.05, 0.03).mul(at(which, 2).add(at(which, 4))));
-    const isSignal: N = is(STUFF.signal);
-    mat.emissiveNode = paint.mul(is(STUFF.lamp)).mul(FACADE.lens as N).add(paint.mul(is(STUFF.tube)).mul(FACADE.tube as N)).add(paint.mul(is(STUFF.board)).mul(FACADE.sign as N)).add(tone.mul(on).mul(isSignal).mul(FACADE.signal as N)) as N;
-    mat.colorNode = vec4(mix(col.mul(float(1).sub((wetness as N).mul(0.25))), tone.mul(0.12).add(vec3(0.02, 0.02, 0.02)), isSignal) as N, 1);
+    const isSignal: N = is(STUFF.signal), px2: N = max(fwidth(own.y).div(13), fwidth(own.z).div(29)), face: N = signalFace(at2, which, tone, px2).toVar();
+    mat.emissiveNode = paint.mul(is(STUFF.lamp)).mul(FACADE.lens as N).add(paint.mul(is(STUFF.tube)).mul(FACADE.tube as N)).add(paint.mul(is(STUFF.board)).mul(FACADE.sign as N)).add(face.xyz.mul(on).mul(isSignal).mul(FACADE.signal as N)) as N;
+    // (a dark lamp is near black, its diodes a shade lighter; round it the case's front)
+    mat.colorNode = vec4(mix(col.mul(float(1).sub((wetness as N).mul(0.25))), mix(face.xyz.mul(0.035).add(0.014), vec3(0.52, 0.54, 0.51), face.w), isSignal) as N, 1);
   }
   return mat;
 }

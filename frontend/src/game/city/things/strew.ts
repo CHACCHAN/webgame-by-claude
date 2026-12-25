@@ -445,7 +445,7 @@ class Strewer {
     const flag = FLAG[kind];
     if (flag && d.chance(flag[0])) {
       const n = 1 + d.int(flag[2]), when = WHEN.dry | (d.chance(0.3) ? WHEN.rain : 0), share = d.next();
-      for (let i = 0, u = side > 0 ? u1 - 0.7 : u0 + 0.3; i < n; i++, u -= side * d.range(1.15, 1.3)) this.flag(f, u, d.range(-0.12, 0.12), d, { look: flag[1], when, share: share * 0.5 + 0.5 * d.next() });
+      for (let i = 0, u = side > 0 ? u1 - 0.7 : u0 + 0.3; i < n && u > u0 && u < u1; i++, u -= side * d.range(1.15, 1.3)) this.flag(f, u, d.range(-0.12, 0.12), d, { look: flag[1], when, share: share * 0.5 + 0.5 * d.next() });
     }
     // ---- plants
     if (d.chance(PLANT[kind] ?? 0)) {

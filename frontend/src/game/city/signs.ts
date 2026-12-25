@@ -1,19 +1,36 @@
-// The three pictures everything written in the city is on (`tools/city/signs.cjs` draws the first two, `boards.cjs` the
-// third): where their cells lie, what kind of shop each belongs to, and what light a lit one throws. DOM-free: the
-// workers place the signs.
+// The sheets everything written in the city is on (`tools/city/signs.cjs` draws all but the third, `boards.cjs` that one):
+// where their cells lie, what kind of shop each belongs to, how such a sign is built, and what light a lit one throws.
+// DOM-free: the workers place the signs.
 import drawn from './boards.json';
 import { SIGN, type CityIndex } from './format';
 import type { Landmarks } from './landmarks';
 import cells from './signs.json';
 
+/** the sheets in the order of the array they are bound as (`pictures.ts`): a place on sheet k has 2k more in u (`boardLook.ts`) */
+export const SHEETS = ['signs', 'names', 'boards', 'more', 'print', 'side'] as const;
+export const SECOND = 2, THIRD = 4, FOURTH = 6, FIFTH = 8, SIXTH = 10;
 /**
- * x, y, w, h of a region's first cell and how many cells run across (px of 2048, y from the top): fascias, projecting signs,
- * roof boards, the discs over a hydrant and a bus stop, the plate under the hydrant's, a pole's advertisement, a timetable, traffic signs; N (tenants) fills the second picture
+ * x, y, w, h of a region's first cell, how many cells run across (px of 2048, y from the top), and its sheet: fascias, projecting signs,
+ * roof boards, the discs over a hydrant and a bus stop, the plate under the hydrant's, a pole's advertisement, a timetable, traffic signs; N: the
+ * tenants' plates; F, U: more fascias and projecting signs
  */
-const REGION = { H: [0, 0, 512, 128, 4], V: [0, 1024, 128, 384, 16], W: [0, 1408, 512, 256, 4], K: [0, 1664, 128, 128, 1], A: [128, 1664, 64, 128, 8], E: [640, 1664, 96, 256, 14], T: [1984, 1664, 64, 128, 1], R: [0, 1920, 128, 128, 16], N: [0, 0, 256, 128, 8] } as const;
-/** a place in the second picture has this much more in u, one in the third that much (`facade.ts`) */
-export const SECOND = 2, THIRD = 4;
+const REGION = {
+  H: [0, 0, 512, 128, 4, 0], V: [0, 1024, 128, 384, 16, 0], W: [0, 1408, 512, 256, 4, 0], K: [0, 1664, 128, 128, 1, 0], A: [128, 1664, 64, 128, 8, 0], E: [640, 1664, 96, 256, 14, 0], T: [1984, 1664, 64, 128, 1, 0], R: [0, 1920, 128, 128, 16, 0],
+  N: [0, 0, 256, 128, 8, SECOND], F: [0, 0, 512, 128, 4, FOURTH], U: [0, 1280, 128, 384, 16, FOURTH],
+  // (what is stuck and hung on a front: posters, a door's cloths, broad menus and sample cases, stickers and notices, bands of film; the plates on the poles)
+  Q: [0, 0, 256, 362, 8, FIFTH], C: [0, 1086, 512, 136, 4, FIFTH], J: [0, 1222, 384, 256, 5, FIFTH], Y: [0, 1478, 128, 128, 16, FIFTH], X: [0, 1734, 1024, 64, 2, FIFTH], Z: [0, 1990, 128, 56, 16, FIFTH],
+  // (the square signs that stand out from a front, panels that cover a storey, lanterns and the cloths on lamp posts)
+  S: [0, 0, 256, 256, 8, SIXTH], P: [0, 1024, 512, 512, 4, SIXTH], B: [0, 1536, 128, 256, 16, SIXTH],
+} as const;
 export type Region = keyof typeof REGION;
+/**
+ * How a sign is built (`boardLook.ts` draws it so): a box of acrylic with tubes in it; a painted or printed panel, with lamps on arms before
+ * it if it is lit; letters that shine by themselves on a dark ground; tubes of neon; a field of light diodes; vinyl; a plate of
+ * enamelled metal; the sheeting of a traffic sign.
+ */
+export const MAKE = { box: 0, panel: 1, letters: 2, neon: 3, led: 4, vinyl: 5, plate: 6, sheet: 7 } as const;
+/** what a sign's case and frame are made of */
+export const CASE = { alu: 0, white: 1, dark: 2, bronze: 3 } as const;
 export interface SignCell {
   r: Region;
   i: number;
@@ -21,19 +38,28 @@ export interface SignCell {
   /** mean colour (linear), and how brightly it is lit from within (0: a painted plate) */
   mean: [number, number, number];
   lit: number;
+  make: number;
   /** N: the floor on it (−1: the first below the ground) */
   floor?: number;
 }
-const byRegion: Record<Region, SignCell[]> = { H: [], V: [], W: [], K: [], A: [], E: [], T: [], R: [], N: [] };
-// (a white board is lit no brighter than a coloured one is: at one strength for all, the white ones burn out)
-for (const c of cells as SignCell[]) byRegion[c.r][c.i] = { ...c, lit: c.lit * Math.min(1, 0.34 / Math.max(0.01, 0.2126 * c.mean[0] + 0.7152 * c.mean[1] + 0.0722 * c.mean[2])) };
+const byRegion: Record<Region, SignCell[]> = { H: [], V: [], W: [], K: [], A: [], E: [], T: [], R: [], N: [], F: [], U: [], Q: [], C: [], J: [], Y: [], X: [], Z: [], S: [], P: [], B: [] };
+// (a white board is lit little brighter than a coloured one is: at one strength for all, the white ones burn out)
+for (const c of cells as (Omit<SignCell, 'make'> & { make?: keyof typeof MAKE })[])
+  byRegion[c.r][c.i] = { ...c, make: MAKE[c.make ?? (c.lit > 0 ? 'box' : 'plate')], lit: c.lit * Math.min(1, 0.4 / Math.max(0.01, 0.2126 * c.mean[0] + 0.7152 * c.mean[1] + 0.0722 * c.mean[2])) ** 0.8 };
 export const signCell = (r: Region, i: number) => byRegion[r][i];
+export const cellsOf = (r: Region) => byRegion[r].length;
 
 /** a cell's corners in the picture: u0, v0 (its foot), u1, v1 (its head); v from the bottom, as textures count */
 export function signUv(r: Region, i: number): [number, number, number, number] {
-  const [x, y, w, h, n] = REGION[r], px = x + (i % n) * w, py = y + Math.floor(i / n) * h, s = r === 'N' ? SECOND : 0;
+  const [x, y, w, h, n, s] = REGION[r], px = x + (i % n) * w, py = y + Math.floor(i / n) * h;
   return [s + px / 2048, 1 - (py + h) / 2048, s + (px + w) / 2048, 1 - py / 2048];
 }
+
+/**
+ * How strongly this one of the town's signs burns tonight, from two draws: one in seven is off, one in five has seen better tubes, the
+ * others differ by half as much again.
+ */
+export const burns = (a: number, b: number) => (a < 0.14 ? 0 : a < 0.32 ? 0.22 + 0.3 * b : 0.62 + 0.75 * b * b);
 
 type Uv = [number, number, number, number];
 const third = (x: number, y: number, w: number, h: number): Uv => [THIRD + x / 2048, 1 - (y + h) / 2048, THIRD + (x + w) / 2048, 1 - y / 2048];
@@ -88,8 +114,21 @@ export const SIGNS: Record<number, SignForm> = {
 export const SHOP = {
   store: 0, drugs: 1, ramen: 2, izakaya: 3, cafe: 4, clothes: 5, books: 6, salon: 7, bank: 8, flowers: 9, bakery: 10, electronics: 11, arcade: 12, parlour: 13, reception: 14, lobby: 15,
 } as const;
-/** projecting signs (V) by index: the evening's, the day's */
-export const BLADES = { night: [0, 1, 2, 3, 4, 5, 10, 14, 0, 2, 12, 13], day: [6, 7, 8, 9, 11, 12, 13, 15, 8, 7] } as const;
+/** fascias of a kind of shop: two on the first sheet (H), two on the fourth (F) */
+export const fascia = (kind: number, k: number): [Region, number] => (k < 2 ? ['H', 2 * kind + k] : ['F', 2 * kind + k - 2]);
+/** the square sign (S) that goes with each of a kind's four fascias (−1: none says what they sell) */
+export const SQUARE: readonly (readonly number[])[] = [
+  [1, 0, 0, 1], [2, 3, 3, 2], [5, 4, 5, -1], [7, 6, 7, 6], [9, 9, 8, 8], [11, 10, -1, -1], [12, 12, 13, 12], [14, 14, 14, 15],
+  [16, 16, 16, 17], [19, 18, 18, -1], [20, -1, 20, 21], [22, -1, -1, 23], [24, 24, 24, 25], [26, 26, 27, 26], [30, 28, 30, -1],
+];
+/** the fascias of nobody with a front in the street: letting agents, a clinic upstairs, blank ones */
+export const UPSTAIRS = Array.from({ length: 8 }, (_, k) => 32 + k);
+const blades = (r: Region, ...l: number[]): [Region, number][] => l.map((i) => [r, i]);
+/** projecting signs by sheet and index: the evening's, the day's */
+export const BLADES = {
+  night: [...blades('V', 0, 1, 2, 3, 4, 5, 6, 10, 11, 12, 13, 14), ...blades('U', 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20, 28, 30)],
+  day: [...blades('V', 6, 7, 8, 9, 11, 12, 13, 15), ...blades('U', 7, 14, 16, 17, 18, 19, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31)],
+};
 /** the tenants' plates (N) of the evening and of the day, up to each floor */
 const upTo = (from: number) => Array.from({ length: 10 }, (_, top) => byRegion.N.slice(from, from + 64).filter((c) => c.floor! <= top).map((c) => c.i));
 export const TENANTS = { night: upTo(0), day: upTo(64) } as const;

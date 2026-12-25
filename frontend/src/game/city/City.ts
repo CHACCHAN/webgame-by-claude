@@ -37,7 +37,7 @@ import { TownLife } from './traffic/TownLife';
 import { CityTrees } from './trees';
 import { Visions } from './Visions';
 import { landmarksOf } from './landmarks';
-import { loadWalls, type WallSet } from './wallSet';
+import { loadWalls, type WallSet, WALL_SIZE } from './wallSet';
 
 /** what is loaded once for the whole city */
 export interface CityFiles {
@@ -63,12 +63,12 @@ async function unzip(res: Response): Promise<Uint8Array> {
 /** `p`, or an end at once when it is called off, however long `p` itself still takes */
 export const orOff = <T>(p: Promise<T>, off?: AbortSignal): Promise<T> => (off ? Promise.race([p, new Promise<never>((_, no) => (off.aborted ? no(off.reason) : off.addEventListener('abort', () => no(off.reason), { once: true })))]) : p);
 
-/** `small`: the pictures of signs and rooms at half their size; `off` calls the downloads off; `walls`, `photographed`: the photographed surfaces of the houses and of the ground, so many px wide each */
-export async function openCity(base: string, small = false, off?: AbortSignal, walls?: { renderer: GameRenderer; size: number }, photographed?: { renderer: GameRenderer; size: number }): Promise<CityFiles> {
-  const drawn = cityPictures(small), clad = walls && loadWalls(walls.renderer, walls.size, off);
-  clad?.catch(() => {});
+/** `detail` (`surfaceDetail`): how fine the pictures of signs and rooms and the photographed surfaces of houses and ground are; `off` calls the downloads off */
+export async function openCity(renderer: GameRenderer, base: string, detail = 2, off?: AbortSignal): Promise<CityFiles> {
+  const drawn = cityPictures(renderer, detail), clad = loadWalls(renderer, WALL_SIZE[detail], off);
+  clad.catch(() => {});
   // (without the photographs the ground is laid plainly)
-  const pictured = photographed ? SurfaceArray.load(photographed.renderer, 'floors', photographed.size, FLOORS, off).catch((e) => (off?.aborted || console.warn(`the town's floors: ${e}`), null)) : null;
+  const pictured = detail > 1 ? SurfaceArray.load(renderer, 'floors', detail > 2 ? 1024 : 512, FLOORS, off).catch((e) => (off?.aborted || console.warn(`the town's floors: ${e}`), null)) : null;
   const res = await fetch(`${base}/index.json`, { cache: 'no-cache', signal: off });
   if (!res.ok) throw new Error(`${res.url}: ${res.status}`);
   const index = (await res.json()) as CityFiles['index'], v = `?v=${index.stamp}`;

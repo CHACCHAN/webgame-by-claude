@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import {
   Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, dFdx, dFdy, exp, float, floor, fract, int, mat4, max, min, mix, normalWorldGeometry, positionWorld,
-  renderGroup, select, sign, sin, smoothstep, step, texture, uint, uniformArray, vec2, vec3, vec4,
+  select, sign, sin, smoothstep, step, texture, uint, vec2, vec3, vec4,
 } from 'three/tsl';
 import { GROUND_BACK } from '../render/beamPattern';
 import { HEIGHT_FLOOR, layerTexture } from '../render/surfaceTextures';
@@ -85,7 +85,7 @@ const off = (x: N, every: N | number): N => {
  */
 export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: boolean): N {
   const macro = layerTexture('macro'), glyphs = roadGlyphs();
-  const table = (rows: THREE.Vector4[], name: string): N => (uniformArray(rows, 'vec4') as N).setName(name).setGroup(renderGroup);
+  const table = (rows: THREE.Vector4[], name: string): N => renderTable(rows, name);
   const layers = table(set.layers.map((l) => new THREE.Vector4(1 / l.metres, l.rough, 0, 0)), 'cityFloorLayers');
   const laid = table(LAID.flatMap((l) => [new THREE.Vector4(...l.size, l.gap, set.at(l.of)), new THREE.Vector4(...l.a, l.share), new THREE.Vector4(...l.b, l.spread)]), 'cityFloorLaid');
   const of = (name: (typeof FLOORS)[number]): N => float(set.at(name));
