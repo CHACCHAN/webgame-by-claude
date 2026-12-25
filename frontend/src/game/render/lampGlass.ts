@@ -1,0 +1,69 @@
+import * as THREE from 'three';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { Fn, cameraViewMatrix, clamp, dot, float, materialEmissive, max, mix, normalView, positionViewDirection, pow, uniform, vec3, vec4 } from 'three/tsl';
+import { plainValue } from './ownRefresh';
+
+type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/**
+ * What burns behind a vehicle's lenses.
+ *
+ * A lamp is a bulb or a row of light-emitting diodes in a bowl behind ribbed glass. Lit, it is not a disc of one colour: the glass
+ * right before the bulb burns out, the ribs between carry its image as thin bright lines, and what is left of the lens is a deep, dark red.
+ * Everything at one level came out salmon pink, for the picture's tone curve takes the colour out of whatever is bright. So:
+ *  - `redGlow`: a picture of the lens' light (`tools/blender/cars/lens_glow.py`) says how much comes through where. The dim parts
+ *    keep less than their share and stay red, the bright ones more, and burn towards orange (all three of a camera's colours fill
+ *    up there, not red alone).
+ *  - most of the light goes along the vehicle: from the side a lens is a third as bright.
+ *  - `whiteGlow` for the headlamps: whoever stands in the beam looks into the bulb, from beside it the bowl is lit glass with
+ *    dark ribs.
+ * One node each for all lenses; what a lamp is switched to is its material's `emissiveIntensity` as before (`CarVisual`).
+ */
+
+/** live, for a probe */
+export const LENS = { level: 0.5, curve: 1.5, orange: 0.12, aside: 0.35, beam: 14 };
+
+const facing = (): N => clamp(dot(normalView as N, positionViewDirection), 0, 1);
+
+/** `light`: what the lens' texture lets through of its lamp (its colour's red is how bright it is) */
+export const redGlow = (light: N = materialEmissive): N =>
+  Fn(() => {
+    const x: N = max(light.r, 0).mul(mix(float(LENS.aside), 1, facing().pow(2))).toVar();
+    const c: N = pow(max(x, 1e-4), LENS.curve).mul(LENS.level).toVar();
+    return vec3(c, c.mul(0.006).add(max(c.sub(0.7), 0).mul(LENS.orange)), c.mul(0.002).add(max(c.sub(2.5), 0).mul(0.02)));
+  })() as N;
+
+const ahead = new WeakMap<THREE.Object3D, THREE.Vector3>();
+const NOWHERE = new THREE.Vector3(0, 1, 0);
+/** the way the lamp shines (world): its mesh's own +Z, as our models have it (and their parts, whatever scale they carry) */
+const beamWay: N = plainValue(uniform(new THREE.Vector3(0, 0, 1)) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => {
+  if (!object) return NOWHERE;
+  let way = ahead.get(object);
+  if (!way) ahead.set(object, (way = new THREE.Vector3()));
+  const e = object.matrixWorld.elements;
+  return way.set(e[8], e[9], e[10]).normalize();
+});
+
+const whiteGlow = (): N =>
+  Fn(() => {
+    const e: N = (materialEmissive as N).toVar(), x: N = max(e.r, 0).toVar();
+    const way: N = (cameraViewMatrix as N).mul(vec4(beamWay, 0)).xyz.normalize();
+    const into: N = pow(clamp(dot(way, positionViewDirection), 0, 1), 24).mul(LENS.beam);
+    return e.mul(x.mul(0.22).add(0.2).add(into));
+  })() as N;
+
+let red: N = null, white: N = null;
+
+/** a tail lamp's lens: dark red glass, smooth outside (the street mirrors in it), what burns behind it as above */
+export function tailLens(): THREE.MeshStandardMaterial {
+  const mat = new MeshStandardNodeMaterial({ color: '#4a0505', emissive: '#ff1a10', emissiveIntensity: 1.2, roughness: 0.07 });
+  mat.emissiveNode = red ??= redGlow();
+  return mat as unknown as THREE.MeshStandardMaterial;
+}
+
+/** a headlamp's bowl and bulb behind their cover */
+export function headLens(): THREE.MeshStandardMaterial {
+  const mat = new MeshStandardNodeMaterial({ color: '#dfe6ee', emissive: '#fff4e0', emissiveIntensity: 0, roughness: 0.1, metalness: 0.4 });
+  mat.emissiveNode = white ??= whiteGlow();
+  return mat as unknown as THREE.MeshStandardMaterial;
+}

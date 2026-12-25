@@ -7,7 +7,8 @@
 // vehicle's own frame (left, up, forward from the ground between the axles) and are cut to CUT (960x540) round the middle.
 // Env: COLOR, QUALITY (ultra), QUERY (?webgl=1), SET (JSON over the settings), TRY (JSON [[name, js], …]: the same views again after each
 // piece of code, with `g` the game), PASSES=<s> (GPU time per pass, WebGPU), DRIVE=<n>,<m> (n pictures of each view, the car moved m metres
-// on between them), EVAL (js run once at the start of each place), PROBE=1 (also the cube the vehicle mirrors, its six layers as raw half floats, and where
+// on between them), MOTION=<n>,<km/h> (instead: the vehicle rolls, the camera with it, and n frames one after another, a sixtieth of a second
+// each: what a picture standing still never shows), EVAL (js run once at the start of each place), PROBE=1 (also the cube the vehicle mirrors, its six layers as raw half floats, and where
 // the vehicle and the cube's middle are: <place>-<tod>-probe.{bin,json}, for a render of the same thing elsewhere).
 // Output: <out dir>/<place>-<tod>-<view>[-<try>].png. Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`.
 const { chromium, executablePath } = require('./browser.cjs');
@@ -26,6 +27,7 @@ const PASSES = +(env.PASSES || 0), QUERY = env.QUERY || '';
 const URL_ = (env.URL || 'http://127.0.0.1:4173/') + QUERY + (PASSES ? `${QUERY ? '&' : '?'}gputime=1` : '');
 const CAR = env.CAR || 'r34', PLACES = list(env.PLACES || 'kabuki'), TODS = list(env.TOD || 'night'), VIEWS = list(env.VIEWS || 'chase,rear34,front34,side');
 const TRY = env.TRY ? JSON.parse(env.TRY) : [], [CW, CH] = (env.CUT || '960x540').split('x').map(Number);
+const [ROLL, SPEED] = (env.MOTION || '0,0').split(',').map(Number);
 const [STEPS, STEP] = (env.DRIVE || '1,0').split(',').map(Number);
 const W = 1920, H = 1080;
 
@@ -56,6 +58,7 @@ const VIEW = {
   door: [[2.75, 1.2, 0.85], [0.86, 0.72, 0.1]],
   top: [[1.6, 2.6, -3.6], [0, 0.8, 0]],
   hood: [[-1.4, 1.7, 3.7], [0, 0.7, 0.9]],
+  foot: [[1.9, 0.3, 1.5], [0.86, 0.12, 1.3]],
   far: [[4.5, 1.6, -11], [0, 0.8, 0]],
 };
 
@@ -106,6 +109,46 @@ const VIEW = {
         else await sharp(png).extract({ left: (W - CW) / 2, top: (H - CH) / 2, width: CW, height: CH }).toFile(file);
       }
       if (PASSES) console.log(name, tod, view + tail), await passes(page);
+    }
+  };
+
+  /** the vehicle on the move, frame by frame: the game's loop is stepped by hand, one step a picture */
+  const roll = async (name, tod) => {
+    for (const view of VIEWS) {
+      if (!(view in VIEW)) continue;
+      await page.evaluate(([v, speed]) => {
+        const g = window.__game, V = g.camera.position.constructor, sim = g.player.sim, visual = g.player.visual, own = Object.getPrototypeOf(g).update.bind(g);
+        if (g.city?.people) g.city.people.group.visible = !v;
+        window.__loop ??= g.renderer.getAnimationLoop();
+        g.update = () => {};
+        g.setPaused(false);
+        const way = new V(0, 0, speed).applyQuaternion(visual.root.quaternion);
+        sim.body.setLinvel({ x: way.x, y: way.y, z: way.z }, true);
+        const place = (q) => new V(q[0], q[1] - visual.rideHeight, q[2]).applyQuaternion(visual.root.quaternion).add(visual.root.position);
+        window.__one = (ms) => {
+          own(1 / 60);
+          g.spy = v ? { from: place(v[0]), at: place(v[1]) } : null;
+          window.__loop(ms);
+        };
+        if (!v) g.chase.reset?.();
+        return new Promise((res) => {
+          let i = 0;
+          g.renderer.setAnimationLoop((ms) => {
+            window.__one(ms);
+            if (++i >= 40) g.renderer.setAnimationLoop(null), res();
+          });
+        });
+      }, [VIEW[view], SPEED / 3.6]);
+      for (let k = 0; k < ROLL; k++) {
+        const png = await page.screenshot({ type: 'png' }), file = path.join(OUT, `${name}-${tod}-${view}-m${k}.png`);
+        if (view === 'chase') await sharp(png).extract({ left: 660, top: 560, width: 600, height: 400 }).toFile(file);
+        else await sharp(png).extract({ left: (W - CW) / 2, top: (H - CH) / 2, width: CW, height: CH }).toFile(file);
+        await page.evaluate(() => new Promise((res) => window.__game.renderer.setAnimationLoop((ms) => (window.__one(ms), window.__game.renderer.setAnimationLoop(null), res()))));
+      }
+      await page.evaluate(() => {
+        delete window.__game.update;
+        window.__game.renderer.setAnimationLoop(window.__loop);
+      });
     }
   };
 
@@ -160,6 +203,10 @@ const VIEW = {
         }, +(course[1] || 0));
       }
       if (env.EVAL) console.log(await page.evaluate((code) => new Function('g', code)(window.__game), env.EVAL));
+      if (ROLL) {
+        await roll(name, tod);
+        continue;
+      }
       await shoot(name, tod);
       if (env.PROBE) await probe(page, path.join(OUT, `${name}-${tod}-probe`), name === 'garage');
       for (const [label, js] of TRY) {

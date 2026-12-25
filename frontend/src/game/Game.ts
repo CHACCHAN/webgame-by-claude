@@ -1575,7 +1575,8 @@ export class Game {
     light.color.set('#fff1e0');
     light.position.copy(p).add(new THREE.Vector3(0, view.lightHeight, 0));
     light.target.position.copy(p);
-    light.intensity = view.light;
+    // (a street in the town has light of its own)
+    light.intensity = view.light * (this.city ? 0.4 : 1);
     light.angle = 0.55;
     light.penumbra = 0.8;
     light.distance = 30;

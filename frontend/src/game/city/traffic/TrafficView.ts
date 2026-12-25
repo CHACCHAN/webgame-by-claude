@@ -113,7 +113,7 @@ const mirrored = (gloss: N, level: number): N => Fn(() => {
     if (probing()) {
       const share: N = probeNear(P, 32, 60).toVar();
       If(share.greaterThan(0), () => {
-        light.assign(mix(light, probeLight(P, R, probeReach(P, R, float(20)), float(level)), share));
+        light.assign(mix(light, probeLight(P, R, probeReach(P, R, float(20), true), float(level + 1), true), share));
       });
     }
     out.assign(light.mul(float(1).sub(saturate(dot(n, V))).pow(5).mul(0.95).add(0.045)).mul(g));
