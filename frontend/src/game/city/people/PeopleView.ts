@@ -218,8 +218,8 @@ function levelGeometry({ vertices, index }: Figures['levels'][number]) {
 }
 
 const FACE = SLOTS.indexOf('face'), THING = SLOTS.indexOf('thing'), BOTTOM = SLOTS.indexOf('bottom'), SKIRT = SLOTS.indexOf('skirt'), BAG = SLOTS.indexOf('bag');
-/** how narrow trousers are under a hem, m over which they are drawn in, and which way a shoulder bag hangs off the hip (`people_shapes.py` `HIP_BAG`) */
-const DRAWN = 0.9, DRAWN_IN = 0.08, HIP = [Math.sin((-128 * Math.PI) / 180), Math.cos((-128 * Math.PI) / 180)] as const;
+/** how narrow trousers are under a hem and under a coat, m over which they are drawn in and a skirt under a jacket, and which way a shoulder bag hangs off the hip (`people_shapes.py` `HIP_BAG`) */
+const DRAWN = 0.9, DRAWN_LONG = 0.8, DRAWN_IN = 0.08, SKIRT_IN = 0.36, HIP = [Math.sin((-128 * Math.PI) / 180), Math.cos((-128 * Math.PI) / 180)] as const;
 /** m: half the thickness of a glasses' rim (`people_shapes.py`), and how much is put round it at most */
 const RIM = 0.00135, PUT_ROUND = 0.006;
 
@@ -239,8 +239,8 @@ function vertex(fig: Figure) {
   const n: N = normalize(vec3(mix(two.x, float(1).sub(abs(two.y)).mul(sign(two.x)), back), y, mix(two.y, float(1).sub(abs(two.x)).mul(sign(two.y)), back))).toVar();
   const p: N = vec3(one.x.mul(flip), one.y, one.z).toVar(), is_ = (k: number): N => step(abs(slot.sub(k)), 0.5), skirt: N = is_(SKIRT).toVar(), bag: N = is_(BAG).toVar(), four = (k: N): N => mod(floor(fig.look(k).w.mul(255).add(0.5)), 16);
   If(is_(BOTTOM).add(skirt).greaterThan(0.5), () => {
-    const hem: N = four(float(3 * BOTTOM + 2)).toVar(), k: N = mix(float(DRAWN), float(1).sub(four(float(3 * SKIRT + 2)).mul(LAYER.narrow)), skirt), top: N = hem.mul(LAYER.step).add(LAYER.low - 0.02);
-    p.xz.mulAssign(mix(float(1), k, smoothstep(top.sub(DRAWN_IN), top, p.y).mul(step(0.5, hem))));
+    const hem: N = four(float(3 * BOTTOM + 2)).toVar(), k: N = mix(mix(float(DRAWN), float(DRAWN_LONG), step(hem.mul(LAYER.step).add(LAYER.low), 0.62)), float(1).sub(four(float(3 * SKIRT + 2)).mul(LAYER.narrow)), skirt), top: N = hem.mul(LAYER.step).add(LAYER.low - 0.02);
+    p.xz.mulAssign(mix(float(1), k, smoothstep(top.sub(mix(float(DRAWN_IN), float(SKIRT_IN), skirt)), top, p.y).mul(step(0.5, hem))));
   });
   If(bag.greaterThan(0.5), () => void p.xz.addAssign(vec2(HIP[0], HIP[1]).mul(four(float(3 * BAG + 2)).mul(LAYER.out)).mul(smoothstep(0.03, -0.09, p.x.add(p.z.mul(0.6))))));
   return { a, shape, slot, p, n: vec3(n.x.mul(flip), n.y, n.z).toVar() as N, cls: cls.add(arm.mul(mirrored)).toVar() as N, bones, shares };

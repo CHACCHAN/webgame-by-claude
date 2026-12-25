@@ -47,6 +47,10 @@ def bottom(name, folder):
         # (clear of any shoe: they are all laid on one)
         v = v + n * (.0045 * step(.175, .115, v[:, 1]))[:, None]
         w = np.vstack([v, v * (-1, 1, 1)])
+    else:
+        # (under a skirt nobody sees the thighs: thinner they stay under it at every step)
+        v = v - n * (.014 * step(.54, .66, v[:, 1]))[:, None]
+        w = np.vstack([v, v * (-1, 1, 1)])
     f = K.Field((-.22, -.02, -.24), (.22, j['spine'][1] + .1, .24), .005)
     if not bare:
         f = C.kept(f'legs-{sex}', lambda: B.body(sex, .006, arms=False))

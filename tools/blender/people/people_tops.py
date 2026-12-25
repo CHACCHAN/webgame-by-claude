@@ -414,7 +414,7 @@ def bib(g, rows=43, cols=37):
     shirt = g.sex == 'm' and g.kind in ('suit', 'coat')
     y = np.linspace(y0, top if shirt else n[1] - .012, rows)
     half = np.interp(y, o[:, 0] + SOLE, o[:, 1]) + .030
-    half = np.minimum(half, np.interp(y, [n[1] - .10, n[1] - .02, n[1] - .008, n[1] + .03], [.2, .062, .022, .019] if shirt else [.2, .078, .074, .072]))
+    half = np.minimum(half, np.interp(y, [n[1] - .10, n[1] - .045, n[1] - .028, n[1] + .03], [.2, .070, .022, .019] if shirt else [.2, .084, .078, .072]))
     x = np.linspace(-1, 1, cols)[None] * half[:, None]
     Y = np.broadcast_to(y[:, None], x.shape)
     if not shirt:
@@ -568,7 +568,7 @@ def top(name, folder):
     g.lit()
     g.lifted()
     tubes = {}
-    trunk, arm = panel_weights(sex, .62 if cloth == 'coat' else 1.0 if sex == 'w' else .45), arm_weights(sex)
+    trunk, arm = panel_weights(sex, .90 if cloth == 'coat' else 1.0 if sex == 'w' else .45), arm_weights(sex)
     hem = .003 if t['mass'] < .3 else .005
     for tube in ('low', 'front_l', 'front_r', 'back', 'sleeve'):
         ids = g.grid(tube)
