@@ -43,3 +43,12 @@ export function roadFilm(height: N, rough: N = materialClearcoatRoughness) {
     rough: (rough as N).add(lies.mul(matt)),
   };
 }
+
+/**
+ * Black plastic, painted frames and leathers as they are after some thousand kilometres. The models' black is what comes from the
+ * factory, half a per cent of the light: by night an engine, a grille or a rider's back was a hole in the picture without one
+ * edge in it. A breath of dust everywhere lifts that to one and a half (black leather and mouldings in photographs: 1 to 3 %), and
+ * leaves what is lighter alone.
+ */
+const WORN = 0.055;
+export const wornBlack: N = mix(materialColor as N, vec3(...DUST), (wetness as N).mul(0.6).oneMinus().mul(WORN));
