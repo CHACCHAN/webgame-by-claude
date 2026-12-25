@@ -422,7 +422,16 @@ export function nearWall(look: WallLook) {
       seen.assign(mix(seen, linen.mul(day.add(from)), cloth));
       // frosted panes: only the light comes through them
       const frosted: N = max(how.z, blocks).toVar();
-      seen.assign(mix(seen, vec3(0.5, 0.53, 0.52).mul(day.mul(0.75)).add(from.mul(1.1)), frosted.mul(0.94)));
+      const milk: N = vec3(0.5, 0.53, 0.52).mul(day.mul(0.75)).add(from.mul(1.1)).toVar();
+      if (full) {
+        // (a bath's or a lavatory's: what stands on the sill shows as soft shapes of its colour, bottles, a box, a plant; the room is darker towards its ceiling)
+        const slot: N = floor(gx.div(0.088)).toVar(), die: N = rnd(slot.add(700), cell, row).toVar(), sort: N = fract(die.mul(53)).toVar(), high: N = fract(die.mul(19)).mul(0.17).add(0.07);
+        const shape: N = smoothstep(0.044, 0.02, abs(gx.sub(slot.add(0.5).mul(0.088)))).mul(smoothstep(0.02, -0.014, gy.sub(sill).sub(high))).mul(step(die, 0.62)).mul(step(fract(part.mul(71.3)), 0.75)).mul(how.z).mul(smoothstep(0.05, 0.015, px));
+        const hue: N = mix(mix(vec3(0.62, 0.62, 0.6), vec3(0.16, 0.3, 0.5), step(0.42, sort)), mix(vec3(0.5, 0.2, 0.2), vec3(0.2, 0.33, 0.16), step(0.84, sort)), step(0.68, sort));
+        milk.mulAssign(smoothstep(-0.2, 1.1, head.sub(gy).div(max(head.sub(sill), 0.1))).mul(0.5).add(0.72));
+        milk.assign(mix(milk, hue.mul(day.mul(0.85).add(from.mul(0.5))), shape.mul(0.8)));
+      }
+      seen.assign(mix(seen, milk, frosted.mul(0.94)));
       const brick: N = vec2(fract(gx.sub(m0).div(0.2)), fract(gy.sub(sill).div(0.2))).sub(0.5).toVar(), laid: N = min(float(0.5).sub(abs(brick.x)).mul(0.2).div(pu), float(0.5).sub(abs(brick.y)).mul(0.2).div(pv)).toVar(), mortar: N = float(0).toVar();
       if (full) {
         // glass blocks: each a thick lens with a dark rim, its light the stairs' lamp or the sky's from behind; grey mortar between them
