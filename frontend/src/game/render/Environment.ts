@@ -103,11 +103,12 @@ export const NIGHT = { level: 0.5 };
  * The exposure (`meter.ts`). By day the preset's own is right for an open road in the sun and in its own shade; between houses the
  * light is a stop and more less, and the picture is taken that much longer. By night it is right for the passes, whose road is
  * dark outside its lamps' pools, and is never lengthened (the owner's night stays as dark as it is); among shops and signs
- * it goes shorter, so that they and not the road are what is light.
+ * it goes shorter, so that they and not the road are what is light. By day white paint and a wall in the sun are white (`open`): on
+ * photographs of streets the lightest hundredth of the picture stands at 244 to 254 of 255, ours was at 216.
  */
 export const METERING: Record<'day' | 'night', Metering> = {
-  day: { even: -2.6, share: 0.6, least: 0.8, most: 2.7 },
-  night: { even: -5, share: 0.5, least: 0.58, most: 1 },
+  day: { even: -2.45, share: 0.6, least: 0.8, most: 2.7, open: 1.4 },
+  night: { even: -5, share: 0.5, least: 0.58, most: 1, open: 0.9 },
 };
 
 export const PRESETS: Record<TimeOfDay, Preset> = {
