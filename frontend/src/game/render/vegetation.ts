@@ -9,8 +9,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { MeshBasicNodeMaterial, MeshLambertNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, If, atan, attribute, cameraViewMatrix, cos, float, floor, fract, int, lights, max, mix, normalLocal, normalViewGeometry, positionGeometry, positionLocal, positionPrevious,
-  positionView, positionWorld, renderGroup, screenCoordinate, sin, smoothstep, step, texture, textureSize, uniform, uv, varying, vec2, vec3, vec4,
+  Fn, If, atan, attribute, cameraViewMatrix, cos, float, floor, fract, lights, max, mix, normalLocal, normalViewGeometry, positionGeometry, positionLocal, positionPrevious,
+  positionView, positionWorld, renderGroup, screenCoordinate, sin, smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { gathering, grain } from './grain';
 import { clearing } from './instancing';
@@ -481,25 +481,21 @@ function speckle(p: N): N {
  * quarter was drawn whole. Gathered, that share itself can be drawn: a pixel is leaf in as many frames of a hundred as
  * leaves cover of it in per cent, and a far crown is thin at its rim and lets the sky through. Close by, where the
  * leaves lie one over the other in one light, the same thing washes them into a paint: there the chance is taken from
- * a narrower span, and where a texel is larger than a pixel it is the leaf's outline over one pixel.
+ * a narrower span, and where a texel is larger than a pixel (3 m and less) it is the leaf's outline over one pixel.
+ * What it costs: every hole lets one more layer of cards through to be worked out (0.2–0.4 ms in a wood). So the span
+ * is worked out per vertex, a wider one was not seen, and one number is taken for four pixels: they are shaded together.
  */
 export const softLeaves = uniform(1).setGroup(renderGroup);
-export const leafTune = uniform(new THREE.Vector4(0.25, 0.42, 0.5, 2)).setGroup(renderGroup);
-const leafCut = (map: N, at: N, a: N, least: N, seed: N): N =>
-  Fn(() => {
-    const size: N = vec2(textureSize(map, int(0)) as N);
-    const x: N = at.dFdx().mul(size).toVar(), y: N = at.dFdy().mul(size).toVar();
-    // (texels to a pixel, the mean of the two ways)
-    const small: N = smoothstep(0.6, 1.8, x.dot(x).mul(y.dot(y)).pow(0.25));
-    const far: N = smoothstep(24, 72, (positionView as N).z.negate());
-    const T: N = leafTune;
-    const wide: N = mix(a.fwidth().mul(0.5).clamp(0.03, T.x), mix(T.x, T.z, far), small);
-    // (each layer of a crown by numbers of its own: by the pixel's alone all the cards behind one another would be
-    // open in the same frame, and a crown of ten layers let through as much of the sky as one)
-    const chance: N = fract(grain(T.w).add((positionView as N).z.mul(1.618)).add(seed));
-    const middle: N = mix(0.5, mix(T.y, 0.5, far), small);
-    return a.greaterThan(mix(least, chance.mul(2).sub(1).mul(wide).add(middle), softLeaves.mul(gathering)));
-  })();
+/** the middle of the span an opacity is held against at `dist` m, and half its width (`least`: the one opacity) */
+const leafSpan = (dist: N, least: N): N => {
+  const near: N = smoothstep(3, 8, dist), far: N = smoothstep(24, 72, dist), on: N = softLeaves.mul(gathering);
+  const middle: N = mix(0.5, mix(0.36, 0.5, far), near), half: N = mix(0.06, mix(0.12, 0.35, far), near);
+  return vec2(mix(least, middle, on) as N, half.mul(on));
+};
+// (each layer of a crown by numbers of its own: by the pixel's alone all the cards behind one another would be open in
+// the same frame, and a crown of ten layers let through as much of the sky as one)
+const leafCut = (a: N, span: N, seed: N): N =>
+  a.greaterThan(fract(grain(float(2)).add((positionView as N).z.mul(1.618)).add(seed)).mul(2).sub(1).mul(span.y).add(span.x));
 
 /**
  * How deep a crown is (quality ultra, live for a pair: 0 = as the models' occlusion says it). The leaves of a crown
@@ -773,10 +769,10 @@ function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = fal
   // per instance, worked out in the vertex stage: the dither's two thresholds and the cutout's (far cards keep
   // their thin twigs: a mip's alpha is the coverage, and half of it would leave the crown bald)
   const least: N = town ? mix(mix(0.5, 0.45, smoothstep(5, 50, I.dist)), 0.3, smoothstep(60, 170, I.dist)) : mix(0.5, 0.26, smoothstep(5, 50, I.dist));
-  const fade: N = varying(vec3(remaining(S.x, S.y, I.lod), remaining(S.z, S.w, I.lod), least));
+  const fade: N = varying(vec4(remaining(S.x, S.y, I.lod), remaining(S.z, S.w, I.lod), (soft ? leafSpan(I.dist, least) : vec2(least, 0)) as N));
   const tex: N = texture(kin.leaf, uv());
   // (in a town from a sharper mip, which still has the gaps between the leaves)
-  const mask: N = (town ? streetLeaves(tex.bias(-0.7).a, veg, fade.z) : soft ? leafCut(kin.leaf, uv(), tex.a, fade.z, veg.a) : tex.a.greaterThan(fade.z)).and(foliageFade(I, fade.x, fade.y));
+  const mask: N = (town ? streetLeaves(tex.bias(-0.7).a, veg, fade.z) : soft ? leafCut(tex.a, fade.zw, veg.a) : tex.a.greaterThan(fade.z)).and(foliageFade(I, fade.x, fade.y));
   // x: the hillside's shade; y: 0 near … 1 beyond the shadow map's reach, where nothing stands between a tree and
   // the sun in this picture: there the light through the leaves and the wet shine are taken back (a whole forest
   // glowed against a low sun, and glittered under the moon in the rain)
@@ -1011,8 +1007,9 @@ function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second'
   const coord: N = vec2(cell.x.add(uv().x.mul(cell.z)), cell.y.add(float(1).sub(uv().y).mul(cell.w)));
   // (z: how much of the card's height is drawn. Far away the texture's small mips mix a view with the cells around
   // it, and the trunk's foot of the variant in the row above showed as a dot in the air over every distant tree)
+  const sparse: N = mix(0.45, 0.25, smoothstep(150, 600, I.dist));
   const fade: N = varying(
-    vec3(remaining(S.x, S.y, I.lod), mix(0.45, 0.25, smoothstep(150, 600, I.dist)), mix(1.0, 0.93, smoothstep(230, 600, I.dist))),
+    vec3(remaining(S.x, S.y, I.lod), sparse, mix(1.0, 0.93, smoothstep(230, 600, I.dist))),
   );
   const tex: N = texture(kin.imp, coord);
   const hue: N = foliageTint(I.tint);
@@ -1023,7 +1020,7 @@ function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second'
   const sky: N = town ? varying(streetSky(I, corner.y.mul(F.y).add(F.z))) : null;
   const shelter: N = mix(0.55, 1.16, smoothstep(0.18, 0.89, uv().y));
   const albedo: N = byNight(tex.rgb.mul(mix(vec3(1), hue, 0.85)).mul(mix(1, 0.68, wet)).mul(varying(I.shade(true, pass === 'first').mul(canopy))).mul(shelter));
-  const cut: N = soft ? leafCut(kin.imp, coord, tex.a, fade.y, varying(I.seed)) : tex.a.greaterThan(fade.y);
+  const cut: N = soft ? leafCut(tex.a, varying(leafSpan(I.dist, sparse)), varying(I.seed)) : tex.a.greaterThan(fade.y);
   if (pass === 'first') {
     const first = new MeshBasicNodeMaterial();
     first.positionNode = position;
