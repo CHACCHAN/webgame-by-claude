@@ -300,8 +300,9 @@ quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, t
   strip to strip: painted crossings with their lights, straight on over a side street, across a quiet one. What stands in
   the way is known at its true size (`ground.ts`: walls, rails, hedges, fences, poles, stairs, parked cars, steps of the
   ground). It knows the survey only: a wall that the page adds by itself (a garden's, a parapet, where the ground steps)
-  has to be told there too, or people walk through it. Nobody crosses rails on which trains run (there is no such
-  crossing in the ward); whoever lets trams or the Seibu line run must make people wait for them.
+  has to be told there too, or people walk through it. Over rails on which trains run people go only at the level
+  crossings that `cityline` shuts (`Region.barred` in `trips.ts`): whoever would step onto one after its bell has begun waits
+  outside the arms until they are up, whoever is on it by then walks on and is over long before the train.
 - **Who walks there** (`trips.ts`). At every door dice name when a party of one to four comes out, to which door it goes,
   how fast and by which way; from that and from the lights follows where they are at any second. Nobody has to be walked
   there, so everybody works out the same, whenever he begins to listen. How they give way to each other (`ease.ts`) is a

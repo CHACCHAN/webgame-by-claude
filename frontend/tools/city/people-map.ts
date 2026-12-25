@@ -4,13 +4,16 @@
 // `ways`: the strips; `links`: crossings and mouths; `doors`: where people come from and where they stand; `trace`: where everybody walks in the next 12 s.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { deflateSync, gunzipSync, crc32 } from 'node:zlib';
-import { KIND, LEVEL, PER, PROP, RUN, SHEET, TILE, decodeRoads, decodeSheet, fill, type Sheet } from '../../src/game/city/format';
+import { KIND, LEVEL, PER, PROP, RUN, SHEET, TILE, decodeRoads, decodeSheet, fill, type CityIndex, type Sheet } from '../../src/game/city/format';
 import { walk } from '../../src/game/city/signals';
 import { BODY, heading } from '../../src/game/city/people/ground';
 import { Places } from '../../src/game/city/people/places';
 import { Cast } from '../../src/game/city/people/schedule';
 import { FIELD, FIELDS, MODE, TICKS } from '../../src/game/city/people/told';
 import { LINK, SORT } from '../../src/game/city/people/ways';
+import { LevelCrossings, levelCrossings } from '../../src/game/city/traffic/crossings';
+import { railways } from '../../src/game/city/traffic/rails';
+import { RELEASED } from '../../src/game/release';
 
 const [out, X, Z, W = '120', S = '8', SECOND = '1000', HOUR = 'night', WHAT = ''] = process.argv.slice(2);
 if (!out || !X || !Z) throw new Error('people-map.ts <out.png> <x> <z> [width] [px/m] [second] [hour] [what]');
@@ -21,7 +24,9 @@ const sheet = (i: number, j: number) => {
   if (!sheets.has(f)) sheets.set(f, existsSync(`${pack}${f}.bin`) ? decodeSheet(gunzipSync(readFileSync(`${pack}${f}.bin`))) : null);
   return sheets.get(f)!;
 };
-const roads = decodeRoads(gunzipSync(readFileSync(`${pack}roads.bin`))), cast = new Cast(roads, new Places(JSON.parse(readFileSync(`${pack}index.json`, 'utf8')), roads), sheet);
+const roads = decodeRoads(gunzipSync(readFileSync(`${pack}roads.bin`))), index = JSON.parse(readFileSync(`${pack}index.json`, 'utf8')) as CityIndex;
+// (CITYLINE=1: with the private line, at whose crossings they wait)
+const cast = new Cast(roads, new Places(index, roads), sheet, RELEASED.cityline ? new LevelCrossings(levelCrossings(roads, railways(index.tracks, index.lines))) : null);
 
 type RGB = readonly [number, number, number];
 const img = new Uint8Array(3 * n * n).fill(34);
