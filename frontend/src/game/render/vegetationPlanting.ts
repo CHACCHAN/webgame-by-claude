@@ -967,17 +967,17 @@ export function plantCover(
           const q = rootingPoint(grid, x, z);
           let room = Infinity;
           // (more of it on the steep, where the ground between is seen from the side of the road straight on)
-          if (q.steep > 2.3 || (n > 7 && q.steep < 0.7 && (d > 48 || ridge || q.steep > 0.28))) continue;
+          if (q.steep > 2.3 || (n > 7 && q.steep < 0.7 && (d > 48 || ridge))) continue;
           const shade = crowns[Math.round((z - grid.z0) / grid.cell) * grid.nx + Math.round((x - grid.x0) / grid.cell)];
           // (on a steep cutting the crowns that cover a place on the map stand high over it)
           // (and beside the road the light comes in from the side: a wood's edge closes down to the ground, or its floor lies open)
           const mantle = ridge ? 0 : smoothstep(19, 12, d);
           if (shade > 70 + 215 * Math.max(smoothstep(0.85, 1.35, q.steep), mantle)) continue;
           // level ground is the thickets' (above), but what no tree shades and nobody mows is no lawn either: it closes too, in
-          // lower and looser stands (not the grassland over the tree line). As far as the driver looks down into it, it is a
-          // field of bamboo grass (笹原): single plants a step or two apart on smooth green were a park's lawn
-          const level = q.steep < 0.28, field = level ? smoothstep(48, 34, d) : 0;
-          if (level && (ridge || shade > 24 + 231 * Math.max(mantle, 0.32 * field))) continue;
+          // lower and looser stands (not the grassland over the tree line). As far as the driver looks into it, it and the gentle
+          // banks are fields of bamboo grass (笹原): single plants a step or two apart on smooth green were a park's lawn
+          const level = q.steep < 0.28, field = ridge ? 0 : smoothstep(48, 34, d) * smoothstep(0.95, 0.65, q.steep);
+          if (level && (ridge || shade > 24 + 231 * mantle)) continue;
           if (lf.waterLevel !== null && q.y < lf.waterLevel + 0.4) continue;
           // (the brow over a wall or a kerb gets the road's light and no mower: closed nearly everywhere, by what creeps)
           const brow = ridge || level ? 0 : smoothstep(17, 11, d) * smoothstep(1.9, 1.3, q.steep);
