@@ -51,7 +51,7 @@ def twig(rng):
 
 def crown(f):
     low = 0.6 + 0.4 * min(1.0, f / 0.2)
-    return (3.5 * (1 - f) ** 0.9 + 0.28) * low
+    return (3.75 * (1 - f) ** 1.05 + 0.14) * low
 
 
 RECIPE = {
@@ -66,7 +66,9 @@ RECIPE = {
              rmin=0.003, tip=0.002, flex=0.4, lift=0.1, min=0.12),
     ],
     'leaf': dict(level=2, tips=[1], mode='fan', per_m=3.4, size=0.86, aspect=0.6, angle=34, roll=34, bend=0.45, start=0.04,
-                 cells=['twig0', 'twig1'], tip_scale=1.15, flex=0.3),
+                 cells=['twig0', 'twig1'], tip_scale=1.15, flex=0.3,
+                 # a spire ends in a leader and two or three short whorls
+                 size_by=lambda h: 1 - 0.5 * max(0.0, (h - 0.55) / 0.45) ** 1.4),
     'clump1': 1, 'clump2': 1, 'clump_end': 0.5, 'lod1_twigs': 8, 'lod1_grow': 0.85, 'lod2_every': 2, 'lod2_grow': 1.16,
     # Follow the hanging sprays more than the cone of the whole crown.
     'inner_dark': 0.3, 'volume_normal': 0.35,

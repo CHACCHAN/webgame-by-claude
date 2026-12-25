@@ -372,6 +372,8 @@ def foliage(spec, rng, trunk):
             t = 1.0 if tip else start + (1 - start) * (i + rng.u(0.1, 0.9)) / n
             p, tang, r, sw = br.at(min(t, 0.999))
             length = lf['size'] * rng.u(0.75, 1.2) * (lf.get('tip_scale', 1.0) if tip else 1.0)
+            # (`size_by`: smaller sprays towards the top, or a spire ends as a broom)
+            length *= lf['size_by'](p[1] / trunk.height) if 'size_by' in lf else 1.0
             width = length * lf.get('aspect', 0.66)
             if lf.get('mode', 'fan') == 'fan':
                 plane = UP if lf.get('face') == 'up' else br.plane

@@ -66,23 +66,24 @@ RECIPE = {
     'trunk': dict(height=15.18, vary=0.1, radius=0.26, segs=18, sides=12, rep=2.0, taper=0.85, lean=0.03, wiggle=0.012, flare=0.5, collar=0.30),
     'levels': [
         # the boughs: level, their tips hanging
-        dict(n=86, span=(0.27, 0.985), angle=lambda f, r: 95 - 51 * f ** 1.35 + r.n(9), length=lambda f, p, r: crown(f) * r.u(0.82, 1.12),
+        dict(n=116, span=(0.26, 0.985), angle=lambda f, r: 95 - 51 * f ** 1.35 + r.n(9), length=lambda f, p, r: crown(f) * r.u(0.82, 1.12),
              droop=0.3, droop_by=lambda f: 1 - 0.7 * f, upturn=0.24, wiggle=0.16, segs=6, radius_per_m=0.0125, tip=0.004, flex=0.5),
-        dict(n=lambda p, r: max(2, int(p.length / 0.29)), span=(0.12, 0.95), planar=True, angle=lambda f, r: 54 + r.n(7),
+        dict(n=lambda p, r: max(2, int(p.length / 0.32)), span=(0.05, 0.95), planar=True, angle=lambda f, r: 54 + r.n(7),
              length=lambda f, p, r: p.length * 0.5 * (1 - 0.66 * f) * r.u(0.7, 1.12), droop=0.22, wiggle=0.08, segs=3, radius_per_m=0.008,
              rmin=0.003, tip=0.002, flex=0.3, lift=0.22, twist=0.18, min=0.12),
     ],
     # the fans lie nearly flat in the bough's plane: the crown reads as plates of foliage
-    'leaf': dict(level=2, tips=[1], mode='fan', per_m=3.6, size=0.7, aspect=0.8, angle=41, roll=30, bend=0.32, start=0.04,
-                 cells=['twig0', 'twig1'], tip_scale=1.15, flex=0.25),
-    'clump1': 1, 'clump2': 1, 'lod1_twigs': 9, 'lod1_grow': 0.9, 'lod2_every': 2, 'lod2_grow': 1.23,
+    'leaf': dict(level=2, tips=[1], mode='fan', per_m=3.7, size=0.82, aspect=0.8, angle=41, roll=30, bend=0.32, start=0.04,
+                 cells=['twig0', 'twig1'], tip_scale=1.15, flex=0.25,
+                 size_by=lambda h: 1 - 0.4 * max(0.0, (h - 0.75) / 0.25) ** 1.3),
+    'clump1': 1, 'clump2': 1, 'clump_end': 0.46, 'lod1_twigs': 9, 'lod1_grow': 0.9, 'lod2_every': 2, 'lod2_grow': 1.23,
     # Keep the light on the outward face of the hanging fans in low sun.
     'inner_dark': 0.32, 'volume_normal': 0.84, 'normal_up': -0.2,
 }
 
 BARK = strips('#2b1e17', '#63432f', '#75695c', weathered=0.4)
 
-SPECIES = dict(id='hinoki', seed=23, variants=3, recipe=RECIPE, twigs={'twig0': twig, 'twig1': twig}, twig_ao=0.015, alpha_gain=1.5,
+SPECIES = dict(id='hinoki', seed=23, variants=3, recipe=RECIPE, twigs={'twig0': twig, 'twig1': twig}, twig_ao=0.015, alpha_gain=1.9,
                bark_height=BARK[0], bark_colour=BARK[1], bark_relief=2.0, impostor=(128, 320))
 
 if __name__ == '__main__':
