@@ -233,9 +233,9 @@ function vertex(fig: Figure) {
   const shape: N = mix(floor(a.w.mul(255).add(0.5)), floor(is.x.div(1024)), step(THING - 0.5, slot)).toVar();
   const i: N = v.x.add(shape.mul(v.y)).mul(2).toVar(), one: N = fig.texel(i.add(0.5)).toVar(), two: N = fig.texel(i.add(1.5)).toVar();
   const cls: N = floor(one.w.div(32768)).toVar(), bits: N = one.w.sub(cls.mul(32768)).toVar(), b2: N = floor(bits.div(1024)).toVar(), b1: N = floor(bits.sub(b2.mul(1024)).div(32)).toVar(), b0: N = bits.sub(b2.mul(1024)).sub(b1.mul(32));
-  // the right side is the left one's mirror image
+  // the right side is the left one's mirror image (what lies between the legs goes with both: each of them is the other's other)
   const arm: N = step(abs(cls.sub(1)), 0.5), mirrored: N = step(v.w, 0).toVar(), flip: N = float(1).sub(mirrored.mul(2)).toVar();
-  const legs: N = step(cls, 0.5).mul(mirrored), other = (b: N): N => b.add(step(2.5, b).mul(step(b, 6.5)).mul(4).mul(legs));
+  const legs: N = step(cls, 0.5).mul(mirrored), other = (b: N): N => b.add(step(2.5, b).mul(step(b, 10.5)).mul(step(b, 6.5).mul(8).sub(4)).mul(legs));
   const bones: N = vec3(other(b0), other(b1), other(b2)).toVar(), shares: N = vec3(two.z, two.w, max(float(1).sub(two.z).sub(two.w), 0)).toVar();
   const y: N = float(1).sub(abs(two.x)).sub(abs(two.y)).toVar(), back: N = step(y, 0).toVar();
   const n: N = normalize(vec3(mix(two.x, float(1).sub(abs(two.y)).mul(sign(two.x)), back), y, mix(two.y, float(1).sub(abs(two.x)).mul(sign(two.y)), back))).toVar();
