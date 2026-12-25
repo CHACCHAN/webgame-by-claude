@@ -229,7 +229,7 @@ export class Sides {
   private readonly clear: Uint8Array;
   private readonly sides: Int16Array;
   private readonly height: Int16Array;
-  private readonly pit = Pit.read();
+  readonly pit = Pit.read();
   /** `kind`: what the ground is at a place (SURFACE); `cap`: how high the land may reach there (under a deck) */
   constructor(private readonly kind: (x: number, z: number) => number, private readonly owners: Owners | null, private readonly ends: Ends | null = null, private readonly cap: (x: number, z: number) => number = () => Infinity, given?: { clear: Uint8Array; sides: Int16Array; height: Int16Array }) {
     const load = (f: string) => new Uint8Array(readFileSync(path.join(work, f)));
@@ -355,9 +355,12 @@ export class Sides {
   held(x: number, z: number, y: number) {
     return this.ends ? this.ends.hold(CLASS.rail, x, z, this.ends.hold(CLASS.street, x, z, y)) : y;
   }
-  /** the height of one side of a border (m): what lies there (its kind), what the other side is, a step into this side */
-  side(kind: number, other: number, x: number, z: number, inx: number, inz: number) {
+  /** the height of one side of a border (m): what lies there (its kind), what the other side is, a step into this side; `down`: it lies on the floor of the station's pit */
+  side(kind: number, other: number, x: number, z: number, inx: number, inz: number, down = false) {
+    if (down) return this.held(x, z, this.pit!.floor(x, z));
     const c = classOf(kind), o = classOf(other);
+    // (where that pit's wall ends beside its floor the step into it does so on the floor)
+    if (kind === WALL && this.pit?.on(x + inx, z + inz) === 1) [inx, inz] = this.pit.off(x, z) ?? [inx, inz];
     if (c !== CLASS.land) {
       const y = this.of(c, x, z, inx, inz), h = Number.isNaN(y) ? this.land(x + inx, z + inz, c) : y;
       // (a wall's top under a bridge stays under it)

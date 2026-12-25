@@ -116,6 +116,12 @@ export class Pit {
     }
     return false;
   }
+  /** the step from a place to the ground above nearest to it (at most 1.5 m), or null */
+  off(x: number, z: number): [number, number] | null {
+    let best: [number, number] | null = null, d = 1.5;
+    for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) if (Math.hypot(a, b) * CELL < d && this.on(x + a * CELL, z + b * CELL) === 0) (d = Math.hypot(a, b) * CELL), (best = [a * CELL, b * CELL]);
+    return best;
+  }
   /** how high its floor lies there (m): as the loop's road does, the nearer a stretch of it the more */
   floor(x: number, z: number): number {
     const p = this.pts;

@@ -144,8 +144,20 @@ export function steps(arcs: { left: number; right: number; closed: boolean; pts:
     for (let i = 0; i < n; i++) (s.x[i] = pts[2 * i]), (s.z[i] = pts[2 * i + 1]);
     return s;
   });
-  const find = (s: Stepped, i: number) => {
+  // On the floor of the station's pit a side of a border lies as a whole or not at all, a wall stands all round it. It is
+  // asked for the whole border: where three kinds meet a step into one of them ends in another, and the floor climbed the
+  // wall there.
+  const down = (s: Stepped, kind: number, k: 1 | -1) => {
     const n = s.x.length;
+    let on = 0;
+    if (sides.pit && kind !== WALL && kind !== VOID) for (let i = 0; i < n; i++) {
+      const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = s.x[b] - s.x[a], dz = s.z[b] - s.z[a], f = (0.6 * k) / (Math.hypot(dx, dz) || 1);
+      if (sides.pit.on(s.x[i] + dz * f, s.z[i] - dx * f) === 1) on++;
+    }
+    return on * 2 > n;
+  }, below = new Map(out.map((s) => [s, [down(s, s.left, 1), down(s, s.right, -1)]]));
+  const find = (s: Stepped, i: number) => {
+    const n = s.x.length, [dl, dr] = below.get(s)!;
     let tx = 0, tz = 0;
     // (points moved onto a bridge's line may lie on one another)
     for (let w = 2; w < 7 && Math.hypot(tx, tz) < 0.5; w++) {
@@ -154,8 +166,8 @@ export function steps(arcs: { left: number; right: number; closed: boolean; pts:
     }
     const k = 0.4 / (Math.hypot(tx, tz) || 1);
     // (left of the way: (dz, −dx))
-    s.l[i] = sides.side(s.left, s.right, s.x[i], s.z[i], tz * k, -tx * k);
-    s.r[i] = sides.side(s.right, s.left, s.x[i], s.z[i], -tz * k, tx * k);
+    s.l[i] = sides.side(s.left, s.right, s.x[i], s.z[i], tz * k, -tx * k, dl);
+    s.r[i] = sides.side(s.right, s.left, s.x[i], s.z[i], -tz * k, tx * k, dr);
   };
   for (const s of out) {
     if ((s.left === VOID) !== (s.right === VOID)) {

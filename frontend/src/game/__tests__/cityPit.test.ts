@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { steps } from '../../../tools/city/cliffs';
 import type { Edge } from '../../../tools/city/network';
 import { Pit } from '../../../tools/city/pit';
+import { KIND } from '../city/format';
 
 /** a pit of 60 × 50 m, 7 m deep, as the survey's five metre grid shows it: its walls a slope of ten metres */
 const DEEP = 32, HIGH = 39, X0 = -30, X1 = 30, Z0 = -25, Z1 = 25;
@@ -69,5 +71,18 @@ describe("the station's pit (tools/city/pit.ts)", () => {
       else if ([[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => pit.on(x + a, z + b) === 1) && !rim.has(k)) missing++;
     });
     expect(missing).toBe(0);
+  });
+  it('has its floor level up to the foot of the wall, also where a kerb ends there', () => {
+    // (on the way south the floor lies on the left of its west wall)
+    let x0 = 0;
+    while (pit.on(x0 - 0.25, 0) === 1) x0 -= 0.5;
+    const kerb = Array.from({ length: 13 }, (_, i) => [x0 + 6 - i * 0.5, 0]).flat(), rim = Array.from({ length: 21 }, (_, i) => [x0, -5 + i * 0.5]).flat();
+    const sides = { pit, lattice: () => HIGH, side: (_k: number, _o: number, x: number, z: number, dx: number, dz: number, down = false) => (down ? pit.floor(x, z) : pit.on(x + dx, z + dz) === 1 ? DEEP + 3 : HIGH) };
+    const [a, b] = steps([{ left: KIND.road, right: KIND.tarred, closed: false, pts: kerb }, { left: KIND.road, right: KIND.wall, closed: false, pts: rim }], sides as never);
+    for (const h of [...a.l, ...a.r, ...b.l]) expect(h).toBeCloseTo(DEEP, 3);
+    for (const h of b.r) expect(h).toBeCloseTo(HIGH, 3);
+    const [dx, dz] = pit.off(x0 + 0.2, 0)!;
+    expect(pit.on(x0 + 0.2 + dx, dz)).toBe(0);
+    expect(pit.off(0, 0)).toBeNull();
   });
 });
