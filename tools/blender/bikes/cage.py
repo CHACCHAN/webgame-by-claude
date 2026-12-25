@@ -264,21 +264,42 @@ def panel(soup, mat, net, group='', node='body', r=0.0035, depth=0.007, steps=3,
         soup.add(back, pk.facet(low.P, low.triangles(), 40.0, flip=True), node=node, group='liner', both=both, mirror=mirror)
 
 
-def letters(word, height, font=None, **k):
+def letters(word, height, font=None, shear=0.0, wide=1.0, res=2, spacing=1.0, fat=0.0):
     """
-    a word lying flat (x, y, 0 under it … 1 on its face), its capitals `height` high, in the middle round (0, 0). fitkit's own count on 0.733 of the
-    font's size for a capital; Blender 5.2 draws those of the Noto CJK fonts at 0.26, others at 0.48 or 0.61: asked of the font itself
+    a word lying flat (x, y, 0 under it … 1 on its face) in the middle round (0, 0), its capitals `height` high; fat: the strokes grown by this on
+    every side (m). The size is asked of the font itself: fitkit's letters() count on 0.733 of it for a capital, Blender 5.2 draws those of the Noto CJK
+    fonts at 0.26, others at 0.48 or 0.61
     """
+    import bpy
     import fitkit as fk
-    flat = lambda u, v, h: np.stack([u, v, h], 1)
-    k = dict(font=font or fk.FONT, **k)
-    h = height / np.ptp(fk.letters('H', 1.0, flat, font=k['font'])[0][:, 1])
-    P, N, T = fk.letters(word, h, flat, 0.0, 1.0, **k)
-    P[:, 1] += (h - height) / 2                                                # (the foot of the capitals at -height / 2)
-    return P, N, T
+
+    def flat(text, size, grow=0.0):
+        cu = bpy.data.curves.new('letters', 'FONT')
+        cu.body, cu.font, cu.size = text, bpy.data.fonts.load(font or fk.FONT, check_existing=True), size
+        cu.space_character, cu.shear, cu.resolution_u, cu.extrude, cu.offset = spacing, shear, res, 0.5, grow
+        ob = bpy.data.objects.new('letters', cu)
+        bpy.context.scene.collection.objects.link(ob)
+        bpy.context.view_layer.update()
+        me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        me.calc_loop_triangles()
+        V = np.array([v.co[:] for v in me.vertices], float).reshape(-1, 3)
+        T = np.array([t.vertices[:] for t in me.loop_triangles], int).reshape(-1, 3)
+        bpy.data.objects.remove(ob)
+        bpy.data.curves.remove(cu)
+        bpy.data.meshes.remove(me)
+        return V, T
+
+    V, T = flat(word, (height - 2 * fat) / np.ptp(flat('H', 1.0)[0][:, 1]), fat)
+    P = np.stack([V[:, 0] * wide, V[:, 1] + fat - height / 2, (V[:, 2] > 0) * 1.0], 1)       # (the foot of the capitals at -height / 2)
+    P[:, 0] -= (P[:, 0].min() + P[:, 0].max()) / 2
+    T = T[(P[T][..., 2] > 0).any(1)]                                           # (nobody sees their backs)
+    N = np.tile((0.0, 0.0, 1.0), (len(P), 1))
+    top = (P[T][..., 2] > 0).all(1)
+    f = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    return P, N, T if f[top][:, 2].sum() > 0 else T[:, ::-1]
 
 
-def lay(soup, mat, word, net, a, b, height, side=1, high=0.0009, shear=0.18, wide=1.0, group='letters', space=1.0, font=None):
+def lay(soup, mat, word, net, a, b, height, side=1, high=0.0009, shear=0.18, wide=1.0, group='letters', space=1.0, font=None, fat=0.0):
     """
     a word on a net from a to b (points of the bike's left side, as it is read there; side −1: the same word on the right side, readable again).
     `high`: how far its faces stand proud (raised letters get their walls)
@@ -295,7 +316,7 @@ def lay(soup, mat, word, net, a, b, height, side=1, high=0.0009, shear=0.18, wid
     n = n[0]
     up = pk.unit(np.cross(n, e))
     up = up if up[1] > 0 else -up
-    P, N, T = letters(word, height, font, shear=shear, wide=wide, res=2, spacing=space)
+    P, N, T = letters(word, height, font, shear=shear, wide=wide, res=2, spacing=space, fat=fat)
     k = np.linalg.norm(b - a) / np.ptp(P[:, 0])
     if abs(k - 1) > 0.25:
         print('LETTERS', word, 'stretched by %.2f' % k)

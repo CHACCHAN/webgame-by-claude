@@ -278,13 +278,14 @@ def letters(soup):
     """the marks, laid on the cowl where the photograph of the SE has them: the maker's name along the lower stripe, the bike's on the blue"""
     s = B.panels()['whole']
 
-    def word(mat, text, at, way, height, long, **k):
+    def word(mat, text, at, way, height, long, off=0.0, **k):
         way = np.array(way, float) / np.hypot(*way)
-        a, b = np.array(at) - way * long / 2, np.array(at) + way * long / 2
         for side in (1, -1):                                                   # (way: along the bike towards its front; read from the front on its left, from behind on its right)
+            mid = np.array(at) - way * off * side                              # (off: how far behind the middle of the line it stands, as one reads)
+            a, b = mid - way * long / 2, mid + way * long / 2
             K.lay(soup, mat, text, s, (0.2, b[1], b[0]), (0.2, a[1], a[0]), height, side, **k)
 
-    word('mark_navy', 'HONDA', (.1350, .3020), (.826, -.564), .0560, .392, high=.0007, shear=0.0, wide=1.12, font=SLAB, space=1.04)
+    word('mark_navy', 'HONDA', (.1370, .3110), (.825, -.565), .0520, .385, high=.0007, shear=0.0, wide=1.12, font=SLAB, space=1.05, fat=.0017)
     word('mark_white', 'NSR', (.4300, .5640), (1, -.20), .0370, .150, high=.0007, shear=.25, wide=1.35, font=BLACK)
-    word('mark_red', 'RC', (.3950, .5390), (1, -.20), .0125, .034, high=.0007, shear=.25, wide=1.3, font=BLACK)
-    word('mark_white', 'VALVE', (.4420, .5296), (1, -.20), .0125, .052, high=.0007, shear=.25, wide=1.0, font=BLACK)
+    word('mark_red', 'RC', (.4250, .5330), (1, -.20), .0125, .034, off=-.030, high=.0007, shear=.25, wide=1.3, font=BLACK)
+    word('mark_white', 'VALVE', (.4250, .5330), (1, -.20), .0125, .052, off=.018, high=.0007, shear=.25, wide=1.0, font=BLACK)
