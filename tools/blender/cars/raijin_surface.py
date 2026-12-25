@@ -311,7 +311,7 @@ SILL_ENDS = (0.8930, -0.8800)
 
 def sill_x(y, z):
     """the skirt's half width at a height"""
-    k = ramp(-0.170, -0.230, z)                                             # 1 where the wedge is
+    k = ramp(-0.150, -0.330, z)                                             # 1 where the wedge is: it opens slowly
     yc = SILL_CREST(z)
     yw, yb = yc - 0.0020 + (SILL_WEDGE(np.minimum(z, -0.19)) - yc + 0.0020) * k, yc - 0.0040 + (SILL_BAND(np.minimum(z, -0.19)) - yc + 0.0040) * k
     xc = 0.8500 - 0.0065 * ramp(-0.10, -0.87, z)
@@ -320,13 +320,21 @@ def sill_x(y, z):
     return np.where(y >= yc, up, np.where(y >= yw, xc + (yc - y) / (yc - yw) * (xw - xc), np.where(y >= yb, xw + (yw - y) / (yw - yb) * (xb - xw), xb - (yb - y) * 0.80)))
 
 
+# its front end slants down and forward from the foot of the gap before the door (n043: to the crest at z = 0.866); ahead of that fold the
+# face leans in by SILL_LEAN metres a metre until it meets the foot of the wing
+SILL_FOLD = lambda y, z: (y - 0.2900) * 0.79 + (z - 0.800) * 0.61
+SILL_LEAN = 1.9
+SILL_FOOT = lambda y: 0.8020 - 0.10 * np.maximum(0.2700 - y, 0)
+
+
 def sill(x, y, z):
     y0 = np.clip(y, 0.165, 0.305)
     w = sum(sill_x(np.clip(y0 + d, 0.165, 0.305), z) for d in (-0.0016, -0.0008, 0.0, 0.0008, 0.0016)) / 5
     dw = (sill_x(y0 + 0.002, z) - sill_x(y0 - 0.002, z)) / 0.004
-    f = (x - w) / np.sqrt(1 + dw * dw)
-    f = smax(f, (y - 0.2900) * 0.79 + (z - 0.800) * 0.61, 0.003)            # its front end slants down and forward; ahead of it the wing's foot goes on
-    return smin(f, x - 0.8020 + 0.10 * np.maximum(0.2700 - y, 0) ** 1.0, 0.003)
+    c = SILL_LEAN * SILL_FOLD(y, z)
+    over = smax(c, 0.0, 0.0070)
+    f = (x - w + over) / np.sqrt(1 + dw * dw + (SILL_LEAN * ramp(-0.004, 0.004, c)) ** 2)
+    return smin(f, x - SILL_FOOT(y), 0.003 + 0.007 * ramp(0.790, 0.830, z))
 
 
 LOWER = Body(lower)

@@ -20,6 +20,7 @@ from fitkit import grid_uv, rgb, smooth
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIVE = {'paint', 'glass', 'lamp_cover', 'headlight', 'taillight', 'tire', 'plate'}
+PLATE = os.path.join(os.path.dirname(HERE), 'textures', 'plate_japan.png')  # the Japanese cars' (plate_picture.py)
 # plain materials beside car_common's: colour, roughness, metalness
 LOOKS = {
     'rubber_seal': ('#0a0a0b', 0.62, 0.0), 'satin_black': ('#0d0e0f', 0.42, 0.0), 'trim_plastic': ('#111214', 0.66, 0.0), 'frit': ('#030304', 0.12, 0.0),
