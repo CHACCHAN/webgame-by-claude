@@ -11,6 +11,7 @@ import { dressing, passage, pasted } from './papers';
 import { bar } from './shapes';
 import { BLADES, CASE, MAKE, SHOP, SQUARE, TENANTS, UPSTAIRS, burns, fascia, signCell, signUv, type Region } from './signs';
 import type { Spots } from './things/spots';
+import stands from './things/stands.json';
 
 export interface FrontOut {
   walls: Walls;
@@ -293,12 +294,13 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
     const side = d.chance(0.5), left = way.u - u0 < 1.4 ? false : u1 - way.u < 1.4 ? true : side, a = left ? u0 + 0.35 : u1 - 0.35, i = standAt(out, f, a, d), y1 = y0 + 0.1, W = 0.42, H = 1.26, o = 0.55;
     if (out.spots) out.spots.lit.push({ f, u: a, o, sign: i });
     else stand(walls, solids, f, a, y1, W, H, o, i);
-    glow(glows, f, a, 0.2, 0.8, o, signCell('V', i).mean, 0.7, 0), sides(glows, f, a, 0.1, y1 + H / 2, o - W / 2, o + W / 2, H / 2, signCell('V', i).mean, SIGN);
+    glow(glows, f, a, 0.2, 0.8, o, signCell(...onStand(i)).mean, 0.7, 0), sides(glows, f, a, 0.1, y1 + H / 2, o - W / 2, o + W / 2, H / 2, signCell(...onStand(i)).mean, SIGN);
   }
 }
 
-/** the projecting signs (V) that are also on such a stand */
-const STANDS = [0, 1, 2, 3, 6, 7, 9, 10, 11, 12, 13, 14];
+/** the projecting signs that are also on such a stand, by their numbers in `things/stands.json` */
+const STANDS = [0, 1, 2, 3, 6, 7, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26];
+const onStand = (i: number) => stands[i] as [Region, number];
 /** which of them stands at `u`: one draw, and from there on the first that stands nowhere near */
 function standAt(out: FrontOut, f: Plane, u: number, d: Dice): number {
   let n = d.int(STANDS.length);
@@ -306,10 +308,10 @@ function standAt(out: FrontOut, f: Plane, u: number, d: Dice): number {
 }
 /** a two-sided lit box standing on the pavement, its faces along the street */
 function stand(walls: Walls, solids: Solids, f: Plane, u: number, y: number, W: number, H: number, o: number, i: number) {
-  const t = 0.09, [a, b, c, d] = signUv('V', i), uv: [number, number, number, number] = [a + 0.002, b + 0.002, c - 0.002, d - 0.002], q0 = o - W / 2, q1 = o + W / 2;
+  const t = 0.09, [a, b, c, d] = signUv(...onStand(i)), uv: [number, number, number, number] = [a + 0.002, b + 0.002, c - 0.002, d - 0.002], q0 = o - W / 2, q1 = o + W / 2;
   solids.box(f.x(u, o), f.z(u, o), f.zero + y, f.zero + y + H, 2 * t, W, f.rx, f.rz, DARK, 28);
-  walls.board(f.p(u - t - 0.005, y, q0), f.p(u - t - 0.005, y, q1), f.p(u - t - 0.005, y + H, q1), f.p(u - t - 0.005, y + H, q0), uv, 1, { make: signCell('V', i).make, seed: i });
-  walls.board(f.p(u + t + 0.005, y, q1), f.p(u + t + 0.005, y, q0), f.p(u + t + 0.005, y + H, q0), f.p(u + t + 0.005, y + H, q1), uv, 1, { make: signCell('V', i).make, seed: i });
+  walls.board(f.p(u - t - 0.005, y, q0), f.p(u - t - 0.005, y, q1), f.p(u - t - 0.005, y + H, q1), f.p(u - t - 0.005, y + H, q0), uv, 1, { make: signCell(...onStand(i)).make, seed: i });
+  walls.board(f.p(u + t + 0.005, y, q1), f.p(u + t + 0.005, y, q0), f.p(u + t + 0.005, y + H, q0), f.p(u + t + 0.005, y + H, q1), uv, 1, { make: signCell(...onStand(i)).make, seed: i });
 }
 
 /** cloth over a shop's front on a frame that folds: it hangs a little between its arms, the sun has bleached what looks up, its lower edge is cut in waves */
@@ -364,7 +366,7 @@ function stairs(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, y0: nu
     if (u < 0.2 || u > f.L - 0.2) continue;
     // (one behind another: only as loose things, which look for their own room)
     out.spots?.lit.push({ f, u, o: 0.5, sign });
-    glow(glows, f, u, 0.2, 0.8, 0.5, signCell('V', sign).mean, 0.45);
+    glow(glows, f, u, 0.2, 0.8, 0.5, signCell(...onStand(sign)).mean, 0.45);
   }
   const of = sort(d, false);
   f.box(solids, u0, u1, head + 0.06, head + 0.11 + rows * (e + 0.03), 0, 0.1, of.case, 51);

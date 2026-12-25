@@ -68,15 +68,18 @@ function lookIn(shops: THREE.Texture, p: N, s: N, which: N, pu: N, pv: N): N {
   // which camera stood nearest to this ray (where two are alike the pixels take turns)
   const from: N = p.x.div(FAR).sub(s.x).add(speck.sub(0.5).mul(0.12)).toVar(), first: N = step(SIDE / 2, from).sub(step(from, -SIDE / 2)).toVar();
   const steps: N = mix(float(STEPS[1]), float(STEPS[0]), smoothstep(0.01, 0.032, pv)).toInt().toVar(), pace: N = float(1 - LAST).div(steps.toFloat()).toVar();
-  const cam: N = float(0).toVar(), a: N = vec2(0, 0).toVar(), b: N = vec2(0, 0).toVar(), size: N = vec2(1, 0.5).toVar(), corner: N = vec2(0, 0.5).toVar(), lod: N = float(0).toVar();
+  const cam: N = first.toVar(), a: N = vec2(0, 0).toVar(), b: N = vec2(0, 0).toVar(), size: N = vec2(1, 0.5).toVar(), corner: N = vec2(0, 0.5).toVar(), lod: N = float(0).toVar();
   const place = (k: N): N => {
     const q: N = a.add(b.mul(k)).div(vec2(ROOM[0], ROOM[1])).add(vec2(0.5, 0));
     return corner.add(vec2(clamp(q.x, 0.012, 0.988), clamp(q.y, 0.006, 0.994)).mul(size));
   };
   const deep = (k: N): N => (texture(shops, place(k)) as N).depth(which).level(lod).a;
-  /** along the ray in one camera's picture: where it meets something (k), and how far that lies from the ray there: ~0, or the ray went behind it */
-  const walk = (camera: N, name: string, found: N, off: N) => {
-    cam.assign(camera);
+  // Along the ray in one camera's picture: `found` = where it meets something (k), `off` = how far that lies from the ray there: ~0, or the ray went behind it.
+  // At most two cameras, one after the other: a loop, for written out twice it is twice the shader for the driver to make
+  const at: N = vec2(0, 0).toVar(), across: N = float(1).toVar(), least: N = float(9).toVar();
+  const k0: N = float(1).toVar(), over: N = float(0).toVar(), k: N = float(1).toVar(), best: N = float(9).toVar(), found: N = float(LAST).toVar(), off: N = float(0).toVar();
+  const a0: N = float(0).toVar(), b0: N = float(0).toVar(), ha: N = float(0).toVar(), hb: N = float(0).toVar();
+  Loop({ start: int(0), end: int(2), type: 'int', condition: '<', name: 'look' } as N, () => {
     const aside: N = abs(cam);
     // in the picture (m on the opening) the ray is a + b·k; the straight view fills the upper half of its layer, the other two share the lower
     a.assign((vec2(cam.mul(SIDE * FAR), ROOM[1] / 2) as N).add(s.mul(FAR))), b.assign(p.sub(a));
@@ -85,12 +88,10 @@ function lookIn(shops: THREE.Texture, p: N, s: N, which: N, pu: N, pv: N): N {
     // Where it is behind something, the place is halved between the last step before that and this one; `jump` is then how far the surface
     // leaps there. A small one is a surface: that is it. Behind an edge the ray may pass (a lamp, a rail, a table's leaf): it goes on and
     // keeps the best it has met.
-    const k0: N = float(1).toVar(), over: N = float(0).toVar(), k: N = float(1).sub(speck.mul(pace)).toVar(), best: N = float(9).toVar();
-    found.assign(LAST);
-    Loop({ start: int(0), end: steps, type: 'int', condition: '<', name } as N, () => {
+    k0.assign(1), over.assign(0), k.assign(float(1).sub(speck.mul(pace))), best.assign(9), found.assign(LAST);
+    Loop({ start: int(0), end: steps, type: 'int', condition: '<', name: 'stride' } as N, () => {
       const h: N = deep(k).sub(k).toVar();
       If(h.greaterThan(0), () => {
-        const a0: N = float(0).toVar(), b0: N = float(0).toVar(), ha: N = float(0).toVar(), hb: N = float(0).toVar();
         a0.assign(k0), b0.assign(k), ha.assign(over), hb.assign(h);
         for (let j = 0; j < 2; j++) {
           const m: N = mix(a0, b0, clamp(ha.div(ha.add(hb).max(1e-5)), 0.2, 0.8)).toVar(), q: N = deep(m).sub(m).toVar();
@@ -105,14 +106,9 @@ function lookIn(shops: THREE.Texture, p: N, s: N, which: N, pu: N, pv: N): N {
     });
     const miss: N = deep(found).sub(found).toVar();
     found.addAssign(clamp(miss, -0.012, 0.012).mul(0.5)), off.assign(select(best.greaterThan(8), abs(miss), best));
-  };
-  const k1: N = float(LAST).toVar(), off1: N = float(0).toVar(), at: N = vec2(0, 0).toVar(), across: N = float(1).toVar();
-  walk(first, 'lookOne', k1, off1);
-  at.assign(place(k1)), across.assign(size.x);
-  If(off1.greaterThan(0.022), () => {
-    const k2: N = float(LAST).toVar(), off2: N = float(1).toVar();
-    walk(select(abs(first).greaterThan(0.5), float(0), select(from.greaterThan(0), float(1), float(-1))), 'lookTwo', k2, off2);
-    If(off2.lessThan(off1), () => void (at.assign(place(k2)), across.assign(size.x)));
+    If(off.lessThan(least), () => void (least.assign(off), at.assign(place(found)), across.assign(size.x)));
+    If(off.lessThan(0.022), () => void Break());
+    cam.assign(select(abs(first).greaterThan(0.5), float(0), select(from.greaterThan(0), float(1), float(-1))));
   });
   const dx: N = vec2(pu.mul(across).div(ROOM[0]), 0), dy: N = vec2(0, pv.mul(0.5 / ROOM[1]));
   return ((texture(shops, at) as N).depth(which) as N).grad(dx.mul(0.75), dy.mul(0.75)).rgb;
