@@ -969,8 +969,8 @@ def ear(sex, old):
     a, v = c.u[None] * 2 * np.pi, c.v[:, None]
     q = np.interp(v, [0, .22, .42, .68, 1], [.86, 1.0, .86, .52, 0])
     hind = np.clip(.5 + .5 * np.cos(a) + .35 * np.clip(np.sin(a), 0, 1), 0, 1)
-    ink.ao *= 1 - .42 * np.exp(-((q - .74) / .07) ** 2) * hind * (v > .3)
-    ink.ao *= 1 - .55 * np.clip(1 - q / .50, 0, 1) ** .7
+    ink.ao *= 1 - .48 * np.exp(-((q - .74) / .07) ** 2) * hind * (v > .3)
+    ink.ao *= 1 - .66 * np.clip(1 - q / .50, 0, 1) ** .7
     ink.ao *= 1 - .45 * step(.16, .02, v)
     # (thin and full of blood: redder than the face)
     ink.c = .22 * np.exp(-((q - .92) / .12) ** 2) + .09
@@ -1000,12 +1000,12 @@ def head(name):
     round_ = lambda q: np.maximum(q, 0)
     # (single hairs: strokes that run up and down)
     hairs = .62 * noise(c.r.shape, (13, 236), 17) + .38 * noise(c.r.shape, (24, 190), 18)
-    # ---- brows: nearly level, a little higher over the eye's outer half; hairs that thin out at both ends and at the lower edge
+    # ---- brows: nearly level, a little higher over the eye's outer half, broad at a third of their length and thin outside;
+    # they fade at every edge (single hairs are finer than a texel: strokes of them only broke the brow into beads)
     by = (.0758 if m else .0768) + .0024 * step(.012, .038, x) - .0044 * step(.040, .055, x)
-    thick = (.0042 if m else .0028) * (1 - .55 * step(.032, .054, x)) * (.72 + .28 * step(.009, .021, x))
-    dense = 1 - np.abs(y - by) / thick * .62 - .55 * step(.0185, .0095, x) - .50 * step(.043, .055, x)
-    brow = step(.10, .62, dense + .42 * hairs) * within(F(np.maximum(np.abs(y - by) - thick * 1.5, np.abs(x - .032) - .0235)), .0020)
-    ink.b = np.maximum(ink.b, brow * ((.88 if m else .76) if not old else .55))
+    thick = np.interp(x, [.008, .019, .034, .048, .057], [.0026, .0040, .0036, .0024, .0010]) * (1 if m else .74)
+    brow = step(1.30, .25, np.abs(y - by) / thick) * step(.0070, .0185, x) * step(.0590, .0450, x) * (.90 + .10 * hairs) * face
+    ink.b = np.maximum(ink.b, brow * ((.80 if m else .66) if not old else .50))
     ink.h += .0005 * brow
     # ---- eyes: between two lids of different curves the ball with its iris; the upper lid throws a shade on it
     # (seen from a few metres an eye is a dark stroke in a hollow: that much must be left of it when the picture gets small)
