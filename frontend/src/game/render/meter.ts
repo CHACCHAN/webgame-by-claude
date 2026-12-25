@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { NodeMaterial, NodeUpdateType, QuadMesh, RendererUtils, TempNode, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu';
 import { Fn, Loop, context, cos, exp, exp2, float, int, ivec2, log2, luminance, mix, screenUV, select, sin, texture, toneMappingExposure, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { TONE } from './tone';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -13,6 +14,8 @@ export interface Metering {
   /** the least and the most of the preset's exposure */
   least: number;
   most: number;
+  /** how early the light half of the picture reaches white (`TONE.open`) */
+  open: number;
 }
 
 /**
@@ -27,6 +30,7 @@ export function setMetering(m: Metering) {
   METER.even.value = m.even;
   METER.share.value = m.share;
   METER.bounds.value.set(Math.log2(m.least), Math.log2(m.most));
+  TONE.open.value = m.open;
 }
 
 /**

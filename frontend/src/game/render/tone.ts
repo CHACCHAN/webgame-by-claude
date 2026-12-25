@@ -14,6 +14,8 @@ import { Fn, log2, mat3, max, mix, sRGBTransferOETF, toneMappingExposure, unifor
  *   softly; at full strength a tail lamp at four times white was salmon and a red sign pink. `mix` of that mixing is left (and
  *   `back` of its undoing): red goes red, orange-red, then pale.
  *
+ * `open` goes with the time of day (`Environment.ts` `METERING`: over 1, by day, white is reached half a stop before the end, as a
+ * camera clips it).
  * All live (`game.tone`), shared by every pipeline the renderer builds. `open` 0, `mix` 1, `back` 1 is three.js' AgX.
  */
 export const TONE = { open: uniform(0.9), mix: uniform(0.5), back: uniform(0.3) };
@@ -37,7 +39,7 @@ export function developed(lit: Node<'vec4'>): Node<'vec4'> {
     const s = x4.mul(x2).mul(15.5).sub(x4.mul(x).mul(40.14)).add(x4.mul(31.96)).sub(x2.mul(x).mul(6.868)).add(x2.mul(0.4298)).add(x.mul(0.1191)).sub(0.00232).toVar();
     const c = mix(s, OUTSET.mul(s) as unknown as N, TONE.back).saturate().toVar();
     const c2 = c.mul(c).toVar();
-    const opened = c.add(c2.mul(c2).mul(c.oneMinus()).mul(TONE.open));
+    const opened = c.add(c2.mul(c2).mul(c.oneMinus()).mul(TONE.open)).min(1);
     return vec4(sRGBTransferOETF((FROM_WIDE.mul(opened.pow(vec3(2.2))) as unknown as N).saturate()) as unknown as N, lit.a);
   })();
 }
