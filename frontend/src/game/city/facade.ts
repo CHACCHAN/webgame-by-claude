@@ -278,25 +278,25 @@ export function facadeMaterial({ near, signs, rooms, shops }: FacadeOptions): Me
         albedo.assign(mix(albedo, mix(vec3(0.03, 0.03, 0.03), vec3(0.42, 0.42, 0.41), smoothstep(-0.045, -0.02, q.y)), disc)), rough.assign(mix(rough, 0.4, disc));
       }
 
-      const litShare: N = row2.x.mul(FACADE.lit);
-      // offices are lit floor by floor, homes one by one
-      const office: N = step(2.5, row2.w);
-      const room: N = floor(col.div(row2.w)).toVar();
-      const lamp: N = mix(step(rnd(seed.mul(97).add(room), row, 21), litShare), step(rnd(seed, row, 22), litShare).mul(step(rnd(seed.mul(97).add(room), row, 23), 0.88)), office).toVar();
-      // what is on its panes (`windowFilm.ts`): who has his windows printed is open at night, most of them
-      const whose = filmOf({ seed, col, row, bays, front, street: bit(has, HAS.street), lively: bit(has, HAS.lively), rnd }), film: N = whose.film.toVar(), printed: N = vec4(0, 0, 0, 0).toVar();
-      const dines = dinerCell(whose.diner.toVar(), col), diner: N = dines.yes;
-      lamp.assign(max(lamp, step(-0.5, film).mul(step(0.5, FACADE.lit)).mul(step(rnd(seed.mul(97).add(room), row, 26), 0.85))));
-      lamp.assign(max(lamp, diner.mul(step(0.5, FACADE.lit))));
-      // which of the picture's rooms it is; some homes have a white ceiling lamp instead of the picture's warm ones
-      const which: N = floor(rnd(seed.mul(97).add(room), row, 31).mul(mix(float(16), float(8), office))).toVar(), known: N = which.add(mix(float(8), float(0), office)).toInt();
-      const tint: N = mix(vec3(1, 1, 1), ROOM.white.element(known).xyz, step(rnd(seed.mul(97).add(room), row, 24), row2.y.add(0.2)).mul(float(1).sub(office))).toVar();
-      // (no two rooms are equally bright: a lamp by the bed, a full ceiling of tubes)
-      const strength: N = rnd(seed.mul(97).add(room), row, 25), level: N = strength.mul(strength).mul(1.15).add(0.3).toVar(), light: N = (ROOM.mean.element(known).xyz as N).mul(tint).toVar();
-      level.assign(mix(level, strength.mul(0.4).add(DINER.level - 0.2), diner)), light.assign(mix(light, DINER.light, diner)), tint.assign(mix(tint, vec3(1, 1, 1), diner));
-
-      const glass: N = vec3(0, 0, 0).toVar();
+      const glass: N = vec3(0, 0, 0).toVar(), printed: N = vec4(0, 0, 0, 0).toVar();
       If(share.greaterThan(0.004), () => {
+        // ---- who lives behind it, and is he at home
+        const litShare: N = row2.x.mul(FACADE.lit);
+        // offices are lit floor by floor, homes one by one
+        const office: N = step(2.5, row2.w);
+        const room: N = floor(col.div(row2.w)).toVar();
+        const lamp: N = mix(step(rnd(seed.mul(97).add(room), row, 21), litShare), step(rnd(seed, row, 22), litShare).mul(step(rnd(seed.mul(97).add(room), row, 23), 0.88)), office).toVar();
+        // what is on its panes (`windowFilm.ts`): who has his windows printed is open at night, most of them
+        const whose = filmOf({ seed, col, row, bays, front, street: bit(has, HAS.street), lively: bit(has, HAS.lively), rnd }), film: N = whose.film.toVar();
+        const dines = dinerCell(whose.diner.toVar(), col), diner: N = dines.yes;
+        lamp.assign(max(lamp, step(-0.5, film).mul(step(0.5, FACADE.lit)).mul(step(rnd(seed.mul(97).add(room), row, 26), 0.85))));
+        lamp.assign(max(lamp, diner.mul(step(0.5, FACADE.lit))));
+        // which of the picture's rooms it is; some homes have a white ceiling lamp instead of the picture's warm ones
+        const which: N = floor(rnd(seed.mul(97).add(room), row, 31).mul(mix(float(16), float(8), office))).toVar(), known: N = which.add(mix(float(8), float(0), office)).toInt();
+        const tint: N = mix(vec3(1, 1, 1), ROOM.white.element(known).xyz, step(rnd(seed.mul(97).add(room), row, 24), row2.y.add(0.2)).mul(float(1).sub(office))).toVar();
+        // (no two rooms are equally bright: a lamp by the bed, a full ceiling of tubes)
+        const strength: N = rnd(seed.mul(97).add(room), row, 25), level: N = strength.mul(strength).mul(1.15).add(0.3).toVar(), light: N = (ROOM.mean.element(known).xyz as N).mul(tint).toVar();
+        level.assign(mix(level, strength.mul(0.4).add(DINER.level - 0.2), diner)), light.assign(mix(light, DINER.light, diner)), tint.assign(mix(tint, vec3(1, 1, 1), diner));
         const average: N = mix(ROOM.home, ROOM.office, office).mul(litShare).mul(FACADE.room).mul(0.34).add(FACADE.sky.mul(0.05));
         if (!near) {
           glass.assign(mix(light.mul(level).mul(lamp).mul(FACADE.room).mul(0.55).add(FACADE.sky.mul(0.05)), average, blur));

@@ -66,10 +66,10 @@ function lookIn(shops: THREE.Texture, p: N, s: N, which: N, pu: N, pv: N): N {
   // which camera stood nearest to this ray (where two are alike the pixels take turns)
   const from: N = p.x.div(FAR).sub(s.x).add(speck.sub(0.5).mul(0.12)).toVar(), first: N = step(SIDE / 2, from).sub(step(from, -SIDE / 2)).toVar();
   const steps: N = mix(float(STEPS[1]), float(STEPS[0]), smoothstep(0.01, 0.032, pv)).toInt().toVar(), pace: N = float(1 - LAST).div(steps.toFloat()).toVar();
-  const cam: N = first.toVar(), a: N = vec2(0, 0).toVar(), b: N = vec2(0, 0).toVar(), size: N = vec2(1, 0.5).toVar(), corner: N = vec2(0, 0.5).toVar(), lod: N = float(0).toVar();
+  const cam: N = first.toVar(), a: N = vec2(0, 0).toVar(), b: N = vec2(0, 0).toVar(), size: N = vec2(1, 0.5).toVar(), corner: N = vec2(0, 0.5).toVar(), lod: N = float(0).toVar(), wide: N = float(1).toVar(), sway: N = vec2(0, 0).toVar();
   const place = (k: N): N => {
     const q: N = a.add(b.mul(k)).div(vec2(ROOM[0], ROOM[1])).add(vec2(0.5, 0));
-    return corner.add(vec2(clamp(q.x, 0.012, 0.988), clamp(q.y, 0.006, 0.994)).mul(size));
+    return corner.add(vec2(clamp(q.x, 0.012, 0.988), clamp(q.y, 0.006, 0.994)).mul(size)).add(sway);
   };
   const deep = (k: N): N => (texture(shops, place(k)) as N).depth(which).level(lod).a;
   // Along the ray in one camera's picture: `found` = where it meets something (k), `off` = how far that lies from the ray there: ~0, or the ray went behind it.
@@ -82,7 +82,10 @@ function lookIn(shops: THREE.Texture, p: N, s: N, which: N, pu: N, pv: N): N {
     // in the picture (m on the opening) the ray is a + b·k; the straight view fills the upper half of its layer, the other two share the lower
     a.assign((vec2(cam.mul(SIDE * FAR), ROOM[1] / 2) as N).add(s.mul(FAR))), b.assign(p.sub(a));
     size.assign(vec2(mix(float(1), float(0.5), aside), 0.5)), corner.assign(vec2(step(0.5, cam).mul(0.5), float(0.5).mul(float(1).sub(aside))));
-    lod.assign(max(log2(max(pu.mul(size.x).mul(1024 / ROOM[0]), pv.mul(512 / ROOM[1]))), 0));
+    wide.assign(max(pu.mul(size.x).mul(1024 / ROOM[0]), pv.mul(512 / ROOM[1]))), lod.assign(max(log2(wide), 0));
+    // (the depth's edges run in steps from texel to texel. Nearer than a few metres those would be seen, as saw teeth: there the picture
+    // is taken a little aside in every frame, and the frames together make the edge soft)
+    sway.assign(vec2(speck.sub(0.5), fract(speck.mul(5)).sub(0.5)).mul(smoothstep(1.1, 0.5, wide)).mul(gathering).mul(1.4 / 1024));
     // Where it is behind something, the place is halved between the last step before that and this one; `jump` is then how far the surface
     // leaps there. A small one is a surface: that is it. Behind an edge the ray may pass (a lamp, a rail, a table's leaf): it goes on and
     // keeps the best it has met.
