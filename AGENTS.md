@@ -307,6 +307,9 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
     things). Never subtract an estimate of the one from the other.
   - Behind the anti-aliasing over time the depth is still jittered and the picture is not: a pass that takes an edge from the depth weighs the
     nine texels by where they really lie (`depthOfField.ts`), or the edge flickers.
+  - In `temporalAA.ts` what stands still takes its motion from the camera alone (three.js' vectors round: a tenth of a pixel a metre from the
+    camera, two kilometres from the land's middle), and beside a light neither the resampling nor the sharpening goes under the darkest texel
+    they read. After a change there or a three.js update: `node tools/glint.cjs` (a glint stays round, nothing black beside it).
   - The mountain road, the land and the town's ground read 16 of 16 textures at ultra: new per-place data goes into the light atlas.
   - What stands beside a mountain road and must stay free of grass gets a footing in `sowVerge`'s `keepOut` (`nearGrass.ts`).
   - What every lit material carries (the shadow filter in `keyShadow.ts`, the mirror's rays in `reflectionProbe.ts`) is a `Loop` of the shader,
