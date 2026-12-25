@@ -4,7 +4,8 @@ import {
   Fn, abs, attribute, cameraProjectionMatrix, clamp, float, floor, fract, fwidth, max, min, mix, modelViewMatrix, normalMap, normalWorldGeometry, positionLocal, positionPrevious, positionWorld,
   screenSize, smoothstep, step, texture, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
-import { naturePhotos, photoConcrete } from './naturePhotos';
+import { gathering } from './grain';
+import { dice, naturePhotos, photoConcrete } from './naturePhotos';
 import { retroreflective } from './retroreflect';
 import { layerTexture, type LayerName } from './surfaceTextures';
 import type { Float, Vec2, Vec3, Vec4 } from './tslNoise';
@@ -297,7 +298,7 @@ export class LensShapes {
 }
 
 /** The wire mesh of a rockfall fence. Eight diamonds per metre. */
-export function netMaterial(): MeshStandardNodeMaterial {
+export function netMaterial(woven = false): MeshStandardNodeMaterial {
   const mat = new MeshStandardNodeMaterial({ metalness: 0.45, roughness: 0.62, side: THREE.DoubleSide });
   mat.name = 'roadside-net';
   const st = uv() as unknown as Vec2;
@@ -310,6 +311,20 @@ export function netMaterial(): MeshStandardNodeMaterial {
   const fine = max(w.x, w.y).mul(8) as Float;
   const level = mix(mix(float(0.3), float(0.16), smoothstep(0.08, 0.2, fine)), float(1.01), smoothstep(0.2, 0.3, fine));
   // (a mask, not alphaTest: see render/instancing.ts `cutOut`)
-  mat.maskNode = a.greaterThan(level);
+  if (!woven) {
+    mat.maskNode = a.greaterThan(level);
+    return mat;
+  }
+  // Quality ultra, where the frames are gathered over time (`gathering`): the net as it is made, wire of 3.6 mm in meshes of 5 cm, and as
+  // much of a pixel as it covers is the chance that it is drawn there. So it thins out to a veil and never ends at a post, as
+  // the cut-out does thirty metres off (the picture's wires, twelve millimetres thick, were a trellis).
+  const HALF = 0.036, across = vec2(st.x.add(st.y), st.x.sub(st.y)).mul(14.14) as unknown as Vec2, step1 = fwidth(across) as unknown as Vec2;
+  const wire = (at: Float, by: Float) => {
+    const off = abs(fract(at).sub(0.5)).negate().add(0.5) as Float, wide = max(by, 1e-3) as Float;
+    const line = clamp(float(HALF).sub(off).div(wide).add(0.5), 0, 1).mul(min(float(1), float(2 * HALF).div(wide))) as Float;
+    return mix(line, float(2 * HALF), smoothstep(0.45, 0.9, by)) as Float;
+  };
+  const open = float(1).sub(wire(across.x as Float, step1.x as Float)).mul(float(1).sub(wire(across.y as Float, step1.y as Float))) as Float;
+  mat.maskNode = mix(step(level, a), step(dice(3), float(0.999).sub(open)), gathering as Float).greaterThan(0.5);
   return mat;
 }
