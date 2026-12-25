@@ -1333,6 +1333,8 @@ export function updateTreeLods(trees: THREE.Object3D, camera: THREE.Vector3, vie
   (trees.userData.lods as ChunkedLods | Forest | undefined)?.update(camera, view);
 }
 
+const SOFT_COVER = /softcover/.test(globalThis.location?.search ?? '');
+
 /** Builds an indexed mesh from vertex streams (position, soft "volume" normal, colour, uv). */
 class MeshBuilder {
   pos: number[] = [];
@@ -1504,7 +1506,7 @@ export function buildClutter(
     const full = veg.tier === 'full', compact = veg.tier === 'compact';
     const forests = [
       new Forest(coverSet.species, planted.cover, {
-        soft: veg.soft,
+        soft: veg.soft && SOFT_COVER,
         // (scrub on every bank is seen across a valley too: from 50 m on a bush is two crossed cards)
         ranges: [full ? 16 * veg.range : 0, 42 * veg.range, (veg.scrub ? 190 : 120) * veg.range],
         shadows: compact ? 0 : 30,
@@ -1518,7 +1520,7 @@ export function buildClutter(
     if (planted.under.length) {
       forests.push(
         new Forest(underSet.species, planted.under, {
-          soft: veg.soft,
+          soft: veg.soft && SOFT_COVER,
           // (what is this small is not seen further away; the density is the quality's, not the reach)
           // two levels only (a draw call costs more than these few triangles): the modelled blades, then crossed cards
           ranges: [full ? 24 : 0, 24, 62 * Math.min(veg.range, 1.1)],

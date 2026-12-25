@@ -484,7 +484,7 @@ function speckle(p: N): N {
  * a narrower span, and where a texel is larger than a pixel it is the leaf's outline over one pixel.
  */
 export const softLeaves = uniform(1).setGroup(renderGroup);
-export const leafBlock = uniform(1).setGroup(renderGroup);
+export const leafTune = uniform(new THREE.Vector4(0.25, 0.42, 0.5, 2)).setGroup(renderGroup);
 const leafCut = (map: N, at: N, a: N, least: N, seed: N): N =>
   Fn(() => {
     const size: N = vec2(textureSize(map, int(0)) as N);
@@ -492,11 +492,12 @@ const leafCut = (map: N, at: N, a: N, least: N, seed: N): N =>
     // (texels to a pixel, the mean of the two ways)
     const small: N = smoothstep(0.6, 1.8, x.dot(x).mul(y.dot(y)).pow(0.25));
     const far: N = smoothstep(24, 72, (positionView as N).z.negate());
-    const wide: N = mix(a.fwidth().mul(0.5).clamp(0.03, 0.25), mix(0.25, 0.5, far), small);
+    const T: N = leafTune;
+    const wide: N = mix(a.fwidth().mul(0.5).clamp(0.03, T.x), mix(T.x, T.z, far), small);
     // (each layer of a crown by numbers of its own: by the pixel's alone all the cards behind one another would be
     // open in the same frame, and a crown of ten layers let through as much of the sky as one)
-    const chance: N = fract(grain(leafBlock).add((positionView as N).z.mul(1.618)).add(seed));
-    const middle: N = mix(0.5, mix(0.42, 0.5, far), small);
+    const chance: N = fract(grain(T.w).add((positionView as N).z.mul(1.618)).add(seed));
+    const middle: N = mix(0.5, mix(T.y, 0.5, far), small);
     return a.greaterThan(mix(least, chance.mul(2).sub(1).mul(wide).add(middle), softLeaves.mul(gathering)));
   })();
 
