@@ -9,7 +9,7 @@ import type { TerrainData } from '../track/terrain';
 import { SHOULDER, type classifySides } from '../track/roadGeometry';
 import { clamp, lerp, smoothstep } from '../util/math';
 import { roadsidePart, type RoadsideId, type RoadsidePart } from './roadsideModels';
-import { concreteMaterial, lensMaterial, metalMaterial, netMaterial, METAL, SPAN } from './structureMaterials';
+import { concreteMaterial, lensMaterial, metalMaterial, netMaterial, tapeMaterial, METAL, SPAN } from './structureMaterials';
 import { rootingPoint } from './vegetationPlanting';
 import { CAST, weatheredConcrete } from './weatheredConcrete';
 import type { VergeStrip } from './nearGrass';
@@ -257,6 +257,8 @@ export class Roadside {
   readonly shotcrete: Shape;
   readonly net = new Shape();
   readonly reflector = new Shape('lens');
+  /** reflecting tape on the rails of a hairpin (`railArrow`) */
+  readonly tape = new Shape('tint');
   /** steel of the structures (bridge railings): one mesh for the course */
   readonly steelwork = new Shape('metal');
   /** the ground strips as they were laid, for what is sown on them (`nearGrass.ts`; only with `RoadsideOptions.strips`) */
@@ -468,6 +470,7 @@ export class Roadside {
     add(this.ground, this.opts.ground, 'roadside-verge');
     add(this.net, netMaterial(), 'roadside-net');
     add(this.reflector, lensMaterial(), 'roadside-reflector');
+    add(this.tape, tapeMaterial(), 'roadside-tape');
     const metal = metalMaterial();
     add(this.steelwork, metal, 'roadside-steelwork', true);
     const lods: SteelSection[] = [];
@@ -689,6 +692,22 @@ export function lampFootings(shape: Shape, track: Track, sides: Sides, bases: re
   }
 }
 
+/** the face of a guardrail's folded beam (`tools/blender/roadside/guardrail.py`), between its two edges: m from the rail's line, m over the road */
+const FOLD: Profile = [[-0.084, 0.45], [-0.109, 0.479], [-0.11, 0.525], [-0.074, 0.574], [-0.072, 0.6], [-0.074, 0.626], [-0.11, 0.675], [-0.109, 0.721], [-0.084, 0.75]];
+const TAPE = { red: [0.42, 0.018, 0.015], yellow: [0.72, 0.42, 0.02] } as const;
+
+/** An arrow of reflecting tape (red, yellow, red) stuck over the folds of a rail, pointing on along the road. */
+function railArrow(rs: Roadside, s: number, side: number, fade: number) {
+  const reach = 0.13, half = 0.15, wide = 0.075;
+  const at = (k: number, along: number) => rs.at(s + along + reach * (1 - Math.abs(FOLD[k][1] - 0.6) / half), side, RAIL + FOLD[k][0] - 0.008, FOLD[k][1]);
+  const inside = rs.at(s, side, RAIL + 0.3, 0.6);
+  (['red', 'yellow', 'red'] as const).forEach((name, i) => {
+    const [r, g, b] = TAPE[name], from = (i - 2) * wide, to = from + wide;
+    rs.tape.use([r * fade, g * fade, b * fade]);
+    for (let k = 1; k < FOLD.length; k++) rs.tape.quadFrom(inside, at(k - 1, from), at(k - 1, to), at(k, to), at(k, from));
+  });
+}
+
 /** Both the board and the reflector need the actual station, after the shift clear of a lamp. */
 export function bendBoards(track: Track, bases: readonly LampBase[]) {
   return findCorners(track, 40).filter(c => c.start >= 30 && c.end <= track.count - 30).map(({ start, end, dir }) => {
@@ -747,6 +766,8 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
   };
 
   // -------------------------------------------------------------- valley side
+  // the rails outside a hairpin carry arrows of tape, one to a beam (ガードレール用の矢羽根): some have faded, a few have come off
+  const arrows = rs.opts.detail >= WEATHERED ? findCorners(track, 40).filter((c) => c.kind === 'hairpin') : [];
   const guardrail = (a: number, b: number, side: number) => {
     const spans = Math.floor((b - a - 2) / 4);
     if (spans < 1) return;
@@ -762,6 +783,8 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
       const beam: Profile = [[RAIL - 0.06, 0.425], [RAIL - 0.11, 0.49], [RAIL - 0.07, 0.6], [RAIL - 0.11, 0.71], [RAIL - 0.06, 0.775]];
       rs.sweep(far, [s, s + 4], side, beam);
       rs.box(far, s + 1.94, s + 2.06, side, RAIL, RAIL + 0.11, -0.2, 0.76, 'fse');
+      const luck = (Math.floor(s) * 0.6180339887) % 1;
+      if (luck > 0.07 && arrows.some((c) => c.dir === side && s >= c.start - 6 && s + 4 <= c.end + 10)) railArrow(rs, s + 1.05, side, 0.62 + 0.38 * luck);
     }
     if (parts.guardrail_end) {
       rs.bake(parts.guardrail_end, steelSink(s0), s0, side, -1, RAIL);

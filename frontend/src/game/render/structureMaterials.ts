@@ -172,6 +172,19 @@ export function metalMaterial(layout: 'road' | 'motorway' = 'road'): MeshStandar
   return mat;
 }
 
+/** Reflecting tape (sign sheeting: `retroreflect.ts`) stuck on steel, one colour a vertex; the road's film of dirt is thickest low down. */
+export function tapeMaterial(): MeshStandardNodeMaterial {
+  const mat = new MeshStandardNodeMaterial({ roughness: 0.42, metalness: 0 });
+  mat.name = 'reflecting-tape';
+  mat.userData.lampBeam = 1;
+  // (8 mm before the beam: beyond 100 m the two would fight)
+  mat.polygonOffset = true;
+  mat.polygonOffsetFactor = -1;
+  mat.polygonOffsetUnits = -4;
+  mat.colorNode = vec4(attribute('tint', 'vec3') as unknown as Vec3, 1);
+  return retroreflective(mat, 'sheet');
+}
+
 /** the smallest a lens is drawn (pixels of the picture as drawn, across and up): `lensMaterial` */
 export const LENS_PX = 2;
 

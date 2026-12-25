@@ -393,6 +393,12 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
       // blocks of two pixels on a slope a hundred metres off)
       relief = tuft.mul(open).mul(wild ? 0 : 0.25) as Float;
       tone = tuft.sub(0.5).mul(wild ? 0.35 : 0.8).mul(open) as Float;
+      if (wild) {
+        // What nobody mows is no lawn: tufts a step across with the dark of their feet between them, last year's straw in swathes
+        // (from where the photograph's own blades are smaller than a pixel)
+        const straw = smoothstep(0.42, 0.68, at(21, 0.6).b as Float), lawn = open.mul(smoothstep(0.24, 0.1, slope)).mul(smoothstep(5, 16, dist));
+        col = col.mul(mix(vec3(1), mix(vec3(0.5, 0.56, 0.52), vec3(1.2, 1.16, 1.02), tuft).mul(mix(vec3(1), vec3(1.26, 1.04, 0.82), straw)), lawn)) as unknown as Vec3;
+      }
     }
     relief = relief.mul(HILLSIDE) as Float;
     // washed stones and shade in the bottoms, bleached growth on the ribs; dark between the clumps

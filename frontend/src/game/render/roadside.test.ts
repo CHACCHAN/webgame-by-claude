@@ -289,4 +289,44 @@ describe('roadside attribute storage', () => {
     expect(at.length).toBeGreaterThan(3);
     for (const s of at) expect(s).toBeGreaterThanOrEqual(bend[0]), expect(s).toBeLessThanOrEqual(bend.at(-1)!);
   });
+
+  it('sticks arrows of tape on the rails outside a hairpin, proud of the beam and nowhere else', () => {
+    const track = new Track({
+      id: 'tape', start: { x: 0, y: 0, z: 0, heading: 0 }, baseWidth: 9, sectors: 1,
+      segs: [{ len: 80, g: 0 }, { r: 26, deg: 170, g: 0 }, { len: 80, g: 0 }], startS: 5, runoff: 5,
+    });
+    const grid = { nx: 2, nz: 2, cell: 400, x0: -200, z0: -100, heights: new Float32Array(4).fill(-20) };
+    const lay = (detail: number) => {
+      const rs = new Roadside(track, { near: grid, far: grid, landform: BAY, heightAt: () => -10, roadDistAt: Math.abs },
+        { detail, shadows: true, ground: new THREE.MeshBasicMaterial(), cover: () => [0, 0] });
+      const valley = new Uint8Array(track.count).fill(1);
+      layRoadside(rs, { left: { valley }, right: { valley } });
+      return rs;
+    };
+    expect(lay(2).tape.count).toBe(0);
+    const rs = lay(3), geo = rs.tape.geometry()!, pos = geo.attributes.position;
+    const bend = Array.from(track.curvature, (c, i) => (Math.abs(c) > 1 / 40 ? i : -1)).filter((i) => i >= 0);
+    const outside = track.curvature[bend[bend.length >> 1]] > 0 ? 1 : -1;
+    const tape = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), p = new THREE.Vector3(), way = new THREE.Vector3();
+    let shown = 0;
+    for (let s = bend[0]; s < bend.at(-1)!; s += 0.05) for (const h of [0.5, 0.6, 0.7]) {
+      rs.at(s, outside, 0, h, p);
+      way.subVectors(rs.at(s, outside, 1, h), p).normalize();
+      const ray = new THREE.Raycaster(p.clone(), way, 0, 1), hit = ray.intersectObject(tape)[0];
+      if (!hit) continue;
+      shown++;
+      const beam = ray.intersectObject(new THREE.Mesh(rs.steel(Math.floor(s)).near.geometry()!, tape.material))[0];
+      if (beam) expect(beam.distance - hit.distance).toBeGreaterThan(0.001), expect(beam.distance - hit.distance).toBeLessThan(0.012);
+    }
+    expect(shown).toBeGreaterThan(60);
+    for (let i = 0; i < pos.count; i += 7) {
+      p.fromBufferAttribute(pos, i);
+      let near = Infinity, side = 0;
+      for (const s of bend) {
+        const d = p.clone().sub(track.getPos(s));
+        if (d.lengthSq() < near) near = d.lengthSq(), side = Math.sign(d.dot(track.getRight(s)));
+      }
+      if (near < 100) expect(side).toBe(outside);
+    }
+  });
 });

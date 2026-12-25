@@ -967,21 +967,22 @@ export function plantCover(
           const q = rootingPoint(grid, x, z);
           let room = Infinity;
           // (more of it on the steep, where the ground between is seen from the side of the road straight on)
-          if (q.steep > 2.3 || (n > 7 && q.steep < 0.7)) continue;
+          if (q.steep > 2.3 || (n > 7 && q.steep < 0.7 && (d > 48 || ridge || q.steep > 0.28))) continue;
           const shade = crowns[Math.round((z - grid.z0) / grid.cell) * grid.nx + Math.round((x - grid.x0) / grid.cell)];
           // (on a steep cutting the crowns that cover a place on the map stand high over it)
           // (and beside the road the light comes in from the side: a wood's edge closes down to the ground, or its floor lies open)
           const mantle = ridge ? 0 : smoothstep(19, 12, d);
           if (shade > 70 + 215 * Math.max(smoothstep(0.85, 1.35, q.steep), mantle)) continue;
           // level ground is the thickets' (above), but what no tree shades and nobody mows is no lawn either: it closes too, in
-          // lower and looser stands (not the grassland over the tree line)
-          const level = q.steep < 0.28;
-          if (level && (ridge || shade > 24 + 231 * mantle)) continue;
+          // lower and looser stands (not the grassland over the tree line). As far as the driver looks down into it, it is a
+          // field of bamboo grass (笹原): single plants a step or two apart on smooth green were a park's lawn
+          const level = q.steep < 0.28, field = level ? smoothstep(48, 34, d) : 0;
+          if (level && (ridge || shade > 24 + 231 * Math.max(mantle, 0.32 * field))) continue;
           if (lf.waterLevel !== null && q.y < lf.waterLevel + 0.4) continue;
           // (the brow over a wall or a kerb gets the road's light and no mower: closed nearly everywhere, by what creeps)
           const brow = ridge || level ? 0 : smoothstep(17, 11, d) * smoothstep(1.9, 1.3, q.steep);
           const bare = smoothstep(0.3, 0.95, q.steep), grown = Math.max(stand(x, q.y, z, bare, smoothstep(1.05, 1.75, q.steep)), brow * (0.62 + 0.3 * noise2(x / 6 + 5, z / 6 - 23)));
-          if (dice > grown * (level ? 0.62 : 0.94 - 0.16 * bare + 0.3 * brow) || grown < 0.34 * bare) continue;
+          if (dice > grown * (level ? 0.62 : 0.94 - 0.16 * bare + 0.3 * brow) + 0.34 * field || grown < 0.34 * bare) continue;
           if (lf.flats?.some((site) => site.distance(x, z, 0.5) <= 0.5)) continue;
           if (townWeight(terrain, x, z) > 0.2 || keepOut.some((k) => (x - k.x) ** 2 + (z - k.z) ** 2 < k.r * k.r)) continue;
           if (d < 26) {
@@ -996,7 +997,7 @@ export function plantCover(
           // Creepers close over what is steep, bushes stand up out of them. (Bamboo grass stays at its own size, on gentler
           // ground: drawn half as large again on a cutting its leaves were half a metre long, a slope full of palms.)
           // (each in stands of its own, ten to twenty metres across: one mixture all over was a lawn)
-          const kind = own(), vines = 0.12 + 0.5 * bare + 0.3 * brow + 0.62 * noise2(x / 15 + 61, z / 15 + q.y / 13 - 7), creeper = kind < vines, mat = !creeper && kind > 1 - 0.42 * (1 - 0.85 * bare);
+          const kind = own(), vines = 0.12 + 0.5 * bare + 0.3 * brow + 0.62 * noise2(x / 15 + 61, z / 15 + q.y / 13 - 7), creeper = kind < vines, mat = !creeper && kind > 1 - 0.42 * (1 - 0.85 * bare) - 0.42 * field;
           if (creeper) {
             const patch = put(cover, coverIds, 'kuzu', q, (0.62 + 0.52 * grown) * (0.86 + 0.28 * own()), 0.05, false, 1.05 + 0.25 * bare, own);
             // (its runners reach the coping and hang over it by a hand, not through the wall and across the lane)
