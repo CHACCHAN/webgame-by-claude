@@ -8,9 +8,9 @@ import { TouchControls } from '../hud/TouchControls';
 import { noteInput } from '../inputDevice';
 import { PhotoMode } from '../photo/PhotoMode';
 import { sfx } from '../sfx';
-import { AskedCard, AskPanel, SayPanel, sayNo, sayYes } from './Battle';
+import { AskedCard, AskPanel, SayPanel, sayNo, sayYes, useInBattle } from './Battle';
 import { BigMap } from './BigMap';
-import { closePanel, openPanel, turnDial } from './link';
+import { cardShown, closePanel, openPanel, takePhoto, turnDial } from './link';
 import { RoamHud } from './RoamHud';
 import { RoamCodePanel, RoamKeysPanel, RoamMenu, RoamSkyPanel } from './RoamMenu';
 import { tell, useRoamUi, wholePanel } from './view';
@@ -31,13 +31,7 @@ function act(what: 'ask' | 'map' | 'say' | 'yes' | 'no' | 'menu' | 'tune' | 'pho
   if (wholePanel(panel)) return;
   if (what === 'menu') return panel === 'none' ? (sfx.confirm(), openPanel('menu')) : undefined;
   if (what === 'tune') return sfx.tab(), tell('news', `カーラジオ：${turnDial().jp}`, null, 'stereo');
-  if (what === 'photo') {
-    // (not with somebody waiting for an answer, or beside one in a battle)
-    const { asking, asked, battle } = useRoam.getState();
-    if (asking || asked || battle || hud?.race || hud?.fade) return sfx.deny();
-    sfx.confirm();
-    return openPanel('photo');
-  }
+  if (what === 'photo') return takePhoto();
   if (panel !== 'none') return void (panel === what && (sfx.back(), closePanel()));
   if (what === 'ask') {
     const s = useRoam.getState();
@@ -72,7 +66,7 @@ export function RoamScreen({ touch }: { touch: boolean }) {
       if (now[0]) act('menu');
       if (wholePanel(open)) return;
       if (now[3] && s.asked) return act('yes');
-      if (now[2] && (s.asked || s.asking || (s.battle && s.battle.status !== 'racing'))) return act('no');
+      if (now[2] && (s.asked || s.asking || cardShown())) return act('no');
       if (open !== 'none') return;
       if (now[1]) act('ask');
       if (now[2]) act('say');
@@ -109,7 +103,7 @@ export function RoamScreen({ touch }: { touch: boolean }) {
 
 /** the buttons a phone needs besides the driving's (the map opens by a tap on the small one; a train has its horn in the cab) */
 function RoamTouch({ horn }: { horn: boolean }) {
-  const racing = useRoam((s) => !!s.battle);
+  const racing = useInBattle();
   return (
     <div className="touch-controls roam-touch">
       <div className="rt-top">

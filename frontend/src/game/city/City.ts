@@ -16,7 +16,7 @@ import { CityPhysics } from './CityPhysics';
 import { CityStream, LOW, type Reach } from './CityStream';
 import { FACADE, facadeMaterial } from './facade';
 import { FarView, decodeFar, farHeight, type FarField } from './far';
-import { decodeRoads, type CityIndex, type Roads } from './format';
+import { decodeRoads, FORMAT, OTHER_FORMAT, type CityIndex, type Roads } from './format';
 import { A_FRAME, CityLamps } from './lamps';
 import { WIRE } from './mesh';
 import { cityPictures, type CityPictures } from './pictures';
@@ -47,18 +47,22 @@ async function unzip(res: Response): Promise<Uint8Array> {
   return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 }
 
-/** `small`: the pictures of signs and rooms at half their size */
-export async function openCity(base: string, small = false): Promise<CityFiles> {
+/** `p`, or an end at once when it is called off, however long `p` itself still takes */
+export const orOff = <T>(p: Promise<T>, off?: AbortSignal): Promise<T> => (off ? Promise.race([p, new Promise<never>((_, no) => (off.aborted ? no(off.reason) : off.addEventListener('abort', () => no(off.reason), { once: true })))]) : p);
+
+/** `small`: the pictures of signs and rooms at half their size; `off` calls the downloads off */
+export async function openCity(base: string, small = false, off?: AbortSignal): Promise<CityFiles> {
   const drawn = cityPictures(small);
-  const res = await fetch(`${base}/index.json`, { cache: 'no-cache' });
+  const res = await fetch(`${base}/index.json`, { cache: 'no-cache', signal: off });
   if (!res.ok) throw new Error(`${res.url}: ${res.status}`);
   const index = (await res.json()) as CityFiles['index'], v = `?v=${index.stamp}`;
+  if (index.format !== FORMAT) throw new Error(OTHER_FORMAT);
   const [pictures, far, roads] = await Promise.all([
     drawn,
-    fetch(`${base}/far.bin${v}`).then(unzip).then(decodeFar),
+    fetch(`${base}/far.bin${v}`, { signal: off }).then(unzip).then(decodeFar),
     // (null only where there is no such file. A request that failed stops the loading: without its streets a town has no
     // map, no way to anywhere, no signals, traffic or battles, and nobody would say so)
-    fetch(`${base}/roads.bin${v}`).then((r) => (r.status === 404 || (r.ok && r.headers.get('content-type')?.includes('text/html')) ? null : unzip(r).then(decodeRoads))),
+    fetch(`${base}/roads.bin${v}`, { signal: off }).then((r) => (r.status === 404 || (r.ok && r.headers.get('content-type')?.includes('text/html')) ? null : unzip(r).then(decodeRoads))),
   ]);
   return { base, index, far, roads, pictures };
 }
@@ -216,8 +220,8 @@ export class City {
     this.onCovers(this.scenery.covers, this.scenery.lamps);
   }
 
-  /** everything within `r` of a place there (the loading screen waits for it, and shows what is thrown) */
-  async gather(x: number, z: number, r: number, progress?: (share: number) => void) {
+  /** everything within `r` of a place there (the loading screen waits for it, shows what is thrown, and may call it off) */
+  async gather(x: number, z: number, r: number, progress?: (share: number) => void, off?: AbortSignal) {
     const eye = new THREE.Vector3(x, this.terrain.heightAt(x, z), z);
     // (what could not be had counts as there and is asked for again after 5 s, `CityStream.missing`: once more for the ground at the place itself)
     let there = false, more = 200;
@@ -225,6 +229,8 @@ export class City {
     const life = this.life.gather(x, z), bare = () => this.physics.surface(x, z, Infinity) === null;
     void this.stream.whole(x, z, r).then(() => (there = true));
     while (!there || (bare() && more-- > 0)) {
+      off?.throwIfAborted();
+      if (this.stream.outdated) throw new Error(OTHER_FORMAT);
       if (this.stream.failed) throw new Error('街を建てるプログラムがありません。ゲームが更新されたときは、ページを読み込み直してください');
       this.stream.update(eye, eye, 60e6);
       const [left, all] = this.stream.progress(x, z, r);
@@ -232,7 +238,7 @@ export class City {
       await new Promise((r2) => setTimeout(r2, 30));
     }
     if (bare()) throw new Error('地面と建物が届きませんでした');
-    await life;
+    await orOff(life, off);
     this.settle(eye);
   }
 
