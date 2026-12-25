@@ -211,7 +211,8 @@ def fins(soup):
         if up < 0:
             net = K.Cage(P, ['t i1 i2 o2 o1'], corners='t o2 i2 i1').net(2)
         K.panel(soup, 'black_gloss', net, group='panel_blades', r=0.0016, depth=0.0030, back='lamp_chrome', rim_mat='lamp_chrome', inside=0.001)
-        stripe(soup, 'lime', [a + d * .010 + (-.0050, .0005, 0), a + d * .040 + (-.0040, .0010, 0), b + (-.0060, .0010, 0)], [(0, 1, 0), (0, 1, 0)], [.004, .0085, .0085], 'letters', lift=0.0015)
+        # (right up to the bright edge: a black line of 2 mm between them broke into dots from 3 m on)
+        stripe(soup, 'lime', [a + d * .010 + (-.0027, .0005, 0), a + d * .040 + (-.0017, .0010, 0), b + (-.0045, .0010, 0)], [(0, 1, 0), (0, 1, 0)], [.004, .0090, .0090], 'letters', lift=0.0015)
     W = _of('r f t t2 u', 'w_')
     W['f'] = W['f'] + (.004, 0, .004)
     P = dict(r=W['r'], f=W['f'], t=W['t'] + (.022, .0035, .006), m=W['t2'] + (.016, .0015, .006), u=W['u'] + (.010, -.004, .004))
