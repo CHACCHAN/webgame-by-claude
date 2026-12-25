@@ -102,7 +102,7 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
       for (const [x, y] of PICK) console.log(`  at ${x},${y}:`, (await page.evaluate(pick, [(x / W) * 2 - 1, 1 - (y / H) * 2])).map((h) => `\n    ${h}`).join(''));
       for (const [name, js] of TRY) {
         const said = await page.evaluate(async (code) => {
-          const r = new Function('g', 't', code)(window.__game, window.__game.city.tune);
+          const r = await new Function('g', 't', code)(window.__game, window.__game.city.tune);
           for (let i = 0; i < 25; i++) await new Promise((r) => requestAnimationFrame(r));
           return r;
         }, js);

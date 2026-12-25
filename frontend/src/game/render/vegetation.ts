@@ -778,14 +778,14 @@ function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = fal
   // glowed against a low sun, and glittered under the moon in the rain)
   // Levels beginning within 60 m already receive the key's shadow (including the
   // atlas). Reserve the four extra reads per vertex for levels without that light.
-  // z, in a town: the sky its houses leave to this height of the crown.
-  const far: N = smoothstep(50, 110, I.dist);
-  const lit: N = town ? varying(vec3(1, far, streetSky(I, (positionGeometry as N).y))) : varying(vec2(span.value.x < 60 ? float(1) : I.shade(false, first), far));
+  // In a town x: the sky its houses leave to this height of the crown, z: the same for `aoNode` (`citySkyAt`).
+  const far: N = smoothstep(50, 110, I.dist), street: N = town ? streetSky(I, (positionGeometry as N).y) : null;
+  const lit: N = town ? varying(vec3(street.x, far, street.y)) : varying(vec2(span.value.x < 60 ? float(1) : I.shade(false, first), far));
   // As blades merge in the distance the hillside gives their average normal.
   // Trees blend towards their canopy normal as they approach the impostors.
   const weight = undergrowth ? mix(0.38, 0.69, smoothstep(5, 22, I.dist)) : smoothstep(45, 175, I.lod).mul(0.48);
   const ground: N = varying(vec4((cameraViewMatrix as N).mul(vec4(undergrowth ? I.ground : I.canopy, 0)).xyz, weight));
-  return { I, veg, position, mask, tex, shade: lit.x, far: lit.y, sky: town ? lit.z : null, ground };
+  return { I, veg, position, mask, tex, shade: town ? float(1) : lit.x, far: lit.y, sky: town ? { seen: lit.x, ao: lit.z } : null, ground };
 }
 
 /** m: how a crown in a town takes the lamp whose head it grows round (`LampFieldNode`) */
@@ -832,14 +832,14 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
       .mul(shade),
   );
   mat.colorNode = vec4(albedo, 1);
-  mat.aoNode = sky ? ao.mul(sky) : ao;
+  mat.aoNode = sky ? ao.mul(sky.ao) : ao;
   const n: N = texN.rgb.mul(2).sub(1);
   mat.normalNode = (mix(normals ? perturb(normalViewGeometry, vec3(n.xy.mul(0.86), n.z), uv()) : normalViewGeometry, ground.xyz, ground.w) as N).normalize();
   // Three adds this term directly, with no Lambert 1/π. Keep transmission of a thin blade
   // comparable to its diffuse reflection at most. Wood, roots and inner branches stay in shade.
   const glow: N = albedo.mul(leaf).mul(through).mul(kin.translucency).mul(mix(0.29, 0.052, far));
   if (mat instanceof MeshLambertNodeMaterial) {
-    (mat as N).emissiveNode = sky ? canopySky(albedo).mul(through).mul(sky) : canopySky(albedo).mul(through);
+    (mat as N).emissiveNode = sky ? canopySky(albedo).mul(through).mul(sky.seen) : canopySky(albedo).mul(through);
     if (mat instanceof ThinLeafMaterial) mat.throughNode = glow;
     return mat;
   }
@@ -868,7 +868,7 @@ function firstMaterial(span: Span, sway: boolean, undergrowth: boolean, tree: bo
   mat.positionNode = position(sway);
   mat.maskNode = mask;
   const hue: N = foliageTint(I.tint);
-  mat.colorNode = vec4(byNight(tex.rgb.mul(hue).mul(veg.r.mul(0.8).add(0.2)).mul(mix(1, 0.68, wet)).mul(shade)).mul(sky ? skyLight.mul(sky) : skyLight), 1);
+  mat.colorNode = vec4(byNight(tex.rgb.mul(hue).mul(veg.r.mul(0.8).add(0.2)).mul(mix(1, 0.68, wet)).mul(shade)).mul(sky ? skyLight.mul(sky.seen) : skyLight), 1);
   return mat;
 }
 
@@ -1037,8 +1037,8 @@ function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second'
     mat.depthWrite = false;
   }
   mat.colorNode = vec4(albedo, 1);
-  (mat as N).emissiveNode = sky ? canopySky(albedo).mul(sky) : canopySky(albedo);
-  if (sky) (mat.aoNode = sky), (mat.userData.lampSoft = LAMP_SOFT);
+  (mat as N).emissiveNode = sky ? canopySky(albedo).mul(sky.x) : canopySky(albedo);
+  if (sky) (mat.aoNode = sky.y), (mat.userData.lampSoft = LAMP_SOFT);
   // the baked normal is in the view's frame: right, up, towards the viewer
   const basis: N = varying(vec4(right.x, right.z, dir.x, dir.y));
   const n: N = normals ? (texture(kin.impN, coord) as N).rgb.mul(2).sub(1) : vec3(0, 0, 1);

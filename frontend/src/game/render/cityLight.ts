@@ -31,16 +31,18 @@ export const cityLight = {
   frame: new THREE.Vector4(0, 0, 330, 356),
   glow: 1,
   sky: 1,
+  /** how much of its light the sky gives the streets (less by night beside the finer light: `City.ts` TRUER) */
+  dim: 1,
   /** the light a wall in the key light sends back (irradiance; by night none), and the way it comes from: away from the key */
   bounce: new THREE.Vector3(),
   from: new THREE.Vector2(1, 0),
 };
 
 const value = (read: () => number): N => (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(read);
-let shared: { on: N; frame: N; glow: N; sky: N; bounce: N; from: N } | null = null;
+let shared: { on: N; frame: N; glow: N; sky: N; dim: N; bounce: N; from: N } | null = null;
 const u = () =>
   (shared ??= {
-    on: value(() => cityLight.on), frame: (uniform(cityLight.frame) as N).setGroup(renderGroup), glow: value(() => cityLight.glow), sky: value(() => cityLight.sky),
+    on: value(() => cityLight.on), frame: (uniform(cityLight.frame) as N).setGroup(renderGroup), glow: value(() => cityLight.glow), sky: value(() => cityLight.sky), dim: value(() => cityLight.dim),
     bounce: (uniform(cityLight.bounce) as N).setGroup(renderGroup), from: (uniform(cityLight.from) as N).setGroup(renderGroup),
   });
 
@@ -70,7 +72,7 @@ const streetLight = Fn(([P, normal, finer]: N[]) => {
   // (the normal is made here, before the `If`: first made inside, the rest of the shader reads 0 where it is not taken;
   // `tools/shader-branches.cjs` finds such reads)
   const out: N = vec4(0, 0, 0, 1).toVar(), n: N = normal.toVar(), left: N = float(1).sub(finer).toVar();
-  const { on, glow, sky, bounce, from } = u();
+  const { on, glow, sky, dim, bounce, from } = u();
   If(on.greaterThan(0.5).and(left.greaterThan(0.002)), () => {
     const share: N = inside(P).mul(left).toVar();
     If(share.greaterThan(0), () => {
@@ -88,7 +90,7 @@ const streetLight = Fn(([P, normal, finer]: N[]) => {
       // one turned away hardly any)
       const met: N = clamp(dot(n.xz, from).mul(0.8).add(0.2), 0, 1).mul(float(1).sub(abs(n.y))).mul(1.9).add(max(n.y, 0)).add(max(n.y.negate(), 0).mul(0.15));
       out.xyz.addAssign(bounce.mul(b.w.mul(b.w).mul(BOUNCE_MOST)).mul(met).mul(mix(float(1), float(0.35), open)).mul(share).mul(down));
-      out.w.assign(mix(float(1), mix(a.w, 1, open), sky.mul(share)));
+      out.w.assign(mix(float(1), mix(a.w, 1, open).mul(dim), sky.mul(share)));
     });
   });
   return out;
@@ -183,8 +185,14 @@ export const cityOpen = Fn(([P]: N[]) => {
 }) as unknown as (P: N) => N;
 /** … and that of a vehicle in the traffic, which may be in a tunnel */
 export const trafficSky = (): N => citySky().mul(cityOpen(positionWorld).mul(0.8).add(0.2));
-/** the same for level ground at a point (a tree's crown, per vertex: `vegetation.ts`) */
-export const citySkyAt = (P: N): N => max(streetLight(P, vec3(0, 1, 0), townShare(P)).w, 0.02);
+/**
+ * For level ground at a point (a tree's crown, per vertex: `vegetation.ts`): x, the share of the sky seen between the houses;
+ * y, the same as an `aoNode` (1 where `townLight.ts` knows the light itself).
+ */
+export const citySkyAt = (P: N): N => {
+  const open: N = max(streetLight(P, vec3(0, 1, 0), float(0)).w, 0.02);
+  return vec2(open, mix(open, float(1), townShare(P)));
+};
 
 /** 1 where the key light reaches a point past the houses, 0 in their shade (beyond the shadow map: `keyShadowNode`) */
 export const cityShade = Fn(([P]: N[]) => {

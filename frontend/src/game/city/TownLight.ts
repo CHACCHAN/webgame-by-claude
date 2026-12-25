@@ -102,17 +102,18 @@ export class TownLight {
 
   /**
    * Another light: the sky as it is drawn now (with the hemisphere light, which is part of it), the sun and what burns.
-   * The light that was there goes at once, the new one comes tile by tile. `turned`: the sun stands elsewhere, the
+   * The light that was there goes at once, the new one comes tile by tile. `open`: how much of its light the sky gives
+   * the streets (the picture of it stays). `turned`: the sun stands elsewhere, the
    * tiles' shade is asked for again.
    */
-  async dress(hemi: THREE.HemisphereLight, key: THREE.Vector3, sun: readonly number[], burn: Burning, turned: boolean) {
+  async dress(hemi: THREE.HemisphereLight, key: THREE.Vector3, sun: readonly number[], burn: Burning, open: number, turned: boolean) {
     const mine = ++this.wanted, renderer = LightAtlas.renderer?.() as Renderer | undefined;
     if (!renderer) return;
     for (const p of this.places.values()) p.waits ||= turned;
     this.look = 0;
     const sky = await skyTable(renderer, SKY_WIDE, SKY_HIGH), { color: c, intensity: i } = hemi;
     if (mine !== this.wanted) return;
-    for (let k = 0; k < sky.length; k += 3) (sky[k] += (c.r * i) / Math.PI), (sky[k + 1] += (c.g * i) / Math.PI), (sky[k + 2] += (c.b * i) / Math.PI);
+    for (let k = 0; k < sky.length; k++) sky[k] = open * (sky[k] + ([c.r, c.g, c.b][k % 3] * i) / Math.PI);
     this.tell((this.told = { job: 'look', sky, key: key.toArray(), sun, burn }));
     this.look = mine;
   }

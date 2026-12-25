@@ -92,9 +92,11 @@ const INDOOR = { lamps: 0.6 };
  * By night with the finer light (quality ultra), where a pavement gets just what the fronts before it send: a shop's room and
  * a lit sign burn as bright beside the street lamps as they do. (A street lamp gives the road 10 to 20 lx, a shop its
  * pavement 100 to 300, and its lit room is a hundred times as bright as that road: on a photograph taken for the street the
- * fronts are over the top. Beside lamps as bright as the coarser light has them the road looked evenly lit.)
+ * fronts are over the top. Beside lamps as bright as the coarser light has them the road looked evenly lit. `sky`: how much of
+ * the night sky's light, as it is drawn, reaches the streets: a town's sky gives them a hundredth of what its lamps do, and
+ * the dark corners are dark.)
  */
-const TRUER = { shop: 2.2, sign: 1.25, lamps: 0.45 };
+const TRUER = { shop: 2.4, sign: 1.35, lamps: 0.2, sky: 0.2 };
 
 /**
  * The city as the game's world: the ground under everything (`terrain`), what is drawn (`scenery`), what is driven on
@@ -349,7 +351,8 @@ export class City {
     cityLight.from.set(-key.x, -key.z).normalize();
     F.lit.value = p.night ? 1 : 0.35;
     F.room.value = p.night ? 0.55 : 0.4;
-    const truer = p.night && this.finer ? TRUER : { shop: 1, sign: 1, lamps: 1 };
+    const truer = p.night && this.finer ? TRUER : { shop: 1, sign: 1, lamps: 1, sky: 1 };
+    cityLight.dim = truer.sky;
     F.sign.value = p.night ? 2.2 * truer.sign : 0.4;
     F.vision.value = p.night ? 2.4 : 1.6;
     F.shop.value = p.night ? truer.shop : 0.6;
@@ -369,7 +372,7 @@ export class City {
     F.sun.value.copy(c).multiplyScalar(p.night ? 0 : p.keyIntensity);
     const sun = !p.night ? [c.r, c.g, c.b].map((v) => v * p.keyIntensity) : [0, 0, 0];
     // (what `shops.ts` says of a sign is what is drawn by night)
-    void this.finer?.dress(this.lights.hemi, key, sun, { glass: F.shop.value, sign: F.sign.value / 2.2, rooms: F.lit.value, lamps: on * truer.lamps }, turned);
+    void this.finer?.dress(this.lights.hemi, key, sun, { glass: F.shop.value, sign: F.sign.value / 2.2, rooms: F.lit.value, lamps: on * truer.lamps }, truer.sky, turned);
     if (p.night) F.sky.value.setRGB(0, 0, 0);
     else F.sky.value.setRGB(0.32, 0.4, 0.52);
   }

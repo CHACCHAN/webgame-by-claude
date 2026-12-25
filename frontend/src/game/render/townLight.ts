@@ -4,7 +4,7 @@ import { If, cameraPosition, float, max, mix, normalWorld, positionWorld, reflec
 import { groundHeight } from './cityLight';
 import { gpuRoom } from './gpuRoom';
 import type { LightAtlas } from './lightAtlas';
-import { waterProbing } from './reflectionProbe';
+import { waterProbing, whileProbing } from './reflectionProbe';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -38,7 +38,11 @@ export const townLight = {
   fill: 1,
   near: 1,
   streak: 1,
+  /** how many of the rectangles a place sees are worked out, the strongest first: the picture, and what the cars mirror */
+  most: { picture: 16, mirror: 4 },
 };
+let mirror = false;
+whileProbing((on) => (mirror = on));
 /** the hemisphere light's own light: it is part of the sky the workers know, so it is taken off where their light is */
 let hemi: THREE.HemisphereLight | null = null;
 
@@ -63,13 +67,13 @@ export function townLightFrom(light: THREE.HemisphereLight, atlas: LightAtlas) {
 const value = (read: () => number): N => (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(read);
 const _sky = new THREE.Color(), _ground = new THREE.Color();
 let shared: { on: N; frame: N; tiles: N; gain: N; sky: N; ground: N } | null = null;
-const _gain = new THREE.Vector3();
+const _gain = new THREE.Vector4();
 const u = () =>
   (shared ??= {
     on: value(() => townLight.on),
     frame: (uniform(townLight.frame) as N).setGroup(renderGroup),
     tiles: (uniform(townLight.tiles) as N).setGroup(renderGroup),
-    gain: (uniform(_gain) as N).setGroup(renderGroup).onRenderUpdate(() => _gain.set(townLight.fill, townLight.near, townLight.streak)),
+    gain: (uniform(_gain) as N).setGroup(renderGroup).onRenderUpdate(() => _gain.set(townLight.fill, townLight.near, townLight.streak, mirror ? townLight.most.mirror : townLight.most.picture)),
     sky: (uniform(_sky) as N).setGroup(renderGroup).onRenderUpdate(() => (hemi ? _sky.copy(hemi.color).multiplyScalar(hemi.intensity) : _sky)),
     ground: (uniform(_ground) as N).setGroup(renderGroup).onRenderUpdate(() => (hemi ? _ground.copy(hemi.groundColor).multiplyScalar(hemi.intensity) : _ground)),
   });
@@ -87,7 +91,7 @@ fn townShareOf(P: vec3<f32>, over: f32, on: f32, frame: vec4<f32>, tiles: mat4x4
 }`);
 
 const lightOf = wgslFn(/* wgsl */ `
-fn townLightOf(T: texture_2d<u32>, P: vec3<f32>, N: vec3<f32>, R: vec3<f32>, V: vec3<f32>, over: f32, rough: f32, streak: f32, gain: vec3<f32>) -> mat4x4<f32> {
+fn townLightOf(T: texture_2d<u32>, P: vec3<f32>, N: vec3<f32>, R: vec3<f32>, V: vec3<f32>, over: f32, rough: f32, streak: f32, gain: vec4<f32>) -> mat4x4<f32> {
   // ---- what arrives in the cells round a place a little before the surface
   let at = (P.xz + N.xz * 1.4) * 0.5 - 0.5;
   let i = vec2<i32>(floor(at));
@@ -132,8 +136,10 @@ fn townLightOf(T: texture_2d<u32>, P: vec3<f32>, N: vec3<f32>, R: vec3<f32>, V: 
   // (how the surface smears what it mirrors: a table by roughness and the angle it is looked at)
   var smear = mat3x3<f32>();
   var strength = 0.0;
-  if (streak > 0.0) {
-    let nv = clamp(dot(N, V), 0.0, 1.0);
+  let nv = clamp(dot(N, V), 0.0, 1.0);
+  // (looked at from above a rough floor shows none of it)
+  let lying = streak * (1.0 - smoothstep(0.35, 0.5, nv));
+  if (lying > 0.0 && gain.w > 4.0) {
     let s = vec2<f32>(rough, sqrt(1.0 - nv)) * 63.0;
     let si = min(vec2<i32>(s), vec2<i32>(62));
     let sf = s - vec2<f32>(si);
@@ -148,10 +154,11 @@ fn townLightOf(T: texture_2d<u32>, P: vec3<f32>, N: vec3<f32>, R: vec3<f32>, V: 
     let side = normalize(V - N * dot(V, N) + vec3<f32>(1e-4, 0.0, 0.0));
     let turned = cross(N, side);
     smear = mat3x3<f32>(vec3<f32>(t1.x, 0.0, t1.y), vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(t1.z, 0.0, t1.w)) * transpose(mat3x3<f32>(side, turned, N));
-    strength = streak * (0.04 * t2.x + 0.96 * t2.y);
+    strength = lying * (0.04 * t2.x + 0.96 * t2.y);
   }
   var words = vec4<u32>(0u);
-  for (var e = 0; e < 16; e++) {
+  let most = i32(gain.w);
+  for (var e = 0; e < most; e++) {
     if ((e & 3) == 0) { words = textureLoad(T, home + vec2<i32>((e >> 2) & 1, e >> 3), 0); }
     let word = words[e & 3];
     if (word == 0u) { break; }
@@ -180,7 +187,7 @@ fn townLightOf(T: texture_2d<u32>, P: vec3<f32>, N: vec3<f32>, R: vec3<f32>, V: 
     let n = straight * round;
     let l = length(n);
     light += much * (3.14159265 * gain.y * max(0.0, (l * l + dot(n, N)) / (l + 1.0)));
-    if (strength > 0.0) {
+    if (strength > 0.0 && e < 8) {
       let s = townFace(smear * c0, smear * c1, smear * c2, smear * c3);
       let ls = length(s);
       image += much * (strength * max(0.0, (ls * ls + s.z * round) / (ls + 1.0)));
@@ -227,7 +234,9 @@ export function lightFromTown(builder: NodeBuilder, ground: boolean) {
   model[DONE] = true;
   const before = model.indirect;
   // (asked for before the `If` that uses them)
-  const P: N = positionWorld, n: N = (normalWorld as N).toVar(), V: N = (cameraPosition as N).sub(P).normalize().toVar(), rough: N = max(roughness as N, 0.04).toVar();
+  // (a matt material has no roughness of its own)
+  const { isMeshStandardNodeMaterial: glossy } = builder.material as { isMeshStandardNodeMaterial?: boolean };
+  const P: N = positionWorld, n: N = (normalWorld as N).toVar(), V: N = (cameraPosition as N).sub(P).normalize().toVar(), rough: N = glossy ? (max(roughness as N, 0.04).toVar() as N) : float(1);
   model.indirect = function (b: NodeBuilder) {
     const { gain, sky, ground: below } = u(), { over, share } = here(P);
     const image: N = vec3(0).toVar();
@@ -236,7 +245,7 @@ export function lightFromTown(builder: NodeBuilder, ground: boolean) {
       const all: N = (lightOf as N)(texture(townTexture()), P, n, R, V, over, rough, ground ? step(0.6, n.y).mul(gain.z) : float(0), gain).toVar(), light: N = all.element(0).toVar(), mirrored: N = all.element(1).toVar(), left: N = float(1).sub(share).toVar();
       context.iblIrradiance.mulAssign(left);
       context.irradiance.assign(max(context.irradiance.sub(mix(below, sky, n.y.mul(0.5).add(0.5)).mul(share)), vec3(0)).add(light.xyz.mul(share)));
-      if (!own) {
+      if (!own && glossy) {
         // (what it mirrors: the open sky over the houses, under their edge the light in the street)
         const edge: N = float(1).sub(light.w), soft: N = rough.mul(0.5).add(0.12), clear: N = smoothstep(edge.sub(soft), edge.add(soft), R.y);
         context.radiance.assign(mix(context.radiance, mix(mirrored.xyz, context.radiance, clear), share));
