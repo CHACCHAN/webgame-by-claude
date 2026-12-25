@@ -106,8 +106,6 @@ export class TemporalAA extends TempNode<'vec4'> {
   private readonly _back = uniform(new THREE.Matrix4());
   /** the projection's middle (its third column, without the jitter) */
   private readonly _middle = uniform(new THREE.Vector2());
-  /** the rounding of the vectors' matrices at this place of the land: pixels, times the distance in metres */
-  private readonly _rounding = uniform(0);
   /** 0: this frame starts the picture anew */
   private readonly _kept = uniform(0);
   private readonly _view = new THREE.Matrix4();
@@ -220,16 +218,10 @@ export class TemporalAA extends TempNode<'vec4'> {
       // the motion of the pixel's own surface; along an outline, of the thing in front
       const edge: N = near.lessThan(own.mul(0.94)), seen: N = select(edge, nearAt, p).toVar();
       const motion: N = (this._motion as N).load(seen).xy.toVar();
-      // (and that of a place at rest there, whatever the camera does; what goes no further by itself than the matrices'
-      // rounding stands still. The vectors of a parked car seen from a metre off were a tenth of a pixel, another in every
-      // row, for as long as it stood there: the sun's glint on it was combed into stripes)
+      // (and that of a place at rest there, whatever the camera does)
       const spot: N = vec2(seen).add(0.5).add(this._jitter).div(full).mul(2).sub(1).mul(vec2(1, -1)).toVar(), far: N = select(edge, near, own).toVar();
       const then0: N = (this._back as N).mul(vec4(vec3(spot.add(this._middle).mul(this._half), -1).mul(far), 1)).toVar();
       const rest: N = spot.sub(then0.xy.div(then0.w)).toVar(), went: N = motion.sub(rest).mul(full).mul(0.5).toVar();
-      If(went.length().mul(far).lessThan(this._rounding), () => {
-        motion.assign(rest);
-        went.assign(vec2(0));
-      });
       const from: N = at.sub(motion.mul(vec2(0.5, -0.5))).toVar();
       const moved: N = from.sub(at).mul(full).length().toVar();
       const inside: N = from.greaterThan(0).all().and(from.lessThan(1).all());
@@ -312,9 +304,6 @@ export class TemporalAA extends TempNode<'vec4'> {
     const cam = this._camera, m = cam.projectionMatrix.elements;
     this._range.value.set(cam.near, cam.far);
     this._half.value.set(1 / m[0], 1 / m[5]);
-    // (32 bits hold a place so far from the land's middle to 1.2e-7 of that; measured: half as much)
-    const e = cam.matrixWorld.elements;
-    this._rounding.value = 1.2e-7 * Math.max(Math.abs(e[12]), Math.abs(e[13]), Math.abs(e[14])) * m[5] * input.height * 0.5;
     this._middle.value.set(steadyProjection.elements[8], steadyProjection.elements[9]);
     // (this frame's view into the last one's: the third row, the distance)
     matrix.multiplyMatrices(this._view, cam.matrixWorld);

@@ -307,9 +307,11 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
     things). Never subtract an estimate of the one from the other.
   - Behind the anti-aliasing over time the depth is still jittered and the picture is not: a pass that takes an edge from the depth weighs the
     nine texels by where they really lie (`depthOfField.ts`), or the edge flickers.
-  - In `temporalAA.ts` what stands still takes its motion from the camera alone (three.js' vectors round: a tenth of a pixel a metre from the
-    camera, two kilometres from the land's middle), and beside a light neither the resampling nor the sharpening goes under the darkest texel
-    they read. After a change there or a three.js update: `node tools/glint.cjs` (a glint stays round, nothing black beside it).
+  - The motion vectors (`temporalTargets.ts`) are worked out in the view, by the camera's way between two frames (`cameraWay`), plus what the
+    object did by itself: never by taking one place in the world from another (32 bits round a tenth of a pixel a metre from the camera, two
+    kilometres from the land's middle). Beside a light neither the resampling nor the sharpening of `temporalAA.ts` goes under the darkest texel
+    they read. After a change there or a three.js update: `node tools/glint.cjs`, once with `SET='{"upscale":true}'` (a glint stays round,
+    nothing black beside it).
   - The mountain road, the land and the town's ground read 16 of 16 textures at ultra: new per-place data goes into the light atlas.
   - What stands beside a mountain road and must stay free of grass gets a footing in `sowVerge`'s `keepOut` (`nearGrass.ts`).
   - What every lit material carries (the shadow filter in `keyShadow.ts`, the mirror's rays in `reflectionProbe.ts`) is a `Loop` of the shader,
@@ -355,6 +357,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   Wires go into `StreetOut.wires` (`Wires.line`: ribbons by `render/wireMaterial.ts`), never as solid bars: over the sky
   those are dashes wherever frames are not gathered over time. What lies millimetres before another face fights with it
   from 130 m on: `facadeMaterial` moves the boards' pictures towards the eye; do the same for a new kind of such faces.
+  Two faces of different looks never lie in one plane: on a wall the upper one stands 20 mm proud, on the ground every mark has its own
+  lift (cuts 0.08–0.27 cm in steps of 0.02, covers 0.3, gutters 0.35–0.38, paint 0.4); `cityPlanes.test.ts` measures it.
   Over the ground floor hang the shops' own signs only (`frontSigns` starts a storey higher; `cityLots.test.ts` finds one
   before another). A yard steeper than 23° is drawn as a planted bank, from 41° as stone (`surfaces.ts` `BANK`).
   Bridges, viaducts, cuts and tunnels are grounds of their own over and under the land (`floors.ts`, `structures.ts`): what
@@ -388,7 +392,7 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   on a street from which one gets everywhere (`StreetNet.joined`); the town ends 150 m over the ward's border (`Ward.open`),
   and who is over it, in water or under the land is brought back (`RoamDrive.border`). `Game.worldless`: a town or course that did not come
   leaves no world standing. Checks: `tools/roam-smoke.ts`, `tools/roam-stack.ts` (throw-away Laravel + Reverb),
-  `e2e/tests/roam.spec.ts`; `?autodrive=1` = a chauffeur, `window.__roam`, `__roamUi`.
+  `e2e/tests/roam.spec.ts`; `?autodrive=1` = a chauffeur (with a destination set), `window.__roam`, `__roamUi`.
   - Materials made for one world are given back with `forgetShaders`, or the kept shaders hold the whole world. `City.gather` throws what the
     loading screen shows; `openCity` gives `roads: null` only where there is no such file.
   - `driveOff` is called off by any change of screen. A battle is given up through `giveUp()`; one comes back into the town with
@@ -1154,8 +1158,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
     own beam). Puffs take their light at each sprite corner (`litPuff(look, P, alive, size)` with the pool's
     `scaleNode`): **build any node a material shares with its own position (`scaleNode`, `positionGeometry`) outside
     every `If`**, or it stays 0 where the branch is not taken (by day every puff had size 0, no error anywhere). The
-    rain's spray is `SPRAY` in Game.ts (35 a second per wheel at 45 m/s, opacity 0.25). `updateParticleLight(beamCars)` after `updateBeams`. Empty slots and dead puffs
-    are skipped (`If`): keep that, the rain is 28 000 vertices (half at low, `Rain.setShare`). What burns keeps its
+    rain's spray is `SPRAY` in `fx/tyreTrails.ts` (126 a second per tyre at 45 m/s, at most 144, intensity 0.061). `updateParticleLight(beamCars)` after `updateBeams`. Empty slots and dead puffs
+    are skipped (`If`): keep that, the rain is up to 30 560 vertices (half at low, `Rain.setShare`). What burns keeps its
     own light. `hgPhase` / `rainPhase` are the TSL's plain-number twins: change both. Live `game.particleLight`.
   - **Paint by finish** (`vehicle/kinds.ts` `Finish`: solid / metallic / pearl / satin / matte; per swatch in
     `vehicle/paints.ts` `PAINT_FINISH`, named after the real colour: メタリック / マイカ / パール in the maker's name

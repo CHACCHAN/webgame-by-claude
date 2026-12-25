@@ -119,7 +119,9 @@ eye.name = 'reflection-probe';
 
 const place = new THREE.Vector3(), speed = new THREE.Vector3();
 let following = false, stale = true, turn = 0, height = HEIGHT;
-/** the time a frame takes, for where a face is taken from (s) */
+/** the faces are taken every so many frames, and how many have gone by */
+let every = 1, waited = 0;
+/** the time from one to the next, for where a face is taken from (s) */
 let frame = 1 / 60, last = 0;
 /** what has a shadow map (the lights, the key light's near map): the faces read them as they are */
 let casting: { shadow: THREE.LightShadow }[] = [];
@@ -149,6 +151,12 @@ function cubeTarget() {
 
 /** the game mirrors a probe's cube (quality ultra) */
 export const probing = () => live;
+
+/**
+ * What was made with the cube goes on reading it when the quality is lowered under way (a page keeps its materials). Whoever
+ * does that wants time, so the faces then come in every `n`th frame only; each keeps the place it was taken from.
+ */
+export const probePace = (n: number) => void (every = n);
 
 let onWater = true;
 /**
@@ -244,6 +252,8 @@ const _along = new THREE.Vector3(), _to = new THREE.Vector3();
 export function captureProbe(renderer: GameRenderer, scene: THREE.Scene, pass: Pass) {
   const target = pass.renderTarget;
   if (!live || !cube || !target || !following || !(PROBE.share > 0)) return;
+  if (!stale && ++waited < every) return;
+  waited = 0;
   if (like !== target || !shot) {
     shot?.dispose();
     like = target;
@@ -272,7 +282,7 @@ export function captureProbe(renderer: GameRenderer, scene: THREE.Scene, pass: P
     const now = performance.now() / 1000;
     frame += (Math.min(0.1, Math.max(0.004, now - last)) - frame) * 0.1;
     last = now;
-    const n = stale ? 6 : speed.length() > FAST ? 2 : 1;
+    const n = stale ? 6 : speed.length() > FAST && every === 1 ? 2 : 1;
     // (a face is looked at until its next turn: it is taken from where the car will be half way there)
     eye.position.copy(place).addScaledVector(speed, stale ? 0 : (3 / n) * frame);
     eye.position.y += height;

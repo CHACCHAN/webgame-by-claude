@@ -114,6 +114,7 @@ export class City {
   private readonly ahead = new THREE.Vector3();
   private readonly last = new THREE.Vector3(NaN, 0, 0);
   private readonly drift = new THREE.Vector3();
+  private since = 0;
   /** the time of day the signals go by (ms since 1970): the free mode's players share the server's */
   clock: () => number = Date.now;
   /** what a place gets by day from the sun, the whole sky and walls in the sun; null by night */
@@ -264,12 +265,13 @@ export class City {
     this.under = ground !== null && eye.y < ground - 1 && this.physics.floorUnder(eye.x, eye.z, eye.y) !== null;
     const inside = this.under && this.physics.indoors(eye.x, eye.z, eye.y);
     if (inside !== this.inside) (this.inside = inside), this.shining();
-    const moved = this.ahead.subVectors(eye, this.last);
-    // (a jump is no direction of travel)
-    if (moved.lengthSq() < 400) this.drift.lerp(moved, 0.04);
-    else this.drift.set(0, 0, 0);
+    const moved = this.ahead.subVectors(eye, this.last), dt = time - this.since;
+    // (a jump is no direction of travel; `drift`: m/s, whatever the frame rate)
+    if (moved.lengthSq() >= 400) this.drift.set(0, 0, 0);
+    else if (dt > 1e-4) this.drift.lerp(moved.divideScalar(dt), 1 - Math.exp(-2.4 * dt));
     this.last.copy(eye);
-    this.ahead.copy(eye).addScaledVector(this.drift, Math.min(1, 110 / Math.max(1e-3, this.drift.length() * 60)) * 60);
+    this.since = time;
+    this.ahead.copy(eye).addScaledVector(this.drift, Math.min(1, 110 / Math.max(1e-3, this.drift.length())));
     this.stream.update(eye, this.ahead);
     const now = this.clock() / 1000;
     this.signals.update(now);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BlendMode, type Node, type NodeBuilder } from 'three/webgpu';
-import { Fn, cameraProjectionMatrix, luminance, modelViewMatrix, mrt, output, positionLocal, positionPrevious, renderGroup, uniform, varying, vec3, vec4, velocity } from 'three/tsl';
+import { Fn, cameraProjectionMatrix, luminance, modelViewMatrix, modelWorldMatrix, mrt, output, positionLocal, positionPrevious, renderGroup, uniform, varying, vec3, vec4, velocity } from 'three/tsl';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -17,10 +17,28 @@ const lens = (m: THREE.Matrix4): N => {
   if (!node) lenses.set(m, (node = (uniform(m) as N).setGroup(renderGroup)));
   return node;
 };
+/**
+ * What stands still is told by the camera alone: a point of this frame's view, brought into the last one's by the camera's
+ * way between the two (`cameraWay`, worked out on the page: small numbers). three.js goes through the world both times, and
+ * 32 bits hold a place two kilometres from the land's middle to a tenth of a millimetre: a parked car seen from a metre off
+ * went a tenth of a pixel, another way in every row, for as long as it stood there, and the sun's glint on it was combed
+ * into stripes. What an object did by itself is added: the difference of its two matrices, nothing at all for one at rest.
+ */
+const cameraWay: N = (uniform(new THREE.Matrix4()) as N).setGroup(renderGroup);
+const update = (velocity as N).update as (this: N, frame: { camera: THREE.Camera; renderId: number }) => void;
+let picture = -1;
+(velocity as N).update = function (this: N, frame: { camera: THREE.Camera; renderId: number }) {
+  update.call(this, frame);
+  if (frame.renderId === picture) return;
+  picture = frame.renderId;
+  cameraWay.value.multiplyMatrices(this.previousCameraViewMatrix.value, frame.camera.matrixWorld);
+};
 (velocity as N).setup = function (this: N) {
   const projection: N = this.projectionMatrix === null ? cameraProjectionMatrix : lens(this.projectionMatrix);
-  const now: N = varying(projection.mul((modelViewMatrix as N).mul(vec4(positionLocal, 1))).xyw);
-  const before: N = varying(this.previousProjectionMatrix.mul(this.previousCameraViewMatrix.mul(this.previousModelWorldMatrix.mul(vec4(positionPrevious, 1)))).xyw);
+  const at: N = vec4(positionLocal, 1), seen: N = (modelViewMatrix as N).mul(at), was: N = this.previousModelWorldMatrix;
+  const went: N = was.sub(modelWorldMatrix).mul(at).add(was.mul(vec4((positionPrevious as N).sub(positionLocal), 0)));
+  const now: N = varying(projection.mul(seen).xyw);
+  const before: N = varying(this.previousProjectionMatrix.mul(cameraWay.mul(seen).add(this.previousCameraViewMatrix.mul(vec4(went.xyz, 0)))).xyw);
   return now.xy.div(now.z).sub(before.xy.div(before.z));
 };
 
