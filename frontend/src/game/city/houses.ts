@@ -9,6 +9,7 @@ import type { Heights } from './ground';
 import { Dice, Floats, Fours, Ints, STUFF, Solids, area2, ears, hash, linear, paint, small, type Buffers, type Paint, type V3 } from './mesh';
 import { buried, dress, homely, machineAt, planHome, vending, type Land, type Side } from './homes';
 import { addMasts } from './redlamps';
+import { boxOf, roofPlan, type RoofPart } from './roofPlan';
 import { Plane, frontSigns, hasFront, streetFront } from './shops';
 import type { Spots } from './things/spots';
 
@@ -277,8 +278,12 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
       if (!near && hidden(b, i)) continue;
       out.walls.add(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], starts[i], top + parapet, top + parapet, zero, 0, len[i], faces[i]);
     }
-    const box = pitched ? boxOf(P, A) : null;
-    if (box) gable(out, box, zero, top, l, d, near !== null);
+    const roofs = pitched ? roofPlan(P, A) : null;
+    if (roofs) {
+      const alike = roofing(d), [main] = roofs, whole = alike.hip && Math.max(main.w, main.d) > Math.min(main.w, main.d) * 1.15;
+      // (against a hipped end a wing runs up as against the long slopes)
+      for (const r of roofs) gable(out, r.wing === 'gable' && whole ? { ...r, wing: 'slope' } : r, zero, top, l, { ...alike, hip: whole }, near !== null);
+    }
     else flatRoof(out.solids, P, top, parapet, l, near !== null, A, d);
   }
   if (over) underside(out.solids, P, foot);
@@ -461,57 +466,34 @@ const within = (P: number[], x: number, z: number) => {
   return inside;
 };
 
-interface Box {
-  x: number;
-  z: number;
-  /** along (dx, dz) and across */
-  w: number;
-  d: number;
-  dx: number;
-  dz: number;
-  fill: number;
+/** what the roofs of one house have in common */
+interface Roofing {
+  slope: number;
+  hip: boolean;
+  c: Paint;
 }
-/** the smallest box round an outline that lies along one of its walls */
-export function boxOf(P: number[], A: number, least = 0.76): Box | null {
-  let best: Box | null = null, size = Infinity;
-  const n = P.length / 2;
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n, L = Math.hypot(P[2 * j] - P[2 * i], P[2 * j + 1] - P[2 * i + 1]);
-    if (L < 1.5) continue;
-    const dx = (P[2 * j] - P[2 * i]) / L, dz = (P[2 * j + 1] - P[2 * i + 1]) / L;
-    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
-    for (let k = 0; k < n; k++) {
-      const u = P[2 * k] * dx + P[2 * k + 1] * dz, v = -P[2 * k] * dz + P[2 * k + 1] * dx;
-      (u0 = Math.min(u0, u)), (u1 = Math.max(u1, u)), (v0 = Math.min(v0, v)), (v1 = Math.max(v1, v));
-    }
-    const a = (u1 - u0) * (v1 - v0);
-    if (a >= size) continue;
-    const um = (u0 + u1) / 2, vm = (v0 + v1) / 2;
-    size = a;
-    best = { x: um * dx - vm * dz, z: um * dz + vm * dx, w: u1 - u0, d: v1 - v0, dx, dz, fill: A / a };
-  }
-  return best && best.fill >= least ? best : null;
-}
-
-/** a house's roof over the box round it: gable or hip, with eaves */
-function gable({ solids: s, walls }: HouseOut, b: Box, zero: number, top: number, l: Look, d: Dice, near: boolean) {
+const roofing = (d: Dice): Roofing => {
+  const slope = d.range(0.36, 0.52), hip = d.chance(0.4);
+  return { slope, hip, c: paint(...coverOf(d.next(), d.next())) };
+};
+/** a house's roof over its box, or over a part of it (`roofPlan.ts`): gable or hip, with eaves */
+function gable({ solids: s, walls }: HouseOut, b: RoofPart, zero: number, top: number, l: Look, { slope, hip, c }: Roofing, near: boolean) {
   let { w, d: depth, dx, dz } = b;
-  if (w < depth) [w, depth, dx, dz] = [depth, w, -dz, dx];
-  const e = near ? 0.45 : 0.4, W = w / 2 + e, D = depth / 2 + e, slope = d.range(0.36, 0.52), rise = D * slope, y = top - 0.12, hip = d.chance(0.4) && w > depth * 1.15;
-  const c = paint(...coverOf(d.next(), d.next())), under = paint('#c9c4b8', STUFF.paint);
+  if (w < depth && !b.wing) [w, depth, dx, dz] = [depth, w, -dz, dx];
+  const e = near ? 0.45 : 0.4, W = w / 2 + e, D = depth / 2 + e, rise = D * slope, y = top - 0.12, ends = b.wing ? [1] : [1, -1];
+  const under = paint('#c9c4b8', STUFF.paint);
   const p = (u: number, v: number, q: number): [number, number, number] => [b.x + dx * u - dz * v, q, b.z + dz * u + dx * v];
-  const R = hip ? Math.max(0.3, W - D) : W, ridge = y + rise;
+  // where the ridge ends, short of the eaves over a hip; a wing's runs on into the main roof, its eaves (`I`) end where they meet the other's
+  const inset = hip ? Math.min(D, (b.wing ? 2 : 1) * W - 0.3) : 0, R = W - inset, valley = b.wing === 'slope', R0 = b.wing ? w / 2 + (valley ? depth / 2 + 0.05 : 0.02) : R, I = b.wing ? w / 2 - (valley ? e - 0.05 : -0.02) : W, ridge = y + rise;
   // the two long slopes (v < 0 lies on the left of the direction)
-  s.quad(p(-W, D, y), p(W, D, y), p(R, 0, ridge), p(-R, 0, ridge), c);
-  s.quad(p(W, -D, y), p(-W, -D, y), p(-R, 0, ridge), p(R, 0, ridge), c);
-  if (hip) {
-    s.tri(p(W, D, y), p(W, -D, y), p(R, 0, ridge), c);
-    s.tri(p(-W, -D, y), p(-W, D, y), p(-R, 0, ridge), c);
-  } else {
+  s.quad(p(-I, D, y), p(W, D, y), p(R, 0, ridge), p(-R0, 0, ridge), c);
+  s.quad(p(W, -D, y), p(-I, -D, y), p(-R0, 0, ridge), p(R, 0, ridge), c);
+  if (hip) for (const q of ends) s.tri(p(q * W, q * D, y), p(q * W, -q * D, y), p(q > 0 ? R : -R0, 0, ridge), c);
+  else {
     const g = w / 2 + 0.02, k = depth / 2, up = y + rise * (1 - k / D);
     // gable ends, clad as the walls are, two centimetres before those they reach down over (in the walls' own plane the two showed through each other)
     const face: Face = { front: l.front, seed: l.seed, bays: 1, storeys: 0, ground: l.ground, storey: l.storey, has: 0, ...cladded({ ...l.clad, under: l.clad.clad, tone: 0 }), age: l.age, eaves: true };
-    for (const q of [1, -1]) for (const [v0, v1] of [[-k, 0], [0, k]]) {
+    for (const q of ends) for (const [v0, v1] of [[-k, 0], [0, k]]) {
       const a = p(q * g, q * v0, 0), f = p(q * g, q * v1, 0);
       walls.add(a[0], a[2], f[0], f[2], top - 0.3, (v0 ? up : ridge) - 0.03, (v0 ? ridge : up) - 0.03, zero, v0 ? k : 0, depth, face);
     }
@@ -519,21 +501,22 @@ function gable({ solids: s, walls }: HouseOut, b: Box, zero: number, top: number
   if (!near) return;
   // the eaves' edge and underside
   const r = hash(l.seed, 211), trim = paint(r < 0.45 ? '#d9d6cd' : r < 0.75 ? '#4a3e36' : '#8d8f8f', STUFF.paint), gutter = paint(['#d8d5c8', '#4b4038', '#8c9091'][Math.floor(hash(l.seed, 212) * 3)], STUFF.paint);
-  const t = 0.16, ring: [number, number][] = [[-W, D], [W, D], [W, -D], [-W, -D]];
+  const t = 0.16, ring: [number, number][] = [[-I, D], [W, D], [W, -D], [-I, -D]];
   for (let i = 0; i < 4; i++) {
-    if (!hip && i % 2) continue;
+    if (i % 2 && (!hip || !ends.includes(2 - i))) continue;
     const [au, av] = ring[i], [bu, bv] = ring[(i + 1) % 4], out = 0.055, l0 = Math.hypot(bu - au, bv - av), mu = (au + bu) / 2, mv = (av + bv) / 2;
     s.quad(p(au, av, y - t), p(bu, bv, y - t), p(bu, bv, y), p(au, av, y), trim);
     // (the gutter before it)
     const [gx, , gz] = p(mu + (i % 2 ? Math.sign(mu) * out : 0), mv + (i % 2 ? 0 : Math.sign(mv) * out), 0), [ex, ez] = i % 2 ? [-dz, dx] : [dx, dz];
     s.box(gx, gz, y - 0.115, y - 0.02, l0, 0.11, ex, ez, gutter, 63);
   }
-  if (hip) s.quad(p(-W, -D, y - t), p(W, -D, y - t), p(W, D, y - t), p(-W, D, y - t), under);
+  if (hip) s.quad(p(-I, -D, y - t), p(W, -D, y - t), p(W, D, y - t), p(-I, D, y - t), under);
   else {
-    const k = depth / 2 - 0.05, g = w / 2;
-    s.quad(p(-W, -D, y - t), p(W, -D, y - t), p(W, -k, y - t), p(-W, -k, y - t), under), s.quad(p(-W, k, y - t), p(W, k, y - t), p(W, D, y - t), p(-W, D, y - t), under);
+    const g = w / 2, i = b.wing ? I : g;
+    // (all of it: a roof may reach over a corner the outline leaves open, and one looks up there)
+    s.quad(p(-i, -D, y - t), p(g, -D, y - t), p(g, D, y - t), p(-i, D, y - t), under);
     // the boards along a gable's slopes, their back, and the roof's underside before the gable
-    for (const q of [1, -1]) for (const e2 of [1, -1]) {
+    for (const q of ends) for (const e2 of [1, -1]) {
       const a = p(q * W, e2 * D, y - t), f = p(q * W, 0, ridge - t), h = p(q * W, 0, ridge + 0.03), j = p(q * W, e2 * D, y + 0.03), a1 = p(q * g, e2 * D, y - t + 0.05), f1 = p(q * g, 0, ridge - t + 0.05), a2 = p(q * W, e2 * D, y - t + 0.05), f2 = p(q * W, 0, ridge - t + 0.05);
       if (q * e2 > 0) s.quad(a, f, h, j, trim), s.quad(f, a, j, h, trim), s.quad(a1, f1, f2, a2, under);
       else s.quad(f, a, j, h, trim), s.quad(a, f, h, j, trim), s.quad(f1, a1, a2, f2, under);
