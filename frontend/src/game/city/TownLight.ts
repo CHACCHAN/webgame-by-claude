@@ -170,9 +170,15 @@ export class TownLight {
     }
   }
 
-  /** Per frame, when everybody is where the picture has him: who throws a shade in the light of the fronts. */
+  private stoodAt = 0;
+  /**
+   * When everybody is where the picture has him: who throws a shade in the light of the fronts. Asked per frame, worked out
+   * at most fifty times a second (every other frame at sixty: a step at a walk is 5 cm, and the shades are soft).
+   */
   stood(eye: THREE.Vector3, ground: (x: number, z: number) => number | null, ...[walkers, cars, players, things]: Standing) {
-    if (!this.look) return;
+    const now = performance.now();
+    if (!this.look || now - this.stoodAt < 20) return;
+    this.stoodAt = now;
     if (this.shades) this.stand.update(eye, ground, walkers, cars, players, things);
     else this.stand.update(eye, ground, [], [], []);
     this.send(this.stand.grid, TOWN_LIGHT.stand, TOWN_LIGHT.table, (STAND.side * STAND.words) / 4, STAND.side);
