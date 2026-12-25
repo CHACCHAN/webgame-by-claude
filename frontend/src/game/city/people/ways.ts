@@ -453,12 +453,12 @@ export class Ways {
       }
       if (ends[0] < 0 || ends[1] < 0 || ends[0] === ends[1]) continue;
       const ax = q.x - q.ux * reach[0], az = q.z - q.uz * reach[0], bx = q.x + q.ux * reach[1], bz = q.z + q.uz * reach[1], len = reach[0] + reach[1], wide = Math.min(...parts.map((p) => zebras[p].wide));
-      // (each part follows the light at one of its ends)
+      // (each part follows the light at one of its ends: that stands beyond it and looks at who comes over. One that looks the other way at that end, on an island, is the other part's)
       const lit = (o: (typeof zebras)[0]) => {
         let signal = -1, least = 7 * 7;
         for (const l of lights) {
           if ((l.fx * q.ux + l.fz * q.uz) ** 2 < 0.75) continue;
-          const d = Math.min((l.x - o.x + o.ux * o.half) ** 2 + (l.z - o.z + o.uz * o.half) ** 2, (l.x - o.x - o.ux * o.half) ** 2 + (l.z - o.z - o.uz * o.half) ** 2);
+          const end = l.fx * o.ux + l.fz * o.uz > 0 ? -1 : 1, d = (l.x - o.x - end * o.ux * o.half) ** 2 + (l.z - o.z - end * o.uz * o.half) ** 2;
           if (d < least) (least = d), (signal = l.controller * 2 + l.phase);
         }
         return signal >= 0 && streets.roads.controllers[signal >> 1]?.cycle ? signal : -1;

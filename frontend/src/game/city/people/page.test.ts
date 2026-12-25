@@ -25,7 +25,7 @@ class Teller {
     const from = Math.floor(m.now * TICKS), data = new Float32Array(4 * FIELDS);
     for (let i = 0; i < 4; i++) (data[i * FIELDS + FIELD.x] = m.x + 3 + i), (data[i * FIELDS + FIELD.z] = m.z + 10), (data[i * FIELDS + FIELD.mode] = MODE.look), (data[i * FIELDS + FIELD.there] = 1), (data[i * FIELDS + FIELD.kind] = KIND.casual);
     const ticks = Array.from({ length: 14 }, (_, k) => ({ t: from - 1 + k, ids: Uint32Array.from([4, 8, 12, 16]), data: data.slice() }));
-    queueMicrotask(() => this.onmessage?.({ data: { type: 'told', serial: m.serial, ticks } as unknown as Told }));
+    queueMicrotask(() => this.onmessage?.({ data: { type: 'ticks', serial: m.serial, ticks } }));
   }
 }
 const land = { tileAt: () => null, heightAt: () => 0, surface: () => 0, kindAt: () => 1 } as unknown as CityPhysics;

@@ -236,13 +236,13 @@ export class Walkers {
       // ---- how much of him is there
       if (w.gone) {
         count.gone++;
-        if (w.out > 0) {
+        if (w.out > 0 || w.own) {
           if ((w.out = Math.max(0, w.out - dt / VANISH)) === 0) {
             if (w.own) this.release(w);
             w.since = this.time;
           }
         } else if (((i + turn) & 15) < 4 && this.time - w.since > LATER && aside.at(x, z) < 0 && (w.far > UNSEEN || (to !== undefined && ex * to.x + ez * to.z < -2))) w.gone = false;
-      } else if (w.out < 1) w.out = Math.min(1, w.out + dt * (seldom ? 4 * COMES : COMES));
+      } else if (w.out < 1) w.out = Math.min(1, w.out + dt * (seldom && w.out > 0 ? 4 * COMES : COMES));
       w.there = there * w.out;
       // ---- what he looks at
       w.head = known ? c[p + FACE] + c[p + FACE + 1] * f : 0;

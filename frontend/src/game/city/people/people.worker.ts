@@ -5,11 +5,11 @@ import { decodeRoads, decodeSheet, type CityIndex, type Sheet } from '../format'
 import { SHEET } from '../format';
 import { LevelCrossings } from '../traffic/crossings';
 import { Places } from './places';
-import { Cast, Teller } from './schedule';
+import { Cast, Teller, needless } from './schedule';
 import type { Ask, Tick, Told } from './told';
 
-/** ms of work at a time, and until it looks again when there is nothing to do; downloads at a time; sheets kept; s after the last word from the page it rests */
-const SLICE = 40, LOOK = 150, LOADS = 3, KEPT = 24, PATIENCE = 3;
+/** ms of work at a time, and until it looks again when there is nothing to do; downloads at a time; s after the last word from the page it rests */
+const SLICE = 40, LOOK = 150, LOADS = 3, PATIENCE = 3;
 
 let open: Extract<Ask, { type: 'open' }> | null = null, teller: Teller | null = null, aim: Extract<Ask, { type: 'at' }> | null = null, since = 0, timer = 0, due = Infinity;
 const there = new Set<string>(), sheets = new Map<string, Sheet | null>(), asked = new Set<string>(), wants: string[] = [];
@@ -53,12 +53,7 @@ function load() {
     loads++;
     bytes(`${name}.bin`).then(decodeSheet).then((s) => {
       sheets.set(name, s);
-      // (the furthest go: a region keeps nothing of its sheets)
-      const held = [...sheets].filter(([, q]) => q).map(([n]) => n).sort((a, b) => away(a) - away(b));
-      while (held.length > KEPT) {
-        const last = held.pop()!;
-        sheets.delete(last), asked.delete(last);
-      }
+      for (const last of aim ? needless([...sheets].filter(([, q]) => q).map(([n]) => n), aim.x, aim.z) : []) sheets.delete(last), asked.delete(last);
     }).catch(() => void setTimeout(() => asked.delete(name), 4000)).finally(() => (loads--, load(), wake(0)));
   }
 }

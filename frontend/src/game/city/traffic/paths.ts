@@ -601,8 +601,8 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
     (W.length[i] = w.length), (W.speed[i] = w.speed), (W.from[i] = w.from), (W.to[i] = w.to), (W.moveOf[i] = number.get(w.move)!), (W.way.at[i] = wx.length), (W.lead[i] = w.lead), (W.aside[i] = w.aside), (W.tight[i] = w.tight);
     (W.light[i] = r.rule === RULE.signal ? 2 * r.signal + r.phase : 0), (W.ahead[i] = r.line);
     const z = behind.get(w.move.to);
-    // (the people cross the other street's vehicles' way while those stand)
-    if (opts.walkers && z && r.rule === RULE.signal && w.move.turn !== TURN.ahead && z.light === 2 * r.signal + 1 - r.phase) (W.zebra[i] = w.length + z.at), (W.crowd[i] = z.wide / WALK + TAIL);
+    // (the people cross the other street's vehicles' way while those stand; whoever goes on along his street, too, where that bends and the two lights are one)
+    if (opts.walkers && z && r.rule === RULE.signal && z.light === 2 * r.signal + 1 - r.phase) (W.zebra[i] = w.length + z.at), (W.crowd[i] = z.wide / WALK + TAIL);
     for (let u = 0; u < w.x.length; u++) wx.push(w.x[u]), wz.push(w.z[u]), ws.push(w.s[u]);
     // (over the rails: it comes past the crossing's middle)
     opts.crossings?.forEach((c, no) => {
