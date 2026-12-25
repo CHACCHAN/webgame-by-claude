@@ -91,7 +91,7 @@ def lines():
 
 
 def cut(P, axis, lo, hi):
-    """the part of a line between two values of a coordinate, its ends exactly there"""
+    """the part of a line between two values of a coordinate"""
     return K.cut(P, lo, hi, axis)
 
 
@@ -108,10 +108,11 @@ def rolled(names, z0, z1):
 
 
 def upright(L, k, down=False):
-    """a door's joint as runs that end on the folds at the belt and at the crease: a corner of the outline lies on every fold"""
-    P, z = L[k], float(L[k][0, 2])
-    y = [-9.0, S.crease(z), S.belt(z), 9.0]
-    r = [(cut(P, 1, a, b), SHUT) for a, b in zip(y[:-1], y[1:])]
+    """a door's joint as runs that end beside the folds at the belt and at the crease: no triangle of its edge reaches over one"""
+    P, z = L[k][np.argsort(L[k][:, 1])], float(L[k][0, 2])
+    y = [P[0, 1], *(f + d for f in (S.crease(z), S.belt(z)) for d in (-0.0040, 0.0040)), P[-1, 1]]
+    at = lambda q: np.array([np.interp(q, P[:, 1], P[:, i]) for i in range(3)])
+    r = [(np.vstack([at(a), P[(P[:, 1] > a + 0.002) & (P[:, 1] < b - 0.002)], at(b)]), SHUT) for a, b in zip(y[:-1], y[1:]) if b - a > 0.002]
     return r[::-1] if down else r
 
 
