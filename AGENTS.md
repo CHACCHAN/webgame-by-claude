@@ -316,6 +316,12 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   - What stands beside a mountain road and must stay free of grass gets a footing in `sowVerge`'s `keepOut` (`nearGrass.ts`).
   - What every lit material carries (the shadow filter in `keyShadow.ts`, the mirror's rays in `reflectionProbe.ts`) is a `Loop` of the shader,
     never a `for` of the page: three.js needs its time for every node, and written out they cost a course's load at ultra 7.8 s instead of 5.4 s.
+  - The mountain courses at ultra (12-25). `vegetation.soft`: leaves cut out by chance (`leafSpan` / `leafCut` in `vegetation.ts`); every hole
+    lets one more layer of cards be shaded (0.2–0.4 ms in a wood), so the span is worked out per vertex and one number serves four pixels
+    (`grain(2)`); bushes and undergrowth stay hard-cut. `vegetation.scrub`: sown last in `plantCover` with random numbers of its own, so no other
+    plant moves. `weatheredConcrete.ts` (the walls' weather) needs the `wear` attribute of `roadside.ts`. `passPower.ts`: the power line stands on the
+    hillside, never in an open view, trunks keep out of its `corridor()`; `POWERED` = the courses that have one. `HILLSIDE` (`terrainMaterial.ts`): rills
+    above the tree line only (`look.ridge`), on wooded banks they smear.
 - What draws, whatever goes wrong (reviewed 12-25; each has a test):
   - `RenderHost.targets` (`temporalTargets()`, the scene pass' outputs) is ONE node for the renderer's life: three.js keys every shader by its
     render context and that by this node's id; a new one built all of the scene's shaders again in one frame.

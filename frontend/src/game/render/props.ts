@@ -95,14 +95,15 @@ export function autobahnSignAtlas() {
 }
 
 /** Match TrackScenery's lamps, signs, landmarks and turbines, and autobahnScenery's own signs and villages. */
-export async function loadProps(course: CourseInfo) {
+/** (`power`: the poles along the road too, `passPower.ts`) */
+export async function loadProps(course: CourseInfo, power = false) {
   if (course.style === 'airbase') return;
   const motorway = course.style === 'autobahn';
   const ids: PropId[] = ['streetLight'];
   if (course.landform.features.turbines?.length) ids.push('windTurbine');
   if (motorway) ids.push('signGantry', 'emergencyPhone', 'villageHouse', 'villageFarmhouse', 'villageChurch');
   else ids.push('curveMirror', 'vending');
-  if (course.id === 'oboro-downhill') ids.push('torii', 'stoneLantern', 'busStop');
+  if (course.id === 'oboro-downhill') ids.push('torii', 'stoneLantern', 'busStop', ...(power ? ['utilityPole' as const] : []));
   if (course.id === 'kirifuri-lakeside') ids.push('townHouse', 'townHotel', 'utilityPole', 'utilityPoleTransformer');
 
   const loader = new GLTFLoader();

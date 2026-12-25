@@ -9,8 +9,9 @@ import type { TerrainData } from '../track/terrain';
 import { SHOULDER, type classifySides } from '../track/roadGeometry';
 import { clamp, lerp, smoothstep } from '../util/math';
 import { roadsidePart, type RoadsideId, type RoadsidePart } from './roadsideModels';
-import { concreteMaterial, lensMaterial, metalMaterial, netMaterial, METAL } from './structureMaterials';
+import { concreteMaterial, lensMaterial, metalMaterial, netMaterial, METAL, SPAN } from './structureMaterials';
 import { rootingPoint } from './vegetationPlanting';
+import { CAST, weatheredConcrete } from './weatheredConcrete';
 import type { VergeStrip } from './nearGrass';
 
 /**
@@ -80,12 +81,17 @@ export class Shape {
   private readonly pbr: Stream | null;
   private readonly lensAt: Stream | null;
   private readonly lensSize: Stream | null;
+  private readonly wear: Stream | null;
+  /** `wall`: m below the top of the wall the next vertices lie, and which cast part they are of (`weatheredConcrete.ts`) */
+  below = 0;
+  part: number = CAST.channel;
   private paint: readonly number[] = METAL.galvanised;
   private readonly lensNow = [0, 0, 0, 0.1, 0.1];
   private lensAxis: THREE.Vector3 | null = null;
 
-  constructor(kind: 'plain' | 'metal' | 'tint' | 'lens' = 'plain') {
-    this.tint = kind === 'plain' ? null : kind === 'metal' ? new Stream(4, Uint8Array) : new Stream(3);
+  constructor(kind: 'plain' | 'wall' | 'metal' | 'tint' | 'lens' = 'plain') {
+    this.wear = kind === 'wall' ? new Stream(2) : null;
+    this.tint = kind === 'plain' || kind === 'wall' ? null : kind === 'metal' ? new Stream(4, Uint8Array) : new Stream(3);
     this.pbr = kind === 'metal' ? new Stream(2, Uint16Array) : null;
     this.lensAt = kind === 'lens' ? new Stream(3) : null;
     this.lensSize = kind === 'lens' ? new Stream(2) : null;
@@ -121,6 +127,7 @@ export class Shape {
       this.nor.push(axis.x * k, axis.y * k, axis.z * k);
     } else this.nor.push(n.x, n.y, n.z);
     this.uv.push(u, v);
+    this.wear?.push(this.below, this.part);
     if (this.pbr) {
       // Both attributes occupy four bytes each, including the height in the spray zone (the first metre).
       const c = this.paint;
@@ -160,6 +167,7 @@ export class Shape {
     g.setAttribute('uv', this.uv.finish());
     if (this.tint) g.setAttribute('tint', this.tint.finish());
     if (this.pbr) g.setAttribute('pbr', this.pbr.finish());
+    if (this.wear) g.setAttribute('wear', this.wear.finish());
     if (this.lensAt) g.setAttribute('lensAt', this.lensAt.finish());
     if (this.lensSize) g.setAttribute('lensSize', this.lensSize.finish());
     g.setIndex(this.idx);
@@ -199,6 +207,8 @@ export interface RoadsideOptions {
 }
 
 const CHUNK = 160;
+/** the surface detail from which on the passes' walls carry their weather (`weatheredConcrete.ts`) */
+const WEATHERED = 3;
 
 /** every sample from a to b in steps, b always included */
 function rowsOf(a: number, b: number, step = 2) {
@@ -241,10 +251,10 @@ export class Roadside {
     return new THREE.Vector4(p.x, p.y, p.z, top - bottom);
   }
 
-  readonly cast = new Shape();
+  readonly cast: Shape;
   readonly formed = new Shape();
-  readonly block = new Shape();
-  readonly shotcrete = new Shape();
+  readonly block: Shape;
+  readonly shotcrete: Shape;
   readonly net = new Shape();
   readonly reflector = new Shape('lens');
   /** steel of the structures (bridge railings): one mesh for the course */
@@ -260,7 +270,12 @@ export class Roadside {
     readonly track: Track,
     readonly terrain: TerrainData,
     readonly opts: RoadsideOptions,
-  ) {}
+  ) {
+    const concrete = opts.detail >= WEATHERED ? 'wall' : 'plain';
+    this.cast = new Shape(concrete);
+    this.block = new Shape(concrete);
+    this.shotcrete = new Shape(concrete);
+  }
 
   // ------------------------------------------------------------------ frame
   /** the point `out` metres beyond the barrier line of a side (+1 right, −1 left) at track distance s, h above the road */
@@ -325,7 +340,9 @@ export class Roadside {
         else n.crossVectors(along, across);
         if (n.lengthSq() < 1e-12) n.copy(UP);
         else n.normalize();
+        shape.below = vs[r][segs] - vs[r][k];
         shape.vertex(pts[r][k], n, rows[r], vs[r][k], profiles[r][k][1]);
+        shape.below = vs[r][segs] - vs[r][k + 1];
         shape.vertex(pts[r][k + 1], n, rows[r], vs[r][k + 1], profiles[r][k + 1][1]);
         if (r > 0) {
           const a0 = base + (r - 1) * 2, b0 = a0 + 1, c0 = base + r * 2, d0 = c0 + 1;
@@ -357,9 +374,10 @@ export class Roadside {
   /**
    * A module (render/roadsideModels.ts) stood on the road: its z runs along the road from s0 (`dz` −1: backwards, the
    * module mirrored), its x outwards from the line `base` metres beyond the barrier, its y up from `lift` above the
-   * road. `sink` says which shape takes the triangles of a material (null: left out).
+   * road. `sink` says which shape takes the triangles of a material (null: left out). `span`: it is a span of the
+   * guardrail, which says in its uv where the bolts are (`SPAN`).
    */
-  bake(part: RoadsidePart, sink: (material: string) => Shape | null, s0: number, side: number, dz: 1 | -1, base: number | ((s: number) => number), lift: number | ((s: number) => number) = 0) {
+  bake(part: RoadsidePart, sink: (material: string) => Shape | null, s0: number, side: number, dz: 1 | -1, base: number | ((s: number) => number), lift: number | ((s: number) => number) = 0, span = false) {
     const tr = this.track;
     const p = this.p, n = new THREE.Vector3();
     for (const [name, geo] of part) {
@@ -376,7 +394,7 @@ export class Roadside {
         // The post is plumb even on a banked descent. Inverse transpose of (right, world up, forward).
         const up = (ny - tr.right[o + 1] * nx - tr.fwd[o + 1] * nz) / tr.up[o + 1];
         n.set(tr.right[o] * nx + tr.up[o] * up + tr.fwd[o] * nz, ny, tr.right[o + 2] * nx + tr.up[o + 2] * up + tr.fwd[o + 2] * nz).normalize();
-        shape.vertex(p, n, s0 + dz * uv.getX(v), uv.getY(v), pos.getY(v));
+        shape.vertex(p, n, s0 + dz * uv.getX(v), span && name === 'galvanised' ? SPAN + clamp(pos.getZ(v), 0, 4) : uv.getY(v), pos.getY(v));
       }
       // (right, up, forward) is a left-handed frame: a module keeps its winding on the left side, forwards
       const flip = side * dz > 0;
@@ -442,10 +460,11 @@ export class Roadside {
       group.add(mesh);
       return mesh;
     };
-    add(this.cast, concreteMaterial('cast'), 'roadside-cast');
+    const old = detail >= WEATHERED;
+    add(this.cast, old ? weatheredConcrete('cast') : concreteMaterial('cast'), 'roadside-cast');
     add(this.formed, concreteMaterial('formed', { doubleSide: true }), 'roadside-formed', true);
-    add(this.block, concreteMaterial('block'), 'roadside-block');
-    add(this.shotcrete, concreteMaterial('shotcrete'), 'roadside-shotcrete');
+    add(this.block, old ? weatheredConcrete('block') : concreteMaterial('block'), 'roadside-block');
+    add(this.shotcrete, old ? weatheredConcrete('shotcrete') : concreteMaterial('shotcrete'), 'roadside-shotcrete');
     add(this.ground, this.opts.ground, 'roadside-verge');
     add(this.net, netMaterial(), 'roadside-net');
     add(this.reflector, lensMaterial(), 'roadside-reflector');
@@ -736,7 +755,7 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
     for (let k = 0; k < spans; k++) {
       const s = s0 + k * 4;
       const steel = rs.steel(s);
-      if (parts.guardrail) rs.bake(parts.guardrail, steelSink(s), s, side, 1, RAIL);
+      if (parts.guardrail) rs.bake(parts.guardrail, steelSink(s), s, side, 1, RAIL, 0, true);
       // the stand-in for the distance (and for a model that did not load): the beam's face and a flat post
       const far = parts.guardrail ? steel.far : steel.near;
       far.use('galvanised');
@@ -802,6 +821,7 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
       rs.face(s, side, WALL_FOOT + Math.min(hAt(s) * 0.5, 1.2) * BATTER, 0, hAt(s)));
     rs.sweep(sprayed ? rs.shotcrete : rs.block, rows, side, (i) => [[WALL_FOOT - 0.35 * BATTER, -0.35], [topOut(i), hAt(i)]]);
     // the coping, and behind it the ground that meets the slope
+    rs.cast.part = CAST.coping;
     rs.sweep(rs.cast, rows, side, (i) => {
       const o = topOut(i), h = hAt(i), edge = o - (sprayed ? 0.22 : 0.055);
       return [[o, h], [edge, h], [edge, h + 0.13], [edge + 0.03, h + 0.16], [o + 0.3, h + 0.16]];
@@ -818,8 +838,10 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
       rs.cast.quadFrom(inside, at(edge, h + 0.13), back(h + 0.13), back(h + 0.16), at(edge + 0.03, h + 0.16), s, 0.13);
     }
     // The verge starts at b. Extending this strip another metre buries its last section in the verge.
+    rs.cast.part = CAST.channel;
     rs.sweep(rs.cast, rows, side, GUTTER_TO_WALL);
     if (!sprayed) return;
+    rs.cast.part = CAST.frame;
 
     // 法枠. A chamfer on each arris catches grazing light. The uprights stand proud of the cross beams
     // and the latter end inside the uprights, so the two faces never fight for depth at a joint.
@@ -878,6 +900,7 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
         rs.cast.quadFrom(inside, a0, b0, b1, a1, i + rib[k - 1][0], -0.3 * len);
       }
     }
+    rs.cast.part = CAST.channel;
     // a rockfall fence on the coping of the high stretches
     for (const [a2, b2] of stretches(a, b, (i) => hAt(i) >= 3.6)) {
       const bays = Math.floor((b2 - a2) / 3);

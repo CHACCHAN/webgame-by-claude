@@ -74,8 +74,9 @@ Color with the Displacement map in alpha (from 96 to 255), `<layer>_n.webp` = No
 | `shotcrete` | Concrete035 (Color and Displacement only) | sprayed slopes |
 | `concrete` | Concrete034 | kerbs, gutters, copings, slope frames, rock shed, bridge, the autobahn's structures |
 
-Our own, drawn in code by the same tool (no source images): `blockwall_c/n` (the wall of sloped blocks with its weep
-holes), `shotcrete_n` (the sprayed concrete's lumps), `cracks` (fatigue cracks, their pieces, grit for the road's wear),
+Our own, drawn in code by the same tool (no source images): `blockwall_c/n` (32 split-faced concrete blocks laid on the
+diagonal; the weather on the walls, their weep holes and joints are drawn by `render/weatheredConcrete.ts`, before and
+after in [the courses' sheet](visuals/courses/look-1.jpg)), `shotcrete_n` (the sprayed concrete's lumps), `cracks` (fatigue cracks, their pieces, grit for the road's wear),
 `roadmarks` (the same in wider cells: quality low's roads, the town's streets),
 `terrain/macro.webp` (slow noises), `terrain/wiremesh.webp` (the rockfall fence's net).
 
@@ -183,11 +184,14 @@ The running game draws the scene in 3D. No generated backgrounds or third-party 
 | `utility_pole` | 318,256 | 4,968 | Three standard concrete poles |
 | `utility_pole_transformer` | 449,360 | 9,800 | Three fitted poles including the local connections |
 
+The plain pole also carries the power line along Oboro's and Kirifuri's roads at quality ultra (`render/passPower.ts`): the
+model for the ten nearest poles, a plain shape of 92 triangles for all of them.
+
 Rebuild in `frontend` with `node tools/blender-models.cjs props town_house_a,town_hotel,utility_pole,utility_pole_transformer`.
 `town_kit.py`, `paint_town.py` and `town_strip.py` provide shared details and lettering. The glow texture's alpha
 channel encodes room IDs. The hotel reflection texture is projected from the geometry in memory. All the suspended
 spans and house connections are generated in `townWires.ts`. Both pole types use the same attachment points. If
-both files fail, their wires are left out too. The four files are requested only for Kirifuri.
+both files fail, their wires are left out too. The four files are requested only for Kirifuri (the plain pole for Oboro too, at quality ultra).
 
 The roadside's modules (2026-11-11; `tools/blender/roadside/<id>.py` → `node tools/blender-models.cjs roadside`
 → `frontend/public/models/roadside/*.glb`, laid along the road by `render/roadside.ts`): guardrail span (W-beam, splice,
