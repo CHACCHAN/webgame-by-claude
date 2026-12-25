@@ -206,6 +206,8 @@ export class City {
     };
   }
 
+  /** the land, whatever is built over or under it */
+  private readonly landAt = (x: number, z: number) => this.stream.heightAt(x, z);
   /**
    * The ground at a place, as whoever looks sees it: on a bridge the bridge, in an underpass its road, and under the
    * earth beside one nothing that would lift a camera through the roof.
@@ -343,6 +345,7 @@ export class City {
     this.finer?.update(eye, time);
     this.life.update(time, eye, camera);
     this.people?.update(this.life.now, eye, camera, this.life);
+    this.finer?.stood(eye, this.landAt, this.people ? (this.people.posed.length ? this.people.posed : this.people.walkers.shown) : [], this.life.traffic?.shown ?? [], this.life.players);
     this.things?.update(time, eye, camera);
     if (this.trees) {
       vegetationFrame(time, eye);

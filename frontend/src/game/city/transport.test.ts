@@ -60,6 +60,33 @@ describe('the light of a tile', () => {
     expect(lightAt(sun, 64, 0, 9, 64, [-1, 0, 0])[0]).toBeGreaterThan(1.5 * lightAt(sun, 64, 0, 9, 64, [1, 0, 0])[0]);
   });
 
+  it('gives the ground and the walls of a street what its strip of sky gives them, each colour by itself', () => {
+    // 12 m wide along z between black houses of 15 m; a sky that is blue low down and red above
+    const black = () => {
+      const f = tile((x) => (x > 58 && x < 70 ? 0 : 15));
+      return f.skin.fill(0), f.floor.fill(0), f;
+    };
+    const sky = new Float32Array(SKY_WIDE * SKY_HIGH * 3);
+    for (let v = 0; v < SKY_HIGH; v++) for (let u = 0; u < SKY_WIDE; u++) sky.set([v / SKY_HIGH, 1, 1 - v / SKY_HIGH], 3 * (v * SKY_WIDE + u));
+    const t = transport(ask(Array.from({ length: 9 }, black), { sky }));
+    // the same summed over the half sphere, way by way
+    const sum = (x: number, y: number, n: number[]) => {
+      const out = [0, 0, 0], U = 360, V = 200;
+      for (let v = 0; v < V; v++) for (let u = 0; u < U; u++) {
+        const up = (v + 0.5) / V, flat = Math.sqrt(1 - up * up), a = ((u + 0.5) / U) * 2 * Math.PI, w = [flat * Math.cos(a), up, flat * Math.sin(a)], far = w[0] > 0 ? (70 - x) / w[0] : (x - 58) / -w[0], c = w[0] * n[0] + w[1] * n[1] + w[2] * n[2];
+        if (c > 0 && y + far * up > 15) for (let e = 0; e < 3; e++) out[e] += ((c * 2 * Math.PI) / (U * V)) * [up, 1, 1 - up][e];
+      }
+      return out;
+    };
+    for (const [x, y, n] of [[64, 0, UP], [60, 0, UP], [58, 3, [1, 0, 0]], [58, 9, [1, 0, 0]], [70, 5, [-1, 0, 0]]] as const) {
+      const got = lightAt(t, x + 1.4 * n[0], 0, y, 64, n), wanted = sum(x + 0.01 * n[0], y, [...n]);
+      for (let e = 0; e < 3; e++) {
+        expect(got[e] / wanted[e], `colour ${e} at ${x}, ${y}`).toBeGreaterThan(0.75);
+        expect(got[e] / wanted[e], `colour ${e} at ${x}, ${y}`).toBeLessThan(1.3);
+      }
+    }
+  });
+
   it('gives the ground before a lit front what a rectangle of that size gives it, and none behind its house', () => {
     // a front 6 m wide and 2.4 m high at z = 60, facing +z; behind it a house
     const front = [64, 1.4, 60, 0, 1, 3, 1.2, 1, 0.9, 0.7, 0], home = tile((_, z) => (z < 60 && z > 40 ? 12 : 0), front), t = transport(ask(alone(home)));

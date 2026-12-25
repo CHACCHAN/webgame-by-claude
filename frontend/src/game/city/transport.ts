@@ -159,6 +159,8 @@ const RING = 14, R = CELLS + 2 * RING, R0 = CELLS - RING;
 const EDGE = 2, CORE = RING - EDGE, B = CELLS + 2 * EDGE;
 /** the ways out of a cell, and how far along them it looks (m; from the ring’s outermost cell that is just inside the three tiles) */
 const AZ = 16, LOOKS = [1.2, 2.6, 4, 5.6, 7.4, 9.4, 11.6, 14, 17, 20.5, 25, 31, 39, 50, 64, 82, 100], FAR = LOOKS.length;
+/** … and where what it meets there begins, on the average: half way from the look before */
+const MEETS = LOOKS.map((d, l) => (l ? (LOOKS[l - 1] + d) / 2 : 1));
 /** the slopes of the ways, a sixth … of the round each: the sine's middle and its share of the whole sphere */
 const EL = [[-0.8, 0.4], [-0.42, 0.36], [-0.12, 0.24], [0.12, 0.24], [0.42, 0.36], [0.8, 0.4]].map(([s, w]) => ({ s, c: Math.sqrt(1 - s * s), tan: s / Math.sqrt(1 - s * s), w: w / 2 / AZ }));
 const SIN = Float64Array.from(EL, (e) => e.s), COS = Float64Array.from(EL, (e) => e.c), TAN = Float64Array.from(EL, (e) => e.tan), SHARE = Float64Array.from(EL, (e) => e.w);
@@ -168,12 +170,14 @@ const STEPS_UP = 32;
 const roof = new Float32Array(G * G), floor = new Float32Array(G * G), deck = new Float32Array(G * G), hidden = new Float32Array(G * G), skin = new Float32Array(G * G * 4), pale = new Float32Array(G * G);
 /**
  * The light that comes straight (`direct`), of that what the pixels do not work out (`outer`), the sky's (`above`), what comes
- * back at first (`back`) and after another round (`last`, evened out `calm`): r, g, b of the mean, of x, y, z; the thirteenth
- * number: how much of it lands on level ground (grey, as y counts: what comes from below is not taken off). `above`: the open sky
+ * back at first (`back`) and after another round (`last`, evened out `calm`), `N` numbers a place: r, g, b of the mean, of x, y
+ * and z; the open sky (`above`); from `LANDS` on r, g, b of what lands on level ground and on the wall beside it (`beside`), as
+ * the cosine counts: what comes from behind is not taken off
  */
-const direct = new Float32Array(R * R * LEVELS * 13), outer = new Float32Array(CELLS * CELLS * LEVELS * 13), above = new Float32Array(R * R * LEVELS * 13), back = new Float32Array(R * R * LEVELS * 13), last = new Float32Array(R * R * LEVELS * 13), calm = new Float32Array(CELLS * CELLS * LEVELS * 13);
-/** how bright a colour is */
-const grey = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const N = 19, LANDS = 13, WALL = 16;
+const direct = new Float32Array(R * R * LEVELS * N), outer = new Float32Array(CELLS * CELLS * LEVELS * N), above = new Float32Array(R * R * LEVELS * N), back = new Float32Array(R * R * LEVELS * N), last = new Float32Array(R * R * LEVELS * N), calm = new Float32Array(CELLS * CELLS * LEVELS * N);
+/** the way the wall beside a cell looks, the same for two by two of them (0, 0: none, or one on either side) */
+const beside = new Float32Array(G * G * 2);
 /** what the walls (per level), the ground and the roofs send out */
 const walls = new Float32Array(G * G * LEVELS * 3), glazed = new Float32Array(G * G * LEVELS), lies = new Float32Array(G * G * 3), tops = new Float32Array(G * G * 3), face = new Float32Array(G * G * 2);
 /** per way, height of the horizon and colour: what the sky gives from there up: its mean, x, y, z; and how much of it is left */
@@ -250,6 +254,15 @@ export function transport(ask: TransportAsk): TileTransport {
     const l = Math.hypot(x, z);
     (face[2 * o] = l ? x / l : 0), (face[2 * o + 1] = l ? z / l : 0);
   }
+  for (let j = 2; j < G - 2; j += 2) for (let i = 2; i < G - 2; i += 2) {
+    let x = 0, z = 0, n = 0;
+    for (let b = -1; b <= 2; b++) for (let a = -1; a <= 2; a++) {
+      const o = 2 * ((j + b) * G + i + a), l = roof[o / 2] === OPEN ? 0 : Math.hypot(face[o], face[o + 1]);
+      if (l) (x += face[o]), (z += face[o + 1]), n++;
+    }
+    const l = Math.hypot(x, z), one = l > 0.7 * n ? 1 / l : 0;
+    for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) (beside[2 * ((j + b) * G + i + a)] = x * one), (beside[2 * ((j + b) * G + i + a) + 1] = z * one);
+  }
   lap();
 
   // ---- what shines, straight
@@ -275,15 +288,15 @@ export function transport(ask: TransportAsk): TileTransport {
   // ---- the sky over the roofs' edges
   const core = (i: number, j: number) => i >= CORE && j >= CORE && i < CORE + B && j < CORE + B;
   for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) if (core(i, j)) overhead(i, j);
-  coarsely((i, j) => !core(i, j), overhead, above, 13);
+  coarsely((i, j) => !core(i, j), overhead, above);
   lap();
 
   // ---- what comes back: from the walls and the ground as the first light finds them, then as that has lit them again
   leave(ask, false);
-  coarsely(() => true, (i, j) => gather(i, j, back, (j * R + i) * LEVELS * 13), back, 13);
+  coarsely(() => true, (i, j) => gather(i, j, back, (j * R + i) * LEVELS * N), back);
   lap();
   leave(ask, true);
-  coarsely(core, (i, j) => gather(i, j, last, (j * R + i) * LEVELS * 13), last, 13);
+  coarsely(core, (i, j) => gather(i, j, last, (j * R + i) * LEVELS * N), last);
   lap();
 
   const out: TileTransport = { volume: new Uint32Array(LEVELS * CELLS * CELLS * 4), lists: new Uint32Array(4 * CELLS * CELLS * 4), rects: new Uint32Array(0), took };
@@ -295,8 +308,8 @@ export function transport(ask: TransportAsk): TileTransport {
 }
 
 /** every second cell each way is worked out, the open one of four, and stands for the others */
-function coarsely(which: (i: number, j: number) => boolean, work: (i: number, j: number) => void, a: Float32Array, size: number) {
-  const n = LEVELS * size;
+function coarsely(which: (i: number, j: number) => boolean, work: (i: number, j: number) => void, a: Float32Array) {
+  const n = LEVELS * N;
   for (let j = 0; j < R; j += 2) for (let i = 0; i < R; i += 2) {
     if (!which(i, j)) continue;
     let from = j * R + i;
@@ -336,11 +349,11 @@ function shine(x: number, y: number, z: number, nx: number, nz: number, w: numbe
       const vis = (h > ha ? 0.5 : 0) + (h > hb ? 0.5 : 0);
       if (!vis || (deck[o] > OPEN && (h > deck[o]) !== (y > deck[o]))) continue;
       const dy = h - y, d2 = flat + dy * dy, d = Math.sqrt(d2), a = (area * front) / d, solid = a / (d2 + a / (2 * Math.PI)), s = (vis * solid) / (4 * Math.PI);
-      const ux = -dx / d, uy = -dy / d, uz = -dz / d, q = ((j - R0) * R + i - R0) * LEVELS * 13 + k * 13;
-      add(direct, q, r * s, g * s, b * s, ux, uy, uz);
+      const ux = -dx / d, uy = -dy / d, uz = -dz / d, q = ((j - R0) * R + i - R0) * LEVELS * N + k * N, on = Math.max(0, ux * beside[2 * o] + uz * beside[2 * o + 1]);
+      add(direct, q, r * s, g * s, b * s, ux, uy, uz, on);
       if (i >= CELLS && i < 2 * CELLS && j >= CELLS && j < 2 * CELLS) {
         const far = s * (1 - nearShare(d2, range));
-        if (far > 0) add(outer, ((j - CELLS) * CELLS + i - CELLS) * LEVELS * 13 + k * 13, r * far, g * far, b * far, ux, uy, uz);
+        if (far > 0) add(outer, ((j - CELLS) * CELLS + i - CELLS) * LEVELS * N + k * N, r * far, g * far, b * far, ux, uy, uz, on);
       }
     }
   }
@@ -358,12 +371,14 @@ function cover(x: number, y: number, z: number, nx: number, nz: number, w: numbe
     }
   }
 }
-function add(a: Float32Array, q: number, r: number, g: number, b: number, x: number, y: number, z: number) {
+/** `on`: the cosine it falls on the wall beside the place with */
+function add(a: Float32Array, q: number, r: number, g: number, b: number, x: number, y: number, z: number, on: number) {
   (a[q] += r), (a[q + 1] += g), (a[q + 2] += b);
   (a[q + 3] += r * x), (a[q + 4] += g * x), (a[q + 5] += b * x);
   (a[q + 6] += r * y), (a[q + 7] += g * y), (a[q + 8] += b * y);
   (a[q + 9] += r * z), (a[q + 10] += g * z), (a[q + 11] += b * z);
-  if (y > 0) a[q + 12] += y * grey(r, g, b);
+  if (y > 0) (a[q + LANDS] += r * y), (a[q + LANDS + 1] += g * y), (a[q + LANDS + 2] += b * y);
+  (a[q + WALL] += r * on), (a[q + WALL + 1] += g * on), (a[q + WALL + 2] += b * on);
 }
 /** a street lamp's light, for what it sends back only */
 function hang(x: number, y: number, z: number, power: number, colour: readonly number[]) {
@@ -376,7 +391,7 @@ function hang(x: number, y: number, z: number, power: number, colour: readonly n
       const h = floor[o] + HEIGHTS[k], dy = y - h;
       if (dy < 0.6 || !free(o, h) || h < over || (deck[o] > OPEN && (h > deck[o]) !== (y > deck[o]))) continue;
       const d = Math.hypot(flat, dy), s = (power * lampOnFace(flat, dy)) / (4 * Math.PI);
-      add(direct, ((j - R0) * R + i - R0) * LEVELS * 13 + k * 13, colour[0] * s, colour[1] * s, colour[2] * s, -dx / d, dy / d, -dz / d);
+      add(direct, ((j - R0) * R + i - R0) * LEVELS * N + k * N, colour[0] * s, colour[1] * s, colour[2] * s, -dx / d, dy / d, -dz / d, Math.max(0, -dx * beside[2 * o] - dz * beside[2 * o + 1]) / d);
     }
   }
 }
@@ -385,12 +400,12 @@ export const lampOnFace = (d: number, high: number) => (lampOnGround(d, high) * 
 
 /** the sky a cell sees at each height */
 function overhead(i: number, j: number) {
-  const o = (R0 + j) * G + R0 + i, at = (j * R + i) * LEVELS * 13, x = (R0 + i + 0.5) * STEP, z = (R0 + j + 0.5) * STEP, f = floor[o];
-  above.fill(0, at, at + LEVELS * 13);
+  const o = (R0 + j) * G + R0 + i, at = (j * R + i) * LEVELS * N, x = (R0 + i + 0.5) * STEP, z = (R0 + j + 0.5) * STEP, f = floor[o], nx = beside[2 * o], nz = beside[2 * o + 1];
+  above.fill(0, at, at + LEVELS * N);
   if (!free(o, f + HEIGHTS[LEVELS - 1])) return;
   const lid = deck[o];
   for (let a = 0; a < AZ; a++) {
-    const [ax, az] = WAYS[a];
+    const [ax, az] = WAYS[a], on = Math.max(0, ax * nx + az * nz);
     // (under a deck: how far off its edge is)
     let edge = 0;
     for (let k = 0; k < LEVELS; k++) tan[k] = 0;
@@ -398,42 +413,49 @@ function overhead(i: number, j: number) {
       const d = LOOKS[l], c = Math.floor((z + az * d) / STEP) * G + Math.floor((x + ax * d) / STEP), t = Math.max(roof[c], floor[c]);
       if (!edge && deck[c] === OPEN) edge = d;
       for (let k = 0; k < LEVELS; k++) {
-        const s = (t - f - HEIGHTS[k]) / d;
+        const s = (t - f - HEIGHTS[k]) / MEETS[l];
         if (s > tan[k]) tan[k] = s;
       }
     }
     for (let k = 0; k < LEVELS; k++) {
       const h = f + HEIGHTS[k];
       if (!free(o, h)) continue;
-      sky(a, tan[k], at + 13 * k, 1);
+      sky(a, tan[k], at + N * k, 1, on);
       // (under a deck the sky comes in below its edge only)
-      if (lid > h) sky(a, Math.max(tan[k], (lid - h) / (edge || 150)), at + 13 * k, -1);
+      if (lid > h) sky(a, Math.max(tan[k], (lid - h) / (edge || 150)), at + N * k, -1, on);
     }
   }
 }
 const tan = new Float32Array(LEVELS);
-/** the sky over a horizon of the slope `rise` one way, into `above` */
-function sky(a: number, rise: number, p: number, sign: number) {
+/** the sky over a horizon of the slope `rise` one way, into `above`; `on`: the cosine between that way and the one the wall beside it looks */
+function sky(a: number, rise: number, p: number, sign: number, on: number) {
   const v = (rise / Math.sqrt(1 + rise * rise)) * STEPS_UP, s = Math.min(STEPS_UP - 1, Math.floor(v)), w = v - s, q = (a * (STEPS_UP + 1) + s) * 13;
   for (let e = 0; e < 13; e++) above[p + e] += sign * (domes[q + e] * (1 - w) + domes[q + 13 + e] * w);
+  if (!on) return;
+  const [x, z] = WAYS[a], lies = Math.abs(x) > Math.abs(z) ? 3 : 9, by = (sign * on) / (lies === 3 ? x : z);
+  for (let c = 0; c < 3; c++) above[p + WALL + c] += by * (domes[q + lies + c] * (1 - w) + domes[q + 13 + lies + c] * w);
 }
 
 /** what everything sends out, from the light it gets: the walls per level, the ground, the roofs */
 function leave(ask: TransportAsk, again: boolean) {
   const [kx, ky, kz] = ask.key, [sr, sg, sb] = ask.sun, sun = ask.sun.map((v) => v / Math.PI), lit = sr + sg + sb > 0 && ky > 0, rooms = ask.burn.rooms * ROOMS;
   const light = [0, 0, 0];
-  /** the light (÷ π) on a wall at a cell's level: mean + 2 × what leans its way (`render/townLight.ts` has the finer sum) */
-  const on = (c: number, k: number, x: number, z: number) => {
-    const q = (c * LEVELS + k) * 13;
+  /** the light (÷ π) on a wall at a cell's level: what lands on it, where it is the one beside the cell; else mean + 2 × what leans its way */
+  const on = (c: number, k: number, x: number, z: number, o: number) => {
+    const q = (c * LEVELS + k) * N, known = x * beside[2 * o] + z * beside[2 * o + 1] > 0.9;
     for (let e = 0; e < 3; e++) {
+      if (known) {
+        light[e] = 4 * (direct[q + WALL + e] + above[q + WALL + e] + (again ? back[q + WALL + e] : 0));
+        continue;
+      }
       const m = direct[q + e] + above[q + e] + (again ? back[q + e] : 0), v = m + 2 * (x * (direct[q + 3 + e] + above[q + 3 + e] + (again ? back[q + 3 + e] : 0)) + z * (direct[q + 9 + e] + above[q + 9 + e] + (again ? back[q + 9 + e] : 0)));
       light[e] = Math.max(0.1 * m, v);
     }
   };
   /** … on its ground */
   const under = (c: number) => {
-    const q = c * LEVELS * 13, r = direct[q] + (again ? back[q] : 0), g = direct[q + 1] + (again ? back[q + 1] : 0), b = direct[q + 2] + (again ? back[q + 2] : 0), s = (4 * (direct[q + 12] + (again ? back[q + 12] : 0))) / (grey(r, g, b) || 1);
-    (light[0] = 4 * above[q + 6] + r * s), (light[1] = 4 * above[q + 7] + g * s), (light[2] = 4 * above[q + 8] + b * s);
+    const q = c * LEVELS * N;
+    for (let e = 0; e < 3; e++) light[e] = 4 * (above[q + 6 + e] + direct[q + LANDS + e] + (again ? back[q + LANDS + e] : 0));
   };
   const inner = (i: number, j: number) => i >= R0 && j >= R0 && i < R0 + R && j < R0 + R;
   walls.fill(0), lies.fill(0);
@@ -462,7 +484,7 @@ function leave(ask: TransportAsk, again: boolean) {
     for (let k = 0; k < LEVELS; k++) {
       const h = floor[c] + HEIGHTS[k], p = 3 * (o * LEVELS + k);
       if (h > roof[o]) break;
-      if (known) on((cj - R0) * R + ci - R0, k, nx, nz);
+      if (known) on((cj - R0) * R + ci - R0, k, nx, nz, c);
       else light[0] = light[1] = light[2] = 0;
       const shines = lit && h > hidden[c], room = k > 2 ? rooms * skin[4 * o + 3] : 0, bare = 1 - 0.8 * Math.min(1, glazed[o * LEVELS + k]);
       for (let e = 0; e < 3; e++) walls[p + e] = bare * skin[4 * o + e] * (light[e] + (shines ? facing * sun[e] : 0)) + room * ROOM[e];
@@ -473,13 +495,13 @@ const ROOM = [1, 0.86, 0.68];
 
 /** what walls, ground and roofs send to a cell, at each height */
 function gather(i: number, j: number, to: Float32Array, at: number) {
-  const o = (R0 + j) * G + R0 + i, x = (R0 + i + 0.5) * STEP, z = (R0 + j + 0.5) * STEP, f = floor[o], lid = deck[o];
-  to.fill(0, at, at + LEVELS * 13);
+  const o = (R0 + j) * G + R0 + i, x = (R0 + i + 0.5) * STEP, z = (R0 + j + 0.5) * STEP, f = floor[o], lid = deck[o], nx = beside[2 * o], nz = beside[2 * o + 1];
+  to.fill(0, at, at + LEVELS * N);
   if (!free(o, f + HEIGHTS[LEVELS - 1])) return;
   let first = 0;
   while (!free(o, f + HEIGHTS[first])) first++;
   for (let a = 0; a < AZ; a++) {
-    const [ax, az] = WAYS[a];
+    const [ax, az] = WAYS[a], on = Math.max(0, ax * nx + az * nz);
     for (let l = 0; l < FAR; l++) (cells[l] = Math.floor((z + az * LOOKS[l]) / STEP) * G + Math.floor((x + ax * LOOKS[l]) / STEP)), (high[l] = Math.max(roof[cells[l]], floor[cells[l]]));
     // (what stands highest from there on: over that a way up is open)
     crest[FAR - 1] = high[FAR - 1];
@@ -487,7 +509,7 @@ function gather(i: number, j: number, to: Float32Array, at: number) {
     for (let k = first; k < LEVELS; k++) {
       const y = f + HEIGHTS[k];
       // (the mean, what leans along the way, what leans up: r, g, b each)
-      let mr = 0, mg = 0, mb = 0, fr = 0, fg = 0, fb = 0, ur = 0, ug = 0, ub = 0, lands = 0;
+      let mr = 0, mg = 0, mb = 0, fr = 0, fg = 0, fb = 0, ur = 0, ug = 0, ub = 0, dr = 0, dg = 0, db = 0;
       for (let e = 0; e < 6; e++) {
         const s = SIN[e], c = COS[e], rise = TAN[e];
         let w = SHARE[e], r = 0, g = 0, b = 0, seen = false;
@@ -504,7 +526,7 @@ function gather(i: number, j: number, to: Float32Array, at: number) {
           }
         }
         if (!seen) for (let l = 0; l < FAR; l++) {
-          const h = y + LOOKS[l] * rise;
+          const h = y + MEETS[l] * rise;
           if (h >= high[l]) {
             if (rise > 0 && h >= crest[l]) break;
             continue;
@@ -524,36 +546,51 @@ function gather(i: number, j: number, to: Float32Array, at: number) {
           break;
         }
         (r *= w), (g *= w), (b *= w);
-        (mr += r), (mg += g), (mb += b), (ur += r * s), (ug += g * s), (ub += b * s), s > 0 && (lands += s * grey(r, g, b)), (w = c), (fr += r * w), (fg += g * w), (fb += b * w);
+        (mr += r), (mg += g), (mb += b), (ur += r * s), (ug += g * s), (ub += b * s), s > 0 && ((dr += r * s), (dg += g * s), (db += b * s)), (w = c), (fr += r * w), (fg += g * w), (fb += b * w);
       }
-      const q = at + 13 * k;
+      const q = at + N * k;
       (to[q] += mr), (to[q + 1] += mg), (to[q + 2] += mb);
       (to[q + 3] += fr * ax), (to[q + 4] += fg * ax), (to[q + 5] += fb * ax);
       (to[q + 6] += ur), (to[q + 7] += ug), (to[q + 8] += ub);
-      (to[q + 9] += fr * az), (to[q + 10] += fg * az), (to[q + 11] += fb * az), (to[q + 12] += lands);
+      (to[q + 9] += fr * az), (to[q + 10] += fg * az), (to[q + 11] += fb * az);
+      (to[q + LANDS] += dr), (to[q + LANDS + 1] += dg), (to[q + LANDS + 2] += db);
+      if (on) (to[q + WALL] += fr * on), (to[q + WALL + 1] += fg * on), (to[q + WALL + 2] += fb * on);
     }
   }
 }
 const cells = new Int32Array(FAR), high = new Float32Array(FAR), crest = new Float32Array(FAR);
 
-const sum = new Float32Array(CELLS * CELLS * 14), open = new Uint8Array(CELLS * CELLS), next = new Uint8Array(CELLS * CELLS);
-/**
- * A mean and a side say too little of light that comes in flat from all round, as it does in a street of lit shops: the sum
- * the shader makes of them gave the ground a third too much. So what leans up is set to what makes that sum right for
- * level ground.
- */
-function settle(q: number) {
-  const m = grey(sum[q], sum[q + 1], sum[q + 2]), wanted = 4 * sum[q + 13];
-  if (!(m > 1e-7)) return;
-  const x = grey(sum[q + 3], sum[q + 4], sum[q + 5]), z = grey(sum[q + 9], sum[q + 10], sum[q + 11]), flat = x * x + z * z;
+const sum = new Float32Array(CELLS * CELLS * N), open = new Uint8Array(CELLS * CELLS), next = new Uint8Array(CELLS * CELLS);
+/** how far the light must lean one way (`flat`: the square of what leans across it) for the shader's sum to give a face turned that way `wanted` */
+function leaning(m: number, flat: number, wanted: number): number {
   let a = -0.95 * m, b = 0.95 * m;
-  for (let e = 0; e < 7; e++) {
+  for (let e = 0; e < 6; e++) {
     const y = (a + b) / 2, l = Math.sqrt(flat + y * y) + 1e-9, r = Math.min(0.98, l / m), p = 1 + 2 * r, least = (1 - r) / (1 + r);
     if (m * (least + (1 - least) * (p + 1) * (0.5 + (0.5 * y) / l) ** p) > wanted) b = y;
     else a = y;
   }
-  const more = ((a + b) / 2 - grey(sum[q + 6], sum[q + 7], sum[q + 8])) / m;
-  for (let c = 0; c < 3; c++) sum[q + 6 + c] += more * sum[q + c];
+  return (a + b) / 2;
+}
+/**
+ * A mean and a side say too little of light that comes in flat from all round, as it does in a street of lit shops, or as
+ * a strip of sky over the houses: the sum the shader makes of them gave the ground a third too much, and a wall more of the
+ * sky's blue than reaches it. So what leans up is set to what makes that sum right for level ground, and what leans to or
+ * from the wall beside the cell to what makes it right for that wall, for each colour.
+ */
+function settle(q: number, nx: number, nz: number) {
+  for (let c = q; c < q + 3; c++) {
+    const m = sum[c];
+    if (!(m > 1e-7)) continue;
+    const x = sum[c + 3], z = sum[c + 9];
+    if (!nx && !nz) {
+      sum[c + 6] = leaning(m, x * x + z * z, 4 * sum[c + LANDS]);
+      continue;
+    }
+    let to = x * nx + z * nz, up = 0;
+    const by = z * nx - x * nz;
+    for (let e = 0; e < 2; e++) (up = leaning(m, to * to + by * by, 4 * sum[c + LANDS])), (to = leaning(m, up * up + by * by, 4 * sum[c + WALL]));
+    (sum[c + 3] = to * nx - by * nz), (sum[c + 6] = up), (sum[c + 9] = to * nz + by * nx);
+  }
 }
 /** all of it together, level by level; what lies in a house takes the light of the street beside it (the shader blends eight places) */
 function whole(out: Uint32Array) {
@@ -561,26 +598,27 @@ function whole(out: Uint32Array) {
   for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) {
     const o = (CELLS + j) * G + CELLS + i, f = floor[o];
     for (let k = 0; k < LEVELS; k++) {
-      const to = ((j * CELLS + i) * LEVELS + k) * 13, y = f + HEIGHTS[k];
+      const to = ((j * CELLS + i) * LEVELS + k) * N, y = f + HEIGHTS[k];
       let n = 0;
-      for (let e = 0; e < 13; e++) calm[to + e] = 0;
+      for (let e = 0; e < N; e++) calm[to + e] = 0;
       if (y <= roof[o]) continue;
       for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
         if (y <= roof[o + b * G + a]) continue;
-        const w = (a ? 1 : 2) * (b ? 1 : 2), from = (((RING + j + b) * R + RING + i + a) * LEVELS + k) * 13;
+        const w = (a ? 1 : 2) * (b ? 1 : 2), from = (((RING + j + b) * R + RING + i + a) * LEVELS + k) * N;
         n += w;
-        for (let e = 0; e < 13; e++) calm[to + e] += w * last[from + e];
+        for (let e = 0; e < N; e++) calm[to + e] += w * last[from + e];
       }
-      for (let e = 0; e < 13; e++) calm[to + e] /= n;
+      for (let e = 0; e < N; e++) calm[to + e] /= n;
     }
   }
   for (let k = 0; k < LEVELS; k++) {
     for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) {
-      const c = j * CELLS + i, o = (CELLS + j) * G + CELLS + i, r = (((RING + j) * R + RING + i) * LEVELS + k) * 13, q = (c * LEVELS + k) * 13, at = 14 * c;
+      const c = j * CELLS + i, o = (CELLS + j) * G + CELLS + i, r = (((RING + j) * R + RING + i) * LEVELS + k) * N, q = (c * LEVELS + k) * N, at = N * c;
       open[c] = free(o, floor[o] + HEIGHTS[k]) ? 1 : 0;
-      for (let e = 0; e < 12; e++) sum[at + e] = open[c] ? outer[q + e] + above[r + e] + calm[q + e] : 0;
-      sum[at + 12] = open[c] ? above[r + 12] : 0;
-      sum[at + 13] = open[c] ? outer[q + 12] + grey(above[r + 6], above[r + 7], above[r + 8]) + calm[q + 12] : 0;
+      for (let e = 0; e < N; e++) sum[at + e] = open[c] ? outer[q + e] + above[r + e] + calm[q + e] : 0;
+      if (!open[c]) continue;
+      for (let e = 0; e < 3; e++) sum[at + LANDS + e] += above[r + 6 + e];
+      settle(at, beside[2 * o], beside[2 * o + 1]);
     }
     for (let round = 0; round < 3; round++) {
       next.set(open);
@@ -593,15 +631,15 @@ function whole(out: Uint32Array) {
           if (!open[f]) continue;
           const w = a === i || b === j ? 2 : 1;
           n += w;
-          for (let e = 0; e < 14; e++) sum[14 * c + e] += w * sum[14 * f + e];
+          for (let e = 0; e < LANDS; e++) sum[N * c + e] += w * sum[N * f + e];
         }
         if (!n) continue;
-        for (let e = 0; e < 14; e++) sum[14 * c + e] /= n;
+        for (let e = 0; e < LANDS; e++) sum[N * c + e] /= n;
         next[c] = 1;
       }
       open.set(next);
     }
-    for (let c = 0; c < CELLS * CELLS; c++) settle(14 * c), packLight(out, (k * CELLS * CELLS + c) * 4, sum, 14 * c, sum[14 * c + 12]);
+    for (let c = 0; c < CELLS * CELLS; c++) packLight(out, (k * CELLS * CELLS + c) * 4, sum, N * c, sum[N * c + 12]);
   }
 }
 
