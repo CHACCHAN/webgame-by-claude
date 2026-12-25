@@ -5,6 +5,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { describe, expect, it } from 'vitest';
 import { CAR_SPECS, VEHICLE_ORDER } from '../vehicle/carSpecs';
 import { hasExhaust } from '../vehicle/kinds';
+import { NEXT_BIKES } from './BikeModel';
 import { NEXT_CARS } from './carAssets';
 import { tailpipes } from './tailpipes';
 
@@ -18,7 +19,7 @@ describe('tailpipes on the shipped models', () => {
     }
   });
 
-  it.each([...engines.map(id => [id, ''] as const), ...[...NEXT_CARS].map(id => [id, '.next'] as const)])('finds the inner rim around each %s%s jet axis', async (id, version) => {
+  it.each([...engines.map(id => [id, ''] as const), ...[...NEXT_CARS, ...NEXT_BIKES].map(id => [id, '.next'] as const)])('finds the inner rim around each %s%s jet axis', async (id, version) => {
     const spec = CAR_SPECS[id];
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     loader.register(parser => {

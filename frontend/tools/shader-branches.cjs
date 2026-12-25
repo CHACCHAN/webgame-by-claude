@@ -101,12 +101,12 @@ async function main() {
   await page.goto(URL_);
   await page.waitForFunction(() => window.__game && window.__game.phase === 'attract', null, { timeout: 240000 });
   for (const place of PLACES) {
-    await page.evaluate(async ([p, tods, car]) => {
+    await page.evaluate(async ([p, tods, carId]) => {
       const g = window.__game, wait = (ms) => new Promise((r) => setTimeout(r, ms));
-      if (p === 'garage') return g.showGarage(car), wait(3000);
+      if (p === 'garage') return g.showGarage(carId), wait(3000);
       await g.switchCourse(p);
-      if (p === 'shinjuku') g.startRoam({ carId: car });
-      else g.startRace({ mode: 'free', carId: car, timeOfDay: tods[0] });
+      if (p === 'shinjuku') g.startRoam({ carId });
+      else g.startRace({ mode: 'free', carId, timeOfDay: tods[0] });
       for (let i = 0; i < 600 && !['roam', 'countdown', 'racing'].includes(g.phase); i++) await wait(200);
       for (const t of tods) g.applyTimeOfDay(t), await wait(3500);
     }, [place, TODS, CAR]);

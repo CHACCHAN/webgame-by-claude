@@ -5,6 +5,7 @@
 // on the screen, not a scaled-down beauty shot. By day the car stands at Kirifuri's lake with the morning sun on its
 // left front (s 2270); by night 90 m further on under a street lamp (s 2360), its lamps on; the garage as the car
 // select has it. The numbers (triangles, draw calls of the frame) go to the console and onto the sheet.
+// A bike (an id under public/models/bikes) is taken with its rider, from as near as its size asks for, the rider in rows of his own.
 // Views are in the car's own frame (['c', left, up, forward], metres from the ground between the axles; tools/look.cjs);
 // a car whose lamps are elsewhere gets its own targets in CARS.
 // Env: URL, CHROME, PW_MODULE, QUALITY (ultra), COURSE, STATION, ONLY (labels, comma list), RAW=<dir> (keeps the cuts),
@@ -38,7 +39,20 @@ const CARS = {
 };
 const at = CARS[id] || { head: [0.6, 0.62, 1.95], tail: [0.5, 0.7, -2.1], door: [0.86, 0.72, 0.1], wheel: [0.86, 0.34, 1.3] };
 const near = (p, d) => [['c', p[0] + d[0], p[1] + d[1], p[2] + d[2]], ['c', ...p]];
-const DAY = [
+const KIND = fs.existsSync(path.join(__dirname, `../public/models/bikes/${id}.glb`)) ? 'bikes' : 'cars', BIKE = KIND === 'bikes';
+const DAY = BIKE ? [
+  ['front34', '前 3/4', ['c', 1.55, 1.15, 2.55], ['c', 0, 0.66, 0.05]],
+  ['side', '横（左）', ['c', 3.35, 0.9, -0.05], ['c', 0, 0.68, -0.05]],
+  ['side-right', '横（右）', ['c', -3.35, 0.9, -0.05], ['c', 0, 0.68, -0.05]],
+  ['rear34', '後ろ 3/4', ['c', 1.5, 1.3, -2.6], ['c', 0, 0.68, -0.05]],
+  ['front', '正面', ['c', 0, 0.98, 3.35], ['c', 0, 0.68, 0]],
+  ['rear', '真後ろ', ['c', 0, 1.15, -3.3], ['c', 0, 0.70, 0]],
+  ['face', '顔', ['c', 0.42, 0.98, 2.0], ['c', 0.02, 0.78, 0.62]],
+  ['engine', 'エンジンまわり', ['c', 1.55, 0.72, 0.15], ['c', 0.1, 0.46, 0.0]],
+  ['rider', 'ライダー', ['c', 1.35, 1.45, 0.75], ['c', 0.05, 0.98, -0.05]],
+  ['back', 'ライダーの背中', ['c', 0.75, 1.75, -1.55], ['c', 0, 0.98, -0.1]],
+  ['hands', '手と計器', ['c', 0.62, 1.42, -0.12], ['c', 0.16, 0.93, 0.42]],
+] : [
   ['front34', '前 3/4', ['c', 2.7, 1.2, 4.3], ['c', 0, 0.55, 0.35]],
   ['side', '横', ['c', 5.4, 0.9, 0], ['c', 0, 0.62, 0]],
   ['rear34', '後ろ 3/4', ['c', 2.7, 1.3, -4.3], ['c', 0, 0.6, -0.35]],
@@ -49,7 +63,10 @@ const DAY = [
   ['wheel', '前輪とフェンダー', ...near(at.wheel, [1.25, 0.22, 0.55])],
   ['door', 'ドア・窓・合わせ目', ...near(at.door, [1.9, 0.5, 0.75])],
 ];
-const NIGHT = [
+const NIGHT = BIKE ? [
+  ['night-front', '夜 前（灯火点灯）', ['c', 1.55, 1.15, 2.55], ['c', 0, 0.66, 0.05]],
+  ['night-rear', '夜 後ろ（灯火点灯）', ['c', 1.5, 1.3, -2.6], ['c', 0, 0.68, -0.05]],
+] : [
   ['night-front', '夜 前（灯火点灯）', ['c', 2.7, 1.2, 4.3], ['c', 0, 0.55, 0.35]],
   ['night-rear', '夜 後ろ（灯火点灯）', ['c', 2.7, 1.3, -4.3], ['c', 0, 0.6, -0.35]],
 ];
@@ -84,12 +101,12 @@ async function pictures(browser, query, tod, views, garage) {
   if (garage) {
     await page.evaluate(([vid, color]) => window.__game.showGarage(vid, color), [id, process.env.COLOR]);
     await page.waitForFunction((vid) => window.__game.garageCar && window.__game.garageCar.spec.id === vid, id, { timeout: 120000 });
-    await page.evaluate(() => {
+    await page.evaluate((bike) => {
       const g = window.__game, nose = g.garageCar.root.rotation.y;
       const side = Math.cos(nose + 0.72 - g.garageViewYaw) >= Math.cos(nose - 0.72 - g.garageViewYaw) ? 1 : -1;
-      g.garageOrbit = { yaw: nose + side * 0.72 - g.garageViewYaw, pitch: 0.17, dist: 8.6 * g.garageScale * 0.62 };
+      g.garageOrbit = { yaw: nose + side * 0.72 - g.garageViewYaw, pitch: 0.17, dist: 8.6 * g.garageScale * (bike ? 0.8 : 0.62) };
       g.garageFraming = { right: 0, up: 0, zoom: 1 };
-    });
+    }, BIKE);
     // the camera glides to its place while the model's shaders compile
     const eye = () => page.evaluate(() => window.__game.camera.position.toArray().map((x) => x.toFixed(4)).join());
     for (let still = 0, prev = '', t0 = Date.now(); still < 4 && Date.now() - t0 < 60000; ) {
@@ -153,7 +170,7 @@ async function pictures(browser, query, tod, views, garage) {
   } finally {
     await browser.close();
   }
-  const models = path.join(__dirname, '../public/models/cars');
+  const models = path.join(__dirname, '../public/models', KIND);
   const size = (f) => (fs.statSync(path.join(models, f)).size / 1e6).toFixed(2);
   const n = (x) => Math.round(x).toLocaleString('en');
   const heads = [`今のモデル  ${id}.glb  ${size(`${id}.glb`)} MB・三角形 ${n(day[0].count.triangles)}`, `新しいモデル  ${id}.next.glb  ${size(`${id}.next.glb`)} MB・三角形 ${n(day[1].count.triangles)}`];

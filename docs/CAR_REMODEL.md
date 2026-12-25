@@ -193,6 +193,49 @@ Blender のスクリプトで、外板を 1 枚の式（符号付き距離）か
 - 逆に、広くて滑らかな金属は白く飛ぶ。街灯は点なので、粗さ 0.2 の面に映ると、その像を光のにじみが広げて、白い玉になる
   （AE86 のホイールの縁。ホイールの半分が隠れた）。ホイールの面と縁の粗さは 0.34 以上にする。ナットのような小さい部品は 0.2 でよい。
 
+## バイクとライダー（2026-12-25）
+
+`hayabusa`・`ninjah2`・`nsr250r` の 3 台と、3 台に共通のライダー。クルマと同じく、オーナーがシートを見てよしと言うまで今のモデルの隣に置く。
+
+- 新しいモデル: `frontend/public/models/bikes/<id>.next.glb`。同じ `?nextcars=1` で出る（`render/BikeModel.ts` の `NEXT_BIKES`）。
+- 比較シート: `docs/visuals/bikes/remodel-<id>.jpg`。作り方もちらつきの見方もクルマと同じ道具（`tools/car-sheet.cjs`・`tools/car-flicker.cjs`）。
+- ビルド: `cd frontend && BLENDER=/opt/blender/blender node tools/blender-models.cjs nextbikes <id>`（1 台 5 分ほど）。
+  `PARTS=<フォルダ>` を付けると部品ごとの結果を残し、`ONLY=<部品,…>` でその部品だけ作り直せる。
+
+形の作り方は 4 つあり、部品に合わせて選ぶ（`tools/blender/bikes/`）。
+
+| 作り方 | ファイル | 向いているもの |
+|---|---|---|
+| 測った点に当てた面 | `skins.py`（`busa_body.py`・`busa_panels.py`） | 丸い外板。写真で測った点を通り、間はなめらか |
+| かご（角と面と折れ目） | `cage.py`（`h2_body.py`） | 平らな面と鋭い線でできた外板。角の座標を写真から読む |
+| 断面の列を線で切る | `cuts.py`（`nsr_body.py`） | 断面表がもうあるカウル。合わせ目・灯火の穴・塗り分けを線で切る |
+| 鋳物（符号付き距離）・回転体 | `cast.py`・`running.py`・`nets.py` | フレーム、スイングアーム、キャリパー、車輪、フォーク、チェーン |
+
+共通の小物（ステップ、ペダル、セパレートハンドル、ナンバー、ウインカー、ラジエーター）は `bikeparts.py`、1 台にまとめるのは `bikenext.py`（`Bike`）、
+部品の表と色は `<id>_next.py`。
+
+ライダーは 1 人で、姿勢だけがバイクごとに違う。`rider_form.Pose` に腰・握り・ステップ・膝・肘の位置を渡すと、体・革のしわ・縫い目・パッド・
+手袋（指が握りを巻き、1 本がレバーに掛かる）・ブーツ・ヘルメットが、その姿勢で作られる（`rider_form` 体、`rider_suit` 革のしわと図柄、`rider_net` 網と絵、
+`rider_gear` ヘルメット・手袋・ブーツ、`rider_next` まとめ）。色は `rider_next.Rider` の引数。
+
+守ること（クルマの節に加えて）:
+
+- 三角形 18 万・3 MB まで（ライダー込み）。`src/game/render/nextBikes.test.ts` が見る。減らす規則は部品の名前ごとに
+  `blender-models.cjs` の `nextbikes.simplify`。前の規則から順に当たる。新しい部品の名前（`group`）はどれかに当たるようにする。
+- 部品の名前を `body`・`wheel_`・`spin_`・`steer`・`popup_`・`anchor_`・`headlight_target` で始めない（ゲームが動く軸と取り違える）。`exhaust`・`muffler`・`tailpipe` も使わない。
+- ゲームが色を変える材質（`paint`、隼の `livery_silver`、NSR の `livery_red`・`accent2`・`rim`）は `Bike` の色か `live` に入れる。それ以外は 1 枚の絵 `trim` にまとまる。
+  `toned` に入れた材質（NSR の車輪）は、焼き込んだ陰を頂点の色で持つ。
+- 外板の裏に敷く暗い面（`liner`）は、外板を直したら必ず作り直す。古いままだと塗装の表へ黒いギザギザが出る。
+- 3 mm の薄い板を `cast` の 5 mm の網で作ると穴だらけになる。薄い物は帯（`panelkit.sweep` / `loft`）か、縁つきの面（`cage.panel`）で作る。
+- 排気口は `render/tailpipes.ts` の `nextMouths`。ビルドの後に測って入れ、`tailpipes.test.ts` で確かめる。
+- 自分の目の高さの視点では、レース中だけ `head`（ヘルメット・首・襟）を描かない（`BikeRig.bare`）。手と計器はこの視点から見える。車体が傾くと目は首のところまで動くので、
+  目の前へ来る物は `head` に付ける。
+- 文字は `cage.letters`・`cage.lay` で置く。クルマの `fitkit.letters` は大文字の高さを文字の大きさの 0.733 倍と見ているが、今の Blender（5.2）が描くのは
+  Noto CJK で 0.26 倍、ほかの書体で 0.48〜0.61 倍なので、そのまま使うと頼んだ高さの 1/3 ほどになる。
+
+よしと言われたら: `<id>.next.glb` を `<id>.glb` にして `NEXT_BIKES` から外し、`nextMouths` の数字を本体の表へ移し、`node tools/thumbs.cjs <id>` で車種選択の絵を撮り直す。
+`docs/ASSETS.md` の行を書き換え、古いスクリプト（`<id>.py`・`bike_*.py`・`rider.py`）を消す。
+
 ## オーナーがよしと言ったあと
 
 1. `<id>.next.glb` を `<id>.glb` にし、`blender-models.cjs` の `cars` の側でそのスクリプトを使う。`NEXT_CARS` から外す。

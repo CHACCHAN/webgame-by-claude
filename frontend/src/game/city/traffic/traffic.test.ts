@@ -4,10 +4,10 @@ import { GROUP_CAR, GROUP_PROXY, RAPIER, groups, initRapier } from '../../vehicl
 import { HOLD, ROAD } from '../format';
 import { light } from '../signals';
 import { FLEET, fleetOf, TOWN } from './fleet';
-import { weave, lanesOf, type Web } from './paths';
+import { like, weave, lanesOf, type Web } from './paths';
 import { FIELDS, Schedule, wanted, type Second } from './schedule';
 import { testTown } from './testTown';
-import { EPOCH, Timetable, type Fleet } from './timetable';
+import { EPOCH, TRAIL, Timetable, type Fleet } from './timetable';
 import { Marks } from './tracks';
 import { Parked } from './Parked';
 import { TownLife, type Vehicle } from './TownLife';
@@ -20,7 +20,7 @@ const flat: Ground = { surface: () => 0, heightAt: () => 0, kindAt: () => 0 };
 const E = 1482000;
 
 /** the state's insides, for the test */
-type Inside = { [K in keyof Timetable]: Timetable[K] } & { fore: Int32Array; last: Int32Array };
+type Inside = { [K in keyof Timetable]: Timetable[K] } & { fore: Int32Array; last: Int32Array; clear: Uint8Array };
 
 /** Drives a timetable and counts what must never happen. */
 function watch(web: Web, controllers: typeof roads.controllers, T: Inside, steps: number) {
@@ -127,6 +127,102 @@ describe('the timetable', () => {
     expect(Array.from(A.el)).toEqual(Array.from(B.el));
     expect(Array.from(A.odo)).toEqual(Array.from(B.odo));
     expect(Array.from(A.odo)).not.toEqual(Array.from(other.odo));
+  });
+});
+
+describe('streets of the third class', () => {
+  it('are as full as those of the next when they are wide and driven both ways, and sought after where one lives by night', () => {
+    // the first row, 6, 7 and 9 m from kerb to kerb
+    const row = (wide: number, oneway = false) => {
+      const town = testTown();
+      for (const s of town.streets) if (s.line[1] < 200 && s.line[3] < 200 && s.line[1] > -200 && s.line[3] > -200) (s.cls = ROAD.tertiary), (s.l = s.r = 5 * wide), (s.fwd = 1), (s.back = oneway ? 0 : 1), (s.oneway = oneway);
+      return town;
+    }, table = [0, 0, 1, 3.5, 7, 10, 10, 9], full = (town: typeof roads, nights?: { x: number; z: number; r: number }[]) => {
+      const w = weave(town, { nights }), own = w.runs.filter((r) => r.cls === ROAD.tertiary).map((r) => Math.round(1000 * like(r, table)) / 1000);
+      // (what turning off a bigger street into one of them weighs)
+      const off = w.runs.flatMap((r) => (r.cls === ROAD.tertiary ? [] : Array.from({ length: w.moveAt[r.id + 1] - w.moveAt[r.id] }, (_, k) => w.moveAt[r.id] + k))).find((m) => w.runs[w.moves.to[m]].cls === ROAD.tertiary)!;
+      return [Math.min(...own), Math.max(...own), w.moves.weight[off]];
+    };
+    expect(full(row(6)).slice(0, 2)).toEqual([3.5, 3.5]);
+    expect(full(row(7)).slice(0, 2)).toEqual([5.25, 5.25]);
+    expect(full(row(9)).slice(0, 2)).toEqual([7, 7]);
+    expect(full(row(9, true)).slice(0, 2)).toEqual([3.5, 3.5]);
+    expect(full(row(9))[2] / full(row(6))[2]).toBeCloseTo(500 / 110, 6);
+    expect(full(row(9), [{ x: 360, z: 0, r: 900 }])[2]).toBeCloseTo(4 * full(row(9))[2], 6);
+    for (const r of web.runs) expect(like(r, table)).toBe(table[r.cls]);
+  });
+});
+
+describe('buses', () => {
+  // poles on the left of either direction, in the middle of every block of the bigger streets (rows 1, 3, 5: 3.6 and 7.5 m from the middle to the kerb)
+  const poles = [1, 3, 5].flatMap((j) => Array.from({ length: 6 }, (_, i) => [-1, 1].flatMap((k) => [1200 * i + 600, 1200 * j + (i === 3 || i === 4 ? 60 : 0) + k * (j === 3 ? 83 : 44)])).flat()), served = weave(roads, { stops: poles }), kinds = fleetOf(TOWN), BUS = TOWN.findIndex((k) => k.id === 'bus');
+  it('call at the stops on their left, for as long as people need, and hold nobody up in a junction', () => {
+    expect(served.calls.length).toBe(poles.length / 2 - 1); // (one way leads into the corner between two one-way streets and nowhere from there: nobody drives it)
+    for (let l = 0; l < served.lanes; l++) for (let k = served.callAt[l]; k < served.callAt[l + 1]; k++) expect(served.slotOf[l]).toBe(0), expect(served.calls[k]).toBeGreaterThan(40), expect(served.calls[k]).toBeLessThan(75);
+    // (many buses, so that there is something to see)
+    const T = new Timetable(served, roads.controllers, { ...kinds, share: kinds.share.map((s, k) => (k === BUS ? 60 : s)) }, 7, E) as unknown as Inside, at = new Map<number, number>(), calls: number[] = [];
+    let overlap = 0;
+    for (let i = 0; i < 1350; i++) {
+      T.step();
+      for (let c = 0; c < T.n; c++) {
+        const e = T.el[c];
+        if (e < 0 || T.type[c] !== BUS) continue;
+        let here = false;
+        if (e < served.lanes && T.v[c] < 0.2) for (let k = served.callAt[e]; k < served.callAt[e + 1]; k++) here ||= Math.abs(served.calls[k] - T.s[c]) < 1.6;
+        if (here) at.set(c, (at.get(c) ?? 0) + 1), expect(T.s[c] - T.len[c]).toBeGreaterThan(0);
+        else if (at.has(c)) calls.push(at.get(c)!), at.delete(c);
+      }
+      for (let e = 0; e < served.n; e++) for (let q = T.last[e]; q >= 0 && T.fore[q] >= 0; q = T.fore[q]) if (T.s[T.fore[q]] - T.len[T.fore[q]] < T.s[q]) overlap++;
+    }
+    expect(overlap).toBe(0);
+    expect(calls.length).toBeGreaterThan(50);
+    expect(calls.filter((s) => s >= 15 && s <= 26).length / calls.length).toBeGreaterThan(0.9);
+  });
+  it('are the only ones: a town without them drives as if there were no stops', () => {
+    const none = fleetOf(TOWN.filter((k) => k.id !== 'bus')), a = new Timetable(served, roads.controllers, none, 7, E), b = new Timetable(web, roads.controllers, none, 7, E);
+    for (let i = 0; i < 500; i++) a.step(), b.step();
+    expect(Array.from(a.s)).toEqual(Array.from(b.s)), expect(Array.from(a.el)).toEqual(Array.from(b.el));
+  });
+});
+
+describe('whoever turns off at a signal', () => {
+  const walked = weave(roads, { walkers: true }), over = Array.from({ length: walked.n }, (_, w) => w).filter((w) => walked.crowd[w] > 0);
+  /** those who come to the crosswalks behind a turn, how many while the people are on them, how long they stood before them then, and how long somebody who had leave to go on stood in the junction when the others' green came */
+  const turned = (web: Web) => {
+    const T = new Timetable(web, roads.controllers, fleet, 7, E) as unknown as Inside, was = { s: new Float64Array(T.n), el: new Int32Array(T.n) }, count = { over: 0, early: 0, waited: 0, late: 0 };
+    for (let i = 0; i < 1350; i++) {
+      was.s.set(T.s), was.el.set(T.el);
+      T.step();
+      for (const w of over) {
+        const z = walked.zebra[w], L = web.length[w], to = web.to[w], own = web.light[w] & 1, g = roads.controllers[web.light[w] >> 1], first = g.cycle * g.split, h = (((T.t + g.offset) % g.cycle) + g.cycle) % g.cycle, since = own ? h - first : h, green = (own ? g.cycle - first : first) - 6, people = since >= 0 && since < Math.min(walked.crowd[w], 0.45 * green);
+        const look = (c: number, s: number, before: number) => {
+          if (before < z && s >= z) count.over++, people && count.early++;
+          if (T.v[c] < 0.3 && s > 0 && s < z) people && s > z - 3 ? count.waited++ : since > green + 5 && T.clear[c] && count.late++;
+        };
+        for (let c = T.last[w]; c >= 0; c = T.fore[c]) look(c, T.s[c], was.el[c] === w ? was.s[c] : -1);
+        for (let c = T.last[to]; c >= 0; c = T.fore[c]) if (was.el[c] === w) look(c, T.s[c] + L, was.s[c]);
+        else if (was.el[c] === to && T.trailEl[c * TRAIL + ((T.trail[c] - 1 + TRAIL) % TRAIL)] === w) look(c, T.s[c] + L, was.s[c] + L);
+      }
+    }
+    return count;
+  };
+  it('stands before the crosswalk until the people who set out with him are over', () => {
+    expect(over.length).toBeGreaterThan(20);
+    for (const w of over) expect(walked.light[w]).toBeGreaterThan(1), expect(walked.crowd[w]).toBeLessThan(20), expect(walked.zebra[w]).toBeGreaterThan(2);
+    // (nothing of it where nobody walks: there they drive as ever)
+    expect(web.crowd.every((s) => s === 0)).toBe(true);
+    const plain = turned(web), now = turned(walked);
+    expect(plain.early).toBeGreaterThan(100);
+    expect(now.early).toBe(0);
+    expect(now.waited).toBeGreaterThan(200);
+    // fewer turn off than without them, as at any crossing full of people, but it goes on, and none of them is caught in the junction
+    expect(now.over).toBeGreaterThan(0.75 * plain.over);
+    expect(now.late).toBe(0);
+  });
+  it('and all the rules of the road hold with that too', () => {
+    const bad = watch(walked, roads.controllers, new Timetable(walked, roads.controllers, fleet, 7, E) as unknown as Inside, 900);
+    expect([bad.overlap, bad.red, bad.stops]).toEqual([0, 0, 0]);
+    expect(bad.passed).toBeGreaterThan(300);
   });
 });
 

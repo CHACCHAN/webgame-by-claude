@@ -74,8 +74,9 @@ Color with the Displacement map in alpha (from 96 to 255), `<layer>_n.webp` = No
 | `shotcrete` | Concrete035 (Color and Displacement only) | sprayed slopes |
 | `concrete` | Concrete034 | kerbs, gutters, copings, slope frames, rock shed, bridge, the autobahn's structures |
 
-Our own, drawn in code by the same tool (no source images): `blockwall_c/n` (the wall of sloped blocks with its weep
-holes), `shotcrete_n` (the sprayed concrete's lumps), `cracks` (fatigue cracks, their pieces, grit for the road's wear),
+Our own, drawn in code by the same tool (no source images): `blockwall_c/n` (32 split-faced concrete blocks laid on the
+diagonal; the weather on the walls, their weep holes and joints are drawn by `render/weatheredConcrete.ts`, before and
+after in [the courses' sheet](visuals/courses/look-1.jpg)), `shotcrete_n` (the sprayed concrete's lumps), `cracks` (fatigue cracks, their pieces, grit for the road's wear),
 `roadmarks` (the same in wider cells: quality low's roads, the town's streets),
 `terrain/macro.webp` (slow noises), `terrain/wiremesh.webp` (the rockfall fence's net).
 
@@ -185,11 +186,14 @@ The running game draws the scene in 3D. No generated backgrounds or third-party 
 | `utility_pole` | 318,256 | 4,968 | Three standard concrete poles |
 | `utility_pole_transformer` | 449,360 | 9,800 | Three fitted poles including the local connections |
 
+The plain pole also carries the power line along Oboro's and Kirifuri's roads at quality ultra (`render/passPower.ts`): the
+model for the ten nearest poles, a plain shape of 92 triangles for all of them.
+
 Rebuild in `frontend` with `node tools/blender-models.cjs props town_house_a,town_hotel,utility_pole,utility_pole_transformer`.
 `town_kit.py`, `paint_town.py` and `town_strip.py` provide shared details and lettering. The glow texture's alpha
 channel encodes room IDs. The hotel reflection texture is projected from the geometry in memory. All the suspended
 spans and house connections are generated in `townWires.ts`. Both pole types use the same attachment points. If
-both files fail, their wires are left out too. The four files are requested only for Kirifuri.
+both files fail, their wires are left out too. The four files are requested only for Kirifuri (the plain pole for Oboro too, at quality ultra).
 
 The roadside's modules (2026-11-11; `tools/blender/roadside/<id>.py` → `node tools/blender-models.cjs roadside`
 → `frontend/public/models/roadside/*.glb`, laid along the road by `render/roadside.ts`): guardrail span (W-beam, splice,
@@ -385,8 +389,20 @@ outside)
 | `trains.bin`, `trains.webp`, `trains-skin.webp` | the trains of 山手線, 埼京線, 中央線快速 and 総武線各駅停車, a few thousand triangles a car, one picture for all | `tools/traffic-trains.ts` |
 | `taxi`, `keivan`, `hatchback`, `minivan`, `truck`, `bus` `.glb` | the town's own vehicles (switch `cityfleet`), 6,500–7,100 triangles, one texture each; firms, routes and plates invented | `tools/blender/traffic/<id>.py` |
 | `town.bin`, `town.webp` | the same six for the distance | `tools/traffic-wrap.ts town` |
+| `commuter.bin`, `commuter.webp`, `commuter-skin.webp` | the private line's train (switch `cityline`): a leading car of 4,661 triangles and a middle car of 4,448, one texture; a plain steel body with one band after no maker's, 各停 on its displays | `tools/blender/traffic/commuter.py` |
 
 Each file knows the stamp of the models it was made from; a vitest fails when a model changed without it.
+
+**The town's people** (`frontend/public/models/people/`, release switch `citypeople`; own work: no scan, no photograph, no
+recorded movement, nobody's likeness, no brand and nothing written on their clothes)
+
+| File | What | Made by |
+|---|---|---|
+| `people.bin` | the shapes (heads, hair, clothes, shoes, bags, glasses, masks, telephones) at four levels, the bones' matrices of the gaits and poses, where each shape's square lies in the pictures | `tools/blender/people/people.py`: bodies built after the published means of Japanese adults (AIST body dimensions 1991-92, size survey 2004-06: heights of the joints, breadths, girths), clothes draped on them by Blender's cloth, a gait worked out from the textbooks' joint angles of normal walking (Winter; Perry) with the standing foot held to the ground |
+| `cloth.webp`, `dye.webp` | folds and hollows; where the second and third colour go, light and dark of the cloth, where hair ends | same, then `tools/people-atlas.cjs` |
+
+Umbrellas are drawn in code (`src/game/city/people/PeopleView.ts`). Sheets: `docs/visuals/city/people-*.jpg`.
+
 The town's sound is synthesised while it plays (`src/game/audio/city.ts`): no recording, no file.
 
 **The loose things of the streets** (`frontend/public/models/things/`; behind the release switch `citythings` until the
@@ -576,6 +592,18 @@ sprockets, coiled shocks, multi-piston calipers, braided lines, fairing fastener
 + 3D ribbed accordion leather MotoGP rider. Fitted to Wikimedia Commons photos, used for measuring only; the photos'
 credits are in `tools/blender/bikes/fitdata/<id>/photos.json` (the fit tools were removed on 2026-12-04: git history). The makers' logos and
 the Hayabusa kanji are our own block shapes (owner's choice on logos).
+
+**Remodelled, waiting for the owner's look** (2026-12-25; `<id>.next.glb` beside the present files, shown with `?nextcars=1`; method:
+`docs/CAR_REMODEL.md`, the section on motorcycles; sheets: `docs/visuals/bikes/remodel-<id>.jpg`). All own: bodywork, frame, running gear and the
+rider are Blender scripts (`tools/blender/bikes/<id>_next.py` and its parts); lamp, instrument, disc and tyre pictures are drawn by them. The
+photographs (Wikimedia Commons, credits with licences and pages in `tools/blender/bikes/fitdata/<id>/ref/list.json`) were only looked at and
+measured; neither they nor anything that holds their pixels is in the repository. Tyre lettering is invented; the makers' marks are our own strokes.
+
+| Model | Subject | Size | Published dimensions (length × width × height, wheelbase, seat) | Photographs' licences |
+|---|---|---|---|---|
+| `hayabusa.next.glb` | Suzuki GSX1300R Hayabusa (1999) with its rider | 175 k tris, 2.8 MB | 2,140 × 740 × 1,155 mm, 1,485, 805; rake 24.2°, trail 97–98; 120/70ZR17, 190/50ZR17 ([1](https://www.motorcyclespecs.co.za/model/suzu/suzuki_gsxr1300.htm), [2](https://wikiwand.com/en/Suzuki_GSX-1300R)) | nine: public domain, CC0, CC BY 2.5, CC BY-SA 2.0 / 3.0 / 4.0 |
+| `ninjah2.next.glb` | Kawasaki Ninja H2 (2015) with its rider | 180 k tris, 2.8 MB | 2,085 × 770 × 1,125 mm, 1,455, 825; rake 24.5°, trail 103–104; 120/70ZR17, 200/55ZR17 ([1](https://bikez.com/motorcycles/kawasaki_ninja_h2_2015.php), [2](https://www.motorcycle.com/specs/kawasaki/sport/2015/ninja/h2/detail.html)) | seven: CC BY 2.0 / 4.0, CC BY-SA 4.0 |
+| `nsr250r.next.glb` | Honda NSR250R (MC21, 1990) with its rider | 172 k tris, 2.5 MB | 1,975 × 655 × 1,060 mm, 1,340 (some sources 1,345: the simulation's figure and the model's), 770; 110/70R17, 150/60R17 ([1](https://motorcyclespecs.co.za/model/Honda/honda_nsr250r_90.html), [2](https://nsr-world.com/nsr250r-history-mc21/)) | four: CC BY-SA 2.0 / 3.0 / 4.0 |
 
 ### Music: Suno Pro (batch 3)
 All music was remade by the owner with Suno (Pro plan, which grants commercial use of songs made while subscribed)

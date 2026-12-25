@@ -16,7 +16,8 @@
 // Only + − × ÷ √ and whole numbers are used (see `paths.ts`): they give the same bits in every browser.
 import { ALL_RED, YELLOW } from '../signals';
 import { HOLD, type Controller } from '../format';
-import { GIVE, KEEP, SLOTS, STRIPES, TURNS, type Web } from './paths';
+import type { LevelCrossings } from './crossings';
+import { GIVE, KEEP, RAILS, SLOTS, STRIPES, TURNS, like, type Web } from './paths';
 
 /** s: how long one state of the town's traffic is driven on, and how long before that it is set going */
 export const EPOCH = 1200, WARM = 150;
@@ -30,7 +31,13 @@ const BRAKE = 2.6, YIELD = 3;
 const GAP = 1.7, LINE = 0.8, SPACE = GAP + 0.9;
 /** m before a stop line in which no one changes lanes (the lines are solid there); m a street is long at least on which a truck finds its way into the lane beside */
 const SOLID = 30, OVER = 200;
-/** vehicles a kilometre of lane, by ROAD: how a big evening looks */
+/** s before a level crossing's bell from which on nobody sets out over it: an arm would come down on a long one */
+const HURRY = 6;
+/** of a green, how much at most one who turns waits for the people that crowd over the street he turns into; m before the stripes he does; m of a lane within which they begin */
+const PATIENT = 0.45, TOES = 1, REACH = 9;
+/** m/s²: what a bus brakes with for a stop, and what it would have to for one it lets pass; s more that it stands there at most */
+const SOFT = 1.3, HARD = 2.2, MORE = 7;
+/** vehicles a kilometre of lane, by ROAD (`like`: a wide street of the third class is as full as one of the next): how a big evening looks */
 const CROWD = [0, 0, 1, 3.5, 7, 10, 10, 9];
 
 /** what a truck or a bus keeps to */
@@ -41,6 +48,8 @@ export interface Heavy {
   bend: number;
   /** how quickly it gathers speed, of a car's 1 */
   pull: number;
+  /** it calls at the stops beside its lane, for so long at least (s) */
+  calls?: number;
 }
 /** what drives: lengths (m), how many of a hundred, and what the big ones keep to */
 export interface Fleet {
@@ -148,6 +157,11 @@ export class Timetable {
   private readonly ends: Uint8Array;
   /** it has halted at the stop line before it */
   private readonly halted: Uint8Array;
+  /** the bus stop it has called at last (−1 = none), and s it has stood at the one it is at */
+  private readonly called: Int32Array;
+  private readonly boards: Int32Array;
+  /** s each kind calls for at least (0 = it does not) */
+  private readonly calls: number[];
   /** s it has stood without a red light */
   private readonly still: Int32Array;
   private readonly wake: Int32Array;
@@ -164,6 +178,12 @@ export class Timetable {
   // the lights: by signal · 2 + phase
   private readonly lamp: Uint8Array;
   private readonly till: Float64Array;
+  /** … how long each phase has had green (s; far more while it has not), and for how much of it people crowd over the street a way turns into */
+  private readonly since: Float64Array;
+  private readonly crowd: Float64Array;
+  private readonly walkers: boolean;
+  /** the level crossings: 0 open, 1 their bell is about to begin, 2 shut */
+  private readonly bars: Uint8Array;
   private readonly seed: number;
   /** of each kind where it may drive (`routes`; null = everywhere) and how far that is (`astray`), of each vehicle its pull */
   private readonly routes: (Uint8Array | null)[];
@@ -172,13 +192,14 @@ export class Timetable {
   private readonly system: Uint8Array;
   private readonly inletSum: number[][];
 
-  constructor(readonly web: Web, private readonly controllers: Controller[], fleet: Fleet, seed: number, readonly epoch: number, crowd = 1) {
+  constructor(readonly web: Web, private readonly controllers: Controller[], fleet: Fleet, seed: number, readonly epoch: number, crowd = 1, private readonly crossings: LevelCrossings | null = null) {
     const n = web.n, S = (this.seed = Math.imul(seed ^ 0x5bd1e995, 0x2545f491) ^ Math.imul(epoch, 0x9e3779b1));
     this.t = epoch * EPOCH - WARM;
+    this.bars = new Uint8Array(crossings?.list.length ?? 0);
     // ---- who is there, and where he stands at first
     const at: [number, number][] = [];
     for (const r of web.runs) for (let k = 0; k < r.lanes; k++) {
-      const lane = r.first + k, want = (r.length / 1000) * CROWD[r.cls] * crowd * (0.6 + 0.8 * roll(S, lane, 1)), m = Math.min(Math.floor(r.length / 12), Math.floor(want + roll(S, lane, 2)));
+      const lane = r.first + k, want = (r.length / 1000) * like(r, CROWD) * crowd * (0.6 + 0.8 * roll(S, lane, 1)), m = Math.min(Math.floor(r.length / 12), Math.floor(want + roll(S, lane, 2)));
       // (from the front backwards)
       for (let i = m - 1; i >= 0; i--) at.push([lane, ((i + 0.55 + 0.3 * roll(S, lane, 3 + i)) * r.length) / m]);
     }
@@ -196,9 +217,15 @@ export class Timetable {
       const f = web.cross.way[k];
       if (web.cross.joins[k] && web.cross.give[k] === GIVE.always && web.runOf[web.from[f]] === web.runOf[web.from[w]]) this.ends[web.from[w]] = 1;
     }
+    (this.called = i32()), (this.boards = new Int32Array(N)), (this.calls = fleet.share.map((_, k) => fleet.heavy?.[k]?.calls ?? 0));
     (this.still = new Int32Array(N)), (this.wake = new Int32Array(N)), (this.next = f64()), (this.halt = f64()), (this.system = new Uint8Array(N));
     (this.near = new Int32Array(n)), (this.nearAt = new Int32Array(n).fill(-1)), (this.nearNext = new Int32Array(4 * N + 64)), (this.nearCar = new Int32Array(4 * N + 64)), (this.nearD = new Float64Array(4 * N + 64));
-    (this.lamp = new Uint8Array(2 * controllers.length + 2)), (this.till = new Float64Array(2 * controllers.length + 2));
+    (this.lamp = new Uint8Array(2 * controllers.length + 2)), (this.till = new Float64Array(2 * controllers.length + 2)), (this.since = new Float64Array(2 * controllers.length + 2).fill(1e9));
+    this.crowd = web.crowd.map((s, w) => {
+      const l = web.light[w], c = controllers[l >> 1];
+      return s && c ? Math.min(s, PATIENT * (c.cycle * (l & 1 ? 1 - c.split : c.split) - YELLOW - ALL_RED)) : 0;
+    });
+    this.walkers = this.crowd.some((s) => s > 0);
     const sum = fleet.share.reduce((a, b) => a + b, 0), small = Math.max(0, fleet.share.findIndex((_, k) => !fleet.heavy?.[k]));
     this.routes = fleet.share.map((_, k) => {
       const h = fleet.heavy?.[k];
@@ -227,7 +254,7 @@ export class Timetable {
     // (how much comes in at each end of the map)
     this.inletSum = web.inlets.map((list) => {
       let a = 0;
-      return Array.from(list, (r) => (a += web.runs[r].lanes * CROWD[web.runs[r].cls]));
+      return Array.from(list, (r) => (a += web.runs[r].lanes * like(web.runs[r], CROWD)));
     });
   }
 
@@ -345,15 +372,27 @@ export class Timetable {
 
   // ---- one second
   private lights() {
-    const { controllers, lamp, till, t } = this;
+    const { controllers, lamp, till, since, t } = this;
     for (let i = 1; i < controllers.length; i++) {
       const c = controllers[i], first = c.cycle * c.split, at = (((t + c.offset) % c.cycle) + c.cycle) % c.cycle;
       for (let p = 0; p < 2; p++) {
         const h = p ? at - first : at, long = p ? c.cycle - first : first, green = long - YELLOW - ALL_RED, red = green + YELLOW, k = 2 * i + p;
+        since[k] = h < 0 || h >= long ? 1e9 : h;
         if (h < 0 || h >= long || h >= red) (lamp[k] = 2), (till[k] = 0);
         else (lamp[k] = h + 1 < green ? 0 : 1), (till[k] = red - h);
       }
     }
+    const { crossings: rails, bars } = this;
+    if (rails) for (let i = 0; i < bars.length; i++) bars[i] = rails.shut(i, t) ? 2 : rails.soon(i, t, HURRY) ? 1 : 0;
+  }
+  /** Whether a way leads over a level crossing that is shut (or will be in a moment: `least` 1). */
+  private barred(w: number, least = 2) {
+    const r = this.web.rails[w];
+    return r > 0 && this.bars[r - 1] >= least;
+  }
+  /** Whether people crowd over the street a way turns into: they have set out with it. */
+  private walked(w: number) {
+    return this.crowd[w] > 0 && this.since[this.web.light[w]] < this.crowd[w];
   }
   /** Whether a vehicle `d` m before a stop line has to halt for its light. */
   private stops(k: number, d: number, v: number) {
@@ -363,7 +402,7 @@ export class Timetable {
   }
   /** Where each has to halt, and who comes near which junction. */
   private look() {
-    const { web, n, el, s, v, plan, turned, granted, halt, halted, near, nearAt, t } = this, { length, lanes, holdAt, holds, moves, slotOf, to, crossAt } = web;
+    const { web, n, el, s, v, plan, turned, granted, halt, halted, near, nearAt, t } = this, { length, lanes, holdAt, holds, moves, slotOf, to, crossAt, ahead } = web;
     let k = 0;
     for (let c = 0; c < n; c++) {
       let e = el[c];
@@ -378,7 +417,7 @@ export class Timetable {
             const d = base + holds.at[i];
             if (d <= 0.001) continue;
             const what = holds.kind[i], line = what === HOLD.signal || what === KEEP;
-            if (line ? (what !== KEEP && this.stops(holds.light[i], d, vc)) || this.filled(c, e, i, d) : !halted[c] || base > 0) {
+            if (line ? (what !== KEEP && this.stops(holds.light[i], d, vc)) || this.filled(c, e, i, d) : !halted[c] || base > 0 || (what === RAILS && this.bars[holds.light[i]] === 2 && vc * vc <= 2 * YIELD * d)) {
               halt[c] = d;
               // what it was granted beyond is given back
               if (granted[c] > at - turned[c]) this.back(c, at - turned[c]);
@@ -391,6 +430,15 @@ export class Timetable {
           if (m < 0 || at - turned[c] > KNOWN) break;
           e = moves.way[m * SLOTS + slotOf[e]];
           if (e < 0) break;
+          if (this.barred(e)) {
+            // a crossing right behind a junction, whose stop line is that junction's
+            const d = base - ahead[e];
+            if (d > 0.001 && vc * vc <= 2 * YIELD * d) {
+              halt[c] = d;
+              if (granted[c] > at - 1 - turned[c]) this.back(c, at - 1 - turned[c]);
+              break;
+            }
+          }
           if (crossAt[e + 1] > crossAt[e]) {
             if (nearAt[e] !== t) (nearAt[e] = t), (near[e] = -1);
             if (k === this.nearCar.length) this.wider();
@@ -403,7 +451,7 @@ export class Timetable {
   /** Whether the light one comes to next on a lane (behind it on the way of `next`, a move from there) is not green. */
   private red(lane: number, next = -1): boolean {
     const { holdAt, holds, length, moves, slotOf, to } = this.web;
-    for (let i = holdAt[lane]; i < holdAt[lane + 1]; i++) if (holds.kind[i] !== KEEP) return holds.kind[i] === HOLD.signal && this.lamp[holds.light[i]] !== 0;
+    for (let i = holdAt[lane]; i < holdAt[lane + 1]; i++) if (holds.kind[i] !== KEEP) return holds.kind[i] === RAILS ? this.bars[holds.light[i]] === 2 : holds.kind[i] === HOLD.signal && this.lamp[holds.light[i]] !== 0;
     const w = next < 0 || length[lane] > 40 ? -1 : moves.way[next * SLOTS + slotOf[lane]];
     return w >= 0 && this.red(to[w]);
   }
@@ -452,8 +500,8 @@ export class Timetable {
   }
 
   private choose() {
-    const { web, n, el, s, v, len, temper, pull, fore, last, plan, turned, granted, clear, halt, held, next, guest, guestNext, guestOf, halted, still } = this;
-    const { length, speed, lanes, moves, slotOf, from, to, lead: curve, ahead, wait, forkAt, fork, crossAt } = web, safe = Timetable.safe;
+    const { web, n, el, s, v, len, temper, pull, fore, last, plan, turned, granted, clear, halt, held, next, guest, guestNext, guestOf, halted, still, walkers } = this;
+    const { length, speed, lanes, moves, slotOf, from, to, lead: curve, ahead, wait, zebra, forkAt, fork, crossAt, callAt } = web, safe = Timetable.safe;
     for (let c = 0; c < n; c++) {
       let e = el[c];
       if (e < 0) continue;
@@ -482,13 +530,25 @@ export class Timetable {
         const w = safe(halt[c] - LINE - own, vc, 0, BRAKE);
         if (w < u) (u = w), (why = 1);
       }
+      if (e < lanes && callAt[e + 1] > callAt[e] && this.calls[this.type[c]]) {
+        const x = this.call(c, e);
+        if (x < u) (u = x), (why = 1);
+      }
+      // (who turns stands before the stripes until the people are over; they may begin on the lane he comes to)
+      if (walkers) {
+        const w = e >= lanes ? e : sc < REACH && this.trail[c] ? this.trailEl[c * TRAIL + ((this.trail[c] - 1) % TRAIL)] : -1, d = w < lanes || !this.walked(w) ? -1 : zebra[w] - sc - (e < lanes ? length[w] : 0);
+        if (d > 0) {
+          const x = safe(d - TOES, vc, 0, BRAKE);
+          if (x < u) (u = x), (why = 1);
+        }
+      }
       // along the way ahead
       let base = -sc, k = 0, at = turned[c];
       if (e >= lanes) {
         if (sc < curve[e]) u = Math.min(u, safe(curve[e] - sc, vc, this.round(c, e), 1.9));
         if (!clear[c] && wait[e] >= 0) {
           // it waits in the middle of the junction
-          if ((a < 0 || clear[a]) && this.free(c, e, base, 0)) (clear[c] = 1), (this.load[to[e]] += len[c] + SPACE);
+          if ((a < 0 || clear[a]) && !this.walked(e) && this.free(c, e, base, 0)) (clear[c] = 1), (this.load[to[e]] += len[c] + SPACE);
           else {
             const w = safe(wait[e] - sc, vc, 0, BRAKE);
             if (w <= u) (u = w), (why = 2);
@@ -533,7 +593,7 @@ export class Timetable {
                 break;
               }
             } else {
-              if (ask && this.free(c, w, end, k)) k = Math.max(k, granted[c] - 1);
+              if (ask && !this.walked(w) && this.free(c, w, end, k)) k = Math.max(k, granted[c] - 1);
               else {
                 // into the junction as far as the place where it waits, if that is empty
                 const in_ = ask && this.middle(c, w), first = end - ahead[w], x = safe(in_ ? end + wait[w] : first > 0 ? first - LINE - own * 0.6 : end - 0.4, vc, 0, BRAKE);
@@ -544,6 +604,10 @@ export class Timetable {
           }
           k++;
           u = Math.min(u, safe(end + curve[w], vc, this.round(c, w), 1.9));
+          if (this.walked(w)) {
+            const x = safe(end + zebra[w] - TOES, vc, 0, BRAKE);
+            if (x < u) (u = x), (why = 1);
+          }
           lead ||= leads;
           if (crossAt[w + 1] > crossAt[w]) u = Math.min(u, this.blocked(c, w, end));
           (base = end), (e = w);
@@ -570,6 +634,25 @@ export class Timetable {
     }
   }
 
+  /** How fast a bus may be for the next stop beside its lane: it halts there, its doors open for a while, and it goes on. */
+  private call(c: number, e: number) {
+    const { web, s, v, called, boards } = this;
+    for (let i = web.callAt[e]; i < web.callAt[e + 1]; i++) {
+      const d = web.calls[i] - s[c], vc = v[c];
+      if (d < -0.6 || called[c] === i) continue;
+      // (nobody waits there whom it would have to brake hard for)
+      if (vc * vc > 2 * HARD * Math.max(0.1, d)) (called[c] = i), (boards[c] = 0);
+      else if (d < 1.5 && vc < 0.2 && ++boards[c] > this.calls[this.type[c]] + MORE * roll(this.seed ^ 0x3b5, c, i)) (called[c] = i), (boards[c] = 0);
+      else return Timetable.safe(d, vc, 0, SOFT);
+    }
+    return 1e9;
+  }
+  /** Whether a bus comes to a stop beside the lane at the kerb while it can still get over there. */
+  private due(c: number, lane: number, rest: number) {
+    const { callAt, calls } = this.web, s = this.s[c];
+    for (let i = callAt[lane]; i < callAt[lane + 1]; i++) if (calls[i] > s + 40 && calls[i] < s + rest) return true;
+    return false;
+  }
   /** Whether somebody ahead of it on its lane waits there without leave to go on. */
   private behind(c: number, e: number) {
     const { fore, granted, guest, guestNext, s, el } = this, a = fore[c];
@@ -658,13 +741,18 @@ export class Timetable {
    * stand again. If it is, it is granted.
    */
   private free(c: number, w: number, d: number, k: number): boolean {
-    const { web, plan, turned, granted, len, load, last, clear, s, chain } = this, { crossAt, to, length, moves, slotOf, holdAt, holds, forkAt, fork, outlet, runOf, light } = web;
+    const { web, plan, turned, granted, len, load, last, clear, s, chain } = this, { crossAt, to, length, moves, slotOf, holdAt, holds, forkAt, fork, outlet, runOf, light, rails } = web;
     const onIt = this.el[c] === w, room = len[c] + SPACE, tired = this.still[c] >= 25 + (c & 15);
-    let m = 0, at = k + (onIt ? 0 : 1);
+    // (over rails: nobody goes onto them who cannot stand behind them with all his length, however long he has waited)
+    let m = 0, at = k + (onIt ? 0 : 1), over = false;
     for (;;) {
       const l = to[w], busy = crossAt[w + 1] > crossAt[w], short = this.holds[l] < len[c] + 0.5;
+      if (rails[w]) {
+        if (this.barred(w, 1)) return false;
+        over = true;
+      }
       // (where nothing crosses, over a crosswalk with its light: only behind those who stand)
-      if ((busy || m || light[w]) && !short && this.full(l, len[c], !busy && !m, plan[c * PLAN + ((turned[c] + at) % PLAN)])) return false;
+      if ((busy || m || light[w] || over) && !short && this.full(l, len[c], !busy && !m && !over, plan[c * PLAN + ((turned[c] + at) % PLAN)])) return false;
       if (busy) {
         if (!onIt || m) {
           // (not behind one who waits in the middle)
@@ -676,9 +764,13 @@ export class Timetable {
       }
       chain[m++] = l;
       // nobody can stand on that lane: the next way has to be free as well (after a long wait it goes in all the same)
-      if (!short || !(busy || m > 1) || tired || m > 3 || outlet[runOf[l]]) break;
+      if (over && short && m > 3) return false;
+      if (!short || (!over && (!(busy || m > 1) || tired || m > 3)) || outlet[runOf[l]]) break;
       const next = plan[c * PLAN + ((turned[c] + at++) % PLAN)], w2 = next < 0 ? -1 : moves.way[next * SLOTS + slotOf[l]];
-      if (w2 < 0) break;
+      if (w2 < 0) {
+        if (over) return false;
+        break;
+      }
       for (let i = holdAt[l]; i < holdAt[l + 1]; i++) if (holds.kind[i] === HOLD.signal && this.lamp[holds.light[i]] === 2) return false;
       (d += length[w] + length[l]), (w = w2);
     }
@@ -889,7 +981,8 @@ export class Timetable {
           return can(w) && !ends[r.first + k] && (m2 < 0 || can2(moves.way[m2 * SLOTS + slotOf[to[w]]]));
         };
         if (!good(slot)) dir = good(slot - 1) ? -1 : good(slot + 1) ? 1 : 0;
-        else if (((t >> 1) + c) % 6 === 0) {
+        else if (slot && this.calls[this.type[c]] && good(slot - 1) && this.due(c, r.first, rest)) dir = -1;
+        else if (((t >> 1) + c) % 6 === 0 && !this.calls[this.type[c]]) {
           // the queue beside it is shorter
           const gap = (lane: number) => {
             let q = last[lane];
