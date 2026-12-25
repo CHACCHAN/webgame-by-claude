@@ -215,6 +215,18 @@ export class TownLife {
     this.players.length = this.count;
     for (const [b, s] of this.seen) if (s.frame !== this.frame) this.seen.delete(b);
   }
+  /**
+   * A vehicle has just been put down somewhere (a start, R, a battle's grid, a station). Who stands there, or could not
+   * stop before it, is gone before the physics' next step: one put into another is pressed half a metre into the road
+   * and stays there. (`meet` sees by itself only who has come more than 12 m, and that a frame later. R is often a
+   * shorter way: out of a crash, or from beside a queue, into the lane where the queue stands.)
+   */
+  putDown(v: Vehicle) {
+    for (const b of v.shade) this.seen.delete(b);
+    this.count = 0;
+    this.box(v, v === this.own(), 0);
+    for (let k = 0; k < this.count; k++) this.traffic?.part(this.players[k]);
+  }
   private box(v: Vehicle, solid: boolean, dt: number) {
     if (!v.root.visible) return;
     const cars = v.spec.train ? v.shade.length : 1;

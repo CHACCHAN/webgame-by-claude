@@ -463,8 +463,8 @@ function gable(s: Solids, b: Box, top: number, l: Look, d: Dice, near: boolean) 
     s.tri(p(W, D, y), p(W, -D, y), p(R, 0, ridge), c);
     s.tri(p(-W, -D, y), p(-W, D, y), p(-R, 0, ridge), c);
   } else {
-    const g = w / 2, k = depth / 2, up = y + rise * (1 - k / D);
-    // gable ends, on the walls' line under the eaves
+    const g = w / 2 + 0.02, k = depth / 2, up = y + rise * (1 - k / D);
+    // gable ends, two centimetres before the walls they reach down over (in the walls' own plane the two showed through each other)
     for (const q of [1, -1]) {
       const a = p(q * g, q * k, top - 0.3), f = p(q * g, -q * k, top - 0.3);
       s.quad(a, f, p(q * g, -q * k, up - 0.02), p(q * g, q * k, up - 0.02), end);

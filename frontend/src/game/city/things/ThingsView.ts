@@ -154,7 +154,8 @@ export class ThingsView {
   /** the vertex stage: a corner of a piece of a thing, in the world */
   private place(table: THREE.Texture): N {
     return Fn((builder: NodeBuilder) => {
-      const n: N = int((attribute('pick', 'float') as N).add(0.5)).toVar(), thing: N = n.div(4096).toVar(), piece: N = n.mod(4096).toVar(), k: N = int(positionGeometry.x.add(0.5));
+      // (as it is: near 2^24 a half added to it makes an odd number the next one)
+      const n: N = int(attribute('pick', 'float') as N).toVar(), thing: N = n.div(4096).toVar(), piece: N = n.mod(4096).toVar(), k: N = int(positionGeometry.x.add(0.5));
       const c: N = ivec2(piece.mod(ACROSS).mul(6 * PIECE).add(k.mul(2)), piece.div(ACROSS)).toVar();
       const a: N = (textureLoad(table, c) as N).toVar(), b: N = (textureLoad(table, c.add(ivec2(1, 0))) as N).toVar();
       const rec = this.record(thing), at = rec(0), turn = rec(1), look = rec(2), more = rec(3);

@@ -467,7 +467,7 @@ export class Traffic {
     this.shown.push(c);
   }
   /** Somebody is put down on the road: those that stand there, or could not stop before him, are gone until nobody looks. */
-  private part(p: Player) {
+  part(p: Player) {
     for (const c of this.shown) if (Math.abs(p.x - c.x) < 40 && Math.abs(p.z - c.z) < 40 && this.close(p, c.x, c.z, this.sinOf(c), this.cosOf(c), c.v, c.kind)) {
       if (c.home) this.drop(c);
       else this.give(c), (c.shown = false), (c.mode = MODE.time);
