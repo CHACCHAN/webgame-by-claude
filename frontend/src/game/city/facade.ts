@@ -120,6 +120,8 @@ export function facadeMaterial({ near, signs, names, boards, rooms, walls = plai
         const parts: N = max(floor(w.div(7.5).add(0.6)), 1), span: N = w.div(parts), k: N = clamp(floor(u.div(span)), 0, parts.sub(1)), W: N = max(span, 3.6), rx: N = u.sub(k.mul(span)).add(W.sub(span).mul(0.5));
         const at: N = intoRoom(vec2(rx, v), d, vec3(W, h, 5.5)).toVar(), lod: N = max(log2(max(pu.div(W).mul(wide), pv.div(h).mul(tall))).sub(0.4), 0).toVar();
         at.assign(inCell(at, lod, float(wide), float(tall)));
+        // (halls stand in a row behind a tower's glass: every other one the other way round)
+        at.x.assign(mix(at.x, float(1).sub(at.x), step(13.5, shop).mul(step(rnd(seed, 83), 0.5))));
         const picture: N = shine((texture(rooms!, vec2(fract(shop.div(4)).add(at.x.div(4)), float(1).sub(floor(shop.div(4)).add(float(1).sub(at.y)).div(8)))) as N).level(lod).rgb).toVar();
         const seen: N = picture.mul(FACADE.shop.mul(light).mul(1.9).add(FACADE.sky.mul(0.16))).mul(rnd(seed, 61).mul(0.5).add(0.75)).toVar();
         // frames: posts, a rail over the doors, the foot; a lattice of wood before some panes
