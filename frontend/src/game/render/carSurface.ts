@@ -4,7 +4,7 @@ import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, TempNode, type NodeBui
 import { Fn, If, cameraViewMatrix, clearcoat, context, clearcoatNormalView, clearcoatRoughness, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, select, smoothstep, specularF90, uniform, vec3, vec4 } from 'three/tsl';
 import { renderTable } from './renderTable';
 import { LAND, groundLight, type Preset } from './Environment';
-import { cityFronts, cityOpen } from './cityLight';
+import { cityFronts, cityGlow, cityOpen } from './cityLight';
 import { LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, type FieldLamp, type LampField } from './lampField';
 import { LAMP_GLINT, lampPool } from './lampFieldNode';
 import { wetness } from './weather';
@@ -14,7 +14,9 @@ import { rainOnCoat } from './rainBeads';
 import { skyRadiance } from './sky';
 import { plainValue } from './ownRefresh';
 import { paintNodes } from './paintFlakes';
-import { probeDiffuse, probeLevel, probeLight, probeLobe, probeNight, probeReach, probeShare, probing } from './reflectionProbe';
+import { roadFilm } from './roadFilm';
+import { softboxes } from './softbox';
+import { probeDiffuse, probeLevel, probeLight, probeLobe, probeMirror, probeNight, probeReach, probeShare, probing } from './reflectionProbe';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -98,6 +100,24 @@ export function onCarsGround<T extends THREE.Object3D>(root: T): T {
   return root;
 }
 
+/**
+ * A material made anew from one of a vehicle's (the optics of its lamps and plates, the four wheels drawn as one) mirrors what
+ * that one would: three.js' `copy` leaves the surroundings out. (Until 12-26 every car's rims, tyres, plates, black trim and cabin
+ * stood under the open sky while its paint stood in the street: white as plastic at dawn, blue under the moon.)
+ */
+export function sameSurroundings<T extends THREE.Material>(material: T, source: THREE.Material): T {
+  const { envNode } = source as { envNode?: unknown };
+  if (envNode) (material as { envNode?: unknown }).envNode = envNode;
+  return material;
+}
+
+/** A mesh that stands for a part of a vehicle, made after `onCarsGround`: it belongs to that vehicle. */
+export function standsFor(mesh: THREE.Mesh, part: THREE.Mesh) {
+  const root = roots.get(part);
+  if (root) roots.set(mesh, root);
+  sameSurroundings(mesh.material as THREE.Material, part.material as THREE.Material);
+}
+
 const NO_CAR = new THREE.Vector4(0, 1, 0, 1e4);
 const _n = new THREE.Vector3(), _o = new THREE.Vector3();
 /**
@@ -143,6 +163,12 @@ const lengthAxis: N = plainValue(uniform(new THREE.Vector3(0, 0, 1)) as N).onObj
  * realism first.
  */
 export const lampStreak = { along: 0.4, across: 0.02, glow: 0.35, wide: 4, gain: 2, cap: 2, reach: 25 };
+/**
+ * … and where the frames are gathered over time and the remodelled bodies carry their curvature both ways (quality ultra): the lamp as the
+ * small thing it is, a point on a flat panel and a thin line along a shoulder or a crease, as a photograph by night has it. In a car seen
+ * from eight metres it is a few pixels wide: it may be many times the picture's white without setting the roof on fire.
+ */
+const POINTS = { along: 0.05, across: 0.012, glow: 0.012, wide: 4, gain: 14, cap: 9, reach: 25 };
 
 // ---- the lamps near the camera: where each fixture hangs + how much of it counts (it comes in from nothing at the
 // edge of the list), and its colour
@@ -207,6 +233,7 @@ class Shared {
   readonly streak: { along: N; across: N; glow: N; wide: N; gain: N; cap: N; reach: N };
 
   constructor(lamps: LampField) {
+    if (this.share) Object.assign(lampStreak, POINTS);
     const u = (k: keyof typeof lampStreak): N => (uniform(lampStreak[k]) as N).setGroup(renderGroup).onRenderUpdate(() => lampStreak[k]);
     this.streak = { along: u('along'), across: u('across'), glow: u('glow'), wide: u('wide'), gain: u('gain'), cap: u('cap'), reach: u('reach') };
     const light = new THREE.Color();
@@ -273,7 +300,10 @@ class SurroundingsNode extends TempNode {
         const dir: N = uv.toVar(), light: N = vec3(environment).toVar();
         const V: N = (positionViewDirection as N).toVar(), M: N = (normalView as N).toVar(), P: N = (positionWorld as N).toVar();
         If(share.greaterThan(0), () => {
-          light.assign(mix(light, diffuse ? probeDiffuse(dir, true) : this.probed(P, dir, level, V, M), share));
+          // What lights a panel is counted once: the shops' and signs' share that every material gets from the lamps' node
+          // (`cityGlow`) is in the cube already. And the plain cube, not the one whose signs are lifted for the mirror images:
+          // lit by those a white car stood brighter than the shop windows it was lit by.
+          light.assign(mix(light, diffuse ? max((probeDiffuse(dir) as N).sub(cityGlow().div(Math.PI)), 0) : this.probed(P, dir, level, V, M), share));
         });
         return light;
       })();
@@ -296,18 +326,23 @@ class SurroundingsNode extends TempNode {
       if (share) {
         const P: N = (positionWorld as N).toVar();
         image = vec3(0).toVar();
-        const streaks: N = coat ? this.lampStreaks(level).toVar() : null;
+        const streaks: N = coat ? this.lampStreaks(level).toVar() : null, sharp: N = probeMirror(dir, level).toVar();
         If(share.lessThan(1), () => {
           image.assign(workedOut(dir));
         });
         If(share.greaterThan(0), () => {
-          image.assign(mix(image, probeLight(P, dir, this.reach(P, dir), probeLevel(level), true), share));
+          image.assign(mix(image, probeLight(P, dir, this.reach(P, dir), sharp, true), share));
         });
-        return coat ? image.add(streaks) : image;
+        return coat ? image.add(streaks).add(this.hung(P, dir, level)) : image;
       }
       image = workedOut(dir);
-      return coat ? image.add(this.lampStreaks(level)) : image;
+      return coat ? image.add(this.lampStreaks(level)).add(this.hung(positionWorld, dir, level)) : image;
     })();
+  }
+
+  /** the strips of light over a vehicle that is shown (`softbox.ts`) */
+  private hung(P: N, D: N, rough: N): N {
+    return softboxes(P, D, lengthAxis, dot(groundPlane.xyz, P).add(groundPlane.w), (rough as N).mul(rough).mul(2));
   }
 
   /** how far from `P` along `D` (world) the probe's pictures show something (m) */
@@ -322,7 +357,7 @@ class SurroundingsNode extends TempNode {
     If(rough.lessThan(0.62), () => {
       light.assign(probeLobe(P, V, M, rough, this.reach(P, D), 8, float(0), null, float(0), true));
     }).Else(() => {
-      light.assign(probeLight(P, D, float(30), probeLevel(rough), true));
+      light.assign(probeLight(P, D, float(30), probeLevel(rough, true), true));
     });
     return light;
   }
@@ -456,15 +491,19 @@ class PaintMaterial extends MeshPhysicalNodeMaterial {
 
 /** Paint under a clear coat (the body colour, the two-tone's second colour). */
 export function paintMaterial(params: THREE.MeshPhysicalMaterialParameters): THREE.MeshPhysicalMaterial {
-  const mat = new PaintMaterial(params as never);
+  const mat = mirroring(new PaintMaterial(params as never));
   // (flakes a pixel wide hold still only where the frames are gathered over time)
   const fine = probing() ? paintNodes() : null;
   if (fine) {
     mat.normalNode = fine.normal;
     mat.roughnessNode = fine.roughness;
+    filmed ??= roadFilm((positionWorld as N).dot(groundPlane.xyz).add(groundPlane.w), mat.clearcoatRoughnessNode);
+    mat.colorNode = filmed.colour;
+    mat.clearcoatRoughnessNode = filmed.rough;
   }
-  return mirroring(mat) as unknown as THREE.MeshPhysicalMaterial;
+  return mat as unknown as THREE.MeshPhysicalMaterial;
 }
+let filmed: ReturnType<typeof roadFilm> | null = null;
 
 /**
  * A pane of glass: it mirrors like the coat, and lets the cabin behind it through, dimmed by its tint (`opacity`),
@@ -545,6 +584,8 @@ export function glassMaterial(params: THREE.MeshPhysicalMaterialParameters): THR
   mat.userData.carGlass = true;
   // Under the coat the pane still has the lamps' point highlights: where a curved side window met one, a white ball
   // with a halo over half the car. Its image stops growing where it does in a house's window.
-  mat.userData.lampGlint = LAMP_GLINT;
+  // With the probe the lamps are in the coat's image as thin lines (`lampStreaks`), and nothing is left for the face under it:
+  // its highlight lay over the windscreen as a wide grey veil.
+  mat.userData.lampGlint = probing() ? 0.02 : LAMP_GLINT;
   return mirroring(mat) as unknown as THREE.MeshPhysicalMaterial;
 }

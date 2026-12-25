@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CubeRenderTarget, NodeMaterial, QuadMesh } from 'three/webgpu';
-import { Break, Fn, If, Loop, cameraWorldMatrix, cos, cubeTexture, dot, float, floor, fract, int, log2, max, min, renderGroup, select, sin, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { renderTable } from './renderTable';
+import { Break, Fn, If, Loop, cameraWorldMatrix, cos, cubeTexture, dFdx, dFdy, dot, float, floor, fract, int, log2, max, min, renderGroup, select, sin, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { GameRenderer } from './RenderHost';
 import { REFLECTION_LAYER } from './viewLayers';
 import { perObject } from './ownRefresh';
@@ -54,7 +54,9 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  * A face of the cube and the picture it is averaged from (px): the faces have no other anti-aliasing. (256 from 512
  * costs 0.27 ms of GPU time a face, 512 from 768 0.55 ms on a RX 5700 XT; a door panel's image is crisper with it.)
  */
-const SIZE = 512, SHOT = 768;
+const SIZE = 512, SHOT = 896;
+/** … and of the vehicles' own cube (`bright`): in a flat pane a texel of 512 was seven pixels of the picture wide (1024 cost the town 0.8 ms of GPU time a frame more than 768) */
+const FINE = 896;
 /** a car up to `NEAR` metres from the cube's middle mirrors the cube, from `FAR` on the worked-out surroundings */
 const NEAR = 14, FAR = 36;
 /** a move (m) between two frames over what the car drives in the longest one the game counts (s): everything is taken anew */
@@ -164,16 +166,16 @@ export function makeProbe(lights: THREE.Object3D) {
   });
 }
 
-const newCube = (name: string) => {
-  const target = new CubeRenderTarget(SIZE, {
+const newCube = (name: string, size: number) => {
+  const target = new CubeRenderTarget(size, {
     type: THREE.HalfFloatType, format: THREE.RGBAFormat, colorSpace: THREE.NoColorSpace, depthBuffer: false,
     generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
   });
   target.texture.name = name;
   return target;
 };
-const cubeTarget = () => (cube ??= newCube('reflection-probe'));
-const brightTarget = () => (bright ??= newCube('reflection-probe-bright'));
+const cubeTarget = () => (cube ??= newCube('reflection-probe', SIZE));
+const brightTarget = () => (bright ??= newCube('reflection-probe-bright', FINE));
 
 /** the game mirrors a probe's cube (quality ultra) */
 export const probing = () => live;
@@ -487,7 +489,19 @@ export function probeLight(P: N, D: N, reach: N, level: N, lit = false): N {
 }
 
 /** the level of the cube whose texel is as wide as the GGX lobe of a surface of roughness `rough` */
-export const probeLevel = (rough: N): N => max(log2(max(rough.mul(rough), 1e-4)).add(Math.log2(SIZE) + 1.1), 0);
+export const probeLevel = (rough: N, lit = false): N => max(log2(max(rough.mul(rough), 1e-4)).add(Math.log2(lit ? FINE : SIZE) + 1.1), 0);
+
+/**
+ * The level for the image in a coat or a pane along `D`: as sharp as the picture can show it. three.js never lets a surface be
+ * smoother than 0.0525 (its lamps are points) and widens it where it bends; read by that, every image on a flat door lay out
+ * of focus by six texels, and one on a crease flickered. What counts is how far apart two neighbouring pixels look.
+ * (Derivatives: outside every `If`.)
+ */
+export function probeMirror(D: N, rough: N): N {
+  const apart: N = max((dFdx(D) as N).length(), (dFdy(D) as N).length());
+  const pixel: N = log2(max(apart, 1e-6)).add(Math.log2(FINE / 2) - 0.25);
+  return max(max(pixel, log2(max((rough as N).mul(rough).sub(0.0525 ** 2), 1e-6)).add(Math.log2(FINE) + 1.1)), 0);
+}
 
 /**
  * The surroundings in a rough metal or paint: `taps` directions of the GGX lobe round the mirror direction, so that at
@@ -500,7 +514,7 @@ export const probeLevel = (rough: N): N => max(log2(max(rough.mul(rough), 1e-4))
  * page over a second longer to make.)
  */
 export function probeLobe(P: N, V: N, M: N, rough: N, reach: N, taps = 8, least: N = float(0), spin: N | null = null, fixed: N = float(0), lit = false): N {
-  const a2: N = max(rough.mul(rough), 0.002).pow2().toVar();
+  const size = lit ? FINE : SIZE, a2: N = max(rough.mul(rough), 0.002).pow2().toVar();
   const X: N = select(M.y.abs().lessThan(0.9), vec3(0, 1, 0), vec3(1, 0, 0)).cross(M).normalize().toVar();
   const Y: N = M.cross(X).toVar(), eye: N = V.toVar(), from: N = P.toVar(), far: N = float(reach).toVar(), finest: N = float(least).toVar();
   const sum: N = vec4(0).toVar();
@@ -522,7 +536,7 @@ export function probeLobe(P: N, V: N, M: N, rough: N, reach: N, taps = 8, least:
       // (a sample stands for 1 / (n · pdf) of the sphere: the level whose texel is about as wide, half a level blurrier)
       const k: N = cos2.mul(a2.sub(1)).add(1).toVar();
       const pdf: N = a2.div(k.mul(k).mul(Math.PI)).mul(cosT).div(VH.mul(4));
-      const level: N = log2(float((6 * SIZE * SIZE) / (4 * Math.PI * taps)).div(max(pdf, 1e-4))).mul(0.5).add(0.5).clamp(finest, Math.log2(SIZE) - 1).toVar();
+      const level: N = log2(float((6 * size * size) / (4 * Math.PI * taps)).div(max(pdf, 1e-4))).mul(0.5).add(0.5).clamp(finest, Math.log2(size) - 1).toVar();
       const d: N = (cameraWorldMatrix as N).mul(vec4(L, 0)).xyz.normalize().toVar();
       const reached: N = spin ? select(fixed.greaterThan(0), far, reachAgain(from, d, far, level, lit)) : far;
       sum.addAssign(vec4(probeLight(from, d, reached, level, lit), 1).mul(w));
@@ -538,7 +552,7 @@ export function probeDiffuse(n: N, lit = false): N {
   const X: N = select(m.y.abs().lessThan(0.9), vec3(0, 1, 0), vec3(1, 0, 0)).cross(m).normalize().toVar();
   const Y: N = m.cross(X).toVar();
   // one sample along the normal and four at 55 degrees, each on a level about as wide as the space between them
-  const level = float(Math.log2(SIZE) - 1.4);
+  const level = float(Math.log2(lit ? FINE : SIZE) - 1.4);
   const sum: N = seen(m, level, lit).rgb.mul(0.32).toVar();
   for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) sum.addAssign(seen(m.mul(0.574).add(X.mul(0.819 * x)).add(Y.mul(0.819 * y)), level, lit).rgb.mul(0.17));
   return sum;

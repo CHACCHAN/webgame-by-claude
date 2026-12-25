@@ -9,7 +9,7 @@ import { RidePose } from '../vehicle/ride';
 import { poseShell } from './rideClearance';
 import { reverseSockets, TAIL_LEVEL, wireOptics } from './rearOptics';
 import type { RearLamp } from './rearGround';
-import { insideGlass } from './carSurface';
+import { insideGlass, sameSurroundings } from './carSurface';
 import { buildCar, paintFinish, paintParts, type CarRig } from './CarModel';
 import { clamp, damp } from '../util/math';
 import { beamCones, type VolumeSpot } from './volumetricLights';
@@ -634,7 +634,7 @@ export class CarVisual implements ShadeBody, MotionBody {
     });
     const from = part as THREE.Mesh | null;
     if (!from) return [];
-    const lit = lens.clone();
+    const lit = sameSurroundings(lens.clone(), lens);
     lit.emissiveIntensity = 1;
     const standIn = new THREE.Mesh(from.geometry, lit);
     standIn.castShadow = from.castShadow;

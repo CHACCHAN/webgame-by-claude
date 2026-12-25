@@ -10,6 +10,7 @@ import { glassMaterial, onCarsGround, paintMaterial } from './carSurface';
 import { hasExhaust, type Finish } from '../vehicle/kinds';
 import { outlet, type Outlet, tailpipes } from './tailpipes';
 import { COLORS, paintFinishOf } from '../vehicle/paints';
+import { headLens, ownGlow, tailLens } from './lampGlass';
 import { CAR_MOVED, type HullSource } from './shadowHull';
 
 /**
@@ -199,7 +200,7 @@ function flakeRoughness(base: number, color: THREE.Color) {
  * pigment is what one sees.
  */
 export function deep(color: THREE.Color) {
-  const top = Math.max(color.r, color.g, color.b, 1e-4), pure = 1 - Math.min(color.r, color.g, color.b) / top, k = top * (1 - 0.3 * pure);
+  const top = Math.max(color.r, color.g, color.b, 1e-4), pure = 1 - Math.min(color.r, color.g, color.b) / top, k = top * (1 - 0.35 * pure);
   return color.setRGB((color.r / top) ** 1.9 * k, (color.g / top) ** 1.9 * k, (color.b / top) ** 1.9 * k);
 }
 const LAYERED: ReadonlySet<Finish> = new Set<Finish>(['metallic', 'pearl']);
@@ -320,8 +321,9 @@ export function createCarMaterials(spec: CarSpec, bodyColor = spec.colors.body):
     }),
     trim: new THREE.MeshStandardMaterial({ color: '#0d0e10', metalness: 0.2, roughness: 0.6 }),
     chrome: new THREE.MeshStandardMaterial({ color: '#d8dade', metalness: 1, roughness: 0.12 }),
-    headlight: new THREE.MeshStandardMaterial({ color: '#dfe6ee', emissive: '#fff4e0', emissiveIntensity: 0, roughness: 0.1, metalness: 0.4 }),
-    taillight: new THREE.MeshStandardMaterial({ color: '#4a0505', emissive: '#ff1a10', emissiveIntensity: 1.2, roughness: 0.25 }),
+    headlight: headLens(),
+    // (three cars' lenses are wired lamp by lamp: `rearOptics.ts` makes their material of this one)
+    taillight: WIRED.has(spec.id) ? new THREE.MeshStandardMaterial({ color: '#4a0505', emissive: '#ff1a10', emissiveIntensity: 1.2, roughness: 0.07 }) : tailLens(),
     tire: new THREE.MeshStandardMaterial({ color: '#151515', roughness: 0.92, metalness: 0 }),
     rim: new THREE.MeshStandardMaterial({ color: '#b9bcc2', metalness: 0.95, roughness: 0.22 }),
     brake: new THREE.MeshStandardMaterial({ color: '#c41d14', roughness: 0.4, metalness: 0.3 }),
@@ -333,6 +335,7 @@ export function createCarMaterials(spec: CarSpec, bodyColor = spec.colors.body):
   return mats;
 }
 
+const WIRED = new Set(['raijin', 'su7', 'cybertruck']);
 const WHEEL_NAMES = ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'];
 const LIVE_MATERIALS = new Set(['paint', 'accent', 'glass', 'headlight', 'taillight']);
 
@@ -358,6 +361,21 @@ function withoutTransmission(mat: THREE.Material) {
     p.transmission = 0;
     p.transparent = true;
   }
+  return mat;
+}
+
+/**
+ * Our models' tyres are painted as new rubber is, 1.4 % of the light, and what shades them (their arch, their own shape) comes on
+ * top: by night the four wheels were holes. A tyre that has been driven on is a dusty grey-brown of 3–4 %; the wheels' and calipers'
+ * colours come up by what their baked shade and the picture's own occlusion take away twice (silver ones, which have half of the
+ * light already, by less: they came out as white plastic).
+ */
+const IN_USE: Record<string, readonly [number, number, number]> = { tire: [2.7, 2.55, 2.35], rim: [1.45, 1.45, 1.45], darkRim: [2.2, 2.2, 2.2], bikeTire: [1.6, 1.53, 1.43] };
+const DARK_WHEELS = new Set(['r34', 'su7', 'u9', 'cybertruck']);
+function inUse(mat: THREE.Material, spec: CarSpec) {
+  const name = mat.name === 'rim' && DARK_WHEELS.has(spec.id) ? 'darkRim' : mat.name === 'tire' && spec.bike ? 'bikeTire' : mat.name;
+  const k = IN_USE[name], { color } = mat as THREE.MeshStandardMaterial;
+  if (k && color) color.setRGB(color.r * k[0], color.g * k[1], color.b * k[2]);
   return mat;
 }
 
@@ -429,13 +447,13 @@ export function adoptMaterials(root: THREE.Object3D, spec: CarSpec, bodyColor?: 
           }
           // lamp lenses glow through their own texture (the bright parts of the lens light up)
           if (mat.name === 'taillight' || mat.name === 'headlight') {
-            target.emissiveMap = src.map;
+            target.emissiveMap = src.emissiveMap ?? (mat.name === 'taillight' ? ownGlow(src.map) : src.map);
             target.color.set('#ffffff');
           }
         }
         return target;
       }
-      if (!cloned.has(mat)) cloned.set(mat, mat.name === 'lamp_cover' ? lampCover() : withoutTransmission(mat.clone()));
+      if (!cloned.has(mat)) cloned.set(mat, mat.name === 'lamp_cover' ? lampCover() : inUse(withoutTransmission(mat.clone()), spec));
       return cloned.get(mat)!;
     };
     m.material = Array.isArray(m.material) ? m.material.map(swap) : swap(m.material);

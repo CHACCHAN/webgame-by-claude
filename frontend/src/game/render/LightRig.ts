@@ -7,6 +7,7 @@ import { FarShade } from './farShade';
 import { LampField } from './lampField';
 import { LightAtlas } from './lightAtlas';
 import { townLightFrom } from './townLight';
+import { softbox } from './softbox';
 import { BEAM_LAYER, CASTER_LAYER, SHADOW_LAYER } from './viewLayers';
 
 /**
@@ -27,8 +28,10 @@ import { BEAM_LAYER, CASTER_LAYER, SHADOW_LAYER } from './viewLayers';
  * A probe can change these on a running game (`game.headlight`).
  */
 export const HEADLIGHT = { color: '#fff1dc', intensity: 6500, distance: 200, angle: 0.72, penumbra: 0.35, decay: 2, shadow: 0.7, coat: 0.12, haze: { angle: 0.4, penumbra: 0.5 } };
-/** the garage's and the waiting room's light from above in a clear coat (`coatGlint.ts`) */
-const SHOWROOM_COAT = 0.6;
+/** how much of the garage's and the waiting room's light from above a clear coat shows as a lamp (`coatGlint.ts`): what it shows is `softbox.ts` */
+const SHOWROOM_COAT = 0.1;
+/** … and it is a soft box of a metre's width, not a point: how far its shadow's edge is spread (texels of its map) */
+const SHOWROOM_SOFT = 7;
 
 /**
  * The sun's / moon's shadow map: half the side of the square it covers (m), by the map's size. A texel stays under
@@ -231,6 +234,7 @@ export class LightRig {
    */
   beams(sources: readonly (BeamSource | null | undefined)[]) {
     let k = 0;
+    softbox.at.w = 0;
     if (this.showroomOn) {
       // (a plain cone, a point: three.js' spot light as the garage sets it)
       const light = this.spots[k++];
@@ -241,7 +245,9 @@ export class LightRig {
       light.own.set(-1, 0);
       light.fromEye = 0;
       light.coat.gain = SHOWROOM_COAT;
+      softbox.at.copy(light.position as unknown as THREE.Vector4).setW(softbox.level);
       light.shadow.focus = 1;
+      light.shadow.radius = SHOWROOM_SOFT;
     }
     for (const src of sources) {
       if (k >= this.spots.length) break;
@@ -267,6 +273,7 @@ export class LightRig {
       spot.pattern = 1;
       spot.coat.gain = HEADLIGHT.coat;
       spot.shadow.focus = HEADLIGHT.shadow;
+      spot.shadow.radius = 1;
       spot.intensity = intensity;
       spot.distance = HEADLIGHT.distance;
       spot.angle = HEADLIGHT.angle;
