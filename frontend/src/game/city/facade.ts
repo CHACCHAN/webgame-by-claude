@@ -15,7 +15,7 @@ import { FRONT, FRONTS, HAS, SKIN } from './fronts';
 import ROOMS from './rooms.json';
 import { boardLook } from './boardLook';
 import { paneLook } from './shopFront';
-import { filmAt, filmOf } from './windowFilm';
+import { DINER, dinerCell, filmAt, filmOf } from './windowFilm';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -284,13 +284,16 @@ export function facadeMaterial({ near, signs, rooms, shops }: FacadeOptions): Me
       const room: N = floor(col.div(row2.w)).toVar();
       const lamp: N = mix(step(rnd(seed.mul(97).add(room), row, 21), litShare), step(rnd(seed, row, 22), litShare).mul(step(rnd(seed.mul(97).add(room), row, 23), 0.88)), office).toVar();
       // what is on its panes (`windowFilm.ts`): who has his windows printed is open at night, most of them
-      const film: N = filmOf({ seed, col, row, bays, front, street: bit(has, HAS.street), lively: bit(has, HAS.lively), rnd }).toVar(), printed: N = vec4(0, 0, 0, 0).toVar();
+      const whose = filmOf({ seed, col, row, bays, front, street: bit(has, HAS.street), lively: bit(has, HAS.lively), rnd }), film: N = whose.film.toVar(), printed: N = vec4(0, 0, 0, 0).toVar();
+      const dines = dinerCell(whose.diner.toVar(), col), diner: N = dines.yes;
       lamp.assign(max(lamp, step(-0.5, film).mul(step(0.5, FACADE.lit)).mul(step(rnd(seed.mul(97).add(room), row, 26), 0.85))));
+      lamp.assign(max(lamp, diner.mul(step(0.5, FACADE.lit))));
       // which of the picture's rooms it is; some homes have a white ceiling lamp instead of the picture's warm ones
       const which: N = floor(rnd(seed.mul(97).add(room), row, 31).mul(mix(float(16), float(8), office))).toVar(), known: N = which.add(mix(float(8), float(0), office)).toInt();
       const tint: N = mix(vec3(1, 1, 1), ROOM.white.element(known).xyz, step(rnd(seed.mul(97).add(room), row, 24), row2.y.add(0.2)).mul(float(1).sub(office))).toVar();
       // (no two rooms are equally bright: a lamp by the bed, a full ceiling of tubes)
       const strength: N = rnd(seed.mul(97).add(room), row, 25), level: N = strength.mul(strength).mul(1.15).add(0.3).toVar(), light: N = (ROOM.mean.element(known).xyz as N).mul(tint).toVar();
+      level.assign(mix(level, strength.mul(0.4).add(DINER.level - 0.2), diner)), light.assign(mix(light, DINER.light, diner)), tint.assign(mix(tint, vec3(1, 1, 1), diner));
 
       const glass: N = vec3(0, 0, 0).toVar();
       If(share.greaterThan(0.004), () => {
@@ -310,10 +313,12 @@ export function facadeMaterial({ near, signs, rooms, shops }: FacadeOptions): Me
         const frame: N = float(1).sub(smoothstep(fw.sub(pu.mul(0.5)), fw.add(pu.mul(0.5)), min(inPane, inY))).mul(smoothstep(0.09, 0.03, pu)).mul(step(1e-3, fw)).toVar();
 
         // ---- the room behind it: one of the picture's, offices across several bays, a home's behind each window
-        const span: N = row2.w.mul(bw), rx: N = gx.add(col.sub(room.mul(row2.w)).mul(bw)).toVar();
-        const at: N = intoRoom(vec2(rx, gy), d, vec3(span, h, mix(float(4), float(8), office))).toVar();
-        const across: N = mix(float(8), float(4), office), at0: N = vec2(fract(which.div(across)), mix(float(6), float(4), office).add(floor(which.div(across))).div(8));
-        const cw: N = mix(float(wide / 2), float(wide), office), lod: N = max(log2(max(pu.div(span).mul(cw), pv.div(h).mul(tall))).sub(0.3), 0).toVar();
+        // (or a place to eat: `windowFilm.ts`)
+        const span: N = mix(row2.w, float(2), diner).mul(bw).toVar(), rx: N = gx.add(mix(col.sub(room.mul(row2.w)), dines.before, diner).mul(bw)).toVar();
+        const at: N = intoRoom(vec2(rx, gy), d, vec3(span, h, mix(mix(float(4), float(8), office), float(5.5), diner))).toVar();
+        at.x.assign(mix(at.x, float(1).sub(at.x), diner.mul(dines.turned)));
+        const large: N = max(office, diner), across: N = mix(float(8), float(4), large), at0: N = mix(vec2(fract(which.div(across)), mix(float(6), float(4), office).add(floor(which.div(across))).div(8)), dines.corner, diner);
+        const cw: N = mix(float(wide / 2), float(wide), large), lod: N = max(log2(max(pu.div(span).mul(cw), pv.div(h).mul(tall))).sub(0.3), 0).toVar();
         at.assign(inCell(at, lod, cw, float(tall)));
         const picture: N = shine((texture(rooms!, vec2(at0.x.add(at.x.div(across)), float(1).sub(at0.y).sub(float(1).sub(at.y).div(8)))) as N).level(lod).rgb).toVar();
         const lampLight: N = level.mul(lamp).mul(FACADE.room).toVar();
@@ -322,7 +327,7 @@ export function facadeMaterial({ near, signs, rooms, shops }: FacadeOptions): Me
         // curtains and blinds stand just behind the pane
         const drawn: N = step(rnd(cell, row, 41), row2.z), part: N = rnd(cell, row, 42);
         const aside: N = abs(gx.sub(m0.add(m1).mul(0.5))).div(m1.sub(m0).mul(0.5));
-        const cloth: N = mix(step(part.mul(1.4).sub(0.25), aside), step(head.sub(head.sub(sill).mul(part.mul(0.85).add(0.1))), gy), office).mul(drawn).toVar();
+        const cloth: N = mix(step(part.mul(1.4).sub(0.25), aside), step(head.sub(head.sub(sill).mul(part.mul(0.85).add(0.1))), gy), office).mul(drawn).mul(float(1).sub(diner)).toVar();
         const fold: N = mix(sin(gx.mul(38).add(part.mul(20))).mul(0.16).add(0.84), smoothstep(0.02, 0.06, pv).mul(0.12).add(sin(gy.mul(80)).mul(0.12).mul(smoothstep(0.05, 0.02, pv))).add(0.84), office);
         const linen: N = mix(vec3(0.72, 0.68, 0.6), vec3(0.62, 0.52, 0.42), step(0.7, part)).mul(fold);
         // (lit from the room's middle: brighter towards the top, darker at the sides)
@@ -331,7 +336,7 @@ export function facadeMaterial({ near, signs, rooms, shops }: FacadeOptions): Me
         // (behind the pane, before the curtain: the room's light comes through the film)
         If(film.greaterThan(-0.5), () => {
           printed.assign(filmAt(signs!, film, gx.sub(m0.add(m1).mul(0.5)), gy.sub(sill), m1.sub(m0), head.sub(sill), pu, pv).mul(float(1).sub(blur)));
-          seen.assign(seen.mul(float(1).sub(printed.w)).add(printed.xyz.mul(light).mul(lampLight.mul(0.56).add(FACADE.sky.mul(0.1)))));
+          seen.assign(seen.mul(float(1).sub(printed.w)).add(printed.xyz.mul(light).mul(lampLight.mul(whose.through).add(FACADE.sky.mul(0.1)))));
         });
         glass.assign(mix(seen, average, blur));
         // (the pane reflects more the flatter one looks at it, and shows less of the room)
