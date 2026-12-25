@@ -144,7 +144,42 @@ def nets(made):
     return out
 
 
-def store(made, where, used):
+def layers(made, cloth):
+    """
+    What lies over what, per top: the height of its hem (0: it is tucked in), how much narrower a skirt has to be under it, m a
+    shoulder bag is held further out by it. Clothes were hung on bodies, not on each other: `PeopleView.ts` `vertex` draws in what
+    is out of sight.
+    """
+    def reach(tubes, y):
+        """per bearing (24 of them) how far tubes come from the middle at a height"""
+        p = np.vstack([t['levels'][0]['P'].reshape(-1, 3) for t in tubes])
+        p = np.vstack([p, p * (-1, 1, 1)])
+        p = p[np.abs(p[:, 1] - y) < .022]
+        far, at, out = np.hypot(p[:, 0], p[:, 2]), np.arctan2(p[:, 0], p[:, 2]), np.full(24, np.nan)
+        for i in range(24):
+            k = np.abs(np.angle(np.exp(1j * (at - i * np.pi / 12)))) < .16
+            if k.any():
+                out[i] = far[k].max()
+        return out
+    out = {}
+    hips = {sex: S.hip_bag(sex, cloth)[2] for sex in 'mw'}
+    for top in made['top']:
+        name, low = top['name'], top['tubes']['low']['levels'][0]['P']
+        sex, tucked = name[0], name in TUCKED
+        hem = 0 if tucked else float(np.percentile(low[..., 1].min(0), 90))
+        skirts = {}
+        for s in made['skirt'] if sex == 'w' and not tucked else []:
+            k = [reach([top['tubes']['low']], y) / reach(list(s['tubes'].values()), y) for y in np.arange(hem + .02, 1.02, .03)]
+            skirts[s['name']] = round(float(np.clip(1.03 - np.nanmin(k), 0, .56)), 3)
+        out[name] = dict(hem=round(hem, 3), skirts=skirts, hip=round(hips[sex][S.TOPS[name][0]], 4))
+    return out
+
+
+#: tops worn inside the trousers or the skirt
+TUCKED = ('m:shirt', 'w:blouse')
+
+
+def store(made, where, used, over):
     """
     `people.bin`: a line of JSON, then the blocks it names (little endian). A slot's vertices are those of its tubes one
     after the other (`TUBES`' order), ring by ring; a shape that lacks a tube has it drawn together in one point.
@@ -208,7 +243,7 @@ def store(made, where, used):
         tubes=[dict(name=n, slot=t.slot, mirrored=t.mirrored, pairs=t.pairs, flip=known[n]['flip'] or 1, u=[k['u'] for k in known[n]['net']], v=[k['v'] for k in known[n]['net']]) for n, t in TUBES.items() if n in known],
         slots=STORES, shapes={k: S.SHAPES[k] for k in STORES},
         squares={k: [{t: list(where[k, s['name'], t]) for t in s['tubes']} for s in made[k]] for k in STORES},
-        figures=figures, clips=bodies, overs=overs, blocks=[],
+        figures=figures, clips=bodies, overs=overs, over=over, blocks=[],
     )
     body, pos = [], 0
     for name, a in blocks:
@@ -238,7 +273,9 @@ if __name__ == '__main__':
         print('level', l, 'triangles', sum((2 if TUBES[n].mirrored else 1) * len(grid(*k['net'][l]['size'], TUBES[n].pairs)) for n, k in nets(made).items()))
     if a.out:
         os.makedirs(a.out, exist_ok=True)
-        data = store(made, where, used)
+        over = layers(made, f'{a.work}/cloth')
+        json.dump(over, open(f'{a.work}/over.json', 'w'))
+        data = store(made, where, used, over)
         with open(f'{a.out}/people.bin', 'wb') as f:
             f.write(gzip.compress(data, 9, mtime=0))
         # (the two pictures as bytes, rows from v = 0; `frontend/tools/people-atlas.cjs` makes WebP of them)

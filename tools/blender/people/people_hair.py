@@ -287,6 +287,9 @@ class Locks:
         for i, k in enumerate(pick):
             r, col = float(k // w), float(k % w)
             L, W = rng.uniform(*long), wide * rng.uniform(.7, 1.3)
+            # (over the forehead they end with the fringe, not before the eyes)
+            ahead = step(1.35, .85, abs(np.angle(np.exp(1j * th.flat[k]))))
+            L = min(L, L + (max(g.flat[k] - crown_of(q), 0) * 1.02 + rng.uniform(.006, .018) - L) * ahead) if ahead else L
             up_, side = lift * rng.uniform(.25, 1) ** 1.3, turn * rng.uniform(-1, 1)
             p, ds, free = P[int(r), int(col)].copy(), L / (m - 1), False
             ps, ns, ts = [], [], []

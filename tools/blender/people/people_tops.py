@@ -114,7 +114,7 @@ class Settled:
 
     def lifted(self):
         """how much of each point goes with the arm: at the armhole as the sleeve that is sewn there, over the panels less and less"""
-        cls, b, w = arm_weights(self.sex)(self.v * np.where(self.v[:, :1] < 0, -1, 1) * (1, 1, 1))
+        cls, b, w = arm_weights(self.sex)(np.abs(self.v) * (1, 0, 0) + self.v * (0, 1, 1))
         chest = np.where(b == 31, w, 0).sum(1)
         self.lift = np.full(len(self.v), -1.0)
         for tag in 'lr':
@@ -392,11 +392,17 @@ def bib(g, rows=43, cols=37):
     top = n[1] - (.012 if g.kind in ('suit', 'coat') else .060)
     o = np.array(t['open'])
     y0 = (t['button'] + SOLE - .035) if t['button'] else t['hem'] + SOLE + .035
-    y = np.linspace(y0, top, rows)
+    shirt = g.sex == 'm' and g.kind in ('suit', 'coat')
+    y = np.linspace(y0, top if shirt else n[1] - .012, rows)
     half = np.interp(y, o[:, 0] + SOLE, o[:, 1]) + .030
     half = np.minimum(half, np.interp(y, [n[1] - .10, n[1] - .02], [.2, .062 if m else .054]))
     x = np.linspace(-1, 1, cols)[None] * half[:, None]
-    P = np.stack([x, np.broadcast_to(y[:, None], x.shape), 0 * x], -1)
+    Y = np.broadcast_to(y[:, None], x.shape)
+    if not shirt:
+        # (what is under a woman's jacket has a round neck)
+        u = np.linspace(-1, 1, cols)
+        Y = y0 + (top + (n[1] - .012 - top) * np.abs(u) ** 2.2 - y0) * np.linspace(0, 1, rows)[:, None]
+    P = np.stack([x, Y, 0 * x], -1)
     d = C.Dummy(g.skin)
     hold = g.cut.dummy
     g.cut.dummy = d
@@ -433,6 +439,8 @@ def bib_marks(g, G, size, tie):
         ink.seam(np.abs(x) - .0165, .0009, .14)
         for i in range(6):
             ink.dot(np.hypot(x, y - (n[1] - .085 - .085 * i)), .0052, .74, .0010)
+    if not shirt:
+        ink.seam((1 - np.linspace(0, 1, size[1]))[:, None] * .40 * np.ones((1, size[0])) - .012, .0010, .20)
     if tie:
         ky = n[1] - .034
         wt = np.where(y > ky - .036, .0175 - .11 * np.clip(ky - y, 0, .04), .0135 + .060 * np.clip(ky - .036 - y, 0, .4))
@@ -456,6 +464,8 @@ def shirt_neck(g):
     want = (.0605 if g.sex == 'm' else .052) * np.ones(len(h))
     f = (want / np.maximum(r, 1e-6))[:, None]
     h = np.stack([h[:, 0] * f[:, 0], j[1] - .018 + .030 * step(0, 1, np.linspace(0, 1, len(h))), c[2] + (h[:, 2] - c[2]) * f[:, 0]], -1)
+    h = C.Dummy(g.skin).out(h, .0040)
+    h[[0, -1], 0] = 0
     P = np.vstack([h, h[-2::-1] * (-1, 1, 1)])
     N = unit((P - np.array([0, 0, c[2]])) * (1, 0, 1) + np.array([0, .035, 0]))
     s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
@@ -512,7 +522,9 @@ def top(name, folder):
         strips['bib'] = beneath(g, strips['bib'])
         if sex == 'm' and cloth in ('suit', 'coat'):
             G = strips['bib']
-            strips['under'] = collar(g, 73, ('shirt', .036, .036, .058, 0), shirt_neck(g), K.Rays(*sheet_mesh(G)))
+            G = collar(g, 73, ('shirt', .040, .038, .062, 0), shirt_neck(g), K.Rays(*sheet_mesh(G)))
+            # (round the neck, not in it)
+            strips['under'] = C.Dummy(g.skin).out(G, .0032)
     if t['end'] < 1.5:
         strips['arm'] = forearm(sex, max(t['end'] - .22, .1))
     g.extra = [sheet_mesh(G) for G in strips.values()]

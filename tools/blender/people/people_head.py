@@ -34,10 +34,10 @@ FACES = {
     'm:d': dict(age=.42, wide=1.01, jaw=1.03, eye=.92, cheek=1.0, wing=1.05, brow=1.05, lips=.88),
     'm:e': dict(age=.50, wide=.98, jaw=.97, long=1.03, eye=.90, cheek=.75, bridge=.0010, nose=1.04, brow=.95, lips=.82),
     'm:old': dict(age=.95, wide=.99, jaw=.99, long=1.0, eye=.76, cheek=.45, wing=1.10, nose=1.07, brow=.85, lips=.72, slant=-.05),
-    'w:a': dict(age=.05, up=.7, fold=.8, eye=1.10, lips=1.05),
-    'w:b': dict(age=.10, up=.5, wide=1.05, jaw=1.05, eye=.98, cheek=1.2, bridge=-.0010, wing=1.04, lips=1.0, fold=.3),
-    'w:c': dict(age=.12, up=1.0, wide=.96, jaw=.92, long=1.02, eye=1.18, fold=1.0, bridge=.0014, lips=1.12, cheek=.8, chin=.92, slant=.03),
-    'w:d': dict(age=.45, up=.8, wide=1.0, jaw=1.0, eye=1.0, fold=.7, cheek=.85, lips=.92),
+    'w:a': dict(age=.05, up=.7, fold=.8, eye=1.10, lips=1.05, jaw=.95),
+    'w:b': dict(age=.10, up=.5, wide=1.05, jaw=1.01, eye=.98, cheek=1.2, bridge=-.0010, wing=1.04, lips=1.0, fold=.3),
+    'w:c': dict(age=.12, up=1.0, wide=.96, jaw=.90, long=1.02, eye=1.18, fold=1.0, bridge=.0014, lips=1.12, cheek=.8, chin=.92, slant=.03),
+    'w:d': dict(age=.45, up=.8, wide=1.0, jaw=.97, eye=1.0, fold=.7, cheek=.85, lips=.92),
     'w:old': dict(age=.92, up=.4, wide=1.02, jaw=1.04, eye=.80, fold=.4, cheek=.6, wing=1.06, nose=1.05, lips=.75, slant=-.06),
 }
 MEAN = dict(wide=1.0, jaw=1.0, long=1.0, chin=1.0, eye=1.0, slant=0.0, apart=1.0, fold=.45, nose=1.0, wing=1.0, bridge=0.0, tip=1.0, lips=1.0, mouth=1.0, cheek=1.0, brow=1.0, age=.1, up=0.0)
@@ -435,6 +435,9 @@ def head(name):
     v_, q_ = neck
     ao = L.shade(P, N0, [mesh, (v_, q_[v_[q_][:, :, 1].max(1) < f.j[1] - .075])], reach=.034, rays=48, lift=.0010)
     ink.ao = .30 + .70 * np.clip(ao * 1.10, 0, 1)
+    # (down on the neck the rays start in its own mesh)
+    foot = step(.25, .17, c.v)[:, None]
+    ink.ao = ink.ao * (1 - foot) + np.maximum(ink.ao, .90) * foot
     p = (P - f.j) / f.S
     x, y, z = np.abs(p[..., 0]), p[..., 1], p[..., 2]
     face = (z > .02) & (c.v[:, None] > .2)

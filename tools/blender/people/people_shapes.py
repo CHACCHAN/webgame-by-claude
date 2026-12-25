@@ -32,7 +32,7 @@ def shoe(name):
     z0, z1 = v[:, 2].min() + .001, v[:, 2].max() - .001
     x = lambda z: j['ball'][0] + (z - j['ball'][2]) * .05
     ax = [np.array([x(z), .030, z]) for z in np.linspace(z0, z1, 7)]
-    c = Cover('shoe', (112, 96), along(ax, UP), .20).meet((v, q))
+    c = Cover('shoe', (160, 144), along(ax, UP), .20).meet((v, q))
     if kind != 'boot':
         # (what stands higher than the ankle is inside the trousers: narrower than these are there)
         a, k = j['ankle'], 1 - .26 * step(.080, .120, c.P[..., 1])
@@ -46,11 +46,26 @@ def shoe(name):
     a, b = j['ankle'], j['ball']
     top_ = np.abs(c.P[..., 0] - x(z))
     if kind == 'sneaker':
-        lace = (z > a[2] + .055) & (z < b[2] - .005) & (y > .035)
-        k = within(np.where(lace, top_ - .017, 9), .002) * (.5 + .5 * np.sign(np.sin(z * 2 * np.pi / .017)))
-        ink.c = k
-        ink.h += .0016 * k
-        ink.seam(np.where(y > thick, z - (b[2] + .035) + top_ * .5, 9), .0010, .22)
+        up_ = y > thick
+        # (the outsole's own edge; a cap over the toes, the panels the laces hold, one round the heel, a stripe between)
+        ink.bright *= 1 - .45 * within(y - .0085, .0015)
+        ink.plate(within(np.where(up_, (b[2] + .034) - z - top_ * .55, 9), .0016), .0022, .40)
+        stay = np.where(up_ & (z > a[2] + .030) & (z < b[2] + .012), np.maximum(.0125 - top_, top_ - .0290 - .10 * np.clip(b[2] - z, 0, .1)), 9)
+        ink.plate(within(stay, .0014), .0020, .40)
+        ink.plate(within(np.where(up_, np.maximum(z - (a[2] - .012) - .5 * (y - .045), (y - .074)), 9), .0016), .0020, .35)
+        slant = np.where(up_ & (z > a[2] - .010) & (z < b[2] - .004) & (y < .080), np.abs((y - .058) * .80 + (z - (a[2] + .035)) * .52) - .0052, 9)
+        stripe = within(slant, .0016) * (top_ > .020)
+        ink.c = np.maximum(ink.c, .85 * stripe)
+        ink.seam(np.where(top_ > .018, slant, 9), .0008, .16)
+        tongue = within(np.where(up_ & (z > a[2] + .020) & (z < b[2] + .010), top_ - .0125, 9), .0016)
+        ink.bright *= 1 - .22 * tongue
+        lace = (z > a[2] + .040) & (z < b[2] + .004) & up_
+        k = within(np.where(lace, top_ - .0195, 9), .0016) * step(.15, .55, np.sin(z * 2 * np.pi / .0135))
+        ink.c = np.maximum(ink.c, k)
+        ink.h += .0018 * k
+        ink.ao *= 1 - .30 * tongue * (1 - k)
+        # (padded round the ankle, dark inside)
+        ink.seam(np.where(up_, y - .062 - .10 * np.clip(a[2] - z, 0, .1), 9), .0012, .22, .002)
     elif kind == 'leather':
         ink.seam(np.where(y > thick, z - (b[2] + .012), 9), .0010, .25)
         ink.seam(np.where((y > thick) & (z < b[2]), top_ - .020, 9), .0010, .22)
@@ -127,19 +142,24 @@ def hand_parts(f, sex, curl, part):
 
 # ---- what is carried
 
-def box_skin(tube, size, middle_, half, round_=5.0, weigh=None, marks=None, taper=0.0, lean=0.0, bow=0.0):
-    """A bag: a box with soft edges round a vertical line; half = (across, high, along)."""
+def box_skin(tube, size, middle_, half, round_=5.0, weigh=None, marks=None, taper=0.0, lean=0.0, bow=0.0, dome=0.0, turn=None):
+    """A bag: a box with soft edges round a vertical line; half = (across, high, along); `dome`: m its top is rounded over; `turn`: its bearing."""
     a, h, b = half
     e = min(.018, a * .45)
-    prof_r = [0, 1 - e / max(a, b), 1, 1, 1 - e / max(a, b), 0]
-    prof_y = [-h, -h, -h + e, h - e, h, h]
-    vs = [0, .115, .140, .860, .885, 1]
+    top_ = max(dome, e)
+    vs = [0, .115, .140, .700, .800, .885, 1]
+    prof_y = [-h, -h, -h + e, h - top_, h - top_ * .38, h, h]
+    inset = [e, e, 0, 0, top_ * .16 if dome else 0, top_ * .85 if dome else e, top_ * .85 if dome else e]
+    if not dome:
+        prof_y[4] = h - top_
+        vs[3:5] = [.700, .860]
     m = np.asarray(middle_, float)
+    R = np.eye(3) if turn is None else np.array([[math.cos(turn), 0, math.sin(turn)], [0, 1, 0], [-math.sin(turn), 0, math.cos(turn)]])
 
     def way(v, u):
         th = u * 2 * np.pi - np.pi
         y = np.interp(v, vs, prof_y)
-        return m + np.stack([lean * y, y, 0 * y], -1), level(th)
+        return m + np.stack([lean * y, y, 0 * y], -1) @ R.T, level(th) @ R.T
 
     def r(v, u):
         th = u * 2 * np.pi - np.pi
@@ -148,13 +168,11 @@ def box_skin(tube, size, middle_, half, round_=5.0, weigh=None, marks=None, tape
         s = (np.abs(np.sin(th) / (a * k)) ** round_ + np.abs(np.cos(th) / (b * k)) ** round_) ** (-1 / round_)
         bulge = 1 + bow * (1 - y ** 2) * np.abs(np.sin(th)) ** 2
         # (its ends are inset by the edge's own radius)
-        q = np.interp(v, vs, prof_r)
-        rim = np.interp(v, vs, [0, 1, 1, 1, 1, 0])
-        return np.where(q >= 1, s * bulge, np.maximum(s * bulge - e * (1 - (q - prof_r[1]) / max(1 - prof_r[1], 1e-6)).clip(0, 1), 0) * rim if True else 0)
+        return np.maximum(s * bulge - np.interp(v, vs, inset), 0) * np.interp(v, vs, [0, 1, 1, 1, 1, 1, 0])
     c = Cover(tube, size, way).lay(r)
     ink = Ink(c.r.shape)
     if marks:
-        marks(ink, c.P - m, c)
+        marks(ink, (c.P - m) @ R, c)
     return Skin(c, ink.marks(), closed=(True, True), tight=.12, weigh=weigh)
 
 
@@ -173,13 +191,42 @@ def ribbon(points, outward, wide, thick, weigh, colour=1.0):
 
 
 def worn(sex, folder, _kept={}):
-    """rays against everything a strap can lie on: all tops of a sex, and the bare neck and shoulders"""
+    """rays against everything a strap can lie on: all tops of a sex without their sleeves, and the bare neck and shoulders"""
     if sex not in _kept:
-        _kept[sex] = [K.Rays(*skull(sex))]
+        _kept[sex] = {'': K.Rays(*skull(sex))}
         for kind in dict.fromkeys(c for n, (c, _) in TOPS.items() if sexof(n) == sex):
             d = np.load(f'{folder}/{sex}-{kind}.npz')
-            _kept[sex].append(K.Rays(d['v'], d['q']))
+            arms = np.zeros(len(d['v']), bool)
+            for k in d.files:
+                if k.startswith('part_sleeve'):
+                    arms[d[k].ravel()] = True
+            q = d['q']
+            _kept[sex][kind] = K.Rays(d['v'], q[~arms[q].any(1)])
     return _kept[sex]
+
+
+def beside(sex, folder, bearing, y, high=.10, wide=.12):
+    """per top how far from the body's middle it reaches at a bearing (radians), over a bag's height and length"""
+    n, t = np.array([math.sin(bearing), 0, math.cos(bearing)]), np.array([math.cos(bearing), 0, -math.sin(bearing)])
+    o = np.array([n * .7 + t * a + (0, y + b, 0) for a in np.linspace(-wide, wide, 7) for b in np.linspace(-high, high, 5)])
+    out = {}
+    for kind, rays in worn(sex, folder).items():
+        d = rays.first(o, np.tile(-n, (len(o), 1)))[0]
+        if np.isfinite(d).any():
+            out[kind] = .7 - float(np.nanmin(d))
+    return out
+
+
+#: where a shoulder bag hangs: behind the right hip, clear of the arm that swings past it
+HIP_BAG = math.radians(-128)
+
+
+def hip_bag(sex, folder):
+    """(its height, how far out its back lies on the thinnest top, and per top how much further that one holds it)"""
+    y = B.JOINTS[sex]['hip'][1] + .020
+    far = beside(sex, folder, HIP_BAG, y)
+    near = min(v for k, v in far.items() if k)
+    return y, near, {k: v - near for k, v in far.items() if k}
 
 
 def lie(sex, folder, o, d, off=.005):
@@ -190,7 +237,7 @@ def lie(sex, folder, o, d, off=.005):
     """
     d = unit(np.asarray(d, float))
     o, best, n = np.asarray(o, float), 1.5, None
-    for rays in worn(sex, folder):
+    for rays in worn(sex, folder).values():
         far, tri = rays.first(o[None], d[None])
         if far[0] < best:
             best, n = float(far[0]), rays.normal(int(tri[0]))
@@ -245,34 +292,53 @@ def bag(name, folder):
         pts = [mid + (0, h[1] - .03, -w), mid + (0, h[1] + .08, -w * .9), mid + (0, h[1] + .148, -.018), mid + (0, h[1] + .148, .018), mid + (0, h[1] + .08, w * .9), mid + (0, h[1] - .03, w)]
         strap = ribbon(pts, (1.0, 0, 0), .010 if kind == 'tote' else .005, .004, hang)
     elif kind == 'shoulder':
-        # across the body: the bag on the right hip, the strap over the left shoulder
-        y = j['hip'][1] + .030
-        # (clear of a jacket's hem, which swings with the steps)
-        mid = np.array([-(.234 if sex == 'm' else .222), y, -.020])
+        # across the body: the bag behind the right hip, the strap over the left shoulder
+        y, near, _ = hip_bag(sex, folder)
+        out_, along_ = np.array([math.sin(HIP_BAG), 0, math.cos(HIP_BAG)]), np.array([math.cos(HIP_BAG), 0, -math.sin(HIP_BAG)])
+        mid = out_ * (near + .040) + (0, y, 0)
         both_ = lambda p: shares(CLASS['body'], (BONE['chest'], step(y + .12, y + .36, p[:, 1])), (BONE['pelvis'], 1 - step(y + .12, y + .36, p[:, 1])))
 
         def marks(ink, p, c):
             x, y_, z = p[..., 0], p[..., 1], p[..., 2]
-            ink.plate(within(-(y_ + .015) , .002) * (x < .0), .0030, .35)
-            ink.c = within(np.maximum(np.abs(z) - .014, np.abs(y_ + .012) - .010), .0015) * (x < 0)
-        case = box_skin('case', (128, 96), mid, (.038, .090, .125), 4, rigid('body', BONE['pelvis']), marks, bow=.12)
-        pts, out = [mid + (.010, .070, .098)], [np.array([-1.0, 0, .3])]
-        # (over the chest and the back it lies on what is worn; towards the hip it hangs free of the hem)
-        m = sex == 'm'
-        high = y + (.475 if m else .440)
-        at, over = (-.155, y + .09), (.106 if m else .094, high + .055)
-        way_ = lambda f: (at[0] + (over[0] - at[0]) * f, at[1] + (over[1] - at[1]) * f)
-        for f, off in ((0, .014), (.16, .010), (.32, .007), (.48, .005), (.64, .005), (.80, .005), (.94, .005)):
-            p, n_ = lie(sex, folder, (*way_(f), .6), (0, 0, -1), off)
-            pts.append(p), out.append(n_)
-        for z, turn in ((.040, -.5), (.0, 0), (-.045, .5)):
-            p, n_ = lie(sex, folder, (over[0], high + .5, z - turn * .5), (0, -1, turn))
-            pts.append(p), out.append(n_)
-        for f, off in ((.92, .005), (.72, .005), (.50, .006), (.26, .009), (0, .014)):
-            p, n_ = lie(sex, folder, (*way_(f), -.6), (0, 0, 1), off)
-            pts.append(p), out.append(n_)
-        pts.append(mid + (.010, .070, -.098)), out.append(np.array([-1.0, 0, -.3]))
-        strap = ribbon(pts, np.array(out), .013, .0035, both_)
+            # (a flap over the front, its edge stitched, and a clasp)
+            ink.plate(within(-(y_ + .030 - .25 * np.maximum(np.abs(z) - .09, 0)), .002) * (x < .0), .0030, .35)
+            ink.seam(np.where(x < 0, y_ + .024 - .25 * np.maximum(np.abs(z) - .09, 0), 9), .0010, .18)
+            ink.c = within(np.maximum(np.abs(z) - .014, np.abs(y_ + .026) - .009), .0015) * (x < 0)
+        case = box_skin('case', (128, 96), mid, (.036, .088, .122), 4, rigid('body', BONE['pelvis']), marks, bow=.12, dome=.022, turn=-math.pi / 2 - HIP_BAG)
+        # the strap lies in the plane through the shoulder and the bag, taut over what is hollow there
+        ends = [mid + (0, .066, 0) + along_ * s_ * .100 for s_ in (1, -1)]
+        over = .106 if sex == 'm' else .094
+        top_, _ = lie(sex, folder, (over, y + 1.1, -.01), (0, -1, 0), .004)
+        a_ = unit(mid - top_)
+        t_ = unit(along_ - a_ * np.dot(along_, a_))
+        t_ = t_ * np.sign(t_[2])
+        c_ = (top_ + mid) / 2
+        rim = [ends[0], ends[1], top_]
+        for q in np.radians(np.arange(0, 360, 9)):
+            e = a_ * math.cos(q) + t_ * math.sin(q)
+            if np.dot(e, unit(mid - c_)) > .80:
+                continue
+            rim.append(lie(sex, folder, c_ + e * .9, -e, .005)[0])
+        flat = np.array([[np.dot(p - c_, a_), np.dot(p - c_, t_)] for p in rim])
+        from scipy.spatial import ConvexHull
+        loop = flat[ConvexHull(flat).vertices]
+        turn_ = np.unwrap(np.arctan2(loop[:, 1], loop[:, 0]))
+        # from the end before the body up over the shoulder to the one behind it
+        at = [np.arctan2(flat[i, 1], flat[i, 0]) % (2 * np.pi) for i in (0, 1)]
+        first, last = (at[0], at[1]) if at[0] < at[1] else (at[1], at[0])
+        order_ = np.argsort(turn_ % (2 * np.pi))
+        ang, rad = (turn_ % (2 * np.pi))[order_], loop[order_]
+        keep = (ang > first + .02) & (ang < last - .02)
+        path = np.vstack([flat[0 if at[0] < at[1] else 1], rad[keep], flat[1 if at[0] < at[1] else 0]])
+        far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+        path = np.stack([np.interp(np.linspace(0, far[-1], 34), far, path[:, k]) for k in (0, 1)], -1)
+        for _ in range(3):
+            path[1:-1] = (path[:-2] + 2 * path[1:-1] + path[2:]) / 4
+        way_ = np.gradient(path, axis=0)
+        side = np.stack([way_[:, 1], -way_[:, 0]], -1)
+        side *= np.sign((side * path).sum(1))[:, None]
+        pts = [c_ + a_ * p[0] + t_ * p[1] for p in path]
+        strap = ribbon(pts, np.array([unit(a_ * n_[0] + t_ * n_[1]) for n_ in side]), .015, .0035, both_)
     else:
         big = kind == 'cube'
         h = (.150, .225, .078) if not big else (.200, .215, .150)
@@ -294,7 +360,7 @@ def bag(name, folder):
                 d = np.where(rear, y - (h[1] - .070) - .35 * np.maximum(np.abs(x) - .08, 0) * -1, 9)
                 ink.seam(d, .0020, .40)
                 ink.c = within(np.where(rear, np.maximum(np.abs(x - .095) - .004, np.abs(y - .0) - .016), 9), .0012)
-        case = box_skin('case', (128, 96), mid, h, 4 if not big else 9, rigid('body', BONE['chest']), marks, taper=.10 if not big else 0, bow=0)
+        case = box_skin('case', (128, 96), mid, h, 3.4 if not big else 9, rigid('body', BONE['chest']), marks, taper=.12 if not big else 0, dome=0 if big else .085)
         pts, out = [], []
         s_, k_ = (1, 1) if sex == 'm' else (.9, .928)
         # up from the pack over the left shoulder, down the chest, round the ribs under the arm to the pack's lower corner, behind
@@ -302,7 +368,7 @@ def bag(name, folder):
         left = [((.085 * s_, y1 - .040, back - .010), (0, .5, -1))]
         left += [lie(sex, folder, (.104 * s_, y1 + .5, z - turn * .5), (0, -1, turn)) for z, turn in ((-.060, .5), (-.015, .1), (.030, -.4))]
         left += [lie(sex, folder, (x * s_, yy * k_ + SOLE, .6), (0, 0, -1)) for x, yy in ((.108, 1.390), (.112, 1.330), (.118, 1.270), (.128, 1.210), (.142, 1.160))]
-        for a, yy in ((50, 1.118), (80, 1.090), (115, 1.070)):
+        for a, yy in ((50, 1.125), (80, 1.100), (112, 1.080)):
             q = np.radians(a)
             left.append(lie(sex, folder, (.6 * math.sin(q), yy * k_ + SOLE, .6 * math.cos(q)), (-math.sin(q), 0, -math.cos(q))))
         left.append((np.array([.120 * s_, y1 - .375, back - .004]), np.array([0, 0, -1.0])))

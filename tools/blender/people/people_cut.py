@@ -230,22 +230,22 @@ def hull_line(y, r):
 #: elbow, 2 wrist), how far the cuff is pushed up (m); open: None, or half the width it gapes at (height, m) places, above
 #: `button`; then the cloth: weight, stiffness, how it bends, spare cloth, how firmly it keeps the form it was cut in.
 TOPS = {
-    'm:suit': dict(ease=(.026, .020, .018, .016, .009), hang=.45, flare=.0, hem=.790, drop=.006, deep=.030, neck=(.010, .030, -.006), sleeve=(.370, .330, .275), end=2.03, push=.014, button=1.03, open=[(1.03, .0), (1.12, .030), (1.25, .062), (1.36, .074), (1.43, .078)], mass=.45, stiff=3.0, bend=16, grow=.000, firm=.10, pad=.006),
-    'm:coat': dict(ease=(.050, .036, .034, .028, .015), hang=.7, flare=.030, hem=.545, drop=.016, deep=.042, neck=(.014, .040, -.004), sleeve=(.420, .380, .320), end=2.06, push=.016, button=1.10, open=[(1.10, .0), (1.20, .034), (1.30, .060), (1.43, .080)], mass=.55, stiff=2.6, bend=14, grow=.000, firm=.06, pad=.006),
-    'm:shirt': dict(ease=(.014, .016, .026, .020, .007), hang=.7, flare=.0, hem=.985, drop=.008, deep=.034, neck=(.006, .016, -.004), sleeve=(.390, .330, .215), end=2.0, push=.040, mass=.18, stiff=1.1, bend=.9, grow=.012, tucked=True),
-    'm:oxford': dict(ease=(.026, .026, .032, .024, .008), hang=.95, flare=.0, hem=.790, drop=.016, deep=.040, neck=(.008, .022, -.004), sleeve=(.400, .350, .225), end=2.0, push=.050, mass=.20, stiff=1.1, bend=1.2, grow=.012),
+    'm:suit': dict(ease=(.026, .020, .018, .016, .009), hang=.45, flare=.0, hem=.790, drop=.006, deep=.030, neck=(.010, .030, -.006), sleeve=(.356, .314, .262), end=2.03, push=.014, button=1.03, open=[(1.03, .0), (1.12, .030), (1.25, .062), (1.36, .074), (1.43, .078)], mass=.45, stiff=3.0, bend=16, grow=.000, firm=.10, pad=.006),
+    'm:coat': dict(ease=(.050, .036, .034, .028, .015), hang=.7, flare=.030, hem=.545, drop=.016, deep=.042, neck=(.014, .040, -.004), sleeve=(.396, .350, .296), end=2.05, push=.012, button=1.10, open=[(1.10, .0), (1.20, .034), (1.30, .060), (1.43, .080)], mass=.55, stiff=2.6, bend=14, grow=.000, firm=.06, pad=.006),
+    'm:shirt': dict(ease=(.014, .016, .026, .020, .007), hang=.7, flare=.0, hem=.985, drop=.008, deep=.034, neck=(.006, .016, -.004), sleeve=(.374, .318, .218), end=2.0, push=.028, mass=.18, stiff=1.1, bend=.9, grow=.012, tucked=True),
+    'm:oxford': dict(ease=(.026, .026, .032, .024, .008), hang=.95, flare=.0, hem=.790, drop=.016, deep=.040, neck=(.008, .022, -.004), sleeve=(.376, .324, .226), end=2.0, push=.030, mass=.20, stiff=1.1, bend=1.2, grow=.012),
     'm:tee': dict(ease=(.028, .028, .038, .024, .008), hang=1, flare=.0, hem=.800, drop=.022, deep=.040, neck=(.016, .030, .006), sleeve=(.400, .390, .390), end=.78, push=.0, mass=.22, stiff=.9, bend=.8, grow=.010),
-    'm:knit': dict(ease=(.020, .032, .044, .030, .012), hang=.95, flare=.0, hem=.830, drop=.030, deep=.052, neck=(.014, .026, .004), sleeve=(.430, .360, .235), end=2.04, push=.062, mass=.40, stiff=.8, bend=2.2, grow=.012, rib=.060),
-    'm:hoodie': dict(ease=(.022, .040, .054, .038, .014), hang=1, flare=.0, hem=.815, drop=.044, deep=.064, neck=(.020, .034, .000), sleeve=(.470, .400, .235), end=2.06, push=.080, mass=.42, stiff=.9, bend=3.0, grow=.014, rib=.060),
-    'm:blouson': dict(ease=(.018, .040, .052, .038, .015), hang=1, flare=.0, hem=.850, drop=.026, deep=.056, neck=(.014, .030, .000), sleeve=(.460, .400, .240), end=2.05, push=.066, mass=.35, stiff=1.6, bend=5, grow=.016, rib=.055),
-    'm:parka': dict(ease=(.030, .042, .054, .040, .016), hang=1, flare=.004, hem=.800, drop=.030, deep=.060, neck=(.016, .034, .000), sleeve=(.460, .410, .300), end=2.05, push=.050, button=.0, open=[(.80, .072), (1.0, .066), (1.2, .058), (1.36, .056), (1.43, .062)], mass=.35, stiff=1.4, bend=4, grow=.014),
-    'w:blouse': dict(ease=(.012, .014, .030, .018, .006), hang=.75, flare=.0, hem=.925, drop=.008, deep=.032, neck=(.012, .034, .002), sleeve=(.370, .350, .190), end=1.98, push=.050, mass=.14, stiff=.7, bend=.4, grow=.020, tucked=True),
+    'm:knit': dict(ease=(.020, .032, .044, .030, .012), hang=.95, flare=.0, hem=.830, drop=.030, deep=.052, neck=(.014, .026, .004), sleeve=(.400, .334, .222), end=2.03, push=.044, mass=.40, stiff=.8, bend=2.2, grow=.012, rib=.060),
+    'm:hoodie': dict(ease=(.022, .040, .054, .038, .014), hang=1, flare=.0, hem=.815, drop=.044, deep=.064, neck=(.020, .034, .000), sleeve=(.440, .374, .232), end=2.05, push=.060, mass=.42, stiff=.9, bend=3.0, grow=.014, rib=.060),
+    'm:blouson': dict(ease=(.018, .040, .052, .038, .015), hang=1, flare=.0, hem=.850, drop=.026, deep=.056, neck=(.014, .030, .000), sleeve=(.430, .372, .236), end=2.04, push=.050, mass=.35, stiff=1.6, bend=5, grow=.016, rib=.055),
+    'm:parka': dict(ease=(.030, .042, .054, .040, .016), hang=1, flare=.004, hem=.800, drop=.030, deep=.060, neck=(.016, .034, .000), sleeve=(.432, .378, .280), end=2.04, push=.034, button=.0, open=[(.80, .072), (1.0, .066), (1.2, .058), (1.36, .056), (1.43, .062)], mass=.35, stiff=1.4, bend=4, grow=.014),
+    'w:blouse': dict(ease=(.012, .014, .030, .018, .006), hang=.75, flare=.0, hem=.925, drop=.008, deep=.032, neck=(.012, .034, .002), sleeve=(.350, .320, .192), end=1.98, push=.036, mass=.14, stiff=.7, bend=.4, grow=.020, tucked=True),
     'w:tee': dict(ease=(.022, .022, .036, .018, .006), hang=.95, flare=.0, hem=.770, drop=.026, deep=.038, neck=(.022, .040, .006), sleeve=(.380, .370, .370), end=.88, push=.0, mass=.20, stiff=.8, bend=.7, grow=.010),
-    'w:knit': dict(ease=(.018, .032, .046, .026, .010), hang=1, flare=.0, hem=.775, drop=.040, deep=.056, neck=(.018, .034, .004), sleeve=(.420, .370, .220), end=2.08, push=.070, mass=.38, stiff=.8, bend=2.0, grow=.012, rib=.055),
-    'w:jacket': dict(ease=(.024, .018, .016, .014, .008), hang=.30, flare=.0, hem=.735, drop=.004, deep=.028, neck=(.012, .034, -.004), sleeve=(.330, .300, .250), end=1.99, push=.012, button=.975, open=[(.975, .0), (1.06, .030), (1.18, .058), (1.28, .068), (1.335, .072)], mass=.40, stiff=2.6, bend=12, grow=.000, firm=.10, pad=.003),
-    'w:cardigan': dict(ease=(.022, .032, .042, .024, .010), hang=1, flare=.006, hem=.720, drop=.030, deep=.050, neck=(.018, .040, .002), sleeve=(.390, .340, .215), end=2.04, push=.060, button=.0, open=[(.72, .085), (.90, .070), (1.08, .060), (1.22, .058), (1.32, .064)], mass=.34, stiff=.8, bend=1.6, grow=.012, rib=.040),
-    'w:coat': dict(ease=(.060, .038, .034, .026, .012), hang=.7, flare=.060, hem=.390, drop=.018, deep=.044, neck=(.016, .040, -.002), sleeve=(.390, .360, .310), end=2.05, push=.014, button=1.04, open=[(1.04, .0), (1.12, .026), (1.22, .052), (1.33, .070)], mass=.50, stiff=2.2, bend=10, grow=.000, firm=.05, pad=.003),
-    'w:hoodie': dict(ease=(.022, .038, .054, .034, .012), hang=1, flare=.0, hem=.725, drop=.050, deep=.064, neck=(.022, .036, .000), sleeve=(.440, .390, .215), end=2.10, push=.080, mass=.40, stiff=.9, bend=2.6, grow=.014, rib=.055),
+    'w:knit': dict(ease=(.018, .032, .046, .026, .010), hang=1, flare=.0, hem=.775, drop=.040, deep=.056, neck=(.018, .034, .004), sleeve=(.384, .332, .206), end=2.06, push=.050, mass=.38, stiff=.8, bend=2.0, grow=.012, rib=.055),
+    'w:jacket': dict(ease=(.024, .018, .016, .014, .008), hang=.30, flare=.0, hem=.735, drop=.004, deep=.028, neck=(.012, .034, -.004), sleeve=(.316, .284, .236), end=1.99, push=.010, button=.975, open=[(.975, .0), (1.06, .030), (1.18, .058), (1.28, .068), (1.335, .072)], mass=.40, stiff=2.6, bend=12, grow=.000, firm=.10, pad=.003),
+    'w:cardigan': dict(ease=(.022, .032, .042, .024, .010), hang=1, flare=.006, hem=.720, drop=.030, deep=.050, neck=(.018, .040, .002), sleeve=(.360, .312, .204), end=2.03, push=.044, button=.0, open=[(.72, .085), (.90, .070), (1.08, .060), (1.22, .058), (1.32, .064)], mass=.34, stiff=.8, bend=1.6, grow=.012, rib=.040),
+    'w:coat': dict(ease=(.060, .038, .034, .026, .012), hang=.7, flare=.060, hem=.390, drop=.018, deep=.044, neck=(.016, .040, -.002), sleeve=(.368, .332, .284), end=2.04, push=.010, button=1.04, open=[(1.04, .0), (1.12, .026), (1.22, .052), (1.33, .070)], mass=.50, stiff=2.2, bend=10, grow=.000, firm=.05, pad=.003),
+    'w:hoodie': dict(ease=(.022, .038, .054, .034, .012), hang=1, flare=.0, hem=.725, drop=.050, deep=.064, neck=(.022, .036, .000), sleeve=(.410, .360, .212), end=2.08, push=.060, mass=.40, stiff=.9, bend=2.6, grow=.014, rib=.055),
 }
 
 
@@ -284,7 +284,8 @@ class Top:
         rr = np.array([.99, 1.00, 1.02, 1.02, .98, .95, .95]) * r + low * np.array([.22, .30, .10, 0, 0, 0, 0])
         P = np.stack([rr * np.sin(th), n[1] + y, n[2] + .008 + rr * np.cos(th)], -1)
         # (on the slope of the shoulder, not in it)
-        P[1:-1] = self.dummy.out(P[1:-1], .004)
+        P = self.dummy.out(P, .004)
+        P[[0, -1], 0] = 0
         return P
 
     def build(self):
@@ -357,10 +358,22 @@ class Top:
         ch[:, 2] = np.linspace(centre(fy) + wide(np.array([0.0]), np.array([fy]))[0], nl[0][2], nh + 1)
         ch[:-1] = self._ahead(ch[:-1], ease)
         ch[-1] = nl[0]
+        # (taut over the pit of the throat and between the breasts)
+        ch[:, 2] = hull_line(cy, ch[:, 2])
         A = self.hole_f[::-1]
-        low = path([ch[0], self._ahead(np.array([(ch[0] + A[0]) / 2 + (0, 0, .03)]), ease)[0], A[0]], nf)
-        low = self._ahead(low, ease)
-        low[0], low[-1] = ch[0], A[0]
+
+        def across(a, b, n):
+            """round the trunk from the middle to the armhole's foot, as wide as the trunk is there (rays from ahead miss its sides)"""
+            ta, tb = (np.arctan2(q[0], q[2] - centre(q[1])) for q in (a, b))
+            ra, rb = (np.hypot(q[0], q[2] - centre(q[1])) for q in (a, b))
+            t = np.linspace(0, 1, 101)
+            th, y = ta + (tb - ta) * t, a[1] + (b[1] - a[1]) * t
+            r = wide(th, y)
+            r = r + (ra - r[0]) * (1 - step(0, .5, t)) + (rb - r[-1]) * step(.5, 1, t)
+            q = path(np.stack([r * np.sin(th), y, centre(y) + r * np.cos(th)], -1), n)
+            q[0], q[-1] = a, b
+            return q
+        low = across(ch[0], A[0], nf)
         P = coons(low, np.vstack([nl, seam_[1:]]), ch, A)
         F_ = even_out(P, 60, lambda q: d.on(q, ease, 3))
         # back
@@ -369,9 +382,7 @@ class Top:
         ch = self._behind(ch, ease)
         ch[-1] = nb_[0]
         A = self.hole_b
-        low = path([ch[0], self._behind(np.array([(ch[0] + A[0]) / 2 - (0, 0, .03)]), ease)[0], A[0]], nb)
-        low = self._behind(low, ease)
-        low[0], low[-1] = ch[0], A[0]
+        low = across(ch[0], A[0], nb)
         P = coons(low, np.vstack([nb_, seam_[1:]]), ch, A)
         G_ = even_out(P, 60, lambda q: d.on(q, ease, 3))
         # (the shoulder blades hold it off the hollow of the back)
@@ -512,7 +523,8 @@ class Top:
         k = np.argmax(d < 0, -1)
         k = np.maximum(k, 1)
         a, b = np.take_along_axis(d, (k - 1)[..., None], -1)[..., 0], np.take_along_axis(d, k[..., None], -1)[..., 0]
-        P[..., 2] = z[k - 1] + (z[k] - z[k - 1]) * np.clip(a / np.maximum(a - b, 1e-6), 0, 1)
+        # (what lies beside the body, where nothing is met, stays where it was laid)
+        P[..., 2] = np.where((d < 0).any(-1) & (d[..., 0] >= 0), z[k - 1] + (z[k] - z[k - 1]) * np.clip(a / np.maximum(a - b, 1e-6), 0, 1), P[..., 2])
         return P
 
     def _behind(self, P, ease):
