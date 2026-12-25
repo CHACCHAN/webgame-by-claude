@@ -1,3 +1,4 @@
+import { asset } from '../../files';
 import * as THREE from 'three';
 import type { GameRenderer } from '../render/RenderHost';
 import { SurfaceArray } from '../render/surfaceArray';
