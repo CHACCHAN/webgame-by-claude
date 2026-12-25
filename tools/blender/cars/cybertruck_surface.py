@@ -3,7 +3,7 @@ The Cybertruck's outer skin: a dozen planes folded out of sheet steel (published
 3,635 mm). A panel's body is the common inside of the planes it has (`Planes`), the folds inside a sheet rolled with a small
 radius; where two sheets meet at an edge each ends in its own plane, a gap between them.
 
-The planes are the present model's, which were fitted to seven photographs through solved cameras (fitdata/cybertruck/
+The planes were fitted to seven photographs for the model before this one, through solved cameras (fitdata/cybertruck/
 shape.json); the windows' outline, the joints and the black parts are measured anew in the photographs named in docs/ASSETS.md.
 Frame: the game's car frame, metres: x to the car's left, y up, z forward, the ground y = 0, z = 0 midway between the axles.
 """

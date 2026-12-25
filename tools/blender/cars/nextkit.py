@@ -1,8 +1,8 @@
 """
-Building a remodelled car (`<id>_next.py`) out of its parts: the looks of its small materials, the materials the game
-drives, the atlases, the shade of the sky, the export. A car is a `Car`; r34_next.py has its own copy of this (the first).
+Building a car (`<id>.py`) out of its parts: the looks of its small materials, the materials the game
+drives, the atlases, the shade of the sky, the export. A car is a `Car`; r34.py has its own copy of this (the first).
 
-  blender -t 4 --background --factory-startup --python tools/blender/cars/<id>_next.py -- --out <file.glb> [--parts <dir>]
+  blender -t 4 --background --factory-startup --python tools/blender/cars/<id>.py -- --out <file.glb> [--parts <dir>]
 """
 import glob
 import math
@@ -16,6 +16,7 @@ import car_common as CC
 import fitkit as fk
 import hayate_kit as HK
 import panelkit as pk
+import wheelhouse
 from fitkit import grid_uv, rgb, smooth
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -185,6 +186,7 @@ def make_soup(car, cached=None):
         n = soup.tris()
         make(soup, L)
         print('TRIS', name, soup.tris() - n)
+    wheelhouse.cut(soup)
     return soup
 
 
@@ -197,6 +199,7 @@ def build(car, cached=None, shade=True):
             if it['node'] == 'body':
                 it['P'], it['N'] = car.bend(it['P'], it['N'])
     soup.move(car.lift, pitch=car.pitch)
+    wheelhouse.check(soup, car.name, car.wheels, car.y)
     live = LIVE | car.live
     mats = materials(car)
     trim = CC.Atlas('trim')

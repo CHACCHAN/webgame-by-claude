@@ -1,5 +1,5 @@
 // The two sheets of the loose things in Shinjuku's streets (`src/game/city/things/`), in the game's own picture, on the
-// GPU and on a build with `VITE_CITYTHINGS=1`:
+// GPU and on a build:
 //   URL=http://127.0.0.1:4173/ node tools/city/things-sheet.cjs kinds <out.jpg>     every kind close to, by day and by night
 //   URL=… node tools/city/things-sheet.cjs streets <out.jpg> [views.json]           six streets without and with them
 // A view is [label, time of day, [x, up, z], [x, up, z], optional 'road' | 'walk']: from, at (m), and the ground the eye
@@ -60,7 +60,7 @@ const TIMES = { dawn: '朝', night: '夜', rain: '雨' };
     document.body.append(Object.assign(document.createElement('div'), { id: 'tag' }));
   });
   await page.waitForFunction(() => window.__game.phase === 'roam', null, { timeout: 180000 });
-  if (!(await page.evaluate(() => !!window.__game.city.things))) throw new Error('this build shows no loose things: VITE_CITYTHINGS=1');
+  if (!(await page.evaluate(() => !!window.__game.city.things))) throw new Error('this build shows no loose things (release.ts `citythings`)');
   // (the camera behind the vehicle sets its angle of view anew in every frame)
   await page.evaluate((fov) => (Object.defineProperty(window.__game.camera, 'fov', { get: () => fov, set() {}, configurable: true }), window.__game.camera.updateProjectionMatrix()), what === 'kinds' ? 35 : 55);
   /** the picture as it stands, with its label */

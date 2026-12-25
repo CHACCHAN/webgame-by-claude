@@ -1,5 +1,5 @@
 """
-The running gear of the remodelled bikes (numpy and the kits only): tyres, cast wheels, brake discs with their carriers,
+The running gear of the bikes (numpy and the kits only): tyres, cast wheels, brake discs with their carriers,
 calipers, forks, yokes, handlebars with levers and switches, sprockets and the chain.
 
 What turns with a wheel is told in the wheel's own frame (x sideways, + = the bike's left, y up, z ahead, the origin in its

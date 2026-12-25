@@ -5,9 +5,9 @@
  * left out, and so is a corner of a rounded edge or a bead: there the same normal goes on to both sides along the edge.
  * Only small faces count: a large one shows its shape by itself.
  *
- *   node tools/crumples.cjs public/models/cars/hayate.next.glb …     (TURN=12 degrees, FACE=2 cm², LIST=12 places a model)
+ *   node tools/crumples.cjs public/models/cars/hayate.glb …     (TURN=12 degrees, FACE=2 cm², LIST=12 places a model)
  *
- * `blender-models.cjs` runs it over every remodelled car it packs. A place: the car's frame (left, up, forward; metres from
+ * `blender-models.cjs` runs it over every car it packs. A place: the car's frame (left, up, forward; metres from
  * the ground between the axles), how far its worst normal stands apart, how many corners, how large the faces round it are.
  */
 const TURN = +(process.env.TURN || 12), FACE = +(process.env.FACE || 2) * 1e-4, LIST = +(process.env.LIST || 12);
