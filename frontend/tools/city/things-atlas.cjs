@@ -7,7 +7,7 @@
 //       and src/game/city/things/atlas.json: where each cell lies (x, y, w, h in px of 2048, y from the top)
 //   --png also writes what it painted as PNG files, for looking at.
 // The shops on the boards are the town's own invented ones (`signs.cjs`), the lit stands show its projecting signs (cut
-// from public/textures/city/signs.webp); what is not a name is the plain word for what is sold. FONTS as for `signs.cjs`.
+// from public/textures/city/signs.webp and more.webp: `src/game/city/things/stands.json` says which); what is not a name is the plain word for what is sold. FONTS as for `signs.cjs`.
 const fs = require('node:fs');
 const path = require('node:path');
 const sharp = require('sharp');
@@ -24,6 +24,8 @@ const FAMILIES = {
   'yuji-syuku': ['400'], 'mochiy-pop-one': ['400'], 'zen-antique': ['400'], 'm-plus-rounded-1c': ['800'], 'rocknroll-one': ['400'],
 };
 
+/** the projecting signs on the lit stands: region (`signs.ts`) and cell */
+const STANDS = require('../../src/game/city/things/stands.json');
 /** the cells: name, width, height (px) */
 const SWATCHES = ['paint', 'chrome', 'alu', 'galva', 'black', 'grey', 'white', 'tyre', 'saddle', 'brown', 'wood', 'pine', 'terra', 'glaze', 'soil', 'stone', 'bottle', 'cap', 'red', 'lens', 'chain', 'vinyl', 'cloth', 'steel', 'orange', 'foam', 'lid', 'rope'];
 const CELLS = [
@@ -36,11 +38,13 @@ const CELLS = [
   ['cone', 64, 192], ['cone1', 64, 192], ['post', 64, 192], ['bar', 256, 48], ['bin', 128, 256], ['bin1', 128, 256], ['carton', 192, 128], ['cartontop', 192, 128], ['fish', 192, 80], ['chalkledge', 128, 32],
   ...SWATCHES.map((n) => [n, 128, 128]),
 ];
+// (what came later finds its place after all the others: their places are in the model file, too)
+const LATER = STANDS.slice(16).map((_, i) => [`lit${16 + i}`, 96, 288]);
 
 /** each cell its place: the tallest first, each where it wastes least */
-function pack(cells) {
-  const free = [[0, 0, S, S]], at = {};
-  for (const [name, w, h] of [...cells].sort((a, b) => b[2] - a[2] || b[1] - a[1] || (a[0] < b[0] ? -1 : 1))) {
+function pack(...lists) {
+  const free = [[0, 0, S, S]], at = {}, order = (a, b) => b[2] - a[2] || b[1] - a[1] || (a[0] < b[0] ? -1 : 1);
+  for (const [name, w, h] of lists.flatMap((l) => [...l].sort(order))) {
     let best = null, least = Infinity;
     for (const f of free) if (f[2] >= w && f[3] >= h) {
       const s = Math.min(f[2] - w, f[3] - h) * 4096 + f[1];
@@ -66,7 +70,7 @@ function pack(cells) {
 }
 
 /** what the page draws (runs in the browser) */
-async function draw(at, S, signs) {
+async function draw(at, S, sheets, stands) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = S;
   const g = canvas.getContext('2d', { willReadFrequently: true });
@@ -400,7 +404,7 @@ async function draw(at, S, signs) {
   flag(3, '高価買取', '#ffd21c', ['#c4141c', '#ffffff'], 'dela', (c, w, h) => flat(c, '#c4141c', 0, h - 40, w, 40)), flag(4, '新台入替', '#d81e10', ['#ffe94a', '#5a0604'], 'dela', (c, w, h) => { const q = c.createLinearGradient(0, 0, 0, h); q.addColorStop(0, '#ff5a1c'), q.addColorStop(1, '#a80a12'), flat(c, q, 0, 0, w, h); }), flag(5, '景品入荷', '#e4418c', ['#ffffff', '#7a0f4a'], 'pop', waves('rgba(120,220,255,0.6)')), flag(6, 'おでん', '#e8641b', ['#ffffff', '#7a2a04'], 'pop', waves('rgba(255,240,190,0.5)'));
 
   // ------------------------------------------------------------------ the lit stands: the town's own projecting signs
-  for (let i = 0; i < 16; i++) { cell(`lit${i}`, (c, w, h) => { (c.imageSmoothingQuality = 'high'), c.drawImage(signs, i * 128, 1024, 128, 384, 0, 0, w, h); }), each(`lit${i}`, () => ({ a: 1, h: 0, r: 0.25, m: 0 })); }
+  stands.forEach(([r, k], i) => { cell(`lit${i}`, (c, w, h) => { (c.imageSmoothingQuality = 'high'), c.drawImage(sheets[r], (k % 16) * 128, (r === 'V' ? 1024 : 1280) + Math.floor(k / 16) * 384, 128, 384, 0, 0, w, h); }), each(`lit${i}`, () => ({ a: 1, h: 0, r: 0.25, m: 0 })); });
 
   // ------------------------------------------------------------------ out: colour + alpha; normals from the heights at half the size, roughness, metal
   const img = g.getImageData(0, 0, S, S).data, colour = new Uint8Array(S * S * 4), N = S / 2, surface = new Uint8Array(N * N * 4), who = new Uint16Array(S * S);
@@ -420,7 +424,7 @@ async function draw(at, S, signs) {
 }
 
 (async () => {
-  const at = pack(CELLS), css = Object.entries(FAMILIES).flatMap(([f, weights]) => {
+  const at = pack(CELLS, LATER), css = Object.entries(FAMILIES).flatMap(([f, weights]) => {
     const dir = fs.readdirSync(FONTS).find((d) => d.startsWith(`fontsource-${f}-`)) ?? f, root = path.resolve(FONTS, dir, fs.existsSync(path.join(FONTS, dir, 'package')) ? 'package' : '.');
     return weights.map((w) => `<link rel="stylesheet" href="file://${root}/${w}.css">`);
   });
@@ -431,15 +435,14 @@ async function draw(at, S, signs) {
   page.on('pageerror', (e) => (console.error(e.stack), (process.exitCode = 1)));
   await page.goto(`file://${page0}`);
   const all = [...new Set(draw.toString().match(/[^\x00-\x7f]/g))].join('');
-  const signs = `data:image/webp;base64,${fs.readFileSync(path.join(__dirname, '../../public/textures/city/signs.webp')).toString('base64')}`;
-  const out = await page.evaluate(async ([code, cells, size, chars, url]) => {
+  const sheets = Object.fromEntries([['V', 'signs'], ['U', 'more']].map(([r, n]) => [r, `data:image/webp;base64,${fs.readFileSync(path.join(__dirname, `../../public/textures/city/${n}.webp`)).toString('base64')}`]));
+  const out = await page.evaluate(async ([code, cells, size, chars, urls, stands]) => {
     for (const f of ['900 40px "Zen Kaku Gothic New"', '700 40px "Zen Kaku Gothic New"', '800 40px "Shippori Mincho"', '400 40px "Dela Gothic One"', '400 40px "Reggae One"', '400 40px "Potta One"', '400 40px "Yusei Magic"', '700 40px "Kaisei Decol"', '400 40px "Yuji Syuku"', '400 40px "Mochiy Pop One"', '400 40px "Zen Antique"', '800 40px "M PLUS Rounded 1c"', '400 40px "RocknRoll One"'])
       if (!(await document.fonts.load(f, chars)).length) throw new Error(`no font for ${f}`);
-    const picture = new Image();
-    picture.src = url;
-    await picture.decode();
-    return (0, eval)(`(${code})`)(cells, size, picture);
-  }, [draw.toString(), at, S, all, signs]);
+    const pictures = {};
+    for (const [r, url] of Object.entries(urls)) (pictures[r] = new Image()), (pictures[r].src = url), await pictures[r].decode();
+    return (0, eval)(`(${code})`)(cells, size, pictures, stands);
+  }, [draw.toString(), at, S, all, sheets, STANDS]);
   await browser.close();
   fs.rmSync(path.dirname(page0), { recursive: true });
   fs.mkdirSync(OUT, { recursive: true });
@@ -450,5 +453,5 @@ async function draw(at, S, signs) {
     sizes.push(`${name}.webp ${(fs.statSync(path.join(OUT, `${name}.webp`)).size / 1e3).toFixed(0)} kB`);
   }
   fs.writeFileSync(path.join(__dirname, '../../src/game/city/things/atlas.json'), `{\n${Object.entries(at).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n}\n`);
-  console.log(`${CELLS.length} cells, ${((100 * CELLS.reduce((s, c) => s + c[1] * c[2], 0)) / S / S).toFixed(0)} % of the picture; ${sizes.join(', ')}`);
+  console.log(`${CELLS.length + LATER.length} cells, ${((100 * [...CELLS, ...LATER].reduce((s, c) => s + c[1] * c[2], 0)) / S / S).toFixed(0)} % of the picture; ${sizes.join(', ')}`);
 })();
