@@ -156,6 +156,7 @@ export class RoamDrive {
     this.peers = new RoamPeers({
       root: stage.root, shadows: stage.shadows && detail >= 2, track: stage.track, most: [4, 6, 9, 12][detail] ?? 9, reach: [220, 260, 320, 380][detail] ?? 320,
       rideHeight: (c) => stage.rideHeight(c), compile: (o, stale) => stage.compile(o, stale), lamps: () => stage.lamps(),
+      putDown: (v) => city.life.putDown(v),
     });
     this.gates = new Gates(
       (x, z, y) => (y === null ? city.physics.heightAt(x, z) : city.physics.surface(x, z, y + 1)) ?? city.terrain.heightAt(x, z),

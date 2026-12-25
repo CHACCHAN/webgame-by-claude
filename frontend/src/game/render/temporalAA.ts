@@ -73,6 +73,15 @@ const squeezed = (c: N): N => {
 /** the light a texel of the gathered picture stands for */
 const opened = (c: N): N => c.div(max(c.r, max(c.g, c.b)).min(0.999).oneMinus().mul(EXPOSURE));
 
+/**
+ * The least light a pixel keeps where one of the texels it is worked out from is a light of its own (a lamp's lens, the
+ * sun's glint on paint): that of the darkest of them (`least`, `most`: squeezed). A resampling as sharp as this one
+ * takes from a pixel what it gives to the next; beside something ten times as bright that is more than the pixel has,
+ * and frame after frame it goes black. It comes in between 2 and 5 of light: what the day lights stays under it, and
+ * keeps all of its detail.
+ */
+const besideLight = (least: N, most: N): N => least.mul(smoothstep(0.04, 0.09, max(most.r, max(most.g, most.b))));
+
 const toYCoCg = (c: N): N => vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25)));
 const fromYCoCg = (c: N): N => vec3(c.x.add(c.y).sub(c.z), c.x.add(c.z), c.x.sub(c.y).sub(c.z));
 
@@ -97,6 +106,8 @@ export class TemporalAA extends TempNode<'vec4'> {
   private readonly _back = uniform(new THREE.Matrix4());
   /** the projection's middle (its third column, without the jitter) */
   private readonly _middle = uniform(new THREE.Vector2());
+  /** the rounding of the vectors' matrices at this place of the land: pixels, times the distance in metres */
+  private readonly _rounding = uniform(0);
   /** 0: this frame starts the picture anew */
   private readonly _kept = uniform(0);
   private readonly _view = new THREE.Matrix4();
@@ -185,7 +196,7 @@ export class TemporalAA extends TempNode<'vec4'> {
       // the surroundings now: their mean and spread, a soft reading of the pixel itself, and the nearest surface
       const own: N = distanceAt(p).toVar();
       const near: N = own.toVar(), nearAt: N = p.toVar();
-      const centre: N = vec3(0).toVar(), sum: N = vec3(0).toVar(), square: N = vec3(0).toVar(), low: N = vec3(1e5).toVar(), high: N = vec3(-1e5).toVar();
+      const centre: N = vec3(0).toVar(), sum: N = vec3(0).toVar(), square: N = vec3(0).toVar();
       const soft: N = vec3(0).toVar(), weights: N = float(0).toVar();
       for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
         const q: N = p.add(ivec2(x, y)).clamp(ivec2(0), px.sub(1)).toVar();
@@ -197,8 +208,6 @@ export class TemporalAA extends TempNode<'vec4'> {
         const o: N = toYCoCg(c).toVar();
         sum.addAssign(o);
         square.addAssign(o.mul(o));
-        low.assign(min(low, o));
-        high.assign(max(high, o));
         if (!x && !y) centre.assign(c);
         else {
           const d: N = distanceAt(q).toVar();
@@ -211,6 +220,16 @@ export class TemporalAA extends TempNode<'vec4'> {
       // the motion of the pixel's own surface; along an outline, of the thing in front
       const edge: N = near.lessThan(own.mul(0.94)), seen: N = select(edge, nearAt, p).toVar();
       const motion: N = (this._motion as N).load(seen).xy.toVar();
+      // (and that of a place at rest there, whatever the camera does; what goes no further by itself than the matrices'
+      // rounding stands still. The vectors of a parked car seen from a metre off were a tenth of a pixel, another in every
+      // row, for as long as it stood there: the sun's glint on it was combed into stripes)
+      const spot: N = vec2(seen).add(0.5).add(this._jitter).div(full).mul(2).sub(1).mul(vec2(1, -1)).toVar(), far: N = select(edge, near, own).toVar();
+      const then0: N = (this._back as N).mul(vec4(vec3(spot.add(this._middle).mul(this._half), -1).mul(far), 1)).toVar();
+      const rest: N = spot.sub(then0.xy.div(then0.w)).toVar(), went: N = motion.sub(rest).mul(full).mul(0.5).toVar();
+      If(went.length().mul(far).lessThan(this._rounding), () => {
+        motion.assign(rest);
+        went.assign(vec2(0));
+      });
       const from: N = at.sub(motion.mul(vec2(0.5, -0.5))).toVar();
       const moved: N = from.sub(at).mul(full).length().toVar();
       const inside: N = from.greaterThan(0).all().and(from.lessThan(1).all());
@@ -225,13 +244,15 @@ export class TemporalAA extends TempNode<'vec4'> {
       const mid: N = cubic1.add(cubic2).toVar();
       const uv0: N = base.sub(1).div(full), uv3: N = base.add(2).div(full), uvM: N = base.add(cubic2.div(mid)).div(full);
       const cross: N[] = [[uv0.x, uvM.y, cubic0.x.mul(mid.y)], [uvM.x, uv0.y, mid.x.mul(cubic0.y)], [uvM.x, uvM.y, mid.x.mul(mid.y)], [uv3.x, uvM.y, cubic3.x.mul(mid.y)], [uvM.x, uv3.y, mid.x.mul(cubic3.y)]];
-      const past: N = vec3(0).toVar(), pastWeight: N = float(0).toVar();
+      const past: N = vec3(0).toVar(), pastWeight: N = float(0).toVar(), least: N = vec3(1).toVar(), most5: N = vec3(0).toVar();
       for (const [x, y, w] of cross) {
-        const weight: N = (w as N).toVar();
-        past.addAssign(history.sample(vec2(x, y)).level(0).rgb.mul(weight));
+        const weight: N = (w as N).toVar(), tap: N = history.sample(vec2(x, y)).level(0).rgb.toVar();
+        past.addAssign(tap.mul(weight));
         pastWeight.addAssign(weight);
+        least.assign(min(least, tap));
+        most5.assign(max(most5, tap));
       }
-      past.assign(past.div(pastWeight).max(0));
+      past.assign(max(past.div(pastWeight), besideLight(least, most5)));
       const age: N = history.sample(from).level(0).a.toVar(), was: N = before.sample(from).level(0).toVar();
 
       // ---- what of it holds
@@ -241,10 +262,7 @@ export class TemporalAA extends TempNode<'vec4'> {
       const then: N = min(near, dot(this._before, P)).max(1e-3);
       const covered: N = smoothstep(0.06, 0.16, then.sub(was.x).div(then));
       // (a thing that lay on it or close before it: what is seen now went by itself so far, what was seen there then so
-      // far: its motion less that of a place at rest, whatever the camera does. An outline has a share of both)
-      const spot: N = vec2(seen).add(0.5).add(this._jitter).div(full).mul(2).sub(1).mul(vec2(1, -1)).toVar();
-      const rest: N = (this._back as N).mul(vec4(vec3(spot.add(this._middle).mul(this._half), -1).mul(select(edge, near, own)), 1)).toVar();
-      const went: N = motion.sub(spot.sub(rest.xy.div(rest.w))).mul(full).mul(0.5).toVar();
+      // far. An outline has a share of both)
       const apart: N = went.sub(was.zw).length().toVar();
       const other: N = smoothstep(0.5, 1.5, apart).mul(smoothstep(0.35, 0.75, apart.div(max(went.length(), was.zw.length()).max(1e-3)))).mul(TAA.own);
       const reactive: N = (this._reactive as N).load(p).r.saturate().mul(0.9).toVar();
@@ -284,7 +302,7 @@ export class TemporalAA extends TempNode<'vec4'> {
       const lobe: N = max(down, up);
       const amount: N = TAA.sharp.add(TAA.soft.mul(surface.load(p).g.mul(0.5).saturate())).saturate();
       const l: N = max(-0.1875, max(lobe.r, max(lobe.g, lobe.b)).min(0)).mul(amount).toVar();
-      return vec4(opened(n.add(s).add(e).add(w).mul(l).add(c).div(l.mul(4).add(1)).max(0)), 1);
+      return vec4(opened(max(n.add(s).add(e).add(w).mul(l).add(c).div(l.mul(4).add(1)), besideLight(min(low, c), high))), 1);
     })();
   }
 
@@ -294,6 +312,9 @@ export class TemporalAA extends TempNode<'vec4'> {
     const cam = this._camera, m = cam.projectionMatrix.elements;
     this._range.value.set(cam.near, cam.far);
     this._half.value.set(1 / m[0], 1 / m[5]);
+    // (32 bits hold a place so far from the land's middle to 1.2e-7 of that; measured: half as much)
+    const e = cam.matrixWorld.elements;
+    this._rounding.value = 1.2e-7 * Math.max(Math.abs(e[12]), Math.abs(e[13]), Math.abs(e[14])) * m[5] * input.height * 0.5;
     this._middle.value.set(steadyProjection.elements[8], steadyProjection.elements[9]);
     // (this frame's view into the last one's: the third row, the distance)
     matrix.multiplyMatrices(this._view, cam.matrixWorld);

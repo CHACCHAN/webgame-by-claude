@@ -320,10 +320,10 @@ function yard(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: (u: n
     const n = Math.max(1, Math.ceil((q - p) / 2));
     for (let k = 0; k < n; k++) {
       const s = p + ((q - p) * k) / n, e = p + ((q - p) * (k + 1)) / n, ys = along ? floor(s, o) : floor(at, s), ye = along ? floor(e, o) : floor(at, e), lo = Math.min(ys, ye) - 0.25, hi = Math.max(ys, ye);
-      const put = (t: Solids, y0: number, y1: number, w: number, c: Paint) => (along ? f.box(t, s, e, y0, y1, o - w / 2, o + w / 2, c) : f.box(t, at - w / 2, at + w / 2, y0, y1, s, e, c));
+      const put = (t: Solids, y0: number, y1: number, w: number, c: Paint, on = 0) => (along ? f.box(t, s - on, e + on, y0, y1, o - w / 2, o + w / 2, c) : f.box(t, at - w / 2, at + w / 2, y0, y1, s - on, e + on, c));
       if (kind >= 0.75) {
         const top = hi + high * d.range(0.93, 1.06);
-        put(solids, lo, top, 0.5, leaf), put(low, lo, top + 0.035, 0.57, outer(leaf));
+        put(solids, lo, top, 0.5, leaf), put(low, lo, top + 0.035, 0.57, outer(leaf), 0.035);
       }
       else {
         put(solids, lo, hi + high, 0.12, wall), put(solids, hi + high, hi + high + 0.05, 0.16, cope);
@@ -412,9 +412,11 @@ function flank(out: HomeOut, b: Building, l: Look, f: Plane, w: Wall, face: Face
   if (shop || w.street > 1) return;
   const wall = paint(l.colour, STUFF.plaster, 0.85);
   // (between two windows, never across one)
+  const piped = new Set<number>();
   if (f.L > 4 && m[0] + m[1] > 0.28) for (let k = 0, n = d.int(4); k < n; k++) {
-    const u = d.int(face.bays) * bw + (m[0] - m[1]) / 2 + d.range(-0.04, 0.04);
-    if (u < 0.25) continue;
+    const bay = d.int(face.bays), u = bay * bw + (m[0] - m[1]) / 2 + d.range(-0.04, 0.04);
+    if (u < 0.25 || piped.has(bay)) continue;
+    piped.add(bay);
     low.tube(f.x(u, 0.08), f.z(u, 0.08), f.zero + floor(u, 0.1) - 0.1, f.zero + H, 0.055, 0.055, 6, k ? GREY : wall, false);
   }
   if (l.life > 0.6 && (b.use === USE.shop || b.use === USE.mixed) && f.L > 3 && d.chance(0.4)) {
