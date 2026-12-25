@@ -350,12 +350,20 @@ quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, t
 - **Hair** ends where the second share of its square in the atlas says so (cut out, tips and single hairs); the scalp
   under it is painted in its colour. Ears are pieces of their own; under a cut that covers them goes a head without
   (`…-under`). In the rain umbrellas: clear foil, dark, a few coloured.
+- **Faces** are painted for a look from 0.7 m (`head()` in `people_shapes.py`, a square of its own size, `HEAD_SQUARE`), the
+  hair's border too. Skin painted brighter than 1.24 is the white of an eye, nearly black skin the wet of its iris
+  (`PeopleView.ts`). Masks and glasses are laid over the skull: after a change of the head build `--only head,face`. Straps
+  lie on the thickest top there is, found by rays (`lie`): after a change of a top build `--only top,bag`.
+- **Late files.** The loading screen waits for the people a moment only. What comes later opens the view as soon as it is
+  there: its shaders are built beside the drive (`People.open`), also the one for the shadow maps, although the people move
+  their corners themselves (`userData.shadowAhead`, `render/shadowCompile.ts`).
 - **Making them**: `tools/blender/people/people.py` (bodies, clothes, clips, atlas; `--sheet`), then `node
-  tools/people-atlas.cjs <work folder>`. Looking at them: `tools/people-sheet.cjs` (rows, faces from a metre and a half, a
-  walk, the levels) and `tools/city-look.cjs`; from above, with strips, links and doors: `tools/city/people-map.ts`.
+  tools/people-atlas.cjs <work folder>`. Looking at them: `tools/people-sheet.cjs` (rows, faces from 1.5 m and from
+  0.7 m, a walk, the levels) and `tools/city-look.cjs`; from above, with strips, links and doors: `tools/city/people-map.ts`.
   Tests: `figures.test.ts`, `ways.test.ts`, `people.test.ts` (nobody on a carriageway but on a crossing while its people
-  may go, in no wall, through no pole, the same answer from any second), `walkers.test.ts`, `round.test.ts` (out of the
-  way of vehicles, round boards and bicycles).
+  may go, in no wall, through no pole, the same answer from any second), `crosswalks.test.ts` (the lights, over the whole
+  ward), `schedule.test.ts` (which regions the worker builds, keeps and tells when), `walkers.test.ts`, `round.test.ts` (out
+  of the way of vehicles, round boards and bicycles), `page.test.ts` (late files, the first word).
 
 ## 4. Rules for anything added
 
