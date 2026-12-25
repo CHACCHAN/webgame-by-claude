@@ -426,7 +426,10 @@ export function probeTrace(P: N, D: N, first: N | null = null): N {
           lo.assign(mid);
         });
       });
-      If(gap.lessThan(hi.mul(0.05).add(0.12)), () => {
+      // (met, if a little farther in it is still about there. At an outline the picture's distances go from the near thing to the far
+      // one within a texel, and one pixel in five or ten ended its halving just inside that slope, was told it had met something and showed
+      // the lit window beside it: rows of bright dots on the wet road next to every bright image, 12-26)
+      If(gap.lessThan(hi.mul(0.05).add(0.12)).and(look(hi.mul(1.03).add(0.05)).x.lessThan(hi.mul(0.11).add(0.28))), () => {
         hit.assign(hi);
         Break();
       });
@@ -435,7 +438,7 @@ export function probeTrace(P: N, D: N, first: N | null = null): N {
       // before something nearer than the next step: is it what the ray meets? (a sign far ahead is lower than a step
       // is long, and the next point would already be over it)
       const at: N = now.y.mul(1.012).add(0.02).toVar(), o: N = look(at).x.toVar();
-      If(o.greaterThan(0).and(o.lessThan(at.mul(0.05).add(0.12))), () => {
+      If(o.greaterThan(0).and(o.lessThan(at.mul(0.05).add(0.12))).and(look(at.mul(1.03).add(0.05)).x.lessThan(at.mul(0.11).add(0.28))), () => {
         hit.assign(at);
         Break();
       });
