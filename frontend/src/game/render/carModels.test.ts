@@ -9,6 +9,7 @@ import { prepareCar } from './carAssets';
 import { adoptMaterials, modelAnchors, registerCarTemplate, rigFromTemplate } from './CarModel';
 import { CarVisual } from './CarVisual';
 import { reverseSockets, wireOptics } from './rearOptics';
+import { ARCH } from './rideClearance';
 import { joinWheels } from './wheelDraw';
 
 // What the game reads in a car's model (docs/CAR_REMODEL.md). The places are those of the first models (before 12-25),
@@ -127,6 +128,57 @@ describe.each(CAR_ORDER as RoadCarId[])('the model of the %s', (id) => {
     }
     expect(behind).toBe(true);
     expect([found.map((n, k) => (n > 0 ? 'RFBP'[k] : '.')).join(''), reverseSockets(car).length]).toEqual([PLACES[id].optics, PLACES[id].reversing]);
+  });
+
+  it('keeps its cabin out of the wheels\' way', async () => {
+    // Before 12-25 floors, bulkheads and trims ran through the rear wheels of eight cars and one stood between the spokes.
+    // The way: every height between a hanging wheel and the bump stop, the front wheels from lock to lock.
+    const car = await scene(id), cabin = meshes(car).filter((m) => /^cabin/.test(m.name));
+    expect(cabin.length).toBeGreaterThan(0);
+    const DROOP = 0.1, FINE = 0.02, corner = new THREE.Vector3();
+    const reaches: Record<string, number> = {};
+    for (const [w, turned] of Object.entries({ fl: true, fr: true, rl: false, rr: false })) {
+      const hub = car.getObjectByName(`wheel_${w}`)!.getWorldPosition(new THREE.Vector3()), spin = car.getObjectByName(`spin_${w}`)!;
+      let r = 0, half = 0;
+      for (const m of meshes(spin)) if (m.material.name === 'tire') {
+        for (let i = 0; i < m.geometry.attributes.position.count; i++) {
+          m.localToWorld(corner.fromBufferAttribute(m.geometry.attributes.position, i)).sub(hub);
+          r = Math.max(r, Math.hypot(corner.y, corner.z));
+          half = Math.max(half, Math.abs(corner.x));
+        }
+      }
+      expect(r).toBeGreaterThan(0.29);
+      const lock = turned ? (CAR_SPECS[id].maxSteerDeg * Math.PI) / 180 : 0, up = ARCH[id]![turned ? 0 : 1], reach = r + half;
+      let deep = -1;
+      const at = (p: THREE.Vector3) => {
+        const x = p.x - hub.x, y = p.y - hub.y, z = p.z - hub.z, v = y - Math.min(Math.max(y, -DROOP), up);
+        for (let k = -7; k <= 7; k++) {
+          const a = (lock * k) / 7;
+          deep = Math.max(deep, Math.min(half - Math.abs(Math.cos(a) * x - Math.sin(a) * z), r - Math.hypot(v, Math.sin(a) * x + Math.cos(a) * z)));
+          if (!lock) return;
+        }
+      };
+      const box = new THREE.Box3(new THREE.Vector3(hub.x - reach, hub.y - DROOP - r, hub.z - reach), new THREE.Vector3(hub.x + reach, hub.y + up + r, hub.z + reach));
+      const around = new THREE.Box3();
+      for (const m of cabin) {
+        const p = m.geometry.attributes.position, index = m.geometry.index!;
+        for (let t = 0; t < index.count; t += 3) {
+          const todo = [[0, 1, 2].map((k) => m.localToWorld(new THREE.Vector3().fromBufferAttribute(p, index.getX(t + k))))];
+          while (todo.length) {
+            const q = todo.pop()!;
+            if (!around.setFromPoints(q).intersectsBox(box)) continue;
+            const edges = q.map((c, k) => c.distanceTo(q[(k + 1) % 3])), k = edges.indexOf(Math.max(...edges));
+            if (edges[k] <= FINE) q.forEach(at);
+            else {
+              const [a, b, c] = [q[k], q[(k + 1) % 3], q[(k + 2) % 3]], mid = a.clone().add(b).multiplyScalar(0.5);
+              todo.push([a, mid, c], [mid, b, c]);
+            }
+          }
+        }
+      }
+      if (deep > 0.002) reaches[w] = Math.round(deep * 1000);
+    }
+    expect(reaches).toEqual({});
   });
 
   it('keeps its arches off the tyres when the springs are down', async () => {

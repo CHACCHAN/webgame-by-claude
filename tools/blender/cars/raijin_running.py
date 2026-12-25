@@ -114,7 +114,8 @@ def wheels(soup, L):
 
 def liners(soup, L):
     K.liner(soup, SH, S.ARCH_LINE_F, S.AXLE, yc=0.320, top=0.672)
-    K.liner(soup, SH, S.ARCH_LINE_R, -S.AXLE, yc=0.310, top=0.656)
+    door = [(z, y) for z, y in S.GAP_R[::-1] if y < 0.440]                                      # in front the arch ends at the rear door's edge, down to the skirt
+    K.liner(soup, SH, [(door[0][0], 0.2060)] + door + [p for p in S.ARCH_LINE_R if p[1] > 0.455 or p[0] < -S.AXLE], -S.AXLE, yc=0.310, top=0.656)
 
 
 def tray(soup, low, zs, ys, xm, side, up):
