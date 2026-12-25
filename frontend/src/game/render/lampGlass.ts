@@ -22,7 +22,7 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  */
 
 /** live, for a probe */
-export const LENS = { level: 0.9, curve: 1.5, orange: 0.18, aside: 0.35, bowl: 5.5, knee: 0.8, beam: 14 };
+export const LENS = { level: 0.9, curve: 1.5, orange: 0.18, aside: 0.35, bowl: 5.5, knee: 0.8, beam: 40 };
 
 const facing = (): N => clamp(dot(normalView as N, positionViewDirection), 0, 1);
 

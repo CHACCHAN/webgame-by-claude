@@ -327,6 +327,8 @@ class SurroundingsNode extends TempNode {
         image = vec3(0).toVar();
         const streaks: N = coat ? this.lampStreaks(level).toVar() : null, sharp: N = probeMirror(dir, level).toVar();
         const beads: N = drops(glass ? 'pane' : 'fine').toVar();
+        /** how much of it the coat sends back (Schlick) */
+        const flat: N = float(1).sub(max(dot(glass ? normalView : clearcoatNormalView, positionViewDirection), 0)).pow(5).mul(0.96).add(0.04).toVar();
         If(share.lessThan(1), () => {
           image.assign(workedOut(dir));
         });
@@ -336,6 +338,10 @@ class SurroundingsNode extends TempNode {
           If(beads.w.greaterThan(0), () => {
             image.assign(mix(image, probeLight(P, normalize(dir.add(beads.xyz)), float(30), float(6.5), true).mul(DROP), beads.w));
           });
+          // A body's edge mirrors whole what a panel seen square on mirrors by a twenty-fifth: of a sign that was ten times as bright as white,
+          // and a pixel the edge only touches was as white as the edge itself, a line of steps round the whole car.
+          const sent: N = max(image.r, max(image.g, image.b)).mul(flat).mul(RIM);
+          image.divAssign(sent.mul(sent).add(1).sqrt());
         });
         return coat ? image.add(streaks).add(this.hung(P, dir, level, glass)) : image;
       }
@@ -481,6 +487,8 @@ function surroundings(): SurroundingsNode | null {
  * they show is the dark ground and the car itself (at 2 the drops lay on a car like snow)
  */
 const DROP = 0.8;
+/** one over the most light a coat's image sends back (1: as bright as white) */
+const RIM = 0.4;
 /** how much more a metallic paint's flakes send back of what is bright in the pictures of the surroundings */
 const FLAKE_GLOW = 0.5;
 
