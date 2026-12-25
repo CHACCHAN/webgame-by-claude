@@ -618,11 +618,12 @@ def round_neck(sex, G, off=.0030, nape=None, snug=0.0):
     push = np.max([np.take(push, np.clip(np.arange(G.shape[0]) + i, 0, G.shape[0] - 1), 0) for i in (-1, 0, 1)], 0)
     push = np.maximum(blur3(push, 2.5), 0)
     if snug:
-        # (a leaf that is folded over keeps what it stands out by: the strip as a whole goes in)
-        room = np.where(np.isnan(t) | (t > .085), 0, r - t - off).reshape(G.shape[:2])[:, :6].min(1)
+        # (its foot stays where it is sewn on; what stands leans to the neck, and the leaf that is folded over it goes with that)
+        room = np.where(np.isnan(t) | (t > .085), 0, r - t - off).reshape(G.shape[:2])[:, 3:6].min(1)
+        lean = np.interp(np.arange(G.shape[1]), [0, 1, 3, 8, 14], [0, .4, 1, 1, .55])
         # (its outer leaf lies on what it is buttoned over, not in it)
         push[:, 7:] += .0030
-        push = push - (blur3(np.clip(room, 0, .03)[:, None], 4) * snug * step(0, .10, 1 - np.abs(np.linspace(-1, 1, len(G))))[:, None]) * low.reshape(G.shape[:2])
+        push = push - blur3(np.clip(room, 0, .03)[:, None], 3) * lean[None] * snug
     return G + d.reshape(G.shape) * push[..., None]
 
 
@@ -671,6 +672,8 @@ def top(name, folder):
     has = COLLARS.get('wcoat' if g.name == 'w:coat' else cloth)
     if has:
         strips['collar'] = collar(g)
+    if cloth in ('shirt', 'oxford', 'blouse'):
+        strips['collar'] = round_neck(sex, strips['collar'], .0075, .0060, snug=.7)
     if t.get('open'):
         strips['bib'] = bib(g, tie)
         strips['bib'] = beneath(g, strips['bib'])
