@@ -11,6 +11,8 @@ import { desertMaterial, type LakeMarks } from './airbaseGround';
 import { addServicePavement, addSlab, addStrip, LIFT_SLAB, LIFT_STRIP, PAVE_APRON, PAVE_RUNWAY, PAVE_TAXI, pavementBed, pavementGeometry, pavementMaterial, runwayNumbers, taxiwayStrips } from './airbasePavement';
 import { buildAirbaseStructures } from './airbaseStructures';
 import { AMBER, WHITE, fieldLights, type AirbaseLight } from './airfieldLights';
+import { lakeTracks } from './mojave';
+import { layersLoaded } from './surfaceTextures';
 import { shadeScene, type ShadeCaster } from './farShade';
 import { contactShade, receiveVehicleShade } from './vehicleShade';
 import { beaconPulse, buildBeacons } from './beacons';
@@ -82,11 +84,13 @@ export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality:
     finish: { x: fin.x, z: fin.z, dx: finDir.dx, dz: finDir.dz, half: HALF },
   };
   // (the water as a film with the lamps' images in it at quality medium and up, near the camera: `wetRoad.ts`)
-  const terrainMat = desertMaterial(marks, false, !!quality.surfaceDetail) as unknown as THREE.MeshStandardMaterial;
+  const fine = quality.surfaceDetail === 3 && layersLoaded();
+  if (fine) marks.tracks = lakeTracks(track);
+  const terrainMat = desertMaterial(marks, false, !!quality.surfaceDetail, fine) as unknown as THREE.MeshStandardMaterial;
   const nearTiles = tiles(gridGeometry(pavementBed(terrain.near), terrain, true, true), terrain.near.nx, terrain.near.nz, 12, 12, terrainMat, 'terrain-near');
   nearTiles.traverse((o) => (o.receiveShadow = true));
   group.add(nearTiles);
-  const farMat = desertMaterial(marks, true) as unknown as THREE.MeshStandardMaterial;
+  const farMat = desertMaterial(marks, true, false, fine) as unknown as THREE.MeshStandardMaterial;
   farMat.polygonOffset = true;
   farMat.polygonOffsetFactor = 2;
   farMat.polygonOffsetUnits = 4;
@@ -113,6 +117,7 @@ export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality:
     },
     runwayNumbers(['04', 'R'], ['22', 'L'], lane, equipment),
     !!quality.surfaceDetail,
+    fine,
   ) as unknown as THREE.MeshStandardMaterial;
   // the vehicles' shade under the masts, in the headlights and from the sky (`render/vehicleShade.ts`). Low uses contact alone.
   for (const m of [roadMaterial, terrainMat]) {

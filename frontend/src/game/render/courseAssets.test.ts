@@ -85,11 +85,17 @@ describe('course downloads', () => {
     expect(layersLoaded()).toBe(true);
   });
 
-  it('skips desert surfaces and matches the medium terrain inputs', async () => {
-    const { files, loadSurfaceTextures, layersLoaded, layerTexture } = await pictures();
-    await loadSurfaceTextures(edwards, 3, true);
+  it('fetches the desert its own two pictures at ultra only', async () => {
+    const { files, loadSurfaceTextures, layersLoaded } = await pictures();
+    await loadSurfaceTextures(edwards, 2, true);
     expect(files).toEqual([]);
     expect(layersLoaded()).toBe(false);
+    await loadSurfaceTextures(edwards, 3, true);
+    expect([...files].sort()).toEqual(['terrain/desert_ground', 'terrain/desert_ranges']);
+  });
+
+  it('matches the medium terrain inputs', async () => {
+    const { files, loadSurfaceTextures, layersLoaded, layerTexture } = await pictures();
     await loadSurfaceTextures(oboro, 1, true);
     expect(files).toHaveLength(18);
     expect(files).toContain('terrain/512/moss_n');

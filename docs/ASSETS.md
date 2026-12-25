@@ -79,6 +79,11 @@ diagonal; the weather on the walls, their weep holes and joints are drawn by `re
 after in [the courses' sheet](visuals/courses/look-1.jpg)), `shotcrete_n` (the sprayed concrete's lumps), `cracks` (fatigue cracks, their pieces, grit for the road's wear),
 `roadmarks` (the same in wider cells: quality low's roads, the town's streets),
 `terrain/macro.webp` (slow noises), `terrain/wiremesh.webp` (the rockfall fence's net).
+Edwards at quality ultra has two of its own, worked out from numbers alone (no source images; fetched for that course
+only): `terrain/desert_ground.webp` (1024 px, 168 kB: cracked clay, desert pavement, blown sand; `frontend/tools/desert-ground.ts`)
+and `terrain/desert_ranges.webp` (2048 px, 329 kB: the far ranges' normals and washes after running water has worn the
+course's own land down; `frontend/tools/edwards-ranges.ts`, three to four minutes, to be run again after a change of that
+land: a vitest compares the stamp); before and after in [the courses' sheet](visuals/courses/look-5.jpg).
 
 ## Car models (all our own since 2026-11-10; Sketchfab models before)
 Since 2026-11-10 every car is our own Blender model (table below); no third-party car model is left in the game.

@@ -4,7 +4,7 @@ import { edwardsShore, MOJAVE } from '../track/landforms';
 import { buildTerrain, type HeightGrid } from '../track/terrain';
 import { Track } from '../track/Track';
 import { pavementBed } from './airbasePavement';
-import { buildAirbaseScrub, scrubPlants } from './airbaseScrub';
+import { buildAirbaseScrub, desertGrowth, scrubPlants } from './airbaseScrub';
 import { gpuBytes } from './gpuBytes';
 
 const track = new Track(EDWARDS), frame = edwardsFrame();
@@ -64,6 +64,26 @@ describe('Edwards scrub', () => {
       return false;
     });
     expect(violations).toEqual([]);
+  });
+
+  it('grows at ultra only where the field leaves the ground alone', () => {
+    const { near, low } = desertGrowth(sites), all = [...near, ...low];
+    expect(desertGrowth(sites)).toEqual({ near, low });
+    expect(near.length).toBeGreaterThan(1000);
+    expect(all.length).toBeLessThan(25000);
+    // nothing on the runway's clear area, on the clay of the lake or on the taxiway; whatever stands near an aircraft's
+    // way is a dry tuft under a hand's height or two
+    expect(all.filter(({ b, radius }) => Math.abs(b) - radius < 304.5)).toEqual([]);
+    expect(all.filter(({ a, b }) => a > edwardsShore(b))).toEqual([]);
+    expect(low.filter(({ b, kind }) => kind === 'weed' && Math.abs(b - field.taxiway) < 11.5)).toEqual([]);
+    expect(low.filter(({ kind, height }) => kind === 'weed' && height > 0.4)).toEqual([]);
+    const iRunway = track.zone.indexOf('runway');
+    expect(all.filter(({ a, b, radius: r, kind }) => {
+      if (kind === 'weed') return false;
+      const [x, z] = frame.at(a, b);
+      for (let i = 0; i < iRunway; i += 8) if (Math.hypot(x - track.pos[3 * i], z - track.pos[3 * i + 2]) < 55 + r) return true;
+      return false;
+    })).toEqual([]);
   });
 
   it('roots every plant in the rendered terrain and contains all its vertices in the reserved space', () => {

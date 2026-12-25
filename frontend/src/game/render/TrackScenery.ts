@@ -32,7 +32,8 @@ import { Forest, vegetationFrame, type VegetationQuality } from './vegetation';
 import { shadeScene, type ShadeCaster, type ShadeField, type ShadeScene } from './farShade';
 import { canopyCover, cityWeight, COVER_SETS, loadedSpecies, plantCover, plantTrees, rootingPoint, townWeight, TREE_SETS, turbineClearings, UNDER_SETS, vergeGrowth, viewLimiter } from './vegetationPlanting';
 import { plantBankGrass, type AutobahnBanks } from './vegetationPlantingBank';
-import { BLADE_FOREST, BLADE_LOOK, bladeGrass, sowVerge, type VergeStrip } from './nearGrass';
+import type { Planted } from './vegetation';
+import { BLADE_FOREST, BLADE_LOOK, MOTORWAY_GRASS, bladeGrass, sowVerge, type VergeStrip } from './nearGrass';
 import { PassPower, POWERED } from './passPower';
 import { buildAutobahnScenery } from './autobahnScenery';
 import { GROUND_BACK } from './beamPattern';
@@ -1473,7 +1474,7 @@ export function buildClutter(
   surfaceTexture: (n: SurfaceName, srgb: boolean) => THREE.Texture | null,
   keepOut: { x: number; z: number; r: number }[],
   /** the autobahn's: where along / beside the road (+ = right) clutter may go, and no rocks */
-  opts: { banks?: AutobahnBanks; verge?: { strips: VergeStrip[]; bases: LampBase[] }; walls?: WallClearance; keepRoot?: ReturnType<typeof clearRoadbed>; accept?: (s: number, lateral: number) => boolean; rocks?: boolean; vegetation?: VegetationQuality; style?: CourseStyle; views?: (x: number, z: number) => number; crowns?: Uint8Array } = {},
+  opts: { banks?: AutobahnBanks; turf?: Planted[]; verge?: { strips: VergeStrip[]; bases: LampBase[] }; walls?: WallClearance; keepRoot?: ReturnType<typeof clearRoadbed>; accept?: (s: number, lateral: number) => boolean; rocks?: boolean; vegetation?: VegetationQuality; style?: CourseStyle; views?: (x: number, z: number) => number; crowns?: Uint8Array } = {},
 ) {
   const group = new THREE.Group();
   group.name = 'clutter';
@@ -1533,6 +1534,7 @@ export function buildClutter(
         }),
       );
     }
+    if (opts.turf?.length) forests.push(new Forest([{ model: bladeGrass(), look: BLADE_LOOK }], opts.turf, MOTORWAY_GRASS));
     if (veg.blades && opts.verge) {
       const grass = sowVerge(track, terrain, opts.verge.strips, { keepOut, bases: opts.verge.bases, keepRoot: opts.keepRoot });
       if (grass.length) forests.push(new Forest([{ model: bladeGrass(), look: BLADE_LOOK }], grass, BLADE_FOREST));

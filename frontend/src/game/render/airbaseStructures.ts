@@ -11,7 +11,7 @@ import { flagCloth, flagFace, foldFlag, windBearing, windSleeve } from './airfie
 import { LIFT_SLAB } from './airbasePavement';
 import { AMBER, WHITE, papiSlope, type AirbaseLight } from './airfieldLights';
 import { addServiceVehicles } from './airfieldService';
-import { buildAirbaseScrub, scrubPlants } from './airbaseScrub';
+import { buildAirbaseScrub, desertGrowth, scrubPlants } from './airbaseScrub';
 import { cullStructure } from './groundCull';
 import { mergedBounds } from './sceneryBounds';
 import type { ShadeCaster } from './farShade';
@@ -924,7 +924,10 @@ export function buildAirbaseStructures(env: StructureEnv): StructureResult {
   // 12-03 trees and 1.4–5 m sandstone blocks stood from 86 m on, inside the clear area).
   // ============================================================================================
   const plants = scrubPlants(detail, { fuelA, fuelB, arffA, arffB });
-  group.add(buildAirbaseScrub(plants, ground, shadows));
+  // (quality ultra: the scrub as thick as it grows there, and dry weeds along the taxiway; one more mesh in all)
+  const growth = detail >= 3 ? desertGrowth({ fuelA, fuelB, arffA, arffB }) : null;
+  group.add(buildAirbaseScrub(growth ? plants.map((p) => (p.kind === 'joshua' ? p : { ...p, kind: 'bush' as const })).concat(growth.near) : plants, ground, shadows));
+  if (growth) group.add(buildAirbaseScrub(growth.low, ground, false));
 
   // ============================================================================================
   // 9. BUILD MERGED MESHES & MATERIALS
