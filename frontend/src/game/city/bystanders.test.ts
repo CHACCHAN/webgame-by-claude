@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Bystanders, PACK, STAND } from './Bystanders';
+import { AT, THING } from './things/kinds';
 
 /** as the shader reads a cell (`render/townLight.ts`): who may stand between a place and a light */
 const about = (b: Bystanders, x: number, z: number) => {
@@ -30,6 +31,23 @@ describe('who stands in the light of the shop fronts', () => {
     b.update({ x: 0, z: 0 }, flat, [person(1, 1, 6), person(2, 2, 0, 0.2), person(90, 0)], [], []);
     expect(b.count).toBe(0);
     expect(b.grid.every((w) => w === 0)).toBe(true);
+  });
+  it('takes the signs and the pots before the shops, not the cycles, and asks for them again only when the eye has moved on', () => {
+    const list = [{ kind: THING.poster, x: 3, z: 3 }, { kind: THING.mama, x: 5, z: 3 }, { kind: THING.tall, x: 60, z: 3 }];
+    let asked = 0;
+    const things = {
+      off: new Uint8Array(3), kind: Uint8Array.from(list, (t) => t.kind), x: Float32Array.from(list, (t) => t.x), z: Float32Array.from(list, (t) => t.z),
+      at: (_: number, what: number) => (what === AT.scale ? 1 : 0),
+      near: (x0: number, z0: number, x1: number, z1: number, out: number[]) => void (asked++, list.forEach((t, s) => t.x >= x0 && t.x <= x1 && t.z >= z0 && t.z <= z1 && out.push(s))),
+    };
+    const b = new Bystanders();
+    for (let k = 0; k < 10; k++) b.update({ x: 0.1 * k, z: 0 }, flat, [], [], [], things);
+    expect(asked).toBe(1);
+    expect(b.count).toBe(1);
+    expect(about(b, 3, 5)).toHaveLength(1);
+    expect(about(b, 3, 5)[0].high).toBeCloseTo(1.2, 1);
+    b.update({ x: 40, z: 0 }, flat, [], [], [], things);
+    expect([asked, b.count]).toEqual([2, 1]);
   });
   it('lays a car down over its whole length and keeps the nearest where it is crowded', () => {
     const b = new Bystanders(), crowd = Array.from({ length: 40 }, (_, k) => person(40 + (k % 8) * 0.9, 40 + Math.floor(k / 8) * 0.9));

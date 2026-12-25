@@ -345,7 +345,7 @@ export class City {
     this.finer?.update(eye, time);
     this.life.update(time, eye, camera);
     this.people?.update(this.life.now, eye, camera, this.life);
-    this.finer?.stood(eye, this.landAt, this.people ? (this.people.posed.length ? this.people.posed : this.people.walkers.shown) : [], this.life.traffic?.shown ?? [], this.life.players);
+    this.finer?.stood(eye, this.landAt, this.people ? (this.people.posed.length ? this.people.posed : this.people.walkers.shown) : [], this.life.traffic?.shown ?? [], this.life.players, this.things);
     this.things?.update(time, eye, camera);
     if (this.trees) {
       vegetationFrame(time, eye);

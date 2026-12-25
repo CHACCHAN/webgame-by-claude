@@ -61,7 +61,7 @@ export class TownLight {
   /** the light everything is worked out under, as the workers were told it: for a probe (`tools/city/light-proof.ts`) */
   told: LightAsk | null = null;
   private readonly stand = new Bystanders();
-  /** whether people and vehicles stand in its light (for a pair of pictures) */
+  /** whether people, vehicles and loose things stand in its light (for a pair of pictures) */
   shades = true;
   readonly stats = { jobs: 0, ms: 0, worst: 0, sent: 0 };
 
@@ -169,9 +169,9 @@ export class TownLight {
   }
 
   /** Per frame, when everybody is where the picture has him: who throws a shade in the light of the fronts. */
-  stood(eye: THREE.Vector3, ground: (x: number, z: number) => number | null, ...[walkers, cars, players]: Standing) {
+  stood(eye: THREE.Vector3, ground: (x: number, z: number) => number | null, ...[walkers, cars, players, things]: Standing) {
     if (!this.look) return;
-    if (this.shades) this.stand.update(eye, ground, walkers, cars, players);
+    if (this.shades) this.stand.update(eye, ground, walkers, cars, players, things);
     else this.stand.update(eye, ground, [], [], []);
     this.send(this.stand.grid, TOWN_LIGHT.stand, TOWN_LIGHT.table, (STAND.side * STAND.words) / 4, STAND.side);
   }
