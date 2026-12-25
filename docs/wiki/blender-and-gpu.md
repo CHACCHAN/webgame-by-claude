@@ -84,7 +84,7 @@ API_PROXY=http://127.0.0.1:9 npx vite preview --host 127.0.0.1 --port 4173 --str
 | **WebGL 2 バックエンド検証** | `QUERY='?webgl=1' node tools/gpu-errors.cjs` |
 | **スマホ画質「低」（DPR 3）検証** | `PHONE=1 SET='{"quality":"low"}' node tools/gpu-errors.cjs` |
 | **エドワーズ＆戦闘機検証** | `COURSE=edwards VEHICLES=hayate,f15j,su47,f15j node tools/gpu-errors.cjs` |
-| **戦車（照準・砲撃・ポーズ）検証** | `node tools/tank-check.cjs type10` |
+| **戦車（照準・砲撃・ポーズ）検証** | `TANK=type10 node tools/tank-check.cjs /tmp/tank-check` |
 | **WebGPU → WebGL 2 自動フォールバック検証** | `node tools/backend-fallback.cjs` |
 | **フレーム時間比較（対比較）** | `node tools/perf-frame.cjs` |
 | **描画パスごとの GPU 時間（WebGPU）** | `node tools/perf-pass.cjs` |

@@ -4,7 +4,7 @@
 
 - **5 コース**: 朧峠・霧降湖・天狼スカイライン・アウトバーン・エドワーズ空軍基地
 - **32 車種（すべて Blender 自作モデル）**: 峠スポーツカー・EV・バイク・鉄道（VVVF 合成音付き）・戦闘機・戦車（主砲照準／砲撃対応）・ゴキブリ
-- **ゲームモード**: タイムアタック・AI ライバル戦（LLM 挑発／判断＋音声合成）・ゴーストバトル・最大 5 人オンライン対戦
+- **ゲームモード**: タイムアタック・AI ライバル戦（LLM 挑発／判断＋音声合成）・ゴーストバトル・最大 5 人オンライン対戦・フリーモード（東京都新宿区を自由に走り、見つけた相手に対戦を申し込む）・フォトモード
 
 > 詳細な技術・運用ドキュメントは **[ドキュメント Wiki（docs/README.md）](./docs/README.md)** を参照してください。
 
@@ -88,7 +88,7 @@ helm upgrade --install touge-nocturne oci://ghcr.io/<owner>/charts/touge-nocturn
 | ステアリング | A / D（← / →） | 左スティック |
 | サイドブレーキ | Space | B / RB |
 | シフト（MT 時） | E / Q | Y / LB |
-| 戦車 砲塔旋回 / 照準器 / 射撃 | マウス / 右クリック / 左クリック | 右スティック / L1 / R1 |
+| 戦車 砲塔旋回 / 照準器 / 射撃 | マウス / 右クリック / 左クリック | 右スティック / LT / RT（戦車では左スティックの上下がアクセルとブレーキ） |
 | カメラ切替 | C | 十字キー↑ |
 | コース復帰 | R | Back |
 | ポーズ | Esc / P | Start |
@@ -127,4 +127,5 @@ helm upgrade --install touge-nocturne oci://ghcr.io/<owner>/charts/touge-nocturn
 ## ライセンス・クレジット
 
 コース・車両・3D モデル・地形・効果音は本プロジェクトの自作です。
+フリーモードの街は、国土交通省 PLATEAU・国土地理院 標高タイル・© OpenStreetMap contributors のデータを加工して作っています（`frontend/public/city/` の派生データは ODbL）。
 路面・地面・岩等の写真テクスチャは ambientCG（CC0）、VVVF 合成は VVVF-Simulator の移植（非商用利用規約準拠）、ライバル音声は Supertonic 3（OpenRAIL-M）、フォントやライブラリの詳細ライセンスは [docs/ASSETS.md](./docs/ASSETS.md) を参照してください。

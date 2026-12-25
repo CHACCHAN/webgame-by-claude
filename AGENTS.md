@@ -1061,7 +1061,7 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   a pivot turn on flat ground (tankprobe's pivot step never reaches a standstill on the downhill start grid: its "NOT
   opposite" line is the probe), a real phone.
   The models are our own (`tools/blender/tanks/<id>.py` + `<id>_*.py` on the shared kit `tank_kit.py` /
-  `tank_atlas.py` / `tank_scene.py`, `KIT.md`; modeller gpt-6.2-astra via Mistral Vibe, driven by Claude), fitted to
+  `tank_atlas.py` / `tank_scene.py`, explained in their headers; modeller gpt-6.2-astra via Mistral Vibe, driven by Claude), fitted to
   photographs through solved cameras (`fitdata/<id>/`: annotations, cameras, masks from hand hints only
   (`fitdata/tools/handmask.py`, never seeded by the model), `ref/list.json` with the credits; the photos are never
   committed, nor anything holding their pixels: `masks/*_chk.jpg`, overlays). Each model's gun places and `dims.sight`

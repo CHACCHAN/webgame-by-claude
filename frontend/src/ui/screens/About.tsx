@@ -309,7 +309,7 @@ function CreditsSection() {
         </div>
         <div>
           <dt><small>GENERATED</small>生成した素材</dt>
-          <dd>ライバルの肖像、コースの絵、キーアートは ChatGPT、ロード画面の映像は Gemini、音楽は Suno（アウトバーンの曲は Gemini）で生成したものです。</dd>
+          <dd>ライバルの肖像、コースの絵、キーアートは ChatGPT、ロード画面の映像は Gemini、音楽は Suno で生成したものです。</dd>
         </div>
         <div>
           <dt><small>MODELS</small>3D モデル</dt>
@@ -317,7 +317,7 @@ function CreditsSection() {
         </div>
         <div>
           <dt><small>LIBRARIES</small>ライブラリ</dt>
-          <dd>three.js、React、zustand、meshoptimizer、pusher-js、Laravel、Laravel Reverb（MIT）、Rapier（Apache-2.0）。</dd>
+          <dd>three.js、React、zustand、meshoptimizer、pusher-js、@pmndrs/upscaler（AMD FidelityFX を元にしたもの）、ONNX Runtime、Laravel、Laravel Reverb（MIT）、Rapier（Apache-2.0）。フォントは Saira、Zen Kaku Gothic New、しっぽり明朝（OFL）。<Out href="/licenses.txt">ライセンスの全文</Out></dd>
         </div>
         <div>
           <dt><small>NAMES</small>名称について</dt>

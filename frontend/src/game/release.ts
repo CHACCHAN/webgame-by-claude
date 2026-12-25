@@ -11,7 +11,7 @@
  * tools/blender/nature): off until the owner has seen the sheets in docs/visuals/city-trees. Until then its streets
  * have none: no tree, pit or trunk, and the hedges are plain bodies.
  * `cityfleet`: the town's own traffic (taxi, minivan, kei van, truck, bus, hatchback; tools/blender/traffic): off until
- * the owner has seen the sheets in docs/visuals/city-fleet. Until then the game's own cars drive in Shinjuku.
+ * the owner has seen the sheets in docs/visuals/city (fleet-*.jpg). Until then the game's own cars drive in Shinjuku.
  * `citypeople`: the people in Shinjuku's streets (city/people/, tools/blender/people): off until the owner has seen the
  * sheets docs/visuals/city/people-*.jpg. Until then nothing of them is loaded, worked out or drawn.
  * `cityline`: the private railway line along Shinjuku's north with its commuter train, and the level crossings that shut

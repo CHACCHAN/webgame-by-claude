@@ -133,8 +133,10 @@ kubectl -n touge rollout status deploy/touge-nocturne
 kubectl -n touge scale deploy/touge-nocturne --replicas=0
 
 # 2. バックアップ PVC をマウントした一時シェルから復元する例
+#    （ラベルは必須。NetworkPolicy が、app か backup の印のある Pod しか DB へ通さない。リリース名が違えば instance を合わせる）
 kubectl -n touge run backup-restore --rm -it --restart=Never \
   --image=postgres:16-alpine \
+  --labels=app.kubernetes.io/name=touge-nocturne,app.kubernetes.io/instance=touge-nocturne,app.kubernetes.io/component=backup \
   --overrides='{
     "spec": {
       "containers": [{
@@ -150,7 +152,7 @@ kubectl -n touge run backup-restore --rm -it --restart=Never \
 
 # 一時 Pod 内で実行:
 #   ls -lh /backups/
-#   PGPASSWORD='<DB_PASSWORD>' gzip -dc /backups/touge-dayNN.sql.gz | psql -h touge-nocturne-db -U touge -d touge -v ON_ERROR_STOP=1 -q
+#   gzip -dc /backups/touge-dayNN.sql.gz | PGPASSWORD='<DB_PASSWORD>' psql -h touge-nocturne-db -U touge -d touge -v ON_ERROR_STOP=1 -q
 #   exit
 
 # 3. アプリを再開
@@ -164,8 +166,8 @@ kubectl -n touge rollout status deploy/touge-nocturne
 
 | 鍵 | 変更したときの影響 |
 |---|---|
-| `LLM_API_KEY` | 即時反映のみ。プレイヤーへの影響なし。 |
-| `AUTHENTIK_CLIENT_SECRET` | Authentik 側と同時更新が必要。既存ログイン中セッションは影響なし。 |
+| `LLM_API_KEY` | 反映には `kubectl -n touge rollout restart deploy/touge-nocturne` が要る（起動時に読み込むため。数秒〜十数秒の瞬断で、開催中の部屋は自動でつながり直す）。再起動までは古い鍵のままで、ライバルはゲーム内蔵の台詞、案内係はフォームだけになる。 |
+| `AUTHENTIK_CLIENT_SECRET` | Authentik 側と同時に更新し、上と同じ再起動をする（それまで新しいログインは失敗する）。既存ログイン中セッションは影響なし。 |
 | `REVERB_APP_KEY` / `REVERB_APP_SECRET` | 変更時点で開催中のオンライン部屋は再読み込みが必要（通常は固定のまま運用）。 |
 | `APP_KEY` | 暗号化済みデータの復号鍵。変更すると既存ログインセッション等が再ログインになる。 |
 | `DB_PASSWORD` | PostgreSQL 側の `ALTER USER touge WITH PASSWORD '...';` と Secret 更新を同時に実施。 |
