@@ -34,7 +34,7 @@ function material(coated: boolean) {
 
 const solid = material(false), coat = material(true);
 type Part = THREE.Mesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial>;
-const PIVOT = /^(body|rider|steer|wheel_[fr]|spin_[fr])$/;
+const PIVOT = /^(body|rider|head|steer|wheel_[fr]|spin_[fr])$/;
 
 /** Meshopt stores these triples with a fourth component of padding. */
 function padded(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) {

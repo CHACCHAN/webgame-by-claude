@@ -716,6 +716,11 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   (`render/BikeModel.ts`: GLB nodes `steer`/`spin_f`/`spin_r` in `public/models/bikes/<id>.glb`, else procedural), the
   rider-view camera rolls with it (`BIKE_CAMERA`). Medals: `BIKE_MEDALS`. Check with `npx tsx tools/handling-feel.ts
   nsr250r,ninjah2,hayabusa` (the vehicle test bounds the bikes' corner slip).
+  The remodelled ones (`?nextcars=1`: `NEXT_BIKES`, `bikes/<id>.next.glb`): `tools/blender/bikes/<id>_next.py` on `bikenext.py`, the rider
+  `rider_next.py`; build `blender-models.cjs nextbikes <id>` (`PARTS=`, `ONLY=` for a trial), outlets in `nextMouths`. What can come before the
+  rider's own eye (helmet, neck, collar) belongs in the node `head`, which that camera does not draw (`CarVisual.bare`). Words on a bike:
+  `cage.letters` / `cage.lay`; `fitkit.letters` draws 0.355 of the height asked for (its `cap` is in real millimetres). `shader-branches.cjs` and
+  `car-flicker.cjs` take the vehicle by id (`CAR=<id>` for the first).
 - The cockroach (joke entry, `vehicle/roach.ts`, id `roach`, last in `VEHICLE_ORDER`): a car-like sim on one fixed
   ratio (`singleRatio` → no AT/MT) with ~2.6× a sports car's grip (half the steering lock, else it turns twice as hard),
   Mach 1 at the top (the chase camera's lag is capped for it); drawn by `render/RoachModel.ts` from a

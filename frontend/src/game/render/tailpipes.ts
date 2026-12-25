@@ -32,12 +32,16 @@ const mouths: Partial<Record<CarId, readonly Outlet[]>> = {
   hayabusa: [-1, 1].map(i => outlet(i * 0.2069, 0.5694, -1.0197, 0.0235, i * 0.0414, 0.3061, -0.9511)),
 };
 
-// The remodelled cars' own (`<id>.next.glb`, carAssets.ts `NEXT_CARS`). They take the entry above when they become `<id>.glb`.
+// The remodelled cars' and bikes' own (`<id>.next.glb`, carAssets.ts `NEXT_CARS`, BikeModel.ts `NEXT_BIKES`). They take the entry above when they
+// become `<id>.glb`.
 const nextMouths: Partial<Record<CarId, readonly Outlet[]>> = {
   r34: [outlet(0.4, 0.339, -2.302, 0.0435, 0, 0.02)],
   s15: [outlet(0.366, 0.293, -2.14, 0.0326, 0, -0.01), outlet(0.4505, 0.293, -2.14, 0.0326, 0, -0.01)],
   supra: [outlet(0.516, 0.286, -2.242, 0.0405, 0, -0.0165)],
   hayate: [outlet(0.4203, 0.3037, -2.2021, 0.0184, 0, -0.05)],
+  hayabusa: [-1, 1].map(i => outlet(i * 0.2562, 0.5301, -1.1058, 0.0242, i * 0.0176, 0.2783, -0.9603)),
+  ninjah2: [outlet(-0.215, 0.6069, -0.7902, 0.017, -0.074, 0.4027, -0.9123), outlet(-0.2163, 0.5703, -0.8062, 0.017, -0.074, 0.4027, -0.9123)],
+  nsr250r: [-0.17, 0.17].map(x => outlet(x, 0.7339, -0.9291, 0.016, 0, 0.5873, -0.8094)),
   raijin: [outlet(0.4565, 0.296, -2.292, 0.0445, 0, -0.02)],
 };
 
