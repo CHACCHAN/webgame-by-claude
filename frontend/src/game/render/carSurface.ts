@@ -1,7 +1,7 @@
 import { reflectBarriers, showBarriers, type BarrierSurvey } from './barrierReflection';
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, TempNode, type NodeBuilder } from 'three/webgpu';
-import { Fn, If, cameraViewMatrix, context, clearcoatNormalView, clearcoatRoughness, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, select, smoothstep, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
+import { Fn, If, cameraViewMatrix, clearcoat, context, clearcoatNormalView, clearcoatRoughness, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, select, smoothstep, specularF90, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
 import { LAND, groundLight, type Preset } from './Environment';
 import { cityFronts, cityOpen } from './cityLight';
 import { LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, type FieldLamp, type LampField } from './lampField';
@@ -13,7 +13,7 @@ import { rainOnCoat } from './rainBeads';
 import { skyRadiance } from './sky';
 import { plainValue } from './ownRefresh';
 import { paintNodes } from './paintFlakes';
-import { probeDiffuse, probeLevel, probeLight, probeLobe, probeReach, probeShare, probing } from './reflectionProbe';
+import { probeDiffuse, probeLevel, probeLight, probeLobe, probeNight, probeReach, probeShare, probing } from './reflectionProbe';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -68,6 +68,7 @@ const _c = new THREE.Color();
  */
 export function showSurroundings(p: Preset) {
   groundLight(p, sky.ground.value);
+  probeNight(p.night);
   sky.land.value.copy(sky.ground.value).multiplyScalar(LAND * 0.8).add(_c.set(p.fog).multiplyScalar(0.2));
 }
 
@@ -271,7 +272,7 @@ class SurroundingsNode extends TempNode {
         const dir: N = uv.toVar(), light: N = vec3(environment).toVar();
         const V: N = (positionViewDirection as N).toVar(), M: N = (normalView as N).toVar(), P: N = (positionWorld as N).toVar();
         If(share.greaterThan(0), () => {
-          light.assign(mix(light, diffuse ? probeDiffuse(dir) : this.probed(P, dir, level, V, M), share));
+          light.assign(mix(light, diffuse ? probeDiffuse(dir, true) : this.probed(P, dir, level, V, M), share));
         });
         return light;
       })();
@@ -299,7 +300,7 @@ class SurroundingsNode extends TempNode {
           image.assign(workedOut(dir));
         });
         If(share.greaterThan(0), () => {
-          image.assign(mix(image, probeLight(P, dir, this.reach(P, dir), probeLevel(level)), share));
+          image.assign(mix(image, probeLight(P, dir, this.reach(P, dir), probeLevel(level), true), share));
         });
         return coat ? image.add(streaks) : image;
       }
@@ -311,16 +312,16 @@ class SurroundingsNode extends TempNode {
   /** how far from `P` along `D` (world) the probe's pictures show something (m) */
   private reach(P: N, D: N): N {
     const height: N = max(dot(groundPlane.xyz, P).add(groundPlane.w), 0.02), dip: N = dot(groundPlane.xyz, D).negate();
-    return probeReach(P, D, select(dip.greaterThan(0.004), min(height.div(max(dip, 0.004)), 400), 400));
+    return probeReach(P, D, select(dip.greaterThan(0.004), min(height.div(max(dip, 0.004)), 400), 400), true);
   }
 
   /** the probe's surroundings in the layer under the coat, in bare metal, plastic or rubber: the lobe as it is, or, where it is wide, one blurred picture */
   private probed(P: N, D: N, rough: N, V: N, M: N): N {
     const light: N = vec3(0).toVar();
     If(rough.lessThan(0.62), () => {
-      light.assign(probeLobe(P, V, M, rough, this.reach(P, D)));
+      light.assign(probeLobe(P, V, M, rough, this.reach(P, D), 8, float(0), null, float(0), true));
     }).Else(() => {
-      light.assign(probeLight(P, D, float(30), probeLevel(rough)));
+      light.assign(probeLight(P, D, float(30), probeLevel(rough), true));
     });
     return light;
   }
@@ -435,9 +436,26 @@ function mirroring<T extends MeshPhysicalNodeMaterial>(mat: T): T {
   return mat;
 }
 
+/**
+ * Paint under a clear coat. Light that has come through the coat falls on the colour no flatter than at 42 degrees (it is
+ * bent on its way in), so the colour never turns into a mirror at a flat angle: that is the coat's own doing. three.js
+ * reckons as if there were no coat: a sixth of all the light round the car, white and blurred, over every panel seen
+ * from the side. It took the depth out of the colours and hid the sharp image in the coat under a haze.
+ */
+class PaintMaterial extends MeshPhysicalNodeMaterial {
+  static override get type() {
+    return 'CarPaintMaterial';
+  }
+
+  override setupVariants(builder: NodeBuilder) {
+    super.setupVariants(builder);
+    (specularF90 as N).mulAssign((clearcoat as N).mul(0.97).oneMinus());
+  }
+}
+
 /** Paint under a clear coat (the body colour, the two-tone's second colour). */
 export function paintMaterial(params: THREE.MeshPhysicalMaterialParameters): THREE.MeshPhysicalMaterial {
-  const mat = new MeshPhysicalNodeMaterial(params as never);
+  const mat = new PaintMaterial(params as never);
   // (flakes a pixel wide hold still only where the frames are gathered over time)
   const fine = probing() ? paintNodes() : null;
   if (fine) {

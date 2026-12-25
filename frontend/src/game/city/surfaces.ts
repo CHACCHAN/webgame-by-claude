@@ -10,7 +10,7 @@ import { LAMP_GLINT } from '../render/lampFieldNode';
 import { layerTexture } from '../render/surfaceTextures';
 import { cityFrontsGlow, citySky } from '../render/cityLight';
 import { byNight } from '../render/vegetation';
-import { receiveVehicleShade } from '../render/vehicleShade';
+import { receiveVehicleShade, vehicleSky } from '../render/vehicleShade';
 import { waterFilm } from '../render/wetRoad';
 import { wetness } from '../render/weather';
 import { GLYPH, KIND } from './format';
@@ -310,8 +310,8 @@ export function groundMaterial(detail: number, planted: boolean): MeshPhysicalNo
   if (detail >= 1) waterFilm(mat, { puddle: surface.element(1).z, where: surface.element(1).w, tops: surface.element(2).z, bumps: surface.element(1).xy, rings: null, normal: asNormal });
   const dark: N = surface.element(3).x;
   mat.aoNode = mix(citySky(), indoors(float(1).sub(dark)), step(0.002, dark));
-  // (wet ground has its film; planted ground and metal have no such shine)
-  if (detail >= 2) mat.emissiveNode = sheen(float(1).sub((wetness as N).mul(surface.element(1).w)).mul(smoothstep(0.98, 0.9, surface.element(0).w)).mul(float(1).sub(surface.element(2).w))) as never;
+  // (wet ground has its film; planted ground and metal have no such shine; a vehicle on the ground stands before the fronts)
+  if (detail >= 2) mat.emissiveNode = vehicleSky().mul(sheen(float(1).sub((wetness as N).mul(surface.element(1).w)).mul(smoothstep(0.98, 0.9, surface.element(0).w)).mul(float(1).sub(surface.element(2).w)))) as never;
   receiveVehicleShade(mat);
   return mat;
 }

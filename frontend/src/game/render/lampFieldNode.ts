@@ -4,7 +4,7 @@ import { cityGlow } from './cityLight';
 import { BEAM_SHAPE, FIELD_LAMPS, LAMP_CUT, LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, LampField, TOWN_LAMPS, UNDER_LAMPS } from './lampField';
 import { CELLS_ROW, FIELD_SIZE, TABLE_ROW } from './lightAtlas';
 import { lampOcclusion } from './lampDepthNode';
-import { lampShade, takesVehicleShade } from './vehicleShade';
+import { lampShade, takesVehicleShade, vehicleSky } from './vehicleShade';
 import { filmImages, isFilm } from './wetRoad';
 import { rearIrradiance } from './rearGround';
 
@@ -119,7 +119,8 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     if (shaded || material.userData.contactShade) context.irradiance.addAssign(rearIrradiance);
     // (the free mode's town: what its shops and signs throw on everything, `cityLight.ts`; not dimmed by the shade
     // from the sky, as above)
-    context.irradiance.addAssign(cityGlow().div(ambientOcclusion));
+    // (a vehicle on the ground stands in its way as in the sky's: without that every car in the town stood over a lit road)
+    context.irradiance.addAssign((takesVehicleShade(material) ? cityGlow().mul(vehicleSky()) : cityGlow()).div(ambientOcclusion));
     if (film) filmImages(model as never);
   }
 }
