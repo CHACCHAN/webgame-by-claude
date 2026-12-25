@@ -271,10 +271,10 @@ export function dress(out: HomeOut, b: Building, l: Look, sides: Side[], plan: P
       condenser(low, f, u - 0.42, y, 0.1);
     }
     if (plan) {
-      // the meters by the corner, a hood over a fan's mouth
-      if (d.chance(0.5) && free(f.L - 0.6, f.L - 0.25)) f.box(low, f.L - 0.55, f.L - 0.31, 1.55, 1.85, 0, 0.13, GREY), low.tube(f.x(f.L - 0.43, 0.05), f.z(f.L - 0.43, 0.05), f.zero + 1.85, f.zero + H - 0.3, 0.018, 0.018, 5, GREY, false);
+      // the meters by the corner (their pipe goes up the wall, not over a window), a hood over a fan's mouth
+      if (d.chance(0.5) && free(f.L - 0.6, f.L - 0.25) && !list.some((q) => q.u1 > f.L - 0.6)) f.box(low, f.L - 0.55, f.L - 0.31, 1.55, 1.85, 0, 0.13, GREY), low.tube(f.x(f.L - 0.43, 0.05), f.z(f.L - 0.43, 0.05), f.zero + 1.85, f.zero + H - 0.3, 0.018, 0.018, 5, GREY, false);
       if (d.chance(0.6)) f.box(low, 0.42, 0.62, l.ground - 0.42, l.ground - 0.2, 0, 0.12, STEEL, 63);
-      if (i === plan.wall) entrance(out, l, f, plan, d, floor);
+      if (i === plan.wall) entrance(out, l, f, plan, d, floor, (u) => list.some((q) => q.row === 0 && q.u0 < u + 0.09 && q.u1 > u - 0.09));
       else if (w.gap >= 3 && d.chance(0.3)) {
         // the water heater on its flank
         const u = f.L * d.range(0.3, 0.7), y = floor(u, 0.3) + 0.9;
@@ -286,7 +286,7 @@ export function dress(out: HomeOut, b: Building, l: Look, sides: Side[], plan: P
 }
 
 /** the way in: door, step, lamp and eaves; what stands before it; the yard with its wall and gate */
-function entrance(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: (u: number, o: number) => number) {
+function entrance(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: (u: number, o: number) => number, glazed: (u: number) => boolean) {
   const { low, solids, glows } = out, u = plan.u, g = floor(u, 0.6), y = Math.max(0, g) + (d.chance(0.5) ? 0.17 : 0.32), D = plan.yard, tall = 2.08, frame = d.pick([ALU, BRONZE, BLACK]);
   out.spots?.keep(f, u - 0.8, u + 0.8, D ? D + 1 : 1.5);
   if (y + tall + 0.3 > l.ground + 0.25) return;
@@ -295,7 +295,9 @@ function entrance(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: (
   // a slit of the hall's light in the leaf, its handle, the letter box and the bell beside it
   const q = d.chance(0.5) ? 0.24 : -0.24;
   f.box(low, u + q - 0.035, u + q + 0.035, y + 0.5, y + 1.8, 0.075, 0.08, [0.32, 0.2, 0.1, STUFF.lamp], 8), f.box(low, u - q * 1.4 - 0.015, u - q * 1.4 + 0.015, y + 0.8, y + 1.25, 0.075, 0.13, STEEL);
-  f.box(low, u + 0.6, u + 0.7, y + 1.25, y + 1.4, 0, 0.03, WHITE);
+  // (on the wall, not on a pane)
+  const ring = [0.65, -0.65, 0.95, -0.95].find((o) => !glazed(u + o));
+  if (ring) f.box(low, u + ring - 0.05, u + ring + 0.05, y + 1.25, y + 1.4, 0, 0.03, WHITE);
   if (reach > 0.3) f.box(solids, u - 0.72, u + 0.72, g - 0.25, y, 0, reach, CONCRETE);
   if (reach > 0.45) f.box(solids, u - 0.8, u + 0.8, y + tall + 0.2, y + tall + 0.28, 0, Math.min(0.85, reach + 0.05), d.chance(0.5) ? frame : paint(l.colour, STUFF.plaster, 0.9), 63);
   const side = plan.u < f.L / 2 ? 0.66 : -0.66;
