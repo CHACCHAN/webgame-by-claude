@@ -98,6 +98,7 @@ import type { TrackProjection } from './track/Track';
 import { trainFaceZ, trainNose } from './render/TrainModel';
 import { specForLivery, trainCars } from './vehicle/trains';
 import { City, openCity, orOff, type CityFiles } from './city/City';
+import { WALL_SIZE } from './city/wallSet';
 import type { RoamNet } from './net/RoamNet';
 import { openWay } from './roam/houseSight';
 import { roadUnder, showroom } from './roam/showroom';
@@ -685,7 +686,7 @@ export class Game {
     const { surfaceDetail = 0, photoTextures, vegetation } = this.quality;
     const track = new Track(course.design);
     if (course.style === 'city') {
-      const city = openCity(CITY_BASE, surfaceDetail < 2, off);
+      const city = openCity(CITY_BASE, surfaceDetail < 2, off, { renderer: this.renderer, size: WALL_SIZE[surfaceDetail] });
       return { track, city, terrain: Promise.resolve(null), assets: Promise.all([title, loadSurfaceTextures(course, Math.max(1, surfaceDetail), photoTextures), RELEASED.citytrees && loadStreetTrees(vegetation), RELEASED.citythings && surfaceDetail && loadThings()]), apron: null };
     }
     // Queue the worker script before the large pictures. Without workers, start the requests before doing the
