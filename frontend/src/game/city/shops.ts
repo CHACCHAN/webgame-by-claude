@@ -7,7 +7,7 @@ import { machine } from './furniture';
 import { PANE, glaze } from './glazing';
 import type { Board, Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, linear, paint, type Paint, type Solids, type V3 } from './mesh';
-import { dressing, pasted } from './papers';
+import { dressing, passage, pasted } from './papers';
 import { bar } from './shapes';
 import { BLADES, CASE, MAKE, SHOP, SQUARE, TENANTS, UPSTAIRS, burns, fascia, signCell, signUv, type Region } from './signs';
 import type { Spots } from './things/spots';
@@ -339,11 +339,13 @@ function stairs(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, y0: nu
   const mid = (u0 + u1) / 2, q = 0.16;
   solids.quad(f.p(mid - q, head - 0.012, -0.7), f.p(mid + q, head - 0.012, -0.7), f.p(mid + q, head - 0.012, -0.4), f.p(mid - q, head - 0.012, -0.4), LENS);
   glow(glows, f, mid, 0.6, 1.4, 0, [0.9, 0.85, 0.72], 1.1);
-  if (l.life < 0.25) return;
+  const inside = new Dice(l.seed * 37 + Math.round(mid * 100));
+  if (l.life < 0.25) return passage(out, f, u0, u1, y0, head, deep, [], inside);
   // over the way in: the plates side by side, in as many rows as there is room for
   const e = 0.32, wide = 2 * e, across = Math.max(1, Math.floor((u1 - u0) / (wide + 0.03))), rows = Math.min(3, Math.floor((G + 0.2 - head) / (e + 0.03)), Math.ceil((l.storeys - 1) / across));
-  if (rows < 1) return;
+  if (rows < 1) return passage(out, f, u0, u1, y0, head, deep, [], inside);
   const list = tenants(out, f, mid, d, across * rows, l.storeys, l.life);
+  passage(out, f, u0, u1, y0, head, deep, list, inside);
   const of = sort(d, false);
   f.box(solids, u0, u1, head + 0.06, head + 0.11 + rows * (e + 0.03), 0, 0.1, of.case, 51);
   for (const [k, i] of list.entries()) {

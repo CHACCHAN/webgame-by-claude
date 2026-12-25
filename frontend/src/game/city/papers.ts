@@ -2,7 +2,7 @@
 // cloths over it, menus with photographs, a case with the dishes in wax. By the trade; printed on the sheet `print`
 // (`tools/city/signs/print.js`). Built near the player only. DOM-free.
 import { PANE, type Door } from './glazing';
-import type { Dice, V3 } from './mesh';
+import type { Dice, Paint, V3 } from './mesh';
 import { STUFF, paint } from './mesh';
 import type { FrontOut, Plane } from './shops';
 import { CASE, MAKE, SHOP, signUv, type Region } from './signs';
@@ -134,5 +134,37 @@ export function pasted(out: FrontOut, f: Plane, u0: number, u1: number, y0: numb
     const i = d.pick([10, 11, 13, 14, 22, 22, 18, 20]), s = i === 22 ? d.range(0.12, 0.3) : d.pick([0.21, 0.297]), u = d.range(u0 + 0.35, u1 - 0.35), y = d.range(1.05, 1.6);
     if (hung.some((h) => Math.abs(h[0] - u) < (h[2] + s) / 2 + 0.01 && Math.abs(h[1] + h[2] / 2 - y - s / 2) < (h[2] + s) / 2 + 0.01)) continue;
     hung.push([u, y, s]), stick(out, f, 'Y', i, u, y0 + y, s, s, o + 0.012, 0, d, 0.8);
+  }
+}
+
+/** between two shops the way up to the other floors: the letter boxes and the bills on its side walls, who is on which floor, a skirting. `list`: the plates of its tenants */
+export function passage(out: FrontOut, f: Plane, u0: number, u1: number, y0: number, head: number, deep: number, list: readonly number[], d: Dice) {
+  const { walls, low } = out, first = u0 < 0.7 || (f.L - u1 >= 0.7 && d.chance(0.5));
+  for (const left of [true, false]) {
+    // (`k` m along the side wall, from the left for whoever looks at it, `e` m off it)
+    const at = (k: number, h: number, e: number): V3 => (left ? f.p(u0 + e, y0 + h, -k) : f.p(u1 - e, y0 + h, k - deep)), flat = (a: number, b: number, h0: number, h1: number, e: number, c: Paint) => low.quad(at(a, h0, e), at(b, h0, e), at(b, h1, e), at(a, h1, e), c);
+    // (a house's corner is thin: nothing hangs on this wall where another front's papers and cloths are a hand's breadth behind it)
+    const thin = (left ? u0 : f.L - u1) < 0.7;
+    const board = (r: Region, i: number, a: number, b: number, h0: number, h1: number, e: number, lit: number, wear: number) => { if (thin) return; const [s0, t0, s1, t1] = signUv(r, i); walls.board(at(a, h0, e), at(b, h0, e), at(b, h1, e), at(a, h1, e), [s0 + 1e-3, t0 + 1e-3, s1 - 1e-3, t1 - 1e-3], lit, { make: MAKE.vinyl, box: CASE.white, seed: d.int(4096), wear }); };
+    flat(0, deep, 0, 0.09, 0.012, DARK);
+    if (left === first) {
+      // a bank of steel letter boxes, one a little open; over it what was put up by whoever looks after the house
+      const n = 3, m = Math.min(5, Math.max(2, Math.ceil((list.length + 3) / n))), w = 0.245, h = 0.15, a = (deep - n * w) / 2, h0 = 0.86, grey = paint(d.pick(['#a9aeae', '#8c9292', '#c3c1b6']), STUFF.metal), ajar = d.int(n * m * 3), slot = paint('#17191a', STUFF.plaster);
+      flat(a - 0.02, a + n * w + 0.02, h0 - 0.02, h0 + m * h + 0.02, 0.03, DARK);
+      for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
+        const b = a + i * w, y = h0 + j * h, e = j * n + i === ajar ? 0.075 : 0.036;
+        flat(b + 0.005, b + w - 0.005, y + 0.005, y + h - 0.005, e, grey), flat(b + 0.03, b + w - 0.03, y + h - 0.038, y + h - 0.022, e + 0.002, slot);
+      }
+      const y = h0 + m * h + 0.1;
+      for (let i = 0, k = a + 0.02; i < 2 + d.int(2) && y + 0.25 < head - y0; i++, k += 0.25) board('Y', d.pick([10, 11, 13, 14, 18, 20]), k, k + 0.21, y, y + 0.21, 0.01, 0.05, 0.5);
+    } else {
+      // who is on which floor, in a frame of its own; beside it a poster, or two
+      const m = Math.min(list.length, 7), w = 0.36, h = 0.18, a = left ? 0.1 : deep - 0.46, h0 = 1.0;
+      if (m && !thin) flat(a - 0.03, a + w + 0.03, h0 - 0.03, h0 + m * h + 0.03, 0.012, DARK);
+      for (let i = 0; i < m; i++) board('N', list[i], a, a + w, h0 + i * h + 0.004, h0 + (i + 1) * h - 0.004, 0.018, 0.16, 0.3);
+      const b = left ? 0.62 : 0.12;
+      if (!m || d.chance(0.75)) board('Q', d.pick([1, 8, 9, 12, 16, 17, 18, 19]), b, b + 0.36, 1.08, 1.59, 0.012, 0.08, 0.5);
+      if (d.chance(0.4)) board('Y', d.pick([10, 11, 13, 14]), b + 0.06, b + 0.27, 1.66, 1.87, 0.012, 0.05, 0.6);
+    }
   }
 }
