@@ -346,6 +346,14 @@ function stairs(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, y0: nu
   if (rows < 1) return passage(out, f, u0, u1, y0, head, deep, [], inside);
   const list = tenants(out, f, mid, d, across * rows, l.storeys, l.life);
   passage(out, f, u0, u1, y0, head, deep, list, inside);
+  // (where the bars are, their lit stands crowd beside the way in: one or two on either side)
+  if (l.life > 0.55) for (const k of [-1, 1]) for (let i = 0, n = inside.int(3); i < n; i++) {
+    const u = (k < 0 ? u0 : u1) + k * (0.2 + 0.34 * i), sign = inside.pick(STANDS);
+    if (u < 0.2 || u > f.L - 0.2) continue;
+    // (one behind another: only as loose things, which look for their own room)
+    out.spots?.lit.push({ f, u, o: 0.5, sign });
+    glow(glows, f, u, 0.2, 0.8, 0.5, signCell('V', sign).mean, 0.45);
+  }
   const of = sort(d, false);
   f.box(solids, u0, u1, head + 0.06, head + 0.11 + rows * (e + 0.03), 0, 0.1, of.case, 51);
   for (const [k, i] of list.entries()) {
