@@ -37,9 +37,9 @@ def shifted(pts, w):
 
 
 def inside(arch, w):
-    """an arch's outline moved by w towards the wheel"""
+    """an arch's outline moved by w towards the wheel (w < 0: away from it)"""
     a, b = shifted(arch, w), shifted(arch, -w)
-    return a if a[2][1] < b[2][1] else b
+    return a if (a[2][1] < b[2][1]) == (w > 0) else b
 
 
 def straight(pts, step=0.04):
@@ -136,7 +136,7 @@ def folds(z0, z1, *low):
 
 
 def beside(arch, z0, z1):
-    """two rows on the sheet along a flare: the shade it throws ends within them, not at the far side of a large triangle"""
+    """two rows on the sheet along a flare, 4 and 30 mm outside it: the shade it throws ends within them, not at the far side of a large triangle"""
     rows = []
     for g in (0.0040, 0.0300):
         q = straight(inside(arch, -g), 0.05)
