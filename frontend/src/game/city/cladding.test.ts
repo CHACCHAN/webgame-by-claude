@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { CLAD, CLADS, OPENINGS, SURFACES, UNDER, cladOf, opening, openingsOf, plainClad, sideOf } from './cladding';
+import { CLAD, CLADS, OPENINGS, SURFACES, UNDER, cladOf, coverOf, opening, openingsOf, plainClad, sideOf } from './cladding';
 import { USE } from './format';
 import { FRONT, FRONTS, HAS, SKIN } from './fronts';
-import { packed, type Face } from './houses';
+import { Walls, packed, type Face } from './houses';
+import { STUFF } from './mesh';
 
 const FRONT_ROWS = Object.keys(FRONTS).map(Number), HEX = /^#[0-9a-f]{6}$/;
 
@@ -45,5 +46,25 @@ describe('the windows of a home', () => {
         expect(o.y0).toBeGreaterThan(0), expect(o.y1).toBeGreaterThan(o.y0 + 0.4), expect(o.y1).toBe(Math.min(h - 0.35, 2.12));
       }
     }
+  });
+});
+
+describe('roofs and what ends under them', () => {
+  it('covers a home with tiles, slates or sheets, each in a colour of its own kind', () => {
+    const seen = new Map<number, number>();
+    for (let k = 0; k < 400; k++) {
+      const [colour, stuff] = coverOf((k + 0.5) / 400, (k * 0.618) % 1);
+      expect(colour).toMatch(HEX), seen.set(stuff, (seen.get(stuff) ?? 0) + 1);
+    }
+    expect([...seen.keys()].sort()).toEqual([STUFF.roofTile, STUFF.slate, STUFF.seam].sort());
+    for (const n of seen.values()) expect(n).toBeGreaterThan(80);
+    expect(coverOf(0.99999, 1)[0]).toMatch(HEX);
+  });
+  it('tells a wall under a sloping roof how high it is at either end', () => {
+    const w = new Walls(), f: Face = { front: FRONT.siding, seed: 1, bays: 2, storeys: 2, ground: 3, storey: 3, has: 0, colour: 0 };
+    w.add(0, 0, 6, 0, 10, 16, 19, 10, 0, 6, f);
+    // (corners: b's foot, a's foot, a's top, b's top: [along, up, length, the top over it])
+    const at = (k: number) => [...w.wall.a.slice(4 * k, 4 * k + 4)];
+    expect(at(0)).toEqual([0, 0, 6, 9]), expect(at(1)).toEqual([6, 0, 6, 6]), expect(at(2)).toEqual([6, 6, 6, 6]), expect(at(3)).toEqual([0, 9, 6, 9]);
   });
 });

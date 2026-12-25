@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  If, abs, clamp, exp, float, floor, fract, log2, max, min, mix, select, sin, smoothstep, step, texture, uint, vec2, vec3, vec4,
+  If, abs, clamp, dFdx, dFdy, exp, float, floor, fract, log2, max, min, mix, select, sin, smoothstep, step, texture, uint, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { WallSet } from './wallSet';
 import { wetness } from '../render/weather';
@@ -47,7 +47,9 @@ export interface WallIn {
   u: N;
   v: N;
   L: N;
+  /** the height of its top here, and how that climbs along it (`climb`) */
   H: N;
+  rise: N;
   face: N;
   grid: N;
   front: N;
@@ -116,6 +118,17 @@ export function openingAt(front: N, seed: N, col: N, row: N, bw: N, h: N, row0: 
   const how: N = select(own, vec4(1, o.z, frosted, yes(width.greaterThanEqual(0.35).and(y1.greaterThanEqual(1)))), vec4(0, row1.z, 0, yes(at.y.sub(at.x).greaterThan(0.5).and(at.w.sub(at.z).greaterThan(0.2))))).toVar();
   return { at, how };
 }
+
+/** how much the wall's top climbs per metre along it (`H`: its height over a place) */
+export const climb = (H: N, dx: N, dy: N): N => {
+  const k: N = clamp((dFdx(H) as N).mul(dx.x).add((dFdy(H) as N).mul(dy.x)).div(max(dx.x.mul(dx.x).add(dy.x.mul(dy.x)), 1e-9)), -3, 3);
+  return k.mul(step(0.02, abs(k)));
+};
+/** no window reaches into the last hand's width under a wall's top: its head comes down, or there is none (`there`) */
+const lowered = (H: N, rise: N, fx: N, y0: N, hole: N, there: N) => {
+  hole.w.assign(min(hole.w, H.add(min(rise.mul(hole.x.sub(fx)), rise.mul(hole.y.sub(fx)))).sub(y0).sub(0.32)));
+  there.mulAssign(step(0.42, hole.w.sub(hole.z)));
+};
 
 /** what the surfaces and the rooms are read from, and how much of all this is drawn (`surfaceDetail`: 1 … 3) */
 export interface WallLook {
@@ -205,9 +218,10 @@ export function nearWall(look: WallLook) {
     metal.assign(c5.y);
 
     // ---- the windows: this one, and the one over the wall under it
-    const { at: hole, how } = openingAt(front, seed, col, row, bw, h, row0, row1);
+    const { at: hole, how } = openingAt(front, seed, col, row, bw, h, row0, row1), high: N = how.w.mul(roofed).toVar();
+    lowered(H, q.rise, fx, y0, hole, high);
     const m0: N = hole.x, m1: N = hole.y, sill: N = hole.z, head: N = hole.w;
-    const has0: N = how.w.mul(roofed).mul(roomy).toVar(), there: N = step(rnd(cell, row, 11), row3.w).mul(has0).toVar();
+    const has0: N = high.mul(roomy).toVar(), there: N = step(rnd(cell, row, 11), row3.w).mul(has0).toVar();
     const blur: N = smoothstep(0.35, 0.9, max(pu.div(bw), pv.div(h))).toVar();
     const mean: N = m1.sub(m0).mul(head.sub(sill)).div(bw.mul(h)).mul(row3.w).mul(has0);
     const share: N = mix(within(fx, pu, m0, m1).mul(within(fy, pv, sill, max(head, sill))).mul(there), mean, blur).toVar();
@@ -226,7 +240,7 @@ export function nearWall(look: WallLook) {
     const below: N = step(fy, sill).toVar(), its: N = row.add(1).sub(below).toVar();
     const hers = openingAt(front, seed, col, its, bw, storey, row0, row1), s0: N = select(below.greaterThan(0.5), m0, hers.at.x).toVar(), s1: N = select(below.greaterThan(0.5), m1, hers.at.y).toVar();
     const fall: N = select(below.greaterThan(0.5), sill.sub(fy), h.sub(fy).add(hers.at.z)).toVar();
-    const sills: N = step(rnd(cell, its, 11), row3.w).mul(step(its, storeys.sub(0.5))).mul(roomy).mul(how.w).mul(float(1).sub(within(fx, pu, m0, m1).mul(within(fy, pv, sill, head)).mul(there))).mul(yes(main.notEqual(uint(CLAD.curtain)))).toVar();
+    const sills: N = step(rnd(cell, its, 11), row3.w).mul(step(its, storeys.sub(0.5))).mul(step(select(below.greaterThan(0.5), y0, y0.add(h)).add(hers.at.z).add(0.74), H)).mul(roomy).mul(how.w).mul(float(1).sub(within(fx, pu, m0, m1).mul(within(fy, pv, sill, head)).mul(there))).mul(yes(main.notEqual(uint(CLAD.curtain)))).toVar();
     const far0: N = rnd(cell, its, 61).toVar(), far1: N = fract(far0.mul(71.3));
     const run1 = (x: N, long: N): N => exp(x.div(0.028).pow(2).negate()).add(exp(x.div(0.09).pow(2).negate()).mul(runs.mul(1.2).add(0.15)).mul(0.6)).mul(exp(fall.div(long.mul(1.3).add(0.35)).negate()));
     const wash: N = run1(fx.sub(s0).add(0.02), far0).add(run1(fx.sub(s1).sub(0.02), far1)).mul(0.62).add(step(s0, fx).mul(step(fx, s1)).mul(exp(fall.div(-0.9))).mul(smoothstep(0.05, 0.5, runs)).mul(0.7)).mul(sills).toVar();
@@ -375,7 +389,7 @@ export function nearWall(look: WallLook) {
         const tilt: N = lean.add(belly).add(wave).mul(float(1).sub(blur)).toVar();
         slope.assign(mix(slope, tilt, pure));
         const r: N = vec3(ray.x.add(tilt.x.mul(2).mul(ray.z)), ray.y.add(tilt.y.mul(2).mul(ray.z)), ray.z).toVar();
-        mirror.assign(streetOpposite({ u, v, r, D: WIDE.element(gap.toInt()).x, H, seed, px, key }).mul(pure));
+        mirror.assign(streetOpposite({ u, v, r, D: WIDE.element(gap.toInt()).x, H, seed, px, key, shops: has(HAS.lively).mul(0.7).add(0.3).mul(float(1).sub(house)) }).mul(pure));
         // (the mirror image stands before the screen's mesh and is lost in it)
         const lost: N = screen.mul(0.75);
         glass.assign(pure.mul(float(1).sub(lost)));
@@ -426,8 +440,10 @@ export function farWall(set: WallSet) {
     const band: N = row3.y;
     albedo.assign(mix(albedo, vec3(0.36, 0.35, 0.33), train(v.sub(ground).add(storey.mul(40)), pv, storey, float(0), max(band, 1e-3)).mul(step(1e-3, band)).mul(upper).mul(0.55)));
 
-    const { at: hole, how } = openingAt(front, seed, col, row, bw, h, row0, row1), m0: N = hole.x, m1: N = hole.y, sill: N = hole.z, head: N = hole.w;
-    const has0: N = how.w.mul(roofed).mul(roomy).toVar(), there: N = step(rnd(cell, row, 11), row3.w).mul(has0).toVar(), blur: N = smoothstep(0.35, 0.9, max(pu.div(bw), pv.div(h))).toVar();
+    const { at: hole, how } = openingAt(front, seed, col, row, bw, h, row0, row1), high: N = how.w.mul(roofed).toVar();
+    lowered(H, q.rise, fx, y0, hole, high);
+    const m0: N = hole.x, m1: N = hole.y, sill: N = hole.z, head: N = hole.w;
+    const has0: N = high.mul(roomy).toVar(), there: N = step(rnd(cell, row, 11), row3.w).mul(has0).toVar(), blur: N = smoothstep(0.35, 0.9, max(pu.div(bw), pv.div(h))).toVar();
     const share: N = mix(within(fx, pu, m0, m1).mul(within(fy, pv, sill, max(head, sill))).mul(there), m1.sub(m0).mul(head.sub(sill)).div(bw.mul(h)).mul(row3.w).mul(has0), blur).toVar();
     const litShare: N = row2.x.mul(FACADE.lit).toVar(), office: N = step(2.5, row2.w).toVar(), room: N = floor(col.div(row2.w)).toVar(), who: N = seed.mul(97).add(room).toVar();
     const lamp: N = mix(step(rnd(who, row, 21), litShare), step(rnd(seed, row, 22), litShare).mul(step(rnd(who, row, 23), 0.88)), office).toVar();

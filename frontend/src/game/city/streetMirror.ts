@@ -33,10 +33,12 @@ export interface Ray {
   px: N;
   /** the way to the sun or moon in the same frame */
   key: N;
+  /** how many of the houses there have a shop in them, 0 … 1 (0: a street of homes) */
+  shops: N;
 }
 
 /** [light, share of the ray] */
-export function streetOpposite({ u, v, r, D, H, seed, px, key }: Ray): N {
+export function streetOpposite({ u, v, r, D, H, seed, px, key, shops }: Ray): N {
   const t: N = D.div(max(r.z, 0.06)).toVar(), a: N = u.add(r.x.mul(t)).add(seed.mul(3.71)).toVar(), y: N = v.add(r.y.mul(t)).toVar();
   // how coarse the picture is there: the pixel's own size seen on, and the panes' unevenness
   const w: N = px.mul(1.5).add(t.mul(0.006)).add(0.04).toVar();
@@ -54,16 +56,17 @@ export function streetOpposite({ u, v, r, D, H, seed, px, key }: Ray): N {
   const fx: N = x.sub(col.mul(bw)), fy: N = y.sub(4).sub(row.mul(st));
   const box = (q: N, lo: number, hi: N): N => smoothstep(w.negate(), w, q.sub(lo)).mul(smoothstep(w.negate(), w, hi.sub(q)));
   const window: N = box(fx, 0.45, bw.sub(0.45)).mul(box(fy, 0.9, st.sub(0.5))).mul(step(4, y)).toVar();
-  const room: N = step(rnd(id.mul(7).add(col), row.add(64), seed), 0.42);
-  const pane: N = FACADE.sky.mul(0.3).add(vec3(1, 0.8, 0.56).mul(FACADE.room).mul(FACADE.lit).mul(room).mul(0.55));
-  // ---- the ground floor: shops, lit by night; the gap between two houses
+  const dice: N = rnd(id.mul(7).add(col), row.add(64), seed).toVar(), room: N = step(dice, shops.mul(0.2).add(0.24)).mul(fract(dice.mul(57.1)).pow(2).mul(0.95).add(0.2));
+  const pane: N = FACADE.sky.mul(0.3).add(mix(vec3(1, 0.72, 0.42), vec3(0.95, 0.95, 0.9), step(0.6, fract(dice.mul(391.7)))).mul(FACADE.room).mul(FACADE.lit).mul(room).mul(0.5));
+  // ---- the ground floor: shops, lit by night, or a home's window and door; the gap between two houses
   const shop: N = box(x, 0.4, float(7.9)).mul(box(y, 0.2, float(2.7))).toVar(), sign: N = box(x, 0.3, float(8)).mul(box(y, 3, float(3.8))).toVar();
   const goods: N = mix(vec3(1, 0.78, 0.5), vec3(0.9, 0.96, 1), step(0.5, two)).mul(FACADE.shop).mul(0.42).mul(one.mul(0.8).add(0.3));
   const hue: N = mix(vec3(0.75, 0.1, 0.06), mix(vec3(0.1, 0.25, 0.65), vec3(0.7, 0.68, 0.6), step(0.6, three)), step(0.35, three));
-  const c: N = wall.mul(light).toVar();
+  const c: N = wall.mul(light).toVar(), sells: N = step(float(1).sub(shops.mul(0.75)), three).toVar();
   c.assign(mix(c, pane, window));
-  c.assign(mix(c, goods.add(light.mul(0.06)), shop.mul(step(0.25, three))));
-  c.assign(mix(c, hue.mul(light.mul(0.8).add(FACADE.sign.mul(0.22))), sign.mul(step(0.25, three))));
+  c.assign(mix(c, goods.add(light.mul(0.06)), shop.mul(sells)));
+  c.assign(mix(c, hue.mul(light.mul(0.8).add(FACADE.sign.mul(0.22))), sign.mul(sells)));
+  c.assign(mix(c, vec3(0.05, 0.045, 0.04).mul(FACADE.sky.mul(3)).add(pane.mul(0.5)), box(x, 1.2, float(3)).add(box(x, 5.1, float(6.1))).mul(box(y, 0.35, float(2.15))).mul(float(1).sub(sells))));
   c.mulAssign(mix(float(1), float(0.45), smoothstep(0.5, 0.1, x.min(float(8.3).sub(x))).mul(step(0.5, fract(two.mul(13))))));
   // ---- the street before it
   const road: N = smoothstep(w, w.negate(), y).toVar();

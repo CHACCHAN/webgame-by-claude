@@ -15,7 +15,7 @@ import { FRONT } from './fronts';
 import { PANE } from './shops';
 import { SECOND, THIRD } from './signs';
 import { StreetSurroundings, streetOpposite } from './streetMirror';
-import { farWall, nearWall } from './wallFace';
+import { climb, farWall, nearWall } from './wallFace';
 import { plainWalls, type WallSet } from './wallSet';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -92,8 +92,10 @@ export function facadeMaterial({ near, signs, names, boards, rooms, walls = plai
     // (set, not only declared: three.js does not see what only `grad` uses and would make it inside the first branch)
     const place: N = vec2(u, v).toVar(), dx: N = vec2(0, 0).toVar(), dy: N = vec2(0, 0).toVar();
     dx.assign(dFdx(place)), dy.assign(dFdy(place));
+    const rise: N = float(0).toVar();
+    rise.assign(climb(wall.w, dx, dy));
 
-    const wallFace = () => drawWall({ u, v, L, H: wall.w, face, grid, front, seed, pu, pv, d, ray, nor, dx, dy }, { albedo, rough, emit, metal, slope, open, sunny, glass, mirror, sheeting });
+    const wallFace = () => drawWall({ u, v, L, H: wall.w, rise, face, grid, front, seed, pu, pv, d, ray, nor, dx, dy }, { albedo, rough, emit, metal, slope, open, sunny, glass, mirror, sheeting });
     if (!near) wallFace();
     else {
       If(front.equal(FRONT.board), () => {
@@ -146,7 +148,7 @@ export function facadeMaterial({ near, signs, names, boards, rooms, walls = plai
             const lean: N = vec2(rnd(seed, bay, 68), rnd(seed, bay, 69)).sub(0.5).mul(0.012), clear: N = float(1).sub(solid).mul(float(1).sub(airy)).toVar(), key: N = keyOn(nor).toVar();
             const r: N = vec3(ray.x.add(lean.x.mul(2).mul(ray.z)), ray.y.add(lean.y.mul(2).mul(ray.z)), ray.z);
             slope.assign(lean.mul(clear)), glass.assign(clear);
-            mirror.assign(streetOpposite({ u, v, r, D: float(9), H: float(11), seed, px: max(pu, pv), key }).mul(clear));
+            mirror.assign(streetOpposite({ u, v, r, D: float(9), H: float(11), seed, px: max(pu, pv), key, shops: float(1) }).mul(clear));
           }
         });
       }).Else(wallFace);
