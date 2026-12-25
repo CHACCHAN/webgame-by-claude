@@ -335,7 +335,8 @@ export class City {
     F.shop.value = p.night ? 1 : 0.12;
     F.lens.value = 22 * on;
     F.street.value = 0.05 * on;
-    F.signal.value = p.night ? 6 : 3;
+    // (a lamp four times as bright as white has no colour left on a picture: at 6 and 3 green was white and red was salmon)
+    F.signal.value = p.night ? 2 : 0.8;
     // (a tunnel's lights burn day and night)
     const day = on < 0.2;
     F.bounced.value = 0.2 * (day ? INDOOR.lamps : 1);
