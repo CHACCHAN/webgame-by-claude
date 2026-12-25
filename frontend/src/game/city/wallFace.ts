@@ -137,6 +137,23 @@ export interface WallLook {
   detail: number;
 }
 
+/**
+ * Behind a window: [is there light, which of the rooms' pictures, how strong its lamp is] and its lamp's tint. Offices are lit floor by floor, homes one by one;
+ * some homes have a white ceiling lamp instead of the picture's warm ones, some tubes have gone green. (Throws are dear, 10 whole-number products each: two are cut up here.)
+ */
+const tenant = (seed: N, who: N, row: N, row2: N, office: N) => {
+  const litShare: N = row2.x.mul(FACADE.lit).toVar(), a: N = rnd(who, row, 21).toVar(), b: N = rnd(who, row, 31).toVar(), strength: N = fract(a.mul(61.7)).toVar();
+  const lamp: N = mix(step(a, litShare), step(rnd(seed, row, 22), litShare).mul(step(fract(a.mul(411.3)), 0.88)), office).toVar();
+  const which: N = floor(b.mul(mix(float(16), float(8), office))).toVar(), known: N = which.add(mix(float(8), float(0), office)).toInt();
+  const tint: N = mix(mix(vec3(1, 1, 1), ROOM.white.element(known).xyz, step(fract(b.mul(173.3)), row2.y.add(0.2)).mul(float(1).sub(office))), vec3(0.86, 1.05, 0.9), office.mul(step(fract(b.mul(911.7)), 0.22))).toVar();
+  return { litShare, lamp, which, known, tint, level: strength.mul(strength).mul(1.15).add(0.3).toVar() as N };
+};
+/** what a pane mirrors where it is too small to show it: up to the roofs opposite those houses, over them the sky ([light, share of the ray]) */
+const meanOpposite = (v: N, H: N, D: N, r: N, back: N): N => {
+  const y: N = v.add(r.y.div(max(r.z, 0.06)).mul(D)), roofs: N = max(H.mul(0.6), 6);
+  return vec4(vec3(0.42, 0.39, 0.35).mul(FACADE.sky.mul(0.3).add(FACADE.sun.mul(back).mul(0.2))).add(vec3(1, 0.8, 0.56).mul(FACADE.room).mul(FACADE.lit).mul(0.03)), smoothstep(roofs.add(5), roofs.sub(3), y));
+};
+
 export function nearWall(look: WallLook) {
   const { set, rooms, detail } = look, full = detail >= 3, fine = detail >= 2;
   const CL = cladTable(set), grime = set.at(SURFACES[SURFACES.length - 1]);
@@ -285,16 +302,11 @@ export function nearWall(look: WallLook) {
     rough.assign(dull), slope.assign(bump), open.assign(sees);
 
     // ---- the windows themselves
-    const litShare: N = row2.x.mul(FACADE.lit).toVar(), office: N = step(2.5, row2.w).toVar(), room: N = floor(col.div(row2.w)).toVar(), who: N = seed.mul(97).add(room).toVar();
-    // (offices are lit floor by floor, homes one by one)
-    const lamp: N = mix(step(rnd(who, row, 21), litShare), step(rnd(seed, row, 22), litShare).mul(step(rnd(who, row, 23), 0.88)), office).toVar();
-    const which: N = floor(rnd(who, row, 31).mul(mix(float(16), float(8), office))).toVar(), known: N = which.add(mix(float(8), float(0), office)).toInt();
-    // (some homes have a white ceiling lamp instead of the picture's warm ones, some tubes gone green)
-    const tint: N = mix(mix(vec3(1, 1, 1), ROOM.white.element(known).xyz, step(rnd(who, row, 24), row2.y.add(0.2)).mul(float(1).sub(office))), vec3(0.86, 1.05, 0.9), office.mul(step(rnd(who, row, 26), 0.22))).toVar();
-    const strength: N = rnd(who, row, 25), level: N = strength.mul(strength).mul(1.15).add(0.3).toVar();
+    const office: N = step(2.5, row2.w).toVar();
     const mark: N = float(0).toVar(), shown: N = vec3(0, 0, 0).toVar();
 
     If(share.greaterThan(0.004), () => {
+      const room: N = floor(col.div(row2.w)).toVar(), { litShare, lamp, which, known, tint, level } = tenant(seed, seed.mul(97).add(room).toVar(), row, row2, office);
       const average: N = mix(ROOM.home, ROOM.office, office).mul(litShare).mul(FACADE.room).mul(0.34).add(FACADE.sky.mul(0.05));
       // where the ray meets the pane, set back in the wall; what of the opening is its side
       const deep: N = row1.x.toVar(), back: N = deep.div(d.z).toVar();
@@ -354,10 +366,10 @@ export function nearWall(look: WallLook) {
       // the sky's light on what stands just behind the pane, and the lamps' from behind it
       const day: N = FACADE.sky.mul(0.3).add(FACADE.sun.mul(max(key.z, 0)).mul(0.1).mul(sunny)).toVar(), aside: N = abs(gx.sub(m0.add(m1).mul(0.5))).div(m1.sub(m0).mul(0.5)).toVar();
       const from: N = mix(vec3(1, 1, 1), ROOM.mean.element(known).xyz, 0.6).mul(tint).mul(lampLight).mul(gy.div(h).mul(0.35).add(0.24)).mul(float(1).sub(aside.mul(aside).mul(0.35))).toVar();
-      const drawn: N = step(rnd(cell, row, 41), row2.z).toVar(), part: N = rnd(cell, row, 42).toVar(), third: N = fract(part.mul(37.7)).toVar();
+      const throw1: N = rnd(cell, row, 41).toVar(), drawn: N = step(throw1, row2.z).toVar(), part: N = rnd(cell, row, 42).toVar(), third: N = fract(part.mul(37.7)).toVar();
       if (full) {
         // things against the glass: boxes and files in an office, the back of a shelf, bottles on a kitchen's sill
-        const wide1: N = part.mul(0.22).add(0.2), box: N = floor(gx.div(wide1)).toVar(), high: N = rnd(box.add(512), cell, row).mul(mix(float(0.24), float(0.5), office)).toVar(), some: N = step(rnd(cell, row, 45), mix(float(0.3), float(0.17), office)).mul(step(0.15, high)).mul(step(sill, 1.3)).toVar();
+        const wide1: N = part.mul(0.22).add(0.2), box: N = floor(gx.div(wide1)).toVar(), high: N = rnd(box.add(512), cell, row).mul(mix(float(0.24), float(0.5), office)).toVar(), some: N = step(fract(throw1.mul(331.7)), mix(float(0.3), float(0.17), office)).mul(step(0.15, high)).mul(step(sill, 1.3)).toVar();
         const hue: N = mix(mix(vec3(0.34, 0.24, 0.15), vec3(0.4, 0.4, 0.38), step(0.5, fract(high.mul(91)))), vec3(0.13, 0.17, 0.24), step(0.8, fract(high.mul(173))));
         seen.assign(mix(seen, hue.mul(day.mul(0.6).add(from.mul(0.35))).mul(thin(gx.sub(box.mul(wide1)), 0.008, pu).mul(-0.6).add(1)), some.mul(clamp(sill.add(high).sub(gy).div(pv).add(0.5), 0, 1))));
       }
@@ -366,7 +378,7 @@ export function nearWall(look: WallLook) {
       const slats: N = sin(gy.mul(mix(float(78), float(130), third))).mul(0.2).mul(smoothstep(0.03, 0.008, pv)), folds: N = sin(gx.mul(34).add(part.mul(20)).add(sin(gx.mul(11)).mul(1.6))).mul(0.17);
       const fold: N = mix(folds, slats, office).add(0.84).toVar();
       const linen: N = mix(mix(vec3(0.7, 0.67, 0.6), mix(vec3(0.5, 0.42, 0.33), vec3(0.4, 0.45, 0.42), step(0.5, third)), step(0.62, part).mul(float(1).sub(office))), vec3(0.6, 0.6, 0.58), office).mul(fold);
-      const net: N = step(third, 0.62).mul(float(1).sub(office)).mul(step(rnd(cell, row, 43), row2.z)).mul(float(1).sub(cloth)).toVar();
+      const net: N = step(third, 0.62).mul(float(1).sub(office)).mul(step(fract(throw1.mul(97.3)), row2.z)).mul(float(1).sub(cloth)).toVar();
       seen.assign(mix(seen, vec3(0.74, 0.74, 0.72).mul(folds.mul(0.6).add(0.9)).mul(day.add(from)), net.mul(0.66)));
       seen.assign(mix(seen, linen.mul(day.add(from)), cloth));
       // frosted panes: only the light comes through them
@@ -387,19 +399,25 @@ export function nearWall(look: WallLook) {
       shown.mulAssign(float(1).sub(float(1).sub(clamp(d.z, 0, 1)).pow(5).mul(0.9)));
 
       // ---- the pane: smooth, a coated one mirrors like metal; on one leaf of a home's window a fly screen
-      const coat: N = row1.w.toVar(), screen: N = step(rnd(cell, row, 46), 0.42).mul(float(1).sub(office)).mul(slides).mul(step(leaf0, 0.5)).mul(float(1).sub(blur)).toVar();
+      const coat: N = row1.w.toVar(), screen: N = step(fract(part.mul(211.3)), 0.42).mul(float(1).sub(office)).mul(slides).mul(step(leaf0, 0.5)).mul(float(1).sub(blur)).toVar();
       albedo.assign(mix(albedo, mix(vec3(0.012, 0.014, 0.015), vec3(0.32, 0.38, 0.42), coat), pure));
       metal.assign(mix(metal, coat, pure));
       rough.assign(mix(rough, mix(mix(float(0.055), float(0.32), frosted), 0.1, blocks), pure));
       shown.mulAssign(float(1).sub(screen.mul(0.5)));
       if (fine) {
         // hung a little askew, and never quite flat: what it mirrors shifts from pane to pane and sways across it
-        const lean: N = vec2(rnd(cell.mul(3).add(leaf0), row, 47), rnd(cell.mul(3).add(leaf0), row, 48)).sub(0.5).mul(0.02), belly: N = vec2(lx.div(max(pw, 0.1)).sub(0.5), gy.sub(sill).div(max(head.sub(sill), 0.1)).sub(0.5)).mul(0.013);
+        const own2: N = rnd(cell.mul(3).add(leaf0), row, 47).toVar(), lean: N = vec2(own2, fract(own2.mul(263.1))).sub(0.5).mul(0.02), belly: N = vec2(lx.div(max(pw, 0.1)).sub(0.5), gy.sub(sill).div(max(head.sub(sill), 0.1)).sub(0.5)).mul(0.013);
         const wave: N = vec2(sin(gy.mul(5.1).add(gx.mul(2.3)).add(part.mul(9))), sin(gx.mul(4.3).sub(gy.mul(1.7)).add(part.mul(17)))).mul(0.0011);
         const tilt: N = lean.add(belly).add(wave).add(brick.mul(blocks).mul(0.3).mul(smoothstep(0.12, 0.03, px))).mul(float(1).sub(blur)).toVar();
         slope.assign(mix(slope, tilt, pure));
         const r: N = vec3(ray.x.add(tilt.x.mul(2).mul(ray.z)), ray.y.add(tilt.y.mul(2).mul(ray.z)), ray.z).toVar();
-        mirror.assign(streetOpposite({ u, v, r, D: WIDE.element(gap.toInt()).x, H, seed, px, key, shops: has(HAS.lively).mul(0.7).add(0.3).mul(float(1).sub(house)) }).mul(pure));
+        const D: N = WIDE.element(gap.toInt()).x.toVar(), back: N = key.z.negate().max(0).toVar(), shops: N = has(HAS.lively).mul(0.7).add(0.3).mul(float(1).sub(house)).toVar();
+        // (from sixty metres on a pane is a dozen pixels: the mean of all that will do)
+        mirror.assign(meanOpposite(v, H, D, r, back));
+        If(px.lessThan(0.08), () => {
+          mirror.assign(mix(mirror, streetOpposite({ u, v, r, D, H, seed, px, key, shops }), smoothstep(0.08, 0.045, px)));
+        });
+        mirror.mulAssign(pure);
         // (the mirror image stands before the screen's mesh and is lost in it)
         const lost: N = screen.mul(0.75);
         glass.assign(pure.mul(float(1).sub(lost)));
@@ -458,11 +476,8 @@ export function farWall(set: WallSet) {
     const m0: N = hole.x, m1: N = hole.y, sill: N = hole.z, head: N = hole.w;
     const has0: N = high.mul(roomy).toVar(), there: N = step(rnd(cell, row, 11), row3.w).mul(has0).toVar(), blur: N = smoothstep(0.35, 0.9, max(pu.div(bw), pv.div(h))).toVar();
     const share: N = mix(within(fx, pu, m0, m1).mul(within(fy, pv, sill, max(head, sill))).mul(there), m1.sub(m0).mul(head.sub(sill)).div(bw.mul(h)).mul(row3.w).mul(has0), blur).toVar();
-    const litShare: N = row2.x.mul(FACADE.lit).toVar(), office: N = step(2.5, row2.w).toVar(), room: N = floor(col.div(row2.w)).toVar(), who: N = seed.mul(97).add(room).toVar();
-    const lamp: N = mix(step(rnd(who, row, 21), litShare), step(rnd(seed, row, 22), litShare).mul(step(rnd(who, row, 23), 0.88)), office).toVar();
-    const which: N = floor(rnd(who, row, 31).mul(mix(float(16), float(8), office))).toVar(), known: N = which.add(mix(float(8), float(0), office)).toInt();
-    const tint: N = mix(mix(vec3(1, 1, 1), ROOM.white.element(known).xyz, step(rnd(who, row, 24), row2.y.add(0.2)).mul(float(1).sub(office))), vec3(0.86, 1.05, 0.9), office.mul(step(rnd(who, row, 26), 0.22))).toVar();
-    const strength: N = rnd(who, row, 25), level: N = strength.mul(strength).mul(1.15).add(0.3).toVar(), light: N = (ROOM.mean.element(known).xyz as N).mul(tint).toVar();
+    const office: N = step(2.5, row2.w).toVar(), room: N = floor(col.div(row2.w)).toVar(), { litShare, lamp, known, tint, level } = tenant(seed, seed.mul(97).add(room).toVar(), row, row2, office);
+    const light: N = (ROOM.mean.element(known).xyz as N).mul(tint).toVar();
     // (a drawn curtain is paler by day than an empty room; the frames take a tenth of the opening)
     const drawn: N = mix(step(rnd(cell, row, 41), row2.z), row2.z, blur).mul(0.5).toVar(), day: N = FACADE.sky.mul(mix(float(0.05), float(0.22), drawn));
     const average: N = mix(ROOM.home, ROOM.office, office).mul(litShare).mul(FACADE.room).mul(0.34).add(day), shown: N = mix(light.mul(level).mul(lamp).mul(FACADE.room).mul(0.55).add(day), average, blur);
@@ -470,11 +485,8 @@ export function farWall(set: WallSet) {
     albedo.assign(mix(albedo, mix(vec3(0.012, 0.014, 0.015), vec3(0.32, 0.38, 0.42), coat), pure));
     metal.assign(mix(metal, coat, pure)), rough.assign(mix(rough, 0.09, pure));
     emit.addAssign(shown.mul(pure).mul(float(1).sub(coat.mul(0.35))));
-    // what the panes mirror: up to the roofs opposite those houses, over them the sky
-    const D: N = WIDE.element(gap.toInt()).x, y: N = v.add(ray.y.div(max(ray.z, 0.06)).mul(D)), roofs: N = max(H.mul(0.6), 6);
-    const back: N = keyOn(nor).z.negate().max(0);
     glass.assign(pure);
-    mirror.assign(vec4(vec3(0.42, 0.39, 0.35).mul(FACADE.sky.mul(0.3).add(FACADE.sun.mul(back).mul(0.2))).add(vec3(1, 0.8, 0.56).mul(FACADE.room).mul(FACADE.lit).mul(0.03)), smoothstep(roofs.add(5), roofs.sub(3), y)).mul(pure));
+    mirror.assign(meanOpposite(v, H, WIDE.element(gap.toInt()).x, ray, keyOn(nor).z.negate().max(0)).mul(pure));
     open.assign(float(1).sub(pure.mul(0.2)));
 
     // (further off than the lamp field reaches: the street's light on the lower storeys)
