@@ -59,8 +59,8 @@ function draw<T>(list: Bag<T>, r: number): T {
 }
 const even = <T>(list: readonly T[]): Bag<T> => list.map((q) => [q, 1] as const);
 
-// (skin as measured on faces, L* 57 … 72, not as it looks in a well lit photograph)
-const SKIN: Bag<string> = [['#c7a087', 5], ['#bd947a', 5], ['#cfab93', 3], ['#b08569', 3], ['#a2775c', 1], ['#8a6750', 0.4], ['#6f4f3f', 0.4]];
+// (skin as measured on faces, L* 55 … 75, not as it looks in a well lit photograph)
+const SKIN: Bag<string> = [['#cda78c', 5], ['#c29a7d', 5], ['#d6b398', 3.2], ['#b58c6e', 2.8], ['#a67c60', 1], ['#8a6750', 0.4], ['#6f4f3f', 0.4]];
 /** what is redder in it: knuckles, finger tips */
 const BLOOD = '#a4564c', RED = 0.32;
 /** haircuts that lie over the ears: a head without them goes under these */
