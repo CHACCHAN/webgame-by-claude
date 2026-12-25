@@ -90,6 +90,16 @@ describe.each([...NEXT_CARS] as RoadCarId[])('the remodelled %s', (id) => {
     expect(names.filter((n) => n.startsWith('wheels-')).sort()).toEqual(['wheels-rim', 'wheels-tire']);
   });
 
+  it('gives a bare metal body its own roughness and leaves the present one as it is', async () => {
+    const spec = CAR_SPECS[id], metal = spec.bareMetal;
+    if (!metal?.remodelled) return;
+    for (const [name, remodelled, roughness] of [[id, false, metal.roughness], [`${id}.next`, true, metal.remodelled]] as const) {
+      const root = await scene(name);
+      prepareCar(id, root, remodelled);
+      expect((rigFromTemplate(root, spec, { bodyColor: metal.colors[0] }).materials.paint as THREE.MeshPhysicalMaterial).roughness).toBe(roughness);
+    }
+  });
+
   it('has the same lamps at the back as the present model', async () => {
     // reversing lamps, fog lamp, high stop lamp, plate light: what `identifyOptics` found, and how many reversing lamps
     const kinds = async (file: string, remodelled: boolean) => {

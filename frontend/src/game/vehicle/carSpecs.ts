@@ -81,9 +81,11 @@ export interface CarSpec {
   /**
    * an unpainted metal body (the Cybertruck's brushed stainless): these swatches are the bare metal, drawn fully
    * metallic without the paint's clear coat; any other swatch is paint or a wrap (render/CarModel.ts `paintFinish`).
-   * `clearcoat` keeps a coat over the metal (the Ninja H2's mirror-coated paint: a silver mirror under clear)
+   * `clearcoat` keeps a coat over the metal (the Ninja H2's mirror-coated paint: a silver mirror under clear);
+   * `remodelled` is the roughness of the car's remodelled body while that waits for the owner (render/carAssets.ts
+   * `NEXT_CARS`): a flat sheet of metal at 0.3 throws the low sun back whole, twenty times white
    */
-  bareMetal?: { colors: string[]; roughness: number; clearcoat?: number };
+  bareMetal?: { colors: string[]; roughness: number; clearcoat?: number; remodelled?: number };
   /**
    * How much of the cabin the glass hides, head-on (0…1; `GLASS_OPACITY` = 0.62 when not given: the cabin shows as in
    * a photograph). A model whose cabin is not yet fit to be seen keeps the old dark glass (0.88). It is the glass
@@ -382,7 +384,7 @@ const CARS: Record<RoadCarId, CarSpec> = {
     stats: { power: 10, grip: 5, drift: 3, weight: 1 },
     colors: { body: '#b9bdc0', accent: '#1b1c1f' },
     // the body is bare brushed stainless (the other swatches are wraps)
-    bareMetal: { colors: ['#b9bdc0'], roughness: 0.45 },
+    bareMetal: { colors: ['#b9bdc0'], roughness: 0.3, remodelled: 0.45 },
     // the light bar's lens texture is smoked dark, as on the unlit truck: the lamps glow through it
     tailLampGain: 12,
     lamp: 'led',
