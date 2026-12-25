@@ -33,10 +33,11 @@ const turned = (at: Vec2, turn: number, size: number) => V2(vec2(
 ));
 const TURN = 0.41;
 
+const over = vec3(1 / MEAN.clay, 1 / MEAN.stone, 1 / MEAN.soil);
+
 /** the tile underfoot and at arm's length, each channel over its own mean */
 export function desertTile(at: Vec2) {
   const tile = layerTexture('desert_ground');
-  const over = vec3(1 / MEAN.clay, 1 / MEAN.stone, 1 / MEAN.soil);
   const uv = turned(at, TURN, TILE).toVar();
   return {
     uv,
@@ -112,11 +113,28 @@ export function lakeClay(tile: Tile, big: { n1: Float; n2: Float }, wet: Float) 
   return V3(base.mul(mix(float(1), near.x, bare.mul(0.62).add(0.14))).mul(mix(float(1), mid.x, 0.24)).mul(mix(float(1), wide.x, 0.13)).mul(sheets.mul(wet.oneMinus()).add(1)));
 }
 
-/** sand blown over a pavement's edge: tongues some metres long, none where wheels run. `inside`: metres from the edge */
-export function blownSand(tile: Tile, inside: Float, reach: number) {
-  const { near, mid } = tile;
-  const tongue = smoothstep(0.95, 1.6, mid.z).mul(reach).add(0.12);
-  return F(smoothstep(tongue, tongue.mul(0.25), inside).mul(smoothstep(0.45, 0.95, near.z.mul(0.75).add(mid.z.mul(0.25)))));
+/**
+ * Sand blown over a pavement's edge: tongues some metres long, none where wheels run. `inside`: metres from the edge.
+ * The tile is read there only: over a runway that fills the picture two reads that far along the view cost 0.3 ms.
+ */
+export function blownSand(at: Vec2, inside: Float, reach: number) {
+  const map = layerTexture('desert_ground');
+  return F(Fn(() => {
+    const places = [turned(at, TURN, TILE), turned(at, 1.23, 37)].map((uv) => {
+      const place = uv.toVar(), along = vec2(0, 0).toVar(), down = vec2(0, 0).toVar();
+      along.assign(dFdx(place));
+      down.assign(dFdy(place));
+      return { place, along, down };
+    });
+    const sand = float(0).toVar(), from = float(inside).toVar();
+    If(from.lessThan(reach + 0.12), () => {
+      const [near, mid] = places.map(({ place, along, down }) =>
+        F((texture(map, place) as unknown as { grad(x: unknown, y: unknown): Vec3 }).grad(along, down).z.mul(over.z)).toVar());
+      const tongue = smoothstep(0.95, 1.6, mid).mul(reach).add(0.12);
+      sand.assign(smoothstep(tongue, tongue.mul(0.25), from).mul(smoothstep(0.45, 0.95, near.mul(0.75).add(mid.mul(0.25)))));
+    });
+    return sand;
+  })());
 }
 export const BLOWN = vec3(0.35, 0.275, 0.182);
 

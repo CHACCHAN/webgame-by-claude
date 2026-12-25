@@ -59,7 +59,7 @@ export const BLADE_FOREST: ForestOptions = {
  * The same for the motorway's verges (`sowBanks`): never nearer to a driver than the hard shoulder is wide, so the
  * turf alone and its two lower levels only, two draws in all.
  */
-export const MOTORWAY_GRASS: ForestOptions = { ...BLADE_FOREST, ranges: [0, 21, 78], capacity: [1, 4200, 12000, 1], strides: [8, 3, 7, 8] };
+export const MOTORWAY_GRASS: ForestOptions = { ...BLADE_FOREST, ranges: [0, 13, 60], capacity: [1, 2400, 9000, 1], strides: [8, 3, 7, 8] };
 
 // ------------------------------------------------------------------------------------------------ the blades
 
@@ -450,7 +450,7 @@ export function sowBanks(
     n.normalize();
     if (n.y < 0) n.negate();
     if (n.y < 0.6) continue;
-    for (let c = Math.floor(area * 3.9 + r()); c > 0; c--) {
+    for (let c = Math.floor(area * 3.3 + r()); c > 0; c--) {
       let u = r(), v = r();
       if (u + v > 1) (u = 1 - u), (v = 1 - v);
       p.copy(a).addScaledVector(e, u).addScaledVector(f, v);
