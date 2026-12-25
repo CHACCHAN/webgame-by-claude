@@ -254,7 +254,7 @@ export function skyShade(o: THREE.Vector3, h: THREE.Vector3, round = VEHICLE_SHA
   const sd = Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r;
   const gap = Math.max(0, -h.y - o.y);
   const fade = 1 - smooth(0.8, 1, Math.max(sd / SKY_REACH, gap / SKY_BELOW));
-  if (sd <= 0) return (0.5 + 0.45 * smooth(0, 0.35 + 2 * gap, -sd)) * fade;
+  if (sd <= 0) return Math.min(0.5 + (0.5 * -sd) / Math.max(Math.hypot(sd, gap), 1e-6), 1 - SKY_LEAST) * fade;
   const wall = 0.5 * (1 - sd / Math.hypot(sd, top));
   const x = Math.max(qx, 0), z = Math.max(qz, 0);
   const end = z / Math.max(x + z, 1e-6);
@@ -271,7 +271,8 @@ function skyShadeNode(o: N, h: N, round: N): N {
   const q: N = abs(o.xz).sub(vec2(h.x, h.z).sub(r));
   const sd: N = max(q, 0).length().add(min(max(q.x, q.y), 0)).sub(r);
   const gap: N = max(h.y.negate().sub(o.y), 0);
-  const under: N = smoothstep(0, gap.mul(2).add(0.35), sd.negate()).mul(0.45).add(0.5);
+  // (a floor `gap` over the road that begins `sd` metres away: what a long slot leaves of the sky)
+  const under: N = min(sd.min(0).negate().div(vec2(sd, gap).length().max(1e-6)).mul(0.5).add(0.5), 1 - SKY_LEAST);
   const out: N = max(sd, 0);
   const wall: N = out.div(vec2(out, top).length().max(1e-6)).oneMinus().mul(0.5);
   // Blend the two faces around a corner. At the footprint the outside must meet the inside at ½,

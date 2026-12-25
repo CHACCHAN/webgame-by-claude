@@ -159,8 +159,9 @@ export const NO_COAT = 1e-3;
  * A clear coat's mirror image is the same over all three coated finishes (`carSurface.ts`).
  */
 export const FINISH: Record<Finish, Recipe> = {
-  solid: { metalness: 0.02, roughness: 0.5, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.5, specularIntensity: 0.5 },
-  metallic: { metalness: 0.75, roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.5, specularIntensity: 1 },
+  // (what lies under a coat has no surface of its own to the air, only the coat has: hardly any white shine from the layer itself)
+  solid: { metalness: 0.02, roughness: 0.5, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.5, specularIntensity: 0.12 },
+  metallic: { metalness: 0.75, roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.5, specularIntensity: 0.12 },
   pearl: { metalness: 0.1, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.03, ior: 2.2, specularIntensity: 1 },
   // (satin, 12-17: roughness 0.45 and specular 1 until then. A satin film's surface is rough and a share of what it
   // reflects is scattered into the film, where a black pigment takes it: satin black sends back 4–5 % in all, not
@@ -190,6 +191,19 @@ function flakeRoughness(base: number, color: THREE.Color) {
   return base + (LIGHT_FLAKES.roughness - base) * THREE.MathUtils.smoothstep(l, LIGHT_FLAKES.from, LIGHT_FLAKES.to);
 }
 
+/**
+ * A swatch is the colour a panel has in a photograph: by daylight, with the sky's white in its clear coat. What the coat shows is
+ * drawn here by itself, so the layer under it is purer than that: its strongest channel stays, the others fall behind it (the
+ * ratio to the power of 1.9), and a pure colour gives a third less in all. With the swatch itself as the layer a blue car by night was a
+ * pale one, as if of plastic. A silver, a grey and a black have nothing to purify and stay. For finishes of flakes only: a solid's
+ * pigment is what one sees.
+ */
+export function deep(color: THREE.Color) {
+  const top = Math.max(color.r, color.g, color.b, 1e-4), pure = 1 - Math.min(color.r, color.g, color.b) / top, k = top * (1 - 0.3 * pure);
+  return color.setRGB((color.r / top) ** 1.9 * k, (color.g / top) ** 1.9 * k, (color.b / top) ** 1.9 * k);
+}
+const LAYERED: ReadonlySet<Finish> = new Set<Finish>(['metallic', 'pearl']);
+
 function applyRecipe(mat: THREE.MeshPhysicalMaterial, r: Recipe, sheen: THREE.Color | string = WHITE, flakes = 0) {
   mat.userData.flakes = flakes;
   mat.metalness = r.metalness;
@@ -216,6 +230,7 @@ export function paintFinish(mat: THREE.MeshPhysicalMaterial, spec: CarSpec, colo
   const f = paintFinishOf(spec, color);
   // (a livery's swatch can be the colour of its stripes, not of the body: `PaintFinish.base`)
   if (f.base) mat.color.set(f.base);
+  if (LAYERED.has(f.finish)) deep(mat.color);
   applyRecipe(mat, FINISH[f.finish], f.pearl, FLAKES[f.finish]);
   if (f.finish === 'metallic') mat.roughness = flakeRoughness(mat.roughness, mat.color);
 }
@@ -277,6 +292,7 @@ export function paintParts(root: THREE.Object3D, spec: CarSpec, color: string) {
     for (const mat of p.mats) {
       if (w) mat.color.set(typeof w === 'string' ? w : w.color);
       else mat.color.copy(p.color);
+      if (finish && LAYERED.has(finish)) deep(mat.color);
       const phys = mat as THREE.MeshPhysicalMaterial;
       if (!phys.isMeshPhysicalMaterial || !p.recipe) continue;
       if (finish) applyRecipe(phys, FINISH[finish], WHITE, FLAKES[finish]);
