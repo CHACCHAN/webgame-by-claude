@@ -1,0 +1,151 @@
+"""
+Trousers, bare legs and skirts as the game draws them (people_legs.py settled them): their tubes and what is sewn and
+painted on them.
+"""
+import numpy as np
+
+import people_body as B
+import people_cut as C
+import people_kit as K
+import people_lay as L
+import people_legs as G
+from people_cut import DROP, INNER, LEG, OUTER, SEAT, SUB, WAIST
+from people_ink import Ink, body_weights, leg_weights, line, noise, within
+
+SOLE = B.SOLE
+step = K.step
+NO, NI, NS, NL, NW, ND = (n * SUB for n in (OUTER, INNER, SEAT, LEG, WAIST, DROP))
+
+_O = [list(range(0, NO + 1, 3)), [0, 9, 18, 27, 39, 48, 57, 66], [0, 21, 45, 66], [0, 33, 66]]
+_I = [list(range(NO, NO + NI + 1, 3)), [NO, NO + 9, NO + NI], [NO, NO + NI], [NO, NO + NI]]
+COLUMNS = {
+    'seat': [o + [2 * NO - k for k in o[-2::-1]] for o in _O],
+    'leg': [o + i[1:] for o, i in zip(_O, _I)],
+    'skirt': [list(range(0, NW + 1, 3)), list(range(0, NW + 1, 6)), list(range(0, NW + 1, 12)), list(range(0, NW + 1, 24))],
+}
+ROWS = {
+    'seat': [list(range(0, NS + 1, 3)), [0, 9, 18, 27], [0, 27], [0, 27]],
+    'leg': [list(range(0, NL + 1, 3)), [0, 9, 18, 27, 36, 45, 51, 57, 66, 78, 87, 96], [0, 21, 48, 72, 96], [0, 48, 96]],
+    'skirt': [list(range(0, ND + 1, 3)), list(range(0, ND + 1, 9)), [0, 24, 48, 72], [0, 36, 72]],
+}
+SIZES = {'seat': (384, 96), 'leg': (200, 384), 'skirt': (448, 240)}
+
+
+def bottom(name, folder):
+    sex, kind = name.split(':')
+    j, bare = B.JOINTS[sex], kind == 'bare'
+    d = np.load(f'{folder}/{name.replace(":", "-")}.npz')
+    v, q, Q = d['v'], d['q'], d['cut']
+    seat, leg = d['part_seat'], d['part_leg']
+    # (the whole pair: the settled half and its mirror image)
+    w = np.vstack([v, v * (-1, 1, 1)])
+    n = L.normals(w, np.vstack([q, q[:, ::-1] + len(v)]))[:len(v)]
+    mid = np.abs(v[:, 0]) < 1e-9
+    n[mid, 0] = 0
+    n = n / np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]
+    f = K.Field((-.22, -.02, -.24), (.22, j['spine'][1] + .1, .24), .005)
+    if not bare:
+        f = C.kept(f'legs-{sex}', lambda: B.body(sex, .006, arms=False))
+        solids = [f.mesh()]
+    else:
+        solids = []
+    ao = L.shade(v, n, [(w, np.vstack([q, q[:, ::-1] + len(v)])), *solids], reach=.075)
+    flip = np.array([-1, 1, 1])
+    full = lambda a, m=1: np.concatenate([a[seat], (a[seat] * m)[:, -2::-1]], 1)
+    tubes = {}
+    waist = Q[seat][-1, 0, 1]
+    weigh = leg_weights(sex, .45 if not bare else 1.0)
+    if not bare:
+        s = L.Sheet('seat', full(v, flip), full(n, flip), full(Q, flip), np.concatenate([ao[seat], ao[seat][:, -2::-1]], 1), SIZES['seat'], rows=ROWS['seat'], cols=COLUMNS['seat'], raw='alr', weigh=weigh)
+        r, c = s.texels()
+        P = L.between(s.Q, r, c)
+        s.marks = seat_marks(P, kind, waist)
+        s.bake()
+        tubes['seat'] = s
+    s = L.Sheet('leg', v[leg], n[leg], Q[leg], ao[leg], SIZES['leg'], rows=ROWS['leg'], cols=COLUMNS['leg'], raw='a', closed=True, hems=(None, None if bare else .005), weigh=weigh)
+    r, c = s.texels()
+    s.marks = leg_marks(L.between(s.P, r, c), c / (NO + NI), sex, kind)
+    s.bake()
+    tubes['leg'] = s
+    return dict(slot='bottom', name=name, tubes=tubes)
+
+
+def seat_marks(P, kind, top_):
+    ink = Ink(P.shape[:2])
+    x, y = P[..., 0], P[..., 1]
+    front, back = P[..., 2] > -.012, P[..., 2] <= -.012
+    F, Bk = (lambda d, w=True: np.where(front & w, d, 9)), (lambda d, w=True: np.where(back & w, d, 9))
+    belt = within(top_ - .036 - y, .002)
+    ink.plate(belt, .0022, .35)
+    ink.b = belt
+    ink.dot(F(np.maximum(np.abs(x) - .018, np.abs(y - top_ + .018) - .014) + .001), .0, 1.9, .002)
+    under = y < top_ - .036
+    ink.seam(F(x - .004 - .024 * step(.10, .16, top_ - y) * 0, under), .0014, .22)
+    ink.seam(F(x - .028 + .024 * step(.10, .16, top_ - y), under & (y > top_ - .17)), .0008, .14)
+    ink.seam(Bk(x, under), .0014, .22)
+    for side in (1, -1):
+        ink.seam(F(side * x - .150 + .22 * (top_ - .036 - y), under & (y > top_ - .19)), .0018, .34)
+        if kind == 'jeans':
+            box = np.maximum(np.abs(side * x - .078) - .062, np.abs(y - (top_ - .150)) - .066 + .012 * (1 - np.abs(side * x - .078) / .062))
+            ink.plate(within(Bk(box), .002), .0016, .32)
+            ink.seam(Bk(y - (top_ - .072) - .20 * np.abs(x) + .012, under), .0010, .16)
+        elif kind != 'flow':
+            ink.seam(Bk(y - (top_ - .105), np.abs(side * x - .080) < .058), .0020, .38)
+    if kind == 'jeans':
+        th = np.arctan2(x, P[..., 2] + .01)
+        ink.bright *= 1 + .10 * np.exp(-((th - .55) / .35) ** 2) + .10 * np.exp(-((th + .55) / .35) ** 2)
+    return ink.marks()
+
+
+def leg_marks(P, u, sex, kind):
+    """u: 0 the front's middle seam, round the outside to the back's, then the inside of the leg"""
+    j = B.JOINTS[sex]
+    ink, y = Ink(P.shape[:2]), P[..., 1]
+    u = u[None] * np.ones_like(y)
+    if kind == 'bare':
+        # socks to under the knee; their edge
+        high = j['knee'][1] - .075
+        ink.b = within(y - high, .002)
+        ink.seam(y - high, .0010, .12)
+        return ink.marks()
+    # (bearings as people_legs lays the columns: the inside of the leg at −90°)
+    th = (u * 2 * np.pi - np.pi / 2 - np.pi * NI / (NO + NI) * -1 + np.pi) % (2 * np.pi) - np.pi
+    th = (-np.pi / 2 + 2 * np.pi * (u + NI / 2 / (NO + NI)) + np.pi) % (2 * np.pi) - np.pi
+    rows = np.arange(P.shape[0])
+    end = np.cumsum(np.r_[np.linalg.norm(np.diff(P.mean(1)[::-1], axis=0), axis=1), 0])[::-1][:, None] * 0 + (P.shape[0] - 1 - rows)[:, None] * (np.linalg.norm(np.diff(P, axis=0), axis=-1).mean())
+    ink.seam(end - .030, .0008, .10)
+    long = .13 if sex == 'm' else .115
+    girth = .070
+    if kind in ('slacks', 'wide', 'flow', 'straight'):
+        crease = np.exp(-(np.angle(np.exp(1j * (th - .03))) / .09) ** 2) + np.exp(-(np.angle(np.exp(1j * (th - np.pi + .03))) / .09) ** 2)
+        ink.h += (.0014 if kind != 'flow' else .0010) * crease * step(j['hip'][1] - .02, j['hip'][1] - .16, y)
+    for at in (np.pi / 2, -np.pi / 2):
+        ink.seam(np.angle(np.exp(1j * (th - at))) * girth, .0012 if kind != 'jeans' else .0022, .16 if kind != 'jeans' else .28)
+    if kind == 'jeans':
+        k_ = np.exp(-(th / .75) ** 2)
+        ink.bright *= 1 + .30 * k_ * np.exp(-((y - j['knee'][1] - .13) / .20) ** 2) + .12 * k_ + .10 * noise(y.shape, (24, 10), 5)
+        ink.bright *= 1 + .12 * line(np.angle(np.exp(1j * (th - np.pi / 2))) * girth, .001, .006) + .14 * line(end - .008, .003, .006)
+    return ink.marks()
+
+
+#: tops that hang over a skirt or trousers (a blouse is tucked in, a coat is wide enough)
+def skirt(name, folder):
+    sex, kind = name.split(':')
+    j, t = B.JOINTS[sex], G.SKIRTS[name]
+    d = np.load(f'{folder}/{name.replace(":", "-")}.npz')
+    v, q, Q, ids = d['v'], d['q'], d['cut'], d['part_skirt']
+    n = L.normals(v, q)
+    ao = L.shade(v, n, [(v, q), C.kept(f'legs-{sex}', lambda: B.body(sex, .006, arms=False)).mesh()], reach=.09)
+    s = L.Sheet('skirt', v[ids], n[ids], Q[ids], ao[ids], SIZES['skirt'], rows=ROWS['skirt'], cols=COLUMNS['skirt'], closed=True, hems=(.005, None), weigh=body_weights(sex, 1.0, kind in ('flare', 'long')))
+    r, c = s.texels()
+    P = L.between(s.Q, r, c)
+    ink, y = Ink(P.shape[:2]), P[..., 1]
+    band = within(Q[:, 1].max() - .032 - y, .002)
+    ink.plate(band, .0018, .30)
+    ink.seam(y - (t['low'] + .024), .0007, .10)
+    if kind == 'tight':
+        ink.seam(np.where(P[..., 2] < 0, P[..., 0], 9), .0012, .18)
+        ink.seam(np.where((P[..., 2] < 0) & (y < t['low'] + .17), P[..., 0] - .004, 9), .0040, .55, .0016)
+    s.marks = ink.marks()
+    s.bake()
+    return dict(slot='skirt', name=name, tubes={'skirt': s})

@@ -8,7 +8,6 @@ that gets into its hollows, and two shares that say where the second and third c
 A shape is met by rays (`Cover`): every texel of its square has a place inside the limb and a way outwards.
 """
 import numpy as np
-from mathutils import Vector
 
 import people_kit as K
 
@@ -108,20 +107,15 @@ class Cover:
             a, b, (vs, q) = (0, 1, piece) if len(piece) == 2 else piece
             t = np.vstack([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]) if q.shape[1] == 4 else q
             n = K.normals(vs, q)
-            cast = K.tree(vs, t).ray_cast
+            rows = (self.v >= a) & (self.v <= b)
+            use = np.broadcast_to(rows[:, None], r.shape) & (far > 0)
+            o, d, f = self.O[use], self.D[use], far[use]
+            dist, tri = K.Rays(vs, t).first(o + d * f[:, None] if outside else o, -d if outside else d)
+            ok = ~np.isnan(dist) & (dist <= f)
             hit = np.full(r.shape, -1)
-            for i in np.nonzero((self.v >= a) & (self.v <= b))[0]:
-                for k in range(self.w):
-                    o, d, f = self.O[i, k], self.D[i, k], far[i, k]
-                    if f <= 0:
-                        continue
-                    if outside:
-                        p, _, face, dist = cast(Vector(o + d * f), Vector(-d), float(f))
-                        dist = None if p is None else f - dist
-                    else:
-                        p, _, face, dist = cast(Vector(o), Vector(d), float(f))
-                    if p is not None:
-                        r[i, k], hit[i, k] = dist, face
+            hit[use] = np.where(ok, tri, -1)
+            keep = r[use]
+            r[use] = np.where(ok, f - dist if outside else dist, keep)
             ok = hit >= 0
             f = t[hit[ok]]
             p = self.O[ok] + self.D[ok] * r[ok][:, None]

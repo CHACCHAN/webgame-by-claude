@@ -1,0 +1,599 @@
+"""
+The tops as the game draws them: a settled pattern (people_cut.py) cut into tubes, with what is sewn on it (collar, lapels,
+the shirt and tie in a jacket's opening, a hood) and what is painted on it (seams, buttons, pockets, ribs). Marks are laid
+out on the pattern (`Q`, where the cloth was cut) and so follow its folds.
+"""
+import math
+
+import numpy as np
+
+import people_body as B
+import people_cut as C
+import people_kit as K
+import people_lay as L
+from people_cut import BACK, FRONT, HOLE, LOW, NECK, SLEEVE, SUB, UNDER
+from people_fit import blur, unit
+from people_ink import BONE, CLASS, Ink, arm_weights, body_weights, line, noise, shares, within
+
+SOLE = B.SOLE
+step = K.step
+NF, NU, NB, NH, NL, NS, NA = (n * SUB for n in (FRONT, UNDER, BACK, HOLE, LOW, SLEEVE, NECK))
+HALF = NF + NU + NB
+
+#: which rows and columns of the net each level keeps
+_F = [list(range(0, NF + 1, 3)), [0, 6, 12, 18, 27, 33], [0, 15, 33], [0, 33]]
+_U = [list(range(NF, NF + NU + 1, 3)), [NF, NF + 9, NF + 18], [NF, NF + 18], [NF, NF + 18]]
+_H = [list(range(0, NH + 1, 3)), [0, 6, 12, 21, 27], [0, 12, 27], [0, 27]]
+_LOW = [list(range(0, NL + 1, 3)), [0, 6, 15, 24, 33, 42, 51, 60, 72], [0, 24, 48, 72], [0, 36, 72]]
+_SL = [list(range(0, NS + 1, 3)), [0, 3, 9, 18, 27, 36, 45, 54, 63, 72], [0, 9, 27, 48, 72], [0, 36, 72]]
+
+
+def _half(l):
+    """a half ring's columns from the middle of the front to the middle of the back"""
+    back = [HALF - k for k in _F[l][::-1]]
+    return sorted(set(_F[l] + _U[l] + back))
+
+
+def _round(l):
+    h = _half(l)
+    return h + [2 * HALF - k for k in h[-2::-1]]
+
+
+COLUMNS = {
+    'low': [_round(l) for l in range(4)],
+    'front_l': _F, 'front_r': [[NF - k for k in f[::-1]] for f in _F],
+    'back': [[NB - k for k in f[::-1]] + [NB + k for k in f[1:]] for f in _F],
+    'sleeve': [[NH - k for k in h[::-1]] + [NH + k - NF for k in u[1:-1]] + [NH + NU + k for k in h] for h, u in zip(_H, _U)],
+    'collar': [[0, 2, 4, 6, 9, 12, 14], [0, 4, 6, 12, 14], [0, 4, 12], [0, 14]],
+    'under': [[0, 2, 4, 6, 9, 12, 14], [0, 4, 6, 14], [0, 14], [0, 14]],
+    'bib': [list(range(0, 37, 3)), list(range(0, 37, 6)), [0, 18, 36], [0, 36]],
+    'arm': [list(range(0, 41, 4)), [0, 8, 16, 24, 32, 40], [0, 13, 27, 40], [0, 13, 27, 40]],
+}
+ROWS = {
+    'low': _LOW, 'front_l': _H, 'front_r': _H, 'back': _H, 'sleeve': _SL,
+    'collar': [list(range(0, 121, 3)), list(range(0, 121, 10)), [0, 20, 40, 60, 80, 100, 120], [0, 60, 120]],
+    'under': [list(range(0, 73, 3)), list(range(0, 73, 9)), [0, 36, 72], [0, 72]],
+    'bib': [list(range(0, 43, 3)), list(range(0, 43, 7)), [0, 21, 42], [0, 42]],
+    'arm': [list(range(0, 41, 4)), [0, 10, 20, 30, 40], [0, 20, 40], [0, 40]],
+}
+SIZES = {'low': (448, 208), 'front_l': (112, 104), 'front_r': (112, 104), 'back': (208, 104), 'sleeve': (176, 224), 'collar': (48, 256), 'under': (40, 160), 'bib': (112, 128), 'arm': (64, 96)}
+
+#: the collar: kind, how far it stands up, how wide it falls (behind, at the ends), the lapel's greatest width
+COLLARS = {
+    'suit': ('lapel', .030, .040, .044, .078), 'coat': ('lapel', .036, .056, .060, .092), 'jacket': ('lapel', .024, .036, .038, .062), 'wcoat': ('lapel', .032, .058, .062, .092),
+    'shirt': ('shirt', .036, .040, .070, 0), 'oxford': ('shirt', .036, .042, .076, 0), 'blouse': ('shirt', .026, .030, .052, 0),
+    'tee': ('band', .016, 0, 0, 0), 'knit': ('band', .022, 0, 0, 0), 'hoodie': ('hood', .050, .090, .030, 0), 'parka': ('hood', .060, .100, .040, 0), 'blouson': ('stand', .046, 0, 0, 0),
+}
+
+
+class Settled:
+    """a top as the solver left it"""
+
+    def __init__(self, name, folder):
+        d = np.load(f'{folder}/{name.replace(":", "-")}.npz')
+        self.name, self.sex, self.kind = name, name.split(':')[0], name.split(':')[1]
+        self.cut = C.Top(name)
+        self.v, self.q, self.Q = d['v'], d['q'], d['cut']
+        self.parts, self.t = {k[5:]: d[k] for k in d.files if k.startswith('part_')}, self.cut.t
+        # (whatever way the net was wound: outwards)
+        for tag, side in (('l', 1), ('r', -1)):
+            ids = self.parts['sleeve_' + tag]
+            m = np.zeros(len(self.v), bool)
+            m[ids] = True
+            f = m[self.q].all(1)
+            mid = self.v[ids].mean(1)
+            row = np.zeros(len(self.v), int)
+            row[ids] = np.arange(len(ids))[:, None]
+            a = self.v[self.q[f]]
+            n = np.cross(a[:, 2] - a[:, 0], a[:, 3] - a[:, 1])
+            if np.sum(n * (a.mean(1) - mid[row[self.q[f]].min(1)])) < 0:
+                self.q[f] = self.q[f][:, ::-1]
+        self.n = L.normals(self.v, self.q)
+        self.skin = C.kept(f'whole-{self.sex}', lambda: B.body(self.sex, .006))
+        self.skin_mesh = self.skin.mesh()
+        self.rays = K.Rays(self.v, self.q)
+        self.ao = None
+        self.extra = []
+
+    def grid(self, tube):
+        """a tube's points on the net (rows × columns)"""
+        p = self.parts
+        if tube == 'low':
+            return np.hstack([p['low_l'], p['low_r'][:, -2::-1]])
+        if tube == 'front_l':
+            return p['front_l']
+        if tube == 'front_r':
+            return p['front_r'][:, ::-1]
+        if tube == 'back':
+            return np.hstack([p['back_l'][:, ::-1], p['back_r'][:, 1:]])
+        return p['sleeve_l']
+
+    def lit(self):
+        """how open every point of the cloth is, among what is sewn on and the body"""
+        self.ao = L.shade(self.v, self.n, [(self.v, self.q), self.skin_mesh, *self.extra])
+
+    def lifted(self):
+        """how much of each point goes with the arm: at the armhole as the sleeve that is sewn there, over the panels less and less"""
+        cls, b, w = arm_weights(self.sex)(self.v * np.where(self.v[:, :1] < 0, -1, 1) * (1, 1, 1))
+        chest = np.where(b == 31, w, 0).sum(1)
+        self.lift = np.full(len(self.v), -1.0)
+        for tag in 'lr':
+            ring = self.parts['sleeve_' + tag][0, :-1]
+            ids = np.unique(np.concatenate([self.parts[k + tag].ravel() for k in ('low_', 'front_', 'back_')]))
+            d = np.linalg.norm(self.Q[ids][:, None] - self.Q[ring][None], axis=-1)
+            k = d.argmin(1)
+            self.lift[ids] = np.maximum(self.lift[ids], (1 - chest[ring][k]) * (1 - step(0, .075, d[np.arange(len(ids)), k])))
+        for tag in 'lr':
+            ids = self.parts['sleeve_' + tag][1:]
+            self.lift[ids] = 1 - chest[ids]
+
+    # ---- the way along the opening's edge and round the neck
+
+    def rim(self, lapel):
+        """places and normals from the left front end over the nape to the right one: (points, normals, 0 … 1 up the lapel)"""
+        p, ids = self.parts, []
+        for tag in 'lr':
+            up = []
+            if lapel:
+                y = self.t['button'] + SOLE
+                e = np.r_[p['low_' + tag][:-1, 0], p['front_' + tag][:, 0]]
+                up = list(e[self.Q[e, 1] >= y - .010])
+            neck = list(p['front_' + tag][-1, :NA + 1])[(1 if lapel else 0):] + list(p['back_' + tag][-1, :NA + 1][::-1][1:])
+            ids.append((up, neck))
+        (ul, nl), (ur, nr) = ids
+        path_ = ul + nl + nr[-2::-1] + ur[::-1]
+        P, N = self.v[path_], self.n[path_]
+        s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
+        a, b = s[len(ul)] if lapel else 0, s[len(path_) - 1 - len(ur)] if lapel else s[-1]
+        return P, N, s, a, b
+
+
+def cross(rays, p, a, n, d):
+    """the place `d` m from p along the cloth the way `a`: from over it straight down onto it"""
+    q = p + a * d[..., None]
+    t, _ = rays.first((q + n * .035).reshape(-1, 3), -n.reshape(-1, 3))
+    t = t.reshape(q.shape[:-1])
+    ok = ~np.isnan(t) & (np.abs(t - .035) < .030)
+    return np.where(ok[..., None], q + n * (.035 - np.where(ok, t, 0))[..., None], q)
+
+
+def collar(g, rows=121, spec=None, rim=None, rays=None):
+    """the strip round the neck: along (rows) × across (15)"""
+    how, rise, fall, tip, lap = spec or COLLARS['wcoat' if g.name == 'w:coat' else g.kind]
+    P, N, s, a, b = rim or g.rim(how == 'lapel')
+    rays = rays or g.rays
+    at = np.linspace(0, s[-1], rows)
+    get = lambda X: np.stack([np.interp(at, s, X[:, c]) for c in range(3)], -1)
+    p, n = blur3(get(P), 2.0), unit(blur3(get(N), 5))
+    t = unit(np.gradient(p, axis=0))
+    # across: away from the opening, on the cloth
+    w = unit(np.cross(t, n))
+    neck = g.cut.stand['neck']
+    away = p - (neck * (1, 0, 1) + p * (0, 1, 0))
+    if np.sum(w * away) < 0:
+        w = -w
+    k = np.linspace(0, 1, 15)
+    up = np.array([0, 1.0, 0])
+    # how far along: 0 at the ends … 1 at the nape; and how much of a lapel
+    mid = 1 - np.abs(at - (a + b) / 2) / ((b - a) / 2)          # < 0 on the lapels
+    lift = unit(up + n * (.18 if how == 'lapel' else 0) - unit(away * (1, 0, 1)) * (.10 if how == 'lapel' else .26))
+    G = np.zeros((rows, 15, 3))
+    if how in ('lapel', 'shirt'):
+        if how == 'lapel':
+            u = np.clip(np.where(at < a, at / max(a, 1e-6), np.where(at > b, (s[-1] - at) / max(s[-1] - b, 1e-6), 1.0)), 0, 1)
+            high = rise * step(.05, .55, mid)
+            notch = .80
+            wide = np.where(u < notch, lap * (u / notch) ** .80, 0)
+            coll = tip + (fall - tip) * step(.0, .6, mid)
+            wide = np.where((u >= notch) | (mid > 0), coll, wide)
+            # (the notch: the lapel's upper edge, then the collar's narrower leaf)
+            wide = np.where((u >= notch) & (u < notch + .05) & (mid <= 0), coll * .45, wide)
+        else:
+            high = rise * (1 - .30 * step(.25, 0, mid))
+            wide = fall + (tip - fall) * step(.45, .02, mid) ** 1.6
+            if spec:
+                # (under a jacket: only its front leaves are seen)
+                wide = wide * (1 - .72 * step(.30, .55, mid))
+        # the points look down and ahead
+        lean = unit(w + t * (np.sign(s[-1] / 2 - at) * (.75 if how == 'shirt' else 0) * step(.40, 0, np.clip(mid, 0, 1)))[:, None])
+        lie = lambda f, o: cross(rays, p, lean, n, wide * f) + n * o
+        c = [p - w * .001 - n * .002, p + lift * (.62 * high)[:, None] - w * .002, p + lift * high[:, None] - w * .001 + n * .0015,
+             p + lift * (high * .96)[:, None] + w * .0045 + n * .003, None, lie(1.0, .0055), lie(1.0, .0005)]
+        mid_ = lie(.55, .0062)
+        up_ = p + lift * (high * .52)[:, None] + w * (.006 + .30 * wide)[:, None] + n * .004
+        h = step(.004, .022, high)[:, None]
+        c[4] = mid_ * (1 - h) + up_ * h
+        kn = np.array([0, 2, 4, 6, 9, 12, 14]) / 14
+        G = K.curve(kn, np.stack(c, 0).reshape(7, -1))(k).reshape(15, rows, 3).transpose(1, 0, 2)
+    elif how in ('band', 'stand'):
+        inn = -unit(away * (1, 0, 1))
+        high = np.full(rows, rise)
+        lean = lift + inn * (.42 if how == 'band' else .05)
+        lean = unit(lean)
+        thick = .0022 if how == 'band' else .004
+        c = [p - w * -.002 + n * .0005, p + n * .0025 + lean * (.25 * high)[:, None], p + n * .0025 + lean * (.6 * high)[:, None], p + n * .002 + lean * (.94 * high)[:, None], p + lean * high[:, None] - n * thick * .3, p + lean * (.9 * high)[:, None] - n * thick, p + lean * (.2 * high)[:, None] - n * thick * 1.3]
+        kn = np.array([0, 2, 4, 6, 9, 12, 14]) / 14
+        G = K.curve(kn, np.stack(c, 0).reshape(7, -1))(k).reshape(15, rows, 3).transpose(1, 0, 2)
+        # (outside first: the same way round as the others)
+        G = G[:, ::-1]
+    else:
+        # a hood that lies on the back: out of the neck's seam, up, over and down again
+        m = step(.05, .95, np.clip(mid, 0, 1))
+        big = fall * (.32 + .68 * m)
+        o = unit(away * (1, 0, 1))
+        ends = step(.10, .0, mid)[:, None]
+        c = [p - o * .004, p + up * (rise * (.5 + .1 * m))[:, None] - o * .002, p + up * (rise * (.85 + .25 * m))[:, None] + o * (.15 * big)[:, None], p + up * (rise * (.75 + .25 * m))[:, None] + o * (.48 * big)[:, None],
+             p + up * (rise * (.15 - .10 * m))[:, None] + o * (.78 * big)[:, None], None, None]
+        c[5] = cross(rays, p, w, n, .82 * big) + n * (.016 * (.4 + .6 * m))[:, None]
+        c[6] = cross(rays, p, w, n, .52 * big) + n * .001
+        c = [x * (1 - ends * .0) for x in c]
+        kn = np.array([0, 2, 4, 6, 9, 12, 14]) / 14
+        G = K.curve(kn, np.stack(c, 0).reshape(7, -1))(k).reshape(15, rows, 3).transpose(1, 0, 2)
+        # (folds: it is cloth, not foam)
+        f = np.sin(np.linspace(0, 1, rows) * 34)[:, None] * np.sin(np.pi * k)[None] * .0022 + noise((rows, 15), (9, 3), 4) * .0025
+        G = G + L.strip(G)[..., :] * f[..., None] * np.sign(np.sum(L.strip(G) * (G - (neck + (0, .02, 0))), -1))[..., None]
+    return G
+
+
+def blur3(a, s):
+    n = int(math.ceil(2.5 * s))
+    g = np.exp(-.5 * (np.arange(-n, n + 1) / s) ** 2)
+    p = np.concatenate([2 * a[:1] - a[n:0:-1], a, 2 * a[-1:] - a[-2:-n - 2:-1]])
+    return np.stack([np.convolve(p[:, c], g / g.sum(), 'valid') for c in range(a.shape[1])], -1)
+
+
+def facing(G, inside):
+    """a strip's normals, looking away from `inside`"""
+    n = L.strip(G)
+    return n if np.sum(n * (G - inside)) >= 0 else -n
+
+
+# ---------------------------------------------------------------- what is painted on them
+
+def trunk_marks(g, Q, ink, tube):
+    sex, kind, t, j = g.sex, 'wcoat' if g.name == 'w:coat' else g.kind, g.t, g.cut.stand
+    m = sex == 'm'
+    x, y, z = Q[..., 0], Q[..., 1], Q[..., 2]
+    n, k = j['neck'], 1 if m else .905
+    s = lambda h: h * k + SOLE
+    hem = y - (t['hem'] + SOLE * 0 + .026 + t.get('side', .016 if t.get('open') and t['bend'] > 8 else .040) * np.clip(np.abs(x) / .18, 0, 1) ** 2.2)
+    front, back = z > -.02, z <= -.02
+    F = lambda d, w=None: np.where(front if w is None else front & w, d, 9)
+    Bk = lambda d, w=None: np.where(back if w is None else back & w, d, 9)
+    if kind in ('suit', 'coat', 'jacket', 'wcoat'):
+        button = t['button'] + SOLE
+        ink.seam(F(x, y < button), .0024, .5, .0014)
+        for r in {'suit': [0, -.100], 'coat': [0, -.120, -.240], 'jacket': [0], 'wcoat': [0, -.115, -.230]}[kind]:
+            for bx in ((-.045, .045) if kind == 'wcoat' else (.012,)):
+                ink.dot(F(np.hypot(x - bx, y - (button + r - .012))), .0098, .40)
+        py = {'suit': s(.900), 'coat': s(.880), 'jacket': s(.905), 'wcoat': s(.880)}[kind]
+        for side in (1, -1):
+            px, py_ = side * x - .122 * k, y - py - .10 * (side * x - .122 * k)
+            ink.plate(within(F(np.maximum(np.abs(px) - .066 * k, np.abs(py_) - .023)), .002), .0030, .40)
+        if kind in ('suit', 'coat'):
+            ink.plate(within(F(np.maximum(np.abs(x - .098) - .050, np.abs(y - s(1.215) - .12 * (x - .098)) - .011)), .002), .0022, .30)
+        ink.seam(F(np.abs(x) - .082 * k, (y < s(1.17)) & (y > py + .03)), .0010, .12)
+        ink.seam(Bk(x), .0010, .16)
+        ink.seam(Bk(x - .004, hem < (.20 if kind != 'wcoat' else .30)), .0040, .55, .0016)
+        for side in (1, -1):
+            ink.seam(Bk(side * x - .128 * k + .03 * np.clip(s(1.2) - y, 0, .2)), .0010, .13)
+        if kind == 'wcoat':
+            belt = within(np.abs(y - s(1.035) - .006 * np.sin(6 * x)) - .022, .002)
+            ink.plate(belt, .0060, .45)
+            ink.plate(within(F(np.hypot((x + .012) * .8, y - s(1.035)) - .026), .003), .0070, .4)
+            for bx, sl in ((-.030, .10), (.012, -.06)):
+                ink.plate(within(F(np.abs(x - bx - sl * (y - s(1.03))) - .016, (y < s(1.03)) & (y > s(.84))), .002), .0035, .35)
+        ink.seam(hem - .004, .0008, .10)
+    elif kind in ('shirt', 'oxford', 'blouse'):
+        wide = .0165 if m else .012
+        ink.h += .0012 * within(F(np.abs(x) - wide), .002)
+        ink.seam(F(np.abs(x) - wide), .0008, .16)
+        for i in range(8):
+            ink.dot(F(np.hypot(x, y - (n[1] - .080 - .085 * k * i))), .0054, .72, .0010)
+        ink.seam(Bk(y - s(1.345)), .0010, .18)
+        if m:
+            ink.plate(within(F(np.maximum(np.abs(x - .092) - .056, np.abs(y - s(1.205)) - .062 + .010 * (1 - np.abs(x - .092) / .056))), .002), .0012, .20)
+            ink.seam(Bk(np.abs(x) - .012, y < s(1.345)), .0012, .16)
+        ink.seam(hem - .010, .0007, .10)
+    elif kind in ('knit', 'cardigan', 'hoodie', 'blouson'):
+        rib = t['rib'] - .008
+        low = within(hem - rib, .003)
+        ink.seam(hem - rib, .0016, .18, .002)
+        a = np.arctan2(x, z + .03)
+        ink.h += .0010 * np.sin(a * 58) * low
+        ink.bright *= 1 - .05 * low
+        if kind == 'cardigan':
+            edge = np.abs(x) - g.cut.gape(y)
+            ink.plate(within(F(np.abs(edge - .015) - .0155), .002), .0022, .40)
+            for i in range(5):
+                ink.dot(F(np.hypot(edge - .015, y - (n[1] - .20 - .085 * i), x * 0 + np.where(x < 0, 9, 0) * 0)), .0074, .55)
+        if kind == 'hoodie':
+            q = np.maximum(np.maximum(np.abs(x) - .150 * k, y - s(1.075)), np.abs(x) - .150 * k + .85 * np.clip(y - s(.955), 0, .2))
+            ink.plate(within(F(q, hem > rib + .006), .002), .0032, .40)
+            for side in (1, -1):
+                wave = side * (.034 + .008 * np.sin((n[1] - y) * 22 + side))
+                cord = within(F(np.abs(x - wave) - .0036, (y < n[1] - .045) & (y > n[1] - .215)), .0016)
+                ink.plate(cord, .0045, .45)
+                ink.b = np.maximum(ink.b, cord)
+        if kind == 'blouson':
+            zip_ = within(F(np.abs(x) - .0052), .0016)
+            ink.h -= .0020 * zip_
+            ink.ao *= 1 - .35 * line(F(np.abs(x) - .0090), .0008, .003)
+            ink.bright += (.60 - ink.bright) * zip_
+            for side in (1, -1):
+                px, py = side * x - .128, y - s(.985)
+                slit = np.maximum(np.abs(px * .92 + py * .38) - .0045, np.abs(py * .92 - px * .38) - .078)
+                ink.seam(F(np.maximum(slit, 0)), .0030, .50, .0018)
+            ink.b = np.maximum(ink.b, low)
+    elif kind == 'tee':
+        ink.seam(hem - .020, .0008, .12)
+    elif kind == 'parka':
+        edge = np.abs(x) - g.cut.gape(y)
+        ink.seam(F(edge - .012), .0016, .25)
+        ink.seam(np.abs(y - s(1.03)) - .012, .0018, .22, .002)
+        for side in (1, -1):
+            ink.plate(within(F(np.maximum(np.abs(side * x - .135) - .070, np.abs(y - s(.925)) - .070)), .002), .0034, .42)
+        ink.seam(hem - .022, .0008, .10)
+    # the seam over the shoulder; the armhole's own
+    return ink
+
+
+def rider_marks(g, Q, ink):
+    """a delivery rider's: shoulders in the second colour, a band that throws light back round the chest"""
+    k = 1 if g.sex == 'm' else .905
+    y, th = Q[..., 1], np.arctan2(Q[..., 0], Q[..., 2] + .03)
+    s = lambda h: h * k + SOLE
+    ink.b = np.maximum(ink.b * 0, step(s(1.262), s(1.268), y + .012 * np.cos(2 * th)))
+    ink.seam(y + .012 * np.cos(2 * th) - s(1.265), .0014, .2)
+    ink.c = within(np.abs(y - s(1.170)) - .024, .002)
+    ink.seam(np.abs(y - s(1.170)) - .026, .0010, .16)
+    return ink
+
+
+def sleeve_marks(g, size, rider=False):
+    w, h = size
+    ink, kind, t = Ink((h, w)), 'wcoat' if g.name == 'w:coat' else g.kind, g.t
+    ids = g.parts['sleeve_l']
+    long = np.linalg.norm(np.diff(g.Q[ids[:, 0]], axis=0), axis=1).sum()
+    v = np.clip((np.arange(h) + .5 - L.INSIDE) / (h - 2 * L.INSIDE), 0, 1)[:, None] * np.ones((1, w))
+    u = (np.arange(w) + .5)[None] / w
+    end = (1 - v) * long
+    if kind in ('shirt', 'blouse', 'oxford'):
+        ink.plate(within(end - .064, .002), .0014, .26)
+    elif kind in ('suit', 'jacket', 'coat', 'wcoat'):
+        for i in range(3 if kind != 'coat' else 2):
+            ink.dot(np.hypot((u - .80) * .27, end - .032 - .018 * i), .0060, .45)
+        ink.seam((u - .78) * .28, .0009, .12)
+        if kind == 'wcoat':
+            ink.plate(within(np.abs(end - .075) - .014, .002), .0030, .35)
+    elif kind in ('knit', 'cardigan', 'hoodie', 'blouson'):
+        cuff = within(end - .062, .003)
+        ink.seam(end - .062, .0020, .24, .002)
+        ink.h += .0010 * np.sin(u * 2 * np.pi * 24) * cuff
+        if kind == 'blouson' and not rider:
+            ink.b = cuff
+    elif kind == 'tee':
+        ink.seam(end - .018, .0008, .12)
+    if rider:
+        ink.b = 1 - step(.30, .31, v + .02 * np.cos(u * 2 * np.pi))
+        ink.c = within(np.abs(v - .44) * long - .017, .002)
+    # under the arm; its head is sewn in
+    ink.seam((u - .5) * .36, .0008, .12)
+    ink.seam(v * long - .004, .0016, .22, .002)
+    return ink.marks()
+
+
+# ---------------------------------------------------------------- what is worn inside an opening
+
+def bib(g, rows=43, cols=37):
+    """the shirt, blouse or vest in a jacket's opening: on the body, from under the button to the neck"""
+    t, j = g.t, g.cut.stand
+    m, n = g.sex == 'm', j['neck']
+    top = n[1] - (.012 if g.kind in ('suit', 'coat') else .060)
+    o = np.array(t['open'])
+    y0 = (t['button'] + SOLE - .035) if t['button'] else t['hem'] + SOLE + .035
+    y = np.linspace(y0, top, rows)
+    half = np.interp(y, o[:, 0] + SOLE, o[:, 1]) + .030
+    half = np.minimum(half, np.interp(y, [n[1] - .10, n[1] - .02], [.2, .062 if m else .054]))
+    x = np.linspace(-1, 1, cols)[None] * half[:, None]
+    P = np.stack([x, np.broadcast_to(y[:, None], x.shape), 0 * x], -1)
+    d = C.Dummy(g.skin)
+    hold = g.cut.dummy
+    g.cut.dummy = d
+    ripple = noise((rows, cols), (7, 5), 3) * .0016
+    P = g.cut._ahead(P, lambda p: .0050 + ripple)
+    g.cut.dummy = hold
+    # (cloth spans the hollow between breast and belly, and between the breasts)
+    z = P[..., 2]
+    for _ in range(30):
+        z[1:-1, 1:-1] = np.maximum(z[1:-1, 1:-1], (z[:-2, 1:-1] + z[2:, 1:-1] + z[1:-1, :-2] + z[1:-1, 2:]) / 4)
+    return P
+
+
+def beneath(g, G, off=.0045):
+    """what is worn under the cloth stays under it: drawn back along the way it looks"""
+    d = np.array([0, 0, 1.0])
+    p = G.reshape(-1, 3)
+    t, _ = g.rays.first(p + d * -.030, np.tile(d, (len(p), 1)))
+    room = t - .030 - off                       # how far the cloth stands before it
+    back = np.where(np.isnan(t), 0, np.minimum(room, 0)).reshape(G.shape[:2])
+    for _ in range(3):
+        back = np.minimum(back, blur(back, 1.2, 1.2, False))
+    return G + d * back[..., None]
+
+
+def bib_marks(g, G, size, tie):
+    r, c = np.linspace(0, G.shape[0] - 1, size[1]), np.linspace(0, G.shape[1] - 1, size[0])
+    Q, ink = L.between(G, r, c), Ink((size[1], size[0]))
+    x, y, q = Q[..., 0], Q[..., 1], np.abs(Q[..., 0])
+    n = g.cut.stand['neck']
+    ink.b += 1
+    shirt = g.sex == 'm' and g.kind in ('suit', 'coat')
+    if shirt or g.kind == 'jacket':
+        ink.seam(np.abs(x) - .0165, .0009, .14)
+        for i in range(6):
+            ink.dot(np.hypot(x, y - (n[1] - .085 - .085 * i)), .0052, .74, .0010)
+    if tie:
+        ky = n[1] - .034
+        wt = np.where(y > ky - .036, .0175 - .11 * np.clip(ky - y, 0, .04), .0135 + .060 * np.clip(ky - .036 - y, 0, .4))
+        b = within(np.where(y < ky + .014, q - wt, 9), .0018)
+        ink.plate(b, .0050, .50)
+        ink.c = b
+        ink.b = np.maximum(ink.b - b, 0)
+        ink.seam(np.where(b > .5, y - (ky - .036), 9), .003, .45)
+    return ink.marks()
+
+
+def shirt_neck(g):
+    """the shirt's own neckline under a jacket, on the body: what `rim` gives for the collar"""
+    line_ = C.from_middle(g.cut.neckline()[:4], 24)
+    back = C.from_middle(g.cut.neckline()[3:][::-1], 24)[::-1]
+    h = np.vstack([line_, back[1:]])
+    j = g.cut.stand['neck']
+    # (as if the arms hung: the neck does not move)
+    c = np.array([0, 0, j[2] + .008])
+    r = np.hypot(h[:, 0], h[:, 2] - c[2])
+    want = (.0605 if g.sex == 'm' else .052) * np.ones(len(h))
+    f = (want / np.maximum(r, 1e-6))[:, None]
+    h = np.stack([h[:, 0] * f[:, 0], j[1] - .018 + .030 * step(0, 1, np.linspace(0, 1, len(h))), c[2] + (h[:, 2] - c[2]) * f[:, 0]], -1)
+    P = np.vstack([h, h[-2::-1] * (-1, 1, 1)])
+    N = unit((P - np.array([0, 0, c[2]])) * (1, 0, 1) + np.array([0, .035, 0]))
+    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
+    return P, N, s, 0, s[-1]
+
+
+def forearm(sex, start, rows=41, cols=41):
+    """the bare arm under a short sleeve, from inside it to the wrist (left)"""
+    j = B.JOINTS[sex]
+    ax = K.curve([0, 1, 2, 3], [j['shoulder'], j['elbow'], j['wrist'], j['hand']])
+    s = np.linspace(start, 2.06, rows)
+    c = ax(s)
+    T = unit(ax(s + .02) - ax(s - .02))
+    Z = unit(np.array([0, 0, 1.0]) - T * T[:, 2:])
+    X = np.cross(T, Z)
+    a = np.linspace(0, 2 * np.pi, cols) + np.pi
+    D = np.sin(a)[None, :, None] * X[:, None] + np.cos(a)[None, :, None] * Z[:, None]
+    f = B.arms(sex, h=.004)
+    r = np.linspace(.008, .075, 80)
+    d = f.at(c[:, None, None] + D[:, :, None] * r[None, None, :, None])
+    k = np.maximum(np.argmax(d > 0, -1), 1)
+    p, q = np.take_along_axis(d, k[..., None] - 1, -1)[..., 0], np.take_along_axis(d, k[..., None], -1)[..., 0]
+    R = r[k - 1] + (r[k] - r[k - 1]) * np.clip(-p / np.maximum(q - p, 1e-6), 0, 1)
+    return c[:, None] + D * R[..., None]
+
+
+# ---------------------------------------------------------------- a whole top
+
+#: name in the game → (cloth it is cut from, tie)
+TOPS = {
+    'm:suit': ('suit', True), 'm:open': ('suit', False), 'm:coat': ('coat', True), 'm:shirt': ('shirt', False), 'm:oxford': ('oxford', False), 'm:knit': ('knit', False), 'm:tee': ('tee', False), 'm:hoodie': ('hoodie', False), 'm:blouson': ('blouson', False), 'm:parka': ('parka', False), 'm:rider': ('blouson', False),
+    'w:blouse': ('blouse', False), 'w:knit': ('knit', False), 'w:tee': ('tee', False), 'w:jacket': ('jacket', False), 'w:cardigan': ('cardigan', False), 'w:coat': ('coat', False), 'w:hoodie': ('hoodie', False),
+}
+_settled = {}
+
+
+def settled(name, folder):
+    if name not in _settled:
+        _settled[name] = Settled(name, folder)
+    return _settled[name]
+
+
+def top(name, folder):
+    sex, kind = name.split(':')
+    cloth, tie = TOPS[name]
+    g = settled(f'{sex}:{cloth}', folder)
+    t, inside = g.t, np.array([0, g.cut.stand['chest'][1], -.03])
+    strips = {}
+    has = COLLARS.get('wcoat' if g.name == 'w:coat' else cloth)
+    if has:
+        strips['collar'] = collar(g)
+    if t.get('open'):
+        strips['bib'] = bib(g)
+        strips['bib'] = beneath(g, strips['bib'])
+        if sex == 'm' and cloth in ('suit', 'coat'):
+            G = strips['bib']
+            strips['under'] = collar(g, 73, ('shirt', .036, .036, .058, 0), shirt_neck(g), K.Rays(*sheet_mesh(G)))
+    if t['end'] < 1.5:
+        strips['arm'] = forearm(sex, max(t['end'] - .22, .1))
+    g.extra = [sheet_mesh(G) for G in strips.values()]
+    g.lit()
+    g.lifted()
+    tubes = {}
+    trunk, arm = panel_weights(sex, 1.0 if sex == 'w' else .75 if cloth == 'coat' else .45), arm_weights(sex)
+    hem = .003 if t['mass'] < .3 else .005
+    for tube in ('low', 'front_l', 'front_r', 'back', 'sleeve'):
+        ids = g.grid(tube)
+        size = SIZES[tube]
+        s = L.Sheet(tube, g.v[ids], g.n[ids], g.Q[ids], g.ao[ids], size, A=g.lift[ids], raw={'low': 'z', 'sleeve': 'a'}.get(tube, 'azlr'), rows=ROWS[tube], cols=COLUMNS[tube], closed=tube == 'sleeve', hems=(hem, None) if tube == 'low' else (None, hem) if tube == 'sleeve' else (None, None), marks={}, weigh=arm if tube == 'sleeve' else trunk)
+        if tube == 'sleeve':
+            s.marks = sleeve_marks(g, size, kind == 'rider')
+        else:
+            r, c = s.texels()
+            ink = Ink((size[1], size[0]))
+            Q = L.between(s.Q, r, c)
+            trunk_marks(g, Q, ink, tube)
+            if kind == 'rider':
+                rider_marks(g, Q, ink)
+            s.marks = ink.marks()
+        s.bake()
+        tubes[tube] = s
+    everything = [(g.v, g.q), g.skin_mesh, *g.extra]
+    for tube, G in strips.items():
+        middle = {'arm': None, 'collar': g.cut.stand['neck'] - (0, .02, 0), 'under': g.cut.stand['neck'] - (0, .02, 0)}.get(tube, inside)
+        if tube == 'arm':
+            N = facing(G, G[:, :-1].mean(1, keepdims=True))
+        else:
+            N = facing(G, middle)
+        ao = L.shade(G, N, everything)
+        size = SIZES[tube]
+        ink = Ink((size[1], size[0]))
+        marks = ink.marks()
+        if tube == 'bib':
+            marks = bib_marks(g, G, size, tie)
+        elif tube == 'under':
+            ink.b += 1
+            ink.seam((np.arange(size[0]) / size[0] - .80)[None] * .10 * np.ones((size[1], 1)), .0006, .12)
+        elif tube == 'arm':
+            ink.b += 1
+            ink.c += 1
+        elif cloth in ('knit', 'tee', 'blouson'):
+            v = np.arange(size[1])[:, None] / size[1]
+            ink.h += .0008 * np.sin(v * 2 * np.pi * (64 if cloth != 'tee' else 90)) * np.ones(size[0]) * (0 if cloth == 'tee' else 1)
+            u = np.arange(size[0])[None] / size[0]
+            ink.seam((u - .90) * .05 * np.ones((size[1], 1)), .0010, .20, .0016)
+            if cloth == 'blouson' and kind != 'rider':
+                ink.b += 1
+        elif has and has[0] in ('lapel', 'shirt'):
+            u = np.arange(size[0])[None] / size[0]
+            ink.seam((u - .82) * .10 * np.ones((size[1], 1)), .0005, .10)
+        weigh = arm if tube == 'arm' else trunk
+        tubes[tube] = L.Sheet(tube, G, N, G, ao, size, rows=ROWS[tube], cols=COLUMNS[tube], closed=tube == 'arm', marks=marks, weigh=weigh, smooth=.15)
+    return dict(slot='top', name=name, tubes=tubes)
+
+
+def panel_weights(sex, swing):
+    """the trunk's cloth; `lift`: how much of it goes with the arm (as the sleeve's own edge does)"""
+    trunk = body_weights(sex, swing)
+
+    def f(p, lift=None):
+        cls, b, w = trunk(p)
+        near = cls != CLASS['body']
+        if near.any():
+            # (what `body_weights` gives to the arm by its place: here the chest's)
+            c2, b2, w2 = shares(CLASS['body'], (BONE['chest'], np.ones(near.sum())))
+            cls[near], b[near], w[near] = c2, b2, w2
+        if lift is not None:
+            k = lift.ravel() > .004
+            if k.any():
+                e = lift.ravel()[k]
+                c2, b2, w2 = shares(CLASS['arm'], (31, 1 - e), (0, e))
+                cls[k], b[k], w[k] = np.where(p[k, 0] > 0, CLASS['arm'], CLASS['arm'] + 1), b2, w2
+        return cls, b, w
+    return f
+
+
+def sheet_mesh(G):
+    r, c = G.shape[:2]
+    i, k = np.meshgrid(np.arange(r - 1), np.arange(c - 1), indexing='ij')
+    a = (i * c + k).ravel()
+    return G.reshape(-1, 3), np.stack([a, a + 1, a + c + 1, a + c], -1)
