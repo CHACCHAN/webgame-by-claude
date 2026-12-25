@@ -3,6 +3,7 @@
 // by the facade's shader (`facade.ts`). What stands out from a wall or on a roof (balconies, parapets, plant, roofs of
 // houses) is built here, near the player only. DOM-free, runs in the city's workers.
 import { USE, type Building, type Wall } from './format';
+import { cladOf, plainClad, sideOf, type Clad } from './cladding';
 import { FRONT, HAS, SHEETING, SKIN } from './fronts';
 import type { Heights } from './ground';
 import { Dice, Floats, Fours, Ints, STUFF, Solids, area2, ears, hash, linear, paint, small, type Buffers, type Paint, type V3 } from './mesh';
@@ -15,7 +16,7 @@ export class Walls {
   private readonly nor = new Fours(Int8Array, 1 << 14);
   /** u, v (m), the wall's length and height */
   readonly wall = new Floats(1 << 14);
-  /** front, seed (0 … 4095), bays, storeys */
+  /** front, seed (0 … 4095), bays and cladding, storeys and what else the wall is like (`packed`) */
   readonly face = new Floats(1 << 14);
   /** height of the ground floor and of the others (m), HAS bits, colour packed 5:6:5 */
   readonly grid = new Floats(1 << 14);
@@ -29,12 +30,12 @@ export class Walls {
     if (l < 0.05 || (y1a <= y0 && y1b <= y0)) return;
     const nx = (bz - az) / l, nz = -(bx - ax) / l, o = this.count, H = Math.max(y1a, y1b) - zero;
     // (seen from outside b is on the left: u runs from b to a)
-    const ub = u0, ua = u0 + l;
+    const ub = u0, ua = u0 + l, [bays, storeys] = packed(f);
     this.pos.push3(bx, y0, bz), this.pos.push3(ax, y0, az), this.pos.push3(ax, y1a, az), this.pos.push3(bx, y1b, bz);
     this.wall.push4(ub, y0 - zero, L, H), this.wall.push4(ua, y0 - zero, L, H), this.wall.push4(ua, y1a - zero, L, H), this.wall.push4(ub, y1b - zero, L, H);
     for (let i = 0; i < 4; i++) {
       this.nor.push(Math.round(127 * nx), 0, Math.round(127 * nz), 0);
-      this.face.push4(f.front, f.seed, f.bays, f.storeys);
+      this.face.push4(f.front, f.seed, bays, storeys);
       this.grid.push4(f.ground, f.storey, f.has, f.colour);
     }
     this.index.push3(o, o + 1, o + 2);
@@ -88,29 +89,28 @@ export interface Face {
   storey: number;
   has: number;
   colour: number;
+  /** its cladding (`cladding.ts`; none said: the front's usual one), its ground floor's and that one's colour (`UNDER` + 1; 0: as over it) */
+  clad?: number;
+  under?: number;
+  tone?: number;
+  /** how far the next house is (`Wall.gap`), how old it looks (0 … 7) */
+  gap?: number;
+  age?: number;
+  /** where another wall meets it at an inner corner: 1 at its left end as seen from outside, 2 at its right */
+  corners?: number;
+  /** a roof stands out over it: no rain comes down from its top */
+  eaves?: boolean;
+}
+/** bays + 512·(cladding + 32·the ground floor's); storeys + 128·(gap + 8·(corners + 4·(age + 8·(tone + 32·eaves)))): `unpack` in `wallFace.ts` */
+export function packed(f: Face): [number, number] {
+  const clad = f.clad ?? plainClad(f.front, f.has), under = f.under ?? clad;
+  return [Math.min(511, f.bays) + 512 * (clad + 32 * under), Math.min(127, f.storeys) + 128 * ((f.gap ?? 5) + 8 * ((f.corners ?? 0) + 4 * ((f.age ?? 3) + 8 * ((f.tone ?? 0) + (f.eaves ? 32 : 0)))))];
 }
 const pack565 = (hex: string) => {
   const v = parseInt(hex.slice(1), 16);
   return ((v >> 19) << 11) | (((v >> 10) & 63) << 5) | ((v >> 3) & 31);
 };
 
-const COLOURS: Record<string, string[]> = {
-  tower: ['#8d9498', '#a9a59c', '#6d757b', '#b9b7b0', '#7f7468', '#5f676d'],
-  office: ['#b9b4aa', '#9c9a96', '#c9c5bb', '#8a8077', '#7a7d7f', '#d3d0c8', '#a38f7c', '#8b9498', '#c2b7a5', '#97816d'],
-  flats: ['#d8d0c2', '#c7b8a2', '#b49a80', '#e2ddd3', '#9d8570', '#cfc8bd', '#a7a29b', '#8f6f5c', '#e8e4dc', '#bfa995', '#d9d4ca'],
-  house: ['#e4dfd4', '#cfc6b8', '#c2b49e', '#a59b8c', '#f0ece4', '#8a8782', '#b6a893', '#6e6259', '#dcd6ca', '#d5c7b0'],
-  mortar: ['#d9d2c2', '#c4b9a4', '#b3a68f', '#cdbfa9', '#a99a83', '#bdb5a5'],
-  mixed: ['#c9c2b4', '#a69e92', '#8c857c', '#d6d1c6', '#b7a48c', '#777a7b', '#9a7f69', '#e0dbd0', '#857060'],
-  school: ['#d5cfc0', '#cbc5b9', '#bdb6a8', '#dcd8cd'],
-  works: ['#a9aeb0', '#8f979b', '#c0c1bd', '#7d8a86', '#b5ad9d'],
-};
-/** what the sides of a block are painted with, by what they are made of; mortar takes the house's own colour */
-const SIDES: Record<number, string[]> = {
-  [SKIN.panels]: ['#cdc8bd', '#bfbcb4', '#d6d1c5', '#b4afa5', '#c9c0ae', '#dad7cf'],
-  [SKIN.sprayed]: ['#cfc5b3', '#b8ad9b', '#d8d0c2', '#c2b8a8', '#a99f90'],
-  [SKIN.cast]: ['#a3a19b', '#97958f', '#adaba4'],
-  [SKIN.sheets]: ['#8b9196', '#7d6c5a', '#97a09a', '#b3ad9e', '#66747d'],
-};
 const ROOFS = ['#3c4046', '#4b4a4c', '#5a4a42', '#39424d', '#6a5a50', '#474c44', '#2f3338'];
 
 export interface Look {
@@ -124,6 +124,9 @@ export interface Look {
   bay: number;
   seed: number;
   balcony: boolean;
+  /** what its walls are clad with (`colour` is this one's), how old it looks (0 … 7) */
+  clad: Clad;
+  age: number;
 }
 
 /** What a building looks like: from its use, height, storeys, size and quarter. */
@@ -134,54 +137,54 @@ export function lookOf(b: Building, seed: number, life: number, A: number): Look
   // (a storey between 2.5 and 5.5 m: what the survey counts and measures do not always agree)
   if (H / n > 5.5) n = Math.max(1, Math.round(H / 4.4));
   if (H / n < 2.5) n = Math.max(1, Math.floor(H / 2.8));
-  let front: number, colours = COLOURS.office, bay = 3.2, balcony = false, extra = 0.6;
+  let front: number, bay = 3.2, balcony = false, extra = 0.6;
   switch (b.use) {
     case USE.house:
       front = b.build === 0 && d.chance(0.45) ? FRONT.mortar : n <= 3 ? FRONT.siding : FRONT.small;
-      colours = front === FRONT.mortar ? COLOURS.mortar : COLOURS.house;
       bay = d.range(2.3, 3.1), extra = 0;
       break;
     case USE.flats:
       front = b.build === 0 || (n <= 2 && A < 260) ? (d.chance(0.35) ? FRONT.mortar : FRONT.siding) : d.chance(0.16) ? FRONT.small : FRONT.flats;
-      colours = front === FRONT.siding ? COLOURS.house : front === FRONT.mortar ? COLOURS.mortar : COLOURS.flats;
       balcony = front === FRONT.flats, bay = balcony ? d.range(5.6, 7.2) / 2 : 2.9, extra = 0.2;
       break;
     case USE.mixed:
       front = n <= 2 && b.build !== 2 ? FRONT.mortar : n >= 5 && d.chance(0.45) ? FRONT.flats : FRONT.mixed;
-      colours = front === FRONT.flats ? COLOURS.flats : COLOURS.mixed;
       balcony = front === FRONT.flats, bay = balcony ? 3.1 : d.range(2.2, 3.4), extra = 0.7;
       break;
     case USE.hotel:
-      front = FRONT.hotel, colours = COLOURS.flats, bay = d.range(2.6, 3.3), extra = 1.2;
+      front = FRONT.hotel, bay = d.range(2.6, 3.3), extra = 1.2;
       break;
     case USE.shop:
-      front = A > 900 && n >= 5 ? FRONT.store : FRONT.mixed, colours = COLOURS.mixed, bay = d.range(2.4, 4.2), extra = 0.8;
+      front = A > 900 && n >= 5 ? FRONT.store : FRONT.mixed, bay = d.range(2.4, 4.2), extra = 0.8;
       break;
     case USE.school: case USE.public:
-      front = b.use === USE.public && n > 6 ? FRONT.office : FRONT.school, colours = COLOURS.school, bay = d.range(2.8, 3.8), extra = 0.3;
+      front = b.use === USE.public && n > 6 ? FRONT.office : FRONT.school, bay = d.range(2.8, 3.8), extra = 0.3;
       break;
     case USE.factory: case USE.works: case USE.transport:
-      front = b.use === USE.transport && A > 1500 ? FRONT.concrete : FRONT.works, colours = COLOURS.works, bay = d.range(3.4, 5);
+      front = b.use === USE.transport && A > 1500 ? FRONT.concrete : FRONT.works, bay = d.range(3.4, 5);
       break;
     case USE.office:
       front = tall ? (d.chance(0.7) ? FRONT.curtain : FRONT.office) : n >= 8 && A > 500 ? d.pick([FRONT.curtain, FRONT.ribbon, FRONT.office, FRONT.ribbon]) : d.pick([FRONT.ribbon, FRONT.office, FRONT.office, FRONT.mixed]);
-      colours = tall ? COLOURS.tower : COLOURS.office, bay = tall ? 1.6 : d.range(1.8, 3.4), extra = tall ? 2 : 0.6;
+      bay = tall ? 1.6 : d.range(1.8, 3.4), extra = tall ? 2 : 0.6;
       break;
     default:
-      front = tall ? FRONT.curtain : n <= 2 ? FRONT.siding : FRONT.mixed, colours = tall ? COLOURS.tower : COLOURS.mixed;
+      front = tall ? FRONT.curtain : n <= 2 ? FRONT.siding : FRONT.mixed;
   }
   const storey = Math.max(2.5, (H - extra) / n), ground = Math.min(H, storey + extra);
-  return { front, storeys: n, storey: n > 1 ? (H - ground) / (n - 1) : storey, ground, colour: d.pick(colours), life, bay, seed: Math.floor(hash(seed, 77) * 4096), balcony };
+  const own = Math.floor(hash(seed, 77) * 4096), clad = cladOf(front, b.use, n, own), r = hash(own, 208);
+  // (towers are washed and new; a house of mortar has stood there since the sixties)
+  const age = Math.min(7, Math.floor(8 * (tall ? 0.35 * r : front === FRONT.mortar ? 0.45 + 0.55 * r : front === FRONT.siding ? 0.05 + 0.7 * r : 0.12 + 0.85 * r)));
+  return { front, storeys: n, storey: n > 1 ? (H - ground) / (n - 1) : storey, ground, colour: clad.colour, life, bay, seed: own, balcony, clad, age };
 }
 
 /** what one wall of it shows */
-function faceOf(l: Look, w: Wall, L: number, b: Building): Face {
+function faceOf(l: Look, w: Wall, L: number, b: Building, corners = 0): Face {
   const seed = l.seed;
   let has = l.life > 0.45 ? HAS.lively : 0, front = l.front;
   const seen = w.gap >= 3, street = w.street >= 1 && w.set <= 2;
   if (w.gap <= 1) front = FRONT.blank, has |= HAS.blank;
-  else if (!seen && !street) {
-    // a gap one can hardly walk through: concrete with a few small windows
+  else if (!seen && !street && !(l.storeys >= 8 && L > 10)) {
+    // a gap one can hardly walk through: concrete with a few small windows (the long side of a high block has its windows whatever stands at its foot)
     if (front !== FRONT.siding && front !== FRONT.mortar && front !== FRONT.curtain) front = FRONT.blank;
   }
   const shop = b.use === USE.shop || b.use === USE.mixed || (b.use === USE.office && l.life > 0.3) || (b.use === USE.hotel && l.life > 0.5);
@@ -190,16 +193,17 @@ function faceOf(l: Look, w: Wall, L: number, b: Building): Face {
   if (l.balcony && L > 5 && w.gap >= 3) has |= HAS.balcony;
   if (seen && !(has & (HAS.shop | HAS.shutter | HAS.lobby)) && b.build !== 3) has |= HAS.home;
   if (street && l.storeys > 2 && b.use !== USE.house && b.use !== USE.flats) has |= HAS.street;
-  let colour = l.colour;
+  let clad = l.clad;
   if (front === FRONT.blank) {
     const r = hash(seed, 9), skin = b.build === 0 ? (l.storeys <= 3 && r < 0.4 ? SKIN.sheets : SKIN.mortar) : r < 0.42 ? SKIN.panels : r < 0.74 ? SKIN.sprayed : r < 0.86 ? SKIN.cast : SKIN.mortar;
-    if (skin !== SKIN.mortar) (has |= skin * HAS.skin), (colour = SIDES[skin][Math.floor(hash(seed, 10) * SIDES[skin].length)]);
+    has |= skin * HAS.skin, (clad = sideOf(skin, l.clad, seed));
   }
-  return { front, seed, bays: Math.max(1, Math.round(L / l.bay)), storeys: l.storeys, ground: l.ground, storey: l.storey, has, colour: pack565(colour) };
+  return { front, seed, bays: Math.max(1, Math.round(L / l.bay)), storeys: l.storeys, ground: l.ground, storey: l.storey, has, ...cladded(clad), gap: w.gap, age: l.age, corners };
 }
+const cladded = (c: Clad) => ({ clad: c.clad, under: c.under, tone: c.tone, colour: pack565(c.colour) });
 /** a wall that is as the building's front after all */
 const asFront = (face: Face, l: Look) => {
-  face.front = l.front, face.has &= ~HAS.blank & (HAS.skin - 1), face.colour = pack565(l.colour);
+  face.front = l.front, face.has &= ~HAS.blank & (HAS.skin - 1), Object.assign(face, cladded(l.clad));
 };
 
 export interface HouseOut {
@@ -233,7 +237,8 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, L = Math.hypot(P[2 * j] - P[2 * i], P[2 * j + 1] - P[2 * i + 1]);
     len.push(L);
-    faces.push(faceOf(l, b.walls[i], L, b));
+    faces.push(faceOf(l, b.walls[i], L, b, corners(P, i)));
+    if (pitched) faces[i].eaves = true;
   }
   // near the player the ground floors along the streets are built, not drawn: the wall starts over them
   const starts: number[] = Array(n).fill(foot), planes: Plane[] = [], shops: boolean[] = Array(n).fill(false), tops = near ? wallTops(b, P, len, zero, top) : [];
@@ -258,7 +263,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
       out.walls.add(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], starts[i], top + parapet, top + parapet, zero, 0, len[i], faces[i]);
     }
     const box = pitched ? boxOf(P, A) : null;
-    if (box) gable(out.solids, box, top, l, d, near !== null);
+    if (box) gable(out, box, zero, top, l, d, near !== null);
     else flatRoof(out.solids, P, top, parapet, l, near !== null, A, d);
   }
   if (over) underside(out.solids, P, foot);
@@ -273,6 +278,17 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   const m = machineAt(b, l, planes, shops, plan, near);
   if (m) vending(out, m.f, m.u, m.y, 0.05, new Dice(seed ^ 0x77));
   if (!over) out.spots?.houses.push({ b, l, planes, shops, plan });
+}
+
+/** where the wall `i` of an outline has an inner corner (`Face.corners`) */
+function corners(P: readonly number[], i: number): number {
+  const n = P.length / 2, at = (k: number) => 2 * ((k + n) % n), way = (a: number, b: number) => {
+    const x = P[b] - P[a], z = P[b + 1] - P[a + 1], l = Math.hypot(x, z) || 1;
+    return [x / l, z / l];
+  };
+  // (the outside is on the left of a → b: along (z, −x))
+  const [x, z] = way(at(i), at(i + 1)), [px, pz] = way(at(i - 1), at(i)), [qx, qz] = way(at(i + 1), at(i + 2));
+  return (qx * z - qz * x > 0.2 ? 1 : 0) + (px * z - pz * x < -0.2 ? 2 : 0);
 }
 
 /** a wall against the next house that nobody sees from further off (a high one stands over its neighbour's roof) */
@@ -332,7 +348,7 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
         if (dist < best) (best = dist), (f = k);
       }
       if (!near && hidden(b, f) && beside === undefined) continue;
-      const face = { ...faces[f], bays: Math.max(1, Math.round(L / l.bay)) };
+      const face = { ...faces[f], bays: Math.max(1, Math.round(L / l.bay)), corners: L > len[f] * 0.9 ? faces[f].corners : 0 };
       // (a wall set back from the outline has no shop in it)
       if (best > 0.6) face.has &= ~(HAS.shop | HAS.lobby | HAS.shutter), face.front === FRONT.blank && L > 4 && asFront(face, l);
       // (a tower has windows on every side, whatever stands at its foot)
@@ -449,11 +465,11 @@ export function boxOf(P: number[], A: number, least = 0.76): Box | null {
 }
 
 /** a house's roof over the box round it: gable or hip, with eaves */
-function gable(s: Solids, b: Box, top: number, l: Look, d: Dice, near: boolean) {
+function gable({ solids: s, walls }: HouseOut, b: Box, zero: number, top: number, l: Look, d: Dice, near: boolean) {
   let { w, d: depth, dx, dz } = b;
   if (w < depth) [w, depth, dx, dz] = [depth, w, -dz, dx];
   const e = near ? 0.45 : 0.4, W = w / 2 + e, D = depth / 2 + e, slope = d.range(0.36, 0.52), rise = D * slope, y = top - 0.12, hip = d.chance(0.4) && w > depth * 1.15;
-  const c = paint(d.pick(ROOFS), d.chance(0.55) ? STUFF.roofTile : STUFF.metal, 1.5), under = paint('#b9b2a4', STUFF.wood), end = paint(l.colour, STUFF.siding);
+  const c = paint(d.pick(ROOFS), d.chance(0.55) ? STUFF.roofTile : STUFF.metal, 1.5), under = paint('#c9c4b8', STUFF.paint);
   const p = (u: number, v: number, q: number): [number, number, number] => [b.x + dx * u - dz * v, q, b.z + dz * u + dx * v];
   const R = hip ? Math.max(0.3, W - D) : W, ridge = y + rise;
   // the two long slopes (v < 0 lies on the left of the direction)
@@ -464,22 +480,36 @@ function gable(s: Solids, b: Box, top: number, l: Look, d: Dice, near: boolean) 
     s.tri(p(-W, -D, y), p(-W, D, y), p(-R, 0, ridge), c);
   } else {
     const g = w / 2 + 0.02, k = depth / 2, up = y + rise * (1 - k / D);
-    // gable ends, two centimetres before the walls they reach down over (in the walls' own plane the two showed through each other)
-    for (const q of [1, -1]) {
-      const a = p(q * g, q * k, top - 0.3), f = p(q * g, -q * k, top - 0.3);
-      s.quad(a, f, p(q * g, -q * k, up - 0.02), p(q * g, q * k, up - 0.02), end);
-      s.tri(p(q * g, q * k, up - 0.02), p(q * g, -q * k, up - 0.02), p(q * g, 0, ridge - 0.03), end);
+    // gable ends, clad as the walls are, two centimetres before those they reach down over (in the walls' own plane the two showed through each other)
+    const face: Face = { front: l.front, seed: l.seed, bays: 1, storeys: 0, ground: l.ground, storey: l.storey, has: 0, ...cladded({ ...l.clad, under: l.clad.clad, tone: 0 }), age: l.age, eaves: true };
+    for (const q of [1, -1]) for (const [v0, v1] of [[-k, 0], [0, k]]) {
+      const a = p(q * g, q * v0, 0), f = p(q * g, q * v1, 0);
+      walls.add(a[0], a[2], f[0], f[2], top - 0.3, (v0 ? up : ridge) - 0.03, (v0 ? ridge : up) - 0.03, zero, v0 ? k : 0, depth, face);
     }
   }
   if (!near) return;
   // the eaves' edge and underside
+  const r = hash(l.seed, 211), trim = paint(r < 0.45 ? '#d9d6cd' : r < 0.75 ? '#4a3e36' : '#8d8f8f', STUFF.paint), gutter = paint(['#d8d5c8', '#4b4038', '#8c9091'][Math.floor(hash(l.seed, 212) * 3)], STUFF.paint);
   const t = 0.16, ring: [number, number][] = [[-W, D], [W, D], [W, -D], [-W, -D]];
   for (let i = 0; i < 4; i++) {
     if (!hip && i % 2) continue;
-    const [au, av] = ring[i], [bu, bv] = ring[(i + 1) % 4];
-    s.quad(p(au, av, y - t), p(bu, bv, y - t), p(bu, bv, y), p(au, av, y), c);
+    const [au, av] = ring[i], [bu, bv] = ring[(i + 1) % 4], out = 0.055, l0 = Math.hypot(bu - au, bv - av), mu = (au + bu) / 2, mv = (av + bv) / 2;
+    s.quad(p(au, av, y - t), p(bu, bv, y - t), p(bu, bv, y), p(au, av, y), trim);
+    // (the gutter before it)
+    const [gx, , gz] = p(mu + (i % 2 ? Math.sign(mu) * out : 0), mv + (i % 2 ? 0 : Math.sign(mv) * out), 0), [ex, ez] = i % 2 ? [-dz, dx] : [dx, dz];
+    s.box(gx, gz, y - 0.115, y - 0.02, l0, 0.11, ex, ez, gutter, 63);
   }
-  s.quad(p(-W, -D, y - t), p(W, -D, y - t), p(W, D, y - t), p(-W, D, y - t), under);
+  if (hip) s.quad(p(-W, -D, y - t), p(W, -D, y - t), p(W, D, y - t), p(-W, D, y - t), under);
+  else {
+    const k = depth / 2 - 0.05, g = w / 2;
+    s.quad(p(-W, -D, y - t), p(W, -D, y - t), p(W, -k, y - t), p(-W, -k, y - t), under), s.quad(p(-W, k, y - t), p(W, k, y - t), p(W, D, y - t), p(-W, D, y - t), under);
+    // the boards along a gable's slopes, their back, and the roof's underside before the gable
+    for (const q of [1, -1]) for (const e2 of [1, -1]) {
+      const a = p(q * W, e2 * D, y - t), f = p(q * W, 0, ridge - t), h = p(q * W, 0, ridge + 0.03), j = p(q * W, e2 * D, y + 0.03), a1 = p(q * g, e2 * D, y - t + 0.05), f1 = p(q * g, 0, ridge - t + 0.05), a2 = p(q * W, e2 * D, y - t + 0.05), f2 = p(q * W, 0, ridge - t + 0.05);
+      if (q * e2 > 0) s.quad(a, f, h, j, trim), s.quad(f, a, j, h, trim), s.quad(a1, f1, f2, a2, under);
+      else s.quad(f, a, j, h, trim), s.quad(a, f, h, j, trim), s.quad(f1, a1, a2, f2, under);
+    }
+  }
 }
 
 function underside(s: Solids, P: number[], y: number) {

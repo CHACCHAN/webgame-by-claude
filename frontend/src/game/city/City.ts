@@ -8,6 +8,7 @@ import type { Track } from '../track/Track';
 import { FRONTS, cityLight } from '../render/cityLight';
 import { FIELD_LAMPS, LAMP_BEAM, LAMP_CANDELA, TOWN_LAMPS } from '../render/lampField';
 import { probing, reflects } from '../render/reflectionProbe';
+import type { GameRenderer } from '../render/RenderHost';
 import { vegetationFrame, type VegetationQuality } from '../render/vegetation';
 import { volume } from '../render/volumetricLights';
 import { wireMaterial } from '../render/wireMaterial';
@@ -31,6 +32,7 @@ import { TownLife } from './traffic/TownLife';
 import { CityTrees } from './trees';
 import { Visions } from './Visions';
 import { landmarksOf } from './landmarks';
+import { loadWalls, type WallSet } from './wallSet';
 
 /** what is loaded once for the whole city */
 export interface CityFiles {
@@ -40,6 +42,8 @@ export interface CityFiles {
   /** null for a pack made without its streets */
   roads: Roads | null;
   pictures: CityPictures;
+  /** what its walls are clad with (`wallSet.ts`): its own, given back with it; none: paint */
+  walls?: WallSet;
 }
 
 async function unzip(res: Response): Promise<Uint8Array> {
@@ -52,9 +56,10 @@ async function unzip(res: Response): Promise<Uint8Array> {
 /** `p`, or an end at once when it is called off, however long `p` itself still takes */
 export const orOff = <T>(p: Promise<T>, off?: AbortSignal): Promise<T> => (off ? Promise.race([p, new Promise<never>((_, no) => (off.aborted ? no(off.reason) : off.addEventListener('abort', () => no(off.reason), { once: true })))]) : p);
 
-/** `small`: the pictures of signs and rooms at half their size; `off` calls the downloads off */
-export async function openCity(base: string, small = false, off?: AbortSignal): Promise<CityFiles> {
-  const drawn = cityPictures(small);
+/** `small`: the pictures of signs and rooms at half their size; `off` calls the downloads off; `walls`: the photographed surfaces of the houses, so many px wide each */
+export async function openCity(base: string, small = false, off?: AbortSignal, walls?: { renderer: GameRenderer; size: number }): Promise<CityFiles> {
+  const drawn = cityPictures(small), clad = walls && loadWalls(walls.renderer, walls.size, off);
+  clad?.catch(() => {});
   const res = await fetch(`${base}/index.json`, { cache: 'no-cache', signal: off });
   if (!res.ok) throw new Error(`${res.url}: ${res.status}`);
   const index = (await res.json()) as CityFiles['index'], v = `?v=${index.stamp}`;
@@ -66,7 +71,7 @@ export async function openCity(base: string, small = false, off?: AbortSignal): 
     // map, no way to anywhere, no signals, traffic or battles, and nobody would say so)
     fetch(`${base}/roads.bin${v}`, { signal: off }).then((r) => (r.status === 404 || (r.ok && r.headers.get('content-type')?.includes('text/html')) ? null : unzip(r).then(decodeRoads))),
   ]);
-  return { base, index, far, roads, pictures };
+  return { base, index, far, roads, pictures, walls: await clad };
 }
 
 export interface CityQuality {
@@ -120,11 +125,12 @@ export class City {
   constructor(readonly files: CityFiles, track: Track, landform: Landform, private readonly lights: LightRig, readonly quality: CityQuality) {
     const { index, far } = files, detail = Math.max(1, quality.detail), planted = RELEASED.citytrees, leaves = files.pictures.leaves;
     this.signals = new SignalLamps(files.roads?.controllers ?? []);
+    files.walls?.upload();
     const M = {
-      ground: groundMaterial(detail, planted), walls: facadeMaterial({ near: true, ...files.pictures }), solids: solidMaterial({ leaves, planted }),
+      ground: groundMaterial(detail, planted), walls: facadeMaterial({ near: true, ...files.pictures, walls: files.walls, detail }), solids: solidMaterial({ leaves, planted }),
       street: solidMaterial({ leaves, planted, signals: this.signals.texture }), low: solidMaterial({ leaves, planted, signals: this.signals.texture, cut: true }),
       wires: wireMaterial({ unit: WIRE, near: [2.5, 7], far: [LOW * 0.75, LOW] }),
-      farGround: farGroundMaterial(), farWalls: facadeMaterial({ near: false }), farSolids: solidMaterial(),
+      farGround: farGroundMaterial(), farWalls: facadeMaterial({ near: false, walls: files.walls, detail }), farSolids: solidMaterial(),
     };
     this.materials = Object.values(M);
     this.stream = new CityStream(index, new URL(files.base, location.href).href, index.towns.map((t) => lifeOf(t.name)), M, quality.reach, quality.shadows, planted, !!quality.things);
@@ -336,6 +342,8 @@ export class City {
     F.tube.value = 7;
     if (day !== this.lamps.day) (this.lamps.day = day), this.lamps.changed();
     this.shining();
+    F.key.value.copy(key);
+    F.sun.value.copy(c).multiplyScalar(p.night ? 0 : p.keyIntensity);
     if (p.night) F.sky.value.setRGB(0, 0, 0);
     else F.sky.value.setRGB(0.32, 0.4, 0.52);
   }
@@ -350,6 +358,7 @@ export class City {
     this.visions.dispose();
     for (const m of this.materials) m.dispose();
     this.signals.texture.dispose();
+    this.files.walls?.dispose();
     // (whatever still holds one of its parts, a kept shader or a list, no longer holds all the others through it)
     this.scenery.group.clear();
   }
