@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RELEASED } from '../release';
 import { asset } from '../../files';
 import type { GameRenderer } from '../render/RenderHost';
+import ROOMS from './rooms.json';
 import { SHEETS } from './signs';
 
 /**
@@ -13,6 +14,8 @@ export interface CityPictures {
   /** the sheets of `signs.ts`, one a layer of an array */
   signs: THREE.Texture;
   rooms: THREE.Texture;
+  /** quality ultra: the shops from three sides, with how deep every point lies (`shopFront.ts`), one a layer */
+  shops: THREE.Texture | null;
   /** a tile of leaves: how bright, which way they are turned (two), whether one is there at the outside */
   leaves: THREE.Texture;
   /** what the great screens and the gates show (`visions.cjs`) */
@@ -101,15 +104,21 @@ function dark(): THREE.Texture {
 }
 
 let held: Promise<CityPictures> | null = null;
-let heldSmall = false;
+let heldAt = 0;
 
-/** kept for the page's life once loaded (`small`: half the size, quality medium) */
-export function cityPictures(renderer: GameRenderer, small: boolean): Promise<CityPictures> {
-  if (held && heldSmall === small) return held;
-  heldSmall = small;
-  const k = small ? '-1k' : '';
-  held = Promise.all([pictureArray(renderer, 'city-signs', SHEETS.map((s) => `/textures/city/${s}${k}.webp`), 8), picture(`/textures/city/rooms${k}.webp`, 1).catch(plainRooms), picture(`/textures/city/leaves${k}.webp`, 4, RELEASED.citytrees).then(tiled), picture(`/textures/city/visions${k}.webp`, 8).catch(dark)])
-    .then(([signs, rooms, leaves, visions]) => ({ signs, rooms, leaves, visions }));
+/** the shops of the rooms' picture (`rooms.json`) that have been taken from three sides (`tools/blender/city/shop_views.py`) */
+const SHOPS = ROOMS.filter((r) => r.kind === 'shop').length;
+
+/** kept for the page's life once loaded. `detail` (`surfaceDetail`): 1: half the size; 3: the shops from three sides, too */
+export function cityPictures(renderer: GameRenderer, detail: number): Promise<CityPictures> {
+  const at = Math.min(3, Math.max(1, detail));
+  if (held && heldAt === at) return held;
+  heldAt = at;
+  const k = at < 2 ? '-1k' : '', url = (name: string) => `/textures/city/${name}${k}.webp`;
+  held = Promise.all([
+    pictureArray(renderer, 'city-signs', SHEETS.map(url), 8), picture(url('rooms'), 1).catch(plainRooms), picture(url('leaves'), 4, RELEASED.citytrees).then(tiled), picture(url('visions'), 8).catch(dark),
+    at > 2 ? pictureArray(renderer, 'city-shops', Array.from({ length: SHOPS }, (_, i) => `/textures/city/shops/${i}.webp`), 4).catch(() => null) : null,
+  ]).then(([signs, rooms, leaves, visions, shops]) => ({ signs, rooms, leaves, visions, shops }));
   held.catch(() => (held = null));
   return held;
 }

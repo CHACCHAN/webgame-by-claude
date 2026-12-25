@@ -3,18 +3,19 @@
 // roofs. Built near the player only. What of it is lit also says so to the light on the street (`glows`). DOM-free.
 import { USE, type Building, type Wall } from './format';
 import { FRONT, HAS } from './fronts';
+import { PANE, glaze } from './glazing';
+import { dressing, pasted } from './papers';
 import type { Board, Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, linear, paint, type Paint, type Solids, type V3 } from './mesh';
 import { BLADES, CASE, MAKE, SHOP, TENANTS, UPSTAIRS, burns, fascia, signCell, signUv, type Region } from './signs';
 import { bar } from './street';
 import type { Spots } from './things/spots';
 
-/** how a front of glass is made (the shader draws its frames: `facade.ts`) */
-export const PANE = { doors: 0, lattice: 1, shutter: 2, hall: 3, open: 4 } as const;
-
 export interface FrontOut {
   walls: Walls;
   solids: Solids;
+  /** what matters close by only; its lamps shine */
+  low: Solids;
   /** GLOW numbers per source of light on the street */
   glows: number[];
   /** what hangs where already (region and cell → x, z …): the same shop does not stand twice in one view */
@@ -177,19 +178,25 @@ function opening(out: FrontOut, f: Plane, u0: number, u1: number, y0: number, y1
   const { walls, solids } = out, o = -deep;
   solids.quad(f.p(u0, y0, 0), f.p(u0, y0, o), f.p(u0, y1, o), f.p(u0, y1, 0), frame), solids.quad(f.p(u1, y0, o), f.p(u1, y0, 0), f.p(u1, y1, 0), f.p(u1, y1, o), frame);
   solids.quad(f.p(u0, y1, o), f.p(u1, y1, o), f.p(u1, y1, 0), f.p(u0, y1, 0), frame), solids.quad(f.p(u0, y0, 0), f.p(u1, y0, 0), f.p(u1, y0, o), f.p(u0, y0, o), frame);
-  walls.pane(f.p(u0, y0, o), f.p(u1, y0, o), f.p(u1, y1, o), f.p(u0, y1, o), u1 - u0, y1 - y0, seed, cell, pane, light);
+  walls.pane(f.p(u0, y0, o), f.p(u1, y0, o), f.p(u1, y1, o), f.p(u0, y1, o), [0, 0, u1 - u0, y1 - y0], u1 - u0, y1 - y0, seed, cell, pane, light);
 }
 
 function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: number, y0: number, head: number, d: Dice, wall: WallPart, foot: number, G: number, office: boolean, k: number) {
-  const { walls, solids, glows } = out, seed = Math.floor(d.next() * 4096), life = l.life, w = u1 - u0, mid = (u0 + u1) / 2;
+  const { walls, solids, low, glows } = out, seed = Math.floor(d.next() * 4096), life = l.life, w = u1 - u0, mid = (u0 + u1) / 2;
   const big = b.use === USE.hotel ? SHOP.reception : SHOP.lobby;
   const cell = office ? 2 * big + d.int(2) : fresh(out, 'H', f, mid, 75, () => 2 * (life > 0.62 ? d.pick(d.chance(0.72) ? NIGHT : DAY) : d.pick(DAY)) + d.int(2)), kind = cell >> 1, t = TRADES[kind];
   const shut = !office && d.chance(life > 0.8 ? 0.06 : life > 0.5 ? 0.16 : 0.42);
   const told = out.spots?.shop(f, u0, u1, cell, shut, office, life);
-  const base = shut ? 0.02 : t.base, pane = shut ? PANE.shutter : t.pane, light = shut ? 0 : 1;
-  wall(u0, u1, foot, y0 + base), wall(u0, u1, head, G);
-  opening(out, f, u0, u1, y0 + base, head, pane === PANE.open ? 0.3 : 0.16, shut ? ALU : t.frame, seed, kind, pane, light);
-  if (light) glow(glows, f, mid, w / 2, (y0 + head) / 2, 0, t.glow, w * (head - y0 - base) * 0.32);
+  // (of those that are closed some have no shutter down: a dark room behind the glass, a lamp left on far back)
+  const dark = shut && t.pane !== PANE.open && d.chance(0.35), pane = shut && !dark ? PANE.shutter : t.pane, light = dark ? d.range(0.012, 0.05) : shut ? 0 : 1, frame = pane === PANE.shutter ? ALU : t.frame;
+  wall(u0, u1, head, G);
+  // (over a wall under the windows; at the door it goes down to the threshold)
+  let last = u0;
+  const under = (a: number, b: number) => (wall(last, a, foot, y0), wall(a, b, foot, y0 + (pane === PANE.shutter ? 0.02 : Math.min(t.base, head - y0 - 1.4))), (last = b));
+  const way = glaze(walls, solids, low, f, { u0, u1, y0, head, pane, base: t.base, frame, deep: pane === PANE.open ? 0.3 : 0.16, seed, room: kind, light }, d, under);
+  wall(last, u1, foot, y0);
+  if (told) told.door = way.u;
+  if (!shut) glow(glows, f, mid, w / 2, (y0 + head) / 2, 0, t.glow, w * (head - y0 - t.base) * 0.32);
   if (office) {
     // a hall has its name on the wall beside it, or nothing
     if (k === 0 && G - head > 0.75) f.board(walls, 'H', 2 * SHOP.lobby + d.int(2), mid - 1.3, mid + 1.3, head + 0.1, head + 0.75, 0.03);
@@ -206,27 +213,19 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
     const strip = (v0: number, v1: number, s: number) => v1 - v0 > 0.02 && walls.board(f.p(v0, y, deep), f.p(v1, y, deep), f.p(v1, y + h, deep), f.p(v0, y + h, deep), [s, t0 + 0.001, s, t1 - 0.001], lit, { ...look, x0: v0 - a0 });
     strip(a0, mid - half, s0 + 0.003), strip(mid + half, a1, s1 - 0.003);
     walls.board(f.p(mid - half, y, deep), f.p(mid + half, y, deep), f.p(mid + half, y + h, deep), f.p(mid - half, y + h, deep), [s0 + 0.0015, t0 + 0.001, s1 - 0.0015, t1 - 0.001], lit, { ...look, x0: mid - half - a0 });
-    if (c.make === MAKE.panel) armLamps(solids, f, a0, a1, y + h, deep);
+    if (c.make === MAKE.panel) armLamps(low, f, a0, a1, y + h, deep);
     if (lit > 0.1) glow(glows, f, mid, w / 2, y + h / 2, deep, c.mean, lit * (a1 - a0) * h * (painted ? 0.5 : 0.9));
   }
+  if (pane === PANE.shutter) pasted(out, f, u0, u1, y0, -0.16, d);
   if (shut) return;
   // ---- what goes with the trade
+  dressing(out, f, { u0, u1, y0, head, o: pane === PANE.open ? -0.3 : -0.16, pane }, kind, way, d, life);
   if (t.awning && w > 2.4 && d.chance(0.55)) awning(solids, f, u0, u1, head + 0.08, t.awning);
   if (kind === SHOP.izakaya || kind === SHOP.ramen) {
-    const door = u0 + w * d.range(0.3, 0.7), cloth = paint(d.pick(['#1f2f5c', '#5a1712', '#2c2420', '#23364f']), STUFF.plaster);
-    if (told) told.door = door;
-    // noren: strips of cloth before the door
-    for (let i = 0; i < 4; i++) {
-      const a = door - 0.88 + i * 0.44, q = 0.04 + (i & 1) * 0.02;
-      for (const back of [false, true]) {
-        const e: V3[] = [f.p(a, y0 + 1.72, q), f.p(a + 0.42, y0 + 1.72, q), f.p(a + 0.42, y0 + 2.18, q), f.p(a, y0 + 2.18, q)];
-        back ? solids.quad(e[1], e[0], e[3], e[2], cloth) : solids.quad(e[0], e[1], e[2], e[3], cloth);
-      }
-    }
     if (kind === SHOP.izakaya) for (let i = 0, m = 1 + d.int(3); i < m; i++) {
       // paper lanterns under the sign
       const a = u0 + 0.35 + i * 0.55, x = f.x(a, 0.34), z = f.z(a, 0.34), q = f.zero + head - 0.62, red: Paint = [1, 0.13, 0.04, STUFF.board];
-      solids.tube(x, z, q, q + 0.09, 0.1, 0.19, 10, red, false), solids.tube(x, z, q + 0.09, q + 0.41, 0.19, 0.19, 10, red, false), solids.tube(x, z, q + 0.41, q + 0.5, 0.19, 0.1, 10, red, false), solids.tube(x, z, q + 0.5, q + 0.55, 0.1, 0.1, 8, DARK);
+      low.tube(x, z, q, q + 0.09, 0.1, 0.19, 10, red, false), low.tube(x, z, q + 0.09, q + 0.41, 0.19, 0.19, 10, red, false), low.tube(x, z, q + 0.41, q + 0.5, 0.19, 0.1, 10, red, false), low.tube(x, z, q + 0.5, q + 0.55, 0.1, 0.1, 8, DARK);
       if (i === 0) glow(glows, f, a, 0.2, head - 0.4, 0.34, [1, 0.25, 0.1], 0.5);
     }
   }
@@ -293,7 +292,7 @@ export function glow(out: number[], f: Plane, u: number, half: number, y: number
  * wall, a board on the roof. By the quarter: hardly any between the houses, a wall of them in 歌舞伎町.
  */
 export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: number, wide: number) {
-  const { walls, solids, glows } = out, d = new Dice(l.seed * 131 + Math.round(f.L * 100) + 7), L = f.L, life = l.life, H = l.storey, n = l.storeys;
+  const { walls, solids, low, glows } = out, d = new Dice(l.seed * 131 + Math.round(f.L * 100) + 7), L = f.L, life = l.life, H = l.storey, n = l.storeys;
   if (life < 0.2 || n < 2 || l.front === FRONT.curtain || l.front === FRONT.siding || l.front === FRONT.school || l.front === FRONT.concrete) return;
   const homes = l.balcony, night = life > 0.55;
   // ---- between the storeys, clear of the windows (over the ground floor hang the shops' own: `streetFront`)
@@ -309,7 +308,7 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
     else [r, i] = fascia(...split(fresh(out, 'H', f, mid, 55, () => 4 * d.pick(night ? NIGHT : DAY) + d.int(4))));
     const c = signCell(r, i), of = sort(d, c.make !== MAKE.box), lit = c.lit * of.burn, painted = c.make === MAKE.panel || c.make === MAKE.plate, q = plate ? half / 2 : half, o = painted ? 0.06 : 0.16;
     f.box(solids, mid - q, mid + q, y, y + h, 0, o, of.case, 51), f.board(walls, r, i, mid - q, mid + q, y, y + h, o + 0.005, lit, of.s);
-    if (c.make === MAKE.panel) armLamps(solids, f, mid - q, mid + q, y + h, o);
+    if (c.make === MAKE.panel) armLamps(low, f, mid - q, mid + q, y + h, o);
     if (lit > 0.05) glow(glows, f, mid, q, y + h / 2, 0.16, c.mean, lit * 4 * q * h * 0.5);
   }
   // ---- the mast of projecting signs

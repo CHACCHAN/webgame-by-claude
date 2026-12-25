@@ -7,8 +7,8 @@ import type { Landmarks } from './landmarks';
 import cells from './signs.json';
 
 /** the sheets in the order of the array they are bound as (`pictures.ts`): a place on sheet k has 2k more in u (`boardLook.ts`) */
-export const SHEETS = ['signs', 'names', 'boards', 'more'] as const;
-export const SECOND = 2, THIRD = 4, FOURTH = 6;
+export const SHEETS = ['signs', 'names', 'boards', 'more', 'print'] as const;
+export const SECOND = 2, THIRD = 4, FOURTH = 6, FIFTH = 8;
 /**
  * x, y, w, h of a region's first cell, how many cells run across (px of 2048, y from the top), and its sheet: fascias, projecting signs,
  * roof boards, the discs over a hydrant and a bus stop, the plate under the hydrant's, a pole's advertisement, a timetable, traffic signs; N: the
@@ -17,6 +17,8 @@ export const SECOND = 2, THIRD = 4, FOURTH = 6;
 const REGION = {
   H: [0, 0, 512, 128, 4, 0], V: [0, 1024, 128, 384, 16, 0], W: [0, 1408, 512, 256, 4, 0], K: [0, 1664, 128, 128, 1, 0], A: [128, 1664, 64, 128, 8, 0], E: [640, 1664, 96, 256, 14, 0], T: [1984, 1664, 64, 128, 1, 0], R: [0, 1920, 128, 128, 16, 0],
   N: [0, 0, 256, 128, 8, SECOND], F: [0, 0, 512, 128, 4, FOURTH], U: [0, 1280, 128, 384, 16, FOURTH],
+  // (what is stuck and hung on a front: posters, a door's cloths, broad menus and sample cases, stickers and notices, bands of film; the plates on the poles)
+  Q: [0, 0, 256, 362, 8, FIFTH], C: [0, 1086, 512, 136, 4, FIFTH], J: [0, 1222, 384, 256, 5, FIFTH], Y: [0, 1478, 128, 128, 16, FIFTH], X: [0, 1734, 1024, 64, 2, FIFTH], Z: [0, 1990, 128, 56, 16, FIFTH],
 } as const;
 export type Region = keyof typeof REGION;
 /**
@@ -38,7 +40,7 @@ export interface SignCell {
   /** N: the floor on it (−1: the first below the ground) */
   floor?: number;
 }
-const byRegion: Record<Region, SignCell[]> = { H: [], V: [], W: [], K: [], A: [], E: [], T: [], R: [], N: [], F: [], U: [] };
+const byRegion: Record<Region, SignCell[]> = { H: [], V: [], W: [], K: [], A: [], E: [], T: [], R: [], N: [], F: [], U: [], Q: [], C: [], J: [], Y: [], X: [], Z: [] };
 // (a white board is lit little brighter than a coloured one is: at one strength for all, the white ones burn out)
 for (const c of cells as (Omit<SignCell, 'make'> & { make?: keyof typeof MAKE })[])
   byRegion[c.r][c.i] = { ...c, make: MAKE[c.make ?? (c.lit > 0 ? 'box' : 'plate')], lit: c.lit * Math.min(1, 0.4 / Math.max(0.01, 0.2126 * c.mean[0] + 0.7152 * c.mean[1] + 0.0722 * c.mean[2])) ** 0.8 };

@@ -1,0 +1,133 @@
+// How a shop's front is built: panes in frames over a low wall, the door with its leaves, rails and handles, wooden bars, the
+// guides and the slats of a shutter, a mat. What lies behind the glass is drawn by `shopFront.ts`. Built near the player only;
+// everything thin goes among the small parts (`low`), which are drawn close by. DOM-free.
+import type { Walls } from './houses';
+import { STUFF, paint, type Dice, type Paint, type Solids, type V3 } from './mesh';
+import { bar } from './street';
+
+/** how a front of glass is made */
+export const PANE = { doors: 0, lattice: 1, shutter: 2, hall: 3, open: 4 } as const;
+
+/** a wall as one stands before it (`shops.ts` `Plane`) */
+export interface Wall2 {
+  p(u: number, y: number, o: number): V3;
+  box(s: Solids, u0: number, u1: number, y0: number, y1: number, o0: number, o1: number, c: Paint, faces?: number): void;
+}
+export interface Front {
+  /** from … to along the wall, the pavement's height and the lintel's (m over the building's zero) */
+  u0: number;
+  u1: number;
+  y0: number;
+  head: number;
+  pane: number;
+  /** the wall under the windows (m), the paint of its frames */
+  base: number;
+  frame: Paint;
+  /** how far back in the wall the glass stands (m) */
+  deep: number;
+  seed: number;
+  /** the room behind it, how strongly it is lit */
+  room: number;
+  light: number;
+}
+/** where one goes in: its middle and its width (m along the wall); 0 wide: nowhere */
+export interface Door {
+  u: number;
+  w: number;
+  /** the windows beside it, from … to (m along the wall), over which wall under them */
+  panes?: [number, number][];
+  base?: number;
+}
+
+const ALU = paint('#8f9496', STUFF.metal), DARK = paint('#1c1d1f', STUFF.paint), STEEL = paint('#a3a7a9', STUFF.metal), RUBBER = ['#26282a', '#2b332c', '#4a1c1a', '#33302b'].map((c) => paint(c, STUFF.plaster));
+/** a box's faces that are seen (`Solids.box`; none has a back): front and sides; … and the top; … and from below too; front, top and underside; the front alone */
+const SIDES = 0b001011, TOP = 0b011011, ALL = 0b111011, LEVEL = 0b111000, FACE = 0b001000;
+
+/** a pair of leaves, one, or a wide opening */
+function doorOf(q: Front, d: Dice): Door {
+  const w = q.u1 - q.u0, wide = q.pane === PANE.open ? Math.max(1.5, w * d.range(0.42, 0.62)) : w > 3.6 && d.chance(q.pane === PANE.hall ? 0.45 : 0.75) ? d.range(1.6, 1.84) : d.range(0.86, 0.98);
+  if (w < wide + 0.5) return { u: (q.u0 + q.u1) / 2, w: Math.min(wide, w - 0.12) };
+  // (in the middle, or at one end with a strip of glass beside it)
+  const at = q.pane === PANE.open ? 0.5 : d.pick([0.5, 0.06, 0.94, 0.3, 0.7]), free = w - wide - 0.24;
+  return { u: q.u0 + 0.12 + wide / 2 + free * at, w: wide };
+}
+
+/** the glass, the frames and the door of one front; `below(a, b)` builds the wall under a window. Returns where one goes in */
+export function glaze(walls: Walls, solids: Solids, low: Solids, f: Wall2, q: Front, d: Dice, below: (a: number, b: number) => void): Door {
+  const { u0, u1, y0, head, pane, frame, deep } = q, o = -deep, H = head - y0, w = u1 - u0;
+  const face = (a: number, b: number, c: number, e: number, door: Door, open: boolean) => walls.pane(f.p(a, y0 + c, o), f.p(b, y0 + c, o), f.p(b, y0 + e, o), f.p(a, y0 + e, o), [a - u0, c, b - u0, e], w, H, q.seed, q.room, pane, q.light, [door.u - u0, open ? door.w : 0, open ? 1 : 0]);
+  const side = (a: number, s: number, c: number, e: number) => (s > 0 ? solids.quad(f.p(a, c, 0), f.p(a, c, o), f.p(a, e, o), f.p(a, e, 0), frame) : solids.quad(f.p(a, c, o), f.p(a, c, 0), f.p(a, e, 0), f.p(a, e, o), frame));
+  const flat = (a: number, b: number, y: number, up: boolean, c: Paint) => (up ? solids.quad(f.p(a, y, 0), f.p(b, y, 0), f.p(b, y, o), f.p(a, y, o), c) : solids.quad(f.p(a, y, o), f.p(b, y, o), f.p(b, y, 0), f.p(a, y, 0), c));
+  side(u0, 1, y0, head), side(u1, -1, y0, head), flat(u0, u1, head, false, frame);
+  const guide = (a: number) => f.box(low, a - 0.022, a + 0.022, y0, head, -0.075, -0.012, ALU, SIDES);
+
+  if (pane === PANE.shutter) {
+    // ---- down: the slats between their guides, a post between two of them where it is wide, the bar at its foot with the lock
+    flat(u0, u1, y0 + 0.02, true, frame), below(u0, u1);
+    const n = w > 3.4 ? 2 : 1;
+    face(u0, u1, 0, H, { u: 0, w: 0 }, false), guide(u0 + 0.022), guide(u1 - 0.022);
+    if (n > 1) f.box(low, u0 + w / 2 - 0.045, u0 + w / 2 + 0.045, y0, head, o - 0.02, o + 0.05, ALU, SIDES);
+    f.box(low, u0 + 0.045, u1 - 0.045, y0 + 0.012, y0 + 0.075, o - 0.01, o + 0.026, ALU, TOP);
+    for (let k = 0; k < n; k++) f.box(low, u0 + ((k + 0.5) * w) / n - 0.07, u0 + ((k + 0.5) * w) / n + 0.07, y0 + 0.095, y0 + 0.155, o, o + 0.014, STEEL, TOP);
+    return { u: (u0 + u1) / 2, w: 0 };
+  }
+
+  const door = doorOf(q, d), a = door.u - door.w / 2, b = door.u + door.w / 2, base = Math.min(q.base, H - 1.4), slim = pane === PANE.hall, t = slim ? 0.014 : 0.048, out = slim ? 0.012 : 0.045, top = Math.min(H - 0.16, slim ? 2.35 : 2.12);
+  const open = pane === PANE.open, inn = o - 0.012, wood = frame[3] === STUFF.wood;
+  /** a frame's bar: along × up, `k` how far it stands before the glass */
+  const beam = (p: number, r: number, c: number, e: number, k = out, paint_ = frame, faces = TOP) => f.box(low, p, r, y0 + c, y0 + e, inn, o + k, paint_, faces);
+  // ---- windows on either side of the door
+  for (const [p, r] of [[u0, a], [b, u1]]) {
+    if (r - p < 0.02) continue;
+    below(p, r), flat(p, r, y0 + base, true, frame);
+    face(p, r, base, H, door, false);
+    const pitch = open ? 1.1 : slim ? 2.1 : wood ? 0.92 : 1.25, n = Math.max(1, Math.round((r - p) / pitch)), g = (r - p) / n;
+    beam(p, r, base, base + t * 1.2), beam(p, r, H - t, H, out, frame, ALL);
+    for (let k = 0; k <= n; k++) {
+      const m = Math.min(r - t / 2, Math.max(p + t / 2, p + k * g));
+      beam(m - t / 2, m + t / 2, base, H, out, frame, SIDES);
+    }
+    if (!slim && !open && r - p > 0.5) beam(p, r, top, top + t, out, frame, ALL);
+    // wooden bars before some of the panes
+    if (pane === PANE.lattice && wood && d.chance(0.62)) for (let k = 0; k < n; k++) if (d.chance(0.72)) {
+      const s = g / Math.max(2, Math.round(g / 0.105));
+      for (let m = p + k * g + s; m < p + (k + 1) * g - s / 2; m += s) f.box(low, m - 0.011, m + 0.011, y0 + base + t, y0 + top, o + 0.012, o + 0.042, frame, SIDES);
+    }
+  }
+  // the low wall's ends beside the door
+  if (a > u0 + 0.02) side(a, -1, y0, y0 + base);
+  if (b < u1 - 0.02) side(b, 1, y0, y0 + base);
+  flat(a, b, y0 + 0.004, true, STEEL);
+  // ---- the way in
+  face(a, b, 0, H, door, open);
+  if (open) {
+    // (nothing but the track of the doors, which stand open behind the panes beside it)
+    beam(a, b, H - 0.1, H, 0.02, frame, LEVEL), guide(u0 + 0.022), guide(u1 - 0.022);
+  } else {
+    const leaves = door.w > 1.3 ? 2 : 1, lw = door.w / leaves, s = slim ? 0 : wood ? 0.075 : 0.052;
+    beam(a, b, top, top + (slim ? 0.05 : 0.07), out + 0.01), beam(a, b, H - t, H);
+    for (let k = 0; k < leaves; k++) {
+      const l = a + k * lw, r = l + lw, z = 0.03 - (k & 1) * 0.012;
+      if (s) beam(l + 0.004, l + s, 0.012, top, z), beam(r - s, r - 0.004, 0.012, top, z);
+      beam(l + 0.004, r - 0.004, 0.012, slim ? 0.1 : wood ? 0.34 : 0.13, z, slim ? STEEL : frame), beam(l, r, top - (slim ? 0.07 : 0.06), top, z, slim ? STEEL : frame, LEVEL);
+      if (wood) for (let m = 1, n = 6; m < n; m++) f.box(low, l + (m * lw) / n - 0.01, l + (m * lw) / n + 0.01, y0 + 0.34, y0 + top - 0.06, o + 0.006, o + 0.026, frame, SIDES);
+      // a handle: a long bar on a glass door, a short one on a framed one; a sliding leaf of wood has a dark pull
+      const h = leaves === 2 ? (k ? l + s + 0.05 : r - s - 0.05) : r - s - 0.06;
+      if (wood) f.box(low, h - 0.016, h + 0.016, y0 + 0.9, y0 + 1.05, o + z, o + z + 0.004, DARK, FACE);
+      else {
+        const c0 = slim ? 0.75 : 0.88, c1 = slim ? 1.65 : 1.24;
+        bar(low, f.p(h, y0 + c0, o + 0.075), f.p(h, y0 + c1, o + 0.075), 0.0125, 0.0125, 6, STEEL);
+        for (const y of [c0 + 0.06, c1 - 0.06]) bar(low, f.p(h, y0 + y, o + 0.005), f.p(h, y0 + y, o + 0.075), 0.009, 0.009, 5, STEEL);
+      }
+    }
+    // the drive of an automatic door over it, with its eye
+    if (pane === PANE.doors || (slim && leaves === 2)) {
+      f.box(low, a - 0.05, b + 0.05, y0 + top + 0.05, y0 + top + 0.2, o, o + 0.12, frame, ALL);
+      f.box(low, door.u - 0.11, door.u + 0.11, y0 + top + 0.09, y0 + top + 0.15, o + 0.12, o + 0.15, DARK, ALL);
+    }
+    guide(u0 + 0.022), guide(u1 - 0.022);
+  }
+  // ---- a mat
+  if (d.chance(0.72)) f.box(low, door.u - Math.min(0.9, door.w / 2), door.u + Math.min(0.9, door.w / 2), y0 - 0.03, y0 + 0.008, 0.06, 0.66, d.pick(RUBBER), TOP);
+  return { ...door, base, panes: ([[u0, a], [b, u1]] as [number, number][]).filter(([p, r]) => r - p > 0.3) };
+}

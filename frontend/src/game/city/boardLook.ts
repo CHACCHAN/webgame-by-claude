@@ -109,7 +109,7 @@ export function boardLook({ wall, face, grid, dx, dy, px, sheets, level, rnd }: 
       const soft = (l: number): N => (texture(sheets, at) as N).depth(sheet.toInt()).level(max(lod, l)).rgb;
       const inside: N = smoothstep(0, 0.09, edge), near: N = soft(2.6), wide: N = soft(4.4).mul(inside);
       const strong: N = smoothstep(0.1, 0.42, max(c.x, max(c.y, c.z))).toVar();
-      const core: N = c.mul(strong).mul(mix(float(1.15), BOARDS.neon, neon)).toVar();
+      const core: N = c.mul(strong).mul(mix(float(0.85), BOARDS.neon, neon)).toVar();
       const halo: N = near.mul(near).mul(0.5).add(wide.mul(wide).mul(1.1)).add(wide.mul(0.04)).mul(mix(float(0.7), float(1.6), neon)).mul(BOARDS.halo);
       shines.assign(core.add(halo.mul(float(1).sub(strong.mul(0.7)))));
       // (a channel letter is dimmer at its rim; a glass tube shows where it is held)
@@ -135,9 +135,12 @@ export function boardLook({ wall, face, grid, dx, dy, px, sheets, level, rnd }: 
     out.albedo.mulAssign(float(1).sub(rim.mul(0.5)));
   }).ElseIf(make.equal(MAKE.vinyl), () => {
     // ---- vinyl, strung tight at its eyes and never quite flat
+    // (in a white case: paper or film, stuck flat on glass or a wall, the shop's light through it)
+    const flat: N = step(abs(box.sub(1)), 0.5).toVar();
     const pull: N = sin(x.mul(5.3).add(blot.r.mul(4)).add(seed)).mul(0.09).add(blot.g.sub(0.5).mul(0.35));
-    out.slope.assign(vec2(pull, sin(y.mul(4.1).add(blot.b.mul(5))).mul(0.07))), out.rough.assign(0.36);
-    out.emit.assign(c.mul(on).mul(level));
+    out.slope.assign(vec2(pull, sin(y.mul(4.1).add(blot.b.mul(5))).mul(0.07))), out.rough.assign(mix(0.36, 0.62, flat));
+    out.slope.mulAssign(float(1).sub(flat.mul(0.85)));
+    out.emit.assign(c.mul(mix(on, max(lit, 0), flat)).mul(level));
   }).ElseIf(make.equal(MAKE.plate), () => {
     // ---- enamelled metal: a turned edge, a bolt in each corner, rust that has begun there and at the rim
     const cx: N = x.min(W.sub(x)), cy: N = y.min(H.sub(y)), inset: N = min(min(W, H).mul(0.14), 0.045);

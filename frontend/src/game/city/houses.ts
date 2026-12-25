@@ -69,9 +69,12 @@ export class Walls {
     }
     for (let i = 1; i + 1 < n; i++) this.index.push3(o, o + i, o + i + 1);
   }
-  /** a front of glass, `w` × `h` m, with room `cell` of the rooms' picture behind it, made as `pane` says (`PANE`) */
-  pane(a: V3, b: V3, c: V3, d: V3, w: number, h: number, seed: number, cell: number, pane: number, light: number) {
-    this.plate([a, b, c, d], [[0, 0, w, h], [w, 0, w, h], [w, h, w, h], [0, h, w, h]], [FRONT.pane, seed, cell, pane], [light, 1, 0, 0]);
+  /**
+   * A piece of a shop's front, `w` × `h` m in all from the pavement to the lintel: glass from (u0, v0) to (u1, v1) on it, room `cell`
+   * behind it, made as `pane` says (`glazing.ts` `PANE`); `door`: the way in: its middle and width (m), 1 where it stands open.
+   */
+  pane(a: V3, b: V3, c: V3, d: V3, [u0, v0, u1, v1]: readonly [number, number, number, number], w: number, h: number, seed: number, cell: number, pane: number, light: number, door: readonly [number, number, number] = [0, 0, 0]) {
+    this.plate([a, b, c, d], [[u0, v0, w, h], [u1, v0, w, h], [u1, v1, w, h], [u0, v1, w, h]], [FRONT.pane, seed, cell, pane], [light, ...door]);
   }
   buffers(): Buffers {
     return {
