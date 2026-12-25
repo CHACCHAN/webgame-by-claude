@@ -6,10 +6,11 @@
 import { KIND, USE, isLot, type Building, type Wall } from './format';
 import { opening, openingsOf } from './cladding';
 import { FRONT, FRONTS, HAS } from './fronts';
+import { machine } from './furniture';
 import type { Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, outer, paint, type Paint, type Solids } from './mesh';
+import { bar } from './shapes';
 import { Plane, glow } from './shops';
-import { bar } from './street';
 import type { Spots } from './things/spots';
 
 /** the ground round a house (m, from the tile's corner): what kind it is (−1: another tile's), how high */
@@ -168,19 +169,11 @@ function pot(s: Solids, x: number, y: number, z: number, d: Dice) {
   bush(s, x, y + h * 0.8, z, r * d.range(1.1, 1.7), d.range(0.25, 0.85), d.pick(LEAF));
 }
 
-/** a machine selling drinks: its window lit, the cans in three rows (no maker's name on it) */
+/** a machine selling drinks (`furniture.ts`), the light it throws, the room it takes */
 export function vending(o: HomeOut, f: Plane, u: number, y: number, back: number, d: Dice) {
   if (o.spots) o.spots.machines.push({ f, u }), o.spots.keep(f, u - 0.52, u + 0.52, 1.4);
-  const s = o.low, body = paint(d.pick(['#dcdcd8', '#b3241c', '#1f4f9c', '#e6e4dc', '#dcdcd8']), STUFF.paint), front = back + 0.72, W = 0.5;
-  f.box(o.solids, u - W, u + W, y, y + 1.83, back, front, body);
-  const lit: Paint = [0.86, 0.93, 1, STUFF.board], face = (u0: number, u1: number, y0: number, y1: number, out: number, c: Paint) => s.quad(f.p(u0, y0, out), f.p(u1, y0, out), f.p(u1, y1, out), f.p(u0, y1, out), c);
-  face(u - W + 0.05, u + W - 0.05, y + 0.78, y + 1.76, front + 0.006, lit);
-  for (let r = 0; r < 3; r++) {
-    for (let i = 0; i < 9; i++) face(u - 0.4 + i * 0.09, u - 0.335 + i * 0.09, y + 0.92 + r * 0.29, y + 1.07 + r * 0.29, front + 0.012, paint(d.pick(['#7a2a1e', '#1d3f7a', '#2f6b3a', '#c9a227', '#3a2418', '#c8ccd0', '#8a1f2a']), STUFF.paint));
-    face(u - 0.43, u + 0.43, y + 0.875 + r * 0.29, y + 0.9 + r * 0.29, front + 0.012, DARK);
-  }
-  face(u - 0.36, u + 0.14, y + 0.16, y + 0.4, front + 0.008, BLACK), face(u + 0.24, u + 0.4, y + 0.5, y + 0.72, front + 0.008, STEEL);
-  glow(o.glows, f, u, 0.45, y + 1.25, front, [0.9, 0.97, 1.05], 0.9);
+  const front = machine(o, f, u, y, back, d), W = 0.5;
+  glow(o.glows, f, u, 0.45, y + 1.25, front, [0.9, 0.97, 1.05], 0.9, 0.5, 1.5);
   o.stops.push(f.x(u + W, front), f.z(u + W, front), f.x(u - W, front), f.z(u - W, front), f.zero + y, f.zero + y + 1.8);
 }
 

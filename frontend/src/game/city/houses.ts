@@ -13,6 +13,7 @@ import { coping, guardrail, eaves, rooftop, type Pitch } from './relief/roofs';
 import { buried, dress, homely, machineAt, planHome, vending, type Land, type Side } from './homes';
 import { addMasts } from './redlamps';
 import { boxOf, roofPlan, type RoofPart } from './roofPlan';
+import { CASE, MAKE } from './signs';
 import { Plane, frontSigns, hasFront, streetFront } from './shops';
 import type { Spots } from './things/spots';
 
@@ -70,9 +71,11 @@ export class Walls {
     }
     for (let q = 0; q < t.length; q += 3) this.index.push3(o + t[q], o + t[q + 2], o + t[q + 1]);
   }
-  /** a cell (u0, v0, u1, v1) of the signs' picture, lit from within by `lit` */
-  board(a: V3, b: V3, c: V3, d: V3, [u0, v0, u1, v1]: readonly [number, number, number, number], lit: number) {
-    this.plate([a, b, c, d], [[u0, v0, 0, 0], [u1, v0, 0, 0], [u1, v1, 0, 0], [u0, v1, 0, 0]], [FRONT.board, 0, lit, 0], [1, 1, 0, 0]);
+  /** a cell (u0, v0, u1, v1) of the signs' pictures, lit by `lit`, built as `s` says (`boardLook.ts` draws it) */
+  board(a: V3, b: V3, c: V3, d: V3, [u0, v0, u1, v1]: readonly [number, number, number, number], lit: number, s: Board = {}) {
+    // (its size and the place on it in metres: a sign may be put together from several of these)
+    const w = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), h = Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]), x0 = s.x0 ?? 0, x1 = x0 + w;
+    this.plate([a, b, c, d], [[u0, v0, x0, 0], [u1, v0, x1, 0], [u1, v1, x1, h], [u0, v1, x0, h]], [FRONT.board, s.seed ?? 0, lit, (s.make ?? (lit > 0 ? MAKE.box : MAKE.plate)) + 8 * (s.box ?? CASE.dark)], [s.W ?? w, h, s.wear ?? 0.4, 0]);
   }
   /**
    * A painted plate that sends headlights back to them, cut to an outline: its points (m) with their places in the
@@ -82,13 +85,16 @@ export class Walls {
     const o = this.count, n = pts.length;
     for (let i = 0; i < n; i++) {
       this.pos.push3(pts[i][0], pts[i][1], pts[i][2]), this.nor.push(Math.round(127 * nx), 0, Math.round(127 * nz), 0);
-      this.wall.push4(uv[i][0], uv[i][1], 0, 0), this.face.push4(FRONT.board, 0, SHEETING, 0), this.grid.push4(1, 1, 0, 0);
+      this.wall.push4(uv[i][0], uv[i][1], 0, 0), this.face.push4(FRONT.board, 0, SHEETING, MAKE.sheet), this.grid.push4(1, 1, 0, 0);
     }
     for (let i = 1; i + 1 < n; i++) this.index.push3(o, o + i, o + i + 1);
   }
-  /** a front of glass, `w` × `h` m, with room `cell` of the rooms' picture behind it, made as `pane` says (`PANE`) */
-  pane(a: V3, b: V3, c: V3, d: V3, w: number, h: number, seed: number, cell: number, pane: number, light: number) {
-    this.plate([a, b, c, d], [[0, 0, w, h], [w, 0, w, h], [w, h, w, h], [0, h, w, h]], [FRONT.pane, seed, cell, pane], [light, 1, 0, 0]);
+  /**
+   * A piece of a shop's front, `w` × `h` m in all from the pavement to the lintel: glass from (u0, v0) to (u1, v1) on it, room `cell`
+   * behind it, made as `pane` says (`glazing.ts` `PANE`); `door`: the way in: its middle and width (m), 1 where it stands open.
+   */
+  pane(a: V3, b: V3, c: V3, d: V3, [u0, v0, u1, v1]: readonly [number, number, number, number], w: number, h: number, seed: number, cell: number, pane: number, light: number, door: readonly [number, number, number] = [0, 0, 0]) {
+    this.plate([a, b, c, d], [[u0, v0, w, h], [u1, v0, w, h], [u1, v1, w, h], [u0, v1, w, h]], [FRONT.pane, seed, cell, pane], [light, ...door]);
   }
   buffers(): Buffers {
     return {
@@ -98,6 +104,15 @@ export class Walls {
       index: small(this.index.out, this.count),
     };
   }
+}
+/** how a sign is built: `MAKE`, `CASE`; a number for its accidents, how weathered it is (0 … 1); the whole sign's width and where this piece of it begins (m) */
+export interface Board {
+  make?: number;
+  box?: number;
+  seed?: number;
+  wear?: number;
+  W?: number;
+  x0?: number;
 }
 export interface Face {
   front: number;
@@ -202,6 +217,10 @@ export function lookOf(b: Building, seed: number, life: number, A: number): Look
   return { front, storeys: n, storey: n > 1 ? (H - ground) / (n - 1) : storey, ground, colour: clad.colour, life, bay, seed: own, balcony, clad, age, high };
 }
 
+const seedOf = (b: Building) => Math.imul(b.ring[0] + 7919 * b.ring[1], 31) + b.height;
+/** … by itself, as `addBuilding` builds it */
+export const lookFor = (b: Building, life: number) => lookOf(b, seedOf(b), life, Math.abs(area2(b.ring.map((v) => v / 100))) / 2);
+
 /** may have shops along the street */
 const trades = (b: Building) => b.use === USE.shop || b.use === USE.mixed || b.use === USE.office || b.use === USE.hotel;
 /** what one wall of it shows */
@@ -299,7 +318,7 @@ export interface HouseOut {
  */
 export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number, near: Land | null) {
   const n = b.ring.length / 2, P = b.ring.map((v) => v / 100), A = Math.abs(area2(P)) / 2;
-  const seed = Math.imul(b.ring[0] + 7919 * b.ring[1], 31) + b.height, l = lookOf(b, seed, life, A);
+  const seed = seedOf(b), l = lookOf(b, seed, life, A);
   const zero = b.base / 10, top = zero + b.height / 10, d = new Dice(seed ^ 0x51ed);
   const over = b.build === 3, foot = over ? zero + 5 : zero - 1.2;
   const pitched = !b.roofs.length && l.storeys <= 3 && b.height < 115 && (l.front === FRONT.siding || l.front === FRONT.mortar);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Node, type NodeBuilder } from 'three/webgpu';
 import { Fn, attribute, buffer, int, normalLocal, positionLocal, positionPrevious, vec4 } from 'three/tsl';
 import type { CarRig } from './CarModel';
+import { standsFor } from './carSurface';
 import { CASTER_LAYER } from './viewLayers';
 
 // Each corner has one caliper on the steering pivot and a rim and tyre on
@@ -197,6 +198,7 @@ export function joinWheels(rig: CarRig) {
     material.positionNode = posed;
     const mesh = new THREE.Mesh(joined(list), material);
     cullParts(mesh, list);
+    standsFor(mesh, list[0].mesh);
     mesh.name = 'wheels-' + source.name;
     mesh.userData.wheelMatrices = values;
     mesh.userData.wheelBefore = before;

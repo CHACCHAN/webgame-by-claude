@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Fn, If, Loop, diffuseColor, dot, int, positionWorld, renderGroup, smoothstep, uniform, uniformArray, vec3 } from 'three/tsl';
+import { Fn, If, Loop, diffuseColor, dot, int, positionWorld, renderGroup, smoothstep, uniform, vec3 } from 'three/tsl';
+import { renderTable } from './renderTable';
 import type { CarVisual } from './CarVisual';
 import type { Float, Vec4 } from './tslNoise';
 
@@ -7,7 +8,7 @@ import type { Float, Vec4 } from './tslNoise';
 // the nozzle, including when the aircraft pitches up to leave the field.
 const LIMIT = 6;
 const entries = Array.from({ length: LIMIT * 2 }, () => new THREE.Vector4());
-const data = uniformArray(entries).setGroup(renderGroup);
+const data = renderTable(entries);
 const count = uniform(0, 'int').setGroup(renderGroup);
 const origin = new THREE.Vector3(), axis = new THREE.Vector3();
 

@@ -13,9 +13,15 @@ export const MARK = {
   joint: 13,
   /** a track, u across from its middle, v along: sleepers and rails in the ballast (shade ≥ 0.5), or the rails alone with their grooves in a road; + 0.25: the trams' wider gauge (`railway.ts`) */
   track: 14,
+  /** a coloured piece of the carriageway (`laneColours.ts`), only where the ground is laid from photographs */
+  colour: 15,
+  /** a stretch of the carriageway laid in one go (`roadJobs.ts`): u across from the street's line, v along it; `shade`: how old it is */
+  job: 16,
 } as const;
 /** what a tree's pit shows (its `shade`): bare soil, or an iron grate with a round opening in its middle (`planting.ts`) */
 export const PIT_SOIL = 0.25, PIT_GRATE = 0.75;
+/** what a coloured piece of the carriageway shows (its `shade`) */
+export const LANE_RED = 0.25, LANE_ARROW = 0.75;
 
 const CELL = 400, ACROSS = Math.ceil((TILE * 100) / CELL);
 
@@ -99,8 +105,8 @@ export class Layer {
     }
   }
 
-  /** a strip along a line, from `a` to `b` cm to its left; u (m) across from the line, v (m) along */
-  strip(pts: number[], closed: boolean, a: number, b: number, kinds: number, mark: number, shade: number, lift?: number, v0 = 0) {
+  /** a strip along a line, from `a` to `b` cm to its left; u (m) across from the line, v (m) along. `ends`: it may go on past an end that lies on the tile's edge */
+  strip(pts: number[], closed: boolean, a: number, b: number, kinds: number, mark: number, shade: number, lift?: number, v0 = 0, ends = true) {
     const n = pts.length / 2, m = closed ? n : n - 1;
     let v = v0;
     for (let i = 0; i < m; i++) {
@@ -111,7 +117,7 @@ export class Layer {
       // mitred at the joints
       const p = i > 0 || closed ? miter(pts, n, i, closed) : [nx, nz], q = j < n - 1 || closed ? miter(pts, n, j, closed) : [nx, nz];
       // (a way cut off at the tile's edge goes on beyond it: a strip ends square, and one of its corners would stay open)
-      const wide = Math.max(Math.abs(a), Math.abs(b)), e = !closed && i === 0 ? over(ax, az, tx, tz, wide) : 0, f = !closed && j === n - 1 ? over(bx, bz, tx, tz, wide) : 0;
+      const wide = Math.max(Math.abs(a), Math.abs(b)), e = ends && !closed && i === 0 ? over(ax, az, tx, tz, wide) : 0, f = ends && !closed && j === n - 1 ? over(bx, bz, tx, tz, wide) : 0;
       const sx = ax - tx * e, sz = az - tz * e, ex = bx + tx * f, ez = bz + tz * f;
       this.lay([sx + p[0] * a, sz + p[1] * a, ex + q[0] * a, ez + q[1] * a, ex + q[0] * b, ez + q[1] * b, sx + p[0] * b, sz + p[1] * b],
         [(-(ax * nx + az * nz)) / 100, nx / 100, nz / 100, v - (ax * tx + az * tz) / 100, tx / 100, tz / 100], kinds, mark, shade, lift);
@@ -291,7 +297,7 @@ export function digs(l: Layer, borders: Border[], seed: number) {
     while (lift < 0.27 && under.some((q) => Math.abs(q[4] - lift) < 0.01)) lift += 0.02;
     laid.push([x0, x1, z0, z1, lift]);
     l.strip(line, false, -w / 2, w / 2, ROAD, MARK.patch, (tone * 16 + step) / 255, lift);
-    for (const [i, j] of [[0, 2], [n - 2, n - 4]]) l.rect(line[i], line[i + 1], Math.atan2(line[j] - line[i], line[j + 1] - line[i + 1]) + Math.PI / 2, 8, w, ROAD, MARK.tar, 0.05, lift + 0.05);
+    for (const [i, j] of [[0, 2], [n - 2, n - 4]]) l.rect(line[i], line[i + 1], Math.atan2(line[j] - line[i], line[j + 1] - line[i + 1]) + Math.PI / 2, 8, w, ROAD, MARK.tar, 0.03, lift + 0.05);
   };
   for (const { b, to } of roadsides(borders)) {
     const len = lengthOf(b.pts);
@@ -322,6 +328,9 @@ export function digs(l: Layer, borders: Border[], seed: number) {
   }
 }
 
+/** a cover's `shade`: big or small, and which of four pictures */
+const coverOf = (big: boolean, picture: number) => (big ? 0.5 : 0) + (picture + 0.5) / 8;
+
 /** iron covers: the sewer's in a row along the carriageway, small ones by the kerb, a few on the pavements */
 export function covers(l: Layer, tile: Tile, seed: number) {
   const d = new Dice(seed ^ 0x3c1);
@@ -329,13 +338,13 @@ export function covers(l: Layer, tile: Tile, seed: number) {
     const len = lengthOf(b.pts), off = d.range(190, 330);
     for (let s = d.range(300, 3500); s < len; s += d.range(2200, 4200)) {
       const big = beside(b.pts, s, s + 10, to * off), small = d.chance(0.5) ? beside(b.pts, s + 600, s + 610, to * d.range(70, 110)) : null;
-      if (big && whole(big, 125)) l.rect(big[0], big[1], d.next() * 6.28, 88, 88, ROAD, MARK.cover, 0.75, 0.3);
-      if (small && whole(small, 85)) l.rect(small[0], small[1], d.next() * 6.28, 60, 60, ROAD, MARK.cover, 0.25, 0.3);
+      if (big && whole(big, 142)) l.rect(big[0], big[1], d.next() * 6.28, 100, 100, ROAD, MARK.cover, coverOf(true, d.int(3)), 0.3);
+      if (small && whole(small, 95)) l.rect(small[0], small[1], d.next() * 6.28, 66, 66, ROAD, MARK.cover, coverOf(false, d.int(4)), 0.3);
     }
   }
   for (let i = 0; i < 8; i++) {
-    const x = d.range(100, TILE * 100 - 100), z = d.range(100, TILE * 100 - 100), big = d.chance(0.6), r = big ? 88 : 60;
-    l.rect(x, z, d.next() * 6.28, r, r, WALK, MARK.cover, big ? 0.75 : 0.25, 0.3);
+    const x = d.range(100, TILE * 100 - 100), z = d.range(100, TILE * 100 - 100), big = d.chance(0.6), r = big ? 64 : 40;
+    l.rect(x, z, d.next() * 6.28, r, r, WALK, MARK.cover, coverOf(big, d.int(3)), 0.3);
   }
 }
 

@@ -5,8 +5,10 @@ Every asset in the game is listed here with its source, licence and modification
 ## Environment constraint
 At the start the cloud network policy blocked the free asset hosts, so the first assets were generated
 procedurally in code (original work of this project, same licence as the code). The owner later allowed some
+domains: `ambientcg.com` downloads work, `api.polyhaven.com` works; `dl.polyhaven.org` (the file host) was
+blocked until 2026-12-25 and works since. Every photo texture has a procedural fallback.
 domains: `ambientcg.com` downloads work, `api.polyhaven.com` works but `dl.polyhaven.org` (the file host) is
-still blocked, so Poly Haven files cannot be fetched. Every photo texture has a procedural fallback.
+still blocked, so Poly Haven files cannot be fetched (since 2026-12 they can: the town's floors below). Every photo texture has a procedural fallback.
 
 | Asset | Where | Source / method | Licence | Notes |
 |---|---|---|---|---|
@@ -14,6 +16,7 @@ still blocked, so Poly Haven files cannot be fetched. Every photo texture has a 
 | Wheels, tyres, brakes | `CarModel.ts` | Lathe/extrude geometry | Project | |
 | Number plates | `CarModel.ts` | Canvas-drawn, fictional "朧" region | Project | |
 | Number plate of the Japanese cars (hayate, r34, s15, supra, raijin) | `tools/blender/textures/plate_japan.png`, drawn by `tools/blender/cars/plate_picture.py` | Own drawing: the figures as strokes, place, class number and kana in Noto Sans CJK (OFL), fictional "朧" region; figures 80 × 40 mm on the 330 × 165 mm plate, as published (<https://kuruma-news.jp/post/524317>) | Project | |
+| Light inside the tail lenses (`textures/lamps/<id>.webp`: ten cars and bikes, 129 KB) | `tools/blender/cars/lens_glow.py` | Own drawing: what shines through each part of a lens (the bulb's image in every rib, diodes, reflector cups), painted on the lenses' own texture places | Project | |
 | Terrain heightfields | `src/game/track/terrain.ts` | Noise + road-driven interpolation | Project | |
 | Road, guardrails, walls, rock shed, bridge | `TrackScenery.ts`, `roadGeometry.ts` | Swept profiles along the centerline | Project | |
 | Asphalt, concrete, lattice, ground textures (fallback) | `src/game/render/textures.ts` | Canvas noise generators | Project | Used when a photo texture below is missing |
@@ -74,6 +77,25 @@ Color with the Displacement map in alpha (from 96 to 255), `<layer>_n.webp` = No
 | `shotcrete` | Concrete035 (Color and Displacement only) | sprayed slopes |
 | `concrete` | Concrete034 | kerbs, gutters, copings, slope frames, rock shed, bridge, the autobahn's structures |
 
+### The town's ground (2026-12-25)
+For `city/streetFloor.ts` (Shinjuku at quality high and up, 512 px at high, 1024 px at ultra): one array of fifteen layers
+in `frontend/public/textures/floors/{1024,512}/`, `<layer>_c.webp` = colour with the height in alpha, `<layer>_s.avif` = normal x and y,
+roughness, occlusion; packed by `node tools/surface-arrays.cjs floors` from `tools/surfaces/floors.json` (which source, how
+wide, brought to which mean colour). All sources CC0 1.0.
+
+| Layer | Source | Used for |
+|---|---|---|
+| `worn`, `closed`, `fresh`, `tired` | ambientCG Asphalt031, Asphalt023L, Asphalt015, Asphalt022 | carriageways and car parks of four ages, closed cuts, rings round covers |
+| `granite` | ambientCG Granite002A | kerb stones, slabs, forecourts |
+| `cast`, `floated` | ambientCG Concrete047A, Concrete034 | gutters, kerbs, walls; yards round the houses |
+| `paver` | Poly Haven [Granular Concrete](https://polyhaven.com/a/granular_concrete), Dario Barresi, Michael Jenkins | concrete paving blocks, tactile paving |
+| `pebble` | Poly Haven [Gravel Concrete](https://polyhaven.com/a/gravel_concrete), Charlotte Baglioni, Dario Barresi | slabs with washed pebbles |
+| `soil` | Poly Haven [Park Dirt](https://polyhaven.com/a/park_dirt), Christopher Melani | bare soil, trees' pits |
+| `gravel` | Poly Haven [Gravel Ground 01](https://polyhaven.com/a/gravel_ground_01), Rob Tuytel | gravel, ballast |
+| `lawn` | Poly Haven [Grass Ground](https://polyhaven.com/a/grass_ground), Charlotte Baglioni | grass |
+| `creeper` | Poly Haven [Brown Mud Leaves 01](https://polyhaven.com/a/brown_mud_leaves_01), Rob Tuytel | planted ground, banks |
+| `covers`, `masks` | own, drawn by `node tools/surfaces/floors-own.cjs` (no source images) | iron covers with invented patterns, gutter grates; cracks, chewing gum, stains, wear, fallen leaves |
+
 Our own, drawn in code by the same tool (no source images): `blockwall_c/n` (32 split-faced concrete blocks laid on the
 diagonal; the weather on the walls, their weep holes and joints are drawn by `render/weatheredConcrete.ts`, before and
 after in [the courses' sheet](visuals/courses/look-1.jpg)), `shotcrete_n` (the sprayed concrete's lumps), `cracks` (fatigue cracks, their pieces, grit for the road's wear),
@@ -84,6 +106,52 @@ only): `terrain/desert_ground.webp` (1024 px, 168 kB: cracked clay, desert pavem
 and `terrain/desert_ranges.webp` (2048 px, 329 kB: the far ranges' normals and washes after running water has worn the
 course's own land down; `frontend/tools/edwards-ranges.ts`, three to four minutes, to be run again after a change of that
 land: a vitest compares the stamp); before and after in [the courses' sheet](visuals/courses/look-5.jpg).
+
+### Photographed skies of the dawn and the night (2026-12-25)
+Quality high and ultra lay a photograph of a sky over the courses and the town at dawn and by night (`render/skyPhoto.ts`; the rain's
+is drawn). From Poly Haven (https://polyhaven.com, CC0 1.0, no attribution required), the "pure sky" 8k `.hdr` files, brought into
+`frontend/public/textures/sky/` by `python3 frontend/tools/sky-photo.py` (upper half, 4096 x 1024, the sun in the middle column).
+
+| File | Poly Haven asset | Author | Where |
+|---|---|---|---|
+| `cumulus.webp` (275 kB) | Kloppenheim 06 (Pure Sky) | Greg Zaal | Oboro, Tenrou, the autobahn, Shinjuku |
+| `fleece.webp` (337 kB) | Evening Road 01 (Pure Sky) | Sergej Majboroda | Kirifuri |
+| `cirrus.webp` (175 kB) | Rocky Ridge (Pure Sky) | Greg Zaal | Edwards |
+| `moonlit-cumulus.webp` (365 kB) | Sunflowers (Pure Sky) | Sergej Majboroda, sky edits Jarod Guest | by night (a day's sky, darkened and tinted by the game): Oboro, Tenrou, the autobahn, Shinjuku |
+| `moonlit-fleece.webp` (316 kB) | Kloofendal 38d Partly Cloudy (Pure Sky) | Greg Zaal, sky edits Jarod Guest | by night: Kirifuri, Edwards |
+### Photographed grounds, bark and concrete of the courses (quality ultra, 2026-12-25)
+
+One array of 24 pictures, `frontend/public/textures/nature/1024/<layer>_c.webp` (colour, height in alpha) and `_s.avif` (normal,
+roughness, occlusion), built by `SIZES=1024 node tools/surface-arrays.cjs nature` from `tools/surfaces/nature.json`: scaled to
+1,024 px, the slow stains divided out, some brought to a measured mean colour. 18 MB, fetched at quality ultra only
+(`render/naturePhotos.ts`; an airfield fetches three of them). All sources are CC0 1.0; credited here all the same.
+
+| Layer | Source | Wide | Used for |
+|---|---|---|---|
+| `asphalt` | ambientCG [Asphalt031](https://ambientcg.com/view?id=Asphalt031) | 1.7 m | the passes', the motorway's and the towns' common asphalt |
+| `asphaltNew` | Poly Haven [asphalt_pit_lane](https://polyhaven.com/a/asphalt_pit_lane) (Dimitrios Savva) | 2 m | newer sections and repair patches |
+| `asphaltOld` | Poly Haven [asphalt_02](https://polyhaven.com/a/asphalt_02) (Rob Tuytel) | 3 m | old sections with long cracks; Edwards' taxiways |
+| `needles` | Poly Haven [forest_leaves_04](https://polyhaven.com/a/forest_leaves_04) (Rob Tuytel) | 1.5 m | woods' floors, the heap along the road's edge |
+| `leaves` | Poly Haven [forest_leaves_03](https://polyhaven.com/a/forest_leaves_03) (Rob Tuytel, Dimitrios Savva) | 2.3 m | woods' floors, the heap along the road's edge |
+| `mossFloor` | Poly Haven [forest_leaves_02](https://polyhaven.com/a/forest_leaves_02) (Rob Tuytel) | 3.001 m | damp woods |
+| `twigs` | Poly Haven [forrest_ground_01](https://polyhaven.com/a/forrest_ground_01) (Rob Tuytel) | 2 m | open ground between shrubs |
+| `bank` | Poly Haven [brown_mud_leaves_01](https://polyhaven.com/a/brown_mud_leaves_01) (Rob Tuytel) | 1.3 m | bare banks and cuts |
+| `stony` | Poly Haven [rocks_ground_02](https://polyhaven.com/a/rocks_ground_02) (Rob Tuytel) | 2 m | the foot of slopes |
+| `gravel` | Poly Haven [rocky_trail](https://polyhaven.com/a/rocky_trail) (Amal Kumar) | 2 m | shoulders, grit in the gutter |
+| `grass` | ambientCG [Grass004](https://ambientcg.com/view?id=Grass004) | 2 m | turf |
+| `rockMossy` | Poly Haven [mossy_rock](https://polyhaven.com/a/mossy_rock) (Rob Tuytel) | 3 m | mossy boulders and faces |
+| `rock` | Poly Haven [rock_wall_02](https://polyhaven.com/a/rock_wall_02) (Rob Tuytel) | 2 m | boulders and faces |
+| `strata` | Poly Haven [lichen_rock](https://polyhaven.com/a/lichen_rock) (Rico Cilliers) | 2 m | the caldera's beds |
+| `crag` | Poly Haven [rock_face_03](https://polyhaven.com/a/rock_face_03) (Dario Barresi, Rico Cilliers) | 2.7 m | the caldera's crags |
+| `farTurf` | Poly Haven [aerial_grass_rock](https://polyhaven.com/a/aerial_grass_rock) (Rob Tuytel) | 15 m | hillsides from 16–62 m on (light and dark only) |
+| `farRocks` | Poly Haven [aerial_rocks_02](https://polyhaven.com/a/aerial_rocks_02) (Rob Tuytel) | 50 m | rock faces from there on (light and dark only) |
+| `farCrags` | Poly Haven [aerial_rocks_04](https://polyhaven.com/a/aerial_rocks_04) (Rob Tuytel) | 80 m | the caldera's faces from there on (light and dark only) |
+| `barkPine` | Poly Haven [pine_bark](https://polyhaven.com/a/pine_bark) (Dimitrios Savva) | 2 m | akamatsu, Fichte |
+| `barkCedar` | Poly Haven [japanese_cedar_bark](https://polyhaven.com/a/japanese_cedar_bark) (Charlotte Baglioni) | 1 m | sugi, hinoki |
+| `barkBeech` | Poly Haven [chinese_hackberry_bark](https://polyhaven.com/a/chinese_hackberry_bark) (Charlotte Baglioni) | 1.8 m | buna |
+| `cast` | Poly Haven [concrete_wall_006](https://polyhaven.com/a/concrete_wall_006) (Dario Barresi, Charlotte Baglioni) | 2 m | beams, copings, kerbs, channels, structures |
+| `sprayed` | Poly Haven [rough_concrete](https://polyhaven.com/a/rough_concrete) (Dimitrios Savva) | 1.23 m | sprayed walls (吹付) |
+| `slab` | Poly Haven [gravel_concrete_03](https://polyhaven.com/a/gravel_concrete_03) (Charlotte Baglioni) | 2.1 m | Edwards' runway and apron |
 
 ## Car models (all our own since 2026-11-10; Sketchfab models before)
 Since 2026-11-10 every car is our own Blender model (table below); no third-party car model is left in the game.
@@ -364,6 +432,10 @@ and junctions. No model, texture or photograph of any survey is in the game.
 |---|---|---|
 | `signs.webp` | shop fronts', projecting and roof signs; the traffic signs after 道路標識令 | `tools/city/signs.cjs` (drawn in a browser's canvas) |
 | `names.webp` | 128 tenants' plates | same |
+| `more.webp` | 40 more fascias (letting agents, clinics, blank ones among them), 32 more projecting signs | same |
+| `print.webp` | what is stuck and hung on a front: posters, menus and wax dishes in their cases, a door's cloths, stickers, notices, film; the plates on poles; the faces of the drink machines | same, with 12 dishes of our own (Blender, Cycles: `tools/blender/city/dishes.py`) |
+| `side.webp` | small square signs, panels that cover a storey, paper lanterns, the cloths on lamp posts | same, same dishes |
+| `shops/<0 … 15>.webp` | the shops as one looks into them from the front and from both sides (colour, and in the alpha how deep every point lies); quality ultra | own Blender models, Cycles: `tools/blender/city/shop_views.py`, packed by `tools/city/shops.cjs` |
 | `boards.webp` | the blue guide signs and the junctions' names, from the data's own index | `tools/city/boards.cjs` |
 | `rooms.webp` | the rooms behind the windows: 16 shops, 8 offices, 16 homes | own Blender models, Cycles: `tools/blender/city/interiors.py` (sheet: `docs/visuals/city/rooms.jpg`) |
 | `rooms-upper.webp` | the 8 offices and 16 homes at twice the size, for quality ultra | the same (`--only <their names> --samples 28`, then `rooms_pack.py` writes it) |
@@ -420,11 +492,14 @@ Each file knows the stamp of the models it was made from; a vitest fails when a 
 
 **The town's people** (`frontend/public/models/people/`; own work: no scan, no photograph, no
 recorded movement, nobody's likeness, no brand and nothing written on their clothes)
+**The town's people** (`frontend/public/models/people/`, release switch `citypeople`; own work: no scan, no body or face of
+anybody else's; made in Python without Blender: `tools/blender/people/requirements.txt`):
 
-| File | What | Made by |
-|---|---|---|
-| `people.bin` | the shapes (heads, hair, clothes, shoes, bags, glasses, masks, telephones) at four levels, the bones' matrices of the gaits and poses, where each shape's square lies in the pictures | `tools/blender/people/people.py`: bodies built after the published means of Japanese adults (AIST body dimensions 1991-92, size survey 2004-06: heights of the joints, breadths, girths), clothes draped on them by Blender's cloth, a gait worked out from the textbooks' joint angles of normal walking (Winter; Perry) with the standing foot held to the ground |
-| `cloth.webp`, `dye.webp` | folds and hollows; where the second and third colour go, light and dark of the cloth, where hair ends | same, then `tools/people-atlas.cjs` |
+| File | What | Built by |
+| --- | --- | --- |
+| `people.bin` | the shapes (eleven heads, hair, clothes, shoes, bags, glasses, masks, telephones) at four levels, the bones' matrices of the gaits and poses, where each shape's square lies in the pictures | `tools/blender/people/people.py`: bodies and heads built after the published means of Japanese adults (AIST body dimensions 1991-92, head dimensions 2001, size survey 2004-06), clothes cut from flat patterns, sewn and settled on them by a cloth solver of our own (`people_cut.py`, `people_solve.py`), a gait worked out from the textbooks' joint angles of normal walking (Winter; Perry) with the standing foot held to the ground |
+| `cloth.webp`, `dye.webp` | folds, seams and hollows; where the second and third colour go, light and dark of the cloth and the skin, where hair ends | same, then `tools/people-atlas.cjs` |
+| `weave.avif` | threads of cotton, knitwear, denim, wool, the grain of leather (slopes and light and dark), pores | `tools/people-weave.cjs` from ambientCG (CC0 1.0, https://ambientcg.com) Fabric036, Fabric018, Fabric069, Fabric030, Leather037 (1K-JPG, downloaded 2026-12-26); the pores are worked out in the script |
 
 Umbrellas are drawn in code (`src/game/city/people/PeopleView.ts`). Sheets: `docs/visuals/city/people-*.jpg`.
 
@@ -461,7 +536,8 @@ Sizes and weights come from standards and dealers' tables, named kind by kind in
 The fonts these pictures were drawn with, all SIL OFL 1.1, from npm `@fontsource/*`, used for drawing only (no font
 file of these is shipped beyond the two the interface has anyway): Zen Kaku Gothic New, Shippori Mincho, Dela Gothic
 One, Reggae One, Potta One, Yusei Magic, Kaisei Decol, Yuji Syuku, Mochiy Pop One, Zen Antique, M PLUS Rounded 1c,
-RocknRoll One.
+RocknRoll One; for the signs, the plates and the print since 12-26 also BIZ UDPGothic, Noto Sans JP, Noto Serif JP, Yuji Boku,
+Zen Maru Gothic, Kaisei Tokumin, DotGothic16, Oswald, Barlow Condensed.
 
 ## Instruments and touch controls (own drawings, 2026-12-24)
 

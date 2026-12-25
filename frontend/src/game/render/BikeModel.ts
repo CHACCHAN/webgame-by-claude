@@ -5,6 +5,7 @@ import type { WheelState } from '../vehicle/VehicleSim';
 import type { CarSpec } from '../vehicle/carSpecs';
 import { adoptMaterials, createCarMaterials, modelAnchors, type CarMaterials, type CarRig } from './CarModel';
 import { damp, clamp, smoothstep, wrapAngle } from '../util/math';
+import { lensGlow, lightLenses } from './lampGlass';
 import { baked, mergeRigidParts } from './mergeParts';
 import { BIKE_MOVED, type HullSource } from './shadowHull';
 import { asset } from '../../files';
@@ -46,8 +47,9 @@ export async function loadBikeModels(ids: string[]) {
   await Promise.all(
     todo.map(async (id) => {
       try {
-        const gltf = await loader.loadAsync(asset(`/models/bikes/${id}.glb`));
+        const [gltf, glow] = await Promise.all([loader.loadAsync(asset(`/models/bikes/${id}.glb`)), lensGlow(id)]);
         prepareBike(gltf.scene);
+        lightLenses(gltf.scene, glow);
         templates.set(id, gltf.scene);
       } catch {
         // no model yet: the procedural stand-in

@@ -57,7 +57,11 @@ const IDLE: Record<string, number> = { stand: 6.5, wait: 7.5, talk: 5, oldstand:
 
 interface Moves {
   gaits: Clip[];
+  /** a walk of some: a woman's in high heels, a broad man's */
+  own: Clip;
   old: Clip;
+  /** columns from a clip's first to its arms' */
+  arms: number;
   idle: Record<string, Clip>;
   arm: Record<string, number>;
   head: Record<string, number>;
@@ -66,7 +70,7 @@ export type Repertoire = Record<Sex, Moves>;
 
 export function repertoire(f: Figures): Repertoire {
   const of = (sex: Sex): Moves => ({
-    gaits: PACES.map((n) => f.clip(sex, n)), old: f.clip(sex, 'old'), idle: Object.fromEntries(Object.keys(IDLE).map((n) => [n, f.clip(sex, n)])),
+    gaits: PACES.map((n) => f.clip(sex, n)), own: f.clip(sex, 'own'), old: f.clip(sex, 'old'), arms: f.arms, idle: Object.fromEntries(Object.keys(IDLE).map((n) => [n, f.clip(sex, n)])),
     arm: Object.fromEntries(['phone', 'pocket', 'strap', 'carry', 'umbrella', 'speak', 'fold', 'clasp'].map((n) => [n, f.over(sex, 'arm', n)])),
     head: Object.fromEntries(['phone', 'look', 'speak'].map((n) => [n, f.over(sex, 'head', n)])),
   });
@@ -142,10 +146,13 @@ export class Gait {
     this.pace = k;
     (this.least = k ? FASTER[k - 1] - 0.06 : -1), (this.most = look.short && k === 0 ? 1.36 : FASTER[k] + 0.06);
     const runs = k === 3, calls = who.mode === MODE.phone && !runs && !held;
+    const shoes = look.wear.shoes?.shape, own = k < 2 && v > 0.8 && (look.sex === 'w' ? shoes === 'w:pump' || shoes === 'w:boot' : look.girth > 1.02 && dice(19) < 0.6);
+    // (some hardly swing their arms, some swing one of them wide: the arms of another pace, in step)
+    const swing = k > 2 || own ? 0 : dice(20) < 0.22 ? moves.gaits[0].at + moves.arms : k < 2 && dice(20) > 0.86 ? moves.gaits[2].at + moves.arms : 0;
     const walk: Pose = {
-      clip: who.kind === KIND.older && v < 1.15 ? moves.old : moves.gaits[k],
-      left: held || (calls ? arm.phone : look.left && !(runs && look.left === 'pocket') ? arm[look.left] : 0),
-      right: other || (look.right && !(runs && look.right === 'pocket') ? arm[look.right] : 0),
+      clip: who.kind === KIND.older && v < 1.15 ? moves.old : own ? moves.own : moves.gaits[k],
+      left: held || (calls ? arm.phone : look.left && !(runs && look.left === 'pocket') ? arm[look.left] : swing),
+      right: other || (look.right && !(runs && look.right === 'pocket') ? arm[look.right] : swing),
       head: calls ? head.phone : 0,
     };
     // ---- standing: in a talk everybody speaks for some seconds in turn; who waits may look at his telephone

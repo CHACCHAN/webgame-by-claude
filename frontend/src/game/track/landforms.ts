@@ -382,8 +382,12 @@ export const MOJAVE: Landform = {
       const wash = noise2(fx - 5.1, fz - 3.7);
       const channel = ridged(fx * 1.97 + 4.2 + v * wash, fz * 1.96 - 3.31 - u * wash, 2);
       const bankHeight = 48 + 84 * bank + 80 * wash + (channel - 0.46) * 69;
-      h += rise * (mass * 0.943 + (folds - 0.5) * 29)
-        + toe * smoothstep(4970, 5610, far) * Math.max(0, bankHeight);
+      // They stand for ranges five to ten times as far off, as high in the view as those are: the San Gabriels in the south
+      // some two degrees over the lake, the hills in the north and east hardly one (at their own height they ringed it in).
+      const [cx, cz] = ED.at(4520, 1510);
+      const tall = 0.24 + 0.27 * smoothstep(-0.15, 0.85, (z - cz) / Math.max(1, Math.hypot(x - cx, z - cz)));
+      h += rise * tall * (mass * 0.943 + (folds - 0.5) * 29)
+        + (0.14 + 0.5 * tall) * toe * smoothstep(4970, 5610, far) * Math.max(0, bankHeight);
     }
     return h;
   },

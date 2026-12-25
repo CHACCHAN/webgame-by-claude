@@ -1358,6 +1358,7 @@ function placeAutobahn(track: Track, terrain: TerrainData, quality: SceneryQuali
           track, from: E + 3.3, to: E + 8.4, free: (s) => !inRanges(s, bridges, 8) && !inRanges(s, forests, 2) && (s < e0 - 6 || s > gore + 480) })
       : undefined,
     rocks: false,
+    wood: inForest,
     vegetation: quality.vegetation,
     style: 'autobahn',
   });

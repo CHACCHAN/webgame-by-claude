@@ -17,11 +17,15 @@ import { CarVisual, TAIL_LAMP } from './render/CarVisual';
 import { jetLightSources } from './render/jetGround';
 import { REAR_LIGHT, rearLightSources } from './render/rearGround';
 import { clearing } from './render/instancing';
-import { canopyFace, crownDepth, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
+import { canopyFace, crownDepth, crownFill, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, sunflecks, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
 import { WALLS } from './render/weatheredConcrete';
 import { HILLSIDE } from './render/terrainMaterial';
 import { LITTER } from './render/litter';
 import { BLOOM, LENS } from './render/lens';
+import { HELD, METER } from './render/meter';
+import { NEAR } from './render/nearLight';
+import { SKY_PHOTO, loadSkyPhotos } from './render/skyPhoto';
+import { TONE } from './render/tone';
 import { occlusionStrength } from './render/ambientOcclusion';
 import { COVER_SETS, loadedSpecies, vegetationFiles } from './render/vegetationPlanting';
 import { CASTER_LAYER, PICTURE_LAYER } from './render/viewLayers';
@@ -38,7 +42,7 @@ import { LAMP_BEAM, LAMP_CANDELA } from './render/lampField';
 import { registerLampField } from './render/lampFieldNode';
 import { LightAtlas } from './render/lightAtlas';
 import { HEADLIGHT, LightRig } from './render/LightRig';
-import { BEAM } from './render/beamPattern';
+import { BEAM, beamDetail } from './render/beamPattern';
 import { RETRO, retroLevel } from './render/retroreflect';
 import { barriersAround, lampStreak, lampsAround, mirrorLamps, showSurroundings } from './render/carSurface';
 import { PROBE, followProbe, makeProbe, probeCut } from './render/reflectionProbe';
@@ -56,6 +60,7 @@ import { ATTRACT_CAR, ensureVehicleModels, onModelWait, releaseUnusedVehicleMode
 import { KIRIFURI_CARS, loadTrafficModels } from './render/trafficModels';
 import { loadParkedJets, parkedStats } from './render/parkedJets';
 import { loadServiceVehicles } from './render/airfieldService';
+import { loadNaturePhotos } from './render/naturePhotos';
 import { loadRockPhotos, loadSurfaceTextures } from './render/surfaceTextures';
 import { loadProps } from './render/props';
 import { loadRoadsideModels } from './render/roadsideModels';
@@ -98,7 +103,6 @@ import type { TrackProjection } from './track/Track';
 import { trainFaceZ, trainNose } from './render/TrainModel';
 import { specForLivery, trainCars } from './vehicle/trains';
 import { City, openCity, orOff, type CityFiles } from './city/City';
-import { WALL_SIZE } from './city/wallSet';
 import type { RoamNet } from './net/RoamNet';
 import { openWay } from './roam/houseSight';
 import { roadUnder, showroom } from './roam/showroom';
@@ -314,7 +318,9 @@ const _beamFwd = new THREE.Vector3(), _beamTo = new THREE.Vector3();
  */
 const PUFFS = {
   smoke: { albedo: 0.75, day: '#d9d4cf' },
-  exhaust: { albedo: 0.3, day: '#c4c1bd' },
+  // (by day a third of it: what a warm engine lets out is not seen in the sun, and in the shade of the houses, in the sun's own colour
+  // ('#c4c1bd'), it hung as a brown stain over the road)
+  exhaust: { albedo: 0.3, day: '#b2b6bc' },
   gun: { albedo: 0.5, day: '#cfc9c2' },
 };
 /**
@@ -365,6 +371,9 @@ export class Game {
   /** leaves cut out by chance where frames are gathered over time (`render/vegetation.ts`), and the weather on the walls (`render/weatheredConcrete.ts`): live, for a pair */
   readonly softLeaves = softLeaves;
   readonly crownDepth = crownDepth;
+  readonly crownFill = crownFill;
+  /** the gaps between the leaves in a tree's shade: live, for a pair */
+  readonly sunflecks = sunflecks;
   readonly walls = WALLS;
   /** the rills and clumps of an open hillside (`render/terrainMaterial.ts`): live, for a pair */
   readonly hillside = HILLSIDE;
@@ -376,6 +385,16 @@ export class Game {
   readonly lens = LENS;
   /** the bloom's uniforms (`render/lens.ts` `BLOOM`): live, for a probe */
   readonly bloom = BLOOM;
+  /** how the scene's light becomes the picture's (`tone.ts`), live for a probe */
+  readonly tone = TONE;
+  /** the photographed sky of the dawn and the night (`skyPhoto.ts`), live for a probe */
+  readonly skyPhoto = SKY_PHOTO;
+  /** what things take from and give to the light of those beside them (`nearLight.ts`), live for a probe */
+  readonly near = NEAR;
+  /** the camera's light meter (`meter.ts`), live for a probe */
+  readonly meter = METER;
+  /** how much of what is bright is held back where it stands (`meter.ts`), live for a probe */
+  readonly held = HELD;
   /** the title's and the replay's motion blur (`render/motionBlur.ts` `MOTION`: shutter, longest streak, hold): live, for a probe */
   readonly motionBlur = MOTION;
   /** the garage's, the title's and the replay's lens (`render/depthOfField.ts` `FOCUS`: f-numbers, widest blur) and what it does now: live, for a probe */
@@ -686,8 +705,10 @@ export class Game {
     const course = COURSES[courseId];
     const { surfaceDetail = 0, photoTextures, vegetation } = this.quality;
     const track = new Track(course.design);
+    // (waited for before the sky is made)
+    void loadSkyPhotos(courseId, surfaceDetail);
     if (course.style === 'city') {
-      const city = openCity(CITY_BASE, surfaceDetail < 2, off, { renderer: this.renderer, size: WALL_SIZE[surfaceDetail] });
+      const city = openCity(this.renderer, CITY_BASE, surfaceDetail, off);
       return { track, city, terrain: Promise.resolve(null), assets: Promise.all([title, loadSurfaceTextures(course, Math.max(1, surfaceDetail), photoTextures), RELEASED.citytrees && loadStreetTrees(vegetation), RELEASED.citythings && surfaceDetail && loadThings(), this.relieved && loadRelief()]), apron: null };
     }
     // Queue the worker script before the large pictures. Without workers, start the requests before doing the
@@ -697,9 +718,10 @@ export class Game {
     const assets = Promise.all([
       title,
       loadSurfaceTextures(course, surfaceDetail, photoTextures),
+      loadNaturePhotos(this.renderer, course, surfaceDetail),
       loadProps(course, surfaceDetail >= 3),
       course.style === 'touge' && surfaceDetail ? loadRoadsideModels() : null,
-      loadVegetation(vegetationFiles(course.style, vegetation.undergrowth > 0), vegetation.tier).then(() => {
+      loadVegetation(vegetationFiles(course.style, vegetation.undergrowth > 0, vegetation.scrub), vegetation.tier).then(() => {
         if (course.style === 'touge' && photoTextures && (vegetation.tier === 'legacy' || !loadedSpecies(COVER_SETS.touge).ids.length)) return loadRockPhotos();
       }),
       // Both the moving and parked cars use the small pre-baked meshes, independent of the player's rig.
@@ -727,6 +749,7 @@ export class Game {
     this.exhaust.density = this.quality.treeDensity < 0.6 ? 0.6 : 1;
     this.rain.setShare(this.quality.surfaceDetail ? 1 : 0.5, (this.quality.surfaceDetail ?? 0) >= 2);
     this.remotes = new RemoteRacers(this.root, (id) => this.rideHeightOf(id), false, this.net);
+    beamDetail.sides = (this.quality.surfaceDetail ?? 0) >= 3;
     // the lights: all of them now, none later (the street lamps are one of them, whatever the course)
     registerLampField(this.renderer);
     LightAtlas.renderer = () => this.renderer;
@@ -941,7 +964,8 @@ export class Game {
     else await this.buildCourse(course, ahead);
     await this.yieldFrame(0.75, '夜景を灯しています');
     off?.throwIfAborted();
-    this.env = buildEnvironment(this.terrain, this.lights, this.quality.surfaceDetail ?? 0, this.shading, this.scenery.lamps.filter((l) => l.lakefront));
+    this.env = buildEnvironment(this.terrain, this.lights, this.quality.surfaceDetail ?? 0, this.shading, this.scenery.lamps.filter((l) => l.lakefront), await loadSkyPhotos(courseId, this.quality.surfaceDetail ?? 0));
+    off?.throwIfAborted();
     this.leftEnv = undefined;
     this.shading = null;
     if (this.quality.probe) reflectScenery(this.scenery.group, this.env.group, this.terrain);
@@ -952,7 +976,7 @@ export class Game {
     // (no frame between the world going into the scene and the compile that holds the picture: a frame there built
     // every shader of the new world at once, on the main thread, and the compile then built them a second time)
     this.emit({ type: 'loading', progress: 0.92, label: 'シェーダーを準備中' });
-    await this.precompile(true);
+    await Promise.all([this.precompile(true), (this.city as City | null)?.lit()]);
     vegetationHold(false);
     await this.yieldFrame(1, '準備完了');
   }
@@ -1583,7 +1607,8 @@ export class Game {
     light.color.set('#fff1e0');
     light.position.copy(p).add(new THREE.Vector3(0, view.lightHeight, 0));
     light.target.position.copy(p);
-    light.intensity = view.light;
+    // (a street in the town has light of its own)
+    light.intensity = view.light * (this.city ? 0.4 : 1);
     light.angle = 0.55;
     light.penumbra = 0.8;
     light.distance = 30;
@@ -1972,6 +1997,7 @@ export class Game {
     const p = this.env.preset;
     puffLook(this.smoke.look, p, PUFFS.smoke.albedo, PUFFS.smoke.day);
     puffLook(this.exhaust.look, p, PUFFS.exhaust.albedo, PUFFS.exhaust.day);
+    this.exhaust.seen = p.night ? 1 : 0.3;
     if (this.gunFx) puffLook(this.gunFx.look, p, PUFFS.gun.albedo, PUFFS.gun.day);
     rainLook(this.rain.look, p);
   }
@@ -2253,7 +2279,7 @@ export class Game {
     this.player?.visual.bare(this.camera.position);
     this.rain.update(this.time, this.camera.position, _f);
     this.scenery.update(this.time, this.camera.position, this.camera);
-    if (this.city || photo) this.renderer.toneMappingExposure = this.env.preset.exposure * (this.city?.adapt(this.camera, frame) ?? 1) * 2 ** (photo?.ev ?? 0);
+    if (photo) this.renderer.toneMappingExposure = this.env.preset.exposure * 2 ** photo.ev;
     this.updateShade(frame);
     this.updateMotion(dt);
     this.updateBeams(dt);

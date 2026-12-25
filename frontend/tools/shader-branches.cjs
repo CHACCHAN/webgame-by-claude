@@ -9,7 +9,7 @@
 // seen by three.js' analysis and must be set by `.assign(…)` there.
 // It also counts what WebGPU allows a fragment shader sixteen of: things handed on from the vertices (every `varying` of
 // the TSL is one, however small, and `front_facing` another) and textures. With one more nothing is drawn, and only a line
-// on the console says so.
+// on the console says so. The same with the samplers (16) and the uniform buffers (12: every `uniformArray` is one).
 const fs = require('fs');
 const path = require('path');
 
@@ -79,8 +79,10 @@ function strayReads(code) {
 function fragmentInputs(code) {
   const main = /@fragment\s*\nfn\s+\w+\s*\(([\s\S]*?)\)\s*->/.exec(code);
   if (!main) return null;
-  return { handed: (main[1].match(/@location\(|@builtin\(\s*(?:front_facing|sample_index|sample_mask)\s*\)/g) || []).length, textures: (code.match(/var\s+\w+\s*:\s*texture_(?!storage)\w+/g) || []).length };
+  return { handed: (main[1].match(/@location\(|@builtin\(\s*(?:front_facing|sample_index|sample_mask)\s*\)/g) || []).length, textures: (code.match(/var\s+\w+\s*:\s*texture_(?!storage)\w+/g) || []).length, samplers: (code.match(/var\s+\w+\s*:\s*sampler/g) || []).length, uniforms: (code.match(/var<uniform>/g) || []).length };
 }
+/** what every WebGPU machine gives a fragment shader; more textures and values from the vertices are asked for (`render/gpuRoom.ts`), of the others there are no more anywhere */
+const ALLOWED = { handed: 16, textures: 16, samplers: 16, uniforms: 12 };
 
 async function main() {
   const { chromium, executablePath } = require('./browser.cjs');
@@ -114,7 +116,7 @@ async function main() {
   }
   const all = await page.evaluate(() => window.__wgsl);
   await browser.close();
-  const seen = new Set(), most = { handed: [0, ''], textures: [0, ''] };
+  const seen = new Set(), most = { handed: [0, ''], textures: [0, ''], samplers: [0, ''], uniforms: [0, ''] };
   let bad = 0, over = 0;
   if (OUT) fs.mkdirSync(OUT, { recursive: true });
   for (const [label, code] of all) {
@@ -123,7 +125,7 @@ async function main() {
     const counts = fragmentInputs(code) || {};
     for (const [what, n] of Object.entries(counts)) {
       if (n > most[what][0]) most[what] = [n, label];
-      if (n > 16) over++, console.log(`\n${label || '(no name)'}: ${n} ${what}, sixteen are allowed`);
+      if (n > ALLOWED[what]) over++, console.log(`\n${label || '(no name)'}: ${n} ${what}, ${ALLOWED[what]} are ${what === 'handed' || what === 'textures' ? 'promised' : 'allowed'}`);
     }
     const found = strayReads(code);
     if (!found.length) continue;
@@ -132,7 +134,7 @@ async function main() {
     for (const [v, line, text] of found.slice(0, 8)) console.log(`  ${v} line ${line}: ${text}`);
     if (OUT) fs.writeFileSync(path.join(OUT, `${bad}-${(label || 'shader').replace(/[^\w-]+/g, '_').slice(0, 60)}.wgsl`), code);
   }
-  console.log(`\n${seen.size} different shaders, ${bad} with stray reads; at most ${most.handed[0]} of 16 things from the vertices (${most.handed[1]}), ${most.textures[0]} of 16 textures (${most.textures[1]})`);
+  console.log(`\n${seen.size} different shaders, ${bad} with stray reads; at most ${most.handed[0]} of 16 things from the vertices (${most.handed[1]}), ${most.textures[0]} of 16 textures (${most.textures[1]}), ${most.samplers[0]} of 16 samplers (${most.samplers[1]}), ${most.uniforms[0]} of 12 uniform buffers (${most.uniforms[1]})`);
   process.exitCode = bad || over ? 1 : 0;
 }
 

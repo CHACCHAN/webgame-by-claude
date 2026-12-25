@@ -8,7 +8,6 @@ that gets into its hollows, and two shares that say where the second and third c
 A shape is met by rays (`Cover`): every texel of its square has a place inside the limb and a way outwards.
 """
 import numpy as np
-from mathutils import Vector
 
 import people_kit as K
 
@@ -20,11 +19,12 @@ LEVELS = 4
 class Tube:
     """
     rings: per level the places along (0 … 1; below 0 and above 1 = turned in, inside the hem); columns per level;
-    mirrored: made once for the left and drawn on both sides; sheet: not closed round (its two edges are apart).
+    mirrored: made once for the left and drawn on both sides; sheet: not closed round (its two edges are apart); pairs: strips
+    side by side, two columns each. Without rings: cloth brings its own rows and columns (people_lay.py).
     """
 
-    def __init__(self, slot, rings, columns, mirrored=False, power=0.0, sheet=False):
-        self.slot, self.rings, self.columns, self.mirrored, self.power, self.sheet = slot, rings, columns, mirrored, power, sheet
+    def __init__(self, slot, rings=None, columns=None, mirrored=False, power=0.0, sheet=False, pairs=False):
+        self.slot, self.rings, self.columns, self.mirrored, self.power, self.sheet, self.pairs = slot, rings, columns, mirrored, power, sheet, pairs
 
     def around(self, u):
         """the angle of a column (0 ahead, + to the left); `power`: how much more of the square the front gets"""
@@ -36,13 +36,8 @@ def even(n, lo=0.0, hi=1.0):
     return list(np.linspace(lo, hi, n))
 
 
-def trunk_rings(a, b, c):
-    """a trunk's: along the body, over the shoulders, up the collar; both ends turned in"""
-    return [-.05] + even(a, 0, .60) + even(b + 1, .60, .92)[1:] + ([.96, 1.0] if c else [1.0]) + [1.05]
-
-
 #: a head's rings from under the chin to the crown: close together where the mouth, the nose and the eyes are
-FACE = [.16 + .84 * (e + 56) / 146 for e in (-56, -48, -41, -35, -30, -26, -22, -17, -12, -7, -2, 3, 8, 13, 19, 26, 34, 43, 53, 64, 77, 90)]
+FACE = [.16 + .84 * (e + 56) / 146 for e in (-56, -50, -45, -40.5, -37, -34, -31, -28.5, -26, -23.5, -21, -18, -15, -12, -9, -6, -3, 0, 2.5, 5, 7.5, 10, 13, 17, 22, 28, 35, 43, 52, 63, 76, 90)]
 
 #: how far along the hair's rings the opening of the face ends
 SPLIT = .615
@@ -52,20 +47,19 @@ WIRE, WIRED = even(34), (0, 1, 3, 5, 7, 9, 11, 13, 14, 15, 16)
 
 SLOTS = ['head', 'hair', 'top', 'hand_l', 'hand_r', 'bottom', 'skirt', 'shoes', 'bag', 'face', 'thing']
 TUBES = {
-    'head': Tube('head', [even(4, 0, .16) + FACE[1:], even(3, 0, .16) + FACE[2::2], [0, .16, .35, .55, .8, 1], [0, .2, .5, .8, 1]], [32, 16, 8, 6], power=.58),
+    'head': Tube('head', [even(4, 0, .16) + FACE[1:], even(3, 0, .16) + FACE[2::3], [0, .16, .35, .55, .8, 1], [0, .2, .5, .8, 1]], [52, 18, 8, 6], power=.58),
     'ear': Tube('head', [[0, .22, .42, .68, 1], [0, .36, 1], [0, 1], [0, 1]], [9, 6, 3, 3], mirrored=True),
     # (the opening of the face closes at `SPLIT`: a ring right over that and one just under it, else its top is a notch)
     'hair': Tube('hair', [[-.05, 0, .08, .16, .24, .32, .40, .47, .53, SPLIT - .025, SPLIT + .010, .67, .72, .78, .84, .89, .95, 1], [-.05, 0, .16, .32, .47, SPLIT - .025, SPLIT + .010, .74, .87, 1], [0, .32, SPLIT - .025, SPLIT + .04, 1], [0, .45, SPLIT + .04, 1]], [26, 14, 8, 6], sheet=True),
+    'locks': Tube('hair', sheet=True, pairs=True),
     'tail': Tube('hair', [even(9), even(5), even(3), [0, 1]], [8, 6, 4, 3]),
-    'trunk': Tube('top', [trunk_rings(11, 7, True), trunk_rings(6, 4, True), [0, .2, .4, .6, .76, .92, 1], [0, .3, .62, 1]], [30, 16, 10, 6]),
-    # (dense over the shoulder; between the 6th and the 7th thirteenth a short sleeve ends)
-    'sleeve': Tube('top', [[0, .03, .06, .09, .125, .165, .22, .29, .375, 6 / 13, 7 / 13, .65, .77, .89, 1, 1.05], [0, .045, .09, .16, .30, 6 / 13, 7 / 13, .75, 1, 1.05], [0, .08, .24, 6 / 13, 7 / 13, 1], [0, .2, .5, 1]], [12, 8, 5, 4], mirrored=True),
+    # (a top's cloth: under the armholes, the two fronts and the back over them, the sleeves; what is sewn on; a bare arm)
+    'low': Tube('top', sheet=True), 'front_l': Tube('top', sheet=True), 'front_r': Tube('top', sheet=True), 'back': Tube('top', sheet=True), 'sleeve': Tube('top', mirrored=True),
+    'collar': Tube('top', sheet=True), 'under': Tube('top', sheet=True), 'bib': Tube('top', sheet=True), 'arm': Tube('top', mirrored=True),
     'palm': Tube('hand', [even(9), even(5), [0, .5, 1], [0, 1]], [10, 6, 4, 3], mirrored=True),
     'thumb': Tube('hand', [even(5), even(3), [0, 1], [0, 1]], [6, 4, 3, 3], mirrored=True),
-    'seat': Tube('bottom', [even(7), even(4), even(3), [0, 1]], [28, 16, 10, 6]),
-    'leg': Tube('bottom', [even(17) + [1.05], even(9) + [1.05], [0, .25, .5, .75, 1], [0, .5, 1]], [14, 8, 6, 4], mirrored=True),
-    'skirt': Tube('skirt', [[-.05] + even(12), [-.05] + even(6), even(4), even(3)], [36, 18, 10, 6]),
-    'shoe': Tube('shoes', [even(12), even(7), even(4), [0, .5, 1]], [14, 8, 5, 4], mirrored=True),
+    'seat': Tube('bottom', sheet=True), 'leg': Tube('bottom', mirrored=True), 'skirt': Tube('skirt'),
+    'shoe': Tube('shoes', [[0, .096, .148, .156, .19, .26, .34, .43, .52, .62, .72, .82, .90, .955, 1], [0, .10, .155, .26, .42, .60, .80, 1], [0, .155, .30, .7, 1], [0, .155, .5, 1]], [16, 8, 5, 4], mirrored=True),
     'case': Tube('bag', [even(9), even(6), even(4), [0, .5, 1]], [16, 12, 6, 4]),
     'strap': Tube('bag', [even(25), even(13), even(5), [0, 1]], [4, 4, 3, 3]),
     'mask': Tube('face', [even(6), even(3), [0, 1], [0, 1]], [14, 8, 4, 3], sheet=True),
@@ -108,20 +102,15 @@ class Cover:
             a, b, (vs, q) = (0, 1, piece) if len(piece) == 2 else piece
             t = np.vstack([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]) if q.shape[1] == 4 else q
             n = K.normals(vs, q)
-            cast = K.tree(vs, t).ray_cast
+            rows = (self.v >= a) & (self.v <= b)
+            use = np.broadcast_to(rows[:, None], r.shape) & (far > 0)
+            o, d, f = self.O[use], self.D[use], far[use]
+            dist, tri = K.Rays(vs, t).first(o + d * f[:, None] if outside else o, -d if outside else d)
+            ok = ~np.isnan(dist) & (dist <= f)
             hit = np.full(r.shape, -1)
-            for i in np.nonzero((self.v >= a) & (self.v <= b))[0]:
-                for k in range(self.w):
-                    o, d, f = self.O[i, k], self.D[i, k], far[i, k]
-                    if f <= 0:
-                        continue
-                    if outside:
-                        p, _, face, dist = cast(Vector(o + d * f), Vector(-d), float(f))
-                        dist = None if p is None else f - dist
-                    else:
-                        p, _, face, dist = cast(Vector(o), Vector(d), float(f))
-                    if p is not None:
-                        r[i, k], hit[i, k] = dist, face
+            hit[use] = np.where(ok, tri, -1)
+            keep = r[use]
+            r[use] = np.where(ok, f - dist if outside else dist, keep)
             ok = hit >= 0
             f = t[hit[ok]]
             p = self.O[ok] + self.D[ok] * r[ok][:, None]
@@ -352,12 +341,11 @@ def order():
     return [(name, side) for name, t in TUBES.items() for side in ((1, -1) if t.mirrored else (1,))]
 
 
-def grid(tube, level):
-    """a tube's own triangles at a level, over its rings × (columns + 1) vertices"""
-    r, c = len(TUBES[tube].rings[level]), TUBES[tube].columns[level] + 1
-    i, k = np.meshgrid(np.arange(r - 1), np.arange(c - 1), indexing='ij')
-    a, b = i * c + k, i * c + k + 1
-    d, e = a + c, b + c
+def grid(rows, columns, pairs=False):
+    """the triangles over rows × columns vertices (`pairs`: of every second column only)"""
+    i, k = np.meshgrid(np.arange(rows - 1), np.arange(0, columns - 1, 2 if pairs else 1), indexing='ij')
+    a, b = i * columns + k, i * columns + k + 1
+    d, e = a + columns, b + columns
     return np.stack([a, b, e, a, e, d], -1).reshape(-1, 3)
 
 

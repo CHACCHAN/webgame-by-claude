@@ -8,7 +8,7 @@ import { lightTransmission } from '../../render/atmosphere';
 import { cityFronts, trafficSky } from '../../render/cityLight';
 import { DRAW_ORDER } from '../../render/drawOrder';
 import { LAMP_GLINT } from '../../render/lampFieldNode';
-import { probeLight, probeNear, probeReach, probing } from '../../render/reflectionProbe';
+import { probeLight, probeMirror, probeNear, probeReach, probing } from '../../render/reflectionProbe';
 import { TRAFFIC_LAMP_GAIN, TRAFFIC_PARTS, loadTrafficModels, trafficModel, trafficShell, type TrafficModel } from '../../render/trafficModels';
 import { measureCar, shadeWeight, type ShadeBody, type ShadeBox } from '../../render/vehicleShade';
 import { CASTER_LAYER } from '../../render/viewLayers';
@@ -103,17 +103,18 @@ const fromBehind = (n: N, y: N): N => vary(saturate(n.z.negate()).mul(smoothstep
 /**
  * What paint, glass and bright metal mirror of the lit street (`gloss`: how much of the surface they are): in the traffic
  * round the player what the reflection probe's cube holds (quality ultra), else the fronts beside the street. Without
- * it a dark car in a street of signs was a black shape: the environment map is the night sky. `level`: the cube's.
+ * it a dark car in a street of signs was a black shape: the environment map is the night sky. `level`: the cube's, at least
+ * (as sharp as the picture can show it: a car twenty metres off is a few dozen pixels, and every edge of it glittered).
  */
 const mirrored = (gloss: N, level: number): N => Fn(() => {
   const P: N = positionWorld.toVar(), n: N = normalWorld.toVar(), V: N = normalize(cameraPosition.sub(P)).toVar(), g: N = gloss.toVar();
-  const out: N = vec3(0).toVar();
+  const out: N = vec3(0).toVar(), R: N = reflect(V.negate(), n).toVar(), sharp: N = probing() ? max(probeMirror(R, float(0)), float(level)).toVar() : null;
   If(g.greaterThan(0.02), () => {
-    const R: N = reflect(V.negate(), n).toVar(), light: N = cityFronts(P, R).toVar();
-    if (probing()) {
+    const light: N = cityFronts(P, R).toVar();
+    if (sharp) {
       const share: N = probeNear(P, 32, 60).toVar();
       If(share.greaterThan(0), () => {
-        light.assign(mix(light, probeLight(P, R, probeReach(P, R, float(20)), float(level)), share));
+        light.assign(mix(light, probeLight(P, R, probeReach(P, R, float(20), true), sharp, true), share));
       });
     }
     out.assign(light.mul(float(1).sub(saturate(dot(n, V))).pow(5).mul(0.95).add(0.045)).mul(g));

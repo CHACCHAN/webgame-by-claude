@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Material } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { output, Fn, If, Loop, abs, float, int, max, min, mix, positionWorld, renderGroup, smoothstep, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { output, Fn, If, Loop, abs, float, int, max, min, mix, positionWorld, renderGroup, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { renderTable } from './renderTable';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -93,8 +94,8 @@ const TYRE_BASE = SHADE_BODIES * 4;
 const rows = Array.from({ length: TYRE_BASE * 2 }, () => new THREE.Vector4(0, 0, 0, 0));
 const colours = Array.from({ length: SHADE_BODIES }, () => new THREE.Vector4());
 const bulbs = Array.from({ length: 4 * SHADE_BODIES }, () => new THREE.Vector4(0, 0, 0, 0));
-const paints = uniformArray(colours).setGroup(renderGroup);
-const lights = uniformArray(bulbs).setGroup(renderGroup);
+const paints = renderTable(colours);
+const lights = renderTable(bulbs);
 let used = 0;
 
 const _m = new THREE.Matrix4(), _c = new THREE.Vector3(), _a = new THREE.Vector3();
@@ -254,7 +255,8 @@ export function skyShade(o: THREE.Vector3, h: THREE.Vector3, round = VEHICLE_SHA
   const sd = Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r;
   const gap = Math.max(0, -h.y - o.y);
   const fade = 1 - smooth(0.8, 1, Math.max(sd / SKY_REACH, gap / SKY_BELOW));
-  if (sd <= 0) return (0.5 + 0.45 * smooth(0, 0.35 + 2 * gap, -sd)) * fade;
+  // (a bumper hangs a quarter of a metre up, whatever the box says: nearer to the road its shade ended in a hard edge. A floor `gap` over the road that begins `sd` metres away is what a long slot leaves of the sky; one sees through a motorcycle)
+  if (sd <= 0) return Math.min(0.5 + (0.5 * -sd) / Math.hypot(sd, Math.max(gap, 0.24)), 0.6 + (0.4 - SKY_LEAST) * smooth(0.45, 0.7, h.x)) * fade;
   const wall = 0.5 * (1 - sd / Math.hypot(sd, top));
   const x = Math.max(qx, 0), z = Math.max(qz, 0);
   const end = z / Math.max(x + z, 1e-6);
@@ -271,7 +273,7 @@ function skyShadeNode(o: N, h: N, round: N): N {
   const q: N = abs(o.xz).sub(vec2(h.x, h.z).sub(r));
   const sd: N = max(q, 0).length().add(min(max(q.x, q.y), 0)).sub(r);
   const gap: N = max(h.y.negate().sub(o.y), 0);
-  const under: N = smoothstep(0, gap.mul(2).add(0.35), sd.negate()).mul(0.45).add(0.5);
+  const under: N = min(sd.min(0).negate().div(vec2(sd, gap.max(0.24)).length()).mul(0.5).add(0.5), smoothstep(0.45, 0.7, h.x).mul(0.4 - SKY_LEAST).add(0.6));
   const out: N = max(sd, 0);
   const wall: N = out.div(vec2(out, top).length().max(1e-6)).oneMinus().mul(0.5);
   // Blend the two faces around a corner. At the footprint the outside must meet the inside at ½,
@@ -303,7 +305,7 @@ function u(): Shared {
   if (!shared) {
     const value = (read: () => number): N => (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(read);
     shared = {
-      rows: (uniformArray(rows) as N).setGroup(renderGroup),
+      rows: renderTable(rows),
       count: value(() => used),
       lamp: value(() => VEHICLE_SHADE.lamp),
       beam: value(() => VEHICLE_SHADE.beam),
