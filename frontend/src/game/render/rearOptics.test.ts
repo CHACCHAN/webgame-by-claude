@@ -14,7 +14,7 @@ import { GhostPlayer, GhostRecorder, encodeGhost } from '../race/Ghost';
 
 const states = [
   ['hayate', 'R..P'], ['s15', 'R..P'], ['shiden', 'RFBP'], ['r34', 'RFBP'], ['supra', 'RFBP'],
-  ['raijin', '..BP'], ['su7', 'RF.P'], ['cybertruck', 'RF..'], ['u9', '...P'],
+  ['raijin', '..BP'], ['su7', 'RF.P'], ['cybertruck', 'RF.P'], ['u9', '...P'],
 ] as const;
 
 async function fitted(id: string) {
@@ -38,7 +38,7 @@ describe('car atlas optics', () => {
       expect(bulbs).toHaveLength(2);
       for (const [i, lens] of bulbs.entries()) {
         expect(lens.x).toBeCloseTo(i ? 0.24 : -0.24, 1);
-        expect(lens.y).toBeCloseTo(0.61, 1);
+        expect(lens.y).toBeCloseTo(0.667, 2);
         expect(lens.z).toBeCloseTo(-2.94, 1);
       }
     }
@@ -52,6 +52,7 @@ describe('car atlas optics', () => {
     const lenses = new Set<string>();
     const switched = new Set<string>();
     const point = new THREE.Vector3();
+    const edges: number[][] = [];
     let high = -Infinity, low = Infinity;
     scene.traverse((o) => {
       const m = o as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
@@ -77,11 +78,11 @@ describe('car atlas optics', () => {
         if (strip && attr.getW(i)) {
           point.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
           expect(Math.abs(Math.abs(point.x) - 0.514)).toBeLessThan(0.093);
-          expect(Math.abs(point.y - 0.852)).toBeLessThan(0.015);
-          expect(point.z).toBeLessThan(-2.43);
-          const ordinate = Math.round(attr.getW(i) * 255 - 128);
-          expect(Math.abs(ordinate)).toBeGreaterThanOrEqual(32);
-          if (a) expect(Math.abs(ordinate)).toBe(32);
+          expect(Math.abs(point.y - 0.849)).toBeLessThan(0.007);
+          expect(point.z).toBeLessThan(-2.39);
+          expect(a).toBe(1);
+          // (its two edges: one on each side all the way out to the tips)
+          edges.push([point.x, point.y, Math.round(attr.getW(i) * 255 - 128)]);
         }
         if (!(a + b + c + d)) continue;
         expect(a + b + c + d).toBe(1);
@@ -93,6 +94,13 @@ describe('car atlas optics', () => {
       }
       expect(tags).toBeGreaterThan(0);
     });
+    for (const [x, y, w] of edges) {
+      expect(Math.abs(w)).toBe(32);
+      for (const [x2, y2, w2] of edges) if (Math.abs(x - x2) < 0.001 && w > w2) expect(y).toBeGreaterThan(y2);
+    }
+    if (id === 'su7') for (const tip of [0.4393, 0.5855]) for (const w of [32, -32]) {
+      expect(edges.filter(([x, , k]) => k === w && Math.abs(Math.abs(x) - tip) < 0.001), `${tip} ${w}`).toHaveLength(2);
+    }
     expect(lenses.has('headlight')).toBe(true);
     expect(lenses.has('taillight')).toBe(true);
     expect(found.map((n, k) => n > 0 ? 'RFBP'[k] : '.').join('')).toBe(expected);
@@ -109,17 +117,18 @@ describe('car atlas optics', () => {
     const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, 0, 1));
     for (const [i, lens] of lenses.entries()) {
       const side = i ? 1 : -1;
-      expect(lens.x).toBeCloseTo(side * 0.514, 3);
-      expect(lens.y).toBeCloseTo(0.852, 3);
-      expect(lens.z).toBeCloseTo(-2.447, 3);
-      // Check the frontmost surface on either side of the 152 x 8–9 mm
+      expect(lens.x).toBeCloseTo(side * 0.514, 2);
+      expect(lens.y).toBeCloseTo(0.849, 3);
+      expect(lens.z).toBeCloseTo(-2.43, 1);
+      // Check the frontmost surface on either side of the 148 x 8–9 mm
       // strip. Both the upper facet and the shoulders must remain dark.
-      for (const dx of [-0.082, -0.07, 0, 0.07, 0.082]) {
+      for (const dx of [-0.082, -0.06, 0, 0.06, 0.082]) {
         for (const dy of [-0.007, -0.002, 0.002, 0.007]) {
-          ray.ray.origin.set(side * (0.514 + dx), 0.8522 - 0.009 * dx + dy, -4);
-          const hit = ray.intersectObject(scene)[0];
+          ray.ray.origin.set(side * (0.514 + dx), 0.8492 - 0.009 * dx + dy, -4);
+          // (behind the clear cover)
+          const hit = ray.intersectObject(scene).find((h) => (h.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name !== 'lamp_cover')!;
           const optics = (hit.object as THREE.Mesh).geometry.getAttribute('optics');
-          const inside = Math.abs(dx) < 0.076 && Math.abs(dy) < 0.004;
+          const inside = Math.abs(dx) < 0.07 && Math.abs(dy) < 0.004;
           expect(optics?.getX(hit.face!.a) ?? 0).toBe(inside ? 1 : 0);
         }
       }

@@ -56,8 +56,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   chart `charts/touge-nocturne/`, namespace `touge`; `docs/wiki/deploy-k3s-helm.md`, `docs/wiki/operations-runbook.md`). Server
   commands there: `kubectl -n touge exec deploy/touge-nocturne -- php /var/www/backend/artisan <command>`.
 - In the container: Chromium is `CHROME=/opt/chrome/chrome` (symlinked dynamically by `postCreateCommand.sh` to Playwright's installed Chromium), Playwright `PW_MODULE=/opt/node/lib/node_modules/@playwright/cli/node_modules/playwright-core`,
-  Blender `BLENDER=/opt/blender/blender`, `ffmpeg`; system Python with apt `PIL` / `numpy` / `cv2` (used by `python3 -I` in `tools/blender/props/prop_kit.py`) is `/usr/bin/python3` (the uv `python3` first
-  on the PATH from the `agents` feature has none). The GPU (RX 5700 XT) comes in through `/dev/dri`: headless Chrome renders on it with
+  Blender `BLENDER=/opt/blender/blender`, `ffmpeg`; system Python with apt `PIL` / `numpy` / `cv2` (used by `python3 -I` in `tools/blender/props/prop_kit.py`) is `python3` on the PATH (in some
+  builds of the container `/usr/bin/python3`: take the one in which `import PIL, numpy` works). The GPU (RX 5700 XT) comes in through `/dev/dri`: headless Chrome renders on it with
   `--use-angle=vulkan --enable-features=Vulkan` (add `--enable-unsafe-webgpu` and `WebGPU` to the features for WebGPU).
   Without `/dev/dri` Chrome falls back to SwiftShader (~1–6 fps): use quality `low` for UI checks
   (`node tools/probe.cjs <quality> <script.cjs>`) and the Node headless sim for driving / physics.
@@ -390,7 +390,7 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   What is worked out anew while driving is made beside what is shown, a little a frame, and changed over when it is
   whole (`CityLamps.update`; a frame of the town has 5 ms to spare at most).
   The street trees (`city/planting.ts` in the workers, `city/trees.ts` on the page; sheets in `docs/visuals/city-trees/`)
-  are behind the release switch `citytrees`; the workers learn it from `Hello.planted`. The forest's code draws them
+  have the release switch `citytrees` (on); the workers learn it from `Hello.planted`. The forest's code draws them
   (`Forest` with `town: true`) from pools of a fixed size: nothing is made while driving, and `cityTrees.test.ts` counts
   the pools against the pack. What hung in a tile that goes is let go through `release(group)` (`CityStream.ts`): three.js
   0.186 keeps every drawn mesh with its arrays until the mesh or its material dispatches `dispose`.
@@ -520,7 +520,7 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   After a new pack or a change of `traffic/paths.ts` or `people/ways.ts`: `npx tsx tools/city/crosswalks.ts` (a minute: which crossings have a light,
   which nobody uses), then `crosswalks.test.ts`. A caster with a `positionNode` of its own that enters the scene during a drive needs
   `userData.shadowAhead = true`, or its shadow shader is built in a frame somebody sees. After a change of a head build `--only head,face`, of a top
-  `--only top,bag`; skin painted brighter than 1.24 is the white of an eye. Run the town's tests with all five switches on as well.
+  `--only top,bag`; skin painted brighter than 1.24 is the white of an eye.
 - **A smooth thing near street lamps needs `userData.lampGlint`** (`render/lampFieldNode.ts` `LAMP_GLINT`: windows, the
   cars' glass, the traffic's coat, trains): the lamps are points, and a point light's highlight at roughness 0.07 is fifty to eighty times
   as bright as the lamp's own lens is drawn; the bloom makes a white ball of it. It caps each lamp's image in the gloss
@@ -597,11 +597,11 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   a far light of `Environment.buildCityLights` (that was an 18 px red ball over every turbine). The cockroach: `tools/blender/creatures/roach.py` (skinned,
   scuttle cycle resampled at export). A train's line variants (`KINDS.trains.variants`) are the same script with
   `--variant <name>` → `<id>-<name>.glb`.
-- Cars are all our own Blender models (`tools/blender/cars/<id>.py` + `<id>_*.py`, fitted to photos with the files in
-  `fitdata/<id>/`) built by `BLENDER=<bin> node tools/blender-models.cjs cars [ids]` → `public/models/cars/<id>.glb`,
+- Cars are all our own Blender models (`tools/blender/cars/<id>.py` + `<id>_*.py` on the shared kits, how they are made and how a changed one goes
+  in: `docs/CAR_REMODEL.md`; measured data in `fitdata/<id>/`) built by `BLENDER=<bin> node tools/blender-models.cjs cars [ids]` → `public/models/cars/<id>.glb`,
   loaded at runtime; a missing GLB falls back to the procedural builder. Contract: node `body`, wheel pivots
   `wheel_*` with `spin_*` children, swap materials by name (paint, glass, headlight, taillight, …; docs/ASSETS.md).
-  Pop-up lamps modelled raised: nodes `popup_l` / `popup_r` + material `popup_lens`; modelled closed instead:
+  Pop-up lamps are modelled raised: nodes `popup_l` / `popup_r` + material `popup_lens`; a model that has them closed instead:
   `CarSpec.popUpLamps` (runtime pods in `CarVisual`). The optimiser prunes empty nodes, so `CarModel.deriveAnchors`
   rebuilds lamp anchors from the area-weighted centroid of the lamp material's triangles on each side, one on
   the centre line when the two are closer than 0.3 m. Each exhaust bore has a position, direction and radius
@@ -615,15 +615,16 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   mistakes, and a "not judged" box over an end of the car takes that end out of the fit: outline the car's ends in
   the side photos by hand before trusting a camera (the SU7's tail band tip was 13-20 cm off). A gate that keeps its
   own copy of each mask must be cleared after a mask has changed. The cars' and bikes' own fit tools and
-  `tools/carfit` were removed on 12-04 (their photos and work folders were gone; git history has them); the measured
-  data the builds read stays in `fitdata/`, and a new fit starts from the tanks' `fitdata/tools` (photos under
-  `$FIT_HOME`, default `~/fit`; `/usr/bin/python3` has numpy / cv2 / PIL). A lamp or band that runs round a corner is laid out by bearing round a vertical axis
-  (`su7_details.Wrap`). Check that cabin parts hung from the header are under the glass (the SU7's mirror stalk
+  `tools/carfit` were removed on 12-04 (git history has them); the measured data the builds read stays in `fitdata/`, and a new fit starts from
+  the tanks' `fitdata/tools` (photos under `$FIT_HOME`, default `~/fit`). Check that cabin parts hung from the header are under the glass (the SU7's mirror stalk
   stood 6 cm through the windscreen; only the picture saw it).
-  The remodelled ones (`?nextcars=1`, `cars/<id>_next.py`; how they are made, and how one goes in for good after the owner's yes:
-  `docs/CAR_REMODEL.md`): bare metal on flat panels needs a roughness of 0.45 at least, or the low sun blooms into a ball
-  (`bareMetal.remodelled`). One `tire` mesh per wheel (`joinWheels` expects twelve parts). A shut line on a fold: `FOLD`. A flat panel needs
-  rows of points beside whatever shades it. `car-flicker.cjs`: compare dots between paints of one lightness only.
+  Bare metal on flat panels needs a roughness of 0.45 at least, or the low sun blooms into a ball (`bareMetal`). One `tire` mesh per wheel
+  (`joinWheels` expects twelve parts). A shut line on a fold: `FOLD`. A flat panel needs rows of points beside whatever shades it.
+  **A cabin stands inside its wheel houses** (`cars/wheelhouse.py`): the build cuts it off there and stops when a cabin part lies where a tyre
+  goes (full droop to the bump stop, the front wheels at full lock); a wheel house is marked as one by `skinkit.liner`, or by `wheelhouse.mark` in a car's
+  own `_running.py`. `carModels.test.ts` measures the finished file the same way.
+  Looks: `car-sheet.cjs`, `car-flicker.cjs` (`MODELS=<name>@<file.glb>,now` puts another build beside the present one; compare
+  its dots between paints of one lightness only), `crumples.cjs`.
 - Never empty a texture slot of a material that has been drawn (`map = null` on a shadow caster): three.js 0.186
   builds the caster's shadow shader with a reference to the source material's `map` and never rebuilds it, so the
   next shadow map reads `null.matrix` and every frame from then on throws, on both backends (the cockroach's plain
@@ -765,8 +766,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   (`render/BikeModel.ts`: GLB nodes `steer`/`spin_f`/`spin_r` in `public/models/bikes/<id>.glb`, else procedural), the
   rider-view camera rolls with it (`BIKE_CAMERA`). Medals: `BIKE_MEDALS`. Check with `npx tsx tools/handling-feel.ts
   nsr250r,ninjah2,hayabusa` (the vehicle test bounds the bikes' corner slip).
-  The remodelled ones (`?nextcars=1`: `NEXT_BIKES`, `bikes/<id>.next.glb`): `tools/blender/bikes/<id>_next.py` on `bikenext.py`, the rider
-  `rider_next.py`; build `blender-models.cjs nextbikes <id>` (`PARTS=`, `ONLY=` for a trial), outlets in `nextMouths`. What can come before the
+  The models: `tools/blender/bikes/<id>.py` on `bikenext.py`, the rider `rider.py` (docs/CAR_REMODEL.md, the section on motorcycles); build
+  `blender-models.cjs bikes <id>` (`PARTS=`, `ONLY=` for a trial), outlets in `render/tailpipes.ts`. What can come before the
   rider's own eye (helmet, neck, collar) belongs in the node `head`, which that camera does not draw (`CarVisual.bare`). Words on a bike:
   `cage.letters` / `cage.lay`; `fitkit.letters` draws 0.355 of the height asked for (its `cap` is in real millimetres). `shader-branches.cjs` and
   `car-flicker.cjs` take the vehicle by id (`CAR=<id>` for the first).
@@ -1013,9 +1014,9 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   vehicles out of `VEHICLE_ORDER` / `vehiclesFor`, and the server's `tracks` / `cars` leave out every entry with
   `'release' => '<name>'` (the whole list stays as `catalog` for tests). A check build with an entry on:
   `VITE_<NAME>=1 npm run build`, `<NAME>=1 npx tsx tools/…`, `<NAME>=1 npx vitest run`. `edwards` is on since 11-13,
-  `tanks` since 11-20 (v2.8.0); `citytrees` (Shinjuku's street trees), `cityfleet` (its own traffic), `citythings` (what
-  stands loose in its streets), `citypeople` and `cityline` (the private line and its crossings) are off until the owner has seen their sheets. Backend tests set the switch
-  themselves (`TestCase::edwards(bool)`, `tanks(bool)`), so they hold either way.
+  `tanks` since 11-20 (v2.8.0), `citytrees` (Shinjuku's street trees), `cityfleet` (its own traffic), `citythings` (what stands loose in its
+  streets), `citypeople` and `cityline` (the private line and its crossings) since 12-25 (v3.8.0): nothing is behind a switch now, the mechanism stays
+  for what comes next. Backend tests set the switch themselves (`TestCase::edwards(bool)`, `tanks(bool)`), so they hold either way.
 - Which vehicle runs where: ONE rule on the server, `App\Support\Vehicles` (`on($track)`, `allowedOn`, `fallback` =
   the course's first vehicle), read from `game.cars.<id>.courses` (none = everywhere); the game's side is
   `vehiclesFor(courseId)` (`jet.courses`), a vitest compares the lists. Runs, the leaderboard (car filter: 422 for a

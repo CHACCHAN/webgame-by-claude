@@ -5,7 +5,7 @@ import { retroreflective } from './retroreflect';
 import { plainValue } from './ownRefresh';
 
 /**
- * Lens functions survive consolidation into the trim atlas. car_common.py stores the swatch
+ * Lens functions survive consolidation into the trim atlas. nextkit.py stores the swatch
  * rectangles in Blender UVs in glTF extras. Resolve them once on the template in vehicle metres,
  * after merging (the original nodes carry a quantisation scale). No per-fragment atlas search,
  * extra lamp mesh, shadow or texture. A missing swatch stays part of the ordinary trim.
@@ -15,12 +15,11 @@ interface Atlas {
   cell: number;
 }
 
-// W holds a plate on plate geometry and the U9 atlas. It is free on
-// the SU7 trim because its plate has a separate material.
+// W holds a plate on plate geometry. On the SU7's trim it is the place across its reversing strips.
 const REVERSE = 0, REFLEX = 1, STOP = 2, PLATE = 3, APERTURE = 3;
-const LIGHTS = new Set(['reverse_sill', 'lens_prism', 'lens_reflex', 'lens_clear', 'lens_inner', 'lamp_clear', 'reflector', 'rear_red', 'reverse', 'lens_red', 'lamps', 'plate']);
+const LIGHTS = new Set(['lens_reflex', 'lens_clear', 'lamp_clear', 'reflector', 'rear_red', 'reverse', 'lens_red']);
 
-// The cars whose `lens_clear` / `lens_inner` is the reversing lamp (one line per car).
+// The cars whose `lens_clear` is the reversing lamp (one line per car).
 const CLEAR_REVERSES = new Set([
   's15',
   'r34',
@@ -33,11 +32,10 @@ const RED_STOPS = new Set([
   'supra',
 ]);
 
-function classify(name: string, id: string, p: THREE.Vector3, u: number, v: number) {
+function classify(name: string, id: string, p: THREE.Vector3) {
   if (p.z > -1) return -1;
   switch (name) {
     case 'lens_reflex': return REFLEX;
-    case 'plate': return PLATE;
     case 'reflector':
       // The SU7 also uses this red swatch for the model badge on the boot.
       return id !== 'su7' || p.y < 0.52 ? REFLEX : -1;
@@ -45,14 +43,7 @@ function classify(name: string, id: string, p: THREE.Vector3, u: number, v: numb
     case 'lens_red': return RED_STOPS.has(id) && p.y > 0.8 ? STOP : -1;
     case 'lamp_clear': return id === 'raijin' ? STOP : -1;
     case 'reverse': return REVERSE;
-    case 'lens_clear':
-    case 'lens_inner': return CLEAR_REVERSES.has(id) ? REVERSE : -1;
-    case 'lamps':
-      // Cells of lamps.png within the trim sheet (supra_details.py). The centres in
-      // vehicle space disambiguate the shared boundaries and the adjacent amber lens.
-      if (id !== 'supra') break;
-      if (p.y < 0.6 && u <= 0.501 && v < 0.501) return REFLEX;
-      if (v > 0.499 && v < 0.751 && Math.abs(p.x) < 0.32) return u < 0.26 ? REVERSE : u > 0.49 ? STOP : -1;
+    case 'lens_clear': return CLEAR_REVERSES.has(id) ? REVERSE : -1;
   }
   return -1;
 }
@@ -105,25 +96,19 @@ export function identifyOptics(id: string, root: THREE.Object3D) {
     for (let j = 0; j < position.count; j++) {
       point.fromBufferAttribute(position, j).applyMatrix4(mesh.matrixWorld);
       if (point.z > -1) continue;
-      let side = 0;
       let code = name === 'plate' ? PLATE : -1;
       const u = coords.getX(j), v = 1 - coords.getY(j);
       for (const b of boxes) {
         const du = u - b.x, dv = v - b.y;
         if (du < -0.0001 || du > b.w + 0.0001 || dv < -0.0001 || dv > b.h + 0.0001) continue;
-        side = b.key === 'lens_prism' ? 1 : b.key === 'reverse_sill' ? -1 : 0;
-        code = classify(b.key, id, point, du / b.w, dv / b.h);
+        code = classify(b.key, id, point);
         break;
       }
-      if (id === 'su7' && (code === REVERSE || side)) {
-        const x = Math.abs(point.x) - 0.514;
-        // su7_details.reverse_lenses after fitting. Keep the measured
-        // opening at ±1 and extend the coordinate onto the two bevels
-        // (±4 at most). The ribs around the window have no coverage.
-        const y = (point.y - 0.8522 + 0.009 * x) / (0.00425 + 0.004 * x);
-        const v = side ? side * (Math.max(1, side * y) + Math.max(0, Math.abs(x) - 0.074) / 0.002) : Math.sign(y);
+      if (id === 'su7' && code === REVERSE) {
+        // the strips' two edges (su7_tail.py) are ±1 of the coordinate across them
+        const above = point.y > 0.8492 - 0.009 * (Math.abs(point.x) - 0.514);
         bits ??= new Uint8Array(position.count * 4);
-        bits[j * 4 + APERTURE] = THREE.MathUtils.clamp(Math.round(128 + v * 32), 1, 255);
+        bits[j * 4 + APERTURE] = 128 + (above ? 32 : -32);
       }
       if (code < 0) continue;
       if (code === REVERSE) lenses[Number(point.x > 0)].expandByPoint(point);
@@ -152,16 +137,13 @@ const lensLight = Fn(() => {
   const y = functions.w;
   const px = fwidth(y).max(1e-5);
   const delta = y.sub(128 / 255).abs();
-  // Intersection of the pixel footprint with the strip, in units of
-  // the footprint. At a distance it also reaches the two bevels. They
-  // then pass the emitter's colour (SU7 clear swatch), not their tint.
+  // Intersection of the pixel footprint with the strip, in units of the footprint.
   const coverage = min(px.mul(0.5).add(32 / 255).sub(delta), 64 / 255).div(px).saturate();
   const strip = mix(vec3(0.44, 0.5, 0.56), clear, functions.r).mul(coverage);
   const white = mix(clear.mul(functions.r), strip, smoothstep(0, 0.01, y)).mul(vec3(7.5, 7, 5.8)).mul(switches.x);
   const stop = highStop.mul(functions.b);
   return white.add(stop);
 })();
-const blankPlate = materialColor.rgb.mul(0.27).mul(functions.w).mul(switches.z);
 const plateLight = Fn(() => {
   // A pair of warm lamps under the lip above the rear plate. The lower edge remains in shade.
   const across = uv().x.sub(0.5).abs().sub(0.28).mul(4);
@@ -171,7 +153,7 @@ const plateLight = Fn(() => {
 })();
 
 // The saloon's clear and red chambers share the tail-lens texture. In its lens frame
-// (raijin_data.TAIL_BOX / TAIL_BULBS), the two inner bulbs are white, the outer two amber.
+// (raijin_fittings.py `lens_uv`), the two inner bulbs are white, the outer two amber.
 const combined = Fn(() => {
   const p = uv().mul(vec2(0.545, -0.265)).add(vec2(-0.225, 0.15));
   const near = min(length(p.sub(vec2(-0.015, 0.078))), length(p.sub(vec2(-0.01, 0.049))));
@@ -182,14 +164,14 @@ const combined = Fn(() => {
 })();
 
 // The centre of the SU7 light guide stays at the position-light level. Only
-// the arcs brake. su7_data.TL_KINK projected in Wrap's bearing coordinates.
+// the arcs brake (su7.py `lamps`: u runs along the guide).
 const arcs = Fn(() => {
   const lobe = smoothstep(0.241, 0.258, uv().x.sub(0.5).abs());
   const level = mix(float(TAIL_LEVEL.day), TAIL_LEVEL.night, switches.z).div(TAIL_LEVEL.brake);
   return materialEmissive.mul(mix(float(1), level, switches.y.mul(lobe.oneMinus())));
 })();
 
-// cybertruck_textures.taillight has a smoked, darker band on either side
+// The Cybertruck's lens (cybertruck.py `lamps`) has a smoked, darker band on either side
 // of the central stop light. Equalise the bar when lit. Under braking the
 // two corner units (u > 0.5) and the central third light remain on.
 const truckBar = Fn(() => {
@@ -212,10 +194,6 @@ export function wireOptics(mesh: THREE.Mesh, id: string, state: THREE.Vector3) {
   else if (source.name === 'plate') {
     mat.emissiveNode = plateLight;
     retroreflective(mat, 'sheet');
-  } else if (id === 'u9') {
-    // The blank plate occupies one cell inside this car's trim atlas.
-    mat.emissiveNode = blankPlate;
-    retroreflective(mat, 'sheet', functions.w);
   } else {
     mat.emissiveNode = lensLight;
     retroreflective(mat, 'lens', redReturn);

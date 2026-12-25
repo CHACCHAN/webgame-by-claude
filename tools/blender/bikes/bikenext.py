@@ -1,9 +1,9 @@
 """
-Building a remodelled motorcycle (`<id>_next.py`) out of its parts: the looks of its small materials, the materials the game
+Building a motorcycle (`<id>.py`) out of its parts: the looks of its small materials, the materials the game
 drives, one atlas for everything plain, the shade of the sky, the nodes of render/BikeModel.ts, the export. The counterpart of
 the cars' nextkit.py, whose pieces it uses.
 
-  blender -t 4 --background --factory-startup --python tools/blender/bikes/<id>_next.py -- --out <file.glb> [--parts <dir> [--only a,b]] [--flat]
+  blender -t 4 --background --factory-startup --python tools/blender/bikes/<id>.py -- --out <file.glb> [--parts <dir> [--only a,b]] [--flat]
 
 Nodes: <id> > body > (rider, steer > wheel_f > spin_f, wheel_r > spin_r). Parts are told in the bike's frame, straight ahead;
 what belongs to `steer` is turned into its frame here, what turns with a wheel is told in the wheel's own.
@@ -28,7 +28,7 @@ import panelkit as pk
 
 LIVE = {'paint', 'livery_silver', 'glass', 'lamp_cover', 'headlight', 'taillight', 'tire', 'plate'}
 PAINTS = ('paint', 'livery_silver')
-EXTRA = ('NS', 'chart')                                                         # what the rider's suit needs beside its mesh (rider_next.py)
+EXTRA = ('NS', 'chart')                                                         # what the rider's suit needs beside its mesh (rider.py)
 # plain materials of the atlas beside the cars': colour, roughness, metalness
 LOOKS = {
     'wheel': ('#1d1e20', 0.36, 0.55), 'wheel_lip': ('#a7abaf', 0.24, 0.95), 'carrier': ('#b59554', 0.40, 0.75), 'disc_edge': ('#6c6e70', 0.42, 0.9), 'bobbin': ('#c3c6c9', 0.26, 1.0),
@@ -49,7 +49,7 @@ class Bike:
     name, colours {paint: …, livery_silver: …}, front (running.Front with .head), rear (the rear wheel's centre), parts {name:
     function(soup)}, looks {material: (colour, roughness, metalness)}, pictures(atlas), lamps() → (headlight, taillight) images,
     tyres = [(running.Tyre, front?, [(word, from, to)…])…], plate = the plate's picture, materials(m, material): its own live
-    ones, live = their names, toned = those of them that carry the baked light as vertex colours (a painted wheel), lettering() → `nextkit.lettered(…)` for the paint, rider: `rider_next.Rider` (its parts, looks and materials join the bike's).
+    ones, live = their names, toned = those of them that carry the baked light as vertex colours (a painted wheel), lettering() → `nextkit.lettered(…)` for the paint, rider: `rider.Rider` (its parts, looks and materials join the bike's).
     """
 
     def __init__(self, name, colours, front, rear, parts, lamps, tyres, looks=None, pictures=None, plate=None, live=(), materials=None, lettering=None, rider=None, tyre_shade=0.38, paint=(0.24, 0.45), toned=()):

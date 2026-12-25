@@ -20,13 +20,13 @@ const rows: Vector4[] = Array.from({ length: ROWS }, () => nothing);
 const all: N = (uniformArray(rows, 'vec4') as N).setName('renderTable').setGroup(renderGroup);
 let used = 0;
 
-export function renderTable(mine: readonly Vector4[]): { element(i: N): N } {
+export function renderTable(mine: readonly Vector4[]): { element(i: N): N; array: readonly Vector4[] } {
   if (used + mine.length > ROWS) {
     console.warn(`renderTable: no room for ${mine.length} rows more, they get a buffer of their own`);
-    return (uniformArray(mine as Vector4[], 'vec4') as N).setGroup(renderGroup);
+    return (uniformArray(mine as Vector4[], 'vec4') as N).setGroup(renderGroup); // (it has its rows as `array` too)
   }
   const first = used;
   mine.forEach((row, i) => (rows[first + i] = row));
   used += mine.length;
-  return { element: (i: N): N => all.element(typeof i === 'number' ? int(first + i) : int(i).add(first)) };
+  return { array: mine, element: (i: N): N => all.element(typeof i === 'number' ? int(first + i) : int(i).add(first)) };
 }

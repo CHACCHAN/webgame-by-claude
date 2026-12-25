@@ -1,5 +1,5 @@
 """
-The remodelled Xiaomi SU7 Max's wheels (five Y spokes, each with two thin ribs in its fork), tyres and brakes, wheel arches,
+The Xiaomi SU7 Max's wheels (five Y spokes, each with two thin ribs in its fork), tyres and brakes, wheel arches,
 the flat underside, dark blocks behind the openings. Read off the side photographs (docs/ASSETS.md).
 """
 import math
