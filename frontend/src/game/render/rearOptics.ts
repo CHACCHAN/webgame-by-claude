@@ -134,8 +134,9 @@ const redReturn = functions.g.mul(0.38);
 /** The stop lamp behind the rear window: a row of diodes 11 mm apart in a red channel; from afar one even bar. */
 const highStop = Fn(() => {
   const x = positionLocal.x.mul(modelScale.x).div(0.011), wide = fwidth(x);
-  const dot = exp(fract(x).sub(0.5).div(0.2).pow(2).negate()).div(0.354);
-  const light = mix(dot.mul(0.75).add(0.25), 1, smoothstep(0.3, 0.8, wide)).mul(4.2);
+  // (a square is a product: `pow` of a negative number is not a number)
+  const off = fract(x).sub(0.5).div(0.2), diode = exp(off.mul(off).negate()).div(0.354);
+  const light = mix(diode.mul(0.75).add(0.25), 1, smoothstep(0.3, 0.8, wide)).mul(1.5);
   return burning(light).mul(switches.y);
 })();
 const lensLight = Fn(() => {

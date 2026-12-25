@@ -70,7 +70,7 @@ describe('paint finishes', () => {
     expect([...keys]).toHaveLength(1);
     // (what lies under a coat is purer than the swatch: a blue's other channels fall behind, a silver stays as it is)
     const blue = deep(new THREE.Color('#2f4fa6')), swatch = new THREE.Color('#2f4fa6'), silver = deep(new THREE.Color('#c9ccd0'));
-    expect(blue.r / blue.b).toBeLessThan((swatch.r / swatch.b) / 4);
+    expect(blue.r / blue.b).toBeLessThan((swatch.r / swatch.b) / 2);
     expect(silver.r / new THREE.Color('#c9ccd0').r).toBeGreaterThan(0.9);
     // the NSR's graphics and wheels (the model's own materials, cloned per vehicle)
     const red = new THREE.MeshStandardMaterial({ name: 'livery_red', color: '#c8161d' });

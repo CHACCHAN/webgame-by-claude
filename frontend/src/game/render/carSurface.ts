@@ -10,10 +10,10 @@ import { LAMP_GLINT, lampPool } from './lampFieldNode';
 import { wetness } from './weather';
 import { reflectLandscape } from './landscape';
 import { coatLobe } from './coatLobe';
-import { rainOnCoat } from './rainBeads';
+import { drops, rainOnCoat } from './rainBeads';
 import { skyRadiance } from './sky';
 import { plainValue } from './ownRefresh';
-import { paintNodes } from './paintFlakes';
+import { flakeShare, paintNodes } from './paintFlakes';
 import { roadFilm } from './roadFilm';
 import { softboxes } from './softbox';
 import { probeDiffuse, probeLevel, probeLight, probeLobe, probeMirror, probeNight, probeReach, probeShare, probing } from './reflectionProbe';
@@ -303,7 +303,7 @@ class SurroundingsNode extends TempNode {
           // What lights a panel is counted once: the shops' and signs' share that every material gets from the lamps' node
           // (`cityGlow`) is in the cube already. And the plain cube, not the one whose signs are lifted for the mirror images:
           // lit by those a white car stood brighter than the shop windows it was lit by.
-          light.assign(mix(light, diffuse ? max((probeDiffuse(dir) as N).sub(cityGlow().div(Math.PI)), 0) : this.probed(P, dir, level, V, M), share));
+          light.assign(mix(light, diffuse ? max((probeDiffuse(dir) as N).sub(cityGlow().div(Math.PI)), 0) : this.probed(P, dir, level, V, M, builder.material instanceof PaintMaterial), share));
         });
         return light;
       })();
@@ -327,11 +327,16 @@ class SurroundingsNode extends TempNode {
         const P: N = (positionWorld as N).toVar();
         image = vec3(0).toVar();
         const streaks: N = coat ? this.lampStreaks(level).toVar() : null, sharp: N = probeMirror(dir, level).toVar();
+        const beads: N = drops(glass ? 'pane' : 'fine').toVar();
         If(share.lessThan(1), () => {
           image.assign(workedOut(dir));
         });
         If(share.greaterThan(0), () => {
           image.assign(mix(image, probeLight(P, dir, this.reach(P, dir), sharp, true), share));
+          // (a drop is a small round mirror: nearly all that is round the car, on every one; steep at its rim, so it sends back more than the coat)
+          If(beads.w.greaterThan(0), () => {
+            image.assign(mix(image, probeLight(P, normalize(dir.add(beads.xyz)), float(30), float(6.5), true).mul(DROP), beads.w));
+          });
         });
         return coat ? image.add(streaks).add(this.hung(P, dir, level)) : image;
       }
@@ -351,13 +356,24 @@ class SurroundingsNode extends TempNode {
     return probeReach(P, D, select(dip.greaterThan(0.004), min(height.div(max(dip, 0.004)), 400), 400), true);
   }
 
-  /** the probe's surroundings in the layer under the coat, in bare metal, plastic or rubber: the lobe as it is, or, where it is wide, one blurred picture */
-  private probed(P: N, D: N, rough: N, V: N, M: N): N {
-    const light: N = vec3(0).toVar();
+  /**
+   * the probe's surroundings in the layer under the coat, in bare metal, plastic or rubber: the lobe as it is, or, where it is wide, one
+   * blurred picture. `paint`: flakes take the pictures whose signs are as bright as signs are. Bare metal (a body's too: the stainless
+   * was a white slab) shows the street as one sees it, and what is rough gathers its light as the diffuse light does: by the brighter pictures
+   * rims were white and tyres grey.
+   */
+  private probed(P: N, D: N, rough: N, V: N, M: N, paint: boolean): N {
+    const light: N = vec3(0).toVar(), far: N = this.reach(P, D).toVar(), lobe = (lit: boolean) => {
+      light.assign(probeLobe(P, V, M, rough, far, 8, float(0), null, float(0), lit));
+    };
+    if (paint) {
+      If(flakeShare.greaterThan(0), () => lobe(true)).Else(() => lobe(false));
+      return light;
+    }
     If(rough.lessThan(0.62), () => {
-      light.assign(probeLobe(P, V, M, rough, this.reach(P, D), 8, float(0), null, float(0), true));
+      lobe(false);
     }).Else(() => {
-      light.assign(probeLight(P, D, float(30), probeLevel(rough, true), true));
+      light.assign(probeLight(P, D, float(30), probeLevel(rough, false)));
     });
     return light;
   }
@@ -460,12 +476,18 @@ function surroundings(): SurroundingsNode | null {
   return around.node;
 }
 
+/**
+ * how much of the surroundings' mean a drop sends back, against the coat's mirror image: its flanks stand at every angle, but most of what
+ * they show is the dark ground and the car itself (at 2 the drops lay on a car like snow)
+ */
+const DROP = 0.8;
+
 /** Gives a physical node material the car's mirror images instead of the game's environment map. */
-function mirroring<T extends MeshPhysicalNodeMaterial>(mat: T): T {
+function mirroring<T extends MeshPhysicalNodeMaterial>(mat: T, pane = false): T {
   const node = surroundings();
   if (node) {
     mat.envNode = node as never;
-    rainOnCoat(mat);
+    rainOnCoat(mat, probing() ? (pane ? 'pane' : 'fine') : 'plain');
     // (the lights: no point highlight in this material's coat, `coatGlint.ts`; the lamps are in its mirror image)
     mat.userData.lampImage = true;
   }
@@ -587,5 +609,5 @@ export function glassMaterial(params: THREE.MeshPhysicalMaterialParameters): THR
   // With the probe the lamps are in the coat's image as thin lines (`lampStreaks`), and nothing is left for the face under it:
   // its highlight lay over the windscreen as a wide grey veil.
   mat.userData.lampGlint = probing() ? 0.02 : LAMP_GLINT;
-  return mirroring(mat) as unknown as THREE.MeshPhysicalMaterial;
+  return mirroring(mat, true) as unknown as THREE.MeshPhysicalMaterial;
 }
