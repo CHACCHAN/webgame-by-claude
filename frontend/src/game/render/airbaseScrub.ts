@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { EDWARDS_FIELD as field, EDWARDS_ROUTE as route, edwardsFrame } from '../track/courseDesign';
 import { edwardsShore } from '../track/landforms';
-import { rng } from '../util/math';
+import { noise2, rng, smoothstep } from '../util/math';
 
 const TAU = Math.PI * 2;
 const frame = edwardsFrame();
 type Facilities = { fuelA: number; fuelB: number; arffA: number; arffB: number };
-type Plant = { a: number; b: number; radius: number; height: number; kind: 'joshua' | 'sage' | 'creosote' };
+type Plant = { a: number; b: number; radius: number; height: number; kind: 'joshua' | 'sage' | 'creosote' | 'brush' | 'weed' };
 
 /** Reserve the whole crown. The ground shader starts mixing in clay up to 31 m before the shore. */
 function canGrow(a: number, b: number, r: number, tree: boolean, sites: Facilities) {
@@ -69,9 +69,52 @@ export function scrubPlants(detail: number, sites: Facilities) {
   return plants;
 }
 
+/**
+ * Quality ultra: the desert is not empty. From the runway's clear area on (305 m) creosote and saltbush stand a few
+ * metres apart, thinner towards the lake; between the taxiway and them the ground is scraped, and only what the summer
+ * dried stands on it: tufts under 30 cm, thickest along the asphalt's edge, where the rain runs off.
+ * `near`: the shrubs within some 100 m of the way to the runway, to be drawn whole and with their shadows (at dawn six
+ * times as long as they are high). `low`: the weeds, and the brush beyond, of six triangles: from the runway it is what
+ * makes the horizon rough.
+ */
+export function desertGrowth(sites: Facilities) {
+  const random = rng(2311), near: Plant[] = [], low: Plant[] = [];
+  const { length } = field.runway, { apron, taxiway } = field;
+  const way = route.startA - route.rampLen - route.turn;
+  /** more where the ground holds water, and none in some places */
+  const share = (a: number, b: number) => 0.12 + 1.35 * smoothstep(0.36, 0.66, 0.5 + noise2(a / 47 + 3, b / 34 - 8) * 0.65 + noise2(a / 13, b / 13 + 40) * 0.35);
+  function sow(count: number, a0: number, a1: number, b0: number, b1: number, whole: boolean) {
+    for (let i = 0; i < count; i++) {
+      const a = a0 + random() * (a1 - a0), b = b0 + random() ** 1.35 * (b1 - b0), size = 0.38 + 0.75 * random() ** 1.4, kind = random();
+      if (random() > share(a, b) * smoothstep(length - 120, length - 1500, a)) continue;
+      // (beyond the flight line's own strip of ground: nothing is built there but behind the ramp)
+      const within = Math.min(Math.abs(b), 565 - size - 0.01);
+      if (!canGrow(a, Math.sign(b) * within, size, false, sites) || (b > 565 && a > apron.a0 - 260 && a < apron.a1 + 260)) continue;
+      const height = size * (0.66 + random() * 0.45);
+      (whole ? near : low).push({ a, b, radius: size, height, kind: whole ? (kind < 0.36 ? 'sage' : 'creosote') : 'brush' });
+    }
+  }
+  sow(1500, -150, way + 60, 305, 336, true);
+  sow(4300, -150, way + 60, 437, 492, true);
+  sow(5200, -150, way + 60, 492, 860, false);
+  sow(5000, way + 60, 4080, 305, 900, false);
+  sow(11500, -240, length - 160, -305, -800, false);
+  // the taxiway's edges, metres from its centre line: the pavement ends at 11.5
+  for (let i = 0; i < 15000; i++) {
+    const a = 60 + random() * (way - 80), side = random() < 0.5 ? -1 : 1;
+    const out = i % 4 ? 11.7 + 46 * random() ** 1.9 : 11.55 + 0.5 * random();
+    const b = taxiway + side * out;
+    if (random() > share(a + 900, b) * (i % 4 ? 0.8 : 0.62)) continue;
+    const size = (0.09 + 0.2 * random() ** 1.7) * (i % 4 ? 1 : 0.8);
+    low.push({ a, b, radius: size, height: size * (0.62 + 0.5 * random()), kind: 'weed' });
+  }
+  return { near, low };
+}
+
 const bark = new THREE.Color('#725843'), skirt = new THREE.Color('#947144');
 const olive = new THREE.Color('#586536'), yucca = new THREE.Color('#74874b');
 const sage = new THREE.Color('#868c6e'), creosote = new THREE.Color('#777739');
+const straw = new THREE.Color('#a48b5c'), dead = new THREE.Color('#7d6c52');
 
 /** One opaque indexed mesh including all trunks. No per-plant objects, alpha masks or frame updates. */
 export function buildAirbaseScrub(plants: readonly Plant[], ground: (x: number, z: number) => number, shadows: boolean) {
@@ -116,6 +159,35 @@ export function buildAirbaseScrub(plants: readonly Plant[], ground: (x: number, 
       point(Math.cos(outer) * tip, p.height * rise, Math.sin(outer) * tip, leaf, tone * (0.39 + rise * 0.76 + random() * 0.46));
     }
     fan(foot, hub, n);
+  }
+
+  // A shrub from far away: a foot, three shoots and a top.
+  function brush(p: Plant, yaw: number) {
+    const leaf = random() < 0.62 ? creosote : random() < 0.6 ? sage : dead, tone = 0.6 + random() * 0.45;
+    const foot = point(0, -0.12, 0, bark, 0.2), top = point((random() - 0.5) * p.radius * 0.5, p.height, (random() - 0.5) * p.radius * 0.5, leaf, tone);
+    for (let i = 0; i < 3; i++) {
+      const theta = yaw + (i + random() * 0.4) * TAU / 3, r = p.radius * (0.7 + 0.3 * random());
+      point(Math.cos(theta) * r, p.height * (0.4 + 0.45 * random()), Math.sin(theta) * r, leaf, tone * (0.6 + 0.4 * random()));
+    }
+    for (let i = 0; i < 3; i++) {
+      const j = top + 1 + i, k = top + 1 + (i + 1) % 3;
+      indices.push(foot, j, k, k, j, top);
+    }
+  }
+
+  // Dry stalks from one root. They take the light as the ground does: both faces, the normal upwards.
+  const stalks: number[] = [];
+  function weed(p: Plant, yaw: number) {
+    const colour = random() < 0.66 ? straw : random() < 0.55 ? dead : sage, tone = 0.7 + 0.5 * random();
+    for (let i = 0; i < 6; i++) {
+      const theta = yaw + (i + 0.6 * random()) * TAU / 6, out = p.radius * (0.35 + 0.65 * random()), w = p.radius * 0.09 + 0.004;
+      const c = Math.cos(theta), s = Math.sin(theta), first = pos.length / 3;
+      point(-s * w, -0.02, c * w, colour, tone * 0.42);
+      point(s * w, -0.02, -c * w, colour, tone * 0.42);
+      point(c * out, p.height * (0.55 + 0.45 * random()), s * out, colour, tone * (0.85 + 0.3 * random()));
+      indices.push(first, first + 1, first + 2, first + 2, first + 1, first);
+      stalks.push(first, c, s);
+    }
   }
 
   type Joint = [number, number, number];
@@ -190,6 +262,8 @@ export function buildAirbaseScrub(plants: readonly Plant[], ground: (x: number, 
     close = p.b > 0 && p.a < field.apron.a1 + 90;
     const yaw = TAU * random();
     if (p.kind === 'joshua') joshua(p.height, yaw);
+    else if (p.kind === 'brush') brush(p, yaw);
+    else if (p.kind === 'weed') weed(p, yaw);
     else shrub(p, yaw);
   }
   const geometry = new THREE.BufferGeometry();
@@ -197,6 +271,8 @@ export function buildAirbaseScrub(plants: readonly Plant[], ground: (x: number, 
   geometry.setAttribute('color', new THREE.Uint8BufferAttribute(colors, 4, true));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
+  const normal = geometry.getAttribute('normal');
+  for (let i = 0; i < stalks.length; i += 3) for (let j = 0; j < 3; j++) normal.setXYZ(stalks[i] + j, stalks[i + 1] * 0.45, 0.8, stalks[i + 2] * 0.45);
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = material.name = 'airbase-flora';

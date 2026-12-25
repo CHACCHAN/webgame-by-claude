@@ -7,10 +7,11 @@ import { wetness } from './weather';
 import { waterFilm } from './wetRoad';
 import { jetWash } from './jetGround';
 import { GROUND_BACK } from './beamPattern';
+import { desertFloor, desertTile, groundSlope, lakeClay, rangeRock, trackCover, type lakeTracks } from './mojave';
 
 /**
- * The ground of the Edwards course in one material, drawn from the place alone (no photo layers: the same at
- * every quality): the Mojave's sandy floor with its creosote scrub, graded bare around the pavements, and Rogers
+ * The ground of the Edwards course in one material, drawn from the place alone (no photo layers; quality ultra puts
+ * a tile of its own and the ranges' worn heights under it: mojave.ts): the Mojave's sandy floor with its creosote scrub, graded bare around the pavements, and Rogers
  * Dry Lake, a pale, level playa of cracked clay. On the playa, what is painted there in oil: the edges of the
  * lakebed runways, the compass rose, and the game's finish band. The shore is `edwardsShore` of
  * track/landforms.ts, written out again here. In rain the playa darkens and stands under a film of water.
@@ -24,6 +25,8 @@ export interface LakeMarks {
   rose: { x: number; z: number; radius: number; north: number };
   /** the finish: a chequered band across the lakebed runway (a point on the line, the road's direction, half its width) */
   finish: { x: number; z: number; dx: number; dz: number; half: number };
+  /** quality ultra: the wheels' tracks across the clay (mojave.ts) */
+  tracks?: ReturnType<typeof lakeTracks>;
 }
 
 const F = (n: unknown) => n as Float;
@@ -88,8 +91,9 @@ function clayRelief(at: Vec2, lake: Float, dust: Float, pixel: Float) {
  * `film`: the water as a film of its own (`wetRoad.ts`: a clear coat, with the lamps' images in it), at quality medium
  * and up near the camera; else (quality low, the far tiles) the wet look of before, gloss in the material's own
  * roughness: a coat costs a second highlight per light on every pixel, wet or dry.
+ * `fine` (quality ultra, with its two pictures there): the ground and the ranges of mojave.ts.
  */
-export function desertMaterial(marks: LakeMarks, far: boolean, film = !far): MeshStandardNodeMaterial {
+export function desertMaterial(marks: LakeMarks, far: boolean, film = !far, fine = false): MeshStandardNodeMaterial {
   const mat = film ? new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 1 }) : new MeshStandardNodeMaterial({ metalness: 0, roughness: 1 });
   mat.name = far ? 'desert-far' : 'desert';
   const P = positionWorld as unknown as Vec3;
@@ -123,7 +127,10 @@ export function desertMaterial(marks: LakeMarks, far: boolean, film = !far): Mes
   const dust = mix(n2, mix(drift, silt, 0.32), resolved.mul(0.8));
   const grain = airfieldGrain(at, pixel);
   const surf = attribute('surf', 'vec4') as unknown as Vec4;
-  if (!far) {
+  const tile = fine && !far ? desertTile(at) : null;
+  if (tile) desert = desertFloor(tile, { n1, n2, wash }, F(float(1).sub(smoothstep(0.1, 0.8, surf.x))), a, b);
+  else if (fine) desert = V3(mix(vec3(0.262, 0.202, 0.14), vec3(0.325, 0.255, 0.17), n1.mul(1.15)).mul(n2.mul(0.2).add(0.9)));
+  else if (!far) {
     // bare, levelled ground around the pavements and where the course runs beside them
     const graded = F(float(1).sub(smoothstep(0.1, 0.8, surf.x)));
     const near = F(smoothstep(160, 40, dist));
@@ -140,7 +147,7 @@ export function desertMaterial(marks: LakeMarks, far: boolean, film = !far): Mes
   // Buff alluvium on gentle fans, darker beds on steeper faces. At this
   // distance a pixel often spans 10–20 m of height. Filter the bedding out
   // before its light and dark bands become a one-pixel pattern.
-  const rock = F(smoothstep(0.008, 0.12, float(1).sub(N.y)));
+  const rock = F(fine && far ? float(0) : smoothstep(0.008, 0.12, float(1).sub(N.y)));
   const bands = sin(P.y.mul(0.062).add(n1.mul(5)).add(wash.mul(1.65)));
   const strata = bands.mul(smoothstep(15, 43, fwidth(P.y)).oneMinus()).mul(0.5).add(0.5);
   const rockCol = V3(mix(vec3(0.143, 0.107, 0.082), vec3(0.276, 0.216, 0.164), strata).mul(n1.mul(0.55).add(0.72)));
@@ -151,7 +158,11 @@ export function desertMaterial(marks: LakeMarks, far: boolean, film = !far): Mes
 
   // At this distance the last folds of the rock are below a survey cell.
   // Use the world-space height gradient of the same eroded beds as the colour.
-  if (far) {
+  if (far && fine) {
+    const foot = smoothstep(fld.top + 6, fld.top + 34, P.y), worn = rangeRock(at, foot, n1);
+    mat.normalNode = normalize(cameraViewMatrix.mul(vec4(mix(N, worn.normal, foot), 0)).xyz);
+    desert = V3(mix(desert, worn.colour, foot));
+  } else if (far) {
     const high = smoothstep(fld.top + 30, fld.top + 136, P.y);
     const bed = groundNoise(vec2(P.x.mul(0.66).add(P.z.mul(0.75)), P.z.mul(0.66).sub(P.x.mul(0.75))).div(74));
     const relief = n1.mul(35).add(bands.mul(2.3)).add(bed.mul(21)).toVar();
@@ -178,7 +189,8 @@ export function desertMaterial(marks: LakeMarks, far: boolean, film = !far): Mes
     // fissures in a grazing view, then fade as the footprint grows.
     const deposits = n2.sub(0.78).mul(0.08).mul(smoothstep(2, 8, pixel).oneMinus())
       .add(drift.sub(0.5).mul(0.125).mul(resolved)).mul(wet.oneMinus());
-    playa = V3(playa.mul(dust.sub(n2).mul(0.18).add(grain.mul(0.22)).add(relief).add(deposits).add(1)));
+    playa = tile ? lakeClay(tile, { n1, n2 }, wet) : V3(playa.mul(dust.sub(n2).mul(0.18).add(grain.mul(0.22)).add(relief).add(deposits).add(1)));
+    if (marks.tracks) playa = V3(playa.mul(trackCover(at, marks.tracks).mul(0.17).oneMinus()));
     for (const r of marks.runways) {
       const u = F(P.x.sub(r.x).mul(r.dx).add(P.z.sub(r.z).mul(r.dz)));
       const v = F(P.x.sub(r.x).mul(r.dz).sub(P.z.sub(r.z).mul(r.dx)));
@@ -234,6 +246,12 @@ export function desertMaterial(marks: LakeMarks, far: boolean, film = !far): Mes
     waterFilm(mat as MeshPhysicalNodeMaterial, { puddle: sheet, where: lake });
   } else mat.roughnessNode = clamp(mix(mix(dry, dry.mul(0.62), wet), float(0.07), sheet), 0.05, 1);
   // (the pools under the apron's lamps reach onto the ground beside it)
+  if (tile) {
+    const lean = groundSlope(tile, lake, F(pixel)).mul(oil.oneMinus()).mul(sheet.oneMinus());
+    // (standing water lies level whatever is under it)
+    if (film) (mat as MeshPhysicalNodeMaterial).clearcoatNormalNode = normalize(cameraViewMatrix.mul(vec4(N, 0)).xyz);
+    mat.normalNode = normalize(cameraViewMatrix.mul(vec4(N.sub(vec3(lean.x, 0, lean.y)), 0)).xyz);
+  }
   mat.userData.lampBeam = 0.6;
   mat.userData.beamBack = GROUND_BACK.desert;
   if (far) distantAir(mat);

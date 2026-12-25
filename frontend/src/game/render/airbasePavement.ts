@@ -9,6 +9,7 @@ import { airfieldGrain, crackCoverage } from './airbaseGround';
 import { PARKING, paintParking, yardPoint, type Parked } from './airfieldParking';
 import { hangar, serviceAreas, sunshade, underServiceArea } from './airfieldSites';
 import { wetness } from './weather';
+import { BLOWN, blownSand, desertTile } from './mojave';
 import { waterFilm } from './wetRoad';
 import { jetWash } from './jetGround';
 import { GROUND_BACK, beamBackPerPixel, groundBack, paintBack } from './beamPattern';
@@ -229,7 +230,7 @@ export function stripeCover(position: Float, footprint: Float, period: number, d
 }
 
 /** `film`: the water as a film of its own (`wetRoad.ts`), at quality medium and up; else the wet look of before (`desertMaterial`) */
-export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film = true): MeshStandardNodeMaterial {
+export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film = true, blown = false): MeshStandardNodeMaterial {
   const mat = film ? new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 1 }) : new MeshStandardNodeMaterial({ metalness: 0, roughness: 1 });
   Object.assign(mat, { _runwayNumbers: numbers }); // TSL-only texture owned by this course
   mat.name = 'pavement';
@@ -419,7 +420,14 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film 
   col = V3(mix(col, vec3(0.54, 0.09, 0.07), redPaint.mul(worn)));
   col = V3(mix(col, vec3(0.75, 0.75, 0.71), white.mul(worn)));
   col = V3(mix(col, vec3(0.74, 0.53, 0.045), yellow.mul(worn)));
-  const paint = F(max(max(white, yellow), redPaint));
+  let paint = F(max(max(white, yellow), redPaint));
+  // quality ultra: the desert comes over the edge (mojave.ts), over the lines too; the wheels keep the rest clear
+  if (blown) {
+    const sand = blownSand(desertTile(at), inside, 3.4).mul(step(kind, 1.5)).mul(dry.mul(0.86).add(0.06));
+    col = V3(mix(col, BLOWN, sand));
+    rough = F(mix(rough, float(0.96), sand));
+    paint = F(paint.mul(sand.oneMinus()));
+  }
   // Weathered paint scatters the sun. Where it is worn through, the
   // substrate contributes its roughness as well as its colour.
   rough = F(mix(rough, mix(float(0.58), float(0.74), dry), paint.mul(mix(float(1), worn, dry))));
