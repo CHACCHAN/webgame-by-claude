@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { Color, Matrix3, Mesh, MeshBasicMaterial, Texture } from 'three';
-import type { WebGPURenderer } from 'three/webgpu';
-import { compileHeldScene, forgetShaders, keepShaders, prepareBindings } from './threeFixes';
+import { BoxGeometry, Color, InstancedMesh, Matrix3, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Texture, type Material } from 'three';
+import { MeshBasicNodeMaterial, WebGPURenderer, WGSLNodeBuilder } from 'three/webgpu';
+import { instanceIndex, int, lights, uniformArray } from 'three/tsl';
+import { compileHeldScene, countBuffers, forgetShaders, keepShaders, prepareBindings } from './threeFixes';
 
 // Exercise three's installed clone, initial upload and shared-group paths. These
 // internal classes have no type declarations. Only the GPU backend is a stub.
@@ -225,5 +226,30 @@ describe('a WebGPU course compile behind the loading screen', () => {
       expect(submit()).toHaveLength(1);
       driver[0].finish();
     });
+  });
+});
+
+describe('the shader of a mesh of instances', () => {
+  it('has the same text when the mesh is made anew: its course is built again, its pipeline is not', () => {
+    countBuffers();
+    const renderer = new WebGPURenderer({ canvas: { width: 1, height: 1 } as HTMLCanvasElement });
+    renderer.hasFeature = () => false;
+    Object.assign(renderer.backend, { capabilities: { getUniformBufferLimit: () => 65536 } });
+    const shaders = () => {
+      const material = new MeshBasicNodeMaterial();
+      // (a second list without a name, told apart from the matrices)
+      material.colorNode = uniformArray<'color'>([new Color(1, 0, 0), new Color(0, 1, 0)], 'color').element(int(instanceIndex.mod(2)));
+      const mesh = new InstancedMesh(new BoxGeometry(), material, 3);
+      const builder = new WGSLNodeBuilder(mesh, renderer) as InstanceType<typeof WGSLNodeBuilder> & { context: { material: Material }; build(): void; vertexShader: string; fragmentShader: string };
+      Object.assign(builder, { scene: new Scene(), camera: new PerspectiveCamera(), lightsNode: lights([]) });
+      builder.context.material = material;
+      builder.build();
+      return [builder.vertexShader, builder.fragmentShader];
+    };
+    const [first, again] = [shaders(), shaders()];
+    expect(again).toEqual(first);
+    const lists = [...first.join('\n').matchAll(/var<uniform> (\w*Buffer_\w+) : /g)].map((m) => m[1]);
+    expect(new Set(lists).size).toBe(2);
+    expect(first[0]).toMatch(/mat4x4<f32>, 3/);
   });
 });

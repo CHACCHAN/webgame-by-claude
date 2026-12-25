@@ -443,6 +443,14 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   `astray` in `timetable.ts`); with the switch off the cars' timetable stays the same to the bit. Sound: `ENGINES` in
   `audio/city.ts`. In a tunnel everybody has the lamps on by day too (`Ground.indoors`). A probe that looks for crosswalks leaves
   out lanes with `level` ≠ 0.
+- Shinjuku's loose things (`src/game/city/things/`, switch `citythings`; docs/SHINJUKU.md §5): the tiles' workers say where they
+  stand, from the place alone (`strew.ts`: a new fixture in the street needs its room there), `ThingsView.ts` draws them all in
+  three draw calls and one per shadow map, only near tiles have records. A vehicle never touches a thing: it pushes a blade
+  (`Shoves.ts`, `GROUP_THING`). A body that waits is disabled, never put to sleep by hand (Rapier 0.21: the ground wakes it, and
+  what a contact wakes may fall through). Nothing stands where a car is parked (`Things.parked`). A look's `swap` works only on
+  corners with the `SHIFT` flag. After a change of a picture: `tools/city/things-atlas.cjs`, `blender-models.cjs things`, then a
+  build (the model and the code both hold the picture's places); of a sound: `knocks-wav.ts`; of the look: `things-sheet.cjs`.
+  A profile shows the town's shadow maps under whatever is drawn first in a frame.
 - **A smooth thing near street lamps needs `userData.lampGlint`** (`render/lampFieldNode.ts` `LAMP_GLINT`: windows, the
   cars' glass, the traffic's coat, trains): the lamps are points, and a point light's highlight at roughness 0.07 is fifty to eighty times
   as bright as the lamp's own lens is drawn; the bloom makes a white ball of it. It caps each lamp's image in the gloss
@@ -926,8 +934,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   vehicles out of `VEHICLE_ORDER` / `vehiclesFor`, and the server's `tracks` / `cars` leave out every entry with
   `'release' => '<name>'` (the whole list stays as `catalog` for tests). A check build with an entry on:
   `VITE_<NAME>=1 npm run build`, `<NAME>=1 npx tsx tools/…`, `<NAME>=1 npx vitest run`. `edwards` is on since 11-13,
-  `tanks` since 11-20 (v2.8.0); `citytrees` (Shinjuku's street trees) and `cityfleet` (its own traffic) are off until
-  the owner has seen their sheets. Backend tests set the switch
+  `tanks` since 11-20 (v2.8.0); `citytrees` (Shinjuku's street trees), `cityfleet` (its own traffic) and `citythings` (what
+  stands loose in its streets) are off until the owner has seen their sheets. Backend tests set the switch
   themselves (`TestCase::edwards(bool)`, `tanks(bool)`), so they hold either way.
 - Which vehicle runs where: ONE rule on the server, `App\Support\Vehicles` (`on($track)`, `allowedOn`, `fallback` =
   the course's first vehicle), read from `game.cars.<id>.courses` (none = everywhere); the game's side is

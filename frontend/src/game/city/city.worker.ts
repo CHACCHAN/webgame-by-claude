@@ -50,8 +50,8 @@ self.onmessage = async (e: MessageEvent<Hello | Ask>) => {
   try {
     const s = await sheet(m.sheet), high = m.job === 'near' || m.job === 'shade' ? await roofs() : null, t0 = performance.now();
     if (m.job === 'near') {
-      const t = (answer.near = buildNear(s, m.k, life, { tops: high, key: hello.key, depths: hello.depths }, hello.boards, hello.planted));
-      if (t) move = [t.ground, t.walls, t.solids, t.tall, t.little, t.wires].flatMap(buffersOf).concat([t.stops, t.kinds, t.raise, t.lamps, t.posts, t.feet, t.things, t.sights, ...t.floors.map((f) => f.y), ...(t.depths ? [t.depths] : []), ...Object.values(t.light)].map((a) => a.buffer));
+      const t = (answer.near = buildNear(s, m.k, life, { tops: high, key: hello.key, depths: hello.depths }, hello.boards, hello.planted, hello.strewn));
+      if (t) move = [t.ground, t.walls, t.solids, t.tall, t.little, t.wires].flatMap(buffersOf).concat([t.stops, t.kinds, t.raise, t.lamps, t.posts, t.feet, t.things, t.sights, ...t.floors.map((f) => f.y), ...(t.depths ? [t.depths] : []), ...(t.loose ? [t.loose] : []), ...Object.values(t.light)].map((a) => a.buffer));
     } else if (m.job === 'shade') {
       const { tile, h } = tileOf(s, m.k);
       answer.shade = tile ? tileShade(s, m.k, h, high, hello.key) : null;

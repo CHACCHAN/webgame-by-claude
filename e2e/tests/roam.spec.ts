@@ -85,11 +85,19 @@ test('free mode, two players through the API: asked, refused, a sprint, its resu
 
 test('free mode: when the town does not come, the screen says so and leads back', async ({ page }) => {
   await prepare(page);
-  await page.route('**/city/shinjuku/**', (r) => r.abort());
+  const mode = page.locator('.menu-list li', { hasText: 'フリーモード' });
+  // a line that brings nothing any more: the shell's ◀ 戻る (all there is on a phone) calls the town off
+  await page.route('**/city/shinjuku/**', () => {});
   await freeRoam(page);
+  await page.locator('.shell-nav .touch-back').click();
+  await expect(mode).toBeVisible({ timeout: 240_000 });
+  expect(await page.evaluate(() => (window as any).__game.phase)).toBe('attract');
+  // a line that is cut
+  await page.route('**/city/shinjuku/**', (r) => r.abort());
+  await mode.click();
   await expect(page.locator('.notice')).toContainText('街のデータを読み込めませんでした', { timeout: 120_000 });
   await page.locator('.notice button', { hasText: 'モード選択へ' }).click();
-  await expect(page.locator('.menu-list li', { hasText: 'フリーモード' })).toBeVisible({ timeout: 240_000 });
+  await expect(mode).toBeVisible({ timeout: 240_000 });
   expect(await page.evaluate(() => (window as any).__game.phase)).toBe('attract');
 });
 

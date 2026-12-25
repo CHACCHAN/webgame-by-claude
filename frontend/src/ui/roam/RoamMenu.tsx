@@ -12,7 +12,8 @@ import { FocusFrame, Hint, ScreenHead } from '../kit';
 import { CONDITIONS, ConditionsSelect } from '../screens/RaceSetup';
 import { sfx } from '../sfx';
 import { hoverSelect, useMenuInput } from '../useMenuInput';
-import { changeVehicle, closePanel, closeTown, giveUp, openPanel, turnDial } from './link';
+import { useInBattle } from './Battle';
+import { changeVehicle, closePanel, closeTown, giveUp, openPanel, takePhoto, turnDial } from './link';
 import { TOWN_WORDS } from './RoamFlow';
 import { tell, useRoamUi } from './view';
 
@@ -23,7 +24,7 @@ let last = 0;
 export function RoamMenu({ touch }: { touch: boolean }) {
   const [i, setI] = useState(last), [leaving, setLeaving] = useState(false);
   const { carId } = useApp(), full = useFullscreen(), autoShift = useSettings((s) => s.autoShift), time = useSettings((s) => s.timeOfDay), piece = pieceOf(useSettings((s) => s.stereo));
-  const status = useRoam((s) => s.status), code = useRoam((s) => s.code), n = useRoam((s) => s.members.length), battle = useRoam((s) => s.battle), asked = useRoam((s) => !!s.asking || !!s.asked || !!s.battle), self = useRoam((s) => s.selfId), accepts = useRoamUi((s) => s.accepts);
+  const status = useRoam((s) => s.status), code = useRoam((s) => s.code), n = useRoam((s) => s.members.length), battle = useRoam((s) => s.battle), asked = useRoam((s) => !!s.asking || !!s.asked), beside = useInBattle(), self = useRoam((s) => s.selfId), accepts = useRoamUi((s) => s.accepts);
   const racing = !!battle && battle.status === 'racing' && !!battle.racers.find((r) => r.id === self && r.finish_ms === null && !r.retired);
   const gears = () => {
     const auto = !autoShift, game = gameHolder.game;
@@ -48,7 +49,7 @@ export function RoamMenu({ touch }: { touch: boolean }) {
       : [
           { id: 'car', jp: '乗り物を替える', now: CAR_SPECS[carId]?.name, act: changeVehicle },
           { id: 'sky', jp: '時間帯・天候', now: CONDITIONS.find((c) => c.id === time)?.jp, act: () => openPanel('sky') },
-          ...(asked ? [] : [{ id: 'photo', jp: 'フォトモード', act: () => openPanel('photo') }]),
+          ...(asked || beside ? [] : [{ id: 'photo', jp: 'フォトモード', act: takePhoto }]),
         ]),
     ...(gearChoice(CAR_SPECS[carId]) ? [{ id: 'gears', jp: '変速', now: autoShift ? 'AT（自動）' : 'MT（手動）', act: gears, turns: true }] : []),
     ...(status === 'online' && !racing ? [{ id: 'code', jp: '別の街へ移る', now: `いまの街 ${code}`, act: () => openPanel('code') }] : []),
