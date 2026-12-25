@@ -71,7 +71,7 @@
   全画面が解除されないこと（Chrome 系）、耳での音（街の音・カーラジオの釣り合い、戦車、`bgm_race_edwards` と
   `bgm_race_autobahn` のループのつなぎ目）、実際の回線での 24 人、実ログインでの発見の保存。
 - 12-24〜25 の作業の枝（`.claude/worktrees/agent-*`、`feat/city-data`、`feat/cars` など）のうち、`git branch --no-merged main` に出ないものは
-  取り込み済みで、消してよい。  取り込んだ順番と確かめたことは PROGRESS の 12-24・12-25 の各節。
+  取り込み済みで、消してよい。取り込んだ順番と確かめたことは PROGRESS の 12-24・12-25 の各節。
 
 ## 4. 確かめ方（変更の種類ごと）
 

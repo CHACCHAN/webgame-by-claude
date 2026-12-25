@@ -113,6 +113,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   node's number, so what was made anew (a course, the town) got new pipelines each time and none was freed. The matrices of
   instances are numbered within their shader now; a `uniformArray` gets a name (`setName`), and materials with nodes of
   their own are given back with their world (`forgetShaders`). Come and go six times and count (`renderer.info`).
+  On WebGL 2 a node's number stays in the shader's text, so programs of instances are built anew there. `beginQuery`
+  warnings on WebGL 2 belong to `?gputime`.
   `steadyAsyncBuilds` (same file): three.js builds a background compile's shaders in stages with frames in
   between, and a material's textures go through ONE shared reference node per property
   (`MaterialNode._propertyCache`) that every drawn object sets; the build's references are set back to its own
