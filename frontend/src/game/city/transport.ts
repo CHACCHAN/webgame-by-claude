@@ -35,7 +35,7 @@ export const BURNS = { glass: 0, sign: 1, lamp: 2 } as const;
 /** how many of them a tile's table holds and a cell's list */
 export const RECTS = 1023, LISTED = 16;
 /** words of 32 bits a rectangle has in the table */
-export const RECT_WORDS = 8;
+export const RECT_WORDS = 4;
 /** nothing stands there */
 const NONE = -32768;
 
@@ -114,8 +114,11 @@ export function lightFacts(sheet: Sheet, k: number, h: Heights, kinds: Uint8Arra
 }
 
 // ---- what the shader does too (`render/townLight.ts`): change both
-/** how far (m) a rectangle's light is worked out by the pixel: `power` = its area × its brightest colour */
-export const nearRange = (power: number) => Math.min(15, Math.max(3.2, 2.9 * Math.sqrt(power)));
+/**
+ * how far (m) a rectangle's light is worked out by the pixel: `power` = its area × its brightest colour. Further off the cells have it
+ * whole (within a tenth of a stop); half as far again is twice as many rectangles for every pixel.
+ */
+export const nearRange = (power: number) => Math.round(4 * Math.min(10, Math.max(3.25, 2 * Math.sqrt(power)))) / 4;
 /** … and the share of it that is, `d2` m² from its middle */
 export const nearShare = (d2: number, range: number) => {
   const t = Math.max(0, 1 - (d2 / (range * range)) ** 2);
@@ -130,7 +133,17 @@ export function half(v: number): number {
   if (e <= 0) return e < -10 ? s : s | (((m | 0x800000) >> (14 - e)) & 0x3ff);
   return e >= 31 ? s | 0x7bff : s | (e << 10) | (m >> 13);
 }
-const bits = (v: number) => ((f32[0] = v), u32[0]);
+const clip = (v: number, most: number) => Math.min(most, Math.max(0, Math.round(v)));
+/**
+ * A rectangle in one texel (two were half of what the shader reads): its middle, m from the tile's corner (x and z to 3 mm, the height
+ * to 2 cm), the way it looks (a 4096th of a turn), how far it is worked out (¼ m), its colour, half its width and height.
+ */
+export function packRect(out: Uint32Array, o: number, [x, y, z, nx, nz, w, h, r, g, b, range]: readonly number[]) {
+  out[o] = (clip((x + 32) * 341, 65535) | (clip((z + 32) * 341, 65535) << 16)) >>> 0;
+  out[o + 1] = (clip((y + 20) * 50, 16383) | ((clip((Math.atan2(nz, nx) / (2 * Math.PI) + 1) * 4096, 8192) & 4095) << 14) | (clip(range * 4, 63) << 26)) >>> 0;
+  out[o + 2] = shared(r, g, b);
+  out[o + 3] = (half(w) | (half(h) << 16)) >>> 0;
+}
 /** three colours that share an exponent (`rgb9e5ufloat`) */
 export function shared(r: number, g: number, b: number): number {
   const most = Math.max(r, g, b);
@@ -360,10 +373,12 @@ function shine(x: number, y: number, z: number, nx: number, nz: number, w: numbe
       if (!vis || (deck[o] > OPEN && (h > deck[o]) !== (y > deck[o]))) continue;
       const dy = h - y, d2 = flat + dy * dy, d = Math.sqrt(d2), a = (area * front) / d, solid = a / (d2 + a / (2 * Math.PI)), s = (vis * solid) / (4 * Math.PI);
       const ux = -dx / d, uy = -dy / d, uz = -dz / d, q = ((j - R0) * R + i - R0) * LEVELS * N + k * N, on = Math.max(0, ux * beside[2 * o] + uz * beside[2 * o + 1]);
-      add(direct, q, r * s, g * s, b * s, ux, uy, uz, on);
+      // (the lowest cells speak for the ground under them: a front a man high reaches it a quarter better than it does 0.3 m over it)
+      const land = k ? uy : (y - floor[o]) / Math.sqrt(flat + (y - floor[o]) ** 2);
+      add(direct, q, r * s, g * s, b * s, ux, uy, uz, on, land);
       if (i >= CELLS && i < 2 * CELLS && j >= CELLS && j < 2 * CELLS) {
         const far = s * (1 - nearShare(d2, range));
-        if (far > 0) add(outer, ((j - CELLS) * CELLS + i - CELLS) * LEVELS * N + k * N, r * far, g * far, b * far, ux, uy, uz, on);
+        if (far > 0) add(outer, ((j - CELLS) * CELLS + i - CELLS) * LEVELS * N + k * N, r * far, g * far, b * far, ux, uy, uz, on, land);
       }
     }
   }
@@ -382,12 +397,12 @@ function cover(x: number, y: number, z: number, nx: number, nz: number, w: numbe
   }
 }
 /** `on`: the cosine it falls on the wall beside the place with */
-function add(a: Float32Array, q: number, r: number, g: number, b: number, x: number, y: number, z: number, on: number) {
+function add(a: Float32Array, q: number, r: number, g: number, b: number, x: number, y: number, z: number, on: number, land = y) {
   (a[q] += r), (a[q + 1] += g), (a[q + 2] += b);
   (a[q + 3] += r * x), (a[q + 4] += g * x), (a[q + 5] += b * x);
   (a[q + 6] += r * y), (a[q + 7] += g * y), (a[q + 8] += b * y);
   (a[q + 9] += r * z), (a[q + 10] += g * z), (a[q + 11] += b * z);
-  if (y > 0) (a[q + LANDS] += r * y), (a[q + LANDS + 1] += g * y), (a[q + LANDS + 2] += b * y);
+  if (land > 0) (a[q + LANDS] += r * land), (a[q + LANDS + 1] += g * land), (a[q + LANDS + 2] += b * land);
   (a[q + WALL] += r * on), (a[q + WALL + 1] += g * on), (a[q + WALL + 2] += b * on);
 }
 /** a street lamp's light, for what it sends back only */
@@ -670,9 +685,7 @@ function list(near: number[], out: TileTransport) {
   const table = (out.rects = new Uint32Array(order.length * RECT_WORDS)), count = new Uint8Array(CELLS * CELLS);
   for (const [n, q] of order.entries()) {
     const x = near[q], y = near[q + 1], z = near[q + 2], nx = near[q + 3], nz = near[q + 4], w = near[q + 5], h = near[q + 6], range = near[q + 10], o = n * RECT_WORDS;
-    (table[o] = bits(x - TILE)), (table[o + 1] = bits(y)), (table[o + 2] = bits(z - TILE));
-    table[o + 3] = (half(nx) | (half(nz) << 16)) >>> 0, table[o + 4] = (half(w) | (half(h) << 16)) >>> 0;
-    table[o + 5] = (half(near[q + 7]) | (half(near[q + 8]) << 16)) >>> 0, table[o + 6] = (half(near[q + 9]) | (half(range) << 16)) >>> 0;
+    packRect(table, o, [x - TILE, y, z - TILE, nx, nz, w, h, near[q + 7], near[q + 8], near[q + 9], range]);
     const i0 = Math.max(0, Math.floor((x - range) / STEP) - CELLS), i1 = Math.min(CELLS - 1, Math.floor((x + range) / STEP) - CELLS), j0 = Math.max(0, Math.floor((z - range) / STEP) - CELLS), j1 = Math.min(CELLS - 1, Math.floor((z + range) / STEP) - CELLS);
     if (i1 < i0 || j1 < j0) continue;
     const tx = -nz * w * 0.7, tz = nx * w * 0.7;

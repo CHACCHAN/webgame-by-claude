@@ -120,6 +120,8 @@ export class TownLight {
     for (let k = 0; k < sky.length; k++) sky[k] = open * (sky[k] + ([c.r, c.g, c.b][k % 3] * i) / Math.PI);
     this.tell((this.told = { job: 'look', sky, key: key.toArray(), sun, burn }));
     this.look = mine;
+    // (beside a day's light a shop's or a sign's counts a few metres before it)
+    townLight.least = sun.some((v) => v > 0) ? 0.05 : 0.012;
   }
 
   /** Behind a loading screen: ends when the light round the start is there. */
@@ -201,10 +203,10 @@ export class TownLight {
     place.parts = [];
     for (let k = 0; k < LEVELS; k++) place.parts.push(() => this.send(volume.subarray(k * n, (k + 1) * n), (k & 3) * 256 + x * CELLS, (k >> 2) * 256 + z * CELLS, CELLS, CELLS));
     for (let h = 0; h < 2; h++) place.parts.push(() => this.send(lists.subarray(h * 2 * n, (h + 1) * 2 * n), x * 2 * CELLS, TOWN_LIGHT.lists + (2 * z + h) * CELLS, 2 * CELLS, CELLS));
-    // (whole rows of 256 rectangles)
-    const rows = Math.ceil(rects.length / (256 * RECT_WORDS));
+    // (whole rows of 512 rectangles)
+    const rows = Math.ceil(rects.length / (512 * RECT_WORDS));
     if (rows) place.parts.push(() => {
-      const whole = new Uint32Array(rows * 256 * RECT_WORDS);
+      const whole = new Uint32Array(rows * 512 * RECT_WORDS);
       whole.set(rects);
       return this.send(whole, TOWN_LIGHT.rects, TOWN_LIGHT.rects + slot * 4, 512, rows);
     });
