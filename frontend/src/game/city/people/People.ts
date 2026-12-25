@@ -7,6 +7,7 @@ import type { CityPhysics } from '../CityPhysics';
 import { MODE } from '../traffic/Traffic';
 import type { Things } from '../things/Things';
 import type { TownLife } from '../traffic/TownLife';
+import type { LevelCrossings } from '../traffic/crossings';
 import { PeopleView, loadPeopleFiles, type PeopleFiles } from './PeopleView';
 import { Walkers } from './Walkers';
 import { Closed } from './closed';
@@ -52,7 +53,7 @@ export class People {
   /** the way the eye looks */
   private readonly to = { x: 0, z: 1 };
 
-  constructor(files: CityFiles, physics: CityPhysics, farHeight: (x: number, z: number) => number, private readonly quality: { detail: number; shadows: boolean }) {
+  constructor(files: CityFiles, physics: CityPhysics, farHeight: (x: number, z: number) => number, private readonly quality: { detail: number; shadows: boolean }, private readonly crossings: LevelCrossings | null = null) {
     this.group.name = 'town-people';
     const detail = Math.min(3, Math.max(0, quality.detail));
     const closed = new Closed((x, z) => physics.tileAt(x, z), (x, z) => physics.heightAt(x, z));
@@ -69,7 +70,7 @@ export class People {
     const worker = (this.worker = new Worker(new URL('./people.worker.ts', import.meta.url), { type: 'module' }));
     worker.onmessage = (e: MessageEvent<Told>) => this.hear(e.data);
     worker.onerror = (e) => (this.stats.error = e.message || 'worker failed');
-    worker.postMessage({ type: 'open', base: new URL(files.base, location.href).href, stamp: files.index.stamp } satisfies Ask);
+    worker.postMessage({ type: 'open', base: new URL(files.base, location.href).href, stamp: files.index.stamp, crossings: [...(this.crossings?.list ?? [])] } satisfies Ask);
     this.made = await loadPeopleFiles(detail < 2);
   }
   private open() {

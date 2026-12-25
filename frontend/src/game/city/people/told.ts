@@ -2,6 +2,7 @@
 // The people are the traffic's younger siblings (`../traffic/`): a function of the clock everybody shares, a seed and the
 // survey, so nothing of them is sent between players; the page draws between two ticks (`Walkers.ts`) and gives way to
 // vehicles on its own machine.
+import type { Crossing } from '../traffic/crossings';
 
 /** ticks a second; how far ahead the worker works things out (s) */
 export const TICKS = 2, AHEAD = 5;
@@ -47,8 +48,8 @@ export interface Tick {
 }
 /** page → worker */
 export type Ask =
-  /** `base`: where the pack lies, `stamp`: its version */
-  | { type: 'open'; base: string; stamp: string }
+  /** `base`: where the pack lies, `stamp`: its version; `crossings`: the level crossings that shut for their trains (none: no train runs over any) */
+  | { type: 'open'; base: string; stamp: string; crossings: Crossing[] }
   /** where the player is at which second of the clock; `serial` goes up when either has jumped; `hour`: a `TimeOfDay` */
   | { type: 'at'; x: number; z: number; now: number; serial: number; hour: string };
 /** worker → page */

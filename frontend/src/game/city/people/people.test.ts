@@ -3,6 +3,9 @@ import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { decodeRoads, decodeSheet, type CityIndex, type Sheet } from '../format';
 import { walk } from '../signals';
+import { CLEAR, LevelCrossings, WARN, levelCrossings } from '../traffic/crossings';
+import { JR, LOCAL, railways } from '../traffic/rails';
+import { Crowd } from './ease';
 import { Places } from './places';
 import { Cast, Teller } from './schedule';
 import { Survey, rules, type Found } from './testRules';
@@ -142,7 +145,7 @@ const PACK = new URL('../../../../public/city/shinjuku/', import.meta.url).pathn
 describe.runIf(existsSync(`${PACK}index.json`))('the people of the town of the pack', () => {
   // (read when it is needed: a suite that is left out has its body run all the same)
   const read = (f: string) => new Uint8Array(gunzipSync(readFileSync(PACK + f))), sheets = new Map<string, Sheet | null>();
-  let made: { cast: Cast; survey: Survey } | null = null;
+  let made: { cast: Cast; survey: Survey; over: () => { cast: Cast; crossings: LevelCrossings } } | null = null;
   const pack = () => {
     if (!made) {
       const roads = decodeRoads(read('roads.bin')), index = JSON.parse(readFileSync(`${PACK}index.json`, 'utf8')) as CityIndex;
@@ -151,7 +154,11 @@ describe.runIf(existsSync(`${PACK}index.json`))('the people of the town of the p
         if (!sheets.has(n)) sheets.set(n, index.sheets.includes(n) ? decodeSheet(read(`${n}.bin`)) : null);
         return sheets.get(n)!;
       };
-      made = { cast: new Cast(roads, new Places(index, roads), sheet), survey: new Survey(sheet, roads, index.tracks.map((t) => t.pts)) };
+      const places = new Places(index, roads), over = () => {
+        const crossings = new LevelCrossings(levelCrossings(roads, railways(index.tracks, index.lines, [...JR, LOCAL])));
+        return { crossings, cast: new Cast(roads, places, sheet, crossings) };
+      };
+      made = { cast: new Cast(roads, places, sheet), survey: new Survey(sheet, roads, index.tracks.map((t) => t.pts)), over };
     }
     return made;
   };
@@ -190,4 +197,39 @@ describe.runIf(existsSync(`${PACK}index.json`))('the people of the town of the p
       expect(n).toBeLessThan(110);
     }
   }, 60000);
+
+  it('wait at a level crossing outside its arms until the train is through, and are not on its rails then', () => {
+    const { over } = pack(), { cast, crossings } = over(), four = 4 * 3600;
+    let went = 0, waited = 0, one: { t: number; x: number; z: number; id: number } | null = null;
+    crossings.list.forEach((c, no) => {
+      const across = (x: number, z: number) => [(x - c.x) * c.dx + (z - c.z) * c.dz, (z - c.z) * c.dx - (x - c.x) * c.dz].map(Math.abs);
+      const on = new Set<number>(), before = new Set<number>();
+      for (const [i, j] of Cast.round(c.x, c.z, 10)) {
+        const r = cast.region(i, j);
+        r?.think(START, four, 'night', c.x, c.z, 25);
+        for (const p of r?.parties ?? []) if (p.near(c.x, c.z, 25)) for (let t = Math.ceil(p.start), q = new Crowd(); t < p.end; t += 0.5, q = new Crowd()) {
+          p.at(t, q, c.x, c.z, 25);
+          for (let e = 0; e < q.n; e++) {
+            const [a, b] = across(q.x[e], q.z[e]), shut = crossings.shut(no, t) && t - crossings.when(no, t).from;
+            if (b > c.wide + 4) continue;
+            // (the bell rings before the arms come down: who has set out by then is over long before the train)
+            if (a < c.deep - 1.2) on.add(q.id[e]), expect(shut === false || shut < WARN - 5, `person ${q.id[e]} on crossing ${no} ${shut} s after the bell`).toBe(true);
+            else if (a < c.deep + 5 && shut !== false && q.still[e] > 0.9 && (q.mode[e] === MODE.wait || q.mode[e] === MODE.phone)) before.add(q.id[e]), (one ??= { t, x: c.x, z: c.z, id: q.id[e] });
+          }
+        }
+      }
+      (went += on.size), (waited += before.size);
+    });
+    expect(went).toBeGreaterThan(100);
+    expect(waited).toBeGreaterThan(15);
+    // (as they are told, one gives way to the other: nobody onto the rails; and whoever begins to look then sees the same)
+    const { t, x, z, id } = one!, no = crossings.at(x, z), { from, to } = crossings.when(no, t), c = crossings.list[no], first = Math.floor(from + WARN - 5), ticks = watch(cast, first, TICKS * Math.floor(to - CLEAR - first), x, z);
+    for (const q of ticks) for (const [who, a] of by(q)) {
+      const px = a[FIELD.x] - c.x, pz = a[FIELD.z] - c.z;
+      if (Math.abs(pz * c.dx - px * c.dz) < c.wide + 4) expect(Math.abs(px * c.dx + pz * c.dz), `person ${who}`).toBeGreaterThan(c.deep - 1.2);
+    }
+    const k = Math.min(ticks.length - 1, Math.max(0, Math.floor(TICKS * (t - first)) + 8)), a = by(ticks[k]), b = by(over().cast.at(ticks[k].t, x, z, 'night'));
+    expect(a.has(id)).toBe(true);
+    for (const [who, o] of b) expect(off(o, a.get(who)!), `person ${who}`).toBeLessThan(0.002);
+  }, 90000);
 });

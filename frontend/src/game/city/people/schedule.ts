@@ -7,6 +7,7 @@ import type { Roads, Sheet } from '../format';
 import { SHEET, TILE } from '../format';
 import { Crowd, give, part } from './ease';
 import { RIM, Streets, far } from './ground';
+import type { LevelCrossings } from '../traffic/crossings';
 import type { Places } from './places';
 import { AHEAD, FAR, NEAR, TICKS, type Tick } from './told';
 import { Region } from './trips';
@@ -48,8 +49,8 @@ export class Cast {
   private vx = 0;
   private vz = 0;
 
-  /** `sheet`: the survey's sheets (null: there is none there) */
-  constructor(roads: Roads, private readonly places: Places, private readonly sheet: (i: number, j: number) => Sheet | null) {
+  /** `sheet`: the survey's sheets (null: there is none there); `crossings`: the level crossings that shut for their trains (null: no train runs over any) */
+  constructor(roads: Roads, private readonly places: Places, private readonly sheet: (i: number, j: number) => Sheet | null, private readonly crossings: LevelCrossings | null = null) {
     this.streets = new Streets(roads);
   }
 
@@ -67,7 +68,7 @@ export class Cast {
     const k = `${i}_${j}`;
     let r = this.regions.get(k);
     if (r === undefined) {
-      r = this.sheet(i, j) ? new Region(i, j, this.sheet, this.streets, this.places) : null;
+      r = this.sheet(i, j) ? new Region(i, j, this.sheet, this.streets, this.places, this.crossings) : null;
       this.regions.set(k, r);
       if (r) this.moments = this.moments.filter((m) => until(i, j, m.x, m.z) >= m.r + RIM * TILE);
       if (this.regions.size > REGIONS) this.regions.delete(this.regions.keys().next().value!);

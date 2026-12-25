@@ -7,8 +7,9 @@
 // (`ground.ts`: a tile more on every side), so what it says does not depend on what else is known.
 //
 // What is decided here is worked out with + − × ÷ and Math.sqrt alone (`traffic/timetable.ts` says why).
-import { KIND as GROUND, SHEET, TILE, USE, type Sheet } from '../format';
+import { KIND as GROUND, PER, PROP, SHEET, TILE, USE, type Sheet } from '../format';
 import { BLINK } from '../signals';
+import type { Crossing, LevelCrossings } from '../traffic/crossings';
 import { roll } from '../traffic/timetable';
 import { BODY, BUILT, DOWN, Ground, RIM, SIDE, far, heading, type Streets } from './ground';
 import type { Crowd } from './ease';
@@ -20,6 +21,10 @@ import { HALT, LINK, SORT, Ways, YARD, green, walked, type Link } from './ways';
 export const LONGEST = 720, STAYED = 1300, EARLY = 300;
 /** m: nobody goes farther from the door he came out of */
 export const AWAY = 190;
+/** m: so far beside a level crossing's street one still walks over its rails; who comes nearer to them than this before the line of the gates is on them */
+const ALONG = 4, RAILS = 1.2;
+/** s: what level crossings may cost somebody on his way at most (they follow from the trains' timetable and are seldom shut for longer than two minutes) */
+const BARRED = 300;
 /** m/s²: how somebody starts and stops */
 const START = 1.3, STOP = 1.1;
 /** m between two points of somebody's way */
@@ -250,6 +255,19 @@ interface Part {
 const partsOf = ({ signal, then }: Link, back: boolean, len: number): Part[] => (signal < 0 ? [] : !then ? [{ signal, from: 0, to: len }] : back ? [{ signal: then.signal, from: 0, to: len - then.to }, { signal, from: len - then.from, to: len }] : [{ signal, from: 0, to: then.from }, { signal: then.signal, from: then.to, to: len }]);
 const halts = ({ then }: Link) => then !== undefined && then.to - then.from >= HALT;
 
+/** m from a level crossing's middle to the arms on either side of it: they stand where the survey's streets had room for them */
+function arms(c: Crossing, sheet: (i: number, j: number) => Sheet | null): [number, number] {
+  const out: [number, number] = [c.deep, c.deep], I = Math.floor(c.x / TILE), J = Math.floor(c.z / TILE);
+  for (let j = J - 1; j <= J + 1; j++) for (let i = I - 1; i <= I + 1; i++) {
+    const p = Math.floor(i / PER), q = Math.floor(j / PER), t = sheet(p, q)?.tiles[(j - q * PER) * PER + i - p * PER];
+    for (const o of t?.props ?? []) if (o.t === PROP.gate) {
+      const x = i * TILE + o.x / 100 - c.x, z = j * TILE + o.z / 100 - c.z, a = x * c.dx + z * c.dz, b = z * c.dx - x * c.dz, d = a < 0 ? -a : a;
+      if (d < c.deep + ALONG && b * b < (c.wide + ALONG) * (c.wide + ALONG)) out[a < 0 ? 0 : 1] = Math.max(out[a < 0 ? 0 : 1], d + 0.2);
+    }
+  }
+  return out;
+}
+
 export class Region {
   readonly ground: Ground;
   readonly ways: Ways;
@@ -274,6 +292,8 @@ export class Region {
   /** steps to where the strip ends, along the line and against it */
   private readonly restOn: Int16Array;
   private readonly restBack: Int16Array;
+  /** the level crossings on its ground that shut for their trains: which, the middle (m from the window's corner), how it lies (`Crossing`), and from there to the arms on this side of it and on the other (m) */
+  private readonly gates: { no: number; x: number; z: number; dx: number; dz: number; deep: number; wide: number; arms: [number, number] }[] = [];
   /** by sample: the place where people stand there (index + 1) */
   private readonly spot: Int32Array;
   private readonly seed: number;
@@ -283,10 +303,14 @@ export class Region {
   private known = new Float64Array(0);
   private hour = '';
 
-  constructor(readonly i: number, readonly j: number, sheet: (i: number, j: number) => Sheet | null, private readonly streets: Streets, places: Places) {
+  constructor(readonly i: number, readonly j: number, sheet: (i: number, j: number) => Sheet | null, private readonly streets: Streets, places: Places, private readonly crossings: LevelCrossings | null = null) {
     this.ground = new Ground(i, j, sheet, streets);
     this.ways = new Ways(this.ground, streets);
     this.seed = Math.imul(i + 512, 1024) + j + 512;
+    crossings?.list.forEach((c, no) => {
+      const x = c.x - this.ground.x0, z = c.z - this.ground.z0;
+      if (x > 0 && z > 0 && x < SIDE && z < SIDE) this.gates.push({ no, x, z, dx: c.dx, dz: c.dz, deep: c.deep, wide: c.wide, arms: arms(c, sheet) });
+    });
     ({ many: this.many, station: this.station } = places.crowd(this.ground, this.ways));
     (this.restOn = new Int16Array(this.ways.n)), (this.restBack = new Int16Array(this.ways.n)), (this.spot = new Int32Array(this.ways.n));
     (this.on = this.ahead(1, this.restOn)), (this.back = this.ahead(-1, this.restBack));
@@ -620,7 +644,7 @@ export class Region {
   /** Which way somebody goes who steps out of door `q` at `at` and walks `v` m/s; null when there is none, or when he is gone by `now` whatever it is. */
   private way(q: number, key: number, v: number, at: number, now: number) {
     const { g, station } = this.doors[q], on = this.on[g], sum = on + this.back[g], lights = roll(key, 0x78, 3), most = lights < NONE - 0.3 * station ? 0 : lights < ONCE ? 1 : 2, plan = v * (55 + 170 * roll(key, 0x78, 1));
-    if (!sum || at + (1.35 * (1.35 * plan + 60) + 60) / v + (most + 1) * RED < now) return null;
+    if (!sum || at + (1.35 * (1.35 * plan + 60) + 60) / v + (most + 1) * RED + (this.gates.length ? BARRED : 0) < now) return null;
     return this.route(g, roll(key, 0x78, 2) * sum < on ? 1 : -1, plan, key, q, most);
   }
   /** A party that steps out of door `q` at `at`; null when it finds no way or is gone by `now`. */
@@ -715,7 +739,7 @@ export class Region {
       const x = out.x + p.x0, z = out.z + p.z0;
       (steps += 2 * out.far), (box[0] = Math.min(box[0], x - 3)), (box[1] = Math.min(box[1], z - 3)), (box[2] = Math.max(box[2], x + 3)), (box[3] = Math.max(box[3], z + 3));
     }
-    (p.plan = plan), (p.end = p.start + (1.25 * steps + plan.from.deep + plan.to.deep + 25) / p.v + held + (plan.stand ? plan.stand.lasts + 8 : 0));
+    (p.plan = plan), (p.end = p.start + (1.25 * steps + plan.from.deep + plan.to.deep + 25) / p.v + held + (plan.stand ? plan.stand.lasts + 8 : 0) + (this.gates.length ? BARRED : 0));
     return p.end < now ? null : p;
   }
 
@@ -794,10 +818,10 @@ export class Region {
     for (const l of plan.legs) if (l.link >= 0) p.v = Math.min(1.75, Math.max(p.v, this.brisk[l.link]));
     // (where something stands in a corner he goes round that corner, he does not cut it)
     const holds = this.line(p, plan, hour, false) ?? this.line(p, plan, hour, true);
-    if (!holds) return false;
+    if (!holds || (this.gates.length && !this.barred(p, holds, plan.stand !== null && !plan.stand.until))) return false;
     // when: from stop to stop
     const { v, s, n } = p;
-    let t = 0, d = 0, rest = 0;
+    let t = 0, d = 0, rest = 0, barred = false;
     const leg = (upTo: number, stop: number) => {
       const D = upTo - d, a = rest / (2 * START), b = stop / (2 * STOP), full = v * v * (a + b);
       const pace = full <= D ? v : Math.sqrt(Math.max(0, D) / (a + b)), T = full <= D ? D / v + v * (a + b) : 2 * pace * (a + b);
@@ -816,6 +840,14 @@ export class Region {
         // (whoever is held up behind the others goes only if it is still enough)
         t = this.leave(h.parts, p.start + off, v, lead, more + v / (2 * START)) - p.start;
         if (t < off) t = off;
+      } else if (h.gate >= 0) {
+        // (whoever would come onto the rails after the bell has begun waits until the arms are up; who is on them goes on)
+        const c = this.crossings!, begins = p.start + arrive, lead = (s[h.over] - at) / v;
+        let go = begins;
+        for (let k = 0; k < 4 && c.shut(h.gate, go + lead); k++) go = c.when(h.gate, go + lead).to + h.wait;
+        if (go === begins) continue;
+        leg(at, 1);
+        (t = Math.max(t, go - p.start)), (barred = true);
       } else {
         leg(at, 1);
         // (its time counts from the moment it stands there, or it ends when the next one may come)
@@ -827,7 +859,45 @@ export class Region {
     }
     leg(s[n - 1], 0);
     p.end = p.start + t;
+    // (nobody is under way for longer than all who ask reckon with)
+    if (barred && t > (plan.stand ? STAYED - EARLY - 100 : LONGEST)) return false;
     return p.end > now - 4;
+  }
+  /**
+   * Puts a place to wait before every level crossing a way leads over into its `holds`: outside the arms, whoever comes later
+   * behind the others. False: it is no way, because somebody would have to stand on the rails, or on a carriageway before them.
+   * `counts`: the party stands somewhere on its way, and its time counts from there.
+   */
+  private barred(p: Party, holds: Hold[], counts: boolean): boolean {
+    const { s, x, z, n, key } = p;
+    for (const { no, x: cx, z: cz, dx, dz, deep, wide, arms: [low, high] } of this.gates) {
+      const along = (i: number) => (x[i] - cx) * dx + (z[i] - cz) * dz, on = (i: number, l: number, h: number) => {
+        const a = along(i), b = (z[i] - cz) * dx - (x[i] - cx) * dz;
+        return a < h && a > -l && b < wide + ALONG && b > -wide - ALONG;
+      };
+      for (let i = 0; i < n; i++) {
+        if (!on(i, low, high)) continue;
+        const from = i;
+        let over = false;
+        for (; i < n && on(i, low, high); i++) over ||= on(i, deep - RAILS, deep - RAILS);
+        // (who only comes by its gates is no matter)
+        if (!over) continue;
+        if (!from || i === n) return false;
+        // (most at the arms, some behind them)
+        const row = roll(key, 0x7c, no), back = 0.5 + 0.5 * roll(key, 0x7b, no) + (row < 0.6 ? 0 : row < 0.9 ? 0.85 : 1.7);
+        let at = from;
+        while (at > 1 && s[from] - s[at] < back) at--;
+        let k = 0;
+        while (k < holds.length && holds[k].at < from) k++;
+        const h = holds[k - 1];
+        // (whoever stands somewhere just before it goes on from there)
+        if (h && h.at > at) at = h.at;
+        if ((h && h.parts && h.over > at) || (k < holds.length && holds[k].at < i) || (counts && holds.some((o, q) => q >= k && !o.parts && !o.until))) return false;
+        const side = along(from) > 0 ? -1 : 1;
+        holds.splice(k, 0, { at, over: from, parts: null, gate: no, lasts: 0, wait: 1.2 + 1.2 * roll(key, 0x7d, no) + 0.4 * back, room: Math.max(0.1, s[from] - s[at] - 0.4), mode: roll(key, 0x7e, no) < 0.3 ? MODE.phone : MODE.wait, fx: side * dx, fz: side * dz });
+      }
+    }
+    return true;
   }
   /** A party's line on the ground, and where on it it may have to stop; null when nobody can go that way. `tight`: the corners are not cut. */
   private line(p: Party, { legs, from, to, stand }: Plan, hour: string, tight: boolean): Hold[] | null {
@@ -859,7 +929,7 @@ export class Region {
         // (the window is behind the houses' line; who reads stands with his back to it or looks along the street)
         const look = stay.s.mode === MODE.look, side = r(3) < 0.6 ? -1 : 0, n = out ? far(out.fx, out.fz) || 1 : 1;
         clock = (stay.until || p.start + stay.lasts) - walked / v;
-        holds.push({ at: raw.n - 1, over: 0, parts: null, lasts: stay.lasts, until: stay.until, wait: 0, room: 9, mode: stay.s.mode, fx: out ? out.fx / n : look ? w.nx[g] : side ? -w.nx[g] : tx, fz: out ? out.fz / n : look ? w.nz[g] : side ? -w.nz[g] : tz });
+        holds.push({ at: raw.n - 1, over: 0, parts: null, gate: -1, lasts: stay.lasts, until: stay.until, wait: 0, room: 9, mode: stay.s.mode, fx: out ? out.fx / n : look ? w.nx[g] : side ? -w.nx[g] : tx, fz: out ? out.fz / n : look ? w.nz[g] : side ? -w.nz[g] : tz });
       }
       if (link && link.kind === LINK.zebra) {
         const sign = l.back ? -1 : 1, ax = l.back ? link.bx : link.ax, az = l.back ? link.bz : link.az, bx = l.back ? link.ax : link.bx, bz = l.back ? link.az : link.bz, len = far(bx - ax, bz - az), cx = (bx - ax) / len, cz = (bz - az) / len;
@@ -902,7 +972,7 @@ export class Region {
           lateral *= 0.6;
         }
         at(-kerb(ax, az, lateral, -1) - row, lateral, 0);
-        const mode = r(70 + q) < 0.3 ? MODE.phone : MODE.wait, hold: Hold = { at: raw.n - 1, over: 0, parts: first, lasts: 0, wait: 0.3 + 0.9 * r(60 + q) + 0.35 * row, room: row - 0.25, mode, fx: cx, fz: cz };
+        const mode = r(70 + q) < 0.3 ? MODE.phone : MODE.wait, hold: Hold = { at: raw.n - 1, over: 0, parts: first, gate: -1, lasts: 0, wait: 0.3 + 0.9 * r(60 + q) + 0.35 * row, room: row - 0.25, mode, fx: cx, fz: cz };
         at(-ka + 0.05, lane, l.link + 1);
         if (halt) {
           // (on the island he waits again, if the second light says so: behind who came before him)
@@ -1060,6 +1130,8 @@ interface Hold {
   over: number;
   /** what he goes over from there, each with its light (null: he only stands there, for `lasts` s) */
   parts: Part[] | null;
+  /** … or as long as this level crossing is shut (−1: it is none) */
+  gate: number;
   lasts: number;
   /** … or until then, however late he comes (s of the shared clock) */
   until?: number;

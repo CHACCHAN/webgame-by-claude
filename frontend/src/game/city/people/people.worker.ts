@@ -3,6 +3,7 @@
 // every machine. It rests when the page has not said for a while where the player is.
 import { decodeRoads, decodeSheet, type CityIndex, type Sheet } from '../format';
 import { SHEET } from '../format';
+import { LevelCrossings } from '../traffic/crossings';
 import { Places } from './places';
 import { Cast, Teller } from './schedule';
 import type { Ask, Tick, Told } from './told';
@@ -102,7 +103,7 @@ self.onmessage = async (e: MessageEvent<Ask>) => {
   try {
     const [index, roads] = await Promise.all([bytes('index.json').then((b) => JSON.parse(new TextDecoder().decode(b)) as CityIndex), bytes('roads.bin').then(decodeRoads)]);
     for (const s of index.sheets) there.add(s);
-    teller = new Teller(new Cast(roads, new Places(index, roads), (i, j) => sheets.get(`${i}_${j}`) ?? null), ready);
+    teller = new Teller(new Cast(roads, new Places(index, roads), (i, j) => sheets.get(`${i}_${j}`) ?? null, m.crossings.length ? new LevelCrossings(m.crossings) : null), ready);
     if (aim) teller.at(aim.x, aim.z, aim.now, aim.serial, aim.hour), wake(0);
   } catch (err) {
     say({ type: 'failed', message: String(err) });
