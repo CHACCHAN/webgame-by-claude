@@ -157,8 +157,8 @@ const G = 3 * CELLS, OPEN = -1e6;
 const RING = 14, R = CELLS + 2 * RING, R0 = CELLS - RING;
 /** cells round the tile that the last round covers (they are blended with) */
 const EDGE = 2, CORE = RING - EDGE, B = CELLS + 2 * EDGE;
-/** the ways out of a cell, and how far along them it looks (m) */
-const AZ = 16, LOOKS = [1.2, 2.6, 4, 5.6, 7.4, 9.4, 11.6, 14, 17, 20.5, 25, 31, 39, 50, 64, 82, 104], FAR = LOOKS.length;
+/** the ways out of a cell, and how far along them it looks (m; from the ring’s outermost cell that is just inside the three tiles) */
+const AZ = 16, LOOKS = [1.2, 2.6, 4, 5.6, 7.4, 9.4, 11.6, 14, 17, 20.5, 25, 31, 39, 50, 64, 82, 100], FAR = LOOKS.length;
 /** the slopes of the ways, a sixth … of the round each: the sine's middle and its share of the whole sphere */
 const EL = [[-0.8, 0.4], [-0.42, 0.36], [-0.12, 0.24], [0.12, 0.24], [0.42, 0.36], [0.8, 0.4]].map(([s, w]) => ({ s, c: Math.sqrt(1 - s * s), tan: s / Math.sqrt(1 - s * s), w: w / 2 / AZ }));
 const SIN = Float64Array.from(EL, (e) => e.s), COS = Float64Array.from(EL, (e) => e.c), TAN = Float64Array.from(EL, (e) => e.tan), SHARE = Float64Array.from(EL, (e) => e.w);

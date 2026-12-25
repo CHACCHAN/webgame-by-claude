@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CELLS, HEIGHTS, RECT, SKY_HIGH, SKY_WIDE, STEP, nearRange, nearShare, packLight, shared, transport, type LightFacts, type TransportAsk } from './transport';
+import { CELLS, HEIGHTS, LEVELS, RECT, SKY_HIGH, SKY_WIDE, STEP, nearRange, nearShare, packLight, shared, transport, type LightFacts, type TransportAsk } from './transport';
 import { facing, lightAt, rectLight, unpackLight } from './transportRead';
 
 const n = CELLS * CELLS, NONE = -32768;
@@ -39,6 +39,14 @@ describe('the light of a tile', () => {
     expect(wall / (Math.PI * (0.5 + 0.5 * 0.2))).toBeGreaterThan(0.85);
     expect(wall / (Math.PI * (0.5 + 0.5 * 0.2))).toBeLessThan(1.15);
     expect(unpackLight(t.volume, 4 * (32 * CELLS + 32))[12]).toBeGreaterThan(0.95);
+  });
+
+  it('knows the light in every open place, up to the tile’s edges', () => {
+    // (blocks of 40 m with streets of 12 m, over all nine tiles)
+    const block = (x: number, z: number) => (x % 52 < 40 && z % 52 < 40 ? 8 + ((x + z) % 5) * 3 : 0), t = transport(ask(Array.from({ length: 9 }, () => tile(block)), { sky: even }));
+    let least = 9;
+    for (let c = 0; c < LEVELS * n; c++) least = Math.min(least, unpackLight(t.volume, 4 * c)[1]);
+    expect(least).toBeGreaterThan(0.05);
   });
 
   it('lets less sky into a lane than over its roofs, and more light on the wall that sees the sun’s', () => {

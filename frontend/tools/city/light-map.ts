@@ -3,37 +3,14 @@
 //   npx tsx tools/city/light-map.ts <x,z> [--day] [--tiles=3] [--out=<file.ppm>] [--level=0]
 // The picture has 4 pixels a metre: the light on level ground at a height (`--level`), what the cells hold and what the
 // rectangles near a place add to it as the shader does; white = 1.5 of the picture's units by night, 6 by day.
-import { readFileSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { gunzipSync } from 'node:zlib';
-import { buildNear, type NearTile } from '../../src/game/city/build';
-import { PER, TILE, decodeSheet, decodeTops, type Sheet } from '../../src/game/city/format';
-import { lifeOf } from '../../src/game/city/towns';
+import { writeFileSync } from 'node:fs';
+import { TILE } from '../../src/game/city/format';
 import { SKY_HIGH, SKY_WIDE, transport, type TileTransport } from '../../src/game/city/transport';
 import { lightAt } from '../../src/game/city/transportRead';
+import { tilesOf } from './made';
 
 const args = process.argv.slice(2), opt = (n: string, d: string) => args.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d, day = args.includes('--day');
-const PACK = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../public/city/shinjuku');
-const read = (name: string) => new Uint8Array(gunzipSync(readFileSync(path.join(PACK, name))));
-const towns = (JSON.parse(readFileSync(path.join(PACK, 'index.json'), 'utf8')) as { towns: { name: string }[] }).towns.map((t) => lifeOf(t.name)), tops = decodeTops(read('tops.bin')), sheets = new Map<string, Sheet | null>();
-const KEY = day ? [-0.55, 0.45, 0.7] : [0.38, 0.5, 0.78], long = Math.hypot(...KEY), key = KEY.map((v) => v / long);
-const tiles = new Map<string, NearTile | null>();
-function tile(I: number, J: number): NearTile | null {
-  const name = `${I},${J}`;
-  if (tiles.has(name)) return tiles.get(name)!;
-  const si = Math.floor(I / PER), sj = Math.floor(J / PER), sheet = `${si}_${sj}`;
-  if (!sheets.has(sheet)) {
-    try {
-      sheets.set(sheet, decodeSheet(read(`${sheet}.bin`)));
-    } catch {
-      sheets.set(sheet, null);
-    }
-  }
-  const s = sheets.get(sheet), t = s ? buildNear(s, (J - sj * PER) * PER + (I - si * PER), (town) => towns[town] ?? 0.3, { tops, key, depths: false, finer: true }) : null;
-  tiles.set(name, t);
-  return t;
-}
+const KEY = day ? [-0.55, 0.45, 0.7] : [0.38, 0.5, 0.78], long = Math.hypot(...KEY), key = KEY.map((v) => v / long), tile = tilesOf(key);
 // (a plain sky: by day blue, paler at the horizon; by night next to nothing)
 const sky = new Float32Array(SKY_WIDE * SKY_HIGH * 3);
 for (let j = 0; j < SKY_HIGH; j++) for (let i = 0; i < SKY_WIDE; i++) {

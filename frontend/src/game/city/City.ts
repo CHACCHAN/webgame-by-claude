@@ -8,7 +8,7 @@ import type { Track } from '../track/Track';
 import { FRONTS, cityLight } from '../render/cityLight';
 import { FIELD_LAMPS, LAMP_BEAM, LAMP_CANDELA, TOWN_LAMPS, lampOnGround, type FieldLamp } from '../render/lampField';
 import { probing, reflects } from '../render/reflectionProbe';
-import { townReading } from '../render/townLight';
+import { townLight, townReading } from '../render/townLight';
 import { vegetationFrame, type VegetationQuality } from '../render/vegetation';
 import { volume } from '../render/volumetricLights';
 import { wireMaterial } from '../render/wireMaterial';
@@ -92,6 +92,13 @@ const ADAPT = {
 };
 /** the tunnels' lamps by day, beside their light by night; and what the eye takes a place in there for (as `CityLight.day` counts) */
 const INDOOR = { lamps: 0.6, light: 1.2 };
+/**
+ * By night with the finer light (quality ultra), where a pavement gets just what the fronts before it send: a shop's room and
+ * a lit sign burn as bright beside the street lamps as they do. (A street lamp gives the road 10 to 20 lx, a shop its
+ * pavement 100 to 300, and its lit room is a hundred times as bright as that road: on a photograph taken for the street the
+ * fronts are over the top. Beside lamps as bright as the coarser light has them the road looked evenly lit.)
+ */
+const TRUER = { shop: 2.2, sign: 1.25, lamps: 0.45 };
 const luma = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
 /**
@@ -136,7 +143,7 @@ export class City {
   /** the light the eye sees (`adapt`): for a probe */
   mean = 0;
   /** live numbers for a probe */
-  readonly tune = { light: cityLight, fronts: FRONTS, sheen: SHEEN, facade: FACADE, adapt: ADAPT, indoor: INDOOR };
+  readonly tune = { light: cityLight, fronts: FRONTS, sheen: SHEEN, facade: FACADE, adapt: ADAPT, indoor: INDOOR, town: townLight, truer: TRUER };
   /** told what keeps the rain off (the ceilings of the tunnels that are here) and which lamps it falls past, whenever that changes */
   onCovers: (covers: Float32Array, lamps: SceneryResult['lamps']) => void = () => {};
   private covered = '';
@@ -394,21 +401,25 @@ export class City {
     this.day = p.night ? null : { sun: luma(c.r, c.g, c.b) * p.keyIntensity * key.y, sky: 1.5, walls: luma(...cityLight.bounce.toArray()) };
     F.lit.value = p.night ? 1 : 0.35;
     F.room.value = p.night ? 0.55 : 0.4;
-    F.sign.value = p.night ? 2.2 : 0.4;
+    const truer = p.night && this.finer ? TRUER : { shop: 1, sign: 1, lamps: 1 };
+    F.sign.value = p.night ? 2.2 * truer.sign : 0.4;
     F.vision.value = p.night ? 2.4 : 1.6;
-    F.shop.value = p.night ? 1 : 0.6;
+    F.shop.value = p.night ? truer.shop : 0.6;
     F.lens.value = 22 * on;
-    F.street.value = 0.05 * on;
+    F.street.value = 0.05 * on * truer.lamps;
+    (this.lights.lamps.intensity *= truer.lamps), (this.lights.lamps.beam *= truer.lamps);
     F.signal.value = p.night ? 6 : 3;
     // (a tunnel's lights burn day and night)
     const day = on < 0.2;
     F.bounced.value = 0.2 * (day ? INDOOR.lamps : 1);
     F.tube.value = 7;
-    if (day !== this.lamps.day) (this.lamps.day = day), this.lamps.changed();
+    // (… and by night as bright as ever: only the streets' lamps give way to the shops)
+    const halls = day ? 1 : 1 / truer.lamps;
+    if (day !== this.lamps.day || halls !== this.lamps.indoors) (this.lamps.day = day), (this.lamps.indoors = halls), this.lamps.changed();
     this.shining();
     const sun = this.day ? [c.r, c.g, c.b].map((v) => v * p.keyIntensity) : [0, 0, 0];
     // (what `shops.ts` says of a sign is what is drawn by night)
-    void this.finer?.dress(this.lights.hemi, key, sun, { glass: F.shop.value, sign: F.sign.value / 2.2, rooms: F.lit.value, lamps: on }, turned);
+    void this.finer?.dress(this.lights.hemi, key, sun, { glass: F.shop.value, sign: F.sign.value / 2.2, rooms: F.lit.value, lamps: on * truer.lamps }, turned);
     if (p.night) F.sky.value.setRGB(0, 0, 0);
     else F.sky.value.setRGB(0.32, 0.4, 0.52);
   }
