@@ -261,13 +261,13 @@ export class City {
     this.onCovers(this.scenery.covers, this.scenery.lamps);
   }
 
-  /** everything within `r` of a place there (the loading screen waits for it, shows what is thrown, and may call it off) */
-  async gather(x: number, z: number, r: number, progress?: (share: number) => void, off?: AbortSignal) {
+  /** everything within `r` of a place there (the loading screen waits for it, shows what is thrown, and may call it off); `hour`: the time of day it is to be shown in */
+  async gather(x: number, z: number, r: number, progress?: (share: number) => void, off?: AbortSignal, hour?: { night: number; rain: number }) {
     const eye = new THREE.Vector3(x, this.terrain.heightAt(x, z), z);
     // (what could not be had counts as there and is asked for again after 5 s, `CityStream.missing`: once more for the ground at the place itself)
     let there = false, more = 200;
     // (in an open cut there is no ground, but the floor of the road)
-    const life = Promise.all([this.life.gather(x, z), this.people?.gather(x, z, () => this.clock() / 1000)]), bare = () => this.physics.surface(x, z, Infinity) === null;
+    const now = () => this.clock() / 1000, life = Promise.all([this.life.gather(x, z), this.people?.gather(x, z, now, hour)]), bare = () => this.physics.surface(x, z, Infinity) === null;
     void this.stream.whole(x, z, r).then(() => (there = true));
     while (!there || (bare() && more-- > 0)) {
       off?.throwIfAborted();
@@ -280,6 +280,8 @@ export class City {
     }
     if (bare()) throw new Error('地面と建物が届きませんでした');
     await orOff(life, off);
+    // (their files may have come while the houses were still on their way)
+    if (this.people) await orOff(this.people.gather(x, z, now, hour, true), off);
     this.settle(eye);
   }
 

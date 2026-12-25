@@ -222,9 +222,13 @@ function vertex(fig: Figure) {
 
 /** everybody, at any distance */
 class PeopleMaterial extends MeshStandardNodeMaterial {
+  /** the two large pictures, where `RenderHost.upload` looks for them: when people come late they go to the GPU a frame each (`_`: no part of the shader's key) */
+  _cloth: THREE.Texture;
+  _dye: THREE.Texture;
   constructor(fig: Figure, cloth: THREE.Texture, dye: THREE.Texture) {
     super({ metalness: 0, roughness: 0.85 });
     this.name = 'town-people';
+    (this._cloth = cloth), (this._dye = dye);
     this.userData.lampBeam = 1;
     this.userData.lampGlint = SHEEN;
     const { atlas } = fig.f;

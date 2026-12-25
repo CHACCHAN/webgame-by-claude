@@ -24,8 +24,12 @@ const RING = 16, STEP = FIELDS + 3, HEIGHT = FIELDS, ROUND = FIELDS + 1;
 const ROUNDS = 90;
 /** m over the last height of somebody that his next one can lie; a bridge is looked for from far above */
 const CLIMB = 1.2, OVER = 60;
+/** m over the land up to which the ground of somebody lies who does not walk on a bridge (kerbs, steps: less than any bridge's height) */
+const LAND = 0.5;
 /** m from the eye beyond which who is not in the picture is moved in every fourth frame only; frames over which the next half second is prepared */
 const APART = 25, TURNS = 24;
+/** a second: how fast somebody comes into the picture who is there from one moment to the next (told of late, a jump, another hour), or is back in it */
+const COMES = 1.6;
 /** who can go by himself at a time */
 const POOL = 320;
 /** s before a vehicle would touch somebody that he begins to go out of the picture; s that takes; s until he may be back, m from the eye where he then may be seen to come */
@@ -112,6 +116,8 @@ export class Walkers {
   share = 1;
   /** the last half second that was told */
   told = -1;
+  /** nobody looks yet (a loading screen is up): who is told of is there at once, else he comes in gently */
+  unseen = false;
   /** the vehicles they mind: say all of them in every frame before `update` (`begin`, `add`, `end`) */
   readonly aside: Aside;
   /** live numbers for a probe: who goes by himself now, who is out of the picture */
@@ -142,8 +148,10 @@ export class Walkers {
       const id = ids[i];
       let w = this.all.get(id);
       if (!w) {
-        if (this.share < 1 && roll(id, 0x5a, 0x71) >= this.share) continue;
+        // (who goes together stays together: the four numbers of a party are one draw)
+        if (this.share < 1 && roll(id - (id % 4), 0x5a, 0x71) >= this.share) continue;
         this.all.set(id, (w = new Walker(id, data[i * FIELDS + FIELD.kind], this.tables.take())));
+        if (!this.unseen) w.out = 0;
         this.shown.push(w);
       }
       const { told, when } = this.tables, r = w.slot * RING + k, o = r * STEP;
@@ -187,9 +195,9 @@ export class Walkers {
       if (w.l !== k + 1 && when[s + ((k + 1) % RING)] === k + 1 && when[s + ((k + 2) % RING)] === k + 2) this.piece(w, k + 1, 1 - w.side), (w.l = k + 1);
     }
     for (let i = shown.length - 1; i >= 0; i--) {
-      const w = shown[i], unseen = w.drawnAt === w.mark;
+      const w = shown[i], seldom = w.drawnAt === w.mark && w.own === null && w.far > APART;
       w.mark = w.drawnAt;
-      if (w.k === k && unseen && w.own === null && ((i + turn) & 3) !== 0 && w.far > APART) continue;
+      if (w.k === k && seldom && ((i + turn) & 3) !== 0) continue;
       // ---- his half second
       let known = true;
       if (w.k !== k) {
@@ -234,7 +242,7 @@ export class Walkers {
             w.since = this.time;
           }
         } else if (((i + turn) & 15) < 4 && this.time - w.since > LATER && aside.at(x, z) < 0 && (w.far > UNSEEN || (to !== undefined && ex * to.x + ez * to.z < -2))) w.gone = false;
-      } else if (w.out < 1) w.out = Math.min(1, w.out + dt * 1.6);
+      } else if (w.out < 1) w.out = Math.min(1, w.out + dt * (seldom ? 4 * COMES : COMES));
       w.there = there * w.out;
       // ---- what he looks at
       w.head = known ? c[p + FACE] + c[p + FACE + 1] * f : 0;
@@ -282,7 +290,10 @@ export class Walkers {
     return true;
   };
   private height(w: Walker, x: number, z: number, mode: number) {
-    return this.ground.surface(x, z, mode >= DECK ? OVER : Number.isNaN(w.y) ? 1e4 : w.y + CLIMB);
+    const { ground } = this;
+    if (mode >= DECK) return ground.surface(x, z, OVER);
+    // (where nothing is known of him yet: under a bridge he walks on the land, not on the bridge)
+    return ground.surface(x, z, Number.isNaN(w.y) ? (ground.land?.(x, z) ?? 1e4) + LAND : w.y + CLIMB);
   }
   private drop(i: number) {
     const { shown } = this, w = shown[i], end = shown.pop()!;
