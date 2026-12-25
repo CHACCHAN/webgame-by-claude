@@ -1,0 +1,157 @@
+import { readFileSync, statSync } from 'node:fs';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { describe, expect, it } from 'vitest';
+import { CAR_ORDER, CAR_SPECS, type RoadCarId } from '../vehicle/carSpecs';
+import { RidePose } from '../vehicle/ride';
+import { prepareCar } from './carAssets';
+import { adoptMaterials, modelAnchors, registerCarTemplate, rigFromTemplate } from './CarModel';
+import { CarVisual } from './CarVisual';
+import { reverseSockets, wireOptics } from './rearOptics';
+import { joinWheels } from './wheelDraw';
+
+// What the game reads in a car's model (docs/CAR_REMODEL.md). The places are those of the first models (before 12-25),
+// which the simulation, the beams and the records were made with: a new model keeps them.
+type Places = { front: number[]; rear: number[]; head: number[]; tail: number[]; optics: string; reversing: number };
+const PLACES: Record<RoadCarId, Places> = {
+  // hubs and lamps of the left side [x, y, z]; the lamps found at the back (Reversing, Fog, high Brake, Plate) and the reversing lamps' number
+  r34: { front: [0.74, 0.33, 1.3325], rear: [0.745, 0.33, -1.3325], head: [0.6798, 0.711, 2.0951], tail: [0.594, 0.7949, -2.1674], optics: 'RFBP', reversing: 1 },
+  s15: { front: [0.74, 0.31, 1.2625], rear: [0.735, 0.31, -1.2625], head: [0.6046, 0.6283, 1.9939], tail: [0.6193, 0.761, -2.0999], optics: 'R..P', reversing: 2 },
+  supra: { front: [0.76, 0.318, 1.275], rear: [0.7625, 0.318, -1.275], head: [0.5395, 0.607, 1.9727], tail: [0.4259, 0.7749, -2.1841], optics: 'RFBP', reversing: 2 },
+  hayate: { front: [0.6775, 0.3, 1.2], rear: [0.6725, 0.3, -1.2], head: [0.5546, 0.6973, 1.9408], tail: [0.4341, 0.6702, -2.1041], optics: 'R..P', reversing: 2 },
+  raijin: { front: [0.7425, 0.32, 1.2625], rear: [0.74, 0.32, -1.2625], head: [0.6127, 0.6688, 1.9761], tail: [0.6711, 0.7921, -2.047], optics: '..BP', reversing: 2 },
+  u9: { front: [0.865, 0.358, 1.45], rear: [0.85, 0.358, -1.45], head: [0.7752, 0.6325, 2.1893], tail: [0.5385, 0.8185, -2.3757], optics: '...P', reversing: 0 },
+  shiden: { front: [0.73, 0.31, 1.2125], rear: [0.73, 0.31, -1.2125], head: [0.5401, 0.7298, 1.8064], tail: [0.5774, 0.739, -2.002], optics: 'RFBP', reversing: 2 },
+  su7: { front: [0.8465, 0.352, 1.5], rear: [0.8495, 0.352, -1.5], head: [0.7546, 0.666, 2.2154], tail: [0.5577, 0.8396, -2.4106], optics: 'RF.P', reversing: 2 },
+  cybertruck: { front: [0.8773, 0.4234, 1.8175], rear: [0.8773, 0.4234, -1.8175], head: [0.4481, 0.9623, 2.5138], tail: [0.6463, 1.2925, -2.9862], optics: 'RF.P', reversing: 2 },
+};
+const leftOf = ([x, y, z]: number[]) => new THREE.Vector3(x, y, z), rightOf = ([x, y, z]: number[]) => new THREE.Vector3(-x, y, z);
+const url = (id: string) => new URL(`../../../public/models/cars/${id}.glb`, import.meta.url);
+
+async function scene(id: string) {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  let sizes: number[] = [];
+  loader.register((parser) => {
+    sizes = (parser.json.images ?? []).map(() => 0);
+    parser.loadTextureImage = async (_index, source) => Object.assign(new THREE.Texture(), { name: parser.json.images[source].name });
+    return { name: 'testImages' };
+  });
+  const gltf = await loader.parseAsync(new Uint8Array(readFileSync(url(id))).buffer, '');
+  expect(sizes.length).toBeGreaterThan(0);
+  gltf.scene.updateMatrixWorld(true);
+  return gltf.scene;
+}
+const meshes = (root: THREE.Object3D) => {
+  const list: THREE.Mesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial>[] = [];
+  root.traverse((o) => { if (o instanceof THREE.Mesh) list.push(o as (typeof list)[number]); });
+  return list;
+};
+
+describe.each(CAR_ORDER as RoadCarId[])('the model of the %s', (id) => {
+  it('stays within the budget of a car', async () => {
+    const car = await scene(id);
+    const triangles = meshes(car).reduce((n, m) => n + m.geometry.index!.count / 3, 0);
+    expect(triangles).toBeLessThanOrEqual(200_000);
+    expect(statSync(url(id)).size).toBeLessThanOrEqual(3_000_000);
+  });
+
+  it('hangs its wheels in their places', async () => {
+    const car = await scene(id), { front, rear } = PLACES[id];
+    for (const [w, place] of Object.entries({ fl: leftOf(front), fr: rightOf(front), rl: leftOf(rear), rr: rightOf(rear) })) {
+      const pivot = car.getObjectByName(`wheel_${w}`)!;
+      expect(pivot.getWorldPosition(new THREE.Vector3()).distanceTo(place), w).toBeLessThan(0.002);
+      expect(car.getObjectByName(`spin_${w}`)!.parent).toBe(pivot);
+    }
+  });
+
+  it('has one paint, its seams in colour and clear coat, and normals every pipeline reads alike', async () => {
+    const car = await scene(id);
+    prepareCar(id, car);
+    const { paint } = adoptMaterials(car, CAR_SPECS[id]);
+    expect(paint.map?.name).toBe('panel_seams');
+    expect(paint.clearcoatMap).toBe(paint.map);
+    const lid = (m: THREE.Object3D | null): boolean => !!m && (/^popup_/.test(m.name) || lid(m.parent));     // (a pop-up lamp's lid turns: a mesh of its own)
+    expect(meshes(car).filter((m) => m.material === paint && !lid(m))).toHaveLength(1);
+    for (const m of meshes(car)) expect(m.geometry.attributes.normal.array, m.name).not.toBeInstanceOf(Int16Array);
+  });
+
+  it('puts its lamps on both sides, close to their places', async () => {
+    const car = await scene(id), { head, tail } = PLACES[id];
+    prepareCar(id, car);
+    const anchors = modelAnchors(car, adoptMaterials(car, CAR_SPECS[id]), CAR_SPECS[id]);
+    for (const [which, place] of [['headlights', head], ['taillights', tail]] as const) {
+      expect(anchors[which]).toHaveLength(2);
+      const [a, b] = anchors[which];
+      expect(a.x).toBeCloseTo(-b.x, 2);
+      expect(a.y).toBeCloseTo(b.y, 2);
+      expect(a.z).toBeCloseTo(b.z, 2);
+      // (a lamp that turns round the corner as the real one does has its middle further forward: the U9's tail lamps, 23 cm)
+      for (const p of anchors[which]) expect(p.distanceTo(p.x > 0 ? leftOf(place) : rightOf(place)), which).toBeLessThan(0.25);
+    }
+  });
+
+  it('draws its four wheels in two calls', async () => {
+    const car = await scene(id);
+    prepareCar(id, car);
+    const rig = rigFromTemplate(car, CAR_SPECS[id]);
+    joinWheels(rig);
+    const names = meshes(rig.root).filter((m) => m.visible).map((m) => m.name);
+    expect(names.filter((n) => n.startsWith('wheels-')).sort()).toEqual(['wheels-rim', 'wheels-tire']);
+  });
+
+  it('gives a bare metal body its own roughness', async () => {
+    const spec = CAR_SPECS[id], metal = spec.bareMetal;
+    if (!metal) return;
+    // (flat panels under a low sun bloom into a ball below 0.45)
+    expect(metal.roughness).toBeGreaterThanOrEqual(0.45);
+    const car = await scene(id);
+    prepareCar(id, car);
+    expect((rigFromTemplate(car, spec, { bodyColor: metal.colors[0] }).materials.paint as THREE.MeshPhysicalMaterial).roughness).toBe(metal.roughness);
+  });
+
+  it('has its lamps at the back', async () => {
+    // reversing lamps, fog lamp, high stop lamp, plate light: what `identifyOptics` found, and how many reversing lamps
+    const car = await scene(id);
+    prepareCar(id, car);
+    const found = [0, 0, 0, 0], p = new THREE.Vector3();
+    let behind = true;
+    for (const m of meshes(car)) {
+      wireOptics(m, id, new THREE.Vector3());
+      const attr = m.geometry.attributes.optics;
+      for (let i = 0; i < (attr?.count ?? 0); i++) {
+        const tag = [attr.getX(i), attr.getY(i), attr.getZ(i), attr.getW(i)];
+        tag.forEach((v, k) => found[k] += v);
+        if (tag.some(Boolean)) behind &&= p.fromBufferAttribute(m.geometry.attributes.position, i).applyMatrix4(m.matrixWorld).z < -1.5;
+      }
+    }
+    expect(behind).toBe(true);
+    expect([found.map((n, k) => (n > 0 ? 'RFBP'[k] : '.')).join(''), reverseSockets(car).length]).toEqual([PLACES[id].optics, PLACES[id].reversing]);
+  });
+
+  it('keeps its arches off the tyres when the springs are down', async () => {
+    const car = await scene(id);
+    prepareCar(id, car);
+    registerCarTemplate(id, car);
+    const visual = new CarVisual(CAR_SPECS[id], { headlights: false, shadows: false, rideHeight: 0 });
+    try {
+      const ride = new RidePose();
+      const pose = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), steer: 0, ride };
+      visual.syncFromPose(pose, 0);
+      expect(visual.rig.body.position.y).toBe(0);
+      // the tyre's crown against the lip straight above the hub, both wheels of an axle deep in their arches
+      for (const [axle, z] of [[0, 1], [2, -1]] as const) {
+        ride.travel.splice(0, 4, 0, 0, 0, 0);
+        ride.travel[axle] = ride.travel[axle + 1] = 0.08;
+        visual.syncFromPose(pose, 0);
+        visual.root.updateMatrixWorld(true);
+        const hub = visual.rig.wheels[axle].pivot.getWorldPosition(new THREE.Vector3());
+        const ray = new THREE.Raycaster(new THREE.Vector3(2, hub.y + 0.312, hub.z), new THREE.Vector3(-1, 0, 0));
+        const hit = ray.intersectObject(visual.rig.body).find((h) => (h.object as THREE.Mesh).visible && !(h.object as THREE.Mesh).userData.shadowHull);
+        expect(hit === undefined || hit.point.x < hub.x + 0.10 || (hit.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name !== 'paint', `axle ${z}`).toBe(true);
+      }
+    } finally {
+      visual.dispose();
+    }
+  });
+});

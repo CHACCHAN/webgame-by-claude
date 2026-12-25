@@ -7,20 +7,9 @@ import type { CarRig } from './CarModel';
 // the exposed upper arch of each packed car, excluding the inner returns.
 // Recheck these when changing a shell, tyre or wheel pivot.
 const ARCH: Partial<Record<CarId, readonly [front: number, rear: number]>> = {
-  shiden: [0.050, 0.053], hayate: [0.075, 0.105], s15: [0.025, 0.046],
-  supra: [0.049, 0.051], raijin: [0.078, 0.100], r34: [0.061, 0.044],
-  cybertruck: [0.051, 0.095], u9: [0.118, 0.039], su7: [0.027, 0.040],
-};
-// The remodelled cars' own (carAssets.ts `NEXT_CARS`): their arches stand as close to the tyre as the real cars' do.
-const NEXT_ARCH: typeof ARCH = {
-  r34: [0.024, 0.018],
-  s15: [0.048, 0.036],
-  supra: [0.042, 0.028],
-  hayate: [0.034, 0.068],
-  raijin: [0.042, 0.031],
-  u9: [0.034, 0.060],
-  shiden: [0.045, 0.056],
-  su7: [0.034, 0.035],
+  shiden: [0.045, 0.056], hayate: [0.034, 0.068], s15: [0.048, 0.036],
+  supra: [0.042, 0.028], raijin: [0.042, 0.031], r34: [0.024, 0.018],
+  u9: [0.034, 0.060], su7: [0.034, 0.035],
   cybertruck: [0.074, 0.125], // under its black flares
 };
 
@@ -40,7 +29,7 @@ function relief(drop: number, difference: number) {
  * Use the same instantaneous pose in live play and on a replay seek. */
 export function poseShell(rig: CarRig, id: CarId, p: RidePose, steer: number) {
   const { body, wheels } = rig;
-  const arch = rig.fromModel && (rig.root.userData.remodelled ? NEXT_ARCH : ARCH)[id];
+  const arch = rig.fromModel && ARCH[id];
   if (!arch) {
     body.rotation.set(p.pitch, 0, p.roll);
     return;
@@ -55,9 +44,7 @@ export function poseShell(rig: CarRig, id: CarId, p: RidePose, steer: number) {
   const pitch = z * p.pitch, roll = x * p.roll;
   // Allow for contact away from the hub plane at extreme pitch.
   const margin = 0.42 * Math.max(0, Math.abs(p.pitch) - 0.01);
-  let front = arch[0] - margin;
-  if (id === 'shiden' && !rig.root.userData.remodelled) front += 0.023 * (1 - smoothstep(0.06, 0.29, Math.abs(steer) + 5 * Math.abs(p.roll)));
-  if (id === 'hayate' && arch === ARCH.hayate) front += 0.055 * (1 - smoothstep(0.08, 0.43, Math.abs(steer) + 8 * Math.abs(p.roll)));
+  const front = arch[0] - margin;
   // The S15's leading and trailing edges have different clearances.
   const left = stop(p.travel[0] + pitch - roll - front - (id === 's15' ? 0.003 * smoothstep(0.22, -0.05, steer) : 0));
   const right = stop(p.travel[1] + pitch + roll - front - (id === 's15' ? 0.003 * smoothstep(0.22, -0.05, -steer) : 0));

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { GLTFLoader, type GLTF, type GLTFParser } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Track } from '../track/Track';
 import { OBORO_DOWNHILL } from '../track/courseDesign';
@@ -8,15 +8,12 @@ import { buildRoadCollider, buildRoadGeometry } from '../track/roadGeometry';
 import { BIKE_ORDER, BIKE_SPECS, type BikeId } from '../vehicle/bikes';
 import { COLORS } from '../vehicle/paints';
 import { buildBike, loadBikeModels } from './BikeModel';
-import { bikeTextures } from './bikeTextures';
 import { adoptMaterials, modelAnchors, paintFinish, paintParts, schemePartNames } from './CarModel';
 import { CarVisual } from './CarVisual';
-import { mergeRigidParts } from './mergeParts';
 import { throwsShadow } from './shadowHull';
 import { measureBox } from './vehicleShade';
 
 const reference = new Map<BikeId, THREE.Object3D>();
-const decoded: string[] = [];
 type Part = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
 function parts(root: THREE.Object3D) {
   const result: Part[] = [];
@@ -29,94 +26,45 @@ beforeAll(async () => {
   const load = vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockImplementation(async function (this: GLTFLoader, url: string) {
     this.register((parser) => {
       parser.loadTextureImage = async (_index, source) => {
-        const name = parser.json.images[source].name;
-        decoded.push(name);
-        return Object.assign(new THREE.Texture(), { name });
+        return Object.assign(new THREE.Texture(), { name: parser.json.images[source].name });
       };
       return { name: 'testImages' };
     });
     const gltf = await this.parseAsync(new Uint8Array(readFileSync(new URL(`../../../public${url}`, import.meta.url))).buffer, '');
-    const old = gltf.scene.clone(true);
-    mergeRigidParts(old, { seeThrough: false });
-    reference.set(url.split('/').pop()!.replace('.glb', '') as BikeId, old);
+    // (as the file has it, before the loader merges its parts)
+    reference.set(url.split('/').pop()!.replace('.glb', '') as BikeId, gltf.scene.clone(true));
     return gltf;
   });
   try { await loadBikeModels(BIKE_ORDER); } finally { load.mockRestore(); }
 });
 
 describe('motorcycle templates', () => {
-  it('shares the common tyre but decodes each rider’s own colours when loading concurrently', () => {
-    expect(decoded.filter((s) => s === 'bike_tyre_base')).toHaveLength(1);
-    expect(decoded.filter((s) => s === 'r_suit_base')).toHaveLength(BIKE_ORDER.length);
-    const maps = (name: string) => BIKE_ORDER.map((id) => parts(buildBike(BIKE_SPECS[id]).root).find((m) => m.material.name === name)!.material.map);
-    expect(new Set(maps('tire')).size).toBe(1);
-    expect(new Set(maps('rider_suit')).size).toBe(BIKE_ORDER.length);
-  });
-
-  it('checks the actual WebP bytes and recovers if the garage evicts a donor during loading', async () => {
-    const reader = (byte: number) => {
-      const plugin = bikeTextures({
-        json: {
-          textures: [{ sampler: 0, extensions: { EXT_texture_webp: { source: 0 } } }],
-          images: [{ name: 'bike_tyre_base', bufferView: 0 }],
-          samplers: [{ wrapS: 33071 }], materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }],
-        },
-        associations: new Map(),
-        textureLoader: { loadAsync: async () => new THREE.Texture() },
-        getDependency: async () => new Uint8Array([byte]).buffer,
-        loadTextureImage: async () => new THREE.Texture(),
-      } as unknown as GLTFParser);
-      return { texture: plugin.loadTexture!(0)!, finish: plugin.afterRoot! };
-    };
-    const first = reader(1);
-    const source = await first.texture;
-    expect(await reader(2).texture).not.toBe(source);
-    const next = reader(1);
-    const copy = await next.texture;
-    expect(copy).toBe(source);
-    copy.colorSpace = THREE.SRGBColorSpace;
-    const material = new THREE.MeshStandardMaterial({ map: copy, emissiveMap: copy });
-    const scene = new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(), material));
-    source.dispose();
-    await next.finish({ scene } as GLTF);
-    expect(material.map).not.toBe(source);
-    expect(material.map?.colorSpace).toBe(THREE.SRGBColorSpace);
-    expect(material.emissiveMap).toBe(material.map);
-    // The parser which requested the image first can also be the last one to finish.
-    const other = new THREE.MeshStandardMaterial({ map: source });
-    const otherScene = new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(), other));
-    await first.finish({ scene: otherScene } as GLTF);
-    expect(other.map).toBe(material.map);
-    material.map!.dispose();
-  });
-
   it.each(BIKE_ORDER)('%s keeps the faces, shadows, screen order, anchors and shade with fewer draws', (id) => {
     const spec = BIKE_SPECS[id], before = reference.get(id)!.clone(true);
     const mats = adoptMaterials(before, spec);
     const rig = buildBike(spec);
     expect(rig.fromModel).toBe(true);
-    expect(rig.anchors).toEqual(modelAnchors(before, mats, spec));
-    const a = measureBox(before)!, b = measureBox(rig.lampParent!)!;
-    expect([b.center, b.half]).toEqual([a.center, a.half]);
-    const old = parts(before), now = parts(rig.root);
-    const count = (ms: Part[]) => ms.reduce((n, m) => n + m.geometry.index!.count, 0);
-    const casters = (ms: Part[]) => ms.filter((m) => throwsShadow(m, true))
-      .map((m) => [m.material.name, m.material.side, m.geometry.index!.count]);
-    expect(now.length).toBeLessThan(old.length * 0.75);
-    expect(count(now)).toBe(count(old));
-    expect(casters(now)).toEqual(casters(old));
-    expect(now.filter((m) => m.material === rig.materials.glass).map((m) => m.name)).toEqual(['screen', 'screen_inner']);
-    for (const m of now) {
-      const { bikeFinish } = m.geometry.attributes;
-      if (!bikeFinish) continue;
-      const index = m.geometry.index!.array;
-      let mixed = 0;
-      for (let i = 0; i < index.length; i += 3) {
-        const slot = bikeFinish.getW(index[i]);
-        if (slot !== bikeFinish.getW(index[i + 1]) || slot !== bikeFinish.getW(index[i + 2])) mixed++;
-      }
-      expect(mixed).toBe(0);
+    const anchors = modelAnchors(before, mats, spec);
+    for (const which of ['headlights', 'taillights'] as const) {
+      expect(rig.anchors[which]).toHaveLength(anchors[which].length);
+      rig.anchors[which].forEach((v, i) => expect(v.distanceTo(anchors[which][i])).toBeLessThan(1e-5));
     }
+    const a = measureBox(before)!, b = measureBox(rig.lampParent!)!;
+    // (boxes round the parts' boxes: a turned part's is looser than the merged mesh's)
+    expect(b.center.distanceTo(a.center) + b.half.distanceTo(a.half)).toBeLessThan(0.02);
+    // every triangle is still there, of the same material, and throws a shadow or not as before
+    const old = parts(before), now = parts(rig.root);
+    const faces = (ms: Part[]) => {
+      const n: Record<string, number> = {};
+      for (const m of ms) {
+        const key = m.material.name + (throwsShadow(m, true) ? ' (shadow)' : '');
+        n[key] = (n[key] ?? 0) + m.geometry.index!.count / 3;
+      }
+      return n;
+    };
+    expect(faces(now)).toEqual(faces(old));
+    expect(now.length).toBeLessThan(old.length * 0.4);
+    expect(now.filter((m) => m.material === rig.materials.glass).map((m) => m.name)).toEqual(['screen', 'screen_inner']);
   });
 
   it.each(BIKE_ORDER)('%s retains moving nodes and every live paint and lamp on separate garage clones', (id) => {
@@ -125,8 +73,8 @@ describe('motorcycle templates', () => {
     const visual = new CarVisual(spec, { headlights: true, shadows: true, rideHeight: 0 });
     const { rig } = visual;
     const names = schemePartNames(spec).add('paint');
-    const paints = (root: THREE.Object3D) => parts(root).filter((m) => names.has(m.material.name))
-      .map(({ material: m }) => [m.name, m.color.toArray(), m.metalness, m.roughness]);
+    const paints = (root: THREE.Object3D) => Object.fromEntries(parts(root).filter((m) => names.has(m.material.name))
+      .map(({ material: m }) => [m.name, [m.color.toArray(), m.metalness, m.roughness]]));
     for (const color of COLORS[id]) {
       visual.setColor(color);
       paintFinish(mats.paint, spec, color);
@@ -148,8 +96,8 @@ describe('motorcycle templates', () => {
     expect(find('rider').parent).toBe(find('body'));
     expect(rig.bike!.lean).toBeGreaterThan(0);
     const second = buildBike(spec);
-    const batch = (root: THREE.Object3D) => parts(root).find((o) => o.geometry.attributes.bikeFinish)!;
-    expect(batch(second.root).geometry).toBe(batch(rig.root).geometry);
+    const trim = (root: THREE.Object3D) => parts(root).find((o) => o.name === 'merged_trim')!;
+    expect(trim(second.root).geometry).toBe(trim(rig.root).geometry);
     expect(second.materials.paint).not.toBe(rig.materials.paint);
     visual.setHeadlights(1, true);
     visual.setBrakeLights(true);

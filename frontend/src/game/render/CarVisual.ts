@@ -664,7 +664,7 @@ export class CarVisual implements ShadeBody, MotionBody {
     if (this.rig.train) this.rig.train.setLivery(color);
     else if (this.rig.creature) this.rig.creature.setLivery(color);
     else {
-      paintFinish(this.rig.materials.paint, this.spec, color, this.rig.root.userData.remodelled === true);
+      paintFinish(this.rig.materials.paint, this.spec, color);
       paintParts(this.rig.root, this.spec, color);
     }
   }
