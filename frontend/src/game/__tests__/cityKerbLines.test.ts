@@ -21,6 +21,20 @@ describe('the streets\' edges without the stairs of the survey\'s raster (city/k
     const arc = Array.from({ length: 10 }, (_, k) => [Math.round(400 * Math.sin(k / 6)), Math.round(400 * Math.cos(k / 6))]).flat();
     for (const way of [corner, jog, arc]) expect(unstepped(way)).toBe(way);
   });
+  it('goes straight on where the ground beside the street changes, and takes along what ends there', () => {
+    // the same stair as two lots' fronts, the second drawn the other way round, and the line between the two lots
+    const cut = 24, node = stairs.slice(cut, cut + 2), rest = stairs.slice(cut), back: number[] = [];
+    for (let i = rest.length - 2; i >= 0; i -= 2) back.push(rest[i] + 1000, rest[i + 1] + 1000);
+    const shift = (p: number[]) => p.map((v) => v + 1000), b = (left: number, right: number, pts: number[]): Border => ({ left, right, closed: false, pts });
+    const out = straightened([b(KIND.road, KIND.lot, shift(stairs.slice(0, cut + 2))), b(KIND.tiled, KIND.road, back), b(KIND.lot, KIND.tiled, shift([...node, node[0], node[1] + 2000]))]);
+    const meet = out[0].pts.slice(-2);
+    expect(out[1].pts.slice(-2)).toEqual(meet);
+    expect(out[2].pts.slice(0, 2)).toEqual(meet);
+    expect(out[2].pts.slice(-2)).toEqual([node[0] + 1000, node[1] + 3000]);
+    expect(off(meet[0], meet[1], [1450, 1000], [3100, 1550])).toBeLessThan(15);
+    expect([out[0].pts.slice(0, 2), out[1].pts.slice(0, 2)]).toEqual([[1000, 1000], [3600, 1600]]);
+    expect(out[0].pts.length + out[1].pts.length).toBeLessThan(stairs.length / 2);
+  });
   it('does not lay one border over another', () => {
     const b = (left: number, right: number, pts: number[]): Border => ({ left, right, closed: false, pts });
     const alone = [b(KIND.road, KIND.lot, stairs)];
