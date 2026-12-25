@@ -222,7 +222,8 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       const rub = vec2(1 / 7.3, 1 / 1.1), black: N = (texture(macro, at.mul(rub)) as N).grad(uvx.mul(rub), uvy.mul(rub)).toVar();
       tintA.mulAssign(float(1).sub(smoothstep(0.52, 0.72, black.g).mul(smoothstep(0.42, 0.62, black.b.mul(0.3).add(mid.a.mul(0.7)))).mul(smoothstep(0, 0.03, at.y)).mul(0.6)));
       joint.assign(lines(off(at.x, 0.6), 0.004, foot, 0.6).mul(0.8));
-      lean.assign(vec2(0, smoothstep(0.03, 0, at.y).mul(1.1)));
+      // (its round edge only while a pixel is finer than it: from further off a low kerb was a string of beads)
+      lean.assign(vec2(0, smoothstep(0.03, 0, at.y).mul(1.1).mul(smoothstep(0.012, 0.004, px))));
       dirt.assign(smoothstep(0.05, 0.16, at.y).mul(wear.mul(0.5).add(0.3)).add(smoothstep(0.55, 0.8, mid.g.mul(0.5).add(slow.a.mul(0.5))).mul(0.3))), stains.assign(0.4), back.assign(0.5);
     }).ElseIf(kind.greaterThan(WALL_FACE - 0.5), () => {
       // ---- retaining walls, river walls: `at` = metres along and over the foot

@@ -99,7 +99,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const corner: [number, number] = [sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE];
   const m = triangulate(tile, h, letDown(tile)), g = groundMesh(m, h, false, corner), { kinds, raise } = rasterOf(m, h);
   const layer = new Layer(m, (x, z) => upAt(h, x, z)), cell = (TILE * 100) / RASTER;
-  digs(layer, tile.borders, seed);
+  digs(layer, tile.borders, seed, tile.glyphs);
   covers(layer, tile, seed);
   kerbs(layer, tile.borders, seed);
   const kindAt = (x: number, z: number) => (x < 0 || z < 0 || x >= TILE * 100 || z >= TILE * 100 ? -1 : kinds[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] & 127);

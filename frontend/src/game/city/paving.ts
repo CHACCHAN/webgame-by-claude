@@ -2,7 +2,7 @@
 // the road. Each is cut out of the ground's own triangles, so it lies exactly on them whatever the slope, and carries
 // its own coordinates; the ground's material draws it (`ground.material.ts`): the pieces are part of the same mesh.
 // (DOM-free: the city's workers.)
-import { GLYPH_SIZE, KIND, LEVEL, TILE, type Border, type Tile } from './format';
+import { GLYPH_SIZE, KIND, LEVEL, TILE, type Border, type Glyph, type Tile } from './format';
 import { tilt, type Mesh2 } from './ground';
 import { Dice } from './mesh';
 
@@ -284,7 +284,7 @@ export const cutWidth = (step: number) => (step < 15 ? 50 + 10 * step : 330);
  * Where the road has been dug up and closed again, as every street in Tokyo: trenches for pipes along the kerb with
  * their branches to the houses, single pits, a stretch of a lane laid anew. All of them follow the street.
  */
-export function digs(l: Layer, borders: Border[], seed: number) {
+export function digs(l: Layer, borders: Border[], seed: number, glyphs: readonly Glyph[] = []) {
   const d = new Dice(seed ^ 0x51f3);
   /** what is closed: the box round it, and how high it lies. No two over one another lie equally high (they would show through each other) */
   const laid: number[][] = [];
@@ -293,6 +293,8 @@ export function digs(l: Layer, borders: Border[], seed: number) {
     const tone = d.int(16), w = cutWidth(step), n = line.length;
     if (!whole(line, w)) return;
     const X = line.filter((_, i) => !(i & 1)), Z = line.filter((_, i) => i & 1), x0 = Math.min(...X) - w / 2, x1 = Math.max(...X) + w / 2, z0 = Math.min(...Z) - w / 2, z1 = Math.max(...Z) + w / 2;
+    // (what is written on the road brings the old asphalt along in its rectangle: none is cut under it)
+    if (glyphs.some((g) => g.level === LEVEL.ground && g.x > x0 - 200 && g.x < x1 + 200 && g.z > z0 - 200 && g.z < z1 + 200)) return;
     const under = laid.filter((q) => q[0] < x1 && q[1] > x0 && q[2] < z1 && q[3] > z0);
     while (lift < 0.27 && under.some((q) => Math.abs(q[4] - lift) < 0.01)) lift += 0.02;
     laid.push([x0, x1, z0, z1, lift]);
