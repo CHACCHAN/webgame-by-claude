@@ -1,13 +1,13 @@
 // Draws what is written on the city's shop fronts, projecting signs, roof boards and traffic signs, and what is stuck on
 // its glass.
 //   FONTS=<dir> node tools/city/signs.cjs [out dir]     (default public/textures/city) → <sheet>.webp for each sheet of
-//   `signs/` (signs, names, more, print), each also at half its size (-1k), and src/game/city/signs.json (per cell: its
+//   `signs/` (signs, names, more, print, side), each also at half its size (-1k), and src/game/city/signs.json (per cell: its
 //   colours, for the light it throws, and how such a sign is built)
 // Every shop, bank, hotel and drink here is invented; what is not a name is the plain word for the trade. The traffic
 // signs follow the Japanese order on road signs (道路標識令): shapes, colours, figures.
 // FONTS holds the unpacked npm packages of the fonts below (SIL Open Font License 1.1, used only to draw these pictures):
 //   for f in <names>; do npm pack @fontsource/$f; done, each unpacked into its own folder.
-// FOOD=<dir> holds the dishes for the menus and posters (`tools/blender/city/dishes.py`); without it `print` keeps its old picture.
+// FOOD=<dir> holds the dishes for the menus and posters (`tools/blender/city/dishes.py`); without it `print` and `side` keep their old pictures.
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium, executablePath } = require('../browser.cjs');
@@ -22,7 +22,7 @@ const FAMILIES = {
   'yuji-syuku': ['400'], 'mochiy-pop-one': ['400'], 'zen-antique': ['400'], 'm-plus-rounded-1c': ['800'], 'rocknroll-one': ['400'],
   'biz-udpgothic': ['400', '700'], 'noto-sans-jp': ['500', '900'], 'noto-serif-jp': ['600', '900'], 'yuji-boku': ['400'], 'zen-maru-gothic': ['700'], 'kaisei-tokumin': ['800'], dotgothic16: ['400'], oswald: ['400', '600'], 'barlow-condensed': ['600'],
 };
-const SHEETS = ['signs', 'names', 'more', ...(process.env.FOOD ? ['print'] : [])];
+const SHEETS = ['signs', 'names', 'more', ...(process.env.FOOD ? ['print', 'side'] : [])];
 
 (async () => {
   const css = Object.entries(FAMILIES).flatMap(([f, weights]) => {
@@ -35,7 +35,7 @@ const SHEETS = ['signs', 'names', 'more', ...(process.env.FOOD ? ['print'] : [])
   const page = await browser.newPage();
   page.on('pageerror', (e) => (console.error(e.stack), (process.exitCode = 1)));
   await page.goto(`file://${page0}`);
-  const scripts = ['kit', 'fronts', 'names', 'more', 'print'].map((f) => path.join(__dirname, 'signs', `${f}.js`)).filter((f) => fs.existsSync(f));
+  const scripts = ['kit', 'fronts', 'names', 'more', 'print', 'side'].map((f) => path.join(__dirname, 'signs', `${f}.js`)).filter((f) => fs.existsSync(f));
   for (const s of scripts) await page.addScriptTag({ path: s });
   // every glyph that is drawn has to be there before (the fonts come in pieces by range of characters)
   const all = [...new Set(scripts.map((s) => fs.readFileSync(s, 'utf8')).join('').match(/[^\x00-\x7f]/g))].join('') + Array.from({ length: 95 }, (_, k) => String.fromCharCode(32 + k)).join('');

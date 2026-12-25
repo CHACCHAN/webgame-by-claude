@@ -2,15 +2,15 @@
 // poles with their wires, signals, guard pipes, hedges, stops. Each as it is made here in the ward: sizes from the
 // usual standard parts. One mesh a tile, so a street full of furniture is one more draw call.
 import { LEVEL, PROP, RUN, STAIRS, type Run } from './format';
-import { LACK, LINES, ZINC, backOf, cabinet, guardPipe, phoneBox, plate, pole, post, postBox, signal, walkSignal } from './furniture';
+import { LACK, LINES, ZINC, backOf, cabinet, guardPipe, phoneBox, plate, pole, post, postBox, shelter, signal, stairway, walkSignal } from './furniture';
 import type { Walls } from './houses';
 import { Dice, STUFF, outer, paint, type Paint, type Solids, type V3, type Wires } from './mesh';
 import { bar, disc, rounded } from './shapes';
-import { DISC, SIGNS, SUBWAY, guideUv, plateUv, signUv, type Boards } from './signs';
+import { DISC, MAKE, SIGNS, SUBWAY, guideUv, plateUv, signUv, type Boards } from './signs';
 
 export { bar } from './shapes';
 
-const GALV = ZINC, { brown: BROWN, white: WHITE, dark: DARK, grey: GREY, red: RED, yellow: YELLOW } = LACK, CONCRETE = paint('#a29e95', STUFF.concrete), BLACK = paint('#151617', STUFF.worn), GLASS = paint('#1b2226', STUFF.glass);
+const GALV = ZINC, { brown: BROWN, white: WHITE, dark: DARK, grey: GREY, red: RED, yellow: YELLOW } = LACK, CONCRETE = paint('#a29e95', STUFF.concrete), BLACK = paint('#151617', STUFF.worn);
 /** a lamp's lens: how bright it is comes from the time of day */
 const LENS: Paint = [1, 0.98, 0.94, STUFF.lamp];
 
@@ -57,7 +57,7 @@ const POWER = [0.17, 0.21, 0.21, 0.17, 0.28] as const, POLE_POWER = 0.16;
 /** where a lamp's light comes from, for each way it is built: height, reach of the arm */
 const HEADS = [[8, 1.5], [10, 2.3], [10, 2], [4, 0], [10.8, 2.6]] as const;
 
-function lamp(o: StreetOut, q: Placed, tone: number) {
+function lamp(o: StreetOut, q: Placed, tone: number, life: number) {
   const { x, y, z, a, p } = q, s = Math.sin(a), c = Math.cos(a), [H, reach] = HEADS[p] ?? HEADS[0], out = o.tall, col = p === 3 ? DARK : p === 0 && tone < 0.5 ? BROWN : GALV;
   if (p === 3) {
     out.tube(x, z, y, y + 0.5, 0.09, 0.075, 8, col, false);
@@ -89,7 +89,14 @@ function lamp(o: StreetOut, q: Placed, tone: number) {
     out.quad([hx - S * L + C * B, hy - 0.004, hz - C * L - S * B], [hx - S * L - C * B, hy - 0.004, hz - C * L + S * B], [hx + S * L - C * B, hy - 0.004, hz + C * L + S * B], [hx + S * L + C * B, hy - 0.004, hz + C * L - S * B], LENS);
     o.lamps.push(hx, hy - 0.02, hz, tone, POWER[p] ?? POWER[0], hy - 0.02 - y);
   }
+  if (p === 0 && life > 0.55) cloth(o, q, 16 + (Math.round(life * 100) % 16));
   o.posts.push(x, z, 0.12, 7);
+}
+/** the shopping street's own cloth on its lamp posts, between two rods over the pavement: one picture for the whole quarter */
+function cloth(o: StreetOut, { x, y, z, a }: Placed, i: number) {
+  const s = -Math.sin(a), c = -Math.cos(a), at = (r: number, h: number, f = 0): V3 => [x + s * r + c * f, y + h, z + c * r - s * f], uv = signUv('B', i), [u0, v0, u1, v1] = uv, [y0, y1, r0, r1] = [2.92, 3.84, 0.13, 0.59];
+  for (const h of [y0 - 0.012, y1 + 0.012]) bar(o.low, at(0.05, h), at(r1 + 0.05, h), 0.011, 0.011, 6, GALV), o.low.tube(x, z, y + h - 0.02, y + h + 0.02, 0.094, 0.094, 12, GALV, false);
+  for (const k of [1, -1]) o.faces.board(at(k > 0 ? r1 : r0, y0, 0.004 * k), at(k > 0 ? r0 : r1, y0, 0.004 * k), at(k > 0 ? r0 : r1, y1, 0.004 * k), at(k > 0 ? r1 : r0, y1, 0.004 * k), [u0 + 0.001, v0 + 0.001, u1 - 0.001, v1 - 0.001], 0, { make: MAKE.vinyl, seed: i * 7 + (k > 0 ? 1 : 0), wear: 0.35 });
 }
 
 /** a disc `w` across on a post, read from both sides, looking along (s, c) and back: cell `k` of the round pictures */
@@ -166,8 +173,8 @@ function piece(o: StreetOut, q: Placed, seed: number) {
 }
 
 function busStop(o: StreetOut, q: Placed, seed: number) {
-  const { x, y, z, a, p } = q, out = o.tall, s = Math.sin(a), c = Math.cos(a), at = (r: number, f: number): [number, number] => [x + c * r + s * f, z - s * r + c * f];
-  out.box(x, z, y, y + 0.08, 0.5, 0.4, c, -s, CONCRETE), out.tube(x, z, y + 0.08, y + 2.5, 0.035, 0.035, 8, GREY);
+  const { x, y, z, a, p } = q, out = o.tall, s = Math.sin(a), c = Math.cos(a);
+  rounded(out, x, z, y, y + 0.09, 0.52, 0.42, c, -s, 0.06, CONCRETE, 0.03), out.tube(x, z, y + 0.08, y + 2.5, 0.035, 0.035, 8, GREY);
   // (across the street, as whoever comes along the pavement or the kerb reads it)
   roundel(o, x, y + 2.35, z, c, -s, 1, 0.56);
   const table = signUv('T', seed & 1);
@@ -177,45 +184,21 @@ function busStop(o: StreetOut, q: Placed, seed: number) {
     o.faces.board(to(-0.24, 0.82), to(0.24, 0.82), to(0.24, 1.78), to(-0.24, 1.78), table, 0);
   }
   o.posts.push(x, z, 0.1, 2.4);
-  if (!p) return;
-  // the shelter behind it: two posts, a roof falling to the back, a bench, a lit poster to lean against
-  const poster = signUv('W', (seed >> 1) & 3);
-  for (const k of [1, -1]) {
-    out.box(...at(3 + 1.5 * k, -0.92), y, y + 0.5, 0.07, 0.07, c, -s, DARK, 0b001111);
-    const to = (r: number, up: number): V3 => [x + c * (3 + r * k) + s * (-0.92 + 0.043 * k), y + up, z - s * (3 + r * k) + c * (-0.92 + 0.043 * k)];
-    o.faces.board(to(-1.6, 0.55), to(1.6, 0.55), to(1.6, 2.15), to(-1.6, 2.15), poster, 0.55);
-  }
-  for (const k of [-2.1, 2.1]) out.box(...at(k + 3, -0.9), y, y + 2.55, 0.1, 0.1, c, -s, DARK);
-  out.box(...at(3, -0.35), y + 2.55, y + 2.65, 4.8, 1.55, c, -s, DARK, 63), out.box(...at(3, -0.92), y + 0.5, y + 2.2, 3.32, 0.08, c, -s, DARK, 0b110011), out.box(...at(3, -0.65), y + 0.42, y + 0.47, 2.4, 0.3, c, -s, paint('#7c5a3c', STUFF.wood));
-}
-
-function subway(o: StreetOut, q: Placed) {
-  // stairs down to the underground: a low wall round three sides, a light roof on posts, a lit board over the way in
-  const { x, y, z, a } = q, out = o.tall, s = Math.sin(a), c = Math.cos(a), at = (r: number, f: number): [number, number] => [x + c * r + s * f, z - s * r + c * f], L = STAIRS.long, W = STAIRS.wide, wall = paint('#b9b4a8', STUFF.tile), roof = paint('#6f7a80', STUFF.metal);
-  for (const k of [-1, 1]) out.box(...at((k * W) / 2, L / 2), y, y + 1.05, 0.16, L, c, -s, wall);
-  out.box(...at(0, L), y, y + 1.05, W, 0.16, c, -s, wall);
-  for (const k of [-1, 1]) for (const f of [0.1, L / 2, L - 0.1]) out.box(...at((k * W) / 2, f), y + 1.05, y + 2.7, 0.08, 0.08, c, -s, DARK);
-  for (const k of [-1, 1]) out.box(...at((k * W) / 2, L / 2), y + 1.05, y + 2.35, 0.02, L - 0.2, c, -s, GLASS);
-  out.box(...at(0, L / 2 - 0.2), y + 2.7, y + 2.84, W + 0.5, L + 0.9, c, -s, roof, 63);
-  // (it looks the way one comes from: against (s, c))
-  out.box(...at(0, -0.55), y + 2.3, y + 2.7, W + 0.2, 0.12, c, -s, paint('#0b4b9c', STUFF.paint), 63);
-  const lit = (r: number, up: number): V3 => [x - c * r - s * 0.622, y + up, z + s * r - c * 0.622];
-  o.faces.board(lit(-0.8, 2.303), lit(0.8, 2.303), lit(0.8, 2.697), lit(-0.8, 2.697), plateUv(SUBWAY), 0.9);
-  // (what one sees of the stairs: a dark slope)
-  const [p0, p1, p2, p3] = [at(-W / 2 + 0.1, 0.1), at(W / 2 - 0.1, 0.1), at(W / 2 - 0.1, L - 0.1), at(-W / 2 + 0.1, L - 0.1)];
-  out.quad([p0[0], y + 0.03, p0[1]], [p1[0], y + 0.03, p1[1]], [p2[0], y + 0.05, p2[1]], [p3[0], y + 0.05, p3[1]], paint('#141414', STUFF.concrete));
-  for (const f of [0.3, 1.6, 2.9, 4.2, 5.5]) for (const k of [-1, 1]) o.posts.push(...at((k * W) / 2, f), 0.3, 1);
+  if (p) shelter(o, q, seed);
 }
 
 export function addThing(o: StreetOut, q: Placed, seed: number, life: number) {
   switch (q.t) {
-    case PROP.lamp: return lamp(o, q, q.p === 3 || (q.p === 0 && life > 0.9) ? 0 : 1);
+    case PROP.lamp: return lamp(o, q, q.p === 3 || (q.p === 0 && life > 0.9) ? 0 : 1, life);
     case PROP.pole: return pole(o, q, seed, POLE_POWER);
     case PROP.signal: return signal(o, q, seed);
     case PROP.walkSignal: return walkSignal(o, q, seed);
     case PROP.piece: return piece(o, q, seed);
     case PROP.busStop: return busStop(o, q, seed);
-    case PROP.subway: return subway(o, q);
+    case PROP.subway:
+      stairway(o, q, STAIRS.long, STAIRS.wide, plateUv(SUBWAY));
+      for (const f of [0.3, 1.6, 2.9, 4.2, 5.5]) for (const k of [-1, 1]) o.posts.push(q.x + Math.cos(q.a) * k * (STAIRS.wide / 2) + Math.sin(q.a) * f, q.z - Math.sin(q.a) * k * (STAIRS.wide / 2) + Math.cos(q.a) * f, 0.3, 1);
+      return;
     case PROP.sign: return sign(o, q, seed);
     case PROP.guide: return guide(o, q);
     case PROP.gate: return gate(o, q);

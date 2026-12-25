@@ -35,7 +35,7 @@ function wrapped(faces: Walls, x: number, y: number, z: number, t: number, h: nu
 }
 /** a steel band round a pole, its bolt */
 function band(out: Solids, x: number, y: number, z: number, h: number, r: number, t: number) {
-  out.tube(x, z, y + h, y + h + 0.032, r + 0.005, r + 0.005, 12, ZINC, false);
+  out.tube(x, z, y + h, y + h + 0.032, r + 0.005, r + 0.005, 10, ZINC, false);
   out.box(x + Math.sin(t) * (r + 0.02), z + Math.cos(t) * (r + 0.02), y + h - 0.004, y + h + 0.036, 0.05, 0.04, Math.cos(t), -Math.sin(t), ZINC, 63);
 }
 /** an insulator standing on an arm: white china in sheds, the wire's bed on top */
@@ -356,4 +356,72 @@ export function machine(o: { walls: Walls; solids: Solids; low: Solids }, f: Pla
   f.box(o.low, at(18), at(172), up(309), up(304), front, front + 0.022, body, 63), f.box(o.low, at(18), at(22), up(346), up(304), front, front + 0.018, body, 63), f.box(o.low, at(168), at(172), up(346), up(304), front, front + 0.018, body, 63);
   f.box(o.low, at(190), at(244), up(300), up(297), front, front + 0.014, paint('#2a2c2e', STUFF.paint), 63), f.box(o.low, at(206), at(240), up(306), up(303), front, front + 0.016, body, 63);
   return front;
+}
+
+const GLASS = paint('#1b2226', STUFF.glass), INOX = paint('#a9adae', STUFF.metal), TUBE: Paint = [1, 1, 0.97, STUFF.lamp];
+/** the posters a town rents to advertisers */
+const POSTERS = [16, 17, 18, 19, 21, 22];
+
+/** a bus stop's shelter behind its post: a frame of dark steel, a roof falling to the back with a strip of light under it, panes, a bench, a lit poster at its end */
+export function shelter(o: StreetOut, { x, y, z, a }: Placed, seed: number) {
+  const s = Math.sin(a), c = Math.cos(a), out = o.tall, low = o.low, at = (r: number, h: number, f: number): V3 => [x + c * (r + 3) + s * f, y + h, z - s * (r + 3) + c * f], dark = paint('#3a3d3f', STUFF.metal), box = (to: Solids, r: number, f: number, h0: number, h1: number, w: number, d: number, col: Paint, faces = 59) => { const p = at(r, 0, f); to.box(p[0], p[2], y + h0, y + h1, w, d, c, -s, col, faces); };
+  const eave = 2.62, back = 2.44, roof = (r: number, f: number, up = 0): V3 => at(r, back + ((f + 1.08) / 1.5) * (eave - back) + up, f);
+  for (const r of [-2.15, 0, 2.15]) {
+    const p = at(r, 0, -0.92);
+    rounded(out, p[0], p[2], y, y + back - 0.02, 0.085, 0.11, c, -s, 0.014, dark, 0.004), box(low, r, -0.92, 0, 0.02, 0.2, 0.22, dark);
+    // (the arm that carries the roof, deep at the post and slim at the kerb)
+    const b0 = roof(r, -0.98, -0.02), b1 = roof(r, 0.38, -0.02), d0 = roof(r, -0.98, -0.16), d1 = roof(r, 0.38, -0.06), e = 0.022, off = (v: V3, k: number): V3 => [v[0] + c * k, v[1], v[2] - s * k];
+    out.quad(off(d0, e), off(d1, e), off(b1, e), off(b0, e), dark), out.quad(off(d1, -e), off(d0, -e), off(b0, -e), off(b1, -e), dark), out.quad(off(d0, -e), off(d1, -e), off(d1, e), off(d0, e), dark);
+  }
+  const lid = paint('#b9bfc0', STUFF.metal), under = paint('#d4d6d2', STUFF.paint);
+  out.quad(roof(-2.45, 0.42, 0.045), roof(2.45, 0.42, 0.045), roof(2.45, -1.08, 0.045), roof(-2.45, -1.08, 0.045), lid), out.quad(roof(-2.45, -1.08, -0.012), roof(2.45, -1.08, -0.012), roof(2.45, 0.42, -0.012), roof(-2.45, 0.42, -0.012), under);
+  for (const [r0, f0, r1, f1] of [[-2.45, 0.42, 2.45, 0.42], [2.45, 0.42, 2.45, -1.08], [2.45, -1.08, -2.45, -1.08], [-2.45, -1.08, -2.45, 0.42]]) out.quad(roof(r0, f0, -0.05), roof(r1, f1, -0.05), roof(r1, f1, 0.05), roof(r0, f0, 0.05), dark);
+  bar(out, roof(-2.47, -1.1, 0), roof(2.47, -1.1, 0), 0.045, 0.045, 7, dark), bar(low, at(2.15, back - 0.05, -1.05), at(2.15, 0.05, -1.05), 0.026, 0.026, 7, dark);
+  low.quad(roof(-1.9, -0.24, -0.02), roof(1.9, -0.24, -0.02), roof(1.9, -0.17, -0.02), roof(-1.9, -0.17, -0.02), TUBE);
+  // panes between the posts, a band of dots at the eyes' height, clips that hold them
+  for (const k of [-1, 1]) {
+    const m = k * 1.075;
+    box(out, m, -0.92, 0.2, 2.18, 1.98, 0.012, GLASS, 63), box(low, m, -0.92, 1.35, 1.44, 1.98, 0.016, paint('#a9b3b2', STUFF.plaster), 63);
+    for (const u of [-0.99, 0.99]) for (const h of [0.45, 1.9]) box(low, m + u, -0.92, h, h + 0.05, 0.05, 0.03, INOX, 63);
+  }
+  // the bench: three slats on two feet, and arms between the seats
+  for (const f of [-0.52, -0.62, -0.72]) box(low, -0.55, f, 0.42, 0.455, 2.5, 0.085, paint('#7c5a3c', STUFF.wood), 63);
+  for (const r of [-1.5, 0.4]) box(low, r, -0.62, 0, 0.42, 0.05, 0.26, dark), box(low, r, -0.62, 0.4, 0.42, 0.06, 0.32, dark, 63);
+  for (const r of [-0.95, -0.15]) pipe(low, [at(r, 0.45, -0.5), at(r, 0.64, -0.52), at(r, 0.64, -0.72), at(r, 0.45, -0.74)], 0.014, 5, INOX);
+  // the poster in its lit case, across the pavement, read from both ways along it
+  const e = at(2.13, 0, -0.24), poster = POSTERS[seed % POSTERS.length];
+  rounded(out, e[0], e[2], y + 0.12, y + 2.06, 1.26, 0.15, s, c, 0.03, dark), out.box(e[0], e[2], y, y + 0.12, 1.1, 0.1, s, c, dark);
+  for (const k of [-1, 1]) {
+    const v = (f: number, h: number): V3 => at(2.13 + 0.079 * k, h, -0.24 + f * k);
+    o.faces.board(v(0.585, 0.24), v(-0.585, 0.24), v(-0.585, 1.94), v(0.585, 1.94), signUv('Q', k > 0 ? poster : POSTERS[(seed + 2) % POSTERS.length]), 0.62, { make: MAKE.box, box: CASE.dark, seed: seed + k, wear: 0.15 });
+  }
+  for (const r of [-2.1, 0, 2.1]) o.posts.push(at(r, 0, -0.92)[0], at(r, 0, -0.92)[2], 0.12, 2.4);
+}
+
+/** the way down to the underground: a tiled wall round three sides with its stone cap, posts of steel with panes, a roof with a strip of light under it, rails that lead down */
+export function stairway(o: StreetOut, { x, y, z, a }: Placed, L: number, W: number, board: readonly [number, number, number, number]) {
+  const s = Math.sin(a), c = Math.cos(a), out = o.tall, low = o.low, at = (r: number, h: number, f: number): V3 => [x + c * r + s * f, y + h, z - s * r + c * f], tile = paint('#a8a294', STUFF.tile), cap = paint('#8f8b82', STUFF.concrete), box = (to: Solids, r: number, f: number, h0: number, h1: number, w: number, d: number, col: Paint, faces = 59) => { const p = at(r, 0, f); to.box(p[0], p[2], y + h0, y + h1, w, d, c, -s, col, faces); };
+  const n = 4, step = (L - 0.14) / n;
+  for (const k of [-1, 1]) {
+    const r = (k * W) / 2;
+    box(out, r, L / 2, 0, 0.98, 0.18, L, tile), box(out, r, L / 2 - 0.02, 0.98, 1.05, 0.25, L + 0.06, cap, 63);
+    for (let i = 0; i <= n; i++) { const p = at(r, 0, 0.07 + i * step); rounded(out, p[0], p[2], y + 1.05, y + 2.62, 0.075, 0.075, c, -s, 0.012, INOX, 0.004); }
+    for (let i = 0; i < n; i++) box(out, r, 0.07 + (i + 0.5) * step, 1.12, 2.3, 0.014, step - 0.1, GLASS, 63);
+    for (const h of [1.07, 2.3]) box(low, r, L / 2, h, h + 0.05, 0.05, L - 0.14, INOX, 63);
+    // the rail one holds on the way down
+    pipe(low, [at(k * (W / 2 - 0.2), 0.02, -0.32), at(k * (W / 2 - 0.2), 0.86, -0.32), at(k * (W / 2 - 0.2), 0.9, -0.05), at(k * (W / 2 - 0.2), 0.02, 1.5)], 0.02, 7, INOX);
+  }
+  box(out, 0, L, 0, 0.98, W, 0.18, tile), box(out, 0, L, 0.98, 1.05, W + 0.25, 0.25, cap, 63), box(out, 0, L, 1.12, 2.3, W - 0.1, 0.014, GLASS, 63);
+  const p = at(0, 0, L / 2 - 0.25);
+  rounded(out, p[0], p[2], y + 2.68, y + 2.86, W + 0.62, L + 1.1, c, -s, 0.07, paint('#80888b', STUFF.metal), 0.05), box(out, 0, L / 2 - 0.25, 2.678, 2.68, W + 0.5, L + 0.96, paint('#d9dad6', STUFF.paint), 32);
+  for (const r of [-0.55, 0.55]) low.quad(at(r - 0.05, 2.672, 0.2), at(r + 0.05, 2.672, 0.2), at(r + 0.05, 2.672, L - 0.4), at(r - 0.05, 2.672, L - 0.4), TUBE);
+  // over the mouth its name, lit, looking at whoever comes (against (s, c)); beside it the number of the way out
+  box(out, 0, -0.62, 2.24, 2.68, W + 0.2, 0.13, paint('#0b3f86', STUFF.paint), 63);
+  const lit = (r: number, up: number, f: number): V3 => at(-r, up, f);
+  o.faces.board(lit(-0.95, 2.255, -0.692), lit(0.65, 2.255, -0.692), lit(0.65, 2.665, -0.692), lit(-0.95, 2.665, -0.692), board, 0.9, { make: MAKE.box, box: CASE.dark, seed: 31, wear: 0.2 });
+  o.faces.board(lit(0.75, 2.255, -0.692), lit(1.16, 2.255, -0.692), lit(1.16, 2.665, -0.692), lit(0.75, 2.665, -0.692), signUv('S', 31), 0.8, { make: MAKE.box, box: CASE.dark, seed: 32, wear: 0.2 });
+  // what one sees of the stairs: their edges, each darker than the last
+  const flat = (f0: number, f1: number, h: number, col: Paint) => low.quad(at(W / 2 - 0.1, h, f0), at(-W / 2 + 0.1, h, f0), at(-W / 2 + 0.1, h, f1), at(W / 2 - 0.1, h, f1), col);
+  flat(0.1, L - 0.1, 0.03, paint('#0c0c0d', STUFF.concrete));
+  for (let i = 0; i < 9; i++) { const k = 0.66 ** i, f = 0.1 + i * 0.3; flat(f, f + 0.045, 0.034, [0.34 * k, 0.24 * k, 0.03 * k, STUFF.concrete]), flat(f + 0.045, f + 0.3, 0.032, [0.16 * k, 0.155 * k, 0.14 * k, STUFF.concrete]); }
 }

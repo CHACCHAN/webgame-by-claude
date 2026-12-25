@@ -90,7 +90,7 @@ export function glaze(walls: Walls, solids: Solids, low: Solids, f: Wall2, q: Fr
     if (!slim && !open && r - p > 0.5) beam(p, r, top, top + t, out, frame, ALL);
     // wooden bars before some of the panes
     if (pane === PANE.lattice && wood && d.chance(0.62)) for (let k = 0; k < n; k++) if (d.chance(0.72)) {
-      const s = g / Math.max(2, Math.round(g / 0.105));
+      const s = g / Math.max(2, Math.round(g / 0.125));
       for (let m = p + k * g + s; m < p + (k + 1) * g - s / 2; m += s) f.box(low, m - 0.011, m + 0.011, y0 + base + t, y0 + top, o + 0.012, o + 0.042, frame, SIDES);
     }
   }
@@ -108,7 +108,7 @@ export function glaze(walls: Walls, solids: Solids, low: Solids, f: Wall2, q: Fr
     beam(a, b, top, top + (slim ? 0.05 : 0.07), out + 0.01), beam(a, b, H - t, H);
     for (let k = 0; k < leaves; k++) {
       const l = a + k * lw, r = l + lw, z = 0.03 - (k & 1) * 0.012;
-      if (s) beam(l + 0.004, l + s, 0.012, top, z), beam(r - s, r - 0.004, 0.012, top, z);
+      if (s) beam(l + 0.004, l + s, 0.012, top, z, frame, SIDES), beam(r - s, r - 0.004, 0.012, top, z, frame, SIDES);
       beam(l + 0.004, r - 0.004, 0.012, slim ? 0.1 : wood ? 0.34 : 0.13, z, slim ? STEEL : frame), beam(l, r, top - (slim ? 0.07 : 0.06), top, z, slim ? STEEL : frame, LEVEL);
       if (wood) for (let m = 1, n = 6; m < n; m++) f.box(low, l + (m * lw) / n - 0.01, l + (m * lw) / n + 0.01, y0 + 0.34, y0 + top - 0.06, o + 0.006, o + 0.026, frame, SIDES);
       // a handle: a long bar on a glass door, a short one on a framed one; a sliding leaf of wood has a dark pull

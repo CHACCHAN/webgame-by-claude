@@ -88,7 +88,9 @@ function drawn({ look, stuff, paint, g, L, Lx, Ly, albedo, rough, metal }: Look)
   }).ElseIf(abs(stuff.sub(STUFF.worn)).lessThan(0.5), () => {
     // ---- paint: thin and dull on what is turned to the sky, chipped, the rust creeping under its edges, grime where nobody wipes
     const a: N = m(0.27).toVar(), b: N = m(0.083, 0.2).toVar(), slow: N = m(2.3, 0.6).toVar();
-    const n: N = a.b.mul(0.5).add(b.g.mul(0.28)).add(slow.b.mul(0.34)).toVar(), chip: N = smoothstep(0.845, 0.87, n).toVar(), creep: N = smoothstep(0.76, 0.86, n).toVar();
+    // (what is red is a post box, a hydrant's sign: looked after, painted anew)
+    const kept: N = smoothstep(0.2, 0.4, paint.r.sub(paint.g)).mul(0.1);
+    const n: N = a.b.mul(0.5).add(b.g.mul(0.28)).add(slow.b.mul(0.34)).sub(kept).toVar(), chip: N = smoothstep(0.845, 0.87, n).toVar(), creep: N = smoothstep(0.76, 0.86, n).toVar();
     const c: N = paint.mul(slow.r.mul(0.3).add(0.84)).toVar();
     c.assign(mix(c, vec3(0.13, 0.115, 0.095), smoothstep(0.45, 0.95, slow.g.mul(0.55).add(a.r.mul(0.55))).mul(0.4)));
     c.assign(mix(c, vec3(0.24, 0.115, 0.05), creep.mul(0.45)));

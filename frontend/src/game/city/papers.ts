@@ -29,8 +29,8 @@ function stick(out: FrontOut, f: Plane, r: Region, i: number, u: number, y: numb
 /** a band of film along the glass from `a` to `b`, `h` high: the print runs on by itself */
 function film(out: FrontOut, f: Plane, i: number, a: number, b: number, y: number, h: number, o: number, lit: number, d: Dice) {
   const [u0, v0, u1, v1] = signUv('X', i), long = i === 3 ? 6 : h * 16, seed = d.int(4096);
-  // (frosted film lets most of the light through)
-  if (i === 3) lit *= 2.6;
+  // (frosted film shines with all the room behind it)
+  if (i === 3) lit *= 1.15;
   for (let p = a; p < b - 0.02; p += long) {
     const q = Math.min(b, p + long), e = u0 + ((u1 - u0) * (q - p)) / long;
     out.walls.board(f.p(p, y, o), f.p(q, y, o), f.p(q, y + h, o), f.p(p, y + h, o), [u0 + 1e-3, v0 + 1e-3, e - 1e-3, v1 - 1e-3], lit, { make: MAKE.vinyl, box: CASE.white, seed, wear: 0.25 });
@@ -52,8 +52,8 @@ const PRINTS: Record<number, { posters: number[]; many: number; film?: [number, 
   [SHOP.bakery]: { posters: [10], many: 0.4, door: [3, 6, 15] },
   [SHOP.electronics]: { posters: [22, 14, 22, 15], many: 1.6, film: [5, 0.2, 0.26], door: [6, 7] },
   [SHOP.arcade]: { posters: [22, 15], many: 0.6, film: [5, 0.1, 0.2], door: [5] },
-  [SHOP.parlour]: { posters: [15], many: 0.4, film: [3, 0.1, 1.1], door: [0, 5, 4] },
-  [SHOP.reception]: { posters: [], many: 0, film: [3, 0.1, 1.2], door: [0] },
+  [SHOP.parlour]: { posters: [15], many: 0.4, film: [3, 0.86, 0.62], door: [0, 5, 4] },
+  [SHOP.reception]: { posters: [], many: 0, film: [3, 0.92, 0.5], door: [0] },
   [SHOP.lobby]: { posters: [], many: 0, door: [0] },
 };
 

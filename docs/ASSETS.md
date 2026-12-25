@@ -374,6 +374,10 @@ and junctions. No model, texture or photograph of any survey is in the game.
 |---|---|---|
 | `signs.webp` | shop fronts', projecting and roof signs; the traffic signs after 道路標識令 | `tools/city/signs.cjs` (drawn in a browser's canvas) |
 | `names.webp` | 128 tenants' plates | same |
+| `more.webp` | 40 more fascias (letting agents, clinics, blank ones among them), 32 more projecting signs | same |
+| `print.webp` | what is stuck and hung on a front: posters, menus and wax dishes in their cases, a door's cloths, stickers, notices, film; the plates on poles; the faces of the drink machines | same, with 12 dishes of our own (Blender, Cycles: `tools/blender/city/dishes.py`) |
+| `side.webp` | small square signs, panels that cover a storey, paper lanterns, the cloths on lamp posts | same, same dishes |
+| `shops/<0 … 15>.webp` | the shops as one looks into them from the front and from both sides (colour, and in the alpha how deep every point lies); quality medium and up | own Blender models, Cycles: `tools/blender/city/shop_views.py`, packed by `tools/city/shops.cjs` |
 | `boards.webp` | the blue guide signs and the junctions' names, from the data's own index | `tools/city/boards.cjs` |
 | `rooms.webp` | the rooms behind the windows: 16 shops, 8 offices, 16 homes | own Blender models, Cycles: `tools/blender/city/interiors.py` (sheet: `docs/visuals/city/rooms.jpg`) |
 | `leaves.webp` | the hedges' leaves | `tools/city/leaves.cjs` |
@@ -442,7 +446,8 @@ Sizes and weights come from standards and dealers' tables, named kind by kind in
 The fonts these pictures were drawn with, all SIL OFL 1.1, from npm `@fontsource/*`, used for drawing only (no font
 file of these is shipped beyond the two the interface has anyway): Zen Kaku Gothic New, Shippori Mincho, Dela Gothic
 One, Reggae One, Potta One, Yusei Magic, Kaisei Decol, Yuji Syuku, Mochiy Pop One, Zen Antique, M PLUS Rounded 1c,
-RocknRoll One.
+RocknRoll One; for the signs, the plates and the print since 12-26 also BIZ UDPGothic, Noto Sans JP, Noto Serif JP, Yuji Boku,
+Zen Maru Gothic, Kaisei Tokumin, DotGothic16, Oswald, Barlow Condensed.
 
 ## Instruments and touch controls (own drawings, 2026-12-24)
 
