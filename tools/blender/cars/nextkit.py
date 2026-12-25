@@ -40,14 +40,15 @@ class Car:
     wheels' looks and the tyre's material, disc: disc_maps' arguments, plate: the plate's picture, lettering() → `lettered(…)`,
     pivots {node: place} of what moves besides the wheels (pop-up lamps), own: names in `pictures` which the car draws itself,
     pitch: how the body stands on its wheels against the surfaces' frame (radians, positive: nose up), extras {node: {name:
-    value}}: what the game reads from a node's own properties (a pop-up lamp's `popupClosed`).
+    value}}: what the game reads from a node's own properties (a pop-up lamp's `popupClosed`), bend(P, N) → (P, N): a last
+    correction of the body's shape (a car drawn with straight sides that narrows to its ends), before it is lifted.
     """
 
-    def __init__(self, name, paint, wheels, y, lines, parts, lamps, rim, lift=0.0, looks=None, pictures=None, disc=None, plate=None, live=(), materials=None, lettering=None, pivots=None, own=(), pitch=0.0, extras=None):
+    def __init__(self, name, paint, wheels, y, lines, parts, lamps, rim, lift=0.0, looks=None, pictures=None, disc=None, plate=None, live=(), materials=None, lettering=None, pivots=None, own=(), pitch=0.0, extras=None, bend=None):
         self.name, self.paint, self.wheels, self.y, self.lines, self.parts, self.lamps, self.rim, self.lift = name, paint, wheels, y, lines, parts, lamps, rim, lift
         self.looks, self.pictures, self.disc = looks or {}, pictures, disc or dict(drilled=False, slotted=False)
         self.plate = plate or os.path.join(os.path.dirname(HERE), 'textures', name, 'plate.png')
-        self.live, self.materials, self.lettering, self.pivots, self.own, self.pitch, self.extras = set(live), materials, lettering, pivots or {}, set(own), pitch, extras or {}
+        self.live, self.materials, self.lettering, self.pivots, self.own, self.pitch, self.extras, self.bend = set(live), materials, lettering, pivots or {}, set(own), pitch, extras or {}, bend
 
 
 def lettered(marks, h=128):
@@ -191,6 +192,10 @@ def build(car, cached=None, shade=True):
     """the whole car into the scene → (root, materials, objects)"""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     soup = make_soup(car, cached)
+    if car.bend:
+        for it in soup.items:
+            if it['node'] == 'body':
+                it['P'], it['N'] = car.bend(it['P'], it['N'])
     soup.move(car.lift, pitch=car.pitch)
     live = LIVE | car.live
     mats = materials(car)

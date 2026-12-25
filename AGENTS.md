@@ -581,6 +581,10 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   `$FIT_HOME`, default `~/fit`; `/usr/bin/python3` has numpy / cv2 / PIL). A lamp or band that runs round a corner is laid out by bearing round a vertical axis
   (`su7_details.Wrap`). Check that cabin parts hung from the header are under the glass (the SU7's mirror stalk
   stood 6 cm through the windscreen; only the picture saw it).
+  The remodelled ones (`?nextcars=1`, `cars/<id>_next.py`; how they are made, and how one goes in for good after the owner's yes:
+  `docs/CAR_REMODEL.md`): bare metal on flat panels needs a roughness of 0.45 at least, or the low sun blooms into a ball
+  (`bareMetal.remodelled`). One `tire` mesh per wheel (`joinWheels` expects twelve parts). A shut line on a fold: `FOLD`. A flat panel needs
+  rows of points beside whatever shades it. `car-flicker.cjs`: compare dots between paints of one lightness only.
 - Never empty a texture slot of a material that has been drawn (`map = null` on a shadow caster): three.js 0.186
   builds the caster's shadow shader with a reference to the source material's `map` and never rebuilds it, so the
   next shadow map reads `null.matrix` and every frame from then on throws, on both backends (the cockroach's plain
