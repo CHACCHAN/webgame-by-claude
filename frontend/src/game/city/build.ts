@@ -16,6 +16,7 @@ import { letDown } from './kerbDrops';
 import { straightened } from './kerbLines';
 import { bankShrubs } from './bankGreen';
 import { nearness } from './nearness';
+import { weeds } from './weeds';
 import { layJobs } from './roadJobs';
 import { Solids, Wires, hash, small, type Buffers } from './mesh';
 import { azaleas, beds, treeRows, treesOf, STREET_TREES, type Tree } from './planting';
@@ -169,6 +170,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   walled(tile.borders, out.stops, lies);
   if (boards.marks) addLandmarks(street, out.glows, boards.marks, corner[0], corner[1], TILE, over), put(over);
   if (planted) bankShrubs({ h, houses: tile.buildings, kindAt, y: over, corner, spots, posts: street.posts }, things);
+  if (near) weeds({ houses: tile.buildings, stops: out.stops, posts: street.posts, kindAt, y: over, corner, alive, spots }, street.low);
   const loose = spots && strew(spots, { tile, seed, m, layer, stops: out.stops, posts: street.posts, alive, open: (x, z, y) => (lies.above(x, z, y + 1.5) ?? Infinity) > y + 3.5 });
   let low = Infinity, high = -Infinity;
   const position = ground.buffers.attributes.position.array;

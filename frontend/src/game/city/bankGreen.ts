@@ -7,6 +7,7 @@ import { upAt, type Relief } from './ground';
 import { hash } from './mesh';
 import { THING } from './planting';
 import type { Spots } from './things/spots';
+import { clump } from './weeds';
 
 const cos = (deg: number) => Math.cos((deg * Math.PI) / 180);
 /** the slope from which on shrubs hold a bank, on planted ground and in a yard, and from which on it is faced with stone */
@@ -18,13 +19,6 @@ const WAY = 0.55, OUT = 7;
 /** cells of the houses' raster (cm); of the land's lattice */
 const CELL = 25, CELLS = (TILE * 100) / CELL, N = TILE / LATTICE;
 const PLANTED = (1 << KIND.green) | (1 << KIND.wood) | (1 << KIND.earth), YARD = PLANTED | (1 << KIND.lot) | (1 << KIND.tarred) | (1 << KIND.tiled) | (1 << KIND.dirt) | (1 << KIND.site), STREET = (1 << KIND.road) | (1 << KIND.pavement);
-
-/** a smooth number 0 … 1 by the place, in clumps some `size` m wide */
-const clump = (x: number, z: number, size: number, salt: number) => {
-  const u = x / size, v = z / size, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, s = a * a * (3 - 2 * a), t = b * b * (3 - 2 * b);
-  const h = (p: number, q: number) => hash(i + p, j + q, salt);
-  return (h(0, 0) * (1 - s) + h(1, 0) * s) * (1 - t) + (h(0, 1) * (1 - s) + h(1, 1) * s) * t;
-};
 
 export interface BankPlace {
   h: Relief;
