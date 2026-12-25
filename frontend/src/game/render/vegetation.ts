@@ -996,8 +996,12 @@ function rockMaterial(normals: boolean, span: Span) {
   const fade: N = varying(vec2(float(1).sub(smoothstep(S.x.sub(S.y), S.x, I.lod)), float(1).sub(smoothstep(S.z.sub(S.w), S.z, I.lod))));
   const d: N = dither();
   mat.maskNode = d.lessThan(fade.y).and(d.greaterThanEqual(fade.x));
-  const tex: N = texture(kin.leaf, uv());
-  const texN: N = normals ? texture(kin.leafN, uv()) : vec4(0.5, 1, 0.5, 0.5);
+  // (under a photograph only the stone's broad shape and tone from its own map: drawn cracks, specks of lichen and the
+  // waves of its noise are what gave it away)
+  const broad = naturePhotos() ? 3.6 : 0;
+  const own = (t: N): N => (broad ? t.bias(broad) : t);
+  const tex: N = own(texture(kin.leaf, uv()));
+  const texN: N = normals ? own(texture(kin.leafN, uv())) : vec4(0.5, 1, 0.5, 0.5);
   // the normal in the rock's frame, turned with the instance: the world's
   const world: N = I.normal(texN.rgb.mul(2).sub(1));
   // The buried foot sits in shade and stays damp. The transition follows the bank, not world Y.
@@ -1011,7 +1015,7 @@ function rockMaterial(normals: boolean, span: Span) {
   // (quality ultra: the grain and the cracks of a stone from a photograph, mossy ones where the moss is; the model's own map,
   // 1024 texels round a boulder, says only where it is light and dark)
   const photo = naturePhotos() ? stoneFace(world, moss) : null;
-  const stone: N = photo ? mix(vec3(...STONE), tex.rgb, 0.45).mul(photo.grain) : tex.rgb;
+  const stone: N = photo ? mix(vec3(...STONE), tex.rgb, 0.6).mul(photo.grain) : tex.rgb;
   const growth: N = photo ? vec3(0.062, 0.082, 0.026).mul(photo.grain.g.mul(0.8).add(0.3)) : vec3(0.075, 0.115, 0.035).mul(tex.g.mul(1.6).add(0.45));
   const albedo: N = mix(stone.mul(shade).mul(kin.tint), growth, moss).mul(mix(1, 0.62, wet));
   // Weathered stone is lighter than the soil it lies in (0.12…0.15 of the light): at 0.24…0.92 of the map, whose mean

@@ -989,6 +989,18 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
     }
   };
 
+  if (rs.opts.detail >= WEATHERED) for (const s of studStations(track)) {
+    // 道路鋲: a cast aluminium block, 15 cm square and as high as a finger is thick, an amber lens in each sloped face
+    const mid = -(track.widthAt(s) / 2 + SHOULDER), c = (ds: number, o: number, h: number) => rs.at(s + ds, 1, mid + o, h);
+    const steel = rs.steel(s).near.use('bare'), inside = c(0, 0, -0.02);
+    const foot = [c(-0.075, -0.075, 0), c(-0.075, 0.075, 0), c(0.075, 0.075, 0), c(0.075, -0.075, 0)], top = [c(-0.045, -0.055, 0.027), c(-0.045, 0.055, 0.027), c(0.045, 0.055, 0.027), c(0.045, -0.055, 0.027)];
+    for (let k = 0; k < 4; k++) steel.quadFrom(inside, foot[k], foot[(k + 1) % 4], top[(k + 1) % 4], top[k]);
+    steel.quadFrom(inside, top[0], top[1], top[2], top[3]);
+    const h = track.headingAt(s);
+    rs.reflector.lens(rs.at(s, 1, mid, 0.014, t), 0.09, 0.016, r.set(Math.sin(h), 0, Math.cos(h))).use(AMBER);
+    rs.box(rs.reflector, s - 0.0635, s + 0.0635, 1, mid - 0.045, mid + 0.045, 0.006, 0.022, 'se');
+  }
+
   for (const [side, info] of [[1, sides.right], [-1, sides.left]] as const) {
     let start = 0;
     for (let i = 1; i <= n; i++) {
@@ -1004,6 +1016,13 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
 }
 
 // ---------------------------------------------------------------------------------------------- structures
+/** where studs stand on the centre line (m along the course): every 5 m through a bend one cannot see round (道路鋲) */
+export function studStations(track: Track): number[] {
+  const out: number[] = [], sharp = (i: number) => Math.abs(track.curvature[clamp(i, 0, track.count - 1)]) > 1 / 75;
+  for (let i = 10; i < track.count - 10; i += 5) if (sharp(i - 5) && sharp(i) && sharp(i + 5)) out.push(i);
+  return out;
+}
+
 /** where the rock sheds' roofs stand over the road: from and to (m along the course; `layRocksheds`, the road's rain) */
 export function roofSpans(track: Track): [number, number][] {
   return track.zoneRanges('rockshed').map(([a0, b0]) => [a0 + 20, b0 - 10] as [number, number]).filter(([a, b]) => b - a >= 8);
