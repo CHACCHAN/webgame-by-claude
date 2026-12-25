@@ -30,10 +30,14 @@ describe('the one buffer of the small tables', () => {
     expect(whole.indexOf(larger[0])).toBe(at + 5);
   });
 
-  it('never runs over: a table without room has a buffer of its own', () => {
+  it('never runs over: when the buffer is full a second one is begun, for all that come after', () => {
+    const before: N = renderTable(rows(1, 3)).element(0), big: N = renderTable(rows(ROWS, 3)).element(0), small: N = renderTable(rows(1, 4)).element(0), next: N = renderTable(rows(2, 5)).element(0);
+    expect(big.node).not.toBe(before.node);
+    expect(small.node).toBe(before.node);
+    expect(next.node).toBe(before.node);
+    // (one that is longer than a buffer may be is said aloud, and still read)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const big: N = renderTable(rows(ROWS, 3)).element(0), small: N = renderTable(rows(1, 4)).element(0);
-    expect(big.node).not.toBe(small.node);
+    expect((renderTable(rows(ROWS + 1, 6)).element(0) as N).node).not.toBe(before.node);
     expect(warn).toHaveBeenCalledOnce();
     warn.mockRestore();
   });
