@@ -226,7 +226,7 @@ const DISH = 40;
  * The open gallery on the other side of a block of flats, storey by storey: a door to each flat, a kitchen's window behind its grating, meters or the flush door of the pipes' shaft,
  * a lamp under the ceiling. (What the lamps throw on the wall and the ceiling the facade's shader draws: `gallery` in `facade.ts`.)
  */
-function access(out: ReliefOut, l: Look, { f, w, face, top: H, mast }: Side, s: Style, age: number, land: Land, but: readonly [number, number] | null) {
+function access(out: ReliefOut, l: Look, { f, w, face, shop, top: H, mast }: Side, s: Style, age: number, land: Land, but: readonly [number, number] | null) {
   const { relief: r, solids, walls, glows } = out, deep = w.gap >= 4 ? 1.4 : 1.05, bw = f.L / face.bays, rows = storeysUnder(l, H), e = new Dice(l.seed * 523 + 11), T = GALLERY.slab, [u0, u1] = room(f, but, mast), under = overRoad(f, deep, land);
   if (u1 - u0 < 1.5) return;
   const k0 = e.next(), st: Style = { ...s, kind: k0 < 0.55 ? 'solid' : k0 < 0.7 ? 'half' : k0 < 0.88 ? 'bars' : 'slats' }, shell: Face = { ...face, front: l.front }, door = e.pick(DOORS), shaft = e.chance(0.55), leaf = e.chance(0.5) ? l.colour : '#b9b6ad';
@@ -246,7 +246,12 @@ function access(out: ReliefOut, l: Look, { f, w, face, top: H, mast }: Side, s: 
     }
     // (a roof over the uppermost)
     if (row === rows - 1 && row && built && lid - y > 2.2) f.box(solids, u0 - 0.04, u1 + 0.04, c, lid, 0, deep + 0.05, s.slab, 27), walls.ceiling(f, u0 - 0.04, u1 + 0.04, c, deep + 0.05, face);
-    if (row ? !built : !home) continue;
+    if (row ? !built : shop) continue;
+    if (!home && !row) {
+      // (nobody lives down there: its passage has the same lamps, what else is in it `service` says)
+      for (let k = 0; k < face.bays; k++) if (k * bw + GALLERY.lamp < u1 - 0.6 && lid - land.y(f.x(k * bw + GALLERY.lamp, 0.5), f.z(k * bw + GALLERY.lamp, 0.5)) + f.zero > 2.3) r.on(f, 'tube', k * bw + GALLERY.lamp, c, GALLERY.out, { tint: lamp }), k % 2 === 0 && glow(glows, f, k * bw + GALLERY.lamp, 0.3, c - 0.1, GALLERY.out, lamp as [number, number, number], 0.3);
+      continue;
+    }
     r.recess = { floor: y, lid: c, deep, rim: !row ? 0 : st.kind === 'solid' ? 1.05 : st.kind === 'half' ? 0.62 : 0.4, lamps };
     if (lid - y > 2.4) lay(r, f, 'conduit', u0 + 0.05, u1 - 0.05, c - 0.05, 0, { dirt });
     for (let k = 0; k < face.bays; k++) {
@@ -564,6 +569,50 @@ function galleryOf(out: ReliefOut, l: Look, f: Plane, plan: Plan, d: Dice, e: Di
   out.stops.push(f.x(Math.max(a, z), o1), f.z(Math.max(a, z), o1), f.x(Math.min(a, z), o1), f.z(Math.min(a, z), o1), f.zero + g - 0.2, f.zero + g + 2.2);
 }
 
+/**
+ * The ground floor of a big house where it has neither shop nor flat: the back of the shops, machine rooms, stores. No window looks out there, but nobody builds twenty metres of
+ * nothing: steel doors with louvres, a room's unit on its plinth, boxes and the lines between them, meters, the mouths of the air. `lid`: what is over it.
+ */
+function service(out: ReliefOut, l: Look, f: Plane, face: Face, floor: (u: number, o: number) => number, age: number, lid: number, clear: (u0: number, u1: number, y0?: number, y1?: number) => boolean, taken: Rect[]) {
+  const { solids, relief: r } = out, e = new Dice(face.seed * 379 + 17), steel = e.pick(['#8f9089', '#a9aaa2', '#6f7b74', '#b8b4a6', '#5d6a72', '#7d7468']), line = Math.min(lid - 0.22, 2.85), joined: number[] = [];
+  for (let u = e.range(0.9, 3.4); u < f.L - 1; ) {
+    const k = e.next(), wide = k < 0.24 ? 1.72 : k < 0.44 ? 0.96 : k < 0.6 ? 1.1 : k < 0.74 ? 0.9 : k < 0.87 ? 0.6 : 1.5, m = u + wide / 2, g = floor(m, 0.35), dirt = age * e.range(0.4, 1), a = u;
+    u += wide + e.range(0.9, 5.2);
+    if (Math.abs(g) > 0.7 || g + 2.6 > lid || !clear(a - 0.1, a + wide + 0.1, 0.3, 2.6)) continue;
+    taken.push([a - 0.08, a + wide + 0.08, -9, 2.62]);
+    if (k < 0.44) {
+      // a steel door in its frame, of one leaf or two, on a step
+      const n = k < 0.24 ? 2 : 1, leaf = (wide - 0.12) / n, post = paint(steel, STUFF.paint, 0.86), y = g + 0.06;
+      slab(solids, f, a - 0.02, a + wide + 0.02, g - 0.3, y, 0, 0.5, CONCRETE);
+      for (const x of [a, a + wide - 0.06]) f.box(solids, x, x + 0.06, y, y + 2.12, 0, 0.055, post);
+      f.box(solids, a, a + wide, y + 2.06, y + 2.12, 0, 0.056, post, 63);
+      for (let i = 0; i < n; i++) r.on(f, 'shaft', a + 0.06 + (i + 0.5) * leaf, y + 0.03, 0, { tint: steel, dirt, sx: leaf / 0.47, sy: 1.02, sz: 1.3 });
+      if (g + 2.75 < lid) r.on(f, 'lamp', m, y + 2.3, 0, { tint: GREY, dirt });
+      r.stain(f, e.chance(0.5) ? STAIN.rust : STAIN.damp, m, y + 0.1, wide * 0.9, 0.7, age * 0.6);
+    } else if (k < 0.6) {
+      f.box(solids, m - 0.5, m + 0.4, g - 0.1, g + 0.09, 0.08, 0.5, CONCRETE), unit(r, f, m - 0.05, g + 0.09, 0.12, e, age, Math.min(lid - 0.3, g + e.range(1.9, 2.7)), m + 0.44);
+    } else if (k < 0.74) {
+      // a switch box, the pull box over it
+      r.on(f, 'pull', m, g + 1.35, 0, { tint: IVORY, dirt, sx: e.range(2, 3), sy: e.range(2.6, 3.6), sz: 1.5 }), joined.push(m, g + 1.6);
+    } else if (k < 0.87) {
+      const n = 2 + e.int(2);
+      for (let i = 0; i < n; i++) r.on(f, 'meter', m + (i - (n - 1) / 2) * 0.27, g + 1.7, 0, { dirt: age * 0.5 });
+      joined.push(m, g + 1.9);
+      if (e.chance(0.5)) r.on(f, 'gas', m, g + 0.5, 0, { dirt: age * 0.6 });
+    } else {
+      const y = Math.min(lid - 0.3, 2.75), high = clear(a, a + wide, y - 0.2, y + 0.2);
+      for (let i = 0; i < 3 && high; i++) r.on(f, i === 1 && e.chance(0.4) ? 'hood' : 'vent', a + 0.2 + i * 0.55, y, 0, { tint: capOf(l), dirt, ...(i === 1 ? { sx: 0.85, sy: 0.85, sz: 0.8 } : {}) });
+    }
+  }
+  // (one line under the ceiling, down to every box)
+  if (joined.length < 2) return;
+  const from = joined[0], to = joined.length > 2 ? joined[joined.length - 2] : e.chance(0.5) ? 0.12 : f.L - 0.12, a = Math.min(from, to), z = Math.max(from, to);
+  if (clear(Math.max(a, 0.07), Math.min(z, f.L - 0.07), line - 0.05, line + 0.05)) {
+    lay(r, f, 'conduit', a, z, line, 0, { dirt: age });
+    for (let i = 0; i < joined.length; i += 2) rise(r, f, 'conduit', joined[i], joined[i + 1], line, 0, { dirt: age }), r.on(f, 'pull', joined[i], line, 0, { dirt: age, sx: 0.6, sy: 0.6, sz: 0.6 });
+  }
+}
+
 /** the sides of a taller block: pipes, units over one another on their brackets, the kitchens' ducts, cables, the fire stairs */
 function flank(out: ReliefOut, b: Building, l: Look, f: Plane, w: Wall, face: Face, d: Dice, e: Dice, shop: boolean, H: number, stairs: boolean, floor: (u: number, o: number) => number, age: number, sparse: boolean, list: ReturnType<typeof windows>, taken: Rect[]): [number, number] | null {
   const { solids, relief: r } = out, bw = f.L / face.bays, [m] = FRONTS[face.front], gallery = face.front === FRONT.gallery, dirt = age * 0.85, rows = storeysUnder(l, H), units = groundUnits(b, l, f, w, shop);
@@ -605,6 +654,12 @@ function flank(out: ReliefOut, b: Building, l: Look, f: Plane, w: Wall, face: Fa
       out.spots?.keep(f, a - 1.2, z + 1, 2.2);
       out.stops.push(f.x(z + 0.95, 2.02), f.z(z + 0.95, 2.02), f.x(a - 0.35, 2.02), f.z(a - 0.35, 2.02), f.zero + g - 0.2, f.zero + g + 2.2);
     }
+  }
+  if (!shop && !(face.has & HAS.home) && f.L > 4 && l.front !== FRONT.curtain && face.front !== FRONT.curtain) {
+    const hung = gallery || (face.has & HAS.balcony) !== 0;
+    if (hung) r.recess = { floor: 0, lid: l.ground - GALLERY.slab, deep: w.gap >= 4 ? 1.4 : 1.05, rim: 0, ...(gallery ? { lamps: lampsOf(f, face) } : {}) };
+    service(out, l, f, face, floor, age, l.ground - (hung ? GALLERY.slab : 0), clear, taken);
+    r.recess = null;
   }
   if (face.has & HAS.balcony || gallery || l.front === FRONT.curtain || face.front === FRONT.curtain || face.front === FRONT.ribbon || l.storeys > 16) return climb;
   // ---- the rooms' units over one another between the windows, storey by storey, their pipes and one drain for all

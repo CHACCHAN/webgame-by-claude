@@ -99,6 +99,17 @@ describe("the houses' parts", () => {
     if (all) expect(over / all).toBeLessThan(0.03);
   });
 
+  it('gives the walls that have neither shop nor flat on the ground their doors, and those stand on it', () => {
+    const [x, z] = [320, 970], t = tileAt(x, z, true), r = t.relief!, ground = t.ground.attributes.position.array, X = Math.floor(x / TILE) * TILE, Z = Math.floor(z / TILE) * TILE;
+    const doors = Array.from({ length: r.length / PUT }, (_, i) => read(r, i)).filter((q) => q.part === PART.shaft && Math.abs(q.sz - 1.3) < 1e-3);
+    expect(doors.length).toBeGreaterThan(3);
+    for (const q of doors) {
+      let off = Infinity;
+      for (let i = 0; i < t.points; i++) if (Math.hypot(ground[3 * i] + X - q.x, ground[3 * i + 2] + Z - q.z) < 3) off = Math.min(off, Math.abs(ground[3 * i + 1] - q.y + 0.09));
+      if (off < Infinity) expect(off).toBeLessThan(0.5);
+    }
+  });
+
   it('leads a wire from the pole to the wall that sees it, and through no house', () => {
     const box = (x0: number, z0: number, x1: number, z1: number) => ({ ring: [x0, z0, x1, z0, x1, z1, x0, z1].map((v) => v * 100), base: 0, height: 80 });
     const hook = [0.5, 5.2, 0, 0, 1, 7.5, 0, 2.1, 3.9], house = box(0, -8, 8, 0), pole = [4, 0, 9], count = (between: ReturnType<typeof box>[]) => {
