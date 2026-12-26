@@ -468,13 +468,13 @@ export class TrafficView {
       if (Number.isNaN(c.y)) continue;
       const r = l.record, parked = c.home !== null;
       // ---- where it is, and where it was (one that has stood still for two frames keeps its numbers)
-      if (l.frame === prev) r.copyWithin(12, 0, 3), r.copyWithin(16, 4, 7), r.copyWithin(20, 8, 11);
+      if (l.frame === prev) was(r);
       if (l.frame !== prev || c.mode !== MODE.parked || r[0] !== c.x || r[1] !== Math.fround(c.y) || r[2] !== c.z) {
         const cp = Math.cos(c.pitch), sp = Math.sin(c.pitch), sh = Math.sin(c.heading), ch = Math.cos(c.heading), cr = Math.cos(c.roll), sr = Math.sin(c.roll);
         _f.set(sh * cp, sp, ch * cp), _l.set(ch, 0, -sh), _u.crossVectors(_f, _l);
         _l.multiplyScalar(cr).addScaledVector(_u, sr);
         (r[0] = c.x), (r[1] = c.y), (r[2] = c.z), (r[3] = c.spin), (r[4] = _f.x), (r[5] = _f.y), (r[6] = _f.z), (r[7] = c.steer), (r[8] = _l.x), (r[9] = _l.y), (r[10] = _l.z);
-        if (l.frame !== prev) r.copyWithin(12, 0, 3), r.copyWithin(16, 4, 7), r.copyWithin(20, 8, 11);
+        if (l.frame !== prev) was(r);
       }
       l.frame = this.frame;
       // ---- its lamps
@@ -497,7 +497,7 @@ export class TrafficView {
         l.fine = c.far < this.from[c.type] * this.fine + (l.fine ? 1.5 : 0);
         if (seen && !(l.near && whole!.add(own, l.fine ? 0 : 1, r))) (l.near = false), push(c.far < FAR ? mid : away, r), c.far < FAR && whole!.lamp(own, r);
       }
-      if (!parked && c.far < GROUND && (c.id + this.frame) % 4 === 0) this.before(c, l, cars);
+      if (l.head > 0.02 && !parked && c.far < GROUND && (c.id + this.frame) % 4 === 0) this.before(c, l, cars);
       if (c.far < (parked ? DARK : GROUND) && (seen || (_sphere.radius = wide + 17, this.frustum.intersectsSphere(_sphere)))) this.light(ground, c, l);
     }
     for (const b of close) b?.commit();
@@ -528,7 +528,7 @@ export class TrafficView {
     const o = b.add();
     if (o < 0) return;
     const d = b.data, r = l.record, { build } = c, half = c.kind.length / 2, slot = this.shades.get(c)?.shadeSlot ?? -1;
-    d.set(r.subarray(0, 11), o);
+    for (let i = 0; i < 11; i++) d[o + i] = r[i];
     (d[o + 3] = Math.max(0, l.head) * this.shows), (d[o + 7] = l.tail * this.shows);
     // (the nearest ones' shade the road works out itself)
     d[o + 11] = (1 - (slot >= 0 ? shadeWeight(slot) : 0)) * Math.min(1, (GROUND - c.far) / 25);
@@ -595,6 +595,11 @@ export class TrafficView {
     for (const t of this.trash) t.dispose();
     this.group.clear();
   }
+}
+
+/** where it is becomes where it was (by hand: `copyWithin` took 0.17 ms a frame for 600 vehicles) */
+function was(r: Float32Array) {
+  for (let i = 0; i < 9; i += 4) (r[12 + i] = r[i]), (r[13 + i] = r[i + 1]), (r[14 + i] = r[i + 2]);
 }
 
 function push(b: Batch, r: Float32Array) {
