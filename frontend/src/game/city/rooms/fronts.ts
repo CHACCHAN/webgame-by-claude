@@ -44,6 +44,13 @@ export function lightOf(seed: number, cell: number, out: number[] = []): number[
   return out;
 }
 
+/**
+ * Which row of its lamps a shop has not on (none; at the back; along one side; at the window), and by dice how often each: [across, into the room, from]:
+ * from where `across` · x + `into` · y (0 … 1 from wall to wall, from the window to the back) is `from` it gets darker, over `OUT.over` of the room, down to `OUT.left`.
+ */
+export const OUT = { rows: [[0, 0, 9], [0, 1, 0.42], [1, 0, 0.5], [0, -1, -0.4]], share: [0.48, 0.74, 0.92, 1], over: 0.32, left: 0.3, dice: 64 } as const;
+export const outOf = (seed: number, cell: number) => ((ALWAYS >> cell) & 1 ? 0 : OUT.share.findIndex((s) => rnd(seed, OUT.dice) < s));
+
 /** cd/m²: what is white in the picture of a shop's room (the first sixteen) or a hall (`interiors.py` tells it: every picture has its own exposure) */
 export const WHITE = [189, 268, 34, 17, 30, 38, 98, 44, 320, 30, 29, 416, 94, 160, 44, 70, 26, 14, 19, 106, 26, 10, 7, 12] as const;
 /**

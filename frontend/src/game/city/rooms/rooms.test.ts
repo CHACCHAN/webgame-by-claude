@@ -167,9 +167,10 @@ describe('the shops\' rooms as they are packed (tools/blender/city/shop_pack.py)
   const told = unpackRooms(gunzipSync(readFileSync(new URL('../../../../public/city/shops/rooms.bin.gz', import.meta.url))));
   it('has every shop and every hall, in its place, with somebody in it who works there', () => {
     expect([...told.rooms.keys()].sort((a, b) => a - b)).toEqual([...Object.values(SHOP).filter((n) => n < 16), ...Object.values(HALL)].sort((a, b) => a - b));
-    const names = ROOMS.map((r) => r.name);
+    // (in the picture two rows of homes, eight to a row, lie between the offices and the halls)
+    const names = ROOMS.filter((r) => r.kind !== 'home').map((r) => r.name), row = (cell: number) => rowOf(cell) - (cell > 15 ? 2 : 0);
     for (const [cell, room] of told.rooms) {
-      expect(names[rowOf(cell) * 4 + (cell & 3)]).toBe(room.name), expect(rowOf(cell)).toBeLessThan(ROOM_ROWS);
+      expect(names[row(cell) * 4 + (cell & 3)]).toBe(room.name), expect(rowOf(cell)).toBeLessThan(ROOM_ROWS);
       expect(room.who.length, room.name).toBeLessThan(STAFF), expect(room.count, room.name).toBeGreaterThan(1000);
       expect((room.first + room.count) * WORDS).toBeLessThanOrEqual(told.faces.length);
     }

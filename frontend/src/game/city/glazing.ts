@@ -115,7 +115,8 @@ export function glaze(walls: Walls, solids: Solids, low: Solids, f: Wall2, q: Fr
   // the low wall's ends beside the door
   if (a > u0 + 0.02) side(a, -1, y0, y0 + base);
   if (b < u1 - 0.02) side(b, 1, y0, y0 + base);
-  flat(a, b, y0 + 0.004, true, STEEL);
+  // (worn stone, no bright metal: from across the street it is thinner than a line of the picture, and what shines there stands as a row of dashes)
+  flat(a, b, y0 + 0.004, true, STEP);
   // ---- the way in
   const leaves = door.w > 1.3 ? 2 : 1, lw = door.w / leaves;
   face(a, b, 0, H, door, open, !open && wood ? [a, lw / 6, true] : undefined);

@@ -8,7 +8,7 @@ import { beforeScene } from '../../render/beforeScene';
 import { whileProbing } from '../../render/reflectionProbe';
 import { FACADE, roomStrength, shine } from '../facadeKit';
 import { TILE } from '../format';
-import { CENTRED, DICE, DISPLAY, FLOORS, FRONT_NUMBERS, ROOM, ROOM_ROWS, WALLS, coatOf, crowdOf, lightOf, partsOf, pieceIs, rnd, setOf } from './fronts';
+import { CENTRED, DICE, DISPLAY, FLOORS, FRONT_NUMBERS, OUT, ROOM, ROOM_ROWS, WALLS, coatOf, crowdOf, lightOf, outOf, partsOf, pieceIs, rnd, setOf } from './fronts';
 import type { RoomFiles } from './files';
 import { THIRDS, WORDS } from './unpack';
 
@@ -41,7 +41,7 @@ const GOODS = 255, PRINTS = 254, REPEAT = 32, LAMP = 11;
 /** live numbers for a probe (`game.city.rooms.live`): 0: the pictures everywhere; how much of the sky before the window comes in by day; from how many metres on the least seen third of a room's faces is left out, and the next */
 export const ROOMS = { show: 1, reach: REACH, sky: 0.42, mirror: 1, fewer: [10, 18] };
 
-/** per room in the picture: where its glass begins (from the mesh's place) + its first face; the way along + where its part of the front begins and how wide it is; room → front: ×, +, up ×, the front's height; the ceiling's light, what else shines; where the eye is before it (along, up, off) + the cell of its picture + 32 × which of its groups are there + `COAT` × what its walls and its floor are painted */
+/** per room in the picture: where its glass begins (from the mesh's place) + its first face + `ROW` × which of its lamps are not on (`fronts.ts` `OUT`); the way along + where its part of the front begins and how wide it is; room → front: ×, +, up ×, the front's height; the ceiling's light, what else shines; where the eye is before it (along, up, off) + the cell of its picture + 32 × which of its groups are there + `COAT` × what its walls and its floor are painted */
 const ROWS = 5;
 const rows = Array.from({ length: SLOTS * ROWS }, () => new THREE.Vector4());
 const starts = Array.from({ length: PLACES / 4 }, () => new THREE.Vector4(1e9, 1e9, 1e9, 1e9));
@@ -49,9 +49,10 @@ const slots: N = (uniformArray(rows, 'vec4') as N).setName('roomSlots'), startsA
 const finishes: N = (uniformArray(FINISH.map((f) => new THREE.Vector4(...f, 0)), 'vec4') as N).setName('roomFinishes');
 
 /** (roots of the colours, as the faces' own are) */
+const out: N = (uniformArray(OUT.rows.map((r) => new THREE.Vector4(...r, 0)), 'vec4') as N).setName('roomRows');
 const coats: N = (uniformArray([...WALLS, ...FLOORS].map((c) => new THREE.Vector4(...c.map(Math.sqrt) as [number, number, number], 0)), 'vec4') as N).setName('roomCoats');
 /** (whole numbers up to 2^24 lie in a float as they are: 5 bits the cell, 12 the groups, 3 and 3 the coats) */
-const COAT = 2 ** 17;
+const COAT = 2 ** 17, ROW = 2 ** 20;
 
 let probing = false;
 whileProbing((on) => void (probing = on));
@@ -202,11 +203,12 @@ export class RoomsView implements NearRooms {
       this.ball.center.set(f.x + f.rx * mid + f.rz * DEEP * 0.5, f.y + f.h / 2, f.z + f.rz * mid - f.rx * DEEP * 0.5), (this.ball.radius = Math.hypot(span / 2, f.h / 2, DEEP / 2));
       if (!this.frustum.intersectsSphere(this.ball)) continue;
       lightOf(f.seed, f.cell, light), seen++;
+      const row = outOf(f.seed, f.cell);
       const share = (d < ROOMS.fewer[0] ** 2 ? THIRDS : d < ROOMS.fewer[1] ** 2 ? THIRDS - 1 : THIRDS - 2) / THIRDS;
       // (what stands at the window first: it hides most)
       for (let part = set[1] ? 0 : 1; part < 2; part++, n++) {
         const r = n * ROWS;
-        rows[r].set(f.x - eye.x, f.y - eye.y, f.z - eye.z, part ? first : set[0]);
+        rows[r].set(f.x - eye.x, f.y - eye.y, f.z - eye.z, (part ? first : set[0]) + ROW * row);
         rows[r + 1].set(f.rx, f.rz, k * span, span);
         rows[r + 2].set(over, at, Math.max(1, (f.h + 0.02) / ROOM[1]), f.h);
         rows[r + 3].set(light[0] * f.light, light[1] * f.light, light[2] * f.light, f.light > 0.1 ? f.light : 0.35);
@@ -257,7 +259,7 @@ function roomMaterial(files: RoomFiles, pictures: THREE.Texture): THREE.Material
     });
     const row = (k: number): N => slots.element(s.mul(uint(ROWS)).add(uint(k)));
     const A: N = row(0).toVar(), B: N = row(1).toVar(), M: N = row(2).toVar(), L: N = row(3).toVar();
-    const at: N = uint(A.w).add(face.sub(uint(from))).mul(uint(WORDS)).toVar(), word = (k: N | number): N => words.element(at.add(typeof k === 'number' ? uint(k) : k));
+    const first: N = uint(A.w).toVar(), at: N = first.bitAnd(uint(ROW - 1)).add(face.sub(uint(from))).mul(uint(WORDS)).toVar(), word = (k: N | number): N => words.element(at.add(typeof k === 'number' ? uint(k) : k));
     const half = (k: N): N => float(word(k.shiftRight(uint(1))).shiftRight(k.bitAnd(uint(1)).mul(uint(16))).bitAnd(uint(65535)));
     const byte = (w: N, k: number): N => float(w.shiftRight(uint(8 * k)).bitAnd(uint(255)));
     const three: N = c.mul(uint(3)).toVar(), P: N = vec3(half(three), half(three.add(uint(1))), half(three.add(uint(2)))).div(8192).sub(vec3(4, 2, 2)).toVar();
@@ -267,7 +269,8 @@ function roomMaterial(files: RoomFiles, pictures: THREE.Texture): THREE.Material
     const uv: N = word(c.bitXor(back).add(uint(6))).toVar(), o: N = word(c.add(uint(10))).toVar(), r: N = word(c.add(uint(14))).toVar(), sky: N = word(18).toVar();
     const rgbe = (w: N): N => vec3(byte(w, 0), byte(w, 1), byte(w, 2)).div(255).mul(exp2(byte(w, 3).sub(128)));
     uvV.assign(vec4(vec2(float(uv.bitAnd(uint(65535))), float(uv.shiftRight(uint(16)))).div(65535), float(E.bitAnd(uint(31))), 0));
-    overV.assign(rgbe(o).mul(L.xyz)), restV.assign(rgbe(r).mul(L.w));
+    const lamps: N = out.element(first.div(uint(ROW))).toVar(), gone: N = smoothstep(lamps.z, lamps.z.add(OUT.over), P.x.div(ROOM[0]).add(0.5).mul(lamps.x).add(P.y.div(DEEP).mul(lamps.y)));
+    overV.assign(rgbe(o).mul(L.xyz).mul(mix(1, OUT.left, gone))), restV.assign(rgbe(r).mul(L.w));
     // (its walls and its floor as this shop has them painted)
     const made: N = way.shiftRight(uint(16)).bitAnd(uint(255)).toVar(), coat: N = E.div(uint(COAT)).toVar(), painted: N = vec3(1, 1, 1).toVar();
     If(made.greaterThan(uint(31)), () => void painted.assign(coats.element(coat.shiftRight(uint(3)).bitAnd(uint(7)).add(uint(WALLS.length))).xyz)).ElseIf(made.greaterThan(uint(15)), () => void painted.assign(coats.element(coat.bitAnd(uint(7))).xyz));
