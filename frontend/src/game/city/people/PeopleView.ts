@@ -55,9 +55,11 @@ export const PEOPLE = { screen: 0.9, face: 0.05, under: 0.62, hollow: 0.65, soft
 const WOVEN = [0.16, 0.062, 0.2, 0.11, 0.17, 0.05], WEAVES = WOVEN.length + 1;
 /** m a texel of a garment's square covers (`people_lay.py`), and one of a head's */
 const TEXEL = 0.0024, TEXEL_HEAD = [0.0011, 0.0006];
-/** how often the square of strands goes round a head, m it is long, a head's middle, and where the hair runs together: at the crown, at a pony tail's band, at a bun */
 /** texels: only the square with the kinds of locks is this wide (`people_groom.py` `LOCK_SQUARE`) */
 const LOCKS = 900;
+/** m the inner side of a strip lies behind its outer one (or the hair would lie in its own shade) */
+const HAIR_DEEP = 0.004;
+/** how often the square of strands goes round a head, m it is long, a head's middle, and where the hair runs together: at the crown, at a pony tail's band, at a bun */
 const STRANDS = 7, STRAND = 0.16, MIDDLE_OF_HEAD = [0, 1.45, -0.018] as const, CROWN = [0, 1, 0] as const, BAND = [0, 0.41, -0.912] as const, BUN = [0, 0.8, -0.6] as const;
 
 export interface PeopleFiles {
@@ -308,7 +310,10 @@ function vertex(fig: Figure) {
   const bones: N = vec3(other(b0), other(b1), other(b2)).toVar(), shares: N = vec3(two.z, two.w, max(float(1).sub(two.z).sub(two.w), 0)).toVar();
   const y: N = float(1).sub(abs(two.x)).sub(abs(two.y)).toVar(), back: N = step(y, 0).toVar();
   const n: N = normalize(vec3(mix(two.x, float(1).sub(abs(two.y)).mul(sign(two.x)), back), y, mix(two.y, float(1).sub(abs(two.x)).mul(sign(two.y)), back))).toVar();
-  const p: N = vec3(one.x.mul(flip), one.y, one.z).toVar(), is_ = (k: number): N => step(abs(slot.sub(k)), 0.5), skirt: N = is_(SKIRT).toVar(), bag: N = is_(BAG).toVar(), four = (k: N): N => mod(floor(fig.look(k).w.mul(255).add(0.5)), 16);
+  // (the inner side of a strip of hair)
+  const inner: N = data('manSquare').w.toVar();
+  n.mulAssign(float(1).sub(inner.mul(2)));
+  const p: N = one.xyz.add(n.mul(inner).mul(HAIR_DEEP)).mul(vec3(flip, 1, 1)).toVar(), is_ = (k: number): N => step(abs(slot.sub(k)), 0.5), skirt: N = is_(SKIRT).toVar(), bag: N = is_(BAG).toVar(), four = (k: N): N => mod(floor(fig.look(k).w.mul(255).add(0.5)), 16);
   If(is_(BOTTOM).add(skirt).greaterThan(0.5), () => {
     // (legs under a skirt go in with it, or the thighs would stand through)
     const hem: N = four(float(3 * BOTTOM + 2)).toVar(), narrow: N = four(float(3 * SKIRT + 2)).toVar(), skirted: N = max(skirt, step(0.5, narrow)).toVar();
@@ -423,7 +428,7 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
     this.positionNode = Fn((builder: NodeBuilder) => {
       const v = vertex(fig), moves = builder.renderer.getMRT()?.has('velocity') ?? false, sq: N = data('manSquare');
       const b: N = fig.look(v.slot.mul(3).add(1)).toVar(), c: N = fig.look(v.slot.mul(3).add(2)).toVar(), square: N = fig.texel(sq.z.add(v.shape).add(0.5)).toVar();
-      spotOf.assign(vec3(square.x.add(sq.x.mul(square.z)).div(atlas[0]), square.y.add(sq.y.mul(square.w)).div(atlas[1]), step(LOCKS, square.z)));
+      spotOf.assign(vec3(square.x.add(sq.x.mul(square.z)).div(atlas[0]), square.y.add(sq.y.mul(square.w)).div(atlas[1]), (step(LOCKS, square.z) as N).mul(sq.w.add(1))));
       const isPhone: N = step(THING - 0.5, v.slot), phone: N = step(LOOKS - 0.5, is.x).mul(dark);
       // (the light of a telephone on the face over it, from before and below)
       const lit: N = max(dot(v.n, vec3(0.1, -0.5, 0.86)), 0).mul(step(2.5, v.cls)).mul(phone);
@@ -449,7 +454,7 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
       return stand(now.add(round), at.w, at.xyz);
     })();
     // ---- the pictures: no smaller than an eighth (their squares lie four texels apart)
-    const spot: N = spotOf.xy.toVar(), lock: N = step(0.5, spotOf.z).toVar(), size = vec2(atlas[0], atlas[1]), dx: N = dFdx(spot).toVar(), dy: N = dFdy(spot).toVar(), small: N = cloth.image ? (cloth.image as ImageBitmap).width / atlas[0] : 1;
+    const spot: N = spotOf.xy.toVar(), lock: N = step(0.5, spotOf.z).toVar(), inner: N = step(1.5, spotOf.z).toVar(), size = vec2(atlas[0], atlas[1]), dx: N = dFdx(spot).toVar(), dy: N = dFdy(spot).toVar(), small: N = cloth.image ? (cloth.image as ImageBitmap).width / atlas[0] : 1;
     const lod: N = clamp(log2(max(max(dot(dx.mul(size), dx.mul(size)), dot(dy.mul(size), dy.mul(size))), 1e-6)).mul(0.5).add(Math.log2(small)).sub(0.4), 0, small < 1 ? 2 : 3).toVar();
     const fold: N = (texture(cloth, spot) as N).level(lod).toVar(), ink: N = (texture(dye, spot) as N).level(lod).toVar();
     const kind = (k: number): N => step(abs(B.w.sub(k)), 0.5);
@@ -513,7 +518,7 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
     const own: N = mix(A.xyz, other, stripes.mul(0.85).add(check.mul(0.4)).add(pin.mul(0.16))).mul(worn.mul(0.45).add(1));
     const wet: N = wetness.mul(smoothstep(1.3, 0.15, rest.y).mul(0.6).add(0.25)).toVar();
     // (hollows get less light from all sides, and a fold's bottom from a lamp too)
-    const hollow: N = min(fold.z.mul(1.1), 1).mul(mix(1, ridge.mul(0.55).add(0.5).min(1), creased)).toVar(), deep: N = mix(float(1), hollow, level('hollow')).toVar(), lamplit: N = mix(deep, float(1), skin.mul(0.7)).toVar();
+    const hollow: N = min(fold.z.mul(1.1), 1).mul(mix(1, ridge.mul(0.55).add(0.5).min(1), creased)).toVar(), deep: N = mix(float(1), hollow, level('hollow')).mul(float(1).sub(inner.mul(0.6))).toVar(), lamplit: N = mix(deep, float(1), skin.mul(0.7)).toVar();
     // (an eye's own light: up to a quarter the iris' brown, over a half the white)
     const painted: N = mix(mix(own, B.xyz, ink.x), C.xyz, ink.y.mul(float(1).sub(both))).mul(ink.z.mul(2)), iris: N = mix(vec3(0.62, 0.36, 0.22) as N, vec3(0.8, 0.76, 0.73), smoothstep(0.22, 0.47, ink.z)).mul(ink.z);
     // (what stands off cloth, wool most, catches light where one looks along it)
