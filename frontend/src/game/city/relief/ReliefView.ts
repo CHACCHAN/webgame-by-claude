@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { IndirectStorageBufferAttribute, MeshBasicNodeMaterial, MeshStandardNodeMaterial, StorageBufferAttribute, type ComputeNode, type NodeBuilder } from 'three/webgpu';
 import {
-  Fn, If, Loop, Return, abs, atomicAdd as atomicAddNode, atomicStore, atomicSub, cos, cross, dFdx, dFdy, dot, float, instanceIndex, int, inverseSqrt, max, min, mix, normalLocal, normalViewGeometry, positionPrevious, positionView, renderGroup, saturate, sin, smoothstep,
+  Fn, If, Loop, Return, abs, atomicAdd as atomicAddNode, atomicStore, atomicSub, cos, cross, dFdx, dFdy, dot, float, instanceIndex, int, inverseSqrt, length, max, min, mix, normalLocal, normalViewGeometry, positionPrevious, positionView, renderGroup, saturate, sin, smoothstep,
   sqrt, step, storage, texture, uint, uintBitsToFloat as floatOf, uniform, uniformArray, varyingProperty, vec2, vec3, vec4, vertexIndex,
 } from 'three/tsl';
 import { markChanged } from '../../fx/SpritePool';
@@ -335,6 +335,8 @@ function solid(at: N, [colour, surface]: THREE.Texture[]) {
   mat.userData.lampGlint = LAMP_GLINT;
   mat.positionNode = at;
   const uv: N = placeV.xy, cut: N = placeV.z, lit: N = kindV.x;
+  // (near by an outline is as sharp as the screen, not as its picture: a texel as wide as five pixels was a halo round every stick and bar)
+  const texel: N = max(length(dFdx(uv) as N), length(dFdy(uv) as N)).mul(2048), there: N = (c: N) => saturate(c.a.sub(0.5).mul(max(float(0.8).div(max(texel, 0.02)), 1)).add(0.5));
   const c: N = (texture(colour, uv) as N).toVar(), s: N = (texture(surface, uv) as N).toVar(), wet: N = wetness;
   const metal: N = step(0.5, s.w).toVar(), open: N = saturate(s.w.sub(metal.mul(0.54)).div(0.46)).toVar();
   // its own colour where the picture says so (a card of bars says there where it is, and is all of its own colour)
@@ -363,7 +365,7 @@ function solid(at: N, [colour, surface]: THREE.Texture[]) {
   mat.maskNode = Fn(() => {
     // (what covers a tenth of a pixel and less is let go of: bars that thin were a few dark dots on a light wall wherever too few frames had been gathered)
     const g: N = grain().toVar();
-    return mix(float(1), step(g, c.a.sub(0.1).mul(1.22)), cut).mul(step(g, kindV.w)).greaterThan(0.5);
+    return mix(float(1), step(g, there(c).sub(0.1).mul(1.22)), cut).mul(step(g, kindV.w)).greaterThan(0.5);
   })() as never;
   mat.maskShadowNode = mix(float(1), step(0.35, c.a), cut).greaterThan(0.5) as never;
   return mat;

@@ -18,6 +18,8 @@ export function lines(r: Relief, wires: Wires, runs: readonly Run[], poles: read
     wires.line(Array.from({ length: N + 1 }, (_, j): V3 => { const t = j / N; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t]; }), w);
     return sag;
   };
+  /** the line's bow at `t` as it is drawn: straight between its places */
+  const drawn = (t: number, L: number) => { const N = Math.max(4, Math.min(8, Math.round(L / 5))), k = Math.min(N - 1, Math.floor(t * N)), q = (v: number) => 4 * v * (1 - v); return q(k / N) + (q((k + 1) / N) - q(k / N)) * (t * N - k); };
   const wired: number[][] = [];
   for (const { t, p, pts } of runs) if (t === RUN.wires) for (let i = 0; i + 3 < pts.length; i += 2) {
     const ax = pts[i] / 100, az = pts[i + 1] / 100, bx = pts[i + 2] / 100, bz = pts[i + 3] / 100, L = Math.hypot(bx - ax, bz - az);
@@ -25,11 +27,11 @@ export function lines(r: Relief, wires: Wires, runs: readonly Run[], poles: read
     wired.push([ax, az, bx, bz]);
     const d = new Dice(Math.round(ax * 13 + az * 29)), n = p === 1 ? 2 : p === 2 ? 5 + d.int(4) : 4 + d.int(3), sx = (bz - az) / L, sz = -(bx - ax) / L, ya = y(ax, az), yb = y(bx, bz), at = (k: number, h: number, side: number): V3 => (k ? [bx + sx * side, yb + h, bz + sz * side] : [ax + sx * side, ya + h, az + sz * side]);
     for (let k = 0; k < Math.min(n, MORE.length); k++) {
-      const [h, side, w, deep] = MORE[k], dy = d.range(-0.07, 0.07), sag = hang(at(0, h + dy, side), at(1, h + dy + d.range(-0.05, 0.05), side), w, deep * d.range(0.8, 1.25));
+      const [h, side, w, deep] = MORE[k], dy = d.range(-0.07, 0.07), other = dy + d.range(-0.05, 0.05), sag = hang(at(0, h + dy, side), at(1, h + other, side), w, deep * d.range(0.8, 1.25));
       // (a sleeve where two lengths meet, always near a pole: that is where one can reach it)
       if (h < 6.2 && h > 5.4 && L > 9 && d.chance(0.5)) {
         const m = d.range(0.7, 1.7), t = (d.chance(0.5) ? m : L - m) / L, q = w > 0.014 ? 1 : 0.75;
-        r.put(PART.closure, ax + (bx - ax) * t + sx * side, ya + (yb - ya) * t + h + dy - sag * 4 * t * (1 - t) - 0.035, az + (bz - az) * t + sz * side, Math.atan2(-(bz - az), bx - ax), { sx: q, sy: q, sz: q, dirt: 0.3 });
+        r.put(PART.closure, ax + (bx - ax) * t + sx * side, ya + (yb - ya) * t + h + dy + (other - dy) * t - drawn(t, L) * sag - w, az + (bz - az) * t + sz * side, Math.atan2(-(bz - az), bx - ax), { sx: q, sy: q, sz: q, dirt: 0.3 });
       }
     }
   }

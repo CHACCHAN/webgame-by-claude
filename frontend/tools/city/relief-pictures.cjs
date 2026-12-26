@@ -81,12 +81,13 @@ async function stains() {
   const g0 = await noise(9, 3), g1 = await noise(46, 7), g2 = await noise(60);
   await one((x, y, i) => { const t = 1 - y, up = 0.18 + 0.85 * g0(i) * (0.35 + 0.9 * g1(i)); return [0.36, 0.4, 0.2, side(x) * smooth(up, up * 0.35, t) * (0.42 + 0.75 * (g2(i) - 0.2)) + 0.4 * smooth(0.12, 0, t) * side(x) * g2(i)]; });
   // what bills leave behind: the glue of some, torn paper's edges
-  const bills = Array.from({ length: 7 }, () => { const w = 0.14 + 0.12 * dice(); return [0.05 + 0.65 * dice(), 0.05 + 0.6 * dice(), w, w * (dice() < 0.7 ? 1.41 : 0.7), (dice() - 0.5) * 0.12, 0.3 + 0.7 * dice()]; }), b0 = await noise(30);
+  const bills = Array.from({ length: 7 }, () => { const w = 0.14 + 0.12 * dice(); return [0.05 + 0.65 * dice(), 0.05 + 0.6 * dice(), w, w * (dice() < 0.7 ? 1.41 : 0.7), (dice() - 0.5) * 0.12, 0.3 + 0.7 * dice()]; }), b0 = await noise(30), b1 = await noise(12, 26);
   await one((x, y, i) => {
     let a = 0;
     for (const [u, v, w, h, t, s] of bills) {
       const c = Math.cos(t), n = Math.sin(t), p = (x - u) * c + (y - v) * n, q = (y - v) * c - (x - u) * n, e = Math.min(p, w - p, q, h - q);
-      if (e > -0.004) a = Math.max(a, s * (0.16 * b0(i) + 0.75 * smooth(0.011, 0.003, Math.abs(e - 0.006)) * smooth(0.32, 0.6, b0(i))));
+      // (the glue lies in strokes along two edges and across, the paper held on where it was thickest: nowhere a whole outline)
+      if (e > -0.004) a = Math.max(a, s * (0.2 * smooth(0.25, 0.7, b0(i)) + 0.3 * smooth(0.05, 0.012, Math.min(q, h - q)) * smooth(0.4, 0.62, b1(i)) + 0.45 * smooth(0.52, 0.66, b0(i) * 0.6 + b1(i) * 0.4)) * smooth(-0.004, 0.004, e - 0.02 * (b1(i) - 0.35)));
     }
     return [0.42, 0.38, 0.31, a];
   });

@@ -89,9 +89,13 @@ export function pole(o: StreetOut, q: Placed, seed: number, power: number) {
     }
   }
   // ---- the telephones' and the television's lines: a splice in its black sleeve, a coil of spare fibre, a box on the pole
-  const way = d.chance(0.5) ? 1 : -1, sleeve = (u: number, h: number, f: number, L: number, r: number) => {
+  // (the sleeve hangs under its cable, on the way to a pole it goes to: at a row's end there is none on the other side)
+  const way = d.chance(0.5) ? 1 : -1, ways = q.ways ?? [], sleeve = (u: number, h: number, f: number, L: number, r: number) => {
+    const w = ways[u > 0 ? 0 : ways.length - 1];
+    if (!w) return;
+    const [dx, dz, sx, sz, far, up] = w, at = (v: number): V3 => { const m = Math.abs(u) + v, t = m / far; return [x + dx * m + sx * f, y + h + up * t - far * far * 0.0025 * t * (1 - t), z + dz * m + sz * f]; };
     const e = [[-L / 2 - 0.07, 0.028], [-L / 2, r * 0.8], [-L / 2 + 0.05, r], [L / 2 - 0.05, r], [L / 2, r * 0.8], [L / 2 + 0.07, 0.028]];
-    for (let i = 0; i + 1 < e.length; i++) bar(low, to(u + e[i][0], h, f), to(u + e[i + 1][0], h, f), e[i][1], e[i + 1][1], 8, RUBBER);
+    for (let i = 0; i + 1 < e.length; i++) bar(low, at(e[i][0]), at(e[i + 1][0]), e[i][1], e[i + 1][1], 8, RUBBER);
   };
   if (d.chance(0.6)) sleeve(way * d.range(0.5, 1.1), 5.62, 0.18, d.range(0.36, 0.56), 0.075);
   if (d.chance(0.45)) sleeve(-way * d.range(0.5, 1.3), 6.0, 0.2, d.range(0.3, 0.42), 0.055);

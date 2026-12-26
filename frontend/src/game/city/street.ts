@@ -22,6 +22,8 @@ export interface Placed {
   /** heading (rad, 0 = +z) */
   a: number;
   p: number;
+  /** a pole: the ways its telephone lines go: dx, dz, the side they hang on (x, z), how far to the next pole, how much higher the ground is there */
+  ways?: readonly (readonly number[])[];
 }
 export interface StreetOut {
   /** poles, lamps, signals: seen from everywhere */

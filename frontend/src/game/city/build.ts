@@ -161,13 +161,24 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const aloft: number[] = [], hung = (from: number) => {
     for (let l = from / LAMP; l < street.lamps.length / LAMP; l++) aloft.push(l);
   };
+  // (which way a pole's lines go: its black sleeves hang on them, not in the air)
+  const strung = tile.runs.flatMap((r) => (r.t === RUN.wires && r.level === LEVEL.ground ? clear(r, lies, over) : [])), ways = (x: number, z: number) => {
+    const out: number[][] = [];
+    for (const { p, pts } of strung) if (p) for (let i = 0; i + 3 < pts.length; i += 2) {
+      const [ax, az, bx, bz] = [0, 1, 2, 3].map((k) => pts[i + k] / 100), L = Math.hypot(bx - ax, bz - az), first = Math.hypot(ax - x, az - z) < 0.4;
+      if (L < 3 || L > 60 || !(first || Math.hypot(bx - x, bz - z) < 0.4)) continue;
+      const k = first ? 1 : -1, up = over(bx, bz) - over(ax, az);
+      out.push([(k * (bx - ax)) / L, (k * (bz - az)) / L, (bz - az) / L, -(bx - ax) / L, L, k * up]);
+    }
+    return out;
+  };
   const alive = tile.buildings.length ? tile.buildings.reduce((n, b) => n + life(b.town), 0) / tile.buildings.length : 0.2;
   for (const [i, p] of (tile.props.length ? tile.props : standIns(tile, kindAt)).entries()) {
     if (p.t === PROP.tree) continue;
     const x = p.x / 100, z = p.z / 100, y = p.level === LEVEL.ground ? over(x, z) : lies.standing(p.level, x, z), a = (p.a / 128) * Math.PI;
     if (y === null || (p.level === LEVEL.ground && land.kind(x, z) === KIND.void) || (lies.above(x, z, y + 1.5) ?? Infinity) < y + 1.2 + tall(p)) continue;
     const lamps = street.lamps.length;
-    addThing(street, { t: p.t, x, y, z, a, p: p.p }, seed ^ (i * 7919), alive), put(() => y);
+    addThing(street, { t: p.t, x, y, z, a, p: p.p, ways: p.t === PROP.pole ? ways(x, z) : undefined }, seed ^ (i * 7919), alive), put(() => y);
     if (p.level !== LEVEL.ground) hung(lamps);
   }
   for (const [i, r] of tile.runs.entries()) {
@@ -178,7 +189,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   }
   if (relief) {
     const poles = tile.props.filter((p) => p.t === PROP.pole && p.level === LEVEL.ground).map((p) => [p.x / 100, over(p.x / 100, p.z / 100), p.z / 100]);
-    drops(relief, street.wires, hooks, poles, tile.buildings), lines(relief, street.wires, tile.runs.flatMap((r) => (r.t === RUN.wires && r.level === LEVEL.ground ? clear(r, lies, over) : [])), poles, trees, tile.buildings, over), tangle(relief, street.wires, ties, tile.buildings);
+    drops(relief, street.wires, hooks, poles, tile.buildings), lines(relief, street.wires, strung, poles, trees, tile.buildings, over), tangle(relief, street.wires, ties, tile.buildings);
   }
   const above = (x: number, z: number) => (land.kind(x, z) === KIND.void ? null : over(x, z)), roof = roofUnder(above), at = (y: number) => put(() => y);
   addStructures(out, { m, at: above }, floors, tile.parts, daylight), addPortals(out, fronts, roof), addClosed(out, street, tile.parts, at);
