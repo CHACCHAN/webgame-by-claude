@@ -1,9 +1,10 @@
-import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { MeshStandardNodeMaterial, Vector2 } from 'three/webgpu';
 import {
   abs, attribute, bumpMap, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, fract, fwidth, max, mix, normalWorldGeometry, normalize, positionView,
-  positionWorld, sign, smoothstep, step, texture, uniform, vec2, vec3, vec4,
+  positionWorld, pow, sign, smoothstep, step, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { distantAir } from './farAir';
+import { gathering } from './grain';
 import { SoilMaterial } from './dielectric';
 import { HEIGHT_FLOOR, layerTexture, type LayerName } from './surfaceTextures';
 import { dice, layerOf, naturePhotos, photoOnLand, type NatureLayer } from './naturePhotos';
@@ -162,6 +163,15 @@ export const HILLSIDE = uniform(1);
  * the trees that are drawn stand up out of it.
  */
 export const DISTANT_WOOD = uniform(1);
+/**
+ * … how it stands out: x = from how many mips finer than the picture asks for it is read (the anti-aliasing gathers them), y = by what power over the
+ * first a crown is lighter than the wood's mean and the gap beside it darker. On photographs of shaded hillsides the fine contrast is three to five
+ * times what the wood's own picture has once the air lies on it: ours was a cloth with soft brown dabs (live for a pair, 0, 0 = as it was).
+ */
+export const WOOD_RELIEF = uniform(new Vector2(1, 0.9));
+/** `c` with its light and dark drawn further apart, around the mean of its kind */
+const standOut = (c: Vec3, k: Kind): Vec3 =>
+  c.mul(pow(light(c).div(light(k.mean.mul(k.tint) as unknown as Vec3)).clamp(0.08, 2.6), WOOD_RELIEF.y)) as unknown as Vec3;
 
 export function groundMaterial(look: GroundLook, detail: GroundDetail, far = false): MeshStandardNodeMaterial {
   const planted = look.planted && !far;
@@ -255,7 +265,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
       crown = step(dice(8), smoothstep(120, 280, dist).mul(smoothstep(0.4, 0.62, forest)).mul(smoothstep(0.7, 0.57, slope)).mul(urban.oneMinus()).mul(DISTANT_WOOD)).toVar() as Float;
       coverKind = either(crown, woodOf(m1, m2), coverKind);
     }
-    cover = photoOnLand(P, N, coverKind.index, coverKind.metres, { bend: crown ? mix(bend, float(1), crown) as Float : bend, k: 1, steep: 0.92 });
+    cover = photoOnLand(P, N, coverKind.index, coverKind.metres, { bend: crown ? mix(bend, float(1), crown) as Float : bend, k: 1, steep: 0.92, finer: crown?.mul(WOOD_RELIEF.x).mul(gathering) as unknown as Float | undefined });
     // stones: crushed ones by the road, what came down at the foot of a slope, and the rock itself
     const cliff = step(gravelW.add(0.02), rockW.add(loose)) as Float;
     let crag = look.fields ? null : look.ridge ? either(over_(zone.r as Float, 0.55), kind('strata', 0.088, 0.082, 0.071), kind('crag', 0.15, 0.13, 0.105)) : either(over_(zone.r as Float, 0.5), kind('rockMossy', 0.12, 0.122, 0.088), kind('rock', 0.125, 0.117, 0.098));
@@ -314,8 +324,8 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     const wall = kind(look.ridge ? 'farCrags' : 'farRocks', 0.084, 0.079, 0.065);
     crown = step(dice(8), smoothstep(0.3, 0.5, forest).mul(smoothstep(0.72, 0.59, slope)).mul(urban.oneMinus()).mul(DISTANT_WOOD)).toVar() as Float;
     const what = either(crown, woodOf(m1, m2), { ...wall, metres: wall.metres.mul(1.7) as Float });
-    const seen = photoOnLand(P, N, what.index, what.metres, { k: 2, turn: 0.12, cells: 1.1 });
-    crowns_ = { colour: dressed(seen.colour, what).mul(seen.open.mul(0.8).add(0.2)).toVar() as unknown as Vec3, normal: seen.normal };
+    const seen = photoOnLand(P, N, what.index, what.metres, { k: 2, turn: 0.12, cells: 1.1, finer: crown.mul(WOOD_RELIEF.x).mul(gathering) as unknown as Float });
+    crowns_ = { colour: standOut(dressed(seen.colour, what), what).mul(seen.open.mul(0.8).add(0.2)).toVar() as unknown as Vec3, normal: seen.normal };
     rockC = vec4(dressed(seen.colour, { ...wall, grey: float(0.8) }), seen.height.mul(0.36).add(0.6)) as unknown as Vec4;
   } else if (far) rockC = c4('rock_c', P.xz.div(47));
   // Rolling farmland has no sheer cliffs. A top projection saves a second
@@ -516,7 +526,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
   }
   if (crown) {
     // (in place of all that was worked out for the ground, its shade under the trees with it: here one looks at the trees)
-    const wood = crowns_?.colour ?? (dressed(cover!.colour, coverKind!).mul(cover!.open.mul(0.8).add(0.2)) as unknown as Vec3);
+    const wood = crowns_?.colour ?? (standOut(dressed(cover!.colour, coverKind!), coverKind!).mul(cover!.open.mul(0.8).add(0.2)) as unknown as Vec3);
     col = mix(col, wood.mul(m2.r.mul(0.5).add(0.74)).mul(m1.a.mul(0.24).add(0.88)), crown) as unknown as Vec3;
     rough = mix(rough, 0.92, crown) as Float;
     if (mat instanceof SoilMaterial) mat.specularIntensityNode = mix((mat.specularIntensityNode as unknown as Float | null) ?? float(1), 0.3, crown);

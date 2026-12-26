@@ -576,6 +576,19 @@ export const firmCrowns = uniform(1).setGroup(renderGroup);
 /** cells of the speckle across a leaf texture: about a leaf each on its twig cards, a few on a bough card */
 const LEAF_GRAIN = 26;
 /**
+ * No two leaves of a twig hang alike, and half of them lie in the shade of the others: on a photograph a sunlit bough is specks of light and dark
+ * leaves, ours, one card with one normal, was a pad of one green (from 25 m on a crown was made of maple leaves half a metre wide). Leaf by leaf, and
+ * twig by twig, each only while it is wider than a pixel. The leaves beside a gap that `streetLeaves` cuts are the dark ones. Live for a pair (0 = without).
+ */
+export const leafDepth = uniform(1).setGroup(renderGroup);
+const leafByLeaf = (veg: N, leaf: N): N =>
+  Fn(() => {
+    const at: N = uv(), card: N = floor(veg.a.mul(255).add(0.5)).mul(7), wide: N = max(fwidth(at.x), fwidth(at.y)).mul(LEAF_GRAIN).toVar();
+    const own: N = speckle(at.mul(LEAF_GRAIN).add(card)), twig: N = speckle(at.mul(LEAF_GRAIN / 3).add(card.add(3.7)));
+    const light: N = mix(mix(1.5, 0.42, smoothstep(0.2, 0.8, own)), 1, smoothstep(0.45, 1.3, wide)).mul(mix(mix(0.62, 1.38, smoothstep(0.2, 0.8, twig)), 1, smoothstep(1.35, 3.9, wide)));
+    return mix(1, light, leaf.mul(leafDepth));
+  })();
+/**
  * The cutout in a town, where one passes under the crowns and stops beside them: the shape of a card must not show in
  * them. A speckle of the size of a leaf breaks up its outline and its thin places, and a card that is seen nearly
  * edge-on, a blade standing out of the crown's rim, loses its leaves a few at a time as it turns away. `least`: the
@@ -1024,6 +1037,7 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
     (bark ? mix(plain.mul(bark.bare), bark.colour.mul(bark.open.mul(0.5).add(0.5)), bark.share) : plain)
       .mul(ao.mul(0.8).add(0.2))
       .mul(deep ? boughTone(veg, leaf) : 1)
+      .mul(!compact && (tree || town) ? leafByLeaf(veg, leaf) : 1)
       .mul(town && tree ? mix(TOWN_BARK, 1, leaf) : 1)
       .mul(mix(1, 0.68, wet))
       .mul(shade),

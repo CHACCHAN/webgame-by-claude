@@ -109,9 +109,10 @@ export function layerOf(name: NatureLayer): { index: number; metres: number; mea
 /**
  * The picture `layer` (its number; may differ from pixel to pixel) laid over the metres `at`, `metres` wide.
  * `turn`: how far the patches are turned, as a share of a whole turn (1: any way; rock with beds stays nearly upright);
- * `cells`: patches a picture's width; `along`, `down`: what `at` changes by from pixel to pixel, where it jumps.
+ * `cells`: patches a picture's width; `along`, `down`: what `at` changes by from pixel to pixel, where it jumps; `finer`: from
+ * how many mips finer than the picture asks for it is read (what stands far off, where the frames are gathered over time).
  */
-export function photo(at: Vec2, layer: Float, metres: Float, { turn = 1, cells = 1.35, along = dFdx(at) as Vec2, down = dFdy(at) as Vec2 }: { turn?: number; cells?: number; along?: Vec2; down?: Vec2 } = {}): Photo {
+export function photo(at: Vec2, layer: Float, metres: Float, { turn = 1, cells = 1.35, along = dFdx(at) as Vec2, down = dFdy(at) as Vec2, finer }: { turn?: number; cells?: number; along?: Vec2; down?: Vec2; finer?: Float } = {}): Photo {
   const a = photos!;
   const tile = at.div(metres).toVar();
   // the three corners of the triangle the place lies in, and how near it is to each
@@ -132,7 +133,7 @@ export function photo(at: Vec2, layer: Float, metres: Float, { turn = 1, cells =
   const go = (v: Vec2) => vec2(v.x.mul(c).sub(v.y.mul(s)), v.x.mul(s).add(v.y.mul(c))) as Vec2;
   const back = (v: Vec2) => vec2(v.x.mul(c).add(v.y.mul(s)), v.y.mul(c).sub(v.x.mul(s))) as Vec2;
   const place = go(tile as Vec2).add(n.xy).toVar();
-  const fine = exp2(sceneTextureBias).div(metres).toVar();
+  const fine = exp2(finer ? sceneTextureBias.sub(finer) : sceneTextureBias).div(metres).toVar();
   const dx = go(along.mul(fine) as Vec2).toVar(), dy = go(down.mul(fine) as Vec2).toVar();
   const read = (t: typeof a.colour) => (texture(t, place) as unknown as Sampled).depth(layer.add(0.5).floor().toInt()).grad(dx as Vec2, dy as Vec2).toVar() as unknown as Vec4;
   const colour = read(a.colour), shape = read(a.surface);
@@ -173,7 +174,7 @@ export const dice = (k: number): Float => fract(grain().mul(7.137 + k * 4.719).a
  * how soon), one of the three per pixel by chance where they meet, so that nothing is stretched and nothing read twice.
  * Gives the photo with the world's normal bent by it (`bend` × its slopes); `P`, `N`: the place and the land's own normal.
  */
-export function photoOnLand(P: Vec3, N: Vec3, layer: Float, metres: Float, options: { turn?: number; cells?: number; steep?: number; bend?: Float; k?: number }): Photo & { normal: Vec3 } {
+export function photoOnLand(P: Vec3, N: Vec3, layer: Float, metres: Float, options: { turn?: number; cells?: number; steep?: number; bend?: Float; k?: number; finer?: Float }): Photo & { normal: Vec3 } {
   const { steep = 1, bend = float(1), k = 0 } = options;
   // (by the triangle's own lie: where a cliff meets the gentle land above it, the corners' normals say "gentle" half way down
   // the face, and the picture laid from above ran down the ribs in streaks)
