@@ -25,12 +25,13 @@
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-26 23:47 更新。作業中）
+### Opus の欄（12-27 00:20 更新。作業中）
 - **いま**: 画質の作り直し（オーナー 12-25「現実世界にいるような品質」。計画は枝 `real/all` の `docs/REALISM_PLAN.md`）の**第 2 回**。`main` は v3.8.0 のまま。統合の枝は **`real/all`**（ツリー `.claude/worktrees/r-core-try`、722d2e39）。
 - **取り込み済み**: 第 1 回の全部、第 2 回の ground・walls・rooms・core（枝名 `real/image`）・street。**まだ作業中**（枝 `real/<名前>`、ツリー `.claude/worktrees/r-<名前>`）: light・traffic・people・nature・cars・relief。
 - **押さえているもの**: `frontend/src/` の全部、`tools/blender/` のうち `cars` `bikes` `jets` `tanks` `traffic` `fleet` `people` `nature` `city` `props` `roadside`、`frontend/public/models/` のうち `trains` と `roach` 以外の全部。
 - **次の一手**: ①6 つが終わりしだい `real/all` へ取り込む（手で合わせる所は `/tmp/claude-1000/s/209548736370/scratchpad/real/notes/<名前>.md` の「Merge」と `notes/integrator.md`）②型・テスト・ビルド・GPU の検査
-  ③`/tmp` にしかないメモと審査の結果をリポジトリに移し、`docs/MODEL_ORDERS.md` の 3 章（車・戦車・歩行者ほか）を書いて、その分の押さえを Astra に渡す。
+  ③`/tmp` にしかないメモと審査の結果をリポジトリに移し、`docs/MODEL_ORDERS.md` 3 章の表の家族を、取り込めたものから Astra に渡す。
+- **並行**: 写真合わせの 12 月の道具を `/tmp` からリポジトリへ移している（枝 `real/fit-tools`、ツリー `.claude/worktrees/fit-tools`、`tools/blender/fit/`）。モデルの下調べは済み → `docs/orders/*.md`。
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
@@ -40,7 +41,7 @@
   `frontend/public/models/{trains,roach}/`。
 - **次の一手**: 固定した 8 視点で元の GLB と輪郭を比較し、`parts/e5_shape.py`、`e5_body.py`、`e5_under.py` の鼻・二重カスプ・裾と帯・カバーを合わせる。
 - **途中で止まっていたら**: 比較元 `519a489a`。写真は `/tmp/astra-e5/ref/`（台帳の順、00.jpg 始まり）。未コミットの両 GLB は着手前の再生成（下記）。
-- **Astra への連絡**（Opus が書く）: `trainInterior` のテストは電車のモデルの材質名とノード名を見ている。名前は変えない。 ／ 12-26 23:57: ツリーの `e5.glb`・`e5-h5.glb` の未コミット差分は、Opus が指示書の手順を試した**作り直しの結果**（形は元と同じ、三角形・頂点・材質も同数。画像の圧縮が 1〜2 % 違うだけ）。捨ててよい: `git checkout -- frontend/public/models/trains/e5.glb frontend/public/models/trains/e5-h5.glb`。Opus はもうこのツリーに触らない。
+- **Astra への連絡**（Opus が書く）: `trainInterior` のテストは電車のモデルの材質名とノード名を見ている。名前は変えない。 ／ 12-26 23:57: ツリーの `e5.glb`・`e5-h5.glb` の未コミット差分は、Opus が指示書の手順を試した**作り直しの結果**（形は元と同じ、三角形・頂点・材質も同数。画像の圧縮が 1〜2 % 違うだけ）。捨ててよい: `git checkout -- frontend/public/models/trains/e5.glb frontend/public/models/trains/e5-h5.glb`。Opus はもうこのツリーに触らない。 ／ 12-27 00:20: 指示書に下調べを足した。**E5 は `docs/orders/machines.md` の `e5-h5-nose` を読んでから**（先端・継ぎ目の輪・ガラス・ほおの開口）。**屋根が新しい 2 番**（`train-roofs`。E5 の屋根の継ぎ目は鼻と一緒に）。カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の `solve.py` で進めてよい。
 
 ## 1. 現在の状態（v3.8.0、2026-12-25）
 
