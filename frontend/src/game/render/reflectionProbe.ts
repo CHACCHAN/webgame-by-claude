@@ -461,10 +461,11 @@ export const probeNear = (P: N, near: number, far: number): N => (centres.elemen
 
 /**
  * steps of `probeTrace`: from `FIRST` metres on, each `NEARER` times as far up to `CLOSE` metres and `WIDER` times beyond; a crossing is halved
- * `REFINE` times. (A ray that leaves the road at a flat angle is under the kerb and the pavement for a metre or two only: with steps of
- * 1.45 all the way one pixel in ten stepped over it and showed the lit window beyond, rows of bright dots along the gutter, 12-26.)
+ * `REFINE` times, one that turns out to be an outline `CLOSER` times more. (A ray that leaves the road at a flat angle is under the kerb and the
+ * pavement for a metre or two only: with steps of 1.45 all the way one pixel in ten stepped over it and showed the lit window beyond, rows of
+ * bright dots along the gutter, 12-26.)
  */
-const STEPS = 21, FIRST = 0.7, NEARER = 1.25, CLOSE = 10, WIDER = 1.55, REFINE = 4;
+const STEPS = 21, FIRST = 0.7, NEARER = 1.25, CLOSE = 10, WIDER = 1.55, REFINE = 4, CLOSER = 5;
 /** the cube's level for a ray whose end the cube cannot see: the light of a few degrees round its direction */
 const UNSEEN = 4.5;
 
@@ -516,6 +517,18 @@ export function probeTrace(P: N, D: N, first: N | null = null, lit = false): N {
         hit.assign(lo.add(hi.sub(lo).mul(short.div(max(short.add(gap), 1e-5)))));
         Break();
       });
+      // (behind something: the last place before its outline is where every such ray looks. Halved as coarsely as above it leapt to and fro by up
+      // to a degree: a strip of wall stood beside itself twenty-five times in a taxi's panes. Where the walks begin at different places nobody sees it)
+      const closer = { name: 'closer', start: int(0), end: int(CLOSER), type: 'int', condition: '<' } as const;
+      if (!first)
+        Loop(closer, () => {
+          const mid: N = lo.add(hi).mul(0.5).toVar();
+          If(look(mid).x.greaterThan(0), () => {
+            hi.assign(mid);
+          }).Else(() => {
+            lo.assign(mid);
+          });
+        });
       outline.assign(lo);
     }).ElseIf(now.x.lessThanEqual(0).and(now.y.lessThan(next)), () => {
       // before something nearer than the next step: is it what the ray meets? (a sign far ahead is lower than a step
