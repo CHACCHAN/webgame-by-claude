@@ -31,7 +31,7 @@ export async function loadFleet(): Promise<FleetModels> {
     if (!res.ok || res.headers.get('content-type')?.includes('text/html')) throw new Error(`/models/traffic/${file}: ${res.status}`);
     return res;
   };
-  const [bytes, atlas] = await Promise.all([get('fleet.bin').then((r) => r.arrayBuffer()), get('fleet.webp').then((r) => r.blob()).then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })), MeshoptDecoder.ready]);
+  const [bytes, atlas] = await Promise.all([get('fleet.bin').then((r) => new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), get('fleet.webp').then((r) => r.blob()).then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })), MeshoptDecoder.ready]);
   return { fleet: readFleet(new Uint8Array(bytes), MeshoptDecoder), atlas };
 }
 

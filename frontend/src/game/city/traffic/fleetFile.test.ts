@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { fleetStamp } from '../../../../tools/traffic-fleet-stamp';
@@ -10,7 +11,7 @@ const FILE = path.join(__dirname, '../../../../public/models/traffic/fleet.bin')
 let fleet: Fleet;
 beforeAll(async () => {
   await MeshoptDecoder.ready;
-  fleet = readFleet(new Uint8Array(fs.readFileSync(FILE)), MeshoptDecoder);
+  fleet = readFleet(new Uint8Array(gunzipSync(fs.readFileSync(FILE))), MeshoptDecoder);
 });
 
 /** a kind's corners at one level: place, normal, what each is made of, the wheel it belongs to (0: the body) */
@@ -26,7 +27,7 @@ describe("the town's vehicles in one file (tools/blender/fleet)", () => {
   it('is made from the scripts that are there now', () => {
     expect(fleet.head.stamp, 'run BLENDER=<bin> npx tsx tools/traffic-fleet.ts, then npx tsx tools/traffic-wrap.ts town').toBe(fleetStamp());
     for (const k of ALL) expect(fleet.head.kinds.map((q) => q.id), k.id).toContain(k.id);
-    expect(fs.statSync(FILE).size).toBeLessThan(6_000_000);
+    expect(fs.statSync(FILE).size).toBeLessThan(4_500_000);
   });
 
   it.each(ALL)('$id has the size the traffic reckons with, stands on its four wheels and is light from a dozen metres on', (k) => {

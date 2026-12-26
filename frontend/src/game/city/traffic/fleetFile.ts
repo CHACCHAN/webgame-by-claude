@@ -1,9 +1,11 @@
-// The town's own vehicles in one file (public/models/traffic/fleet.bin, written by tools/traffic-fleet.ts from what
+// The town's own vehicles in one file (public/models/traffic/fleet.bin, gzipped; written by tools/traffic-fleet.ts from what
 // tools/blender/fleet builds): what they are made of, each kind's corners and triangles from near and from a dozen metres on.
 // Used by the game, the tool and the tests: no DOM here.
 
 /** numbers a corner (16 bits each): x, y, z (÷ `PLACE` m), material · normal, share of the sky it sees · place in the atlas, m to the nearest shut line (÷ `SEAM`), node + 8 × dice */
 export const STRIDE = 12, PLACE = 2500, SEAM = 0.02;
+/** the dice by which a truck's haulier is chosen (one can tell it from afar too: `Wrap.looks`) */
+export const HAULIER = 67.7;
 export interface Look {
   c: [number, number, number];
   r: number;

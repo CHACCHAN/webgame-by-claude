@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import sharp from 'sharp';
+import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { kindStamp } from '../../../../tools/traffic-fleet-stamp';
@@ -16,10 +18,23 @@ describe.each([['wrap', CARS], ['town', [...TOWN, ...MOTORWAY]]] as const)('the 
   beforeAll(() => MeshoptDecoder.ready);
 
   it('is made from the models that are there now, and has every kind that drives', () => {
-    const stamp = createHash('sha256'), whole = fleet.some((k) => k.town) ? readFleet(new Uint8Array(fs.readFileSync(path.join(DIR, 'fleet.bin'))), MeshoptDecoder) : null, atlas = whole && fs.readFileSync(path.join(DIR, 'fleet.webp')), own = (id: string) => (fleet.find((k) => k.id === id)?.town ? whole!.head.kinds.findIndex((k) => k.id === id) : -1);
+    const stamp = createHash('sha256'), whole = fleet.some((k) => k.town) ? readFleet(new Uint8Array(gunzipSync(fs.readFileSync(path.join(DIR, 'fleet.bin')))), MeshoptDecoder) : null, atlas = whole && fs.readFileSync(path.join(DIR, 'fleet.webp')), own = (id: string) => (fleet.find((k) => k.id === id)?.town ? whole!.head.kinds.findIndex((k) => k.id === id) : -1);
     for (const id of wrap.ids) stamp.update(id).update(own(id) >= 0 ? kindStamp(whole!, own(id), atlas!) : fs.readFileSync(path.join(DIR, `${id}.glb`)));
     expect(wrap.stamp, `run npx tsx tools/traffic-wrap.ts ${name}`).toBe(stamp.digest('hex'));
     for (const k of fleet) expect(wrap.ids, k.id).toContain(k.id);
+    // (whose truck it is one can tell from afar)
+    expect(Object.keys(wrap.looks)).toEqual(name === 'town' ? ['truck', 'lorry'] : []);
+  });
+
+  it('leaves paint to the game: where there is some, the picture is black', async () => {
+    const { data, info } = await sharp(path.join(DIR, `${name}.webp`)).raw().toBuffer({ resolveWithObject: true }), { width: w, height: h, channels: n } = info;
+    let painted = 0, light = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w / 2; x++) {
+      const o = n * (y * w + x);
+      if (data[o + n * (w / 2)] > 250) painted++, (light += Math.max(data[o], data[o + 1], data[o + 2]) > 40 ? 1 : 0);
+    }
+    expect(painted).toBeGreaterThan(20_000);
+    expect(light / painted).toBeLessThan(0.02);
   });
 
   it('is as big as the vehicles are', () => {

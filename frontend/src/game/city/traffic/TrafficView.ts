@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial, type NodeBuilder } from 'three/webgpu';
 import {
-  Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, cos, cross, dot, exp, float, fract, int, ivec2, max, min, mix, mx_noise_float, normalLocal, normalize, positionGeometry, positionLocal, positionPrevious, saturate, select, sin, smoothstep, step, texture, textureLoad, uniformArray, vec2, vec3, vec4,
+  Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, cos, cross, dot, exp, float, floor, fract, int, ivec2, max, min, mix, mx_noise_float, normalLocal, normalize, positionGeometry, positionLocal, positionPrevious, saturate, select, sin, smoothstep, step, texture, textureLoad, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
 import { lightTransmission } from '../../render/atmosphere';
 import { trafficSky } from '../../render/cityLight';
@@ -23,7 +23,7 @@ import { LAY, MODE, type Build, type Car } from './Traffic';
 import { COLUMNS, CORNERS, FACES, PX, PY, corner, readWrap, size, texel, triangles, type Wrap } from './wrap';
 import { asset } from '../../../files';
 import { FleetView, loadFleet, type FleetModels } from './fleetView';
-import type { FleetKind } from './fleetFile';
+import { HAULIER, type FleetKind } from './fleetFile';
 
 /**
  * Draws the town's vehicles: whatever `Traffic.shown` holds, and those that stand parked. A vehicle is a record of
@@ -41,8 +41,8 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** m: a vehicle is its whole model up to here (and stays it for a little longer), and a handful of triangles from there on; a longer one than `CAR` m is so from farther off, as its picture from afar has no more texels than a car's */
 const NEAR = 27, KEEP = 4, FAR = 120, CAR = 4.7;
-/** … the share of that way up to which one of the fleet's file has all its corners, a quarter of them from there on */
-const WHOLE = 0.45;
+/** … the share of that way up to which one of the fleet's file has all its corners, a third of them from there on, by the quality's detail */
+const WHOLE = [0, 0.3, 0.45, 0.45];
 /** vehicles a mesh can hold: near ones of a kind, all of them */
 const FEW = 14, MANY = 256;
 /** m: no light on the road is drawn beyond this; a vehicle nearer ahead than this stands in one's lamps */
@@ -144,7 +144,9 @@ class WrapMaterial extends Shell {
       const p: N = row(0).toVar(), n: N = row(1);
       return now(p.sub(vec3(n.x, max(n.y, 0), n.z).mul(INSIDE)));
     })();
-    const column: N = which.mod(COLUMNS).toFloat(), line: N = which.div(COLUMNS).toFloat();
+    // (whose truck it is: by the same dice as from near)
+    const others: N = four(1).w, nth: N = floor(fract(more.z.mul(HAULIER)).mul(others.mod(16))), seen: N = int(mix(which.toFloat(), floor(others.div(16)).add(nth).sub(1), step(0.5, nth)).add(0.5));
+    const column: N = seen.mod(COLUMNS).toFloat(), line: N = seen.div(COLUMNS).toFloat();
     const spot: N = vary(vec2(column.mul(PX).add(place.y).div(2 * COLUMNS * PX), line.mul(4 * PY).add(place.z).div(rows * 4 * PY)));
     const c: N = texture(picture, spot).toVar(), m: N = texture(picture, spot.add(vec2(0.5, 0))).toVar(), rest: N = saturate(float(1).sub(m.r).sub(m.g).sub(m.b));
     const tint: N = vary(paint);
@@ -252,7 +254,7 @@ export class TrafficView {
 
   /** `near`: where the nearest vehicles are listed for their shade on the ground */
   constructor(fleet: readonly Kind[], files: TownModels, { detail, shadows, several }: { detail: number; shadows: boolean; several: boolean }, private readonly near: ShadeBody[]) {
-    this.shaded = SHADED[Math.min(3, Math.max(0, detail))];
+    (this.shaded = SHADED[Math.min(3, Math.max(0, detail))]), (this.fine = WHOLE[Math.min(3, Math.max(0, detail))]);
     // (the garage's camera knows the name: traffic does not stand in its way)
     this.group.name = 'traffic';
     const { models, wrap, picture, fleet: file } = files, material = new NearMaterial(), row = fleet.map((k) => wrap.ids.indexOf(k.id));
@@ -288,7 +290,8 @@ export class TrafficView {
         shape.image.data![4 * ((2 * i + 1) * CORNERS + c) + q] = wrap.shape[6 * (from * CORNERS + c) + 3 + q] / 30000;
       }
       // (a taxi's sign burns while it is free)
-      for (let c = 0; c < CORNERS; c++) shape.image.data![4 * (2 * i * CORNERS + c) + 3] = told[i]?.lods[2].indices ? 1 : 0;
+      const [first, n] = wrap.looks[fleet[i].id] ?? [0, 0];
+      for (let c = 0; c < CORNERS; c++) (shape.image.data![4 * (2 * i * CORNERS + c) + 3] = told[i]?.lods[2] ? 1 : 0), (shape.image.data![4 * ((2 * i + 1) * CORNERS + c) + 3] = 16 * first + n);
     });
     shape.needsUpdate = true;
     const map = new THREE.Texture(picture as unknown as HTMLImageElement);
@@ -483,7 +486,7 @@ export class TrafficView {
       l.near = c.far < this.from[c.type] + (l.near ? KEEP : 0) && (!batch || batch.n < FEW);
       if (batch) seen && push(l.near ? batch : c.far < FAR ? mid : away, r);
       else {
-        l.fine = c.far < this.from[c.type] * WHOLE + (l.fine ? 1.5 : 0);
+        l.fine = c.far < this.from[c.type] * this.fine + (l.fine ? 1.5 : 0);
         if (seen && !(l.near && whole!.add(own, l.fine ? 0 : 1, r))) (l.near = false), push(c.far < FAR ? mid : away, r), c.far < FAR && whole!.lamp(own, r);
       }
       if (!parked && c.far < GROUND && (c.id + this.frame) % 4 === 0) this.before(c, l, cars);
@@ -532,6 +535,7 @@ export class TrafficView {
 
   private readonly nearest: Car[] = [];
   private readonly shaded: number;
+  private readonly fine: number;
   /** the nearest ones for `vehicleShade.ts` */
   private shade(cars: readonly Car[]) {
     const { nearest, near, shades, shaded } = this;

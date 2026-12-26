@@ -9,9 +9,10 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
-import { PLACE, SEAM, STRIDE, packFleet, type FleetHead, type FleetKind, type Look } from '../src/game/city/traffic/fleetFile';
+import { HAULIER, PLACE, SEAM, STRIDE, packFleet, type FleetHead, type FleetKind, type Look } from '../src/game/city/traffic/fleetFile';
 import { FLEET_DIR, KINDS, fleetStamp } from './traffic-fleet-stamp';
 
 const OUT = path.join(import.meta.dirname, '../public/models/traffic');
@@ -33,7 +34,7 @@ function npz(file: string): Record<string, Float32Array | Uint32Array | number> 
 
 const PICK_SALT: Record<string, [cell: string | number, many: number, salt: number, first?: number]> = {
   none: [0, 1, 0], d1: ['digit_white', 9, 17.31, 1], d2: ['digit_white', 10, 131.7], d3: ['digit_white', 10, 977.3], d4: ['digit_white', 10, 7331.9], area: ['area_white', 8, 53.17], kana: ['kana_white', 8, 611.3], cls: [0, 1, 0],
-  dress: [1, 6, 29.3], dress2: [1, 6, 211.7], dress3: [1, 6, 1777.1], board: ['board', 4, 53.9], fare: ['fare', 2, -1], firm: ['firm', 4, 7.13], trade: ['trade', 6, 91.3], haul: ['haul', 3, 67.7], line: ['dest', 3, 41.9], line2: ['aside', 3, 41.9], sped: ['sped', 3, 67.7],
+  dress: [1, 6, 29.3], dress2: [1, 6, 211.7], dress3: [1, 6, 1777.1], board: ['board', 4, 53.9], fare: ['fare', 2, -1], firm: ['firm', 4, 7.13], trade: ['trade', 6, 91.3], haul: ['haul', 3, HAULIER], line: ['dest', 3, 41.9], line2: ['aside', 3, 41.9], sped: ['sped', 3, HAULIER],
 };
 
 async function main() {
@@ -89,9 +90,10 @@ async function main() {
     console.log(`${id}: ${lods.map((l) => `${l.corners} corners, ${l.indices / 3} triangles (${l.panes / 3} glass), ${((l.bytes[0] + l.bytes[1]) / 1024).toFixed(0)} kB`).join(' · ')}`);
   }
   const looks = table.names.map((k) => table.looks[k]), head: FleetHead = { stamp: fleetStamp(), names: table.names, looks, picks, white, kinds }, bytes = packFleet(head, blocks);
-  fs.writeFileSync(path.join(OUT, 'fleet.bin'), bytes);
+  const packed = gzipSync(bytes, { level: 9 });
+  fs.writeFileSync(path.join(OUT, 'fleet.bin'), packed);
   await sharp(path.join(work, 'atlas.png')).webp({ quality: 88, alphaQuality: 100, exact: true, effort: 6, smartSubsample: true }).toFile(path.join(OUT, 'fleet.webp'));
-  console.log(`fleet: ${kinds.length} kinds, ${(bytes.length / 1024).toFixed(0)} kB + ${(fs.statSync(path.join(OUT, 'fleet.webp')).size / 1024).toFixed(0)} kB`);
+  console.log(`fleet: ${kinds.length} kinds, ${(packed.length / 1024).toFixed(0)} kB + ${(fs.statSync(path.join(OUT, 'fleet.webp')).size / 1024).toFixed(0)} kB`);
 }
 /**
  * As few triangles as say the same: no place moves by more than `off` (m), no normal by more than `turn` (rad; a quarter of it where the look mirrors),
