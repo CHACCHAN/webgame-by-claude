@@ -48,6 +48,8 @@ interface Binding {
   groupNode: { shared: boolean; updateType: When };
   isNodeUniformsGroup?: boolean;
   isSampler?: boolean;
+  /** a texture the shader writes (three.js `SampledTexture.store`) */
+  store?: boolean;
   uniforms: Slot[];
   /** the block's values as they are on the GPU */
   values: number[];
@@ -206,7 +208,7 @@ export function refreshOwn(renderer: WebGPURenderer): { on: boolean } | null {
         if (b.isNodeUniformsGroup && b.groupNode.updateType === 'object') {
           d.blocks.push(b);
           for (const u of b.uniforms) if (u.nodeUniform.node === shader.before) d.before = { block: b, offset: u.offset };
-        } else if (b.isSampler && !(b.texture as { isStorageTexture?: boolean } | null)?.isStorageTexture) d.samplers.push(b);
+        } else if (b.isSampler && b.store !== true) d.samplers.push(b); // (how it is bound counts, not what it is: the town's table is a StorageTexture that is only read)
         else d.odd = true;
       }
     }
