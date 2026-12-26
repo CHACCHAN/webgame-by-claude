@@ -61,7 +61,7 @@ def twig(shoots, width, depth, step):
 
 
 RECIPE = {
-    'trunk': dict(height=6.2, vary=0.06, radius=0.19, segs=11, sides=12, rep=3.3, taper=0.34, tip=0.05, lean=0.02, wiggle=0.022, flare=0.17, flare_h=0.28, collar=0.32),
+    'trunk': dict(height=6.2, vary=0.06, radius=0.19, segs=11, sides=12, rep=3.3, taper=0.34, tip=0.05, lean=0.02, wiggle=0.022, flare=0.17, flare_h=0.28, collar=0.24, root_h=0.6),
     'levels': [
         # the limbs: thick, short, none longer than the last cut left it, each with its fist
         dict(n=17, span=(0.45, 0.985), angle=lambda f, r: 58 - 32 * f + r.n(5), length=lambda f, p, r: (1.9 - 0.9 * f) * r.u(0.84, 1.12),

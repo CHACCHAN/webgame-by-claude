@@ -70,7 +70,7 @@ def cloud(p, d, length, H):
 
 
 RECIPE = {
-    'trunk': dict(height=6.4, vary=0.07, radius=0.225, segs=11, sides=12, rep=3.3, taper=0.42, tip=0.045, lean=0.035, wiggle=0.04, flare=0.24, flare_h=0.3, collar=0.38),
+    'trunk': dict(height=6.4, vary=0.07, radius=0.225, segs=11, sides=12, rep=3.3, taper=0.42, tip=0.045, lean=0.035, wiggle=0.04, flare=0.24, flare_h=0.3, collar=0.285, root_h=0.6),
     'levels': [
         # heavy limbs, the lower ones out and up, the last ones carrying the top
         dict(n=11, span=(0.5, 0.985), angle=lambda f, r: 64 - 44 * f + r.n(4), length=lambda f, p, r: (4.3 + 0.2 * f) * r.u(0.94, 1.08),

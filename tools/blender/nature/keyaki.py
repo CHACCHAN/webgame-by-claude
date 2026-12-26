@@ -56,7 +56,7 @@ def broom(p, d, length, H):
 
 RECIPE = {
     # the stem ends where it has parted into its limbs
-    'trunk': dict(height=4.6, vary=0.07, radius=0.2, segs=9, sides=12, rep=3.3, taper=0.2, tip=0.04, lean=0.03, wiggle=0.02, flare=0.2, flare_h=0.3, collar=0.36),
+    'trunk': dict(height=4.6, vary=0.07, radius=0.2, segs=9, sides=12, rep=3.3, taper=0.2, tip=0.04, lean=0.03, wiggle=0.02, flare=0.2, flare_h=0.3, collar=0.27, root_h=0.6),
     'levels': [
         # the limbs: steep, evenly spread, the last ones nearly upright (none flatter than the outline's side: it would stay bare)
         dict(n=7, span=(0.68, 0.985), angle=lambda f, r: min(30, 33 - 21 * f + r.n(2.5)), length=lambda f, p, r: (6.4 - 0.5 * f) * r.u(0.95, 1.05),

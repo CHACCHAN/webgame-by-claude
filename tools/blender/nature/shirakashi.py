@@ -71,7 +71,7 @@ def column(p, d, length, H):
 
 
 RECIPE = {
-    'trunk': dict(height=7.0, vary=0.06, radius=0.078, segs=12, sides=9, rep=3.3, taper=0.75, tip=0.01, lean=0.02, wiggle=0.025, flare=0.4, flare_h=0.25, collar=0.4),
+    'trunk': dict(height=7.0, vary=0.06, radius=0.078, segs=12, sides=9, rep=3.3, taper=0.75, tip=0.01, lean=0.02, wiggle=0.025, flare=0.4, flare_h=0.25, collar=0.3, root_h=0.6),
     'levels': [
         # many short, thin boughs, steep: the tree has been cut back to them every year
         dict(n=72, span=(0.33, 0.985), angle=lambda f, r: 54 - 24 * f + r.n(6), length=lambda f, p, r: (1.3 - 0.45 * f) * r.u(0.85, 1.12),

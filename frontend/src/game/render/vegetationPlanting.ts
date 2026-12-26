@@ -36,7 +36,7 @@ export const SPECIES: Record<string, SpeciesDef> = {
   // 檜: planted too, on the drier slopes
   hinoki: { look: { tint: [1, 1, 1], translucency: 0.8, bark: { layer: 'barkCedar', low: [0.135, 0.1, 0.078], moss: 0.45, metres: 1.8 } }, scale: [0.75, 1.1], bare: 4.5, tall: 17.8 },
   // ブナ: the natural forest higher up, and the edges
-  buna: { look: { tint: [1, 1, 1], translucency: 1.3, bark: { layer: 'barkBeech', low: [0.2, 0.19, 0.165], moss: 0.55 } }, scale: [0.7, 1.15], bare: 4, tall: 19 },
+  buna: { look: { tint: [1, 1, 1], translucency: 1.3, outline: true, bark: { layer: 'barkBeech', low: [0.2, 0.19, 0.165], moss: 0.55 } }, scale: [0.7, 1.15], bare: 4, tall: 19 },
   // 赤松: ridges and rocky, dry places
   akamatsu: {
     look: { tint: [1, 1, 1], translucency: 0.7, sharedYaw: PINE_YAW, bark: { layer: 'barkPine', low: [0.115, 0.09, 0.074], high: [0.235, 0.125, 0.076], moss: 0.3 } },
@@ -47,7 +47,7 @@ export const SPECIES: Record<string, SpeciesDef> = {
   // Birke: the edges of those forests and the copses in the fields
   birke: { look: { tint: [0.78, 0.84, 0.74], translucency: 1.1 }, scale: [0.7, 1.1], bare: 4, tall: 19 },
   // 雑木: coppiced hornbeam, oak and maple, leaning out of the bank over the road (`plantOverhang`)
-  zoki: { look: { tint: [1, 1, 1], translucency: 1.35, bark: { layer: 'barkBeech', low: [0.145, 0.132, 0.108], moss: 0.7, metres: 1.2 } }, scale: [0.78, 1.14], bare: 3.5, tall: 13 },
+  zoki: { look: { tint: [1, 1, 1], translucency: 1.35, outline: true, bark: { layer: 'barkBeech', low: [0.145, 0.132, 0.108], moss: 0.7, metres: 1.2 } }, scale: [0.78, 1.14], bare: 3.5, tall: 13 },
   // 藪: the bushes of the roadside
   // (its leaves are green three to one over red, an emerald nothing else in a picture had: two to one is a shrub's)
   yabu: { look: { tint: [0.8, 0.84, 0.8], hue: [1.12, 0.8, 0.9], translucency: 0.8, wind: 0.5 }, scale: [0.55, 1.25], bare: 0, tall: 2.7 },

@@ -17,7 +17,7 @@ import { CarVisual, TAIL_LAMP } from './render/CarVisual';
 import { jetLightSources } from './render/jetGround';
 import { REAR_LIGHT, rearLightSources } from './render/rearGround';
 import { clearing } from './render/instancing';
-import { canopyFace, crownDepth, crownFill, crownGlow, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, firmCrowns, sunflecks, turnedCards, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
+import { canopyDay, canopyFace, crownDepth, crownFill, crownGlow, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, firmCrowns, sunflecks, turnedCards, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
 import { WALLS } from './render/weatheredConcrete';
 import { DISTANT_WOOD, HILLSIDE } from './render/terrainMaterial';
 import { LITTER } from './render/litter';
@@ -368,6 +368,7 @@ export class Game {
   readonly skyUniforms = SKY;
   /** how far the far trees' light leans towards the side the viewer sees (`render/vegetation.ts` `canopyFace`): live, for a probe */
   readonly canopyFace = canopyFace;
+  readonly canopyDay = canopyDay;
   /** leaves cut out by chance where frames are gathered over time (`render/vegetation.ts`), and the weather on the walls (`render/weatheredConcrete.ts`): live, for a pair */
   readonly softLeaves = softLeaves;
   readonly firmCrowns = firmCrowns;

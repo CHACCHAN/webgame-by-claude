@@ -76,7 +76,7 @@ def reach(f):
 
 RECIPE = {
     'trunk': dict(height=10.2, vary=0.1, radius=0.155, segs=16, sides=12, rep=3.3, taper=0.8, lean=0.02, wiggle=0.012, straighten=0.03,
-                  flare=0.2, flare_h=0.28, collar=0.26, tip=0.012),
+                  flare=0.2, flare_h=0.28, collar=0.195, root_h=0.6, tip=0.012),
     'levels': [
         # the boughs: up at a steep angle all round, the higher the steeper
         dict(n=50, span=(0.265, 0.975), angle=lambda f, r: 60 - 32 * f + r.n(6), length=lambda f, p, r: reach(f) * r.u(0.72, 1.16),

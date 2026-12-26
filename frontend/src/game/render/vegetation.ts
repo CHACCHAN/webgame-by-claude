@@ -222,7 +222,12 @@ const skyLight = (uniform(skyColor).setGroup(renderGroup) as N).onFrameUpdate(()
 });
 // A Lambert canopy has no environment-map irradiance. Use the sky's diffuse share,
 // smaller at night when the hemisphere already lights the trees directly.
-const canopySky = (albedo: N): N => albedo.mul(skyLight).mul(mix(2.6, 0.75, night));
+// (by day a crown's outer leaves see half the sky a road beside it sees whole: at 2.6 they got a quarter of it, and every wood and
+// street tree in the shade was black, median 10 to 20 of 255 where photographs of shaded woods have 45 to 55. `wax`: what a leaf's skin
+// throws back of the sky as it is, whatever its own colour: it takes the poison out of the green and gives the shade its blue)
+const canopySky = (albedo: N, town = false): N => albedo.add(float(1).sub(night).mul(town ? 0.03 : 0.012)).mul(skyLight).mul(mix(canopyDay, 0.75, night));
+/** … live, for a pair (2.6: as it was) */
+export const canopyDay = uniform(4.4).setGroup(renderGroup);
 /** where the sun / moon stands (the direction towards it), for the shade of a hillside that faces away from it */
 const keyAt = new THREE.Vector3(0, 1, 0);
 const keyDir = (uniform(keyAt).setGroup(renderGroup) as N).onFrameUpdate(() => {
@@ -733,6 +738,11 @@ export interface PlantLook {
   drape?: number;
   /** at quality ultra one shape stands for all its variants up close too: it covers ground, nobody meets it by itself */
   alike?: boolean;
+  /**
+   * Its shapes differ in outline (a broadleaf's): at quality ultra each keeps its own at the second level too, where otherwise the first
+   * stands for all (`ForestOptions.single`): a crown that takes on another's outline 40 m ahead dissolves on one side and grows on the other
+   */
+  outline?: boolean;
 }
 
 /** a species' bark from the photographed surfaces */
@@ -956,7 +966,7 @@ function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = fal
 /** the signs' and shops' light as it comes through the leaves from their other side: a street's crowns are green beside a lit front, not black */
 const amongLeaves = (albedo: N, leaf: N, glow: N): N => albedo.mul(leaf).mul(glow).mul(crownGlow);
 /** … how much of it (live) */
-export const crownGlow = uniform(1.3).setGroup(renderGroup);
+export const crownGlow = uniform(8).setGroup(renderGroup);
 /** m: how a crown in a town takes the lamp whose head it grows round (`LampFieldNode`) */
 const LAMP_SOFT = 3.5;
 /** the share of the sky that is seen between a town's houses at `h` m (of the model) up an instance's stem, and the light of its signs there */
@@ -1018,7 +1028,7 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
   const glow: N = albedo.mul(leaf).mul(through).mul(kin.translucency).mul(mix(0.29, 0.052, far));
   if (mat instanceof MeshLambertNodeMaterial) {
     // (a stem stands upright under its own crown: less than half the sky, or from the second level on the trunks of a park were white)
-    const open: N = canopySky(albedo).mul(mix(0.4, 1, leaf));
+    const open: N = canopySky(albedo, town).mul(mix(0.4, 1, leaf));
     (mat as N).emissiveNode = sky ? open.mul(sky.seen).add(amongLeaves(albedo, leaf, sky.glow)).mul(through) : open.mul(through);
     if (mat instanceof ThinLeafMaterial) mat.throughNode = glow;
     return mat;
@@ -1269,11 +1279,15 @@ function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second'
     mat.depthWrite = false;
   }
   mat.colorNode = vec4(albedo, 1);
-  (mat as N).emissiveNode = sky ? canopySky(albedo).mul(sky.x).mul(mix(0.4, 1, smoothstep(0.1, 0.34, uv().y))).add(amongLeaves(albedo, float(0.7), signs)) : canopySky(albedo);
-  if (sky) (mat.aoNode = sky.y), (mat.userData.lampSoft = LAMP_SOFT);
   // the baked normal is in the view's frame: right, up, towards the viewer
   const basis: N = varying(vec4(right.x, right.z, dir.x, dir.y));
   const n: N = normals ? (texture(kin.impN, coord) as N).rgb.mul(2).sub(1) : vec3(0, 0, 1);
+  // (in the shade of a mountain there is the sky's light only, and that falls on the tops of the leaf masses and not under them: without
+  // it every crown of such a slope was one smooth grey dab)
+  const tops: N = normals && !town ? n.y.sub(0.54).mul(1.7).add(1).clamp(0.3, 1.5) : null;
+  (mat as N).emissiveNode = sky ? canopySky(albedo, true).mul(sky.x).mul(mix(0.4, 1, smoothstep(0.1, 0.34, uv().y))).add(amongLeaves(albedo, float(0.7), signs)) : tops ? canopySky(albedo).mul(tops) : canopySky(albedo);
+  if (sky) (mat.aoNode = sky.y), (mat.userData.lampSoft = LAMP_SOFT);
+  else if (tops) mat.aoNode = tops;
   const own: N = vec3(basis.x.mul(n.x).add(basis.z.mul(n.z)), n.y, basis.y.mul(n.x).add(basis.w.mul(n.z)));
   // (far away a tree is lit as its hillside's canopy is, from the side the viewer sees (`InstanceNodes.canopy`): with
   // its own round shape every tree of a sunlit slope had a bright side and a dark one, a few pixels each, and the
@@ -1616,7 +1630,7 @@ export class Forest {
       if (far <= near) continue;
       species.forEach((sp, si) => {
         // (turned each its own way one patch of creepers, one clump of bamboo grass does for all: eight draw calls less)
-        const alike = !!sp.look.alike && !!naturePhotos() && !opts.single?.[l], one = !!opts.single?.[l] || alike;
+        const alike = !!sp.look.alike && !!naturePhotos() && !opts.single?.[l], one = (!!opts.single?.[l] && !(l === 1 && opts.soft && sp.look.outline)) || alike;
         const shape = (v: Variant) => (shadow ? (v.hull ?? v.lods[2]) : v.lods[l]);
         sp.model.variants.forEach((variant, vi) => {
           if (one && vi > 0) return;

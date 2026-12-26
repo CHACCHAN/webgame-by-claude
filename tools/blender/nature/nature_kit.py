@@ -122,12 +122,13 @@ class Geo:
         return sum(len(t) for t in self.T)
 
 
-def tube(geo, pts, rad, sides, rep, ao, sway, phase, collar=0, rings=False, foot=None):
+def tube(geo, pts, rad, sides, rep, ao, sway, phase, collar=0, rings=False, foot=None, root_h=1.65):
     """
     A branch: rings of `sides` around the path. Bark: u runs along the branch and turns back every `rep` metres
     (mirrored repeat: the texture needs no wrap and the mesh no seam rings), v once around inside the bark band.
     `rings`: it turns at rings only, as it does on a trunk with a `collar`. `foot` = (flare, its height): the spans at the ground
     get rings of their own, and the roots run out into it (a trunk of half-metre spans stood on a lawn like a cut-off cone).
+    `root_h`: how high the roots' ridges climb the stem (m; a planted tree's in a street or a park: to the knee, or it wears a skirt).
     """
     pts = np.asarray(pts, float)
     n = len(pts)
@@ -176,7 +177,7 @@ def tube(geo, pts, rad, sides, rep, ao, sway, phase, collar=0, rings=False, foot
         angles = np.arange(sides + 1) * (2 * math.pi / sides)
         flutes = (0.5 + 0.5 * np.cos(4 * angles + 0.65 * np.sin(3 * angles))) ** 2
         height = np.maximum(pts[:, 1], 0)
-        root = np.clip(1 - height / 1.65, 0, 1) ** 2
+        root = np.clip(1 - height / root_h, 0, 1) ** 2
         scale = 1 + collar * root[:, None] * (flutes - 0.2)
         if foot:
             # (the roots themselves, each its own size: they leave the stem a hand above the ground. Rounded and more than the flutes:
@@ -842,7 +843,7 @@ class Tree:
         t = self.trunk
         if not tk.get('hidden'):
             roots = tk.get('collar', 0)
-            tube(g, t.pts, t.rad, 28 if roots else tk.get('sides', 12), tk.get('rep', 2.0), np.ones(len(t.pts)), np.zeros(len(t.pts)), 0.0, roots,
+            tube(g, t.pts, t.rad, 28 if roots else tk.get('sides', 12), tk.get('rep', 2.0), np.ones(len(t.pts)), np.zeros(len(t.pts)), 0.0, roots, root_h=tk.get('root_h', 1.65),
                  foot=(tk.get('flare', 0.45), tk.get('flare_h', 0.5)) if roots else None)
         for b in t.walk():
             if b.level == 0:
@@ -931,7 +932,7 @@ class Tree:
         tk = sp['trunk']
         idx = sorted(set(list(range(0, len(t.pts), 2)) + [len(t.pts) - 1]))
         if not tk.get('hidden'):
-            tube(g, t.pts[idx], t.rad[idx], 7, tk.get('rep', 2.0), np.ones(len(idx)), np.zeros(len(idx)), 0.0, tk.get('collar', 0))
+            tube(g, t.pts[idx], t.rad[idx], 7, tk.get('rep', 2.0), np.ones(len(idx)), np.zeros(len(idx)), 0.0, tk.get('collar', 0), root_h=tk.get('root_h', 1.65))
         for b in t.walk():
             if b.level == 0 or b.rad[0] < sp.get('lod1_branch_r', 0.035):
                 continue
@@ -953,7 +954,7 @@ class Tree:
         sp, t = self.spec, self.trunk
         idx = np.linspace(0, len(t.pts) - 1, 5).round().astype(int)
         if not sp['trunk'].get('hidden'):
-            tube(g, t.pts[idx], t.rad[idx] * 1.1, 5, sp['trunk'].get('rep', 2.0), np.ones(5), np.zeros(5), 0.0, sp['trunk'].get('collar', 0))
+            tube(g, t.pts[idx], t.rad[idx] * 1.1, 5, sp['trunk'].get('rep', 2.0), np.ones(5), np.zeros(5), 0.0, sp['trunk'].get('collar', 0), root_h=sp['trunk'].get('root_h', 1.65))
         # (`lod2_branch_r`: a tree that parts into limbs low down keeps them, or its crown hangs in the air over a stump)
         for b in t.walk():
             if b.level and b.rad[0] >= sp.get('lod2_branch_r', math.inf):

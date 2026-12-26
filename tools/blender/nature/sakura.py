@@ -67,7 +67,7 @@ def umbrella(p, d, length, H):
 
 RECIPE = {
     # the stem ends in its fork
-    'trunk': dict(height=3.3, vary=0.05, radius=0.165, segs=8, sides=12, rep=3.3, taper=0.16, tip=0.05, lean=0.07, wiggle=0.05, flare=0.18, flare_h=0.24, collar=0.4),
+    'trunk': dict(height=3.3, vary=0.05, radius=0.165, segs=8, sides=12, rep=3.3, taper=0.16, tip=0.05, lean=0.07, wiggle=0.05, flare=0.18, flare_h=0.24, collar=0.3, root_h=0.6),
     'levels': [
         # a few crooked limbs, reaching out as much as up
         dict(n=7, span=(0.72, 0.985), angle=lambda f, r: 60 - 40 * f + r.n(4), length=lambda f, p, r: (4.7 - 0.7 * f) * r.u(0.94, 1.08),

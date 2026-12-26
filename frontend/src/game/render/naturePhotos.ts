@@ -179,7 +179,8 @@ export function photoOnLand(P: Vec3, N: Vec3, layer: Float, metres: Float, optio
   // the face, and the picture laid from above ran down the ribs in streaks)
   const along = worldStep(dFdx(positionView) as unknown as Vec3).toVar(), down = worldStep(dFdy(positionView) as unknown as Vec3).toVar();
   const own = cross(along, down).toVar(), face = mix(N.abs(), own.abs().div(own.length().max(1e-12)), 0.75);
-  const w = vec3(face.x.mul(steep), face.y, face.z.mul(steep)).pow(6).toVar();
+  // (a narrow seam: where two views share a wide band by chance, their mean is neither, but a smear)
+  const w = vec3(face.x.mul(steep), face.y, face.z.mul(steep)).pow(14).toVar();
   const d = dice(k).mul(w.x.add(w.y).add(w.z)).toVar();
   const top = step(d, w.y).toVar(), sideX = float(1).sub(top).mul(step(d, w.y.add(w.x))).toVar(), sideZ = float(1).sub(top).sub(sideX).toVar();
   const sx = sign(N.x), sz = sign(N.z);

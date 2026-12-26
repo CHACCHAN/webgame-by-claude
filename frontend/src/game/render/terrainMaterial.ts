@@ -225,7 +225,9 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
   let crown: Float | null = null, crowns_: { colour: Vec3; normal: Vec3 } | null = null;
   const bend = wild ? mix(float(1.15), float(0.3), smoothstep(44, 200, dist)) as Float : float(1);
   if (wild) {
-    const zone = texture(macro, P.xz.add(P.zx.mul(vec2(0.31, -0.31))).div(37)) as unknown as Vec4, near = texture(macro, P.xz.add(P.zx.mul(vec2(-0.47, 0.47))).div(6.1)) as unknown as Vec4;
+    // (what lies where is drawn by noise laid out in plan, moved on with the height: on a cutting it ran down the face in streaks)
+    const plan = P.xz.add(vec2(P.y.mul(0.83), P.y.mul(-0.71))).toVar();
+    const zone = texture(macro, plan.add(plan.yx.mul(vec2(0.31, -0.31))).div(37)) as unknown as Vec4, near = texture(macro, plan.add(plan.yx.mul(vec2(-0.47, 0.47))).div(6.1)) as unknown as Vec4;
     const loose = dice(3).sub(0.5).mul(0.1).toVar(), speck = near.g.sub(0.5).mul(0.55).add(near.b.sub(0.5).mul(0.35)).add(loose).toVar() as Float;
     const over_ = (v: Float, from: number) => step(from, v.add(speck)) as Float;
     // under the trees: needles and twigs of the cedars, elsewhere broad leaves, moss where it stays damp
@@ -250,14 +252,18 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
       crown = step(dice(8), smoothstep(120, 280, dist).mul(smoothstep(0.4, 0.62, forest)).mul(smoothstep(0.7, 0.57, slope)).mul(urban.oneMinus()).mul(DISTANT_WOOD)).toVar() as Float;
       coverKind = either(crown, woodOf(m1, m2), coverKind);
     }
-    cover = photoOnLand(P, N, coverKind.index, coverKind.metres, { bend: crown ? mix(bend, float(1), crown) as Float : bend, k: 1, steep: 0.8 });
+    cover = photoOnLand(P, N, coverKind.index, coverKind.metres, { bend: crown ? mix(bend, float(1), crown) as Float : bend, k: 1, steep: 0.92 });
     // stones: crushed ones by the road, what came down at the foot of a slope, and the rock itself
     const cliff = step(gravelW.add(0.02), rockW.add(loose)) as Float;
-    const crag = look.fields ? null : look.ridge ? either(over_(zone.r as Float, 0.55), kind('strata', 0.088, 0.082, 0.071), kind('crag', 0.15, 0.13, 0.105)) : either(over_(zone.r as Float, 0.5), kind('rockMossy', 0.12, 0.122, 0.088), kind('rock', 0.125, 0.117, 0.098));
+    let crag = look.fields ? null : look.ridge ? either(over_(zone.r as Float, 0.55), kind('strata', 0.088, 0.082, 0.071), kind('crag', 0.15, 0.13, 0.105)) : either(over_(zone.r as Float, 0.5), kind('rockMossy', 0.12, 0.122, 0.088), kind('rock', 0.125, 0.117, 0.098));
     // (a yard is crushed stone: no slab of the hillside comes through there)
     const grit = either(over_(zone.g.sub(urban) as Float, 0.56), kind('stony', 0.11, 0.098, 0.077), kind('gravel', 0.118, 0.106, 0.088));
-    stoneKind = !crag ? grit : wide(either(cliff, crag, grit), look.ridge ? 'farCrags' : 'farRocks', [0.1, 0.1, 0.08], 7, [44, 140]);
-    stone = photoOnLand(P, N, stoneKind.index, stoneKind.metres, { bend, k: 2, turn: 0.12, cells: 1.1 });
+    // (rock is broken alike at every size: from some way off the same photograph laid seven times as wide has the joints and ledges of a whole
+    // face, where the one of two metres had only its mean colour left, and the one from the air texels as wide as a hand)
+    const face = crag ? smoothstep(20, 58, dist).mul(cliff).toVar() as Float : float(0), whole = step(dice(9), face).toVar() as Float;
+    if (crag) crag = { ...crag, metres: crag.metres.mul(whole.mul(6).add(1)) as Float };
+    stoneKind = !crag ? grit : wide(either(cliff, crag, grit), look.ridge ? 'farCrags' : 'farRocks', [0.1, 0.1, 0.08], 7, [130, 300]);
+    stone = photoOnLand(P, N, stoneKind.index, stoneKind.metres, { bend: mix(bend, float(1.2), whole) as Float, k: 2, turn: 0.12, cells: 1.1 });
     grassC = floorC = vec4(cover.colour, cover.height.mul(1 - HEIGHT_FLOOR).add(HEIGHT_FLOOR)) as unknown as Vec4;
   } else {
     grassC = c4(`${grassName}_c`, grassAt), floorC = c4('floor_c', floorAt);
@@ -400,14 +406,15 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
       const thick = bed(43, 19, 0), thin = bed(8.7, 5.3, 0.3);
       const slid = texture(macro, vec2(P.x.add(P.z).div(41).add(P.y.div(90)), P.y.div(38).add(0.4))) as unknown as Vec4;
       const drape = smoothstep(0.4, 0.58, slid.r.mul(0.55).add(thin.a.mul(0.25)).add(rill.r.mul(0.2))).toVar();
-      const bare = sheer.mul(drape.oneMinus());
       const hard = smoothstep(0.4, 0.62, thick.r.mul(0.5).add(thin.g.mul(0.5))).toVar();
       const joints = float(1).sub(cut(rill.b)).mul(hard).mul(0.55);
+      // (these beds have texels as wide as a hand: from where the photographed rock shows ledges of its own they step back)
+      const own = wild ? mix(0.8, 0.25, smoothstep(30, 75, dist)) : float(1), bare = sheer.mul(drape.oneMinus()).mul(own), grown = sheer.mul(drape).mul(own);
       const plan = float(1).sub(sheer.mul(0.92));
       relief = ribs.mul(steep).mul(0.95).add(tuft.mul(open).mul(0.42)).mul(plan)
-        .add(hard.mul(0.95).add(thin.r.mul(0.5)).sub(joints.mul(0.6)).mul(bare)).add(thin.b.add(rill.g.mul(0.6)).mul(0.5).mul(sheer).mul(drape)) as Float;
+        .add(hard.mul(0.95).add(thin.r.mul(0.5)).sub(joints.mul(0.6)).mul(bare)).add(thin.b.add(rill.g.mul(0.6)).mul(0.5).mul(grown)) as Float;
       tone = ribs.sub(0.55).mul(0.8).mul(steep).add(tuft.sub(0.5).mul(wild ? 0.35 : 0.78).mul(open)).mul(plan)
-        .add(hard.sub(0.5).mul(0.3).add(thin.b.sub(0.5).mul(0.6)).sub(joints.mul(0.45)).mul(bare)).add(thin.b.sub(0.5).add(rill.g.sub(0.5)).mul(0.5).mul(sheer).mul(drape)) as Float;
+        .add(hard.sub(0.5).mul(0.3).add(thin.b.sub(0.5).mul(0.6)).sub(joints.mul(0.45)).mul(bare)).add(thin.b.sub(0.5).add(rill.g.sub(0.5)).mul(0.5).mul(grown)) as Float;
       const turf = mix(vec3(0.62, 0.62, 0.46), vec3(0.5, 0.68, 0.34), smoothstep(0.42, 0.6, thin.r.mul(0.6).add(rill.a.mul(0.4))));
       rockCol = rockCol.mul(mix(vec3(1), mix(mix(vec3(0.76, 0.75, 0.66), vec3(0.98, 1.03, 1), hard), turf, drape), sheer)) as unknown as Vec3;
       tuft = tuft.mul(plan) as Float;
