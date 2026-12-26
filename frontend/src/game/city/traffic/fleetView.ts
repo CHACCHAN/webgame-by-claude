@@ -120,7 +120,8 @@ class SolidMaterial extends Listed {
     this.clearcoatNode = k.c.w.mul(open) as never;
     // (under its clear coat paint has hardly a gloss of its own: with it a dark car stood in a haze of sky)
     this.specularIntensityNode = float(1).sub(k.c.w.mul(0.85)) as never;
-    this.image = mirrored(k.s.z.mul(open).mul(smoothstep(0.05, 0.55, sky)), 1).mul(mix(vec3(1), k.c.xyz, k.s.y.mul(float(1).sub(k.c.w))));
+    // (bare metal has no coat; the flakes in a paint lie under one)
+    this.image = mirrored(k.s.z.mul(open).mul(smoothstep(0.05, 0.55, sky)).mul(float(1).sub(k.s.y.mul(float(1).sub(k.c.w)))), 1, true, { colour: albedo.mul(k.s.y).mul(smoothstep(0.02, 0.6, sky)), rough: k.s.x });
     this.shine = k.shine.xyz.mul(t.rgb);
     this.emissiveNode = albedo.mul(k.shine.w) as never;
     this.aoNode = trafficSky().mul(here) as never;

@@ -59,6 +59,11 @@ def arrays(v, rays):
     bvh = BVHTree.FromPolygons(np.concatenate([P, ground]).tolist(), np.concatenate([solid, np.array([(0, 2, 1), (0, 3, 2)]) + len(P)]).tolist(), all_triangles=True)
     P, N, T, U = weld(P, N, T, U)
     sky = pk.sky_share(bvh, P, N, rays, 0.7, 0.004)
+    # (a corner of the paint under the edge of a bright frame sees nothing, the next one is a hand's breadth away, and between the two lay a dark wedge
+    # on a white nose: such a corner is asked again from in front of the frame)
+    hid = (np.array([FL.L[n]['paint'] > 0 for n in FL.NAMES])[U[:, 4].astype(int)]) & (sky < 0.6)
+    if hid.any():
+        sky[hid] = np.maximum(sky[hid], pk.sky_share(bvh, P[hid], N[hid], rays, 0.7, 0.016))
     # (what stands in a cabin has the light of its windows and not of the whole sky, however far it is from the next thing: a taxi's white covers glared)
     within = np.array([n.split('_lit')[0] in INSIDE for n in FL.NAMES])[U[:, 4].astype(int)]
     if v.id != 'scooter' and within.any():
