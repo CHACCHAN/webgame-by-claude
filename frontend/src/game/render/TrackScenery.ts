@@ -166,6 +166,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
         bare: terrain.landform === RIDGE,
         seeps: draining,
         roofs,
+        across: [track.startS, track.finishS],
         townFrom: town < 0 ? undefined : town * DS,
         entries: town < 0 ? undefined : [{ ...KIRIFURI_TOWN.access, street: true }, KIRIFURI_F1.access],
       }, detail) as unknown as THREE.MeshStandardMaterial)
@@ -542,6 +543,20 @@ function gridNormals(p: Float32Array, index: Uint16Array | Uint32Array) {
   return n;
 }
 
+/** the far grid's heights with the near grid's where it lies sunk under that one (`track/terrain.ts`) */
+export function trueHeights(g: HeightGrid, terrain: TerrainData): Float32Array {
+  const out = g.heights.slice(), n = terrain.near, x1 = n.x0 + (n.nx - 1) * n.cell, z1 = n.z0 + (n.nz - 1) * n.cell;
+  for (let j = 0; j < g.nz; j++) {
+    const z = g.z0 + j * g.cell;
+    if (z < n.z0 || z > z1) continue;
+    for (let i = 0; i < g.nx; i++) {
+      const x = g.x0 + i * g.cell;
+      if (x >= n.x0 && x <= x1) out[j * g.nx + i] = terrain.heightAt(x, z);
+    }
+  }
+  return out;
+}
+
 /**
  * A height grid's mesh. true = the layered material's surf, 'low' = packed ground colour
  * with world-space projections, false = the fallback with separate UVs and vertex colours.
@@ -586,7 +601,15 @@ export function gridGeometry(g: HeightGrid, terrain: TerrainData, near: boolean,
   const pos = new THREE.BufferAttribute(positions, 3);
   geo.setIndex(new THREE.BufferAttribute(index, 1));
   geo.setAttribute('position', pos);
-  const normals = gridNormals(positions, index);
+  // (under the near grid the far one lies sunk. Its last row before the near grid's border, which one sees, leans as the land
+  // does, not down that step: it stood on the horizon as a white line, lit by the low sun like a wall)
+  const lies = near ? heights : trueHeights(g, terrain);
+  let true3 = positions;
+  if (!near) {
+    true3 = positions.slice();
+    for (let a = 0; a < count; a++) true3[a * 3 + 1] = lies[a];
+  }
+  const normals = gridNormals(true3, index);
   geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
   if (uv) geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   if (uv1) geo.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
@@ -600,8 +623,8 @@ export function gridGeometry(g: HeightGrid, terrain: TerrainData, near: boolean,
         const x = x0 + i * cell, z = z0 + j * cell, y = heights[vi];
         const beyond = near && g.edgeDist ? g.edgeDist[vi] : 1e6;
         // convex (a spur, a bank's shoulder) above 0.5, hollow below: the land's second derivative, per metre
-        const lap = ((i ? heights[vi - 1] : y) + (i + 1 < nx ? heights[vi + 1] : y)
-          + (j ? heights[vi - nx] : y) + (j + 1 < nz ? heights[vi + nx] : y) - 4 * y) / (cell * cell);
+        const lap = ((i ? lies[vi - 1] : lies[vi]) + (i + 1 < nx ? lies[vi + 1] : lies[vi])
+          + (j ? lies[vi - nx] : lies[vi]) + (j + 1 < nz ? lies[vi + nx] : lies[vi]) - 4 * lies[vi]) / (cell * cell);
         // The same weights as groundCover, without a pair allocation per vertex.
         const urban = townWeight(terrain, x, z);
         const forest = forestCover(terrain, x, y, z, urban, beyond < 320 ? views : undefined);
@@ -1147,8 +1170,9 @@ function buildSigns(
     vendingSpot.on = true;
   }
 
-  // start & finish lines on the road (their gates are tougeStructures.ts'; the cones on the shoulders went on 12-03)
-  for (const s of [track.startS, track.finishS]) {
+  // start & finish lines on the road (their gates are tougeStructures.ts'; the cones on the shoulders went on 12-03): the road's
+  // material paints them (`RoadLook.across`), here only where it is the plain one
+  if (!layersLoaded()) for (const s of [track.startS, track.finishS]) {
     const i = Math.round(s);
     const hw = track.width[i] / 2 + SHOULDER + 0.6;
     const yaw = track.heading[i];

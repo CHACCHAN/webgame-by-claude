@@ -67,10 +67,11 @@ export function bankShrubs(o: BankPlace, out: number[]): number {
     const k = kindAt(x * 100, z * 100);
     if (k < 0 || !((YARD >> k) & 1)) continue;
     const up = upAt(h, x * 100, z * 100);
-    const from = (PLANTED >> k) & 1 ? GREEN : k === KIND.ballast ? RAIL : FROM + (o.mound ? o.mound(x, z) * (MOUND - FROM) : 0);
+    const mound = o.mound && !((PLANTED >> k) & 1) && k !== KIND.ballast ? o.mound(x, z) : 0, from = (PLANTED >> k) & 1 ? GREEN : k === KIND.ballast ? RAIL : FROM + mound * (MOUND - FROM);
     if (up[1] > from || up[1] < TO) continue;
-    // (more of them the steeper it is; in clumps, with grass between)
-    if (clump(x0 + x, z0 + z, 3.1, 63) * 0.75 + hash(X, Z, 64) * 0.25 > 0.45 + Math.min(0.35, (from - up[1]) * 6)) continue;
+    // (more of them the steeper it is; in clumps, with grass between; a mound in a yard, up against a house, is one bed of them:
+    // grass alone looked like a heap somebody had left there)
+    if (clump(x0 + x, z0 + z, 3.1, 63) * 0.75 + hash(X, Z, 64) * 0.25 > 0.45 + 0.3 * mound + Math.min(0.35, (from - up[1]) * 6)) continue;
     let free = !built(x, z);
     for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (!free) break;
