@@ -117,6 +117,8 @@ const SQUARES = {
   stop4: [1936, 480, 112, 48], stop5: [1936, 528, 112, 48], gate: [1936, 576, 112, 64], works: [1936, 640, 112, 160], fares: [1936, 800, 112, 100], map: [1936, 900, 112, 112],
   // (what hangs where people live: `notices.ts`)
   head: [1936, 1012, 112, 20], drill: [1936, 1032, 112, 158], feast: [1936, 1190, 112, 158], child: [1936, 1348, 56, 168], nopark: [1992, 1348, 56, 168], own: [1936, 1516, 112, 80], camera: [1936, 1596, 112, 80], dog: [1936, 1676, 112, 80],
+  // (a car park's mast: `carParks.ts`)
+  mast: [1936, 1756, 112, 160], price: [1936, 1916, 112, 64], room: [1936, 1980, 56, 20], full: [1992, 1980, 56, 20], let: [1936, 2000, 112, 48],
 } as const;
 export const squareUv = (k: keyof typeof SQUARES): Uv => { const [x, y, w, h] = SQUARES[k], e = 1.5; return [SECOND + (x + e) / 2048, 1 - (y + h - e) / 2048, SECOND + (x + w - e) / 2048, 1 - (y + e) / 2048]; };
 export const plateUv = (k: number) => third((k % 12) * 170, 1332 + Math.floor(k / 12) * 42, 170, 42);

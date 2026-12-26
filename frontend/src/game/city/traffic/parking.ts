@@ -185,8 +185,16 @@ function reached(g: Uint8Array): Uint8Array {
   return out;
 }
 
-/** The bays of a sheet and who stands in them, and those at the kerbs of its streets. */
-export function park(sheet: Sheet, roads: Roads | null = null, shut: readonly Strip[] = []): Parked {
+/** what `park` has found out about a sheet, cell by cell (`CELL` m, `SHEET / CELL` to a row): what lies there, where the middle of a vehicle can come to, what is taken (2 a bay, 1 an aisle or the ground before a front) */
+export interface Yards {
+  /** per row of bays: the end of its back edge (m, city), the way along it (its bays are on the right), how many */
+  rows: [number, number, number, number, number][];
+  ground: Uint8Array;
+  way: Uint8Array;
+  taken: Uint8Array;
+}
+/** The bays of a sheet and who stands in them, and those at the kerbs of its streets. `yards`: for who wants to know more (`tools/city/car-parks.ts`). */
+export function park(sheet: Sheet, roads: Roads | null = null, shut: readonly Strip[] = [], yards?: (y: Yards) => void): Parked {
   const g = groundOf(sheet), x0 = sheet.i * SHEET, z0 = sheet.j * SHEET;
   for (const { pts: p, r } of shut) for (let i = 0; i + 3 < p.length; i += 2) {
     const ax = p[i] - x0, az = p[i + 1] - z0, bx = p[i + 2] - x0, bz = p[i + 3] - z0, dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
@@ -248,7 +256,7 @@ export function park(sheet: Sheet, roads: Roads | null = null, shut: readonly St
   });
   // the longest first; the bays are on the right of an edge
   edges.sort((a, b) => b[4] - a[4] || a[0] - b[0] || a[1] - b[1]);
-  const stands: number[] = [], stripes: number[] = [];
+  const stands: number[] = [], stripes: number[] = [], rows: Yards['rows'] = [];
   const cell = (x: number, z: number) => (x < 0 || z < 0 || x >= SHEET || z >= SHEET ? -1 : Math.floor(z / CELL) * N + Math.floor(x / CELL));
   for (const [ax, az, ux, uz, L] of edges) {
     const nx = -uz, nz = ux, fits = (s: number) => {
@@ -276,6 +284,7 @@ export function park(sheet: Sheet, roads: Roads | null = null, shut: readonly St
         continue;
       }
       // ---- a row
+      rows.push([x0 + ax + ux * s, z0 + az + uz * s, ux, uz, n]);
       for (let a = 0.25; a < n * BAY.wide; a += 0.4) for (let d = 0.1; d < BAY.deep + BAY.aisle; d += 0.4) {
         const c = cell(ax + ux * (s + a) + nx * d, az + uz * (s + a) + nz * d);
         // (2: a bay, 3: an aisle: no bay in it, but another row may use it)
@@ -297,6 +306,7 @@ export function park(sheet: Sheet, roads: Roads | null = null, shut: readonly St
       s += n * BAY.wide + 0.5;
     }
   }
+  yards?.({ rows, ground: g, way, taken });
   if (roads) kerbs(sheet, g, roads, shut, stands);
   return { stands: Float32Array.from(stands), stripes: Float32Array.from(stripes) };
 }

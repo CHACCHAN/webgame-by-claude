@@ -20,17 +20,17 @@ const SHADE = paint('#8f9490', STUFF.worn);
 const STEELS = ['#c3c6c3', '#8f9698', '#a9b3ad', '#5b5550'] as const;
 
 /** a frame on the ground: `u` m along (dx, dz), `h` up, `v` m to its right seen along it */
-interface Frame {
+export interface Frame {
   at: (u: number, h: number, v: number) => V3;
   box: (to: Solids, u: number, v: number, h0: number, h1: number, w: number, d: number, c: Paint, faces?: number) => void;
 }
-const frame = (x: number, y: number, z: number, dx: number, dz: number): Frame => {
+export const frame = (x: number, y: number, z: number, dx: number, dz: number): Frame => {
   const at = (u: number, h: number, v: number): V3 => [x + dx * u - dz * v, y + h, z + dz * u + dx * v];
   return { at, box: (to, u, v, h0, h1, w, d, c, faces = 63) => to.box(x + dx * u - dz * v, z + dz * u + dx * v, y + h0, y + h1, w, d, dx, dz, c, faces) };
 };
 /** a picture on a flat face from `a` (bottom left as one sees it) to `b` (bottom right), `h0` … `h1` up */
 type Hang = (a: V3, b: V3, h: number, uv: Uv, lit: number, seed: number, wear?: number) => void;
-const hanging = (o: { walls: StreetOut['faces'] }): Hang => (a, b, h, uv, lit, seed, wear = 0.2) =>
+export const hanging = (o: { walls: StreetOut['faces'] }): Hang => (a, b, h, uv, lit, seed, wear = 0.2) =>
   o.walls.board(a, b, [b[0], b[1] + h, b[2]], [a[0], a[1] + h, a[2]], uv, lit, { make: lit > 0 ? MAKE.box : MAKE.plate, box: CASE.alu, seed, wear });
 
 // ---- roofs on posts

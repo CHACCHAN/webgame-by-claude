@@ -77,4 +77,18 @@ window.STATION = (K) => {
   at(1936, 1516, 112, 80, (w, h) => { fill(W0, 0, 0, w, h), box(3, 3, w - 6, h - 6, RED, 2), text('私有地につき', 14, 12, w - 28, 15, 'ud', INK, { stretch: 1.6 }), text('駐車禁止', 12, 32, w - 24, 28, 'goth', RED, { stretch: 1.5 }), text('管理者', 72, 65, 30, 8, 'udr', INK, { stretch: 1.4 }); });
   at(1936, 1596, 112, 80, (w, h) => { fill('#f3c400', 0, 0, w, h), fill('#17191b', 0, 0, w, 20), text('防犯カメラ', 14, 3, w - 28, 14, 'ud', '#f3c400', { stretch: 1.6 }), round(16, 34, 30, 16, 3, '#17191b'), disc(48, 42, 7, '#17191b'), disc(48, 42, 3, '#f3c400'), text('作動中', 60, 30, 44, 22, 'goth', INK, { stretch: 1.4 }), text('朧町会', 38, 62, 36, 9, 'udr', INK, { stretch: 1.4 }); });
   at(1936, 1676, 112, 80, (w, h) => { fill('#e8f0e4', 0, 0, w, h), box(3, 3, w - 6, h - 6, GRN, 2), text('犬のフンは', 12, 12, w - 24, 16, 'ud', GRN, { stretch: 1.6 }), text('飼い主が', 12, 32, w - 24, 16, 'ud', INK, { stretch: 1.6 }), text('持ち帰りましょう', 12, 53, w - 24, 13, 'ud', INK, { stretch: 1.7 }); });
+  // ---- a car park's mast (`carParks.ts`): whose it is, what it costs, whether there is room; the board of one that is let by the month
+  at(1936, 1756, 112, 160, (w, h) => {
+    const YEL = '#ffd21a';
+    fill('#1246a8', 0, 0, w, h), fill(YEL, 0, h - 38, w, 38), round(8, 8, 54, 58, 7, W0), text('P', 19, 12, 32, 50, 'latin', '#1246a8');
+    text('24', 66, 12, 38, 26, 'latin', YEL, { stretch: 1.2 }), text('時間営業', 67, 44, 38, 14, 'ud', W0, { stretch: 1.6 });
+    text('コインパーキング', 7, 72, w - 14, 17, 'goth', W0, { stretch: 1.9 }), text('ひだまりパーク', 9, 96, w - 18, 17, 'ud', YEL, { stretch: 1.6 });
+    text('最大料金', 8, h - 34, w - 16, 16, 'goth', INK, { stretch: 1.9 }), text('全日あり・1台から', 12, h - 15, w - 24, 11, 'ud', RED, { stretch: 1.7 });
+  });
+  at(1936, 1916, 112, 64, (w, h) => {
+    fill(W0, 0, 0, w, h), fill(RED, 0, 0, w, 15), text('昼間 8:00-20:00', 6, 3, w - 12, 9, 'ud', W0, { stretch: 1.6 }), text('60分', 6, 19, 36, 18, 'goth', INK, { stretch: 1.3 }), text('400円', 44, 17, 62, 22, 'goth', RED, { stretch: 1.3 });
+    fill('#1246a8', 0, 42, w, 22), text('最大料金', 5, 47, 38, 12, 'ud', W0, { stretch: 1.6 }), text('1,800円', 47, 45, 60, 16, 'goth', '#ffd21a', { stretch: 1.4 });
+  });
+  for (const [x, t, c] of [[1936, '空車', '#2dff6a'], [1992, '満車', '#ff3a22']]) at(x, 1980, 56, 20, (w, h) => { fill('#0c0e10', 0, 0, w, h), text(t, 7, 2, w - 14, h - 4, 'goth', c, { stretch: 1.5 }); });
+  at(1936, 2000, 112, 48, (w, h) => { fill(W0, 0, 0, w, h), box(2, 2, w - 4, h - 4, BLU, 2), text('月極駐車場', 8, 7, w - 16, 19, 'goth', BLU, { stretch: 1.5 }), text('空きあり 0000-31-5520', 9, 31, w - 18, 10, 'ud', INK, { stretch: 1.6 }); });
 };
