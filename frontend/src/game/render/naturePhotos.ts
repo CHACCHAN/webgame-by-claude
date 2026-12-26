@@ -1,5 +1,6 @@
 import { cameraWorldMatrix, cos, cross, dFdx, dFdy, exp2, float, floor, fract, mix, normalize, positionView, sign, sin, step, texture, vec2, vec3, vec4 } from 'three/tsl';
 import type { CourseInfo } from '../track/courses';
+import { RIDGE } from '../track/landforms';
 import { gpuRoom } from './gpuRoom';
 import { grain } from './grain';
 import { numbers } from './litter';
@@ -33,39 +34,53 @@ const LAND: readonly NatureLayer[] = [
 export const NATURE_LAYERS = { field: FIELD, land: LAND } as const;
 type Kit = keyof typeof NATURE_LAYERS;
 
+/** … of which one course shows these (`terrainMaterial.ts`): farmland has no cliffs and no wood of its own, only a ridge has bare crags. The others come with the course that wants them. */
+const NOT_ON: Record<'fields' | 'ridge' | 'hills', readonly NatureLayer[]> = {
+  fields: ['mossFloor', 'twigs', 'bank', 'rockMossy', 'rock', 'strata', 'crag', 'farTurf', 'farRocks', 'farCrags', 'farCanopy', 'farCedar', 'barkCedar', 'sprayed'],
+  ridge: ['farRocks'],
+  hills: ['strata', 'crag', 'farCrags'],
+};
+export function natureLayersOf(course: Pick<CourseInfo, 'style' | 'landform'>): readonly NatureLayer[] {
+  if (course.style === 'airbase') return FIELD;
+  const without = NOT_ON[course.style === 'autobahn' ? 'fields' : course.landform === RIDGE ? 'ridge' : 'hills'];
+  return LAND.filter((l) => !without.includes(l));
+}
+
 let photos: SurfaceArray | null = null, turn = 0;
 const kits = new Map<Kit, SurfaceArray>(), coming = new Map<Kit, Promise<void>>();
 
 const kitOf = (course: Pick<CourseInfo, 'style'>): Kit | null => (course.style === 'airbase' ? 'field' : course.style === 'touge' || course.style === 'autobahn' ? 'land' : null);
 
 /**
- * Those of a course, before its materials are made (`naturePhotos()` is then this course's). Fetched once a session; without
- * them (another quality, a card without the room, a failed load) the ground keeps its old layers.
+ * Those of a course, before its materials are made (`naturePhotos()` is then this course's). Each picture is fetched once a session;
+ * without them (another quality, a card without the room, a failed load) the ground keeps its old layers.
  */
 export function loadNaturePhotos(renderer: GameRenderer, course: CourseInfo, detail: number): Promise<void> | null {
   photos = null;
   const mine = ++turn;
   const kit = detail >= 3 && gpuRoom.textures > 16 ? kitOf(course) : null;
   if (!kit) return null;
-  const here = kits.get(kit);
-  if (here) {
+  const here = kits.get(kit), wanted = natureLayersOf(course);
+  if (here && wanted.every((l) => here.has(l))) {
     photos = here;
     return null;
   }
-  let load = coming.get(kit);
-  if (!load) {
-    load = SurfaceArray.load(renderer, 'nature', 1024, NATURE_LAYERS[kit])
-      .then((a) => {
-        a.upload();
-        kits.set(kit, a);
-      })
-      .catch((e: unknown) => console.warn('the photographed grounds did not come:', e))
-      .finally(() => coming.delete(kit));
-    coming.set(kit, load);
-  }
+  // (one after the other: what another course has asked for is on its way into the same array)
+  const load = (coming.get(kit) ?? Promise.resolve())
+    .then(async () => {
+      const there = kits.get(kit);
+      if (there) return there.more(wanted);
+      const made = await SurfaceArray.load(renderer, 'nature', 1024, NATURE_LAYERS[kit], undefined, wanted);
+      made.upload();
+      kits.set(kit, made);
+    })
+    .catch((e: unknown) => console.warn('the photographed grounds did not come:', e))
+    .finally(() => coming.get(kit) === load && coming.delete(kit));
+  coming.set(kit, load);
   return load.then(() => {
     // (another course may have been asked for meanwhile)
-    if (mine === turn) photos = kits.get(kit) ?? null;
+    const a = kits.get(kit);
+    if (mine === turn) photos = a && wanted.every((l) => a.has(l)) ? a : null;
   });
 }
 
@@ -87,6 +102,7 @@ export interface Photo {
 /** one of the array's pictures as TSL sees it: its number and how wide it is */
 export function layerOf(name: NatureLayer): { index: number; metres: number; mean: [number, number, number]; rough: number } {
   const a = photos!, index = a.at(name), l = a.layers[index];
+  if (!a.has(name)) console.warn(`${name} is shown but not among the pictures of this course (natureLayersOf)`);
   return { index, metres: l.metres, mean: l.mean, rough: l.rough };
 }
 

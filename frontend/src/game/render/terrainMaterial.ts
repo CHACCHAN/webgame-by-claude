@@ -229,13 +229,13 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     const loose = dice(3).sub(0.5).mul(0.1).toVar(), speck = near.g.sub(0.5).mul(0.55).add(near.b.sub(0.5).mul(0.35)).add(loose).toVar() as Float;
     const over_ = (v: Float, from: number) => step(from, v.add(speck)) as Float;
     // under the trees: needles and twigs of the cedars, elsewhere broad leaves, moss where it stays damp
-    const wood = either(over_(zone.r as Float, 0.6), kind('mossFloor', 0.082, 0.076, 0.036), either(over_(zone.b as Float, 0.53), kind('leaves', 0.08, 0.064, 0.044), kind('needles', 0.105, 0.072, 0.046)));
+    const wood = look.fields ? null : either(over_(zone.r as Float, 0.6), kind('mossFloor', 0.082, 0.076, 0.036), either(over_(zone.b as Float, 0.53), kind('leaves', 0.08, 0.064, 0.044), kind('needles', 0.105, 0.072, 0.046)));
     // in the open: turf, with the bare brown soil and its first green on what is too steep for it
     // (grass and creepers hold on up to some 50°; bare are patches, and the cut while it is new)
     const bare = over_(slope.mul(1.2).add(zone.g.mul(0.42)).add(cut.mul(0.08)) as Float, 0.68);
     const turf = look.grass === 'grass' ? kind('grass', 0.072, 0.078, 0.027) : either(over_(zone.a as Float, 0.52), kind('grass', 0.058, 0.074, 0.024), kind('twigs', 0.085, 0.084, 0.04));
     const field = look.fields ? kind('grass', 0.1268, 0.1614, 0.0346) : either(bare, kind('bank', 0.082, 0.067, 0.041), turf);
-    coverKind = look.fields ? field : either(step(dice(4), floorW), wood, field);
+    coverKind = wood ? either(step(dice(4), floorW), wood, field) : field;
     // From some way off neither a leaf nor a stone is seen any more, but the clumps, hollows and outcrops they lie in: there
     // the ground takes its light and dark from a photograph of a hillside from the air, in its own colour.
     const away = smoothstep(16, 62, dist).toVar() as Float;
@@ -252,10 +252,10 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     cover = photoOnLand(P, N, coverKind.index, coverKind.metres, { bend: crown ? mix(bend, float(1), crown) as Float : bend, k: 1, steep: 0.8 });
     // stones: crushed ones by the road, what came down at the foot of a slope, and the rock itself
     const cliff = step(gravelW.add(0.02), rockW.add(loose)) as Float;
-    const crag = look.ridge ? either(over_(zone.r as Float, 0.55), kind('strata', 0.088, 0.082, 0.071), kind('crag', 0.15, 0.13, 0.105)) : either(over_(zone.r as Float, 0.5), kind('rockMossy', 0.12, 0.122, 0.088), kind('rock', 0.125, 0.117, 0.098));
+    const crag = look.fields ? null : look.ridge ? either(over_(zone.r as Float, 0.55), kind('strata', 0.088, 0.082, 0.071), kind('crag', 0.15, 0.13, 0.105)) : either(over_(zone.r as Float, 0.5), kind('rockMossy', 0.12, 0.122, 0.088), kind('rock', 0.125, 0.117, 0.098));
     // (a yard is crushed stone: no slab of the hillside comes through there)
     const grit = either(over_(zone.g.sub(urban) as Float, 0.56), kind('stony', 0.11, 0.098, 0.077), kind('gravel', 0.118, 0.106, 0.088));
-    stoneKind = look.fields ? grit : wide(either(cliff, crag, grit), look.ridge ? 'farCrags' : 'farRocks', [0.1, 0.1, 0.08], 7);
+    stoneKind = !crag ? grit : wide(either(cliff, crag, grit), look.ridge ? 'farCrags' : 'farRocks', [0.1, 0.1, 0.08], 7);
     stone = photoOnLand(P, N, stoneKind.index, stoneKind.metres, { bend, k: 2, turn: 0.12, cells: 1.1 });
     grassC = floorC = vec4(cover.colour, cover.height.mul(1 - HEIGHT_FLOOR).add(HEIGHT_FLOOR)) as unknown as Vec4;
   } else {
