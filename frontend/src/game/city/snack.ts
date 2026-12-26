@@ -20,7 +20,8 @@ const BULB: Paint = [1, 0.7, 0.4, STUFF.lamp];
 
 /**
  * A pane of frosted amber glass, m along the wall and over its zero, `o` out of it: brightest where the lamp behind it hangs (`lu`, `ly`), browner and darker
- * away from it, a shade darker where somebody's back or a bottle stands before it. (One colour for all of it was a slab of yellow light.)
+ * away from it, a shade darker where somebody's back or a bottle stands before it. (One colour for all of it was a slab of yellow light. `level` 0.1 = as bright as a sign:
+ * a lamp's paint is drawn 22 times as bright.)
  */
 function frosted(out: Solids, f: Plane, u0: number, u1: number, y0: number, y1: number, o: number, lu: number, ly: number, level: number, seed: number) {
   const n = Math.max(1, Math.round((u1 - u0) / 0.09)), m = Math.max(1, Math.round((y1 - y0) / 0.1)), first = out.count;
@@ -61,7 +62,7 @@ export function snack(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, 
     for (const [m, n] of [[a + 0.13, a + 0.15], [b - 0.15, b - 0.13]]) f.box(low, m, n, p, q, o, o + 0.012, leaf, 11);
     for (const h of [p, q - 0.02]) f.box(low, a + 0.15, b - 0.15, h, h + 0.02, o, o + 0.012, leaf, 8 | 16 | 32);
   } else f.box(low, a + 0.07, b - 0.07, low0, y0 + 0.3, o, o + 0.004, BRASS, 8 | 16);
-  const pane = d.int(3), hand = left ? b - 0.12 : a + 0.12, level = 0.15 + 0.4 * hash(own, 1) ** 1.5, lu = door + 0.3 * (hash(own, 2) - 0.5), ly = y0 + 1.35 + 0.5 * hash(own, 3);
+  const pane = d.int(3), hand = left ? b - 0.12 : a + 0.12, level = 0.05 + 0.14 * hash(own, 1) ** 1.5, lu = door + 0.3 * (hash(own, 2) - 0.5), ly = y0 + 1.35 + 0.5 * hash(own, 3);
   if (pane === 0) frosted(low, f, door - 0.07, door + 0.07, y0 + 0.8, y0 + 1.72, o + 0.012, lu, ly, level, own), f.box(low, door - 0.09, door - 0.07, y0 + 0.78, y0 + 1.74, o, o + 0.022, frame), f.box(low, door + 0.07, door + 0.09, y0 + 0.78, y0 + 1.74, o, o + 0.022, frame);
   else if (pane === 1) for (let k = 0; k < 6; k++) { const q = door - 0.2 + (k % 2) * 0.21, h = y0 + 1.12 + Math.floor(k / 2) * 0.22; frosted(low, f, q, q + 0.19, h, h + 0.2, o + 0.01, lu, ly, level, own); }
   // (what does not let one see in has a plate on it instead)
@@ -103,7 +104,7 @@ export function snack(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, 
     f.box(low, m - L / 2 - 0.02, m + L / 2 + 0.02, y0 + 1.12, y0 + 1.16 + L * 1.414, t, t + 0.02, DARK), f.board(walls, 'Q', d.pick([12, 12, 11]), m - L / 2, m + L / 2, y0 + 1.14, y0 + 1.14 + L * 1.414, t + 0.024, 0, { make: MAKE.vinyl, box: CASE.white, seed: d.int(4096), wear: 0.5 });
     if (room > 1.2 && d.chance(0.45)) {
       const c = m < (r0 + r1) / 2 ? r1 - 0.32 : r0 + 0.32;
-      f.box(low, c - 0.27, c + 0.27, y0 + 1, y0 + 1.5, t, t + 0.03, frame), frosted(low, f, c - 0.23, c + 0.23, y0 + 1.04, y0 + 1.46, t + 0.032, c + 0.3 * (hash(own, 4) - 0.5), y0 + 1.5, 0.13 + 0.22 * hash(own, 5), own ^ 77);
+      f.box(low, c - 0.27, c + 0.27, y0 + 1, y0 + 1.5, t, t + 0.03, frame), frosted(low, f, c - 0.23, c + 0.23, y0 + 1.04, y0 + 1.46, t + 0.032, c + 0.3 * (hash(own, 4) - 0.5), y0 + 1.5, 0.05 + 0.09 * hash(own, 5), own ^ 77);
       for (let k = -2; k <= 2; k++) f.box(low, c + k * 0.1 - 0.006, c + k * 0.1 + 0.006, y0 + 1.02, y0 + 1.48, t + 0.05, t + 0.062, STEEL);
     } else if (room > 0.75 && over) {
       const c = m < (r0 + r1) / 2 ? r1 - 0.14 : r0 + 0.14;
