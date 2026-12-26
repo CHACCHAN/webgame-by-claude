@@ -4,8 +4,7 @@ import {
   Fn, abs, attribute, cameraProjectionMatrix, clamp, float, floor, fract, fwidth, max, min, mix, modelViewMatrix, normalMap, normalWorldGeometry, positionLocal, positionPrevious, positionWorld,
   screenSize, smoothstep, step, texture, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
-import { gathering } from './grain';
-import { dice, naturePhotos, photoConcrete } from './naturePhotos';
+import { naturePhotos, photoConcrete } from './naturePhotos';
 import { retroreflective } from './retroreflect';
 import { layerTexture, type LayerName } from './surfaceTextures';
 import type { Float, Vec2, Vec3, Vec4 } from './tslNoise';
@@ -318,9 +317,9 @@ export function netMaterial(woven = false): MeshStandardNodeMaterial {
     mat.maskNode = a.greaterThan(level);
     return mat;
   }
-  // Quality ultra, where the frames are gathered over time (`gathering`): the net as it is made, wire of 3.6 mm in meshes of 5 cm, and as
-  // much of a pixel as it covers is the chance that it is drawn there. So it thins out to a veil and never ends at a post, as
-  // the cut-out does thirty metres off (the picture's wires, twelve millimetres thick, were a trellis).
+  // Quality ultra: the net as it is made, wire of 3.6 mm in meshes of 5 cm, and as much of a pixel as it covers is how much of it is laid
+  // over what stands behind. So it thins out to a veil and never ends at a post, as the cut-out does thirty metres off (the picture's
+  // wires, twelve millimetres thick, were a trellis; drawn by chance, frame by frame, only the crossings were left, as loose glittering dots).
   const HALF = 0.036, across = vec2(st.x.add(st.y), st.x.sub(st.y)).mul(14.14) as unknown as Vec2, step1 = fwidth(across) as unknown as Vec2;
   const wire = (at: Float, by: Float) => {
     const off = abs(fract(at).sub(0.5)).negate().add(0.5) as Float, wide = max(by, 1e-3) as Float;
@@ -328,6 +327,9 @@ export function netMaterial(woven = false): MeshStandardNodeMaterial {
     return mix(line, float(2 * HALF), smoothstep(0.45, 0.9, by)) as Float;
   };
   const open = float(1).sub(wire(across.x as Float, step1.x as Float)).mul(float(1).sub(wire(across.y as Float, step1.y as Float))) as Float;
-  mat.maskNode = mix(step(level, a), step(dice(3), float(0.999).sub(open)), gathering as Float).greaterThan(0.5);
+  mat.transparent = true;
+  mat.depthWrite = false;
+  mat.metalness = 0.25;
+  mat.opacityNode = float(1).sub(open);
   return mat;
 }

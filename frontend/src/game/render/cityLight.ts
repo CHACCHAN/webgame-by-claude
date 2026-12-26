@@ -186,12 +186,13 @@ export const cityOpen = Fn(([P]: N[]) => {
 /** … and that of a vehicle in the traffic, which may be in a tunnel */
 export const trafficSky = (): N => citySky().mul(cityOpen(positionWorld).mul(0.8).add(0.2));
 /**
- * For level ground at a point (a tree's crown, per vertex: `vegetation.ts`): x, the share of the sky seen between the houses;
- * y, the same as an `aoNode` (1 where `townLight.ts` knows the light itself).
+ * For level ground at a point (a tree's crown, per vertex: `vegetation.ts`). `open`: the share of the sky seen between the houses;
+ * `ao`: the same as an `aoNode` (1 where `townLight.ts` knows the light itself); `glow`: the light of the shops and signs there.
  */
-export const citySkyAt = (P: N): N => {
-  const open: N = max(streetLight(P, vec3(0, 1, 0), float(0)).w, 0.02);
-  return vec2(open, mix(open, float(1), townShare(P)));
+export const cityCrownAt = (P: N): { open: N; ao: N; glow: N } => {
+  // (no normal: leaves hang every way, and the top of a roof up there would get nothing)
+  const light: N = streetLight(P, vec3(0, 0, 0), float(0)).toVar(), open: N = max(light.w, 0.02);
+  return { open, ao: mix(open, float(1), townShare(P)), glow: light.xyz };
 };
 
 /** 1 where the key light reaches a point past the houses, 0 in their shade (beyond the shadow map: `keyShadowNode`) */

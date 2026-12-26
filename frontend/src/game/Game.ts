@@ -17,7 +17,7 @@ import { CarVisual, TAIL_LAMP } from './render/CarVisual';
 import { jetLightSources } from './render/jetGround';
 import { REAR_LIGHT, rearLightSources } from './render/rearGround';
 import { clearing } from './render/instancing';
-import { canopyFace, crownDepth, crownFill, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, firmCrowns, sunflecks, turnedCards, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
+import { canopyFace, crownDepth, crownFill, crownGlow, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, firmCrowns, sunflecks, turnedCards, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
 import { WALLS } from './render/weatheredConcrete';
 import { DISTANT_WOOD, HILLSIDE } from './render/terrainMaterial';
 import { LITTER } from './render/litter';
@@ -375,6 +375,7 @@ export class Game {
   readonly distantWood = DISTANT_WOOD;
   readonly crownDepth = crownDepth;
   readonly crownFill = crownFill;
+  readonly crownGlow = crownGlow;
   /** the gaps between the leaves in a tree's shade: live, for a pair */
   readonly sunflecks = sunflecks;
   readonly walls = WALLS;

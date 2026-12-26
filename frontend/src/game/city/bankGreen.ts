@@ -21,7 +21,8 @@ const WAY = 0.55, OUT = 7;
 const BELOW = 0.55, DEEP = 0.36;
 /** cells of the houses' raster (cm); of the land's lattice */
 const CELL = 25, CELLS = (TILE * 100) / CELL, N = TILE / LATTICE;
-const PLANTED = (1 << KIND.green) | (1 << KIND.wood) | (1 << KIND.earth), YARD = PLANTED | (1 << KIND.lot) | (1 << KIND.tarred) | (1 << KIND.tiled) | (1 << KIND.dirt) | (1 << KIND.site) | (1 << KIND.ballast) | (1 << KIND.void), STREET = (1 << KIND.road) | (1 << KIND.pavement);
+// (not KIND.void: over a road's cut there is no land, and the shrubs of the bank that was there hung in the air)
+const PLANTED = (1 << KIND.green) | (1 << KIND.wood) | (1 << KIND.earth), YARD = PLANTED | (1 << KIND.lot) | (1 << KIND.tarred) | (1 << KIND.tiled) | (1 << KIND.dirt) | (1 << KIND.site) | (1 << KIND.ballast), STREET = (1 << KIND.road) | (1 << KIND.pavement);
 
 export interface BankPlace {
   h: Relief;

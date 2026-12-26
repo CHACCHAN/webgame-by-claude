@@ -1,7 +1,7 @@
 import { FIXED_VIEW, IMPOSTOR_STRIDE, MAX_VARIANTS, SMALL_STEP, STRIDE, forestInstances, shadowForests, type Chunk } from './forestInstances';
 import * as THREE from 'three';
 import { LeafMaterial, ThinLeafMaterial } from './dielectric';
-import { citySkyAt } from './cityLight';
+import { cityCrownAt } from './cityLight';
 import { DRAW_ORDER, FOREST } from './drawOrder';
 import type { FarShade } from './farShade';
 import { bakedShade } from './keyShadow';
@@ -133,9 +133,10 @@ export const canopyFace = uniform(0.35).setGroup(renderGroup);
 export const byNight = (c: N, much = 1): N => (mix(c, vec3((c as N).dot(vec3(0.3, 0.55, 0.15))), (night as N).mul(0.5 * much)) as N).mul(mix(1, 1 - 0.4 * much, night));
 /**
  * How much of it what grows on the ground takes: whole up to quality high; where the ground itself is a photograph (ultra) a
- * third: under a lamp the tufts stood grey on the ground they grow out of, which keeps its colour by night.
+ * third: under a lamp the tufts stood grey on the ground they grow out of, which keeps its colour by night. In a town hardly any:
+ * its crowns stand among signs, not in one's own headlights, and were black cut-outs before them.
  */
-const lowGrowth = (tree: boolean, town: boolean) => (!tree && !town && naturePhotos() ? 0.35 : 1);
+const lowGrowth = (tree: boolean, town: boolean) => (town ? 0.2 : !tree && naturePhotos() ? 0.35 : 1);
 const foliageTint = (t: N): N => mix(vec3(0.7, 0.83, 0.75), vec3(1.22, 1.12, 0.86), t).mul(kin.tint);
 const WIND = new THREE.Vector2(0.86, 0.51);
 
@@ -360,7 +361,7 @@ function parse(id: string, scene: THREE.Object3D, shadows: boolean): PlantModel 
 
 /**
  * A tree's shadow shape: rings around the trunk's axis, each as wide as the tree reaches at that height in that
- * direction (a little less: the cards' corners are air). `veg.a` says where it is crown (the shadow material cuts
+ * direction (the stem a little less: the cards' corners are air). `veg.a` says where it is crown (the shadow material cuts
  * its holes there), the other channels as the wind wants them for a stiff part.
  */
 function hullOf(src: THREE.BufferGeometry, frame: ImpostorFrame) {
@@ -384,10 +385,13 @@ function hullOf(src: THREE.BufferGeometry, frame: ImpostorFrame) {
     for (let k = 0; k < SECTORS; k++) mean += reach[b * SECTORS + k] / SECTORS;
     for (let k = 0; k < SECTORS; k++) {
       // (a direction the tree does not reach into at this height: no deeper a notch than half the ring)
-      const r = Math.max(reach[b * SECTORS + k], mean * 0.5, 0.12) * 0.8;
+      const own = Math.max(reach[b * SECTORS + k], mean * 0.5, 0.12) * 0.8, crown = own > 0.7;
+      // (round a crown it stands outside of the leaves, corners and all: their picture cuts the outline. Inside of them it was a
+      // heptagon's, and the shade of a crown on the road had ruled edges)
+      const r = crown ? Math.max(own, 0.7 * Math.max(reach[b * SECTORS + ((k + 1) % SECTORS)], reach[b * SECTORS + ((k + SECTORS - 1) % SECTORS)])) * 1.36 : own;
       const a = ((k + 0.5) / SECTORS - 0.5) * 2 * Math.PI;
       p.push(Math.cos(a) * r, ring === 0 ? 0 : ((b + 0.5) / BANDS) * top, Math.sin(a) * r);
-      veg.push(255, 0, 0, r > 0.7 ? 255 : 0);
+      veg.push(255, 0, 0, crown ? 255 : 0);
     }
   }
   p.push(0, top, 0);
@@ -931,20 +935,24 @@ function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = fal
   // glowed against a low sun, and glittered under the moon in the rain)
   // Levels beginning within 60 m already receive the key's shadow (including the
   // atlas). Reserve the four extra reads per vertex for levels without that light.
-  // In a town x: the sky its houses leave to this height of the crown, z: the same for `aoNode` (`citySkyAt`).
-  const far: N = smoothstep(50, 110, I.dist), street: N = town ? streetSky(I, (positionGeometry as N).y) : null;
-  const lit: N = town ? varying(vec3(street.x, far, street.y)) : varying(vec2(span.value.x < 60 ? float(1) : I.shade(false, first), far));
+  // In a town x: the sky its houses leave to this height of the crown, z: the same for `aoNode` (`cityCrownAt`).
+  const far: N = smoothstep(50, 110, I.dist), street = town ? streetCrown(I, (positionGeometry as N).y) : null;
+  const lit: N = street ? varying(vec3(street.open, far, street.ao)) : varying(vec2(span.value.x < 60 ? float(1) : I.shade(false, first), far));
   // As blades merge in the distance the hillside gives their average normal.
   // Trees blend towards their canopy normal as they approach the impostors.
   const weight = undergrowth ? mix(0.38, 0.69, smoothstep(5, 22, I.dist)) : smoothstep(45, 175, I.lod).mul(0.48);
   const ground: N = varying(vec4((cameraViewMatrix as N).mul(vec4(undergrowth ? I.ground : I.canopy, 0)).xyz, weight));
-  return { I, veg, position, mask, tex, shade: town ? float(1) : lit.x, far: lit.y, sky: town ? { seen: lit.x, ao: lit.z } : null, ground };
+  return { I, veg, position, mask, tex, shade: town ? float(1) : lit.x, far: lit.y, sky: street ? { seen: lit.x, ao: lit.z, glow: varying(street.glow) as N } : null, ground };
 }
 
+/** the signs' and shops' light as it comes through the leaves from their other side: a street's crowns are green beside a lit front, not black */
+const amongLeaves = (albedo: N, leaf: N, glow: N): N => albedo.mul(leaf).mul(glow).mul(crownGlow);
+/** … how much of it (live) */
+export const crownGlow = uniform(0.4).setGroup(renderGroup);
 /** m: how a crown in a town takes the lamp whose head it grows round (`LampFieldNode`) */
 const LAMP_SOFT = 3.5;
-/** the share of the sky that is seen between a town's houses at `h` m (of the model) up an instance's stem */
-const streetSky = (I: InstanceNodes, h: N): N => citySkyAt(I.foot.add(vec3(0, h.mul((attribute('instB', 'vec4') as N).x), 0)));
+/** the share of the sky that is seen between a town's houses at `h` m (of the model) up an instance's stem, and the light of its signs there */
+const streetCrown = (I: InstanceNodes, h: N) => cityCrownAt(I.foot.add(vec3(0, h.mul((attribute('instB', 'vec4') as N).x), 0)));
 
 /**
  * The material of a level's meshes: bark and foliage from the species' one texture pair (`normals`: it has a normal
@@ -997,10 +1005,11 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
   // comparable to its diffuse reflection at most. Wood, roots and inner branches stay in shade.
   const glow: N = albedo.mul(leaf).mul(through).mul(kin.translucency).mul(mix(0.29, 0.052, far));
   if (mat instanceof MeshLambertNodeMaterial) {
-    (mat as N).emissiveNode = sky ? canopySky(albedo).mul(through).mul(sky.seen) : canopySky(albedo).mul(through);
+    (mat as N).emissiveNode = sky ? canopySky(albedo).mul(sky.seen).add(amongLeaves(albedo, leaf, sky.glow)).mul(through) : canopySky(albedo).mul(through);
     if (mat instanceof ThinLeafMaterial) mat.throughNode = glow;
     return mat;
   }
+  if (sky) (mat as N).emissiveNode = amongLeaves(albedo, leaf, sky.glow).mul(through);
   mat.metalness = 0;
   mat.envMapIntensity = 0.3;
   // (wet leaves shine, but not as mirrors: at 0.3 a forest in the rain glittered white under the moon, and at 0.5 the
@@ -1148,7 +1157,8 @@ function shadowMaterial(reach: Reach, hull: boolean, dappled: boolean) {
     const u: N = x.mul(uv().x).add(0.5).clamp(0.005, 0.995);
     const coord: N = varying(vec2(kin.cell.x.add(view.add(u).mul(kin.cell.y)), uv().y));
     const coverage: N = (texture(kin.imp, coord) as N).a;
-    const crown: N = varying(veg.a);
+    // (from the stem's ring up to the crown's the hull is a cone: the picture is asked from its foot on, or the cone itself lay on the road)
+    const crown: N = smoothstep(0.02, 0.14, varying(veg.a));
     const facing: N = (varying(I.turn(normalLocal)) as N).normalize().dot(keyDir as N).abs();
     const limit: N = mix(0.36, 0.08, smoothstep(0.1, 0.58, facing));
     // (the picture of the crown holds its boughs; between them a crown is leaves, and the sun comes through by the gaps of a hand's width:
@@ -1225,9 +1235,9 @@ function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second'
   // were bright dots on the darker ground, a grain over the whole mountain at dawn)
   // (from where the impostors begin, so that the last mesh level hands over at the same brightness)
   const canopy: N = town ? float(1) : mix(1, 0.68, smoothstep(S.x, S.x.add(350), I.dist));
-  const sky: N = town ? varying(streetSky(I, corner.y.mul(F.y).add(F.z))) : null;
+  const crown = town ? streetCrown(I, corner.y.mul(F.y).add(F.z)) : null, sky: N = crown && varying(vec2(crown.open, crown.ao)), signs: N = crown && varying(crown.glow);
   const shelter: N = mix(0.55, 1.16, smoothstep(0.18, 0.89, uv().y));
-  const albedo: N = byNight(tex.rgb.mul(mix(vec3(1), hue, 0.85)).mul(mix(1, 0.68, wet)).mul(varying(I.shade(true, pass === 'first').mul(canopy))).mul(shelter));
+  const albedo: N = byNight(tex.rgb.mul(mix(vec3(1), hue, 0.85)).mul(mix(1, 0.68, wet)).mul(varying(I.shade(true, pass === 'first').mul(canopy))).mul(shelter), lowGrowth(true, town));
   const cut: N = soft ? leafCut(tex.a, varying(mix(leafSpan(I.dist, sparse), vec2(0.32, 0.13) as N, smoothstep(260, 520, I.dist).mul(firmCrowns).mul(softLeaves).mul(gathering) as N) as N), varying(I.seed)) : tex.a.greaterThan(fade.y);
   if (pass === 'first') {
     const first = new MeshBasicNodeMaterial();
@@ -1245,7 +1255,7 @@ function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second'
     mat.depthWrite = false;
   }
   mat.colorNode = vec4(albedo, 1);
-  (mat as N).emissiveNode = sky ? canopySky(albedo).mul(sky.x) : canopySky(albedo);
+  (mat as N).emissiveNode = sky ? canopySky(albedo).mul(sky.x).add(amongLeaves(albedo, float(0.7), signs)) : canopySky(albedo);
   if (sky) (mat.aoNode = sky.y), (mat.userData.lampSoft = LAMP_SOFT);
   // the baked normal is in the view's frame: right, up, towards the viewer
   const basis: N = varying(vec4(right.x, right.z, dir.x, dir.y));
