@@ -9,7 +9,7 @@ import type { Board, Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, linear, paint, type Paint, type Solids, type V3 } from './mesh';
 import { dressing, passage, pasted } from './papers';
 import { bar } from './shapes';
-import { BLADES, CASE, MAKE, SHOP, SQUARE, TENANTS, UPSTAIRS, burns, fascia, signCell, signUv, type Region } from './signs';
+import { BLADES, CASE, FASCIAS, MAKE, SHOP, TENANTS, UPSTAIRS, burns, signCell, signUv, type Region } from './signs';
 import type { Spots } from './things/spots';
 import stands from './things/stands.json';
 
@@ -22,15 +22,17 @@ export interface FrontOut {
   glows: number[];
   /** what hangs where already (region and cell → x, z …): the same shop does not stand twice in one view */
   names: Map<string, number[]>;
+  /** the tile's corner in the town (m): what looks alike keeps apart over the tiles' borders too */
+  corner?: readonly [number, number];
   /** where loose things may stand before it (`things/`): there the lit stands are among them */
   spots?: Spots;
 }
 /** the first of a few draws that does not hang within `r` m of here yet */
-function fresh(out: FrontOut, region: Region | 'over' | 'stand', f: Plane, u: number, r: number, draw: () => number): number {
+function fresh(out: FrontOut, region: Region | 'sign' | 'stand', f: Plane, u: number, r: number, draw: (k: number) => number): number {
   const x = f.x(u), z = f.z(u);
   let best = 0, far = -1;
   for (let k = 0; k < 9; k++) {
-    const i = draw(), at = out.names.get(region + i);
+    const i = draw(k), at = out.names.get(region + i);
     let d = 1e9;
     if (at) for (let j = 0; j < at.length; j += 2) d = Math.min(d, Math.hypot(at[j] - x, at[j + 1] - z));
     if (d > far) (best = i), (far = d);
@@ -39,6 +41,14 @@ function fresh(out: FrontOut, region: Region | 'over' | 'stand', f: Plane, u: nu
   const key = region + best, at = out.names.get(key);
   at ? at.push(x, z) : out.names.set(key, [x, z]);
   return best;
+}
+/**
+ * Whose name is over a front: one of the kind's fascias (its place in `FASCIAS`) that hangs nowhere near. A tile knows only its own signs: squares of
+ * 90 m of the town, as on a chessboard, draw first from every other one, so that no name stands on both sides of a tile's border.
+ */
+function named(out: FrontOut, f: Plane, u: number, kind: number, d: Dice): readonly [Region, number, number] {
+  const list = FASCIAS[kind], [X, Z] = out.corner ?? [0, 0], black = (Math.floor((X + f.x(u)) / 90) + Math.floor((Z + f.z(u)) / 90)) & 1;
+  return list[fresh(out, 'sign', f, u, 170, (k) => 100 * kind + (k < 6 ? (2 * d.int(list.length) + black) % (list.length & ~1) : d.int(list.length))) % 100];
 }
 /** `n` tenants of a house of so many floors, none twice, the lowest first: plates of N */
 function tenants(out: FrontOut, f: Plane, u: number, d: Dice, n: number, storeys: number, life: number): number[] {
@@ -161,9 +171,6 @@ const DAY = [SHOP.store, SHOP.drugs, SHOP.cafe, SHOP.clothes, SHOP.books, SHOP.s
 /** how high over a house's zero the shops' own signs may reach: where the streets live by night they cover the wall up to the windows' sills */
 const overShops = (G: number, life: number) => G + 0.35 + 0.4 * Math.max(0, life - 0.5);
 
-/** a number of `fresh` for a fascia → its kind of shop, which of the four */
-const split = (n: number): [number, number] => [n >> 2, n & 3];
-
 /** does this wall get a front to the street? */
 export function hasFront(b: Building, l: Look, w: Wall, L: number, face: Face) {
   // (a hall may look on a square: `halls`, houses.ts)
@@ -239,7 +246,7 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
     return;
   }
   // ---- the sign over it, the width of the shop; the picture's own ground runs on beside the name
-  const [region, i] = fascia(kind, cell & 1 ? 1 + 2 * q.int(2) : 2 * q.int(2)), c = signCell(region, i), of = sort(q, c.make !== MAKE.box, shut ? 1.5 : 1), painted = c.make === MAKE.panel || c.make === MAKE.plate;
+  const [region, i, sq] = named(out, f, mid, kind, q), c = signCell(region, i), of = sort(q, c.make !== MAKE.box, shut ? 1.5 : 1), painted = c.make === MAKE.panel || c.make === MAKE.plate;
   // (who is open has the sign on, most of them; over a shutter it is off)
   const burn = shut ? (q.chance(0.15) ? 0.3 : 0) : Math.max(of.burn, q.chance(0.9) ? 0.45 : 0), lit = c.lit * burn;
   const room = overShops(G, life) - head - 0.12, h = Math.min(0.95 + 0.5 * life, w / 3.5, Math.max(0.5, room)) * (0.86 + 0.14 * q.next()), y = head + 0.1, deep = painted ? 0.07 : q.pick([0.16, 0.2, 0.24, 0.3]);
@@ -253,7 +260,7 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
     if (lit > 0.1) glow(glows, f, mid, w / 2, y + h / 2, deep, c.mean, lit * (a1 - a0) * h * (painted ? 0.5 : 0.9), h / 2, lit * SIGN * (painted ? 0.5 : 1));
   }
   // ---- a small square one that stands out over the pavement, for whoever comes along it: the same side for a whole house
-  const small = q.chance(0.3 + 0.45 * life), number = region === 'H' ? i - 2 * kind : 2 + i - 2 * kind, sq = kind < SHOP.lobby ? SQUARE[kind][number] : -1, at = Math.max(head + 0.02, y0 + 2.5), S = Math.min(q.pick([0.5, 0.56, 0.62]), 3.22 - at);
+  const small = q.chance(0.3 + 0.45 * life), at = Math.max(head + 0.02, y0 + 2.5), S = Math.min(q.pick([0.5, 0.56, 0.62]), 3.22 - at);
   // (on the pillar beside the front; an awning would hide it)
   if (small && !shut && sq >= 0 && !(t.awning && w > 2.4) && w > 2 && S > 0.42) {
     const left = (l.seed & 1) === 0, u = left ? u0 - 0.14 : u1 + 0.14, one = sort(q, signCell('S', sq).make !== MAKE.box), lit = signCell('S', sq).lit * Math.max(one.burn, 0.3), o0 = 0.14, e = 0.055;
@@ -437,7 +444,7 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
     if (half < 0.9 || y < G || y + h > top - 0.2 || !free(mid - q, mid + q, y, y + h)) continue;
     if (plate) flat('N', tenants(out, f, mid, d, 1, n, life)[0], mid - q, mid + q, y, h);
     else if (up) flat('F', fresh(out, 'F', f, mid, 55, () => d.pick(UPSTAIRS)), mid - q, mid + q, y, h);
-    else flat(...fascia(...split(fresh(out, 'over', f, mid, 55, () => 4 * d.pick(night ? NIGHT : DAY) + d.int(4)))), mid - q, mid + q, y, h);
+    else { const [r, i] = named(out, f, mid, d.pick(night ? NIGHT : DAY), d); flat(r, i, mid - q, mid + q, y, h); }
   }
   // ---- the mast of projecting signs
   if (mast) for (const side of both ? [true, false] : [left]) {

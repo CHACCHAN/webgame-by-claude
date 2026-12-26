@@ -85,7 +85,9 @@ export function boardLook({ wall, face, grid, dx, dy, px, sheets, level, rnd }: 
       };
       const tube: N = mix(own(k), own(k.add(1)), smoothstep(0.32, 0.68, f)).toVar();
       const profile: N = cos(fract(r).sub(0.5).mul(6.2832)).mul(0.5).add(0.5), gap: N = smoothstep(0.13, 0, abs(f.sub(0.5)).mul(LA.div(n)));
-      const bright: N = mix(1, profile.mul(0.3).add(0.76).mul(tube).mul(float(1).sub(gap.mul(0.16))), uneven).toVar();
+      // (thin or yellowed acrylic shows its tubes: bands half as bright again as what lies between them)
+      const bands: N = rnd(seed, 31).mul(0.55).add(0.22);
+      const bright: N = mix(1, profile.mul(bands).add(float(0.91).sub(bands.mul(0.5))).mul(tube).mul(float(1).sub(gap.mul(0.16))), uneven).toVar();
       // (towards the frame it is darker, and darkest in the corners; the ends of the tubes are brown)
       bright.mulAssign(smoothstep(-0.01, 0.13, x.min(W.sub(x))).mul(0.3).add(0.7).mul(smoothstep(-0.01, 0.09, y.min(H.sub(y))).mul(0.28).add(0.72)));
       // the panels it is put together from: a dark joint, each a little different
@@ -94,7 +96,8 @@ export function boardLook({ wall, face, grid, dx, dy, px, sheets, level, rnd }: 
       // dust, and what has died in there, on the floor of the case
       const dust: N = exp(y.sub(fw).max(0).div(-0.045)).mul(blot.g.mul(1.6).sub(0.25).clamp(0, 1)).mul(wear);
       bright.mulAssign(float(1).sub(clamp(dust.mul(0.75).add(streak.mul(0.22)), 0, 0.8)));
-      const warm: N = mix(vec3(1, 1, 1), vec3(1.03, 0.98, 0.86), rnd(seed, 19).mul(wear));
+      // (tubes of another white than next door's; the old cover has gone the colour of tea)
+      const hue: N = rnd(seed, 29), warm: N = mix(vec3(1, 1, 1), vec3(1.05, 0.93, 0.68), rnd(seed, 19).mul(wear)).mul(select(hue.lessThan(0.25), vec3(0.9, 0.98, 1.1), select(hue.greaterThan(0.78), vec3(1.08, 0.98, 0.82), vec3(1, 1, 1))));
       shines.assign(c.mul(warm).mul(bright));
       out.albedo.mulAssign(float(1).sub(joint.mul(0.7)));
     }).ElseIf(make.equal(MAKE.led), () => {
@@ -136,7 +139,7 @@ export function boardLook({ wall, face, grid, dx, dy, px, sheets, level, rnd }: 
   }).ElseIf(make.equal(MAKE.vinyl), () => {
     // ---- vinyl, strung tight at its eyes and never quite flat
     // (in a white case: paper or film, stuck flat on glass or a wall, the shop's light through it)
-    const flat: N = step(abs(box.sub(1)), 0.5).toVar();
+    const pane: N = step(3.5, box).toVar(), flat: N = max(step(abs(box.sub(1)), 0.5), pane).toVar();
     const pull: N = sin(x.mul(5.3).add(blot.r.mul(4)).add(seed)).mul(0.09).add(blot.g.sub(0.5).mul(0.35));
     out.slope.assign(vec2(pull, sin(y.mul(4.1).add(blot.b.mul(5))).mul(0.07))), out.rough.assign(mix(0.36, 0.62, flat));
     out.slope.mulAssign(float(1).sub(flat.mul(0.85)));
@@ -144,7 +147,7 @@ export function boardLook({ wall, face, grid, dx, dy, px, sheets, level, rnd }: 
     // (in a bronze one: a paper lantern, its lamp a little under the middle; its width says where on it this ring begins, its age how high the ring is)
     const hung: N = step(abs(box.sub(CASE.bronze)), 0.5).toVar(), up: N = W.add(y.div(H).mul(wear)).sub(0.43).div(0.3);
     out.emit.assign(mix(out.emit, c.mul(vec3(1.25, 0.95, 0.72)).mul(exp(up.mul(up).negate()).mul(1.05).add(0.22)).mul(on).mul(level), hung));
-    out.rough.assign(mix(out.rough, 0.7, hung)), out.slope.mulAssign(float(1).sub(hung));
+    out.rough.assign(mix(mix(out.rough, 0.7, hung), 0.07, pane)), out.slope.mulAssign(float(1).sub(max(hung, pane)));
   }).ElseIf(make.equal(MAKE.plate), () => {
     // ---- enamelled metal: a turned edge, a bolt in each corner, rust that has begun there and at the rim
     const cx: N = x.min(W.sub(x)), cy: N = y.min(H.sub(y)), inset: N = min(min(W, H).mul(0.14), 0.045);

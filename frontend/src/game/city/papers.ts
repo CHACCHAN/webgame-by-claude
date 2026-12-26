@@ -1,6 +1,7 @@
 // What goes on and before a shop's front besides its glass: posters, notices and film on the panes, stickers on the door, the
 // cloths over it, menus with photographs, a case with the dishes in wax. By the trade; printed on the sheet `print`
 // (`tools/city/signs/print.js`). Built near the player only. DOM-free.
+import { torn } from './bills';
 import { PANE, type Door } from './glazing';
 import type { Dice, Paint, V3 } from './mesh';
 import { STUFF, paint } from './mesh';
@@ -127,13 +128,15 @@ export function dressing(out: FrontOut, f: Plane, q: On, kind: number, door: Doo
   }
 }
 
-/** on a shutter: a notice, a bill, what is left of one */
+/** on a shutter: a notice, a bill; on one in five what is left of a few that were torn off */
 export function pasted(out: FrontOut, f: Plane, u0: number, u1: number, y0: number, o: number, d: Dice) {
-  const n = d.chance(0.55) ? 1 + d.int(3) : 0, hung: [number, number, number][] = [];
-  for (let k = 0; k < n; k++) {
-    const i = d.pick([10, 11, 13, 14, 22, 22, 18, 20]), s = i === 22 ? d.range(0.12, 0.3) : d.pick([0.21, 0.297]), u = d.range(u0 + 0.35, u1 - 0.35), y = d.range(1.05, 1.6);
+  const n = d.chance(0.5) ? 1 + d.int(3) : 0, old = d.chance(0.22) ? 1 + d.int(3) : 0, hung: [number, number, number][] = [];
+  for (let k = 0; k < n + old; k++) {
+    const gone = k >= n, i = gone ? d.pick([22, 22, 17, 30, 31]) : d.pick([10, 11, 13, 14, 18, 20]), s = d.pick([0.21, 0.297]), u = d.range(u0 + 0.35, u1 - 0.35), y = d.range(1.05, 1.6);
     if (hung.some((h) => Math.abs(h[0] - u) < (h[2] + s) / 2 + 0.01 && Math.abs(h[1] + h[2] / 2 - y - s / 2) < (h[2] + s) / 2 + 0.01)) continue;
-    hung.push([u, y, s]), stick(out, f, 'Y', i, u, y0 + y, s, s, o + 0.012, 0, d, 0.8);
+    hung.push([u, y, s]);
+    if (gone) torn(out.walls, (r, h, e) => f.p(u - s / 2 + r, y0 + y + h, o + 0.012 + e), s, s * 1.3, 'Y', i, d);
+    else stick(out, f, 'Y', i, u, y0 + y, s, s, o + 0.012, 0, d, 0.8);
   }
 }
 

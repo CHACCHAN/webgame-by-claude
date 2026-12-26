@@ -2,6 +2,7 @@
 // arms and insulators, transformers, the telephone companies' boxes and coils; signals in their cases; plates with the ribs
 // and clamps on their backs; guard pipes, cabinets, post and telephone boxes, machines that sell drinks. `street.ts` says where; how it
 // all looks (concrete, zinc, chipped paint, a lamp's diodes) is `furnitureLook.ts`. DOM-free.
+import { torn } from './bills';
 import type { Walls } from './houses';
 import { Dice, STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
 import { bar, disc, pipe, rounded, slack, turned } from './shapes';
@@ -33,6 +34,9 @@ function wrapped(faces: Walls, x: number, y: number, z: number, t: number, h: nu
   const [u0, v0, u1, v1] = signUv(region, i), n = 3, span = w / r, at = (k: number, up: number): V3 => { const a = t - span / 2 + (span * k) / n; return [x + Math.sin(a) * r, y + h + up, z + Math.cos(a) * r]; };
   for (let k = 0; k < n; k++) faces.board(at(k, 0), at(k + 1, 0), at(k + 1, high), at(k, high), [u0 + ((u1 - u0) * k) / n, v0, u0 + ((u1 - u0) * (k + 1)) / n, v1], 0, { make, box: CASE.white, seed, wear, W: w, x0: (w * k) / n });
 }
+/** what is left of a bill on a post */
+const scrap = (faces: Walls, x: number, y: number, z: number, t: number, h: number, s: number, r: number, i: number, d: Dice) =>
+  torn(faces, (u, up, o) => { const a = t + (u - s / 2) / r; return [x + Math.sin(a) * (r + o), y + h + up, z + Math.cos(a) * (r + o)]; }, s, s * 1.3, 'Y', i, d);
 /** a steel band round a pole, its bolt */
 function band(out: Solids, x: number, y: number, z: number, h: number, r: number, t: number) {
   out.tube(x, z, y + h, y + h + 0.032, r + 0.005, r + 0.005, 10, ZINC, false);
@@ -140,8 +144,8 @@ export function pole(o: StreetOut, q: Placed, seed: number, power: number) {
   wrapped(o.faces, x, y, z, face, plates, 0.2, 0.09, R(plates) + 0.007, 'Z', d.int(8), own, 0.5);
   if (d.chance(0.8)) wrapped(o.faces, x, y, z, face + d.range(-0.25, 0.25), plates + 0.14, 0.17, 0.075, R(plates) + 0.007, 'Z', 9, own + 1, 0.5);
   if (!ad && wrap === SHAFT.concrete) for (let k = 0, n = 1 + d.int(4), h = 1.0; k < n && h < 1.85; k++) {
-    const size = d.range(0.07, 0.16);
-    wrapped(o.faces, x, y, z, a + d.range(-2.2, 2.2), h, size, size, R(h) + 0.004, 'Y', d.pick([22, 22, 13, 14, 18, 22]), own + k, 0.9), (h += size + 0.03);
+    const size = d.range(0.07, 0.16), t = a + d.range(-2.2, 2.2), i = d.pick([22, 22, 13, 14, 18, 22]);
+    i === 22 ? scrap(o.faces, x, y, z, t, h, size, R(h) + 0.004, d.pick([22, 14, 17, 31]), d) : wrapped(o.faces, x, y, z, t, h, size, size, R(h) + 0.004, 'Y', i, own + k, 0.9), (h += size * 1.3 + 0.03);
   }
   // an advertisement hung from it, over 4.5 m on the road's side (what the towns' rules on outdoor advertising allow a pole)
   if (!(p & 1) && d.chance(0.2)) {
@@ -213,7 +217,7 @@ export function signal(o: StreetOut, q: Placed, seed: number) {
     pipe(low, [to(0.05, h, -0.18), to(0.05, h - 0.3, -0.12), to(0.05, 0, -0.12)], 0.016, 6, PLASTIC);
   }
   wrapped(o.faces, x, y, z, a + Math.PI / 2, 1.75, 0.15, 0.066, 0.099, 'Z', 10, seed & 255, 0.4);
-  for (let k = 0, n = d.int(4); k < n; k++) wrapped(o.faces, x, y, z, a + d.range(-3, 3), 1.0 + 0.2 * k, 0.1, 0.1, 0.1035, 'Y', d.pick([22, 13, 22]), k, 0.9);
+  for (let k = 0, n = d.int(4); k < n; k++) { const t = a + d.range(-3, 3), i = d.pick([22, 13, 22]); i === 22 ? scrap(o.faces, x, y, z, t, 1.0 + 0.2 * k, 0.11, 0.1035, d.pick([22, 14, 17]), d) : wrapped(o.faces, x, y, z, t, 1.0 + 0.2 * k, 0.1, 0.1, 0.1035, 'Y', i, k, 0.9); }
   o.posts.push(x, z, 0.12, 6);
 }
 
@@ -241,8 +245,10 @@ export function walkSignal(o: StreetOut, q: Placed, seed: number) {
   if (d.chance(0.6)) {
     const b = to(0, 0, 0.105);
     rounded(low, b[0], b[2], y + 0.98, y + 1.24, 0.15, 0.09, c, -s, 0.02, LACK.yellow, 0.015), low.tube(b[0], b[2], y + 0.965, y + 0.98, 0.012, 0.012, 5, RUBBER);
-    const e = to(0, 1.06, 0.152), t = to(0, 0, 0.158);
-    disc(low, e[0], e[1], e[2], s, c, 0.034, 10, paint('#b31b17', STUFF.paint)), low.box(t[0], t[2], y + 1.13, y + 1.2, 0.11, 0.016, c, -s, paint('#e9e7dd', STUFF.paint), 63);
+    // (what it says, and the button in its ring)
+    const e = to(0, 1.052, 0.172), [u0, v0, u1, v1] = signUv('I', 0), p = (r: number, h: number) => to(r, h, 0.1515);
+    o.faces.board(p(-0.068, 0.99), p(0.068, 0.99), p(0.068, 1.226), p(-0.068, 1.226), [u0, v0 + (v1 - v0) * (44 / 256), u1, v1], 0, { make: MAKE.vinyl, box: CASE.white, seed, wear: 0.5 });
+    bar(low, to(0, 1.052, 0.15), to(0, 1.052, 0.171), 0.027, 0.024, 10, RUBBER), disc(low, e[0], e[1], e[2], s, c, 0.022, 10, paint('#b31b17', STUFF.paint));
   }
   wrapped(o.faces, x, y, z, a + Math.PI / 2, 1.62, 0.12, 0.053, 0.062, 'Z', 10, seed & 255, 0.4);
   o.posts.push(x, z, 0.07, 3);
@@ -292,7 +298,8 @@ export function cabinet(o: StreetOut, q: Placed, seed: number) {
   }
   for (let i = 0, n = 1 + d.int(4); i < n; i++) {
     const k = d.pick([22, 13, 22, 14, 11]), r = -0.26 + 0.2 * i, w = d.range(0.07, 0.13), h = d.range(0.75, 1.15);
-    o.faces.board(at(r, h, 0.196), at(r + w, h, 0.196), at(r + w, h + w, 0.196), at(r, h + w, 0.196), signUv('Y', k), 0, { make: MAKE.vinyl, box: CASE.white, seed: seed + i, wear: 0.9 });
+    if (k === 22) torn(o.faces, (u, up, e) => at(r + u, h + up, 0.195 + e), w, w * 1.3, 'Y', d.pick([22, 14, 30]), d);
+    else o.faces.board(at(r, h, 0.196), at(r + w, h, 0.196), at(r + w, h + w, 0.196), at(r, h + w, 0.196), signUv('Y', k), 0, { make: MAKE.vinyl, box: CASE.white, seed: seed + i, wear: 0.9 });
   }
   o.posts.push(x, z, 0.42, 1.4);
 }
@@ -348,18 +355,44 @@ export function guardPipe(o: StreetOut, p: readonly (readonly [number, number, n
 
 /** the machines' fronts among the posters' cells, and what each is painted with */
 const MACHINES: readonly (readonly [number, string])[] = [[4, '#e4e4de'], [4, '#e4e4de'], [6, '#b3241c'], [7, '#1f4f9c'], [20, '#232528'], [23, '#d9a91a']];
-/** a machine that sells drinks before a wall (`f`), its middle at `u`, its back `back` m out: a steel case with rounded edges, the lit window behind its frame, below it the slots and the flap */
+/** how deep its goods stand behind the pane; its walls in there, white and lit by the tubes at the front edge of every shelf (upper, middle, lowest row) */
+const PANE_IN = 0.085, INSIDE: readonly Paint[] = [[0.34, 0.36, 0.37, STUFF.board], [0.26, 0.275, 0.285, STUFF.board], [0.2, 0.21, 0.22, STUFF.board]];
+/**
+ * A machine that sells drinks before a wall (`f`), its middle at `u`, its back `back` m out: a steel case with rounded edges; the
+ * goods stand a hand's breadth behind the pane, over them the lit name, before them the shelves' edges with the prices and the buttons;
+ * below, the slots and the flap; what the owner, the ward and others have stuck on it. The picture (Q) is laid out in px of 256 × 362.
+ */
 export function machine(o: { walls: Walls; solids: Solids; low: Solids }, f: Plane, u: number, y: number, back: number, d: Dice): number {
-  const [cell, coat] = d.pick(MACHINES), body = paint(coat, STUFF.paint), front = back + 0.72, W = 0.5, H = 1.83, m = back + 0.36, [u0, v0, u1, v1] = signUv('Q', cell), seed = d.int(4096), split = v0 + (v1 - v0) * (114 / 362), foot = H * (114 / 362);
-  rounded(o.solids, f.x(u, m), f.z(u, m), f.zero + y + 0.05, f.zero + y + H, 2 * W, 0.72, f.rx, f.rz, 0.022, body, 0.018), f.box(o.low, u - W + 0.03, u + W - 0.03, y - 0.03, y + 0.05, back + 0.05, front - 0.03, paint('#1d1e1f', STUFF.plaster));
-  const board = (a: number, b: number, out: number, va: number, vb: number, lit: number, wear: number) => o.walls.board(f.p(u - W + 0.012, y + a, out), f.p(u + W - 0.012, y + a, out), f.p(u + W - 0.012, y + b, out), f.p(u - W + 0.012, y + b, out), [u0 + 0.001, va, u1 - 0.001, vb], lit, { make: MAKE.vinyl, box: CASE.white, seed, wear });
-  board(foot + 0.004, H - 0.02, front + 0.003, split, v1 - 0.0008, 0.5, 0.1), board(0.06, foot, front + 0.003, v0 + 0.0008, split, 0, 0.45);
-  // the frame that stands out round the window, the hood over it, the flap's lip and what one leans on
-  for (const e of [-1, 1]) f.box(o.low, u + e * (W - 0.018) - 0.016, u + e * (W - 0.018) + 0.016, y + foot - 0.02, y + H - 0.03, front, front + 0.028, body, 63);
-  f.box(o.low, u - W + 0.002, u + W - 0.002, y + H - 0.03, y + H - 0.002, front, front + 0.05, body, 63), f.box(o.low, u - W + 0.002, u + W - 0.002, y + foot - 0.02, y + foot + 0.012, front, front + 0.028, body, 63);
-  const at = (px: number) => u - W + 0.012 + (px / 256) * (2 * W - 0.024), up = (px: number) => y + ((362 - px) / 362) * H;
+  const [cell, coat] = d.pick(MACHINES), body = paint(coat, STUFF.paint), front = back + 0.72, W = 0.5, H = 1.83, [u0, v0, u1, v1] = signUv('Q', cell), seed = d.int(4096), q = new Dice(seed ^ 0x3a1), old = q.next(), deep = front - PANE_IN, m = (back + deep) / 2;
+  const at = (px: number) => u - W + 0.012 + (px / 256) * (2 * W - 0.024), up = (px: number) => y + ((362 - px) / 362) * H, foot = up(248);
+  rounded(o.solids, f.x(u, m), f.z(u, m), f.zero + y + 0.05, f.zero + y + H, 2 * W, deep - back, f.rx, f.rz, 0.022, body, 0.018), f.box(o.low, u - W + 0.03, u + W - 0.03, y - 0.03, y + 0.05, back + 0.05, front - 0.03, paint('#1d1e1f', STUFF.plaster));
+  // its door: below the window and over it whole, a frame round the window
+  f.box(o.solids, u - W + 0.003, u + W - 0.003, y + 0.05, foot, deep, front, body), f.box(o.solids, u - W + 0.003, u + W - 0.003, up(31), y + H - 0.004, deep, front + 0.012, body);
+  for (const e of [-1, 1]) f.box(o.solids, u + e * (W - 0.021) - 0.018, u + e * (W - 0.021) + 0.018, foot, up(31), deep, front + 0.012, body, 63);
+  const print = (p0: number, p1: number, q0: number, q1: number, out: number, lit: number, wear: number, box: number = CASE.white) => o.walls.board(f.p(at(p0), up(q1), out), f.p(at(p1), up(q1), out), f.p(at(p1), up(q0), out), f.p(at(p0), up(q0), out), [u0 + ((u1 - u0) * p0) / 256, v1 - ((v1 - v0) * q1) / 362, u0 + ((u1 - u0) * p1) / 256, v1 - ((v1 - v0) * q0) / 362], lit, { make: MAKE.vinyl, box, seed, wear });
+  // (one machine in nine has a dark row: its tube has gone)
+  const dead = q.chance(0.11) ? q.int(3) : -1, burn = q.range(0.8, 1.15);
+  print(8, 248, 6, 30, front + 0.0135, 0.62 * burn, 0.1);
+  for (let r = 0; r < 3; r++) {
+    const top = 32 + 71 * r, lit = (r === dead ? 0.1 : [0.62, 0.5, 0.4][r]) * burn;
+    print(11, 245, top, top + 53, deep + 0.004, lit, 0.1, CASE.glass);
+    // the shelf the row stands on: its edge with prices and buttons leans out a little; its tube is under it
+    f.box(o.low, at(10), at(246), up(top + 71), up(top + 53), deep, front - 0.012, INSIDE[r === dead ? 2 : r], 63), print(11, 245, top + 53, top + 71, front - 0.0105, lit * 0.62, 0.15);
+    for (const e of [-1, 1]) f.box(o.low, u + e * 0.4585 - 0.001, u + e * 0.4585 + 0.001, up(top + 53), up(top), deep, front, INSIDE[r === dead ? 2 : r], 63);
+  }
+  // (the pane's edges in their rubber)
+  for (const [p0, p1, q0, q1] of [[9, 247, 31, 33], [9, 247, 245, 248], [9, 11, 31, 248], [245, 247, 31, 248]]) f.box(o.low, at(p0), at(p1), up(q1), up(q0), front - 0.004, front + 0.004, RUBBER, 63);
+  print(0, 256, 248, 350, front + 0.0015, 0, 0.35 + 0.6 * old);
+  // the lip of the flap and what one leans on
+  f.box(o.low, u - W + 0.002, u + W - 0.002, foot - 0.012, foot + 0.012, front, front + 0.028, body, 63);
   f.box(o.low, at(18), at(172), up(309), up(304), front, front + 0.022, body, 63), f.box(o.low, at(18), at(22), up(346), up(304), front, front + 0.018, body, 63), f.box(o.low, at(168), at(172), up(346), up(304), front, front + 0.018, body, 63);
   f.box(o.low, at(190), at(244), up(300), up(297), front, front + 0.014, paint('#2a2c2e', STUFF.paint), 63), f.box(o.low, at(206), at(240), up(306), up(303), front, front + 0.016, body, 63);
+  // where it stands (every machine has its address on it), whose camera looks at it, and what others have left on it
+  const stuck = (r: Region, i: number, px: number, py: number, w: number, h: number, out: number, wear: number) => f.board(o.walls, r, i, at(px), at(px) + w, up(py), up(py) + h, out, 0, { make: MAKE.vinyl, box: CASE.white, seed: seed ^ (px * 7), wear });
+  stuck('Z', 11, 96, 262, 0.1, 0.044, front + 0.003, 0.3);
+  if (q.chance(0.5)) stuck('Y', q.pick([5, 20, 5]), 98, 292, 0.085, 0.085, front + 0.003, 0.4);
+  if (q.chance(0.35)) stuck('Y', q.pick([6, 13, 7]), 16, 292, 0.09, 0.09, front + 0.003, 0.5);
+  if (old > 0.55) torn(o.walls, (r, h, e) => f.p(at(118) + r, up(300) + h, front + 0.003 + e), 0.1, 0.13, 'Y', q.pick([22, 14, 31]), q);
   return front;
 }
 

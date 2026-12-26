@@ -12,13 +12,15 @@ export const SECOND = 2, THIRD = 4, FOURTH = 6, FIFTH = 8, SIXTH = 10;
 /**
  * x, y, w, h of a region's first cell, how many cells run across (px of 2048, y from the top), and its sheet: fascias, projecting signs,
  * roof boards, the discs over a hydrant and a bus stop, the plate under the hydrant's, a pole's advertisement, a timetable, traffic signs; N: the
- * tenants' plates; F, U: more fascias and projecting signs
+ * tenants' plates; F, U: more fascias and projecting signs; G: fifty fascias more, below the plates
  */
 const REGION = {
   H: [0, 0, 512, 128, 4, 0], V: [0, 1024, 128, 384, 16, 0], W: [0, 1408, 512, 256, 4, 0], K: [0, 1664, 128, 128, 1, 0], A: [128, 1664, 64, 128, 8, 0], E: [640, 1664, 96, 256, 14, 0], T: [1984, 1664, 64, 128, 1, 0], R: [0, 1920, 128, 128, 16, 0],
-  N: [0, 0, 256, 128, 8, SECOND], F: [0, 0, 512, 128, 4, FOURTH], U: [0, 1280, 128, 384, 16, FOURTH],
+  N: [0, 0, 176, 88, 11, SECOND], G: [0, 1056, 384, 96, 5, SECOND], F: [0, 0, 512, 128, 4, FOURTH], U: [0, 1280, 128, 384, 16, FOURTH],
   // (what is stuck and hung on a front: posters, a door's cloths, broad menus and sample cases, stickers and notices, bands of film; the plates on the poles)
   Q: [0, 0, 256, 362, 8, FIFTH], C: [0, 1086, 512, 136, 4, FIFTH], J: [0, 1222, 384, 256, 5, FIFTH], Y: [0, 1478, 128, 128, 16, FIFTH], X: [0, 1734, 1024, 64, 2, FIFTH], Z: [0, 1990, 128, 56, 16, FIFTH],
+  // (the face of the box one asks for green with, below it four strips of tape: `bills.ts`)
+  I: [1920, 1222, 128, 256, 1, FIFTH],
   // (the square signs that stand out from a front, panels that cover a storey, lanterns and the cloths on lamp posts)
   S: [0, 0, 256, 256, 8, SIXTH], P: [0, 1024, 512, 512, 4, SIXTH], B: [0, 1536, 128, 256, 16, SIXTH],
 } as const;
@@ -29,8 +31,8 @@ export type Region = keyof typeof REGION;
  * enamelled metal; the sheeting of a traffic sign.
  */
 export const MAKE = { box: 0, panel: 1, letters: 2, neon: 3, led: 4, vinyl: 5, plate: 6, sheet: 7 } as const;
-/** what a sign's case and frame are made of */
-export const CASE = { alu: 0, white: 1, dark: 2, bronze: 3 } as const;
+/** what a sign's case and frame are made of; round vinyl: flat on something (white), a paper lantern (bronze), behind a pane (glass) */
+export const CASE = { alu: 0, white: 1, dark: 2, bronze: 3, glass: 4 } as const;
 export interface SignCell {
   r: Region;
   i: number;
@@ -42,7 +44,7 @@ export interface SignCell {
   /** N: the floor on it (−1: the first below the ground) */
   floor?: number;
 }
-const byRegion: Record<Region, SignCell[]> = { H: [], V: [], W: [], K: [], A: [], E: [], T: [], R: [], N: [], F: [], U: [], Q: [], C: [], J: [], Y: [], X: [], Z: [], S: [], P: [], B: [] };
+const byRegion: Record<Region, SignCell[]> = { H: [], V: [], W: [], K: [], A: [], E: [], T: [], R: [], N: [], G: [], F: [], U: [], Q: [], C: [], J: [], Y: [], X: [], Z: [], I: [], S: [], P: [], B: [] };
 // (a white board is lit little brighter than a coloured one is: at one strength for all, the white ones burn out)
 for (const c of cells as (Omit<SignCell, 'make'> & { make?: keyof typeof MAKE })[])
   byRegion[c.r][c.i] = { ...c, make: MAKE[c.make ?? (c.lit > 0 ? 'box' : 'plate')], lit: c.lit * Math.min(1, 0.4 / Math.max(0.01, 0.2126 * c.mean[0] + 0.7152 * c.mean[1] + 0.0722 * c.mean[2])) ** 0.8 };
@@ -57,9 +59,9 @@ export function signUv(r: Region, i: number): [number, number, number, number] {
 
 /**
  * How strongly this one of the town's signs burns tonight, from two draws: one in seven is off, one in five has seen better tubes, the
- * others differ by half as much again.
+ * others lie between 0.55 and 2.2: a few are so bright that their tubes burn out in the picture, as in any photograph of such a street.
  */
-export const burns = (a: number, b: number) => (a < 0.14 ? 0 : a < 0.32 ? 0.22 + 0.3 * b : 0.62 + 0.75 * b * b);
+export const burns = (a: number, b: number) => (a < 0.14 ? 0 : a < 0.32 ? 0.22 + 0.3 * b : 0.55 + 1.65 * b * b * b);
 
 type Uv = [number, number, number, number];
 const third = (x: number, y: number, w: number, h: number): Uv => [THIRD + x / 2048, 1 - (y + h) / 2048, THIRD + (x + w) / 2048, 1 - y / 2048];
@@ -116,11 +118,23 @@ export const SHOP = {
 } as const;
 /** fascias of a kind of shop: two on the first sheet (H), two on the fourth (F) */
 export const fascia = (kind: number, k: number): [Region, number] => (k < 2 ? ['H', 2 * kind + k] : ['F', 2 * kind + k - 2]);
-/** the square sign (S) that goes with each of a kind's four fascias (−1: none says what they sell) */
+/** G: whose each is, in the order of `tools/city/signs/again.js`, and the square sign (S) that goes with it (−1: none says what they sell) */
+const GOES: readonly (readonly [number, readonly number[]])[] = [
+  [SHOP.store, [0, -1, -1, 1]], [SHOP.drugs, [3, 2, -1]], [SHOP.ramen, [4, -1, -1, 4, -1]], [SHOP.izakaya, [6, 7, -1, -1, 7, 6]], [SHOP.cafe, [9, 8, 9]], [SHOP.clothes, [-1, -1, -1, 11]], [SHOP.books, [13, -1, 12]],
+  [SHOP.salon, [14, 14, -1]], [SHOP.bank, [-1, 17, -1]], [SHOP.flowers, [18, 19, 18]], [SHOP.bakery, [20, 21, -1]], [SHOP.electronics, [-1, -1, 23]], [SHOP.arcade, [24, -1]], [SHOP.parlour, [26, 27]], [SHOP.izakaya, [7, 6]],
+];
+/** the square sign (S) that goes with each of a kind's first four fascias */
 export const SQUARE: readonly (readonly number[])[] = [
   [1, 0, 0, 1], [2, 3, 3, 2], [5, 4, 5, -1], [7, 6, 7, 6], [9, 9, 8, 8], [11, 10, -1, -1], [12, 12, 13, 12], [14, 14, 14, 15],
   [16, 16, 16, 17], [19, 18, 18, -1], [20, -1, 20, 21], [22, -1, -1, 23], [24, 24, 24, 25], [26, 26, 27, 26], [30, 28, 30, -1],
 ];
+/** all fascias of a kind of shop: its cell, its square sign. Neighbours in this list look as different as they can (whoever takes every other one gets no two alike) */
+export const FASCIAS: readonly (readonly [Region, number, number])[][] = Object.values(SHOP).map((kind) => {
+  const list: [Region, number, number][] = [0, 1, 2, 3].map((k) => [...fascia(kind, k), SQUARE[kind]?.[k] ?? -1]);
+  let g = 0;
+  for (const [of, squares] of GOES) for (const s of squares) { if (of === kind) list.push(['G', g, s]); g++; }
+  return list;
+});
 /** the fascias of nobody with a front in the street: letting agents, a clinic upstairs, blank ones */
 export const UPSTAIRS = Array.from({ length: 8 }, (_, k) => 32 + k);
 const blades = (r: Region, ...l: number[]): [Region, number][] => l.map((i) => [r, i]);

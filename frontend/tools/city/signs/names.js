@@ -1,8 +1,8 @@
-// The second sheet: the plates of the houses' tenants (N), 256 × 128, 64 of the evening and 64 of the day: the floor,
-// the trade, the name. Three of four real ones are white or cream with one or two inks, whatever colours the tenant likes.
+// The second sheet: the plates of the houses' tenants (N), drawn on 256 × 128 and laid down at 176 × 88, 64 of the evening and 64 of the day:
+// the floor, the trade, the name; below them forty-nine fascias (G, `again.js`). Three of four real ones are white or cream with one or two inks, whatever colours the tenant likes.
 /* global window */
 window.SHEETS.names = () => {
-  const K = window.KIT(), { text, fill, disc, poly, box, round, cell } = K;
+  const K = window.KIT(), { g, text, fill, disc, poly, box, round, cell } = K;
     const N = [
       ['B1', 'バー', '琥珀', '#120c08', '#f0b95a', '#c98f3a', 'mincho'], ['2F', 'スナック', '夕凪', '#3a0d52', '#ffd6f4', '#ff8fd8', 'decol'], ['3F', 'スナック', 'さざなみ', '#0e2a5c', '#ffffff', '#8fd0ff', 'yusei'], ['4F', 'スナック', '茜', '#8c1226', '#ffe9c9', '#ffc07a', 'brush'],
       ['5F', 'パブ', '銀狐', '#1a1a22', '#dfe6ee', '#8e9bb0', 'antique'], ['6F', 'クラブ', '胡蝶', '#5a0d3c', '#ffd9ec', '#ff9fcb', 'decol'], ['2F', '居酒屋', 'ふくろう', '#a3130f', '#ffffff', '#ffdf9a', 'reggae'], ['3F', '居酒屋', 'のんき', '#f2bf12', '#1c1410', '#b3160f', 'potta'],
@@ -45,7 +45,9 @@ window.SHEETS.names = () => {
       const long = [...name].length, die = (i * 7919 + 13) % 97, dark = luma(bg0) < 0.45, white = dark && die % 10 < (i < 64 ? 5 : 6), letters = !white && luma(bg0) < 0.13 && lit > 0;
       // (a dark or loud ground turned round: its colour is the ink then)
       const bg = white ? ['#fbfaf5', '#f7f3e6', '#fdfdfb'][die % 3] : bg0, fg = white ? (luma(bg0) < 0.08 ? '#1a1613' : bg0) : fg0, sub = white ? (luma(sub0) > 0.6 ? bg0 : sub0) : sub0, font = FACE[font0]?.[(die >> 1) % 3] ?? font0;
-      cell('N', i, (i % 8) * 256, Math.floor(i / 8) * 128, 256, 128, { name: `${trade} ${name}`.trim(), bg, lit, make: lit === 0 ? 'plate' : letters ? 'letters' : undefined, floor: floor[0] === 'B' ? -floor[1] : +floor[0] }, (w, h) => {
+      cell('N', i, (i % 11) * 176, Math.floor(i / 11) * 88, 176, 88, { name: `${trade} ${name}`.trim(), bg, lit, make: lit === 0 ? 'plate' : letters ? 'letters' : undefined, floor: floor[0] === 'B' ? -floor[1] : +floor[0] }, () => {
+        const w = 256, h = 128;
+        g.scale(176 / w, 88 / h);
         const m = 16, way = (i * 7 + long) % 7, F = floor.replace(/^(\d)F$/, '$1F'), ink = sub === bg ? fg : sub;
         const badge = (x, y, s) => { disc(x + s / 2, y + s / 2, s / 2, ink), text(F, x + s * 0.16, y + s * 0.26, s * 0.68, s * 0.48, 'latin', bg, { stretch: 1.3 }); };
         const phone = `0000-${20 + (i % 70)}-${1000 + ((i * 611) % 8999)}`;
@@ -75,6 +77,7 @@ window.SHEETS.names = () => {
         }
       });
     });
+  window.FASCIAS(K).forEach(([name, body, lit = 1, make], i) => cell('G', i, (i % 5) * 384, 1056 + Math.floor(i / 5) * 96, 384, 96, { name, lit, make }, () => (g.scale(0.75, 0.75), body(512, 128))));
   void poly, void box, void round;
   return K.done();
 };

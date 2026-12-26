@@ -77,6 +77,10 @@ export class Walls {
     const w = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), h = Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]), x0 = s.x0 ?? 0, x1 = x0 + w;
     this.plate([a, b, c, d], [[u0, v0, x0, 0], [u1, v0, x1, 0], [u1, v1, x1, h], [u0, v1, x0, h]], [FRONT.board, s.seed ?? 0, lit, (s.make ?? (lit > 0 ? MAKE.box : MAKE.plate)) + 8 * (s.box ?? CASE.dark)], [s.W ?? w, h, s.wear ?? 0.4, 0]);
   }
+  /** a scrap of paper or tape: four corners, each with its place in the signs' pictures */
+  scrap(p: readonly V3[], uv: readonly (readonly [number, number])[], seed: number, wear: number) {
+    this.plate(p, uv.map(([u, v], i) => [u, v, i === 1 || i === 2 ? 0.2 : 0, i > 1 ? 0.2 : 0]), [FRONT.board, seed, 0, MAKE.vinyl + 8 * CASE.white], [0.2, 0.2, wear, 0]);
+  }
   /**
    * A painted plate that sends headlights back to them, cut to an outline: its points (m) with their places in the
    * pictures, counter-clockwise as seen from the front, all facing (nx, 0, nz).
@@ -303,6 +307,7 @@ export interface HouseOut {
   /** the light its shops and signs throw on the street (`shops.ts`, GLOW numbers each) */
   glows: number[];
   names: Map<string, number[]>;
+  corner?: readonly [number, number];
   /** a great screen hangs on this wall: no other signs there */
   taken?: (f: Plane) => boolean;
   /** where loose things may stand before it (`things/`) */
