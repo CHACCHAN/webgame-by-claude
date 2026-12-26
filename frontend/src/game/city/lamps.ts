@@ -15,8 +15,8 @@ const MOST = 255;
 const STEP = 18, JUMP = 120;
 /** lamps that go into a new grid in one frame of a drive (`CityLamps.update`) */
 export const A_FRAME = 64;
-// (the ward's lamps are LEDs: neutral white over the streets, warm white on the low lamps of lanes and parks)
-const WARM = new THREE.Color('#ffd9ae'), COOL = new THREE.Color('#f6f3ff');
+// (the ward's lamps are LEDs: neutral white over the streets as a camera set for a street by night has it (a bluish one made slate of the asphalt), warm white on the low lamps of lanes and parks)
+const WARM = new THREE.Color('#ffd9ae'), COOL = new THREE.Color('#fbf5ee');
 /** a pole a metre from its own lamp is lit as if it stood here (m) */
 const NEAR = 2.8;
 /** the heights the table can say (m over the sea) */

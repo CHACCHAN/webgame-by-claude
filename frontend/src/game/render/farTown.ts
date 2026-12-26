@@ -145,6 +145,11 @@ export function townLights(terrain: TerrainData, plans: Map<CityDef, ReturnType<
             if (lf === BAY) sites.facade(out.pos, first);
             if (tower > 50) push(x, y + 3, z, RED, 0.7, 2);
           } else push(x, y, z, c, power);
+          // … and the many too faint to be told apart: curtains, stairs, a lamp at a door. They are what a town's ground looks like from here
+          for (let q = 0; q < 2; q++) {
+            const [x2, z2] = world((u + 0.06 + 0.88 * r()) * BLOCK[0], (v + 0.08 + 0.84 * r()) * BLOCK[1]);
+            if (dry(x2, z2)) push(x2, at(x2, z2).y + 2 + 5 * r(), z2, r() < 0.7 ? WARM : WHITE, 0.045 * Math.exp(0.7 * bell(r)));
+          }
           if (middle && r() < 0.05 * city.downtown) push(x, y + 2, z, SIGNS[Math.floor(r() * SIGNS.length)], 1.4 * Math.exp(0.6 * bell(r)));
         }
       }
@@ -234,7 +239,7 @@ function lightPoints({ pos, col, power, anim }: TownLights, wheel: [number, numb
   const km: N = float(1000).div(range.max(150));
   const energy: N = aPower.mul(km).mul(km).mul(seen).mul(smoothstep(110, 310, range)).mul(blink).mul(uniforms.uIntensity).mul(TOWN_LIGHT.points);
   // the dot's sigma in pixels of a 1080-line picture
-  const sigma: N = clamp(pow(energy.div(3).add(1), 0.42).mul(0.72).mul(mix(1, through.oneMinus().mul(2.2).add(1), uniforms.uWet)), 0.72, 4.5);
+  const sigma: N = clamp(pow(energy.div(3).add(1), 0.38).mul(0.62).mul(mix(1, through.oneMinus().mul(2.2).add(1), uniforms.uWet)), 0.62, 4);
   const projY: N = (cameraProjectionMatrix as N)[1][1];
   mat.positionNode = p;
   mat.sizeAttenuation = false;
@@ -305,20 +310,20 @@ function townGround(terrain: TerrainData, plans: Map<CityDef, ReturnType<typeof 
     const eye: N = (positionWorld as N).sub(cameraPosition).toVar(), flat: N = length(eye.xz).max(1).toVar(), tilt: N = eye.y.negate().max(1).div(flat).toVar();
     const way: N = eye.xz.div(flat).toVar(), over: N = vec2(way.x.mul(cos(c.w)).add(way.y.mul(sin(c.w))), way.y.mul(cos(c.w)).sub(way.x.mul(sin(c.w)))).abs().toVar();
     const open = (across: N): N => clamp(float(1).sub(across.mul(HOUSE / 15).div(tilt)), 0.1, 1);
-    // a street's light: lighter under every lamp, some five metres to each side; wider where a pixel covers more (and as much fainter)
-    const strip = (metres: N, pixel: N, lit: N, spacing: number, on: N, onPixel: N): N => {
-      const s: N = pixel.mul(0.45).add(4.6).min(spacing * 0.4).toVar();
-      const pools: N = mix(cos(on.mul(Math.PI / 14)).mul(0.5).add(0.5).mul(0.9).add(0.55), 1, smoothstep(5, 14, onPixel));
-      return exp(metres.div(s).pow(2).mul(-0.5)).mul(float(8).div(s)).mul(lit).mul(pools);
+    // a street's light, some four metres to each side; wider where a pixel covers more (and as much fainter). No pools under its
+    // lamps: from here they are a ladder with even rungs, and between house fronts nobody sees them
+    const strip = (metres: N, pixel: N, lit: N, spacing: number): N => {
+      const s: N = pixel.mul(0.45).add(3.6).min(spacing * 0.4).toVar();
+      return exp(metres.div(s).pow(2).mul(-0.5)).mul(float(8).div(s)).mul(lit);
     };
-    const u: N = strip(min(f.x, f.x.oneMinus()).mul(BLOCK[0]), wide.x, across.y, BLOCK[0], c.y.mul(BLOCK[1]), wide.y).mul(open(over.x)).toVar();
-    const v: N = strip(min(f.y, f.y.oneMinus()).mul(BLOCK[1]), wide.y, along.z, BLOCK[1], c.x.mul(BLOCK[0]), wide.x).mul(open(over.y)).toVar();
+    const u: N = strip(min(f.x, f.x.oneMinus()).mul(BLOCK[0]), wide.x, across.y, BLOCK[0]).mul(open(over.x)).toVar();
+    const v: N = strip(min(f.y, f.y.oneMinus()).mul(BLOCK[1]), wide.y, along.z, BLOCK[1]).mul(open(over.y)).toVar();
     const lamps: N = mix(vec3(1.25, 0.86, 0.36), vec3(1.05, 1, 0.84), step(0.5, block.w));
     // what the windows, the yards and the lanes between them leave on the houses round them: soft, never a pattern of its own (each
     // house as a square of its own lay there as dashes; what can be told apart from here are the lights themselves)
     const house: N = groundNoise(c.xy.mul(vec2(3.1, 1.6))).toVar();
     const yards: N = smoothstep(0.25, 0.8, house).mul(1.1).add(0.12).mul(block.x.pow(1.3));
-    const light: N = lamps.mul(u.add(v).mul(0.42)).add(vec3(1.12, 0.96, 0.72).mul(yards).mul(0.26));
+    const light: N = lamps.mul(u.add(v).mul(0.15)).add(vec3(1.12, 0.93, 0.66).mul(yards).mul(0.15));
     const seen: N = mix(through, pow(through, TOWN_LIGHT.rain), uniforms.uWet);
     return vec4(light.mul(c.z).mul(seen).mul(uniforms.uIntensity).mul(TOWN_LIGHT.ground).mul(smoothstep(140, 420, range)), 1);
   })();

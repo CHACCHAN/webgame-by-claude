@@ -602,6 +602,32 @@ export function measureBox(frame: THREE.Object3D, of: THREE.Object3D = frame, op
 }
 
 /**
+ * A box (`measureBox` of `frame` itself) drawn in at its ends to where the body stands half its height: a Shinkansen's nose is
+ * a wedge fifteen metres long, and a box to its tip lay as a brown patch on the sunlit road before it.
+ */
+export function drawIn(box: ShadeBox | null): ShadeBox | null {
+  if (!box) return null;
+  const { node: frame, center, half } = box, over = center.y, v = new THREE.Vector3();
+  let from = Infinity, to = -Infinity;
+  _inv.copy(frame.matrixWorld).invert();
+  const walk = (o: THREE.Object3D) => {
+    if (shadeless(o)) return;
+    const at = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).geometry.getAttribute('position') : null;
+    if (at) {
+      _pm.multiplyMatrices(_inv, o.matrixWorld);
+      for (let i = 0; i < at.count; i += 5) {
+        v.fromBufferAttribute(at as THREE.BufferAttribute, i).applyMatrix4(_pm);
+        if (v.y > over) (from = Math.min(from, v.z)), (to = Math.max(to, v.z));
+      }
+    }
+    for (const c of o.children) walk(c);
+  };
+  walk(frame);
+  if (to - from > half.z) (center.z = (from + to) / 2), (half.z = (to - from) / 2);
+  return box;
+}
+
+/**
  * A car as two boxes in the frame of `frame` (at rest): the body up to its belt line (`CAR_BELT` of the height)
  * round everything below it, and over it the roof, from the belt line to the top, as long and wide as what stands
  * above `CAR_ROOF` of the height in one piece along the car (the piece nearest the body's middle: a rear wing at that

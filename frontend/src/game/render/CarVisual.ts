@@ -16,7 +16,7 @@ import { beamCones, type VolumeSpot } from './volumetricLights';
 import { HEADLIGHT, type BeamLamps } from './LightRig';
 import { LAMP_SHARE } from './lampShare';
 import { BEAM } from './beamPattern';
-import { measureBox, measureCar, measuringCar, type ShadeBody, type ShadeBox } from './vehicleShade';
+import { drawIn, measureBox, measureCar, measuringCar, type ShadeBody, type ShadeBox } from './vehicleShade';
 import { ROACH_BODY } from './RoachModel';
 import { motionBox, type MotionBody, type MotionBox } from './motionBlur';
 import { addShadowHulls, namedModel, throwsShadow } from './shadowHull';
@@ -848,12 +848,12 @@ export class CarVisual implements ShadeBody, MotionBody {
  * The boxes a vehicle's shade on the ground is worked out from (`render/vehicleShade.ts`), in the frames that move
  * with it: a car as its body and its roof (`measureCar`); a tank as its hull and its turret; a creature its body (from
  * its eyes back, `ROACH_BODY`) in the root's frame; a motorcycle with its rider in the frame that leans; a train one per car, under its
- * pantographs; a fighter its fuselage (the collision box's section on the model's length) and its wings as a slab of
+ * pantographs and as long as it is half its height; a fighter its fuselage (the collision box's section on the model's length) and its wings as a slab of
  * their area round the main gear, a little under the fuselage's top.
  */
 function shadeBoxes(root: THREE.Object3D, rig: CarRig, spec: CarSpec, rideHeight: number, hubs: readonly number[]): ShadeBox[] {
   const out: (ShadeBox | null)[] = [];
-  if (rig.train) for (const car of rig.train.cars) out.push(measureBox(car, car, { top: 4 }));
+  if (rig.train) for (const car of rig.train.cars) out.push(drawIn(measureBox(car, car, { top: 4 })));
   else if (rig.bike) out.push(measureBox(rig.bike.chassis));
   else if (spec.jet) {
     const all = measureBox(root);

@@ -38,7 +38,7 @@ export const townLight = {
   /** the light in the cells, what the rectangles give a surface, and their image on rough ground */
   fill: 1,
   near: 1,
-  streak: 1,
+  streak: 1.8,
   /** how many of the rectangles a place sees are worked out, the strongest first: the picture, and what the cars mirror */
   most: { picture: 16, mirror: 4 },
   /** a rectangle that gives a face less than this (r + g + b of its light) is left out: by day more of them than by night (`TownLight.dress`) */
