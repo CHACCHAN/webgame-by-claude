@@ -49,6 +49,9 @@ export const WHITE = [189, 268, 34, 17, 30, 38, 98, 44, 320, 30, 29, 416, 94, 16
  */
 export const strengthOf = (cell: number, day: boolean) => (day ? Math.min(1.4, (WHITE[cell] / 200) ** 0.6) : Math.min(1.2, Math.max(0.6, (WHITE[cell] / 80) ** 0.25)));
 
+/** cd/m²: how bright a shopping street is by night, all it shows a window taken together: that much falls on what stands behind it with its dark side to the street (`interiors.py` STREET: the cards have it in their pictures) */
+export const STREET = 8;
+
 /** the people of a room who are always there */
 export const STAFF = 7;
 /** who is in the room `k` of a front: bit g − 1 for group g; `often`: how often each group is there */

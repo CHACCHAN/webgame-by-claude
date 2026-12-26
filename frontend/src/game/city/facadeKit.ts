@@ -3,7 +3,7 @@ import { abs, clamp, ceil, exp, exp2, float, floor, fract, max, min, mix, select
 import { renderTable } from '../render/renderTable';
 import { FRONTS } from './fronts';
 import ROOMS from './rooms.json';
-import { WHITE, strengthOf } from './rooms/fronts';
+import { STREET, WHITE, strengthOf } from './rooms/fronts';
 
 // What the facade's shader is put together from: the numbers of the time of day, the tables, dice, box filters and the way
 // a view ray takes into a room (`facade.ts` the fronts and boards, `wallFace.ts` the walls, `streetMirror.ts` what a pane shows).
@@ -41,11 +41,11 @@ export const townGlow = (v: N): N => vec3(1, 0.83, 0.62).mul(FACADE.glow as N).m
 export const table = renderTable;
 export const TABLE = table(Array.from({ length: 17 }, (_, k) => FRONTS[k] ?? FRONTS[0]).flat().map((v) => new THREE.Vector4(...(v as [number, number, number, number]))));
 
-const STRENGTH = table(WHITE.map((_, c) => new THREE.Vector4(strengthOf(c, false), strengthOf(c, true), 0, 0)));
-/** a shop's or a hall's light against its picture's (`rooms/fronts.ts` `strengthOf`) */
+const STRENGTH = table(WHITE.map((w, c) => new THREE.Vector4(strengthOf(c, false), strengthOf(c, true), STREET / w, 0)));
+/** a shop's or a hall's light against its picture's (`rooms/fronts.ts` `strengthOf`), and what the street sends in by night, in its picture's measure (`STREET`) */
 export const roomStrength = (cell: N): N => {
-  const k: N = STRENGTH.element(cell);
-  return mix(k.x, k.y, FACADE.day as N);
+  const k: N = STRENGTH.element(cell).toVar();
+  return vec2(mix(k.x, k.y, FACADE.day as N), k.z.mul(float(1).sub(FACADE.day as N)));
 };
 
 /**

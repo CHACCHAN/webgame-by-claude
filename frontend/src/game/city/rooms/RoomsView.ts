@@ -317,8 +317,8 @@ function roomMaterial(files: RoomFiles, pictures: THREE.Texture): THREE.Material
       mirrored.assign(seen.mul(mix(float(1), float(0.25), step(hit.z, 0.01))).mul(L.xyz.mul(0.8).add(L.w.mul(0.2))));
     });
     const lamp: N = step(LAMP - 0.5, kind).toVar(), matt: N = albedo.mul(float(1).sub(metal.mul(0.85))).toVar();
-    const plain: N = matt.mul(lit).add(mirrored.mul(back)).toVar(), shown: N = mix(knee(plain, 0.42, 0.75), knee(albedo.mul(lit), 0.62, 1.02), lamp).toVar();
-    const night: N = shine(shown).mul((FACADE.shop as N).mul(roomStrength(shop)).mul(1.45)), day: N = matt.mul(toneV.w).mul(float(1).sub(lamp)).mul(FACADE.sky as N).mul(ROOMS_sky);
+    const own: N = roomStrength(shop).toVar(), plain: N = matt.mul(lit.add(toneV.w.mul(own.y))).add(mirrored.mul(back)).toVar(), shown: N = mix(knee(plain, 0.42, 0.75), knee(albedo.mul(lit), 0.62, 1.02), lamp).toVar();
+    const night: N = shine(shown).mul((FACADE.shop as N).mul(own.x).mul(1.45)), day: N = matt.mul(toneV.w).mul(float(1).sub(lamp)).mul(FACADE.sky as N).mul(ROOMS_sky);
     return vec4(night.add(day), atV.w);
   })() as never;
   return mat;

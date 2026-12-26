@@ -116,7 +116,7 @@ export function paneLook({ wall, face, grid, d, pu, pv, rooms, wide, tall, insid
       const shown: N = (texture(rooms, vec2(cell.sub(line.mul(8)).add(spot.x).div(8), float(1).sub(line.add(1).sub(spot.y).mul(0.5).add(ROOM_ROWS - 2).div(ROOM_ROWS)))) as N).level(less).toVar();
       covered.assign(shown.w.mul(is)), there.assign(mix(seen, shown.rgb, covered));
     });
-    const inside: N = shine(there).mul(lightOver(seed, rnd)).mul(level.mul(light).mul(roomStrength(shop)).mul(1.45).add(sky.mul(0.16))).toVar();
+    const inside: N = shine(there).mul(lightOver(seed, rnd)).mul(level.mul(light).mul(roomStrength(shop).x).mul(1.45).add(sky.mul(0.16))).toVar();
     // (how far behind the glass the box is there: its back, or the wall, floor or ceiling the ray meets before)
     const deep: N = min(float(DEEP).div(d.z), min(select(r.x.greaterThan(0), float(ROOM[0]).sub(p.x), p.x).div(max(abs(r.x), 1e-3)), select(r.y.greaterThan(0), float(ROOM[1]).sub(p.y), p.y).div(max(abs(r.y), 1e-3)))).max(0).toVar();
     deep.assign(mix(deep, float(DISPLAY.at).div(d.z), step(0.5, covered)));
