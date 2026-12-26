@@ -250,7 +250,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
         const f = vec2(Math.cos(turn) / size, Math.sin(turn) / size), q: N = turned(p, f);
         return (texture(macro, vec2(q.x.mul(2.2).add((time as N).mul(by)), q.y)) as N).grad(turned(ddx, f).mul(vec2(2.2, 1)), turned(ddy, f).mul(vec2(2.2, 1))).rg.sub(0.5);
       };
-      lean.assign(waves(9, 0.4, 0.05).mul(0.07).add(waves(2.6, 1.5, -0.11).mul(0.1)).add(waves(0.9, 2.3, 0.21).mul(0.1)).add(waves(0.31, 1, 0.3).mul(0.12)).mul(smoothstep(0.2, 0.75, slow.a).mul(0.7).add(0.45))), cover.assign(0), back.assign(0);
+      lean.assign(waves(9, 0.4, 0.05).mul(0.07).add(waves(2.6, 1.5, -0.11).mul(0.1)).add(waves(0.9, 2.3, 0.21).mul(0.1)).add(waves(0.17, 1, 0.3).mul(0.12)).mul(smoothstep(0.2, 0.75, slow.a).mul(0.7).add(0.45))), cover.assign(0), back.assign(0);
     }).ElseIf(kind.equal(KERB_FACE), () => {
       // ---- a step's face: `at` = metres along the kerb, and down from its edge
       own.assign(1), la.assign(select(age.lessThan(0.4), of('granite'), of('cast')));
@@ -488,7 +488,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
     // (asphalt was photographed under a flat light: by day and under a lamp its bare stones stand paler and the binder between them darker
     // than that, and a stone's worn face is smooth: it glints)
     // (dry, that is: in the rain binder and stones are one dark ground under the water, and what glints is the water)
-    const vivid = (c: N, row: N): N => clamp((c.dot(vec3(0.2126, 0.7152, 0.0722)) as N).mul(row.z), 0.12, 3).pow(row.w.mul((wetness as N).mul(-1.9).add(1)));
+    const vivid = (c: N, row: N): N => clamp((c.dot(vec3(0.2126, 0.7152, 0.0722)) as N).mul(row.z), 0.12, 3).pow(row.w.mul((wetness as N).mul(-1.15).add(1)));
     const col: N = A.rgb.mul(vivid(A.rgb, rowA)).mul(tintA).toVar(), rough: N = As.z.sub(smooth).toVar(), pores: N = As.w.toVar(), high: N = A.a.toVar();
     const slope: N = mix(world(nA, fa), nA, upright).mul(bump).toVar();
     If(lk.greaterThan(0.004), () => {
