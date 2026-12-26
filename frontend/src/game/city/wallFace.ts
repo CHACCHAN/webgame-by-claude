@@ -331,7 +331,7 @@ export function nearWall(look: WallLook) {
     If(share.greaterThan(0.004), () => {
       const { litShare, lamp, which, known, tint, level, inRoom } = tenant(seed, col, bays, storeys, row, row2, office, has(HAS.lively));
       // what is on its panes (`windowFilm.ts`): who has his windows printed is open at night, most of them
-      const whose = filmOf({ seed, col, row, bays, front, street: has(HAS.street), lively: has(HAS.lively), rnd }), film: N = whose.film.toVar(), printed: N = vec4(0, 0, 0, 0).toVar();
+      const whose = filmOf({ seed, col, row, bays, front, street: has(HAS.street), lively: has(HAS.lively), shop: has(HAS.shop), rnd }), film: N = whose.film.toVar(), printed: N = vec4(0, 0, 0, 0).toVar();
       const dines = dinerCell(whose.diner.toVar(), col), diner: N = dines.yes, mean: N = (ROOM.mean.element(known).xyz as N).toVar();
       lamp.assign(max(lamp, step(-0.5, film).mul(step(0.5, FACADE.lit)).mul(step(rnd(seed.mul(97).add(col.sub(inRoom)), row, 26), 0.85))));
       // (or a place to eat, open all night)
@@ -532,7 +532,7 @@ export function farWall(set: WallSet) {
     const has0: N = high.mul(roomy).toVar(), throw0: N = rnd(cell, row, 11).toVar(), there: N = step(throw0, row3.w).mul(has0).toVar(), blur: N = smoothstep(0.35, 0.9, max(pu.div(bw), pv.div(h))).toVar();
     const share: N = mix(within(fx, pu, m0, m1).mul(within(fy, pv, sill, max(head, sill))).mul(there), m1.sub(m0).mul(head.sub(sill)).div(bw.mul(h)).mul(row3.w).mul(has0), blur).toVar();
     const office: N = step(2.5, row2.w).toVar(), { litShare, lamp, known, tint, level, inRoom } = tenant(seed, col, bays, storeys, row, row2, office, has(HAS.lively));
-    const whose = filmOf({ seed, col, row, bays, front, street: has(HAS.street), lively: has(HAS.lively), rnd }), film: N = whose.film.toVar(), diner: N = step(-0.5, whose.diner).toVar();
+    const whose = filmOf({ seed, col, row, bays, front, street: has(HAS.street), lively: has(HAS.lively), shop: has(HAS.shop), rnd }), film: N = whose.film.toVar(), diner: N = step(-0.5, whose.diner).toVar();
     lamp.assign(max(lamp, step(-0.5, film).mul(step(0.5, FACADE.lit)).mul(step(rnd(seed.mul(97).add(col.sub(inRoom)), row, 26), 0.85))));
     lamp.assign(max(lamp, diner.mul(step(0.5, FACADE.lit)))), level.assign(mix(level, level.mul(0.3).add(DINER.level - 0.2), diner));
     const light: N = mix((ROOM.mean.element(known).xyz as N).mul(tint), DINER.light, diner).toVar();

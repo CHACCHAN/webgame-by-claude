@@ -2,7 +2,7 @@
 // poles with their wires, signals, guard pipes, hedges, stops. Each as it is made here in the ward: sizes from the
 // usual standard parts. One mesh a tile, so a street full of furniture is one more draw call.
 import { LEVEL, PROP, RUN, STAIRS, type Run } from './format';
-import { LACK, LINES, ZINC, backOf, cabinet, guardPipe, phoneBox, plate, pole, post, postBox, shelter, signal, stairway, walkSignal } from './furniture';
+import { LACK, LINES, ZINC, backOf, cabinet, guardPipe, phoneBox, plate, pole, post, postBox, shelter, signal, splice, stairway, walkSignal } from './furniture';
 import type { Walls } from './houses';
 import { Dice, STUFF, outer, paint, type Paint, type Solids, type V3, type Wires } from './mesh';
 import { bar, disc, rounded } from './shapes';
@@ -247,13 +247,18 @@ export function addRun(o: StreetOut, r: Run, y: (x: number, z: number) => number
     for (let i = 0; i + 1 < n; i++) {
       const ax = X(i), az = Z(i), bx = X(i + 1), bz = Z(i + 1), L = Math.hypot(bx - ax, bz - az);
       if (L < 3 || L > 60) continue;
-      const u = [(bz - az) / L, -(bx - ax) / L], ya = y(ax, az), yb = y(bx, bz), lines = LINES;
+      const u = [(bz - az) / L, -(bx - ax) / L], ya = y(ax, az), yb = y(bx, bz), lines = LINES, d = new Dice(seed ^ (i * 977 + 13));
       for (let k = 0; k < Math.min(lines.length, 3 + r.p * 2); k++) {
-        const [h, side, w] = lines[(k * 5) % 7], sag = L * L * 0.00045 * (1 + (k & 1) * 0.4), N = Math.max(3, Math.min(7, Math.round(L / 6)));
-        o.wires.line(Array.from({ length: N + 1 }, (_, j): V3 => {
-          const t = j / N;
-          return [ax + (bx - ax) * t + u[0] * side, ya + (yb - ya) * t + h - sag * 4 * t * (1 - t), az + (bz - az) * t + u[1] * side];
-        }), w);
+        const line = (k * 5) % 7, [h, side, w] = lines[line], sag = L * L * 0.00045 * (1 + (k & 1) * 0.4), N = Math.max(3, Math.min(7, Math.round(L / 6)));
+        const at = (t: number): V3 => [ax + (bx - ax) * t + u[0] * side, ya + (yb - ya) * t + h - sag * 4 * t * (1 - t), az + (bz - az) * t + u[1] * side];
+        const pts = Array.from({ length: N + 1 }, (_, j) => at(j / N));
+        o.wires.line(pts, w);
+        // (a splice near a pole, on the two lower lines; between two of the line's own points, for it is drawn straight there)
+        if (h > 6.5 || L < 8) continue;
+        for (const e of [0, 1]) if (d.chance(h > 6 ? 0.4 : 0.5)) {
+          const m = d.range(0.55, 1.25), long = h > 6 ? d.range(0.3, 0.42) : d.range(0.36, 0.56), A = pts[e ? N : 0], B = pts[e ? N - 1 : 1], l = Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]);
+          splice(out, (s) => [A[0] + ((B[0] - A[0]) * s) / l, A[1] + ((B[1] - A[1]) * s) / l, A[2] + ((B[2] - A[2]) * s) / l], m, long, h > 6 ? 0.055 : 0.07);
+        }
       }
     }
     return;
@@ -266,7 +271,8 @@ export function addRun(o: StreetOut, r: Run, y: (x: number, z: number) => number
     const f = (s - run[k - 1]) / (run[k] - run[k - 1] || 1), dx = X(k) - X(k - 1), dz = Z(k) - Z(k - 1), l = Math.hypot(dx, dz) || 1;
     return [X(k - 1) + dx * f, Z(k - 1) + dz * f, dx / l, dz / l];
   };
-  if (total < 0.6) return;
+  // (a rail of less than two metres is a stub: nobody sets two posts for that)
+  if (total < (r.t === RUN.guard ? 1.9 : 0.6)) return;
   if (r.t === RUN.guard) {
     const k = Math.max(1, Math.round(total / 2));
     guardPipe(o, Array.from({ length: k + 1 }, (_, i) => { const [x, z] = at((total * i) / k); return [x, y(x, z), z] as const; }), r.p);

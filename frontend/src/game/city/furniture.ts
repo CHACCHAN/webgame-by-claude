@@ -44,6 +44,12 @@ const insulator = (out: Solids, x: number, y: number, z: number, k = 1) => turne
 /** where the lines run past a pole (m over the ground, to either side): `street.ts` hangs them there */
 export const LINES: readonly (readonly [number, number, number])[] = [[11.4, -0.75, 0.011], [11.4, 0.25, 0.011], [11.4, 0.75, 0.011], [8.95, 0.21, 0.014], [8.65, 0.21, 0.014], [6.1, 0.2, 0.03], [5.72, 0.17, 0.024]];
 
+/** a splice of a telephone or television line in its black sleeve, `L` long: it hangs in the line (`at`: the place on it, m from its beginning), `r` thick */
+export function splice(low: Solids, at: (s: number) => V3, m: number, L: number, r: number) {
+  const e = [[-L / 2 - 0.07, 0.028], [-L / 2, r * 0.8], [-L / 2 + 0.05, r], [L / 2 - 0.05, r], [L / 2, r * 0.8], [L / 2 + 0.07, 0.028]];
+  for (let i = 0; i + 1 < e.length; i++) bar(low, at(m + e[i][0]), at(m + e[i + 1][0]), e[i][1], e[i + 1][1], 8, RUBBER);
+}
+
 /** a utility pole of spun concrete, 12 m: what the power company has on it, and lower down the telephones' */
 export function pole(o: StreetOut, q: Placed, seed: number, power: number) {
   const { x, y, z, a, p } = q, d = new Dice(seed), H = 11.75 + d.next() * 0.5, tall = o.tall, low = o.low, s = Math.sin(a), c = Math.cos(a), own = d.int(200);
@@ -88,13 +94,12 @@ export function pole(o: StreetOut, q: Placed, seed: number, power: number) {
       turned(low, v[0], v[2], [[v[1], 0.03], [v[1] + 0.02, 0.05], [v[1] + 0.24, 0.05], [v[1] + 0.3, 0.03]], 7, PORCELAIN), slack(low, [v[0], v[1], v[2]], to(0.08, 10.5, k * 0.2), 0.05, 0.008, 3, RUBBER);
     }
   }
-  // ---- the telephones' and the television's lines: a splice in its black sleeve, a coil of spare fibre, a box on the pole
-  const way = d.chance(0.5) ? 1 : -1, sleeve = (u: number, h: number, f: number, L: number, r: number) => {
-    const e = [[-L / 2 - 0.07, 0.028], [-L / 2, r * 0.8], [-L / 2 + 0.05, r], [L / 2 - 0.05, r], [L / 2, r * 0.8], [L / 2 + 0.07, 0.028]];
-    for (let i = 0; i + 1 < e.length; i++) bar(low, to(u + e[i][0], h, f), to(u + e[i + 1][0], h, f), e[i][1], e[i + 1][1], 8, RUBBER);
-  };
-  if (d.chance(0.6)) sleeve(way * d.range(0.5, 1.1), 5.62, 0.18, d.range(0.36, 0.56), 0.075);
-  if (d.chance(0.45)) sleeve(-way * d.range(0.5, 1.3), 6.0, 0.2, d.range(0.3, 0.42), 0.055);
+  // ---- the telephones' and the television's lines: a coil of spare fibre, a box on the pole (the splices in their black sleeves hang
+  // in the lines themselves: `splice`, where `street.ts` lays them)
+  const way = d.chance(0.5) ? 1 : -1;
+  // (dice of the sleeves that hung here in the air beside poles without a line, until 12-26: thrown on, so that all else stays as it was)
+  if (d.chance(0.6)) d.next(), d.next();
+  if (d.chance(0.45)) d.next(), d.next();
   if (d.chance(0.5)) {
     // (a coil: wound twice, a little out of round)
     const m = d.range(5.15, 5.4), u0 = -way * (R(5) + 0.06), r = d.range(0.2, 0.26), n = 14;
