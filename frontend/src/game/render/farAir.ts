@@ -3,7 +3,7 @@ import { Fn, cameraPosition, length, mix, output, positionWorld, renderGroup, sm
 import { airLight, shadedAir, throughAir } from './atmosphere';
 import type { FarShade } from './farShade';
 import { shadeInAir } from './keyShadow';
-import { skyRadiance } from './sky';
+import { farShare, skyRadiance } from './sky';
 import type { Float, Vec3 } from './tslNoise';
 
 /**
@@ -39,7 +39,7 @@ const hazeOf = (further: number) => varying(Fn(() => {
   const t = throughAir(distance, cameraPosition.y.add(ray.y.mul(0.5))).toVar();
   // (a dry lake runs on from the near grid into this one: with the sky's own light already in its haze there, the seam stood
   // as a white line along the horizon)
-  const light = mix(airTowards(dir, ray, near), skyRadiance(dir, 'sea'), further === 1 ? smoothstep(1350, 6150, distance) : smoothstep(3900, 6400, near));
+  const light = mix(airTowards(dir, ray, near), skyRadiance(dir, 'sea'), further === 1 ? farShare(distance) : smoothstep(3900, 6400, near));
   return vec4(light.mul(t.oneMinus()), t);
 })());
 /** one node for all materials of a kind: a shader's key is made of its nodes */

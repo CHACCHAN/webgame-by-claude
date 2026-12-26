@@ -5,12 +5,12 @@ import { BAY, DAWN_SUN, RIDGE, dawnSun } from '../track/landforms';
 import { MeshBasicNodeMaterial, PMREMGenerator, SpriteNodeMaterial } from 'three/webgpu';
 import {
   Fn, cameraPosition, cameraProjectionMatrix, clamp, cos, fract, instancedBufferAttribute, length, max, mix, modelViewMatrix, normalize,
-  positionLocal, positionWorld, select, sin, smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4,
+  positionLocal, positionWorld, renderGroup, select, sin, smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { GameRenderer } from './RenderHost';
 import { cloudLayer, cloudMap } from './clouds';
 import { cloudSeaMaterial } from './cloudSea';
-import { showSkyPhoto, type SkyPhotos } from './skyPhoto';
+import { showSkyPhoto, skyOnThings, type SkyPhotos } from './skyPhoto';
 import type { Float, Vec3 } from './tslNoise';
 import { SKY, aimSky, photoAir, setSky, skyRadiance, type SkyPreset } from './sky';
 import type { TerrainData } from '../track/terrain';
@@ -116,9 +116,12 @@ export const METERING: Record<'day' | 'night' | 'town', Metering> = {
 };
 
 export const PRESETS: Record<TimeOfDay, Preset> = {
+  // (the night's and the rain's colours: as light as they were, and no longer blue. Moonlight is sunlight sent back by grey rock, and a town's
+  // light on cloud and haze is warm: on photographs of unlit roads by night the asphalt is (14, 13, 18) to (24, 31, 40) of 255, on ours it was (13, 23, 46)
+  // and the haze over the hills (0, 18, 53), the "day for night" of old films. The sky gave five times as much blue as red, 12-26)
   night: {
-    zenith: '#010309',
-    horizon: '#0f1b30',
+    zenith: '#020306',
+    horizon: '#181b24',
     // (a saturated '#ff8c42' over 120 degrees of the horizon until 12-16: under the night's grade a red band, a sunset
     // that stood in every direction; a town's glow on a photograph is a pale dull warm dome over that town)
     glow: '#c8a088',
@@ -126,16 +129,16 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     cityGlow: 0.4,
     glowHeight: 400,
     glowReach: 25000,
-    fog: '#101d33',
+    fog: '#1a1d26',
     fogDensity: 0.00038,
     // (0.005 until 12-16: with the land at a quarter every lamp carried an orange cone of fog that hid the hills
     // behind it; at 0.002 a clear night's lamp keeps a small halo. The rain keeps its cones.)
     haze: 0.002,
-    keyColor: '#a9bfff',
+    keyColor: '#b8c0dc',
     keyIntensity: 1.5,
     keyDir: new THREE.Vector3(0.38, 0.5, 0.78).normalize(),
-    hemiSky: '#3c5584',
-    hemiGround: '#141820',
+    hemiSky: '#4d5569',
+    hemiGround: '#17181a',
     hemiIntensity: 1.15,
     hemiLight: 1,
     stars: 1,
@@ -143,12 +146,12 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     // (contrast 1.32 until 12-16: at the night level 0.5 its toe put 57 % of an unlit Oboro frame at or under 12 of
     // 255. The owner chose 1.15 on 12-16 from a strip at 1.32 / 1.24 / 1.15, the rain's own value: the land's shapes
     // stay above what a display separates, the lit road hardly moves. The owner's: change it only on the owner's word.)
-    grade: { contrast: 1.15, saturation: 1.12, shadows: '#00030a', highlights: '#0a0500' },
+    grade: { contrast: 1.15, saturation: 1.12, shadows: '#000103', highlights: '#0a0500' },
     lampsOn: 1,
     cityLights: 1,
-    sea: '#04101c',
+    sea: '#0b0f15',
     clouds: 0.35,
-    cloudColor: '#26324a',
+    cloudColor: '#2f323c',
     seaOfClouds: 0,
     rain: 0,
     disc: 1,
@@ -156,18 +159,18 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     night: 1,
   },
   rain: {
-    zenith: '#05080d',
-    horizon: '#1a2230',
-    // (the towns' light as low cloud over them shows it: the sodium and warm-white lamps of a coast town, orange. It
-    // was '#c09078' at 0.25 until 12-17: over the fog's blue a plum sky, darker than the clear night's over the town)
-    glow: '#cc8a50',
+    zenith: '#07080a',
+    horizon: '#202227',
+    // (the towns' light as low cloud over them shows it: warm-white and sodium lamps of a coast town. '#cc8a50' at 0.42 until 12-26: seen through a blue
+    // fog that was a brown sky; the fog is grey now, and it became a flat orange one, brighter than Shinjuku's)
+    glow: '#c89c74',
     // (0.85 until 12-16: a dusk sky's orange band at the horizon, over land that has no light with a direction)
-    cityGlow: 0.42,
+    cityGlow: 0.27,
     // (the air a town lights is seen higher through rain; the rain between dims a far town's, on the air and on the
     // cloud base over it alike)
     glowHeight: 600,
     glowReach: 5000,
-    fog: '#121a26',
+    fog: '#181a1e',
     // (0.0011 until v3.4.1: land 780 m away kept half its contrast, in rain. Now a third is left at 500 m and nothing
     // at 1 km. `haze` controls local scattering by lamps. Both use the height profile in atmosphere.ts.)
     fogDensity: 0.0022,
@@ -178,22 +181,22 @@ export const PRESETS: Record<TimeOfDay, Preset> = {
     // sky instead: the hemisphere was 0.95 and gives level ground as much as the two gave together.
     keyIntensity: 0,
     keyDir: new THREE.Vector3(0.38, 0.5, 0.78).normalize(),
-    hemiSky: '#37465f',
-    hemiGround: '#121519',
+    hemiSky: '#42454f',
+    hemiGround: '#141516',
     hemiIntensity: 2.4,
     hemiLight: 1,
     stars: 0,
     exposure: 1.2,
     // (contrast 1.3 until 12-16: with the land at the night's level the curve's toe put 36–71 % of an unlit frame
     // at or under 12 of 255; a softer toe keeps the shapes that are in the picture above what a display separates)
-    grade: { contrast: 1.15, saturation: 1.08, shadows: '#00040a', highlights: '#080400' },
+    grade: { contrast: 1.15, saturation: 1.08, shadows: '#000103', highlights: '#080400' },
     lampsOn: 1,
     cityLights: 0.8,
-    sea: '#050b12',
+    sea: '#080b0e',
     clouds: 1,
     // (the deck's own light where no town lights it: '#1c2433' until 12-16 drew a navy sky brighter than the clear
     // night's, now about the haze's own, a little greyer)
-    cloudColor: '#16191f',
+    cloudColor: '#18191c',
     seaOfClouds: 0,
     rain: 1,
     disc: 0,
@@ -251,6 +254,9 @@ export function atNightLevel(preset: Preset, level = NIGHT.level): Preset {
   return { ...preset, keyIntensity: preset.keyIntensity * share, hemiIntensity: preset.hemiIntensity * share };
 }
 
+/** what the dome is multiplied by while the reflection environment is drawn from it (`skyOnThings`) */
+const skylight = (uniform(new THREE.Color(1, 1, 1)) as unknown as { setGroup(g: unknown): Vec3 & { value: THREE.Color } }).setGroup(renderGroup);
+
 /** land beside the road, seen from afar: what it gives back of the light on it (albedo / π) */
 export const LAND = 0.12 / Math.PI;
 const _key = new THREE.Color();
@@ -275,7 +281,7 @@ const NO_AHEAD = new THREE.Vector3();
 function skyMaterial(detail: number) {
   const mat = new MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false });
   mat.map = cloudMap();
-  mat.colorNode = Fn(() => vec4(skyRadiance(normalize(positionLocal), detail), 1))();
+  mat.colorNode = Fn(() => vec4(skyRadiance(normalize(positionLocal), detail).mul(skylight), 1))();
   // (z = w: on the far plane whatever the dome's size and the camera's far; land beyond the dome's 9 km stays in front)
   mat.vertexNode = Fn(() => {
     const clip = cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(positionLocal, 1))).toVar();
@@ -476,7 +482,9 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail:
       // a time of day set just then, a race's start, built this map's shaders for outputs its target does not have)
       const outputs = renderer.getMRT();
       renderer.setMRT(null);
+      skylight.value.copy(skyOnThings);
       lights.envTarget = lights.pmrem.fromScene(envScene.scene, 0.02, 1, 12000, lights.envTarget ? { renderTarget: lights.envTarget } : {});
+      skylight.value.setRGB(1, 1, 1);
       renderer.setMRT(outputs);
       return lights.envTarget.texture;
     },

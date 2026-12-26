@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BlendMode, type NodeBuilder } from 'three/webgpu';
-import { Fn, cameraProjectionMatrix, luminance, modelViewMatrix, modelWorldMatrix, mrt, normalViewGeometry, output, positionLocal, positionView, positionPrevious, renderGroup, select, uniform, varying, vec2, vec3, vec4, velocity } from 'three/tsl';
+import { Fn, cameraProjectionMatrix, float, fwidth, luminance, modelViewMatrix, modelWorldMatrix, mrt, normalViewGeometry, output, positionLocal, positionPrevious, positionViewDirection, property, renderGroup, select, smoothstep, step, uniform, varying, vec2, vec3, vec4, velocity } from 'three/tsl';
 import { PROMISED, gpuRoom } from './gpuRoom';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -26,12 +26,32 @@ const lens = (m: THREE.Matrix4): N => {
  * into stripes. What an object did by itself is added: the difference of its two matrices, nothing at all for one at rest.
  */
 const cameraWay: N = (uniform(new THREE.Matrix4()) as N).setGroup(renderGroup);
+/** the size of the picture being drawn (px) */
+export const pictureSize: N = (uniform(new THREE.Vector2(1920, 1080)) as N).setGroup(renderGroup);
+/**
+ * What a surface that shows a mirror image leaves for its motion vector (`mirrorMotion.ts`): how much further back than the surface
+ * its image was a frame ago (clip space), and the image's light. Nothing is written where nothing mirrors.
+ */
+export const mirrored: N = property('vec3', 'mirrored');
+/** from this share of a pixel's light on it is the image that is followed, not the surface */
+export const FOLLOW = { share: (uniform(0.45) as N).setGroup(renderGroup) };
+/** how much further back (clip space) than the pixel's surface (`seen`, in the view) a place at rest `times` as far along the view ray was a frame ago */
+export const imageAway = (seen: N, times: N): N => {
+  const projection: N = velocity.projectionMatrix === null ? cameraProjectionMatrix : lens((velocity as N).projectionMatrix);
+  const at = (k: N): N => {
+    const clip: N = projection.mul(cameraWay.mul(vec4(seen.mul(k), 1))).toVar();
+    return clip.xy.div(clip.w.max(1e-3));
+  };
+  return at(times).sub(at(float(1)));
+};
 const update = (velocity as N).update as (this: N, frame: { camera: THREE.Camera; renderId: number }) => void;
 let picture = -1;
-(velocity as N).update = function (this: N, frame: { camera: THREE.Camera; renderId: number }) {
+(velocity as N).update = function (this: N, frame: { camera: THREE.Camera; renderId: number; renderer?: THREE.WebGLRenderer }) {
   update.call(this, frame);
   if (frame.renderId === picture) return;
   picture = frame.renderId;
+  const target = frame.renderer?.getRenderTarget();
+  if (target) pictureSize.value.set(target.width, target.height);
   cameraWay.value.multiplyMatrices(this.previousCameraViewMatrix.value, frame.camera.matrixWorld);
 };
 (velocity as N).setup = function (this: N) {
@@ -43,14 +63,15 @@ let picture = -1;
   return now.xy.div(now.z).sub(before.xy.div(before.z));
 };
 
-/** the way across the picture of a point that stands still, `p` in this frame's view */
-const stillAt = (p: N): N => {
-  const v = velocity as N, now: N = (v.projectionMatrix === null ? cameraProjectionMatrix : lens(v.projectionMatrix)).mul(vec4(p, 1)).toVar(), before: N = v.previousProjectionMatrix.mul(cameraWay.mul(vec4(p, 1))).toVar();
-  return now.xy.div(now.w).sub(before.xy.div(before.w));
-};
-
 /** in the third channel over this: no normal there (an octahedron's coordinates stay within −1 … 1) */
 export const TUCKED = 2;
+/** added to the third channel where the vector is that of a mirror image or of a room behind a pane, not the surface's (`imaged`) */
+const IMAGE = 8;
+/** whether what the velocity target holds is an image's motion; whether the surface that shows it stands still in the world; whether it is a wet ground; the texel without those marks */
+export const imaged = (m: N): N => m.z.greaterThan(IMAGE - 2);
+export const imagedAtRest = (m: N): N => m.z.greaterThan(IMAGE * 2 - 2);
+export const imagedOnGround = (m: N): N => m.z.greaterThan(IMAGE * 3 - 2);
+export const plainMark = (m: N): N => vec4(m.xy, m.z.sub(select(imagedOnGround(m), IMAGE * 3, select(imagedAtRest(m), IMAGE * 2, select(imaged(m), IMAGE, 0)))), m.w);
 
 /**
  * The motion vector a material leaves in the velocity target, with the weight it is blended in by: a surface that
@@ -63,13 +84,24 @@ export const TUCKED = 2;
  */
 const surfaceVelocity = Fn((builder: NodeBuilder) => {
   const m = builder.material;
-  // (what one sees in a pane lies behind it, and moves as what stands there does: `userData.seenAt`, how far before the eye that is; 0: the surface itself)
-  const seenAt: N = m?.userData.seenAt, v: N = seenAt ? select(seenAt.greaterThan(0), stillAt((positionView as N).mul(seenAt.div((positionView as N).z.negate()))), velocity) : velocity;
-  if (m && m.transparent) return m.depthWrite ? vec4(v, TUCKED * 2, 1) as N : (vec4(0) as N);
-  if (gpuRoom.varyings <= PROMISED.varyings || !builder.geometry?.hasAttribute('normal')) return vec4(v, TUCKED * 2, 1) as N;
+  let v = velocity as N, mark: N = float(0);
+  // (the surface's own share of the light: by day a panel's colour, by night little. Between the two a bit of both: with a border between them
+  // the pixels along it went one way or the other by their noise)
+  if (m?.userData.mirrors) {
+    const image: N = smoothstep(0.7, 1.3, mirrored.z.div(luminance(output.rgb).mul(FOLLOW.share).max(1e-5))).toVar();
+    // (not in the last two pixels before a body turns out of sight: its outline goes with the body, or it is a dotted line while driving)
+    if (m.userData.mirrors === true && builder.geometry?.hasAttribute('normal')) {
+      const facing: N = (normalViewGeometry as N).dot(positionViewDirection).toVar();
+      image.mulAssign(smoothstep(1, 3, facing.abs().div(fwidth(facing).max(1e-5))));
+    }
+    v = v.sub(mirrored.xy.mul(image));
+    mark = step(0.5, image).mul(m.userData.mirrors === 'ground' ? IMAGE * 3 : m.userData.mirrors === 'at rest' ? IMAGE * 2 : IMAGE);
+  }
+  if (m && m.transparent) return m.depthWrite ? vec4(v, mark.add(TUCKED * 2), 1) as N : (vec4(0) as N);
+  if (gpuRoom.varyings <= PROMISED.varyings || !builder.geometry?.hasAttribute('normal')) return vec4(v, mark.add(TUCKED * 2), 1) as N;
   const n: N = vec3(normalViewGeometry as N).toVar(), e: N = n.xy.div(n.x.abs().add(n.y.abs()).add(n.z.abs()).max(1e-5)).toVar();
   const folded: N = e.yx.abs().oneMinus().mul(vec2(select(e.x.greaterThanEqual(0), 1, -1), select(e.y.greaterThanEqual(0), 1, -1)));
-  return vec4(v, select(n.z.greaterThanEqual(0), e, folded));
+  return vec4(v, (select(n.z.greaterThanEqual(0), e, folded) as N).add(vec2(mark, 0)));
 });
 
 /**

@@ -47,8 +47,9 @@ export const LENS = {
  * `broad` (12-26): an excess of so much light glows with half of itself, a smaller one with less, a far greater one whole. What
  * is a little brighter than white is broad (a shop's window, a dawn's sky) and its glow adds up over all of it: by night it lay as
  * a white veil over whoever stood before the window; a lamp's lens and the sun are small and many times as bright, their halo stays.
+ * `most` (12-26): no excess glows with more than about this. The sun is 40, but its highlight on a window pane is hundreds of times white.
  */
-export const BLOOM = { strength: uniform(0.3), radius: uniform(0.3), threshold: uniform(0.85), smooth: uniform(0.25), broad: uniform(1.5) };
+export const BLOOM = { strength: uniform(0.3), radius: uniform(0.3), threshold: uniform(0.85), smooth: uniform(0.25), broad: uniform(1.5), most: uniform(20) };
 
 /**
  * The bloom's first step (`BloomNode.highPassFn`): of a pixel's light only what is over `threshold` glows, with a
@@ -59,7 +60,8 @@ export const overThreshold = Fn(({ input, threshold, smoothWidth }: { input: Nod
   const soft = light.sub(threshold).add(smoothWidth).clamp(0, smoothWidth.mul(2));
   const knee = soft.mul(soft).div(smoothWidth.mul(4).add(1e-5));
   const over = max(knee, light.sub(threshold)).toVar();
-  return input.mul(over.mul(over.div(over.add(BLOOM.broad).max(1e-4))).div(light.max(1e-4)));
+  const most = over.div(over.div(BLOOM.most).pow(2).add(1).sqrt());
+  return input.mul(most.mul(over.div(over.add(BLOOM.broad).max(1e-4))).div(light.max(1e-4)));
 });
 
 /** a pixel's own number (the same every frame), for the hash */
