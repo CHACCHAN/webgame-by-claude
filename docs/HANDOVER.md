@@ -25,11 +25,11 @@
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-27 00:20 更新。作業中）
-- **いま**: 画質の作り直し（オーナー 12-25「現実世界にいるような品質」。計画は枝 `real/all` の `docs/REALISM_PLAN.md`）の**第 2 回**。`main` は v3.8.0 のまま。統合の枝は **`real/all`**（ツリー `.claude/worktrees/r-core-try`、722d2e39）。
-- **取り込み済み**: 第 1 回の全部、第 2 回の ground・walls・rooms・core（枝名 `real/image`）・street。**まだ作業中**（枝 `real/<名前>`、ツリー `.claude/worktrees/r-<名前>`）: light・traffic・people・nature・cars・relief。
+### Opus の欄（12-27 00:45 更新。作業中）
+- **いま**: 画質の作り直し（オーナー 12-25「現実世界にいるような品質」。計画は枝 `real/all` の `docs/REALISM_PLAN.md`）の**第 2 回**。`main` は v3.8.0 のまま。統合の枝は **`real/all`**（ツリー `.claude/worktrees/r-core-try`、6b098901）。
+- **取り込み済み**: 第 1 回の全部、第 2 回の ground・walls・rooms・core（枝名 `real/image`）・street・cars・relief（最後の 2 つは 00:38。型とテストを走らせている途中）。**まだ作業中**（枝 `real/<名前>`、ツリー `.claude/worktrees/r-<名前>`）: light・traffic・people・nature。
 - **押さえているもの**: `frontend/src/` の全部、`tools/blender/` のうち `cars` `bikes` `jets` `tanks` `traffic` `fleet` `people` `nature` `city` `props` `roadside`、`frontend/public/models/` のうち `trains` と `roach` 以外の全部。
-- **次の一手**: ①6 つが終わりしだい `real/all` へ取り込む（手で合わせる所は `/tmp/claude-1000/s/209548736370/scratchpad/real/notes/<名前>.md` の「Merge」と `notes/integrator.md`）②型・テスト・ビルド・GPU の検査
+- **次の一手**: ①4 つが終わりしだい `real/all` へ取り込む（手で合わせる所は `/tmp/claude-1000/s/209548736370/scratchpad/real/notes/<名前>.md` の「Merge」と `notes/integrator.md`）②型・テスト・ビルド・GPU の検査
   ③`/tmp` にしかないメモと審査の結果をリポジトリに移し、`docs/MODEL_ORDERS.md` 3 章の表の家族を、取り込めたものから Astra に渡す。
 - **並行**: 写真合わせの 12 月の道具を `/tmp` からリポジトリへ移している（枝 `real/fit-tools`、ツリー `.claude/worktrees/fit-tools`、`tools/blender/fit/`）。モデルの下調べは済み → `docs/orders/*.md`。
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
