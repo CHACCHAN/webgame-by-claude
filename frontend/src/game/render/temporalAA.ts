@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { NodeMaterial, NodeUpdateType, QuadMesh, RendererUtils, TempNode, type Node, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu';
-import { Fn, If, OnAfterRenderPipeline, OnBeforeRenderPipeline, context, dot, exp, float, fract, int, ivec2, max, min, mix, outputStruct, passTexture, perspectiveDepthToViewZ, property, select, smoothstep, texture, uniform, uv, vec2, vec3, vec4, velocity } from 'three/tsl';
+import { Fn, If, OnAfterRenderPipeline, OnBeforeRenderPipeline, context, cos, dot, exp, float, fract, int, ivec2, max, min, mix, outputStruct, passTexture, perspectiveDepthToViewZ, property, select, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4, velocity } from 'three/tsl';
 import { steadyProjection } from './sceneUpscale';
+import { imaged, imagedAtRest, imagedOnGround } from './temporalTargets';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -40,6 +41,8 @@ export const TAA = {
   fast: uniform(6),
   /** how far the history may lie from its surroundings' mean, in their standard deviations */
   clip: uniform(1.1),
+  /** how far round a place at rest (m) something that goes by itself makes the frames before count for less */
+  stir: uniform(1),
   /** the resampling's sharpness (a cubic's `a`: -0.5 is Catmull-Rom) */
   cubic: uniform(-0.62),
   /** 1: a history is also told by how its surface moved; 0: by its distance alone (for a pair) */
@@ -47,6 +50,8 @@ export const TAA = {
   /** sharpening (0 … 1) of a picture that was not resampled, and how much more at full softness */
   sharp: uniform(0.2),
   soft: uniform(0.55),
+  /** how strongly what is brighter than the picture's white is held back along an outline (`modest`; 0: averaged as light, for a pair) */
+  white: uniform(1),
 };
 
 /**
@@ -56,6 +61,9 @@ export const TAA = {
  * against SMAA's picture of the same frame, at this value nothing visible (the package's own is 0.01).
  */
 const EXPOSURE = 0.02;
+
+/** where round a place at rest something that goes by itself is looked for (shares of `TAA.stir`) */
+const AROUND = [0.25, 0.6, 1];
 
 /** the jitter: this many places inside a pixel, in turn (Halton 2, 3) */
 const PHASES = 8;
@@ -84,6 +92,17 @@ const opened = (c: N): N => c.div(max(c.r, max(c.g, c.b)).min(0.999).oneMinus().
 const besideLight = (least: N, most: N): N => {
   const top: N = max(most.r, max(most.g, most.b)).toVar(), under: N = max(least.r, max(least.g, least.b)).max(1e-5);
   return least.mul(max(smoothstep(0.04, 0.09, top), smoothstep(1.8, 4, top.div(under)).mul(0.9)));
+};
+
+/**
+ * What a sample counts for beside others where something bright meets something dark: less, the more it outshines the picture's white. In plain light
+ * a dark pole before a lit window has no smooth edge (a pixel a fifth of which is window is still burnt out: on 12-26 every such edge stood as a stair in
+ * motion, and a gap thinner than a pixel as a row of white dots). Weighed so, half a pixel of window is a half-tone. Only along the outline of a thing or
+ * of a bright area (`rim` in `_gather`): a lamp or a glint of a pixel or two keeps its light and its bloom.
+ */
+const modest = (c: N): N => {
+  const top: N = max(c.r, max(c.g, c.b)).min(0.999);
+  return top.oneMinus().div(top.mul(TAA.white.div(EXPOSURE)).add(top.oneMinus()));
 };
 
 const toYCoCg = (c: N): N => vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25)));
@@ -188,6 +207,12 @@ export class TemporalAA extends TempNode<'vec4'> {
     return this._sharpened() as never;
   }
 
+  /** the light of a texel of this frame, as it is averaged */
+  private _light(p: N): N {
+    const c: N = squeezed((this._colour as N).load(p).rgb.max(0).min(6e4)).toVar();
+    return max(c.r, max(c.g, c.b));
+  }
+
   /** one frame gathered into the picture: `colour` (squeezed, the frames gathered so far in a), `surface` (distance, softness, how far it went by itself in pixels) */
   private _gather(colour: N, surface: N): N {
     const history = texture(this._history.textures[0]) as N, before = texture(this._history.textures[1]) as N;
@@ -197,9 +222,11 @@ export class TemporalAA extends TempNode<'vec4'> {
       const p: N = ivec2(at.mul(full)).toVar();
       // the surroundings now: their mean and spread, a soft reading of the pixel itself, and the nearest surface
       const own: N = distanceAt(p).toVar();
-      const near: N = own.toVar(), nearAt: N = p.toVar();
+      const near: N = own.toVar(), nearAt: N = p.toVar(), back: N = own.toVar();
+      const self: N = (this._motion as N).load(p).toVar(), image: N = imaged(self).toVar();
+      const clearest: N = this._light(p).mul(1.2).add(1e-4).toVar();
       const centre: N = vec3(0).toVar(), sum: N = vec3(0).toVar(), square: N = vec3(0).toVar();
-      const soft: N = vec3(0).toVar(), weights: N = float(0).toVar();
+      const soft: N = vec3(0).toVar(), weights: N = float(0).toVar(), calm: N = vec3(0).toVar(), calmed: N = float(0).toVar(), bright: N = float(0).toVar();
       for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
         const q: N = p.add(ivec2(x, y)).clamp(ivec2(0), px.sub(1)).toVar();
         // (a NaN of a material must not stay in the picture: `max` first)
@@ -207,6 +234,10 @@ export class TemporalAA extends TempNode<'vec4'> {
         const w: N = exp(dot(vec2(x, y).add(this._jitter), vec2(x, y).add(this._jitter)).mul(-2.29)).toVar();
         soft.addAssign(c.mul(w));
         weights.addAssign(w);
+        const m: N = modest(c).toVar();
+        calm.addAssign(c.mul(w).mul(m));
+        calmed.addAssign(w.mul(m));
+        bright.addAssign(smoothstep(0.6, 0.4, m));
         const o: N = toYCoCg(c).toVar();
         sum.addAssign(o);
         square.addAssign(o.mul(o));
@@ -217,15 +248,44 @@ export class TemporalAA extends TempNode<'vec4'> {
             near.assign(d);
             nearAt.assign(q);
           });
+          back.assign(max(back, d));
+          // (a frame, a joint or a lamp in a surface that shows an image, or a room behind a pane, lies before that image: its outline goes with it)
+          const m: N = (this._motion as N).load(q).toVar(), other: N = imaged(m).toVar();
+          If(image.notEqual(other).and(d.sub(own).abs().lessThan(own.mul(0.03))), () => {
+            // (on a wet road neither lies before the other: the lighter one is what is seen there. Each pixel along the upper edge of a wall in the
+            // water went with the asphalt in one frame and with the wall in the next: a row of dots along it at 90 km/h)
+            If(imagedOnGround(m).or(imagedOnGround(self)), () => {
+              const top: N = max(c.r, max(c.g, c.b)).toVar();
+              If(top.greaterThan(clearest), () => {
+                clearest.assign(top);
+                self.assign(m);
+              });
+            }).ElseIf(image, () => {
+              self.assign(m);
+            });
+          });
         }
       }
       // the motion of the pixel's own surface; along an outline, of the thing in front
       const edge: N = near.lessThan(own.mul(0.94)), seen: N = select(edge, nearAt, p).toVar();
-      const motion: N = (this._motion as N).load(seen).xy.toVar();
+      const ahead: N = select(edge, (this._motion as N).load(seen), self).toVar(), motion: N = ahead.xy.toVar();
       // (and that of a place at rest there, whatever the camera does)
       const spot: N = vec2(seen).add(0.5).add(this._jitter).div(full).mul(2).sub(1).mul(vec2(1, -1)).toVar(), far: N = select(edge, near, own).toVar();
       const then0: N = (this._back as N).mul(vec4(vec3(spot.add(this._middle).mul(this._half), -1).mul(far), 1)).toVar();
       const rest: N = spot.sub(then0.xy.div(then0.w)).toVar(), went: N = motion.sub(rest).mul(full).mul(0.5).toVar();
+      // (and so does the outline of the thing itself: one at rest in the world goes as that does; the shown vehicle stands still in the picture. A dark lip
+      // before the bonnet was a dashed line in motion. What such a surface did by itself is said the same way inside it and along its outline, whatever its
+      // image does: said in two ways, a row of pixels that is outline in one frame and not in the next lost its history each time, a dashed edge again)
+      If(imaged(ahead), () => {
+        const outline: N = back.greaterThan(near.mul(1.06)).toVar();
+        If(imagedAtRest(ahead), () => {
+          motion.assign(select(outline, rest, motion));
+          went.assign(vec2(0));
+        }).ElseIf((before.load(p).x as N).sub(near).abs().lessThan(near.mul(0.03)), () => {
+          motion.assign(select(outline, vec2(0), motion));
+          went.assign(rest.mul(full).mul(-0.5));
+        });
+      });
       const from: N = at.sub(motion.mul(vec2(0.5, -0.5))).toVar();
       const moved: N = from.sub(at).mul(full).length().toVar();
       const inside: N = from.greaterThan(0).all().and(from.lessThan(1).all());
@@ -264,18 +324,38 @@ export class TemporalAA extends TempNode<'vec4'> {
       const reactive: N = (this._reactive as N).load(p).r.saturate().mul(0.9).toVar();
       const frames: N = age.mul(TAA.still).mul(covered.oneMinus()).mul(other.oneMinus()).mul(reactive.oneMinus()).mul(select(inside, this._kept, 0)).toVar();
       const speed: N = smoothstep(TAA.slow, TAA.fast, moved);
-      const most: N = mix(TAA.still, TAA.move, speed).toVar();
-      const share: N = mix(max(frames.add(1).reciprocal(), most.reciprocal()), 1, reactive).toVar();
+      // (what goes by itself close by takes its shade with it: beside a walker or a car the frames before are soon wrong, though this place is at rest.
+      // The shade under a shoe stayed on the paving behind every step for a third of a second. For a camera at rest; in motion the frames are few anyway)
+      const stirred: N = float(0).toVar();
+      If(moved.lessThan(0.5).and(went.length().lessThan(0.5)), () => {
+        const reach: N = full.y.div(this._half.y.mul(near).mul(2)).mul(TAA.stir).clamp(8, 200).toVar();
+        const turn: N = fract(dot(vec2(p), vec2(0.7549, 0.5698))).add(this._jitter.x).mul(Math.PI / 4).toVar(), c: N = cos(turn).toVar(), d: N = sin(turn).toVar();
+        for (let i = 0; i < 8; i++) {
+          const x = Math.cos((i * Math.PI) / 4) * AROUND[i % 3], y = Math.sin((i * Math.PI) / 4) * AROUND[i % 3];
+          const q: N = p.add(ivec2((vec2(c.mul(x).sub(d.mul(y)), d.mul(x).add(c.mul(y))) as N).mul(reach) as N)).clamp(ivec2(0), px.sub(1));
+          stirred.assign(max(stirred, smoothstep(0.4, 1.2, (this._motion as N).load(q).xy.mul(full).mul(0.5).length())));
+        }
+      });
+      const most: N = mix(mix(TAA.still, TAA.move, speed), TAA.move, stirred).toVar();
+      const plain: N = mix(max(frames.add(1).reciprocal(), most.reciprocal()), 1, reactive).toVar();
+      // (an outline of a thing, or of a bright area three texels of these nine and more: samples weighed by how they will look)
+      const rim: N = max(select(edge, 1, 0), smoothstep(2, 4, bright)).toVar();
       // the history held to the surroundings' colours (at rest, once settled, the hold is loosened: each jittered
       // frame shows other samples of a fine pattern, and would pull a settled picture about)
       const mean: N = sum.div(9).toVar(), spread: N = square.div(9).sub(mean.mul(mean)).max(0).sqrt().toVar();
-      const settled: N = smoothstep(0.05, 0.5, moved).oneMinus().mul(frames.div(TAA.still).saturate());
-      const box: N = spread.mul(TAA.clip.mul(settled.mul(8).add(1))).add(1e-5).toVar();
+      const settled: N = smoothstep(0.05, 0.5, moved).oneMinus().mul(frames.div(TAA.still).saturate()).mul(stirred.oneMinus());
       const off: N = toYCoCg(past).sub(mean).toVar();
+      // (but not where, close by, the picture has plainly become another one than these surroundings. Farther off that is a wire that this frame's
+      // samples have missed)
+      const amiss: N = max(off.x.abs().sub(spread.x.mul(3)), 0).div(max(max(mean.x, mean.x.add(off.x)), 1e-5));
+      const loose: N = settled.mul(8).mul(smoothstep(0.1, 0.25, amiss).mul(smoothstep(14, 8, near)).oneMinus());
+      const box: N = spread.mul(TAA.clip.mul(loose.add(1))).add(1e-5).toVar();
       const out: N = off.abs().div(box);
       const held: N = fromYCoCg(mean.add(off.div(max(out.x, max(out.y, out.z)).max(1)))).toVar();
       // (a pixel without a history shows its surroundings' soft average, not the raw sample)
-      const now: N = mix(soft.div(weights), centre, smoothstep(0, 3, frames));
+      const now: N = mix(mix(soft.div(weights), calm.div(calmed.max(1e-6)), rim), centre, smoothstep(0, 3, frames)).toVar();
+      const nowIs: N = plain.mul(modest(now)).toVar(), wasIs: N = plain.oneMinus().mul(modest(held)).toVar();
+      const share: N = mix(plain, nowIs.div(nowIs.add(wasIs).max(1e-6)), rim).toVar();
       const result: N = mix(held, now, share).max(0).toVar();
       colour.assign(vec4(result, frames.add(1).min(most).div(TAA.still)));
 

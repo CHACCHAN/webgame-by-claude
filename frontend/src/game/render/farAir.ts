@@ -1,7 +1,7 @@
 import type { MeshStandardNodeMaterial } from 'three/webgpu';
 import { Fn, cameraPosition, length, mix, output, positionWorld, smoothstep, varying, vec4 } from 'three/tsl';
 import { airLight, throughAir } from './atmosphere';
-import { skyRadiance } from './sky';
+import { farShare, skyRadiance } from './sky';
 
 /**
  * Looking across the valley, a distant ridge has the same haze in front
@@ -15,7 +15,7 @@ const hazeOf = (further: number) => varying(Fn(() => {
   const distance = further === 1 ? near : near.mul(smoothstep(4300, 6400, near).mul(further - 1).add(1)).toVar();
   const dir = ray.div(near).toVar();
   const t = throughAir(distance, cameraPosition.y.add(ray.y.mul(0.5))).toVar();
-  const light = mix(airLight(dir), skyRadiance(dir, 'sea'), smoothstep(1350, 6150, distance));
+  const light = mix(airLight(dir), skyRadiance(dir, 'sea'), farShare(distance));
   return vec4(light.mul(t.oneMinus()), t);
 })());
 const own = hazeOf(1);
