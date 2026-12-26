@@ -58,7 +58,11 @@ export function boardLook({ wall, face, grid, dx, dy, px, sheets, level, rnd }: 
   const c: N = ((texture(sheets, at) as N).depth(sheet.toInt()) as N).grad(dx, dy).rgb.toVar();
   // (the same picture in other colours: `turned` in `signs.ts`)
   const dark: N = step(5.5, grid.w).toVar(), way: N = floor(grid.w.add(0.5)).sub(dark.mul(6)).toVar(), swap: N = step(2.5, way).toVar(), round: N = way.sub(swap.mul(3)).toVar();
-  const turn = (v: N): N => { const p: N = mix(v, v.grb, swap).toVar(); return mix(mix(p, p.brg, step(0.5, round)), p.gbr, step(1.5, round)); };
+  const turn = (v: N): N => {
+    const p: N = mix(v, v.grb, swap).toVar(), q: N = mix(mix(p, p.brg, step(0.5, round)), p.gbr, step(1.5, round)).toVar(), own: N = step(0.5, way);
+    const green: N = max(q.y.sub(max(q.x, q.z)), 0).mul(own), blue: N = max(q.z.sub(max(q.x, q.y)), 0).mul(own);
+    return q.add(vec3(0, blue.mul(0.09).sub(green.mul(0.5)), green.mul(0.09).sub(blue.mul(0.4))));
+  };
   c.assign(turn(c)), c.assign(mix(c, c.add(float(0.96).sub(max(c.x, max(c.y, c.z))).sub(min(c.x, min(c.y, c.z)))).max(0.004), dark));
   const macro = layerTexture('macro'), day: N = step(level, 1).toVar(), night: N = float(1).sub(day);
   // (by day most are off: which, is the sign's own)

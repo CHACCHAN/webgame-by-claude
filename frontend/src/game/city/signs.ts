@@ -60,7 +60,10 @@ export const TINT = 1024;
 export const tintIn = (i: number) => Math.floor(i / TINT);
 type Rgb = [number, number, number];
 const turned = ([r, g, b]: Rgb, t: number): Rgb => {
-  const k = t % 6, [x, y, z] = k > 2 ? [g, r, b] : [r, g, b], c: Rgb = k % 3 === 1 ? [z, x, y] : k % 3 === 2 ? [y, z, x] : [x, y, z], up = t > 5 ? 1 - Math.max(...c) - Math.min(...c) : 0;
+  const k = t % 6, [x, y, z] = k > 2 ? [g, r, b] : [r, g, b], c: Rgb = k % 3 === 1 ? [z, x, y] : k % 3 === 2 ? [y, z, x] : [x, y, z];
+  // (a red that burns is a sign's red; no maker's green or blue is that bright, and his blue has some green in it)
+  if (k) { const green = Math.max(0, c[1] - Math.max(c[0], c[2])), blue = Math.max(0, c[2] - Math.max(c[0], c[1])); (c[1] += 0.09 * blue - 0.5 * green), (c[2] += 0.09 * green - 0.4 * blue); }
+  const up = t > 5 ? 1 - Math.max(...c) - Math.min(...c) : 0;
   return [c[0] + up, c[1] + up, c[2] + up];
 };
 /** the colourings a sign may have, its own first: none that nobody would order (violet and turquoise boards, glaring green ones), light for dark only where its ground is nearly white or black and it does not shine by itself */
@@ -72,7 +75,7 @@ export function tintsOf(r: Region, i: number): readonly number[] {
   const wrong = (c: Rgb) => {
     const [x, y, z] = c.map(Math.sqrt), most = Math.max(x, y, z), least = Math.min(x, y, z), s = (most - least) / most, d = most - least || 1;
     const hue = most === x ? ((y - z) / d + 6) % 6 : most === y ? (z - x) / d + 2 : (x - y) / d + 4;
-    return s > 0.24 && ((hue > 4.15 && hue < 5.6) || (hue > 2.5 && hue < 3.35) || (hue > 0.95 && hue < 2.6 && c[1] > 0.24));
+    return s > 0.24 && ((hue > 4.08 && hue < 5.6) || (hue > 2.5 && hue < 3.35) || (hue > 0.95 && hue < 2.6 && c[1] > 0.24));
   };
   const grey = Math.max(...mean) - Math.min(...mean) < 0.06, light = 0.3 * mean[0] + 0.59 * mean[1] + 0.11 * mean[2];
   for (const t of grey ? [5, 6, 11] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) {

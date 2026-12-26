@@ -28,7 +28,7 @@ window.STATION = (K) => {
   // ---- a taxi rank's board
   at(1936, 168, 112, 168, (w, h) => {
     fill(W0, 0, 0, w, h), fill(BLU, 0, 0, w, 62), round(26, 22, 60, 22, 5, '#fff'), poly([[38, 24], [46, 10], [68, 10], [76, 24]], '#fff'), disc(40, 46, 6, '#fff'), disc(72, 46, 6, '#fff'), disc(40, 46, 3, BLU), disc(72, 46, 3, BLU);
-    text('タクシーのりば', 8, 70, w - 16, 22, 'ud', INK, { stretch: 1.6 }), text('TAXI', 32, 98, 48, 16, 'latin', INK), arrow(20, 134, 72, 28, BLU), text('お乗りの方は一列に', 10, 152, w - 20, 9, 'udr', INK, { stretch: 1.6 });
+    text('タクシーのりば', 8, 70, w - 16, 22, 'ud', INK, { stretch: 1.6 }), text('TAXI', 32, 98, 48, 16, 'latin', INK), arrow(20, 129, 72, 26, BLU), text('お乗りの方は一列に', 12, 145, w - 24, 9, 'udr', INK, { stretch: 1.6 });
   });
   // ---- the numbers of the stops and where their buses go
   [['1', '都庁前・中央公園', '#d8702a'], ['2', '中野・野方', GRN], ['3', '早稲田・王子駅', BLU], ['4', '渋谷・代々木', '#7a3a9a'], ['5', '小滝橋車庫', RED]].forEach(([n, to, c], k) => at(1936, 336 + 48 * k, 112, 48, (w, h) => {
