@@ -1,11 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { HOLD, KIND, PER, TILE, emptyTile, type Border, type Building, type Roads, type Sheet, type Street, type Tile } from '../city/format';
+import { bands, looksBy } from '../city/bands';
 import { KERB, groundMesh, type Mesh2 } from '../city/ground';
 import { cycled, kerbPaint, laneColours, reddened, yellowed } from '../city/laneColours';
 import { NEARNESS, NEAR_CELL, REACH, nearness } from '../city/nearness';
-import { KERB_DASHED, KERB_SOLID, LANE_ARROW, LANE_RED, Layer, MARK, kerbs } from '../city/paving';
-import { agesAlong, jobsOf, layJobs } from '../city/roadJobs';
+import { KERB_DASHED, KERB_SOLID, LANE_ARROW, LANE_RED, Layer, MARK, kerbs, paintRoad } from '../city/paving';
+import { agesAlong, jobsOf, layJobs, seamOf } from '../city/roadJobs';
 import { FLOORS } from '../city/streetFloor';
 
 const SIDE = TILE * 100, n = NEARNESS;
@@ -111,6 +112,15 @@ describe('the stretches a street was laid in', () => {
     expect(told[0].from).toBe(0), expect(told[told.length - 1].to).toBeCloseTo(long);
     for (let k = 1; k < told.length; k++) expect(told[k].from).toBeCloseTo(told[k - 1].to);
   });
+  it('the seam between two halves lies on the line between two lanes, and big streets are never old', () => {
+    // (two ways: where they meet; three lanes one way: on one of the two lines between them, never along the middle one)
+    expect(seamOf(street(), 0.5)).toBeCloseTo(0);
+    const one = street({ oneway: true, fwd: 3, back: 0, l: 52, r: 52 }), at = [0.1, 0.9].map((d) => seamOf(one, d)!);
+    expect(at[0]).toBeLessThan(-1.2), expect(at[1]).toBeGreaterThan(1.2);
+    expect(seamOf(street({ oneway: true, fwd: 1, back: 0 }), 0.5)).toBeNull();
+    const ages = (cls: number) => jobsOf({ ...g, streets: Array.from({ length: 120 }, (_, i) => street({ cls, name: i + 1 })) }).of.flat().map((j) => j.age);
+    expect(Math.max(...ages(5))).toBeLessThan(0.56), expect(Math.max(...ages(1))).toBeGreaterThan(0.9);
+  });
   it('two tiles lay the same stretch on either side of their edge', () => {
     const m: Mesh2 = { x: Float64Array.of(0, SIDE, SIDE, 0), z: Float64Array.of(EDGE[0], EDGE[0], EDGE[1], EDGE[1]), y: new Float64Array(4), tri: Uint32Array.of(0, 1, 2, 0, 2, 3), kind: Uint8Array.of(KIND.road, KIND.road), raise: () => 0, own: new Uint8Array(4) };
     const at = (x: number, edge: number) => {
@@ -155,5 +165,45 @@ describe('the yellow of the kerbs', () => {
     expect(tops.length).toBeGreaterThan(3), expect(new Set(tops)).toEqual(new Set([KERB_SOLID]));
     // (and nothing where nobody says so)
     expect(groundMesh(m, { p: () => 0, at: () => 0 }).shade).toBeUndefined();
+  });
+});
+
+describe('what the pavements are laid with', () => {
+  const cross = street({ name: 7, cls: 5, line: [300, 0, 300, TILE * 10] }), g = roads(street({ name: 3, cls: 2 }), cross);
+  it('one street has one kind, over the tiles\' edges and on both its sides', () => {
+    const a = looksBy(g, 0, 0), b = looksBy(g, TILE, 0), mine = a(9000, EDGE[0]);
+    expect(mine).toBeGreaterThanOrEqual(0), expect(mine).toBeLessThan(8);
+    expect([a(9000, EDGE[1]), a(SIDE, EDGE[0]), b(0, EDGE[0]), b(4000, EDGE[1])]).toEqual([mine, mine, mine, mine]);
+    expect(a(9000, 1000)).toBe(-1);
+    // (each kerb is its own street's)
+    expect(a(3500, 2000)).toBe(looksBy(roads(cross), 0, 0)(3500, 2000));
+  });
+  // a pavement of two triangles, a forecourt of four behind it, a road before it
+  const m = { x: Float64Array.of(0, SIDE, SIDE, 0, 0, SIDE, 0, SIDE, 3000, 3000), z: Float64Array.of(6900, 6900, 7200, 7200, 5900, 5900, 9000, 9000, 7200, 9000), y: new Float64Array(10),
+    tri: Uint32Array.of(4, 5, 1, 4, 1, 0, 0, 1, 2, 0, 2, 8, 0, 8, 3, 3, 8, 9, 3, 9, 6, 8, 2, 7, 8, 7, 9), kind: Uint8Array.of(KIND.road, KIND.road, KIND.pavement, KIND.pavement, KIND.pavement, KIND.tiled, KIND.tiled, KIND.tiled, KIND.tiled), raise: () => 0, own: new Uint8Array(10), lost: 0 };
+  const flat = { p: () => 0, at: () => 0 };
+  it('no triangle of a pavement or a forecourt has another look than the one beside it', () => {
+    for (const corner of [[0, 0], [1280, 640], [-2560, 384]] as [number, number][]) {
+      const o = groundMesh(m, flat, false, corner, undefined, () => 5), look = (k: number) => new Set([...o.kind].flatMap((v, i) => (v === k ? [Math.floor(o.way[2 * i + 1] * 8)] : [])));
+      expect([...look(KIND.pavement)]).toEqual([5]), expect(look(KIND.tiled).size).toBe(1), expect(o.seams).toEqual([]);
+    }
+  });
+  it('where two of them meet runs a row of kerb blocks, and only there', () => {
+    const o = groundMesh(m, flat, false, [0, 0], undefined, (x) => (x > 6000 ? 4 : 0)), l = new Layer(m, () => [0, 1, 0]);
+    // (the kerb is one edge here: one look, no seam in the pavement)
+    bands(l, [{ left: KIND.tiled, right: KIND.pavement, closed: false, pts: [0, 7200, SIDE, 7200] }, { left: KIND.pavement, right: KIND.road, closed: false, pts: [0, 6900, SIDE, 6900] }], o.seams);
+    const marks = l.pos.length / 3;
+    expect(marks).toBeGreaterThan(3);
+    for (let i = 0; i < marks; i++) expect(l.area[4 * i + 1]).toBe(MARK.band), expect(Math.abs(l.pos[3 * i + 2] - 72)).toBeLessThan(0.0701);
+  });
+  it('a crossing is one piece, however many stripes it has', () => {
+    const road: Mesh2 = { x: Float64Array.of(0, SIDE, SIDE, 0), z: Float64Array.of(5000, 5000, 8000, 8000), y: new Float64Array(4), tri: Uint32Array.of(0, 1, 2, 0, 2, 3), kind: Uint8Array.of(KIND.road, KIND.road), raise: () => 0, own: new Uint8Array(4) };
+    const laid = (w: number) => {
+      const l = new Layer(road, () => [0, 1, 0]);
+      paintRoad(l, { ...emptyTile(KIND.road), bars: [{ level: 0, x: 6400, z: 6400, a: 0, l: 400, w, zebra: true }] } as unknown as Tile);
+      return { marks: new Set(l.area.filter((_, i) => i % 4 === 1)), points: l.pos.length / 3, wide: Math.max(...l.at.filter((_, i) => i % 2 === 0)) };
+    };
+    expect(laid(1000).marks).toEqual(new Set([MARK.zebra]));
+    expect(laid(2000).points).toBe(laid(1000).points), expect(laid(2000).wide).toBeGreaterThan(laid(1000).wide * 1.7);
   });
 });
