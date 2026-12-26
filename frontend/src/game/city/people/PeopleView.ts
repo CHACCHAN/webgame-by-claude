@@ -50,7 +50,7 @@ const RECORD = ['manAt', 'manIs', 'manDo', 'manArms', 'manWas', 'manMore'];
 /** how bright a lamp's image is at most on cloth, skin and hair (a point light's highlight stood on locks and leather like splinters of glass; the pavement under a lamp has about as much) */
 const SHEEN = 0.12;
 /** live numbers for a probe: how bright a telephone is and the face over it; how dark it is under the feet */
-export const PEOPLE = { screen: 0.9, face: 0.05, under: 0.62, hollow: 0.65, soft: 1, strand: 1, fuzz: 1, weave: 1, gloss: 1, crease: 1, own: 1, lids: 1, warm: 1, sheen: 1, oil: 1, tress: 1, bearing: 1 };
+export const PEOPLE = { screen: 0.9, face: 0.05, under: 0.62, hollow: 0.65, soft: 1, strand: 1, fuzz: 1, weave: 1, gloss: 1, crease: 1, own: 1, lids: 1, warm: 1, sheen: 1, oil: 1, flush: 1, tress: 1, bearing: 1 };
 /** the squares of `weave` (`tools/people-weave.cjs`): cotton, knitwear, denim, wool, leather, skin; m each is wide in reality; the last: hair */
 const WOVEN = [0.16, 0.062, 0.2, 0.11, 0.17, 0.05], WEAVES = WOVEN.length + 1;
 /** m a texel of a garment's square covers (`people_lay.py`), and one of a head's */
@@ -558,7 +558,10 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
     const other: N = mix(vec3(0.6, 0.59, 0.56) as N, vec3(0.03, 0.035, 0.05), step(0.2, light));
     // (jeans are worn pale on the thighs)
     const worn: N = kind(CLOTH.denim).mul(smoothstep(0.02, 0.09, rest.z)).mul(smoothstep(0.42, 0.6, rest.y)).mul(smoothstep(0.86, 0.72, rest.y));
-    const own: N = mix(A.xyz, other, stripes.mul(0.85).add(check.mul(0.4)).add(pin.mul(0.16))).mul(worn.mul(0.45).add(1));
+    // (a face is not of one colour: blood shows on the nose, the cheeks, the ears and the lids, with one more than with another; the brow is yellower)
+    const beside: N = abs(rest.x).toVar(), spotAt = (x: number, y: number, r: number): N => smoothstep(r, r * 0.2, vec2(beside.sub(x), over.sub(y)).length());
+    const flush: N = max(max(spotAt(0, -0.041, 0.021), spotAt(0.037, -0.035, 0.03).mul(0.75)), max(max(smoothstep(0.066, 0.072, beside), spotAt(0.032, -0.003, 0.02).mul(0.55)), spotAt(0, -0.098, 0.024).mul(0.4))).mul(fract(dot(A.xyz, vec3(37, 91, 53)).add(dot(B.xyz, vec3(71, 23, 47)))).mul(0.9).add(0.55)).sub(smoothstep(0.012, 0.035, over).mul(0.15));
+    const own: N = mix(A.xyz, other, stripes.mul(0.85).add(check.mul(0.4)).add(pin.mul(0.16))).mul(worn.mul(0.45).add(1)).mul(mix(vec3(1), vec3(1.05, 0.84, 0.8), flush.mul(head).mul(level('flush'))) as N);
     const wet: N = wetness.mul(smoothstep(1.3, 0.15, rest.y).mul(0.6).add(0.25)).toVar();
     // (hollows get less light from all sides, and a fold's bottom from a lamp too)
     const hollow: N = min(fold.z.mul(1.1), 1).mul(mix(1, ridge.mul(0.55).add(0.5).min(1), creased)).toVar(), deep: N = mix(float(1), hollow, level('hollow')).mul(float(1).sub(inner.mul(0.6))).toVar(), lamplit: N = mix(deep, float(1), skin.mul(0.7)).toVar();
