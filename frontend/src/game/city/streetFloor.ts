@@ -17,7 +17,7 @@ import { byNight } from '../render/vegetation';
 import { wetness } from '../render/weather';
 import { GLYPH, KIND } from './format';
 import { roadGlyphs } from './glyphs';
-import { YARD_LEVEL } from './mounds';
+import { SEAM_LEVEL, WAY_LEVEL, YARD_LEVEL } from './mounds';
 import { NEAR_WINDOW } from './NearnessMap';
 import { REACH } from './nearness';
 import { LANE_ARROW, LANE_RED, MARK } from './paving';
@@ -228,7 +228,10 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       leaves.assign(smoothstep(0.7, 0.1, min(wall, abs(edge))).mul(smoothstep(0.45, 0.7, mid.g.mul(0.6).add(slow.g.mul(0.4)))));
       bump.assign(0.8), basin.assign(slow.g.mul(0.45).add(mid.r.mul(0.35)).add(loose.mul(0.1))), back.assign(0.5), rain.assign(0.43);
     }).ElseIf(kind.equal(KIND.green).or(kind.equal(KIND.wood)), () => {
-      const wood: N = select(kind.equal(KIND.wood), float(1), float(0)), some: N = mid.r.mul(0.55).add(slow.b.mul(0.3)).add(wear.mul(0.15)).toVar();
+      // (where a wood ends and a lawn begins the one passes into the other in patches: half and half on the survey's line, and none a few metres off)
+      const seam: N = shade.div(SEAM_LEVEL).clamp(0, 1).mul(step(shade, 0.8)).toVar(), mine: N = select(kind.equal(KIND.wood), float(1), float(0)).toVar();
+      const other: N = smoothstep(0.045, -0.045, mid.a.mul(0.6).add(wear.mul(0.4)).sub(seam.mul(0.5))).mul(smoothstep(0, 0.1, seam)).toVar();
+      const wood: N = mix(mine, float(1).sub(mine), other).toVar(), some: N = mid.r.mul(0.55).add(slow.b.mul(0.3)).add(wear.mul(0.15)).toVar();
       // (a lawn is mown and green, trodden through in a few places; under trees lie soil, creepers and last year's leaves)
       la.assign(select(slow.g.add(wood.mul(0.25)).greaterThan(0.55).and(wood.greaterThan(0.5)), of('creeper'), of('lawn'))), lb.assign(of('soil'));
       lk.assign(mix(smoothstep(0.64, 0.8, some).mul(0.75), smoothstep(0.42, 0.7, some.add(0.12)), wood));
@@ -303,7 +306,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
     // ---- a yard that stands too steep to be one: a bank, for which the survey's outlines have no edge. It is planted,
     // and from some 40° on faced with stone
     const told: N = clamp(shade.sub(YARD_LEVEL).div(YARD_LEVEL), -1, 1).mul(step(shade, 0.9)).toVar(), grass: N = max(told, 0).mul(BANK.mound - BANK.grass).add(min(told, 0).mul(BANK.grass - BANK.door)).add(BANK.grass).toVar();
-    If(up.y.lessThan(grass.add(0.01)).and(mark.lessThan(0.5)).and(kind.equal(KIND.lot).or(kind.equal(KIND.tarred)).or(kind.equal(KIND.tiled)).or(kind.greaterThan(KIND.wood + 0.5).and(kind.lessThan(KIND.ballast + 0.5))).or(kind.equal(KIND.site)).or(kind.equal(KIND.earth)).or(kind.equal(KIND.void))), () => {
+    If(up.y.lessThan(grass.add(0.01)).and(mark.lessThan(0.5)).and(abs(shade.sub(WAY_LEVEL)).greaterThan(0.02)).and(kind.equal(KIND.lot).or(kind.equal(KIND.tarred)).or(kind.equal(KIND.tiled)).or(kind.greaterThan(KIND.wood + 0.5).and(kind.lessThan(KIND.ballast + 0.5))).or(kind.equal(KIND.site)).or(kind.equal(KIND.earth)).or(kind.equal(KIND.void))), () => {
       const bush: N = wide(2.3, 0.4).toVar(), clump: N = smoothstep(0.26, 0.66, bush.r.mul(0.5).add(wide(7.1, 1.9).g.mul(0.5))).toVar();
       const over: N = grass.sub(up.y).add(bush.g.mul(0.6).add(mid.b.mul(0.4)).sub(0.5).mul(0.014).add(wear.sub(0.5).mul(0.006)).mul(float(1).sub(max(told, 0).mul(0.55)))).toVar();
       const on: N = smoothstep(0, px.mul(0.03).add(0.0008), over).toVar(), under: N = smoothstep(-0.005, 0, over).mul(float(1).sub(on));

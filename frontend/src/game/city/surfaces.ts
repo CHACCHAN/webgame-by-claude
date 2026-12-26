@@ -21,6 +21,7 @@ import { BARS } from './glazing';
 import { SIGNALS_ACROSS } from './SignalLamps';
 import { masonry } from './masonryLook';
 import { STUFF } from './mesh';
+import { WAY_LEVEL } from './mounds';
 import { MARK } from './paving';
 import { roofing } from './roofing';
 import { HIGH, LOW } from './tunnels';
@@ -191,7 +192,7 @@ function plainFloor(planted: boolean): N {
 
     // ---- a yard that stands too steep to be one: a bank, for which the survey's outlines have no edge. It is planted,
     // and from some 40° on faced with stone
-    If(up.y.lessThan(BANK.from + 0.02).and(mark.lessThan(0.5)).and(kind.equal(KIND.lot).or(kind.equal(KIND.tarred)).or(kind.equal(KIND.tiled)).or(kind.greaterThan(KIND.wood + 0.5).and(kind.lessThan(KIND.gravel + 0.5))).or(kind.equal(KIND.site)).or(kind.equal(KIND.earth))), () => {
+    If(up.y.lessThan(BANK.from + 0.02).and(mark.lessThan(0.5)).and(abs(shade.sub(WAY_LEVEL)).greaterThan(0.02)).and(kind.equal(KIND.lot).or(kind.equal(KIND.tarred)).or(kind.equal(KIND.tiled)).or(kind.greaterThan(KIND.wood + 0.5).and(kind.lessThan(KIND.gravel + 0.5))).or(kind.equal(KIND.site)).or(kind.equal(KIND.earth))), () => {
       // (the plants hang over the yard's edge as they grow, a shadow under them)
       const bush: N = lay(macro, 2.3, 0.4).toVar(), leaf: N = lay(grass, 1.3, 0.8).rgb.toVar(), over: N = float(BANK.from).sub(up.y).add(bush.g.mul(0.6).add(mid.b.mul(0.4)).sub(0.5).mul(0.034)).add(leaf.g.sub(0.12).mul(0.03)).toVar();
       const on: N = smoothstep(0, px.mul(0.06).add(0.0015), over).toVar(), under: N = smoothstep(-0.012, 0, over).mul(float(1).sub(on));

@@ -1238,7 +1238,7 @@ function buildOverhang(track: Track, terrain: TerrainData, quality: SceneryQuali
     casters.push({ x: p.x, z: p.z, r: (frame?.half ?? 4) * p.scale * p.girth * 0.55, top: p.y + tall * 0.92 });
   }
   const forest = new Forest([species], plants, {
-    soft: veg.soft, ranges: [42, 112, 240], shadows: (quality.shadowHalf ?? 60) * 1.33, shadowsAt: 'map', prepass: true, single: [false, true, true, true],
+    soft: veg.soft, outlines: true, ranges: [42, 112, 240], shadows: (quality.shadowHalf ?? 60) * 1.33, shadowsAt: 'map', prepass: true, single: [false, true, true, true],
   });
   const group = new THREE.Group();
   group.name = 'overhang';
@@ -1305,7 +1305,7 @@ export function buildTrees(
       opts.crowns?.add(p.x, p.z, r);
     }
     const forest = new Forest(set.species, plants, {
-      soft: veg.soft,
+      soft: veg.soft, outlines: full,
       // (at ultra every twig is a card of its own to 42 m; the bough cards that follow are heaps of twigs, and hold from there on)
       ranges: veg.soft ? [42, 112, 240] : [full ? 24 * veg.range : 0, (full ? 72 : 60) * veg.range, (full ? 180 : 160) * veg.range],
       // (the shadow map is a square around a point ahead of the camera: the trees in a circle that covers all of

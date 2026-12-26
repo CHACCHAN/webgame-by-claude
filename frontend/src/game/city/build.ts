@@ -18,7 +18,7 @@ import { Layer, covers, digs, kerbs, paintRoad, tactile } from './paving';
 import { letDown } from './kerbDrops';
 import { straightened } from './kerbLines';
 import { bankShrubs, parkShrubs } from './bankGreen';
-import { moundsOf, tellYards } from './mounds';
+import { moundsOf, tellSeams, tellYards } from './mounds';
 import { nearness } from './nearness';
 import { layWays, tread } from './parks';
 import { Dice, Solids, Wires, hash, linear, small, type Buffers } from './mesh';
@@ -208,6 +208,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   if (boards.marks) addLandmarks(street, out.glows, boards.marks, corner[0], corner[1], TILE, over), put(over);
   const mound = near && moundsOf(sheet, k);
   if (mound) tellYards(ground.buffers.attributes.area.array, ground.buffers.attributes.position.array, ground.buffers.index, g.kind.length, mound, spots);
+  tellSeams(ground.buffers.attributes.area.array, ground.buffers.attributes.position.array, g.kind.length);
   if (planted) {
     // (a park's way is no yard: beside it stand shrubs, on it none)
     const walked = !trodden ? kindAt : (x: number, z: number) => { const k = kindAt(x, z); return k >= 0 && trodden[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] ? KIND.island : k; };

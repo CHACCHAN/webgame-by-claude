@@ -65,6 +65,10 @@ export const entered = (spots: Pick<Spots, 'kept' | 'shops'> | undefined, whole 
 
 /** what `area.z` says of a yard: from 0 (paved however steep) over this (as steep as `BANK` allows) to twice this (a mound) */
 export const YARD_LEVEL = 0.4;
+/** … and of a way laid through a park: it climbs a mound as a way, and is no bank however steep */
+export const WAY_LEVEL = 0.875;
+/** … and of a wood's or a lawn's points: this on the line where the one ends and the other begins, else 0. Between a point there and the next the ground passes over in patches */
+export const SEAM_LEVEL = 0.5;
 const YARDS = (1 << KIND.lot) | (1 << KIND.tarred) | (1 << KIND.tiled) | (1 << KIND.site) | (1 << KIND.earth) | (1 << KIND.dirt) | (1 << KIND.gravel) | (1 << KIND.ballast) | (1 << KIND.void);
 
 /** how steep (a metre a metre) a triangle of a yard must lie to be a mound whatever the smooth land says: from here on, and wholly; and how big it is (m²) */
@@ -89,4 +93,12 @@ export function tellYards(area: ArrayLike<number> & { [i: number]: number }, pos
     const x = p[3 * i], z = p[3 * i + 2];
     area[4 * i + 2] = Math.round(255 * YARD_LEVEL * (door(x, z) ? 0 : 1 + Math.max(steep[i], mound(x, z))));
   }
+}
+
+/** writes `SEAM_LEVEL` to the points in which a wood and a lawn meet (as `tellYards`): the survey's line between them was a ruled edge of green on brown, 70 m off still */
+export function tellSeams(area: ArrayLike<number> & { [i: number]: number }, position: ArrayLike<number>, n: number) {
+  const key = (i: number) => Math.round(position[3 * i] * 50) * 65536 + Math.round(position[3 * i + 2] * 50), green = (i: number) => !area[4 * i + 1] && (area[4 * i] === KIND.green || area[4 * i] === KIND.wood);
+  const met = new Map<number, number>();
+  for (let i = 0; i < n; i++) if (green(i)) met.set(key(i), (met.get(key(i)) ?? 0) | (area[4 * i] === KIND.wood ? 1 : 2));
+  for (let i = 0; i < n; i++) if (green(i) && met.get(key(i)) === 3) area[4 * i + 2] = Math.round(255 * SEAM_LEVEL);
 }

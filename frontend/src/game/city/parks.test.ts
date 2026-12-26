@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { RASTER, STEPS, buildNear, rasterOf } from './build';
 import { KIND, PER, PROP, SHEET, TILE, decodeSheet, type CityIndex } from './format';
 import { tileOf, triangulate } from './ground';
+import { SEAM_LEVEL, WAY_LEVEL } from './mounds';
 import { GREENS, decodeParks, encodeParks, layWays, offWays, tread, withParks } from './parks';
 import { MARK } from './paving';
 import { treesOf } from './planting';
@@ -44,5 +45,21 @@ describe('the ways through the parks', () => {
     const mine = parks.things.filter(([t, x, z]) => t === 0 && Math.floor(x / 100 / TILE) === Math.floor(X / TILE) && Math.floor(z / 100 / TILE) === Math.floor(Z / TILE)).length;
     expect(mine).toBeGreaterThan(0);
     expect(full.lamps.length - bare.lamps.length).toBe(mine * LAMP);
+  });
+  it('climb a mound as ways, and a wood passes over into a lawn where the two meet', () => {
+    const { ground } = buildNear(withParks(sheet(), parks), k, () => 0.3, { tops: null, key: [0, 1, 0] as const, depths: false })!, area = ground.attributes.area.array, at = ground.attributes.position.array;
+    // (what no bank may take: nothing but the ways says so)
+    const told = Math.round(255 * WAY_LEVEL), seam = Math.round(255 * SEAM_LEVEL), ways = new Set<number>(), woods = new Set<string>(), lawns = new Set<string>();
+    let deep = 0;
+    for (let i = 0; i < area.length / 4; i++) {
+      const [kind, mark, shade] = [area[4 * i], area[4 * i + 1], area[4 * i + 2]], here = `${Math.round(at[3 * i] * 50)},${Math.round(at[3 * i + 2] * 50)}`;
+      if (mark === MARK.none && shade === told) ways.add(kind);
+      if (mark !== MARK.none || (kind !== KIND.wood && kind !== KIND.green)) continue;
+      if (shade === seam) (kind === KIND.wood ? woods : lawns).add(here);
+      else deep++, expect(shade).toBe(0);
+    }
+    for (const kind of ways) expect([KIND.tarred, KIND.tiled, KIND.gravel, KIND.earth]).toContain(kind);
+    expect(ways.size).toBeGreaterThan(0), expect(woods.size).toBeGreaterThan(20), expect(deep).toBeGreaterThan(woods.size);
+    expect([...lawns].sort()).toEqual([...woods].sort());
   });
 });

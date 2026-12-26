@@ -4,6 +4,7 @@
 // the trees, the shrubs and the wheels learn from the ground's raster (`tread`). DOM-free: the city's workers.
 import { KIND, LEVEL, PER, PROP, SHEET, TILE, type Sheet, type Tile } from './format';
 import { hash } from './mesh';
+import { WAY_LEVEL } from './mounds';
 import { MARK, type Layer } from './paving';
 
 /** a way: the ground it is made of (`KIND`), how wide it is (cm), its points (cm) */
@@ -78,7 +79,7 @@ export function layWays(l: Layer, tile: Tile) {
     const n = pts.length / 2, r = wide / 2, lift = LIFT[kind] ?? 0.4, uv = [Math.atan2(pts[2] - pts[0], pts[3] - pts[1]), 0, 0, look(pts[0], pts[1]), 0, 0];
     for (let i = 1; i < n; i++) {
       const ax = pts[2 * i - 2], az = pts[2 * i - 1], bx = pts[2 * i], bz = pts[2 * i + 1], L = Math.hypot(bx - ax, bz - az) || 1, nx = ((bz - az) / L) * r, nz = (-(bx - ax) / L) * r;
-      l.lay([ax - nx, az - nz, bx - nx, bz - nz, bx + nx, bz + nz, ax + nx, az + nz], uv, GREENS, MARK.none, 0, lift, kind);
+      l.lay([ax - nx, az - nz, bx - nx, bz - nz, bx + nx, bz + nz, ax + nx, az + nz], uv, GREENS, MARK.none, WAY_LEVEL, lift, kind);
     }
     // (a disc at every bend that opens its outer side by more than a thumb, and at both ends)
     for (let i = 0; i < n; i++) {
@@ -86,7 +87,7 @@ export function layWays(l: Layer, tile: Tile) {
         const ux = pts[2 * i] - pts[2 * i - 2], uz = pts[2 * i + 1] - pts[2 * i - 1], vx = pts[2 * i + 2] - pts[2 * i], vz = pts[2 * i + 3] - pts[2 * i + 1], turn = Math.abs(ux * vz - uz * vx) / (Math.hypot(ux, uz) * Math.hypot(vx, vz) || 1);
         if (turn * r < 3 && ux * vx + uz * vz > 0) continue;
       }
-      l.lay(Array.from({ length: 24 }, (_, q) => pts[2 * i + (q & 1)] + r * (q & 1 ? Math.sin : Math.cos)(((q >> 1) * Math.PI) / 6)), uv, GREENS, MARK.none, 0, lift, kind);
+      l.lay(Array.from({ length: 24 }, (_, q) => pts[2 * i + (q & 1)] + r * (q & 1 ? Math.sin : Math.cos)(((q >> 1) * Math.PI) / 6)), uv, GREENS, MARK.none, WAY_LEVEL, lift, kind);
     }
   }
 }
