@@ -3,7 +3,7 @@ import type { FieldLamp } from '../render/lampField';
 
 /** Extra rain only in the illuminated part of the distant street. One pool feeds a tail
  * of the existing LineSegments draw. Slots may reorder without moving any streak. */
-export const SHAFTS = 5, RAIN_PER_LAMP = 256, SHAFT_RADIUS = 6;
+export const SHAFTS = 5, RAIN_PER_LAMP = 768, SHAFT_RADIUS = 6;
 const OUTER = 91, INNER = 14;
 const DELTA = new THREE.Vector3();
 

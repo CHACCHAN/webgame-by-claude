@@ -65,7 +65,7 @@ export const BEAM = {
    * edges on a black road. On photographs taken at the wheel the road is lit from the bumper on, brightest 5 to 8 m ahead,
    * the verges on both sides with it, and nowhere does one see where the light ends.)
    */
-  flood: 0.3,
+  flood: 0.36,
   floodAcross: deg(32),
   /** the flood ends between these two above the axis: posts, the grass, the lowest branches */
   floodTop: [deg(-0.5), deg(11.5)] as [number, number],

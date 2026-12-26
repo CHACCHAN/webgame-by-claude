@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { MeshPhysicalNodeMaterial } from 'three/webgpu';
 import { BRDF_GGX, D_GGX_Anisotropic, F_Schlick, If, Loop, V_GGX_SmithCorrelated, cameraViewMatrix, clearcoat, clearcoatNormalView, clearcoatRoughness, cross, float, int, max, mix, positionViewDirection, positionWorld, renderGroup, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import { LAMP_SHARE } from './lampShare';
+import { groundNoise } from './tslNoise';
 import { renderTable } from './renderTable';
 import { BEAM, dipKinkNode, mainBeamNode, packDip } from './beamPattern';
 import { LAMP_CANDELA, LAMP_CUT, type FieldLamp } from './lampField';
@@ -93,7 +94,9 @@ export const WET_ROAD = {
    * under the lamp, paler than it.)
    */
   tailAlong: 0.17,
-  tailAcross: 0.022,
+  tailAcross: 0.034,
+  /** how much the water's unevenness breaks that streak into flecks (0 none, 1 down to nothing between them) */
+  tailBreak: 0.8,
   /** half the size (m) of what shines: a street lamp's bowl, a tail lamp, a headlamp */
   lampFace: 0.3,
   tailFace: 0.05,
@@ -142,6 +145,7 @@ interface Shared {
   ripple: N;
   tailAlong: N;
   tailAcross: N;
+  tailBreak: N;
 }
 let shared: Shared | null = null;
 function u(): Shared {
@@ -163,6 +167,7 @@ function u(): Shared {
       ripple: value(() => WET_ROAD.ripple),
       tailAlong: value(() => WET_ROAD.tailAlong),
       tailAcross: value(() => WET_ROAD.tailAcross),
+      tailBreak: value(() => WET_ROAD.tailBreak),
     };
   }
   return shared;
@@ -255,6 +260,13 @@ export function filmImages(model: { clearcoatSpecularDirect: N }) {
         If(reflected.greaterThan(0.001), () => {
           const shade: N = lampShade(P, r0.xyz);
           reflected.mulAssign(mix(float(1), shade, smoothstep(0.001, 0.005, reflected)));
+        });
+      }
+      if (kind === 'tail') {
+        // (the water lies thicker and thinner by the hand's breadth: seen at this flat angle those are short level flecks)
+        If(reflected.greaterThan(0.001), () => {
+          const fine: N = (groundNoise as N)(P.xz.mul(19)), broad: N = (groundNoise as N)(P.xz.mul(4.3).add(7.7));
+          reflected.mulAssign(mix(float(1), smoothstep(0.3, 0.72, fine.mul(0.62).add(broad.mul(0.38))).mul(1.9), s.tailBreak));
         });
       }
       sum.addAssign(r1.xyz.mul(reflected));
