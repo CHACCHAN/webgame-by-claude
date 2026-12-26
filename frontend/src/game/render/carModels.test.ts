@@ -248,7 +248,8 @@ describe.each(CAR_ORDER as RoadCarId[])('the model of the %s', (id) => {
     try {
       visual.syncFromPose({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), steer: 0, ride: new RidePose() }, 0);
       visual.root.updateMatrixWorld(true);
-      expect(leaks(visual.root, new THREE.Vector3(0.69, 0.3, 0.66).normalize())).toBeLessThan(id === 'u9' ? 0.08 : 0.045);
+      // (low from ahead, and a morning's from either side: over the boot lid, in through the far side of it and out at a lamp)
+      for (const [x, y, z] of [[0.69, 0.3, 0.66], [0.8, 0.52, -0.25], [-0.8, 0.52, 0.25]]) expect(leaks(visual.root, new THREE.Vector3(x, y, z).normalize()), `sun ${x}`).toBeLessThan(0.03);
     } finally {
       visual.dispose();
     }

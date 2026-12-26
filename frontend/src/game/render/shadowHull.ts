@@ -32,7 +32,7 @@ export { CASTER_LAYER };
  * the materials of a car model's parts that throw shadows (the lamps, the cabin and the brakes sit inside the shell); a
  * bike's second colour and its rider's leathers and helmet too: without them the shadow is that of a bike in rags
  */
-export const SHADOW_PARTS = /^(paint|accent|trim|glass|tire|rim|airframe|armor|track_l|track_r|livery_silver|livery_red|rider_suit|rider_helmet)$/;
+export const SHADOW_PARTS = /^(paint|accent|trim|carbon|glass|tire|rim|airframe|armor|track_l|track_r|livery_silver|livery_red|rider_suit|rider_helmet)$/;
 
 const named = (m: THREE.Mesh, test: (name: string) => boolean) => ([] as THREE.Material[]).concat(m.material).some((x) => test(x.name));
 
@@ -91,11 +91,12 @@ interface Part {
 
 /**
  * What closes a car's body to the sun. Its paint is a shell of one side, drawn into the map with its back: the sun that goes in through the
- * near side of a bumper came out under its lip, and behind the round tail lamps, which throw no shadow, stood two holes. On the road
- * that was a thin dotted line with a lit sliver beside it along the foot of the shadow, and bright ovals in the middle of it. So the lower
- * shell and the lamps are there once more, a finger behind their own surface (nothing shades itself then), with both sides.
+ * near side of a bumper came out under its lip, what falls on the boot lid came out where the rear fog lamp or a wheel house is, and behind
+ * the round tail lamps, which throw no shadow, stood two holes. On the road that was a thin dotted line with a lit sliver beside it along
+ * the foot of the shadow, and bright ovals and patches in the middle of it. So the shell up to the boot lid and the lamps are there once more,
+ * a finger behind their own surface (nothing shades itself then), with both sides.
  */
-const LID = { behind: 0.02, below: 0.5, paint: /^(paint|accent)$/, lamps: /^(headlight|taillight)$/ };
+const LID = { behind: 0.02, below: 1.05, cell: 0.04, cells: [64, 48, 160], paint: /^(paint|accent)$/, lamps: /^(headlight|taillight)$/ };
 
 /** an attribute's numbers as they lie, and what makes metres (or a direction) of them */
 function numbers(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) {
@@ -103,38 +104,73 @@ function numbers(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) {
   return { data: a.array, stride, first, by: a.normalized ? (a.array instanceof Int16Array ? 1 / 32767 : a.array instanceof Int8Array ? 1 / 127 : NaN) : 1 };
 }
 
-/** the triangles of the lid, in the body's own frame; `meshes`: the paint and the lamps of the body (`rows`, `count`: their corners and how many) */
+/**
+ * the triangles of the lid, in the body's own frame; `meshes`: the paint and the lamps of the body (`rows`, `count`: its corners and how many).
+ * Nobody sees it, it only has to close: whatever lies in one cube of `cell` is one corner, so that 50,000 triangles become a tenth of that.
+ * How far a corner goes behind its surface is the mean of the normals about it: a blade or a turned lip, two sides a few millimetres apart,
+ * stays where it is (each side moved by itself comes out through the other and shades it).
+ */
 function lidOf(meshes: THREE.Mesh[], toPivot: THREE.Matrix4) {
-  const room = meshes.reduce((n, m) => n + m.geometry.attributes.position.count, 0), rows = new Float32Array(room * 3);
+  const [wide, high, long] = LID.cells, cells = new Int32Array(wide * high * long);          // (which corner a cube is, + 1)
+  const room = Math.min(cells.length, meshes.reduce((n, m) => n + m.geometry.attributes.position.count, 0));
+  const rows = new Float32Array(room * 3), looks = new Float32Array(room * 3), met = new Uint32Array(room), of = new Uint32Array(room);
   const index = new Uint32Array(meshes.reduce((n, m) => n + (m.geometry.index?.count ?? 0), 0));
-  const matrix = new THREE.Matrix4(), turn = new THREE.Matrix3();
+  const matrix = new THREE.Matrix4(), turn = new THREE.Matrix3(), within = (v: number, n: number) => Math.min(n - 2, Math.max(1, Math.floor(v / LID.cell)));
   let count = 0, length = 0;
   for (const m of meshes) {
     const { position, normal } = m.geometry.attributes, ix = m.geometry.index?.array, all = named(m, (x) => LID.lamps.test(x));
     if (!normal || !ix) continue;
     const e = matrix.multiplyMatrices(toPivot, m.matrixWorld).elements, t = turn.getNormalMatrix(matrix).elements, p = numbers(position), q = numbers(normal);
     if (!(p.by > 0) || !(q.by > 0)) continue;
-    const place = new Int32Array(position.count);                                      // (−1: too high; 0: not met yet; else its row + 1)
-    if (!all) for (let i = 0, k = p.first; i < position.count; i++, k += p.stride) if ((e[1] * p.data[k] + e[5] * p.data[k + 1] + e[9] * p.data[k + 2]) * p.by + e[13] >= LID.below) place[i] = -1;
-    const corner = (i: number) => {
-      if (place[i]) return place[i] - 1;
-      const k = p.first + i * p.stride, x = p.data[k] * p.by, y = p.data[k + 1] * p.by, z = p.data[k + 2] * p.by;
-      const l = q.first + i * q.stride, a = q.data[l], b = q.data[l + 1], c = q.data[l + 2];
-      const nx = t[0] * a + t[3] * b + t[6] * c, ny = t[1] * a + t[4] * b + t[7] * c, nz = t[2] * a + t[5] * b + t[8] * c, back = LID.behind / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
-      rows[3 * count] = e[0] * x + e[4] * y + e[8] * z + e[12] - nx * back;
-      rows[3 * count + 1] = e[1] * x + e[5] * y + e[9] * z + e[13] - ny * back;
-      rows[3 * count + 2] = e[2] * x + e[6] * y + e[10] * z + e[14] - nz * back;
-      place[i] = ++count;
-      return count - 1;
-    };
+    const place = new Int32Array(position.count);                                      // (each corner of the model's: its own in the lid, −1: too high)
+    for (let i = 0, k = p.first, l = q.first; i < position.count; i++, k += p.stride, l += q.stride) {
+      const x = p.data[k] * p.by, y = p.data[k + 1] * p.by, z = p.data[k + 2] * p.by, up = e[1] * x + e[5] * y + e[9] * z + e[13];
+      const over = !all && up >= LID.below;                                             // (its normal still counts: the blade of a wing may lie across this height)
+      if (over) place[i] = -1;
+      if (over && up > LID.below + 2 * LID.cell) continue;
+      const px = e[0] * x + e[4] * y + e[8] * z + e[12], pz = e[2] * x + e[6] * y + e[10] * z + e[14];
+      const a = q.data[l], b = q.data[l + 1], c = q.data[l + 2];
+      const nx = t[0] * a + t[3] * b + t[6] * c, ny = t[1] * a + t[4] * b + t[7] * c, nz = t[2] * a + t[5] * b + t[8] * c, one = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+      const cell = within(px + (wide / 2) * LID.cell, wide) + wide * (within(up + LID.cell, high) + high * within(pz + (long / 2) * LID.cell, long));
+      const at = (cells[cell] ||= ++count) - 1;
+      of[at] = cell;
+      rows[3 * at] += px;
+      rows[3 * at + 1] += up;
+      rows[3 * at + 2] += pz;
+      looks[3 * at] += nx * one;
+      looks[3 * at + 1] += ny * one;
+      looks[3 * at + 2] += nz * one;
+      met[at]++;
+      if (!over) place[i] = at;
+    }
     for (let i = 0; i < ix.length; i += 3) {
-      const a = ix[i], b = ix[i + 1], c = ix[i + 2];
-      if (place[a] < 0 || place[b] < 0 || place[c] < 0) continue;
-      index[length] = corner(a);
-      index[length + 1] = corner(b);
-      index[length + 2] = corner(c);
+      const a = place[ix[i]], b = place[ix[i + 1]], c = place[ix[i + 2]];
+      if (a < 0 || b < 0 || c < 0 || a === b || b === c || c === a) continue;
+      index[length] = a;
+      index[length + 1] = b;
+      index[length + 2] = c;
       length += 3;
     }
+  }
+  for (let i = 0; i < count; i++) for (let j = 0; j < 3; j++) {
+    rows[3 * i + j] /= met[i];
+    looks[3 * i + j] /= met[i];
+  }
+  for (let i = 0; i < count; i++) {
+    let x = 0, y = 0, z = 0, n = 0;
+    for (let c = -1; c <= 1; c++) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+      const at = cells[of[i] + a + wide * (b + high * c)] - 1;
+      if (at < 0) continue;
+      x += looks[3 * at];
+      y += looks[3 * at + 1];
+      z += looks[3 * at + 2];
+      n++;
+    }
+    // (what looks down is never in the sun: the under side of a wing stays, however few corners the wing has)
+    if (looks[3 * i + 1] < -0.3) continue;
+    rows[3 * i] -= (LID.behind * x) / n;
+    rows[3 * i + 1] -= (LID.behind * y) / n;
+    rows[3 * i + 2] -= (LID.behind * z) / n;
   }
   return { rows, count, index, length };
 }
@@ -182,7 +218,9 @@ function join(parts: Part[], toPivot: THREE.Matrix4, car: boolean, lid: ReturnTy
     position.set(lid.rows.subarray(0, 3 * lid.count), 3 * offset);
     for (let i = 0; i < lid.length; i++) index[start + i] = offset + lid.index[i];
   }
-  return welded(position, index, car);
+  const geometry = welded(position, index, car);
+  geometry.userData.lid = lid?.length ?? 0;                                             // (the last so many numbers of its index)
+  return geometry;
 }
 
 /**
