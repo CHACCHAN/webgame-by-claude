@@ -277,15 +277,30 @@ def tail_lamps(soup, L):
         ring = fk.draped(SH, f, [(r + 0.0030, -0.0050), (r + 0.0008, 0.0002), (r - 0.0034, 0.0006), (r - 0.0040, -0.0030)], n, 60)
         put('rubber_seal', (ring[0], SH.normal(ring[0]), ring[2]))
         put('lamp_cover', fk.draped(SH, f, [(r - 0.0036, -0.0010), (r - 0.0042, 0.0012), (r - 0.0062, 0.0024), (r * 0.80, 0.0042), (r * 0.55, 0.0056), (r * 0.28, 0.0063), (0.0, 0.0065)], n, 60), 'lamp_cover')
-        # the ring: a shallow dish of prisms (drawn), a bright lip, the well in the middle
-        q = 0.490 if k == 0 else 0.530
-        a, b = r - 0.0044, r * (q + 0.040)
-        g = np.array([a, a - 0.12 * (a - b), a - 0.45 * (a - b), a - 0.8 * (a - b), b])
-        put('taillight', fk.draped(SH, f, [(v, -0.0042 - 0.0050 * ((a - v) / (a - b)) ** 0.8) for v in g], n, 40, vs=0.02 + 0.45 * (a - g) / (a - b)))
-        put('taillight', fk.draped(SH, f, [(b, -0.0092), (b - 0.0010, -0.0080), (r * q + 0.0006, -0.0080), (r * q - 0.0006, -0.0092), (r * q - 0.0022, -0.0150)], n, 40, vs=[0.50, 0.53, 0.53, 0.50, 0.50]))
-        c = r * q - 0.0022
-        dome = [(c * math.cos(t), -0.0150 + 0.0075 * math.sin(t)) for t in np.linspace(0, math.pi / 2, 7)]
-        put('taillight' if k == 0 else 'lens_turn', fk.draped(SH, f, dome, n // 2, 80, vs=np.linspace(0.57, 0.97, 7) if k == 0 else np.linspace(0.02, 0.98, 7)))
+        # R34 V Spec II rear (r34 fit photographs). Keep the measured
+        # apertures. Depths below the common curved cover are estimates.
+        # The red rim steps down to a reflector, then back up to a fine
+        # raised bead around the central lens. The six UV intervals still
+        # meet lens_glow.r34 at the same boundaries.
+        q = .412 if k == 0 else .456
+        a, b = r - .0044, r * (q + .045)
+        t = np.array([0, .045, .088, .14, .45, .78, 1])
+        heights = [-.0034, -.0039, -.0074, -.0079, -.0126, -.0152, -.0159]
+        dish = fk.draped(SH, f, list(zip(a + t * (b - a), heights)), 2*n, 38, vs=.02 + .45*t)
+        # Alternate the depth of the radial facets inside the rolled rim.
+        pts, normals, faces, uv = dish
+        w = np.sin(np.pi * (uv[:, 1] - .02) / .45) ** 2
+        phase = 2 * math.pi * n * uv[:, 0]
+        pts = pts + (.00065 * w * np.cos(phase))[:, None] * f[-1]
+        put('taillight', (pts, normals, faces, uv))
+        lip = [(b, -.0159), (b - .0010, -.0133), (r*q + .0006, -.0133),
+               (r*q - .0006, -.0149), (r*q - .0022, -.0210)]
+        put('taillight', fk.draped(SH, f, lip, n, 38, vs=[.50, .53, .53, .50, .50]))
+        radius = r*q - .0022
+        dome = [(radius * math.cos(theta), -.021 + .014 * math.sin(theta))
+                for theta in np.linspace(0, math.pi / 2, 7)]
+        put('taillight' if k == 0 else 'lens_turn',
+            fk.draped(SH, f, dome, n, 80, vs=np.linspace(.57, .97, 7) if k == 0 else np.linspace(.02, .98, 7)))
 
 
 def rear_bumper(soup, L):
