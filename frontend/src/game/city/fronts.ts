@@ -2,6 +2,8 @@
 // and cladding from them (`facade.ts`), the workers place what stands out from a wall where a window is or is not
 // (`homes.ts`). DOM-free.
 
+import { hash } from './mesh';
+
 /** the kinds of front the shader knows (rows of `FRONTS`) */
 export const FRONT = {
   curtain: 0, ribbon: 1, office: 2, flats: 3, small: 4, mixed: 5, siding: 6, mortar: 7, school: 8, works: 9, hotel: 10, store: 11, concrete: 12, blank: 13,
@@ -37,8 +39,34 @@ export const FRONTS: Record<number, [number[], number[], number[], number[]]> = 
   [FRONT.school]: [[0.12, 0.12, 0.85, 0.3], [0.14, 0.05, 4, 0.15], [0.12, 0.8, 0.3, 3], [0, 0.3, 0.75, 1]],
   [FRONT.works]: [[0.9, 0.9, 1.3, 0.9], [0.06, 0.05, 2, 0.12], [0.2, 0.7, 0.2, 2], [4, 0, 0.55, 0.5]],
   [FRONT.hotel]: [[0.62, 0.62, 0.72, 0.5], [0.14, 0.05, 1, 0.3], [0.34, 0.1, 0.8, 1], [1, 0, 0.55, 1]],
-  [FRONT.store]: [[0.9, 0.9, 1, 1.2], [0.1, 0.05, 2, 0.3], [0.5, 0.6, 0.5, 4], [4, 0.2, 0.45, 0.2]],
+  [FRONT.store]: [[0.3, 0.3, 0.2, 0.35], [0.1, 0.05, 2, 0.3], [0.5, 0.6, 0.2, 4], [4, 0, 0.45, 0.24]],
   [FRONT.concrete]: [[0.15, 0.15, 1.05, 0.35], [0.45, 0, 1, 0], [0.7, 0.8, 0, 8], [3, 0, 0.85, 1]],
   [FRONT.gallery]: [[1.75, 0.45, 1, 0.55], [0.09, 0.045, 2, 0.1], [0.3, 0.3, 0.85, 1], [1, 0, 0.6, 1]],
-  [FRONT.blank]: [[1.1, 1.1, 1.1, 0.7], [0.08, 0.045, 1, 0.12], [0.35, 0.3, 0.6, 1], [7, 0, 0.88, 0.42]],
+  [FRONT.blank]: [[1.1, 1.1, 1.1, 0.7], [0.08, 0.045, 1, 0.12], [0.35, 0.3, 0.6, 1], [7, 0, 0.88, 0.3]],
 };
+
+/**
+ * How a kind of front orders its bays (bits, in `KINDS` of the shader from 2 on): `column`: a bay that has a window has it on every storey, for behind it lie the same
+ * bathrooms, one over the other; `varied`: some bays are the stairs' or the lifts'; `tower`: from 15 storeys on a floor of machines half-way up and one under the roof.
+ */
+export const ORDER = { column: 2, varied: 4, tower: 8 } as const;
+const COLUMN: readonly number[] = [FRONT.blank, FRONT.store, FRONT.small, FRONT.works], VARIED: readonly number[] = [FRONT.ribbon, FRONT.office, FRONT.mixed, FRONT.hotel], TOWER: readonly number[] = [FRONT.curtain, FRONT.ribbon, FRONT.office, FRONT.hotel];
+export const orderOf = (front: number) => (COLUMN.includes(front) ? ORDER.column : 0) + (VARIED.includes(front) ? ORDER.varied : 0) + (TOWER.includes(front) ? ORDER.tower : 0);
+const part = (a: number, k: number) => a * k - Math.floor(a * k);
+/** what a bay is on a storey: 0 one like the others, 1 closed (the lifts are behind it), 2 the stairs', with a narrow window, 3 louvres: a floor of machines. `planOf` (`wallFace.ts`) is the same for the shader */
+export function bayKind(front: number, seed: number, bays: number, storeys: number, col: number, row: number): 0 | 1 | 2 | 3 {
+  const order = orderOf(front);
+  if (!(order & (ORDER.varied | ORDER.tower))) return 0;
+  const a = hash(seed, 67), end = part(a, 913.3);
+  if (order & ORDER.tower && storeys >= 15 && row > 0 && (row === storeys - 1 || row === Math.floor(storeys * (0.42 + 0.16 * part(a, 3571.3))))) return 3;
+  if (!(order & ORDER.varied) || bays < 4 || part(a, 61.7) > 0.6) return 0;
+  const at = end < 0.5 ? (end < 0.25 ? 0 : bays - 1) : Math.floor((end - 0.5) * 2 * bays);
+  return col === at || (bays >= 14 && col === bays - 1 - at) ? (part(a, 173.1) < 0.55 ? 2 : 1) : 0;
+}
+/** the stairs' window: half its width, its foot, its top at most (m) */
+export const STAIRS = { half: 0.28, foot: 0.95, top: 2.05 } as const;
+/** a small window of a side wall (`FRONT.blank`), one size to a column: [half its width, its foot, its top] in a bay `bw` wide and `h` high (none under 0.2 m) */
+export function sideWindow(cell: number, bw: number, h: number): [number, number, number] {
+  const r = hash(cell, 0, 15);
+  return [Math.min(0.25 + 0.36 * r, bw / 2 - 0.35), Math.min(0.95 + 0.5 * part(r, 97.3), h - 1.25), h - 0.7];
+}

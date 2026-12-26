@@ -6,7 +6,7 @@ import type { WallSet } from './wallSet';
 import { wetness } from '../render/weather';
 import { CLAD, CLADS, LINTEL, OPENINGS, SURFACES, UNDER, openingsOf } from './cladding';
 import { FACADE, ROOM, TABLE, bell, inCell, int4, intoRoom, keyOn, rnd, shine, table, townGlow, train } from './facadeKit';
-import { FRONT, HAS } from './fronts';
+import { FRONT, HAS, ORDER, STAIRS, orderOf } from './fronts';
 import { ACROSS, streetOpposite } from './streetMirror';
 import { DINER, dinerCell, filmAt, filmOf } from './windowFilm';
 
@@ -81,8 +81,8 @@ const cladTable = (set: WallSet) =>
 const linear = (hex: string) => new THREE.Color(hex);
 const UNDERS = table(UNDER.map((h) => { const c = linear(h); return new THREE.Vector4(c.r, c.g, c.b, 0); }));
 const OPEN = table(OPENINGS.flat().map(V4));
-/** per front: [row of `OPENINGS` or −1, is it a house of wood or light steel, may its stairs stand behind glass blocks, are its windows all frosted] */
-const KINDS = table(Array.from({ length: 17 }, (_, f) => new THREE.Vector4(openingsOf(f), f === FRONT.siding || f === FRONT.mortar ? 1 : 0, f === FRONT.office || f === FRONT.mixed || f === FRONT.small ? 1 : 0, f === FRONT.gallery ? 1 : 0)));
+/** per front: [row of `OPENINGS` or −1, is it a house of wood or light steel, may its stairs stand behind glass blocks, are its windows all frosted (1) + how it orders its bays (`ORDER`)] */
+const KINDS = table(Array.from({ length: 17 }, (_, f) => new THREE.Vector4(openingsOf(f), f === FRONT.siding || f === FRONT.mortar ? 1 : 0, f === FRONT.office || f === FRONT.mixed || f === FRONT.small ? 1 : 0, (f === FRONT.gallery ? 1 : 0) + orderOf(f))));
 const WIDE = table(ACROSS.map((d) => new THREE.Vector4(d, 0, 0, 0)));
 /** what offices are lit with: daylight tubes, panels of diodes, old tubes gone green, the warm white of a tenant who wants it homely */
 const TUBES = table([[0.84, 1, 1.24, 0], [0.92, 1, 1.1, 0], [0.98, 1, 1.02, 0], [0.88, 1.03, 1.02, 0], [0.93, 1.05, 0.9, 0], [1.04, 1, 0.93, 0], [1.13, 0.98, 0.78, 0], [1.3, 0.93, 0.58, 0]].map(V4));
@@ -136,9 +136,35 @@ export function openingAt(front: N, seed: N, col: N, row: N, bw: N, h: N, row0: 
   const width: N = min(o.x, bw.sub(0.3)).toVar(), y1: N = min(h.sub(0.35), LINTEL).toVar(), mid: N = bw.mul(0.5).add(rnd(cell, row, 13).sub(0.5).mul(bw.sub(0.3).sub(width))).toVar();
   const at: N = select(own, vec4(mid.sub(width.mul(0.5)), mid.add(width.mul(0.5)), max(y1.sub(o.y), 0.1), y1), vec4(row0.x, bw.sub(row0.y), row0.z, h.sub(row0.w))).toVar();
   const frosted: N = step(rnd(cell, row, 14), o.w);
-  const how: N = select(own, vec4(1, o.z, frosted, yes(width.greaterThanEqual(0.35).and(y1.greaterThanEqual(1)))), vec4(0, row1.z, its.w, yes(at.y.sub(at.x).greaterThan(0.5).and(at.w.sub(at.z).greaterThan(0.2))))).toVar();
+  const how: N = select(own, vec4(1, o.z, frosted, yes(width.greaterThanEqual(0.35).and(y1.greaterThanEqual(1)))), vec4(0, row1.z, its.w.mod(2), yes(at.y.sub(at.x).greaterThan(0.5).and(at.w.sub(at.z).greaterThan(0.2))))).toVar();
   return { at, how };
 }
+
+/** `bayKind` and `sideWindow` (`fronts.ts`) for the shader: what orders a wall's bays, asked once; `lay` then changes the opening of one bay and storey to what it is */
+const planOf = (front: N, seed: N, bays: N, storeys: N) => {
+  const flags: N = uint(KINDS.element(front.toInt()).w.add(0.5)).toVar(), flag = (f: number): N => yes(flags.bitAnd(uint(f)).greaterThan(uint(0)));
+  const a: N = rnd(seed, 67).toVar(), part = (k: number): N => fract(a.mul(k)), end: N = part(913.3).toVar();
+  const at: N = select(end.lessThan(0.5), step(0.25, end).mul(bays.sub(1)), floor(end.sub(0.5).mul(2).mul(bays))).toVar(), some: N = flag(ORDER.varied).mul(step(3.5, bays)).mul(step(part(61.7), 0.6)).toVar(), stair: N = step(part(173.1), 0.55).toVar();
+  const plant: N = flag(ORDER.tower).mul(step(14.5, storeys)).toVar(), half: N = floor(storeys.mul(part(3571.3).mul(0.16).add(0.42))).toVar(), column: N = flag(ORDER.column).toVar(), side: N = yes(front.greaterThan(FRONT.blank - 0.5).and(front.lessThan(FRONT.blank + 0.5))).toVar();
+  return {
+    /** the storey a throw is made for */
+    key: (row: N): N => row.mul(float(1).sub(column)),
+    lay: ({ at: hole, how }: { at: N; how: N }, col: N, row: N, bw: N, h: N) => {
+      const shaft: N = some.mul(max(step(abs(col.sub(at)), 0.5), step(13.5, bays).mul(step(abs(bays.sub(1).sub(at).sub(col)), 0.5)))).toVar(), louvre: N = plant.mul(step(0.5, row)).mul(max(step(abs(row.add(1).sub(storeys)), 0.5), step(abs(row.sub(half)), 0.5))).toVar(), stairs: N = shaft.mul(stair).mul(float(1).sub(louvre)).toVar();
+      const r: N = rnd(seed.mul(97).add(col), 0, 15).toVar(), w: N = min(r.mul(0.36).add(0.25), bw.mul(0.5).sub(0.35)).toVar(), mid: N = bw.mul(0.5);
+      hole.assign(mix(hole, vec4(mid.sub(w), mid.add(w), min(fract(r.mul(97.3)).mul(0.5).add(0.95), h.sub(1.25)), h.sub(0.7)), side));
+      hole.assign(mix(hole, vec4(mid.sub(STAIRS.half), mid.add(STAIRS.half), STAIRS.foot, min(h.sub(0.35), STAIRS.top)), stairs));
+      how.z.assign(max(how.z, stairs));
+      how.w.assign(mix(mix(how.w, step(0.2, w), side), float(1), stairs).mul(float(1).sub(max(louvre, shaft.mul(float(1).sub(stair))))));
+      return { at: hole, how, louvre };
+    },
+  };
+};
+/** a floor of machines: slats from side to side, dark between them ([how much of the place they are, their shade]) */
+const slats = (louvre: N, fx: N, fy: N, bw: N, h: N, pu: N, pv: N): { on: N; shade: N } => ({
+  on: louvre.mul(within(fx, pu, float(0.06), bw.sub(0.06))).mul(within(fy, pv, float(0.3), h.sub(0.3))),
+  shade: mix(float(0.62), smoothstep(0.02, 0.14, fract(fy.div(0.16)).mul(0.16)).mul(0.8).add(0.2), smoothstep(0.12, 0.04, pv)),
+});
 
 /** how much the wall's top climbs per metre along it (`H`: its height over a place) */
 export const climb = (H: N, dx: N, dy: N): N => {
@@ -279,16 +305,18 @@ export function nearWall(look: WallLook) {
     metal.assign(c5.y);
 
     // ---- the windows: this one, and the one over the wall under it
-    const { at: hole, how } = openingAt(front, seed, col, row, bw, h, row0, row1), high: N = how.w.mul(roofed).toVar();
+    const plan = planOf(front, seed, bays, storeys), { at: hole, how, louvre } = plan.lay(openingAt(front, seed, col, row, bw, h, row0, row1), col, row, bw, h), high: N = how.w.mul(roofed).toVar();
     lowered(H, q.rise, fx, y0, hole, high);
     // (from afar a flat's windows end at its balcony's parapet)
     hole.z.assign(max(hole.z, has(HAS.balcony).mul(upper).mul(1.12)));
     const m0: N = hole.x, m1: N = hole.y, sill: N = hole.z, head: N = hole.w;
-    const has0: N = high.mul(roomy).toVar(), there: N = step(rnd(cell, row, 11), row3.w).mul(has0).toVar();
+    const has0: N = high.mul(roomy).toVar(), there: N = step(rnd(cell, plan.key(row), 11), row3.w).mul(has0).toVar();
     const blur: N = smoothstep(0.35, 0.9, max(pu.div(bw), pv.div(h))).toVar();
     const mean: N = m1.sub(m0).mul(head.sub(sill)).div(bw.mul(h)).mul(row3.w).mul(has0);
     const share: N = mix(within(fx, pu, m0, m1).mul(within(fy, pv, sill, max(head, sill))).mul(there), mean, blur).toVar();
 
+    const vents = slats(louvre.mul(roofed), fx, fy, bw, h, pu, pv);
+    albedo.assign(mix(albedo, vec3(0.12, 0.122, 0.125).mul(vents.shade), vents.on)), dull.assign(mix(dull, 0.6, vents.on));
     // ---- what the weather made of it
     const G = (x: N, y: N, sx: number, sy: number, l: number): N => (texture(set.surface, vec2(x.div(sx).add(seed.mul(0.371)), y.div(sy).add(seed.mul(0.173)))) as N).depth(l).grad(dx.div(vec2(sx, sy)), dy.div(vec2(sx, sy)));
     const near0: N = G(u, v, 3.1, 8.3, grime).toVar(), wider: N = (fine ? G(u, v, 13.7, 17.9, grime) : near0).toVar();
@@ -301,9 +329,9 @@ export function nearWall(look: WallLook) {
     sees.mulAssign(float(1).sub(eaves.mul(exp(drop.div(-0.55))).mul(0.5)));
     // the sills: from their ends one thick run each, thinner ones between them
     const below: N = step(fy, sill).toVar(), its: N = row.add(1).sub(below).toVar();
-    const hers = openingAt(front, seed, col, its, bw, storey, row0, row1), s0: N = select(below.greaterThan(0.5), m0, hers.at.x).toVar(), s1: N = select(below.greaterThan(0.5), m1, hers.at.y).toVar();
+    const hers = plan.lay(openingAt(front, seed, col, its, bw, storey, row0, row1), col, its, bw, storey), s0: N = select(below.greaterThan(0.5), m0, hers.at.x).toVar(), s1: N = select(below.greaterThan(0.5), m1, hers.at.y).toVar();
     const fall: N = select(below.greaterThan(0.5), sill.sub(fy), h.sub(fy).add(hers.at.z)).toVar();
-    const sills: N = step(rnd(cell, its, 11), row3.w).mul(step(its, storeys.sub(0.5))).mul(step(select(below.greaterThan(0.5), y0, y0.add(h)).add(hers.at.z).add(0.74), H)).mul(roomy).mul(how.w).mul(float(1).sub(within(fx, pu, m0, m1).mul(within(fy, pv, sill, head)).mul(there))).mul(yes(main.notEqual(uint(CLAD.curtain)))).toVar();
+    const sills: N = step(rnd(cell, plan.key(its), 11), row3.w).mul(step(its, storeys.sub(0.5))).mul(step(select(below.greaterThan(0.5), y0, y0.add(h)).add(hers.at.z).add(0.74), H)).mul(roomy).mul(hers.how.w).mul(float(1).sub(within(fx, pu, m0, m1).mul(within(fy, pv, sill, head)).mul(there))).mul(yes(main.notEqual(uint(CLAD.curtain)))).toVar();
     const far0: N = rnd(cell, its, 61).toVar(), far1: N = fract(far0.mul(71.3));
     const run1 = (x: N, long: N): N => bell(x.div(0.028)).add(bell(x.div(0.09)).mul(runs.mul(1.2).add(0.15)).mul(0.6)).mul(exp(fall.div(long.mul(1.3).add(0.35)).negate()));
     const wash: N = run1(fx.sub(s0).add(0.02), far0).add(run1(fx.sub(s1).sub(0.02), far1)).mul(0.62).add(step(s0, fx).mul(step(fx, s1)).mul(exp(fall.div(-0.9))).mul(smoothstep(0.05, 0.5, runs)).mul(0.7)).mul(sills).toVar();
@@ -562,12 +590,14 @@ export function farWall(set: WallSet) {
     const band: N = row3.y;
     albedo.assign(mix(albedo, vec3(0.36, 0.35, 0.33), train(v.sub(ground).add(storey.mul(40)), pv, storey, float(0), max(band, 1e-3)).mul(step(1e-3, band)).mul(upper).mul(0.55)));
 
-    const { at: hole, how } = openingAt(front, seed, col, row, bw, h, row0, row1), high: N = how.w.mul(roofed).toVar();
+    const plan = planOf(front, seed, bays, storeys), { at: hole, how, louvre } = plan.lay(openingAt(front, seed, col, row, bw, h, row0, row1), col, row, bw, h), high: N = how.w.mul(roofed).toVar();
     lowered(H, q.rise, fx, y0, hole, high);
+    const vents = slats(louvre.mul(roofed), fx, fy, bw, h, pu, pv);
+    albedo.assign(mix(albedo, vec3(0.12, 0.122, 0.125).mul(vents.shade), vents.on));
     // (from afar a flat's windows end at its balcony's parapet)
     hole.z.assign(max(hole.z, has(HAS.balcony).mul(upper).mul(1.12)));
     const m0: N = hole.x, m1: N = hole.y, sill: N = hole.z, head: N = hole.w;
-    const has0: N = high.mul(roomy).toVar(), throw0: N = rnd(cell, row, 11).toVar(), there: N = step(throw0, row3.w).mul(has0).toVar(), blur: N = smoothstep(0.35, 0.9, max(pu.div(bw), pv.div(h))).toVar();
+    const has0: N = high.mul(roomy).toVar(), throw0: N = rnd(cell, plan.key(row), 11).toVar(), there: N = step(throw0, row3.w).mul(has0).toVar(), blur: N = smoothstep(0.35, 0.9, max(pu.div(bw), pv.div(h))).toVar();
     const share: N = mix(within(fx, pu, m0, m1).mul(within(fy, pv, sill, max(head, sill))).mul(there), m1.sub(m0).mul(head.sub(sill)).div(bw.mul(h)).mul(row3.w).mul(has0), blur).toVar();
     const office: N = step(2.5, row2.w).toVar(), { litShare, lamp, known, tint, level, inRoom } = tenant(seed, col, bays, storeys, row, row2, office, has(HAS.lively));
     const whose = filmOf({ seed, col, row, bays, front, street: has(HAS.street), lively: has(HAS.lively), rnd }), film: N = whose.film.toVar(), diner: N = step(-0.5, whose.diner).toVar();

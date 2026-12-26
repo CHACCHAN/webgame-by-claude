@@ -5,7 +5,7 @@
 // here (`windows`). DOM-free, runs in the city's workers.
 import { KIND, USE, isLot, type Building, type Wall } from './format';
 import { opening, openingsOf } from './cladding';
-import { FRONT, FRONTS, HAS } from './fronts';
+import { FRONT, FRONTS, HAS, ORDER, STAIRS, bayKind, orderOf, sideWindow } from './fronts';
 import { machine } from './furniture';
 import type { Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, outer, paint, type Paint, type Solids } from './mesh';
@@ -73,10 +73,11 @@ export const floorOf = (l: Look, row: number) => (row ? l.ground + (row - 1) * l
 export const storeysUnder = (l: Look, H: number) => Math.max(1, Math.min(l.storeys, 1 + Math.floor((H + 0.5 - l.ground) / l.storey)));
 /** the windows the shader draws into a wall of height `H`, from storey `from` up */
 export function windows(l: Look, f: Plane, face: Face, from: number, H: number): Window[] {
-  const [m, , , last] = FRONTS[face.front], bw = f.L / face.bays, kind = openingsOf(face.front), out: Window[] = [];
-  if (kind < 0 && bw - m[0] - m[1] < 0.5) return out;
+  const [m, , , last] = FRONTS[face.front], bw = f.L / face.bays, kind = openingsOf(face.front), column = (orderOf(face.front) & ORDER.column) !== 0, out: Window[] = [];
+  if (kind < 0 && face.front !== FRONT.blank && bw - m[0] - m[1] < 0.5) return out;
   for (let row = from; row < face.storeys; row++) for (let col = 0; col < face.bays; col++) {
-    if (hash(face.seed * 97 + col, row, 11) > last[3]) continue;
+    const cell = face.seed * 97 + col, is = bayKind(face.front, face.seed, face.bays, face.storeys, col, row);
+    if (hash(cell, column ? 0 : row, 11) > last[3] || is === 1 || is === 3) continue;
     const y = floorOf(l, row);
     if (kind >= 0) {
       // (a home's: each its own size)
@@ -84,7 +85,13 @@ export function windows(l: Look, f: Plane, face: Face, from: number, H: number):
       if (o && y + o.y1 < H - 0.1) out.push({ col, row, u0: col * bw + o.u0, u1: col * bw + o.u1, y0: y + o.y0, y1: y + o.y1 });
       continue;
     }
-    const y1 = y + (row ? l.storey : l.ground) - m[3];
+    const h = row ? l.storey : l.ground;
+    if (is === 2 || face.front === FRONT.blank) {
+      const [half, y0, y1] = is === 2 ? [STAIRS.half, STAIRS.foot, Math.min(h - 0.35, STAIRS.top)] : sideWindow(cell, bw, h);
+      if (half >= 0.2 && y + y1 < H - 0.1) out.push({ col, row, u0: (col + 0.5) * bw - half, u1: (col + 0.5) * bw + half, y0: y + y0, y1: y + y1 });
+      continue;
+    }
+    const y1 = y + h - m[3];
     if (y1 < H - 0.1) out.push({ col, row, u0: col * bw + m[0], u1: (col + 1) * bw - m[1], y0: y + m[2], y1 });
   }
   return out;
