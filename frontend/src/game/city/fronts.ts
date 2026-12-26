@@ -49,19 +49,22 @@ export const FRONTS: Record<number, [number[], number[], number[], number[]]> = 
 /**
  * How a kind of front orders its bays (bits, in `KINDS` of the shader from 2 on): `column`: a bay that has a window has it on every storey, for behind it lie the same
  * bathrooms, one over the other; `varied`: some bays are the stairs' or the lifts'; `tower`: from 15 storeys on a floor of machines half-way up and one under the roof;
- * `fanlight`: over its sliding leaves a window has a row of low ones of their own (`FANLIGHT` m), as every classroom has.
+ * `fanlight`: over its sliding leaves a window has a row of low ones of their own (`FANLIGHT` m), as every classroom has; `screen`: one in twenty of middling size stands
+ * behind slats from its first storey to its top (`SCREEN`: that share, bays and storeys from and to).
  */
-export const ORDER = { column: 2, varied: 4, tower: 8, fanlight: 16 } as const;
+export const ORDER = { column: 2, varied: 4, tower: 8, fanlight: 16, screen: 32 } as const;
+export const SCREEN = { share: 0.05, bays: [3, 10], storeys: [4, 12] } as const;
 export const FANLIGHT = 0.52;
-const COLUMN: readonly number[] = [FRONT.blank, FRONT.store, FRONT.small, FRONT.works], VARIED: readonly number[] = [FRONT.ribbon, FRONT.office, FRONT.mixed, FRONT.hotel, FRONT.school], TOWER: readonly number[] = [FRONT.curtain, FRONT.ribbon, FRONT.office, FRONT.hotel];
-export const orderOf = (front: number) => (COLUMN.includes(front) ? ORDER.column : 0) + (VARIED.includes(front) ? ORDER.varied : 0) + (TOWER.includes(front) ? ORDER.tower : 0) + (front === FRONT.school ? ORDER.fanlight : 0);
+const COLUMN: readonly number[] = [FRONT.blank, FRONT.store, FRONT.small, FRONT.works], VARIED: readonly number[] = [FRONT.ribbon, FRONT.office, FRONT.mixed, FRONT.hotel, FRONT.school], SCREENED: readonly number[] = [FRONT.ribbon, FRONT.office, FRONT.mixed], TOWER: readonly number[] = [FRONT.curtain, FRONT.ribbon, FRONT.office, FRONT.hotel];
+export const orderOf = (front: number) => (COLUMN.includes(front) ? ORDER.column : 0) + (VARIED.includes(front) ? ORDER.varied : 0) + (TOWER.includes(front) ? ORDER.tower : 0) + (front === FRONT.school ? ORDER.fanlight : 0) + (SCREENED.includes(front) ? ORDER.screen : 0);
 const part = (a: number, k: number) => a * k - Math.floor(a * k);
-/** what a bay is on a storey: 0 one like the others, 1 closed (the lifts are behind it), 2 the stairs', with a narrow window, 3 louvres: a floor of machines. `planOf` (`wallFace.ts`) is the same for the shader */
+/** what a bay is on a storey: 0 one like the others, 1 closed (the lifts are behind it), 2 the stairs', with a narrow window, 3 louvres: a floor of machines, or a front behind slats. `planOf` (`wallFace.ts`) is the same for the shader */
 export function bayKind(front: number, seed: number, bays: number, storeys: number, col: number, row: number): 0 | 1 | 2 | 3 {
   const order = orderOf(front);
   if (!(order & (ORDER.varied | ORDER.tower))) return 0;
   const a = hash(seed, 67), end = part(a, 913.3);
   if (order & ORDER.tower && storeys >= 15 && row > 0 && (row === storeys - 1 || row === Math.floor(storeys * (0.42 + 0.16 * part(a, 3571.3))))) return 3;
+  if (order & ORDER.screen && row > 0 && bays >= SCREEN.bays[0] && bays <= SCREEN.bays[1] && storeys >= SCREEN.storeys[0] && storeys <= SCREEN.storeys[1] && part(a, 4211.9) < SCREEN.share) return 3;
   if (!(order & ORDER.varied) || bays < 4 || part(a, 61.7) > 0.6) return 0;
   const at = end < 0.5 ? (end < 0.25 ? 0 : bays - 1) : Math.floor((end - 0.5) * 2 * bays);
   return col === at || (bays >= 14 && col === bays - 1 - at) ? (part(a, 173.1) < 0.55 ? 2 : 1) : 0;

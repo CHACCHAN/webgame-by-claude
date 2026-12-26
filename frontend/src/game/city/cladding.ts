@@ -191,7 +191,7 @@ const LOUDER: Record<number, readonly string[]> = {
   [CLAD.mosaic]: ['#ecebe6', '#5f7b91', '#6d8a86', '#a5633f', '#b3904f', '#e8e6de', '#2c2d2f', '#8f4a3a'],
   [CLAD.longs]: ['#a55f3c', '#b4724b', '#8a4431', '#c08a5c'],
   [CLAD.border]: ['#a25d3b', '#5d7080', '#e2dfd6', '#2f2d2c', '#b4835a'],
-  [CLAD.coat]: ['#d9c07f', '#cc9a84', '#8c9aa4', '#ecebe5', '#9fae9f', '#5e6a72'],
+  [CLAD.coat]: ['#d9c07f', '#cc9a84', '#8c9aa4', '#ecebe5', '#9fae9f', '#5e6a72', '#b2566c'],
   [CLAD.slab]: ['#7d8b94', '#e4e2da', '#4a4a4a'],
 };
 
