@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { Forest, loadVegetation, plantModel, type Planted, type PlantModel } from './vegetation';
+import { Forest, loadVegetation, plantModel, towardsLight, type Planted, type PlantModel } from './vegetation';
 import { SPECIES, TREE_SETS } from './vegetationPlanting';
 import { forestInstances, IMPOSTOR_STRIDE, STRIDE } from './forestInstances';
 
@@ -278,5 +278,17 @@ describe('forest frustum', () => {
     cam.rotateY(Math.PI);
     forest.update(cam.position, cam);
     expect(forest.stats().levels[0].instances).toBe(1);
+  });
+});
+
+describe('the trees in a shadow map', () => {
+  it('are drawn from the sun on, each with all of its numbers, and no other row is touched', () => {
+    const n = 40, rows = new Float32Array((n + 1) * STRIDE).map((_, i) => (i % STRIDE === 0 ? ((i / STRIDE) * 37) % 101 : i)), sun = new THREE.DirectionalLight();
+    sun.position.set(10, 3, 0), sun.target.position.set(4, 3, 0);
+    const before = Array.from({ length: n + 1 }, (_, i) => rows.slice(i * STRIDE, (i + 1) * STRIDE).join());
+    towardsLight(rows, n, sun);
+    const after = Array.from({ length: n + 1 }, (_, i) => rows.slice(i * STRIDE, (i + 1) * STRIDE).join()), x = after.slice(0, n).map((r) => +r.split(',')[0]);
+    expect(x).toEqual([...x].sort((a, b) => b - a)), expect(after[n]).toBe(before[n]);
+    expect([...after].sort()).toEqual([...before].sort());
   });
 });

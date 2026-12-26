@@ -451,6 +451,21 @@ function hullOf(src: THREE.BufferGeometry, frame: ImpostorFrame) {
   return out;
 }
 
+const _rank: { d: number; at: number }[] = [];
+let _rows = new Float32Array(0);
+/** the first `n` instances of a shadow mesh, those nearest to the sun or moon first */
+export function towardsLight(arr: Float32Array, n: number, { position, target }: Pick<THREE.DirectionalLight, 'position' | 'target'>) {
+  if (n < 2) return;
+  const x = position.x - target.position.x, y = position.y - target.position.y, z = position.z - target.position.z;
+  while (_rank.length < n) _rank.push({ d: 0, at: 0 });
+  const rank = _rank.slice(0, n);
+  rank.forEach((r, i) => ((r.at = i * STRIDE), (r.d = arr[r.at] * x + arr[r.at + 1] * y + arr[r.at + 2] * z)));
+  rank.sort((a, b) => b.d - a.d);
+  if (_rows.length < n * STRIDE) _rows = new Float32Array(n * STRIDE * 2);
+  _rows.set(arr.subarray(0, n * STRIDE));
+  rank.forEach((r, i) => arr.set(_rows.subarray(r.at, r.at + STRIDE), i * STRIDE));
+}
+
 /**
  * Loads the species that are not there yet (`lite`: the medium quality's files). A species that fails to load is
  * left out: whoever plants falls back on the others, or on the old procedural trees when none is there.
@@ -1979,6 +1994,8 @@ export class Forest {
           }
         }
       }
+      // (a shadow map looks from the sun: what stands nearest to it is drawn first and hides the wood behind it, whose holes need not be looked up)
+      if (shadow && farLights) for (const lm of lv.meshes) towardsLight(lm.data.array as Float32Array, lm.n, farLights[0] as THREE.DirectionalLight);
       for (const lm of lv.meshes) {
         lm.geo.instanceCount = lm.n;
         lm.mesh.visible = lm.n > 0 || this.showingAll;
