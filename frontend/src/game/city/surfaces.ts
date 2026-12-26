@@ -24,7 +24,7 @@ import { MARK } from './paving';
 import { roofing } from './roofing';
 import { HIGH, LOW } from './tunnels';
 import { roadGlyphs } from './glyphs';
-import { BANK, BANK_FACE, KERB_FACE, WALL_FACE, cellRnd, streetFloor } from './streetFloor';
+import { BANK, BANK_FACE, KERB_FACE, WALL_FACE, cellRnd, streetFloor, zebraCover } from './streetFloor';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -220,6 +220,12 @@ function plainFloor(planted: boolean): N {
         const c: N = smoothstep(pu.mul(0.6), pu.mul(-0.6), abs(u).sub(shade.mul(0.5))).mul(keep);
         paintIt.assign(c);
         col.assign(mix(col, select(mark.equal(MARK.yellow), vec3(0.8, 0.42, 0.03), white), c));
+      }).ElseIf(mark.equal(MARK.zebra), () => {
+        const c: N = zebraCover(u, step(0.5, shade), pu).mul(keep);
+        paintIt.assign(c), col.assign(mix(col, white, c));
+      }).ElseIf(mark.equal(MARK.band), () => {
+        const j: N = smoothstep(float(0.006).add(pv), 0.004, abs(fract(v.div(0.6)).sub(0.5)).mul(-1).add(0.5).mul(0.6)).mul(smoothstep(0.08, 0.03, pv));
+        col.assign(stone.mul(grit().mul(0.6).add(0.7)).mul(slow.r.mul(0.3).add(0.76)).mul(float(1).sub(j.mul(0.5)))), rough.assign(0.85), slope.mulAssign(0.5);
       }).ElseIf(mark.equal(MARK.glyph), () => {
         const id: N = floor(shade.mul(64).add(0.5)), g: N = vec2(fract(id.div(8)).mul(8).add(clamp(u, 0.01, 0.99)), floor(id.div(8)).add(clamp(v, 0.01, 0.99))).div(vec2(8, 4));
         const c: N = smoothstep(0.35, 0.65, (texture(glyphs, g) as N).r).mul(keep);

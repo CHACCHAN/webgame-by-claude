@@ -77,6 +77,20 @@ describe('terrain grid', () => {
     }
   });
 
+  it('leaves no wall at the border of the near grid: the far land leans there as the land does', () => {
+    // level land at 100 m; the far grid lies 30 m lower wherever the near one covers it (`track/terrain.ts`)
+    const near = { ...grid, x0: -40, z0: -40, cell: 10, nx: 9, nz: 9, heights: new Float32Array(81).fill(100) };
+    const far = { ...grid, x0: -200, z0: -200, cell: 25, nx: 17, nz: 17, heights: new Float32Array(17 * 17).fill(100) };
+    for (let j = 0; j < 17; j++) for (let i = 0; i < 17; i++) if (Math.abs(i - 8) < 2 && Math.abs(j - 8) < 2) far.heights[j * 17 + i] = 70;
+    const flat: TerrainData = { ...terrain, near, far, heightAt: () => 100 };
+    for (const layered of [true, false]) {
+      const geo = gridGeometry(far, flat, false, layered), n = geo.attributes.normal, p = geo.attributes.position;
+      expect(p.getY(8 * 17 + 8)).toBe(70);
+      for (let k = 0; k < n.count; k++) expect(n.getY(k)).toBeCloseTo(1, 5);
+      if (layered) for (let k = 0; k < n.count; k++) expect(geo.attributes.surf.getY(k)).toBeCloseTo(0.5, 2);
+    }
+  });
+
   it('reserves index 65535 for primitive restart', () => {
     for (const [nx, nz] of [[255, 257], [256, 256]]) {
       const g = { ...grid, nx, nz, heights: new Float32Array(nx * nz) };

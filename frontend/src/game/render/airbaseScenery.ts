@@ -3,7 +3,7 @@ import { fieldCovers, sunshade } from './airfieldSites';
 import type { Track } from '../track/Track';
 import type { TerrainData } from '../track/terrain';
 import { EDWARDS_FIELD, EDWARDS_ROUTE, edwardsFrame, edwardsHeight } from '../track/courseDesign';
-import { gridGeometry, type Lamp, type SceneryQuality, type SceneryResult } from './TrackScenery';
+import { behindNear, gridGeometry, type Lamp, type SceneryQuality, type SceneryResult } from './TrackScenery';
 import { parkedEquipment, parkedTransform, jetBays } from './airfieldParking';
 import { cullRoad } from './groundCull';
 import { tiles } from './autobahnScenery';
@@ -91,9 +91,7 @@ export function buildAirbaseScenery(track: Track, terrain: TerrainData, quality:
   nearTiles.traverse((o) => (o.receiveShadow = true));
   group.add(nearTiles);
   const farMat = desertMaterial(marks, true, false, fine) as unknown as THREE.MeshStandardMaterial;
-  farMat.polygonOffset = true;
-  farMat.polygonOffsetFactor = 2;
-  farMat.polygonOffsetUnits = 4;
+  behindNear(farMat);
   group.add(tiles(gridGeometry(terrain.far, terrain, false, true), terrain.far.nx, terrain.far.nz, 6, 6, farMat, 'terrain-far'));
 
   // ---------------------------------------------------------------- the pavements

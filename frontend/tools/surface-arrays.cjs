@@ -7,6 +7,7 @@
 //   metres  how wide the picture is in reality (Poly Haven says so itself)
 //   level   the mean colour it is brought to, linear [r, g, b]; gain: a factor instead
 //   flat    0 … 1: how much of the slow stains is divided out, which would be seen again at every tile
+//   quality [colour, surface, height] of the files, 80, 62 and 50 without it
 //   rough   [from, to] the roughness is spread between (without it: as photographed); turn: 90 | 180 | 270
 // Env: SIZES (default "1024,512"). Prints what a set weighs; the same input gives the same files.
 const fs = require('fs'), os = require('os'), path = require('path');
@@ -134,7 +135,8 @@ async function layer(r, size) {
   }
   const dir = path.join(OUT, String(size)), raw = { raw: { width: size, height: size, channels: 4 } };
   fs.mkdirSync(dir, { recursive: true });
-  await sharp(rgba, raw).webp({ quality: r.quality?.[0] ?? 80, alphaQuality: r.quality?.[0] ?? 80, exact: true, effort: 6, smartSubsample: true }).toFile(path.join(dir, `${r.name}_c.webp`));
+  // (WebP keeps the alpha whole, two thirds of the file, unless it is told that a dozen steps of height will do)
+  await sharp(rgba, raw).webp({ quality: r.quality?.[0] ?? 80, alphaQuality: r.quality?.[2] ?? 50, exact: true, effort: 6, smartSubsample: true }).toFile(path.join(dir, `${r.name}_c.webp`));
   await sharp(s4, raw).avif({ quality: r.quality?.[1] ?? 62, chromaSubsampling: '4:4:4', effort: 5 }).toFile(path.join(dir, `${r.name}_s.avif`));
   return { name: r.name, metres: round(r.metres ?? (m.metres || 2)), mean: lin.map((v) => round(mean(v))), rough: round(mean(rough)) };
 }

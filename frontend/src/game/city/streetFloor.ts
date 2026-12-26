@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import {
   Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, dFdx, dFdy, exp, float, floor, fract, int, mat4, max, min, mix, normalWorldGeometry, positionWorld,
-  select, sign, sin, smoothstep, step, texture, uint, vec2, vec3, vec4,
+  select, sign, sin, smoothstep, step, texture, time, uint, vec2, vec3, vec4,
 } from 'three/tsl';
 import { GROUND_BACK } from '../render/beamPattern';
 import { renderTable } from '../render/renderTable';
@@ -27,10 +27,11 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 export const KERB_FACE = 16, WALL_FACE = 18, BANK_FACE = 19;
 /**
  * how steep a yard may stand, as the height of its normal: from 23° on it is a bank with plants, from 41° one of stone. (Nobody paves
- * what is steeper than some 8° either: laid from photographs it is grass and bare soil from there on; from 5° on where the land is a
- * mound, from 17° before a door, `mounds.ts`)
+ * what is steeper than some 14° either: laid from photographs it is grass and bare soil from there on; from 12.5° on where the land is a
+ * mound, from 18° before a door, `mounds.ts`. What rises more gently is a ramp up to the house: with grass from 5° on it was a heap of
+ * earth in the middle of a forecourt.)
  */
-export const BANK = { from: 0.92, stone: 0.755, grass: 0.991, mound: 0.9963, door: 0.956 };
+export const BANK = { from: 0.92, stone: 0.755, grass: 0.9703, mound: 0.9763, door: 0.951 };
 
 /** 0 … 1 from a cell of a grid (whole numbers, either sign); a `Fn`: its steps need a stack wherever it is used */
 const cellHash = Fn(([c, salt]: N[]) => {
@@ -87,6 +88,16 @@ const off = (x: N, every: N | number): N => {
   const f: N = fract((x as N).div(every));
   return min(f, float(1).sub(f)).mul(every);
 };
+/**
+ * How much of a pixel `w` wide lies on a crossing's stripes (`MARK.zebra`: 45 cm of paint, 45 cm of road), `u` metres from its
+ * middle; `gap`: 1 with a gap in the middle. All the stripes at once and exactly, however many a pixel holds: drawn one by one they
+ * were thinner than a pixel's height from 15 m on, and swam.
+ */
+export const zebraCover = (u: N, gap: N, w: N): N => {
+  const g: N = u.div(0.9).add(gap.mul(0.5)).add(0.5).toVar(), h: N = max(w, 0.004).div(0.9).toVar();
+  const upTo = (x: N): N => floor(x).mul(0.5).add(clamp(fract(x).sub(0.25), 0, 0.5));
+  return clamp(upTo(g.add(h.mul(0.5))).sub(upTo(g.sub(h.mul(0.5)))).div(h), 0, 1);
+};
 /** a metre on, a metre off along v, whose pixel is pv wide */
 const dashes = (v: N, pv: N): N => clamp(off(v, 2).sub(0.5).div(pv).add(0.5), 0, 1);
 /** how much an edge that is worn round over `wide` metres leans, `a` metres from it: spread over the pixel (`w`) where that is wider, or it is a string of beads */
@@ -101,7 +112,11 @@ const wornEdge = (a: N, wide: number, w: N): N => {
  */
 export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: boolean): N {
   const macro = layerTexture('macro'), glyphs = roadGlyphs();
-  FLOORS.forEach((name, i) => LAYER_ROWS[i].set(1 / set.layers[set.at(name)].metres, set.layers[set.at(name)].rough, 0, 0));
+  // (its last number: what its stones are set off by, below)
+  FLOORS.forEach((name, i) => {
+    const l = set.layers[set.at(name)], [r, g, b] = l.mean;
+    LAYER_ROWS[i].set(1 / l.metres, l.rough, 1 / (0.2126 * r + 0.7152 * g + 0.0722 * b), i < 4 ? 0.4 : 0);
+  });
   LAID.forEach((l, i) => (LAID_ROWS[3 * i].set(...l.size, l.gap, set.at(l.of)), LAID_ROWS[3 * i + 1].set(...l.a, l.share), LAID_ROWS[3 * i + 2].set(...l.b, l.spread)));
   const of = (name: (typeof FLOORS)[number]): N => float(set.at(name));
   const read = (t: THREE.Texture, layer: N, uv: N, gx: N, gy: N): N => (texture(t, uv) as N).depth(int(layer.add(0.5))).grad(gx, gy);
@@ -154,18 +169,20 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       la.assign(select(young.greaterThan(0.5), of('fresh'), select(age.lessThan(0.6).and(lot.lessThan(0.5)), of('worn'), of('closed')))), lb.assign(of('tired'));
       lk.assign(smoothstep(0.62, 0.95, old.add(mid.b.sub(0.5).mul(0.5))).mul(0.9));
       tintA.assign(vec3(1, 1, 1).mul(mix(mix(float(0.66), float(1.26), old), float(1.12), young)).mul(slow.r.mul(0.2).add(run.g.mul(0.26)).add(0.77))), tintB.assign(tintA);
-      // (on a junction everybody turns another way: nothing runs there, and the lanes' middles end at one point)
-      const w: N = lane.sub(0.76).div(0.27), here: N = float(1).sub(lot).mul(run.a.mul(0.7).add(0.5)).mul(job.mul(0.85).add(0.15)).toVar();
-      track.assign(exp(w.mul(w).negate()).mul(here));
-      const oil: N = exp(lane.div(0.24).pow(2).negate()).mul(here).mul(smoothstep(0.25, 0.75, run.b.mul(0.6).add(mid.g.mul(0.4)))).toVar();
-      tintA.mulAssign(track.mul(0.22).sub(oil.mul(0.32)).add(1)), tintB.mulAssign(track.mul(0.22).sub(oil.mul(0.32)).add(1));
-      smooth.assign(track.mul(0.12).add(oil.mul(0.08))), bump.assign(float(1.15).sub(track.mul(0.45))), bumpB.assign(bump);
-      split.assign(smoothstep(0.6, 1, old.add(mid.a.sub(0.5).mul(0.7)).sub(lot.mul(0.12))));
+      const w: N = lane.sub(0.76).div(0.27), here: N = float(1).sub(lot).mul(run.a.mul(0.7).add(0.5)).toVar();
+      // (where streets of one size cross, every wheel has gone another way: a mean of the tracks, no lines)
+      const through: N = mix(float(1), select(road, M.g, float(1)), known).toVar();
+      track.assign(mix(float(0.24), exp(w.mul(w).negate()), through).mul(here));
+      const oil: N = exp(lane.div(0.24).pow(2).negate()).mul(here).mul(through).mul(smoothstep(0.25, 0.75, run.b.mul(0.6).add(mid.g.mul(0.4)))).toVar();
+      tintA.mulAssign(track.mul(0.17).sub(oil.mul(0.32)).add(1)), tintB.mulAssign(track.mul(0.17).sub(oil.mul(0.32)).add(1));
+      smooth.assign(track.mul(0.02).add(oil.mul(0.08))), bump.assign(float(1.5).sub(track.mul(0.55))), bumpB.assign(bump);
+      // (the net of cracks of an old street: where the wheels go, a few metres at a time)
+      split.assign(smoothstep(0.7, 1, old.add(mid.a.sub(0.5).mul(0.5)).sub(lot.mul(0.12))).mul(mix(float(1), track.mul(1.1).add(0.16), max(job, float(1).sub(lot).mul(0.7)))));
       // what the wheels do not sweep gathers along the gutter
       const side: N = smoothstep(1.1, 0, kerb).mul(float(1).sub(lot)).toVar();
       dirt.assign(side.mul(0.35).mul(wear.mul(0.7).add(0.5)).add(lot.mul(smoothstep(0.9, 0, wall)).mul(0.5)));
       leaves.assign(side.mul(smoothstep(0.5, 0.75, mid.g)).mul(0.7).add(lot.mul(smoothstep(1.6, 0, wall)).mul(0.6))), moss.assign(lot.mul(smoothstep(0.45, 0, wall)).mul(0.8));
-      specks.assign(0.7), stains.assign(lot.mul(smoothstep(0.5, 0.75, mid.r)).mul(0.4).add(0.2));
+      specks.assign(0.16), stains.assign(lot.mul(smoothstep(0.5, 0.75, mid.r)).mul(0.4).add(0.2));
       // the seam between two lanes' asphalt, along the kerb and three metres from it; it opens and closes
       const seam: N = lines(abs(kerb.sub(2.86).add(wear.sub(0.5).mul(0.02))), 0.006, px.max(0.004), 40).mul(smoothstep(0.42, 0.6, slow.b.mul(0.6).add(mid.g.mul(0.4)))).mul(float(1).sub(lot));
       joint.assign(seam.mul(0.75).mul(known));
@@ -177,7 +194,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       const over: N = lines(crossed, mix(float(0.003), wear.mul(0.012).add(0.022), poured), px, 40).mul(there).toVar();
       joint.assign(max(joint, over.mul(mix(float(0.75), float(0.92), poured)))), tar.assign(over.mul(poured));
       basin.assign(slow.g.mul(0.5).add(mid.r.mul(0.38)).add(track.mul(0.14)).add(side.mul(0.05)).add(smoothstep(0.5, 0.2, kerb.add(mid.b.sub(0.5).mul(0.5))).mul(float(1).sub(lot)).mul(0.3)));
-      rain.assign(0.45);
+      rain.assign(0.31);
     }).ElseIf(kind.equal(KIND.pavement).or(kind.equal(KIND.island)).or(kind.equal(KIND.tiled)), () => {
       const court: N = kind.equal(KIND.tiled).toVar(), n: N = int(floor(at.y.mul(8)).add(select(court, float(8), float(0))).add(0.5)).mul(3).toVar();
       const how: N = laid.element(n).toVar(), one: N = laid.element(n.add(1)).toVar(), two: N = laid.element(n.add(2)).toVar();
@@ -209,23 +226,32 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       dirt.assign(foul.mul(wear.mul(0.5).add(0.25)).add(smoothstep(0.5, 0.8, mid.b.mul(0.6).add(slow.a.mul(0.4))).mul(0.16)));
       moss.assign(foul.mul(smoothstep(0.5, 0.75, mid.g)).mul(0.34)), stains.assign(select(court, float(0.22), float(0.42))), gum.assign(select(court, float(0.35), float(0.8)).mul(smoothstep(0.3, 0.7, slow.a.mul(0.5).add(mid.r.mul(0.5))))), specks.assign(0.5);
       leaves.assign(smoothstep(0.7, 0.1, min(wall, abs(edge))).mul(smoothstep(0.45, 0.7, mid.g.mul(0.6).add(slow.g.mul(0.4)))));
-      bump.assign(0.8), basin.assign(slow.g.mul(0.45).add(mid.r.mul(0.35)).add(loose.mul(0.1))), back.assign(0.5), rain.assign(0.52);
+      bump.assign(0.8), basin.assign(slow.g.mul(0.45).add(mid.r.mul(0.35)).add(loose.mul(0.1))), back.assign(0.5), rain.assign(0.43);
     }).ElseIf(kind.equal(KIND.green).or(kind.equal(KIND.wood)), () => {
       const wood: N = select(kind.equal(KIND.wood), float(1), float(0)), some: N = mid.r.mul(0.55).add(slow.b.mul(0.3)).add(wear.mul(0.15)).toVar();
-      la.assign(select(slow.g.add(wood.mul(0.25)).greaterThan(0.55), of('creeper'), of('lawn'))), lb.assign(of('soil'));
-      lk.assign(smoothstep(0.42, 0.7, some.add(wood.mul(0.12)))), tintA.assign(byNight(vec3(1, 1, 1).mul(mid.g.mul(0.5).add(0.75)))), tintB.assign(vec3(0.72, 0.7, 0.68));
-      bump.assign(1.6), bumpB.assign(1.3), stains.assign(0), leaves.assign(smoothstep(0.35, 0.65, slow.a).mul(0.8).add(0.2));
+      // (a lawn is mown and green, trodden through in a few places; under trees lie soil, creepers and last year's leaves)
+      la.assign(select(slow.g.add(wood.mul(0.25)).greaterThan(0.55).and(wood.greaterThan(0.5)), of('creeper'), of('lawn'))), lb.assign(of('soil'));
+      lk.assign(mix(smoothstep(0.64, 0.8, some).mul(0.75), smoothstep(0.42, 0.7, some.add(0.12)), wood));
+      const fresh: N = mix(vec3(1.12, 1.5, 0.76), vec3(0.8, 1.2, 0.62), smoothstep(0.3, 0.7, mid.g.mul(0.55).add(slow.a.mul(0.45))));
+      tintA.assign(byNight(mix(fresh.mul(wear.mul(0.16).add(0.92)), vec3(1, 1, 1).mul(mid.g.mul(0.5).add(0.75)), wood))), tintB.assign(vec3(0.72, 0.7, 0.68));
+      bump.assign(mix(float(1.1), float(1.6), wood)), bumpB.assign(1.2), stains.assign(0), leaves.assign(mix(smoothstep(0.7, 0.9, slow.a).mul(0.32), smoothstep(0.35, 0.65, slow.a).mul(0.8).add(0.2), wood));
       lean.assign(mid.rb.sub(0.5).mul(0.16)), cover.assign(0), back.assign(GROUND_BACK.verge), rain.assign(0.6);
     }).ElseIf(kind.equal(KIND.gravel).or(kind.equal(KIND.ballast)).or(kind.equal(KIND.dirt)).or(kind.equal(KIND.site)).or(kind.equal(KIND.earth)), () => {
       const bed: N = select(kind.equal(KIND.ballast), float(1), float(0)), yard: N = select(kind.equal(KIND.earth), float(1), float(0));
       la.assign(of('gravel')), lb.assign(select(kind.equal(KIND.earth).and(slow.r.greaterThan(0.5)), of('creeper'), of('soil')));
       lk.assign(select(kind.equal(KIND.ballast).or(kind.equal(KIND.gravel)), float(0.1), smoothstep(0.3, 0.62, mid.a.mul(0.7).add(wear.mul(0.3))).mul(0.95)));
-      tintA.assign(mix(vec3(0.92, 0.92, 0.92), vec3(0.72, 0.55, 0.44), bed).mul(slow.g.mul(0.3).add(0.85))), tintB.assign(vec3(1, 1, 1));
-      bump.assign(1.5), bumpB.assign(1.2), stains.assign(0.2), moss.assign(yard.mul(smoothstep(0.55, 0.75, mid.r.mul(0.6).add(slow.b.mul(0.4)))).mul(0.7)), leaves.assign(yard.mul(smoothstep(0.4, 0.7, mid.g)));
+      tintA.assign(mix(vec3(0.8, 0.79, 0.77), vec3(0.72, 0.55, 0.44), bed).mul(slow.g.mul(0.3).add(0.85))), tintB.assign(vec3(1, 1, 1));
+      bump.assign(1.05), bumpB.assign(0.9), stains.assign(0.2), moss.assign(yard.mul(smoothstep(0.55, 0.75, mid.r.mul(0.6).add(slow.b.mul(0.4)))).mul(0.7)), leaves.assign(yard.mul(smoothstep(0.4, 0.7, mid.g)));
       cover.assign(0.35), rain.assign(0.6);
     }).ElseIf(kind.equal(KIND.water), () => {
       tintA.assign(vec3(0, 0, 0)), bump.assign(0), stains.assign(0), smooth.assign(1), rain.assign(1);
-      lean.assign(vec2(mid.r, mid.g).sub(0.5).mul(0.1)), cover.assign(0), back.assign(0);
+      // (a moat's skin: long low waves and the wind's small ones over them, each drifting its own way; one sees them as far as a pixel can hold them)
+      // (the small ones are two that never fall in step: one alone repeats every hand's breadth and prints a grid)
+      const waves = (size: number, turn: number, by: number): N => {
+        const f = vec2(Math.cos(turn) / size, Math.sin(turn) / size), q: N = turned(p, f);
+        return (texture(macro, vec2(q.x.mul(2.2).add((time as N).mul(by)), q.y)) as N).grad(turned(ddx, f).mul(vec2(2.2, 1)), turned(ddy, f).mul(vec2(2.2, 1))).rg.sub(0.5);
+      };
+      lean.assign(waves(9, 0.4, 0.05).mul(0.07).add(waves(2.6, 1.5, -0.11).mul(0.1)).add(waves(0.9, 2.3, 0.21).mul(0.1)).add(waves(0.53, 0.7, 0.23).mul(0.09)).add(waves(0.37, 1.35, -0.31).mul(0.08)).mul(smoothstep(0.2, 0.75, slow.a).mul(0.7).add(0.45))), cover.assign(0), back.assign(0);
     }).ElseIf(kind.equal(KERB_FACE), () => {
       // ---- a step's face: `at` = metres along the kerb, and down from its edge
       own.assign(1), la.assign(select(age.lessThan(0.4), of('granite'), of('cast')));
@@ -265,12 +291,13 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       const q: N = turned(p, fa).toVar(), foot: N = max(abs(turned(ddx, fa)).add(abs(turned(ddy, fa))), vec2(1e-3, 1e-3)).toVar(), cell: N = floor(q.div(vec2(3.1, 2.7))).toVar(), bay: N = cellRnd(cell, 3).toVar();
       la.assign(of('floated')), lb.assign(of('cast')), lk.assign(smoothstep(0.38, 0.62, mid.b.mul(0.5).add(slow.a.mul(0.3)).add(bay.mul(0.2)))), fb.assign(fa);
       tintA.assign(vec3(0.72, 0.715, 0.7).mul(bay.mul(0.24).add(0.88)).mul(slow.r.mul(0.3).add(0.84))), tintB.assign(tintA.mul(0.9));
-      shiftA.assign(vec2(bay.mul(3), bay.mul(7))), shiftB.assign(shiftA);
+      // (trowelled smooth: under a low sun more relief than this looks like crumpled foil)
+      shiftA.assign(vec2(bay.mul(3), bay.mul(7))), shiftB.assign(shiftA), bump.assign(0.5), bumpB.assign(0.6);
       joint.assign(max(lines(off(q.x, 3.1), 0.004, foot.x, 3.1), lines(off(q.y, 2.7), 0.004, foot.y, 2.7)).mul(0.7));
       const foul: N = smoothstep(0.9, 0, wall).toVar();
       split.assign(smoothstep(0.6, 0.85, mid.a.mul(0.5).add(bay.mul(0.5)))), stains.assign(0.55), dirt.assign(foul.mul(wear.mul(0.6).add(0.25)).add(0.05)), moss.assign(foul.mul(smoothstep(0.45, 0.72, mid.g)).mul(0.5));
       leaves.assign(smoothstep(1.2, 0.1, wall).mul(smoothstep(0.45, 0.7, slow.g)).mul(0.7)), gum.assign(0.3);
-      basin.assign(slow.g.mul(0.4).add(mid.b.mul(0.35))), back.assign(0.5), rain.assign(0.5);
+      basin.assign(slow.g.mul(0.4).add(mid.b.mul(0.35))), back.assign(0.5), rain.assign(0.41);
     });
 
     // ---- a yard that stands too steep to be one: a bank, for which the survey's outlines have no edge. It is planted,
@@ -286,9 +313,11 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       const seam: N = smoothstep(float(0.016).add(px.mul(0.7)), 0.008, e).mul(smoothstep(0.07, 0.02, px));
       const faced: N = step(BANK.grass - BANK.stone, over).toVar(), wild: N = smoothstep(BANK.grass - BANK.from - 0.02, BANK.grass - BANK.from + 0.02, over).toVar();
       shadow.assign(float(1).sub(under.mul(0.45)));
-      lb.assign(select(faced.greaterThan(0.5), of('cast'), select(clump.mul(0.7).add(wear.mul(0.3)).add(wild.mul(0.3)).lessThan(0.34), of('soil'), select(wild.greaterThan(0.5), of('creeper'), of('lawn'))))), lk.assign(on);
-      tintB.assign(mix(byNight(vec3(1.05, 1.1, 0.95).mul(clump.mul(0.75).add(0.5)).mul(mix(vec3(0.9, 0.95, 0.8), vec3(1.15, 1, 0.9), slow.g))), vec3(1, 0.98, 0.92).mul(cellRnd(floor(q), 3).mul(0.4).add(0.72)).mul(float(1).sub(seam.mul(0.6))), faced));
-      moss.assign(mix(moss, faced.mul(smoothstep(0.45, 0.7, mid.b)).mul(0.7), on)), bumpB.assign(mix(wild.mul(0.8).add(1.6), float(1), faced));
+      // (only where the bank is: beside it the yard keeps its own second surface)
+      const banked: N = on.greaterThan(0.004);
+      lb.assign(select(banked.not(), lb, select(faced.greaterThan(0.5), of('cast'), select(clump.mul(0.7).add(wear.mul(0.3)).add(wild.mul(0.3)).lessThan(0.34), of('soil'), select(wild.greaterThan(0.5), of('creeper'), of('lawn')))))), lk.assign(select(banked, on, lk));
+      tintB.assign(select(banked, mix(byNight(vec3(1.05, 1.1, 0.95).mul(clump.mul(0.75).add(0.5)).mul(mix(vec3(0.9, 0.95, 0.8), vec3(1.15, 1, 0.9), slow.g))), vec3(1, 0.98, 0.92).mul(cellRnd(floor(q), 3).mul(0.4).add(0.72)).mul(float(1).sub(seam.mul(0.6))), faced), tintB));
+      moss.assign(mix(moss, faced.mul(smoothstep(0.45, 0.7, mid.b)).mul(0.7), on)), bumpB.assign(select(banked, mix(wild.mul(0.8).add(1.6), float(1), faced), bumpB));
       lean.assign(mix(lean, bush.rg.sub(0.5).mul(mix(wild.mul(0.6).add(0.3), float(0.1), faced)), on)), leaves.assign(mix(leaves, float(1).sub(faced).mul(0.7), on));
       for (const v of [joint, split, stains, dirt, gum, basin, cover]) v.mulAssign(float(1).sub(on));
       back.assign(mix(back, mix(float(GROUND_BACK.verge), float(0.5), faced), on));
@@ -312,7 +341,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
         own.assign(1), fa.assign(across), lk.assign(0), shiftA.assign(vec2(cellRnd(vec2(stone, salt), 22).mul(5), 0)), bump.assign(0.9), smooth.assign(0), split.assign(0), lean.assign(vec2(0, 0)), track.assign(0);
         tintA.assign(vec3(1, 1, 0.985).mul(shadeOf).mul(cellRnd(vec2(stone, salt), 21).mul(0.34).add(0.83)).mul(slow.r.mul(0.24).add(0.88)));
         joint.assign(lines(off(v, 0.6), 0.004, pv, 0.6).mul(0.85));
-        stains.assign(0.4), gum.assign(0.2), moss.assign(0), back.assign(0.5), rain.assign(0.48);
+        stains.assign(0.4), gum.assign(0.2), moss.assign(0), back.assign(0.5), rain.assign(0.43);
       };
       /** paint laid on it: `c` of the place, `rub`: how much more the wheels take of it */
       const painted = (c: N, colour: N, rub: number) => {
@@ -322,10 +351,18 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
         paintIt.assign(c.mul(float(1).sub(hap.r.mul(split).mul(0.8))));
         paint.assign(colour.mul(float(1).sub(slow.b.mul(0.22)).sub(track.mul(streak.mul(0.45).add(0.05))).sub(hap.b.mul(0.2))));
       };
-      const rough: N = wear.sub(0.5).mul(0.012);
+      const rough: N = wear.sub(0.5).mul(0.007).toVar();
       const edged = (half: N): N => clamp(half.sub(abs(u).add(rough)).div(pu).add(0.5), 0, 1);
       const marks = If(mark.equal(MARK.white).or(mark.equal(MARK.yellow)).or(mark.equal(MARK.stripe)), () => {
         painted(edged(shade.mul(0.5)), select(mark.equal(MARK.yellow), amber, white), 0.34);
+      }).ElseIf(mark.equal(MARK.zebra), () => {
+        painted(zebraCover(u.add(rough), step(0.5, shade), pu), white, 0.34);
+      }).ElseIf(mark.equal(MARK.band), () => {
+        // a row of kerb blocks laid flat where one paving ends
+        const a: N = abs(u).toVar();
+        piece(0.74, 11), la.assign(select(age.lessThan(0.45), of('granite'), of('cast')));
+        joint.assign(max(joint, lines(abs(a.sub(0.052)), 0.004, pu, 10).mul(0.85)));
+        dirt.assign(smoothstep(0.045, 0.06, a).mul(0.35).add(wear.mul(0.12)));
       }).ElseIf(mark.equal(MARK.glyph), () => {
         const id: N = floor(shade.mul(64).add(0.5)), g: N = vec2(fract(id.div(8)).mul(8).add(clamp(u, 0.01, 0.99)), floor(id.div(8)).add(clamp(v, 0.01, 0.99))).div(vec2(8, 4));
         // (speed limits are yellow, the rest is white)
@@ -444,30 +481,37 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
 
     // ---- the pictures
     const place = (f: N, by: N, shift: N): [N, N, N] => [mix(turned(p, f), at, by).add(shift).toVar(), mix(turned(ddx, f), uvx, by).toVar(), mix(turned(ddy, f), uvy, by).toVar()];
-    const [qa, qax, qay] = place(fa, own, shiftA), sa: N = layers.element(int(la.add(0.5))).x.toVar();
+    const [qa, qax, qay] = place(fa, own, shiftA), rowA: N = (layers.element(int(la.add(0.5))) as N).toVar(), sa: N = rowA.x;
     const A: N = read(set.colour, la, qa.mul(sa), qax.mul(sa), qay.mul(sa)).toVar(), As: N = read(set.surface, la, qa.mul(sa), qax.mul(sa), qay.mul(sa)).toVar();
     // (which way the picture's own directions lie on the ground: by the frame, or by how `at` runs)
     const world = (n: N, f: N): N => vec2(n.x.mul(f.x).sub(n.y.mul(f.y)), n.x.mul(f.y).add(n.y.mul(f.x)));
     const upright: N = stands, nA: N = As.xy.mul(2).sub(1).toVar();
-    const col: N = A.rgb.mul(tintA).toVar(), rough: N = As.z.sub(smooth).toVar(), pores: N = As.w.toVar(), high: N = A.a.toVar();
+    // (asphalt was photographed under a flat light: by day and under a lamp its bare stones stand paler and the binder between them darker
+    // than that, and a stone's worn face is smooth: it glints)
+    // (dry, that is: in the rain binder and stones are one dark ground under the water, and what glints is the water)
+    const vivid = (c: N, row: N): N => clamp((c.dot(vec3(0.2126, 0.7152, 0.0722)) as N).mul(row.z), 0.12, 3).pow(row.w.mul((wetness as N).mul(-1.15).add(1)));
+    const col: N = A.rgb.mul(vivid(A.rgb, rowA)).mul(tintA).toVar(), rough: N = As.z.sub(smooth).toVar(), pores: N = As.w.toVar(), high: N = A.a.toVar();
     const slope: N = mix(world(nA, fa), nA, upright).mul(bump).toVar();
     If(lk.greaterThan(0.004), () => {
-      const [qb, qbx, qby] = place(fb, ownB, shiftB), sb: N = layers.element(int(lb.add(0.5))).x.toVar();
+      const [qb, qbx, qby] = place(fb, ownB, shiftB), rowB: N = (layers.element(int(lb.add(0.5))) as N).toVar(), sb: N = rowB.x;
       const B: N = read(set.colour, lb, qb.mul(sb), qbx.mul(sb), qby.mul(sb)).toVar(), Bs: N = read(set.surface, lb, qb.mul(sb), qbx.mul(sb), qby.mul(sb)).toVar();
       // (where the two meet, what stands higher shows first)
       const k: N = clamp(lk.add(B.a.sub(high).mul(lk).mul(float(1).sub(lk)).mul(3)), 0, 1).toVar();
-      col.assign(mix(col, B.rgb.mul(tintB), k)), rough.assign(mix(rough, Bs.z.sub(smooth), k)), pores.assign(mix(pores, Bs.w, k)), high.assign(mix(high, B.a, k));
+      col.assign(mix(col, B.rgb.mul(vivid(B.rgb, rowB)).mul(tintB), k)), rough.assign(mix(rough, Bs.z.sub(smooth), k)), pores.assign(mix(pores, Bs.w, k)), high.assign(mix(high, B.a, k));
       slope.assign(mix(slope, world(Bs.xy.mul(2).sub(1), fb).mul(bumpB), k));
     });
 
     // ---- what has happened to it
     const close: N = smoothstep(0.028, 0.007, px).toVar(), tall: N = clamp(high.sub(HEIGHT_FLOOR).div(1 - HEIGHT_FLOOR), 0, 1).toVar();
     col.mulAssign(mix(float(1), pores, 0.55)), col.mulAssign(shadow);
-    const crack: N = hap.r.mul(split).toVar();
+    rough.subAssign(smoothstep(0.72, 0.95, tall).mul(select(road, float(0.26), float(0))));
+    // (wheels polish the stones' tops, not the binder between them: a track glints stone by stone, and shines evenly only from where the stones run together)
+    rough.subAssign(track.mul(mix(smoothstep(0.42, 0.85, tall), float(0.35), smoothstep(0.004, 0.02, px))).mul(0.2));
+    const crack: N = hap.r.mul(split).mul(mix(float(1), float(0.45), smoothstep(0.03, 0.16, px))).toVar();
     col.mulAssign(float(1).sub(crack.mul(0.7))), slope.addAssign(world(hap2.xy.mul(2).sub(1), vec2(Math.cos(1.1), Math.sin(1.1))).mul(max(split, gum).mul(close).mul(0.4)).mul(float(1).sub(upright)));
     col.mulAssign(float(1).sub(hap.b.mul(stains).mul(0.55))), rough.subAssign(hap.b.mul(stains).mul(0.1));
     const spot: N = clamp(hap.g.sub(0.5).mul(2), -1, 1).toVar();
-    col.assign(mix(col, vec3(0.05, 0.048, 0.046), clamp(spot.negate(), 0, 1).mul(gum).mul(0.7))), col.assign(mix(col, vec3(0.36, 0.35, 0.33), clamp(spot, 0, 1).mul(specks).mul(0.6)));
+    col.assign(mix(col, vec3(0.05, 0.048, 0.046), clamp(spot.negate(), 0, 1).mul(gum).mul(0.7))), col.assign(mix(col, vec3(0.31, 0.3, 0.28), clamp(spot, 0, 1).mul(specks).mul(0.6)));
     const film: N = clamp(dirt.mul(1.35).sub(tall.mul(0.3)), 0, 1).toVar();
     col.assign(mix(col, vec3(0.066, 0.057, 0.046).mul(tall.mul(0.5).add(0.75)), film)), rough.assign(mix(rough, 0.95, film));
     const green: N = smoothstep(0.15, 0.6, moss.mul(1.2).sub(tall.mul(0.45)).add(wear.sub(0.5).mul(0.5))).mul(step(0.01, moss)).toVar();
@@ -489,7 +533,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
     const leaf: N = smoothstep(0.18, 0.4, hap2.w).mul(clamp(leaves, 0, 1)).mul(step(wear.sub(0.5).mul(0.2).add(0.35), clamp(leaves, 0, 1).add(0.2))).toVar();
     col.assign(mix(col, mix(vec3(0.15, 0.085, 0.03), vec3(0.3, 0.2, 0.035), cellRnd(floor(p.mul(5)), 41)).mul(hap2.w.mul(0.7).add(0.5)), leaf)), rough.assign(mix(rough, 0.75, leaf)), metal.mulAssign(float(1).sub(leaf));
     const water: N = step(abs(kind.sub(KIND.water)), 0.5);
-    col.addAssign(vec3(0.012, 0.02, 0.016).mul(water)), rough.assign(mix(rough, 0.12, water)), slope.addAssign(lean);
+    col.addAssign(vec3(0.012, 0.02, 0.016).mul(water)), rough.assign(mix(rough, 0.05, water)), slope.addAssign(lean);
 
     // ---- rain. (a tunnel's road says how little of the daylight gets to it: `build.ts` `joined`; the rain does not get far either; under
     // the eaves a strip along the houses stays dry)
