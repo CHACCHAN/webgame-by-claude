@@ -63,8 +63,9 @@ class Roofs {
   private readonly oz: number;
   private readonly tx: number;
   private readonly tz: number;
-  constructor(sheet: Sheet, k: number, private readonly tops: Tops | null, bare = false) {
-    this.a = rasterOf(sheet, bare);
+  /** `under`: the lamp that hangs under a roof on posts, m over the sea: such roofs are left out (beyond the sheet, where nobody knows whose a height is, whatever ends a man's height over it) */
+  constructor(sheet: Sheet, k: number, private readonly tops: Tops | null, private readonly under = -Infinity) {
+    this.a = rasterOf(sheet, under > -Infinity);
     (this.ox = (k % PER) * TILE), (this.oz = Math.floor(k / PER) * TILE);
     (this.tx = sheet.i * SHEET + this.ox - (tops?.x0 ?? 0)), (this.tz = sheet.j * SHEET + this.oz - (tops?.z0 ?? 0));
   }
@@ -78,7 +79,8 @@ class Roofs {
     const t = this.tops;
     if (!t) return 0;
     const i = Math.floor((x + this.tx) / t.cell), j = Math.floor((z + this.tz) / t.cell);
-    return i < 0 || j < 0 || i >= t.nx || j >= t.nz ? 0 : t.a[j * t.nx + i] * TOP_STEP;
+    const top = i < 0 || j < 0 || i >= t.nx || j >= t.nz ? 0 : t.a[j * t.nx + i] * TOP_STEP;
+    return top < this.under + 1.8 ? 0 : top;
   }
 }
 
@@ -293,8 +295,8 @@ export function lampSights(sheet: Sheet, k: number, h: Heights, tops: Tops | nul
   const n = lamps.length / LAMP, out = new Uint8Array(n * SIGHT_BYTES), all = new Roofs(sheet, k, tops), ox = (k % PER) * TILE, oz = Math.floor(k / PER) * TILE, X = sheet.i * SHEET + ox, Z = sheet.j * SHEET + oz, covers = coversOf(sheet);
   for (let l = 0; l < n; l++) {
     const x = lamps[l * LAMP], y = lamps[l * LAMP + 1], z = lamps[l * LAMP + 2], i0 = sightFrom(x + X), j0 = sightFrom(z + Z), foot = feet?.get(l), floor = foot?.y ?? h.at(x * 100, z * 100) / 100;
-    // (a lamp under a roof on posts: neither that roof nor the next one stands in its way)
-    const roofs = all.at(x, z) > y - 0.3 ? new Roofs(sheet, k, tops, true) : all;
+    // (what hangs as low as under a roof on posts sees out below it and below the next one)
+    const roofs = y - floor < 3.7 ? new Roofs(sheet, k, tops, y) : all;
     for (let j = 0; j < SIGHTS; j++) for (let i = 0; i < SIGHTS; i++) {
       // (any of five places in the cell will do: what is cut to the pixel is the lamp's own depth map)
       let see = false;
