@@ -35,11 +35,11 @@
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 00:53 JST 更新。作業中）
+### Astra の欄（12-27 00:55 JST 更新。作業中）
 - **いま**: Astra、§2-1 E5・H5 先頭。`astra/trains`（`.claude/worktrees/astra-trains`）。`b29cedbd`。`parts/e5_{shape,body,under}.py`・`body_n1000.py`、`fitdata/e5/`、`{e5,e5-h5}.glb`。電車 5 ファイル 46 件通過、ノード・材質名と原点維持、最大 1.324 倍。8 視点 340 点の輪郭は平均 10.87→3.92 cm、p95 25.76→9.63 cm、最大 18.09 cm（2 cm 未達）。Opus へ、灯具中心 (x, y, z) = (±0.080 / ±0.240, 2.840, 6.450) m、半径 0.052 m。窓 y=2.17〜2.62 は同じ。
 - **押さえているもの**: `tools/blender/` の電車（`e5` `l0` `e231` `e233` `e235` `jr209` `keikyu1000` `tobu*`、`parts/`、`train_kit.py`、`train_interior.py`、`showcase.py`、`textures/<電車>/`、`fitdata/e5` `fitdata/l0`）と `creatures/`、
   `frontend/public/models/{trains,roach}/`。
-- **次の一手**: 最終 GLB の 1280 px WebGPU を `game.cjs` で再確認（共有 GPU 待ち）。ゼブラでは頬のくびれと開口にまだ縞の乱れ。
+- **次の一手**: 09 正面だけ輪郭が全体に小さく映る。1・2 両間の幌位置を独立に拾い直し、カメラ推定の感度を点検。共有 GPU 待ちが続き、1280 px WebGPU は再試行中。
 - **途中で止まっていたら**: オーナー確認用 `/tmp/astra-e5/E5.jpg`・`/tmp/astra-e5/H5.jpg`（前・後・写真、目視済み。写真を含むのでコミットしない）。再現は `tools/blender/fitdata/e5/README.md`。`after/{zebra,roof,chase}.png` も確認済み。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
