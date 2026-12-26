@@ -42,9 +42,13 @@ export function fresh(out: FrontOut, region: Region | 'sign' | 'stand', f: Plane
 /** how far the next one of its kind hangs in this tile (m), and: here hangs one */
 function nearest(out: FrontOut, key: string, x: number, z: number): number {
   const at = out.names.get(key);
-  let d = 1e9;
-  if (at) for (let j = 0; j < at.length; j += 2) d = Math.min(d, Math.hypot(at[j] - x, at[j + 1] - z));
-  return d;
+  if (!at) return 1e9;
+  let d = Infinity;
+  for (let j = 0; j < at.length; j += 2) {
+    const u = at[j] - x, v = at[j + 1] - z, q = u * u + v * v;
+    if (q < d) d = q;
+  }
+  return Math.sqrt(d);
 }
 function hung(out: FrontOut, key: string, x: number, z: number) {
   const at = out.names.get(key);
@@ -81,7 +85,8 @@ function tenants(out: FrontOut, f: Plane, u: number, d: Dice, n: number, storeys
     const pool = TENANTS[d.chance(life > 0.55 ? 0.8 : 0.12 + life * 0.4) ? 'night' : 'day'][top], from = d.int(4096);
     // (over the tile's border one cannot see: the squares beside each other begin with other quarters of the list)
     let i = pool[0], far = -1;
-    for (let q = 0; q < pool.length; q++) {
+    // (132: farther away none can be)
+    for (let q = 0; q < pool.length && far < 132; q++) {
       const c = pool[(q + from) % pool.length], away = Math.min(nearest(out, 'N' + c, x, z), 120) + (((c + (c >> 2)) & 3) === quarter ? 12 : 0);
       if (away > far && !list.some((v) => v % TINT === c)) (i = c), (far = away);
     }
