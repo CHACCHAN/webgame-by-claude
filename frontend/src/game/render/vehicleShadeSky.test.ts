@@ -29,4 +29,15 @@ describe('continuous ground shade from the sky', () => {
     expect(skyShade(new Vector3(0, -h.y - 0.15, 0), new Vector3(0.36, 0.5, 1))).toBeCloseTo(0.6, 5);
     expect(skyShade(new Vector3(h.x + 0.5, -h.y, 0), h, 0)).toBeGreaterThan(0.1);
   });
+
+  it('leaves the ground beside a wall and under a high belly the light the vehicle sends back', () => {
+    // (a train's side 3.4 m high: half of the sky is hidden at its foot, but no more than a third of the light is gone a metre off)
+    const train = new Vector3(1.67, 1.7, 12);
+    const beside = skyShade(new Vector3(train.x + 1, -train.y, 0), train);
+    expect(beside).toBeGreaterThan(0.1);
+    expect(beside).toBeLessThan(0.3);
+    // (a fighter's belly a metre over the concrete)
+    const jet = new Vector3(1.6, 1, 9);
+    expect(skyShade(new Vector3(0, -jet.y - 0.95, 0), jet)).toBeLessThan(0.7);
+  });
 });
