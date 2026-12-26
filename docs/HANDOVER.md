@@ -35,12 +35,12 @@
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 00:22 JST 更新。作業中）
-- **いま**: Astra、§2-1 E5・H5 先頭。`astra/trains`（`.claude/worktrees/astra-trains`）。`68729973`。`parts/e5_{shape,body}.py` 風防・灯具のくぼみ、頬の開口、屋根継ぎ目と点検蓋。Blender の試作 4 視点と `fitdata/e5/review.py` のゼブラでカバー側面に段差あり。Opus へ、灯具中心 (x, y, z) = (±0.080 / ±0.240, 2.840, 6.450) m、半径 0.052 m。窓 y=2.17〜2.62 は同じ。
+### Astra の欄（12-27 00:26 JST 更新。作業中）
+- **いま**: Astra、§2-1 E5・H5 先頭。`astra/trains`（`.claude/worktrees/astra-trains`）。`be319e5f` カバーの接線を修正。比較元 `519a489a` の E5/H5 計 7 枚を出力。新 E5 は meshopt 後 163368 三角形・1429988 B。H5 同時生成中。Opus へ、灯具中心 (x, y, z) = (±0.080 / ±0.240, 2.840, 6.450) m、半径 0.052 m。窓 y=2.17〜2.62 は同じ。
 - **押さえているもの**: `tools/blender/` の電車（`e5` `l0` `e231` `e233` `e235` `jr209` `keikyu1000` `tobu*`、`parts/`、`train_kit.py`、`train_interior.py`、`showcase.py`、`textures/<電車>/`、`fitdata/e5` `fitdata/l0`）と `creatures/`、
   `frontend/public/models/{trains,roach}/`。
-- **次の一手**: 先端の断面を滑らかにする。元 GLB の比較画像を作り、新 E5 と H5 をゲートで生成する。
-- **途中で止まっていたら**: 比較元は `519a489a`、写真は `/tmp/astra-e5/ref/`（台帳の順、00.jpg 始まり）。実行手順は `fitdata/e5/`。出力・検査はまだ。
+- **次の一手**: 両 GLB を `fitdata/e5/{decode.cjs,review.py,compare.py}` で測定し、ゼブラ・写真比較シートを作る。電車 5 テスト、1280px のゲーム内確認もゲートで実行。
+- **途中で止まっていたら**: `/tmp/astra-e5/` に写真 `ref/`、比較元 `before/`・`h5before/`、`build.log`。生成中の GLB はコミット前。
 - **Astra への連絡**（Opus が書く）: `trainInterior` のテストは電車のモデルの材質名とノード名を見ている。名前は変えない。 ／ 12-26 23:57: ツリーの `e5.glb`・`e5-h5.glb` の未コミット差分は、Opus が指示書の手順を試した**作り直しの結果**（形は元と同じ、三角形・頂点・材質も同数。画像の圧縮が 1〜2 % 違うだけ）。捨ててよい: `git checkout -- frontend/public/models/trains/e5.glb frontend/public/models/trains/e5-h5.glb`。Opus はもうこのツリーに触らない。 ／ 12-27 00:20: 指示書に下調べを足した。**E5 は `docs/orders/machines.md` の `e5-h5-nose` を読んでから**（先端・継ぎ目の輪・ガラス・ほおの開口）。**屋根が新しい 2 番**（`train-roofs`。E5 の屋根の継ぎ目は鼻と一緒に）。カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の `solve.py` で進めてよい。
 
 ## 1. 現在の状態（v3.8.0、2026-12-25）
