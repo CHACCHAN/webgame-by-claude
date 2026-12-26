@@ -49,6 +49,7 @@ import { parkAtLake } from './parkedCars';
 import { KIRIFURI_TOWN, KIRIFURI_F1 } from '../track/kirifuriTown';
 import { CALDERA, RIDGE } from '../track/landforms';
 import { buildTownStreets } from './townStreets';
+import { villageYards } from './villageYards';
 import { streetLights } from './fixedProps';
 import { townPower } from './townWires';
 import { clearRoadbed, lampFootings, lampRise, layBridges, layRoadside, layRocksheds, roofSpans, Roadside, Shape, townEntrance, type LampBase } from './roadside';
@@ -255,6 +256,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
   const parking = town >= 0 && detail >= 2 ? parkAtLake(group, quality.shadows) : undefined;
   if (town >= 0) {
     group.add(lakesideTown(quality.shadows, covers, lamps, SODIUM, LED), buildTownStreets(track, terrain, detail), townPower(quality.shadows));
+    if (detail) group.add(villageYards(quality.shadows));
   }
   buildLampMeshes(track, lamps, group, nightEmissive, detail > 0);
   // the pool of light under a lamp (`render/lampField.ts`): the road takes all of it, the ground beside it less

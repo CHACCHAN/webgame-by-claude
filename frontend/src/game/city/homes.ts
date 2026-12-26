@@ -78,14 +78,13 @@ export function windows(l: Look, f: Plane, face: Face, from: number, H: number):
   for (let row = from; row < face.storeys; row++) for (let col = 0; col < face.bays; col++) {
     const cell = face.seed * 97 + col, is = bayKind(face.front, face.seed, face.bays, face.storeys, col, row);
     if (hash(cell, column ? 0 : row, 11) > last[3] || is === 1 || is === 3) continue;
-    const y = floorOf(l, row);
+    const lift = row ? 0 : (face.lift ?? 0), y = floorOf(l, row) + lift, h = (row ? l.storey : l.ground) - lift;
     if (kind >= 0) {
       // (a home's: each its own size)
-      const o = opening(kind, face.seed, col, row, bw, row ? l.storey : l.ground);
+      const o = opening(kind, face.seed, col, row, bw, h);
       if (o && y + o.y1 < H - 0.1) out.push({ col, row, u0: col * bw + o.u0, u1: col * bw + o.u1, y0: y + o.y0, y1: y + o.y1 });
       continue;
     }
-    const h = row ? l.storey : l.ground;
     if (is === 2 || face.front === FRONT.blank) {
       const [half, y0, y1] = is === 2 ? [STAIRS.half, STAIRS.foot, Math.min(h - 0.35, STAIRS.top)] : sideWindow(cell, bw, h);
       if (half >= 0.2 && y + y1 < H - 0.1) out.push({ col, row, u0: (col + 0.5) * bw - half, u1: (col + 0.5) * bw + half, y0: y + y0, y1: y + y1 });
@@ -97,9 +96,20 @@ export function windows(l: Look, f: Plane, face: Face, from: number, H: number):
   return out;
 }
 
-/** A wall whose ground lies over the building's own level has no windows on the ground floor: they would stand in the earth. Changes `faces`. */
+/**
+ * A wall whose ground lies over the building's own level: its windows on the ground floor begin over the earth and are the lower for it, as where a house is built into
+ * a slope; where not half a metre of them is left there are none. (Until 12-26 there were none from half a metre on: more than a third of all the higher houses' walls
+ * stood on a bare ground floor.) Changes `faces`.
+ */
 export function buried(planes: Plane[], faces: Face[], land: Land) {
-  for (const [i, f] of planes.entries()) if (faces[i].has & HAS.home && [0.15, 0.5, 0.85].some((k) => land.y(f.x(f.L * k, 0.4), f.z(f.L * k, 0.4)) - f.zero > 0.5)) faces[i] = { ...faces[i], has: faces[i].has & ~HAS.home };
+  for (const [i, f] of planes.entries()) {
+    const face = faces[i];
+    if (!(face.has & HAS.home)) continue;
+    const up = Math.max(...[0.05, 0.3, 0.55, 0.8, 0.95].map((k) => land.y(f.x(f.L * k, 0.4), f.z(f.L * k, 0.4)))) - f.zero, [m] = FRONTS[face.front];
+    if (up <= (m[2] > 0.6 ? 0.45 : 0.2)) continue;
+    const room = face.ground - up - (openingsOf(face.front) >= 0 ? 1.55 : m[2] + m[3]);
+    faces[i] = face.front === FRONT.gallery || face.has & HAS.balcony || room < 0.5 ? (up > 0.5 ? { ...face, has: face.has & ~HAS.home } : face) : { ...face, lift: up };
+  }
 }
 
 /** Before the walls are made: where a home's door goes. Changes `faces` (no window where the door is). */

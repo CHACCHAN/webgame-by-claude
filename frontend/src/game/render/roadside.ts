@@ -111,7 +111,7 @@ export class Shape {
   }
 
   /** what the next vertices are made of: a name of `METAL`, or a colour */
-  use(what: string | readonly [number, number, number]) {
+  use(what: string | readonly [r: number, g: number, b: number] | readonly [r: number, g: number, b: number, metalness: number, roughness: number]) {
     this.paint = typeof what === 'string' ? (METAL[what] ?? METAL.galvanised) : [...what, 0, 0.5];
     return this;
   }

@@ -22,7 +22,8 @@ const STEEL = paint('#5d6264', STUFF.metal), BACK = paint('#6b6e6c', STUFF.metal
 
 /** the class of street a wall is seen from: one that looks over a square, a railway or a crossing is seen as from an avenue, whatever runs along its foot */
 export const seenFrom = (w: Wall) => (w.street >= 2 && w.gap >= 6 ? Math.max(w.street, w.gap - 2) : w.street);
-const life1 = (l: Look) => 0.35 + 0.75 * l.life;
+/** … and how much more a quarter has that lives by night */
+const life1 = (l: Look) => 0.35 + 0.75 * l.life + 1.5 * Math.max(0, l.life - 0.7);
 /** the first of a few draws that is not up yet within `r` m */
 function draw(out: FrontOut, region: Region, f: Plane, u: number, r: number, d: Dice): number {
   const n = COUNT[region as keyof typeof COUNT], x = f.x(u), z = f.z(u);
@@ -61,6 +62,10 @@ function floods(s: Solids, f: Plane, u0: number, u1: number, y: number, o: numbe
 export function roofBoard(out: FrontOut, f: Plane, l: Look, w: Wall, top: number, deep: number) {
   const d = new Dice(l.seed * 257 + Math.round(f.L * 10) + 3), L = f.L;
   if (w.set > 2 || top < 9.5 || top > 46 || L < 6.5 || deep < 5 || l.storeys < 3 || l.front === FRONT.school || !d.chance(ROOF[seenFrom(w)] * life1(l) * (l.balcony ? 0.35 : 1))) return;
+  // (one to a roof, or two back to back: at a corner they would stand in each other)
+  const roof = `roof ${l.seed} ${Math.round(top * 10)}`, others = out.names.get(roof) ?? [];
+  for (let k = 0; k < others.length; k += 2) if (deep < 16 || others[k] * f.nx + others[k + 1] * f.nz > -0.9) return;
+  out.names.set(roof, [...others, f.nx, f.nz]);
   const i = draw(out, 'L', f, L / 2, 260, d), W = Math.min(L - 0.9, d.range(7, 13), top * 0.62), h = W / 2, o1 = -0.45, y0 = top + d.range(1.1, 2.2), y1 = y0 + h, off = (L - W) / 2, mid = off + W / 2 + (d.chance(0.5) ? 0 : d.range(-0.8, 0.8) * (off - 0.4)), u0 = mid - W / 2, u1 = mid + W / 2;
   const [square, tall] = PAIRS[i], T = deep > h + 2.5 && d.chance(0.55) ? h : h / 2, o0 = o1 - T, cell = signCell('L', i), of = sort(d), lit = cell.lit * of.burn, painted = cell.make === MAKE.panel, s = out.solids;
   f.box(s, u0 - 0.06, u1 + 0.06, y0 - 0.1, y1 + 0.1, o0, o1, BACK, 63);
@@ -111,25 +116,26 @@ export function sideBoard(out: FrontOut, f: Plane, l: Look, street: number, top:
 
 /**
  * A department store and other houses with little window and much wall, where one sees them over a square, a railway or a wide crossing: a row of boards under the coping
- * from end to end, or two rows, and under it a few as tall as three storeys.
+ * from end to end, or two rows, and under it a few as tall as three storeys. `foot`: where on the wall there is room for them from (m).
  */
-export function crown(out: FrontOut, f: Plane, l: Look, w: Wall, top: number, take?: (a: number, b: number, y: number, z: number) => void) {
+export function crown(out: FrontOut, f: Plane, l: Look, w: Wall, top: number, foot = l.ground + 1.2) {
   const d = new Dice(l.seed * 271 + Math.round(f.L * 10) + 11), L = f.L, store = l.front === FRONT.store;
   if (L < 14 || top < 15 || top > 60 || w.gap < 5 || l.balcony || l.life < 0.45 || !d.chance(store ? 0.95 : 0.45 * life1(l))) return;
-  const h = Math.min(9, Math.max(3.8, top * d.range(0.13, 0.19))), gap = d.pick([0.12, 0.3, 0.6]), n = Math.min(6, Math.floor((L - 1 + gap) / (2 * h + gap))), rows = top > 30 && store && d.chance(0.5) ? 2 : 1;
+  if (top - foot < 5) return;
+  const h = Math.min(9, top - foot - 0.6, Math.max(3.8, Math.min(top, 1.6 * (top - foot)) * d.range(0.13, 0.19))), gap = d.pick([0.12, 0.3, 0.6]), n = Math.min(6, Math.floor((L - 1 + gap) / (2 * h + gap))), rows = top > 30 && store && top - foot > 2.4 * h && d.chance(0.5) ? 2 : 1;
   if (n < 1) return;
   const used = n * (2 * h + gap) - gap, rest = L - 1 - used, square = rest > h + 0.4, wide = used + (square ? h + gap : 0), from = d.chance(0.6) ? (L - wide) / 2 : d.pick([0.5, L - 0.5 - wide]);
   let y1 = top - 0.5;
   for (let r = 0; r < rows; r++, y1 -= h + gap + 0.1) {
-    for (let k = 0; k < n; k++) if (d.chance(r ? 0.55 : 0.93)) { const u = from + k * (2 * h + gap); flat(out, f, 'L', draw(out, 'L', f, u + h, 140, d), u, u + 2 * h, y1 - h, y1, d, 0.45), take?.(u, u + 2 * h, y1 - h, y1); }
-    if (square && d.chance(0.8)) { const u = from + used + gap; flat(out, f, 'O', draw(out, 'O', f, u, 140, d), u, u + h, y1 - h, y1, d, 0.45), take?.(u, u + h, y1 - h, y1); }
+    for (let k = 0; k < n; k++) if (d.chance(r ? 0.55 : 0.93)) { const u = from + k * (2 * h + gap); flat(out, f, 'L', draw(out, 'L', f, u + h, 140, d), u, u + 2 * h, y1 - h, y1, d, 0.45); }
+    if (square && d.chance(0.8)) { const u = from + used + gap; flat(out, f, 'O', draw(out, 'O', f, u, 140, d), u, u + h, y1 - h, y1, d, 0.45); }
   }
   // (what is left between them and the first storey)
-  const foot = l.ground + 1.2, room = y1 - foot, tall = Math.min(room, d.range(6.5, 11)), W = tall / 2, many = Math.min(3, Math.floor(L / 13));
+  const room = y1 - foot, tall = Math.min(room, d.range(6.5, 11)), W = tall / 2, many = Math.min(3, Math.floor(L / 13));
   if (tall > 5) for (let k = 0; k < many; k++) {
     if (!d.chance(0.6)) continue;
     const u = ((k + d.range(0.15, 0.6)) * (L - W)) / many + 0.3, y = foot + (room - tall) * d.range(0.2, 0.9);
-    flat(out, f, 'G', draw(out, 'G', f, u, 120, d), u, u + W, y, y + tall, d, 0.35), take?.(u, u + W, y, y + tall);
+    flat(out, f, 'G', draw(out, 'G', f, u, 120, d), u, u + W, y, y + tall, d, 0.35);
   }
 }
 
@@ -143,7 +149,8 @@ export function frontBoards(out: FrontOut, f: Plane, l: Look, w: Wall, top: numb
     if (y + h < top - 0.4 && free(u, u + W, y, y + h)) flat(out, f, 'M', draw(out, 'M', f, L / 2, 300, d), u, u + W, y, y + h, d), take(u, u + W, y, y + h);
   }
   // ---- one as tall as two storeys, before a row of windows
-  if (l.storeys >= 4 && L > 5 && d.chance(p * 1.15)) {
+  // (a long one in such a quarter has two)
+  for (let r = L > 17 && l.life > 0.7 ? 2 : 1; r > 0; r--) if (l.storeys >= 4 && L > 5 && d.chance(p * 1.15)) {
     const h = Math.min(2 * H - 0.3, 7.4, (L - 1) * 1.1), W = h / 2, k = 1 + d.int(Math.max(1, Math.min(3, l.storeys - 3))), y = l.ground + (k - 1) * H + 0.45, left = d.chance(0.5);
     for (const u of left ? [0.6, L - 0.6 - W] : [L - 0.6 - W, 0.6]) {
       if (y + h > top - 0.3 || !free(u, u + W, y, y + h)) continue;

@@ -13,6 +13,7 @@ import { coping, guardrail, eaves, rooftop, type Pitch } from './relief/roofs';
 import { buried, dress, homely, machineAt, planHome, vending, type Land, type Side } from './homes';
 import { addMasts } from './redlamps';
 import { crown, seenFrom, sideBoard } from './bigBoards';
+import { addHut, hutOf } from './huts';
 import { boxOf, roofPlan, type RoofPart } from './roofPlan';
 import { CASE, MAKE } from './signs';
 import { Plane, frontSigns, hasFront, streetFront } from './shops';
@@ -33,8 +34,9 @@ export class Walls {
   }
   /** a wall from a to b (outside on the left), between two heights at either end; `v0` = the storeys' zero */
   add(ax: number, az: number, bx: number, bz: number, y0: number, y1a: number, y1b: number, zero: number, u0: number, L: number, f: Face) {
-    const l = Math.hypot(bx - ax, bz - az);
+    const l = Math.hypot(bx - ax, bz - az), lift = f.lift && f.has & HAS.home ? f.lift : 0;
     if (l < 0.05 || (y1a <= y0 && y1b <= y0)) return;
+    zero += lift;
     const nx = (bz - az) / l, nz = -(bx - ax) / l, o = this.count, Ha = y1a - zero, Hb = y1b - zero;
     // (seen from outside b is on the left: u runs from b to a)
     const ub = u0, ua = u0 + l, [bays, storeys] = packed(f);
@@ -43,7 +45,7 @@ export class Walls {
     for (let i = 0; i < 4; i++) {
       this.nor.push(Math.round(127 * nx), 0, Math.round(127 * nz), 0);
       this.face.push4(f.front, f.seed, bays, storeys);
-      this.grid.push4(f.ground, f.storey, f.has, f.colour);
+      this.grid.push4(f.ground - lift, f.storey, f.has, f.colour);
     }
     this.index.push3(o, o + 1, o + 2);
     this.index.push3(o, o + 2, o + 3);
@@ -116,6 +118,8 @@ export interface Board {
   x0?: number;
 }
 export interface Face {
+  /** m the ground before this wall lies over the house's zero, where its windows down there are the lower for it (`buried`) */
+  lift?: number;
   front: number;
   seed: number;
   bays: number;
@@ -180,6 +184,8 @@ export function lookOf(b: Building, seed: number, life: number, A: number): Look
       break;
     case USE.flats:
       front = b.build === 0 || (n <= 2 && A < 260) ? (d.chance(0.35) ? FRONT.mortar : FRONT.siding) : d.chance(0.16) ? FRONT.small : FRONT.flats;
+      // (a wing of a storey or two at the foot of a block, which the survey counts as high as the block: of the block's own kind, no cottage)
+      if (b.storeys > 3 && n <= 2 && b.build !== 0 && front !== FRONT.flats) front = FRONT.small;
       balcony = front === FRONT.flats, bay = balcony ? d.range(5.6, 7.2) / 2 : 2.9, extra = 0.2;
       break;
     case USE.mixed:
@@ -299,6 +305,8 @@ function halls(b: Building, l: Look, faces: Face[], len: number[]) {
 /** A house has one way in, on the wall that lies best to a street (a tower a second one across from it); its other walls have windows down there. Changes `faces`. */
 function wayIn(b: Building, l: Look, faces: Face[], len: number[]) {
   const list = faces.map((_, i) => i).filter((i) => faces[i].has & HAS.lobby), good = (i: number) => (b.walls[i].set <= 2 ? 12 * b.walls[i].street : 0) + 3 * b.walls[i].gap + Math.min(len[i], 24);
+  // (in a block of a few storeys with open galleries one walks up to one's own door, on the ground floor as over it)
+  if (l.storeys <= 5) for (const i of list.filter((i) => faces[i].front === FRONT.gallery)) (faces[i].has = (faces[i].has & ~HAS.lobby) | HAS.home), list.splice(list.indexOf(i), 1);
   if (list.length < 2) return;
   list.sort((p, q) => good(q) - good(p));
   for (const i of list.slice(l.storeys >= 20 && b.use !== USE.flats ? 2 : 1)) faces[i].has = (faces[i].has & ~HAS.lobby) | HAS.home;
@@ -337,6 +345,12 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   const n = b.ring.length / 2, P = b.ring.map((v) => v / 100), A = Math.abs(area2(P)) / 2;
   const seed = seedOf(b), l = lookOf(b, seed, life, A);
   const zero = b.base / 10, top = zero + b.height / 10, d = new Dice(seed ^ 0x51ed);
+  // (what is no house: a shaft, a shed, a pump room …)
+  const hut = hutOf(b, A, b.height / 10, seed);
+  if (hut) {
+    const wide = b.walls.map((_, i) => Math.hypot(P[2 * ((i + 1) % n)] - P[2 * i], P[2 * ((i + 1) % n) + 1] - P[2 * i + 1])), at = (i: number) => new Plane(P[2 * i], P[2 * i + 1], P[2 * ((i + 1) % n)], P[2 * ((i + 1) % n) + 1], zero, Math.max(0.01, wide[i]));
+    return addHut(out, hut, P, wide, b.walls, near ? b.walls.map((_, i) => at(i)) : [], zero, b.height / 10, seed, b.walls.map((w) => w.gap));
+  }
   const over = b.build === 3, foot = over ? zero + 5 : zero - 1.2;
   const pitched = !b.roofs.length && l.storeys <= 3 && b.height < 115 && (l.front === FRONT.siding || l.front === FRONT.mortar);
   const parapet = pitched || b.roofs.length ? 0 : l.storeys <= 2 ? 0.35 : 0.9;
@@ -515,6 +529,8 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
         coping(out.solids, edge, y[i] + rim, COPE, 0.22), guardrail(out.relief, edge, y[i] + rim, l, y[i] - zero, ageOf(b, l));
       }
       if (near && beside === undefined && best < 0.6 && L > 1.3) sides.push({ f: new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), w: b.walls[f], face, shop: shops[f], top: Math.min(y[i], y[j]) - zero, mast: masts[f] });
+      // (a big house's upper part without windows carries boards towards the square before it)
+      if (near && beside !== undefined && level && !face.storeys && !l.high && L > 14 && y[i] - beside > 5.5 && b.walls[f].gap >= 5) crown(out, new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), l, b.walls[f], y[i] - zero, beside - zero + 0.5);
       out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], beside !== undefined ? beside - 0.1 : best > 0.6 && b.build !== 3 ? zero - 1.2 : starts[f], y[i] + rim, y[j] + rim, zero, 0, L, face);
     }
     if (near && out.relief && level && wide > 40 && b.build !== 3) {
