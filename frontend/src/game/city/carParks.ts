@@ -74,8 +74,8 @@ function mast(o: StreetOut, f: Frame, x: number, z: number, d: Dice) {
     under -= p + 0.13;
   }
   const full = d.chance(0.16);
-  f.box(o.low, 0, 0, under - 0.27, under, 0.72, 0.16, SOOT);
-  for (const e of [-1, 1]) hang(f.at(-e * 0.33, under - 0.255, e * 0.0835), f.at(e * 0.33, under - 0.255, e * 0.0835), 0.236, squareUv(full ? 'full' : 'room'), 1.6, seed + 19 + e, 0.05);
+  f.box(o.low, 0, 0, under - 0.35, under, 0.94, 0.16, SOOT);
+  for (const e of [-1, 1]) hang(f.at(-e * 0.43, under - 0.33, e * 0.0835), f.at(e * 0.43, under - 0.33, e * 0.0835), 0.307, squareUv(full ? 'full' : 'room'), 1.6, seed + 19 + e, 0.05);
   // what it throws on the ground by night: little, and white-blue
   o.lamps.push(...f.at(0, y0, 0), 0.75, 0.05 + 0.03 * lit, y0);
   hoop(o.low, f, 0.42), o.posts.push(x, z, 0.14, 4);
