@@ -35,11 +35,11 @@
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 01:29 JST 更新。作業中）
-- **いま**: Astra、`astra/trains`（`.claude/worktrees/astra-trains`）で再開。オーナーから電車を含め車両と人間の品質向上の依頼。`real/all` は `17fb7470`、歩行者と街の車はまだ Opus 担当。
+### Astra の欄（12-27 01:31 JST 更新。作業中）
+- **いま**: Astra、`astra/trains`（`.claude/worktrees/astra-trains`） §2-2 E235（3 色）・京急新1000形の屋根。E235 の実写 43260227044 と現状を照合。`97ce8d58` の比較元を確保。
 - **押さえているもの**: `tools/blender/` の電車（`e5` `l0` `e231` `e233` `e235` `jr209` `keikyu1000` `tobu*`、`parts/`、`train_kit.py`、`train_interior.py`、`showcase.py`、`textures/<電車>/`、`fitdata/{e5,l0,roofs}`）と `creatures/`、
   `frontend/public/models/{trains,roach}/`。
-- **次の一手**: §2-2 E235・京急の屋根。指示と現状を確認し、人物・車の作業場所と引き渡しも照合する。
+- **次の一手**: `tools/blender/fitdata/roofs/` に配信 GLB からの比較手順を作成、4 スレッドの Blender で変更前を撮る。京急は別途実写を確認。
 - **途中で止まっていたら**: §2-1 `astra/trains` の `97ce8d58` E5・H5 はオーナー確認待ち。`/tmp/astra-e5/{E5,H5}.jpg`、再現 `tools/blender/fitdata/e5/README.md`。輪郭平均 3.92 cm（目標 2 cm 未達）、電車 46 件と WebGPU ガレージ確認済み。灯具座標は Opus に連絡済み。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
