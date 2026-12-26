@@ -3,6 +3,7 @@
 // streets that are wide enough for it. Worked out from the sheet alone (in the traffic's worker; DOM-free), so
 // everybody finds the same ones. Nobody parks before a front that looks on a street: its doors are there; nor on a slope.
 import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, STAIRS, TILE, isLot, type Roads, type Sheet, type Street, type Tile } from '../format';
+import { onSquare } from '../stations';
 import { along, courseOf, sq, type Spot } from './paths';
 import { roll } from './timetable';
 
@@ -253,7 +254,7 @@ export function park(sheet: Sheet, roads: Roads | null = null, shut: readonly St
     const nx = -uz, nz = ux, fits = (s: number) => {
       // a vehicle can come to it; the bay itself is tarred and empty, and so is the aisle before it
       const m = cell(ax + ux * (s + BAY.wide / 2) + nx * (BAY.deep + 2), az + uz * (s + BAY.wide / 2) + nz * (BAY.deep + 2)), b = cell(ax + ux * (s + BAY.wide / 2) + nx * 2.7, az + uz * (s + BAY.wide / 2) + nz * 2.7);
-      if (m < 0 || b < 0 || !way[m] || g[b] !== KIND.tarred) return false;
+      if (m < 0 || b < 0 || !way[m] || g[b] !== KIND.tarred || onSquare(x0 + ax + ux * s, z0 + az + uz * s)) return false;
       for (let a = 0.2; a < BAY.wide; a += 0.35) {
         for (let d = 0.45; d < BAY.deep; d += 0.35) {
           const c = cell(ax + ux * (s + a) + nx * d, az + uz * (s + a) + nz * d);

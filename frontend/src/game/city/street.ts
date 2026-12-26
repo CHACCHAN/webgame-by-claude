@@ -2,7 +2,7 @@
 // poles with their wires, signals, guard pipes, hedges, stops. Each as it is made here in the ward: sizes from the
 // usual standard parts. One mesh a tile, so a street full of furniture is one more draw call.
 import { LEVEL, PROP, RUN, STAIRS, type Run } from './format';
-import { LACK, LINES, ZINC, backOf, cabinet, guardPipe, phoneBox, plate, pole, post, postBox, shelter, signal, splice, stairway, walkSignal } from './furniture';
+import { LACK, LINES, ZINC, aged, backOf, cabinet, guardPipe, phoneBox, plate, pole, post, postBox, shelter, signal, splice, stairway, walkSignal } from './furniture';
 import type { Walls } from './houses';
 import { Dice, STUFF, outer, paint, type Paint, type Solids, type V3, type Wires } from './mesh';
 import { bar, disc, rounded } from './shapes';
@@ -73,6 +73,7 @@ function lamp(o: StreetOut, q: Placed, tone: number, life: number) {
   out.tube(x, z, y + 0.02, y + 1.1, 0.1, 0.095, 14, col, false), out.tube(x, z, y + 1.08, y + 1.14, 0.098, 0.086, 14, col, false);
   out.tube(x, z, y + 1.1, y + H - 0.55, 0.085, 0.052, 14, col, false);
   rounded(o.low, x + s * 0.093, z + c * 0.093, y + 0.45, y + 0.87, 0.115, 0.024, c, -s, 0.01, col, 0.006), o.low.box(x + s * 0.106, z + c * 0.106, y + 0.64, y + 0.66, 0.02, 0.006, c, -s, DARK, 63);
+  aged(o, x, y, z, a, (h) => (h < 1.14 ? 0.1 : 0.085 - (0.033 * (h - 1.1)) / (H - 1.65)), life, 11);
   for (const side of p === 2 ? [1, -1] : [1]) {
     const S = s * side, C = c * side;
     let from: V3 = [x, y + H - 0.56, z];

@@ -18,12 +18,15 @@ import { Dice } from '../mesh';
 import { MARK, type Layer } from '../paving';
 import type { Plane } from '../shops';
 import { SHOP } from '../signs';
+import { hoarded } from '../squares';
 import { AT, BAR_UP, KINDS, PUT, THING, WHEN } from './kinds';
 import type { HouseSpot, ShopSpot, Spots } from './spots';
 
 /** m: how far from a wall a thing may reach on a pavement; the strip behind the kerb (over 1.2 m only where three metres and more are paved: behind a
  * guard rail); how far out on a lane's road */
 export const FRONT = 0.9, KERB = 1.5, LANE = 0.62;
+/** m: … and where a planting strip or a guard rail stands at the kerb and the pavement is broad: right behind it, as far as this from it */
+export const BEHIND = 1.35;
 /** m a metre: the steepest ground a thing is left on */
 export const STEEP = 0.13;
 /** m: what is left free between the things at the walls and the kerb, where a pavement is narrow */
@@ -295,6 +298,8 @@ class Strewer {
   private readonly room = new Room();
   /** kerbs between road and pavement: ax, az, along (x, z), to the pavement (x, z), length (m) */
   private readonly kerbs: number[][] = [];
+  /** the strips and rails that stand along the kerbs */
+  private readonly fences: Rect[] = [];
   /** m from a wall to the next house, at least: that one may be another tile's, whose walls nobody here knows */
   private readonly gaps = new Map<Plane, number>();
 
@@ -326,7 +331,7 @@ class Strewer {
       const half = r.t === RUN.hedge ? Math.max(0.3, r.p / 20) : 0.05;
       for (let i = 2; i < r.pts.length; i += 2) {
         const ax = r.pts[i - 2] / 100, az = r.pts[i - 1] / 100, dx = r.pts[i] / 100 - ax, dz = r.pts[i + 1] / 100 - az, L = Math.sqrt(dx * dx + dz * dz);
-        if (L > 0.05) room.take(along(ax, az, dx, dz, L, 2 * half + 0.06, 0.1));
+        if (L > 0.05) room.take(along(ax, az, dx, dz, L, 2 * half + 0.06, 0.1)), this.fences.push(along(ax, az, dx, dz, L, 2 * half + 0.06, 0.4));
       }
     }
     for (const b of tile.borders) {
@@ -933,8 +938,20 @@ class Strewer {
       };
       /** (on a wide pavement also behind the guard rail that stands at the kerb) */
       let behind = 0;
+      const fences = this.fences.filter((r) => Math.abs((r.x - ax) * nx + (r.z - az) * nz) < 2.4 + r.l && Math.abs((r.x - ax - (tx * L) / 2) * tx + (r.z - az - (tz * L) / 2) * tz) < L / 2 + r.l);
+      /** how far from the kerb the back of what stands along it is, here: there the row stands (0: nothing does) */
+      const back = (s: number) => {
+        let o = 0;
+        for (const r of fences) for (let q = 0.15; q < 1.75; q += 0.1) {
+          const dx = x(s, q) - r.x, dz = z(s, q) - r.z;
+          if (q > o && Math.abs(dx * r.c - dz * r.s) < r.w && Math.abs(dx * r.s + dz * r.c) < r.l) o = q;
+        }
+        return o && o + 0.12;
+      };
       const at = (name: Name, s: number, turn: number, q: Ask, outs: readonly number[]) => {
-        for (const o of behind ? [...outs, outs[outs.length - 1] + behind] : outs) {
+        const past = back(s);
+        if (past && wide(s, past + BEHIND + 1.9)) outs = outs.map((o) => past + o).filter((o) => o < past + BEHIND - 0.5).concat(past + 0.4);
+        for (const o of behind && !past ? [...outs, outs[outs.length - 1] + behind] : outs) {
           const i = this.put(name, x(s, o), z(s, o), turn, d, { on: PAVED, ...q });
           if (i >= 0) return i;
         }
@@ -1011,7 +1028,8 @@ class Strewer {
   private sites() {
     for (const b of this.a.tile.borders) {
       const left = b.left === KIND.site, other = left ? b.right : b.left;
-      if (left === (b.right === KIND.site) || (other !== KIND.road && other !== KIND.pavement)) continue;
+      // (a longer edge has its hoarding: `squares.ts`)
+      if (left === (b.right === KIND.site) || (other !== KIND.road && other !== KIND.pavement) || hoarded(b)) continue;
       const s = left ? 1 : -1, n = b.pts.length / 2;
       for (let i = 0; i + 1 < n + (b.closed ? 1 : 0); i++) {
         const j = (i + 1) % n, ax = b.pts[2 * i] / 100, az = b.pts[2 * i + 1] / 100, dx = b.pts[2 * j] / 100 - ax, dz = b.pts[2 * j + 1] / 100 - az, L = Math.hypot(dx, dz);

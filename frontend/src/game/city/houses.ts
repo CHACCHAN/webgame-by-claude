@@ -4,6 +4,9 @@
 // houses) is built here, near the player only. DOM-free, runs in the city's workers.
 import { USE, type Building, type Wall } from './format';
 import { CLAD, TOWER, TOWERS, cladOf, coverOf, plainClad, sideOf, towerKey, type Clad } from './cladding';
+import { addRoof, openRoof } from './squares';
+import { STATIONS } from './stations';
+import type { StreetOut } from './street';
 import { FRONT, GALLERY, HAS, SHEETING, SKIN } from './fronts';
 import type { Heights } from './ground';
 import { Dice, Floats, Fours, Ints, STUFF, Solids, area2, ears, hash, linear, paint, small, type Buffers, type Paint, type V3 } from './mesh';
@@ -315,6 +318,8 @@ export interface HouseOut {
   /** the parts that stick out of the houses go here (`relief/`), not as plain boxes into `solids` and `low`; where a wire may take hold */
   relief?: Relief;
   hooks?: number[];
+  /** the street's own streams (a roof on posts has its lamps, and what stands under it) */
+  street?: StreetOut;
 }
 
 /**
@@ -322,11 +327,14 @@ export interface HouseOut {
  * body, without the walls nobody can see from further off.
  */
 export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number, near: Land | null) {
-  const n = b.ring.length / 2, P = b.ring.map((v) => v / 100), A = Math.abs(area2(P)) / 2;
+  const n = b.ring.length / 2, P = b.ring.map((v) => v / 100), A = Math.abs(area2(P)) / 2, posts = openRoof(b, P, A);
+  if (posts) return addRoof(out, b, posts, b.base / 10, near !== null);
   const seed = seedOf(b), l = lookOf(b, seed, life, A);
   const zero = b.base / 10, top = zero + b.height / 10, d = new Dice(seed ^ 0x51ed);
   const over = b.build === 3, foot = over ? zero + 5 : zero - 1.2;
-  const pitched = !b.roofs.length && l.storeys <= 3 && b.height < 115 && (l.front === FRONT.siding || l.front === FRONT.mortar);
+  // (a gable makes a cottage of what stands by itself on a square: that is a kiosk, a police box, a room for machines)
+  const alone = b.use !== USE.house && A < 90 && b.walls.every((w) => w.gap >= 5);
+  const pitched = !alone && !b.roofs.length && l.storeys <= 3 && b.height < 115 && (l.front === FRONT.siding || l.front === FRONT.mortar);
   const parapet = pitched || b.roofs.length ? 0 : l.storeys <= 2 ? 0.35 : 0.9;
   const faces: Face[] = [], len: number[] = [];
   for (let i = 0; i < n; i++) {
@@ -337,6 +345,9 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   }
   flatsWalls(b, l, P, len, faces);
   halls(b, l, faces, len);
+  // a station's building has shops all along its foot, on the square too, whatever the survey says it is used for
+  const station = near && out.corner && l.ground > 2.5 ? P.findIndex((_, k) => !(k & 1) && len[k / 2] > 8 && STATIONS.some((s) => footAt(P, k / 2, s.x - out.corner![0], s.z - out.corner![1]))) / 2 : -1;
+  if (station >= 0) for (let i = 0; i < n; i++) if (i === station || (b.walls[i].street >= 1 && b.walls[i].set <= 2 && b.walls[i].gap >= 2 && len[i] > 6)) faces[i].has = (faces[i].has & ~(HAS.home | HAS.shutter | HAS.lobby)) | HAS.shop;
   // near the player the ground floors along the streets are built, not drawn: the wall starts over them
   const starts: number[] = Array(n).fill(foot), planes: Plane[] = [], shops: boolean[] = Array(n).fill(false), tops = near ? wallTops(b, P, len, zero, top) : [], masts: Side['mast'][] = [], signs: Side['signs'][] = [];
   if (near) for (let i = 0; i < n; i++) {
@@ -344,7 +355,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     planes.push(f);
     // (a hall on a square: where the square is level with its floor)
     if (faces[i].has & HAS.lobby && !(b.walls[i].street && b.walls[i].set <= 2) && [0.1, 0.5, 0.9].some((k) => Math.abs(near.y(f.x(f.L * k, 0.4), f.z(f.L * k, 0.4)) - zero) > 1)) faces[i] = { ...faces[i], has: (faces[i].has & ~HAS.lobby) | HAS.home };
-    if (!hasFront(b, l, b.walls[i], len[i], faces[i])) continue;
+    if (!hasFront(b, l, i === station ? { ...b.walls[i], street: 6, set: 0 } : b.walls[i], len[i], faces[i])) continue;
     // (where the wall is too low for a shop there are windows)
     if (tops[i] - zero < l.ground + 0.4) {
       faces[i] = { ...faces[i], has: (faces[i].has & ~(HAS.shop | HAS.shutter | HAS.lobby)) | HAS.home };
@@ -403,6 +414,11 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   if (!over) out.spots?.houses.push({ b, l, planes, shops, plan });
 }
 
+/** whether the wall `i` of an outline runs through a place (within a metre) */
+function footAt(P: readonly number[], i: number, x: number, z: number): boolean {
+  const j = (i + 1) % (P.length / 2), ax = P[2 * i], az = P[2 * i + 1], ex = P[2 * j] - ax, ez = P[2 * j + 1] - az, L = Math.hypot(ex, ez), t = ((x - ax) * ex + (z - az) * ez) / L;
+  return t > 0 && t < L && Math.abs((x - ax) * ez - (z - az) * ex) / L < 1;
+}
 /** where the wall `i` of an outline has an inner corner (`Face.corners`) */
 function corners(P: readonly number[], i: number): number {
   const n = P.length / 2, at = (k: number) => 2 * ((k + n) % n), way = (a: number, b: number) => {

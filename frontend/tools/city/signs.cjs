@@ -36,7 +36,7 @@ const SHEETS = ['signs', 'names', 'more', ...(process.env.FOOD ? ['print', 'side
   const page = await browser.newPage();
   page.on('pageerror', (e) => (console.error(e.stack), (process.exitCode = 1)));
   await page.goto(`file://${page0}`);
-  const scripts = ['kit', 'fronts', 'again', 'names', 'more', 'print', 'side', 'glass'].map((f) => path.join(__dirname, 'signs', `${f}.js`)).filter((f) => fs.existsSync(f));
+  const scripts = ['kit', 'fronts', 'again', 'station', 'names', 'more', 'print', 'side', 'glass'].map((f) => path.join(__dirname, 'signs', `${f}.js`)).filter((f) => fs.existsSync(f));
   for (const s of scripts) await page.addScriptTag({ path: s });
   // every glyph that is drawn has to be there before (the fonts come in pieces by range of characters)
   const all = [...new Set(scripts.map((s) => fs.readFileSync(s, 'utf8')).join('').match(/[^\x00-\x7f]/g))].join('') + Array.from({ length: 95 }, (_, k) => String.fromCharCode(32 + k)).join('');

@@ -67,6 +67,12 @@ type Uv = [number, number, number, number];
 const third = (x: number, y: number, w: number, h: number): Uv => [THIRD + x / 2048, 1 - (y + h) / 2048, THIRD + (x + w) / 2048, 1 - y / 2048];
 /** a guide sign over the road (`half` 1, 2: the upper or the lower of two boards in one cell), the plate with a junction's name: by their place in the third picture */
 export const guideUv = (k: number, half = 0) => third((k % 9) * 227, Math.floor(k / 9) * 148 + (half === 2 ? 74 : 0), 227, half ? 74 : 148);
+/** what is on the squares before the stations (`squares.ts`, drawn by `tools/city/signs/station.js`), in the gaps of the second sheet: px */
+const SQUARES = {
+  baba: [1232, 968, 352, 88], east: [1584, 968, 352, 88], west: [1536, 1920, 384, 96], tickets: [1936, 0, 112, 168], taxi: [1936, 168, 112, 168], stop1: [1936, 336, 112, 48], stop2: [1936, 384, 112, 48], stop3: [1936, 432, 112, 48],
+  stop4: [1936, 480, 112, 48], stop5: [1936, 528, 112, 48], gate: [1936, 576, 112, 64], works: [1936, 640, 112, 160], fares: [1936, 800, 112, 100], map: [1936, 900, 112, 112],
+} as const;
+export const squareUv = (k: keyof typeof SQUARES): Uv => { const [x, y, w, h] = SQUARES[k], e = 1.5; return [SECOND + (x + e) / 2048, 1 - (y + h - e) / 2048, SECOND + (x + w - e) / 2048, 1 - (y + e) / 2048]; };
 export const plateUv = (k: number) => third((k % 12) * 170, 1332 + Math.floor(k / 12) * 42, 170, 42);
 /** the last plate: the board over the stairs to the underground */
 export const SUBWAY = 203;

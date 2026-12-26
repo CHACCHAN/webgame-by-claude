@@ -1,0 +1,87 @@
+// What was set by hand on the squares before the stations, for the survey knows walls and kerbs there, but no doors: where the
+// canopy with the station's name stands, the rank of the taxis, a map; and benches, stands for bicycles, planters and lamps
+// among what the pack brings along (`PROP`). Read by the page's workers, the traffic's and the people's alike, so that what
+// stands there is no secret to any of them. DOM-free. `squares.ts` builds it.
+import { LEVEL, PER, PROP, SHEET, TILE, type Prop, type Sheet } from './format';
+
+export interface Station {
+  /** its board in the signs' pictures (`signs.ts` `squareUv`) */
+  name: 'baba' | 'east' | 'west';
+  /** m, city: the foot of the wall behind the middle of its canopy; the way along the wall, to the right as one looks at it */
+  x: number;
+  z: number;
+  dx: number;
+  dz: number;
+  /** m: the canopy, along the wall and out of it */
+  long: number;
+  deep: number;
+  /** the machines and the gates stand to the left (−1) or the right */
+  side: 1 | -1;
+  /** x, z and the way it faces (1/256 turns, as `Prop.a`): the taxis' board, the map */
+  taxi: readonly [number, number, number];
+  map: readonly [number, number, number];
+  /** a stall that sells papers and drinks: x, z, the way its counter looks */
+  stall?: readonly [number, number, number];
+  /** no vehicle is left on the square within this of (x, z): x, z, r (m) */
+  open: readonly [number, number, number];
+}
+export const STATIONS: readonly Station[] = [
+  { name: 'west', x: -961.9, z: 941, dx: -0.1985, dz: 0.9801, long: 24, deep: 4.4, side: -1, taxi: [-969.8, 916.5, 184], map: [-969.2, 926.5, 184], stall: [-968.6, 960.5, 184], open: [-1000, 940, 45] },
+  { name: 'east', x: -810.5, z: 908.45, dx: -0.9948, dz: 0.1014, long: 22, deep: 4.4, side: 1, taxi: [-789.5, 861.4, 8], map: [-806.6, 893.6, 132], stall: [-801.2, 889.6, 132], open: [-808, 880, 32] },
+  { name: 'baba', x: -506.4, z: -1432.8, dx: -0.9426, dz: -0.334, long: 14.4, deep: 3.8, side: -1, taxi: [-507.6, -1445.6, 77], map: [-513.8, -1440.6, 114], open: [-500, -1445, 40] },
+];
+
+/** kind, number (`PROP`), x, z (m, city), the way it faces (1/256 turns) */
+const SET: readonly (readonly [number, number, number, number, number])[] = [
+  // ---- west: along the kerb of the way round
+  [PROP.lamp, 1, -967.4, 905, 184], [PROP.lamp, 1, -972.4, 933, 184], [PROP.lamp, 1, -977.4, 961, 184], [PROP.lamp, 1, -983.2, 988, 179],
+  [PROP.piece, 4, -974.1, 943.2, 56], [PROP.piece, 4, -974.6, 946, 56], [PROP.piece, 4, -975.2, 948.8, 56], [PROP.piece, 4, -975.8, 951.6, 56], [PROP.piece, 4, -976.4, 954.4, 56],
+  [PROP.piece, 8, -968.3, 911.4, 56], [PROP.piece, 8, -971.2, 927.6, 56], [PROP.piece, 5, -968, 921.4, 184], [PROP.piece, 5, -978.2, 966, 184], [PROP.piece, 5, -978.7, 968.6, 184], [PROP.piece, 8, -979.3, 971.6, 56],
+  [PROP.piece, 7, -968.9, 930.8, 184], [PROP.piece, 7, -969.2, 932.2, 184],
+  // ---- east: the plaza
+  [PROP.lamp, 3, -816.8, 878.5, 0], [PROP.lamp, 3, -801.6, 877.4, 0], [PROP.lamp, 3, -817.6, 899.6, 0], [PROP.lamp, 3, -799.4, 899, 0], [PROP.lamp, 3, -789, 857.6, 0],
+  [PROP.piece, 4, -820.6, 879.6, 61], [PROP.piece, 4, -820.4, 882.3, 61], [PROP.piece, 4, -820.2, 885, 61], [PROP.piece, 4, -820, 887.7, 61], [PROP.piece, 4, -819.8, 890.4, 61], [PROP.piece, 4, -819.6, 893.1, 61],
+  [PROP.piece, 5, -806.4, 871.6, 0], [PROP.piece, 5, -803.9, 871.8, 0], [PROP.piece, 5, -815.9, 871.6, 0], [PROP.piece, 8, -798.6, 881.2, 64], [PROP.piece, 8, -798.4, 884.2, 64], [PROP.piece, 8, -811, 897.4, 0], [PROP.piece, 8, -808, 897.2, 0],
+  // ---- Takadanobaba: where the pavement widens between the tracks and the way round
+  [PROP.lamp, 1, -508.6, -1452.4, 64], [PROP.lamp, 1, -500.6, -1439.6, 108],
+  [PROP.piece, 4, -510, -1456.6, 192], [PROP.piece, 4, -512.8, -1456.6, 192], [PROP.piece, 4, -510, -1454.6, 192], [PROP.piece, 4, -512.8, -1454.6, 192],
+  [PROP.piece, 8, -511.6, -1446.8, 64], [PROP.piece, 8, -511.6, -1449.6, 64], [PROP.piece, 5, -513, -1448.2, 192], [PROP.piece, 5, -503.9, -1441.1, 108],
+];
+
+/** the pack's sheet with what was set by hand among its props */
+export function withStations(s: Sheet): Sheet {
+  const X = s.i * SHEET, Z = s.j * SHEET;
+  for (const [t, p, x, z, a] of SET) {
+    const i = Math.floor((x - X) / TILE), j = Math.floor((z - Z) / TILE), tile = i >= 0 && j >= 0 && i < PER && j < PER ? s.tiles[j * PER + i] : null;
+    if (!tile) continue;
+    const put: Prop = { t, p, x: Math.round(100 * (x - X - i * TILE)), z: Math.round(100 * (z - Z - j * TILE)), a, level: LEVEL.ground };
+    tile.props.push(put);
+  }
+  return s;
+}
+
+/** posts under the outer edge of a canopy: how far along it, one after another (m from its middle) */
+export const postsOf = ({ long }: Station) => {
+  const n = Math.max(2, Math.round(long / 5.6));
+  return Array.from({ length: n + 1 }, (_, i) => (i / n - 0.5) * (long - 1));
+};
+/** the wall with the machines, and the row of gates beside it: from … to along the canopy (m), as `side` says */
+export const FRONTS = { wall: [0.7, 7.9], gates: [8.6, 13.2], machines: 6 } as const;
+/** a place `u` m along a station's canopy and `v` out of the wall */
+export const placeOf = (s: Station, u: number, v: number): [number, number] => [s.x + s.dx * u - s.dz * v, s.z + s.dz * u + s.dx * v];
+/** `FRONTS` from the canopy's end on: the two ends of a stretch of it, left to right */
+export const spanOf = (s: Station, [a, b]: readonly [number, number]): [number, number] => (s.side < 0 ? [a - s.long / 2, b - s.long / 2] : [s.long / 2 - b, s.long / 2 - a]);
+
+/** What people walk round there: from (x, z) to (x, z), and how thick it is (m, city); `turn`: sine and cosine of a heading, the same in every browser. */
+export function stationBodies(turn: (a: number) => readonly [number, number], put: (ax: number, az: number, bx: number, bz: number, r: number) => void) {
+  for (const s of STATIONS) {
+    for (const u of postsOf(s)) { const [x, z] = placeOf(s, u, s.deep - 0.4); put(x, z, x, z, 0.22); }
+    const [w0, w1] = spanOf(s, FRONTS.wall), [g0, g1] = spanOf(s, FRONTS.gates);
+    put(...placeOf(s, w0, 0.5), ...placeOf(s, w1, 0.5), 0.5), put(...placeOf(s, g0 + 0.5, 1.5), ...placeOf(s, g1 - 0.5, 1.5), 1);
+    put(s.taxi[0], s.taxi[1], s.taxi[0], s.taxi[1], 0.3);
+    for (const k of [-0.5, 0.5]) { const [x, z, a] = s.map, [q, c] = turn(a), X = x + c * k, Z = z - q * k; put(X, Z, X, Z, 0.2); }
+    if (s.stall) { const [x, z, a] = s.stall, [q, c] = turn(a); put(x - c * 0.9, z + q * 0.9, x + c * 0.9, z - q * 0.9, 0.95); }
+  }
+}
+/** whether a place belongs to the square before a station: nobody leaves a vehicle there */
+export const onSquare = (x: number, z: number) => STATIONS.some(({ open: [X, Z, r] }) => (x - X) * (x - X) + (z - Z) * (z - Z) < r * r);

@@ -157,6 +157,17 @@ export function pole(o: StreetOut, q: Placed, seed: number, power: number) {
   o.posts.push(x, z, 0.19, 6);
 }
 const flat = (v: V3): [number, number] => [v[0], v[2]];
+/** What a steel post in the pavement has gathered at the height of one's hand: its owner's plate, stickers, what is left of others, rings of tape; the more, the livelier the street. `R(h)`: how thick it is there. */
+export function aged(o: StreetOut, x: number, y: number, z: number, a: number, R: (h: number) => number, life: number, number: number) {
+  const d = new Dice(Math.imul(Math.round(x * 100) + 7919 * Math.round(z * 100), 48271)), n = d.int(2 + Math.round(3 * life));
+  wrapped(o.faces, x, y, z, a + Math.PI / 2 + d.range(-0.2, 0.2), 1.95, 0.13, 0.058, R(1.95) + 0.004, 'Z', number, d.int(255), 0.45);
+  for (let k = 0, h = d.range(1.2, 1.4); k < n && h < 1.85; k++) {
+    const size = d.range(0.06, 0.13), t = a + d.range(-2.6, 2.6), i = d.pick([22, 22, 13, 14, 18, 22, 22]);
+    i === 22 ? scrap(o.faces, x, y, z, t, h, size, R(h) + 0.0035, d.pick([22, 14, 17, 31]), d) : wrapped(o.faces, x, y, z, t, h, size, size, R(h) + 0.0035, 'Y', i, k, 0.9), (h += size * d.range(0.5, 1.3));
+  }
+  // (tape that held a notice once: a turn or two of it, one end loose)
+  if (d.chance(0.35)) { const h = d.range(1.3, 2.3), r = R(h) + 0.002; o.low.tube(x, z, y + h, y + h + d.pick([0.018, 0.045, 0.05]), r, r, 12, paint(d.pick(['#b9b4a2', '#d7d6cf', '#8f8b7c', '#2c2d2d']), STUFF.worn), false); }
+}
 /** a lamp's lens: how bright it is comes from the time of day */
 const LENS: Paint = [1, 0.98, 0.94, STUFF.lamp];
 

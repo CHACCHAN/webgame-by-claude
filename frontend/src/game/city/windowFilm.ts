@@ -8,8 +8,8 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 /**
  * What the businesses upstairs have on their windows: a letter a pane, a window printed all over, a frosted band, sheets of
  * paper (the sheet `glass`: `tools/city/signs/glass.js`). Who has something is thrown per storey and four windows from the wall's
- * own number: most on the lower floors, more where the streets live by night. Where they do not, or where a house has no shop at its foot (the offices
- * by the city hall, institutions), hardly anybody has: a lawyer's or a dentist's name in letters of a hand's breadth (`QUIET`), never karaoke. The wall's shader asks twice: `filmOf` where it
+ * own number: most on the lower floors, more where the streets live by night, fewer over the shops of a street that sleeps then. Where a house has no shop
+ * at its foot (the offices by the city hall, institutions), hardly anybody has: a lawyer's or a dentist's name in letters of a hand's breadth (`QUIET`), never karaoke. The wall's shader asks twice: `filmOf` where it
  * works out whether the room is lit (who has his windows printed is open at night), `filmAt` on the pane.
  *
  * And where there is something to eat and drink upstairs (`diner`, `dinerCell`): the room behind is then one of the shops' pictures (a tavern, a noodle
@@ -17,7 +17,9 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  */
 export const FILM = {
   /** how many of the storeys right over the shops have something, where the streets live by night and elsewhere; by how much fewer a storey higher (e-folds) */
-  lively: 0.66, quiet: 0.09, higher: 0.3,
+  lively: 0.66, quiet: 0.07, higher: 0.3,
+  /** … over the shops of a street that does not live by night */
+  trade: 0.36,
   /** … and what is left of that on a lively street in a house without a shop at its foot */
   office: 0.12,
   /** how wide a cell of the sheet (drawn 1.16) may be made against its height */
@@ -51,14 +53,14 @@ export function filmOf({ seed, col, row, bays, front, street, lively: awake, sho
   // (four windows are one tenant's; the rest at the wall's end another's)
   const group: N = floor(col.div(4)), k: N = col.sub(group.mul(4)), n: N = min(bays.sub(group.mul(4)), 4), id: N = seed.mul(61).add(group.mul(7)).add(row).toVar();
   const offers: N = select(front.equal(FRONT.ribbon).or(front.equal(FRONT.office)).or(front.equal(FRONT.small)).or(front.equal(FRONT.mixed)), float(1), float(0));
-  const lively: N = awake.mul(trade).toVar(), share: N = mix(mix(float(FILM.quiet), float(FILM.lively * FILM.office), awake), float(FILM.lively), lively).mul(exp(row.sub(1).mul(-FILM.higher))).mul(offers).mul(street).mul(step(0.5, row));
+  const lively: N = awake.mul(trade).toVar(), share: N = mix(mix(mix(float(FILM.quiet), float(FILM.trade), trade), float(FILM.lively * FILM.office), awake), float(FILM.lively), lively).mul(exp(row.sub(1).mul(-FILM.higher))).mul(offers).mul(street).mul(step(0.5, row));
   const thrown: N = rnd(id, 61).toVar(), some: N = step(thrown, share).toVar(), kind: N = rnd(id, 62).toVar();
-  // which one: from the house's own number on, so that no two of its tenants have the same
-  const pick: N = floor(rnd(seed.mul(61), 63).mul(64)).add(group.mul(3)).add(row.mul(7)).toVar(), of = (n: number): N => pick.sub(floor(pick.div(n).add(0.001)).mul(n));
+  // which one: from the house's own number on, so that no two of its tenants have the same (two windows are one's: four with the same print looked stamped; 12 = 3 × 4: a word of four letters stays one word)
+  const pair: N = floor(k.mul(0.5)), pick: N = floor(rnd(seed.mul(61), 63).mul(64)).add(group.mul(3)).add(row.mul(7)).add(pair.mul(12)).toVar(), of = (n: number): N => pick.sub(floor(pick.div(n).add(0.001)).mul(n));
   // words of four letters, of two (and beside them another's), or windows that say what they have to say by themselves
-  const pair: N = floor(k.mul(0.5)), odd: N = k.sub(pair.mul(2));
+  const odd: N = k.sub(pair.mul(2));
   const four: N = step(3.5, n).mul(step(kind, 0.2)).mul(lively), two: N = step(1.5, n).mul(step(kind, 0.36)).mul(float(1).sub(four)).mul(float(1).sub(pair)).mul(lively);
-  const calm: N = of(5), still: N = mix(mix(mix(mix(float(QUIET[0]), float(QUIET[1]), step(0.5, calm)), float(QUIET[2]), step(1.5, calm)), float(QUIET[3]), step(2.5, calm)), float(QUIET[4]), step(3.5, calm)), whose: N = mix(still, of(20), lively).toVar();
+  const calm: N = of(5), still: N = mix(mix(mix(mix(float(QUIET[0]), float(QUIET[1]), step(0.5, calm)), float(QUIET[2]), step(1.5, calm)), float(QUIET[3]), step(2.5, calm)), float(QUIET[4]), step(3.5, calm)), whose: N = mix(still, of(20), trade).toVar();
   const slot: N = mix(mix(whose.mul(2).add(odd), of(4).mul(2).add(40).add(odd), two), of(4).mul(4).add(48).add(k), four);
   // (not every window of a tenant has something on it, but a word has all its letters)
   const whole: N = mix(step(rnd(id, k.add(5), 64), 0.8), float(1), max(four, two));

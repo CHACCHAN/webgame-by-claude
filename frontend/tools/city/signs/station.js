@@ -1,0 +1,61 @@
+// What stands on the squares before the stations (`src/game/city/squares.ts`): the names over their entrances, the face of a ticket
+// machine, the top of a gate, the fares over them, a taxi rank's board, the numbers of the bus stops, a building site's notice. Put into what is left of the
+// sheet `names`: beside the last tenants' plates, in the last fascia's place, in the strip at the right edge (`SQUARES` in signs.ts has their places).
+/* global window */
+window.STATION = (K) => {
+  const { g, rnd, text, fill, disc, poly, box, round, arrow } = K, W0 = '#f7f8f6', INK = '#17191b', GRN = '#0a7d45', BLU = '#0d4ea2', RED = '#c8161d', GREY = '#aeb3b5';
+  const at = (x, y, w, h, body) => { g.save(), g.beginPath(), g.rect(x, y, w, h), g.clip(), g.translate(x, y), body(w, h), g.restore(); };
+  /** a station's name: black on white over a green line; its Latin name, the exit */
+  const name = (t, latin, exit) => (w, h) => {
+    fill(W0, 0, 0, w, h), fill(GRN, 0, h - 10, w, 10);
+    const a = exit ? w * 0.6 : w - 90;
+    text(t, 22, 14, a, 40, 'ud', INK, { stretch: 1.25, align: 'left' }), text(latin, 22, 60, a, 13, 'latinl', '#3a3d40', { stretch: 1.6, align: 'left' });
+    if (exit) round(w - 112, 16, 92, 46, 5, '#f0b400'), text(exit, w - 102, 23, 72, 32, 'ud', INK, { stretch: 1.3 });
+    else g.save(), (g.strokeStyle = GRN), (g.lineWidth = 7), g.beginPath(), g.arc(w - 44, 38, 19, 0, 7), g.stroke(), g.restore();
+  };
+  at(1232, 968, 352, 88, name('高田馬場駅', 'Takadanobaba Station', '早稲田口')), at(1584, 968, 352, 88, name('新宿駅', 'Shinjuku Station', '東口')), at(1536, 1920, 384, 96, name('新宿駅', 'Shinjuku Station', '西口'));
+  // ---- a ticket machine: its screen, the keys, notes, coins, the slot for the card, the tray
+  at(1936, 0, 112, 168, (w, h) => {
+    fill('#d5d8d6', 0, 0, w, h), fill('#e6007e', 0, 0, w, 14), text('きっぷ・チャージ', 8, 2, w - 16, 10, 'ud', '#fff', { stretch: 1.6 });
+    round(10, 22, 70, 52, 3, '#0f1720'), fill('#dbe9f4', 14, 26, 62, 44);
+    for (let k = 0; k < 9; k++) round(17 + (k % 3) * 20, 30 + Math.floor(k / 3) * 13, 17, 10, 1, ['#1c6fc0', '#2a8a4a', '#d8702a'][k % 3]);
+    for (let k = 0; k < 8; k++) round(86 + (k % 2) * 11, 24 + Math.floor(k / 2) * 12, 9, 9, 1, '#5a6064');
+    fill('#22262a', 12, 84, 40, 7), fill('#3fae5a', 14, 86, 5, 3), fill('#22262a', 62, 82, 8, 14), fill('#22262a', 80, 84, 22, 9), round(14, 102, 84, 22, 3, '#1b1e21'), fill('#8f9698', 18, 105, 76, 3);
+    fill('#f4f4f0', 14, 132, 38, 22);
+    for (let k = 0; k < 5; k++) fill('#777', 17, 135 + k * 4, 22 + rnd() * 10, 1.5);
+    fill('#f0b400', 60, 132, 38, 22), text('お困りの時', 62, 136, 34, 8, 'ud', INK, { stretch: 1.6 }), fill(RED, 72, 147, 14, 5), fill('rgba(0,0,0,.25)', 0, 0, 2, h), fill('rgba(0,0,0,.25)', w - 2, 0, 2, h);
+  });
+  // ---- a taxi rank's board
+  at(1936, 168, 112, 168, (w, h) => {
+    fill(W0, 0, 0, w, h), fill(BLU, 0, 0, w, 62), round(26, 22, 60, 22, 5, '#fff'), poly([[38, 24], [46, 10], [68, 10], [76, 24]], '#fff'), disc(40, 46, 6, '#fff'), disc(72, 46, 6, '#fff'), disc(40, 46, 3, BLU), disc(72, 46, 3, BLU);
+    text('タクシーのりば', 8, 70, w - 16, 22, 'ud', INK, { stretch: 1.6 }), text('TAXI', 32, 98, 48, 16, 'latin', INK), arrow(20, 134, 72, 28, BLU), text('お乗りの方は一列に', 10, 152, w - 20, 9, 'udr', INK, { stretch: 1.6 });
+  });
+  // ---- the numbers of the stops and where their buses go
+  [['1', '都庁前・中央公園', '#d8702a'], ['2', '中野・野方', GRN], ['3', '早稲田・王子駅', BLU], ['4', '渋谷・代々木', '#7a3a9a'], ['5', '小滝橋車庫', RED]].forEach(([n, to, c], k) => at(1936, 336 + 48 * k, 112, 48, (w, h) => {
+    fill(W0, 0, 0, w, h), fill(c, 0, 0, 34, h), text(n, 9, 9, 16, 30, 'latin', '#fff', { stretch: 1.4 }), text(to, 39, 9, 69, 16, 'ud', INK, { stretch: 1.6, align: 'left' }), text(`宿${20 + k * 7}・宿${41 + k * 3}`, 39, 32, 50, 9, 'latinl', '#555', { align: 'left' });
+  }));
+  // ---- the top of a gate: where the card goes, the way through
+  at(1936, 576, 112, 64, (w, h) => { fill('#c9cdcc', 0, 0, w, h), round(8, 10, 44, 44, 4, '#1c55b8'), text('タッチ', 13, 24, 34, 15, 'ud', '#fff', { stretch: 1.6 }), fill('#22262a', 62, 14, 26, 6), round(62, 30, 40, 22, 2, '#101417'), arrow(68, 41, 28, 14, '#35d07a'); });
+  // ---- a building site's notice
+  at(1936, 640, 112, 160, (w, h) => {
+    fill(W0, 0, 0, w, h), fill(GRN, 0, 0, w, 40), fill('#fff', 50, 6, 12, 28), fill('#fff', 42, 14, 28, 12), fill('#d9e6dc', 0, 40, w, 2), text('安全第一', 12, 46, w - 24, 22, 'goth', GRN, { stretch: 1.4 });
+    text('ご迷惑をおかけします', 6, 76, w - 12, 12, 'ud', INK, { stretch: 1.7 }), text('駅舎改良工事', 8, 94, w - 16, 16, 'ud', RED, { stretch: 1.6 });
+    for (let k = 0; k < 6; k++) fill('#8a8d8e', 10, 118 + k * 6, 60 + rnd() * 30, 1.6);
+    box(4, 114, w - 8, 40, GREY, 1);
+  });
+  // ---- the lines and their fares, over the machines
+  at(1936, 800, 112, 100, (w, h) => {
+    fill(W0, 0, 0, w, h), text('運賃案内', 6, 4, 40, 9, 'ud', INK, { stretch: 1.4 });
+    g.lineWidth = 4;
+    [['#7fbf26', [[20, 30], [92, 26], [98, 60], [70, 84], [24, 78], [16, 50], [20, 30]]], ['#f0a400', [[2, 52], [110, 50]]], ['#e8641b', [[4, 60], [44, 60], [66, 42], [108, 40]]], [BLU, [[48, 20], [50, 96]]], [RED, [[78, 14], [60, 96]]]].forEach(([c, p]) => { g.strokeStyle = c, g.beginPath(), p.forEach(([x, y]) => g.lineTo(x, y)), g.stroke(); });
+    for (let k = 0; k < 46; k++) { const x = 6 + rnd() * 98, y = 18 + rnd() * 74; round(x - 3, y - 2, 7, 5, 1, '#fff'), fill('#333', x - 2, y - 0.5, 5, 1.4); }
+  });
+  // ---- the way to other things: a map of the quarter
+  at(1936, 900, 112, 112, (w, h) => {
+    fill('#e9ebe4', 0, 0, w, h);
+    for (let k = 0; k < 26; k++) fill(['#d2d5cc', '#c6d6bf', '#ddd4c4'][k % 3], rnd() * w, 16 + rnd() * 90, 8 + rnd() * 18, 6 + rnd() * 14);
+    for (const y of [36, 66, 90]) fill('#fff', 0, y, w, 5);
+    for (const x of [24, 62, 88]) fill('#fff', x, 16, 5, 96);
+    fill('#7a7f84', 40, 16, 7, 96), disc(66, 60, 5, RED), fill(INK, 0, 0, w, 15), text('周辺案内図', 8, 3, 62, 9, 'ud', '#fff', { stretch: 1.4 }), text('i', 98, 2, 8, 11, 'latin', '#fff');
+  });
+};
