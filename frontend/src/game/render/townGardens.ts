@@ -92,3 +92,23 @@ export function gardens(terrain: TerrainData, ids: string[], views?: (x: number,
   }
   return plants;
 }
+
+/** Nobody mows the corner between the last house, the lane and the road: grass to the knee, stands of pampas grass where the
+ * footway ends (quality ultra and high; in the undergrowth's own batches). */
+export function gardenGrass(terrain: TerrainData, ids: string[], views?: (x: number, z: number) => number) {
+  const plants: Planted[] = [], random = rng(733), last = town.houses[town.houses.length - 1], [, , [bend, north], [end, south]] = town.lane;
+  for (let k = 0; k < 2600; k++) {
+    const x = -18 + random() * 48, z = 996 + random() * 24, roll = random(), grown = noise2(x / 5, z / 5), yaw = random() * 2 * Math.PI, seed = random(), tint = random(), size = random();
+    if (!inKirifuriTown(x, z, 0)) continue;
+    // clear of the lane and its footways, of the house's plot, and of the paving by the road
+    if (z - north - Math.max(0, Math.min(1, (x - bend) / (end - bend))) * (south - north) < 6.4) continue;
+    if (Math.abs(x - last.x) < 8.6 && Math.abs(z - last.z) < 8) continue;
+    if (grown < -0.25 + 0.3 * roll) continue;
+    const id = roll < 0.05 && grown > 0.1 ? 'susuki' : 'kusa', species = ids.indexOf(id);
+    if (species < 0) continue;
+    const { y, nx, nz } = rootingPoint(terrain.near, x, z), scale = (id === 'kusa' ? 0.8 : 0.62) * (0.7 + 0.6 * size);
+    if (views && y + (SPECIES[id].tall ?? 0.5) * scale > Math.max(views(x, z), y + UNDER_EYE)) continue;
+    plants.push({ species, variant: Math.floor(seed * 8), x, z, y: y - 0.03, nx, nz, seed, yaw, scale, girth: 0.9 + 0.3 * size, tint, small: 1, casts: false });
+  }
+  return plants;
+}

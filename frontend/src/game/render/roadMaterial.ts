@@ -262,7 +262,11 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
   }
   polish = polish.mul(mB.a.mul(0.6).add(0.55)) as Float;
   col = col.mul(polish.mul(0.12).add(1)).mul(float(1).sub(oil.mul(0.115))) as unknown as Vec3;
-  rough = rough.sub(polish.mul(0.095)) as Float;
+  // (the tyres reach the tops of the stones only, and no track is polished alike for long: one smooth band stood in a low sun
+  // like a stroke of satin varnish)
+  rough = (laid
+    ? rough.sub(polish.mul(smoothstep(0.3, 0.72, mA.a.mul(0.45).add(marks2.b.mul(0.35)).add(marks.b.mul(0.2))).mul(0.8).add(0.3)).mul(0.074)).add(polish.mul(float(0.5).sub(laid.height)).mul(0.13))
+    : rough.sub(polish.mul(0.095))) as Float;
 
   // cracks. Under the wheels of an old section the surface has tired into a net of small pieces, for some metres here
   // and there; single cracks run across a lane where the road shrank in the cold, along the joint between the two lanes'

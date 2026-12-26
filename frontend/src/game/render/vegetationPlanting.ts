@@ -715,6 +715,8 @@ export function plantOverhang(track: Track, terrain: TerrainData, opts: Overhang
         if (!opts.clear({ x, y: foot.y + 0.3, z }, 0.55)) continue;
         // no view is closed: none passes over its foot, and under the crown over the road one still looks out
         const long = Math.hypot(cx - x, cz - z), dx = (cx - x) / long, dz = (cz - z) / long;
+        // (behind the face of a wall the stem would lean out through it: free for as far up as a wall reaches)
+        if ([1.2, 2.1, 3, 3.9, 4.8, 5.7].some((h) => !opts.clear({ x: x + dx * h * 0.24, y: foot.y + h, z: z + dz * h * 0.24 }, 0.6))) continue;
         if (opts.views(x, z) !== Infinity || !framed(x + dx * 4, z + dz * 4, cy + OVER_LANE)) break;
         // the leaves stay over whoever drives under them: grown taller, another shape, or no tree here
         const passes = (v: number, k: number) => lowest[v % lowest.length].every((low, q) => (q + 1) * k < away - 0.4 || above + (low - 0.4) * k > OVER_LANE);

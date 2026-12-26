@@ -54,8 +54,9 @@ export function waterSurface(detail: number, openSea: boolean, lakeside = false,
     const ray = reflect(v.negate(), n).toVar();
     const cosine = dot(n, v).clamp(0, 1);
     // What is seen of rough water at a flat angle are the near sides of its waves: they look up at the hill or at the sky over
-    // it, and more steeply, so they mirror less. That, and not a blur, tells the wind's streaks from the smooth water.
-    const lean = detail >= 3 && !openSea ? far.mul(ruffled.mul(0.17).add(0.012)).add(SKY.overcast.mul(0.03)).toVar() : float(0);
+    // it, and more steeply, so they mirror less. That, and not a blur, tells the wind's streaks from the smooth water. (Near by
+    // too: against a low sun the water below the road was one white sheet, like snow.)
+    const lean = detail >= 3 && !openSea ? mix(0.55, 1, far).mul(ruffled.mul(0.17).add(0.016)).add(SKY.overcast.mul(0.03)).toVar() : float(0);
     const f = float(1).sub(cosine.add(lean.mul(0.8)).min(1)).pow(5).mul(1 - WATER_F0).add(WATER_F0);
     const width = far.mul(ruffled.mul(0.02).add(detail >= 3 ? 0.024 : 0.033)).add(0.009).add(SKY.overcast.mul(0.04)).toVar();
     // At grazing angles a tilted wave can send the ray into another wave. Only the upward

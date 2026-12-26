@@ -57,7 +57,7 @@ def crown(f):
 
 
 RECIPE = {
-    'trunk': dict(height=17.0, vary=0.1, radius=0.27, segs=20, sides=12, rep=2.0, taper=1.08, lean=0.035, wiggle=0.012, flare=0.5),
+    'trunk': dict(height=17.0, vary=0.1, radius=0.27, segs=20, sides=12, rep=2.0, taper=1.08, lean=0.035, wiggle=0.012, flare=0.42, collar=0.24),
     'levels': [
         # the boughs: out and a little down, sagging under their own weight, the tips turned up; steeper near the top
         dict(n=138, span=(0.28, 0.99), bias=0.86, angle=lambda f, r: 101 - 60 * f ** 1.34 + r.n(8), length=lambda f, p, r: crown(f) * r.u(0.77, 1.11),

@@ -45,7 +45,7 @@ import { LensShapes, lensMaterial, METAL } from './structureMaterials';
 import { buildAirbaseScenery } from './airbaseScenery';
 import { buildTougeStructures, vendingSite } from './tougeStructures';
 import { lakesideTown } from './lakesideTown';
-import { gardenGravel, gardens } from './townGardens';
+import { gardenGrass, gardenGravel, gardens } from './townGardens';
 import { parkAtLake } from './parkedCars';
 import { KIRIFURI_TOWN, KIRIFURI_F1 } from '../track/kirifuriTown';
 import { CALDERA, RIDGE } from '../track/landforms';
@@ -1559,6 +1559,7 @@ export function buildClutter(
       planted.under = planted.under.filter(opts.walls.keep(underSet.species));
     }
     if (terrain.landform === CALDERA) planted.cover.push(...gardens(terrain, coverSet.ids, opts.views));
+    if (terrain.landform === CALDERA && veg.tier === 'full') planted.under.push(...gardenGrass(terrain, underSet.ids, opts.views));
     const full = veg.tier === 'full', compact = veg.tier === 'compact';
     const forests = [
       new Forest(coverSet.species, planted.cover, {

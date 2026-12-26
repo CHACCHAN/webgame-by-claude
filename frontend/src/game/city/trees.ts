@@ -18,14 +18,16 @@ import { STREET_TREES, THING } from './planting';
 
 /** how each is seen (its leaves' colour is painted into its model) */
 const LOOK: Record<(typeof STREET_TREES)[number]['id'], PlantLook> = {
-  icho: { translucency: 1.2, wind: 0.8 },
-  keyaki: { translucency: 1.1 },
-  suzukake: { translucency: 1.1, wind: 0.8 },
-  sakura: { translucency: 1 },
+  // (a crown in the sun is dark: a leaf throws back a twelfth of the light. The models' leaves are painted as a leaf looks by
+  // itself, and a street of them stood lime green before the houses)
+  icho: { hue: [0.6, 0.62, 0.82], translucency: 0.7, wind: 0.8 },
+  keyaki: { hue: [0.86, 0.84, 1], translucency: 0.65 },
+  suzukake: { hue: [0.66, 0.64, 0.86], translucency: 0.65, wind: 0.8 },
+  sakura: { hue: [0.98, 0.98, 1.1], translucency: 0.6 },
   // (evergreen leaves are thick)
-  kusu: { translucency: 0.8 },
-  shirakashi: { translucency: 0.6, wind: 0.7 },
-  tsutsuji: { translucency: 0.7, wind: 0.25 },
+  kusu: { hue: [0.6, 0.6, 0.86], translucency: 0.45 },
+  shirakashi: { translucency: 0.4, wind: 0.7 },
+  tsutsuji: { translucency: 0.45, wind: 0.25 },
 };
 /** how far a crown leans per step of its instance's `lean` (`forestInstances.ts`: 0 … 7) */
 const LEAN = 0.025;

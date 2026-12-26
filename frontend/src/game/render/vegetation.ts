@@ -525,7 +525,7 @@ const leafCut = (a: N, span: N, seed: N): N =>
   a.greaterThan(fract(grain(float(2)).add((positionView as N).z.mul(1.618)).add(seed)).mul(2).sub(1).mul(span.y).add(span.x));
 
 /**
- * How deep a crown is (quality ultra, live for a pair: 0 = as the models' occlusion says it). The leaves of a crown
+ * How deep a crown is (medium and up, live for a pair: 0 = as the models' occlusion says it). The leaves of a crown
  * take the light one by one and most of them stand in others' shade; its cards take it as one sheet, and a tree at ten
  * to fifty metres was a flat wash of one green. So the occlusion counts twice (the leaves outside keep their light),
  * once more for wood, whose bare boughs drew pale sticks across the dark inside, and no bough is as light as the next.
@@ -968,7 +968,7 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
   } else mat.maskNode = mask;
   const leaf: N = texN.a;
   const hue: N = foliageTint(I.tint);
-  const deep = soft && tree;
+  const deep = tree && !compact;
   const ao: N = deep ? mix(crownShade(veg), 1, crownFill).toVar() : veg.r;
   // Albedo already carries the bough's occlusion. Ease the second application on
   // exposed, translucent leaves seen against the morning sun. Keep the shaded
@@ -977,7 +977,7 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
     ? varying(smoothstep(0.55, 0.95, I.behind).mul(float(1).sub(night)).mul(smoothstep(0.45, 0.8, ao)))
     : null;
   const through: N = tree ? mix(ao, 1, rim.mul(leaf).mul(float(1).sub(far))) : ao;
-  const bark = deep && normals && !town && naturePhotos() ? photoBark(I, veg, leaf) : null;
+  const bark = deep && soft && normals && !town && naturePhotos() ? photoBark(I, veg, leaf) : null;
   const plain: N = tex.rgb.mul(mix(vec3(1), hue, leaf.mul(0.75).add(0.25)));
   const albedo: N = byNight(
     (bark ? mix(plain.mul(bark.bare), bark.colour.mul(bark.open.mul(0.5).add(0.5)), bark.share) : plain)

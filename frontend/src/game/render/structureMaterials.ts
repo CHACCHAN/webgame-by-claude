@@ -142,7 +142,10 @@ export function metalMaterial(layout: 'road' | 'motorway' = 'road'): MeshStandar
   // Flecks of dull zinc show through the white paint before the
   // coating is eaten through. The motorway has exposed steel already.
   const wear = n.a.mul(0.58).add(fine.a.mul(0.42));
-  const flake = bay ? float(0) : smoothstep(0.79, 0.93, wear).mul(rail);
+  // (what scrapes along a rail leaves its mark along it. With the fine noise, which hangs down like rain, the bare places were
+  // dark hooks across the beam, the same row of them on every length)
+  const scrape = bay ? null : (texture(macro, strip.div(vec2(1.43, 0.23)).add(vec2(b.mul(1.3), a.mul(1.7)))) as unknown as Vec4);
+  const flake = scrape ? smoothstep(0.76, 0.9, scrape.a.mul(0.6).add(n.a.mul(0.4))).mul(rail) : float(0);
   let rusty = smoothstep(0.73, 0.91, wear.sub(rail.mul(0.068))).mul(smoothstep(0.03, 0.12, pbr.x)) as Float;
   let stained: Float = float(0);
   if (!bay) {

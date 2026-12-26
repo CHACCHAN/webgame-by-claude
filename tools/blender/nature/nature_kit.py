@@ -122,14 +122,25 @@ class Geo:
         return sum(len(t) for t in self.T)
 
 
-def tube(geo, pts, rad, sides, rep, ao, sway, phase, collar=0, rings=False):
+def tube(geo, pts, rad, sides, rep, ao, sway, phase, collar=0, rings=False, foot=None):
     """
     A branch: rings of `sides` around the path. Bark: u runs along the branch and turns back every `rep` metres
     (mirrored repeat: the texture needs no wrap and the mesh no seam rings), v once around inside the bark band.
-    `rings`: it turns at rings only, as it does on a trunk with a `collar`.
+    `rings`: it turns at rings only, as it does on a trunk with a `collar`. `foot` = (flare, its height): the spans at the ground
+    get rings of their own, and the roots run out into it (a trunk of half-metre spans stood on a lawn like a cut-off cone).
     """
     pts = np.asarray(pts, float)
     n = len(pts)
+    at = np.arange(n, dtype=float)
+    if foot:
+        y0, whole = pts[:, 1], n
+        fine = [i + k / 5 for i in range(n - 1) if y0[i] < 0.75 for k in range(1, 5)]
+        t = np.sort(np.concatenate([at, fine]))
+        bare = rad / (1 + foot[0] * np.exp(-np.maximum(y0, 0) / foot[1]))
+        pts = np.stack([np.interp(t, at, pts[:, k]) for k in range(3)], axis=1)
+        rad = np.interp(t, at, bare) * (1 + foot[0] * np.exp(-np.maximum(pts[:, 1], 0) / foot[1]))
+        ao, sway = np.interp(t, at, ao), np.interp(t, at, sway)
+        at, n = t, len(t)
     tang = np.gradient(pts, axis=0)
     tang /= np.linalg.norm(tang, axis=1, keepdims=True) + 1e-12
     side = perp(tang[0])
@@ -138,13 +149,13 @@ def tube(geo, pts, rad, sides, rep, ao, sway, phase, collar=0, rings=False):
     if rings:
         # Turn the mirrored bark at rings. Folding a repeat midway through a span
         # could map both rings to the same texel, stretching it over metres of trunk.
-        steps = max(1, round(rep * (n - 1) / arc[-1]))
+        steps = max(1, round(rep * (at[-1]) / arc[-1]))
     P, N, UV, C = [], [], [], []
     for i in range(n):
         # carry the frame along (no twist)
         side = unit(side - tang[i] * np.dot(side, tang[i]))
         bi = np.cross(tang[i], side)
-        x = i / steps if rings else arc[i] / rep
+        x = at[i] / steps if rings else arc[i] / rep
         u = 1 - abs((x % 2) - 1)
         for k in range(sides + 1):
             a = 2 * math.pi * k / sides
@@ -164,8 +175,12 @@ def tube(geo, pts, rad, sides, rep, ao, sway, phase, collar=0, rings=False):
         around = np.reshape(P, (n, sides + 1, 3))
         angles = np.arange(sides + 1) * (2 * math.pi / sides)
         flutes = (0.5 + 0.5 * np.cos(4 * angles + 0.65 * np.sin(3 * angles))) ** 2
-        foot = np.clip(1 - np.maximum(pts[:, 1], 0) / 1.65, 0, 1) ** 2
-        scale = 1 + collar * foot[:, None] * (flutes - 0.2)
+        height = np.maximum(pts[:, 1], 0)
+        root = np.clip(1 - height / 1.65, 0, 1) ** 2
+        scale = 1 + collar * root[:, None] * (flutes - 0.2)
+        if foot:
+            # (the roots themselves, each its own size: they leave the stem a hand above the ground)
+            scale = scale + collar * np.exp(-height / 0.15)[:, None] * (flutes * (1.5 + 0.7 * np.sin(2 * angles + 1)) - 0.15)
         P = pts[:, None] + (around - pts[:, None]) * scale[:, :, None]
         along = np.gradient(P[:, :-1], axis=0)
         across = np.roll(P[:, :-1], -1, 1) - np.roll(P[:, :-1], 1, 1)
@@ -173,7 +188,7 @@ def tube(geo, pts, rad, sides, rep, ao, sway, phase, collar=0, rings=False):
         N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-9)
         N = np.concatenate([N, N[:, :1]], axis=1)
         C = np.reshape(C, (n, sides + 1, 4))
-        C[:, :, 0] *= 1 - foot[:, None] * (0.5 - 0.25 * flutes)
+        C[:, :, 0] *= 1 - root[:, None] * (0.5 - 0.25 * flutes)
     geo.add(P, N, UV, C, T, False)
 
 
@@ -824,7 +839,9 @@ class Tree:
         tk = self.spec['trunk']
         t = self.trunk
         if not tk.get('hidden'):
-            tube(g, t.pts, t.rad, tk.get('sides', 12), tk.get('rep', 2.0), np.ones(len(t.pts)), np.zeros(len(t.pts)), 0.0, tk.get('collar', 0))
+            roots = tk.get('collar', 0)
+            tube(g, t.pts, t.rad, 20 if roots else tk.get('sides', 12), tk.get('rep', 2.0), np.ones(len(t.pts)), np.zeros(len(t.pts)), 0.0, roots,
+                 foot=(tk.get('flare', 0.45), tk.get('flare_h', 0.5)) if roots else None)
         for b in t.walk():
             if b.level == 0:
                 continue
@@ -1024,12 +1041,13 @@ def _nodes(name):
     return m, nt, nt.nodes.new('ShaderNodeOutputMaterial')
 
 
-def bake_material(kind, image=None, frame='top', ao_dist=0.0, alpha_image=None):
+def bake_material(kind, image=None, frame='top', ao_dist=0.0, alpha_image=None, relief=None):
     """
     Emission-only materials for the bakes. kind: 'albedo' (the colour attribute, or `image` × the attribute's
     occlusion), 'normal' (the shading normal in the picture's frame: 'top' = camera looking down −Z and normals
     turned to face it, 'front' = camera looking along +Y, normals as they are), 'mask' (thickness: the attribute's
-    alpha, or the image's). `alpha_image` (default `image`) cuts the cards out.
+    alpha, or the image's). `alpha_image` (default `image`) cuts the cards out. `relief`: the normal map the cards wear:
+    a bough's picture has the turn of each leaf in it, or from twenty metres on its cards are lit as sheets of paper.
     """
     m, nt, out = _nodes(f'bake_{kind}')
     N, Lk = nt.nodes.new, nt.links.new
@@ -1060,7 +1078,15 @@ def bake_material(kind, image=None, frame='top', ao_dist=0.0, alpha_image=None):
     elif kind == 'normal':
         geo = N('ShaderNodeNewGeometry')
         sep = N('ShaderNodeSeparateXYZ')
-        Lk(geo.outputs['Normal'], sep.inputs[0])
+        turned = geo.outputs['Normal']
+        if relief is not None:
+            rtex = N('ShaderNodeTexImage')
+            rtex.image = relief
+            nmap = N('ShaderNodeNormalMap')
+            nmap.uv_map = 'UVMap'
+            Lk(rtex.outputs['Color'], nmap.inputs['Color'])
+            turned = nmap.outputs['Normal']
+        Lk(turned, sep.inputs[0])
         comb = N('ShaderNodeCombineXYZ')
         if frame == 'top':
             # (Cycles hands out the normal already turned towards the viewer on a back face: what a sprite wants)
@@ -1350,7 +1376,7 @@ def bake_boughs(species, tree, leaf_png, leaf_n_png, tmp):
     img = bpy.data.images.load(leaf_png)
     imgn = bpy.data.images.load(leaf_n_png)
     imgn.colorspace_settings.name = 'Non-Color'
-    mats = {'albedo': bake_material('albedo', image=img), 'normal': bake_material('normal', image=img), 'mask': bake_material('mask', image=imgn, alpha_image=img)}
+    mats = {'albedo': bake_material('albedo', image=img), 'normal': bake_material('normal', image=img, relief=imgn), 'mask': bake_material('mask', image=imgn, alpha_image=img)}
     return render_passes([o1, o2], ['albedo', 'normal', 'mask'], mats, os.path.join(tmp, 's2'), TEX, SPR_H, 16)
 
 
