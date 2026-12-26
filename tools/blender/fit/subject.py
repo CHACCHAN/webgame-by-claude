@@ -11,7 +11,7 @@ Where a subject's things lie. No tool of this folder knows a name or a path of i
   the working folder, never in git:   $FIT_HOME/<id>/                        (FIT_HOME: default ~/fit)
       ref/<photo>.jpg    the photographs;  solved/  the solution being worked on;  glb/, parts/  models taken apart
 
-`subject.py <id>` says what there is.  FITDATA=<folder> names one more folder of subjects (a trial outside the repository).
+`subject.py <id>` says what there is.  "-" is no subject at all: for looking at a file (soft.py - out.jpg --src glb:<file>).  FITDATA=<folder> names one more folder of subjects (a trial outside the repository).
 """
 import importlib.util
 import json
@@ -40,7 +40,7 @@ def _families():
 class Subject:
     def __init__(self, name):
         family, _, self.id = name.rpartition('/')
-        found = [d / self.id for d in _families() if (d / self.id).is_dir() and family in ('', d.parent.name)]
+        found = [d / self.id for d in _families() if (d / self.id).is_dir() and family in ('', d.parent.name)] if name != '-' else [home() / '-']
         if not found:
             sys.exit(f'no folder for "{name}": make tools/blender/<family>/fitdata/{self.id}/ (README §1), or name the folder of folders in FITDATA')
         if len(found) > 1 and not os.environ.get('FITDATA'):
