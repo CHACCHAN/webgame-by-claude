@@ -17,9 +17,10 @@ export const SHEETING = -1;
 /**
  * What a wall has (bits of `grid.z`). `home`: windows on the ground floor too. `street`: looks on a street, so its upper
  * floors carry the fire brigade's marks. Over them, from `skin` on, what a blank wall is made of (`SKIN`); `washed`: lamps light it by night, from
- * the canopy up or from the coping down.
+ * the canopy up or from the coping down. `trade`: there are shops at its foot,
+ * and taverns and schools over them that say so on their windows (`windowFilm.ts`); near the player, where the shops are built, it stands for `shop` over them.
  */
-export const HAS = { shop: 1, balcony: 2, blank: 4, lively: 8, lobby: 16, shutter: 32, home: 64, street: 128, skin: 256, washed: 2048 } as const;
+export const HAS = { shop: 1, balcony: 2, blank: 4, lively: 8, lobby: 16, shutter: 32, home: 64, street: 128, skin: 256, washed: 2048, trade: 4096 } as const;
 /** a side wall: mortar; panels of light concrete 60 cm wide; concrete with sprayed paint, jointed by storey and bay; cast concrete as it came out of the forms; ribbed sheets */
 export const SKIN = { mortar: 0, panels: 1, sprayed: 2, cast: 3, sheets: 4 } as const;
 

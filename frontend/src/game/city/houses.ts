@@ -12,7 +12,7 @@ import type { Relief } from './relief/parts';
 import { coping, guardrail, eaves, rooftop, type Pitch } from './relief/roofs';
 import { buried, dress, homely, machineAt, planHome, vending, type Land, type Side } from './homes';
 import { addMasts } from './redlamps';
-import { sideBoard } from './bigBoards';
+import { crown, seenFrom, sideBoard } from './bigBoards';
 import { boxOf, roofPlan, type RoofPart } from './roofPlan';
 import { CASE, MAKE } from './signs';
 import { Plane, frontSigns, hasFront, streetFront } from './shops';
@@ -244,7 +244,10 @@ function faceOf(l: Look, w: Wall, L: number, b: Building, corners = 0): Face {
   if (seen && !(has & (HAS.shop | HAS.shutter | HAS.lobby)) && b.build !== 3) has |= HAS.home;
   if (street && l.storeys > 2 && b.use !== USE.house && b.use !== USE.flats) has |= HAS.street;
   // (who wants to be seen across a wide street has his front lit: a department store and a hotel as a rule, an office house now and then)
-  if (street && w.street >= 4 && L > 5 && front !== FRONT.blank && !l.balcony && hash(seed, 93) < (WASHED[front] ?? 0) * (0.3 + l.life) * (w.street >= 5 ? 1 : 0.6)) has |= HAS.washed;
+  const from = street ? seenFrom(w) : 0;
+  if (from >= 4 && L > 5 && front !== FRONT.blank && !l.balcony && hash(seed, 93) < (WASHED[front] ?? 0) * (0.3 + l.life) * (from >= 5 ? 1 : 0.6)) has |= HAS.washed;
+  // (an office house has its tenant's name over the door and nothing on its panes: taverns and schools take the floors over shops)
+  if (has & HAS.shop && l.storeys <= 11 && (b.use !== USE.office || hash(seed, 94) < 0.4)) has |= HAS.trade;
   let clad = l.clad;
   if (front === FRONT.blank) {
     const skin = skinOf(b, l);
@@ -293,6 +296,13 @@ function halls(b: Building, l: Look, faces: Face[], len: number[]) {
   const open = faces.map((_, i) => i).filter((i) => b.walls[i].gap >= 5 && len[i] > 8 && faces[i].front !== FRONT.blank && faces[i].front !== FRONT.gallery), one = b.use === USE.flats ? open.reduce((p, i) => (p < 0 || len[i] > len[p] ? i : p), -1) : -1;
   for (const i of open) if (one < 0 || i === one) faces[i].has = (faces[i].has & ~HAS.home) | HAS.lobby;
 }
+/** A house has one way in, on the wall that lies best to a street (a tower a second one across from it); its other walls have windows down there. Changes `faces`. */
+function wayIn(b: Building, l: Look, faces: Face[], len: number[]) {
+  const list = faces.map((_, i) => i).filter((i) => faces[i].has & HAS.lobby), good = (i: number) => (b.walls[i].set <= 2 ? 12 * b.walls[i].street : 0) + 3 * b.walls[i].gap + Math.min(len[i], 24);
+  if (list.length < 2) return;
+  list.sort((p, q) => good(q) - good(p));
+  for (const i of list.slice(l.storeys >= 20 && b.use !== USE.flats ? 2 : 1)) faces[i].has = (faces[i].has & ~HAS.lobby) | HAS.home;
+}
 /** a wall that is as the building's front after all */
 const asFront = (face: Face, l: Look) => {
   face.front = l.front, face.has &= ~HAS.blank & (HAS.skin - 1), Object.assign(face, cladded(l.clad));
@@ -338,7 +348,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     if (pitched) faces[i].eaves = true;
   }
   flatsWalls(b, l, P, len, faces);
-  halls(b, l, faces, len);
+  halls(b, l, faces, len), wayIn(b, l, faces, len);
   // near the player the ground floors along the streets are built, not drawn: the wall starts over them
   const starts: number[] = Array(n).fill(foot), planes: Plane[] = [], shops: boolean[] = Array(n).fill(false), tops = near ? wallTops(b, P, len, zero, top) : [], masts: Side['mast'][] = [], signs: Side['signs'][] = [];
   if (near) for (let i = 0; i < n; i++) {
@@ -365,6 +375,12 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   // (what a side wall shows over the neighbour's roof, seen along the avenue)
   if (near && !over && !pitched && out.roof) for (let i = 0; i < n; i++) {
     const w = b.walls[i];
+    if (!shops[i] && w.gap >= 5 && (faces[i].front === FRONT.blank || faces[i].front === FRONT.store)) {
+      const o = out.walls.count;
+      crown(out, planes[i], l, w, tops[i] - zero);
+      if (out.relief && out.walls.count > o) signs[i] = [...(signs[i] ?? []), ...hangs(out.walls, o, planes[i])];
+      continue;
+    }
     if (w.gap > 4 || w.street > 2 || len[i] < 3.4 || (faces[i].front !== FRONT.blank && w.gap > 2)) continue;
     const after = b.walls[(i + 1) % n], before = b.walls[(i + n - 1) % n], street = Math.max(after.set <= 2 ? after.street : 0, before.set <= 2 ? before.street : 0);
     if (street < 3) continue;

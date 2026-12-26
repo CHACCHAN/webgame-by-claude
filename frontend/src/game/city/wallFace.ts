@@ -382,7 +382,7 @@ export function nearWall(look: WallLook) {
     If(share.greaterThan(0.004), () => {
       const { litShare, lamp, which, known, tint, level, inRoom, dim: leftOn } = tenant(seed, col, bays, storeys, row, row2, office, has(HAS.lively));
       // what is on its panes (`windowFilm.ts`): who has his windows printed is open at night, most of them
-      const whose = filmOf({ seed, col, row, bays, front, street: has(HAS.street), lively: has(HAS.lively), rnd }), film: N = whose.film.toVar(), printed: N = vec4(0, 0, 0, 0).toVar();
+      const whose = filmOf({ seed, col, row, bays, front, street: has(HAS.street), lively: has(HAS.lively), shop: has(HAS.trade), rnd }), film: N = whose.film.toVar(), printed: N = vec4(0, 0, 0, 0).toVar();
       const dines = dinerCell(whose.diner.toVar(), col), diner: N = dines.yes, mean: N = (ROOM.mean.element(known).xyz as N).toVar();
       lamp.assign(max(lamp, step(-0.5, film).mul(step(0.5, FACADE.lit)).mul(step(rnd(seed.mul(97).add(col.sub(inRoom)), row, 26), 0.85))));
       // (or a place to eat, open all night)
@@ -451,7 +451,7 @@ export function nearWall(look: WallLook) {
       // (by day hardly any light comes out through glass blocks)
       const lampLight: N = level.mul(max(lamp.mul(float(1).sub(blocks)), blocks.mul(FACADE.lit))).mul(FACADE.room).toVar();
       // (nowhere is it quite dark by night: a lamp left on in the corridor, the green of a way out, on the lower floors the street's light on the ceiling)
-      const dim: N = leftOn.toVar(), faint: N = mix(vec3(1, 0.95, 0.86), vec3(0.45, 1.15, 0.72), step(0.86, dim)).mul(dim.mul(dim).mul(0.034).add(0.004)).add(vec3(1, 0.84, 0.6).mul(exp(max(v, 0).div(-8))).mul(0.022)).mul(step(0.5, FACADE.lit)).mul(FACADE.room).toVar();
+      const dim: N = leftOn.toVar(), exit: N = step(0.86, dim).toVar(), faint: N = mix(vec3(1, 0.95, 0.86), vec3(0.62, 1.08, 0.8), exit).mul(mix(dim.mul(dim).mul(0.034), float(0.007), exit).add(0.004)).add(vec3(1, 0.84, 0.6).mul(exp(max(v, 0).div(-8))).mul(0.022)).mul(step(0.5, FACADE.lit)).mul(FACADE.room).toVar();
       const seen: N = picture.mul(tint.mul(lampLight).mul(1.7).add(faint.mul(1.7)).add(tint.mul(FACADE.sky).mul(0.12))).toVar();
       // what hangs and stands just behind the pane: the light of the street, the sky and the sun falls on it as on the wall (`held`: its colour and how much
       // of the pixel it covers, handed on as the surface's own), and the lamps' comes through from behind it (`from`)
@@ -600,7 +600,7 @@ export function farWall(set: WallSet) {
     const has0: N = high.mul(roomy).toVar(), throw0: N = rnd(cell, plan.key(row), 11).toVar(), there: N = step(throw0, row3.w).mul(has0).toVar(), blur: N = smoothstep(0.35, 0.9, max(pu.div(bw), pv.div(h))).toVar();
     const share: N = mix(within(fx, pu, m0, m1).mul(within(fy, pv, sill, max(head, sill))).mul(there), m1.sub(m0).mul(head.sub(sill)).div(bw.mul(h)).mul(row3.w).mul(has0), blur).toVar();
     const office: N = step(2.5, row2.w).toVar(), { litShare, lamp, known, tint, level, inRoom } = tenant(seed, col, bays, storeys, row, row2, office, has(HAS.lively));
-    const whose = filmOf({ seed, col, row, bays, front, street: has(HAS.street), lively: has(HAS.lively), rnd }), film: N = whose.film.toVar(), diner: N = step(-0.5, whose.diner).toVar();
+    const whose = filmOf({ seed, col, row, bays, front, street: has(HAS.street), lively: has(HAS.lively), shop: has(HAS.trade), rnd }), film: N = whose.film.toVar(), diner: N = step(-0.5, whose.diner).toVar();
     lamp.assign(max(lamp, step(-0.5, film).mul(step(0.5, FACADE.lit)).mul(step(rnd(seed.mul(97).add(col.sub(inRoom)), row, 26), 0.85))));
     lamp.assign(max(lamp, diner.mul(step(0.5, FACADE.lit)))), level.assign(mix(level, level.mul(0.3).add(DINER.level - 0.2), diner));
     const light: N = mix((ROOM.mean.element(known).xyz as N).mul(tint), DINER.light, diner).toVar();

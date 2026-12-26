@@ -11,7 +11,8 @@ import { clamp, lerp, smoothstep } from '../util/math';
 import { roadsidePart, type RoadsideId, type RoadsidePart } from './roadsideModels';
 import { concreteMaterial, lensMaterial, metalMaterial, netMaterial, tapeMaterial, METAL, SPAN } from './structureMaterials';
 import { rootingPoint } from './vegetationPlanting';
-import { CAST, weatheredConcrete } from './weatheredConcrete';
+import { lumps, rough, slopeWorks, type SlopeWork, type WorkedSlope } from './slopeWorks';
+import { CAST, FACE, weatheredConcrete } from './weatheredConcrete';
 import type { VergeStrip } from './nearGrass';
 
 /**
@@ -21,9 +22,9 @@ import type { VergeStrip } from './nearGrass';
  *  - valley side: the guardrail in 4 m spans with its end terminals (Blender modules, bent with the road vertex by
  *    vertex), a delineator every 20 m behind it, the verge that falls away to the embankment;
  *  - mountain side: the gutter (an open U channel flush with the asphalt, a grating over a catch basin now and then),
- *    then either the verge rising into the slope, or where the cutting is high a retaining wall: sloped blocks
- *    (間知ブロック) up to some 4 m, sprayed concrete with its frame of beams (法枠) above that, a rockfall fence on top
- *    of the high ones;
+ *    then either the verge rising into the slope, or where the cutting is high what holds it, another kind every few dozen
+ *    metres (`slopeWorks.ts`): sloped blocks, a poured wall, sprayed mortar with or without its frame of beams (法枠), a net over
+ *    the bare rock, and a rockfall fence on top of some of the high ones;
  *  - kilometre posts.
  *
  * Nothing here is a collider: the car meets the invisible wall at the barrier line (track/roadGeometry.ts), which
@@ -828,9 +829,8 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
       const f = clamp(s - a, 0, count - 1), i = Math.min(count - 2, Math.floor(f));
       return count < 2 ? H[0] : lerp(H[i], H[i + 1], f - i);
     };
-    let top = 0;
-    for (const h of H) top = Math.max(top, h);
-    const sprayed = top > 4.3;
+    // What holds the slope, stretch by stretch (`slopeWorks.ts`)
+    const works = slopeWorks(a, b, side, hAt, rs.opts.detail >= WEATHERED);
     // Put a section at every upright so the coping, slope and cross beams turn together in bends.
     const rows = roadRows(a, b);
     // The fence feet follow the straight segments of the coping. An omitted sample on the curved runout
@@ -840,37 +840,79 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
       if (r - l === 2) H[l + 1] = (H[l] + H[r]) / 2;
     }
     const topOut = (s: number) => WALL_FOOT + hAt(s) * BATTER;
-    rs.barriers.run(a, b, sprayed ? 0.18 : 0.24, (s) =>
-      rs.face(s, side, WALL_FOOT + Math.min(hAt(s) * 0.5, 1.2) * BATTER, 0, hAt(s)));
-    rs.sweep(sprayed ? rs.shotcrete : rs.block, rows, side, (i) => [[WALL_FOOT - 0.35 * BATTER, -0.35], [topOut(i), hAt(i)]]);
-    // the coping, and behind it the ground that meets the slope
-    rs.cast.part = CAST.coping;
-    rs.sweep(rs.cast, rows, side, (i) => {
-      const o = topOut(i), h = hAt(i), edge = o - (sprayed ? 0.22 : 0.055);
-      return [[o, h], [edge, h], [edge, h + 0.13], [edge + 0.03, h + 0.16], [o + 0.3, h + 0.16]];
-    });
+    const len = Math.hypot(1, BATTER), nx = -1 / len, ny = BATTER / len;
+    /** a point of the wall's plane `h` over the road, and `depth` metres before it */
+    const face = (s: number, h: number, depth: number) => rs.at(s, side, WALL_FOOT + h * BATTER + nx * depth, h + ny * depth);
+    /** how far the coping stands before the face (nothing where the rock runs up into the slope) */
+    const lip = (work: SlopeWork) => (rough(work) ? 0 : work === 'frame' || work === 'planted' ? 0.22 : work === 'cast' ? 0.09 : 0.055);
+    const rib: Profile = [[-0.16, -0.025], [-0.16, 0.145], [-0.13, 0.175], [0.13, 0.175], [0.16, 0.145], [0.16, -0.025]];
+    /** an upright on the face, from under the road up into the coping. `wide`: times the frame's own */
+    const upright = (i: number, prev: number, next: number, wide = 1) => {
+      const h = hAt(i), inside = face(i, h / 2, 0);
+      // Follow the coping's straight segments all the way into its underside, also where the wall runs out.
+      const ends = rib.map(([ds, d]) => {
+        ds *= wide;
+        const cap = ds < 0 ? lerp(h, hAt(prev), ds / (prev - i)) : lerp(h, hAt(next), ds / (next - i));
+        return [face(i + ds, -0.3, d), face(i + ds, cap + 0.02, d)];
+      });
+      for (let k = 1; k < ends.length; k++) {
+        const [a0, a1] = ends[k - 1], [b0, b1] = ends[k];
+        rs.cast.quadFrom(inside, a0, b0, b1, a1, i + rib[k - 1][0] * wide, -0.3 * len);
+      }
+    };
+    /** the coping's end at station `s`, `dir` the way into the wall */
+    const capEnd = (s: number, dir: number, edge: number) => {
+      const h = hAt(s), o = topOut(s), inside = rs.at(s + dir, side, o, h);
+      const at = (x: number, y: number) => rs.at(s, side, x, y);
+      rs.cast.quadFrom(inside, at(edge, h), at(o + 0.3, h), at(o + 0.3, h + 0.13), at(edge, h + 0.13), s);
+      rs.cast.quadFrom(inside, at(edge, h + 0.13), at(o + 0.3, h + 0.13), at(o + 0.3, h + 0.16), at(edge + 0.03, h + 0.16), s, 0.13);
+    };
+    for (const [k, slope] of works.entries()) {
+      const { from, to, work } = slope, part = roadRows(from, to), out = lip(work);
+      const bare = work === 'block' || work === 'cast';
+      rs.barriers.run(from, to, bare ? 0.24 : work === 'net' || work === 'planted' ? 0.12 : 0.18, (s) =>
+        rs.face(s, side, WALL_FOOT + Math.min(hAt(s) * 0.5, 1.2) * BATTER, 0, hAt(s)));
+      if (rough(work)) hangRock(slope, side, hAt, topOut);
+      else {
+        const shape = work === 'block' ? rs.block : work === 'cast' ? rs.cast : rs.shotcrete;
+        shape.part = work === 'cast' ? CAST.wall : work === 'planted' ? FACE.frame + 0.9 : FACE.frame + (slope.dice < 0.4 ? 0.12 * slope.dice : 0);
+        const pts = rs.sweep(shape, part, side, (i) => [[WALL_FOOT - 0.35 * BATTER, -0.35], [topOut(i), hAt(i)]]);
+        // (the poured wall lies in the mesh of the gutters and copings, which the plants' clearance does not look at)
+        if (work === 'cast' && pts) walls?.addFace(pts);
+        // the coping, and behind it the ground that meets the slope
+        rs.cast.part = CAST.coping;
+        rs.sweep(rs.cast, part, side, (i) => {
+          const o = topOut(i), h = hAt(i), edge = o - out;
+          return [[o, h], [edge, h], [edge, h + 0.13], [edge + 0.03, h + 0.16], [o + 0.3, h + 0.16]];
+        });
+        // (between two kinds the coping ends where the next one's stands further back, or has none)
+        const before = works[k - 1], after = works[k + 1];
+        if (before && lip(before.work) < out) capEnd(from, 1, topOut(from) - out);
+        if (after && lip(after.work) < out) capEnd(to, -1, topOut(to) - out);
+      }
+      // where one kind of work ends against the next stands a strip of concrete
+      if (k > 0 && hAt(from) > 0.9) {
+        rs.cast.part = CAST.frame;
+        upright(from, rows[rows.indexOf(from) - 1] ?? from - 2, rows[rows.indexOf(from) + 1] ?? from + 2, 1.35);
+      }
+    }
     rs.groundStrip(rows, side, (i) => wallFill(i, side, topOut(i), hAt(i)), true);
     // Return the wall and its chamfered coping into the bank on the two exposed ends.
-    for (const [s, dir] of [[a, 1], [b, -1]]) {
-      const h = hAt(s), o = topOut(s), edge = o - (sprayed ? 0.22 : 0.055);
+    for (const [s, dir, work] of [[a, 1, works[0].work], [b, -1, works[works.length - 1].work]] as const) {
+      const h = hAt(s), o = topOut(s);
       const inside = rs.at(s + dir, side, o, h);
       const at = (x: number, y: number) => rs.at(s, side, x, y);
       const back = (y: number) => at(o + 0.3, y);
+      rs.cast.part = CAST.coping;
       rs.cast.quadFrom(inside, at(WALL_FOOT - 0.35 * BATTER, -0.35), back(-0.35), back(h), at(o, h), s);
-      rs.cast.quadFrom(inside, at(edge, h), back(h), back(h + 0.13), at(edge, h + 0.13), s);
-      rs.cast.quadFrom(inside, at(edge, h + 0.13), back(h + 0.13), back(h + 0.16), at(edge + 0.03, h + 0.16), s, 0.13);
+      capEnd(s, dir, o - lip(work));
     }
     // The verge starts at b. Extending this strip another metre buries its last section in the verge.
     rs.cast.part = CAST.channel;
     rs.sweep(rs.cast, rows, side, GUTTER_TO_WALL);
-    if (!sprayed) return;
-    rs.cast.part = CAST.frame;
 
     // 法枠. A chamfer on each arris catches grazing light. The uprights stand proud of the cross beams
     // and the latter end inside the uprights, so the two faces never fight for depth at a joint.
-    const len = Math.hypot(1, BATTER), nx = -1 / len, ny = BATTER / len;
-    const face = (s: number, h: number, depth: number) => rs.at(s, side, WALL_FOOT + h * BATTER + nx * depth, h + ny * depth);
-    const rib: Profile = [[-0.16, -0.025], [-0.16, 0.145], [-0.13, 0.175], [0.13, 0.175], [0.16, 0.145], [0.16, -0.025]];
     // An anchor cap on a splayed bearing plate at alternate intersections. Keep this small hardware in
     // the existing near steel mesh. It leaves the scene with the detailed fence and rail.
     const anchor = (s: number, h: number) => {
@@ -895,37 +937,28 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
         steel.idx.push(c, c + 1 + j, c + 1 + (j + 1) % 6);
       }
     };
-    for (const level of [1.3, 3.3, 5.3]) {
-      for (const [a2, b2] of stretches(a, b, (i) => hAt(i) >= level + 0.5)) {
-        const from = a2 + a2 % 2, to = b2 - b2 % 2;
-        if (to <= from) continue;
-        const beam: Profile = rib.map(([dh, d]) => {
-          const h = level + dh / len, depth = d - 0.04;
-          return [WALL_FOOT + h * BATTER + nx * depth, h + ny * depth];
-        });
-        rs.sweep(rs.cast, rowsOf(from, to), side, beam, level * len - 0.36);
-        for (let i = Math.ceil(from / 4) * 4; i <= to; i += 4) anchor(i, level);
+    rs.cast.part = CAST.frame;
+    for (const { from: a1, to: b1, work, dice } of works) {
+      if (work !== 'frame' && work !== 'planted') continue;
+      for (const level of [1.3, 3.3, 5.3]) {
+        for (const [a2, b2] of stretches(a1, b1, (i) => hAt(i) >= level + 0.5)) {
+          const from = a2 + a2 % 2, to = b2 - b2 % 2;
+          if (to <= from) continue;
+          const beam: Profile = rib.map(([dh, d]) => {
+            const h = level + dh / len, depth = d - 0.04;
+            return [WALL_FOOT + h * BATTER + nx * depth, h + ny * depth];
+          });
+          rs.sweep(rs.cast, rowsOf(from, to), side, beam, level * len - 0.36);
+          // (anchored only where the ground wanted it)
+          if (dice > 0.45) for (let i = Math.ceil(from / 4) * 4; i <= to; i += 4) anchor(i, level);
+        }
       }
-    }
-    for (let j = 1; j < rows.length - 1; j++) {
-      const i = rows[j];
-      const h = hAt(i);
-      if (h < 1.2) continue;
-      const inside = face(i, h / 2, 0);
-      // Follow the coping's straight segments all the way into its underside, also where the wall runs out.
-      const ends = rib.map(([ds, d]) => {
-        const next = rows[j + Math.sign(ds)];
-        const cap = lerp(h, hAt(next), ds / (next - i));
-        return [face(i + ds, -0.3, d), face(i + ds, cap + 0.02, d)];
-      });
-      for (let k = 1; k < ends.length; k++) {
-        const [a0, a1] = ends[k - 1], [b0, b1] = ends[k];
-        rs.cast.quadFrom(inside, a0, b0, b1, a1, i + rib[k - 1][0], -0.3 * len);
-      }
+      const part = roadRows(a1, b1);
+      for (let j = 1; j < part.length - 1; j++) if (hAt(part[j]) >= 1.2) upright(part[j], part[j - 1], part[j + 1]);
     }
     rs.cast.part = CAST.channel;
     // a rockfall fence on the coping of the high stretches
-    for (const [a2, b2] of stretches(a, b, (i) => hAt(i) >= 3.6)) {
+    for (const slope of works) for (const [a2, b2] of slope.fence ? stretches(slope.from, slope.to, (i) => hAt(i) >= 3.3) : []) {
       const bays = Math.floor((b2 - a2) / 3);
       if (bays < 3) continue;
       const s0 = a2 + (b2 - a2 - bays * 3) / 2;
@@ -937,6 +970,88 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
         const o = base(s + 1.5), h = lift(s + 1.5);
         rs.box(far.use('rust'), s + 1.42, s + 1.58, side, o - 0.07, o + 0.07, h, h + 2, 'fse');
       }
+    }
+  };
+
+  /**
+   * A stretch of rock under a skin of mortar, or bare behind a net: the wall's plane pushed in and out (`lumps`), one vertex a
+   * metre along and 0.55 m up, rolled over into the slope at the top. It has no coping. The mortar's drains stand out of it.
+   */
+  const hangRock = (slope: WorkedSlope, side: number, hAt: (s: number) => number, topOut: (s: number) => number) => {
+    const { from, to, work } = slope, len = Math.hypot(1, BATTER);
+    let top = 0;
+    for (let s = from; s <= to; s++) top = Math.max(top, hAt(s));
+    const up = Math.max(3, Math.ceil((top + 0.35) / 0.55)), count = to - from + 1, cols = up + 3;
+    const off = (s: number, h: number) => lumps(slope, side, s, h, hAt(s));
+    const point = (s: number, h: number, d: number) => rs.at(s, side, WALL_FOOT + h * BATTER - d / len, h + d * BATTER / len);
+    const pts: THREE.Vector3[] = [], v: number[] = [];
+    for (let s = from; s <= to; s++) {
+      const H = hAt(s), o = topOut(s);
+      for (let k = 0; k <= up; k++) {
+        const h = lerp(-0.35, H, k / up);
+        pts.push(point(s, h, off(s, h)));
+        v.push((h + 0.35) * len);
+      }
+      const d = off(s, H);
+      pts.push(rs.at(s, side, o + 0.07 - d * 0.6, H + 0.11), rs.at(s, side, o + 0.3, H + 0.16));
+      v.push((H + 0.35) * len + 0.13, (H + 0.35) * len + 0.38);
+    }
+    const shape = rs.shotcrete, base = shape.count, across = new THREE.Vector3(), along = new THREE.Vector3(), n = new THREE.Vector3();
+    shape.part = (work === 'net' ? FACE.rock : FACE.mortar) + slope.dice * 0.9;
+    for (let r = 0; r < count; r++) for (let k = 0; k < cols; k++) {
+      const i = r * cols + k;
+      across.subVectors(pts[k < cols - 1 ? i + 1 : i], pts[k > 0 ? i - 1 : i]);
+      along.subVectors(pts[r < count - 1 ? i + cols : i], pts[r > 0 ? i - cols : i]);
+      if (side > 0) n.crossVectors(across, along);
+      else n.crossVectors(along, across);
+      shape.below = Math.max(0, (hAt(from + r) + 0.35) * len - v[i]);
+      shape.vertex(pts[i], n.normalize(), from + r, v[i]);
+      if (r === 0 || k === cols - 1) continue;
+      const a0 = base + i - cols, b0 = a0 + 1, c0 = base + i, d0 = c0 + 1;
+      if (side > 0) shape.idx.push(a0, b0, c0, b0, d0, c0);
+      else shape.idx.push(a0, c0, b0, b0, c0, d0);
+    }
+    if (work === 'mortar') {
+      // a pipe of 60 mm every two metres, a metre and a half apart in height, where the shader has their trails
+      for (let s = from + 1 + from % 2; s < to; s += 2) for (let v = 1; v < (hAt(s) - 0.15) * len; v += 1.5) {
+        const y = v / len - 0.35, d = off(s, y), steel = rs.steel(s).near.use([0.33, 0.33, 0.32]);
+        const inside = point(s, y, d + 0.05), ring = (r: number, depth: number) => Array.from({ length: 5 }, (_, j) => point(s + Math.cos(j * 1.2566) * r, y + Math.sin(j * 1.2566) * r, d + depth));
+        const back = ring(0.03, -0.04), front = ring(0.03, 0.11);
+        for (let j = 0; j < 5; j++) steel.quadFrom(inside, back[j], back[(j + 1) % 5], front[(j + 1) % 5], front[j], s, y);
+      }
+      return;
+    }
+    // The net hangs from the slope's brow over the rock's highest places, and ends a hand over the gutter
+    const net: THREE.Vector3[] = [], uv: [number, number][] = [], high = Math.max(2, Math.ceil(top / 1.1)), wide = high + 1;
+    const stations = roadRows(from + 1, to - 1);
+    const reach = (s: number, h: number) => {
+      let d = -0.2;
+      for (const ds of [-1, 0, 1]) for (const dh of [-0.5, 0, 0.5]) d = Math.max(d, off(clamp(s + ds, from, to), h + dh));
+      return d + 0.06;
+    };
+    for (const s of stations) for (let k = 0; k <= high; k++) {
+      const h = lerp(0.28, hAt(s) + 0.1, k / high);
+      net.push(point(s, h, reach(s, h)));
+      uv.push([s, h * len]);
+    }
+    const first = rs.net.count, face = new THREE.Vector3();
+    face.subVectors(point(from, 1, 1), point(from, 1, 0)).normalize();
+    net.forEach((p, i) => rs.net.vertex(p, face, uv[i][0], uv[i][1]));
+    for (let r = 1; r < stations.length; r++) for (let k = 0; k < high; k++) {
+      const a0 = first + (r - 1) * wide + k, c0 = first + r * wide + k;
+      rs.net.idx.push(a0, a0 + 1, c0, a0 + 1, c0 + 1, c0);
+    }
+    // its ropes: upright ones every fourth metre, level ones every other row
+    const rope = (p: THREE.Vector3, q: THREE.Vector3, s: number, w: THREE.Vector3) => {
+      const steel = rs.steel(s).near.use('rope'), side = w.clone().multiplyScalar(0.011), out = face.clone().multiplyScalar(0.02);
+      const at = (e: THREE.Vector3, k: number) => e.clone().addScaledVector(side, k).add(out);
+      steel.quadFrom(p.clone().addScaledVector(face, -0.5), at(p, -1), at(q, -1), at(q, 1), at(p, 1), s, 0);
+    };
+    const way = track.getFwd(from).clone(), upwards = new THREE.Vector3(0, 1, 0);
+    for (let r = 0; r < stations.length; r++) for (let k = 0; k < high; k++) {
+      const i = r * wide + k;
+      if (r % 2 === 0) rope(net[i], net[i + 1], stations[r], way);
+      if (r > 0 && k % 2 === 0) rope(net[i - wide], net[i], stations[r], upwards);
     }
   };
 
