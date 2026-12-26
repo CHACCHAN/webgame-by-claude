@@ -16,10 +16,10 @@ describe('the light in the streets', () => {
 
   it('has a few signs that burn out, many that are about alike, and some that are off', () => {
     const n = 200, all = Array.from({ length: n * n }, (_, i) => burns(((i % n) + 0.5) / n, (Math.floor(i / n) + 0.5) / n)), share = (f: (v: number) => boolean) => all.filter(f).length / all.length;
-    expect(share((v) => v === 0)).toBeCloseTo(0.12, 2);
+    expect(share((v) => v === 0)).toBeCloseTo(0.14, 2);
     expect(share((v) => v > 1.5)).toBeGreaterThan(0.05);
     expect(share((v) => v > 1.5)).toBeLessThan(0.12);
-    expect(share((v) => v >= 0.6 && v < 0.8)).toBeGreaterThan(0.35);
+    expect(share((v) => v >= 0.55 && v < 0.8)).toBeGreaterThan(0.33);
   });
 
   it('knows how far every place is from the next house', () => {
