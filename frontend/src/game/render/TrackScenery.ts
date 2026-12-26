@@ -93,6 +93,8 @@ export interface SceneryResult {
   shadeBodies?: readonly ShadeBody[];
   /** lamps of the scenery's own vehicles (the autobahn's traffic), for their images in the wet road (`render/wetRoad.ts`) */
   movingLamps?: MovingLamps;
+  /** the time of day, for those vehicles */
+  dress?(p: { lampsOn: number; rain: number }): void;
   /** how much of a lamp's image in the wet road the houses and bridges leave (a town) */
   imageClear?: ImageClear;
   /** `view`: the camera of the picture, when it is one that looks from `cameraPos` (the forest then draws what it sees) */

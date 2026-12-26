@@ -28,7 +28,7 @@ ROWS = [
     (3.060, (0.480, 0.140, 0.200)),
 ]
 SHAPE = F.Shape(PLAN, ROWS,
-                roof=[(5.10, 2.830), (4.60, 2.935), (4.00, 2.962), (0, 2.965), (-4.80, 2.960), (-5.20, 2.905)],
+                roof=[(5.10, 2.830), (4.60, 2.935), (4.00, 2.960), (3.20, 2.966), (2.40, 2.967), (1.20, 2.967), (0, 2.967), (-1.50, 2.967), (-3.00, 2.967), (-4.00, 2.966), (-4.70, 2.955), (-5.20, 2.905)],
                 screen=[(1.00, 5.300), (1.60, 5.212), (2.10, 5.150), (2.50, 5.083), (2.90, 4.960)],
                 arches=((FRONT, WHEEL, 0.555), (REAR, WHEEL, 0.555)), crown=0.045, bow=0.05, edge=0.130, cowl=0.012, corner=(0.88, 0.88))
 LOW, HIGH, BAND = 1.330, 2.440, 0.985
@@ -137,7 +137,9 @@ def build():
             del v.soup.items[i0:]
             v.soup.items += keep[(0 if k > 0 else 1)::2]
     X.wipers(v, reach=0.80, x=(0.95, 0.05), lift=0.03)
+    X.CROWD[0] = True
     inside(v)
+    X.CROWD[0] = False
     return v
 
 
@@ -145,19 +147,24 @@ def inside(v):
     """floor, walls, ceiling with its lamps, seats, poles and straps, those who ride and the driver; all of it lit by night"""
     i0 = len(v.soup.items)
     S, box = v.s, lambda mat, x0, x1, y0, y1, z0, z1, r=0.01, **k: X.box(v, mat, ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (x1 - x0, y1 - y0, z1 - z0), r, **k)
-    zz = np.linspace(-5.0, 4.98, X.n_(16, 8))
+    # (the wheels stand in houses of their own: the walls begin over those)
+    over = lambda c: (np.abs(c - FRONT) < 0.60) | (np.abs(c - REAR) < 0.60)
+    zz = np.unique(np.concatenate([np.linspace(-5.0, 4.98, X.n_(16, 8)), [w + d for w in (FRONT, REAR) for d in (-0.60, 0.60)]]))
     half = lambda y: S.at_side(np.clip(zz, -4.8, 4.75), np.full(len(zz), y))[:, 0]
     # the walls up to the windows; none before the doors
     for k in (1, -1):
-        rows = np.array([np.column_stack([k * (half(max(y, 0.45)) - inn), np.full(len(zz), y), zz]) for y, inn in ((0.36, 0.07), (1.10, 0.06), (LOW - 0.01, 0.045))])
+        rows = np.array([np.column_stack([k * (half(max(y, 0.45)) - inn), np.full(len(zz), y), zz]) for y, inn in ((0.36, 0.07), (1.06, 0.06), (LOW - 0.01, 0.045))])
         T = pk.grid_tris(3, len(zz))
+        T = T[~(over(zz[T % len(zz)].mean(1)) & (T < 2 * len(zz)).all(1) & (T < len(zz)).any(1))]
         if k > 0:
             c = zz[T % len(zz)].mean(1)
             T = T[~(((c > 3.6) & (c < 4.6)) | ((c > -0.9) & (c < 0.4)))]
         v.add('lining', X.facing(pk.facet(rows.reshape(-1, 3), T, 50), (-k, 0, 0)))
-    box('floor_grey', -1.17, 1.17, 0.30, 0.36, -1.05, 5.0), box('floor_grey', -1.17, 1.17, 0.30, 0.66, -4.95, -1.05)
-    for z0, z1, y in ((2.25, 3.35, 0.95), (-3.05, -1.95, 1.00)):
-        box('cabin_grey', 0.62, 1.16, 0.36, y, z0, z1, both=True)
+    for z0, z1, y in ((FRONT + 0.6, 5.0, 0.36), (-1.05, FRONT - 0.6, 0.36), (REAR + 0.6, -1.05, 0.66), (-4.95, REAR - 0.6, 0.66)):
+        box('floor_grey', -1.17, 1.17, 0.30, y, z0, z1)
+    for z, y in ((FRONT, 0.36), (REAR, 0.66)):
+        box('floor_grey', -0.79, 0.79, 0.30, y, z - 0.6, z + 0.6)
+        box('cabin_grey', 0.60, 0.79, 0.36, 1.06, z - 0.6, z + 0.6, both=True), box('cabin_grey', 0.60, 1.17, 1.045, 1.075, z - 0.6, z + 0.6, both=True)
     xs = np.linspace(-1.08, 1.08, 7)
     G = np.array([[[x, 2.50 - 0.05 * (x / 1.08) ** 4, z] for x in xs] for z in (4.80, -4.95)])
     v.add('lining', X.facing(pk.facet(G.reshape(-1, 3), pk.grid_tris(2, 7), 60), (0, -1, 0)))

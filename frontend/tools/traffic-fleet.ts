@@ -33,7 +33,7 @@ function npz(file: string): Record<string, Float32Array | Uint32Array | number> 
 
 const PICK_SALT: Record<string, [cell: string | number, many: number, salt: number, first?: number]> = {
   none: [0, 1, 0], d1: ['digit_white', 9, 17.31, 1], d2: ['digit_white', 10, 131.7], d3: ['digit_white', 10, 977.3], d4: ['digit_white', 10, 7331.9], area: ['area_white', 8, 53.17], kana: ['kana_white', 8, 611.3], cls: [0, 1, 0],
-  dress: [1, 6, 29.3], dress2: [1, 6, 211.7], dress3: [1, 6, 1777.1], board: ['board', 4, 53.9], fare: ['fare', 2, -1], firm: ['firm', 4, 7.13], trade: ['trade', 6, 91.3], haul: ['haul', 3, 67.7], line: ['dest', 3, 41.9], line2: ['aside', 3, 41.9],
+  dress: [1, 6, 29.3], dress2: [1, 6, 211.7], dress3: [1, 6, 1777.1], board: ['board', 4, 53.9], fare: ['fare', 2, -1], firm: ['firm', 4, 7.13], trade: ['trade', 6, 91.3], haul: ['haul', 3, 67.7], line: ['dest', 3, 41.9], line2: ['aside', 3, 41.9], sped: ['sped', 3, 67.7],
 };
 
 async function main() {

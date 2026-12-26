@@ -106,6 +106,8 @@ export class Car {
   blink = 0;
   /** in a tunnel, where everybody has his lamps on by day too */
   indoors = false;
+  /** how much of its lamps is seen (the motorway's fade in and out far ahead) */
+  fade = 1;
   /** m from the camera */
   far = 0;
   /** how long it has been shown (s; the lamps come up over a moment) */

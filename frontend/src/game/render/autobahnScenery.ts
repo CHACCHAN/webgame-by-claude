@@ -1374,6 +1374,7 @@ function placeAutobahn(track: Track, terrain: TerrainData, quality: SceneryQuali
     lanes.map((u) => -E + u),
     undefined,
     low ? 500 : 1000,
+    { detail, shadows: quality.shadows },
   );
   group.add(traffic.group);
 
@@ -1399,7 +1400,8 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
   const { scenery, trees, clutter, turbines, abStruct, barrier, traffic, contacts } = placeAutobahn(track, terrain, quality);
   return {
     ...scenery,
-    movingLamps: (eye, reach, add) => traffic.lampsNear(eye, reach, add),
+    movingLamps: traffic.movingLamps,
+    dress: (p) => traffic.dress(p),
     update(time, cameraPos, view) {
       contacts?.(cameraPos);
       vegetationFrame(time, cameraPos);
@@ -1408,7 +1410,7 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
       turbines.update(time);
       abStruct.update(time);
       barrier.update(cameraPos);
-      traffic.update(time, cameraPos);
+      traffic.update(time, cameraPos, view);
     },
   };
 }

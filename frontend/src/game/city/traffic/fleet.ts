@@ -64,6 +64,14 @@ export const TOWN: Kind[] = [
   { id: 'bus', town: true, whole: true, length: 10.5, width: 2.49, mass: 11000, share: 4, wheel: 0.478, paints: ['#e6e2d3'], heavy: { streets: [5, 6], bend: 10, pull: 0.55, calls: 15 } },
 ];
 
+/** … and what comes the other way on the motorway (`render/autobahnTraffic.ts`): the same bodies in the colours of a German one, and its lorries */
+const GERMAN = ['#101113', '#101113', '#101113', '#4a4d52', '#4a4d52', '#6b6f72', '#a7abae', '#a7abae', '#e2e3e2', '#e2e3e2', '#1a2438', '#24406b', '#5c1216'];
+const there = (id: string, paints = GERMAN): Kind => ({ ...TOWN.find((k) => k.id === id)!, paints });
+export const MOTORWAY: Kind[] = [
+  there('saloon'), there('suv'), there('hatchback'), there('minivan'), there('van', ['#e6e7e5', '#e6e7e5', '#e6e7e5', '#aab0b4', '#1a2438', '#c79a1c']), there('truck'),
+  { id: 'lorry', town: true, whole: true, length: 16.5, width: 2.55, mass: 30000, share: 0, wheel: 0.5, paints: ['#e2e4e3', '#e2e4e3', '#24406b', '#8e1c1c', '#a7abae', '#1d4632', '#d08a1a'], heavy: { streets: [6, 6], bend: 12, pull: 0.4 } },
+];
+
 export const FLEET: Kind[] = RELEASED.cityfleet && TOWN.length ? TOWN : CARS;
 
 /** what the timetable needs to know of a fleet */

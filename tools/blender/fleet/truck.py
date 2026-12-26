@@ -32,7 +32,8 @@ SHAPE = F.Shape(PLAN, ROWS,
                 arches=((AXLE, WHEEL, 0.440),), crown=0.050, bow=0.10, edge=0.060, cowl=0.012)
 
 
-def cab(id):
+def cab(id, inside=True):
+    """the cab; inside False: in a frame of its own still, without what is in it and without its number (`lorry.py`)"""
     f, r, s = (lambda *p: [('f', a, b) for a, b in p]), (lambda *p: [('r', a, b) for a, b in p]), (lambda *p: [('s', a, b) for a, b in p])
     S = SHAPE
     ln = S.line
@@ -75,6 +76,8 @@ def cab(id):
     v.add('trim', X.ball(c, 0.085, X.n_(14, 8), (1.1, 0.75, 0.6)), mirror=True)
     X.wipers(v, reach=0.58, x=(0.60, -0.02))
     v.belt = 1.215
+    if not inside:
+        return v
     X.cabin(v, floor=0.80, front=-0.12, rear=-0.62, wheel=(0.34, 1.27, 0.235), dash=(1.225, 0.350), seat_mat='seat_grey', back=-0.62, bench=False)
     X.box(v, 'cabin_grey', (0, 1.45, -0.625), (1.36, 1.25, 0.02), 0.004)
     # the row of small lamps on its brow, and its number
@@ -131,8 +134,8 @@ def frame_(v, z1, wide=0.94, tank=True):
     X.box(v, 'trim', (0, 0.70, z1 + 0.05), (0.30, 0.10, 0.08), 0.01)
 
 
-def cargo(v, x, y0, y1, z0, z1, writing=True):
-    """a box of smooth white panels in a frame of aluminium"""
+def cargo(v, x, y0, y1, z0, z1, writing=('haul', 2.10, 0.72)):
+    """a box of smooth white panels in a frame of aluminium; writing: what stands on its sides, how wide and high"""
     m = 0.045
     # sides, front, roof, floor: panels a little inside their frame; the joints between the sheets
     def sheet(c, right, up, w, h, joints=()):
@@ -168,12 +171,12 @@ def cargo(v, x, y0, y1, z0, z1, writing=True):
     X.box(v, 'reflex', (x - 0.10, y1 - 0.025, z0 - 0.004), (0.07, 0.024, 0.012), 0.004, both=True)
     for z in (z1 - 0.30, zc, z0 + 0.35):
         X.box(v, 'reflex', (x + 0.004, y0 + 0.035, z), (0.010, 0.030, 0.075), 0.003, both=True)
-    if writing:
-        for k in (1, -1):
-            part, uv = X.quad((k * (x - 0.0045), yc + 0.22, zc + 0.25), (0, 0, -k), (0, 1, 0), 2.10, 0.72)
-            v.add('letter', part, uv=X.on('haul', uv[:, 0], uv[:, 1]), pick=PICKS['haul'])
-        part, uv = X.quad((0.0, yc + 0.50, z0 + 0.0105), (-1, 0, 0), (0, 1, 0), 1.10, 0.378)
-        v.add('letter', part, uv=X.on('haul', uv[:, 0], uv[:, 1]), pick=PICKS['haul'])
+    name, w, h = writing
+    for k in (1, -1):
+        part, uv = X.quad((k * (x - 0.0045), yc + 0.10 * H, zc + 0.05 * L), (0, 0, -k), (0, 1, 0), w, h)
+        v.add('letter', part, uv=X.on(name, uv[:, 0], uv[:, 1]), pick=PICKS[name])
+    part, uv = X.quad((0.0, yc + 0.25 * H, z0 + 0.0105), (-1, 0, 0), (0, 1, 0), 1.16 * x, 1.16 * x * h / w)
+    v.add('letter', part, uv=X.on(name, uv[:, 0], uv[:, 1]), pick=PICKS[name])
 
 
 def build():

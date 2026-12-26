@@ -284,6 +284,9 @@ export class TrafficView {
   /** live numbers for a probe */
   readonly count = { near: 0, mid: 0, far: 0, casters: 0, lit: 0 };
 
+  /** m: beyond this only a vehicle's lamps are drawn */
+  range = Infinity;
+
   private readonly close: (Batch | null)[];
   /** the kinds of the one file, and which of its kinds each of the traffic's is (−1: a model of its own) */
   private readonly whole: FleetView | null = null;
@@ -547,11 +550,13 @@ export class TrafficView {
       (l.head += (on - l.head) * ease), (l.tail += (back - l.tail) * ease);
       const phase = (seconds / BLINK + ((c.id * 0.618034) % 1)) % 1;
       l.back += ((this.frame - l.litAt < 6 ? l.lit : 0) - l.back) * ease;
-      (r[11] = l.head), (r[15] = l.tail), (r[23] = phase < 0.5 ? c.blink : 0), (r[28] = c.nod), (r[29] = c.lean), (r[31] = l.back * this.shows);
+      (r[11] = l.head * c.fade), (r[15] = l.tail * c.fade), (r[23] = phase < 0.5 ? c.blink : 0), (r[28] = c.nod), (r[29] = c.lean), (r[31] = l.back * this.shows);
       // ---- into which meshes it goes
       if (casters && c.far < 110) push(casters, r);
       const wide = c.kind.length * 0.5;
       const seen = !camera || (_sphere.center.set(c.x, c.y + 0.8, c.z), (_sphere.radius = wide + 0.6), this.frustum.intersectsSphere(_sphere));
+      if (seen && (!parked || waits || c.blink)) push(lamps, r);
+      if (c.far > this.range) continue;
       const own = inFile[c.type], batch = close[c.type];
       l.near = c.far < this.from[c.type] + (l.near ? KEEP : 0) && (!batch || batch.n < FEW);
       if (batch) seen && push(l.near ? batch : c.far < FAR ? mid : away, r);
@@ -560,7 +565,6 @@ export class TrafficView {
         if (seen && !(l.near && whole!.add(own, l.fine ? 0 : 1, r))) (l.near = false), push(c.far < FAR ? mid : away, r), c.far < FAR && whole!.lamp(own, r);
       }
       if (seen && roofs && c.type === this.roofed && !l.near) push(roofs, r);
-      if (seen && (!parked || waits || c.blink)) push(lamps, r);
       if (!parked && c.far < GROUND && (c.id + this.frame) % 4 === 0) this.before(c, l, cars);
       if (c.far < (parked ? DARK : GROUND) && (seen || (_sphere.radius = wide + 17, this.frustum.intersectsSphere(_sphere)))) this.light(ground, c, l);
     }

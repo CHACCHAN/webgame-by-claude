@@ -31,11 +31,16 @@ def on(cell, a, b, first=1):
     return np.stack([u0 + m + np.asarray(a, float) * (u1 - u0 - 2 * m), v1 - m - np.asarray(b, float) * (v1 - v0 - 2 * m)], -1)
 
 
-n_ = lambda a, b: a if fine() else b
+CROWD = [False]                                                              # those who ride in a bus and its seats: behind glass, and twenty of them
+
+
+def n_(a, b):
+    """so many steps near by, so many from a dozen metres on"""
+    return b if not fine() else round((a + 2 * b) / 3) if CROWD[0] else a
 
 
 def box(v, mat, c, size, r=0.004, turn=None, **k):
-    v.add(mat, pk.bevel_box(c, size, r, n_(2, 1), turn), **k)
+    v.add(mat, pk.bevel_box(c, size, r, n_(2, 1) if r > 0.012 else 1, turn), **k)
 
 
 def quad(c, right, up, w, h):

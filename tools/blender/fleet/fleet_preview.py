@@ -19,7 +19,7 @@ def scene():
     sc.cycles.samples = 10
     sc.cycles.use_denoising = True
     sc.cycles.max_bounces = 6
-    sc.render.threads_mode, sc.render.threads = 'FIXED', 6
+    sc.render.threads_mode, sc.render.threads = 'FIXED', 3
     sc.view_settings.view_transform = 'AgX'
     w = bpy.data.worlds.new('w')
     sc.world = w

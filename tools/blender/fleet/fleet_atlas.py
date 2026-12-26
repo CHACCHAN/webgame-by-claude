@@ -168,6 +168,9 @@ def led(size, s, colour):
     t = Image.new('L', (w * 4, h * 4))
     big = font(int(h * 3.7), 'Medium')
     b = big.getbbox(s)
+    if b[2] - b[0] > w * 3.8:                                                # (as wide as its place at most: smaller, not cut off)
+        big = font(int(h * 3.7 * w * 3.8 / (b[2] - b[0])), 'Medium')
+        b = big.getbbox(s)
     ImageDraw.Draw(t).text(((w * 4 - b[2] - b[0]) / 2, (h * 4 - b[3] - b[1]) / 2), s, 255, big)
     a = np.asarray(t.resize((w, h), Image.BOX), float) / 255
     a = np.clip((a - 0.25) * 2.2, 0, 1)
@@ -275,6 +278,14 @@ def sticker():
 
 
 put('sticker', sticker())
+# … and what is written on a motorway lorry's trailer: two hauliers, the third is a hired one
+strip = Image.new('RGBA', (512 * 3, 104), (20, 40, 110, 0))
+for i, (a, b, ink) in enumerate((('NEBELHORN', 'SPEDITION · LOGISTIK', (150, 26, 22)), ('Altmoor & Söhne', 'Kühltransporte seit 1961', (16, 60, 116)))):
+    cell = Image.new('RGBA', (512, 104), (*ink, 0))
+    cell.paste(stuck((512, 72), a, ink, 'Black', high=0.84), (0, 0))
+    cell.paste(stuck((512, 26), b, ink, 'Bold', high=0.84), (0, 76))
+    strip.paste(cell, (512 * i, 0))
+put('sped', strip, 512)
 
 folder = sys.argv[1]
 out.save(f'{folder}/atlas.png')
