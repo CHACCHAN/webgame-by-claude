@@ -67,7 +67,9 @@ class Corners {
     })();
     const colour: N = look0.element(made), surface: N = look1.element(made), lamp: N = look2.element(made), glow: N = look3.element(made);
     // (four numbers at a time: WebGPU hands a fragment shader sixteen things)
-    this.c = vary(vec4(mix(colour.xyz, paint.xyz, colour.w), colour.w));
+    // (what the road throws up lies on the paint below the doors' middle, on one more than on another: a black car's flank is no hole)
+    const dust: N = smoothstep(0.72, 0.16, A.y.mul(32767 / PLACE)).mul(fract(more.z.mul(37.7)).mul(0.3).add(0.06));
+    this.c = vary(vec4(mix(colour.xyz, mix(paint.xyz, vec3(0.115, 0.105, 0.092), dust), colour.w), colour.w));
     this.s = vary(vec4(surface.x, max(surface.y, colour.w.mul(paint.w).mul(0.7)), surface.z, surface.w));
     this.u = vary(vec4(C.x.add(select(dress, float(0), nth.mul(pick.x))), C.y, C.z.mul(SEAM), B.w));
     const right: N = step(A.x, 0), turns: N = select(blink.greaterThan(1.5), float(1), select(blink.greaterThan(0.5), right, select(blink.lessThan(-0.5), float(1).sub(right), float(0))));
@@ -107,7 +109,8 @@ class SolidMaterial extends Listed {
     const line: N = min(saturate(px.mul(0.5).add(HALF).sub(d).div(px)), min(float(1), float(2 * HALF).div(px))).toVar(), beside: N = exp(max(d.sub(HALF), 0).div(-0.0035)).mul(0.42).mul(saturate(float(0.009).div(px))).mul(float(1).sub(line));
     const open: N = float(1).sub(line.mul(0.93)).mul(float(1).sub(beside)).toVar(), here: N = sky.pow(0.8).toVar();
     // (what is stuck on the paint: the picture where its alpha says so, else the paint)
-    const base: N = mix(k.c.xyz.mul(mix(t.rgb, vec3(1), k.s.w)), t.rgb, k.s.w.mul(t.a)).toVar(), albedo: N = base.mul(open).mul(mix(float(1), here.mul(0.55).add(0.45), k.c.w)).toVar();
+    // (what stands in a cabin or a wheel house is shaded from the lamps and the sun too, which know nothing of its roof: `here`)
+    const base: N = mix(k.c.xyz.mul(mix(t.rgb, vec3(1), k.s.w)), t.rgb, k.s.w.mul(t.a)).toVar(), albedo: N = base.mul(open).mul(mix(here.mul(0.75).add(0.25), here.mul(0.55).add(0.45), k.c.w)).toVar();
     this.colorNode = albedo as never;
     this.metalnessNode = k.s.y as never;
     this.roughnessNode = k.s.x.mul(float(1).sub(wetness.mul(0.25))) as never;

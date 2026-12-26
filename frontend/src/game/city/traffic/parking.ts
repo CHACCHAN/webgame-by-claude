@@ -3,7 +3,7 @@
 // streets that are wide enough for it. Worked out from the sheet alone (in the traffic's worker; DOM-free), so
 // everybody finds the same ones. Nobody parks before a front that looks on a street: its doors are there; nor on a slope.
 import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, STAIRS, TILE, isLot, type Roads, type Sheet, type Street, type Tile } from '../format';
-import { along, courseOf, sq, type Spot } from './paths';
+import { along, courseOf, lanesOf, sq, type Spot } from './paths';
 import { roll } from './timetable';
 
 /** the raster everything is decided on: cells of half a metre */
@@ -35,11 +35,21 @@ const RANK = { wide: [8.4, 14], step: 5.9, row: 6, rows: 0.75, taken: 0.85 };
  * many of the places of `step` m; `off` m from the junctions' mouths, where the lanes begin to swing towards their ways across.
  */
 const DROP = { step: 7.4, taken: 0.55, off: 15 };
-/** a street with such places at its kerbs: who drives there keeps off them (`tracks.ts`) */
-export type Ranked = Street & { ranks?: boolean; drops?: boolean };
+/**
+ * And on the big streets, where a strip is left between the kerb and the first lane: there they stand all day in twos and threes, vans, taxis,
+ * somebody who fetches somebody, and nobody has to go round them. `lane`: how far that lane's middle is from the kerb at least (m), `of` places in
+ * a group, how many of the groups and of the places in them are taken, how far from the junctions.
+ */
+const WAYSIDE = { lane: 3.75, step: 7.2, of: 4, groups: 0.62, taken: 0.55, off: 20 };
+/** a street with such places at its kerbs: who drives there keeps off them (`tracks.ts`); `strip`: with a strip beside its lanes, along the left and the right kerb */
+export type Ranked = Street & { ranks?: boolean; drops?: boolean; strip?: [boolean, boolean] };
 export function rank(roads: Roads, quarters: readonly { x: number; z: number; r: number }[]) {
   for (const s of roads.streets as Ranked[]) {
     const n = s.line.length, x = (s.line[0] + s.line[n - 2]) / 20, z = (s.line[1] + s.line[n - 1]) / 20, wide = (s.l + s.r) / 10;
+    if (s.cls >= ROAD.tertiary && s.cls <= ROAD.trunk && !s.level && !s.link && s.fwd + s.back > 0) {
+      const [there, back] = lanesOf(s), strip: [boolean, boolean] = [s.fwd > 0 && Math.min(...there) + s.l / 10 >= WAYSIDE.lane, s.back > 0 && s.r / 10 - Math.max(...back) >= WAYSIDE.lane];
+      if (strip[0] || strip[1]) s.strip = strip;
+    }
     if (s.cls < ROAD.tertiary || s.cls > ROAD.primary || s.level || s.link || s.fwd !== 1 || s.back !== 1 || wide < RANK.wide[0] || wide >= RANK.wide[1]) continue;
     if (s.cls === ROAD.tertiary && quarters.some((q) => sq(q.x - x) + sq(q.z - z) < q.r * q.r)) s.ranks = true;
     // (a centre line far off the middle leaves no room on one side)
@@ -340,7 +350,7 @@ function kerbs(sheet: Sheet, g: Uint8Array, roads: Roads, shut: readonly Strip[]
   };
   for (const [n, s] of (roads.streets as Ranked[]).entries()) {
     const wide = (s.l + s.r) / 10, alone = s.oneway && !s.level && !s.link && s.cls === ROAD.street && s.fwd <= 1 && wide >= KERB;
-    if (!alone && !s.ranks && !s.drops) continue;
+    if (!alone && !s.ranks && !s.drops && !s.strip) continue;
     if (s.line.every((v, i) => (i % 2 ? v < 10 * z0 || v > 10 * (z0 + SHEET) : v < 10 * x0 || v > 10 * (x0 + SHEET)))) continue;
     const c = courseOf(s), end = c.length - s.mb / 10 - 9;
     if (s.ranks) {
@@ -361,6 +371,16 @@ function kerbs(sheet: Sheet, g: Uint8Array, roads: Roads, shut: readonly Strip[]
         along(c, m, p);
         const dx = way * p[2], dz = way * p[3], o = (way > 0 ? s.l : s.r) / 10 - 0.25 - 0.9, x = p[0] + dz * o, z = p[1] - dx * o;
         if (room(x, z, dx, dz)) out.push(x, z, Math.atan2(dx, dz), 2 + roll(n, own, 0x15));
+      }
+      continue;
+    }
+    if (s.strip) {
+      for (const way of [1, -1]) if (s.strip[way > 0 ? 0 : 1]) for (let m = s.ma / 10 + WAYSIDE.off, k = 0; m < c.length - s.mb / 10 - WAYSIDE.off; m += WAYSIDE.step, k++) {
+        const own = 2 * k + (way > 0 ? 0 : 1);
+        if (roll(n, way + 8 * Math.floor(k / WAYSIDE.of), 0x6b3) >= WAYSIDE.groups || roll(n, own, 0x1c9) >= WAYSIDE.taken) continue;
+        along(c, m, p);
+        const dx = way * p[2], dz = way * p[3], o = (way > 0 ? s.l : s.r) / 10 - 0.25 - 0.9, x = p[0] + dz * o, z = p[1] - dx * o;
+        if (room(x, z, dx, dz)) out.push(x, z, Math.atan2(dx, dz), HOW.stops + roll(n, own, 0x15));
       }
       continue;
     }

@@ -151,7 +151,7 @@ describe.runIf(existsSync(`${PACK}index.json`))('parked vehicles in the town of 
     expect(new Set(streets.map((q) => roads.names[q.name]))).toContain('区役所通り');
     expect(all.length).toBeGreaterThan(30);
     expect(stops.length).toBeGreaterThan(100);
-    const web = weave(roads, { closed: CLOSED, nights: NIGHT }), tracks = new Tracks(web, roads, marks), beside = (what: 'ranks' | 'drops', stands: typeof all, streets: Ranked[]) => {
+    const web = weave(roads, { closed: CLOSED, nights: NIGHT }), tracks = new Tracks(web, roads, marks), beside = (what: 'ranks' | 'drops' | 'strip', stands: typeof all, streets: Ranked[]) => {
       const lanes = web.runs.filter((r) => r.pieces.some((q) => (roads.streets[q.street] as Ranked)[what]));
       for (const [x, z, a] of stands) {
         const near = streets.filter((q) => q.line.some((v, i) => i % 2 === 0 && Math.abs(v / 10 - x) + Math.abs(q.line[i + 1] / 10 - z) < 150)).map((q) => {
@@ -162,18 +162,35 @@ describe.runIf(existsSync(`${PACK}index.json`))('parked vehicles in the town of 
             const d = Math.hypot(p[0] - x, p[1] - z);
             if (d < least) (least = d), (end = Math.min(m, c.length - m)), (side = (x - p[0]) * Math.cos(a) - (z - p[1]) * Math.sin(a));
           }
-          return { least, end, side };
+          return { q, least, end, side };
         }).sort((q, r) => q.least - r.least)[0];
-        // on the left as it looks, off the corners
-        expect(near.side, `${x},${z}`).toBeGreaterThan(2);
+        // on the left as it looks, off the corners (a one-way street's line may lie anywhere between its kerbs: there, a hand off the kerb)
+        if (what === 'strip') expect(Math.min(Math.abs(near.side - near.q.l / 10 + 1.15), Math.abs(near.side - near.q.r / 10 + 1.15)), `${x},${z}`).toBeLessThan(0.3);
+        else expect(near.side, `${x},${z}`).toBeGreaterThan(2);
         expect(near.end, `${x},${z}`).toBeGreaterThan(8);
         let least = 99;
         for (const r of lanes) if (Math.abs(r.from[0] - x) < 300 && Math.abs(r.from[1] - z) < 300) for (let m = 0; m < r.length; m += 1) tracks.pose(r.first, m, 0, p), (least = Math.min(least, Math.hypot(p[0] - x, p[1] - z)));
-        expect(least, `the lane beside the one at ${x},${z}`).toBeGreaterThan(0.85 + 0.85 + 0.2);
+        expect(least, `the lane beside the one at ${x},${z} (${what})`).toBeGreaterThan(0.85 + 0.85 + 0.2);
       }
     };
     beside('ranks', all, streets);
-    beside('drops', stops, roads.streets.filter((q: Ranked) => q.drops));
+    const lined = roads.streets.filter((q: Ranked) => q.drops || q.strip), of = stops.map(([x, z]) => {
+      let least = 99, street: Ranked | undefined;
+      for (const q of lined) if (Math.abs(q.line[0] / 10 - x) < 400 && Math.abs(q.line[1] / 10 - z) < 400) {
+        const c = courseOf(q);
+        for (let m = 0; m <= c.length; m += 1) {
+          along(c, m, p);
+          const d = Math.hypot(p[0] - x, p[1] - z);
+          if (d < least) (least = d), (street = q);
+        }
+      }
+      return street!;
+    });
+    beside('drops', stops.filter((_, i) => of[i].drops), roads.streets.filter((q: Ranked) => q.drops));
+    // … and beside the lanes of the big streets, where a strip is left at the kerb
+    const strip = stops.filter((_, i) => of[i].strip);
+    expect(strip.length).toBeGreaterThan(200);
+    beside('strip', strip, roads.streets.filter((q: Ranked) => q.strip));
     for (let i = 0; i < both.length; i++) for (let j = 0; j < i; j++) if (Math.hypot(both[i][0] - both[j][0], both[i][1] - both[j][1]) < 6) expect(into(both[i], both[j])).toBeLessThan(0);
   }, 90000);
 });

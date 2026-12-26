@@ -16,7 +16,7 @@ export const ROOM = 32;
 export const RECORD = ['carAt', 'carFwd', 'carLeft', 'carAt0', 'carFwd0', 'carLeft0', 'carPaint', 'carMore'];
 
 /** the lamps as they are drawn (live numbers for a probe): glare of head lamps, tail lamps, brake lights, indicators; light on the road; the dark under a vehicle; what glows on the town's own (a taxi's lamp and display, a bus' boards), and how much brighter a lit cabin is than its windows by day */
-export const LAMPS = { head: 2.1, tail: 0.75, brake: 2.6, blink: 1.7, pool: 0.055, red: 0.03, under: 0.95, behind: 1.6, glow: 1.5, cabin: 8 };
+export const LAMPS = { head: 2.1, tail: 1.05, brake: 2.6, blink: 1.7, pool: 0.055, red: 0.03, under: 0.95, behind: 1.6, glow: 1.5, cabin: 8 };
 /** of a hundred taxis so many have a fare: 賃走, and no light on the roof */
 export const TAKEN = 45;
 export const HEAD_WARM = new THREE.Color(1, 0.86, 0.66), HEAD_COOL = new THREE.Color(0.9, 0.95, 1), TAIL = new THREE.Color(1, 0.055, 0.03), AMBER = new THREE.Color(1, 0.42, 0.05);
@@ -60,6 +60,8 @@ export const mirrored = (gloss: N, level: number): N => Fn(() => {
   const out: N = vec3(0).toVar(), R: N = reflect(V.negate(), n).toVar(), sharp: N = probing() ? max(probeMirror(R, float(0)), float(level)).toVar() : null;
   If(g.greaterThan(0.02), () => {
     const light: N = cityFronts(P, R).toVar(), rim: N = float(1).sub(saturate(dot(n, V))).pow(5).mul(0.95).add(0.045).toVar();
+    // (a silhouette is one pixel wide and its corners' normals look past it: a whole mirror there was a line of white beads round every car)
+    rim.divAssign(rim.mul(0.9).add(1));
     if (sharp) {
       const share: N = probeNear(P, IN_CUBE, OUT_OF_CUBE).toVar();
       If(share.greaterThan(0), () => {

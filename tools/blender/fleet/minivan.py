@@ -81,6 +81,7 @@ def build():
     for z in (0.20, -0.12):
         X.handle(v, z, 0.965)
     X.plates(v, front=(0.0, 0.545), rear=(0.0, 0.880))
+    X.behind(v, reflex=(0.660, 0.385), stop=(1.706, 0.26), pipe=(-0.50, 0.205))
     X.door_mirror(v, 0.910, 1.140, size=(0.20, 0.17, 0.10))
     X.wipers(v, reach=0.60)
     v.belt = 1.08

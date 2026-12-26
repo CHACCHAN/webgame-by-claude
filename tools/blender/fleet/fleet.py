@@ -33,6 +33,9 @@ def weld(P, N, T, U):
     return P[first], N[first], T[ok], U[first]
 
 
+INSIDE = {'cabin', 'cabin_grey', 'lining', 'seat', 'seat_grey', 'seat_blue', 'screen', 'cover_white', 'carton', 'crate', 'skin', 'hair', 'hair_grey', 'cloth0', 'cloth1', 'cloth2', 'cloth3', 'cloth4', 'cloth5', 'uniform', 'glove', 'mask', 'lip', 'floor_grey'}
+
+
 def arrays(v, rays):
     """everything as one list of corners; panes last"""
     items = sorted((it for it in v.soup.items if it['mat']), key=lambda it: FL.L[it['mat']]['see'] > 0)
@@ -56,6 +59,11 @@ def arrays(v, rays):
     bvh = BVHTree.FromPolygons(np.concatenate([P, ground]).tolist(), np.concatenate([solid, np.array([(0, 2, 1), (0, 3, 2)]) + len(P)]).tolist(), all_triangles=True)
     P, N, T, U = weld(P, N, T, U)
     sky = pk.sky_share(bvh, P, N, rays, 0.7, 0.004)
+    # (what stands in a cabin has the light of its windows and not of the whole sky, however far it is from the next thing: a taxi's white covers glared)
+    within = np.array([n.split('_lit')[0] in INSIDE for n in FL.NAMES])[U[:, 4].astype(int)]
+    if v.id != 'scooter' and within.any():
+        room = BVHTree.FromPolygons(P.tolist(), T[~see[U[T[:, 0], 4].astype(int)]].tolist(), all_triangles=True)
+        sky[within] = np.minimum(sky[within], pk.sky_share(room, P[within], N[within], rays, 4.0, 0.004))
     order = np.argsort(see[U[T[:, 0], 4].astype(int)], kind='stable')
     T = T[order]
     return dict(P=P.astype(np.float32), N=N.astype(np.float32), T=T.astype(np.uint32), U=U.astype(np.float32), sky=sky.astype(np.float32), panes=int(see[U[T[:, 0], 4].astype(int)].sum()))

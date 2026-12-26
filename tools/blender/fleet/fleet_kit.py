@@ -548,7 +548,16 @@ class Car(Vehicle):
         """black under the pane's edge: the loop with a hole in it, `wide` in from the side and the top, `low` at the bottom; the middle line stays open"""
         P = np.concatenate([q for q, _ in loop])
         P = P[np.concatenate([[True], np.linalg.norm(np.diff(P, axis=0), axis=1) > 1e-6])]
-        self.panel(name, chart, loop, [[(inset(P, wide, low), BLIND)]], mat='frit', sunk=0.0062)
+        Q = inset(P, wide, low)
+        # (on the glass itself: an edge a hand off it was drawn askew, and a black wedge stood in the middle of every windscreen)
+        Q = pk.chart_points(self.body, chart, chart.uv(Q))
+        self.panel(name, chart, loop, [[(Q[~np.isnan(Q).any(1)], BLIND)]], mat='frit', sunk=0.0062)
+        # (the thread left between the hole's two halves goes)
+        y0, y1 = P[:, 1].min() + low + 0.012, P[:, 1].max() - wide - 0.012
+        for it in self.soup.items[-2:]:
+            q = it['P'][it['T']]
+            y = q[:, :, 1].mean(1)
+            it['T'] = it['T'][~((np.abs(q[:, :, 0]).max(1) < 0.06) & (y > y0) & (y < y1))]
 
     def shift(self, dz):
         """all there is so far, moved ahead"""

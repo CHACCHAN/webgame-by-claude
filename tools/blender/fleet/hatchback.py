@@ -77,10 +77,11 @@ def build():
     for z in (0.10, -0.80):
         X.handle(v, z, 0.895)
     X.plates(v, front=(0.0, 0.530), rear=(0.0, 0.820))
+    X.behind(v, reflex=(0.560, 0.420), stop=(1.368, 0.20), pipe=(-0.42, 0.205))
     X.door_mirror(v, 0.800, 1.020)
     X.wipers(v)
     v.belt = 0.97
-    X.cabin(v, floor=0.30, front=0.27, rear=-0.70, wheel=(0.34, 0.80, 0.63), dash=(0.90, 0.86))
+    X.cabin(v, floor=0.30, sit=0.27, front=0.27, rear=-0.70, wheel=(0.34, 0.80, 0.63), dash=(0.90, 0.86))
     X.sill_strip(v, y=0.235, h=0.024)
     return v
 

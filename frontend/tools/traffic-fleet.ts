@@ -38,7 +38,7 @@ const PICK_SALT: Record<string, [cell: string | number, many: number, salt: numb
 };
 
 /** what a vehicle may have at each level (one over ten metres twice that: twenty people behind its panes, twelve tyres) */
-const MOST_TRIANGLES = { f: 44_500, r: 13_800 };
+const MOST_TRIANGLES = { f: 46_000, r: 13_800 };
 async function main() {
   const args = process.argv.slice(2), flag = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : undefined), work = flag('--work') ?? path.join(os.tmpdir(), 'fleet'), only = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--work');
   fs.mkdirSync(work, { recursive: true });
@@ -72,12 +72,21 @@ async function main() {
       }
       // (a long vehicle takes its rough level from farther off, as the page does it: `Slot.from`)
       const size = Math.max(...[0, 1, 2].map((k) => info.box[k + 3] - info.box[k])), afar = Math.max(1, size / 4.7), most = 3 * MOST_TRIANGLES[level as 'f' | 'r'] * (size > 10 ? 2 : 1);
-      const thin = (index: Uint32Array, more: number) => fewer(index, { P, N, U, sky }, (i) => mirrors[table.names[U[6 * i + 4]]], more * (level === 'f' ? 0.0006 : 0.0025 * afar), more * (level === 'f' ? 0.03 : 0.12 * Math.sqrt(afar)), size);
+      const spot = (c: number) => [0, 1, 2].map((k) => Math.round(P[3 * c + k] * 1e5)).join();
+      const thin = (index: Uint32Array, more: number, held?: Set<string>) => fewer(index, { P, N, U, sky }, (i) => mirrors[table.names[U[6 * i + 4]]], more * (level === 'f' ? 0.0006 : 0.0025 * afar), more * (level === 'f' ? 0.03 : 0.12 * Math.sqrt(afar)), size, level === 'f' ? 30 : 12, held);
       const write = (all: Uint32Array, seen: number) => {
         // (panes stay last: each part is put into the cache's order by itself)
-        let more = 1, solid = thin(all.subarray(0, all.length - seen), more), glass = thin(all.subarray(all.length - seen), more);
-        // (what is over its share is thinned a little harder)
-        while (solid.length + glass.length > most && more < 3) (more *= 1.1), (solid = thin(all.subarray(0, all.length - seen), more)), (glass = thin(all.subarray(all.length - seen), more));
+        const glass = thin(all.subarray(all.length - seen), 1);
+        let solid: Uint32Array = thin(all.subarray(0, all.length - seen), 1), more = 1;
+        // (what is over its share comes off what does not mirror: a millimetre more on a flank, and the street in it is torn)
+        if (solid.length + glass.length > most) {
+          const shines = (t: number) => table.looks[table.names[U[6 * solid[t] + 4]]].paint > 0, half = (is: boolean) => solid.filter((_, i) => shines(i - (i % 3)) === is), paint = half(true), other = half(false), held = new Set(Array.from(paint, spot));
+          let rest: Uint32Array = other;
+          while (paint.length + rest.length + glass.length > most && more < 4) (more *= 1.15), (rest = thin(other, more, held));
+          solid = new Uint32Array(paint.length + rest.length);
+          solid.set(paint), solid.set(rest, paint.length);
+          console.log(`  ${id} ${level}: what is not paint thinned ${more.toFixed(1)} times as hard as wished for`);
+        }
         const join = new Uint32Array(solid.length + glass.length), panes = glass.length;
         join.set(cache(solid, n), 0), join.set(cache(glass, n), solid.length);
         const [remap, unique] = MeshoptEncoder.reorderMesh(join, false, false), sorted = new Int16Array(unique * STRIDE);
@@ -103,23 +112,23 @@ async function main() {
   console.log(`fleet: ${kinds.length} kinds, ${(packed.length / 1024).toFixed(0)} kB + ${(fs.statSync(path.join(OUT, 'fleet.webp')).size / 1024).toFixed(0)} kB`);
 }
 /**
- * As few triangles as say the same: no place moves by more than `off` (m), no normal by more than `turn` (rad; a quarter of it where the look mirrors),
- * nor the shade, the lines' distance or a picture by what one could see. Corners of two looks, wheels or dice stay where they are.
+ * As few triangles as say the same: no place moves by more than `off` (m), no normal by more than `turn` (rad; `sharp` times less where the look mirrors: a flank thinned as hard as a seat has dents),
+ * nor the shade, the lines' distance or a picture by what one could see. Corners of two looks, wheels or dice stay where they are, and so does what is `held`.
  */
-function fewer(index: Uint32Array, { P, N, U, sky }: Record<'P' | 'N' | 'U' | 'sky', Float32Array>, look: (corner: number) => Look, off: number, turn: number, size: number): Uint32Array {
+function fewer(index: Uint32Array, { P, N, U, sky }: Record<'P' | 'N' | 'U' | 'sky', Float32Array>, look: (corner: number) => Look, off: number, turn: number, size: number, sharp: number, held?: Set<string>): Uint32Array {
   if (!index.length) return index;
   // (the corners in use only: a panel's stand there once more for each tone that others of its triangles have, and hold it fast)
   const used = [...new Set(index)], at = new Map(used.map((c, i) => [c, i])), n = used.length, place = new Float32Array(3 * n), says = new Float32Array(7 * n), keep = new Uint8Array(n), first = new Map<string, number>();
   const where = (i: number) => [0, 1, 2].map((k) => Math.round(place[3 * i + k] * 1e5)).join();
   used.forEach((c, i) => {
-    const { g, m, r, paint, see } = look(c), k = (paint || see || (r < 0.3 && (g > 0.5 || m > 0.5)) ? 4 : 1) / turn;
+    const { g, m, r, paint, see } = look(c), k = (paint || see || (r < 0.3 && (g > 0.5 || m > 0.5)) ? sharp : 1) / turn;
     place.set(P.subarray(3 * c, 3 * c + 3), 3 * i);
     says.set([N[3 * c] * k, N[3 * c + 1] * k, N[3 * c + 2] * k, Math.min(1, U[6 * c + 2] / SEAM) / 0.1, sky[c] / 0.1, U[6 * c] / 5e-4, U[6 * c + 1] / 5e-4], 7 * i);
     const o = first.get(where(i)), q = o === undefined ? -1 : used[o];
     if (o === undefined) first.set(where(i), i);
     else if ([3, 4, 5].some((j) => U[6 * q + j] !== U[6 * c + j]) || Math.hypot(U[6 * q] - U[6 * c], U[6 * q + 1] - U[6 * c + 1]) > 1e-4) keep[o] = 2;
   });
-  for (let i = 0; i < n; i++) keep[i] = keep[first.get(where(i))!];
+  for (let i = 0; i < n; i++) keep[i] = held?.has(where(i)) ? 1 : keep[first.get(where(i))!];
   // (a shut line is two millimetres in a strip of forty: what is reckoned by area would eat it, so the strip stays as it was drawn)
   const near = (i: number) => U[6 * used[i] + 2] < 0.999 * SEAM, list = Uint32Array.from(index, (c) => at.get(c)!);
   for (let t = 0; t < list.length; t += 3) if ([0, 1, 2].some((k) => near(list[t + k]))) for (let k = 0; k < 3; k++) keep[list[t + k]] = 1;

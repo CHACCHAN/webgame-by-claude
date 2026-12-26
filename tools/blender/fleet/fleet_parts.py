@@ -110,34 +110,62 @@ CAP_F = lambda v: sk.Globe((0.0, 0.62, v.joints[0] - 0.25), 1, 0.8)
 CAP_R = lambda v: sk.Globe((0.0, 0.90, v.joints[1] + 0.45), -1, 0.8)
 
 
+def wider(v, P, by=1.06):
+    """an outline a little larger, on the skin: what closes an opening from behind reaches past its walls"""
+    c = P.mean(0)
+    return pk.snap(v.s.body, c + (P - c) * by)
+
+
 def head_lamp(v, p, edge, outline, kind='bowl', deep=0.075, inside='lamp_dark'):
     """a head lamp in its opening. kinds: 'bowl' one large reflector and the indicator beside it; 'eyes' two projectors under a bright line"""
-    end, n = v.recess(p, edge, deep, inside, inside, to=(0.15, -0.05, -1), shrink=0.94)
     cover(v, CAP_F(v), outline)
     P = np.asarray(outline)
     x0, x1, y0, y1 = P[:, 0].min(), P[:, 0].max(), P[:, 1].min(), P[:, 1].max()
     zat = lambda x, y: float(P[np.argmin((P[:, 0] - x) ** 2 * 1.0 + (P[:, 1] - y) ** 2 * 0.2), 2])
     h = y1 - y0
+    # (what looks straight ahead stands as far back as the skin at its outer edge: the bottom goes round the corner as the skin does, and lies
+    # behind the farthest of them; a flat one stood before the reflectors, and those cars had no light)
+    def bottom(back):
+        d = max(deep, back + 0.035)
+        v.recess(p, edge, d, inside, to=(0.15, -0.05, -1), shrink=0.94)
+        v.panel('inside', CAP_F(v), [(wider(v, P), BLIND)], mat=inside, sunk=d)
     if kind == 'bowl':
         # as many reflectors as there is room for beside the indicator at the outer end
         y, r = y0 + h * 0.52, min(h * 0.43, (x1 - x0) * 0.30)
-        x = x0 + r * 1.18
+        x, back = x0 + r * 1.18, 0.0
         for k in range(2):
             z = min(zat(x + r, y), zat(x - r, y)) - 0.014
             if k and (x + r * 1.2 > x1 - 0.055 or z < zat(x - 2.3 * r, y) - 0.09):
                 x -= 2.3 * r
                 break
+            back = max(back, zat(x - r, y) - z + 0.6 * r)
             bowl(v, (x, y, z), (0, 0, 1), r)
             v.add('chrome', pk.lathe([(r * 1.13, -0.008), (r * 1.10, 0.004), (r * 1.02, 0.004), (r, -0.004)], (x, y, z), (0, 0, 1), n_(28, 12)), both=True)
             x += 2.3 * r if k == 0 else 0
         x2 = min(x1 - 0.045, x + r + h * 0.34)
         bowl(v, (x2, y + h * 0.05, zat(x2, y) - 0.045), (0.45, 0, 1), h * 0.24, mat='amber', bulb=None)
+        bottom(back)
     elif kind == 'eyes':
+        back = 0.0
+        # (a lamp that climbs round the corner has its eyes one higher than the other: each in the middle of the height there is where it stands)
+        def tall(x, half):
+            near = P[np.abs(P[:, 0] - x) < half, 1]
+            mid = (near.min() + near.max()) / 2
+            return near[near > mid].min(), near[near < mid].max()
+        eyes = []
         for k in range(2):
             x, r = x0 + h * (0.55 + 0.98 * k), h * 0.27
             if x + r * 1.4 > x1:
                 continue
-            eye(v, (x, y0 + h * 0.52, min(zat(x - r * 1.35, y0 + h * 0.5), zat(x + r * 1.35, y0 + h * 0.5)) - 0.016), (0, 0, 1), r)
+            top_, low_ = tall(x, r)
+            r = min(r, (top_ - low_) * 0.34)
+            y = (top_ + low_) / 2
+            # (behind the skin all round the ring, above it too, where the skin leans back into the bonnet)
+            z = min([zat(x - r * 1.35, y), zat(x + r * 1.35, y)] + [float(v.s.at_front(x + a * r * 1.35, min(y + b * r * 1.35, top_ - 0.004))[2]) for a, b in ((0, 1), (0.7, 0.7), (-0.7, 0.7))]) - 0.016
+            back = max(back, zat(x - r * 1.35, y) - z + 0.022)
+            eye(v, (x, y, z), (0, 0, 1), r)
+            eyes.append((x, r))
+        bottom(back)
         # the line of light along its upper edge
         top = P[P[:, 1] > y0 + h * 0.35]
         top = top[np.argsort(top[:, 0])]
@@ -145,9 +173,14 @@ def head_lamp(v, p, edge, outline, kind='bowl', deep=0.075, inside='lamp_dark'):
         # (behind the skin as it is there, wherever the lamp's edge is)
         q = np.array([[x, y, float(v.s.at_front(x, y)[2])] for x, y in q])
         q[:, 2] = np.minimum(q[:, 2], np.interp(q[:, 0], q[[0, -1], 0], q[[0, -1], 2]) + 0.03) - 0.024
+        q[:, 2] = np.minimum(q[:, 2], [float(v.s.at_front(x, y + 0.015)[2]) - 0.013 for x, y, _ in q])
         v.add('drl', pk.sweep(q, (0, 1, 0), pk.circle(0.0075, 6), deg=60), both=True)
         x2 = x1 - 0.05
-        box(v, 'amber', (x2, y0 + h * 0.35, zat(x2, y0 + h * 0.4) - 0.045), (0.05, 0.022, 0.02), both=True)
+        if len(eyes) > 1 and eyes[-1][0] + eyes[-1][1] * 1.4 > x2 - 0.03:
+            # (no room beyond the second eye: between the two)
+            x2 = (eyes[0][0] + eyes[0][1] + eyes[1][0] - eyes[1][1]) / 2
+        top_, low_ = tall(x2, 0.03)
+        box(v, 'amber', (x2, low_ + (top_ - low_) * 0.36, zat(x2, low_ + (top_ - low_) * 0.4) - 0.045), (0.05, min(0.022, (top_ - low_) * 0.3), 0.02), both=True)
 
 
 def fog(v, p, edge, outline, r=0.036):
@@ -180,7 +213,7 @@ def grille(v, p, edge, outline, bars=4, mat='piano', badge=True, back='comb', ch
         v.add('satin', pk.bevel_box((0, y, z), (r * 0.42, r * 1.62, 0.008), 0.003, 1, pk.rot((0, 0, 1), 20)))
 
 
-def mesh_floor(v, end, cell='comb', size=(0.30, 0.15)):
+def mesh_floor(v, end, cell='comb', size=(0.30, 0.15), way=1):
     """a mesh from the atlas over the bottom of an opening: in whole tiles, as the texture does not repeat"""
     Q = np.asarray(end)
     z = Q[:, 2].mean()
@@ -194,7 +227,7 @@ def mesh_floor(v, end, cell='comb', size=(0.30, 0.15)):
             if len(c) < 3:
                 continue
             P = np.column_stack([c, np.interp(c[:, 0], np.sort(Q[:, 0]), Q[np.argsort(Q[:, 0]), 2])])
-            part = pk.polygon(P, (0, 0, 1))
+            part = pk.polygon(P, (0, 0, way))
             uv = on(cell, (part[0][:, 0] - a[0, 0]) / w, (part[0][:, 1] - a[0, 1]) / h)
             v.add('mesh', part, uv=uv, both=True)
 
@@ -221,9 +254,10 @@ def clip(P, lo, hi):
     return q[keep]
 
 
-def mouth(v, p, edge, outline, back='slats'):
-    end, n = v.recess(p, edge, 0.07, 'trim', to=(0, 0, -1), shrink=0.95)
-    mesh_floor(v, end, back, (0.16, 0.16))
+def mouth(v, p, edge, outline, back='slats', to=-1):
+    """to: 1 for one in the tail"""
+    end, n = v.recess(p, edge, 0.07, 'trim', to=(0, 0, to), shrink=0.95)
+    mesh_floor(v, end, back, (0.16, 0.16), -to)
 
 
 def tail_lamp(v, p, edge, outline, parts=(('red_on', 0.0, 0.50, 'prisms'), ('amber', 0.52, 0.75, 'ribs'), ('clear', 0.77, 1.0, 'ribs')), deep=0.030, chart=None):
@@ -231,10 +265,12 @@ def tail_lamp(v, p, edge, outline, parts=(('red_on', 0.0, 0.50, 'prisms'), ('amb
     A lamp behind: its opening, and in it, one over the other (shares of its height from the top), the glasses with their prisms before
     a reflector; a clear cover over all of it.
     """
-    v.recess(p, edge, deep, 'lamp_dark', 'lamp_dark', to=(0.25, 0, 1), shrink=0.98)
     P = np.asarray(outline)
     y0, y1 = P[:, 1].min(), P[:, 1].max()
     chart = chart or CAP_R(v)
+    v.recess(p, edge, deep, 'lamp_dark', to=(0.25, 0, 1), shrink=0.98)
+    # (its bottom goes round the corner as the skin does: a flat one stood before the glasses in the middle)
+    v.panel('behind', chart, [(wider(v, P), BLIND)], mat='lamp_dark', sunk=deep)
     Q = chart.uv(P)
     for mat, a, b, cell in parts:
         lo, hi = y1 - (y1 - y0) * b, y1 - (y1 - y0) * a
@@ -242,7 +278,7 @@ def tail_lamp(v, p, edge, outline, parts=(('red_on', 0.0, 0.50, 'prisms'), ('amb
         ring = band(P, lo + 0.002, hi - 0.002)
         if len(ring) < 4:
             continue
-        ring = shrink_in(ring, 0.006)
+        ring = shrink_in(level(v, ring), 0.006)
         q = v.panel('glass', chart, [(ring, F.raw(0.003, 0.010))], mat=None, sunk=0.010)
         c, x0, x1 = q.P.mean(0), q.P[:, 0].min(), q.P[:, 0].max()
         # across: along the skin round the corner
@@ -250,6 +286,30 @@ def tail_lamp(v, p, edge, outline, parts=(('red_on', 0.0, 0.50, 'prisms'), ('amb
         uv = on(cell, t / max(t.max(), 1e-3), (q.P[:, 1] - lo) / (hi - lo))
         v.add(mat, (q.P, q.N, q.T), uv=uv, both=True)
     cover(v, chart, outline, mat='glass_lamp')
+
+
+def patch(v, mat, cell, x, y, w, h, out=0.002, view='r', mirror=True):
+    """what is stuck flush on the front or the tail, round its curve: a reflector, a row of diodes; x: the middle of its left one"""
+    m = max(3, int(w / n_(0.03, 0.10)) + 1)
+    A, B = np.meshgrid(np.linspace(0, 1, m), np.linspace(0, 1, 3), indexing='ij')
+    see = v.s.at_tail if view == 'r' else v.s.at_front
+    P = see(x + (A.ravel() - 0.5) * w, y + (B.ravel() - 0.5) * h)
+    n = v.s.body.normal(P)
+    v.add(mat, (P + n * out, n, pk.grid_tris(m, 3)), uv=on(cell, A.ravel(), B.ravel()), both=mirror)
+
+
+def behind(v, reflex=None, stop=None, pipe=None):
+    """what every tail has: a red reflector low at each corner (x, y), the third brake light in the middle (y, width), the exhaust's end (x, y)"""
+    if reflex:
+        patch(v, 'reflex', 'reflex', reflex[0], reflex[1], 0.115, 0.028)
+    if stop:
+        patch(v, 'trim', 'white', 0.0, stop[0], stop[1] + 0.02, 0.030, mirror=False)
+        patch(v, 'red_stop', 'ribs', 0.0, stop[0], stop[1], 0.018, out=0.0045, mirror=False)
+    if pipe:
+        z = float(np.nanmin(v.s.at_tail(np.full(6, abs(pipe[0])), v.hem + np.linspace(0.04, 0.20, 6))[:, 2]))
+        c = np.array([pipe[0], pipe[1], z + 0.05])
+        v.add('satin', pk.lathe([(0.020, -0.012), (0.024, -0.010), (0.024, 0.16)][::-1], c, (0, 0, 1), n_(14, 6)))
+        v.add('hole', pk.lathe([(0.020, -0.011), (0.0, 0.02)], c, (0, 0, 1), n_(14, 6)))
 
 
 def band(P, lo, hi):
@@ -264,6 +324,20 @@ def band(P, lo, hi):
         if lo <= b[1] <= hi:
             out.append(b)
     return np.array(out)
+
+
+def level(v, P, step=0.012):
+    """the level cuts of such a part follow the skin round the corner (as straight lines through the body half an indicator was gone)"""
+    out = []
+    for a, b in zip(P, np.roll(P, -1, 0)):
+        out.append(a[None])
+        k = int(np.linalg.norm(b - a) / step)
+        if abs(a[1] - b[1]) < 1e-6 and k > 1:
+            Q = a + (b - a) * (np.arange(1, k) / k)[:, None]
+            n = v.s.body.normal(Q)
+            n[:, 1] = 0
+            out.append(pk.snap(v.s.body, Q, pk.unit(n), 6))
+    return np.concatenate(out)
 
 
 def shrink_in(P, d):
@@ -293,12 +367,17 @@ def tyre(v, node, c, R, w, rim, out=1):
     """the tyre's rounded shoulders, three grooves round its tread"""
     h = w / 2
     s = R - rim
-    side = [(rim - 0.004, h * 0.80), (rim + 0.008, h * 0.90), (rim + s * 0.40, h), (rim + s * 0.70, h * 0.985), (R - 0.022, h * 0.93), (R - 0.008, h * 0.82), (R - 0.0015, h * 0.68)]
-    tread = []
-    groove = [(R, h * 0.40), (R - 0.007, h * 0.38), (R - 0.007, h * 0.24), (R, h * 0.22)] if fine() else [(R, h * 0.5)]
-    pr = side + tread + groove
-    pr += [(a, -b) for a, b in reversed(side + tread + groove)]
-    part = pk.lathe([(a, b) for a, b in pr], c, (out, 0, 0), n_(40, 18), deg=38)
+    if fine():
+        side = [(rim - 0.004, h * 0.80), (rim + 0.008, h * 0.90), (rim + s * 0.40, h), (rim + s * 0.70, h * 0.985), (R - 0.022, h * 0.93), (R - 0.008, h * 0.82), (R - 0.0015, h * 0.68)]
+        groove = [(R, h * 0.40), (R - 0.007, h * 0.38), (R - 0.007, h * 0.24), (R, h * 0.22)]
+        far = [(R - 0.007, h * 0.82), (R - 0.022, h * 0.95), (rim, h * 0.95)]
+    else:
+        side = [(rim - 0.004, h * 0.82), (rim + s * 0.45, h), (R - 0.012, h * 0.88)]
+        groove = [(R, h * 0.60)]
+        far = [(R - 0.012, h * 0.9), (rim, h * 0.95)]
+    pr = side + groove + [(a, -b) for a, b in [*reversed(groove), *far]]
+    # (the outside is on the left of the profile: from the tread to the rim; the other way round one looked into the tyre from outside, at spokes that stood out of it)
+    part = pk.lathe(pr[::-1], c, (out, 0, 0), n_(40, 18), deg=38)
     v.add('tyre', part, node=node)
 
 
@@ -403,7 +482,7 @@ def floor(v, hem, dip=0.02):
 
 # ---------------------------------------------------------------------------------------------------- on the outside
 
-def rim_of(v, outline, mat='chrome', r=0.007, out=0.002, shut=False):
+def rim_of(v, outline, mat='satin', r=0.006, out=0.001, shut=False):
     """a bright bead along an opening's edge; `outline` as the opening's (half of one that crosses the middle)"""
     P = np.asarray(outline)
     keep = np.linspace(0, len(P) - 1, max(6, len(P) // n_(5, 14))).astype(int)
@@ -640,9 +719,10 @@ def steering(v, c, r=0.185, lean=62):
         v.add('trim', pk.tube(np.array([np.asarray(c) + d * 0.04, np.asarray(c) + d * (r - 0.006)]), 0.013, 6))
 
 
-def cabin(v, floor, front, rear, wheel, dash, wide=None, bench=True, covers=False, seat_mat='seat', lining='lining', driver=True, back=None, rows=(), passenger=None):
+def cabin(v, floor, front, rear, wheel, dash, wide=None, bench=True, covers=False, seat_mat='seat', lining='lining', driver=True, back=None, rows=(), passenger=None, sit=0.36):
     """
     The inside: a dark floor and sides, the dashboard under the windscreen, the front seats, a bench, the roof's lining.
+    sit: how high above the floor the hips are (in a low car less than in a van, or the heads come through the roof).
     front, rear: z of the hip points; wheel: the steering wheel's middle; dash: its (height, z of its rear edge).
     """
     s = v.s
@@ -682,21 +762,22 @@ def cabin(v, floor, front, rear, wheel, dash, wide=None, bench=True, covers=Fals
     picture(v, 'print_glow', 'dials', (-sx, top + 0.030, edge + 0.0085), (-1, 0, 0), (0, 1, 0), 0.27, 0.055)
     picture(v, 'print_glow', 'dials', (0.0, top - 0.015, edge - 0.004), (-1, 0, 0), (0, 1, 0), 0.20, 0.10)
     steering(v, (-sx, sy, sz))
+    low = floor + sit - 0.36
     for x in (sx, -sx):
-        seat(v, x, front, floor, seat_mat, covers=covers)
+        seat(v, x, front, low, seat_mat, covers=covers)
     if bench:
-        bench_(v, rear, floor, wide * 2 - 0.10, seat_mat, covers=covers)
+        bench_(v, rear, low, wide * 2 - 0.10, seat_mat, covers=covers)
     for z in rows:
-        bench_(v, z, floor, wide * 2 - 0.10, seat_mat)
+        bench_(v, z, low, wide * 2 - 0.10, seat_mat)
     # what hangs from the windscreen's top
     y, z = float(v.L['top'][-1][1]), float(v.L['top'][-1][2])
     box(v, 'trim', (0, y - 0.09, z + 0.03), (0.22, 0.06, 0.03), 0.012)
     if driver:
         import fleet_people as P_
-        P_.driver(v, (-sx, floor + 0.36, front), wheel=(-sx, sy, sz))
+        P_.driver(v, (-sx, low + 0.36, front), wheel=(-sx, sy, sz))
         if passenger:
             for (x, z, pick) in passenger:
-                P_.passenger(v, (x, floor + 0.36, z), pick)
+                P_.passenger(v, (x, low + 0.36, z), pick)
 
 
 bench_ = bench

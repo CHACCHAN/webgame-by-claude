@@ -78,6 +78,7 @@ def build():
     X.handle(v, 1.060, 0.985, mat='trim')
     X.handle(v, 0.780, 0.985, mat='trim')
     X.plates(v, front=(0.0, 0.660), rear=(0.0, 0.830))
+    X.behind(v, reflex=(0.680, 0.450), stop=(1.786, 0.20), pipe=(-0.52, 0.235))
     X.door_mirror(v, 1.830, 1.230, size=(0.19, 0.26, 0.09), mat='trim', out=0.12, indicator=False)
     X.decal(v, 'trade', 0.10, 0.900, 0.62, 0.186, PICKS['trade'])
     X.wipers(v, reach=0.60, x=(0.60, -0.06))

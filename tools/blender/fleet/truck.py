@@ -140,11 +140,13 @@ def cargo(v, x, y0, y1, z0, z1, writing=('haul', 2.10, 0.72)):
     # sides, front, roof, floor: panels a little inside their frame; the joints between the sheets
     def sheet(c, right, up, w, h, joints=()):
         c, right, up = np.array(c, float), np.array(right, float), np.array(up, float)
-        cuts = sorted([-w / 2, w / 2, *[q for j in joints for q in (j - 0.018, j, j + 0.018)]])
-        P = np.array([c + right * a + up * b for a in cuts for b in (-h / 2, h / 2)])
+        # (a row of corners seven centimetres in: those at the edge lie under the frame, where no light comes, and a panel shaded from its edges only is black)
+        cuts = sorted({-w / 2, 0.07 - w / 2, w / 2 - 0.07, w / 2, *[q for j in joints for q in (j - 0.018, j, j + 0.018)]})
+        ups = (-h / 2, 0.07 - h / 2, 0.0, h / 2 - 0.07, h / 2)
+        P = np.array([c + right * a + up * b for a in cuts for b in ups])
         n = np.cross(right, up)
-        d = np.array([min([abs(a - j) for j in joints] + [0.02]) for a in cuts for _ in range(2)])
-        v.add('paint', X.facing((P, np.broadcast_to(n, P.shape).copy(), pk.grid_tris(len(cuts), 2)), n), d=d)
+        d = np.array([min([abs(a - j) for j in joints] + [0.02]) for a in cuts for _ in ups])
+        v.add('paint', X.facing((P, np.broadcast_to(n, P.shape).copy(), pk.grid_tris(len(cuts), len(ups))), n), d=d)
     zc, yc, L, H = (z0 + z1) / 2, (y0 + y1) / 2, z1 - z0, y1 - y0
     joints = [-L / 2 + L * k / 4 for k in (1, 2, 3)]
     sheet((x - 0.006, yc, zc), (0, 0, -1), (0, 1, 0), L - 0.06, H - 0.06, joints)

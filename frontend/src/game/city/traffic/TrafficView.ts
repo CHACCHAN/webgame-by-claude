@@ -357,13 +357,15 @@ export class TrafficView {
     // beside it one sees a lens with a light in it (the same white ball from everywhere told each of them for a toy's).
     const lobe: N = exp(facing.sub(1).mul(70)).mul(0.95).add(exp(facing.sub(1).mul(9)).mul(0.42)).add(0.1).mul(mix(float(0.75), 1.3, fract(more.z.mul(5.7))));
     const face: N = mix(smoothstep(0.02, 0.5, facing).mul(mix(float(1), lobe, isHead)), smoothstep(-0.25, 0.35, facing), isBlink);
+    // (the lens itself is white from wherever one sees it, however little of its beam comes this way: a street by night is told by its lamps)
+    const lens: N = mix(face, smoothstep(0.02, 0.4, facing).mul(max(lobe, 0.8)), isHead);
     // tail lamps: lit up to 0.35, braking at 1
     const bright: N = isHead.mul(heads).mul(level('head')).add(isTail.mul(mix(tails.div(0.35).mul(level('tail')), level('brake'), smoothstep(0.4, 1, tails)))).add(isBlink.mul(on).mul(level('blink')));
-    const px: N = lamp.w.mul(900).div(max(dist, 0.5)), shown: N = bright.mul(face).greaterThan(0.004).and(dist.greaterThan(0.6));
+    const px: N = lamp.w.mul(900).div(max(dist, 0.5)), shown: N = bright.mul(lens).greaterThan(0.004).and(dist.greaterThan(0.6));
     // close up the lenses themselves shine (an indicator has none of its own)
     const glare: N = mix(isHead.mul(0.3).add(isTail.mul(0.08)).add(isBlink.mul(0.9)), float(1), smoothstep(4, 26, dist));
     const tone: N = mix(vec3(HEAD_COOL.r, HEAD_COOL.g, HEAD_COOL.b), vec3(HEAD_WARM.r, HEAD_WARM.g, HEAD_WARM.b), step(0.62, more.z)).mul(isHead).add(vec3(TAIL.r, TAIL.g, TAIL.b).mul(isTail)).add(vec3(AMBER.r, AMBER.g, AMBER.b).mul(isBlink));
-    const lit: N = vary(tone.mul(bright).mul(face).mul(lightTransmission(P)).mul(saturate(px.div(1.6))).mul(glare)), q: N = vary(positionGeometry.xy);
+    const lit: N = vary(vec4(tone.mul(bright).mul(lens).mul(lightTransmission(P)).mul(saturate(px.div(1.6))).mul(glare), face.div(max(lens, 1e-3)))), q: N = vary(positionGeometry.xy);
     const high: N = select(shown, clamp(px, 1.6, 44).div(1080).mul(2).mul(dist).div((cameraProjectionMatrix as N).element(1).y), float(0));
     const right: N = (cameraWorldMatrix as N).element(0).xyz, up: N = (cameraWorldMatrix as N).element(1).xyz;
     // (in front of the lens on the way to the eye)
@@ -372,7 +374,7 @@ export class TrafficView {
     // the core is less than a pixel, as much light over what there is
     const r2: N = dot(q, q).mul(4), sharp: N = vary(mix(float(7), 34, smoothstep(5, 26, px)));
     const round: N = saturate(float(1).sub(r2));
-    mat.colorNode = vec4(lit.mul(exp(r2.mul(sharp.negate())).mul(sharp.mul(0.07).add(0.6)).add(float(0.16).div(r2.mul(24).add(1))).mul(round.mul(round))), 1) as never;
+    mat.colorNode = vec4(lit.xyz.mul(exp(r2.mul(sharp.negate())).mul(sharp.mul(0.07).add(0.6)).add(lit.w.mul(0.16).div(r2.mul(24).add(1))).mul(round.mul(round))), 1) as never;
     this.trash.push(mat);
     return mat;
   }

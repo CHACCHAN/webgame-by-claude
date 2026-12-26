@@ -115,7 +115,7 @@ def build():
     X.tail_window(v, glass, tint='glass', wiper=False)
     X.tail_window(v, hood, tint='glass', wiper=False, low=0.02, wide=0.02)
     X.picture(v, 'print_always', 'behind', S.at_tail(0.0, 2.557) + [0, 0, 0.040], (-1, 0, 0), (0, 1, 0), 0.94, 0.235, pick=PICKS['line2'])
-    X.mouth(v, p, V_, vent, 'slats')
+    X.mouth(v, p, V_, vent, 'slats', to=1)
     X.tail_lamp(v, p, T_, lamp, parts=(('red_on', 0.0, 0.42, 'prisms'), ('amber', 0.44, 0.68, 'ribs'), ('clear', 0.70, 1.0, 'ribs')))
     for x, y, w, h, mat in ((0.970, 2.575, 0.14, 0.05, 'red_stop'), (1.050, 0.590, 0.11, 0.055, 'reflex')):
         q = S.at_tail(x, y)
@@ -171,7 +171,9 @@ def inside(v):
     for x in (0.62,):
         box('tube', x - 0.05, x + 0.05, 2.455, 2.485, -4.6, 3.4, both=True)
     # windowsills up to the ceiling between the posts, seen from outside as the far side's frames
-    seats = [(x, z, 1.02) for z in (-1.45, -2.25, -3.05, -3.85) for x in (-0.93, -0.48, 0.48, 0.93)] + [(x, -4.55, 1.05) for x in (-0.92, -0.46, 0.0, 0.46, 0.92)] + [(-0.90, z, 0.82) for z in (1.75, 0.95, 0.15, -0.65)] + [(0.90, 1.25, 0.82)]
+    # (those over the rear wheels sit on their houses: lower, one saw blue cushions over the tyre from the street)
+    high = lambda z: 1.17 if abs(z - REAR) < 0.65 else 1.02 if z < -1 else 0.82
+    seats = [(x, z, high(z)) for z in (-1.45, -2.25, -3.05, -3.85) for x in (-0.93, -0.48, 0.48, 0.93)] + [(x, -4.55, 1.05) for x in (-0.92, -0.46, 0.0, 0.46, 0.92)] + [(-0.90, z, 0.82) for z in (1.75, 0.95, 0.15, -0.65)] + [(0.90, 1.25, 0.82)]
     a = math.radians(-12)
     for x, z, y in seats:
         X.cushion(v, 'seat_blue', (x, y - 0.06, z + 0.10), (0.43, 0.10, 0.42), -4)
@@ -188,7 +190,7 @@ def inside(v):
             v.add('cover_white', pk.lathe([(0.052, 0.006), (0.040, 0.010), (0.034, 0.0), (0.040, -0.010), (0.052, -0.006)], (0.62, 1.825, 3.1 - 0.28 * k), (0, 0, 1), 12), both=True)
     who = ((-0.93, -1.45, 25), (0.93, -1.45, -20), (0.48, -2.25, 0), (-0.93, -3.05, 60), (-0.48, -3.05, -8), (0.93, -3.85, 0), (-0.46, -4.55, 10), (0.92, -4.55, -35), (-0.90, 1.75, 40), (-0.90, 0.15, 5), (0.90, 1.25, -50))
     for k, (x, z, yaw) in enumerate(who):
-        P_.passenger(v, (x, (1.02 if z < -1 else 0.82) + 0.02, z + 0.06), pick=('dress', 'dress2', 'dress3')[k % 3], mat=f'cloth{k % 6}', yaw=yaw, hair='hair_grey' if k in (0, 6) else 'hair', long=k % 3 == 1, nod=22 if k % 4 == 2 else 5, mask=k % 5 == 3)
+        P_.passenger(v, (x, high(z) + 0.02, z + 0.06), pick=('dress', 'dress2', 'dress3')[k % 3], mat=f'cloth{k % 6}', yaw=yaw, hair='hair_grey' if k in (0, 6) else 'hair', long=k % 3 == 1, nod=22 if k % 4 == 2 else 5, mask=k % 5 == 3)
     for k, (x, z, yaw) in enumerate(((0.38, 1.55, 80), (-0.34, 0.42, -95), (0.30, -0.55, 100))):
         P_.standing(v, (x, 0.36, z), yaw, f'cloth{(k * 2 + 1) % 6}', long=k == 1, strap=(0.62 if x > 0 else -0.62, 1.80, z + 0.1))
     # the driver's place

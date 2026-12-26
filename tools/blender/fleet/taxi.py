@@ -88,6 +88,7 @@ def build():
     for z in (0.16, -0.94):
         X.handle(v, z, 0.925, mat='chrome')
     X.plates(v, front=(0.0, 0.590), rear=(0.0, 0.840), kind='green')
+    X.behind(v, reflex=(0.650, 0.470), stop=(1.580, 0.22), pipe=(-0.46, 0.205))
     X.wing_mirror(v, (0.730, 1.50), mat='chrome')
     X.wipers(v)
     X.decal(v, 'firm', 0.46, 0.690, 0.46, 0.089, PICKS['firm'])
@@ -97,7 +98,7 @@ def build():
         X.decal(v, 'digit_gold', 0.275 - 0.034 * k, 0.415, 0.034, 0.055, PICKS[f'd{k + 1}'], both=False)
         X.decal_right(v, 'digit_gold', 0.445 + 0.034 * k, 0.415, 0.034, 0.055, PICKS[f'd{k + 1}'])
     X.decal(v, 'board', -0.52, 0.575, 0.56, 0.41, PICKS['board'])
-    X.cabin(v, floor=0.34, front=0.36, rear=-0.62, bench=True, wheel=(0.36, 0.88, 0.74), dash=(1.03, 0.98), covers=True)
+    X.cabin(v, floor=0.34, sit=0.33, front=0.36, rear=-0.62, bench=True, wheel=(0.36, 0.88, 0.74), dash=(1.03, 0.98), covers=True)
     X.picture(v, 'print_always', 'fare', S.at_front(0.30, 1.165) + [0.0, 0, -0.10], (1, 0, 0), (0, 1, 0), 0.20, 0.080, pick=PICKS['fare'])
     X.sill_strip(v, mat='satin', h=0.014, y=0.275)
     X.roof_lamp(v)

@@ -81,6 +81,7 @@ def build(id='saloon', taxi=False):
     for z in (0.10, -0.86):
         X.handle(v, z, 0.870)
     X.plates(v, front=(0.0, 0.465), rear=(0.0, 0.800), kind='green' if taxi else 'white')
+    X.behind(v, reflex=(0.640, 0.420), pipe=(-0.50, 0.195))
     if taxi:
         X.wing_mirror(v, (0.700, 1.66))
         X.roof_lamp(v, z=-0.20)
@@ -95,7 +96,7 @@ def build(id='saloon', taxi=False):
         X.door_mirror(v, 0.830, 0.990)
     X.wipers(v)
     v.belt = 0.945
-    X.cabin(v, floor=0.27, front=0.20, rear=-0.80, wheel=(0.36, 0.76, 0.57), dash=(0.86, 0.82), covers=taxi, back=-1.45)
+    X.cabin(v, floor=0.27, sit=0.25, front=0.20, rear=-0.80, wheel=(0.36, 0.76, 0.57), dash=(0.86, 0.82), covers=taxi, back=-1.45)
     return v
 
 

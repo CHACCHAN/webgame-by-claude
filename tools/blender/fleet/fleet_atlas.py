@@ -215,12 +215,12 @@ def comb(x, y):
     b = np.hypot(u % 1 - 0.5, (v % 1 - 0.5) * math.sqrt(3))
     d = np.minimum(a, b)
     bar = np.clip((d - 0.40) * 14, 0, 1)
-    return np.repeat((0.02 + 0.30 * bar)[..., None], 3, -1)
+    return np.repeat((0.012 + 0.15 * bar)[..., None], 3, -1)
 
 
 def slats(x, y):
     d = np.abs((y / 18) % 1 - 0.5) * 2
-    return np.repeat((0.015 + 0.34 * np.clip((d - 0.55) * 5, 0, 1) * (0.55 + 0.45 * ((y / 18) % 1)))[..., None], 3, -1)
+    return np.repeat((0.012 + 0.17 * np.clip((d - 0.55) * 5, 0, 1) * (0.55 + 0.45 * ((y / 18) % 1)))[..., None], 3, -1)
 
 
 def prisms(x, y):
@@ -228,7 +228,8 @@ def prisms(x, y):
     u, v = x / 128 - 0.5, y / 128 - 0.5
     q = np.hypot((x / 9) % 1 - 0.5, (y / 9) % 1 - 0.5)
     r = np.hypot(u, v)
-    a = 0.52 + 0.42 * np.exp(-(r / 0.26) ** 2) + 0.20 * (0.45 - q)
+    # (bright round the bulb, a deep red out to the edge: a lens as bright all over is a sticker)
+    a = (0.20 + 0.62 * np.exp(-(r / 0.24) ** 2) + 0.18 * np.exp(-(r / 0.5) ** 2)) * (1.25 - 1.1 * q)
     return np.repeat(a[..., None], 3, -1)
 
 
