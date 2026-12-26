@@ -591,6 +591,20 @@ const leafByLeaf = (veg: N, leaf: N): N =>
     return mix(1, light, leaf.mul(leafDepth));
   })();
 /**
+ * A crown against the sky is lace on a photograph. From 20 m on a bough is one card and its leaves lie close, so ours was cut out in lobes as long as an arm
+ * with a smooth rim, the paper leaves of a stage. Every sixth place as wide as a leaf is open there and the rim is broken by the same speckle, down to where a place is
+ * smaller than a pixel. Gathered over time only (`leafCut`). Live for a pair (0 = without).
+ */
+export const leafLace = uniform(1).setGroup(renderGroup);
+const laced = (a: N, veg: N): N =>
+  Fn(() => {
+    const at: N = uv(), wide: N = max(fwidth(at.x), fwidth(at.y)).mul(LEAF_GRAIN).toVar();
+    const place: N = speckle(at.mul(LEAF_GRAIN).add(floor(veg.a.mul(255).add(0.5)).mul(7))).toVar();
+    // (the bark lies in the texture's lowest quarter)
+    const on: N = smoothstep(0.1, 0.26, wide).mul(float(1).sub(smoothstep(0.9, 1.7, wide))).mul(step(at.y, 0.75)).mul(leafLace).mul(gathering);
+    return a.sub(smoothstep(0.62, 0.76, place).mul(on)).add(place.sub(0.5).mul(-0.45).mul(on));
+  })();
+/**
  * The cutout in a town, where one passes under the crowns and stops beside them: the shape of a card must not show in
  * them. A speckle of the size of a leaf breaks up its outline and its thin places, and a card that is seen nearly
  * edge-on, a blade standing out of the crown's rim, loses its leaves a few at a time as it turns away. `least`: the
@@ -982,7 +996,7 @@ function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = fal
   const fade: N = varying(vec4(remaining(S.x, S.y, I.lod), remaining(S.z, S.w, I.lod), (soft ? leafSpan(I.dist, least) : vec2(least, 0)) as N));
   const keen = keenLeaves(town), tex: N = keen ? (texture(kin.leaf, uv()) as N).bias(keen) : texture(kin.leaf, uv());
   // (in a town from a sharper mip, which still has the gaps between the leaves)
-  const mask: N = (town ? streetLeaves(keen ? tex.a : tex.bias(-0.7).a, veg, fade.z) : soft ? leafCut(tree ? tex.a.mul(turnedLeaf()) : tex.a, fade.zw, veg.a) : (!undergrowth && !tree && naturePhotos() ? tex.a.mul(faceOn()) : tex.a).greaterThan(fade.z)).and(foliageFade(I, fade.x, fade.y));
+  const mask: N = (town ? streetLeaves(keen ? tex.a : tex.bias(-0.7).a, veg, fade.z) : soft ? leafCut(tree ? laced(tex.a.mul(turnedLeaf()), veg) : tex.a, fade.zw, veg.a) : (!undergrowth && !tree && naturePhotos() ? tex.a.mul(faceOn()) : tex.a).greaterThan(fade.z)).and(foliageFade(I, fade.x, fade.y));
   // x: the hillside's shade; y: 0 near … 1 beyond the shadow map's reach, where nothing stands between a tree and
   // the sun in this picture: there the light through the leaves and the wet shine are taken back (a whole forest
   // glowed against a low sun, and glittered under the moon in the rain)
