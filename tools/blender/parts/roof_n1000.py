@@ -349,8 +349,13 @@ def _condenser(mm, fx, za, zb):
 
     for j in range(count):
         a, b = 2 * math.pi * j / count, 2 * math.pi * (j + 1) / count
-        mm.face([mm.v(p) for p in (edge(a), edge(b), point(b, r, 0), point(a, r, 0))],
-                AC, ref=(fx, y - .1, z))
+        # Give the baked occlusion near the housing a short run-out instead
+        # of stretching its dark corners across the otherwise flat deck.
+        def at(t, u):
+            return tuple(v + (w - v) * u for v, w in zip(point(t, r, 0), edge(t)))
+        for l, h in ((0, .2), (.2, .75), (.75, .93), (.93, 1)):
+            mm.face([mm.v(p) for p in (at(a, h), at(b, h), at(b, l), at(a, l))],
+                    AC, ref=(fx, y - .1, z))
     lathe(mm, AC, (fx, y, z), (0, 1, 0),
           [(r, 0), (.317, .009), (.303, .009), (.298, 0), (.298, -.125), (0, -.125)],
           mats=[AC, AC, METAL, METAL, DARK], seg=count, cap0=False)
