@@ -49,11 +49,24 @@ const HURRY = 2.3;
 const SHORT = 0.62;
 /** s from one pose to the next while the pace stays; s between two looks at what he ought to be doing */
 const FADE = 0.45, THINK = 0.5;
+/** s the weight takes from one leg to the other; how long somebody who stands keeps a pose (at least, and how much longer some), and what his hands do */
+const SHIFT = 1.1, KEEPS = 11, LONGER = 17, HANDS = 41;
+/** rad somebody who waits is turned away from where he will go at most (most of them by a quarter of it) */
+const ASKEW = 1.15;
 const PACES = ['stroll', 'walk', 'brisk', 'run'] as const;
 /** m/s (of a person of the model's size) from which a pace is the next one */
 const FASTER = [1.07, 1.5, 2.25, Infinity];
-/** s an idle clip lasts */
-const IDLE: Record<string, number> = { stand: 6.5, wait: 7.5, talk: 5, oldstand: 7 };
+/** the idle clips; a round of one takes `ROUND` s */
+const IDLE = ['stand', 'wait', 'talk', 'left', 'right', 'slouch', 'close', 'oldstand'] as const, ROUND = 6.5;
+type Idle = (typeof IDLE)[number];
+/** how people stand (shares of them): who waits, who looks at a telephone meanwhile, who talks, all others. On one leg, then on the other: hardly anybody stands on both alike */
+const STANDS: Record<'wait' | 'read' | 'talk' | 'stay', [Idle, number][]> = {
+  wait: [['left', 0.29], ['right', 0.27], ['stand', 0.16], ['wait', 0.1], ['close', 0.11], ['slouch', 0.07]],
+  read: [['slouch', 0.36], ['left', 0.24], ['right', 0.22], ['close', 0.08], ['wait', 0.1]],
+  talk: [['talk', 0.42], ['left', 0.3], ['right', 0.28]],
+  stay: [['stand', 0.34], ['left', 0.24], ['right', 0.24], ['wait', 0.18]],
+};
+const stands = (how: keyof typeof STANDS, dice: number) => (STANDS[how].find(([, n]) => (dice -= n) < 0) ?? STANDS[how][0])[0];
 
 interface Moves {
   gaits: Clip[];
@@ -62,7 +75,7 @@ interface Moves {
   old: Clip;
   /** columns from a clip's first to its arms' */
   arms: number;
-  idle: Record<string, Clip>;
+  idle: Record<Idle, Clip>;
   arm: Record<string, number>;
   head: Record<string, number>;
 }
@@ -70,9 +83,9 @@ export type Repertoire = Record<Sex, Moves>;
 
 export function repertoire(f: Figures): Repertoire {
   const of = (sex: Sex): Moves => ({
-    gaits: PACES.map((n) => f.clip(sex, n)), own: f.clip(sex, 'own'), old: f.clip(sex, 'old'), arms: f.arms, idle: Object.fromEntries(Object.keys(IDLE).map((n) => [n, f.clip(sex, n)])),
-    arm: Object.fromEntries(['phone', 'pocket', 'strap', 'straps', 'carry', 'umbrella', 'speak', 'fold', 'clasp'].map((n) => [n, f.over(sex, 'arm', n)])),
-    head: Object.fromEntries(['phone', 'look', 'speak'].map((n) => [n, f.over(sex, 'head', n)])),
+    gaits: PACES.map((n) => f.clip(sex, n)), own: f.clip(sex, 'own'), old: f.clip(sex, 'old'), arms: f.arms, idle: Object.fromEntries(IDLE.map((n) => [n, f.clip(sex, n)])) as Record<Idle, Clip>,
+    arm: Object.fromEntries(['phone', 'low', 'tap', 'pocket', 'strap', 'straps', 'carry', 'front', 'umbrella', 'speak', 'fold', 'clasp'].map((n) => [n, f.over(sex, 'arm', n)])),
+    head: Object.fromEntries(['phone', 'low', 'look', 'speak'].map((n) => [n, f.over(sex, 'head', n)])),
   });
   return { m: of('m'), w: of('w') };
 }
@@ -100,6 +113,8 @@ export class Gait {
   phone = 0;
   /** rad he looks aside by himself: nobody holds his head still for long */
   glance = 0;
+  /** rad he stands turned to the left of where he will go, while he waits */
+  turn = 0;
 
   /** what is shown of him walking and standing, and what ought to be */
   private walks: Pose;
@@ -123,6 +138,9 @@ export class Gait {
   private pace = 1;
   private least = 1;
   private most = 0;
+  /** the turn he takes when he comes to a stand; nobody has seen him yet */
+  private askew = 0;
+  private anew = true;
 
   constructor(private readonly who: Person, private readonly look: Look, all: Repertoire) {
     this.moves = all[look.sex];
@@ -139,6 +157,10 @@ export class Gait {
   /** what he ought to look like walking at `v` (m/s of somebody of the model's size) and standing */
   private think(now: number, wet: boolean, v: number) {
     const { who, look, moves } = this, { arm, head } = moves, dice = (k: number) => roll(who.id, k, 0x3e), first = this.mode < 0;
+    if (who.mode !== this.mode) {
+      const d = 2 * roll(Math.floor(now / 60), who.id, 0x94) - 1;
+      this.askew = who.mode === MODE.wait || who.mode === MODE.phone ? ASKEW * d * Math.abs(d) : 0;
+    }
     (this.due = now + THINK * (0.7 + 0.6 * dice(18))), (this.mode = who.mode), (this.wet = wet);
     const up = wet && look.umbrella > 0, hand = up ? umbrellaHand(look) : 0, held = hand > 0 ? arm.umbrella : 0, other = hand < 0 ? arm.umbrella : 0;
     // ---- walking: the pace, and between which speeds it stays that one
@@ -157,15 +179,19 @@ export class Gait {
       right: other || (look.right && !(runs && look.right === 'pocket') ? arm[look.right] : swing),
       head: calls ? head.phone : 0,
     };
-    // ---- standing: in a talk everybody speaks for some seconds in turn; who waits may look at his telephone
-    const speaks = who.mode === MODE.talk && roll(Math.floor(now / 3.7 + dice(16)), who.id, 0x77) < 0.4, reads = !held && (who.mode === MODE.phone || (who.mode === MODE.wait && dice(14) < 0.42));
-    const manner = dice(15), thick = look.wear.top?.shape.endsWith(':coat'), both = !reads && !up && !speaks && !look.left && look.right !== 'carry' && who.mode !== MODE.talk ? (manner < 0.13 ? arm.fold : manner < 0.33 ? (thick ? arm.pocket : arm.clasp) : manner < 0.5 ? arm.pocket : 0) : 0;
-    const name = who.mode === MODE.talk ? 'talk' : who.mode === MODE.wait || dice(17) < 0.4 ? 'wait' : 'stand';
+    // ---- standing: in a talk everybody speaks for some seconds in turn; who waits looks at his telephone for a while and puts it away again.
+    // The legs change every quarter of a minute or so, the hands every half
+    const { mode } = who, talks = mode === MODE.talk, waits = mode === MODE.wait, legs = roll(Math.floor(now / (KEEPS + LONGER * dice(21)) + 9 * dice(22)), who.id, 0x91), hands = Math.floor(now / HANDS + dice(23)), manner = roll(hands, who.id, 0x92);
+    const speaks = talks && roll(Math.floor(now / 3.7 + dice(16)), who.id, 0x77) < 0.4, reads = !held && (mode === MODE.phone || (waits && roll(hands, who.id, 0x93) < 0.42)), low = dice(14) < 0.5;
+    const thick = look.wear.top?.shape.endsWith(':coat') ?? false, man = look.sex === 'm', free = !reads && !up && !speaks && !talks, idle = free && !look.left && look.right !== 'carry';
+    const both = !idle ? 0 : manner < 0.07 ? arm.fold : manner < (man ? 0.13 : 0.24) ? (thick ? arm.pocket : arm.clasp) : manner < (man ? 0.26 : 0.3) ? arm.pocket : 0, one = !idle || both ? 0 : manner < (man ? 0.42 : 0.38) ? 1 : manner < (man ? 0.56 : 0.45) ? 2 : 0;
+    // (a bag in the hand is held before the legs with both, or hangs)
+    const before = free && !look.left && look.right === 'carry' && manner < (man ? 0.18 : 0.46) ? arm.front : 0;
     const rest: Pose = {
-      clip: moves.idle[who.kind === KIND.older && name !== 'talk' ? 'oldstand' : name],
-      left: held || (reads ? arm.phone : speaks ? arm.speak : both || (look.left ? arm[look.left] : 0)),
-      right: other || (look.right === 'carry' ? arm.carry : speaks ? arm.speak : both || (look.right ? arm[look.right] : 0)),
-      head: reads ? head.phone : speaks ? head.speak : who.mode === MODE.look ? head.look : 0,
+      clip: moves.idle[who.kind === KIND.older && !talks ? 'oldstand' : stands(talks ? 'talk' : reads ? 'read' : waits ? 'wait' : 'stay', legs)],
+      left: held || (reads ? (low ? arm.low : arm.phone) : speaks ? arm.speak : before || both || (one === 1 ? arm.pocket : look.left ? arm[look.left] : 0)),
+      right: other || before || (look.right === 'carry' ? arm.carry : speaks ? arm.speak : both || (one === 2 ? arm.pocket : look.right ? arm[look.right] : reads && dice(24) < 0.4 ? arm.tap : 0)),
+      head: reads ? (low ? head.low : head.phone) : speaks ? head.speak : mode === MODE.look ? head.look : 0,
     };
     // (the same pose stays the same object: `update` compares those)
     this.walk = alike(walk, this.walks) ? this.walks : alike(walk, this.walk) ? this.walk : walk;
@@ -195,20 +221,23 @@ export class Gait {
       else this.walks = this.walk;
       if (this.next && this.next !== wanted && this.fade > 0.5) this.settle(this.next);
       if (this.next !== wanted) (this.next = wanted === shown ? null : wanted), (this.fade = 0);
-      if (this.next && (this.fade += dt / FADE) >= 1) this.settle(this.next), (this.next = null);
+      if (this.next && (this.fade += dt / (goes ? FADE : SHIFT)) >= 1) this.settle(this.next), (this.next = null);
       from = goes ? this.walks : this.rests;
       (to = this.next ?? from), (mix = this.next ? this.fade * this.fade * (3 - 2 * this.fade) : 0);
     }
     // ---- how far on they are: the ground gone by over the length of the steps
-    const long = (from.clip.stride * (1 - mix) + to.clip.stride * mix) * size, on = long > 1e-3 ? Math.min(HURRY, speed / long) * dt * (this.who.speed < 0 ? -1 : 1) : 0, idle = (dt * this.calm) / 6.5;
+    const long = (from.clip.stride * (1 - mix) + to.clip.stride * mix) * size, on = long > 1e-3 ? Math.min(HURRY, speed / long) * dt * (this.who.speed < 0 ? -1 : 1) : 0, idle = (dt * this.calm) / ROUND;
     (this.steps += on), (this.steps -= Math.floor(this.steps));
     (this.idles += idle), (this.idles -= Math.floor(this.idles));
     const goesA = from.clip.stride > 0, goesB = to.clip.stride > 0;
     (this.a = from.clip.at), (this.b = to.clip.at), (this.mix = mix);
     (this.pa = goesA ? this.steps : this.idles), (this.pb = goesB ? this.steps : this.idles), (this.da = goesA ? on : idle), (this.db = goesB ? on : idle);
     (this.left = from.left + 4096 * to.left), (this.right = from.right + 4096 * to.right), (this.head = from.head + 4096 * to.head);
-    const reads = this.moves.head.phone;
-    this.phone = (from.head === reads ? 1 - mix : 0) + (to.head === reads ? mix : 0);
+    const { phone, low } = this.moves.head;
+    this.phone = (from.head === phone || from.head === low ? 1 - mix : 0) + (to.head === phone || to.head === low ? mix : 0);
+    // ---- who waits does not stand square to the kerb: he takes his turn while he comes to a stand and gives it up as he sets off
+    const aim = this.askew * Math.max(0, 1 - share / 0.7), most = this.anew ? Infinity : 2.4 * dt;
+    (this.turn += Math.max(-most, Math.min(most, aim - this.turn))), (this.anew = false);
     // ---- every few seconds he looks somewhere else, further round while he stands; half of the time ahead again
     const t = now / 2.7 + 9 * this.calm, k = Math.floor(t), f = Math.min(1, (t - k) * 5.5), at = this.glances(k - 1);
     this.glance = (at + (this.glances(k) - at) * f * f * (3 - 2 * f)) * (0.75 + 1.15 * (goesA ? (goesB ? 0 : mix) : 1)) * (1 - this.phone);
@@ -219,7 +248,7 @@ export class Gait {
   }
   /** nobody saw him for a while: he does at once what he ought to be doing by now */
   forget() {
-    (this.mode = -1), (this.next = null), (this.fade = 0);
+    (this.mode = -1), (this.next = null), (this.fade = 0), (this.anew = true);
   }
   private settle(p: Pose) {
     if (p.clip.stride > 0) this.walks = p;

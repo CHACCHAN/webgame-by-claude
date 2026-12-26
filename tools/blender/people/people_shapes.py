@@ -307,22 +307,25 @@ def hip_bag(sex, folder):
     return y, near, {k: v - near for k, v in far.items() if k}
 
 
-def lie(sex, folder, o, d, off=.005, thin=None):
+def lie(sex, folder, o, d, off=.005, thin=None, among=None):
     """
     Where a strap lies on whoever wears it: a ray from outside at `o` the way `d` meets the thickest top there is there (they
     differ by a centimetre), `off` m before it; and the way outwards. (Laid over the bare body with room for a coat it stood
     three centimetres off everybody.) `thin`: how far it is the thinnest one instead, as a share of the place (where the game
-    moves a strap out itself, by what is worn: `LAYER.out`).
+    moves a strap out itself, by what is worn: `LAYER.out`). `among`: as far out as this share of the tops reach.
     """
     d = unit(np.asarray(d, float))
-    o, best, n, least = np.asarray(o, float), 1.5, None, 0
+    o, best, n, least, all_ = np.asarray(o, float), 1.5, None, 0, []
     for kind, rays in worn(sex, folder).items():
         far, tri = rays.first(o[None], d[None])
         if far[0] < best:
             best, n = float(far[0]), rays.normal(int(tri[0]))
         if kind and np.isfinite(far[0]) and far[0] < 1.5:
             least = max(least, float(far[0]))
-    if thin is not None and least > best:
+            all_.append(float(far[0]))
+    if among is not None and all_:
+        best = float(np.quantile(all_, 1 - among))
+    elif thin is not None and least > best:
         best += (least - best) * float(thin(o + d * best))
     if n is None:
         raise SystemExit(f'nothing for a strap to lie on at {o}')
@@ -477,7 +480,9 @@ def bag(name, folder):
         # the back, and the same on the right
         left = [((.085 * s_, y1 - .040, back - .010), (0, .5, -1))]
         # (on the thinnest top there is: over a thicker one the game moves it out, `pack_out`)
-        left += [lie(sex, folder, o, d, thin=lambda p: 1.0) for o, d in pack_ways(sex)]
+        # (under the arm nothing moves it, and there a knit stands three centimetres further out than a shirt: laid on the shirt the strap went
+        # into every thicker top and ended in the middle of the chest. There it lies as most tops reach; the arm hides the gap over a thin one)
+        left += [lie(sex, folder, o, d, thin=lambda p: 1.0) if k < 7 else lie(sex, folder, o, d, among=.72) for k, (o, d) in enumerate(pack_ways(sex))]
         left.append((np.array([.120 * s_, y1 - .375, back - .004]), np.array([0, 0, -1.0])))
         for p, n_ in left:
             pts.append(np.asarray(p, float)), out.append(np.asarray(n_, float))

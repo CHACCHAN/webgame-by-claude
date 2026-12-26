@@ -17,6 +17,8 @@ import numpy as np
 FRAMES = 32
 #: the arm whose hand holds a strap (solved for the strap's place): a shoulder bag's before the breast, a pack's beside the arm
 STRAP = {'m': dict(flex=17.4, out=11.8, bend=133.4, inward=36, hand=15.4), 'w': dict(flex=29.6, out=4.8, bend=134.8, inward=41, hand=14.3)}
+#: degrees a neck leans ahead of upright, the head level over it: nobody stands as straight as a tailor's dummy
+CARRIED = {'any': 7, 'slouch': 13, 'old': 12}
 STRAPS = {'m': dict(flex=-16, out=16.1, bend=146.5, inward=3.3, hand=22.3), 'w': dict(flex=-14.9, out=16.2, bend=148, inward=6.1, hand=26.5)}
 #: bones moved in the figure's frame; those of an arm and of the head, relative to the chest
 BODY = ['pelvis', 'spine', 'chest', 'thigh_l', 'shin_l', 'foot_l', 'toe_l', 'thigh_r', 'shin_r', 'foot_r', 'toe_r'] + [f'skirt_{i}' for i in range(8)] + [f'long_{i}' for i in range(8)]
@@ -395,19 +397,22 @@ class Figure:
 
     # ---- standing
 
-    def stand(self, shift=.0, hip_drop=0.0, feet=((.10, .02), (.10, -.03)), out=(9, 11), lean=0.0, sway=.006, twist=0.0, stoop=0.0, bent=0.0, two=False):
+    def stand(self, shift=.0, hip_drop=0.0, feet=((.10, .02), (.10, -.03)), out=(9, 11), lean=0.0, sway=.006, twist=0.0, stoop=0.0, bent=0.0, stays=0.0, turned=0.0):
         """
         Standing over FRAMES frames (some eight seconds): the weight goes from one leg to the other and back (`shift` m),
-        the free side's hip sinks and its knee gives; `feet`: how far out and ahead each foot stands.
+        the free side's hip sinks and its knee gives; `feet`: how far out and ahead each foot stands. `stays`: 1 the weight
+        is on the left leg all the time, −1 on the right one; `turned`: degrees the hips are turned to the left over the
+        feet, the shoulders twice as far.
         """
         j, n = self.j, FRAMES
         p = np.arange(n) / n
         # (it stays on a leg for a while: a flattened wave)
         w = np.tanh(2.2 * np.sin(2 * np.pi * p)) / np.tanh(2.2)
+        w = stays + (1 - .92 * abs(stays)) * w * (1 if not stays else .5)
         x = shift * w + sway * np.sin(2 * np.pi * (2 * p + .13))
         reach = self.thigh + self.shin
         P = np.stack([x, np.full(n, j['pelvis'][1] - .004), j['pelvis'][2] + .5 * sway * np.cos(2 * np.pi * (p + .3))], -1)
-        R = ry(np.radians(twist) * np.sin(2 * np.pi * (p + .1))) @ rz(np.radians(hip_drop) * w) @ rx(np.full(n, np.radians(bent * .5)))
+        R = ry(np.radians(turned + twist * np.sin(2 * np.pi * (p + .1)))) @ rz(np.radians(hip_drop) * w) @ rx(np.full(n, np.radians(bent * .5)))
         legs = []
         # as high as the straighter leg lets it
         for turn in range(3):
@@ -416,6 +421,7 @@ class Figure:
                 hip = P + np.einsum('...ij,j->...i', R, (j['hip'] * (s, 1, 1)) - j['pelvis'])
                 at = np.array([s * fx, j['ankle'][1], j['ankle'][2] + fz])
                 flat = np.linalg.norm((at - hip)[..., [0, 2]], axis=-1)
+                # (the leg that carries is straight; the free one only must not be longer than it is)
                 over = np.maximum(over, (hip[..., 1] - at[1]) - np.sqrt((reach * .9975) ** 2 - flat ** 2))
             P[..., 1] -= over
         for s, (fx, fz), o in ((1, feet[0], out[0]), (-1, feet[1], out[1])):
@@ -423,18 +429,18 @@ class Figure:
             at = np.broadcast_to(np.array([s * fx, j['ankle'][1], j['ankle'][2] + fz]), (n, 3))
             F = ry(np.full(n, np.radians(s * o)))
             legs.append(self.leg(s, hip, at, F, F, np.broadcast_to(unit(np.array([s * math.sin(math.radians(o)), 0, 1])), (n, 3))))
-        chest = ry(np.radians(-twist * 1.4) * np.sin(2 * np.pi * (p + .16))) @ rz(np.radians(-hip_drop * .55) * w) @ rx(np.full(n, np.radians(lean + stoop + bent)))
-        spine = rz(np.radians(-hip_drop * .2) * w) @ rx(np.full(n, np.radians(lean * .5 + stoop * .4 + bent * .8)))
+        chest = ry(np.radians(turned * 2 - twist * 1.4 * np.sin(2 * np.pi * (p + .16)))) @ rz(np.radians(-hip_drop * (.55 + .25 * abs(stays))) * w) @ rx(np.full(n, np.radians(lean + stoop + bent)))
+        spine = ry(np.full(n, np.radians(turned * 1.4))) @ rz(np.radians(-hip_drop * .2) * w) @ rx(np.full(n, np.radians(lean * .5 + stoop * .4 + bent * .8)))
         return self.upright(P, R, spine, chest), legs, chest
 
     # ---- arms, relative to the chest as it was modelled
 
-    def arm(self, side, flex, out, bend, inward=0.0, hand=0.0, roll=0.0, swing=0.0):
+    def arm(self, side, flex, out, bend, inward=0.0, hand=0.0, roll=0.0, swing=0.0, across=0.0):
         """
         flex: the upper arm ahead of the body; out: away from it; bend: the elbow; inward: how far the forearm is turned
         across the body; hand: the wrist's bend to the palm; roll: the hand turned about the forearm (thumb up +). Degrees,
         each a number or one per frame. The last bone hangs from the grip and stays upright (what is carried); swing: how
-        far it lags behind.
+        far it lags behind; across: how far it is turned about the upright.
         """
         j, n, s = self.j, FRAMES, np.array([side, 1, 1])
         flex, out, bend, inward, hand, roll, swing = (np.radians(np.broadcast_to(np.asarray(v, float), (n,))) for v in (flex, out, bend, inward, hand, roll, swing))
@@ -458,7 +464,7 @@ class Figure:
         bend_hand = rz(-side * hand)
         ha = place(H @ bend_hand, W, frame(j['hand'] * s - bw, z), bw)
         G = self.grip * s
-        ho = place(rx(swing), np.einsum('...ij,j->...i', ha[..., :3], G) + ha[..., 3], np.eye(3), G)
+        ho = place(ry(np.full(n, side * np.radians(across))) @ rx(swing), np.einsum('...ij,j->...i', ha[..., :3], G) + ha[..., 3], np.eye(3), G)
         return np.stack([up, fo, ha, ho])
 
 
@@ -481,7 +487,7 @@ def clips(joints, sex):
         N, H = f.j['neck'], f.j['head']
         back = np.swapaxes(chest, -1, -2)
         half = rx(np.zeros(n))
-        neck = place(back @ ry(np.radians(0) * p) @ rx(np.full(n, np.radians(6 if 'old' in name else 2))), np.broadcast_to(N, (n, 3)), np.eye(3), N)
+        neck = place(back @ ry(np.radians(0) * p) @ rx(np.full(n, np.radians(CARRIED['old' if 'old' in name else 'slouch' if name == 'slouch' else 'any']))), np.broadcast_to(N, (n, 3)), np.eye(3), N)
         at = np.einsum('...ij,j->...i', neck[..., :3], H) + neck[..., 3]
         head = place(back @ rx(np.radians(1.0) * wave(.12, 2) + np.radians(2 if 'old' in name else 0)) @ half, at, np.eye(3), H)
         heads.append((name, np.stack([neck, head])))
@@ -503,6 +509,18 @@ def clips(joints, sex):
     add('stand', 0, 0, f.stand(.042 if m else .046, 4.5 if m else 6, sway=.004, twist=1.5))
     add('wait', 0, 0, f.stand(.032, 2.8, ((.115, .02), (.100, -.02)), sway=.007, twist=2.5) if m else f.stand(.028, 3.6, ((.072, .025), (.066, -.02)), sway=.007, twist=3))
     add('talk', 0, 0, f.stand(.036, 3.8, ((.11, .05), (.10, -.05)), sway=.007, twist=6, lean=1))
+    # how most people wait: all their weight on one leg, the other knee loose, the foot put out ahead of it; nobody does the same for
+    # long (`gait.ts` changes them over every quarter of a minute or so)
+    if m:
+        add('left', 0, 0, f.stand(.070, 6.6, ((.062, -.015), (.135, .095)), out=(7, 26), sway=.004, twist=1.5, stays=1, turned=-6, lean=-1))
+        add('right', 0, 0, f.stand(.066, 5.6, ((.160, .035), (.064, -.02)), out=(22, 8), sway=.004, twist=2, stays=-1, turned=7))
+        add('slouch', 0, 0, f.stand(.030, 2.8, ((.085, .03), (.100, -.045)), out=(8, 17), sway=.004, twist=1, stays=.6, turned=3, stoop=9, lean=1))
+        add('close', 0, 0, f.stand(.016, 1.4, ((.165, .01), (.160, -.02)), out=(16, 18), sway=.008, twist=3, lean=-2))
+    else:
+        add('left', 0, 0, f.stand(.062, 8.2, ((.044, -.01), (.092, .078)), out=(4, 18), sway=.004, twist=1.5, stays=1, turned=-7, lean=-1))
+        add('right', 0, 0, f.stand(.058, 7.2, ((.086, .060), (.044, -.01)), out=(-4, 5), sway=.004, twist=2, stays=-1, turned=8))
+        add('slouch', 0, 0, f.stand(.028, 3.6, ((.060, .02), (.070, -.025)), out=(2, 6), sway=.004, twist=1, stays=.6, turned=3, stoop=8, lean=1))
+        add('close', 0, 0, f.stand(.016, 1.8, ((.050, .0), (.050, .012)), out=(-3, -2), sway=.006, twist=2.5, stays=-.4))
     add('oldstand', 0, 0, f.stand(.022, 1.6, ((.10, .02), (.10, -.02)), sway=.008, twist=2, stoop=10, bent=6))
 
     for side in (1, -1):
@@ -517,10 +535,13 @@ def clips(joints, sex):
         put('old', flex=-2 - 7 * go, out=8.5, bend=26 - 4 * wave(q + .06), inward=16, roll=8)
         put('run', flex=-14 - 34 * go, out=13, bend=84 - 10 * go, inward=26, roll=25)
         hang = dict(flex=2.5 + 1.2 * wave(.2 + q), out=(4.5 if m else 7) + .8 * wave(.4), bend=12 + 1.5 * wave(.1), inward=6, roll=8)
-        for name in ('stand', 'wait', 'talk', 'oldstand'):
-            put(name, **(dict(hang, flex=-8, bend=24) if name == 'oldstand' else hang))
+        for name in ('stand', 'wait', 'talk', 'left', 'right', 'slouch', 'close', 'oldstand'):
+            put(name, **(dict(hang, flex=-8, bend=24) if name == 'oldstand' else dict(hang, flex=6, bend=20, inward=16) if name == 'slouch' else hang))
         # what an arm does whatever the legs do
         put('phone', flex=20 + .8 * wave(.3, 2), out=4 if m else 5, bend=93 + 1.2 * wave(.1, 2), inward=33, hand=-4, roll=58)
+        # (lower and nearer; and the other hand's thumb on it)
+        put('low', flex=9 + .8 * wave(.3, 2), out=6 if m else 7, bend=84 + 1.2 * wave(.1, 2), inward=40, hand=-2, roll=52)
+        put('tap', flex=17 + 1.2 * wave(.35, 3), out=5, bend=96 + 1.5 * wave(.2, 4), inward=47, hand=12, roll=62)
         put('pocket', flex=-15 + 3 * -go, out=19, bend=44 + 2 * wave(.2), inward=40, hand=8, roll=0)
         put('strap', **STRAP[sex], roll=22)
         put('straps', **STRAPS[sex], roll=36)
@@ -528,6 +549,8 @@ def clips(joints, sex):
         put('umbrella', flex=13 + 1.5 * -go, out=10, bend=98 + 1.5 * wave(.1, 2), inward=16, hand=0, roll=80, swing=-7 + 1.2 * wave(.2, 2))
         put('speak', flex=16 + 9 * wave(.1, 2) + 4 * wave(.3, 3), out=12 + 4 * wave(.5), bend=78 + 16 * wave(.25, 2) + 7 * wave(.6, 3), inward=20 + 10 * wave(.4), hand=-8, roll=34 + 18 * wave(.2, 2))
         put('fold', flex=24, out=10, bend=100, inward=82 if side > 0 else 78, hand=10, roll=60)
+        # (a bag held before the legs with both hands: its broad side ahead)
+        put('front', flex=11 + .8 * wave(.2), out=3.5, bend=33, inward=50, hand=16, roll=30, across=84)
         put('clasp', flex=8 + .8 * wave(.2), out=5, bend=42, inward=52, hand=14, roll=30)
     N, H = f.j['neck'], f.j['head']
 
@@ -536,6 +559,7 @@ def clips(joints, sex):
         at = np.einsum('...ij,j->...i', neck[..., :3], H) + neck[..., 3]
         heads.append((name, np.stack([neck, place(ry(np.radians(yaw)) @ rx(np.radians(nod) * np.ones(n)) @ rz(np.radians(tip) * np.ones(n)), at, np.eye(3), H)])))
     hold('phone', 27 + 1.2 * wave(.2, 2), 3 * wave(.35))
+    hold('low', 33 + 1.2 * wave(.2, 2), 3 * wave(.35))
     hold('look', 2 + 2 * wave(.1, 2), 26 * np.tanh(1.8 * wave(.2)) + 6 * wave(.3, 3))
     hold('speak', 2 + 4 * wave(.15, 3) + 2 * wave(.4, 5), 7 * wave(.3) + 4 * wave(.1, 2), 3 * wave(.6))
     return {'body': body, 'arm_l': arms[1], 'arm_r': arms[-1], 'head': heads, 'figure': f}

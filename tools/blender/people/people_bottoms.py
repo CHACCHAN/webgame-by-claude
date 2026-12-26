@@ -67,6 +67,33 @@ def slim(v, leg, sex, kind):
     return v
 
 
+#: how much of the even room round the hips is left
+HIPS = {'slacks': .42, 'jeans': .45, 'tapered': .42, 'wide': .60, 'straight': .75, 'flow': .80, 'slim': .85}
+
+
+def hips(v, sex, kind):
+    """the same round the hips, before and beside them: trousers sit on the hip bones, and only below them does the cloth hang free"""
+    from scipy.sparse import coo_matrix
+    from scipy.spatial import cKDTree
+    j = B.JOINTS[sex]
+    ids = np.flatnonzero(v[:, 1] > j['hip'][1] - .30)
+    p = v[ids]
+    off = C.kept(f'legs-{sex}', lambda: B.body(sex, .006, arms=False)).at(p)
+    wide = .03
+    near = cKDTree(p).sparse_distance_matrix(cKDTree(p), 2.2 * wide, output_type='coo_matrix')
+    near = coo_matrix((np.exp(-.5 * (near.data / wide) ** 2), (near.row, near.col)), shape=near.shape).tocsr()
+    even = near.multiply(1 / np.asarray(near.sum(1))).tocsr() @ np.maximum(off, 0)
+    c = np.array([0, 0, j['hip'][2]])
+    r = np.hypot(p[:, 0], p[:, 2] - c[2])
+    # (all of it from the crotch to under the belt; the inside of the thighs is not touched)
+    w = step(j['hip'][1] - .28, j['hip'][1] - .06, p[:, 1]) * step(j['spine'][1] + .02, j['spine'][1] - .06, p[:, 1]) * step(.05, .105, r)
+    in_ = np.minimum(even * (1 - HIPS.get(kind, .7)) * w, np.maximum(off - .005, 0))
+    v = v.copy()
+    k = (r - in_) / np.maximum(r, 1e-6)
+    v[ids, 0], v[ids, 2] = p[:, 0] * k, c[2] + (p[:, 2] - c[2]) * k
+    return v
+
+
 def bottom(name, folder):
     sex, kind = name.split(':')
     j, bare = B.JOINTS[sex], kind == 'bare'
@@ -74,7 +101,7 @@ def bottom(name, folder):
     v, q, Q = d['v'], d['q'], d['cut']
     seat, leg = d['part_seat'], d['part_leg']
     if not bare:
-        v = slim(v, leg, sex, kind)
+        v = hips(slim(v, leg, sex, kind), sex, kind)
     # (the whole pair: the settled half and its mirror image)
     w = np.vstack([v, v * (-1, 1, 1)])
     n = L.normals(w, np.vstack([q, q[:, ::-1] + len(v)]))[:len(v)]

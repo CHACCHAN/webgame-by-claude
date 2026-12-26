@@ -79,6 +79,8 @@ SLIM = {
     'knit': (.50, .50), 'crop': (.60, .52), 'cardigan': (.60, .55), 'hoodie': (.52, .55), 'blouson': (.55, .55), 'parka': (.62, .62), 'tee': (.52, .62),
     'shirt': (.62, .62), 'oxford': (.52, .60), 'blouse': (.82, .66), 'suit': (.80, .80), 'coat': (.72, .74), 'jacket': (.85, .82),
 }
+#: m from the hips to a ribbed hem over the trousers
+RIBBED = {'m': .019, 'w': .015}
 
 
 class Settled:
@@ -170,6 +172,13 @@ class Settled:
         if self.t.get('belt'):
             w = w * step(self.t['belt'], self.t['belt'] + .06, p[:, 1])
         in_ = np.minimum(even * (1 - kt) * w, np.maximum(off - .011, 0))
+        if self.t.get('rib'):
+            # (a ribbed hem holds on to the hips, and what hangs over it is caught there: without that a jumper stood out like a bell)
+            low = np.concatenate([self.v[self.parts['low_' + t]].min(0) for t in 'lr'])
+            hem = float(np.median(low[:, 1]))
+            hold = step(hem + self.t['rib'] + .085, hem + self.t['rib'] * .55, p[:, 1])
+            ahead = .5 + .5 * np.cos(th)
+            in_ = np.maximum(in_, np.maximum(off - (RIBBED[self.sex] + .007 * ahead), 0) * hold * (.92 - .08 * ahead))
         k = (r - in_) / np.maximum(r, 1e-6)
         self.v = self.v.copy()
         self.v[ids] = np.stack([p[:, 0] * k, p[:, 1], c + (p[:, 2] - c) * k], -1)
