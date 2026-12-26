@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, WebGPURenderer, WGSLNodeBuilder } from 'three/webgpu';
-import { attribute, modelViewPosition, mrt, output, renderGroup, texture, uniform, uniformArray, vec3, velocity } from 'three/tsl';
+import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, StorageTexture, WebGPURenderer, WGSLNodeBuilder } from 'three/webgpu';
+import { attribute, ivec2, modelViewPosition, mrt, output, renderGroup, texture, textureLoad, uniform, uniformArray, vec3, velocity } from 'three/tsl';
 import { perObject, plainValue, refreshOwn } from './ownRefresh';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -131,14 +131,15 @@ function town() {
     m.colorNode = colour();
     return m;
   };
-  const wall = texture(pictures[0]), leaves = texture(pictures[3]);
+  const wall = texture(pictures[0]), leaves = texture(pictures[3]), table = new StorageTexture(2, 2);
+  table.name = 'table';
   // (as `vegetation.ts` has it: the value is worked out per object, and the texture is changed on the way)
   const kin: N = (uniform(0) as N).onObjectUpdate(({ object }: N) => ((leaves.value = object.userData.leaf), object.userData.tone));
   const axis: N = plainValue(uniform(new THREE.Vector3()) as N).onObjectUpdate(({ object }: N) => object.userData.axis);
   const mask = perObject((o) => (o?.userData.mask as number) ?? 0);
   const materials: Record<string, THREE.Material> = {
     walls: make('walls', () => (wall as N).rgb.mul(level).add(mask).mul(wet)),
-    solids: make('solids', () => vec3(level, wet, (uniformArray(street) as N).setGroup(renderGroup).element(1).x)),
+    solids: make('solids', () => vec3(level, wet, (uniformArray(street) as N).setGroup(renderGroup).element(1).x).add((textureLoad(table, ivec2(0, 0)) as N).rgb)), // (as the town's light: written elsewhere, only read here)
     trees: make('trees', () => (leaves as N).rgb.mul(kin)),
     cars: make('cars', () => axis.mul(wet)),
     boards: make('boards', () => (uniformArray(own) as N).element(0).xyz.mul(level), new MeshBasicNodeMaterial()),
@@ -180,7 +181,7 @@ function town() {
     c.lookAt(0, 0, -6);
     return c;
   });
-  return { scene, things, root, materials, pictures, level, wet, street, own, sun, eyes, wall, boxes, feed };
+  return { scene, things, root, table, materials, pictures, level, wet, street, own, sun, eyes, wall, boxes, feed };
 }
 
 /** what happens between two pictures: the same for the same dice */
@@ -197,6 +198,7 @@ function happen(t: ReturnType<typeof town>, d: ReturnType<typeof dice>) {
     [0.1, () => void (one('trees').leaf = any(t.pictures))],
     [0.1, () => one('cars').axis.setX(d.next())],
     [0.08, () => void (any(t.pictures).needsUpdate = true)],
+    [0.06, () => t.table.dispose()],
     [0.04, () => any(t.pictures).dispose()],
     [0.06, () => t.feed.setSize(4 + d.under(9), 8)],
     [0.06, () => void (t.wall.value = any(t.pictures))],
@@ -227,7 +229,7 @@ function happen(t: ReturnType<typeof town>, d: ReturnType<typeof dice>) {
 }
 
 /** `frames` pictures of the town, as the card would have drawn them */
-async function film(seed: number, frames: number, on: boolean, spoil?: (r: N) => void) {
+async function film(seed: number, frames: number, on: boolean, spoil?: (r: N) => void, quiet = false) {
   const globals = globalThis as unknown as { self?: unknown }, had = 'self' in globals, was = globals.self, complaints: string[] = [];
   // (three.js draws on with a stand-in shader when one could not be written, and only says so)
   const said = [vi.spyOn(console, 'error'), vi.spyOn(console, 'warn')].map((spy) => spy.mockImplementation((...a) => void complaints.push(a.map(String).join(' '))));
@@ -253,7 +255,7 @@ async function film(seed: number, frames: number, on: boolean, spoil?: (r: N) =>
     };
     for (let i = 0; i < frames; i++) {
       inside._nodes.nodeFrame.update();
-      if (i) happen(t, d);
+      if (i && !quiet) happen(t, d);
       card.pass = `picture ${i}`;
       renderer.render(t.scene, t.eyes[0]);
       // (the reflections: from elsewhere, not every time)
@@ -285,5 +287,11 @@ describe('leaving out what has not changed for an object', () => {
       expect(whole.log.length).toBeGreaterThan(1500);
       expect(ours.kinds.none + ours.kinds.own).toBeGreaterThan(ours.kinds.whole * 0.5);
     }
+  }, 60000);
+
+  it('leaves alone what stands still, also where a shader reads a table that others write', async () => {
+    const { kinds, complaints } = await film(1, 20, true, undefined, true);
+    expect(complaints).toEqual([]);
+    expect(kinds.own).toBeLessThan(kinds.none * 0.75);
   }, 60000);
 });
