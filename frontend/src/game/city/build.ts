@@ -16,7 +16,7 @@ import { redLamps } from './redlamps';
 import { Layer, covers, digs, kerbs, paintRoad, tactile } from './paving';
 import { letDown } from './kerbDrops';
 import { straightened } from './kerbLines';
-import { bankShrubs } from './bankGreen';
+import { bankShrubs, parkShrubs } from './bankGreen';
 import { moundsOf, tellYards } from './mounds';
 import { nearness } from './nearness';
 import { Solids, Wires, hash, linear, small, type Buffers } from './mesh';
@@ -170,7 +170,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   for (const [i, r] of tile.runs.entries()) {
     const on = r.level === LEVEL.ground ? over : (x: number, z: number) => lies.standing(r.level, x, z) ?? over(x, z);
     for (const q of r.t === RUN.wires ? clear(r, lies, over) : [r]) addRun(street, { ...q, level: LEVEL.ground }, on, seed ^ (i * 104729));
-    if (planted && r.t === RUN.hedge) azaleas(r, on, seed ^ (i * 104729), things);
+    if (planted && (r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2))) azaleas(r, on, seed ^ (i * 104729), things);
     put(on);
   }
   if (relief) drops(relief, street.wires, hooks, tile.props.filter((p) => p.t === PROP.pole && p.level === LEVEL.ground).map((p) => [p.x / 100, over(p.x / 100, p.z / 100), p.z / 100]), tile.buildings);
@@ -189,7 +189,10 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   if (boards.marks) addLandmarks(street, out.glows, boards.marks, corner[0], corner[1], TILE, over), put(over);
   const mound = near && moundsOf(sheet, k);
   if (mound) tellYards(ground.buffers.attributes.area.array, ground.buffers.attributes.position.array, ground.buffers.index, g.kind.length, mound, spots);
-  if (planted) bankShrubs({ h, houses: tile.buildings, kindAt, y: over, corner, spots, posts: street.posts, mound }, things);
+  if (planted) {
+    const place = { h, houses: tile.buildings, kindAt, y: over, corner, spots, posts: street.posts, mound };
+    bankShrubs(place, things), parkShrubs(place, things);
+  }
   if (near) weeds({ houses: tile.buildings, stops: out.stops, posts: street.posts, feet, kindAt, y: over, corner, alive, spots }, street.low);
   const loose = spots && strew(spots, { tile, seed, m, layer, stops: out.stops, posts: street.posts, alive, open: (x, z, y) => (lies.above(x, z, y + 1.5) ?? Infinity) > y + 3.5 });
   let low = Infinity, high = -Infinity;

@@ -10,16 +10,17 @@ import { parkTrees } from './parkGreen';
 /**
  * The species by TREE (`format.ts`): the model (tools/blender/nature/<id>.py) and, measured on it at its own size (m),
  * how tall it is, its stem's radius at bumper height and how far its crown reaches from the stem; `pruned`: what is
- * left of that reach beside a street, where the ward cuts it back every year or two.
+ * left of that reach beside a street, where the ward cuts it back every year or two; `grown`: how much taller it gets where
+ * it has the room.
  */
 export const STREET_TREES = [
-  { id: 'icho', tall: 11.3, stem: 0.18, reach: 1.7, pruned: 1 },
-  { id: 'keyaki', tall: 12.2, stem: 0.27, reach: 3.6, pruned: 0.92 },
-  { id: 'suzukake', tall: 8.8, stem: 0.26, reach: 2.1, pruned: 1 },
-  { id: 'sakura', tall: 7.7, stem: 0.28, reach: 3.85, pruned: 0.8 },
-  { id: 'kusu', tall: 11.9, stem: 0.3, reach: 3.7, pruned: 0.86 },
-  { id: 'shirakashi', tall: 8.3, stem: 0.1, reach: 1.1, pruned: 1 },
-  { id: 'tsutsuji', tall: 0.7, stem: 0.42, reach: 0.58, pruned: 1 },
+  { id: 'icho', tall: 11.3, stem: 0.18, reach: 1.7, pruned: 1, grown: 0.2 },
+  { id: 'keyaki', tall: 12.2, stem: 0.27, reach: 3.6, pruned: 0.92, grown: 0.34 },
+  { id: 'suzukake', tall: 8.8, stem: 0.26, reach: 2.1, pruned: 1, grown: 0.3 },
+  { id: 'sakura', tall: 7.7, stem: 0.28, reach: 3.85, pruned: 0.8, grown: 0.12 },
+  { id: 'kusu', tall: 11.9, stem: 0.3, reach: 3.7, pruned: 0.86, grown: 0.24 },
+  { id: 'shirakashi', tall: 8.3, stem: 0.1, reach: 1.1, pruned: 1, grown: 0.1 },
+  { id: 'tsutsuji', tall: 0.7, stem: 0.42, reach: 0.58, pruned: 1, grown: 0 },
 ] as const;
 
 /** numbers a thing is handed over with: PROP, x, y, z (m), the way it faces (rad), its own number; a tree's then: height and width by its model's, how far its crown leans east and south per metre of height */
@@ -80,6 +81,8 @@ function nearest(pts: ArrayLike<number>, closed: boolean, x: number, z: number, 
 
 /** m a crown keeps from a wall */
 const CLEAR = 0.35;
+/** m: as far as a wall is looked for */
+const FAR = 12;
 /** the most a crown is led away from a wall, per metre of height */
 const LEAN = 0.07;
 
@@ -99,14 +102,16 @@ export function treesOf(sheet: Sheet, k: number): Tree[] {
     }
     let wall: ReturnType<typeof nearest> = null;
     for (const h of houses) {
-      const far: number = wall ? wall[0] : 7;
+      const far: number = wall ? wall[0] : FAR;
       if (Math.abs(h.x - x - ox) > h.r + far || Math.abs(h.z - z - oz) > h.r + far) continue;
       wall = nearest(h.ring, true, x + ox, z + oz, far) ?? wall;
     }
     // (the pack says how tall within the species' range: 2 a young one … 6 one that was planted with the street; a
     // shrub that stands by itself is an old one, wider than those in a row)
-    const size = Math.max(0, p.p & 7), street = edge !== null, old = species === TREE.shrub ? 1.45 : street ? 1 : 1.06, scale = (0.8 + 0.08 * Math.min(4.5, Math.max(0, size - 2)) + 0.03 * (d.next() - 0.5)) * old;
-    const reach = S.reach * scale * (street ? S.pruned : 1), room = (wall ? wall[0] : 7) - CLEAR, over = Math.max(0, reach - room);
+    const size = Math.max(0, p.p & 7), street = edge !== null, old = species === TREE.shrub ? 1.45 : street ? 1 : 1.06, free = Math.max(0, Math.min(1, ((wall ? wall[0] : FAR) - 5) / (FAR - 5)));
+    // (where the houses stand far back nobody tops it: the zelkovas before the towers of the west are 15 m high and meet over the road)
+    const scale = (0.8 + 0.08 * Math.min(4.5, Math.max(0, size - 2)) + 0.03 * (d.next() - 0.5)) * old * (1 + S.grown * free * free * (3 - 2 * free));
+    const reach = S.reach * scale * (street ? S.pruned : 1), room = (wall ? wall[0] : FAR) - CLEAR, over = Math.max(0, reach - room);
     let lx = (d.next() - 0.5) * 0.03, lz = (d.next() - 0.5) * 0.03, led = 0;
     if (over > 0 && wall && wall[0] > 0.05) {
       // (half of what is too much by growing away from the wall, the rest by the saw)
@@ -172,19 +177,25 @@ export function beds(l: Layer, tile: Tile, trees: readonly Tree[], iron: boolean
   }
 }
 
-/** azaleas along a planting strip: a clipped bank, one bush in the next; THING numbers each */
+/**
+ * Azaleas along a planting strip: a clipped bank, one bush in the next; THING numbers each. A garden's hedge at a man's chest
+ * (`RUN.fence`, 2) is two tiers of them: a clipped box of leaves has the depth of its twigs too, and no ruled face.
+ */
 export function azaleas(r: Run, y: (x: number, z: number) => number, seed: number, out: number[]) {
-  const n = r.pts.length / 2, wide = Math.max(0.4, r.p / 10 - 0.1), rows = wide > 1 ? 2 : 1, d = new Dice(seed ^ 0x51f), step = 0.62, own = STREET_TREES[TREE.shrub].reach * 2;
-  for (let q = 0; q < rows; q++) {
-    const side = rows > 1 ? (q - 0.5) * (wide - wide / 2) : 0;
+  const tall = r.t === RUN.fence, n = r.pts.length / 2, wide = tall ? 0.52 : Math.max(0.4, r.p / 10 - 0.1), rows = !tall && wide > 1 ? 2 : 1, tiers = tall ? 2 : 1, d = new Dice(seed ^ 0x51f), step = tall ? 0.56 : 0.62, own = STREET_TREES[TREE.shrub].reach * 2;
+  // (nobody clips a whole street alike: a strip is a hand higher or lower than the next, and here and there one is new or has died)
+  const high = d.range(0.86, 1.16), gap = d.range(0, 0.07);
+  for (let q = 0; q < rows * tiers; q++) {
+    const side = rows > 1 ? (q - 0.5) * (wide - wide / 2) : 0, up = tall && q ? 0.5 : 0;
     // (half a bush in from the strip's end)
     let s = 0.42 + (q * step) / 2, run = 0;
     for (let i = 1; i < n; i++) {
       const ax = r.pts[2 * i - 2] / 100, az = r.pts[2 * i - 1] / 100, dx = r.pts[2 * i] / 100 - ax, dz = r.pts[2 * i + 1] / 100 - az, L = Math.hypot(dx, dz);
       if (L < 1e-3) continue;
       for (; s < run + L - (i === n - 1 ? 0.3 : 0); s += step * d.range(0.92, 1.08)) {
-        const u = (s - run) / L, w = side + d.range(-0.05, 0.05), x = ax + dx * u + (dz / L) * w, z = az + dz * u - (dx / L) * w, scale = d.range(0.82, 0.96);
-        out.push(PROP.tree, x, y(x, z), z, d.next() * 2 * Math.PI, TREE.shrub * 8 + 3, scale, Math.min(1.25, Math.max(0.8, (wide / rows + 0.3) / (own * scale))) * d.range(0.95, 1.06), 0, 0);
+        const u = (s - run) / L, w = side + d.range(-0.05, 0.05), x = ax + dx * u + (dz / L) * w, z = az + dz * u - (dx / L) * w, scale = d.range(0.82, 0.96) * (tall ? 1.06 : high) * (d.next() < gap ? 0.62 : 1);
+        const girth = tall ? ((wide + 0.24) / (own * scale)) * d.range(0.95, 1.05) : Math.min(1.25, Math.max(0.8, (wide / rows + 0.3) / (own * scale))) * d.range(0.95, 1.06);
+        out.push(PROP.tree, x, y(x, z) + up, z, d.next() * 2 * Math.PI, TREE.shrub * 8 + 3, scale, girth, 0, 0);
       }
       run += L;
     }

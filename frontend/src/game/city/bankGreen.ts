@@ -39,6 +39,54 @@ export interface BankPlace {
   mound?: (x: number, z: number) => number;
 }
 
+/** whether a house stands at a place of the tile (m), or it lies beyond the tile */
+function housesIn(houses: BankPlace['houses']): (x: number, z: number) => boolean {
+  let taken: Uint8Array | null = null;
+  return (x, z) => {
+    if (!taken) {
+      taken = new Uint8Array(CELLS * CELLS);
+      for (const b of houses) if (b.build !== 3) fill(b.ring, CELL, CELLS, CELLS, (i, j) => (taken![j * CELLS + i] = 1), 0.01);
+    }
+    const i = Math.floor((x * 100) / CELL), j = Math.floor((z * 100) / CELL);
+    return i < 0 || j < 0 || i >= CELLS || j >= CELLS || taken[j * CELLS + i] === 1;
+  };
+}
+
+/** a park's shrubs: a place every so often (m); free to where one walks or drives; how deep the belt along its rim is, how far off a carriageway makes it a street's */
+const PARK = { every: 1.32, free: 0.8, belt: 3.3, street: 8.5 };
+const ROUND = Array.from({ length: 8 }, (_, q) => [Math.cos((q * Math.PI) / 4), Math.sin((q * Math.PI) / 4)] as const);
+/**
+ * What grows under the trees of parks and planted yards (`parkGreen.ts`): along the rim a belt of shrubs, thick and thin, open here and there, for that is what
+ * one sees of a park from the street; in the wood clumps of them. Where it is steep the bank's own stand (`bankShrubs`). THING numbers each into `out`.
+ */
+export function parkShrubs(o: BankPlace, out: number[]): number {
+  const [x0, z0] = o.corner, { h, kindAt } = o, E = PARK.every, was = out.length, green = (x: number, z: number) => ((((1 << KIND.green) | (1 << KIND.wood)) >> Math.max(0, kindAt(x * 100, z * 100))) & 1) === 1;
+  // (a look at every fourth metre says whether there is a park at all)
+  let any = false;
+  for (let z = 1; z < TILE && !any; z += 4) for (let x = 1; x < TILE && !any; x += 4) any = green(x, z);
+  if (!any) return 0;
+  const built = housesIn(o.houses), way = entered(o.spots, false, OUT, WAY);
+  for (let j = Math.floor(z0 / E); j * E < z0 + TILE; j++) for (let i = Math.floor(x0 / E); i * E < x0 + TILE; i++) {
+    const X = (i + 0.5 * (j & 1)) * E + (hash(i, j, 81) - 0.5) * 0.6, Z = j * E + (hash(i, j, 82) - 0.5) * 0.6, x = X - x0, z = Z - z0;
+    if (x < 0.9 || z < 0.9 || x > TILE - 0.9 || z > TILE - 0.9 || !green(x, z)) continue;
+    const belt = clump(X, Z, 9, 83) * 0.62 + clump(X, Z, 31, 84) * 0.38, inner = clump(X, Z, 6.5, 85);
+    // (most places have none: that is soon said)
+    if (belt < 0.36 && inner < 0.74) continue;
+    if (ROUND.some(([a, b]) => !green(x + a * PARK.free, z + b * PARK.free))) continue;
+    const rim = ROUND.some(([a, b]) => !green(x + a * PARK.belt, z + b * PARK.belt));
+    // (it closes the park towards the street; along its own ways it is a bed here and there)
+    if (rim ? belt < 0.36 || (belt < 0.62 && !ROUND.some(([a, b]) => kindAt((x + a * PARK.street) * 100, (z + b * PARK.street) * 100) === KIND.road)) : inner < 0.74 || kindAt(x * 100, z * 100) !== KIND.wood) continue;
+    if (upAt(h, x * 100, z * 100)[1] < GREEN || built(x, z) || ROUND.some(([a, b]) => built(x + a * WALL * 1.6, z + b * WALL * 1.6)) || way(x, z)) continue;
+    let free = true;
+    for (let p = 0; free && o.posts && p < o.posts.length; p += 4) free = Math.hypot(o.posts[p] - x, o.posts[p + 1] - z) > o.posts[p + 2] + 0.3;
+    if (!free) continue;
+    // (shrubs planted together are of one height, and wider than high where nobody clips them)
+    const size = 1.05 + 0.85 * clump(X, Z, 14, 86) + 0.35 * (hash(i, j, 87) - 0.5), r = BELOW * size;
+    out.push(PROP.tree, x, Math.min(o.y(x, z), o.y(x - r, z), o.y(x + r, z), o.y(x, z - r), o.y(x, z + r)) - 0.05 * size, z, hash(i, j, 88) * 2 * Math.PI, TREE.shrub * 8 + 3, size, 0.95 + 0.3 * hash(i, j, 89), (hash(i, j, 90) - 0.5) * 0.16, (hash(i, j, 91) - 0.5) * 0.16);
+  }
+  return (out.length - was) / THING;
+}
+
 /** puts the shrubs of a tile's banks into `out`, THING numbers each (`planting.ts`), and says how many they are */
 export function bankShrubs(o: BankPlace, out: number[]): number {
   const [x0, z0] = o.corner, n = Math.floor(TILE / EVERY), was = out.length, { h, kindAt } = o;
@@ -50,15 +98,7 @@ export function bankShrubs(o: BankPlace, out: number[]): number {
     if (Math.max(a, b, c, d) - Math.min(a, b, c, d) > rise) (steep[j * N + i] = 1), (any = true);
   }
   if (!any) return 0;
-  let taken: Uint8Array | null = null;
-  const built = (x: number, z: number) => {
-    if (!taken) {
-      taken = new Uint8Array(CELLS * CELLS);
-      for (const b of o.houses) if (b.build !== 3) fill(b.ring, CELL, CELLS, CELLS, (i, j) => (taken![j * CELLS + i] = 1), 0.01);
-    }
-    const i = Math.floor((x * 100) / CELL), j = Math.floor((z * 100) / CELL);
-    return i < 0 || j < 0 || i >= CELLS || j >= CELLS || taken[j * CELLS + i] === 1;
-  };
+  const built = housesIn(o.houses);
   /** whether one goes in and out there */
   const way = entered(o.spots, false, OUT, WAY);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {

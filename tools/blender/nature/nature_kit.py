@@ -20,7 +20,7 @@ cards), colour = (ambient occlusion, sway weight of the branch, flutter weight o
 
 Fields a species may leave out (the forest's trees do; the street trees need them), each explained where it is read:
   recipe: `canopy` (light and shade by the crown's own leaf masses), `clump_pick` / `clump_mirror` / `clump_trim` (the
-  bough sprites), `lod2_branch_r` / `lod2_up` (the far level), `limb_bark` (the limbs' bark to the scale of their
+  bough sprites), `clump_mass` (a heap of leaves in place of a bough's picture: every broadleaf), `lod2_branch_r` / `lod2_up` (the far level), `limb_bark` (the limbs' bark to the scale of their
   thickness), a level's `knob` (limbs cut back every winter);
   recipe['leaf']: `clear` (no leaves below this height), `lone` (no leaves that hang free of the crown), `afloat` (nor
   any that look so from the street), `way` / `shears` / `tip_angle` (a clipped shrub);
@@ -885,7 +885,25 @@ class Tree:
         return a, s, n, mid - half, mid + half
 
     def clump_cards(self, g, branch, sites, grow_by=1.0, side_card=True):
-        a, s, n, lo, hi = self.box(branch, sites, grow_by)
+        mass = self.spec.get('clump_mass')
+        a, s, n, lo, hi = self.box(branch, sites, grow_by * (mass.get('grow', 1.0) if mass else 1.0))
+        if mass:
+            # (`clump_mass`: the picture has no foot and no tip, so it may lie any way round in the bough's box, and two boughs
+            # side by side are not two sheets side by side: each is rolled about itself)
+            q = [int(branch.phase * 997 * k) % 1000 / 1000 for k in (1, 7, 13)]
+            c, z = (lo + hi) / 2, (hi - lo) / 2
+            roll = (q[2] - 0.5) * 2 * math.radians(mass.get('roll', 40))
+            mid = a * c[0] + s * c[1] + n * c[2]
+            s1, n1 = math.cos(roll) * s + math.sin(roll) * n, math.cos(roll) * n - math.sin(roll) * s
+            sw = (min(1.0, branch.sway0 + 0.1), min(1.0, branch.sway0 + branch.flex))
+            for k, (cell, across, half, thin) in enumerate((('top', s1, z[1], n1), ('side', n1, max(z[2], z[1] * 0.62), s1))):
+                if k and not side_card:
+                    break
+                up = a * z[0] * (1 if q[k] < 0.5 else -1)
+                off = thin * (half * 0.25 * (q[1 - k] - 0.5))
+                quad(g, [mid + off - up - across * half, mid + off - up + across * half, mid + off + up + across * half, mid + off + up - across * half], CELLS[cell], 1.0,
+                     sw, branch.phase, mirror=q[k] * 2 % 1 < 0.5, trim=self.spec.get('clump_trim', 0))
+            return
         P = lambda u, v, w: a * u + s * v + n * w
         sw = (min(1.0, branch.sway0 + 0.1), min(1.0, branch.sway0 + branch.flex))
         if branch.level == 0:
@@ -1359,10 +1377,61 @@ def fullest(tree, clumps):
     return clumps[pick]
 
 
+def mass_local(tree, clumps, cell, seed, size):
+    """
+    `clump_mass`: a bough's picture that is a mass of leaves instead of a bough. The picture of one bough, worn by all of them, has a
+    foot, a stem and a tip, and a crown of two hundred stood full of upright feathers from thirty metres on; in a photograph
+    a broadleaf at that distance is a fine grain of leaves in soft heaps, with holes and a ragged rim, and no twig is made
+    out. So the same twig cards, at their own size, are thrown together: each points away from the heap's middle and faces
+    its own way, those behind stand in the shade of those in front.
+      fill: how much of the picture's area the cards would cover side by side; holes: how many gaps; ragged: how far the rim comes in
+    """
+    m, rng = tree.spec['clump_mass'], Rng(seed)
+    w, h = size
+    cards = [s for _, st in clumps for s in st]
+    long = float(np.median([s.length for s in cards]))
+    wide = long * float(np.median([s.width / s.length for s in cards]))
+    k = [(rng.u(0, 6.28), rng.u(0.5, 1)) for _ in range(5)]
+    rim = lambda t: 1 - m.get('ragged', 0.3) * (0.5 + 0.5 * sum(b * math.sin((i + 2) * t + a) for i, (a, b) in enumerate(k)) / 2.4)
+    holes = [(rng.u(-0.6, 0.6), rng.u(-0.65, 0.65), rng.u(0.13, 0.24)) for _ in range(m.get('holes', 4))]
+    g, n, tries = Geo(), 0, 0
+    want = int(m.get('fill', 1.9) * w * h * 0.7 / (long * wide * 0.45))
+    while n < want and tries < want * 40:
+        tries += 1
+        u, v = rng.u(-1, 1), rng.u(-1, 1)
+        r = math.hypot(u, v)
+        if r > rim(math.atan2(v, u)) or any(math.hypot(u - x, v - y) < q for x, y, q in holes):
+            continue
+        deep = rng.u(-1, 1)
+        at = np.array([u * max(0.05, w / 2 - long * 0.3), h / 2 + v * max(0.05, h / 2 - long * 0.3), deep * min(w, h) * 0.3])
+        axis = unit(np.array([u + rng.n(0.55), v + rng.n(0.55) + 0.12, rng.n(0.35)]))
+        nrm = unit(np.array([rng.n(0.55), rng.n(0.55), 1.0]))
+        nrm = unit(nrm - axis * np.dot(nrm, axis))
+        s = unit(np.cross(nrm, axis))
+        size_ = long * rng.u(0.75, 1.15)
+        cellname = 'twig0' if rng.u() < 0.6 else 'twig1'
+        shade = (0.5 + 0.5 * (deep * 0.5 + 0.5)) * (0.82 + 0.18 * min(1, r * 1.2)) * (1 + rng.n(0.06))
+        card(g, at - axis * size_ * 0.5, axis, s, nrm, size_, size_ * wide / long, CELLS[cellname], shade, (0, 0), rng.u(), 0.15, 2, mirror=rng.u() < 0.5, fold=0.4)
+        n += 1
+    P, N, UV, C, T, _ = g.arrays()
+    C[:, 0] /= C[:, 0].mean()
+    print(f'MASS {cell}: {n} cards of {long:.2f} m on {w:.2f} x {h:.2f} m')
+    return P, N, UV, C, T
+
+
 def bake_boughs(species, tree, leaf_png, leaf_n_png, tmp):
     """stage 2: one bough of the tree, with the twig sprites on its cards, into the two bough cells"""
     clear_scene()
     cl = tree.clumps(species['recipe']['clump1'])
+    if species['recipe'].get('clump_mass'):
+        ext = np.median(np.array([hi - lo for *_, lo, hi in (tree.box(b, st) for b, st in cl)]), axis=0)
+        for i, (name, w) in enumerate((('top', ext[1]), ('side', max(ext[2], ext[1] * 0.62)))):
+            c = CELLS[name]
+            ob = to_object(name, mass_local(tree, cl, name, species['seed'] * 7 + i, (float(w), float(ext[0]))), frame='raw')
+            kx, ky = c.w * PX / w, c.h * PX / ext[0]
+            ob.scale = (kx, ky, min(kx, ky))
+            ob.location = ((c.x + c.w / 2) * PX, (SPR_H - (c.y + c.h)) * PX, 0)
+        return shoot_boughs([o for o in bpy.context.scene.objects if o.type == 'MESH'], leaf_png, leaf_n_png, tmp)
     # a bough of middling size, well furnished
     cl.sort(key=lambda c: len(c[1]))
     br, sites = fullest(tree, cl) if species['recipe'].get('clump_pick') == 'full' else cl[int(len(cl) * 0.7)]
@@ -1374,12 +1443,17 @@ def bake_boughs(species, tree, leaf_png, leaf_n_png, tmp):
         kx, ky = cell.w * PX / w, cell.h * PX / ext[0]
         ob.scale = (kx, ky, min(kx, ky))
         ob.location = ((cell.x + cell.w / 2) * PX, (SPR_H - (cell.y + cell.h)) * PX, 0)
+    return shoot_boughs([o1, o2], leaf_png, leaf_n_png, tmp)
+
+
+def shoot_boughs(objs, leaf_png, leaf_n_png, tmp):
+    """the passes of the two bough pictures"""
     sprite_camera()
     img = bpy.data.images.load(leaf_png)
     imgn = bpy.data.images.load(leaf_n_png)
     imgn.colorspace_settings.name = 'Non-Color'
     mats = {'albedo': bake_material('albedo', image=img), 'normal': bake_material('normal', image=img, relief=imgn), 'mask': bake_material('mask', image=imgn, alpha_image=img)}
-    return render_passes([o1, o2], ['albedo', 'normal', 'mask'], mats, os.path.join(tmp, 's2'), TEX, SPR_H, 16)
+    return render_passes(objs, ['albedo', 'normal', 'mask'], mats, os.path.join(tmp, 's2'), TEX, SPR_H, 16)
 
 
 def bake_impostor(lod0, tree, cw, ch, leaf_png, tmp, tag):
