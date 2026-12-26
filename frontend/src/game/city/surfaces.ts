@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import {
   Fn, If, abs, atan, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, ivec2, mat4, max, min, mix, normalWorldGeometry, positionGeometry, positionWorld,
-  reflect, renderGroup, screenCoordinate, select, sign, sin, smoothstep, step,
+  reflect, renderGroup, round, screenCoordinate, select, sin, smoothstep, step,
   texture, textureLoad, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { GROUND_BACK, beamBackPerPixel, groundBack, lineBack } from '../render/beamPattern';
@@ -396,11 +396,10 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
   const is = (k: number): N => step(abs(stuff.sub(k)), 0.5);
   const paint: N = mix(look.xyz.mul(look.xyz), close ? fanFace(look.xy, max(fwidth(look.x), fwidth(look.y))) : vec3(0.2, 0.2, 0.19), is(STUFF.fan));
   const flat: N = step(0.6, abs(g.y));
-  // places on the face in metres: along and up a wall, x and z on a roof
-  // (a tunnel's wall follows the road in many short faces: along the nearest of eight ways, or at each of their edges, kilometres
-  // from the middle of the world, the panels and the soot begin anew: an upright step from light to dark)
-  const run: N = vec2(g.z, g.x.negate()), one: N = step(0.3827, abs(run)).mul(sign(run)), way: N = mix(run, one.div(max(one.length(), 1)), is(STUFF.lining).mul(float(1).sub(flat)));
-  const q: N = mix(vec2(P.x.mul(way.x).add(P.z.mul(way.y)), P.y), P.xz, flat);
+  // places on the face in metres: along and up a wall, x and z on a roof (along one of sixteen ways: with the face's own the stains of a
+  // curved wall jumped at each of its pieces, two kilometres from the origin by metres)
+  const way: N = round(atan(g.z, g.x.add(1e-5)).mul(8 / Math.PI)).mul(Math.PI / 8);
+  const q: N = mix(vec2(P.x.mul(sin(way)).sub(P.z.mul(cos(way))), P.y), P.xz, flat);
   const macro = layerTexture('macro'), slow: N = texture(macro, q.div(vec2(11, 17)));
   let metalness: N = is(STUFF.metal).mul(0.35).add(is(STUFF.rust).mul(0.2));
   let col: N = paint.mul(slow.r.mul(0.36).add(0.8));
