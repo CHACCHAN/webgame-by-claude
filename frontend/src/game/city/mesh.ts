@@ -240,6 +240,8 @@ export const STUFF = {
   slate: 23, seam: 24,
   /** in the street (`furnitureLook.ts`): a concrete pole (colour: height, a number, `SHAFT`), zinc on steel, paint on steel that has seen some years */
   pole: 25, galv: 26, worn: 27,
+  /** a thin wooden bar before a window: gone where it is thinner than a pixel or so (`glazing.ts` `BARS`) */
+  bars: 28,
 } as const;
 /** the paint of a plant's outermost leaves */
 export const outer = (c: Paint): Paint => [c[0], c[1], c[2], STUFF.sprig];

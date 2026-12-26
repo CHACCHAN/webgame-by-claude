@@ -25,6 +25,7 @@ import { DynamicResolution, scenePlan, type DrawingRule, type ScenePlan, type Sc
 import { motionBlur, motionFrame, type MotionBlurPasses } from './motionBlur';
 import { depthOfField, focusFrame, type FocusPasses } from './depthOfField';
 import { nextGrain } from './grain';
+import { runBeforeScene } from './beforeScene';
 import { captureProbe, probeOnWater, probePace, probing } from './reflectionProbe';
 import { REFLECTION_LAYER } from './viewLayers';
 import { RELEASED } from '../release';
@@ -379,6 +380,7 @@ export class RenderHost {
     scenePass.updateBefore = (frame) => {
       nextGrain(temporal);
       nextNear();
+      runBeforeScene(this.renderer, this.camera, scenePass.renderTarget);
       draw(frame);
       captureProbe(this.renderer, this.scene, scenePass);
     };
