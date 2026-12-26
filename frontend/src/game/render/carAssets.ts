@@ -12,6 +12,12 @@ const SAME = new THREE.Matrix4();
 
 /** what a loaded car's scene becomes before the rigs clone it */
 export function prepareCar(id: CarId, scene: THREE.Object3D) {
+  // (who drives rolls and pitches with the body he sits in)
+  const driver = scene.getObjectByName('driver'), body = scene.getObjectByName('body');
+  if (driver && body) {
+    scene.updateMatrixWorld(true);
+    body.attach(driver);
+  }
   mergeRigidParts(scene);
   // three.js 0.186 keys a pipeline by an attribute's name, item size and stride counted in elements, not by its type
   // (`RenderObject.getGeometryCacheKey`): sixteen-bit normals would be read through the layout of the first car drawn

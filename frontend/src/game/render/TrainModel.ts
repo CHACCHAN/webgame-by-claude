@@ -17,6 +17,8 @@ import { hasSaloonGlass, loadSaloon, saloon, saloonEnds, saloonLight, saloonMap 
 import { boxInView } from './sceneryBounds';
 import { plainValue } from './ownRefresh';
 import { accelerateVehicleRaycast } from './vehicleRaycast';
+import { probing } from './reflectionProbe';
+import { trainRoof } from './roadFilm';
 
 /**
  * Three-car commuter trains (joke entries). The simulated vehicle is the leading car's front bogie; the cars are
@@ -376,6 +378,21 @@ function lightWindows(src: THREE.Material): THREE.Material {
   // the plain material's values, maps included (its own copy(), not the node material's: `src` has no node slots)
   (physical ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial).prototype.copy.call(mat, src);
   mat.emissiveNode = windowEmissive();
+  // (the express trains' roofs are part of the painted body)
+  if (probing() && src.name === 'e5_body') mat.colorNode = trainRoof.washed;
+  return mat as unknown as THREE.Material;
+}
+
+/** the roof's sheet, its walkways and ribs, the air conditioners' lids: what lies in the open on top of a car */
+const ROOF = /_roof$|_ac$|^er_(rib|light)$/;
+/** a copy of a roof's material with years of iron dust and soot on it (`roadFilm.ts`) */
+function weathered(src: THREE.Material): THREE.Material {
+  if (!(src as THREE.MeshStandardMaterial).isMeshStandardMaterial) return src.clone();
+  const mat = new MeshStandardNodeMaterial();
+  THREE.MeshStandardMaterial.prototype.copy.call(mat, src as THREE.MeshStandardMaterial);
+  mat.colorNode = trainRoof.colour;
+  mat.roughnessNode = trainRoof.rough;
+  mat.metalnessNode = trainRoof.metal;
   return mat as unknown as THREE.Material;
 }
 
@@ -488,7 +505,7 @@ export function buildTrain(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
         const own = m.material as THREE.Material;
         const glazed = lamps && hasSaloonGlass(own.name);
         let copy = copies.get(own);
-        if (!copy) copies.set(own, (copy = glazed ? lightWindows(own) : own.clone()));
+        if (!copy) copies.set(own, (copy = glazed ? lightWindows(own) : probing() && ROOF.test(own.name) ? weathered(own) : own.clone()));
         m.material = copy;
         if (glazed) {
           const toCar = m.matrixWorld.clone();

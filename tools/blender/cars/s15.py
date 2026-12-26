@@ -75,7 +75,7 @@ def lamps():
 PARTS = {**P.PARTS, **D.PARTS, **s15_running.PARTS, **s15_cabin.PARTS}           # (the panels with openings are made by s15_details)
 
 CAR = NK.Car('s15', '#f5cf30', {'fl': (0.740, 1.2625), 'fr': (-0.740, 1.2625), 'rl': (0.735, -1.2625), 'rr': (-0.735, -1.2625)}, 0.3100, P.lines, PARTS, lamps, s15_running.looks,
-             plate=NK.PLATE, looks=LOOKS, pictures=pictures, lettering=lambda: NK.lettered(D.LETTERING))
+             looks=LOOKS, pictures=pictures, lettering=lambda: NK.lettered(D.LETTERING))
 
 if __name__ == '__main__':
     NK.main(CAR)

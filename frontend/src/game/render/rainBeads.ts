@@ -6,7 +6,7 @@ import { weatherTexture } from './weatherTextures';
 import { wetness } from './weather';
 
 // The period in metres on the panel, independent of whether the mesh has a UV.
-const PERIOD = 0.17;
+const PERIOD = 0.115;
 /** how much of what lies on a level panel stays on an upright one: there a drop runs as soon as it is large */
 const UPRIGHT = 0.5;
 /** slope 0 in the picture's first two channels */
@@ -29,7 +29,7 @@ function buildFilm(kind: Rained) {
   // that undoes the quantisation on the node. Moving or rotating a vehicle must not move its drops.
   const wet: N = Fn(() => {
     const n = materialClearcoatNormal.toVar();
-    const modified: N = vec4(n, 0).toVar(), single: N = fine ? smoothstep(0.0032, 0.0011, panelPixel()).toVar() : float(1);
+    const modified: N = vec4(n, 0).toVar(), single: N = fine ? smoothstep(0.0028, 0.0009, panelPixel()).toVar() : float(1);
     If(wetness.greaterThan(0), () => {
       const p = positionLocal.mul(modelScale).div(PERIOD).toVar();
       const weight = abs(normalLocal).pow(6);

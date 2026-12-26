@@ -172,7 +172,7 @@ PARTS = {**P.PARTS, **F.PARTS, **hayate_running.PARTS, **hayate_cabin.PARTS}    
 HINGE = (F.HINGE[0], F.HINGE[1] + S.LIFT, F.HINGE[2])
 
 CAR = NK.Car('hayate', '#e8e6e1', {'fl': (0.678, 1.200), 'fr': (-0.678, 1.200), 'rl': (0.673, -1.200), 'rr': (-0.673, -1.200)}, 0.3000, P.lines, PARTS, lamps, hayate_running.looks,
-             plate=NK.PLATE, lift=S.LIFT, looks=LOOKS, pictures=pictures, live=('accent', 'popup_lens'), materials=materials, lettering=lettering,
+             lift=S.LIFT, looks=LOOKS, pictures=pictures, live=('accent', 'popup_lens'), materials=materials, lettering=lettering,
              pivots={'popup_l': HINGE, 'popup_r': (-HINGE[0], *HINGE[1:])}, extras={'popup_l': {'popupClosed': F.CLOSED}, 'popup_r': {'popupClosed': F.CLOSED}},
              own=('lens_indicator', 'lens_corner', 'lens_smoke', 'lens_band', 'lens_clear', 'lens_amber'))
 

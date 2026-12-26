@@ -192,7 +192,7 @@ def mouth(soup, L):
     c = np.array([0.0, 0.3860, 2.5360])
     put(soup, 'satin_black', fk.turn([(0.0170, -0.020), (0.0170, 0.0020), (0.0150, 0.0040), (0.0110, 0.0040), (0.0100, 0.0020)], c, unit(np.array([0, -0.25, 1.0])), 28, deg=40)[:3], 'front', both=False)
     put(soup, 'c_screen', fk.polar_plate(c + [0, 0, 0.0018], unit(np.array([0, -0.25, 1.0])), 0.0102, bulge=0.0030, rings=3, n=22), 'front', both=False)
-    K.plate(soup, (0.0, 0.2440, 2.5920), 1, -4.0, w=0.4400, h=0.1400, bracket=0.030)
+    K.plate(soup, (0.0, 0.2500, 2.5920), 1, -4.0, bracket=0.030)
 
 
 def corner(soup, L):

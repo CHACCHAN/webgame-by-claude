@@ -30,6 +30,9 @@ export interface CoatGlint {
   size: number;
   gain: number;
   most: number;
+  /** of the light's sheen in the layer under a car's coat, its flakes' (unset: all). The moon's: the game's moon lights the land as a film's
+   * does, and a blue bonnet towards it was the brightest thing before the driver, forty times its road */
+  flakes?: number;
 }
 /** no bound: a lamp's image, which its distance and `gain` keep in its place */
 export const FREE_GLINT = 1e5;
@@ -87,7 +90,7 @@ interface Model {
   clearcoatSpecularDirect: N;
 }
 
-const uniforms = new WeakMap<object, { size: N; gain: N; most: N }>();
+const uniforms = new WeakMap<object, { size: N; gain: N; most: N; flakes: N }>();
 
 /**
  * the light without its highlight in the coat (`plain`: three.js' own set-up, which leaves its direction and colour in `seen`), then ours.
@@ -109,18 +112,21 @@ function softGlint(builder: NodeBuilder, light: { coat: CoatGlint }, plain: () =
   }
   const { lampImage, lampGlint } = builder.material.userData as { lampImage?: boolean; lampGlint?: number };
   if ((lampImage !== true && !lampGlint) || model.clearcoat !== true) return plain();
+  let u = uniforms.get(light);
+  if (!u) {
+    const value = (key: keyof CoatGlint) => uniform(0).setGroup(renderGroup).onRenderUpdate(() => light.coat[key] ?? 1);
+    uniforms.set(light, (u = { size: value('size'), gain: value('gain'), most: value('most'), flakes: value('flakes') }));
+  }
+  const { size, gain, most, flakes } = u;
+  const paint = (builder.material as { type: string }).type === 'CarPaintMaterial', sheen: N = (builder.context as unknown as { reflectedLight: { directSpecular: N } }).reflectedLight.directSpecular;
+  const before: N = paint ? sheen.toVar() : null;
   // (the lighting model reads the flag while the light's nodes are made: off for this light only)
   model.clearcoat = false;
   plain();
   model.clearcoat = true;
+  if (paint) sheen.assign(mix(before, sheen, flakes));
   const direct = seen();
   if (!direct) return;
-  let u = uniforms.get(light);
-  if (!u) {
-    const value = (key: keyof CoatGlint) => uniform(0).setGroup(renderGroup).onRenderUpdate(() => light.coat[key]);
-    uniforms.set(light, (u = { size: value('size'), gain: value('gain'), most: value('most') }));
-  }
-  const { size, gain, most } = u;
   const { lightDirection, lightColor } = direct;
   const facing: N = (clearcoatNormalView as N).dot(lightDirection).clamp();
   const lobe: N = (BRDF_GGX as N)({ lightDirection, f0: vec3(0.04), f90: float(1), roughness: max(clearcoatRoughness, size), normalView: clearcoatNormalView });

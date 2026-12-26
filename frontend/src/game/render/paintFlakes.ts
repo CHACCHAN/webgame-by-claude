@@ -37,7 +37,7 @@ export const flakes = {
 
 const live = (read: () => number): N => (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(read);
 const level: N = live(() => flakes.level), alpha: N = live(() => flakes.alpha), single: N = live(() => flakes.single);
-/** how much of the paint drawn is flakes (its finish's; 0 for a solid, a satin and bare metal) */
+/** how much of the paint drawn is flakes (its finish's; 0 for a solid and a satin; under 0: bare metal with a brushed grain, `carSurface.ts` `brushed`) */
 export const flakeShare: N = plainValue(uniform(0) as N).onObjectUpdate(({ material }: { material: THREE.Material | null }) => (material?.userData.flakes as number | undefined) ?? 0);
 
 /** metres of the panel in one pixel, seen square on */
@@ -49,7 +49,7 @@ export const panelPixel = (): N => (positionView as N).z.negate().max(0.05).mul(
  */
 const share = (px: N): N => {
   const facing: N = dot(normalViewGeometry, positionViewDirection);
-  return min(single.div(px.mul(CELL)), 1).mul(smoothstep(0.25, 0.8, facing)).mul(flakeShare).mul(level);
+  return min(single.div(px.mul(CELL)), 1).mul(smoothstep(0.25, 0.8, facing)).mul(flakeShare.max(0)).mul(level);
 };
 /** a cell's width in pixels */
 const CELL = 1.4;

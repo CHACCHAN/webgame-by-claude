@@ -309,6 +309,88 @@ def _type10(pos, obj, painted, sc, tris, zone_ids, labels):
     return base
 
 
+def noise(p, seed=0, n=32):
+    """smooth value noise 0..1 at the points p (N, 3), one lump a unit; the same for whoever asks with the same seed"""
+    lattice = np.random.default_rng(seed).random((n, n, n), dtype=np.float32)
+    cell = np.floor(p).astype(np.int32)
+    t = p - cell
+    t = (t * t * (3 - 2 * t)).astype(np.float32)
+    out = np.zeros(len(p), np.float32)
+    for i, j, k in product((0, 1), repeat=3):
+        w = (t[:, 0] if i else 1 - t[:, 0]) * (t[:, 1] if j else 1 - t[:, 1]) * (t[:, 2] if k else 1 - t[:, 2])
+        out += w * lattice[(cell[:, 0] + i) % n, (cell[:, 1] + j) % n, (cell[:, 2] + k) % n]
+    return out
+
+
+def weather(base, rough, pos, nrm, visibility, glass, dust, amount=1.0, low=1.0, seed=3):
+    """What a year in the open does to a tank's paint, in place (base linear, rough): the paint fades unevenly and is bleached where it
+    looks at the sky, rain runs down the steep plates in dusty and in dark streaks from wherever something stands proud, dust lies on
+    what is level and in every corner, dried mud is thrown up over the running gear and as high as the skirts (`low` scales the mud).
+    An even coat with two colours is a model kit's."""
+    x, y, z = pos.T
+    up = np.clip(nrm[:, 1], 0, 1)
+    steep = np.clip(1.15 - 1.6 * np.abs(nrm[:, 1]), 0, 1)
+    broad, middle, small = noise(pos * 0.9, seed), noise(pos * 3.1, seed + 1), noise(pos * 13.0, seed + 2)
+    take = ~glass
+    # faded and stained
+    level = 1 + amount * (0.30 * (broad - 0.5) + 0.26 * (middle - 0.5) + 0.14 * (small - 0.5))
+    base *= np.where(take, level, 1)[:, None]
+    luma = base @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    pale = amount * take * (0.08 + 0.12 * up) * _step(0.30, 0.75, 0.6 * broad + 0.4 * middle)
+    base[:] = _mix(base, (luma * 1.25 + 0.012)[:, None] * np.array([1.05, 1.0, 0.92], np.float32), pale)
+    # rain: along the plate finely divided, down it long
+    along = np.where(np.abs(nrm[:, 0]) > np.abs(nrm[:, 2]), z, x)
+    down = np.column_stack([along * 26, y * 1.3, np.where(np.abs(nrm[:, 0]) > np.abs(nrm[:, 2]), 3.7, 9.2)])
+    fine, wide = noise(down, seed + 3), noise(down * np.array([0.42, 0.8, 1]), seed + 4)
+    runs = steep * _step(0.45, 0.70, middle * 0.5 + broad * 0.5) * take
+    base[:] = _mix(base, dust, amount * 0.30 * runs * _step(0.55, 0.85, fine))
+    base *= (1 - amount * 0.34 * steep * take * _step(0.56, 0.84, wide) * _step(0.35, 0.75, 1 - broad))[:, None]
+    # dust on what is level, in the corners and towards the ground
+    lies = take * np.clip((0.05 + 0.17 * _step(0.35, 0.8, 0.5 * middle + 0.5 * small)) * up + 0.55 * (1 - visibility) * (0.4 + 0.6 * up)
+                          + 0.20 * (1 - _step(0.5, 1.3, y)) * (0.4 + 0.6 * middle), 0, 0.8)
+    base[:] = _mix(base, dust, amount * 0.55 * lies)
+    # mud: spots getting closer and larger towards the ground
+    high = _step(1.25, 0.25, y)
+    spots = _step(0.88 - 0.52 * high, 0.98 - 0.50 * high, 0.55 * small + 0.45 * noise(pos * 31.0, seed + 5) + 0.22 * middle)
+    mud = np.clip(low * amount * take * high * spots, 0, 1) * 0.62
+    base[:] = _mix(base, dust * np.array([0.34, 0.32, 0.30], np.float32), mud)
+    rough[:] = np.where(take, np.clip(rough + (0.95 - rough) * np.clip(0.7 * lies + mud + 0.4 * pale, 0, 1) * amount, 0.05, 0.97), rough)
+    return np.clip(lies * 0.6 + mud, 0, 1)
+
+
+_PICTURES = Path(__file__).resolve().parents[1] / 'textures' / 'tanks'
+
+
+def lettering(base, pos, nrm, take, mark):
+    """Paint through a stencil: picture (../textures/tanks/<picture>.png, `mark_pictures.py`), centre, height, and which way the plate looks
+    (face 'front', 'rear', 'left' = +X, 'right'); read from outside on every side. `slab`: how far from the centre along that way."""
+    image = bpy.data.images.load(str(_PICTURES / (mark['picture'] + '.png')), check_existing=True)
+    image.colorspace_settings.name = 'Non-Color'
+    w, h = image.size
+    ink = np.empty(w * h * image.channels, np.float32)
+    image.pixels.foreach_get(ink)
+    ink = ink.reshape(h, w, -1)[..., 0]
+    axis, sign, across, turn = {'front': (2, 1, 0, 1), 'rear': (2, -1, 0, -1), 'left': (0, 1, 2, -1), 'right': (0, -1, 2, 1)}[mark['face']]
+    c, tall = np.asarray(mark['center'], np.float32), float(mark['height'])
+    ids = np.flatnonzero(take & (nrm[:, axis] * sign > 0.25) & (np.abs(pos[:, axis] - c[axis]) < mark.get('slab', 0.25)))
+    u = turn * (pos[ids, across] - c[across]) / (tall * w / h) + 0.5
+    v = (pos[ids, 1] - c[1]) / tall + 0.5
+    ok = (u > 0) & (u < 1) & (v > 0) & (v < 1)
+    ids, u, v = ids[ok], u[ok] * w - 0.5, v[ok] * h - 0.5
+    i, j = np.clip(np.floor(u).astype(int), 0, w - 2), np.clip(np.floor(v).astype(int), 0, h - 2)
+    fu, fv = np.clip(u - i, 0, 1), np.clip(v - j, 0, 1)
+    a = (ink[j, i] * (1 - fu) + ink[j, i + 1] * fu) * (1 - fv) + (ink[j + 1, i] * (1 - fu) + ink[j + 1, i + 1] * fu) * fv
+    if 'ground' in mark:  # (the plate the letters stand on, a third of their height wider all round)
+        side, foot = 0.35 * h / w, 0.35
+        on = np.flatnonzero(take & (nrm[:, axis] * sign > 0.25) & (np.abs(pos[:, axis] - c[axis]) < mark.get('slab', 0.25))
+                            & (np.abs(pos[:, across] - c[across]) < tall * w / h * (0.5 + side)) & (np.abs(pos[:, 1] - c[1]) < tall * (0.5 + foot)))
+        base[on] = _rgb(mark['ground'])
+    if not len(ids) or a.max() < 0.5:
+        raise ValueError(f'no plate under the lettering {mark["picture"]} ({len(ids)} texels)')
+    base[ids] = _mix(base[ids], _rgb(mark.get('colour', '#d6d6cb')), 0.93 * a)
+    print(f'LETTERING {mark["picture"]} texels={len(ids)}')
+
+
 # Five-row stencil, most significant bit at the reader's left.
 _DIGITS = ((7,5,5,5,7), (2,6,2,2,7), (7,1,7,4,7), (7,1,7,1,7),
            (5,5,7,1,1), (7,4,7,1,7), (7,4,7,5,7), (7,1,2,2,2),
@@ -317,6 +399,8 @@ _DIGITS = ((7,5,5,5,7), (2,6,2,2,7), (7,1,7,4,7), (7,1,7,1,7),
 
 def _stencils(base, pos, obj, labels, painted, markings):
     for mark in markings:
+        if 'picture' in mark:
+            continue
         face = mark['face']
         if face not in ('front', 'rear'):
             raise ValueError('stencil face must be front or rear')
@@ -388,6 +472,10 @@ def _hull_maps(tris, raster, ao, sc, names, marks, ppm, labels=(), styles=None, 
         drop_id=zone_id('camo_drop'); drops=zone==drop_id
         base = _type10(pos,obj,painted|drops,sc,tris,(pid,drop_id),labels)
         base[drops] *= sc.get('drop_gain',.80)
+        if 'drop_camo' in sc:  # black rubber, the paint on it worn to patches
+            q = pos[drops]
+            worn = 1 - sc['drop_camo'] * _step(.40, .66, .6 * noise(q * 2.3, 41) + .4 * noise(q * 9., 42)) * _step(.38, .74, y[drops])
+            base[drops] = _mix(base[drops], _rgb('#2a2b2a'), worn)
     else:
         phase = np.random.default_rng(sc['seed']).uniform(-np.pi, np.pi, 4)
         u, v, w = x / s, y / s, z / s
@@ -470,6 +558,10 @@ def _hull_maps(tris, raster, ao, sc, names, marks, ppm, labels=(), styles=None, 
         base[rack] *= (0.32 + 0.95*wire)[:, None]
         height[rack] += 0.003*wire
     _stencils(base, pos, obj, labels, painted, markings)
+    for mark in markings:
+        if 'picture' in mark:
+            lettering(base, pos, nrm, np.isin(zone, [zone_id(k) for k in mark.get('zones', ('tank_paint',))])
+                      & np.isin(obj, [i for i, n in enumerate(labels) if n == mark.get('object', 'hull_shell')]), mark)
 
     visibility = ao[fill]
     # Deeper sky-occlusion / crevice AO so turret rings, vision blocks, sponsons & wheel dishes pop.
@@ -537,6 +629,12 @@ def _hull_maps(tris, raster, ao, sc, names, marks, ppm, labels=(), styles=None, 
     total_grime = np.clip(dirt + mud * 0.75, 0.0, 1.0)
     weathered_rough = np.clip(rough + (0.95 - rough) * total_grime, 0.06, 0.97)
     if type10: weathered_rough[drops]=rough[drops]
+    if not mod_only and sc.get('weather', 1.0) > 0:
+        black = base[drops].copy() if type10 and 'drop_camo' in sc else None
+        settled = weather(base, weathered_rough, pos, nrm, visibility, glass_mask, dust_col, float(sc.get('weather', 1.0)), float(sc.get('mud', 1.0)), sc['seed'])
+        if black is not None:  # (rubber sheds what dries on it at every bump: with the hull's dust the flaps were as tan as its paint)
+            base[drops] = _mix(black, base[drops], np.full(len(black), 0.35, np.float32))
+        metal = metal * (1.0 - 0.9 * settled)
     orm = np.column_stack([crevice_ao, weathered_rough, np.clip(metal * (1.0 - total_grime), 0.0, 1.0)])
 
     def sheet(a, background):

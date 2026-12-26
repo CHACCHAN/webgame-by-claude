@@ -6,6 +6,7 @@ and the shelf behind it (car_common's furniture, skinkit's panels). The driver s
 import numpy as np
 
 import car_common as CC
+import driver
 import fitkit as fk
 import hayate_kit as HK
 import meshkit as mk
@@ -113,6 +114,7 @@ def furniture(soup, L):
     K.inside_mirror(soup, m, B, 1.2550, 0.3900, foot=1.3150)
     fk.add_mesh(soup, m, group='cabin', deg=45)
     K.belts(soup, [(0.7400, 1.2000, -0.3400), (0.7000, 1.0900, -0.3300), (0.5700, 0.9400, -0.2900), (0.5000, 0.6600, -0.1700), (0.5700, 0.3600, 0.0000)])
+    driver.sit(soup, (0.370, 0.225, -0.130, 0.170, 23.0), ((0.370, 0.8450, 0.4600), 20.0, 0.180), B)
 
 
 PARTS = {f.__name__: f for f in (lining, cards, dash, tub, furniture)}
