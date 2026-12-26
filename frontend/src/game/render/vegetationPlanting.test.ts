@@ -138,6 +138,24 @@ describe('vegetation planting', () => {
       expect(beside).toBeGreaterThan(0);
     });
 
+    it(`${course.id}: no tree beside the road stands next to its twin`, () => {
+      const near = plantTrees(terrain, 0.7, course.style, ids, {}).filter((p) => p.order! < 45 && ids[p.species] !== 'akamatsu');
+      expect(near.length).toBeGreaterThan(600);
+      const angle = (a: number, b: number) => Math.abs(((a - b + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
+      let pairs = 0, twins = 0, alike = 0;
+      for (let i = 0; i < near.length; i++) for (let j = 0; j < i; j++) {
+        const a = near[i], b = near[j];
+        if (a.species !== b.species || Math.abs(a.x - b.x) > 9 || Math.hypot(a.x - b.x, a.z - b.z) > 9) continue;
+        pairs++;
+        if (a.variant % 3 !== b.variant % 3) continue;
+        twins++;
+        if (angle(a.yaw, b.yaw) < Math.PI / 5) alike++;
+      }
+      // (by the dice a third of all neighbours had one shape)
+      expect(twins / pairs).toBeLessThan(0.24);
+      expect(alike / pairs).toBeLessThan(0.05);
+    });
+
     if (course.style === 'touge') it(`${course.id}: matches all sight lines exactly, including overlapping views`, () => {
       const views = roadViews(track, terrain), limit = viewLimiter(track, terrain);
       const { x0, z0, nx, nz, cell } = terrain.near;

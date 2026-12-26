@@ -651,8 +651,40 @@ export function plantTrees(terrain: TerrainData, density: number, style: CourseS
     fill(g, 7 * k, 70, 260, 1.05), fill(g, 8.5 * k, 260, 2e6, 1.2);
     fill(f, spacing * k * 0.8, 0, 2e6, 1.7 * (spacing / 22));
   }
+  // (the pine near a bend is turned so that no bough lies over the road: it keeps that)
+  unalike(out.filter((p) => ids[p.species] !== 'akamatsu'));
   // Clear after planting so opening a site cannot move the rest of the forest.
   return ridge ? out.filter((p) => !sites.some((s) => (p.x - s.x) ** 2 + (p.z - s.z) ** 2 < s.r ** 2)) : out;
+}
+
+/** shapes a tree species is modelled in */
+const SHAPES = 3;
+/**
+ * Beside the road no tree stands next to its twin. The dice gave a bend the same beech three times over, side by side: a tree near the road takes the
+ * shape its nearest fellows have least, and where one of its own shape stands within `NEAR` metres all the same it is turned another way. (No dice: it
+ * moves nothing.)
+ */
+export function unalike(trees: (Pick<Planted, 'species' | 'variant' | 'x' | 'z' | 'yaw' | 'seed'> & { order?: number })[], reach = 48, NEAR = 26) {
+  const cells = new Map<number, typeof trees>(), cell = (x: number, z: number) => Math.floor(x / NEAR) * 8192 + Math.floor(z / NEAR);
+  for (const t of trees) {
+    if ((t.order ?? 1e9) > reach) continue;
+    const near = new Array<number>(SHAPES).fill(0), twin: { d: number; yaw: number }[] = [];
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of cells.get(cell(t.x + i * NEAR, t.z + j * NEAR)) ?? []) {
+      const d = Math.hypot(o.x - t.x, o.z - t.z), k = o.variant % SHAPES;
+      if (o.species !== t.species || d > NEAR) continue;
+      near[k] += 1 / (d + 2);
+      if (!twin[k] || d < twin[k].d) twin[k] = { d, yaw: o.yaw };
+    }
+    const own = t.variant % SHAPES;
+    let best = own;
+    for (let k = 0; k < SHAPES; k++) if (near[k] < near[best] - 1e-6) best = k;
+    t.variant = best;
+    // (a third to two thirds of a turn away from its twin)
+    if (twin[best]) t.yaw = (twin[best].yaw + Math.PI * (0.62 + 0.76 * t.seed)) % (2 * Math.PI);
+    const at = cell(t.x, t.z), list = cells.get(at);
+    if (list) list.push(t);
+    else cells.set(at, [t]);
+  }
 }
 
 export interface OverhangOptions {
