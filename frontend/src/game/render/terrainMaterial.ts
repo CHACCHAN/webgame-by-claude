@@ -235,8 +235,10 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
   let crown: Float | null = null, crowns_: { colour: Vec3; normal: Vec3 } | null = null;
   const bend = wild ? mix(float(1.15), float(0.3), smoothstep(44, 200, dist)) as Float : float(1);
   if (wild) {
-    // (what lies where is drawn by noise laid out in plan, moved on with the height: on a cutting it ran down the face in streaks)
-    const plan = P.xz.add(vec2(P.y.mul(0.83), P.y.mul(-0.71))).toVar();
+    // (what lies where is drawn by noise: in plan on the land, on a face from the side it looks to. In plan, even moved on with the height, it
+    // ran down some faces of every cutting in strips as straight as planks, green beside brown)
+    const side = step(dice(10).mul(0.3).add(0.35), N.x.mul(N.x).div(N.x.mul(N.x).add(N.z.mul(N.z)).add(1e-4))) as Float;
+    const plan = mix(P.xz, vec2(mix(P.x, P.z, side).add(side.mul(191)), P.y.mul(1.15)), step(0.2, slope)).toVar();
     const zone = texture(macro, plan.add(plan.yx.mul(vec2(0.31, -0.31))).div(37)) as unknown as Vec4, near = texture(macro, plan.add(plan.yx.mul(vec2(-0.47, 0.47))).div(6.1)) as unknown as Vec4;
     const loose = dice(3).sub(0.5).mul(0.1).toVar(), speck = near.g.sub(0.5).mul(0.55).add(near.b.sub(0.5).mul(0.35)).add(loose).toVar() as Float;
     const over_ = (v: Float, from: number) => step(from, v.add(speck)) as Float;
