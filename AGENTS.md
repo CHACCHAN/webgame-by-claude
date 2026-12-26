@@ -20,6 +20,7 @@ So the handover is not written at the end: it is true at every moment. This bind
 - **Work itself** is committed on its own branch at least every 30 minutes, unfinished too (`WIP: …`). Nothing that the next one needs may lie only in `/tmp`, in a chat or in your head: put it into the branch.
 - **Who does what**: Astra = ultra-precise 3D modelling (orders: `docs/MODEL_ORDERS.md`). Opus = design, precise 3D modelling, adjusting specifications, and the whole (merging, checks of the whole game, versions, reports).
   Found something in the other's field: write it into §0 or the orders, do not do it.
+- Heavy jobs go through `tools/gate/run.sh gpu|cpu <command>` (a browser on the card; Blender, a whole test run, a build): two of each at once is what this machine bears; on 12-26 it stood still for 48 minutes.
 - Never both in one worktree. Commit messages name the agent that did the work, never the other one.
 - This file is longer than some tools load by themselves (Codex: the first 32 KB unless set otherwise). **Read the rest of it for your job yourself**: `grep -n "^## \|^- \*\*\|^- [A-Z]" AGENTS.md`, then the parts that concern it.
 
