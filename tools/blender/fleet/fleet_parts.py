@@ -169,11 +169,11 @@ def head_lamp(v, p, edge, outline, kind='bowl', deep=0.075, inside='lamp_dark'):
         # the line of light along its upper edge
         top = P[P[:, 1] > y0 + h * 0.35]
         top = top[np.argsort(top[:, 0])]
-        q = [[x, top[np.abs(top[:, 0] - x) < 0.02, 1].max() - 0.021] for x in np.linspace(x0 + 0.03, x1 - 0.075, 12) if (np.abs(top[:, 0] - x) < 0.02).any()]
+        q = [[x, top[np.abs(top[:, 0] - x) < 0.02, 1].max() - 0.030] for x in np.linspace(x0 + 0.03, x1 - 0.075, 12) if (np.abs(top[:, 0] - x) < 0.02).any()]
         # (behind the skin as it is there, wherever the lamp's edge is)
         q = np.array([[x, y, float(v.s.at_front(x, y)[2])] for x, y in q])
         q[:, 2] = np.minimum(q[:, 2], np.interp(q[:, 0], q[[0, -1], 0], q[[0, -1], 2]) + 0.03) - 0.024
-        q[:, 2] = np.minimum(q[:, 2], [float(v.s.at_front(x, y + 0.015)[2]) - 0.013 for x, y, _ in q])
+        q[:, 2] = np.minimum(q[:, 2], [float(v.s.at_front(x, y + 0.012)[2]) - 0.011 for x, y, _ in q])
         v.add('drl', pk.sweep(q, (0, 1, 0), pk.circle(0.0075, 6), deg=60), both=True)
         x2 = x1 - 0.05
         if len(eyes) > 1 and eyes[-1][0] + eyes[-1][1] * 1.4 > x2 - 0.03:

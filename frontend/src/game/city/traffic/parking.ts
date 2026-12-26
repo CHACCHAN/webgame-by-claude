@@ -5,6 +5,7 @@
 import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, STAIRS, TILE, isLot, type Roads, type Sheet, type Street, type Tile } from '../format';
 import { along, courseOf, lanesOf, sq, type Spot } from './paths';
 import { roll } from './timetable';
+import { Marks, lay } from './tracks';
 
 /** the raster everything is decided on: cells of half a metre */
 const CELL = 0.5, N = SHEET / CELL, T = N / PER, CM = 100 * CELL, SIDE = N;
@@ -38,9 +39,9 @@ const DROP = { step: 7.4, taken: 0.55, off: 15 };
 /**
  * And on the big streets, where a strip is left between the kerb and the first lane: there they stand all day in twos and threes, vans, taxis,
  * somebody who fetches somebody, and nobody has to go round them. `lane`: how far that lane's middle is from the kerb at least (m), `of` places in
- * a group, how many of the groups and of the places in them are taken, how far from the junctions.
+ * a group, how many of the groups and of the places in them are taken, how far from the junctions, and from their middle to that of whoever drives past.
  */
-const WAYSIDE = { lane: 3.75, step: 7.2, of: 4, groups: 0.62, taken: 0.55, off: 20 };
+const WAYSIDE = { lane: 3.75, step: 7.2, of: 4, groups: 0.75, taken: 0.65, off: 20, pass: 2.55 };
 /** a street with such places at its kerbs: who drives there keeps off them (`tracks.ts`); `strip`: with a strip beside its lanes, along the left and the right kerb */
 export type Ranked = Street & { ranks?: boolean; drops?: boolean; strip?: [boolean, boolean] };
 export function rank(roads: Roads, quarters: readonly { x: number; z: number; r: number }[]) {
@@ -323,6 +324,7 @@ export function park(sheet: Sheet, roads: Roads | null = null, shut: readonly St
 /** Vehicles left at the kerb: in one-way streets that have the room for it and no sign against it; and the taxis that wait. */
 function kerbs(sheet: Sheet, g: Uint8Array, roads: Roads, shut: readonly Strip[], out: number[]) {
   const x0 = sheet.i * SHEET, z0 = sheet.j * SHEET, signs: number[] = [], stops: number[] = [], bars: number[] = [], p: Spot = [0, 0, 0, 1];
+  let marks: Marks | undefined;
   sheet.tiles.forEach((t, k) => {
     if (!t) return;
     const X = x0 + (k % PER) * TILE, Z = z0 + Math.floor(k / PER) * TILE;
@@ -375,12 +377,23 @@ function kerbs(sheet: Sheet, g: Uint8Array, roads: Roads, shut: readonly Strip[]
       continue;
     }
     if (s.strip) {
+      const both = lanesOf(s);
+      marks ??= new Marks();
+      if (!marks.names.size) marks.add(`${sheet.i}_${sheet.j}`, sheet);
       for (const way of [1, -1]) if (s.strip[way > 0 ? 0 : 1]) for (let m = s.ma / 10 + WAYSIDE.off, k = 0; m < c.length - s.mb / 10 - WAYSIDE.off; m += WAYSIDE.step, k++) {
         const own = 2 * k + (way > 0 ? 0 : 1);
         if (roll(n, way + 8 * Math.floor(k / WAYSIDE.of), 0x6b3) >= WAYSIDE.groups || roll(n, own, 0x1c9) >= WAYSIDE.taken) continue;
         along(c, m, p);
-        const dx = way * p[2], dz = way * p[3], o = (way > 0 ? s.l : s.r) / 10 - 0.25 - 0.9, x = p[0] + dz * o, z = p[1] - dx * o;
-        if (room(x, z, dx, dz)) out.push(x, z, Math.atan2(dx, dz), HOW.stops + roll(n, own, 0x15));
+        const dx = way * p[2], dz = way * p[3], l = (way > 0 ? s.l : s.r) / 10, r = (way > 0 ? s.r : s.l) / 10, o = l - 0.25 - 0.9, x = p[0] + dz * o, z = p[1] - dx * o;
+        if (!room(x, z, dx, dz)) continue;
+        // (the lanes are where their lines are painted, as `Tracks` lays them: also a little before and after)
+        const mine = both[way > 0 ? 0 : 1], lanes = [...mine, ...both[way > 0 ? 1 : 0]].map((v) => v * way).sort((a, b) => a - b), first = Math.min(...mine.map((v) => v * way));
+        const free = [-15, -10, -5, 0, 5, 10, 15].every((d) => {
+          along(c, Math.min(c.length, Math.max(0, m + d)), p);
+          const at = lay(lanes, marks!.across(p[0], p[1], way * p[2], way * p[3], Math.max(l, r) + 3), -l, r)[lanes.indexOf(first)];
+          return (Number.isNaN(at) ? first : Math.min(at, first + 1)) + o >= WAYSIDE.pass;
+        });
+        if (free) out.push(x, z, Math.atan2(dx, dz), HOW.stops + roll(n, own, 0x15));
       }
       continue;
     }
