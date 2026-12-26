@@ -24,7 +24,7 @@ import { layWays, tread } from './parks';
 import { Solids, Wires, hash, linear, small, type Buffers } from './mesh';
 import { drops } from './relief/drops';
 import { Relief as Parts } from './relief/parts';
-import { weeds } from './weeds';
+import { fringe, weeds } from './weeds';
 import { layJobs } from './roadJobs';
 import { azaleas, beds, treeRows, treesOf, STREET_TREES, type Tree } from './planting';
 import { addRailway, addRailwayFar, beds as trackBeds } from './railway';
@@ -198,7 +198,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     const place = { h, houses: tile.buildings, kindAt: walked, y: over, corner, spots, posts: street.posts, mound };
     bankShrubs(place, things), parkShrubs(place, things);
   }
-  if (near) weeds({ houses: tile.buildings, stops: out.stops, posts: street.posts, feet, kindAt, y: over, corner, alive, spots }, street.low);
+  if (near) weeds({ houses: tile.buildings, stops: out.stops, posts: street.posts, feet, kindAt, y: over, corner, alive, spots }, street.low), fringe({ tile, kindAt, y: over, corner }, street.low);
   const loose = spots && strew(spots, { tile, seed, m, layer, stops: out.stops, posts: street.posts, alive, open: (x, z, y) => (lies.above(x, z, y + 1.5) ?? Infinity) > y + 3.5 });
   let low = Infinity, high = -Infinity;
   const position = ground.buffers.attributes.position.array;

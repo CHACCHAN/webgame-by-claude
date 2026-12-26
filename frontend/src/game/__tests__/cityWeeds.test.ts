@@ -3,7 +3,7 @@ import { KIND, TILE } from '../city/format';
 import type { Building } from '../city/format';
 import { Solids } from '../city/mesh';
 import { Plane } from '../city/shops';
-import { weeds, type WeedPlace } from '../city/weeds';
+import { fringe, weeds, type WeedPlace } from '../city/weeds';
 
 /** a street along z < 10 m, behind it a yard 1 m deep and a wall along the whole tile; the house behind it */
 const house = { ring: [1000, 1100, 1000, 2000, 11800, 2000, 11800, 1100], build: 1 } as unknown as Building;
@@ -44,5 +44,16 @@ describe('the weeds at the foot of the walls', () => {
     expect(grown({ stops: [10, 11, 118, 11, 8.6, 9.8] }).n).toBe(0), expect(grown({ stops: [10, 11, 118, 11, -4, 0.5] }).n).toBe(0);
     const posts = Array.from({ length: 25 }, (_, i) => [4 + 4 * i, 10.5, 0.17, 8]).flat(), feet = (y: number) => posts.filter((_, i) => i % 4 === 0).map(() => y);
     expect(grown({ stops: [], posts, feet: feet(3) }).n).toBe(grown({ stops: [], posts }).n), expect(grown({ stops: [], posts, feet: feet(9) }).n).toBe(0);
+  });
+});
+
+describe('the grass along a park\'s way', () => {
+  const tile = { ways: [{ kind: KIND.earth, wide: 200, pts: [2000, 6400, 9000, 6400] }] }, out = new Solids();
+  const n = fringe({ tile, kindAt: (x, z) => (Math.abs(z - 6400) < 100 && x > 2000 && x < 9000 ? KIND.earth : KIND.green), y: () => 7, corner: [640, 1280] }, out);
+  it('hangs over its edges in clumps and leaves its middle free', () => {
+    const at = Array.from({ length: out.pos.n / 3 }, (_, i) => [out.pos.a[3 * i], out.pos.a[3 * i + 1], out.pos.a[3 * i + 2]]);
+    expect(n).toBeGreaterThan(200), expect(n).toBeLessThan(1000);
+    expect(at.filter(([, , z]) => Math.abs(z - 64) < 0.95).length).toBeGreaterThan(20);
+    for (const [x, y, z] of at) expect(Math.abs(z - 64)).toBeGreaterThan(0.7), expect(Math.abs(z - 64)).toBeLessThan(1.5), expect(y).toBeLessThan(7.2), expect(x).toBeGreaterThan(19.8), expect(x).toBeLessThan(90.2);
   });
 });

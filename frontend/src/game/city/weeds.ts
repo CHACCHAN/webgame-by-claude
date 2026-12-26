@@ -2,8 +2,9 @@
 // No photograph of a lane in Tokyo is without them, and none of a shopping street has many: the livelier a house's quarter, the
 // fewer. Leaves of a few triangles in the mesh of what matters only close by, so they cost no draw call and no texture. From the
 // place alone, so everybody has the same (DOM-free: the city's workers).
-import { KIND, TILE, fill, type Building } from './format';
+import { KIND, TILE, fill, type Building, type Tile } from './format';
 import { STUFF, hash, paint, type Paint, type Solids } from './mesh';
+import { GREENS, offWays } from './parks';
 import type { Spots } from './things/spots';
 
 /** m along a wall from one place for a tuft to the next; how far off it one stands */
@@ -155,6 +156,39 @@ export function weeds(o: WeedPlace, out: Solids): number {
     for (let k = 0; k < 4; k++) {
       const a = (k + hash(p, k, 86)) * (Math.PI / 2);
       grow(x + Math.sin(a) * (r + 0.03), z + Math.cos(a) * (r + 0.03), a, 0.04);
+    }
+  }
+  return n;
+}
+
+/** m along a park's way from one tuft of its fringe to the next, how far it hangs over the way and how far it reaches into the lawn */
+const FRINGE = 0.12, OVER = 0.05, INTO = 0.34;
+/**
+ * The grass along the ways of a park. Nobody trims it: it leans over the edge in some places and has given way in others, and without
+ * it a way was a strip cut out with a razor. Blades of one triangle, in clumps, thinner towards the lawn. Says how many tufts there are.
+ */
+export function fringe(o: Pick<WeedPlace, 'kindAt' | 'y' | 'corner'> & { tile: Pick<Tile, 'ways'> }, out: Solids): number {
+  const [x0, z0] = o.corner;
+  let n = 0;
+  for (const { wide, pts } of o.tile.ways ?? []) for (let i = 2; i < pts.length; i += 2) {
+    const ax = pts[i - 2] / 100, az = pts[i - 1] / 100, dx = pts[i] / 100 - ax, dz = pts[i + 1] / 100 - az, L = Math.hypot(dx, dz);
+    if (L < 0.2) continue;
+    const ux = dx / L, uz = dz / L, r = wide / 200;
+    for (const s of [1, -1]) for (let u = FRINGE / 2; u < L; u += FRINGE) {
+      const ex = ax + ux * u - uz * s * r, ez = az + uz * u + ux * s * r, X = Math.round((x0 + ex) * 50), Z = Math.round((z0 + ez) * 50), h = (k: number) => hash(X + 7 * k, Z - 13 * k, 91);
+      const thick = clump(x0 + ex, z0 + ez, 2.7, 92) * 0.6 + clump(x0 + ex, z0 + ez, 0.6, 93) * 0.4, into = INTO * h(0) ** 1.6 - OVER;
+      if (thick - into * 0.4 < 0.4) continue;
+      const x = ex - uz * s * into, z = ez + ux * s * into, k = o.kindAt((ex - uz * s * 0.5) * 100, (ez + ux * s * 0.5) * 100);
+      if (x < 0.1 || z < 0.1 || x > TILE - 0.1 || z > TILE - 0.1 || k < 0 || !((GREENS >> k) & 1) || offWays(o.tile, x, z, 1) < -OVER - 0.01) continue;
+      const y = o.y(x, z) - 0.004, own = GREEN[Math.floor(h(1) * 3)], high = 0.045 + 0.1 * thick * h(2);
+      for (let b = 0; b < 5; b++) {
+        const a = Math.atan2(uz * s, -ux * s) + (h(10 + b) - 0.5) * 5, sx = Math.sin(a), cz = Math.cos(a), at = (h(20 + b) - 0.5) * 0.11, bx = x + ux * at, bz = z + uz * at;
+        const long = high * (0.6 + 0.8 * h(30 + b)), tilt = 0.15 + 0.8 * h(40 + b), w = 0.0045 + 0.03 * long, c = h(50 + b) < 0.12 ? DRY[b & 1] : own, q = 0.75 + 0.6 * h(60 + b), at0 = out.count;
+        const put = (px: number, py: number, pz: number, g: number) => out.vertex(px, py, pz, sx * 0.35, 0.92, cz * 0.35, [c[0] * q * g, c[1] * q * g, c[2] * q * g, c[3]]);
+        put(bx - cz * w, y, bz + sx * w, 0.55), put(bx + cz * w, y, bz - sx * w, 0.55), put(bx + sx * Math.sin(tilt) * long, y + Math.cos(tilt) * long, bz + cz * Math.sin(tilt) * long, 1.2);
+        out.index.push3(at0, at0 + 1, at0 + 2), out.index.push3(at0, at0 + 2, at0 + 1);
+      }
+      n++;
     }
   }
   return n;
