@@ -323,7 +323,7 @@ function townGround(terrain: TerrainData, plans: Map<CityDef, ReturnType<typeof 
     // house as a square of its own lay there as dashes; what can be told apart from here are the lights themselves)
     const house: N = groundNoise(c.xy.mul(vec2(3.1, 1.6))).toVar();
     const yards: N = smoothstep(0.25, 0.8, house).mul(1.1).add(0.12).mul(block.x.pow(1.3));
-    const light: N = lamps.mul(u.add(v).mul(0.045)).add(vec3(1.12, 0.93, 0.66).mul(yards).mul(0.016));
+    const light: N = lamps.mul(u.add(v).mul(0.014)).add(vec3(1.12, 0.93, 0.66).mul(yards).mul(0.036));
     const seen: N = mix(through, pow(through, TOWN_LIGHT.rain), uniforms.uWet);
     return vec4(light.mul(c.z).mul(seen).mul(uniforms.uIntensity).mul(TOWN_LIGHT.ground).mul(smoothstep(140, 420, range)), 1);
   })();

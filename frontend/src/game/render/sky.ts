@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { cloudLayer } from './clouds';
 import { photoLight, photographed } from './skyPhoto';
 import { setAirLight, throughAir } from './atmosphere';
-import { If, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, length, luminance, max, mix, normalize, pow, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
+import { Fn, If, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, length, luminance, max, mix, normalize, pow, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
 import { renderTable } from './renderTable';
 import { fbm, hash3 } from './tslNoise';
 import type { CityDef } from '../track/landforms';
@@ -244,6 +244,18 @@ function townGlow(flat: N, h: N): N {
     sum = sum.add(a.w.mul(across).mul(up));
   }
   return sum;
+}
+
+/** the towns' light in the rain in the direction `d`: nothing in other weather (then the haze over the land is clear of it, and only the sky has it) */
+export function townsInRain(d: N): N {
+  return Fn(() => {
+    const lit: N = vec3(0).toVar();
+    If(SKY.overcast.greaterThan(0), () => {
+      const way: N = vec3(d).toVar();
+      lit.assign(SKY.glow.mul(townGlow(normalize(vec3(way.x, 0, way.z).add(vec3(1e-5, 0, 0))), way.y)).mul(smoothstep(-0.58, -0.02, way.y)).mul(SKY.overcast));
+    });
+    return lit;
+  })();
 }
 
 /**
