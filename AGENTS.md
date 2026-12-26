@@ -8,6 +8,21 @@ Any coding agent working in this repository: read these first, in this order.
 3. The end of `docs/PROGRESS.md` (newest sections are at the bottom). Add a section there for every piece of work
    you finish, with what was verified and what was not.
 
+## Two agents take turns: keep the one handover true (owner, 12-26)
+The owner lets **Claude Opus** and **GPT Astra** work on this repository in turn, back and forth. Either can be cut off in the middle of a sentence by a usage limit.
+So the handover is not written at the end: it is true at every moment. This binds both alike.
+- There is ONE living handover, for both: `docs/HANDOVER.md` **in the main checkout, on `main`** (`/webgame-by-claude/docs/HANDOVER.md`), its §0 「いまのバトン」. No second one, no private one; a copy on
+  another branch or in a worktree is not it. Finished work goes to the end of `docs/PROGRESS.md`.
+- **When you take over**: read §0; look whether the other one still works (`ps`, `git worktree list`, `git status` in each worktree §0 names); trust commits, tests and pictures you have seen, not claims; then write
+  your name into §0 and commit, before anything else.
+- **While you work**: before each step write what you begin (次の一手), after each step what is done, with branch, commit, files and how it was checked. At least every 30 minutes and before anything long (a bake, a whole
+  test run, a workflow). §0 is replaced, not added to: at most a screen or two. Commit it at once: `git -C /webgame-by-claude commit docs/HANDOVER.md -m "Handover: …"` (this file alone may go straight to `main`).
+- **Work itself** is committed on its own branch at least every 30 minutes, unfinished too (`WIP: …`). Nothing that the next one needs may lie only in `/tmp`, in a chat or in your head: put it into the branch.
+- **Who does what**: Astra = ultra-precise 3D modelling (orders: `docs/MODEL_ORDERS.md`). Opus = design, precise 3D modelling, adjusting specifications, and the whole (merging, checks of the whole game, versions, reports).
+  Found something in the other's field: write it into §0 or the orders, do not do it.
+- Never both in one worktree. Commit messages name the agent that did the work, never the other one.
+- This file is longer than some tools load by themselves (Codex: the first 32 KB unless set otherwise). **Read the rest of it for your job yourself**: `grep -n "^## \|^- \*\*\|^- [A-Z]" AGENTS.md`, then the parts that concern it.
+
 Browser 3D downhill touge racing game. Read `docs/HANDOVER.md` first (current state, the owner's rules, how to
 verify and release), then the newest sections at the end of `docs/PROGRESS.md` (the log of what was done, verified
 and left open). How the parts fit together: `docs/wiki/architecture.md`; environment, release and operations: `docs/wiki/`.
