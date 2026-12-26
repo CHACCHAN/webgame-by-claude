@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { abs, clamp, ceil, exp, exp2, float, floor, fract, max, min, mix, select, smoothstep, step, uint, uniform, vec2, vec3 } from 'three/tsl';
+import { abs, clamp, ceil, exp, exp2, float, floor, fract, max, min, mix, property, select, smoothstep, step, uint, uniform, vec2, vec3 } from 'three/tsl';
 import { renderTable } from '../render/renderTable';
 import { FRONTS } from './fronts';
 import ROOMS from './rooms.json';
@@ -96,9 +96,12 @@ export const bit = (flags: N, b: number): N => step(0.5, fract(floor(flags.div(b
  * in); the room is `size` (w, h, depth). The rooms' picture holds each as seen from its axis, as far before the pane
  * as the room is deep: the back wall is the middle half of the cell. Returns the place in the cell, 0 … 1.
  */
+/** how far behind the pane the ray last asked for ends (m; 0: nothing asked): a room's picture is gathered over time as what stands there (`facade.ts`) */
+export const roomWay = property('float', 'roomWay') as N;
 export const intoRoom = (p: N, d: N, size: N): N => {
   const far = (x: N, dx: N, w: N): N => select(dx.greaterThan(0), w.sub(x), x.negate()).div(select(abs(dx).lessThan(1e-3), select(dx.greaterThan(0), float(1e-3), float(-1e-3)), dx));
   const t: N = max(min(far(p.x, d.x, size.x), min(far(p.y, d.y, size.y), size.z.div(d.z))), 0).toVar();
+  roomWay.assign(t);
   const at: N = p.add(d.xy.mul(t)).div(size.xy).sub(0.5), k: N = size.z.div(size.z.add(d.z.mul(t)));
   return clamp(at.mul(k).add(0.5), 0.004, 0.996);
 };

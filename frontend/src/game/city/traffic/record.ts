@@ -1,9 +1,10 @@
 // The record of a vehicle in the vertex stage, and what every way of drawing one shares (`TrafficView.ts`, `fleetView.ts`).
 import * as THREE from 'three';
 import { MeshPhysicalNodeMaterial, type NodeBuilder } from 'three/webgpu';
-import { Fn, If, abs, attribute, cameraPosition, cross, dot, float, fract, max, mix, normalWorld, normalize, positionWorld, reflect, saturate, smoothstep, step, uniform, varying, vec3 } from 'three/tsl';
+import { Fn, If, abs, attribute, cameraPosition, cross, dot, float, fract, fwidth, max, mix, normalWorld, normalize, positionLocal, positionPrevious, positionWorld, reflect, saturate, smoothstep, step, uniform, varying, vec3, vec4 } from 'three/tsl';
 import { cityFronts } from '../../render/cityLight';
-import { probeLight, probeMirror, probeNear, probing, reachAgain } from '../../render/reflectionProbe';
+import { footprint, imageShift, noImage } from '../../render/mirrorMotion';
+import { probeLight, probeMirror, probeNear, probeTrace, probing, reachAgain } from '../../render/reflectionProbe';
 import { IN_CUBE, OUT_OF_CUBE, trafficSurroundings } from './surroundings';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -41,37 +42,57 @@ export const fromBehind = (n: N, y: N): N => vary(saturate(n.z.negate()).mul(smo
 /** how much of a polished coat's image is left on what works in the streets every day: as clean as a player's car, the black taxis were of chrome */
 const USED = 0.7;
 /**
- * The cube's level the *distance* of what is mirrored is read at (some seven degrees wide), and the two rounds it takes. As sharp as the image
- * itself, the distance jumps at every outline: beside a sign that hangs over the pavement one pixel took the sign's distance and the next one the far
- * end of the street, and a car ten metres from the cube's middle had its picture torn to pieces, a gold line (the mean of the two) round each of
- * them. So blurred the image is bent a little and whole. (The player's own vehicle stands in the middle of the cube, where the distance hardly counts.)
+ * From afar: the cube's level the *distance* of what is mirrored is read at (some seven degrees wide), and the two rounds it takes. As sharp as the
+ * image itself, the distance jumps at every outline, and a car ten metres from the cube's middle had its picture torn to pieces. So blurred the
+ * image is bent a little and whole. Near by the ray is walked through the cube to the thing itself (`probeTrace`: the shops in a taxi's panes stand straight).
  */
 const FAR_OFF = 5.4, ROUNDS = 2;
 /** an image under the rim of a coat burns out softly, as on the player's paint (`carSurface.ts` `RIM`) */
 const RIM = 0.4;
 /**
+ * How the vehicle went since the last picture, for the motion of the images in it (`mirrorMotion.ts` `imageShift`, its `way`): round the pixel's own
+ * place, so that the numbers stay small. (A turn from one picture to the next is so small that it is a vector.)
+ */
+const wayHere = (P: N): { element: (i: number) => N } => {
+  const up: N = cross(fwd.xyz, left.xyz), up0: N = cross(fwd0.xyz, left0.xyz);
+  const went: N = vary((positionLocal as N).sub(positionPrevious)), w: N = vary(cross(left0.xyz, left.xyz).add(cross(up0, up)).add(cross(fwd0.xyz, fwd.xyz)).mul(0.5));
+  const rows = [vec4(0, w.z, w.y.negate(), P.x), vec4(w.z.negate(), 0, w.x, P.y), vec4(w.y, w.x.negate(), 0, P.z), vec4(went, 0)];
+  return { element: (i) => rows[i] };
+};
+/**
  * What paint, glass and bright metal mirror of the lit street (`gloss`: how much of the surface they are): in the traffic
  * round the player what the reflection probe's cube holds (quality ultra), else the fronts beside the street. Without
  * it a dark car in a street of signs was a black shape: the environment map is the night sky. `level`: the cube's, at least
  * (as sharp as the picture can show it: a car twenty metres off is a few dozen pixels, and every edge of it glittered).
+ * `whole`: near by; the image is then gathered over time as it moves over the body, not as the body moves (the material says so: `mirrors`).
  */
-export const mirrored = (gloss: N, level: number): N => Fn(() => {
-  const P: N = positionWorld.toVar(), n: N = normalWorld.toVar(), V: N = normalize(cameraPosition.sub(P)).toVar(), g: N = gloss.toVar();
+export const mirrored = (gloss: N, level: number, whole = true): N => Fn((builder: NodeBuilder) => {
+  const P: N = positionWorld.toVar(), n: N = normalWorld.toVar(), V: N = normalize(cameraPosition.sub(P)).toVar(), g: N = gloss.toVar(), facing: N = dot(n, V).toVar();
   const out: N = vec3(0).toVar(), R: N = reflect(V.negate(), n).toVar(), sharp: N = probing() ? max(probeMirror(R, float(0)), float(level)).toVar() : null;
+  const moves = !!sharp && whole && !!builder.renderer.getMRT()?.has('velocity'), foot = moves ? footprint(R) : null, far: N = float(20).toVar();
+  // (not in the last pixels before a body turns out of sight: its outline goes with the body)
+  const inside: N = foot ? smoothstep(1, 3, facing.abs().div(fwidth(facing).max(1e-5))).toVar() : null;
+  if (foot) noImage();
   If(g.greaterThan(0.02), () => {
-    const light: N = cityFronts(P, R).toVar(), rim: N = float(1).sub(saturate(dot(n, V))).pow(5).mul(0.95).add(0.045).toVar();
+    const light: N = cityFronts(P, R).toVar(), rim: N = float(1).sub(saturate(facing)).pow(5).mul(0.95).add(0.045).toVar();
     // (a silhouette is one pixel wide and its corners' normals look past it: a whole mirror there was a line of white beads round every car)
     rim.divAssign(rim.mul(0.9).add(1));
+    const share: N = float(0).toVar();
     if (sharp) {
-      const share: N = probeNear(P, IN_CUBE, OUT_OF_CUBE).toVar();
+      share.assign(probeNear(P, IN_CUBE, OUT_OF_CUBE));
       If(share.greaterThan(0), () => {
-        const far: N = float(20).toVar();
-        for (let k = 0; k < ROUNDS; k++) far.assign(reachAgain(P, R, far, float(FAR_OFF), true).clamp(2, 200));
-        light.assign(mix(light, probeLight(P, R, far, sharp, true).mul(USED), share));
+        const dim: N = sharp.toVar();
+        if (whole) {
+          const found: N = probeTrace(P, R, null, true).toVar();
+          far.assign(found.x);
+          dim.assign(max(sharp, found.y));
+        } else for (let k = 0; k < ROUNDS; k++) far.assign(reachAgain(P, R, far, float(FAR_OFF), true).clamp(2, 200));
+        light.assign(mix(light, probeLight(P, R, far, dim, true).mul(USED), share));
       });
     }
     const top: N = max(light.r, max(light.g, light.b)).mul(rim).mul(RIM);
     out.assign(light.mul(rim).div(top.mul(top).add(1).sqrt()).mul(g));
+    if (foot) If(share.greaterThan(0.5), () => imageShift(wayHere(P), P, R, far, foot, out.mul(inside)));
   });
   return out;
 })() as N;

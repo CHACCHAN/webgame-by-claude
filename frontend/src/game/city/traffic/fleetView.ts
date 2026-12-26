@@ -5,6 +5,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { trafficSky } from '../../render/cityLight';
 import { DRAW_ORDER } from '../../render/drawOrder';
 import { LAMP_GLINT } from '../../render/lampFieldNode';
+import { probing } from '../../render/reflectionProbe';
 import { wetness } from '../../render/weather';
 import { asset } from '../../../files';
 import { markChanged } from '../../fx/SpritePool';
@@ -103,6 +104,7 @@ class SolidMaterial extends Listed {
   constructor(k: Corners, map: THREE.Texture) {
     super({ clearcoatRoughness: 0.05 });
     this.name = 'town-fleet';
+    this.userData.mirrors = probing();
     this.userData.lampGlint = LAMP_GLINT;
     this.positionNode = k.place;
     const t: N = texture(map, k.u.xy).toVar(), d: N = k.u.z.toVar(), sky: N = k.u.w.toVar(), px: N = max(footprint(), vec2(dFdx(d), dFdy(d)).length()).toVar();
@@ -132,6 +134,7 @@ class PaneMaterial extends Listed {
   constructor(k: Corners) {
     super({ transparent: true, premultipliedAlpha: true });
     this.name = 'town-panes';
+    this.userData.mirrors = probing();
     this.userData.lampGlint = 0.05;
     this.positionNode = k.place;
     const n: N = normalize(normalWorld), V: N = normalize(cameraPosition.sub(positionWorld)), rim: N = float(1).sub(saturate(abs(dot(n, V)))).pow(5).toVar();

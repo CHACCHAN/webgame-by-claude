@@ -34,8 +34,9 @@ export const SHINJUKU_LAND: Landform = {
       keyColor: '#c9ccd2', keyIntensity: 0, hemiSky: '#565059', hemiGround: '#33291f', hemiIntensity: 3, hemiLight: 1,
       clouds: 0.45, cloudColor: '#2d2726', stars: 0.2, exposure: 1.05,
     },
-    // the same light on a closed deck of cloud a few hundred metres up: pale, warm grey
-    rain: { zenith: '#1a1817', horizon: '#2c2724', fog: '#211e1e', fogDensity: 0.0017, haze: 0.006, hemiSky: '#524b48', hemiGround: '#2a231d', hemiIntensity: 2.6, cloudColor: '#2e2926', exposure: 1.1 },
+    // the same light on a closed deck of cloud a few hundred metres up: pale, warm grey, and the houses dark against it (on photographs of
+    // rainy nights here the sky stands at 24 to 80 of 255; it was at 22 until 12-26, at 45 now)
+    rain: { zenith: '#302c2b', horizon: '#4e4741', fog: '#322e2c', fogDensity: 0.0017, haze: 0.006, hemiSky: '#524b48', hemiGround: '#2a231d', hemiIntensity: 2.6, cloudColor: '#514a46', exposure: 1.1 },
     // a bright winter morning, the sun over the roofs
     dawn: {
       zenith: '#3a6fb5', horizon: '#dbe2ea', horizonAway: '#b4c6dc', belt: '#000000', fog: '#b4c1d0', fogDensity: 0.00026, haze: 0.0008,

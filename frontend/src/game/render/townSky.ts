@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { NodeMaterial, QuadMesh, type Renderer } from 'three/webgpu';
 import { Fn, cos, float, screenCoordinate, sin, sqrt, vec3 as vec3Of, vec4 as vec4Of } from 'three/tsl';
 import { skyRadiance } from './sky';
+import { skyOnThings } from './skyPhoto';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const vec3 = vec3Of as (...v: N[]) => N, vec4 = vec4Of as (...v: N[]) => N;
@@ -10,7 +11,7 @@ let quad: QuadMesh | null = null, target: THREE.RenderTarget | null = null;
 
 /**
  * The sky as it is shown now, in numbers: `wide` ways round (from +x by +z) × `high` even steps of the height, from the
- * horizon up, rgb. For the town's light (`city/transport.ts`): what a lane sees of the sky between its roofs is what the
+ * horizon up, rgb, as much of it as lights things (`skyOnThings`). For the town's light (`city/transport.ts`): what a lane sees of the sky between its roofs is what the
  * dome draws there.
  */
 export async function skyTable(renderer: Renderer, wide: number, high: number): Promise<Float32Array> {
@@ -26,7 +27,7 @@ export async function skyTable(renderer: Renderer, wide: number, high: number): 
   renderer.setMRT(null), renderer.setRenderTarget(target);
   quad.render(renderer);
   renderer.setRenderTarget(before), renderer.setMRT(outputs);
-  const half = (await renderer.readRenderTargetPixelsAsync(target!, 0, 0, wide, high)) as unknown as Uint16Array, out = new Float32Array(wide * high * 3), row = half.length / high;
-  for (let j = 0; j < high; j++) for (let i = 0; i < wide; i++) for (let c = 0; c < 3; c++) out[3 * (j * wide + i) + c] = Math.max(0, THREE.DataUtils.fromHalfFloat(half[j * row + 4 * i + c]));
+  const half = (await renderer.readRenderTargetPixelsAsync(target!, 0, 0, wide, high)) as unknown as Uint16Array, out = new Float32Array(wide * high * 3), row = half.length / high, share = skyOnThings.toArray();
+  for (let j = 0; j < high; j++) for (let i = 0; i < wide; i++) for (let c = 0; c < 3; c++) out[3 * (j * wide + i) + c] = share[c] * Math.max(0, THREE.DataUtils.fromHalfFloat(half[j * row + 4 * i + c]));
   return out;
 }

@@ -7,6 +7,7 @@ import { lightTransmission } from '../../render/atmosphere';
 import { trafficSky } from '../../render/cityLight';
 import { DRAW_ORDER } from '../../render/drawOrder';
 import { LAMP_GLINT } from '../../render/lampFieldNode';
+import { probing } from '../../render/reflectionProbe';
 import { TRAFFIC_LAMP_GAIN, TRAFFIC_PARTS, loadTrafficModels, trafficModel, trafficShell, type TrafficModel } from '../../render/trafficModels';
 import { measureCar, shadeWeight, type ShadeBody, type ShadeBox } from '../../render/vehicleShade';
 import { CASTER_LAYER } from '../../render/viewLayers';
@@ -112,6 +113,7 @@ class NearMaterial extends Shell {
     // (together:) how glossy it is, how much of its colour glass shows, metal, roughness
     const surface: N = vary(vec4(max(finish.x, finish.y), mix(float(1), GLASS, finish.w), finish.x.mul(paint.w).mul(0.7).add(finish.y.mul(0.5)), finish.x.mul(0.42).add(finish.y.mul(0.16)).add(finish.z.mul(0.72)).add(finish.w.mul(0.2))));
     this.image = mirrored(surface.x, 1);
+    this.userData.mirrors = probing();
     this.colorNode = skin.mul(surface.y) as never;
     this.metalnessNode = surface.z as never;
     this.roughnessNode = surface.w.mul(float(1).sub(wetness.mul(0.25))) as never;
@@ -157,7 +159,7 @@ class WrapMaterial extends Shell {
     // (what glows by night and what always does: 1 − the alpha of either half, on the town's own vehicles only; on a taxi while it is free)
     const glow: N = vary(vec2(aglow.mul(level('cabin')), float(1).sub(taken.mul(four(0).w))).mul(level('glow')));
     this.shine = shining(skin.mul(TRAFFIC_LAMP_GAIN), front.x, m.b.mul(front.y)).add(c.rgb.mul(c.rgb).mul(float(1).sub(c.a).mul(glow.x).add(float(1).sub(m.a).mul(glow.y))));
-    this.image = mirrored(max(m.r, m.g), 2.5);
+    this.image = mirrored(max(m.r, m.g), 2.5, false);
     this.colorNode = skin.mul(mix(float(1), GLASS * TRAFFIC_LAMP_GAIN, m.b)) as never;
     this.metalnessNode = m.r.mul(tint.w).mul(0.7).add(m.g.mul(0.5)) as never;
     this.emissiveNode = skin.mul(fromBehind(row(1), row(0).y)) as never;
