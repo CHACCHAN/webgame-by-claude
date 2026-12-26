@@ -1,7 +1,7 @@
 import type { MeshStandardNodeMaterial } from 'three/webgpu';
-import { Fn, cameraPosition, length, mix, output, positionWorld, smoothstep, varying, vec4 } from 'three/tsl';
+import { Fn, cameraPosition, length, mix, output, positionWorld, smoothstep, varying, vec2, vec4 } from 'three/tsl';
 import { airLight, throughAir } from './atmosphere';
-import { skyRadiance } from './sky';
+import { SKY, skyRadiance } from './sky';
 
 /**
  * Looking across the valley, a distant ridge has the same haze in front
@@ -15,7 +15,10 @@ const hazeOf = (further: number) => varying(Fn(() => {
   const distance = further === 1 ? near : near.mul(smoothstep(4300, 6400, near).mul(further - 1).add(1)).toVar();
   const dir = ray.div(near).toVar();
   const t = throughAir(distance, cameraPosition.y.add(ray.y.mul(0.5))).toVar();
-  const light = mix(airLight(dir), skyRadiance(dir, 'sea'), smoothstep(1350, 6150, distance));
+  // (Through rain nothing is left of the land at 1 km: what one sees there is the lit air alone, a town's glow in it. With the clear
+  // air's reach the land under the glow stayed a dark blue sheet with a ruler's edge against an orange sky.)
+  const reach = mix(vec2(1350, 6150), vec2(150, 1700), SKY.overcast).toVar();
+  const light = mix(airLight(dir), skyRadiance(dir, 'sea'), smoothstep(reach.x, reach.y, distance));
   return vec4(light.mul(t.oneMinus()), t);
 })());
 const own = hazeOf(1);

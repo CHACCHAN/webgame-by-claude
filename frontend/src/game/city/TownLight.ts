@@ -18,8 +18,16 @@ const A_FRAME = 200_000;
 /** so far round the start (m) all is lit before the loading screen goes, or it has waited so long (ms) */
 const FIRST = { near: 90, wait: 4000 };
 
-/** by day: how much of the sky's colour is lost on the way into the streets */
-const HAZE = 0.7;
+/**
+ * by day: how blue the sky's light in the streets is at most, blue over red of its sum. What is over it is taken out (a street's air and the
+ * sunlit walls opposite whiten it): with the dome's own colour every road in the shade was navy, on photographs of streets it is grey, 0.95 to 1.2.
+ */
+const BLUE = 1.12, GREY = [1.03, 1, 0.95] as const;
+/** the share of a light's colour (rgb) to give up for `GREY` so that it is no bluer than `BLUE` */
+export function whiten([r, g, b]: readonly number[]): number {
+  const over = b - BLUE * r, y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return over <= 0 ? 0 : over / (over + y * (BLUE * GREY[0] - GREY[2]));
+}
 
 /** how brightly things burn by day and by night (as `City.dress` draws them, 1 = as `shops.ts` says) */
 export interface Burning {
@@ -122,10 +130,11 @@ export class TownLight {
     if (mine !== this.wanted) return;
     // (by day the sky's light in a street comes through the town's own haze: whiter than the open sky overhead. With the dome's
     // colour as it is every road in the shade was navy; on photographs of streets it is grey, blue over red about 1 there)
-    const haze = sun.some((v) => v > 0) ? HAZE : 0;
+    const wide = SKY_WIDE * SKY_HIGH, light = [c.r, c.g, c.b].map((v, n) => (v * i) / Math.PI + sky.reduce((s, x, k) => (k % 3 === n ? s + x : s), 0) / wide);
+    const haze = sun.some((v) => v > 0) ? whiten(light) : 0;
     for (let k = 0; k < sky.length; k += 3) {
       const [r, g, b] = [c.r, c.g, c.b].map((v, n) => open * (sky[k + n] + (v * i) / Math.PI)), grey = haze * (0.2126 * r + 0.7152 * g + 0.0722 * b);
-      (sky[k] = r * (1 - haze) + 1.03 * grey), (sky[k + 1] = g * (1 - haze) + grey), (sky[k + 2] = b * (1 - haze) + 0.95 * grey);
+      (sky[k] = r * (1 - haze) + GREY[0] * grey), (sky[k + 1] = g * (1 - haze) + GREY[1] * grey), (sky[k + 2] = b * (1 - haze) + GREY[2] * grey);
     }
     this.tell((this.told = { job: 'look', sky, key: key.toArray(), sun, burn }));
     this.look = mine;

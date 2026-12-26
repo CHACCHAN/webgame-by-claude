@@ -34,7 +34,7 @@ const AVENUE = [5, 6] as const;
 /** m the houses stand high that hide the streets behind them */
 const HOUSE = 7;
 /** the light of one street lamp a kilometre away, over the pixels it falls on (the picture's units); live for a probe */
-export const TOWN_LIGHT = { points: 4, ground: 1, rain: 0.55 };
+export const TOWN_LIGHT = { points: 3, ground: 1, rain: 0.55 };
 
 export interface TownPlan {
   /** blocks across and along, and where the plan begins in the picture */
@@ -60,17 +60,17 @@ export function planTown(city: CityDef, seed: number) {
       const dice = r(), empty = r() < 0.2 + 0.5 * (1 - quarter) * (1 - middle);
       const o = 4 * (j * nu + i);
       data[o] = Math.round(255 * Math.min(1, (empty ? 0.03 : (0.12 + 0.5 * dice * dice) * (0.4 + quarter) + 0.8 * middle * (0.4 + dice)) * edge));
-      const lit = (line: number, every: number) => (line % every === 0 ? 1 : r() < 0.32 + 0.4 * quarter ? 0.3 + 0.25 * r() : 0);
+      const lit = (line: number, every: number) => (line % every === 0 ? 1 : r() < 0.5 + 0.4 * quarter ? 0.3 + 0.3 * r() : 0);
       data[o + 1] = Math.round(255 * lit(u, AVENUE[0]) * edge);
       data[o + 2] = Math.round(255 * lit(v, AVENUE[1]) * edge);
       // (0 sodium … 1 the white of the LED lamps: a street has one kind)
-      data[o + 3] = r() < 0.45 ? 40 : 215;
+      data[o + 3] = r() < 0.2 ? 40 : 215;
     }
   }
   return { nu, nv, data };
 }
 
-const SODIUM = new THREE.Color('#ffa044'), LED = new THREE.Color('#ffe9c8'), WARM = new THREE.Color('#ffcf94'), WHITE = new THREE.Color('#fff0dc');
+const SODIUM = new THREE.Color('#ffa044'), LED = new THREE.Color('#eef2dc'), WARM = new THREE.Color('#ffcf94'), WHITE = new THREE.Color('#fff0dc');
 const COOL = new THREE.Color('#dcebf5'), RED = new THREE.Color('#ff2a1a'), GREEN = new THREE.Color('#38e07a');
 const SIGNS = [new THREE.Color('#ff5a7a'), new THREE.Color('#6fc4ff'), new THREE.Color('#ffd34f'), new THREE.Color('#ff7a3a'), new THREE.Color('#8affb0')];
 
@@ -115,24 +115,24 @@ export function townLights(terrain: TerrainData, plans: Map<CityDef, ReturnType<
         for (const [which, every, long] of [[1, AVENUE[0], BLOCK[1]], [2, AVENUE[1], BLOCK[0]]] as const) {
           const lit = data[o + which] / 255;
           if (lit < 0.08) continue;
-          const avenue = (which === 1 ? u : v) % every === 0, step = avenue ? 24 : 32, count = Math.max(1, Math.round(long / step));
+          const avenue = (which === 1 ? u : v) % every === 0, step = avenue ? 18 : 30, count = Math.max(1, Math.round(long / step));
           for (let k = 0; k < count; k++) {
             if (r() < 0.12) continue; // (hidden by a house or a tree)
             const along = (k + 0.5) / count, aside = (avenue ? 9 : 3) * (k % 2 ? 1 : -1);
-            const c = avenue ? SODIUM : colour, power = (avenue ? 1.1 : 0.55 * lit + 0.2) * Math.exp(0.55 * bell(r));
+            const c = avenue ? SODIUM : colour, power = (avenue ? 0.95 : 0.4 * lit + 0.12) * Math.exp(0.45 * bell(r));
             if (which === 1) lamp(u * BLOCK[0] + aside, (v + along) * BLOCK[1], c, power);
             else lamp((u + along) * BLOCK[0], v * BLOCK[1] + aside, c, power);
           }
         }
         // ---- its windows, doors and signs: the lighter the block the more, most of them faint, one in fifty blazing
         const light = data[o] / 255, middle = Math.hypot(((u + 0.5) * BLOCK[0]) / city.rx, ((v + 0.5) * BLOCK[1]) / city.rz) < 0.22;
-        const homes = Math.round((light < 0.04 ? 0.5 * r() : 16 * light + 2 * r()) * Math.min(1, 0.35 + city.density));
+        const homes = Math.round((light < 0.04 ? 0.8 * r() : 30 * light + 4 * r()) * Math.min(1, 0.35 + city.density));
         for (let k = 0; k < homes; k++) {
           const ax = (u + 0.12 + 0.76 * r()) * BLOCK[0], az = (v + 0.16 + 0.68 * r()) * BLOCK[1];
           const [x0, z0] = world(ax, az);
           if (!dry(x0, z0) || at(x0, z0).steep > 0.6) continue;
-          const pick = r(), blaze = r() < 0.02, c = blaze ? WHITE : pick < 0.6 ? WARM : pick < 0.88 ? WHITE : COOL;
-          const power = 0.13 * Math.exp(0.95 * bell(r)) * (blaze ? 22 : 1);
+          const pick = r(), blaze = r() < 0.018, c = blaze ? WHITE : pick < 0.42 ? WARM : pick < 0.72 ? WHITE : COOL;
+          const power = 0.09 * Math.exp(1.05 * bell(r)) * (blaze ? 20 : 1);
           const p = sites.window(x0, z0), { x, z } = p;
           let y = p.y;
           const tower = middle && r() < 0.12 * city.downtown ? 14 + r() * 56 * city.downtown ** 2 : 0;
@@ -146,7 +146,7 @@ export function townLights(terrain: TerrainData, plans: Map<CityDef, ReturnType<
             if (tower > 50) push(x, y + 3, z, RED, 0.7, 2);
           } else push(x, y, z, c, power);
           // … and the many too faint to be told apart: curtains, stairs, a lamp at a door. They are what a town's ground looks like from here
-          for (let q = 0; q < 2; q++) {
+          for (let q = 0; q < 3; q++) {
             const [x2, z2] = world((u + 0.06 + 0.88 * r()) * BLOCK[0], (v + 0.08 + 0.84 * r()) * BLOCK[1]);
             if (dry(x2, z2)) push(x2, at(x2, z2).y + 2 + 5 * r(), z2, r() < 0.7 ? WARM : WHITE, 0.045 * Math.exp(0.7 * bell(r)));
           }
@@ -239,7 +239,7 @@ function lightPoints({ pos, col, power, anim }: TownLights, wheel: [number, numb
   const km: N = float(1000).div(range.max(150));
   const energy: N = aPower.mul(km).mul(km).mul(seen).mul(smoothstep(110, 310, range)).mul(blink).mul(uniforms.uIntensity).mul(TOWN_LIGHT.points);
   // the dot's sigma in pixels of a 1080-line picture
-  const sigma: N = clamp(pow(energy.div(3).add(1), 0.38).mul(0.62).mul(mix(1, through.oneMinus().mul(2.2).add(1), uniforms.uWet)), 0.62, 4);
+  const sigma: N = clamp(pow(energy.div(3).add(1), 0.36).mul(0.52).mul(mix(1, through.oneMinus().mul(2.2).add(1), uniforms.uWet)), 0.52, 3.2);
   const projY: N = (cameraProjectionMatrix as N)[1][1];
   mat.positionNode = p;
   mat.sizeAttenuation = false;
@@ -313,8 +313,8 @@ function townGround(terrain: TerrainData, plans: Map<CityDef, ReturnType<typeof 
     // a street's light, some four metres to each side; wider where a pixel covers more (and as much fainter). No pools under its
     // lamps: from here they are a ladder with even rungs, and between house fronts nobody sees them
     const strip = (metres: N, pixel: N, lit: N, spacing: number): N => {
-      const s: N = pixel.mul(0.45).add(3.6).min(spacing * 0.4).toVar();
-      return exp(metres.div(s).pow(2).mul(-0.5)).mul(float(8).div(s)).mul(lit);
+      const s: N = pixel.mul(0.45).add(2.4).min(spacing * 0.4).toVar();
+      return exp(metres.div(s).pow(2).mul(-0.5)).mul(float(5).div(s)).mul(lit);
     };
     const u: N = strip(min(f.x, f.x.oneMinus()).mul(BLOCK[0]), wide.x, across.y, BLOCK[0]).mul(open(over.x)).toVar();
     const v: N = strip(min(f.y, f.y.oneMinus()).mul(BLOCK[1]), wide.y, along.z, BLOCK[1]).mul(open(over.y)).toVar();
@@ -323,7 +323,7 @@ function townGround(terrain: TerrainData, plans: Map<CityDef, ReturnType<typeof 
     // house as a square of its own lay there as dashes; what can be told apart from here are the lights themselves)
     const house: N = groundNoise(c.xy.mul(vec2(3.1, 1.6))).toVar();
     const yards: N = smoothstep(0.25, 0.8, house).mul(1.1).add(0.12).mul(block.x.pow(1.3));
-    const light: N = lamps.mul(u.add(v).mul(0.1)).add(vec3(1.12, 0.93, 0.66).mul(yards).mul(0.055));
+    const light: N = lamps.mul(u.add(v).mul(0.045)).add(vec3(1.12, 0.93, 0.66).mul(yards).mul(0.016));
     const seen: N = mix(through, pow(through, TOWN_LIGHT.rain), uniforms.uWet);
     return vec4(light.mul(c.z).mul(seen).mul(uniforms.uIntensity).mul(TOWN_LIGHT.ground).mul(smoothstep(140, 420, range)), 1);
   })();

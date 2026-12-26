@@ -109,7 +109,7 @@ const STREET_LAMP = 0.2;
  * them. (0.6 until 12-26: the walls inside were brighter than the street outside, where every photograph shows a dim hall and
  * a white hole at its end.)
  */
-const INDOOR = { lamps: 0.15 };
+const INDOOR = { lamps: 0.1 };
 /**
  * By night with the finer light (quality ultra), where a pavement gets just what the fronts before it send: a shop's room and
  * a lit sign burn as bright beside the street lamps as they do. (A street lamp gives the road 10 to 20 lx, a shop its
