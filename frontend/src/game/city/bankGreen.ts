@@ -12,7 +12,7 @@ import { clump } from './weeds';
 
 const cos = (deg: number) => Math.cos((deg * Math.PI) / 180);
 /** the slope from which on shrubs hold a bank, on planted ground, in a yard, on a mound (`mounds.ts`) and beside a railway's tracks, and from which on it is faced with stone */
-const GREEN = cos(8), FROM = cos(9.5), MOUND = cos(6), RAIL = cos(17), TO = cos(41);
+const GREEN = cos(8), FROM = cos(13.5), MOUND = cos(12), RAIL = cos(17), TO = cos(41);
 /** m: a place every so often, each moved a little; free to a wall, and to where one walks or drives; how far from there at most */
 const EVERY = 1, WALL = 0.42, FREE = 0.8, SEEN = 7, STEP = 1.4;
 /** m free to both sides of a door's way, and how far that goes out */
@@ -121,10 +121,11 @@ export function bankShrubs(o: BankPlace, out: number[]): number {
     const k = kindAt(x * 100, z * 100);
     if (k < 0 || !((YARD >> k) & 1)) continue;
     const up = upAt(h, x * 100, z * 100);
-    const from = (PLANTED >> k) & 1 ? GREEN : k === KIND.ballast ? RAIL : FROM + (o.mound ? o.mound(x, z) * (MOUND - FROM) : 0);
+    const mound = o.mound && !((PLANTED >> k) & 1) && k !== KIND.ballast ? o.mound(x, z) : 0, from = (PLANTED >> k) & 1 ? GREEN : k === KIND.ballast ? RAIL : FROM + mound * (MOUND - FROM);
     if (up[1] > from || up[1] < TO) continue;
-    // (more of them the steeper it is; in beds, with grass between)
-    if (clump(x0 + x, z0 + z, 4.3, 63) * 0.9 + hash(X, Z, 64) * 0.1 > 0.45 + Math.min(0.35, (from - up[1]) * 6)) continue;
+    // (more of them the steeper it is; in beds, with grass between; a mound in a yard, up against a house, is one bed of them: grass alone looked like
+    // a heap somebody had left there)
+    if (clump(x0 + x, z0 + z, 4.3, 63) * 0.9 + hash(X, Z, 64) * 0.1 > ((PLANTED >> k) & 1 ? 0.45 : 0.62) + 0.25 * mound + Math.min(0.35, (from - up[1]) * 6)) continue;
     let free = !built(x, z);
     for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (!free) break;
@@ -135,14 +136,14 @@ export function bankShrubs(o: BankPlace, out: number[]): number {
     if (!free || ROUND.some(([a, b]) => { const q = kindAt((x + a * EDGE) * 100, (z + b * EDGE) * 100); return q >= 0 && ((DEEPER >> q) & 1) !== ((DEEPER >> k) & 1); })) continue;
     let seen = false;
     for (let r = STEP; r <= SEEN && !seen; r += STEP) for (let q = 0; q < 8 && !seen; q++) {
-      const g = kindAt((x + r * Math.cos((q * Math.PI) / 4)) * 100, (z + r * Math.sin((q * Math.PI) / 4)) * 100);
+      const g = kindAt((x + r * ROUND[q][0]) * 100, (z + r * ROUND[q][1]) * 100);
       // (along a park's own way, told as an island, a bed or two: held to the brim every slope of a park was a field of round bushes)
       seen = g >= 0 && (((STREET >> g) & 1) === 1 || (g === KIND.island && r < 2));
     }
     if (!seen || way(x, z)) continue;
     // (… and further from such an edge than that: whether the ground itself slopes says its height a step to each side)
-    if (Math.hypot(o.y(x + 0.8, z) - o.y(x - 0.8, z), o.y(x, z + 0.8) - o.y(x, z - 0.8)) / 1.6 < 0.6 * Math.sqrt(1 / (up[1] * up[1]) - 1)) continue;
-    for (let p = 0; free && o.posts && p < o.posts.length; p += 4) free = Math.hypot(o.posts[p] - x, o.posts[p + 1] - z) > o.posts[p + 2] + 0.45;
+    if (((o.y(x + 0.8, z) - o.y(x - 0.8, z)) ** 2 + (o.y(x, z + 0.8) - o.y(x, z - 0.8)) ** 2) / 2.56 < 0.36 * (1 / (up[1] * up[1]) - 1)) continue;
+    for (let p = 0; free && o.posts && p < o.posts.length; p += 4) free = (o.posts[p] - x) ** 2 + (o.posts[p + 1] - z) ** 2 > (o.posts[p + 2] + 0.45) ** 2;
     if (!free) continue;
     // (those of a bed are of one height: it closes to one skin along the bank)
     const size = 0.95 + 0.45 * clump(x0 + x, z0 + z, 8, 68) + 0.3 * hash(X, Z, 65) ** 1.5, [y, dx, dz] = seated(o.y, x, z, size);

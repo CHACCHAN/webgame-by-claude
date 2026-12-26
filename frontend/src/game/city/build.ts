@@ -1,6 +1,7 @@
 // One tile, one sheet or the far view of the city as arrays for the graphics card and the physics (DOM-free: this is
 // what the city's workers run, and what the tools measure).
 import { RELEASED } from '../release';
+import { bands, looksBy } from './bands';
 import { addBanks } from './banks';
 import { FLOOR, KIND, LATTICE, LEVEL, PER, POINTS, PROP, RUN, SHEET, TILE, TREE, type Border, type Prop, type Roads, type Run, type Sheet, type Tile, type Tops } from './format';
 import { addParts, addPartsFar, joints } from './bridges';
@@ -120,12 +121,13 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const laid = letDown(tile), m = triangulate(tile, h, laid), yellow = near?.roads ? kerbPaint(near.roads, corner[0], corner[1]) : undefined;
   // (where the kerb is let down for those who cross it bears no paint)
   const paint = yellow && ((x: number, z: number) => (laid.drops && laid.drops.at(x, z) > 0.15 ? 0 : yellow(x, z)));
-  const g = groundMesh(m, h, false, corner, paint), { kinds, raise } = rasterOf(m, h), trodden = tread(kinds, RASTER, STEPS, tile);
+  const g = groundMesh(m, h, false, corner, paint, near?.roads ? looksBy(near.roads, corner[0], corner[1]) : undefined), { kinds, raise } = rasterOf(m, h), trodden = tread(kinds, RASTER, STEPS, tile);
   const layer = new Layer(m, (x, z) => upAt(h, x, z)), cell = (TILE * 100) / RASTER;
   digs(layer, tile.borders, seed, tile.glyphs);
   covers(layer, tile, seed), layWays(layer, tile);
   kerbs(layer, laid.drops?.borders ?? tile.borders, seed, paint);
   const kindAt = (x: number, z: number) => (x < 0 || z < 0 || x >= TILE * 100 || z >= TILE * 100 ? -1 : kinds[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] & 127);
+  if (near) bands(layer, tile.borders, g.seams);
   tactile(layer, tile, kindAt);
   paintRoad(layer, tile);
   if (near?.roads) laneColours(layer, near.roads, corner[0], corner[1]), layJobs(layer, near.roads, corner[0], corner[1]);

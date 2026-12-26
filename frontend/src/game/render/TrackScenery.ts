@@ -39,7 +39,7 @@ import { BLADE_FOREST, BLADE_LOOK, MOTORWAY_GRASS, bladeGrass, sowVerge, type Ve
 import { PassPower, POWERED } from './passPower';
 import type { OverhangOptions } from './vegetationPlanting';
 import { buildAutobahnScenery } from './autobahnScenery';
-import { BEAM, GROUND_BACK } from './beamPattern';
+import { GROUND_BACK } from './beamPattern';
 import { plainPavement, receiveVehicleShade, type ShadeBody } from './vehicleShade';
 import type { ImageClear, MovingLamps } from './wetRoad';
 import { LensShapes, lensMaterial, METAL } from './structureMaterials';
@@ -169,6 +169,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
         bare: terrain.landform === RIDGE,
         seeps: draining,
         roofs,
+        across: [track.startS, track.finishS],
         townFrom: town < 0 ? undefined : town * DS,
         entries: town < 0 ? undefined : [{ ...KIRIFURI_TOWN.access, street: true }, KIRIFURI_F1.access],
       }, detail) as unknown as THREE.MeshStandardMaterial)
@@ -212,11 +213,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
     ? (groundMaterial(look, detail, true) as unknown as THREE.MeshStandardMaterial)
     : terrainMat.clone());
   if (!detail) farMat.normalMap = null;
-  // where the two grids overlap at the near grid's border they are nearly coplanar: push the coarse
-  // mesh back in depth so the near mesh always wins instead of z-fighting (flickering hillsides)
-  farMat.polygonOffset = true;
-  farMat.polygonOffsetFactor = 2;
-  farMat.polygonOffsetUnits = 4;
+  behindNear(farMat);
   const farMesh = new THREE.Mesh(gridGeometry(terrain.far, terrain, false, gridMode), farMat);
   farMesh.name = 'terrain-far';
   group.add(farMesh);
@@ -552,6 +549,32 @@ function gridNormals(p: Float32Array, index: Uint16Array | Uint32Array) {
 }
 
 /**
+ * The far grid's material: where the two grids overlap at the near one's border they are nearly coplanar, so the coarse one is pushed
+ * back in depth (by 1 m at 500 m) and the near one wins instead of z-fighting (flickering hillsides). By a fixed amount, never by
+ * its slope: level land towards the horizon spans kilometres a pixel, and a share of that put it behind the far plane, where the sky is
+ * drawn over it: a white line along the horizon of Edwards' lakebed.
+ */
+export function behindNear(material: THREE.Material) {
+  material.polygonOffset = true;
+  material.polygonOffsetFactor = 0;
+  material.polygonOffsetUnits = 16;
+}
+
+/** the far grid's heights with the near grid's where it lies sunk under that one (`track/terrain.ts`) */
+export function trueHeights(g: HeightGrid, terrain: TerrainData): Float32Array {
+  const out = g.heights.slice(), n = terrain.near, x1 = n.x0 + (n.nx - 1) * n.cell, z1 = n.z0 + (n.nz - 1) * n.cell;
+  for (let j = 0; j < g.nz; j++) {
+    const z = g.z0 + j * g.cell;
+    if (z < n.z0 || z > z1) continue;
+    for (let i = 0; i < g.nx; i++) {
+      const x = g.x0 + i * g.cell;
+      if (x >= n.x0 && x <= x1) out[j * g.nx + i] = terrain.heightAt(x, z);
+    }
+  }
+  return out;
+}
+
+/**
  * A height grid's mesh. true = the layered material's surf, 'low' = packed ground colour
  * with world-space projections, false = the fallback with separate UVs and vertex colours.
  */
@@ -595,7 +618,15 @@ export function gridGeometry(g: HeightGrid, terrain: TerrainData, near: boolean,
   const pos = new THREE.BufferAttribute(positions, 3);
   geo.setIndex(new THREE.BufferAttribute(index, 1));
   geo.setAttribute('position', pos);
-  const normals = gridNormals(positions, index);
+  // (under the near grid the far one lies sunk. Its last row before the near grid's border, which one sees, leans as the land
+  // does, not down that step: it was lit by the low sun like a wall)
+  const lies = near ? heights : trueHeights(g, terrain);
+  let true3 = positions;
+  if (!near) {
+    true3 = positions.slice();
+    for (let a = 0; a < count; a++) true3[a * 3 + 1] = lies[a];
+  }
+  const normals = gridNormals(true3, index);
   geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
   if (uv) geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   if (uv1) geo.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
@@ -609,8 +640,8 @@ export function gridGeometry(g: HeightGrid, terrain: TerrainData, near: boolean,
         const x = x0 + i * cell, z = z0 + j * cell, y = heights[vi];
         const beyond = near && g.edgeDist ? g.edgeDist[vi] : 1e6;
         // convex (a spur, a bank's shoulder) above 0.5, hollow below: the land's second derivative, per metre
-        const lap = ((i ? heights[vi - 1] : y) + (i + 1 < nx ? heights[vi + 1] : y)
-          + (j ? heights[vi - nx] : y) + (j + 1 < nz ? heights[vi + nx] : y) - 4 * y) / (cell * cell);
+        const lap = ((i ? lies[vi - 1] : lies[vi]) + (i + 1 < nx ? lies[vi + 1] : lies[vi])
+          + (j ? lies[vi - nx] : lies[vi]) + (j + 1 < nz ? lies[vi + nx] : lies[vi]) - 4 * lies[vi]) / (cell * cell);
         // The same weights as groundCover, without a pair allocation per vertex.
         const urban = townWeight(terrain, x, z);
         const forest = forestCover(terrain, x, y, z, urban, beyond < 320 ? views : undefined);
@@ -1156,34 +1187,20 @@ function buildSigns(
     vendingSpot.on = true;
   }
 
-  // start & finish lines on the road (their gates are tougeStructures.ts'; the cones on the shoulders went on 12-03):
-  // laid on the road's own surface, crossfall and slope (a flat board 3 cm over the middle went under on Kirifuri)
-  {
-    const at: number[] = [], ix: number[] = [], ACROSS = 12, HALF = 0.2, LIFT = 0.012;
-    for (const s of [track.startS, track.finishS]) {
-      const hw = track.widthAt(s) / 2 - 0.1, base = at.length / 3;
-      for (const ds of [-HALF, HALF]) {
-        for (let c = 0; c <= ACROSS; c++) {
-          track.pointAt(s + ds, (c / ACROSS * 2 - 1) * hw, p);
-          at.push(p.x, p.y + LIFT, p.z);
-        }
-      }
-      for (let c = 0; c < ACROSS; c++) {
-        const a = base + c, b = a + 1, far = ACROSS + 1;
-        ix.push(a, b, a + far, b, b + far, a + far);
-      }
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
-    geometry.setIndex(ix);
-    geometry.computeVertexNormals();
-    const paint = new THREE.MeshStandardMaterial({ color: '#c9c9c4', roughness: 0.62, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
-    paint.userData.beamBack = BEAM.line;
-    paint.userData.lampBeam = 1;
-    const lines = new THREE.Mesh(geometry, paint);
-    lines.name = 'road-lines';
-    lines.receiveShadow = true;
-    group.add(lines);
+  // start & finish lines on the road (their gates are tougeStructures.ts'; the cones on the shoulders went on 12-03): the road's
+  // material paints them (`RoadLook.across`), here only where it is the plain one
+  if (!layersLoaded()) for (const s of [track.startS, track.finishS]) {
+    const i = Math.round(s);
+    const hw = track.width[i] / 2 + SHOULDER + 0.6;
+    const yaw = track.heading[i];
+    track.pointAt(i, 0, p);
+    // painted line across the road
+    const lineMat = new THREE.MeshBasicMaterial({ color: '#f0f0f0' });
+    const line = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2 - 1.2, 0.4), lineMat);
+    line.rotation.x = -Math.PI / 2;
+    line.rotation.z = -yaw;
+    line.position.set(p.x, p.y + 0.03, p.z);
+    group.add(line);
   }
 
   // curve mirrors (カーブミラー)

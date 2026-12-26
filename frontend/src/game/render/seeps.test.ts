@@ -20,12 +20,13 @@ describe('water from the hillside', () => {
     }
     const plain = buildRoadGeometry(track), damp = dampen(buildRoadGeometry(track), track, sides);
     const a = plain.getAttribute('road'), b = damp.getAttribute('road');
-    expect(b.itemSize).toBe(3);
+    expect(b.itemSize).toBe(4);
     let wet = 0;
     for (let i = 0; i < a.count; i++) {
       expect(b.getX(i)).toBe(a.getX(i));
       expect(b.getY(i)).toBe(a.getY(i));
-      if (b.getZ(i) > 0.3) wet++;
+      expect(b.getZ(i)).toBe(a.getZ(i));
+      if (b.getW(i) > 0.3) wet++;
     }
     // (some of the road, not most of it)
     expect(wet / a.count).toBeGreaterThan(0.01);

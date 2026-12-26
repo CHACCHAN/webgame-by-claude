@@ -116,14 +116,19 @@ export function desertMaterial(marks: LakeMarks, far: boolean, film = !far, fine
   const lake = F(smoothstep(-14, 14, a.sub(shore).add(n2.sub(0.5).mul(34))).mul(smoothstep(fld.lake + 15, fld.lake + 0.25, P.y)));
   // lines seen from far away are thinner than a pixel: they fade instead of flickering
   const aa = F(max(0.06, dist.mul(0.0011)));
-  const line = (d: Float, half: number) => F(smoothstep(aa.add(half), float(half).sub(aa), d));
+  // (the lakebed's lines are oil poured onto silt: it crept out a finger's width here and a hand's there. From where a pixel spans
+  // more of the line than such a tongue is long, one sees a softer edge: the tongues, one by one, tore it into strips)
+  const pixel = max(fwidth(at.x), fwidth(at.y));
+  const tongues = (rate: number, wide: number) => groundNoise(at.mul(rate)).sub(0.5).mul(wide).mul(smoothstep(0.7 / rate, 0.2 / rate, pixel));
+  const fray = F(far ? float(0) : tongues(2.3, 0.2).add(tongues(8.7, 0.2)).add(tongues(29, 0.09)));
+  const soft = F(far ? aa : aa.add(smoothstep(0.06, 0.3, pixel).mul(0.09)));
+  const line = (d: Float, half: number) => F(smoothstep(soft.add(half), float(half).sub(soft), d.add(fray)));
   const between = (x: Float, lo: number, hi: number) => F(smoothstep(float(lo).sub(aa), float(lo).add(aa), x).mul(smoothstep(float(hi).add(aa), float(hi).sub(aa), x)));
 
   // ---- the desert floor (richer Mojave alluvial washes & desert mesa sedimentary strata)
   const wash = F(smoothstep(0.025, 0.14, abs(fbm(at.div(420) as Vec2, 3, 2.1).sub(0.44))));
   let desert = V3(mix(vec3(0.27, 0.20, 0.125), vec3(0.36, 0.285, 0.185), n1.mul(1.15)).mul(n2.mul(0.24).add(0.88)));
   desert = V3(mix(desert, vec3(0.21, 0.158, 0.105), float(1).sub(wash).mul(0.5)));
-  const pixel = max(fwidth(at.x), fwidth(at.y));
   // Ribbons of wind-blown dust, drifting across the graded ground and the exposed clay alike.
   const drift = vnoise(at.mul(vec2(0.41, 0.76)).add(vec2(n1, n2).mul(4.5)));
   const silt = groundNoise(at.mul(1.9));
@@ -234,9 +239,11 @@ export function desertMaterial(marks: LakeMarks, far: boolean, film = !far, fine
     const SQ = 5;
     const check = F(abs(floor(fu.div(SQ)).add(floor(fv.div(SQ))).mod(2)));
     oil = F(max(oil, check.mul(between(fu, 0, 2 * SQ)).mul(between(F(abs(fv)), -1, fin.half))));
-    oil = F(oil.mul(dust.mul(-0.24).add(0.99)).mul(worn.mul(-0.3).add(1)));
-    // (soaked in and bleached: the clay's own plates and cracks still show in it)
-    playa = V3(mix(playa, playa.mul(vec3(0.15, 0.142, 0.135)).add(vec3(0.006, 0.005, 0.004)), oil));
+    // It has bleached to a grey brown, the lake's dust has blown over it in patches, and the crust's cracks go through it.
+    // (From far off one sees the mean of that.)
+    const blown = smoothstep(0.36, 0.72, mix(n2, drift, 0.5).mul(0.55).add(mix(float(0.5), silt, resolved).mul(0.45))).mul(0.62);
+    oil = F(oil.mul(blown.oneMinus()));
+    playa = V3(playa.mul(mix(vec3(1, 1, 1), vec3(0.215, 0.205, 0.195), oil)));
   }
 
   let col = V3(mix(desert, playa, lake));
@@ -246,7 +253,7 @@ export function desertMaterial(marks: LakeMarks, far: boolean, film = !far, fine
   col = V3(mix(col, col.mul(film ? 0.85 : 0.72), sheet));
   mat.colorNode = vec4(col, 1);
   if (!far) mat.emissiveNode = jetWash;
-  const clayRough = far ? float(0.9) : dust.mul(0.15).add(0.825);
+  const clayRough = far ? float(0.9) : dust.mul(0.15).add(0.825).sub(oil.mul(0.07));
   // Oil soaked into dry silt follows the crust's roughness. A smooth oil
   // layer would turn the dark dashes white when looking into the rising sun.
   const dry = F(mix(mix(float(0.96), clayRough, lake), float(0.6), oil.mul(wet)));
@@ -256,7 +263,7 @@ export function desertMaterial(marks: LakeMarks, far: boolean, film = !far, fine
   } else mat.roughnessNode = clamp(mix(mix(dry, dry.mul(0.62), wet), float(0.07), sheet), 0.05, 1);
   // (the pools under the apron's lamps reach onto the ground beside it)
   if (tile) {
-    const lean = groundSlope(tile, lake, F(pixel)).mul(oil.oneMinus()).mul(sheet.oneMinus());
+    const lean = groundSlope(tile, lake, F(pixel)).mul(oil.mul(0.35).oneMinus()).mul(sheet.oneMinus());
     // (standing water lies level whatever is under it)
     if (film) (mat as MeshPhysicalNodeMaterial).clearcoatNormalNode = normalize(cameraViewMatrix.mul(vec4(N, 0)).xyz);
     mat.normalNode = normalize(cameraViewMatrix.mul(vec4(N.sub(vec3(lean.x, 0, lean.y)), 0)).xyz);
