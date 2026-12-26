@@ -8,7 +8,7 @@ import { buildTerrain } from '../track/terrain';
 import { smoothstep } from '../util/math';
 import { buildTurbines } from './TrackScenery';
 import { Forest, type PlantModel } from './vegetation';
-import { canopyCover, cityWeight, COVER_SETS, plantCover, plantTrees, roadViews, rootingPoint, SCRUB_SETS, settleStones, SPECIES, TREE_SETS, turbineClearings, UNDER_EYE, UNDER_SETS, vegetationFiles, vergeGrowth, viewLimiter } from './vegetationPlanting';
+import { canopyCover, cityWeight, COVER_SETS, crestThickets, plantCover, plantTrees, roadViews, rootingPoint, SCRUB_SETS, settleStones, SPECIES, TREE_SETS, turbineClearings, UNDER_EYE, UNDER_SETS, vegetationFiles, vergeGrowth, viewLimiter } from './vegetationPlanting';
 import { soilPocket } from './vegetationPlantingBank';
 
 describe('vegetation planting', () => {
@@ -291,13 +291,17 @@ describe('vegetation planting', () => {
       expect(scrub.length).toBeGreaterThan(2000);
       expect(scrub.length).toBeLessThan(60000);
       if (process.env.COUNT) console.log(course.id, 'scrub', scrub.length, 'level', scrub.filter((p) => rootingPoint(terrain.near, p.x, p.z).steep < 0.28).length);
+      // (a wood's edge against the sky closes too: young trees and bushes under the crowns of a crest, none beside the road)
+      const crest = new Set<string>();
+      if (!course.landform.features.turbines?.length) crestThickets(terrain, crowns.cover, (g) => crest.add(`${g.x},${g.z}`));
+      if (course.id === 'oboro-downhill') expect(scrub.filter((p) => crest.has(`${p.x},${p.z}`)).length).toBeGreaterThan(500);
       for (const p of scrub) {
         expect(['sasa', 'yabu', 'kuzu']).toContain(scrubIds[p.species]);
         expect(terrain.roadDistAt(p.x, p.z)).toBeLessThan(150);
         // (level ground only where no crown shades it, but for a wood's edge beside the road, which closes down to the ground)
         const { steep } = rootingPoint(terrain.near, p.x, p.z), grid = terrain.near;
         const over = crowns.cover[Math.round((p.z - grid.z0) / grid.cell) * grid.nx + Math.round((p.x - grid.x0) / grid.cell)];
-        if (steep < 0.27 && terrain.roadDistAt(p.x, p.z) > 19) expect(over).toBeLessThan(25);
+        if (steep < 0.27 && terrain.roadDistAt(p.x, p.z) > 19 && !crest.has(`${p.x},${p.z}`)) expect(over).toBeLessThan(25);
         // (what is lower than a driver's eye is in nobody's way)
         const root = rootingPoint(terrain.near, p.x, p.z).y;
         expect(p.y + SPECIES[scrubIds[p.species]].tall! * p.scale).toBeLessThanOrEqual(Math.max(limit(p.x, p.z) + 0.11, root + UNDER_EYE + 0.01));

@@ -1176,6 +1176,11 @@ export function plantCover(
       }
     }
   }
+  if (opts.banks && touge && !ridge) crestThickets(terrain, opts.banks, (g, size, own) => {
+    if (keepOut.some((k) => (g.x - k.x) ** 2 + (g.z - k.z) ** 2 < k.r * k.r)) return;
+    const bush = put(cover, coverIds, 'yabu', g, size, 0.1 + g.steep * 0.1, false, 1.25, own);
+    if (bush) bush.lean = 0.35;
+  });
   if (opts.hedges && divided) {
     // Between the mown strip and the fields a motorway's bank is left to itself: blackthorn, hazel and young ash in belts
     // as long as a train, man high in the middle and knee high along the edge. (Numbers of its own, last in the list.)
@@ -1215,6 +1220,31 @@ export function plantCover(
     }
   }
   return { cover, under };
+}
+
+/**
+ * Where a wood ends against the sky as the driver sees it, light comes in from behind and its young trees and bushes close the edge: on photographs no
+ * bright line shows under the crowns of a ridge. Ours, bare under its trees as a wood is inside, was a single row of stems along a crest. `crowns`: `canopyCover`.
+ * (Numbers of its own: nothing else moves for it.)
+ */
+export function crestThickets(terrain: TerrainData, crowns: Uint8Array, plant: (g: ReturnType<typeof rootingPoint>, size: number, own: () => number) => void) {
+  const grid = terrain.near, own = rng(9173), grow = rng(5521), step = 4, eye = 1.2;
+  for (let z0 = grid.z0 + 12; z0 < grid.z0 + (grid.nz - 1) * grid.cell - 16; z0 += step) {
+    for (let x0 = grid.x0 + 12; x0 < grid.x0 + (grid.nx - 1) * grid.cell - 16; x0 += step) {
+      const d = terrain.roadDistAt(x0, z0);
+      if (!(d > 16 && d < BANK_REACH) || crowns[Math.round((z0 - grid.z0) / grid.cell) * grid.nx + Math.round((x0 - grid.x0) / grid.cell)] < 40) continue;
+      const gx = terrain.roadDistAt(x0 + 4, z0) - terrain.roadDistAt(x0 - 4, z0), gz = terrain.roadDistAt(x0, z0 + 4) - terrain.roadDistAt(x0, z0 - 4), l = Math.hypot(gx, gz);
+      if (l < 4) continue;
+      const ux = gx / l, uz = gz / l, road = terrain.heightAt(x0 - ux * d, z0 - uz * d) + eye;
+      // how high over the road's horizon the ground stands here, a few steps before and behind
+      const up = (t: number) => (terrain.heightAt(x0 + ux * t, z0 + uz * t) - road) / (d + t), here = up(0);
+      if (here < 0.12 || up(-9) > here || up(5) > here || up(11) > here) continue;
+      for (let n = 0; n < 3; n++) {
+        const g = rootingPoint(grid, x0 + (own() - 0.5) * step, z0 + (own() - 0.5) * step), size = 0.8 + 0.7 * own() ** 1.5;
+        if (own() < 0.85 && g.steep < 1.6) plant(g, size, grow);
+      }
+    }
+  }
 }
 
 /**
