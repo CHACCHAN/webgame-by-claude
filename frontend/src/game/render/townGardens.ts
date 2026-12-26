@@ -9,6 +9,10 @@ import { rootingPoint, SPECIES, UNDER_EYE } from './vegetationPlanting';
  * the land's existing vertex weights change. No detail branch in the shader. */
 export function gardenGravel(x: number, z: number, urban: number, beyond: number) {
   if (urban <= 0 || !inKirifuriTown(x, z, 3)) return urban;
+  return gravel(x, z, urban, beyond) * (1 - 0.9 * wild(x, z) * smoothstep(1.2, 3.4, beyond));
+}
+
+function gravel(x: number, z: number, urban: number, beyond: number) {
   let foundation = 0;
   if (x < 0) for (const house of town.houses) {
     const d = Math.max(Math.abs(x - house.x) - 4.6, Math.abs(z - house.z) - 3.7);
@@ -93,22 +97,44 @@ export function gardens(terrain: TerrainData, ids: string[], views?: (x: number,
   return plants;
 }
 
-/** Nobody mows the corner between the last house, the lane and the road: grass to the knee, stands of pampas grass where the
- * footway ends (quality ultra and high; in the undergrowth's own batches). */
+/** How well what nobody mows has closed over the corner between the last house, the lane and the road: 0 paved, a plot's or bare … 1 */
+function wild(x: number, z: number) {
+  if (x < -18 || x > 30 || z < 996 || z > 1020 || !inKirifuriTown(x, z, 0)) return 0;
+  const last = town.houses[town.houses.length - 1], [, , [bend, north], [end, south]] = town.lane;
+  // clear of the lane and its footways, of the house's plot, and of the paving by the road
+  const lane = z - north - Math.max(0, Math.min(1, (x - bend) / (end - bend))) * (south - north) - 6.4;
+  const plot = Math.max(Math.abs(x - last.x) - 8.6, Math.abs(z - last.z) - 8);
+  if (lane < 0 || plot < 0) return 0;
+  return smoothstep(-0.62, -0.05, noise2(x / 6, z / 6) + 0.4 * noise2(x / 1.7, z / 1.7));
+}
+
+/** Nobody mows that corner: grass to the knee, stands of pampas grass where the footway ends (quality ultra and high; in the
+ * undergrowth's own batches). */
 export function gardenGrass(terrain: TerrainData, ids: string[], views?: (x: number, z: number) => number) {
-  const plants: Planted[] = [], random = rng(733), last = town.houses[town.houses.length - 1], [, , [bend, north], [end, south]] = town.lane;
-  for (let k = 0; k < 2600; k++) {
-    const x = -18 + random() * 48, z = 996 + random() * 24, roll = random(), grown = noise2(x / 5, z / 5), yaw = random() * 2 * Math.PI, seed = random(), tint = random(), size = random();
-    if (!inKirifuriTown(x, z, 0)) continue;
-    // clear of the lane and its footways, of the house's plot, and of the paving by the road
-    if (z - north - Math.max(0, Math.min(1, (x - bend) / (end - bend))) * (south - north) < 6.4) continue;
-    if (Math.abs(x - last.x) < 8.6 && Math.abs(z - last.z) < 8) continue;
-    if (grown < -0.25 + 0.3 * roll) continue;
-    const id = roll < 0.05 && grown > 0.1 ? 'susuki' : 'kusa', species = ids.indexOf(id);
+  const plants: Planted[] = [], random = rng(733);
+  for (let k = 0; k < 4600; k++) {
+    const x = -18 + random() * 48, z = 996 + random() * 24, roll = random(), yaw = random() * 2 * Math.PI, seed = random(), tint = random(), size = random();
+    // (thick and thin by the pace, each stand of its own height: tufts of one size a step apart are a nursery)
+    const grown = wild(x, z), stand = noise2(x / 3.1 + 40, z / 3.1);
+    if (grown <= 0 || roll > grown * (0.42 + 0.5 * smoothstep(-0.3, 0.35, stand))) continue;
+    const id = seed < 0.05 && stand > 0.1 ? 'susuki' : 'kusa', species = ids.indexOf(id);
     if (species < 0) continue;
-    const { y, nx, nz } = rootingPoint(terrain.near, x, z), scale = (id === 'kusa' ? 0.8 : 0.62) * (0.7 + 0.6 * size);
+    const { y, nx, nz } = rootingPoint(terrain.near, x, z), scale = (id === 'kusa' ? 0.72 : 0.62) * (0.5 + 0.5 * size + 0.45 * smoothstep(-0.2, 0.5, stand));
     if (views && y + (SPECIES[id].tall ?? 0.5) * scale > Math.max(views(x, z), y + UNDER_EYE)) continue;
-    plants.push({ species, variant: Math.floor(seed * 8), x, z, y: y - 0.03, nx, nz, seed, yaw, scale, girth: 0.9 + 0.3 * size, tint, small: 1, casts: false });
+    plants.push({ species, variant: Math.floor(seed * 8), x, z, y: y - 0.03, nx, nz, seed, yaw, scale, girth: 0.9 + 0.4 * size, tint, small: 1, casts: false });
+  }
+  return plants;
+}
+
+/** … and the turf between them (quality ultra: `nearGrass.ts`' blades, its first shape) */
+export function gardenTurf(terrain: TerrainData) {
+  const plants: Planted[] = [], random = rng(2741);
+  for (let k = 0; k < 48 * 24 * 5; k++) {
+    const x = -18 + random() * 48, z = 996 + random() * 24, roll = random(), size = random(), yaw = random() * 2 * Math.PI, seed = random(), tint = random();
+    const grown = wild(x, z);
+    if (roll > grown) continue;
+    const { y, nx, nz } = rootingPoint(terrain.near, x, z);
+    plants.push({ species: 0, variant: 0, x, z, y: y - 0.012, nx, nz, seed, yaw, scale: 0.6 + 0.5 * grown + 0.35 * size, girth: 0.9 + 0.35 * size, tint: Math.min(1, 0.25 + 0.55 * tint + 0.2 * (1 - grown)), casts: false });
   }
   return plants;
 }

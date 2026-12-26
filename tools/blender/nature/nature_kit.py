@@ -179,8 +179,10 @@ def tube(geo, pts, rad, sides, rep, ao, sway, phase, collar=0, rings=False, foot
         root = np.clip(1 - height / 1.65, 0, 1) ** 2
         scale = 1 + collar * root[:, None] * (flutes - 0.2)
         if foot:
-            # (the roots themselves, each its own size: they leave the stem a hand above the ground)
-            scale = scale + collar * np.exp(-height / 0.15)[:, None] * (flutes * (1.5 + 0.7 * np.sin(2 * angles + 1)) - 0.15)
+            # (the roots themselves, each its own size: they leave the stem a hand above the ground. Rounded and more than the flutes:
+            # four pointed ones stood on a lawn like the corners of a tent)
+            more = 0.5 + 0.5 * np.cos(6 * angles + 1.1 * np.sin(2 * angles) + 2)
+            scale = scale + collar * np.exp(-height / 0.17)[:, None] * (np.sqrt(flutes) * 0.55 + more * (0.42 + 0.2 * np.sin(angles + 1)) - 0.2)
         P = pts[:, None] + (around - pts[:, None]) * scale[:, :, None]
         along = np.gradient(P[:, :-1], axis=0)
         across = np.roll(P[:, :-1], -1, 1) - np.roll(P[:, :-1], 1, 1)
@@ -840,7 +842,7 @@ class Tree:
         t = self.trunk
         if not tk.get('hidden'):
             roots = tk.get('collar', 0)
-            tube(g, t.pts, t.rad, 20 if roots else tk.get('sides', 12), tk.get('rep', 2.0), np.ones(len(t.pts)), np.zeros(len(t.pts)), 0.0, roots,
+            tube(g, t.pts, t.rad, 28 if roots else tk.get('sides', 12), tk.get('rep', 2.0), np.ones(len(t.pts)), np.zeros(len(t.pts)), 0.0, roots,
                  foot=(tk.get('flare', 0.45), tk.get('flare_h', 0.5)) if roots else None)
         for b in t.walk():
             if b.level == 0:

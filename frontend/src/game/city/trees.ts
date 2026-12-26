@@ -20,12 +20,12 @@ import { STREET_TREES, THING } from './planting';
 const LOOK: Record<(typeof STREET_TREES)[number]['id'], PlantLook> = {
   // (a crown in the sun is dark: a leaf throws back a twelfth of the light. The models' leaves are painted as a leaf looks by
   // itself, and a street of them stood lime green before the houses)
-  icho: { hue: [0.6, 0.6, 1.05], translucency: 0.7, wind: 0.8 },
-  keyaki: { hue: [0.86, 0.82, 1.2], translucency: 0.65 },
-  suzukake: { hue: [0.64, 0.62, 1.1], translucency: 0.65, wind: 0.8 },
-  sakura: { hue: [0.96, 0.95, 1.3], translucency: 0.6 },
+  icho: { hue: [0.6, 0.6, 0.72], translucency: 0.7, wind: 0.8 },
+  keyaki: { hue: [0.86, 0.82, 0.82], translucency: 0.65 },
+  suzukake: { hue: [0.64, 0.62, 0.76], translucency: 0.65, wind: 0.8 },
+  sakura: { hue: [0.96, 0.95, 0.9], translucency: 0.6 },
   // (evergreen leaves are thick)
-  kusu: { hue: [0.6, 0.58, 1.05], translucency: 0.45 },
+  kusu: { hue: [0.6, 0.58, 0.72], translucency: 0.45 },
   shirakashi: { translucency: 0.4, wind: 0.7 },
   tsutsuji: { translucency: 0.45, wind: 0.25 },
 };

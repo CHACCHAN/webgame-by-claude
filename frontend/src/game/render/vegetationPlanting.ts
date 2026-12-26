@@ -55,7 +55,7 @@ export const SPECIES: Record<string, SpeciesDef> = {
   // (its leaves are pale: in a low sun a thicket shone out of the darker forest)
   sasa: { look: { tint: [0.6, 0.66, 0.62], translucency: 0.8, wind: 0.6, alike: true }, scale: [0.75, 1.4], bare: 0, tall: 1.3 },
   // 葛: the creepers that close over a cutting (beside a motorway bramble), lying along the slope
-  kuzu: { look: { tint: [0.86, 0.9, 0.84], translucency: 0.85, wind: 0.35, drape: 1, alike: true }, scale: [0.62, 0.95], bare: 0, tall: 0.6 },
+  kuzu: { look: { tint: [0.72, 0.72, 0.84], translucency: 0.85, wind: 0.35, drape: 1, alike: true }, scale: [0.62, 0.95], bare: 0, tall: 0.6 },
   // 岩: boulders and stones
   iwa: { look: { kind: 'rock', moss: 1 }, scale: [0.3, 1.25], bare: 0 },
   // 草: grass tufts

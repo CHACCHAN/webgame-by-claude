@@ -137,7 +137,9 @@ export const byNight = (c: N, much = 1): N => (mix(c, vec3((c as N).dot(vec3(0.3
  * its crowns stand among signs, not in one's own headlights, and were black cut-outs before them.
  */
 const lowGrowth = (tree: boolean, town: boolean) => (town ? 0.2 : !tree && naturePhotos() ? 0.35 : 1);
-const foliageTint = (t: N): N => mix(vec3(0.7, 0.83, 0.75), vec3(1.22, 1.12, 0.86), t).mul(kin.tint);
+// (a leaf's wax throws back the sky as it is, blue and all: on photographs a wood's green has half as much blue as green, and the
+// models' leaves, painted as one looks by itself, had a quarter: every wood was a shade too rich)
+const foliageTint = (t: N): N => mix(vec3(0.74, 0.82, 1.14), vec3(1.24, 1.1, 1.36), t).mul(kin.tint);
 const WIND = new THREE.Vector2(0.86, 0.51);
 
 /**
@@ -146,27 +148,30 @@ const WIND = new THREE.Vector2(0.86, 0.51);
  * the impostors' span set to begin at the car and the views chosen from the cube's middle.
  */
 const MIRROR = 190, MIRROR_ROOM = 3000, MIRROR_MOVE = 30;
-let mirrorSpan: Span | null = null;
-const mirrorWas = { eye: new THREE.Vector3(), near: 0, band: 0, gathering: 0 };
+/** the spans of the forests in this frame (one of trees, one of what leans over the road), with what they hold in the picture */
+const mirrorSpans = new Map<Span, { near: number; band: number }>();
+const mirrorWas = { eye: new THREE.Vector3(), gathering: 0 };
 whileProbing((on, middle) => {
   if (on) mirrorWas.eye.copy(viewer.value);
   viewer.value.copy(on ? middle : mirrorWas.eye);
   // (a face of the cube is one frame: nothing averages its grain)
   if (on) mirrorWas.gathering = gathering.value;
   gathering.value = on ? 0 : mirrorWas.gathering;
-  if (!mirrorSpan) return;
-  if (on) {
-    mirrorWas.near = mirrorSpan.value.x;
-    mirrorWas.band = mirrorSpan.value.y;
+  for (const [span, was] of mirrorSpans) {
+    if (on) {
+      was.near = span.value.x;
+      was.band = span.value.y;
+    }
+    span.value.x = on ? 0 : was.near;
+    span.value.y = on ? 0.5 : was.band;
   }
-  mirrorSpan.value.x = on ? 0 : mirrorWas.near;
-  mirrorSpan.value.y = on ? 0.5 : mirrorWas.band;
 });
 
 /** once a frame: the game's clock (wind) and the camera */
 export function vegetationFrame(time: number, camera: THREE.Vector3) {
   windNow.value = time;
   viewer.value.copy(camera);
+  mirrorSpans.clear();
 }
 
 /** how far the camera turns before the plants in view are picked again (rad), and the margin kept around the picture for it */
@@ -948,7 +953,7 @@ function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = fal
 /** the signs' and shops' light as it comes through the leaves from their other side: a street's crowns are green beside a lit front, not black */
 const amongLeaves = (albedo: N, leaf: N, glow: N): N => albedo.mul(leaf).mul(glow).mul(crownGlow);
 /** … how much of it (live) */
-export const crownGlow = uniform(0.4).setGroup(renderGroup);
+export const crownGlow = uniform(1.3).setGroup(renderGroup);
 /** m: how a crown in a town takes the lamp whose head it grows round (`LampFieldNode`) */
 const LAMP_SOFT = 3.5;
 /** the share of the sky that is seen between a town's houses at `h` m (of the model) up an instance's stem, and the light of its signs there */
@@ -1005,7 +1010,9 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
   // comparable to its diffuse reflection at most. Wood, roots and inner branches stay in shade.
   const glow: N = albedo.mul(leaf).mul(through).mul(kin.translucency).mul(mix(0.29, 0.052, far));
   if (mat instanceof MeshLambertNodeMaterial) {
-    (mat as N).emissiveNode = sky ? canopySky(albedo).mul(sky.seen).add(amongLeaves(albedo, leaf, sky.glow)).mul(through) : canopySky(albedo).mul(through);
+    // (a stem stands upright under its own crown: less than half the sky, or from the second level on the trunks of a park were white)
+    const open: N = canopySky(albedo).mul(mix(0.4, 1, leaf));
+    (mat as N).emissiveNode = sky ? open.mul(sky.seen).add(amongLeaves(albedo, leaf, sky.glow)).mul(through) : open.mul(through);
     if (mat instanceof ThinLeafMaterial) mat.throughNode = glow;
     return mat;
   }
@@ -1158,7 +1165,7 @@ function shadowMaterial(reach: Reach, hull: boolean, dappled: boolean) {
     const coord: N = varying(vec2(kin.cell.x.add(view.add(u).mul(kin.cell.y)), uv().y));
     const coverage: N = (texture(kin.imp, coord) as N).a;
     // (from the stem's ring up to the crown's the hull is a cone: the picture is asked from its foot on, or the cone itself lay on the road)
-    const crown: N = smoothstep(0.02, 0.14, varying(veg.a));
+    const crown: N = max(smoothstep(0.02, 0.14, varying(veg.a)), smoothstep(0.16, 0.3, x.abs()));
     const facing: N = (varying(I.turn(normalLocal)) as N).normalize().dot(keyDir as N).abs();
     const limit: N = mix(0.36, 0.08, smoothstep(0.1, 0.58, facing));
     // (the picture of the crown holds its boughs; between them a crown is leaves, and the sun comes through by the gaps of a hand's width:
@@ -1255,7 +1262,7 @@ function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second'
     mat.depthWrite = false;
   }
   mat.colorNode = vec4(albedo, 1);
-  (mat as N).emissiveNode = sky ? canopySky(albedo).mul(sky.x).add(amongLeaves(albedo, float(0.7), signs)) : canopySky(albedo);
+  (mat as N).emissiveNode = sky ? canopySky(albedo).mul(sky.x).mul(mix(0.4, 1, smoothstep(0.1, 0.34, uv().y))).add(amongLeaves(albedo, float(0.7), signs)) : canopySky(albedo);
   if (sky) (mat.aoNode = sky.y), (mat.userData.lampSoft = LAMP_SOFT);
   // the baked normal is in the view's frame: right, up, towards the viewer
   const basis: N = varying(vec4(right.x, right.z, dir.x, dir.y));
@@ -1883,7 +1890,7 @@ export class Forest {
 
   private pickMirrored(viewer: THREE.Vector3) {
     const m = this.mirrored;
-    mirrorSpan = m?.span ?? mirrorSpan;
+    if (m) mirrorSpans.set(m.span, { near: 0, band: 0 });
     if (!m || m.at.distanceToSquared(viewer) < MIRROR_MOVE * MIRROR_MOVE) return;
     m.at.copy(viewer);
     for (const { cards, geo, data } of m.trees) {

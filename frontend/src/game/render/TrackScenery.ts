@@ -45,7 +45,7 @@ import { LensShapes, lensMaterial, METAL } from './structureMaterials';
 import { buildAirbaseScenery } from './airbaseScenery';
 import { buildTougeStructures, vendingSite } from './tougeStructures';
 import { lakesideTown } from './lakesideTown';
-import { gardenGrass, gardenGravel, gardens } from './townGardens';
+import { gardenGrass, gardenGravel, gardens, gardenTurf } from './townGardens';
 import { parkAtLake } from './parkedCars';
 import { KIRIFURI_TOWN, KIRIFURI_F1 } from '../track/kirifuriTown';
 import { CALDERA, RIDGE } from '../track/landforms';
@@ -1595,6 +1595,7 @@ export function buildClutter(
     if (opts.turf?.length) forests.push(new Forest([{ model: bladeGrass(), look: BLADE_LOOK }], opts.turf, MOTORWAY_GRASS));
     if (veg.blades && opts.verge) {
       const grass = sowVerge(track, terrain, opts.verge.strips, { keepOut, bases: opts.verge.bases, keepRoot: opts.keepRoot });
+      if (terrain.landform === CALDERA) grass.push(...gardenTurf(terrain));
       if (grass.length) forests.push(new Forest([{ model: bladeGrass(), look: BLADE_LOOK }], grass, BLADE_FOREST));
     }
     for (const f of forests) group.add(f.group);
