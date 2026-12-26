@@ -1,0 +1,128 @@
+// What the avenues are lit by: boards on the roofs, on the side walls that stand over a lower neighbour, along a front over its shops and as tall as two of its
+// storeys (`tools/city/signs/big.js`: one word, one picture, to be read over forty metres). Wide streets have them, and the quarters that live by
+// night; a lane has none. DOM-free: placed by the city's workers.
+import type { Wall } from './format';
+import { FRONT } from './fronts';
+import type { Look, Walls } from './houses';
+import { Dice, STUFF, paint, type Solids, type V3 } from './mesh';
+import { bar } from './shapes';
+import { CASES, glow, sides, type FrontOut, type Plane } from './shops';
+import { CASE, MAKE, burns, signCell, signUv, type Region } from './signs';
+
+/** how likely a house on a street of that class (`Wall.street`) has one on its roof, on the side it shows along the street, and on its front */
+const ROOF = [0, 0, 0, 0.03, 0.2, 0.34, 0.46, 0.5], SIDE = [0, 0, 0, 0.1, 0.4, 0.55, 0.6, 0.6], FRONTS = [0, 0, 0.05, 0.16, 0.34, 0.42, 0.46, 0.46];
+/** the boards twice as wide as high (L), and what the sides of the case show: [a square one (O), a tall one (G)], −1: any */
+const PAIRS: readonly (readonly [number, number])[] = [[0, -1], [1, 3], [-1, 0], [-1, 2], [2, -1], [4, -1], [-1, -1], [-1, 7], [5, -1], [-1, 7], [3, -1], [-1, 5], [1, 3], [-1, -1], [7, -1], [-1, 5]];
+const COUNT = { L: 16, G: 8, M: 2, O: 8 } as const;
+/** a big board's light beside a small sign's: it is seen from afar, and is not the brightest thing in the street */
+const LEVEL = 0.66;
+/** `FACADE.sign` by night, as in `shops.ts` */
+const SIGN = 2.2;
+const STEEL = paint('#5d6264', STUFF.metal), BACK = paint('#6b6e6c', STUFF.metal), DARK = paint('#26282a', STUFF.paint), RUSTY = paint('#6e6358', STUFF.rust);
+
+const life1 = (l: Look) => 0.35 + 0.75 * l.life;
+/** the first of a few draws that is not up yet within `r` m */
+function draw(out: FrontOut, region: Region, f: Plane, u: number, r: number, d: Dice): number {
+  const n = COUNT[region as keyof typeof COUNT], x = f.x(u), z = f.z(u);
+  let best = 0, far = -1;
+  for (let k = 0; k < 8; k++) {
+    const i = d.int(n), at = out.names.get(region + i);
+    let near = 1e9;
+    if (at) for (let j = 0; j < at.length; j += 2) near = Math.min(near, Math.hypot(at[j] - x, at[j + 1] - z));
+    if (near > far) (best = i), (far = near);
+    if (far > r) break;
+  }
+  const at = out.names.get(region + best);
+  at ? at.push(x, z) : out.names.set(region + best, [x, z]);
+  return best;
+}
+/** a cell on any upright rectangle, seen from its front */
+function put(w: Walls, r: Region, i: number, a: V3, b: V3, c: V3, d: V3, lit: number, seed: number, box: number, wear: number) {
+  const [u0, v0, u1, v1] = signUv(r, i), e = 0.0006;
+  w.board(a, b, c, d, [u0 + e, v0 + e, u1 - e, v1 - e], lit, { make: signCell(r, i).make, seed, box, wear });
+}
+/** how one burns tonight (one in nine is off), its own number, its case, its age */
+const sort = (d: Dice) => ({ burn: burns(0.05 + 0.95 * d.next(), d.next()) * LEVEL, seed: d.int(4096), box: d.pick([CASE.alu, CASE.dark, CASE.dark, CASE.white]), wear: 0.12 + 0.5 * d.next() ** 2 });
+/** the floodlights of a painted board: on arms from its foot, one every 2.6 m (`boardLook.ts` draws their light) */
+function floods(s: Solids, f: Plane, u0: number, u1: number, y: number, o: number) {
+  const n = Math.max(1, Math.round((u1 - u0) / 2.6));
+  for (let k = 0; k < n; k++) {
+    const u = u0 + ((k + 0.5) * (u1 - u0)) / n;
+    bar(s, f.p(u, y + 0.05, o), f.p(u, y - 0.12, o + 1.05), 0.022, 0.022, 4, STEEL), f.box(s, u - 0.17, u + 0.17, y - 0.16, y + 0.06, o + 0.98, o + 1.16, DARK, 63);
+  }
+}
+
+/**
+ * A board on the roof's edge: a case on steel legs, its front to the street and, on most, a face to either side as well: from a car in the street it is those one reads.
+ * `top`: the roof over the house's zero (m), `deep`: how far the roof reaches back.
+ */
+export function roofBoard(out: FrontOut, f: Plane, l: Look, w: Wall, top: number, deep: number) {
+  const d = new Dice(l.seed * 257 + Math.round(f.L * 10) + 3), L = f.L;
+  if (w.set > 2 || top < 9.5 || top > 46 || L < 6.5 || deep < 5 || l.storeys < 3 || l.front === FRONT.school || !d.chance(ROOF[w.street] * life1(l) * (l.balcony ? 0.35 : 1))) return;
+  const i = draw(out, 'L', f, L / 2, 260, d), W = Math.min(L - 0.9, d.range(7, 13), top * 0.62), h = W / 2, o1 = -0.45, y0 = top + d.range(1.1, 2.2), y1 = y0 + h, off = (L - W) / 2, mid = off + W / 2 + (d.chance(0.5) ? 0 : d.range(-0.8, 0.8) * (off - 0.4)), u0 = mid - W / 2, u1 = mid + W / 2;
+  const [square, tall] = PAIRS[i], T = deep > h + 2.5 && d.chance(0.55) ? h : h / 2, o0 = o1 - T, cell = signCell('L', i), of = sort(d), lit = cell.lit * of.burn, painted = cell.make === MAKE.panel, s = out.solids;
+  f.box(s, u0 - 0.06, u1 + 0.06, y0 - 0.1, y1 + 0.1, o0, o1, BACK, 63);
+  put(out.walls, 'L', i, f.p(u0, y0, o1 + 0.012), f.p(u1, y0, o1 + 0.012), f.p(u1, y1, o1 + 0.012), f.p(u0, y1, o1 + 0.012), lit, of.seed, of.box, of.wear);
+  if (painted) floods(s, f, u0, u1, y0, o1);
+  if (d.chance(0.86)) {
+    const r: Region = T === h ? 'O' : 'G', own = T === h ? square : tall, j = own >= 0 ? own : d.int(COUNT[r as 'O' | 'G']), side = signCell(r, j), shines = side.lit * of.burn, q = u0 - 0.075, p = u1 + 0.075;
+    put(out.walls, r, j, f.p(q, y0, o0), f.p(q, y0, o1), f.p(q, y1, o1), f.p(q, y1, o0), shines, of.seed + 1, of.box, of.wear);
+    put(out.walls, r, j, f.p(p, y0, o1), f.p(p, y0, o0), f.p(p, y1, o0), f.p(p, y1, o1), shines, of.seed + 2, of.box, of.wear);
+    if (shines > 0.05) sides(out.glows, f, mid, W / 2 + 0.1, (y0 + y1) / 2, o0, o1, h / 2, side.mean, shines * SIGN);
+  }
+  // its legs, tied to each other and back to the roof
+  const n = Math.max(2, Math.round(W / 3)), leg = d.chance(0.3) ? RUSTY : STEEL;
+  for (let k = 0; k <= n; k++) {
+    const u = u0 + 0.15 + (k / n) * (W - 0.3);
+    f.box(s, u - 0.07, u + 0.07, top - 0.1, y0, o1 - 0.22, o1 - 0.08, leg, 15), f.box(s, u - 0.07, u + 0.07, top - 0.1, y0, o0 + 0.05, o0 + 0.19, leg, 15);
+    if (k < n) bar(s, f.p(u, top + 0.05, o1 - 0.15), f.p(u + (W - 0.3) / n, y0, o1 - 0.15), 0.03, 0.03, 4, leg);
+  }
+  if (lit > 0.05) glow(out.glows, f, mid, W / 2, 9, 0, cell.mean, W * h * lit * 0.7, 0), glow(out.glows, f, mid, W / 2, (y0 + y1) / 2, o1, cell.mean, 0, h / 2, lit * SIGN);
+}
+
+/** a board flat on a wall: its case, its light */
+function flat(out: FrontOut, f: Plane, r: Region, i: number, u0: number, u1: number, y0: number, y1: number, d: Dice, deep = 0.24): void {
+  const c = signCell(r, i), of = sort(d), lit = c.lit * of.burn, painted = c.make === MAKE.panel, o = painted ? 0.12 : deep;
+  f.box(out.solids, u0 - 0.03, u1 + 0.03, y0 - 0.03, y1 + 0.03, 0, o, CASES[of.box], 51);
+  put(out.walls, r, i, f.p(u0, y0, o + 0.006), f.p(u1, y0, o + 0.006), f.p(u1, y1, o + 0.006), f.p(u0, y1, o + 0.006), lit, of.seed, of.box, of.wear);
+  if (painted) floods(out.solids, f, u0, u1, y0, o);
+  if (lit > 0.05) glow(out.glows, f, (u0 + u1) / 2, (u1 - u0) / 2, (y0 + y1) / 2, 0.16, c.mean, lit * (u1 - u0) * (y1 - y0) * 0.6, (y1 - y0) / 2, lit * SIGN);
+}
+
+/**
+ * On a side wall that shows over the neighbour's roof, at its end towards the avenue. `start`: that end is where the wall's `u` begins; `over`: how high the
+ * neighbour stands there (m over the house's zero).
+ */
+export function sideBoard(out: FrontOut, f: Plane, l: Look, street: number, top: number, start: boolean, over: (u: number) => number) {
+  const d = new Dice(l.seed * 263 + Math.round(f.L * 10) + 5);
+  if (top > 50 || l.storeys < 3 || f.L < 3.4 || !d.chance(SIDE[street] * life1(l) * (l.balcony ? 0.4 : 1))) return;
+  const W = Math.min(f.L - 0.9, 11), at = (a: number) => (start ? a : f.L - a);
+  let foot = Math.max(5, l.ground + 0.8);
+  for (const a of [0.7, W * 0.35, W * 0.7, W + 0.2]) foot = Math.max(foot, over(at(a)) + 0.9);
+  const room = top - 0.55 - foot;
+  if (room < 2.7) return;
+  const k = room / W, r: Region = k > 1.45 ? 'G' : k > 0.72 ? 'O' : 'L', w = r === 'G' ? Math.min(W, room / 2, 4.2) : r === 'O' ? Math.min(W, room, 6.6) : Math.min(W, room * 2), h = r === 'G' ? 2 * w : r === 'O' ? w : w / 2;
+  if (w < 2.4) return;
+  const a = at(0.45), b = at(0.45 + w), y1 = top - 0.55 - (room - h) * d.range(0, 0.35);
+  flat(out, f, r, draw(out, r, f, (a + b) / 2, 200, d), Math.min(a, b), Math.max(a, b), y1 - h, y1, d);
+}
+
+/** Along a front over its shops, or as tall as two storeys at one end of it: what is taken there is told by `free` and `take` (u, u, y, y) */
+export function frontBoards(out: FrontOut, f: Plane, l: Look, w: Wall, top: number, free: (a: number, b: number, y: number, z: number) => boolean, take: (a: number, b: number, y: number, z: number) => void) {
+  if (l.balcony || l.storeys < 3 || l.life < 0.4) return;
+  const d = new Dice(l.seed * 269 + Math.round(f.L * 10) + 9), L = f.L, H = l.storey, p = FRONTS[w.street] * life1(l);
+  // ---- a band over the shops, before the windows of the first storey
+  if (L > 8.6 && d.chance(p)) {
+    const h = Math.min(H * 0.98, (L - 1) / 4, 3.6), W = 4 * h, y = l.ground + 0.42, u = d.pick([0.5, (L - W) / 2, L - 0.5 - W]);
+    if (y + h < top - 0.4 && free(u, u + W, y, y + h)) flat(out, f, 'M', draw(out, 'M', f, L / 2, 300, d), u, u + W, y, y + h, d), take(u, u + W, y, y + h);
+  }
+  // ---- one as tall as two storeys, before a row of windows
+  if (l.storeys >= 4 && L > 5 && d.chance(p * 1.15)) {
+    const h = Math.min(2 * H - 0.3, 7.4, (L - 1) * 1.1), W = h / 2, k = 1 + d.int(Math.max(1, Math.min(3, l.storeys - 3))), y = l.ground + (k - 1) * H + 0.45, left = d.chance(0.5);
+    for (const u of left ? [0.6, L - 0.6 - W] : [L - 0.6 - W, 0.6]) {
+      if (y + h > top - 0.3 || !free(u, u + W, y, y + h)) continue;
+      flat(out, f, 'G', draw(out, 'G', f, u, 180, d), u, u + W, y, y + h, d), take(u, u + W, y, y + h);
+      break;
+    }
+  }
+}

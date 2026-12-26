@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import { TempNode, type NodeBuilder } from 'three/webgpu';
-import { clamp, context, float, floor, fract, max, mix, pmremTexture, roughness, smoothstep, step, vec3, vec4 } from 'three/tsl';
+import { clamp, context, exp, float, floor, fract, max, mix, pmremTexture, roughness, smoothstep, step, vec3, vec4 } from 'three/tsl';
 import { FACADE, rnd } from './facadeKit';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -50,6 +50,8 @@ export function streetOpposite({ u, v, r, D, H, seed, px, key, shops }: Ray): N 
   const sun: N = max(key.z.negate(), 0).toVar(), edge: N = H.sub(D.mul(max(key.y, 0)).div(max(key.z.negate(), 0.05)));
   const lit: N = smoothstep(edge.sub(0.6), edge.add(0.6), y).mul(sun).toVar();
   const light: N = FACADE.sky.mul(0.34).mul(mix(float(0.55), float(1.25), clamp(y.div(max(top, 1)), 0, 1))).add(FACADE.sun.mul(lit).div(Math.PI)).toVar();
+  // (by night the street's lamps and shops on its lower storeys)
+  light.addAssign(vec3(1, 0.85, 0.64).mul(FACADE.street).mul(2.6).mul(exp(max(y, 0).div(-11))));
   const wall: N = mix(mix(vec3(0.56, 0.53, 0.47), vec3(0.36, 0.33, 0.3), step(0.45, two)), mix(vec3(0.24, 0.16, 0.12), vec3(0.62, 0.61, 0.58), step(0.5, three)), step(0.72, two)).toVar();
   // ---- its windows: a grid of its own, dark by day with some sky in them, some lit by night
   const n: N = floor(three.mul(3)).add(2), bw: N = float(8.3).div(n).toVar(), col: N = floor(x.div(bw)).toVar(), st: N = two.mul(0.5).add(3).toVar(), row: N = floor(y.sub(4).div(st)).toVar();

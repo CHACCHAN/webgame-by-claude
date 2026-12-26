@@ -12,6 +12,7 @@ import type { Relief } from './relief/parts';
 import { coping, guardrail, eaves, rooftop, type Pitch } from './relief/roofs';
 import { buried, dress, homely, machineAt, planHome, vending, type Land, type Side } from './homes';
 import { addMasts } from './redlamps';
+import { sideBoard } from './bigBoards';
 import { boxOf, roofPlan, type RoofPart } from './roofPlan';
 import { CASE, MAKE } from './signs';
 import { Plane, frontSigns, hasFront, streetFront } from './shops';
@@ -221,6 +222,8 @@ const seedOf = (b: Building) => Math.imul(b.ring[0] + 7919 * b.ring[1], 31) + b.
 /** … by itself, as `addBuilding` builds it */
 export const lookFor = (b: Building, life: number) => lookOf(b, seedOf(b), life, Math.abs(area2(b.ring.map((v) => v / 100))) / 2);
 
+/** how many of a kind of front are lit from outside by night, on a wide street in a quarter that lives by night */
+const WASHED: Partial<Record<number, number>> = { [FRONT.store]: 0.7, [FRONT.hotel]: 0.6, [FRONT.office]: 0.24, [FRONT.ribbon]: 0.24, [FRONT.mixed]: 0.2, [FRONT.curtain]: 0.12 };
 /** may have shops along the street */
 const trades = (b: Building) => b.use === USE.shop || b.use === USE.mixed || b.use === USE.office || b.use === USE.hotel;
 /** what one wall of it shows */
@@ -240,6 +243,8 @@ function faceOf(l: Look, w: Wall, L: number, b: Building, corners = 0): Face {
   if (l.balcony && L > 5 && w.gap >= 3) has |= HAS.balcony;
   if (seen && !(has & (HAS.shop | HAS.shutter | HAS.lobby)) && b.build !== 3) has |= HAS.home;
   if (street && l.storeys > 2 && b.use !== USE.house && b.use !== USE.flats) has |= HAS.street;
+  // (who wants to be seen across a wide street has his front lit: a department store and a hotel as a rule, an office house now and then)
+  if (street && w.street >= 4 && L > 5 && front !== FRONT.blank && !l.balcony && hash(seed, 93) < (WASHED[front] ?? 0) * (0.3 + l.life) * (w.street >= 5 ? 1 : 0.6)) has |= HAS.washed;
   let clad = l.clad;
   if (front === FRONT.blank) {
     const skin = skinOf(b, l);
@@ -303,6 +308,8 @@ export interface HouseOut {
   /** the light its shops and signs throw on the street (`shops.ts`, GLOW numbers each) */
   glows: number[];
   names: Map<string, number[]>;
+  /** how high the houses round it stand (m over the sea; 0: open) */
+  roof?: (x: number, z: number) => number;
   /** a great screen hangs on this wall: no other signs there */
   taken?: (f: Plane) => boolean;
   /** where loose things may stand before it (`things/`) */
@@ -355,6 +362,16 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     starts[i] = zero + l.ground, faces[i] = { ...faces[i], has: faces[i].has & ~(HAS.shop | HAS.shutter | HAS.lobby) };
   }
   if (near) buried(planes, faces, near);
+  // (what a side wall shows over the neighbour's roof, seen along the avenue)
+  if (near && !over && !pitched && out.roof) for (let i = 0; i < n; i++) {
+    const w = b.walls[i];
+    if (w.gap > 4 || w.street > 2 || len[i] < 3.4 || (faces[i].front !== FRONT.blank && w.gap > 2)) continue;
+    const after = b.walls[(i + 1) % n], before = b.walls[(i + n - 1) % n], street = Math.max(after.set <= 2 ? after.street : 0, before.set <= 2 ? before.street : 0);
+    if (street < 3) continue;
+    const f = planes[i], o = out.walls.count;
+    sideBoard(out, f, l, street, tops[i] - zero, (after.set <= 2 ? after.street : 0) >= (before.set <= 2 ? before.street : 0), (u) => Math.max(...[1, 2.6, 5].map((q) => out.roof!(f.x(u, q), f.z(u, q)))) - zero);
+    if (out.relief && out.walls.count > o) signs[i] = [...(signs[i] ?? []), ...hangs(out.walls, o, f)];
+  }
   const plan = near && homely(b, l) ? planHome(b, l, planes, faces, near) : null, sides: Side[] = [];
   const relief = near ? out.relief : undefined, age = ageOf(b, l);
   const pitches: Pitch[] = [];

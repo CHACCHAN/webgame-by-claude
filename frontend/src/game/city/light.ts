@@ -79,6 +79,12 @@ class Roofs {
   }
 }
 
+/** how high the houses stand round a tile: m over the sea at (x, z), m from its corner (0: open ground) */
+export function roofsRound(sheet: Sheet, k: number, tops: Tops | null): (x: number, z: number) => number {
+  const roofs = new Roofs(sheet, k, tops);
+  return (x, z) => roofs.at(x, z);
+}
+
 /** a height over the sea where 0 says that nothing is there: nothing hides nothing, on ground under the sea's height too (the river's bed at 飯田橋) */
 const peak = (y: number) => (y ? y : -1e6);
 

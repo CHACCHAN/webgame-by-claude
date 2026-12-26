@@ -4,6 +4,7 @@
 import { USE, type Building, type Wall } from './format';
 import { FRONT, HAS } from './fronts';
 import { machine } from './furniture';
+import { frontBoards, roofBoard } from './bigBoards';
 import { PANE, glaze } from './glazing';
 import type { Board, Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, linear, paint, type Paint, type Solids, type V3 } from './mesh';
@@ -88,7 +89,7 @@ export class Plane {
   }
 }
 /** what a sign's case is painted with, by `CASE` */
-const CASES: Paint[] = [paint('#a4a8aa', STUFF.metal), paint('#d6d4cc', STUFF.paint), paint('#242628', STUFF.paint), paint('#54453a', STUFF.paint)];
+export const CASES: Paint[] = [paint('#a4a8aa', STUFF.metal), paint('#d6d4cc', STUFF.paint), paint('#242628', STUFF.paint), paint('#54453a', STUFF.paint)];
 /** a sign's own number, its case, how weathered it is and how strongly it burns: drawn once for the whole of it */
 function sort(d: Dice, dark: boolean, wear = 1): { s: Board; case: Paint; burn: number } {
   const box = dark ? d.pick([CASE.dark, CASE.dark, CASE.bronze, CASE.alu]) : d.pick([CASE.alu, CASE.alu, CASE.white, CASE.white, CASE.dark, CASE.bronze]), old = d.next();
@@ -407,6 +408,7 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
     if (c.make === MAKE.panel) armLamps(low, f, a, b, y + h, o);
     if (lit > 0.05) glow(glows, f, mid, (b - a) / 2, y + h / 2, 0.16, c.mean, lit * (b - a) * h, h / 2, lit * SIGN);
   };
+  frontBoards(out, f, l, w, top, free, (a, b, y, z) => used.push([a - 0.06, b + 0.06, y - 0.06, z + 0.06]));
   if (!homes && life > 0.62 && n >= 3) {
     // ---- a panel that covers a storey, windows and all: who has two floors of tables to fill
     const S = Math.min(3.4, H * 1.02, L * 0.55);
@@ -466,15 +468,6 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
     }
   }
   // ---- a board on the roof's edge, over the wide streets
-  if (w.street >= 5 && w.set <= 2 && life > 0.45 && top > 14 && top < 48 && wide > 90 && L > 8 && d.chance(0.3)) {
-    const half = Math.min(L * 0.42, 6.5), h = half, i = d.int(4), y = top + 1.5, c = signCell('W', i), mid = L / 2, o = -1.2;
-    f.board(walls, 'W', i, mid - half, mid + half, y, y + h, o, c.lit, { seed: d.int(4096), wear: 0.3 });
-    f.box(solids, mid - half - 0.1, mid + half + 0.1, y - 0.1, y + h + 0.1, o - 0.3, o - 0.01, STEEL, 63);
-    for (let k = 0; k <= 4; k++) {
-      const a = mid - half + (k / 4) * 2 * half;
-      f.box(solids, a - 0.07, a + 0.07, top - 0.1, y, o - 0.2, o - 0.06, STEEL, 15), f.box(solids, a - 0.05, a + 0.05, top - 0.1, y + h * 0.6, o - 1.6, o - 1.5, STEEL, 15);
-    }
-    glow(glows, f, mid, half, 9, 0, c.mean, half * h * 0.6, 0), glow(glows, f, mid, half, y + h / 2, o, c.mean, 0, h / 2, signCell('W', i).lit * SIGN);
-  }
+  roofBoard(out, f, l, w, top, wide / L);
   void hash, void linear;
 }
