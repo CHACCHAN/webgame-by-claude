@@ -3,6 +3,7 @@ import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { RASTER, buildNear, rasterOf } from '../city/build';
 import { KIND, PER, SHEET, TILE, decodeSheet, type Sheet } from '../city/format';
+import { FRONT } from '../city/fronts';
 import { tileOf, triangulate } from '../city/ground';
 import { FILMS, GATE, addLandmarks, landmarksOf } from '../city/landmarks';
 import { Solids } from '../city/mesh';
@@ -74,8 +75,22 @@ describe('the great signs of the town', () => {
   });
 
   it.runIf(there)('keep other signs off the wall a screen hangs on', () => {
-    const s = marks.screens.find((m) => m.name === '東口')!, p = place(s.x + s.nx, s.z + s.nz);
-    const faces = (boards: Parameters<typeof buildNear>[4]) => buildNear(p.sheet, p.k, () => 1, undefined, boards)!.walls.attributes.position.array.length;
-    expect(faces({ guides: [], plates: [], marks })).toBeLessThanOrEqual(faces({ guides: [], plates: [] }));
+    // (signs flat on the wall where a screen is: other walls of its tile may have more or fewer for it, for a firm shows once in a street)
+    let bare = 0;
+    for (const s of marks.screens) {
+      const p = place(s.x + s.nx, s.z + s.nz), signs = (boards: Parameters<typeof buildNear>[4]) => {
+        const a = buildNear(p.sheet, p.k, () => 1, undefined, boards)!.walls.attributes, P = a.position.array, x0 = p.x - s.nx, z0 = p.z - s.nz;
+        let n = 0;
+        for (let v = 0; v < P.length / 3; v += 4) {
+          if (a.face.array[v * 4] !== FRONT.board) continue;
+          const [x, y, z] = [0, 1, 2].map((c) => (P[v * 3 + c] + P[v * 3 + 6 + c]) / 2), dx = x - x0, dz = z - z0;
+          if (Math.abs(dx * s.nx + dz * s.nz) < 1.2 && Math.abs(dx * s.nz - dz * s.nx) < s.w / 2 && Math.abs(y - s.y) < 1.2 * s.h) n++;
+        }
+        return n;
+      };
+      expect(signs({ guides: [], plates: [], marks }), s.name).toBe(0);
+      bare += signs({ guides: [], plates: [] });
+    }
+    expect(bare).toBeGreaterThan(0);
   });
 });

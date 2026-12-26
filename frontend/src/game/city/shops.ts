@@ -4,6 +4,7 @@
 import { USE, type Building, type Wall } from './format';
 import { FRONT, HAS } from './fronts';
 import { machine } from './furniture';
+import { crown, frontBoards, glassStrip, roofBoard } from './bigBoards';
 import { PANE, glaze } from './glazing';
 import type { Board, Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, linear, paint, type Paint, type Solids, type V3 } from './mesh';
@@ -31,10 +32,13 @@ function fresh(out: FrontOut, region: Region | 'over' | 'stand', f: Plane, u: nu
   let best = 0, far = -1;
   for (let k = 0; k < 9; k++) {
     const i = draw(), at = out.names.get(region + i);
-    let d = 1e9;
-    if (at) for (let j = 0; j < at.length; j += 2) d = Math.min(d, Math.hypot(at[j] - x, at[j + 1] - z));
+    let d = 1e12;
+    if (at) for (let j = 0; j < at.length; j += 2) {
+      const a = at[j] - x, b = at[j + 1] - z, e = a * a + b * b;
+      if (e < d) d = e;
+    }
     if (d > far) (best = i), (far = d);
-    if (far > r) break;
+    if (far > r * r) break;
   }
   const key = region + best, at = out.names.get(key);
   at ? at.push(x, z) : out.names.set(key, [x, z]);
@@ -88,7 +92,7 @@ export class Plane {
   }
 }
 /** what a sign's case is painted with, by `CASE` */
-const CASES: Paint[] = [paint('#a4a8aa', STUFF.metal), paint('#d6d4cc', STUFF.paint), paint('#242628', STUFF.paint), paint('#54453a', STUFF.paint)];
+export const CASES: Paint[] = [paint('#a4a8aa', STUFF.metal), paint('#d6d4cc', STUFF.paint), paint('#242628', STUFF.paint), paint('#54453a', STUFF.paint)];
 /** a sign's own number, its case, how weathered it is and how strongly it burns: drawn once for the whole of it */
 function sort(d: Dice, dark: boolean, wear = 1): { s: Board; case: Paint; burn: number } {
   const box = dark ? d.pick([CASE.dark, CASE.dark, CASE.bronze, CASE.alu]) : d.pick([CASE.alu, CASE.alu, CASE.white, CASE.white, CASE.dark, CASE.bronze]), old = d.next();
@@ -182,6 +186,8 @@ export function streetFront(out: FrontOut, f: Plane, b: Building, l: Look, w: Wa
   };
   // ---- what stands along it: pillars, the way up, shops
   const edge = Math.min(0.35, L * 0.06), up = !office && l.storeys >= 3 && L > 5.2, wayUp = up ? 1.5 : 0, upLeft = d.chance(0.5), room = L - 2 * edge - (up ? wayUp + 0.3 : 0);
+  // (a hall the whole front long is a big office house's or a hotel's; the others have a door in a bay or two of theirs, and beside it what the wall has up there)
+  if (office && !(l.storeys > 10 ? b.use === USE.office || b.use === USE.hotel : b.use === USE.hotel && l.storeys > 5)) return entry(out, f, b, l, face, plain, foot, floorAt, d, wall);
   const wide = office ? 7.5 : lively > 0.6 ? d.range(4.2, 6.2) : d.range(4.6, 7), n = Math.max(1, Math.round(room / wide)), pillar = 0.28, unit = (room - pillar * (n - 1)) / n;
   const spans: { u0: number; u1: number; up: boolean }[] = [];
   let u = edge;
@@ -206,6 +212,23 @@ export function streetFront(out: FrontOut, f: Plane, b: Building, l: Look, w: Wa
 }
 
 type WallPart = (u0: number, u1: number, y0: number, y1: number) => void;
+
+/** The way into an office house of a few storeys, or into a house of flats: one door as wide as that needs, between two of the front's own joints; the ground floor's windows go on beside it. */
+function entry(out: FrontOut, f: Plane, b: Building, l: Look, face: Face, plain: Face, foot: number, floorAt: (x: number, z: number) => number, d: Dice, bare: WallPart) {
+  const L = f.L, G = l.ground, home = b.use === USE.flats, bw = L / face.bays, W = Math.min(L - 0.7, home ? d.range(1.9, 2.8) : d.range(2.4, 4.2)), m = Math.min(face.bays, Math.max(1, Math.ceil((W + 0.3) / bw)));
+  const k = d.chance(0.45) ? Math.floor((face.bays - m) / 2) : d.chance(0.5) ? 0 : face.bays - m, a = k * bw, b1 = a + m * bw, u0 = (a + b1 - W) / 2, u1 = u0 + W, mid = (u0 + u1) / 2;
+  const y0 = Math.min(1.2, Math.max(-0.7, floorAt(f.x(mid, 0.4), f.z(mid, 0.4)) - f.zero)) + 0.02, head = Math.min(G - 0.3, y0 + d.range(2.25, home ? 2.5 : 2.9));
+  // (no windows where the ground lies over the floor; in every third house of flats only here and there one: bicycles, pumps and bins are behind that wall)
+  const level = [0.1, 0.5, 0.9].every((q) => floorAt(f.x(L * q, 0.4), f.z(L * q, 0.4)) - f.zero < 0.7), lit: Face = { ...plain, has: plain.has | HAS.home }, few = home && d.chance(0.5) && d.chance(0.7);
+  const piece = (p: number, q: number, open: boolean) => (open ? out.walls.add(f.x(q), f.z(q), f.x(p), f.z(p), f.zero + foot, f.zero + G, f.zero + G, f.zero, p, L, lit) : bare(p, q, foot, G));
+  const wall = (p: number, q: number) => {
+    if (q - p < 0.02) return;
+    if (!level || !few) return piece(p, q, level);
+    for (let i = Math.round(p / bw); i < Math.round(q / bw); i++) piece(Math.max(p, i * bw), Math.min(q, (i + 1) * bw), hash(face.seed, i, 87) < 0.4);
+  };
+  if (head - y0 < 1.9 || W < 1.2) return wall(0, L);
+  wall(0, a), bare(a, u0, foot, G), shop(out, f, b, l, u0, u1, y0, head, d, bare, foot, G, true, 0), bare(u1, b1, foot, G), wall(b1, L);
+}
 
 /** the reveals of an opening set back into the wall, and its glass */
 function opening(out: FrontOut, f: Plane, u0: number, u1: number, y0: number, y1: number, deep: number, frame: Paint, seed: number, cell: number, pane: number, light: number) {
@@ -407,6 +430,8 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
     if (c.make === MAKE.panel) armLamps(low, f, a, b, y + h, o);
     if (lit > 0.05) glow(glows, f, mid, (b - a) / 2, y + h / 2, 0.16, c.mean, lit * (b - a) * h, h / 2, lit * SIGN);
   };
+  const take = (a: number, b: number, y: number, z: number) => void used.push([a - 0.06, b + 0.06, y - 0.06, z + 0.06]);
+  crown(out, f, l, w, top, take), glassStrip(out, f, l, w, top, free, take), frontBoards(out, f, l, w, top, free, take);
   if (!homes && life > 0.62 && n >= 3) {
     // ---- a panel that covers a storey, windows and all: who has two floors of tables to fill
     const S = Math.min(3.4, H * 1.02, L * 0.55);
@@ -466,15 +491,6 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
     }
   }
   // ---- a board on the roof's edge, over the wide streets
-  if (w.street >= 5 && w.set <= 2 && life > 0.45 && top > 14 && top < 48 && wide > 90 && L > 8 && d.chance(0.3)) {
-    const half = Math.min(L * 0.42, 6.5), h = half, i = d.int(4), y = top + 1.5, c = signCell('W', i), mid = L / 2, o = -1.2;
-    f.board(walls, 'W', i, mid - half, mid + half, y, y + h, o, c.lit, { seed: d.int(4096), wear: 0.3 });
-    f.box(solids, mid - half - 0.1, mid + half + 0.1, y - 0.1, y + h + 0.1, o - 0.3, o - 0.01, STEEL, 63);
-    for (let k = 0; k <= 4; k++) {
-      const a = mid - half + (k / 4) * 2 * half;
-      f.box(solids, a - 0.07, a + 0.07, top - 0.1, y, o - 0.2, o - 0.06, STEEL, 15), f.box(solids, a - 0.05, a + 0.05, top - 0.1, y + h * 0.6, o - 1.6, o - 1.5, STEEL, 15);
-    }
-    glow(glows, f, mid, half, 9, 0, c.mean, half * h * 0.6, 0), glow(glows, f, mid, half, y + h / 2, o, c.mean, 0, h / 2, signCell('W', i).lit * SIGN);
-  }
+  roofBoard(out, f, l, w, top, wide / L);
   void hash, void linear;
 }
