@@ -55,10 +55,10 @@ export const HEDGES: readonly (readonly [number, readonly number[]])[] = [
 ];
 
 /**
- * The lanes of bars: x, z … x, z (m, city). The survey has the little houses there, a third of them as "other": blank walls on lanes that are known
+ * The lanes of bars: x, z … x, z (m, city), and how many of them hide behind a door (`snack.ts`). The survey has the little houses there, a third of them as "other": blank walls on lanes that are known
  * for having none. Whatever is small and low there is a bar.
  */
-const LANES: readonly (readonly [number, number, number, number])[] = [[-968, 738, -930, 812], [-516, 632, -446, 712]];
+const LANES: readonly (readonly [number, number, number, number, number])[] = [[-968, 738, -930, 812, 0.15], [-516, 632, -446, 712, 0.72]];
 
 /** the pack's sheet with what was set by hand among its props */
 export function withStations(s: Sheet): Sheet {
@@ -69,7 +69,7 @@ export function withStations(s: Sheet): Sheet {
     const put: Prop = { t, p, x: Math.round(100 * (x - X - i * TILE)), z: Math.round(100 * (z - Z - j * TILE)), a, level: LEVEL.ground };
     tile.props.push(put);
   }
-  for (const [x0, z0, x1, z1] of LANES) for (const [k, tile] of s.tiles.entries()) {
+  for (const [x0, z0, x1, z1, hidden] of LANES) for (const [k, tile] of s.tiles.entries()) {
     const x = X + (k % PER) * TILE, z = Z + Math.floor(k / PER) * TILE;
     if (!tile || x > x1 || z > z1 || x + TILE < x0 || z + TILE < z0) continue;
     for (const b of tile.buildings) {
@@ -78,7 +78,7 @@ export function withStations(s: Sheet): Sheet {
       let area = 0;
       for (let q = 0; q < n; q += 2) area += r[q] * r[(q + 3) % n] - r[(q + 2) % n] * r[q + 1];
       if (area < 0) area = -area;
-      if (area / 20000 < 130) (b.lane = true), (b.use = USE.shop);
+      if (area / 20000 < 130) (b.lane = hidden), (b.use = USE.shop);
     }
   }
   for (const [p, pts] of HEDGES) {

@@ -10,6 +10,7 @@ import { Dice, STUFF, hash, linear, paint, type Paint, type Solids, type V3 } fr
 import { dressing, passage, pasted } from './papers';
 import { bar } from './shapes';
 import { BLADES, CASE, FASCIAS, MAKE, SHOP, TENANTS, TINT, UPSTAIRS, burns, signCell, signUv, tintIn, tintsOf, type Region } from './signs';
+import { snack } from './snack';
 import type { Spots } from './things/spots';
 import stands from './things/stands.json';
 
@@ -28,7 +29,7 @@ export interface FrontOut {
   spots?: Spots;
 }
 /** the first of a few draws that does not hang within `r` m of here yet */
-function fresh(out: FrontOut, region: Region | 'sign' | 'stand', f: Plane, u: number, r: number, draw: (k: number) => number): number {
+export function fresh(out: FrontOut, region: Region | 'sign' | 'stand', f: Plane, u: number, r: number, draw: (k: number) => number): number {
   const x = f.x(u), z = f.z(u);
   let best = 0, far = -1;
   for (let k = 0; k < 9; k++) {
@@ -55,7 +56,7 @@ const squareOf = (out: FrontOut, f: Plane, u: number): [number, number] => [Math
 /** a quarter of a list of pictures: the one this square draws from, the squares beside it from the others */
 const ours = (list: readonly number[], [i, j]: readonly [number, number]) => { const q = (i & 1) + 2 * (j & 1), own = list.filter((v) => ((v + (v >> 2)) & 3) === q); return own.length ? own : list; };
 /** picture `i` as it hangs at `u`: in that one of its colourings of which the next one hangs farthest away. `own`: who is known by his colours keeps them as long as he can */
-function dyed(out: FrontOut, f: Plane, u: number, r: Region, i: number, own = false): number {
+export function dyed(out: FrontOut, f: Plane, u: number, r: Region, i: number, own = false): number {
   const list = tintsOf(r, i), [a, b] = squareOf(out, f, u), n = list.length, x = f.x(u), z = f.z(u);
   let best = 0, far = -1;
   for (let k = 0; k < n && far < 1e9; k++) {
@@ -129,7 +130,7 @@ export class Plane {
 /** what a sign's case is painted with, by `CASE` */
 const CASES: Paint[] = [paint('#a4a8aa', STUFF.metal), paint('#d6d4cc', STUFF.paint), paint('#242628', STUFF.paint), paint('#54453a', STUFF.paint)];
 /** a sign's own number, its case, how weathered it is and how strongly it burns: drawn once for the whole of it */
-function sort(d: Dice, dark: boolean, wear = 1): { s: Board; case: Paint; burn: number } {
+export function sort(d: Dice, dark: boolean, wear = 1): { s: Board; case: Paint; burn: number } {
   const box = dark ? d.pick([CASE.dark, CASE.dark, CASE.bronze, CASE.alu]) : d.pick([CASE.alu, CASE.alu, CASE.white, CASE.white, CASE.dark, CASE.bronze]), old = d.next();
   return { s: { seed: d.int(4096), box, wear: Math.min(1, (0.15 + 0.85 * old * old) * wear + 0.05) }, case: CASES[box], burn: burns(d.next(), d.next()) };
 }
@@ -220,7 +221,7 @@ export function streetFront(out: FrontOut, f: Plane, b: Building, l: Look, w: Wa
   };
   // ---- what stands along it: pillars, the way up, shops
   const edge = Math.min(0.35, L * 0.06), up = !office && l.storeys >= 3 && L > 5.2, wayUp = up ? 1.5 : 0, upLeft = d.chance(0.5), room = L - 2 * edge - (up ? wayUp + 0.3 : 0);
-  const wide = office ? 7.5 : b.lane ? d.range(2.5, 3.3) : lively > 0.6 ? d.range(4.2, 6.2) : d.range(4.6, 7), n = Math.max(1, Math.round(room / wide)), pillar = b.lane ? 0.14 : 0.28, unit = (room - pillar * (n - 1)) / n;
+  const wide = office ? 7.5 : b.lane !== undefined ? d.range(2.5, 3.3) : lively > 0.6 ? d.range(4.2, 6.2) : d.range(4.6, 7), n = Math.max(1, Math.round(room / wide)), pillar = b.lane !== undefined ? 0.14 : 0.28, unit = (room - pillar * (n - 1)) / n;
   const spans: { u0: number; u1: number; up: boolean }[] = [];
   let u = edge;
   if (up && upLeft) spans.push({ u0: u, u1: u + wayUp, up: true }), (u += wayUp + 0.3);
@@ -237,6 +238,7 @@ export function streetFront(out: FrontOut, f: Plane, b: Building, l: Look, w: Wa
       continue;
     }
     if (s.up) stairs(out, f, l, s.u0, s.u1, y0, Math.min(head, y0 + 2.4), d, wall, foot, G);
+    else if (!office && width > 1.75 && width < 4.4 && l.storeys < 6 && hash(face.seed, 611 + k) < (b.lane ?? (lively > 0.55 ? 0.14 : 0))) snack(out, f, l, s.u0, s.u1, y0, foot, G, new Dice(Math.imul(face.seed, 613) + k), wall);
     else shop(out, f, b, l, s.u0, s.u1, y0, head, d, wall, foot, G, office, k);
   }
   wall(last, L, foot, G);
@@ -256,7 +258,7 @@ function opening(out: FrontOut, f: Plane, u0: number, u1: number, y0: number, y1
 function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: number, y0: number, head: number, d: Dice, wall: WallPart, foot: number, G: number, office: boolean, k: number) {
   const { walls, solids, low, glows } = out, seed = Math.floor(d.next() * 4096), life = l.life, w = u1 - u0, mid = (u0 + u1) / 2;
   const big = b.use === USE.hotel ? SHOP.reception : SHOP.lobby;
-  const cell = office ? 2 * big + d.int(2) : fresh(out, 'H', f, mid, 75, () => 2 * (b.lane ? d.pick(BARS) : life > 0.62 ? d.pick(d.chance(0.72) ? NIGHT : DAY) : d.pick(DAY)) + d.int(2)), kind = cell >> 1, t = TRADES[kind];
+  const cell = office ? 2 * big + d.int(2) : fresh(out, 'H', f, mid, 75, () => 2 * (b.lane !== undefined ? d.pick(BARS) : life > 0.62 ? d.pick(d.chance(0.72) ? NIGHT : DAY) : d.pick(DAY)) + d.int(2)), kind = cell >> 1, t = TRADES[kind];
   const shut = !office && d.chance(life > 0.8 ? 0.06 : life > 0.5 ? 0.16 : 0.42);
   const told = out.spots?.shop(f, u0, u1, cell, shut, office, life);
   // (its look has dice of its own: which shops there are, and what stands before them, does not change with it)
@@ -315,7 +317,7 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
   if (kind === SHOP.izakaya || kind === SHOP.ramen) {
     d.next(), d.next();
     // paper lanterns: a big one or two by the door with the trade on them, or a row of small ones the front long
-    const m = kind === SHOP.izakaya ? 1 + d.int(3) : 1, row = kind === SHOP.izakaya && (b.lane ? w > 2 && q.chance(0.55) : w > 3 && q.chance(0.4)), hang = head - 0.1, big = q.chance(0.5) ? 1 : 0.8;
+    const m = kind === SHOP.izakaya ? 1 + d.int(3) : 1, row = kind === SHOP.izakaya && (b.lane !== undefined ? w > 2 && q.chance(0.55) : w > 3 && q.chance(0.4)), hang = head - 0.1, big = q.chance(0.5) ? 1 : 0.8;
     if (row) for (let i = 0, n = Math.floor((w - 0.4) / 0.42), i0 = q.pick([5, 11, 13, 14, 15]); i <= n; i++) {
       lantern(out, f, u0 + 0.2 + (i / n) * (w - 0.4), hang - 0.34, 0.3, 0.115, 0.27, i0 === 13 && i & 1 ? 14 : i0, 0.85 + 0.25 * q.next(), q);
     } else if (kind === SHOP.izakaya || q.chance(0.5)) {

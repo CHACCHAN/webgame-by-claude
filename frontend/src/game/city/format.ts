@@ -73,8 +73,8 @@ export interface Building {
   walls: Wall[];
   /** a surveyed roof: pieces of it (cm), each with its height above `base` (dm): one if it lies level, else one per point */
   roofs: { ring: number[]; y: number[] }[];
-  /** one of the small houses on a lane of bars, a counter to each (`stations.ts` `LANES`; not in the pack) */
-  lane?: boolean;
+  /** one of the small houses on a lane of bars, and how many of these have a closed door instead of a window (0 … 1; `stations.ts` `LANES`; not in the pack) */
+  lane?: number;
 }
 export const USE = { office: 0, shop: 1, hotel: 2, house: 3, flats: 4, mixed: 5, works: 6, public: 7, school: 8, transport: 9, factory: 10, other: 11 } as const;
 
