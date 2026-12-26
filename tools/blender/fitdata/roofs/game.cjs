@@ -1,0 +1,121 @@
+// In-game inspection of the delivery roofs at 1920x1080. Run with tools/gate/run.sh gpu.
+// Fixed physics steps between samples, as in frontend/tools/train-poses.cjs.
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '../../../../frontend');
+const lib = require('node:module').createRequire(path.join(root, 'package.json'));
+const { chromium, executablePath } = require(path.join(root, 'tools/browser.cjs'));
+
+function capturePose(view) {
+  const g = window.__game, { visual, sim } = g.player, t = g.track;
+  const train = visual.rig.train, [cab, trailer] = train.cars;
+  const V = g.camera.position.constructor, info = sim.spec.train;
+  const step = Object.getPrototypeOf(g).update.bind(g);
+  const run = n => { for (let i = 0; i < n; i++) step(1 / 60); };
+  const angle = (a, b) => a.angleTo(b) * 180 / Math.PI;
+  if (view === 'road' || view === 'curve') {
+    g.update = () => {};
+    g.autoDrive = false;
+    g.spy = null;
+    let s = 2270;
+    if (view === 'curve') {
+      let largest = 0;
+      for (let i = Math.ceil(t.startS + 100); i < t.finishS - 80; i++) {
+        const turn = angle(t.getFwd(i - 10), t.getFwd(i + 10));
+        if (turn > largest) {
+          largest = turn;
+          s = i + (info.bogies + info.carLength) / 2;
+        }
+      }
+    }
+    sim.resetOnTrack(s, 0, view === 'road' ? 18 : 0);
+    g.player.proj.index = -1;
+    g.chase.reset();
+    train.startOnTrack(t);
+    run(12);
+  } else run(4);
+  visual.root.updateMatrixWorld(true);
+  const point = (car, x, y, z) => new V(x, y, z).applyMatrix4(car.matrixWorld);
+  const dir = car => new V(0, 0, 1).transformDirection(car.matrixWorld);
+  const pos = point(cab, 0, 0, info.bogies / 2);
+  const turn = angle(dir(cab), dir(trailer));
+  if (view !== 'road') {
+    const joint = view === 'curve';
+    const at = joint ? point(cab, 0, 3, -info.carLength/2) : point(cab, 0, 3.15, 5);
+    const from = joint ? point(cab, 1.6, 8.6, -info.carLength/2 - 1.7)
+                       : point(cab, 0, 7.5, info.bogies/2 - 15);
+    g.spy = { from, at };
+    g.camera.position.copy(from);
+    g.camera.up.set(0, 1, 0).transformDirection(cab.matrixWorld);
+    g.camera.lookAt(at);
+    g.camera.fov = 360 / Math.PI * Math.atan(36 * 9 / 16 / (2 * (joint ? 26 : 37)));
+    g.camera.updateProjectionMatrix();
+  }
+  return { pos: pos.toArray(), turn, s: g.player.proj.s, backend: g.renderer.backend.constructor.name };
+}
+
+async function run(out) {
+  fs.mkdirSync(out, { recursive: true });
+  process.env.API_PROXY = 'http://127.0.0.1:9';
+  const { createServer } = await import(lib.resolve('vite'));
+  const server = await createServer({
+    root, cacheDir: path.resolve(out, 'vite-cache'), logLevel: 'error',
+    server: { host: '127.0.0.1', port: 0, hmr: false, watch: null,
+      fs: { allow: [root, fs.realpathSync(path.join(root, 'node_modules'))] } },
+  });
+  let browser;
+  const fail = msg => { console.error(String(msg).slice(0, 400)); process.exitCode = 1; };
+  try {
+    await server.listen();
+    browser = await chromium.launch({ executablePath, headless: true, args: [
+      '--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU',
+    ] });
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+    const loaded = new Set();
+    page.on('response', r => { if (r.ok()) loaded.add(new URL(r.url()).pathname); });
+    await page.route(u => /^\/(api|app|tts)\//.test(u.pathname), r => r.abort());
+    page.on('pageerror', fail);
+    page.on('console', m => {
+      if (/validation error|invalid (shader|pipeline)|pipeline creation failed|THREE\.(TSL|WebGPU)/i.test(m.text())) fail(m.text());
+    });
+    await page.addInitScript(() => localStorage.setItem('touge-settings', JSON.stringify({ state: {
+      quality: 'ultra', resolutionScale: 1, timeOfDay: 'dawn', masterVolume: 0, musicVolume: 0,
+      sfxVolume: 0, courseId: 'kirifuri-lakeside', controlsGuide: false, cornerGuide: false, showFps: false,
+    }, version: 1 })));
+    await page.goto('http://127.0.0.1:' + server.httpServer.address().port);
+    await page.waitForFunction(() => window.__game?.phase === 'attract', null, { timeout: 240000 });
+    await page.addStyleTag({ content: '.overlay,.hud,.touch-controls,.grains,.fs-toggle{display:none!important}' });
+    for (const id of ['e235', 'keikyu1000']) {
+      await page.evaluate(carId => {
+        const g = window.__game;
+        delete g.update;
+        g.spy = null;
+        g.camera.up.set(0, 1, 0);
+        g.setPaused(false);
+        g.startRace({ mode: 'time_attack', carId });
+      }, id);
+      await page.waitForFunction(id => {
+        const g = window.__game;
+        if (g.player?.sim.spec.id !== id) return false;
+        g.countdownT = Math.min(g.countdownT, .01);
+        return g.phase === 'racing';
+      }, id, { timeout: 180000 });
+      if (!loaded.has('/models/trains/' + id + '.glb')) throw Error('No delivery GLB for ' + id);
+      let start;
+      for (const view of ['road', ...Array.from({ length: 10 }, (_, i) => String(i)), 'curve']) {
+        const state = await page.evaluate(capturePose, view);
+        if (view === 'road') start = state.pos;
+        const moved = Math.hypot(...state.pos.map((v, i) => v - start[i]));
+        console.log(id, view, state.backend, 's', state.s, 'angle', state.turn, 'moved', moved);
+        if (view === '9' && moved < 8) fail('Train did not move far enough');
+        if (view === 'curve' && state.turn < 5) fail('Consist did not bend');
+        await page.evaluate(async () => { for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame); });
+        await page.screenshot({ path: path.join(out, id + '-' + view + '.png') });
+      }
+    }
+  } finally {
+    await browser?.close();
+    await server.close();
+  }
+}
+run(process.argv[2]).catch(e => { console.error(e); process.exitCode = 1; });
