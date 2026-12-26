@@ -1560,7 +1560,7 @@ def broom():
         p.htube([(x + q * cos(a), y, z + q * sin(a)) for (x, y, z), q in zip(u, R)], 0.0016, INOX, 5)
     p.hlathe([(0.0315, -0.012), (0.033, 0.0), (0.0315, 0.012)], WHITE, lean(0.2185, 0.45), 'y', 16)
     way = curve([lean(0.206, 0.72), lean(0.203, 0.86), lean(0.2, 0.93), lean(0.222, 0.968), lean(0.246, 0.935), lean(0.247, 0.9)], 3)
-    p.htube(way, 0.0075, WHITE, 10), p.ltube(way[::3] + [way[-1]], 0.0085, 5, 0.8, (0, 1))
+    p.htube(way, 0.0075, WHITE, 10), p.ltube(way[::3], 0.0085, 5, 0.8, (0, 1))
 
 
 def closure():
