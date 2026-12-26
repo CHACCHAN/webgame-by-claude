@@ -70,7 +70,7 @@ export interface WallIn {
 
 const V4 = (v: readonly number[]) => new THREE.Vector4(v[0], v[1], v[2], v[3]);
 const ROWS = 6;
-/** `CLADS` for the shader, with what the pictures say of themselves */
+/** `CLADS` for the shader, with what the pictures say of themselves; near and far walls read the same rows, and so does the next stay in the town (each had its own place: two pipelines more with every stay) */
 const cladTable = (set: WallSet) =>
   table(Array.from({ length: 32 }, (_, k) => CLADS[k] ?? CLADS[0]).flatMap((c, k) => {
     const s = set.layers[set.at(c.surface)], tiled = c.surface === 'mosaic' || c.surface === 'longs';
@@ -78,7 +78,7 @@ const cladTable = (set: WallSet) =>
       [set.at(c.surface), 1 / s.metres, c.look[0], c.look[1]], c.tile, c.joint, c.age, [1 / s.mean[0], 1 / s.mean[1], 1 / s.mean[2], c.look[2]],
       [tiled ? 1 : 0, k === CLAD.panel ? 0.35 : k === CLAD.curtain ? 0.45 : k === CLAD.rib ? 0.2 : 0, s.metres, k === CLAD.brick ? 0.3 : k === CLAD.border || k === CLAD.slab ? 0.5 : 1],
     ];
-  }).map(V4));
+  }).map(V4), 'claddings');
 const linear = (hex: string) => new THREE.Color(hex);
 const UNDERS = table(UNDER.map((h) => { const c = linear(h); return new THREE.Vector4(c.r, c.g, c.b, 0); }));
 const OPEN = table(OPENINGS.flat().map(V4));

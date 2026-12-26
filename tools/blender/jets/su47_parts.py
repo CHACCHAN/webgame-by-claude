@@ -321,11 +321,10 @@ def cockpit_fittings(part, pilot=True):
     # the stick
     part.cylinder('sw_metal', (0.0, FLOOR, Z(5.78)), (0.0, FLOOR + 0.3, Z(5.74)), 0.016, seg=12)
     part.cylinder('sw_seat', (0.0, FLOOR + 0.3, Z(5.74)), (0.0, FLOOR + 0.43, Z(5.71)), 0.024, seg=12)
-    # the head-up display: projector lens, twin support posts, top bezel bar, and raked combiner glass
+    # the head-up display: projector lens, twin support posts, top bezel bar (its glass is clear: one sees the frame only)
     for sx in (-1, 1):
         part.cylinder('sw_dark', (0.078 * sx, 3.27, Z(5.02)), (0.078 * sx, 3.51, Z(5.09)), 0.009, seg=10)
     part.cylinder('sw_dark', (-0.082, 3.51, Z(5.09)), (0.082, 3.51, Z(5.09)), 0.0075, seg=10)
-    part.obox('sw_hud', (0.0, 3.40, Z(5.055)), (0.15, 0.19, 0.007), axes=((1, 0, 0), K.unit((0, 0.23, -0.07)), K.unit((0, 0.07, 0.23))))
     part.box('sw_dark', -0.1, 0.1, 3.22, 3.29, Z(5.1), Z(4.9), bevel=0.015)
     part.cylinder('sw_hud', (0.0, 3.285, Z(5.00)), (0.0, 3.31, Z(5.00)), 0.048, seg=18)
     if pilot:

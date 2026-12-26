@@ -102,6 +102,18 @@ export function windows(l: Look, f: Plane, face: Face, from: number, H: number):
   return out;
 }
 
+/** where along a wall the stairs for a fire begin (m): at its one end or the other, moved so far that the door at each landing, 0.14 m on, stands on the pier between two windows where there is one */
+export function stairsFrom(l: Look, f: Plane, face: Face, H: number, end: boolean): number {
+  const first = end ? f.L - 3.9 : 0.4, panes = windows(l, f, face, 1, H).filter((q) => q.row === 1);
+  let best = first, least = Infinity;
+  for (let k = 0; k < 11; k++) {
+    const a = first + (end ? -0.25 : 0.25) * k, over = panes.reduce((n, q) => n + Math.max(0, Math.min(q.u1, a + 0.62) - Math.max(q.u0, a - 0.34)), 0) + 0.01 * k;
+    if (a < 0.4 || a > f.L - 3.9) break;
+    if (over < least) (least = over), (best = a);
+  }
+  return best;
+}
+
 /**
  * A wall whose ground lies over the building's own level: its windows on the ground floor begin over the earth and are the lower for it, as where a house is built into
  * a slope; where not half a metre of them is left there are none. (Until 12-26 there were none from half a metre on: more than a third of all the higher houses' walls
@@ -305,6 +317,7 @@ export function dress(out: HomeOut, b: Building, l: Look, sides: Side[], plan: P
         if (free(u - 0.3, u + 0.3) && !list.some((q) => q.row === 0 && q.u0 < u + 0.3 && q.u1 > u - 0.3)) f.box(low, u - 0.18, u + 0.18, y, y + 0.62, 0.02, 0.24, IVORY), f.box(low, u - 0.05, u + 0.05, y + 0.48, y + 0.55, 0.24, 0.27, DARK), f.box(low, u - 0.1, u - 0.07, y - 0.7, y, 0.05, 0.08, GREY, 11), f.box(low, u + 0.05, u + 0.08, y - 0.7, y, 0.05, 0.08, GREY, 11);
       }
     } else flank(out, b, l, f, w, face, d, shop, H, i === stairs, floor);
+    for (const { u } of laneStands(b, l, f, w, shop, plan?.wall === i ? plan.u : null)) out.spots?.keep(f, u - 0.42, u + 0.42, 0.5);
     for (const [p, q] of busy) out.spots?.keep(f, p, q, 0.5);
   }
 }
@@ -475,6 +488,25 @@ export function groundUnits(b: Building, l: Look, f: Plane, w: Wall, shop: boole
   return Array.from({ length: 1 + e.int(3) }, (_, k) => u + k * 1.12);
 }
 
+/** is it a lane's wall: something stands within 6 m before it, and no street wider than that runs there */
+export const narrow = (w: Wall) => w.gap <= 4 && w.street <= 2;
+export interface LaneStand {
+  kind: 'hose' | 'broom' | 'bottles';
+  u: number;
+}
+/** What stands on the ground at a lane's wall (`relief/lane.ts` shows it at the best quality): kept free of loose things at every quality. `door`: the way in, along the wall (m). */
+export function laneStands(b: Building, l: Look, f: Plane, w: Wall, shop: boolean, door: number | null): LaneStand[] {
+  if (shop || !narrow(w) || w.gap < 3 || f.L < 2.6) return [];
+  const e = new Dice(l.seed * 613 + Math.round(f.L * 100) + 17), out: LaneStand[] = [], at = (kind: LaneStand['kind'], u: number, half: number) => {
+    if (u > half + 0.08 && u < f.L - half - 0.08 && (door === null || Math.abs(u - door) > half + 0.6) && out.every((q) => Math.abs(q.u - u) > half + 0.5)) out.push({ kind, u });
+  };
+  const by = (from: number, to: number) => (door === null ? f.L * e.range(0.08, 0.92) : door + (e.chance(0.5) ? 1 : -1) * e.range(from, to));
+  if (e.chance(0.5)) at('hose', by(1, 2.4), 0.36);
+  if (e.chance(0.4)) at('broom', by(0.95, 1.7), 0.32);
+  if (w.gap >= 4 && e.chance(b.use === USE.house || b.use === USE.flats ? 0.12 : l.life > 0.55 ? 0.5 : 0.2)) at('bottles', f.L * e.range(0.1, 0.9), 0.48);
+  return out;
+}
+
 /** the sides of a taller block: pipes, the kitchens' ducts, the fire stairs */
 function flank(out: HomeOut, b: Building, l: Look, f: Plane, w: Wall, face: Face, d: Dice, shop: boolean, H: number, stairs: boolean, floor: (u: number, o: number) => number) {
   const { low, solids } = out, bw = f.L / face.bays, [m] = FRONTS[face.front];
@@ -491,12 +523,13 @@ function flank(out: HomeOut, b: Building, l: Look, f: Plane, w: Wall, face: Face
   }
   if (l.life > 0.6 && (b.use === USE.shop || b.use === USE.mixed) && f.L > 3 && face.front !== FRONT.gallery && d.chance(0.4)) {
     // what the kitchens blow out: up the wall in a sheet-iron duct
-    const u = d.range(1, f.L - 1), s = d.range(0.35, 0.55);
-    f.box(solids, u - s / 2, u + s / 2, 2.4, H + 0.9, 0.05, 0.05 + s, STEEL), f.box(solids, u - s / 2 - 0.08, u + s / 2 + 0.08, H + 0.9, H + 1.15, 0.05, 0.6 + s, STEEL, 63), f.box(solids, u - s / 2, u + s / 2, 2.4, 2.4 + s, 0.05 + s, 0.3 + s, STEEL, 63);
+    // (over the heads of those who pass, however high the ground lies there)
+    const u = d.range(1, f.L - 1), s = d.range(0.35, 0.55), y = Math.max(2.4, floor(u, 0.4) + 2.6);
+    f.box(solids, u - s / 2, u + s / 2, y, H + 0.9, 0.05, 0.05 + s, STEEL), f.box(solids, u - s / 2 - 0.08, u + s / 2 + 0.08, H + 0.9, H + 1.15, 0.05, 0.6 + s, STEEL, 63), f.box(solids, u - s / 2, u + s / 2, y, y + s, 0, 0.05, STEEL);
   }
   if (stairs) {
     // stairs for a fire: two half flights to a storey, open to the air
-    const c = d.pick([GREY, IVORY, paint('#5d6f66', STUFF.paint), paint('#7a4a38', STUFF.paint)]), end = d.chance(0.5), a = end ? f.L - 3.9 : 0.4, e = a + 2.5, g = floor(a, 1);
+    const c = d.pick([GREY, IVORY, paint('#5d6f66', STUFF.paint), paint('#7a4a38', STUFF.paint)]), end = d.chance(0.5), a = stairsFrom(l, f, face, H, end), e = a + 2.5, g = floor(a, 1);
     const rows = storeysUnder(l, H);
     for (let row = 1; row < rows; row++) {
       const y0 = row === 1 ? g : floorOf(l, row - 1), y1 = floorOf(l, row), m = (y0 + y1) / 2;

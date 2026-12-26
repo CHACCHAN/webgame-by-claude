@@ -84,8 +84,24 @@ def plate(soup, at, tilt=20.0, size=(0.230, 0.125)):
         q = pk.polygon(at + r[:, :1] * X * -1 + r[:, 1:] * up + out * d, out * s)
         soup.add(look, q, np.stack([0.5 + (q[0] - at) @ -X / w, 0.5 + (q[0] - at) @ up / h], 1), group='plate')
     soup.add('plastic', pk.bevel_box(at - out * 0.0080, (0.120, 0.100, 0.010), 0.003, 2, np.stack([X, up, out]).T), group='tray')
-    for x in (-0.055, 0.055):
-        soup.add('bolt', R.hexagon(at + X * x + up * 0.0430 + out * 0.0012, out, 0.0062, 0.0040, 0.003), group='plate')
+    for x in (-0.065, 0.065):
+        soup.add('bolt', R.hexagon(at + X * x + up * 0.0480 + out * 0.0012, out, 0.0062, 0.0040, 0.003), group='plate')
+
+
+EYE = np.array([0.0, 1.16, 0.05])                                                # (the rider's, `BIKE_CAMERA` in the game)
+
+
+def mirror_glass(soup, ring, out, curve=0.65):
+    """
+    The left mirror's glass and the right one's: `ring` = its corners, `out` = where the housing looks. The housing is where the photographs
+    have it; the glass in it is turned on its ball, as every rider turns it, until he sees the road behind past his shoulder, and is
+    slightly domed (radius 2 × `curve`). Only the normals know of either: a millimetre's tilt in the bed would show nothing.
+    """
+    P, _, T = pk.polygon(ring, out)
+    at = P.mean(0)
+    n = c.unit(c.unit(EYE - at) + c.unit(np.array([0.11, -0.035, -1.0])))
+    N = n + (P - at) / (2 * curve)
+    soup.add('mirror_glass', (P, N / np.linalg.norm(N, axis=1)[:, None], T), group='mirrors', both=True)
 
 
 def indicator(soup, at, root, ax=(0.10, 0.06, -1.0), size=(0.070, 0.044, 0.066), node='body', group='indicators'):

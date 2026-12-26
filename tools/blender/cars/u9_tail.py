@@ -356,19 +356,11 @@ def apron(soup, L):
     z = f[:, 2] - 0.0020
     rows = [np.stack([x, 0 * x + y, z + dz], 1) for y, dz in ((0.6170, 0.016), (0.6165, 0.0040), (0.6130, 0.0), (0.5900, -0.0040), (0.5870, -0.0020), (0.5850, 0.020))]
     carbon(soup, fk.facing(pk.loft(np.array(rows), False, deg=50), (0, 0.2, -1)), 'apron')
-    # the plate in its recess, on a dark holder
-    c = np.array([0, 0.7080, -2.2820])
-    n = unit(np.array([0, 0.26, -1.0]))
-    e1, e2 = np.array([-1.0, 0, 0]), np.cross(n, np.array([-1.0, 0, 0]))
-    place = lambda u, v, h: c + np.asarray(u, float)[..., None] * e1 + np.asarray(v, float)[..., None] * e2 + np.asarray(h, float)[..., None] * n
-    r = lambda a, b, q: sk.rounded([(-a, -b), (a, -b), (a, b), (-a, b)], q, 3)
-    put(soup, 'satin_black', fk.prism(r(0.2380, 0.0620, 0.010), -0.02, 0.0020, place, 0.0020), 'apron', both=False)
-    body = fk.prism(r(0.2200, 0.0480, 0.006), 0.0, 0.0050, place, 0.0010)
-    q = (body[0] - c)
-    put(soup, 'plate', body, 'plate', both=False, uv=np.stack([0.5 + q @ e1 / 0.44, 0.5 + q @ e2 / 0.096], 1))
-    # the camera over the plate, the dark lamp unit, the name on its little panel
-    box(soup, 'satin_black', (0.0, 0.7950, -2.2650), (0.1500, 0.0320, 0.0300), 0.006, group='apron')
-    put(soup, 'c_screen', fk.polar_plate(np.array([0.0470, 0.7930, -2.2820]), np.array([0, 0, -1.0]), 0.0080, bulge=0.002, rings=3, n=18), 'apron')
+    # the plate in its recess
+    K.plate(soup, (0, 0.7050, -2.3050), -1, 14.6)
+    # the camera over the plate (over it, or it covers the upper row to whoever drives behind), the dark lamp unit, the name on its little panel
+    box(soup, 'satin_black', (0.0, 0.8020, -2.2600), (0.1500, 0.0220, 0.0260), 0.005, group='apron')
+    put(soup, 'c_screen', fk.polar_plate(np.array([0.0470, 0.8010, -2.2750]), np.array([0, 0, -1.0]), 0.0080, bulge=0.002, rings=3, n=18), 'apron')
     o = np.array([(0.4520, 0.7880), (0.6040, 0.7920), (0.5620, 0.7560), (0.4410, 0.7430)])
     zf = lambda x, y: np.interp(x, (0.40, 0.65, 0.80), (-2.2480, -2.1500, -2.0500)) - 0.30 * (0.78 - y)
     v = np.stack([o[:, 0], o[:, 1], zf(o[:, 0], o[:, 1])], 1)

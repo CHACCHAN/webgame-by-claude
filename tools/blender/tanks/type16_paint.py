@@ -7,13 +7,13 @@ import numpy as np
 import jet_atlas as JA
 import jet_kit as K
 from f15_paint import Sheet
-from tank_atlas import DEFAULT_SCHEME
+from tank_atlas import DEFAULT_SCHEME, weather
 from type16_shape import AXLES, TRUN, BUSTLE_DOORS, DECK
 from type16_wheels import CY, TRACK_HALF, TREAD_COUNT
 
 # The JGSDF pair shared with the 10式 (set from a sunlit photo: brown ~1.3x the green's luminance, the green's hue);
 # the kit's DEFAULT_SCHEME brown read warm and reddish in the game.
-BASE,GREEN,BROWN,DUST=(dict(DEFAULT_SCHEME,base='#435349',green='#435349',brown='#645A48',dust='#a79778')[k]
+BASE,GREEN,BROWN,DUST=(dict(DEFAULT_SCHEME,base='#43524d',green='#43524d',brown='#5f574e',dust='#a0968a')[k]
                        for k in ('base','green','brown','dust'))
 PALETTE = dict(bustle=GREEN, door=GREEN, plate=GREEN, cheek=BROWN, shield=GREEN, sleeve=GREEN, brake=BROWN,
                keel='#353b2c', chin='#4b4637', rib=GREEN, iron='#363a35',
@@ -37,7 +37,7 @@ def sat(x): return np.clip(x,0,1)
 
 def sheets():
     brow=Sheet(-1.18,1.18,1.12,1.50,ppm=520)
-    brow.text('00-0000',(-.58,1.34),.114,lin('#ecebd9'),weight=.135)
+    brow.text('96-4218',(-.58,1.34),.114,lin('#ecebd9'),weight=.135)
     pts=[]
     for a in np.linspace(0,math.tau,90,endpoint=False):
         r=.080+.025*math.cos(5*a)-.008*math.cos(10*a)
@@ -45,7 +45,7 @@ def sheets():
     brow.stroke(pts,.012,lin('#ecebd9'),closed=True)
     for s in (-1,1): brow.groove([(s*1.15,1.458),(s*.89,1.159)],width=.016)
     rear=Sheet(-.48,.48,1.0,1.27,ppm=640)
-    rear.text('00-0000',(0,1.114),.073,lin('#d7d8c9'),direction=-1,weight=.14)
+    rear.text('96-4218',(0,1.114),.073,lin('#d7d8c9'),direction=-1,weight=.14)
     return brow,rear
 
 
@@ -284,6 +284,12 @@ def paint(all_objects,size,workdir):
     crevice_ao[k]=.92+.08*crevice_ao[k]
     arrays['orm'][...,0]=.28+.72*crevice_ao
     arrays['base']*=(.82+.18*crevice_ao)[...,None]
+    # a year in the open, as on the others; not on the wheels, which turn (one master for all eight)
+    rows=np.nonzero(R['fill']&~k)
+    zi=R['zone'][rows]; glass=np.isin(zi,[i for i,n in enumerate(R['zones']) if n in ('optic','headlight','taillight','amber','clear')])
+    rgb,rough=arrays['base'][rows],arrays['orm'][rows][:,1]
+    settled=weather(rgb,rough,R['pos'][rows],R['nrm'][rows],ao[rows],glass,lin(DUST),1.,1.,16)
+    arrays['base'][rows]=rgb; arrays['orm'][rows[0],rows[1],1]=rough; arrays['orm'][rows[0],rows[1],2]*=1-.9*settled
     files={key:JA.save(arr,os.path.join(workdir,key+'.png'),key in ('base','emit')) for key,arr in arrays.items()}
     armor=JA.material('armor',files)
     keep=('headlight','taillight')

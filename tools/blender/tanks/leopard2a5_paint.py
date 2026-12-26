@@ -7,7 +7,7 @@ import tank_atlas as A
 import jet_atlas as JA
 from leopard2a5_shape import S
 
-GREEN='#505A41'; BROWN='#605044'; BLACK='#272926'; DUST='#918770'
+GREEN='#4a5540'; BROWN='#584b41'; BLACK='#272926'; DUST='#8f877a'
 
 
 def _field(p, lattice):
@@ -109,6 +109,13 @@ def _maps(tris,raster,ao,names,marks,ppm):
         rgb=A._mix(rgb,dust,dirt); rgb=A._mix(rgb,mud_col,mud*.72)
         grime=np.clip(dirt+mud*.75,0.,1.)
         base[sl][valid]=rgb; om[:,1]=np.clip(om[:,1]+(.95-om[:,1])*grime,.06,.97); om[:,2]*=1-grime; orm[sl][valid]=om
+    # a year in the open, as on the others; and the number, on its painted plate
+    pos,nrm,oid,zz=(raster[k][fill] for k in ('pos','nrm','obj','zone')); rgb=base[fill]; om=orm[fill]; rough=om[:,1].copy()
+    take=(zz==pid)&(oid==names.index('hull_shell'))
+    for face,c in (('front',(-.62,.90,3.36)),('rear',(-.62,.87,-4.))):
+        A.lettering(rgb,pos,nrm,take,dict(picture='leopard2a5-plate',face=face,center=c,height=.075,colour='#1c1d1b',ground='#d9d8cd'))
+    settled=A.weather(rgb,rough,pos,nrm,ao[fill],zz==gid,dust,1.,1.,29)
+    om[:,1]=rough; om[:,2]*=1-.9*settled; base[fill]=rgb; orm[fill]=om
     return base,orm,normal
 
 

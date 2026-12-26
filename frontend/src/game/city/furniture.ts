@@ -129,7 +129,7 @@ export function pole(o: StreetOut, q: Placed, seed: number, power: number) {
     pipe(tall, [to(0, h - 0.3, 0.12), to(0, h - 0.06, 0.4), to(0, h + 0.05, 0.86)], 0.021, 7, ZINC), band(tall, x, y, z, h - 0.32, R(h), a);
     rounded(tall, e[0], e[2], y + h, y + h + 0.075, 0.5, 0.19, s, c, 0.05, col, 0.03), tall.box(...flat(to(0, 0, r - 0.05)), y + h + 0.074, y + h + 0.12, 0.05, 0.05, s, c, BLACK);
     const lens = (u: number, f: number): V3 => to(u, h - 0.004, r + f);
-    tall.quad(lens(0.07, -0.18), lens(-0.07, -0.18), lens(-0.07, 0.18), lens(0.07, 0.18), LENS), tall.box(e[0], e[2], y + h - 0.003, y + h, 0.5, 0.19, s, c, col, 32);
+    tall.quad(lens(0.07, 0.18), lens(-0.07, 0.18), lens(-0.07, -0.18), lens(0.07, -0.18), LENS), tall.box(e[0], e[2], y + h - 0.003, y + h, 0.5, 0.19, s, c, col, 32);
     o.lamps.push(e[0], y + h - 0.02, e[2], 1, power, h - 0.02);
   }
   // ---- at people's height: the black and yellow sheet for the drivers, or a grey one no bill sticks to; the companies' plates; bills

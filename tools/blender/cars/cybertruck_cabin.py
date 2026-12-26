@@ -5,6 +5,7 @@ screen that stands before its middle, the squared steering wheel, seats, the rea
 import numpy as np
 
 import car_common as CC
+import driver
 import cybertruck_surface as S
 import fitkit as fk
 import hayate_kit as HK
@@ -108,6 +109,7 @@ def furniture(soup, L):
     K.inside_mirror(soup, m, S.Planes('screen'), 1.5710, 0.6000, foot=1.6300)
     fk.add_mesh(soup, m, group='cabin', deg=45)
     K.belts(soup, [(0.8800, 1.4600, -0.2200), (0.8400, 1.3600, -0.2100), (0.6800, 1.2100, -0.1700), (0.6000, 0.9400, -0.0500), (0.6700, 0.6400, 0.1000)])
+    driver.sit(soup, (0.430, FLOOR, 0.0300, 0.330, 22.0), (c, tilt, 0.182), 1.7000)
 
 
 PARTS = {f.__name__: f for f in (lining, cards, dash, tub, furniture)}

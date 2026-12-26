@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Fn, If, Loop, dot, int, normalWorldGeometry, positionWorld, renderGroup, smoothstep, uniform, vec3 } from 'three/tsl';
+import { LAMP_SHARE } from './lampShare';
 import { renderTable } from './renderTable';
 import type { Vec4 } from './tslNoise';
 
@@ -32,7 +33,7 @@ export function rearLightSources(cars: readonly Carrier[], eye: THREE.Vector3, f
     if (n === limit) return;
     const fade = 1 - THREE.MathUtils.smoothstep(at.distanceToSquared(eye), 32 ** 2, 55 ** 2);
     if (fade <= 0 || power <= 0) return;
-    entries[3 * n].set(at.x, at.y, at.z, power * fade);
+    entries[3 * n].set(at.x, at.y, at.z, power * fade * LAMP_SHARE.rear);
     entries[3 * n + 1].set(back.x, back.y, back.z, flame ? 1 : 0);
     entries[3 * n + 2].set(tint.r, tint.g, tint.b, 0);
     n++;

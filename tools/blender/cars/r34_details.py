@@ -46,6 +46,12 @@ def gtr(soup, place, k=1.0):
 def front_bumper(soup, L):
     b = P.front_bumper(L)
     soup.add('paint', b, both=True, group='front_bumper')
+    # the brow over the grille from behind: the driver's eye looks over the bonnet at its crest, and past a skin of one side only he saw
+    # the road, with the crest as a thin line hovering before the bonnet. (He sees its rolled top edge: lit from the sky like the bonnet's own,
+    # not from inside the grille.)
+    T = b.T[((b.P[b.T][:, :, 1] > 0.650) & (b.P[b.T][:, :, 0] < 0.60)).all(1)]
+    ids, T = np.unique(T, return_inverse=True)
+    soup.add('paint', (b.P[ids] - b.N[ids] * 0.0025, np.tile((0.0, 0.94, -0.34), (len(ids), 1)), T.reshape(-1, 3)[:, ::-1]), both=True, group='front_bumper')
     ring = b.rings[0]
     # the grille: a painted box with the mesh at its end, two small fins on its floor, the badge
     zg = lambda x: 2.185 - 0.10 * x * x
@@ -361,8 +367,8 @@ def pane(soup, body, chart, line, frit, rim=0.004, name='glass', low=0.0016, mou
     broke into dashes between two surfaces that mirror the sky.
     """
     out = fk.inset(body, line, rim)
-    p = pk.panel(body, chart, fk.loop_of(out, PANE), **{**dict(h=0.11, tol=0.0004, bend=2.0, turn=22, lmax=0.07), **k})
-    soup.add('glass', fk.lifted(p, body, -low), group=name)
+    p = pk.panel(body, chart, fk.loop_of(out, PANE), **{**dict(h=0.07, tol=0.0002, bend=0.8, turn=22, lmax=0.07), **k})
+    soup.add('glass', K.settled(fk.lifted(p, body, -low)), group=name)
     a = fk.inset(body, line, rim + 0.001)
     b = fk.inset(body, line, (lambda Q: frit(Q) + rim) if callable(frit) else frit + rim)
     soup.add('frit', fk.band(body, chart, a, b, -low - thick), group='seals')
@@ -405,7 +411,7 @@ def side_glass(soup, L):
     """door glass and quarter window in one black surround, the pillar's cover between them"""
     inn = fk.sunk(HO, 0.0055)
     line = lambda pts, body, r=None: body.seen(*fk.dense(pts if r is None else sk.rounded(pts, r, 5), 0.004).T, 'x', 1, far=1.3)
-    put = lambda mat, part, group='seals': soup.add(mat, fk.arrays(part), both=True, group=group)
+    put = lambda mat, part, group='seals': soup.add(mat, K.settled(fk.arrays(part)) if mat == 'glass' else fk.arrays(part), both=True, group=group)
     X = sk.Flat('x')
     dg = line(DOOR_GLASS, inn)
     qg = line(QUARTER_GLASS, inn)
@@ -529,19 +535,23 @@ DUCT = [(0.3510, 1.5510), (0.3300, 1.4800), (0.3130, 1.4280), (0.2990, 1.3900), 
 def bonnet(soup, L):
     o = np.array(sk.rounded(DUCT, [0.004, 0.05, 0.03, 0.003, 0.003, 0.003, 0.003, 0.03, 0.05], 5))
     ln = P.top_line(np.vstack([o, o[:1]]), BO, smooth=False)[:-1]
-    e = raw(0.0020)
+    e = raw(0.0042)
     b = P.bonnet(L, [fk.loop_of(ln, e)])
     soup.add('paint', b, group='bonnet')
     soup.add('paint', P.bonnet(L), mirror=True, group='bonnet')
-    down = lambda Q: np.stack([Q[:, 0], Q[:, 1] - 0.0015 - 0.0340 * ramp(1.545, 1.384, Q[:, 2]) ** 1.2, np.minimum(Q[:, 2], 1.5495)], 1)
-    w, far = pk.walls(b.rings[1], e, down, rows=2, deg=40)
-    soup.add('satin_black', w, group='front')
-    soup.add('satin_black', fk.facing(pk.polygon(far), (0, 1, 0)), group='front')
-    soup.add('satin_black', fk.band(BO, sk.Flat('y'), fk.inset(BO, ln, -0.0100), fk.inset(BO, ln, 0.0028), 0.0010), group='front')
+    # the duct is pressed into the bonnet and painted with it: a rounded lip, a ramp falling to the back, the dark throat under its rear lip
+    down = lambda Q: np.stack([Q[:, 0], Q[:, 1] - 0.0016 - 0.0320 * ramp(1.535, 1.384, Q[:, 2]) ** 1.2, np.minimum(Q[:, 2], 1.5465)], 1)
+    w, far = pk.walls(b.rings[1], e, down, rows=3, deg=40)
+    back = w[0][w[2]][..., 2].mean(1) < 1.3915
+    for mat, keep, group in (('paint', ~back, 'bonnet'), ('u_seal', back, 'front')):
+        u, t = np.unique(w[2][keep], return_inverse=True)
+        soup.add(mat, (w[0][u], w[1][u], t.reshape(-1, 3)), group=group)
+    soup.add('paint', fk.facing(pk.polygon(far), (0, 1, 0)), group='bonnet')
     for s in (1, -1):
         c = BO.seen(np.array([0.2760]), np.array([1.0650]), 'y', 1, far=1.6)[0]
         n = BO.normal(c[None])[0]
         c[0] *= s; n[0] *= s
+        soup.add('u_seal', fk.turn([(0.0112, -0.001), (0.0111, 0.0007), (0.0095, 0.0010)], c, n, 24, up=(0, 0, 1), deg=70, sx=1.0, sy=1.45)[:3], group='front')
         soup.add('paint', fk.turn([(0.0100, -0.001), (0.0098, 0.0028), (0.0080, 0.0058), (0.0040, 0.0074), (0.0, 0.0078)], c, n, 24, up=(0, 0, 1), deg=70, sx=1.0, sy=1.45)[:3], group='bonnet')
         box(soup, 'satin_black', c + np.array([0, 0.0050, -0.0110]), (0.0060, 0.0024, 0.0030), 0.0006, group='front')
 

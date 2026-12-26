@@ -59,8 +59,11 @@ const KINDS = {
     dir: path.join(BLENDER_DIR, 'cars'), out: path.join(MODELS_DIR, 'cars'), palette: false, textureSize: 2048, big: {}, parts: true, fine: true, crumples: true, lenses: true,
     ids: ['hayate', 'raijin', 'shiden', 'supra', 'r34', 's15', 'cybertruck', 'u9', 'su7'],
     simplify: [
+      // (the driver, two metres behind a pane: `driver.py`)
+      [/^driver_(head|hair|brows|eyes|mouth)$/, 0.0007, 0.004, 24], [/^driver_/, 0.0016, 0.004, 30],
       [/_tyre$/, 0, 0], [/^(spin|wheel)_/, 0.00045, 0.006, 12], [/^(cabin|under)$/, 0.0016, 0.006], [/^(seals|wipers|plates|front|rear)$/, 0.0006, 0.006, 14],
-      [/^(lamps|lamp_cover|badge|pipe|plate)$/, 0.0002, 0.01, 9], [/./, 0.00035, 0.02, 1.2],
+      // (a pane and the bonnet before the driver's eye mirror whole houses: a degree's stray bends their windows into waves)
+      [/^(lamps|lamp_cover|badge|pipe|plate)$/, 0.0002, 0.01, 9], [/^(glass|bonnet)$/, 0.00025, 0.04, 0.4], [/./, 0.00035, 0.02, 1.2],
     ],
   },
   // the motorcycles: nodes steer / spin_f / spin_r stay apart (render/BikeModel.ts turns and spins them)
@@ -75,7 +78,7 @@ const KINDS = {
       [/^seat/, 0.0009, 0.006, 8], [/^part_wheel/, 0.0013, 0.004, 0],
       [/^(screen|nose|flank|tank|seat|tail|guard|hump|scoop|exit|panel|upper|side|belly)/, 0.0006, 0.014, 2.8], [/^(helmet|visor)/, 0.0009, 0.010, 14],
       [/^gloves/, 0.00045, 0.008, 0], [/^shells/, 0.0006, 0.006, 0], [/^boots/, 0.0006, 0.008, 0], [/^mirrors/, 0.0015, 0.006, 34], [/^discs/, 0.0008, 0.004, 40],
-      [/^(engine|tray|radiator)/, 0.0022, 0.004, 0], [/^(chain|rests|swingarm|frame|silencers|yokes|liner)/, 0.0014, 0.004, 0], [/./, 0.0010, 0.004, 0],
+      [/^(engine|tray|radiator)/, 0.0023, 0.004, 0], [/^(chain|rests|swingarm|frame|silencers|yokes|liner)/, 0.0014, 0.004, 0], [/./, 0.0010, 0.004, 0],
     ],
   },
   // (a prop's script bakes each of its textures at the size it should have, 2048 px at most: ../tools/blender/props/prop_bake.py)

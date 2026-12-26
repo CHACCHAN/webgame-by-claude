@@ -351,6 +351,8 @@ export interface HouseOut {
   /** the parts that stick out of the houses go here (`relief/`), not as plain boxes into `solids` and `low`; where a wire may take hold */
   relief?: Relief;
   hooks?: number[];
+  /** where cables that cross a lane from wall to wall take hold (`TIE` numbers each: `relief/lines.ts`) */
+  ties?: number[];
   /** the street's own streams (a roof on posts has its lamps, and what stands under it) */
   street?: StreetOut;
 }
@@ -406,7 +408,11 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     if (b.walls[i].street && b.walls[i].set <= 2 && !out.taken?.(f)) frontSigns(out, f, l, b.walls[i], tops[i] - zero, A);
     if (out.relief) (masts[i] = standsOut(out.walls, o, f)), (signs[i] = hangs(out.walls, o, f));
     // (roof pieces do not quite follow the outline: a ledge closes the slit between the two)
-    if (b.roofs.length) f.box(out.solids, 0, len[i], l.ground - 0.04, l.ground + 0.1, -0.7, 0.06, paint(l.colour, STUFF.concrete, 0.8), 63);
+    // (its part inside the house ends before the flanks: it lay in their plane, a black bar seventy centimetres long on every side wall)
+    if (b.roofs.length) {
+      const c = paint(l.colour, STUFF.concrete, 0.8), y0 = l.ground - 0.04, y1 = l.ground + 0.1;
+      f.box(out.solids, 0, len[i], y0, y1, 0, 0.06, c), f.box(out.solids, 0.02, len[i] - 0.02, y0, y1, -0.7, 0, c, 48);
+    }
     starts[i] = zero + l.ground, faces[i] = { ...faces[i], has: faces[i].has & ~(HAS.shop | HAS.shutter | HAS.lobby) };
   }
   if (near) buried(planes, faces, near);
@@ -461,7 +467,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   // (nothing loose before the doors of the ground floor's flats, at any quality)
   for (const { f, face } of sides) if (face.front === FRONT.gallery && face.has & HAS.home) for (let k = 0; k < face.bays; k++) out.spots?.keep(f, (k * f.L) / face.bays + GALLERY.door - 0.55, (k * f.L) / face.bays + GALLERY.door + 0.55, 1.2);
   if (!over && relief) {
-    relieve({ ...out, relief, hooks: out.hooks ?? [] }, b, l, sides, plan, near, pitches.length ? { eave: -0.15, long: (f) => pitches.some((g) => {
+    relieve({ ...out, relief, hooks: out.hooks ?? [], ties: out.ties ?? [] }, b, l, sides, plan, near, pitches.length ? { eave: -0.15, long: (f) => pitches.some((g) => {
       const v = -(f.x(f.L / 2) - g.x) * g.dz + (f.z(f.L / 2) - g.z) * g.dx, u = (f.x(f.L / 2) - g.x) * g.dx + (f.z(f.L / 2) - g.z) * g.dz, k = Math.abs(-f.nx * g.dz + f.nz * g.dx);
       return Math.abs(v) < g.D + 0.3 && Math.abs(u) < g.W + 0.3 && (k > 0.9 ? Math.abs(v) > g.D - 0.65 : g.hip && k < 0.4 && Math.abs(u) > g.W - 0.65);
     }) } : null);

@@ -28,6 +28,7 @@ import panelkit as pk
 
 LIVE = {'paint', 'livery_silver', 'glass', 'lamp_cover', 'headlight', 'taillight', 'tire', 'plate'}
 PAINTS = ('paint', 'livery_silver')
+DIAL_LIGHT = 0.10                                     # the instruments' own light, beside a road under street lamps
 EXTRA = ('NS', 'chart')                                                         # what the rider's suit needs beside its mesh (rider.py)
 # plain materials of the atlas beside the cars': colour, roughness, metalness
 LOOKS = {
@@ -40,7 +41,7 @@ LOOKS = {
     'alloy': ('#a9adb1', 0.40, 0.90), 'alloy_cast': ('#96999d', 0.52, 0.85), 'alloy_dark': ('#37393c', 0.48, 0.7), 'engine': ('#232427', 0.50, 0.55), 'engine_grey': ('#55585c', 0.50, 0.7),
     'plastic': ('#111214', 0.62, 0.0), 'plastic_cover': ('#17181a', 0.50, 0.0), 'plastic_matt': ('#0e0f10', 0.78, 0.0), 'plastic_gloss': ('#0c0d0e', 0.28, 0.0), 'dark': ('#060607', 0.92, 0.0),
     'silencer': ('#b9bcbe', 0.30, 1.0), 'silencer_end': ('#8d9093', 0.34, 1.0), 'pipe': ('#1c1b1b', 0.50, 0.6), 'header': ('#8d7f6e', 0.36, 0.95), 'weld': ('#6d665d', 0.5, 0.9), 'clamp': ('#9ea1a4', 0.32, 1.0),
-    'seat': ('#141416', 0.72, 0.0), 'mirror_glass': ('#cfd6db', 0.03, 1.0), 'logo_dark': ('#5a2a2c', 0.34, 0.2),
+    'seat': ('#141416', 0.72, 0.0), 'mirror_glass': ('#e8ecee', 0.03, 1.0), 'logo_dark': ('#5a2a2c', 0.34, 0.2),
 }
 
 
@@ -49,13 +50,14 @@ class Bike:
     name, colours {paint: …, livery_silver: …}, front (running.Front with .head), rear (the rear wheel's centre), parts {name:
     function(soup)}, looks {material: (colour, roughness, metalness)}, pictures(atlas), lamps() → (headlight, taillight) images,
     tyres = [(running.Tyre, front?, [(word, from, to)…])…], plate = the plate's picture, materials(m, material): its own live
-    ones, live = their names, toned = those of them that carry the baked light as vertex colours (a painted wheel), lettering() → `nextkit.lettered(…)` for the paint, rider: `rider.Rider` (its parts, looks and materials join the bike's).
+    ones, live = their names, toned = those of them that carry the baked light as vertex colours (a painted wheel), lettering() → `nextkit.lettered(…)` for the paint, dials() = the instruments' picture, rider: `rider.Rider` (its parts, looks and materials join the bike's).
     """
 
-    def __init__(self, name, colours, front, rear, parts, lamps, tyres, looks=None, pictures=None, plate=None, live=(), materials=None, lettering=None, rider=None, tyre_shade=0.38, paint=(0.24, 0.45), toned=()):
+    def __init__(self, name, colours, front, rear, parts, lamps, tyres, looks=None, pictures=None, plate=None, live=(), materials=None, lettering=None, rider=None, tyre_shade=0.38, paint=(0.24, 0.45), toned=(), dials=None):
         self.name, self.colours, self.front, self.rear, self.parts, self.lamps, self.tyres = name, colours, front, rear, parts, lamps, tyres
         self.looks, self.pictures, self.live, self.materials, self.lettering, self.rider = looks or {}, pictures, set(live), materials, lettering, rider
-        self.plate = plate or os.path.join(os.path.dirname(HERE), 'textures', name, 'plate.png')
+        self.plate = plate or NK.picture_of_plate(name)
+        self.dials = dials
         self.tyre_shade, self.finish, self.toned = tyre_shade, paint, set(toned)
         if rider:
             self.parts, self.looks, self.live = {**parts, **rider.parts()}, {**rider.looks(), **self.looks}, self.live | rider.live
@@ -142,6 +144,12 @@ def materials(bike):
     import running
     c, n, o = running.tyre_maps(bike.tyres, CC.text_mask)
     m['tire'] = image_material('tire', CC.new_image('bike_tyre_base', c), CC.new_image('bike_tyre_orm', o, False), CC.new_image('bike_tyre_nrm', n, False), 0.8)
+    if bike.dials:
+        # the instruments are lit from behind: next to nothing by day, all one reads of them by night
+        x = m['dial_face'] = NK.material('dial_face', '#ffffff', 0.32, image=CC.new_image('dial_face', bike.dials()))
+        p = x.node_tree.nodes['Principled BSDF']
+        x.node_tree.links.new(next(n for n in x.node_tree.nodes if n.type == 'TEX_IMAGE').outputs['Color'], p.inputs['Emission Color'])
+        p.inputs['Emission Strength'].default_value = DIAL_LIGHT
     if bike.materials:
         bike.materials(m, NK.material)
     if bike.rider:
@@ -212,7 +220,7 @@ def build(bike, only=None, cache=None, shade=True):
     if bike.rider:
         bike.rider.cache = cache
     soup = make_soup(bike, only, cache)
-    live = LIVE | bike.live | set(bike.colours)
+    live = LIVE | bike.live | set(bike.colours) | ({'dial_face'} if bike.dials else set())
     folded(soup, set(bike.colours))
     mats = materials(bike)
     trim = CC.Atlas('trim')
@@ -239,7 +247,7 @@ def build(bike, only=None, cache=None, shade=True):
     bpy.context.view_layer.update()
     print('TRIS total', soup.tris(), 'in', len(made), 'meshes', '%.0f s' % (time.time() - t0), flush=True)
     if shade:
-        k, bvh = shade_all(made, bike.tyre_shade, live - bike.toned, tuple(bike.colours))
+        k, bvh = shade_all(made, bike.tyre_shade, live - bike.toned - {'dial_face'}, tuple(bike.colours))
         if bike.lettering:
             pk.tone(bike.seams, k)
         print('shaded', '%.0f s' % (time.time() - t0), flush=True)
@@ -251,13 +259,13 @@ def build(bike, only=None, cache=None, shade=True):
 
 def shade_all(made, low, live, paints=PAINTS):
     clear = ('glass', 'lamp_cover')
-    skip = set(paints + clear + ('plate', 'headlight', 'taillight', 'tire')) | live
+    skip = set(paints + clear + ('plate', 'headlight', 'taillight', 'tire', 'mirror_glass')) | live      # (a mirror shows the road behind, whatever stands round it)
     bvh = pk.tree([o for (n, k, g), o in made.items() if k not in clear], skip=clear)
     share = pk.shade_paint([o for (n, k, g), o in made.items() if k in paints], bvh, rays=28) if any(k in paints for n, k, g in made) else 1.0
     parts = [(n, o) for (n, k, g), o in made.items() if k not in skip and g != 'letters']
     shade_dense([(o, low if n.startswith(('wheel', 'spin')) else 0.14) for n, o in parts], bvh)
     for (n, k, g), o in made.items():                                          # (a hair above their panel: unshaded, but with the colours the game merges them by)
-        if g == 'letters' and k not in skip and k not in clear:
+        if k == 'mirror_glass' or g == 'letters' and k not in skip and k not in clear:
             at = o.data.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
             at.data.foreach_set('color', np.ones(4 * len(o.data.loops), np.float32))
             o.data.color_attributes.active_color = at

@@ -101,16 +101,21 @@ def mirrors(soup):
         tall = .0430 - .0120 * s ** 1.5                                        # (lower towards its end)
         d2 = (np.abs(q[:, 0] / .0730) ** 3.0 + np.abs(q[:, 1] / tall) ** 2.6) ** (1 / 2.7) / r - 1
         d = c.smax(d2 * .036 * np.maximum(r, .2), -.0200 - q[:, 2], .002)
-        d = c.smax(d, -np.maximum((np.abs(q[:, 0] / .0670) ** 3.0 + np.abs(q[:, 1] / (tall * .885)) ** 2.6) ** (1 / 2.7) * .036 - .036, q[:, 2] + .0160), .001)
         stalk = c.beam(P, c.Path([root, root * .60 + at * .40 + (-.004, -.002, .006), at + (-.034, -.018, .010)], up=Z), [.030, .028, .030], [.050, .040, .036], .012)
         d = c.smin(d, stalk, .012)
-        return c.smin(d, c.block(P, root + (.001, -.002, 0), (.020, .026, .070), .006, np.stack([c.unit(np.array([.8, .6, 0])), c.unit(np.array([-.6, .8, 0])), Z])), .010)
+        d = c.smin(d, c.block(P, root + (.001, -.002, 0), (.020, .026, .070), .006, np.stack([c.unit(np.array([.8, .6, 0])), c.unit(np.array([-.6, .8, 0])), Z])), .010)
+        # the glass' bed, cut last: the stalk ends in the shell and must not come through the glass
+        bed = np.maximum((np.abs(q[:, 0] / .0670) ** 3.0 + np.abs(q[:, 1] / (tall * .885)) ** 2.6) ** (1 / 2.7) * .036 - .036, q[:, 2] + .0105)
+        return c.smax(d, -bed, .001)
 
     c.cast(soup, 'mirror_shell', f, (.15, .91, .39), (.36, 1.13, .53), .0034, group='mirrors', both=True, name='mirror')
     a = np.linspace(0, 2 * math.pi, 41)[:-1]
     u = np.sign(np.cos(a)) * np.abs(np.cos(a)) ** (2 / 3.0) * .0664
     ring = np.stack([u, np.sign(np.sin(a)) * np.abs(np.sin(a)) ** (2 / 2.6) * (.0430 - .0120 * np.clip((u + .073) / .146, 0, 1) ** 1.5) * .878], 1)
-    soup.add('mirror_glass', pk.polygon(at + ring[:, :1] * M[0] + ring[:, 1:] * M[1] - M[2] * .0166, -M[2]), group='mirrors', both=True)
+    BK.mirror_glass(soup, at + ring[:, :1] * M[0] + ring[:, 1:] * M[1] - M[2] * .0172, -M[2])
+    # its rim, round as moulded (the casting's net is too coarse for an edge half a metre from the eye)
+    lip = sk.resample(np.vstack([ring, ring[:1]]) * 1.048, .0045)[:-1]
+    soup.add('mirror_shell', pk.tube(at + lip[:, :1] * M[0] + lip[:, 1:] * M[1] - M[2] * .0192, .0038, 10, closed=True), both=True, group='mirrors')
 
 
 # the three instruments: middle (right as the rider sees it, up), radius
@@ -197,7 +202,7 @@ def dash(soup):
         r = (P - at) @ M.T
         d = c.slab(c.flat2(r[:, 0], r[:, 1], ring), r[:, 2], -.026, -.004, .005)
         for i, (cx, cy, q) in enumerate(DIALS):
-            d = c.smin(d, c.pin(P, at + M[0] * cx + M[1] * cy - M[2] * .040, at + M[0] * cx + M[1] * cy + M[2] * .0035, q + .0040, .003), .002)
+            d = c.smin(d, c.pin(P, at + M[0] * cx + M[1] * cy - M[2] * .040, at + M[0] * cx + M[1] * cy + M[2] * .0035, q + .0016, .003), .002)
         return d
 
     c.cast(soup, 'plastic_matt', foam, at - (.15, .10, .10), at + (.15, .10, .10), .0042, group='dash', name='dash')
@@ -208,7 +213,7 @@ def dash(soup):
         p = pk.polygon(P, M[2])
         d = p[0] - at
         soup.add('dial_face', p, np.stack([d @ M[0] / DASH['w'] + .5, d @ M[1] / DASH['h'] + .5], 1), group='dash')
-        soup.add('plastic', pk.lathe([(q - .0004, .0030), (q + .0006, .0075), (q + .0034, .0080), (q + .0046, .0060), (q + .0046, -.004)], o, M[2], 48), group='dash')
+        soup.add('plastic', pk.lathe([(q - .0004, .0030), (q + .0006, .0072), (q + .0022, .0082), (q + .0044, .0080), (q + .0058, .0062), (q + .0060, -.008)], o, M[2], 72), group='dash')
     b = np.array(sk.rounded([(-.054, -.0600), (.060, -.0600), (.060, -.0480), (-.054, -.0480)], .004, 2))
     p = pk.polygon(at + M[2] * -.0032 + b[:, :1] * M[0] + b[:, 1:] * M[1], M[2])
     d = p[0] - at

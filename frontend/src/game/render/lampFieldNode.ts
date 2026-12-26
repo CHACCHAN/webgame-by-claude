@@ -3,14 +3,18 @@ import { Break, If, Loop, abs, ambientOcclusion, cameraViewMatrix, clamp, float,
 import { cityGlow } from './cityLight';
 import { BEAM_SHAPE, FIELD_LAMPS, LAMP_CUT, LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, LampField, TOWN_LAMPS, UNDER_LAMPS } from './lampField';
 import { CELLS_ROW, FIELD_SIZE, TABLE_ROW } from './lightAtlas';
+import { HALL_REACH } from './lampFacts';
 import { lampOcclusion } from './lampDepthNode';
 import { lampShade, takesVehicleShade, vehicleSky } from './vehicleShade';
 import { filmImages, isFilm } from './wetRoad';
 import { rearIrradiance } from './rearGround';
+import { keptByShadow } from './coatGlint';
 import { lightFromTown } from './townLight';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
+/** the moon's shadow is gone where the lamps give so many times the moon's light (`keptByShadow`) */
+const MOON_GONE = 3;
 /** how bright a lamp's image in a window is at most (its lens is drawn with 22: `City.setLook`) */
 export const LAMP_GLINT = 6;
 
@@ -43,6 +47,8 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
   private spill: N;
   private shadow: N;
   private near: N;
+  private level: N;
+  private round: N;
 
   constructor(light: LampField | null = null) {
     super(light);
@@ -52,6 +58,8 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     this.beam = uniform(0).setGroup(renderGroup).onRenderUpdate(() => l.beam);
     this.shadow = uniform(0).setGroup(renderGroup).onRenderUpdate(() => l.hasDepth ? l.shade : 0);
     this.spill = uniform(0).setGroup(renderGroup).onRenderUpdate(() => l.spill);
+    this.level = uniform(0).setGroup(renderGroup).onRenderUpdate(() => l.intensity * Math.max(l.color.r, l.color.g, l.color.b));
+    this.round = uniform(1).setGroup(renderGroup).onRenderUpdate(() => l.round);
     this.near = uniform(0).setGroup(renderGroup).onRenderUpdate(() => l.near);
   }
 
@@ -83,6 +91,8 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     const coat = (userData.lampImage === true || film) && model.clearcoat === true;
     // the vehicles' shade (`vehicleShade.ts`: a ground with the pool and the sky's shade as its `aoNode`)
     const shaded = pool > 0 && takesVehicleShade(material);
+    // the moon's shadow is whole where no lamp shines and gone from `MOON_GONE` times the moon's own light on
+    const moon = keptByShadow(model), glow: N | null = moon ? float(0).toVar() : null;
     // (asked for before the `If` that uses it)
     const lies: N = (normalWorld as N).y.toVar();
     eachLamp(this.light!, P, this.field, (fixture, tint, id, hall) => {
@@ -98,11 +108,12 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
       // (how far below the lamp's horizontal the pixel lies, as a sine)
       const cut: N = mix(this.spill, 1, smoothstep(0, LAMP_CUT.sine, to.y.div(far.max(1e-3))));
       const through: N = shaded ? lampShade(P, fixture) : null;
+      if (glow) glow.addAssign(max(max(tint.x, tint.y), tint.z).mul(this.level).mul(fade).mul(cut).mul((normalWorld as N).dot(to).div(far.max(1e-3)).clamp()));
       if (coat) model.clearcoat = false;
       const lobes: N[] = glint ? [context.reflectedLight.directSpecular, ...(model.clearcoat ? [model.clearcoatSpecularDirect] : [])] : [], before = lobes.map((lobe) => lobe.toVar());
       lightsNode.setupDirectLight(builder, this, {
         lightDirection: (cameraViewMatrix as N).mul(vec4(to, 0)).xyz.normalize(),
-        lightColor: colour.mul(tint).mul(through ? fade.mul(cut).mul(through) : fade.mul(cut)),
+        lightColor: colour.mul(tint).mul(mix(this.round, 1, hall)).mul(through ? fade.mul(cut).mul(through) : fade.mul(cut)),
       });
       if (coat) model.clearcoat = true;
       lobes.forEach((lobe, i) => {
@@ -115,8 +126,10 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
         // (the pool is the lamp's own light, not light from around: the occlusion three.js lays on the sum of
         // `irradiance` afterwards, the vehicles' shade from the sky, is taken out of it again)
         context.irradiance.addAssign(through ? light.mul(through).div(ambientOcclusion) : light);
+        if (glow) glow.addAssign(max(max(light.x, light.y), light.z));
       }
     });
+    if (moon && glow) (context.reflectedLight as unknown as { directDiffuse: N }).directDiffuse.addAssign(moon.light.mul(smoothstep(0, 1, glow.div(moon.full.mul(MOON_GONE).max(1e-4)))));
     if (shaded || material.userData.contactShade) context.irradiance.addAssign(rearIrradiance);
     // (the free mode's town: what its shops and signs throw on everything, `cityLight.ts`; not dimmed by the shade
     // from the sky, as above)
@@ -178,7 +191,7 @@ export function eachLamp(light: LampField, P: N, u: FieldUniforms, visit: (fixtu
       const fixture: N = vec3(frame.x.add(a.rg.dot(word).mul(scale.x)), scale.y.add(b.rg.dot(word).mul(scale.z)), frame.y.add(a.ba.dot(word).mul(scale.x))).toVar();
       // (a tone in the middle says: a tunnel's lamp. It is put over the ceiling, for the evenness of a row of them, and
       // what lies up there gets none of its light: `city/tunnels.ts` `RISE`)
-      const hall: N = step(abs(b.b.sub(0.5)), 0.25), below: N = mix(float(1), smoothstep(1.8, 2.05, fixture.y.sub(P.y)), hall);
+      const hall: N = step(abs(b.b.sub(0.5)), 0.25), below: N = mix(float(1), smoothstep(1.8, 2.05, fixture.y.sub(P.y)).mul(smoothstep(HALL_REACH - 2, HALL_REACH - 16, fixture.xz.sub(P.xz).length())), hall);
       visit(fixture, mix(u.warm, u.cool, b.b).mul(b.a).mul(below).toVar(), id, hall);
     });
   });

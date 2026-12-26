@@ -44,9 +44,10 @@ import { LAMP_BEAM, LAMP_CANDELA } from './render/lampField';
 import { registerLampField } from './render/lampFieldNode';
 import { LightAtlas } from './render/lightAtlas';
 import { HEADLIGHT, LightRig } from './render/LightRig';
+import { shareLamps } from './render/lampShare';
 import { BEAM, beamDetail } from './render/beamPattern';
 import { RETRO, retroLevel } from './render/retroreflect';
-import { barriersAround, lampStreak, lampsAround, mirrorLamps, showSurroundings } from './render/carSurface';
+import { barriersAround, lampStreak, lampsAround, mirrorLamps, showSurroundings, steel } from './render/carSurface';
 import { PROBE, followProbe, makeProbe, probeCut } from './render/reflectionProbe';
 import { REFLECTED, reflectScenery, reflectVehicles } from './render/reflectedScenery';
 import { VEHICLE_SHADE, shadeBodies, shownBody, type ShadeBody } from './render/vehicleShade';
@@ -352,6 +353,7 @@ export class Game {
   readonly root = new THREE.Group();
   /** how the street lamps' highlights in the cars' clear coats are drawn (render/carSurface.ts; uniforms: probes may try values) */
   readonly lampStreak = lampStreak;
+  readonly steel = steel;
   /** the headlights' level, reach and cone, their distribution, their glow in the haze: live, for a probe */
   readonly headlight = HEADLIGHT;
   readonly beam = BEAM;
@@ -828,7 +830,7 @@ export class Game {
     const racer = (carId: CarId, color?: string) => {
       if ([...standing, ...copies].some((v) => v && v.spec.id === carId && v.color === color)) return;
       const spec = jetForLivery(specForLivery(CAR_SPECS[carId], color), color);
-      const copy = new CarVisual(spec, { headlights: true, shadows: this.quality.shadows, rideHeight: 0, bodyColor: color });
+      const copy = new CarVisual(spec, { driven: true, headlights: true, shadows: this.quality.shadows, rideHeight: 0, bodyColor: color });
       // (its lamps as `createRacer` lights them: a lamp's material at 0 or not is another shader)
       copy.setHeadlights(this.env.preset.lampsOn > 0.5 ? 1 : 0.6);
       // (a car's shade boxes, measured at rest, kept for the race's frames: `CarVisual.shade`)
@@ -1208,14 +1210,17 @@ export class Game {
     // (the moon's light was far brighter than the moon up to v3.4.1 and its highlight in a clear coat next to nothing,
     // 0.04 of it: the highlight stays what it was, whatever the night's level)
     this.lights.key.coat.gain = tod === 'dawn' ? 1 : Math.min(1, 0.04 / Math.max(NIGHT.level, 0.04));
+    // (and the sheen of a metallic's flakes in that light)
+    this.lights.key.coat.flakes = tod === 'dawn' ? 0.75 : 0.22;
     // (the sun's image in it: as bright as its disc in the sky at most)
     this.lights.key.coat.most = tod === 'dawn' ? SKY.disc.value.r / this.lights.key.intensity : FREE_GLINT;
     this.scene.background = null;
-    // the lamps' light (by day they are off: what is left of them is their glass and the pools under them, faint),
-    // and their glow in the haze, as bright
-    this.lights.lamps.intensity = this.env.preset.lampsOn < 0.2 ? 0 : LAMP_CANDELA * this.env.preset.lampsOn;
+    // the lamps' light and their glow in the haze, as bright. By day they are off, their pools and their glow with them: until
+    // 12-26 a share of 0.15 stayed, orange patches on the road and orange balls round the heads in broad daylight.
+    const lamps = this.env.preset.lampsOn, burning = lamps < 0.2 ? 0 : lamps;
+    this.lights.lamps.intensity = LAMP_CANDELA * burning;
     volume.lamps = this.scenery.lamps;
-    volume.lampIntensity = LAMP_CANDELA * this.env.preset.lampsOn;
+    volume.lampIntensity = LAMP_CANDELA * burning;
     illuminateMist(this.lights.key, this.scenery.shades?.sun ?? null);
     this.lights.farShade.show(this.scenery.shades?.[tod === 'dawn' ? 'sun' : 'moon'] ?? null);
     // Under closed cloud, and where a town's light leaves nothing of the moon's (Shinjuku), nothing throws a sharp
@@ -1227,16 +1232,16 @@ export class Game {
     if (clear > 0 && !keyMap.autoUpdate) keyMap.needsUpdate = true;
     keyMap.autoUpdate = clear > 0;
     volume.density = this.env.preset.haze;
-    const lamps = this.env.preset.lampsOn;
     town.lamps = this.env.preset.night;
     town.share = this.env.preset.rain ? 0.5 : 0.45;
     // by day the vehicles' lamps are running lights (`setHeadlights` below 0.75): a reflector's return in them is
     // a few per cent of its daylit face, not the night's
     RETRO.level = retroLevel(lamps);
-    this.lights.lamps.beam = LAMP_BEAM * lamps;
+    (this.lights.lamps.beam = LAMP_BEAM * burning), (this.lights.lamps.round = 1);
     for (const m of this.scenery.nightEmissive) {
       m.userData.baseIntensity ??= m.emissiveIntensity;
-      m.emissiveIntensity = (m.userData.baseIntensity as number) * lamps;
+      // (never quite 0: three.js keys a shader by whether it is)
+      m.emissiveIntensity = (m.userData.baseIntensity as number) * (burning || 0.004);
     }
     // Tyre smoke, spray, exhaust, a gun's smoke and the rain take the light of where they are (the time of day's,
     // the street lamps', the headlights': `fx/particleLight.ts`). Until 12-16 they were drawn in a colour of their
@@ -1292,6 +1297,7 @@ export class Game {
     sim.assist = this.assist;
     sim.gripScale = this.roadGrip;
     const visual = new CarVisual(spec, {
+      driven: true,
       headlights: opts.headlights,
       shadows: this.quality.shadows,
       rideHeight: sim.rideHeight,
@@ -1781,7 +1787,10 @@ export class Game {
     // model's: `trainFaceZ`; the leading bogie, where the sim is, stands half the bogie spacing ahead of the car's origin)
     const face = t ? trainFaceZ(carId, TRAIN_CAMERA.front.up, vehicleModelKey(carId, this.player!.visual.color)) : null;
     const cab = t ? Math.max(trainNose(t) - 0.35, face === null ? -Infinity : face - trainCars(t)[0].bogies / 2 + 0.1) : 0;
-    this.chase.profile = t ? { ...TRAIN_CAMERA, front: { ...TRAIN_CAMERA.front, ahead: cab } } : CAR_SPECS[carId].bike ? BIKE_CAMERA : CAR_SPECS[carId].jet ? JET_CAMERA : CAR_SPECS[carId].tank ? TANK_CAMERA : CAR_CAMERA;
+    // a fighter: the eye of the pilot who sits in it (one place for all of them was behind the F-15's own helmet, 12-26)
+    const pilot = CAR_SPECS[carId].jet?.eye;
+    const own = CAR_SPECS[carId].eye, seat = (eye: { ahead: number; height: number }) => ({ ahead: eye.ahead, up: eye.height - this.player!.visual.rideHeight });
+    this.chase.profile = t ? { ...TRAIN_CAMERA, front: { ...TRAIN_CAMERA.front, ahead: cab } } : CAR_SPECS[carId].bike ? BIKE_CAMERA : pilot ? { ...JET_CAMERA, front: seat(pilot) } : CAR_SPECS[carId].tank ? TANK_CAMERA : own ? { ...CAR_CAMERA, front: seat(own) } : CAR_CAMERA;
     if (train !== this.cameraForTrain) this.chase.mode = train ? 'bumper' : 'chase';
     this.cameraForTrain = train;
   }
@@ -2424,6 +2433,8 @@ export class Game {
       }
       a.dip(on, dt);
     }
+    // (what a vehicle's lamps count beside the street's: `render/lampShare.ts`)
+    shareLamps(this.city && this.env.preset.lampsOn > 0.5 ? this.city.lampShare : null);
     this.lights.beams(cars);
     // (by day neither a lens nor a flame adds anything on the road: some ten lux against the sky's thousands)
     const dark = this.phase !== 'garage' && this.env.preset.lampsOn > 0.5;
@@ -3285,6 +3296,7 @@ export class Game {
       const color = offeredPaint(carId, raced);
       const spec = jetForLivery(specForLivery(CAR_SPECS[carId], color), color);
       const visual = new CarVisual(spec, {
+        driven: true,
         headlights: true,
         shadows: this.quality.shadows,
         rideHeight: (spec.clearance ?? 0.16) + spec.size.height / 2,

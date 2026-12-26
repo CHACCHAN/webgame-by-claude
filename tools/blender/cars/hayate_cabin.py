@@ -6,6 +6,7 @@ furniture, skinkit's panels). The driver sits on the car's right. Frame: that of
 import numpy as np
 
 import car_common as CC
+import driver
 import fitkit as fk
 import hayate_fittings as F
 import hayate_kit as HK
@@ -140,6 +141,7 @@ def furniture(soup, L):
         CC.arm_rest(m, s * 0.735, 0.560, -0.30, 0.24, s)
     fk.add_mesh(soup, m, group='cabin', deg=45)
     K.belts(soup, [(0.560, 1.060, -0.645), (0.555, 1.005, -0.625), (0.515, 0.880, -0.580), (0.530, 0.600, -0.460), (0.565, 0.330, -0.420)])
+    driver.sit(soup, (-0.355, 0.225, -0.480, 0.17, 20.0), ((-0.355, 0.770, 0.250), 24.0, 0.182), HO)
 
 
 PARTS = {f.__name__: f for f in (lining, cards, dash, tub, hold, furniture)}
