@@ -6,6 +6,7 @@ runs from the dials on into the middle panel, seats, small rear bench, wheel, le
 import numpy as np
 
 import car_common as CC
+import driver
 import fitkit as fk
 import hayate_kit as HK
 import panelkit as pk
@@ -137,6 +138,7 @@ def furniture(soup, L):
         CC.arm_rest(m, s * 0.775, 0.585, -0.32, 0.24, s)
     fk.add_mesh(soup, m, group='cabin', deg=45)
     K.belts(soup, [(0.565, 1.085, -0.690), (0.560, 1.030, -0.665), (0.525, 0.905, -0.585), (0.545, 0.620, -0.455), (0.585, 0.330, -0.415)])
+    driver.sit(soup, (-0.37, 0.225, -0.475, 0.15, 20.0), ((-0.37, 0.780, 0.262), 22.0, 0.182), HO)
 
 
 PARTS = {f.__name__: f for f in (lining, cards, dash, tub, hold, furniture)}

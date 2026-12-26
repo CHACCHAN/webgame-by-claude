@@ -291,8 +291,8 @@ def wing(soup, L):
     w = K.skinned(soup, P.wing(L), 'wing')
     rim = raw(0.0065)
     o = aside(sk.through(np.array(OPENING), step=0.003, closed=True))
-    i = pk.panel(SH, X, fk.loop_of(fk.inset(SH, L['insert'], 0.0021), raw(0.0020, 0.010, dim=True)), [fk.loop_of(o, rim)], h=0.03, tol=0.0002, bend=2.0, turn=20, lmin=0.003)
-    put(soup, 'paint', i, 'wing')
+    i = pk.panel(SH, X, fk.loop_of(L['insert'], P.GAP), [fk.loop_of(o, rim)], h=0.03, tol=0.0002, bend=2.0, turn=20, lmin=0.003)
+    K.skinned(soup, i, 'wing')
     c = arr(0.6950, 0.4000)
 
     def floor(Q):
@@ -550,7 +550,8 @@ def tail_lamps(soup, L):
     # the high stop lamp
     x, y0, y1 = S.STOP
     o = behind(fk.dense(sk.rounded([(-x, y0), (x, y0), (x, y1), (-x, y1)], 0.003, 3), 0.006) * [1, 1], low)
-    p = fk.plaque(low, BACK, o, 0.0012, 0.0010, depth=0.0040, bend=4.0)
+    # (3 mm proud of the plate, which is a coarse net: 1 mm over it the plate came through and cut the lamp up)
+    p = fk.plaque(low, BACK, o, 0.0030, 0.0010, depth=0.0055, h=0.012, tol=0.0001, bend=1.0)
     put(soup, 'rear_red', p[:3], both=False, uv=boxed(p[0], (-x, y0), (x, y1)))
     # the units' joint: from the band's upper edge down to the panel
     j = SH.seen(*np.array(sk.through(np.array(S.BAND_JOINT), n=20)).T, 'z', -1, far=2.7)

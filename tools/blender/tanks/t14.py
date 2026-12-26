@@ -17,7 +17,7 @@ import t14_shape as shape
 
 DIMS = dict(hull=(8.7,3.9,1.5), turretZ=0.0, ringY=2.05, trunnion=.10,
             trunnionZ=1.41, barrel=4.96, turret=(4.25,2.72,.68))
-SCHEME = dict(base='#4d5242', green='#4a5140', brown='#525443', dust='#9b8f74',
+SCHEME = dict(base='#464b3f', green='#43493d', brown='#4b4d40', dust='#979080',
               dust_strength=.10, scale=1.6, seed=14)
 ELEV = (-7., 15.)
 
@@ -126,7 +126,8 @@ def main():
         # The shared atlas always mixes three camo fields. Equalise their pigments
         # for this parade finish, retaining the specified dust, AO and steel wear.
         solid={**SCHEME,'green':SCHEME['base'],'brown':SCHEME['base']}
-        T.paint_tank(objects,mats,solid,4096,wd,marks=marks,
+        T.paint_tank(objects,mats,solid,4096,wd,marks=marks,markings=[
+                         dict(picture='t14-side',face=side,object='turret_shell',center=(x,2.32,-.55),height=.24,slab=.35) for side,x in (('left',1.25),('right',-1.25))],
                      density=lambda ob,zone: .72 if ob.name.startswith('disc_') else 1.)
     _contract(root,objects,args.stage=='full')
     total,_=T.report(root)

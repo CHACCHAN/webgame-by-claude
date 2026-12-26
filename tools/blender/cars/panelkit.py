@@ -1004,8 +1004,8 @@ def tree(objects, skip=('glass',), ground=0.0):
     return BVHTree.FromPolygons(np.concatenate(V).tolist(), np.concatenate(F).tolist(), all_triangles=True)
 
 
-def sky_share(bvh, P, N, rays=40, reach=0.6, lift=0.003):
-    """how much of the sky every point (Blender's frame) sees, 0 … 1; a hit counts less the farther it is"""
+def sky_share(bvh, P, N, rays=40, reach=0.6, lift=0.003, fade=0.7):
+    """how much of the sky every point (Blender's frame) sees, 0 … 1; a hit counts less the farther it is (by `fade` at the end of the reach)"""
     D = hemisphere(rays)
     out = np.empty(len(P))
     cast = bvh.ray_cast
@@ -1021,7 +1021,7 @@ def sky_share(bvh, P, N, rays=40, reach=0.6, lift=0.003):
         for w in W:
             hit = cast(o, w, reach)[3]
             if hit is not None:
-                s += 1.0 - 0.7 * hit / reach
+                s += 1.0 - fade * hit / reach
         val[q] = 1 - s / rays
     out = val[inv.ravel()]
     return np.clip(out, 0, 1)
@@ -1076,12 +1076,16 @@ def shade_paint(objects, bvh, floor=0.42, power=0.8, rays=40):
     return float(letters.mean()) if len(letters) else 1.0
 
 
-def shade_parts(objects, bvh_of, floor=0.16, power=0.9, rays=32):
-    """the sky share into the vertex colour `Col` (what the atlas materials multiply into their colour)"""
+def shade_parts(objects, bvh_of, floor=0.16, power=0.9, rays=32, inside=False):
+    """
+    The sky share into the vertex colour `Col` (what the atlas materials multiply into their colour). inside: a cabin. The roof keeps the
+    sky out however high it is: light comes in through the panes only (with the short reach of the outer parts a seat stood in
+    the light of the open air, and the gear lever shone out of the rear window like a chessman).
+    """
     for o in objects:
         bvh, low = bvh_of(o)
         P, N, _ = mesh_arrays(o)
-        s = np.maximum(sky_share(bvh, P, N, rays, 0.55, 0.004), 0)
+        s = np.maximum(sky_share(bvh, P, N, rays, 2.6, 0.004, 0.0) if inside else sky_share(bvh, P, N, rays, 0.55, 0.004), 0)
         c = np.ones((len(P), 4), np.float32)
         c[:, :3] = (low + (1 - low) * s ** power)[:, None]
         me = o.data

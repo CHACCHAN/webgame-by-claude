@@ -88,7 +88,7 @@ T = {
                  horns=1,horn_height=.063,horn_width=.040,sag=.018,pad_share=.72,
                  wheel_width=.46,tyre_width=.15,tyre_depth=.064,dish_depth=.031,hub_bolts=8,
                  skirt_outer=1.62),
-    'tile_links':8, 'tyre_colour':'#2C2E29', 'track_colour':'#59564C',
+    'tile_links':8, 'tyre_colour':'#2C2E29', 'track_colour':'#5c4a3a',
     # For each station of the half-outline: three corresponding (|x|,z) points.
     # The first two make a flat beside the gun; the long slant starts at the second.
     'turret': dict(
@@ -147,10 +147,10 @@ T = {
                 bore=.120,bore_recess=.154,
                 reference=(-.13,1.97,5.53),ref_size=(.11,.10,.17),ref_glass=(.081,.069,.004),
                 dots=(-.022,0.,.022),dot_r=.006),
-    'zones':dict(camo_drop=('#34372F',.0,.91),race_contact=('#363831',.28,.78),skirt_rubber=('#34372F',.00,.91), amber=('#ad6926',.06,.38),
+    'zones':dict(camo_drop=('#34372F',.0,.91),race_contact=('#363831',.28,.78),skirt_rubber=('#2d2f31',.00,.66), amber=('#ad6926',.06,.38),
                  rack_mesh=('#4b5042',.35,.79), sensor=('#8d9282',.03,.73)),
-    'paint':dict(pattern='type10',brown_fraction=.42,base='#435349',green='#435349',brown='#645A48',dust='#a79778',
-                 dust_strength=.11,scale=1.,seed=10,drop_gain=.80,drop_dirt=(.10,.30),
+    'paint':dict(pattern='type10',brown_fraction=.42,base='#43524d',green='#43524d',brown='#5f574e',dust='#a0968a',
+                 dust_strength=.07,scale=1.,seed=10,drop_gain=1.,drop_camo=.10,drop_dirt=(.02,.10),
                  gun_crossing_z=4.18,gun_oblique=(.37,.30)),
 }
 
@@ -297,7 +297,7 @@ def _h_skirts(parts,side,s,marks):
             parts.append(K.slab(loop if side>0 else loop[::-1],d['gauge'],'camo_drop'))
     def ribs(spec):
         return [[(side*x,y,z) for x,y,z in row] for row in spec['ribs']]
-    ap=s['apron']; parts.append(K.mudguard(ribs(ap),ap['gauge']))
+    ap=s['apron']; parts.append(K.mudguard(ribs(ap),ap['gauge'],'skirt_rubber'))  # (sheets of rubber hang before the tracks)
     inner,outer=ap['ribs'][0]; w=outer[0]-inner[0]; cx,sy,sz=np.mean(ribs(ap)[0],axis=0)
     parts.append(K.cbox((cx,sy,sz),(w,ap['strap_h'],ap['strap_depth']),.003))
     parts.append(K.bolt_row(marks,(cx-w*.43,sy,sz+ap['strap_depth']/2),
@@ -745,7 +745,10 @@ def main():
                     drop_bottom=drops['bottom'],drop_top=drops['upper'],
                     cheek_anchor=(cx,turret['crease_y'][0],cz),bore_y=T['trunnion'][0])
         K.paint_tank(objects,mats,scheme,4096,wd,density=lambda ob,zone: .70 if ob.name.startswith('disc_') else 1.,
-                     marks=marks)
+                     marks=marks,markings=(
+                         dict(picture='type10-number',face='front',center=(-.23,.965,3.39),height=.082),
+                         dict(picture='type10-unit',face='front',center=(.20,.965,3.39),height=.082),
+                         dict(picture='type10-number',face='rear',center=(-.30,1.00,-3.6),height=.070)))
     _contract(root,objects,rg,full); total,_=K.report(root)
     if total>120000: raise ValueError(f'{total} triangles exceeds 120k')
     K.export(root,args.out); print('GLB',args.out)

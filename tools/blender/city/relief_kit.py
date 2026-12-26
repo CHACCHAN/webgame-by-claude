@@ -19,7 +19,7 @@ import struct
 import bpy
 import numpy as np
 
-SIZE = 2048
+SIZE = int(os.environ.get('SIZE', '2048'))          # (smaller only for a trial of a few parts)
 PAD = 3
 GAP = 9.0                     # m between two parts on the baking table
 
@@ -531,10 +531,13 @@ def clear():
     return sc
 
 
+ROW = {}                       # the places (x, y) of parts that are looked at in a row (`look`), not baked
+
+
 def place(p, i, across=8):
     """game axes → the baking table"""
-    ox, oy = (i % across) * GAP, (i // across) * GAP
-    return lambda v: (v[0] + ox, -v[2] + oy, v[1])
+    ox, oy, oz = ((i % across) * GAP, (i // across) * GAP, 0) if not ROW else (ROW[i][0], 0, ROW[i][1])
+    return lambda v: (v[0] + ox, -v[2] + oy, v[1] + oz)
 
 
 def build_hi(parts):
@@ -563,25 +566,30 @@ def build_hi(parts):
             objs.append(ob)
         # the wall behind it, the floor under it: only what they take of the sky
         for on, corners in ((p.wall, [(-2, -2, -0.001), (3, -2, -0.001), (3, 4, -0.001), (-2, 4, -0.001)]), (p.floor, [(-3, -0.001, -3), (-3, -0.001, 3), (3, -0.001, 3), (3, -0.001, -3)])):
-            if not on:
+            if not on and not ROW or ROW and i:
                 continue
             me = bpy.data.meshes.new(p.name + '-ground')
-            me.from_pydata([put(v) for v in corners], [], [(0, 1, 2, 3)])
+            quad = [put(v) for v in corners] if not ROW else [(-99, 0.001, 0), (99, 0.001, 0), (99, 0.001, 9), (-99, 0.001, 9)] if corners[0][2] == -0.001 else [(-99, 0.001, 0), (-99, -9, 0), (99, -9, 0), (99, 0.001, 0)]
+            me.from_pydata(quad, [], [(0, 1, 2, 3)])
             bpy.context.scene.collection.objects.link(bpy.data.objects.new(me.name, me))
     return objs
+
+
+def shown(p):
+    """the faces that are baked; to look at: all of the near level"""
+    return [q for q in p.faces if q.lod[0] == 0] if ROW else [q for c in p.charts for q in c.faces]
 
 
 def build_lo(parts):
     v, f, uv, nor = [], [], [], []
     for i, p in enumerate(parts):
         put = place(p, i)
-        for c in p.charts:
-            for q in c.faces:
-                o = len(v)
-                v += [put(x) for x in q.p]
-                f.append(tuple(range(o, o + len(q.p))))
-                uv += uv_of(q)
-                nor += [(n[0], -n[2], n[1]) for n in q.n]
+        for q in shown(p):
+            o = len(v)
+            v += [put(x) for x in q.p]
+            f.append(tuple(range(o, o + len(q.p))))
+            uv += uv_of(q)
+            nor += [(n[0], -n[2], n[1]) for n in q.n]
     me = bpy.data.meshes.new('plain')
     me.from_pydata(v, [], f)
     layer = me.uv_layers.new(name='atlas')
@@ -631,6 +639,71 @@ def bake(parts, mats, samples=24, only=None):
     return out
 
 
+def look(parts, mats, home, samples=32, bearing=35.0):
+    """the parts side by side before a wall in daylight: the fine models, then the plain ones with what was baked"""
+    sc, x = bpy.context.scene, 0.0
+    for i, p in enumerate(parts):
+        v = np.array([q for _, _, h in p.hi.values() for q in h.v])
+        lo, hi = v[:, 0].min(), v[:, 0].max()
+        ROW[i] = x - lo, (0 if p.floor else 0.25) - float(v[:, 1].min())
+        x += hi - lo + 0.35
+    top, low = max(float(np.array([q for _, _, h in p.hi.values() for q in h.v])[:, 1].max()) + ROW[i][1] for i, p in enumerate(parts)), 0.0
+    for m in mats:
+        m.show('normal')
+    cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
+    sc.collection.objects.link(cam)
+    cam.data.type, cam.data.ortho_scale = 'ORTHO', max(x + 0.2, 0.5)
+    a = math.radians(bearing)
+    mid = np.array([(x - 0.35) / 2, -0.2, (top + low) / 2])
+    cam.location = mid + 12 * np.array([math.sin(a) * 0.96, -math.cos(a) * 0.96, 0.24])
+    from mathutils import Vector
+    cam.rotation_euler = (Vector(mid) - cam.location).to_track_quat('-Z', 'Y').to_euler()
+    sc.camera = cam
+    sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN'))
+    sc.collection.objects.link(sun)
+    sun.data.energy, sun.data.angle = 3.2, 0.02
+    sun.rotation_euler = (math.radians(48), 0, math.radians(-38))
+    sc.world.use_nodes = True
+    sc.world.node_tree.nodes['Background'].inputs[0].default_value = (0.5, 0.62, 0.8, 1)
+    sc.world.node_tree.nodes['Background'].inputs[1].default_value = 0.8
+    sc.view_settings.view_transform = 'AgX'
+    W = 2200
+    sc.render.resolution_x, sc.render.resolution_y = W, int(min(1600, W * (top - low + 0.5) / (x + 0.2)))
+    sc.cycles.samples, sc.cycles.use_denoising = samples, False
+    for what in ('fine', 'plain'):
+        for o in [o for o in sc.objects if o.type == 'MESH']:
+            bpy.data.objects.remove(o)
+        if what == 'fine':
+            build_hi(parts)
+        else:
+            f = os.path.join(home, 'colour.png')
+            if not os.path.exists(f):
+                break
+            build_hi([p for p in parts])
+            for o in [o for o in sc.objects if o.type == 'MESH' and not o.name.endswith('-ground')]:
+                bpy.data.objects.remove(o)
+            ob = build_lo(parts)
+            m = bpy.data.materials.new('baked')
+            m.use_nodes = True
+            nt = m.node_tree
+            t, b = nt.nodes.new('ShaderNodeTexImage'), nt.nodes['Principled BSDF']
+            t.image = bpy.data.images.load(f)
+            t.image.alpha_mode = 'CHANNEL_PACKED'
+            nt.links.new(t.outputs[0], b.inputs['Base Color'])
+            b.inputs['Roughness'].default_value = 0.7
+            cut = m.copy()
+            nt = cut.node_tree
+            r = nt.nodes.new('ShaderNodeMath')
+            r.operation, r.inputs[1].default_value = 'GREATER_THAN', 0.5
+            nt.links.new([n for n in nt.nodes if n.type == 'TEX_IMAGE'][0].outputs[1], r.inputs[0]), nt.links.new(r.outputs[0], nt.nodes['Principled BSDF'].inputs['Alpha'])
+            ob.data.materials.append(m), ob.data.materials.append(cut)
+            for poly, c in zip(ob.data.polygons, [q.chart.cut for p in parts for q in shown(p)]):
+                poly.material_index = int(c)
+        sc.render.filepath = os.path.join(home, what + '.png')
+        bpy.ops.render.render(write_still=True)
+        print('LOOKED', what, flush=True)
+
+
 def spread(rgb, there, steps=24):
     """colours run out over what is empty, so that a cut-out's edge does not go dark"""
     rgb, there = rgb.copy(), there.copy()
@@ -654,6 +727,9 @@ def pictures(b, parts, home, into=False):
     hit = b['hit'][..., 0] > 0.5
     # (its share of a texel: four samples)
     cover = np.clip(b['hit'][..., 0], 0, 1)
+    # (an outline cut at half of it goes in steps: a little of the neighbours takes them away)
+    soft = lambda q, a: (np.roll(q, 1, a) + 2 * q + np.roll(q, -1, a)) / 4
+    cover = (cover + soft(soft(cover, 0), 1)) / 2
     col, surf, nor, opn = spread(b['colour'][..., :3], hit), spread(b['surface'][..., :3], hit), spread(b['normal'][..., :3], hit), spread(b['open'][..., :3], hit)
     alpha = np.clip(surf[..., 2], 0, 1)
     for p in parts:

@@ -30,7 +30,6 @@ def pictures(trim):
     import nextkit as NK
     trim.region('disc', *R.disc_picture(0.1295, 0.165))
     trim.region('core', *NK.core())
-    trim.region('dial_face', P.dial_picture(), 0.30, 0.0)
 
 
 LOOKS = {
@@ -50,7 +49,7 @@ u = G.BAR[1] - G.BAR[0]
 u = u / np.linalg.norm(u)
 POSE = Pose(hip=(0.921, -0.325), lean=(42, 17), head=(38, 2), grip=tuple(G.BAR[0] + u * 0.103), bar=tuple(u), peg=(0.245, 0.397, -0.274), knee=0.262, elbow=0.375, toe=12.0, out=12.0)
 RIDER = RN.Rider(POSE, G.BAR, ('#16181c', '#55c81e', '#8b9096'), ('#17191d', '#55c81e', '#c9ccd0'))
-BIKE = B.Bike('ninjah2', {'paint': '#64686e'}, G.F, G.REAR, PARTS, lambda: (P.lamp_pictures(), P.tail_picture()), SIZES, looks=LOOKS, pictures=pictures, rider=RIDER)
+BIKE = B.Bike('ninjah2', {'paint': '#64686e'}, G.F, G.REAR, PARTS, lambda: (P.lamp_pictures(), P.tail_picture()), SIZES, looks=LOOKS, pictures=pictures, rider=RIDER, dials=P.dial_picture)
 
 if __name__ == '__main__':
     B.main(BIKE)

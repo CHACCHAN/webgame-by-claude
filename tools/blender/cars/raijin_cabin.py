@@ -9,6 +9,7 @@ import math
 import numpy as np
 
 import car_common as CC
+import driver
 import fitkit as fk
 import hayate_kit as HK
 import panelkit as pk
@@ -138,6 +139,7 @@ def furniture(soup, L):
     for s in (1, -1):
         q = sk.through(np.array([(x[0], 1.190, -0.335), (x[1], 1.120, -0.330), (x[2], 0.930, -0.318), (0.700, 0.620, -0.300), (0.715, 0.330, -0.290)]) * [s, 1, 1], n=14)
         soup.add('c_leather', pk.sweep(q, (s, 0, 0.2), [(-0.022, -0.001), (0.022, -0.001), (0.022, 0.001), (-0.022, 0.001)], deg=40), group='cabin')
+    driver.sit(soup, (-0.355, 0.236, -0.090, 0.205, 20.0), ((-0.355, 0.900, 0.352), 23.0, 0.188), HO)
 
 
 PARTS = {f.__name__: f for f in (lining, cards, dash, tub, furniture)}

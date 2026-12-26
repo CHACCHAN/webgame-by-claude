@@ -17,7 +17,7 @@ from skinkit import ARCH, DOOR, GAP, HEM, REST, cut, over, space_line, upright
 SH, LO, NO = S.SHELL, S.LOWER, S.NOSE
 
 # the rims of the openings: their walls go on from the roll (an Edge each: `walls` finds its run by it)
-MOUTH_RIM, DUCT_RIM, INSERT_RIM, LAMP_RIM, RECESS_RIM = raw(0.0080), raw(0.0070), raw(0.0030, 0.012, dim=True), raw(0.0030, 0.012, dim=True), raw(0.0060)
+MOUTH_RIM, DUCT_RIM, LAMP_RIM, RECESS_RIM = raw(0.0080), raw(0.0070), raw(0.0030, 0.012, dim=True), raw(0.0060)
 SEAL = raw(0.0030)                                                          # the band of the tail lamps: a hairline of black round it
 LID = raw(0.0030, 0.0120, dim=True)                                        # round the pop-up lamps
 
@@ -108,7 +108,7 @@ def wing(L):
     joint = L['wing_joint']
     lid = L['lid_out'][:K.nearest(L['lid_out'], joint[0]) + 1]
     loop = sk.chain((L['gap_f'][::-1], DOOR), (L['foot'], REST), (L['bonnet_side'], GAP), (lid, LID), (joint, GAP), (L['arch_f'][:K.nearest(L['arch_f'], joint[-1]) + 1][::-1], ARCH), (cut(L['sill'], 0.45, None, 2), HEM), (L['wing_foot'][::-1], GAP), near=0.05)
-    return pk.panel(SH, WING_CHART, loop, [fk.loop_of(L['insert'], INSERT_RIM)])
+    return pk.panel(SH, WING_CHART, loop, [fk.loop_of(L['insert'], GAP)])
 
 
 def door(L):

@@ -17,7 +17,7 @@ const ROUND = 36;
  * the level of a lamp among many shops and of one without any (beside `street.ts`' `POWER`), and how much shining takes it half
  * way (m² of white); `sky`: how many times as much the night sky gives a place where nothing shines as a street of shops
  */
-export const LEVEL = { least: 0.2, alone: 1.2, half: 60, bend: 1.5, sky: 4 };
+export const LEVEL = { least: 0.2, alone: 0.9, half: 60, bend: 1.5, sky: 4 };
 
 /** What a tile's shops and signs shine in each cell of 8 m: m² as bright as white paper is drawn. */
 export function shineOf(glows: readonly number[]): Float32Array {
