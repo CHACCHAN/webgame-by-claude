@@ -76,8 +76,8 @@ function mast(o: StreetOut, f: Frame, x: number, z: number, d: Dice) {
   const full = d.chance(0.16);
   f.box(o.low, 0, 0, under - 0.35, under, 0.94, 0.16, SOOT);
   for (const e of [-1, 1]) hang(f.at(-e * 0.43, under - 0.33, e * 0.0835), f.at(e * 0.43, under - 0.33, e * 0.0835), 0.307, squareUv(full ? 'full' : 'room'), 1.6, seed + 19 + e, 0.05);
-  // what it throws on the ground by night: little, and white-blue
-  o.lamps.push(...f.at(0, y0, 0), 0.75, 0.05 + 0.03 * lit, y0);
+  // what it throws on the ground by night: a third of a street lamp's light, white-blue
+  o.lamps.push(...f.at(0, y0, 0), 0.75, 0.06 + 0.04 * lit, y0);
   hoop(o.low, f, 0.42), o.posts.push(x, z, 0.14, 4);
 }
 /** a bent pipe that keeps bumpers off */
@@ -107,5 +107,5 @@ function desk(o: StreetOut, f: Frame, x: number, z: number) {
   // ---- the yard's lamp: a pole behind it, a flat head that looks out over the bays
   const [X, Y, Z] = p(-0.86, 0, -0.18);
   o.tall.tube(X, Z, Y - 0.1, Y + 4.3, 0.05, 0.045, 8, POST), f.box(o.tall, -0.86, 0.06, 4.24, 4.32, 0.3, 0.5, POST), f.box(s, -0.86, 0.12, 4.232, 4.24, 0.22, 0.32, TUBE, 47);
-  o.lamps.push(...p(-0.86, 4.15, 0.12), 0.9, 0.13, 4.15), o.posts.push(X, Z, 0.08, 4);
+  o.lamps.push(...p(-0.86, 4.15, 0.12), 0.9, 0.2, 4.15), o.posts.push(X, Z, 0.08, 4);
 }

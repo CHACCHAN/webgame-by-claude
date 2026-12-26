@@ -1,6 +1,6 @@
 // Finds the town's car parks: rows of bays that belong to one yard, whose it is, where its mast stands beside the way in and
 // where the machine one pays at. For `tools/city/car-parks.ts` and its test only; the game reads the result (`carParks.json`).
-import { KIND, SHEET, type CityIndex, type Roads, type Sheet } from './format';
+import { KIND, PER, SHEET, TILE, type CityIndex, type Roads, type Sheet } from './format';
 import { withStations } from './stations';
 import { CLOSED } from './traffic/fleet';
 import { BAY, park, strips } from './traffic/parking';
@@ -32,6 +32,9 @@ export function findCarParks(index: Pick<CityIndex, 'sheets' | 'tracks'>, roads:
   };
   for (const name of index.sheets) {
     const s = withStations(sheet(name)), x0 = s.i * SHEET, z0 = s.j * SHEET;
+    /** poles, lamps, signs and trees (m): behind one of them a mast is not read */
+    const posts = s.tiles.flatMap((t, k) => (t?.props ?? []).filter((p) => p.level === 0).map((p) => [x0 + (k % PER) * TILE + p.x / 100, z0 + Math.floor(k / PER) * TILE + p.z / 100] as const));
+    const hidden = (x: number, z: number) => posts.reduce((n, [a, b]) => Math.max(n, 3 - Math.hypot(a - x, b - z)), 0);
     park(s, null, shut, ({ rows, ground: g, way, taken }) => {
       // ---- the yards: tarred ground without a wall or a fence across it
       const yard = new Int32Array(N * N).fill(-1), at = (x: number, z: number) => Math.floor((z - z0) / CELL) * N + Math.floor((x - x0) / CELL), done: typeof rows[] = [], cells: number[][] = [];
@@ -60,7 +63,7 @@ export function findCarParks(index: Pick<CityIndex, 'sheets' | 'tracks'>, roads:
         if (whose !== YARD.own) {
           // ---- the mast: a metre inside the edge, beside a wall or a fence, where nobody drives
           const list: [number, number][] = [];
-          for (const k of cells[id]) if (free(k) && by(k, 2, walk) && !by(k, 1, walk) && !by(k, 1, solid)) list.push([0.4 * Math.hypot(X(k) - gx, Z(k) - gz) + (by(k, 3, solid) ? 0 : 5) + (way[k] ? 3 : 0), k]);
+          for (const k of cells[id]) if (free(k) && by(k, 2, walk) && !by(k, 1, walk) && !by(k, 1, solid)) list.push([0.4 * Math.hypot(X(k) - gx, Z(k) - gz) + (by(k, 3, solid) ? 0 : 5) + (way[k] ? 3 : 0) + 4 * hidden(X(k), Z(k)), k]);
           let mast = -1, near: [number, number] | null = null;
           for (const [, k] of list.sort((c, d) => c[0] - d[0]).slice(0, 12)) if ((near = street(X(k), Z(k)))) { mast = k; break; }
           if (!near) whose = YARD.own;

@@ -37,6 +37,8 @@ const SET: readonly (readonly [number, number, number, number, number])[] = [
   [PROP.lamp, 1, -966.8, 905, 184], [PROP.lamp, 1, -972.4, 933, 184], [PROP.lamp, 1, -977.4, 961, 184], [PROP.lamp, 1, -983.2, 988, 179],
   // (the other side of the way round, and the heads of the islands)
   [PROP.lamp, 1, -985.3, 937.4, 56], [PROP.lamp, 1, -988.45, 954, 56], [PROP.lamp, 1, -995.4, 979, 54], [PROP.lamp, 1, -1003, 910.2, 64], [PROP.lamp, 1, -988.6, 919.4, 64],
+  // (the car park west of the terminal: black by night until it had these)
+  [PROP.lamp, 1, -1107.6, 933.2, 224], [PROP.lamp, 1, -1090.4, 941.6, 224], [PROP.lamp, 1, -1106.2, 957.2, 128],
   [PROP.piece, 4, -974.1, 943.2, 56], [PROP.piece, 4, -974.6, 946, 56], [PROP.piece, 4, -975.2, 948.8, 56], [PROP.piece, 4, -975.8, 951.6, 56], [PROP.piece, 4, -976.4, 954.4, 56],
   [PROP.piece, 8, -967.7, 911.6, 56], [PROP.piece, 8, -971.2, 927.6, 56], [PROP.piece, 5, -968, 921.4, 184], [PROP.piece, 5, -978.2, 966, 184], [PROP.piece, 5, -978.7, 968.6, 184], [PROP.piece, 8, -979.3, 971.6, 56],
   [PROP.piece, 7, -968.9, 930.8, 184], [PROP.piece, 7, -969.2, 932.2, 184],

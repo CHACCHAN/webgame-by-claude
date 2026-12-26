@@ -2,7 +2,7 @@
 // once more on one that stands out over the lane, what it costs in a frame, a meter and a condenser. Most of the houses of the
 // lanes by Hanazono are so, and one front in seven of the streets that live by night (`shops.ts` `streetFront`). DOM-free.
 import type { Look } from './houses';
-import { STUFF, paint, type Dice, type Paint, type V3 } from './mesh';
+import { STUFF, hash, paint, type Dice, type Paint, type Solids, type V3 } from './mesh';
 import { scrawl } from './scrawl';
 import { bar } from './shapes';
 import { dyed, fresh, glow, sort, type FrontOut, type Plane } from './shops';
@@ -15,8 +15,22 @@ const DOORS = [['#2c1a10', STUFF.wood], ['#46291a', STUFF.wood], ['#5c3a22', STU
 /** what the wall round it is made of: plaster of any colour, dark boards, tiles, brick */
 const SKINS = [['#c9c0ae', STUFF.plaster], ['#a79f92', STUFF.plaster], ['#6f2d26', STUFF.plaster], ['#26292f', STUFF.plaster], ['#39504a', STUFF.plaster], ['#3a2819', STUFF.wood], ['#241a14', STUFF.wood], ['#6a3d2d', STUFF.tile], ['#33403f', STUFF.tile], ['#81786a', STUFF.tile], ['#7b4030', STUFF.brick]] as const;
 const DARK = paint('#1f2123', STUFF.paint), BRASS = paint('#a88a4a', STUFF.metal), STEEL = paint('#6a6f71', STUFF.metal), GREY = paint('#b9bbb6', STUFF.paint), SOOT = paint('#33312e', STUFF.concrete);
-/** light through amber glass, and a bare bulb's */
-const AMBER: Paint = [0.5, 0.24, 0.07, STUFF.lamp], BULB: Paint = [1, 0.7, 0.4, STUFF.lamp];
+/** a bare bulb's light */
+const BULB: Paint = [1, 0.7, 0.4, STUFF.lamp];
+
+/**
+ * A pane of frosted amber glass, m along the wall and over its zero, `o` out of it: brightest where the lamp behind it hangs (`lu`, `ly`), browner and darker
+ * away from it, a shade darker where somebody's back or a bottle stands before it. (One colour for all of it was a slab of yellow light.)
+ */
+function frosted(out: Solids, f: Plane, u0: number, u1: number, y0: number, y1: number, o: number, lu: number, ly: number, level: number, seed: number) {
+  const n = Math.max(1, Math.round((u1 - u0) / 0.09)), m = Math.max(1, Math.round((y1 - y0) / 0.1)), first = out.count;
+  for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) {
+    const u = u0 + ((u1 - u0) * i) / n, y = y0 + ((y1 - y0) * j) / m, q = ((u - lu) / 0.3) ** 2 + ((y - ly) / 0.42) ** 2, near = Math.exp(-q), [x, h, z] = f.p(u, y, o);
+    const e = level * (0.1 + 0.9 * near) * (0.78 + 0.44 * hash(seed, Math.round(u * 11), Math.round(y * 7)));
+    out.vertex(x, h, z, f.nx, 0, f.nz, [0.5 * e, (0.17 + 0.08 * near) * e, (0.035 + 0.04 * near) * e, STUFF.lamp]);
+    if (i && j) { const c = first + j * (n + 1) + i; out.index.push3(c - n - 2, c - n - 1, c), out.index.push3(c - n - 2, c, c - 1); }
+  }
+}
 
 /** One bar from `u0` to `u1`; `y0`: the threshold, `wall`: puts the house's own wall there. Says where its door is (m along the wall). */
 export function snack(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, y0: number, foot: number, G: number, d: Dice, wall: WallPart): number {
@@ -33,9 +47,9 @@ export function snack(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, 
   solids.quad(at(a, y0, o), at(b, y0, o), at(b, top, o), at(a, top, o), leaf);
   for (const [p, q] of [[a, a + 0.045], [b - 0.045, b]]) f.box(low, p, q, y0, top, o, o + 0.03, frame, 11);
   f.box(low, a, b, top - 0.05, top, o, o + 0.03, frame, 40);
-  const pane = d.int(3), hand = left ? b - 0.12 : a + 0.12;
-  if (pane === 0) f.box(low, door - 0.07, door + 0.07, y0 + 0.8, y0 + 1.72, o, o + 0.012, AMBER, 8), f.box(low, door - 0.09, door - 0.07, y0 + 0.78, y0 + 1.74, o, o + 0.022, frame), f.box(low, door + 0.07, door + 0.09, y0 + 0.78, y0 + 1.74, o, o + 0.022, frame);
-  else if (pane === 1) for (let k = 0; k < 6; k++) { const q = door - 0.2 + (k % 2) * 0.21, h = y0 + 1.12 + Math.floor(k / 2) * 0.22; f.box(low, q, q + 0.19, h, h + 0.2, o, o + 0.01, AMBER, 8); }
+  const pane = d.int(3), hand = left ? b - 0.12 : a + 0.12, own = Math.imul(Math.round(f.x(door) * 10), 7907) ^ Math.round(f.z(door) * 10), level = 0.35 + 0.75 * hash(own, 1) ** 1.5, lu = door + 0.3 * (hash(own, 2) - 0.5), ly = y0 + 1.35 + 0.5 * hash(own, 3);
+  if (pane === 0) frosted(low, f, door - 0.07, door + 0.07, y0 + 0.8, y0 + 1.72, o + 0.012, lu, ly, level, own), f.box(low, door - 0.09, door - 0.07, y0 + 0.78, y0 + 1.74, o, o + 0.022, frame), f.box(low, door + 0.07, door + 0.09, y0 + 0.78, y0 + 1.74, o, o + 0.022, frame);
+  else if (pane === 1) for (let k = 0; k < 6; k++) { const q = door - 0.2 + (k % 2) * 0.21, h = y0 + 1.12 + Math.floor(k / 2) * 0.22; frosted(low, f, q, q + 0.19, h, h + 0.2, o + 0.01, lu, ly, level, own); }
   // (what does not let one see in has a plate on it instead)
   else f.board(walls, 'Y', d.pick([9, 9, 8, 27]), door - 0.09, door + 0.09, y0 + 1.42, y0 + 1.6, o + 0.006, 0, { make: MAKE.vinyl, box: CASE.white, seed: d.int(4096), wear: 0.4 });
   bar(low, at(hand, y0 + 0.88, o + 0.05), at(hand, y0 + 1.22, o + 0.05), 0.011, 0.011, 6, BRASS);
@@ -75,7 +89,7 @@ export function snack(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, 
     f.box(low, m - L / 2 - 0.02, m + L / 2 + 0.02, y0 + 1.12, y0 + 1.16 + L * 1.414, t, t + 0.02, DARK), f.board(walls, 'Q', d.pick([12, 12, 11]), m - L / 2, m + L / 2, y0 + 1.14, y0 + 1.14 + L * 1.414, t + 0.024, 0, { make: MAKE.vinyl, box: CASE.white, seed: d.int(4096), wear: 0.5 });
     if (room > 1.2 && d.chance(0.45)) {
       const c = m < (r0 + r1) / 2 ? r1 - 0.32 : r0 + 0.32;
-      f.box(low, c - 0.27, c + 0.27, y0 + 1, y0 + 1.5, t, t + 0.03, frame), f.box(low, c - 0.23, c + 0.23, y0 + 1.04, y0 + 1.46, t + 0.03, t + 0.032, [AMBER[0] * 0.55, AMBER[1] * 0.6, AMBER[2] * 0.7, STUFF.lamp], 8);
+      f.box(low, c - 0.27, c + 0.27, y0 + 1, y0 + 1.5, t, t + 0.03, frame), frosted(low, f, c - 0.23, c + 0.23, y0 + 1.04, y0 + 1.46, t + 0.032, c + 0.3 * (hash(own, 4) - 0.5), y0 + 1.5, 0.3 + 0.4 * hash(own, 5), own ^ 77);
       for (let k = -2; k <= 2; k++) f.box(low, c + k * 0.1 - 0.006, c + k * 0.1 + 0.006, y0 + 1.02, y0 + 1.48, t + 0.05, t + 0.062, STEEL);
     } else if (room > 0.75 && over) {
       const c = m < (r0 + r1) / 2 ? r1 - 0.14 : r0 + 0.14;
