@@ -9,7 +9,7 @@ import {
 } from 'three/tsl';
 import type { GameRenderer } from './RenderHost';
 import { cloudLayer, cloudMap } from './clouds';
-import { showSkyPhoto, type SkyPhotos } from './skyPhoto';
+import { showSkyPhoto, skyOnThings, type SkyPhotos } from './skyPhoto';
 import type { Float, Vec3 } from './tslNoise';
 import { SKY, aimSky, photoAir, setSky, skyRadiance, type SkyPreset } from './sky';
 import type { TerrainData } from '../track/terrain';
@@ -253,14 +253,7 @@ export function atNightLevel(preset: Preset, level = NIGHT.level): Preset {
   return { ...preset, keyIntensity: preset.keyIntensity * share, hemiIntensity: preset.hemiIntensity * share };
 }
 
-/**
- * What the sky's light on the land by day is multiplied by (`buildEnvMap`: the diffuse light and what is rough; not the sky itself nor what mirrors it
- * sharply). The dome is all that map knows; in a street half of what lights the shade is sunlit walls, on a mountain road the sunlit slope across the valley, and
- * a camera's white balance takes its part: shaded asphalt has a B/R of 0.64 to 1.2 on photographs, and had 1.24 to 1.57 in eighteen of our eighteen views.
- * Live: `game.skylight.day.set(…)`, then the time of day again.
- */
-export const SKYLIGHT = { day: new THREE.Color(1.14, 1.0, 0.72) };
-const WHOLE = [1, 1, 1] as const;
+/** what the dome is multiplied by while the reflection environment is drawn from it (`skyOnThings`) */
 const skylight = (uniform(new THREE.Color(1, 1, 1)) as unknown as { setGroup(g: unknown): Vec3 & { value: THREE.Color } }).setGroup(renderGroup);
 
 /** land beside the road, seen from afar: what it gives back of the light on it (albedo / π) */
@@ -481,7 +474,7 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail:
       // a time of day set just then, a race's start, built this map's shaders for outputs its target does not have)
       const outputs = renderer.getMRT();
       renderer.setMRT(null);
-      if (!rig.preset.night) skylight.value.copy(SKYLIGHT.day).multiply(_key.setRGB(...(photos.dawn?.things ?? WHOLE)));
+      skylight.value.copy(skyOnThings);
       lights.envTarget = lights.pmrem.fromScene(envScene.scene, 0.02, 1, 12000, lights.envTarget ? { renderTarget: lights.envTarget } : {});
       skylight.value.setRGB(1, 1, 1);
       renderer.setMRT(outputs);

@@ -11,7 +11,7 @@ import { AIDriver, AI_PROFILES, type AILevel } from './ai/AIDriver';
 import type { VoiceId } from './audio/speech/text';
 import { RivalMind, cornerAhead, type Horn, type Moment, type RivalBrain, type Situation } from './ai/RivalMind';
 import { buildScenery, vendingSpot, type SceneryResult } from './render/TrackScenery';
-import { buildEnvironment, NIGHT, PRESETS, type EnvironmentRig, type TimeOfDay, SKYLIGHT } from './render/Environment';
+import { buildEnvironment, NIGHT, PRESETS, type EnvironmentRig, type TimeOfDay } from './render/Environment';
 import { SKY, SKY_LOOK } from './render/sky';
 import { CarVisual, TAIL_LAMP } from './render/CarVisual';
 import { jetLightSources } from './render/jetGround';
@@ -391,8 +391,7 @@ export class Game {
   readonly tone = TONE;
   /** the photographed sky of the dawn and the night (`skyPhoto.ts`), live for a probe */
   readonly skyPhoto = SKY_PHOTO;
-  /** the tint of the sky's light on the land by day; how rough a wet road is for what is wide; from which share on an image's motion counts (live) */
-  readonly skylight = SKYLIGHT;
+  /** how rough a wet road is for what is wide; from which share on an image's motion counts (live) */
   readonly filmWider = WIDER;
   readonly follow = FOLLOW;
   /** what things take from and give to the light of those beside them (`nearLight.ts`), live for a probe */
