@@ -4,6 +4,7 @@ import type { GameRenderer } from '../render/RenderHost';
 import { SurfaceArray } from '../render/surfaceArray';
 import { SURFACES } from './cladding';
 import { picture } from './pictures';
+import { finePicture } from './rooms/files';
 
 /** what the walls are read from (`cladding.ts`): the photographed set, or plain colour where its files are not to be had */
 export interface WallSet extends Pick<SurfaceArray, 'colour' | 'surface' | 'layers' | 'at' | 'upload' | 'dispose'> {
@@ -11,11 +12,12 @@ export interface WallSet extends Pick<SurfaceArray, 'colour' | 'surface' | 'laye
   upper?: THREE.Texture | null;
 }
 
+const UPPER = asset('/textures/city/rooms-upper.webp');
 /** px a surface has at each quality (`surfaceDetail` 0 … 3) */
 export const WALL_SIZE = [256, 256, 512, 1024] as const;
 
 export async function loadWalls(renderer: GameRenderer, size: number, off?: AbortSignal): Promise<WallSet> {
-  const rooms = size === WALL_SIZE[3] ? picture(asset('/textures/city/rooms-upper.webp'), 1).catch(() => null) : null;
+  const rooms = size === WALL_SIZE[3] ? finePicture(renderer, UPPER).then((p) => p ?? picture(UPPER, 1)).catch(() => null) : null;
   const set = await SurfaceArray.load(renderer, 'walls', size, SURFACES, off).catch((e) => {
     off?.throwIfAborted();
     console.warn(`the town's walls: ${e}`);
