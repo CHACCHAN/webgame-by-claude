@@ -23,7 +23,7 @@ export interface Metering {
  * white balance where the camera has opened by a stop or more: that is a place in the shade, lit by the blue of the sky, and a camera
  * takes a good part of that blue away (white paint in a street was as blue as (130, 145, 174)). By night it never opens (`METERING`).
  */
-export const METER = { even: uniform(-3), share: uniform(0), bounds: uniform(new THREE.Vector2(0, 0)), shade: uniform(new THREE.Vector3(1.09, 0.995, 0.85)), read: async (): Promise<number[]> => [1, 0] };
+export const METER = { even: uniform(-3), share: uniform(0), bounds: uniform(new THREE.Vector2(0, 0)), shade: uniform(new THREE.Vector3(1.05, 1, 0.92)), read: async (): Promise<number[]> => [1, 0] };
 
 /** how pictures are exposed from now on (with a time of day: `Environment`) */
 export function setMetering(m: Metering) {

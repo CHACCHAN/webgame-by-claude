@@ -36,6 +36,8 @@ export const NEAR = {
   most: uniform(1.5),
   /** … and how much of a signal colour's light (a lit tail lens): all by night; by day the lens is drawn as bright as it looks, but the road beside it sees none of it */
   lamps: uniform(1),
+  /** 1: only what faces a surface lights it (0: whatever stands beside it, for a pair) */
+  facing: uniform(1),
   /** how far things take part (m), and how much farther per metre of distance */
   reach: uniform(2.5),
   wider: uniform(0.02),
@@ -68,6 +70,12 @@ export function nextNear() {
   lamplit.value = cityLight.on > 0 && cityLight.glow > 1 ? 1 : 0;
 }
 
+/** the normal a material left in the third and fourth channel (an octahedron unfolded; three's view has y up and z towards the eye), in screen space */
+const unfolded = (m: N): N => {
+  const z: N = float(1).sub(m.z.abs()).sub(m.w.abs()).toVar(), t: N = z.negate().max(0).toVar();
+  return normalize(vec3(m.z.sub(select(m.z.greaterThanEqual(0), t, t.negate())), m.w.sub(select(m.w.greaterThanEqual(0), t, t.negate())).negate(), z.negate()));
+};
+
 /** the surface's normal in screen space (`ScreenView`), from the scene pass (`temporalTargets.ts`) or, where a material leaves none, from the depth */
 function surfaceNormal(motion: N, view: ScreenView, texel: N, at: N, p: N, d: N, P: N): N {
   const m: N = motion.load(p).toVar(), n: N = vec3(0).toVar();
@@ -78,9 +86,7 @@ function surfaceNormal(motion: N, view: ScreenView, texel: N, at: N, p: N, d: N,
     };
     n.assign(normalize(cross(along(vec2(texel.x, 0)), along(vec2(0, texel.y)))));
   }).Else(() => {
-    // (an octahedron unfolded; three's view has y up and z towards the eye)
-    const z: N = float(1).sub(m.z.abs()).sub(m.w.abs()).toVar(), t: N = z.negate().max(0).toVar();
-    n.assign(normalize(vec3(m.z.sub(select(m.z.greaterThanEqual(0), t, t.negate())), m.w.sub(select(m.w.greaterThanEqual(0), t, t.negate())).negate(), z.negate())));
+    n.assign(unfolded(m));
   });
   return select(dot(n, P).greaterThan(0), n.negate(), n);
 }
@@ -142,8 +148,11 @@ export function nearLight(colour: TextureNode, depth: TextureNode, motion: Textu
                 taken.assign(taken.bitOr(bits));
                 If(more.notEqual(uint(0)), () => {
                   const c2: N = scene.load(ivec2(q.mul(size))).rgb.max(0).toVar(), top: N = max(c2.x, max(c2.y, c2.z)).max(1e-4);
+                  // (what is seen of a thing gives its light to what it faces. A red car's sunlit flank lit the road under the car, which it has its back
+                  // to: pure red, where a photograph has the darkest place of the picture)
+                  const m: N = motion.load(ivec2(q.mul(size))).toVar(), faces: N = select(m.z.greaterThan(TUCKED), 1, smoothstep(-0.02, 0.25, dot(unfolded(m), to.div(length)).negate())).toVar();
                   const lens: N = smoothstep(0.8, 0.95, float(1).sub(min(c2.x, min(c2.y, c2.z)).div(top))).mul(smoothstep(0.5, 1, top));
-                  light.addAssign(c2.mul(min(1, NEAR.most.div(top))).mul(mix(1, NEAR.lamps, lens)).mul(float(countOneBits(more) as N)).mul(weight));
+                  light.addAssign(c2.mul(min(1, NEAR.most.div(top))).mul(mix(1, NEAR.lamps, lens)).mul(mix(1, faces, NEAR.facing)).mul(float(countOneBits(more) as N)).mul(weight));
                 });
               });
             });

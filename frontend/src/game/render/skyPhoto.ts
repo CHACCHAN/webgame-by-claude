@@ -39,10 +39,10 @@ export const PICTURES = {
   cumulus: { file: 'cumulus', sun: 7.9, gain: [0.63, 0.63, 0.65], air: { away: [0.264, 0.286, 0.316], toward: [0.72, 0.513, 0.347] } },
   fleece: { file: 'fleece', sun: 16.7, gain: [0.58, 0.575, 0.61], air: { away: [0.247, 0.316, 0.376], toward: [0.55, 0.57, 0.56] } },
   cirrus: { file: 'cirrus', sun: 5.8, gain: [0.455, 0.46, 0.475], air: { away: [0.13, 0.138, 0.17], toward: [1.033, 0.869, 0.693] } },
-  // (the night's: a day's, by the light the drawn sky had, blue as the preset's moon is)
-  moonlitCumulus: { file: 'moonlit-cumulus', sun: 43.1, gain: [0.0105, 0.0155, 0.029] },
-  moonlitTown: { file: 'moonlit-cumulus', sun: 43.1, gain: [0.0105, 0.0155, 0.029], town: 0.014 },
-  moonlitFleece: { file: 'moonlit-fleece', sun: 37.8, gain: [0.0115, 0.017, 0.0285] },
+  // (the night's: a day's, by the light the drawn sky had, as white as the preset's moon is)
+  moonlitCumulus: { file: 'moonlit-cumulus', sun: 43.1, gain: [0.0133, 0.0153, 0.0226] },
+  moonlitTown: { file: 'moonlit-cumulus', sun: 43.1, gain: [0.0133, 0.0153, 0.0226], town: 0.014 },
+  moonlitFleece: { file: 'moonlit-fleece', sun: 37.8, gain: [0.0144, 0.0165, 0.0245] },
 } satisfies Record<string, SkyPicture>;
 type Picture = keyof typeof PICTURES;
 /** its address, with the stamp of what is in it */
