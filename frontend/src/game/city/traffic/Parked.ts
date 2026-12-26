@@ -4,7 +4,7 @@
 import type * as THREE from 'three';
 import { SHEET } from '../format';
 import type { Kind } from './fleet';
-import { BAY, HOW, STAND, STRIPE } from './parking';
+import { BAY, BUS, HOW, STAND, STRIPE } from './parking';
 import { wanted } from './schedule';
 import { Car, MODE, type Build, type Ground, type Traffic } from './Traffic';
 
@@ -37,6 +37,8 @@ export class Parked {
   private readonly drops: { type: number; upTo: number }[] = [];
   /** … and of those that wait at the kerbs for a fare */
   private readonly taxis: { type: number; upTo: number }[] = [];
+  /** what stands at its terminal, −1 = none */
+  private readonly bus: number;
   private last = -1e9;
   private x = NaN;
   private z = NaN;
@@ -47,6 +49,7 @@ export class Parked {
     let upTo = 0, till = 0, rank = 0;
     fleet.forEach((k, type) => k.waits && this.taxis.push({ type, upTo: (rank += k.share / cabs) }));
     fleet.forEach((k, type) => k.drops && this.drops.push({ type, upTo: (till += k.drops / calls) }));
+    this.bus = fleet.findIndex((k) => k.heavy?.calls);
     fit.forEach((s, type) => s && this.pick.push({ type, upTo: (upTo += s / sum) }));
   }
 
@@ -78,7 +81,7 @@ export class Parked {
           continue;
         }
         if (d > NEAR) continue;
-        const dice = s.stands[i + 3], id = Math.floor(dice * 8192), how = Math.floor(dice), waits = how === HOW.waits, stops = how === HOW.stops, list = waits ? this.taxis : stops ? this.drops : this.pick, type = (list.find((p) => dice % 1 < p.upTo) ?? list[list.length - 1])?.type ?? -1;
+        const dice = s.stands[i + 3], id = Math.floor(dice * 8192), how = Math.floor(dice), bus = dice >= BUS, waits = bus || how === HOW.waits, stops = how === HOW.stops, list = waits ? this.taxis : stops ? this.drops : this.pick, type = bus ? this.bus : ((list.find((p) => dice % 1 < p.upTo) ?? list[list.length - 1])?.type ?? -1);
         if (type < 0) continue;
         // (nobody sees it come: a sheet may be told late)
         if (!wanted(id, traffic.share) || (d < NEAR - 2 * STEP && !traffic.fresh && traffic.seen(x, NaN, z))) continue;

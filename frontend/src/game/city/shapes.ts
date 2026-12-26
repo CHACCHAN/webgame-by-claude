@@ -6,6 +6,7 @@ import type { Paint, Solids, V3 } from './mesh';
 export function bar(out: Solids, a: V3, b: V3, r0: number, r1: number, n: number, c: Paint) {
   const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l = Math.hypot(dx, dy, dz);
   if (l < 1e-3) return;
+  n = out.sides(n);
   const ux = dx / l, uy = dy / l, uz = dz / l, s = Math.abs(uy) > 0.9 ? [1, 0, 0] : [0, 1, 0];
   let px = uy * s[2] - uz * s[1], py = uz * s[0] - ux * s[2], pz = ux * s[1] - uy * s[0];
   const pl = Math.hypot(px, py, pz);
@@ -65,6 +66,7 @@ export function rounded(out: Solids, x: number, z: number, y0: number, y1: numbe
 
 /** something turned on a lathe: round (x, z), through these heights and radii, `n` sides */
 export function turned(out: Solids, x: number, z: number, profile: readonly (readonly [number, number])[], n: number, c: Paint) {
+  n = out.sides(n);
   for (let k = 0; k + 1 < profile.length; k++) {
     const [y0, r0] = profile[k], [y1, r1] = profile[k + 1], o = out.count, dy = y1 - y0, dr = r0 - r1, l = Math.hypot(dy, dr) || 1;
     for (let i = 0; i <= n; i++) {

@@ -2,6 +2,7 @@
 // seconds ahead of the clock (`schedule.ts`) and tells the page (`told.ts`). What it says about somebody is the same on
 // every machine. It rests when the page has not said for a while where the player is.
 import { decodeRoads, decodeSheet, type CityIndex, type Sheet } from '../format';
+import { withStations } from '../stations';
 import { SHEET } from '../format';
 import { LevelCrossings } from '../traffic/crossings';
 import { Places } from './places';
@@ -51,7 +52,7 @@ function load() {
     wants.sort((a, b) => away(b) - away(a));
     const name = wants.pop()!;
     loads++;
-    bytes(`${name}.bin`).then(decodeSheet).then((s) => {
+    bytes(`${name}.bin`).then(decodeSheet).then(withStations).then((s) => {
       sheets.set(name, s);
       for (const last of aim ? needless([...sheets].filter(([, q]) => q).map(([n]) => n), aim.x, aim.z) : []) sheets.delete(last), asked.delete(last);
     }).catch(() => void setTimeout(() => asked.delete(name), 4000)).finally(() => (loads--, load(), wake(0)));

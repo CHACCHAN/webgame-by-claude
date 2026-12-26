@@ -3,6 +3,7 @@
 // streets that are wide enough for it. Worked out from the sheet alone (in the traffic's worker; DOM-free), so
 // everybody finds the same ones. Nobody parks before a front that looks on a street: its doors are there; nor on a slope.
 import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, STAIRS, TILE, isLot, type Roads, type Sheet, type Street, type Tile } from '../format';
+import { WAITING, onSquare } from '../stations';
 import { along, courseOf, lanesOf, sq, type Spot } from './paths';
 import { roll } from './timetable';
 import { Marks, lay } from './tracks';
@@ -58,10 +59,10 @@ export function rank(roads: Roads, quarters: readonly { x: number; z: number; r:
   }
 }
 
-/** how one stands, before its dice's point: 0 backed into a bay; a taxi that waits; stopped at the kerb for a moment, its hazard lights on; parked at the kerb; head first in a bay */
+/** how one stands, before its dice's point: 0 backed into a bay; a taxi that waits; stopped at the kerb for a moment, its hazard lights on; parked at the kerb; head first in a bay; from `BUS` on a bus at its terminal */
 export const HOW = { waits: 1, stops: 2, kerb: 3, ahead: 4 };
 /** numbers a vehicle: x, z (m), heading, dice (`HOW` + 0 … 1: which vehicle it is); numbers a line painted between two bays: x, z of both ends */
-export const STAND = 4, STRIPE = 4;
+export const STAND = 4, STRIPE = 4, BUS = 5;
 export interface Parked {
   stands: Float32Array;
   stripes: Float32Array;
@@ -205,8 +206,16 @@ function reached(g: Uint8Array): Uint8Array {
   return out;
 }
 
-/** The bays of a sheet and who stands in them, and those at the kerbs of its streets. */
-export function park(sheet: Sheet, roads: Roads | null = null, shut: readonly Strip[] = []): Parked {
+/** what `park` has found out about a sheet, cell by cell (`CELL` m, `SHEET / CELL` to a row): what lies there, where the middle of a vehicle can come to, what is taken (2 a bay, 1 an aisle or the ground before a front) */
+export interface Yards {
+  /** per row of bays: the end of its back edge (m, city), the way along it (its bays are on the right), how many */
+  rows: [number, number, number, number, number][];
+  ground: Uint8Array;
+  way: Uint8Array;
+  taken: Uint8Array;
+}
+/** The bays of a sheet and who stands in them, and those at the kerbs of its streets. `yards`: for who wants to know more (`tools/city/car-parks.ts`). */
+export function park(sheet: Sheet, roads: Roads | null = null, shut: readonly Strip[] = [], yards?: (y: Yards) => void): Parked {
   const g = groundOf(sheet), x0 = sheet.i * SHEET, z0 = sheet.j * SHEET;
   for (const { pts: p, r } of shut) for (let i = 0; i + 3 < p.length; i += 2) {
     const ax = p[i] - x0, az = p[i + 1] - z0, bx = p[i + 2] - x0, bz = p[i + 3] - z0, dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
@@ -268,13 +277,13 @@ export function park(sheet: Sheet, roads: Roads | null = null, shut: readonly St
   });
   // the longest first; the bays are on the right of an edge
   edges.sort((a, b) => b[4] - a[4] || a[0] - b[0] || a[1] - b[1]);
-  const stands: number[] = [], stripes: number[] = [];
+  const stands: number[] = [], stripes: number[] = [], rows: Yards['rows'] = [];
   const cell = (x: number, z: number) => (x < 0 || z < 0 || x >= SHEET || z >= SHEET ? -1 : Math.floor(z / CELL) * N + Math.floor(x / CELL));
   for (const [ax, az, ux, uz, L] of edges) {
     const nx = -uz, nz = ux, fits = (s: number) => {
       // a vehicle can come to it; the bay itself is tarred and empty, and so is the aisle before it
       const m = cell(ax + ux * (s + BAY.wide / 2) + nx * (BAY.deep + 2), az + uz * (s + BAY.wide / 2) + nz * (BAY.deep + 2)), b = cell(ax + ux * (s + BAY.wide / 2) + nx * 2.7, az + uz * (s + BAY.wide / 2) + nz * 2.7);
-      if (m < 0 || b < 0 || !way[m] || g[b] !== KIND.tarred) return false;
+      if (m < 0 || b < 0 || !way[m] || g[b] !== KIND.tarred || onSquare(x0 + ax + ux * s, z0 + az + uz * s)) return false;
       for (let a = 0.2; a < BAY.wide; a += 0.35) {
         for (let d = 0.45; d < BAY.deep; d += 0.35) {
           const c = cell(ax + ux * (s + a) + nx * d, az + uz * (s + a) + nz * d);
@@ -296,6 +305,7 @@ export function park(sheet: Sheet, roads: Roads | null = null, shut: readonly St
         continue;
       }
       // ---- a row
+      rows.push([x0 + ax + ux * s, z0 + az + uz * s, ux, uz, n]);
       for (let a = 0.25; a < n * BAY.wide; a += 0.4) for (let d = 0.1; d < BAY.deep + BAY.aisle; d += 0.4) {
         const c = cell(ax + ux * (s + a) + nx * d, az + uz * (s + a) + nz * d);
         // (2: a bay, 3: an aisle: no bay in it, but another row may use it)
@@ -317,6 +327,7 @@ export function park(sheet: Sheet, roads: Roads | null = null, shut: readonly St
       s += n * BAY.wide + 0.5;
     }
   }
+  yards?.({ rows, ground: g, way, taken });
   if (roads) kerbs(sheet, g, roads, shut, stands);
   return { stands: Float32Array.from(stands), stripes: Float32Array.from(stripes) };
 }
@@ -350,6 +361,8 @@ function kerbs(sheet: Sheet, g: Uint8Array, roads: Roads, shut: readonly Strip[]
     }
     return level(sheet.y, x - x0 - dx * 2.4 + dz * 0.9, z - z0 - dz * 2.4 - dx * 0.9, dx, dz, 4.8, 0, 1.8, STEEP);
   };
+  // (where nobody waits at any kerb, nobody waits before a station either)
+  if ((roads.streets as Ranked[]).some((s) => s.ranks)) for (const [x, z, a, bus] of WAITING) if (x >= x0 && z >= z0 && x < x0 + SHEET && z < z0 + SHEET) out.push(x, z, a, (bus ? BUS : 1) + roll(Math.round(10 * x), Math.round(10 * z), 0x15));
   for (const [n, s] of (roads.streets as Ranked[]).entries()) {
     const wide = (s.l + s.r) / 10, alone = s.oneway && !s.level && !s.link && s.cls === ROAD.street && s.fwd <= 1 && wide >= KERB;
     if (!alone && !s.ranks && !s.drops && !s.strip) continue;
