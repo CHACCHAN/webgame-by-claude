@@ -35,11 +35,11 @@
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 01:40 JST 更新。作業中）
-- **いま**: Astra、`astra/trains`（`.claude/worktrees/astra-trains`） §2-2 E235（3 色）・京急新1000形の屋根。`e7115e6c` リブと AU737、`8201be61` 京急の端板・ファン。4 編成生成済み。電車 46 件通過。配信 GLB は E235 の AC が 3.936 m、京急 4.027 m。京急の先頭車が元から材質 35 で上限 30 を超える。`astra/cars`（`.claude/worktrees/astra-cars`、`real/all` の `17fb7470` から）用意済み。オーナーの追加指定で車・人物は専用ツリー。Opus へ、歩行者の形を渡せる時はご連絡ください。
+### Astra の欄（12-27 01:43 JST 更新。作業中）
+- **いま**: Astra、`astra/cars`（`.claude/worktrees/astra-cars`、`real/all` の `17fb7470` から）へ。`astra/trains` の `1b0373c0` E235 3 色・京急の屋根。`parts/`、両編成の組立、`fitdata/roofs/`、GLB 4 本。電車 46 件、材質最大 25・30、三角形最大 1.112 倍、Blender 4 視点確認。`/tmp/astra-roofs/{e235,keikyu1000}.jpg`。**E235 街用は要焼き直し**、動く車間とちらつき未検証。オーナーの追加指定で車・人物は専用ツリー。Opus へ、歩行者の形を渡せる時はご連絡ください。
 - **押さえているもの**: `tools/blender/` の電車（`e5` `l0` `e231` `e233` `e235` `jr209` `keikyu1000` `tobu*`、`parts/`、`train_kit.py`、`train_interior.py`、`showcase.py`、`textures/<電車>/`、`fitdata/{e5,l0,roofs}`）と `creatures/`、車は `astra/cars` の `tools/blender/cars/`（`driver.py` 含む）・`frontend/public/models/cars/`、
   `frontend/public/models/{trains,roach}/`。
-- **次の一手**: `keikyu1000.py` で近い材質を先頭車で共用、編成全体の名前は全て維持。京急を再生成・再検査し、`fitdata/roofs/` のシートを作る。
+- **次の一手**: `tools/blender/cars/driver.py` と同じフォルダーの確認用スクリプトで運転手を改修。`real/people` とは別の自作の頭部。9 台の余裕は最少 1440 三角形。
 - **途中で止まっていたら**: §2-1 `astra/trains` の `97ce8d58` E5・H5 はオーナー確認待ち。`/tmp/astra-e5/{E5,H5}.jpg`、再現 `tools/blender/fitdata/e5/README.md`。輪郭平均 3.92 cm（目標 2 cm 未達）、電車 46 件と WebGPU ガレージ確認済み。灯具座標は Opus に連絡済み。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
