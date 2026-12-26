@@ -47,6 +47,8 @@ export const TAA = {
   /** sharpening (0 … 1) of a picture that was not resampled, and how much more at full softness */
   sharp: uniform(0.2),
   soft: uniform(0.55),
+  /** how strongly what is brighter than the picture's white is held back along an outline (`modest`; 0: averaged as light, for a pair) */
+  white: uniform(1),
 };
 
 /**
@@ -84,6 +86,17 @@ const opened = (c: N): N => c.div(max(c.r, max(c.g, c.b)).min(0.999).oneMinus().
 const besideLight = (least: N, most: N): N => {
   const top: N = max(most.r, max(most.g, most.b)).toVar(), under: N = max(least.r, max(least.g, least.b)).max(1e-5);
   return least.mul(max(smoothstep(0.04, 0.09, top), smoothstep(1.8, 4, top.div(under)).mul(0.9)));
+};
+
+/**
+ * What a sample counts for beside others where something bright meets something dark: less, the more it outshines the picture's white. In plain light
+ * a dark pole before a lit window has no smooth edge (a pixel a fifth of which is window is still burnt out: on 12-26 every such edge stood as a stair in
+ * motion, and a gap thinner than a pixel as a row of white dots). Weighed so, half a pixel of window is a half-tone. Only along the outline of a thing or
+ * of a bright area (`rim` in `_gather`): a lamp or a glint of a pixel or two keeps its light and its bloom.
+ */
+const modest = (c: N): N => {
+  const top: N = max(c.r, max(c.g, c.b)).min(0.999);
+  return top.oneMinus().div(top.mul(TAA.white.div(EXPOSURE)).add(top.oneMinus()));
 };
 
 const toYCoCg = (c: N): N => vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25)));
@@ -199,7 +212,7 @@ export class TemporalAA extends TempNode<'vec4'> {
       const own: N = distanceAt(p).toVar();
       const near: N = own.toVar(), nearAt: N = p.toVar();
       const centre: N = vec3(0).toVar(), sum: N = vec3(0).toVar(), square: N = vec3(0).toVar();
-      const soft: N = vec3(0).toVar(), weights: N = float(0).toVar();
+      const soft: N = vec3(0).toVar(), weights: N = float(0).toVar(), calm: N = vec3(0).toVar(), calmed: N = float(0).toVar(), bright: N = float(0).toVar();
       for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
         const q: N = p.add(ivec2(x, y)).clamp(ivec2(0), px.sub(1)).toVar();
         // (a NaN of a material must not stay in the picture: `max` first)
@@ -207,6 +220,10 @@ export class TemporalAA extends TempNode<'vec4'> {
         const w: N = exp(dot(vec2(x, y).add(this._jitter), vec2(x, y).add(this._jitter)).mul(-2.29)).toVar();
         soft.addAssign(c.mul(w));
         weights.addAssign(w);
+        const m: N = modest(c).toVar();
+        calm.addAssign(c.mul(w).mul(m));
+        calmed.addAssign(w.mul(m));
+        bright.addAssign(smoothstep(0.6, 0.4, m));
         const o: N = toYCoCg(c).toVar();
         sum.addAssign(o);
         square.addAssign(o.mul(o));
@@ -265,7 +282,9 @@ export class TemporalAA extends TempNode<'vec4'> {
       const frames: N = age.mul(TAA.still).mul(covered.oneMinus()).mul(other.oneMinus()).mul(reactive.oneMinus()).mul(select(inside, this._kept, 0)).toVar();
       const speed: N = smoothstep(TAA.slow, TAA.fast, moved);
       const most: N = mix(TAA.still, TAA.move, speed).toVar();
-      const share: N = mix(max(frames.add(1).reciprocal(), most.reciprocal()), 1, reactive).toVar();
+      const plain: N = mix(max(frames.add(1).reciprocal(), most.reciprocal()), 1, reactive).toVar();
+      // (an outline of a thing, or of a bright area three texels of these nine and more: samples weighed by how they will look)
+      const rim: N = max(select(edge, 1, 0), smoothstep(2, 4, bright)).toVar();
       // the history held to the surroundings' colours (at rest, once settled, the hold is loosened: each jittered
       // frame shows other samples of a fine pattern, and would pull a settled picture about)
       const mean: N = sum.div(9).toVar(), spread: N = square.div(9).sub(mean.mul(mean)).max(0).sqrt().toVar();
@@ -275,7 +294,9 @@ export class TemporalAA extends TempNode<'vec4'> {
       const out: N = off.abs().div(box);
       const held: N = fromYCoCg(mean.add(off.div(max(out.x, max(out.y, out.z)).max(1)))).toVar();
       // (a pixel without a history shows its surroundings' soft average, not the raw sample)
-      const now: N = mix(soft.div(weights), centre, smoothstep(0, 3, frames));
+      const now: N = mix(mix(soft.div(weights), calm.div(calmed.max(1e-6)), rim), centre, smoothstep(0, 3, frames)).toVar();
+      const nowIs: N = plain.mul(modest(now)).toVar(), wasIs: N = plain.oneMinus().mul(modest(held)).toVar();
+      const share: N = mix(plain, nowIs.div(nowIs.add(wasIs).max(1e-6)), rim).toVar();
       const result: N = mix(held, now, share).max(0).toVar();
       colour.assign(vec4(result, frames.add(1).min(most).div(TAA.still)));
 

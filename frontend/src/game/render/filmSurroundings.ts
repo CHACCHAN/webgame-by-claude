@@ -77,10 +77,10 @@ class FilmSurroundingsNode extends TempNode {
 
 /**
  * How much rougher than for the lamps' streaks (`WET_ROAD.thin`, `.pool`) the water is for what is wide: the stones' slopes under a film draw a shop front out into soft
- * columns of its colours, and on photographs of wet streets no window can be told from the next but in a standing puddle. (At 1 a building's corner
+ * columns of its colours, and on photographs of wet streets no window can be told from the next but in a standing puddle. (At 1 in motion a building's corner
  * stood in the road as if cut with a ruler.) Live: `game.filmWider.value`.
  */
-export const WIDER: N = (uniform(1.7) as N).setGroup(renderGroup);
+export const WIDER: N = (uniform(1.25) as N).setGroup(renderGroup);
 const TAPS = 8;
 const maps = new WeakMap<THREE.Texture, N>();
 let node: FilmSurroundingsNode | null = null;

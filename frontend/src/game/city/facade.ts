@@ -1,16 +1,17 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, If, abs, atan, attribute, cameraPosition, cameraViewMatrix, clamp, dFdx, dFdy, float, floor, fract, fwidth, mat4, max, mix, modelWorldMatrix, normalWorldGeometry, positionLocal, positionWorld, select, smoothstep,
+  Fn, If, abs, atan, attribute, cameraPosition, cameraViewMatrix, clamp, dFdx, dFdy, float, floor, fract, fwidth, mat4, max, mix, modelWorldMatrix, normalWorldGeometry, positionLocal, positionView, positionWorld, select, smoothstep,
   sqrt, step, uint, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { LAMP_GLINT } from '../render/lampFieldNode';
+import { flatShift } from '../render/mirrorMotion';
 import { perObject } from '../render/ownRefresh';
 import { whileProbing } from '../render/reflectionProbe';
 import { retroreflective } from '../render/retroreflect';
 import { citySky } from '../render/cityLight';
 import { boardLook } from './boardLook';
-import { FACADE, intoRoom, keyOn, rnd } from './facadeKit';
+import { FACADE, intoRoom, keyOn, rnd, roomWay } from './facadeKit';
 import { FRONT, GALLERY, HAS } from './fronts';
 import { PANE } from './glazing';
 import { paneLook } from './shopFront';
@@ -111,6 +112,7 @@ export function facadeMaterial({ near, signs, rooms, shops, walls = plainWalls()
   if (!near) mat.positionNode = farMask();
   else mat.positionNode = positionLocal.add((cameraPosition as N).sub((modelWorldMatrix as N).mul(vec4(positionLocal, 1)).xyz).mul(step(abs((attribute('face', 'vec4') as N).x.sub(FRONT.board)), 0.5).mul(2.5e-4)));
   const mirrors = near && detail >= 2;
+  if (mirrors) mat.userData.mirrors = true;
   const drawWall = near ? nearWall({ set: walls, signs, rooms: rooms!, detail }) : farWall(walls);
   // (a cell of the rooms' picture in pixels: a shop or an office takes a quarter of its width, a home an eighth)
   const wide = ((rooms?.image as { width?: number } | undefined)?.width ?? 2048) / 4, tall = wide / 2;
@@ -145,6 +147,9 @@ export function facadeMaterial({ near, signs, rooms, shops, walls = plainWalls()
       If(back.greaterThan(0.5).or(uint(grid.z.add(0.5)).bitAnd(uint(HAS.balcony)).greaterThan(uint(0))).and(nor.y.greaterThan(-0.5)), () => recessed({ v, grid, face, ray }, back, { open, glass, mirror }));
       If(front.equal(FRONT.gallery), () => gallery({ u, v, L, grid, face, seed, nor }, { albedo, rough, emit, slope, open }));
     };
+    // (a room's picture lies metres behind the pane: gathered along the pane's motion it was a weave of dots beside the road, 12-26)
+    const seen: N = vec3(0, 0, 0).toVar();
+    if (mirrors) seen.assign(positionView), roomWay.assign(0);
     if (!near) wallFace();
     else {
       const metre: N = max(fwidth(wall.z), fwidth(wall.w)).max(1e-4).toVar();
@@ -163,6 +168,7 @@ export function facadeMaterial({ near, signs, rooms, shops, walls = plainWalls()
         });
       }).Else(wallFace);
     }
+    if (mirrors) If(roomWay.greaterThan(0.05), () => flatShift(seen, roomWay, emit));
     return mat4(
       vec4(albedo, clamp(rough, 0.05, 1)), vec4(emit, metal), vec4(slope, floor(clamp(open, 0, 1).mul(63)).add(clamp(sunny, 0, 0.998)), glass),
       vec4(select(sheeting.greaterThan(0), sheeting, mirror.w.negate()), mirror.xyz),

@@ -4,6 +4,7 @@ import { cityFronts } from '../render/cityLight';
 import { gathering, grain } from '../render/grain';
 import { layerTexture } from '../render/surfaceTextures';
 import { wetness } from '../render/weather';
+import { roomWay } from './facadeKit';
 import { PANE } from './glazing';
 import { SHOP } from './signs';
 
@@ -107,7 +108,7 @@ function lookIn(shops: THREE.Texture, p: N, s: N, which: N, pu: N, pv: N): N {
     });
     const miss: N = deep(found).sub(found).toVar();
     found.addAssign(clamp(miss, -0.012, 0.012).mul(0.5)), off.assign(select(best.greaterThan(8), abs(miss), best));
-    If(off.lessThan(least), () => void (least.assign(off), at.assign(place(found)), across.assign(size.x)));
+    If(off.lessThan(least), () => void (least.assign(off), at.assign(place(found)), across.assign(size.x), roomWay.assign(float(FAR).div(found).sub(FAR).max(0))));
     If(off.lessThan(0.022), () => void Break());
     cam.assign(select(abs(first).greaterThan(0.5), float(0), select(from.greaterThan(0), float(1), float(-1))));
   });
@@ -144,7 +145,7 @@ export function paneLook({ wall, face, grid, d, pu, pv, rooms, wide, tall, shops
     // (the halls of offices and hotels stand in a row at some houses: every other one is the other way round. What is written there is too small to be read)
     const way: N = select(shop.greaterThan(SHOP.reception - 0.5).and(rnd(seed, k.add(3), 83).lessThan(0.5)), float(-1), float(1)).toVar();
     const seen: N = vec3(0).toVar();
-    if (shops) seen.assign(lookIn(shops, vec2(x.mul(way), y), vec2(d.x.mul(sx).mul(way), d.y.mul(sy)).div(d.z), shop.toInt(), pu.mul(sx), pv.mul(sy)));
+    if (shops) seen.assign(lookIn(shops, vec2(x.mul(way), y), vec2(d.x.mul(sx).mul(way), d.y.mul(sy)).div(d.z), shop.toInt(), pu.mul(sx), pv.mul(sy))), roomWay.divAssign(d.z);
     else {
       const at: N = intoRoom(vec2(x.mul(way).add(ROOM[0] / 2), y), vec3(d.x.mul(sx).mul(way), d.y.mul(sy), d.z), vec3(ROOM[0], ROOM[1], 5.5)).toVar(), lod: N = max(log2(max(pu.mul(sx).div(ROOM[0]).mul(wide), pv.mul(sy).div(ROOM[1]).mul(tall))).sub(0.4), 0).toVar();
       const half: N = exp2(ceil(lod)).mul(0.5), m: N = vec2(half.div(wide), half.div(tall));
