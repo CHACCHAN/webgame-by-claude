@@ -6,9 +6,11 @@ import {
 } from 'three/tsl';
 import { beforeScene } from '../../render/beforeScene';
 import { whileProbing } from '../../render/reflectionProbe';
+import { forgetShaders, freeBuffers } from '../../render/threeFixes';
 import { FACADE, roomStrength, shine } from '../facadeKit';
 import { TILE } from '../format';
 import { CENTRED, DICE, DISPLAY, FLOORS, FRONT_NUMBERS, OUT, ROOM, ROOM_ROWS, WALLS, coatOf, crowdOf, lightOf, outOf, partsOf, pieceIs, rnd, setOf } from './fronts';
+import type { GameRenderer } from '../../render/RenderHost';
 import type { RoomFiles } from './files';
 import { THIRDS, WORDS } from './unpack';
 
@@ -111,6 +113,7 @@ export class RoomsView implements NearRooms {
   private readonly frustum = new THREE.Frustum();
   private readonly matrix = new THREE.Matrix4();
   private readonly ball = new THREE.Sphere(new THREE.Vector3(), 5);
+  private renderer: GameRenderer | null = null;
   private goal = 0;
   private last = 0;
   readonly live = ROOMS;
@@ -122,7 +125,9 @@ export class RoomsView implements NearRooms {
     this.target.texture.colorSpace = THREE.NoColorSpace;
     const g = new THREE.BufferGeometry();
     g.setDrawRange(0, 6);
-    this.mesh = new THREE.Mesh(g, roomMaterial(files, pictures));
+    const faces = new StorageBufferAttribute(files.faces, 1);
+    this.mesh = new THREE.Mesh(g, roomMaterial(faces, files, pictures));
+    this.mesh.userData.buffers = [faces];
     (this.mesh.name = 'rooms'), (this.mesh.frustumCulled = false);
     this.scene.add(this.mesh);
     this.off = beforeScene((renderer, camera, target) => this.draw(renderer, camera, target));
@@ -189,7 +194,8 @@ export class RoomsView implements NearRooms {
     reachNow = Math.min(this.goal, ROOMS.reach, Math.max(reachNow, this.goal - 8) + 12 * dt);
   }
 
-  private draw(renderer: Parameters<Parameters<typeof beforeScene>[0]>[0], camera: THREE.PerspectiveCamera, scene: THREE.RenderTarget) {
+  private draw(renderer: GameRenderer, camera: THREE.PerspectiveCamera, scene: THREE.RenderTarget) {
+    this.renderer = renderer;
     if (this.target.width !== scene.width || this.target.height !== scene.height) this.target.setSize(scene.width, scene.height);
     const eye = this.mesh.position.setFromMatrixPosition(camera.matrixWorld);
     this.mesh.updateMatrixWorld();
@@ -226,7 +232,11 @@ export class RoomsView implements NearRooms {
 
   dispose() {
     this.off(), (reachNow = 0);
-    this.mesh.geometry.dispose(), (this.mesh.material as THREE.Material).dispose(), this.target.dispose(), this.scene.clear();
+    const made = this.mesh.material as THREE.Material;
+    this.mesh.geometry.dispose(), made.dispose(), this.target.dispose();
+    // (the faces are no geometry's and the mesh stands in no world's group: 26 MB on the card, and a shader that nothing finds again, for every stay in the town)
+    if (this.renderer) freeBuffers(this.renderer, this.mesh), forgetShaders(this.renderer, [made]);
+    this.scene.clear();
   }
 }
 const NONE: Slot[] = [], NOTHING = [0, 0] as const, light = [1, 1, 1];
@@ -245,10 +255,10 @@ const roomV: N = varyingProperty('vec4', 'vRoomIn');
 /** straight up to `from`, then bending towards `top`; each colour by itself (`select` would ask red alone) */
 const knee = (x: N, from: number, top: number): N => min(x, from).add(float(1).sub(exp(max(x.sub(from), 0).div(-(top - from)))).mul(top - from));
 
-function roomMaterial(files: RoomFiles, pictures: THREE.Texture): THREE.Material {
+function roomMaterial(faces: StorageBufferAttribute, files: RoomFiles, pictures: THREE.Texture): THREE.Material {
   const mat = new MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false });
   mat.name = 'rooms';
-  const words: N = (storage(new StorageBufferAttribute(files.faces, 1), 'uint', files.faces.length) as N).toReadOnly();
+  const words: N = (storage(faces, 'uint', faces.count) as N).toReadOnly();
   mat.positionNode = Fn(() => {
     const face: N = uint(vertexIndex).div(uint(6)).toVar(), i: N = int(uint(vertexIndex).mod(uint(6))).toVar(), c: N = uint(select(i.lessThan(int(3)), i, select(i.equal(int(3)), int(0), i.sub(int(2))))).toVar();
     // which room: the last whose faces begin before this one
