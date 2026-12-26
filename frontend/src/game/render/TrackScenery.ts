@@ -209,11 +209,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
     ? (groundMaterial(look, detail, true) as unknown as THREE.MeshStandardMaterial)
     : terrainMat.clone());
   if (!detail) farMat.normalMap = null;
-  // where the two grids overlap at the near grid's border they are nearly coplanar: push the coarse
-  // mesh back in depth so the near mesh always wins instead of z-fighting (flickering hillsides)
-  farMat.polygonOffset = true;
-  farMat.polygonOffsetFactor = 2;
-  farMat.polygonOffsetUnits = 4;
+  behindNear(farMat);
   const farMesh = new THREE.Mesh(gridGeometry(terrain.far, terrain, false, gridMode), farMat);
   farMesh.name = 'terrain-far';
   group.add(farMesh);
@@ -543,6 +539,18 @@ function gridNormals(p: Float32Array, index: Uint16Array | Uint32Array) {
   return n;
 }
 
+/**
+ * The far grid's material: where the two grids overlap at the near one's border they are nearly coplanar, so the coarse one is pushed
+ * back in depth (by 1 m at 500 m) and the near one wins instead of z-fighting (flickering hillsides). By a fixed amount, never by
+ * its slope: level land towards the horizon spans kilometres a pixel, and a share of that put it behind the far plane, where the sky is
+ * drawn over it: a white line along the horizon of Edwards' lakebed.
+ */
+export function behindNear(material: THREE.Material) {
+  material.polygonOffset = true;
+  material.polygonOffsetFactor = 0;
+  material.polygonOffsetUnits = 16;
+}
+
 /** the far grid's heights with the near grid's where it lies sunk under that one (`track/terrain.ts`) */
 export function trueHeights(g: HeightGrid, terrain: TerrainData): Float32Array {
   const out = g.heights.slice(), n = terrain.near, x1 = n.x0 + (n.nx - 1) * n.cell, z1 = n.z0 + (n.nz - 1) * n.cell;
@@ -602,7 +610,7 @@ export function gridGeometry(g: HeightGrid, terrain: TerrainData, near: boolean,
   geo.setIndex(new THREE.BufferAttribute(index, 1));
   geo.setAttribute('position', pos);
   // (under the near grid the far one lies sunk. Its last row before the near grid's border, which one sees, leans as the land
-  // does, not down that step: it stood on the horizon as a white line, lit by the low sun like a wall)
+  // does, not down that step: it was lit by the low sun like a wall)
   const lies = near ? heights : trueHeights(g, terrain);
   let true3 = positions;
   if (!near) {

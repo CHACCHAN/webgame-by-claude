@@ -246,7 +246,8 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
     // (photographed under a flat light: by day and under a lamp bare stones stand paler and the binder darker than that, and a
     // stone's worn face is smooth: it glints)
     const bright = (c: Vec3) => dot(c, vec3(0.2126, 0.7152, 0.0722)) as Float;
-    const stone = clamp(bright(laid.colour).div(pick((k) => 0.2126 * k.mean[0] + 0.7152 * k.mean[1] + 0.0722 * k.mean[2])), 0.12, 3).pow(0.4) as Float;
+    // (dry, that is: in the rain binder and stones are one dark ground under the water, and what glints is the water)
+    const stone = clamp(bright(laid.colour).div(pick((k) => 0.2126 * k.mean[0] + 0.7152 * k.mean[1] + 0.0722 * k.mean[2])), 0.12, 3).pow(wet.mul(-0.75).add(0.4)) as Float;
     laid.colour = laid.colour.mul(heap ? mix(stone, float(1), heap) : stone).toVar() as unknown as Vec3;
     laid.slope = laid.slope.mul(1.45) as Vec2;
     stones = heap ? (mix(laid.colour, vec3(0.05), heap) as unknown as Vec3) : laid.colour;
@@ -466,12 +467,12 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
     rough = rough.add(fade.mul(0.068)) as Float;
     coverage = (rained ?? float(1)).mul(damp.mul(0.38).add(0.62));
   }
-  const hollow = basin.add(polish.mul(low ? 0.13 : 0.17)).sub(fresh.mul(0.08)).sub(grit.mul(0.3)) as Float;
+  const hollow = basin.add(polish.mul(low ? 0.13 : paving ? 0.17 : 0.2)).sub(fresh.mul(0.08)).sub(grit.mul(0.3)) as Float;
   const puddle = smoothstep(0.585, 0.66, hollow).mul(wet).mul(float(1).sub(iron)) as Float;
   // the stones' tops, where a thin film breaks: the lighter grains of the aggregate (as their share, also from afar)
   // (of the photographed ones the highest: told by their light, the film broke all over the pale old asphalt, and it lay in the rain as if dry)
   const tops = (laid ? smoothstep(0.62, 0.95, laid.height).mul(0.7) : clamp(dot(stones, vec3(0.2126, 0.7152, 0.0722)).sub(0.04).div(0.12), 0, 1)).mul(float(1).sub(paint)) as Float;
-  col = col.mul(mix(float(1), mix(float(low ? 0.5 : 0.38), float(0.6), paint), wet)) as unknown as Vec3;
+  col = col.mul(mix(float(1), mix(float(low ? 0.5 : 0.29), float(0.6), paint), wet)) as unknown as Vec3;
   col = mix(col, col.mul(0.85), puddle) as unknown as Vec3;
 
   mat.colorNode = vec4(col, 1);
