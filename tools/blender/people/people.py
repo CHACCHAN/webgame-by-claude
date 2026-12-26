@@ -21,6 +21,7 @@ import sys
 import time
 
 import numpy as np
+from scipy import ndimage
 from scipy.spatial import cKDTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -154,6 +155,33 @@ def bands(made):
             if band['P'].shape[1] > 3:
                 band['P'][:, -2] += (.4 * way).astype(np.float32)
             reach(band, top['name'][0])
+
+
+def blots(made):
+    """Where the cloth hung a hair inside the leg that wears it, the light worked out for it was none: an oval as dark as a burn on a pale trouser leg."""
+    for it in made['bottom']:
+        t = it['tubes'].get('leg')
+        if t is None or it['name'].endswith(':bare'):
+            continue
+        ao = t['ao'] = t['ao'].astype(float)
+        n, m = ao.shape
+        rows = np.arange(n)[:, None] / n
+        # (the leg's ring is closed: three times beside itself, so that a blot over the seam is one)
+        dark = np.tile((ao < .66) & (rows > .5) & (rows < .84), 3)
+        lab, k = ndimage.label(dark)
+        size = np.bincount(lab.ravel(), minlength=k + 1)
+        hole = ndimage.binary_dilation((lab > 0) & (size[lab] > 90), iterations=4)
+        q = np.tile(ao, 3)
+        q[hole] = np.nan
+        near = ndimage.distance_transform_edt(hole, return_distances=False, return_indices=True)
+        q = q[tuple(near)]
+        for _ in range(400):
+            q[hole] = ndimage.uniform_filter(q, 3)[hole]
+        # (and where it lies in folds on the shoe the same made black stitches of them: folds are darker below, not cut out)
+        low = np.clip((rows - .80) / .03, 0, 1) * (rows < .985)
+        soft = np.maximum(ndimage.gaussian_filter(q, 1.6), .70)
+        q = q * (1 - low) + np.maximum(np.minimum(q, soft + .06), soft - .04) * low
+        t['ao'] = q[:, m:2 * m].astype(np.float32)
 
 
 # ---- the atlas
@@ -357,6 +385,7 @@ if __name__ == '__main__':
     made = shapes(a.work, set(filter(None, a.only.split(','))), a.jobs)
     armholes(made)
     bands(made)
+    blots(made)
     where, first, second, used = pack(made)
     print('atlas', SIZE[0], 'x', used, flush=True)
     for l in range(LEVELS):

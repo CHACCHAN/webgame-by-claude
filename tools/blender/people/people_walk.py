@@ -266,7 +266,9 @@ class Figure:
             k = np.arange(16) * math.pi / 8
             skin = (legs[:, :, None, :2] + legs[:, :, None, 2:] * np.stack([np.sin(k), np.cos(k)], -1)).reshape(len(legs), -1, 2)
             there = np.repeat(legs[..., 2] > 0, 16, axis=1)
-            push, rest = np.full((len(legs), 8), math.tan(-.25) * H), hangs[:, None] * np.stack([np.sin(FINE), np.cos(FINE)], -1)
+            rest = hangs[:, None] * np.stack([np.sin(FINE), np.cos(FINE)], -1)
+            # (never drawn in past the middle: turned inside out the round found no leg behind it, and every long skirt had one through it at each step)
+            push = np.repeat(-np.minimum(math.tan(.25) * H, .5 * np.abs(np.sum(rest[::3] * SWAY, -1)))[None], len(legs), 0)
             for _ in range(28):
                 q = rest + np.einsum('fi,ki,id->fkd', push, SHARE, SWAY)
                 r = np.roll(q, -1, 1)
