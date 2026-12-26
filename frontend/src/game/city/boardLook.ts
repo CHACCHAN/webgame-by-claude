@@ -150,7 +150,10 @@ export function boardLook({ wall, face, grid, dx, dy, px, sheets, level, rnd }: 
     out.emit.assign(c.mul(mix(on, max(lit, 0), flat)).mul(level));
     // (in a bronze one: a paper lantern, its lamp a little under the middle; its width says where on it this ring begins, its age how high the ring is)
     const hung: N = step(abs(box.sub(CASE.bronze)), 0.5).toVar(), up: N = W.add(y.div(H).mul(wear)).sub(0.43).div(0.3);
-    out.emit.assign(mix(out.emit, c.mul(vec3(1.25, 0.95, 0.72)).mul(exp(up.mul(up).negate()).mul(1.05).add(0.22)).mul(on).mul(level), hung));
+    // (the hoops the paper is glued on, one every 3 cm)
+    const hoop: N = fract(W.add(y.div(H).mul(wear)).mul(H).div(max(wear, 0.05)).div(0.03)).toVar(), ribs: N = line(min(hoop, float(1).sub(hoop)).mul(0.03), 0.0014, px).mul(hung).toVar();
+    out.emit.assign(mix(out.emit, c.mul(vec3(1.25, 0.95, 0.72)).mul(exp(up.mul(up).negate()).mul(1.05).add(0.22)).mul(float(1).sub(ribs.mul(0.45))).mul(on).mul(level), hung));
+    out.albedo.mulAssign(float(1).sub(ribs.mul(0.3)));
     out.rough.assign(mix(mix(out.rough, 0.7, hung), 0.07, pane)), out.slope.mulAssign(float(1).sub(max(hung, pane)));
   }).ElseIf(make.equal(MAKE.plate), () => {
     // ---- enamelled metal: a turned edge, a bolt in each corner, rust that has begun there and at the rim

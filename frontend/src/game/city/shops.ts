@@ -153,16 +153,16 @@ function blade(w: Walls, f: Plane, r: Region, i: number, u: number, e: number, y
 }
 /** a paper lantern (B) hung at `u`, `o` out of the wall, its foot at `y`: `R` its girth's radius, `H` its height; what is written on it, on two sides */
 function lantern(out: FrontOut, f: Plane, u: number, y: number, o: number, R: number, H: number, i: number, lit: number, d: Dice) {
-  const seed = d.int(4096), turn = d.range(-0.7, 0.7) + (d.chance(0.4) ? 1.3 : 0), [s0, t0, s1, t1] = signUv('B', i), N = R > 0.15 ? 8 : 6, at = (k: number, r: number, h: number): V3 => { const a = turn + (k / N) * 2 * Math.PI; return f.p(u + r * Math.cos(a), y + h * H, o - r * Math.sin(a)); };
-  const rings = [[0, 0.62], [0.2, 0.97], [0.8, 0.97], [1, 0.62]] as const;
-  for (let j = 0; j < 3; j++) for (let k = 0; k < N; k++) {
+  const seed = d.int(4096), turn = d.range(-0.7, 0.7) + (d.chance(0.4) ? 1.3 : 0), [s0, t0, s1, t1] = signUv('B', i), big = R > 0.15, N = big ? 12 : 8, at = (k: number, r: number, h: number): V3 => { const a = turn + (k / N) * 2 * Math.PI; return f.p(u + r * Math.cos(a), y + h * H, o - r * Math.sin(a)); };
+  const rings: (readonly [number, number])[] = big ? [[0, 0.6], [0.08, 0.84], [0.25, 1], [0.75, 1], [0.92, 0.84], [1, 0.6]] : [[0, 0.62], [0.2, 0.97], [0.8, 0.97], [1, 0.62]];
+  for (let j = 0; j + 1 < rings.length; j++) for (let k = 0; k < N; k++) {
     const a = ((k % (N / 2)) / (N / 2)) * (s1 - s0) + s0, b = a + (s1 - s0) / (N / 2), [h0, r0] = rings[j], [h1, r1] = rings[j + 1];
     // (its width tells the shader how far up the lantern this ring begins, its age how high the ring is)
     out.walls.board(at(k, r0 * R, h0), at(k + 1, r0 * R, h0), at(k + 1, r1 * R, h1), at(k, r1 * R, h1), [Math.max(a, s0 + 0.0012), t0 + 0.001 + h0 * (t1 - t0 - 0.002), Math.min(b, s1 - 0.0012), t0 + 0.001 + h1 * (t1 - t0 - 0.002)], lit, { make: MAKE.vinyl, box: CASE.bronze, seed, W: h0, wear: h1 - h0 });
   }
   const x = f.x(u, o), z = f.z(u, o), q = f.zero + y;
   out.low.tube(x, z, q - 0.035, q + 0.012, R * 0.6, R * 0.66, N, DARK, false), out.low.tube(x, z, q + H - 0.012, q + H + 0.035, R * 0.66, R * 0.6, N, DARK, false);
-  if (N > 6) out.low.tube(x, z, q + H + 0.03, q + H + 0.2, 0.006, 0.006, 3, DARK, false);
+  if (big) out.low.tube(x, z, q + H + 0.03, q + H + 0.2, 0.006, 0.006, 3, DARK, false);
 }
 
 const ALU = paint('#8f9496', STUFF.metal), DARK = paint('#26282a', STUFF.paint), WOOD = paint('#4a2f1c', STUFF.wood), STEEL = paint('#5d6264', STUFF.metal), WHITE = paint('#d9d8d2', STUFF.paint), LENS: Paint = [1, 0.97, 0.9, STUFF.lamp];
@@ -304,7 +304,7 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
       glow(glows, f, u, 0.45, y0 + 1.25, machine(out, f, u, y0, -0.6, m), [0.9, 0.97, 1.05], 0.9, 0.5, 1.5);
     }
     if (n) out.spots?.keep(f, left ? u0 : u1 - wide, left ? u0 + wide : u1, 0.85);
-    pasted(out, f, n && left ? u0 + wide : u0, n && !left ? u1 - wide : u1, y0, -0.16, q);
+    pasted(out, f, n && left ? u0 + wide : u0, n && !left ? u1 - wide : u1, y0, -0.16, q, life);
   }
   if (shut) return;
   // ---- what goes with the trade

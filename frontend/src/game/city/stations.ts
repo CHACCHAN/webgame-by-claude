@@ -2,7 +2,7 @@
 // canopy with the station's name stands, the rank of the taxis, a map; and benches, stands for bicycles, planters and lamps
 // among what the pack brings along (`PROP`). Read by the page's workers, the traffic's and the people's alike, so that what
 // stands there is no secret to any of them. DOM-free. `squares.ts` builds it.
-import { LEVEL, PER, PROP, SHEET, TILE, type Prop, type Sheet } from './format';
+import { LEVEL, PER, PROP, RUN, SHEET, TILE, type Prop, type Sheet } from './format';
 
 export interface Station {
   /** its board in the signs' pictures (`signs.ts` `squareUv`) */
@@ -48,6 +48,12 @@ const SET: readonly (readonly [number, number, number, number, number])[] = [
   [PROP.piece, 8, -511.6, -1446.8, 64], [PROP.piece, 8, -511.6, -1449.6, 64], [PROP.piece, 5, -513, -1448.2, 192], [PROP.piece, 5, -503.9, -1441.1, 108],
 ];
 
+/** clipped hedges behind the kerbs of the islands: width (dm), then x, z … (m, city; each within one tile) */
+export const HEDGES: readonly (readonly [number, readonly number[]])[] = [
+  [9, [-985.6, 939, -986.9, 946, -988.2, 952.6]], [9, [-988.7, 955.4, -990.3, 962.6, -992.4, 970.6, -995, 977.4]],
+  [9, [-484.2, -1472.2, -489.4, -1462.2, -490.1, -1458.4, -489.5, -1454.4, -487.6, -1451.2]], [9, [-482, -1448.4, -478.6, -1448.3, -475.6, -1449.4]],
+];
+
 /** the pack's sheet with what was set by hand among its props */
 export function withStations(s: Sheet): Sheet {
   const X = s.i * SHEET, Z = s.j * SHEET;
@@ -56,6 +62,10 @@ export function withStations(s: Sheet): Sheet {
     if (!tile) continue;
     const put: Prop = { t, p, x: Math.round(100 * (x - X - i * TILE)), z: Math.round(100 * (z - Z - j * TILE)), a, level: LEVEL.ground };
     tile.props.push(put);
+  }
+  for (const [p, pts] of HEDGES) {
+    const i = Math.floor((pts[0] - X) / TILE), j = Math.floor((pts[1] - Z) / TILE), tile = i >= 0 && j >= 0 && i < PER && j < PER ? s.tiles[j * PER + i] : null;
+    tile?.runs.push({ t: RUN.hedge, p, level: LEVEL.ground, pts: pts.map((v, k) => Math.round(100 * (v - (k & 1 ? Z + j * TILE : X + i * TILE)))) });
   }
   return s;
 }

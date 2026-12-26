@@ -7,6 +7,7 @@ import type { Walls } from './houses';
 import { Dice, STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
 import { bar, disc, pipe, rounded, slack, turned } from './shapes';
 import type { Plane } from './shops';
+import { scrawl } from './scrawl';
 import { CASE, MAKE, plateUv, signUv, type Region } from './signs';
 import type { Placed, StreetOut } from './street';
 
@@ -288,7 +289,7 @@ export function backOf(o: StreetOut, pts: readonly V3[], q: { x: number; y: numb
   for (const k of h > 0.7 ? [0.26, 0.74] : [0.5]) {
     const up = y + foot + h * k, W = w * (h > 0.7 && k > 0.5 && w > 0.6 ? 0.42 : 0.6);
     o.low.box(...at(0, 0.02), up - 0.018, up + 0.018, W, 0.024, c, -s, ZINC, 63), o.low.tube(x, z, up - 0.016, up + 0.016, 0.037, 0.037, 9, STEEL, false);
-    for (const e of [-1, 1]) o.low.box(...at(0.045 * e, 0.012), up - 0.012, up + 0.012, 0.022, 0.05, c, -s, ZINC, 63);
+    if (o.fine !== false) for (const e of [-1, 1]) o.low.box(...at(0.045 * e, 0.012), up - 0.012, up + 0.012, 0.022, 0.05, c, -s, ZINC, 63);
   }
   if (h > 0.5 && seed & 1) {
     const [u0, v0, u1, v1] = signUv('Z', 11), f = 0.0325, to = (r: number, d: number): V3 => [x + c * r + s * f, y + foot + h * 0.5 + d, z - s * r + c * f], r = -w * 0.18;
@@ -313,6 +314,7 @@ export function cabinet(o: StreetOut, q: Placed, seed: number) {
     if (k === 22) torn(o.faces, (u, up, v) => at(e * (r + u), h + up, e * (0.195 + v)), w, w * 1.3, 'Y', d.pick([22, 14, 30]), d);
     else o.faces.board(at(e * r, h, e * 0.196), at(e * (r + w), h, e * 0.196), at(e * (r + w), h + w, e * 0.196), at(e * r, h + w, e * 0.196), signUv('Y', k), 0, { make: MAKE.vinyl, box: CASE.white, seed: seed + i, wear: 0.9 });
   }
+  if (o.fine !== false) for (const e of [1, -1]) if (d.chance(0.45)) scrawl(out, (r, h, v) => at(e * (r - 0.3), 0.55 + h, e * (0.1955 + v)), d.range(0.26, 0.5), 0.009, d);
   // the seam of the sheet at its back, the bolts that hold it, slots high up in its sides, the number of whoever looks after it
   out.quad(at(0.003, 0.14, -0.192), at(-0.003, 0.14, -0.192), at(-0.003, H - 0.03, -0.192), at(0.003, H - 0.03, -0.192), dark);
   for (const r of [-0.37, 0.37]) for (const h of [0.18, H - 0.09]) out.quad(at(r + 0.011, h, -0.193), at(r - 0.011, h, -0.193), at(r - 0.011, h + 0.022, -0.193), at(r + 0.011, h + 0.022, -0.193), ZINC);

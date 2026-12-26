@@ -8,6 +8,7 @@ import type { HouseOut } from './houses';
 import { Dice, STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
 import { boxOf, type Box } from './roofPlan';
 import { bar, pipe, rounded } from './shapes';
+import { scrawl } from './scrawl';
 import { CASE, MAKE, SHOP, fascia, signUv, squareUv } from './signs';
 import { FRONTS, STATIONS, placeOf, postsOf, spanOf, type Station } from './stations';
 import type { StreetOut } from './street';
@@ -172,6 +173,8 @@ export function addHoardings(o: StreetOut, borders: readonly Border[], y: (x: nu
           const [l, r] = side > 0 ? [u - W / 2, u + W / 2] : [u + W / 2, u - W / 2];
           hang(at(l, 1.1, 0.034), at(r, 1.1, 0.034), h, squareUv('works'), 0, Math.round(u * 7) & 1023, 0.35);
         }
+        // (and what somebody wrote on it by night, before the ribs were there)
+        if (o.fine !== false) for (let u = k0 * w + 3; u < k1 * w - 3; u += seed.range(8, 22)) if (seed.chance(0.3)) { const q = u; scrawl(o.low, (r, h, v) => at(q + side * r, 0.9 + h, 0.0275 + v), seed.range(0.6, 1.4), 0.026, seed); }
         stops.push(...(side < 0 ? [...at(k0 * w, 0, 0), ...at(k1 * w, 0, 0)] : [...at(k1 * w, 0, 0), ...at(k0 * w, 0, 0)]).filter((_, q) => q !== 1 && q !== 4), Math.min(g0, g1) - 0.4, Math.max(g0, g1) + hi);
       }
       if (wide) {

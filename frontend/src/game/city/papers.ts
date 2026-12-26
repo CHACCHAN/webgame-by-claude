@@ -6,6 +6,7 @@ import { PANE, type Door } from './glazing';
 import type { Dice, Paint, V3 } from './mesh';
 import { STUFF, paint } from './mesh';
 import type { FrontOut, Plane } from './shops';
+import { scrawl } from './scrawl';
 import { CASE, MAKE, SHOP, signUv, type Region } from './signs';
 import { bar } from './shapes';
 
@@ -129,8 +130,13 @@ export function dressing(out: FrontOut, f: Plane, q: On, kind: number, door: Doo
 }
 
 /** on a shutter: a notice, a bill; on one in five what is left of a few that were torn off */
-export function pasted(out: FrontOut, f: Plane, u0: number, u1: number, y0: number, o: number, d: Dice) {
+export function pasted(out: FrontOut, f: Plane, u0: number, u1: number, y0: number, o: number, d: Dice, life = 0) {
   const n = d.chance(0.5) ? 1 + d.int(3) : 0, old = d.chance(0.22) ? 1 + d.int(3) : 0, hung: [number, number, number][] = [];
+  // somebody's name, sprayed over the slats: in the bars' quarter on one shutter in four
+  if (u1 - u0 > 1.5 && d.chance(life > 0.55 ? 0.26 : 0.03 + 0.12 * life)) {
+    const w = Math.min(u1 - u0 - 0.5, d.range(0.7, 1.5)), a = d.range(u0 + 0.2, u1 - w - 0.2), y = d.range(0.75, 1.35);
+    scrawl(out.low, (r, h, e) => f.p(a + r, y0 + y + h, o + 0.01 + e), w, 0.028, d);
+  }
   for (let k = 0; k < n + old; k++) {
     const gone = k >= n, i = gone ? d.pick([22, 22, 17, 30, 31]) : d.pick([10, 11, 13, 14, 18, 20]), s = d.pick([0.21, 0.297]), u = d.range(u0 + 0.35, u1 - 0.35), y = d.range(1.05, 1.6);
     if (hung.some((h) => Math.abs(h[0] - u) < (h[2] + s) / 2 + 0.01 && Math.abs(h[1] + h[2] / 2 - y - s / 2) < (h[2] + s) / 2 + 0.01)) continue;

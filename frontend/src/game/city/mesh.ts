@@ -126,6 +126,11 @@ export class Solids {
   /** √r, √g, √b, stuff */
   private readonly look = new Fours(Uint8Array);
   readonly index = new Ints();
+  /** `plain`: below quality ultra what is round has two thirds of its sides (a third of what stands in the streets are such triangles) */
+  constructor(private readonly plain = false) {}
+  sides(n: number) {
+    return this.plain && n > 5 ? Math.max(5, Math.ceil(n * 0.65)) : n;
+  }
   get count() {
     return this.pos.n / 3;
   }
@@ -173,6 +178,7 @@ export class Solids {
   }
   /** an upright round thing of `n` sides */
   tube(x: number, z: number, y0: number, y1: number, r0: number, r1: number, n: number, paint: Paint, cap = true) {
+    n = this.sides(n);
     const o = this.count, s = (r0 - r1) / Math.max(0.01, y1 - y0), l = Math.hypot(1, s);
     for (let i = 0; i <= n; i++) {
       const a = (i / n) * Math.PI * 2, c = Math.cos(a), q = Math.sin(a);

@@ -5,7 +5,7 @@ import { RASTER, buildNear } from '../city/build';
 import { FORMAT, KIND, PER, PROP, SHEET, TILE, USE, decodeSheet, type Border, type Building, type Sheet } from '../city/format';
 import { heading } from '../city/people/ground';
 import { addHoardings, addNoses, hoarded, openRoof } from '../city/squares';
-import { STATIONS, onSquare, placeOf, postsOf, stationBodies, withStations } from '../city/stations';
+import { HEDGES, STATIONS, onSquare, placeOf, postsOf, stationBodies, withStations } from '../city/stations';
 import { Walls } from '../city/houses';
 import { Solids, Wires } from '../city/mesh';
 import type { StreetOut } from '../city/street';
@@ -144,5 +144,13 @@ describe('the ends of the islands', () => {
     const none = { ...o, low: new Solids() };
     addNoses(none, [{ left: KIND.road, right: KIND.island, closed: false, pts: [0, 0, 1000, 0, 3000, 100] }], () => 5);
     expect(none.low.count).toBe(0);
+  });
+
+  it.runIf(packed)('the hedges on the islands stand behind their kerbs', () => {
+    for (const [wide, pts] of HEDGES) for (let i = 0; i + 3 < pts.length; i += 2) {
+      const [x0, z0, x1, z1] = pts.slice(i, i + 4), l = Math.hypot(x1 - x0, z1 - z0), nx = (z1 - z0) / l, nz = -(x1 - x0) / l;
+      expect([Math.floor(x0 / TILE), Math.floor(z0 / TILE)]).toEqual([Math.floor(x1 / TILE), Math.floor(z1 / TILE)]);
+      for (let t = 0; t <= 1; t += 0.1) for (const e of [-1, 0, 1]) expect(FOOT, `${x0} ${z0} ${t} ${e}`).toContain(kindAt(x0 + (x1 - x0) * t + e * nx * (wide / 20), z0 + (z1 - z0) * t + e * nz * (wide / 20)));
+    }
   });
 });
