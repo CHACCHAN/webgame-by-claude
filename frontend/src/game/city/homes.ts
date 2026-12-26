@@ -9,6 +9,7 @@ import { FRONT, FRONTS, HAS } from './fronts';
 import { machine } from './furniture';
 import type { Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, outer, paint, type Paint, type Solids } from './mesh';
+import { noticeBoard, wallPlate } from './notices';
 import { bar } from './shapes';
 import { Plane, glow } from './shops';
 import type { Spots } from './things/spots';
@@ -353,6 +354,12 @@ function yard(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: (u: n
   if (D > 1.2) {
     if (a0 === 0) stretch(0.05, o - 0.1, false, 0.08);
     if (a1 === L) stretch(0.05, o - 0.1, false, L - 0.08);
+  }
+  if (kind < 0.75) {
+    // what the neighbours have put up along it: a board before a high wall, plates on it (dice of their own: nothing else moves)
+    const e = new Dice(l.seed * 53 + Math.round(L * 100) + 19), [p, q] = u - gate - a0 > a1 - u - gate ? [a0, u - gate - 0.3] : [u + gate + 0.3, a1], board = q - p > 2.3 && e.chance(0.12), at = board ? e.range(p + 1, q - 1) : e.range(p + 0.4, q - 0.4), g = floor(at, o + 0.12);
+    if (board) noticeBoard(out, f, at, g, o + 0.09, e), out.spots?.keep(f, at - 1, at + 1, o + 0.45, o);
+    else if (q - p > 1.2 && e.chance(0.45)) wallPlate(out, f, at, g, o + (kind < 0.4 ? 0.06 : 0.02), e, kind < 0.4 ? 0.95 : 0.85);
   }
   // ---- the gate between its posts, the letter box and the bell in one of them
   const y = floor(u, o), post = paint(d.pick(['#8a7f72', '#d3cdc0', '#5c5650', '#b7a48c']), STUFF.tile);

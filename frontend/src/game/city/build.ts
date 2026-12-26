@@ -19,7 +19,7 @@ import { straightened } from './kerbLines';
 import { bankShrubs } from './bankGreen';
 import { moundsOf, tellYards } from './mounds';
 import { nearness } from './nearness';
-import { Solids, Wires, hash, linear, small, type Buffers } from './mesh';
+import { Dice, Solids, Wires, hash, linear, small, type Buffers } from './mesh';
 import { drops } from './relief/drops';
 import { Relief as Parts } from './relief/parts';
 import { weeds } from './weeds';
@@ -27,6 +27,7 @@ import { layJobs } from './roadJobs';
 import { azaleas, beds, treeRows, treesOf, STREET_TREES, type Tree } from './planting';
 import { addRailway, addRailwayFar, beds as trackBeds } from './railway';
 import type { Boards } from './signs';
+import { addNotices } from './notices';
 import { addHoardings, addNoses, addStations, hoarded } from './squares';
 import { LAMP, addRun, addThing, type StreetOut } from './street';
 import { addStructures } from './structures';
@@ -184,7 +185,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     if (planted && r.t === RUN.hedge) azaleas(r, on, seed ^ (i * 104729), things);
     put(on);
   }
-  addHoardings(street, tile.borders, over, out.stops, tile.borders.some(hoarded) ? outlines(sheet, k) : []), addNoses(street, tile.borders, over), addStations(street, corner, TILE, over, out.stops), put(over);
+  addHoardings(street, tile.borders, over, out.stops, tile.borders.some(hoarded) ? outlines(sheet, k) : []), addNoses(street, tile.borders, over), addStations(street, corner, TILE, over, out.stops), addNotices(street, tile.borders, over, (x, z) => new Dice(seed ^ (Math.round(x) * 7919 + Math.round(z) * 104729))), put(over);
   if (relief) drops(relief, street.wires, hooks, tile.props.filter((p) => p.t === PROP.pole && p.level === LEVEL.ground).map((p) => [p.x / 100, over(p.x / 100, p.z / 100), p.z / 100]), tile.buildings);
   const above = (x: number, z: number) => (land.kind(x, z) === KIND.void ? null : over(x, z)), roof = roofUnder(above), at = (y: number) => put(() => y);
   addStructures(out, { m, at: above }, floors, tile.parts, daylight), addPortals(out, fronts, roof), addClosed(out, street, tile.parts, at);

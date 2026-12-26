@@ -58,4 +58,23 @@ window.STATION = (K) => {
     for (const x of [24, 62, 88]) fill('#fff', x, 16, 5, 96);
     fill('#7a7f84', 40, 16, 7, 96), disc(66, 60, 5, RED), fill(INK, 0, 0, w, 15), text('周辺案内図', 8, 3, 62, 9, 'ud', '#fff', { stretch: 1.4 }), text('i', 98, 2, 8, 11, 'latin', '#fff');
   });
+  // ---- what hangs in a quarter where people live (`src/game/city/notices.ts`): the head of the neighbours' notice board, two letters on it, plates on garden walls
+  const lines = (x, y, w, n, step, c = '#6b6f71') => { for (let k = 0; k < n; k++) fill(c, x, y + k * step, w * (0.55 + 0.45 * rnd()), 1.4); };
+  at(1936, 1012, 112, 20, (w, h) => { fill('#e9e7dc', 0, 0, w, h), text('朧町会', 5, 4, 30, 12, 'ud', INK, { stretch: 1.3 }), text('掲示板', 48, 3, 58, 14, 'ud', GRN, { stretch: 1.5 }); });
+  at(1936, 1032, 112, 158, (w, h) => {
+    fill('#f5f3ea', 0, 0, w, h), text('防災訓練のお知らせ', 6, 8, w - 12, 13, 'ud', RED, { stretch: 1.7 }), lines(8, 28, w - 16, 5, 6);
+    fill('#dfe9f2', 8, 62, w - 16, 44), text('日時 九月一日(日)', 12, 66, w - 26, 10, 'udr', INK, { stretch: 1.6 }), text('場所 第二小学校', 12, 80, w - 26, 10, 'udr', INK, { stretch: 1.6 }), text('雨天中止', 12, 94, 40, 9, 'udr', INK, { stretch: 1.6 });
+    lines(8, 114, w - 16, 4, 6), text('朧町会 防災部', 50, 142, 56, 9, 'udr', INK, { stretch: 1.6 });
+  });
+  at(1936, 1190, 112, 158, (w, h) => {
+    fill('#f2b12c', 0, 0, w, h), fill('#c8161d', 0, 0, w, 48), text('秋まつり', 8, 9, w - 16, 30, 'goth', '#fff', { stretch: 1.4 });
+    for (const x of [14, 40, 66, 92]) disc(x, 66, 9, '#d8322a'), fill('#2a1a12', x - 5, 55, 10, 3), fill('#2a1a12', x - 5, 75, 10, 3), fill('#f7dca0', x - 1, 60, 2, 12);
+    text('九月十四日・十五日', 8, 86, w - 16, 12, 'ud', INK, { stretch: 1.6 }), text('子どもみこし 正午', 8, 104, w - 16, 11, 'udr', INK, { stretch: 1.6 }), text('朧神社 境内', 8, 120, w - 16, 12, 'ud', INK, { stretch: 1.6 }), lines(10, 140, w - 20, 2, 6);
+  });
+  const down = (t, x, y, w, h, c) => [...t].forEach((k, i) => text(k, x, y + (i * h) / t.length, w, h / t.length - 3, 'goth', c, { stretch: 1.3 }));
+  at(1936, 1348, 56, 168, (w, h) => { fill('#f3c400', 0, 0, w, h), fill('#17191b', 0, 0, w, 5), fill('#17191b', 0, h - 5, w, 5), text('危険', 9, 10, w - 18, 20, 'goth', RED, { stretch: 1.4 }), down('とびだし注意', 13, 36, w - 26, 126, INK); });
+  at(1992, 1348, 56, 168, (w, h) => { fill(W0, 0, 0, w, h), fill(RED, 0, 0, w, 7), fill(RED, 0, h - 7, w, 7), down('駐車ご遠慮ください', 14, 13, w - 28, 144, RED); });
+  at(1936, 1516, 112, 80, (w, h) => { fill(W0, 0, 0, w, h), box(3, 3, w - 6, h - 6, RED, 2), text('私有地につき', 14, 12, w - 28, 15, 'ud', INK, { stretch: 1.6 }), text('駐車禁止', 12, 32, w - 24, 28, 'goth', RED, { stretch: 1.5 }), text('管理者', 72, 65, 30, 8, 'udr', INK, { stretch: 1.4 }); });
+  at(1936, 1596, 112, 80, (w, h) => { fill('#f3c400', 0, 0, w, h), fill('#17191b', 0, 0, w, 20), text('防犯カメラ', 14, 3, w - 28, 14, 'ud', '#f3c400', { stretch: 1.6 }), round(16, 34, 30, 16, 3, '#17191b'), disc(48, 42, 7, '#17191b'), disc(48, 42, 3, '#f3c400'), text('作動中', 60, 30, 44, 22, 'goth', INK, { stretch: 1.4 }), text('朧町会', 38, 62, 36, 9, 'udr', INK, { stretch: 1.4 }); });
+  at(1936, 1676, 112, 80, (w, h) => { fill('#e8f0e4', 0, 0, w, h), box(3, 3, w - 6, h - 6, GRN, 2), text('犬のフンは', 12, 12, w - 24, 16, 'ud', GRN, { stretch: 1.6 }), text('飼い主が', 12, 32, w - 24, 16, 'ud', INK, { stretch: 1.6 }), text('持ち帰りましょう', 12, 53, w - 24, 13, 'ud', INK, { stretch: 1.7 }); });
 };
