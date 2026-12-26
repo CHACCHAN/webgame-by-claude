@@ -333,12 +333,14 @@ export function skyRadiance(d: N, view: number | 'mirror' | 'sea'): N {
   const glare: N = pow(kd, 6).mul(0.3).add(pow(kd, 48).mul(0.6)).add(core.mul(core).div(off.mul(off).add(core.mul(core))).mul(1.4));
   col.addAssign(SKY.glare.mul(glare));
   // ---- the towns' light on the air (added after the clouds: it is in front of them)
-  const towns: N = townGlow(flat, h).mul(smoothstep(-0.16, -0.02, h)).toVar();
+  // (in rain the air between is thick enough to shine by itself down to where the town lies: cut off just under the horizon, an orange sky stood
+  // on a black sea)
+  const towns: N = townGlow(flat, h).mul(smoothstep(mix(-0.16, -0.36, SKY.overcast), mix(-0.02, -0.06, SKY.overcast), h)).toVar();
   // Looking down from the pass, the far edge of the sea is several degrees
   // below horizontal. The eye-to-water path passes through the same lit air
   // as the dome. Use exactly the dome's below-horizon limit on both sides of
   // that edge. A closed cloud deck is fully fogged at this angle.
-  const horizonAir: N = smoothstep(-0.18, -0.006, h);
+  const horizonAir: N = max(smoothstep(-0.18, -0.006, h), SKY.overcast);
   if (view === 'sea') return mix(SKY.ground, mix(col, SKY.ground, SKY.overcast).add(SKY.glow.mul(towns)), horizonAir);
   const above: N = step(0, h);
   let orb: N = float(0);
