@@ -132,11 +132,15 @@ export function weatheredConcrete(kind: WeatheredKind): MeshStandardNodeMaterial
     if (naturePhotos()) {
       // one picture a pixel, chosen by its number: mortar, the rock, or what grows in a planted field
       const mortar = layerOf('sprayed'), stone = layerOf('crag'), beds = layerOf('strata'), turf = layerOf('grass'), earth = layerOf('bank');
-      const other = step(0.5, fract(part.mul(7.3))), grown = step(0.45, own.y.mul(0.6).add(slow.b.mul(0.4)));
+      const other = step(0.5, fract(part.mul(7.3))), tuft = texture(macro, at.div(vec2(2.9, 2.3)).add(own.xy.mul(3))) as unknown as Vec4;
+      // (grass takes hold in all of them and leaves the soil bare in patches, most where water runs: whole fields of soil
+      // beside whole fields of grass were a chessboard)
+      const grown = step(own.y.mul(0.13).add(0.33), tuft.g.mul(0.62).add(tongue.a.mul(0.2)).add(slow.b.mul(0.18)));
+      const dry = line(0.36, 0.66, tuft.r.mul(0.6).add(own.w.mul(0.4)));
       const pick = (a: number, b: number, c: number, d: number, e: number) => mix(mix(float(a), mix(float(b), float(c), grown), planted), mix(float(d), float(e), other), rock) as Float;
       const seen = photo(at, pick(mortar.index, earth.index, turf.index, stone.index, beds.index), pick(mortar.metres, earth.metres, turf.metres, stone.metres * 1.5, beds.metres * 1.6), { turn: 0.03, cells: 1.15 });
       // (the rock's pictures are of a sunlit face, a mountain's under a wood is darker; a slope's grass is no lawn)
-      col = seen.colour.mul(seen.open.mul(0.4).add(0.6)).mul(mix(mix(vec3(1), mix(vec3(0.8), vec3(0.7, 0.66, 0.5), grown), planted), mix(vec3(0.62, 0.64, 0.66), vec3(0.78, 0.8, 0.8), other), rock)).mul(mix(float(1), mix(float(0.78), 1.18, own.z), ownWeight)) as unknown as Vec3;
+      col = seen.colour.mul(seen.open.mul(0.4).add(0.6)).mul(mix(mix(vec3(1), mix(vec3(0.62, 0.63, 0.6), mix(vec3(0.62, 0.55, 0.44), vec3(1.02, 0.74, 0.5), dry), grown), planted), mix(vec3(0.62, 0.64, 0.66), vec3(0.78, 0.8, 0.8), other), rock)).mul(mix(float(1), mix(float(0.78), 1.18, own.z), ownWeight)) as unknown as Vec3;
       normal = vec3(seen.slope.mul(0.5).mul(mix(float(1), 1.5, max(rock, planted))).add(0.5), 1) as unknown as Vec3;
       height = seen.height;
     } else {
@@ -211,7 +215,7 @@ export function weatheredConcrete(kind: WeatheredKind): MeshStandardNodeMaterial
     const foot = until(0.35, 1.2, at.y.add(run.a.sub(0.5).mul(0.9)) as Float);
     soil = mix(soil, foot.mul(0.55), wall) as Float;
     moss = mix(moss, clamp(foot.mul(wetland).mul(line(0.42, 0.62, slow.g)).add(holes.trail.mul(wetland).mul(line(0.4, 0.7, holes.luck.w)).mul(0.6)), 0, 1), wall) as Float;
-    lime = line(0.72, 0.86, run.b).mul(line(0.52, 0.66, tongue.g)).mul(line(0.52, 0.64, place.b)).mul(wall).mul(0.8) as Float;
+    lime = line(0.72, 0.92, run.b).mul(line(0.52, 0.66, tongue.g)).mul(line(0.52, 0.64, place.b)).mul(wall).mul(0.8) as Float;
     fallen = fallen.mul(wall.oneMinus()) as Float;
     col = mix(col, vec3(0.2, 0.2, 0.19), holes.rim.mul(wall)) as unknown as Vec3;
     col = mix(col, vec3(0.006), holes.mouth.mul(wall)) as unknown as Vec3;
@@ -245,7 +249,7 @@ export function weatheredConcrete(kind: WeatheredKind): MeshStandardNodeMaterial
       soil = clamp(soil.add(lies.mul(corner.mul(0.4).add(0.6))), 0, 1) as Float;
       moss = clamp(moss.add(lies.mul(line(0.4, 0.65, slow.g.mul(0.5).add(run.r.mul(0.5)))).mul(wetland).mul(0.8)), 0, 1) as Float;
       // (lime in some fields only, those with a leak behind them)
-      lime = line(0.68, 0.84, run.b).mul(line(0.55, 0.72, tongue.g)).mul(line(0.52, 0.64, place.b)).mul(planted.oneMinus()).mul(rock.oneMinus()).mul(0.85) as Float;
+      lime = line(0.7, 0.92, run.b).mul(line(0.55, 0.72, tongue.g)).mul(line(0.52, 0.64, place.b)).mul(planted.oneMinus()).mul(rock.oneMinus()).mul(0.85) as Float;
       // rock is dark where water stands in its clefts, not from a coping it has not got
       crust = crust.mul(mix(float(1), 0.45, max(rock, planted))) as Float;
       soil = soil.mul(mix(float(1), 0.35, max(rock, planted))) as Float;
@@ -273,12 +277,13 @@ export function weatheredConcrete(kind: WeatheredKind): MeshStandardNodeMaterial
     }
   }
   crust = crust.mul(weather) as Float;
-  lime = lime.mul(weather) as Float;
+  // (lime dries in crusts and drops, thick in the middle of a run and nothing at its edge)
+  lime = lime.mul(weather).mul(line(0.25, 0.8, run.a.mul(0.45).add(height.mul(0.35)).add(lime.mul(0.4)))) as Float;
   moss = moss.mul(weather) as Float;
   soil = soil.mul(weather) as Float;
   // (the crust sits in the pores first: what stands out is worn pale again)
   col = col.mul(mix(vec3(1), vec3(0.3, 0.3, 0.295), crust.mul(mix(float(1), 0.62, height)))) as unknown as Vec3;
-  col = mix(col, vec3(0.5, 0.49, 0.45), lime.mul(0.62)) as unknown as Vec3;
+  col = mix(col, vec3(0.46, 0.45, 0.42), lime.mul(0.55)) as unknown as Vec3;
   col = mix(col, vec3(0.052, 0.042, 0.03).mul(run.a.mul(0.9).add(0.55)), soil.mul(0.72)) as unknown as Vec3;
   col = mix(col, vec3(0.045, 0.066, 0.02).mul(cushion ?? run.g.mul(1.5).add(height.mul(0.7)).add(0.2)), moss.mul(0.86)) as unknown as Vec3;
   rough = mix(rough, float(0.97), max(moss, soil)) as Float;
