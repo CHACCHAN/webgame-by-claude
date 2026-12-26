@@ -17,7 +17,7 @@ const FELT = paint('#2f6a4c', STUFF.concrete), ALU = paint('#a2a6a6', STUFF.meta
 const PRINTS = [16, 17, 18, 19];
 
 /** a picture on a wall's face: its lower left corner at (u, y), turned by `lean` (rad) */
-function sheet(out: Out, f: Plane, u: number, y: number, w: number, h: number, o: number, uv: readonly [number, number, number, number], lean: number, seed: number, make: number, wear = 0.3) {
+export function sheet(out: Pick<Out, 'walls'>, f: Plane, u: number, y: number, w: number, h: number, o: number, uv: readonly [number, number, number, number], lean: number, seed: number, make: number, wear = 0.3) {
   const c = Math.cos(lean), s = Math.sin(lean), at = (a: number, b: number): V3 => f.p(u + w / 2 + (a - w / 2) * c - (b - h / 2) * s, y + h / 2 + (a - w / 2) * s + (b - h / 2) * c, o);
   out.walls.board(at(0, 0), at(w, 0), at(w, h), at(0, h), uv, 0, { make, box: CASE.white, seed, wear });
 }

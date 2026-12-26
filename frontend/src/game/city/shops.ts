@@ -81,6 +81,13 @@ export function dyed(out: FrontOut, f: Plane, u: number, r: Region, i: number, o
   if (c >= 0) hung(out, FAMILY[c], x, z);
   return hung(out, `${r}${i}/${best}`, x, z), i + TINT * best;
 }
+/** which of `n` looks a thing at `u` has: its own if none of that look stands within `r` m, else the one that stands furthest */
+export function elsewhere(out: FrontOut, what: string, n: number, f: Plane, u: number, r: number, own: number): number {
+  const x = f.x(u), z = f.z(u);
+  let best = own, far = nearest(out, what + own, x, z);
+  for (let k = 0; k < n && far < r; k++) { const d = nearest(out, what + k, x, z); if (d > far) (best = k), (far = d); }
+  return hung(out, what + best, x, z), best;
+}
 const FAMILY = ['red', 'yellow', 'green', 'turquoise', 'blue', 'violet'];
 /** those of a list of pictures that can hang at `u` in a colour no board within nine metres has (all of them, if none can) */
 export function unlike(out: FrontOut, f: Plane, u: number, r: Region, list: readonly number[]): readonly number[] {
