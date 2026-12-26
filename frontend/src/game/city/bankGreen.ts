@@ -126,7 +126,8 @@ export function bankShrubs(o: BankPlace, out: number[]): number {
     let seen = false;
     for (let r = STEP; r <= SEEN && !seen; r += STEP) for (let q = 0; q < 8 && !seen; q++) {
       const g = kindAt((x + r * Math.cos((q * Math.PI) / 4)) * 100, (z + r * Math.sin((q * Math.PI) / 4)) * 100);
-      seen = g >= 0 && ((STREET >> g) & 1) === 1;
+      // (along a park's own way, told as an island, a bed or two: held to the brim every slope of a park was a field of round bushes)
+      seen = g >= 0 && (((STREET >> g) & 1) === 1 || (g === KIND.island && r < 2));
     }
     if (!seen || way(x, z)) continue;
     // (… and further from such an edge than that: whether the ground itself slopes says its height a step to each side)

@@ -233,6 +233,12 @@ export const canopyDay = uniform(4.4).setGroup(renderGroup);
  * leaf masses have (1). A photographed hillside has three to five times the fine contrast these had: crowns as soft as cotton.
  */
 export const crownRelief = uniform(new THREE.Vector2(-1, 1)).setGroup(renderGroup);
+/**
+ * The same for the leaves of a near and middling crown (live for a pair: 0 = as the picture asks). From 10 m on a leaf is smaller than a texel of the mip that
+ * was read, and the crown was brush strokes; gathered over time the finer mip is leaves. A town's crowns were cut from a finer mip already.
+ */
+export const leafCrisp = uniform(-0.8).setGroup(renderGroup);
+const keenLeaves = (town: boolean): N | null => (naturePhotos() ? ((town ? mix(-0.7, leafCrisp, gathering) : leafCrisp.mul(gathering)) as N) : null);
 /** where the sun / moon stands (the direction towards it), for the shade of a hillside that faces away from it */
 const keyAt = new THREE.Vector3(0, 1, 0);
 const keyDir = (uniform(keyAt).setGroup(renderGroup) as N).onFrameUpdate(() => {
@@ -950,9 +956,9 @@ function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = fal
   // their thin twigs: a mip's alpha is the coverage, and half of it would leave the crown bald)
   const least: N = town ? mix(mix(0.5, 0.45, smoothstep(5, 50, I.dist)), 0.3, smoothstep(60, 170, I.dist)) : mix(0.5, 0.26, smoothstep(5, 50, I.dist));
   const fade: N = varying(vec4(remaining(S.x, S.y, I.lod), remaining(S.z, S.w, I.lod), (soft ? leafSpan(I.dist, least) : vec2(least, 0)) as N));
-  const tex: N = texture(kin.leaf, uv());
+  const keen = keenLeaves(town), tex: N = keen ? (texture(kin.leaf, uv()) as N).bias(keen) : texture(kin.leaf, uv());
   // (in a town from a sharper mip, which still has the gaps between the leaves)
-  const mask: N = (town ? streetLeaves(tex.bias(-0.7).a, veg, fade.z) : soft ? leafCut(tree ? tex.a.mul(turnedLeaf()) : tex.a, fade.zw, veg.a) : (!undergrowth && !tree && naturePhotos() ? tex.a.mul(faceOn()) : tex.a).greaterThan(fade.z)).and(foliageFade(I, fade.x, fade.y));
+  const mask: N = (town ? streetLeaves(keen ? tex.a : tex.bias(-0.7).a, veg, fade.z) : soft ? leafCut(tree ? tex.a.mul(turnedLeaf()) : tex.a, fade.zw, veg.a) : (!undergrowth && !tree && naturePhotos() ? tex.a.mul(faceOn()) : tex.a).greaterThan(fade.z)).and(foliageFade(I, fade.x, fade.y));
   // x: the hillside's shade; y: 0 near … 1 beyond the shadow map's reach, where nothing stands between a tree and
   // the sun in this picture: there the light through the leaves and the wet shine are taken back (a whole forest
   // glowed against a low sun, and glittered under the moon in the rain)
@@ -995,7 +1001,8 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
   if (town) mat.userData.lampSoft = LAMP_SOFT;
   else mat.userData.foliage = true;
   mat.positionNode = position(sway);
-  const texN: N = normals ? texture(kin.leafN, uv()) : vec4(0.5, 0.5, 1, 1);
+  const keen = keenLeaves(town);
+  const texN: N = normals ? (keen ? (texture(kin.leafN, uv()) as N).bias(keen) : texture(kin.leafN, uv())) : vec4(0.5, 0.5, 1, 1);
   if (second) {
     mat.depthFunc = THREE.EqualDepth;
     mat.depthWrite = false;
