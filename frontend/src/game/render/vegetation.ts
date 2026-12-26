@@ -603,12 +603,13 @@ const laced = (a: N, veg: N): N =>
   Fn(() => {
     const at: N = uv(), wide: N = max(fwidth(at.x), fwidth(at.y)).mul(LEAF_GRAIN).toVar();
     const place: N = speckle(at.mul(LEAF_GRAIN).add(floor(veg.a.mul(255).add(0.5)).mul(7))).toVar();
-    // (a leaf and a spray of leaves; at the crown's outside, where the sky stands behind, half of them are open, in its heart a tenth)
+    // (a leaf and a spray of leaves, further off the sprays alone; at the crown's outside, where the sky stands behind, half of them are open, in its
+    // heart a tenth)
     const spray: N = speckle(at.mul(LEAF_GRAIN / 3).add(floor(veg.a.mul(255).add(0.5)).mul(5))), rim: N = smoothstep(0.55, 0.92, veg.r);
-    const edge: N = mix(0.68, 0.52, rim), hole: N = place.mul(0.6).add(spray.mul(0.4)).toVar();
+    const edge: N = mix(0.7, 0.5, rim), hole: N = mix(place, spray, smoothstep(0.3, 0.9, wide).mul(0.55).add(0.4)).toVar();
     // (the bark lies in the texture's lowest quarter)
-    const on: N = smoothstep(0.1, 0.26, wide).mul(float(1).sub(smoothstep(0.9, 1.7, wide))).mul(step(at.y, 0.75)).mul(leafLace).mul(gathering);
-    return a.sub(smoothstep(edge, edge.add(0.12), hole).mul(on)).add(hole.sub(0.5).mul(-0.7).mul(on));
+    const on: N = smoothstep(0.1, 0.26, wide).mul(float(1).sub(smoothstep(2, 4, wide))).mul(step(at.y, 0.75)).mul(leafLace).mul(gathering);
+    return a.sub(smoothstep(edge, edge.add(0.1), hole).mul(on)).add(hole.sub(0.5).mul(-0.9).mul(on));
   })();
 /**
  * The cutout in a town, where one passes under the crowns and stops beside them: the shape of a card must not show in
