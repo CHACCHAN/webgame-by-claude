@@ -650,11 +650,11 @@ const streetLeaves = (leaf: N, veg: N, least: N, bough: boolean): N =>
     if (bough) rank.addAssign(fineLeaf(at, floor(veg.a.mul(255).add(0.5)).mul(7), wide).mul(0.8).mul(smoothstep(0.02, 0.2, leaf)));
     const p: N = positionView;
     const facing: N = p.dFdx().cross(p.dFdy()).normalize().dot(p.normalize()).abs();
-    // (the bark lies in the texture's lowest quarter: wood is round)
-    const turned: N = float(1).sub(smoothstep(0.2, 0.38, facing.add(rank.mul(0.15)))).mul(step(at.y, 0.75));
+    // (the bark lies in the texture's lowest quarter: wood is round, and nothing of it is gone: the sky shone through the boughs in dashes)
+    const green: N = step(at.y, 0.75).toVar(), turned: N = float(1).sub(smoothstep(0.2, 0.38, facing.add(rank.mul(0.15)))).mul(green);
     // (from 20 m on a whole bough is one card, and its leaves lie so close that it was one solid lobe, a maple leaf as long as an arm: every sixth
     // leaf is gone there, and through the gap one sees the dark of the crown)
-    const gone: N = step(0.2, rank).mul(smoothstep(0.12, 0.3, wide)).mul(boughGaps);
+    const gone: N = step(0.2, rank).mul(smoothstep(0.12, 0.3, wide)).mul(boughGaps).mul(green);
     return leaf.greaterThan(least.mul(float(1).sub(fine.mul(0.3))).add(rank.mul(0.4)).add(turned).add(gone));
   })();
 
