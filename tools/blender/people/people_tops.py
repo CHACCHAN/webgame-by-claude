@@ -544,9 +544,10 @@ def bib(g, tie, rows=43, cols=37):
     t, j = g.t, g.cut.stand
     m, n = g.sex == 'm', j['neck']
     # (a man's shirt: up the throat to under the collar's fold, where the tie's knot sits; without a tie its top button is open)
-    top = n[1] + ((.032 if tie else -.012) if g.kind in ('suit', 'coat') else -.060)
+    top = n[1] + ((.032 if tie else -.012) if m and g.kind in ('suit', 'coat') else -.060)
     o = np.array(t['open'])
-    y0 = (t['button'] + SOLE - .035) if t['button'] else t['hem'] + SOLE + .035
+    # (a coat's opening ends lower than its button is sewn on)
+    y0 = (t['button'] + SOLE - (.075 if g.kind == 'coat' else .035)) if t['button'] else t['hem'] + SOLE + .035
     shirt = g.sex == 'm' and g.kind in ('suit', 'coat')
     y = np.linspace(y0, top if shirt else n[1] - .012, rows)
     # (what is worn open swings aside: there the shirt goes on further under it)
@@ -592,6 +593,55 @@ def beneath(g, G, off=.0045):
     return G + d * back[..., None]
 
 
+def upon(G, base, off):
+    """what lies on something is nowhere in it: moved ahead to `off` (m, per column; 0: left as it is) before `base`"""
+    p, z = G.reshape(-1, 3), np.array([0, 0, 1.0])
+    t, _ = K.Rays(*sheet_mesh(base)).first(p + z * .05, np.tile(-z, (len(p), 1)))
+    off = np.tile(np.asarray(off, float), G.shape[0])
+    push = np.where(np.isnan(t) | (t > .08) | (off <= 0), 0, np.maximum(.05 - t + off, 0)).reshape(G.shape[:2])
+    push = np.max([np.take(push, np.clip(np.arange(G.shape[0]) + i, 0, G.shape[0] - 1), 0) for i in (-1, 0, 1)], 0)
+    return G + z * np.maximum(blur(push, 1.2, .6, False), push * .8)[..., None]
+
+
+def yoke(g, G, rows=73):
+    """
+    The vest's own neckline round the neck, where `bib` has only its breast: a band on the skin from the opening outwards till it
+    is under what is worn over it. (Without it one looked past the neck through an open jacket at the street behind.)
+    """
+    n = g.cut.stand['neck']
+    c = np.array([0, 0, n[2] + .008])
+    e = G[-1]                                                       # the bib's upper edge
+    way = np.arctan2(np.abs(e[:, 0]), e[:, 2] - c[2])
+    k = np.argsort(way)
+    f = np.linspace(0, 2 * np.pi, rows)
+    q = np.minimum(f, 2 * np.pi - f)
+    last, top = way.max(), e[np.argmax(way), 1]
+    y = np.interp(q, np.r_[way[k], np.pi], np.r_[e[k, 1], n[1] + .012])
+    y = np.where(q > last, top + (n[1] + .012 - top) * step(last, min(last + .9, np.pi), q), y)
+    d = np.stack([np.sin(f), 0 * f, np.cos(f)], -1)
+    # (from outside onto the body, then along it)
+    skin = C.Dummy(g.skin)
+    p = c + y[:, None] * (0, 1, 0) + d * .16
+    for _ in range(40):
+        p = p - d * np.clip(skin.f.at(p) - .001, 0, .02)[:, None]
+    round_ = step(last * .75, last * 1.15, q)
+    wide, off = (.017 + .024 * round_)[:, None], .0078 - .0045 * round_
+    s = np.r_[0, 0, np.linspace(0, 1, 13)]
+    out, at = [], p
+    for i in range(15):
+        if i > 2:
+            m = skin.slope(at)
+            t = unit(d - m * np.sum(d * m, -1)[:, None] - np.array([0, .8, 0]) + m * m[:, 1:2] * .8)
+            at = skin.on(at + t * wide * (s[i] - s[i - 1]), .001)
+        m = unit(skin.slope(at) + d * .3)
+        h = -.004 if i == 0 else off * .6 + .0010 if i == 1 else off * (1 - .22 * s[i] - .45 * round_ * s[i])
+        q_ = at + m * np.broadcast_to(h, (rows,))[:, None] - np.array([0, .006 if i == 0 else 0, 0])
+        # (never out through what is worn over it)
+        over, _ = g.rays.first(q_ - m * .03, m)
+        out.append(q_ + m * np.where(np.isnan(over), 0, np.clip(over - .03 - .0045, -.02, 0))[:, None])
+    return np.stack(out, 1)
+
+
 def bib_marks(g, G, size, tie):
     r, c = np.linspace(0, G.shape[0] - 1, size[1]), np.linspace(0, G.shape[1] - 1, size[0])
     Q, ink = L.between(G, r, c), Ink((size[1], size[0]))
@@ -608,7 +658,9 @@ def bib_marks(g, G, size, tie):
         ink.seam((1 - np.linspace(0, 1, size[1]))[:, None] * .40 * np.ones((1, size[0])) - .012, .0010, .20)
     if tie:
         ky = n[1] + .016
-        wt = np.where(y > ky - .036, .0175 - .11 * np.clip(ky - y, 0, .04), .0135 + .060 * np.clip(ky - .036 - y, 0, .4))
+        # (at the opening's lowest point there is nothing but it)
+        foot = G[..., 1].min()
+        wt = .05 * step(foot + (.120 if g.kind == 'coat' else .085), foot + (.085 if g.kind == 'coat' else .050), y) + np.where(y > ky - .036, .0175 - .11 * np.clip(ky - y, 0, .04), .0135 + .060 * np.clip(ky - .036 - y, 0, .4))
         b = within(np.where(y < ky + .014, q - wt, 9), .0018)
         ink.plate(b, .0050, .50)
         ink.c = b
@@ -729,11 +781,15 @@ def top(name, folder):
         strips['bib'] = beneath(g, strips['bib'])
         if sex == 'm' and cloth in ('suit', 'coat'):
             G = strips['bib']
-            G = collar(g, 73, ('shirt', .034, .026, .060, 0), shirt_neck(g, tie), K.Rays(*sheet_mesh(G)))
+            # (its leaves lie on a shirt that is closed: over an open one's edge they would fall into it)
+            G = collar(g, 73, ('shirt', .034, .026, .060, 0), shirt_neck(g, tie), K.Rays(*sheet_mesh(G if tie else beneath(g, bib(g, True)))))
             # (round the neck, not in it)
-            strips['under'] = round_neck(sex, G + blur3(C.Dummy(g.skin).out(G, .0032 if tie else .0062) - G, 1.5), .0050, .0020, snug=1)
+            G = round_neck(sex, G + blur3(C.Dummy(g.skin).out(G, .0032 if tie else .0062) - G, 1.5), .0050, .0020, snug=1)
+            strips['under'] = upon(G, strips['bib'], [0] * 5 + [.0015, .0025, .0035, .0042, .0046, .0046, .0044, .0040, .0034, .0026])
             # (and the jacket's collar round that)
             strips['collar'] = round_neck(sex, strips['collar'], -.03, .0085)
+        else:
+            strips['under'] = yoke(g, strips['bib'])
     if t['end'] < 1.5:
         strips['arm'] = forearm(sex, max(t['end'] - .22, .1))
     g.extra = [sheet_mesh(G) for G in strips.values()]

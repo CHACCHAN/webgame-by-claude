@@ -488,6 +488,8 @@ def paint(name, P, above=True):
     ink.bright *= 1 + .030 * mottle + .022 * fine_ * (1 + a)
     ink.h += .00005 * fine_
     red = .060 * spot(x - .042, .021) * spot(y - .020, .017) + .070 * spot(x, .0125) * spot(y - nt, .0090) + .035 * spot(x, .014) * spot(y - long(-.040), .010) + .035 * spot(x - .032, .013) * spot(y - .0660, .0050)
+    # (a photograph shows more of it than one would paint: cheeks, nose, chin and lids)
+    red = 1.35 * red + .045 * spot(x - EYE[0], .020) * spot(y - EYE[1] - .003, .011)
     red = red * (1 + .8 * up_ * spot(x - .044, .016) * spot(y - .026, .014)) * step(.020, .055, z) * (1 + .35 * mottle)
     rng = np.random.default_rng(seed)
     for _ in range(rng.integers(3, 7)):
@@ -503,7 +505,7 @@ def paint(name, P, above=True):
     thick = np.interp(x, [.009, .017, .030, .046, .057], [.0032, .0046, .0043, .0030, .0010]) * t['brow'] * (1 if m else 1.0)
     lie = noise(shape, (110, 90), 31 + seed) * .9 + .16 * np.sin((x * 1.15 + (y - by) * (1.6 + 40 * np.clip(x - .012, 0, .03))) * 2 * np.pi / .0021 + 7 * noise(shape, (60, 60), 32 + seed))
     brow = step(1.35, .30, np.abs(y - by) / thick + .30 * lie) * step(.0078, .0165, x + .0012 * lie) * step(.0590, .0470, x) * (z > .03)
-    ink.b = np.maximum(ink.b, brow * ((.86 if m else .74) - .25 * step(.6, .95, a)))
+    ink.b = np.maximum(ink.b, brow * ((.95 if m else .86) - .30 * step(.6, .95, a)))
     ink.h += .0003 * brow * (1 + lie)
     # ---- eyes: b and c together say "no skin": the ball's own light and dark stand in the brightness (half of it, 0 … 1)
     ex, ey = x - EYE[0] * t['apart'], y - EYE[1]
@@ -512,7 +514,7 @@ def paint(name, P, above=True):
     eye = within(F(np.where(in_, np.maximum(ey - up, lo - ey), 9)), .0006)
     lit = step(.0000, .0036, up - ey)
     # (its white is no whiter than the skin round it: it lies in the lids' shade, and a bright one stares like a doll's)
-    white = (.64 - .08 * a) * (.36 + .64 * lit) * (1 - .30 * step(.0070, .0145, np.abs(ex)))
+    white = (.58 - .08 * a) * (.36 + .64 * lit) * (1 - .30 * step(.0070, .0145, np.abs(ex)))
     dx, dy = ex + .0002 * np.sign(p[..., 0]), ey - .0004
     r_ = np.hypot(dx, dy)
     ray = np.sin(np.arctan2(dy, dx) * 23 + 4 * fine_) * .02
@@ -537,6 +539,8 @@ def paint(name, P, above=True):
     ink.ao *= 1 - (.16 + .26 * t['fold']) * line(F(ey - fold), .0002, .0010) * within(np.abs(ex - .001) - .0140, .0035)
     # under the eye thinner skin: a shade darker, more of it with the years
     ink.bright *= 1 - (.05 + .08 * a) * spot((lo - ey - .0055) / .0050, 1) * within(np.abs(ex + .003) - .0110, .0060) * face
+    # (and all round it: from some metres off an eye is a dark place, not a line)
+    ink.bright *= 1 - (.07 + .05 * a) * spot(ex / .0200, 1) * spot((ey - .0030) / .0120, 1) * skin * face
     # ---- lips
     l = t['lips'] ** .5
     yl, w = y - ym, .0231 * t['mouth'] * (1 if m else .96)
@@ -544,7 +548,7 @@ def paint(name, P, above=True):
     lower = (.0092 * l) * round_(1 - (x / (w * .93)) ** 2.3)
     edge = F(np.where(yl > 0, yl - upper, -yl - lower) + .8 * round_(x - w * .92))
     lip = step(.0012, -.0020, edge + .0005 * fine_)
-    tone = (.46 - .10 * a) if m else (.42 + .44 * up_ - .12 * a)
+    tone = (.80 - .18 * a) if m else (.70 + .26 * up_ - .16 * a)
     ink.c = np.maximum(ink.c, np.maximum(lip * tone * (1 - .30 * step(.010, .023, x)) * (1 + .10 * fine_), np.where(eye > .5, 0, red * (z > .0))))
     # (upright lines in them)
     ink.h -= .00010 * lip * np.abs(np.sin(x * 2 * np.pi / .0021 + 2 * fine_))
@@ -564,7 +568,7 @@ def paint(name, P, above=True):
     if m:
         # a shaved beard's shade: single dots so close that they are a tint
         beard = step(.018, -.002, y) * step(.004, .050, z) * (1 - lip) * step(-.080, -.050, y) * (1 - .6 * spot(x - .040, .012) * spot(y - .006, .012))
-        ink.b = np.maximum(ink.b, np.where(eye > .5, 0, beard * .075 * t['beard'] * (1 + .6 * fine_).clip(.3, 2)))
+        ink.b = np.maximum(ink.b, np.where(eye > .5, 0, beard * .105 * t['beard'] * (1 + .6 * fine_).clip(.3, 2)))
     # ---- under the hair the skin is the hair's colour, and as dark as hair lies in its own shade; the border is of single
     # hairs, wanders a little, and before it a finger's breadth of short ones
     th, g = arc(P, sex)

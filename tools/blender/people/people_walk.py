@@ -15,6 +15,9 @@ import math
 import numpy as np
 
 FRAMES = 32
+#: the arm whose hand holds a strap (solved for the strap's place): a shoulder bag's before the breast, a pack's beside the arm
+STRAP = {'m': dict(flex=17.4, out=11.8, bend=133.4, inward=36, hand=15.4), 'w': dict(flex=29.6, out=4.8, bend=134.8, inward=41, hand=14.3)}
+STRAPS = {'m': dict(flex=-16, out=16.1, bend=146.5, inward=3.3, hand=22.3), 'w': dict(flex=-14.9, out=16.2, bend=148, inward=6.1, hand=26.5)}
 #: bones moved in the figure's frame; those of an arm and of the head, relative to the chest
 BODY = ['pelvis', 'spine', 'chest', 'thigh_l', 'shin_l', 'foot_l', 'toe_l', 'thigh_r', 'shin_r', 'foot_r', 'toe_r'] + [f'skirt_{i}' for i in range(8)] + [f'long_{i}' for i in range(8)]
 ARM = ['upper', 'fore', 'hand', 'hang']
@@ -519,7 +522,8 @@ def clips(joints, sex):
         # what an arm does whatever the legs do
         put('phone', flex=20 + .8 * wave(.3, 2), out=4 if m else 5, bend=93 + 1.2 * wave(.1, 2), inward=33, hand=-4, roll=58)
         put('pocket', flex=-15 + 3 * -go, out=19, bend=44 + 2 * wave(.2), inward=40, hand=8, roll=0)
-        put('strap', flex=12 + 2 * -go, out=15, bend=138, inward=22, hand=15, roll=30)
+        put('strap', **STRAP[sex], roll=22)
+        put('straps', **STRAPS[sex], roll=36)
         put('carry', flex=-1 - 5 * go, out=8.5, bend=7, inward=8, roll=4, swing=3.5 * wave(q + .12))
         put('umbrella', flex=13 + 1.5 * -go, out=10, bend=98 + 1.5 * wave(.1, 2), inward=16, hand=0, roll=80, swing=-7 + 1.2 * wave(.2, 2))
         put('speak', flex=16 + 9 * wave(.1, 2) + 4 * wave(.3, 3), out=12 + 4 * wave(.5), bend=78 + 16 * wave(.25, 2) + 7 * wave(.6, 3), inward=20 + 10 * wave(.4), hand=-8, roll=34 + 18 * wave(.2, 2))

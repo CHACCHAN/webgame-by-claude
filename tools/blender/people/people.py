@@ -147,7 +147,7 @@ def nets(made):
 def layers(made, cloth):
     """
     What lies over what, per top: the height of its hem (0: it is tucked in), how much narrower a skirt has to be under it, m a
-    shoulder bag is held further out by it. Clothes were hung on bodies, not on each other: `PeopleView.ts` `vertex` draws in what
+    shoulder bag and a pack's straps are held further out by it. Clothes were hung on bodies, not on each other: `PeopleView.ts` `vertex` draws in what
     is out of sight.
     """
     def reach(tubes, y, share=100):
@@ -162,7 +162,7 @@ def layers(made, cloth):
                 out[i] = np.percentile(far[k], share)
         return out
     out = {}
-    hips = {sex: S.hip_bag(sex, cloth)[2] for sex in 'mw'}
+    hips, packs = {sex: S.hip_bag(sex, cloth)[2] for sex in 'mw'}, {sex: S.pack_out(sex, cloth) for sex in 'mw'}
     for top in made['top']:
         name, low = top['name'], top['tubes']['low']['levels'][0]['P']
         sex, tucked = name[0], name in TUCKED
@@ -171,7 +171,7 @@ def layers(made, cloth):
         for s in made['skirt'] if sex == 'w' and not tucked else []:
             k = [reach([top['tubes']['low']], y, 30) / reach(list(s['tubes'].values()), y) for y in np.arange(hem + .02, 1.02, .03)]
             skirts[s['name']] = round(float(np.clip(1.03 - np.nanmin(k), 0, .56)), 3)
-        out[name] = dict(hem=round(hem, 3), skirts=skirts, hip=round(hips[sex][S.TOPS[name][0]], 4))
+        out[name] = dict(hem=round(hem, 3), skirts=skirts, hip=round(hips[sex][S.TOPS[name][0]], 4), pack=round(packs[sex][S.TOPS[name][0]], 4))
     return out
 
 

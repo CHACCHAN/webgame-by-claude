@@ -223,6 +223,8 @@ function levelGeometry({ vertices, index }: Figures['levels'][number]) {
 const FACE = SLOTS.indexOf('face'), THING = SLOTS.indexOf('thing'), BOTTOM = SLOTS.indexOf('bottom'), SKIRT = SLOTS.indexOf('skirt'), BAG = SLOTS.indexOf('bag'), TOP = SLOTS.indexOf('top');
 /** how narrow trousers are under a hem and under a coat, m over which they are drawn in and a skirt under a jacket, and which way a shoulder bag hangs off the hip (`people_shapes.py` `HIP_BAG`) */
 const DRAWN = 0.9, DRAWN_LONG = 0.8, DRAWN_IN = 0.08, SKIRT_IN = 0.36, HIP = [Math.sin((-128 * Math.PI) / 180), Math.cos((-128 * Math.PI) / 180)] as const;
+/** the bags with a strap over each shoulder, and from what height on those go over it (m) */
+const PACKS = ['m:pack', 'w:pack', 'm:cube'], STRAP_UP = 1.32;
 /** a bag that is carried: where the hand holds it, how long it hangs, and how far out a skirt or a coat may stand beside it (m) */
 const HAND_AT = 0.74, HANGS = 0.42, BESIDE = 0.145;
 /** m: half the thickness of a glasses' rim (`people_shapes.py`), and how much is put round it at most */
@@ -257,7 +259,10 @@ function vertex(fig: Figure) {
   If(bag.greaterThan(0.5), () => {
     // (one at the hip lies further out over a coat; one in the hand leans on what it hangs beside)
     const far: N = four(float(3 * BAG + 2)).toVar(), hand: N = step(0.5, cls);
-    p.xz.addAssign(vec2(HIP[0], HIP[1]).mul(far.mul(LAYER.out)).mul(smoothstep(0.03, -0.09, p.x.add(p.z.mul(0.6)))).mul(float(1).sub(hand)));
+    // (and a pack's straps over a jacket and its lapels: ahead before the chest, up on the shoulder)
+    const pack: N = PACKS.map((k) => step(abs(shape.sub(fig.f.shape('bag', k))), 0.5) as N).reduce((a, b) => a.add(b)).toVar(), held: N = far.mul(LAYER.out).mul(float(1).sub(hand)).toVar();
+    p.addAssign(normalize(vec3(p.x.mul(0.5), max(p.y.sub(STRAP_UP), 0).mul(1.6), max(p.z, 0).add(0.02))).mul(held.mul(pack).mul(smoothstep(-0.11, -0.05, p.z))));
+    p.xz.addAssign(vec2(HIP[0], HIP[1]).mul(held.mul(float(1).sub(pack))).mul(smoothstep(0.03, -0.09, p.x.add(p.z.mul(0.6)))));
     p.x.subAssign(far.mul(LAYER.lean).mul(clamp(float(HAND_AT).sub(p.y).div(HANGS), 0, 1)).mul(hand));
   });
   return { a, shape, slot, p, n: vec3(n.x.mul(flip), n.y, n.z).toVar() as N, cls: cls.add(arm.mul(mirrored)).toVar() as N, bones, shares };
@@ -276,6 +281,7 @@ interface Flesh {
 /**
  * How people take a light that has a direction (the key, a lamp, a headlight), over what three.js works out for anything rough:
  *  - skin lets it in and out again beside where it fell: the shade begins later than on plaster, and red goes furthest;
+ *    on cloth it begins softly too, in no colour;
  *  - hair is a bundle of thin rods: it shines in a band across the strands, in the light's colour, and in a second one a
  *    little further to the tips, in its own;
  *  - an eye is wet: a lamp stands in it as a point.
@@ -296,8 +302,9 @@ class FleshModel extends PhysicalLightingModel {
     super.direct(...args);
     const nl: N = dot(normalView, L).toVar(), own: N = (diffuseColor as N).xyz;
     // (Lambert's cosine, wrapped round by a share of its own for red, green and blue, each keeping its sum)
-    const far = vec3(0.13, 0.05, 0.028), round: N = max(nl.add(far).div(far.add(1).mul(far.add(1))), 0).sub(max(nl, 0));
-    sum.addAssign(light.mul(own).mul(round).mul(skin.mul(level('soft')).div(Math.PI)));
+    // (cloth is a nap of threads that take light from the side as well: without it a knit's shade begins in a row of black stitches)
+    const far: N = mix(vec3(0.1), vec3(0.082, 0.052, 0.04), skin), round: N = max(nl.add(far).div(far.add(1).mul(far.add(1))), 0).sub(max(nl, 0));
+    sum.addAssign(light.mul(own).mul(round).mul(level('soft').div(Math.PI)));
     const H: N = normalize(L.add(V)).toVar(), lobe = (shift: number, power: number): N => {
       const t: N = dot(normalize(strand.add((normalView as N).mul(shift))), H).toVar();
       return max(float(1).sub(t.mul(t)), 0).pow(power / 2);

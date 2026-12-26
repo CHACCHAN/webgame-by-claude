@@ -88,9 +88,9 @@ HAIR = {
     'm:parted': dict(low=-.082, open=OVER_EAR, g=SHORT, front=(.004, .004, .006, .015, .036, .034), side=(.001, .004, .009, .024, .031, .034), back=(.001, .005, .013, .026, .031, .034), locks=(13, .0030), tuft=(.070, .0030), seed=2, part=.45, thins=.009),
     'm:messy': dict(low=-.088, open=[(-.088, 2.30), (-.050, 2.05), (-.018, 1.90), (.000, 1.66), (.012, 1.45), (.030, 1.14), (.049, .88), (.057, .77), (.064, .56), (.069, .30), (.071, .0)], g=(-.09, -.02, .03, .07, .11, TOP), front=(.006, .009, .013, .022, .034, .035), side=(.003, .012, .021, .028, .034, .035), back=(.003, .012, .022, .029, .034, .035), locks=(12, .0045), tuft=(.052, .0070), seed=3, ends=(.014, .010)),
     'm:thin': dict(low=-.080, open=[(-.080, 2.40), (-.045, 2.12), (.010, 1.99), (.024, 1.88), (.034, 1.50), (.060, 1.14), (.085, .95), (.104, .70), (.116, .0)], g=(-.08, -.02, .03, .07, .11, TOP), front=(.002, .003, .003, .003, .004, .005), side=(.001, .005, .009, .009, .006, .005), back=(.001, .006, .011, .011, .007, .005), locks=(20, .0012), tuft=(.05, .0012), seed=4, thins=.026),
-    'w:bob': dict(low=-.118, open=[(-.118, .92), (-.06, .84), (.0, .90), (.030, .92), (.049, .88), (.057, .77), (.064, .56), (.069, .30), (.071, .0)], g=(-.12, -.04, .02, .07, .11, TOP), front=(.012, .014, .014, .018, .024, .025), side=(.014, .017, .018, .019, .022, .025), back=(.012, .024, .028, .027, .025, .025), locks=(15, .0024), tuft=(.080, .0022), seed=5, falls=.9, ends=(.016, .006)),
-    'w:medium': dict(low=(-.165, -.128, -.190), open=[(-.185, 1.05), (-.12, .88), (-.04, .84), (.000, .88), (.030, .92), (.049, .88), (.057, .77), (.064, .56), (.069, .30), (.071, .0)], g=(-.19, -.10, -.02, .06, .11, TOP), front=(.012, .012, .012, .014, .024, .027), side=(.020, .017, .016, .018, .023, .027), back=(.034, .026, .026, .027, .027, .027), locks=(12, .0034), tuft=(.080, .0030), seed=6, falls=.9, part=.18, thins=.007, ends=(.018, .022)),
-    'w:long': dict(low=-.330, open=[(-.330, 1.95), (-.22, 1.72), (-.14, 1.22), (-.06, .90), (.016, .93), (.039, .92), (.049, .88), (.057, .77), (.064, .56), (.069, .30), (.071, .0)], g=(-.33, -.22, -.13, -.04, .05, TOP), front=(.012, .012, .012, .012, .016, .026), side=(.012, .010, .012, .016, .018, .026), back=(.068, .054, .028, .027, .026, .026), locks=(13, .0030), tuft=(.090, .0024), seed=7, falls=.95, ends=(.018, .036)),
+    'w:bob': dict(low=-.118, open=[(-.118, .92), (-.06, .84), (.0, .90), (.030, .92), (.049, .88), (.057, .77), (.064, .56), (.069, .30), (.071, .0)], g=(-.12, -.04, .02, .07, .11, TOP), front=(.012, .014, .014, .018, .024, .025), side=(.022, .026, .023, .020, .022, .025), back=(.012, .024, .028, .027, .025, .025), locks=(15, .0024), tuft=(.080, .0022), seed=5, falls=.9, ends=(.016, .006)),
+    'w:medium': dict(low=(-.165, -.128, -.190), open=[(-.185, 1.05), (-.12, .88), (-.04, .84), (.000, .88), (.030, .92), (.049, .88), (.057, .77), (.064, .56), (.069, .30), (.071, .0)], g=(-.19, -.10, -.02, .06, .11, TOP), front=(.012, .012, .012, .014, .024, .027), side=(.030, .030, .024, .020, .023, .027), back=(.034, .026, .026, .027, .027, .027), locks=(12, .0034), tuft=(.080, .0030), seed=6, falls=.9, part=.18, thins=.007, ends=(.018, .022)),
+    'w:long': dict(low=-.330, open=[(-.330, 1.95), (-.22, 1.72), (-.14, 1.22), (-.06, .90), (.016, .93), (.039, .92), (.049, .88), (.057, .77), (.064, .56), (.069, .30), (.071, .0)], g=(-.33, -.22, -.13, -.04, .05, TOP), front=(.012, .012, .012, .012, .016, .026), side=(.014, .014, .022, .026, .020, .026), back=(.068, .054, .028, .027, .026, .026), locks=(13, .0030), tuft=(.090, .0024), seed=7, falls=.95, ends=(.018, .036)),
     'w:tied': dict(low=-.062, open=[(-.062, 2.60), (-.030, 2.10), (.008, 1.98), (.024, 1.90), (.032, 1.44)] + OVER_EAR[5:], g=(-.06, -.02, .03, .07, .11, TOP), front=(.002, .003, .004, .006, .011, .014), side=(.002, .004, .006, .008, .012, .014), back=(.004, .007, .010, .013, .014, .014), locks=(34, .0022), tuft=(.070, .0018), seed=8, tail='pony', thins=.018, part=.32),
     'w:bun': dict(low=-.062, open=[(-.062, 2.60), (-.030, 2.10), (.008, 1.98), (.024, 1.90), (.032, 1.44)] + OVER_EAR[5:], g=(-.06, -.02, .03, .07, .11, TOP), front=(.002, .003, .005, .008, .014, .017), side=(.002, .004, .007, .010, .015, .017), back=(.004, .007, .010, .014, .017, .017), locks=(30, .0022), tuft=(.070, .0018), seed=9, tail='bun', thins=.018),
     'w:perm': dict(low=-.088, open=[(-.088, 1.95), (-.05, 1.50), (-.02, 1.22), (.02, 1.08), (.039, .97), (.049, .88), (.057, .77), (.064, .56), (.069, .30), (.071, .0)], g=(-.09, -.02, .03, .07, .11, TOP), front=(.008, .012, .016, .022, .032, .034), side=(.010, .022, .028, .032, .034, .034), back=(.010, .022, .031, .035, .035, .034), locks=(11, .0060), tuft=(.040, .0050), seed=10, curls=1, ends=(.016, .010)),
@@ -183,9 +183,9 @@ def hair(name):
         r = np.where(g > -.02, skin + lie + np.maximum(r - skin - lie, 0) * np.maximum(close, step(-.02, -.06, g)), r)
     c.lay(np.maximum(r, skin + .001))
     if not cap:
-        # (and it lies in their shade)
-        ink.bright *= .82
-        ink.ao *= .85
+        # (and it lies in their shade: where it looks out between them it is the darkest)
+        ink.bright *= .66
+        ink.ao *= .74
     # single hairs, as far as a texel shows them
     fine = noise(r.shape, (6, 160), q['seed'] + 40) * .6 + noise(r.shape, (10, 72), q['seed'] + 60) * .5
     # (combed back off the face it lies in strands: smooth it would be a cap)
@@ -269,12 +269,14 @@ ANY = lambda th, g, line: 1 + 0 * g
 HANGS = lambda th, g, line: 1 + 2.2 * step(.055, .110, g)
 AT_LINE = lambda th, g, line: step(.030, .004, line) * step(1.5, 1.2, np.abs(th))
 BROW = lambda th, g: ((np.abs(th) < 1.5) & (within_hair(th, g, HAIRLINE) <= 0)).astype(float)
+#: under a cap: the back of the head, over the ears, and before them a finger's breadth that begins at its edge
+BELOW_CAP = lambda th, g, line: ((np.abs(th) > 1.98) & (g > -.085) | (np.abs(th) > 1.36) & (g > np.where((np.abs(th) > 1.64) & (np.abs(th) < 1.98), .030, .020)) | (np.abs(th) > 1.42) & (np.abs(th) < 1.60) & (g > .002)).astype(float) * (g < .036)
 #: from the crown, and from the front of a parting
 WHORL = (.006, .088, -.052)
 GROOM = {
-    'm:short': [(316, dict(flow='swept', part=.50, where=ANY, long=by_place(.060, .052, (.012, .034), (.014, .040)), wide=.0128, turn=.32, lift=.008, rise=.011)),
-                (34, dict(flow='swept', part=.50, where=zone(0, 1.1, .055, .12), long=lambda th, g: .050 + 0 * g, wide=.0104, turn=.45, lift=.011, rise=.008, depth=(.85, 1.15))),
-                (50, dict(few=1, flow='swept', part=.50, where=ANY, long=by_place(.055, .050, (.016, .034), (.016, .036)), wide=.0122, turn=.6, lift=.015, rise=.010, depth=(.9, 1.15)))],
+    'm:short': [(316, dict(flow='swept', part=.50, where=ANY, long=by_place(.058, .048, (.012, .032), (.014, .038)), wide=.0128, turn=.20, lift=.004, rise=.012)),
+                (34, dict(flow='swept', part=.50, where=zone(0, 1.1, .055, .12), long=lambda th, g: .046 + 0 * g, wide=.0104, turn=.30, lift=.006, rise=.009, depth=(.85, 1.10))),
+                (50, dict(few=1, flow='swept', part=.50, where=ANY, long=by_place(.052, .046, (.016, .032), (.016, .034)), wide=.0122, turn=.38, lift=.008, rise=.011, depth=(.9, 1.10)))],
     'm:parted': [(294, dict(flow='parted', part=.42, where=ANY, long=by_place(.090, .105, (.018, .045), (.020, .055)), wide=.0140, turn=.22, lift=.006, rise=.013, ends=([(0, .030), (.6, .024), (.95, .012), (1.3, -.012), (1.6, -.004), (1.95, .004), (2.3, -.040), (2.7, -.078), (np.pi, -.080)], .009), out=BROW, drop=.25)),
                  (56, dict(flow='parted', part=.42, where=AT_LINE, long=lambda th, g: .092 + 0 * g, wide=.0122, turn=.28, lift=.006, rise=.007, depth=(.75, 1.1), ends=([(0, .034), (.6, .026), (.95, .010), (1.3, -.014), (np.pi, -.02)], .011), out=BROW, drop=.25)),
                  (50, dict(few=1, flow='parted', part=.42, where=ANY, long=by_place(.085, .10, (.020, .045), (.020, .050)), wide=.0122, turn=.45, lift=.012, rise=.010, depth=(.9, 1.15), ends=([(0, .030), (.6, .020), (.95, .004), (1.3, -.020), (1.6, -.010), (1.95, .0), (2.3, -.045), (np.pi, -.085)], .010), out=BROW))],
@@ -304,8 +306,8 @@ GROOM = {
     # (under a hat: what comes out below its edge)
     'w:beanie': [(330, dict(flow='fall', part=.0, where=zone(.8, 3.2, -.012, .036), long=lambda th, g: .24 + 0 * g, wide=.0150, turn=.09, tuft=.6, lift=.002, rise=.010, line=[(-.12, .5), (.03, .5), (.04, .0)], depth=(.80, 1.10), wave=(.003, .10), ends=([(0, -.05), (.8, -.150), (1.2, -.160), (2.2, -.172), (np.pi, -.172)], .010))),
                  (70, dict(few=1, flow='fall', part=.0, where=zone(.8, 3.2, -.012, .036), long=lambda th, g: .24 + 0 * g, wide=.0140, turn=.16, tuft=.8, lift=.006, rise=.008, line=[(-.12, .5), (.03, .5), (.04, .0)], depth=(1.0, 1.2), ends=([(0, -.05), (.8, -.155), (1.2, -.165), (np.pi, -.178)], .012)))],
-    'm:cap': [(330, dict(flow='swept', where=zone(1.3, 3.2, -.085, .034), long=lambda th, g: .030 + 0 * g, wide=.0110, turn=.25, lift=.003, rise=.008)),
-              (70, dict(few=1, flow='swept', where=zone(1.3, 3.2, -.085, .034), long=lambda th, g: .030 + 0 * g, wide=.0100, turn=.45, lift=.006, rise=.008, depth=(.9, 1.2)))],
+    'm:cap': [(330, dict(flow='swept', where=BELOW_CAP, long=lambda th, g: np.where(np.abs(th) < 1.75, .020, .030), wide=.0110, turn=.20, lift=.003, rise=.008)),
+              (70, dict(few=1, flow='swept', where=BELOW_CAP, long=lambda th, g: np.where(np.abs(th) < 1.75, .018, .030), wide=.0100, turn=.34, lift=.005, rise=.008, depth=(.9, 1.2)))],
 }
 
 

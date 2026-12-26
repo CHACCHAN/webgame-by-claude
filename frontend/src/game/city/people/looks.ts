@@ -59,8 +59,11 @@ function draw<T>(list: Bag<T>, r: number): T {
 }
 const even = <T>(list: readonly T[]): Bag<T> => list.map((q) => [q, 1] as const);
 
-// (skin as measured on faces, L* 52 … 71, most 61 … 67, not as it looks in a well lit photograph)
-const SKIN: Bag<string> = [['#c09f89', 5], ['#bb9680', 5], ['#c7a893', 2.6], ['#b68d77', 2.8], ['#ac836c', 1], ['#9f765f', 0.25], ['#6f4f3f', 0.15]];
+// (skin as measured on faces, L* 56 … 69, a man's three to four darker and a little redder than a woman's, not as it looks in a well lit photograph)
+const SKIN: Record<Sex, Bag<string>> = {
+  m: [['#b58e77', 5], ['#b08872', 4], ['#bc9680', 2], ['#ab836c', 2.6], ['#a67e66', 1.2], ['#956f57', 0.4], ['#6e5141', 0.15]],
+  w: [['#be9983', 5], ['#b8947d', 4], ['#c4a28d', 2.6], ['#b58e77', 2], ['#ab836c', 0.7], ['#9f765f', 0.2], ['#6e5141', 0.12]],
+};
 /** what is redder in it: knuckles, finger tips */
 const BLOOD = '#a4564c', RED = 0.32;
 /** the faces there are (`tools/blender/people/people_head.py`): the young, those round forty, the old */
@@ -71,7 +74,7 @@ const HAIR: Bag<string> = [['#171414', 11], ['#1c1817', 7], ['#251d1a', 4], ['#2
 const GREY: Bag<string> = [['#4a4643', 2], ['#6d6965', 2.5], ['#8d8984', 2.5], ['#aaa69f', 1.5], ['#2e2926', 1.5]];
 /** by night in Kabukichō a few have it bleached or tinted */
 const DYED: Bag<string> = [['#8a7354', 3], ['#a08c70', 2], ['#7d6a63', 2], ['#6b4a50', 1]];
-const LIPS: Record<Sex, Bag<string>> = { m: even(['#9c6559', '#a06a5e', '#935e52']), w: even(['#a8625c', '#ad5a58', '#9c5a52', '#b06b62']) };
+const LIPS: Record<Sex, Bag<string>> = { m: even(['#955f55', '#9b685c', '#8e5b52']), w: even(['#a46760', '#ad5a58', '#9d5f5b', '#a8625c']) };
 
 const SUIT: Bag<string> = [['#23262e', 4], ['#1c2333', 4], ['#2b2d33', 3], ['#3a3d44', 2], ['#4b4d52', 1], ['#2d2825', 1], ['#17181b', 2]];
 const SHIRT: Bag<string> = [['#e3e5e7', 6], ['#d6dfea', 2.5], ['#c3d0e0', 1.2], ['#e0dbd2', 1], ['#d3cddb', 0.4]];
@@ -121,7 +124,7 @@ export function makeLook(i: number): Look {
   const r = () => roll(i, ++n, 0x5b1), of = <T>(list: Bag<T>) => draw(list, r()), odds = (p: number) => r() < p;
   const { office, student, older, rider, out } = KIND;
   const sex: Sex = kind === rider ? 'm' : r() < (kind === office ? 0.6 : kind === older ? 0.5 : kind === out ? 0.54 : 0.5) ? 'm' : 'w', m = sex === 'm', old = kind === older;
-  const skin = of(SKIN), young = kind === student || odds(0.45), hair = old ? of(GREY) : kind === out && odds(0.22) ? of(DYED) : of(HAIR);
+  const skin = of(SKIN[sex]), young = kind === student || odds(0.45), hair = old ? of(GREY) : kind === out && odds(0.22) ? of(DYED) : of(HAIR);
   const wear: Look['wear'] = {}, put = (slot: Slot, shape: string, a: string, b = a, c = a, rough = 0.85, cloth: number = CLOTH.plain) => void (wear[slot] = { shape: `${sex}:${shape}`, a, b, c, rough, cloth });
   const lips = of(LIPS[sex]);
   const cut = m
@@ -228,12 +231,12 @@ export function makeLook(i: number): Look {
     put('bag', bag, c, bag === 'shopper' ? shaded(c, -0.35) : c, bag === 'shopper' ? c : '#8f8c86', bag === 'briefcase' ? 0.42 : bag === 'shopper' ? 0.62 : 0.74, bag === 'briefcase' ? CLOTH.leather : CLOTH.plain);
     held = bag === 'briefcase' || bag === 'tote' || bag === 'shopper';
     if (held) right = 'carry';
-    else if ((bag === 'pack' || bag === 'shoulder') && odds(0.16)) left = 'strap';
+    else if ((bag === 'pack' || bag === 'shoulder') && odds(0.16)) left = bag === 'pack' ? 'straps' : 'strap';
   }
   if (!left && odds(m ? 0.14 : 0.03)) left = 'pocket';
   if (!right && left === 'pocket' && odds(0.45)) right = 'pocket';
   const knuckles = mixed(skin, BLOOD, RED);
-  put('hand_l', 'rest', skin, skin, knuckles, 0.5, CLOTH.skin);
+  put('hand_l', left.startsWith('strap') ? 'grip' : 'rest', skin, skin, knuckles, 0.5, CLOTH.skin);
   put('hand_r', held ? 'grip' : 'rest', skin, skin, knuckles, 0.5, CLOTH.skin);
   if (odds(old ? 0.3 : 0.18)) put('face', 'mask', of(MASK), undefined, undefined, 0.8);
   else if (odds(old ? 0.42 : kind === office ? 0.3 : 0.17)) {
@@ -283,6 +286,7 @@ export function wardrobe(looks: readonly Look[], figures: Figures) {
     if (top) {
       if (top.hem) beside('bottom', Math.max(1, (top.hem - LAYER.low) / LAYER.step)), l.wear.skirt && beside('skirt', Math.ceil((top.skirts[l.wear.skirt.shape] ?? 0) / LAYER.narrow - 0.25));
       if (l.wear.bag?.shape.endsWith(':shoulder')) beside('bag', top.hip / LAYER.out);
+      else if (/:(pack|cube)$/.test(l.wear.bag?.shape ?? '')) beside('bag', top.pack / LAYER.out);
     }
     const o = 4 * ((i + 1) * WORN - 1);
     colour(l.shade, o), (out[o + 3] = l.umbrella + (l.right === 'carry' ? 4 : 0) + (l.sex === 'w' ? 8 : 0));

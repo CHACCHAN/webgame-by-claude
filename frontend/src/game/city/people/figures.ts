@@ -34,11 +34,12 @@ interface Header {
   blocks: { name: string; type: string; at: number; count: number; of: number }[];
 }
 
-/** what a top does to what lies under it: the height of its hem (m; 0: tucked in), by how much each skirt is narrower under it, m a shoulder bag is held further out */
+/** what a top does to what lies under it: the height of its hem (m; 0: tucked in), by how much each skirt is narrower under it, m a shoulder bag and a pack's straps are held further out */
 export interface Over {
   hem: number;
   skirts: Record<string, number>;
   hip: number;
+  pack: number;
 }
 
 export interface Clip {

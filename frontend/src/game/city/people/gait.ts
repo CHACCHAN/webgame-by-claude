@@ -71,7 +71,7 @@ export type Repertoire = Record<Sex, Moves>;
 export function repertoire(f: Figures): Repertoire {
   const of = (sex: Sex): Moves => ({
     gaits: PACES.map((n) => f.clip(sex, n)), own: f.clip(sex, 'own'), old: f.clip(sex, 'old'), arms: f.arms, idle: Object.fromEntries(Object.keys(IDLE).map((n) => [n, f.clip(sex, n)])),
-    arm: Object.fromEntries(['phone', 'pocket', 'strap', 'carry', 'umbrella', 'speak', 'fold', 'clasp'].map((n) => [n, f.over(sex, 'arm', n)])),
+    arm: Object.fromEntries(['phone', 'pocket', 'strap', 'straps', 'carry', 'umbrella', 'speak', 'fold', 'clasp'].map((n) => [n, f.over(sex, 'arm', n)])),
     head: Object.fromEntries(['phone', 'look', 'speak'].map((n) => [n, f.over(sex, 'head', n)])),
   });
   return { m: of('m'), w: of('w') };

@@ -14,7 +14,7 @@ from people_fit import Cover, Skin, blur, unit
 from people_hair import HAIR, hair
 from people_head import FACES, UP, fine, head, head_middle, level, skull
 from people_ink import BONE, CLASS, HAND, HANG, HEAD, Ink, arm_weights, line, noise, rigid, shares, sexof, shoe_weights, step, within
-from people_tops import TOPS, settled, top
+from people_tops import COLLARS, TOPS, collar, settled, sheet_mesh, top
 from people_way import along
 
 SOLE = B.SOLE
@@ -274,7 +274,12 @@ def worn(sex, folder, _kept={}):
             arms = np.zeros(len(g.v), bool)
             for k in 'lr':
                 arms[g.parts['sleeve_' + k].ravel()] = True
-            _kept[sex][kind] = K.Rays(g.v, g.q[~arms[g.q].any(1)])
+            v, q = g.v, g.q[~arms[g.q].any(1)]
+            if COLLARS.get('wcoat' if g.name == 'w:coat' else kind, ('',))[0] == 'lapel':
+                # (and over its lapels, not through them)
+                v_, q_ = sheet_mesh(collar(g))
+                v, q = np.vstack([v, v_]), np.vstack([q, q_ + len(v)])
+            _kept[sex][kind] = K.Rays(v, q)
     return _kept[sex]
 
 
@@ -323,6 +328,27 @@ def lie(sex, folder, o, d, off=.005, thin=None):
         raise SystemExit(f'nothing for a strap to lie on at {o}')
     n = n * -np.sign(np.dot(n, d))
     return o + d * best + n * off, n
+
+
+def pack_ways(sex):
+    """the rays that find where a pack's left strap lies: over the shoulder, down the chest, round the ribs under the arm"""
+    s_, k_ = (1, 1) if sex == 'm' else (.9, .928)
+    y1 = B.JOINTS[sex]['shoulder'][1] + .035
+    ways = [((.104 * s_, y1 + .5, z - turn * .5), (0, -1, turn)) for z, turn in ((-.060, .5), (-.015, .1), (.030, -.4))]
+    ways += [((x * s_, yy * k_ + SOLE, .6), (0, 0, -1)) for x, yy in ((.108, 1.390), (.112, 1.330), (.120, 1.270), (.134, 1.215))]
+    for a, yy in ((57, 1.168), (76, 1.128), (97, 1.090), (118, 1.052)):
+        q = np.radians(a)
+        ways.append(((.6 * math.sin(q), yy * k_ + SOLE, .6 * math.cos(q)), (-math.sin(q), 0, -math.cos(q))))
+    return ways
+
+
+def pack_out(sex, folder):
+    """per top how much further out than on the thinnest one a pack's straps lie on shoulder and chest, with its lapels (under the arm they draw the cloth in)"""
+    o, d = (np.array([w[i] for w in pack_ways(sex)[:7]], float) for i in (0, 1))
+    d /= np.linalg.norm(d, axis=1)[:, None]
+    far = {k: r.first(o, d)[0] for k, r in worn(sex, folder).items() if k}
+    thin = np.nanmax(np.stack(list(far.values())), 0)
+    return {k: float(np.nanpercentile(thin - v, 80)) for k, v in far.items()}
 
 
 def grip(sex):
@@ -446,15 +472,12 @@ def bag(name, folder):
                 ink.c = within(np.where(rear, np.maximum(np.abs(x - .095) - .004, np.abs(y - .0) - .016), 9), .0012)
         case = box_skin('case', (128, 96), mid, h, 3.4 if not big else 9, rigid('body', BONE['chest']), marks, taper=.12 if not big else 0, dome=0 if big else .085)
         pts, out = [], []
-        s_, k_ = (1, 1) if sex == 'm' else (.9, .928)
+        s_ = 1 if sex == 'm' else .9
         # up from the pack over the left shoulder, down the chest, round the ribs under the arm to the pack's lower corner, behind
         # the back, and the same on the right
         left = [((.085 * s_, y1 - .040, back - .010), (0, .5, -1))]
-        left += [lie(sex, folder, (.104 * s_, y1 + .5, z - turn * .5), (0, -1, turn)) for z, turn in ((-.060, .5), (-.015, .1), (.030, -.4))]
-        left += [lie(sex, folder, (x * s_, yy * k_ + SOLE, .6), (0, 0, -1)) for x, yy in ((.108, 1.390), (.112, 1.330), (.120, 1.270), (.134, 1.215))]
-        for a, yy in ((57, 1.168), (76, 1.128), (97, 1.090), (118, 1.052)):
-            q = np.radians(a)
-            left.append(lie(sex, folder, (.6 * math.sin(q), yy * k_ + SOLE, .6 * math.cos(q)), (-math.sin(q), 0, -math.cos(q))))
+        # (on the thinnest top there is: over a thicker one the game moves it out, `pack_out`)
+        left += [lie(sex, folder, o, d, thin=lambda p: 1.0) for o, d in pack_ways(sex)]
         left.append((np.array([.120 * s_, y1 - .375, back - .004]), np.array([0, 0, -1.0])))
         for p, n_ in left:
             pts.append(np.asarray(p, float)), out.append(np.asarray(n_, float))
