@@ -104,7 +104,8 @@ export class CityTrees {
     const shapes = { compact, prepass: !compact, single: [false, true, true, true] as [boolean, boolean, boolean, boolean], town: true };
     this.trees = new Forest(setOf(STREET_TREES.slice(0, TREE.shrub)), [], {
       ...shapes, pool: FAR_POOL, capacity: NEAR_POOL, chunk: 64, impostors: some,
-      ranges: [full ? 28 * r : 0, (full ? 80 : 60) * r, Math.min((full ? 190 : 160) * r, near - LATE)],
+      // (the parks are woods, and a wood is paid for by the cards that lie over one another: below ultra a crown is a card from 120 m on)
+      ranges: q.soft || !full ? [full ? 28 * r : 0, (full ? 80 : 60) * r, Math.min((full ? 190 : 160) * r, near - LATE)] : [22 * r, 62 * r, Math.min(120 * r, near - LATE)],
       shadows: compact ? 0 : lights.keyMap.half * 1.33, shadowsAt: 'map',
     });
     // (a hedge's own body stands in the bushes, `street.ts`: beyond them it is seen by itself, and it throws the shade)
