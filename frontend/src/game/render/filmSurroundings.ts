@@ -1,8 +1,9 @@
 import type * as THREE from 'three';
 import { TempNode, type NodeBuilder } from 'three/webgpu';
-import { Fn, If, clearcoat, clearcoatNormalView, clearcoatRoughness, context, max, min, mix, pmremTexture, positionViewDirection, positionWorld, select, vec3 } from 'three/tsl';
+import { Fn, If, clearcoat, clearcoatNormalView, clearcoatRoughness, context, dot, float, max, min, mix, pmremTexture, positionView, positionViewDirection, positionWorld, renderGroup, select, uniform, vec3 } from 'three/tsl';
 import { grain } from './grain';
-import { probeLevel, probeLobe, probeOn, probeTrace, reachAgain } from './reflectionProbe';
+import { flatShift, noImage } from './mirrorMotion';
+import { inFace, probeLevel, probeLight, probeLobe, probeOn, probeTrace, reachAgain } from './reflectionProbe';
 import { pastShown } from './vehicleShade';
 import { wetness } from './weather';
 
@@ -52,18 +53,27 @@ class FilmSurroundingsNode extends TempNode {
     if (this.film || !ctx.getUV) return environment;
     const uv: N = ctx.getUV(this, builder);
     return Fn(() => {
-      const light: N = vec3(0).toVar();
+      const light: N = vec3(0).toVar(), at: N = (positionView as N).toVar();
+      noImage();
       // (nothing of it on a dry road, nor where no water stands)
       If((wetness as N).greaterThan(0).and((clearcoat as N).greaterThan(0)), () => {
         light.assign(environment);
         If(probeOn.greaterThan(0), () => {
-          const D: N = uv.toVar(), P: N = (positionWorld as N).toVar();
+          const D: N = uv.toVar(), P: N = (positionWorld as N).toVar(), rough: N = (clearcoatRoughness as N).mul(WIDER).toVar();
           const V: N = (positionViewDirection as N).toVar(), M: N = (clearcoatNormalView as N).toVar();
-          const spin: N = (grain() as N).toVar(), found: N = probeTrace(P, D, spin).toVar();
-          const reach: N = select(found.z.greaterThan(0), found.x, reachAgain(P, D, found.x, max(probeLevel(clearcoatRoughness).sub(1), found.y))).toVar();
-          // (the shown car's own body stands before it: dark, and its picture is laid there by `roadReflection.ts`)
-          const past: N = pastShown(P, D, min(reach, 60), (clearcoatRoughness as N).mul(clearcoatRoughness).mul(0.7)).toVar();
-          light.assign(mix(light, probeLobe(P, V, M, clearcoatRoughness, reach, 6, found.y, spin, found.z).mul(past), probeOn));
+          // (in the cube's own faces the wet road is an image within an image: one blurred reading, as far off as a street is wide)
+          If(inFace.greaterThan(0.5), () => {
+            light.assign(mix(light, probeLight(P, D, float(ACROSS), probeLevel(rough).add(1)), probeOn));
+          }).Else(() => {
+            const spin: N = (grain() as N).toVar(), found: N = probeTrace(P, D, spin).toVar();
+            const reach: N = select(found.z.greaterThan(0), found.x, reachAgain(P, D, found.x, max(probeLevel(rough).sub(1), found.y))).toVar();
+            // (the shown car's own body stands before it: dark, and its picture is laid there by `roadReflection.ts`)
+            const past: N = pastShown(P, D, min(reach, 60), rough.mul(rough).mul(0.7)).toVar();
+            light.assign(mix(light, probeLobe(P, V, M, rough, reach, TAPS, found.y, spin, found.z).mul(past), probeOn));
+            // (gathered along the images where they are more than the road's own light)
+            const flat: N = float(1).sub(max(dot(M, V), 0)).pow(5).mul(0.96).add(0.04);
+            flatShift(at, reach, light.mul(flat).mul(clearcoat));
+          });
         });
       });
       return light;
@@ -71,6 +81,16 @@ class FilmSurroundingsNode extends TempNode {
   }
 }
 
+/**
+ * How much rougher than for the lamps' streaks (`WET_ROAD.thin`, `.pool`) the water between two stones is for what is wide. What breaks the images up is the stones'
+ * own slope, which the film follows (`WET_ROAD.glitter`), and what draws them out into columns is that and this together: at 1.25 on a
+ * flatter film no window could be told from the next, and the whole road was milk glass; at 1 on a flat one a building's corner stood in it as if cut with a ruler.
+ * Live: `game.filmWider.value`.
+ */
+export const WIDER: N = (uniform(0.75) as N).setGroup(renderGroup);
+const TAPS = 8;
+/** m: how far off the fronts beside a street stand */
+const ACROSS = 14;
 const maps = new WeakMap<THREE.Texture, N>();
 let node: FilmSurroundingsNode | null = null;
 /** the one node of all wet grounds (a node is part of a shader's key) */

@@ -118,6 +118,19 @@ export function roadReflection(view: ScreenView, scene: TextureNode, surrounding
           const edge = float(0.5).sub(max(uv.x.sub(0.5).abs(), uv.y.sub(0.5).abs()));
           const weight = smoothstep(0, 0.06, edge).mul(smoothstep(way.from, way.to, d).oneMinus()).mul(valid);
           const image = scene.sample(uv).toVar();
+          if (surroundings) {
+            // Each ray stands for a cell of the lobe: four places in it, the brightest left out. (A rain drop before the camera, a thin line
+            // that is in the picture and in no depth, was met by one ray in twenty-five and stood on the road as a grey square, 12-26.)
+            const cell = hi.div(d.add(hi)).mul(mix(ROUGH.thin, ROUGH.pool, smoothstep(0.85, 1, mark))).mul(0.3).div(view.half.y).toVar();
+            const sum = vec3(0).toVar(), top = vec3(0).toVar(), least = image.a.toVar();
+            for (const [x, y] of [[-3.5, -1], [-1.2, 0.35], [1.2, -0.35], [3.5, 1]]) {
+              const c = scene.sample(uv.add(vec2(float(x).div(size.x), cell.mul(y)))).toVar();
+              sum.addAssign(c.rgb.max(0));
+              top.assign(max(top, c.rgb));
+              least.assign(min(least, c.a));
+            }
+            image.assign(vec4(sum.sub(top).div(3), least));
+          }
           const lit = max(image.rgb.sub(0.003), vec3(0));
           const bright = max(max(lit.x, lit.y), lit.z).toVar();
           if (surroundings) {

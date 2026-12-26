@@ -5,8 +5,9 @@ import {
 import type { WallSet } from './wallSet';
 import { wetness } from '../render/weather';
 import { CLAD, CLADS, LINTEL, OPENINGS, SURFACES, UNDER, openingsOf } from './cladding';
-import { FACADE, ROOM, TABLE, bell, inCell, int4, intoRoom, keyOn, rnd, shine, table, townGlow, train } from './facadeKit';
+import { FACADE, ROOM, TABLE, bell, inCell, int4, intoRoom, keyOn, rnd, roomWay, shine, table, townGlow, train } from './facadeKit';
 import { BARE, FANLIGHT, FRONT, HAS, ORDER, SCREEN, STAIRS, orderOf } from './fronts';
+import { ROOM_ROWS } from './rooms/fronts';
 import { ACROSS, streetOpposite } from './streetMirror';
 import { DINER, dinerCell, filmAt, filmOf } from './windowFilm';
 
@@ -249,7 +250,7 @@ export function nearWall(look: WallLook) {
   const { set, signs, rooms, detail } = look, full = detail >= 3, fine = detail >= 2;
   const CL = cladTable(set), grime = set.at(SURFACES[SURFACES.length - 1]);
   // the rooms' picture: how many rows it has, in which the offices and the homes begin, how wide an office is and how high (px)
-  const upper = full ? set.upper : null, pictures = upper ?? rooms, rows = upper ? 4 : 8, first = upper ? [0, 2] : [4, 6], wide = ((pictures.image as { width?: number } | undefined)?.width ?? 2048) / 4, tall = wide / 2;
+  const upper = full ? set.upper : null, pictures = upper ?? rooms, rows = upper ? 4 : ROOM_ROWS, first = upper ? [0, 2] : [4, 6], wide = ((pictures.image as { width?: number } | undefined)?.width ?? 2048) / 4, tall = wide / 2;
 
   return (q: WallIn, o: WallOut) => {
     const { u, v, L, H, front, seed, pu, pv, d, ray, nor, dx, dy } = q, { albedo, rough, emit, metal, slope, open, sunny, glass, mirror, sheeting } = o;
@@ -470,7 +471,7 @@ export function nearWall(look: WallLook) {
       const shot: N = (texture(pictures, vec2(at0.x.add(spot.x.div(across)), float(1).sub(at0.y).sub(float(1).sub(spot.y).div(rows)))) as N).level(lod).rgb.toVar();
       // (the places to eat are among the shops' pictures: those are in the one of the usual size only)
       If(diner.greaterThan(0.5), () => {
-        shot.assign((texture(rooms, vec2(dines.corner.x.add(spot.x.div(4)), float(1).sub(dines.corner.y).sub(float(1).sub(spot.y).div(8)))) as N).level(upper ? max(lod.sub(1), 0) : lod).rgb);
+        shot.assign((texture(rooms, vec2(dines.corner.x.add(spot.x.div(4)), float(1).sub(dines.corner.y).sub(float(1).sub(spot.y).div(ROOM_ROWS)))) as N).level(upper ? max(lod.sub(1), 0) : lod).rgb);
       });
       const picture: N = shine(shot).toVar();
       // (by day hardly any light comes out through glass blocks)
@@ -530,6 +531,8 @@ export function nearWall(look: WallLook) {
         printed.assign(filmAt(signs, film, gx.sub(m0.add(m1).mul(0.5)), gy.sub(sill), m1.sub(m0), head.sub(sill), pu, pv).mul(float(1).sub(blur)));
         seen.assign(seen.mul(float(1).sub(printed.w)).add(printed.xyz.mul(mean).mul(tint).mul(lampLight.mul(whose.through).add(FACADE.sky.mul(0.1))))), held.mulAssign(float(1).sub(printed.w));
       });
+      // (a curtain, a print and frosted glass are where the pane is)
+      roomWay.mulAssign(step(max(max(cloth, net), max(frosted, printed.w)), 0.5));
       if (fine) {
         const shaded: N = float(1).sub(exp(max(min(edgeX, inY).sub(fw.mul(0.62)), 0).div(-0.03)).mul(0.4).mul(metalled).mul(smoothstep(0.03, 0.01, px))).toVar();
         seen.mulAssign(shaded), held.mulAssign(vec4(vec3(shaded), 1));

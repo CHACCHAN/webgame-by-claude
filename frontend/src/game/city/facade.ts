@@ -1,19 +1,21 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial, PhysicalLightingModel, type NodeBuilder } from 'three/webgpu';
 import {
-  Fn, If, abs, atan, attribute, cameraPosition, cameraViewMatrix, clamp, dFdx, dFdy, float, floor, fract, fwidth, mat4, max, mix, modelWorldMatrix, normalWorldGeometry, positionLocal, positionWorld, select, smoothstep,
+  Fn, If, abs, atan, attribute, cameraPosition, cameraViewMatrix, clamp, dFdx, dFdy, float, floor, fract, fwidth, mat4, max, mix, modelWorldMatrix, normalWorldGeometry, positionLocal, positionView, positionWorld, select, smoothstep,
   sqrt, step, uint, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { LAMP_GLINT } from '../render/lampFieldNode';
+import { flatShift, noImage } from '../render/mirrorMotion';
 import { perObject } from '../render/ownRefresh';
 import { whileProbing } from '../render/reflectionProbe';
 import { retroreflective } from '../render/retroreflect';
 import { citySky } from '../render/cityLight';
 import { boardLook } from './boardLook';
-import { FACADE, intoRoom, keyOn, rnd } from './facadeKit';
+import { FACADE, intoRoom, keyOn, rnd, roomWay } from './facadeKit';
 import { FRONT, GALLERY, HAS } from './fronts';
 import { PANE } from './glazing';
-import { paneLook } from './shopFront';
+import type { NearRooms } from './rooms/RoomsView';
+import { paneGlass, paneLook, paneMirror, paneSeen } from './shopFront';
 import { StreetSurroundings, streetOpposite } from './streetMirror';
 import { climb, colourOf, farWall, nearWall, unpack } from './wallFace';
 import { plainWalls, type WallSet } from './wallSet';
@@ -49,8 +51,8 @@ export interface FacadeOptions {
   /** the sheets of the signs, one a layer, and the picture of the rooms (`pictures.ts`) */
   signs?: THREE.Texture;
   rooms?: THREE.Texture;
-  /** the shops as one looks into them from three sides, one a layer (quality ultra) */
-  shops?: THREE.Texture | null;
+  /** the rooms that stand behind the shops' glass near the eye (quality ultra, `rooms/`) */
+  inside?: NearRooms | null;
   /** what the walls are clad with (`wallSet.ts`), and how much of it is drawn (`surfaceDetail`: 1 … 3) */
   walls?: WallSet;
   detail?: number;
@@ -115,7 +117,7 @@ class WallLight extends PhysicalLightingModel {
   }
 }
 
-export function facadeMaterial({ near, signs, rooms, shops, walls = plainWalls(), detail = 1 }: FacadeOptions): MeshStandardNodeMaterial {
+export function facadeMaterial({ near, signs, rooms, inside, walls = plainWalls(), detail = 1 }: FacadeOptions): MeshStandardNodeMaterial {
   const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 1 });
   mat.name = near ? 'city-walls' : 'city-walls-far';
   mat.userData.lampBeam = 1;
@@ -126,6 +128,7 @@ export function facadeMaterial({ near, signs, rooms, shops, walls = plainWalls()
   if (!near) mat.positionNode = farMask();
   else mat.positionNode = positionLocal.add((cameraPosition as N).sub((modelWorldMatrix as N).mul(vec4(positionLocal, 1)).xyz).mul(step(abs((attribute('face', 'vec4') as N).x.sub(FRONT.board)), 0.5).mul(2.5e-4)));
   const mirrors = near && detail >= 2;
+  if (mirrors) mat.userData.mirrors = 'at rest';
   const drawWall = near ? nearWall({ set: walls, signs, rooms: rooms!, detail }) : farWall(walls);
   // (a cell of the rooms' picture in pixels: a shop or an office takes a quarter of its width, a home an eighth)
   const wide = ((rooms?.image as { width?: number } | undefined)?.width ?? 2048) / 4, tall = wide / 2;
@@ -138,6 +141,7 @@ export function facadeMaterial({ near, signs, rooms, shops, walls = plainWalls()
     const front: N = floor(face.x.add(0.5)).toVar(), seed: N = floor(face.y.add(0.5)).toVar();
     const pu: N = fwidth(u).max(1e-5).toVar(), pv: N = fwidth(v).max(1e-5).toVar();
     const albedo: N = vec3(0.3, 0.3, 0.3).toVar(), rough: N = float(0.6).toVar(), metal: N = float(0).toVar(), emit: N = vec3(0, 0, 0).toVar(), slope: N = vec2(0, 0).toVar(), sheeting: N = float(0).toVar();
+    if (near) paneSeen.assign(0), paneGlass.assign(0);
     const open: N = float(1).toVar(), sunny: N = float(1).toVar(), glass: N = float(0).toVar(), mirror: N = vec4(0, 0, 0, 0).toVar();
 
     // ---- the view ray in the wall's own frame: right, up, in
@@ -160,6 +164,9 @@ export function facadeMaterial({ near, signs, rooms, shops, walls = plainWalls()
       If(back.greaterThan(0.5).or(uint(grid.z.add(0.5)).bitAnd(uint(HAS.balcony)).greaterThan(uint(0))).and(nor.y.greaterThan(-0.5)), () => recessed({ v, grid, face, ray }, back, { open, glass, mirror }));
       If(front.equal(FRONT.gallery), () => gallery({ u, v, L, grid, face, seed, nor }, { albedo, rough, emit, slope, open }));
     };
+    // (a room's picture lies metres behind the pane: gathered along the pane's motion it was a weave of dots beside the road, 12-26)
+    const seen: N = vec3(0, 0, 0).toVar();
+    if (mirrors) seen.assign(positionView), roomWay.assign(0), noImage();
     if (!near) wallFace();
     else {
       const metre: N = max(fwidth(wall.z), fwidth(wall.w)).max(1e-4).toVar();
@@ -168,16 +175,21 @@ export function facadeMaterial({ near, signs, rooms, shops, walls = plainWalls()
         boardLook({ wall, face, grid, dx, dy, px: metre, sheets: signs!, level: FACADE.sign, rnd }, { albedo, rough, metal, emit, slope, sheeting });
       }).ElseIf(front.equal(FRONT.pane), () => {
         // ---- a shop's glass front, or its shutter (`shopFront.ts`)
-        paneLook({ wall, face, grid, d, pu, pv, rooms: rooms!, wide, tall, shops, mirrors, level: FACADE.shop, sky: FACADE.sky, intoRoom, rnd }, { albedo, rough, metal, emit, slope });
+        paneLook({ wall, face, grid, d, pu, pv, rooms: rooms!, wide, tall, inside, level: FACADE.shop, sky: FACADE.sky, intoRoom, rnd }, { albedo, rough, metal, emit, slope });
+        // (from how far before the eye what one sees there is, to how far behind the pane along the ray; 0 for a bar, a frame, a shutter)
+        if (mirrors) roomWay.assign(seen.length().mul(paneSeen.div(seen.z.negate()).sub(1)).max(0));
         if (mirrors) If(floor(face.w.add(0.5)).equal(PANE.shutter).not(), () => {
           // (a shop's great panes are flat; each hangs a little askew. Through an open door one looks straight in)
-          const bay: N = floor(u.div(1.7)), lean: N = vec2(rnd(seed, bay, 68), rnd(seed, bay, 69)).sub(0.5).mul(0.012), clear: N = float(1).sub(grid.w.mul(step(abs(u.sub(grid.y)), grid.z.mul(0.5)))).toVar(), key: N = keyOn(nor).toVar();
+          const bay: N = floor(u.div(1.7)), lean: N = vec2(rnd(seed, bay, 68), rnd(seed, bay, 69)).sub(0.5).mul(0.012), clear: N = paneGlass.toVar(), key: N = keyOn(nor).toVar();
           const r: N = vec3(ray.x.add(lean.x.mul(2).mul(ray.z)), ray.y.add(lean.y.mul(2).mul(ray.z)), ray.z);
           slope.assign(lean.mul(clear)), glass.assign(clear);
           mirror.assign(streetOpposite({ u, v, r, D: float(9), H: float(11), seed, px: max(pu, pv), key, shops: float(1) }).mul(clear));
+          // (three.js mirrors with one surface; a pane has two, a hall's double glazing four. What a room shows is less by as much: `paneLook`)
+          emit.addAssign(mirror.xyz.add(FACADE.sky.mul(0.6).mul(clear.sub(mirror.w).max(0))).mul(paneMirror(clamp(d.z, 0, 1), floor(face.w.add(0.5)).equal(PANE.hall)).y));
         });
       }).Else(wallFace);
     }
+    if (mirrors) If(roomWay.greaterThan(0.05), () => flatShift(seen, roomWay, emit));
     return mat4(
       vec4(albedo, clamp(rough, 0.05, 1)), vec4(emit, metal), vec4(slope, floor(clamp(open, 0, 1).mul(63)).add(clamp(sunny, 0, 0.998)), glass),
       vec4(select(sheeting.greaterThan(0), sheeting, mirror.w.negate()), mirror.xyz),
