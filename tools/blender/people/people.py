@@ -336,6 +336,18 @@ def shod(made):
             print('shod', it['name'], round(far * 1000), 'mm')
 
 
+def bared(made):
+    """A bare thigh above every hem is thinner than it is: at every step a sliver of skin came through the seat of a skirt, where the cloth lies on it."""
+    for it in made['bottom']:
+        if not it['name'].endswith(':bare'):
+            continue
+        for level in it['tubes']['leg']['levels']:
+            P = level['P'].astype(float)
+            mid = P.mean(1, keepdims=True)
+            t = np.clip((P[..., 1:2] - .54) / .16, 0, 1)
+            level['P'] = (mid + (P - mid) * (1 - .30 * t * t * (3 - 2 * t))).astype(np.float32)
+
+
 # ---- the atlas
 
 def pack(made, size=SIZE):
@@ -539,6 +551,7 @@ if __name__ == '__main__':
     bands(made)
     blots(made)
     shod(made)
+    bared(made)
     napes(made)
     strands(made)
     where, first, second, used = pack(made)
