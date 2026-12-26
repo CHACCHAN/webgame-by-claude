@@ -107,6 +107,7 @@ export class ReliefView {
     const read = { records: storage(this.records, 'uvec4', n.records).toReadOnly() as N, corners: storage(corners, 'uvec4', n.corners).toReadOnly() as N, picks: storage(picks, 'uint', n.picks).toReadOnly() as N, table: storage(table, 'vec4', table.count).toReadOnly() as N };
     const pictures = [picture(files.colour, THREE.SRGBColorSpace), picture(files.surface, THREE.NoColorSpace)];
     this.group.name = 'relief';
+    this.group.userData.buffers = [this.records, corners, table, picks, args]; // no geometry holds them: `freeBuffers` lets them go with the town (17 MB a stay)
     const put = (name: string, list: number, material: THREE.Material, order: number) => {
       const g = new THREE.BufferGeometry(), points = list === 2 ? 6 : 3 * PIECE;
       // (the corners' numbers are all they bring; the arrays are there for whoever counts them)
