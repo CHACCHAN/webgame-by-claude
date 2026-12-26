@@ -123,30 +123,37 @@ def head_lamp(v, p, edge, outline, kind='bowl', deep=0.075, inside='lamp_dark'):
     x0, x1, y0, y1 = P[:, 0].min(), P[:, 0].max(), P[:, 1].min(), P[:, 1].max()
     zat = lambda x, y: float(P[np.argmin((P[:, 0] - x) ** 2 * 1.0 + (P[:, 1] - y) ** 2 * 0.2), 2])
     h = y1 - y0
-    # (what looks straight ahead stands as far back as the skin at its outer edge: the bottom goes round the corner as the skin does, and lies
-    # behind the farthest of them; a flat one stood before the reflectors, and those cars had no light)
-    def bottom(back):
-        d = max(deep, back + 0.035)
-        v.recess(p, edge, d, inside, to=(0.15, -0.05, -1), shrink=0.94)
-        v.panel('inside', CAP_F(v), [(wider(v, P), BLIND)], mat=inside, sunk=d)
+    # What looks straight ahead stands as far back as the skin at its outer edge. The bottom is the skin once more, pushed in the way the opening
+    # looks until it lies behind all of them: a flat one stood before the reflectors, one drawn in along the skin's normals shrank round the corner.
+    begin = len(v.soup.items)
+    def bottom():
+        out = v.s.body.normal(P).mean(0) * [1, 0, 1]
+        out = pk.unit(out)
+        Q = np.concatenate([it['P'][it['T']].reshape(-1, 3) for it in v.soup.items[begin:] if it['P'][it['T']][:, :, 0].mean() > 0])
+        d = deep
+        while d < 0.30 and (v.s.body(Q + out * (d - 0.008)) <= 0).any():
+            d += 0.005
+        v.recess(p, edge, d, inside, to=-out, shrink=1.0)
+        at = len(v.soup.items)
+        v.panel('inside', CAP_F(v), [(wider(v, P), BLIND)], mat=inside)
+        for it in v.soup.items[at:]:
+            it['P'] = it['P'] - out * [np.sign(it['P'][it['T']][:, :, 0].mean()), 1, 1] * d
     if kind == 'bowl':
         # as many reflectors as there is room for beside the indicator at the outer end
         y, r = y0 + h * 0.52, min(h * 0.43, (x1 - x0) * 0.30)
-        x, back = x0 + r * 1.18, 0.0
+        x = x0 + r * 1.18
         for k in range(2):
             z = min(zat(x + r, y), zat(x - r, y)) - 0.014
             if k and (x + r * 1.2 > x1 - 0.055 or z < zat(x - 2.3 * r, y) - 0.09):
                 x -= 2.3 * r
                 break
-            back = max(back, zat(x - r, y) - z + 0.6 * r)
             bowl(v, (x, y, z), (0, 0, 1), r)
             v.add('chrome', pk.lathe([(r * 1.13, -0.008), (r * 1.10, 0.004), (r * 1.02, 0.004), (r, -0.004)], (x, y, z), (0, 0, 1), n_(28, 12)), both=True)
             x += 2.3 * r if k == 0 else 0
         x2 = min(x1 - 0.045, x + r + h * 0.34)
         bowl(v, (x2, y + h * 0.05, zat(x2, y) - 0.045), (0.45, 0, 1), h * 0.24, mat='amber', bulb=None)
-        bottom(back)
+        bottom()
     elif kind == 'eyes':
-        back = 0.0
         # (a lamp that climbs round the corner has its eyes one higher than the other: each in the middle of the height there is where it stands)
         def tall(x, half):
             near = P[np.abs(P[:, 0] - x) < half, 1]
@@ -162,10 +169,9 @@ def head_lamp(v, p, edge, outline, kind='bowl', deep=0.075, inside='lamp_dark'):
             y = (top_ + low_) / 2
             # (behind the skin all round the ring, above it too, where the skin leans back into the bonnet)
             z = min([zat(x - r * 1.35, y), zat(x + r * 1.35, y)] + [float(v.s.at_front(x + a * r * 1.35, min(y + b * r * 1.35, top_ - 0.004))[2]) for a, b in ((0, 1), (0.7, 0.7), (-0.7, 0.7))]) - 0.016
-            back = max(back, zat(x - r * 1.35, y) - z + 0.022)
             eye(v, (x, y, z), (0, 0, 1), r)
             eyes.append((x, r))
-        bottom(back)
+        bottom()
         # the line of light along its upper edge
         top = P[P[:, 1] > y0 + h * 0.35]
         top = top[np.argsort(top[:, 0])]

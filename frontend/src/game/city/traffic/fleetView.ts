@@ -69,7 +69,8 @@ class Corners {
     // (four numbers at a time: WebGPU hands a fragment shader sixteen things)
     // (what the road throws up lies on the paint below the doors' middle, on one more than on another: a black car's flank is no hole)
     const dust: N = smoothstep(0.62, 0.14, A.y.mul(32767 / PLACE)).mul(fract(more.z.mul(37.7)).pow(3).mul(0.26).add(0.03));
-    this.c = vary(vec4(mix(colour.xyz, mix(paint.xyz, vec3(0.115, 0.105, 0.092), dust), colour.w), colour.w));
+    // (a wheel stands in its house: half of what lights a flank does not come to it, and white rims in a dark street are a toy's)
+    this.c = vary(vec4(mix(colour.xyz.mul(select(node.greaterThan(0), float(0.68), float(1))), mix(paint.xyz, vec3(0.115, 0.105, 0.092), dust), colour.w), colour.w));
     this.s = vary(vec4(surface.x, max(surface.y, colour.w.mul(paint.w).mul(0.7)), surface.z, surface.w));
     this.u = vary(vec4(C.x.add(select(dress, float(0), nth.mul(pick.x))), C.y, C.z.mul(SEAM), B.w));
     const right: N = step(A.x, 0), turns: N = select(blink.greaterThan(1.5), float(1), select(blink.greaterThan(0.5), right, select(blink.lessThan(-0.5), float(1).sub(right), float(0))));

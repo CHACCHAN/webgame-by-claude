@@ -38,7 +38,7 @@ const PICK_SALT: Record<string, [cell: string | number, many: number, salt: numb
 };
 
 /** what a vehicle may have at each level (one over ten metres twice that: twenty people behind its panes, twelve tyres) */
-const MOST_TRIANGLES = { f: 46_000, r: 13_800 };
+const MOST_TRIANGLES = { f: 44_600, r: 13_800 };
 async function main() {
   const args = process.argv.slice(2), flag = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : undefined), work = flag('--work') ?? path.join(os.tmpdir(), 'fleet'), only = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--work');
   fs.mkdirSync(work, { recursive: true });

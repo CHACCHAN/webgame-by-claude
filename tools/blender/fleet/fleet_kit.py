@@ -556,8 +556,8 @@ class Car(Vehicle):
         y0, y1 = P[:, 1].min() + low + 0.004, P[:, 1].max() - wide - 0.004
         for it in self.soup.items[-2:]:
             q = it['P'][it['T']]
-            x, y = np.abs(q[:, :, 0].mean(1)), q[:, :, 1].mean(1)
-            it['T'] = it['T'][~((x < 0.3 * P[:, 0].max()) & (y > y0) & (y < y1))]
+            x, y, b = np.abs(q[:, :, 0].mean(1)), q[:, :, 1].mean(1), q[:, :, 1].min(1)
+            it['T'] = it['T'][~(((x < 0.3 * P[:, 0].max()) & (y > y0) & (y < y1)) | ((x < 0.03) & (b < y1) & (y > y0)))]
 
     def shift(self, dz):
         """all there is so far, moved ahead"""

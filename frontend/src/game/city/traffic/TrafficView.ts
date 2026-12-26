@@ -374,7 +374,7 @@ export class TrafficView {
     // the core is less than a pixel, as much light over what there is
     const r2: N = dot(q, q).mul(4), sharp: N = vary(mix(float(7), 34, smoothstep(5, 26, px)));
     const round: N = saturate(float(1).sub(r2));
-    mat.colorNode = vec4(lit.xyz.mul(exp(r2.mul(sharp.negate())).mul(sharp.mul(0.07).add(0.6)).add(lit.w.mul(0.16).div(r2.mul(24).add(1))).mul(round.mul(round))), 1) as never;
+    mat.colorNode = vec4(lit.xyz.mul(exp(r2.mul(sharp.negate())).mul(sharp.mul(0.07).add(0.6)).add(lit.w.mul(0.24).div(r2.mul(24).add(1))).mul(round.mul(round))), 1) as never;
     this.trash.push(mat);
     return mat;
   }
