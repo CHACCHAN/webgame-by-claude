@@ -186,8 +186,8 @@ export class Gait {
     const speaks = talks && roll(Math.floor(now / 3.7 + dice(16)), who.id, 0x77) < 0.4, reads = !held && (mode === MODE.phone || (waits && roll(hands, who.id, 0x93) < 0.3)), low = dice(14) < 0.5;
     const pocket = look.pockets ? arm.pocket : 0, man = look.sex === 'm', free = !reads && !up && !speaks && !talks, idle = free && !look.left && look.right !== 'carry';
     const both = !idle ? 0 : manner < 0.07 ? (look.folds ? arm.fold : pocket) : manner < (man ? 0.13 : 0.24) ? (look.clasps ? arm.clasp : look.folds ? arm.fold : pocket) : manner < (man ? 0.26 : 0.3) ? pocket : 0, one = !idle || both ? 0 : manner < (man ? 0.42 : 0.38) ? 1 : manner < (man ? 0.56 : 0.45) ? 2 : 0;
-    // (a bag in the hand is held before the legs with both, or hangs)
-    const before = free && !look.left && look.right === 'carry' && manner < (man ? 0.18 : 0.46) ? arm.front : 0;
+    // (a bag in the hand is held before the legs with both, or hangs; under a loose hem both hands went through it)
+    const before = free && look.clasps && !look.left && look.right === 'carry' && manner < (man ? 0.18 : 0.46) ? arm.front : 0;
     const rest: Pose = {
       clip: moves.idle[who.kind === KIND.older && !talks ? 'oldstand' : stands(talks ? 'talk' : reads ? 'read' : waits ? 'wait' : 'stay', legs)],
       left: held || (reads ? (low ? arm.low : arm.phone) : speaks ? arm.speak : before || both || (one === 1 ? pocket : look.left ? arm[look.left] : 0)),

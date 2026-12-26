@@ -45,17 +45,36 @@ def panels(p, long):
     return first + i, first + (i + 1) % 8, a - np.floor(a)
 
 
+def falls(sex):
+    """by height: how much of what hangs from the waist goes with the hinges (at the hips it still lies on the body, or every hem over them stood out)"""
+    j = B.JOINTS[sex]
+    return lambda y: step(j['spine'][1] - .03, j['hip'][1] - (.16 if sex == 'm' else .24), y)
+
+
+_WALKER = {}
+
+
+def loose(sex, p, long=False):
+    """how much of the hinges' turns a garment of these places takes (eight bearings)"""
+    if sex not in _WALKER:
+        _WALKER[sex] = W.clips(B.JOINTS[sex], sex)['figure']
+    out = _WALKER[sex].loose(p, falls(sex), .21 if long else .48)
+    print('takes', sex, 'long' if long else '', np.round(out, 2))
+    return out
+
+
 def body_weights(sex, swing=.6, long=False):
-    """a top's trunk, a skirt: chest, spine, pelvis; below the waist the hinges take over (a woman's top as a skirt under it does)"""
+    """a top's trunk, a skirt: chest, spine, pelvis; below the waist the hinges take over (a woman's top as a skirt under it does); `swing`: how much, a number or `loose`"""
     j = B.JOINTS[sex]
     ys, yc, hip, sh = j['spine'][1], j['chest'][1], j['hip'][1], j['shoulder']
-    low = hip - (.07 if sex == 'm' else .13)
+    down = falls(sex)
 
     def f(p):
         y = p[:, 1]
         chest, pelvis = step(ys + .05, yc + .03, y), 1 - step(ys - .08, ys + .05, y)
-        fall = swing * step(ys - .03, low, y)
         a, b, t = panels(p, long)
+        first = BONE['long_0' if long else 'skirt_0']
+        fall = np.minimum((swing if np.ndim(swing) == 0 else np.take(swing, a - first) * (1 - t) + np.take(swing, b - first) * t) * down(y), 1)
         spine = np.clip(1 - chest - pelvis, 0, 1)
         cls, bones, w = shares(CLASS['body'], (BONE['chest'], chest), (BONE['spine'], spine), (BONE['pelvis'], pelvis * (1 - fall)), (a, pelvis * fall * (1 - t)), (b, pelvis * fall * t))
         # round the armhole it goes with the arm

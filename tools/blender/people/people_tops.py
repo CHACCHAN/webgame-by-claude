@@ -13,7 +13,7 @@ import people_kit as K
 import people_lay as L
 from people_cut import BACK, FRONT, HOLE, LOW, NECK, SLEEVE, SUB, UNDER
 from people_fit import blur, unit
-from people_ink import BONE, CLASS, Ink, arm_weights, body_weights, line, noise, shares, within
+from people_ink import BONE, CLASS, Ink, arm_weights, body_weights, line, loose, noise, shares, within
 
 SOLE = B.SOLE
 step = K.step
@@ -571,7 +571,8 @@ def bib(g, tie, rows=43, cols=37):
     t, j = g.t, g.cut.stand
     m, n = g.sex == 'm', j['neck']
     # (a man's shirt: up the throat to under the collar's fold, where the tie's knot sits; without a tie its top button is open)
-    top = n[1] + ((.032 if tie else -.012) if m and g.kind in ('suit', 'coat') else -.060)
+    # (no higher than the collar's leaves meet: the knot's top stood on the bare throat above them)
+    top = n[1] + ((.0175 if tie else -.012) if m and g.kind in ('suit', 'coat') else -.060)
     o = np.array(t['open'])
     # (a coat's opening ends lower than its button is sewn on)
     y0 = (t['button'] + SOLE - (.075 if g.kind == 'coat' else .035)) if t['button'] else t['hem'] + SOLE + .035
@@ -823,7 +824,7 @@ def top(name, folder):
     g.lit()
     g.lifted()
     tubes = {}
-    trunk, arm = panel_weights(sex, .90 if cloth == 'coat' else 1.0 if sex == 'w' else .56), arm_weights(sex)
+    trunk, arm = panel_weights(sex, loose(sex, g.v[np.unique(g.grid('low'))]) if cloth == 'coat' else 1.0 if sex == 'w' else .56), arm_weights(sex)
     hem = .003 if t['mass'] < .3 else .005
     for tube in ('low', 'front_l', 'front_r', 'back', 'sleeve'):
         ids = g.grid(tube)

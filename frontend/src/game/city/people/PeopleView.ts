@@ -50,7 +50,7 @@ const RECORD = ['manAt', 'manIs', 'manDo', 'manArms', 'manWas', 'manMore'];
 /** how bright a lamp's image is at most on cloth, skin and hair (a point light's highlight stood on locks and leather like splinters of glass; the pavement under a lamp has about as much) */
 const SHEEN = 0.12;
 /** live numbers for a probe: how bright a telephone is and the face over it; how dark it is under the feet */
-export const PEOPLE = { screen: 0.9, face: 0.05, under: 0.62, hollow: 0.65, soft: 1, strand: 1, fuzz: 1, weave: 1, gloss: 1, crease: 1, own: 1, lids: 1, warm: 1, sheen: 1, oil: 1, tress: 1 };
+export const PEOPLE = { screen: 0.9, face: 0.05, under: 0.62, hollow: 0.65, soft: 1, strand: 1, fuzz: 1, weave: 1, gloss: 1, crease: 1, own: 1, lids: 1, warm: 1, sheen: 1, oil: 1, tress: 1, bearing: 1 };
 /** the squares of `weave` (`tools/people-weave.cjs`): cotton, knitwear, denim, wool, leather, skin; m each is wide in reality; the last: hair */
 const WOVEN = [0.16, 0.062, 0.2, 0.11, 0.17, 0.05], WEAVES = WOVEN.length + 1;
 /** m a texel of a garment's square covers (`people_lay.py`), and one of a head's */
@@ -119,6 +119,21 @@ const stand = (p: N, a: N, spot: N): N => {
   return vec3(p.x.mul(c).add(p.z.mul(s)), p.y, p.z.mul(c).sub(p.x.mul(s))).add(spot);
 };
 
+/**
+ * A number and how much of it came in this frame, as one (24 bits: half each; no change, both ends and the middle are exact). How far a head has turned and
+ * one pose has gone over into the next has to be known for the frame before as well: a face that looked round was wiped across the picture by its own past.
+ */
+const HALF = 4094;
+function both(v: number, from: number, to: number, by: number, most: number) {
+  const q = (x: number, a: number, b: number) => Math.round((Math.max(0, Math.min(1, (x - a) / (b - a))) * HALF));
+  return q(v, from, to) + 4096 * q(by, -most, most);
+}
+/** rad a head turns at most, and in one frame; how much of one pose goes over into the other in one frame at most */
+const YAW = 1, YAW_BY = 0.25, MIX_BY = 0.3;
+const lower = (v: N): N => v.sub(floor(v.div(4096)).mul(4096)).div(HALF), upper = (v: N): N => floor(v.div(4096)).div(HALF).mul(2).sub(1);
+/** the share of the second pose */
+const mixed = (): N => lower(arms.x);
+
 /** the textures, and how a figure is put together from them in the vertex stage */
 class Figure {
   readonly places: THREE.DataTexture;
@@ -171,7 +186,7 @@ class Figure {
     const over: N = mix(mix(arms.y, arms.z, right), arms.w, head).toVar(), to: N = floor(over.div(4096)).toVar(), from: N = over.sub(to.mul(4096)).toVar();
     const own: N = mix(float(f.arms), float(f.neck), head).toVar(), side: N = right.mul(f.right);
     const column = (clip: N, instead: N): N => clip.add(mix(mix(own, instead.sub(clip), step(0.5, instead)).add(side), 0, body)).toVar();
-    const a: N = column(does.x, from), b: N = column(does.z, to), second: N = arms.x;
+    const a: N = column(does.x, from), b: N = column(does.z, to), second: N = mixed().toVar();
     const rows = [vec4(0).toVar(), vec4(0).toVar(), vec4(0).toVar()] as N[], unit = [vec4(1, 0, 0, 0), vec4(0, 1, 0, 0), vec4(0, 0, 1, 0)] as N[];
     const add = (bone: N, column: N, phase: N, w: N) => {
       const self: N = step(30.5, bone).mul(float(1).sub(body)).toVar(), m = this.bone(column, bone.mul(float(1).sub(self)), phase);
@@ -204,24 +219,29 @@ class Figure {
       return vec3(dot(m[0], q), dot(m[1], q), dot(m[2], q)).toVar();
     };
     // the head turns about the neck's middle, the neck half as far (told relative to the chest: turned before it)
-    const yaw: N = more.z.mul(head).mul(dot(shares, step(abs(bones.sub(1)), vec3(0.5)).add(step(abs(bones), vec3(0.5)).mul(0.5)))).toVar(), cy: N = cos(yaw).toVar(), sy: N = sin(yaw).toVar(), NECK = -0.036;
+    const yaw_: N = head.mul(dot(shares, step(abs(bones.sub(1)), vec3(0.5)).add(step(abs(bones), vec3(0.5)).mul(0.5)))).toVar(), yaw: N = lower(more.z).mul(2 * YAW).sub(YAW).mul(yaw_).toVar(), cy: N = cos(yaw).toVar(), sy: N = sin(yaw).toVar(), NECK = -0.036;
     const turn = (v: N, middle: number): N => vec3(v.x.mul(cy).add(v.z.sub(middle).mul(sy)), v.y, v.z.sub(middle).mul(cy).sub(v.x.mul(sy)).add(middle)).toVar();
     // (a broad body has no broader head; the neck's foot is the body's)
-    const slim: N = mix(float(1), float(1).div(is.z), head.mul(dot(shares, step(bones, vec3(1.5)))).mul(0.8)), P: N = vec3(p.x.mul(slim), p.y, p.z.mul(slim)).toVar();
-    const now: N = by(chest, turn(by(rows, P, 1), NECK), 1), turned: N | null = n && by(chest, turn(by(rows, n, 0), 0), 0);
-    const past: N = now.toVar();
+    const slim: N = mix(float(1), float(1).div(is.z), head.mul(dot(shares, step(bones, vec3(1.5)))).mul(0.8)), P: N = vec3(p.x.mul(slim), p.y, p.z.mul(slim)).toVar(), straight: N = by(rows, P, 1);
+    const now: N = by(chest, turn(straight, NECK), 1), turned: N | null = n && by(chest, turn(by(rows, n, 0), 0), 0);
+    const bearing: N = carriage(now, yaw_, mix(float(NAPE[0]), float(NAPE[1]), womanly(this))).toVar(), past: N = now.toVar();
     if (before) {
       const later: N = step(0.5, second).toVar(), col: N = mix(a, b, later).toVar(), clip: N = mix(does.x, does.z, later).toVar(), phase: N = mix(does.y, does.w, later).toVar(), ago: N = fract(phase.sub(mix(more.x, more.y, later)).add(1)).toVar();
       const self: N = step(30.5, bones.x).mul(float(1).sub(body)).toVar(), bone: N = bones.x.mul(float(1).sub(self));
-      const place = (at_: N): N => {
-        const m = this.bone(col, bone, at_), q: N = mix(by(m, P, 1), P, self).toVar();
-        If(body.lessThan(0.5), () => void q.assign(by(this.bone(clip, float(CHEST), at_), q, 1)));
+      const place = (at_: N, col_: N = col, clip_: N = clip): N => {
+        const m = this.bone(col_, bone, at_), q: N = mix(by(m, P, 1), P, self).toVar();
+        If(body.lessThan(0.5), () => void q.assign(by(this.bone(clip_, float(CHEST), at_), q, 1)));
         return q;
       };
       past.addAssign(place(ago).sub(place(phase)));
+      // (and how far the head has turned in this frame, and one pose has gone over into the next)
+      const turns: N = upper(more.z).mul(YAW_BY).mul(yaw_).toVar(), z: N = straight.z.sub(NECK), side_: N = vec3(z.mul(cy).sub(straight.x.mul(sy)), 0, z.mul(sy).add(straight.x.mul(cy)).negate()).mul(turns).toVar();
+      past.subAssign(by(chest, side_, 0));
+      const goes: N = upper(arms.x).mul(MIX_BY).toVar();
+      If(abs(goes).greaterThan(5e-4), () => void past.subAssign(place(does.w, b, does.z).sub(place(does.y, a, does.x)).mul(goes)));
     }
     const size: N = vec3(is.y.mul(is.z), is.y, is.y.mul(is.z));
-    return { now: now.mul(size), turned, was: past.mul(size), pressed };
+    return { now: now.add(bearing).mul(size), turned, was: past.add(bearing).mul(size), pressed };
   }
 }
 
@@ -247,6 +267,8 @@ const HAND_AT = 0.74, HANGS = 0.42, BESIDE = 0.145;
 const CREASE = 0.034;
 /** m: where the middle between the eyes is at rest, over the ground and ahead of the figure's middle: a man's, a woman's (`people_head.py` `head_middle` + `EYE`) */
 const EYES = [[1.6595, 0.0508], [1.538, 0.0489]] as const;
+/** m: about where a head turns on its neck, over the ground: a man's, a woman's */
+const NAPE = [1.49, 1.38] as const;
 /** m: the left wrist at rest (`people_body.py` `JOINTS`) */
 const WRISTS = [[0.246, 0.864, 0.034], [0.222, 0.8, 0.034]] as const;
 /** m from the middle of the eye to its upper lid and to its lower one, open */
@@ -256,6 +278,20 @@ const RIM = 0.00135, PUT_ROUND = 0.006;
 
 /** 0 … 1, another number for every outfit and `k` */
 const chance = (k: number): N => fract(mod(is.x, LOOKS).add(1).mul([0.61803, 0.75488, 0.56984, 0.81917, 0.67104, 0.85667, 0.73489, 0.90093][k]).add(0.137 * k));
+/**
+ * How he carries himself, whatever he does (m to add to a place of the bent figure): he leans a little ahead or back from the hips, to one side,
+ * one shoulder hangs lower, some are round in the back with the head ahead of them, the head is held aslant, the chin up or down. A crowd whose
+ * clips differ and whose backs are all plumb marches. It is a matter of the place alone: the clothes, a bag's strap and the hand on it go together.
+ * `head`: how much of the place goes with the head; `nape`: `NAPE` of who is drawn.
+ */
+function carriage(p: N, head: N, nape: N): N {
+  const d = (k: number, by: number, more = 0): N => chance(k).sub(0.5).mul(2 * by).add(more), high: N = max(p.y.sub(0.98), 0).toVar(), over: N = high.mul(high).div(high.add(0.12)).toVar(), round: N = max(p.y.sub(1.2), 0).toVar();
+  const lean: N = d(3, 0.05, 0.012), aside: N = d(1, 0.03), hangs: N = d(6, 0.045).mul(smoothstep(1.02, 1.32, p.y)).mul(float(1).sub(head)), back: N = max(d(5, 0.32, -0.06), 0);
+  // (the head about the neck's middle, small turns as shears)
+  const y: N = p.y.sub(nape).toVar(), goes: N = head.mul(smoothstep(-0.07, 0.03, y)).toVar(), tilt: N = d(2, 0.085), nod: N = d(4, 0.085, 0.035);
+  return vec3(over.mul(aside).sub(y.mul(tilt).mul(goes)), p.x.mul(hangs).add(goes.mul(p.x.mul(tilt).sub(p.z.sub(0.02).mul(nod)))), over.mul(lean).add(round.mul(round).mul(back)).add(y.mul(nod).mul(goes))).mul(level('bearing')) as N;
+}
+
 /**
  * A face of his own: eleven heads are too few for a crowd in which everybody stands two metres from the next, so each outfit pulls its head
  * a little out of shape, hair, hat and glasses with it. `h`: the place from the middle between the eyes (m). What tells two people apart is
@@ -299,7 +335,7 @@ function vertex(fig: Figure) {
   // (the hand round an umbrella's handle closes on it, whatever it does in dry weather)
   const right: N = step(abs(slot.sub(HAND_R)), 0.5).toVar(), hand: N = right.add(step(abs(slot.sub(HAND_L)), 0.5)).toVar(), plays = (clip: string): N => {
     const o: N = mix(arms.y, arms.z, right), to: N = floor(o.div(4096)), at: N = mix(float(fig.f.over('m', 'arm', clip)), float(fig.f.over('w', 'arm', clip)), womanly(fig)), in_ = (q: N): N => step(abs(q.sub(at)), 0.5);
-    return in_(o.sub(to.mul(4096))).mul(float(1).sub(arms.x)).add(in_(to).mul(arms.x));
+    return in_(o.sub(to.mul(4096))).mul(float(1).sub(mixed())).add(in_(to).mul(mixed()));
   };
   shape.assign(mix(shape, mix(float(fig.f.shape('hand_l', 'm:grip')), float(fig.f.shape('hand_l', 'w:grip')), womanly(fig)), hand.mul(step(0.5, plays('umbrella')))));
   const i: N = v.x.add(shape.mul(v.y)).mul(2).toVar(), one: N = fig.texel(i.add(0.5)).toVar(), two: N = fig.texel(i.add(1.5)).toVar();
@@ -726,6 +762,9 @@ export class Drawn {
   /** how his umbrella gives way to the next one's: m to the side and ahead, and how much higher it is held (of its shaft) */
   readonly apart = [0, 0, 0];
   frame = -2;
+  /** how far his head was turned and one pose had gone over into the next, a frame ago */
+  yaw = 0;
+  mix = 0;
   /** too far off to be shown (where he is not faded out) */
   beyond = false;
   constructor(who: Person, looks: readonly Look[], all: Repertoire) {
@@ -823,9 +862,11 @@ export class PeopleView {
       // ---- where he is, and where he was
       if (l.frame === prev) (r[16] = r[0]), (r[17] = r[1]), (r[18] = r[2]), (r[19] = r[3]);
       (r[0] = p.x), (r[1] = p.y), (r[2] = p.z), (r[3] = p.heading + g.turn);
-      if (l.frame !== prev) (r[16] = r[0]), (r[17] = r[1]), (r[18] = r[2]), (r[19] = r[3]);
+      const yaw = Math.max(-0.95, Math.min(0.95, p.head + g.glance - 0.6 * g.turn));
+      if (l.frame !== prev) (r[16] = r[0]), (r[17] = r[1]), (r[18] = r[2]), (r[19] = r[3]), (l.yaw = yaw), (l.mix = g.mix);
       l.frame = this.frame;
-      (r[4] = p.look + (g.phone > 0.5 ? (this.looks[p.look].sex === 'm' ? LOOKS : 2 * LOOKS) : 0)), (r[8] = g.a), (r[9] = g.pa), (r[10] = g.b), (r[11] = g.pb), (r[12] = g.mix), (r[13] = g.left), (r[14] = g.right), (r[15] = g.head), (r[20] = g.da), (r[21] = g.db), (r[22] = Math.max(-0.95, Math.min(0.95, p.head + g.glance - 0.6 * g.turn)));
+      (r[4] = p.look + (g.phone > 0.5 ? (this.looks[p.look].sex === 'm' ? LOOKS : 2 * LOOKS) : 0)), (r[8] = g.a), (r[9] = g.pa), (r[10] = g.b), (r[11] = g.pb), (r[12] = both(g.mix, 0, 1, Math.abs(g.mix - l.mix) < MIX_BY ? g.mix - l.mix : 0, MIX_BY)), (r[13] = g.left), (r[14] = g.right), (r[15] = g.head), (r[20] = g.da), (r[21] = g.db), (r[22] = both(yaw, -YAW, YAW, yaw - l.yaw, YAW_BY));
+      (l.yaw = yaw), (l.mix = g.mix);
       if (throws) (r[7] = 0), (r[23] = 1), push(casters!, r);
       if (!seen) continue;
       count.drawn++, (p.drawnAt = this.frame);

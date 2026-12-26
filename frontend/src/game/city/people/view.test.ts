@@ -105,9 +105,9 @@ describe('how the people are drawn', () => {
     for (let k = 0; k < 90; k++) view.update(some, 1000 + k / 60, 1 / 60, camera);
     const was = records(view, 'people-0');
     for (let k = 0; k < 30; k++) view.update(some, 1000 + 89 / 60, 0, camera);
-    // (but for the way since the frame before, which is none now)
-    const still = (r: number[]) => [...r.slice(0, 16), r[22], r[23]];
+    // (but for the way since the frame before, which is none now: `both` in `PeopleView.ts` has it over 4096)
+    const own = (v: number) => v % 4096, way = (v: number) => Math.floor(v / 4096) - 2047, still = (r: number[]) => [...r.slice(0, 12), own(r[12]), ...r.slice(13, 16), own(r[22]), r[23]];
     expect(records(view, 'people-0').map(still)).toEqual(was.map(still));
-    for (const r of records(view, 'people-0')) expect([r[16] - r[0], r[17] - r[1], r[18] - r[2], r[20], r[21]]).toEqual([0, 0, 0, 0, 0]);
+    for (const r of records(view, 'people-0')) expect([r[16] - r[0], r[17] - r[1], r[18] - r[2], r[20], r[21], way(r[12]), way(r[22])]).toEqual([0, 0, 0, 0, 0, 0, 0]);
   });
 });

@@ -10,7 +10,7 @@ import people_kit as K
 import people_lay as L
 import people_legs as G
 from people_cut import DROP, INNER, LEG, OUTER, SEAT, SUB, WAIST
-from people_ink import Ink, body_weights, leg_weights, line, noise, within
+from people_ink import Ink, body_weights, leg_weights, line, loose, noise, within
 
 SOLE = B.SOLE
 step = K.step
@@ -39,6 +39,12 @@ SLIM = {'slacks': .52, 'jeans': .55, 'wide': .82, 'tapered': .55, 'slim': .80, '
 SHORTER = {'flow': .030, 'wide': .010}
 
 
+#: what is left of a wide leg's breadth at its hem: cut as the pattern has it and carried by the shin it swung about as a horn
+TAPER = {'flow': .76, 'wide': .83}
+#: the same for a skirt that falls in folds: it stood round the knees as a lampshade
+FALLS = {'flare': .85, 'pleats': .87}
+
+
 def slim(v, leg, sex, kind):
     """a leg's cloth taken in evenly towards the leg, its folds left as deep as they fell: it stood off all round, and everybody walked in sacks"""
     from people_fit import blur
@@ -59,6 +65,9 @@ def slim(v, leg, sex, kind):
     in_ = np.minimum(even * (1 - SLIM.get(kind, .7)) * w, np.maximum(off - .006, 0))
     v = v.copy()
     v[G] = at + (p - at) * ((best - in_) / np.maximum(best, 1e-6))[..., None]
+    if kind in TAPER:
+        k = 1 - (1 - TAPER[kind]) * step(j['hip'][1] - .12, j['knee'][1] - .12, y)
+        v[G] = at + (v[G] - at) * np.stack([k, 1 + 0 * k, k], -1)
     if kind in SHORTER:
         # (so wide a leg lay on the ground all round: the shoe looks out before it)
         low = v[leg, 1].min()
@@ -217,9 +226,12 @@ def skirt(name, folder):
         from people_walk import narrower
         k, c = narrower(v[:, 1]), np.array([0, 0, v[ids[:, :-1]].mean((0, 1))[2]])
         v = c + (v - c) * np.stack([k, 1 + 0 * k, k], -1)
+    if kind in FALLS:
+        k, c = 1 - (1 - FALLS[kind]) * step(j['hip'][1] + .04, t['low'] + .10, v[:, 1]), np.array([0, 0, v[ids[:, :-1]].mean((0, 1))[2]])
+        v = c + (v - c) * np.stack([k, 1 + 0 * k, k], -1)
     n = L.normals(v, q)
     ao = L.shade(v, n, [(v, q), C.kept(f'legs-{sex}', lambda: B.body(sex, .006, arms=False)).mesh()], reach=.09)
-    s = L.Sheet('skirt', v[ids], n[ids], Q[ids], ao[ids], SIZES['skirt'], rows=ROWS['skirt'], cols=COLUMNS['skirt'], closed=True, hems=(.005, None), weigh=body_weights(sex, .86 if kind in ('flare', 'pleats') else 1.0, kind == 'long'))
+    s = L.Sheet('skirt', v[ids], n[ids], Q[ids], ao[ids], SIZES['skirt'], rows=ROWS['skirt'], cols=COLUMNS['skirt'], closed=True, hems=(.005, None), weigh=body_weights(sex, loose(sex, v, kind == 'long'), kind == 'long'))
     r, c = s.texels()
     P = L.between(s.Q, r, c)
     ink, y = Ink(P.shape[:2]), P[..., 1]
