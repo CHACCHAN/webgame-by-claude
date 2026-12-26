@@ -206,10 +206,10 @@ def bag_shape(seed, slump):
 
 
 def sack(g, L, seed=3, slump=0.0, size=1.0):
-    n = (22, 11, 6)[L]
+    n = (26, 11, 6)[L]
     prof = bag_shape(seed, slump)
     if L == 0:
-        t = np.linspace(0, 1, 21)
+        t = np.linspace(0, 1, 23)
     else:
         t = np.linspace(0, 1, 9) if L == 1 else np.array([0, 0.2, 0.45, 0.72, 1.0])
     s = np.linspace(0, 1, len(prof))
@@ -221,7 +221,10 @@ def sack(g, L, seed=3, slump=0.0, size=1.0):
     bulge = _noise(A, Y, seed) * smooth(0.0, 0.10, Y) * smooth(0.90, 0.72, up)
     ears = 0.55 * np.sin(2 * A + 0.7) * smooth(0.86, 1.0, up)
     pleats = 0.10 * np.sin(9 * A + 1.0) * smooth(0.62, 0.86, up) if L == 0 else 0
-    R = R * (1 + bulge * 1.5 + ears + pleats)
+    # (what is in it pushes corners out of the film, and between them it falls in: no two points of it lie as a ball's would)
+    dent = np.random.default_rng(seed + 40).uniform(-1, 1, R.shape) * smooth(0.02, 0.12, Y) * smooth(0.95, 0.7, up) * (0.075, 0.05, 0)[L]
+    dent[:, -1] = dent[:, 0]
+    R = R * (1 + bulge * 1.5 + dent + ears + pleats)
     lean = 0.05 * smooth(0.3, 1.0, up)
     P = np.stack([R * np.sin(A) * 1.02 + lean, Y * (1 + 0.5 * bulge) , R * np.cos(A) * 0.90 - 0.4 * lean], -1) * size
     # (v = 0 at the knot's ears, as it is painted)
