@@ -6,7 +6,7 @@ import {
 } from 'three/tsl';
 import { beforeScene } from '../../render/beforeScene';
 import { whileProbing } from '../../render/reflectionProbe';
-import { FACADE, shine } from '../facadeKit';
+import { FACADE, roomStrength, shine } from '../facadeKit';
 import { TILE } from '../format';
 import { CENTRED, DICE, DISPLAY, FLOORS, FRONT_NUMBERS, ROOM, ROOM_ROWS, WALLS, coatOf, crowdOf, lightOf, partsOf, pieceIs, rnd, setOf } from './fronts';
 import type { RoomFiles } from './files';
@@ -289,7 +289,7 @@ function roomMaterial(files: RoomFiles, pictures: THREE.Texture): THREE.Material
   mat.fragmentNode = Fn(() => {
     const uv: N = uvV.xy.toVar(), dx: N = vec2(0, 0).toVar(), dy: N = vec2(0, 0).toVar();
     dx.assign(dFdx(uv).mul(0.75)), dy.assign(dFdy(uv).mul(0.75));
-    const s: N = uint(roomV.w.add(0.5)).toVar(), row = (k: number): N => slots.element(s.mul(uint(ROWS)).add(uint(k)));
+    const s: N = uint(roomV.w.add(0.5)).toVar(), shop: N = floor(uvV.z.add(0.5)).toVar(), row = (k: number): N => slots.element(s.mul(uint(ROWS)).add(uint(k)));
     const B: N = row(1).toVar(), M: N = row(2).toVar(), L: N = row(3).toVar(), E: N = row(4).toVar(), at: N = atV.xyz.toVar();
     // the way from the eye to it, where it goes through the glass
     const t: N = E.z.div(E.z.add(max(at.z, 0.001))).toVar(), q: N = mix(E.xy, at.xy, t).toVar();
@@ -311,14 +311,14 @@ function roomMaterial(files: RoomFiles, pictures: THREE.Texture): THREE.Material
       const wall: N = select(R.greaterThan(0), vec3(ROOM[0] / 2, ROOM[1], DEEP), vec3(-ROOM[0] / 2, 0, 0)).sub(p).div(R).toVar(), far: N = max(min(wall.x, min(wall.y, wall.z)), 0.01).toVar();
       const hit: N = p.add(R.mul(far)).toVar(), deep: N = clamp(hit.z, 0, DEEP).toVar(), k: N = float(DEEP).div(deep.add(DEEP)).toVar();
       const place: N = clamp(vec2(hit.x.div(ROOM[0]), hit.y.div(ROOM[1]).sub(0.5)).mul(k).add(0.5), 0.02, 0.98).toVar();
-      const lod: N = clamp(max(look.x.mul(look.x).mul(6.5), 0.5).mul(far.mul(0.25).add(0.35)).log2().add(2.6), 0, 6), shop: N = uvV.z;
+      const lod: N = clamp(max(look.x.mul(look.x).mul(6.5), 0.5).mul(far.mul(0.25).add(0.35)).log2().add(2.6), 0, 6);
       const seen: N = (texture(pictures, vec2(shop.div(4).fract().add(place.x.div(4)), float(1).sub(floor(shop.div(4)).add(step(15.5, shop).mul(4)).add(float(1).sub(place.y)).div(ROOM_ROWS)))) as N).level(lod).rgb;
       // (through the window goes what the street sends in: little)
       mirrored.assign(seen.mul(mix(float(1), float(0.25), step(hit.z, 0.01))).mul(L.xyz.mul(0.8).add(L.w.mul(0.2))));
     });
     const lamp: N = step(LAMP - 0.5, kind).toVar(), matt: N = albedo.mul(float(1).sub(metal.mul(0.85))).toVar();
     const plain: N = matt.mul(lit).add(mirrored.mul(back)).toVar(), shown: N = mix(knee(plain, 0.42, 0.75), knee(albedo.mul(lit), 0.62, 1.02), lamp).toVar();
-    const night: N = shine(shown).mul((FACADE.shop as N).mul(1.45)), day: N = matt.mul(toneV.w).mul(float(1).sub(lamp)).mul(FACADE.sky as N).mul(ROOMS_sky);
+    const night: N = shine(shown).mul((FACADE.shop as N).mul(roomStrength(shop)).mul(1.45)), day: N = matt.mul(toneV.w).mul(float(1).sub(lamp)).mul(FACADE.sky as N).mul(ROOMS_sky);
     return vec4(night.add(day), atV.w);
   })() as never;
   return mat;

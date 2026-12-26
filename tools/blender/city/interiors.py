@@ -6,7 +6,7 @@ which the houses' shader paints onto a box behind every pane (interior mapping).
 
 <dir> gets the painted textures (tex/), the renders (exr/), the finished cells (cells/), the atlas and two sheets to look
 at. --only renders these rooms and packs them with the cells that are already there, --develop takes the renders that
-are there and only exposes and packs them anew, --install also copies the results to their places in the repository.
+are there and only exposes and packs them anew, --cards does too but takes the pictures of what stands at the shops' windows, --install also copies the results to their places in the repository.
 A full run takes eight to ten minutes on eight threads. The same scripts give the same pictures.
 
 A cell is what a pinhole camera sees that stands on the axis of the opening (w x h, plane z = 0), as far before it as the
@@ -145,7 +145,7 @@ def card(make, k, folder, path, samples, q):
 
 def arguments():
     a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-    out = {'out': None, 'only': None, 'samples': SAMPLES, 'install': False, 'develop': False}
+    out = {'out': None, 'only': None, 'samples': SAMPLES, 'install': False, 'develop': False, 'cards': False}
     while a:
         k = a.pop(0).lstrip('-')
         if k not in out:
@@ -173,7 +173,7 @@ def main():
             continue
         t = time.time()
         path, made, faces = os.path.join(out, 'exr', name + '.exr'), 0.0, 0
-        if not opt['develop']:
+        if not (opt['develop'] or opt['cards']):
             kit.clear()
             room = kit.Room(name, kind, w, h, d, tex)
             build(room)

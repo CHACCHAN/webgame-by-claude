@@ -29,10 +29,12 @@ def sat(r, who, x, y, turn, up=0.0):
 
 def racks(r, x, k):
     """papers and magazines for those who read them inside: from the street one sees the racks' backs and the readers' faces"""
+    if k == 4:
+        return convenience(r, x, 1)
     p, q = r.at(x, .14), r.facing(x, .17)
-    p.box(skin('satin', '#a9adae'), -.545, .545, 0, .02, .06, 1.16)
+    p.box(skin('satin', '#d6d9da'), -.545, .545, 0, .02, .06, 1.16)
     for z in (.42, .79):
-        p.box(skin('satin', '#8d9294'), -.545, .545, -.004, 0, z, z + .012)
+        p.box(skin('satin', '#b4b8ba'), -.545, .545, -.004, 0, z, z + .012)
     for s in (-1, 1):
         p.box(skin('satin', '#7d8284'), s * .545 - .012, s * .545 + .012, -.02, .30, 0, 1.24)
     magazines(q, 1.06, 3, 1.18, .36)
@@ -163,7 +165,7 @@ def sake(r, x, k):
     lattice(p.at(0, .24), -.55, .55, .05, .82, skin('grain/satin', '#6f4b2e'), .10, .03, .02)
     bottles(p, -.50, .50, .11, .88, (.38, .42), .052)
     if k % 2:
-        p.at(0, .20, 1.36).pic('noren', 0, .30, w=1.0, k=k % 3)
+        p.at(0, .20, 1.36).pic('noren', 0, .30, w=1.0, k=1)
     for i in range(3):
         p.at(-.34 + i * .34, .26, 1.58, 0, 0, r.rng.uniform(-2, 2)).pic('strip', 0, 0, h=.36, k=r.rng.randrange(20))
 

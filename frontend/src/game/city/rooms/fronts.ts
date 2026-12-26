@@ -41,6 +41,14 @@ export function lightOf(seed: number, out: number[] = []): number[] {
   return out;
 }
 
+/** cd/m²: what is white in the picture of a shop's room (the first sixteen) or a hall (`interiors.py` tells it: every picture has its own exposure) */
+export const WHITE = [189, 268, 34, 17, 30, 38, 98, 44, 320, 30, 29, 416, 94, 160, 44, 70, 26, 14, 19, 106, 26, 10, 7, 20] as const;
+/**
+ * How much stronger or weaker than its picture a room is on the street's: that has one exposure for all. By night the eye gives a dim one most of
+ * the difference back; by day a café is a dark hole beside a convenience store, which has ten times its light.
+ */
+export const strengthOf = (cell: number, day: boolean) => (day ? Math.min(1.4, (WHITE[cell] / 200) ** 0.6) : Math.min(1.2, Math.max(0.6, (WHITE[cell] / 80) ** 0.25)));
+
 /** the people of a room who are always there */
 export const STAFF = 7;
 /** who is in the room `k` of a front: bit g − 1 for group g; `often`: how often each group is there */

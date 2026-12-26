@@ -9,7 +9,7 @@ import ROOMS from '../rooms.json';
 import { Plane, hallOf } from '../shops';
 import { HALL, SHOP } from '../signs';
 import { blocks, fineBlocks, levels, upsideDown } from './blocks';
-import { FRONT_NUMBERS, LEVEL, OVER, ROOM_ROWS, STAFF, crowdOf, lightOf, rowOf } from './fronts';
+import { DISPLAY, FRONT_NUMBERS, LEVEL, OVER, ROOM, ROOM_ROWS, STAFF, crowdOf, lightOf, pieceIs, rowOf, setOf, strengthOf } from './fronts';
 import { WORDS, unpackRooms } from './unpack';
 
 /** what the card makes of a picture's blocks */
@@ -94,6 +94,29 @@ describe('who is in, and in what light', () => {
   });
 });
 
+it('a café is a dark hole beside a convenience store by day, less so by night', () => {
+  const [store, cafe] = [SHOP.store, SHOP.cafe];
+  expect(strengthOf(cafe, true) / strengthOf(store, true)).toBeLessThan(0.4), expect(strengthOf(cafe, false) / strengthOf(store, false)).toBeGreaterThan(0.55);
+  for (let c = 0; c < 24; c++) for (const day of [true, false]) expect(strengthOf(c, day)).toBeGreaterThan(0.1), expect(strengthOf(c, day)).toBeLessThan(1.5);
+});
+
+describe('what stands at a shop\'s window', () => {
+  it('one of two sets, most of its pieces, and none before the door', () => {
+    const n = 4000, there = [0, 0], sets = [0, 0];
+    for (let s = 0; s < n; s++) {
+      sets[setOf(s, 0)]++;
+      for (let i = 0; i < DISPLAY.pieces; i++) {
+        const off = (i - 2) * DISPLAY.wide;
+        if (pieceIs(s, 0, i, 9, 1)) there[0]++;
+        for (const door of [0.9, 1.8]) if (Math.abs(off) < door / 2 + DISPLAY.free) expect(pieceIs(s, 0, i, off, door)).toBe(false);
+      }
+    }
+    expect(Math.abs(sets[0] / n - 0.5)).toBeLessThan(0.03), expect(Math.abs(there[0] / n / DISPLAY.pieces - DISPLAY.share)).toBeLessThan(0.02);
+    // (the pieces and the card of the picture speak of the same width)
+    expect(DISPLAY.pieces * DISPLAY.wide).toBeCloseTo(DISPLAY.card[0]), expect(DISPLAY.card[0]).toBeCloseTo(ROOM[0]);
+  });
+});
+
 describe('the halls of the houses', () => {
   const over = (use: number, storeys: number, aside = 0) => new Set(Array.from({ length: 300 }, (_, s) => hallOf(use, storeys, s, aside)));
   it('gates only where thousands go to work, one hall a house, at least eight kinds in the town', () => {
@@ -152,6 +175,16 @@ describe('the shops\' rooms as they are packed (tools/blender/city/shop_pack.py)
         if (g) groups.add(g);
       }
       for (const g of groups) expect(g === STAFF || g <= who.length, `${name}: ${g}`).toBe(true);
+    }
+  });
+  it('has two sets of things for every shop\'s window, a group a piece, and none for a hall', () => {
+    for (const [cell, { sets, name }] of told.rooms) {
+      expect(sets.length, name).toBe(cell < DISPLAY.shops ? 2 : 0);
+      for (const [first, count] of sets) {
+        const groups = new Set<number>();
+        for (let i = first; i < first + count; i++) groups.add((told.faces[i * WORDS + 20] >>> 24) & 127);
+        expect([...groups].sort((a, b) => a - b), name).toEqual(Array.from({ length: DISPLAY.pieces }, (_, i) => DISPLAY.group + i));
+      }
     }
   });
 });

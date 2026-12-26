@@ -401,7 +401,7 @@ export class City {
     cityLight.dim = truer.sky;
     F.sign.value = p.night ? 2.2 * truer.sign : 0.16;
     F.vision.value = p.night ? 2.4 : 1.6;
-    F.shop.value = p.night ? truer.shop : 0.12;
+    F.shop.value = p.night ? truer.shop : 0.12, (F.day.value = p.night ? 0 : 1);
     F.lens.value = 22 * on;
     this.reds.dress(on);
     F.street.value = 0.05 * on * (truer === TRUER ? 0.6 : 1);
