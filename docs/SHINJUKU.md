@@ -346,12 +346,12 @@ quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, t
   on as fast as the ground goes by, so feet do not slide; who slows down takes shorter steps. Four levels, changed over
   pixel by pixel; the nearest throw a shadow into the maps, everybody has the dark under his feet. A person is one record
   in one to three draws: no mesh, material, texture or light of his own, nothing made while driving.
-- **Hair** ends where the second share of its square in the atlas says so (cut out, tips and single hairs); the scalp
-  under it is painted in its colour. Ears are pieces of their own; under a cut that covers them goes a head without
+- **Hair** is a dark shell close to the head and over it four hundred strips a cut (`people_groom.py`; every cut has as many, all
+  share one list of triangles), with a picture of locks that ends in tips (cut out); the scalp under it is painted in its colour. Ears are pieces of their own; under a cut that covers them goes a head without
   (`…-under`). In the rain umbrellas: clear foil, dark, a few coloured.
-- **Faces** are painted for a look from 0.7 m (`head()` in `people_shapes.py`, a square of its own size, `HEAD_SQUARE`), the
-  hair's border too. Skin painted brighter than 1.24 is the white of an eye, nearly black skin the wet of its iris
-  (`PeopleView.ts`). Masks and glasses are laid over the skull: after a change of the head build `--only head,face`. Straps
+- **Faces** (`people_head.py`: `Face`, `skull` the shape, `paint` the colours, a square of its own size, `HEAD_SQUARE`) are modelled for
+  a look from 0.7 m; lips, brows and the red round the eyes are as strong as photographs have them at 4 m, or a face is a mask there. Skin painted brighter than 1.24 is the white of an eye, nearly black skin the wet of its iris
+  (`PeopleView.ts`). Where a joint is bent its crook gets creases (`pressed`, `CREASE`). Masks and glasses are laid over the skull: after a change of the head build `--only head,face`. Straps
   lie on the thickest top there is, found by rays (`lie`): after a change of a top build `--only top,bag`.
 - **Late files.** The loading screen waits for the people a moment only. What comes later opens the view as soon as it is
   there: its shaders are built beside the drive (`People.open`), also the one for the shadow maps, although the people move
