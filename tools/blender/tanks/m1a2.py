@@ -121,7 +121,10 @@ def main():
         wd=args.out.resolve().parent/'tex-m1a2'
         T.paint_tracks(mats,rg,wd,metal_tint='#6a5a43')
         T.paint_tank(objects,mats,SCHEME,4096,wd,
-                     density=lambda ob,zone: .72 if ob.name.startswith('disc_') else 1.,marks=marks)
+                     density=lambda ob,zone: .72 if ob.name.startswith('disc_') else 1.,marks=marks,markings=[
+                         dict(picture='m1a2-bow',colour='#25241f',**at) for at in (
+                             dict(face='front',center=(-1.38,1.12,4.10),height=.10), dict(face='rear',center=(1.40,1.22,-3.92),height=.10),
+                             dict(face='left',object='turret_shell',center=(1.8,2.13,-1.45),height=.17), dict(face='right',object='turret_shell',center=(-1.8,2.13,-1.45),height=.17))])
         _contract(root,objects,True)
     total,_=T.report(root)
     if total>120000: raise ValueError(f'{total} triangles exceeds the 120k budget')
