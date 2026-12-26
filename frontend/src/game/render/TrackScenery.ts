@@ -1577,10 +1577,11 @@ export function buildClutter(
         // (scrub on every bank is seen across a valley too: from 50 m on a bush is two crossed cards. Where they end lies the
         // bare cut: at 228 m that was a line down the slope, half of it grown over and half of it striped earth)
         // (a bough card of a bush is a paper star the size of a hand's reach: only from where that is ten pixels)
-        ranges: scrub ? [whole ? 48 : 24, whole ? 100 : 60, 480] : [full ? 16 * veg.range : 0, 42 * veg.range, 120 * veg.range],
+        // (quality high: the second level no further than 42 m, or creepers under the trees glow in a sun that is not there)
+        ranges: scrub ? [whole ? 48 : 24, whole ? 100 : 42, 480] : [full ? 16 * veg.range : 0, 42 * veg.range, 120 * veg.range],
         shadows: compact ? 0 : 30,
         impostors: false,
-        capacity: whole ? [900, 2600, 14000, 800] : scrub ? [400, 1400, 8000, 800] : [200, 800, 3000, 800],
+        capacity: whole ? [900, 2600, 14000, 800] : scrub ? [400, 1000, 8000, 800] : [200, 800, 3000, 800],
         single: [false, true, true, true],
         // (a bush is cards over cards as a tree is: lit once, where it is seen)
         prepass: !compact, compact,
