@@ -260,7 +260,7 @@ export function addRun(o: StreetOut, r: Run, y: (x: number, z: number) => number
         if (h > 6.5 || L < 8) continue;
         for (const e of [0, 1]) if (d.chance(h > 6 ? 0.4 : 0.5)) {
           const m = d.range(0.55, 1.25), long = h > 6 ? d.range(0.3, 0.42) : d.range(0.36, 0.56), A = pts[e ? N : 0], B = pts[e ? N - 1 : 1], l = Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]);
-          splice(out, (s) => [A[0] + ((B[0] - A[0]) * s) / l, A[1] + ((B[1] - A[1]) * s) / l, A[2] + ((B[2] - A[2]) * s) / l], m, long, h > 6 ? 0.055 : 0.07);
+          splice(out, (s) => [A[0] + ((B[0] - A[0]) * s) / l, A[1] + ((B[1] - A[1]) * s) / l, A[2] + ((B[2] - A[2]) * s) / l], m, long, h > 6 ? 0.045 : 0.056);
         }
       }
     }

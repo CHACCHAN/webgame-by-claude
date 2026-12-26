@@ -49,10 +49,12 @@ const insulator = (out: Solids, x: number, y: number, z: number, fine: boolean) 
 /** where the lines run past a pole (m over the ground, to either side): `street.ts` hangs them there */
 export const LINES: readonly (readonly [number, number, number])[] = [[11.4, -0.75, 0.011], [11.4, 0.25, 0.011], [11.4, 0.75, 0.011], [8.95, 0.21, 0.014], [8.65, 0.21, 0.014], [6.1, 0.2, 0.03], [5.72, 0.17, 0.024]];
 
+/** a splice's sleeve: black only when new, polythene goes grey in the sun and dust lies on it */
+const SLEEVE = paint('#424446', STUFF.plaster);
 /** a splice of a telephone or television line in its black sleeve, `L` long: it hangs in the line (`at`: the place on it, m from its beginning), `r` thick */
 export function splice(low: Solids, at: (s: number) => V3, m: number, L: number, r: number) {
-  const e = [[-L / 2 - 0.07, 0.028], [-L / 2, r * 0.8], [-L / 2 + 0.05, r], [L / 2 - 0.05, r], [L / 2, r * 0.8], [L / 2 + 0.07, 0.028]];
-  for (let i = 0; i + 1 < e.length; i++) bar(low, at(m + e[i][0]), at(m + e[i + 1][0]), e[i][1], e[i + 1][1], 8, RUBBER);
+  const e = [[-L / 2 - 0.07, 0.028], [-L / 2, r * 0.86], [-L / 2 + 0.03, r], [L / 2 - 0.03, r], [L / 2, r * 0.86], [L / 2 + 0.07, 0.028]];
+  for (let i = 0; i + 1 < e.length; i++) bar(low, at(m + e[i][0]), at(m + e[i + 1][0]), e[i][1], e[i + 1][1], 8, SLEEVE);
 }
 
 /** a utility pole of spun concrete, 12 m: what the power company has on it, and lower down the telephones' */
