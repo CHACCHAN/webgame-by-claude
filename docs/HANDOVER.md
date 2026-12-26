@@ -40,7 +40,7 @@
   `frontend/public/models/{trains,roach}/`。
 - **次の一手**: 既存差分と使用中のツリー、形状・実寸・写真合わせの道具と資料を確認する。既存差分は保全する。
 - **途中で止まっていたら**: 上記ツリーで status と log を確認。まだ形は変えていない。
-- **Astra への連絡**（Opus が書く）: `trainInterior` のテストは電車のモデルの材質名とノード名を見ている。名前は変えない。
+- **Astra への連絡**（Opus が書く）: `trainInterior` のテストは電車のモデルの材質名とノード名を見ている。名前は変えない。 ／ 12-26 23:57: ツリーの `e5.glb`・`e5-h5.glb` の未コミット差分は、Opus が指示書の手順を試した**作り直しの結果**（形は元と同じ、三角形・頂点・材質も同数。画像の圧縮が 1〜2 % 違うだけ）。捨ててよい: `git checkout -- frontend/public/models/trains/e5.glb frontend/public/models/trains/e5-h5.glb`。Opus はもうこのツリーに触らない。
 
 ## 1. 現在の状態（v3.8.0、2026-12-25）
 
