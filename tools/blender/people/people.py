@@ -160,6 +160,92 @@ def bands(made):
             reach(band, top['name'][0])
 
 
+def round_necks(made):
+    """
+    From a few metres on a collar had one point at the nape and the next beside the ear: the straight line between them ran through the neck. The coarser
+    nets take their rows from the finest one, closer together where the collar goes round (of 45 and 29 rows; alike in all tops).
+    """
+    # (the finest net has seven columns, the coarser ones some of these: see `people_tops.py`)
+    ROWS = {'collar': {1: (0, 2, 4, 7, 10, 12, 14, 15, 17, 19, 21, 22), 2: (0, 4, 10, 14, 17, 20, 22)}, 'under': {1: (0, 1, 3, 6, 8, 10, 12, 14), 2: (0, 5, 9, 14)}}
+    for top in made['top']:
+        for tube, levels in ROWS.items():
+            if tube not in top['tubes']:
+                continue
+            fine = top['tubes'][tube]['levels'][0]
+            r, c = fine['P'].shape[:2]
+            for l, half in levels.items():
+                old = top['tubes'][tube]['levels'][l]
+                rows = [*half, *(r - 1 - i for i in half[-2::-1])]
+                columns = [int(np.argmin(np.abs(fine['uv'][0, :, 0] - u))) for u in old['uv'][0, :, 0]]
+                at = np.ix_(rows, columns)
+                flat = np.arange(r * c).reshape(r, c)[at].ravel()
+                top['tubes'][tube]['levels'][l] = dict(old, P=fine['P'][at].copy(), N=fine['N'][at].copy(), uv=fine['uv'][at].copy(), **{k: fine[k][flat].copy() for k in ('cls', 'bones', 'w')})
+
+
+def nested(made):
+    """
+    From a few metres on a figure is made of fewer points, and what lies closely one over the other changes places: necks stood through the collars of
+    shirts, shirts and shoulders through those of suits and coats. There every row of a collar steps out, whole, by as much as it lacks.
+    """
+    def surface(*nets):
+        V, F, o = [], [], 0
+        for net, tube in nets:
+            for side in (1, -1) if TUBES[tube].mirrored else (1,):
+                V.append(net['P'].reshape(-1, 3).astype(float) * (side, 1, 1))
+                F.append(grid(*net['P'].shape[:2], TUBES[tube].pairs) + o)
+                o += len(V[-1])
+        return RayMeshIntersector(trimesh.Trimesh(np.concatenate(V), np.concatenate(F), process=False))
+
+    def step(net, tube, inner, most, sign=1):
+        P0, N = net['P'].astype(float), net['N'].astype(float)
+        rows, columns = P0.shape[:2]
+        tri = grid(rows, columns, TUBES[tube].pairs)
+        # (the leaf one sees: from the fold outwards)
+        fold = min(int(np.argmax(P0[rows // 2, :, 1])), columns - 2)
+        tri = tri[(tri % columns).min(1) >= fold]
+        way = N[:, fold:].mean(1)
+        way /= np.maximum(np.linalg.norm(way, axis=1), 1e-9)[:, None]
+        w = np.array([(i, j, 6 - i - j) for i in range(7) for j in range(7 - i)]) / 6
+        row = tri // columns
+        n = np.einsum('sk,tkx->tsx', w, way[row])
+        n /= np.maximum(np.linalg.norm(n, axis=-1), 1e-9)[..., None]
+        by = np.zeros(rows)
+        for _ in range(6):
+            at = np.einsum('sk,tkx->tsx', w, (P0 + sign * (way * by[:, None])[:, None]).reshape(-1, 3)[tri])
+            hit, i, face = inner.intersects_location(at.reshape(-1, 3), sign * n.reshape(-1, 3), multiple_hits=True)
+            d = np.linalg.norm(hit - at.reshape(-1, 3)[i], axis=1)
+            # (what looks the same way lies over it; what looks another way is the far side of something)
+            near = (d < most + .004) & (np.sum(inner.mesh.face_normals[face] * n.reshape(-1, 3)[i], 1) > .35)
+            far = np.zeros(len(tri) * len(w))
+            np.maximum.at(far, i[near], d[near])
+            far = far.reshape(len(tri), len(w))
+            if far.max() < .0003:
+                break
+            need = np.zeros(rows)
+            for k in range(3):
+                np.maximum.at(need, row[:, k], np.where(w[None, :, k] > .16, far, 0).max(1))
+            by = np.minimum(by + need + (.001 if sign > 0 else .0025) * (need > 0), most)
+            by = np.maximum(by, by[::-1])
+            by[1:-1] = np.maximum(by[1:-1], .5 * (by[2:] + by[:-2]))
+        net['P'] = (P0 + sign * (way * by[:, None])[:, None]).astype(np.float32)
+        return sign * by
+
+    heads = {h['name'][0]: h['tubes']['head'] for h in made['head'] if h['name'] in ('m:a', 'w:a')}
+    for top in made['top']:
+        t = top['tubes']
+        if top['name'].endswith((':hoodie', ':parka')):
+            continue
+        for l, most in ((1, .009), (2, .013)):
+            neck = (heads[top['name'][0]]['levels'][l], 'head')
+            under = [(t['under']['levels'][l], 'under')] if 'under' in t else []
+            chest = [(t[n]['levels'][l], n) for n in ('front_l', 'front_r', 'back', 'low') if n in t]
+            # (a man's shirt has a collar of its own over the neck; the rim of what a woman wears under a jacket stays inside that)
+            by = [step(net, tube, surface(neck), .7 * most) if top['name'][0] == 'm' else step(net, tube, surface(*chest), most, -1) for net, tube in under]
+            if 'collar' in t:
+                by.append(step(t['collar']['levels'][l], 'collar', surface(neck, *chest, *under), most))
+            print('nested', top['name'], l, *((1000 * b).round(1) for b in by))
+
+
 def blots(made):
     """Where the cloth hung a hair inside the leg that wears it, the light worked out for it was none: an oval as dark as a burn on a pale trouser leg."""
     for it in made['bottom']:
@@ -576,8 +662,10 @@ if __name__ == '__main__':
     p.add_argument('--jobs', type=int, default=4)
     a = p.parse_args()
     made = shapes(a.work, set(filter(None, a.only.split(','))), a.jobs)
+    round_necks(made)
     armholes(made)
     bands(made)
+    nested(made)
     blots(made)
     shod(made)
     bared(made)
