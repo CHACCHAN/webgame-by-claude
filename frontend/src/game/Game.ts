@@ -783,7 +783,7 @@ export class Game {
     // (the vehicles' shadow hulls: `render/shadowHull.ts`; the headlights' map sees them too, `LightRig`)
     this.lights.key.shadow.camera.layers.enable(CASTER_LAYER);
     vegetationLights(this.lights.key, this.lights.hemi, this.quality.shadows ? this.lights.farShade : null);
-    airShadeFrom(this.quality.shadows && (this.quality.surfaceDetail ?? 0) > 1 ? this.lights.farShade : null);
+    airShadeFrom(this.quality.shadows && (this.quality.surfaceDetail ?? 0) > 2 ? this.lights.farShade : null);
     this.root.add(this.lights.group);
     this.scene.fog = this.lights.fog;
     this.scene.add(this.root);

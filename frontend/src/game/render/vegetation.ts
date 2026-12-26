@@ -1069,7 +1069,7 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
     (bark ? mix(plain.mul(bark.bare), bark.colour.mul(bark.open.mul(0.5).add(0.5)), bark.share) : plain)
       .mul(ao.mul(0.8).add(0.2))
       .mul(deep ? boughTone(veg, leaf) : 1)
-      .mul(!compact && (tree || town) ? leafByLeaf(veg, leaf) : 1)
+      .mul(!compact && (town || (tree && soft)) ? leafByLeaf(veg, leaf) : 1)
       .mul(town && tree ? mix(TOWN_BARK, 1, leaf) : 1)
       .mul(mix(1, 0.68, wet))
       .mul(shade),
