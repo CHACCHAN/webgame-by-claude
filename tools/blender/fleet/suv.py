@@ -53,6 +53,7 @@ def build():
     flap = ln(s((-1.36, 0.815), (-1.36, 0.955), (-1.51, 0.960), (-1.51, 0.820)), r=0.03, closed=True)
     black = lambda C: C[:, 1] < np.where(np.abs(C[:, 2] + 0.02) < 1.25, SILL, np.where(C[:, 2] > 0, BLACK, 0.560))
     v.side(holes=[hole], seams=[d1, d2, np.vstack([flap, flap[:1]])], creases=[(l, (-0.004, 0.0, 0.004)) for l in (sill, *ends)], tone=('trim', black))
+    X.bright(v, hole)
 
     lamp = ln(f((0.450, 0.852), (0.620, 0.888)) + s((1.800, 0.918), (1.690, 0.925), (1.705, 0.862)) + f((0.735, 0.782), (0.480, 0.762)), closed=True, r=0.024)
     grille = ln(f((0, 0.765), (0.405, 0.770), (0.480, 0.655), (0.420, 0.545), (0, 0.535)), r=0.02)

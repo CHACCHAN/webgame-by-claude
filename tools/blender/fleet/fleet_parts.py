@@ -116,6 +116,20 @@ def wider(v, P, by=1.06):
     return pk.snap(v.s.body, c + (P - c) * by)
 
 
+def behind_skin(v, c, axis, r, by=0.005):
+    """the place `c` of a ring of radius `r` about `axis`, drawn back until the whole ring lies behind the skin (where that leans back into the bonnet
+    or runs round the corner, a sickle of a reflector stood on the paint)"""
+    a = pk.unit(np.asarray(axis, float))
+    u = pk.unit(np.cross(a, (0, 1, 0)))
+    q = np.linspace(0, 2 * math.pi, 16, endpoint=False)[:, None]
+    ring, c = r * (np.cos(q) * u + np.sin(q) * np.cross(u, a)), np.array(c, float)
+    for _ in range(60):
+        if (v.s.body(c + ring) < -by).all():
+            break
+        c[2] -= 0.003
+    return c
+
+
 def head_lamp(v, p, edge, outline, kind='bowl', deep=0.075, inside='lamp_dark'):
     """a head lamp in its opening. kinds: 'bowl' one large reflector and the indicator beside it; 'eyes' two projectors under a bright line"""
     cover(v, CAP_F(v), outline)
@@ -147,11 +161,12 @@ def head_lamp(v, p, edge, outline, kind='bowl', deep=0.075, inside='lamp_dark'):
             if k and (x + r * 1.2 > x1 - 0.055 or z < zat(x - 2.3 * r, y) - 0.09):
                 x -= 2.3 * r
                 break
+            z = behind_skin(v, (x, y, z + 0.004), (0, 0, 1), r * 1.15)[2] - 0.004
             bowl(v, (x, y, z), (0, 0, 1), r)
             v.add('chrome', pk.lathe([(r * 1.13, -0.008), (r * 1.10, 0.004), (r * 1.02, 0.004), (r, -0.004)], (x, y, z), (0, 0, 1), n_(28, 12)), both=True)
             x += 2.3 * r if k == 0 else 0
         x2 = min(x1 - 0.045, x + r + h * 0.34)
-        bowl(v, (x2, y + h * 0.05, zat(x2, y) - 0.045), (0.45, 0, 1), h * 0.24, mat='amber', bulb=None)
+        bowl(v, behind_skin(v, (x2, y + h * 0.05, zat(x2, y) - 0.045), (0.45, 0, 1), h * 0.24), (0.45, 0, 1), h * 0.24, mat='amber', bulb=None)
         bottom()
     elif kind == 'eyes':
         # (a lamp that climbs round the corner has its eyes one higher than the other: each in the middle of the height there is where it stands)
@@ -186,7 +201,8 @@ def head_lamp(v, p, edge, outline, kind='bowl', deep=0.075, inside='lamp_dark'):
             # (no room beyond the second eye: between the two)
             x2 = (eyes[0][0] + eyes[0][1] + eyes[1][0] - eyes[1][1]) / 2
         top_, low_ = tall(x2, 0.03)
-        box(v, 'amber', (x2, low_ + (top_ - low_) * 0.36, zat(x2, low_ + (top_ - low_) * 0.4) - 0.045), (0.05, min(0.022, (top_ - low_) * 0.3), 0.02), both=True)
+        y = low_ + (top_ - low_) * 0.36
+        box(v, 'amber', behind_skin(v, (x2, y, zat(x2, low_ + (top_ - low_) * 0.4) - 0.045), (0, 0, 1), 0.032), (0.05, min(0.022, (top_ - low_) * 0.3), 0.02), both=True)
 
 
 def fog(v, p, edge, outline, r=0.036):
@@ -574,6 +590,22 @@ def rim_of(v, outline, mat='satin', r=0.006, out=0.001, shut=False):
     P = P[keep]
     n = v.s.body.normal(P)
     v.add(mat, pk.sweep(P + n * out, n.mean(0), pk.circle(r, n_(6, 4)), closed=shut, deg=70), both=True)
+
+
+def bright(v, hole, mat='chrome', r=0.0045, whole=False):
+    """the bright moulding under the side windows, or all round them; `hole` as `Car.window` returns it"""
+    P = np.asarray(hole[0][0])
+    t = np.roll(P, -1, 0) - np.roll(P, 1, 0)
+    under = (np.abs(t[:, 1]) < 0.45 * np.abs(t[:, 2])) & (P[:, 1] < (P[:, 1].min() + P[:, 1].max()) / 2)
+    if whole:
+        keep = P[np.linspace(0, len(P), max(24, len(P) // n_(3, 9)), endpoint=False).astype(int)]
+    else:
+        first = next(i for i in range(len(P)) if under[i] and not under[i - 1])
+        run = [i % len(P) for i in range(first, first + len(P))]
+        run = run[:next((k for k, i in enumerate(run) if not under[i]), len(run))]
+        keep = P[run][np.linspace(0, len(run) - 1, max(6, len(run) // n_(4, 12))).astype(int)]
+    n = v.s.body.normal(keep)
+    v.add(mat, pk.sweep(keep + n * 0.0015, n.mean(0), pk.circle(r, n_(6, 4)), closed=whole, deg=70), both=True)
 
 
 def decal(v, cell, z, y, w, h, pick=0, mat='letter', both=True):

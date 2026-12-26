@@ -10,6 +10,7 @@ from fleet_kit import poly, sk
 from fleet_looks import PICKS
 
 AXLES, WHEEL, TRACK, HEM = (1.420, -1.355), 0.325, 0.775, 0.18
+BUMPER = 0.500
 PLAN = [(0, 2.360), (0.25, 2.350), (0.46, 2.312), (0.63, 2.235), (0.755, 2.11), (0.835, 1.92), (0.875, 1.66), (0.893, 1.25), (0.900, 0.60), (0.900, -0.70), (0.890, -1.35), (0.865, -1.80), (0.815, -2.08),
         (0.725, -2.235), (0.60, -2.310), (0.40, -2.345), (0.20, -2.357), (0, -2.360)]
 ROWS = [
@@ -51,17 +52,24 @@ def build(id='saloon', taxi=False):
     d1 = ln(s((1.015, 0.935), (1.030, 0.78), (1.005, 0.52), (0.935, 0.32), (0.87, 0.262), (0.02, 0.262), (-0.065, 0.300), (-0.065, 0.945)), r=0.07)
     d2 = ln(s((-0.065, 0.300), (-0.120, 0.262), (-0.80, 0.262), (-0.905, 0.340), (-1.00, 0.55), (-1.09, 0.80), (-1.110, 0.965)), r=0.09)
     flap = ln(s((-1.47, 0.745), (-1.47, 0.885), (-1.62, 0.890), (-1.62, 0.750)), r=0.03, closed=True)
-    v.side(holes=[hole], seams=[d1, d2, np.vstack([flap, flap[:1]]), *v.bumper(0.600, 0.610)])
+    # (the older taxi's bumpers are plain grey plastic up to here)
+    grey = lambda C: (C[:, 1] < BUMPER) & ((C[:, 2] > AXLES[0]) | (C[:, 2] < AXLES[1]))
+    v.side(holes=[hole], seams=[d1, d2, np.vstack([flap, flap[:1]]), *v.bumper(0.600, 0.610), *([v.to_arch(0, BUMPER), v.to_arch(1, BUMPER)] if taxi else [])], **(dict(tone=('trim_grey', grey)) if taxi else {}))
+    X.bright(v, hole, whole=True)
 
     lamp = ln(f((0.465, 0.722), (0.660, 0.740)) + s((1.950, 0.770), (1.830, 0.782), (1.850, 0.722)) + f((0.725, 0.645), (0.490, 0.640)), closed=True, r=0.025)
     grille = ln(f((0, 0.708), (0.400, 0.712), (0.430, 0.600), (0.385, 0.545), (0, 0.535)), r=0.02)
     mouth = ln(f((0, 0.395), (0.54, 0.395), (0.620, 0.350), (0.560, 0.290), (0, 0.275)), r=0.03)
     G, M_, LAMP = F.raw(0.003, 0.010), F.raw(0.003, 0.010), F.raw(0.0025, 0.010)
-    p = v.front(holes=[[(lamp, LAMP)]], gaps=[(grille, G), (mouth, M_)], seams=[ln(s((1.930, 0.650), (1.860, 0.622), (1.798, 0.600)))])
+    seam = ln(s((1.930, 0.650), (1.860, 0.622), (1.798, 0.600)))
+    low = ln(f((0, BUMPER), (0.35, BUMPER), (0.62, BUMPER)) + s((1.95, BUMPER), (1.798, BUMPER)))
+    p = v.front(holes=[[(lamp, LAMP)]], gaps=[(grille, G), (mouth, M_)], seams=[seam, low] if taxi else [seam], **(dict(tone=('trim_grey', BUMPER), stops=(BUMPER,)) if taxi else {}))
     X.head_lamp(v, p, LAMP, lamp, kind='bowl' if taxi else 'eyes')
     X.grille(v, p, G, grille, bars=5, chrome=True)
     X.rim_of(v, grille, r=0.006)
     X.mouth(v, p, M_, mouth, 'slats')
+    if not taxi:
+        X.rim_of(v, mouth, mat='chrome', r=0.0045)
     v.bonnet()
     v.roof()
     v.windscreen()
@@ -72,7 +80,8 @@ def build(id='saloon', taxi=False):
     lid = ln(r((0.455, 0.955), (0.455, 0.690), (0.420, 0.655), (0, 0.650)), r=0.04)
     T_ = F.raw(0.0025, 0.010)
     seam = ln(r((0.500, 0.640), (0.700, 0.655)) + s((-2.02, 0.640), (-1.735, 0.610)), smooth=False)
-    p = v.tail(holes=[[(lamp, T_)]], seams=[lid, seam])
+    low = ln(r((0, BUMPER), (0.40, BUMPER), (0.70, BUMPER)) + s((-1.95, BUMPER), (-1.735, BUMPER)))
+    p = v.tail(holes=[[(lamp, T_)]], seams=[lid, seam, low] if taxi else [lid, seam], **(dict(tone=('trim_grey', BUMPER), stops=(BUMPER,)) if taxi else {}))
     X.tail_lamp(v, p, T_, lamp, parts=(('red_on', 0.0, 0.62, 'prisms'), ('amber', 0.66, 1.0, 'ribs')))
 
     X.wheels(v, AXLES, TRACK, WHEEL, 0.205, kind='cap' if taxi else 'alloy', spokes=5, twin=True)
