@@ -393,7 +393,7 @@ const CARS: Record<RoadCarId, CarSpec> = {
     // the light bar's lens is smoked: its light (`lens_glow.py`) is painted at less than half of the others'
     tailLampGain: 2.3,
     // (over the glass, which reaches to 1.9 m ahead: from inside, the pane's edge cut the picture in two tints)
-    eye: { ahead: 1.15, height: 1.68 },
+    eye: { ahead: 1.1, height: 1.61 },
     lamp: 'led',
     model: { title: 'Cybertruck（Cyberbeast）', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },
