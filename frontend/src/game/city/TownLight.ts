@@ -18,6 +18,9 @@ const A_FRAME = 200_000;
 /** so far round the start (m) all is lit before the loading screen goes, or it has waited so long (ms) */
 const FIRST = { near: 90, wait: 4000 };
 
+/** by day: how much of the sky's colour is lost on the way into the streets */
+const HAZE = 0.5;
+
 /** how brightly things burn by day and by night (as `City.dress` draws them, 1 = as `shops.ts` says) */
 export interface Burning {
   glass: number;
@@ -117,7 +120,13 @@ export class TownLight {
     this.look = 0;
     const sky = await skyTable(renderer, SKY_WIDE, SKY_HIGH), { color: c, intensity: i } = hemi;
     if (mine !== this.wanted) return;
-    for (let k = 0; k < sky.length; k++) sky[k] = open * (sky[k] + ([c.r, c.g, c.b][k % 3] * i) / Math.PI);
+    // (by day the sky's light in a street comes through the town's own haze: whiter than the open sky overhead. With the dome's
+    // colour as it is every road in the shade was navy; on photographs of streets it is grey, blue over red about 1 there)
+    const haze = sun.some((v) => v > 0) ? HAZE : 0;
+    for (let k = 0; k < sky.length; k += 3) {
+      const [r, g, b] = [c.r, c.g, c.b].map((v, n) => open * (sky[k + n] + (v * i) / Math.PI)), grey = haze * (0.2126 * r + 0.7152 * g + 0.0722 * b);
+      (sky[k] = r * (1 - haze) + 1.03 * grey), (sky[k + 1] = g * (1 - haze) + grey), (sky[k + 2] = b * (1 - haze) + 0.95 * grey);
+    }
     this.tell((this.told = { job: 'look', sky, key: key.toArray(), sun, burn }));
     this.look = mine;
     // (beside a day's light a shop's or a sign's counts a few metres before it)

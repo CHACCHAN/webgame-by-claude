@@ -158,6 +158,9 @@ const TRADES: Record<number, Trade> = {
 const NIGHT = [SHOP.izakaya, SHOP.izakaya, SHOP.izakaya, SHOP.ramen, SHOP.ramen, SHOP.reception, SHOP.reception, SHOP.arcade, SHOP.parlour, SHOP.store, SHOP.drugs, SHOP.cafe, SHOP.electronics, SHOP.clothes, SHOP.izakaya];
 const DAY = [SHOP.store, SHOP.drugs, SHOP.cafe, SHOP.clothes, SHOP.books, SHOP.salon, SHOP.salon, SHOP.bank, SHOP.flowers, SHOP.bakery, SHOP.ramen, SHOP.izakaya, SHOP.electronics];
 
+/** who burns all his lamps to be seen; the others sit in half a light or less, each at his own (with all alike a street of shops was one white band) */
+const BRIGHT: number[] = [SHOP.store, SHOP.drugs, SHOP.electronics, SHOP.parlour, SHOP.arcade];
+
 /** how high over a house's zero the shops' own signs may reach: where the streets live by night they cover the wall up to the windows' sills */
 const overShops = (G: number, life: number) => G + 0.35 + 0.4 * Math.max(0, life - 0.5);
 
@@ -224,7 +227,7 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
   // (its look has dice of its own: which shops there are, and what stands before them, does not change with it)
   const q = new Dice(seed ^ 0x2d35);
   // (of those that are closed some have no shutter down: a dark room behind the glass, a lamp left on far back)
-  const dark = shut && t.pane !== PANE.open && q.chance(0.35), pane = shut && !dark ? PANE.shutter : t.pane, light = dark ? q.range(0.012, 0.05) : shut ? 0 : 1, frame = pane === PANE.shutter ? ALU : t.frame;
+  const dark = shut && t.pane !== PANE.open && q.chance(0.35), pane = shut && !dark ? PANE.shutter : t.pane, light = dark ? q.range(0.012, 0.05) : shut ? 0 : BRIGHT.includes(kind) ? 1 : 0.38 + 0.77 * ((seed * 0.618034) % 1), frame = pane === PANE.shutter ? ALU : t.frame;
   wall(u0, u1, head, G);
   // (over a wall under the windows; at the door it goes down to the threshold)
   let last = u0;
@@ -232,7 +235,7 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
   const way = glaze(walls, solids, low, f, { u0, u1, y0, head, pane, base: t.base, frame, deep: pane === PANE.open ? 0.3 : 0.16, seed, room: kind, light }, q, under);
   wall(last, u1, foot, y0);
   if (told) told.door = way.u;
-  if (!shut) glow(glows, f, mid, w / 2, (y0 + head) / 2, 0, t.glow, w * (head - y0 - t.base) * 0.32, (head - y0 - t.base) / 2, INSIDE, 0);
+  if (!shut) glow(glows, f, mid, w / 2, (y0 + head) / 2, 0, t.glow, w * (head - y0 - t.base) * 0.32 * light, (head - y0 - t.base) / 2, INSIDE * light, 0);
   if (office) {
     // a hall has its name on the wall beside it, or nothing
     if (k === 0 && G - head > 0.75) f.board(walls, 'H', 2 * SHOP.lobby + d.int(2), mid - 1.3, mid + 1.3, head + 0.1, head + 0.75, 0.03);

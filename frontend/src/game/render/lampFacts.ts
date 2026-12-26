@@ -3,11 +3,11 @@
 /** how far a street lamp's light reaches (m) */
 export const LAMP_REACH = 42;
 /**
- * … and a tunnel's (m, along the ground): they hang every 12 m in rows, and a cell of the town's grid has room for eight of
- * them. With the street lamps' reach seven of each row counted, the last ones of two rows dropped out from one cell to the
+ * … and a tunnel's (m, along the ground): they hang every 12 m in two rows, and a cell of the town's grid has room for eight of
+ * them (their light ends two metres before this: eight at most are within it). With the street lamps' reach seven of each row counted, the last ones of two rows dropped out from one cell to the
  * next while they still gave a twentieth of the light: a hard upright step in the brightness of the wall.
  */
-export const HALL_REACH = 30;
+export const HALL_REACH = 24;
 /**
  * The point light hangs this far below the fixture, never right against it: a point light a few cm from the
  * rock-shed ceiling or a cutting made a blinding hot spot that flooded the screen with bloom.

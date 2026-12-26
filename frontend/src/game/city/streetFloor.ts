@@ -154,7 +154,8 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       la.assign(select(young.greaterThan(0.5), of('fresh'), select(age.lessThan(0.6).and(lot.lessThan(0.5)), of('worn'), of('closed')))), lb.assign(of('tired'));
       lk.assign(smoothstep(0.62, 0.95, old.add(mid.b.sub(0.5).mul(0.5))).mul(0.9));
       tintA.assign(vec3(1, 1, 1).mul(mix(mix(float(0.66), float(1.26), old), float(1.12), young)).mul(slow.r.mul(0.2).add(run.g.mul(0.26)).add(0.77))), tintB.assign(tintA);
-      const w: N = lane.sub(0.76).div(0.27), here: N = float(1).sub(lot).mul(run.a.mul(0.7).add(0.5)).toVar();
+      // (on a junction everybody turns another way: nothing runs there, and the lanes' middles end at one point)
+      const w: N = lane.sub(0.76).div(0.27), here: N = float(1).sub(lot).mul(run.a.mul(0.7).add(0.5)).mul(job.mul(0.85).add(0.15)).toVar();
       track.assign(exp(w.mul(w).negate()).mul(here));
       const oil: N = exp(lane.div(0.24).pow(2).negate()).mul(here).mul(smoothstep(0.25, 0.75, run.b.mul(0.6).add(mid.g.mul(0.4)))).toVar();
       tintA.mulAssign(track.mul(0.22).sub(oil.mul(0.32)).add(1)), tintB.mulAssign(track.mul(0.22).sub(oil.mul(0.32)).add(1));

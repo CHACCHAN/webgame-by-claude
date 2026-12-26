@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MeshBasicNodeMaterial, SpriteNodeMaterial } from 'three/webgpu';
 import {
   Fn, attribute, cameraPosition, cameraProjectionMatrix, clamp, cos, exp, float, floor, fract, fwidth, instancedBufferAttribute, int, ivec2, length, max, min, mix,
-  positionWorld, pow, select, sin, smoothstep, step, textureLoad, uniform, uv, varying, vec3, vec4,
+  positionWorld, pow, select, sin, smoothstep, step, textureLoad, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { BAY, type CityDef } from '../track/landforms';
 import type { TerrainData } from '../track/terrain';
@@ -30,8 +30,10 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const BLOCK = [96, 48] as const;
 /** every this many streets one is an avenue: more lamps, brighter ones, never dark */
 const AVENUE = [5, 6] as const;
+/** m the houses stand high that hide the streets behind them */
+const HOUSE = 7;
 /** the light of one street lamp a kilometre away, over the pixels it falls on (the picture's units); live for a probe */
-export const TOWN_LIGHT = { points: 1.5, ground: 1, rain: 0.55 };
+export const TOWN_LIGHT = { points: 2, ground: 1, rain: 0.55 };
 
 export interface TownPlan {
   /** blocks across and along, and where the plan begins in the picture */
@@ -266,7 +268,7 @@ function townGround(terrain: TerrainData, plans: Map<CityDef, ReturnType<typeof 
         const x = city.x + x1 * ca - z1 * sa, z = city.z + x1 * sa + z1 * ca, p = groundAt(terrain, x, z);
         const share = i === 0 || j === 0 || i === su || j === sv ? 0 : builtUp(terrain, x, z, p.steep);
         pos.push(x, p.y + 5, z);
-        cell.push(u, v + row, share);
+        cell.push(u, v + row, share, city.angle);
         lit.push(share);
       }
     }
@@ -282,14 +284,14 @@ function townGround(terrain: TerrainData, plans: Map<CityDef, ReturnType<typeof 
   map.needsUpdate = true;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geometry.setAttribute('cell', new THREE.Float32BufferAttribute(cell, 3));
+  geometry.setAttribute('cell', new THREE.Float32BufferAttribute(cell, 4));
   geometry.setIndex(index);
   const mat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide });
   mat.userData.reactive = 0;
   mat.map = map; // (seen by the course cache and by `disposeWorld`; read by texel below)
   const through: N = varying(lightTransmission(positionWorld as N) as N), range: N = length((positionWorld as N).sub(cameraPosition));
   mat.colorNode = Fn(() => {
-    const c: N = (varying(attribute('cell', 'vec3') as N) as N).toVar();
+    const c: N = (varying(attribute('cell', 'vec4') as N) as N).toVar();
     // metres of the ground a pixel covers, across the streets of each way
     const wide: N = fwidth(c.xy).mul(vec3(BLOCK[0], BLOCK[1], 0).xy).toVar();
     const f: N = fract(c.xy).toVar(), i: N = floor(c.xy).toVar();
@@ -297,13 +299,19 @@ function townGround(terrain: TerrainData, plans: Map<CityDef, ReturnType<typeof 
     const block: N = plan(i.x, i.y).toVar();
     const near: N = step(0.5, f).toVar();
     const across: N = plan(i.x.add(near.x), i.y).toVar(), along: N = plan(i.x, i.y.add(near.y)).toVar();
-    // a street's lit strip: some nine metres to each side, wider where a pixel covers more (and as much fainter)
-    const strip = (metres: N, pixel: N, lit: N, spacing: number): N => {
-      const s: N = pixel.mul(0.45).add(8).min(spacing * 0.4).toVar();
-      return exp(metres.div(s).pow(2).mul(-0.5)).mul(float(8).div(s)).mul(lit);
+    // From a hill one looks along a street or over the roofs beside it: of one that runs across the view the houses before it leave
+    // glimpses only. What they hide of its width: their height by how flat the view is.
+    const eye: N = (positionWorld as N).sub(cameraPosition).toVar(), flat: N = length(eye.xz).max(1).toVar(), tilt: N = eye.y.negate().max(1).div(flat).toVar();
+    const way: N = eye.xz.div(flat).toVar(), over: N = vec2(way.x.mul(cos(c.w)).add(way.y.mul(sin(c.w))), way.y.mul(cos(c.w)).sub(way.x.mul(sin(c.w)))).abs().toVar();
+    const open = (across: N): N => clamp(float(1).sub(across.mul(HOUSE / 15).div(tilt)), 0.1, 1);
+    // a street's light: a pool under every lamp, some five metres to each side; wider where a pixel covers more (and as much fainter)
+    const strip = (metres: N, pixel: N, lit: N, spacing: number, on: N, onPixel: N): N => {
+      const s: N = pixel.mul(0.45).add(4.6).min(spacing * 0.4).toVar();
+      const pools: N = mix(cos(on.mul(Math.PI / 14)).mul(0.5).add(0.5).pow(2).mul(1.9).add(0.28), 1, smoothstep(6, 16, onPixel));
+      return exp(metres.div(s).pow(2).mul(-0.5)).mul(float(8).div(s)).mul(lit).mul(pools);
     };
-    const u: N = strip(min(f.x, f.x.oneMinus()).mul(BLOCK[0]), wide.x, across.y, BLOCK[0]).toVar();
-    const v: N = strip(min(f.y, f.y.oneMinus()).mul(BLOCK[1]), wide.y, along.z, BLOCK[1]).toVar();
+    const u: N = strip(min(f.x, f.x.oneMinus()).mul(BLOCK[0]), wide.x, across.y, BLOCK[0], c.y.mul(BLOCK[1]), wide.y).mul(open(over.x)).toVar();
+    const v: N = strip(min(f.y, f.y.oneMinus()).mul(BLOCK[1]), wide.y, along.z, BLOCK[1], c.x.mul(BLOCK[0]), wide.x).mul(open(over.y)).toVar();
     const lamps: N = mix(vec3(1.25, 0.86, 0.36), vec3(1.05, 1, 0.84), step(0.5, block.w));
     // the houses: a dozen metres each, roofs dark, yards and fronts lit or not; one light where they are finer than the picture
     const h: N = c.xy.mul(vec3(8, 4, 0).xy).toVar(), hi: N = floor(h), hf: N = fract(h);
@@ -312,7 +320,7 @@ function townGround(terrain: TerrainData, plans: Map<CityDef, ReturnType<typeof 
     const house: N = dice.pow(4).mul(3.2).add(0.12).mul(roof.mul(0.75).oneMinus()).toVar();
     const fine: N = smoothstep(4, 14, max(wide.x, wide.y));
     const yards: N = mix(house, 0.42, fine).mul(block.x.pow(1.5));
-    const light: N = lamps.mul(u.add(v).mul(0.42)).add(vec3(1.12, 0.96, 0.72).mul(yards).mul(0.55));
+    const light: N = lamps.mul(u.add(v).mul(0.42)).add(vec3(1.12, 0.96, 0.72).mul(yards).mul(0.3));
     const seen: N = mix(through, pow(through, TOWN_LIGHT.rain), uniforms.uWet);
     return vec4(light.mul(c.z).mul(seen).mul(uniforms.uIntensity).mul(TOWN_LIGHT.ground).mul(smoothstep(140, 420, range)), 1);
   })();
