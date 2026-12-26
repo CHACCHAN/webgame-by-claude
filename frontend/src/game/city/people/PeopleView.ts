@@ -16,7 +16,7 @@ import { wetness } from '../../render/weather';
 import { Batch } from '../traffic/batch';
 import { LEVELS, SLOTS, STRIDE, WIDE, readFigures, type Figures } from './figures';
 import { Gait, repertoire, type Person, type Repertoire } from './gait';
-import { CLOTH, LAYER, LOOKS, WORN, makeLook, outfits, wardrobe, type Look } from './looks';
+import { CLOTH, FINE, LAYER, LOOKS, WORN, makeLook, outfits, wardrobe, type Look } from './looks';
 
 /**
  * Draws the people `Walkers.ts` moves about. A person is a record of `ROOM` numbers; everybody in the picture is in one of
@@ -456,6 +456,7 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
     this.name = 'town-people';
     (this._cloth = cloth), (this._dye = dye);
     this.userData.lampBeam = 1;
+    this.userData.stands = true;
     this.userData.lampGlint = SHEEN;
     const { atlas } = fig.f;
     // what the vertex stage hands on: three colours (linear) with the roughness, the cloth and the light of a telephone;
@@ -513,7 +514,7 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
       const of = [[CLOTH.knit, 1], [CLOTH.denim, 2], [CLOTH.tweed, 3], [CLOTH.leather, 4]] as const, itself: N = float(1).sub(step(0.5, ink.x)).toVar(), layer: N = of.reduce((l: N, [cloth_, k]) => l.add(kind(cloth_).mul(k)), float(0)).mul(itself).toVar(), wide: N = of.reduce((l: N, [cloth_, k]) => l.add(kind(cloth_).mul(1 / WOVEN[k] - 1 / WOVEN[0])), float(0)).mul(itself).add(1 / WOVEN[0]).toVar();
       const texels: N = spot.mul(size), flesh: N = max(head, bare);
       const uv: N = mix(mix(texels.mul(wide).mul(TEXEL), texels.mul(vec2(TEXEL_HEAD[0], TEXEL_HEAD[1])).div(WOVEN[5]), flesh), combed, hair);
-      const drawn: N = (texture(weave, uv) as N).depth(int(mix(mix(layer, float(5), flesh), float(6), hair).add(0.5))).toVar(), much: N = level('weave').mul(float(1).sub(max(hair.mul(max(ink.y, lock.mul(0.65))), eye))).toVar();
+      const drawn: N = (texture(weave, uv) as N).depth(int(mix(mix(layer, float(5), flesh), float(6), hair).add(0.5))).toVar(), much: N = level('weave').mul(float(1).sub(max(hair.mul(max(ink.y, lock.mul(0.65))), eye))).mul(float(1).sub(kind(CLOTH.knit).mul(step(A.w, FINE + 0.02)).mul(0.7))).toVar();
       thread = vec4(drawn.xy.mul(2).sub(1).mul(much), mix(float(0.5), drawn.z, much), 0);
     }
     thread = thread.toVar();
@@ -708,6 +709,7 @@ function umbrellaMaterial(fig: Figure, clear: boolean) {
   const mat = new MeshStandardNodeMaterial({ metalness: 0, side: THREE.DoubleSide, transparent: clear, depthWrite: !clear });
   mat.name = clear ? 'town-umbrella-clear' : 'town-umbrella';
   mat.userData.lampBeam = 1;
+  mat.userData.stands = true;
   mat.userData.lampGlint = LAMP_GLINT;
   const part: N = attribute('uv', 'vec2'), shade: N = varyingProperty('vec4', 'manShade'), rest: N = vary(positionGeometry), { m, w } = fig.f.figures;
   mat.positionNode = Fn((builder: NodeBuilder) => {

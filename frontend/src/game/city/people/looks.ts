@@ -19,6 +19,8 @@ export interface Wear {
 }
 /** drawn by the shader over the first colour (`tied`, `bun`: hair that runs to a band behind, to a bun) */
 export const CLOTH = { plain: 0, stripes: 1, check: 2, pin: 3, denim: 4, tweed: 5, leather: 6, skin: 7, hair: 8, knit: 9, tied: 10, bun: 11 } as const;
+/** how rough a finely knitted top is (a coarse one more) */
+export const FINE = 0.87;
 
 export interface Look {
   sex: Sex;
@@ -234,6 +236,9 @@ export function makeLook(i: number): Look {
       put('top', top, c, c, c, top === 'blouse' ? 0.74 : 0.92, top === 'knit' ? (odds(0.12) ? CLOTH.stripes : CLOTH.knit) : top === 'hoodie' ? CLOTH.knit : CLOTH.plain);
     }
   }
+
+  // (a hooded sweatshirt is smooth outside, and so is every other jumper: its stitches are finer than a millimetre. `PeopleView.ts` knows it by its gloss)
+  if (wear.top!.cloth === CLOTH.knit && (wear.top!.shape.endsWith(':hoodie') || roll(i, 0x49, 0x5b1) < 0.55)) wear.top!.rough = FINE;
 
   // ---- and below
   let short = false;
