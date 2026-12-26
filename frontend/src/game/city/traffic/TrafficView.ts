@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial, type NodeBuilder } from 'three/webgpu';
 import {
-  Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, cos, cross, dot, exp, float, floor, fract, int, ivec2, max, min, mix, mx_noise_float, normalLocal, normalize, positionGeometry, positionLocal, positionPrevious, saturate, select, sin, smoothstep, step, texture, textureLoad, uniform, uniformArray, uv, vec2, vec3, vec4,
+  Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, cos, cross, dot, exp, float, fract, int, ivec2, max, min, mix, mx_noise_float, normalLocal, normalize, positionGeometry, positionLocal, positionPrevious, saturate, select, sin, smoothstep, step, texture, textureLoad, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
 import { lightTransmission } from '../../render/atmosphere';
 import { trafficSky } from '../../render/cityLight';
@@ -28,8 +28,8 @@ import type { FleetKind } from './fleetFile';
 /**
  * Draws the town's vehicles: whatever `Traffic.shown` holds, and those that stand parked. A vehicle is a record of
  * `ROOM` numbers; the meshes differ only in which records they are given:
- *  - near ones their model (`trafficModels.ts`), a mesh per kind that is there, its wheels turning and steering; the
- *    town's own vehicles (switch `cityfleet`) with their texture, all by one material;
+ *  - near ones their model: the town's own vehicles out of one file (`fleetView.ts`), the game's cars (without the switch
+ *    `cityfleet`) a mesh per kind that is there (`trafficModels.ts`);
  *  - from `NEAR` m on all kinds together in one mesh (`wrap.ts`), and once more with a few triangles beyond `FAR`;
  *  - all of them the same way in the shadow maps;
  *  - the lamps' glare as one mesh of quads that face the camera, the light of their lamps on the road before them and
@@ -109,77 +109,13 @@ class NearMaterial extends Shell {
     const base: N = attribute('color', 'vec3');
     const skin: N = vary(base.mul(mix(vec3(1), paint.xyz, finish.x)));
     this.shine = vary(shining(base, step(0, positionGeometry.z), finish.w.mul(burning(positionGeometry.z))));
-    // (together: `TownMaterial`) how glossy it is, how much of its colour glass shows, metal, roughness
+    // (together:) how glossy it is, how much of its colour glass shows, metal, roughness
     const surface: N = vary(vec4(max(finish.x, finish.y), mix(float(1), GLASS, finish.w), finish.x.mul(paint.w).mul(0.7).add(finish.y.mul(0.5)), finish.x.mul(0.42).add(finish.y.mul(0.16)).add(finish.z.mul(0.72)).add(finish.w.mul(0.2))));
     this.image = mirrored(surface.x, 1);
     this.colorNode = skin.mul(surface.y) as never;
     this.metalnessNode = surface.z as never;
     this.roughnessNode = surface.w.mul(float(1).sub(wetness.mul(0.25))) as never;
     this.clearcoatNode = vary(finish.x) as never;
-    this.emissiveNode = skin.mul(fromBehind(attribute('normal', 'vec3'), positionGeometry.y)) as never;
-    this.aoNode = trafficSky() as never;
-  }
-}
-
-/**
- * The texture of the kind being drawn: one material and one shader for all of the town's own vehicles (as the forest's
- * species share theirs: `vegetation.ts`). A texture cannot ask to be brought up to date for each object; the number
- * beside it does so for it, and is asked for before the object's textures are bound.
- */
-const own = (() => {
-  const map: N = texture();
-  return { map, glow: (uniform(1) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => (object?.userData.skin && (map.value = object.userData.skin), LAMPS.glow)) as N };
-})();
-/**
- * One of the town's own vehicles from near. What lies on it is in its texture (`TrafficModel.skin`): paint is added where
- * the texture leaves room for it, and the corners' colours say when a place glows or burns (on what is matt or glass: by
- * night, always; on lamps: with the position lamps, with the brake, with the indicator), how matt a matt one is and how much
- * light gets to paint.
- */
-class TownMaterial extends Shell {
-  protected readonly shine: N;
-  protected readonly image: N;
-  constructor() {
-    super({ side: THREE.DoubleSide, clearcoatRoughness: 0.05 });
-    this.name = 'town-vehicle';
-    this.userData.lampGlint = LAMP_GLINT;
-    // wheel: its middle and 1 or 2 as above; 4 = one of z pictures that lie xy apart, by the vehicle's dice (its number);
-    // 5 = the second of two while it has a fare
-    const finish = data('carFinish'), wheel = data('carWheel'), says: N = attribute('color', 'vec3');
-    this.positionNode = Fn((builder: NodeBuilder) => {
-      const on: N = step(0.5, wheel.w).mul(step(wheel.w, 2.5)).toVar(), hub: N = wheel.xyz.mul(on).toVar();
-      const a: N = at.w.mul(on).toVar(), b: N = fwd.w.mul(on).mul(step(1.5, wheel.w)).toVar(), ca: N = cos(a).toVar(), sa: N = sin(a).toVar(), cb: N = cos(b).toVar(), sb: N = sin(b).toVar();
-      const spin = (v: N): N => {
-        const y: N = v.y.mul(ca).sub(v.z.mul(sa)), z: N = v.y.mul(sa).add(v.z.mul(ca)).toVar();
-        return vec3(v.x.mul(cb).add(z.mul(sb)), y, z.mul(cb).sub(v.x.mul(sb)));
-      };
-      const p: N = spin(positionLocal.sub(hub)).add(hub).toVar(), n: N = spin(normalLocal).toVar();
-      p.y.addAssign(p.z.mul(more.x).add(p.x.mul(more.y)).mul(float(1).sub(on)));
-      normalLocal.assign(turned(n));
-      if (builder.renderer.getMRT()?.has('velocity')) positionPrevious.assign(before(p));
-      return now(p);
-    })();
-    const nth: N = mix(floor(fract(more.z.mul(7.13)).mul(wheel.z)), taken, step(4.5, wheel.w)).mul(step(3.5, wheel.w));
-    const t: N = own.map.sample(vary(uv().add(wheel.xy.mul(nth)))).toVar(), f: N = vary(vec2(finish.x, mix(float(1), says.x, finish.x))), tint: N = vary(paint);
-    // (f.x: here is paint; f.y: how much light gets there, less in the fold of a wheel arch's edge)
-    const skin: N = t.rgb.add(tint.xyz.mul(t.a.mul(f.x))).mul(f.y);
-    // ---- lamps: red behind, white in front, amber on the side it turns to
-    const z: N = positionGeometry.z, front: N = step(0, z), right: N = step(positionGeometry.x, 0);
-    const turns: N = select(blink.greaterThan(1.5), float(1), select(blink.greaterThan(0.5), right, select(blink.lessThan(-0.5), float(1).sub(right), float(0))));
-    const white: N = mix(vec3(HEAD_COOL.r, HEAD_COOL.g, HEAD_COOL.b), vec3(HEAD_WARM.r, HEAD_WARM.g, HEAD_WARM.b), step(0.62, more.z)).mul(2.3);
-    const lamp: N = mix(vec3(0.75, 0.045, 0.03), white, front).mul(says.x.mul(burning(z)).add(says.y.mul(smoothstep(0.4, 1, tails)))).add(vec3(AMBER.r, AMBER.g, AMBER.b).mul(says.z.mul(turns).mul(1.5)));
-    const glows: N = finish.y.add(finish.z).mul(says.y.mul(aglow).mul(level('cabin')).add(says.z)).mul(own.glow);
-    // (single numbers go to the pixels four at a time: WebGPU hands a fragment shader sixteen things, one more and the
-    // vehicle is not drawn at all) how much it glows, glass, roughness, and: grained black plastic throws half as much
-    // light back as a smooth thing, else it is brown in a low sun
-    const surface: N = vary(vec4(glows, finish.y, finish.x.mul(0.42).add(finish.y.mul(0.07)).add(finish.z.mul(says.x.mul(0.5).add(0.24))).add(finish.w.mul(0.12)), float(1).sub(finish.z.mul(0.55))));
-    this.shine = vary(lamp.mul(finish.w)).mul(t.a).add(t.rgb.mul(float(1).sub(t.a)).mul(surface.x));
-    this.image = mirrored(max(f.x.mul(f.y), surface.y), 1);
-    this.colorNode = skin as never;
-    this.metalnessNode = t.a.mul(f.x).mul(tint.w).mul(0.7) as never;
-    this.roughnessNode = surface.z.mul(float(1).sub(wetness.mul(0.25))) as never;
-    this.specularIntensityNode = surface.w as never;
-    this.clearcoatNode = f.x.mul(f.y) as never;
     this.emissiveNode = skin.mul(fromBehind(attribute('normal', 'vec3'), positionGeometry.y)) as never;
     this.aoNode = trafficSky() as never;
   }
@@ -208,9 +144,7 @@ class WrapMaterial extends Shell {
       const p: N = row(0).toVar(), n: N = row(1);
       return now(p.sub(vec3(n.x, max(n.y, 0), n.z).mul(INSIDE)));
     })();
-    // (of some kinds one can tell from here too which one it is: by the same dice as from near, `TownMaterial`)
-    const others: N = four(1).w, nth: N = floor(fract(more.z.mul(7.13)).mul(others.mod(16))), seen: N = int(mix(which.toFloat(), floor(others.div(16)).add(nth).sub(1), step(0.5, nth)).add(0.5));
-    const column: N = seen.mod(COLUMNS).toFloat(), line: N = seen.div(COLUMNS).toFloat();
+    const column: N = which.mod(COLUMNS).toFloat(), line: N = which.div(COLUMNS).toFloat();
     const spot: N = vary(vec2(column.mul(PX).add(place.y).div(2 * COLUMNS * PX), line.mul(4 * PY).add(place.z).div(rows * 4 * PY)));
     const c: N = texture(picture, spot).toVar(), m: N = texture(picture, spot.add(vec2(0.5, 0))).toVar(), rest: N = saturate(float(1).sub(m.r).sub(m.g).sub(m.b));
     const tint: N = vary(paint);
@@ -293,9 +227,6 @@ export class TrafficView {
   private readonly inFile: number[];
   /** m: from here on a kind is drawn wrapped */
   private readonly from: number[];
-  /** the lamps on the taxis' roofs, as they are, on those that are wrapped; and which kind has them */
-  private readonly roofs: Batch | null = null;
-  private readonly roofed: number;
   private readonly mid: Batch;
   private readonly away: Batch;
   private readonly casters: Batch | null;
@@ -324,7 +255,7 @@ export class TrafficView {
     this.shaded = SHADED[Math.min(3, Math.max(0, detail))];
     // (the garage's camera knows the name: traffic does not stand in its way)
     this.group.name = 'traffic';
-    const { models, wrap, picture, fleet: file } = files, own = models.some((m) => m?.skin), material = own ? new TownMaterial() : new NearMaterial(), row = fleet.map((k) => wrap.ids.indexOf(k.id));
+    const { models, wrap, picture, fleet: file } = files, material = new NearMaterial(), row = fleet.map((k) => wrap.ids.indexOf(k.id));
     this.paints = fleet.map(paintsOf);
     this.from = fleet.map((k) => NEAR * Math.max(1, k.length / CAR));
     const kinds = file?.fleet.head.kinds ?? [], told = models.map((m, i) => (m ? null : kinds.find((k) => k.id === fleet[i].id)!));
@@ -336,17 +267,10 @@ export class TrafficView {
       this.group.add(this.whole.group);
     }
     this.close = models.map((m, i) => (m ? this.put(new Batch(`traffic-${m.id}`, this.nearGeometry(m, fleet[i], i), material, ROOM, FEW, RECORD), DRAW_ORDER.vehicle) : null));
-    models.forEach((m, i) => m && (this.close[i]!.mesh.userData.skin = m.skin));
     this.inFile.forEach((k, i) => k >= 0 && (this.boxes[i] = this.shadeOf(this.whole!.shape(k), told[i]!.wheel.at.map(([x, , z]) => ({ foot: new THREE.Vector3(x, 0, z), halfWidth: told[i]!.wheel.w / 2 })))));
-    this.roofed = models.findIndex((m) => m?.variants.some((v) => v[7] === 2));
-    if (this.roofed >= 0) {
-      const { mesh } = this.close[this.roofed]!;
-      this.roofs = this.put(new Batch('traffic-roofs', roofOnly(mesh.geometry, models[this.roofed]!), material, ROOM, MANY, RECORD), DRAW_ORDER.vehicle + 0.03);
-      this.roofs.mesh.userData.skin = mesh.userData.skin;
-    }
     models.forEach((m, i) => this.builds.push(m ? buildOf(m, fleet[i], wheelOf(fleet[i])) : buildFrom(told[i]!, fleet[i])));
     models.forEach((m, i) => {
-      const glare = m?.glare ?? told[i]!.glare.slice(0, 4).map((v) => new THREE.Vector3(...v)), turns = m ? m.turns : told[i]!.glare.slice(4).map((v) => new THREE.Vector3(...v));
+      const glare = m?.glare ?? told[i]!.glare.slice(0, 4).map((v) => new THREE.Vector3(...v)), turns = m ? null : told[i]!.glare.slice(4).map((v) => new THREE.Vector3(...v));
       const heads = glare.slice(0, 2).sort((a, b) => b.x - a.x), tails = glare.slice(2).sort((a, b) => b.x - a.x), half = fleet[i].width / 2 - 0.03, out = (v: THREE.Vector3, by: number) => Math.sign(v.x) * Math.min(half, Math.abs(v.x) + by);
       for (const v of heads) this.lampAt.push(new THREE.Vector4(v.x, v.y, v.z, 0.5));
       for (const v of tails) this.lampAt.push(new THREE.Vector4(v.x, v.y, v.z, 0.36));
@@ -363,8 +287,8 @@ export class TrafficView {
         shape.image.data![4 * (2 * i * CORNERS + c) + q] = wrap.shape[6 * (from * CORNERS + c) + q] / 1000;
         shape.image.data![4 * ((2 * i + 1) * CORNERS + c) + q] = wrap.shape[6 * (from * CORNERS + c) + 3 + q] / 30000;
       }
-      const [first, n] = wrap.looks?.[fleet[i].id] ?? [0, 0];
-      for (let c = 0; c < CORNERS; c++) (shape.image.data![4 * (2 * i * CORNERS + c) + 3] = i === this.roofed ? 1 : 0), (shape.image.data![4 * ((2 * i + 1) * CORNERS + c) + 3] = 16 * first + n);
+      // (a taxi's sign burns while it is free)
+      for (let c = 0; c < CORNERS; c++) shape.image.data![4 * (2 * i * CORNERS + c) + 3] = told[i]?.lods[2].indices ? 1 : 0;
     });
     shape.needsUpdate = true;
     const map = new THREE.Texture(picture as unknown as HTMLImageElement);
@@ -401,9 +325,8 @@ export class TrafficView {
       const y = p.getY(i) - r, z = p.getZ(i) - foot.z;
       if (Math.abs(p.getX(i) - foot.x) < halfWidth + 0.035 && y * y + z * z < (r + 0.006) ** 2) wheel.set([foot.x, r, foot.z, w < 2 ? 2 : 1], 4 * i);
     });
-    const { pods, variants } = m, on = g.getAttribute('uv');
+    const { pods } = m;
     if (pods) for (i = 0; i < n; i++) if (pods.on[i]) wheel.set([pods.closed, pods.y, pods.z, 3], 4 * i);
-    for (const v of variants) for (i = 0; i < n; i++) if (lies(on, i, v)) wheel.set([v[4], v[5], v[6], v[7] ? 5 : 4], 4 * i);
     g.setAttribute('carFinish', new THREE.BufferAttribute(finish, 4, true));
     g.setAttribute('carWheel', new THREE.BufferAttribute(wheel, 4));
     // (one box a car and not its body and its roof: the road works out every box for every lamp near it, and the roofs
@@ -521,13 +444,12 @@ export class TrafficView {
 
   /** A frame: `seconds` = the clock everybody shares (the indicators' beat). */
   update(cars: readonly Car[], seconds: number, dt: number, camera: THREE.Camera | undefined) {
-    const { close, whole, inFile, mid, away, casters, roofs, lamps, ground, count } = this, prev = this.frame++, night = this.lampsOn > 0.5 || this.rain > 0.5, ease = 1 - Math.exp(-dt / 0.05);
+    const { close, whole, inFile, mid, away, casters, lamps, ground, count } = this, prev = this.frame++, night = this.lampsOn > 0.5 || this.rain > 0.5, ease = 1 - Math.exp(-dt / 0.05);
     if (camera) this.frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     for (const b of close) if (b) b.n = 0;
     for (const b of [mid, away, lamps, ground]) b.n = 0;
     whole?.begin();
     if (casters) casters.n = 0;
-    if (roofs) roofs.n = 0;
     this.cars = cars;
     for (const c of cars) {
       let l = this.looks.get(c);
@@ -564,14 +486,13 @@ export class TrafficView {
         l.fine = c.far < this.from[c.type] * WHOLE + (l.fine ? 1.5 : 0);
         if (seen && !(l.near && whole!.add(own, l.fine ? 0 : 1, r))) (l.near = false), push(c.far < FAR ? mid : away, r), c.far < FAR && whole!.lamp(own, r);
       }
-      if (seen && roofs && c.type === this.roofed && !l.near) push(roofs, r);
       if (!parked && c.far < GROUND && (c.id + this.frame) % 4 === 0) this.before(c, l, cars);
       if (c.far < (parked ? DARK : GROUND) && (seen || (_sphere.radius = wide + 17, this.frustum.intersectsSphere(_sphere)))) this.light(ground, c, l);
     }
     for (const b of close) b?.commit();
     for (const b of [mid, away, lamps, ground]) b.commit();
     whole?.commit();
-    casters?.commit(), roofs?.commit();
+    casters?.commit();
     count.near = close.reduce((s, b) => s + (b?.n ?? 0), whole?.n ?? 0), (count.mid = mid.n), (count.far = away.n), (count.casters = casters?.n ?? 0), (count.lit = ground.n);
     this.shade(cars);
   }
@@ -671,23 +592,6 @@ function push(b: Batch, r: Float32Array) {
 
 /** m: the radius of a kind's wheels */
 const wheelOf = (k: Kind) => k.wheel ?? CAR_SPECS[k.id as CarId].wheelRadius;
-
-/** whether a corner of a model takes its picture from a part of the texture that differs from one vehicle to the next */
-const lies = (uv: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, i: number, [u0, v0, u1, v1]: number[]) => uv.getX(i) > u0 - 1e-3 && uv.getX(i) < u1 + 1e-3 && uv.getY(i) > v0 - 1e-3 && uv.getY(i) < v1 + 1e-3;
-/** of a taxi the lamp on its roof: the wrapped one's corners are too far apart for it */
-function roofOnly(g: THREE.BufferGeometry, m: TrafficModel) {
-  const out = new THREE.BufferGeometry(), on = g.getAttribute('uv'), v = m.variants.find((q) => q[7] === 2)!, ix = g.index!.array, kept: number[] = [];
-  for (let i = 0; i < ix.length; i += 3) if ([0, 1, 2].every((k) => lies(on, ix[i + k], v))) kept.push(ix[i], ix[i + 1], ix[i + 2]);
-  const used = [...new Set(kept)], at = new Map(used.map((c, i) => [c, i]));
-  for (const [name, a] of Object.entries(g.attributes)) {
-    if (RECORD.includes(name)) continue;
-    const from = a as THREE.BufferAttribute, array = new (from.array.constructor as Float32ArrayConstructor)(used.length * from.itemSize);
-    used.forEach((c, i) => array.set((from.array as Float32Array).subarray(c * from.itemSize, (c + 1) * from.itemSize), i * from.itemSize));
-    out.setAttribute(name, new THREE.BufferAttribute(array, from.itemSize, from.normalized));
-  }
-  out.setIndex(kept.map((c) => at.get(c)!));
-  return out;
-}
 
 /** a kind's measures for the traffic, from its model */
 function buildOf(m: TrafficModel, k: Kind, radius: number): Build {

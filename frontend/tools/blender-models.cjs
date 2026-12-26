@@ -7,7 +7,6 @@
 //   node tools/blender-models.cjs creatures      ../tools/blender/creatures/roach.py → public/models/roach/roach.glb
 //   node tools/blender-models.cjs jets [ids]     ../tools/blender/jets/<id>.py     → public/models/jets/<id>.glb
 //   node tools/blender-models.cjs tanks [ids]    ../tools/blender/tanks/<id>.py    → public/models/tanks/<id>.glb
-//   node tools/blender-models.cjs traffic [ids]  ../tools/blender/traffic/<id>.py  → public/models/traffic/<id>.glb (then tools/traffic-wrap.ts)
 //   node tools/blender-models.cjs nature [ids]   ../tools/blender/nature/<id>.py   → public/models/nature/<id>.glb + <id>.lite.glb + <id>.low.glb (except iwa)
 //   node tools/blender-models.cjs things         ../tools/blender/things/things.py → public/models/things/things.glb
 //   … --render [dir]   also renders each model's check views with its script (default dir: /tmp/<id>-render; the cars and
@@ -106,10 +105,6 @@ const KINDS = {
   // of detail in one file, without a picture (tools/city/things-atlas.cjs paints the one they share); what a corner needs
   // is in its colour
   things: { dir: path.join(BLENDER_DIR, 'things'), out: path.join(MODELS_DIR, 'things'), palette: false, textureSize: 2048, big: {}, outDir: true, keepAttributes: true, ids: ['things'] },
-  // what drives in the free mode's town (src/game/city/traffic/TrafficView.ts; ../tools/blender/traffic/traffic_kit.py): one
-  // mesh of the four parts paint, gloss, matte and lamp, one texture whose alpha says how much of a place is paint, how
-  // much of it glows or how bright it burns: its colours count where the alpha is 0 too (`exact`)
-  traffic: { dir: path.join(BLENDER_DIR, 'traffic'), out: path.join(MODELS_DIR, 'traffic'), palette: false, textureSize: 2048, big: {}, exact: true, ids: ['taxi', 'keivan', 'hatchback', 'minivan', 'truck', 'bus'] },
   creatures: { dir: path.join(BLENDER_DIR, 'creatures'), out: path.join(MODELS_DIR, 'roach'), palette: false, textureSize: 2048, big: {}, resample: true, ids: ['roach'] },
   // trees, bushes, undergrowth, rocks (../tools/blender/nature/nature_kit.py): the script writes the geometry (every level
   // of detail a node) and its textures as PNG files next to it, which `textures` puts into the materials by name
@@ -263,19 +258,6 @@ async function writeLite(io, doc, out) {
   await io.write(out, doc);
 }
 
-/** a vehicle of the town's traffic: its corners and its texture in fewer bits, nothing merged or renamed */
-async function writeTraffic(io, doc, out) {
-  const sharp = require('sharp');
-  const F = require('@gltf-transform/functions');
-  const { MeshoptEncoder } = require('meshoptimizer');
-  for (const tex of doc.getRoot().listTextures()) {
-    tex.setImage(await sharp(Buffer.from(tex.getImage())).webp({ quality: 90, alphaQuality: 95, smartSubsample: true, exact: true, effort: 6 }).toBuffer()).setMimeType('image/webp');
-  }
-  // ('medium': 'high' has 8 bits for a normal, and what flat panels mirror crumples)
-  await doc.transform(F.meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 14, quantizeNormal: 12, quantizeTexcoord: 14, quantizeColor: 8 }));
-  await io.write(out, doc);
-}
-
 /**
  * Fewer triangles within `kind.simplify`'s errors. Corners that share a place but not a normal or texture coordinate
  * (hard edges) stay apart. meshopt weighs a normal's error against the whole neighbourhood, so a small dent slips
@@ -390,7 +372,6 @@ async function optimise(raw, out, id) {
   await MeshoptEncoder.ready;
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
   const doc = await io.read(raw);
-  if (kind.exact) return writeTraffic(io, doc, out);
   sortByMaterial(doc);
   if (id === 'airfield_service') serviceSurfaces(doc);
   if (kind.textures) addTextures(doc, raw, id);

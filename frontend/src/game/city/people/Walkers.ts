@@ -342,7 +342,7 @@ export class Walkers {
       const way = Math.atan2(o.vx, o.vz), off = Math.abs(wrap(way - o.heading));
       if (v > 1.3 || off < 1.9 || o.calm > 1) want = way;
     } else if (o.calm > 0.8) want = e < 0.6 || o.calm > 2.5 ? faces : want;
-    const most = (v > 2 ? 10 : 4.5) * dt, d = wrap(want - o.heading);
+    const most = (v > 2 ? 10 : 8) * dt, d = wrap(want - o.heading);
     o.heading += d > most ? most : d < -most ? -most : d;
     const s = Math.sin(o.heading), c = Math.cos(o.heading), along = o.vx * s + o.vz * c;
     (w.x = o.x), (w.z = o.z), (w.y += (o.y - w.y) * Math.min(1, dt * 9)), (w.vx = o.vx), (w.vz = o.vz), (w.heading = o.heading);
