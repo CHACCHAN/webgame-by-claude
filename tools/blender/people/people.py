@@ -127,9 +127,15 @@ def bands(made):
 
     for top in made['top']:
         t = top['tubes']
-        if top['name'][0] == 'w' and 'under' in t:
+        if 'under' in t and top['name'] not in ('m:suit', 'm:open', 'm:coat'):
             for band in t['under']['levels']:
-                reach(band, 'w')
+                reach(band, top['name'][0])
+        if top['name'].endswith(':hoodie'):
+            for hood in t['collar']['levels']:
+                # (its two ends meet before the throat: there was a chink)
+                P = hood['P']
+                P[[0, -1]] = (P[0] + P[-1] * (-1, 1, 1)) / 2 * (0, 1, 1)
+                reach(hood, top['name'][0])
         if top['name'].split(':')[1] not in BANDS or 'collar' not in t:
             continue
         for l, band in enumerate(t['collar']['levels']):

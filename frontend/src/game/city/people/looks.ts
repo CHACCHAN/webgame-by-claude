@@ -251,6 +251,11 @@ export function makeLook(i: number): Look {
     put('bottom', under === 'suit' ? 'slacks' : cut, school ? grey : c, legs === 'jeans' ? '#2a2019' : '#17120f', c, 0.88, legs === 'jeans' && under !== 'suit' ? CLOTH.denim : CLOTH.plain);
     const smart = kind === office || under === 'suit' || (old && odds(0.55)) || (kind === out && odds(0.4)), s = smart ? of(SHOES) : of(TRAINERS);
     put('shoes', smart ? 'leather' : 'sneaker', s, smart ? shaded(s, -0.3) : odds(0.7) ? '#dedbd3' : shaded(s, -0.3), smart ? s : odds(0.6) ? '#dedbd3' : s, smart ? 0.36 : 0.68, smart ? CLOTH.leather : CLOTH.plain);
+    // (the coat shows collar and tie: no washed jeans and no sneakers under it)
+    if (under === 'coat' && kind !== office) {
+      const dark = draw(SUIT, roll(i, 0x4a, 0x5b1)), hide = draw(SHOES, roll(i, 0x4b, 0x5b1));
+      put('bottom', 'slacks', dark, '#17120f', dark, 0.88), put('shoes', 'leather', hide, shaded(hide, -0.3), hide, 0.36, CLOTH.leather);
+    }
   } else {
     const drawn = of<string>(kind === office ? [['tight', 3], ['slim', 3.8], ['flow', 1.8], ['flare', 1.2]] : old ? [['slim', 5], ['flow', 1.8], ['long', 1.4]] : kind === student ? [['flow', 1.6], ['slim', 3.6], ['pleats', 2], ['long', 1.2], ['flare', 1.2]] : kind === out ? [['flare', 2.6], ['tight', 2], ['slim', 3.2], ['flow', 1.2], ['long', 1.2], ['pleats', 1.2]] : [['slim', 4.6], ['flow', 1.9], ['long', 1.6], ['flare', 1.4], ['pleats', 1]]);
     // (a jacket goes over a narrow skirt)
