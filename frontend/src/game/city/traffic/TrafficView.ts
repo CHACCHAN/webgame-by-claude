@@ -8,7 +8,7 @@ import { lightTransmission } from '../../render/atmosphere';
 import { cityFronts, trafficSky } from '../../render/cityLight';
 import { DRAW_ORDER } from '../../render/drawOrder';
 import { LAMP_GLINT } from '../../render/lampFieldNode';
-import { probeLight, probeMirror, probeNear, probeReach, probing } from '../../render/reflectionProbe';
+import { probeLight, probeMirror, probeNear, probeTrace, probing } from '../../render/reflectionProbe';
 import { TRAFFIC_LAMP_GAIN, TRAFFIC_PARTS, loadTrafficModels, trafficModel, trafficShell, type TrafficModel } from '../../render/trafficModels';
 import { measureCar, shadeWeight, type ShadeBody, type ShadeBox } from '../../render/vehicleShade';
 import { CASTER_LAYER } from '../../render/viewLayers';
@@ -116,7 +116,9 @@ const mirrored = (gloss: N, level: number): N => Fn(() => {
     if (sharp) {
       const share: N = probeNear(P, 32, 60).toVar();
       If(share.greaterThan(0), () => {
-        light.assign(mix(light, probeLight(P, R, probeReach(P, R, float(20), true), sharp, true).mul(USED), share));
+        // (walked through the cube to the thing itself: guessed in three steps, the shops in a taxi's panes ran like wax, 12-26)
+        const found: N = probeTrace(P, R, null, true).toVar();
+        light.assign(mix(light, probeLight(P, R, found.x, max(sharp, found.y), true).mul(USED), share));
       });
     }
     out.assign(light.mul(float(1).sub(saturate(dot(n, V))).pow(5).mul(0.95).add(0.045)).mul(g));

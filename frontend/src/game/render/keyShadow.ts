@@ -143,7 +143,11 @@ export function contactFilter(o: { size: number; depth: number; reach: number; l
       // how much further from the light the surface is, per metre along the map's two axes
       const n: N = normalWorldGeometry, l: N = x.cross(y), facing: N = n.dot(l);
       const slope: N = vec2(n.dot(x), n.dot(y)).div(max(abs(facing), 0.07).mul(select(facing.lessThan(0), -1, 1))).div(o.depth).toVar();
-      const angle: N = grain().mul(Math.PI * 2).toVar(), first: N = vec2(cos(angle), sin(angle)).toVar();
+      // (not on paint and glass: the sun's image there is forty times white, and one reading in sixteen that sees it, another one in the next pixel,
+      // was a hard white dot. A shade's edge goes over a bonnet as so many fine lines instead, twice as many of them, and those the frames smooth.)
+      const { lampImage, lampGlint } = (builder.material?.userData ?? {}) as { lampImage?: boolean; lampGlint?: number };
+      const smooth = !!(lampImage || lampGlint), taps = smooth ? 2 * o.taps : o.taps;
+      const angle: N = (smooth ? float(0.37) : grain()).mul(Math.PI * 2).toVar(), first: N = vec2(cos(angle), sin(angle)).toVar();
       /** reads `n` points of a disc of `wide` metres' radius, turned from pixel to pixel: (where in the map, how far from the light the surface is there) */
       const spread = (n: number, wide: N, read: (q: N) => void) => {
         const way: N = first.toVar(), range: N = { start: 0, end: n, name: 'point', type: 'int', condition: '<' };
@@ -166,8 +170,8 @@ export function contactFilter(o: { size: number; depth: number; reach: number; l
       If(found.greaterThan(0), () => {
         const wide: N = clamp(gap.div(found).mul(o.depth).mul(soft), 0.6 * texel, o.reach).toVar();
         sum.assign(0);
-        spread(o.taps, wide, (q) => sum.addAssign(lit(q.xy, q.z)));
-        sum.divAssign(o.taps);
+        spread(taps, wide, (q) => sum.addAssign(lit(q.xy, q.z)));
+        sum.divAssign(taps);
       });
       return sum;
     })();

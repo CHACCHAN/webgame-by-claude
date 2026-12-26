@@ -5,7 +5,7 @@ import {
 import type { WallSet } from './wallSet';
 import { wetness } from '../render/weather';
 import { CLAD, CLADS, LINTEL, OPENINGS, SURFACES, UNDER, openingsOf } from './cladding';
-import { FACADE, ROOM, TABLE, bell, inCell, int4, intoRoom, keyOn, rnd, shine, table, townGlow, train } from './facadeKit';
+import { FACADE, ROOM, TABLE, bell, inCell, int4, intoRoom, keyOn, rnd, roomWay, shine, table, townGlow, train } from './facadeKit';
 import { BARE, FANLIGHT, FRONT, HAS, ORDER, SCREEN, STAIRS, orderOf } from './fronts';
 import { ROOM_ROWS } from './rooms/fronts';
 import { ACROSS, streetOpposite } from './streetMirror';
@@ -531,6 +531,8 @@ export function nearWall(look: WallLook) {
         printed.assign(filmAt(signs, film, gx.sub(m0.add(m1).mul(0.5)), gy.sub(sill), m1.sub(m0), head.sub(sill), pu, pv).mul(float(1).sub(blur)));
         seen.assign(seen.mul(float(1).sub(printed.w)).add(printed.xyz.mul(mean).mul(tint).mul(lampLight.mul(whose.through).add(FACADE.sky.mul(0.1))))), held.mulAssign(float(1).sub(printed.w));
       });
+      // (a curtain, a print and frosted glass are where the pane is)
+      roomWay.mulAssign(step(max(max(cloth, net), max(frosted, printed.w)), 0.5));
       if (fine) {
         const shaded: N = float(1).sub(exp(max(min(edgeX, inY).sub(fw.mul(0.62)), 0).div(-0.03)).mul(0.4).mul(metalled).mul(smoothstep(0.03, 0.01, px))).toVar();
         seen.mulAssign(shaded), held.mulAssign(vec4(vec3(shaded), 1));
