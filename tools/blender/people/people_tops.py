@@ -93,6 +93,7 @@ class Settled:
         self.skin = C.kept(f'whole-{self.sex}', lambda: B.body(self.sex, .006))
         self.iron()
         self.slim()
+        self.level()
         self.gather()
         # (whatever way the net was wound: outwards)
         for tag, side in (('l', 1), ('r', -1)):
@@ -188,6 +189,19 @@ class Settled:
             v = np.linspace(0, 1, len(G))[:, None]
             in_ = np.minimum(even * (1 - ks) * step(.03, .34, v), np.maximum(off - .006, 0)) if self.t['end'] > 1.5 else np.minimum(even * (1 - ks) * step(.05, .7, v), np.maximum(off - .006, 0))
             self.v[G[1:]] = (at + (p - at) * ((best - in_) / np.maximum(best, 1e-6))[..., None])[1:]
+
+    def level(self):
+        """a short sleeve's hem goes straight round the arm: the solver had it 10 cm higher on the inside, in a notch, as if torn"""
+        if self.t['end'] > 1.5:
+            return
+        S = self.cut.stand
+        for tag, side in (('l', 1), ('r', -1)):
+            G, a, b = self.parts['sleeve_' + tag], S['shoulder'] * (side, 1, 1), S['elbow'] * (side, 1, 1)
+            along = unit(b - a)
+            d = (self.v[G] - a) @ along
+            by = (d[-1].mean() + .012 - d[-1]) * .85
+            q = np.clip((d - d[0]) / np.maximum(d[-1] - d[0], .02), 0, 1)
+            self.v[G] = self.v[G] + (by * q ** 1.4)[..., None] * along
 
     def gather(self):
         """the opening round the neck comes in to the neck that is drawn: it is slimmer across than the one the cloth was laid round"""

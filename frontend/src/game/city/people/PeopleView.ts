@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, PhysicalLightingModel, type NodeBuilder } from 'three/webgpu';
 import {
   Fn, If, abs, atan, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cos, cross, dFdx, dFdy, diffuseColor, dot, float, floor, fract, int, ivec2, log2, max, min, mix, mod, normalLocal, normalView, normalViewGeometry, normalize, output, positionGeometry, positionPrevious,
-  positionView, positionViewDirection, property, screenSize, sign, sin, smoothstep, step, texture, textureLoad, uniform, varying, varyingProperty, vec2, vec3, vec4,
+  positionView, positionViewDirection, property, screenSize, sign, sin, smoothstep, sqrt, step, texture, textureLoad, uniform, varying, varyingProperty, vec2, vec3, vec4,
 } from 'three/tsl';
 import { asset } from '../../../files';
 import { spare } from '../../render/ambientOcclusion';
