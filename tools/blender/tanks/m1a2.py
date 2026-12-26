@@ -16,7 +16,7 @@ import m1a2_parts as P
 
 DIMS = S.ST['dims']
 ELEV = (-10., 20.)
-SCHEME = dict(base='#b89c64', green='#b0945c', brown='#bca16e', dust='#c7ac79',
+SCHEME = dict(base='#a89572', green='#a08d6b', brown='#ac9a79', dust='#b7a583',
               dust_strength=.10, scale=1.6, seed=11)
 
 
