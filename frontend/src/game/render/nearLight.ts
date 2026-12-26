@@ -2,7 +2,7 @@ import { Vector2, type PerspectiveCamera } from 'three';
 import type { Node, TextureNode } from 'three/webgpu';
 import { Fn, If, Loop, cross, dot, float, fract, int, ivec2, luminance, max, min, mix, normalize, renderGroup, screenCoordinate, select, smoothstep, uint, uniform, vec2, vec3, vec4, countOneBits } from 'three/tsl';
 import { scaledTexture, screenView, surfaceBlur, type ScreenView } from './screenSpace';
-import { TUCKED } from './temporalTargets';
+import { TUCKED, plainMark } from './temporalTargets';
 import { cityLight } from './cityLight';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -78,7 +78,7 @@ const unfolded = (m: N): N => {
 
 /** the surface's normal in screen space (`ScreenView`), from the scene pass (`temporalTargets.ts`) or, where a material leaves none, from the depth */
 function surfaceNormal(motion: N, view: ScreenView, texel: N, at: N, p: N, d: N, P: N): N {
-  const m: N = motion.load(p).toVar(), n: N = vec3(0).toVar();
+  const m: N = plainMark(motion.load(p).toVar()).toVar(), n: N = vec3(0).toVar();
   If(m.z.greaterThan(TUCKED), () => {
     const along = (step: N): N => {
       const a: N = view.distance(at.sub(step)).toVar(), b: N = view.distance(at.add(step)).toVar();
@@ -150,7 +150,7 @@ export function nearLight(colour: TextureNode, depth: TextureNode, motion: Textu
                   const c2: N = scene.load(ivec2(q.mul(size))).rgb.max(0).toVar(), top: N = max(c2.x, max(c2.y, c2.z)).max(1e-4);
                   // (what is seen of a thing gives its light to what it faces. A red car's sunlit flank lit the road under the car, which it has its back
                   // to: pure red, where a photograph has the darkest place of the picture)
-                  const m: N = motion.load(ivec2(q.mul(size))).toVar(), faces: N = select(m.z.greaterThan(TUCKED), 1, smoothstep(-0.02, 0.25, dot(unfolded(m), to.div(length)).negate())).toVar();
+                  const m: N = plainMark(motion.load(ivec2(q.mul(size))).toVar()).toVar(), faces: N = select(m.z.greaterThan(TUCKED), 1, smoothstep(-0.02, 0.25, dot(unfolded(m), to.div(length)).negate())).toVar();
                   const lens: N = smoothstep(0.8, 0.95, float(1).sub(min(c2.x, min(c2.y, c2.z)).div(top))).mul(smoothstep(0.5, 1, top));
                   light.addAssign(c2.mul(min(1, NEAR.most.div(top))).mul(mix(1, NEAR.lamps, lens)).mul(mix(1, faces, NEAR.facing)).mul(float(countOneBits(more) as N)).mul(weight));
                 });

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BlendMode, type NodeBuilder } from 'three/webgpu';
-import { Fn, cameraProjectionMatrix, float, luminance, modelViewMatrix, modelWorldMatrix, mrt, normalViewGeometry, output, positionLocal, positionPrevious, property, renderGroup, select, uniform, varying, vec2, vec3, vec4, velocity } from 'three/tsl';
+import { Fn, cameraProjectionMatrix, float, luminance, modelViewMatrix, modelWorldMatrix, mrt, normalViewGeometry, output, positionLocal, positionPrevious, property, renderGroup, select, smoothstep, step, uniform, varying, vec2, vec3, vec4, velocity } from 'three/tsl';
 import { PROMISED, gpuRoom } from './gpuRoom';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -65,6 +65,12 @@ let picture = -1;
 
 /** in the third channel over this: no normal there (an octahedron's coordinates stay within −1 … 1) */
 export const TUCKED = 2;
+/** added to the third channel where the vector is that of a mirror image or of a room behind a pane, not the surface's (`imaged`) */
+const IMAGE = 8;
+/** whether what the velocity target holds is an image's motion; whether the surface that shows it stands still in the world; the texel without those marks */
+export const imaged = (m: N): N => m.z.greaterThan(IMAGE - 2);
+export const imagedAtRest = (m: N): N => m.z.greaterThan(IMAGE * 2 - 2);
+export const plainMark = (m: N): N => vec4(m.xy, m.z.sub(select(imagedAtRest(m), IMAGE * 2, select(imaged(m), IMAGE, 0))), m.w);
 
 /**
  * The motion vector a material leaves in the velocity target, with the weight it is blended in by: a surface that
@@ -77,14 +83,19 @@ export const TUCKED = 2;
  */
 const surfaceVelocity = Fn((builder: NodeBuilder) => {
   const m = builder.material;
-  let v = velocity as N;
-  // (the surface's own share of the light: by day a panel's colour, by night little)
-  if (m?.userData.mirrors) v = v.sub(mirrored.xy.mul(select(mirrored.z.greaterThan(luminance(output.rgb).mul(FOLLOW.share)), 1, 0)));
-  if (m && m.transparent) return m.depthWrite ? vec4(v, TUCKED * 2, 1) as N : (vec4(0) as N);
-  if (gpuRoom.varyings <= PROMISED.varyings || !builder.geometry?.hasAttribute('normal')) return vec4(v, TUCKED * 2, 1) as N;
+  let v = velocity as N, mark: N = float(0);
+  // (the surface's own share of the light: by day a panel's colour, by night little. Between the two a bit of both: with a border between them
+  // the pixels along it went one way or the other by their noise)
+  if (m?.userData.mirrors) {
+    const image: N = smoothstep(0.7, 1.3, mirrored.z.div(luminance(output.rgb).mul(FOLLOW.share).max(1e-5))).toVar();
+    v = v.sub(mirrored.xy.mul(image));
+    mark = step(0.5, image).mul(m.userData.mirrors === 'at rest' ? IMAGE * 2 : IMAGE);
+  }
+  if (m && m.transparent) return m.depthWrite ? vec4(v, mark.add(TUCKED * 2), 1) as N : (vec4(0) as N);
+  if (gpuRoom.varyings <= PROMISED.varyings || !builder.geometry?.hasAttribute('normal')) return vec4(v, mark.add(TUCKED * 2), 1) as N;
   const n: N = vec3(normalViewGeometry as N).toVar(), e: N = n.xy.div(n.x.abs().add(n.y.abs()).add(n.z.abs()).max(1e-5)).toVar();
   const folded: N = e.yx.abs().oneMinus().mul(vec2(select(e.x.greaterThanEqual(0), 1, -1), select(e.y.greaterThanEqual(0), 1, -1)));
-  return vec4(v, select(n.z.greaterThanEqual(0), e, folded));
+  return vec4(v, (select(n.z.greaterThanEqual(0), e, folded) as N).add(vec2(mark, 0)));
 });
 
 /**

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { NodeMaterial, NodeUpdateType, QuadMesh, RendererUtils, TempNode, type Node, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu';
 import { Fn, If, OnAfterRenderPipeline, OnBeforeRenderPipeline, context, dot, exp, float, fract, int, ivec2, max, min, mix, outputStruct, passTexture, perspectiveDepthToViewZ, property, select, smoothstep, texture, uniform, uv, vec2, vec3, vec4, velocity } from 'three/tsl';
 import { steadyProjection } from './sceneUpscale';
+import { imaged, imagedAtRest } from './temporalTargets';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -211,6 +212,7 @@ export class TemporalAA extends TempNode<'vec4'> {
       // the surroundings now: their mean and spread, a soft reading of the pixel itself, and the nearest surface
       const own: N = distanceAt(p).toVar();
       const near: N = own.toVar(), nearAt: N = p.toVar(), back: N = own.toVar();
+      const self: N = (this._motion as N).load(p).toVar(), image: N = imaged(self).toVar();
       const centre: N = vec3(0).toVar(), sum: N = vec3(0).toVar(), square: N = vec3(0).toVar();
       const soft: N = vec3(0).toVar(), weights: N = float(0).toVar(), calm: N = vec3(0).toVar(), calmed: N = float(0).toVar(), bright: N = float(0).toVar();
       for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
@@ -235,20 +237,31 @@ export class TemporalAA extends TempNode<'vec4'> {
             nearAt.assign(q);
           });
           back.assign(max(back, d));
+          // (a frame, a joint or a lamp in a surface that shows an image, or a room behind a pane, lies before that image: its outline goes with it)
+          const m: N = (this._motion as N).load(q).toVar();
+          If(image.and(imaged(m).not()).and(d.sub(own).abs().lessThan(own.mul(0.03))), () => {
+            self.assign(m);
+          });
         }
       }
       // the motion of the pixel's own surface; along an outline, of the thing in front
       const edge: N = near.lessThan(own.mul(0.94)), seen: N = select(edge, nearAt, p).toVar();
-      const motion: N = (this._motion as N).load(seen).xy.toVar();
+      const ahead: N = select(edge, (this._motion as N).load(seen), self).toVar(), motion: N = ahead.xy.toVar();
       // (and that of a place at rest there, whatever the camera does)
       const spot: N = vec2(seen).add(0.5).add(this._jitter).div(full).mul(2).sub(1).mul(vec2(1, -1)).toVar(), far: N = select(edge, near, own).toVar();
       const then0: N = (this._back as N).mul(vec4(vec3(spot.add(this._middle).mul(this._half), -1).mul(far), 1)).toVar();
       const rest: N = spot.sub(then0.xy.div(then0.w)).toVar(), went: N = motion.sub(rest).mul(full).mul(0.5).toVar();
-      // (what mirrors hands in the motion of its image (`mirrorMotion.ts`); its outline goes with the thing itself. That is the shown vehicle, which stands
-      // still in the picture: a dark lip before the bonnet was a dashed line in motion)
-      const carried: N = back.greaterThan(near.mul(1.06)).and(went.length().greaterThan(1)).and((before.load(p).x as N).sub(near).abs().lessThan(near.mul(0.03)));
-      motion.assign(select(carried, vec2(0), motion));
-      went.assign(select(carried, rest.mul(full).mul(-0.5), went));
+      // (and so does the outline of the thing itself: one at rest in the world goes as that does; the shown vehicle stands still in the picture. A dark lip
+      // before the bonnet was a dashed line in motion)
+      If(back.greaterThan(near.mul(1.06)).and(imaged(ahead)), () => {
+        If(imagedAtRest(ahead), () => {
+          motion.assign(rest);
+          went.assign(vec2(0));
+        }).ElseIf((before.load(p).x as N).sub(near).abs().lessThan(near.mul(0.03)), () => {
+          motion.assign(vec2(0));
+          went.assign(rest.mul(full).mul(-0.5));
+        });
+      });
       const from: N = at.sub(motion.mul(vec2(0.5, -0.5))).toVar();
       const moved: N = from.sub(at).mul(full).length().toVar();
       const inside: N = from.greaterThan(0).all().and(from.lessThan(1).all());
