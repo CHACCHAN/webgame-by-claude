@@ -50,7 +50,7 @@ const RECORD = ['manAt', 'manIs', 'manDo', 'manArms', 'manWas', 'manMore'];
 /** how bright a lamp's image is at most on cloth, skin and hair (a point light's highlight stood on locks and leather like splinters of glass; the pavement under a lamp has about as much) */
 const SHEEN = 0.12;
 /** live numbers for a probe: how bright a telephone is and the face over it; how dark it is under the feet */
-export const PEOPLE = { screen: 0.9, face: 0.05, under: 0.62, hollow: 0.65, soft: 1, strand: 1, fuzz: 1, weave: 1, gloss: 1 };
+export const PEOPLE = { screen: 0.9, face: 0.05, under: 0.62, hollow: 0.65, soft: 1, strand: 1, fuzz: 1, weave: 1, gloss: 1, crease: 1 };
 /** the squares of `weave` (`tools/people-weave.cjs`): cotton, knitwear, denim, wool, leather, skin; m each is wide in reality; the last: hair */
 const WOVEN = [0.16, 0.062, 0.2, 0.11, 0.17, 0.05], WEAVES = WOVEN.length + 1;
 /** m a texel of a garment's square covers (`people_lay.py`), and one of a head's */
@@ -156,9 +156,10 @@ class Figure {
   /**
    * Bends a place (and a normal) of the body at rest. `cls`: 0 the trunk's and the legs' bones, 1 and 2 the left and the
    * right arm's, 3 the head's, which are told relative to the chest; `bones`, `shares`: three of each, the strongest first
-   * (31: the chest itself). `before`: also where it was a frame ago (from the strongest bone alone).
+   * (31: the chest itself). `before`: also where it was a frame ago (from the strongest bone alone). `pressed`: how much the
+   * cloth is pushed together here, in the crook of a bent joint (0 … 1).
    */
-  bend(p: N, n: N | null, cls: N, bones: N, shares: N, before: boolean): { now: N; turned: N | null; was: N } {
+  bend(p: N, n: N | null, cls: N, bones: N, shares: N, before: boolean): { now: N; turned: N | null; was: N; pressed: N | null } {
     const { f } = this, body: N = step(cls, 0.5).toVar(), head: N = step(2.5, cls).toVar(), right: N = step(1.5, cls).mul(float(1).sub(head)).toVar();
     // ---- the two columns: a clip's own arm or head, or what it does instead
     const over: N = mix(mix(arms.y, arms.z, right), arms.w, head).toVar(), to: N = floor(over.div(4096)).toVar(), from: N = over.sub(to.mul(4096)).toVar();
@@ -177,6 +178,15 @@ class Figure {
     };
     all(a, does.y, float(1).sub(second));
     If(second.greaterThan(0.002), () => all(b, does.w, second));
+    let pressed: N | null = null;
+    if (n) {
+      // (two bones that point apart, mixed, are less than a turn: how much less says how far the joint is bent. An elbow's crook
+      // is ahead, a knee's behind, the groin's on the side the thigh is lifted to)
+      const whole: N = dot(cross(rows[0].xyz, rows[1].xyz), rows[2].xyz), most: N = max(shares.x, max(shares.y, shares.z)).toVar();
+      const of = (from_: number, to_: number): N => dot(shares, step(vec3(from_ - 0.5), bones).mul(step(bones, vec3(to_ + 0.5)))), shin: N = of(4, 4).add(of(8, 8)), foot: N = of(5, 6).add(of(9, 10));
+      const crook: N = mix(mix(n.z.mul(clamp(rows[2].y.mul(-8), -1, 1)), n.z.negate(), step(0.01, shin)), n.z, step(0.5, cls));
+      pressed = sqrt(max(float(1).sub(whole), 0)).mul(min(most.mul(float(1).sub(most)).mul(4), 1)).mul(smoothstep(-0.3, 0.6, crook)).mul(mix(1, step(bones.x, 10.5).mul(max(float(1).sub(foot), 0)), body)).mul(float(1).sub(head)).mul(1.9).toVar() as N;
+    }
     // ---- the chest carries the arms and the head
     const CHEST = 2, chest = [vec4(1, 0, 0, 0).toVar(), vec4(0, 1, 0, 0).toVar(), vec4(0, 0, 1, 0).toVar()] as N[];
     If(body.lessThan(0.5), () => {
@@ -205,7 +215,7 @@ class Figure {
       past.addAssign(place(ago).sub(place(phase)));
     }
     const size: N = vec3(is.y.mul(is.z), is.y, is.y.mul(is.z));
-    return { now: now.mul(size), turned, was: past.mul(size) };
+    return { now: now.mul(size), turned, was: past.mul(size), pressed };
   }
 }
 
@@ -227,6 +237,8 @@ const DRAWN = 0.9, DRAWN_LONG = 0.8, DRAWN_IN = 0.08, SKIRT_IN = 0.36, HIP = [Ma
 const PACKS = ['m:pack', 'w:pack', 'm:cube'], STRAP_UP = 1.32;
 /** a bag that is carried: where the hand holds it, how long it hangs, and how far out a skirt or a coat may stand beside it (m) */
 const HAND_AT = 0.74, HANGS = 0.42, BESIDE = 0.145;
+/** m from one crease to the next where a bent joint pushes the cloth together */
+const CREASE = 0.034;
 /** m: half the thickness of a glasses' rim (`people_shapes.py`), and how much is put round it at most */
 const RIM = 0.00135, PUT_ROUND = 0.006;
 
@@ -329,13 +341,12 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
     this.userData.lampGlint = SHEEN;
     const { atlas } = fig.f;
     // what the vertex stage hands on: three colours (linear) with the roughness, the cloth and the light of a telephone;
-    // the place in the pictures; the place on the body at rest
-    const A: N = varyingProperty('vec4', 'manA'), B: N = varyingProperty('vec4', 'manB'), C: N = varyingProperty('vec4', 'manC'), spotOf: N = varyingProperty('vec3', 'manSpot'), rest: N = varyingProperty('vec3', 'manRest');
+    // the place in the pictures; the place on the body at rest, and how much the cloth is pushed together there
+    const A: N = varyingProperty('vec4', 'manA'), B: N = varyingProperty('vec4', 'manB'), C: N = varyingProperty('vec4', 'manC'), spotOf: N = varyingProperty('vec3', 'manSpot'), laid: N = varyingProperty('vec4', 'manRest'), rest: N = laid.xyz;
     this.positionNode = Fn((builder: NodeBuilder) => {
       const v = vertex(fig), moves = builder.renderer.getMRT()?.has('velocity') ?? false, sq: N = data('manSquare');
       const b: N = fig.look(v.slot.mul(3).add(1)).toVar(), c: N = fig.look(v.slot.mul(3).add(2)).toVar(), square: N = fig.texel(sq.z.add(v.shape).add(0.5)).toVar();
       spotOf.assign(vec3(square.x.add(sq.x.mul(square.z)).div(atlas[0]), square.y.add(sq.y.mul(square.w)).div(atlas[1]), step(LOCKS, square.z)));
-      rest.assign(v.p);
       const isPhone: N = step(THING - 0.5, v.slot), phone: N = step(1023.5, is.x).mul(dark);
       // (the light of a telephone on the face over it, from before and below)
       const lit: N = max(dot(v.n, vec3(0.1, -0.5, 0.86)), 0).mul(step(2.5, v.cls)).mul(phone);
@@ -351,7 +362,8 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
       });
       B.assign(vec4(mix(second, vec3(0.03), isPhone), weave));
       C.assign(vec4(c.xyz.mul(c.xyz), mix(lit, step(1023.5, is.x).mul(-1), isPhone)));
-      const { now, turned, was: before } = fig.bend(v.p, v.n, v.cls, v.bones, v.shares, moves);
+      const { now, turned, was: before, pressed } = fig.bend(v.p, v.n, v.cls, v.bones, v.shares, moves);
+      laid.assign(vec4(v.p, pressed as N));
       const round: N = turned.mul(wider).toVar();
       normalLocal.assign(stand(turned, at.w, vec3(0)));
       if (moves) positionPrevious.assign(stand(before.add(round), was.w, was.xyz));
@@ -381,6 +393,10 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
       thread = vec4(drawn.xy.mul(2).sub(1).mul(much), mix(float(0.5), drawn.z, much), 0);
     }
     thread = thread.toVar();
+    // ---- the creases in the crook of a bent joint, across it: round ridges and narrow valleys, none of them level
+    const px: N = max(restX.length(), restY.length()).max(1e-5).toVar();
+    const creased: N = clamp(laid.w, 0, 1).mul(float(1).sub(max(max(head, hair), bare))).mul(smoothstep(0.45, 0.15, px.div(CREASE))).mul(level('crease')).toVar();
+    const wave: N = sin(rest.y.mul(Math.PI / CREASE).add(sin(rest.x.mul(38).add(rest.z.mul(21))).mul(0.75)).add(sin(rest.z.mul(47).sub(rest.x.mul(17)).add(rest.y.mul(19))).mul(0.6))).toVar(), ridge: N = sqrt(wave.mul(wave).add(0.05)).toVar(), heave: N = ridge.mul(creased).mul(CREASE * 0.2).toVar(), heaveX: N = dFdx(heave).toVar(), heaveY: N = dFdy(heave).toVar();
     // ---- the folds: a slope in the net's own directions, which the picture's derivatives give
     const strand: N = property('vec3', 'manStrand');
     this.normalNode = Fn(() => {
@@ -389,7 +405,8 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
       const along: N = du.sub(N0.mul(dot(du, N0))).toVar(), long: N = along.length().toVar();
       const U: N = along.div(max(long, 1e-12)).toVar(), across: N = cross(N0, U).toVar(), V: N = across.mul(sign(dot(across, dv)).add(1e-4)).toVar();
       const s: N = fold.xy.mul(2).sub(1).mul(float(1).sub(hair.mul(0.25))).add(thread.xy.mul(mix(mix(float(0.8), float(0.35), max(head, bare)), float(0), hair))).toVar();
-      const n: N = U.mul(s.x).add(V.mul(s.y)).add(N0.mul(max(float(1).sub(dot(s, s)), 0.04).sqrt()));
+      const r0: N = cross(q1, N0).toVar(), dent: N = r0.mul(heaveX).add(cross(N0, q0).mul(heaveY)).mul(sign(dot(q0, r0))).div(max(abs(dot(q0, r0)), 1e-12));
+      const n: N = U.mul(s.x).add(V.mul(s.y)).add(N0.mul(max(float(1).sub(dot(s, s)), 0.04).sqrt())).sub(dent);
       // (which way on the picture the strands run: where the angle round the pole stays the same)
       const turns = (d: N): N => ahead.mul(d.x).sub(q.x.mul(dot(d, front))), nearer = (d: N): N => dot(d, pole).sub(q.x.mul(d.x).add(ahead.mul(dot(d, front))).div(out));
       const ux: N = turns(restX).toVar(), uy: N = turns(restY).toVar(), way: N = q1.mul(ux).sub(q0.mul(uy)).mul(sign(ux.mul(nearer(restY)).sub(uy.mul(nearer(restX))))).toVar(), comb: N = normalize(way.sub(N0.mul(dot(way, N0))).add(V.mul(1e-9))).toVar();
@@ -401,20 +418,20 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
       return normalize(bent.add(up.mul(max(dot(bent, up).negate(), 0).mul(skin).mul(0.55))) as N);
     })() as never;
     // ---- woven patterns, as far as they are not finer than the pixels
-    const px: N = max(restX.length(), restY.length()).max(1e-5).toVar(), round: N = rest.x.add(rest.z.mul(0.85)).toVar();
+    const round: N = rest.x.add(rest.z.mul(0.85)).toVar();
     const light: N = dot(A.xyz, vec3(0.2126, 0.7152, 0.0722)).toVar();
     const lines = (v: N, period: number, share: number): N => {
       const w: N = px.div(period), t: N = abs(fract(v.div(period)).sub(0.5)).mul(2);
       return mix(smoothstep(float(1 - share).sub(w), float(1 - share).add(w), t), float(share), smoothstep(0.18, 0.42, w));
     };
-    const stripes: N = lines(rest.y, 0.042, 0.42).mul(kind(CLOTH.stripes)), check: N = lines(rest.y, 0.07, 0.4).add(lines(round, 0.07, 0.4)).mul(0.5).mul(kind(CLOTH.check)), pin: N = lines(spot.x.mul(atlas[0] * TEXEL), 0.016, 0.1).mul(kind(CLOTH.pin));
+    const stripes: N = lines(rest.y.add(fold.x.sub(0.5).mul(0.02)), 0.042, 0.42).mul(kind(CLOTH.stripes)), check: N = lines(rest.y, 0.07, 0.4).add(lines(round, 0.07, 0.4)).mul(0.5).mul(kind(CLOTH.check)), pin: N = lines(spot.x.mul(atlas[0] * TEXEL), 0.016, 0.1).mul(kind(CLOTH.pin));
     const other: N = mix(vec3(0.6, 0.59, 0.56) as N, vec3(0.03, 0.035, 0.05), step(0.2, light));
     // (jeans are worn pale on the thighs)
     const worn: N = kind(CLOTH.denim).mul(smoothstep(0.02, 0.09, rest.z)).mul(smoothstep(0.42, 0.6, rest.y)).mul(smoothstep(0.86, 0.72, rest.y));
     const own: N = mix(A.xyz, other, stripes.mul(0.85).add(check.mul(0.4)).add(pin.mul(0.16))).mul(worn.mul(0.45).add(1));
     const wet: N = wetness.mul(smoothstep(1.3, 0.15, rest.y).mul(0.6).add(0.25)).toVar();
     // (hollows get less light from all sides, and a fold's bottom from a lamp too)
-    const hollow: N = min(fold.z.mul(1.1), 1).toVar(), deep: N = mix(float(1), hollow, level('hollow')).toVar(), lamplit: N = mix(deep, float(1), skin.mul(0.7)).toVar();
+    const hollow: N = min(fold.z.mul(1.1), 1).mul(mix(1, ridge.mul(0.55).add(0.5).min(1), creased)).toVar(), deep: N = mix(float(1), hollow, level('hollow')).toVar(), lamplit: N = mix(deep, float(1), skin.mul(0.7)).toVar();
     // (an eye's own light: up to a quarter the iris' brown, over a half the white)
     const painted: N = mix(mix(own, B.xyz, ink.x), C.xyz, ink.y.mul(float(1).sub(both))).mul(ink.z.mul(2)), iris: N = mix(vec3(0.62, 0.36, 0.22) as N, vec3(0.8, 0.76, 0.73), smoothstep(0.22, 0.47, ink.z)).mul(ink.z);
     // (what stands off cloth, wool most, catches light where one looks along it)

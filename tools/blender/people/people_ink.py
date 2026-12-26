@@ -101,7 +101,9 @@ def leg_weights(sex, shoe_on=.45):
         shin = 1 - step(j['knee'][1] - .075, j['knee'][1] + .075, y)
         foot = shoe_on * (1 - step(j['ankle'][1] - .01, j['ankle'][1] + .10, y))
         thigh = (1 - pelvis) * (1 - shin)
-        left = step(-.022, .022, x)
+        # (at the fork the cloth is common to both legs; a hand's breadth further down each thigh has its own, and they pass each other)
+        near = .0028 + .0272 * step(j['hip'][1] - .175, j['hip'][1] - .085, y)
+        left = step(-near, near, x)
         return shares(CLASS['body'], (BONE['pelvis'], pelvis), (BONE['thigh_l'], thigh * left), (BONE['thigh_r'], thigh * (1 - left)), (BONE['shin_l'], shin * (1 - foot) * left), (BONE['foot_l'], shin * foot * left))
     return f
 

@@ -98,8 +98,10 @@ def bottom(name, folder):
     ao = L.shade(v, n, [(w, np.vstack([q, q[:, ::-1] + len(v)])), *solids], reach=.075)
     if not bare:
         # (further down the other leg is only beside it while one stands; where two wide ones touch, its dark would stay as blots)
-        own, k = L.shade(v, n, [(v, q), *solids], reach=.075), step(j['hip'][1] - .17, j['hip'][1] - .06, v[:, 1])
+        own, k = L.shade(v, n, [(v, q), *solids], reach=.075), step(j['hip'][1] - .13, j['hip'][1] - .03, v[:, 1])
         ao = ao * k + own * (1 - k)
+        # (nor is the fork the black hole it is in a pair of legs held shut: at every step light comes in)
+        ao = np.maximum(ao, .42 + .16 * step(.0, .06, np.abs(v[:, 0])))
     flip = np.array([-1, 1, 1])
     full = lambda a, m=1: np.concatenate([a[seat], (a[seat] * m)[:, -2::-1]], 1)
     tubes = {}
