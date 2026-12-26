@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RELEASED } from '../release';
 import { asset } from '../../files';
 import type { GameRenderer } from '../render/RenderHost';
-import { roomFiles, type RoomFiles } from './rooms/files';
+import { finePicture, roomFiles, type RoomFiles } from './rooms/files';
 import { ROOM_ROWS } from './rooms/fronts';
 import { SHEETS } from './signs';
 
@@ -114,8 +114,10 @@ export function cityPictures(renderer: GameRenderer, detail: number): Promise<Ci
   if (held && heldAt === at) return held;
   heldAt = at;
   const k = at < 2 ? '-1k' : '', url = (name: string) => asset(`/textures/city/${name}${k}.webp`);
+  // (ultra has more of everything on the card: there the rooms' picture goes packed)
+  const rooms = (at > 2 ? finePicture(renderer, url('rooms')) : Promise.resolve(null)).then((p) => p ?? picture(url('rooms'), 1, true)).catch(plainRooms);
   held = Promise.all([
-    pictureArray(renderer, 'city-signs', SHEETS.map(url), 8), picture(url('rooms'), 1, true).catch(plainRooms), picture(url('leaves'), 4, RELEASED.citytrees).then(tiled), picture(url('visions'), 8).catch(dark),
+    pictureArray(renderer, 'city-signs', SHEETS.map(url), 8), rooms, picture(url('leaves'), 4, RELEASED.citytrees).then(tiled), picture(url('visions'), 8).catch(dark),
     at > 2 && (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? roomFiles(renderer) : null,
   ]).then(([signs, rooms, leaves, visions, inside]) => ({ signs, rooms, leaves, visions, inside }));
   held.catch(() => (held = null));
