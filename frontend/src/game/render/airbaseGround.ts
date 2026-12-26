@@ -116,16 +116,19 @@ export function desertMaterial(marks: LakeMarks, far: boolean, film = !far, fine
   const lake = F(smoothstep(-14, 14, a.sub(shore).add(n2.sub(0.5).mul(34))).mul(smoothstep(fld.lake + 15, fld.lake + 0.25, P.y)));
   // lines seen from far away are thinner than a pixel: they fade instead of flickering
   const aa = F(max(0.06, dist.mul(0.0011)));
-  // (the lakebed's lines are oil poured onto silt: it crept out a hand's width here and less there)
-  const fray = F(far ? float(0) : groundNoise(at.mul(3.1)).sub(0.5).mul(0.42).add(groundNoise(at.mul(11.3)).sub(0.5).mul(0.16)));
-  const line = (d: Float, half: number) => F(smoothstep(aa.add(half), float(half).sub(aa), d.add(fray)));
+  // (the lakebed's lines are oil poured onto silt: it crept out a finger's width here and a hand's there. From where a pixel spans
+  // more of the line than such a tongue is long, one sees a softer edge: the tongues, one by one, tore it into strips)
+  const pixel = max(fwidth(at.x), fwidth(at.y));
+  const tongues = (rate: number, wide: number) => groundNoise(at.mul(rate)).sub(0.5).mul(wide).mul(smoothstep(0.7 / rate, 0.2 / rate, pixel));
+  const fray = F(far ? float(0) : tongues(2.3, 0.2).add(tongues(8.7, 0.2)).add(tongues(29, 0.09)));
+  const soft = F(far ? aa : aa.add(smoothstep(0.06, 0.3, pixel).mul(0.09)));
+  const line = (d: Float, half: number) => F(smoothstep(soft.add(half), float(half).sub(soft), d.add(fray)));
   const between = (x: Float, lo: number, hi: number) => F(smoothstep(float(lo).sub(aa), float(lo).add(aa), x).mul(smoothstep(float(hi).add(aa), float(hi).sub(aa), x)));
 
   // ---- the desert floor (richer Mojave alluvial washes & desert mesa sedimentary strata)
   const wash = F(smoothstep(0.025, 0.14, abs(fbm(at.div(420) as Vec2, 3, 2.1).sub(0.44))));
   let desert = V3(mix(vec3(0.27, 0.20, 0.125), vec3(0.36, 0.285, 0.185), n1.mul(1.15)).mul(n2.mul(0.24).add(0.88)));
   desert = V3(mix(desert, vec3(0.21, 0.158, 0.105), float(1).sub(wash).mul(0.5)));
-  const pixel = max(fwidth(at.x), fwidth(at.y));
   // Ribbons of wind-blown dust, drifting across the graded ground and the exposed clay alike.
   const drift = vnoise(at.mul(vec2(0.41, 0.76)).add(vec2(n1, n2).mul(4.5)));
   const silt = groundNoise(at.mul(1.9));

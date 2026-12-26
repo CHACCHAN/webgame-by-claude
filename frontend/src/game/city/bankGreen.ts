@@ -12,7 +12,7 @@ import { clump } from './weeds';
 
 const cos = (deg: number) => Math.cos((deg * Math.PI) / 180);
 /** the slope from which on shrubs hold a bank, on planted ground, in a yard, on a mound (`mounds.ts`) and beside a railway's tracks, and from which on it is faced with stone */
-const GREEN = cos(8), FROM = cos(9.5), MOUND = cos(6), RAIL = cos(17), TO = cos(41);
+const GREEN = cos(8), FROM = cos(13.5), MOUND = cos(12), RAIL = cos(17), TO = cos(41);
 /** m: a place every so often, each moved a little; free to a wall, and to where one walks or drives; how far from there at most */
 const EVERY = 1, WALL = 0.42, FREE = 0.8, SEEN = 7, STEP = 1.4;
 /** m free to both sides of a door's way, and how far that goes out */
@@ -71,7 +71,7 @@ export function bankShrubs(o: BankPlace, out: number[]): number {
     if (up[1] > from || up[1] < TO) continue;
     // (more of them the steeper it is; in clumps, with grass between; a mound in a yard, up against a house, is one bed of them:
     // grass alone looked like a heap somebody had left there)
-    if (clump(x0 + x, z0 + z, 3.1, 63) * 0.75 + hash(X, Z, 64) * 0.25 > 0.45 + 0.3 * mound + Math.min(0.35, (from - up[1]) * 6)) continue;
+    if (clump(x0 + x, z0 + z, 3.1, 63) * 0.75 + hash(X, Z, 64) * 0.25 > ((PLANTED >> k) & 1 ? 0.45 : 0.62) + 0.25 * mound + Math.min(0.35, (from - up[1]) * 6)) continue;
     let free = !built(x, z);
     for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (!free) break;
