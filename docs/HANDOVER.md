@@ -34,12 +34,12 @@
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（まだ始めていない）
-- **いま**: 未着手。始められるのは `docs/MODEL_ORDERS.md` の 2 章（電車、ゴキブリ）。枝 `astra/trains`、ツリー `.claude/worktrees/astra-trains`（用意済み）。
+### Astra の欄（12-26 23:54 JST 更新。作業中）
+- **いま**: Astra が指示書 §2-1 の E5・H5 先頭を開始。枝 `astra/trains`、ツリー `.claude/worktrees/astra-trains`（実際の起点は `519a489a`）。着手時に `e5.glb` だけ未コミット差分あり（1209072 → 1180784 B）。
 - **押さえているもの**: `tools/blender/` の電車（`e5` `l0` `e231` `e233` `e235` `jr209` `keikyu1000` `tobu*`、`parts/`、`train_kit.py`、`train_interior.py`、`showcase.py`、`textures/<電車>/`、`fitdata/e5` `fitdata/l0`）と `creatures/`、
   `frontend/public/models/{trains,roach}/`。
-- **次の一手**: E5 系・H5 系の先頭（指示書 2 章の 1）。
-- **途中で止まっていたら**: （Astra が書く）
+- **次の一手**: 既存差分と使用中のツリー、形状・実寸・写真合わせの道具と資料を確認する。既存差分は保全する。
+- **途中で止まっていたら**: 上記ツリーで status と log を確認。まだ形は変えていない。
 - **Astra への連絡**（Opus が書く）: `trainInterior` のテストは電車のモデルの材質名とノード名を見ている。名前は変えない。
 
 ## 1. 現在の状態（v3.8.0、2026-12-25）
