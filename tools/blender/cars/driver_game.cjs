@@ -8,6 +8,14 @@ const lib = require('node:module').createRequire(path.join(root, 'package.json')
 const { chromium, executablePath } = require(path.join(root, 'tools/browser.cjs'));
 const lamps = { r34: [.55, .79, -2.16], s15: [.54, .785, -2.08], raijin: [.58, .79, -2.08], supra: [.45, .80, -2.16] };
 
+// Axis convention of the car fits. Focal length in pixels at the original reference width.
+function photoPose(id) {
+  if (id === 'raijin') return [-1.6, 1.47, -3.48, .56, -.35, .02, 1160, [1280, 921]]; // estimated, r05
+  if (id === 'supra') return [-.89, 1.07, -2.98, .51, -.26, .18, 1700, [1280, 853]]; // detail only, r10
+  const [file, key] = id === 'r34' ? ['fit/cams_ffd.json', 'r11'] : ['cams.json', 'r14'];
+  return JSON.parse(fs.readFileSync(path.join(__dirname, 'fitdata', id, file))).cams[key];
+}
+
 async function run(out, ...cars) {
   if (!cars.length) cars = ['r34', 's15', 'raijin', 'supra', 'su7', 'shiden', 'hayate', 'cybertruck', 'u9'];
   out = path.resolve(out);
@@ -46,7 +54,7 @@ async function run(out, ...cars) {
     await page.goto('http://127.0.0.1:' + server.httpServer.address().port);
     await page.waitForFunction(() => window.__game?.phase === 'attract', null, { timeout: 240000 });
     await page.addStyleTag({ content: '.overlay,.hud,.touch-controls,.grains,.fs-toggle{display:none!important}' });
-    for (const tod of ['dawn', 'night']) {
+    for (const tod of process.env.POSE_ONLY ? ['dawn'] : ['dawn', 'night']) {
       for (const id of cars) {
         if (tod === 'night' && id !== 'su7' && !lamps[id]) continue;
         await page.evaluate(([car, light]) => {
@@ -85,16 +93,49 @@ async function run(out, ...cars) {
           views.push(['tail', [x + .45, y + .24, z - 1.2], [x, y, z]],
                      ['rear34', [2.7, 1.3, -4.3], [0, .6, -.35]]);
         }
-        for (const [label, eye, at] of views) {
-          await page.evaluate(async ([eye, at]) => {
+        if (process.env.POSE_ONLY) views.length = 0;
+        if (lamps[id] && tod === 'dawn') {
+          const [x, y, z, yaw, pitch, roll, f, [w, h]] = photoPose(id);
+          views.push(['fit', [x, y, z],
+            [x + Math.sin(yaw)*Math.cos(pitch), y + Math.sin(pitch), z + Math.cos(yaw)*Math.cos(pitch)],
+            { roll, f, w, h }]);
+        }
+        for (const [label, eye, at, pose] of views) {
+          await page.evaluate(async ([eye, at, pose]) => {
             const g = window.__game, v = g.player.visual.root;
             const world = p => new g.camera.position.constructor(p[0], p[1] - g.player.sim.rideHeight, p[2])
               .applyQuaternion(v.quaternion).add(v.position);
             g.spy = { from: world(eye), at: world(at) };
+            // Camera in the local car frame, including the roll of the road.
+            if (pose) {
+              const c = g.camera, { f, roll, w, h } = pose;
+              const focal = f * Math.min(1920 / w, 1080 / h);
+              const fov = 360 / Math.PI * Math.atan(540 / focal);
+              const base = g.chase.fovBase, original = c.lookAt;
+              g.chase.fovBase = c.fov = fov;
+              c.updateProjectionMatrix();
+              const up = world([0, 1, 0]).sub(world([0, 0, 0])).normalize();
+              c.lookAt = function(target, ...args) {
+                if (target !== g.spy?.at) return original.call(this, target, ...args);
+                this.up.copy(up);
+                original.call(this, target);
+                this.rotateZ(roll);
+              };
+              window.endPose = () => {
+                c.lookAt = original;
+                g.chase.fovBase = c.fov = base;
+                c.updateProjectionMatrix();
+                c.up.set(0, 1, 0);
+              };
+            }
             for (let i = 0; i < 35; i++) await new Promise(requestAnimationFrame);
-          }, [eye, at]);
+          }, [eye, at, pose]);
+          const scale = pose && Math.min(1920 / pose.w, 1080 / pose.h);
+          const width = pose ? Math.round(pose.w * scale) : 960;
+          const height = pose ? Math.round(pose.h * scale) : 540;
           await page.screenshot({ path: path.join(out, id + '-' + tod + '-' + label + '.png'),
-            clip: { x: 480, y: 270, width: 960, height: 540 } });
+            clip: { x: Math.floor((1920-width)/2), y: Math.floor((1080-height)/2), width, height } });
+          if (pose) await page.evaluate(() => { window.endPose(); delete window.endPose; });
         }
       }
     }
