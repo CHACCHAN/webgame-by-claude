@@ -68,7 +68,7 @@ export const YARD_LEVEL = 0.4;
 const YARDS = (1 << KIND.lot) | (1 << KIND.tarred) | (1 << KIND.tiled) | (1 << KIND.site) | (1 << KIND.earth) | (1 << KIND.dirt) | (1 << KIND.gravel) | (1 << KIND.ballast) | (1 << KIND.void);
 
 /** how steep (a metre a metre) a triangle of a yard must lie to be a mound whatever the smooth land says: from here on, and wholly; and how big it is (m²) */
-const FACE = [0.18, 0.28, 0.3] as const;
+const FACE = [0.22, 0.3, 0.3] as const;
 
 /** writes it into the first `n` points of a tile's ground (`area`: four bytes a point, its kind first; `position` in m; `index`: its triangles) */
 export function tellYards(area: ArrayLike<number> & { [i: number]: number }, position: ArrayLike<number>, index: ArrayLike<number>, n: number, mound: (x: number, z: number) => number, spots?: Pick<Spots, 'kept' | 'shops'>) {

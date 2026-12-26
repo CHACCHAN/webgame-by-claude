@@ -15,8 +15,12 @@ export const MARK = {
   track: 14,
   /** a coloured piece of the carriageway (`laneColours.ts`), only where the ground is laid from photographs */
   colour: 15,
+  /** a crossing, all of its stripes in one piece (stripes thinner than a row of the picture would join into bands that swim): u across them from its middle; `shade`: over 0.5, a gap in the middle */
+  zebra: 16,
+  /** the row of narrow kerb blocks that lies flush where one paving ends and another begins (`bands.ts`) */
+  band: 17,
   /** a stretch of the carriageway laid in one go (`roadJobs.ts`): u across from the street's line, v along it; `shade`: how old it is */
-  job: 16,
+  job: 18,
 } as const;
 /** what a tree's pit shows (its `shade`): bare soil, or an iron grate with a round opening in its middle (`planting.ts`) */
 export const PIT_SOIL = 0.25, PIT_GRATE = 0.75;
@@ -74,6 +78,8 @@ export class Layer {
       if (Math.abs(D) < 1) continue;
       let poly = P;
       const s = D > 0 ? 1 : -1;
+      // (most of what a slanting strip's box holds lies beside the strip)
+      if (beyond(P, ax, az, bx, bz, s) || beyond(P, bx, bz, cx, cz, s) || beyond(P, cx, cz, ax, az, s)) continue;
       poly = cut(poly, ax, az, bx, bz, s);
       if (poly.length) poly = cut(poly, bx, bz, cx, cz, s);
       if (poly.length) poly = cut(poly, cx, cz, ax, az, s);
@@ -172,6 +178,12 @@ const miter = (pts: number[], n: number, i: number, closed: boolean): [number, n
   return [(nx / q) * s, (nz / q) * s];
 };
 
+/** whether all of it lies on the other side of the line a → b than side `s` */
+function beyond(P: number[], ax: number, az: number, bx: number, bz: number, s: number): boolean {
+  const ex = s * (bx - ax), ez = s * (bz - az);
+  for (let i = 0; i < P.length; i += 2) if (ex * (P[i + 1] - az) - ez * (P[i] - ax) >= 0) return false;
+  return true;
+}
 /** what of a convex polygon lies on side `s` of the line a → b */
 function cut(P: number[], ax: number, az: number, bx: number, bz: number, s: number): number[] {
   const out: number[] = [], n = P.length / 2;
@@ -379,12 +391,9 @@ export function paintRoad(l: Layer, t: Pick<Tile, 'lines' | 'bars' | 'glyphs'>, 
       l.rect(b.x, b.z, a + Math.PI / 2, b.l + 4, b.w, ROAD, MARK.stripe, b.l / 100);
       continue;
     }
-    // stripes 45 cm wide, 45 cm apart, along the way of the traffic
-    const n = Math.max(1, Math.floor((b.w + 45) / 90)), rx = -Math.cos(a), rz = Math.sin(a), first = -((n - 1) * 90) / 2;
-    for (let k = 0; k < n; k++) {
-      const u = first + k * 90;
-      l.rect(b.x + rx * u, b.z + rz * u, a, 49, b.l, ROAD, MARK.stripe, 0.45);
-    }
+    // stripes 45 cm wide, 45 cm apart, along the way of the traffic; over what the road was mended with, under its covers
+    const n = Math.max(1, Math.floor((b.w + 45) / 90));
+    l.rect(b.x, b.z, a, (n - 1) * 90 + 49, b.l, ROAD, MARK.zebra, n % 2 ? 0.25 : 0.75, 0.285);
   }
   for (const g of t.glyphs) {
     if (g.level !== level) continue;
