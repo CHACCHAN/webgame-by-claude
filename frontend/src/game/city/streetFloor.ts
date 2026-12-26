@@ -351,7 +351,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
         paintIt.assign(c.mul(float(1).sub(hap.r.mul(split).mul(0.8))));
         paint.assign(colour.mul(float(1).sub(slow.b.mul(0.22)).sub(track.mul(streak.mul(0.45).add(0.05))).sub(hap.b.mul(0.2))));
       };
-      const rough: N = wear.sub(0.5).mul(0.007);
+      const rough: N = wear.sub(0.5).mul(0.007).toVar();
       const edged = (half: N): N => clamp(half.sub(abs(u).add(rough)).div(pu).add(0.5), 0, 1);
       const marks = If(mark.equal(MARK.white).or(mark.equal(MARK.yellow)).or(mark.equal(MARK.stripe)), () => {
         painted(edged(shade.mul(0.5)), select(mark.equal(MARK.yellow), amber, white), 0.34);
