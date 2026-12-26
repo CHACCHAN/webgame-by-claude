@@ -50,7 +50,7 @@ export const WHITE = [189, 268, 34, 17, 30, 38, 98, 44, 320, 30, 29, 416, 94, 16
  * How much stronger or weaker than its picture a room is on the street's: that has one exposure for all. By night the eye gives a dim one most of
  * the difference back; by day a café is a dark hole beside a convenience store, which has ten times its light.
  */
-export const strengthOf = (cell: number, day: boolean) => (day ? Math.min(1.4, (WHITE[cell] / 200) ** 0.6) : Math.min(1.2, Math.max(0.6, (WHITE[cell] / 80) ** 0.25)));
+export const strengthOf = (cell: number, day: boolean) => (day ? Math.min(1.4, (WHITE[cell] / 200) ** 0.6) : Math.min(1.05, Math.max(0.6, (WHITE[cell] / 80) ** 0.25)));
 
 /** cd/m²: how bright a shopping street is by night, all it shows a window taken together: that much falls on what stands behind it with its dark side to the street (`interiors.py` STREET: the cards have it in their pictures) */
 export const STREET = 8;
@@ -75,8 +75,8 @@ export const setOf = (seed: number, k: number) => (rnd(seed, DICE.set, k) < 0.5 
 export const pieceIs = (seed: number, k: number, i: number, off: number, door: number) => rnd(seed, DICE.piece + i, k) < DISPLAY.share && Math.abs(off) >= door / 2 + DISPLAY.free;
 
 /** what a shop's walls and its floor are painted or covered with, against how the room was built: a colour each of these (dice: `DICE.coat`) */
-export const WALLS = [[1, 1, 1], [0.62, 0.64, 0.68], [1, 0.9, 0.74], [0.8, 0.9, 0.95], [0.66, 0.5, 0.38], [0.86, 0.95, 0.82], [1, 1, 1], [0.9, 0.78, 0.7]] as const, FLOORS = [[1, 1, 1], [0.62, 0.6, 0.57], [0.9, 0.78, 0.62], [0.55, 0.57, 0.6]] as const;
-/** (a convenience store, a chemist's, a bank looks the same everywhere) */
+export const WALLS = [[1, 1, 1], [0.62, 0.64, 0.68], [1, 0.9, 0.74], [0.8, 0.9, 0.95], [0.66, 0.5, 0.38], [0.86, 0.95, 0.82], [1, 1, 1], [0.9, 0.78, 0.7]] as const, FLOORS = [[1, 1, 1], [0.62, 0.6, 0.57], [0.9, 0.78, 0.62], [0.55, 0.57, 0.6], [0.78, 0.79, 0.8]] as const;
+/** (a convenience store, a chemist's, a bank looks the same everywhere; its floor is a little grey from all who walk there) */
 const CHAIN = [0, 1, 8];
 /** which of them has a shop of the kind `cell`: [walls, floor] */
-export const coatOf = (seed: number, cell: number): [number, number] => (CHAIN.includes(cell) ? [0, 0] : [Math.floor(rnd(seed, DICE.coat) * WALLS.length), Math.floor(rnd(seed, DICE.coat, 1) * FLOORS.length)]);
+export const coatOf = (seed: number, cell: number): [number, number] => (CHAIN.includes(cell) ? [0, FLOORS.length - 1] : [Math.floor(rnd(seed, DICE.coat) * WALLS.length), Math.floor(rnd(seed, DICE.coat, 1) * (FLOORS.length - 1))]);

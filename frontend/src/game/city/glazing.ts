@@ -151,9 +151,19 @@ export function glaze(walls: Walls, solids: Solids, low: Solids, f: Wall2, q: Fr
   const under = (u: number, k: number) => ground?.(u, k) ?? y0 - 0.02, drop = y0 - Math.min(under(a, 0.3), under(b, 0.3)), steps = open || drop < 0.07 ? 0 : drop < 0.24 ? 1 : 2;
   for (let k = 0; k < steps; k++) f.box(solids, a - 0.1 - 0.12 * (steps - 1 - k), b + 0.1 + 0.12 * (steps - 1 - k), y0 - drop - 0.1, y0 - 0.004 - (drop * (steps - 1 - k)) / steps, o, 0.32 * (steps - k), STEP, TOP);
   if (d.chance(0.72)) {
-    const m = Math.min(0.9, door.w / 2), k0 = 0.32 * steps + 0.05, k1 = k0 + 0.6, c = d.pick(RUBBER), at = (u: number, k: number, up = 0.009) => f.p(u, under(u, k) + up, k), [p, q, r, s] = [at(door.u - m, k1), at(door.u + m, k1), at(door.u + m, k0), at(door.u - m, k0)];
-    low.quad(p, q, r, s, c), low.quad(at(door.u - m, k1, -0.03), at(door.u + m, k1, -0.03), q, p, c);
-    low.quad(at(door.u - m, k0, -0.03), at(door.u - m, k1, -0.03), p, s, c), low.quad(at(door.u + m, k1, -0.03), at(door.u + m, k0, -0.03), r, q, c);
+    const m = Math.min(0.9, door.w / 2), k0 = 0.32 * steps + 0.05, c = d.pick(RUBBER), across = Math.ceil(m / 0.45), at = (i: number, j: number, up = 0.012) => { const u = door.u - m + (2 * m * i) / across, k = k0 + 0.3 * j; return f.p(u, under(u, k) + up, k); };
+    // (in pieces a foot or two long: it lies on the paving as that bends, and the paving does not come through it)
+    const edge = (i: number, j: number, i1: number, j1: number) => low.quad(at(i, j, -0.03), at(i1, j1, -0.03), at(i1, j1), at(i, j), c);
+    // (none where it would hang over a kerb)
+    let bent = 0;
+    for (let j = 1; j < 3; j++) for (const u of [door.u - m, door.u, door.u + m]) bent = Math.max(bent, Math.abs(under(u, k0 + 0.3 * j) - under(u, k0 + 0.3 * j - 0.3)));
+    if (bent < 0.05) {
+      for (let i = 0; i < across; i++) {
+        for (let j = 0; j < 2; j++) low.quad(at(i, j + 1), at(i + 1, j + 1), at(i + 1, j), at(i, j), c);
+        edge(i, 2, i + 1, 2);
+      }
+      for (let j = 0; j < 2; j++) edge(0, j, 0, j + 1), edge(across, j + 1, across, j);
+    }
   }
   return { ...door, base, panes: ([[u0, a], [b, u1]] as [number, number][]).filter(([p, r]) => r - p > 0.3) };
 }

@@ -133,8 +133,8 @@ describe('the halls of the houses', () => {
 });
 
 describe('a shop\'s door', () => {
-  const front = (slope: number, k: number, pane: number) => {
-    const d = new Dice(k), f = new Plane(8, 0, 0, 0, 0, 8), low = new Solids(), solids = new Solids(), walls = new Walls(), ground = (u: number, o: number) => 0.1 - 0.02 + slope * (u - 4) - 0.02 * o;
+  const front = (slope: number, k: number, pane: number, kerb = 9) => {
+    const d = new Dice(k), f = new Plane(8, 0, 0, 0, 0, 8), low = new Solids(), solids = new Solids(), walls = new Walls(), ground = (u: number, o: number) => 0.1 - 0.02 + slope * (u - 4) - 0.02 * o - (o > kerb ? 0.15 : 0);
     glaze(walls, solids, low, f, { u0: 1, u1: 7, y0: 0.1, head: 2.7, pane, base: 0.3, frame: paint('#808080', STUFF.metal), deep: 0.16, seed: k, room: 1, light: 1 }, d, () => 0, ground);
     return { walls, low: low.buffers().attributes, f, ground };
   };
@@ -150,6 +150,11 @@ describe('a shop\'s door', () => {
       }
     }
     expect(mats).toBeGreaterThan(300);
+    // (over a kerb none lies)
+    for (let k = 1; k < 40; k++) {
+      const { array: P } = front(0, k, PANE.doors, 0.5).low.position;
+      for (let i = 2; i < P.length; i += 3) expect(P[i]).toBeLessThan(0.3);
+    }
   });
   it('tells the room behind it where it is', () => {
     const { walls } = front(0, 7, PANE.doors);

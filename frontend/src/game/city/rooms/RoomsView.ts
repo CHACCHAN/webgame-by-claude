@@ -50,7 +50,7 @@ const finishes: N = (uniformArray(FINISH.map((f) => new THREE.Vector4(...f, 0)),
 
 /** (roots of the colours, as the faces' own are) */
 const coats: N = (uniformArray([...WALLS, ...FLOORS].map((c) => new THREE.Vector4(...c.map(Math.sqrt) as [number, number, number], 0)), 'vec4') as N).setName('roomCoats');
-/** (whole numbers up to 2^24 lie in a float as they are: 5 bits the cell, 12 the groups, 3 and 2 the coats) */
+/** (whole numbers up to 2^24 lie in a float as they are: 5 bits the cell, 12 the groups, 3 and 3 the coats) */
 const COAT = 2 ** 17;
 
 let probing = false;
@@ -270,7 +270,7 @@ function roomMaterial(files: RoomFiles, pictures: THREE.Texture): THREE.Material
     overV.assign(rgbe(o).mul(L.xyz)), restV.assign(rgbe(r).mul(L.w));
     // (its walls and its floor as this shop has them painted)
     const made: N = way.shiftRight(uint(16)).bitAnd(uint(255)).toVar(), coat: N = E.div(uint(COAT)).toVar(), painted: N = vec3(1, 1, 1).toVar();
-    If(made.greaterThan(uint(31)), () => void painted.assign(coats.element(coat.shiftRight(uint(3)).bitAnd(uint(3)).add(uint(WALLS.length))).xyz)).ElseIf(made.greaterThan(uint(15)), () => void painted.assign(coats.element(coat.bitAnd(uint(7))).xyz));
+    If(made.greaterThan(uint(31)), () => void painted.assign(coats.element(coat.shiftRight(uint(3)).bitAnd(uint(7)).add(uint(WALLS.length))).xyz)).ElseIf(made.greaterThan(uint(15)), () => void painted.assign(coats.element(coat.bitAnd(uint(7))).xyz));
     toneV.assign(vec4(vec3(byte(tone, 0), byte(tone, 1), byte(tone, 2)).div(255).mul(painted), float(sky.shiftRight(c.mul(uint(8))).bitAnd(uint(255))).div(255)));
     // the normal: an octahedron unfolded; right, up, in
     const e: N = vec2(byte(way, 0), byte(way, 1)).div(255 / 2).sub(1).toVar(), z: N = float(1).sub(abs(e.x)).sub(abs(e.y)).toVar(), fold: N = max(z.negate(), 0).toVar();
