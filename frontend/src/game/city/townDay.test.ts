@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { whiten } from './TownLight';
+import { clearance } from './light';
 import { burns } from './signs';
 
 describe('the light in the streets', () => {
@@ -19,5 +20,16 @@ describe('the light in the streets', () => {
     expect(share((v) => v > 1.5)).toBeGreaterThan(0.05);
     expect(share((v) => v > 1.5)).toBeLessThan(0.12);
     expect(share((v) => v >= 0.6 && v < 0.8)).toBeGreaterThan(0.35);
+  });
+
+  it('knows how far every place is from the next house', () => {
+    const wide = 40, built = new Uint8Array(wide * wide);
+    for (let i = 0; i < 9; i++) built[(i * 577 + 91) % built.length] = 1;
+    const d = clearance(built, wide);
+    for (let j = 0; j < wide; j++) for (let i = 0; i < wide; i++) {
+      let least = 15;
+      for (let c = 0; c < wide; c++) for (let a = 0; a < wide; a++) if (built[c * wide + a]) least = Math.min(least, Math.max(Math.abs(a - i), Math.abs(c - j)));
+      expect(d[j * wide + i]).toBe(least);
+    }
   });
 });
