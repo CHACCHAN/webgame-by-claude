@@ -646,10 +646,15 @@ class Strewer {
     }
   }
 
+  /** of a heap only one bag found its place: it is taken away again. One alone on a pavement is a stone to whoever drives by */
+  private heap(from: number) {
+    if (this.out.length === from + PUT) this.out.length = from;
+  }
   /** a heap of refuse bags against a wall, without a net */
   private bags(f: Plane, u: number, n: number, d: Dice, when: number) {
-    const share = d.next();
+    const share = d.next(), from = this.out.length;
     for (let i = 0; i < n; i++) this.before(f, 'sack', u + (i >> 1) * 0.5 + (i & 1) * 0.2, i & 1 ? 0.67 : 0.29, slack(d), d, { on: FOOT, look: d.int(4), when, share, scale: d.range(0.8, 1.05), room: SACK });
+    this.heap(from);
   }
 
   // ---- along the kerb
@@ -705,11 +710,12 @@ class Strewer {
     if (alive > 0.8) for (const p of poles) {
       const x = p.x / 100, z = p.z / 100, d = this.dice(x, z, 10), k = this.kerbAt(x, z);
       if (!k || !d.chance(0.45)) continue;
-      const [ax, az, tx, tz, nx, nz] = k, s = (x - ax) * tx + (z - az) * tz, way = d.chance(0.5) ? 1 : -1, share = d.next();
+      const [ax, az, tx, tz, nx, nz] = k, s = (x - ax) * tx + (z - az) * tz, way = d.chance(0.5) ? 1 : -1, share = d.next(), from = this.out.length;
       for (let i = 0, n = 2 + d.int(5); i < n; i++) {
         const along = s + way * (0.5 + (i >> 1) * 0.5 + (i & 1) * 0.2), out = i & 1 ? 0.92 : 0.5;
         this.put('sack', ax + tx * along + nx * out, az + tz * along + nz * out, Math.atan2(nx, nz) + slack(d), d, { on: PAVED, look: d.int(4), when: WHEN.dark | WHEN.dawn, share, scale: d.range(0.8, 1.05), room: SACK });
       }
+      this.heap(from);
     }
     // ---- cones at the kerb of a shopping street: nobody is to stop there, or leave his bicycle
     if (alive > 0.6) for (const p of poles) {
@@ -991,8 +997,9 @@ class Strewer {
         } else if (r < 0.58 + 0.13 * alive) {
           // bags for the lorry, by night, some of them still there in the morning; tied cardboard, a crate or two beside them
           behind = broad ? 0.26 : 0;
-          const n = 2 + d.int(7), when = dark | (d.chance(0.6) ? dawn : 0);
+          const n = 2 + d.int(7), when = dark | (d.chance(0.6) ? dawn : 0), from = this.out.length;
           for (let i = 0; i < n; i++) at('sack', s + 0.3 + (i >> 1) * 0.42 + (i & 1) * 0.18, inward + slack(d), { look: d.int(4), when, share, scale: d.range(0.8, 1.08), room: [0.42, 0.4] }, i & 1 ? [0.95] : [0.5]);
+          this.heap(from);
           s += 0.7 + (n >> 1) * 0.42;
           if (d.chance(0.45)) for (let k = 0, m = 1 + d.int(3); k < m; k++) if (at('carton', s + 0.2, inward + d.range(-0.1, 0.1), { when, share, lift: k * 0.2 }, [0.6]) < 0) break;
           s += 0.7;

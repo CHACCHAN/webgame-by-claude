@@ -96,6 +96,15 @@ export function signCell(r: Region, i: number): SignCell {
   if (!c) { const own = byRegion[r][i % TINT], mean = turned(own.mean, tintIn(i)); coloured.set(r + i, (c = { ...own, i, mean, lit: (own.lit / evenly(own.mean)) * evenly(mean) })); }
   return c;
 }
+const families = new Map<string, number>();
+/** which of six colours a sign has from afar (0 red, 2 green, 4 blue, between them yellow, turquoise and violet), −1: none, it is white, black or grey */
+export function familyOf(r: Region, i: number): number {
+  const key = r + i, there = families.get(key);
+  if (there !== undefined) return there;
+  const [x, y, z] = signCell(r, i).mean.map((v) => Math.sqrt(Math.max(0, v))), most = Math.max(x, y, z), d = most - Math.min(x, y, z);
+  const k = d < 0.2 * most ? -1 : Math.round(most === x ? ((y - z) / d + 6) % 6 : most === y ? (z - x) / d + 2 : (x - y) / d + 4) % 6;
+  return families.set(key, k), k;
+}
 
 /** a cell's corners in the picture: u0, v0 (its foot), u1, v1 (its head); v from the bottom, as textures count */
 export function signUv(r: Region, i: number): [number, number, number, number] {

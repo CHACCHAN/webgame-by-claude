@@ -10,7 +10,8 @@ import type { Board, Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, linear, paint, type Paint, type Solids, type V3 } from './mesh';
 import { dressing, passage, pasted } from './papers';
 import { bar } from './shapes';
-import { BLADES, CASE, FASCIAS, MAKE, SHOP, TENANTS, TINT, UPSTAIRS, burns, cellsOf, signCell, signUv, tintIn, tintsOf, type Region } from './signs';
+import given from './shopNames.json';
+import { BLADES, CASE, FASCIAS, MAKE, SHOP, TENANTS, TINT, UPSTAIRS, burns, cellsOf, signCell, signUv, familyOf, tintIn, tintsOf, type Region } from './signs';
 import { snack } from './snack';
 import type { Spots } from './things/spots';
 import stands from './things/stands.json';
@@ -24,6 +25,8 @@ export interface FrontOut {
   glows: number[];
   /** what hangs where already (region and cell → x, z …): the same shop does not stand twice in one view */
   names: Map<string, number[]>;
+  /** how many fronts have asked for a name so far */
+  fronts?: number;
   /** the tile's corner in the town (m): what looks alike keeps apart over the tiles' borders too */
   corner?: readonly [number, number];
   /** where loose things may stand before it (`things/`): there the lit stands are among them */
@@ -60,25 +63,47 @@ const SQUARE_M = 64;
 const squareOf = (out: FrontOut, f: Plane, u: number): [number, number] => [Math.floor(((out.corner?.[0] ?? 0) + f.x(u)) / SQUARE_M), Math.floor(((out.corner?.[1] ?? 0) + f.z(u)) / SQUARE_M)];
 /** a quarter of a list of pictures: the one this square draws from, the squares beside it from the others */
 const ours = (list: readonly number[], [i, j]: readonly [number, number]) => { const q = (i & 1) + 2 * (j & 1), own = list.filter((v) => ((v + (v >> 2)) & 3) === q); return own.length ? own : list; };
-/** picture `i` as it hangs at `u`: in that one of its colourings of which the next one hangs farthest away. `own`: who is known by his colours keeps them as long as he can */
+/**
+ * picture `i` as it hangs at `u`: in that one of its colourings of which the next one hangs farthest away, and beside a red sign rather a blue one. `own`: who is known by his
+ * colours keeps them as long as he can
+ */
 export function dyed(out: FrontOut, f: Plane, u: number, r: Region, i: number, own = false): number {
   const list = tintsOf(r, i), [a, b] = squareOf(out, f, u), n = list.length, x = f.x(u), z = f.z(u);
   let best = 0, far = -1;
   for (let k = 0; k < n && far < 1e9; k++) {
-    const t = list[(((k + (own ? 0 : a + 2 * b)) % n) + n) % n], d = nearest(out, `${r}${i}/${t}`, x, z);
+    const t = list[(((k + (own ? 0 : a + 2 * b)) % n) + n) % n], c = own ? -1 : familyOf(r, i + TINT * t), beside = c < 0 ? 1e9 : nearest(out, FAMILY[c], x, z), d = Math.min(nearest(out, `${r}${i}/${t}`, x, z), beside < 9 ? 20 + beside : 1e9);
     if (d > far) (best = t), (far = d);
   }
+  const c = familyOf(r, i + TINT * best);
+  if (c >= 0) hung(out, FAMILY[c], x, z);
   return hung(out, `${r}${i}/${best}`, x, z), i + TINT * best;
 }
+const FAMILY = ['red', 'yellow', 'green', 'turquoise', 'blue', 'violet'];
+/** who wants to know which fronts ask for a name (`tools/city/shop-names.ts`) */
+export const asked: { by: ((x: number, z: number, kind: number) => void) | null } = { by: null };
+const PLACES = Object.assign(Object.create(null), given) as Record<string, string>, TILE_M = 2 * SQUARE_M;
 /**
- * Whose name is over a front: one of the kind's fascias (its place in `FASCIAS`). They go round over the squares like the colours of a
- * pattern, the same one again two squares on at the nearest; a second front of the kind in one square takes what belongs to one cater-cornered from it.
+ * Whose name is over a front: one of the kind's fascias (its place in `FASCIAS`) in one of its colourings. A tile knows only its own fronts, so the names were given out
+ * for the whole town at once: two characters for each front that asks, in the order in which its tile builds them (`shopNames.json`, `tools/city/shop-names.ts`). Where the list has nothing
+ * to say they go round over the squares like the colours of a pattern, the same one again two squares on at the nearest; a second front of the kind in one square takes
+ * what belongs to one cater-cornered from it.
  */
 function named(out: FrontOut, f: Plane, u: number, kind: number): readonly [Region, number, number] {
-  const list = FASCIAS[kind], n = list.length, [i, j] = squareOf(out, f, u), c = i + (n < 7 ? 2 : 3) * j + 5 * kind, turn = [0, 4, 2, 6, 1, 3, 5, 7, 8, 9, 10, 11];
-  const k = fresh(out, 'sign', f, u, 170, (k) => 100 * kind + ((((c + turn[k % n]) % n) + n) % n)), [r, at, sq] = list[k % 100];
-  return [r, dyed(out, f, u, r, at, kind === SHOP.store || kind === SHOP.drugs || kind === SHOP.bank), sq];
+  const list = FASCIAS[kind], n = list.length, k = (out.fronts = (out.fronts ?? 0) + 1) - 1, told = out.corner && PLACES[`${Math.round(out.corner[0] / TILE_M)}_${Math.round(out.corner[1] / TILE_M)}`];
+  asked.by?.((out.corner?.[0] ?? 0) + f.x(u), (out.corner?.[1] ?? 0) + f.z(u), kind);
+  if (told && told.length > 2 * k + 1) {
+    const code = parseInt(told.slice(2 * k, 2 * k + 2), 36), [r, at, sq] = list[Math.floor(code / MOST_TINTS) % n], tints = tintsOf(r, at), i = at + TINT * tints[(code % MOST_TINTS) % tints.length], c = familyOf(r, i);
+    if (c >= 0) hung(out, FAMILY[c], f.x(u), f.z(u));
+    return [r, i, sq];
+  }
+  const [i, j] = squareOf(out, f, u), c = i + (n < 7 ? 2 : 3) * j + 5 * kind, turn = [0, 4, 2, 6, 1, 3, 5, 7, 8, 9, 10, 11];
+  const at = fresh(out, 'sign', f, u, 170, (k) => 100 * kind + ((((c + turn[k % n]) % n) + n) % n)), [r, own, sq] = list[at % 100];
+  return [r, dyed(out, f, u, r, own, CHAINS.includes(kind)), sq];
 }
+/** these are known by their colours all over the town */
+export const CHAINS: readonly number[] = [SHOP.store, SHOP.drugs, SHOP.bank];
+/** a sign has twelve colourings at most (`signs.ts` `tintsOf`) */
+export const MOST_TINTS = 12;
 /** the plates' keys among the names, once and for all (written anew for every try they were half of this search) */
 const PLATE = Array.from({ length: cellsOf('N') }, (_, i) => `N${i}`);
 /** `n` tenants of a house of so many floors, none twice, the lowest first: plates of N. There are hundreds to a tile: each time whoever has his next plate farthest away */

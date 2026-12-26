@@ -32,10 +32,11 @@ export function noticeBoard(out: Out, f: Plane, u: number, y: number, o: number,
   f.box(out.low, u - W / 2 - 0.06, u + W / 2 + 0.06, y0 + H + 0.17, y0 + H + 0.2, o - 0.02, o + 0.27, c, 63);
   // whose it is
   f.box(out.low, u - W / 2, u + W / 2, y0 + H, y0 + H + 0.17, o + 0.05, o + 0.06, c), sheet(out, f, u - 0.42, y0 + H + 0.01, 0.84, 0.15, o + 0.064, squareUv('head'), 0, 3, MAKE.plate);
-  // two rows of letters, not all of them straight; between them felt where one was taken down
-  for (const [row, h] of [[0, 0.3], [1, 0.42]] as const) for (let a = -W / 2 + 0.09 + d.range(0, 0.06); a < W / 2 - 0.36; ) {
-    const w = h * 0.707, own = d.chance(0.55), uv = own ? squareUv(d.chance(0.5) ? 'drill' : 'feast') : signUv('Q', d.pick(PRINTS)), v = y0 + (row ? 0.42 : 0.08) + d.range(-0.015, 0.02);
-    if (d.chance(0.78)) {
+  // two rows of letters, not all of them straight, none of them twice; between them felt where one was taken down
+  const there: (number | 'drill' | 'feast')[] = ['drill', 'feast', ...PRINTS];
+  for (const [row, h] of [[0, 0.3], [1, 0.42]] as const) for (let a = -W / 2 + 0.09 + d.range(0, 0.06); a < W / 2 - 0.36 && there.length; ) {
+    const w = h * 0.707, k = there.splice(d.int(there.length), 1)[0], uv = typeof k === 'string' ? squareUv(k) : signUv('Q', k), v = y0 + (row ? 0.42 : 0.08) + d.range(-0.015, 0.02);
+    if (d.chance(0.8)) {
       sheet(out, f, u + a, v, w, h, o + 0.0745, uv, d.range(-0.035, 0.035), d.int(4096), MAKE.vinyl, d.range(0.1, 0.8));
       if (d.chance(0.6)) f.box(out.low, u + a + w / 2 - 0.007, u + a + w / 2 + 0.007, v + h - 0.03, v + h - 0.016, o + 0.0745, o + 0.082, PIN, 3 | 8);
     }

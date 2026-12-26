@@ -11,10 +11,10 @@ import { CASE, MAKE, SHOP, TINT, signCell, signUv, tintIn } from './signs';
 type WallPart = (u0: number, u1: number, y0: number, y1: number) => void;
 /** the plates (N) whose upper two thirds are a name alone: over a door there is no storey to tell */
 const NAMES = [0, 1, 4, 5, 11, 14, 17, 22, 25, 33, 35, 40, 42, 45, 46, 49, 56, 58, 59], CUT = 0.36;
-const DOORS = [['#2c1a10', STUFF.wood], ['#46291a', STUFF.wood], ['#5c3a22', STUFF.wood], ['#17191c', STUFF.paint], ['#6d1a1c', STUFF.paint], ['#1d3b33', STUFF.paint], ['#20304f', STUFF.paint], ['#7a5a2e', STUFF.wood]] as const;
+const DOORS = [['#2c1a10', STUFF.wood], ['#46291a', STUFF.wood], ['#5c3a22', STUFF.wood], ['#17191c', STUFF.worn], ['#6d1a1c', STUFF.worn], ['#1d3b33', STUFF.worn], ['#20304f', STUFF.worn], ['#7a5a2e', STUFF.wood]] as const;
 /** what the wall round it is made of: plaster of any colour, dark boards, tiles, brick */
 const SKINS = [['#c9c0ae', STUFF.plaster], ['#a79f92', STUFF.plaster], ['#6f2d26', STUFF.plaster], ['#26292f', STUFF.plaster], ['#39504a', STUFF.plaster], ['#3a2819', STUFF.wood], ['#241a14', STUFF.wood], ['#6a3d2d', STUFF.tile], ['#33403f', STUFF.tile], ['#81786a', STUFF.tile], ['#7b4030', STUFF.brick]] as const;
-const DARK = paint('#1f2123', STUFF.paint), BRASS = paint('#a88a4a', STUFF.metal), STEEL = paint('#6a6f71', STUFF.metal), GREY = paint('#b9bbb6', STUFF.paint), SOOT = paint('#33312e', STUFF.concrete);
+const DARK = paint('#1f2123', STUFF.paint), BRASS = paint('#a88a4a', STUFF.metal), STEEL = paint('#6a6f71', STUFF.metal), GREY = paint('#b9bbb6', STUFF.worn), GAP = paint('#0b0908', STUFF.concrete), SOOT = paint('#33312e', STUFF.concrete);
 /** a bare bulb's light */
 const BULB: Paint = [1, 0.7, 0.4, STUFF.lamp];
 
@@ -39,6 +39,12 @@ export function snack(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, 
   // ---- its own skin on the house's wall, up to over the door
   const [hue, stuff] = d.pick(SKINS), skin = paint(hue, stuff), high = Math.min(G - 0.04, top + d.range(0.12, 0.6)), t = 0.024;
   f.box(solids, u0 + 0.03, a, foot, high, 0, t, skin, 59), f.box(solids, b, u1 - 0.03, foot, high, 0, t, skin, 59), f.box(solids, a, b, top, high, 0, t, skin, 8 | 16 | 32);
+  // (boards have their joints, upright or lying)
+  const own = Math.imul(Math.round(f.x(door) * 10), 7907) ^ Math.round(f.z(door) * 10), upright = hash(own, 6) < 0.6, step = 0.11 + 0.08 * hash(own, 7);
+  if (stuff === STUFF.wood) for (const [p, q] of [[u0 + 0.03, a], [b, u1 - 0.03]]) for (let v = (upright ? p : y0 + 0.16) + step; v < (upright ? q : high) - 0.03; v += step) {
+    if (upright) f.box(low, v - 0.004, v + 0.004, y0 + 0.16, high, t, t + 0.0015, GAP, 8);
+    else f.box(low, p, q, v - 0.004, v + 0.004, t, t + 0.0015, GAP, 8);
+  }
   f.box(low, u0 + 0.03, a, y0 - 0.1, y0 + 0.16, t, t + 0.012, SOOT), f.box(low, b, u1 - 0.03, y0 - 0.1, y0 + 0.16, t, t + 0.012, SOOT);
   // ---- the door in its frame, a pane of amber glass in it, a step before it
   const [dh, ds] = d.pick(DOORS), leaf = paint(dh, ds), frame = d.chance(0.5) ? DARK : leaf, o = -deep, at = (u: number, y: number, v: number): V3 => f.p(u, y, v);
@@ -47,7 +53,15 @@ export function snack(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, 
   solids.quad(at(a, y0, o), at(b, y0, o), at(b, top, o), at(a, top, o), leaf);
   for (const [p, q] of [[a, a + 0.045], [b - 0.045, b]]) f.box(low, p, q, y0, top, o, o + 0.03, frame, 11);
   f.box(low, a, b, top - 0.05, top, o, o + 0.03, frame, 40);
-  const pane = d.int(3), hand = left ? b - 0.12 : a + 0.12, own = Math.imul(Math.round(f.x(door) * 10), 7907) ^ Math.round(f.z(door) * 10), level = 0.35 + 0.75 * hash(own, 1) ** 1.5, lu = door + 0.3 * (hash(own, 2) - 0.5), ly = y0 + 1.35 + 0.5 * hash(own, 3);
+  // (a leaf is of planks, or a frame round two panels, or plain with a plate where feet have pushed it open)
+  const made = hash(own, 8), low0 = y0 + 0.07;
+  if (made < 0.4) for (let k = 1; k < 6; k++) f.box(low, a + 0.045 + ((wide - 0.09) * k) / 6 - 0.0035, a + 0.045 + ((wide - 0.09) * k) / 6 + 0.0035, low0, top - 0.05, o, o + 0.0015, GAP, 8);
+  else if (made < 0.7) for (const [p, q] of [[low0 + 0.05, y0 + 0.72], [y0 + 1.78, top - 0.1]]) {
+    if (q - p < 0.1) continue;
+    for (const [m, n] of [[a + 0.13, a + 0.15], [b - 0.15, b - 0.13]]) f.box(low, m, n, p, q, o, o + 0.012, leaf, 11);
+    for (const h of [p, q - 0.02]) f.box(low, a + 0.15, b - 0.15, h, h + 0.02, o, o + 0.012, leaf, 8 | 16 | 32);
+  } else f.box(low, a + 0.07, b - 0.07, low0, y0 + 0.3, o, o + 0.004, BRASS, 8 | 16);
+  const pane = d.int(3), hand = left ? b - 0.12 : a + 0.12, level = 0.35 + 0.75 * hash(own, 1) ** 1.5, lu = door + 0.3 * (hash(own, 2) - 0.5), ly = y0 + 1.35 + 0.5 * hash(own, 3);
   if (pane === 0) frosted(low, f, door - 0.07, door + 0.07, y0 + 0.8, y0 + 1.72, o + 0.012, lu, ly, level, own), f.box(low, door - 0.09, door - 0.07, y0 + 0.78, y0 + 1.74, o, o + 0.022, frame), f.box(low, door + 0.07, door + 0.09, y0 + 0.78, y0 + 1.74, o, o + 0.022, frame);
   else if (pane === 1) for (let k = 0; k < 6; k++) { const q = door - 0.2 + (k % 2) * 0.21, h = y0 + 1.12 + Math.floor(k / 2) * 0.22; frosted(low, f, q, q + 0.19, h, h + 0.2, o + 0.01, lu, ly, level, own); }
   // (what does not let one see in has a plate on it instead)
