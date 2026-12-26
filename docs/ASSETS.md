@@ -257,6 +257,9 @@ channel encodes room IDs. The hotel reflection texture is projected from the geo
 spans and house connections are generated in `townWires.ts`. Both pole types use the same attachment points. If
 both files fail, their wires are left out too. The four files are requested only for Kirifuri (the plain pole for Oboro too, at quality ultra).
 
+What stands in the village's yards and beside its hotel (2026-12-26: sheds, oil tanks, fences, washing poles, roofs for cars, kitchen gardens, the hotel's
+water and gas tanks, duct and outdoor units) is generated in `render/villageYards.ts`, without a texture.
+
 The roadside's modules (2026-11-11; `tools/blender/roadside/<id>.py` → `node tools/blender-models.cjs roadside`
 → `frontend/public/models/roadside/*.glb`, laid along the road by `render/roadside.ts`): guardrail span (W-beam, splice,
 post), its end terminal, delineator, gutter grating, rockfall fence bay. Own geometry, no textures; dimensions from the
@@ -435,6 +438,7 @@ and junctions. No model, texture or photograph of any survey is in the game.
 | `print.webp` | what is stuck and hung on a front: posters, menus and wax dishes in their cases, a door's cloths, stickers, notices, film; the plates on poles; the faces of the drink machines | same, with 12 dishes of our own (Blender, Cycles: `tools/blender/city/dishes.py`) and the shelves of bottles and cans behind a machine's window (`tools/blender/city/drinks.py`) |
 | `side.webp` | small square signs, panels that cover a storey, paper lanterns, the cloths on lamp posts | same, same dishes |
 | `glass.webp` | what the businesses upstairs have on their windows: printed film, cut letters, frosted bands, sheets of flats to let; the alpha says how much of the pane is covered | same (`tools/city/signs/glass.js`), same dishes |
+| `big.webp` | the avenues' big boards: 16 for roofs, 8 as tall as two storeys, 2 bands along a front, 8 square ones; every firm and drink invented | same (`tools/city/signs/big.js`), same dishes, two with the game's own course pictures (`public/img/courses`) |
 | `shops/<0 … 15>.webp` | the shops as one looks into them from the front and from both sides (colour, and in the alpha how deep every point lies); quality ultra | own Blender models, Cycles: `tools/blender/city/shop_views.py`, packed by `tools/city/shops.cjs` |
 | `boards.webp` | the blue guide signs and the junctions' names, from the data's own index | `tools/city/boards.cjs` |
 | `rooms.webp` | the rooms behind the windows: 16 shops, 8 offices, 16 homes | own Blender models, Cycles: `tools/blender/city/interiors.py` (sheet: `docs/visuals/city/rooms.jpg`) |

@@ -1,6 +1,7 @@
 // One tile, one sheet or the far view of the city as arrays for the graphics card and the physics (DOM-free: this is
 // what the city's workers run, and what the tools measure).
 import { RELEASED } from '../release';
+import { bands, looksBy } from './bands';
 import { addBanks } from './banks';
 import { FLOOR, KIND, LATTICE, LEVEL, PER, POINTS, PROP, RUN, SHEET, TILE, TREE, type Border, type Prop, type Roads, type Run, type Sheet, type Tile, type Tops } from './format';
 import { addParts, addPartsFar, joints } from './bridges';
@@ -8,7 +9,7 @@ import { feetOf } from './covers';
 import { Floors, storeys, type FloorCells } from './floors';
 import { addLandmarks, screened } from './landmarks';
 import { shineOf } from './lampLevel';
-import { lampDepths, lampSights, tileLight, type TileLight } from './light';
+import { lampDepths, lampSights, roofsRound, tileLight, type TileLight } from './light';
 import { KERB, RAISE, groundMesh, overCells, standing, tileOf, triangulate, upAt, type GroundMesh, type GroundOptions, type Mesh2, type Relief } from './ground';
 import { Walls, addBuilding, lookFor, type HouseOut } from './houses';
 import { kerbPaint, laneColours } from './laneColours';
@@ -132,12 +133,13 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const laid = letDown(tile), m = triangulate(tile, h, laid), yellow = near?.roads ? kerbPaint(near.roads, corner[0], corner[1]) : undefined;
   // (where the kerb is let down for those who cross it bears no paint)
   const paint = yellow && ((x: number, z: number) => (laid.drops && laid.drops.at(x, z) > 0.15 ? 0 : yellow(x, z)));
-  const g = groundMesh(m, h, false, corner, paint), { kinds, raise } = rasterOf(m, h);
+  const g = groundMesh(m, h, false, corner, paint, near?.roads ? looksBy(near.roads, corner[0], corner[1]) : undefined), { kinds, raise } = rasterOf(m, h);
   const layer = new Layer(m, (x, z) => upAt(h, x, z)), cell = (TILE * 100) / RASTER;
   digs(layer, tile.borders, seed, tile.glyphs);
   covers(layer, tile, seed);
   kerbs(layer, laid.drops?.borders ?? tile.borders, seed, paint);
   const kindAt = (x: number, z: number) => (x < 0 || z < 0 || x >= TILE * 100 || z >= TILE * 100 ? -1 : kinds[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] & 127);
+  if (near) bands(layer, tile.borders, g.seams);
   tactile(layer, tile, kindAt);
   paintRoad(layer, tile);
   if (near?.roads) laneColours(layer, near.roads, corner[0], corner[1]), layJobs(layer, near.roads, corner[0], corner[1]);
@@ -165,7 +167,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const ground = joined([{ g, layer }, ...floors.map(({ g: own, layer: laid, floor }) => ({ g: own, layer: laid, aloft: true, dark: floor.t === FLOOR.tunnel ? (x: number, z: number) => 1 - daylight(x, z) : undefined }))]);
 
   const spots = strewn ? new Spots() : undefined, relief = relieved ? new Parts(corner[0], corner[1]) : undefined, hooks: number[] = [];
-  const out: HouseOut = { relief, hooks, walls, solids: new Solids(plain), low: street.low, stops: [], glows: [], names: new Map(), corner: [corner[0], corner[1]], street, spots, taken: boards.marks && ((f) => screened(boards.marks!, corner[0], corner[1], f)) }, land = { kind: (x: number, z: number) => kindAt(x * 100, z * 100), y: over };
+  const out: HouseOut = { relief, hooks, roof: roofsRound(sheet, k, lit.tops), walls, solids: new Solids(plain), low: street.low, stops: [], glows: [], names: new Map(), corner: [corner[0], corner[1]], street, spots, taken: boards.marks && ((f) => screened(boards.marks!, corner[0], corner[1], f)) }, land = { kind: (x: number, z: number) => kindAt(x * 100, z * 100), y: over };
   for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), land);
   // (the lamps that hang over a bridge or in a tunnel)
   const aloft: number[] = [], hung = (from: number) => {

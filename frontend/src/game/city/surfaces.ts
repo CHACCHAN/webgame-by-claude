@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import {
   Fn, If, abs, atan, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, ivec2, mat4, max, min, mix, normalWorldGeometry, positionGeometry, positionWorld,
-  reflect, renderGroup, screenCoordinate, select, sin, smoothstep, step,
+  reflect, renderGroup, round, screenCoordinate, select, sin, smoothstep, step,
   texture, textureLoad, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { GROUND_BACK, beamBackPerPixel, groundBack, lineBack } from '../render/beamPattern';
@@ -24,7 +24,7 @@ import { MARK } from './paving';
 import { roofing } from './roofing';
 import { HIGH, LOW } from './tunnels';
 import { roadGlyphs } from './glyphs';
-import { BANK, BANK_FACE, KERB_FACE, WALL_FACE, cellRnd, streetFloor } from './streetFloor';
+import { BANK, BANK_FACE, KERB_FACE, WALL_FACE, cellRnd, streetFloor, zebraCover } from './streetFloor';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -220,6 +220,12 @@ function plainFloor(planted: boolean): N {
         const c: N = smoothstep(pu.mul(0.6), pu.mul(-0.6), abs(u).sub(shade.mul(0.5))).mul(keep);
         paintIt.assign(c);
         col.assign(mix(col, select(mark.equal(MARK.yellow), vec3(0.8, 0.42, 0.03), white), c));
+      }).ElseIf(mark.equal(MARK.zebra), () => {
+        const c: N = zebraCover(u, step(0.5, shade), pu).mul(keep);
+        paintIt.assign(c), col.assign(mix(col, white, c));
+      }).ElseIf(mark.equal(MARK.band), () => {
+        const j: N = smoothstep(float(0.006).add(pv), 0.004, abs(fract(v.div(0.6)).sub(0.5)).mul(-1).add(0.5).mul(0.6)).mul(smoothstep(0.08, 0.03, pv));
+        col.assign(stone.mul(grit().mul(0.6).add(0.7)).mul(slow.r.mul(0.3).add(0.76)).mul(float(1).sub(j.mul(0.5)))), rough.assign(0.85), slope.mulAssign(0.5);
       }).ElseIf(mark.equal(MARK.glyph), () => {
         const id: N = floor(shade.mul(64).add(0.5)), g: N = vec2(fract(id.div(8)).mul(8).add(clamp(u, 0.01, 0.99)), floor(id.div(8)).add(clamp(v, 0.01, 0.99))).div(vec2(8, 4));
         const c: N = smoothstep(0.35, 0.65, (texture(glyphs, g) as N).r).mul(keep);
@@ -396,8 +402,10 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
   const is = (k: number): N => step(abs(stuff.sub(k)), 0.5);
   const paint: N = mix(look.xyz.mul(look.xyz), close ? fanFace(look.xy, max(fwidth(look.x), fwidth(look.y))) : vec3(0.2, 0.2, 0.19), is(STUFF.fan));
   const flat: N = step(0.6, abs(g.y));
-  // places on the face in metres: along and up a wall, x and z on a roof
-  const q: N = mix(vec2(P.x.mul(g.z).sub(P.z.mul(g.x)), P.y), P.xz, flat);
+  // places on the face in metres: along and up a wall, x and z on a roof (along one of sixteen ways: with the face's own the stains of a
+  // curved wall jumped at each of its pieces, two kilometres from the origin by metres)
+  const way: N = round(atan(g.z, g.x.add(1e-5)).mul(8 / Math.PI)).mul(Math.PI / 8);
+  const q: N = mix(vec2(P.x.mul(sin(way)).sub(P.z.mul(cos(way))), P.y), P.xz, flat);
   const macro = layerTexture('macro'), slow: N = texture(macro, q.div(vec2(11, 17)));
   let metalness: N = is(STUFF.metal).mul(0.35).add(is(STUFF.rust).mul(0.2));
   let col: N = paint.mul(slow.r.mul(0.36).add(0.8));

@@ -4,11 +4,12 @@
 import drawn from './boards.json';
 import { SIGN, type CityIndex } from './format';
 import type { Landmarks } from './landmarks';
+import big from './bigSigns.json';
 import cells from './signs.json';
 
 /** the sheets in the order of the array they are bound as (`pictures.ts`): a place on sheet k has 2k more in u (`boardLook.ts`) */
-export const SHEETS = ['signs', 'names', 'boards', 'more', 'print', 'side', 'glass'] as const;
-export const SECOND = 2, THIRD = 4, FOURTH = 6, FIFTH = 8, SIXTH = 10;
+export const SHEETS = ['signs', 'names', 'boards', 'more', 'print', 'side', 'glass', 'big'] as const;
+export const SECOND = 2, THIRD = 4, FOURTH = 6, FIFTH = 8, SIXTH = 10, EIGHTH = 14;
 /**
  * x, y, w, h of a region's first cell, how many cells run across (px of 2048, y from the top), and its sheet: fascias, projecting signs,
  * roof boards, the discs over a hydrant and a bus stop, the plate under the hydrant's, a pole's advertisement, a timetable, traffic signs; N: the
@@ -23,6 +24,8 @@ const REGION = {
   I: [1920, 1222, 128, 256, 1, FIFTH],
   // (the square signs that stand out from a front, panels that cover a storey, lanterns and the cloths on lamp posts)
   S: [0, 0, 256, 256, 8, SIXTH], P: [0, 1024, 512, 512, 4, SIXTH], B: [0, 1536, 128, 256, 16, SIXTH],
+  // (the avenues' big boards, `bigBoards.ts`: on roofs, as tall as two storeys, along a front, square)
+  L: [0, 0, 512, 256, 4, EIGHTH], G: [0, 1024, 256, 512, 8, EIGHTH], M: [0, 1536, 1024, 256, 2, EIGHTH], O: [0, 1792, 256, 256, 8, EIGHTH],
 } as const;
 export type Region = keyof typeof REGION;
 /**
@@ -44,10 +47,10 @@ export interface SignCell {
   /** N: the floor on it (−1: the first below the ground) */
   floor?: number;
 }
-const byRegion: Record<Region, SignCell[]> = { H: [], V: [], W: [], K: [], A: [], E: [], T: [], R: [], N: [], D: [], F: [], U: [], Q: [], C: [], J: [], Y: [], X: [], Z: [], I: [], S: [], P: [], B: [] };
+const byRegion: Record<Region, SignCell[]> = { H: [], V: [], W: [], K: [], A: [], E: [], T: [], R: [], N: [], D: [], F: [], U: [], Q: [], C: [], J: [], Y: [], X: [], Z: [], I: [], S: [], P: [], B: [], L: [], G: [], M: [], O: [] };
 /** a white board is lit little brighter than a coloured one is: at one strength for all, the white ones burn out */
 const evenly = (mean: readonly number[]) => Math.min(1, 0.4 / Math.max(0.01, 0.2126 * mean[0] + 0.7152 * mean[1] + 0.0722 * mean[2])) ** 0.8;
-for (const c of cells as (Omit<SignCell, 'make'> & { make?: keyof typeof MAKE })[])
+for (const c of [...cells, ...big] as (Omit<SignCell, 'make'> & { make?: keyof typeof MAKE })[])
   byRegion[c.r][c.i] = { ...c, make: MAKE[c.make ?? (c.lit > 0 ? 'box' : 'plate')], lit: c.lit * evenly(c.mean) };
 export const cellsOf = (r: Region) => byRegion[r].length;
 

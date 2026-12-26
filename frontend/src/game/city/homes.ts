@@ -5,7 +5,7 @@
 // here (`windows`). DOM-free, runs in the city's workers.
 import { KIND, USE, isLot, type Building, type Wall } from './format';
 import { opening, openingsOf } from './cladding';
-import { FRONT, FRONTS, HAS } from './fronts';
+import { BARE, FRONT, FRONTS, HAS, ORDER, STAIRS, bayKind, orderOf, sideWindow } from './fronts';
 import { machine } from './furniture';
 import type { Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, outer, paint, type Paint, type Solids } from './mesh';
@@ -74,26 +74,48 @@ export const floorOf = (l: Look, row: number) => (row ? l.ground + (row - 1) * l
 export const storeysUnder = (l: Look, H: number) => Math.max(1, Math.min(l.storeys, 1 + Math.floor((H + 0.5 - l.ground) / l.storey)));
 /** the windows the shader draws into a wall of height `H`, from storey `from` up */
 export function windows(l: Look, f: Plane, face: Face, from: number, H: number): Window[] {
-  const [m, , , last] = FRONTS[face.front], bw = f.L / face.bays, kind = openingsOf(face.front), out: Window[] = [];
-  if (kind < 0 && bw - m[0] - m[1] < 0.5) return out;
+  const [m, , , last] = FRONTS[face.front], bw = f.L / face.bays, kind = openingsOf(face.front), column = (orderOf(face.front) & ORDER.column) !== 0, out: Window[] = [];
+  if (kind < 0 && face.front !== FRONT.blank && bw - m[0] - m[1] < 0.5) return out;
   for (let row = from; row < face.storeys; row++) for (let col = 0; col < face.bays; col++) {
-    if (hash(face.seed * 97 + col, row, 11) > last[3]) continue;
-    const y = floorOf(l, row);
+    const cell = face.seed * 97 + col, is = bayKind(face.front, face.seed, face.bays, face.storeys, col, row);
+    if (hash(cell, column ? 0 : row, 11) > last[3] || is === 1 || is === 3) continue;
+    const lift = row ? 0 : (face.lift ?? 0), y = floorOf(l, row) + lift, h = (row ? l.storey : l.ground) - lift;
     if (kind >= 0) {
       // (a home's: each its own size)
-      const o = opening(kind, face.seed, col, row, bw, row ? l.storey : l.ground);
+      const o = opening(kind, face.seed, col, row, bw, h);
       if (o && y + o.y1 < H - 0.1) out.push({ col, row, u0: col * bw + o.u0, u1: col * bw + o.u1, y0: y + o.y0, y1: y + o.y1 });
       continue;
     }
-    const y1 = y + (row ? l.storey : l.ground) - m[3];
+    if (is === 2 || face.front === FRONT.blank) {
+      const [half, y0, y1] = is === 2 ? [STAIRS.half, STAIRS.foot, Math.min(h - 0.35, STAIRS.top)] : sideWindow(cell, bw, h);
+      if (half >= 0.2 && y + y1 < H - 0.1) out.push({ col, row, u0: (col + 0.5) * bw - half, u1: (col + 0.5) * bw + half, y0: y + y0, y1: y + y1 });
+      continue;
+    }
+    const y1 = y + h - m[3];
+    if (face.front === FRONT.flats && !(face.has & HAS.balcony)) {
+      const half = Math.min(BARE.half, bw / 2 - m[0]), top = Math.min(y1, y + BARE.head);
+      if (top < H - 0.1 && top - BARE.foot - y > 0.3) out.push({ col, row, u0: (col + 0.5) * bw - half, u1: (col + 0.5) * bw + half, y0: y + BARE.foot, y1: top });
+      continue;
+    }
     if (y1 < H - 0.1) out.push({ col, row, u0: col * bw + m[0], u1: (col + 1) * bw - m[1], y0: y + m[2], y1 });
   }
   return out;
 }
 
-/** A wall whose ground lies over the building's own level has no windows on the ground floor: they would stand in the earth. Changes `faces`. */
+/**
+ * A wall whose ground lies over the building's own level: its windows on the ground floor begin over the earth and are the lower for it, as where a house is built into
+ * a slope; where not half a metre of them is left there are none. (Until 12-26 there were none from half a metre on: more than a third of all the higher houses' walls
+ * stood on a bare ground floor.) Changes `faces`.
+ */
 export function buried(planes: Plane[], faces: Face[], land: Land) {
-  for (const [i, f] of planes.entries()) if (faces[i].has & HAS.home && [0.15, 0.5, 0.85].some((k) => land.y(f.x(f.L * k, 0.4), f.z(f.L * k, 0.4)) - f.zero > 0.5)) faces[i] = { ...faces[i], has: faces[i].has & ~HAS.home };
+  for (const [i, f] of planes.entries()) {
+    const face = faces[i];
+    if (!(face.has & HAS.home)) continue;
+    const up = Math.max(...[0.05, 0.3, 0.55, 0.8, 0.95].map((k) => land.y(f.x(f.L * k, 0.4), f.z(f.L * k, 0.4)))) - f.zero, [m] = FRONTS[face.front];
+    if (up <= (m[2] > 0.6 ? 0.45 : 0.2)) continue;
+    const room = face.ground - up - (openingsOf(face.front) >= 0 ? 1.55 : m[2] + m[3]);
+    faces[i] = face.front === FRONT.gallery || face.has & HAS.balcony || room < 0.5 ? (up > 0.5 ? { ...face, has: face.has & ~HAS.home } : face) : { ...face, lift: up };
+  }
 }
 
 /** Before the walls are made: where a home's door goes. Changes `faces` (no window where the door is). */
@@ -124,8 +146,8 @@ export function planHome(b: Building, l: Look, planes: Plane[], faces: Face[], l
   return { wall, u, yard, open: yard < 0.7 || d.chance(0.3) };
 }
 
-/** a condenser before the wall, its fan to the street */
-function condenser(s: Solids, f: Plane, u: number, y: number, o: number) {
+/** a condenser before the wall, its fan to the street; `hung`: on a bracket, which hides its feet's sides (what no eye reaches is not built: there are hundreds to a tile) */
+function condenser(s: Solids, f: Plane, u: number, y: number, o: number, hung = false) {
   f.box(s, u - 0.39, u + 0.39, y + 0.06, y + 0.62, o, o + 0.28, IVORY);
   const k = s.count, r = 0.235;
   for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
@@ -133,7 +155,7 @@ function condenser(s: Solids, f: Plane, u: number, y: number, o: number) {
     s.vertex(q[0], q[1], q[2], f.nx, 0, f.nz, [a, b, 0, STUFF.fan]);
   }
   s.index.push3(k, k + 1, k + 2), s.index.push3(k, k + 2, k + 3);
-  for (const q of [-0.28, 0.28]) f.box(s, u + q - 0.04, u + q + 0.04, y, y + 0.06, o, o + 0.3, DARK, 11);
+  for (const q of [-0.28, 0.28]) f.box(s, u + q - 0.04, u + q + 0.04, y, y + 0.06, o, o + 0.3, DARK, hung ? 8 : 11);
 }
 
 /** leaves: a ball that is not round */
@@ -189,7 +211,7 @@ function flight(s: Solids, f: Plane, u0: number, y0: number, u1: number, y1: num
   const n = Math.max(3, Math.round((y1 - y0) / 0.19));
   for (let i = 0; i < n; i++) {
     const a = u0 + ((u1 - u0) * i) / n, b = u0 + ((u1 - u0) * (i + 1)) / n, y = y0 + ((y1 - y0) * (i + 1)) / n;
-    f.box(s, Math.min(a, b), Math.max(a, b), y - 0.035, y, o0 + 0.03, o1 - 0.03, c, 63);
+    f.box(s, Math.min(a, b), Math.max(a, b), y - 0.035, y, o0 + 0.03, o1 - 0.03, c, 51);
   }
   for (const o of [o0, o1]) {
     ramp(s, f, u0, y0 + 0.12, u1, y1 + 0.12, o - 0.02, o + 0.02, 0.26, c);
@@ -250,10 +272,10 @@ export function dress(out: HomeOut, b: Building, l: Look, sides: Side[], plan: P
         f.box(low, q.u0 - 0.05, q.u1 + 0.05, q.y0 - 0.045, q.y0, 0, 0.06, frame, 27);
         if (gratings && q.row === 0 && wide < 2.4 && d.chance(0.6)) {
           for (let k = 1, n = Math.round(wide / 0.13); k < n; k++) f.box(low, q.u0 + (wide * k) / n - 0.012, q.u0 + (wide * k) / n + 0.012, q.y0 + 0.02, q.y1 - 0.02, 0.05, 0.075, frame, 11);
-          for (const y of [q.y0 + 0.05, q.y1 - 0.07]) f.box(low, q.u0, q.u1, y, y + 0.03, 0.045, 0.08, frame);
+          for (const y of [q.y0 + 0.05, q.y1 - 0.07]) f.box(low, q.u0, q.u1, y, y + 0.03, 0.045, 0.08, frame, 56);
         } else if (rails && q.row > 0 && !under) {
-          for (const y of [0.18, 0.36, 0.54]) f.box(low, q.u0 + 0.02, q.u1 - 0.02, q.y0 + y, q.y0 + y + 0.028, 0.1, 0.13, frame, 63);
-          for (const u of [q.u0 + 0.02, q.u1 - 0.05]) f.box(low, u, u + 0.03, q.y0 + 0.02, q.y0 + 0.58, 0.02, 0.13, frame, 63);
+          for (const y of [0.18, 0.36, 0.54]) f.box(low, q.u0 + 0.02, q.u1 - 0.02, q.y0 + y, q.y0 + y + 0.028, 0.1, 0.13, frame, 56);
+          for (const u of [q.u0 + 0.02, q.u1 - 0.05]) f.box(low, u, u + 0.03, q.y0 + 0.02, q.y0 + 0.58, 0.02, 0.13, frame, 43);
         }
       }
       // ---- the room's condenser: on the ground with its duct up the wall, or hung under the window
@@ -261,7 +283,7 @@ export function dress(out: HomeOut, b: Building, l: Look, sides: Side[], plan: P
       if (hung || w.gap < 3 || shop) {
         if (q.row > 11 || q.y0 - floorOf(l, q.row) < 0.72 || (shop && q.row === 1)) continue;
         const u = q.u0 + 0.45 + d.next() * Math.max(0, q.u1 - q.u0 - 0.9), y = q.y0 - 0.74;
-        condenser(low, f, u, y, 0.08), f.box(low, u - 0.4, u + 0.4, y - 0.03, y, 0, 0.36, GREY, 63), f.box(low, u + 0.41, u + 0.47, y + 0.2, q.y0 + 0.35, 0, 0.06, IVORY);
+        condenser(low, f, u, y, 0.08, true), f.box(low, u - 0.4, u + 0.4, y - 0.03, y, 0, 0.36, GREY, 43), f.box(low, u + 0.41, u + 0.47, y + 0.2, q.y0 + 0.35, 0, 0.06, IVORY, 11);
         continue;
       }
       const stand = groundUnit(list, q, f, boxed ? 0.52 : 0.17);

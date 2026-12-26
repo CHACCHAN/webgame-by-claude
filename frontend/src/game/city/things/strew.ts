@@ -160,7 +160,7 @@ class Room {
     const { index, area, pos } = l, { laid } = this;
     for (let t = 0; t < index.length; t += 3) {
       const i = index[t], mark = area[4 * i + 1];
-      if (mark !== MARK.guide && mark !== MARK.warn && mark !== MARK.stripe) continue;
+      if (mark !== MARK.guide && mark !== MARK.warn && mark !== MARK.zebra && mark !== MARK.stripe) continue;
       const j = index[t + 1], k = index[t + 2], ax = pos[3 * i], az = pos[3 * i + 2], bx = pos[3 * j], bz = pos[3 * j + 2], cx = pos[3 * k], cz = pos[3 * k + 2], n = laid.length;
       if ((bx - ax) * (cz - az) - (bz - az) * (cx - ax) > 0) laid.push(ax, az, bx, bz, cx, cz);
       else laid.push(ax, az, cx, cz, bx, bz);

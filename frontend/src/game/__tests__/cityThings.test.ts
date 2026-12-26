@@ -87,7 +87,7 @@ describe.skipIf(!existsSync(PACK))('what stands loosely in Shinjuku\'s streets (
     const { position, area } = t.ground.attributes, cells = () => Array.from({ length: 32 * 32 }, (): number[][] => []), marks = cells(), ground = cells(), at4 = (v: number) => Math.min(31, Math.max(0, Math.floor(v / 4)));
     for (let i = 0; i < t.ground.index.length; i += 3) {
       const a = t.ground.index[i], m = area.array[4 * a + 1], laid = i < t.ground.index.length - t.solid;
-      if (laid && m !== MARK.guide && m !== MARK.warn && m !== MARK.stripe) continue;
+      if (laid && m !== MARK.guide && m !== MARK.warn && m !== MARK.zebra && m !== MARK.stripe) continue;
       const q = [0, 1, 2].flatMap((k) => Array.from(position.array.subarray(3 * t.ground.index[i + k], 3 * t.ground.index[i + k] + 3)));
       q.push(area.array[4 * a]);
       for (let j = at4(Math.min(q[2], q[5], q[8])); j <= at4(Math.max(q[2], q[5], q[8])); j++) for (let k = at4(Math.min(q[0], q[3], q[6])); k <= at4(Math.max(q[0], q[3], q[6])); k++) (laid ? marks : ground)[j * 32 + k].push(q);

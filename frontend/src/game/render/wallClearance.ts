@@ -145,6 +145,15 @@ export class WallClearance {
     }
   }
 
+  /** the face between the foot and the top of a swept wall (`Roadside.sweep`'s points, row after row) */
+  addFace(rows: THREE.Vector3[][]) {
+    for (let r = 1; r < rows.length; r++) {
+      const [a, b] = rows[r - 1], [c, d] = rows[r];
+      index(this.cells, new THREE.Triangle(a, b, c));
+      index(this.cells, new THREE.Triangle(b, d, c));
+    }
+  }
+
   /** Inner and outer floor points in two successive rows, and the depths at those lips. */
   addGutter(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, inner: number, outer: number) {
     // Match the diagonal in Roadside.sweep. In each triangle a and c follow one lip.

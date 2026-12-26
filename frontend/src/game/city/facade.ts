@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { MeshStandardNodeMaterial, PhysicalLightingModel, type NodeBuilder } from 'three/webgpu';
 import {
   Fn, If, abs, atan, attribute, cameraPosition, cameraViewMatrix, clamp, dFdx, dFdy, float, floor, fract, fwidth, mat4, max, mix, modelWorldMatrix, normalWorldGeometry, positionLocal, positionWorld, select, smoothstep,
   sqrt, step, uint, varying, vec2, vec3, vec4,
@@ -100,6 +100,21 @@ function recessed({ v, grid, face, ray }: { v: N; grid: N; face: N; ray: N }, al
   mirror.assign(mix(mirror, vec4(vec3(1, 0.97, 0.92).mul(FACADE.sky).mul(0.05), 1).mul(glass), shut));
 }
 
+/**
+ * How the walls take the light from all round. A pane shows two things at once: the mirror image, which has the street's houses in it already (`StreetSurroundings`),
+ * and what hangs behind it, which sees as little of the sky as the wall beside it. So the occlusion holds for the second alone.
+ */
+class WallLight extends PhysicalLightingModel {
+  constructor(private readonly glass: N) {
+    super();
+  }
+  override ambientOcclusion(builder: NodeBuilder) {
+    const { reflectedLight } = builder.context as unknown as { reflectedLight: { indirectSpecular: N } }, image: N = reflectedLight.indirectSpecular.toVar();
+    super.ambientOcclusion(builder);
+    reflectedLight.indirectSpecular.assign(mix(reflectedLight.indirectSpecular, image, this.glass));
+  }
+}
+
 export function facadeMaterial({ near, signs, rooms, shops, walls = plainWalls(), detail = 1 }: FacadeOptions): MeshStandardNodeMaterial {
   const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 1 });
   mat.name = near ? 'city-walls' : 'city-walls-far';
@@ -174,7 +189,8 @@ export function facadeMaterial({ near, signs, rooms, shops, walls = plainWalls()
   mat.emissiveNode = surface.element(1).xyz;
   mat.metalnessNode = surface.element(1).w;
   const shape: N = surface.element(2);
-  mat.aoNode = near ? mix(citySky().mul(floor(shape.z).div(63)), 1, shape.w) : floor(shape.z).div(63);
+  mat.aoNode = near ? citySky().mul(floor(shape.z).div(63)) : floor(shape.z).div(63);
+  if (near) mat.setupLightingModel = () => new WallLight(shape.w);
   if (near) {
     retroreflective(mat, 'sheet', max(surface.element(3).x, 0));
     const g: N = normalWorldGeometry, s: N = shape.xy;
