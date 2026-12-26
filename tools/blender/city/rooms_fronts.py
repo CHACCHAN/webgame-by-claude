@@ -60,7 +60,7 @@ def convenience(r, x, k):
     elif k == 2:
         p = r.at(x, .16)
         p.box(skin('semi', '#e2e6e6'), -.53, .53, 0, .50, .05, .78, r=.03)
-        p.pic('header', 0, .44, w=.98, h=.40, y=-.002, k=1, by=lit(6000, 130))
+        p.pic('sign', 0, .44, w=.94, h=.24, y=-.002, k=1, by=lit(6000, 130))
         p.box(skin('satin', '#4a90b8'), -.54, .54, -.005, .505, .78, .86, r=.02)
         for i in range(5):
             for j in range(3):
@@ -187,7 +187,7 @@ def casks(r, x, k):
             p.turn(straw, 0, 0, 0, [(.20, 0), (.25, .06), (.255, .24), (.25, .42), (.20, .48), (0, .48)], 16)
             for h in (.07, .40):
                 p.tube(skin('cloth', '#8a6f42'), [(.262 * math.cos(a), .262 * math.sin(a), h) for a in [2 * math.pi * j / 14 for j in range(15)]], .010, 4)
-            p.pic('sign', 0, .24, w=.30, h=.26, y=-.262, k=r.rng.randrange(24))
+            p.pic('noren', 0, .24, w=.34, h=.20, y=-.262, k=1)
 
 
 def bar(r, x, k):
@@ -291,7 +291,7 @@ def covers(r, x, k):
                 leaflet(p.at(x0 + w / 2, y + .035 + j * .014, z + j * .01, r.rng.gauss(0, 1.2), -13), w, h)
             x0 += w + r.rng.uniform(.008, .03)
     if k % 2 == 0:
-        p.at(0, -.05, 1.43).pic('band', 0, .10, w=1.0, h=.19, k=k, thick=.01)
+        p.at(0, -.05, 1.43).pic('sign', 0, .11, w=.84, h=.20, k=(8, 0, 21)[k // 2], thick=.01)
 
 
 def stalls(r, x, k):
@@ -321,7 +321,7 @@ def bottles_row(r, x, k):
         p = r.at(x, .30)
         p.box(BLACK, -.02, .02, -.02, .02, 0, 1.0)
         p.box(BLACK, -.18, .18, -.16, .16, 0, .02)
-        p.at(0, -.03, 1.22, 0, -6).pic('menu', 0, 0, h=.62, k=0, thick=.015)
+        p.at(0, -.03, 1.22, 0, -6).pic('chalk', 0, 0, w=.50, h=.62, k=3, thick=.015)
         flowers(r, x + .36, .34, .74, .14, .44, '#e6dccb', 18, .035)
         r.cyl(skin('gloss', '#8fa0a4'), x + .36, .34, .60, .84, .06, .07, seg=12)
         r.box(OAK, x + .2, x + .52, .18, .50, 0, .60)
@@ -381,13 +381,13 @@ def leaflets(r, x, k):
 
 def frosted(r, x, k):
     """panes with a frosted band between the street and the machines, notices on them"""
-    p = r.at(x, .26)
+    p, post = r.at(x, .26), skin('semi', '#d9dddd')
     p.box(skin('frost', '#c4d6d0'), -.53, .53, 0, .008, .55, 1.62)
     p.box(skin('satin', '#2a6a54'), -.53, .53, -.004, 0, 1.34, 1.42)
-    p.box(ALU, -.56, -.53, -.02, .03, 0, 1.7)
-    p.box(ALU, .53, .56, -.02, .03, 0, 1.7)
-    p.box(ALU, -.53, .53, -.015, .025, .50, .55)
-    p.box(ALU, -.53, .53, -.015, .025, 1.62, 1.66)
+    p.box(post, -.56, -.53, -.02, .03, 0, 1.7)
+    p.box(post, .53, .56, -.02, .03, 0, 1.7)
+    p.box(post, -.53, .53, -.015, .025, .50, .55)
+    p.box(post, -.53, .53, -.015, .025, 1.62, 1.66)
     if k in (1, 3):
         p.pic('poster', 0, .98, h=.62, y=-.004, k=(4, 17)[k // 2], thick=.004)
 
