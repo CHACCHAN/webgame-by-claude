@@ -78,7 +78,7 @@ def cab(id, inside=True):
     v.belt = 1.215
     if not inside:
         return v
-    X.cabin(v, floor=0.80, front=-0.12, rear=-0.62, wheel=(0.34, 1.27, 0.235), dash=(1.225, 0.350), seat_mat='seat_grey', back=-0.62, bench=False)
+    X.cabin(v, floor=0.80, sit=0.28, front=-0.12, rear=-0.62, wheel=(0.34, 1.27, 0.235), dash=(1.225, 0.350), seat_mat='seat_grey', back=-0.62, bench=False)
     X.box(v, 'cabin_grey', (0, 1.45, -0.625), (1.36, 1.25, 0.02), 0.004)
     # the row of small lamps on its brow, and its number
     if fine():

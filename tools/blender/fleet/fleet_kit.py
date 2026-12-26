@@ -550,14 +550,18 @@ class Car(Vehicle):
         P = P[np.concatenate([[True], np.linalg.norm(np.diff(P, axis=0), axis=1) > 1e-6])]
         Q = inset(P, wide, low)
         # (on the glass itself: an edge a hand off it was drawn askew, and a black wedge stood in the middle of every windscreen)
-        Q = pk.chart_points(self.body, chart, chart.uv(Q))
+        # (its depth is only that of the nearest point of the pane's edge: asked again until it lies where it is meant to, or its upper edge has steps)
+        for _ in range(4):
+            R = pk.chart_points(self.body, chart, chart.uv(Q))
+            Q[:, 2] = np.where(np.isnan(R[:, 2]), Q[:, 2], R[:, 2])
+        Q = R
         self.panel(name, chart, loop, [[(Q[~np.isnan(Q).any(1)], BLIND)]], mat='frit', sunk=0.0062)
         # (the thread left between the hole's two halves goes)
-        y0, y1 = P[:, 1].min() + low + 0.004, P[:, 1].max() - wide - 0.004
+        y0, y1 = np.nanmin(Q[:, 1]) + 0.002, np.nanmax(Q[:, 1]) - 0.002
         for it in self.soup.items[-2:]:
             q = it['P'][it['T']]
-            x, y, b = np.abs(q[:, :, 0].mean(1)), q[:, :, 1].mean(1), q[:, :, 1].min(1)
-            it['T'] = it['T'][~(((x < 0.3 * P[:, 0].max()) & (y > y0) & (y < y1)) | ((x < 0.03) & (b < y1) & (y > y0)))]
+            x, y = np.abs(q[:, :, 0].mean(1)), q[:, :, 1].mean(1)
+            it['T'] = it['T'][~((x < 0.12) & (y > y0) & (y < y1))]
 
     def shift(self, dz):
         """all there is so far, moved ahead"""
