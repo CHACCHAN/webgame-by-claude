@@ -110,4 +110,24 @@ describe('the people\'s walk', () => {
       }
     }
   });
+  it('has people wait each in his own way, and none of them in the same way for long', () => {
+    const all = repertoire(f), looks = Array.from({ length: LOOKS }, (_, i) => makeLook(i)), dt = 1 / 30;
+    const crowd = Array.from({ length: 240 }, (_, i) => {
+      const id = 4 * (7000 + 13 * i), look = lookOf(id, KIND.casual), who = { id, kind: KIND.casual, look, x: 0, y: 0, z: 0, heading: 0, speed: 0, mode: MODE.wait, head: 0, there: 1, far: 5, drawn: null } as Person;
+      return new Gait(who, looks[look], all);
+    });
+    const how = (g: Gait) => `${g.a} ${g.left} ${g.right} ${g.head}`;
+    for (let now = 5000; now < 5004; now += dt) for (const g of crowd) g.update(dt, now, 0);
+    const first = crowd.map(how), legs = new Map<number, number>(), poses = new Map<string, number>();
+    crowd.forEach((g, i) => (legs.set(g.a, (legs.get(g.a) ?? 0) + 1), poses.set(first[i], (poses.get(first[i]) ?? 0) + 1)));
+    // a man's and a woman's six ways to stand, no pose in more than one of eight, some a little turned
+    expect(legs.size).toBeGreaterThanOrEqual(10);
+    expect(Math.max(...poses.values())).toBeLessThan(crowd.length / 8);
+    expect(crowd.filter((g) => Math.abs(g.turn) > 0.1).length).toBeGreaterThan(40);
+    const last = crowd.map((g) => g.turn);
+    for (let now = 5004; now < 5044; now += dt) for (const g of crowd) g.update(dt, now, 0);
+    expect(crowd.filter((g, i) => how(g) !== first[i]).length).toBeGreaterThan(crowd.length / 2);
+    // (nobody turns on the spot while he only waits)
+    crowd.forEach((g, i) => expect(g.turn).toBeCloseTo(last[i], 5));
+  });
 });

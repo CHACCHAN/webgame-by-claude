@@ -29,21 +29,25 @@ def level(th):
 
 #: how a face differs from the mean: `wide` cheekbones, `jaw` its corners, `long` the lower face, `chin` its breadth, `eye`
 #: opening, `slant`, `apart`, `fold` of the upper lid (0 none … 1), `nose` its length, `wing` breadth, `bridge` height, `tip`,
-#: `lips` fullness, `mouth` breadth, `cheek` flesh, `brow` thickness and how it lies, `age` 0 … 1, `up` paint (0 … 1), `beard` its shade
+#: `lips` fullness, `mouth` breadth, `cheek` flesh, `brow` thickness and how it lies, `age` 0 … 1, `up` paint (0 … 1), `beard` its shade, `arch` of the brows
 FACES = {
     'm:a': dict(age=.10, cheek=1.1),
-    'm:b': dict(age=.14, wide=1.05, jaw=1.10, long=.98, eye=.84, slant=.02, wing=1.10, bridge=-.0014, cheek=2.3, brow=1.20, mouth=1.02, beard=1.3),
-    'm:c': dict(age=.12, wide=.955, jaw=.92, long=1.06, eye=1.08, fold=.9, bridge=.0018, nose=1.05, lips=.95, cheek=.7, brow=.9, chin=.94, beard=.5),
+    'm:b': dict(age=.14, wide=1.05, jaw=1.10, long=.98, eye=.84, slant=.02, wing=1.10, bridge=-.0014, cheek=2.3, brow=1.20, arch=1.3, mouth=1.02, beard=1.3),
+    'm:c': dict(age=.12, wide=.955, jaw=.92, long=1.06, eye=1.08, fold=.9, bridge=.0018, nose=1.05, lips=.95, cheek=.7, brow=.9, arch=.7, chin=.94, beard=.5),
     'm:d': dict(age=.45, wide=1.02, jaw=1.05, eye=.86, cheek=1.7, wing=1.07, brow=1.10, lips=.90, long=1.01, beard=1.9),
     'm:e': dict(age=.55, wide=.98, jaw=.96, long=1.04, eye=.88, cheek=.55, bridge=.0012, nose=1.05, brow=.95, lips=.84, beard=1.6),
+    'm:f': dict(age=.06, wide=1.02, jaw=.97, long=.96, eye=1.02, slant=.03, fold=.2, bridge=-.0010, nose=.95, wing=1.02, cheek=1.9, brow=.85, arch=.6, lips=1.12, mouth=.97, chin=.95, beard=.3),
+    'm:g': dict(age=.65, wide=1.05, jaw=1.10, long=1.02, eye=.80, slant=-.03, wing=1.12, nose=1.06, cheek=2.0, brow=1.25, arch=1.3, lips=.95, mouth=1.05, beard=1.7),
     'm:old': dict(age=.95, wide=1.0, jaw=1.02, eye=.76, cheek=.4, nose=1.08, wing=1.10, brow=1.1, lips=.74, slant=-.05, beard=.8),
     'w:a': dict(age=.05, up=.7, fold=.8, eye=1.08, lips=1.05, jaw=.97),
     'w:b': dict(age=.10, up=.45, wide=1.045, jaw=1.03, eye=.94, cheek=1.25, bridge=-.0010, wing=1.05, lips=1.0, fold=.3),
-    'w:c': dict(age=.12, up=1.0, wide=.965, jaw=.93, long=1.03, eye=1.14, fold=1.0, bridge=.0014, lips=1.10, cheek=.85, chin=.92, slant=.03),
+    'w:c': dict(age=.12, up=1.0, wide=.965, jaw=.93, long=1.03, eye=1.14, fold=1.0, bridge=.0014, lips=1.10, cheek=.85, arch=1.3, chin=.92, slant=.03),
     'w:d': dict(age=.45, up=.8, wide=1.0, jaw=1.0, eye=.98, fold=.7, cheek=.90, lips=.94),
+    'w:e': dict(age=.06, up=.9, wide=1.03, jaw=.95, long=.955, eye=1.0, slant=.04, fold=.1, bridge=-.0013, nose=.95, cheek=1.6, arch=.5, lips=1.12, mouth=.95, chin=.9),
+    'w:f': dict(age=.28, up=.55, wide=.97, jaw=1.02, long=1.05, eye=.90, slant=-.02, fold=.5, bridge=.0010, nose=1.06, cheek=.75, arch=1.2, lips=.90, mouth=1.04, chin=1.06),
     'w:old': dict(age=.92, up=.4, wide=1.02, jaw=1.05, eye=.80, fold=.4, cheek=.6, wing=1.06, nose=1.05, lips=.75, slant=-.06),
 }
-MEAN = dict(wide=1.0, jaw=1.0, long=1.0, chin=1.0, eye=1.0, slant=0.0, apart=1.0, fold=.45, nose=1.0, wing=1.0, bridge=0.0, tip=1.0, lips=1.0, mouth=1.0, cheek=1.0, brow=1.0, age=.1, up=0.0, beard=1.0)
+MEAN = dict(wide=1.0, jaw=1.0, long=1.0, chin=1.0, eye=1.0, slant=0.0, apart=1.0, fold=.45, nose=1.0, wing=1.0, bridge=0.0, tip=1.0, lips=1.0, mouth=1.0, cheek=1.0, brow=1.0, arch=1.0, age=.1, up=0.0, beard=1.0)
 #: a woman's head against a man's
 SMALL = np.array([.950, .940, .942])
 
@@ -501,7 +505,8 @@ def paint(name, P, above=True):
             ink.bright *= 1 - rng.uniform(.05, .14) * step(w * 1.7, w * .5, np.hypot(p[..., 0] - mx, y - my) * (1 + .3 * fine_)) * (z > 0)
     # ---- brows: nearly level, a little higher over the eye's outer half, broad at a third of their length and thin outside,
     # of strokes that lie outwards
-    by = (.0752 if m else .0782) + (.0030 if m else .0016) * step(.014, .040, x) - (.0052 if m else .0040) * step(.041, .057, x) + .06 * t['slant'] * x
+    # (its tail ends no lower than it begins beside the nose: with lower ones everybody looked worried)
+    by = (.0745 if m else .0774) + (.0046 if m else .0040) * t['arch'] * step(.012, .040, x) - ((.0042 if m else .0034) * t['arch'] + .0004) * step(.042, .058, x) + .06 * t['slant'] * x
     thick = np.interp(x, [.009, .017, .030, .046, .057], [.0032, .0046, .0043, .0030, .0010]) * t['brow'] * (1 if m else 1.0)
     lie = noise(shape, (110, 90), 31 + seed) * .9 + .16 * np.sin((x * 1.15 + (y - by) * (1.6 + 40 * np.clip(x - .012, 0, .03))) * 2 * np.pi / .0021 + 7 * noise(shape, (60, 60), 32 + seed))
     brow = step(1.35, .30, np.abs(y - by) / thick + .30 * lie) * step(.0078, .0165, x + .0012 * lie) * step(.0590, .0470, x) * (z > .03)

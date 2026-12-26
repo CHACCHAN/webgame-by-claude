@@ -81,6 +81,8 @@ SLIM = {
 }
 #: m from the hips to a ribbed hem over the trousers
 RIBBED = {'m': .019, 'w': .015}
+#: m a coat's hem comes in at each side: it stood out like a bell, and a coat hangs
+HANGS = {'m:coat': .026, 'w:coat': .030, 'm:parka': .010}
 
 
 class Settled:
@@ -179,6 +181,8 @@ class Settled:
             hold = step(hem + self.t['rib'] + .085, hem + self.t['rib'] * .55, p[:, 1])
             ahead = .5 + .5 * np.cos(th)
             in_ = np.maximum(in_, np.maximum(off - (RIBBED[self.sex] + .007 * ahead), 0) * hold * (.92 - .08 * ahead))
+        if self.name in HANGS:
+            in_ = in_ + HANGS[self.name] * np.sin(th) ** 2 * step(S['hip'][1] + .10, p[:, 1].min() + .06, p[:, 1])
         k = (r - in_) / np.maximum(r, 1e-6)
         self.v = self.v.copy()
         self.v[ids] = np.stack([p[:, 0] * k, p[:, 1], c + (p[:, 2] - c) * k], -1)

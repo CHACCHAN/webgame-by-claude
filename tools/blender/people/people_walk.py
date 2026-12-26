@@ -141,6 +141,8 @@ class Figure:
         ahead = unit(np.array([0, 0, 1.0]) - d * d[2])
         out = np.cross(ahead, d)
         self.grip = j['wrist'] + (1.0 if j['top'][1] > 1.65 else .905) * (d * .100 - out * np.sign(out[0]) * .020)
+        # and from there to the middle of its fist, where a shaft goes through
+        self.fist = (1.0 if j['top'][1] > 1.65 else .905) * (d * -.021 - out * np.sign(out[0]) * .003)
 
     # ---- a leg's bones from hip, ankle and the foot's own turn
 
@@ -435,12 +437,12 @@ class Figure:
 
     # ---- arms, relative to the chest as it was modelled
 
-    def arm(self, side, flex, out, bend, inward=0.0, hand=0.0, roll=0.0, swing=0.0, across=0.0):
+    def arm(self, side, flex, out, bend, inward=0.0, hand=0.0, roll=0.0, swing=0.0, across=0.0, fist=0):
         """
         flex: the upper arm ahead of the body; out: away from it; bend: the elbow; inward: how far the forearm is turned
         across the body; hand: the wrist's bend to the palm; roll: the hand turned about the forearm (thumb up +). Degrees,
         each a number or one per frame. The last bone hangs from the grip and stays upright (what is carried); swing: how
-        far it lags behind; across: how far it is turned about the upright.
+        far it lags behind; across: how far it is turned about the upright; fist: it is a shaft, and goes through the fist.
         """
         j, n, s = self.j, FRAMES, np.array([side, 1, 1])
         flex, out, bend, inward, hand, roll, swing = (np.radians(np.broadcast_to(np.asarray(v, float), (n,))) for v in (flex, out, bend, inward, hand, roll, swing))
@@ -464,7 +466,7 @@ class Figure:
         bend_hand = rz(-side * hand)
         ha = place(H @ bend_hand, W, frame(j['hand'] * s - bw, z), bw)
         G = self.grip * s
-        ho = place(ry(np.full(n, side * np.radians(across))) @ rx(swing), np.einsum('...ij,j->...i', ha[..., :3], G) + ha[..., 3], np.eye(3), G)
+        ho = place(ry(np.full(n, side * np.radians(across))) @ rx(swing), np.einsum('...ij,j->...i', ha[..., :3], G + fist * self.fist * s) + ha[..., 3], np.eye(3), G)
         return np.stack([up, fo, ha, ho])
 
 
@@ -546,7 +548,7 @@ def clips(joints, sex):
         put('strap', **STRAP[sex], roll=22)
         put('straps', **STRAPS[sex], roll=36)
         put('carry', flex=-1 - 5 * go, out=8.5, bend=7, inward=8, roll=4, swing=3.5 * wave(q + .12))
-        put('umbrella', flex=13 + 1.5 * -go, out=10, bend=98 + 1.5 * wave(.1, 2), inward=16, hand=0, roll=80, swing=-7 + 1.2 * wave(.2, 2))
+        put('umbrella', flex=13 + 1.5 * -go, out=10, bend=97 + 1.5 * wave(.1, 2), inward=22, hand=0, roll=8, fist=1, swing=-7 + 1.2 * wave(.2, 2))
         put('speak', flex=16 + 9 * wave(.1, 2) + 4 * wave(.3, 3), out=12 + 4 * wave(.5), bend=78 + 16 * wave(.25, 2) + 7 * wave(.6, 3), inward=20 + 10 * wave(.4), hand=-8, roll=34 + 18 * wave(.2, 2))
         put('fold', flex=24, out=10, bend=100, inward=82 if side > 0 else 78, hand=10, roll=60)
         # (a bag held before the legs with both hands: its broad side ahead)

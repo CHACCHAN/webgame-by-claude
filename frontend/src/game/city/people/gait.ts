@@ -51,8 +51,8 @@ const SHORT = 0.62;
 const FADE = 0.45, THINK = 0.5;
 /** s the weight takes from one leg to the other; how long somebody who stands keeps a pose (at least, and how much longer some), and what his hands do */
 const SHIFT = 1.1, KEEPS = 11, LONGER = 17, HANDS = 41;
-/** rad somebody who waits is turned away from where he will go at most (most of them by a quarter of it) */
-const ASKEW = 1.15;
+/** rad somebody who waits is turned away from where he will go at most, over what the clockwork turns him already (`trips.ts`) */
+const ASKEW = 0.5;
 const PACES = ['stroll', 'walk', 'brisk', 'run'] as const;
 /** m/s (of a person of the model's size) from which a pace is the next one */
 const FASTER = [1.07, 1.5, 2.25, Infinity];
@@ -182,7 +182,7 @@ export class Gait {
     // ---- standing: in a talk everybody speaks for some seconds in turn; who waits looks at his telephone for a while and puts it away again.
     // The legs change every quarter of a minute or so, the hands every half
     const { mode } = who, talks = mode === MODE.talk, waits = mode === MODE.wait, legs = roll(Math.floor(now / (KEEPS + LONGER * dice(21)) + 9 * dice(22)), who.id, 0x91), hands = Math.floor(now / HANDS + dice(23)), manner = roll(hands, who.id, 0x92);
-    const speaks = talks && roll(Math.floor(now / 3.7 + dice(16)), who.id, 0x77) < 0.4, reads = !held && (mode === MODE.phone || (waits && roll(hands, who.id, 0x93) < 0.42)), low = dice(14) < 0.5;
+    const speaks = talks && roll(Math.floor(now / 3.7 + dice(16)), who.id, 0x77) < 0.4, reads = !held && (mode === MODE.phone || (waits && roll(hands, who.id, 0x93) < 0.3)), low = dice(14) < 0.5;
     const thick = look.wear.top?.shape.endsWith(':coat') ?? false, man = look.sex === 'm', free = !reads && !up && !speaks && !talks, idle = free && !look.left && look.right !== 'carry';
     const both = !idle ? 0 : manner < 0.07 ? arm.fold : manner < (man ? 0.13 : 0.24) ? (thick ? arm.pocket : arm.clasp) : manner < (man ? 0.26 : 0.3) ? arm.pocket : 0, one = !idle || both ? 0 : manner < (man ? 0.42 : 0.38) ? 1 : manner < (man ? 0.56 : 0.45) ? 2 : 0;
     // (a bag in the hand is held before the legs with both, or hangs)

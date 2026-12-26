@@ -39,7 +39,8 @@ export interface Look {
 }
 
 /** outfits of each kind, in `KIND`'s order */
-const MANY = [320, 304, 112, 144, 24, 120];
+// (with a thousand of them two of every four crowds had a pair of twins in it)
+const MANY = [1280, 1216, 448, 576, 96, 480];
 const FROM = MANY.map((_, i) => MANY.slice(0, i).reduce((s, n) => s + n, 0));
 export const LOOKS = MANY.reduce((s, n) => s + n, 0);
 /** texels a look has: three a slot, and his umbrella */
@@ -67,7 +68,7 @@ const SKIN: Record<Sex, Bag<string>> = {
 /** what is redder in it: knuckles, finger tips */
 const BLOOD = '#a4564c', RED = 0.32;
 /** the faces there are (`tools/blender/people/people_head.py`): the young, those round forty, the old */
-const FACES: Record<Sex, Record<'young' | 'grown' | 'old', readonly string[]>> = { m: { young: ['a', 'b', 'c'], grown: ['d', 'e'], old: ['old'] }, w: { young: ['a', 'b', 'c'], grown: ['d'], old: ['old'] } };
+const FACES: Record<Sex, Record<'young' | 'grown' | 'old', readonly string[]>> = { m: { young: ['a', 'b', 'c', 'f'], grown: ['d', 'e', 'g'], old: ['old'] }, w: { young: ['a', 'b', 'c', 'e'], grown: ['d', 'f'], old: ['old'] } };
 /** haircuts that lie over the ears: a head without them goes under these */
 const UNDER = ['messy', 'bob', 'medium', 'long', 'perm', 'beanie'];
 const HAIR: Bag<string> = [['#171414', 11], ['#1c1817', 7], ['#251d1a', 4], ['#2f241d', 2.2], ['#3b2e25', 1], ['#4d3c2b', 0.3], ['#6b5a4c', 0.1]];
@@ -199,7 +200,7 @@ export function makeLook(i: number): Look {
     const smart = kind === office || under === 'suit' || (old && odds(0.55)) || (kind === out && odds(0.4)), s = smart ? of(SHOES) : of(TRAINERS);
     put('shoes', smart ? 'leather' : 'sneaker', s, smart ? shaded(s, -0.3) : odds(0.7) ? '#dedbd3' : shaded(s, -0.3), smart ? s : odds(0.6) ? '#dedbd3' : s, smart ? 0.36 : 0.68, smart ? CLOTH.leather : CLOTH.plain);
   } else {
-    const drawn = of<string>(kind === office ? [['tight', 3], ['slim', 2.6], ['flow', 3], ['flare', 1.2]] : old ? [['slim', 4], ['flow', 3], ['long', 2.4]] : kind === student ? [['flow', 2.4], ['slim', 2.6], ['pleats', 2.4], ['long', 1.8], ['flare', 1.4]] : kind === out ? [['flare', 2.6], ['tight', 2], ['slim', 2.4], ['flow', 1.6], ['long', 1.8], ['pleats', 1.4]] : [['slim', 3], ['flow', 3.2], ['long', 2.6], ['flare', 1.6], ['pleats', 1.4]]);
+    const drawn = of<string>(kind === office ? [['tight', 3], ['slim', 2.6], ['flow', 3], ['flare', 1.2]] : old ? [['slim', 4], ['flow', 3], ['long', 1.6]] : kind === student ? [['flow', 2.4], ['slim', 2.6], ['pleats', 2.4], ['long', 1.2], ['flare', 1.4]] : kind === out ? [['flare', 2.6], ['tight', 2], ['slim', 2.4], ['flow', 1.6], ['long', 1.2], ['pleats', 1.4]] : [['slim', 3], ['flow', 3.2], ['long', 1.7], ['flare', 1.6], ['pleats', 1.4]]);
     // (a jacket goes over a narrow skirt)
     const legs = school ? 'pleats' : under === 'jacket' && ['flare', 'pleats', 'long'].includes(drawn) ? 'tight' : drawn;
     if (legs === 'slim' || legs === 'flow') {
@@ -292,4 +293,15 @@ export function wardrobe(looks: readonly Look[], figures: Figures) {
     colour(l.shade, o), (out[o + 3] = l.umbrella + (l.right === 'carry' ? 4 : 0) + (l.sex === 'w' ? 8 : 0));
   });
   return out;
+}
+
+/** Every outfit there is and their table, a few at a time: all at once they were a frame's worth of work ten times over, and somebody may be driving. */
+export async function outfits(figures: Figures, slice = 128) {
+  const looks: Look[] = [], table = new Uint8Array(4 * WORN * LOOKS);
+  while (looks.length < LOOKS) {
+    const some = Array.from({ length: Math.min(slice, LOOKS - looks.length) }, (_, i) => makeLook(looks.length + i));
+    table.set(wardrobe(some, figures), 4 * WORN * looks.length), looks.push(...some);
+    await new Promise((r) => setTimeout(r));
+  }
+  return { looks, table };
 }

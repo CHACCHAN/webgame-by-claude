@@ -484,6 +484,14 @@ def bag(name, folder):
         # into every thicker top and ended in the middle of the chest. There it lies as most tops reach; the arm hides the gap over a thin one)
         left += [lie(sex, folder, o, d, thin=lambda p: 1.0) if k < 7 else lie(sex, folder, o, d, among=.72) for k, (o, d) in enumerate(pack_ways(sex))]
         left.append((np.array([.120 * s_, y1 - .375, back - .004]), np.array([0, 0, -1.0])))
+        # (one long curve: from ray to ray it had a corner at each)
+        path, face = (np.array([w[k] for w in left], float) for k in (0, 1))
+        far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+        at = np.linspace(0, far[-1], 34)
+        path, face = (np.stack([np.interp(at, far, m[:, k]) for k in range(3)], -1) for m in (path, face))
+        for _ in range(7):
+            path[1:-1], face[1:-1] = (path[:-2] + 2 * path[1:-1] + path[2:]) / 4, (face[:-2] + 2 * face[1:-1] + face[2:]) / 4
+        left = [(p_ + unit(n_) * .0035 * min(1, 4 * min(k, 33 - k) / 33), unit(n_)) for k, (p_, n_) in enumerate(zip(path, face))]
         for p, n_ in left:
             pts.append(np.asarray(p, float)), out.append(np.asarray(n_, float))
         flip = np.array([-1, 1, 1])

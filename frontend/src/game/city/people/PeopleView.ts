@@ -16,7 +16,7 @@ import { wetness } from '../../render/weather';
 import { Batch } from '../traffic/batch';
 import { LEVELS, SLOTS, STRIDE, WIDE, readFigures, type Figures } from './figures';
 import { Gait, repertoire, type Person, type Repertoire } from './gait';
-import { CLOTH, LAYER, LOOKS, WORN, makeLook, wardrobe, type Look } from './looks';
+import { CLOTH, LAYER, LOOKS, WORN, makeLook, outfits, wardrobe, type Look } from './looks';
 
 /**
  * Draws the people `Walkers.ts` moves about. A person is a record of `ROOM` numbers; everybody in the picture is in one of
@@ -42,7 +42,7 @@ const MOST = [24, 130, 320, 640];
 const CASTS = 38, SHADES = 70, CASTERS = 120, UNDER = 320, UMBRELLAS = 420;
 /** m a shadow reaches from who throws it: outside the picture by more than that nobody is asked for his */
 const THROWN = 4;
-/** numbers a person: his place and the way he faces; look (+ 1024 × the telephone's shape), height, breadth, where the grain begins to show him; the two
+/** numbers a person: his place and the way he faces; look (+ `LOOKS` × the telephone's shape), height, breadth, where the grain begins to show him; the two
  * clips and their phases; the share of the second, what the left arm, the right one and the head do instead (from + 4096 ×
  * to); his place a frame ago; how far the phases went since then, how far the head is turned, where the grain ends */
 const ROOM = 24;
@@ -50,7 +50,7 @@ const RECORD = ['manAt', 'manIs', 'manDo', 'manArms', 'manWas', 'manMore'];
 /** how bright a lamp's image is at most on cloth, skin and hair (a point light's highlight stood on locks and leather like splinters of glass; the pavement under a lamp has about as much) */
 const SHEEN = 0.12;
 /** live numbers for a probe: how bright a telephone is and the face over it; how dark it is under the feet */
-export const PEOPLE = { screen: 0.9, face: 0.05, under: 0.62, hollow: 0.65, soft: 1, strand: 1, fuzz: 1, weave: 1, gloss: 1, crease: 1, own: 1, lids: 1 };
+export const PEOPLE = { screen: 0.9, face: 0.05, under: 0.62, hollow: 0.65, soft: 1, strand: 1, fuzz: 1, weave: 1, gloss: 1, crease: 1, own: 1, lids: 1, warm: 1 };
 /** the squares of `weave` (`tools/people-weave.cjs`): cotton, knitwear, denim, wool, leather, skin; m each is wide in reality; the last: hair */
 const WOVEN = [0.16, 0.062, 0.2, 0.11, 0.17, 0.05], WEAVES = WOVEN.length + 1;
 /** m a texel of a garment's square covers (`people_lay.py`), and one of a head's */
@@ -66,6 +66,8 @@ export interface PeopleFiles {
   dye: ImageBitmap;
   /** RGBA, `WEAVES` squares one after the other; without it nobody's clothes have threads */
   weave?: Uint8Array;
+  /** what they wear (none: worked out when the view is made) */
+  outfits?: { looks: Look[]; table: Uint8Array };
 }
 
 /** What the view needs. `small`: the pictures at half their size. */
@@ -91,7 +93,7 @@ export async function loadPeopleFiles(small: boolean): Promise<PeopleFiles> {
   // (without threads they are still dressed)
   const weave = small ? undefined : texels('weave.avif').catch(() => undefined);
   const [figures, cloth, dye] = await Promise.all([get('people.bin').then(unzip).then(readFigures), picture('cloth.webp'), picture('dye.webp')]);
-  return { figures, cloth, dye, weave: await weave };
+  return { figures, cloth, dye, weave: await weave, outfits: await outfits(figures) };
 }
 async function unzip(res: Response): Promise<Uint8Array> {
   const b = new Uint8Array(await res.arrayBuffer());
@@ -120,14 +122,14 @@ class Figure {
   readonly places: THREE.DataTexture;
   readonly clips: THREE.DataTexture;
   readonly looks: THREE.DataTexture;
-  constructor(readonly f: Figures, looks: readonly Look[]) {
+  constructor(readonly f: Figures, table: Uint8Array) {
     const make = (data: BufferSource, w: number, h: number, type: THREE.TextureDataType) => {
       const t = new THREE.DataTexture(data as never, w, h, THREE.RGBAFormat, type);
       t.needsUpdate = true;
       return t;
     };
     this.places = make(f.places as never, WIDE, f.rows, THREE.FloatType);
-    this.looks = make(wardrobe(looks, f) as never, WORN, looks.length, THREE.UnsignedByteType);
+    this.looks = make(table as never, WORN, LOOKS, THREE.UnsignedByteType);
     this.clips = make(f.clips as never, f.columns, f.frames, THREE.HalfFloatType);
     this.clips.minFilter = this.clips.magFilter = THREE.LinearFilter;
   }
@@ -147,7 +149,7 @@ class Figure {
   }
   /** what the look's texel `k` says (`WORN` of them) */
   look(k: N): N {
-    return textureLoad(this.looks, ivec2(int(k.add(0.5)), int(mod(is.x, 1024).add(0.5))));
+    return textureLoad(this.looks, ivec2(int(k.add(0.5)), int(mod(is.x, LOOKS).add(0.5))));
   }
   /** the texel of the places' texture with this number */
   texel(i: N): N {
@@ -232,7 +234,7 @@ function levelGeometry({ vertices, index }: Figures['levels'][number]) {
   return g;
 }
 
-const FACE = SLOTS.indexOf('face'), THING = SLOTS.indexOf('thing'), BOTTOM = SLOTS.indexOf('bottom'), SKIRT = SLOTS.indexOf('skirt'), BAG = SLOTS.indexOf('bag'), TOP = SLOTS.indexOf('top');
+const FACE = SLOTS.indexOf('face'), THING = SLOTS.indexOf('thing'), BOTTOM = SLOTS.indexOf('bottom'), SKIRT = SLOTS.indexOf('skirt'), BAG = SLOTS.indexOf('bag'), TOP = SLOTS.indexOf('top'), HAND_L = SLOTS.indexOf('hand_l'), HAND_R = SLOTS.indexOf('hand_r');
 /** how narrow trousers are under a hem and under a coat, m over which they are drawn in and a skirt under a jacket, and which way a shoulder bag hangs off the hip (`people_shapes.py` `HIP_BAG`) */
 const DRAWN = 0.9, DRAWN_LONG = 0.8, DRAWN_IN = 0.08, SKIRT_IN = 0.36, HIP = [Math.sin((-128 * Math.PI) / 180), Math.cos((-128 * Math.PI) / 180)] as const;
 /** the bags with a strap over each shoulder, and from what height on those go over it (m) */
@@ -243,13 +245,15 @@ const HAND_AT = 0.74, HANGS = 0.42, BESIDE = 0.145;
 const CREASE = 0.034;
 /** m: where the middle between the eyes is at rest, over the ground and ahead of the figure's middle: a man's, a woman's (`people_head.py` `head_middle` + `EYE`) */
 const EYES = [[1.6595, 0.0508], [1.538, 0.0489]] as const;
+/** m: the left wrist at rest (`people_body.py` `JOINTS`) */
+const WRISTS = [[0.246, 0.864, 0.034], [0.222, 0.8, 0.034]] as const;
 /** m from the middle of the eye to its upper lid and to its lower one, open */
 const LIDS = [0.0062, 0.0052] as const;
 /** m: half the thickness of a glasses' rim (`people_shapes.py`), and how much is put round it at most */
 const RIM = 0.00135, PUT_ROUND = 0.006;
 
 /** 0 … 1, another number for every outfit and `k` */
-const chance = (k: number): N => fract(mod(is.x, 1024).add(1).mul([0.61803, 0.75488, 0.56984, 0.81917, 0.67104, 0.85667, 0.73489, 0.90093][k]).add(0.137 * k));
+const chance = (k: number): N => fract(mod(is.x, LOOKS).add(1).mul([0.61803, 0.75488, 0.56984, 0.81917, 0.67104, 0.85667, 0.73489, 0.90093][k]).add(0.137 * k));
 /**
  * A face of his own: eleven heads are too few for a crowd in which everybody stands two metres from the next, so each outfit pulls its head
  * a little out of shape, hair, hat and glasses with it. `h`: the place from the middle between the eyes (m). What tells two people apart is
@@ -273,7 +277,7 @@ function own(h: N): N {
 }
 
 /** `EYES` of who is drawn */
-const eyesOf = (fig: Figure): N => mix(vec2(...EYES[0]), vec2(...EYES[1]), step(7.5, floor(fig.look(float(WORN - 1)).w.mul(255).add(0.5)))) as N;
+const womanly = (fig: Figure): N => step(7.5, floor(fig.look(float(WORN - 1)).w.mul(255).add(0.5))) as N, eyesOf = (fig: Figure): N => mix(vec2(...EYES[0]), vec2(...EYES[1]), womanly(fig)) as N, wristOf = (fig: Figure): N => mix(vec3(...WRISTS[0]), vec3(...WRISTS[1]), womanly(fig)) as N;
 
 /**
  * How far over the middle of the eye the upper lid's edge is (m): everybody blinks every few seconds, a sixth of a second long; some eyes are
@@ -281,7 +285,7 @@ const eyesOf = (fig: Figure): N => mix(vec2(...EYES[0]), vec2(...EYES[1]), step(
  */
 function lid(): N {
   const every: N = chance(3).mul(3.6).add(2.4), since: N = fract(clock.div(every).add(chance(5))).mul(every), shut: N = smoothstep(0, 0.07, since).mul(float(1).sub(smoothstep(0.1, 0.25, since)));
-  return mix(float(LIDS[0]), float(-LIDS[1]), max(shut, max(chance(6).mul(0.22), step(1023.5, is.x).mul(0.42))).mul(level('lids')));
+  return mix(float(LIDS[0]), float(-LIDS[1]), max(shut, max(chance(6).mul(0.22), step(LOOKS - 0.5, is.x).mul(0.42))).mul(level('lids')));
 }
 
 /** what a vertex is, before anything is bent: read once, first thing in the vertex stage */
@@ -289,7 +293,13 @@ function vertex(fig: Figure) {
   const v: N = data('manVertex'), slot: N = v.z;
   const a: N = fig.look(slot.mul(3)).toVar();
   // (the telephone is in nobody's outfit: it is in the hand while he looks at it)
-  const shape: N = mix(floor(a.w.mul(255).add(0.5)), floor(is.x.div(1024)), step(THING - 0.5, slot)).toVar();
+  const shape: N = mix(floor(a.w.mul(255).add(0.5)), floor(is.x.div(LOOKS)), step(THING - 0.5, slot)).toVar();
+  // (the hand round an umbrella's handle closes on it, whatever it does in dry weather)
+  const right: N = step(abs(slot.sub(HAND_R)), 0.5).toVar(), hand: N = right.add(step(abs(slot.sub(HAND_L)), 0.5)).toVar(), plays = (clip: string): N => {
+    const o: N = mix(arms.y, arms.z, right), to: N = floor(o.div(4096)), at: N = mix(float(fig.f.over('m', 'arm', clip)), float(fig.f.over('w', 'arm', clip)), womanly(fig)), in_ = (q: N): N => step(abs(q.sub(at)), 0.5);
+    return in_(o.sub(to.mul(4096))).mul(float(1).sub(arms.x)).add(in_(to).mul(arms.x));
+  };
+  shape.assign(mix(shape, mix(float(fig.f.shape('hand_l', 'm:grip')), float(fig.f.shape('hand_l', 'w:grip')), womanly(fig)), hand.mul(step(0.5, plays('umbrella')))));
   const i: N = v.x.add(shape.mul(v.y)).mul(2).toVar(), one: N = fig.texel(i.add(0.5)).toVar(), two: N = fig.texel(i.add(1.5)).toVar();
   const cls: N = floor(one.w.div(32768)).toVar(), bits: N = one.w.sub(cls.mul(32768)).toVar(), b2: N = floor(bits.div(1024)).toVar(), b1: N = floor(bits.sub(b2.mul(1024)).div(32)).toVar(), b0: N = bits.sub(b2.mul(1024)).sub(b1.mul(32));
   // the right side is the left one's mirror image (what lies between the legs goes with both: each of them is the other's other)
@@ -312,12 +322,16 @@ function vertex(fig: Figure) {
   });
   If(bag.greaterThan(0.5), () => {
     // (one at the hip lies further out over a coat; one in the hand leans on what it hangs beside)
-    const far: N = four(float(3 * BAG + 2)).toVar(), hand: N = step(0.5, cls);
+    const far: N = four(float(3 * BAG + 2)).toVar(), inHand: N = step(0.5, cls);
     // (and a pack's straps over a jacket and its lapels: ahead before the chest, up on the shoulder)
-    const pack: N = PACKS.map((k) => step(abs(shape.sub(fig.f.shape('bag', k))), 0.5) as N).reduce((a, b) => a.add(b)).toVar(), held: N = far.mul(LAYER.out).mul(float(1).sub(hand)).toVar();
+    const pack: N = PACKS.map((k) => step(abs(shape.sub(fig.f.shape('bag', k))), 0.5) as N).reduce((a, b) => a.add(b)).toVar(), held: N = far.mul(LAYER.out).mul(float(1).sub(inHand)).toVar();
     p.addAssign(normalize(vec3(p.x.mul(0.5), max(p.y.sub(STRAP_UP), 0).mul(1.6), max(p.z, 0).add(0.02))).mul(held.mul(pack).mul(smoothstep(-0.11, -0.05, p.z))));
     p.xz.addAssign(vec2(HIP[0], HIP[1]).mul(held.mul(float(1).sub(pack))).mul(smoothstep(0.03, -0.09, p.x.add(p.z.mul(0.6)))));
-    p.x.subAssign(far.mul(LAYER.lean).mul(clamp(float(HAND_AT).sub(p.y).div(HANGS), 0, 1)).mul(hand));
+    p.x.subAssign(far.mul(LAYER.lean).mul(clamp(float(HAND_AT).sub(p.y).div(HANGS), 0, 1)).mul(inHand));
+  });
+  // (a hand in a pocket is a fist that lies close: stretched out its finger tips stood through a coat)
+  If(hand.greaterThan(0.5), () => {
+    p.assign(mix(p, wristOf(fig).mul(vec3(flip, 1, 1)), plays('pocket').mul(0.5)));
   });
   // (everything on a head: its bones are the neck's and the head's)
   const rest: N = vec3(p).toVar();
@@ -355,6 +369,15 @@ class FleshModel extends PhysicalLightingModel {
     super.start(builder);
     const { reflectedLight } = builder.context as unknown as { reflectedLight: { directSpecular: N; indirectSpecular: N } }, { gloss } = this.flesh;
     reflectedLight.directSpecular.mulAssign(gloss), reflectedLight.indirectSpecular.mulAssign(gloss);
+  }
+  /**
+   * The light from all sides: a face between a collar, a chest and its own cheeks takes much of it at the second try, and what went in comes out
+   * warm. Without that share Japanese skin was as dark as leather in the blue shade of a house (a tenth of the shirt under it; on photographs a third).
+   */
+  override indirectDiffuse(builder: NodeBuilder) {
+    super.indirectDiffuse(builder);
+    const { irradiance, reflectedLight } = builder.context as unknown as { irradiance: N; reflectedLight: { indirectDiffuse: N } }, grey: N = vec3(dot(irradiance, vec3(0.2126, 0.7152, 0.0722)));
+    reflectedLight.indirectDiffuse.addAssign(mix(irradiance, grey, 0.7).mul((diffuseColor as N).xyz).mul(vec3(1.25, 0.98, 0.85)).mul(this.flesh.skin).mul(level('warm').div(Math.PI)));
   }
   override direct(...args: Parameters<PhysicalLightingModel['direct']>) {
     const [{ lightDirection, lightColor, reflectedLight }] = args, { skin, hair, eye, strand } = this.flesh, L: N = lightDirection, light: N = lightColor, sum: N = reflectedLight.directDiffuse, V: N = positionViewDirection;
@@ -394,7 +417,7 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
       const v = vertex(fig), moves = builder.renderer.getMRT()?.has('velocity') ?? false, sq: N = data('manSquare');
       const b: N = fig.look(v.slot.mul(3).add(1)).toVar(), c: N = fig.look(v.slot.mul(3).add(2)).toVar(), square: N = fig.texel(sq.z.add(v.shape).add(0.5)).toVar();
       spotOf.assign(vec3(square.x.add(sq.x.mul(square.z)).div(atlas[0]), square.y.add(sq.y.mul(square.w)).div(atlas[1]), step(LOCKS, square.z)));
-      const isPhone: N = step(THING - 0.5, v.slot), phone: N = step(1023.5, is.x).mul(dark);
+      const isPhone: N = step(THING - 0.5, v.slot), phone: N = step(LOOKS - 0.5, is.x).mul(dark);
       // (the light of a telephone on the face over it, from before and below)
       const lit: N = max(dot(v.n, vec3(0.1, -0.5, 0.86)), 0).mul(step(2.5, v.cls)).mul(phone);
       A.assign(vec4(mix(v.a.xyz.mul(v.a.xyz), vec3(0.012), isPhone) as N, mix(b.w, 0.3, isPhone)));
@@ -408,7 +431,7 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
         second.assign(mix(skin.xyz.mul(skin.xyz), second, float(RIM).div(wider.add(RIM))));
       });
       B.assign(vec4(mix(second, vec3(0.03), isPhone), weave));
-      C.assign(vec4(c.xyz.mul(c.xyz), mix(lit, step(1023.5, is.x).mul(-1), isPhone)));
+      C.assign(vec4(c.xyz.mul(c.xyz), mix(lit, step(LOOKS - 0.5, is.x).mul(-1), isPhone)));
       const { now, turned, was: before, pressed } = fig.bend(v.p, v.n, v.cls, v.bones, v.shares, moves);
       // (on a head: how far over the edge of the upper lid, ten metres down, where nothing is taken for a crease)
       laid.assign(vec4(v.rest, pressed as N));
@@ -724,9 +747,9 @@ export class PeopleView {
     this.reach = reach;
     this.ends = REACH.map((m, k) => m * (k ? 1 : near));
     const { figures } = files;
-    this.looks = Array.from({ length: LOOKS }, (_, i) => makeLook(i));
+    this.looks = files.outfits?.looks ?? Array.from({ length: LOOKS }, (_, i) => makeLook(i));
     this.all = repertoire(figures);
-    const fig = new Figure(figures, this.looks), cloth = pictureOf(files.cloth), dye = pictureOf(files.dye), weave = files.weave ? wovenOf(files.weave) : null, body = new PeopleMaterial(fig, cloth, dye, weave), shapes = figures.levels.map(levelGeometry);
+    const fig = new Figure(figures, files.outfits?.table ?? wardrobe(this.looks, figures)), cloth = pictureOf(files.cloth), dye = pictureOf(files.dye), weave = files.weave ? wovenOf(files.weave) : null, body = new PeopleMaterial(fig, cloth, dye, weave), shapes = figures.levels.map(levelGeometry);
     this.triangles = figures.levels.map((l) => l.index.length / 3);
     this.levels = shapes.map((g, l) => this.put(new Batch(`people-${l}`, g, body, ROOM, MOST[l], RECORD), DRAW_ORDER.vehicle + 0.06 + 0.01 * l));
     for (const b of this.levels) b.mesh.receiveShadow = shadows;
@@ -775,7 +798,7 @@ export class PeopleView {
       (r[0] = p.x), (r[1] = p.y), (r[2] = p.z), (r[3] = p.heading + g.turn);
       if (l.frame !== prev) (r[16] = r[0]), (r[17] = r[1]), (r[18] = r[2]), (r[19] = r[3]);
       l.frame = this.frame;
-      (r[4] = p.look + (g.phone > 0.5 ? (this.looks[p.look].sex === 'm' ? 1024 : 2048) : 0)), (r[8] = g.a), (r[9] = g.pa), (r[10] = g.b), (r[11] = g.pb), (r[12] = g.mix), (r[13] = g.left), (r[14] = g.right), (r[15] = g.head), (r[20] = g.da), (r[21] = g.db), (r[22] = Math.max(-0.95, Math.min(0.95, p.head + g.glance - 0.6 * g.turn)));
+      (r[4] = p.look + (g.phone > 0.5 ? (this.looks[p.look].sex === 'm' ? LOOKS : 2 * LOOKS) : 0)), (r[8] = g.a), (r[9] = g.pa), (r[10] = g.b), (r[11] = g.pb), (r[12] = g.mix), (r[13] = g.left), (r[14] = g.right), (r[15] = g.head), (r[20] = g.da), (r[21] = g.db), (r[22] = Math.max(-0.95, Math.min(0.95, p.head + g.glance - 0.6 * g.turn)));
       if (throws) (r[7] = 0), (r[23] = 1), push(casters!, r);
       if (!seen) continue;
       count.drawn++, (p.drawnAt = this.frame);
