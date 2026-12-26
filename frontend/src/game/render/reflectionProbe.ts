@@ -72,6 +72,8 @@ export const PROBE = {
   cap: 10,
   /** 0: the worked-out surroundings everywhere, for a pair */
   share: 1,
+  /** 0: what is mirrored within a mirror image is worked out like the picture's own (`inFace`), for a pair */
+  plain: 1,
   /** how much brighter what shines by itself is by night in the pictures the vehicles mirror (`bright`); 1: as it is drawn */
   lift: 1,
   /** the cube itself, for a look at its faces */
@@ -211,6 +213,12 @@ export function standIn<T extends THREE.Object3D>(mesh: T): T {
   return mesh;
 }
 
+/**
+ * 1 while a face of the cube is drawn: what costs much and is hardly seen in an image within an image is left out there. (Wet ground walked its rays and
+ * took eight places of its lobe for the faces too: a third of their time in the rain.)
+ */
+export const inFace: N = (uniform(0) as N).setGroup(renderGroup);
+
 /** calls `fn(true, middle)` before the faces of a frame are drawn and `fn(false, middle)` after them; returns its removal */
 export function whileProbing(fn: (on: boolean, middle: THREE.Vector3) => void) {
   const watch = (on: boolean) => fn(on, eye.position);
@@ -318,6 +326,7 @@ export function captureProbe(renderer: GameRenderer, scene: THREE.Scene, pass: P
     // (a face is looked at until its next turn: it is taken from where the car will be half way there)
     eye.position.copy(place).addScaledVector(speed, stale ? 0 : (3 / n) * frame);
     eye.position.y += height;
+    inFace.value = PROBE.plain;
     for (const w of watchers) w(true);
     for (let i = 0; i < n; i++) {
       const k = ROUND[turn++ % 6];
@@ -353,6 +362,7 @@ export function captureProbe(renderer: GameRenderer, scene: THREE.Scene, pass: P
     }
     stale = false;
   } finally {
+    inFace.value = 0;
     for (const w of watchers) w(false);
     casting.forEach((l, i) => ([l.shadow.autoUpdate, l.shadow.needsUpdate] = was.shadows[i]));
     scene.matrixWorldAutoUpdate = was.matrices;
