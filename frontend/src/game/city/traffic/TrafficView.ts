@@ -212,6 +212,9 @@ const _f = new THREE.Vector3(), _l = new THREE.Vector3(), _u = new THREE.Vector3
 /** s an indicator's round lasts (85 a minute) */
 const BLINK = 0.705;
 
+/** m behind a vehicle to which its red lamps colour the road: before a light a whole queue stands in it */
+const BEHIND = 5;
+
 export class TrafficView {
   readonly group = new THREE.Group();
   /** what the traffic must know of each kind's model */
@@ -363,7 +366,7 @@ export class TrafficView {
     const bright: N = isHead.mul(heads).mul(level('head')).add(isTail.mul(mix(tails.div(0.35).mul(level('tail')), level('brake'), smoothstep(0.4, 1, tails)))).add(isBlink.mul(on).mul(level('blink')));
     const px: N = lamp.w.mul(900).div(max(dist, 0.5)), shown: N = bright.mul(lens).greaterThan(0.004).and(dist.greaterThan(0.6));
     // close up the lenses themselves shine (an indicator has none of its own)
-    const glare: N = mix(isHead.mul(0.3).add(isTail.mul(0.15)).add(isBlink.mul(0.9)), float(1), smoothstep(4, 26, dist));
+    const glare: N = mix(isHead.mul(0.3).add(isTail.mul(mix(float(0.12), 0.55, smoothstep(0.4, 1, tails)))).add(isBlink.mul(0.9)), float(1), smoothstep(4, 26, dist));
     const tone: N = mix(vec3(HEAD_COOL.r, HEAD_COOL.g, HEAD_COOL.b), vec3(HEAD_WARM.r, HEAD_WARM.g, HEAD_WARM.b), step(0.62, more.z)).mul(isHead).add(vec3(TAIL.r, TAIL.g, TAIL.b).mul(isTail)).add(vec3(AMBER.r, AMBER.g, AMBER.b).mul(isBlink));
     const lit: N = vary(vec4(tone.mul(bright).mul(lens).mul(lightTransmission(P)).mul(saturate(px.div(1.6))).mul(glare), face.div(max(lens, 1e-3)))), q: N = vary(positionGeometry.xy);
     const high: N = select(shown, clamp(px, 1.6, 44).div(1080).mul(2).mul(dist).div((cameraProjectionMatrix as N).element(1).y), float(0));
@@ -379,14 +382,14 @@ export class TrafficView {
     return mat;
   }
 
-  /** on the road round a vehicle: the dark under it, the light of its lamps before it, red behind it */
+  /** on the road round a vehicle (`BEHIND` m behind it still): the dark under it, the light of its lamps before it, red behind it */
   private groundMaterial() {
     const mat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
     mat.name = 'town-light';
     const heads: N = at.w, tails: N = fwd.w, under: N = left.w, box: N = data('carSize'), land = [data('landA'), data('landB'), data('landC')], row: N = positionGeometry.y, side: N = positionGeometry.x;
     // the rows: behind it, its tail, its nose, then the places the ground was measured at; its height left and right of the middle at each
     const pick = (list: N[]): N => list.reduce((s, v, i) => s.add(v.mul(step(i - 0.5, row).mul(step(row, i + 0.5)))), float(0));
-    const z: N = pick([box.y.sub(1.7), box.y, box.x, ...LAY.map((m) => box.x.add(m))]).toVar(), half: N = pick([box.z.add(0.9), box.z.add(0.9), box.z.add(0.9), float(2.7), float(4.7), float(6.6)]).toVar();
+    const z: N = pick([box.y.sub(BEHIND), box.y, box.x, ...LAY.map((m) => box.x.add(m))]).toVar(), half: N = pick([box.z.add(1.5), box.z.add(0.9), box.z.add(0.9), float(2.7), float(4.7), float(6.6)]).toVar();
     const l: N = pick([land[0].x, land[0].z, land[1].x, land[1].z, land[2].x, land[2].z]), r: N = pick([land[0].y, land[0].w, land[1].y, land[1].w, land[2].y, land[2].w]), x: N = side.mul(half).toVar();
     const flat = (v: N): N => normalize(vec3(v.x, 0, v.z)), P: N = at.xyz.add(flat(left).mul(x)).add(flat(fwd).mul(z)).add(vec3(0, l.add(r).mul(0.5).add(l.sub(r).mul(0.5).mul(x)).add(0.005), 0)).toVar();
     // Towards the eye along the line of sight until it is 7 cm higher: the picture is the same, and the road does not hide
@@ -400,7 +403,7 @@ export class TrafficView {
     const dark: N = mix(smoothstep(1.1, 0.2, d).mul(0.22), 1, smoothstep(0.6, 0.15, d)).mul(level('under')).mul(lv.z);
     // (`size.w`: m to the one before it, who stands in the light)
     const t: N = max(q.y.sub(size.x), 0), wide: N = t.mul(0.2).add(0.72), side2: N = q.x.div(wide).toVar(), beam: N = exp(side2.mul(side2).negate()).mul(smoothstep(0.4, 3.2, t)).mul(smoothstep(15, 8, t)).mul(smoothstep(size.w.add(0.1), size.w.sub(0.9), t)).div(t.mul(t).mul(0.02).add(1));
-    const b: N = max(size.y.sub(q.y), 0), red: N = exp(q.x.mul(q.x).mul(-1.1)).mul(smoothstep(0.02, 0.3, b)).mul(smoothstep(1.7, 0.7, b));
+    const b: N = max(size.y.sub(q.y), 0), spread: N = q.x.div(b.mul(0.22).add(0.85)), red: N = exp(spread.mul(spread).negate()).mul(smoothstep(0.02, 0.5, b)).mul(smoothstep(BEHIND, 1.2, b)).div(b.mul(b).mul(0.09).add(1));
     const wet: N = wetness;
     const light: N = vec3(1, 0.95, 0.88).mul(beam.mul(lv.x).mul(level('pool'))).add(vec3(1, 0.06, 0.03).mul(red.mul(lv.y).mul(level('red')))).mul(float(1).sub(wet.mul(0.6)));
     // (and what lies in the light shines by its own colour: a stop line four times as much as the asphalt round it. Less than nothing taken away is so much
@@ -532,7 +535,7 @@ export class TrafficView {
     // the ground under its axles, and ahead where that is known (m over the middle)
     const tan = Math.tan(c.pitch), side = Math.tan(c.roll);
     for (let i = 0; i < 6; i++) {
-      const z = i < 3 ? [-half - 1.7, -half, half][i] : half + LAY[i - 3], k = 2 * (i - 3), known = i > 2 && !Number.isNaN(c.lay[k]);
+      const z = i < 3 ? [-half - BEHIND, -half, half][i] : half + LAY[i - 3], k = 2 * (i - 3), known = i > 2 && !Number.isNaN(c.lay[k]);
       (d[o + 12 + 2 * i] = known ? c.lay[k] - c.y : tan * z + side), (d[o + 13 + 2 * i] = known ? c.lay[k + 1] - c.y : tan * z - side);
     }
     (d[o + 24] = build.nose), (d[o + 25] = -half), (d[o + 26] = c.kind.width / 2), (d[o + 27] = l.gap);
