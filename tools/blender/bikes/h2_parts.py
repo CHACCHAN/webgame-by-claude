@@ -49,7 +49,7 @@ def mirrors(soup):
         # (the glass' bed last, 5 mm deep behind the glass)
         return c.smax(c.smin(d, foot, .014), -c.block(np.stack([q[:, 0], q[:, 1] / (1 - .30 * s), q[:, 2]], 1), (0, 0, -.0600), (.158, .058, .026), .004), .001)
 
-    c.cast(soup, 'mirror_shell', f, (.17, .84, .60), (.40, 1.01, .78), 0.0060, group='mirrors', both=True, name='mirror')
+    c.cast(soup, 'mirror_shell', f, (.17, .84, .60), (.40, 1.01, .78), 0.0068, group='mirrors', both=True, name='mirror')
     ring = np.array([(-.0780, -.0278), (.0780, -.0200), (.0780, .0200), (-.0780, .0278)])
     ring = np.array(sk.rounded([tuple(v) for v in ring], .010, 4))
     # (behind the housing's edge, towards the rider)
