@@ -68,7 +68,8 @@ async function main() {
         const q = level === 'f' && P[3 * i] > side ? ({ bulb: 'head', lens: 'head', red_on: 'tail', amber: P[3 * i + 2] > 0 ? 'turn' : 'turnback' } as Record<string, string>)[name] : undefined;
         if (q) for (const [k, x] of [P[3 * i], P[3 * i + 1], P[3 * i + 2], 1].entries()) (sum[q] ??= [0, 0, 0, 0])[k] += x;
       }
-      const size = Math.max(...[0, 1, 2].map((k) => info.box[k + 3] - info.box[k])), thin = (index: Uint32Array) => fewer(index, { P, N, U, sky }, (i) => mirrors[table.names[U[6 * i + 4]]], level === 'f' ? 0.0006 : 0.0025, level === 'f' ? 0.03 : 0.12, size);
+      // (a long vehicle takes its rough level from farther off, as the page does it: `Slot.from`)
+      const size = Math.max(...[0, 1, 2].map((k) => info.box[k + 3] - info.box[k])), afar = Math.max(1, size / 4.7), thin = (index: Uint32Array) => fewer(index, { P, N, U, sky }, (i) => mirrors[table.names[U[6 * i + 4]]], level === 'f' ? 0.0006 : 0.0025 * afar, level === 'f' ? 0.03 : 0.12 * Math.sqrt(afar), size);
       const write = (all: Uint32Array, seen: number) => {
         // (panes stay last: each part is put into the cache's order by itself)
         const solid = thin(all.subarray(0, all.length - seen)), glass = thin(all.subarray(all.length - seen)), join = new Uint32Array(solid.length + glass.length), panes = glass.length;

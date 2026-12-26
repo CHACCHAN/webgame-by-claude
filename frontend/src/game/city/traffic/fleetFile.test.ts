@@ -31,21 +31,22 @@ describe("the town's vehicles in one file (tools/blender/fleet)", () => {
   });
 
   it.each(ALL)('$id has the size the traffic reckons with, stands on its four wheels and is light from a dozen metres on', (k) => {
-    const { list, kind, range } = corners(k.id, 0), body = list.filter((c) => c.look === 'paint'), span = (q: number, l = list) => [Math.min(...l.map((c) => c.p[q])), Math.max(...l.map((c) => c.p[q]))];
+    const { list, kind, range } = corners(k.id, 0), body = list.filter((c) => c.look === 'paint' && c.p[1] < 0.8), span = (q: number, l = list) => [Math.min(...l.map((c) => c.p[q])), Math.max(...l.map((c) => c.p[q]))];
     const [z0, z1] = span(2), [x0, x1] = span(0), [w0, w1] = span(0, body), [y0] = span(1);
     expect(Math.abs(z1 - z0 - k.length)).toBeLessThan(k.heavy ? 0.35 : 0.12);
-    // (the mirrors stand out at the sides)
+    // (the mirrors stand out at the sides, over the doors' handles)
     expect(Math.abs(w1 - w0 - k.width)).toBeLessThan(0.3);
     expect(x1 - x0).toBeLessThan(k.width + 0.75);
     expect(Math.abs(y0)).toBeLessThan(0.012);
     expect(Math.abs(kind.wheel.R - k.wheel!)).toBeLessThan(0.004);
-    // each wheel's corners lie round its hub, and none of the body's stand in for them
+    // each wheel's corners lie round its hub, and none of the body's stand in for them (a lorry's rear wheels are twins)
+    const twins = k.heavy;
     kind.wheel.at.forEach(([x, y, z], i, all) => {
       // (a scooter's two stand twice in the list)
       if (i && all[i - 1].every((q, j) => q === [x, y, z][j])) return;
       const own = list.filter((c) => c.node === i + 1);
       expect(own.length).toBeGreaterThan(200);
-      for (const c of own) if (Math.hypot(c.p[1] - y, c.p[2] - z) > kind.wheel.R + 0.012 || Math.abs(c.p[0] - x) > kind.wheel.w) throw new Error(`a corner of wheel ${i} lies at ${c.p}`);
+      for (const c of own) if (Math.hypot(c.p[1] - y, c.p[2] - z) > kind.wheel.R + 0.012 || Math.abs(c.p[0] - x) > kind.wheel.w * (twins ? 2.3 : 1)) throw new Error(`a corner of wheel ${i} lies at ${c.p}`);
     });
     // (a bus has twenty people on their seats behind its panes, a lorry twelve tyres; of either one or two are near at a time)
     const long = k.length > 10 ? 2 : 1;
@@ -54,7 +55,7 @@ describe("the town's vehicles in one file (tools/blender/fleet)", () => {
   });
 
   it.each(ALL)('$id has its lamps at its ends, left and right alike, somebody at the wheel and glass before him', (k) => {
-    const { list, kind, range } = corners(k.id, 0), sides = kind.glare.map(([x, , z]) => `${Math.sign(x)}${Math.sign(z)}`), at = new Set(list.map((c) => c.look));
+    const { list, kind, range } = corners(k.id, 0), sides = kind.glare.map(([x, , z]) => `${Math.sign(x)}${Math.sign(z)}`), at = new Set(list.map((c) => c.look.replace('_lit', '')));
     expect(sides).toEqual(['11', '-11', '1-1', '-1-1', '11', '-11', '1-1', '-1-1']);
     const rides = k.id === 'scooter';
     for (const look of [...(rides ? ['visor', 'helmet'] : ['glass', 'rubber', 'cabin']), 'skin', 'tyre', 'plate', 'amber']) expect(at, look).toContain(look);

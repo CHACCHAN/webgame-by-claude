@@ -14,7 +14,9 @@ import { TownLife, type Vehicle } from './TownLife';
 import { MODE, Traffic, type Build, type Car, type Ground, type Player } from './Traffic';
 
 const roads = testTown(), web = weave(roads), fleet: Fleet = fleetOf(FLEET);
-const builds: Build[] = FLEET.map((k) => ({ nose: k.length / 2, front: k.length / 2 - 0.85, rear: 0.95 - k.length / 2, track: k.width / 2 - 0.12, radius: 0.32, height: 1.4 }));
+/** (what sticks out before and behind the axles: less than a fifth of a scooter) */
+const out = (k: { length: number }, most: number) => k.length / 2 - Math.min(most, 0.19 * k.length);
+const builds: Build[] = FLEET.map((k) => ({ nose: k.length / 2, front: out(k, 0.85), rear: -out(k, 0.95), track: k.width / 2 - 0.12, radius: 0.32, height: 1.4 }));
 const flat: Ground = { surface: () => 0, heightAt: () => 0, kindAt: () => 0 };
 /** an evening far from the clock's zero, as the real one is */
 const E = 1482000;
@@ -187,17 +189,17 @@ describe('buses', () => {
 
 describe('whoever turns off at a signal', () => {
   const walked = weave(roads, { walkers: true }), over = Array.from({ length: walked.n }, (_, w) => w).filter((w) => walked.crowd[w] > 0);
-  /** those who come to the crosswalks behind a turn, how many while the people are on them, how long they stood before them then, and how long somebody who had leave to go on stood in the junction when the others' green came */
+  /** those who come to the crosswalks behind a turn, how many while the people are on them, how long they stood before them then, and how long somebody who had leave to go on (a second before already) stood in the junction when the others' green came */
   const turned = (web: Web) => {
-    const T = new Timetable(web, roads.controllers, fleet, 7, E) as unknown as Inside, was = { s: new Float64Array(T.n), el: new Int32Array(T.n) }, count = { over: 0, early: 0, waited: 0, late: 0 };
+    const T = new Timetable(web, roads.controllers, fleet, 7, E) as unknown as Inside, was = { s: new Float64Array(T.n), el: new Int32Array(T.n), clear: new Uint8Array(T.n) }, count = { over: 0, early: 0, waited: 0, late: 0 };
     for (let i = 0; i < 1350; i++) {
-      was.s.set(T.s), was.el.set(T.el);
+      was.s.set(T.s), was.el.set(T.el), was.clear.set(T.clear);
       T.step();
       for (const w of over) {
         const z = walked.zebra[w], L = web.length[w], to = web.to[w], own = web.light[w] & 1, g = roads.controllers[web.light[w] >> 1], first = g.cycle * g.split, h = (((T.t + g.offset) % g.cycle) + g.cycle) % g.cycle, since = own ? h - first : h, green = (own ? g.cycle - first : first) - 6, people = since >= 0 && since < Math.min(walked.crowd[w], 0.45 * green);
         const look = (c: number, s: number, before: number) => {
           if (before < z && s >= z) count.over++, people && count.early++;
-          if (T.v[c] < 0.3 && s > 0 && s < z) people && s > z - 3 ? count.waited++ : since > green + 5 && T.clear[c] && count.late++;
+          if (T.v[c] < 0.3 && s > 0 && s < z) people && s > z - 3 ? count.waited++ : since > green + 5 && T.clear[c] && was.clear[c] && count.late++;
         };
         for (let c = T.last[w]; c >= 0; c = T.fore[c]) look(c, T.s[c], was.el[c] === w ? was.s[c] : -1);
         for (let c = T.last[to]; c >= 0; c = T.fore[c]) if (was.el[c] === w) look(c, T.s[c] + L, was.s[c]);

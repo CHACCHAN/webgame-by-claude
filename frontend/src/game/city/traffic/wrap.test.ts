@@ -42,7 +42,7 @@ describe.each([['wrap', CARS], ['town', [...TOWN, ...MOTORWAY]]] as const)('the 
       const i = wrap.ids.indexOf(k.id), at = (c: number, q: number) => wrap.shape[6 * (i * CORNERS + c) + q] / 1000, all = Array.from({ length: CORNERS }, (_, c) => c);
       const long = Math.max(...all.map((c) => at(c, 2))) - Math.min(...all.map((c) => at(c, 2))), wide = Math.max(...all.map((c) => at(c, 0))) - Math.min(...all.map((c) => at(c, 0)));
       expect(Math.abs(long - k.length), `${k.id} is ${long} m long`).toBeLessThan(0.35);
-      expect(Math.abs(wide - k.width), `${k.id} is ${wide} m wide`).toBeLessThan(0.45);
+      expect(Math.abs(wide - k.width), `${k.id} is ${wide} m wide`).toBeLessThan(k.heavy ? 0.5 : 0.45); // (with its mirrors)
     }
   });
 });
