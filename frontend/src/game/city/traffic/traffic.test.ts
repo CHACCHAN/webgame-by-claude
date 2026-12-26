@@ -480,14 +480,15 @@ describe('a vehicle in a bend', () => {
           const turn = Math.atan2(Math.sin(c.heading - p[2]), Math.cos(c.heading - p[2]));
           // (the way it points in the middle of the frame)
           const mid = p[2] + turn / 2, aside = Math.abs((x - p[0]) * Math.cos(mid) - (z - p[1]) * Math.sin(mid)) / dt;
-          slip = Math.max(slip, aside);
+          slip = Math.max(slip, aside / c.v);
           if (Math.abs(turn) / dt > 0.25) bends++;
         }
         was.set(c, [x, z, c.heading]);
       }
     }
     expect(bends).toBeGreaterThan(2000);
-    expect(slip).toBeLessThan(0.08);
+    // (the angle between where it points and where its rear axle goes: under two degrees, where a lane is laid round a corner of 2.5 m too)
+    expect(slip).toBeLessThan(0.03);
   });
 });
 

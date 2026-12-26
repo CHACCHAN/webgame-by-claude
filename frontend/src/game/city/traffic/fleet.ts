@@ -19,12 +19,16 @@ export interface Kind {
   parks?: number;
   /** it waits at the kerbs of the quarters that live by night for those who want to go home */
   waits?: boolean;
+  /** … of a hundred of those that stop at the kerb for a moment to deliver or to let somebody out (`parking.ts`, `DROP`) */
+  drops?: number;
   /** a truck or a bus: the streets it keeps to; its engine is a diesel and its brakes let air off */
   heavy?: Heavy;
   /** no engine is heard */
   electric?: boolean;
   /** one of the town's own vehicles (`public/models/traffic/<id>.glb` from tools/blender/traffic), not a car of the game */
   town?: boolean;
+  /** … one of those that are all in one file (`fleet.bin` from tools/blender/fleet): real panes, a cabin, lamps with an inside */
+  whole?: boolean;
   /** paints, for the town's own ones; the game's cars take their maker's (`trafficPaints`) */
   paints?: string[];
   /** m: the wheels' radius, for the town's own ones */
@@ -45,11 +49,11 @@ export const NIGHT = [{ x: -525, z: 490, r: 330 }, { x: -135, z: 1090, r: 170 },
  * colour named twice is twice as frequent.
  */
 export const TOWN: Kind[] = [
-  { id: 'taxi', town: true, length: 4.4, width: 1.695, mass: 1480, share: 33, parks: 0, waits: true, wheel: 0.3, paints: ['#181a30'] },
-  { id: 'keivan', town: true, length: 3.395, width: 1.475, mass: 1000, share: 14, wheel: 0.268, paints: ['#e9eae8', '#e9eae8', '#e9eae8', '#a9adb0'] },
-  { id: 'hatchback', town: true, length: 4, width: 1.695, mass: 1100, share: 20, wheel: 0.305, paints: ['#e3e4e3', '#e3e4e3', '#121315', '#121315', '#a7abae', '#5c6064', '#7a1216', '#24406b'] },
-  { id: 'minivan', town: true, length: 4.69, width: 1.695, mass: 1750, share: 17, wheel: 0.318, paints: ['#e4e4e1', '#e4e4e1', '#e4e4e1', '#101113', '#101113', '#101113', '#9ea2a6', '#4a4d52'] },
-  { id: 'truck', town: true, length: 6.2, width: 1.9, mass: 4500, share: 11, wheel: 0.37, paints: ['#e2e4e3'], heavy: { streets: [4, 7], bend: 6.5, pull: 0.65 } },
+  { id: 'taxi', town: true, whole: true, length: 4.4, width: 1.695, mass: 1480, share: 33, parks: 0, waits: true, drops: 24, wheel: 0.3, paints: ['#181a30'] },
+  { id: 'keivan', town: true, length: 3.395, width: 1.475, mass: 1000, share: 14, drops: 34, wheel: 0.268, paints: ['#e9eae8', '#e9eae8', '#e9eae8', '#a9adb0'] },
+  { id: 'hatchback', town: true, length: 4, width: 1.695, mass: 1100, share: 20, drops: 8, wheel: 0.305, paints: ['#e3e4e3', '#e3e4e3', '#121315', '#121315', '#a7abae', '#5c6064', '#7a1216', '#24406b'] },
+  { id: 'minivan', town: true, length: 4.69, width: 1.695, mass: 1750, share: 17, drops: 12, wheel: 0.318, paints: ['#e4e4e1', '#e4e4e1', '#e4e4e1', '#101113', '#101113', '#101113', '#9ea2a6', '#4a4d52'] },
+  { id: 'truck', town: true, length: 6.2, width: 1.9, mass: 4500, share: 11, drops: 22, wheel: 0.37, paints: ['#e2e4e3'], heavy: { streets: [4, 7], bend: 6.5, pull: 0.65 } },
   { id: 'bus', town: true, length: 10.5, width: 2.49, mass: 11000, share: 5, wheel: 0.478, paints: ['#e6e2d3'], heavy: { streets: [5, 6], bend: 10, pull: 0.55, calls: 15 } },
 ];
 

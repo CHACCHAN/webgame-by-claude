@@ -1,6 +1,6 @@
 // How many people a place has: by how lively its quarter is, by its street, and by what the city is known for (the lanes
 // of Kabukichō, the squares before the stations, the streets round Shinjuku station on a Saturday night). In persons a
-// square metre of the strip they walk on, by night; half as many in the rain, at dawn hardly any but near the stations.
+// square metre of the strip they walk on, by night; half as many in the rain and in the morning, but near the stations.
 import { ROAD, USE, type CityIndex, type Roads, type Sheet } from '../format';
 import { lifeOf } from '../towns';
 import { CLOSED } from '../traffic/fleet';
@@ -37,8 +37,8 @@ const FULL: readonly (readonly [string, number, number, number, number, number, 
 const OUT = 100, BESIDE = 12;
 /** what a station not named above adds round it */
 const STATION: readonly [number, number, number] = [55, 0.012, 0.8];
-/** what is left of the night's people in the rain and at dawn; at dawn near a station */
-const RAIN = 0.5, DAWN = 0.04, FIRST = 0.3;
+/** what is left of the night's people in the rain and in the morning; in the morning near a station (every shop is open then: at 0.04 the pavements before them were empty) */
+const RAIN = 0.5, DAWN = 0.55, FIRST = 1;
 
 /** the share of the night's people that is there at an hour, where so much of the crowd is a station's */
 export const hourly = (hour: string, station: number) => (hour === 'rain' ? RAIN : hour === 'dawn' ? DAWN + (FIRST - DAWN) * station : 1);

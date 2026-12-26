@@ -239,7 +239,7 @@ interface Laid {
 const NOTHING = new Float64Array(2);
 /** m: vehicles beside each other stay this far apart, middle to middle; the cells in which the streets are found */
 const ABREAST = 2.4, CELL = 32;
-/** m a lane lies further from the kerb where taxis wait at it */
+/** m a lane lies further from the kerb where taxis wait at it, or somebody has stopped */
 const ASIDE = 0.6;
 
 export class Tracks {
@@ -321,7 +321,7 @@ export class Tracks {
       placeOn(this.course(p.street), p, Math.min(p.length, s - p.at), at);
       (px[i] = at[0]), (pz[i] = at[1]), (ox[i] = at[2]), (oz[i] = at[3]);
       const mine = both[p.back ? 1 : 0], other = both[p.back ? 0 : 1];
-      if ((st as Ranked).ranks) ranks[i] = ASIDE;
+      if ((st as Ranked).ranks || (st as Ranked).drops) ranks[i] = ASIDE;
       for (let u = 0; u < r.lanes; u++) o[u][i] = mine[u] * sign;
       if (st.level !== 0) {
         deck[i] = 1;

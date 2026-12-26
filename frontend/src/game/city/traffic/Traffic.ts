@@ -186,8 +186,8 @@ export class Car {
 
   body: Body | null = null;
 
-  /** `home`: where it stands parked (it has no time then); `waits`: a taxi, its driver at the wheel */
-  constructor(readonly key: number, readonly epoch: number, readonly id: number, readonly type: number, readonly kind: Kind, readonly build: Build, readonly home: { x: number; z: number; heading: number; waits?: boolean } | null = null) {
+  /** `home`: where it stands parked (it has no time then); `waits`: a taxi, its driver at the wheel; `stops`: it has stopped at the kerb for a moment, its hazard lights on */
+  constructor(readonly key: number, readonly epoch: number, readonly id: number, readonly type: number, readonly kind: Kind, readonly build: Build, readonly home: { x: number; z: number; heading: number; waits?: boolean; stops?: boolean } | null = null) {
     if (home) (this.mode = MODE.parked), (this.shown = true), (this.x = home.x), (this.z = home.z), (this.heading = home.heading), (this.age = 9);
   }
 }
@@ -890,7 +890,7 @@ export class Traffic {
     // nobody looks: back into its place
     if (c.home) {
       if (this.seen(c.x, c.y, c.z) || this.seen(c.home.x, c.y, c.home.z)) return;
-      (c.mode = MODE.parked), (c.x = c.home.x), (c.z = c.home.z), (c.heading = c.home.heading), (c.y = NaN), (c.blink = c.vx = c.vz = c.v = c.w = c.offX = c.offZ = c.force = 0);
+      (c.mode = MODE.parked), (c.x = c.home.x), (c.z = c.home.z), (c.heading = c.home.heading), (c.y = NaN), (c.vx = c.vz = c.v = c.w = c.offX = c.offZ = c.force = 0), (c.blink = c.home.stops ? 2 : 0);
       if (c.body) this.stand(c.body, c);
       return this.tame(c);
     }

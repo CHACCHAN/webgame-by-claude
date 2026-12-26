@@ -9,7 +9,7 @@ import { roll } from './timetable';
 /** the raster everything is decided on: cells of half a metre */
 const CELL = 0.5, N = SHEET / CELL, T = N / PER, CM = 100 * CELL, SIDE = N;
 /** m: a bay's width and depth, the aisle before it, and what a way in needs beside its middle */
-export const BAY = { wide: 2.5, deep: 5.2, aisle: 4.5, way: 1.15 };
+export const BAY = { wide: 2.5, deep: 5.2, aisle: 4.5, way: 1.15, stop: 0.97, middle: 2.8 };
 /** bays in a row at least; how many of a hundred are taken; vehicles in one yard at most */
 const ROW = 2, TAKEN = 0.34, MOST = 7;
 /** m kept clear before a front with doors */
@@ -30,16 +30,26 @@ const KERB = 6.8, STEP = 6.5, ONE_IN = 0.2, CROSS = 5, STOP = 10, PASS = 3.6;
  * and of the places in them are taken. There are signs against it, and there they stand, a driver in every one.
  */
 const RANK = { wide: [8.4, 14], step: 5.9, row: 6, rows: 0.75, taken: 0.85 };
+/**
+ * Whoever delivers or fetches somebody, on the streets everywhere else that are as wide as that: at the kerb with his hazard lights on, one in so
+ * many of the places of `step` m; `off` m from the junctions' mouths, where the lanes begin to swing towards their ways across.
+ */
+const DROP = { step: 7.4, taken: 0.55, off: 15 };
 /** a street with such places at its kerbs: who drives there keeps off them (`tracks.ts`) */
-export type Ranked = Street & { ranks?: boolean };
+export type Ranked = Street & { ranks?: boolean; drops?: boolean };
 export function rank(roads: Roads, quarters: readonly { x: number; z: number; r: number }[]) {
   for (const s of roads.streets as Ranked[]) {
     const n = s.line.length, x = (s.line[0] + s.line[n - 2]) / 20, z = (s.line[1] + s.line[n - 1]) / 20, wide = (s.l + s.r) / 10;
-    if (s.cls === ROAD.tertiary && !s.level && !s.link && s.fwd === 1 && s.back === 1 && wide >= RANK.wide[0] && wide < RANK.wide[1] && quarters.some((q) => sq(q.x - x) + sq(q.z - z) < q.r * q.r)) s.ranks = true;
+    if (s.cls < ROAD.tertiary || s.cls > ROAD.primary || s.level || s.link || s.fwd !== 1 || s.back !== 1 || wide < RANK.wide[0] || wide >= RANK.wide[1]) continue;
+    if (s.cls === ROAD.tertiary && quarters.some((q) => sq(q.x - x) + sq(q.z - z) < q.r * q.r)) s.ranks = true;
+    // (a centre line far off the middle leaves no room on one side)
+    else s.drops = Math.min(s.l, s.r) >= 42;
   }
 }
 
-/** numbers a vehicle: x, z (m), heading, dice (0 … 1: which vehicle it is; 1 … 2: a taxi that waits); numbers a line painted between two bays: x, z of both ends */
+/** how one stands, before its dice's point: 0 backed into a bay; a taxi that waits; stopped at the kerb for a moment, its hazard lights on; parked at the kerb; head first in a bay */
+export const HOW = { waits: 1, stops: 2, kerb: 3, ahead: 4 };
+/** numbers a vehicle: x, z (m), heading, dice (`HOW` + 0 … 1: which vehicle it is); numbers a line painted between two bays: x, z of both ends */
 export const STAND = 4, STRIPE = 4;
 export interface Parked {
   stands: Float32Array;
@@ -290,8 +300,8 @@ export function park(sheet: Sheet, roads: Roads | null = null, shut: readonly St
         if (roll(a, b, 0x9a7) >= TAKEN) continue;
         there++;
         // backed in, most of them; nobody stands quite straight
-        const back = roll(a, b, 0x51) < 0.82, off = (roll(a, b, 0x77) - 0.5) * 0.24, d = 0.45 + 2.35 + (roll(a, b, 0x3b) - 0.3) * 0.3;
-        stands.push(x + nx * d + ux * off, z + nz * d + uz * off, Math.atan2(back ? nx : -nx, back ? nz : -nz) + (roll(a, b, 0xc1) - 0.5) * 0.05, roll(a, b, 0x15));
+        const back = roll(a, b, 0x51) < 0.82, off = (roll(a, b, 0x77) - 0.5) * 0.24, d = BAY.middle;
+        stands.push(x + nx * d + ux * off, z + nz * d + uz * off, Math.atan2(back ? nx : -nx, back ? nz : -nz) + (roll(a, b, 0xc1) - 0.5) * 0.05, (back ? 0 : HOW.ahead) + roll(a, b, 0x15));
       }
       s += n * BAY.wide + 0.5;
     }
@@ -330,7 +340,7 @@ function kerbs(sheet: Sheet, g: Uint8Array, roads: Roads, shut: readonly Strip[]
   };
   for (const [n, s] of (roads.streets as Ranked[]).entries()) {
     const wide = (s.l + s.r) / 10, alone = s.oneway && !s.level && !s.link && s.cls === ROAD.street && s.fwd <= 1 && wide >= KERB;
-    if (!alone && !s.ranks) continue;
+    if (!alone && !s.ranks && !s.drops) continue;
     if (s.line.every((v, i) => (i % 2 ? v < 10 * z0 || v > 10 * (z0 + SHEET) : v < 10 * x0 || v > 10 * (x0 + SHEET)))) continue;
     const c = courseOf(s), end = c.length - s.mb / 10 - 9;
     if (s.ranks) {
@@ -344,6 +354,16 @@ function kerbs(sheet: Sheet, g: Uint8Array, roads: Roads, shut: readonly Strip[]
       }
       continue;
     }
+    if (s.drops) {
+      for (const way of [1, -1]) for (let m = s.ma / 10 + DROP.off, k = 0; m < c.length - s.mb / 10 - DROP.off; m += DROP.step, k++) {
+        const own = 2 * k + (way > 0 ? 0 : 1);
+        if (roll(n, own, 0x3d7) >= DROP.taken) continue;
+        along(c, m, p);
+        const dx = way * p[2], dz = way * p[3], o = (way > 0 ? s.l : s.r) / 10 - 0.25 - 0.9, x = p[0] + dz * o, z = p[1] - dx * o;
+        if (room(x, z, dx, dz)) out.push(x, z, Math.atan2(dx, dz), 2 + roll(n, own, 0x15));
+      }
+      continue;
+    }
     let free = true;
     for (let m = 0; m < c.length && free; m += 4) along(c, m, p), (free = clear(signs, 2, p[0], p[1], wide / 2 + 3));
     if (!free) continue;
@@ -354,7 +374,7 @@ function kerbs(sheet: Sheet, g: Uint8Array, roads: Roads, shut: readonly Strip[]
       const [, , dx, dz] = p, o = s.l / 10 - 0.25 - 0.92, x = p[0] + dz * o, z = p[1] - dx * o;
       // (not in a quarter for people on foot)
       if (shut.some((q) => q.pts.length === 4 && sq(q.pts[0] - x) + sq(q.pts[1] - z) < q.r * q.r && q.pts[0] === q.pts[2])) continue;
-      if (room(x, z, dx, dz)) out.push(x, z, Math.atan2(dx, dz), roll(n, k, 0x15));
+      if (room(x, z, dx, dz)) out.push(x, z, Math.atan2(dx, dz), HOW.kerb + roll(n, k, 0x15));
     }
   }
 }

@@ -99,17 +99,19 @@ describe('the people of a small town', () => {
     }
   });
 
-  it('are fewer in the rain and hardly any at dawn, and none who is not there by night', () => {
+  it('are fewer in the rain and in the morning, and none who is not there by night', () => {
     const [night, rain, dawn] = ['night', 'rain', 'dawn'].map((h) => {
       const c = make();
       c.region(0, 0)!.think(START, 60, h, M, M, 400);
       return new Set(c.region(0, 0)!.parties.map((p) => p.id));
     });
     for (const s of [rain, dawn]) for (const id of s) expect(night.has(id)).toBe(true);
-    for (const id of dawn) expect(rain.has(id)).toBe(true);
+    for (const id of rain) expect(dawn.has(id)).toBe(true);
     expect(rain.size / night.size).toBeGreaterThan(0.35);
     expect(rain.size / night.size).toBeLessThan(0.65);
-    expect(dawn.size / night.size).toBeLessThan(0.15);
+    // (every shop is open then)
+    expect(dawn.size / night.size).toBeGreaterThan(0.4);
+    expect(dawn.size / night.size).toBeLessThan(0.9);
   });
 
   it('wait at the red light with their faces to the road, and all of them get over in one green', () => {

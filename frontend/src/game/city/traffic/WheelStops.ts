@@ -9,7 +9,7 @@ import { BAY } from './parking';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 /** bays that have them at once; m from the bay's back to their middle, from the bay's middle to each */
-const MOST = 200, BACK = 0.72, ASIDE = 0.62;
+const MOST = 200, BACK = BAY.stop - 0.25, ASIDE = 0.62;
 
 /**
  * The bays between lines that lie side by side (`lines`: x, y, z of both ends, the first at the bay's back): x, y, z of the
