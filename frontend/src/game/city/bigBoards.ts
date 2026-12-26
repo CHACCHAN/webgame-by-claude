@@ -1,7 +1,7 @@
 // What the avenues are lit by: boards on the roofs, on the side walls that stand over a lower neighbour, along a front over its shops and as tall as two of its
 // storeys (`tools/city/signs/big.js`: one word, one picture, to be read over forty metres). Wide streets have them, and the quarters that live by
 // night; a lane has none. DOM-free: placed by the city's workers.
-import type { Wall } from './format';
+import { TILE, type Wall } from './format';
 import { FRONT, HAS } from './fronts';
 import { pack565, type Look, type Walls } from './houses';
 import { Dice, STUFF, paint, type Solids, type V3 } from './mesh';
@@ -14,6 +14,10 @@ const ROOF = [0, 0, 0, 0.03, 0.2, 0.34, 0.46, 0.5], SIDE = [0, 0, 0, 0.1, 0.4, 0
 /** the boards twice as wide as high (L), and what the sides of the case show: [a square one (O), a tall one (G)], −1: any */
 const PAIRS: readonly (readonly [number, number])[] = [[0, -1], [1, 3], [-1, 0], [-1, 2], [2, -1], [4, -1], [-1, -1], [-1, 7], [5, -1], [-1, 7], [3, -1], [-1, 5], [1, 3], [-1, -1], [7, -1], [-1, 5]];
 const COUNT = { L: 16, G: 8, M: 2, O: 8 } as const;
+/** the boards of one firm, on whatever shape: a street shows it once, not on the roof, along a front and round the corner at the same time */
+const FIRMS: readonly (readonly string[])[] = [['L0', 'M0', 'O0'], ['L1', 'G3', 'O1'], ['L2', 'G0'], ['L3', 'G2'], ['L5', 'O4'], ['L10', 'O3'], ['L11', 'M1']];
+const FIRM = new Map(FIRMS.flatMap((f) => f.map((k) => [k, f[0]] as const)));
+const firm = (region: Region, i: number) => `big ${FIRM.get(region + i) ?? region + i}`;
 /** a big board's light beside a small sign's: it is seen from afar, and is not the brightest thing in the street */
 const LEVEL = 0.66;
 /** `FACADE.sign` by night, as in `shops.ts` */
@@ -24,19 +28,27 @@ const STEEL = paint('#5d6264', STUFF.metal), BACK = paint('#6b6e6c', STUFF.metal
 export const seenFrom = (w: Wall) => (w.street >= 2 && w.gap >= 6 ? Math.max(w.street, w.gap - 2) : w.street);
 /** … and how much more a quarter has that lives by night */
 const life1 = (l: Look) => 0.35 + 0.75 * l.life + 1.5 * Math.max(0, l.life - 0.7);
-/** the first of a few draws that is not up yet within `r` m */
+/** how far the nearest board of that firm is from a place (m; of those the tile has so far) */
+function nearest(out: FrontOut, region: Region, i: number, x: number, z: number) {
+  const at = out.names.get(firm(region, i));
+  let near = 1e9;
+  if (at) for (let j = 0; j < at.length; j += 2) near = Math.min(near, Math.hypot(at[j] - x, at[j + 1] - z));
+  return near;
+}
+/**
+ * The first of a few draws whose firm has none up yet within `r` m. A tile does not know its neighbours: each draws first from a share of the pictures that the tiles
+ * beside it leave alone (half of eight, a quarter of sixteen).
+ */
 function draw(out: FrontOut, region: Region, f: Plane, u: number, r: number, d: Dice): number {
-  const n = COUNT[region as keyof typeof COUNT], x = f.x(u), z = f.z(u);
+  const n = COUNT[region as keyof typeof COUNT], x = f.x(u), z = f.z(u), tx = Math.floor(x / TILE) & 1, tz = Math.floor(z / TILE) & 1, parts = n > 8 ? 4 : n > 2 ? 2 : 1, own = parts > 2 ? tx + 2 * tz : (tx + tz) % parts;
   let best = 0, far = -1;
-  for (let k = 0; k < 8; k++) {
-    const i = d.int(n), at = out.names.get(region + i);
-    let near = 1e9;
-    if (at) for (let j = 0; j < at.length; j += 2) near = Math.min(near, Math.hypot(at[j] - x, at[j + 1] - z));
+  for (let k = 0; k < 10; k++) {
+    const i = k < 4 ? parts * d.int(n / parts) + own : d.int(n), near = nearest(out, region, i, x, z);
     if (near > far) (best = i), (far = near);
     if (far > r) break;
   }
-  const at = out.names.get(region + best);
-  at ? at.push(x, z) : out.names.set(region + best, [x, z]);
+  const key = firm(region, best), at = out.names.get(key);
+  at ? at.push(x, z) : out.names.set(key, [x, z]);
   return best;
 }
 /** a cell on any upright rectangle, seen from its front */
@@ -169,7 +181,15 @@ export function frontBoards(out: FrontOut, f: Plane, l: Look, w: Wall, top: numb
   // ---- a band over the shops, before the windows of the first storey
   if (L > 8.6 && d.chance(p)) {
     const h = Math.min(H * 0.98, (L - 1) / 4, 3.6), W = 4 * h, y = l.ground + 0.42, u = d.pick([0.5, (L - W) / 2, L - 0.5 - W]);
-    if (y + h < top - 0.4 && free(u, u + W, y, y + h)) flat(out, f, 'M', draw(out, 'M', f, L / 2, 300, d), u, u + W, y, y + h, d), take(u, u + W, y, y + h);
+    if (y + h < top - 0.4 && free(u, u + W, y, y + h)) {
+      // (there are two pictures of that shape: most have two boards of two firms beside each other instead, as one sees them)
+      if (d.chance(0.25) && [0, 1].some((i) => nearest(out, 'M', i, f.x(L / 2), f.z(L / 2)) > 300)) flat(out, f, 'M', draw(out, 'M', f, L / 2, 300, d), u, u + W, y, y + h, d);
+      else {
+        const w = W / 2 - 0.12, one = d.chance(0.3) ? d.int(2) : -1;
+        for (const k of [0, 1]) if (k !== one) { const a = u + k * (W / 2 + 0.12); flat(out, f, 'L', draw(out, 'L', f, a + w / 2, 200, d), a, a + w, y + 0.06, y + 0.06 + w / 2, d); }
+      }
+      take(u, u + W, y, y + h);
+    }
   }
   // ---- one as tall as two storeys, before a row of windows
   // (a long one in such a quarter has two)

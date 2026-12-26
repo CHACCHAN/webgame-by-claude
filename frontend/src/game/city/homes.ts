@@ -145,8 +145,8 @@ export function planHome(b: Building, l: Look, planes: Plane[], faces: Face[], l
   return { wall, u, yard, open: yard < 0.7 || d.chance(0.3) };
 }
 
-/** a condenser before the wall, its fan to the street */
-function condenser(s: Solids, f: Plane, u: number, y: number, o: number) {
+/** a condenser before the wall, its fan to the street; `hung`: on a bracket, which hides its feet's sides (what no eye reaches is not built: there are hundreds to a tile) */
+function condenser(s: Solids, f: Plane, u: number, y: number, o: number, hung = false) {
   f.box(s, u - 0.39, u + 0.39, y + 0.06, y + 0.62, o, o + 0.28, IVORY);
   const k = s.count, r = 0.235;
   for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
@@ -154,7 +154,7 @@ function condenser(s: Solids, f: Plane, u: number, y: number, o: number) {
     s.vertex(q[0], q[1], q[2], f.nx, 0, f.nz, [a, b, 0, STUFF.fan]);
   }
   s.index.push3(k, k + 1, k + 2), s.index.push3(k, k + 2, k + 3);
-  for (const q of [-0.28, 0.28]) f.box(s, u + q - 0.04, u + q + 0.04, y, y + 0.06, o, o + 0.3, DARK, 11);
+  for (const q of [-0.28, 0.28]) f.box(s, u + q - 0.04, u + q + 0.04, y, y + 0.06, o, o + 0.3, DARK, hung ? 8 : 11);
 }
 
 /** leaves: a ball that is not round */
@@ -271,10 +271,10 @@ export function dress(out: HomeOut, b: Building, l: Look, sides: Side[], plan: P
         f.box(low, q.u0 - 0.05, q.u1 + 0.05, q.y0 - 0.045, q.y0, 0, 0.06, frame, 27);
         if (gratings && q.row === 0 && wide < 2.4 && d.chance(0.6)) {
           for (let k = 1, n = Math.round(wide / 0.13); k < n; k++) f.box(low, q.u0 + (wide * k) / n - 0.012, q.u0 + (wide * k) / n + 0.012, q.y0 + 0.02, q.y1 - 0.02, 0.05, 0.075, frame, 11);
-          for (const y of [q.y0 + 0.05, q.y1 - 0.07]) f.box(low, q.u0, q.u1, y, y + 0.03, 0.045, 0.08, frame);
+          for (const y of [q.y0 + 0.05, q.y1 - 0.07]) f.box(low, q.u0, q.u1, y, y + 0.03, 0.045, 0.08, frame, 56);
         } else if (rails && q.row > 0 && !under) {
-          for (const y of [0.18, 0.36, 0.54]) f.box(low, q.u0 + 0.02, q.u1 - 0.02, q.y0 + y, q.y0 + y + 0.028, 0.1, 0.13, frame, 63);
-          for (const u of [q.u0 + 0.02, q.u1 - 0.05]) f.box(low, u, u + 0.03, q.y0 + 0.02, q.y0 + 0.58, 0.02, 0.13, frame, 63);
+          for (const y of [0.18, 0.36, 0.54]) f.box(low, q.u0 + 0.02, q.u1 - 0.02, q.y0 + y, q.y0 + y + 0.028, 0.1, 0.13, frame, 56);
+          for (const u of [q.u0 + 0.02, q.u1 - 0.05]) f.box(low, u, u + 0.03, q.y0 + 0.02, q.y0 + 0.58, 0.02, 0.13, frame, 43);
         }
       }
       // ---- the room's condenser: on the ground with its duct up the wall, or hung under the window
@@ -282,7 +282,7 @@ export function dress(out: HomeOut, b: Building, l: Look, sides: Side[], plan: P
       if (hung || w.gap < 3 || shop) {
         if (q.row > 11 || q.y0 - floorOf(l, q.row) < 0.72 || (shop && q.row === 1)) continue;
         const u = q.u0 + 0.45 + d.next() * Math.max(0, q.u1 - q.u0 - 0.9), y = q.y0 - 0.74;
-        condenser(low, f, u, y, 0.08), f.box(low, u - 0.4, u + 0.4, y - 0.03, y, 0, 0.36, GREY, 63), f.box(low, u + 0.41, u + 0.47, y + 0.2, q.y0 + 0.35, 0, 0.06, IVORY);
+        condenser(low, f, u, y, 0.08, true), f.box(low, u - 0.4, u + 0.4, y - 0.03, y, 0, 0.36, GREY, 43), f.box(low, u + 0.41, u + 0.47, y + 0.2, q.y0 + 0.35, 0, 0.06, IVORY, 11);
         continue;
       }
       const stand = groundUnit(list, q, f, boxed ? 0.52 : 0.17);
