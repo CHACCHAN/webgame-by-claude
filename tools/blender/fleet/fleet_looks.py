@@ -19,13 +19,13 @@ def look(name, c=(0.02, 0.02, 0.02), r=0.6, m=0.0, g=0.0, lamp=(0, 0, 0, 0), glo
 look('paint', 0.0, 0.42, g=1.0, paint=1)
 look('letter', 0.0, 0.42, g=1.0, paint=2)               # what is stuck on the paint: the atlas's own colours where its alpha says so
 look('piano', 0.008, 0.12, g=0.9)                       # black gloss: pillars, grille bars
-look('trim', 0.034, 0.62)                               # grained black plastic
+look('trim', 0.026, 0.72)                               # grained black plastic
 look('trim_grey', 0.10, 0.6)
 look('rubber', 0.014, 0.75)
 look('frit', 0.006, 0.35, g=0.5)                        # the black print under a pane's edge
 look('chrome', 0.62, 0.12, 1.0, 1.0)
 look('satin', 0.42, 0.34, 1.0, 0.35)                    # satin metal: roof rails, badges
-look('tyre', 0.021, 0.85)
+look('tyre', 0.018, 0.88)
 look('tread', 0.008, 0.9)
 look('alloy', (0.50, 0.51, 0.52), 0.30, 0.9, 0.45)
 look('alloy_dark', 0.05, 0.32, 0.6, 0.5)
@@ -73,13 +73,13 @@ look('helmet', (0.58, 0.58, 0.57), 0.22, g=0.6)
 look('lamp_dark', 0.020, 0.35, g=0.3)
 look('lamp_grey', (0.18, 0.18, 0.19), 0.35, 0.4, 0.3)
 look('mirror', 0.80, 0.10, 1.0, 1.0, lamp=(0.05, 0, 0, 0))            # a reflector: lit by its own bulb
-look('mirror_red', (0.55, 0.05, 0.035), 0.16, 0.8, 0.7, lamp=(0, 0.20, 0.32, 0))
+look('mirror_red', (0.55, 0.05, 0.035), 0.16, 0.8, 0.7, lamp=(0, 0.50, 0.16, 0))
 look('bulb', (0.55, 0.57, 0.62), 0.12, g=0.7, lamp=(1.9, 0, 0, 0))
 look('drl', (0.50, 0.51, 0.53), 0.25, g=0.4, lamp=(0.9, 0, 0, 0))
 look('lens', (0.10, 0.11, 0.13), 0.06, g=1.0, lamp=(1.3, 0, 0, 0))    # a projector's glass eye
-# (no brighter: the tone mapping makes salmon of a red over 0.8)
-look('red', (0.20, 0.006, 0.005), 0.12, g=0.8, lamp=(0, 0.14, 0.22, 0))
-look('red_on', (0.30, 0.010, 0.008), 0.15, g=0.5, lamp=(0, 0.42, 0.42, 0))
+# (a lamp's level: 0.35 × the second number while it runs, the second + 1.5 × the third while it brakes; no brighter: the tone mapping makes salmon of a red over 0.8)
+look('red', (0.20, 0.006, 0.005), 0.12, g=0.8, lamp=(0, 0.50, 0.17, 0))
+look('red_on', (0.30, 0.010, 0.008), 0.15, g=0.5, lamp=(0, 0.50, 0.36, 0))
 look('red_stop', (0.20, 0.006, 0.005), 0.15, g=0.5, lamp=(0, 0, 0.85, 0))
 look('amber', (0.42, 0.13, 0.010), 0.14, g=0.6, lamp=(0, 0, 0, 1.5))
 look('clear', (0.34, 0.35, 0.36), 0.14, 0.5, 0.7)
@@ -97,7 +97,7 @@ look('glass', (0.012, 0.016, 0.014), 0.04, g=1.0, see=0.24)
 look('glass_dark', (0.006, 0.007, 0.008), 0.04, g=1.0, see=0.80)
 look('visor', (0.02, 0.02, 0.025), 0.06, g=0.8, see=0.45)
 look('glass_lamp', (0.02, 0.02, 0.02), 0.04, g=1.0, see=0.06)
-look('glass_red', (0.16, 0.004, 0.003), 0.05, g=1.0, see=0.45, lamp=(0, 0.06, 0.12, 0))
+look('glass_red', (0.16, 0.004, 0.003), 0.05, g=1.0, see=0.45, lamp=(0, 0.17, 0.05, 0))
 
 # ---- in a bus by night its lamps burn: what stands in it is lit (the clothes stay in their order)
 look('tube', (0.80, 0.80, 0.76), 0.5, glow=(1.6, 0, 0))
