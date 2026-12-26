@@ -11,6 +11,9 @@ const MORE: readonly (readonly [number, number, number, number])[] = [
   [6.44, 0.16, 0.009, 1.1], [5.93, -0.17, 0.017, 1.5], [5.54, 0.2, 0.012, 2.1], [8.28, 0.16, 0.017, 1.9], [5.36, -0.13, 0.008, 1.3], [8.95, -0.21, 0.011, 1.2], [11.4, -0.25, 0.011, 1], [8.65, -0.21, 0.014, 1.4],
 ];
 
+/** heights on a pole a lead comes from, and goes to (m) */
+const LINES = [8.95, 8.65, 8.28, 7.3, 6.44, 5.93, 5.93, 5.54, 5.36], ENDS = [10.4, 9.4, 8.4, 7.1, 6.2, 5.7, 5.2, 4.8];
+
 /** `poles`: x, the ground there, z (m, from the tile's corner); `trees`: x, z; `y`: the ground */
 export function lines(r: Relief, wires: Wires, runs: readonly Run[], poles: readonly (readonly number[])[], trees: readonly { x: number; z: number }[], buildings: Parameters<typeof inTheWay>[0], y: (x: number, z: number) => number) {
   const hang = (a: V3, b: V3, w: number, deep: number) => {
@@ -43,6 +46,13 @@ export function lines(r: Relief, wires: Wires, runs: readonly Run[], poles: read
     for (let k = d.chance(0.75) ? 1 + d.int(3) : 0, h = d.range(0, 2 * Math.PI), y0 = d.range(4.7, 5.2); k > 0; k--, h += d.range(1.4, 3.4), y0 += d.range(0.35, 1.1)) {
       const o = 0.145, q = d.range(1, 1.5);
       r.put(PART.loops, a[0] + Math.sin(h) * o, a[1] + y0, a[2] + Math.cos(h) * o, h, { dirt: 0.4, sx: q, sy: q * d.range(0.85, 1.15), sz: 1.3 });
+    }
+    // ---- leads from one line to another, over and under each other, none of them tight: what makes such a pole look like a nest from below
+    const ways = wired.flatMap(([x0, z0, x1, z1]) => { const L = Math.hypot(x1 - x0, z1 - z0), at = (x: number, z: number) => Math.hypot(x - a[0], z - a[2]) < 0.5; return at(x0, z0) ? [[(x1 - x0) / L, (z1 - z0) / L]] : at(x1, z1) ? [[(x0 - x1) / L, (z0 - z1) / L]] : []; });
+    if (ways.length) for (let e = new Dice(Math.round(a[0] * 23 + a[2] * 47)), n = 3 + e.int(6); n > 0; n--) {
+      const [dx, dz] = e.pick(ways), h = e.pick(LINES), to = e.pick(ENDS), m = e.range(0.25, 1.15), side = e.range(-0.22, 0.22), t0 = e.range(0, 2 * Math.PI), low = Math.min(h, to), bow = e.range(0.15, 0.6), out = e.range(0.1, 0.5);
+      const p: V3 = [a[0] + dx * m - dz * side, a[1] + h, a[2] + dz * m + dx * side], q: V3 = [a[0] + Math.sin(t0) * 0.15, a[1] + to, a[2] + Math.cos(t0) * 0.15], c: V3 = [(p[0] + q[0]) / 2 + dx * out - dz * side, a[1] + (h + to) / 2 - bow - (h + to - 2 * low) * 0.2, (p[2] + q[2]) / 2 + dz * out + dx * side];
+      wires.line(Array.from({ length: 7 }, (_, j): V3 => { const t = j / 6, u = 1 - t; return [0, 1, 2].map((k) => p[k] * u * u + 2 * c[k] * u * t + q[k] * t * t) as V3; }), e.pick([0.004, 0.005, 0.006, 0.008, 0.011]));
     }
     // ---- across the street to the next pole of another row
     if (crossed.has(i) || !d.chance(0.6)) continue;
