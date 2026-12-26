@@ -187,7 +187,7 @@ def doctor(r):
     for i in range(4):
         file.box(skin('satin', '#c9cbc7'), -1.2 + i * .62, -1.2 + i * .62 + .60, -.30, 0, .9, 2.05)
         binders(file, -1.18 + i * .62, -1.2 + i * .62 + .58, -.32, 1.0, .30, .9), binders(file, -1.18 + i * .62, -1.2 + i * .62 + .58, -.32, 1.5, .30, .9)
-    r.at(-.65, 4.0, 2.28).pic('sign', 0, 0, w=1.5, h=.30, k=5, thick=.04)
+    r.at(-.65, 4.0, 2.28).pic('sign', 0, 0, w=1.5, h=.30, k=12, thick=.04)
     p = r.back(1.75)
     door(p, .95, 2.05, skin('grain/satin', '#cdb592'), WHITE, slit=True, plate=True)
     # rows of benches, magazines, a screen, notices
