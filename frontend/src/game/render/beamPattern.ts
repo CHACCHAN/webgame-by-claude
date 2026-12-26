@@ -261,6 +261,7 @@ export function beamBackOf(material: Material): N | null {
 export const beamBackNode: (n: N, towards: N, share: N) => N = Fn(([n, towards, share]: N[]) => {
   const cos: N = n.clamp();
   const seen: N = towards.clamp();
-  // (under 0.1° nothing is added: no light on a surface edge-on)
-  return cos.oneMinus().mul(seen.mul(seen)).mul(share).mul(smoothstep(0, 0.002, cos));
+  // (stones stand up from the ground: behind a crest their tips stay in the light, fewer and fewer, until it has turned five degrees
+  // away. Cut off at the horizon itself, as until 12-26, every crest and every seam of a street's slope had a jagged black band behind it)
+  return cos.oneMinus().mul(seen.mul(seen)).mul(share).mul(smoothstep(-0.09, 0.012, n));
 }) as N;

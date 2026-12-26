@@ -33,22 +33,32 @@ interface SkyPicture {
    * cloud (31, 28, 23), and never the deep blue of a moonlit pass
    */
   town?: number;
+  /**
+   * how much of its light things are lit by (`Environment.buildEnvMap`, in the town `townSky.ts`; not the sky itself nor what mirrors it sharply): left out,
+   * all of it. The dome is all that light knows; in a street half of what lights the shade is sunlit walls, on a mountain road the sunlit slope across the
+   * valley, and a camera's white balance takes its part: shaded asphalt has a B/R of 0.64 to 1.2 on photographs, and had 1.3 on Oboro, 1.5 in the town.
+   * Live: `game.skyPhoto.now.things = […]`, then the time of day again
+   */
+  things?: Light;
 }
 type Light = readonly [number, number, number];
 export const PICTURES = {
-  cumulus: { file: 'cumulus', sun: 7.9, gain: [0.63, 0.63, 0.65], air: { away: [0.264, 0.286, 0.316], toward: [0.72, 0.513, 0.347] } },
+  cumulus: { file: 'cumulus', sun: 7.9, gain: [0.63, 0.63, 0.65], air: { away: [0.264, 0.286, 0.316], toward: [0.72, 0.513, 0.347] }, things: [1.07, 1, 0.84] },
+  // (over the town: from a street in the shade the sky at its end is two stops lighter than the road and blue or white, B/R 1.05 to 1.76 on photographs of
+  // Shinjuku; with the passes' gain it was a cream grey, 0.75 to 1. The street itself is lit as strongly as before: `things`)
+  cumulusTown: { file: 'cumulus', sun: 7.9, gain: [0.76, 0.86, 1.1], air: { away: [0.318, 0.39, 0.535], toward: [0.87, 0.7, 0.587] }, things: [1.02, 0.835, 0.54] },
   fleece: { file: 'fleece', sun: 16.7, gain: [0.58, 0.575, 0.61], air: { away: [0.247, 0.316, 0.376], toward: [0.55, 0.57, 0.56] } },
   cirrus: { file: 'cirrus', sun: 5.8, gain: [0.455, 0.46, 0.475], air: { away: [0.13, 0.138, 0.17], toward: [1.033, 0.869, 0.693] } },
-  // (the night's: a day's, by the light the drawn sky had, blue as the preset's moon is)
-  moonlitCumulus: { file: 'moonlit-cumulus', sun: 43.1, gain: [0.0105, 0.0155, 0.029] },
-  moonlitTown: { file: 'moonlit-cumulus', sun: 43.1, gain: [0.0105, 0.0155, 0.029], town: 0.014 },
-  moonlitFleece: { file: 'moonlit-fleece', sun: 37.8, gain: [0.0115, 0.017, 0.0285] },
+  // (the night's: a day's, by the light the drawn sky had, as white as the preset's moon is)
+  moonlitCumulus: { file: 'moonlit-cumulus', sun: 43.1, gain: [0.0133, 0.0153, 0.0226] },
+  moonlitTown: { file: 'moonlit-cumulus', sun: 43.1, gain: [0.0133, 0.0153, 0.0226], town: 0.014 },
+  moonlitFleece: { file: 'moonlit-fleece', sun: 37.8, gain: [0.0144, 0.0165, 0.0245] },
 } satisfies Record<string, SkyPicture>;
 type Picture = keyof typeof PICTURES;
 /** its address, with the stamp of what is in it */
 export const skyFile = (name: string) => asset(`/textures/sky/${name}.webp`);
 /** which of them stands over a course, at dawn and by night (the others: the cumulus) */
-const OVER: Partial<Record<CourseId, { dawn: Picture; night: Picture }>> = { 'kirifuri-lakeside': { dawn: 'fleece', night: 'moonlitFleece' }, edwards: { dawn: 'cirrus', night: 'moonlitFleece' }, shinjuku: { dawn: 'cumulus', night: 'moonlitTown' } };
+const OVER: Partial<Record<CourseId, { dawn: Picture; night: Picture }>> = { 'kirifuri-lakeside': { dawn: 'fleece', night: 'moonlitFleece' }, edwards: { dawn: 'cirrus', night: 'moonlitFleece' }, shinjuku: { dawn: 'cumulusTown', night: 'moonlitTown' } };
 
 /** a row's place in the file, 0 the horizon … 1 overhead, is (elevation / 90°) to this power (`tools/sky-photo.py` `BEND`) */
 const BEND = 0.7, WIDTH = 4096;
@@ -104,11 +114,15 @@ const shown: N = (uniform(0) as N).setGroup(renderGroup), most: N = (uniform(1 /
 const town: N = (uniform(0) as N).setGroup(renderGroup);
 
 /** live, for a probe (`game.skyPhoto`): 0 the drawn clouds, 1 the photograph (once there is one); its light, and a town's on it */
-export const SKY_PHOTO = { shown, gain, town };
+export const SKY_PHOTO = { shown, gain, town, now: null as SkyPhoto | null };
+/** `SkyPicture.things` of the picture that is shown */
+export const skyOnThings = new THREE.Color(1, 1, 1);
 
 /** `photo` over the course from now on (null: the drawn clouds), its sun at the height of `key`, by day or as a night's (`sun` false) */
 export function showSkyPhoto(photo: SkyPhoto | null, key: THREE.Vector3, sun: boolean) {
   shown.value = photo ? 1 : 0;
+  SKY_PHOTO.now = photo;
+  skyOnThings.setRGB(...(photo?.things ?? ([1, 1, 1] as const)));
   if (!photo) return;
   const last = picture.value as THREE.Texture;
   if (last !== photo.map) {

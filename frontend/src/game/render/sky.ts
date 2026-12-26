@@ -325,6 +325,12 @@ function clouded(d: N, col: N, kd: N, off: N, detail: number): N {
 }
 
 /**
+ * How much of the light in the air before a thing `distance` metres off is that of the horizon behind it (the towns' glow with it), not the air's own.
+ * In rain the thick air shines nearer by; it does so before the land and the sea alike, or the shore is a straight cut between a dark and a lit fog.
+ */
+export const farShare = (distance: N): N => mix(smoothstep(1350, 6150, distance), smoothstep(900, 3200, distance), SKY.overcast);
+
+/**
  * The sky's light in world direction d. The dome gets the disc, stars and clouds
  * at the selected level of detail. Mirror images use mean cloud cover.
  */
@@ -358,7 +364,7 @@ export function skyRadiance(d: N, view: number | 'mirror' | 'sea'): N {
   // below horizontal. The eye-to-water path passes through the same lit air
   // as the dome. Use exactly the dome's below-horizon limit on both sides of
   // that edge. A closed cloud deck is fully fogged at this angle.
-  const horizonAir: N = smoothstep(under.sub(0.18), -0.006, h);
+  const horizonAir: N = max(smoothstep(-0.18, -0.006, h), SKY.overcast);
   if (view === 'sea') return mix(SKY.ground, mix(col, SKY.ground, SKY.overcast).add(SKY.glow.mul(towns)), horizonAir);
   const above: N = step(0, h);
   let orb: N = float(0);

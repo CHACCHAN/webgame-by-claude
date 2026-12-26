@@ -16,7 +16,8 @@ import { plainValue } from './ownRefresh';
 import { flakeShare, paintNodes } from './paintFlakes';
 import { roadFilm } from './roadFilm';
 import { softboxes } from './softbox';
-import { probeDiffuse, probeLevel, probeLight, probeLobe, probeMirror, probeNight, probeReach, probeShare, probing } from './reflectionProbe';
+import { probeDiffuse, probeLevel, probeLight, probeLobe, probeMirror, probeNight, probeReach, probeShare, probeTrace, probing } from './reflectionProbe';
+import { carWay, footprint, noImage, imageShift, nextWays } from './mirrorMotion';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -64,6 +65,8 @@ const sky: { [k in 'ground' | 'land']: N } = {
 };
 
 const _c = new THREE.Color();
+/** 1 by night: an edge then mirrors nothing brighter than the picture has it (`RIM`) */
+const rimNight: N = (uniform(0) as N).setGroup(renderGroup);
 
 /**
  * The time of day's light on the land for the mirror images (`Game.applyTimeOfDay`, with the course's own sun or moon
@@ -72,6 +75,7 @@ const _c = new THREE.Color();
 export function showSurroundings(p: Preset) {
   groundLight(p, sky.ground.value);
   probeNight(p.night);
+  rimNight.value = p.night;
   sky.land.value.copy(sky.ground.value).multiplyScalar(LAND * 0.8).add(_c.set(p.fog).multiplyScalar(0.2));
 }
 
@@ -191,6 +195,7 @@ export function barriersAround(survey: BarrierSurvey | undefined, focus: THREE.V
  * ends where its furthest lamp would be the next one out, and a lamp counts for nothing there: none pops in or out.
  */
 export function lampsAround(eye: THREE.Vector3) {
+  nextWays();
   const lamps = field?.shown ?? [];
   picked.length = 0;
   let edge = NEAR_REACH * NEAR_REACH;
@@ -230,6 +235,8 @@ class Shared {
   readonly pmrem = new WeakMap<THREE.Texture, N>();
   /** how much of the probe's cube the vehicle mirrors (0 … 1, per object); null: the game has none (below quality ultra) */
   readonly share: N = probing() ? probeShare((o) => roots.get(o)) : null;
+  /** how the vehicle went since the last picture (`mirrorMotion.ts`) */
+  readonly way: N = probing() ? carWay((o) => roots.get(o)) : null;
   readonly streak: { along: N; across: N; glow: N; wide: N; gain: N; cap: N; reach: N };
 
   constructor(lamps: LampField) {
@@ -330,19 +337,27 @@ class SurroundingsNode extends TempNode {
         const beads: N = drops(glass ? 'pane' : 'fine').toVar();
         /** how much of it the coat sends back (Schlick) */
         const flat: N = float(1).sub(max(dot(glass ? normalView : clearcoatNormalView, positionViewDirection), 0)).pow(5).mul(0.96).add(0.04).toVar();
+        const foot = footprint(dir);
+        noImage();
         If(share.lessThan(1), () => {
           image.assign(workedOut(dir));
         });
         If(share.greaterThan(0), () => {
-          image.assign(mix(image, probeLight(P, dir, this.reach(P, dir), sharp, true), share));
+          // (walked through the pictures as through a depth buffer: followed in three steps, whatever stood before something far away, a rock shed's posts,
+          // a balcony, a sign on its pole, was torn into steps and doubled, 12-26)
+          const found: N = probeTrace(P, dir, null, true).toVar();
+          image.assign(mix(image, probeLight(P, dir, found.x, max(sharp, found.y), true), share));
           // (a drop is a small round mirror: nearly all that is round the car, on every one; steep at its rim, so it sends back more than the coat)
           If(beads.w.greaterThan(0), () => {
             image.assign(mix(image, probeLight(P, normalize(dir.add(beads.xyz)), float(30), float(6.5), true).mul(DROP), beads.w));
           });
           // A body's edge mirrors whole what a panel seen square on mirrors by a twenty-fifth: of a sign that was ten times as bright as white,
           // and a pixel the edge only touches was as white as the edge itself, a line of steps round the whole car.
-          const sent: N = max(image.r, max(image.g, image.b)).mul(flat).mul(RIM);
+          // By night what shines is brighter in these pictures than in the one on the screen (`LIFT`), for the panels that send back little of it. An edge
+          // sends all of it, and may be no brighter than the thing it mirrors: it was a dotted white hair round every car.
+          const sent: N = max(image.r, max(image.g, image.b)).mul(flat).mul(mix(RIM, RIM_NIGHT, smoothstep(0.06, 0.4, flat).mul(rimNight)));
           image.divAssign(sent.mul(sent).add(1).sqrt());
+          imageShift(this.s.way, P, dir, found.x, foot, streaks ? image.add(streaks).mul(flat) : image.mul(flat));
         });
         return coat ? image.add(streaks).add(this.hung(P, dir, level, glass)) : image;
       }
@@ -499,7 +514,7 @@ function surroundings(): SurroundingsNode | null {
  */
 const DROP = 0.5;
 /** one over the most light a coat's image sends back (1: as bright as white) */
-const RIM = 0.4;
+const RIM = 0.4, RIM_NIGHT = 3.5;
 /** one over the most of a softbox a pane sends back */
 const PANE = 5;
 /** how much more a metallic paint's flakes send back of what is bright in the pictures of the surroundings */
@@ -513,6 +528,7 @@ function mirroring<T extends MeshPhysicalNodeMaterial>(mat: T, pane = false): T 
   if (node) {
     mat.envNode = node as never;
     rainOnCoat(mat, probing() ? (pane ? 'pane' : 'fine') : 'plain');
+    mat.userData.mirrors = probing();
     // (the lights: no point highlight in this material's coat, `coatGlint.ts`; the lamps are in its mirror image)
     mat.userData.lampImage = true;
   }
