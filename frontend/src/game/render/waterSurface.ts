@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { Fn, cameraPosition, dot, exp, float, length, max, mix, normalize, positionWorld, reflect, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import { SKY, skyRadiance } from './sky';
-import { throughAir } from './atmosphere';
+import { SKY, farShare, skyRadiance } from './sky';
+import { airLight, throughAir } from './atmosphere';
 import { traceLandscape } from './landscape';
 import { hotelFaces, reflectedLamps, reflectHotels } from './townReflection';
 import type { FieldLamp } from './lampField';
@@ -68,7 +68,8 @@ export function waterSurface(detail: number, openSea: boolean, lakeside = false,
     const surface = mix(scatter, reflected, f);
     if (openSea) {
       const transmit = throughAir(dist, p.y.add(cameraPosition.y).mul(0.5));
-      return vec4(mix(skyRadiance(v.negate(), 'sea'), surface, transmit), 1);
+      const ahead = v.negate().toVar(), air = mix(airLight(ahead), skyRadiance(ahead, 'sea'), max(farShare(dist), SKY.overcast.oneMinus()));
+      return vec4(mix(air, surface, transmit), 1);
     }
     return vec4(surface, 1);
   })();

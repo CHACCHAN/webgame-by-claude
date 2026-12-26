@@ -48,8 +48,13 @@ export const WET_ROAD = {
   /** the share of the asphalt the film covers where it is thin, and how much of that the stones' tops take away */
   cover: 0.85,
   tops: 0.55,
-  /** how much of the stones' shape the thin film's surface follows */
+  /**
+   * how much of the stones' shape the thin film's surface follows; `glitter`: with a reflection probe and frames gathered over time (`waterProbing`). On a
+   * photograph of a wet street every image is broken up by the stones into bright grains with black between them, near by and far off; at 0.3 the
+   * road mirrored like oiled paper. (At 2 it is cracked leather.) Without the gathering such grains would sparkle at speed.
+   */
   follow: 0.3,
+  glitter: 0.85,
   /**
    * the film's roughness where it is thin and in a puddle. (0.2 spread a street lamp's image into a short dull smear;
    * at 0.12 it is the long streak towards the viewer that a rainy night's photograph shows.)
@@ -144,7 +149,7 @@ function u(): Shared {
       spill: value(() => LAMP_CUT.spill),
       cover: value(() => WET_ROAD.cover),
       tops: value(() => WET_ROAD.tops),
-      follow: value(() => WET_ROAD.follow),
+      follow: value(() => (waterProbing() ? WET_ROAD.glitter : WET_ROAD.follow)),
       thin: value(() => WET_ROAD.thin),
       pool: value(() => WET_ROAD.pool),
       under: value(() => WET_ROAD.under),
@@ -180,7 +185,7 @@ export function waterFilm(mat: MeshPhysicalNodeMaterial, film: { puddle: N; wher
     if (rings) xy = xy ? xy.add(rings.mul(s.ripple)) : rings.mul(s.ripple);
     mat.clearcoatNormalNode = film.normal(xy);
   }
-  if (waterProbing()) (mat as { envNode?: unknown }).envNode = filmSurroundings();
+  if (waterProbing()) (mat as { envNode?: unknown }).envNode = filmSurroundings(), (mat.userData.mirrors = 'ground');
   mat.userData.film = true;
 }
 

@@ -23,7 +23,7 @@ export interface Metering {
  * white balance where the camera has opened by a stop or more: that is a place in the shade, lit by the blue of the sky, and a camera
  * takes a good part of that blue away (white paint in a street was as blue as (130, 145, 174)). By night it never opens (`METERING`).
  */
-export const METER = { even: uniform(-3), share: uniform(0), bounds: uniform(new THREE.Vector2(0, 0)), shade: uniform(new THREE.Vector3(1.09, 0.995, 0.85)), read: async (): Promise<number[]> => [1, 0] };
+export const METER = { even: uniform(-3), share: uniform(0), bounds: uniform(new THREE.Vector2(0, 0)), shade: uniform(new THREE.Vector3(1.05, 1, 0.92)), read: async (): Promise<number[]> => [1, 0] };
 
 /** how pictures are exposed from now on (with a time of day: `Environment`) */
 export function setMetering(m: Metering) {
@@ -44,8 +44,8 @@ export const HELD = { share: uniform(0.45), from: uniform(-0.6), like: uniform(1
 const TILES = [160, 90] as const, TAPS = 4;
 /** the tiles are gathered into so many blocks first (one pixel that reads all the tiles by itself took 0.6 ms: its reads go one after another) */
 const BLOCKS = [16, 9] as const, ACROSS = TILES[0] / BLOCKS[0] / 2;
-/** how far round a pixel its surroundings reach (tiles), and at how many places they are read */
-const ROUND = 4.2, PLACES = 14;
+/** how far round a pixel its surroundings reach (tiles), and at how many places they are read (with 14 the picture is the same) */
+const ROUND = 4.2, PLACES = 7;
 
 /**
  * The camera's light meter (12-25): the mean of the picture's light in stops, weighed towards the road before the car, measured
@@ -180,7 +180,8 @@ export class ExposureMeter extends TempNode<'float'> {
       const here: N = log2(luminance(lit.rgb).mul(toneMappingExposure as N).max(1 / 4096)).toVar();
       const by: N = log2(metered.mul(toneMappingExposure as N)).toVar(), where: N = screenUV.toVar();
       const sum: N = float(0).toVar(), weights: N = float(0).toVar();
-      Loop(PLACES, ({ i }: N) => {
+      Loop({ start: int(0), end: int(PLACES), name: 'heldPlace', type: 'int', condition: '<' } as N, ({ heldPlace }: N) => {
+        const i: N = heldPlace;
         const turn: N = float(i).mul(2.39996).toVar();
         const at: N = vec2(cos(turn), sin(turn)).mul(float(i).add(0.5).div(PLACES).sqrt().mul(ROUND)).div(vec2(...TILES));
         const there: N = tiles.sample(where.add(at)).level(0).g.add(by).toVar();

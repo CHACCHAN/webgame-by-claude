@@ -72,6 +72,8 @@ export const PROBE = {
   cap: 10,
   /** 0: the worked-out surroundings everywhere, for a pair */
   share: 1,
+  /** 0: what is mirrored within a mirror image is worked out like the picture's own (`inFace`), for a pair */
+  plain: 1,
   /** how much brighter what shines by itself is by night in the pictures the vehicles mirror (`bright`); 1: as it is drawn */
   lift: 1,
   /** the cube itself, for a look at its faces */
@@ -211,6 +213,12 @@ export function standIn<T extends THREE.Object3D>(mesh: T): T {
   return mesh;
 }
 
+/**
+ * 1 while a face of the cube is drawn: what costs much and is hardly seen in an image within an image is left out there. (Wet ground walked its rays and
+ * took eight places of its lobe for the faces too: a third of their time in the rain.)
+ */
+export const inFace: N = (uniform(0) as N).setGroup(renderGroup);
+
 /** calls `fn(true, middle)` before the faces of a frame are drawn and `fn(false, middle)` after them; returns its removal */
 export function whileProbing(fn: (on: boolean, middle: THREE.Vector3) => void) {
   const watch = (on: boolean) => fn(on, eye.position);
@@ -318,6 +326,7 @@ export function captureProbe(renderer: GameRenderer, scene: THREE.Scene, pass: P
     // (a face is looked at until its next turn: it is taken from where the car will be half way there)
     eye.position.copy(place).addScaledVector(speed, stale ? 0 : (3 / n) * frame);
     eye.position.y += height;
+    inFace.value = PROBE.plain;
     for (const w of watchers) w(true);
     for (let i = 0; i < n; i++) {
       const k = ROUND[turn++ % 6];
@@ -353,6 +362,7 @@ export function captureProbe(renderer: GameRenderer, scene: THREE.Scene, pass: P
     }
     stale = false;
   } finally {
+    inFace.value = 0;
     for (const w of watchers) w(false);
     casting.forEach((l, i) => ([l.shadow.autoUpdate, l.shadow.needsUpdate] = was.shadows[i]));
     scene.matrixWorldAutoUpdate = was.matrices;
@@ -377,6 +387,24 @@ const faceOf = (d: N): N => {
 };
 /** where the picture `d` (from the middle) falls into was taken */
 const middleOf = (d: N): N => centres.element(faceOf(d)).xyz;
+/**
+ * From where a picture shows the place `p` to that place (what the cube is to be read by). Every picture was taken from a place of its own, at 100 km/h
+ * a metre and a half apart: a place near the edge between two of them may lie outside both. It is then what stands at that edge of the first
+ * (`near`: the middle of the picture the ray points into). Read by the wrong picture, a rock shed's posts stood in the bonnet beside themselves, 12-26.
+ */
+const towards = (p: N, near: N): N => {
+  const k: N = faceOf(p.sub(near)).toVar(), d: N = p.sub(centres.element(k).xyz).toVar(), other: N = faceOf(d).toVar();
+  If(other.notEqual(k), () => {
+    const e: N = p.sub(centres.element(other).xyz).toVar();
+    If(faceOf(e).equal(other), () => {
+      d.assign(e);
+    }).Else(() => {
+      const along: N = select(k.lessThan(int(2)), d.x, select(k.lessThan(int(4)), d.y, d.z)).abs().toVar(), held: N = d.clamp(along.mul(-0.998), along.mul(0.998)).toVar();
+      d.assign(vec3(select(k.lessThan(int(2)), d.x, held.x), select(k.greaterThan(int(1)).and(k.lessThan(int(4))), d.y, held.y), select(k.greaterThan(int(3)), d.z, held.z)));
+    });
+  });
+  return d;
+};
 let read: N = null, readBright: N = null;
 /** what a look-up reads: `lit` the vehicles' own cube (`bright`), else the pictures as they were drawn */
 const seen = (d: N, level: N, lit = false): N =>
@@ -452,13 +480,12 @@ const UNSEEN = 4.5;
  * steps for all, what is thinner than a step (the shade under a wall's coping, a sign before the wall) was met in one
  * strip of the ground and missed in the next, and its image in the wet road had a torn edge.
  */
-export function probeTrace(P: N, D: N, first: N | null = null): N {
+export function probeTrace(P: N, D: N, first: N | null = null, lit = false): N {
+  const near: N = middleOf(D).toVar();
   /** (how far behind what the pictures show in its direction the ray's point is, negative in front of it; how far along the ray that distance from the middle is) */
   const look = (t: N): N => {
-    const p: N = P.add(D.mul(t)).toVar();
-    const c: N = middleOf(p.sub(middleOf(D))).toVar();
-    const from: N = p.sub(c).toVar(), q: N = P.sub(c).toVar();
-    const r: N = float(1).div(max(seen(from, float(0)).a, 1 / 3000)).toVar(), b: N = dot(q, D).toVar();
+    const from: N = towards(P.add(D.mul(t)), near).toVar(), q: N = from.sub(D.mul(t)).toVar();
+    const r: N = float(1).div(max(seen(from, float(0), lit).a, 1 / 3000)).toVar(), b: N = dot(q, D).toVar();
     return vec2(from.length().sub(r), max(b.mul(b).sub(dot(q, q)).add(r.mul(r)), 0).sqrt().sub(b));
   };
   const t: N = (first ? float(NEARER).pow(first).mul(FIRST) : float(FIRST)).toVar(), before: N = float(0).toVar(), hit: N = float(0).toVar();
@@ -505,8 +532,7 @@ export function probeTrace(P: N, D: N, first: N | null = null): N {
 
 /** the light seen from `P` along `D`, `reach` metres away, at the cube's `level` */
 export function probeLight(P: N, D: N, reach: N, level: N, lit = false): N {
-  const p: N = P.add(D.mul(reach)).toVar();
-  return seen(p.sub(middleOf(p.sub(middleOf(D)))), level, lit).rgb;
+  return seen(towards(P.add(D.mul(reach)), middleOf(D).toVar()), level, lit).rgb;
 }
 
 /** the level of the cube whose texel is as wide as the GGX lobe of a surface of roughness `rough` */
