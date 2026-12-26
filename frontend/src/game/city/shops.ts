@@ -396,23 +396,33 @@ function awning(s: Solids, f: Plane, u0: number, u1: number, y: number, colours:
 }
 
 /** m from the wall `f` at `u` straight into the house until its next wall: at a sharp corner a recess would come out on the other street. `ring`: the outline (cm) */
-export function depthAt(ring: readonly number[], f: Plane, u: number): number {
-  const x = f.x(u), z = f.z(u), n = ring.length / 2;
+export function depthAt(ring: readonly number[], f: Plane, u0: number, u1 = u0, skip?: (key: string, way: number, deep: number) => boolean): number {
+  const n = ring.length / 2, x = f.x(u0), z = f.z(u0), wide = u1 - u0;
   let far = 99;
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, ax = ring[2 * i] / 100 - x, az = ring[2 * i + 1] / 100 - z, bx = ring[2 * j] / 100 - x, bz = ring[2 * j + 1] / 100 - z;
-    // (along the wall, and how far in: where the edge passes `u`)
+    // (along the wall, and how far in: the part of the edge that lies behind `u0` to `u1`)
     const a = ax * f.rx + az * f.rz, b = bx * f.rx + bz * f.rz, p = -(ax * f.nx + az * f.nz), q = -(bx * f.nx + bz * f.nz);
-    if (a * b > 0 || Math.abs(a - b) < 1e-4) continue;
-    const t = p + ((q - p) * a) / (a - b);
-    if (t > 0.02) far = Math.min(far, t);
+    if (Math.max(a, b) < 0 || Math.min(a, b) > wide || Math.abs(a - b) < 1e-4 || skip?.(edgeOf(ring, j, i), (a - b) / Math.hypot(b - a, q - p), (p + q) / 2)) continue;
+    for (const u of [Math.min(wide, Math.max(0, a)), Math.min(wide, Math.max(0, b))]) {
+      const t = p + ((q - p) * (u - a)) / (b - a);
+      if (t > 0.02) far = Math.min(far, t);
+    }
   }
   return far;
+}
+const edgeOf = (ring: readonly number[], i: number, j: number) => `${ring[2 * i]},${ring[2 * i + 1]},${ring[2 * j]},${ring[2 * j + 1]}`;
+/** … and to the walls of the house's own pieces that stand on the ground inside its outline (`pieces` in houses.ts): where no piece lies beside them
+ * and they are not the outline's own wall over the shops (`way`: 1 = it runs as the front does) */
+export function roomBehind(b: Building, f: Plane, u0: number, u1: number): number {
+  const all = new Set<string>();
+  for (const r of b.roofs) for (let i = 0, n = r.ring.length / 2; i < n; i++) all.add(edgeOf(r.ring, i, (i + 1) % n));
+  return b.roofs.reduce((least, r) => Math.min(least, depthAt(r.ring, f, u0, u1, (key, way, deep) => all.has(key) || (way > 0.7 && deep - way < 0.6))), depthAt(b.ring, f, u0, u1));
 }
 
 /** the way up to the other floors: a lit recess with a lift's door, the tenants' plates beside it */
 function stairs(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: number, y0: number, head: number, d: Dice, wall: WallPart, foot: number, G: number) {
-  const { walls, solids, glows } = out, deep = Math.max(0.12, Math.min(1.1, Math.min(depthAt(b.ring, f, u0), depthAt(b.ring, f, u1)) - 0.1)), lens = [-0.64 * deep, -0.36 * deep];
+  const { walls, solids, glows } = out, deep = Math.max(0.12, Math.min(1.1, roomBehind(b, f, u0, u1) - 0.1)), lens = [-0.64 * deep, -0.36 * deep];
   out.spots?.keep(f, u0, u1, 1.4);
   wall(u0, u1, foot, y0), wall(u0, u1, head, G);
   const way = WAYS_UP[Math.floor(hash(l.seed, 92) * WAYS_UP.length)], tiles = paint(d.pick(['#a9a397', '#8d8880', '#b9b0a0']), STUFF.tile);

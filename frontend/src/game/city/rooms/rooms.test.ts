@@ -6,7 +6,7 @@ import { PANE, glaze } from '../glazing';
 import { Walls } from '../houses';
 import { Dice, STUFF, Solids, paint } from '../mesh';
 import ROOMS from '../rooms.json';
-import { Plane, apart, depthAt, hallOf, roomOf } from '../shops';
+import { Plane, apart, depthAt, hallOf, roomBehind, roomOf } from '../shops';
 import { HALL, SHOP } from '../signs';
 import { blocks, fineBlocks, levels, upsideDown } from './blocks';
 import { ALWAYS, DISPLAY, FRONT_NUMBERS, LEVEL, OUT, OVER, ROOM, ROOM_ROWS, STAFF, coatOf, crowdOf, lightOf, outOf, pieceIs, rowOf, setOf, strengthOf } from './fronts';
@@ -177,6 +177,19 @@ describe('a shop\'s door', () => {
 });
 
 describe('the recess of a way in', () => {
+  it('a way in stops before the walls that the pieces of its own house have inside the outline', () => {
+    // (a block of 10 × 8 m; the pieces of its roof are two, and one of them has a wall across the corner that no other piece shares)
+    const ring = [0, 800, 0, 0, 1000, 0, 1000, 800], f = new Plane(0, 8, 0, 0, 0, 8);
+    expect(f.nx).toBeLessThan(0);
+    const house = (roofs: number[][]) => ({ ring, roofs: roofs.map((r) => ({ ring: r, y: [80] })) }) as unknown as Parameters<typeof roomBehind>[0];
+    expect(roomBehind(house([]), f, 6.1, 7.6)).toBeCloseTo(10);
+    expect(roomBehind(house([ring]), f, 6.1, 7.6)).toBeCloseTo(10);
+    expect(roomBehind(house([[0, 800, 0, 0, 1000, 0]]), f, 6.1, 7.6)).toBeCloseTo(0.5);
+    expect(roomBehind(house([[0, 800, 0, 0, 1000, 0], [0, 800, 1000, 0, 1000, 800]]), f, 6.1, 7.6)).toBeCloseTo(10);
+    // (a roof that ends half a metre behind the front: the front's own wall)
+    expect(roomBehind(house([[50, 800, 50, 0, 1000, 0, 1000, 800]]), f, 6.1, 7.6)).toBeCloseTo(10);
+  });
+
   it('ends before the house does at a sharp corner', () => {
     // (the wall from (0, 0) to (8, 0), the house behind it; at its left end the next wall runs back over it)
     const ring = [0, 0, 800, 0, 400, 300], f = new Plane(8, 0, 0, 0, 0, 8), inward = f.nz > 0 ? -1 : 1;
