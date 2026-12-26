@@ -288,11 +288,13 @@ def tail_lamps(soup, L):
         heights = [-.0034, -.0039, -.0074, -.0079, -.0126, -.0152, -.0159]
         dish = fk.draped(SH, f, list(zip(a + t * (b - a), heights)), 2*n, 38, vs=.02 + .45*t)
         # Alternate the depth of the radial facets inside the rolled rim.
-        pts, normals, faces, uv = dish
+        pts, _, faces, uv = dish
         w = np.sin(np.pi * (uv[:, 1] - .02) / .45) ** 2
         phase = 2 * math.pi * n * uv[:, 0]
         pts = pts + (.00065 * w * np.cos(phase))[:, None] * f[-1]
-        put('taillight', (pts, normals, faces, uv))
+        # Rebuild the normals on the fluted shape so highlights rotate
+        # with the facets as the viewpoint changes.
+        put('taillight', pk.facet(pts, faces, 36, uv=uv[faces]))
         lip = [(b, -.0159), (b - .0010, -.0133), (r*q + .0006, -.0133),
                (r*q - .0006, -.0149), (r*q - .0022, -.0210)]
         put('taillight', fk.draped(SH, f, lip, n, 38, vs=[.50, .53, .53, .50, .50]))

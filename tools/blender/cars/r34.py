@@ -79,7 +79,7 @@ def lamp_images():
     theta = 2 * math.pi * U
     facet = .5 + .5 * np.cos(theta * 72 + 1.3*np.sin(7*v))
     rings = .5 + .5 * np.cos(2 * math.pi * (6*v + .06*np.sin(theta*3)))
-    a = (.45 + .55*np.exp(-((v - .62) / .34)**2)) * (.68 + .24*facet + .08*rings)
+    a = (.57 + .43*np.exp(-((v - .56) / .34)**2)) * (.68 + .24*facet + .08*rings)
     a *= .26 + .74 * fk.smooth(0., .12, v)
     a = np.where(v > 1, .28, a)
     # The domed centre actually runs rim to centre as v increases.
@@ -87,7 +87,7 @@ def lamp_images():
     cell = lambda t: np.abs(((t * 8) % 1) - .5) * 2
     grid = np.maximum(cell(d * np.cos(theta)), cell(d * np.sin(theta)))
     b = (.43 + .57 * np.exp(-(d / .58)**2)) * (1 - .26 * fk.smooth(.60, 1, grid))
-    ringed, inner = np.array([.615, .011, .024]), np.array([.95, .027, .027])
+    ringed, inner = np.array([.915, .011, .024]), np.array([.95, .027, .027])
     tail = np.clip(np.where(ring[..., None], ringed * a[..., None], inner * b[..., None]), 0, 1)
     return head, tail
 

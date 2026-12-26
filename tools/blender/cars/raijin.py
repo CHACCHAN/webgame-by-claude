@@ -89,7 +89,7 @@ def lamps():
     q = np.hypot(s - along(cx), h - (cy - 0.7720)) / rb                    # the round lens: rings, a bright middle, a dark rim
     ring = 0.5 + 0.5 * np.cos(q * 2 * math.pi * 11)
     lens = (.69 + .31 * np.exp(-(q / .48) ** 2)) * (.87 + .13 * ring)
-    red = np.where(q < 1, lens, red) * (1 - 0.72 * np.exp(-((q - 1.0) / 0.028) ** 2))
+    red = np.where(q < 1, lens, red) * (1 - 0.39 * np.exp(-((q - 1.0) / 0.035) ** 2))
     tail = np.stack([0.98 * red, 0.018 * red + 0.012 * red ** 3, 0.044 * red], -1)
     # the clear chamber: two mirrors round their bulbs, faint upright facets
     m = np.zeros_like(s)

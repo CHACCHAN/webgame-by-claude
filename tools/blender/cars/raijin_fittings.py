@@ -285,7 +285,18 @@ def lens_uv(q):
     """
     q = np.asarray(q, float)
     k = np.argmin((q[:, None, 0] - _o[None, :, 0]) ** 2 + (q[:, None, 2] - _o[None, :, 2]) ** 2, 1)
-    return np.stack([(_l[k] - ALONG0 + 0.225) / 0.545, 1 - (0.150 - (q[:, 1] - 0.7720)) / 0.265], 1)
+    # Interpolate on the two segments meeting the nearest sample to keep
+    # the narrow circular flutes round. The reference line, scale, origin
+    # and UVs for the reversing chamber are unchanged.
+    pos = _l[k]
+    best = np.sum((q - _o[k])**2, axis=1)
+    for j in (np.maximum(0, k-1), np.minimum(len(_o)-1, k+1)):
+        v = _o[j] - _o[k]
+        t = np.clip(np.sum((q-_o[k])*v, axis=1) / np.maximum(1.e-12, np.sum(v*v, axis=1)), 0., 1.)
+        d = np.sum((q - (_o[k] + t[:, None]*v))**2, axis=1)
+        pos = np.where((d < best) & (q[:, 1] < .801), _l[k] + t*(_l[j]-_l[k]), pos)
+        best = np.minimum(best, d)
+    return np.stack([(pos - ALONG0 + 0.225) / 0.545, 1 - (0.150 - (q[:, 1] - 0.7720)) / 0.265], 1)
 
 
 def tail_lamps(soup, L):
@@ -307,8 +318,16 @@ def tail_lamps(soup, L):
     q = low.shoot(q + ax * 0.05, np.broadcast_to(-ax, q.shape), 0.0, 0.12, 60)
     red = pk.panel(low, TAIL_CHART, fk.loop_of(pk.snap(low, fk.inset(SH, C, 0.0045)), HOLE), [fk.loop_of(w0, e), fk.loop_of(q, HOLE)], h=0.018, tol=0.0004, bend=3.0, turn=26, lmax=0.018)
     put(soup, 'taillight', red, uv=lens_uv(red.P))
-    p = fk.polar_plate(c - ax * 0.0006, ax, r, bulge=0.0050, rings=5, n=56)
-    put(soup, 'taillight', p[:3], uv=lens_uv(p[0]))
+    # A flat disc left a slit on this curved shell, and its outer corner
+    # broke through the clear cover. Loft the actual aperture inward, with
+    # a 2.6 mm crown under the 4 mm gap. Keep the UV continuous at the rim.
+    rim = red.rings[2]['P']
+    rows = [rim]
+    for scale, rise in ((.962, -.0008), (.91, .0003), (.67, .0016), (.36, .0023), (0., .0026)):
+        base = c + scale * (rim - c)
+        rows.append(pk.snap(low, base, np.broadcast_to(ax, base.shape)) + rise * ax)
+    p = fk.facing(pk.loft(rows, deg=52), ax)
+    put(soup, 'taillight', p, uv=lens_uv(p[0]))
     w, far = pk.walls(red.rings[1], e, lambda Q: deep.seen(0.62 + (Q[:, 0] - 0.62) * 0.965, 0.850 + (Q[:, 1] - 0.850) * 0.90, 'z', -1, far=2.7), rows=1)
     put(soup, 'lamp_silver', w)
     f = pk.panel(deep, TAIL_CHART, fk.loop_of(np.asarray(far)[:], HOLE), h=0.018, tol=0.0006, bend=4.0, turn=26, lmax=0.020)
