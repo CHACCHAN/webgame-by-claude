@@ -3,7 +3,7 @@
 // streets that are wide enough for it. Worked out from the sheet alone (in the traffic's worker; DOM-free), so
 // everybody finds the same ones. Nobody parks before a front that looks on a street: its doors are there; nor on a slope.
 import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, STAIRS, TILE, isLot, type Roads, type Sheet, type Street, type Tile } from '../format';
-import { onSquare } from '../stations';
+import { WAITING, onSquare } from '../stations';
 import { along, courseOf, sq, type Spot } from './paths';
 import { roll } from './timetable';
 
@@ -40,8 +40,8 @@ export function rank(roads: Roads, quarters: readonly { x: number; z: number; r:
   }
 }
 
-/** numbers a vehicle: x, z (m), heading, dice (0 … 1: which vehicle it is; 1 … 2: a taxi that waits); numbers a line painted between two bays: x, z of both ends */
-export const STAND = 4, STRIPE = 4;
+/** numbers a vehicle: x, z (m), heading, dice (0 … 1: which vehicle it is; 1 … 2: a taxi that waits; from `BUS` on: a bus at its terminal); numbers a line painted between two bays: x, z of both ends */
+export const STAND = 4, STRIPE = 4, BUS = 5;
 export interface Parked {
   stands: Float32Array;
   stripes: Float32Array;
@@ -329,6 +329,8 @@ function kerbs(sheet: Sheet, g: Uint8Array, roads: Roads, shut: readonly Strip[]
     }
     return level(sheet.y, x - x0 - dx * 2.4 + dz * 0.9, z - z0 - dz * 2.4 - dx * 0.9, dx, dz, 4.8, 0, 1.8, STEEP);
   };
+  // (where nobody waits at any kerb, nobody waits before a station either)
+  if ((roads.streets as Ranked[]).some((s) => s.ranks)) for (const [x, z, a, bus] of WAITING) if (x >= x0 && z >= z0 && x < x0 + SHEET && z < z0 + SHEET) out.push(x, z, a, (bus ? BUS : 1) + roll(Math.round(10 * x), Math.round(10 * z), 0x15));
   for (const [n, s] of (roads.streets as Ranked[]).entries()) {
     const wide = (s.l + s.r) / 10, alone = s.oneway && !s.level && !s.link && s.cls === ROAD.street && s.fwd <= 1 && wide >= KERB;
     if (!alone && !s.ranks) continue;

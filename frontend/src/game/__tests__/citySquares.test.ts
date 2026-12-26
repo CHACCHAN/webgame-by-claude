@@ -1,15 +1,19 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { RASTER, buildNear } from '../city/build';
-import { FORMAT, KIND, PER, PROP, SHEET, TILE, USE, decodeSheet, type Border, type Building, type Sheet } from '../city/format';
+import { RASTER, buildNear, latticeAt } from '../city/build';
+import { FORMAT, KIND, PER, PROP, SHEET, TILE, USE, decodeRoads, decodeSheet, type Border, type Building, type Sheet } from '../city/format';
 import { heading } from '../city/people/ground';
 import { openRoof } from '../city/roofPlan';
 import { addHoardings, addNoses, hoarded } from '../city/squares';
-import { HEDGES, STATIONS, onSquare, placeOf, postsOf, stationBodies, withStations } from '../city/stations';
+import { HEDGES, STATIONS, WAITING, onSquare, placeOf, postsOf, stationBodies, withStations } from '../city/stations';
 import { Walls } from '../city/houses';
 import { Solids, Wires } from '../city/mesh';
 import type { StreetOut } from '../city/street';
+import { CLOSED, NIGHT, TOWN } from '../city/traffic/fleet';
+import { BUS, STAND, STEEP, park, rank } from '../city/traffic/parking';
+import { weave, type Spot } from '../city/traffic/paths';
+import { Marks, Tracks } from '../city/traffic/tracks';
 
 const PACK = new URL('../../../public/city/shinjuku/', import.meta.url).pathname, packed = existsSync(`${PACK}index.json`);
 const sheets = new Map<string, Sheet>();
@@ -133,6 +137,40 @@ describe.skipIf(!packed)('the squares before the stations', () => {
       for (let i = 0; i < p.length; i += 3) if (Math.hypot(p[i] + X - at[0], p[i + 2] + Z - at[1]) < s.long / 2 + 1) n++;
       expect(n, s.name).toBeGreaterThan(200);
     }
+  });
+});
+
+describe.runIf(packed)('who waits before the stations', () => {
+  const half = (bus: number) => { const k = TOWN.find((q) => (bus ? q.heavy?.calls : q.waits))!; return [k.length / 2, k.width / 2]; };
+  it('stands on the road along the kerb on its left, level, clear of the others and of the lanes', () => {
+    const roads = decodeRoads(new Uint8Array(gunzipSync(readFileSync(`${PACK}roads.bin`)))), web = weave(roads, { closed: CLOSED, nights: NIGHT }), marks = new Marks();
+    for (const [x, z] of WAITING) { const s = sheetAt(x, z); marks.add(`${s.i}_${s.j}`, s); }
+    const tracks = new Tracks(web, roads, marks), p: Spot = [0, 0, 0, 1];
+    for (const [k, [x, z, a, bus]] of WAITING.entries()) {
+      const [l, w] = half(bus), s = Math.sin(a), c = Math.cos(a), at = (f: number, r: number): [number, number] => [x + s * f - c * r, z + c * f + s * r], sheet = sheetAt(x, z), high = (f: number, r: number) => { const [u, v] = at(f, r); return latticeAt(sheet.y, u - sheet.i * SHEET, v - sheet.j * SHEET); };
+      for (let f = -l; f <= l; f += 0.5) for (const r of [-w, 0, w]) expect(kindAt(...at(f, r)), `${x} ${z}: ${f} ${r}`).toBe(KIND.road);
+      // (a step to its left one gets out: a kerb, not more of the road)
+      expect([-1, 0, 1].map((f) => kindAt(...at(f, -w - 0.9))).every((q) => q !== KIND.road), `${x} ${z}: its left`).toBe(true);
+      expect(Math.max(Math.abs(high(l, 0) - high(-l, 0)) / (2 * l), Math.abs(high(0, w) - high(0, -w)) / (2 * w)), `${x} ${z}: the slope`).toBeLessThan(STEEP);
+      for (const [u, v, b, big] of WAITING.slice(0, k)) if (Math.hypot(u - x, v - z) < 14) {
+        const ahead = Math.abs((u - x) * s + (v - z) * c), beside = Math.abs((u - x) * c - (v - z) * s), [m, n] = half(big);
+        expect(ahead > l + m + 0.5 || beside > w + n + 2, `${x} ${z} and ${u} ${v} (${b})`).toBe(true);
+      }
+      // whoever drives by has room, a bus too
+      for (const r of web.runs) if (Math.hypot(r.from[0] - x, r.from[1] - z) < 400) for (let u = 0; u < r.lanes; u++) for (let m = 0; m < r.length; m += 1) {
+        tracks.pose(r.first + u, m, 0, p);
+        const f = Math.abs((p[0] - x) * s + (p[1] - z) * c), d = Math.abs((p[0] - x) * c - (p[1] - z) * s);
+        if (f < l + 1) expect(d, `${x} ${z}: a lane beside it`).toBeGreaterThan(w + 1.25 + 0.3);
+      }
+    }
+  }, 60000);
+  it('is told with those that stand parked, once taxis wait anywhere', () => {
+    const roads = decodeRoads(new Uint8Array(gunzipSync(readFileSync(`${PACK}roads.bin`)))), sheet = sheetAt(-1000, 900), told = () => { const q = park(sheet, roads, []).stands; return Array.from({ length: q.length / STAND }, (_, i) => [...q.subarray(STAND * i, STAND * i + STAND)]).filter((v) => v[3] >= BUS || WAITING.some(([x, z]) => Math.hypot(x - v[0], z - v[1]) < 0.1)); };
+    expect(told()).toEqual([]);
+    rank(roads, NIGHT);
+    const all = told();
+    expect(all.filter((v) => v[3] >= BUS)).toHaveLength(WAITING.filter(([x, z, , bus]) => bus && sheetAt(x, z) === sheet).length);
+    expect(all.filter((v) => v[3] < BUS && v[3] >= 1 && v[3] < 2)).toHaveLength(WAITING.filter(([x, z, , bus]) => !bus && sheetAt(x, z) === sheet).length);
   });
 });
 

@@ -48,6 +48,20 @@ const SET: readonly (readonly [number, number, number, number, number])[] = [
   [PROP.piece, 8, -511.6, -1446.8, 64], [PROP.piece, 8, -511.6, -1449.6, 64], [PROP.piece, 5, -513, -1448.2, 192], [PROP.piece, 5, -503.9, -1441.1, 108],
 ];
 
+/**
+ * What waits before them with its driver at the wheel: buses beside the islands of the terminal until it is their time, their doors to the
+ * island, and the taxis in a row, the first by the board (`Station.taxi`). x, z (m, city), heading (rad), 1 = a bus. No lane of the traffic
+ * comes there (`citySquares.test.ts`). `traffic/parking.ts` puts them among those that stand parked.
+ */
+export const WAITING: readonly (readonly [number, number, number, 0 | 1])[] = [
+  // ---- west: between the islands one drives to the east, north of them to the west
+  [-991, 900.9, 1.62, 1], [-1004, 901.6, 1.64, 1], [-1030, 903.4, 1.64, 1], [-1026, 897.1, -1.5, 1], [-1005, 912.1, 1.65, 1], [-1043.9, 914.9, 1.64, 1], [-995, 922.3, 1.64, 1], [-1021, 923.8, 1.65, 1],
+  [-970.4, 914, -0.2, 0], [-969.3, 908.2, -0.2, 0], [-968.7, 902.3, 0.05, 0], [-968.8, 896.4, -0.11, 0], [-967.7, 890.6, -0.2, 0], [-966.6, 884.8, -0.2, 0],
+  // ---- east, Takadanobaba
+  [-794, 853.7, -1.84, 0], [-788.3, 855.2, -1.82, 0], [-782.6, 856.6, -1.82, 0], [-776.9, 858, -1.82, 0],
+  [-503.5, -1443.6, -2.39, 0], [-498.6, -1440.2, -2.05, 0], [-493.3, -1437.5, -2.04, 0], [-488.1, -1434.8, -2.04, 0], [-499.8, -1471.7, 2.67, 1],
+];
+
 /** clipped hedges behind the kerbs of the islands: width (dm), then x, z … (m, city; each within one tile) */
 export const HEDGES: readonly (readonly [number, readonly number[]])[] = [
   [9, [-985.6, 939, -986.9, 946, -988.2, 952.6]], [9, [-988.7, 955.4, -990.3, 962.6, -992.4, 970.6, -995, 977.4]],
