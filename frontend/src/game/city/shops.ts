@@ -108,8 +108,8 @@ export const CHAINS: readonly number[] = [SHOP.store, SHOP.drugs, SHOP.bank];
 /** a sign has twelve colourings at most (`signs.ts` `tintsOf`) */
 export const MOST_TINTS = 12;
 /** m: how far apart two shops of a kind stand at least (nobody opens a chemist's beside a chemist's; bars and noodle shops seek each other's company), and who moves in where one would be too many */
-const APART: Record<number, number> = { [SHOP.store]: 130, [SHOP.drugs]: 130, [SHOP.bank]: 160, [SHOP.parlour]: 120, [SHOP.arcade]: 110, [SHOP.electronics]: 90, [SHOP.books]: 90, [SHOP.flowers]: 90, [SHOP.bakery]: 70, [SHOP.salon]: 45, [SHOP.cafe]: 45, [SHOP.clothes]: 28, [SHOP.ramen]: 32, [SHOP.izakaya]: 18 };
-const INSTEAD = [SHOP.izakaya, SHOP.cafe, SHOP.clothes, SHOP.ramen, SHOP.salon, SHOP.bakery, SHOP.books, SHOP.clothes, SHOP.electronics, SHOP.flowers];
+const APART: Record<number, number> = { [SHOP.store]: 130, [SHOP.drugs]: 130, [SHOP.bank]: 160, [SHOP.parlour]: 120, [SHOP.arcade]: 110, [SHOP.electronics]: 90, [SHOP.books]: 90, [SHOP.flowers]: 90, [SHOP.bakery]: 70, [SHOP.salon]: 45, [SHOP.cafe]: 45, [SHOP.clothes]: 42, [SHOP.ramen]: 40, [SHOP.izakaya]: 22, [SHOP.reception]: 70 };
+const INSTEAD = [SHOP.izakaya, SHOP.cafe, SHOP.clothes, SHOP.ramen, SHOP.salon, SHOP.bakery, SHOP.books, SHOP.salon, SHOP.electronics, SHOP.flowers];
 /** `cell` (2 × kind + which of two), or another kind where one of its kind stands too near */
 export function apart(names: FrontOut['names'], x: number, z: number, cell: number, seed: number): number {
   let best = cell, far = -1;
