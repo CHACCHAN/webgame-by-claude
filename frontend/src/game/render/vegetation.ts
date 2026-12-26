@@ -586,12 +586,22 @@ const LEAF_GRAIN = 26;
 export const leafDepth = uniform(1).setGroup(renderGroup);
 /** the gaps `streetLeaves` cuts into a town's boughs (live, 0 = without) */
 export const boughGaps = uniform(1).setGroup(renderGroup);
-const leafByLeaf = (veg: N, leaf: N): N =>
+/**
+ * From the second level on a card is a whole bough, and the speckle's cells are as wide as a hand there: thirty to ninety metres off a street's crowns
+ * were brush strokes with holes as if melted into them. So a third speckle, a leaf each on a bough's card, light and dark and in every cut edge, as long as
+ * a leaf is wider than half a pixel. Live for a pair (0 = without).
+ */
+export const leafFine = uniform(1).setGroup(renderGroup);
+const LEAF_FINE = LEAF_GRAIN * 3.1;
+/** … -0.5 … 0.5, already faded by how wide (`wide`: cells of LEAF_GRAIN a pixel) */
+const fineLeaf = (at: N, card: N, wide: N): N =>
+  speckle(at.mul(LEAF_FINE).add(card.add(1.9))).sub(0.5).mul(float(1).sub(smoothstep(0.34, 0.8, wide))).mul(leafFine).mul(mix(0.6, 1, gathering));
+const leafByLeaf = (veg: N, leaf: N, bough: boolean): N =>
   Fn(() => {
     const at: N = uv(), card: N = floor(veg.a.mul(255).add(0.5)).mul(7), wide: N = max(fwidth(at.x), fwidth(at.y)).mul(LEAF_GRAIN).toVar();
     const own: N = speckle(at.mul(LEAF_GRAIN).add(card)), twig: N = speckle(at.mul(LEAF_GRAIN / 3).add(card.add(3.7)));
     const light: N = mix(mix(1.5, 0.42, smoothstep(0.2, 0.8, own)), 1, smoothstep(0.45, 1.3, wide)).mul(mix(mix(0.62, 1.38, smoothstep(0.2, 0.8, twig)), 1, smoothstep(1.35, 3.9, wide)));
-    return mix(1, light, leaf.mul(leafDepth));
+    return mix(1, bough ? light.mul(fineLeaf(at, card, wide).mul(-1.25).add(1)) : light, leaf.mul(leafDepth));
   })();
 /**
  * A crown against the sky is lace on a photograph. From 20 m on a bough is one card and its leaves lie close, so ours was cut out in lobes as long as an arm
@@ -599,14 +609,15 @@ const leafByLeaf = (veg: N, leaf: N): N =>
  * smaller than a pixel. Gathered over time only (`leafCut`). Live for a pair (0 = without).
  */
 export const leafLace = uniform(1).setGroup(renderGroup);
-const laced = (a: N, veg: N): N =>
+const laced = (a: N, veg: N, bough: boolean): N =>
   Fn(() => {
     const at: N = uv(), wide: N = max(fwidth(at.x), fwidth(at.y)).mul(LEAF_GRAIN).toVar();
     const place: N = speckle(at.mul(LEAF_GRAIN).add(floor(veg.a.mul(255).add(0.5)).mul(7))).toVar();
     // (a leaf and a spray of leaves, further off the sprays alone; at the crown's outside, where the sky stands behind, half of them are open, in its
     // heart a tenth)
     const spray: N = speckle(at.mul(LEAF_GRAIN / 3).add(floor(veg.a.mul(255).add(0.5)).mul(5))), rim: N = smoothstep(0.55, 0.92, veg.r);
-    const edge: N = mix(0.7, 0.5, rim), hole: N = mix(place, spray, smoothstep(0.3, 0.9, wide).mul(0.55).add(0.4)).toVar();
+    const edge: N = mix(0.7, 0.5, rim), own: N = mix(place, spray, smoothstep(0.3, 0.9, wide).mul(0.55).add(0.4));
+    const hole: N = (bough ? own.add(fineLeaf(at, floor(veg.a.mul(255).add(0.5)).mul(7), wide).mul(0.55)) : own).toVar();
     // (the bark lies in the texture's lowest quarter)
     const on: N = smoothstep(0.1, 0.26, wide).mul(float(1).sub(smoothstep(2, 4, wide))).mul(step(at.y, 0.75)).mul(leafLace).mul(gathering);
     return a.sub(smoothstep(edge, edge.add(0.1), hole).mul(on)).add(hole.sub(0.5).mul(-0.9).mul(on));
@@ -617,7 +628,7 @@ const laced = (a: N, veg: N): N =>
  * edge-on, a blade standing out of the crown's rim, loses its leaves a few at a time as it turns away. `least`: the
  * opacity a leaf begins at.
  */
-const streetLeaves = (leaf: N, veg: N, least: N): N =>
+const streetLeaves = (leaf: N, veg: N, least: N, bough: boolean): N =>
   Fn(() => {
     const at: N = uv();
     // (`veg.a` is one number for the whole card, in steps of 1/255)
@@ -625,6 +636,7 @@ const streetLeaves = (leaf: N, veg: N, least: N): N =>
     // before every lit sign)
     const wide: N = max(fwidth(at.x), fwidth(at.y)).mul(LEAF_GRAIN).toVar(), fine: N = smoothstep(0.35, 1.1, wide).toVar();
     const rank: N = speckle(at.mul(LEAF_GRAIN).add(floor(veg.a.mul(255).add(0.5)).mul(7))).sub(0.5).mul(float(1).sub(fine)).toVar();
+    if (bough) rank.addAssign(fineLeaf(at, floor(veg.a.mul(255).add(0.5)).mul(7), wide).mul(0.8));
     const p: N = positionView;
     const facing: N = p.dFdx().cross(p.dFdy()).normalize().dot(p.normalize()).abs();
     // (the bark lies in the texture's lowest quarter: wood is round)
@@ -1003,7 +1015,8 @@ function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = fal
   const fade: N = varying(vec4(remaining(S.x, S.y, I.lod), remaining(S.z, S.w, I.lod), (soft ? leafSpan(I.dist, least) : vec2(least, 0)) as N));
   const keen = keenLeaves(town), tex: N = keen ? (texture(kin.leaf, uv()) as N).bias(keen) : texture(kin.leaf, uv());
   // (in a town from a sharper mip, which still has the gaps between the leaves)
-  const mask: N = (town ? streetLeaves(keen ? tex.a : tex.bias(-0.7).a, veg, fade.z) : soft ? leafCut(tree ? laced(tex.a.mul(turnedLeaf()), veg) : tex.a, fade.zw, veg.a) : (!undergrowth && !tree && naturePhotos() ? tex.a.mul(faceOn()) : tex.a).greaterThan(fade.z)).and(foliageFade(I, fade.x, fade.y));
+  const bough = !!keen && span.value.x > 0;
+  const mask: N = (town ? streetLeaves(keen ? tex.a : tex.bias(-0.7).a, veg, fade.z, bough) : soft ? leafCut(tree ? laced(tex.a.mul(turnedLeaf()), veg, bough) : tex.a, fade.zw, veg.a) : (!undergrowth && !tree && naturePhotos() ? tex.a.mul(faceOn()) : tex.a).greaterThan(fade.z)).and(foliageFade(I, fade.x, fade.y));
   // x: the hillside's shade; y: 0 near … 1 beyond the shadow map's reach, where nothing stands between a tree and
   // the sun in this picture: there the light through the leaves and the wet shine are taken back (a whole forest
   // glowed against a low sun, and glittered under the moon in the rain)
@@ -1069,7 +1082,7 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
     (bark ? mix(plain.mul(bark.bare), bark.colour.mul(bark.open.mul(0.5).add(0.5)), bark.share) : plain)
       .mul(ao.mul(0.8).add(0.2))
       .mul(deep ? boughTone(veg, leaf) : 1)
-      .mul(!compact && (town || (tree && soft)) ? leafByLeaf(veg, leaf) : 1)
+      .mul(!compact && (town || (tree && soft)) ? leafByLeaf(veg, leaf, !!keen && span.value.x > 0) : 1)
       .mul(town && tree ? mix(TOWN_BARK, 1, leaf) : 1)
       .mul(mix(1, 0.68, wet))
       .mul(shade),
