@@ -228,6 +228,11 @@ const skyLight = (uniform(skyColor).setGroup(renderGroup) as N).onFrameUpdate(()
 const canopySky = (albedo: N, town = false): N => albedo.add(float(1).sub(night).mul(town ? 0.03 : 0.012)).mul(skyLight).mul(mix(canopyDay, 0.75, night));
 /** … live, for a pair (2.6: as it was) */
 export const canopyDay = uniform(4.4).setGroup(renderGroup);
+/**
+ * A far wood at ultra: mips finer than the picture asks for (the anti-aliasing gathers them), and how much light and dark a crown's own
+ * leaf masses have (1). A photographed hillside has three to five times the fine contrast these had: crowns as soft as cotton.
+ */
+export const crownRelief = uniform(new THREE.Vector2(-1, 1)).setGroup(renderGroup);
 /** where the sun / moon stands (the direction towards it), for the shade of a hillside that faces away from it */
 const keyAt = new THREE.Vector3(0, 1, 0);
 const keyDir = (uniform(keyAt).setGroup(renderGroup) as N).onFrameUpdate(() => {
@@ -1253,7 +1258,7 @@ function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second'
   const fade: N = varying(
     vec3(remaining(S.x, S.y, I.lod), sparse, mix(1.0, 0.93, smoothstep(230, 600, I.dist))),
   );
-  const tex: N = texture(kin.imp, coord);
+  const crisp = soft && normals && !town, tex: N = crisp ? (texture(kin.imp, coord) as N).bias(crownRelief.x) : texture(kin.imp, coord);
   const hue: N = foliageTint(I.tint);
   // (a far hillside is a canopy: its trees stand in each other's shade. Lit one by one as if each stood alone they
   // were bright dots on the darker ground, a grain over the whole mountain at dawn)
@@ -1278,14 +1283,16 @@ function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second'
     mat.depthFunc = THREE.EqualDepth;
     mat.depthWrite = false;
   }
-  mat.colorNode = vec4(albedo, 1);
   // the baked normal is in the view's frame: right, up, towards the viewer
   const basis: N = varying(vec4(right.x, right.z, dir.x, dir.y));
-  const n: N = normals ? (texture(kin.impN, coord) as N).rgb.mul(2).sub(1) : vec3(0, 0, 1);
+  const n: N = normals ? (crisp ? (texture(kin.impN, coord) as N).bias(crownRelief.x) : (texture(kin.impN, coord) as N)).rgb.mul(2).sub(1).toVar() : vec3(0, 0, 1);
+  // (what looks down or away lies between two leaf masses: less of any light gets there)
+  const relief: N = crisp ? n.y.sub(0.52).mul(1.25).add(n.z.sub(0.32).mul(0.65)).mul(crownRelief.y).add(1).clamp(0.3, 1.7) : null;
+  mat.colorNode = vec4(relief ? albedo.mul(relief) : albedo, 1);
   // (in the shade of a mountain there is the sky's light only, and that falls on the tops of the leaf masses and not under them: without
   // it every crown of such a slope was one smooth grey dab)
   const tops: N = normals && !town ? n.y.sub(0.54).mul(1.7).add(1).clamp(0.3, 1.5) : null;
-  (mat as N).emissiveNode = sky ? canopySky(albedo, true).mul(sky.x).mul(mix(0.4, 1, smoothstep(0.1, 0.34, uv().y))).add(amongLeaves(albedo, float(0.7), signs)) : tops ? canopySky(albedo).mul(tops) : canopySky(albedo);
+  (mat as N).emissiveNode = sky ? canopySky(albedo, true).mul(sky.x).mul(mix(0.4, 1, smoothstep(0.1, 0.34, uv().y))).add(amongLeaves(albedo, float(0.7), signs)) : tops ? canopySky(relief ? albedo.mul(relief) : albedo).mul(tops) : canopySky(albedo);
   if (sky) (mat.aoNode = sky.y), (mat.userData.lampSoft = LAMP_SOFT);
   else if (tops) mat.aoNode = tops;
   const own: N = vec3(basis.x.mul(n.x).add(basis.z.mul(n.z)), n.y, basis.y.mul(n.x).add(basis.w.mul(n.z)));

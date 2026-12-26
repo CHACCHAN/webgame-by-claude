@@ -220,7 +220,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
   // that come through it, one picture each per pixel
   const wild = !far && detail >= 3 && !!naturePhotos();
   let cover: ReturnType<typeof photoOnLand> | null = null, stone: ReturnType<typeof photoOnLand> | null = null;
-  let coverKind: Kind | null = null, stoneKind: Kind | null = null;
+  let coverKind: Kind | null = null, stoneKind: Kind | null = null, held: Float | null = null;
   // (`DISTANT_WOOD`: 1 where this pixel shows the crowns of a wood instead of the ground under them)
   let crown: Float | null = null, crowns_: { colour: Vec3; normal: Vec3 } | null = null;
   const bend = wild ? mix(float(1.15), float(0.3), smoothstep(44, 200, dist)) as Float : float(1);
@@ -234,7 +234,10 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     const wood = look.fields ? null : either(over_(zone.r as Float, 0.6), kind('mossFloor', 0.082, 0.076, 0.036), either(over_(zone.b as Float, 0.53), kind('leaves', 0.08, 0.064, 0.044), kind('needles', 0.105, 0.072, 0.046)));
     // in the open: turf, with the bare brown soil and its first green on what is too steep for it
     // (grass and creepers hold on up to some 50°; bare are patches, and the cut while it is new)
-    const bare = over_(slope.mul(1.2).add(zone.g.mul(0.42)).add(cut.mul(0.08)) as Float, 0.68);
+    // (on a face half of what stood there has slid down, and grass and moss hold on where it lies: a photograph of turf beside one of rock, with
+    // a ragged edge. Rock dyed green in soft clouds was a painting of a cutting)
+    if (!look.fields) held = over_((zone.b as Float).mul(0.7).add((near.r as Float).mul(0.3)) as Float, 0.52).mul(step(0.24, slope)).toVar() as Float;
+    const bare = over_(slope.mul(1.2).add(zone.g.mul(0.42)).add(cut.mul(0.08)) as Float, 0.68).mul(held ? float(1).sub(held) : 1) as Float;
     const turf = look.grass === 'grass' ? kind('grass', 0.072, 0.078, 0.027) : either(over_(zone.a as Float, 0.52), kind('grass', 0.058, 0.074, 0.024), kind('twigs', 0.085, 0.084, 0.04));
     const field = look.fields ? kind('grass', 0.1268, 0.1614, 0.0346) : either(bare, kind('bank', 0.082, 0.067, 0.041), turf);
     coverKind = wood ? either(step(dice(4), floorW), wood, field) : field;
@@ -405,7 +408,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
       };
       const thick = bed(43, 19, 0), thin = bed(8.7, 5.3, 0.3);
       const slid = texture(macro, vec2(P.x.add(P.z).div(41).add(P.y.div(90)), P.y.div(38).add(0.4))) as unknown as Vec4;
-      const drape = smoothstep(0.4, 0.58, slid.r.mul(0.55).add(thin.a.mul(0.25)).add(rill.r.mul(0.2))).toVar();
+      const drape = (held ?? smoothstep(0.4, 0.58, slid.r.mul(0.55).add(thin.a.mul(0.25)).add(rill.r.mul(0.2)))).toVar();
       const hard = smoothstep(0.4, 0.62, thick.r.mul(0.5).add(thin.g.mul(0.5))).toVar();
       const joints = float(1).sub(cut(rill.b)).mul(hard).mul(0.55);
       // (these beds have texels as wide as a hand: from where the photographed rock shows ledges of its own they step back)
@@ -453,7 +456,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     const sown = smoothstep(0.015, 0.06, slope).mul(smoothstep(6, 22, dist));
     col = col.mul(mix(vec3(1), mix(vec3(0.68, 0.72, 0.66), vec3(1.2, 1.17, 1.05), tufts).mul(mix(vec3(1), vec3(1.22, 1.02, 0.86), straw)), sown)) as unknown as Vec3;
   }
-  const tRock = over(rockW, height, rockH);
+  const tRock = (held ? over(rockW, height, rockH).mul(float(1).sub(held)) : over(rockW, height, rockH)) as Float;
   col = mix(col, rockCol, tRock) as unknown as Vec3;
   height = mix(height, rockH, tRock) as Float;
   rough = mix(rough, float(planted ? 0.92 : 0.8), tRock) as Float;

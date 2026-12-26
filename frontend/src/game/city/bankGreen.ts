@@ -129,6 +129,8 @@ export function bankShrubs(o: BankPlace, out: number[]): number {
       seen = g >= 0 && ((STREET >> g) & 1) === 1;
     }
     if (!seen || way(x, z)) continue;
+    // (… and further from such an edge than that: whether the ground itself slopes says its height a step to each side)
+    if (Math.hypot(o.y(x + 0.8, z) - o.y(x - 0.8, z), o.y(x, z + 0.8) - o.y(x, z - 0.8)) / 1.6 < 0.6 * Math.sqrt(1 / (up[1] * up[1]) - 1)) continue;
     for (let p = 0; free && o.posts && p < o.posts.length; p += 4) free = Math.hypot(o.posts[p] - x, o.posts[p + 1] - z) > o.posts[p + 2] + 0.45;
     if (!free) continue;
     // (it grows straight up, so its foot goes into the slope as far as its lower side hangs over it: there one would look under its
