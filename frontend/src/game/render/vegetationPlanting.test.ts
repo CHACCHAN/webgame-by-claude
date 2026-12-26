@@ -290,6 +290,12 @@ describe('vegetation planting', () => {
       const scrub = banks.slice(c.cover.length);
       expect(scrub.length).toBeGreaterThan(2000);
       expect(scrub.length).toBeLessThan(60000);
+      // (quality high: some of it, on the same ground)
+      if (course.id === 'oboro-downhill') {
+        const some = plantCover(track, terrain, 1, [], scrubIds, [], { undergrowth: 0, style: course.style, views: limit, banks: crowns.cover, share: 0.45 }).cover.length - c.cover.length;
+        expect(some).toBeGreaterThan(scrub.length * 0.3);
+        expect(some).toBeLessThan(scrub.length * 0.7);
+      }
       if (process.env.COUNT) console.log(course.id, 'scrub', scrub.length, 'level', scrub.filter((p) => rootingPoint(terrain.near, p.x, p.z).steep < 0.28).length);
       // (a wood's edge against the sky closes too: young trees and bushes under the crowns of a crest, none beside the road)
       const crest = new Set<string>();

@@ -29,7 +29,7 @@ import { WIDER } from './render/filmSurroundings';
 import { FOLLOW } from './render/temporalTargets';
 import { TONE } from './render/tone';
 import { occlusionStrength } from './render/ambientOcclusion';
-import { COVER_SETS, loadedSpecies, vegetationFiles } from './render/vegetationPlanting';
+import { COVER_SETS, loadedSpecies, scrubOn, vegetationFiles } from './render/vegetationPlanting';
 import { CASTER_LAYER, PICTURE_LAYER } from './render/viewLayers';
 import { orderScenery } from './render/drawOrder';
 import { VOLUME_SPOTS, volume, volumeSpot } from './render/volumetricLights';
@@ -744,7 +744,7 @@ export class Game {
       scans,
       loadProps(course, surfaceDetail >= 3),
       course.style === 'touge' && surfaceDetail ? loadRoadsideModels() : null,
-      loadVegetation(vegetationFiles(course.style, vegetation.undergrowth > 0, vegetation.scrub, vegetation.overhang), vegetation.tier).then(() => {
+      loadVegetation(vegetationFiles(course.style, vegetation.undergrowth > 0, scrubOn(course.style, vegetation) > 0, vegetation.overhang), vegetation.tier).then(() => {
         if (course.style === 'touge' && photoTextures && (vegetation.tier === 'legacy' || !loadedSpecies(COVER_SETS.touge).ids.length)) return loadRockPhotos();
       }),
       // Both the moving and parked cars use the small pre-baked meshes, independent of the player's rig.

@@ -88,6 +88,9 @@ export const SCRUB_SETS: Record<CourseStyle, string[]> = { touge: ['kuzu'], auto
 /** the trees that lean out over the road (quality high and up, `plantOverhang`) */
 export const OVERHANG_SETS: Record<CourseStyle, string[]> = { touge: ['zoki'], autobahn: [], airbase: [], city: [] };
 
+/** how much of the scrub of its banks a course of this style gets: the hedges of a motorway only where there is all of it */
+export const scrubOn = (style: CourseStyle, { scrub = 0 }: { scrub?: number }) => (style === 'touge' || scrub === 1 ? scrub : 0);
+
 /** the model files a course of this style needs (`undergrowth`: the quality has any; `scrub`: and overgrown banks; `overhang`: and what leans over the road) */
 export function vegetationFiles(style: CourseStyle, undergrowth = true, scrub = false, overhang = scrub) {
   return [...new Set([...TREE_SETS[style], ...COVER_SETS[style], ...(undergrowth ? UNDER_SETS[style] : []), ...(scrub ? SCRUB_SETS[style] : []), ...(overhang ? OVERHANG_SETS[style] : [])])];
@@ -810,8 +813,10 @@ export interface CoverOptions {
   hedges?: boolean;
   /** with `hedges`: where along a motorway a wood comes up to it */
   wood?: (s: number) => boolean;
-  /** low scrub on the cuttings and the open banks (quality ultra): the crowns that cover the ground (`canopyCover`) */
+  /** low scrub on the cuttings and the open banks (quality high in part, ultra whole): the crowns that cover the ground (`canopyCover`) */
   banks?: Uint8Array;
+  /** with `banks`: how much of it (1 = all; less: fewer plants, each a little wider) */
+  share?: number;
 }
 
 /** Moist swathes and dry breaks along the verge. The ground and its grass share this field. */
@@ -1118,6 +1123,7 @@ export function plantCover(
     // high, in clumps, closed in the hollows and along the foot, single on the steep. Without it a bank over a wall was a
     // sheet of ground texture. (Numbers of its own and last in the list: nothing else moves for it.)
     const grid = terrain.near, own = rng(4093), step = 5, crowns = opts.banks;
+    const share = opts.share ?? 1, tries = Math.ceil(11 * share), wide = share < 1 ? 1.22 : 1;
     const proj = { index: 0, s: 0, lateral: 0, height: 0 } as ReturnType<Track['project']>;
     const gx1 = grid.x0 + (grid.nx - 1) * grid.cell, gz1 = grid.z0 + (grid.nz - 1) * grid.cell;
     const ends = roadBeyond(track, lf.ends).flatMap((b) => Array.from({ length: Math.ceil(b.count / 6) }, (_, k) => [b.pos[k * 18], b.pos[k * 18 + 2]]));
@@ -1127,7 +1133,7 @@ export function plantCover(
         if (!(near < BANK_REACH)) continue;
         // (beyond the course's ends no wall holds the cut the road goes on in: it is grown over from top to bottom)
         const wild = near < 30 && ends.some(([x, z]) => (x0 + step / 2 - x) ** 2 + (z0 + step / 2 - z) ** 2 < 900);
-        for (let n = 0; n < 11; n++) {
+        for (let n = 0; n < tries; n++) {
           const x = x0 + own() * step, z = z0 + own() * step, dice = own();
           const d = terrain.roadDistAt(x, z);
           if (!(d > 6 && d < BANK_REACH)) continue;
@@ -1172,7 +1178,7 @@ export function plantCover(
           // (each in stands of its own, ten to twenty metres across: one mixture all over was a lawn)
           const kind = own(), vines = 0.12 + 0.5 * bare + 0.3 * brow + 0.62 * noise2(x / 15 + 61, z / 15 + q.y / 13 - 7), creeper = kind < vines, mat = !creeper && kind > 1 - 0.42 * (1 - 0.85 * bare) - 0.42 * field;
           if (creeper) {
-            const patch = put(cover, coverIds, 'kuzu', q, (0.62 + 0.52 * grown) * (0.86 + 0.28 * own()), 0.05, false, 1.05 + 0.25 * bare, own);
+            const patch = put(cover, coverIds, 'kuzu', q, (0.62 + 0.52 * grown) * (0.86 + 0.28 * own()), 0.05, false, (1.05 + 0.25 * bare) * wide, own);
             // (its runners reach the coping and hang over it by a hand, not through the wall and across the lane)
             const reach = patch ? CREEPER * patch.scale * patch.girth! : 0;
             if (patch && reach > room) patch.scale *= room / reach;
@@ -1180,7 +1186,7 @@ export function plantCover(
             continue;
           }
           const size = mat ? 0.5 + 0.2 * grown : (0.38 + (0.42 + 0.26 * bare) * grown * (0.7 + 0.6 * dice)) * (level ? 0.8 : 1);
-          const bush = put(cover, coverIds, mat ? 'sasa' : 'yabu', q, size, 0.05 + q.steep * 0.1, false, mat ? 1.15 : 1.3, own);
+          const bush = put(cover, coverIds, mat ? 'sasa' : 'yabu', q, size, 0.05 + q.steep * 0.1, false, (mat ? 1.15 : 1.3) * wide, own);
           if (bush) bush.lean = 0.7;
         }
       }

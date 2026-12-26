@@ -80,8 +80,8 @@ export interface VegetationQuality {
   blades?: boolean;
   /** leaves cut out by chance, for a picture gathered over time (`softLeaves`) */
   soft?: boolean;
-  /** low scrub on the cuttings and the open banks beside a mountain road (`CoverOptions.banks`), seen from further away */
-  scrub?: boolean;
+  /** low scrub on the cuttings and the open banks beside a mountain road (`CoverOptions.banks`), seen from further away: which share of it, 1 = all (and a motorway's hedges) */
+  scrub?: number;
   /** a coppice that leans over a mountain road (`plantOverhang`) */
   overhang?: boolean;
 }

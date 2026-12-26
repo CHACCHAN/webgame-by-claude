@@ -32,7 +32,7 @@ import type { CourseId, CourseStyle } from '../track/courses';
 import { ChunkedLods } from './instancing';
 import { Forest, vegetationFrame, type VegetationQuality } from './vegetation';
 import { shadeScene, type ShadeCaster, type ShadeField, type ShadeScene } from './farShade';
-import { canopyCover, cityWeight, COVER_SETS, loadedSpecies, OVERHANG_SETS, plantCover, plantOverhang, plantTrees, roadViews, rootingPoint, SCRUB_SETS, settleStones, townWeight, TREE_SETS, turbineClearings, UNDER_SETS, vergeGrowth, viewLimiter } from './vegetationPlanting';
+import { canopyCover, cityWeight, COVER_SETS, loadedSpecies, OVERHANG_SETS, plantCover, plantOverhang, plantTrees, roadViews, rootingPoint, SCRUB_SETS, scrubOn, settleStones, townWeight, TREE_SETS, turbineClearings, UNDER_SETS, vergeGrowth, viewLimiter } from './vegetationPlanting';
 import { plantBankGrass, type AutobahnBanks } from './vegetationPlantingBank';
 import type { Planted } from './vegetation';
 import { BLADE_FOREST, BLADE_LOOK, MOTORWAY_GRASS, bladeGrass, sowVerge, type VergeStrip } from './nearGrass';
@@ -1542,7 +1542,8 @@ export function buildClutter(
   // the Blender-made bushes, rocks and undergrowth (medium quality and above); the lumps below are the low quality's
   const veg = opts.vegetation;
   const style = opts.style ?? 'touge';
-  const coverSet = veg && veg.tier !== 'legacy' ? loadedSpecies([...COVER_SETS[style], ...(veg.scrub ? SCRUB_SETS[style] : [])]) : null;
+  const scrub = veg ? scrubOn(style, veg) : 0, whole = scrub === 1;
+  const coverSet = veg && veg.tier !== 'legacy' ? loadedSpecies([...COVER_SETS[style], ...(scrub ? SCRUB_SETS[style] : [])]) : null;
   if (veg && coverSet?.ids.length) {
     const underSet = loadedSpecies(veg.undergrowth > 0 ? UNDER_SETS[style] : []);
     const planted = plantCover(track, terrain, density, keepOut, coverSet.ids, underSet.ids, {
@@ -1551,11 +1552,12 @@ export function buildClutter(
       undergrowth: veg.undergrowth,
       style,
       views: opts.views,
-      banks: veg.scrub ? opts.crowns : undefined,
-      hedges: veg.scrub,
+      banks: scrub ? opts.crowns : undefined,
+      share: scrub,
+      hedges: whole,
       wood: opts.wood,
     });
-    if (veg.scrub && style === 'touge') planted.cover = settleStones(planted.cover, coverSet.ids.indexOf('iwa'), terrain.near);
+    if (whole && style === 'touge') planted.cover = settleStones(planted.cover, coverSet.ids.indexOf('iwa'), terrain.near);
     if (opts.banks && veg.tier === 'full') {
       plantBankGrass(track, terrain, opts.banks, planted.under, underSet.ids.indexOf('kusa'), rootingPoint, vergeGrowth);
     }
@@ -1575,10 +1577,10 @@ export function buildClutter(
         // (scrub on every bank is seen across a valley too: from 50 m on a bush is two crossed cards. Where they end lies the
         // bare cut: at 228 m that was a line down the slope, half of it grown over and half of it striped earth)
         // (a bough card of a bush is a paper star the size of a hand's reach: only from where that is ten pixels)
-        ranges: veg.scrub ? [48, 100, 480] : [full ? 16 * veg.range : 0, 42 * veg.range, 120 * veg.range],
+        ranges: scrub ? [whole ? 48 : 16, whole ? 100 : 42, 480] : [full ? 16 * veg.range : 0, 42 * veg.range, 120 * veg.range],
         shadows: compact ? 0 : 30,
         impostors: false,
-        capacity: veg.scrub ? [900, 2600, 14000, 800] : [200, 800, 3000, 800],
+        capacity: whole ? [900, 2600, 14000, 800] : scrub ? [300, 1000, 8000, 800] : [200, 800, 3000, 800],
         single: [false, true, true, true],
         // (a bush is cards over cards as a tree is: lit once, where it is seen)
         prepass: !compact, compact,
