@@ -25,6 +25,8 @@ import { BLOOM, LENS } from './render/lens';
 import { HELD, METER } from './render/meter';
 import { NEAR } from './render/nearLight';
 import { SKY_PHOTO, loadSkyPhotos } from './render/skyPhoto';
+import { WIDER } from './render/filmSurroundings';
+import { FOLLOW } from './render/temporalTargets';
 import { TONE } from './render/tone';
 import { occlusionStrength } from './render/ambientOcclusion';
 import { COVER_SETS, loadedSpecies, vegetationFiles } from './render/vegetationPlanting';
@@ -390,6 +392,9 @@ export class Game {
   readonly tone = TONE;
   /** the photographed sky of the dawn and the night (`skyPhoto.ts`), live for a probe */
   readonly skyPhoto = SKY_PHOTO;
+  /** how rough a wet road is for what is wide; from which share on an image's motion counts (live) */
+  readonly filmWider = WIDER;
+  readonly follow = FOLLOW;
   /** what things take from and give to the light of those beside them (`nearLight.ts`), live for a probe */
   readonly near = NEAR;
   /** the camera's light meter (`meter.ts`), live for a probe */
@@ -2004,7 +2009,7 @@ export class Game {
     const p = this.env.preset;
     puffLook(this.smoke.look, p, PUFFS.smoke.albedo, PUFFS.smoke.day);
     puffLook(this.exhaust.look, p, PUFFS.exhaust.albedo, PUFFS.exhaust.day);
-    this.exhaust.seen = p.night ? 1 : 0.3;
+    this.exhaust.seen = p.night ? 0.35 : 0.05;
     if (this.gunFx) puffLook(this.gunFx.look, p, PUFFS.gun.albedo, PUFFS.gun.day);
     rainLook(this.rain.look, p);
   }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DirectionalLightNode, PhongLightingModel, PhysicalLightingModel, SpotLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
-import { BRDF_GGX, BRDF_Lambert, clearcoatNormalView, clearcoatRoughness, diffuseColor, diffuseContribution, float, lightPosition, lightTargetDirection, max, min, mix, normalView, positionView, positionViewDirection, positionWorld, renderGroup, smoothstep, uniform, vec3 } from 'three/tsl';
+import { BRDF_GGX, BRDF_Lambert, clearcoatNormalView, clearcoatRoughness, diffuseColor, diffuseContribution, float, lightPosition, lightTargetDirection, luminance, max, min, mix, normalView, positionView, positionViewDirection, positionWorld, renderGroup, smoothstep, uniform, vec3 } from 'three/tsl';
 import { beamBackNode, beamBackOf, beamDetail, leafGain, mainBeamNode, spillNode } from './beamPattern';
 import { retroCap, retroFactor, retroOf, type RetroKind } from './retroreflect';
 import { beamShade, takesVehicleShade } from './vehicleShade';
@@ -96,7 +96,7 @@ const uniforms = new WeakMap<object, { size: N; gain: N; most: N; flakes: N }>()
  * the light without its highlight in the coat (`plain`: three.js' own set-up, which leaves its direction and colour in `seen`), then ours.
  * `film`: on a wet ground's film (`wetRoad.ts`) the highlight as three.js draws it, times what this gives (read after `plain`); without it the light's highlight there is three.js' own.
  */
-function softGlint(builder: NodeBuilder, light: { coat: CoatGlint }, plain: () => void, seen: () => Direct | null, film?: () => N) {
+function softGlint(builder: NodeBuilder, light: { coat: CoatGlint }, plain: () => void, seen: () => Direct | null, film?: () => N, unshaded?: () => N | null) {
   const model = (builder.context as unknown as { lightingModel: Model }).lightingModel;
   if (film && isFilm(builder.material, model)) {
     model.clearcoat = false;
@@ -130,7 +130,11 @@ function softGlint(builder: NodeBuilder, light: { coat: CoatGlint }, plain: () =
   const { lightDirection, lightColor } = direct;
   const facing: N = (clearcoatNormalView as N).dot(lightDirection).clamp();
   const lobe: N = (BRDF_GGX as N)({ lightDirection, f0: vec3(0.04), f90: float(1), roughness: max(clearcoatRoughness, size), normalView: clearcoatNormalView });
-  model.clearcoatSpecularDirect.addAssign(lightColor.mul(min(lobe.mul(facing), most)).mul(gain));
+  // (an image of the sun is there or it is covered: where the soft edge of a shade leaves a tenth of its light, a tenth of its disc is seen, a point beside the
+  // panel's shade, and no grey veil of forty times white)
+  const whole: N | null = unshaded?.() ?? null;
+  const source: N = whole ? whole.mul(smoothstep(0.3, 0.8, luminance(lightColor).div(max(luminance(whole), 1e-4)))) : lightColor;
+  model.clearcoatSpecularDirect.addAssign(source.mul(min(lobe.mul(facing), most)).mul(gain));
 }
 
 class KeyLightNode extends DirectionalLightNode {
@@ -145,7 +149,7 @@ class KeyLightNode extends DirectionalLightNode {
     return (this.seen = direct) as never;
   }
   override setup(builder: NodeBuilder) {
-    softGlint(builder, this.light as unknown as KeyLight, () => super.setup(builder), () => this.seen);
+    softGlint(builder, this.light as unknown as KeyLight, () => super.setup(builder), () => this.seen, undefined, () => (this as unknown as { baseColorNode: N | null }).baseColorNode);
     return undefined as never;
   }
 }
