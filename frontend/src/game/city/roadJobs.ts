@@ -6,7 +6,9 @@
 // (DOM-free: the city's workers.)
 import { KIND, ROAD as CLASS, TILE, type Roads, type Street } from './format';
 import { hash } from './mesh';
+import { boxOf, streetsBy } from './nearness';
 import { MARK, type Layer } from './paving';
+import { lanesOf } from './traffic/paths';
 
 /** a stretch laid in one go: from … to along the street's line (dm), what of its width (dm to the right of the line), how old it is (0 … 1) */
 export interface Job {
@@ -57,6 +59,14 @@ export function agesAlong(roads: Roads, i: number): { from: number; to: number; 
   return out.filter((p) => p.to - p.from > 1);
 }
 
+/** how old a street of a class lets its asphalt get (0 a lane … 7): the big ones are laid anew long before they are cracked all over */
+const KEPT = [1, 1, 0.92, 0.74, 0.58, 0.52, 0.52, 0.5];
+/** where a street is laid half by half: on the line between two lanes, m to the right of its own line */
+export const seamOf = (s: Street, dice: number): number | null => {
+  const [fwd, back] = lanesOf(s), all = [...fwd, ...back].sort((a, b) => a - b), k = fwd.length && back.length ? fwd.length : 1 + Math.floor(dice * (all.length - 1));
+  return k > 0 && k < all.length ? (all[k - 1] + all[k]) / 2 : null;
+};
+
 const known = new WeakMap<Roads, Jobs>();
 export function jobsOf(roads: Roads): Jobs {
   let j = known.get(roads);
@@ -81,16 +91,16 @@ function plan(roads: Roads): Jobs {
     const out: Job[] = [];
     for (let k = 1; k < cut.length; k++) {
       const [x, z] = placeAt(s, (cut[k] + cut[k - 1]) / 2), cx = Math.floor(x / 900), cz = Math.floor(z / 900);
-      const age = s.name ? hash(s.name * 131 + cx, cz, 17) : hash(i, k, 17);
-      // (one side of a wide street by itself, or one lane of it)
-      const apart = wide >= 75 && s.fwd + s.back >= 2 && hash(i, k, 67) < 0.42, other = (age + 0.3 + 0.4 * hash(i, k, 71)) % 1;
-      const seam = s.fwd && s.back ? 0 : (s.r - s.l) / 2;
-      if (apart) out.push({ from: cut[k - 1], to: cut[k], left: -s.l, right: seam, age }, { from: cut[k - 1], to: cut[k], left: seam, right: s.r, age: other });
+      const kept = KEPT[s.cls] ?? 1, age = (s.name ? hash(s.name * 131 + cx, cz, 17) : hash(i, k, 17)) * kept;
+      // (one side of a wide street by itself, or one lane of it: some years before or after the other)
+      const at = wide >= 75 && s.fwd + s.back >= 2 && hash(i, k, 67) < 0.36 ? seamOf(s, hash(i, k, 83)) : null, years = (0.12 + 0.2 * hash(i, k, 71)) * kept;
+      const seam = at === null ? 0 : at * 10, other = age < kept / 2 ? age + years : age - years;
+      if (at !== null) out.push({ from: cut[k - 1], to: cut[k], left: -s.l, right: seam, age }, { from: cut[k - 1], to: cut[k], left: seam, right: s.r, age: other });
       else out.push({ from: cut[k - 1], to: cut[k], left: -s.l, right: s.r, age });
     }
     // (a junction was laid with its bigger street, or by itself where signals stand)
     const rank = s.cls * 1000 + wide;
-    for (const [n, job] of [[s.a, out[0]], [s.b, out[out.length - 1]]] as const) if (n < node.length && rank > best[n]) (best[n] = rank), (node[n] = roads.nodes[n].signal && hash(n, 5, 73) < 0.6 ? hash(n, 6, 73) : job.age);
+    for (const [n, job] of [[s.a, out[0]], [s.b, out[out.length - 1]]] as const) if (n < node.length && rank > best[n]) (best[n] = rank), (node[n] = roads.nodes[n].signal && hash(n, 5, 73) < 0.6 ? hash(n, 6, 73) * (KEPT[s.cls] ?? 1) : job.age);
     return out;
   });
   return { of, node };
@@ -102,12 +112,11 @@ export const jobShade = (age: number) => Math.max(0, Math.min(1, age));
 /** `x`, `z`: the tile's corner (m, from the city's origin) */
 export function layJobs(l: Layer, roads: Roads, x: number, z: number) {
   const jobs = jobsOf(roads), side = TILE * 10, X = x * 10, Z = z * 10;
-  for (const [i, s] of roads.streets.entries()) {
-    const mine = jobs.of[i];
+  for (const i of streetsBy(roads, x, z, 600)) {
+    const s = roads.streets[i], mine = jobs.of[i];
     if (!mine.length) continue;
     const room = Math.max(s.l, s.r) + 10;
-    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-    for (let k = 0; k < s.line.length; k += 2) (x0 = Math.min(x0, s.line[k])), (x1 = Math.max(x1, s.line[k])), (z0 = Math.min(z0, s.line[k + 1])), (z1 = Math.max(z1, s.line[k + 1]));
+    const [x0, z0, x1, z1] = boxOf(s);
     if (x1 < X - room || z1 < Z - room || x0 > X + side + room || z0 > Z + side + room) continue;
     for (const job of mine) {
       const line = piece(s, job.from, job.to);
