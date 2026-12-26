@@ -408,7 +408,11 @@ class SurroundingsNode extends TempNode {
    * angle, came up against it as a near one did and stood as a sharp line down the bonnet, 12-16.)
    */
   private lampStreaks(rough: N): N {
-    const { along, across, glow, wide, gain, cap, reach } = this.s.streak;
+    const { glow, wide, gain, cap, reach } = this.s.streak;
+    // (`POINTS` is wide enough for a pixel of a car eight metres off. On a bonnet before the driver's own eye the same angle was forty pixels: the lamps
+    // ahead lay on it as four burnt bars, where a photograph has small drawn-out lights, 12-26)
+    const near: N = this.s.share ? positionView.length().div(8).clamp(0.12, 1).toVar() : float(1);
+    const along: N = this.s.streak.along.mul(near), across: N = this.s.streak.across.mul(near);
     const N: N = clearcoatNormalView;
     const V: N = positionViewDirection;
     const NdotV: N = max(dot(N, V), 0.05).toVar();
