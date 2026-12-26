@@ -210,7 +210,7 @@ function flight(s: Solids, f: Plane, u0: number, y0: number, u1: number, y1: num
   const n = Math.max(3, Math.round((y1 - y0) / 0.19));
   for (let i = 0; i < n; i++) {
     const a = u0 + ((u1 - u0) * i) / n, b = u0 + ((u1 - u0) * (i + 1)) / n, y = y0 + ((y1 - y0) * (i + 1)) / n;
-    f.box(s, Math.min(a, b), Math.max(a, b), y - 0.035, y, o0 + 0.03, o1 - 0.03, c, 63);
+    f.box(s, Math.min(a, b), Math.max(a, b), y - 0.035, y, o0 + 0.03, o1 - 0.03, c, 51);
   }
   for (const o of [o0, o1]) {
     ramp(s, f, u0, y0 + 0.12, u1, y1 + 0.12, o - 0.02, o + 0.02, 0.26, c);
