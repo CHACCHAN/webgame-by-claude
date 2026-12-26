@@ -69,9 +69,10 @@ export function addRoof(o: HouseOut & { street?: StreetOut }, b: Building, { x, 
   }
   if (!stop) return;
   // ---- where people wait for buses: a number at either end and over the middle, benches, a pole with the timetable, posters in lit cases
-  const no = Math.abs(Math.round(b.ring[1] / 1000)) % 5;
+  // (one number to an island, another to the next: they lie some eleven metres apart)
+  const no = Math.abs(Math.round(z / 10.7)) % 5;
   for (const [e, u] of [[1, w / 2 - 0.5], [-1, -w / 2 + 0.5], [1, 0.4], [-1, 0.2]] as const) {
-    const uv = squareUv(STOPS[(no + (Math.abs(u) < 1 ? 1 : 0)) % 5]), W = Math.min(1.5, d - 0.3), h = W * 0.43, y = H - 0.36 - h, c = u + e * 0.055;
+    const uv = squareUv(STOPS[no]), W = Math.min(1.5, d - 0.3), h = W * 0.43, y = H - 0.36 - h, c = u + e * 0.055;
     f.box(low, u, 0, y - 0.02, y + h + 0.02, 0.1, W + 0.04, DARK);
     for (const v of [-W / 3, W / 3]) f.box(low, u, v, y + h, H - 0.17, 0.02, 0.02, DARK, 15);
     // (seen by whoever comes along the island: from outside its end)

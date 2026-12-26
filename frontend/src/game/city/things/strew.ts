@@ -925,7 +925,7 @@ class Strewer {
           else if (d.chance(0.5)) this.delivered(f, u, way, 1 + d.int(3), d, d.chance(0.4) ? always : dawn, d.chance(0.5)), (u += 1.6);
           else this.crates(f, u + 0.2, way, 1 + d.int(3), d, d.chance(0.5)), (u += 1.7);
         } else if (r < 0.62 + 0.3 * busy) this.bags(f, u + 0.2, 2 + d.int(6), d, dark | (d.chance(0.6) ? dawn : 0)), (u += 1.8);
-        else if (r < 0.95 && r > 0.88) this.cleaning(f, u + 0.35, way, d, always), (u += 1.3);
+        else if (r < 0.95 && r > 0.91) this.cleaning(f, u + 0.35, way, d, always), (u += 1.3);
         else if (r > 0.97 && left > 2.5) this.barred(f, u, Math.min(f.L, u + 4.6), d), (u += 4.6);
         u += d.range(0.5, 1 + 5.5 * (1 - 0.75 * busy) * (old || home ? 0.7 : 1));
       }
