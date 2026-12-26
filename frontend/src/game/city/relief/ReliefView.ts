@@ -16,7 +16,7 @@ import { FACADE } from '../facade';
 import { GALLERY } from '../fronts';
 import { TILE } from '../format';
 import { CORNER, FLAG, PIECE, UNIT, type ReliefFiles, type ReliefShapes } from './files';
-import { NONE, PART, PARTS, PUT, SCALE, STAIN } from './parts';
+import { NONE, PART, PARTS, PUT, SCALE, STAIN, STAIN_ROWS } from './parts';
 
 /**
  * Draws what sticks out of the town's houses: some ten thousands of parts round the player, a hundred thousand triangles, in
@@ -197,7 +197,7 @@ export class ReliefView {
       const cell: N = float(a.w.bitAnd(uint(255)).sub(uint(STAIN.drip))).toVar(), to: N = eye.sub(P).toVar(), d: N = to.length().toVar();
       // (every other one the other way round, so that neighbours are not twins; a little inside its cell)
       const flip: N = float(b.w.bitAnd(uint(1))).toVar(), u: N = mix(s, float(1).sub(s), flip).mul(0.98).add(0.01);
-      placeV.assign(vec4(cell.mod(4).add(u).div(4), cell.div(4).floor().add(float(1).sub(t).mul(0.98).add(0.01)).div(2), 0, 0));
+      placeV.assign(vec4(cell.mod(4).add(u).div(4), cell.div(4).floor().add(float(1).sub(t).mul(0.98).add(0.01)).div(STAIN_ROWS), 0, 0));
       kindV.assign(vec4(0, 0, float(b.z.shiftRight(uint(24))).div(255).mul(smoothstep(105, 70, d)).mul(lightTransmission(P)), 0));
       return P.add(to.mul(min(float(0.01).add(d.mul(0.0006)).div(d.max(0.1)), 0.05)));
     })();

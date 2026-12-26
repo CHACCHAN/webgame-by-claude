@@ -22,7 +22,7 @@ import { moundsOf, tellYards } from './mounds';
 import { nearness } from './nearness';
 import { Solids, Wires, hash, linear, small, type Buffers } from './mesh';
 import { drops } from './relief/drops';
-import { lines } from './relief/lines';
+import { lines, tangle } from './relief/lines';
 import { Relief as Parts } from './relief/parts';
 import { weeds } from './weeds';
 import { layJobs } from './roadJobs';
@@ -154,8 +154,8 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   // (all that is laid on the ground lies on it now)
   const ground = joined([{ g, layer }, ...floors.map(({ g: own, layer: laid, floor }) => ({ g: own, layer: laid, aloft: true, dark: floor.t === FLOOR.tunnel ? (x: number, z: number) => 1 - daylight(x, z) : undefined }))]);
 
-  const spots = strewn ? new Spots() : undefined, relief = relieved ? new Parts(corner[0], corner[1]) : undefined, hooks: number[] = [];
-  const out: HouseOut = { relief, hooks, roof: roofsRound(sheet, k, lit.tops), walls, solids: new Solids(), low: street.low, stops: [], glows: [], names: new Map(), spots, taken: boards.marks && ((f) => screened(boards.marks!, corner[0], corner[1], f)) }, land = { kind: (x: number, z: number) => kindAt(x * 100, z * 100), y: over };
+  const spots = strewn ? new Spots() : undefined, relief = relieved ? new Parts(corner[0], corner[1]) : undefined, hooks: number[] = [], ties: number[] = [];
+  const out: HouseOut = { relief, hooks, ties, roof: roofsRound(sheet, k, lit.tops), walls, solids: new Solids(), low: street.low, stops: [], glows: [], names: new Map(), spots, taken: boards.marks && ((f) => screened(boards.marks!, corner[0], corner[1], f)) }, land = { kind: (x: number, z: number) => kindAt(x * 100, z * 100), y: over };
   for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), land);
   // (the lamps that hang over a bridge or in a tunnel)
   const aloft: number[] = [], hung = (from: number) => {
@@ -178,7 +178,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   }
   if (relief) {
     const poles = tile.props.filter((p) => p.t === PROP.pole && p.level === LEVEL.ground).map((p) => [p.x / 100, over(p.x / 100, p.z / 100), p.z / 100]);
-    drops(relief, street.wires, hooks, poles, tile.buildings), lines(relief, street.wires, tile.runs.flatMap((r) => (r.t === RUN.wires && r.level === LEVEL.ground ? clear(r, lies, over) : [])), poles, trees, tile.buildings, over);
+    drops(relief, street.wires, hooks, poles, tile.buildings), lines(relief, street.wires, tile.runs.flatMap((r) => (r.t === RUN.wires && r.level === LEVEL.ground ? clear(r, lies, over) : [])), poles, trees, tile.buildings, over), tangle(relief, street.wires, ties, tile.buildings);
   }
   const above = (x: number, z: number) => (land.kind(x, z) === KIND.void ? null : over(x, z)), roof = roofUnder(above), at = (y: number) => put(() => y);
   addStructures(out, { m, at: above }, floors, tile.parts, daylight), addPortals(out, fronts, roof), addClosed(out, street, tile.parts, at);

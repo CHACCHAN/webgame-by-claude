@@ -124,3 +124,32 @@ export function lane(r: Relief, { f, l, face, lid, H, age, doors, kitchen, roomy
   }
   return count;
 }
+
+export interface Years {
+  /** mortar, sprayed paint or cast concrete, not tiles, sheets or glass */
+  rendered: boolean;
+  /** a lane, or a wall nobody looks after */
+  close: boolean;
+  age: number;
+  windows: readonly { u0: number; u1: number; y0: number }[];
+  floor(u: number, o: number): number;
+  clear(u0: number, u1: number, y0: number, y1: number): boolean;
+}
+/** what years leave on a wall that is seen from near: cracks from the windows' corners, where it moves; mended places; the glue of bills; green at the foot where no sun dries it (+z is south) */
+export function years(r: Relief, f: Plane, { rendered, close, age, windows, floor, clear }: Years, e: Dice) {
+  if (rendered) for (const { u0, u1, y0 } of windows) {
+    const k = e.next(), w = e.range(0.7, 1.3), h = w * e.range(1, 1.5), u = e.chance(0.5) ? u1 + w * 0.36 : u0 - w * 0.36, y = y0 - h * 0.44;
+    if (k < (age - 0.2) * 0.45 && y0 < 11 && u - w / 2 > 0.04 && u + w / 2 < f.L - 0.04) r.stain(f, STAIN.crack, u, y, w, h, 0.45 + 0.5 * age);
+  }
+  for (let k = 0, n = Math.ceil(f.L / 4); k < n; k++) {
+    const w = e.range(0.45, 1.25), h = e.range(0.4, 1), u = e.range(w / 2 + 0.08, Math.max(w / 2 + 0.09, f.L - w / 2 - 0.08)), g = floor(u, 0.15), y = g + e.range(0.5, close ? 3.3 : 5) + h / 2, some = e.next(), much = e.range(0.45, 1);
+    if (rendered && some < (close ? 0.55 : 0.3) * (0.35 + age) && u + w / 2 < f.L - 0.04 && clear(u - w / 2, u + w / 2, y - h / 2, y + h / 2)) r.stain(f, STAIN.patch, u, y, w, h, much);
+    const v = e.range(0.7, Math.max(0.71, f.L - 0.7)), pasted = e.next();
+    if (close && pasted < 0.22 && v < f.L - 0.65 && clear(v - 0.55, v + 0.55, floor(v, 0.15) + 1.05, floor(v, 0.15) + 1.95)) r.stain(f, STAIN.bills, v, floor(v, 0.15) + 1.5, 1.2, 1.15, much);
+  }
+  const shade = (f.nz < 0.25 ? 1 : 0.35) * (close ? 1 : 0.7);
+  for (let k = 0, n = Math.max(1, Math.round(f.L / 2)), w = f.L / n; k < n; k++) {
+    const much = age * shade * e.range(-0.2, 1.1), h = e.range(0.5, 1.5);
+    if (much > 0.12) r.stain(f, STAIN.algae, (k + 0.5) * w, floor((k + 0.5) * w, 0.1) - 0.06 + h / 2, w, h, much);
+  }
+}

@@ -25,9 +25,12 @@ for (const [y, list] of [[24, 'clamp shoe bell post camera arm cables conduit pu
 /**
  * What rain, rust and soot leave on a wall: cells of the stains' picture, laid on a wall as a thin sheet that darkens it.
  * `drip`: runs under a sill or a slab; `rust`: under steel; `soot`: over and under a hood; `damp`: at a wall's foot;
- * `edge`: the dark where something meets the wall, all round it.
+ * `edge`: the dark where something meets the wall, all round it; `patch`: mortar of another day; `crack`; `algae`: green at
+ * the foot of what never dries; `bills`: the glue of torn-off paper.
  */
-export const STAIN = { drip: 192, drip2: 193, rust: 194, rust2: 195, soot: 196, damp: 197, edge: 198, under: 199 } as const;
+export const STAIN = { drip: 192, drip2: 193, rust: 194, rust2: 195, soot: 196, damp: 197, edge: 198, under: 199, patch: 200, crack: 201, algae: 202, bills: 203 } as const;
+/** rows of four cells its picture has (`relief-pictures.cjs`) */
+export const STAIN_ROWS = 3;
 /** a slot nobody uses */
 export const NONE = 255;
 

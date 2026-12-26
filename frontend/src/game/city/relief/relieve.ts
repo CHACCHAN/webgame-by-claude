@@ -13,7 +13,7 @@ import { pack565, type Face, type Look } from '../houses';
 import { Dice, STUFF, hash, outer, paint, type Paint } from '../mesh';
 import { Plane, glow } from '../shops';
 import { free, pillar, slab } from './masonry';
-import { lane } from './lane';
+import { lane, years } from './lane';
 import { STAIN, type Part, type Put, type Relief, type Lamps } from './parts';
 import { ribs, ribsOf, turns, type Rect } from './ribs';
 
@@ -21,6 +21,8 @@ export interface ReliefOut extends HomeOut {
   relief: Relief;
   /** where a wire from the street's pole may take hold (`HOOK` numbers each: `drops.ts`) */
   hooks: number[];
+  /** where a cable over a lane may (`TIE` numbers each: `lines.ts`) */
+  ties: number[];
 }
 
 const HALF = Math.PI / 2;
@@ -317,7 +319,17 @@ export function relieve(out: ReliefOut, b: Building, l: Look, sides: Side[], pla
       hook++, out.hooks.push(f.x(at), f.zero + y, f.z(at), f.nx, f.nz, f.x(f.L - at), f.z(f.L - at), f.zero + a, f.zero + z);
       taken.push([at - 0.17, at + 0.17, a - 0.2, y + 0.12], [f.L - at - 0.17, f.L - at + 0.17, z - 0.2, y + 0.12]);
     }
+    // ---- over a lane cables go from house to house, wherever a wall has room for a hook (among dwellings a few, where people eat and drink one over the other)
+    if (narrow(w) && w.street && w.set <= 2 && H > 3.6) {
+      const t = new Dice(face.seed * 577 + Math.round(f.L * 100) + 9), y0 = Math.max(3.5, shop ? l.ground + 0.7 : 3.3), y1 = Math.min(H - 0.25, 8.2);
+      if (side.mast) out.ties.push(side.mast[0], 0, side.mast[1], 0, 0);
+      if (y1 > y0) for (let u = t.range(0.3, 1.6); u < f.L - 0.2; u += plan ? t.range(5, 12) : t.range(1.1, 3.6)) {
+        const y = t.range(y0, y1), on = (a: number, z: number, p: number, q: number) => u > a - 0.12 && u < z + 0.12 && y > p - 0.12 && y < q + 0.12;
+        if (!list.some((q) => on(q.u0, q.u1, q.y0, q.y1)) && !(side.signs ?? []).some((q) => on(...q))) out.ties.push(f.x(u), f.zero + y, f.z(u), f.nx, f.nz);
+      }
+    }
     const late: [number, number, number][] = [];
+    const made = Math.floor(face.has / HAS.skin) & 7, weather = () => years(r, f, { rendered: l.front === FRONT.mortar || ((face.front === FRONT.blank || face.front === FRONT.concrete) && made !== SKIN.sheets && made !== SKIN.panels), close: narrow(w) || face.front === FRONT.blank, age, windows: list, floor, clear: (u0, u1, y0, y1) => taken.every(([p, q, a, z]) => u1 < p || u0 > q || y1 < a || y0 > z) && !list.some((q) => q.u0 - 0.1 < u1 && q.u1 + 0.1 > u0 && q.y0 - 0.1 < y1 && q.y1 + 0.1 > y0) }, new Dice(face.seed * 733 + Math.round(f.L * 100) + 5));
     const over = i === balcony ? balconyOf(out, l, f, face, d, e, age) : null;
     // (what is laid over or under a window ends at the frame of the door beside it)
     const beside = (row: number, a: number, z: number): [number, number] => (plan?.wall !== i || row || z < plan.u - DOOR || a > plan.u + DOOR ? [a, z] : (a + z) / 2 < plan.u ? [a, plan.u - DOOR] : [plan.u + DOOR, z]);
@@ -383,7 +395,7 @@ export function relieve(out: ReliefOut, b: Building, l: Look, sides: Side[], pla
         if (free(u - 0.2, u + 0.2) && !list.some((q) => q.row === 0 && q.u0 < u + 0.2 && q.u1 > u - 0.2)) r.on(f, 'gas', u, floor(u, 0.2) + 0.55, 0, { dirt: age * 0.6 }), taken.push([u - 0.2, u + 0.2, -9, 1.6]);
       }
       if (narrow(w) || (plan.wall !== i && w.street <= 3)) lane(r, { f, l, face, lid: l.ground - 0.1, H, age, doors: [], kitchen: false, roomy: false, stands, rare: narrow(w) ? 0 : 3.5, floor, taken, cap: capOf(l), clear: (u0, u1, y0 = 0, y1 = H) => u0 > 0.06 && u1 < f.L - 0.06 && (y0 > 2.75 || free(u0, u1)) && taken.every(([p, q, a, z]) => u1 < p || u0 > q || y1 < a || y0 > z) && !list.some((q) => q.u0 - 0.1 < u1 && q.u1 + (old ? 0.5 : 0.1) > u0 && q.y0 - 0.1 < y1 && q.y1 + 0.3 > y0) }, new Dice(face.seed * 911 + Math.round(f.L * 100) + 3));
-      foot(r, f, floor, age, e);
+      foot(r, f, floor, age, e), weather();
     } else {
       if (i !== stairs && !plan) taken.push(...ribs(out, l, side, depth, turns(sides, i, depth.ledge && depth.ledge + depth.pier), age, taken));
       const doors: number[] = [], climb = flank(out, b, l, f, w, face, d, e, shop, H, i === stairs, floor, age, sparse, list, taken, doors);
@@ -392,7 +404,7 @@ export function relieve(out: ReliefOut, b: Building, l: Look, sides: Side[], pla
       if ((narrow(w) || (face.front === FRONT.blank && w.street <= 4)) && !shop && !balconied && face.front !== FRONT.gallery && l.front !== FRONT.curtain && face.front !== FRONT.curtain) lane(r, { f, l, face, lid: l.ground, H, age, doors, rare: narrow(w) ? 0 : 3, kitchen: l.life > 0.35 && b.use !== USE.flats && b.use !== USE.house && b.use !== USE.office, roomy: w.gap >= 4 && !(face.has & HAS.home), stands, floor, taken, cap: capOf(l), clear: (u0, u1, y0 = 0, y1 = H) => u0 > 0.06 && u1 < f.L - 0.06 && taken.every(([p, q, a, z]) => u1 < p || u0 > q || y1 < a || y0 > z) && !list.some((q) => q.u0 - 0.05 < u1 && q.u1 + 0.05 > u0 && q.y0 - 0.08 < y1 && q.y1 + 0.08 > y0) }, new Dice(face.seed * 911 + Math.round(f.L * 100) + 3));
       if (balconied) balconies(out, l, side, style, age, land, climb);
       else if (face.front === FRONT.gallery) access(out, l, side, style, age, land, climb);
-      if (!shop) foot(r, f, floor, age, e);
+      if (!shop) foot(r, f, floor, age, e), weather();
     }
     // what runs down from the coping or from under the eaves
     if (!pitched) for (let n = Math.round((f.L / 2.4) * (0.3 + age)), k = 0; k < n; k++) {

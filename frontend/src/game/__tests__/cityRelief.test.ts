@@ -7,7 +7,7 @@ import { groundUnit } from '../city/homes';
 import { Wires } from '../city/mesh';
 import { Plane } from '../city/shops';
 import { drops } from '../city/relief/drops';
-import { lines } from '../city/relief/lines';
+import { lines, tangle } from '../city/relief/lines';
 import { CORNER, PIECE, unpackShapes } from '../city/relief/files';
 import { NONE, PART, PARTS, PUT, Relief, SCALE, STAIN, type Part } from '../city/relief/parts';
 
@@ -152,5 +152,17 @@ describe("the houses' parts", () => {
     const free = count([], []), walled = count([], [box]);
     expect(walled.n).toBeGreaterThanOrEqual(5 * 36), expect(free.n).toBeGreaterThan(walled.n), expect(count([{ x: 6, z: 4.5 }, { x: 18.5, z: 4.5 }], []).n).toBe(walled.n);
     for (let i = 1; i < free.w.pos.n; i += 3) expect(free.w.pos.a[i]).toBeGreaterThan(4.5);
+  });
+  it('spans cables over a lane from wall to wall, past the signs and never through a house', () => {
+    // two rows of houses 3 m apart, hooks every 2 m
+    const row = (z: number, nz: number) => Array.from({ length: 12 }, (_, k) => [k * 2, 4 + (k % 3), z, 0, nz]).flat(), hung = (more: number[], houses: Parameters<typeof tangle>[3]) => { const w = new Wires(), r = new Relief(); tangle(r, w, [...row(0, 1), ...row(3, -1), ...more], houses); return w; };
+    const ways = (w: Wires) => { const out: number[][] = []; for (let i = 0; i < w.pos.n / 3; i += 12) out.push([0, 10].flatMap((k) => [0, 1, 2].map((c) => w.pos.a[3 * (i + k) + c]))); return out; };
+    const free = ways(hung([], []));
+    expect(free.length).toBeGreaterThan(12), expect(free.some(([, , z0, , , z1]) => Math.abs(z0 - z1) > 2)).toBe(true);
+    for (const [, y0, , , y1] of free) expect(Math.min(y0, y1)).toBeGreaterThan(3.9);
+    // (a sign that stands out from the middle of the one row)
+    for (const [x0, , z0, x1, , z1] of ways(hung([11, 0, 0.6, 0, 0], []))) { const t = Math.min(1, Math.max(0, ((11 - x0) * (x1 - x0) + (0.6 - z0) * (z1 - z0)) / ((x1 - x0) ** 2 + (z1 - z0) ** 2))); expect(Math.hypot(x0 + (x1 - x0) * t - 11, z0 + (z1 - z0) * t - 0.6)).toBeGreaterThan(0.49); }
+    // (a house between them)
+    expect(ways(hung([], [{ ring: [-2, 1, 30, 1, 30, 2, -2, 2].map((v) => v * 100), base: 0, height: 120 }])).every(([, , z0, , , z1]) => Math.abs(z0 - z1) < 0.1)).toBe(true);
   });
 });

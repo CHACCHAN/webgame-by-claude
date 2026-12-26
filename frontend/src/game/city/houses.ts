@@ -336,6 +336,8 @@ export interface HouseOut {
   /** the parts that stick out of the houses go here (`relief/`), not as plain boxes into `solids` and `low`; where a wire may take hold */
   relief?: Relief;
   hooks?: number[];
+  /** where cables that cross a lane from wall to wall take hold (`TIE` numbers each: `relief/lines.ts`) */
+  ties?: number[];
 }
 
 /**
@@ -438,7 +440,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   // (nothing loose before the doors of the ground floor's flats, at any quality)
   for (const { f, face } of sides) if (face.front === FRONT.gallery && face.has & HAS.home) for (let k = 0; k < face.bays; k++) out.spots?.keep(f, (k * f.L) / face.bays + GALLERY.door - 0.55, (k * f.L) / face.bays + GALLERY.door + 0.55, 1.2);
   if (!over && relief) {
-    relieve({ ...out, relief, hooks: out.hooks ?? [] }, b, l, sides, plan, near, pitches.length ? { eave: -0.15, long: (f) => pitches.some((g) => {
+    relieve({ ...out, relief, hooks: out.hooks ?? [], ties: out.ties ?? [] }, b, l, sides, plan, near, pitches.length ? { eave: -0.15, long: (f) => pitches.some((g) => {
       const v = -(f.x(f.L / 2) - g.x) * g.dz + (f.z(f.L / 2) - g.z) * g.dx, u = (f.x(f.L / 2) - g.x) * g.dx + (f.z(f.L / 2) - g.z) * g.dz, k = Math.abs(-f.nx * g.dz + f.nz * g.dx);
       return Math.abs(v) < g.D + 0.3 && Math.abs(u) < g.W + 0.3 && (k > 0.9 ? Math.abs(v) > g.D - 0.65 : g.hip && k < 0.4 && Math.abs(u) > g.W - 0.65);
     }) } : null);

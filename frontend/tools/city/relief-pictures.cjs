@@ -4,7 +4,7 @@
 //     → relief.bin       as Blender wrote it
 //       relief.webp      colour; alpha = how much of a thing's own colour goes over it, or where something is at all
 //       relief-n.webp    normal x, y, roughness; alpha = how open to the sky, 0 to 0.46, or for bare metal 0.54 to 1
-//       stains.webp      4 × 2 cells of what rain, rust and soot leave on a wall (`STAIN` in `parts.ts`): colour = what is
+//       stains.webp      4 × 3 cells of what rain, rust, soot and years leave on a wall (`STAIN` in `parts.ts`): colour = what is
 //                        left of the wall's light (linear), alpha = how much of the stain is there. Only with LEAK: the
 //                        unpacked ambientCG sets Leaking001, 003 and 005 (1K-PNG, CC0) in folders of their names.
 const fs = require('node:fs');
@@ -55,12 +55,45 @@ async function stains() {
   await one((x, y) => { const dx = Math.max(0, Math.abs(x - 0.5) - 0.28) / 0.22, dy = Math.max(0, Math.abs(y - 0.47) - 0.28) / 0.22, q = Math.min(1, Math.hypot(dx, dy)); return [0.28, 0.27, 0.27, (1 - q) ** 2]; });
   // the dark under a ledge
   await one((x, y) => [0.3, 0.29, 0.29, side(x) * (1 - y) ** 2.4]);
-  const sheet = sharp({ create: { width: C * 4, height: C * 2, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } });
+  // a mended place: mortar of another day, spread with a trowel: its strokes, the thin line where it ends
+  const p0 = await noise(5), p1 = await noise(3), arcs = Array.from({ length: 46 }, () => [dice(), dice(), 0.1 + 0.22 * dice(), dice() * 6.3, 0.35 + 0.65 * dice()]);
+  await one((x, y, i) => {
+    const ex = Math.min(x, 1 - x) - 0.05 - 0.09 * p0(i), ey = Math.min(y, 1 - y) - 0.05 - 0.09 * p1(i), e = Math.min(ex, ey);
+    let stroke = 0;
+    for (const [u, v, r, t, s] of arcs) { const q = Math.hypot(x - u, y - v) - r, w = Math.cos(Math.atan2(y - v, x - u) - t); if (Math.abs(q) < 0.02 && w > 0.2) stroke += s * (1 - Math.abs(q) / 0.02) * (w - 0.2); }
+    return [0.6, 0.585, 0.56, smooth(0, 0.012, e) * (0.42 + 0.5 * (p1(i) - 0.35) + 0.3 * Math.min(1, stroke)) + 0.45 * smooth(0.014, 0.004, Math.abs(e - 0.004))];
+  });
+  // cracks: from one corner down, forking, fine as a hair; a dark veil where the water stands in them
+  const near = new Float32Array(C * C).fill(9), draw = (x, y, way, long, wide) => {
+    for (let t = 0; t < long; t++) {
+      (way += (dice() - 0.5) * 0.9), (x += Math.cos(way) * 1.6), (y += Math.sin(way) * 1.6);
+      way += (Math.PI * 0.38 - way) * 0.06;
+      if (x < 4 || y < 4 || x > C - 5 || y > C - 5) return;
+      const w = wide * (1 - (t / long) ** 2) * (0.6 + 0.8 * dice()), R = 9;
+      for (let j = -R; j <= R; j++) for (let k = -R; k <= R; k++) { const i = Math.round(y + j) * C + Math.round(x + k), q = Math.hypot(j, k) / Math.max(0.35, w); if (i >= 0 && i < near.length && q < near[i]) near[i] = q; }
+      if (dice() < 0.012 && wide > 0.6) draw(x, y, way + (dice() < 0.5 ? -0.9 : 0.9), long * 0.45, wide * 0.7);
+    }
+  };
+  draw(40, 20, 0.7, 380, 1.25), draw(330, 12, 1.7, 260, 0.85);
+  const c0 = await noise(6);
+  await one((x, y, i) => [0.2, 0.185, 0.16, 0.95 * smooth(1.6, 0.7, near[i]) + 0.22 * smooth(11, 2, near[i]) * c0(i)]);
+  // algae: green at the foot and up in stripes where water runs
+  const g0 = await noise(9, 3), g1 = await noise(46, 7), g2 = await noise(60);
+  await one((x, y, i) => { const t = 1 - y, up = 0.18 + 0.85 * g0(i) * (0.35 + 0.9 * g1(i)); return [0.36, 0.4, 0.2, side(x) * smooth(up, up * 0.35, t) * (0.42 + 0.75 * (g2(i) - 0.2)) + 0.4 * smooth(0.12, 0, t) * side(x) * g2(i)]; });
+  // what bills leave behind: the glue of some, torn paper's edges
+  const bills = Array.from({ length: 7 }, () => { const w = 0.14 + 0.12 * dice(); return [0.05 + 0.65 * dice(), 0.05 + 0.6 * dice(), w, w * (dice() < 0.7 ? 1.41 : 0.7), (dice() - 0.5) * 0.12, 0.3 + 0.7 * dice()]; }), b0 = await noise(30);
+  await one((x, y, i) => {
+    let a = 0;
+    for (const [u, v, w, h, t, s] of bills) {
+      const c = Math.cos(t), n = Math.sin(t), p = (x - u) * c + (y - v) * n, q = (y - v) * c - (x - u) * n, e = Math.min(p, w - p, q, h - q);
+      if (e > -0.004) a = Math.max(a, s * (0.16 * b0(i) + 0.75 * smooth(0.011, 0.003, Math.abs(e - 0.006)) * smooth(0.32, 0.6, b0(i))));
+    }
+    return [0.42, 0.38, 0.31, a];
+  });
   // (a composite would blend: the cells are put in as they are)
-  const all = Buffer.alloc(C * 4 * C * 2 * 4);
+  const all = Buffer.alloc(C * 4 * C * 3 * 4);
   cells.forEach((b, k) => { for (let y = 0; y < C; y++) b.copy(all, ((Math.floor(k / 4) * C + y) * C * 4 + (k % 4) * C) * 4, y * C * 4, (y + 1) * C * 4); });
-  void sheet;
-  await sharp(all, { raw: { width: C * 4, height: C * 2, channels: 4 } }).webp({ quality: 82, alphaQuality: 82, exact: true, effort: 6 }).toFile(path.join(out, 'stains.webp'));
+  await sharp(all, { raw: { width: C * 4, height: C * 3, channels: 4 } }).webp({ quality: 82, alphaQuality: 82, exact: true, effort: 6 }).toFile(path.join(out, 'stains.webp'));
 }
 
 (async () => {

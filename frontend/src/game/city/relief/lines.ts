@@ -57,3 +57,33 @@ export function lines(r: Relief, wires: Wires, runs: readonly Run[], poles: read
     for (const [h, w] of [[8.9, 0.012], [8.6, 0.012], [6.02, 0.013], [5.75, 0.008]]) if (d.chance(0.8)) hang(from(a, h), from(b, h + d.range(-0.15, 0.15)), w, 2.2);
   }
 }
+
+/** numbers of a cable's place on a lane's wall: x, y, z, the way the wall faces (nx, nz); 0, 0 for a sign that stands out there, which no cable goes near */
+export const TIE = 5;
+/** cables over a lane, from house to house and along the fronts, one hanging into the next: where people built close there was never a pole for each */
+export function tangle(r: Relief, wires: Wires, ties: readonly number[], buildings: Parameters<typeof inTheWay>[0]) {
+  if (!ties.length) return;
+  const meets = inTheWay(buildings), at: number[][] = [], signs: number[][] = [];
+  for (let i = 0; i + TIE <= ties.length; i += TIE) (ties[i + 3] || ties[i + 4] ? at : signs).push(ties.slice(i, i + TIE));
+  const held = new Set<number>(), past = (a: readonly number[], b: readonly number[]) => signs.some(([x, , z]) => { const dx = b[0] - a[0], dz = b[2] - a[2], s = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz))); return Math.hypot(a[0] + dx * s - x, a[2] + dz * s - z) < 0.5; });
+  for (const [i, a] of at.entries()) {
+    const d = new Dice(Math.round(a[0] * 37 + a[2] * 53)), much = d.chance(0.7) ? 1 + d.int(3) : 0;
+    if (!much) continue;
+    const others: [number, number, boolean][] = [];
+    for (let k = i + 1; k < at.length; k++) {
+      const b = at[k], dx = b[0] - a[0], dz = b[2] - a[2], L = Math.hypot(dx, dz);
+      if (L < 1.2 || L > 11) continue;
+      const over = a[3] * b[3] + a[4] * b[4] < -0.3 && (dx * a[3] + dz * a[4]) / L > 0.12 && -(dx * b[3] + dz * b[4]) / L > 0.12, along = !over && L < 6 && a[3] * b[3] + a[4] * b[4] > 0.98 && Math.abs(dx * a[3] + dz * a[4]) < 0.06;
+      if (over || along) others.push([k, L, over]);
+    }
+    for (let n = 0, tries = 0; n < much && tries < 5 && others.length; tries++) {
+      const [[k, L, over]] = others.splice(d.int(others.length), 1), b = at[k], o = over ? 0.05 : 0.07;
+      const from: V3 = [a[0] + a[3] * o, a[1], a[2] + a[4] * o], to: V3 = [b[0] + b[3] * o, b[1], b[2] + b[4] * o];
+      if (past(from, to) || (over && meets(from[0] + a[3] * 0.1, from[2] + a[4] * 0.1, to[0] + b[3] * 0.1, to[2] + b[4] * 0.1, Math.min(a[1], b[1]) - 0.4))) continue;
+      const N = 5, slack = L * d.range(0.025, 0.075) * (over ? 1 : 1.3), w = d.pick([0.004, 0.005, 0.006, 0.009, 0.013]);
+      wires.line(Array.from({ length: N + 1 }, (_, j): V3 => { const t = j / N; return [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t - slack * 4 * t * (1 - t), from[2] + (to[2] - from[2]) * t]; }), w);
+      n++;
+      for (const [q, m] of [[i, a], [k, b]] as const) if (!held.has(q)) held.add(q), r.put(d.chance(0.35) ? PART.pull : PART.hook, m[0], m[1], m[2], Math.atan2(m[3], m[4]), { dirt: 0.5, sx: 0.8, sy: 0.8, sz: 0.8 });
+    }
+  }
+}
