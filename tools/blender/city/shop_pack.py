@@ -176,7 +176,8 @@ def main():
     data = head + np.concatenate(parts).T.astype('<u4').tobytes()
     with open(os.path.join(out, 'rooms.bin.gz'), 'wb') as f:
         f.write(gzip.compress(data, 9, mtime=0))
-    surfaces(tex, os.path.join(src, 'tex'), out)
+    if not os.path.exists(os.path.join(out, 'surfaces.webp')) or os.path.getmtime(os.path.join(out, 'surfaces.webp')) < os.path.getmtime(os.path.join(src, 'tex', 'tex.json')):
+        surfaces(tex, os.path.join(src, 'tex'), out)
     print(len(data) >> 10, 'kB,', os.path.getsize(os.path.join(out, 'rooms.bin.gz')) >> 10, 'packed')
 
 

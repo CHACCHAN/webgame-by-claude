@@ -6,7 +6,13 @@ import { STUFF, paint, type Dice, type Paint, type Solids, type V3 } from './mes
 import { bar } from './shapes';
 
 /** how a front of glass is made */
-export const PANE = { doors: 0, lattice: 1, shutter: 2, hall: 3, open: 4 } as const;
+export const PANE = { doors: 0, lattice: 1, shutter: 2, hall: 3, open: 4, /** a lattice's glass with wooden bars before it (`BARS`) */ barred: 5 } as const;
+
+/**
+ * m: how wide such a bar is, how far out of the glass it stands. From `far` m on it is no longer built (`surfaces.ts` takes it away) but drawn
+ * by the pane's own shader (`shopFront.ts`), which knows how much of a pixel the bars cover: one bar a pixel flickers.
+ */
+export const BARS = { wide: 0.022, out: 0.03, far: 13 } as const;
 
 /** a wall as one stands before it (`shops.ts` `Plane`) */
 export interface Wall2 {
@@ -61,7 +67,7 @@ function doorOf(q: Front, d: Dice): Door {
 /** the glass, the frames and the door of one front; `below(a, b)` builds the wall under a window, `ground(u, o)`: how high the street lies there. Returns where one goes in */
 export function glaze(walls: Walls, solids: Solids, low: Solids, f: Wall2, q: Front, d: Dice, below: (a: number, b: number) => void, ground?: (u: number, o: number) => number): Door {
   const { u0, u1, y0, head, pane, frame, deep } = q, o = -deep, H = head - y0, w = u1 - u0;
-  const face = (a: number, b: number, c: number, e: number, door: Door, open: boolean) => walls.pane(f.p(a, y0 + c, o), f.p(b, y0 + c, o), f.p(b, y0 + e, o), f.p(a, y0 + e, o), [a - u0, c, b - u0, e], w, H, q.seed, q.room, pane, q.light, [door.u - u0, open ? door.w : 0, open ? 1 : 0]);
+  const face = (a: number, b: number, c: number, e: number, door: Door, open: boolean, bars?: readonly [number, number]) => walls.pane(f.p(a, y0 + c, o), f.p(b, y0 + c, o), f.p(b, y0 + e, o), f.p(a, y0 + e, o), [a - u0, c, b - u0, e], w, H, q.seed, q.room, bars ? PANE.barred : pane, q.light, bars ? [bars[0] - u0, bars[1], 0] : [door.u - u0, open ? door.w : 0, open ? 1 : 0]);
   const side = (a: number, s: number, c: number, e: number) => (s > 0 ? solids.quad(f.p(a, c, 0), f.p(a, c, o), f.p(a, e, o), f.p(a, e, 0), frame) : solids.quad(f.p(a, c, o), f.p(a, c, 0), f.p(a, e, 0), f.p(a, e, o), frame));
   const flat = (a: number, b: number, y: number, up: boolean, c: Paint) => (up ? solids.quad(f.p(a, y, 0), f.p(b, y, 0), f.p(b, y, o), f.p(a, y, o), c) : solids.quad(f.p(a, y, o), f.p(b, y, o), f.p(b, y, 0), f.p(a, y, 0), c));
   side(u0, 1, y0, head), side(u1, -1, y0, head), flat(u0, u1, head, false, frame);
@@ -80,44 +86,47 @@ export function glaze(walls: Walls, solids: Solids, low: Solids, f: Wall2, q: Fr
 
   frontRoom(walls, f, u0, y0, o, w, H, q.seed, q.room, q.light);
   const door = doorOf(q, d), a = door.u - door.w / 2, b = door.u + door.w / 2, base = Math.min(q.base, H - 1.4), slim = pane === PANE.hall, t = slim ? 0.014 : 0.048, out = slim ? 0.012 : 0.045, top = Math.min(H - 0.16, slim ? 2.35 : 2.12);
-  const open = pane === PANE.open, inn = o - 0.012, wood = frame[3] === STUFF.wood;
+  const open = pane === PANE.open, inn = o - 0.012, wood = frame[3] === STUFF.wood, bars: Paint = [frame[0], frame[1], frame[2], STUFF.bars];
   /** a frame's bar: along × up, `k` how far it stands before the glass */
   const beam = (p: number, r: number, c: number, e: number, k = out, paint_ = frame, faces = TOP) => f.box(low, p, r, y0 + c, y0 + e, inn, o + k, paint_, faces);
   // ---- windows on either side of the door
   for (const [p, r] of [[u0, a], [b, u1]]) {
     if (r - p < 0.02) continue;
     below(p, r), flat(p, r, y0 + base, true, frame);
-    face(p, r, base, H, door, false);
-    const pitch = open ? 1.1 : slim ? 2.1 : wood ? 0.92 : 1.25, n = Math.max(1, Math.round((r - p) / pitch)), g = (r - p) / n;
+    const pitch = open ? 1.1 : slim ? 2.1 : wood ? 0.92 : 1.25, n = Math.max(1, Math.round((r - p) / pitch)), g = (r - p) / n, s = g / Math.max(2, Math.round(g / 0.125));
+    // (wooden bars before some of the panes; what is alike side by side is one face)
+    const has = pane === PANE.lattice && wood && d.chance(0.62), barred = Array.from({ length: n }, () => has && d.chance(0.72));
+    for (let k = 0, m = 0; k < n; k = m) {
+      while (m < n && barred[m] === barred[k]) m++;
+      face(p + k * g, p + m * g, base, H, door, false, barred[k] ? [p, s] : undefined);
+    }
     beam(p, r, base, base + t * 1.2), beam(p, r, H - t, H, out, frame, ALL);
     for (let k = 0; k <= n; k++) {
       const m = Math.min(r - t / 2, Math.max(p + t / 2, p + k * g));
       beam(m - t / 2, m + t / 2, base, H, out, frame, SIDES);
     }
     if (!slim && !open && r - p > 0.5) beam(p, r, top, top + t, out, frame, ALL);
-    // wooden bars before some of the panes
-    if (pane === PANE.lattice && wood && d.chance(0.62)) for (let k = 0; k < n; k++) if (d.chance(0.72)) {
-      const s = g / Math.max(2, Math.round(g / 0.125));
-      for (let m = p + k * g + s; m < p + (k + 1) * g - s / 2; m += s) f.box(low, m - 0.011, m + 0.011, y0 + base + t, y0 + top, o + 0.012, o + 0.042, frame, SIDES);
-    }
+    for (let k = 0; k < n; k++) if (barred[k]) for (let m = p + k * g + s; m < p + (k + 1) * g - s / 2; m += s) f.box(low, m - BARS.wide / 2, m + BARS.wide / 2, y0 + base + t, y0 + top, o + 0.012, o + 0.012 + BARS.out, bars, SIDES);
   }
   // the low wall's ends beside the door
   if (a > u0 + 0.02) side(a, -1, y0, y0 + base);
   if (b < u1 - 0.02) side(b, 1, y0, y0 + base);
   flat(a, b, y0 + 0.004, true, STEEL);
   // ---- the way in
-  face(a, b, 0, H, door, open);
+  const leaves = door.w > 1.3 ? 2 : 1, lw = door.w / leaves;
+  face(a, b, 0, H, door, open, !open && wood ? [a, lw / 6] : undefined);
   if (open) {
     // (nothing but the track of the doors, which stand open behind the panes beside it)
     beam(a, b, H - 0.1, H, 0.02, frame, LEVEL), guide(u0 + 0.022), guide(u1 - 0.022);
   } else {
-    const leaves = door.w > 1.3 ? 2 : 1, lw = door.w / leaves, s = slim ? 0 : wood ? 0.075 : 0.052;
+    const s = slim ? 0 : wood ? 0.075 : 0.052;
     beam(a, b, top, top + (slim ? 0.05 : 0.07), out + 0.01), beam(a, b, H - t, H);
     for (let k = 0; k < leaves; k++) {
       const l = a + k * lw, r = l + lw, z = 0.03 - (k & 1) * 0.012;
-      if (s) beam(l + 0.004, l + s, 0.012, top, z, frame, SIDES), beam(r - s, r - 0.004, 0.012, top, z, frame, SIDES);
-      beam(l + 0.004, r - 0.004, 0.012, slim ? 0.1 : wood ? 0.34 : 0.13, z, slim ? STEEL : frame), beam(l, r, top - (slim ? 0.07 : 0.06), top, z, slim ? STEEL : frame, LEVEL);
-      if (wood) for (let m = 1, n = 6; m < n; m++) f.box(low, l + (m * lw) / n - 0.01, l + (m * lw) / n + 0.01, y0 + 0.34, y0 + top - 0.06, o + 0.006, o + 0.026, frame, SIDES);
+      if (s) beam(l, l + s, 0, top, z, frame, SIDES), beam(r - s, r, 0, top, z, frame, SIDES);
+      // (down to the sill: a gap under it is a row of bright beads from across the street)
+      beam(l, r, 0, slim ? 0.1 : wood ? 0.34 : 0.13, z, slim ? STEEL : frame), beam(l, r, top - (slim ? 0.07 : 0.06), top, z, slim ? STEEL : frame, LEVEL);
+      if (wood) for (let m = 1, n = 6; m < n; m++) f.box(low, l + (m * lw) / n - 0.01, l + (m * lw) / n + 0.01, y0 + 0.34, y0 + top - 0.06, o + 0.006, o + 0.026, bars, SIDES);
       // a handle: a long bar on a glass door, a short one on a framed one; a sliding leaf of wood has a dark pull
       const h = leaves === 2 ? (k ? l + s + 0.05 : r - s - 0.05) : r - s - 0.06;
       if (wood) f.box(low, h - 0.016, h + 0.016, y0 + 0.9, y0 + 1.05, o + z, o + z + 0.004, DARK, FACE);

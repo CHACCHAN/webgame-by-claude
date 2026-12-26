@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, If, abs, atan, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, ivec2, mat4, max, min, mix, normalWorldGeometry, positionGeometry, positionWorld,
+  Fn, If, abs, atan, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, ivec2, mat4, max, min, mix, modelWorldMatrix, normalWorldGeometry, positionGeometry, positionLocal, positionWorld,
   reflect, renderGroup, screenCoordinate, select, sin, smoothstep, step,
   texture, textureLoad, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
@@ -17,6 +17,7 @@ import { wetness } from '../render/weather';
 import { GLYPH, KIND } from './format';
 import { FACADE, farMask } from './facade';
 import { furnitureLook, signalFace } from './furnitureLook';
+import { BARS } from './glazing';
 import { SIGNALS_ACROSS } from './SignalLamps';
 import { masonry } from './masonryLook';
 import { STUFF } from './mesh';
@@ -391,6 +392,8 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
   mat.userData.lampBeam = 1;
   mat.userData.lampGlint = LAMP_GLINT;
   if (!near) mat.positionNode = farMask();
+  // (a window's thin bars go into the ground where the pane itself draws them)
+  if (close?.cut) mat.positionNode = (positionLocal as N).sub(vec3(0, 3.5, 0).mul(step(abs((attribute('look', 'vec4') as N).w.mul(255).sub(STUFF.bars)), 0.5)).mul(step(BARS.far, (modelWorldMatrix as N).mul(vec4(positionLocal, 1)).xz.sub((cameraPosition as N).xz).length())));
   // (`Solids`: the colour's square root; or a signal's numbers)
   const look: N = attribute('look', 'vec4'), stuff: N = floor(look.w.mul(255).add(0.5)), g: N = normalWorldGeometry, P: N = positionWorld;
   const is = (k: number): N => step(abs(stuff.sub(k)), 0.5);

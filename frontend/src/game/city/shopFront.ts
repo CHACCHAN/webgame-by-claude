@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { If, abs, cameraPosition, ceil, clamp, cos, exp, exp2, float, floor, fract, log2, max, min, mix, positionView, positionWorld, property, select, sin, smoothstep, step, texture, vec2, vec3 } from 'three/tsl';
 import { layerTexture } from '../render/surfaceTextures';
 import { wetness } from '../render/weather';
-import { shine } from './facadeKit';
-import { PANE } from './glazing';
+import { shine, train } from './facadeKit';
+import { BARS, PANE } from './glazing';
 import { DICE, LEVEL, OVER, ROOM, TUBES, WIDEST } from './rooms/fronts';
 import { roomSeen, roomShare, type NearRooms } from './rooms/RoomsView';
 import { SHOP } from './signs';
@@ -43,6 +43,8 @@ export interface PaneIn {
 }
 /** m before the eye (along the view) lies what this pixel shows through the glass; 0: the surface itself is what one sees */
 export const paneSeen: N = property('float', 'paneSeen');
+/** how much of this pixel is glass (an open door, a bar before the pane are not) */
+export const paneGlass: N = property('float', 'paneGlass');
 /** m: the box a room's picture is laid on */
 const DEEP = 5.5;
 
@@ -111,5 +113,11 @@ export function paneLook({ wall, face, grid, d, pu, pv, rooms, wide, tall, insid
     // (dust and drops on the pane take the light of the street, most at its foot)
     out.albedo.assign(vec3(0.02, 0.021, 0.02).mul(film.r.add(0.4)).add(vec3(0.05, 0.048, 0.044).mul(exp(v.div(-0.25)).mul(film.b))).mul(glass));
     out.rough.assign(mix(0.95, mix(float(0.05), float(0.03), wetness), glass));
+    // the wooden bars before it where they are no longer built: as much of the pixel as they cover, the wider the more from the side one looks
+    const slant: N = clamp(d.x.div(max(d.z, 0.05)), -2, 2).toVar(), hidden: N = min(abs(slant).mul(BARS.out).add(BARS.wide), max(grid.z, 0.05)), lies: N = u.sub(grid.y).add(BARS.wide / 2).sub(slant.mul(select(slant.greaterThan(0), float(0.012), float(0.012 + BARS.out))));
+    const bars: N = clamp(train(lies, pu, max(grid.z, 0.05), float(0), hidden), 0, 1).mul(step(abs(made.sub(PANE.barred)), 0.5)).mul(step(BARS.far, (positionWorld as N).xz.sub((cameraPosition as N).xz).length()))
+      .mul(smoothstep(pv.mul(0.5), pv.mul(-0.5), v.sub(min(h.sub(0.16), 2.12)))).toVar();
+    out.emit.mulAssign(float(1).sub(bars)), out.albedo.assign(mix(out.albedo, vec3(0.069, 0.028, 0.012), bars)), out.rough.assign(mix(out.rough, 0.7, bars));
+    paneSeen.mulAssign(step(bars, 0.6)), paneGlass.assign(glass.mul(float(1).sub(bars)));
   });
 }

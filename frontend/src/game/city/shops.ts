@@ -330,10 +330,10 @@ function awning(s: Solids, f: Plane, u0: number, u1: number, y: number, colours:
       if (up) s.index.push3(o, o + 1, o + 2), s.index.push3(o, o + 2, o + 3);
       else s.index.push3(o, o + 2, o + 1), s.index.push3(o, o + 3, o + 2);
     }
-    // the valance: two waves a stripe, blown in or out a little
+    // the valance: two waves a stripe, blown in or out a little (sewn on a little over the edge: the lit shop shone through the seam as a row of dots)
     const e = dyed(c, 1), top = y - drop;
     for (let j = 0; j < 2; j++) {
-      const p = a + (j * w) / 2, q = p + w / 2, m = (p + q) / 2, lean = 0.02 * Math.sin(p * 2.3), v = (u: number, h: number): V3 => f.p(u, top - h, deep + (h / flap) * lean), P = [v(p, 0), v(p, flap * 0.86), v(m, flap), v(q, flap * 0.86), v(q, 0)];
+      const p = a + (j * w) / 2, q = p + w / 2, m = (p + q) / 2, lean = 0.02 * Math.sin(p * 2.3), v = (u: number, h: number): V3 => f.p(u, top - h, deep + (h / flap) * lean), P = [v(p, -0.003), v(p, flap * 0.86), v(m, flap), v(q, flap * 0.86), v(q, -0.003)];
       s.quad(P[1], P[3], P[4], P[0], e), s.tri(P[1], P[2], P[3], e), s.quad(P[3], P[1], P[0], P[4], c), s.tri(P[3], P[2], P[1], c);
     }
   }

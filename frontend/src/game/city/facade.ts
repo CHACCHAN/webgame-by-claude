@@ -14,7 +14,7 @@ import { FACADE, intoRoom, keyOn, rnd } from './facadeKit';
 import { FRONT, GALLERY, HAS } from './fronts';
 import { PANE } from './glazing';
 import type { NearRooms } from './rooms/RoomsView';
-import { paneLook, paneSeen } from './shopFront';
+import { paneLook, paneGlass, paneSeen } from './shopFront';
 import { StreetSurroundings, streetOpposite } from './streetMirror';
 import { climb, colourOf, farWall, nearWall, unpack } from './wallFace';
 import { plainWalls, type WallSet } from './wallSet';
@@ -124,7 +124,7 @@ export function facadeMaterial({ near, signs, rooms, inside, walls = plainWalls(
     const front: N = floor(face.x.add(0.5)).toVar(), seed: N = floor(face.y.add(0.5)).toVar();
     const pu: N = fwidth(u).max(1e-5).toVar(), pv: N = fwidth(v).max(1e-5).toVar();
     const albedo: N = vec3(0.3, 0.3, 0.3).toVar(), rough: N = float(0.6).toVar(), metal: N = float(0).toVar(), emit: N = vec3(0, 0, 0).toVar(), slope: N = vec2(0, 0).toVar(), sheeting: N = float(0).toVar();
-    if (near) paneSeen.assign(0);
+    if (near) paneSeen.assign(0), paneGlass.assign(0);
     const open: N = float(1).toVar(), sunny: N = float(1).toVar(), glass: N = float(0).toVar(), mirror: N = vec4(0, 0, 0, 0).toVar();
 
     // ---- the view ray in the wall's own frame: right, up, in
@@ -158,7 +158,7 @@ export function facadeMaterial({ near, signs, rooms, inside, walls = plainWalls(
         paneLook({ wall, face, grid, d, pu, pv, rooms: rooms!, wide, tall, inside, level: FACADE.shop, sky: FACADE.sky, intoRoom, rnd }, { albedo, rough, metal, emit, slope });
         if (mirrors) If(floor(face.w.add(0.5)).equal(PANE.shutter).not(), () => {
           // (a shop's great panes are flat; each hangs a little askew. Through an open door one looks straight in)
-          const bay: N = floor(u.div(1.7)), lean: N = vec2(rnd(seed, bay, 68), rnd(seed, bay, 69)).sub(0.5).mul(0.012), clear: N = float(1).sub(grid.w.mul(step(abs(u.sub(grid.y)), grid.z.mul(0.5)))).toVar(), key: N = keyOn(nor).toVar();
+          const bay: N = floor(u.div(1.7)), lean: N = vec2(rnd(seed, bay, 68), rnd(seed, bay, 69)).sub(0.5).mul(0.012), clear: N = paneGlass.toVar(), key: N = keyOn(nor).toVar();
           const r: N = vec3(ray.x.add(lean.x.mul(2).mul(ray.z)), ray.y.add(lean.y.mul(2).mul(ray.z)), ray.z);
           slope.assign(lean.mul(clear)), glass.assign(clear);
           mirror.assign(streetOpposite({ u, v, r, D: float(9), H: float(11), seed, px: max(pu, pv), key, shops: float(1) }).mul(clear));
