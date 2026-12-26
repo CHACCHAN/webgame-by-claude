@@ -133,10 +133,10 @@ describe('the halls of the houses', () => {
 });
 
 describe('a shop\'s door', () => {
-  const front = (slope: number, k: number, pane: number, kerb = 9) => {
-    const d = new Dice(k), f = new Plane(8, 0, 0, 0, 0, 8), low = new Solids(), solids = new Solids(), walls = new Walls(), ground = (u: number, o: number) => 0.1 - 0.02 + slope * (u - 4) - 0.02 * o - (o > kerb ? 0.15 : 0);
+  const front = (slope: number, k: number, pane: number, kerb = 9, hump = 0) => {
+    const d = new Dice(k), f = new Plane(8, 0, 0, 0, 0, 8), low = new Solids(), solids = new Solids(), walls = new Walls(), ground = (u: number, o: number) => 0.1 - 0.02 + slope * (u - 4) - 0.02 * o - (o > kerb ? 0.15 : 0) + hump * Math.max(0, 1 - Math.abs(o - 0.52) / 0.15);
     glaze(walls, solids, low, f, { u0: 1, u1: 7, y0: 0.1, head: 2.7, pane, base: 0.3, frame: paint('#808080', STUFF.metal), deep: 0.16, seed: k, room: 1, light: 1 }, d, () => 0, ground);
-    return { walls, low: low.buffers().attributes, f, ground };
+    return { walls, low: low.buffers().attributes, index: low.buffers().index, f, ground };
   };
   it('has its mat on the ground, however that runs', () => {
     let mats = 0;
@@ -155,6 +155,19 @@ describe('a shop\'s door', () => {
       const { array: P } = front(0, k, PANE.doors, 0.5).low.position;
       for (let i = 2; i < P.length; i += 3) expect(P[i]).toBeLessThan(0.3);
     }
+  });
+  it('has its mat over the paving where that bends up under the middle of a piece', () => {
+    let seen = 0;
+    for (let k = 1; k < 40; k++) {
+      const { low: { position: { array: P } }, index, ground } = front(0.03, k, PANE.hall, 9, 0.03);
+      for (let i = 0; i < index.length; i += 3) {
+        const [a, b, c] = [0, 1, 2].map((q) => [0, 1, 2].map((v) => P[3 * index[i + q] + v]));
+        const flat = Math.abs((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]));
+        if (flat < 0.01 || [a, b, c].some((v) => v[2] < 0.2 || v[2] > 2)) continue;
+        for (const [p, q] of [[a, b], [b, c], [c, a]]) seen++, expect((p[1] + q[1]) / 2 - ground((p[0] + q[0]) / 2, (p[2] + q[2]) / 2)).toBeGreaterThan(0.005);
+      }
+    }
+    expect(seen).toBeGreaterThan(100);
   });
   it('tells the room behind it where it is', () => {
     const { walls } = front(0, 7, PANE.doors);
