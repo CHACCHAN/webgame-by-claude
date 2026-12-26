@@ -532,7 +532,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
     const leaf: N = smoothstep(0.18, 0.4, hap2.w).mul(clamp(leaves, 0, 1)).mul(step(wear.sub(0.5).mul(0.2).add(0.35), clamp(leaves, 0, 1).add(0.2))).toVar();
     col.assign(mix(col, mix(vec3(0.15, 0.085, 0.03), vec3(0.3, 0.2, 0.035), cellRnd(floor(p.mul(5)), 41)).mul(hap2.w.mul(0.7).add(0.5)), leaf)), rough.assign(mix(rough, 0.75, leaf)), metal.mulAssign(float(1).sub(leaf));
     const water: N = step(abs(kind.sub(KIND.water)), 0.5);
-    col.addAssign(vec3(0.012, 0.02, 0.016).mul(water)), rough.assign(mix(rough, 0.12, water)), slope.addAssign(lean);
+    col.addAssign(vec3(0.012, 0.02, 0.016).mul(water)), rough.assign(mix(rough, 0.05, water)), slope.addAssign(lean);
 
     // ---- rain. (a tunnel's road says how little of the daylight gets to it: `build.ts` `joined`; the rain does not get far either; under
     // the eaves a strip along the houses stays dry)
