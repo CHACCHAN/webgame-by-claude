@@ -8,7 +8,9 @@ import { USE, type Building } from './format';
 import { FRONT, HAS } from './fronts';
 import { Dice, STUFF, ears, hash, paint, type Paint } from './mesh';
 import { pack565, type Face, type HouseOut } from './houses';
+import { PANE } from './glazing';
 import type { Plane } from './shops';
+import { SHOP } from './signs';
 
 export const HUT = { none: 0, shaft: 1, booth: 2, power: 3, toilet: 4, shed: 5, store: 6, pump: 7, tower: 8 } as const;
 
@@ -17,8 +19,6 @@ const METRES = [5, 5, 5.2, 4.2, 4.6, 4.4, 4.4, 5.4, 40];
 /** Which of them a building is, or none: `A` its ground (m²), `H` its height (m). */
 export function hutOf(b: Building, A: number, H: number, seed: number): number {
   if (b.build === 3 || b.roofs.length || H < 1.6) return HUT.none;
-  // (a few square metres and as high as a house: the stairs, the lift or the chimney of what stands round it; until 12-26 a cottage with a tiled roof on a stalk)
-  if (H > 6.6) return b.use === USE.other && A < 16 && H < 30 && H > 1.5 * Math.sqrt(A) ? HUT.tower : HUT.none;
   // (a wing of one storey at the foot of a block of flats, which the survey counts as many storeys high as the block)
   const wing = b.use === USE.flats && b.storeys > 3 && H < 5.4 && A < 42;
   const small = A < 26 && b.use !== USE.shop && b.use !== USE.mixed && b.use !== USE.hotel && !(b.use === USE.house && A > 13);
@@ -33,6 +33,12 @@ export function hutOf(b: Building, A: number, H: number, seed: number): number {
   // (on a square, with its back to a big house as well)
   const alone = b.use === USE.other && A < 110 && free > 0.6 * round && (street >= 3 || A < 45);
   if (alone) open = 5;
+  if (H > 6.6) {
+    // (a few square metres and as high as a house: the stairs, the lift or the chimney of what stands round it; until 12-26 a cottage with a tiled roof on a stalk)
+    if (b.use === USE.other && A < 16 && H < 30 && H > 1.5 * Math.sqrt(A)) return HUT.tower;
+    // (free on all sides on a square or an island of the road and up to 10 m high, it is still one of the low ones, only lower than the survey says)
+    if (!alone || A >= 45 || H >= 10) return HUT.none;
+  }
   // (of two storeys it is a small house after all)
   if ((!small || (A > 12 && H > 4.7)) && !wing && !alone) return HUT.none;
   const r = hash(seed, 411), slender = A / Math.max(1, long) < 2.5;
@@ -112,10 +118,15 @@ export function addHut(out: HouseOut, kind: number, P: readonly number[], len: r
     else for (let i = 0; i < n; i++) if (len[i] > 1) louvre(planes[i], len[i] / 2 - 0.4, len[i] / 2 + 0.4, top1 - 0.7, top1, 0.12, GREY);
     f.box(low, L - 0.14, L - 0.06, 0, h, 0.02, 0.1, GREY);
   } else if (kind === HUT.booth) {
+    // (windows one looks through, over a counter: posts every metre, a sill, behind them the desk and its lamp)
     for (let i = 0; i < n; i++) if (len[i] > 1.2 && gaps[i] >= 3) {
-      const [u0, u1] = wide(len[i]), from = i === front ? Math.min(u1 - 0.3, u0 + 1.05) : u0;
-      if (i === front) door(planes[i], u0, 0.85, 2.05, paint('#2b3034', STUFF.glass));
-      planes[i].box(s, from, u1, 0.98, 2.12, -0.05, 0.03, FRAME), planes[i].box(s, from + 0.05, u1 - 0.05, 1.03, 2.07, 0, 0.036, paint('#20262b', STUFF.glass));
+      const g = planes[i], [u0, u1] = wide(len[i]), from = i === front ? Math.min(u1 - 0.3, u0 + 1.05) : u0, y0 = 0.98, y1 = 2.12, o = 0.042, k = Math.max(1, Math.round((u1 - from) / 1.05));
+      if (i === front) door(g, u0, 0.85, 2.05, paint('#2b3034', STUFF.glass));
+      if (u1 - from < 0.5) continue;
+      g.box(s, from - 0.05, u1 + 0.05, y0 - 0.05, y1 + 0.05, -0.05, 0.036, FRAME), g.box(s, from - 0.08, u1 + 0.08, y0 - 0.07, y0 - 0.02, 0, 0.13, GREY);
+      out.walls.pane(g.p(from, y0, o), g.p(u1, y0, o), g.p(u1, y1, o), g.p(from, y1, o), [0, y0, u1 - from, y1], u1 - from, 2.6, (seed ^ i) & 4095, SHOP.reception, PANE.hall, 0.55);
+      for (let j = 0; j <= k; j++) g.box(low, from + (j * (u1 - from)) / k - 0.025, from + (j * (u1 - from)) / k + 0.025, y0, y1, 0.02, 0.075, FRAME);
+      for (const y of [y0, y1 - 0.045]) g.box(low, from, u1, y, y + 0.045, 0.02, 0.072, FRAME);
     }
     f.box(s, 0, L, h - 0.5, h - 0.12, 0, 0.05, paint(d.pick(['#2f4a6d', '#d4d2ca', '#7a2f2a']), STUFF.paint));
   } else if (kind === HUT.power) {
