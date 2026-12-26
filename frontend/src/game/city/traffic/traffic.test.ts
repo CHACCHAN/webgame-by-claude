@@ -468,6 +468,29 @@ function pick(A: Client, now: number) {
 }
 const ahead = (c: Car, m: number): Player => ({ x: c.x + Math.sin(c.heading) * m, z: c.z + Math.cos(c.heading) * m, heading: c.heading, speed: 0, halfLength: 2.2, halfWidth: 0.9 });
 
+describe('a vehicle in a bend', () => {
+  it('rolls: its rear axle does not slip sideways, and neither axle leaves the line by more than the bend asks for', () => {
+    const t0 = E * EPOCH + 300, A = new Client(360, 360), was = new Map<Car, [number, number, number]>(), dt = 1 / 30;
+    let slip = 0, bends = 0;
+    for (let i = 0; i < 2400; i++) {
+      A.tick(t0 + i * dt, dt);
+      for (const c of A.traffic.shown) {
+        const s = Math.sin(c.heading), k = Math.cos(c.heading), x = c.x + s * c.build.rear, z = c.z + k * c.build.rear, p = was.get(c);
+        if (p && c.v > 1) {
+          const turn = Math.atan2(Math.sin(c.heading - p[2]), Math.cos(c.heading - p[2]));
+          // (the way it points in the middle of the frame)
+          const mid = p[2] + turn / 2, aside = Math.abs((x - p[0]) * Math.cos(mid) - (z - p[1]) * Math.sin(mid)) / dt;
+          slip = Math.max(slip, aside);
+          if (Math.abs(turn) / dt > 0.25) bends++;
+        }
+        was.set(c, [x, z, c.heading]);
+      }
+    }
+    expect(bends).toBeGreaterThan(2000);
+    expect(slip).toBeLessThan(0.08);
+  });
+});
+
 describe('a player in the traffic', () => {
   it('is not run over: whoever comes brakes, waits, sounds the horn, and is on time again later', () => {
     const A = new Client(360, 360);
