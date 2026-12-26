@@ -531,13 +531,13 @@ def clear():
     return sc
 
 
-ROW = {}                       # the places of parts that are looked at in a row (`look`), not baked
+ROW = {}                       # the places (x, y) of parts that are looked at in a row (`look`), not baked
 
 
 def place(p, i, across=8):
     """game axes → the baking table"""
-    ox, oy = ((i % across) * GAP, (i // across) * GAP) if not ROW else (ROW[i], 0)
-    return lambda v: (v[0] + ox, -v[2] + oy, v[1])
+    ox, oy, oz = ((i % across) * GAP, (i // across) * GAP, 0) if not ROW else (ROW[i][0], 0, ROW[i][1])
+    return lambda v: (v[0] + ox, -v[2] + oy, v[1] + oz)
 
 
 def build_hi(parts):
@@ -566,25 +566,30 @@ def build_hi(parts):
             objs.append(ob)
         # the wall behind it, the floor under it: only what they take of the sky
         for on, corners in ((p.wall, [(-2, -2, -0.001), (3, -2, -0.001), (3, 4, -0.001), (-2, 4, -0.001)]), (p.floor, [(-3, -0.001, -3), (-3, -0.001, 3), (3, -0.001, 3), (3, -0.001, -3)])):
-            if not on:
+            if not on and not ROW or ROW and i:
                 continue
             me = bpy.data.meshes.new(p.name + '-ground')
-            me.from_pydata([put(v) for v in corners], [], [(0, 1, 2, 3)])
+            quad = [put(v) for v in corners] if not ROW else [(-99, 0.001, 0), (99, 0.001, 0), (99, 0.001, 9), (-99, 0.001, 9)] if corners[0][2] == -0.001 else [(-99, 0.001, 0), (-99, -9, 0), (99, -9, 0), (99, 0.001, 0)]
+            me.from_pydata(quad, [], [(0, 1, 2, 3)])
             bpy.context.scene.collection.objects.link(bpy.data.objects.new(me.name, me))
     return objs
+
+
+def shown(p):
+    """the faces that are baked; to look at: all of the near level"""
+    return [q for q in p.faces if q.lod[0] == 0] if ROW else [q for c in p.charts for q in c.faces]
 
 
 def build_lo(parts):
     v, f, uv, nor = [], [], [], []
     for i, p in enumerate(parts):
         put = place(p, i)
-        for c in p.charts:
-            for q in c.faces:
-                o = len(v)
-                v += [put(x) for x in q.p]
-                f.append(tuple(range(o, o + len(q.p))))
-                uv += uv_of(q)
-                nor += [(n[0], -n[2], n[1]) for n in q.n]
+        for q in shown(p):
+            o = len(v)
+            v += [put(x) for x in q.p]
+            f.append(tuple(range(o, o + len(q.p))))
+            uv += uv_of(q)
+            nor += [(n[0], -n[2], n[1]) for n in q.n]
     me = bpy.data.meshes.new('plain')
     me.from_pydata(v, [], f)
     layer = me.uv_layers.new(name='atlas')
@@ -640,9 +645,9 @@ def look(parts, mats, home, samples=32, bearing=35.0):
     for i, p in enumerate(parts):
         v = np.array([q for _, _, h in p.hi.values() for q in h.v])
         lo, hi = v[:, 0].min(), v[:, 0].max()
-        ROW[i] = x - lo
+        ROW[i] = x - lo, (0 if p.floor else 0.25) - float(v[:, 1].min())
         x += hi - lo + 0.35
-    top, low = max(float(np.array([q for _, _, h in p.hi.values() for q in h.v])[:, 1].max()) for p in parts), min(float(np.array([q for _, _, h in p.hi.values() for q in h.v])[:, 1].min()) for p in parts)
+    top, low = max(float(np.array([q for _, _, h in p.hi.values() for q in h.v])[:, 1].max()) + ROW[i][1] for i, p in enumerate(parts)), 0.0
     for m in mats:
         m.show('normal')
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
@@ -692,7 +697,7 @@ def look(parts, mats, home, samples=32, bearing=35.0):
             r.operation, r.inputs[1].default_value = 'GREATER_THAN', 0.5
             nt.links.new([n for n in nt.nodes if n.type == 'TEX_IMAGE'][0].outputs[1], r.inputs[0]), nt.links.new(r.outputs[0], nt.nodes['Principled BSDF'].inputs['Alpha'])
             ob.data.materials.append(m), ob.data.materials.append(cut)
-            for poly, c in zip(ob.data.polygons, [c.cut for p in parts for c in p.charts for _ in c.faces]):
+            for poly, c in zip(ob.data.polygons, [q.chart.cut for p in parts for q in shown(p)]):
                 poly.material_index = int(c)
         sc.render.filepath = os.path.join(home, what + '.png')
         bpy.ops.render.render(write_still=True)

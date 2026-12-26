@@ -1314,7 +1314,7 @@ STRAW = mat('straw', '#9c7c43', 0.85, vary=0.3, dirt=0.5, run=0, grain=0.6, scal
 def flange(p, y, R=0.2, z=0.28, m=IRON):
     """a ring of angle iron where two lengths of a duct are bolted together"""
     for x, s in ((-R - 0.012, 1), (R + 0.012, -1)):
-        p.hbox((x, y, z), (0.026, 0.034, 2 * R + 0.05), ZINC, 0.001)
+        p.hbox((x, y, z), (0.026, 0.034, 2 * R - 0.004), ZINC, 0.001)
     for q in (z - R - 0.012, z + R + 0.012):
         p.hbox((0, y, q), (2 * R + 0.05, 0.034, 0.026), ZINC, 0.001)
     for k in range(5):
@@ -1357,9 +1357,9 @@ def elbow():
     for a in np.linspace(0.25, pi / 2 - 0.2, 4):
         p.hbox((0, -0.35 - 0.402 * sin(a), 0.08 + 0.402 * cos(a)), (2 * R + 0.012, 0.012, 0.012), IRON, 0.002, rot(math.degrees(a)))
     for x in (-R - 0.03, R + 0.03):
-        p.hbox((x, -0.55, 0.012), (0.06, 0.52, 0.004), ZINC, 0.001)
+        p.hbox((x, -0.55, 0.012), (0.06, 0.4, 0.004), ZINC, 0.001)
     for y in (-0.78, -0.32):
-        p.hbox((0, y, 0.012), (2 * R + 0.12, 0.06, 0.004), ZINC, 0.001)
+        p.hbox((0, y, 0.013), (2 * R + 0.12, 0.06, 0.006), ZINC, 0.001)
     p.hbox((0.0, -0.17, 0.484), (0.24, 0.2, 0.012), IRON, 0.003), p.hbox((0.0, -0.17, 0.492), (0.1, 0.014, 0.014), ZINC, 0.003)
     for x in (-0.09, 0.09):
         p.htube(curve([(x, -0.27, 0.486), (x + 0.008, -0.36, 0.484), (x - 0.004, -0.45, 0.47)], 5), 0.007, GREASE, 8)
@@ -1511,7 +1511,7 @@ def louvre():
     """a louvre of aluminium before a machine room's air, 0.6 by 0.6 m; its middle"""
     p = Part('louvre', far=130)
     W = 0.6
-    for x, y, w, h in ((-W / 2, 0, 0.04, W + 0.04), (W / 2, 0, 0.04, W + 0.04), (0, W / 2, W + 0.04, 0.04), (0, -W / 2, W + 0.04, 0.04)):
+    for x, y, w, h in ((-W / 2, 0, 0.04, W + 0.041), (W / 2, 0, 0.04, W + 0.041), (0, W / 2, W - 0.04, 0.04), (0, -W / 2, W - 0.04, 0.04)):
         p.hbox((x, y, 0.02), (w, h, 0.04), ALU, 0.003)
     p.hbox((0, 0, 0.001), (W, W, 0.002), DARK, 0)
     for k in range(9):

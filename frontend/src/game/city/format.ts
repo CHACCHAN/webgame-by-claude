@@ -494,6 +494,25 @@ const guess = (y: Int16Array, k: number, n: number) => {
   const l = k % n ? y[k - 1] : NONE, u = k >= n ? y[k - n] : NONE, c = k % n && k >= n ? y[k - n - 1] : NONE;
   return l !== NONE && u !== NONE && c !== NONE ? l + u - c : l !== NONE ? l : u !== NONE ? u : 0;
 };
+/**
+ * A wall the survey calls shut (`gap` 0, 1: its rays started in the house's own cells) though it stands on a street: where no other house lies within 1.5 m of it, it looks as far as that street is
+ * wide. (Some forty-five walls in the whole town; one of them was nine metres of plaster along the lane of the small bars.)
+ */
+function openToStreet(all: Building[]) {
+  for (const b of all) for (const [i, w] of b.walls.entries()) {
+    if (!w.street || w.gap > 1 || w.set) continue;
+    const q = b.ring, j = (2 * i + 2) % q.length, dx = q[j] - q[2 * i], dz = q[j + 1] - q[2 * i + 1], L = Math.hypot(dx, dz);
+    if (L < 160) continue;
+    let free = 0;
+    for (const t of [0.1, 0.3, 0.5, 0.7, 0.9]) if ([50, 100, 150].every((o) => !all.some((h) => inRing(h.ring, q[2 * i] + dx * t + (dz / L) * o, q[2 * i + 1] + dz * t - (dx / L) * o)))) free++;
+    if (free > 3) w.gap = Math.min(6, w.street + 2);
+  }
+}
+function inRing(q: number[], x: number, z: number) {
+  let odd = false;
+  for (let i = 0, j = q.length - 2; i < q.length; j = i, i += 2) if (q[i + 1] > z !== q[j + 1] > z && x < ((q[j] - q[i]) * (z - q[i + 1])) / (q[j + 1] - q[i + 1]) + q[i]) odd = !odd;
+  return odd;
+}
 function readTile(r: Reader): Tile {
   const mid = r.u8();
   const borders = many(r, () => readBorder(r));
@@ -510,6 +529,7 @@ function readTile(r: Reader): Tile {
     }) : [];
     return { ring, base, height, storeys, use: k >> 4, build: (k >> 1) & 3, town, walls, roofs };
   });
+  openToStreet(buildings);
   const lines = readLines(r);
   const bars = many(r, () => {
     const k = r.u8();

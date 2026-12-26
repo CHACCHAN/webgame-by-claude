@@ -28,6 +28,8 @@ export interface Lane {
   roomy: boolean;
   /** what stands there on the ground */
   stands: readonly LaneStand[];
+  /** no lane: a side wall that looks on a wider street or a yard; m of bare wall more between two pieces (0 in a lane) */
+  rare?: number;
   floor(u: number, o: number): number;
   /** nothing there yet: no window, no sign, nothing of `taken` */
   clear(u0: number, u1: number, y0?: number, y1?: number): boolean;
@@ -52,7 +54,7 @@ export function mouth(r: Relief, f: Plane, u: number, y: number, e: Dice, age: n
   r.stain(f, STAIN.soot, u, y - 0.3, 1, 1.5, 0.55 + 0.4 * age), r.stain(f, STAIN.drip, u, y - 0.95, 0.42, 1.4, 0.5 + 0.4 * age);
 }
 
-export function lane(r: Relief, { f, l, face, lid, H, age, doors, kitchen, roomy, stands, floor, clear, taken, cap }: Lane, e: Dice) {
+export function lane(r: Relief, { f, l, face, lid, H, age, doors, kitchen, roomy, stands, rare = 0, floor, clear, taken, cap }: Lane, e: Dice) {
   const g = (u: number) => floor(u, 0.15), dirt = age * 0.8, over = Math.max(g(0.3), g(f.L / 2), g(f.L - 0.3)), top = Math.min(lid, H - 0.2);
   if (over > 1.6 || f.L < 1.6) return;
   // ---- what stands on the ground
@@ -63,7 +65,7 @@ export function lane(r: Relief, { f, l, face, lid, H, age, doors, kitchen, roomy
   }
   // ---- the bundle over head height, wherever no window is in its way
   const high = Math.min(top - 0.28, over + e.range(2.75, 3.15)), lines: [number, number][] = [];
-  if (high > over + 2.3) for (let a = 0.12, u = a; u < f.L; u += 0.4) if (!clear(Math.max(0.07, u - 0.02), Math.min(f.L - 0.07, u + 0.42), high - 0.09, high + 0.09) || u + 0.42 >= f.L - 0.07) {
+  if (!rare && high > over + 2.3) for (let a = 0.12, u = a; u < f.L; u += 0.4) if (!clear(Math.max(0.07, u - 0.02), Math.min(f.L - 0.07, u + 0.42), high - 0.09, high + 0.09) || u + 0.42 >= f.L - 0.07) {
     const z = Math.min(u, f.L - 0.12);
     if (z - a > 1.2) lines.push([a, z]);
     a = u + 0.4;
@@ -96,16 +98,16 @@ export function lane(r: Relief, { f, l, face, lid, H, age, doors, kitchen, roomy
   }
   // ---- and along the rest of it a piece every metre or so
   let cooked = 0, count = 0;
-  for (let u = e.range(0.25, 0.8); u < f.L - 0.25; ) {
+  for (let u = e.range(0.25, 0.8) + e.range(0, rare); u < f.L - 0.25; ) {
     const k = e.next(), y = g(u), put = (w: number, y0: number, y1: number) => clear(u, u + 2 * w, y0, y1) && u + 2 * w < f.L - 0.08 && y1 < top + 0.02;
     let w = 0.12;
     if (kitchen && cooked < 1 + f.L / 7 && k < 0.24 && put(0.26, y + 1.95, y + 2.5)) (w = 0.26), mouth(r, f, u + w, y + 2.2, e, age), taken.push([u, u + 2 * w, y + 1.2, y + 2.55]), cooked++;
     else if (k < 0.4 && put(0.3, y + 1.35, y + 2.05)) {
       const n = (face.has & HAS.home) !== 0 || kitchen ? 1 + e.int(3) : 1;
       (w = 0.135 * n + 0.04), meters(u + w, n);
-    } else if (k < 0.52 && put(0.23, y + 1.3, y + 2.35)) (w = 0.23), r.on(f, 'loops', u + w, y + 2.2, 0, { dirt }), up(u + w, y + 2.29), taken.push([u, u + 2 * w, y + 1.6, y + 2.3]);
+    } else if (!rare && k < 0.52 && put(0.23, y + 1.3, y + 2.35)) (w = 0.23), r.on(f, 'loops', u + w, y + 2.2, 0, { dirt }), up(u + w, y + 2.29), taken.push([u, u + 2 * w, y + 1.6, y + 2.3]);
     else if (k < 0.62 && put(0.17, y + 0.12, y + 0.95)) (w = 0.17), r.on(f, 'gas', u + w, y + 0.42, 0, { dirt }), taken.push([u, u + 2 * w, -9, y + 0.95]);
-    else if (k < 0.7 && put(0.47, y + 0.25, y + 1.05)) {
+    else if (!rare && k < 0.7 && put(0.47, y + 0.25, y + 1.05)) {
       const low = e.chance(0.6);
       (w = 0.47), r.on(f, 'tin', u + w, y + (low ? 0.42 : 0.75), 0, { tint: e.pick(TINS), dirt, sx: e.range(0.7, 1), sy: e.range(0.7, 1.3) }), taken.push([u, u + 2 * w, -9, y + 1.1]), r.stain(f, STAIN.rust, u + w, y + 0.3, 0.8, 0.8, 0.3 + 0.5 * age);
     } else if (k < 0.8 && put(0.45, y + 2.3, y + 3.1) && lid - y > 3.2) {
@@ -118,7 +120,7 @@ export function lane(r: Relief, { f, l, face, lid, H, age, doors, kitchen, roomy
       u += 0.28;
       continue;
     }
-    count++, (u += 2 * w + e.range(0.12, 0.75));
+    count++, (u += 2 * w + e.range(0.12, 0.75) + (rare && e.range(0.3, 1) * rare));
   }
   return count;
 }

@@ -167,7 +167,7 @@ export class City {
     const M = {
       ground: groundMaterial(detail, planted, files.floors && this.nearness && { set: files.floors, near: this.nearness.texture }), walls: facadeMaterial({ near: true, ...files.pictures, walls: files.walls, detail }), solids: solidMaterial({ leaves, planted, fine }),
       street: solidMaterial({ leaves, planted, fine, signals: this.signals.texture }), low: solidMaterial({ leaves, planted, signals: this.signals.texture, cut: true }),
-      wires: wireMaterial({ unit: WIRE, near: [2.5, 7], far: [LOW * 0.75, LOW] }),
+      wires: wireMaterial({ unit: WIRE, near: [2.5, 7], far: [LOW * 0.75, LOW], twist: !!quality.relief }),
       farGround: farGroundMaterial(!!files.floors), farWalls: facadeMaterial({ near: false, walls: files.walls, detail }), farSolids: solidMaterial(),
     };
     this.materials = Object.values(M);

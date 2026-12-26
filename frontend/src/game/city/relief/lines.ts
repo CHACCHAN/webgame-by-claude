@@ -38,7 +38,10 @@ export function lines(r: Relief, wires: Wires, runs: readonly Run[], poles: read
   for (const [i, a] of poles.entries()) {
     const d = new Dice(Math.round(a[0] * 17 + a[2] * 41));
     // ---- what was too long hangs wound up on the pole
-    if (d.chance(0.55)) { const h = d.range(0, 2 * Math.PI), o = 0.145; r.put(PART.loops, a[0] + Math.sin(h) * o, a[1] + d.range(4.7, 5.3), a[2] + Math.cos(h) * o, h, { dirt: 0.4, sx: 1.15, sy: 1.15 }); }
+    for (let k = d.chance(0.75) ? 1 + d.int(3) : 0, h = d.range(0, 2 * Math.PI), y0 = d.range(4.7, 5.2); k > 0; k--, h += d.range(1.4, 3.4), y0 += d.range(0.35, 1.1)) {
+      const o = 0.145, q = d.range(1, 1.5);
+      r.put(PART.loops, a[0] + Math.sin(h) * o, a[1] + y0, a[2] + Math.cos(h) * o, h, { dirt: 0.4, sx: q, sy: q * d.range(0.85, 1.15), sz: 1.3 });
+    }
     // ---- across the street to the next pole of another row
     if (crossed.has(i) || !d.chance(0.6)) continue;
     let best = -1, least = 19;
