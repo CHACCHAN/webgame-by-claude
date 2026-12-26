@@ -21,6 +21,7 @@ from pathlib import Path
 
 for _name in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'NUMBA_NUM_THREADS'):      # several agents share a machine
     os.environ.setdefault(_name, '2')
+os.environ.setdefault('OPENCV_LOG_LEVEL', 'ERROR')                                  # no word about a jpg's quality given for a png
 os.environ.setdefault('NUMBA_CACHE_DIR', str(Path(os.environ.get('FIT_HOME') or '~/fit').expanduser() / '.numba'))     # nothing compiled into the repository
 
 HERE = Path(__file__).resolve().parent

@@ -3,7 +3,8 @@
 The way every hero of this game is measured: a vehicle, an aircraft, a figure. Its lines are read off photographs, the cameras that took them and
 the lines in space are solved together, the surface is made to carry the lines, the parts are cut and built, and the result is laid over the
 photographs again. Nothing here knows a particular vehicle: a new subject needs a folder of its own, no change of a tool.
-The worked example is the Supra: `../cars/fitdata/supra/` (`clicks.py`, `trace.py`, `ref/list.json`, `solved/`).
+The worked example is the Supra: `../cars/fitdata/supra/` (`clicks.py`, `trace.py`, `ref/list.json`, `solved/`). (The other files in that folder are November's, of an
+earlier method; `gate.py` still takes its `masks/`.)
 
 | | | | |
 | --- | --- | --- | --- |
@@ -112,7 +113,7 @@ A thing that is not the same left and right: write everything as side `L`, with 
 **Solve:**
 
 ```
-tools/gate/run.sh cpu $PY $F/ba.py supra        # cameras + points: 3-4 min from a guess, seconds to a minute after a changed click
+tools/gate/run.sh cpu $PY $F/ba.py supra        # cameras + points: 3-4 min from a guess, half a minute after a changed click
 $PY $F/curv.py supra                            # lines in space: 15 s
 $PY $F/joint.py supra                           # cameras, points, lines at once, 6 rounds: 10 s
 $PY $F/subject.py supra keep                    # into git
@@ -157,7 +158,7 @@ Good: two drawings differ by at most 2 px at 1920 wide (p95).
 - Unjudged is only what stands before the subject, and the line where dark tyres meet their shadow.
 - Masks that cut hulls, took in a bush, a driver or a lamp post passed for months because nobody laid them over the photographs. The November masks of the cars and of the Type 10 are partly of that kind.
 
-Where a full polygon is too much, `../tanks/fitdata/tools/handmask.py` makes a mask by GrabCut from hints drawn by hand (it takes a process-wide random state; look at each result).
+Where a full polygon is too much, `../tanks/fitdata/tools/handmask.py` makes masks by GrabCut from hints drawn by hand: `PHOTOS=~/fit/<id>/ref $PY tools/blender/tanks/fitdata/tools/handmask.py <copy of the fit folder>`. Work on a copy: its `*_chk.jpg` hold the photograph's pixels. Look at each result.
 
 ## 6. The surface
 
@@ -247,7 +248,7 @@ $PY $F/soft.py supra --check --src glb                                          
 - A quick look at a figure: `--mode clay`. Colour, gloss and light can only be judged in the game.
 - An acceptable first build: outline within a line's width on the two long-lens photographs; shut lines dark and unbroken at 5–8 m; no red; lamps with depth; glass with a dark edge and a cabin behind it; wheels that fill the arches; nothing black at night.
 
-The town's vehicles (`tools/blender/fleet`, branch `real/traffic` until it is merged) build into plain arrays, `<folder>/<id>.npz` with `looks.json` beside it, and are looked at in the same way:
+The town's vehicles (`tools/blender/fleet`, branch `real/traffic` until it is merged; `FLEET=<folder>` names the kit elsewhere) build into plain arrays, `<folder>/<id>.npz` with `looks.json` beside it, and are looked at in the same way:
 
 ```
 $PY $F/soft.py - bus.jpg front34 rear34 --src fleet:<folder>/bus.npz:f --mode bands        # stripes on the paint, no Blender (f fine, r rough)

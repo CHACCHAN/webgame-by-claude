@@ -210,10 +210,10 @@ PICTURE FOLDERS used below: W = /tmp/claude-1000/s/209548736370/scratchpad/real/
   (header of frontend/tools/traffic-wrap.ts; not run by me)
 - **5. Tests of this family.**: From <worktree>/frontend: /webgame-by-claude/tools/gate/run.sh cpu node_modules/.bin/vitest run src/game/city/traffic
   (frontend/src/game/city/traffic/fleetFile.test.ts and wrap.test.ts (read); W/pack.log shows 114 passed at 23:24; not run by me)
-- **6. Stripes of reflection on the paint, without Blender and without the card, from a built .npz. This finds dents in half a minute.**: From W: /tmp/claude-1000/s/209548736370/scratchpad/real/venv/bin/python raw.py saloon f <out.json>  then  …/venv/bin/python ras.py <out.json> <out.png> 7.5 1.5 0.6 0 0.75 0 42 0 z      (eye x y z, target x y z, field of view, steering angle; the last argument z = stripes)
-  (I ran both for saloon, cab, taxi, hatchback and suv: S/zebra.jpg, S/zebra4.jpg. The two scripts lie only in W under /tmp: put copies into your branch if you rely on them.)
-- **7. Two more checks without the card: lamp parts that stand out of the skin (mm), and triangles that look the other way than their normals.**: From W: …/venv/bin/python poke.py <work dir> <ids…>   and   …/venv/bin/python wrongway.py <ids…>      (the path of the worktree is written into both files: change it to yours)
-  (first lines of W/poke.py and W/wrongway.py; real/notes/traffic.md 19:35 and 22:50; not run by me)
+- **6. Stripes of reflection on the paint, without Blender and without the card, from a built .npz. This finds dents in half a minute.**: ~/fit/.venv/bin/python tools/blender/fit/soft.py - <out.png> front34 rear34 --src fleet:<work dir>/saloon.npz:f --mode zebra      (or an eye, a target and an angle: 7.5,1.5,0.6,0,0.75,0,42; f fine, r rough; --mode bands is gentler. The work dir must hold looks.json)
+  (it replaces raw.py and ras.py, without their steering angle; run on 12-27 on the bus and the scooter. The Python: tools/blender/fit/README.md §1)
+- **7. Two more checks without the card: lamp parts that stand out of the skin (mm), and triangles that look the other way than their normals.**: ~/fit/.venv/bin/python tools/blender/fit/fleet/poke.py <work dir> <ids…>   and, in Blender,   /webgame-by-claude/tools/gate/run.sh cpu /opt/blender/blender -b -t 4 --factory-startup --python-exit-code 1 -P tools/blender/fit/fleet/wrongway.py -- <work dir> <ids…>
+  (run on 12-27: poke.py on cab, taxi, bus and minivan: only the mirrors' chrome is reported, as it should be; wrongway.py on scooter and saloon: all right, about a minute each. They read tools/blender/fleet of the same tree, or the folder named in FLEET)
 
 ## Traps
 
@@ -250,7 +250,7 @@ PICTURE FOLDERS used below: W = /tmp/claude-1000/s/209548736370/scratchpad/real/
 - The large plate 440 x 220 mm for bus and lorry-size vehicles, and whether a roof housing on the bus meets a low bridge or a camera.
 - The weight limit of fleet.bin (4,500,000 bytes, 140,382 left) will stop the third or fourth order: decide early whether it may grow. The same for a second picture beside the full 2048 x 2048 one, if raised tyre letters or cloth folds are wanted.
 - AGENTS.md's paragraph on the town's own vehicles (tools/blender/traffic/<id>.py, blender-models.cjs traffic, six vehicles) is out of date once real/traffic is merged; real/notes/traffic.md has the new text under For the integrator.
-- The helper scripts raw.py, ras.py, poke.py, wrongway.py, and the arrays in W/fleet lie only under /tmp and are needed for these orders: put them into the repository or a lasting folder before the hand-over. The list of photographs (R/sources.txt) too, without the photographs.
+- The arrays in W/fleet lie only under /tmp and are needed for these orders: put them into a lasting folder before the hand-over, or build them again (command 3). The helper scripts are in `tools/blender/fit/` since 12-27 (branch `real/fit-tools`), the list of photographs in `docs/realism/reference-photos.md`.
 
 ## Not certain
 
