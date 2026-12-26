@@ -10,13 +10,15 @@ import { Dice, STUFF, ears, hash, paint, type Paint } from './mesh';
 import { pack565, type Face, type HouseOut } from './houses';
 import type { Plane } from './shops';
 
-export const HUT = { none: 0, shaft: 1, booth: 2, power: 3, toilet: 4, shed: 5, store: 6, pump: 7 } as const;
+export const HUT = { none: 0, shaft: 1, booth: 2, power: 3, toilet: 4, shed: 5, store: 6, pump: 7, tower: 8 } as const;
 
-const METRES = [5, 5, 5.2, 4.2, 4.6, 4.4, 4.4, 5.4];
+const METRES = [5, 5, 5.2, 4.2, 4.6, 4.4, 4.4, 5.4, 40];
 
 /** Which of them a building is, or none: `A` its ground (m²), `H` its height (m). */
 export function hutOf(b: Building, A: number, H: number, seed: number): number {
-  if (b.build === 3 || b.roofs.length || H > 6.6 || H < 1.6) return HUT.none;
+  if (b.build === 3 || b.roofs.length || H < 1.6) return HUT.none;
+  // (a few square metres and as high as a house: the stairs, the lift or the chimney of what stands round it; until 12-26 a cottage with a tiled roof on a stalk)
+  if (H > 6.6) return b.use === USE.other && A < 16 && H < 30 && H > 1.5 * Math.sqrt(A) ? HUT.tower : HUT.none;
   // (a wing of one storey at the foot of a block of flats, which the survey counts as many storeys high as the block)
   const wing = b.use === USE.flats && b.storeys > 3 && H < 5.4 && A < 42;
   const small = A < 26 && b.use !== USE.shop && b.use !== USE.mixed && b.use !== USE.hotel && !(b.use === USE.house && A > 13);
@@ -53,6 +55,7 @@ function skin(kind: number, d: Dice): [number, string] {
     case HUT.power: return [CLAD.panel, d.pick(['#a9aea6', '#8d9a8c', '#b7b5a9'])];
     case HUT.booth: return d.chance(0.5) ? [CLAD.border, d.pick(TILED)] : [CLAD.panel, d.pick(['#cfd0ca', '#a7a59b', '#8d9296'])];
     case HUT.toilet: return d.chance(0.6) ? [CLAD.border, d.pick(TILED)] : [CLAD.cast, d.pick(CAST)];
+    case HUT.tower: return d.chance(0.4) ? [CLAD.coat, d.pick(COAT)] : d.chance(0.5) ? [CLAD.panel, d.pick(SHEET)] : [CLAD.cast, d.pick(CAST)];
     case HUT.shaft: return d.chance(0.45) ? [CLAD.granite, d.pick(['#8b8782', '#a39c92'])] : [CLAD.cast, d.pick(CAST)];
     default: return d.chance(0.45) ? [CLAD.cast, d.pick(CAST)] : [CLAD.coat, d.pick(COAT)];
   }
@@ -101,6 +104,13 @@ export function addHut(out: HouseOut, kind: number, P: readonly number[], len: r
     // air out of the subway or a car park: louvres all round over a plinth
     const c = paint(d.pick(['#7d8280', '#5a5c5a', '#a09c92']), STUFF.metal);
     for (let i = 0; i < n; i++) if (len[i] > 0.8) louvre(planes[i], ...wide(len[i]), Math.min(1.1, h * 0.35), h - 0.25, 0.17, c);
+  } else if (kind === HUT.tower) {
+    // a steel door at its foot, a narrow window to a storey or the machine room's louvre under the roof, a pipe down one corner
+    const w = Math.min(0.9, L - 0.3), glazed = d.chance(0.5), top1 = h - 0.5;
+    door(f, (L - w) / 2, w, 2.05, paint(d.pick(['#8a8f8c', '#6f7a78', '#a8a498']), STUFF.worn));
+    if (glazed) for (let y = 3.6; y + 1.2 < h; y += 3) f.box(s, L / 2 - 0.36, L / 2 + 0.36, y - 0.05, y + 1.05, -0.04, 0.03, FRAME), f.box(s, L / 2 - 0.3, L / 2 + 0.3, y, y + 1, 0, 0.036, paint('#20262b', STUFF.glass));
+    else for (let i = 0; i < n; i++) if (len[i] > 1) louvre(planes[i], len[i] / 2 - 0.4, len[i] / 2 + 0.4, top1 - 0.7, top1, 0.12, GREY);
+    f.box(low, L - 0.14, L - 0.06, 0, h, 0.02, 0.1, GREY);
   } else if (kind === HUT.booth) {
     for (let i = 0; i < n; i++) if (len[i] > 1.2 && gaps[i] >= 3) {
       const [u0, u1] = wide(len[i]), from = i === front ? Math.min(u1 - 0.3, u0 + 1.05) : u0;

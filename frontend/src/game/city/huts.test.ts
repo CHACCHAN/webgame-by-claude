@@ -14,6 +14,8 @@ describe('what is too small for a house', () => {
     for (let seed = 1; seed < 40; seed++) {
       expect(hutOf(outline(1.9, 7.4, open, USE.other, 37), 14, 3.7, seed)).toBe(HUT.shaft);
       expect([HUT.shed, HUT.store, HUT.pump]).toContain(hutOf(outline(3, 4, yard, USE.other, 27), 12, 2.7, seed));
+      // (a lift's shaft or a chimney is no cottage on a stalk; three storeys on a small plot are a house)
+      expect(hutOf(outline(2, 2, open, USE.other, 67), 4, 6.7, seed)).toBe(HUT.tower), expect(hutOf(outline(5, 6, yard, USE.other, 90), 30, 9, seed)).toBe(HUT.none);
       // … and what may be a small house or a shop is left alone
       expect(hutOf(outline(5, 6, yard, USE.house, 60), 30, 6, seed)).toBe(HUT.none);
       expect(hutOf(outline(4, 5, open, USE.shop, 35), 20, 3.5, seed)).toBe(HUT.none);

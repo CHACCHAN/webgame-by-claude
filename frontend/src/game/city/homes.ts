@@ -5,7 +5,7 @@
 // here (`windows`). DOM-free, runs in the city's workers.
 import { KIND, USE, isLot, type Building, type Wall } from './format';
 import { opening, openingsOf } from './cladding';
-import { FRONT, FRONTS, HAS, ORDER, STAIRS, bayKind, orderOf, sideWindow } from './fronts';
+import { BARE, FRONT, FRONTS, HAS, ORDER, STAIRS, bayKind, orderOf, sideWindow } from './fronts';
 import { machine } from './furniture';
 import type { Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, outer, paint, type Paint, type Solids } from './mesh';
@@ -91,6 +91,11 @@ export function windows(l: Look, f: Plane, face: Face, from: number, H: number):
       continue;
     }
     const y1 = y + h - m[3];
+    if (face.front === FRONT.flats && !(face.has & HAS.balcony)) {
+      const half = Math.min(BARE.half, bw / 2 - m[0]), top = Math.min(y1, y + BARE.head);
+      if (top < H - 0.1 && top - BARE.foot - y > 0.3) out.push({ col, row, u0: (col + 0.5) * bw - half, u1: (col + 0.5) * bw + half, y0: y + BARE.foot, y1: top });
+      continue;
+    }
     if (y1 < H - 0.1) out.push({ col, row, u0: col * bw + m[0], u1: (col + 1) * bw - m[1], y0: y + m[2], y1 });
   }
   return out;

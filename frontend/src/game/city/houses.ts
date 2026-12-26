@@ -199,7 +199,8 @@ export function lookOf(b: Building, seed: number, life: number, A: number): Look
       front = A > 900 && n >= 5 ? FRONT.store : FRONT.mixed, bay = d.range(2.4, 4.2), extra = 0.8;
       break;
     case USE.school: case USE.public:
-      front = b.use === USE.public && n > 6 ? FRONT.office : FRONT.school, bay = d.range(2.8, 3.8), extra = 0.3;
+      // (a hospital's wing, a ward's office, a university's house of laboratories are office houses as often as not; a school is a school)
+      front = b.use === USE.public && n > 6 ? FRONT.office : n >= 3 && hash(seed, 78) < (b.use === USE.public ? 0.55 : n >= 5 ? 0.45 : 0.12) ? (hash(seed, 79) < 0.3 ? FRONT.ribbon : hash(seed, 79) < 0.75 ? FRONT.office : FRONT.mixed) : FRONT.school, bay = d.range(2.8, 3.8), extra = 0.3;
       break;
     case USE.factory: case USE.works: case USE.transport:
       front = b.use === USE.transport && A > 1500 ? FRONT.concrete : FRONT.works, bay = d.range(3.4, 5);

@@ -6,7 +6,7 @@ import type { WallSet } from './wallSet';
 import { wetness } from '../render/weather';
 import { CLAD, CLADS, LINTEL, OPENINGS, SURFACES, UNDER, openingsOf } from './cladding';
 import { FACADE, ROOM, TABLE, bell, inCell, int4, intoRoom, keyOn, rnd, shine, table, townGlow, train } from './facadeKit';
-import { FRONT, HAS, ORDER, STAIRS, orderOf } from './fronts';
+import { BARE, FANLIGHT, FRONT, HAS, ORDER, STAIRS, orderOf } from './fronts';
 import { ACROSS, streetOpposite } from './streetMirror';
 import { DINER, dinerCell, filmAt, filmOf } from './windowFilm';
 
@@ -147,6 +147,8 @@ const planOf = (front: N, seed: N, bays: N, storeys: N) => {
   const at: N = select(end.lessThan(0.5), step(0.25, end).mul(bays.sub(1)), floor(end.sub(0.5).mul(2).mul(bays))).toVar(), some: N = flag(ORDER.varied).mul(step(3.5, bays)).mul(step(part(61.7), 0.6)).toVar(), stair: N = step(part(173.1), 0.55).toVar();
   const plant: N = flag(ORDER.tower).mul(step(14.5, storeys)).toVar(), half: N = floor(storeys.mul(part(3571.3).mul(0.16).add(0.42))).toVar(), column: N = flag(ORDER.column).toVar(), side: N = yes(front.greaterThan(FRONT.blank - 0.5).and(front.lessThan(FRONT.blank + 0.5))).toVar();
   return {
+    /** a row of low panes over the sliding ones: a school's, and a third of the shops' and offices' whose windows are high enough */
+    fanlight: max(flag(ORDER.fanlight), flag(ORDER.varied).mul(step(part(7129.3), 0.3))),
     /** the storey a throw is made for */
     key: (row: N): N => row.mul(float(1).sub(column)),
     lay: ({ at: hole, how }: { at: N; how: N }, col: N, row: N, bw: N, h: N) => {
@@ -170,6 +172,19 @@ const slats = (louvre: N, fx: N, fy: N, bw: N, h: N, pu: N, pv: N): { on: N; sha
 export const climb = (H: N, dx: N, dy: N): N => {
   const k: N = clamp((dFdx(H) as N).mul(dx.x).add((dFdy(H) as N).mul(dy.x)).div(max(dx.x.mul(dx.x).add(dy.x.mul(dy.x)), 1e-9)), -3, 3);
   return k.mul(step(0.02, abs(k)));
+};
+/** a flat's window without a balcony is one to lean out of (`BARE`; `windows` in `homes.ts` says the same) */
+const leaning = (hole: N, front: N, balcony: N, bw: N) => {
+  const bare: N = yes(abs(front.sub(FRONT.flats)).lessThan(0.5)).mul(float(1).sub(balcony)), mid: N = bw.mul(0.5);
+  hole.assign(mix(hole, vec4(max(hole.x, mid.sub(BARE.half)), min(hole.y, mid.add(BARE.half)), max(hole.z, BARE.foot), max(min(hole.w, BARE.head), BARE.foot)), bare));
+};
+/**
+ * The edge of a storey's floor where it shows in the wall, `on` it: painted with the wall in half of them, else paler or darker than it.
+ * (Until 12-26 one grey for all: a stripe of something see-through on every block of flats and every school.)
+ */
+const edgeOf = (seed: N, on: N): N => {
+  const a: N = rnd(seed, 71).toVar();
+  return mix(vec3(1, 1, 1), mix(vec3(1.2, 1.2, 1.19), vec3(0.6, 0.595, 0.59), step(0.34, a)), on.mul(step(a, 0.5)));
 };
 /** no window reaches into the last hand's width under a wall's top: its head comes down, or there is none (`there`) */
 const lowered = (H: N, rise: N, fx: N, y0: N, hole: N, there: N) => {
@@ -299,9 +314,9 @@ export function nearWall(look: WallLook) {
       albedo.mulAssign(float(1).sub(max(thin(u.sub(0.045), 0.003, pu), thin(L.sub(0.045).sub(u), 0.003, pu)).mul(0.45).mul(yes(clad.equal(uint(CLAD.lap))))));
     });
 
-    // ---- a band of paler concrete at the storeys' floors, where the front has one
+    // ---- the edges of the storeys' floors, where the front shows them
     const band: N = row3.y, floorLine: N = train(up, pv, storey, float(0), max(band, 1e-3)).mul(step(1e-3, band)).mul(upper).toVar();
-    albedo.assign(mix(albedo, vec3(0.36, 0.35, 0.33), floorLine.mul(0.55)));
+    albedo.mulAssign(edgeOf(seed, floorLine));
     metal.assign(c5.y);
 
     // ---- the windows: this one, and the one over the wall under it
@@ -309,6 +324,7 @@ export function nearWall(look: WallLook) {
     lowered(H, q.rise, fx, y0, hole, high);
     // (from afar a flat's windows end at its balcony's parapet)
     hole.z.assign(max(hole.z, has(HAS.balcony).mul(upper).mul(1.12)));
+    leaning(hole, front, has(HAS.balcony), bw);
     const m0: N = hole.x, m1: N = hole.y, sill: N = hole.z, head: N = hole.w;
     const has0: N = high.mul(roomy).toVar(), there: N = step(rnd(cell, plan.key(row), 11), row3.w).mul(has0).toVar();
     const blur: N = smoothstep(0.35, 0.9, max(pu.div(bw), pv.div(h))).toVar();
@@ -421,7 +437,9 @@ export function nearWall(look: WallLook) {
       const px2: N = gx.add(d.x.div(d.z).mul(inner.mul(0.032))).toVar(), py2: N = gy.add(d.y.div(d.z).mul(inner.mul(0.032))).toVar();
       const lx: N = px2.sub(m0).sub(leaf0.mul(pw)).toVar(), edgeX: N = min(lx, pw.sub(lx)).toVar(), fw: N = row1.y.toVar(), metalled: N = step(1e-3, fw).mul(float(1).sub(blocks)).toVar();
       const outer: N = clamp(fw.mul(0.62).sub(rim).div(px).add(0.5), 0, 1).mul(min(fw.mul(1.2).div(px), 1)).mul(metalled).toVar();
-      const stile: N = clamp(fw.mul(0.62).sub(edgeX).div(pu).add(0.5), 0, 1).mul(min(fw.mul(1.25).div(pu), 1)), rail: N = clamp(max(fw.mul(1.7).sub(py2.sub(sill)), fw.mul(1.35).sub(head.sub(py2))).div(pv).add(0.5), 0, 1).mul(min(fw.mul(1.6).div(pv), 1));
+      // (in some a row of low panes over them: `ORDER.fanlight`)
+      const over: N = plan.fanlight.mul(step(1.6, head.sub(sill))).mul(fw).mul(1.1).toVar();
+      const stile: N = clamp(fw.mul(0.62).sub(edgeX).div(pu).add(0.5), 0, 1).mul(min(fw.mul(1.25).div(pu), 1)), rail: N = clamp(max(max(fw.mul(1.7).sub(py2.sub(sill)), fw.mul(1.35).sub(head.sub(py2))), over.sub(abs(gy.sub(head).add(FANLIGHT)))).div(pv).add(0.5), 0, 1).mul(min(fw.mul(1.6).div(pv), 1));
       const frame: N = max(outer, max(stile, rail).mul(metalled)).mul(float(1).sub(blur)).toVar();
       const kind: N = FRAME.element(floor(rnd(seed, 5).mul(8)).toInt()).toVar();
       const clear: N = share.mul(pane).toVar();
@@ -588,7 +606,7 @@ export function farWall(set: WallSet) {
     const stain: N = exp(drop.div(-0.28)).mul(0.5).add(exp(drop.div(-2.4)).mul(0.38)).mul(float(1).sub(eaves.mul(0.85))).add(G.x.mul(exp(drop.div(-9)).mul(0.35).add(0.12))).mul(wears.y).mul(G.z.mul(0.9).add(0.45)).add(smoothstep(0.9, 0.02, v).mul(0.4)).add(0.1);
     albedo.mulAssign(mix(vec3(1, 1, 1), vec3(0.3, 0.275, 0.24), clamp(stain.mul(old).mul(wears.x), 0, 0.9)).mul(G.z.sub(0.5).mul(0.24).mul(wears.x).add(1)));
     const band: N = row3.y;
-    albedo.assign(mix(albedo, vec3(0.36, 0.35, 0.33), train(v.sub(ground).add(storey.mul(40)), pv, storey, float(0), max(band, 1e-3)).mul(step(1e-3, band)).mul(upper).mul(0.55)));
+    albedo.mulAssign(edgeOf(seed, train(v.sub(ground).add(storey.mul(40)), pv, storey, float(0), max(band, 1e-3)).mul(step(1e-3, band)).mul(upper)));
 
     const plan = planOf(front, seed, bays, storeys), { at: hole, how, louvre } = plan.lay(openingAt(front, seed, col, row, bw, h, row0, row1), col, row, bw, h), high: N = how.w.mul(roofed).toVar();
     lowered(H, q.rise, fx, y0, hole, high);
@@ -596,6 +614,7 @@ export function farWall(set: WallSet) {
     albedo.assign(mix(albedo, vec3(0.12, 0.122, 0.125).mul(vents.shade), vents.on));
     // (from afar a flat's windows end at its balcony's parapet)
     hole.z.assign(max(hole.z, has(HAS.balcony).mul(upper).mul(1.12)));
+    leaning(hole, front, has(HAS.balcony), bw);
     const m0: N = hole.x, m1: N = hole.y, sill: N = hole.z, head: N = hole.w;
     const has0: N = high.mul(roomy).toVar(), throw0: N = rnd(cell, plan.key(row), 11).toVar(), there: N = step(throw0, row3.w).mul(has0).toVar(), blur: N = smoothstep(0.35, 0.9, max(pu.div(bw), pv.div(h))).toVar();
     const share: N = mix(within(fx, pu, m0, m1).mul(within(fy, pv, sill, max(head, sill))).mul(there), m1.sub(m0).mul(head.sub(sill)).div(bw.mul(h)).mul(row3.w).mul(has0), blur).toVar();
