@@ -287,6 +287,28 @@ for i, (a, b, ink) in enumerate((('NEBELHORN', 'SPEDITION · LOGISTIK', (150, 26
     cell.paste(stuck((512, 26), b, ink, 'Bold', high=0.84), (0, 76))
     strip.paste(cell, (512 * i, 0))
 put('sped', strip, 512)
+# … and in what is left of the last row: the names on the tail gates (nobody's cars), the round sticker of a low consumption
+x0, y0 = shelf.x, shelf.y
+CHROME = (118, 121, 126)
+for i, a in enumerate(('ASANAGI', 'KONOHA', 'Hinata', 'YUNAGI', 'MINAMO', 'TSUBAME', 'TSUGUMI', 'Suzume')):
+    w, h = 150, 30
+    x, y = x0 + (w + 8) * (i % 3), y0 + (h + 6) * (i // 3)
+    im = stuck((w, h), a, CHROME, 'Bold', wide=1.25, high=0.80)
+    for d in (3, 2, 1):
+        out.paste(im.resize((w + 2 * d, h + 2 * d), Image.NEAREST), (x - d, y - d))
+    out.paste(im, (x, y))
+    cells[f'name{i}'] = [x / N, y / N, (x + w) / N, (y + h) / N, 0]
+k = 4
+im = Image.new('RGBA', (30 * k, 30 * k), (236, 240, 240, 255))
+d = ImageDraw.Draw(im)
+d.ellipse((0, 0, 30 * k - 1, 30 * k - 1), fill=(38, 132, 74, 255))
+d.pieslice((0, 0, 30 * k - 1, 30 * k - 1), 180, 360, fill=(30, 104, 170, 255))
+d.rectangle((3 * k, 11.5 * k, 27 * k, 19 * k), fill=(238, 242, 240, 255))
+d.ellipse((12 * k, 4 * k, 18 * k, 10 * k), fill=(236, 214, 70, 255))
+im = im.resize((30, 30), Image.LANCZOS)
+x, y = x0 + 158 * 2, y0 + 36 * 2
+out.paste(im, (x, y))
+cells['eco'] = [x / N, y / N, (x + 30) / N, (y + 30) / N, 0]
 
 folder = sys.argv[1]
 out.save(f'{folder}/atlas.png')

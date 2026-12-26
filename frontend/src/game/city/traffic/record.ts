@@ -16,7 +16,7 @@ export const ROOM = 32;
 export const RECORD = ['carAt', 'carFwd', 'carLeft', 'carAt0', 'carFwd0', 'carLeft0', 'carPaint', 'carMore'];
 
 /** the lamps as they are drawn (live numbers for a probe): glare of head lamps, tail lamps, brake lights, indicators; light on the road; the dark under a vehicle; what glows on the town's own (a taxi's lamp and display, a bus' boards), and how much brighter a lit cabin is than its windows by day */
-export const LAMPS = { head: 2.5, tail: 1.05, brake: 3.2, blink: 1.7, pool: 0.06, stripes: 1.5, red: 0.042, under: 0.95, behind: 1.6, glow: 1.5, cabin: 8 };
+export const LAMPS = { head: 2.5, tail: 1.05, brake: 3.2, blink: 1.7, pool: 0.06, stripes: 1.5, red: 0.026, under: 0.95, behind: 1.2, glow: 1.5, cabin: 8 };
 /** of a hundred taxis so many have a fare: 賃走, and no light on the roof */
 export const TAKEN = 45;
 export const HEAD_WARM = new THREE.Color(1, 0.86, 0.66), HEAD_COOL = new THREE.Color(0.9, 0.95, 1), TAIL = new THREE.Color(1, 0.055, 0.03), AMBER = new THREE.Color(1, 0.42, 0.05);
@@ -35,8 +35,8 @@ export const turned = (n: N): N => left.xyz.mul(n.x).add(cross(fwd.xyz, left.xyz
 export const heads: N = max(left.w, left.w.mul(-0.12)), aglow: N = abs(left.w), tails: N = at0.w, kind: N = fwd0.w, blink: N = left0.w;
 /** the lamps' level by the end of the vehicle they are at */
 export const burning = (z: N): N => mix(tails, heads, step(0, z));
-/** what the dipped lamps of the one behind throw on a vehicle's tail: up to their cut-off, a little under the lamps' height */
-export const fromBehind = (n: N, y: N): N => vary(saturate(n.z.negate()).mul(smoothstep(0.95, 0.3, y).add(0.06)).mul(more.w)).mul(level('behind'));
+/** what the dipped lamps of the one behind throw on a vehicle's tail: most of it just under their cut-off, less towards the ground */
+export const fromBehind = (n: N, y: N): N => vary(saturate(n.z.negate()).mul(smoothstep(0.92, 0.64, y).mul(smoothstep(0.1, 0.62, y).mul(0.65).add(0.35)).add(0.06)).mul(more.w)).mul(level('behind'));
 
 /** how much of a polished coat's image is left on what works in the streets every day: as clean as a player's car, the black taxis were of chrome */
 const USED = 0.7;

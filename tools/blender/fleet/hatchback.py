@@ -78,6 +78,7 @@ def build():
         X.handle(v, z, 0.895)
     X.plates(v, front=(0.0, 0.530), rear=(0.0, 0.820))
     X.behind(v, reflex=(0.560, 0.420), stop=(1.368, 0.20), pipe=(-0.42, 0.205))
+    X.tail_dress(v, bar=(0.945, 0.30, 0.034, 'paint'), name=(0.44, 0.690, 'name1', 0.16), valance=(0.210, 0.330, 0.56, 0.44), eco=(-0.42, 1.080), sensors=(0.500, 0.24, 0.52), fin=-1.02)
     X.door_mirror(v, 0.800, 1.020)
     X.wipers(v)
     v.belt = 0.97

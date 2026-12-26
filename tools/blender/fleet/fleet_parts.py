@@ -318,6 +318,79 @@ def behind(v, reflex=None, stop=None, pipe=None):
         v.add('hole', pk.lathe([(0.020, -0.011), (0.0, 0.02)], c, (0, 0, 1), n_(14, 6)))
 
 
+def tail_dress(v, bar=None, badge=None, name=None, valance=None, eco=None, sensors=None, fin=None):
+    """what makes a tail gate that of a car somebody sells: the ledge over the plate (y, half its width, height, material) with the dark gap for a
+    hand under it, the badge (y), the name (x of its middle, y, cell), the black insert at the bumper's foot (y0, y1, half widths below and above),
+    a round sticker in the window (x, y), the bumper's distance sensors (y, x …), the aerial on the roof (z)"""
+    s = v.s
+    if bar:
+        y, half, h, mat = bar
+        t = np.linspace(-1, 1, n_(21, 7))
+        P = s.at_tail(t * half, np.full(len(t), y))
+        N = s.body.normal(P)
+        P = P - N * (0.016 * np.abs(t) ** 14)[:, None]
+        prof = np.array([(-0.003, -h / 2), (0.011, -h / 2 + 0.003), (0.017, -h * 0.12), (0.012, h / 2 - 0.004), (-0.003, h / 2)])
+        V = (P[:, None] + N[:, None] * prof[None, :, :1] + np.array([0, 1.0, 0]) * prof[None, :, 1:]).reshape(-1, 3)
+        v.add(mat, facing(pk.facet(V, pk.grid_tris(len(t), len(prof)), 40), (0, 0, -1)))
+        patch(v, 'hole', 'white', 0.0, y - h / 2 - 0.007, half * 1.5, 0.015, out=0.0015, mirror=False)
+        if badge is None:
+            badge = y
+            lift = 0.017
+        else:
+            lift = 0.001
+    if badge:
+        lift = lift if bar else 0.001
+        c = s.at_tail(0.0, badge)
+        c = c.reshape(-1, 3)[0]
+        n = s.body.normal(c[None])[0]
+        c = c + n * lift
+        r = 0.030
+        v.add('chrome', pk.lathe([(r, -0.006), (r, 0.003), (r * 0.86, 0.006), (r * 0.80, 0.003), (r * 0.78, -0.003)], c, n, n_(24, 10), sx=1.25))
+        v.add('chrome', pk.bevel_box(c, (r * 0.42, r * 1.62, 0.009), 0.003, 1, pk.rot((0, 0, 1), -20)))
+    if name:
+        x, y, cell, w = name
+        A, B = np.meshgrid(np.linspace(0, 1, 3), np.linspace(0, 1, 2), indexing='ij')
+        P = s.at_tail(x + (0.5 - A.ravel()) * w, y + (B.ravel() - 0.5) * w * 0.20)
+        n = s.body.normal(P)
+        v.add('letter', facing((P + n * 0.0015, n, pk.grid_tris(3, 2)), (0, 0, -1)), uv=on(cell, A.ravel(), B.ravel()))
+    if valance:
+        y0, y1, low, high = valance
+        m, k = n_(15, 7), n_(6, 4)
+        A, B = np.meshgrid(np.linspace(-1, 1, m), np.linspace(0, 1, k), indexing='ij')
+        P = s.at_tail(A.ravel() * (low + (high - low) * B.ravel()), y0 + (y1 - y0) * B.ravel())
+        n = s.body.normal(P)
+        v.add('trim', facing((P + n * 0.0025, n, pk.grid_tris(m, k)), (0, 0, -1)))
+    if eco:
+        x, y = eco
+        a = np.linspace(0, 2 * math.pi, n_(22, 10), endpoint=False)
+        r = 0.031
+        X_, Y_ = np.concatenate([[0], np.cos(a)]), np.concatenate([[0], np.sin(a)])
+        P = s.at_tail(x - X_ * r, y + Y_ * r)
+        n = s.body.normal(P)
+        T = np.array([(0, i + 1, (i + 1) % len(a) + 1) for i in range(len(a))])
+        v.add('print', facing((P - n * 0.0022, n, T), (0, 0, -1)), uv=on('eco', 0.5 + 0.47 * X_, 0.5 + 0.47 * Y_))
+    if sensors and fine():
+        for x in sensors[1:]:
+            c = s.at_tail(x, sensors[0]).reshape(-1, 3)[0]
+            n = s.body.normal(c[None])[0]
+            v.add('piano', pk.lathe([(0.0125, -0.002), (0.0115, 0.0012), (0.0085, 0.0018), (0.0, 0.0012)], c, n, 12), both=True)
+    if fin is not None:
+        t = np.linspace(0, 1, n_(9, 5))
+        rows = []
+        for q in t:
+            z = fin + 0.075 - 0.150 * q
+            h, w = 0.052 * math.sin(min(1.0, q * 1.15) * math.pi / 2) ** 1.6 * (1 if q < 0.99 else 0.86), 0.004 + 0.018 * math.sin(math.pi * min(1.0, 0.12 + q * 0.75))
+            y = float(np.asarray(s.on_top(0.0, z)).reshape(-1)[1])
+            rows.append([(-w, y - 0.004, z), (-w * 0.55, y + h * 0.55, z), (0, y + h, z), (w * 0.55, y + h * 0.55, z), (w, y - 0.004, z)])
+        V = np.array(rows, float).reshape(-1, 3)
+        k = len(V) - 5
+        T = np.concatenate([pk.grid_tris(len(t), 5), [(k, k + 1, k + 2), (k, k + 2, k + 4), (k + 2, k + 3, k + 4)]])
+        fn = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+        out = np.stack([V[T].mean(1)[:, 0], np.full(len(T), 0.002), np.where(np.arange(len(T)) >= len(T) - 3, -1.0, 0.0)], 1)
+        T = np.where(((fn * out).sum(1) < 0)[:, None], T[:, ::-1], T)
+        v.add('paint', pk.facet(V, T, 50))
+
+
 def band(P, lo, hi):
     """a closed outline in space cut to the heights lo … hi"""
     out = []

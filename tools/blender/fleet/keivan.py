@@ -83,6 +83,7 @@ def build():
         X.handle(v, z, 0.900, long=0.15, mat='trim')
     X.plates(v, front=(0.0, 0.590), rear=(0.0, 0.800), kind='yellow')
     X.behind(v, reflex=(0.580, 0.470), stop=(1.710, 0.18))
+    X.tail_dress(v, bar=(0.922, 0.22, 0.030, 'paint'), badge=1.030, name=(0.42, 0.700, 'name7', 0.15))
     X.door_mirror(v, 0.960, 1.120, size=(0.16, 0.19, 0.08), mat='trim', indicator=False)
     X.decal(v, 'trade', 0.52, 0.700, 0.44, 0.132, PICKS['trade'])
     X.wipers(v, reach=0.48, x=(0.46, -0.10))

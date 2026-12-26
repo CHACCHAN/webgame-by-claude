@@ -89,6 +89,7 @@ def build():
         X.handle(v, z, 0.925, mat='chrome')
     X.plates(v, front=(0.0, 0.590), rear=(0.0, 0.840), kind='green')
     X.behind(v, reflex=(0.650, 0.470), stop=(1.580, 0.22), pipe=(-0.46, 0.205))
+    X.tail_dress(v, bar=(0.975, 0.36, 0.034, 'piano'), name=(0.44, 0.735, 'name5', 0.17), valance=(0.235, 0.340, 0.60, 0.48), eco=(-0.46, 1.140))
     X.wing_mirror(v, (0.730, 1.50), mat='chrome')
     X.wipers(v)
     X.decal(v, 'firm', 0.46, 0.690, 0.46, 0.089, PICKS['firm'])

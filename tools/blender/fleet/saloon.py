@@ -82,6 +82,7 @@ def build(id='saloon', taxi=False):
         X.handle(v, z, 0.870)
     X.plates(v, front=(0.0, 0.465), rear=(0.0, 0.800), kind='green' if taxi else 'white')
     X.behind(v, reflex=(0.640, 0.420), pipe=(-0.50, 0.195))
+    X.tail_dress(v, bar=(0.904, 0.43, 0.026, 'chrome'), name=(0.345, 0.715, 'name0', 0.17), valance=(0.205, 0.315, 0.60, 0.50), eco=None if taxi else (-0.40, 1.035), sensors=None if taxi else (0.520, 0.26, 0.60), fin=None if taxi else -0.90)
     if taxi:
         X.wing_mirror(v, (0.700, 1.66))
         X.roof_lamp(v, z=-0.20)

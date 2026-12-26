@@ -87,6 +87,7 @@ def build():
         X.handle(v, z, 0.955)
     X.plates(v, front=(0.0, 0.500), rear=(0.0, 0.800))
     X.behind(v, stop=(1.466, 0.24), pipe=(-0.45, 0.265))
+    X.tail_dress(v, bar=(0.918, 0.27, 0.030, 'piano'), badge=1.055, name=(0.42, 0.720, 'name4', 0.17), eco=(-0.43, 1.200), sensors=(0.470, 0.26, 0.56), fin=-1.00)
     X.door_mirror(v, 0.780, 1.080, mat='piano')
     X.wipers(v)
     X.rails(v, x=0.585, z0=0.02, z1=-1.45, mat='trim')
