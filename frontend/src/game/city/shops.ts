@@ -195,6 +195,8 @@ const TRADES: Record<number, Trade> = {
   [SHOP.lobby]: { pane: PANE.hall, base: 0.06, frame: STEEL, glow: [0.5, 0.43, 0.33] },
 };
 const NIGHT = [SHOP.izakaya, SHOP.izakaya, SHOP.izakaya, SHOP.ramen, SHOP.ramen, SHOP.reception, SHOP.reception, SHOP.arcade, SHOP.parlour, SHOP.store, SHOP.drugs, SHOP.cafe, SHOP.electronics, SHOP.clothes, SHOP.izakaya];
+/** … and along a lane of bars */
+const BARS = [SHOP.izakaya, SHOP.izakaya, SHOP.izakaya, SHOP.izakaya, SHOP.ramen, SHOP.ramen, SHOP.cafe, SHOP.cafe];
 const DAY = [SHOP.store, SHOP.drugs, SHOP.cafe, SHOP.clothes, SHOP.books, SHOP.salon, SHOP.salon, SHOP.bank, SHOP.flowers, SHOP.bakery, SHOP.ramen, SHOP.izakaya, SHOP.electronics];
 
 /** how high over a house's zero the shops' own signs may reach: where the streets live by night they cover the wall up to the windows' sills */
@@ -218,7 +220,7 @@ export function streetFront(out: FrontOut, f: Plane, b: Building, l: Look, w: Wa
   };
   // ---- what stands along it: pillars, the way up, shops
   const edge = Math.min(0.35, L * 0.06), up = !office && l.storeys >= 3 && L > 5.2, wayUp = up ? 1.5 : 0, upLeft = d.chance(0.5), room = L - 2 * edge - (up ? wayUp + 0.3 : 0);
-  const wide = office ? 7.5 : lively > 0.6 ? d.range(4.2, 6.2) : d.range(4.6, 7), n = Math.max(1, Math.round(room / wide)), pillar = 0.28, unit = (room - pillar * (n - 1)) / n;
+  const wide = office ? 7.5 : b.lane ? d.range(2.5, 3.3) : lively > 0.6 ? d.range(4.2, 6.2) : d.range(4.6, 7), n = Math.max(1, Math.round(room / wide)), pillar = b.lane ? 0.14 : 0.28, unit = (room - pillar * (n - 1)) / n;
   const spans: { u0: number; u1: number; up: boolean }[] = [];
   let u = edge;
   if (up && upLeft) spans.push({ u0: u, u1: u + wayUp, up: true }), (u += wayUp + 0.3);
@@ -254,7 +256,7 @@ function opening(out: FrontOut, f: Plane, u0: number, u1: number, y0: number, y1
 function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: number, y0: number, head: number, d: Dice, wall: WallPart, foot: number, G: number, office: boolean, k: number) {
   const { walls, solids, low, glows } = out, seed = Math.floor(d.next() * 4096), life = l.life, w = u1 - u0, mid = (u0 + u1) / 2;
   const big = b.use === USE.hotel ? SHOP.reception : SHOP.lobby;
-  const cell = office ? 2 * big + d.int(2) : fresh(out, 'H', f, mid, 75, () => 2 * (life > 0.62 ? d.pick(d.chance(0.72) ? NIGHT : DAY) : d.pick(DAY)) + d.int(2)), kind = cell >> 1, t = TRADES[kind];
+  const cell = office ? 2 * big + d.int(2) : fresh(out, 'H', f, mid, 75, () => 2 * (b.lane ? d.pick(BARS) : life > 0.62 ? d.pick(d.chance(0.72) ? NIGHT : DAY) : d.pick(DAY)) + d.int(2)), kind = cell >> 1, t = TRADES[kind];
   const shut = !office && d.chance(life > 0.8 ? 0.06 : life > 0.5 ? 0.16 : 0.42);
   const told = out.spots?.shop(f, u0, u1, cell, shut, office, life);
   // (its look has dice of its own: which shops there are, and what stands before them, does not change with it)
@@ -313,7 +315,7 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
   if (kind === SHOP.izakaya || kind === SHOP.ramen) {
     d.next(), d.next();
     // paper lanterns: a big one or two by the door with the trade on them, or a row of small ones the front long
-    const m = kind === SHOP.izakaya ? 1 + d.int(3) : 1, row = kind === SHOP.izakaya && w > 3 && q.chance(0.4), hang = head - 0.1, big = q.chance(0.5) ? 1 : 0.8;
+    const m = kind === SHOP.izakaya ? 1 + d.int(3) : 1, row = kind === SHOP.izakaya && (b.lane ? w > 2 && q.chance(0.55) : w > 3 && q.chance(0.4)), hang = head - 0.1, big = q.chance(0.5) ? 1 : 0.8;
     if (row) for (let i = 0, n = Math.floor((w - 0.4) / 0.42), i0 = q.pick([5, 11, 13, 14, 15]); i <= n; i++) {
       lantern(out, f, u0 + 0.2 + (i / n) * (w - 0.4), hang - 0.34, 0.3, 0.115, 0.27, i0 === 13 && i & 1 ? 14 : i0, 0.85 + 0.25 * q.next(), q);
     } else if (kind === SHOP.izakaya || q.chance(0.5)) {

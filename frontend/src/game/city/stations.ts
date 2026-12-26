@@ -2,7 +2,7 @@
 // canopy with the station's name stands, the rank of the taxis, a map; and benches, stands for bicycles, planters and lamps
 // among what the pack brings along (`PROP`). Read by the page's workers, the traffic's and the people's alike, so that what
 // stands there is no secret to any of them. DOM-free. `squares.ts` builds it.
-import { LEVEL, PER, PROP, RUN, SHEET, TILE, type Prop, type Sheet } from './format';
+import { LEVEL, PER, PROP, RUN, SHEET, TILE, USE, type Prop, type Sheet } from './format';
 
 export interface Station {
   /** its board in the signs' pictures (`signs.ts` `squareUv`) */
@@ -54,6 +54,12 @@ export const HEDGES: readonly (readonly [number, readonly number[]])[] = [
   [9, [-484.2, -1472.2, -489.4, -1462.2, -490.1, -1458.4, -489.5, -1454.4, -487.6, -1451.2]], [9, [-482, -1448.4, -478.6, -1448.3, -475.6, -1449.4]],
 ];
 
+/**
+ * The lanes of bars: x, z … x, z (m, city). The survey has the little houses there, a third of them as "other": blank walls on lanes that are known
+ * for having none. Whatever is small and low there is a bar.
+ */
+const LANES: readonly (readonly [number, number, number, number])[] = [[-968, 738, -930, 812], [-516, 632, -446, 712]];
+
 /** the pack's sheet with what was set by hand among its props */
 export function withStations(s: Sheet): Sheet {
   const X = s.i * SHEET, Z = s.j * SHEET;
@@ -62,6 +68,18 @@ export function withStations(s: Sheet): Sheet {
     if (!tile) continue;
     const put: Prop = { t, p, x: Math.round(100 * (x - X - i * TILE)), z: Math.round(100 * (z - Z - j * TILE)), a, level: LEVEL.ground };
     tile.props.push(put);
+  }
+  for (const [x0, z0, x1, z1] of LANES) for (const [k, tile] of s.tiles.entries()) {
+    const x = X + (k % PER) * TILE, z = Z + Math.floor(k / PER) * TILE;
+    if (!tile || x > x1 || z > z1 || x + TILE < x0 || z + TILE < z0) continue;
+    for (const b of tile.buildings) {
+      const u = x + b.ring[0] / 100, v = z + b.ring[1] / 100, r = b.ring, n = r.length;
+      if (u < x0 || u > x1 || v < z0 || v > z1 || b.storeys > 3 || b.height > 110 || b.build === 3 || (b.use !== USE.shop && b.use !== USE.other)) continue;
+      let area = 0;
+      for (let q = 0; q < n; q += 2) area += r[q] * r[(q + 3) % n] - r[(q + 2) % n] * r[q + 1];
+      if (area < 0) area = -area;
+      if (area / 20000 < 130) (b.lane = true), (b.use = USE.shop);
+    }
   }
   for (const [p, pts] of HEDGES) {
     const i = Math.floor((pts[0] - X) / TILE), j = Math.floor((pts[1] - Z) / TILE), tile = i >= 0 && j >= 0 && i < PER && j < PER ? s.tiles[j * PER + i] : null;
