@@ -60,7 +60,7 @@ import { ATTRACT_CAR, ensureVehicleModels, onModelWait, releaseUnusedVehicleMode
 import { KIRIFURI_CARS, loadTrafficModels } from './render/trafficModels';
 import { loadParkedJets, parkedStats } from './render/parkedJets';
 import { loadServiceVehicles } from './render/airfieldService';
-import { loadNaturePhotos } from './render/naturePhotos';
+import { loadNaturePhotos, naturePhotos } from './render/naturePhotos';
 import { loadRockPhotos, loadSurfaceTextures } from './render/surfaceTextures';
 import { loadProps } from './render/props';
 import { loadRoadsideModels } from './render/roadsideModels';
@@ -719,10 +719,11 @@ export class Game {
     // heights synchronously on this thread.
     const heights = () => buildTerrainParallel(courseId, track, course.landform);
     const terrain = typeof Worker === 'undefined' ? Promise.resolve().then(heights) : heights();
+    const scans = loadNaturePhotos(this.renderer, course, surfaceDetail);
     const assets = Promise.all([
       title,
-      loadSurfaceTextures(course, surfaceDetail, photoTextures),
-      loadNaturePhotos(this.renderer, course, surfaceDetail),
+      loadSurfaceTextures(course, surfaceDetail, photoTextures, scans || naturePhotos() ? Promise.resolve(scans).then(() => !!naturePhotos()) : null),
+      scans,
       loadProps(course, surfaceDetail >= 3),
       course.style === 'touge' && surfaceDetail ? loadRoadsideModels() : null,
       loadVegetation(vegetationFiles(course.style, vegetation.undergrowth > 0, vegetation.scrub, vegetation.overhang), vegetation.tier).then(() => {

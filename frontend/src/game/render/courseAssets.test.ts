@@ -104,6 +104,17 @@ describe('course downloads', () => {
     expect(layerTexture('moss_n').flipY).toBe(false);
   });
 
+  it('leaves out at ultra what the photographed grounds stand in for, unless they did not come', async () => {
+    const { files, loadSurfaceTextures, layersLoaded } = await pictures();
+    await loadSurfaceTextures(oboro, 3, true, Promise.resolve(true));
+    expect(files.splice(0).sort()).toEqual(['terrain/1024/blockwall_c', 'terrain/1024/blockwall_n', 'terrain/1024/cracks', 'terrain/1024/floor_c', 'terrain/1024/moss_c', 'terrain/macro', 'terrain/wiremesh']);
+    expect(layersLoaded()).toBe(true);
+    await loadSurfaceTextures(oboro, 3, true, Promise.resolve(false));
+    expect(files).toContain('terrain/1024/rock_n');
+    expect(files).toContain('asphalt_albedo');
+    expect(layersLoaded()).toBe(true);
+  });
+
   it('shares loaded layers between courses and only fetches the difference', async () => {
     const { files, loadSurfaceTextures, layersLoaded, layerTexture } = await pictures();
     await loadSurfaceTextures(autobahn, 3, true);

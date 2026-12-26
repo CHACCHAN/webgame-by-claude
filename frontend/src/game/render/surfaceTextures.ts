@@ -44,14 +44,18 @@ const BASE = new Set([...ASPHALT, ...PLAIN, ...ROCKS]);
 /** layers that lie beside the two sizes' folders: there is one of each */
 const ONE_SIZE = new Set<SurfaceName>(['macro', 'wiremesh', 'desert_ground', 'desert_ranges']);
 
-/** Match the inputs of roadMaterial, groundMaterial and the structures built for this course. */
-function layersFor(course: CourseInfo, detail: number): SurfaceName[] {
+/**
+ * Match the inputs of roadMaterial, groundMaterial and the structures built for this course. `scans`: the photographed grounds
+ * are there (`naturePhotos.ts`): then only what the far land, the block walls and the stains still read.
+ */
+function layersFor(course: CourseInfo, detail: number, scans = false): SurfaceName[] {
   if (course.style === 'airbase') return detail >= 3 ? ['desert_ground', 'desert_ranges'] : [];
   // (the town's ground and fronts: `city/surfaces.ts`, `city/facade.ts`)
   if (course.style === 'city') return ['macro', 'roadmarks', 'street_c', 'asphalt_normal', 'concrete_c', 'concrete_n', 'grass_c', 'gravel_c'];
   const touge = course.style === 'touge';
   if (!detail) return touge ? ['asphalt_c', 'asphalt_n', 'macro', 'roadmarks'] : ['asphalt_n', 'macro', 'roadmarks'];
   const grass = !touge || course.landform.treeLine < 1000 ? 'grass' : 'moss';
+  if (scans) return ['macro', 'cracks', 'floor_c', `${grass}_c`, ...(touge ? ['blockwall_c', 'blockwall_n', 'wiremesh'] as const : ['rock_c'] as const)];
   const names: SurfaceName[] = [
     'macro', 'cracks', 'rock_c', 'floor_c', 'floor_n', 'gravel_c', `${grass}_c`, `${grass}_n`, 'concrete_c', 'concrete_n',
   ];
@@ -120,8 +124,11 @@ async function loadPictures(names: SurfaceName[], size: number) {
 /** Only the old procedural lumps in buildClutter use these, including its missing-vegetation fallback. */
 export const loadRockPhotos = () => loadPictures(ROCKS, loadedSize);
 
-/** One set per course build. Kept courses already own their materials. */
-export async function loadSurfaceTextures(course: CourseInfo, detail: number, photos: boolean) {
+/**
+ * One set per course build. Kept courses already own their materials. `scans`: whether the photographed grounds came (quality
+ * ultra); what they stand in for is fetched only if they did not.
+ */
+export async function loadSurfaceTextures(course: CourseInfo, detail: number, photos: boolean, scans: Promise<boolean> | null = null) {
   const size = detail <= 1 ? 512 : 1024;
   const bitmaps = size > 0 && typeof createImageBitmap === 'function';
   if (size !== loadedSize) {
@@ -134,8 +141,9 @@ export async function loadSurfaceTextures(course: CourseInfo, detail: number, ph
     textures.clear();
     loadedSize = size;
   }
-  required = layersFor(course, detail);
+  required = layersFor(course, detail, !!scans);
   await loadPictures(required, size);
+  if (scans && !(await scans)) await loadPictures((required = layersFor(course, detail)), size);
   if (photos && course.style === 'touge' && !layersLoaded()) {
     // Plain terrain and walls are only needed on the fallback path. The layered road already asked for asphalt.
     await loadPictures(detail ? PLAIN : [...ASPHALT, ...PLAIN], size);
@@ -180,6 +188,7 @@ export function layerTexture(name: LayerName | 'asphalt_albedo' | 'asphalt_norma
   let t = textures.get(name);
   if (t) return t;
   const img = images.get(name);
+  if (!img && required.length && !required.includes(name)) console.warn(`surface layer ${name} is used but not among the course's own (layersFor)`);
   t = pictureTexture(img);
   if (name.endsWith('_c') || name === 'asphalt_albedo' || name === 'wiremesh') t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
