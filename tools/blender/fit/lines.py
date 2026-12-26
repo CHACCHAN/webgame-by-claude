@@ -221,10 +221,15 @@ if __name__ == '__main__':
     if a.what == 'closed':
         sys.exit(1 if closed(s, a.names) else 0)
     if a.source == 'panels':
+        if not (s.work / 'lines.npz').exists():
+            sys.exit(f'no lines of the panels yet: lines.py {a.id} closed makes them')
         L = {k: v for k, v in np.load(s.work / 'lines.npz').items()}
         names = a.names or list(L)
     else:
         L = {k: np.array(v) for k, v in (s.solved('wires') or {}).items()}
         dark = {n for n, q in s.trace.CURVES.items() if any(isinstance(v, tuple) and v[1] == 'gap' for v in q.values())}
         names = a.names or [n for n in L if n in dark]
+    unknown = [n for n in names if n not in L]
+    if unknown:
+        sys.exit(f'no line {" ".join(unknown)}; there are: {" ".join(sorted(L))}')
     gaps(s, {n: L[n] for n in names}, soft.scene(a.src, s), a.reach)

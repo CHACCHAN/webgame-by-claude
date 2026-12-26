@@ -75,7 +75,7 @@ def from_parts(d):
     """parts.py's files; its place.json says how the body hangs over the wheels and where wheels and pop-up lamps turn"""
     d = Path(d)
     if not (d / 'place.json').exists():
-        sys.exit(f'no parts in {d}: parts.py makes them (README §8)')
+        sys.exit(f'no parts in {d}: parts.py makes them (README §9)')
     place = json.loads((d / 'place.json').read_text())
     c, q = math.cos(place.get('pitch', 0.0)), math.sin(place.get('pitch', 0.0))
     hang = np.array([[1, 0, 0], [0, c, q], [0, -q, c]])                              # positive: the nose up

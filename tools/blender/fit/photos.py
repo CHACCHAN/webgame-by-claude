@@ -6,7 +6,7 @@ author, licence, page), the pictures lie in FIT_HOME/<id>/ref.
   photos.py <id> exif  [photo …]                  size of the original, camera, focal length → f in pixels (a start for F0 in clicks.py)
   photos.py <id> sheet <out.jpg> [photo …] [--cols 4]          all of them on one sheet, with their keys
   photos.py <id> tile  <out.jpg> <photo> x0,y0,w,h [zoom] [--step 20] [--gamma 1.6]    a part with a pixel grid, to read points off (native pixels)
-  photos.py find "<words>" | "Category:<name>" [--limit 50]    looks on Wikimedia Commons: title, size, licence
+  photos.py find "<words>" | "Category:<name>" [--limit 50]    looks on Wikimedia Commons: title, size, licence (the search by words is often busy: categories always answer)
   photos.py <id> add <prefix> "File:…" ["File:…" …]            puts them into ref/list.json as <prefix>01, <prefix>02 …
 
 Entries of list.json need `file` ("n07.jpg": the photo's key) and `title` ("File:… .jpg" on Commons); the list may also be
@@ -154,6 +154,8 @@ def find(words, limit):
     else:
         d = ask(list='search', srsearch=words, srnamespace='6', srlimit=str(min(limit, 50)))['query']['search']
     titles = [p['title'] for p in d]
+    if not titles:
+        print('nothing there' + (': no such category, or an empty one' if words.startswith('Category:') else ''))
     for t in titles:
         if not t.startswith('File:'):
             print(t)

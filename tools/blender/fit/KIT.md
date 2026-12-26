@@ -1,9 +1,9 @@
 # The cars' kit in short
 
 `tools/blender/cars/{surfkit,panelkit,fitkit,skinkit,nextkit,meshkit,car_common}.py`: what one can call when a surface, its panels and parts are
-made from solved lines (README §5–§7). The docstrings say more; `docs/CAR_REMODEL.md` says why. Written for the cars; the motorcycles
+made from solved lines (README §6–§8). The docstrings say more; `docs/CAR_REMODEL.md` says why. Written for the cars; the motorcycles
 (`bikes/bikenext.py`) and the town's vehicles stand on the same kits, and nothing in surfkit, panelkit, fitkit knows a car.
-Checked against the kits of branch `real/cars` (12-27); what only that branch has is marked †.
+Checked against the kits of branch `real/cars` (12-27; it is in `real/all` too); what `main` does not have yet is marked †.
 
 Frame: the game's: metres, +x the subject's left, +y up, +z ahead, the origin on the ground between the axles. Everything is told
 for the left side (x ≥ 0) and mirrored by `Soup.add(both=True)`. A part = (P, N, T[, uv]). Paint and glass are drawn from their front only:
@@ -46,7 +46,7 @@ Edges `GAP DOOR FINE SILL REST ARCH HEM PANE HOLE FLUSH`, `COARSE` · `side_line
 standard pictures `mesh, mesh_round, lens_front, lens_clear, lens_red, lens_reflex, lens_side, lens_turn, lens_stipple` (`own` = names the car draws itself) · `prisms(colour, across, n, glow, metal, rim)`, `round_lens(ribs, mirror, bulb)`, `core()`, `lettered(…)`.
 Lamps that fold: `pivots={'popup_l': a point of the axis}`, `extras={'popup_l': {'popupClosed': angle}}`; modelled raised, the lid's shade baked closed. Whatever is inside (frame, top board, lens) lies 4 mm or more under the skin when folded: one corner before it and a black spike shows, open and closed.
 
-**meshkit**: a surface spanned between solved lines instead of a formula (U9, SU7): `Skin` (reads `fitdata/<id>/skin.npz`), `ring((line, edge), …)`, `woven`, `patch`, `fair`. The solver that made those files is lost (README §11).
+**meshkit**: a surface spanned between solved lines instead of a formula (U9, SU7): `Skin` (reads `fitdata/<id>/skin.npz`), `ring((line, edge), …)`, `woven`, `patch`, `fair`. The solver that made those files is lost (README §12).
 
 **car_common (CC)**: `tyre(mesh, r_out, r_rim, width, rim_width, grooves, seg)` (r_rim = the bead's seat + ~5 mm), `tyre_material`, `disc_maps`, `brake_disc`, `underbody(…)`, `seat`, `bench`, `steering_wheel`, `gear_lever`, `hand_brake`, `arm_rest`, `shelf_speakers`, `Atlas.region / .swatch`.
 **wheelhouse**: `mark(soup, first)` marks a wheel house; `cut` and `check` keep the cabin out of it and stop the build. **driver**†: `sit(soup, seat, wheel, roof)`.
