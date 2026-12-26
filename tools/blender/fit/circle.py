@@ -1,12 +1,13 @@
 """
-circle.py <id> <photo> u,v,r [--search 14] [--edge light|dark]: the ellipse of a round thing in a photograph (a rim, a wheel's
+circle.py <id> <photo> u,v,ru[,rv] [--search 14] [--edge light|dark]: the ellipse of a round thing in a photograph (a rim, a wheel's
 hub cap, a lamp, a road wheel), in the pixels of SIZE: its middle is a hub for clicks.py, its axes say how the wheel stands.
 
-u,v,r: roughly where it is (from photos.py tile). First an upright ellipse whose rim has the strongest step all round,
-then a free one through the edge's own places, without those that do not fit (a spoke, a valve, the caliper).
+u,v and the half widths across and up: roughly, ±10 px (photos.py tile); one half width for a thing seen square on.
+First an upright ellipse whose rim has the strongest step all round, then a free one through the edge's own places, without
+those that do not fit (a spoke, a valve, the caliper). A good one uses over 600 of 720 places with a scatter under 1 px.
 --edge light: only a rim lighter inside than outside (alloy against the tyre); dark: the other way.
-Seen at an angle the middle of the ellipse is not the hub: under 45° it is off by some 0.1–0.3 % of the diameter; and the rim stands
-some centimetres outside the wheel's middle plane: that is what HUBX / WX in clicks.py are for.
+Seen at an angle the ellipse's middle is not quite the hub: a rim at 45° is off by 1.3 mm from 18 m, by 5 mm from 5 m; and
+the rim stands some centimetres outside the wheel's middle plane: HUBX / WX in clicks.py leave the hub that freedom.
 """
 import argparse
 
@@ -16,7 +17,7 @@ import numpy as np
 from scipy.optimize import minimize
 
 
-def upright(g, cu, cv_, r, search=14.0, edge=None):
+def upright(g, cu, cv_, r, search=14.0, edge=None, flat=1.0):
     """(step in grey levels, ±1 lighter inside, (u, v, ru, rv)), the strongest first"""
     a = np.radians(np.arange(360))
     at = lambda x, y: cv2.remap(g, x.astype(np.float32).reshape(1, -1), y.astype(np.float32).reshape(1, -1), cv2.INTER_LINEAR)[0]
@@ -28,7 +29,7 @@ def upright(g, cu, cv_, r, search=14.0, edge=None):
 
     out = []
     for sign in {'light': (1,), 'dark': (-1,)}.get(edge, (1, -1)):
-        starts = [(cu + dx, cv_ + dy, q, q) for q in np.arange(r - search, r + search + .1, 2) for dx in np.arange(-search / 2, search / 2 + .1, 3) for dy in np.arange(-search / 2, search / 2 + .1, 3)]
+        starts = [(cu + dx, cv_ + dy, q, q * flat) for q in np.arange(r - search, r + search + .1, 2) for dx in np.arange(-search / 2, search / 2 + .1, 3) for dy in np.arange(-search / 2, search / 2 + .1, 3)]
         m = minimize(score, min(starts, key=lambda p: score(p, sign)), args=(sign,), method='Nelder-Mead', options=dict(xatol=.02, fatol=.001, maxiter=600))
         out.append((-m.fun, sign, m.x))
     return sorted(out, key=lambda o: -o[0])
@@ -77,6 +78,7 @@ if __name__ == '__main__':
     if size and im.shape[1] != size[0]:
         im = cv2.resize(im, tuple(size), interpolation=cv2.INTER_AREA)
     g = cv2.GaussianBlur(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY).astype(np.float32), (0, 0), 1.2)
-    for step, sign, p in upright(g, *map(float, a.at.split(',')), a.search, a.edge):
+    u, v, ru, *rv = map(float, a.at.split(','))
+    for step, sign, p in upright(g, u, v, ru, a.search, a.edge, rv[0] / ru if rv else 1.0):
         c, ax, turn, n, sd = free(g, p, sign)
         print(f"{'lighter' if sign > 0 else 'darker '} inside, step {step:5.1f}: upright ({p[0]:.1f}, {p[1]:.1f}) radii {p[2]:.1f} {p[3]:.1f} | free ({c[0]:.2f}, {c[1]:.2f}) half axes {max(ax):.2f} {min(ax):.2f} turned {np.degrees(turn):.0f}°, {n} of 720 places, scatter {sd:.2f} px")
