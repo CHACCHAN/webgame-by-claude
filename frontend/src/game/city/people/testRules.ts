@@ -95,7 +95,7 @@ export class Survey {
         const j = (i + 1) % n;
         if (Math.max(Math.abs(y[2 * i] - y[2 * i + 1]), Math.abs(y[2 * j] - y[2 * j + 1])) >= 35) put('step', X + pts[2 * i] / 100, Z + pts[2 * i + 1] / 100, X + pts[2 * j] / 100, Z + pts[2 * j + 1] / 100, 0.06);
       }
-      // (the stairs of the underground: from a step and a half down them on nobody is there)
+      // (the stairs of the underground: from a step and a half down them on nobody walks on what is only drawn there)
       for (const p of t.props) if (p.level === LEVEL.ground && p.t === PROP.subway) {
         const a = (p.a * Math.PI) / 128, s = Math.sin(a), c = Math.cos(a), at = (f: number): [number, number] => [X + p.x / 100 + s * f, Z + p.z / 100 + c * f];
         put('stairs', ...at(2.6), ...at(5.2), 1);
@@ -204,6 +204,8 @@ export function rules(survey: Survey, cast: Cast, ticks: readonly Tick[]) {
       if (!door && survey.inside(x, z)) add('inside', id, q.t, x, z);
       for (const t of survey.near(x, z)) {
         if (door && t.what === 'wall') continue;
+        // (who goes down them is under the ground there by as much as they go down)
+        if (t.what === 'stairs' && q.data[o + FIELD.sunk] > 0.55) continue;
         const dx = t.bx - t.ax, dz = t.bz - t.az, L = dx * dx + dz * dz, f = L ? Math.min(1, Math.max(0, ((x - t.ax) * dx + (z - t.az) * dz) / L)) : 0, d = Math.hypot(x - t.ax - dx * f, z - t.az - dz * f) - t.r - 0.15;
         if (d < 0) add(t.what, id, q.t, x, z, d.toFixed(2));
       }

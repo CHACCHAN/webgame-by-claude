@@ -663,7 +663,8 @@ function umbrellaMaterial(fig: Figure, clear: boolean) {
     const hand: N = now.toVar();
     // the shaft leans to the head: its top is over it, however the hand moves
     // (everybody holds his a little otherwise, further ahead, aslant, higher: in a crowd they lie over one another, not in one plane)
-    const long: N = chance(2).mul(0.2).add(0.88), aslant: N = vec2(chance(4).sub(0.5).mul(0.2), chance(6).mul(0.24).sub(0.06));
+    // (and away from the next one's, one of the two higher: what the head does otherwise stands in no umbrella's record, `apart` does)
+    const long: N = chance(2).mul(0.2).add(0.88).add(more.z), aslant: N = vec2(chance(4).sub(0.5).mul(0.2), chance(6).mul(0.24).sub(0.06)).add(more.xy);
     const top: N = vec3(hand.x.mul(0.18).add(aslant.x), hand.y.add(SHAFT), hand.z.mul(0.42).add(0.01).add(aslant.y)), Y: N = normalize(top.sub(hand)).toVar(), X: N = normalize(cross(Y, vec3(0, 0, 1))).toVar(), Z: N = cross(X, Y).toVar();
     // (turned any way in the hand)
     const a: N = chance(0).mul(Math.PI / 4), c: N = cos(a), s: N = sin(a), spin = (v: N): N => vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s)));
@@ -703,6 +704,8 @@ export class Drawn {
   readonly record = new Float32Array(ROOM);
   readonly gait: Gait;
   readonly umbrella: number;
+  /** how his umbrella gives way to the next one's: m to the side and ahead, and how much higher it is held (of its shaft) */
+  readonly apart = [0, 0, 0];
   frame = -2;
   /** too far off to be shown (where he is not faded out) */
   beyond = false;
@@ -717,11 +720,16 @@ export class Drawn {
 const _m = new THREE.Matrix4(), _frustum = new THREE.Frustum();
 /** m round somebody's middle (so high over his feet) that he and what he carries take up */
 const MIDDLE = 0.95, ROUND = 1.25;
+/** m within which two umbrellas are in each other's way; how far each goes aside for it (m) and up or down (of the shaft); from how far away nobody sees it */
+const CANOPY = 1.15, ASIDE = 0.24, UP = 0.12, CROWDED = 45;
 
 export class PeopleView {
   readonly group = new THREE.Group();
   readonly tune = PEOPLE;
   /** live numbers for a probe */
+  /** who holds an umbrella near by; how many of them this frame has seen so far */
+  private readonly close: Person[] = [];
+  private open = 0;
   readonly count = { drawn: 0, levels: [0, 0, 0, 0], casters: 0, umbrellas: 0, triangles: 0 };
   readonly looks: readonly Look[];
 
@@ -814,18 +822,36 @@ export class PeopleView {
         }
         hi = lo;
       }
+      if (p.far < SHADES) (r[23] = there * Math.min(1, (SHADES - p.far) / 15)), push(under, r);
       if (rain > 0.5 && l.umbrella) {
-        (r[7] = fades ? Math.min(1, Math.max(0, (far - REACH[3] + OVER[3]) / (2 * OVER[3]))) * there : 0), (r[23] = there);
+        if (p.far < CROWDED) this.giveWay(p, l, dt);
+        (r[7] = fades ? Math.min(1, Math.max(0, (far - REACH[3] + OVER[3]) / (2 * OVER[3]))) * there : 0), (r[23] = there), (r[20] = l.apart[0]), (r[21] = l.apart[1]), (r[22] = l.apart[2]);
         push(umbrellas, r);
         if (l.umbrella === 1) push(foils, r);
       }
-      if (p.far < SHADES) (r[23] = there * Math.min(1, (SHADES - p.far) / 15)), push(under, r);
     }
+    this.close.length = this.open;
+    this.open = 0;
     for (const b of levels) b.commit();
     under.commit(), umbrellas.commit(), foils.commit(), casters?.commit();
     count.triangles = 0;
     for (let k = 0; k < LEVELS; k++) (count.levels[k] = levels[k].n), (count.triangles += levels[k].n * this.triangles[k]);
     (count.casters = casters?.n ?? 0), (count.umbrellas = umbrellas.n);
+  }
+
+  /** Two umbrellas side by side: each is held away from the other, one of them higher (they went through each other). Who stands near is known from a frame ago. */
+  private giveWay(p: Person, l: Drawn, dt: number) {
+    const { close, open } = this, c = Math.cos(p.heading), s = Math.sin(p.heading), to = [0, 0, 0];
+    this.open++;
+    for (const q of close) {
+      const x = p.x - q.x, z = p.z - q.z, d = Math.hypot(x, z);
+      if (q === p || d > CANOPY || d < 0.05) continue;
+      const w = Math.min(1, 1.5 * (1 - d / CANOPY)) / d;
+      (to[0] += w * (x * c - z * s)), (to[1] += w * (x * s + z * c)), (to[2] = p.id > q.id ? UP : to[2] || -0.4 * UP);
+    }
+    close[open] = p;
+    const long = Math.max(1, Math.hypot(to[0], to[1])), k = 1 - Math.exp(-3 * dt);
+    for (let i = 0; i < 3; i++) l.apart[i] += ((i < 2 ? (ASIDE * to[i]) / long : to[i]) - l.apart[i]) * k;
   }
 
   dispose() {

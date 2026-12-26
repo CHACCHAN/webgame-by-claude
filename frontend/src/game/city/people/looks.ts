@@ -68,7 +68,7 @@ const SKIN: Record<Sex, Bag<string>> = {
 /** what is redder in it: knuckles, finger tips */
 const BLOOD = '#a4564c', RED = 0.32;
 /** the faces there are (`tools/blender/people/people_head.py`): the young, those round forty, the old */
-const FACES: Record<Sex, Record<'young' | 'grown' | 'old', readonly string[]>> = { m: { young: ['a', 'b', 'c', 'f'], grown: ['d', 'e', 'g'], old: ['old'] }, w: { young: ['a', 'b', 'c', 'e'], grown: ['d', 'f'], old: ['old'] } };
+const FACES: Record<Sex, Record<'young' | 'grown' | 'old', readonly string[]>> = { m: { young: ['a', 'b', 'c', 'f', 'h'], grown: ['d', 'e', 'g', 'h'], old: ['old', 'old', 'g'] }, w: { young: ['a', 'b', 'c', 'e', 'g'], grown: ['d', 'f', 'h'], old: ['old', 'old', 'h'] } };
 /** haircuts that lie over the ears: a head without them goes under these */
 const UNDER = ['messy', 'bob', 'medium', 'long', 'perm', 'beanie'];
 const HAIR: Bag<string> = [['#171414', 11], ['#1c1817', 7], ['#251d1a', 4], ['#2f241d', 2.2], ['#3b2e25', 1], ['#4d3c2b', 0.3], ['#6b5a4c', 0.1]];

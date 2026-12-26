@@ -38,6 +38,7 @@ FACES = {
     'm:e': dict(age=.55, wide=.98, jaw=.96, long=1.04, eye=.88, cheek=.55, bridge=.0012, nose=1.05, brow=.95, lips=.84, beard=1.6),
     'm:f': dict(age=.06, wide=1.02, jaw=.97, long=.96, eye=1.02, slant=.03, fold=.2, bridge=-.0010, nose=.95, wing=1.02, cheek=1.9, brow=.85, arch=.6, lips=1.12, mouth=.97, chin=.95, beard=.3),
     'm:g': dict(age=.65, wide=1.05, jaw=1.10, long=1.02, eye=.80, slant=-.03, wing=1.12, nose=1.06, cheek=2.0, brow=1.25, arch=1.3, lips=.95, mouth=1.05, beard=1.7),
+    'm:h': dict(age=.30, wide=.975, jaw=1.08, long=1.045, eye=.93, slant=.01, fold=.75, apart=.97, wing=.97, nose=1.03, bridge=.0008, cheek=1.0, brow=1.35, arch=.8, lips=1.02, mouth=1.06, chin=1.08, beard=2.2),
     'm:old': dict(age=.95, wide=1.0, jaw=1.02, eye=.76, cheek=.4, nose=1.08, wing=1.10, brow=1.1, lips=.74, slant=-.05, beard=.8),
     'w:a': dict(age=.05, up=.7, fold=.8, eye=1.08, lips=1.05, jaw=.97),
     'w:b': dict(age=.10, up=.45, wide=1.045, jaw=1.03, eye=.94, cheek=1.25, bridge=-.0010, wing=1.05, lips=1.0, fold=.3),
@@ -45,6 +46,8 @@ FACES = {
     'w:d': dict(age=.45, up=.8, wide=1.0, jaw=1.0, eye=.98, fold=.7, cheek=.90, lips=.94),
     'w:e': dict(age=.06, up=.9, wide=1.03, jaw=.95, long=.955, eye=1.0, slant=.04, fold=.1, bridge=-.0013, nose=.95, cheek=1.6, arch=.5, lips=1.12, mouth=.95, chin=.9),
     'w:f': dict(age=.28, up=.55, wide=.97, jaw=1.02, long=1.05, eye=.90, slant=-.02, fold=.5, bridge=.0010, nose=1.06, cheek=.75, arch=1.2, lips=.90, mouth=1.04, chin=1.06),
+    'w:g': dict(age=.16, up=.25, wide=1.055, jaw=.99, long=.985, eye=.88, slant=.05, fold=.05, apart=1.03, bridge=-.0016, nose=.97, wing=1.09, cheek=1.9, arch=.7, lips=.96, mouth=1.0, chin=.97),
+    'w:h': dict(age=.68, up=.6, wide=.985, jaw=1.03, long=1.03, eye=.87, slant=-.04, fold=.6, nose=1.04, bridge=.0006, cheek=1.15, arch=1.1, lips=.84, mouth=1.03),
     'w:old': dict(age=.92, up=.4, wide=1.02, jaw=1.05, eye=.80, fold=.4, cheek=.6, wing=1.06, nose=1.05, lips=.75, slant=-.06),
 }
 MEAN = dict(wide=1.0, jaw=1.0, long=1.0, chin=1.0, eye=1.0, slant=0.0, apart=1.0, fold=.45, nose=1.0, wing=1.0, bridge=0.0, tip=1.0, lips=1.0, mouth=1.0, cheek=1.0, brow=1.0, arch=1.0, age=.1, up=0.0, beard=1.0)
