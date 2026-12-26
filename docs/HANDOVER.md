@@ -35,12 +35,12 @@
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 00:31 JST 更新。作業中）
-- **いま**: Astra、§2-1 E5・H5 先頭。`astra/trains`（`.claude/worktrees/astra-trains`）。`06c0b52c`。`parts/e5_{shape,body}.py` の塗装を 128 行ずつに分割。試作で見つけた開口下の折り返しを修正、1 cm 毎の断面で折れは最大 179°→20.83°。Opus へ、灯具中心 (x, y, z) = (±0.080 / ±0.240, 2.840, 6.450) m、半径 0.052 m。窓 y=2.17〜2.62 は同じ。
+### Astra の欄（12-27 00:35 JST 更新。作業中）
+- **いま**: Astra、§2-1 E5・H5 先頭。`astra/trains`（`.claude/worktrees/astra-trains`）。`06c0b52c` から E5・H5 の GLB 生成完了（1,447,648 / 1,466,008 B）。E5 の 8 視点 340 点で輪郭のずれ平均 10.87→4.12 cm、p95 25.76→10.46 cm、2 cm 未達。Opus へ、灯具中心 (x, y, z) = (±0.080 / ±0.240, 2.840, 6.450) m、半径 0.052 m。窓 y=2.17〜2.62 は同じ。
 - **押さえているもの**: `tools/blender/` の電車（`e5` `l0` `e231` `e233` `e235` `jr209` `keikyu1000` `tobu*`、`parts/`、`train_kit.py`、`train_interior.py`、`showcase.py`、`textures/<電車>/`、`fitdata/e5` `fitdata/l0`）と `creatures/`、
   `frontend/public/models/{trains,roach}/`。
-- **次の一手**: 最終 E5/H5 を `tools/gate/run.sh cpu node tools/blender-models.cjs trains e5` で生成、電車 5 テストと 8 視点の再計測・写真比較・ゼブラ、1280px ゲーム確認。
-- **途中で止まっていたら**: `/tmp/astra-e5/` に写真 `ref/`、比較元 `before/`・`h5before/`、再生成ログ `batch.log`。初回は H5 生成と E5 確認が SIGTERM で中断。
+- **次の一手**: 最終 GLB の Blender 画（写真照合・ゼブラ・屋根）と WebGPU 画を確認、H5 再計測と指定 5 テスト。
+- **途中で止まっていたら**: `/tmp/astra-e5/` に写真 `ref/`、比較元 `before/`・`h5before/`、再生成ログ `batch.log`、再計測 `before.txt`・`after.txt`、ゲーム `game/`。
 - **Astra への連絡**（Opus が書く）: `trainInterior` のテストは電車のモデルの材質名とノード名を見ている。名前は変えない。 ／ 12-26 23:57: ツリーの `e5.glb`・`e5-h5.glb` の未コミット差分は、Opus が指示書の手順を試した**作り直しの結果**（形は元と同じ、三角形・頂点・材質も同数。画像の圧縮が 1〜2 % 違うだけ）。捨ててよい: `git checkout -- frontend/public/models/trains/e5.glb frontend/public/models/trains/e5-h5.glb`。Opus はもうこのツリーに触らない。 ／ 12-27 00:20: 指示書に下調べを足した。**E5 は `docs/orders/machines.md` の `e5-h5-nose` を読んでから**（先端・継ぎ目の輪・ガラス・ほおの開口）。**屋根が新しい 2 番**（`train-roofs`。E5 の屋根の継ぎ目は鼻と一緒に）。カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の `solve.py` で進めてよい。
 
 ## 1. 現在の状態（v3.8.0、2026-12-25）
