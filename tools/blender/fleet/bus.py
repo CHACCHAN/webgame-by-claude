@@ -114,7 +114,7 @@ def build():
     p = v.tail(holes=[[(lamp, T_)]], gaps=[(vent, V_), (glass, R_), (hood, H_)], seams=[lid, ln(r((0, BAND), (0.5, BAND), (0.95, BAND)) + s((-5.05, BAND), (-4.880, BAND)))], tone=tone, stops=(BAND,))
     X.tail_window(v, glass, tint='glass', wiper=False)
     X.tail_window(v, hood, tint='glass', wiper=False, low=0.02, wide=0.02)
-    X.picture(v, 'print_always', 'behind', S.at_tail(0.0, 2.557) + [0, 0, 0.040], (-1, 0, 0), (0, 1, 0), 0.94, 0.235, pick=PICKS['line'])
+    X.picture(v, 'print_always', 'behind', S.at_tail(0.0, 2.557) + [0, 0, 0.040], (-1, 0, 0), (0, 1, 0), 0.94, 0.235, pick=PICKS['line2'])
     X.mouth(v, p, V_, vent, 'slats')
     X.tail_lamp(v, p, T_, lamp, parts=(('red_on', 0.0, 0.42, 'prisms'), ('amber', 0.44, 0.68, 'ribs'), ('clear', 0.70, 1.0, 'ribs')))
     for x, y, w, h, mat in ((0.970, 2.575, 0.14, 0.05, 'red_stop'), (1.050, 0.590, 0.11, 0.055, 'reflex')):
@@ -193,7 +193,7 @@ def inside(v):
     v.add('cabin', X.facing(pk.facet(rows.reshape(-1, 3), pk.grid_tris(5, 6), 40), (0, 0.6, -1)))
     box('cabin_grey', 0.02, 0.24, 0.40, 1.25, 4.20, 4.50, 0.02)
     q = S.at_side(2.83, 2.22)
-    X.picture(v, 'print_always', 'aside', q - [0.045, 0, 0], (0, 0, -1), (0, 1, 0), 0.95, 0.30, pick=PICKS['line'])
+    X.picture(v, 'print_always', 'aside', q - [0.045, 0, 0], (0, 0, -1), (0, 1, 0), 0.95, 0.30, pick=PICKS['line2'])
     for it in v.soup.items[i0:]:
         if it['mat'] + '_lit' in LOOKS:
             it['mat'] += '_lit'

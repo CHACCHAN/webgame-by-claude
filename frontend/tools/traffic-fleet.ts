@@ -33,7 +33,7 @@ function npz(file: string): Record<string, Float32Array | Uint32Array | number> 
 
 const PICK_SALT: Record<string, [cell: string | number, many: number, salt: number, first?: number]> = {
   none: [0, 1, 0], d1: ['digit_white', 9, 17.31, 1], d2: ['digit_white', 10, 131.7], d3: ['digit_white', 10, 977.3], d4: ['digit_white', 10, 7331.9], area: ['area_white', 8, 53.17], kana: ['kana_white', 8, 611.3], cls: [0, 1, 0],
-  dress: [1, 6, 29.3], dress2: [1, 6, 211.7], dress3: [1, 6, 1777.1], board: ['board', 4, 53.9], fare: ['fare', 2, -1], firm: ['firm', 4, 7.13], trade: ['trade', 6, 91.3],
+  dress: [1, 6, 29.3], dress2: [1, 6, 211.7], dress3: [1, 6, 1777.1], board: ['board', 4, 53.9], fare: ['fare', 2, -1], firm: ['firm', 4, 7.13], trade: ['trade', 6, 91.3], haul: ['haul', 3, 67.7], line: ['dest', 3, 41.9], line2: ['aside', 3, 41.9],
 };
 
 async function main() {
@@ -55,7 +55,7 @@ async function main() {
       console.warn(`${id}: not built yet`);
       continue;
     }
-    const a = npz(file), info = JSON.parse(fs.readFileSync(path.join(work, `${id}.json`), 'utf8')) as Pick<FleetKind, 'id' | 'wheel' | 'box'>, lods: FleetKind['lods'] = [], sum: Record<string, number[]> = {};
+    const a = npz(file), info = JSON.parse(fs.readFileSync(path.join(work, `${id}.json`), 'utf8')) as Pick<FleetKind, 'id' | 'wheel' | 'box'>, side = info.wheel.at[0][0] > 0.1 ? 0.05 : -1e-6, lods: FleetKind['lods'] = [], sum: Record<string, number[]> = {};
     for (const level of ['f', 'r']) {
       const P = a[`${level}_P`] as Float32Array, N = a[`${level}_N`] as Float32Array, U = a[`${level}_U`] as Float32Array, sky = a[`${level}_sky`] as Float32Array, T = a[`${level}_T`] as Uint32Array, panes = 3 * (a[`${level}_panes`] as number), n = P.length / 3, v = new Int16Array(n * STRIDE), s16 = (x: number, by = 1) => Math.max(-32767, Math.min(32767, by * Math.round((Math.max(-1, Math.min(1, x)) * 32767) / by)));
       for (let i = 0; i < n; i++) {
@@ -63,8 +63,8 @@ async function main() {
         for (let k = 0; k < 3; k++) (v[o + k] = Math.round(P[3 * i + k] * PLACE)), (v[o + 4 + k] = s16(N[3 * i + k], 32));
         // (no finer than one can see: the file is a third smaller)
         (v[o + 3] = U[6 * i + 4]), (v[o + 7] = s16(sky[i], 256)), (v[o + 8] = s16(printed ? U[6 * i] : white[0])), (v[o + 9] = s16(printed ? U[6 * i + 1] : white[1])), (v[o + 10] = s16(U[6 * i + 2] / SEAM, 128)), (v[o + 11] = U[6 * i + 5] + 8 * U[6 * i + 3]);
-        // (where the lamps are: the middle of what burns, on the left)
-        const q = level === 'f' && P[3 * i] > 0.05 ? ({ bulb: 'head', lens: 'head', red_on: 'tail', amber: P[3 * i + 2] > 0 ? 'turn' : 'turnback' } as Record<string, string>)[name] : undefined;
+        // (where the lamps are: the middle of what burns, on the left; a scooter's are in its middle)
+        const q = level === 'f' && P[3 * i] > side ? ({ bulb: 'head', lens: 'head', red_on: 'tail', amber: P[3 * i + 2] > 0 ? 'turn' : 'turnback' } as Record<string, string>)[name] : undefined;
         if (q) for (const [k, x] of [P[3 * i], P[3 * i + 1], P[3 * i + 2], 1].entries()) (sum[q] ??= [0, 0, 0, 0])[k] += x;
       }
       const write = (index: Uint32Array, panes: number) => {

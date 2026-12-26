@@ -7,6 +7,7 @@ import numpy as np
 import fleet_kit as F
 import fleet_parts as X
 from fleet_kit import poly, sk
+from fleet_looks import PICKS
 
 AXLES, WHEEL, TRACK, HEM = (1.420, -1.355), 0.325, 0.775, 0.18
 PLAN = [(0, 2.360), (0.25, 2.350), (0.46, 2.312), (0.63, 2.235), (0.755, 2.11), (0.835, 1.92), (0.875, 1.66), (0.893, 1.25), (0.900, 0.60), (0.900, -0.70), (0.890, -1.35), (0.865, -1.80), (0.815, -2.08),
@@ -57,7 +58,7 @@ def build(id='saloon', taxi=False):
     mouth = ln(f((0, 0.395), (0.54, 0.395), (0.620, 0.350), (0.560, 0.290), (0, 0.275)), r=0.03)
     G, M_, LAMP = F.raw(0.003, 0.010), F.raw(0.003, 0.010), F.raw(0.0025, 0.010)
     p = v.front(holes=[[(lamp, LAMP)]], gaps=[(grille, G), (mouth, M_)], seams=[ln(s((1.930, 0.650), (1.860, 0.622), (1.798, 0.600)))])
-    X.head_lamp(v, p, LAMP, lamp, kind='bowl' if taxi else 'eyes' if taxi else 'lamp_dark')
+    X.head_lamp(v, p, LAMP, lamp, kind='bowl' if taxi else 'eyes')
     X.grille(v, p, G, grille, bars=5, chrome=True)
     X.rim_of(v, grille, r=0.006)
     X.mouth(v, p, M_, mouth, 'slats')
@@ -83,6 +84,13 @@ def build(id='saloon', taxi=False):
     if taxi:
         X.wing_mirror(v, (0.700, 1.66))
         X.roof_lamp(v, z=-0.20)
+        X.decal(v, 'firm', 0.42, 0.655, 0.46, 0.089, PICKS['firm'])
+        X.decal(v, 'taxi_word', 0.66, 0.400, 0.19, 0.052)
+        X.decal(v, 'radio', 0.34, 0.400, 0.115, 0.051)
+        for k in range(4):
+            X.decal(v, 'digit_gold', 0.255 - 0.034 * k, 0.400, 0.034, 0.055, PICKS[f'd{k + 1}'], both=False)
+            X.decal_right(v, 'digit_gold', 0.425 + 0.034 * k, 0.400, 0.034, 0.055, PICKS[f'd{k + 1}'])
+        X.picture(v, 'print_always', 'fare', S.at_front(0.30, 1.03) + [0.0, 0, -0.12], (1, 0, 0), (0, 1, 0), 0.20, 0.080, pick=PICKS['fare'])
     else:
         X.door_mirror(v, 0.830, 0.990)
     X.wipers(v)

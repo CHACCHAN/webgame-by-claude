@@ -222,8 +222,8 @@ export class Party {
           (px = Math.sin(w) * R), (pz = Math.cos(w) * R), (fx = -px / R), (fz = -pz / R), (wide = R);
           head = 0.45 * Math.sin(t * (0.23 + 0.2 * r) + 30 * r2) * (heads > 2 ? 1 : 0.5);
         } else {
-          // in a row, all the same way, roughly
-          const w = (r - 0.5) * (at.mode === MODE.wait ? 0.5 : 0.8), c = 1 - (w * w) / 2, side = heads > 1 ? (h & 1 ? -0.33 : 0.33) : 0, behind = -(h >> 1) * 0.7;
+          // in a row, each a little askew: who waits by himself up to 40° off, the two of a pair half turned to each other
+          const u = 2 * r - 1, q = heads > 1 ? (h & 1 ? 1 : -1) * (0.12 + 0.6 * r) : u * (0.34 + 0.5 * Math.abs(u)), c = 1 / Math.sqrt(1 + q * q), w = q * c, side = heads > 1 ? (h & 1 ? -0.33 : 0.33) : 0, behind = -(h >> 1) * 0.7;
           (px = fz * side + fx * behind), (pz = -fx * side + fz * behind), (qx = fx * behind), (qz = fz * behind), (wide = heads > 1 ? 0.33 : 0);
           [fx, fz] = [fx * c + fz * w, fz * c - fx * w];
           head = (at.mode === MODE.wait ? 0.5 : 0.12) * Math.sin(t * (0.19 + 0.17 * r) + 30 * r2);

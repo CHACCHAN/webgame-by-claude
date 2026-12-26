@@ -21,7 +21,7 @@ import fleet_looks as FL  # noqa: E402
 import fleet_parts as X  # noqa: E402
 import panelkit as pk  # noqa: E402
 
-IDS = ['taxi', 'saloon', 'kei', 'keivan', 'hatchback', 'suv', 'minivan', 'van']
+IDS = ['taxi', 'cab', 'saloon', 'kei', 'keivan', 'hatchback', 'suv', 'minivan', 'van', 'scooter', 'truck', 'refuse', 'bus']
 
 
 def weld(P, N, T, U):

@@ -226,6 +226,29 @@ def moved(part, d):
 
 # ---------------------------------------------------------------------------------------------------- the vehicle
 
+def met(outer, seams, near=0.012):
+    """where a shut line runs into the panel's edge a corner of the mesh stands on both (else the line fades out a centimetre before it): the outline cut there, the lines' ends laid on it"""
+    seams = [np.array(l, float) for l in seams]
+    outer = [(np.asarray(P, float), e) for P, e in outer]
+    for l in seams:
+        if np.linalg.norm(l[0] - l[-1]) < 0.004:
+            continue
+        for k in (0, -1):
+            best = min(((float(np.linalg.norm(P - l[k], axis=1).min()), i) for i, (P, _) in enumerate(outer)), default=(9, 0))
+            if best[0] > near:
+                continue
+            P, e = outer[best[1]]
+            j = int(np.argmin(np.linalg.norm(P - l[k], axis=1)))
+            if 0 < j < len(P) - 1:
+                gap = min(np.linalg.norm(P[j] - P[0]), np.linalg.norm(P[j] - P[-1]))
+                if gap < 0.004:
+                    j = 0 if np.linalg.norm(P[j] - P[0]) <= gap else len(P) - 1
+                else:
+                    outer[best[1]:best[1] + 1] = [(P[:j + 1], e), (P[j:], e)]
+            l[k] = P[j]
+    return outer, seams
+
+
 class Vehicle:
     """collects one vehicle's parts: `soup` (materials by name, `fleet_looks.py`), nodes 'body' and 'wheel0' … 'wheel3'"""
 
@@ -238,6 +261,7 @@ class Vehicle:
     def panel(self, name, chart, outer, holes=(), seams=(), creases=(), mat='paint', both=True, sunk=0.0, body=None, tone=None, mirror=False, **k):
         """tone: (another material, which triangles have it, by their middles; a line of `seams` must run along its border). `seams`: lines drawn on it (`Shape.line`); `outer`, `holes`: loops as `panelkit.panel` takes them"""
         body = body or self.body
+        outer, seams = met(outer, seams)
         rows = [(np.asarray(l), (-0.0195, 0.0, 0.0195) if fine() else (-0.030, 0.0, 0.030)) for l in seams]
         p = pk.panel(body, chart, outer, holes, creases=[*creases, *rows], **k)
         if len(seams):

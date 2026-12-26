@@ -5,7 +5,7 @@ import path from 'node:path';
 import { STRIDE, type Fleet } from '../src/game/city/traffic/fleetFile';
 
 export const FLEET_DIR = path.join(import.meta.dirname, '../../tools/blender/fleet');
-export const KINDS = ['taxi', 'saloon', 'kei', 'keivan', 'hatchback', 'suv', 'minivan', 'van'];
+export const KINDS = ['taxi', 'cab', 'saloon', 'kei', 'keivan', 'hatchback', 'suv', 'minivan', 'van', 'scooter', 'truck', 'refuse', 'bus'];
 export function fleetStamp() {
   const h = createHash('sha256');
   for (const f of fs.readdirSync(FLEET_DIR).filter((n) => n.endsWith('.py') && n !== 'fleet_preview.py').sort()) h.update(f).update(fs.readFileSync(path.join(FLEET_DIR, f)));

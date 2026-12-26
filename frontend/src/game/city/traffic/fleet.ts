@@ -1,5 +1,4 @@
-// What drives in the town's traffic: the town's own taxi, vans, hatchback, truck and bus (sheets:
-// `docs/visuals/city/fleet-<id>.jpg`); without the release switch `cityfleet` the game's own cars, the everyday ones first.
+// What drives in the town's traffic: the town's own taxis, cars, vans, trucks, scooter and bus; without the release switch `cityfleet` the game's own cars, the everyday ones first.
 //
 // The list is part of the clockwork (`timetable.ts`): everybody must have the same one, or the cars differ.
 import { RELEASED } from '../../release';
@@ -25,9 +24,9 @@ export interface Kind {
   heavy?: Heavy;
   /** no engine is heard */
   electric?: boolean;
-  /** one of the town's own vehicles (`public/models/traffic/<id>.glb` from tools/blender/traffic), not a car of the game */
+  /** one of the town's own vehicles, not a car of the game */
   town?: boolean;
-  /** … one of those that are all in one file (`fleet.bin` from tools/blender/fleet): real panes, a cabin, lamps with an inside */
+  /** … all in one file (`fleet.bin` from tools/blender/fleet): real panes, a cabin, lamps with an inside */
   whole?: boolean;
   /** paints, for the town's own ones; the game's cars take their maker's (`trafficPaints`) */
   paints?: string[];
@@ -45,16 +44,24 @@ export const CLOSED = [{ x: -650, z: 625, r: 140 }, { x: -542, z: 364, r: 156 }]
 export const NIGHT = [{ x: -525, z: 490, r: 330 }, { x: -135, z: 1090, r: 170 }, { x: 1172, z: 1086, r: 200 }];
 
 /**
- * The town's own vehicles (switch `cityfleet`; tools/blender/traffic), as they fill its streets on a weekday's evening. A
+ * The town's own vehicles (switch `cityfleet`; tools/blender/fleet), as they fill its streets on a weekday's evening. A
  * colour named twice is twice as frequent.
  */
 export const TOWN: Kind[] = [
-  { id: 'taxi', town: true, whole: true, length: 4.4, width: 1.695, mass: 1480, share: 33, parks: 0, waits: true, drops: 24, wheel: 0.3, paints: ['#181a30'] },
-  { id: 'keivan', town: true, length: 3.395, width: 1.475, mass: 1000, share: 14, drops: 34, wheel: 0.268, paints: ['#e9eae8', '#e9eae8', '#e9eae8', '#a9adb0'] },
-  { id: 'hatchback', town: true, length: 4, width: 1.695, mass: 1100, share: 20, drops: 8, wheel: 0.305, paints: ['#e3e4e3', '#e3e4e3', '#121315', '#121315', '#a7abae', '#5c6064', '#7a1216', '#24406b'] },
-  { id: 'minivan', town: true, length: 4.69, width: 1.695, mass: 1750, share: 17, drops: 12, wheel: 0.318, paints: ['#e4e4e1', '#e4e4e1', '#e4e4e1', '#101113', '#101113', '#101113', '#9ea2a6', '#4a4d52'] },
-  { id: 'truck', town: true, length: 6.2, width: 1.9, mass: 4500, share: 11, drops: 22, wheel: 0.37, paints: ['#e2e4e3'], heavy: { streets: [4, 7], bend: 6.5, pull: 0.65 } },
-  { id: 'bus', town: true, length: 10.5, width: 2.49, mass: 11000, share: 5, wheel: 0.478, paints: ['#e6e2d3'], heavy: { streets: [5, 6], bend: 10, pull: 0.55, calls: 15 } },
+  // the taxis: the tall ones, and the saloons there still are
+  { id: 'taxi', town: true, whole: true, length: 4.4, width: 1.695, mass: 1480, share: 24, parks: 0, waits: true, drops: 20, wheel: 0.3, paints: ['#181a30'] },
+  { id: 'cab', town: true, whole: true, length: 4.72, width: 1.8, mass: 1450, share: 9, parks: 0, waits: true, drops: 7, wheel: 0.325, paints: ['#101216', '#101216', '#d8a21c', '#1c4a34', '#b7411f'] },
+  { id: 'saloon', town: true, whole: true, length: 4.72, width: 1.8, mass: 1500, share: 8, parks: 10, drops: 3, wheel: 0.325, paints: ['#121315', '#121315', '#121315', '#e3e4e3', '#a7abae', '#1d2638', '#53575b'] },
+  { id: 'kei', town: true, whole: true, length: 3.395, width: 1.475, mass: 950, share: 7, parks: 14, drops: 6, wheel: 0.275, paints: ['#e9e7de', '#e9e7de', '#b9bdc0', '#121315', '#b5a58a', '#7f9fae', '#8a2d2f', '#d9c7b6'] },
+  { id: 'keivan', town: true, whole: true, length: 3.395, width: 1.475, mass: 1000, share: 9, drops: 30, wheel: 0.268, paints: ['#e9eae8', '#e9eae8', '#e9eae8', '#a9adb0'] },
+  { id: 'hatchback', town: true, whole: true, length: 4, width: 1.695, mass: 1100, share: 9, parks: 14, drops: 5, wheel: 0.305, paints: ['#e3e4e3', '#e3e4e3', '#121315', '#a7abae', '#5c6064', '#7a1216', '#24406b'] },
+  { id: 'suv', town: true, whole: true, length: 4.18, width: 1.765, mass: 1300, share: 8, parks: 14, drops: 4, wheel: 0.345, paints: ['#e4e4e2', '#e4e4e2', '#131416', '#131416', '#6b6f72', '#5b6152', '#7d2222', '#33485e'] },
+  { id: 'minivan', town: true, whole: true, length: 4.69, width: 1.73, mass: 1750, share: 9, parks: 16, drops: 8, wheel: 0.318, paints: ['#e4e4e1', '#e4e4e1', '#101113', '#101113', '#101113', '#9ea2a6', '#4a4d52'] },
+  { id: 'van', town: true, whole: true, length: 4.7, width: 1.695, mass: 2000, share: 7, drops: 24, wheel: 0.33, paints: ['#e6e7e5', '#e6e7e5', '#e6e7e5', '#aab0b4', '#17181a'] },
+  { id: 'scooter', town: true, whole: true, length: 1.9, width: 0.7, mass: 200, share: 3, parks: 0, wheel: 0.235, paints: ['#e2e2df', '#1a1c20', '#8e1c1c', '#26466e'] },
+  { id: 'truck', town: true, whole: true, length: 6.2, width: 1.9, mass: 4500, share: 7, drops: 22, wheel: 0.37, paints: ['#e2e4e3'], heavy: { streets: [4, 7], bend: 6.5, pull: 0.65 } },
+  { id: 'refuse', town: true, whole: true, length: 5.75, width: 1.9, mass: 5200, share: 1, drops: 3, wheel: 0.37, paints: ['#dfe3e4'], heavy: { streets: [4, 7], bend: 6.5, pull: 0.6 } },
+  { id: 'bus', town: true, whole: true, length: 10.5, width: 2.49, mass: 11000, share: 4, wheel: 0.478, paints: ['#e6e2d3'], heavy: { streets: [5, 6], bend: 10, pull: 0.55, calls: 15 } },
 ];
 
 export const FLEET: Kind[] = RELEASED.cityfleet && TOWN.length ? TOWN : CARS;

@@ -26,6 +26,7 @@ describe("the town's vehicles in one file (tools/blender/fleet)", () => {
   it('is made from the scripts that are there now', () => {
     expect(fleet.head.stamp, 'run BLENDER=<bin> npx tsx tools/traffic-fleet.ts, then npx tsx tools/traffic-wrap.ts town').toBe(fleetStamp());
     for (const k of WHOLE) expect(fleet.head.kinds.map((q) => q.id), k.id).toContain(k.id);
+    expect(fs.statSync(FILE).size).toBeLessThan(6_000_000);
   });
 
   it.each(WHOLE)('$id has the size the traffic reckons with, stands on its four wheels and is light from a dozen metres on', (k) => {
@@ -38,7 +39,9 @@ describe("the town's vehicles in one file (tools/blender/fleet)", () => {
     expect(Math.abs(y0)).toBeLessThan(0.012);
     expect(Math.abs(kind.wheel.R - k.wheel!)).toBeLessThan(0.004);
     // each wheel's corners lie round its hub, and none of the body's stand in for them
-    kind.wheel.at.forEach(([x, y, z], i) => {
+    kind.wheel.at.forEach(([x, y, z], i, all) => {
+      // (a scooter's two stand twice in the list)
+      if (i && all[i - 1].every((q, j) => q === [x, y, z][j])) return;
       const own = list.filter((c) => c.node === i + 1);
       expect(own.length).toBeGreaterThan(200);
       for (const c of own) if (Math.hypot(c.p[1] - y, c.p[2] - z) > kind.wheel.R + 0.012 || Math.abs(c.p[0] - x) > kind.wheel.w) throw new Error(`a corner of wheel ${i} lies at ${c.p}`);
@@ -50,8 +53,9 @@ describe("the town's vehicles in one file (tools/blender/fleet)", () => {
   it.each(WHOLE)('$id has its lamps at its ends, left and right alike, somebody at the wheel and glass before him', (k) => {
     const { list, kind, range } = corners(k.id, 0), sides = kind.glare.map(([x, , z]) => `${Math.sign(x)}${Math.sign(z)}`), at = new Set(list.map((c) => c.look));
     expect(sides).toEqual(['11', '-11', '1-1', '-1-1', '11', '-11', '1-1', '-1-1']);
-    for (const look of ['skin', 'glass', 'rubber', 'tyre', 'plate', 'amber', 'cabin']) expect(at, look).toContain(look);
-    expect(range.panes).toBeGreaterThan(30);
+    const rides = k.id === 'scooter';
+    for (const look of [...(rides ? ['visor', 'helmet'] : ['glass', 'rubber', 'cabin']), 'skin', 'tyre', 'plate', 'amber']) expect(at, look).toContain(look);
+    expect(range.panes).toBeGreaterThan(rides ? 8 : 30);
     // (the panes are the last of each list: they are drawn after everything else)
     const { index, corners: c, head } = fleet, pane = (i: number) => head.looks[c[STRIDE * index[i] + 3]].see > 0;
     for (const r of fleet.ranges[head.kinds.indexOf(kind)]) for (let i = r.first; i < r.first + r.count; i += 3) if (pane(i) !== i >= r.first + r.count - r.panes) throw new Error(`triangle ${i} is on the wrong side`);
