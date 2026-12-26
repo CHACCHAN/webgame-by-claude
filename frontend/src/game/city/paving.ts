@@ -107,6 +107,14 @@ export class Layer {
     }
   }
 
+  /** a convex piece `P` on the ground as triangles of its own (m), `lift` cm over it: for what lies there and is no part of the ground's picture */
+  drape(P: number[], lift: number): { pos: number[]; nor: number[]; index: number[] } {
+    const n = this.pos.length / 3, i = this.index.length;
+    this.lay(P, [0, 0, 0, 0, 0, 0], ~0, 0, 0, lift);
+    (this.area.length = 4 * n), (this.at.length = 2 * n);
+    return { pos: this.pos.splice(3 * n), nor: this.nor.splice(3 * n), index: this.index.splice(i).map((v) => v - n) };
+  }
+
   /** a strip along a line, from `a` to `b` cm to its left; u (m) across from the line, v (m) along. `shade`: one, or by the place, a stretch at a time. `ends`: it may go on past an end that lies on the tile's edge */
   strip(pts: number[], closed: boolean, a: number, b: number, kinds: number, mark: number, shade: number | ((x: number, z: number) => number), lift?: number, v0 = 0, ends = true) {
     const n = pts.length / 2, m = closed ? n : n - 1;

@@ -4,7 +4,7 @@
 import { USE, type Building, type Wall } from './format';
 import { FRONT, HAS } from './fronts';
 import { machine } from './furniture';
-import { PANE, frontRoom, glaze } from './glazing';
+import { PANE, frontRoom, glaze, type Drape } from './glazing';
 import type { Board, Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, linear, paint, type Paint, type Solids, type V3 } from './mesh';
 import { dressing, passage, pasted } from './papers';
@@ -25,6 +25,8 @@ export interface FrontOut {
   names: Map<string, number[]>;
   /** where loose things may stand before it (`things/`): there the lit stands are among them */
   spots?: Spots;
+  /** what lies flat on the paving (a door's mat) */
+  drape?: Drape;
 }
 /** the first of a few draws that does not hang within `r` m of here yet */
 function fresh(out: FrontOut, region: Region | 'over' | 'stand', f: Plane, u: number, r: number, draw: () => number): number {
@@ -278,7 +280,7 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
   // (over a wall under the windows; at the door it goes down to the threshold)
   let last = u0;
   const under = (a: number, b: number) => (wall(last, a, foot, y0), wall(a, b, foot, y0 + (pane === PANE.shutter ? 0.02 : Math.min(t.base, head - y0 - 1.4))), (last = b));
-  const way = glaze(walls, solids, low, f, { u0, u1, y0, head, pane, base: t.base, frame, deep: pane === PANE.open ? 0.3 : 0.16, seed: inner, room: office || kind, light }, q, under, street && ((u, o) => street(f.x(u, o), f.z(u, o)) - f.zero));
+  const way = glaze(walls, solids, low, f, { u0, u1, y0, head, pane, base: t.base, frame, deep: pane === PANE.open ? 0.3 : 0.16, seed: inner, room: office || kind, light }, q, under, street && ((u, o) => street(f.x(u, o), f.z(u, o)) - f.zero), out.drape);
   wall(last, u1, foot, y0);
   if (told) told.door = way.u;
   // (the pavement gets what its own lamps give: `rooms/fronts.ts` says how many a shop has on, and of which colour)

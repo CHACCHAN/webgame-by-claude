@@ -67,8 +67,31 @@ function doorOf(q: Front, d: Dice): Door {
   return { u: q.u0 + 0.12 + wide / 2 + free * at, w: wide };
 }
 
+/** a convex piece (x, z in cm) as the ground lies there, so many cm over it (`Layer.drape`) */
+export type Drape = (P: number[], lift: number) => { pos: number[]; nor: number[]; index: number[] };
+const MAT = 1.2;
+/** a mat of rubber on the very triangles of the paving, so that this never comes through it nor lies under it; its edge goes down into the ground. False: there is no room for it */
+function mat(low: Solids, drape: Drape, corners: V3[], c: Paint): boolean {
+  const P = corners.flatMap((p) => [p[0] * 100, p[2] * 100]), { pos, nor, index } = drape(P, MAT), at = (i: number, up = 0): V3 => [pos[3 * i], pos[3 * i + 1] + up, pos[3 * i + 2]];
+  // (none that the edge of the tile cuts off, none over the edge of a slab that stands a hand's breadth over the pavement)
+  let area = 0;
+  for (let q = 0; q < index.length; q += 3) { const [a, b, e] = [at(index[q]), at(index[q + 1]), at(index[q + 2])]; area += Math.abs((b[0] - a[0]) * (e[2] - a[2]) - (b[2] - a[2]) * (e[0] - a[0])) / 2; }
+  if (area < 0.97 * Math.hypot(P[2] - P[0], P[3] - P[1]) * Math.hypot(P[4] - P[2], P[5] - P[3]) * 1e-4) return false;
+  for (let i = 3; i < pos.length; i += 3) for (let j = 0; j < i; j += 3) if (Math.abs(pos[i + 1] - pos[j + 1]) > 0.01 && Math.hypot(pos[i] - pos[j], pos[i + 2] - pos[j + 2]) < 2e-3) return false;
+  const o = low.count;
+  for (let i = 0; i < pos.length / 3; i++) low.vertex(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2], nor[3 * i], nor[3 * i + 1], nor[3 * i + 2], c);
+  for (let q = 0; q < index.length; q += 3) low.index.push3(o + index[q], o + index[q + 1], o + index[q + 2]);
+  /** on which side of the piece a point lies (cm from its line) */
+  const off = (i: number, k: number) => { const x = P[2 * k], z = P[2 * k + 1], dx = P[(2 * k + 2) % 8] - x, dz = P[(2 * k + 3) % 8] - z; return Math.abs(((pos[3 * i] * 100 - x) * dz - (pos[3 * i + 2] * 100 - z) * dx) / Math.hypot(dx, dz)); };
+  for (let q = 0; q < index.length; q++) {
+    const a = index[q], b = index[q % 3 === 2 ? q - 2 : q + 1];
+    if ([0, 1, 2, 3].some((k) => off(a, k) < 0.05 && off(b, k) < 0.05)) low.quad(at(a, -0.02), at(b, -0.02), at(b), at(a), c);
+  }
+  return true;
+}
+
 /** the glass, the frames and the door of one front; `below(a, b)` builds the wall under a window, `ground(u, o)`: how high the street lies there. Returns where one goes in */
-export function glaze(walls: Walls, solids: Solids, low: Solids, f: Wall2, q: Front, d: Dice, below: (a: number, b: number) => void, ground?: (u: number, o: number) => number): Door {
+export function glaze(walls: Walls, solids: Solids, low: Solids, f: Wall2, q: Front, d: Dice, below: (a: number, b: number) => void, ground?: (u: number, o: number) => number, drape?: Drape): Door {
   const { u0, u1, y0, head, pane, frame, deep } = q, o = -deep, H = head - y0, w = u1 - u0;
   const face = (a: number, b: number, c: number, e: number, door: Door, open: boolean, bars?: readonly [number, number, boolean?]) => walls.pane(f.p(a, y0 + c, o), f.p(b, y0 + c, o), f.p(b, y0 + e, o), f.p(a, y0 + e, o), [a - u0, c, b - u0, e], w, H, q.seed, q.room, bars ? PANE.barred : pane, q.light, bars ? [bars[0] - u0, bars[1], bars[2] ? -1 : 0] : [door.u - u0, door.w, open ? 1 : 0]);
   const side = (a: number, s: number, c: number, e: number) => (s > 0 ? solids.quad(f.p(a, c, 0), f.p(a, c, o), f.p(a, e, o), f.p(a, e, 0), frame) : solids.quad(f.p(a, c, o), f.p(a, c, 0), f.p(a, e, 0), f.p(a, e, o), frame));
@@ -152,28 +175,11 @@ export function glaze(walls: Walls, solids: Solids, low: Solids, f: Wall2, q: Fr
   const under = (u: number, k: number) => ground?.(u, k) ?? y0 - 0.02, drop = y0 - Math.min(under(a, 0.3), under(b, 0.3)), steps = open || drop < 0.07 ? 0 : drop < 0.24 ? 1 : 2;
   for (let k = 0; k < steps; k++) f.box(solids, a - 0.1 - 0.12 * (steps - 1 - k), b + 0.1 + 0.12 * (steps - 1 - k), y0 - drop - 0.1, y0 - 0.004 - (drop * (steps - 1 - k)) / steps, o, 0.32 * (steps - k), STEP, TOP);
   if (d.chance(0.72)) {
-    const m = Math.min(0.9, door.w / 2), k0 = 0.32 * steps + 0.05, c = d.pick(RUBBER), across = Math.ceil(m / 0.45), n = 2 * across + 1;
-    // the ground under it at every half of a piece; where it bends up between a piece's corners they lie as much higher
-    const g = Array.from({ length: 5 * n }, (_, q) => under(door.u - m + (m * (q % n)) / across, k0 + 0.15 * Math.floor(q / n))), over = new Array<number>(5 * n).fill(0);
-    for (let q = 0; q < 5 * n; q++) for (const [x, y] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) {
-      const i = q % n, j = Math.floor(q / n), a = q - x - y * n, b = q + x + y * n;
-      if ((x ? !(i & 1) : i & 1) || (y ? !(j & 1) : j & 1) || i - Math.abs(x) < 0 || i + Math.abs(x) >= n || j - y < 0 || j + y > 4) continue;
-      const up = 1.5 * (g[q] - (g[a] + g[b]) / 2);
-      (over[a] = Math.max(over[a], up)), (over[b] = Math.max(over[b], up));
-    }
-    const at = (i: number, j: number, up = 0.012) => { const q = 2 * i + 2 * j * n; return f.p(door.u - m + (2 * m * i) / across, g[q] + over[q] + up, k0 + 0.3 * j); };
-    // (in pieces a foot or two long: it lies on the paving as that bends, and the paving does not come through it)
-    const edge = (i: number, j: number, i1: number, j1: number) => low.quad(at(i, j, -0.04), at(i1, j1, -0.04), at(i1, j1), at(i, j), c);
+    const m = Math.min(0.9, door.w / 2), k0 = 0.32 * steps + 0.05, c = d.pick(RUBBER);
     // (none where it would hang over a kerb)
     let bent = 0;
     for (let j = 1; j < 3; j++) for (const u of [door.u - m, door.u, door.u + m]) bent = Math.max(bent, Math.abs(under(u, k0 + 0.3 * j) - under(u, k0 + 0.3 * j - 0.3)));
-    if (bent < 0.05) {
-      for (let i = 0; i < across; i++) {
-        for (let j = 0; j < 2; j++) low.quad(at(i, j + 1), at(i + 1, j + 1), at(i + 1, j), at(i, j), c);
-        edge(i, 2, i + 1, 2);
-      }
-      for (let j = 0; j < 2; j++) edge(0, j, 0, j + 1), edge(across, j + 1, across, j);
-    }
+    if (drape && bent < 0.05) for (const deep of [0.6, 0.4]) if (mat(low, drape, [f.p(door.u - m, 0, k0), f.p(door.u - m, 0, k0 + deep), f.p(door.u + m, 0, k0 + deep), f.p(door.u + m, 0, k0)], c)) break;
   }
   return { ...door, base, panes: ([[u0, a], [b, u1]] as [number, number][]).filter(([p, r]) => r - p > 0.3) };
 }

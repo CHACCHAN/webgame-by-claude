@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { USE } from '../format';
+import { KIND, USE } from '../format';
 import { PANE, glaze } from '../glazing';
+import type { Mesh2 } from '../ground';
 import { Walls } from '../houses';
 import { Dice, STUFF, Solids, paint } from '../mesh';
+import { Layer } from '../paving';
 import ROOMS from '../rooms.json';
 import { Plane, apart, depthAt, hallOf, roomBehind, roomOf } from '../shops';
 import { HALL, SHOP } from '../signs';
@@ -133,44 +135,59 @@ describe('the halls of the houses', () => {
 });
 
 describe('a shop\'s door', () => {
-  const front = (slope: number, k: number, pane: number, kerb = 9, hump = 0) => {
-    const d = new Dice(k), f = new Plane(8, 0, 0, 0, 0, 8), low = new Solids(), solids = new Solids(), walls = new Walls(), ground = (u: number, o: number) => 0.1 - 0.02 + slope * (u - 4) - 0.02 * o - (o > kerb ? 0.15 : 0) + hump * Math.max(0, 1 - Math.abs(o - 0.52) / 0.15);
-    glaze(walls, solids, low, f, { u0: 1, u1: 7, y0: 0.1, head: 2.7, pane, base: 0.3, frame: paint('#808080', STUFF.metal), deep: 0.16, seed: k, room: 1, light: 1 }, d, () => 0, ground);
-    return { walls, low: low.buffers().attributes, index: low.buffers().index, f, ground };
+  /** paving of slabs of three quarters of a metre, as high as `ground` says at their corners */
+  const paving = (ground: (x: number, z: number) => number) => {
+    const n = 13, at = (q: number) => [(q % n) * 75, Math.floor(q / n) * 75 - 100], all = Array.from({ length: n * n }, (_, q) => at(q)), tri: number[] = [];
+    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; tri.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
+    const mesh = { x: Float64Array.from(all, (p) => p[0]), z: Float64Array.from(all, (p) => p[1]), y: Float64Array.from(all, (p) => 100 * ground(p[0] / 100, p[1] / 100)), tri: Uint32Array.from(tri), kind: new Uint8Array(tri.length / 3).fill(KIND.pavement), raise: () => 0, own: new Uint8Array(n * n) } as Mesh2;
+    /** how high the paving lies at a place (m): on its slab's half */
+    const over = (x: number, z: number) => {
+      const u = (x * 100) / 75, v = (z * 100 + 100) / 75, i = Math.floor(u), j = Math.floor(v), a = j * n + i, s = u - i, t = v - j, [p, q, r, w] = [a, a + 1, a + n, a + n + 1].map((k) => mesh.y[k] / 100);
+      return s + t < 1 ? p + s * (q - p) + t * (r - p) : w + (1 - s) * (r - w) + (1 - t) * (q - w);
+    };
+    return { layer: new Layer(mesh, () => [0, 1, 0]), over };
   };
-  it('has its mat on the ground, however that runs', () => {
+  const front = (ground: (u: number, o: number) => number, k: number, pane: number) => {
+    const d = new Dice(k), f = new Plane(8, 0, 0, 0, 0, 8), low = new Solids(), solids = new Solids(), walls = new Walls(), { layer, over } = paving(ground);
+    glaze(walls, solids, low, f, { u0: 1, u1: 7, y0: 0.1, head: 2.7, pane, base: 0.3, frame: paint('#808080', STUFF.metal), deep: 0.16, seed: k, room: 1, light: 1 }, d, () => 0, over, (P, lift) => layer.drape(P, lift));
+    // (what of it lies before the wall by more than a frame's depth is the mat)
+    const { position: { array: P } } = low.buffers().attributes, index = low.buffers().index, mat: number[][][] = [];
+    for (let i = 0; i < index.length; i += 3) { const t = [0, 1, 2].map((q) => [0, 1, 2].map((v) => P[3 * index[i + q] + v])); if (t.every((v) => v[2] > 0.045 && v[2] < 2)) mat.push(t); }
+    return { walls, layer, over, mat };
+  };
+  const flat = ([a, b, c]: number[][]) => ((c[0] - a[0]) * (b[2] - a[2]) - (b[0] - a[0]) * (c[2] - a[2])) / 2;
+  it('has its mat on the very paving, however that runs and bends: 12 mm over it everywhere, closed at its edges', () => {
     let mats = 0;
-    for (let k = 1; k < 60; k++) for (const slope of [0, 0.06, -0.12]) {
-      const { low: { position: { array: P } }, ground } = front(slope, k, [PANE.doors, PANE.hall, PANE.open][k % 3]);
-      for (let i = 0; i < P.length / 3; i++) {
-        // (whatever stands before the wall's face by more than a frame's depth is the mat)
-        const [u, y, o] = [P[3 * i], P[3 * i + 1], P[3 * i + 2]];
-        if (o < 0.2 || o > 2) continue;
-        mats++, expect(y - ground(u, o)).toBeLessThan(0.02);
+    for (let k = 1; k < 60; k++) for (const bend of [0, 0.02, -0.04]) {
+      const { mat, over, layer } = front((x, z) => 0.08 + bend * (x - 4) - 0.02 * z + 0.02 * Math.sin(7 * x) * Math.sin(5 * z), k, [PANE.doors, PANE.hall, PANE.open][k % 3]);
+      expect(layer.pos).toHaveLength(0), expect(layer.index).toHaveLength(0), expect(layer.at).toHaveLength(0);
+      if (!mat.length) continue;
+      mats++;
+      const top = mat.filter((t) => Math.abs(flat(t)) > 1e-5), area = top.reduce((s, t) => s + flat(t), 0);
+      expect(area).toBeGreaterThan(0.6 * 0.8), expect(area).toBeLessThan(0.6 * 1.81);
+      for (const t of top) {
+        expect(flat(t)).toBeGreaterThan(0);
+        const m = [0, 1, 2].map((v) => (t[0][v] + t[1][v] + t[2][v]) / 3);
+        for (const p of [...t, m]) expect(p[1] - over(p[0], p[2])).toBeCloseTo(0.012, 4);
       }
+      // (its edge: all round it, down into the paving)
+      const side = mat.filter((t) => Math.abs(flat(t)) <= 1e-5), long = side.reduce((s, t) => s + Math.max(...[[0, 1], [1, 2], [2, 0]].map(([p, q]) => Math.hypot(t[p][0] - t[q][0], t[p][2] - t[q][2]))), 0) / 2, wide = area / 0.6;
+      expect(long).toBeCloseTo(2 * (wide + 0.6), 1);
+      for (const t of side) expect(Math.min(...t.map((p) => p[1] - over(p[0], p[2])))).toBeCloseTo(-0.008, 4);
     }
-    expect(mats).toBeGreaterThan(300);
-    // (over a kerb none lies)
-    for (let k = 1; k < 40; k++) {
-      const { array: P } = front(0, k, PANE.doors, 0.5).low.position;
-      for (let i = 2; i < P.length; i += 3) expect(P[i]).toBeLessThan(0.3);
-    }
+    expect(mats).toBeGreaterThan(90);
   });
-  it('has its mat over the paving where that bends up under the middle of a piece', () => {
-    let seen = 0;
-    for (let k = 1; k < 40; k++) {
-      const { low: { position: { array: P } }, index, ground } = front(0.03, k, PANE.hall, 9, 0.03);
-      for (let i = 0; i < index.length; i += 3) {
-        const [a, b, c] = [0, 1, 2].map((q) => [0, 1, 2].map((v) => P[3 * index[i + q] + v]));
-        const flat = Math.abs((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]));
-        if (flat < 0.01 || [a, b, c].some((v) => v[2] < 0.2 || v[2] > 2)) continue;
-        for (const [p, q] of [[a, b], [b, c], [c, a]]) seen++, expect((p[1] + q[1]) / 2 - ground((p[0] + q[0]) / 2, (p[2] + q[2]) / 2)).toBeGreaterThan(0.005);
-      }
+  it('has none where it would hang over a kerb', () => {
+    let none = 0;
+    for (let k = 1; k < 40; k++) for (const kerb of [0.4, 1.2]) {
+      const y = front((_, z) => (z > kerb ? -0.15 : 0.08), k, PANE.hall).mat.flat().map((p) => p[1]);
+      if (y.length) expect(Math.max(...y) - Math.min(...y)).toBeLessThan(0.1);
+      else none++;
     }
-    expect(seen).toBeGreaterThan(100);
+    expect(none).toBeGreaterThan(15);
   });
   it('tells the room behind it where it is', () => {
-    const { walls } = front(0, 7, PANE.doors);
+    const { walls } = front(() => 0.08, 7, PANE.doors);
     expect(walls.fronts).toHaveLength(FRONT_NUMBERS);
     expect(walls.fronts[5]).toBeCloseTo(6), expect(walls.fronts[6]).toBeCloseTo(2.6), expect(walls.fronts[8]).toBe(1);
   });

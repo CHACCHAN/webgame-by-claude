@@ -6,6 +6,7 @@ import { USE, type Building, type Wall } from './format';
 import { CLAD, TOWER, TOWERS, cladOf, coverOf, plainClad, sideOf, towerKey, type Clad } from './cladding';
 import { FRONT, GALLERY, HAS, SHEETING, SKIN } from './fronts';
 import type { Heights } from './ground';
+import type { Drape } from './glazing';
 import { Dice, Floats, Fours, Ints, STUFF, Solids, area2, ears, hash, linear, paint, small, type Buffers, type Paint, type V3 } from './mesh';
 import { relieve, ageOf } from './relief/relieve';
 import type { Relief } from './relief/parts';
@@ -309,6 +310,7 @@ export interface HouseOut {
   taken?: (f: Plane) => boolean;
   /** where loose things may stand before it (`things/`) */
   spots?: Spots;
+  drape?: Drape;
   /** the parts that stick out of the houses go here (`relief/`), not as plain boxes into `solids` and `low`; where a wire may take hold */
   relief?: Relief;
   hooks?: number[];
