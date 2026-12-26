@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial, StorageBufferAttribute } from 'three/webgpu';
 import {
-  Discard, Fn, If, Loop, abs, clamp, dFdx, dFdy, dot, exp, exp2, float, floor, int, max, min, mix, modelViewMatrix, pow, reflect, renderGroup, screenCoordinate, select, smoothstep, step, storage, texture, textureLoad, uint, uniform, uniformArray,
+  Discard, Fn, If, Loop, abs, clamp, dFdx, dFdy, dot, exp, exp2, float, floor, int, ivec2, max, min, mix, modelViewMatrix, pow, reflect, renderGroup, screenCoordinate, select, smoothstep, step, storage, texture, textureLoad, uint, uniform, uniformArray,
   varyingProperty, vec2, vec3, vec4, vertexIndex,
 } from 'three/tsl';
 import { beforeScene } from '../../render/beforeScene';
@@ -57,7 +57,7 @@ export interface NearRooms {
   picture: THREE.Texture;
 }
 /** what is behind the glass at this pixel: red, green, blue, how far before the eye (m; 0: no room there) */
-export const roomSeen = (rooms: NearRooms): N => textureLoad(rooms.picture, (screenCoordinate as N).xy.toInt());
+export const roomSeen = (rooms: NearRooms): N => textureLoad(rooms.picture, ivec2((screenCoordinate as N).xy));
 export const roomShare = (far: N): N => smoothstep(reach, max(reach.sub(OVER), 0.01), far).mul(step(0.5, reach));
 
 interface Front {
