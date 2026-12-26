@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { abs, clamp, ceil, exp, exp2, float, floor, fract, max, min, property, select, smoothstep, step, uint, uniform, vec2, vec3 } from 'three/tsl';
+import { abs, clamp, ceil, exp, exp2, float, floor, fract, max, min, mix, property, select, smoothstep, step, uint, uniform, vec2, vec3 } from 'three/tsl';
 import { renderTable } from '../render/renderTable';
 import { FRONTS } from './fronts';
 import ROOMS from './rooms.json';
+import { STREET, WHITE, strengthOf } from './rooms/fronts';
 
 // What the facade's shader is put together from: the numbers of the time of day, the tables, dice, box filters and the way
 // a view ray takes into a room (`facade.ts` the fronts and boards, `wallFace.ts` the walls, `streetMirror.ts` what a pane shows).
@@ -19,6 +20,8 @@ export const FACADE = {
   key: uniform(new THREE.Vector3(0, 1, 0)), sun: uniform(new THREE.Color(0, 0, 0)),
   /** lit signs and shop fronts */
   sign: uniform(1.6), shop: uniform(1.5),
+  /** 1 by day */
+  day: uniform(0),
   /** the great screens of light (`Visions.ts`): by day they have to be seen against the sky */
   vision: uniform(2),
   /** the street lamps' lenses, and their light on streets too far off for the lamp field */
@@ -37,6 +40,13 @@ export const townGlow = (v: N): N => vec3(1, 0.83, 0.62).mul(FACADE.glow as N).m
 /** a table all tiles read: one for the picture (`renderGroup`), where three.js would give every tile a copy and send each of them every frame */
 export const table = renderTable;
 export const TABLE = table(Array.from({ length: 17 }, (_, k) => FRONTS[k] ?? FRONTS[0]).flat().map((v) => new THREE.Vector4(...(v as [number, number, number, number]))));
+
+const STRENGTH = table(WHITE.map((w, c) => new THREE.Vector4(strengthOf(c, false), strengthOf(c, true), STREET / w, 0)));
+/** a shop's or a hall's light against its picture's (`rooms/fronts.ts` `strengthOf`), and what the street sends in by night, in its picture's measure (`STREET`) */
+export const roomStrength = (cell: N): N => {
+  const k: N = STRENGTH.element(cell).toVar();
+  return vec2(mix(k.x, k.y, FACADE.day as N), k.z.mul(float(1).sub(FACADE.day as N)));
+};
 
 /**
  * The light that comes out of the rooms, from the rooms' picture: [its colour (brightness 1 on average over the kind),

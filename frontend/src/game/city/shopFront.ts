@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { Break, If, Loop, abs, clamp, cos, exp, exp2, ceil, float, floor, fract, int, log2, max, min, mix, positionWorld, normalWorldGeometry, cameraPosition, reflect, select, sin, smoothstep, step, texture, vec2, vec3 } from 'three/tsl';
-import { cityFronts } from '../render/cityLight';
-import { gathering, grain } from '../render/grain';
+import { If, abs, cameraPosition, ceil, clamp, cos, exp, exp2, float, floor, fract, log2, max, min, mix, positionView, positionWorld, property, select, sin, smoothstep, step, texture, uint, vec2, vec3 } from 'three/tsl';
 import { layerTexture } from '../render/surfaceTextures';
 import { wetness } from '../render/weather';
-import { roomWay } from './facadeKit';
-import { PANE } from './glazing';
+import { roomStrength, shine, train } from './facadeKit';
+import { BARS, PANE } from './glazing';
+import { ALWAYS, CENTRED, DICE, DISPLAY, FULL, LEVEL, OUT, OVER, ROOM, ROOM_ROWS, TUBES, WIDEST } from './rooms/fronts';
+import { roomSeen, roomShare, type NearRooms } from './rooms/RoomsView';
 import { SHOP } from './signs';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -15,19 +15,14 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
  * Frames, doors, papers and what hangs before a front are built (`glazing.ts`); here is only what lies behind the glass, the
  * glass, and the slats of a shutter.
  *
- * The room behind it (`shops`, quality ultra: `tools/blender/city/shop_views.py`): each shop as one sees it from three places
- * FAR metres before the front (from the left, straight, from the right), the colour with k = FAR / (FAR + how deep the point
- * lies), DEEP … 1 as the alpha's 0 … 1. The eye's ray, seen from one of these cameras, is a straight line in the picture and in k at once: it is followed
- * until something stands nearer than it, in the picture that was taken from nearest to where the eye is. So shelves stand
- * before the wall behind them, in their right place at any angle. Without these pictures the one straight view of every room
- * (`rooms`) is laid on the walls of a box.
+ * The room behind it stands there near the eye (quality ultra: `rooms/RoomsView.ts` has drawn it, this pixel's piece of it is read here);
+ * further off, and at every other quality, the one straight view of every room (`rooms`) is laid on the walls of a box, and before it, a step behind the
+ * glass, a card with what the shop has standing at its window (`DISPLAY`). All of it moves behind the glass as what it shows does: `paneSeen` tells the
+ * frames' gathering over time how far off that is.
  */
 
-/** m: the cameras' distance, how far to the side of the axis the outer ones stand (× FAR), the room behind the picture, how many steps a ray takes far off and close by, where k ends; the alpha's 0 */
-const FAR = 6, SIDE = 1.25, ROOM = [5.6, 2.8] as const, STEPS = [11, 28] as const, LAST = 0.49, DEEP = 0.48;
-
 export interface PaneIn {
-  /** the walls' attributes: [u, v from the pavement, width of the front, height to the ceiling (m)], [FRONT.pane, seed, room, PANE], [light, the door's middle, its width, open?] */
+  /** the walls' attributes: [u, v from the pavement, width of the front, height to the ceiling (m)], [FRONT.pane, seed, room, PANE], [light, the door's middle, its width, open?] (`PANE.barred`: [light, the first bar, from one to the next, −1: the door itself]) */
   wall: N;
   face: N;
   grid: N;
@@ -36,19 +31,30 @@ export interface PaneIn {
   /** metres a pixel along and up */
   pu: N;
   pv: N;
-  /** the rooms' atlas, a shop's cell in it in pixels; the shops from three sides, one a layer */
+  /** the rooms' atlas, a shop's cell in it in pixels; the rooms that stand near the eye */
   rooms: THREE.Texture;
   wide: number;
   tall: number;
-  shops?: THREE.Texture | null;
-  /** the caller lays the street opposite on the glass (`streetMirror.ts`) */
-  mirrors?: boolean;
+  inside?: NearRooms | null;
   /** how bright lit shops are now, and what the sky sends in by day */
   level: N;
   sky: N;
   intoRoom: (p: N, d: N, size: N) => N;
   rnd: (a: N, b?: N, c?: N) => N;
 }
+/** m before the eye (along the view) lies what this pixel shows through the glass; 0: the surface itself is what one sees */
+export const paneSeen: N = property('float', 'paneSeen');
+/** how much of this pixel is glass (an open door, a bar before the pane are not) */
+export const paneGlass: N = property('float', 'paneGlass');
+/** m: the box a room's picture is laid on */
+const DEEP = 5.5;
+
+/** how much of the light a pane mirrors, looked at from `facing` (1: straight on), and by how much that is more than one surface of glass does; `double`: two panes, one behind the other */
+export const paneMirror = (facing: N, double: N): N => {
+  const one: N = mix(0.04, 1, float(1).sub(facing).pow(5)).toVar(), more: N = select(double, float(3), float(1)), all: N = one.mul(more.add(1)).div(one.mul(more).add(1)).toVar();
+  return vec2(all, all.sub(one));
+};
+
 export interface PaneOut {
   albedo: N;
   rough: N;
@@ -57,66 +63,16 @@ export interface PaneOut {
   slope: N;
 }
 
-/** a lamp in the picture (it stops at white) shines */
-const shine = (c: N): N => c.mul(smoothstep(0.82, 1, max(c.x, max(c.y, c.z))).mul(2.6).add(1));
+/** what a front's number says of the light under its ceiling (`rooms/fronts.ts` `lightOf`), as a share of the room's picture's */
+const lightOver = (seed: N, shop: N, x: N, y: N, rnd: PaneIn['rnd']): N => {
+  const r: N = rnd(seed, DICE.level).toVar(), full: N = float(uint(ALWAYS).shiftRight(uint(shop)).bitAnd(uint(1))), k: N = mix(mix(LEVEL[0], LEVEL[1], r.mul(float(1.6).sub(r.mul(0.6)))), mix(FULL[0], FULL[1], r.mul(float(1.6).sub(r.mul(0.6)))), full);
+  // (a row of them is not on: `OUT`)
+  const which: N = rnd(seed, OUT.dice).toVar(), row = (k: number): N => vec3(...OUT.rows[k]), out: N = select(which.lessThan(OUT.share[0]).or(full.greaterThan(0.5)), row(0), select(which.lessThan(OUT.share[1]), row(1), select(which.lessThan(OUT.share[2]), row(2), row(3)))).toVar();
+  const gone: N = smoothstep(out.z, out.z.add(OUT.over), x.mul(out.x).add(y.mul(out.y)));
+  return mix(vec3(...TUBES[0]), vec3(...TUBES[1]), rnd(seed, DICE.tube)).mul(k).mul(mix(1, OUT.left, gone)).mul(OVER).add(1 - OVER);
+};
 
-/**
- * What the ray sees of a shop's room, in the pictures from three sides: `p` = m from the room's middle and floor, `s` = the ray's
- * way sideways and up a metre in. Where the nearest picture does not show what the ray meets (it lies behind something there), the
- * next one is asked.
- */
-function lookIn(shops: THREE.Texture, p: N, s: N, which: N, pu: N, pv: N): N {
-  const speck: N = mix(float(0.5), grain(), gathering).toVar();
-  // which camera stood nearest to this ray (where two are alike the pixels take turns)
-  const from: N = p.x.div(FAR).sub(s.x).add(speck.sub(0.5).mul(0.12)).toVar(), first: N = step(SIDE / 2, from).sub(step(from, -SIDE / 2)).toVar();
-  const steps: N = mix(float(STEPS[1]), float(STEPS[0]), smoothstep(0.01, 0.032, pv)).toInt().toVar(), pace: N = float(1 - LAST).div(steps.toFloat()).toVar();
-  const cam: N = first.toVar(), a: N = vec2(0, 0).toVar(), b: N = vec2(0, 0).toVar(), size: N = vec2(1, 0.5).toVar(), corner: N = vec2(0, 0.5).toVar(), lod: N = float(0).toVar(), wide: N = float(1).toVar();
-  const place = (k: N): N => {
-    const q: N = a.add(b.mul(k)).div(vec2(ROOM[0], ROOM[1])).add(vec2(0.5, 0));
-    return corner.add(vec2(clamp(q.x, 0.012, 0.988), clamp(q.y, 0.006, 0.994)).mul(size));
-  };
-  const deep = (k: N): N => (texture(shops, place(k)) as N).depth(which).level(lod).a.mul(1 - DEEP).add(DEEP);
-  // Along the ray in one camera's picture: `found` = where it meets something (k), `off` = how far that lies from the ray there: ~0, or the ray went behind it.
-  // At most two cameras, one after the other: a loop, for written out twice it is twice the shader for the driver to make
-  const at: N = vec2(0, 0).toVar(), across: N = float(1).toVar(), least: N = float(9).toVar();
-  const k0: N = float(1).toVar(), over: N = float(0).toVar(), k: N = float(1).toVar(), best: N = float(9).toVar(), found: N = float(LAST).toVar(), off: N = float(0).toVar();
-  const a0: N = float(0).toVar(), b0: N = float(0).toVar(), ha: N = float(0).toVar(), hb: N = float(0).toVar();
-  Loop({ start: int(0), end: int(2), type: 'int', condition: '<', name: 'look' } as N, () => {
-    const aside: N = abs(cam);
-    // in the picture (m on the opening) the ray is a + b·k; the straight view fills the upper half of its layer, the other two share the lower
-    a.assign((vec2(cam.mul(SIDE * FAR), ROOM[1] / 2) as N).add(s.mul(FAR))), b.assign(p.sub(a));
-    size.assign(vec2(mix(float(1), float(0.5), aside), 0.5)), corner.assign(vec2(step(0.5, cam).mul(0.5), float(0.5).mul(float(1).sub(aside))));
-    wide.assign(max(pu.mul(size.x).mul(1024 / ROOM[0]), pv.mul(512 / ROOM[1]))), lod.assign(max(log2(wide), 0));
-    // Where it is behind something, the place is halved between the last step before that and this one; `jump` is then how far the surface
-    // leaps there. A small one is a surface: that is it. Behind an edge the ray may pass (a lamp, a rail, a table's leaf): it goes on and
-    // keeps the best it has met.
-    k0.assign(1), over.assign(0), k.assign(float(1).sub(speck.mul(pace))), best.assign(9), found.assign(LAST);
-    Loop({ start: int(0), end: steps, type: 'int', condition: '<', name: 'stride' } as N, () => {
-      const h: N = deep(k).sub(k).toVar();
-      If(h.greaterThan(0), () => {
-        a0.assign(k0), b0.assign(k), ha.assign(over), hb.assign(h);
-        for (let j = 0; j < 2; j++) {
-          const m: N = mix(a0, b0, clamp(ha.div(ha.add(hb).max(1e-5)), 0.2, 0.8)).toVar(), q: N = deep(m).sub(m).toVar();
-          If(q.greaterThan(0), () => void (b0.assign(m), hb.assign(q))).Else(() => void (a0.assign(m), ha.assign(q.negate())));
-        }
-        const jump: N = ha.add(hb).toVar();
-        If(jump.lessThan(best), () => void (best.assign(jump), found.assign(mix(a0, b0, clamp(ha.div(jump.max(1e-5)), 0, 1)))));
-        If(jump.lessThan(0.03), () => void Break());
-        over.assign(0);
-      }).Else(() => void over.assign(h.negate()));
-      k0.assign(k), k.subAssign(pace);
-    });
-    const miss: N = deep(found).sub(found).toVar();
-    found.addAssign(clamp(miss, -0.012, 0.012).mul(0.5)), off.assign(select(best.greaterThan(8), abs(miss), best));
-    If(off.lessThan(least), () => void (least.assign(off), at.assign(place(found)), across.assign(size.x), roomWay.assign(float(FAR).div(found).sub(FAR).max(0))));
-    If(off.lessThan(0.022), () => void Break());
-    cam.assign(select(abs(first).greaterThan(0.5), float(0), select(from.greaterThan(0), float(1), float(-1))));
-  });
-  const dx: N = vec2(pu.mul(across).div(ROOM[0]), 0), dy: N = vec2(0, pv.mul(0.5 / ROOM[1]));
-  return ((texture(shops, at) as N).depth(which) as N).grad(dx.mul(0.75), dy.mul(0.75)).rgb;
-}
-
-export function paneLook({ wall, face, grid, d, pu, pv, rooms, wide, tall, shops, mirrors, level, sky, intoRoom, rnd }: PaneIn, out: PaneOut): void {
+export function paneLook({ wall, face, grid, d, pu, pv, rooms, wide, tall, inside: near, level, sky, intoRoom, rnd }: PaneIn, out: PaneOut): void {
   const u: N = wall.x.toVar(), v: N = wall.y.toVar(), w: N = wall.z, h: N = wall.w, seed: N = floor(face.y.add(0.5)).toVar(), shop: N = floor(face.z.add(0.5)).toVar(), made: N = floor(face.w.add(0.5)).toVar(), light: N = grid.x;
   const macro = layerTexture('macro'), facing: N = clamp(d.z, 0, 1);
   If(made.equal(PANE.shutter), () => {
@@ -138,33 +94,55 @@ export function paneLook({ wall, face, grid, d, pu, pv, rooms, wide, tall, shops
     out.rough.assign(streak.mul(0.25).add(0.46)), out.metal.assign(0.2);
   }).Else(() => {
     // ---- one room behind the front, or several side by side behind a long one
-    const parts: N = max(floor(w.div(7.8).add(0.55)), 1), span: N = w.div(parts).toVar(), k: N = clamp(floor(u.div(span)), 0, parts.sub(1)).toVar();
+    const parts: N = max(ceil(w.div(WIDEST).sub(0.001)), 1), span: N = w.div(parts).toVar(), k: N = clamp(floor(u.div(span)), 0, parts.sub(1)).toVar();
     // (as large as it is; a front wider than the room, or higher, stretches it. A narrower one shows a part of it)
     const sx: N = min(float(ROOM[0]).div(span), 1).toVar(), sy: N = min(float(ROOM[1]).div(h.add(0.02)), 1).toVar();
-    const x: N = u.sub(k.add(0.5).mul(span)).mul(sx).add(max(float(ROOM[0]).sub(span), 0).mul(rnd(seed, k.add(3), 81).sub(0.5))).toVar(), y: N = max(v, 0).mul(sy).toVar();
-    // (the halls of offices and hotels stand in a row at some houses: every other one is the other way round. What is written there is too small to be read)
-    const way: N = select(shop.greaterThan(SHOP.reception - 0.5).and(rnd(seed, k.add(3), 83).lessThan(0.5)), float(-1), float(1)).toVar();
-    const seen: N = vec3(0).toVar();
-    if (shops) seen.assign(lookIn(shops, vec2(x.mul(way), y), vec2(d.x.mul(sx).mul(way), d.y.mul(sy)).div(d.z), shop.toInt(), pu.mul(sx), pv.mul(sy))), roomWay.divAssign(d.z);
-    else {
-      const at: N = intoRoom(vec2(x.mul(way).add(ROOM[0] / 2), y), vec3(d.x.mul(sx).mul(way), d.y.mul(sy), d.z), vec3(ROOM[0], ROOM[1], 5.5)).toVar(), lod: N = max(log2(max(pu.mul(sx).div(ROOM[0]).mul(wide), pv.mul(sy).div(ROOM[1]).mul(tall))).sub(0.4), 0).toVar();
-      const half: N = exp2(ceil(lod)).mul(0.5), m: N = vec2(half.div(wide), half.div(tall));
-      at.assign(clamp(at, m, vec2(1, 1).sub(m)));
-      seen.assign((texture(rooms, vec2(fract(shop.div(4)).add(at.x.div(4)), float(1).sub(floor(shop.div(4)).add(float(1).sub(at.y)).div(8)))) as N).level(lod).rgb);
+    const x: N = u.sub(k.add(0.5).mul(span)).mul(sx).add(max(float(ROOM[0]).sub(span), 0).mul(rnd(seed, k.add(3), DICE.aside).sub(0.5)).mul(step(0.5, abs(shop.sub(CENTRED))))).toVar(), y: N = max(v, 0).mul(sy).toVar();
+    // (every other one is the other way round. What is written in a shop could be read where it does not stand there near the eye: then only the halls are)
+    const way: N = select(shop.greaterThan(near ? -1 : SHOP.reception - 0.5).and(rnd(seed, k.add(3), DICE.turned).lessThan(0.5)), float(-1), float(1)).toVar();
+    const p: N = vec2(x.mul(way).add(ROOM[0] / 2), y).toVar(), r: N = vec3(d.x.mul(sx).mul(way), d.y.mul(sy), d.z).toVar();
+    const at: N = intoRoom(p, r, vec3(ROOM[0], ROOM[1], DEEP)).toVar(), lod: N = max(log2(max(pu.mul(sx).div(ROOM[0]).mul(wide), pv.mul(sy).div(ROOM[1]).mul(tall))).sub(0.4), 0).toVar();
+    const half: N = exp2(ceil(lod)).mul(0.5), m: N = vec2(half.div(wide), half.div(tall));
+    at.assign(clamp(at, m, vec2(1, 1).sub(m)));
+    const seen: N = (texture(rooms, vec2(fract(shop.div(4)).add(at.x.div(4)), float(1).sub(floor(shop.div(4)).add(step(15.5, shop).mul(4)).add(float(1).sub(at.y)).div(ROOM_ROWS)))) as N).level(lod).rgb;
+    const there: N = vec3(0, 0, 0).toVar(), covered: N = float(0).toVar();
+    there.assign(seen);
+    // ---- what stands at the window: a card before the box, a piece of it where the front's number has one there (`rooms/fronts.ts` `pieceIs`)
+    const card: N = p.add(r.xy.div(r.z).mul(DISPLAY.at)).toVar(), piece: N = clamp(floor(card.x.div(DISPLAY.wide)), 0, DISPLAY.pieces - 1).toVar(), bars_: N = step(abs(made.sub(PANE.barred)), 0.5).toVar();
+    If(shop.lessThan(DISPLAY.shops - 0.5).and(card.y.lessThan(DISPLAY.card[1])).and(card.x.greaterThan(0)).and(card.x.lessThan(ROOM[0])).and(card.y.greaterThan(0)), () => {
+      // (m along the front from the piece's middle to the door's)
+      const off: N = piece.sub((DISPLAY.pieces - 1) / 2).mul(DISPLAY.wide).mul(way).sub(max(float(ROOM[0]).sub(span), 0).mul(rnd(seed, k.add(3), DICE.aside).sub(0.5))).div(sx).add(k.add(0.5).mul(span)).sub(grid.y).toVar();
+      const free: N = max(bars_.mul(step(-0.5, grid.w)), step(grid.z.mul(0.5).add(DISPLAY.free), abs(off)).mul(float(1).sub(bars_))), is: N = free.mul(step(rnd(seed, piece.add(DICE.piece), k), DISPLAY.share)).toVar();
+      const cell: N = shop.mul(2).add(step(0.5, rnd(seed, DICE.set, k))).toVar(), line: N = floor(cell.div(8)), one: N = vec2(wide / 2 / DISPLAY.card[0], tall / 2 / DISPLAY.card[1]);
+      const less: N = clamp(log2(max(pu.mul(sx).mul(one.x), pv.mul(sy).mul(one.y))).sub(0.3), 0, 4).toVar(), rim: N = exp2(ceil(less)).mul(0.5), edge: N = vec2(rim.div(wide / 2), rim.div(tall / 2)).toVar();
+      const spot: N = clamp(card.div(vec2(...DISPLAY.card)), edge, vec2(1, 1).sub(edge));
+      const shown: N = (texture(rooms, vec2(cell.sub(line.mul(8)).add(spot.x).div(8), float(1).sub(line.add(1).sub(spot.y).mul(0.5).add(ROOM_ROWS - 2).div(ROOM_ROWS)))) as N).level(less).toVar();
+      covered.assign(shown.w.mul(is)), there.assign(mix(seen, shown.rgb, covered));
+    });
+    // (how far behind the glass the box is there: its back, or the wall, floor or ceiling the ray meets before)
+    const deep: N = min(float(DEEP).div(d.z), min(select(r.x.greaterThan(0), float(ROOM[0]).sub(p.x), p.x).div(max(abs(r.x), 1e-3)), select(r.y.greaterThan(0), float(ROOM[1]).sub(p.y), p.y).div(max(abs(r.y), 1e-3)))).max(0).toVar();
+    deep.assign(mix(deep, float(DISPLAY.at).div(d.z), step(0.5, covered)));
+    const inside: N = shine(there).mul(lightOver(seed, shop, p.x.add(r.x.mul(deep)).div(ROOM[0]), d.z.mul(deep).div(DEEP), rnd)).mul(level.mul(light).mul(roomStrength(shop).x).mul(1.45).add(sky.mul(0.16))).toVar();
+    const eyeTo: N = (positionWorld as N).sub(cameraPosition).length().toVar(), away: N = (positionView as N).z.negate().toVar();
+    paneSeen.assign(away.mul(deep.div(eyeTo).add(1)));
+    if (near) {
+      const room: N = roomSeen(near).toVar(), share: N = roomShare(eyeTo).mul(step(away.sub(0.05), room.w)).mul(step(room.w, away.add(12))).toVar();
+      inside.assign(mix(inside, room.xyz, share)), paneSeen.assign(select(share.greaterThan(0.5), room.w, paneSeen));
     }
-    const inside: N = shine(seen).mul(level.mul(light).mul(1.45).add(sky.mul(0.16))).mul(rnd(seed, 61).mul(0.4).add(0.8)).toVar();
     // ---- the glass before it: it mirrors the street, more the flatter one looks at it; a film of dust, streaks where it was wiped.
     // Through an open door one looks straight in
-    const open: N = grid.w.mul(step(abs(u.sub(grid.y)), grid.z.mul(0.5))).toVar(), glass: N = float(1).sub(open).toVar();
+    const open: N = max(grid.w, 0).mul(step(abs(u.sub(grid.y)), grid.z.mul(0.5))).toVar(), glass: N = float(1).sub(open).toVar();
     const film: N = texture(macro, vec2(u.div(1.7), v.div(2.9)).add(seed.mul(0.23))).toVar();
-    const f0: N = float(1).sub(facing).pow(5).toVar(), mirrored: N = mix(0.075, 1, f0).mul(glass).toVar();
-    if (shops && !mirrors) {
-      const n: N = (normalWorldGeometry as N).add(vec3(film.r.sub(0.5), film.g.sub(0.5), film.b.sub(0.5)).mul(0.012)).normalize();
-      out.emit.assign(cityFronts(positionWorld, (reflect as N)((positionWorld as N).sub(cameraPosition).normalize(), n)).mul(mirrored));
-    }
-    out.emit.addAssign(inside.mul(float(1).sub(mirrored)).mul(mix(1, float(0.93).sub(film.g.mul(0.08)), glass)));
+    const mirrored: N = paneMirror(facing, made.equal(PANE.hall)).x.mul(glass).toVar();
+    out.emit.assign(inside.mul(float(1).sub(mirrored)).mul(mix(1, float(0.93).sub(film.g.mul(0.08)), glass)));
     // (dust and drops on the pane take the light of the street, most at its foot)
     out.albedo.assign(vec3(0.02, 0.021, 0.02).mul(film.r.add(0.4)).add(vec3(0.05, 0.048, 0.044).mul(exp(v.div(-0.25)).mul(film.b))).mul(glass));
     out.rough.assign(mix(0.95, mix(float(0.05), float(0.03), wetness), glass));
+    // the wooden bars before it where they are no longer built: as much of the pixel as they cover, the wider the more from the side one looks
+    const slant: N = clamp(d.x.div(max(d.z, 0.05)), -2, 2).toVar(), hidden: N = min(abs(slant).mul(BARS.out).add(BARS.wide), max(grid.z, 0.05)), lies: N = u.sub(grid.y).add(BARS.wide / 2).sub(slant.mul(select(slant.greaterThan(0), float(0.012), float(0.012 + BARS.out))));
+    const bars: N = clamp(train(lies, pu, max(grid.z, 0.05), float(0), hidden), 0, 1).mul(bars_).mul(step(BARS.far, (positionWorld as N).xz.sub((cameraPosition as N).xz).length()))
+      .mul(smoothstep(pv.mul(0.5), pv.mul(-0.5), v.sub(min(h.sub(0.16), 2.12)))).toVar();
+    out.emit.mulAssign(float(1).sub(bars)), out.albedo.assign(mix(out.albedo, vec3(0.069, 0.028, 0.012), bars)), out.rough.assign(mix(out.rough, 0.7, bars));
+    paneSeen.mulAssign(step(bars, 0.6)), paneGlass.assign(glass.mul(float(1).sub(bars)));
   });
 }

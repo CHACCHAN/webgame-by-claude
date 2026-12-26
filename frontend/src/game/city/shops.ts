@@ -5,12 +5,13 @@ import { USE, type Building, type Wall } from './format';
 import { FRONT, HAS } from './fronts';
 import { machine } from './furniture';
 import { crown, frontBoards, glassStrip, roofBoard } from './bigBoards';
-import { PANE, glaze } from './glazing';
+import { PANE, frontRoom, glaze, type Drape } from './glazing';
 import type { Board, Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, linear, paint, type Paint, type Solids, type V3 } from './mesh';
 import { dressing, passage, pasted } from './papers';
+import { coatOf, lightOf, outOf } from './rooms/fronts';
 import { bar } from './shapes';
-import { BLADES, CASE, MAKE, SHOP, SQUARE, TENANTS, UPSTAIRS, burns, fascia, signCell, signUv, type Region } from './signs';
+import { BLADES, CASE, HALL, MAKE, SHOP, SQUARE, TENANTS, UPSTAIRS, burns, fascia, signCell, signUv, type Region } from './signs';
 import type { Spots } from './things/spots';
 import stands from './things/stands.json';
 
@@ -25,6 +26,8 @@ export interface FrontOut {
   names: Map<string, number[]>;
   /** where loose things may stand before it (`things/`): there the lit stands are among them */
   spots?: Spots;
+  /** what lies flat on the paving (a door's mat) */
+  drape?: Drape;
 }
 /** the first of a few draws that does not hang within `r` m of here yet */
 function fresh(out: FrontOut, region: Region | 'over' | 'stand', f: Plane, u: number, r: number, draw: () => number): number {
@@ -42,6 +45,35 @@ function fresh(out: FrontOut, region: Region | 'over' | 'stand', f: Plane, u: nu
   }
   const key = region + best, at = out.names.get(key);
   at ? at.push(x, z) : out.names.set(key, [x, z]);
+  return best;
+}
+/** m: how far apart two shops of a kind stand at least (nobody opens a chemist's beside a chemist's; bars and noodle shops seek each other's company), and who moves in where one would be too many */
+const APART: Record<number, number> = { [SHOP.store]: 130, [SHOP.drugs]: 130, [SHOP.bank]: 160, [SHOP.parlour]: 120, [SHOP.arcade]: 110, [SHOP.electronics]: 90, [SHOP.books]: 90, [SHOP.flowers]: 90, [SHOP.bakery]: 70, [SHOP.salon]: 45, [SHOP.cafe]: 45, [SHOP.clothes]: 28, [SHOP.ramen]: 32, [SHOP.izakaya]: 18 };
+const INSTEAD = [SHOP.izakaya, SHOP.cafe, SHOP.clothes, SHOP.ramen, SHOP.salon, SHOP.bakery, SHOP.books, SHOP.clothes, SHOP.electronics, SHOP.flowers];
+/** `cell` (2 × kind + which of two), or another kind where one of its kind stands too near */
+export function apart(names: FrontOut['names'], x: number, z: number, cell: number, seed: number): number {
+  let best = cell, far = -1;
+  for (let k = 0; k < 9 && far < 1; k++) {
+    const c = k ? 2 * INSTEAD[Math.floor(hash(seed, 40 + k) * INSTEAD.length)] + (cell & 1) : cell, at = names.get(`kind${c >> 1}`), least = APART[c >> 1] ?? 0;
+    let d = 1e9;
+    if (at) for (let j = 0; j < at.length; j += 2) d = Math.min(d, Math.hypot(at[j] - x, at[j + 1] - z));
+    if (d / Math.max(least, 1e-6) > far) (best = c), (far = d / Math.max(least, 1e-6));
+  }
+  const key = `kind${best >> 1}`, at = names.get(key);
+  at ? at.push(x, z) : names.set(key, [x, z]);
+  return best;
+}
+/** the number a room behind glass is laid out by (its paint, which lamps are on: `rooms/fronts.ts`): `seed`, or one of seven others where a room of that look is near already */
+export function roomOf(names: FrontOut['names'], x: number, z: number, cell: number, seed: number): number {
+  let best = seed, far = -1;
+  for (let k = 0; k < 8 && far < 60; k++) {
+    const n = (seed + 512 * k) % 4096, at = names.get(`room${cell}/${coatOf(n, cell)}/${outOf(n, cell)}`);
+    let d = 1e9;
+    if (at) for (let j = 0; j < at.length; j += 2) d = Math.min(d, Math.hypot(at[j] - x, at[j + 1] - z));
+    if (d > far) (best = n), (far = d);
+  }
+  const key = `room${cell}/${coatOf(best, cell)}/${outOf(best, cell)}`, at = names.get(key);
+  at ? at.push(x, z) : names.set(key, [x, z]);
   return best;
 }
 /** `n` tenants of a house of so many floors, none twice, the lowest first: plates of N */
@@ -159,6 +191,23 @@ const TRADES: Record<number, Trade> = {
   [SHOP.reception]: { pane: PANE.hall, base: 0.08, frame: DARK, glow: [0.7, 0.5, 0.3] },
   [SHOP.lobby]: { pane: PANE.hall, base: 0.06, frame: STEEL, glow: [0.5, 0.43, 0.33] },
 };
+/**
+ * The halls behind the glass of houses, by what a house is and how high: the big one with its gates only where thousands go to work. A house has one hall;
+ * a front too long for it goes on with others that belong to such a house. Each: how much of a big hall's light comes out of it.
+ */
+const HALLS: Record<number, number> = { [SHOP.lobby]: 1, [SHOP.reception]: 1, [HALL.entry]: 0.65, [HALL.flats]: 0.5, [HALL.late]: 0.18, [HALL.clinic]: 1.3, [HALL.inn]: 0.75, [HALL.stone]: 0.4, [HALL.stair]: 0.6, [HALL.garden]: 0.45 };
+const BIG = [SHOP.lobby, HALL.stone, HALL.late, SHOP.lobby, HALL.garden, HALL.stone], MIDDLING = [HALL.entry, HALL.stone, HALL.late, HALL.entry, HALL.clinic], SMALL = [HALL.entry, HALL.stair, HALL.clinic, HALL.entry, HALL.late];
+const GOOD = [HALL.garden, HALL.flats, HALL.stone, HALL.flats], PLAIN = [HALL.flats, HALL.stair, HALL.entry, HALL.flats, HALL.stair], BESIDE = [HALL.stone, HALL.late, HALL.garden];
+/** what is behind the narrow way in beside the shops: mostly the stair, else the few steps to a lift */
+const WAYS_UP = [HALL.stair, HALL.stair, HALL.entry, HALL.stair, HALL.late, HALL.stair, HALL.flats];
+export function hallOf(use: number, storeys: number, seed: number, aside: number): number {
+  const r = hash(seed, 91), of = (list: readonly number[], x = r) => list[Math.floor(x * list.length)];
+  if (use === USE.hotel) return aside ? of([HALL.inn, HALL.stone, HALL.garden], (r + 0.37 * Math.abs(aside)) % 1) : storeys > 7 && r < 0.6 ? SHOP.reception : HALL.inn;
+  const main = use === USE.flats ? of(storeys > 8 ? GOOD : PLAIN) : of(storeys > 10 ? BIG : storeys > 5 ? MIDDLING : SMALL);
+  if (!aside) return main;
+  const rest = BESIDE.filter((h) => h !== main);
+  return rest[(Math.floor(r * 7) + Math.abs(aside)) % rest.length];
+}
 const NIGHT = [SHOP.izakaya, SHOP.izakaya, SHOP.izakaya, SHOP.ramen, SHOP.ramen, SHOP.reception, SHOP.reception, SHOP.arcade, SHOP.parlour, SHOP.store, SHOP.drugs, SHOP.cafe, SHOP.electronics, SHOP.clothes, SHOP.izakaya];
 const DAY = [SHOP.store, SHOP.drugs, SHOP.cafe, SHOP.clothes, SHOP.books, SHOP.salon, SHOP.salon, SHOP.bank, SHOP.flowers, SHOP.bakery, SHOP.ramen, SHOP.izakaya, SHOP.electronics];
 
@@ -178,7 +227,7 @@ export function hasFront(b: Building, l: Look, w: Wall, L: number, face: Face) {
  * The ground floor of one wall, from `foot` up to the first storey (`l.ground`): shops between pillars, or a hall.
  * `floorAt(x, z)`: the street's height there (m).
  */
-export function streetFront(out: FrontOut, f: Plane, b: Building, l: Look, w: Wall, face: Face, foot: number, floorAt: (x: number, z: number) => number) {
+export function streetFront(out: FrontOut, f: Plane, b: Building, l: Look, w: Wall, face: Face, foot: number, floorAt: (x: number, z: number) => number, street?: (x: number, z: number) => number) {
   const d = new Dice(face.seed * 977 + Math.round(f.L * 100)), { walls } = out, L = f.L, G = l.ground, plain: Face = { ...face, has: face.has & ~(HAS.shop | HAS.shutter | HAS.lobby) };
   const lively = l.life, office = (face.has & HAS.lobby) !== 0;
   const wall = (u0: number, u1: number, y0: number, y1: number) => {
@@ -187,7 +236,7 @@ export function streetFront(out: FrontOut, f: Plane, b: Building, l: Look, w: Wa
   // ---- what stands along it: pillars, the way up, shops
   const edge = Math.min(0.35, L * 0.06), up = !office && l.storeys >= 3 && L > 5.2, wayUp = up ? 1.5 : 0, upLeft = d.chance(0.5), room = L - 2 * edge - (up ? wayUp + 0.3 : 0);
   // (a hall the whole front long is a big office house's or a hotel's; the others have a door in a bay or two of theirs, and beside it what the wall has up there)
-  if (office && !(l.storeys > 10 ? b.use === USE.office || b.use === USE.hotel : b.use === USE.hotel && l.storeys > 5)) return entry(out, f, b, l, face, plain, foot, floorAt, d, wall);
+  if (office && !(l.storeys > 10 ? b.use === USE.office || b.use === USE.hotel : b.use === USE.hotel && l.storeys > 5)) return entry(out, f, b, l, face, plain, foot, floorAt, d, wall, street);
   const wide = office ? 7.5 : lively > 0.6 ? d.range(4.2, 6.2) : d.range(4.6, 7), n = Math.max(1, Math.round(room / wide)), pillar = 0.28, unit = (room - pillar * (n - 1)) / n;
   const spans: { u0: number; u1: number; up: boolean }[] = [];
   let u = edge;
@@ -204,8 +253,8 @@ export function streetFront(out: FrontOut, f: Plane, b: Building, l: Look, w: Wa
       wall(s.u0, s.u1, foot, G);
       continue;
     }
-    if (s.up) stairs(out, f, l, s.u0, s.u1, y0, Math.min(head, y0 + 2.4), d, wall, foot, G);
-    else shop(out, f, b, l, s.u0, s.u1, y0, head, d, wall, foot, G, office, k);
+    if (s.up) stairs(out, f, b, l, s.u0, s.u1, y0, Math.min(head, y0 + 2.4), d, wall, foot, G);
+    else shop(out, f, b, l, s.u0, s.u1, y0, head, d, wall, foot, G, office ? hallOf(b.use, l.storeys, l.seed, k - (spans.length >> 1)) : 0, k, street);
   }
   wall(last, L, foot, G);
   void w;
@@ -214,7 +263,7 @@ export function streetFront(out: FrontOut, f: Plane, b: Building, l: Look, w: Wa
 type WallPart = (u0: number, u1: number, y0: number, y1: number) => void;
 
 /** The way into an office house of a few storeys, or into a house of flats: one door as wide as that needs, between two of the front's own joints; the ground floor's windows go on beside it. */
-function entry(out: FrontOut, f: Plane, b: Building, l: Look, face: Face, plain: Face, foot: number, floorAt: (x: number, z: number) => number, d: Dice, bare: WallPart) {
+function entry(out: FrontOut, f: Plane, b: Building, l: Look, face: Face, plain: Face, foot: number, floorAt: (x: number, z: number) => number, d: Dice, bare: WallPart, street?: (x: number, z: number) => number) {
   const L = f.L, G = l.ground, home = b.use === USE.flats, bw = L / face.bays, W = Math.min(L - 0.7, home ? d.range(1.9, 2.8) : d.range(2.4, 4.2)), m = Math.min(face.bays, Math.max(1, Math.ceil((W + 0.3) / bw)));
   const k = d.chance(0.45) ? Math.floor((face.bays - m) / 2) : d.chance(0.5) ? 0 : face.bays - m, a = k * bw, b1 = a + m * bw, u0 = (a + b1 - W) / 2, u1 = u0 + W, mid = (u0 + u1) / 2;
   const y0 = Math.min(1.2, Math.max(-0.7, floorAt(f.x(mid, 0.4), f.z(mid, 0.4)) - f.zero)) + 0.02, head = Math.min(G - 0.3, y0 + d.range(2.25, home ? 2.5 : 2.9));
@@ -227,7 +276,7 @@ function entry(out: FrontOut, f: Plane, b: Building, l: Look, face: Face, plain:
     for (let i = Math.round(p / bw); i < Math.round(q / bw); i++) piece(Math.max(p, i * bw), Math.min(q, (i + 1) * bw), hash(face.seed, i, 87) < 0.4);
   };
   if (head - y0 < 1.9 || W < 1.2) return wall(0, L);
-  wall(0, a), bare(a, u0, foot, G), shop(out, f, b, l, u0, u1, y0, head, d, bare, foot, G, true, 0), bare(u1, b1, foot, G), wall(b1, L);
+  wall(0, a), bare(a, u0, foot, G), shop(out, f, b, l, u0, u1, y0, head, d, bare, foot, G, hallOf(b.use, l.storeys, l.seed, 0), 0, street), bare(u1, b1, foot, G), wall(b1, L);
 }
 
 /** the reveals of an opening set back into the wall, and its glass */
@@ -236,26 +285,30 @@ function opening(out: FrontOut, f: Plane, u0: number, u1: number, y0: number, y1
   solids.quad(f.p(u0, y0, 0), f.p(u0, y0, o), f.p(u0, y1, o), f.p(u0, y1, 0), frame), solids.quad(f.p(u1, y0, o), f.p(u1, y0, 0), f.p(u1, y1, 0), f.p(u1, y1, o), frame);
   solids.quad(f.p(u0, y1, o), f.p(u1, y1, o), f.p(u1, y1, 0), f.p(u0, y1, 0), frame), solids.quad(f.p(u0, y0, 0), f.p(u1, y0, 0), f.p(u1, y0, o), f.p(u0, y0, o), frame);
   walls.pane(f.p(u0, y0, o), f.p(u1, y0, o), f.p(u1, y1, o), f.p(u0, y1, o), [0, 0, u1 - u0, y1 - y0], u1 - u0, y1 - y0, seed, cell, pane, light);
+  frontRoom(walls, f, u0, y0, o, u1 - u0, y1 - y0, seed, cell, light);
 }
 
-function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: number, y0: number, head: number, d: Dice, wall: WallPart, foot: number, G: number, office: boolean, k: number) {
+function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: number, y0: number, head: number, d: Dice, wall: WallPart, foot: number, G: number, office: number, k: number, street?: (x: number, z: number) => number) {
   const { walls, solids, low, glows } = out, seed = Math.floor(d.next() * 4096), life = l.life, w = u1 - u0, mid = (u0 + u1) / 2;
   const big = b.use === USE.hotel ? SHOP.reception : SHOP.lobby;
-  const cell = office ? 2 * big + d.int(2) : fresh(out, 'H', f, mid, 75, () => 2 * (life > 0.62 ? d.pick(d.chance(0.72) ? NIGHT : DAY) : d.pick(DAY)) + d.int(2)), kind = cell >> 1, t = TRADES[kind];
+  const cell = office ? 2 * big + d.int(2) : apart(out.names, f.x(mid), f.z(mid), fresh(out, 'H', f, mid, 75, () => 2 * (life > 0.62 ? d.pick(d.chance(0.72) ? NIGHT : DAY) : d.pick(DAY)) + d.int(2)), seed), kind = cell >> 1, t = TRADES[kind];
   const shut = !office && d.chance(life > 0.8 ? 0.06 : life > 0.5 ? 0.16 : 0.42);
-  const told = out.spots?.shop(f, u0, u1, cell, shut, office, life);
+  const told = out.spots?.shop(f, u0, u1, cell, shut, office > 0, life);
   // (its look has dice of its own: which shops there are, and what stands before them, does not change with it)
   const q = new Dice(seed ^ 0x2d35);
   // (of those that are closed some have no shutter down: a dark room behind the glass, a lamp left on far back)
   const dark = shut && t.pane !== PANE.open && q.chance(0.35), pane = shut && !dark ? PANE.shutter : t.pane, light = dark ? q.range(0.012, 0.05) : shut ? 0 : 1, frame = pane === PANE.shutter ? ALU : t.frame;
   wall(u0, u1, head, G);
+  const inner = pane === PANE.shutter ? seed : roomOf(out.names, f.x(mid), f.z(mid), office || kind, seed);
   // (over a wall under the windows; at the door it goes down to the threshold)
   let last = u0;
   const under = (a: number, b: number) => (wall(last, a, foot, y0), wall(a, b, foot, y0 + (pane === PANE.shutter ? 0.02 : Math.min(t.base, head - y0 - 1.4))), (last = b));
-  const way = glaze(walls, solids, low, f, { u0, u1, y0, head, pane, base: t.base, frame, deep: pane === PANE.open ? 0.3 : 0.16, seed, room: kind, light }, q, under);
+  const way = glaze(walls, solids, low, f, { u0, u1, y0, head, pane, base: t.base, frame, deep: pane === PANE.open ? 0.3 : 0.16, seed: inner, room: office || kind, light }, q, under, street && ((u, o) => street(f.x(u, o), f.z(u, o)) - f.zero), out.drape);
   wall(last, u1, foot, y0);
   if (told) told.door = way.u;
-  if (!shut) glow(glows, f, mid, w / 2, (y0 + head) / 2, 0, t.glow, w * (head - y0 - t.base) * 0.32, (head - y0 - t.base) / 2, INSIDE, 0);
+  // (the pavement gets what its own lamps give: `rooms/fronts.ts` says how many a shop has on, and of which colour)
+  const own = lightOf(inner, office || kind), sent = HALLS[office] ?? 1;
+  if (!shut) glow(glows, f, mid, w / 2, (y0 + head) / 2, 0, [t.glow[0] * own[0], t.glow[1] * own[1], t.glow[2] * own[2]], w * (head - y0 - t.base) * 0.32 * sent, (head - y0 - t.base) / 2, INSIDE * sent, 0);
   if (office) {
     // a hall has its name on the wall beside it, or nothing
     if (k === 0 && G - head > 0.75) f.board(walls, 'H', 2 * SHOP.lobby + d.int(2), mid - 1.3, mid + 1.3, head + 0.1, head + 0.75, 0.03);
@@ -352,10 +405,10 @@ function awning(s: Solids, f: Plane, u0: number, u1: number, y: number, colours:
       if (up) s.index.push3(o, o + 1, o + 2), s.index.push3(o, o + 2, o + 3);
       else s.index.push3(o, o + 2, o + 1), s.index.push3(o, o + 3, o + 2);
     }
-    // the valance: two waves a stripe, blown in or out a little
+    // the valance: two waves a stripe, blown in or out a little (sewn on a little over the edge: the lit shop shone through the seam as a row of dots)
     const e = dyed(c, 1), top = y - drop;
     for (let j = 0; j < 2; j++) {
-      const p = a + (j * w) / 2, q = p + w / 2, m = (p + q) / 2, lean = 0.02 * Math.sin(p * 2.3), v = (u: number, h: number): V3 => f.p(u, top - h, deep + (h / flap) * lean), P = [v(p, 0), v(p, flap * 0.86), v(m, flap), v(q, flap * 0.86), v(q, 0)];
+      const p = a + (j * w) / 2, q = p + w / 2, m = (p + q) / 2, lean = 0.02 * Math.sin(p * 2.3), v = (u: number, h: number): V3 => f.p(u, top - h, deep + (h / flap) * lean), P = [v(p, -0.003), v(p, flap * 0.86), v(m, flap), v(q, flap * 0.86), v(q, -0.003)];
       s.quad(P[1], P[3], P[4], P[0], e), s.tri(P[1], P[2], P[3], e), s.quad(P[3], P[1], P[0], P[4], c), s.tri(P[3], P[2], P[1], c);
     }
   }
@@ -367,14 +420,40 @@ function awning(s: Solids, f: Plane, u0: number, u1: number, y: number, colours:
   bar(s, f.p(u0, y - drop - 0.005, deep - 0.01), f.p(u1, y - drop - 0.005, deep - 0.01), 0.016, 0.016, 6, STEEL);
 }
 
+/** m from the wall `f` at `u` straight into the house until its next wall: at a sharp corner a recess would come out on the other street. `ring`: the outline (cm) */
+export function depthAt(ring: readonly number[], f: Plane, u0: number, u1 = u0, skip?: (key: string, way: number, deep: number) => boolean): number {
+  const n = ring.length / 2, x = f.x(u0), z = f.z(u0), wide = u1 - u0;
+  let far = 99;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, ax = ring[2 * i] / 100 - x, az = ring[2 * i + 1] / 100 - z, bx = ring[2 * j] / 100 - x, bz = ring[2 * j + 1] / 100 - z;
+    // (along the wall, and how far in: the part of the edge that lies behind `u0` to `u1`)
+    const a = ax * f.rx + az * f.rz, b = bx * f.rx + bz * f.rz, p = -(ax * f.nx + az * f.nz), q = -(bx * f.nx + bz * f.nz);
+    if (Math.max(a, b) < 0 || Math.min(a, b) > wide || Math.abs(a - b) < 1e-4 || skip?.(edgeOf(ring, j, i), (a - b) / Math.hypot(b - a, q - p), (p + q) / 2)) continue;
+    for (const u of [Math.min(wide, Math.max(0, a)), Math.min(wide, Math.max(0, b))]) {
+      const t = p + ((q - p) * (u - a)) / (b - a);
+      if (t > 0.02) far = Math.min(far, t);
+    }
+  }
+  return far;
+}
+const edgeOf = (ring: readonly number[], i: number, j: number) => `${ring[2 * i]},${ring[2 * i + 1]},${ring[2 * j]},${ring[2 * j + 1]}`;
+/** … and to the walls of the house's own pieces that stand on the ground inside its outline (`pieces` in houses.ts): where no piece lies beside them
+ * and they are not the outline's own wall over the shops (`way`: 1 = it runs as the front does) */
+export function roomBehind(b: Building, f: Plane, u0: number, u1: number): number {
+  const all = new Set<string>();
+  for (const r of b.roofs) for (let i = 0, n = r.ring.length / 2; i < n; i++) all.add(edgeOf(r.ring, i, (i + 1) % n));
+  return b.roofs.reduce((least, r) => Math.min(least, depthAt(r.ring, f, u0, u1, (key, way, deep) => all.has(key) || (way > 0.7 && deep - way < 0.6))), depthAt(b.ring, f, u0, u1));
+}
+
 /** the way up to the other floors: a lit recess with a lift's door, the tenants' plates beside it */
-function stairs(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, y0: number, head: number, d: Dice, wall: WallPart, foot: number, G: number) {
-  const { walls, solids, glows } = out, deep = 1.1;
+function stairs(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: number, y0: number, head: number, d: Dice, wall: WallPart, foot: number, G: number) {
+  const { walls, solids, glows } = out, deep = Math.max(0.12, Math.min(1.1, roomBehind(b, f, u0, u1) - 0.1)), lens = [-0.64 * deep, -0.36 * deep];
   out.spots?.keep(f, u0, u1, 1.4);
   wall(u0, u1, foot, y0), wall(u0, u1, head, G);
-  opening(out, f, u0, u1, y0, head, deep, paint(d.pick(['#a9a397', '#8d8880', '#b9b0a0']), STUFF.tile), Math.floor(d.next() * 4096), SHOP.lobby, PANE.hall, 0.8);
+  const way = WAYS_UP[Math.floor(hash(l.seed, 92) * WAYS_UP.length)], tiles = paint(d.pick(['#a9a397', '#8d8880', '#b9b0a0']), STUFF.tile);
+  opening(out, f, u0, u1, y0, head, deep, tiles, roomOf(out.names, f.x((u0 + u1) / 2), f.z((u0 + u1) / 2), way, Math.floor(d.next() * 4096)), way, PANE.hall, 0.8);
   const mid = (u0 + u1) / 2, q = 0.16;
-  solids.quad(f.p(mid - q, head - 0.012, -0.7), f.p(mid + q, head - 0.012, -0.7), f.p(mid + q, head - 0.012, -0.4), f.p(mid - q, head - 0.012, -0.4), LENS);
+  solids.quad(f.p(mid - q, head - 0.012, lens[0]), f.p(mid + q, head - 0.012, lens[0]), f.p(mid + q, head - 0.012, lens[1]), f.p(mid - q, head - 0.012, lens[1]), LENS);
   glow(glows, f, mid, 0.6, 1.4, 0, [0.9, 0.85, 0.72], 1.1, (head - y0) / 2, 0.9, 0);
   const inside = new Dice(l.seed * 37 + Math.round(mid * 100));
   if (l.life < 0.25) return passage(out, f, u0, u1, y0, head, deep, [], inside);
