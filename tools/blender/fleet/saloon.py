@@ -57,7 +57,7 @@ def build(id='saloon', taxi=False):
     mouth = ln(f((0, 0.395), (0.54, 0.395), (0.620, 0.350), (0.560, 0.290), (0, 0.275)), r=0.03)
     G, M_, LAMP = F.raw(0.003, 0.010), F.raw(0.003, 0.010), F.raw(0.0025, 0.010)
     p = v.front(holes=[[(lamp, LAMP)]], gaps=[(grille, G), (mouth, M_)], seams=[ln(s((1.930, 0.650), (1.860, 0.622), (1.798, 0.600)))])
-    X.head_lamp(v, p, LAMP, lamp, kind='bowl' if taxi else 'eyes', inside='lamp_grey' if taxi else 'lamp_dark')
+    X.head_lamp(v, p, LAMP, lamp, kind='bowl' if taxi else 'eyes' if taxi else 'lamp_dark')
     X.grille(v, p, G, grille, bars=5, chrome=True)
     X.rim_of(v, grille, r=0.006)
     X.mouth(v, p, M_, mouth, 'slats')

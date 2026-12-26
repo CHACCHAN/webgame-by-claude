@@ -114,12 +114,18 @@ def head_lamp(v, p, edge, outline, kind='bowl', deep=0.075, inside='lamp_dark'):
     zat = lambda x, y: float(P[np.argmin((P[:, 0] - x) ** 2 * 1.0 + (P[:, 1] - y) ** 2 * 0.2), 2])
     h = y1 - y0
     if kind == 'bowl':
-        x, y, r = x0 + h * 0.56, y0 + h * 0.52, h * 0.40
-        z = zat(x + r, y) - 0.018
-        bowl(v, (x, y, z), (0, 0, 1), r)
-        ring = pk.lathe([(r * 1.10, -0.006), (r * 1.08, 0.004), (r, 0.0)], (x, y, z), (0, 0, 1), n_(28, 12))
-        v.add('lamp_grey', ring, both=True)
-        x2 = min(x1 - 0.045, x + r + h * 0.36)
+        # as many reflectors as there is room for beside the indicator at the outer end
+        y, r = y0 + h * 0.52, min(h * 0.43, (x1 - x0) * 0.30)
+        x = x0 + r * 1.18
+        for k in range(2):
+            z = min(zat(x + r, y), zat(x - r, y)) - 0.014
+            if k and (x + r * 1.2 > x1 - 0.055 or z < zat(x - 2.3 * r, y) - 0.09):
+                x -= 2.3 * r
+                break
+            bowl(v, (x, y, z), (0, 0, 1), r)
+            v.add('chrome', pk.lathe([(r * 1.13, -0.008), (r * 1.10, 0.004), (r * 1.02, 0.004), (r, -0.004)], (x, y, z), (0, 0, 1), n_(28, 12)), both=True)
+            x += 2.3 * r if k == 0 else 0
+        x2 = min(x1 - 0.045, x + r + h * 0.34)
         bowl(v, (x2, y + h * 0.05, zat(x2, y) - 0.045), (0.45, 0, 1), h * 0.24, mat='amber', bulb=None)
     elif kind == 'eyes':
         for k in range(2):
@@ -130,10 +136,11 @@ def head_lamp(v, p, edge, outline, kind='bowl', deep=0.075, inside='lamp_dark'):
         # the line of light along its upper edge
         top = P[P[:, 1] > y0 + h * 0.35]
         top = top[np.argsort(top[:, 0])]
-        q = [[x, top[np.abs(top[:, 0] - x) < 0.02, 1].max() - 0.016] for x in np.linspace(x0 + 0.03, x1 - 0.02, 14) if (np.abs(top[:, 0] - x) < 0.02).any()]
-        q = np.array([[x, y, zat(x, y) - 0.016] for x, y in q])
-        q[:, 2] = np.minimum(q[:, 2], np.convolve(np.r_[q[0, 2], q[:, 2], q[-1, 2]], np.ones(3) / 3, 'valid') + 0.004)
-        v.add('drl', pk.sweep(q, (0, 1, 0), pk.circle(0.008, 6), deg=60), both=True)
+        q = [[x, top[np.abs(top[:, 0] - x) < 0.02, 1].max() - 0.021] for x in np.linspace(x0 + 0.03, x1 - 0.075, 12) if (np.abs(top[:, 0] - x) < 0.02).any()]
+        # (behind the skin as it is there, wherever the lamp's edge is)
+        q = np.array([[x, y, float(v.s.at_front(x, y)[2])] for x, y in q])
+        q[:, 2] = np.minimum(q[:, 2], np.interp(q[:, 0], q[[0, -1], 0], q[[0, -1], 2]) + 0.03) - 0.024
+        v.add('drl', pk.sweep(q, (0, 1, 0), pk.circle(0.0075, 6), deg=60), both=True)
         x2 = x1 - 0.05
         box(v, 'amber', (x2, y0 + h * 0.35, zat(x2, y0 + h * 0.4) - 0.045), (0.05, 0.022, 0.02), both=True)
 

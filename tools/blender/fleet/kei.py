@@ -56,7 +56,7 @@ def build():
     G, M_, LAMP = F.raw(0.003, 0.010), F.raw(0.003, 0.010), F.raw(0.0025, 0.010)
     joint = ln(f((0.0, 0.640), (0.44, 0.645)) + s((1.535, 0.600), (1.490, 0.560)))
     p = v.front(holes=[[(lamp, LAMP)]], gaps=[(grille, G), (mouth, M_)], seams=[joint])
-    X.head_lamp(v, p, LAMP, lamp, kind='bowl', deep=0.065, inside='lamp_grey')
+    X.head_lamp(v, p, LAMP, lamp, kind='bowl', deep=0.065)
     X.grille(v, p, G, grille, bars=2, chrome=True)
     X.rim_of(v, grille, r=0.006)
     X.mouth(v, p, M_, mouth)

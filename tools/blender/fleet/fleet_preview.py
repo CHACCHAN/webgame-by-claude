@@ -32,11 +32,14 @@ def scene():
     return sc
 
 
-def material(name, paint):
+ATLAS = [None]
+
+
+def material(name, paint, printed=False):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     q, b = FL.L[name], m.node_tree.nodes['Principled BSDF']
-    c = paint if q['paint'] == 1 else q['c']
+    c = paint if q['paint'] else q['c']
     b.inputs['Base Color'].default_value = (*c, 1)
     b.inputs['Roughness'].default_value = q['r']
     b.inputs['Metallic'].default_value = q['m']
@@ -55,7 +58,18 @@ def material(name, paint):
         nt.links.new(mix2.outputs[0], out.inputs[0])
         nt.nodes['Material Output'].is_active_output = False
         out.is_active_output = True
-    elif q['paint'] or name in ('piano', 'print', 'plate', 'trim'):
+    elif printed:
+        nt = m.node_tree
+        t, mx = nt.nodes.new('ShaderNodeTexImage'), nt.nodes.new('ShaderNodeMix')
+        t.image, t.interpolation = ATLAS[0], 'Linear'
+        mx.data_type = 'RGBA'
+        if q['paint'] == 2:
+            nt.links.new(t.outputs[1], mx.inputs[0])
+            mx.inputs[6].default_value = (*c, 1)
+        else:
+            mx.blend_type, mx.inputs[0].default_value, mx.inputs[6].default_value = 'MULTIPLY', 1, (*c, 1)
+        nt.links.new(t.outputs[0], mx.inputs[7]); nt.links.new(mx.outputs[2], b.inputs['Base Color'])
+    elif q['paint'] or name in ('piano', 'trim'):
         nt = m.node_tree
         a = nt.nodes.new('ShaderNodeVertexColor'); a.layer_name = 'seam'
         mx = nt.nodes.new('ShaderNodeMix'); mx.data_type, mx.blend_type = 'RGBA', 'MULTIPLY'
@@ -65,8 +79,11 @@ def material(name, paint):
     return m
 
 
-def build(v, paint):
+def build(v, paint, atlas=None):
     mats = {}
+    if atlas:
+        ATLAS[0] = bpy.data.images.load(atlas)
+        ATLAS[0].alpha_mode = 'CHANNEL_PACKED'
     for i, it in enumerate(v.soup.items):
         P, N, T = it['P'], it['N'], it['T']
         me = bpy.data.meshes.new(f'{i}')
@@ -79,9 +96,16 @@ def build(v, paint):
         c = me.color_attributes.new('seam', 'FLOAT_COLOR', 'POINT')
         d = np.clip(it['uv'][:, 2] / 0.02, 0, 1)
         c.data.foreach_set('color', np.stack([d, d, d, np.ones(len(d))], 1).astype(np.float32).ravel())
-        if it['mat'] not in mats:
-            mats[it['mat']] = material(it['mat'], paint)
-        me.materials.append(mats[it['mat']])
+        printed = bool(atlas) and it['uv'][:, :2].max() > 0
+        if printed:
+            u = me.uv_layers.new(name='uv')
+            q = it['uv'][T.ravel(), :2].copy()
+            q[:, 1] = 1 - q[:, 1]
+            u.data.foreach_set('uv', q.astype(np.float32).ravel())
+        key = (it['mat'], printed)
+        if key not in mats:
+            mats[key] = material(it['mat'], paint, printed)
+        me.materials.append(mats[key])
         me.normals_split_custom_set_from_vertices(pk.B(N).astype(np.float32).tolist())
         o = bpy.data.objects.new(f'{i}', me)
         bpy.context.scene.collection.objects.link(o)

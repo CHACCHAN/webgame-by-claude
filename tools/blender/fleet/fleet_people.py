@@ -105,3 +105,24 @@ def passenger(v, hip, pick='dress2', mat='cloth0', yaw=0.0, hair='hair', long=Fa
         v.add('skin', X.ball(hand, 0.040, X.n_(8, 5)))
         knee = hip + np.array([s * 0.095, 0.10, 0.42])
         limb(v, 'cloth1', [hip + [s * 0.09, 0.02, 0.05], knee, knee + [0, -0.38, 0.06]], [0.078, 0.064, 0.048])
+
+
+def standing(v, at, yaw, mat, pick='dress3', long=False, strap=None, hair='hair', tall=1.66):
+    """one who stands in a bus, a hand on a strap; at: between the feet"""
+    k, (x0, y0, z0) = tall / 1.70, at
+    M = pk.rot((0, 1, 0), yaw)
+    put = lambda q: np.asarray(q, float) @ M.T * k + [x0, y0, z0]
+    p = X.PICKS[pick]
+    n = X.n_(16, 9)
+    b = np.arange(n) * 2 * math.pi / n
+    rows = [put(np.stack([np.sign(np.cos(b)) * np.abs(np.cos(b)) ** 0.8 * w, np.full(n, h), np.sin(b) * d], 1)) for h, w, d in ((0.80, 0.175, 0.115), (0.98, 0.160, 0.110), (1.12, 0.165, 0.112), (1.28, 0.190, 0.112), (1.39, 0.195, 0.090), (1.44, 0.130, 0.068), (1.465, 0.062, 0.056))]
+    v.add(mat, X.facing_out(pk.loft(np.array(rows), True, (True, True), 70), put([[0, 1.1, 0]])[0]), pick=p)
+    v.add('skin', pk.tube(put([[0, 1.45, 0], [0, 1.55, 0.012]]), [0.054, 0.050], X.n_(10, 6)))
+    head(v, put([[0, 1.62, 0.028]])[0], yaw, 10, hair, False, long)
+    for s in (1, -1):
+        limb(v, 'cloth1', put([[s * 0.085, 0.86, 0], [s * 0.090, 0.46, 0.02], [s * 0.095, 0.06, -0.01]]), [0.082, 0.062, 0.046])
+        X.box(v, 'cabin', put([[s * 0.095, 0.035, 0.05]])[0], (0.09, 0.07, 0.25), 0.02, turn=M)
+        sh = put([[s * 0.185, 1.375, 0]])[0]
+        hand = np.asarray(strap, float) if strap is not None and s > 0 else put([[s * 0.21, 0.80, 0.10]])[0]
+        limb(v, mat, [sh, 0.5 * (sh + hand) + M @ np.array([s * 0.07, -0.02, 0.05]), hand], [0.056, 0.046, 0.034], pick=p)
+        v.add('skin', X.ball(hand, 0.040, X.n_(8, 5)))

@@ -133,6 +133,14 @@ for i, (a, ink) in enumerate((('朝霧ベーカリー', (120, 52, 24)), ('(有)�
         strip.paste(cell, (320 * i, 0))
 put('trade', strip, 320)
 # … and an advert on a taxi's door: a white board, or none
+# … what hauliers write on their boxes: two firms, the third is a rented one
+strip = Image.new('RGBA', (512 * 3, 176), (20, 40, 110, 0))
+for i, (a, b, ink) in enumerate((('霧笛運輸', 'MUTEKI TRANSPORT', (18, 44, 120)), ('はなの木', '花と緑のおとどけ', (24, 108, 62)))):
+    cell = Image.new('RGBA', (512, 176), (*ink, 0))
+    cell.paste(stuck((512, 116), a, ink, 'Black', high=0.86), (0, 0))
+    cell.paste(stuck((512, 44), b, ink, 'Bold', high=0.8), (0, 126))
+    strip.paste(cell, (512 * i, 0))
+put('haul', strip, 512)
 strip = Image.new('RGBA', (300 * 4, 220), (236, 236, 232, 0))
 
 
@@ -173,6 +181,16 @@ def led(size, s, colour):
 strip.paste(led((240, 96), '空車', (255, 60, 36)), (0, 0))
 strip.paste(led((240, 96), '賃走', (70, 240, 120)), (240, 0))
 put('fare', strip, 240)
+# the bus: its line, by what and to where; before, beside the door, behind
+LINES = [('若31', '曙橋・四谷三丁目', '新宿駅西口'), ('曙52', '若松町・曙橋', '四谷駅'), ('戸18', '大久保・戸山', '高田馬場駅')]
+WHITE_LED, ORANGE = (255, 244, 226), (255, 150, 40)
+for name, w, h, parts in (('dest', 512, 88, ((0.0, 0.24, 0), (0.24, 0.5, 1), (0.5, 1.0, 2))), ('aside', 256, 88, ((0.0, 0.32, 0), (0.32, 1.0, 2))), ('behind', 256, 64, ((0.0, 0.32, 0), (0.32, 1.0, 2)))):
+    strip = Image.new('RGBA', (w * 3, h), (10, 10, 10, 255))
+    for i, line in enumerate(LINES):
+        for a, b, k in parts:
+            strip.paste(led((int(w * (b - a)) // 4 * 4, h), line[k], ORANGE if k == 0 else WHITE_LED), (w * i + int(w * a), 0))
+    put(name, strip, w)
+put('busfirm', stuck((420, 60), 'ときわ木バス', (24, 58, 40), 'Bold', high=0.84))
 put('price', word((300, 80), '初乗 500円', (30, 40, 90, 255), (240, 240, 236, 255), 'Bold', high=0.7))
 
 # ---------------------------------------------------------------------------------------------------- fine metal and glass

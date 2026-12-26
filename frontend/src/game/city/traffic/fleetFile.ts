@@ -3,7 +3,7 @@
 // Used by the game, the tool and the tests: no DOM here.
 
 /** numbers a corner (16 bits each): x, y, z (÷ `PLACE` m), material · normal, share of the sky it sees · place in the atlas, m to the nearest shut line (÷ `SEAM`), node + 8 × dice */
-export const STRIDE = 12, PLACE = 5000, SEAM = 0.02;
+export const STRIDE = 12, PLACE = 2500, SEAM = 0.02;
 export interface Look {
   c: [number, number, number];
   r: number;

@@ -33,7 +33,7 @@ function npz(file: string): Record<string, Float32Array | Uint32Array | number> 
 
 const PICK_SALT: Record<string, [cell: string | number, many: number, salt: number, first?: number]> = {
   none: [0, 1, 0], d1: ['digit_white', 9, 17.31, 1], d2: ['digit_white', 10, 131.7], d3: ['digit_white', 10, 977.3], d4: ['digit_white', 10, 7331.9], area: ['area_white', 8, 53.17], kana: ['kana_white', 8, 611.3], cls: [0, 1, 0],
-  dress: [1, 6, 29.3], dress2: [1, 6, 211.7], dress3: [1, 6, 1777.1], board: [0, 1, 0], fare: ['fare', 2, -1], firm: ['firm', 4, 7.13],
+  dress: [1, 6, 29.3], dress2: [1, 6, 211.7], dress3: [1, 6, 1777.1], board: ['board', 4, 53.9], fare: ['fare', 2, -1], firm: ['firm', 4, 7.13], trade: ['trade', 6, 91.3],
 };
 
 async function main() {
@@ -57,27 +57,30 @@ async function main() {
     }
     const a = npz(file), info = JSON.parse(fs.readFileSync(path.join(work, `${id}.json`), 'utf8')) as Pick<FleetKind, 'id' | 'wheel' | 'box'>, lods: FleetKind['lods'] = [], sum: Record<string, number[]> = {};
     for (const level of ['f', 'r']) {
-      const P = a[`${level}_P`] as Float32Array, N = a[`${level}_N`] as Float32Array, U = a[`${level}_U`] as Float32Array, sky = a[`${level}_sky`] as Float32Array, T = a[`${level}_T`] as Uint32Array, panes = 3 * (a[`${level}_panes`] as number), n = P.length / 3, v = new Int16Array(n * STRIDE), s16 = (x: number) => Math.round(Math.max(-1, Math.min(1, x)) * 32767);
+      const P = a[`${level}_P`] as Float32Array, N = a[`${level}_N`] as Float32Array, U = a[`${level}_U`] as Float32Array, sky = a[`${level}_sky`] as Float32Array, T = a[`${level}_T`] as Uint32Array, panes = 3 * (a[`${level}_panes`] as number), n = P.length / 3, v = new Int16Array(n * STRIDE), s16 = (x: number, by = 1) => Math.max(-32767, Math.min(32767, by * Math.round((Math.max(-1, Math.min(1, x)) * 32767) / by)));
       for (let i = 0; i < n; i++) {
         const o = i * STRIDE, name = table.names[U[6 * i + 4]], printed = U[6 * i] + U[6 * i + 1] > 0;
-        for (let k = 0; k < 3; k++) (v[o + k] = Math.round(P[3 * i + k] * PLACE)), (v[o + 4 + k] = s16(N[3 * i + k]));
-        (v[o + 3] = U[6 * i + 4]), (v[o + 7] = s16(sky[i])), (v[o + 8] = s16(printed ? U[6 * i] : white[0])), (v[o + 9] = s16(printed ? U[6 * i + 1] : white[1])), (v[o + 10] = s16(U[6 * i + 2] / SEAM)), (v[o + 11] = U[6 * i + 5] + 8 * U[6 * i + 3]);
+        for (let k = 0; k < 3; k++) (v[o + k] = Math.round(P[3 * i + k] * PLACE)), (v[o + 4 + k] = s16(N[3 * i + k], 32));
+        // (no finer than one can see: the file is a third smaller)
+        (v[o + 3] = U[6 * i + 4]), (v[o + 7] = s16(sky[i], 256)), (v[o + 8] = s16(printed ? U[6 * i] : white[0])), (v[o + 9] = s16(printed ? U[6 * i + 1] : white[1])), (v[o + 10] = s16(U[6 * i + 2] / SEAM, 128)), (v[o + 11] = U[6 * i + 5] + 8 * U[6 * i + 3]);
         // (where the lamps are: the middle of what burns, on the left)
         const q = level === 'f' && P[3 * i] > 0.05 ? ({ bulb: 'head', lens: 'head', red_on: 'tail', amber: P[3 * i + 2] > 0 ? 'turn' : 'turnback' } as Record<string, string>)[name] : undefined;
         if (q) for (const [k, x] of [P[3 * i], P[3 * i + 1], P[3 * i + 2], 1].entries()) (sum[q] ??= [0, 0, 0, 0])[k] += x;
       }
-      const index = new Uint32Array(T), [remap, unique] = (() => {
+      const write = (index: Uint32Array, panes: number) => {
         // (panes stay last: each part is put into the cache's order by itself)
         const solid = index.subarray(0, index.length - panes), glass = index.subarray(index.length - panes), join = new Uint32Array(index.length);
         join.set(cache(solid, n), 0), join.set(cache(glass, n), solid.length);
-        index.set(join);
-        return MeshoptEncoder.reorderMesh(index, false, false);
-      })();
-      const sorted = new Int16Array(unique * STRIDE);
-      for (let i = 0; i < n; i++) if (remap[i] !== 0xffffffff) sorted.set(v.subarray(i * STRIDE, (i + 1) * STRIDE), remap[i] * STRIDE);
-      const vb = MeshoptEncoder.encodeVertexBuffer(new Uint8Array(sorted.buffer), unique, STRIDE * 2), ib = MeshoptEncoder.encodeIndexBuffer(new Uint8Array(index.buffer), index.length, 4);
-      lods.push({ corners: unique, indices: index.length, panes, bytes: [vb.length, ib.length] });
-      blocks.push(vb, ib);
+        const [remap, unique] = MeshoptEncoder.reorderMesh(join, false, false), sorted = new Int16Array(unique * STRIDE);
+        for (let i = 0; i < n; i++) if (remap[i] !== undefined && remap[i] !== 0xffffffff) sorted.set(v.subarray(i * STRIDE, (i + 1) * STRIDE), remap[i] * STRIDE);
+        const vb = MeshoptEncoder.encodeVertexBuffer(new Uint8Array(sorted.buffer), unique, STRIDE * 2), ib = MeshoptEncoder.encodeIndexBuffer(new Uint8Array(join.buffer), join.length, 4);
+        lods.push({ corners: unique, indices: join.length, panes, bytes: [vb.length, ib.length] });
+        blocks.push(vb, ib);
+      };
+      write(new Uint32Array(T), panes);
+      // (from afar only the lamp on its roof is drawn: a level of its own)
+      const lamp = table.names.indexOf('roof_lamp'), only = T.filter((_, i) => U[6 * T[i - (i % 3)] + 4] === lamp);
+      if (level === 'r' && only.length) write(new Uint32Array(only), 0);
     }
     const at = (k: string, or: [number, number, number]): [number, number, number] => (sum[k] ? (sum[k].slice(0, 3).map((x) => Math.round((1000 * x) / sum[k][3]) / 1000) as [number, number, number]) : or), z1 = info.box[5], z0 = info.box[2];
     const head = at('head', [0.6, 0.7, z1 - 0.15]), tail = at('tail', [0.65, 0.9, z0 + 0.1]), left = [head, tail, at('turn', [head[0] + 0.12, head[1], head[2] - 0.08]), at('turnback', [tail[0], tail[1] - 0.12, tail[2]])];
@@ -86,7 +89,7 @@ async function main() {
   }
   const looks = table.names.map((k) => table.looks[k]), head: FleetHead = { stamp: fleetStamp(), names: table.names, looks, picks, white, kinds }, bytes = packFleet(head, blocks);
   fs.writeFileSync(path.join(OUT, 'fleet.bin'), bytes);
-  await sharp(path.join(work, 'atlas.png')).webp({ quality: 88, effort: 6, smartSubsample: true }).toFile(path.join(OUT, 'fleet.webp'));
+  await sharp(path.join(work, 'atlas.png')).webp({ quality: 88, alphaQuality: 100, exact: true, effort: 6, smartSubsample: true }).toFile(path.join(OUT, 'fleet.webp'));
   console.log(`fleet: ${kinds.length} kinds, ${(bytes.length / 1024).toFixed(0)} kB + ${(fs.statSync(path.join(OUT, 'fleet.webp')).size / 1024).toFixed(0)} kB`);
 }
 /** triangles in an order the card's cache likes */

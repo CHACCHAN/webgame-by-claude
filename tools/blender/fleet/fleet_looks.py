@@ -37,6 +37,11 @@ look('under', 0.012, 0.92)
 look('canvas', (0.42, 0.42, 0.41), 0.6)                 # a van's aluminium box, primer grey
 look('box', (0.62, 0.63, 0.63), 0.42, g=0.25)           # a truck's white panels
 look('galva', (0.36, 0.37, 0.38), 0.5, 0.7, 0.1)
+look('green', (0.018, 0.105, 0.052), 0.42, g=0.8)       # the bus below its windows
+look('gold', (0.62, 0.34, 0.035), 0.42, g=0.8)          # … and the line over that
+look('refuse', (0.045, 0.19, 0.33), 0.45, g=0.5)        # a dust cart's body
+look('warn', (0.62, 0.40, 0.015), 0.5, g=0.2)
+look('pole', (0.72, 0.30, 0.02), 0.35, g=0.4)
 # ---- inside
 look('cabin', 0.030, 0.7)
 look('cabin_grey', 0.12, 0.75)
@@ -62,6 +67,7 @@ look('cloth5', (0.16, 0.03, 0.03), 0.9)
 look('uniform', (0.020, 0.024, 0.040), 0.85)
 look('glove', (0.68, 0.68, 0.66), 0.9)
 look('mask', (0.66, 0.68, 0.70), 0.9)
+look('helmet', (0.58, 0.58, 0.57), 0.22, g=0.6)
 # ---- lamps
 look('lamp_dark', 0.020, 0.35, g=0.3)
 look('lamp_grey', (0.18, 0.18, 0.19), 0.35, 0.4, 0.3)
@@ -87,10 +93,16 @@ look('mesh', 1.0, 0.55)
 # ---- panes (drawn after everything else)
 look('glass', (0.012, 0.016, 0.014), 0.04, g=1.0, see=0.24)
 look('glass_dark', (0.006, 0.007, 0.008), 0.04, g=1.0, see=0.80)
+look('visor', (0.02, 0.02, 0.025), 0.06, g=0.8, see=0.45)
 look('glass_lamp', (0.02, 0.02, 0.02), 0.04, g=1.0, see=0.06)
 look('glass_red', (0.16, 0.004, 0.003), 0.05, g=1.0, see=0.45, lamp=(0, 0.10, 0.2, 0))
 
+# ---- in a bus by night its lamps burn: what stands in it is lit (the clothes stay in their order)
+look('tube', (0.80, 0.80, 0.76), 0.5, glow=(1.6, 0, 0))
+look('floor_grey', (0.105, 0.11, 0.115), 0.8)
+for _n in ('skin', 'hair', 'hair_grey', 'cloth0', 'cloth1', 'cloth2', 'cloth3', 'cloth4', 'cloth5', 'uniform', 'glove', 'mask', 'cabin', 'cabin_grey', 'lining', 'seat_blue', 'trim', 'pole', 'floor_grey', 'satin'):
+    L[_n + '_lit'] = {**L[_n], 'glow': (0.30, 0, 0)}
+
 NAMES = list(L)
-CLOTHES = [n for n in NAMES if n.startswith('cloth')]
 # which dice choose the picture of a corner: 0 none; the digits of a plate; the clothes of those inside …
-PICKS = dict(none=0, d1=1, d2=2, d3=3, d4=4, area=5, kana=6, cls=7, dress=8, dress2=9, dress3=10, board=11, fare=12, firm=13, trade=14)
+PICKS = dict(none=0, d1=1, d2=2, d3=3, d4=4, area=5, kana=6, cls=7, dress=8, dress2=9, dress3=10, board=11, fare=12, firm=13, trade=14, haul=15, line=16)

@@ -21,7 +21,7 @@ import fleet_looks as FL  # noqa: E402
 import fleet_parts as X  # noqa: E402
 import panelkit as pk  # noqa: E402
 
-IDS = ['taxi']
+IDS = ['taxi', 'saloon', 'kei', 'keivan', 'hatchback', 'suv', 'minivan', 'van']
 
 
 def weld(P, N, T, U):
@@ -83,7 +83,7 @@ def main():
             if pics and (not rough or '--rough' in args):
                 import fleet_preview as V
                 V.scene()
-                V.build(v, mod.PAINT)
+                V.build(v, mod.PAINT, f'{out}/atlas.png')
                 for name in (views or 'f34,r34').split(','):
                     V.shoot(f'{pics}/{id}-{name}{"-rough" if rough else ""}.jpg', *V.VIEWS[name])
                 if '--pictures' in args:

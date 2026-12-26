@@ -48,7 +48,7 @@ class Corners {
   readonly shine: N;
   constructor(head: Fleet['head'], hubs: THREE.Vector4[]) {
     const A = data('fleetA'), B = data('fleetB'), C = data('fleetC'), table = (name: string, list: THREE.Vector4[]): N => (uniformArray(list) as N).setName(name);
-    const L = head.looks, look0 = table('fleetColour', L.map((l) => new THREE.Vector4(...l.c, l.paint === 1 ? 1 : 0))), look1 = table('fleetSurface', L.map((l) => new THREE.Vector4(l.r, l.m, l.g, l.see))), look2 = table('fleetLamp', L.map((l) => new THREE.Vector4(...l.lamp))), look3 = table('fleetGlow', L.map((l) => new THREE.Vector4(...l.glow, 0)));
+    const L = head.looks, look0 = table('fleetColour', L.map((l) => new THREE.Vector4(...l.c, l.paint ? 1 : 0))), look1 = table('fleetSurface', L.map((l) => new THREE.Vector4(l.r, l.m, l.g, l.paint === 2 ? 1 : l.see))), look2 = table('fleetLamp', L.map((l) => new THREE.Vector4(...l.lamp))), look3 = table('fleetGlow', L.map((l) => new THREE.Vector4(...l.glow, 0)));
     const picks = table('fleetPick', head.picks.map((p) => new THREE.Vector4(...p))), hub = table('fleetHub', hubs);
     const code: N = whole(C.w), node: N = code.bitAnd(7), dice: N = code.shiftRight(3), pick: N = picks.element(dice), nth: N = select(pick.z.lessThan(-0.5), taken, floor(fract(more.z.mul(pick.z)).mul(pick.y)).add(pick.w)), dress: N = dice.greaterThan(7).and(dice.lessThan(11));
     const made: N = whole(A.w).add((select as N)(dress, int(nth.add(0.5)), int(0)));
@@ -106,11 +106,14 @@ class SolidMaterial extends Listed {
     // a shut line, as wide as it is and no darker than the part of the pixel it takes; and the soft shade on the rolled edges beside it
     const line: N = min(saturate(px.mul(0.5).add(HALF).sub(d).div(px)), min(float(1), float(2 * HALF).div(px))).toVar(), beside: N = exp(max(d.sub(HALF), 0).div(-0.0035)).mul(0.42).mul(saturate(float(0.009).div(px))).mul(float(1).sub(line));
     const open: N = float(1).sub(line.mul(0.93)).mul(float(1).sub(beside)).toVar(), here: N = sky.pow(0.8).toVar();
-    const albedo: N = k.c.xyz.mul(t.rgb).mul(open).mul(mix(float(1), here.mul(0.55).add(0.45), k.c.w)).toVar();
+    // (what is stuck on the paint: the picture where its alpha says so, else the paint)
+    const base: N = mix(k.c.xyz.mul(mix(t.rgb, vec3(1), k.s.w)), t.rgb, k.s.w.mul(t.a)).toVar(), albedo: N = base.mul(open).mul(mix(float(1), here.mul(0.55).add(0.45), k.c.w)).toVar();
     this.colorNode = albedo as never;
     this.metalnessNode = k.s.y as never;
     this.roughnessNode = k.s.x.mul(float(1).sub(wetness.mul(0.25))) as never;
     this.clearcoatNode = k.c.w.mul(open) as never;
+    // (under its clear coat paint has hardly a gloss of its own: with it a dark car stood in a haze of sky)
+    this.specularIntensityNode = float(1).sub(k.c.w.mul(0.85)) as never;
     this.image = mirrored(k.s.z.mul(open).mul(smoothstep(0.05, 0.55, sky)), 1).mul(mix(vec3(1), k.c.xyz, k.s.y.mul(float(1).sub(k.c.w))));
     this.shine = k.shine.xyz.mul(t.rgb);
     this.emissiveNode = albedo.mul(k.shine.w) as never;

@@ -29,6 +29,8 @@ SHAPE = F.Shape(PLAN, ROWS,
                 bonnet=[(2.10, 0.865), (1.90, 0.925), (1.60, 0.965), (1.30, 0.995), (1.00, 1.020), (0.70, 1.040)],
                 arches=((AXLES[0], WHEEL, 0.388), (AXLES[1], WHEEL, 0.388)), crown=0.058, bow=0.16, edge=0.065, cowl=0.012)
 
+SILL, BLACK = 0.390, 0.455
+
 
 def build():
     f, r, s = (lambda *p: [('f', a, b) for a, b in p]), (lambda *p: [('r', a, b) for a, b in p]), (lambda *p: [('s', a, b) for a, b in p])
@@ -44,12 +46,13 @@ def build():
     quarter = poly([(-0.962, 1.085), (-1.33, 1.115), (-1.435, 1.185), (-1.375, 1.345), (-1.27, 1.403), (-0.995, 1.424)], [0.02, 0.05, 0.05, 0.07, 0.07, 0.03])
     cut_ = lambda z: ln(s((z, 1.02), (z, 1.22), (z, 1.50)), smooth=False)
     hole = v.window('side', dlo, [front, rear, quarter], side, ['glass', 'glass_dark', 'glass_dark'], seams=[cut_(-0.076)])
-    sill = ln(s((0.95, 0.395), (0.30, 0.375), (-0.60, 0.375), (-0.98, 0.395)), smooth=False)
-    d1 = ln(s((0.955, 1.020), (0.965, 0.86), (0.935, 0.60), (0.895, 0.43), (0.84, 0.375), (0.02, 0.375), (-0.074, 0.410), (-0.074, 1.030)), r=0.06)
-    d2 = ln(s((-0.074, 0.410), (-0.125, 0.375), (-0.78, 0.375), (-0.90, 0.460), (-0.995, 0.64), (-1.055, 0.88), (-1.070, 1.060)), r=0.09)
+    sill = ln(s((0.95, SILL), (0, SILL), (-0.98, SILL)), smooth=False)
+    ends = [ln(s((1.662, BLACK), (1.57, BLACK)), smooth=False), ln(s((-1.60, 0.560), (-1.702, 0.560)), smooth=False)]
+    d1 = ln(s((0.955, 1.020), (0.965, 0.86), (0.935, 0.60), (0.895, 0.43), (0.84, SILL + 0.004), (0.02, SILL + 0.004), (-0.074, 0.415), (-0.074, 1.030)), r=0.06)
+    d2 = ln(s((-0.074, 0.415), (-0.125, SILL + 0.004), (-0.78, SILL + 0.004), (-0.90, 0.460), (-0.995, 0.64), (-1.055, 0.88), (-1.070, 1.060)), r=0.09)
     flap = ln(s((-1.36, 0.815), (-1.36, 0.955), (-1.51, 0.960), (-1.51, 0.820)), r=0.03, closed=True)
-    black = lambda C: C[:, 1] < np.where(np.abs(C[:, 2] + 0.02) < 1.0, 0.395 - 0.020 * (np.abs(C[:, 2]) < 0.75), 0.455)
-    v.side(holes=[hole], seams=[d1, d2, np.vstack([flap, flap[:1]])], creases=[(sill, (-0.004, 0.0, 0.004))], tone=('trim', black))
+    black = lambda C: C[:, 1] < np.where(np.abs(C[:, 2] + 0.02) < 1.25, SILL, np.where(C[:, 2] > 0, BLACK, 0.560))
+    v.side(holes=[hole], seams=[d1, d2, np.vstack([flap, flap[:1]])], creases=[(l, (-0.004, 0.0, 0.004)) for l in (sill, *ends)], tone=('trim', black))
 
     lamp = ln(f((0.450, 0.852), (0.620, 0.888)) + s((1.800, 0.918), (1.690, 0.925), (1.705, 0.862)) + f((0.735, 0.782), (0.480, 0.762)), closed=True, r=0.024)
     grille = ln(f((0, 0.765), (0.405, 0.770), (0.480, 0.655), (0.420, 0.545), (0, 0.535)), r=0.02)
@@ -57,7 +60,7 @@ def build():
     fog = ln(f((0.640, 0.560), (0.735, 0.580), (0.745, 0.440), (0.665, 0.415)), closed=True, r=0.03)
     G, M_, LAMP, FOG = F.raw(0.003, 0.010), F.raw(0.003, 0.010), F.raw(0.0025, 0.010), F.raw(0.003, 0.010)
     low = ln(f((0, 0.455), (0.45, 0.455), (0.62, 0.455)) + s((1.80, 0.455), (1.662, 0.455)))
-    p = v.front(holes=[[(lamp, LAMP)], [(fog, FOG)]], gaps=[(grille, G), (mouth, M_)], creases=[(low, (-0.004, 0.0, 0.004))], tone=('trim', lambda C: C[:, 1] < 0.455))
+    p = v.front(holes=[[(lamp, LAMP)], [(fog, FOG)]], gaps=[(grille, G), (mouth, M_)], creases=[(low, (-0.004, 0.0, 0.004))], tone=('trim', lambda C: C[:, 1] < BLACK), stops=(BLACK,))
     X.head_lamp(v, p, LAMP, lamp, kind='eyes')
     X.grille(v, p, G, grille, bars=3, back='comb')
     X.mouth(v, p, M_, mouth, 'comb')
@@ -71,7 +74,7 @@ def build():
     gate = ln(r((0, 1.500), (0.46, 1.482), (0.548, 1.430), (0.625, 1.130), (0.632, 0.850), (0.600, 0.665), (0, 0.655)), r=0.05)
     R_, T_ = F.raw(0.003, 0.012), F.raw(0.0025, 0.010)
     low = ln(r((0, 0.560), (0.40, 0.560), (0.62, 0.560)) + s((-1.80, 0.560), (-1.702, 0.560)))
-    p = v.tail(holes=[[(lamp, T_)]], gaps=[(glass, R_)], seams=[], creases=[(low, (-0.004, 0.0, 0.004))], tone=('trim', lambda C: C[:, 1] < 0.560))
+    p = v.tail(holes=[[(lamp, T_)]], gaps=[(glass, R_)], seams=[], creases=[(low, (-0.004, 0.0, 0.004))], tone=('trim', lambda C: C[:, 1] < 0.560), stops=(0.560,))
     X.tail_window(v, glass)
     X.tail_lamp(v, p, T_, lamp, parts=(('red_on', 0.0, 0.52, 'prisms'), ('amber', 0.56, 1.0, 'ribs')))
     v.add('satin', X.pk.bevel_box(S.at_tail(0.0, 0.985) + [0, 0, -0.004], (0.62, 0.012, 0.012), 0.003, 1))

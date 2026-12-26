@@ -34,6 +34,7 @@ BLIND = raw(0.0, 0.0)
 FINE = dict(tol=0.0014, bend=3.3, turn=28.0, lmax=0.10, thin=0.0004)
 ROUGH = dict(tol=0.0060, bend=12.0, turn=55.0, lmax=0.36, thin=0.0025)
 LEVEL = [FINE]
+THIN = pk.thin
 
 
 def fine():
@@ -43,7 +44,9 @@ def fine():
 def set_level(rough):
     LEVEL[0] = ROUGH if rough else FINE
     pk.FINENESS.update({k: LEVEL[0][k] for k in ('tol', 'bend', 'turn', 'lmax')})
-    pk.thin.__defaults__ = (LEVEL[0]['thin'],) + pk.thin.__defaults__[1:]
+    tol0, far, k = LEVEL[0]['thin'], LEVEL[0]['lmax'], 3.5 if rough else 1.7
+    # (how closely the lines are followed that a panel is cut and drawn along: the players' cars take it closer)
+    pk.thin = lambda P, N, tol=0.0, lmax=0.030, turn=11.0, nturn=8.0: THIN(P, N, max(tol, tol0), min(lmax * k, far), turn * min(k, 2.4), nturn * min(k, 2.4))
 
 
 class Shape:
@@ -58,8 +61,9 @@ class Shape:
         self.ring = sk.Ring(plan)
         C, at = self.ring.curve, self.ring.at
         half = C[:, 0].max()
-        f = np.nonzero((C[:, 0] > half * corner[0]) & (C[:, 1] > 0) & (at > 0))[0][0]
-        r = np.nonzero((C[:, 0] > half * corner[1]) & (C[:, 1] < 0))[0][-1]
+        mid = 0.5 * (C[:, 1].max() + C[:, 1].min())
+        f = np.nonzero((C[:, 0] > half * corner[0]) & (C[:, 1] > mid) & (at > 0))[0][0]
+        r = np.nonzero((C[:, 0] > half * corner[1]) & (C[:, 1] < mid))[0][-1]
         self.marks = np.array([0.0, at[f], at[r], self.ring.length])
         self.front, self.rear = C[f], C[r]
         self.zmax, self.zmin, self.half = C[:, 1].max(), C[:, 1].min(), half
@@ -231,7 +235,7 @@ class Vehicle:
         self.panels = {}
 
     # ---- panels
-    def panel(self, name, chart, outer, holes=(), seams=(), creases=(), mat='paint', both=True, sunk=0.0, body=None, tone=None, **k):
+    def panel(self, name, chart, outer, holes=(), seams=(), creases=(), mat='paint', both=True, sunk=0.0, body=None, tone=None, mirror=False, **k):
         """tone: (another material, which triangles have it, by their middles; a line of `seams` must run along its border). `seams`: lines drawn on it (`Shape.line`); `outer`, `holes`: loops as `panelkit.panel` takes them"""
         body = body or self.body
         rows = [(np.asarray(l), (-0.0195, 0.0, 0.0195) if fine() else (-0.030, 0.0, 0.030)) for l in seams]
@@ -249,9 +253,9 @@ class Vehicle:
         if tone:
             other = tone[1](p.P[p.T].mean(1))
             for m, k_ in ((mat, ~other), (tone[0], other)):
-                self.add(m, (p.P, p.N, p.T[k_]), both=both, d=p.d)
+                self.add(m, (p.P, p.N, p.T[k_]), both=both, d=p.d, mirror=mirror)
             return p
-        self.add(mat, p, both=both, d=p.d)
+        self.add(mat, p, both=both, d=p.d, mirror=mirror)
         return p
 
     def add(self, mat, part, both=False, mirror=False, node='body', uv=None, d=None, pick=0, wide=False):
@@ -370,23 +374,25 @@ class Car(Vehicle):
         chart = sk.Squeezed(sk.Around(0.0, self.mid * 0.95, 0.80), 0.55)
         return self.panel('side', chart, self.side_loop(), holes, seams, creases, **k)
 
-    def _middle(self, y0, y1, view, gaps):
+    def _middle(self, y0, y1, view, gaps, stops=()):
         """the middle line from y0 up to y1, broken by the openings that cross it: `gaps` = [(half their outline, from the top's middle to the bottom's, its edge)]"""
+        # (stops: heights at which a line crosses the middle: a corner of the mesh must stand there)
+        run = lambda a, b: [(self.s.middle(p, q, view, 30), CUT) for p, q in zip([a, *sorted(s for s in stops if a + 0.02 < s < b - 0.02)], [*sorted(s for s in stops if a + 0.02 < s < b - 0.02), b])]
         out, y = [], y0
         for line, edge in sorted(gaps, key=lambda g: g[0][-1][1]):
             line = np.array(line)
             line[0, 0] = line[-1, 0] = 0.0
-            out += [(self.s.middle(y, line[-1][1], view, 30), CUT), (line[::-1], edge)]
+            out += [*run(y, line[-1][1]), (line[::-1], edge)]
             y = float(line[0][1])
-        return [*out, (self.s.middle(y, y1, view, 30), CUT)]
+        return [*out, *run(y, y1)]
 
-    def front(self, holes=(), seams=(), creases=(), gaps=(), **k):
+    def front(self, holes=(), seams=(), creases=(), gaps=(), stops=(), **k):
         """round the front corners, from the hem to the bonnet's front edge (or, without a bonnet, to the windscreen)"""
         L, s, (zf, _) = self.L, self.s, self.joints
         top = L['bonnet_front'] if 'bonnet_front' in L else L['cowl']
         y1 = float(top[0][1])
         y0 = float(self.low[0][1])
-        loop = [*self._middle(y0 - 0.01, y1 + 0.01, 'f', gaps), (top, GAP if 'bonnet_front' in L else REST)]
+        loop = [*self._middle(y0 - 0.01, y1 + 0.01, 'f', gaps, stops), (top, GAP if 'bonnet_front' in L else REST)]
         if 'bonnet_side' in L and 'bonnet_front' in L:
             loop += [(L['bonnet_side'][::-1], GAP)]
         elif 'bonnet_front' not in L:
@@ -395,12 +401,12 @@ class Car(Vehicle):
         c = (0.0, 0.5 * (y0 + y1), zf - 0.25)
         return self.panel('front', sk.Globe(c, 1, 0.8), sk.chain(*loop, near=0.05), holes, seams, creases, **k)
 
-    def tail(self, holes=(), seams=(), creases=(), gaps=(), **k):
+    def tail(self, holes=(), seams=(), creases=(), gaps=(), stops=(), **k):
         """round the rear corners, from the hem to the roof's (or the boot's) rear edge"""
         L, s, (_, zr) = self.L, self.s, self.joints
         top = L['tail_top']
         y1, y0 = float(top[-1][1]), float(self.low[-1][1])
-        down = [(l[::-1], e) for l, e in reversed(self._middle(y0 - 0.01, y1 + 0.01, 'r', gaps))]
+        down = [(l[::-1], e) for l, e in reversed(self._middle(y0 - 0.01, y1 + 0.01, 'r', gaps, stops))]
         loop = [(L['joint_r'], SAME), *([(L['boot_side'], GAP)] if 'boot_side' in L else []), (top, L.get('tail_top_edge', SAME)), *down, (self.low_part(zr, 'r')[::-1], HEM)]
         c = (0.0, 0.5 * (y0 + y1), zr + 0.45)
         return self.panel('tail', sk.Globe(c, -1, 0.8), sk.chain(*loop, near=0.05), holes, seams, creases, **k)
@@ -426,8 +432,8 @@ class Car(Vehicle):
 
     def boot(self, holes=(), seams=(), creases=(), **k):
         L, s = self.L, self.s
-        a, b = float(L['rear_low'][0][2]), float(L['tail_top'][-1][2])
-        loop = [(s.middle(a + 0.004, b - 0.004, 't'), CUT), (L['tail_top'][::-1], GAP), (L['boot_side'][::-1], GAP), (L['rear_low'][::-1], REST)]
+        a, b = float(L['rear_low'][-1][2]), float(L['tail_top'][-1][2])
+        loop = [(s.middle(a + 0.004, b - 0.004, 't'), CUT), (L['tail_top'][::-1], GAP), (L['boot_side'][::-1], GAP), (L['rear_low'], REST)]
         return self.panel('boot', sk.Flat('y', far=3.4, reach=3.4), sk.chain(*loop, near=0.05), holes, seams, creases, **k)
 
     def roof(self, holes=(), seams=(), creases=(), mat='paint', **k):
@@ -462,8 +468,8 @@ class Car(Vehicle):
 
     def rear_window(self, tint='glass_dark', frit=0.04, low=0.06):
         L, s = self.L, self.s
-        a, b = float(L['rear_low'][0][1]), float(L['rear_top'][-1][1])
-        loop = sk.chain((s.middle(a, b, 'r'), CUT), (L['rear_top'][::-1], REST), (L['rear_pillar'], REST), (L['rear_low'][::-1], REST), near=0.05)
+        a, b = float(L['rear_low'][-1][1]), float(L['rear_top'][-1][1])
+        loop = sk.chain((s.middle(a, b, 'r'), CUT), (L['rear_top'][::-1], REST), (L['rear_pillar'], REST), (L['rear_low'], REST), near=0.05)
         chart = sk.Flat('z', -1, 3.4 + abs(s.zmin), 7.0)
         self.panel('back', chart, loop, mat=tint, sunk=0.004)
         self.frit('back_frit', chart, loop, frit, low)
@@ -474,7 +480,12 @@ class Car(Vehicle):
         P = P[np.concatenate([[True], np.linalg.norm(np.diff(P, axis=0), axis=1) > 1e-6])]
         self.panel(name, chart, loop, [[(inset(P, wide, low), BLIND)]], mat='frit', sunk=0.0062)
 
-    def window(self, name, dlo, panes, chart, tints, sash='piano', frame=0.018, both=True, seams=()):
+    def shift(self, dz):
+        """all there is so far, moved ahead"""
+        for it in self.soup.items:
+            it['P'] = it['P'] + [0, 0, dz]
+
+    def window(self, name, dlo, panes, chart, tints, sash='piano', frame=0.018, both=True, seams=(), mirror=False):
         """
         Side windows in one opening: `dlo` its outline in the side view [(z, y)] (rounded polygon, dense), `panes` the panes' outlines inside it.
         Between them the black frames; a strip of rubber round every pane. Returns the opening's loop for the panel's `holes`.
@@ -483,11 +494,41 @@ class Car(Vehicle):
         view = lambda q: s.at_side(q[:, 0], q[:, 1])
         out = view(dlo)
         holes = [[(view(p), raw(0.0, 0.0035))] for p in panes]
-        self.panel(f'{name}_sash', chart, [(out, BLIND)], holes, seams, mat=sash, sunk=0.0025, both=both)
+        self.panel(f'{name}_sash', chart, [(out, BLIND)], holes, seams, mat=sash, sunk=0.0025, both=both, mirror=mirror)
         for i, (p, t) in enumerate(zip(panes, tints)):
             q = inset2(p, -0.004)
-            self.panel(f'{name}{i}', chart, [(view(q), BLIND)], mat=t, sunk=0.0060, both=both)
+            self.panel(f'{name}{i}', chart, [(view(q), BLIND)], mat=t, sunk=0.0060, both=both, mirror=mirror)
         return [(out, REST)]
+
+
+class Cab(Car):
+    """
+    The cab of a lorry, over its engine and its front wheels, in a frame of its own (its middle at z = 0; `shift` puts it where it belongs).
+    The door's lower edge follows the wheel opening from the sill up to its top and runs back level from there.
+    """
+
+    def __init__(self, id, shape, lines, joints, hem):
+        super().__init__(id, shape, lines, joints, hem)
+        zc, yc, R = shape.arches[0]
+        self.ledge = yc + R
+        zf, zr = joints
+        P = self.L['joint_r']
+        self.L['joint_r'] = P[P[:, 1] > self.ledge - 0.004]
+        a = np.linspace(-0.6, math.pi / 2, 120)
+        q = np.stack([zc + R * np.cos(a), yc + R * np.sin(a)], 1)
+        q = q[q[:, 1] > hem - 0.012]
+        self.quarter = shape.at_side(q[:, 0], q[:, 1])
+        self.under = shape.line([('s', zc, self.ledge), ('s', 0.5 * (zc + zr), self.ledge), ('s', zr, self.ledge)], smooth=False)
+        s = shape.ring
+        at = np.linspace(0, s.length, 700)
+        Q = s.point(at)
+        self.low = pk.snap(shape.body, self.level(np.stack([Q[:, 0], np.where(Q[:, 1] < zc, self.ledge, hem), Q[:, 1]], 1)))
+
+    def side_loop(self):
+        L, (zf, _) = self.L, self.joints
+        zc = self.s.arches[0][0]
+        out = [(L['cant'], SAME), (L['joint_r'][::-1], SAME), (self.under[::-1], HEM), (self.quarter[::-1], ARCH), (self.low_part(zf, zc)[::-1], HEM), (L['joint_f'], SAME), (L['pillar'], REST)]
+        return sk.chain(*out, near=0.05)
 
 
 def poly(pts, r, step=0.006):

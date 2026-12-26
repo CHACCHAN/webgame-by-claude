@@ -98,16 +98,18 @@ async function readWhole(id: string): Promise<Model | null> {
   const k = file?.fleet.head.kinds.findIndex((q) => q.id === id) ?? -1;
   if (!file || k < 0) return null;
   const { fleet, skin } = file, { corners, index, head } = fleet, r = fleet.ranges[k][1], lamp = head.names.indexOf('roof_lamp'), p: number[] = [], n: number[] = [], c: number[] = [], uv: number[] = [], part: number[] = [], made: Look[] = [];
+  // (boards and trades are not on every one of them: the empty one)
+  const empty: Record<number, number> = { 11: 1, 14: 2 };
   for (let i = r.first; i < r.first + r.count; i += 3) {
-    const name = corners[STRIDE * index[i] + 3], look = head.looks[name], pick = head.picks[corners[STRIDE * index[i] + 11] >> 3];
+    const name = corners[STRIDE * index[i] + 3], dice = corners[STRIDE * index[i] + 11] >> 3, look = head.looks[name], pick = head.picks[dice];
     if (name === lamp) continue;
     for (let j = 0; j < 3; j++) {
       const o = STRIDE * index[i + j];
       p.push(corners[o] / PLACE, corners[o + 1] / PLACE, corners[o + 2] / PLACE), n.push(corners[o + 4] / 32767, corners[o + 5] / 32767, corners[o + 6] / 32767), c.push(1, 1, 1);
       // (of the pictures the dice choose from: the one in the middle)
-      uv.push(corners[o + 8] / 32767 + (pick[1] > 2 && pick[0] < 1 ? pick[0] * (pick[3] + (pick[1] >> 1)) : 0), corners[o + 9] / 32767);
+      uv.push(corners[o + 8] / 32767 + (pick[1] > 2 && pick[0] < 1 ? pick[0] * (empty[dice] ?? pick[3] + (pick[1] >> 1)) : 0), corners[o + 9] / 32767);
     }
-    made.push(look), part.push(look.paint === 1 ? 0 : Math.max(...look.lamp) > 0 ? 3 : look.g > 0.25 ? 1 : 2);
+    made.push(look), part.push(look.paint ? 0 : Math.max(...look.lamp) > 0 ? 3 : look.g > 0.25 ? 1 : 2);
   }
   return { p: Float32Array.from(p), n: Float32Array.from(n), c: Float32Array.from(c), part: Uint8Array.from(part), uv: Float32Array.from(uv), skin, looks: 1, step: new Float32Array(2 * made.length), made, from: kindStamp(fleet, k, fs.readFileSync(path.join(DIR, 'fleet.webp'))) };
 }
@@ -227,9 +229,11 @@ async function wrap(name: string, list: Kind[]) {
       const [r, g, bl, a] = lookup(m.skin, m.uv[6 * t] * w0 + m.uv[6 * t + 2] * tree.u + m.uv[6 * t + 4] * tree.v + which * m.step[2 * t], m.uv[6 * t + 1] * w0 + m.uv[6 * t + 3] * tree.u + m.uv[6 * t + 5] * tree.v + which * m.step[2 * t + 1]);
       const look = m.made?.[t];
       if (look) {
-        const burns = Math.min(1, at[2] > 0 ? look.lamp[0] : look.lamp[1]), lit = at[2] > 0 ? HEAD : TAIL, own: V3 = look.paint === 1 ? [1, 1, 1] : look.c;
+        const burns = Math.min(1, at[2] > 0 ? look.lamp[0] : look.lamp[1]), lit = at[2] > 0 ? HEAD : TAIL, own: V3 = look.paint ? [1, 1, 1] : look.c;
+        // (what is written on the paint: the letters' share of it is their own colour)
+        const paint = look.paint === 2 ? 1 - a : look.paint;
         out.color = [r, g, bl].map((x, q) => x * own[q] + (lit[q] - x * own[q]) * burns) as V3;
-        out.share = [look.paint === 1 ? 1 : 0, burns, Math.min(1, look.glow[0]), Math.min(1, look.glow[1])];
+        out.share = [paint, burns, Math.min(1, look.glow[0]), Math.min(1, look.glow[1])];
         return out;
       }
       // (a lens that burns with the position lamps has the colour it burns in, the others are glass)
