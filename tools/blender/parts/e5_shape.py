@@ -44,7 +44,7 @@ BODY = dict(ybc=1.00, yb=0.30, xo=HW, fl=0.0, rbx=0.22, rby=0.75, ym=1.65, c=0.0
 
 # ---------------------------------------------------------------- the nose: parameters along d
 # d: distance from the tip. Columns: the section's parameters (see `half_section`); fl = the lower cheek's flare (its
-# foot stands out by fl beyond xo, the width at the crease; head-on photos: the white "wings" low on the nose).
+# foot is inset by −fl from xo, the width at the crease; head-on photos: the white "wings" low on the nose).
 _KEYS = ('ybc', 'yb', 'xo', 'fl', 'rbx', 'rby', 'ym', 'c', 'hc', 'xe', 'ye', 'yt', 'nr')
 _NOSE = [
     # d       ybc   yb    xo      fl     rbx   rby   ym     c      hc     xe     ye    yt    nr
@@ -99,7 +99,7 @@ _NF = {k: _pchip_table(_ND, [r[i + 1] for r in _NOSE]) for i, k in enumerate(_KE
 
 # The table's curves faired: pchip is only C1, so its curvature jumps at every row and the nose's highlights rippled.
 # Each curve (but the bottom's step into the bogie well) is smoothed with a Gaussian whose width grows with d (tight at
-# the tip, ±0.45 m over the long nose), on a 1 cm grid.
+# the tip, ±0.36 m over the long nose), on a 1 cm grid.
 _FD = np.linspace(0.0, NOSE_LEN, 1461)
 
 
@@ -125,18 +125,6 @@ def nose_params(d):
         return dict(BODY)
     if d <= 0.0:
         return {k: float(_NF[k](0.0)) for k in _KEYS}
-    if d < CAP_D:
-        # The closed cover ends on a rounded pole. Interpolating linearly in d
-        # would make a cone; the section radius is proportional to sqrt(d).
-        p = nose_params(CAP_D)
-        u = d / CAP_D
-        for k in ('xo', 'rbx', 'xe'):
-            p[k] *= math.sqrt(u * (1.52 - .52*u))
-        for k in ('yb', 'ybc', 'ym', 'ye', 'yt'):
-            p[k] = 1.13 + (p[k] - 1.13) * math.sqrt(u * (1.45 - .45*u))
-        for k in ('rby', 'hc'):
-            p[k] *= math.sqrt(u * (1.45 - .45*u))
-        return p
     p = {k: float(np.interp(d, g, v)) for k, (g, v) in _NG.items()}
     for k in ('c', 'hc'):
         p[k] = max(p[k], 0.0)
@@ -161,7 +149,7 @@ def half_section(p):
     """[(x, y)] from the bottom centre (x = 0) round the left side (+x) to the roof's centre line; HALF_N points"""
     ybc, yb, xo, rbx, rby = p['ybc'], p['yb'], p['xo'], p['rbx'], p['rby']
     ym, c, hc, xe, ye, yt, nr = p['ym'], p['c'], p['hc'], p['xe'], p['ye'], p['yt'], p['nr']
-    xf = min(xo + p.get('fl', 0.0), HW)  # the cheek's foot (flared out below the crease)
+    xf = min(xo + p.get('fl', 0.0), HW)  # the cheek's foot (inset below the crease)
     xk = xf - rbx                       # where the bottom corner starts
     xi = max(min(xk - SKIRT_T, xo - 0.08), 0.0)   # (inside the crease: the lip may stand out far beyond it)
     if p.get('jaw'):
@@ -315,14 +303,48 @@ def params_at(d, cab):
     return p
 
 
+def _cover(d):
+    """Two arcs share a vertical tangent at the paint break. There is no flat
+    wall between them. The nearly straight bottom of the joint rounds out
+    towards the pole, where all three dimensions follow one ellipsoid."""
+    u = d / CAP_D
+    scale = math.sqrt(u * (1.35 - .35*u))
+    # The first samples round the lower corner. Retain enough near the
+    # waist to meet the two cusps behind the joint without winding the UVs.
+    rim = SEGMENTS.index('cusp')
+    lower = np.interp(np.arange(rim), [0,5,13,rim-1], [0, .32, .89, 1.])
+    upper = np.interp(np.arange(rim, HALF_N), [rim-1, SEGMENTS.index('roof')-1, HALF_N-1],
+                      [0, .09, 1.])
+    a = np.concatenate((lower-1, upper))*math.pi/2
+    x = 1.015*np.cos(a)
+    y = np.where(a < 0, .62, .57)*np.sin(a)
+    # Flatten only the last few centimetres of the outline at the bottom.
+    # The sides of the real cover slope up to a shallow arch at the top.
+    y *= 1 + .50*u*np.minimum(0, np.sin(a))**2*np.cos(a)**2
+    x *= 1 - .085*np.maximum(0,np.sin(a))**2 * u
+    x[0] = x[-1] = 0
+    return list(zip(x*scale, 1.13+y*scale))
+
+
 def section_points(d, cab):
     """half section [(x, y)] at distance d from the nose tip, the top's relief (canopy bubble, valleys) added"""
     p = params_at(d, cab)
-    pts = half_section(p)
+    if cab and d <= CAP_D:
+        pts = _cover(d)
+    else:
+        pts = half_section(p)
+        if cab and d < .93:
+            # The outside of the fixed rim follows the removable panel.
+            t = float(_smooth(CAP_D, .93, d))
+            rim = np.array(_cover(CAP_D))
+            steps = (np.array(pts) - half_section(params_at(CAP_D, True)))
+            pts = (t*np.array(pts) + (1-t)*(rim+steps)).tolist()
     if cab and RELIEF_D[0] < d < RELIEF_D[1]:
         j_up = SEGMENTS.index('uside')
         xs = np.array([x for x, _ in pts[j_up:]])
         r = relief_a(xs, np.full_like(xs, d))
+        # Fade the valleys tangentially into the root of each cusp.
+        r[:len(U_SIDE)] *= _smooth(0, 1, np.array(U_SIDE))
         pts = pts[:j_up] + [(x, y + float(dy)) for (x, y), dy in zip(pts[j_up:], r)]
     if cab and 1.65 < d < 3.72:
         # White return and the shallow opening above the ends of the pilot.
