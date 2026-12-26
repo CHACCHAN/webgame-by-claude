@@ -8,7 +8,7 @@ import { beforeScene } from '../../render/beforeScene';
 import { whileProbing } from '../../render/reflectionProbe';
 import { FACADE, shine } from '../facadeKit';
 import { TILE } from '../format';
-import { CENTRED, DICE, FRONT_NUMBERS, ROOM, ROOM_ROWS, crowdOf, lightOf, partsOf, rnd } from './fronts';
+import { CENTRED, DICE, DISPLAY, FLOORS, FRONT_NUMBERS, ROOM, ROOM_ROWS, WALLS, coatOf, crowdOf, lightOf, partsOf, pieceIs, rnd, setOf } from './fronts';
 import type { RoomFiles } from './files';
 import { THIRDS, WORDS } from './unpack';
 
@@ -24,12 +24,14 @@ import { THIRDS, WORDS } from './unpack';
  * fridges on.
  *
  * Which rooms: the nearest `SLOTS` fronts within `REACH`, looked for whenever the eye has gone a metre. There are as many as there are; a
- * list of a few numbers each is all that is sent. WebGPU only.
+ * list of a few numbers each is all that is sent. What stands at their windows is drawn as rooms of its own, before them. WebGPU only.
  */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** rooms at once; m: how far off they are looked for, over how many metres they go over into their pictures */
-const SLOTS = 24, REACH = 27, OVER = 5;
+const NEAREST = 24, REACH = 27, OVER = 5;
+/** what is drawn at once: a room each, and for each what stands at its window; as many places in the list of where each begins (a power of two: it is halved until found) */
+const SLOTS = 2 * NEAREST, PLACES = 64;
 /** m: the depth a room's picture is laid on */
 const DEEP = 5.5;
 /** how rough, how much of a mirror, how strongly it mirrors straight on (`shop_pack.py` `FINISH`) */
@@ -39,12 +41,17 @@ const GOODS = 255, PRINTS = 254, REPEAT = 32, LAMP = 11;
 /** live numbers for a probe (`game.city.rooms.live`): 0: the pictures everywhere; how much of the sky before the window comes in by day; from how many metres on the least seen third of a room's faces is left out, and the next */
 export const ROOMS = { show: 1, reach: REACH, sky: 0.42, mirror: 1, fewer: [10, 18] };
 
-/** per room in the picture: where its glass begins (from the mesh's place) + its first face; the way along + where its part of the front begins and how wide it is; room → front: ×, +, up ×, the front's height; the ceiling's light, what else shines; where the eye is before it (along, up, off) + the cell of its picture + 32 × who of its people is there */
+/** per room in the picture: where its glass begins (from the mesh's place) + its first face; the way along + where its part of the front begins and how wide it is; room → front: ×, +, up ×, the front's height; the ceiling's light, what else shines; where the eye is before it (along, up, off) + the cell of its picture + 32 × which of its groups are there + `COAT` × what its walls and its floor are painted */
 const ROWS = 5;
 const rows = Array.from({ length: SLOTS * ROWS }, () => new THREE.Vector4());
-const starts = Array.from({ length: SLOTS / 4 }, () => new THREE.Vector4(1e9, 1e9, 1e9, 1e9));
+const starts = Array.from({ length: PLACES / 4 }, () => new THREE.Vector4(1e9, 1e9, 1e9, 1e9));
 const slots: N = (uniformArray(rows, 'vec4') as N).setName('roomSlots'), startsAt: N = (uniformArray(starts, 'vec4') as N).setName('roomStarts');
 const finishes: N = (uniformArray(FINISH.map((f) => new THREE.Vector4(...f, 0)), 'vec4') as N).setName('roomFinishes');
+
+/** (roots of the colours, as the faces' own are) */
+const coats: N = (uniformArray([...WALLS, ...FLOORS].map((c) => new THREE.Vector4(...c.map(Math.sqrt) as [number, number, number], 0)), 'vec4') as N).setName('roomCoats');
+/** (whole numbers up to 2^24 lie in a float as they are: 5 bits the cell, 12 the groups, 3 and 2 the coats) */
+const COAT = 2 ** 17;
 
 let probing = false;
 whileProbing((on) => void (probing = on));
@@ -71,6 +78,9 @@ interface Front {
   seed: number;
   cell: number;
   light: number;
+  /** where one goes in: m from the corner to the door's middle, how wide it is */
+  door: number;
+  wide: number;
 }
 interface Slot {
   f: Front;
@@ -78,8 +88,13 @@ interface Slot {
   parts: number;
   first: number;
   count: number;
-  /** who is there: a bit for each of its people's groups */
+  /** what stands at its window: first face, how many */
+  set: readonly [number, number];
+  /** who is there and which of those things: a bit for each group; its coats */
   who: number;
+  /** how it lies: along the front = its x · `over` + `mid` */
+  over: number;
+  mid: number;
   /** m² from the eye when it was picked */
   d: number;
 }
@@ -119,8 +134,8 @@ export class RoomsView implements NearRooms {
   add({ key, x, z, data: { fronts } }: { key: string; x: number; z: number; data: { fronts?: Float32Array } }) {
     const list: Front[] = [];
     if (fronts) for (let i = 0; i < fronts.length; i += FRONT_NUMBERS) {
-      const [a, y, b, rx, rz, w, h, seed, cell, light] = fronts.subarray(i, i + FRONT_NUMBERS);
-      if (this.files.rooms.has(cell)) list.push({ x: x + a, y, z: z + b, rx, rz, w, h, seed, cell, light });
+      const [a, y, b, rx, rz, w, h, seed, cell, light, door, wide] = fronts.subarray(i, i + FRONT_NUMBERS);
+      if (this.files.rooms.has(cell)) list.push({ x: x + a, y, z: z + b, rx, rz, w, h, seed, cell, light, door, wide });
     }
     this.tiles.set(key, { x, z, fronts: list }), this.stood.setX(NaN);
   }
@@ -147,8 +162,19 @@ export class RoomsView implements NearRooms {
           const room = this.files.rooms.get(f.cell)!;
           let i = list.length;
           while (i && list[i - 1].d > d) i--;
-          list.splice(i, 0, { f, k, parts, first: room.first, count: room.count, who: f.light > 0.1 ? crowdOf(f.seed, k, room.who) : 0, d });
-          if (list.length > SLOTS) missed = Math.min(missed, list.pop()!.d);
+          if (i === NEAREST) {
+            missed = Math.min(missed, d);
+            continue;
+          }
+          // (as large as it is; a front wider than the room, or higher, stretches it. A narrower one shows a part of it)
+          const over = (rnd(f.seed, k + 3, DICE.turned) < 0.5 ? -1 : 1) * Math.max(1, span / ROOM[0]), aside = f.cell === CENTRED ? 0 : Math.max(ROOM[0] - span, 0) * (rnd(f.seed, k + 3, DICE.aside) - 0.5), mid = (k + 0.5) * span - aside;
+          let who = f.light > 0.1 ? crowdOf(f.seed, k, room.who) : 0;
+          const set = room.sets[setOf(f.seed, k)] ?? NOTHING;
+          if (set[1]) for (let p = 0; p < DISPLAY.pieces; p++) if (pieceIs(f.seed, k, p, (p - (DISPLAY.pieces - 1) / 2) * DISPLAY.wide * over + mid - f.door, f.wide)) who |= 1 << (DISPLAY.group - 1 + p);
+          const [walls, floor_] = coatOf(f.seed, f.cell);
+          who += (COAT / 32) * (walls + 8 * floor_);
+          list.splice(i, 0, { f, k, parts, first: room.first, count: room.count, set, who, over, mid, d });
+          if (list.length > NEAREST) missed = Math.min(missed, list.pop()!.d);
         }
       }
     }
@@ -167,28 +193,29 @@ export class RoomsView implements NearRooms {
     const eye = this.mesh.position.setFromMatrixPosition(camera.matrixWorld);
     this.mesh.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
-    let n = 0, faces = 0;
-    for (const { f, k, parts, first, count, who, d } of ROOMS.show ? this.picked : NONE) {
+    let n = 0, faces = 0, seen = 0;
+    for (const { f, k, parts, first, count, set, who, over, mid: at, d } of ROOMS.show ? this.picked : NONE) {
       if (d > reachNow * reachNow) break;
       const dx = eye.x - f.x, dz = eye.z - f.z, off = -dx * f.rz + dz * f.rx, span = f.w / parts;
       if (off < 0.02) continue;
       const mid = (k + 0.5) * span;
       this.ball.center.set(f.x + f.rx * mid + f.rz * DEEP * 0.5, f.y + f.h / 2, f.z + f.rz * mid - f.rx * DEEP * 0.5), (this.ball.radius = Math.hypot(span / 2, f.h / 2, DEEP / 2));
       if (!this.frustum.intersectsSphere(this.ball)) continue;
-      // (as large as it is; a front wider than the room, or higher, stretches it. A narrower one shows a part of it)
-      const sx = Math.min(ROOM[0] / span, 1), sy = Math.min(ROOM[1] / (f.h + 0.02), 1), turned = rnd(f.seed, k + 3, DICE.turned) < 0.5 ? -1 : 1, aside = f.cell === CENTRED ? 0 : Math.max(ROOM[0] - span, 0) * (rnd(f.seed, k + 3, DICE.aside) - 0.5);
-      lightOf(f.seed, light);
-      const r = n * ROWS;
-      rows[r].set(f.x - eye.x, f.y - eye.y, f.z - eye.z, first);
-      rows[r + 1].set(f.rx, f.rz, k * span, span);
-      rows[r + 2].set(turned / sx, mid - aside / sx, 1 / sy, f.h);
-      rows[r + 3].set(light[0] * f.light, light[1] * f.light, light[2] * f.light, f.light > 0.1 ? f.light : 0.35);
-      rows[r + 4].set(dx * f.rx + dz * f.rz, eye.y - f.y, off, f.cell + 32 * who);
-      starts[n >> 2].setComponent(n & 3, faces);
-      n++, (faces += Math.ceil((count * (d < ROOMS.fewer[0] ** 2 ? THIRDS : d < ROOMS.fewer[1] ** 2 ? THIRDS - 1 : THIRDS - 2)) / THIRDS));
+      lightOf(f.seed, light), seen++;
+      const share = (d < ROOMS.fewer[0] ** 2 ? THIRDS : d < ROOMS.fewer[1] ** 2 ? THIRDS - 1 : THIRDS - 2) / THIRDS;
+      // (what stands at the window first: it hides most)
+      for (let part = set[1] ? 0 : 1; part < 2; part++, n++) {
+        const r = n * ROWS;
+        rows[r].set(f.x - eye.x, f.y - eye.y, f.z - eye.z, part ? first : set[0]);
+        rows[r + 1].set(f.rx, f.rz, k * span, span);
+        rows[r + 2].set(over, at, Math.max(1, (f.h + 0.02) / ROOM[1]), f.h);
+        rows[r + 3].set(light[0] * f.light, light[1] * f.light, light[2] * f.light, f.light > 0.1 ? f.light : 0.35);
+        rows[r + 4].set(dx * f.rx + dz * f.rz, eye.y - f.y, off, f.cell + 32 * who);
+        starts[n >> 2].setComponent(n & 3, faces), (faces += Math.ceil((part ? count : set[1]) * share));
+      }
     }
-    for (let i = n; i < SLOTS; i++) starts[i >> 2].setComponent(i & 3, 1e9);
-    (this.drawn.rooms = n), (this.drawn.faces = faces);
+    for (let i = n; i < PLACES; i++) starts[i >> 2].setComponent(i & 3, 1e9);
+    (this.drawn.rooms = seen), (this.drawn.faces = faces);
     // (at least one face, so that its shader is made behind the loading screen)
     this.mesh.geometry.setDrawRange(0, 6 * Math.max(1, faces));
     renderer.setMRT(null), renderer.setRenderTarget(this.target), (renderer.autoClear = true);
@@ -200,7 +227,7 @@ export class RoomsView implements NearRooms {
     this.mesh.geometry.dispose(), (this.mesh.material as THREE.Material).dispose(), this.target.dispose(), this.scene.clear();
   }
 }
-const NONE: Slot[] = [], light = [1, 1, 1];
+const NONE: Slot[] = [], NOTHING = [0, 0] as const, light = [1, 1, 1];
 /** m² from `eye` to the tile */
 const away = (t: { x: number; z: number }, eye: THREE.Vector3) => {
   const dx = Math.max(t.x - eye.x, 0, eye.x - t.x - TILE), dz = Math.max(t.z - eye.z, 0, eye.z - t.z - TILE);
@@ -224,9 +251,9 @@ function roomMaterial(files: RoomFiles, pictures: THREE.Texture): THREE.Material
     const face: N = uint(vertexIndex).div(uint(6)).toVar(), i: N = int(uint(vertexIndex).mod(uint(6))).toVar(), c: N = uint(select(i.lessThan(int(3)), i, select(i.equal(int(3)), int(0), i.sub(int(2))))).toVar();
     // which room: the last whose faces begin before this one
     const s: N = uint(0).toVar(), from: N = float(0).toVar(), f: N = float(face).add(0.5).toVar();
-    Loop({ start: uint(1), end: uint(SLOTS), type: 'uint', condition: '<', name: 'q' } as never, ({ q }: N) => {
-      const begins: N = startsAt.element(q.shiftRight(uint(2))).element(q.bitAnd(uint(3))).toVar();
-      If(begins.lessThan(f), () => void (s.assign(q), from.assign(begins)));
+    Loop({ start: uint(0), end: uint(Math.log2(PLACES)), type: 'uint', condition: '<', name: 'q' } as never, ({ q }: N) => {
+      const next: N = s.add(uint(PLACES / 2).shiftRight(q)).toVar(), begins: N = startsAt.element(next.shiftRight(uint(2))).element(next.bitAnd(uint(3))).toVar();
+      If(begins.lessThan(f), () => void (s.assign(next), from.assign(begins)));
     });
     const row = (k: number): N => slots.element(s.mul(uint(ROWS)).add(uint(k)));
     const A: N = row(0).toVar(), B: N = row(1).toVar(), M: N = row(2).toVar(), L: N = row(3).toVar();
@@ -241,16 +268,19 @@ function roomMaterial(files: RoomFiles, pictures: THREE.Texture): THREE.Material
     const rgbe = (w: N): N => vec3(byte(w, 0), byte(w, 1), byte(w, 2)).div(255).mul(exp2(byte(w, 3).sub(128)));
     uvV.assign(vec4(vec2(float(uv.bitAnd(uint(65535))), float(uv.shiftRight(uint(16)))).div(65535), float(E.bitAnd(uint(31))), 0));
     overV.assign(rgbe(o).mul(L.xyz)), restV.assign(rgbe(r).mul(L.w));
-    toneV.assign(vec4(vec3(byte(tone, 0), byte(tone, 1), byte(tone, 2)).div(255), float(sky.shiftRight(c.mul(uint(8))).bitAnd(uint(255))).div(255)));
+    // (its walls and its floor as this shop has them painted)
+    const made: N = way.shiftRight(uint(16)).bitAnd(uint(255)).toVar(), coat: N = E.div(uint(COAT)).toVar(), painted: N = vec3(1, 1, 1).toVar();
+    If(made.greaterThan(uint(31)), () => void painted.assign(coats.element(coat.shiftRight(uint(3)).bitAnd(uint(3)).add(uint(WALLS.length))).xyz)).ElseIf(made.greaterThan(uint(15)), () => void painted.assign(coats.element(coat.bitAnd(uint(7))).xyz));
+    toneV.assign(vec4(vec3(byte(tone, 0), byte(tone, 1), byte(tone, 2)).div(255).mul(painted), float(sky.shiftRight(c.mul(uint(8))).bitAnd(uint(255))).div(255)));
     // the normal: an octahedron unfolded; right, up, in
     const e: N = vec2(byte(way, 0), byte(way, 1)).div(255 / 2).sub(1).toVar(), z: N = float(1).sub(abs(e.x)).sub(abs(e.y)).toVar(), fold: N = max(z.negate(), 0).toVar();
     const n: N = vec3(e.x.sub(step(0, e.x).mul(2).sub(1).mul(fold)), z, e.y.sub(step(0, e.y).mul(2).sub(1).mul(fold))).normalize();
-    wayV.assign(vec4(n.xy, byte(tone, 3), byte(way, 2).add(n.z.mul(0.45)).add(0.5)));
+    wayV.assign(vec4(n.xy, byte(tone, 3), float(made.bitAnd(uint(15))).add(n.z.mul(0.45)).add(0.5)));
     roomV.assign(vec4(P.x, P.z, P.y, float(s)));
     // in the front's frame, then in the world from the mesh's place
     const Q: N = vec3(P.x.mul(M.x).add(M.y), P.z.mul(M.z), P.y).toVar();
     const W: N = A.xyz.add(vec3(B.x, 0, B.y).mul(Q.x)).add(vec3(0, Q.y, 0)).add(vec3(B.y, 0, B.x.negate()).mul(Q.z)).toVar();
-    // (whom the shop's dice do not have there is no larger than a point)
+    // (whom and what the shop's dice do not have there is no larger than a point)
     const group: N = way.shiftRight(uint(24)).bitAnd(uint(127)).toVar();
     If(group.greaterThan(uint(0)).and(E.shiftRight(group.add(uint(4))).bitAnd(uint(1)).equal(uint(0))), () => void W.assign(A.xyz));
     atV.assign(vec4(Q, (modelViewMatrix as N).mul(vec4(W, 1)).z.negate()));

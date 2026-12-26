@@ -31,7 +31,7 @@ for (const [x, z] of places) {
     const I = Math.floor(x / TILE) + i, J = Math.floor(z / TILE) + j, si = Math.floor(I / PER), sj = Math.floor(J / PER), s = sheet(`${si}_${sj}`), t = s && buildNear(s, (J - sj * PER) * PER + (I - si * PER), (town) => towns[town] ?? 0.3, { tops, key: [-0.5, 0.45, 0.6], depths: false });
     if (t?.fronts) for (let q = 0; q < t.fronts.length; q += FRONT_NUMBERS) {
       const [a, , b, , , , , seed, cell, light] = t.fronts.subarray(q, q + FRONT_NUMBERS);
-      all.push({ x: I * TILE + a, z: J * TILE + b, cell, way: +(rnd(seed, 3, DICE.turned) < 0.5), coat: coatOf(seed).join(), lit: light > 0.1 });
+      all.push({ x: I * TILE + a, z: J * TILE + b, cell, way: +(rnd(seed, 3, DICE.turned) < 0.5), coat: coatOf(seed, cell).join(), lit: light > 0.1 });
     }
   }
   const n: Record<string, number> = {};

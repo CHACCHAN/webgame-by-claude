@@ -2,7 +2,8 @@
 """
 Packs the finished rooms (host python3 + PIL + numpy; run by interiors.py):
     python3 rooms_pack.py <dir> [--install] [--view name,name]
-rooms.webp          2048 x 2560: rows of 256 px from the top; 0-3 shops, 4-5 offices (512 px wide), 6-7 homes (256 px), 8-9 halls (512 px)
+rooms.webp          2048 x 3072: rows of 256 px from the top; 0-3 shops, 4-5 offices (512 px wide), 6-7 homes (256 px), 8-9 halls (512 px),
+                    10-11 what stands at the shops' windows (rooms_fronts.py): cards of 256 x 128 px, two a shop, with alpha
 rooms-1k.webp       the same at half size
 rooms-upper.webp    4096 x 2048: the offices and the homes alone as large as they are rendered (rows of 512 px: offices 1024 px wide, homes
                     512), for the best quality; only when cells of that size are there (rendered with --samples 28)
@@ -25,7 +26,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 SIZE = 2048
 CELL = {'shop': (512, 256), 'hall': (512, 256), 'office': (512, 256), 'home': (256, 256)}
-HIGH = 2560
+HIGH = 3072
+CARDS, CARD = 2560, (256, 128)
 ROW = {'shop': 0, 'hall': 2048, 'office': 1024, 'home': 1536}
 PLACE = {'rooms.webp': 'frontend/public/textures/city', 'rooms-upper.webp': 'frontend/public/textures/city', 'rooms-1k.webp': 'frontend/public/textures/city',
          'rooms.json': 'frontend/src/game/city', 'rooms.jpg': 'docs/visuals/city', 'rooms-oblique.jpg': 'docs/visuals/city'}
@@ -49,6 +51,30 @@ def image(x):
 def resized(px, w, h, how=Image.Resampling.BICUBIC):
     """in linear light"""
     return np.stack([np.asarray(Image.fromarray(px[..., c].astype('float32'), mode='F').resize((w, h), how)) for c in range(3)], axis=2)
+
+
+def shrunk(px, k):
+    """colour and cover (h, w, 4) at 1/2^k the size: colour counts as far as it is there"""
+    for _ in range(k):
+        h, w = px.shape[0] // 2, px.shape[1] // 2
+        a = px[..., 3:]
+        s = lambda x: x.reshape(h, 2, w, 2, -1).mean(axis=(1, 3))
+        px = np.concatenate([s(px[..., :3] * a) / np.maximum(s(a), 1e-3), s(a)], axis=2)
+    return px
+
+
+def spread(px):
+    """the colour (h, w, 3), carried on to where nothing is: the smaller sizes and the filter ask for it there"""
+    colour, a = px[..., :3] * px[..., 3:], px[..., 3:].copy()
+    out, known = colour.copy(), a.copy()
+    for r in (1, 2, 4, 8, 16, 32, 64):
+        c, k = colour, a
+        for axis in (0, 1):
+            pad = [(r, r) if i == axis else (0, 0) for i in range(3)]
+            n = 2 * r + 1
+            c, k = (np.apply_along_axis(lambda v: np.convolve(v, np.ones(n) / n, 'valid'), axis, np.pad(x, pad)) for x in (c, k))
+        out, known = np.where(known > .02, out, c), np.where(known > .02, known, k)
+    return out / np.maximum(known, 1e-4)
 
 
 def places(plan):
@@ -180,6 +206,9 @@ def main():
             image(resized(px, round(h * r['w'] / r['h']), h)).save(os.path.join(out, 'view', name + '.png'))
     atlas = np.zeros((HIGH, SIZE, 3), 'float32')
     half = np.zeros((HIGH // 2, SIZE // 2, 3), 'float32')
+    there = [np.ones((HIGH >> k, SIZE >> k), 'float32') for k in (0, 1)]
+    for a in there:
+        a[a.shape[0] * CARDS // HIGH:] = 0
     lines, missing = [], []
     for r, x, y, w, h in places(plan):
         path = os.path.join(out, 'cells', r['name'] + '.npy')
@@ -191,8 +220,21 @@ def main():
         atlas[y:y + h, x:x + w] = cell
         half[y // 2:(y + h) // 2, x // 2:(x + w) // 2] = resized(px, w // 2, h // 2)
         lines.append(json.dumps({**r, 'mean': [round(float(c), 3) for c in cell.reshape(-1, 3).mean(axis=0)]}))
-    for name, px in (('rooms', atlas), ('rooms-1k', half)):
-        image(px).save(os.path.join(out, name + '.webp'), quality=90, method=6)
+    for i, r in enumerate(r for r in plan if r['kind'] == 'shop'):
+        for q in (0, 1):
+            path = os.path.join(out, 'cells', '%s.%d.npy' % (r['name'], q))
+            if not os.path.exists(path):
+                missing.append(path)
+                continue
+            px, (w, h) = np.load(path), CARD
+            x, y = (2 * i + q) % 8 * w, CARDS + (2 * i + q) // 8 * h
+            for k, (a, b) in enumerate(zip((atlas, half), there)):
+                p = shrunk(px, k)
+                a[y >> k:(y + h) >> k, x >> k:(x + w) >> k], b[y >> k:(y + h) >> k, x >> k:(x + w) >> k] = spread(p), p[..., 3]
+    for name, px, a in (('rooms', atlas, there[0]), ('rooms-1k', half, there[1])):
+        p = image(px)
+        p.putalpha(Image.fromarray(np.rint(a.clip(0, 1) * 255).astype('uint8')))
+        p.save(os.path.join(out, name + '.webp'), quality=90, method=6, exact=True)
     fine = [r for r in plan if r['kind'] in ('office', 'home')]
     if not any(r['name'] in missing for r in fine):
         upper = np.zeros((2048, 4096, 3), 'float32')
@@ -207,7 +249,7 @@ def main():
         return
     with open(os.path.join(out, 'rooms.json'), 'w') as f:
         f.write('[\n  ' + ',\n  '.join(lines) + '\n]\n')
-    packed = Image.open(os.path.join(out, 'rooms.webp')).convert('RGB')
+    packed = Image.open(os.path.join(out, 'rooms.webp')).convert('RGB')         # (the cards' alpha dropped)
     contact_sheet(plan, packed).save(os.path.join(out, 'rooms.jpg'), quality=90)
     oblique_sheet(plan, packed).save(os.path.join(out, 'rooms-oblique.jpg'), quality=90)
     if '--install' in sys.argv:

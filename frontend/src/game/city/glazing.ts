@@ -49,10 +49,10 @@ const ALU = paint('#8f9496', STUFF.metal), DARK = paint('#1c1d1f', STUFF.paint),
 /** a box's faces that are seen (`Solids.box`; none has a back): front and sides; … and the top; … and from below too; front, top and underside; the front alone */
 const SIDES = 0b001011, TOP = 0b011011, ALL = 0b111011, LEVEL = 0b111000, FACE = 0b001000;
 
-/** tells the room behind a front of glass, `w` × `h` m from (u0, y0) on, `o` out of the wall (`rooms/`) */
-export function frontRoom(walls: Walls, f: Wall2, u0: number, y0: number, o: number, w: number, h: number, seed: number, room: number, light: number) {
+/** tells the room behind a front of glass, `w` × `h` m from (u0, y0) on, `o` out of the wall (`rooms/`); where one goes in */
+export function frontRoom(walls: Walls, f: Wall2, u0: number, y0: number, o: number, w: number, h: number, seed: number, room: number, light: number, door?: Door) {
   const p = f.p(u0, y0, o), q = f.p(u0 + 1, y0, o);
-  walls.fronts.push(p[0], p[1], p[2], q[0] - p[0], q[2] - p[2], w, h, seed, room, light);
+  walls.fronts.push(p[0], p[1], p[2], q[0] - p[0], q[2] - p[2], w, h, seed, room, light, door ? door.u - u0 : 0, door?.w ?? 0);
 }
 
 /** a pair of leaves, one, or a wide opening */
@@ -67,7 +67,7 @@ function doorOf(q: Front, d: Dice): Door {
 /** the glass, the frames and the door of one front; `below(a, b)` builds the wall under a window, `ground(u, o)`: how high the street lies there. Returns where one goes in */
 export function glaze(walls: Walls, solids: Solids, low: Solids, f: Wall2, q: Front, d: Dice, below: (a: number, b: number) => void, ground?: (u: number, o: number) => number): Door {
   const { u0, u1, y0, head, pane, frame, deep } = q, o = -deep, H = head - y0, w = u1 - u0;
-  const face = (a: number, b: number, c: number, e: number, door: Door, open: boolean, bars?: readonly [number, number]) => walls.pane(f.p(a, y0 + c, o), f.p(b, y0 + c, o), f.p(b, y0 + e, o), f.p(a, y0 + e, o), [a - u0, c, b - u0, e], w, H, q.seed, q.room, bars ? PANE.barred : pane, q.light, bars ? [bars[0] - u0, bars[1], 0] : [door.u - u0, open ? door.w : 0, open ? 1 : 0]);
+  const face = (a: number, b: number, c: number, e: number, door: Door, open: boolean, bars?: readonly [number, number, boolean?]) => walls.pane(f.p(a, y0 + c, o), f.p(b, y0 + c, o), f.p(b, y0 + e, o), f.p(a, y0 + e, o), [a - u0, c, b - u0, e], w, H, q.seed, q.room, bars ? PANE.barred : pane, q.light, bars ? [bars[0] - u0, bars[1], bars[2] ? -1 : 0] : [door.u - u0, door.w, open ? 1 : 0]);
   const side = (a: number, s: number, c: number, e: number) => (s > 0 ? solids.quad(f.p(a, c, 0), f.p(a, c, o), f.p(a, e, o), f.p(a, e, 0), frame) : solids.quad(f.p(a, c, o), f.p(a, c, 0), f.p(a, e, 0), f.p(a, e, o), frame));
   const flat = (a: number, b: number, y: number, up: boolean, c: Paint) => (up ? solids.quad(f.p(a, y, 0), f.p(b, y, 0), f.p(b, y, o), f.p(a, y, o), c) : solids.quad(f.p(a, y, o), f.p(b, y, o), f.p(b, y, 0), f.p(a, y, 0), c));
   side(u0, 1, y0, head), side(u1, -1, y0, head), flat(u0, u1, head, false, frame);
@@ -84,9 +84,9 @@ export function glaze(walls: Walls, solids: Solids, low: Solids, f: Wall2, q: Fr
     return { u: (u0 + u1) / 2, w: 0 };
   }
 
-  frontRoom(walls, f, u0, y0, o, w, H, q.seed, q.room, q.light);
   const door = doorOf(q, d), a = door.u - door.w / 2, b = door.u + door.w / 2, base = Math.min(q.base, H - 1.4), slim = pane === PANE.hall, t = slim ? 0.014 : 0.048, out = slim ? 0.012 : 0.045, top = Math.min(H - 0.16, slim ? 2.35 : 2.12);
   const open = pane === PANE.open, inn = o - 0.012, wood = frame[3] === STUFF.wood, bars: Paint = [frame[0], frame[1], frame[2], STUFF.bars];
+  frontRoom(walls, f, u0, y0, o, w, H, q.seed, q.room, q.light, door);
   /** a frame's bar: along × up, `k` how far it stands before the glass */
   const beam = (p: number, r: number, c: number, e: number, k = out, paint_ = frame, faces = TOP) => f.box(low, p, r, y0 + c, y0 + e, inn, o + k, paint_, faces);
   // ---- windows on either side of the door
@@ -114,7 +114,7 @@ export function glaze(walls: Walls, solids: Solids, low: Solids, f: Wall2, q: Fr
   flat(a, b, y0 + 0.004, true, STEEL);
   // ---- the way in
   const leaves = door.w > 1.3 ? 2 : 1, lw = door.w / leaves;
-  face(a, b, 0, H, door, open, !open && wood ? [a, lw / 6] : undefined);
+  face(a, b, 0, H, door, open, !open && wood ? [a, lw / 6, true] : undefined);
   if (open) {
     // (nothing but the track of the doors, which stand open behind the panes beside it)
     beam(a, b, H - 0.1, H, 0.02, frame, LEVEL), guide(u0 + 0.022), guide(u1 - 0.022);

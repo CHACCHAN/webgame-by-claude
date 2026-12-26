@@ -13,8 +13,10 @@ puts them together again; `change` = as the change from the corner before it, th
   16  its red, then its blue against that (`RED`, `BLUE`), the change
   4   how much of a white sky before the window each corner sees, 31sts, the change
   4   its colour (root of the light sent back, 8 bits each), what its picture is (`GOODS`, `PRINTS`, a surface's layer or `PLAIN`)
-  4   the way it faces (an octahedron, 8 bits each), its finish (`FINISH`), its group (0: always there) + 128 where it shines by itself
-A room's faces lie in `THIRDS`: first those one sees most of. Far off the game draws the first of them only.
+  4   the way it faces (an octahedron, 8 bits each), its finish (`FINISH`; + 16: one of the room's walls, + 32: its floor; the game paints them), its group (0: always there) + 128 where it shines by itself
+A room's faces lie in `THIRDS`: first those one sees most of. Far off the game draws the first of them only. After them, in the same way, the
+faces of the two sets of things that may stand at a shop's window (`rooms_fronts.py`; `sets`: where they begin, how many they are), their five
+pieces as groups `FRONT` … in both.
 """
 import gzip
 import json
@@ -26,6 +28,7 @@ import numpy as np
 import rooms_people
 
 THIRDS = 3
+FRONT, PIECES = 8, 5     # (`rooms_fronts.GROUP`, `PIECES`)
 BRIGHT, RED, BLUE = (14, 215), (4.8, 80), (13.9, 110)      # log2(y) · 14 + 215; root of (red / 4.8 y) · 80, of (blue / 13.9 y) · 110
 GOODS, PRINTS, PLAIN = 255, 254, 253
 REPEAT = 32
@@ -137,12 +140,16 @@ def packed(m, tex, overhead=2.02):
             u = uv[at] / (su, sv)
             u -= np.floor(u.min(axis=1, keepdims=True))
             uv[at] = u / REPEAT
+    w, h, d = (float(v) for v in m['size'])
+    x, y, z = np.abs(P[..., 0]), P[..., 1], P[..., 2]
+    plain = ~glows & (layer < PRINTS) & (finish != FINISH.index('mirror'))
+    finish = finish + np.where(plain & ((x > w / 2 - 1e-3).all(axis=1) | (y > d - 1e-3).all(axis=1)), 16, 0) + np.where(plain & (z < .0065).all(axis=1), 32, 0)
     f = N.mean(axis=1)
     f /= np.maximum(np.linalg.norm(f, axis=1), 1e-9)[:, None]
     e = f[:, :2] / np.abs(f).sum(axis=1)[:, None]
     e = np.where(f[:, 2:] < 0, (1 - np.abs(e[:, ::-1])) * np.where(e >= 0, 1, -1), e)
     e = np.round((e * .5 + .5) * 255).clip(0, 255)
-    look = np.concatenate([np.round(np.sqrt(tint.clip(0, 1)) * 255), layer[:, None], e, finish[:, None], (G + 128 * glows)[:, None]], axis=1)
+    look = np.concatenate([np.round(np.sqrt(tint.clip(0, 1)) * 255), layer[:, None], e, finish[:, None], (np.where(G < FRONT, G, FRONT + (G - FRONT) % PIECES) + 128 * glows)[:, None]], axis=1)
     return [q, np.round(uv * 65535).clip(0, 65535).astype(np.int64), *light(np.concatenate([over, rest], axis=1)), np.round(sky * 31).clip(0, 31).astype(np.int64), look.astype(np.int64)]
 
 
@@ -193,15 +200,20 @@ def main():
     for name in names or [n for n in order if os.path.exists(os.path.join(src, 'models', n + '.npz'))]:
         m = np.load(os.path.join(src, 'models', name + '.npz'))
         faces = packed(m, tex)
-        n = len(faces[0])
-        place = np.empty(n, np.int64)
-        place[np.argsort(-m['seen'], kind='stable')] = np.arange(n)
-        # (within a third as they were built: a box's sides lie side by side then, and pack to half)
-        order_ = np.argsort(place * THIRDS // n, kind='stable')
-        faces = [a[order_] for a in faces]
-        rooms.append({'name': name, 'cell': order.index(name), 'size': [round(float(v), 3) for v in m['size']], 'first': first, 'count': n, 'who': rooms_people.chances(name) if 'G' in m else []})
-        parts.append(faces), print('%-10s %6d faces' % (name, n))
-        first += n
+        group = m['G'] if 'G' in m else np.zeros(len(faces[0]), np.int64)
+        part, counts, places = np.where(group < FRONT, 0, 1 + (group - FRONT) // PIECES), [], []
+        for q in range(3):
+            at = np.nonzero(part == q)[0]
+            n, place = len(at), np.empty(len(at), np.int64)
+            place[np.argsort(-m['seen'][at], kind='stable')] = np.arange(n)
+            # (within a third as they were built: a box's sides lie side by side then, and pack to half)
+            counts.append(n), places.append(at[np.argsort(place * THIRDS // max(n, 1), kind='stable')])
+        faces = [a[np.concatenate(places)] for a in faces]
+        starts = first + np.cumsum([0] + counts)
+        rooms.append({'name': name, 'cell': order.index(name), 'size': [round(float(v), 3) for v in m['size']], 'first': first, 'count': counts[0], 'who': rooms_people.chances(name) if 'G' in m else [],
+                      'sets': [[int(starts[q]), counts[q]] for q in (1, 2) if counts[q]]})
+        parts.append(faces), print('%-10s %6d faces, at its window %d or %d' % (name, *counts))
+        first += sum(counts)
     head = json.dumps({'rooms': rooms, 'surfaces': list(tex['surfaces'])}, separators=(',', ':')).encode()
     head += b'\n'
     data = head + columns(parts).T.astype(np.uint8).tobytes()

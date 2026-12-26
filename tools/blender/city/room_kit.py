@@ -777,10 +777,10 @@ def clear():
     return s
 
 
-def render(room, px, samples, path):
+def render(room, px, samples, path, bare=False):
     """
     the room as (px[0], px[1]) pixels, a multilayer EXR in linear light: the denoised picture of the surfaces, and the
-    layers of what shines by itself (_Nodes.shine)
+    layers of what shines by itself (_Nodes.shine). bare: how much of a pixel is covered at all is told, too (`layers`)
     """
     s = bpy.context.scene
     c, r = s.cycles, s.render
@@ -796,7 +796,7 @@ def render(room, px, samples, path):
     ratio = (room.w / px[0]) / (room.h / px[1])         # how wide a pixel is for its height
     r.pixel_aspect_x, r.pixel_aspect_y = max(1.0, ratio), max(1.0, 1 / ratio)
     r.use_persistent_data = False
-    r.film_transparent = False
+    r.film_transparent = bare
     layer = s.view_layers[0]
     for name, kind in (('lamp', 'COLOR'), ('cover', 'VALUE'), ('paper', 'VALUE')):
         if name not in [a.name for a in layer.aovs]:
@@ -812,17 +812,17 @@ def render(room, px, samples, path):
     bpy.ops.render.render(write_still=True)
 
 
-def layers(path):
-    """a rendered room's layers (surfaces, lamp, cover, paper: _Nodes.shine) as float arrays, rows from the top"""
+def layers(path, bare=False):
+    """a rendered room's layers (surfaces, lamp, cover, paper: _Nodes.shine) as float arrays, rows from the top; bare: how much of each pixel is covered after them"""
     import OpenImageIO as oiio
     img, found, k = oiio.ImageInput.open(path), {}, 0
     while img.seek_subimage(k, 0):                      # one part of the file per layer
         spec = img.spec()
         px = np.asarray(img.read_image(k, 0, 0, spec.nchannels, 'float'), np.float32).reshape(spec.height, spec.width, spec.nchannels)
-        for part, names in (('Combined', 'RGB'), ('lamp', 'RGB'), ('cover', 'X'), ('paper', 'X')):
-            at = [i for c in names for i, n in enumerate(spec.channelnames) if n.endswith('%s.%s' % (part, c))]
+        for part, names in (('Combined', 'RGB'), ('lamp', 'RGB'), ('cover', 'X'), ('paper', 'X'), ('alpha', 'A')):
+            at = [i for c in names for i, n in enumerate(spec.channelnames) if n.endswith('%s.%s' % ('Combined' if part == 'alpha' else part, c))]
             if len(at) == len(names):
                 found[part] = px[..., at]
         k += 1
     img.close()
-    return [found[k] for k in ('Combined', 'lamp', 'cover', 'paper')]
+    return [found[k] for k in ('Combined', 'lamp', 'cover', 'paper') + (('alpha',) if bare else ())]

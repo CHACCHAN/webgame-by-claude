@@ -33,9 +33,11 @@ import rooms_shops                                                              
 import rooms_offices                                                                                            # noqa: E402,F401
 import rooms_homes                                                                                              # noqa: E402,F401
 import rooms_lobbies                                                                                            # noqa: E402,F401
+import rooms_fronts                                                                                             # noqa: E402
 import rooms_people                                                                                             # noqa: E402
 
 CELL = {'shop': (512, 256), 'hall': (512, 256), 'office': (512, 256), 'home': (256, 256)}
+CARDS = (256, 128)  # (rooms_fronts.CARD)
 OVER = 2            # rendered this many times larger: the denoiser then keeps what the final pixel averages
 SAMPLES = 10
 PRINT = 1.3         # no brighter than this, for a surface that would show 1 as white, is the paper of a lit print
@@ -109,6 +111,36 @@ def develop(layers, mean):
     return picture(*layers, k).astype(np.float32), k
 
 
+def card(make, k, folder, path, samples, q):
+    """
+    what the set `q` of a shop shows the street, seen straight on without any perspective: colour and how much of a pixel it covers (h, w, 4). The
+    room is there and lights it, but is not to be seen. k: the exposure the room's picture has
+    """
+    import bpy
+    kit.clear()
+    room = make()
+    pieces = rooms_fronts.display(room, q, folder)
+    room.build()
+    here = bpy.data.objects[room.name]
+    here.visible_camera = False
+    whole = kit.Room(room.name + ' set', room.kind, room.w, room.h, room.d, room.tex)
+    whole.slots = room.slots
+    for _, piece, _ in pieces:
+        whole.parts += piece.parts
+    whole.build()
+    room.camera()
+    cam, (w, h) = bpy.context.scene.camera, rooms_fronts.CARD
+    cam.location, cam.data.type, cam.data.ortho_scale = (0, -4, h / 2), 'ORTHO', w
+    cam.data.clip_start, cam.data.clip_end = .1, 5.2
+    whole.w, whole.h = w, h
+    kit.render(whole, [CARDS[0] * OVER, CARDS[1] * OVER], samples, path, bare=True)
+    *shown, there = kit.layers(path, bare=True)
+    out = picture(*(x / np.maximum(there, 1e-2) for x in shown), k, .5)
+    small = lambda x: x.reshape(CARDS[1], OVER, CARDS[0], OVER, -1).mean(axis=(1, 3))
+    there = there.clip(0, 1)
+    return np.concatenate([small(out * there) / np.maximum(small(there), 1e-3), small(there)], axis=2).astype(np.float32)
+
+
 # ------------------------------------------------------------------------------------------------ all of them
 
 def arguments():
@@ -153,6 +185,13 @@ def main():
             kit.render(room, [c * OVER for c in CELL[kind]], int(opt['samples']), path)
         cell, k = develop(kit.layers(path), mean)
         np.save(os.path.join(out, 'cells', name + '.npy'), cell)
+        for q in range(2 if name in rooms_fronts.FRONTS and not opt['develop'] else 0):
+            def make():
+                r = kit.Room(name, kind, w, h, d, tex)
+                build(r)
+                return r
+            crew = os.path.join(out, 'people')
+            np.save(os.path.join(out, 'cells', '%s.%d.npy' % (name, q)), card(make, k, crew if os.path.exists(crew) else None, os.path.join(out, 'exr', '%s.%d.exr' % (name, q)), int(opt['samples']) * 2, q))
         print('ROOM %-14s %4dk faces, built %4.1f s, rendered %4.1f s, white is %.0f cd/m2'
               % (name, faces // 1000, made, time.time() - t - made, 1 / (k * kit.UNIT)), flush=True)
     with open(os.path.join(out, 'plan.json'), 'w') as f:

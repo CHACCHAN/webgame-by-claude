@@ -162,6 +162,8 @@ const TRADES: Record<number, Trade> = {
 const HALLS: Record<number, number> = { [SHOP.lobby]: 1, [SHOP.reception]: 1, [HALL.entry]: 0.65, [HALL.flats]: 0.5, [HALL.late]: 0.18, [HALL.clinic]: 1.3, [HALL.inn]: 0.75, [HALL.stone]: 0.4, [HALL.stair]: 0.6, [HALL.garden]: 0.45 };
 const BIG = [SHOP.lobby, HALL.stone, HALL.late, SHOP.lobby, HALL.garden, HALL.stone], MIDDLING = [HALL.entry, HALL.stone, HALL.late, HALL.entry, HALL.clinic], SMALL = [HALL.entry, HALL.stair, HALL.clinic, HALL.entry, HALL.late];
 const GOOD = [HALL.garden, HALL.flats, HALL.stone, HALL.flats], PLAIN = [HALL.flats, HALL.stair, HALL.entry, HALL.flats, HALL.stair], BESIDE = [HALL.stone, HALL.late, HALL.garden];
+/** what is behind the narrow way in beside the shops: mostly the stair, else the few steps to a lift */
+const WAYS_UP = [HALL.stair, HALL.stair, HALL.entry, HALL.stair, HALL.late, HALL.stair, HALL.flats];
 export function hallOf(use: number, storeys: number, seed: number, aside: number): number {
   const r = hash(seed, 91), of = (list: readonly number[], x = r) => list[Math.floor(x * list.length)];
   if (use === USE.hotel) return aside ? of([HALL.inn, HALL.stone, HALL.garden], (r + 0.37 * Math.abs(aside)) % 1) : storeys > 7 && r < 0.6 ? SHOP.reception : HALL.inn;
@@ -365,7 +367,7 @@ function stairs(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, y0: nu
   const { walls, solids, glows } = out, deep = 1.1;
   out.spots?.keep(f, u0, u1, 1.4);
   wall(u0, u1, foot, y0), wall(u0, u1, head, G);
-  opening(out, f, u0, u1, y0, head, deep, paint(d.pick(['#a9a397', '#8d8880', '#b9b0a0']), STUFF.tile), Math.floor(d.next() * 4096), HALL.stair, PANE.hall, 0.8);
+  opening(out, f, u0, u1, y0, head, deep, paint(d.pick(['#a9a397', '#8d8880', '#b9b0a0']), STUFF.tile), Math.floor(d.next() * 4096), WAYS_UP[Math.floor(hash(l.seed, 92) * WAYS_UP.length)], PANE.hall, 0.8);
   const mid = (u0 + u1) / 2, q = 0.16;
   solids.quad(f.p(mid - q, head - 0.012, -0.7), f.p(mid + q, head - 0.012, -0.7), f.p(mid + q, head - 0.012, -0.4), f.p(mid - q, head - 0.012, -0.4), LENS);
   glow(glows, f, mid, 0.6, 1.4, 0, [0.9, 0.85, 0.72], 1.1, (head - y0) / 2, 0.9, 0);

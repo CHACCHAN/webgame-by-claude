@@ -89,7 +89,8 @@ function plainRooms(): THREE.Texture {
   for (let y = 0; y < rows; y++) for (let x = 0; x < n; x++) {
     // (a ceiling with its lamp above, the back wall in the middle, the floor below)
     const v = ((y % 8) + 0.5) / 8, u = ((x % 8) + 0.5) / 8, lamp = v > 0.8 && Math.abs(u - 0.5) < 0.2, k = lamp ? 255 : v > 0.75 ? 150 : v < 0.25 ? 90 : 120;
-    data.set([k, lamp ? 250 : k * 0.94, lamp ? 240 : k * 0.84, 255], (y * n + x) * 4);
+    // (nothing stands at their windows: the last two rows)
+    data.set([k, lamp ? 250 : k * 0.94, lamp ? 240 : k * 0.84, y < 16 ? 0 : 255], (y * n + x) * 4);
   }
   const t = new THREE.DataTexture(data, n, rows);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -114,7 +115,7 @@ export function cityPictures(renderer: GameRenderer, detail: number): Promise<Ci
   heldAt = at;
   const k = at < 2 ? '-1k' : '', url = (name: string) => asset(`/textures/city/${name}${k}.webp`);
   held = Promise.all([
-    pictureArray(renderer, 'city-signs', SHEETS.map(url), 8), picture(url('rooms'), 1).catch(plainRooms), picture(url('leaves'), 4, RELEASED.citytrees).then(tiled), picture(url('visions'), 8).catch(dark),
+    pictureArray(renderer, 'city-signs', SHEETS.map(url), 8), picture(url('rooms'), 1, true).catch(plainRooms), picture(url('leaves'), 4, RELEASED.citytrees).then(tiled), picture(url('visions'), 8).catch(dark),
     at > 2 && (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? roomFiles(renderer) : null,
   ]).then(([signs, rooms, leaves, visions, inside]) => ({ signs, rooms, leaves, visions, inside }));
   held.catch(() => (held = null));

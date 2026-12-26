@@ -15,8 +15,11 @@ export const THIRDS = 3;
 const BYTES = 76;
 
 export interface RoomFaces {
-  /** by the room's number (`SHOP`, `HALL`): its first face and how many it has; how often each of the people in it is there (his faces are group 1, 2, …; `STAFF` is always there) */
-  readonly rooms: ReadonlyMap<number, { name: string; first: number; count: number; size: readonly [number, number, number]; who: readonly number[] }>;
+  /**
+   * by the room's number (`SHOP`, `HALL`): its first face and how many it has; how often each of the people in it is there (his faces are group 1, 2, …;
+   * `STAFF` is always there); first face and number of each of the sets of things that may stand at its window (their pieces: groups from `DISPLAY.group` on)
+   */
+  readonly rooms: ReadonlyMap<number, { name: string; first: number; count: number; size: readonly [number, number, number]; who: readonly number[]; sets: readonly (readonly [number, number])[] }>;
   readonly faces: Uint32Array<ArrayBuffer>;
 }
 
@@ -29,7 +32,7 @@ function light(strong: number, red: number, blue: number): number {
 
 /** the file: a line of JSON, then a byte of all faces after the other */
 export function unpackRooms(bytes: Uint8Array): RoomFaces & { surfaces: string[] } {
-  const end = bytes.indexOf(10) + 1, head = JSON.parse(new TextDecoder().decode(bytes.subarray(0, end))) as { rooms: { name: string; cell: number; size: [number, number, number]; first: number; count: number; who: number[] }[]; surfaces: string[] };
+  const end = bytes.indexOf(10) + 1, head = JSON.parse(new TextDecoder().decode(bytes.subarray(0, end))) as { rooms: { name: string; cell: number; size: [number, number, number]; first: number; count: number; who: number[]; sets: [number, number][] }[]; surfaces: string[] };
   const n = (bytes.length - end) / BYTES, faces = new Uint32Array(n * WORDS);
   if (!Number.isInteger(n)) throw new Error('the rooms: another format');
   const col = (k: number) => end + k * n;

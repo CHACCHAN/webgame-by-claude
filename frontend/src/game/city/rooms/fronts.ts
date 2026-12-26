@@ -3,12 +3,13 @@
 
 /**
  * Numbers per front (`Walls.fronts`): the glass' lower left corner as seen from the street (x, y, z in the tile), the way along it (x, z),
- * its width and height (m), its number, the room behind it, how strongly that is lit.
+ * its width and height (m), its number, the room behind it, how strongly that is lit, where one goes in: the door's middle (m from that corner), its
+ * width (0: none).
  */
-export const FRONT_NUMBERS = 10;
+export const FRONT_NUMBERS = 12;
 
-/** the rooms' picture (`rooms.webp`): rows of four rooms; the shops are the first four, the halls (`HALL`) the last two */
-export const ROOM_ROWS = 10;
+/** the rooms' picture (`rooms.webp`): rows of four rooms; the shops are the first four, the halls (`HALL`) the ninth and the tenth. In the last two: what stands at the shops' windows (`CARD`) */
+export const ROOM_ROWS = 12;
 export const rowOf = (shop: number) => (shop >> 2) + (shop > 15 ? 4 : 0);
 /** (its stair stands in the middle of the way in) */
 export const CENTRED = 22;
@@ -26,7 +27,7 @@ export function rnd(a: number, b = 0, c = 0): number {
   return (h >>> 8) / 16777216;
 }
 /** which dice are thrown for what (`rnd(number of the front, …)`) */
-export const DICE = { aside: 81, turned: 83, level: 61, tube: 62, coat: 63, who: 90 } as const;
+export const DICE = { aside: 81, turned: 83, level: 61, tube: 62, coat: 63, set: 70, piece: 71, who: 90 } as const;
 
 /** the light under the ceiling: from … to, as a share of what the room's picture has; how much of the picture that light makes up on average */
 export const LEVEL = [0.42, 1.25] as const, OVER = 0.8;
@@ -49,7 +50,19 @@ export function crowdOf(seed: number, k: number, often: readonly number[]): numb
   return bits;
 }
 
+/**
+ * What stands at a shop's window (`tools/blender/city/rooms_fronts.py`): five pieces side by side, each `wide` m, a shop one of two sets of them; `share` of
+ * them are there, and none where one goes in. In the picture a set is a card of 256 × 128 pixels that shows `card` m, eight a line, `at` m behind the glass.
+ */
+export const DISPLAY = { pieces: 5, wide: 1.12, share: 0.88, group: 8, free: 0.42, card: [5.6, 1.9], at: 0.4, shops: 16 } as const;
+/** which set stands at the window of the room `k` of a front */
+export const setOf = (seed: number, k: number) => (rnd(seed, DICE.set, k) < 0.5 ? 0 : 1);
+/** whether its piece `i` is there; `off`: m along the front from the door's middle to the piece's, `door`: how wide that is */
+export const pieceIs = (seed: number, k: number, i: number, off: number, door: number) => rnd(seed, DICE.piece + i, k) < DISPLAY.share && Math.abs(off) >= door / 2 + DISPLAY.free;
+
 /** what a shop's walls and its floor are painted or covered with, against how the room was built: a colour each of these (dice: `DICE.coat`) */
 export const WALLS = [[1, 1, 1], [0.62, 0.64, 0.68], [1, 0.9, 0.74], [0.8, 0.9, 0.95], [0.66, 0.5, 0.38], [0.86, 0.95, 0.82], [1, 1, 1], [0.9, 0.78, 0.7]] as const, FLOORS = [[1, 1, 1], [0.62, 0.6, 0.57], [0.9, 0.78, 0.62], [0.55, 0.57, 0.6]] as const;
-/** which of them: [walls, floor] */
-export const coatOf = (seed: number): [number, number] => [Math.floor(rnd(seed, DICE.coat) * WALLS.length), Math.floor(rnd(seed, DICE.coat, 1) * FLOORS.length)];
+/** (a convenience store, a chemist's, a bank looks the same everywhere) */
+const CHAIN = [0, 1, 8];
+/** which of them has a shop of the kind `cell`: [walls, floor] */
+export const coatOf = (seed: number, cell: number): [number, number] => (CHAIN.includes(cell) ? [0, 0] : [Math.floor(rnd(seed, DICE.coat) * WALLS.length), Math.floor(rnd(seed, DICE.coat, 1) * FLOORS.length)]);
