@@ -27,7 +27,11 @@ export interface Wares {
   other?: boolean;
 }
 
-const ALU = paint('#8f9496', STUFF.metal), DARK = paint('#26282a', STUFF.paint), OAK = paint('#5a3a22', STUFF.wood);
+const ALU = paint('#8f9496', STUFF.metal), DARK = paint('#26282a', STUFF.paint), OAK = paint('#5a3a22', STUFF.wood), GAP = paint('#0b0908', STUFF.concrete);
+/** what the cabinet under the dishes is made of */
+const CABINETS = [DARK, paint('#2c2019', STUFF.wood), paint('#3d2b1e', STUFF.wood), paint('#b9b4a6', STUFF.worn), paint('#4c1a17', STUFF.worn)] as const;
+/** the inside of a lit case: shines as its board of dishes does */
+const CREAM: Paint = [0.3, 0.265, 0.2, STUFF.board];
 /** how much of the shop's light comes through paper on its glass; a menu with lamps of its own */
 const THROUGH = 0.2, SHINES = 0.42;
 
@@ -80,14 +84,26 @@ export function dressing(out: FrontOut, f: Plane, q: On, kind: number, door: Doo
   if (!eats || b - a < 1) taken = [0, 0, 0];
   else if (kind !== SHOP.izakaya && d.chance(0.45)) {
     // ---- the dishes in wax, in a lit case on a cabinet before the window
-    const W = Math.min(1.35, b - a - 0.1), H = W * 0.62, m = d.chance(0.5) ? a + W / 2 + 0.05 : b - W / 2 - 0.05, c0 = y0 + 0.62, deep = 0.36, wood = d.chance(0.5) ? OAK : DARK;
+    const W = Math.min(1.35, b - a - 0.1), H = W * 0.62, m = d.chance(0.5) ? a + W / 2 + 0.05 : b - W / 2 - 0.05, c0 = y0 + 0.62, deep = 0.36, wood = d.pick(CABINETS);
     taken = [m - W / 2, m + W / 2, c0 + H - y0 + 0.05];
     out.spots?.keep(f, m - W / 2, m + W / 2, 0.4);
     f.box(low, m - W / 2, m + W / 2, y0 - 0.02, c0, 0.01, deep, wood, 27);
     f.box(low, m - W / 2, m + W / 2, c0 + H, c0 + H + 0.05, 0.01, deep, wood, 59);
     for (const e of [-1, 1]) f.box(low, m + e * (W / 2 - 0.015) - 0.015, m + e * (W / 2 - 0.015) + 0.015, c0, c0 + H, 0.01, deep, wood, 15);
-    // (the dishes stand a hand's breadth behind its glass)
-    f.board(walls, 'J', kind === SHOP.cafe ? 1 : 0, m - W / 2 + 0.03, m + W / 2 - 0.03, c0, c0 + H, deep - 0.09, SHINES, { make: MAKE.vinyl, box: CASE.white, seed: d.int(4096), wear: 0.2 });
+    // Two rows of dishes, each tilted towards whoever looks down at them, on a board of its own; behind them the case is closed by the tilt itself.
+    const p = m - W / 2 + 0.03, r = m + W / 2 - 0.03, front = deep - 0.05, up = (px: number) => c0 + H * (1 - px / 256), seed = d.int(4096), [s0, t0, s1, t1] = signUv('J', kind === SHOP.cafe ? 1 : 0);
+    for (const [from, to, lit] of [[1, 101, 1.05], [105, 225, 0.85]] as const) {
+      walls.board(f.p(p, up(to), front), f.p(r, up(to), front), f.p(r, up(from), 0.08), f.p(p, up(from), 0.08), [s0 + 1e-4, t1 - ((t1 - t0) * to) / 256, s1 - 1e-4, t1 - ((t1 - t0) * from) / 256], SHINES * lit, { make: MAKE.vinyl, box: CASE.white, seed, wear: 0.2 });
+      f.box(low, p, r, to > 200 ? c0 : up(to) - 0.014, up(to), 0.02, front + 0.012, CREAM, 63);
+    }
+    for (const e of [-1, 1]) f.box(low, m + e * (W / 2 - 0.031) - 0.001, m + e * (W / 2 - 0.031) + 0.001, c0, c0 + H, 0.02, deep - 0.012, CREAM, 63);
+    f.box(low, p, r, c0 + H - 0.012, c0 + H, 0.02, deep - 0.012, CREAM, 63);
+    // (the rails its panes slide in, the cabinet's doors and the plinth they end over)
+    for (const h of [c0, c0 + H - 0.022]) f.box(low, m - W / 2, m + W / 2, h, h + 0.022, deep - 0.004, deep + 0.012, ALU, 63);
+    f.box(low, m - 0.012, m + 0.012, c0 + 0.022, c0 + H - 0.022, deep - 0.006, deep + 0.008, ALU, 63);
+    for (const u of [m - W / 2 + 0.03, m - 0.002, m + W / 2 - 0.034]) f.box(low, u, u + 0.004, y0 + 0.09, c0 - 0.03, deep, deep + 0.0015, GAP, 8);
+    for (const h of [y0 + 0.086, c0 - 0.03]) f.box(low, m - W / 2 + 0.03, m + W / 2 - 0.03, h, h + 0.004, deep, deep + 0.0015, GAP, 8);
+    for (const e of [-1, 1]) f.box(low, m + e * 0.05 - 0.006, m + e * 0.05 + 0.006, y0 + 0.3, y0 + 0.42, deep, deep + 0.02, ALU, 63);
   } else if (d.chance(0.35 + life * 0.5)) {
     // ---- a menu with photographs on the wall under the window or before it, lit from behind
     const W = Math.min(1.25, b - a - 0.1), H = W * 0.667, m = (a + b) / 2, c0 = y0 + Math.max(0.55, base + 0.02), i = d.pick([2, 3, 4]);

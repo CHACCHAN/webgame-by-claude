@@ -4,7 +4,7 @@
 import { USE, type Building, type Wall } from './format';
 import { FRONT, HAS } from './fronts';
 import { machine } from './furniture';
-import { crown, frontBoards, glassStrip, roofBoard } from './bigBoards';
+import { another, crown, frontBoards, glassStrip, roofBoard } from './bigBoards';
 import { PANE, frontRoom, glaze, type Drape } from './glazing';
 import type { Board, Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, linear, paint, type Paint, type Solids, type V3 } from './mesh';
@@ -626,7 +626,7 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
     const S = Math.min(3.4, H * 1.02, L * 0.55);
     if (S > 2 && d.chance(0.3 * life)) {
       const k = 2 + d.int(Math.min(2, n - 2)), y = l.ground + (k - 1) * H - 0.5, a = d.chance(0.5) ? 0.55 : L - 0.55 - S;
-      if (y > G && y + S < top - 0.3 && free(a, a + S, y, y + S)) flat('P', fresh(out, 'P', f, a, 120, () => d.int(4)), a, a + S, y, S, 0.6);
+      if (y > G && y + S < top - 0.3 && free(a, a + S, y, y + S)) flat('P', another(out, f, a, fresh(out, 'P', f, a, 120, () => d.int(4))), a, a + S, y, S, 0.6);
     }
     // ---- the tenants once more in a row over the way up, each plate under a lamp
     const m = Math.min(6, Math.floor((L - 1.2) / 0.98));
