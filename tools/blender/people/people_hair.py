@@ -293,9 +293,10 @@ GROOM = {
     'w:long': [(316, dict(flow='fall', part=.0, where=HANGS, long=lambda th, g: .47 + 0 * g, wide=.0171, turn=.05, tuft=.4, lift=.002, rise=.020, ends=([(0, -.05), (.8, -.20), (1.3, -.28), (1.9, -.315), (np.pi, -.325)], .014))),
                (34, dict(few=1, flow='fringe', where=zone(0, .56, .071, .092, .05), long=lambda th, g: .10 + 0 * g, wide=.0134, turn=.12, tuft=.4, lift=.0, rise=.012, depth=(.7, 1.05), ends=([(0, .027), (.5, .023), (.80, .004), (1.2, -.02), (np.pi, -.02)], .006), out=BROW, drop=.35)),
                (50, dict(few=1, flow='fall', part=.0, where=HANGS, long=lambda th, g: .47 + 0 * g, wide=.0159, turn=.10, tuft=.6, lift=.006, rise=.016, depth=(.98, 1.10), ends=([(0, -.05), (.8, -.21), (1.3, -.29), (1.9, -.325), (np.pi, -.335)], .014)))],
-    'w:tied': [(330, dict(flow='back', pole=np.array((0, .038, -.086)), where=ANY, long=lambda th, g: .20 + 0 * g, wide=.0104, turn=.05, tuft=.35, lift=.0, rise=.022)),
-               (22, dict(few=1, flow='parted', part=.36, where=zone(.62, 1.10, .040, .076, .03), long=lambda th, g: .110 + 0 * g, wide=.0122, turn=.10, tuft=.4, lift=.0, rise=.007, depth=(.7, 1.2), ends=([(0, .030), (.5, .024), (.8, .004), (1.2, -.050), (np.pi, -.06)], .012), out=BROW, drop=.35)),
-               (48, dict(few=1, flow='back', pole=np.array((0, .038, -.086)), where=ANY, long=lambda th, g: .10 + 0 * g, wide=.0110, turn=.16, tuft=.5, lift=.005, rise=.012, depth=(.98, 1.15)))],
+    'w:tied': [(284, dict(flow='back', pole=np.array((0, .038, -.086)), where=ANY, long=lambda th, g: .20 + 0 * g, wide=.0110, turn=.05, tuft=.35, lift=.0, rise=.022)),
+               # (a thin fringe combed to the side, longer towards the ears)
+               (70, dict(flow='parted', part=.30, where=zone(0, .74, .068, .100, .04), long=lambda th, g: .150 + 0 * g, wide=.0116, turn=.09, tuft=.5, lift=.002, rise=.011, depth=(.7, 1.1), ends=([(0, .030), (.4, .026), (.62, .010), (.85, -.022), (1.05, -.052), (1.3, -.070), (np.pi, -.07)], .012), out=BROW, drop=.35)),
+               (46, dict(few=1, flow='back', pole=np.array((0, .038, -.086)), where=ANY, long=lambda th, g: .10 + 0 * g, wide=.0110, turn=.16, tuft=.5, lift=.005, rise=.012, depth=(.98, 1.15)))],
     'w:bun': [(330, dict(flow='back', pole=np.array((0, .086, -.066)), where=ANY, long=lambda th, g: .20 + 0 * g, wide=.0104, turn=.05, tuft=.5, lift=.0, rise=.022)),
               (70, dict(few=1, flow='back', pole=np.array((0, .086, -.066)), where=ANY, long=lambda th, g: .09 + 0 * g, wide=.0110, turn=.22, tuft=.5, lift=.006, rise=.012, depth=(.98, 1.15)))],
     'w:perm': [(342, dict(flow='down', aside=.30, where=ANY, long=by_place(.115, .095, (.075, .115), (.080, .120)), wide=.0140, turn=.35, tuft=1.8, lift=.008, rise=.012, wave=(.0062, .062), ends=([(0, .030), (.5, .024), (.8, .004), (1.1, -.040), (1.6, -.070), (np.pi, -.086)], .012), out=BROW, drop=.25)),
@@ -344,19 +345,23 @@ def tail(sex, kind, seed):
         p = [h0 + (0, .072, -.050), h0 + (0, .100, -.071), h0 + (0, .128, -.092)]
         prof = K.curve([0, .2, .55, .85, 1], [.020, .040, .044, .029, .002])
     else:
-        p = [h0 + (0, .036, -.080), h0 + (0, .040, -.118), h0 + (0, -.010, -.148), h0 + (0, -.090, -.150), h0 + (0, -.170, -.140), h0 + (0, -.215, -.134)]
-        prof = K.curve([0, .10, .3, .65, .92, 1], [.012, .015, .024, .022, .010, .001])
+        # (out of its band, over at once, and down along the nape and the back)
+        p = [h0 + (0, .038, -.078), h0 + (0, .043, -.100), h0 + (0, .030, -.121), h0 + (0, -.010, -.131), h0 + (0, -.070, -.132), h0 + (0, -.140, -.127), h0 + (0, -.205, -.119), h0 + (0, -.235, -.116)]
+        prof = K.curve([0, .07, .12, .28, .55, .80, .94, 1], [.010, .0135, .015, .0225, .0235, .0185, .0120, .006])
     way = along(p, (1.0, 0, 0))
     c = Cover('tail', (64, 96), way)
-    lock = noise((96, 64), (4, 9), seed + 5)
-    c.lay(lambda v, u: prof(v * np.ones_like(u)) * (1 + .16 * lock))
+    lock = noise((96, 64), (4, 9) if kind == 'bun' else (3, 11), seed + 5)
+    c.lay(lambda v, u: prof(v * np.ones_like(u)) * (1 + (.16 if kind == 'bun' else .20) * lock))
     ink = Ink(c.r.shape)
     fine = noise(c.r.shape, (6, 32), seed + 71)
     ink.h += .0009 * fine
     ink.bright *= 1 + .16 * fine
     ink.ao *= 1 + .25 * np.minimum(lock, 0)
     if kind == 'pony':
-        ink.c = within(np.abs(c.v[:, None] - .085) - .035, .01)
+        ink.c = within(np.abs(c.v[:, None] - .075) - .025, .008)
+        # (its end is no cut: locks of unlike length, with air between them)
+        ends, v = noise(c.r.shape, (2, 17), seed + 83), c.v[:, None]
+        ink.b = np.clip((v - .86 - .10 * ends) / .02, 0, 1) * (ends < .9)
     return Skin(c, ink.marks(), closed=(False, True), weigh=head_weights(sex))
 
 

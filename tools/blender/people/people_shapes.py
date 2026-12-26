@@ -541,7 +541,8 @@ def telephone(name):
 
     # (its eight columns: two at each of its corners)
     c0 = math.atan2(half[0], half[2])
-    at = np.array([c0 - math.pi - .12, c0 - math.pi + .20, -c0 - .20, -c0 + .12, c0 - .12, c0 + .20, math.pi - c0 - .20, math.pi - c0 + .12, c0 + math.pi - .12])
+    near, far = .067, .034
+    at = np.array([c0 - math.pi - near, c0 - math.pi + far, -c0 - far, -c0 + near, c0 - near, c0 + far, math.pi - c0 - far, math.pi - c0 + near, c0 + math.pi - near])
 
     def round_(u):
         return np.interp(np.asarray(u) * 8, np.arange(9), at)
@@ -553,7 +554,7 @@ def telephone(name):
 
     def r(v, u):
         th = round_(u)
-        s = (np.abs(np.sin(th) / half[0]) ** 9 + np.abs(np.cos(th) / half[2]) ** 9) ** (-1 / 9)
+        s = (np.abs(np.sin(th) / half[0]) ** 24 + np.abs(np.cos(th) / half[2]) ** 24) ** (-1 / 24)
         return s * np.interp(v, [0, .24, .76, 1], [0, 1, 1, 0])
     c = Cover('thing', (64, 64), way).lay(r)
     ink = Ink(c.r.shape)

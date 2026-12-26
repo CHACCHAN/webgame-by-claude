@@ -52,7 +52,7 @@ TUBES = {
     # (the opening of the face closes at `SPLIT`: a ring right over that and one just under it, else its top is a notch)
     'hair': Tube('hair', [[-.05, 0, .08, .16, .24, .32, .40, .47, .53, SPLIT - .025, SPLIT + .010, .67, .72, .78, .84, .89, .95, 1], [-.05, 0, .16, .32, .47, SPLIT - .025, SPLIT + .010, .74, .87, 1], [0, .32, SPLIT - .025, SPLIT + .04, 1], [0, .45, SPLIT + .04, 1]], [26, 14, 8, 6], sheet=True),
     'locks': Tube('hair', sheet=True, pairs=True),
-    'tail': Tube('hair', [even(9), even(5), even(3), [0, 1]], [8, 6, 4, 3]),
+    'tail': Tube('hair', [even(15), even(7), even(4), [0, 1]], [12, 8, 5, 3]),
     # (a top's cloth: under the armholes, the two fronts and the back over them, the sleeves; what is sewn on; a bare arm)
     'low': Tube('top', sheet=True), 'front_l': Tube('top', sheet=True), 'front_r': Tube('top', sheet=True), 'back': Tube('top', sheet=True), 'sleeve': Tube('top', mirrored=True),
     'collar': Tube('top', sheet=True), 'under': Tube('top', sheet=True), 'bib': Tube('top', sheet=True), 'arm': Tube('top', mirrored=True),

@@ -73,6 +73,8 @@ const SHEETS = {
   const ctx = await browser.newContext({ viewport: { width: W, height: H } });
   await ctx.route((url) => url.pathname.startsWith('/api/'), (r) => r.abort());
   const page = await ctx.newPage(), seen = new Set(), tods = (process.env.TOD || 'dawn,night').split(',');
+  // (a picture can take more than half a minute while others use the card)
+  page.setDefaultTimeout(180000);
   const say = (t) => !seen.has(t.slice(0, 160)) && (seen.add(t.slice(0, 160)), console.error(t.slice(0, 2000)), (process.exitCode = 1));
   page.on('pageerror', (e) => say(`PAGE ERROR ${e.stack || e.message}`));
   page.on('console', (m) => /net::ERR_FAILED|Failed to load resource/.test(m.text()) || ((m.type() === 'error' || /validation|invalid|pipeline creation failed|THREE\.(TSL|WebGPU)|no people/i.test(m.text())) && say(`${m.type()} ${m.text()}`)));

@@ -104,21 +104,18 @@ def place(R, at, bind_R, bind_at):
     return np.concatenate([M, (at - np.einsum('...ij,j->...i', M, bind_at))[..., None]], -1)
 
 
-# how far from the body's axis the skirts hang when nobody pushes them (m; measured on the draped ones, the nearest of
+# how far from the body's axis the skirts hang when nobody pushes them (m; measured on the finished ones, the nearest of
 # each set), by height over the ground, for the bearings 0, 45, 90, 135 and 180 degrees from straight ahead; the first set
 # is hinged for skirts that end over or at the knee, the second for those that end below it
 HANG = {
-    .48: ((.45, .55, .65, .75, .85), ((.128, .123, .121, .117, .111), (.119, .117, .118, .115, .112), (.161, .166, .172, .176, .176), (.139, .146, .153, .159, .159), (.126, .131, .134, .136, .126))),
-    .21: ((.25, .35, .45, .55, .65, .75, .85), ((.158, .148, .142, .134, .127, .119, .107), (.170, .160, .150, .142, .132, .124, .112), (.213, .210, .207, .204, .200, .193, .177), (.167, .171, .170, .171, .170, .169, .157), (.155, .153, .152, .151, .148, .142, .126))),
+    .48: ((.45, .55, .65, .75, .85), ((.120, .121, .118, .114, .108), (.119, .117, .115, .113, .108), (.152, .160, .159, .165, .165), (.132, .140, .145, .151, .149), (.127, .131, .134, .136, .130))),
+    .21: ((.25, .35, .45, .55, .65, .75, .85), ((.125, .119, .118, .118, .118, .115, .105), (.132, .126, .125, .124, .122, .116, .105), (.173, .173, .177, .180, .181, .180, .176), (.142, .142, .147, .154, .158, .158, .149), (.132, .131, .134, .139, .141, .140, .130))),
 }
 
 
 def narrower(y):
     """how much of its draped width the longest skirt keeps, by height: it fell as a bell, and hangs"""
     return 1 - .17 * smooth(.86, .26, y)
-
-
-HANG[.21] = HANG[.21][0], tuple(tuple(r * narrower(y) for r, y in zip(row, HANG[.21][0])) for row in HANG[.21][1])
 
 
 class Figure:
@@ -195,7 +192,7 @@ class Figure:
             q = [(hip * (1 - s) + L['knee_at'] * s if s <= 1 else L['knee_at'] * (2 - s) + L['ankle_at'] * (s - 1)) for s in np.linspace(.2, 2, 37)]
             q = np.stack(q, 1)
             lines.append(np.einsum('...ji,...nj->...ni', P[..., :3], q - P[:, None, :, 3]))
-        r_ = np.interp(np.linspace(.2, 2, 37), [.3, .65, 1, 1.35, 1.7, 2], [.088, .076, .064, .062, .050, .040])
+        r_ = np.interp(np.linspace(.2, 2, 37), [.3, .65, 1, 1.35, 1.7, 2], [.088, .076, .073, .066, .050, .040])
         # (from a little under the hem: that is where a stretched leg reaches out furthest)
         levels = np.linspace(hem - .04, waist - .20, 9)
         need = np.full((frames, 8), -1.0)
@@ -207,7 +204,7 @@ class Figure:
                 f = np.arange(frames)
                 c, on = b[f, k], far[f, k] < .06
                 h = np.maximum(h, np.where(on[:, None], c[:, :1] * np.sin(phi) + c[:, 2:] * np.cos(phi) + r_[k][:, None], -9))
-            fine = np.min(np.where(cos_[None] > .1, np.maximum(h, .06)[:, None] / np.maximum(cos_, .1)[None], 9), -1) + .017
+            fine = np.min(np.where(cos_[None] > .1, np.maximum(h, .06)[:, None] / np.maximum(cos_, .1)[None], 9), -1) + .020
             # (between two hinges the cloth goes with both: what reaches out there lifts them both)
             rho = fine[:, ::4].copy()
             for _ in range(4):

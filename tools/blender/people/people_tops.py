@@ -425,11 +425,11 @@ def trunk_marks(g, Q, ink, tube):
         for side in (1, -1):
             ink.seam(Bk(side * x - .128 * k + .03 * np.clip(s(1.2) - y, 0, .2)), .0010, .13)
         if kind == 'wcoat':
-            belt = within(np.abs(y - s(1.035) - .006 * np.sin(6 * x)) - .022, .002)
-            ink.plate(belt, .0060, .45)
-            ink.plate(within(F(np.hypot((x + .012) * .8, y - s(1.035)) - .026), .003), .0070, .4)
-            for bx, sl in ((-.030, .10), (.012, -.06)):
-                ink.plate(within(F(np.abs(x - bx - sl * (y - s(1.03))) - .016, (y < s(1.03)) & (y > s(.84))), .002), .0035, .35)
+            # (a belt of its cloth, its buckle a little beside the middle; edges as soft as a texel is wide: they run along the rows)
+            belt = within(np.abs(y - s(1.035)) - .021, .0045)
+            ink.plate(belt, .0050, .40)
+            q = np.maximum(np.abs(x - .006) - .021, np.abs(y - s(1.035)) - .026)
+            ink.plate(within(F(np.abs(q + .004) - .004), .002), .0045, .45)
         ink.seam(hem - .004, .0008, .10)
     elif kind in ('shirt', 'oxford', 'blouse'):
         wide = .0165 if m else .012
