@@ -4,6 +4,7 @@ import { buildBike, type BikeRig } from './BikeModel';
 import { buildTank, type TankRig } from './TankModel';
 import { buildJet, type JetRig } from './JetModel';
 import * as THREE from 'three';
+import { max, mix as blend, normalWorld } from 'three/tsl';
 import { useVehicleTemplate, VehicleTemplates } from './vehicleCache';
 import type { CarId, CarSpec, RoadCarId } from '../vehicle/carSpecs';
 import { glassMaterial, onCarsGround, paintMaterial, trimMaterial } from './carSurface';
@@ -391,16 +392,21 @@ function withoutTransmission(mat: THREE.Material) {
 }
 
 /**
- * Our models' tyres are painted as new rubber is, 1.4 % of the light: by night the four wheels were holes. One that has been driven on
- * is a dusty grey-brown of 3 %.
+ * Our models' tyres are painted as new rubber is, 1.4 % of the light: by night the four wheels were holes. One that has been driven on is
+ * a little lighter and greyer. (3 %, as it was until 12-26, is a truck's off a gravel road: in a low sun every car stood on brown suede.
+ * Tyres of cars on tarmac in photographs, sun on their flank: a fifth to a third of the road's light.)
  */
-const DRIVEN = { car: [2.2, 2.13, 2.05], bike: [1.6, 1.53, 1.43] } as const;
+const DRIVEN = { car: [1.3, 1.29, 1.27], bike: [1.25, 1.24, 1.22] } as const;
 /** … its black parts and the rider's leathers have seen the road (`wornBlack`), */
 const WORN_PARTS = new Set(['trim', 'rider_suit']);
 /** … and the leathers shine as finished cowhide does: broad lights along the shoulders and folds, where the model's were cloth */
 const LEATHER = 0.78;
-/** the sky what is not painted has over it: in the town what the houses leave (one node for all, or every car had shaders of its own) */
-const betweenHouses = citySky();
+/**
+ * the sky what is not painted has over it: in the town what the houses leave (one node for all, or every car had shaders of its own). An
+ * upright face looks at the horizon, the brightest and warmest of a dawn's sky and the first the houses hide: it gets the less of it, the closer they stand
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const betweenHouses = ((open: any) => open.mul(blend(1, open.mul(open), max(normalWorld.y, 0).oneMinus())))(citySky());
 /** the parts of a car that carry their shade in the model's colours, cabin and driver among them */
 const ownSheen = (mat: THREE.Material) => ((mat.name === 'trim' || mat.name === 'driver') && (mat as THREE.MeshStandardMaterial).vertexColors ? trimMaterial(mat as THREE.MeshStandardMaterial) : mat);
 function inUse(mat: THREE.Material, spec: CarSpec) {
