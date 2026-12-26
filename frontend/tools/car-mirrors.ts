@@ -2,7 +2,7 @@
 // from both quarters and from the driver's seat. A small rasteriser of its own: no browser, no graphics card, a second a car.
 //   npx tsx tools/car-mirrors.ts <out dir> <car id | file.glb> …
 // A stripe may bend, never break, close to a ring in the middle of a pane or run in a zigzag: a tower in the street does what the stripes do.
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -16,6 +16,7 @@ if (!OUT || !ids.length) {
   console.error('usage: npx tsx tools/car-mirrors.ts <out dir> <car id | file.glb> …');
   process.exit(1);
 }
+mkdirSync(OUT, { recursive: true });
 
 await MeshoptDecoder.ready;
 /** eye, what it looks at, its angle (degrees); metres from the ground between the axles */
