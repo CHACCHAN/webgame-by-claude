@@ -14,6 +14,8 @@ import sys
 
 import numpy as np
 
+import driver_head
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(os.path.dirname(HERE), 'bikes'))
 import cast as c  # noqa: E402
@@ -68,55 +70,9 @@ def sit(soup, seat, wheel, roof, coat='d_coat', head_clear=0.055):
     # ---- head: the frame of a man who looks down the road
     nod = math.radians(5)
     B = np.array([X, [0, math.cos(nod), math.sin(nod)], [0, -math.sin(nod), math.cos(nod)]])
-    inn = lambda P: (P - M) @ B.T
-
-    def skull(q):
-        d = smin(egg(q, (0, 0.022, -0.012), (0.0745, 0.0920, 0.0950)), egg(q, (0, -0.028, 0.020), (0.0620, 0.0820, 0.0680)), 0.030)
-        d = smin(d, egg(q, (0, -0.080, 0.036), (0.0400, 0.0280, 0.0420)), 0.030)
-        for s in (1, -1):                                                      # cheekbones, the jaw's corners
-            d = smin(d, egg(q, (s * 0.046, -0.022, 0.056), (0.0200, 0.0160, 0.0190)), 0.022)
-            d = smin(d, egg(q, (s * 0.046, -0.062, 0.006), (0.0180, 0.0260, 0.0260)), 0.026)
-        return d
-
-    def face(P):
-        q = inn(P)
-        d = skull(q)
-        d = smin(d, egg(q, (0, 0.026, 0.078), (0.0480, 0.0085, 0.0130)), 0.016)                                          # the brow
-        for s in (1, -1):
-            d = smax(d, -egg(q, (s * 0.0310, 0.0060, 0.0960), (0.0165, 0.0100, 0.0125)), 0.012)                         # the eyes' hollows
-            d = smin(d, egg(q, (s * 0.0315, 0.0060, 0.0745), (0.0125, 0.0090, 0.0115)), 0.004)
-        d = smin(d, cone(q, (0, 0.0080, 0.0860), (0, -0.0290, 0.1050), 0.0065, 0.0095), 0.010)                          # the nose
-        for s in (1, -1):
-            d = smin(d, egg(q, (s * 0.0125, -0.0320, 0.0950), (0.0070, 0.0065, 0.0090)), 0.006)
-        d = smin(d, egg(q, (0, -0.0550, 0.0860), (0.0230, 0.0090, 0.0100)), 0.010)
-        for s in (1, -1):                                                      # ears
-            e = egg(q, (s * 0.0770, -0.0020, -0.0080), (0.0085, 0.0310, 0.0180), c.turned((0, 0, 1), -10 * s))
-            d = smin(d, smax(e, -egg(q, (s * 0.0870, 0.0020, -0.0060), (0.0070, 0.0190, 0.0100)), 0.004), 0.007)
-        throat = cone(P, neck - U * 0.050, M + np.array([0, -0.060, -0.018]), 0.0600, 0.0530)
-        return smin(d, throat, 0.018)
-
-    add('d_skin', face, M - (0.10, 0.21, 0.13), M + (0.10, 0.135, 0.14), 0.0042, 'head', 1700)
-
-    def hair(P):
-        q = inn(P)
-        # strands: a parting on the left, combed over and down
-        w = 0.0016 * np.sin(q[:, 0] * 260 + 30 * np.sin(q[:, 1] * 22) + q[:, 2] * 60) + 0.0020 * np.sin(q[:, 2] * 120 + q[:, 0] * 90 + 2.0)
-        up = np.clip((q[:, 1] - 0.02) / 0.08, 0, 1)
-        d = skull(q) - 0.0085 - 0.0125 * up + w * (0.4 + 0.6 * up)
-        # where it ends: over the brow, before and behind the ear, at the nape
-        t = np.arctan2(np.abs(q[:, 0]), q[:, 2])                                 # 0 = the face, π = the nape
-        low = np.interp(t, [0, 0.55, 0.85, 1.15, 1.45, 1.75, 2.1, 2.6, math.pi], [0.0680, 0.0640, 0.0480, 0.0050, 0.0020, 0.0300, -0.0250, -0.0560, -0.0600])
-        low = low + 0.004 * np.sin(q[:, 0] * 210) * np.clip(1 - t, 0, 1)
-        return smax(d, low - q[:, 1], 0.010)
-
-    add('d_hair', hair, M - (0.11, 0.11, 0.13), M + (0.11, 0.15, 0.12), 0.0048, 'hair', 800)
-    # brows, eyes, mouth: thin skins over the face
-    lay = lambda f, deep: lambda P: smax(face(P) - deep, f(inn(P)), 0.0006)
-    brow = lambda q: np.minimum.reduce([egg(q, (s * 0.0330, 0.0235, 0.0850), (0.0185, 0.0042, 0.0300), c.turned((0, 0, 1), -4 * s)) for s in (1, -1)])
-    eye = lambda q: np.minimum.reduce([egg(q, (s * 0.0310, 0.0060, 0.0850), (0.0115, 0.0036, 0.0300)) for s in (1, -1)])
-    add('d_hair', lay(brow, 0.0016), M + (-0.06, 0.0, 0.05), M + (0.06, 0.05, 0.12), 0.0026, 'brows', 80)
-    add('d_eye', lay(eye, 0.0008), M + (-0.06, -0.02, 0.05), M + (0.06, 0.03, 0.12), 0.0026, 'eyes', 60)
-    add('d_lip', lay(lambda q: egg(q, (0, -0.0550, 0.0920), (0.0210, 0.0042, 0.0300)), 0.0009), M + (-0.04, -0.09, 0.05), M + (0.04, -0.03, 0.13), 0.0026, 'mouth', 60)
+    driver_head.head(soup, M, B)
+    add('d_skin', lambda P: cone(P, neck - U * .046, M + (0, -.055, -.015), .056, .048),
+        neck - (.08, .09, .08), M + (.08, .02, .08), .006, 'head', 136)
 
     # ---- arms: hands at ten to three on the rim
     d_ = np.array([0, math.sin(tilt), -math.cos(tilt)])                       # the column towards him
