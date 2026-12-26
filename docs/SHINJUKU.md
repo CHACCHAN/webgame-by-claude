@@ -128,6 +128,13 @@ are `tools/blender/nature/{icho,keyaki,suzukake,sakura,kusu,shirakashi,tsutsuji}
 loaded, built or drawn, the hedges are whole bodies and `things` is empty. The workers are told with their greeting
 (`Hello.planted`), `buildNear` and `buildFar` take it as their last argument.
 
+**The rooms behind the shop windows** (`city/rooms/`, `shopFront.ts`). Everywhere a room is one straight picture laid on a box (`rooms.webp`, eight kinds of
+row: `ROOM_ROWS`), before it a card with what the shop has standing at its window. Near the eye (22 to 27 m; quality ultra on WebGPU with packed textures) it
+stands there: `RoomsView` draws the nearest rooms in one call, from faces with their light baked into the corners (`tools/blender/city/shop_models.py`), into a
+picture of its own before the scene is drawn, and the pane reads it at its own pixel. The front's number throws all dice (`rooms/fronts.ts`): how strong and how warm
+its lamps are, how its walls and floor are painted, who is there, which of two sets of things stands at the window, none of them where the door is. The pane tells the
+frames' gathering how far behind it lies what one sees (`paneSeen`). `npx tsx tools/city/rooms.ts` counts how often the same room comes again within 60 m.
+
 **What is only once in the city** (`landmarks.ts`): the great screens at 新宿駅東口, 大ガード西, 高田馬場 and the four gates
 of 歌舞伎町, a list of places by hand. Their steel and the light they throw on the street are made in the tile they stand
 in; their moving pictures are one mesh for the whole city (`Visions.ts`, one draw call). What a screen shows follows from

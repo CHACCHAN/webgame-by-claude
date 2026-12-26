@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, If, abs, atan, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, ivec2, mat4, max, min, mix, normalWorldGeometry, positionGeometry, positionWorld,
+  Fn, If, abs, atan, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, ivec2, mat4, max, min, mix, modelWorldMatrix, normalWorldGeometry, positionGeometry, positionLocal, positionWorld,
   reflect, renderGroup, round, screenCoordinate, select, sin, smoothstep, step,
   texture, textureLoad, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
@@ -17,6 +17,7 @@ import { wetness } from '../render/weather';
 import { GLYPH, KIND } from './format';
 import { FACADE, farMask } from './facade';
 import { furnitureLook, signalFace } from './furnitureLook';
+import { BARS } from './glazing';
 import { SIGNALS_ACROSS } from './SignalLamps';
 import { masonry } from './masonryLook';
 import { STUFF } from './mesh';
@@ -397,6 +398,8 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
   mat.userData.lampBeam = 1;
   mat.userData.lampGlint = LAMP_GLINT;
   if (!near) mat.positionNode = farMask();
+  // (a window's thin bars go into the ground where the pane itself draws them)
+  if (close?.cut) mat.positionNode = (positionLocal as N).sub(vec3(0, 3.5, 0).mul(step(abs((attribute('look', 'vec4') as N).w.mul(255).sub(STUFF.bars)), 0.5)).mul(step(BARS.far, (modelWorldMatrix as N).mul(vec4(positionLocal, 1)).xz.sub((cameraPosition as N).xz).length())));
   // (`Solids`: the colour's square root; or a signal's numbers)
   const look: N = attribute('look', 'vec4'), stuff: N = floor(look.w.mul(255).add(0.5)), g: N = normalWorldGeometry, P: N = positionWorld;
   const is = (k: number): N => step(abs(stuff.sub(k)), 0.5);
@@ -409,8 +412,8 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
   const macro = layerTexture('macro'), slow: N = texture(macro, q.div(vec2(11, 17)));
   let metalness: N = is(STUFF.metal).mul(0.35).add(is(STUFF.rust).mul(0.2));
   let col: N = paint.mul(slow.r.mul(0.36).add(0.8));
-  // (how much smoother the rain makes it: what lies flat holds the water)
-  let soaks: N = flat.mul(0.35).add(0.15);
+  // (how much smoother the rain makes it: what lies flat holds the water; plaster, cloth, a door's mat drink it: they get dark, not smooth)
+  let soaks: N = flat.mul(0.35).add(0.15).mul(float(1).sub(is(STUFF.plaster).mul(0.75)));
   // (concrete's skin; a block wall's courses at a distance and at lower qualities are worked out plainly below)
   const skin: N | null = close?.fine ? (masonry(stuff, g, q, flat) as N).toVar('cityMasonry') : null;
   let rough: N = float(0.88).sub(is(STUFF.metal).mul(0.4)).sub(is(STUFF.glass).mul(0.76)).sub(is(STUFF.tile).mul(0.3)).sub(is(STUFF.roofTile).mul(0.25)).sub(is(STUFF.paint).add(is(STUFF.fan)).mul(0.42));
