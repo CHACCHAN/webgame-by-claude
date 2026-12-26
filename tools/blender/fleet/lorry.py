@@ -81,7 +81,7 @@ def build():
     X.cushion(v, 'seat_blue', (0, 1.98, back + 0.45), (1.95, 0.16, 0.62))
     if fine():
         for x in (0.0, 0.45, 0.85):
-            X.box(v, 'amber', (x, 3.30, 7.42 - 0.16 * x), (0.12, 0.05, 0.06), 0.012, both=x > 0)
+            X.box(v, 'marker', (x, 3.30, 7.42 - 0.16 * x), (0.12, 0.05, 0.06), 0.012, both=x > 0)
     X.box(v, 'plate', (0, 0.62, nose - 0.002), (0.52, 0.11, 0.012), 0.003)
     # ---- the sides behind the cab's doors that lead the air round, the frame
     for y, x in ((2.32, 1.18),):
@@ -127,7 +127,7 @@ def build():
     X.box(v, 'reflex', (0.90, 0.52, z0 + 0.077), (0.30, 0.06, 0.012), 0.003, both=True)
     X.box(v, 'plate', (0, 0.95, z0 + 0.02), (0.52, 0.11, 0.012), 0.003)
     for z in np.arange(z0 + 0.8, z1 - 0.4, 2.9):
-        X.box(v, 'amber', (1.262, 1.11, float(z)), (0.02, 0.045, 0.11), 0.006, both=True)
+        X.box(v, 'marker', (1.262, 1.11, float(z)), (0.02, 0.045, 0.11), 0.006, both=True)
     return v
 
 

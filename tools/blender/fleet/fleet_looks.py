@@ -35,7 +35,7 @@ look('disc', (0.33, 0.32, 0.31), 0.32, 1.0, 0.2)
 look('hole', 0.004, 0.95)                               # what one cannot see into
 look('under', 0.012, 0.92)
 look('canvas', (0.42, 0.42, 0.41), 0.6)                 # a van's aluminium box, primer grey
-look('box', (0.62, 0.63, 0.63), 0.42, g=0.25)           # a truck's white panels
+look('box', (0.62, 0.63, 0.63), 0.46, g=0.13)           # a truck's white panels
 look('galva', (0.36, 0.37, 0.38), 0.5, 0.7, 0.1)
 look('green', (0.018, 0.105, 0.052), 0.42, g=0.8)       # the bus below its windows
 look('gold', (0.62, 0.34, 0.035), 0.42, g=0.8)          # … and the line over that
@@ -102,6 +102,7 @@ look('glass_red', (0.16, 0.004, 0.003), 0.05, g=1.0, see=0.45, lamp=(0, 0.06, 0.
 # ---- in a bus by night its lamps burn: what stands in it is lit (the clothes stay in their order)
 look('tube', (0.80, 0.80, 0.76), 0.5, glow=(1.6, 0, 0))
 look('floor_grey', (0.105, 0.11, 0.115), 0.8)
+look('marker', (0.60, 0.215, 0.016), 0.2, g=0.4, glow=(1.0, 0, 0))    # a lorry's side marker lamps, on all night
 for _n in ('skin', 'hair', 'hair_grey', 'cloth0', 'cloth1', 'cloth2', 'cloth3', 'cloth4', 'cloth5', 'uniform', 'glove', 'mask', 'cabin', 'cabin_grey', 'lining', 'seat_blue', 'trim', 'pole', 'floor_grey', 'satin', 'lip'):
     L[_n + '_lit'] = {**L[_n], 'glow': (0.30, 0, 0)}
 
