@@ -92,7 +92,7 @@ export function tangle(r: Relief, wires: Wires, ties: readonly number[], buildin
       const [[k, L, over]] = others.splice(d.int(others.length), 1), b = at[k], o = over ? 0.05 : 0.07;
       const from: V3 = [a[0] + a[3] * o, a[1], a[2] + a[4] * o], to: V3 = [b[0] + b[3] * o, b[1], b[2] + b[4] * o];
       if (past(from, to) || (over && meets(from[0] + a[3] * 0.1, from[2] + a[4] * 0.1, to[0] + b[3] * 0.1, to[2] + b[4] * 0.1, Math.min(a[1], b[1]) - 0.4))) continue;
-      const N = Math.max(5, Math.min(9, Math.round(L * 1.6))), slack = L * d.range(0.025, 0.075) * (over ? 1 : 1.3), w = d.pick([0.004, 0.005, 0.006, 0.009, 0.013]);
+      const N = 8, slack = L * d.range(0.025, 0.075) * (over ? 1 : 1.3), w = d.pick([0.004, 0.005, 0.006, 0.009, 0.013]);
       wires.line(Array.from({ length: N + 1 }, (_, j): V3 => { const t = j / N; return [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t - slack * 4 * t * (1 - t), from[2] + (to[2] - from[2]) * t]; }), w);
       n++;
       for (const [q, m] of [[i, a], [k, b]] as const) if (!held.has(q)) held.add(q), r.put(d.chance(0.35) ? PART.pull : PART.hook, m[0], m[1], m[2], Math.atan2(m[3], m[4]), { dirt: 0.5, sx: 0.8, sy: 0.8, sz: 0.8 });

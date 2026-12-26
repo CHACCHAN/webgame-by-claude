@@ -183,7 +183,7 @@ describe("the houses' parts", () => {
   it('spans cables over a lane from wall to wall, past the signs and never through a house', () => {
     // two rows of houses 3 m apart, hooks every 2 m
     const row = (z: number, nz: number) => Array.from({ length: 12 }, (_, k) => [k * 2, 4 + (k % 3), z, 0, nz]).flat(), hung = (more: number[], houses: Parameters<typeof tangle>[3]) => { const w = new Wires(), r = new Relief(); tangle(r, w, [...row(0, 1), ...row(3, -1), ...more], houses); return w; };
-    const ways = (w: Wires) => { const out: number[][] = []; for (let i = 0; i < w.pos.n / 3; i += 12) out.push([0, 10].flatMap((k) => [0, 1, 2].map((c) => w.pos.a[3 * (i + k) + c]))); return out; };
+    const ways = (w: Wires) => { const out: number[][] = []; for (let i = 0; i < w.pos.n / 3; i += 18) out.push([0, 16].flatMap((k) => [0, 1, 2].map((c) => w.pos.a[3 * (i + k) + c]))); return out; };
     const free = ways(hung([], []));
     expect(free.length).toBeGreaterThan(12), expect(free.some(([, , z0, , , z1]) => Math.abs(z0 - z1) > 2)).toBe(true);
     for (const [, y0, , , y1] of free) expect(Math.min(y0, y1)).toBeGreaterThan(3.9);
