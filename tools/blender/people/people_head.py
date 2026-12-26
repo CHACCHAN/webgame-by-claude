@@ -509,10 +509,11 @@ def paint(name, P, above=True):
     # ---- brows: nearly level, a little higher over the eye's outer half, broad at a third of their length and thin outside,
     # of strokes that lie outwards
     # (its tail ends no lower than it begins beside the nose: with lower ones everybody looked worried)
-    by = (.0745 if m else .0774) + (.0046 if m else .0040) * t['arch'] * step(.012, .040, x) - ((.0042 if m else .0034) * t['arch'] + .0004) * step(.042, .058, x) + .06 * t['slant'] * x
-    thick = np.interp(x, [.009, .017, .030, .046, .057], [.0032, .0046, .0043, .0030, .0010]) * t['brow'] * (1 if m else 1.0)
+    # (nor much higher than that at its bow: with 4.5 mm between them everybody frowned)
+    by = (.0756 if m else .0788) + (.0031 if m else .0024) * t['arch'] * step(.012, .040, x) - ((.0036 if m else .0032) * t['arch'] + .0004) * step(.041, .058, x) + .06 * t['slant'] * x
+    thick = np.interp(x, [.009, .017, .030, .046, .057], [.0029, .0044, .0043, .0030, .0010]) * t['brow'] * (1 if m else 1.0)
     lie = noise(shape, (110, 90), 31 + seed) * .9 + .16 * np.sin((x * 1.15 + (y - by) * (1.6 + 40 * np.clip(x - .012, 0, .03))) * 2 * np.pi / .0021 + 7 * noise(shape, (60, 60), 32 + seed))
-    brow = step(1.35, .30, np.abs(y - by) / thick + .30 * lie) * step(.0078, .0165, x + .0012 * lie) * step(.0590, .0470, x) * (z > .03)
+    brow = step(1.35, .30, np.abs(y - by) / thick + .30 * lie) * step(.0074, .0195, x + .0016 * lie) * step(.0590, .0470, x) * (z > .03)
     ink.b = np.maximum(ink.b, brow * ((.95 if m else .86) - .30 * step(.6, .95, a)))
     ink.h += .0003 * brow * (1 + lie)
     # ---- eyes: b and c together say "no skin": the ball's own light and dark stand in the brightness (half of it, 0 … 1)
