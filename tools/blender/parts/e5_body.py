@@ -53,18 +53,10 @@ WHITE = (0.850, 0.862, 0.866)       # 飛雲ホワイト
 PINK = (0.870, 0.215, 0.555)        # つつじ / はやてピンク
 GLASS = (0.040, 0.050, 0.058)       # tinted cab glass
 SIDE_GLASS = (0.105, 0.118, 0.125)  # saloon windows (≤ 0.30 sRGB for the game's night glow)
-GLASS_REFL = (0.74, 0.80, 0.77)     # the canopy's glass: a dark diffuse part, but mirror-like (metallic, smooth): it shows
-GLASS_METAL = 0.92                  # the sky pale grey-green as on the photos (diffuse ≈ 0.045 linear, F0 ≈ 0.55)
-LAMP_BAND = (0.64, 0.69, 0.68)      # the glass over the lamps' housing: a touch darker
-FRAME = (0.720, 0.730, 0.745)       # the light grey frame round the visor (head-on U19)
-# the visor's outlines head-on (U19 photo, aligned on the roof line): the glass's top arc, the windscreen's half width
-# at its foot and its top (a rounded trapezoid), the pillar between it and the side windows, the bar under the lamps
-ARC_Y, ARC_K = 3.00, 0.30
-WS_W = (0.60, 0.50)
-PILLAR = 0.04
-LAMP_BAR = 2.755
-VISOR_REAR = 8.85                   # the side windows' rear edge (distance from the tip)
-WS_REAR = 8.30                      # the windscreen's rear limit (the lamps' band runs to it)
+GLASS_REFL = (.092, .149, .189)     # dark smoked glazing (02, 03, 10)
+GLASS_METAL = .31
+LAMP_BAND = (.060, .077, .101)
+FRAME = (.14, .17, .19)
 GASKET = (0.10, 0.105, 0.11)
 SEAM = (0.30, 0.31, 0.32)
 UNDER = (0.16, 0.16, 0.165)
@@ -139,9 +131,6 @@ def _body_params():
     p = dict(S.BODY)
     p['hc'] = 0.12
     return p
-
-
-params_at = S.params_at
 
 
 VK = _vk()
@@ -274,9 +263,16 @@ class Shell:
         R = self.rings()
         self.grid = R
         n = S.HALF_N
+        if self.cab:
+            first, last = [min(range(len(R)), key=lambda i: abs(S.NOSE_TIP - R[i][0] - d))
+                           for d in (8.08, 6.97)]
+            edge = S.HALF_N - 1 - 9
+            _lamp_well(part, R, first, last, edge)
         for i in range(len(R) - 1):
             (za, A), (zb, Bp) = R[i], R[i + 1]
             for j in range(n - 1):
+                if self.cab and first <= i < last and j >= edge:
+                    continue
                 door = self.in_door(za, zb, j)
                 for side in (1, -1):
                     pa = (side * A[j][0], A[j][1], za)
@@ -439,8 +435,8 @@ class Paint:
         P2 = (A00 * (1 - aa) * (1 - bb) + A10 * aa * (1 - bb) + A01 * (1 - aa) * bb + A11 * aa * bb)
         self.X = np.ascontiguousarray(P2[..., 0].T)     # (h, w)
         self.Y = np.ascontiguousarray(P2[..., 1].T)
-        self.Z = np.broadcast_to(Z[None, :], (h, w)).copy()
-        self.J = np.broadcast_to(jf[:, None], (h, w)).copy()
+        self.Z = np.broadcast_to(Z[None, :].astype(np.float32), (h, w))
+        self.J = np.broadcast_to(jf[:, None].astype(np.float32), (h, w))
         self.D = (S.NOSE_TIP - self.Z) if shell.cab else np.full((h, w), 99.0, np.float32)
         dz = np.gradient(Z)                                   # metres per texel column (finer at the tip)
         self.px = np.maximum(dz, 1e-4)[None, :].astype(np.float32)
@@ -478,8 +474,8 @@ def paint_car(shell):
     L = LAYOUT[shell.kind]
     side = J >= S.SEGMENTS.index('skirt') - 0.5             # outer surface (not the underside)
     # base: green above the line, white below, the pink stripe between
-    gl = S.green_line_a(np.clip(D, 0, 30)) if shell.cab else np.full_like(Y, S.STRIPE[0])
-    sw = S.stripe_width_a(np.clip(D, 0, 30)) if shell.cab else np.full_like(Y, S.STRIPE[1] - S.STRIPE[0])
+    gl = S.green_line_a(np.clip(D[:1], 0, 30)).astype(np.float32) if shell.cab else np.full_like(Y, S.STRIPE[0])
+    sw = S.stripe_width_a(np.clip(D[:1], 0, 30)).astype(np.float32) if shell.cab else np.full_like(Y, S.STRIPE[1] - S.STRIPE[0])
     pt.rgb[:] = WHITE
     pt.rough[:] = 0.24
     pt.metal[:] = 0.0
@@ -491,6 +487,7 @@ def paint_car(shell):
     pt.paint(under.astype(np.float32), UNDER, 0.8, 0.0)
     # lower body covers: panel seams and grilles (between the bogie covers)
     _lower_covers(pt, shell)
+    _roof_sheet(pt)
     # saloon windows
     for zc in L['windows']:
         _window(pt, zc, WIN_Y, WIN_W)
@@ -592,44 +589,77 @@ def _lower_covers(pt, shell):
         k += 1
 
 
+def _roof_sheet(pt):
+    """Flush centre walkways and terminal access panel. Widths and spacing
+    estimated from the E514 exhibit (05/06, solve at y=3.65), not a drawing.
+    On the E525 the cable fairing crosses the same sheet. No commuter ribs."""
+    X, Y, Z = pt.X, pt.Y, pt.Z
+    cab = pt.shell.cab
+    on = (Y > 3.44) & (Z < (-1.58 if cab else 11.99)) & (Z > -12.0)
+    # Pair of 0.29 m darker anti-slip runs; outer rolled joints of the sheet.
+    walk = pt.cover(np.abs(X - .295) - .145, .012) * on
+    pt.paint(walk, (.155, .505, .44), .53, .04)
+    for x, w in ((.74, .004), (.98, .006)):
+        pt.paint(pt.cover(abs(X-x) - w, .012) * on, (.122, .422, .365), .32, .10)
+    for z in ((-1.58, -10.83) if cab else (-10.83, 10.83)):
+        pt.paint(pt.cover(abs(Z-z) - .005) * (Y > 3.32), (.121, .383, .325), .37)
+    z = -11.46
+    hatch = _sd_box(X, Z, 0, z, 1.32, .94, .05)
+    pt.paint(pt.cover(hatch-.055) * on, (.145, .407, .337), .49)
+    pt.paint(pt.cover(hatch-.018) * on, (.49, .235, .165), .36)
+    pt.paint(pt.cover(hatch) * on, (.55, .60, .575), .35, .42)
+    pt.paint(pt.cover(abs(hatch+.065)-.008) * on, (.155, .21, .22), .37)
+    pt.paint(pt.cover(_sd_box(X, Z, .859, -11.78, .295, .26, .016)) * on, (.825, .585, .127), .43)
+    fastener = np.hypot(X - .565, (Z-z+.126) % .252 - .126)
+    pt.paint(pt.cover(fastener-.015) * (hatch < 0) * on, (.18,.20,.20), .38)
+
+
 def _nose(pt):
-    """the cab end: the canopy's glass and lamp strip, the coupler cover's seams, the nose's panel joints"""
-    X, Y, Z, D = pt.X, pt.Y, pt.Z, pt.D
-    top = pt.J >= S.SEGMENTS.index('uside')
-    # ---- canopy: a light grey frame over the whole visor (the bubble's front and flanks), the windscreen and the
-    # flanks' side windows in it, the lamps' band along the windscreen's top above a bar. Outlines drawn head-on
-    # (in x, y) where the photos give them, so the windscreen is the photo's rounded trapezoid.
-    B = S.bubble_a(X, D)
-    ax = np.abs(X)
-    y_arc = ARC_Y - ARC_K * X * X
-    gw = WS_W[0] + (WS_W[1] - WS_W[0]) * np.clip((Y - 2.25) / 0.70, 0, 1)
-    vis = top & (D > S.BUB_D[0] - 0.3) & (D < S.BUB_D[1])
-    sd_frame = _smax([(0.012 - B) / 1.5, Y - y_arc - 0.055, D - VISOR_REAR - 0.15], 0.03)
-    pt.paint(pt.cover(sd_frame, 0.006) * vis, FRAME, 0.30, 0.15)
-    sd_ws = _smax([(0.045 - B) / 1.5, ax - gw, Y - y_arc, D - WS_REAR], 0.035)
-    sd_sw = _smax([(0.022 - B) / 1.5, gw + PILLAR - ax, Y - y_arc + 0.02, D - VISOR_REAR], 0.04)
-    for sd in (sd_ws, sd_sw):
-        pt.paint(pt.cover(sd - 0.007, 0.004) * vis, (0.02, 0.022, 0.025), 0.4, 0.0)     # the gasket
-        pt.paint(pt.cover(sd, 0.004) * vis, GLASS_REFL, 0.05, GLASS_METAL)
-    band = pt.cover(sd_ws, 0.004) * vis * np.clip(0.5 + (Y - LAMP_BAR - 0.012) / 0.004, 0, 1)
-    pt.paint(band, LAMP_BAND, 0.06, GLASS_METAL)
-    bar = pt.cover(np.maximum(sd_ws, np.abs(Y - LAMP_BAR) - 0.011), 0.004) * vis
-    pt.paint(bar, FRAME, 0.3, 0.15)
-    # the wipers' pivots in the moat under the windscreen's corners
-    for s in (-1, 1):
-        sd = np.hypot(X - s * WIPER_X[0], (D - wiper_foot_d(WIPER_X[0])) * 0.8) - 0.035
-        pt.paint(pt.cover(sd, 0.004) * top, (0.05, 0.05, 0.055), 0.5)
+    """Nose and visor. Plan from 06, heights and widths from the head-on views.
+    A dark continuous surround sweeps up the sides of the windscreen."""
+    X, Y, D, J = pt.X, pt.Y, pt.D, pt.J
+    up = J >= S.SEGMENTS.index('roof')
+    vis = up & (D > 5.25) & (D < 9.8)
+    # Narrow shoulder of the side lights tapers into the fairing behind the cab.
+    front = 5.61 + .64 * X**2
+    rear = 8.12 + 1.08 * np.clip((X-.46)/.15, 0, 1)
+    sd = _smax([(front-D)*.54, (D-rear)*.48, X-.845, 2.255-Y,
+                Y-3.02+.14*X**2], .062)
+    pt.paint(pt.cover(sd-.027,.009) * vis, FRAME, .25, .20)
+    pt.paint(pt.cover(sd-.011,.009) * vis, GASKET, .40, .04)
+    pt.paint(pt.cover(sd,.008) * vis, GLASS_REFL, .085, GLASS_METAL)
+    bar = pt.cover(abs(D-7.027-.28*X**2)-.024) * (X < .545) * vis
+    pt.paint(pt.cover(7.03-D) * vis * (sd < 0) * (X < .55), LAMP_BAND, .12, .28)
+    pt.paint(bar, FRAME, .25, .18)
+    # Angled side mullion with a slim rubber return on either side.
+    mullion = abs(X - pillar_x(D))
+    pt.paint(pt.cover(mullion-.024,.008) * vis * (sd<.01), GASKET, .37, .07)
+    pt.paint(pt.cover(mullion-.012,.007) * vis * (sd<.01), FRAME, .31, .22)
     # The rubber in the sunken joint between cover and fixed shell.
-    pt.paint(pt.cover(np.abs(D - S.CAP_D) - .0065), (0.025, 0.030, 0.032), .58, 0.)
-    # Central parting line where the two doors swing apart.
-    pt.paint(pt.cover(X - .0025, .005) * (D < S.CAP_D), SEAM, .41, 0.)
-    # ---- panel joints on the nose: the cab's side hatch outline, the skirt's joint
-    for d0, d1, y0, y1 in ((12.3, 13.15, 0.55, 1.15), (3.6, 4.9, 0.40, 0.95)):
-        sd = np.abs(_sd_box(D, Y, (d0 + d1) / 2, (y0 + y1) / 2, d1 - d0, y1 - y0, 0.04)) - 0.003
-        pt.paint(pt.cover(sd) * (X > 0.6), SEAM, 0.4)
-    # the white cheek's rear edge over the front bogie and the joint under the green line
-    sd = np.maximum(np.abs(D - 7.0) - 0.003, Y - 1.05)
-    pt.paint(pt.cover(sd) * (X > 1.0) * (Y > 0.31), SEAM, 0.4)
+    pt.paint(pt.cover(np.abs(D - S.CAP_D) - .0065), (.025, .030, .032), .58, 0.)
+    pt.paint(pt.cover(X-.002, .005) * (D < S.CAP_D), SEAM, .41, 0.)
+    # Recess behind the rolled edge, then the row of bolted covers and vents.
+    cut = _sd_box(D,J,2.88,S.SEGMENTS.index('corner')+4.5,1.25,2.3,.22)
+    pt.paint(pt.cover(cut, .065), (.16, .175, .19), .64)
+    side = (X > 1.36) & (J < S.SEGMENTS.index('cusp')) & (Y > .16)
+    sd = abs(_sd_box(D,Y,3.48,.405,.72,.39,.032)) - .005
+    pt.paint(pt.cover(sd) * side, SEAM, .4)
+    # H523-1 (10). Panel extent and pitches estimated; the two louvre
+    # fields are shorter than a plain access panel.
+    edges = [4., 5.27, 6.31, 7.91, 9.26, 10.98]
+    for k, (a,b) in enumerate(zip(edges,edges[1:])):
+        cen = .5*(a+b)
+        sd = _sd_box(D,Y,cen,.55,b-a-.013,.66,.018)
+        pt.paint(pt.cover(abs(sd)-.005) * side, SEAM, .39)
+        if k in (1, 3):
+            grill = pt.cover(_sd_box(D,Y,cen,.56,b-a-.14,.48,.019)) * side
+            pt.paint(grill, (.18,.20,.21), .58)
+            pt.paint(grill * pt.cover(abs((Y-.015) % .055 - .0275)-.011,.008), (.59,.61,.62), .4, .35)
+        else:
+            pt.paint(pt.cover(_sd_box(D,Y,a+.18,.745,.092,.039,.012)) * side, GRILLE, .52)
+    for y in (.25,.84):
+        holes = np.hypot((D-4.) % .24 - .12, Y-y)
+        pt.paint(pt.cover(holes-.012) * side * (D>4.) * (D<11.), (.24,.26,.26), .46)
 
 
 # ---------------------------------------------------------------- materials
@@ -704,15 +734,10 @@ def _save_image(name, arr, path, data=False):
 
 
 # ---------------------------------------------------------------- fittings on the shell: lamps, wipers, signs
-# head lamps: four round units in the band along the windscreen's top (head-on U19: 0.16 m apart, lenses ≈ 0.11 m,
-# the row ≈ 1/3 of the visor's width), each a clear lens in a chrome bezel facing forward (tilted up a little); the
-# glass slopes back there, so each unit is a short pod standing out of it. The tail lamps light in the same units.
-LAMP_X = (0.08, 0.24)
-LAMP_Y = 2.84                       # the lenses' centre height
-LENS_R = 0.052
-BEZEL_R = 0.064
-LAMP_TILT = math.radians(35.0)      # the lamp axis's rise from +z
-WIPER_X = (0.50, 0.535)             # the wiper arms parked upright at the windscreen's lower corners (foot, tip)
+# Lamp positions: bundle.json. Rounded to existing x and y for TrainInfo.lamps.
+LAMP_Y = 2.84
+LENS_R = .052
+BEZEL_R = .064
 LED = (0.60, 0.15, 2.935)           # side display panel: width, height, centre height (inside its painted frame)
 NUMBER_H = 0.075                    # body number's letter height
 
@@ -740,55 +765,87 @@ def side_x(kind, z, y):
     return float(np.interp(y, ys[o], xs[o]))
 
 
-def face_d(x, y, d0=None, d1=None):
-    """distance from the tip where the canopy's front face reaches height y at x (bisection: the face rises with d)"""
-    lo = S.BUB_D[0] - 0.3 if d0 is None else d0
-    hi = S.BUB_D[0] + 2.6 if d1 is None else d1
-    for _ in range(40):
-        mid = 0.5 * (lo + hi)
-        if top_y(x, mid) < y:
-            lo = mid
-        else:
-            hi = mid
-    return 0.5 * (lo + hi)
-
-
-def wiper_foot_d(x):
-    """where a wiper's pivot sits: just ahead of the bubble's foot, in the moat"""
-    u = min(abs(x) / 0.87, 1.0)
-    return S.BUB_D[0] + S.BUB_SWEEP * u * u - 0.03
+def pillar_x(d):
+    return .552 + .026 * np.clip((d-5.85)/2.35, 0, 1)
 
 
 def lamp_centres():
-    """[(x, y, z)] of the four lenses' centres in the cab car's frame (z forward), right to left"""
-    out = []
-    st, ct = math.sin(LAMP_TILT), math.cos(LAMP_TILT)
-    for x in (-LAMP_X[1], -LAMP_X[0], LAMP_X[0], LAMP_X[1]):
-        # the bezel's lowest point stands just off the glass; everything above it is further forward of the face
-        d_low = face_d(x, LAMP_Y - BEZEL_R * ct)
-        z_low = S.NOSE_TIP - d_low + 0.006
-        out.append((x, LAMP_Y, z_low - BEZEL_R * st))
-    return out
+    """Game frame. Keep lamp spacing and height; fit depth from the two outer lamps."""
+    return [(x, LAMP_Y, S.NOSE_TIP-7.55) for x in (-.24, -.08, .08, .24)]
 
 
-def _lamp_pod(part, c, seg=20, depth=0.32):
-    """a forward-facing round lamp: lens, chrome bezel, and the pod's wall back into the canopy"""
+def _face(part, mat, q, out, smooth=True):
+    part.face_uv([tuple(p) for p in q], P + mat, [(.5,.5)] * len(q), out=tuple(out), smooth=smooth)
+
+
+def _lamp_well(part, rings, first, last, edge):
+    """Connect the opening in the actual shell to a radiused reveal, then
+    to a dark tray behind the four optics. No glass-coloured skin across it."""
+    def point(i, j):
+        z, sec = rings[i]
+        x, y = sec[-1-abs(j)]
+        return (-x if j < 0 else x, y, z)
+
+    w = S.HALF_N-1-edge
+    outline = ([point(first,j) for j in range(-w, w)] +
+               [point(i,w) for i in range(first,last)] +
+               [point(last,j) for j in range(w,-w,-1)] +
+               [point(i,-w) for i in range(last,first,-1)])
+    a = np.array(outline)
+    centre = np.array([0., 2.80, (rings[first][0]+rings[last][0])*.5])
+    lateral = a[:,(0,2)] / [.456,.505] - [0, centre[2]/.505]
+    uv = lateral / np.sum(lateral**6,axis=1)[:,None]**(1/6)
+    for rx, rz, drop, mat in ((.447,.461,.005,'frame'), (.427,.433,.015,'dark'),
+                              (.407,.407,.195,'dark')):
+        b = np.array([(x*rx, top_y(x*rx, S.NOSE_TIP-centre[2]-z*rz)-drop, centre[2]+z*rz)
+                      for x,z in uv])
+        for j in range(len(a)):
+            direction = (0,1,.22) if drop < .02 else centre - a[j]
+            _face(part, mat, [a[j-1], a[j], b[j], b[j-1]], direction, drop < .02)
+        a = b
+    for j in range(len(a)):
+        _face(part, 'dark', [a[j-1], a[j], centre-[0,.20,0]], (0,1,.22), False)
+
+
+def _lamp_pod(part, c, seg=24):
+    """Four separate bezels with an inset, convex lens and a black mask."""
     c = np.array(c)
-    a = np.array((0.0, math.sin(LAMP_TILT), math.cos(LAMP_TILT)))
-    e1 = np.array((1.0, 0.0, 0.0))
+    a = np.array((0., .196116, .980581))
+    e1 = np.array((1., 0., 0.))
     e2 = np.cross(a, e1)
-    ring = [e1 * math.cos(t) + e2 * math.sin(t) for t in np.linspace(0, 2 * math.pi, seg, endpoint=False)]
-    lens_c = c - a * 0.008
-    part.face_uv([tuple(lens_c + r * LENS_R) for r in ring], P + 'lamp', [(0.5, 0.5)] * seg, smooth=False, out=tuple(a))
-    for k in range(seg):
-        r0, r1 = ring[k], ring[(k + 1) % seg]
-        q = [c + r0 * LENS_R, c + r1 * LENS_R, c + r1 * BEZEL_R, c + r0 * BEZEL_R]
-        part.face_uv([tuple(v) for v in q], P + 'chrome', [(0.5, 0.5)] * 4, smooth=False, out=tuple(a))
-        q = [lens_c + r0 * LENS_R, lens_c + r1 * LENS_R, c + r1 * LENS_R, c + r0 * LENS_R]
-        part.face_uv([tuple(v) for v in q], P + 'chrome', [(0.5, 0.5)] * 4, smooth=True, out=tuple(-(r0 + r1)))
-        b = c - a * depth
-        q = [c + r0 * BEZEL_R, c + r1 * BEZEL_R, b + r1 * BEZEL_R, b + r0 * BEZEL_R]
-        part.face_uv([tuple(v) for v in q], P + 'sill', [(0.5, 0.5)] * 4, smooth=True, out=tuple(r0 + r1))
+    r = np.array([e1*math.cos(t)+e2*math.sin(t) for t in np.linspace(0,2*math.pi,seg,endpoint=False)])
+    old = c + a*.006 + r*.018
+    _face(part, 'lamp', old, a)
+    for radius, offset, mat, facing in ((.036,.001,'lamp',0), (LENS_R,-.008,'lamp',0),
+            (.055,.006,'dark',-1), (.060,.009,'chrome',0), (BEZEL_R,.006,'chrome',0),
+            (.069,-.006,'frame',1), (.070,-.256,'dark',1)):
+        ring = c + r*radius + a*offset
+        for k in range(seg):
+            _face(part, mat, [old[k-1],old[k],ring[k],ring[k-1]], r[k]*facing if facing else a)
+        old = ring
+
+
+def _visor(part):
+    # Stand the gasket off the swept glazing. The lower corners carry the
+    # wipers, two narrow arms and blades following the glass at their own lift.
+    xs = np.linspace(-.53,.53,29)
+    _strip_on_top(part, 'dark', [(x,5.61+.64*x*x) for x in xs], .035, .009)
+    _strip_on_top(part, 'frame', [(x,7.015+.24*x*x) for x in xs], .024, .008)
+    for s in (-1,1):
+        ds = np.linspace(5.84,8.37,30)
+        _strip_on_top(part, 'dark', [(s*pillar_x(d),d) for d in ds], .030, .010)
+        _strip_on_top(part, 'frame', [(s*pillar_x(d),d) for d in ds], .014, .016)
+        arm = [(s*(.532-.071*t),5.83+1.065*t) for t in np.linspace(0,1,15)]
+        blade = [(s*(.49-.043*t),6.09+.97*t) for t in np.linspace(0,1,15)]
+        _strip_on_top(part, 'dark', blade, .023, .017)
+        _strip_on_top(part, 'frame', arm, .018, .033)
+        x, d = arm[0]
+        centre = np.array([x, top_y(x,d), S.NOSE_TIP-d])
+        ring = np.array([(math.sin(t)*.035,0,math.cos(t)*.035) for t in np.arange(16)*math.pi/8])
+        lo, hi = centre+ring-[0,.026,0], centre+ring+[0,.045,0]
+        _face(part, 'frame', hi, (0,1,0), False)
+        for j in range(len(lo)):
+            _face(part, 'dark', [lo[j-1],lo[j],hi[j],hi[j-1]], ring[j])
 
 
 def _top_normal(x, d):
@@ -816,7 +873,7 @@ def _strip_on_top(part, mat, pts_xd, w, lift):
         rows.append(row)
     for a, b in zip(rows, rows[1:]):
         q = [tuple(a[0]), tuple(a[1]), tuple(b[1]), tuple(b[0])]
-        part.face_uv(q, mat, [(0.5, 0.5)] * 4, smooth=False, out=tuple(_top_normal(*pts_xd[0])))
+        _face(part, mat, q, (0,1,.23))
 
 
 def _decal_side(part, mat, kind, zc, yc, w, h, uv_box, side, nz=4, ny=2, lift=0.004, smooth=False):
@@ -855,14 +912,7 @@ def cab_fittings(part, kind):
     if L['cab']:
         for c in lamp_centres():
             _lamp_pod(part, c)
-        # wipers: two arms parked upright from pivots in the moat, up the windscreen's lower corners
-        y0 = top_y(WIPER_X[0], wiper_foot_d(WIPER_X[0]))
-        for s in (-1, 1):
-            arm = [(s * WIPER_X[0], wiper_foot_d(WIPER_X[0]))]
-            for f in (0.35, 0.7, 1.0):
-                x = WIPER_X[0] + (WIPER_X[1] - WIPER_X[0]) * f
-                arm.append((s * x, face_d(x, y0 + 0.40 * f)))
-            _strip_on_top(part, P + 'dark', arm, 0.028, 0.012)
+        _visor(part)
     # side destination displays (both sides) and the body number under the window band
     zc, _ = L['display']
     for side in (1, -1):

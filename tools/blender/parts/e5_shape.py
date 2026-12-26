@@ -203,12 +203,12 @@ def half_section(p):
 # ---------------------------------------------------------------- the canopy bubble and the relief of the nose's top
 # Central bonnet and canopy. The forelight sweeps back from the wiper trough;
 # aft of the lamps the canopy melts into the crown of the car.
-BUB_D = (5.35, 12.35)
-_BH = _pchip_table([5.35, 5.53, 5.85, 6.35, 6.95, 7.58, 8.12, 8.55, 9.25, 10.1, 11.0, 11.8, 12.35],
-                   [0, .035, .16, .31, .43, .525, .61, .64, .605, .47, .245, .055, 0])
+BUB_D = (5.27, 12.35)
+_BH = _pchip_table([5.27, 5.51, 5.85, 6.35, 6.95, 7.58, 8.12, 8.55, 9.25, 10.1, 11.0, 11.8, 12.35],
+                   [0, .054, .188, .333, .455, .55, .625, .652, .58, .426, .195, .045, 0])
 _BW = _pchip_table([5.35, 5.9, 6.8, 8.0, 9.25, 11.8, 12.35], [.91, .99, 1.02, 1.035, 1.025, .95, .92])
-BUB_P = 2.75
-BUB_SWEEP = .68
+BUB_P = 2.65
+BUB_SWEEP = .47
 # the valleys beside the bubble: depth and position along d; the moat ahead of the foot
 _VD = _pchip_table([1.55, 2.63, 3.96, 5.55, 7.49, 9.90, 11.37, 12.53, 13.20],
                    [0.0, 0.03, 0.06, 0.075, 0.08, 0.07, 0.04, 0.012, 0.0])
@@ -324,6 +324,21 @@ def section_points(d, cab):
         xs = np.array([x for x, _ in pts[j_up:]])
         r = relief_a(xs, np.full_like(xs, d))
         pts = pts[:j_up] + [(x, y + float(dy)) for (x, y), dy in zip(pts[j_up:], r)]
+    if cab and 1.65 < d < 3.72:
+        # White return and the shallow opening above the ends of the pilot.
+        # Re-entrant section runs from one lip over the dark recess to the other.
+        w = float(_smooth(1.65, 2.72, d) * _smooth(3.72, 3.01, d))
+        j0 = SEGMENTS.index('corner')
+        xf, yb = pts[j0+N_CORNER-1][0], p['yb']
+        for j, (dx, dy) in enumerate(((.155,.00), (.090,.012), (.068,.026), (.085,.047),
+                                      (.267,.084), (.273,.195), (.060,.222), (.018,.247))):
+            x, y = pts[j0+j]
+            pts[j0+j] = x+w*(xf-dx-x), y+w*(yb+dy-y)
+        # Retain the rollover into the cheek even at the shallowest corner.
+        for j, f in enumerate(L_SIDE):
+            k = j0 + N_CORNER + j
+            x, y = pts[k]
+            pts[k] = x, y + w * (.255 - p['rby']) * (1 - f)
     if cab and d < 3.2:
         # Shallow clearance over the pilot, with a deeper scoop at centre.
         w = float(_smooth(.61, 1.03, d) * (1 - _smooth(2.2, 2.72, d)))

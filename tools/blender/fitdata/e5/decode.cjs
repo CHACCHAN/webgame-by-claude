@@ -13,6 +13,12 @@ async function main(input, output) {
   await doc.transform(dequantize());
   const root = doc.getRoot();
   for (const ext of root.listExtensionsUsed()) if (ext.extensionName === 'EXT_meshopt_compression') ext.dispose();
+  // Blender's importer needs the core texture fallback. Convert losslessly after decoding.
+  for (const tex of root.listTextures()) {
+    if (tex.getMimeType() !== 'image/webp') continue;
+    tex.setImage(await requireFrontend('sharp')(tex.getImage()).png().toBuffer()).setMimeType('image/png');
+  }
+  for (const ext of root.listExtensionsUsed()) if (ext.extensionName === 'EXT_texture_webp') ext.dispose();
   const data = [];
   let count = 0;
   for (const node of root.listNodes()) {
