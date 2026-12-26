@@ -630,7 +630,10 @@ def _hull_maps(tris, raster, ao, sc, names, marks, ppm, labels=(), styles=None, 
     weathered_rough = np.clip(rough + (0.95 - rough) * total_grime, 0.06, 0.97)
     if type10: weathered_rough[drops]=rough[drops]
     if not mod_only and sc.get('weather', 1.0) > 0:
+        black = base[drops].copy() if type10 and 'drop_camo' in sc else None
         settled = weather(base, weathered_rough, pos, nrm, visibility, glass_mask, dust_col, float(sc.get('weather', 1.0)), float(sc.get('mud', 1.0)), sc['seed'])
+        if black is not None:  # (rubber sheds what dries on it at every bump: with the hull's dust the flaps were as tan as its paint)
+            base[drops] = _mix(black, base[drops], np.full(len(black), 0.35, np.float32))
         metal = metal * (1.0 - 0.9 * settled)
     orm = np.column_stack([crevice_ao, weathered_rough, np.clip(metal * (1.0 - total_grime), 0.0, 1.0)])
 

@@ -1,7 +1,7 @@
 import { reflectBarriers, showBarriers, type BarrierSurvey } from './barrierReflection';
 import * as THREE from 'three';
-import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, TempNode, type NodeBuilder } from 'three/webgpu';
-import { Fn, If, Loop, cameraViewMatrix, cameraWorldMatrix, clearcoat, context, clearcoatNormalView, clearcoatRoughness, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, select, smoothstep, specularF90, uniform, vec3, vec4 } from 'three/tsl';
+import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, TempNode, type NodeBuilder } from 'three/webgpu';
+import { Fn, If, Loop, cameraViewMatrix, cameraWorldMatrix, clearcoat, context, clearcoatNormalView, clearcoatRoughness, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, select, smoothstep, specularColor, specularColorBlended, specularF90, uniform, vec3, vec4, vertexColor } from 'three/tsl';
 import { renderTable } from './renderTable';
 import { LAND, groundLight, type Preset } from './Environment';
 import { cityFronts, cityGlow, cityOpen } from './cityLight';
@@ -111,8 +111,10 @@ export function onCarsGround<T extends THREE.Object3D>(root: T): T {
  * stood under the open sky while its paint stood in the street: white as plastic at dawn, blue under the moon.)
  */
 export function sameSurroundings<T extends THREE.Material>(material: T, source: THREE.Material): T {
-  const { envNode } = source as { envNode?: unknown };
-  if (envNode) (material as { envNode?: unknown }).envNode = envNode;
+  const { envNode, aoNode } = source as { envNode?: unknown; aoNode?: unknown }, to = material as { envNode?: unknown; aoNode?: unknown };
+  if (envNode) to.envNode = envNode;
+  // (below ultra: the sky the houses leave it, `CarModel.ts`)
+  if (aoNode && !to.aoNode) to.aoNode = aoNode;
   return material;
 }
 
@@ -593,6 +595,31 @@ export function paintMaterial(params: THREE.MeshPhysicalMaterialParameters): THR
   return mat as unknown as THREE.MeshPhysicalMaterial;
 }
 let filmed: ReturnType<typeof roadFilm> | null = null;
+
+/**
+ * A car's black parts and its cabin, one mesh. The model carries how much of the open air each corner sees (its colours), which dims the
+ * matt light only: the sheen three.js adds is the whole sky's, at a flat angle a third of it, and through every rear window by day the top
+ * of the console and the boxes over the wheels lay there like sheets of paper. What sees little of the open air mirrors little of it.
+ */
+class TrimMaterial extends MeshStandardNodeMaterial {
+  static override get type() {
+    return 'CarTrimMaterial';
+  }
+
+  override setupVariants() {
+    (super.setupVariants as () => void)();
+    if (!this.vertexColors) return;
+    const open: N = smoothstep(0.3, 0.85, (vertexColor() as N).g).toVar();
+    for (const part of [specularColor, specularColorBlended, specularF90] as N[]) part.mulAssign(open);
+  }
+}
+
+/** `src` with that sheen (its textures, colours and nodes stay its own) */
+export function trimMaterial(src: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const mat = new TrimMaterial();
+  THREE.MeshStandardMaterial.prototype.copy.call(mat, src);
+  return mat as unknown as THREE.MeshStandardMaterial;
+}
 
 /**
  * A pane of glass: it mirrors like the coat, and lets the cabin behind it through, dimmed by its tint (`opacity`),

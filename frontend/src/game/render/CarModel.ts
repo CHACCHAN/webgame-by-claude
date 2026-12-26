@@ -6,7 +6,7 @@ import { buildJet, type JetRig } from './JetModel';
 import * as THREE from 'three';
 import { useVehicleTemplate, VehicleTemplates } from './vehicleCache';
 import type { CarId, CarSpec, RoadCarId } from '../vehicle/carSpecs';
-import { glassMaterial, onCarsGround, paintMaterial } from './carSurface';
+import { glassMaterial, onCarsGround, paintMaterial, trimMaterial } from './carSurface';
 import { citySky } from './cityLight';
 import { probing } from './reflectionProbe';
 import { wornBlack } from './roadFilm';
@@ -399,15 +399,17 @@ const DRIVEN = { car: [2.2, 2.13, 2.05], bike: [1.6, 1.53, 1.43] } as const;
 const WORN_PARTS = new Set(['trim', 'rider_suit']);
 /** … and the leathers shine as finished cowhide does: broad lights along the shoulders and folds, where the model's were cloth */
 const LEATHER = 0.78;
-/** the sky a black part has over it: in the town what the houses leave (one node for all, or every car had shaders of its own) */
+/** the sky what is not painted has over it: in the town what the houses leave (one node for all, or every car had shaders of its own) */
 const betweenHouses = citySky();
+/** the parts of a car that carry their shade in the model's colours, cabin and driver among them */
+const ownSheen = (mat: THREE.Material) => ((mat.name === 'trim' || mat.name === 'driver') && (mat as THREE.MeshStandardMaterial).vertexColors ? trimMaterial(mat as THREE.MeshStandardMaterial) : mat);
 function inUse(mat: THREE.Material, spec: CarSpec) {
   const m = mat as THREE.MeshStandardMaterial & { colorNode?: unknown; aoNode?: unknown }, { color } = m, k = spec.bike ? DRIVEN.bike : DRIVEN.car;
   if (mat.name === 'tire' && color) color.setRGB(color.r * k[0], color.g * k[1], color.b * k[2]);
   if (mat.name === 'rider_suit') m.roughness *= LEATHER;
   if (WORN_PARTS.has(mat.name) && probing()) m.colorNode = wornBlack;
-  // (without a picture of the surroundings a tyre had the whole sky of the dawn round it, in a street too: brown rubber)
-  if (!probing() && (mat.name === 'tire' || WORN_PARTS.has(mat.name))) m.aoNode = betweenHouses;
+  // (without a picture of the surroundings tyres, rims and trim had the whole sky of the dawn round them, in a street too: brown rubber)
+  if (!probing() && !mat.transparent) m.aoNode = betweenHouses;
   return mat;
 }
 
@@ -488,7 +490,7 @@ export function adoptMaterials(root: THREE.Object3D, spec: CarSpec, bodyColor?: 
         }
         return target;
       }
-      if (!cloned.has(mat)) cloned.set(mat, mat.name === 'lamp_cover' ? lampCover() : inUse(withoutTransmission(mat.clone()), spec));
+      if (!cloned.has(mat)) cloned.set(mat, mat.name === 'lamp_cover' ? lampCover() : inUse(ownSheen(withoutTransmission(mat.clone())), spec));
       return cloned.get(mat)!;
     };
     m.material = Array.isArray(m.material) ? m.material.map(swap) : swap(m.material);
