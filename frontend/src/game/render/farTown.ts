@@ -10,7 +10,6 @@ import { noise2, rng } from '../util/math';
 import { lightTransmission } from './atmosphere';
 import { citySites } from './citySites';
 import { ownBuffers } from './threeFixes';
-import { groundNoise } from './tslNoise';
 import { rootingPoint } from './vegetationPlanting';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -319,11 +318,12 @@ function townGround(terrain: TerrainData, plans: Map<CityDef, ReturnType<typeof 
     const u: N = strip(min(f.x, f.x.oneMinus()).mul(BLOCK[0]), wide.x, across.y, BLOCK[0]).mul(open(over.x)).toVar();
     const v: N = strip(min(f.y, f.y.oneMinus()).mul(BLOCK[1]), wide.y, along.z, BLOCK[1]).mul(open(over.y)).toVar();
     const lamps: N = mix(vec3(1.25, 0.86, 0.36), vec3(1.05, 1, 0.84), step(0.5, block.w));
-    // what the windows, the yards and the lanes between them leave on the houses round them: soft, never a pattern of its own (each
-    // house as a square of its own lay there as dashes; what can be told apart from here are the lights themselves)
-    const house: N = groundNoise(c.xy.mul(vec2(3.1, 1.6))).toVar();
-    const yards: N = smoothstep(0.25, 0.8, house).mul(1.1).add(0.12).mul(block.x.pow(1.3));
-    const light: N = lamps.mul(u.add(v).mul(0.014)).add(vec3(1.12, 0.93, 0.66).mul(yards).mul(0.036));
+    // what the windows, the yards and the lanes between them leave on the houses round them: soft from block to block, no pattern of its
+    // own (each house as a patch of its own lay there as level slivers at this flat angle: the town stood on rippled water). On
+    // photographs from such a hill the ground between the lights is all but black
+    const q: N = c.xy.sub(0.5).toVar(), q0: N = floor(q).toVar(), g: N = smoothstep(0, 1, fract(q)).toVar();
+    const live: N = mix(mix(plan(q0.x, q0.y).x, plan(q0.x.add(1), q0.y).x, g.x), mix(plan(q0.x, q0.y.add(1)).x, plan(q0.x.add(1), q0.y.add(1)).x, g.x), g.y);
+    const light: N = lamps.mul(u.add(v).mul(0.012)).add(vec3(1.12, 0.93, 0.66).mul(live.pow(1.3)).mul(0.011));
     const seen: N = mix(through, pow(through, TOWN_LIGHT.rain), uniforms.uWet);
     return vec4(light.mul(c.z).mul(seen).mul(uniforms.uIntensity).mul(TOWN_LIGHT.ground).mul(smoothstep(140, 420, range)), 1);
   })();
