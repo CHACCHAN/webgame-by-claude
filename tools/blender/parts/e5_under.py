@@ -1,11 +1,11 @@
 """
 E5 series underfloor: what shows between and below the full-length skirts. The skirts (the body's lower side, down
-to ≈ 0.30 m above the rail) hide nearly all the equipment from the side, so this is the equipment's underside and
+to ≈ 0.13 m near the front bogie) hide nearly all the equipment from the side, so this is the equipment's underside and
 ends as a low camera sees them, the snow plough under the nose, and the bar couplers at the gangway ends.
 
 Figures: skirt bottom ≈ 0.30 m (side photos, see e5_shape); the plough: head-on and 3/4 photos ("E5系 U19編成",
-the Omiya 3/4 views): a light grey blade ≈ 2.5 m wide under the coupler cover, its front ≈ 0.7 m behind the tip,
-≈ 0.25 m above the rail. Equipment boxes, couplers: our own estimates (Shinkansen bar couplers between cars, the
+the Omiya 3/4 views): a light grey blade ≈ 2.8 m wide under the coupler cover. Tip ≈ 1.3 m back,
+lower edge ≈ 0.08 m above the rail (projected outline estimates, fitdata/e5). Equipment boxes, couplers: our own estimates (Shinkansen bar couplers between cars, the
 coupler face at ±12.5).
 """
 import math
@@ -19,7 +19,7 @@ P = 'e5_'
 
 def add_materials(m):
     m.add(P + 'equip', '#3c3e41', metallic=0.2, roughness=0.65)
-    m.add(P + 'plough', '#4c4f52', metallic=0.3, roughness=0.55)
+    m.add(P + 'plough', '#a3a5a9', metallic=0.3, roughness=0.55)
     m.add(P + 'coupler', '#55585b', metallic=0.5, roughness=0.5)
 
 
@@ -53,30 +53,49 @@ def _coupler(mm, sign):
 
 
 def _plough(mm):
-    """the snow plough under the nose: a curved blade following the nose's plan, closed top and bottom"""
-    yb, yt = 0.20, 0.36
-    front = 1.50                       # its front's distance behind the nose tip (under the cover's seam)
-    rear = 3.30
-    # plan outline (x, d) round the front: a superellipse half from the left rear corner to the right one
-    hw0 = 1.02
-    pts = []
-    n = 14
-    for k in range(n + 1):
-        a = math.pi * k / n            # 0 = left rear, π = right rear
-        s = math.cos(a)
-        c = math.sin(a)
-        x = hw0 * math.copysign(abs(s) ** 0.55, s)
-        d = rear - (rear - front) * (abs(c) ** 0.45)
-        pts.append((x, S.NOSE_TIP - d))
-    bottom = [mm.v((x, yb, z)) for x, z in pts]
-    top = [mm.v((x, yt - 0.10 * (1 - (S.NOSE_TIP - z - front) / (rear - front)), z)) for x, z in pts]
-    ref = (0.0, (yb + yt) / 2, S.NOSE_TIP - (front + rear) / 2)
-    for k in range(n):
-        mm.face([bottom[k], bottom[k + 1], top[k + 1], top[k]], P + 'plough', smooth=True, ref=ref)
-    mm.face(list(bottom), P + 'equip', ref=ref)
-    mm.face(list(top), P + 'equip', ref=ref)
-    # the plough's back: a dark panel closing it towards the bogie
-    mm.face([bottom[0], top[0], top[-1], bottom[-1]], P + 'equip', ref=ref)
+    """Swept pilot with a rounded lip and two sets of four counterbores (02, 03, 10)."""
+    for side in (-1, 1):
+        def vertex(x, y, offset=0.):
+            return mm.v((side*x, y, S.NOSE_TIP - S.blade(x, y) - offset))
+
+        def line(x):
+            foot = .077 + .033 * x
+            return [vertex(x, y, t) for y, t in (
+                (foot, .070), (foot, .012), (foot+.012, .0), (.134, .0),
+                (.235, .0), (.27 + .18 * max(0., 1-(x/.36)**2), .0),
+                (.31 + .18 * max(0., 1-(x/.36)**2), .065), (.24, .115))]
+
+        def join(a, b, ref, skip=False):
+            for k in range(len(a)):
+                if skip and k == 3:
+                    continue
+                j = (k+1) % len(a)
+                mm.face([a[k], b[k], b[j], a[j]], P + ('plough' if k < 6 else 'equip'),
+                        smooth=k in (2, 3, 4), ref=ref)
+
+        xs = [0., .10, .20, .30, .43, .54] + [.62 + .105*i for i in range(5)] + [1.12, 1.22, 1.32, 1.395]
+        lines = [line(x) for x in xs]
+        for k, (a, b) in enumerate(zip(lines, lines[1:])):
+            x = (xs[k]+xs[k+1]) * .5
+            ref = (side*x, .18, S.NOSE_TIP - S.blade(x, .18) - .05)
+            bore = 6 <= k < 10
+            join(a, b, ref, skip=bore)
+            if not bore:
+                continue
+            # Quad corners and midpoints join the circular mouth to the blade.
+            border = [b[3], vertex(x, .134), a[3], vertex(xs[k], .1845),
+                      a[4], vertex(x, .235), b[4], vertex(xs[k+1], .1845)]
+            rings = [border]
+            for radius, inset in ((.031, 0.), (.027, .006), (.026, .048)):
+                rings.append([vertex(x + radius*math.cos(t), .1845 + radius*math.sin(t), inset)
+                              for t in ((-1-i)*math.pi/4 for i in range(8))])
+            for j, (outer, inner) in enumerate(zip(rings, rings[1:])):
+                for i in range(8):
+                    # Ring angles decrease on the positive half. Reverse there for forward faces.
+                    mm.face([outer[i-1], outer[i], inner[i], inner[i-1]][::-side],
+                            P + ('plough' if j < 2 else 'equip'), smooth=j != 1, ref=ref if j == 0 else None)
+            mm.face(rings[-1], P + 'dark', ref=(ref[0], .18, ref[2]-.06))
+        mm.face(lines[-1], P + 'equip', ref=ref)
 
 
 def underfloor(gear, kind):

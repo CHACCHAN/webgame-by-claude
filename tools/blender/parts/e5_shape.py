@@ -11,23 +11,16 @@ Figures (ja.wikipedia 新幹線E5系・H5系電車, read 2026-11-03):
   ("ダブルカスプ" double cusp, after the E954's "アローライン"); sides lean in above the waist (車体傾斜, 内傾).
 - Bogie centres 17,500 mm, wheelbase 2,500 mm: the Shinkansen standard (not given for the E5 on the page: estimate).
   Body 24.5 m over the gangway faces (25.0 m over the couplers): the Shinkansen standard (estimate).
-Measured on Commons photos (fitdata/e5/ref/list.json; every figure an estimate within ±5–10 cm):
-- 3/4 front "Shinkansen E5 with E3 at Nasu-Shiobara Station.jpg" (telephoto), camera solved on the end car's gap, doors
-  and windows and the far platform edge (2026-11-10): the nose read short because its front grew too fast and its
-  canopy sat ≈ 2 m too far forward. Ray-cast on the fitted shell: windscreen foot ≈ 6.2 m behind the tip (centre
-  line, ≈ 2.4 m up), the lamp row ≈ 7.5 m (2.86 m up), the side windows' rear end ≈ 8.5 m; the cap widest ≈ 1.1 m
-  behind the tip, the chin below it narrower, the lower cheeks at full width only round the bogie; the pink stripe
-  runs down the nose to ≈ 5 m from the tip, the white flank reaches ≈ 1.5 m up right behind the cap. (Its doors and
-  windows fit best ≈ 1.5 m further forward than ours: left as is, the published nose is 15 m.)
-- side view "E5 S11 Sendai 20090725.JPG" (car E514 of S11, nose right) with a projective fit along the car: the
-  nose's top line, canopy (windscreen from d ≈ 6.0 to 9.3), the skirt bottom (≈ 0.30 m above the rail), the pink
-  stripe (1.90–2.08 m);
-- head-on "E5系 U19編成.jpg" (telephoto, 143 px/m): canopy 1.70 m wide outside, four head lamps 0.16 m apart at
-  ≈ 2.83 m, nose cap (coupler cover) 2.15 m wide, cap seam middle at ≈ 1.10 m;
-- "H523-1 omiya 20160327.jpg", "JRE E523-1.jpg", "E514-1.jpg", "JRE E5 U2 200 K47.jpg", the museum mock-up
-  "Railway Museum Saitama 2020-08-21 DSC02974": the plan of the nose cap, the cusp, the cover seams, the cheeks.
-Our own: the section's exact curves (an elliptic tuck at the bottom, a leaning side, a superellipse roof), the
-nose's sections between the measured lines.
+Reconstruction (fitdata/e5/observations.json, bundle.json; indices into ref/list.json):
+- 7 trains, 1 exhibition replica (06, for plan only). Joint fit of 8 pinhole cameras and
+  mirrored points with soft dimensional priors. Cover shoulder x≈1.015 y≈1.16 at d≈0.59,
+  top y≈1.71 at d≈0.62, straight lower joint to x≈0.49 at y≈0.51. The joint is close
+  to planar. Tip y≈1.13. Belt ends near d≈4.6. Outside lamps x≈0.23 y≈2.84 d≈7.55;
+  wiper feet x≈0.53 y≈2.29 d≈5.83. All fitted quantities are estimates.
+- Width above the snow blade from 02,03,04,09; height profile 00,08,10. The long
+  white lip turns IN below the cusp. Slot widths, radii, interpolating sections,
+  underside, and small relief are our own estimates. See compare.py for residuals.
+- 15 m nose: JR East Technical Review 31, www.jreast.co.jp/development/tech/pdf_31/Tech-31-11-12.pdf.
 """
 import math
 
@@ -54,30 +47,28 @@ BODY = dict(ybc=1.00, yb=0.30, xo=HW, fl=0.0, rbx=0.22, rby=0.75, ym=1.65, c=0.0
 # foot stands out by fl beyond xo, the width at the crease; head-on photos: the white "wings" low on the nose).
 _KEYS = ('ybc', 'yb', 'xo', 'fl', 'rbx', 'rby', 'ym', 'c', 'hc', 'xe', 'ye', 'yt', 'nr')
 _NOSE = [
-    # d      ybc   yb    xo     fl     rbx   rby   ym     c      hc     xe     ye    yt    nr
-    ( 0.000, 1.12, 1.12, 0.000, 0.000, 0.00, 0.00, 1.120, 0.000, 0.000, 0.000, 1.12, 1.12, 2.00),
-    ( 0.030, 0.89, 0.89, 0.222, 0.000, 0.11, 0.12, 1.096, 0.000, 0.017, 0.218, 1.14, 1.24, 2.00),
-    ( 0.100, 0.67, 0.67, 0.442, 0.000, 0.20, 0.20, 1.067, 0.000, 0.029, 0.434, 1.15, 1.34, 2.00),
-    ( 0.250, 0.52, 0.52, 0.688, 0.000, 0.28, 0.26, 1.046, 0.000, 0.030, 0.674, 1.14, 1.40, 2.00),
-    ( 0.500, 0.43, 0.43, 0.877, 0.000, 0.34, 0.31, 1.029, 0.000, 0.030, 0.862, 1.12, 1.45, 2.00),
-    ( 0.800, 0.39, 0.39, 0.993, 0.000, 0.35, 0.31, 1.017, 0.000, 0.030, 0.979, 1.12, 1.48, 2.00),
-    ( 1.100, 0.37, 0.37, 1.070, 0.000, 0.28, 0.26, 1.010, 0.000, 0.030, 1.050, 1.12, 1.52, 2.05),
-    ( 1.500, 0.35, 0.35, 1.139, 0.000, 0.29, 0.27, 1.001, 0.090, 0.047, 1.086, 1.15, 1.60, 2.18),
-    ( 2.000, 0.33, 0.33, 1.218, 0.009, 0.29, 0.27, 0.992, 0.163, 0.074, 1.131, 1.22, 1.72, 2.32),
-    ( 2.600, 0.32, 0.32, 1.302, 0.045, 0.23, 0.21, 0.987, 0.226, 0.090, 1.155, 1.30, 1.83, 2.42),
-    ( 3.400, 1.00, 0.31, 1.387, 0.092, 0.17, 0.16, 0.983, 0.285, 0.105, 1.168, 1.39, 1.95, 2.54),
-    ( 4.200, 1.00, 0.30, 1.451, 0.142, 0.12, 0.12, 0.975, 0.319, 0.119, 1.174, 1.47, 2.06, 2.65),
-    ( 5.000, 1.00, 0.30, 1.497, 0.145, 0.10, 0.11, 0.967, 0.327, 0.133, 1.187, 1.55, 2.14, 2.70),
-    ( 6.000, 1.00, 0.30, 1.541, 0.120, 0.09, 0.11, 0.960, 0.330, 0.150, 1.210, 1.64, 2.21, 2.75),
-    ( 7.000, 1.00, 0.30, 1.574, 0.094, 0.10, 0.12, 0.960, 0.327, 0.164, 1.242, 1.74, 2.30, 2.79),
-    ( 8.000, 1.00, 0.30, 1.610, 0.063, 0.11, 0.18, 0.963, 0.321, 0.175, 1.278, 1.86, 2.38, 2.80),
-    ( 9.000, 1.00, 0.30, 1.645, 0.030, 0.14, 0.31, 0.979, 0.306, 0.180, 1.319, 2.00, 2.47, 2.79),
-    (10.000, 1.00, 0.30, 1.666, 0.009, 0.18, 0.50, 1.016, 0.265, 0.180, 1.377, 2.16, 2.66, 2.69),
-    (11.000, 1.00, 0.30, 1.675, 0.000, 0.21, 0.63, 1.124, 0.192, 0.157, 1.458, 2.34, 2.87, 2.59),
-    (12.000, 1.00, 0.30, 1.675, 0.000, 0.22, 0.71, 1.318, 0.100, 0.123, 1.532, 2.55, 3.12, 2.48),
-    (13.000, 1.00, 0.30, 1.675, 0.000, 0.22, 0.75, 1.567, 0.023, 0.113, 1.573, 2.80, 3.39, 2.43),
-    (13.800, 1.00, 0.30, 1.675, 0.000, 0.22, 0.75, 1.650, 0.000, 0.120, 1.589, 3.01, 3.57, 2.40),
-    (14.600, 1.00, 0.30, 1.675, 0.000, 0.22, 0.75, 1.650, 0.000, 0.120, 1.595, 3.20, 3.65, 2.40),
+    # d       ybc   yb    xo      fl     rbx   rby   ym     c      hc     xe     ye    yt    nr
+    ( 0.00,  1.13, 1.13, 0.000,  0.000, 0.00, 0.00, 1.130, 0.000, 0.000, 0.000, 1.13, 1.13, 2.00),
+    ( 0.60,  0.51, 0.51, 1.015,  0.000, 0.54, 0.56, 1.120, 0.000, 0.035, 1.014, 1.17, 1.70, 1.80),
+    ( 0.78,  0.40, 0.40, 1.084,  0.000, 0.57, 0.63, 1.108, 0.000, 0.036, 1.081, 1.18, 1.74, 1.86),
+    ( 1.03,  0.29, 0.29, 1.145, -0.015, 0.54, 0.65, 1.105, 0.014, 0.045, 1.122, 1.20, 1.78, 1.95),
+    ( 1.40,  0.27, 0.27, 1.206, -0.059, 0.42, 0.51, 1.095, 0.047, 0.054, 1.154, 1.23, 1.825,2.05),
+    ( 1.85,  0.27, 0.27, 1.300, -0.096, 0.27, 0.36, 1.110, 0.096, 0.062, 1.174, 1.27, 1.87, 2.14),
+    ( 2.30,  0.27, 0.27, 1.478, -0.149, 0.14, 0.20, 1.135, 0.254, 0.087, 1.186, 1.32, 1.91, 2.20),
+    ( 2.72,  0.27, 0.27, 1.605, -0.154, 0.11, 0.17, 1.143, 0.378, 0.123, 1.203, 1.37, 1.945,2.27),
+    ( 3.20,  1.00, 0.18, 1.664, -0.152, 0.10, 0.21, 1.133, 0.451, 0.153, 1.205, 1.42, 1.98, 2.33),
+    ( 3.85,  1.00, 0.14, 1.670, -0.128, 0.10, 0.21, 1.095, 0.446, 0.182, 1.201, 1.48, 2.025,2.38),
+    ( 4.75,  1.00, 0.12, 1.658, -0.093, 0.09, 0.20, 1.084, 0.428, 0.225, 1.215, 1.53, 2.09, 2.45),
+    ( 5.75,  1.00, 0.12, 1.644, -0.065, 0.09, 0.18, 1.077, 0.401, 0.267, 1.233, 1.60, 2.18, 2.49),
+    ( 7.00,  1.00, 0.12, 1.638, -0.049, 0.10, 0.18, 1.063, 0.364, 0.305, 1.260, 1.74, 2.30, 2.52),
+    ( 8.00,  1.00, 0.12, 1.642, -0.045, 0.11, 0.21, 1.055, 0.333, 0.329, 1.302, 1.88, 2.39, 2.56),
+    ( 9.00,  1.00, 0.12, 1.654, -0.042, 0.13, 0.27, 1.057, 0.292, 0.338, 1.359, 2.03, 2.49, 2.58),
+    (10.00,  1.00, 0.12, 1.668, -0.036, 0.16, 0.36, 1.086, 0.232, 0.321, 1.432, 2.23, 2.69, 2.57),
+    (11.00,  1.00, 0.13, 1.675, -0.026, 0.19, 0.46, 1.168, 0.148, 0.269, 1.545, 2.48, 2.95, 2.53),
+    (12.00,  1.00, 0.15, 1.675, -0.012, 0.21, 0.57, 1.348, 0.066, 0.188, 1.584, 2.76, 3.24, 2.48),
+    (13.00,  1.00, 0.22, 1.675,  0.000, 0.22, 0.69, 1.562, 0.013, 0.135, 1.589, 3.03, 3.50, 2.43),
+    (13.80,  1.00, 0.29, 1.675,  0.000, 0.22, 0.74, 1.647, 0.000, 0.120, 1.595, 3.18, 3.63, 2.40),
+    (14.60,  1.00, 0.30, 1.675,  0.000, 0.22, 0.75, 1.650, 0.000, 0.120, 1.595, 3.20, 3.65, 2.40),
 ]
 
 
@@ -114,15 +105,15 @@ _FD = np.linspace(0.0, NOSE_LEN, 1461)
 
 def _faired(f):
     v = f(_FD)
-    sig = np.clip(0.11 * _FD, 0.012, 0.45)
+    sig = np.clip(0.10 * (_FD - 0.57), 0.007, 0.36)
     w = np.exp(-0.5 * ((_FD[None, :] - _FD[:, None]) / sig[:, None]) ** 2)
     # mirror about the ends so the smoothing does not pull the end values
     w2 = np.exp(-0.5 * ((-_FD[None, :] - _FD[:, None]) / sig[:, None]) ** 2)
     w3 = np.exp(-0.5 * ((2 * NOSE_LEN - _FD[None, :] - _FD[:, None]) / sig[:, None]) ** 2)
     vr = 2 * v[0] - v              # odd reflection at d = 0 keeps the slope
-    ve = 2 * v[-1] - v
+    ve = np.full_like(v, v[-1])
     out = (w @ v + w2 @ vr + w3 @ ve) / (w.sum(1) + w2.sum(1) + w3.sum(1))
-    return out
+    return out + (v[-1] - out[-1]) * (_FD / NOSE_LEN)**24
 
 
 _NG = {k: (_FD, (_faired(f) if k != 'ybc' else f(_FD))) for k, f in _NF.items()}
@@ -134,8 +125,20 @@ def nose_params(d):
         return dict(BODY)
     if d <= 0.0:
         return {k: float(_NF[k](0.0)) for k in _KEYS}
+    if d < CAP_D:
+        # The closed cover ends on a rounded pole. Interpolating linearly in d
+        # would make a cone; the section radius is proportional to sqrt(d).
+        p = nose_params(CAP_D)
+        u = d / CAP_D
+        for k in ('xo', 'rbx', 'xe'):
+            p[k] *= math.sqrt(u * (1.52 - .52*u))
+        for k in ('yb', 'ybc', 'ym', 'ye', 'yt'):
+            p[k] = 1.13 + (p[k] - 1.13) * math.sqrt(u * (1.45 - .45*u))
+        for k in ('rby', 'hc'):
+            p[k] *= math.sqrt(u * (1.45 - .45*u))
+        return p
     p = {k: float(np.interp(d, g, v)) for k, (g, v) in _NG.items()}
-    for k in ('c', 'hc', 'fl'):
+    for k in ('c', 'hc'):
         p[k] = max(p[k], 0.0)
     return p
 
@@ -145,9 +148,9 @@ def nose_params(d):
 U_SIDE = (0.12, 0.30, 0.50, 0.70, 0.88, 0.974, 1.0)      # upper side: 1.65 → 3.20 on the body (3.16 = door top)
 L_SIDE = (0.06, 0.16, 0.4167, 0.62, 0.81, 1.0)          # lower side: 1.05 → 1.65 on the body (0.4167: 1.30 = door sill)
 L_SILL = 2                                                # index of the sill's point in L_SIDE
-N_CORNER = 6
-N_CUSP = 4
-N_ROOF = 28
+N_CORNER = 8
+N_CUSP = 7
+N_ROOF = 36
 SKIRT_T = 0.04          # the skirt's thickness (inner face)
 SEGMENTS = ('bottom', 'bottom', 'bottom', 'inner', 'inner', 'skirt') + ('corner',) * N_CORNER + ('lside',) * len(L_SIDE) \
     + ('cusp',) * N_CUSP + ('uside',) * len(U_SIDE) + ('roof',) * N_ROOF
@@ -163,7 +166,7 @@ def half_section(p):
     xi = max(min(xk - SKIRT_T, xo - 0.08), 0.0)   # (inside the crease: the lip may stand out far beyond it)
     if p.get('jaw'):
         # the cab's jaw ahead of the bogie well: one gently convex underside out to the corner (no skirt step)
-        pts = [(xk * f, yb - 0.012 * (1 - f * f)) for f in (0.0, 0.26, 0.5, 0.7, 0.86)]
+        pts = [(xk * f, yb - 0.003 * (1 - f * f) * min(1, xk * 4)) for f in (0.0, 0.26, 0.5, 0.7, 0.86)]
     else:
         pts = [(0.0, ybc), (xi * 0.5, ybc), (xi, ybc)]
         pts += [(xi, ybc + (yb - ybc) * 0.5), (xi, yb)]
@@ -173,14 +176,16 @@ def half_section(p):
         pts.append((xk + rbx * math.sin(a), yb + rby * (1 - math.cos(a))))
     y0 = yb + rby
     for f in L_SIDE:
-        # the flare: the foot stands out as a lip and the side leans in fast above it (concave, a fin's edge)
-        g = 1.0 - (1.0 - f) ** 2.4
+        # At the top of the grey skirt the rising cheek rolls over into a sharp lip.
+        g = f * (1.3 - .3 * f)
         pts.append((xf + (xo - xf) * g, y0 + (ym - y0) * f))
     xu = xo - c
     for k in range(1, N_CUSP + 1):
         t = k / N_CUSP
         s = t * t * (3 - 2 * t)
-        pts.append((xo - c * s, ym + hc * t))
+        # Blend from the tight nose radius to the nearly vertical body.
+        v = t + min(1, c / .2) * .39 * t * (1-t) * (1-2*t)
+        pts.append((xo - c * s, ym + hc * v))
     y1 = ym + hc
     for f in U_SIDE:
         pts.append((xu + (xe - xu) * f, y1 + (ye - y1) * f))
@@ -196,26 +201,21 @@ def half_section(p):
 
 
 # ---------------------------------------------------------------- the canopy bubble and the relief of the nose's top
-# The cab's canopy stands proud of the nose as a bubble: a raked glazed front (the windscreen, the lamps along its top),
-# glazed flanks, a long rounded cap behind running back into the roof. Head-on (U19, aligned on the roof line) it is a
-# bell: ≈ 1.70 m wide at its foot (≈ 2.4 m), ≈ 1.0 m over its rounded top (≈ 3.0 m), the sides slanting out as they go
-# down; from the front 3/4 (Nasu-Shiobara, a solved camera) its foot is ≈ 6.0 m behind the tip, the lamps ≈ 1.5 m
-# further back, the cap into the roof by ≈ 12.6 m. Around it the nose dips: a moat ahead of the foot (where the wipers
-# park) and two valleys along its flanks, between it and the shoulders that run forward to the cap ("hood" look
-# head-on). Our own: the profile functions below and their numbers (fitted on the head-on and 3/4 photos).
-BUB_D = (6.00, 12.60)           # the bubble's foot at the centre line, and where its cap has run into the roof
-_BH = _pchip_table([6.00, 6.29, 6.74, 7.17, 7.55, 7.82, 8.07, 8.45, 9.03, 9.79, 10.45, 11.11, 11.67, 12.23, 12.60],
-                   [0.0, 0.07, 0.22, 0.36, 0.49, 0.58, 0.64, 0.67, 0.64, 0.53, 0.39, 0.25, 0.13, 0.04, 0.0])
-_BW = _pchip_table([6.0, 6.59, 7.43, 10.17, 11.57, 12.6], [0.80, 0.87, 0.90, 0.90, 0.85, 0.78])
-BUB_P = 2.2                     # across: cos²(π/2·u^P): a rounded top, steep flanks, a fillet at the foot
-BUB_SWEEP = 0.435               # in plan the foot curves back at the sides by this much
+# Central bonnet and canopy. The forelight sweeps back from the wiper trough;
+# aft of the lamps the canopy melts into the crown of the car.
+BUB_D = (5.35, 12.35)
+_BH = _pchip_table([5.35, 5.53, 5.85, 6.35, 6.95, 7.58, 8.12, 8.55, 9.25, 10.1, 11.0, 11.8, 12.35],
+                   [0, .035, .16, .31, .43, .525, .61, .64, .605, .47, .245, .055, 0])
+_BW = _pchip_table([5.35, 5.9, 6.8, 8.0, 9.25, 11.8, 12.35], [.91, .99, 1.02, 1.035, 1.025, .95, .92])
+BUB_P = 2.75
+BUB_SWEEP = .68
 # the valleys beside the bubble: depth and position along d; the moat ahead of the foot
 _VD = _pchip_table([1.55, 2.63, 3.96, 5.55, 7.49, 9.90, 11.37, 12.53, 13.20],
                    [0.0, 0.03, 0.06, 0.075, 0.08, 0.07, 0.04, 0.012, 0.0])
 _VX = _pchip_table([1.55, 2.63, 3.96, 5.55, 6.76, 8.19, 11.37, 13.20], [0.45, 0.58, 0.70, 0.82, 0.95, 1.00, 1.00, 1.05])
 VAL_W = 0.22
-RIDGE = (0.55, 0.30, 0.14)      # the shoulders' ridge outboard of each valley: height (× the valley's depth), offset, width
-MOAT = (0.045, 5.75, 0.48)      # depth, centre d, half width (Gaussian)
+RIDGE = (0.48, 0.34, 0.14)      # the shoulders' ridge outboard of each valley: height (× the valley's depth), offset, width
+MOAT = (0.033, 5.32, 0.29)      # depth, centre d, half width (Gaussian)
 RELIEF_D = (1.55, 13.2)
 
 
@@ -263,12 +263,12 @@ def relief(x, d):
 
 # ---------------------------------------------------------------- livery lines
 STRIPE = (1.90, 2.08)           # pink stripe on the body (white below, green above)
-STRIPE_D = (4.9, 7.2)           # down the nose the stripe tapers out between these distances from the tip
-CAP_D = 1.33                    # the coupler cover's seam: its rear edge on the nose's top and flanks
-# on the nose the green/white line follows the stripe down to ≈ 1.5 m, then steps down to the cap's line (≈ 1.05 m) at
-# the cover's seam (3/4 front: the white flank reaches ≈ 1.5 m up right behind the cap)
-_BOUND = _pchip_table([0.0, 0.5, CAP_D - 0.05, CAP_D + 0.30, 2.0, 2.7, 4.0, 5.0, 5.65, 7.25, 8.9, 10.5, 12.5, 14.6, 30.0],
-                      [1.06, 1.04, 1.04, 1.40, 1.48, 1.53, 1.57, 1.59, 1.62, 1.71, 1.81, 1.86, 1.89, 1.90, 1.90])
+STRIPE_D = (4.60, 8.45)           # down the nose the stripe tapers out between these distances from the tip
+CAP_D = 0.60                    # the coupler cover's seam: its rear edge on the nose's top and flanks
+# The belt comes to a long point on the upper cusp. The cover itself has only
+# the green/white break (the slight rise at each side is permitted by the fit).
+_BOUND = _pchip_table([0, .6, 1.25, 2.25, 3.45, 4.1, 4.60, 5.5, 7.25, 8.9, 10.5, 12.5, 14.6, 30],
+                      [1.13, 1.15, 1.17, 1.22, 1.30, 1.37, 1.52, 1.60, 1.67, 1.735, 1.797, 1.854, 1.90, 1.90])
 
 
 def green_line(d):
@@ -284,7 +284,7 @@ def stripe_width(d):
     if d <= STRIPE_D[0]:
         return 0.0
     t = (d - STRIPE_D[0]) / (STRIPE_D[1] - STRIPE_D[0])
-    return full * (t * t * (3 - 2 * t)) ** 0.6
+    return full * (t * t * (3 - 2 * t)) ** 0.38
 
 
 # ---------------------------------------------------------------- array versions (painting)
@@ -297,4 +297,47 @@ def stripe_width_a(d):
     d = np.asarray(d, float)
     full = STRIPE[1] - STRIPE[0]
     t = np.clip((d - STRIPE_D[0]) / (STRIPE_D[1] - STRIPE_D[0]), 0, 1)
-    return full * (t * t * (3 - 2 * t)) ** 0.6
+    return full * (t * t * (3 - 2 * t)) ** 0.38
+
+
+def params_at(d, cab):
+    """section parameters at distance d from the tip (a middle car is all body)"""
+    p = nose_params(d) if cab else dict(BODY)
+    p['hc'] = max(p['hc'], .0002)
+    lift = p['yb'] + 0.25 * max(p['rby'], 0.05)
+    if cab and d < 2.8:
+        # ahead of the bogie well the jaw's underside is one gently convex surface (no channel up the middle)
+        p['ybc'] = p['yb'] - 0.012
+        p['jaw'] = True
+    else:
+        # (the bogie well's ceiling stays below the crease: with the tight lip its inner wall stands far out)
+        p['ybc'] = min(max(p['ybc'], lift), p['ym'] - 0.04)
+    return p
+
+
+def section_points(d, cab):
+    """half section [(x, y)] at distance d from the nose tip, the top's relief (canopy bubble, valleys) added"""
+    p = params_at(d, cab)
+    pts = half_section(p)
+    if cab and RELIEF_D[0] < d < RELIEF_D[1]:
+        j_up = SEGMENTS.index('uside')
+        xs = np.array([x for x, _ in pts[j_up:]])
+        r = relief_a(xs, np.full_like(xs, d))
+        pts = pts[:j_up] + [(x, y + float(dy)) for (x, y), dy in zip(pts[j_up:], r)]
+    if cab and d < 3.2:
+        # Shallow clearance over the pilot, with a deeper scoop at centre.
+        w = float(_smooth(.61, 1.03, d) * (1 - _smooth(2.2, 2.72, d)))
+        for j in range(6):
+            x, y = pts[j]
+            pts[j] = x, y + w * .152 * math.exp(-(x/.235)**4)
+    if cab and abs(d - CAP_D) < .015:
+        # Two rolled edges around an inset joint in the actual loft. Its
+        # bottom has the same flat as the lower edge of the removable cover.
+        k = .010 * (1 - float(_smooth(.004, .015, abs(d - CAP_D))))
+        pts = [(x * (1 - k), y - (y - 1.13) * k * 1.65) for x, y in pts]
+    return pts
+
+
+def blade(x, y):
+    """Forward face of the snow blade behind the lip (distance from tip)."""
+    return 1.43 + .21 * abs(x) + .54 * x*x + .48 * (y - .08)

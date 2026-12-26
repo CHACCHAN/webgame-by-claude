@@ -141,19 +141,7 @@ def _body_params():
     return p
 
 
-def params_at(d, cab):
-    """section parameters at distance d from the tip (a middle car is all body)"""
-    p = S.nose_params(d) if cab else dict(S.BODY)
-    p['hc'] = max(p['hc'], 0.02)
-    lift = p['yb'] + 0.25 * max(p['rby'], 0.05)
-    if cab and d < 3.0 and p['ybc'] < lift:
-        # ahead of the bogie well the jaw's underside is one gently convex surface (no channel up the middle)
-        p['ybc'] = p['yb'] - 0.012
-        p['jaw'] = True
-    else:
-        # (the bogie well's ceiling stays below the crease: with the tight lip its inner wall stands far out)
-        p['ybc'] = min(max(p['ybc'], lift), p['ym'] - 0.04)
-    return p
+params_at = S.params_at
 
 
 VK = _vk()
@@ -180,16 +168,7 @@ J_SILL = S.SEGMENTS.index('lside') + S.L_SILL               # the lower side's s
 J_TOP = S.SEGMENTS.index('uside') + 5                       # upper side fraction 0.974: y = 3.163
 
 
-def section_points(d, cab):
-    """half section [(x, y)] at distance d from the nose tip, the top's relief (canopy bubble, valleys) added"""
-    p = params_at(d, cab)
-    pts = S.half_section(p)
-    if cab and S.RELIEF_D[0] < d < S.RELIEF_D[1]:
-        j_up = S.SEGMENTS.index('uside')
-        xs = np.array([x for x, _ in pts[j_up:]])
-        r = S.relief_a(xs, np.full_like(xs, d))
-        pts = pts[:j_up] + [(x, y + float(dy)) for (x, y), dy in zip(pts[j_up:], r)]
-    return pts
+section_points = S.section_points
 
 
 def _normals2d(pts):
@@ -251,7 +230,8 @@ class Shell:
             while d > 2.0:
                 ds.append(d)
                 d -= 0.25 if d > S.BUB_D[1] - 0.15 else (0.085 if d > 3.6 else 0.14)
-            ds += list(np.geomspace(2.0, 0.006, 26))
+            ds += list(np.linspace(2., .64, 17)) + list(np.geomspace(.56, .003, 23))
+            ds += [S.CAP_D + e for e in (-.017, -.010, -.005, .005, .010, .017)]
             for d in ds:
                 st.append((S.NOSE_TIP - d, 0.0))
         else:
@@ -507,7 +487,7 @@ def paint_car(shell):
     pt.paint(np.clip(0.5 + (Y - gl) / aa_y, 0, 1), PINK, 0.24, 0.0)
     pt.paint(np.clip(0.5 + (Y - gl - sw) / aa_y, 0, 1), GREEN, 0.26, 0.12)
     # underside
-    under = ~side & (D > 1.6) if shell.cab else ~side
+    under = ~side & (D > 2.8) if shell.cab else ~side
     pt.paint(under.astype(np.float32), UNDER, 0.8, 0.0)
     # lower body covers: panel seams and grilles (between the bogie covers)
     _lower_covers(pt, shell)
@@ -639,12 +619,10 @@ def _nose(pt):
     for s in (-1, 1):
         sd = np.hypot(X - s * WIPER_X[0], (D - wiper_foot_d(WIPER_X[0])) * 0.8) - 0.035
         pt.paint(pt.cover(sd, 0.004) * top, (0.05, 0.05, 0.055), 0.5)
-    # ---- the coupler cover: its seam all round (museum mock-up, head-on photos)
-    # (head-on: a closed oval 2.15 m wide round the nose's front 1.3 m, green above the line, white below)
-    # the cover: everything ahead of d = CAP_D above a curve rising from 0.55 m in the middle to the sides
-    sd = _smax([D - S.CAP_D, 0.55 + 0.22 * np.abs(X) ** 2 - Y], 0.10)
-    sd = np.abs(sd) - 0.015
-    pt.paint(pt.cover(sd, 0.006) * (Y > 0.36), (0.03, 0.035, 0.04), 0.5)
+    # The rubber in the sunken joint between cover and fixed shell.
+    pt.paint(pt.cover(np.abs(D - S.CAP_D) - .0065), (0.025, 0.030, 0.032), .58, 0.)
+    # Central parting line where the two doors swing apart.
+    pt.paint(pt.cover(X - .0025, .005) * (D < S.CAP_D), SEAM, .41, 0.)
     # ---- panel joints on the nose: the cab's side hatch outline, the skirt's joint
     for d0, d1, y0, y1 in ((12.3, 13.15, 0.55, 1.15), (3.6, 4.9, 0.40, 0.95)):
         sd = np.abs(_sd_box(D, Y, (d0 + d1) / 2, (y0 + y1) / 2, d1 - d0, y1 - y0, 0.04)) - 0.003
