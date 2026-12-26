@@ -4,7 +4,7 @@
 import { USE, type Building, type Wall } from './format';
 import { FRONT, HAS } from './fronts';
 import { machine } from './furniture';
-import { crown, frontBoards, roofBoard } from './bigBoards';
+import { crown, frontBoards, glassStrip, roofBoard } from './bigBoards';
 import { PANE, glaze } from './glazing';
 import type { Board, Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, linear, paint, type Paint, type Solids, type V3 } from './mesh';
@@ -423,7 +423,7 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
     if (lit > 0.05) glow(glows, f, mid, (b - a) / 2, y + h / 2, 0.16, c.mean, lit * (b - a) * h, h / 2, lit * SIGN);
   };
   const take = (a: number, b: number, y: number, z: number) => void used.push([a - 0.06, b + 0.06, y - 0.06, z + 0.06]);
-  crown(out, f, l, w, top, take), frontBoards(out, f, l, w, top, free, take);
+  crown(out, f, l, w, top, take), glassStrip(out, f, l, w, top, free, take), frontBoards(out, f, l, w, top, free, take);
   if (!homes && life > 0.62 && n >= 3) {
     // ---- a panel that covers a storey, windows and all: who has two floors of tables to fill
     const S = Math.min(3.4, H * 1.02, L * 0.55);

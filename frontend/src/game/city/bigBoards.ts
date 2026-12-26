@@ -2,8 +2,8 @@
 // storeys (`tools/city/signs/big.js`: one word, one picture, to be read over forty metres). Wide streets have them, and the quarters that live by
 // night; a lane has none. DOM-free: placed by the city's workers.
 import type { Wall } from './format';
-import { FRONT } from './fronts';
-import type { Look, Walls } from './houses';
+import { FRONT, HAS } from './fronts';
+import { pack565, type Look, type Walls } from './houses';
 import { Dice, STUFF, paint, type Solids, type V3 } from './mesh';
 import { bar } from './shapes';
 import { CASES, glow, sides, type FrontOut, type Plane } from './shops';
@@ -118,7 +118,7 @@ export function sideBoard(out: FrontOut, f: Plane, l: Look, street: number, top:
  * A department store and other houses with little window and much wall, where one sees them over a square, a railway or a wide crossing: a row of boards under the coping
  * from end to end, or two rows, and under it a few as tall as three storeys. `foot`: where on the wall there is room for them from (m).
  */
-export function crown(out: FrontOut, f: Plane, l: Look, w: Wall, top: number, foot = l.ground + 1.2) {
+export function crown(out: FrontOut, f: Plane, l: Look, w: Wall, top: number, take?: Take, foot = l.ground + 1.2) {
   const d = new Dice(l.seed * 271 + Math.round(f.L * 10) + 11), L = f.L, store = l.front === FRONT.store;
   if (L < 14 || top < 15 || top > 60 || w.gap < 5 || l.balcony || l.life < 0.45 || !d.chance(store ? 0.95 : 0.45 * life1(l))) return;
   if (top - foot < 5) return;
@@ -127,20 +127,43 @@ export function crown(out: FrontOut, f: Plane, l: Look, w: Wall, top: number, fo
   const used = n * (2 * h + gap) - gap, rest = L - 1 - used, square = rest > h + 0.4, wide = used + (square ? h + gap : 0), from = d.chance(0.6) ? (L - wide) / 2 : d.pick([0.5, L - 0.5 - wide]);
   let y1 = top - 0.5;
   for (let r = 0; r < rows; r++, y1 -= h + gap + 0.1) {
-    for (let k = 0; k < n; k++) if (d.chance(r ? 0.55 : 0.93)) { const u = from + k * (2 * h + gap); flat(out, f, 'L', draw(out, 'L', f, u + h, 140, d), u, u + 2 * h, y1 - h, y1, d, 0.45); }
-    if (square && d.chance(0.8)) { const u = from + used + gap; flat(out, f, 'O', draw(out, 'O', f, u, 140, d), u, u + h, y1 - h, y1, d, 0.45); }
+    for (let k = 0; k < n; k++) if (d.chance(r ? 0.55 : 0.93)) { const u = from + k * (2 * h + gap); flat(out, f, 'L', draw(out, 'L', f, u + h, 140, d), u, u + 2 * h, y1 - h, y1, d, 0.45), take?.(u, u + 2 * h, y1 - h, y1); }
+    if (square && d.chance(0.8)) { const u = from + used + gap; flat(out, f, 'O', draw(out, 'O', f, u, 140, d), u, u + h, y1 - h, y1, d, 0.45), take?.(u, u + h, y1 - h, y1); }
   }
   // (what is left between them and the first storey)
   const room = y1 - foot, tall = Math.min(room, d.range(6.5, 11)), W = tall / 2, many = Math.min(3, Math.floor(L / 13));
   if (tall > 5) for (let k = 0; k < many; k++) {
     if (!d.chance(0.6)) continue;
     const u = ((k + d.range(0.15, 0.6)) * (L - W)) / many + 0.3, y = foot + (room - tall) * d.range(0.2, 0.9);
-    flat(out, f, 'G', draw(out, 'G', f, u, 120, d), u, u + W, y, y + tall, d, 0.35);
+    flat(out, f, 'G', draw(out, 'G', f, u, 120, d), u, u + W, y, y + tall, d, 0.35), take?.(u, u + W, y, y + tall);
   }
 }
 
-/** Along a front over its shops, or as tall as two storeys at one end of it: what is taken there is told by `free` and `take` (u, u, y, y) */
-export function frontBoards(out: FrontOut, f: Plane, l: Look, w: Wall, top: number, free: (a: number, b: number, y: number, z: number) => boolean, take: (a: number, b: number, y: number, z: number) => void) {
+/**
+ * The stairs and lifts of a department store behind a strip of glass as tall as the house, which stands out of its closed front: at one end of it or between, two on a
+ * long one. By day the sky is in it, by night one sees the lit floors.
+ */
+export function glassStrip(out: FrontOut, f: Plane, l: Look, w: Wall, top: number, free: Free, take: Take) {
+  const d = new Dice(l.seed * 277 + Math.round(f.L * 10) + 13), L = f.L;
+  if (l.front !== FRONT.store || L < 15 || top < 13 || w.gap < 4 || !d.chance(0.8)) return;
+  const n = L > 46 ? 2 : 1, frame = paint(d.pick(['#2f3234', '#6d7172', '#8b8f90', '#3b3630']), STUFF.metal), end = d.chance(0.45);
+  for (let k = 0; k < n; k++) {
+    const W = Math.min(L * 0.36, d.range(4.6, 8.4)), u = end ? (k ? L - W - 0.5 : 0.5) : ((k + d.range(0.2, 0.8)) * L) / n - W / 2, u0 = Math.max(0.5, Math.min(L - W - 0.5, u)), y0 = l.ground + 0.35, o = 0.42;
+    let y1 = top - d.range(0.7, 1.4);
+    while (y1 - y0 > 7 && !free(u0, u0 + W, y0, y1)) y1 -= 0.7;
+    if (y1 - y0 <= 7) continue;
+    f.box(out.solids, u0 - 0.12, u0 + W + 0.12, y0 - 0.18, y1 + 0.18, 0, o, frame, 63);
+    out.walls.add(f.x(u0 + W, o + 0.006), f.z(u0 + W, o + 0.006), f.x(u0, o + 0.006), f.z(u0, o + 0.006), f.zero + y0, f.zero + y1, f.zero + y1, f.zero, 0, W,
+      { front: FRONT.curtain, seed: (l.seed + 31 * k + 7) % 4096, bays: Math.max(3, Math.round(W / 1.45)), storeys: l.storeys, ground: l.ground, storey: l.storey, has: HAS.lively, colour: pack565(d.pick(['#7b7f80', '#4a4d4f'])), age: Math.min(3, l.age) });
+    take(u0 - 0.2, u0 + W + 0.2, y0 - 0.3, y1 + 0.3);
+  }
+}
+
+/** a place on a wall: u, u, y, y (m) */
+type Free = (a: number, b: number, y: number, z: number) => boolean;
+type Take = (a: number, b: number, y: number, z: number) => void;
+/** Along a front over its shops, or as tall as two storeys at one end of it: what is taken there is told by `free` and `take` */
+export function frontBoards(out: FrontOut, f: Plane, l: Look, w: Wall, top: number, free: Free, take: Take) {
   if (l.balcony || l.storeys < 3 || l.life < 0.4) return;
   const d = new Dice(l.seed * 269 + Math.round(f.L * 10) + 9), L = f.L, H = l.storey, p = FRONTS[seenFrom(w)] * life1(l);
   // ---- a band over the shops, before the windows of the first storey
