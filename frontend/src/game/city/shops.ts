@@ -4,14 +4,16 @@
 import { USE, type Building, type Wall } from './format';
 import { FRONT, HAS } from './fronts';
 import { machine } from './furniture';
-import { crown, frontBoards, glassStrip, roofBoard } from './bigBoards';
+import { another, crown, frontBoards, glassStrip, roofBoard } from './bigBoards';
 import { PANE, frontRoom, glaze, type Drape } from './glazing';
 import type { Board, Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, linear, paint, type Paint, type Solids, type V3 } from './mesh';
-import { dressing, passage, pasted } from './papers';
+import { dressing, passage, pasted, type Wares } from './papers';
 import { coatOf, lightOf, outOf } from './rooms/fronts';
 import { bar } from './shapes';
-import { BLADES, CASE, HALL, MAKE, SHOP, SQUARE, TENANTS, UPSTAIRS, burns, fascia, signCell, signUv, type Region } from './signs';
+import given from './shopNames.json';
+import { BLADES, CASE, FASCIAS, HALL, MAKE, SHOP, TENANTS, TINT, UPSTAIRS, burns, cellsOf, signCell, signUv, familyOf, tintIn, tintsOf, type Region } from './signs';
+import { snack } from './snack';
 import type { Spots } from './things/spots';
 import stands from './things/stands.json';
 
@@ -24,32 +26,102 @@ export interface FrontOut {
   glows: number[];
   /** what hangs where already (region and cell → x, z …): the same shop does not stand twice in one view */
   names: Map<string, number[]>;
+  /** how many fronts have asked for a name so far */
+  fronts?: number;
+  /** the tile's corner in the town (m): what looks alike keeps apart over the tiles' borders too */
+  corner?: readonly [number, number];
   /** where loose things may stand before it (`things/`): there the lit stands are among them */
   spots?: Spots;
   /** what lies flat on the paving (a door's mat) */
   drape?: Drape;
 }
 /** the first of a few draws that does not hang within `r` m of here yet */
-function fresh(out: FrontOut, region: Region | 'over' | 'stand', f: Plane, u: number, r: number, draw: () => number): number {
+export function fresh(out: FrontOut, region: Region | 'sign' | 'stand', f: Plane, u: number, r: number, draw: (k: number) => number): number {
   const x = f.x(u), z = f.z(u);
   let best = 0, far = -1;
   for (let k = 0; k < 9; k++) {
-    const i = draw(), at = out.names.get(region + i);
-    let d = 1e12;
-    if (at) for (let j = 0; j < at.length; j += 2) {
-      const a = at[j] - x, b = at[j + 1] - z, e = a * a + b * b;
-      if (e < d) d = e;
-    }
+    const i = draw(k), d = nearest(out, region + i, x, z);
     if (d > far) (best = i), (far = d);
     if (far > r * r) break;
   }
-  const key = region + best, at = out.names.get(key);
-  at ? at.push(x, z) : out.names.set(key, [x, z]);
-  return best;
+  return hung(out, region + best, x, z), best;
 }
+/** how far the next one of its kind hangs in this tile (m), and: here hangs one */
+function nearest(out: FrontOut, key: string, x: number, z: number): number {
+  const at = out.names.get(key);
+  if (!at) return 1e9;
+  let d = Infinity;
+  for (let j = 0; j < at.length; j += 2) {
+    const u = at[j] - x, v = at[j + 1] - z, q = u * u + v * v;
+    if (q < d) d = q;
+  }
+  return Math.sqrt(d);
+}
+function hung(out: FrontOut, key: string, x: number, z: number) {
+  const at = out.names.get(key);
+  at ? at.push(x, z) : out.names.set(key, [x, z]);
+}
+/** m: a tile knows only its own signs, the next one's hang across the street. So the town is laid out in squares, four to a tile, and every one has names of its own */
+const SQUARE_M = 64;
+const squareOf = (out: FrontOut, f: Plane, u: number): [number, number] => [Math.floor(((out.corner?.[0] ?? 0) + f.x(u)) / SQUARE_M), Math.floor(((out.corner?.[1] ?? 0) + f.z(u)) / SQUARE_M)];
+/** a quarter of a list of pictures: the one this square draws from, the squares beside it from the others */
+const ours = (list: readonly number[], [i, j]: readonly [number, number]) => { const q = (i & 1) + 2 * (j & 1), own = list.filter((v) => ((v + (v >> 2)) & 3) === q); return own.length ? own : list; };
+/**
+ * picture `i` as it hangs at `u`: in that one of its colourings of which the next one hangs farthest away, and beside a red sign rather a blue one. `own`: who is known by his
+ * colours keeps them as long as he can
+ */
+export function dyed(out: FrontOut, f: Plane, u: number, r: Region, i: number, own = false): number {
+  const list = tintsOf(r, i), [a, b] = squareOf(out, f, u), n = list.length, x = f.x(u), z = f.z(u);
+  let best = 0, far = -1;
+  for (let k = 0; k < n && far < 1e9; k++) {
+    const t = list[(((k + (own ? 0 : a + 2 * b)) % n) + n) % n], c = own ? -1 : familyOf(r, i + TINT * t), beside = c < 0 ? 1e9 : nearest(out, FAMILY[c], x, z), d = Math.min(nearest(out, `${r}${i}/${t}`, x, z), beside < 9 ? 20 + beside : 1e9);
+    if (d > far) (best = t), (far = d);
+  }
+  const c = familyOf(r, i + TINT * best);
+  if (c >= 0) hung(out, FAMILY[c], x, z);
+  return hung(out, `${r}${i}/${best}`, x, z), i + TINT * best;
+}
+/** which of `n` looks a thing at `u` has: its own if none of that look stands within `r` m, else the one that stands furthest */
+export function elsewhere(out: FrontOut, what: string, n: number, f: Plane, u: number, r: number, own: number): number {
+  const x = f.x(u), z = f.z(u);
+  let best = own, far = nearest(out, what + own, x, z);
+  for (let k = 0; k < n && far < r; k++) { const d = nearest(out, what + k, x, z); if (d > far) (best = k), (far = d); }
+  return hung(out, what + best, x, z), best;
+}
+const FAMILY = ['red', 'yellow', 'green', 'turquoise', 'blue', 'violet'];
+/** those of a list of pictures that can hang at `u` in a colour no board within nine metres has (all of them, if none can) */
+export function unlike(out: FrontOut, f: Plane, u: number, r: Region, list: readonly number[]): readonly number[] {
+  const near = FAMILY.map((c) => nearest(out, c, f.x(u), f.z(u)) < 9), can = list.filter((i) => tintsOf(r, i).some((t) => { const c = familyOf(r, i + TINT * t); return c < 0 || !near[c]; }));
+  return can.length ? can : list;
+}
+/** who wants to know which fronts ask for a name (`tools/city/shop-names.ts`) */
+export const asked: { by: ((x: number, z: number, kind: number) => void) | null } = { by: null };
+const TILE_M = 2 * SQUARE_M;
+/**
+ * Whose name is over a front: one of the kind's fascias (its place in `FASCIAS`) in one of its colourings. A tile knows only its own fronts, so the names were given out
+ * for the whole town at once: two characters for each front that asks, in the order in which its tile builds them (`shopNames.json`, `tools/city/shop-names.ts`). Where the list has nothing
+ * to say they go round over the squares like the colours of a pattern, the same one again two squares on at the nearest; a second front of the kind in one square takes
+ * what belongs to one cater-cornered from it.
+ */
+function named(out: FrontOut, f: Plane, u: number, kind: number): readonly [Region, number, number] {
+  const list = FASCIAS[kind], n = list.length, k = (out.fronts = (out.fronts ?? 0) + 1) - 1, told = out.corner && (given as Record<string, string>)[`${Math.round(out.corner[0] / TILE_M)}_${Math.round(out.corner[1] / TILE_M)}`];
+  asked.by?.((out.corner?.[0] ?? 0) + f.x(u), (out.corner?.[1] ?? 0) + f.z(u), kind);
+  if (told && told.length > 2 * k + 1) {
+    const code = parseInt(told.slice(2 * k, 2 * k + 2), 36), [r, at, sq] = list[Math.floor(code / MOST_TINTS) % n], tints = tintsOf(r, at), i = at + TINT * tints[(code % MOST_TINTS) % tints.length], c = familyOf(r, i);
+    if (c >= 0) hung(out, FAMILY[c], f.x(u), f.z(u));
+    return [r, i, sq];
+  }
+  const [i, j] = squareOf(out, f, u), c = i + (n < 7 ? 2 : 3) * j + 5 * kind, turn = [0, 4, 2, 6, 1, 3, 5, 7, 8, 9, 10, 11];
+  const at = fresh(out, 'sign', f, u, 170, (k) => 100 * kind + ((((c + turn[k % n]) % n) + n) % n)), [r, own, sq] = list[at % 100];
+  return [r, dyed(out, f, u, r, own, CHAINS.includes(kind)), sq];
+}
+/** these are known by their colours all over the town */
+export const CHAINS: readonly number[] = [SHOP.store, SHOP.drugs, SHOP.bank];
+/** a sign has twelve colourings at most (`signs.ts` `tintsOf`) */
+export const MOST_TINTS = 12;
 /** m: how far apart two shops of a kind stand at least (nobody opens a chemist's beside a chemist's; bars and noodle shops seek each other's company), and who moves in where one would be too many */
-const APART: Record<number, number> = { [SHOP.store]: 130, [SHOP.drugs]: 130, [SHOP.bank]: 160, [SHOP.parlour]: 120, [SHOP.arcade]: 110, [SHOP.electronics]: 90, [SHOP.books]: 90, [SHOP.flowers]: 90, [SHOP.bakery]: 70, [SHOP.salon]: 45, [SHOP.cafe]: 45, [SHOP.clothes]: 28, [SHOP.ramen]: 32, [SHOP.izakaya]: 18 };
-const INSTEAD = [SHOP.izakaya, SHOP.cafe, SHOP.clothes, SHOP.ramen, SHOP.salon, SHOP.bakery, SHOP.books, SHOP.clothes, SHOP.electronics, SHOP.flowers];
+const APART: Record<number, number> = { [SHOP.store]: 130, [SHOP.drugs]: 130, [SHOP.bank]: 160, [SHOP.parlour]: 120, [SHOP.arcade]: 110, [SHOP.electronics]: 90, [SHOP.books]: 90, [SHOP.flowers]: 90, [SHOP.bakery]: 70, [SHOP.salon]: 45, [SHOP.cafe]: 45, [SHOP.clothes]: 42, [SHOP.ramen]: 40, [SHOP.izakaya]: 22, [SHOP.reception]: 70 };
+const INSTEAD = [SHOP.izakaya, SHOP.cafe, SHOP.clothes, SHOP.ramen, SHOP.salon, SHOP.bakery, SHOP.books, SHOP.salon, SHOP.electronics, SHOP.flowers];
 /** `cell` (2 × kind + which of two), or another kind where one of its kind stands too near */
 export function apart(names: FrontOut['names'], x: number, z: number, cell: number, seed: number): number {
   let best = cell, far = -1;
@@ -76,12 +148,21 @@ export function roomOf(names: FrontOut['names'], x: number, z: number, cell: num
   at ? at.push(x, z) : names.set(key, [x, z]);
   return best;
 }
-/** `n` tenants of a house of so many floors, none twice, the lowest first: plates of N */
+/** the plates' keys among the names, once and for all (written anew for every try they were half of this search) */
+const PLATE = Array.from({ length: cellsOf('N') }, (_, i) => `N${i}`);
+/** `n` tenants of a house of so many floors, none twice, the lowest first: plates of N. There are hundreds to a tile: each time whoever has his next plate farthest away */
 function tenants(out: FrontOut, f: Plane, u: number, d: Dice, n: number, storeys: number, life: number): number[] {
-  const top = Math.min(9, storeys), list: number[] = [];
+  const top = Math.min(9, storeys), list: number[] = [], [a, b] = squareOf(out, f, u), quarter = (a & 1) + 2 * (b & 1), x = f.x(u), z = f.z(u);
   for (let k = 0; k < n; k++) {
-    const pool = TENANTS[d.chance(life > 0.55 ? 0.8 : 0.12 + life * 0.4) ? 'night' : 'day'][top], i = fresh(out, 'N', f, u, 60, () => d.pick(pool));
-    if (!list.includes(i)) list.push(i);
+    const pool = TENANTS[d.chance(life > 0.55 ? 0.8 : 0.12 + life * 0.4) ? 'night' : 'day'][top], from = d.int(4096);
+    // (over the tile's border one cannot see: the squares beside each other begin with other quarters of the list)
+    let i = pool[0], far = -1;
+    // (132: farther away none can be)
+    for (let q = 0; q < pool.length && far < 132; q++) {
+      const c = pool[(q + from) % pool.length], away = Math.min(nearest(out, PLATE[c], x, z), 120) + (((c + (c >> 2)) & 3) === quarter ? 12 : 0);
+      if (away > far && !list.some((v) => v % TINT === c)) (i = c), (far = away);
+    }
+    if (far >= 0) hung(out, PLATE[i], x, z), list.push(dyed(out, f, u, 'N', i));
   }
   return list.sort((a, b) => signCell('N', a).floor! - signCell('N', b).floor!);
 }
@@ -120,13 +201,13 @@ export class Plane {
   /** a cell of the signs' pictures, facing the street */
   board(w: Walls, r: Region, i: number, u0: number, u1: number, y0: number, y1: number, o: number, lit = signCell(r, i).lit, s: Board = {}) {
     const [a, b, c, d] = signUv(r, i), i0 = 0.0012;
-    w.board(this.p(u0, y0, o), this.p(u1, y0, o), this.p(u1, y1, o), this.p(u0, y1, o), [a + i0, b + i0, c - i0, d - i0], lit, { make: signCell(r, i).make, ...s });
+    w.board(this.p(u0, y0, o), this.p(u1, y0, o), this.p(u1, y1, o), this.p(u0, y1, o), [a + i0, b + i0, c - i0, d - i0], lit, { make: signCell(r, i).make, tint: tintIn(i), ...s });
   }
 }
 /** what a sign's case is painted with, by `CASE` */
 export const CASES: Paint[] = [paint('#a4a8aa', STUFF.metal), paint('#d6d4cc', STUFF.paint), paint('#242628', STUFF.paint), paint('#54453a', STUFF.paint)];
 /** a sign's own number, its case, how weathered it is and how strongly it burns: drawn once for the whole of it */
-function sort(d: Dice, dark: boolean, wear = 1): { s: Board; case: Paint; burn: number } {
+export function sort(d: Dice, dark: boolean, wear = 1): { s: Board; case: Paint; burn: number } {
   const box = dark ? d.pick([CASE.dark, CASE.dark, CASE.bronze, CASE.alu]) : d.pick([CASE.alu, CASE.alu, CASE.white, CASE.white, CASE.dark, CASE.bronze]), old = d.next();
   return { s: { seed: d.int(4096), box, wear: Math.min(1, (0.15 + 0.85 * old * old) * wear + 0.05) }, case: CASES[box], burn: burns(d.next(), d.next()) };
 }
@@ -145,24 +226,35 @@ function armLamps(s: Solids, f: Plane, u0: number, u1: number, y: number, o: num
 
 /** a cell on both sides of a sign that stands out of the wall at `u`, `e` thick to either side, from `o0` to `o1` out of it */
 function blade(w: Walls, f: Plane, r: Region, i: number, u: number, e: number, y0: number, y1: number, o0: number, o1: number, lit: number, s: Board) {
-  const [a, b, c, d] = signUv(r, i), uv: [number, number, number, number] = [a + 0.001, b + 0.001, c - 0.001, d - 0.001], q = u - e - 0.004, p = u + e + 0.004, look = { make: signCell(r, i).make, ...s };
+  const [a, b, c, d] = signUv(r, i), uv: [number, number, number, number] = [a + 0.001, b + 0.001, c - 0.001, d - 0.001], q = u - e - 0.004, p = u + e + 0.004, look = { make: signCell(r, i).make, tint: tintIn(i), ...s };
   w.board(f.p(q, y0, o0), f.p(q, y0, o1), f.p(q, y1, o1), f.p(q, y1, o0), uv, lit, look), w.board(f.p(p, y0, o1), f.p(p, y0, o0), f.p(p, y1, o0), f.p(p, y1, o1), uv, lit, look);
 }
 /** a paper lantern (B) hung at `u`, `o` out of the wall, its foot at `y`: `R` its girth's radius, `H` its height; what is written on it, on two sides */
 function lantern(out: FrontOut, f: Plane, u: number, y: number, o: number, R: number, H: number, i: number, lit: number, d: Dice) {
-  const seed = d.int(4096), turn = d.range(-0.7, 0.7) + (d.chance(0.4) ? 1.3 : 0), [s0, t0, s1, t1] = signUv('B', i), N = R > 0.15 ? 8 : 6, at = (k: number, r: number, h: number): V3 => { const a = turn + (k / N) * 2 * Math.PI; return f.p(u + r * Math.cos(a), y + h * H, o - r * Math.sin(a)); };
-  const rings = [[0, 0.62], [0.2, 0.97], [0.8, 0.97], [1, 0.62]] as const;
-  for (let j = 0; j < 3; j++) for (let k = 0; k < N; k++) {
+  const seed = d.int(4096), turn = d.range(-0.7, 0.7) + (d.chance(0.4) ? 1.3 : 0), [s0, t0, s1, t1] = signUv('B', i), big = R > 0.15, N = big ? 12 : 8, at = (k: number, r: number, h: number): V3 => { const a = turn + (k / N) * 2 * Math.PI; return f.p(u + r * Math.cos(a), y + h * H, o - r * Math.sin(a)); };
+  const rings: (readonly [number, number])[] = big ? [[0, 0.6], [0.08, 0.84], [0.25, 1], [0.75, 1], [0.92, 0.84], [1, 0.6]] : [[0, 0.62], [0.2, 0.97], [0.8, 0.97], [1, 0.62]];
+  for (let j = 0; j + 1 < rings.length; j++) for (let k = 0; k < N; k++) {
     const a = ((k % (N / 2)) / (N / 2)) * (s1 - s0) + s0, b = a + (s1 - s0) / (N / 2), [h0, r0] = rings[j], [h1, r1] = rings[j + 1];
     // (its width tells the shader how far up the lantern this ring begins, its age how high the ring is)
     out.walls.board(at(k, r0 * R, h0), at(k + 1, r0 * R, h0), at(k + 1, r1 * R, h1), at(k, r1 * R, h1), [Math.max(a, s0 + 0.0012), t0 + 0.001 + h0 * (t1 - t0 - 0.002), Math.min(b, s1 - 0.0012), t0 + 0.001 + h1 * (t1 - t0 - 0.002)], lit, { make: MAKE.vinyl, box: CASE.bronze, seed, W: h0, wear: h1 - h0 });
   }
   const x = f.x(u, o), z = f.z(u, o), q = f.zero + y;
   out.low.tube(x, z, q - 0.035, q + 0.012, R * 0.6, R * 0.66, N, DARK, false), out.low.tube(x, z, q + H - 0.012, q + H + 0.035, R * 0.66, R * 0.6, N, DARK, false);
-  if (N > 6) out.low.tube(x, z, q + H + 0.03, q + H + 0.2, 0.006, 0.006, 3, DARK, false);
+  if (big) out.low.tube(x, z, q + H + 0.03, q + H + 0.2, 0.006, 0.006, 3, DARK, false);
 }
 
 const ALU = paint('#8f9496', STUFF.metal), DARK = paint('#26282a', STUFF.paint), WOOD = paint('#4a2f1c', STUFF.wood), STEEL = paint('#5d6264', STUFF.metal), WHITE = paint('#d9d8d2', STUFF.paint), LENS: Paint = [1, 0.97, 0.9, STUFF.lamp];
+
+/**
+ * What is written on the lanterns and the cloth of an eating house goes by the name on its board, as nobody hangs out "ramen" under "soba": its lanterns
+ * (cells of B), its cloth (a cell of C; −1: none, as before a bowl of curry at a counter), and whether its bills are for something else than ramen.
+ */
+const OPEN = [2, 5, 10];
+export const WARES: Record<string, Wares> = {
+  H4: { lanterns: [0], cloth: 0 }, H5: { lanterns: [0], cloth: 0 }, F4: { lanterns: [0], cloth: 0 }, D7: { lanterns: [0], cloth: 0 }, D11: { lanterns: [0, 12], cloth: 0 },
+  F5: { lanterns: [9], cloth: 2, other: true }, D10: { lanterns: [8], cloth: 2, other: true }, D8: { lanterns: [12], cloth: -1, other: true }, D9: { lanterns: [12], cloth: -1, other: true },
+  H7: { lanterns: [1], cloth: 1 }, D13: { lanterns: [7], cloth: 1 }, D14: { lanterns: [4], cloth: 1 }, D16: { lanterns: [6], cloth: 1 }, D17: { lanterns: [3], cloth: 1 }, D15: { lanterns: [10], cloth: 3 },
+};
 
 interface Trade {
   pane: number;
@@ -209,13 +301,12 @@ export function hallOf(use: number, storeys: number, seed: number, aside: number
   return rest[(Math.floor(r * 7) + Math.abs(aside)) % rest.length];
 }
 const NIGHT = [SHOP.izakaya, SHOP.izakaya, SHOP.izakaya, SHOP.ramen, SHOP.ramen, SHOP.reception, SHOP.reception, SHOP.arcade, SHOP.parlour, SHOP.store, SHOP.drugs, SHOP.cafe, SHOP.electronics, SHOP.clothes, SHOP.izakaya];
+/** … and along a lane of bars */
+const BARS = [SHOP.izakaya, SHOP.izakaya, SHOP.izakaya, SHOP.izakaya, SHOP.ramen, SHOP.ramen, SHOP.cafe, SHOP.cafe];
 const DAY = [SHOP.store, SHOP.drugs, SHOP.cafe, SHOP.clothes, SHOP.books, SHOP.salon, SHOP.salon, SHOP.bank, SHOP.flowers, SHOP.bakery, SHOP.ramen, SHOP.izakaya, SHOP.electronics];
 
 /** how high over a house's zero the shops' own signs may reach: where the streets live by night they cover the wall up to the windows' sills */
 const overShops = (G: number, life: number) => G + 0.35 + 0.4 * Math.max(0, life - 0.5);
-
-/** a number of `fresh` for a fascia → its kind of shop, which of the four */
-const split = (n: number): [number, number] => [n >> 2, n & 3];
 
 /** does this wall get a front to the street? */
 export function hasFront(b: Building, l: Look, w: Wall, L: number, face: Face) {
@@ -237,7 +328,7 @@ export function streetFront(out: FrontOut, f: Plane, b: Building, l: Look, w: Wa
   const edge = Math.min(0.35, L * 0.06), up = !office && l.storeys >= 3 && L > 5.2, wayUp = up ? 1.5 : 0, upLeft = d.chance(0.5), room = L - 2 * edge - (up ? wayUp + 0.3 : 0);
   // (a hall the whole front long is a big office house's or a hotel's; the others have a door in a bay or two of theirs, and beside it what the wall has up there)
   if (office && !(l.storeys > 10 ? b.use === USE.office || b.use === USE.hotel : b.use === USE.hotel && l.storeys > 5)) return entry(out, f, b, l, face, plain, foot, floorAt, d, wall, street);
-  const wide = office ? 7.5 : lively > 0.6 ? d.range(4.2, 6.2) : d.range(4.6, 7), n = Math.max(1, Math.round(room / wide)), pillar = 0.28, unit = (room - pillar * (n - 1)) / n;
+  const wide = office ? 7.5 : b.lane !== undefined ? d.range(2.5, 3.3) : lively > 0.6 ? d.range(4.2, 6.2) : d.range(4.6, 7), n = Math.max(1, Math.round(room / wide)), pillar = b.lane !== undefined ? 0.14 : 0.28, unit = (room - pillar * (n - 1)) / n;
   const spans: { u0: number; u1: number; up: boolean }[] = [];
   let u = edge;
   if (up && upLeft) spans.push({ u0: u, u1: u + wayUp, up: true }), (u += wayUp + 0.3);
@@ -254,6 +345,7 @@ export function streetFront(out: FrontOut, f: Plane, b: Building, l: Look, w: Wa
       continue;
     }
     if (s.up) stairs(out, f, b, l, s.u0, s.u1, y0, Math.min(head, y0 + 2.4), d, wall, foot, G);
+    else if (!office && width > 1.75 && width < 4.4 && l.storeys < 6 && hash(face.seed, 611 + k) < (b.lane ?? (lively > 0.55 ? 0.14 : 0))) snack(out, f, l, s.u0, s.u1, y0, foot, G, new Dice(Math.imul(face.seed, 613) + k), wall);
     else shop(out, f, b, l, s.u0, s.u1, y0, head, d, wall, foot, G, office ? hallOf(b.use, l.storeys, l.seed, k - (spans.length >> 1)) : 0, k, street);
   }
   wall(last, L, foot, G);
@@ -291,7 +383,8 @@ function opening(out: FrontOut, f: Plane, u0: number, u1: number, y0: number, y1
 function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: number, y0: number, head: number, d: Dice, wall: WallPart, foot: number, G: number, office: number, k: number, street?: (x: number, z: number) => number) {
   const { walls, solids, low, glows } = out, seed = Math.floor(d.next() * 4096), life = l.life, w = u1 - u0, mid = (u0 + u1) / 2;
   const big = b.use === USE.hotel ? SHOP.reception : SHOP.lobby;
-  const cell = office ? 2 * big + d.int(2) : apart(out.names, f.x(mid), f.z(mid), fresh(out, 'H', f, mid, 75, () => 2 * (life > 0.62 ? d.pick(d.chance(0.72) ? NIGHT : DAY) : d.pick(DAY)) + d.int(2)), seed), kind = cell >> 1, t = TRADES[kind];
+  const drawn = () => fresh(out, 'H', f, mid, 75, () => 2 * (b.lane !== undefined ? d.pick(BARS) : life > 0.62 ? d.pick(d.chance(0.72) ? NIGHT : DAY) : d.pick(DAY)) + d.int(2));
+  const cell = office ? 2 * big + d.int(2) : b.lane !== undefined ? drawn() : apart(out.names, f.x(mid), f.z(mid), drawn(), seed), kind = cell >> 1, t = TRADES[kind];
   const shut = !office && d.chance(life > 0.8 ? 0.06 : life > 0.5 ? 0.16 : 0.42);
   const told = out.spots?.shop(f, u0, u1, cell, shut, office > 0, life);
   // (its look has dice of its own: which shops there are, and what stands before them, does not change with it)
@@ -315,12 +408,12 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
     return;
   }
   // ---- the sign over it, the width of the shop; the picture's own ground runs on beside the name
-  const [region, i] = fascia(kind, cell & 1 ? 1 + 2 * q.int(2) : 2 * q.int(2)), c = signCell(region, i), of = sort(q, c.make !== MAKE.box, shut ? 1.5 : 1), painted = c.make === MAKE.panel || c.make === MAKE.plate;
+  const [region, i, sq] = named(out, f, mid, kind), c = signCell(region, i), of = sort(q, c.make !== MAKE.box, shut ? 1.5 : 1), painted = c.make === MAKE.panel || c.make === MAKE.plate;
   // (who is open has the sign on, most of them; over a shutter it is off)
   const burn = shut ? (q.chance(0.15) ? 0.3 : 0) : Math.max(of.burn, q.chance(0.9) ? 0.45 : 0), lit = c.lit * burn;
   const room = overShops(G, life) - head - 0.12, h = Math.min(0.95 + 0.5 * life, w / 3.5, Math.max(0.5, room)) * (0.86 + 0.14 * q.next()), y = head + 0.1, deep = painted ? 0.07 : q.pick([0.16, 0.2, 0.24, 0.3]);
   if (room > 0.45) {
-    const a0 = u0 - 0.08, a1 = u1 + 0.08, half = Math.min((a1 - a0) / 2, h * 2 * 1.04), [s0, t0, s1, t1] = signUv(region, i), W = a1 - a0, look = { ...of.s, make: c.make, W };
+    const a0 = u0 - 0.08, a1 = u1 + 0.08, half = Math.min((a1 - a0) / 2, h * 2 * 1.04), [s0, t0, s1, t1] = signUv(region, i), W = a1 - a0, look = { ...of.s, make: c.make, tint: tintIn(i), W };
     f.box(solids, a0, a1, y, y + h, 0, deep - 0.004, of.case, 51);
     const strip = (v0: number, v1: number, s: number) => v1 - v0 > 0.02 && walls.board(f.p(v0, y, deep), f.p(v1, y, deep), f.p(v1, y + h, deep), f.p(v0, y + h, deep), [s, t0 + 0.001, s, t1 - 0.001], lit, { ...look, x0: v0 - a0 });
     strip(a0, mid - half, s0 + 0.003), strip(mid + half, a1, s1 - 0.003);
@@ -329,7 +422,7 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
     if (lit > 0.1) glow(glows, f, mid, w / 2, y + h / 2, deep, c.mean, lit * (a1 - a0) * h * (painted ? 0.5 : 0.9), h / 2, lit * SIGN * (painted ? 0.5 : 1));
   }
   // ---- a small square one that stands out over the pavement, for whoever comes along it: the same side for a whole house
-  const small = q.chance(0.3 + 0.45 * life), number = region === 'H' ? i - 2 * kind : 2 + i - 2 * kind, sq = kind < SHOP.lobby ? SQUARE[kind][number] : -1, at = Math.max(head + 0.02, y0 + 2.5), S = Math.min(q.pick([0.5, 0.56, 0.62]), 3.22 - at);
+  const small = q.chance(0.3 + 0.45 * life), at = Math.max(head + 0.02, y0 + 2.5), S = Math.min(q.pick([0.5, 0.56, 0.62]), 3.22 - at);
   // (on the pillar beside the front; an awning would hide it)
   if (small && !shut && sq >= 0 && !(t.awning && w > 2.4) && w > 2 && S > 0.42) {
     const left = (l.seed & 1) === 0, u = left ? u0 - 0.14 : u1 + 0.14, one = sort(q, signCell('S', sq).make !== MAKE.box), lit = signCell('S', sq).lit * Math.max(one.burn, 0.3), o0 = 0.14, e = 0.055;
@@ -341,23 +434,24 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
     const m = new Dice(seed ^ 0x5a7), n = w > 2.6 && m.chance(0.34) ? (w > 4.4 && m.chance(0.45) ? 2 : 1) : 0, left = m.chance(0.5), wide = n * 1.04 + 0.12;
     for (let i = 0; i < n; i++) {
       const u = left ? u0 + 0.6 + i * 1.04 : u1 - 0.6 - i * 1.04;
-      glow(glows, f, u, 0.45, y0 + 1.25, machine(out, f, u, y0, -0.6, m), [0.9, 0.97, 1.05], 0.9, 0.5, 1.5);
+      glow(glows, f, u, 0.45, y0 + 1.25, machine(out, f, u, y0, -0.6, m), [0.9, 0.97, 1.05], 1.25, 0.5, 2.3);
     }
     if (n) out.spots?.keep(f, left ? u0 : u1 - wide, left ? u0 + wide : u1, 0.85);
-    pasted(out, f, n && left ? u0 + wide : u0, n && !left ? u1 - wide : u1, y0, -0.16, q);
+    pasted(out, f, n && left ? u0 + wide : u0, n && !left ? u1 - wide : u1, y0, -0.16, q, life);
   }
   if (shut) return;
   // ---- what goes with the trade
-  dressing(out, f, { u0, u1, y0, head, o: pane === PANE.open ? -0.3 : -0.16, pane }, kind, way, q, life);
+  const wares = WARES[`${region}${i % TINT}`];
+  dressing(out, f, { u0, u1, y0, head, o: pane === PANE.open ? -0.3 : -0.16, pane, wares }, kind, way, q, life);
   if (t.awning && w > 2.4 && d.chance(0.55)) awning(solids, f, u0, u1, head + 0.08, t.awning);
   if (kind === SHOP.izakaya || kind === SHOP.ramen) {
     d.next(), d.next();
     // paper lanterns: a big one or two by the door with the trade on them, or a row of small ones the front long
-    const m = kind === SHOP.izakaya ? 1 + d.int(3) : 1, row = kind === SHOP.izakaya && w > 3 && q.chance(0.4), hang = head - 0.1, big = q.chance(0.5) ? 1 : 0.8;
+    const m = kind === SHOP.izakaya ? 1 + d.int(3) : 1, row = kind === SHOP.izakaya && (b.lane !== undefined ? w > 2 && q.chance(0.55) : w > 3 && q.chance(0.4)), hang = head - 0.1, big = q.chance(0.5) ? 1 : 0.8;
     if (row) for (let i = 0, n = Math.floor((w - 0.4) / 0.42), i0 = q.pick([5, 11, 13, 14, 15]); i <= n; i++) {
       lantern(out, f, u0 + 0.2 + (i / n) * (w - 0.4), hang - 0.34, 0.3, 0.115, 0.27, i0 === 13 && i & 1 ? 14 : i0, 0.85 + 0.25 * q.next(), q);
     } else if (kind === SHOP.izakaya || q.chance(0.5)) {
-      const i0 = kind === SHOP.ramen ? q.pick([0, 0, 8, 9]) : q.pick([1, 1, 2, 3, 4, 5, 6, 7, 10]), side = way.u - u0 > u1 - way.u;
+      const i0 = q.pick(wares?.lanterns ?? OPEN), side = way.u - u0 > u1 - way.u;
       for (let i = 0; i < m; i++) {
         const u = side ? u0 + 0.32 + i * 0.62 : u1 - 0.32 - i * 0.62;
         if (Math.abs(u - way.u) > 0.75) lantern(out, f, u, hang - 0.72 * big, 0.36, 0.21 * big, 0.62 * big, i0, 0.9 + 0.25 * q.next(), q);
@@ -379,8 +473,9 @@ const STANDS = [0, 1, 2, 3, 6, 7, 9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20, 21,
 const onStand = (i: number) => stands[i] as [Region, number];
 /** which of them stands at `u`: one draw, and from there on the first that stands nowhere near */
 function standAt(out: FrontOut, f: Plane, u: number, d: Dice): number {
+  const own = ours(STANDS, squareOf(out, f, u));
   let n = d.int(STANDS.length);
-  return fresh(out, 'stand', f, u, 45, () => STANDS[n++ % STANDS.length]);
+  return fresh(out, 'stand', f, u, 60, (t) => (t < own.length ? own[n++ % own.length] : STANDS[n++ % STANDS.length]));
 }
 /** a two-sided lit box standing on the pavement, its faces along the street */
 function stand(walls: Walls, solids: Solids, f: Plane, u: number, y: number, W: number, H: number, o: number, i: number) {
@@ -490,6 +585,11 @@ export function glow(out: number[], f: Plane, u: number, half: number, y: number
 export function sides(out: number[], f: Plane, u: number, thick: number, y: number, o0: number, o1: number, tall: number, rgb: readonly [number, number, number], burns: number) {
   for (const s of [-1, 1]) out.push(f.x(u + s * thick, (o0 + o1) / 2), f.z(u + s * thick, (o0 + o1) / 2), f.rx * s, f.rz * s, (o1 - o0) / 2, y, 0, 0, 0, f.zero + y, tall, rgb[0] * burns, rgb[1] * burns, rgb[2] * burns, 1);
 }
+/** … and what a lamp on its bracket gives the wall it hangs on, `power` as told to `glow`: the finer light has a small face 0.3 m out look back at the wall */
+export function wash(out: number[], f: Plane, u: number, y: number, o: number, rgb: readonly [number, number, number], power: number) {
+  const burns = power / (4 * LAMP_TALL * LAMP_TALL);
+  out.push(f.x(u, o + 0.3), f.z(u, o + 0.3), -f.nx, -f.nz, LAMP_TALL, y, 0, 0, 0, f.zero + y, LAMP_TALL, rgb[0] * burns, rgb[1] * burns, rgb[2] * burns, 2);
+}
 
 /**
  * What hangs on a front over the ground floor: signs between the storeys, a mast of projecting signs at one end of the
@@ -511,12 +611,22 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
   };
   const take = (a: number, b: number, y: number, z: number) => void used.push([a - 0.06, b + 0.06, y - 0.06, z + 0.06]);
   crown(out, f, l, w, top, take), glassStrip(out, f, l, w, top, free, take), frontBoards(out, f, l, w, top, free, take);
+  // (a wide house of bars lets by the staircase: more masts along its front, on the piers between the bays, as high as the wall is free there)
+  const masts: [number, number][] = (both ? [0.3, L - 0.3] : mast ? [left ? 0.3 : L - 0.3] : []).map((u) => [u, 99]);
+  if (night && !homes && n >= 3 && L > 11) {
+    const own = new Dice(l.seed * 71 + Math.round(L * 100) + 19), bays = Math.max(1, Math.round(L / l.bay));
+    for (let k = 1; k < bays; k++) {
+      const u = (k * L) / bays, y0 = Math.max(3.3, l.ground + 0.1), y1 = Math.min(99, ...used.filter(([a, b, , z]) => a < u + 0.25 && b > u - 0.25 && z > y0).map(([, , y]) => y - 0.2));
+      if (u < 3 || L - u < 3 || !own.chance(0.8 * life) || masts.some(([p]) => Math.abs(p - u) < 5.5) || y1 - y0 < 3.2) continue;
+      masts.push([u, y1]), used.push([u - 0.2, u + 0.2, y0 - 0.1, y1]);
+    }
+  }
   if (!homes && life > 0.62 && n >= 3) {
     // ---- a panel that covers a storey, windows and all: who has two floors of tables to fill
     const S = Math.min(3.4, H * 1.02, L * 0.55);
     if (S > 2 && d.chance(0.3 * life)) {
       const k = 2 + d.int(Math.min(2, n - 2)), y = l.ground + (k - 1) * H - 0.5, a = d.chance(0.5) ? 0.55 : L - 0.55 - S;
-      if (y > G && y + S < top - 0.3 && free(a, a + S, y, y + S)) flat('P', fresh(out, 'P', f, a, 120, () => d.int(4)), a, a + S, y, S, 0.6);
+      if (y > G && y + S < top - 0.3 && free(a, a + S, y, y + S)) flat('P', another(out, f, a, fresh(out, 'P', f, a, 120, () => d.int(4))), a, a + S, y, S, 0.6);
     }
     // ---- the tenants once more in a row over the way up, each plate under a lamp
     const m = Math.min(6, Math.floor((L - 1.2) / 0.98));
@@ -540,12 +650,12 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
     const plate = d.chance(0.4), up = !plate && d.chance(0.45), q = plate ? half / 2 : half;
     if (half < 0.9 || y < G || y + h > top - 0.2 || !free(mid - q, mid + q, y, y + h)) continue;
     if (plate) flat('N', tenants(out, f, mid, d, 1, n, life)[0], mid - q, mid + q, y, h);
-    else if (up) flat('F', fresh(out, 'F', f, mid, 55, () => d.pick(UPSTAIRS)), mid - q, mid + q, y, h);
-    else flat(...fascia(...split(fresh(out, 'over', f, mid, 55, () => 4 * d.pick(night ? NIGHT : DAY) + d.int(4)))), mid - q, mid + q, y, h);
+    else if (up) flat('F', dyed(out, f, mid, 'F', fresh(out, 'F', f, mid, 55, () => d.pick(UPSTAIRS))), mid - q, mid + q, y, h);
+    else { const [r, i] = named(out, f, mid, d.pick(night ? NIGHT : DAY)); flat(r, i, mid - q, mid + q, y, h); }
   }
   // ---- the mast of projecting signs
-  if (mast) for (const side of both ? [true, false] : [left]) {
-    const u = side ? 0.3 : L - 0.3, W = Math.min(1.15, 0.72 + n * 0.05), t = 0.13, o0 = 0.16, o1 = o0 + W, y0 = Math.max(3.3, l.ground + 0.1), y1 = Math.min(top - 0.4, y0 + (night ? 3 + H * (n - 2) : 2.2 + H * Math.min(2, n - 2)));
+  for (const [u, end] of masts) {
+    const W = Math.min(1.15, 0.72 + n * 0.05), t = 0.13, o0 = 0.16, o1 = o0 + W, y0 = Math.max(3.3, l.ground + 0.1), y1 = Math.min(top - 0.4, end - 0.4, y0 + (night ? 3 + H * (n - 2) : 2.2 + H * Math.min(2, n - 2)));
     let y = y0;
     // one shop's long sign, two of them, or the house's tenants: a plate or two for every floor that lets
     const titles = d.chance(0.7) ? (night && d.chance(0.22) ? 2 : 1) : 0, squat = d.range(0.47, 0.6);
@@ -556,8 +666,9 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
       const tall = k < titles && y1 - y > W * 2.6, h = tall ? W * 3 : W * squat;
       if (y + h > y1 + 0.4) break;
       if (k < titles && !tall) continue;
-      const list = night ? BLADES.night : BLADES.day, [r, i]: [Region, number] = tall ? list[fresh(out, 'V', f, u, 70, () => d.int(list.length))] : ['N', plates[k - titles]];
-      const [a, b, c, e] = signUv(r, i), uv: [number, number, number, number] = [a + 0.001, b + 0.001, c - 0.001, e - 0.001], q = u - t - 0.004, s = u + t + 0.004, sign = signCell(r, i), lit = sign.lit * burns(d.next(), d.next()), look = { ...of.s, make: sign.make, seed: d.int(4096) };
+      const list = night ? BLADES.night : BLADES.day, own = ours(list.map((_, k) => k), squareOf(out, f, u)), long = tall ? fresh(out, 'V', f, u, 90, (t) => (t < 6 ? d.pick(own) : d.int(list.length))) : 0;
+      const r = tall ? list[long][0] : 'N', i = tall ? dyed(out, f, u, r, list[long][1]) : plates[k - titles];
+      const [a, b, c, e] = signUv(r, i), uv: [number, number, number, number] = [a + 0.001, b + 0.001, c - 0.001, e - 0.001], q = u - t - 0.004, s = u + t + 0.004, sign = signCell(r, i), lit = sign.lit * burns(d.next(), d.next()), look = { ...of.s, make: sign.make, seed: d.int(4096), tint: tintIn(i) };
       walls.board(f.p(q, y, o0), f.p(q, y, o1), f.p(q, y + h, o1), f.p(q, y + h, o0), uv, lit, look), walls.board(f.p(s, y, o1), f.p(s, y, o0), f.p(s, y + h, o0), f.p(s, y + h, o1), uv, lit, look);
       for (let j = 0; j < 3; j++) sum[j] += sign.mean[j] * h * W * lit;
       area += h * W;

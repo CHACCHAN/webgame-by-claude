@@ -4,7 +4,7 @@
 import type * as THREE from 'three';
 import { SHEET } from '../format';
 import type { Kind } from './fleet';
-import { STAND, STRIPE } from './parking';
+import { BUS, STAND, STRIPE } from './parking';
 import { wanted } from './schedule';
 import { Car, MODE, type Build, type Ground, type Traffic } from './Traffic';
 
@@ -35,6 +35,8 @@ export class Parked {
   private readonly pick: { type: number; upTo: number }[] = [];
   /** the kind that waits at the kerbs, −1 = none */
   private readonly taxi: number;
+  /** … and at its terminal */
+  private readonly bus: number;
   private last = -1e9;
   private x = NaN;
   private z = NaN;
@@ -42,6 +44,7 @@ export class Parked {
   constructor(private readonly traffic: Traffic, private readonly fleet: readonly Kind[], private readonly builds: readonly Build[], private readonly ground: Ground) {
     const fit = fleet.map((k) => (k.heavy || k.length > LONG ? 0 : (k.parks ?? k.share))), sum = fit.reduce((a, b) => a + b, 0) || 1;
     this.taxi = fleet.findIndex((k) => k.waits);
+    this.bus = fleet.findIndex((k) => k.heavy?.calls);
     let upTo = 0;
     fit.forEach((s, type) => s && this.pick.push({ type, upTo: (upTo += s / sum) }));
   }
@@ -74,7 +77,7 @@ export class Parked {
           continue;
         }
         if (d > NEAR) continue;
-        const dice = s.stands[i + 3], id = Math.floor(dice * 8192), waits = dice >= 1, type = waits ? this.taxi : (this.pick.find((p) => dice < p.upTo) ?? this.pick[this.pick.length - 1]).type;
+        const dice = s.stands[i + 3], id = Math.floor(dice * 8192), waits = dice >= 1, type = dice >= BUS ? this.bus : waits ? this.taxi : (this.pick.find((p) => dice < p.upTo) ?? this.pick[this.pick.length - 1]).type;
         if (type < 0) continue;
         // (nobody sees it come: a sheet may be told late)
         if (!wanted(id, traffic.share) || (d < NEAR - 2 * STEP && !traffic.fresh && traffic.seen(x, NaN, z))) continue;

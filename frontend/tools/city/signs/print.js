@@ -53,7 +53,8 @@ window.SHEETS.print = () => {
     const q = g.createLinearGradient(u, 0, u + w, 0);
     q.addColorStop(0, 'rgba(0,0,0,.5)'), q.addColorStop(0.22, 'rgba(255,255,255,.12)'), q.addColorStop(0.36, 'rgba(255,255,255,.42)'), q.addColorStop(0.52, 'rgba(0,0,0,0)'), q.addColorStop(1, 'rgba(0,0,0,.55)'), (g.fillStyle = q), g.fillRect(u, y - h, w, h);
   };
-  const machine = (body, ink, name, low) => (w, h) => {
+  /** `m`: which of the rendered windows (`tools/blender/city/drinks.py`) is its */
+  const machine = (body, ink, name, low, m) => (w, h) => {
     fill(body, 0, 0, w, h);
     // (its door: a seam all round, a lock)
     fill('rgba(0,0,0,.35)', 4, 2, 1, h - 6), fill('rgba(0,0,0,.35)', w - 5, 2, 1, h - 6);
@@ -65,11 +66,12 @@ window.SHEETS.print = () => {
       const y = 32 + r * 71, foot = y + 53, hot = r === 2 && low;
       const back = g.createLinearGradient(0, y, 0, foot);
       back.addColorStop(0, '#ffffff'), back.addColorStop(1, '#b9c4cb'), (g.fillStyle = back), g.fillRect(12, y, w - 24, 53);
-      const n = r === 0 ? 10 : 11, step = (w - 32) / n;
-      for (let i = 0, kind = 'pet'; i < n; i++) { if (rnd() < 0.3) kind = rnd() < 0.5 ? 'pet' : 'can'; drink(16 + step * (i + 0.5), foot, step * 0.84, r === 0 || kind === 'pet' ? 47 : 33, r === 0 ? 'pet' : kind); }
+      const n = r === 0 ? 10 : 11, step = (w - 24) / n, seen = D[`window-${m}-${r}`];
+      if (seen) g.drawImage(seen, 12, y, w - 24, 53);
+      else for (let i = 0, kind = 'pet'; i < n; i++) { if (rnd() < 0.3) kind = rnd() < 0.5 ? 'pet' : 'can'; drink(12 + step * (i + 0.5), foot, step * 0.84, r === 0 || kind === 'pet' ? 47 : 33, r === 0 ? 'pet' : kind); }
       // the shelf's edge: blue or red, the prices, a button under each
       fill(hot ? '#c22318' : '#1767bf', 12, foot, w - 24, 4), fill('#eceff0', 12, foot + 4, w - 24, 14);
-      for (let i = 0; i < n; i++) { const x = 16 + step * (i + 0.5); text(['130', '150', '160', '110', '140'][Math.floor(rnd() * 5)], x - 7, foot + 5, 14, 6, 'latinl', '#222'), round(x - 6, foot + 12, 12, 5, 2, rnd() < 0.12 ? '#c22318' : '#2f6f46'), fill('rgba(255,255,255,.5)', x - 5, foot + 12.6, 10, 1); }
+      for (let i = 0; i < n; i++) { const x = 12 + step * (i + 0.5); text(['130', '150', '160', '110', '140'][Math.floor(rnd() * 5)], x - 7, foot + 5, 14, 6, 'latinl', '#222'), round(x - 6, foot + 12, 12, 5, 2, rnd() < 0.12 ? '#c22318' : '#2f6f46'), fill('rgba(255,255,255,.5)', x - 5, foot + 12.6, 10, 1); }
     }
     // the front below: slot, notes, display, what comes back, the flap; what is stuck on it
     fill('rgba(0,0,0,.45)', 6, 247, w - 12, 2);
@@ -87,10 +89,10 @@ window.SHEETS.print = () => {
     ['生ビール', (w, h) => { glowing(w, h, '#ffe27a', '#e08a00', 0.5, 0.6); dish('beer', 24, 92, 208, 262, 1); text('生ビール', 12, 12, 170, 58, 'goth', RED, { line: '#fff', thick: 8, stretch: 1.4 }), burst(196, 122, 52, RED), text('190', 160, 98, 72, 38, 'latin', '#fff'), text('円', 184, 138, 24, 20, 'goth', '#fff'); text('一杯目 何時でも', 12, 78, 128, 20, 'goth', INK); }],
     ['餃子', one('gyoza', '焼餃子', '注文を受けて包みます', '350', '#16120f', '#fff', 'boku')],
     ['唐揚げ', one('karaage', '若鶏の唐揚げ', '揚げたて 五個', '480', ['#fff1c2', '#f0b52a'], '#7a1206')],
-    ['自販機 白', machine('#e9e9e4', '#1a4f9c', '峠ビバレッジ', true)],
+    ['自販機 白', machine('#e9e9e4', '#1a4f9c', '峠ビバレッジ', true, 0)],
     ['牛丼', one('gyudon', '牛丼', '並盛 みそ汁付', '430', ['#f59a1f', '#c23a08'], '#fff')],
-    ['自販機 赤', machine('#b3241c', '#b3241c', 'のみもの 山彦', true)],
-    ['自販機 青', machine('#1f4f9c', '#1f4f9c', '湧水ドリンク', false)],
+    ['自販機 赤', machine('#b3241c', '#b3241c', 'のみもの 山彦', true, 1)],
+    ['自販機 青', machine('#1f4f9c', '#1f4f9c', '湧水ドリンク', false, 2)],
     ['刺身', one('sashimi', '本日の鮮魚', '三点盛り', '1,280', ['#1f4f8a', '#08183a'], '#fff', 'boku')],
     ['焼鳥', one('yakitori', '炭火焼鳥', '紀州備長炭 五本盛り', '680', '#1a1512', '#ffd28a', 'boku')],
     ['珈琲', (w, h) => { fill('#efe7da', 0, 0, w, h); text('ケーキセット', 24, 24, 208, 34, 'serif', '#4a2f22', { stretch: 1.4 }), text('CAKE & COFFEE', 24, 66, 208, 14, 'latinl', '#8a6a52'); dish('coffee', 4, 96, 248, 176, 1), text('14時〜17時', 24, 292, 100, 18, 'udr', '#4a2f22'), text('780円', 136, 284, 98, 34, 'serifm', '#4a2f22'), lines(2, 24, 326, 208, 10, '#a08a74', 1); }],
@@ -103,10 +105,10 @@ window.SHEETS.print = () => {
     ['夜想 演奏会', (w, h) => { fill('#0d1016', 0, 0, w, h); disc(176, 126, 66, '#e8d9b0'), disc(200, 112, 62, '#0d1016'); text('夜想', 22, 26, 58, 150, 'serif', '#f4f0e6', { upright: true }), text('ピアノ独奏会', 22, 222, 212, 24, 'serifm', '#f4f0e6'), text('10.12 SAT 19:00', 22, 262, 150, 20, 'latin', '#d8c48a'), lines(4, 22, 298, 200, 11, '#7c8090', 1); }],
     ['秋の朧峠', (w, h) => { down(w, h, '#f3c98a', '#e79a58', '#8a4a3a'); for (let k = 0; k < 5; k++) { const y = 130 + k * 34, c = ['#a7706a', '#8a4f4c', '#6d2f2c', '#8f2a14', '#3a1410'][k]; g.fillStyle = c, g.beginPath(), g.moveTo(0, h); for (let x = 0; x <= w; x += 8) g.lineTo(x, y + Math.sin(x * 0.021 * (k + 1) + k * 2) * (26 - k * 3) + Math.sin(x * 0.09 + k) * 5); g.lineTo(w, h), g.fill(); } text('秋、朧峠。', 20, 24, 216, 50, 'serif', '#fff', { stretch: 1.3 }), text('紅葉めぐり きっぷ', 24, 314, 160, 22, 'udr', '#fff'); }],
     ['展覧会', (w, h) => { fill('#e9e6df', 0, 0, w, h); fill('#d3441c', 26, 32, 120, 120), disc(170, 176, 62, '#1c3f7a'), poly([[40, 236], [120, 150], [150, 236]], '#e8b91c'); text('線と面', 26, 262, 130, 36, 'ud', INK), text('8.3 – 10.14', 26, 308, 120, 18, 'latin', INK), text('朧美術館', 160, 308, 72, 18, 'ud', INK); }],
-    ['自販機 黒', machine('#232528', '#7a3a12', '珈琲 夜霧', true)],
+    ['自販機 黒', machine('#232528', '#7a3a12', '珈琲 夜霧', true, 3)],
     ['化粧品', (w, h) => { glowing(w, h, '#fdeef0', '#e3a3b4', 0.6, 0.4); round(150, 92, 52, 178, 8, '#c86a86'), round(162, 58, 28, 38, 3, '#e8d8b0'), fill('rgba(255,255,255,.45)', 158, 100, 9, 160); text('うるおい', 24, 40, 56, 190, 'serifm', '#7a2a44', { upright: true }), text('朝つづく肌', 22, 296, 150, 28, 'serifm', '#7a2a44'), lines(1, 22, 338, 120, 1, '#a05a70', 1); }],
     ['携帯電話', (w, h) => { down(w, h, '#0f4bd8', '#0a2470'); round(74, 82, 108, 196, 16, '#0b0d12'), round(80, 90, 96, 180, 10, '#7fd0ff'), disc(128, 170, 34, '#ffd27a'); text('乗りかえ', 18, 14, 130, 34, 'goth', '#fff'), text('0円', 156, 8, 84, 46, 'goth', YEL), text('学生は三年間 月990円', 16, 296, w - 32, 36, 'goth', '#fff', { stretch: 1.4 }); }],
-    ['自販機 百円', machine('#e2b21a', '#c22318', 'ぜんぶ 100円', false)],
+    ['自販機 百円', machine('#e2b21a', '#c22318', 'ぜんぶ 100円', false, 4)],
   ];
   Q.forEach(([name, body], i) => cell('Q', i, (i % 8) * 256, Math.floor(i / 8) * 362, 256, 362, { name, lit: 1 }, body));
 
@@ -149,7 +151,7 @@ window.SHEETS.print = () => {
     ['準備中', (w, h) => { fill('#5a3a20', 0, 0, w, h), box(6, 6, 116, 116, '#2a180a', 3), text('準備中', 44, 14, 40, 100, 'boku', '#f6ead2', { upright: true }); }], ['営業中', (w, h) => { fill('#7a1a12', 0, 0, w, h), text('営業中', 40, 12, 48, 104, 'boku', '#fff', { upright: true }); }], ['閉店', note('本日閉店', 'またのお越しを')], ['臨時休業', note('臨時休業', '九月三日まで', '#fff', RED)],
     ['冷やし中華', (w, h) => { fill('#dff0f7', 0, 0, w, h), text('冷やし中華', 20, 10, 40, 108, 'yusei', BLU, { upright: true }), text('はじめました', 72, 14, 30, 104, 'yusei', RED, { upright: true }); }], ['移転', note('移転のお知らせ', '向かいのビル二階', '#fff')], ['チラシお断り', note('チラシ・勧誘', 'お断りします', YEL)], ['犬', (w, h) => { fill('#fff', 0, 0, w, h), text('ペット同伴', 10, 20, 108, 28, 'maru', GRN, { stretch: 1.4 }), text('テラス席へ', 14, 66, 100, 24, 'maru', INK, { stretch: 1.4 }); }],
     ['消火栓', (w, h) => { fill(RED, 0, 0, w, h), text('消火栓', 12, 38, 104, 46, 'goth', '#fff', { stretch: 1.4 }); }], ['駐輪禁止', (w, h) => { fill(W0, 0, 0, w, h), fill(RED, 0, 0, w, 40), text('駐輪禁止', 10, 8, 108, 26, 'goth', '#fff', { stretch: 1.4 }), text('撤去します', 14, 56, 100, 26, 'goth', INK, { stretch: 1.4 }), lines(2, 14, 98, 98, 12); }], ['ゴミ出し', note('ごみは朝8時', '月・木 可燃', '#e9f2e4')], ['火の用心', (w, h) => { fill('#fff', 0, 0, w, h), text('火の用心', 44, 8, 40, 112, 'boku', RED, { upright: true }); }],
-    ['一一〇番', (w, h) => { fill('#fff', 0, 0, w, h), fill(BLU, 0, 0, w, 34), text('ひったくり注意', 8, 7, 112, 20, 'goth', '#fff', { stretch: 1.6 }), text('110', 24, 46, 80, 44, 'latin', RED), text('朧警察署', 28, 102, 72, 16, 'ud', INK); }], ['犬のふん', note('フンは', '飼い主が持ち帰る', '#fff6c8', GRN)], ['剥がし跡', (w, h) => { fill('#cfc8b8', 0, 0, w, h); for (let k = 0; k < 40; k++) fill(`rgba(${rnd() < 0.5 ? '255,252,240' : '120,112,98'},.5)`, rnd() * w, rnd() * h, 8 + rnd() * 40, 2 + rnd() * 9); }], ['矢印', (w, h) => { fill('#fff', 0, 0, w, h), arrow(14, 44, 100, 46, RED), text('入口', 34, 82, 60, 34, 'goth', INK); }],
+    ['一一〇番', (w, h) => { fill('#fff', 0, 0, w, h), fill(BLU, 0, 0, w, 34), text('ひったくり注意', 8, 7, 112, 20, 'goth', '#fff', { stretch: 1.6 }), text('110', 24, 46, 80, 44, 'latin', RED), text('朧警察署', 28, 102, 72, 16, 'ud', INK); }], ['犬のふん', note('フンは', '飼い主が持ち帰る', '#fff6c8', GRN)], ['色あせた貼紙', (w, h) => { down(w, h, '#e9e2cd', '#ddd2b6'), text('空室あり', 12, 12, 104, 34, 'goth', '#8f8a80', { stretch: 1.4 }), fill('#cdb2a2', 10, 52, 108, 22), text('即入居 敷金なし', 16, 56, 96, 14, 'goth', '#efe8d6', { stretch: 1.6 }), lines(3, 14, 82, 96, 8, '#a8a294', 2), text('0000-31-4470', 14, 108, 100, 14, 'latin', '#8a867c'); for (let k = 0; k < 7; k++) { const x = rnd() * w, q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, 'rgba(120,100,70,0)'), q.addColorStop(1, 'rgba(110,90,60,.28)'), (g.fillStyle = q), g.fillRect(x, 0, 2 + rnd() * 7, h); } }], ['矢印', (w, h) => { fill('#fff', 0, 0, w, h), arrow(14, 44, 100, 46, RED), text('入口', 34, 82, 60, 34, 'goth', INK); }],
     ['階段', note('足元注意', '段差があります', YEL)], ['B1', (w, h) => { fill(INK, 0, 0, w, h), text('B1', 24, 18, 80, 60, 'latin', '#fff'), arrow(30, 98, 68, 26, '#fff'); }], ['会計', note('お会計は', '現金のみ')], ['いらっしゃい', (w, h) => { fill('#f3e2b8', 0, 0, w, h), text('お待ちの方は', 10, 22, 108, 24, 'yusei', INK, { stretch: 1.4 }), text('お名前を', 16, 58, 96, 28, 'yusei', INK), lines(1, 14, 104, 96, 1); }], ['AED', (w, h) => { fill('#e8541c', 0, 0, w, h), text('AED', 16, 20, 96, 50, 'latin', '#fff'), text('設置店', 30, 84, 68, 28, 'ud', '#fff'); }], ['免税', (w, h) => { fill('#fff', 0, 0, w, h), text('免税', 16, 14, 96, 54, 'goth', RED), text('TAX FREE', 14, 84, 100, 26, 'latin', RED); }], ['宅配', note('宅配便', '受付 18時まで', '#fff', GRN)], ['店長', note('アルバイト', '急募 即日', '#ffef9a', RED)],
   ];
   Y.forEach(([name, body], i) => cell('Y', i, (i % 16) * 128, 1478 + Math.floor(i / 16) * 128, 128, 128, { name, lit: 0 }, body));
@@ -169,6 +171,16 @@ window.SHEETS.print = () => {
     ['高圧', (w, h) => { fill(YEL, 0, 0, w, h), text('高圧危険', 10, 12, 108, 32, 'goth', RED, { stretch: 1.4 }); }], ['電話', plate('線 NW', '0418-22', '#dfe6ea', BLU)], ['信号', plate('信号', '1 - 182', '#e9ecee', BLU)], ['標識柱', plate('新宿区', 'No.1182', '#c9ccca')], ['黄黒', (w, h) => { fill(YEL, 0, 0, w, h); for (let k = -1; k < 6; k++) poly([[k * 32, h], [k * 32 + 16, h], [k * 32 + 36, 0], [k * 32 + 20, 0]], INK); }], ['路上喫煙', (w, h) => { fill('#fff', 0, 0, w, h), text('路上喫煙禁止', 6, 14, 116, 28, 'goth', RED, { stretch: 1.5 }); }], ['変圧器', (w, h) => { fill('#a9aeac', 0, 0, w, h), text('50', 34, 4, 60, 48, 'latin', '#1b3f8a'); }], ['避難所', (w, h) => { fill(GRN, 0, 0, w, h), text('避難場所', 8, 10, 82, 30, 'ud', '#fff', { stretch: 1.4 }), arrow(94, 28, 28, 22, '#fff'); }],
   ];
   Z.forEach(([name, body], i) => cell('Z', i, i * 128, 1990, 128, 56, { name, lit: 0 }, body));
+  // ---- I: the face of the box one asks for green with (what it says, the ring round its button); below it four strips: clear tape gone yellow, brown paper tape, grey cloth tape, the white inside of torn paper
+  cell('I', 0, 1920, 1222, 128, 256, { name: '押ボタン', lit: 0 }, (w, h) => {
+    const top = h - 44;
+    fill('#eeb90f', 0, 0, w, top), box(5, 5, w - 10, top - 10, '#a87c06', 1.5);
+    fill('#fbfaf4', 14, 14, w - 28, 84), text('横断するときは', 20, 19, w - 40, 15, 'ud', INK, { stretch: 1.4 }), text('ボタンを', 24, 38, w - 48, 24, 'ud', RED, { stretch: 1.3 }), text('押してください', 20, 66, w - 40, 22, 'ud', RED, { stretch: 1.5 });
+    fill('#1c1d1f', 14, 104, w - 28, 24), text('おまちください', 22, 108, w - 44, 16, 'ud', '#a23a24', { stretch: 1.5 });
+    disc(64, 160, 30, '#23211c'), disc(64, 160, 27, '#e7e4d8'), disc(64, 160, 21, '#3a1410');
+    text('歩行者用', 30, 196, 68, 13, 'ud', INK, { stretch: 1.5 });
+    ['#cdb684', '#b08a58', '#8c9092', '#f4f1e8'].forEach((c, k) => { fill(c, k * 32, top, 32, 44); for (let i = 0; i < 16; i++) fill(`rgba(${rnd() < 0.5 ? '255,250,235' : '60,46,26'},${k === 3 ? 0.05 : 0.14})`, k * 32, top + rnd() * 44, 32, 1 + rnd() * 3); });
+  });
   void CREAM;
   return K.done();
 };

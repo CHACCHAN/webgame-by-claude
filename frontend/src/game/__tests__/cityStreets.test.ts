@@ -134,8 +134,12 @@ describe('what stands along the streets', () => {
   it('hangs its wires from pole to pole, two points a place with the line\'s way and ± its radius', () => {
     const o = street();
     addRun(o, { t: RUN.wires, level: LEVEL.ground, p: 3, pts: [0, 0, 3000, 0, 6000, 0] }, () => 2, 5);
-    // (the bars were in the mesh of the small parts, solid: dashes from a few metres on)
-    expect(o.low.count).toBe(0);
+    // (the bars were in the mesh of the small parts, solid: dashes from a few metres on; solid are only the sleeves over the telephone's splices, near a pole)
+    const solid = o.low.count ? o.low.buffers().attributes.position.array : [];
+    for (let i = 0; i < solid.length; i += 3) {
+      expect(Math.min(solid[i] % 30, 30 - (solid[i] % 30)), 'from a pole').toBeLessThan(1.7);
+      expect(Math.abs(solid[i + 2])).toBeLessThan(0.3), expect(solid[i + 1]).toBeGreaterThan(2 + 5.4), expect(solid[i + 1]).toBeLessThan(2 + 6.2);
+    }
     const { attributes: { position: { array: P }, wire: { array: W } }, index } = o.wires.buffers(), n = P.length / 3;
     expect([n % 2, W.length, index.length % 6]).toEqual([0, 4 * n, 0]);
     let lines = 0;

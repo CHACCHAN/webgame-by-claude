@@ -69,7 +69,7 @@ window.KIT = (S = 2048) => {
   /** a painter's seal */
   const seal = (x, y, s, t) => { round(x, y, s, s, 3, '#b3201a'), text(t, x + s * 0.14, y + s * 0.1, s * 0.72, s * 0.8, 'boku', '#fbeee0', { upright: [...t].length > 1, stretch: 1.6 }); };
 
-  /** one cell: clipped, its mean colour noted. `spec`: name, lit (0: no light of its own), make (how it is built: `MAKE` in signs.ts), floor */
+  /** one cell: clipped, its mean colour noted. `spec`: name, lit (0: no light of its own), make (how it is built: `MAKE` in signs.ts), floor, ground (its colour, where the colourings go by it) */
   const cell = (region, i, x, y, w, h, spec, body) => {
     g.save();
     g.beginPath(), g.rect(x, y, w, h), g.clip();
@@ -81,7 +81,7 @@ window.KIT = (S = 2048) => {
     let r = 0, gr = 0, b = 0;
     for (let k = 0; k < d.length; k += 4) (r += lin(d[k])), (gr += lin(d[k + 1])), (b += lin(d[k + 2]));
     const n = d.length / 4, f = (v) => +(v / n).toFixed(3);
-    out.push({ r: region, i, name: spec.name, mean: [f(r), f(gr), f(b)], lit: spec.lit ?? 1, ...(spec.make ? { make: spec.make } : {}), ...(spec.floor ? { floor: spec.floor } : {}) });
+    out.push({ r: region, i, name: spec.name, mean: [f(r), f(gr), f(b)], lit: spec.lit ?? 1, ...(spec.make ? { make: spec.make } : {}), ...(spec.floor ? { floor: spec.floor } : {}), ...(spec.ground ? { ground: spec.ground } : {}) });
   };
   /** the picture, whole and at half its size */
   const done = () => {
