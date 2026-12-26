@@ -7,7 +7,7 @@ const { NodeIO } = lib('@gltf-transform/core');
 const { dequantize } = lib('@gltf-transform/functions');
 const { ALL_EXTENSIONS } = lib('@gltf-transform/extensions');
 const { MeshoptDecoder } = lib('meshoptimizer');
-const { Matrix4, Box3, Vector3, Triangle } = lib('three');
+const { Matrix4, Box3, Vector3, Triangle } = lib('three/src/Three.Core.js');
 
 // Each side of the lamp is located at its surface centroid (CarModel.deriveAnchors).
 async function inspect(io, file) {

@@ -10,8 +10,8 @@ const lamps = { r34: [.55, .79, -2.16], s15: [.54, .785, -2.08], raijin: [.58, .
 
 // Axis convention of the car fits. Focal length in pixels at the original reference width.
 function photoPose(id) {
-  if (id === 'raijin') return [-1.6, 1.47, -3.48, .56, -.35, .02, 1160, [1280, 921]]; // estimated, r05
-  if (id === 'supra') return [-.89, 1.07, -2.98, .51, -.26, .18, 1700, [1280, 853]]; // detail only, r10
+  if (id === 'raijin') return [-1.6, 1.47, -3.48, .505, -.329, .02, 1160, [1280, 921]]; // estimated, r05
+  if (id === 'supra') return [-.89, 1.07, -2.98, .50, -.263, -.395, 1800, [1280, 853]]; // detail only, r10
   const [file, key] = id === 'r34' ? ['fit/cams_ffd.json', 'r11'] : ['cams.json', 'r14'];
   return JSON.parse(fs.readFileSync(path.join(__dirname, 'fitdata', id, file))).cams[key];
 }
@@ -111,7 +111,10 @@ async function run(out, ...cars) {
               const c = g.camera, { f, roll, w, h } = pose;
               const focal = f * Math.min(1920 / w, 1080 / h);
               const fov = 360 / Math.PI * Math.atan(540 / focal);
-              const base = g.chase.fovBase, original = c.lookAt;
+              const base = g.chase.fovBase, original = c.lookAt, near = c.near;
+              // In the r14 pose the camera is across the road, with a guardrail
+              // between it and the car. Clip the foreground for this view alone.
+              if (g.player.sim.spec.id === 's15') c.near = 8;
               g.chase.fovBase = c.fov = fov;
               c.updateProjectionMatrix();
               const up = world([0, 1, 0]).sub(world([0, 0, 0])).normalize();
@@ -123,6 +126,7 @@ async function run(out, ...cars) {
               };
               window.endPose = () => {
                 c.lookAt = original;
+                c.near = near;
                 g.chase.fovBase = c.fov = base;
                 c.updateProjectionMatrix();
                 c.up.set(0, 1, 0);
