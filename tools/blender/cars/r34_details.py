@@ -46,6 +46,11 @@ def gtr(soup, place, k=1.0):
 def front_bumper(soup, L):
     b = P.front_bumper(L)
     soup.add('paint', b, both=True, group='front_bumper')
+    # the brow over the grille from behind: the driver's eye looks over the bonnet at its crest, and past a skin of one side only he saw
+    # the road, with the crest as a thin line hovering before the bonnet
+    T = b.T[((b.P[b.T][:, :, 1] > 0.650) & (b.P[b.T][:, :, 0] < 0.60)).all(1)]
+    ids, T = np.unique(T, return_inverse=True)
+    soup.add('paint', (b.P[ids] - b.N[ids] * 0.0025, -b.N[ids], T.reshape(-1, 3)[:, ::-1]), both=True, group='front_bumper')
     ring = b.rings[0]
     # the grille: a painted box with the mesh at its end, two small fins on its floor, the badge
     zg = lambda x: 2.185 - 0.10 * x * x
