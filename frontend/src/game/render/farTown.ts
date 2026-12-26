@@ -258,7 +258,14 @@ function lightPoints({ pos, col, power, anim }: TownLights, wheel: [number, numb
   return sprite;
 }
 
-/** the light on the towns' ground: a sheet over the land, light along the lit streets and in the lit blocks */
+/** how much of the land the roofs of a town hide where it is built up, and what they show of the night by themselves */
+const ROOFS = 0.92, UNLIT = [0.0009, 0.00095, 0.0011] as const;
+
+/**
+ * The towns' ground: a sheet over the land, light along the lit streets and in the lit blocks. Between them it hides the land: the
+ * woods, fields and screes of the hills' ground, seen from here at three degrees, lay under the lights as level blue slivers, and
+ * the town stood on rippled water. (The sheet stands in the air like any ground: its fog is the scene's.)
+ */
 function townGround(terrain: TerrainData, plans: Map<CityDef, ReturnType<typeof planTown>>, uniforms: { uIntensity: N; uWet: N }) {
   // ---- the plans, one after another in one picture
   const width = Math.max(...[...plans.values()].map((p) => p.nu)), height = [...plans.values()].reduce((s, p) => s + p.nv, 0);
@@ -295,7 +302,7 @@ function townGround(terrain: TerrainData, plans: Map<CityDef, ReturnType<typeof 
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geometry.setAttribute('cell', new THREE.Float32BufferAttribute(cell, 4));
   geometry.setIndex(index);
-  const mat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide });
+  const mat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
   mat.userData.reactive = 0;
   mat.map = map; // (seen by the course cache and by `disposeWorld`; read by texel below)
   const through: N = varying(lightTransmission(positionWorld as N) as N), range: N = length((positionWorld as N).sub(cameraPosition));
@@ -328,8 +335,10 @@ function townGround(terrain: TerrainData, plans: Map<CityDef, ReturnType<typeof 
     const q: N = c.xy.sub(0.5).toVar(), q0: N = floor(q).toVar(), g: N = smoothstep(0, 1, fract(q)).toVar();
     const live: N = mix(mix(plan(q0.x, q0.y).x, plan(q0.x.add(1), q0.y).x, g.x), mix(plan(q0.x, q0.y.add(1)).x, plan(q0.x.add(1), q0.y.add(1)).x, g.x), g.y);
     const light: N = lamps.mul(u.add(v).mul(0.012)).add(vec3(1.12, 0.93, 0.66).mul(live.pow(1.3)).mul(0.011));
-    const seen: N = mix(through, pow(through, TOWN_LIGHT.rain), uniforms.uWet);
-    return vec4(light.mul(c.z).mul(seen).mul(uniforms.uIntensity).mul(TOWN_LIGHT.ground).mul(smoothstep(140, 420, range)), 1);
+    // (the scene's fog takes `through` of it: in rain the drops send part of that on, as for the lamps)
+    const kept: N = mix(1, pow(through.max(0.001), TOWN_LIGHT.rain - 1), uniforms.uWet);
+    const share: N = c.z.mul(smoothstep(140, 420, range)).mul(uniforms.uIntensity.mul(1.25).min(1)).mul(ROOFS);
+    return vec4(light.mul(kept).mul(uniforms.uIntensity).mul(TOWN_LIGHT.ground / ROOFS).add(vec3(...UNLIT)), share);
   })();
   const mesh = new THREE.Mesh(geometry, mat);
   mesh.name = 'city-ground';
