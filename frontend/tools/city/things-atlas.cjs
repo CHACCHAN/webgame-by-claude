@@ -44,7 +44,7 @@ const CELLS = [
   ...SWATCHES.map((n) => [n, ...(SMALL.has(n) ? [64, 64] : [128, 128])]),
 ];
 // (what comes later finds its place after all the others: their places are in the model file, too, which then need not be built again)
-const LATER = [];
+const LATER = [['board16', 168, 252], ['board17', 168, 252]];
 
 /** each cell its place: the tallest first, each where it wastes least */
 function pack(...lists) {
@@ -491,6 +491,10 @@ async function draw(at, S, sheets, stands) {
   cell('plate', (c, w, h) => { flat(c, '#f2f2ee', 0, 0, w, h), text(c, '新宿区', 12, 4, 40, 9, 'kakub', '#1c3f8c'), text(c, 'あ 48-16', 5, 16, 54, 18, 'round', '#1c3f8c', { stretch: 1.4 }); }), each('plate', () => ({ a: 1, h: 0, r: 0.35, m: 0 }));
   const carried = (i, bg, fg, t, sub) => { cell(`box${i}`, (c, w, h) => { flat(c, bg, 0, 0, w, h), text(c, t, 10, 20, w - 20, 38, i ? 'round' : 'potta', fg), text(c, sub, 24, 66, w - 48, 13, 'kakub', fg); }), each(`box${i}`, (u, v, r, gg, b) => ({ c: mul([r, gg, b], 0.9 + 0.1 * fbm(u * 4, v * 4, 3, 405 + i) - 0.25 * smooth(0.6, 0.95, fbm(u * 7, v * 7, 3, 407)) * v), a: 1, h: 0, r: 0.34, m: 0 })); };
   carried(0, '#b81c14', '#ffffff', '出前一番町', '0000-31-7788'), carried(1, '#e9e8e2', '#1f7a4a', 'はこぶね', '配達中');
+
+  // … two more boards, before bars and taverns: whoever walks down a lane of them meets four kinds
+  chalk(16, (c, w, h) => { text(c, 'BAR', 34, 14, w - 68, 50, 'decol', W, { stretch: 1.5 }), rule(c, 76, w, Y), menu(c, w, 92, [['ハイボール', '五〇〇'], ['生ビール', '六〇〇'], ['焼酎 各種', '五〇〇'], ['おとおし', '三〇〇', G]], 32), rule(c, 228, w), text(c, 'お一人さま歓迎', 16, 242, w - 32, 26, 'yusei', P), text(c, '朝四時まで', 52, 276, w - 104, 20, 'yusei', W); });
+  chalk(17, (c, w, h) => { text(c, '日本酒', 14, 14, w - 28, 52, 'antique', W, { stretch: 1.3 }), text(c, '新酒 入りました', 28, 74, w - 56, 24, 'yusei', P), rule(c, 108, w); menu(c, w, 122, [['純米 朧', '七〇〇'], ['吟醸 山彦', '八五〇'], ['にごり', '六五〇']], 32); (c.strokeStyle = W), (c.lineWidth = 3), c.beginPath(), c.moveTo(70, 296), c.quadraticCurveTo(56, 262, 78, 248), c.lineTo(76, 232), c.lineTo(96, 232), c.lineTo(94, 248), c.quadraticCurveTo(116, 262, 102, 296), c.closePath(), c.stroke(), c.beginPath(), c.moveTo(128, 274), c.lineTo(158, 274), c.lineTo(152, 296), c.lineTo(134, 296), c.closePath(), c.stroke(); });
 
   // ------------------------------------------------------------------ the lit stands: the town's own projecting signs
   stands.forEach(([r, k], i) => { cell(`lit${i}`, (c, w, h) => { (c.imageSmoothingQuality = 'high'), c.drawImage(sheets[r], (k % 16) * 128, (r === 'V' ? 1024 : 1280) + Math.floor(k / 16) * 384, 128, 384, 0, 0, w, h); }), each(`lit${i}`, () => ({ a: 1, h: 0, r: 0.25, m: 0 })); });

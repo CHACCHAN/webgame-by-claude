@@ -243,6 +243,8 @@ function crosses(r: Rect, ax: number, az: number, bx: number, bz: number) {
   return t0 < t1;
 }
 
+/** the boards of taverns and bars: chalk on black */
+const TAVERN = [2, 16, 3, 17];
 /** how often a trade puts these out: a board or a poster by its door */
 const BOARD: Partial<Record<number, number>> = { [SHOP.ramen]: 0.7, [SHOP.izakaya]: 0.8, [SHOP.cafe]: 0.95, [SHOP.clothes]: 0.55, [SHOP.books]: 0.55, [SHOP.salon]: 0.85, [SHOP.flowers]: 0.7, [SHOP.bakery]: 0.85 };
 /** banners: how often, which cloth, up to how many */
@@ -295,6 +297,8 @@ export function strew(spots: Spots, a: Around): Float32Array {
 }
 
 class Strewer {
+  /** the boards by the doors: which, x, z */
+  private readonly said: number[] = [];
   private readonly out: number[] = [];
   /** the heights under what is being set down */
   private readonly high: number[] = [];
@@ -449,6 +453,17 @@ class Strewer {
     for (const at of [o, 0.34]) if (this.before(f, 'lit', u, at, Math.PI / 2, d, { look: sign, share: 0 }) >= 0) return;
   }
 
+  /** of these boards one that stands nowhere near yet, −1: every one does (the same words twice in one view are a copy) */
+  private fresh(of: readonly number[], x: number, z: number): number {
+    let best = -1, far = 13;
+    for (const look of of) {
+      let d = 40;
+      for (let i = 0; i < this.said.length; i += 3) if (this.said[i] === look) d = Math.min(d, Math.hypot(this.said[i + 1] - x, this.said[i + 2] - z));
+      if (d > far) (best = look), (far = d);
+    }
+    if (best >= 0) this.said.push(best, x, z);
+    return best;
+  }
   private shop(s: ShopSpot) {
     const { f, u0, u1, door, life } = s, kind = s.cell >> 1, d = this.dice(f.x(u0), f.z(u0), 2), w = u1 - u0, side = d.chance(0.5) ? 1 : -1;
     if (s.hall) return this.hall(s, d);
@@ -472,8 +487,8 @@ class Strewer {
     // ---- a board by the door: chalk on black, or a frame with a poster
     const p = BOARD[kind] ?? 0, morning = kind === SHOP.cafe || kind === SHOP.bakery || kind === SHOP.flowers;
     if (d.chance(p * (0.75 + 0.35 * life))) {
-      const look = s.cell - (s.cell >= 18 ? 6 : 4), poster = kind === SHOP.ramen || kind === SHOP.salon || kind === SHOP.clothes;
-      first(poster ? 'poster' : 'board', 0.36, 0.3, askew(0.35), { look, when: WHEN.night | (morning || d.chance(0.4) ? WHEN.dawn : 0) | (d.chance(0.35) ? WHEN.rain : 0) });
+      const own = s.cell - (s.cell >= 18 ? 6 : 4), poster = kind === SHOP.ramen || kind === SHOP.salon || kind === SHOP.clothes, look = this.fresh(kind === SHOP.izakaya ? TAVERN : [own, own ^ 1], f.x(door), f.z(door));
+      if (look >= 0) first(poster ? 'poster' : 'board', 0.36, 0.3, askew(0.35), { look, when: WHEN.night | (morning || d.chance(0.4) ? WHEN.dawn : 0) | (d.chance(0.35) ? WHEN.rain : 0) });
     }
     // ---- banners
     const flag = FLAG[kind];

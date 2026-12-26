@@ -22,15 +22,16 @@ const PLAIN = '#ffffff';
 const cycle = (colour: string, dark: boolean, front: 'basket' | 'hamper' | null): Look => ({ parts: front ? ['bicycle', front] : ['bicycle'], colour, swap: dark ? ['steel', 'black'] : undefined });
 const mama = (colour: string, dark = true): Look => ({ parts: ['bicycle', 'hamper', 'child', 'guard'], colour, swap: dark ? ['steel', 'black'] : undefined });
 const pot = (pot_: string, plant: string, leaf: Cell, colour = PLAIN): Look => ({ parts: [pot_, plant], colour, swap: ['leaf0', leaf] });
-const board = (part: string) => Array.from({ length: 16 }, (_, i): Look => ({ parts: [part], colour: PLAIN, swap: ['board0', `board${i}` as Cell] }));
+const board = (part: string, n: number) => Array.from({ length: n }, (_, i): Look => ({ parts: [part], colour: PLAIN, swap: ['board0', `board${i}` as Cell] }));
 
 /** by kind, then by look */
 const LOOKS: Record<ThingName, readonly Look[]> = {
   // (silver, black and wine red are what stands about most)
   bicycle: [cycle('#b4b8bc', false, 'basket'), cycle('#1b1c1f', true, 'hamper'), cycle('#5c1620', false, 'basket'), cycle('#1f3052', false, 'basket'), cycle('#cfc5a8', false, 'hamper'), cycle('#27402f', false, 'basket'), cycle('#d8dad8', true, 'basket'), cycle('#56636f', true, null)],
   mama: [mama('#1c1d20'), mama('#c9cbc8'), mama('#571a20'), mama('#24334d'), mama('#4b3a2a'), mama('#5b5f45'), mama('#a9adb0', false), mama('#3c4147')],
-  board: board('board'),
-  poster: board('poster'),
+  // (two for each kind of shop, and two more for bars)
+  board: board('board', 18),
+  poster: board('poster', 16),
   lit: stands.map((_, i) => ({ parts: ['lit'], colour: PLAIN, swap: ['lit0', `lit${i}` as Cell] })),
   flag: Array.from({ length: 11 }, (_, i) => ({ parts: ['flag', 'cloth'], colour: PLAIN, swap: ['flag0', `flag${i}` as Cell] })),
   pot: [pot('clay', 'low', 'leaf0'), pot('clay', 'low', 'leaf1'), pot('glazed', 'low', 'leaf2', '#23395c'), pot('square', 'low', 'leaf0', '#cfcdc4'), pot('glazed', 'low', 'leaf5', '#31463a'), pot('square', 'low', 'leaf6', '#5a3a28'), pot('clay', 'ivy', 'leaf7'), pot('glazed', 'low', 'leaf4', '#b9b4a4')],
