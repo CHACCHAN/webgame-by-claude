@@ -83,7 +83,9 @@ export function airLight(dir: Vec3) {
  * … over a way of `d` metres: in rain with what the towns light in it, as the sky behind has it (`skyRadiance`). Through rain nothing is
  * left of the land at a kilometre, and what one sees there is that lit air alone: without it the land under a town's glow was a dark blue
  * sheet with a ruler's edge against an orange sky, the woods on a far slope still that blue where the ground between them was not.
+ * The light grows with the way, for it is brightest where the town is: whole at one kilometre, sky, sea and shore below Oboro were one flat orange
+ * wall; like this the sky goes down softly into a dark valley with the town's lamps in it.
  */
 export function airAt(dir: Vec3, d: Float): Vec3 {
-  return airLight(dir).add(townsInRain(dir, smoothstep(60, 1100, d)));
+  return airLight(dir).add(townsInRain(dir, smoothstep(300, 4000, d)));
 }
