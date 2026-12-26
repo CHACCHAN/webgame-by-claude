@@ -539,10 +539,11 @@ def mask(name):
         mid = j[1] + S * (.002 + .010 * step(1.0, 1.35, np.abs(th)))
         y = mid + (y - mid) * (1 - .22 * end) * (1 - .92 * ear)
         return np.stack([0 * y, y, 0 * y + h0[2]], -1), level(th)
-    # (one mask for young and old, over whichever nose stands out further; it is stretched from the tip of the nose to the
-    # cheeks and the chin, and shows nothing of what lies between)
-    c, aged = (Cover('mask', (96, 64), way, .22).meet(fine(f'{sex}:{q}')) for q in ('a', 'old'))
-    face = np.maximum(c.r, aged.r)
+    # (one mask for all of them, over whichever face stands out furthest at each place: over the first and the old one alone the
+    # broader cheeks came through it; it is stretched from the tip of the nose to the cheeks and the chin, and shows nothing of
+    # what lies between)
+    c, *others = (Cover('mask', (96, 64), way, .22).meet(fine(q)) for q in FACES if sexof(q) == sex)
+    face = np.max([c.r, *(o.r for o in others)], 0)
     out = face
     for axis, n in ((0, 9), (1, 4)):
         out = np.max([np.take(out, np.clip(np.arange(out.shape[axis]) + i, 0, out.shape[axis] - 1), axis) for i in range(-n, n + 1)], 0)

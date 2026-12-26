@@ -31,6 +31,7 @@ import people_body as B  # noqa: E402
 import people_cut  # noqa: E402
 import people_shapes as S  # noqa: E402
 import people_walk as W  # noqa: E402
+from people_head import arc  # noqa: E402
 from people_fit import LEVELS, TUBES, grid, outwards  # noqa: E402
 
 #: the atlas' width, and how high it may get
@@ -184,6 +185,48 @@ def blots(made):
         soft = np.maximum(ndimage.gaussian_filter(q, 1.6), .70)
         q = q * (1 - low) + np.maximum(np.minimum(q, soft + .06), soft - .04) * low
         t['ao'] = q[:, m:2 * m].astype(np.float32)
+
+
+def napes(made):
+    """
+    Below the last locks the skin was painted as hair down to one height, and as dark as under them: a black collar on a fair-haired man, a cut edge on
+    everybody else. A nape's hair is short, lies in the light and ends in single ones.
+    """
+    for it in made['head']:
+        sex, t = it['name'][0], it['tubes']['head']
+        P, uv = t['levels'][0]['P'].astype(float), t['levels'][0]['uv']
+        n, m = t['b'].shape
+        at = np.meshgrid(np.interp((np.arange(n) + .5) / n, uv[:, 0, 1], np.arange(len(uv))), np.interp((np.arange(m) + .5) / m, uv[0, :, 0], np.arange(uv.shape[1])), indexing='ij')
+        th, g = arc(np.stack([ndimage.map_coordinates(P[..., k], at, order=1) for k in range(3)], -1), sex)
+        rng = np.random.default_rng(7)
+        hairs = ndimage.gaussian_filter1d(rng.normal(0, 1, m), .7, mode='wrap') * 1.6 + ndimage.gaussian_filter1d(rng.normal(0, 1, m), 9, mode='wrap') * 2.5
+        # (behind; over the ears and before them it stays as it was)
+        behind = np.clip((np.abs(th) - 1.75) / .35, 0, 1)
+        ends = -.0815 + .0032 * hairs[None]
+        cut = np.clip((g - ends) / .0050 + .5, 0, 1)
+        t['b'] = (t['b'] * (1 - behind * (1 - cut))).astype(np.float32)
+        light = behind * np.clip((-.052 - g) / .030, 0, 1)
+        t['bright'] = (t['bright'] * (1 - light) + np.maximum(t['bright'], .92) * light).astype(np.float32)
+    for it in made['hair']:
+        low = S.HAIR[it['name']]['low']
+        if 'locks' not in it['tubes'] or not np.isscalar(low) or low < -.10:
+            continue
+        # (and short locks end where the cut does: some went on down the neck, half in the skin, and what stood out of it were dark scraps)
+        cut = 0
+        for level in it['tubes']['locks']['levels']:
+            P, N = level['P'].astype(float), level['N'].astype(float)
+            th, g = arc((P[:, ::2] + P[:, 1::2]) / 2, it['name'][0])
+            under = (g < low - .004) & (np.abs(th) > 1.75)
+            rows = np.arange(len(P))
+            for i in np.nonzero(under.any(0))[0]:
+                k = int(under[:, i].argmax())
+                far = 0.0 if k == 0 else k - 1 + (g[k - 1, i] - low + .004) / max(g[k - 1, i] - g[k, i], 1e-6)
+                for c in (2 * i, 2 * i + 1):
+                    for A in (P, N):
+                        A[:, c] = np.stack([np.interp(rows * far / rows[-1], rows, A[:, c, e]) for e in range(3)], -1)
+                cut += 1
+            level['P'], level['N'] = P.astype(np.float32), N.astype(np.float32)
+        print('napes', it['name'], cut, 'strips cut')
 
 
 def shod(made):
@@ -442,6 +485,7 @@ if __name__ == '__main__':
     bands(made)
     blots(made)
     shod(made)
+    napes(made)
     where, first, second, used = pack(made)
     print('atlas', SIZE[0], 'x', used, flush=True)
     for l in range(LEVELS):
