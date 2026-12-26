@@ -154,9 +154,9 @@ function cropTint(far: boolean, beyond: Float, m1: Vec4, m2: Vec4, patch: Float)
  * sun and the moon draw both. Below the tree line no rain runs free over a bank: there the rills were a smeared curtain.
  */
 export const HILLSIDE = uniform(1);
-/** how much of the turf's tufts is seen on a steep face (quality ultra; live for a pair, 0 = without), and how far it hangs over the bare rock (m) */
+/** how much of the turf's tufts is seen on a steep face above the tree line (quality ultra; live for a pair, 0 = without), and how far it hangs over the bare rock (m) */
 export const TURF = uniform(1);
-const TURF_HANGS = 0.09;
+const TURF_HANGS = 0.1;
 
 /**
  * The wood that covers the land where single trees no longer do (quality ultra; live for a pair, 0 = without). From a few
@@ -261,15 +261,17 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     // (on a face half of what stood there has slid down, and grass and moss hold on where it lies: a photograph of turf beside one of rock, with
     // a ragged edge. Rock dyed green in soft clouds was a painting of a cutting)
     if (!look.fields) {
-      // Turf on a face is no carpet with an outline: towards the bare rock it breaks up into tufts, each hanging over what is below it, with its
-      // light on top and the dark under it. What grows a hand's breadth higher says where: there is its shade on the rock, and in the turf the
-      // underside of a tuft
-      const fine = masses(0.63, 1.9), above = masses(0.63, 1.9, TURF_HANGS), face = step(0.24, slope);
-      const lies = (n: Vec4) => n.r.sub(0.5).mul(0.62).add(n.g.sub(0.5).mul(0.38)) as Float;
-      const sward = (zone.b as Float).mul(0.7).add((near.r as Float).mul(0.3)).add(near.g.sub(0.5).mul(0.42)).add(near.b.sub(0.5).mul(0.25)).sub(0.57).toVar() as Float;
-      const here = sward.add(lies(fine).mul(TURF)).toVar() as Float, over = sward.add(lies(above).mul(TURF)).toVar() as Float, seen = face.mul(smoothstep(170, 60, dist)).mul(TURF);
-      held = step(0, here.add(loose.mul(0.5))).mul(face).toVar() as Float;
-      hangs = { shade: smoothstep(0, 0.07, over).mul(held.oneMinus()).mul(seen).toVar() as Float, tufts: clamp(here.sub(over).mul(5), -1, 1).mul(held).mul(seen).toVar() as Float };
+      const face = step(0.24, slope), sward = (zone.b as Float).mul(0.7).add((near.r as Float).mul(0.3)).add(near.g.sub(0.5).mul(0.55)).add(near.b.sub(0.5).mul(0.35)).sub(0.57).toVar() as Float;
+      if (look.ridge) {
+        // Turf on a bare face is no carpet with an outline: along its edge it breaks up into tufts, each hanging over what is below it, with its
+        // light on top and the dark under it. What grows a finger's breadth higher says where: there is its shade on the rock, and in the turf the
+        // underside of a tuft. (Weaker than the patches themselves: as strong as they, it was a soldier's jacket; litter under trees has no tufts)
+        const open = TURF.mul(float(1).sub(floorW)).toVar();
+        const lies = (n: Vec4) => n.r.sub(0.5).add(n.g.sub(0.5)).mul(0.25).mul(open) as Float;
+        const here = sward.add(lies(masses(0.63, 2.6))).toVar() as Float, over = sward.add(lies(masses(0.63, 2.6, TURF_HANGS))).toVar() as Float, seen = face.mul(smoothstep(170, 60, dist)).mul(open);
+        held = step(0, here.add(loose.mul(0.4))).mul(face).toVar() as Float;
+        hangs = { shade: smoothstep(0, 0.045, over).mul(held.oneMinus()).mul(seen).toVar() as Float, tufts: clamp(here.sub(over).mul(11), -1, 1).mul(held).mul(seen).toVar() as Float };
+      } else held = step(0, sward.add(loose)).mul(face).toVar() as Float;
     }
     const bare = over_(slope.mul(1.2).add(zone.g.mul(0.42)).add(cut.mul(0.08)) as Float, 0.68).mul(held ? float(1).sub(held) : 1) as Float;
     const turf = look.grass === 'grass' ? kind('grass', 0.072, 0.078, 0.027) : either(over_(zone.a as Float, 0.52), kind('grass', 0.068, 0.071, 0.033), kind('twigs', 0.085, 0.084, 0.04));
