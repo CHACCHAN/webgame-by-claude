@@ -273,11 +273,20 @@ def strands(made):
             if name == 'm:parted':
                 # (and one single lock lay across the brow, its end a black dot between the eyes)
                 under |= (th > 1.5) & (th < 1.98) & (g < .016) | (th > 1.1) & (th < 1.98) & (g < .004) | (th < .5) & (g < .062)
+            if name == 'w:tied':
+                # (combed back it goes over the ear and behind it, never through it; the few locks at the temple end beside the eye, each at its own height: longer they lay half
+                # in the cheek as dark blocks; no single lock like a scar on the brow)
+                each = np.random.default_rng(3).uniform(-1, 1, th.shape[1])
+                under |= (th > 1.15) & (th < 1.80) & (g < .024 + .006 * each) | (th < 1.2) & (g < -.012 + .016 * each) | (th < .55) & (g < .056)
             for i in np.nonzero(under.any(0))[0]:
                 to = max(k[int(under[:, i].argmax())] - 1 / FINE, 0)
+                near = np.round(np.arange(n) * to / (n - 1)).astype(int)
                 for c in (2 * i, 2 * i + 1):
                     for A in (P, N):
                         A[:, c] = np.stack([np.interp(np.arange(n) * to / (n - 1), np.arange(n), A[:, c, e]) for e in range(3)], -1)
+                    # (and it moves with the bones of where it is now: with those of where it was, a head bent forward drew it out again, a row of dashes on the nape)
+                    for key in ('bones', 'w', 'cls'):
+                        level[key].reshape(*level['P'].shape[:2], -1)[:, c] = level[key].reshape(*level['P'].shape[:2], -1)[near, c]
                 cut += 1
             level['P'], level['N'] = P.astype(np.float32), N.astype(np.float32)
         print('strands', name, cut, 'cut,', round(most * 1000), 'mm too high')
