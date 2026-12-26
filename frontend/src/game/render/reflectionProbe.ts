@@ -518,9 +518,9 @@ export function probeTrace(P: N, D: N, first: N | null = null, lit = false): N {
         Break();
       });
       // (behind something: the last place before its outline is where every such ray looks. Halved as coarsely as above it leapt to and fro by up
-      // to a degree: a strip of wall stood beside itself twenty-five times in a taxi's panes. Where the walks begin at different places nobody sees it)
+      // to a degree: a strip of wall stood beside itself twenty-five times in a taxi's panes. In coats and panes only: elsewhere nobody sees it, and every road would carry the code)
       const closer = { name: 'closer', start: int(0), end: int(CLOSER), type: 'int', condition: '<' } as const;
-      if (!first)
+      if (lit && !first)
         Loop(closer, () => {
           const mid: N = lo.add(hi).mul(0.5).toVar();
           If(look(mid).x.greaterThan(0), () => {

@@ -5,6 +5,7 @@ import { Fn, If, abs, attribute, cameraPosition, cross, dot, float, fract, fwidt
 import { cityFronts } from '../../render/cityLight';
 import { footprint, imageShift, noImage } from '../../render/mirrorMotion';
 import { probeLevel, probeLight, probeMirror, probeNear, probeTrace, probing, reachAgain } from '../../render/reflectionProbe';
+import { wetness } from '../../render/weather';
 import { IN_CUBE, OUT_OF_CUBE, trafficSurroundings } from './surroundings';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -51,6 +52,8 @@ const FAR_OFF = 5.4, ROUNDS = 2;
 const RIM = 0.4;
 /** up to this roughness bright metal shows as sharp an image as a coat */
 const BRIGHT = 0.13;
+/** the cube's level a wet road is mirrored at: some ten degrees wide */
+const WET_ROAD = 6.6;
 /**
  * How the vehicle went since the last picture, for the motion of the images in it (`mirrorMotion.ts` `imageShift`, its `way`): round the pixel's own
  * place, so that the numbers stay small. (A turn from one picture to the next is so small that it is a vector.)
@@ -92,7 +95,9 @@ export const mirrored = (gloss: N, level: number, whole = true, metal: { colour:
         if (whole) {
           const found: N = probeTrace(P, R, null, true).toVar();
           far.assign(found.x);
-          dim.assign(max(sharp, found.y));
+          // (a wet road's glare points at whoever looks: taken from the player's place it is a star round the place below him, and a bumper
+          // that showed it sharp looked crumpled)
+          dim.assign(max(max(sharp, found.y), wetness.mul(smoothstep(0, 0.16, R.y.negate())).mul(WET_ROAD)));
         } else for (let k = 0; k < ROUNDS; k++) far.assign(reachAgain(P, R, far, float(FAR_OFF), true).clamp(2, 200));
         light.assign(mix(light, probeLight(P, R, far, dim, true).mul(USED), share));
         if (metal)
