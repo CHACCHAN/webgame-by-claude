@@ -17,7 +17,7 @@ import { CarVisual, TAIL_LAMP } from './render/CarVisual';
 import { jetLightSources } from './render/jetGround';
 import { REAR_LIGHT, rearLightSources } from './render/rearGround';
 import { clearing } from './render/instancing';
-import { canopyDay, canopyFace, crownDepth, crownFill, crownGlow, crownRelief, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, firmCrowns, leafCrisp, leafDepth, sunflecks, turnedCards, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
+import { canopyDay, canopyFace, crownDepth, crownFill, crownGlow, crownRelief, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, firmCrowns, leafCrisp, leafDepth, boughGaps, sunflecks, turnedCards, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
 import { WALLS } from './render/weatheredConcrete';
 import { DISTANT_WOOD, WOOD_RELIEF, HILLSIDE } from './render/terrainMaterial';
 import { LITTER } from './render/litter';
@@ -372,6 +372,7 @@ export class Game {
   readonly crownRelief = crownRelief;
   readonly leafCrisp = leafCrisp;
   readonly leafDepth = leafDepth;
+  readonly boughGaps = boughGaps;
   /** leaves cut out by chance where frames are gathered over time (`render/vegetation.ts`), and the weather on the walls (`render/weatheredConcrete.ts`): live, for a pair */
   readonly softLeaves = softLeaves;
   readonly firmCrowns = firmCrowns;

@@ -581,6 +581,8 @@ const LEAF_GRAIN = 26;
  * twig by twig, each only while it is wider than a pixel. The leaves beside a gap that `streetLeaves` cuts are the dark ones. Live for a pair (0 = without).
  */
 export const leafDepth = uniform(1).setGroup(renderGroup);
+/** the gaps `streetLeaves` cuts into a town's boughs (live, 0 = without) */
+export const boughGaps = uniform(1).setGroup(renderGroup);
 const leafByLeaf = (veg: N, leaf: N): N =>
   Fn(() => {
     const at: N = uv(), card: N = floor(veg.a.mul(255).add(0.5)).mul(7), wide: N = max(fwidth(at.x), fwidth(at.y)).mul(LEAF_GRAIN).toVar();
@@ -600,13 +602,16 @@ const streetLeaves = (leaf: N, veg: N, least: N): N =>
     // (`veg.a` is one number for the whole card, in steps of 1/255)
     // (a leaf smaller than a pixel is no hole and no leaf any more: there the speckle rests and the crown closes, or its gaps crawled as white specks
     // before every lit sign)
-    const fine: N = smoothstep(0.35, 1.1, max(fwidth(at.x), fwidth(at.y)).mul(LEAF_GRAIN)).toVar();
+    const wide: N = max(fwidth(at.x), fwidth(at.y)).mul(LEAF_GRAIN).toVar(), fine: N = smoothstep(0.35, 1.1, wide).toVar();
     const rank: N = speckle(at.mul(LEAF_GRAIN).add(floor(veg.a.mul(255).add(0.5)).mul(7))).sub(0.5).mul(float(1).sub(fine)).toVar();
     const p: N = positionView;
     const facing: N = p.dFdx().cross(p.dFdy()).normalize().dot(p.normalize()).abs();
     // (the bark lies in the texture's lowest quarter: wood is round)
     const turned: N = float(1).sub(smoothstep(0.2, 0.38, facing.add(rank.mul(0.15)))).mul(step(at.y, 0.75));
-    return leaf.greaterThan(least.mul(float(1).sub(fine.mul(0.3))).add(rank.mul(0.4)).add(turned));
+    // (from 20 m on a whole bough is one card, and its leaves lie so close that it was one solid lobe, a maple leaf as long as an arm: every sixth
+    // leaf is gone there, and through the gap one sees the dark of the crown)
+    const gone: N = step(0.2, rank).mul(smoothstep(0.12, 0.3, wide)).mul(boughGaps);
+    return leaf.greaterThan(least.mul(float(1).sub(fine.mul(0.3))).add(rank.mul(0.4)).add(turned).add(gone));
   })();
 
 const remaining = (end: N, band: N, lod: N): N => end.sub(lod).div(band.max(0.001)).saturate();
