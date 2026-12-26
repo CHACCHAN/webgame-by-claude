@@ -404,8 +404,8 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
   const macro = layerTexture('macro'), slow: N = texture(macro, q.div(vec2(11, 17)));
   let metalness: N = is(STUFF.metal).mul(0.35).add(is(STUFF.rust).mul(0.2));
   let col: N = paint.mul(slow.r.mul(0.36).add(0.8));
-  // (how much smoother the rain makes it: what lies flat holds the water)
-  let soaks: N = flat.mul(0.35).add(0.15);
+  // (how much smoother the rain makes it: what lies flat holds the water; plaster, cloth, a door's mat drink it: they get dark, not smooth)
+  let soaks: N = flat.mul(0.35).add(0.15).mul(float(1).sub(is(STUFF.plaster).mul(0.75)));
   // (concrete's skin; a block wall's courses at a distance and at lower qualities are worked out plainly below)
   const skin: N | null = close?.fine ? (masonry(stuff, g, q, flat) as N).toVar('cityMasonry') : null;
   let rough: N = float(0.88).sub(is(STUFF.metal).mul(0.4)).sub(is(STUFF.glass).mul(0.76)).sub(is(STUFF.tile).mul(0.3)).sub(is(STUFF.roofTile).mul(0.25)).sub(is(STUFF.paint).add(is(STUFF.fan)).mul(0.42));
