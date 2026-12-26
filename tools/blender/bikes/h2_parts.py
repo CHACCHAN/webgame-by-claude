@@ -57,7 +57,7 @@ def mirrors(soup):
     lip = np.array(sk.rounded([(-.0780, -.0278), (.0780, -.0200), (.0780, .0200), (-.0780, .0278)], .010, 7)) * (1.030, 1.075)
     soup.add('mirror_shell', pk.tube(at + lip[:, :1] * M[0] + lip[:, 1:] * M[1] - M[2] * .0556, .0034, 6, closed=True), both=True, group='mirrors')
     way = np.array([(-.034, .0110, .0545), (.020, .0100, .0325), (.060, .0085, .0130)]) @ M + at
-    way = c._catmull(way, 12)
+    way = c._catmull(way, 6)
     soup.add('lens_turn', pk.sweep(way, np.broadcast_to(M[1], way.shape), sk.rounded([(-.004, -.0045), (.004, -.0045), (.004, .0045), (-.004, .0045)], .002, 2)), group='indicators', both=True)
 
 
@@ -140,7 +140,7 @@ def dash(soup):
     c.cast(soup, 'plastic', f, at - (.125, .095, .095), at + (.125, .095, .095), 0.0042, group='dash', name='dash')
     # the stay behind it, up to the cowl
     for s in (-1, 1):
-        soup.add('steel_dark', pk.tube(c._catmull(np.array([(s * .050, .925, .545), (s * .062, .900, .610), (s * .055, .870, .700)]), 9), .0060, 10), group='dash')
+        soup.add('steel_dark', pk.tube(c._catmull(np.array([(s * .050, .925, .545), (s * .062, .900, .610), (s * .055, .870, .700)]), 6), .0060, 8), group='dash')
     R.pipe(soup, 'hose', [(.0, .925, .545), (.010, .880, .560), (.015, .820, .520)], .0055, 8, group='dash')
 
 

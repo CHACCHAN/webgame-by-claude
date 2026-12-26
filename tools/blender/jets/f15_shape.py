@@ -204,7 +204,7 @@ def canopy_frames(seats=1):
     for mx, my in ((0.0, yt_b - 0.06), (a_b * 0.62, yf_b + (yt_b - yf_b) * 0.68), (-a_b * 0.62, yf_b + (yt_b - yf_b) * 0.68)):
         p.box('frame', mx - 0.032, mx + 0.032, my - 0.014, my + 0.014, ZN - (BOW + 0.055), ZN - (BOW + 0.025), bevel=0.007, seg=3)
         # the glass, towards the pilot
-        p.box('chrome', mx - 0.027, mx + 0.027, my - 0.0095, my + 0.0095, ZN - (BOW + 0.0565), ZN - (BOW + 0.05), bevel=0.003, seg=2)
+        p.box('chrome', mx - 0.027, mx + 0.027, my - 0.0095, my + 0.0095, ZN - (BOW + 0.0565), ZN - (BOW + 0.05))  # (no bevel: its corners fell together on the file's grid)
         # The stems meet the second bow, just inside the glass.
         d = BOW + 0.07
         a, yf, _ = canopy_foot(d, seats)
