@@ -38,6 +38,7 @@ import { BLADE_FOREST, BLADE_LOOK, MOTORWAY_GRASS, bladeGrass, sowVerge, type Ve
 import { PassPower, POWERED } from './passPower';
 import { buildAutobahnScenery } from './autobahnScenery';
 import { GROUND_BACK } from './beamPattern';
+import { crossLines } from './crossLine';
 import { plainPavement, receiveVehicleShade, type ShadeBody } from './vehicleShade';
 import type { ImageClear, MovingLamps } from './wetRoad';
 import { LensShapes, lensMaterial, METAL } from './structureMaterials';
@@ -1150,19 +1151,7 @@ function buildSigns(
   }
 
   // start & finish lines on the road (their gates are tougeStructures.ts'; the cones on the shoulders went on 12-03)
-  for (const s of [track.startS, track.finishS]) {
-    const i = Math.round(s);
-    const hw = track.width[i] / 2 + SHOULDER + 0.6;
-    const yaw = track.heading[i];
-    track.pointAt(i, 0, p);
-    // painted line across the road
-    const lineMat = new THREE.MeshBasicMaterial({ color: '#f0f0f0' });
-    const line = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2 - 1.2, 0.4), lineMat);
-    line.rotation.x = -Math.PI / 2;
-    line.rotation.z = -yaw;
-    line.position.set(p.x, p.y + 0.03, p.z);
-    group.add(line);
-  }
+  group.add(crossLines(track, [track.startS, track.finishS]));
 
   // curve mirrors (カーブミラー)
   const mirrorPole = new THREE.MeshStandardMaterial({ color: '#e46a1c', roughness: 0.5 });
