@@ -53,9 +53,9 @@ export class Layer {
   private turn = 0;
   /**
    * A convex piece `P` (x, z), with coordinates `uv` = o + A · (x, z): [u0, ux, uz, v0, vx, vz], on the ground of the
-   * `kinds` (bits). `lift` (cm) keeps it over what it lies on.
+   * `kinds` (bits). `lift` (cm) keeps it over what it lies on. `as`: the kind of ground it shows, where that is not what it lies on.
    */
-  lay(P: number[], uv: ArrayLike<number>, kinds: number, mark: number, shade: number, lift = 0.4) {
+  lay(P: number[], uv: ArrayLike<number>, kinds: number, mark: number, shade: number, lift = 0.4, as?: number) {
     const m = this.m;
     if (this.seen.length < m.kind.length) this.seen = new Int32Array(m.kind.length);
     const turn = ++this.turn;
@@ -97,7 +97,7 @@ export class Layer {
         this.pos.push(x / 100, (ya + (yb - ya) * u + (yc - ya) * v + lift) / 100, z / 100);
         const w = own ?? this.normal(x, z);
         this.nor.push(w[0], w[1], w[2]);
-        this.area.push(k, mark, shade, 0);
+        this.area.push(as ?? k, mark, shade, 0);
         this.at.push(uv[0] + uv[1] * x + uv[2] * z, uv[3] + uv[4] * x + uv[5] * z);
       }
       for (let q = 1; q + 1 < n; q++) {

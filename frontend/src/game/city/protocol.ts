@@ -8,6 +8,8 @@ export interface Hello {
   /** where the files are, and the stamp of their content (they are cached for a week) */
   base: string;
   stamp: string;
+  /** the stamp of the parks' ways (`parks.ts`), if there are any */
+  parks?: string;
   /** how lively each quarter is by night (0 … 1), by its index */
   life: number[];
   /** what is written on the guide signs and beside the signals */

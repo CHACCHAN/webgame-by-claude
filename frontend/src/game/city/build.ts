@@ -19,6 +19,7 @@ import { straightened } from './kerbLines';
 import { bankShrubs, parkShrubs } from './bankGreen';
 import { moundsOf, tellYards } from './mounds';
 import { nearness } from './nearness';
+import { layWays, tread } from './parks';
 import { Solids, Wires, hash, linear, small, type Buffers } from './mesh';
 import { drops } from './relief/drops';
 import { Relief as Parts } from './relief/parts';
@@ -119,10 +120,10 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const laid = letDown(tile), m = triangulate(tile, h, laid), yellow = near?.roads ? kerbPaint(near.roads, corner[0], corner[1]) : undefined;
   // (where the kerb is let down for those who cross it bears no paint)
   const paint = yellow && ((x: number, z: number) => (laid.drops && laid.drops.at(x, z) > 0.15 ? 0 : yellow(x, z)));
-  const g = groundMesh(m, h, false, corner, paint), { kinds, raise } = rasterOf(m, h);
+  const g = groundMesh(m, h, false, corner, paint), { kinds, raise } = rasterOf(m, h), trodden = tread(kinds, RASTER, STEPS, tile);
   const layer = new Layer(m, (x, z) => upAt(h, x, z)), cell = (TILE * 100) / RASTER;
   digs(layer, tile.borders, seed, tile.glyphs);
-  covers(layer, tile, seed);
+  covers(layer, tile, seed), layWays(layer, tile);
   kerbs(layer, laid.drops?.borders ?? tile.borders, seed, paint);
   const kindAt = (x: number, z: number) => (x < 0 || z < 0 || x >= TILE * 100 || z >= TILE * 100 ? -1 : kinds[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] & 127);
   tactile(layer, tile, kindAt);
@@ -190,7 +191,9 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const mound = near && moundsOf(sheet, k);
   if (mound) tellYards(ground.buffers.attributes.area.array, ground.buffers.attributes.position.array, ground.buffers.index, g.kind.length, mound, spots);
   if (planted) {
-    const place = { h, houses: tile.buildings, kindAt, y: over, corner, spots, posts: street.posts, mound };
+    // (a park's way is no yard: beside it stand shrubs, on it none)
+    const walked = !trodden ? kindAt : (x: number, z: number) => { const k = kindAt(x, z); return k >= 0 && trodden[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] ? KIND.pavement : k; };
+    const place = { h, houses: tile.buildings, kindAt: walked, y: over, corner, spots, posts: street.posts, mound };
     bankShrubs(place, things), parkShrubs(place, things);
   }
   if (near) weeds({ houses: tile.buildings, stops: out.stops, posts: street.posts, feet, kindAt, y: over, corner, alive, spots }, street.low);

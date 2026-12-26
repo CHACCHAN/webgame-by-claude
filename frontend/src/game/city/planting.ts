@@ -6,6 +6,7 @@ import { KIND, LEVEL, PER, PROP, RUN, SHEET, TILE, TREE, type Run, type Sheet, t
 import { MARK, PIT_GRATE, PIT_SOIL, type Layer } from './paving';
 import { Dice, STUFF, hash, paint, type Solids } from './mesh';
 import { parkTrees } from './parkGreen';
+import { offWays } from './parks';
 
 /**
  * The species by TREE (`format.ts`): the model (tools/blender/nature/<id>.py) and, measured on it at its own size (m),
@@ -86,6 +87,9 @@ const FAR = 12;
 /** the most a crown is led away from a wall, per metre of height */
 const LEAN = 0.07;
 
+/** m a park's tree keeps from the edge of a way */
+const ASIDE = 0.9;
+
 /** The trees of one tile. The same for the tile up close and for the sheet it is seen in from afar. */
 export function treesOf(sheet: Sheet, k: number): Tree[] {
   const tile = sheet.tiles[k], out: Tree[] = [];
@@ -131,7 +135,7 @@ export function treesOf(sheet: Sheet, k: number): Tree[] {
     for (const h of houses) if (Math.abs(h.x - x - ox) < h.r + far && Math.abs(h.z - z - oz) < h.r + far) far = nearest(h.ring, true, x + ox, z + oz, far)?.[0] ?? far;
     return far;
   };
-  const mapped = out.length, taken = (x: number, z: number) => out.slice(0, mapped).some((t) => Math.hypot(t.x - x, t.z - z) < 4);
+  const mapped = out.length, taken = (x: number, z: number) => out.slice(0, mapped).some((t) => Math.hypot(t.x - x, t.z - z) < 4) || offWays(tile, x, z, ASIDE) < ASIDE;
   for (const t of parkTrees(tile, X, Z, wallAt, taken)) {
     out.push({ ...t, p: t.species * 8 + 5, lx: (hash(X + t.x, Z + t.z, 1) - 0.5) * 0.1, lz: (hash(X + t.x, Z + t.z, 2) - 0.5) * 0.1, kerb: null, strip: false, wall: Infinity });
   }
@@ -183,6 +187,10 @@ export function beds(l: Layer, tile: Tile, trees: readonly Tree[], iron: boolean
  */
 export function azaleas(r: Run, y: (x: number, z: number) => number, seed: number, out: number[]) {
   const tall = r.t === RUN.fence, n = r.pts.length / 2, wide = tall ? 0.52 : Math.max(0.4, r.p / 10 - 0.1), rows = !tall && wide > 1 ? 2 : 1, d = new Dice(seed ^ 0x51f), step = tall ? 0.72 : 0.62, own = STREET_TREES[TREE.shrub].reach * 2;
+  let whole = 0;
+  for (let i = 1; i < n; i++) whole += Math.hypot(r.pts[2 * i] - r.pts[2 * i - 2], r.pts[2 * i + 1] - r.pts[2 * i - 1]) / 100;
+  // (what a crossing or a gate has left of a strip: a single bush in the middle of a pavement)
+  if (!tall && whole < 2.6) return;
   // (nobody clips a whole street alike: a strip reaches to the knee or, in two tiers, to the hip, only a wide one stays low; here and there a bush is new)
   const high = d.range(0.9, 1.12), gap = d.range(0, 0.07), hip = rows === 1 && d.chance(0.45), tiers = tall || hip ? 2 : 1, lift = tall ? 0.5 : d.range(0.2, 0.36);
   for (let q = 0; q < rows * tiers; q++) {

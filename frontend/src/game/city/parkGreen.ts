@@ -5,7 +5,7 @@ import { KIND, TREE, TILE, type Tile } from './format';
 import { hash } from './mesh';
 
 /** m between two trees of a wood, and how far each may stand off its place in the row */
-const EVERY = 7.8, OFF = 2.6;
+const EVERY = 7.8, OFF = 3.4;
 /** m free to where one walks, to a carriageway or rails, to water, to other planted ground, to a wall */
 const FREE = { path: 1.1, road: 1.7, water: 0.9, green: 0.4, wall: 2.6 };
 /** ground that bears trees */

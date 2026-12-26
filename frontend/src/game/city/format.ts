@@ -307,6 +307,8 @@ export interface Tile {
   runs: Run[];
   floors: Floor[];
   parts: Part[];
+  /** the ways through its parks (cm; not in the sheet's file: `parks.ts` puts them in) */
+  ways?: { kind: number; wide: number; pts: number[] }[];
 }
 export const emptyTile = (mid = KIND.lot as number): Tile => ({ mid, borders: [], buildings: [], lines: [], bars: [], glyphs: [], props: [], runs: [], floors: [], parts: [] });
 
@@ -790,4 +792,6 @@ export interface CityIndex {
   crossings: Record<string, number[]>;
   /** stations, parks, shrines, public buildings, streets: names for the map and for finding (m; a long street has more than one) */
   places: { name: string; kind: 'station' | 'park' | 'sight' | 'public' | 'street'; x: number; z: number }[];
+  /** the stamp of the parks' ways (`parks.bin`, written by `tools/city/parks.ts` after the pack); none: the parks have none */
+  parks?: string;
 }

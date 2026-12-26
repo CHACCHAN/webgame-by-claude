@@ -71,6 +71,9 @@ The pictures are made by scripts of ours, run by hand (`FONTS=<dir of the OFL fo
 The traffic's cars for the distance (`npx tsx tools/traffic-wrap.ts`) and the four lines' trains
 (`npx tsx tools/traffic-trains.ts`) are baked from the game's own models → `public/models/traffic/`. The private line's
 train is a model of the town's own: `tools/blender/traffic/commuter.py` writes its three files itself (the call: its header).
+The parks' ways, lamps and benches: `CITY_SRC=… npx tsx tools/city/parks.ts` (half a minute, **after every new pack**, which writes the index anew without them):
+the map's footways over wood and lawn → `parks.bin` and its stamp in `index.json`; `src/game/city/parks.ts` lays them. 新宿御苑 and the graveyards are locked by night: no lamps.
+
 **After every new pack** `npx tsx tools/traffic-stops.ts`: the bus stops' poles for the traffic → `src/game/city/traffic/busStops.json`,
 and `npx tsx tools/city/crosswalks.ts` (a minute): the crossings with a light, for the traffic, and those nobody uses →
 `src/game/city/people/crosswalks.json`, `shut.json`; the latter also after a change of how the lanes are woven
