@@ -78,7 +78,8 @@ export function tintsOf(r: Region, i: number): readonly number[] {
   const wrong = (c: Rgb) => {
     const [x, y, z] = c.map(Math.sqrt), most = Math.max(x, y, z), least = Math.min(x, y, z), s = (most - least) / most, d = most - least || 1;
     const hue = most === x ? ((y - z) / d + 6) % 6 : most === y ? (z - x) / d + 2 : (x - y) / d + 4;
-    return s > 0.24 && ((hue > 4.08 && hue < 5.6) || (hue > 2.5 && hue < 3.35) || (hue > 0.95 && hue < 2.6 && c[1] > 0.24));
+    // (a plate's mean has much white lettering in it: what looks violet on it hardly is one by the numbers)
+    return (s > (r === 'N' ? 0.12 : 0.24) && hue > 4.08 && hue < 5.6) || (s > 0.24 && ((hue > 2.5 && hue < 3.35) || (hue > 0.95 && hue < 2.6 && c[1] > 0.24)));
   };
   const grey = Math.max(...mean) - Math.min(...mean) < 0.06, light = 0.3 * mean[0] + 0.59 * mean[1] + 0.11 * mean[2];
   for (const t of grey ? [5, 6, 11] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) {
