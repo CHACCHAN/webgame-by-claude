@@ -23,20 +23,22 @@ def sheet(series, indices):
     prefix = 'h5' if series == 'H5' else ''
     width, gutter = 940, 18
     rows = []
-    for key in indices:
+    for name in indices:
+        key = '6' if name == 'deck' else name
         stats, ref = OBS[key], FILES[int(key)]
-        x, y, w, h = stats['crop']
+        x, y, w, h = stats['roof_crop' if name == 'deck' else 'crop']
         photo = ImageOps.exif_transpose(Image.open(WORK/'ref'/f'{int(key):02d}.jpg'))
         crop = photo.resize(stats['size'], Image.Resampling.LANCZOS).crop((x, y, x+w, y+h))
-        views = [Image.open(WORK/(prefix+stage)/f'{key}.png') for stage in ('before', 'after')]
+        views = [Image.open(WORK/(prefix+stage)/f'{name}.png') for stage in ('before', 'after')]
         assert all(v.size == (w, h) for v in views)
+        label = '鉄道博物館の展示車。屋根の比較   /   ' if name == 'deck' else ''
         rows.append((row(views + [crop], width),
-                     f"{int(key):02d}   {ref['title'][5:]}   /   {ref['author']}   /   {ref['licence']}   /   Wikimedia Commons（トリミング）"))
+                     f"{int(key):02d}   {label}{ref['title'][5:]}   /   {ref['author']}   /   {ref['licence']}   /   Wikimedia Commons（トリミング）"))
     canvas = Image.new('RGB', (3*width + 4*gutter, 115+sum(r[0].height+65 for r, _ in rows)), '#101820')
     draw = ImageDraw.Draw(canvas)
     title = ImageFont.truetype(FONT, 34)
     small = ImageFont.truetype(FONT, 23)
-    for i, label in enumerate(['変更前    519a489a', '変更後    確認用', '実車    同じカメラ位置・画角の推定']):
+    for i, label in enumerate(['変更前    519a489a', '変更後    確認用', '参考写真    撮影位置・画角は推定']):
         draw.text((gutter+i*(width+gutter), 25), series+'   /   '+label, font=title, fill='#d5f9ec')
     y = 92
     for pics, caption in rows:
@@ -48,5 +50,5 @@ def sheet(series, indices):
     canvas.save(WORK/f'{series}.jpg', quality=95, subsampling=0)
 
 
-sheet('E5', ['0','3','8'])
+sheet('E5', ['0','3','8','deck'])
 sheet('H5', ['10','2'])

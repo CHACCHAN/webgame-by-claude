@@ -1,6 +1,7 @@
 """Blender -t 4 -b --factory-startup -P review.py -- decoded.glb OUT 0,3,8,10,zebra
 The camera is shifted, not re-aimed, to render the same crop as the reference.
-Pass 'chase' or 'roof' too for roof inspections. No photograph is read here.
+Pass 'deck' for the roof in 06, 'chase' or 'roof' for the in-service views.
+No photograph is read here. Put 'zebra' last as it replaces the body paint.
 """
 import json
 import math
@@ -44,10 +45,13 @@ def reflected_stripes(mat):
 
 
 def render_pose(sc, key, path):
+    crop = 'roof_crop' if key == 'deck' else 'crop'
+    if key == 'deck':
+        key = '6'
     obs = json.loads((HERE/'observations.json').read_text())[key]
     c = json.loads((HERE/'bundle.json').read_text())['cameras'][key]
     w, h = obs['size']
-    x, y, cw, ch = obs['crop']
+    x, y, cw, ch = obs[crop]
     eye = c[:3]
     yaw, pitch, roll, f = c[3:]
     d = K.B(math.sin(yaw)*math.cos(pitch), math.sin(pitch), math.cos(yaw)*math.cos(pitch))
@@ -86,7 +90,7 @@ def main():
     }
     for key in poses.split(','):
         path = out / f'{key}.png'
-        if key.isdigit():
+        if key.isdigit() or key == 'deck':
             render_pose(sc, key, path)
             continue
         sc.camera.data.shift_x = sc.camera.data.shift_y = 0
