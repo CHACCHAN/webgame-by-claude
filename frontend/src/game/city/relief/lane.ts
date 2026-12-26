@@ -175,9 +175,8 @@ export function lane(r: Relief, { f, l, face, lid, H, age, doors, kitchen, roomy
       const y1 = y + e.range(1, 1.9);
       line(r, f, 'cables', m, y1, top - y1, false, { dirt }), r.on(f, 'pull', m, y1 - 0.05, 0, { dirt, sx: 0.7, sy: 0.8, sz: 0.7 }), hold(y1 - 0.2, top);
     } else if (kind === 'plate') {
-      // an advertisement of enamelled iron, thirty summers old
       const y0 = y + e.range(1.35, 1.6);
-      note!(e.chance(0.7) ? 'E' : 'A', e.int(14), m, y0, 0.31, 0.83, 0.75 + 0.25 * e.next()), hold(y0 - 0.05, y0 + 0.9), r.stain(f, STAIN.rust, m, y0 - 0.3, 0.35, 0.7, 0.3 + 0.5 * age);
+      enamel(note!, m, y0, e), hold(y0 - 0.05, y0 + 0.9), r.stain(f, STAIN.rust, m, y0 - 0.3, 0.35, 0.7, 0.3 + 0.5 * age);
     } else {
       const y0 = y + e.range(1.3, 1.5), i = e.pick(homes ? HOMES : YARDS), s = i === 22 ? e.range(0.14, 0.28) : e.pick([0.21, 0.297]);
       note!('Y', i, m, y0, s, s, 0.6 + 0.4 * e.next()), hold(y0 - 0.02, y0 + 0.32);
@@ -186,6 +185,12 @@ export function lane(r: Relief, { f, l, face, lid, H, age, doors, kitchen, roomy
     u += 2 * w + e.range(0.12, 0.75) + (rare && e.range(0.3, 1) * rare);
   }
   return count;
+}
+
+/** an advertisement of enamelled iron, thirty summers old */
+function enamel(note: NonNullable<Lane['note']>, u: number, y: number, e: Dice) {
+  const tall = e.chance(0.6);
+  note(tall ? 'E' : 'A', e.int(tall ? 14 : 16), u, y, tall ? 0.31 : 0.33, tall ? 0.83 : 0.66, 0.75 + 0.25 * e.next());
 }
 
 /** a kitchen's flue of sheet iron, `s` m wide: out of the wall from `from` on, flange after flange on brackets, `over` m past the wall's top, with what drips and blows from it */
@@ -239,7 +244,7 @@ export function overhead(r: Relief, { f, l, H, age, kitchen, clear, taken, cap, 
     else if (kind === 'box') r.on(f, 'pull', m, y + 0.2, 0, { dirt, tint: e.pick(TUBES), sx: e.range(0.8, 1.5), sy: e.range(0.8, 1.6), sz: e.range(0.7, 1.3) }), line(r, f, 'conduit', m, y + 0.32, Math.max(0.1, top - y - 0.3), false, { dirt, tint: hue }), taken.push([m - 0.05, m + 0.05, y, top]);
     else if (kind === 'vent') r.on(f, 'vent', m, y + 0.15, 0, { tint: cap, dirt }), r.stain(f, STAIN.drip2, m, y - 0.25, 0.3, 0.8, 0.3 + 0.6 * age);
     else if (kind === 'hood') r.on(f, 'hood', m, y + 0.2, 0, { tint: '#8d9294', dirt }), r.stain(f, STAIN.soot, m, y, 0.7, 1, 0.3 + 0.5 * age);
-    else if (kind === 'plate') note!(e.chance(0.5) ? 'E' : 'A', e.int(14), m, y + 0.05, 0.32, 0.86, 0.8 + 0.2 * e.next());
+    else if (kind === 'plate') enamel(note!, m, y + 0.05, e);
     else for (let k = 0; k < 2 + e.int(2); k++) line(r, f, k ? 'conduit' : 'lagged', m - 0.06 + 0.055 * k, y, top - y, false, { dirt, tint: k ? hue : '#d8d2c2' });
     taken.push([u, u + 2 * w, y - 0.02, y + has[kind][3]]), has[kind][0]--, (last = kind);
     u += 2 * w + e.range(0.1, 0.8);

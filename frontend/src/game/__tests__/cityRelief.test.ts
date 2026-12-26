@@ -4,9 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { buildNear, type NearTile } from '../city/build';
 import { KIND, PER, RUN, SHEET, TILE, decodeSheet } from '../city/format';
 import { groundUnit } from '../city/homes';
-import { Wires } from '../city/mesh';
+import { Dice, Wires } from '../city/mesh';
 import { Plane } from '../city/shops';
 import { drops } from '../city/relief/drops';
+import { HAS } from '../city/fronts';
+import type { Face, Look } from '../city/houses';
+import { lane, overhead, type Lane } from '../city/relief/lane';
 import { lines, tangle } from '../city/relief/lines';
 import { CORNER, PIECE, unpackShapes } from '../city/relief/files';
 import { NONE, PART, PARTS, PUT, Relief, SCALE, STAIN, STAIN_ROWS, type Part } from '../city/relief/parts';
@@ -144,6 +147,30 @@ describe("the houses' parts", () => {
       if (Math.abs(o) < 0.35 && q.y > d.y + 0.05 && q.y < d.y + 1.95 && Math.abs(u) < 0.4 + q.sx / 2 - 0.03) over++;
     }
     expect(over).toBe(0);
+  });
+
+  it("puts over a lane's shops what their kitchens need, past the signs, and on a house's side no more of a kind than it has", () => {
+    // a front of 9 m, its sign band up to 3.4 m, a board of somebody upstairs in its middle; the same as a dwelling's side wall
+    const f = new Plane(0, 0, 9, 0, 0, 9), look = { ground: 3.4, storey: 2.8, storeys: 2, life: 0.9, colour: '#c0b8a8' } as Look, board = [4, 5.2, 3.7, 6.2] as const;
+    const wall = (shop: boolean, seed: number) => {
+      const r = new Relief(), taken: Lane['taken'] = shop ? [[...board]] : [], notes: number[][] = [];
+      const clear: Lane['clear'] = (u0, u1, y0 = 0, y1 = 7) => u0 > 0.06 && u1 < f.L - 0.06 && taken.every(([p, q, a, z]) => u1 < p || u0 > q || y1 < a || y0 > z);
+      const own = { f, l: look, H: 7, age: 0.7, taken, clear, cap: '#ffffff', note: (_: string, __: number, u: number, y: number, w: number, h: number) => void notes.push([u - w / 2, u + w / 2, y, y + h]) };
+      if (shop) overhead(r, { ...own, kitchen: true }, new Dice(seed));
+      else lane(r, { ...own, kitchen: false, face: { has: HAS.home } as Face, lid: 3.4, doors: [], roomy: false, stands: [], floor: () => 0 }, new Dice(seed));
+      const { relief } = r.finish();
+      return { notes, all: Array.from({ length: relief.length / PUT }, (_, i) => read(relief, i)).filter((q) => q.part < 192).map((q) => ({ ...q, u: (q.x - f.x(0)) * f.rx + (q.z - f.z(0)) * f.rz })) };
+    };
+    let flues = 0, hung = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const { all, notes } = wall(true, seed);
+      hung += all.length, (flues += +all.some((q) => q.part === PART.elbow));
+      expect(all.filter((q) => q.u > board[0] && q.u < board[1] && q.y > board[2] && q.y < board[3])).toHaveLength(0);
+      for (const [a, b, c, d] of notes) expect(b < board[0] || a > board[1] || d < board[2] || c > board[3]).toBe(true);
+      const side = wall(false, seed).all, of = (p: Part) => side.filter((q) => q.part === PART[p]).length;
+      expect(of('gas')).toBeLessThanOrEqual(2), expect(of('meter')).toBeLessThanOrEqual(8), expect(side.length).toBeGreaterThan(8);
+    }
+    expect(flues).toBeGreaterThan(20), expect(hung / 40).toBeGreaterThan(12);
   });
 
   it('hangs more between the poles of a small street, and nothing across a house or a tree', () => {
