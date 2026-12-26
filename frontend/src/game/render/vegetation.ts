@@ -1093,7 +1093,7 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
   }
   // (the nearest level, whose light has the reflection environment in it, got a quarter of the sky the levels behind it get: in the shade the tree one
   // stood before was the blackest of its row, median 9 of 255 where the next had 21 and photographs 45)
-  const near: N = undergrowth ? null : canopySky(albedo, town).mul(mix(0.4, 1, leaf)).mul(float(1).sub(night)).mul(nearSky).mul(tree ? 0.65 : 0.3);
+  const near: N = undergrowth ? null : canopySky(albedo, town).mul(mix(0.4, 1, leaf)).mul(float(1).sub(night)).mul(nearSky).mul(tree ? (town ? 1 : 0.65) : 0.3);
   if (sky) (mat as N).emissiveNode = (near ? near.mul(sky.seen).add(amongLeaves(albedo, leaf, sky.glow)) : amongLeaves(albedo, leaf, sky.glow)).mul(through);
   else if (near && !compact) (mat as N).emissiveNode = near.mul(through);
   mat.metalness = 0;

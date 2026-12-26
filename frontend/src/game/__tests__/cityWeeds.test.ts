@@ -52,7 +52,7 @@ describe('the grass along a park\'s way', () => {
   const n = fringe({ tile, kindAt: (x, z) => (Math.abs(z - 6400) < 100 && x > 2000 && x < 9000 ? KIND.earth : KIND.green), y: () => 7, corner: [640, 1280] }, out);
   it('hangs over its edges in clumps and leaves its middle free', () => {
     const at = Array.from({ length: out.pos.n / 3 }, (_, i) => [out.pos.a[3 * i], out.pos.a[3 * i + 1], out.pos.a[3 * i + 2]]);
-    expect(n).toBeGreaterThan(200), expect(n).toBeLessThan(1000);
+    expect(n).toBeGreaterThan(400), expect(n).toBeLessThan(1500);
     expect(at.filter(([, , z]) => Math.abs(z - 64) < 0.95).length).toBeGreaterThan(20);
     for (const [x, y, z] of at) expect(Math.abs(z - 64)).toBeGreaterThan(0.7), expect(Math.abs(z - 64)).toBeLessThan(1.5), expect(y).toBeLessThan(7.2), expect(x).toBeGreaterThan(19.8), expect(x).toBeLessThan(90.2);
   });
