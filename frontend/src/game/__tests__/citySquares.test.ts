@@ -6,7 +6,7 @@ import { FORMAT, KIND, PER, PROP, SHEET, TILE, USE, decodeRoads, decodeSheet, ty
 import { heading } from '../city/people/ground';
 import { openRoof } from '../city/roofPlan';
 import { addHoardings, addNoses, hoarded } from '../city/squares';
-import { HEDGES, STATIONS, WAITING, onSquare, placeOf, postsOf, stationBodies, withStations } from '../city/stations';
+import { HEDGES, STATIONS, WAITING, onSquare, placeOf, queueOf, postsOf, stationBodies, withStations } from '../city/stations';
 import { Walls } from '../city/houses';
 import { Solids, Wires } from '../city/mesh';
 import type { StreetOut } from '../city/street';
@@ -121,6 +121,12 @@ describe.skipIf(!packed)('the squares before the stations', () => {
       expect(added, s.name).toBeGreaterThan(5);
     }
     expect(wrong).toEqual([]);
+  });
+  it('have the rails for those who queue for a taxi behind the kerb', () => {
+    for (const s of STATIONS) for (const [a, b] of queueOf(s, heading)) for (let k = 0; k <= 18; k++) for (const e of [-0.08, 0.08]) {
+      const [q, c] = heading(s.taxi[2]), x = a[0] + ((b[0] - a[0]) * k) / 18 + q * e, z = a[1] + ((b[1] - a[1]) * k) / 18 + c * e;
+      expect(FOOT, `${s.name} at ${x.toFixed(1)}, ${z.toFixed(1)}`).toContain(kindAt(x, z));
+    }
   });
   it('tell those who walk what stands in their way', () => {
     const bodies: number[][] = [];

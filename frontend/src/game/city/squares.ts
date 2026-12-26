@@ -10,7 +10,7 @@ import type { Box } from './roofPlan';
 import { bar, pipe, rounded } from './shapes';
 import { scrawl } from './scrawl';
 import { CASE, MAKE, SHOP, fascia, signUv, squareUv } from './signs';
-import { FRONTS, STATIONS, placeOf, postsOf, spanOf, type Station } from './stations';
+import { FRONTS, HALF_QUEUE, QUEUE, STATIONS, placeOf, postsOf, spanOf, type Station } from './stations';
 import type { StreetOut } from './street';
 import { PANE } from './glazing';
 
@@ -260,7 +260,7 @@ export function addStations(o: StreetOut, corner: readonly [number, number], til
     if (x < 0 || z < 0 || x >= tile || z >= tile) continue;
     // (v towards whoever reads it, u to his right)
     const f = frame(x, y(x, z), z, Math.cos(a), -Math.sin(a));
-    if (k === 'taxi') rank(o, f, x, z);
+    if (k === 'taxi') rank(o, f, x, z, s.taxi[3]);
     else if (k === 'map') quarter(o, f, x, z);
     else stall(o, f, stops);
   }
@@ -324,11 +324,12 @@ function gates(o: StreetOut, s: Station, f: Frame, stops: number[]) {
 }
 
 /** where the taxis wait: a lit board on a post, a rail for the queue */
-function rank(o: StreetOut, f: Frame, x: number, z: number) {
+function rank(o: StreetOut, f: Frame, x: number, z: number, mid: number) {
   const hang = hanging({ walls: o.faces }), uv = squareUv('taxi'), w = 0.72, h = w * 1.5;
   o.tall.tube(x, z, f.at(0, 0, 0)[1], f.at(0, 1.72, 0)[1], 0.045, 0.045, 10, INOX), f.box(o.tall, 0, 0, 1.62, 1.72 + h, w + 0.08, 0.16, WHITE);
   for (const e of [-1, 1]) hang(f.at((-e * w) / 2, 1.67, e * 0.084), f.at((e * w) / 2, 1.67, e * 0.084), h, uv, 0.85, 500 + e, 0.35);
-  for (const v of [-0.9, 0.9]) pipe(o.low, [f.at(0.8, 0, v), f.at(0.8, 0.78, v), f.at(4.4, 0.78, v), f.at(4.4, 0, v)], 0.022, 7, INOX), pipe(o.low, [f.at(2.6, 0, v), f.at(2.6, 0.78, v)], 0.022, 7, INOX);
+  const [a, b, c] = QUEUE;
+  for (const v of [mid - HALF_QUEUE, mid + HALF_QUEUE]) pipe(o.low, [f.at(a, 0, v), f.at(a, 0.78, v), f.at(c, 0.78, v), f.at(c, 0, v)], 0.022, 7, INOX), pipe(o.low, [f.at(b, 0, v), f.at(b, 0.78, v)], 0.022, 7, INOX);
   o.posts.push(x, z, 0.12, 2.6);
 }
 /** the map of the quarter on two legs */

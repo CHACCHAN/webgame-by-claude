@@ -17,8 +17,8 @@ export interface Station {
   deep: number;
   /** the machines and the gates stand to the left (−1) or the right */
   side: 1 | -1;
-  /** x, z and the way it faces (1/256 turns, as `Prop.a`): the taxis' board, the map */
-  taxi: readonly [number, number, number];
+  /** x, z and the way it faces (1/256 turns, as `Prop.a`): the taxis' board (and how far before it, m, the queue has its middle: a board at the kerb has it behind), the map */
+  taxi: readonly [number, number, number, number];
   map: readonly [number, number, number];
   /** a stall that sells papers and drinks: x, z, the way its counter looks */
   stall?: readonly [number, number, number];
@@ -26,9 +26,9 @@ export interface Station {
   open: readonly [number, number, number];
 }
 export const STATIONS: readonly Station[] = [
-  { name: 'west', x: -961.9, z: 941, dx: -0.1985, dz: 0.9801, long: 24, deep: 4.4, side: -1, taxi: [-969.8, 916.5, 184], map: [-969.2, 926.5, 184], stall: [-968.6, 960.5, 184], open: [-1000, 940, 45] },
-  { name: 'east', x: -810.5, z: 908.45, dx: -0.9948, dz: 0.1014, long: 22, deep: 4.4, side: 1, taxi: [-789.5, 861.4, 8], map: [-806.6, 893.6, 132], stall: [-801.2, 889.6, 132], open: [-808, 880, 32] },
-  { name: 'baba', x: -506.4, z: -1432.8, dx: -0.9426, dz: -0.334, long: 14.4, deep: 3.8, side: -1, taxi: [-507.6, -1445.6, 77], map: [-513.8, -1440.6, 114], open: [-500, -1445, 40] },
+  { name: 'west', x: -961.9, z: 941, dx: -0.1985, dz: 0.9801, long: 24, deep: 4.4, side: -1, taxi: [-969.8, 916.5, 184, -1.25], map: [-969.2, 926.5, 184], stall: [-968.6, 960.5, 184], open: [-1000, 940, 45] },
+  { name: 'east', x: -810.5, z: 908.45, dx: -0.9948, dz: 0.1014, long: 22, deep: 4.4, side: 1, taxi: [-789.5, 861.4, 8, 0], map: [-806.6, 893.6, 132], stall: [-801.2, 889.6, 132], open: [-808, 880, 32] },
+  { name: 'baba', x: -506.4, z: -1432.8, dx: -0.9426, dz: -0.334, long: 14.4, deep: 3.8, side: -1, taxi: [-507.6, -1445.6, 77, -0.6], map: [-513.8, -1440.6, 114], open: [-500, -1445, 40] },
 ];
 
 /** kind, number (`PROP`), x, z (m, city), the way it faces (1/256 turns) */
@@ -160,9 +160,17 @@ export function stationBodies(turn: (a: number) => readonly [number, number], pu
     const [w0, w1] = spanOf(s, FRONTS.wall), [g0, g1] = spanOf(s, FRONTS.gates);
     put(...placeOf(s, w0, 0.5), ...placeOf(s, w1, 0.5), 0.5), put(...placeOf(s, g0 + 0.5, 1.5), ...placeOf(s, g1 - 0.5, 1.5), 1);
     put(s.taxi[0], s.taxi[1], s.taxi[0], s.taxi[1], 0.3);
+    for (const [a, b] of queueOf(s, turn)) put(a[0], a[1], b[0], b[1], 0.12);
     for (const k of [-0.5, 0.5]) { const [x, z, a] = s.map, [q, c] = turn(a), X = x + c * k, Z = z - q * k; put(X, Z, X, Z, 0.2); }
     if (s.stall) { const [x, z, a] = s.stall, [q, c] = turn(a); put(x - c * 0.9, z + q * 0.9, x + c * 0.9, z - q * 0.9, 0.95); }
   }
+}
+/** m along the kerb from the taxis' board: where the two rails for those who queue begin, are held up and end; and how far from their middle each stands */
+export const QUEUE = [0.8, 2.6, 4.4] as const, HALF_QUEUE = 0.7;
+/** both rails from end to end (x, z; m, city) */
+export function queueOf(s: Station, turn: (a: number) => readonly [number, number]): readonly (readonly [readonly [number, number], readonly [number, number]])[] {
+  const [x, z, a, mid] = s.taxi, [q, c] = turn(a), at = (u: number, v: number) => [x + c * u + q * v, z - q * u + c * v] as const;
+  return [mid - HALF_QUEUE, mid + HALF_QUEUE].map((v) => [at(QUEUE[0], v), at(QUEUE[2], v)] as const);
 }
 /** whether a place belongs to the square before a station: nobody leaves a vehicle there */
 export const onSquare = (x: number, z: number) => STATIONS.some(({ open: [X, Z, r] }) => (x - X) * (x - X) + (z - Z) * (z - Z) < r * r);

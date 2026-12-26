@@ -9,7 +9,7 @@ import type { Board, Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, linear, paint, type Paint, type Solids, type V3 } from './mesh';
 import { dressing, passage, pasted } from './papers';
 import { bar } from './shapes';
-import { BLADES, CASE, FASCIAS, MAKE, SHOP, TENANTS, TINT, UPSTAIRS, burns, signCell, signUv, tintIn, tintsOf, type Region } from './signs';
+import { BLADES, CASE, FASCIAS, MAKE, SHOP, TENANTS, TINT, UPSTAIRS, burns, cellsOf, signCell, signUv, tintIn, tintsOf, type Region } from './signs';
 import { snack } from './snack';
 import type { Spots } from './things/spots';
 import stands from './things/stands.json';
@@ -78,6 +78,8 @@ function named(out: FrontOut, f: Plane, u: number, kind: number): readonly [Regi
   const k = fresh(out, 'sign', f, u, 170, (k) => 100 * kind + ((((c + turn[k % n]) % n) + n) % n)), [r, at, sq] = list[k % 100];
   return [r, dyed(out, f, u, r, at, kind === SHOP.store || kind === SHOP.drugs || kind === SHOP.bank), sq];
 }
+/** the plates' keys among the names, once and for all (written anew for every try they were half of this search) */
+const PLATE = Array.from({ length: cellsOf('N') }, (_, i) => `N${i}`);
 /** `n` tenants of a house of so many floors, none twice, the lowest first: plates of N. There are hundreds to a tile: each time whoever has his next plate farthest away */
 function tenants(out: FrontOut, f: Plane, u: number, d: Dice, n: number, storeys: number, life: number): number[] {
   const top = Math.min(9, storeys), list: number[] = [], [a, b] = squareOf(out, f, u), quarter = (a & 1) + 2 * (b & 1), x = f.x(u), z = f.z(u);
@@ -87,10 +89,10 @@ function tenants(out: FrontOut, f: Plane, u: number, d: Dice, n: number, storeys
     let i = pool[0], far = -1;
     // (132: farther away none can be)
     for (let q = 0; q < pool.length && far < 132; q++) {
-      const c = pool[(q + from) % pool.length], away = Math.min(nearest(out, 'N' + c, x, z), 120) + (((c + (c >> 2)) & 3) === quarter ? 12 : 0);
+      const c = pool[(q + from) % pool.length], away = Math.min(nearest(out, PLATE[c], x, z), 120) + (((c + (c >> 2)) & 3) === quarter ? 12 : 0);
       if (away > far && !list.some((v) => v % TINT === c)) (i = c), (far = away);
     }
-    if (far >= 0) hung(out, 'N' + i, x, z), list.push(dyed(out, f, u, 'N', i));
+    if (far >= 0) hung(out, PLATE[i], x, z), list.push(dyed(out, f, u, 'N', i));
   }
   return list.sort((a, b) => signCell('N', a).floor! - signCell('N', b).floor!);
 }
