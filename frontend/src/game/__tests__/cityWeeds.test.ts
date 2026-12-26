@@ -64,9 +64,9 @@ describe('the long grass round a park\'s trees', () => {
   it('stands against the roots, low, and not at a tree in the pavement', () => {
     const { n, at } = grow([tree(30, 40), tree(80, 40)]);
     expect(n).toBeGreaterThan(20), expect(n).toBeLessThan(100);
-    for (const [x, y, z] of at) expect(Math.hypot(x - 30, z - 40)).toBeLessThan(1.45), expect(y).toBeLessThan(7.3);
+    for (const [x, y, z] of at) expect(Math.hypot(x - 30, z - 40)).toBeLessThan(0.95), expect(y).toBeLessThan(7.35);
   });
   it('has an end: a wood full of trees gets no more of it than a tile may cost', () => {
-    expect(grow(Array.from({ length: 300 }, (_, i) => tree(3 + (i % 25) * 2, 4 + Math.floor(i / 25) * 8))).n).toBeLessThan(3700);
+    expect(grow(Array.from({ length: 300 }, (_, i) => tree(3 + (i % 25) * 2, 4 + Math.floor(i / 25) * 8))).n).toBeLessThan(4300);
   });
 });
