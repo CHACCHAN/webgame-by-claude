@@ -37,6 +37,8 @@ export interface StreetOut {
   lamps: number[];
   /** x, z, radius, height of what stops a vehicle */
   posts: number[];
+  /** built as the best quality shows it; false: with fewer sides, and without what only that one makes out (bolts, lugs, sleeves, a pole's steps' tips) */
+  fine?: boolean;
   /** azaleas stand in the planting strips (`planting.ts`) */
   planted?: boolean;
   /** where the level crossings' arms move: x, y, z, `a`, `p` of each post, and its arm is drawn by `traffic/CrossingGates.ts`; without it the arms stand up for good */

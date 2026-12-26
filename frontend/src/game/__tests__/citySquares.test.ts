@@ -1,0 +1,127 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { describe, expect, it } from 'vitest';
+import { RASTER, buildNear } from '../city/build';
+import { FORMAT, KIND, PER, PROP, SHEET, TILE, USE, decodeSheet, type Border, type Building, type Sheet } from '../city/format';
+import { heading } from '../city/people/ground';
+import { addHoardings, hoarded, openRoof } from '../city/squares';
+import { STATIONS, onSquare, placeOf, postsOf, stationBodies, withStations } from '../city/stations';
+import { Walls } from '../city/houses';
+import { Solids, Wires } from '../city/mesh';
+import type { StreetOut } from '../city/street';
+
+const PACK = new URL('../../../public/city/shinjuku/', import.meta.url).pathname, packed = existsSync(`${PACK}index.json`);
+const sheets = new Map<string, Sheet>();
+const sheetAt = (x: number, z: number) => {
+  const n = `${Math.floor(x / SHEET)}_${Math.floor(z / SHEET)}`;
+  if (!sheets.has(n)) sheets.set(n, withStations(decodeSheet(new Uint8Array(gunzipSync(readFileSync(`${PACK}${n}.bin`))))));
+  return sheets.get(n)!;
+};
+const near = new Map<string, NonNullable<ReturnType<typeof buildNear>>>();
+const tileAt = (x: number, z: number) => {
+  const i = Math.floor(x / TILE), j = Math.floor(z / TILE), key = `${i}_${j}`, s = sheetAt(x, z);
+  if (!near.has(key)) near.set(key, buildNear(s, (j - s.j * PER) * PER + (i - s.i * PER), () => 0.6, undefined, undefined, true, true)!);
+  return near.get(key)!;
+};
+const kindAt = (x: number, z: number) => {
+  const t = tileAt(x, z), i = Math.floor(((x - Math.floor(x / TILE) * TILE) / TILE) * RASTER), j = Math.floor(((z - Math.floor(z / TILE) * TILE) / TILE) * RASTER);
+  return t.kinds[j * RASTER + i] & 127;
+};
+const inside = (ring: readonly number[], x: number, z: number) => {
+  let odd = false;
+  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) if (ring[i + 1] > z !== ring[j + 1] > z && x < ((ring[j] - ring[i]) * (z - ring[i + 1])) / (ring[j + 1] - ring[i + 1]) + ring[i]) odd = !odd;
+  return odd;
+};
+const FOOT = [KIND.pavement, KIND.tarred, KIND.tiled, KIND.lot, KIND.island] as number[];
+
+describe('roofs on posts', () => {
+  const house = (w: number, d: number, more: Partial<Building> = {}): Building => ({ use: USE.other, storeys: 1, height: 36, base: 100, build: 1, town: 0, ring: [0, 0, 100 * w, 0, 100 * w, 100 * d, 0, 100 * d], roofs: [], walls: Array.from({ length: 4 }, () => ({ gap: 6, street: 0, set: 0 })), ...more }) as unknown as Building;
+  const roof = (b: Building) => openRoof(b, b.ring.map((v) => v / 100), (b.ring[2] * b.ring[5]) / 1e4);
+  it('are what the survey draws long, narrow and low, and nothing else', () => {
+    expect(roof(house(50, 2.6))).toMatchObject({ w: 50, d: 2.6 });
+    expect(roof(house(2.6, 50))).toMatchObject({ w: 50, d: 2.6 });
+    for (const b of [house(50, 2.6, { use: USE.house }), house(50, 2.6, { storeys: 2 }), house(50, 2.6, { height: 80 }), house(9, 2), house(14, 5), house(12, 4)]) expect(roof(b)).toBeNull();
+  });
+});
+
+describe('hoardings', () => {
+  const edge = (left: number, right: number, long: number): Border => ({ left, right, closed: false, pts: [0, 0, 100 * long, 0] });
+  const out = (): StreetOut => ({ tall: new Solids(), low: new Solids(), wires: new Wires(), faces: new Walls(), boards: { guides: [], plates: [] }, lamps: [], posts: [] });
+  it('stand round a site, inside its edge, where somebody walks or drives by', () => {
+    expect([edge(KIND.site, KIND.pavement, 20), edge(KIND.road, KIND.site, 20), edge(KIND.site, KIND.lot, 20), edge(KIND.site, KIND.road, 3), edge(KIND.pavement, KIND.road, 20)].map(hoarded)).toEqual([true, true, false, false, false]);
+    // (a → b runs along +x: its left is −z)
+    for (const [b, side] of [[edge(KIND.site, KIND.pavement, 20), -1], [edge(KIND.pavement, KIND.site, 20), 1]] as const) {
+      const o = out(), stops: number[] = [];
+      addHoardings(o, [b], () => 5, stops);
+      expect(stops.length % 6).toBe(0);
+      expect(stops.length).toBeGreaterThan(6);
+      let long = 0;
+      for (let i = 0; i < stops.length; i += 6) {
+        expect(stops[i + 1] * side).toBeGreaterThan(0);
+        expect(Math.abs(stops[i + 1])).toBeLessThan(0.3);
+        // (what is outside lies on the left of each)
+        expect(Math.sign(stops[i + 2] - stops[i])).toBe(side);
+        expect([stops[i + 4], stops[i + 5]]).toEqual([4.6, 8]);
+        long += Math.abs(stops[i + 2] - stops[i]);
+      }
+      expect(long).toBeCloseTo(20, 1);
+    }
+  });
+});
+
+describe.skipIf(!packed)('the squares before the stations', () => {
+  it('have their canopies at the foot of a wall, their posts on ground one walks on', () => {
+    expect(JSON.parse(readFileSync(`${PACK}index.json`, 'utf8')).format).toBe(FORMAT);
+    for (const s of STATIONS) {
+      expect(Math.hypot(s.dx, s.dz)).toBeCloseTo(1, 3);
+      const walls: number[] = [];
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const sheet = sheetAt(s.x + di * TILE, s.z + dj * TILE), i = Math.floor(s.x / TILE) + di - sheet.i * PER, j = Math.floor(s.z / TILE) + dj - sheet.j * PER, t = sheet.tiles[j * PER + i];
+        for (const b of t?.buildings ?? []) for (let k = 0, n = b.ring.length / 2; k < n; k++) {
+          const q = (k + 1) % n, X = (sheet.i * PER + i) * TILE, Z = (sheet.j * PER + j) * TILE, ax = X + b.ring[2 * k] / 100, az = Z + b.ring[2 * k + 1] / 100, ex = X + b.ring[2 * q] / 100 - ax, ez = Z + b.ring[2 * q + 1] / 100 - az, L = Math.hypot(ex, ez), f = ((s.x - ax) * ex + (s.z - az) * ez) / L;
+          if (f < 0 || f > L) continue;
+          // (seen from outside the wall runs from b to a)
+          if (Math.abs((s.x - ax) * ez - (s.z - az) * ex) / L < 0.4 && (-ex * s.dx - ez * s.dz) / L > 0.999) walls.push(L);
+        }
+      }
+      expect(Math.max(0, ...walls), s.name).toBeGreaterThan(s.long - 0.5);
+      for (const u of postsOf(s)) expect(FOOT, `${s.name} ${u}`).toContain(kindAt(...placeOf(s, u, s.deep - 0.4)));
+      expect(onSquare(s.x, s.z) || Math.hypot(s.x - s.open[0], s.z - s.open[1]) < s.open[2] + 5).toBe(true);
+    }
+  });
+  it('have nothing on a carriageway or in a wall', () => {
+    const wrong: string[] = [];
+    for (const s of STATIONS) {
+      const raw = decodeSheet(new Uint8Array(gunzipSync(readFileSync(`${PACK}${Math.floor(s.x / SHEET)}_${Math.floor(s.z / SHEET)}.bin`)))), all = sheetAt(s.x, s.z);
+      let added = 0;
+      all.tiles.forEach((t, k) => {
+        const more = t ? t.props.slice(raw.tiles[k]!.props.length) : [];
+        added += more.length;
+        for (const p of more) {
+          const x = (all.i * PER + (k % PER)) * TILE + p.x / 100, z = (all.j * PER + Math.floor(k / PER)) * TILE + p.z / 100, r = p.t === PROP.piece && p.p === 4 ? 0.9 : 0.3, [q, c] = heading(p.a);
+          if (p.x < 0 || p.z < 0 || p.x > TILE * 100 || p.z > TILE * 100) wrong.push(`${p.t}/${p.p} out of its tile`);
+          for (const [a, b] of [[0, 0], [r, 0], [-r, 0], [0, 0.3], [0, -0.3]]) if (!FOOT.includes(kindAt(x + c * a + q * b, z - q * a + c * b))) wrong.push(`${p.t}/${p.p} at ${x.toFixed(1)}, ${z.toFixed(1)}: on ${kindAt(x + c * a + q * b, z - q * a + c * b)}`);
+          if (t!.buildings.some((b) => inside(b.ring, p.x, p.z))) wrong.push(`${p.t}/${p.p} at ${x.toFixed(1)}, ${z.toFixed(1)}: in a house`);
+        }
+      });
+      expect(added, s.name).toBeGreaterThan(5);
+    }
+    expect(wrong).toEqual([]);
+  });
+  it('tell those who walk what stands in their way', () => {
+    const bodies: number[][] = [];
+    stationBodies(heading, (...b) => void bodies.push(b));
+    for (const s of STATIONS) for (const u of postsOf(s)) {
+      const [x, z] = placeOf(s, u, s.deep - 0.4);
+      expect(bodies.some(([ax, az, , , r]) => Math.hypot(ax - x, az - z) < 0.05 && r >= 0.2)).toBe(true);
+    }
+  });
+  it('are drawn: more of it than without', () => {
+    for (const s of STATIONS) {
+      const t = tileAt(s.x, s.z), X = Math.floor(s.x / TILE) * TILE, Z = Math.floor(s.z / TILE) * TILE, at = placeOf(s, 0, s.deep), p = t.tall.attributes.position.array;
+      let n = 0;
+      for (let i = 0; i < p.length; i += 3) if (Math.hypot(p[i] + X - at[0], p[i + 2] + Z - at[1]) < s.long / 2 + 1) n++;
+      expect(n, s.name).toBeGreaterThan(200);
+    }
+  });
+});

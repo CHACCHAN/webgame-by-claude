@@ -43,7 +43,7 @@ function band(out: Solids, x: number, y: number, z: number, h: number, r: number
   out.box(x + Math.sin(t) * (r + 0.02), z + Math.cos(t) * (r + 0.02), y + h - 0.004, y + h + 0.036, 0.05, 0.04, Math.cos(t), -Math.sin(t), ZINC, 63);
 }
 /** an insulator standing on an arm: white china in sheds, the wire's bed on top */
-const insulator = (out: Solids, x: number, y: number, z: number, k = 1) => turned(out, x, z, [[y, 0.022], [y + 0.03 * k, 0.055], [y + 0.06 * k, 0.03], [y + 0.085 * k, 0.06], [y + 0.115 * k, 0.034], [y + 0.14 * k, 0.05], [y + 0.18 * k, 0.026], [y + 0.185 * k, 0]], 7, PORCELAIN);
+const insulator = (out: Solids, x: number, y: number, z: number, fine: boolean) => turned(out, x, z, fine ? [[y, 0.022], [y + 0.03, 0.055], [y + 0.06, 0.03], [y + 0.085, 0.06], [y + 0.115, 0.034], [y + 0.14, 0.05], [y + 0.18, 0.026], [y + 0.185, 0]] : [[y, 0.03], [y + 0.07, 0.056], [y + 0.185, 0.02]], fine ? 7 : 5, PORCELAIN);
 
 /** where the lines run past a pole (m over the ground, to either side): `street.ts` hangs them there */
 export const LINES: readonly (readonly [number, number, number])[] = [[11.4, -0.75, 0.011], [11.4, 0.25, 0.011], [11.4, 0.75, 0.011], [8.95, 0.21, 0.014], [8.65, 0.21, 0.014], [6.1, 0.2, 0.03], [5.72, 0.17, 0.024]];
@@ -56,28 +56,28 @@ export function splice(low: Solids, at: (s: number) => V3, m: number, L: number,
 
 /** a utility pole of spun concrete, 12 m: what the power company has on it, and lower down the telephones' */
 export function pole(o: StreetOut, q: Placed, seed: number, power: number) {
-  const { x, y, z, a, p } = q, d = new Dice(seed), H = 11.75 + d.next() * 0.5, tall = o.tall, low = o.low, s = Math.sin(a), c = Math.cos(a), own = d.int(200);
+  const { x, y, z, a, p } = q, d = new Dice(seed), H = 11.75 + d.next() * 0.5, tall = o.tall, low = o.low, s = Math.sin(a), c = Math.cos(a), own = d.int(200), fine = o.fine !== false;
   const R = (h: number) => 0.17 - 0.07 * (h / H), to = (r: number, h: number, f: number): V3 => [x + c * r + s * f, y + h, z - s * r + c * f];
-  shaft(tall, x, y, z, 0, H, R(0), R(H), 16, own, SHAFT.concrete);
+  shaft(tall, x, y, z, 0, H, R(0), R(H), fine ? 16 : 11, own, SHAFT.concrete);
   tall.tube(x, z, y + H, y + H + 0.03, R(H) + 0.006, R(H) - 0.02, 12, PLASTIC);
   // ---- the arm of the high voltage across the street's direction, braced; its insulators
   const arm = 11.21, W = 1.76;
   tall.box(x + c * 0.13, z - s * 0.13, y + arm - 0.038, y + arm + 0.038, W, 0.075, s, c, ZINC, 63);
   for (const k of [-1, 1]) bar(tall, to(0.11, arm - 0.55, 0.02 * k), to(0.13, arm - 0.03, 0.55 * k), 0.013, 0.013, 4, ZINC);
-  for (const k of [-0.75, -0.25, 0.25, 0.75]) { const v = to(0.13, arm + 0.038, k); insulator(tall, v[0], v[1], v[2]); }
+  for (const k of [-0.75, -0.25, 0.25, 0.75]) { const v = to(0.13, arm + 0.038, k); insulator(tall, v[0], v[1], v[2], fine); }
   // the low voltage under it: racks with china reels on both sides
   for (const k of [-1, 1]) {
     bar(low, to(0, 9.08, R(9) * k), to(0, 9.08, 0.24 * k), 0.012, 0.012, 4, ZINC), bar(low, to(0, 8.52, R(9) * k), to(0, 8.52, 0.24 * k), 0.012, 0.012, 4, ZINC), bar(low, to(0, 8.45, 0.21 * k), to(0, 9.14, 0.21 * k), 0.009, 0.009, 4, ZINC);
-    for (const h of [8.65, 8.95]) { const v = to(0, h - 0.035, 0.21 * k); turned(low, v[0], v[2], [[v[1], 0.03], [v[1] + 0.02, 0.042], [v[1] + 0.035, 0.026], [v[1] + 0.05, 0.042], [v[1] + 0.07, 0.03]], 7, PORCELAIN); }
+    for (const h of [8.65, 8.95]) { const v = to(0, h - 0.035, 0.21 * k); fine ? turned(low, v[0], v[2], [[v[1], 0.03], [v[1] + 0.02, 0.042], [v[1] + 0.035, 0.026], [v[1] + 0.05, 0.042], [v[1] + 0.07, 0.03]], 7, PORCELAIN) : low.tube(v[0], v[2], v[1], v[1] + 0.07, 0.038, 0.038, 5, PORCELAIN, false); }
   }
   // steps for the linesman, from above a child's reach
-  for (let h = 1.8, k = 1; h < 10.6; h += 0.45, k = -k) bar(low, to(R(h) * 0.9 * k, h, 0), to((R(h) + 0.17) * k, h, 0), 0.009, 0.009, 5, BOLT), bar(low, to((R(h) + 0.165) * k, h, 0), to((R(h) + 0.17) * k, h + 0.035, 0), 0.009, 0.009, 4, BOLT);
+  for (let h = 1.8, k = 1; h < 10.6; h += 0.45, k = -k) bar(low, to(R(h) * 0.9 * k, h, 0), to((R(h) + 0.17) * k, h, 0), 0.009, 0.009, fine ? 5 : 3, BOLT), fine && bar(low, to((R(h) + 0.165) * k, h, 0), to((R(h) + 0.17) * k, h + 0.035, 0), 0.009, 0.009, 4, BOLT);
   if (p & 2) {
     // ---- transformers: one hung to the road's side, or two along the street
     const cans: [number, number][] = d.chance(0.6) ? [[0, 0.44]] : [[-0.45, 0.02], [0.45, 0.02]], h0 = 9.42, h1 = h0 + d.range(0.78, 0.98), r = d.range(0.22, 0.26), grey = paint(d.pick(['#a9aeac', '#b4b6b0', '#9aa19f']), STUFF.worn);
     for (const [i, [u, f]] of cans.entries()) {
       const v = to(u, h0, f), top = y + h1, l = Math.hypot(u, f);
-      turned(tall, v[0], v[2], [[v[1] - 0.012, r * 0.9], [v[1], r + 0.012], [v[1] + 0.03, r + 0.012], [v[1] + 0.035, r], [top - 0.05, r], [top - 0.045, r + 0.022], [top - 0.005, r + 0.022], [top + 0.05, r * 0.72], [top + 0.062, 0]], 14, grey);
+      turned(tall, v[0], v[2], [[v[1] - 0.012, r * 0.9], [v[1], r + 0.012], [v[1] + 0.03, r + 0.012], [v[1] + 0.035, r], [top - 0.05, r], [top - 0.045, r + 0.022], [top - 0.005, r + 0.022], [top + 0.05, r * 0.72], [top + 0.062, 0]].slice(...(fine ? [0] : [2])) as [number, number][], fine ? 14 : 9, grey);
       // the hanger between can and pole, the lugs it is lifted by, its number on a plate
       for (const h of [h0 + 0.16, h1 - 0.22]) bar(tall, to((u / l) * R(h) * 0.9, h, (f / l) * R(h) * 0.9), to((u / l) * (l - r), h, (f / l) * (l - r)), 0.03, 0.03, 4, ZINC);
       wrapped(o.faces, v[0], y, v[2], a, h0 + 0.42, 0.2, 0.1, r + 0.006, 'Z', (own + i) & 3 ? 14 : 8, own, 0.4);
@@ -106,8 +106,8 @@ export function pole(o: StreetOut, q: Placed, seed: number, power: number) {
   if (d.chance(0.45)) d.next(), d.next();
   if (d.chance(0.5)) {
     // (a coil: wound twice, a little out of round)
-    const m = d.range(5.15, 5.4), u0 = -way * (R(5) + 0.06), r = d.range(0.2, 0.26), n = 14;
-    pipe(low, Array.from({ length: 2 * n + 1 }, (_, i): V3 => { const t = (i / n) * Math.PI * 2, w = r * (i > n ? 1.07 : 0.97); return to(u0 - way * 0.01 * (i / n), m + Math.sin(t) * w * 1.12, Math.cos(t) * w); }), 0.011, 4, RUBBER);
+    const m = d.range(5.15, 5.4), u0 = -way * (R(5) + 0.06), r = d.range(0.2, 0.26), n = fine ? 14 : 9;
+    pipe(low, Array.from({ length: 2 * n + 1 }, (_, i): V3 => { const t = (i / n) * Math.PI * 2, w = r * (i > n ? 1.07 : 0.97); return to(u0 - way * 0.01 * (i / n), m + Math.sin(t) * w * 1.12, Math.cos(t) * w); }), 0.011, fine ? 4 : 3, RUBBER);
   }
   if (d.chance(0.55)) {
     const h = d.range(4.45, 4.8), v = to(way * (R(4.6) + 0.07), h, 0);
@@ -119,7 +119,7 @@ export function pole(o: StreetOut, q: Placed, seed: number, power: number) {
     const u = Math.sin(t), v = Math.cos(t), high = d.range(2.1, 2.7), r = d.pick([0.022, 0.03, 0.04]), run = (h: number, off: number): V3 => [x + u * (R(h) + off), y + h, z + v * (R(h) + off)];
     bar(low, run(0, r), run(high, r), r, r, 7, d.chance(0.6) ? PLASTIC : ZINC), pipe(low, [run(high - 0.02, r), run(3.6, 0.012), run(5.7 + k * 0.2, 0.012)], 0.011, 4, RUBBER);
   }
-  for (const [i, h] of [2.42, 3.32, 4.36, 5.68, 6.04, 7.3, 8.5, 9.05, 10.5].entries()) if (i > 2 || d.chance(0.6)) band(low, x, y, z, h, R(h), a + d.range(-2, 2));
+  for (const [i, h] of [2.42, 3.32, 4.36, 5.68, 6.04, 7.3, 8.5, 9.05, 10.5].entries()) if ((i > 2 || d.chance(0.6)) && (fine || i < 5)) band(low, x, y, z, h, R(h), a + d.range(-2, 2));
   // ---- the lamp of the street's own association
   if (p & 1) {
     const h = 5.1, r = 1.05, e = to(0, h, r), col = d.chance(0.5) ? paint('#8c9091', STUFF.worn) : LACK.cream;
@@ -347,15 +347,16 @@ export function phoneBox(o: StreetOut, q: Placed) {
 
 /** a guard pipe's posts and rails along these places (x, ground, z) */
 export function guardPipe(o: StreetOut, p: readonly (readonly [number, number, number])[], kind: number) {
-  const out = o.low, col = kind === 1 ? LACK.brown : kind === 2 ? LACK.grey : LACK.white, H = kind === 2 ? 1.1 : 0.8, rails = kind === 2 ? [H - 0.03, H * 0.5, 0.15] : [H - 0.09, H * 0.62, H * 0.3];
+  const out = o.low, fine = o.fine !== false, col = kind === 1 ? LACK.brown : kind === 2 ? LACK.grey : LACK.white, H = kind === 2 ? 1.1 : 0.8, rails = kind === 2 ? [H - 0.03, H * 0.5, 0.15] : [H - 0.09, H * 0.62, H * 0.3];
   for (let i = 0; i < p.length; i++) {
     const [x, g, z] = p[i];
-    post(out, x, g, z, H, 0.032, 0.032, 9, col);
+    fine ? post(out, x, g, z, H, 0.032, 0.032, 9, col) : out.tube(x, z, g, g + H + 0.01, 0.032, 0.032, 6, col);
     if (!i) continue;
     const [X, G, Z] = p[i - 1], L = Math.hypot(x - X, z - Z), u = (x - X) / L, v = (z - Z) / L;
     for (const [k, h] of rails.entries()) {
       const r = k ? 0.0215 : 0.026;
-      bar(out, [X, G + h, Z], [x, g + h, z], r, r, k ? 7 : 8, col);
+      bar(out, [X, G + h, Z], [x, g + h, z], r, r, fine ? (k ? 7 : 8) : 5, col);
+      if (!fine) continue;
       // (the sleeves by which a rail is held at its posts)
       for (const [a, b, G0, e] of [[X, Z, G, 1], [x, z, g, -1]]) bar(out, [a + u * 0.03 * e, G0 + h, b + v * 0.03 * e], [a + u * 0.075 * e, G0 + h, b + v * 0.075 * e], r + 0.006, r + 0.006, 7, col);
     }

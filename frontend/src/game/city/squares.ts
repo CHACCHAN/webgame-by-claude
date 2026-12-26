@@ -160,7 +160,7 @@ export function addHoardings(o: StreetOut, borders: readonly Border[], y: (x: nu
         for (let j = k0; j <= k1; j++) {
           const u = j * w, r = 0.022, e = 0.026;
           face(u - r, u + r, 0.14, hi, e, white, o.low);
-          for (const q of [-1, 1]) (q > 0) === side > 0 ? o.low.quad(at(u + q * r, 0.14, e), at(u + q * r, 0.14, 0), at(u + q * r, hi, 0), at(u + q * r, hi, e), JOINT) : o.low.quad(at(u + q * r, 0.14, 0), at(u + q * r, 0.14, e), at(u + q * r, hi, e), at(u + q * r, hi, 0), JOINT);
+          if (o.fine !== false) for (const q of [-1, 1]) (q > 0) === side > 0 ? o.low.quad(at(u + q * r, 0.14, e), at(u + q * r, 0.14, 0), at(u + q * r, hi, 0), at(u + q * r, hi, e), JOINT) : o.low.quad(at(u + q * r, 0.14, 0), at(u + q * r, 0.14, e), at(u + q * r, hi, e), at(u + q * r, hi, 0), JOINT);
         }
         if (stripe) face(k0 * w, k1 * w, hi - 0.42, hi - 0.27, 0.029, SAFE, o.low);
         bar(o.low, at(k0 * w, hi + 0.012, -0.015), at(k1 * w, hi + 0.012, -0.015), 0.024, 0.024, 6, INOX);
@@ -171,7 +171,7 @@ export function addHoardings(o: StreetOut, borders: readonly Border[], y: (x: nu
           const [l, r] = side > 0 ? [u - W / 2, u + W / 2] : [u + W / 2, u - W / 2];
           hang(at(l, 1.1, 0.034), at(r, 1.1, 0.034), h, squareUv('works'), 0, Math.round(u * 7) & 1023, 0.35);
         }
-        stops.push(...(side > 0 ? [...at(k0 * w, 0, 0), ...at(k1 * w, 0, 0)] : [...at(k1 * w, 0, 0), ...at(k0 * w, 0, 0)]).filter((_, q) => q !== 1 && q !== 4), Math.min(g0, g1) - 0.4, Math.max(g0, g1) + hi);
+        stops.push(...(side < 0 ? [...at(k0 * w, 0, 0), ...at(k1 * w, 0, 0)] : [...at(k1 * w, 0, 0), ...at(k0 * w, 0, 0)]).filter((_, q) => q !== 1 && q !== 4), Math.min(g0, g1) - 0.4, Math.max(g0, g1) + hi);
       }
       if (wide) {
         // the gate: two posts, a curtain of folded steel between them, a band of yellow and black at its foot
@@ -182,7 +182,7 @@ export function addHoardings(o: StreetOut, borders: readonly Border[], y: (x: nu
           const a = u0 + ((u1 - u0) * j) / f, c = u0 + ((u1 - u0) * (j + 1)) / f, va = j & 1 ? 0.07 : -0.05, vc = j & 1 ? -0.05 : 0.07, h1 = hi - 0.1;
           for (const [h0, h2, col] of [[0.1, 0.42, j & 2 ? paint('#1d1e1f', STUFF.worn) : paint('#d8a514', STUFF.worn)], [0.42, h1, white]] as const) side > 0 ? o.tall.quad(at(a, h0, va), at(c, h0, vc), at(c, h2, vc), at(a, h2, va), col) : o.tall.quad(at(c, h0, vc), at(a, h0, va), at(a, h2, va), at(c, h2, vc), col);
         }
-        stops.push(...(side > 0 ? [...at(u0, 0, 0), ...at(u1, 0, 0)] : [...at(u1, 0, 0), ...at(u0, 0, 0)]).filter((_, q) => q !== 1 && q !== 4), Math.min(g0, g1) - 0.4, Math.max(g0, g1) + hi);
+        stops.push(...(side < 0 ? [...at(u0, 0, 0), ...at(u1, 0, 0)] : [...at(u1, 0, 0), ...at(u0, 0, 0)]).filter((_, q) => q !== 1 && q !== 4), Math.min(g0, g1) - 0.4, Math.max(g0, g1) + hi);
       }
       const q = at(L, 0, -0.02);
       rounded(o.tall, q[0], q[2], q[1] - 0.05, q[1] + hi + 0.02, 0.09, 0.09, tx, tz, 0.01, GREY, 0.01);

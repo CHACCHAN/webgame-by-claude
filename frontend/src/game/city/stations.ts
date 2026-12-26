@@ -34,16 +34,16 @@ export const STATIONS: readonly Station[] = [
 /** kind, number (`PROP`), x, z (m, city), the way it faces (1/256 turns) */
 const SET: readonly (readonly [number, number, number, number, number])[] = [
   // ---- west: along the kerb of the way round
-  [PROP.lamp, 1, -967.4, 905, 184], [PROP.lamp, 1, -972.4, 933, 184], [PROP.lamp, 1, -977.4, 961, 184], [PROP.lamp, 1, -983.2, 988, 179],
+  [PROP.lamp, 1, -966.8, 905, 184], [PROP.lamp, 1, -972.4, 933, 184], [PROP.lamp, 1, -977.4, 961, 184], [PROP.lamp, 1, -983.2, 988, 179],
   [PROP.piece, 4, -974.1, 943.2, 56], [PROP.piece, 4, -974.6, 946, 56], [PROP.piece, 4, -975.2, 948.8, 56], [PROP.piece, 4, -975.8, 951.6, 56], [PROP.piece, 4, -976.4, 954.4, 56],
-  [PROP.piece, 8, -968.3, 911.4, 56], [PROP.piece, 8, -971.2, 927.6, 56], [PROP.piece, 5, -968, 921.4, 184], [PROP.piece, 5, -978.2, 966, 184], [PROP.piece, 5, -978.7, 968.6, 184], [PROP.piece, 8, -979.3, 971.6, 56],
+  [PROP.piece, 8, -967.7, 911.6, 56], [PROP.piece, 8, -971.2, 927.6, 56], [PROP.piece, 5, -968, 921.4, 184], [PROP.piece, 5, -978.2, 966, 184], [PROP.piece, 5, -978.7, 968.6, 184], [PROP.piece, 8, -979.3, 971.6, 56],
   [PROP.piece, 7, -968.9, 930.8, 184], [PROP.piece, 7, -969.2, 932.2, 184],
   // ---- east: the plaza
   [PROP.lamp, 3, -816.8, 878.5, 0], [PROP.lamp, 3, -801.6, 877.4, 0], [PROP.lamp, 3, -817.6, 899.6, 0], [PROP.lamp, 3, -799.4, 899, 0], [PROP.lamp, 3, -789, 857.6, 0],
   [PROP.piece, 4, -820.6, 879.6, 61], [PROP.piece, 4, -820.4, 882.3, 61], [PROP.piece, 4, -820.2, 885, 61], [PROP.piece, 4, -820, 887.7, 61], [PROP.piece, 4, -819.8, 890.4, 61], [PROP.piece, 4, -819.6, 893.1, 61],
   [PROP.piece, 5, -806.4, 871.6, 0], [PROP.piece, 5, -803.9, 871.8, 0], [PROP.piece, 5, -815.9, 871.6, 0], [PROP.piece, 8, -798.6, 881.2, 64], [PROP.piece, 8, -798.4, 884.2, 64], [PROP.piece, 8, -811, 897.4, 0], [PROP.piece, 8, -808, 897.2, 0],
   // ---- Takadanobaba: where the pavement widens between the tracks and the way round
-  [PROP.lamp, 1, -508.6, -1452.4, 64], [PROP.lamp, 1, -500.6, -1439.6, 108],
+  [PROP.lamp, 1, -509.2, -1452.4, 64], [PROP.lamp, 1, -500.9, -1438.9, 108],
   [PROP.piece, 4, -510, -1456.6, 192], [PROP.piece, 4, -512.8, -1456.6, 192], [PROP.piece, 4, -510, -1454.6, 192], [PROP.piece, 4, -512.8, -1454.6, 192],
   [PROP.piece, 8, -511.6, -1446.8, 64], [PROP.piece, 8, -511.6, -1449.6, 64], [PROP.piece, 5, -513, -1448.2, 192], [PROP.piece, 5, -503.9, -1441.1, 108],
 ];

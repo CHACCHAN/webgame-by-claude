@@ -430,9 +430,9 @@ and junctions. No model, texture or photograph of any survey is in the game.
 | File | Shows | Made by |
 |---|---|---|
 | `signs.webp` | shop fronts', projecting and roof signs; the traffic signs after 道路標識令 | `tools/city/signs.cjs` (drawn in a browser's canvas) |
-| `names.webp` | 128 tenants' plates | same |
+| `names.webp` | 128 tenants' plates; 49 more fascias (`tools/city/signs/again.js`); what the three station squares have to read: names, exits, bus and taxi boards, a map without any map's data (`station.js`) | same |
 | `more.webp` | 40 more fascias (letting agents, clinics, blank ones among them), 32 more projecting signs | same |
-| `print.webp` | what is stuck and hung on a front: posters, menus and wax dishes in their cases, a door's cloths, stickers, notices, film; the plates on poles; the faces of the drink machines | same, with 12 dishes of our own (Blender, Cycles: `tools/blender/city/dishes.py`) |
+| `print.webp` | what is stuck and hung on a front: posters, menus and wax dishes in their cases, a door's cloths, stickers, notices, film; the plates on poles; the faces of the drink machines | same, with 12 dishes of our own (Blender, Cycles: `tools/blender/city/dishes.py`) and the shelves of bottles and cans behind a machine's window (`tools/blender/city/drinks.py`) |
 | `side.webp` | small square signs, panels that cover a storey, paper lanterns, the cloths on lamp posts | same, same dishes |
 | `glass.webp` | what the businesses upstairs have on their windows: printed film, cut letters, frosted bands, sheets of flats to let; the alpha says how much of the pane is covered | same (`tools/city/signs/glass.js`), same dishes |
 | `shops/<0 … 15>.webp` | the shops as one looks into them from the front and from both sides (colour, and in the alpha how deep every point lies); quality ultra | own Blender models, Cycles: `tools/blender/city/shop_views.py`, packed by `tools/city/shops.cjs` |
@@ -509,7 +509,7 @@ The town's sound is synthesised while it plays (`src/game/audio/city.ts`): no re
 
 | File | What | Made by |
 |---|---|---|
-| `things.glb` | 21 kinds (bicycles, boards, banners, plants, crates, refuse, cones, poles, umbrella stands …), three levels of detail each, 0.78 MB | own Blender models: `tools/blender/things/`, built by `tools/blender-models.cjs things` |
+| `things.glb` | 39 kinds (bicycles, scooters, boards, banners, plants, crates, goods before the shops, roll cages, stools and tables, refuse, cones, poles, umbrella stands …), three levels of detail each, 1.18 MB | own Blender models: `tools/blender/things/`, built by `tools/blender-models.cjs things` |
 | `things.webp`, `things-n.webp` | the one picture all of them share: colour (2048²); slopes, roughness and metal (1024²) | `tools/city/things-atlas.cjs` (drawn in a browser's canvas; the lit stands show the signs of `signs.webp`) |
 
 Their knocks are worked out by the game (`src/game/city/things/knocks.ts`): no recording, no file. How such streets look

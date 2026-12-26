@@ -138,7 +138,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     // (beside a step the lattice is a slope: there the cell's middle says how high it is)
     return ((kinds[q] & STEPS ? h.at((i + 0.5) * cell, (j + 0.5) * cell) : h.at(X, Z)) + raise[q]) / 100;
   };
-  const things: number[] = [], walls = new Walls(), street: StreetOut = { tall: new Solids(), low: new Solids(), wires: new Wires(), faces: walls, boards, lamps: [], posts: [], planted, gates: RELEASED.cityline ? [] : undefined };
+  const things: number[] = [], walls = new Walls(), street: StreetOut = { tall: new Solids(), low: new Solids(), wires: new Wires(), faces: walls, boards, lamps: [], posts: [], planted, fine: lit.finer ?? true, gates: RELEASED.cityline ? [] : undefined };
   const feet: number[] = [], put = (y: (x: number, z: number) => number) => {
     for (let i = feet.length; i < street.posts.length / 4; i++) feet.push(y(street.posts[4 * i], street.posts[4 * i + 1]));
   };

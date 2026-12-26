@@ -98,7 +98,7 @@ export class Ground {
 }
 
 /** a rectangle on the ground: its middle, sine and cosine of its heading, half its width (across) and its length (ahead); when it is taken */
-interface Rect { x: number; z: number; s: number; c: number; w: number; l: number; when: number }
+interface Rect { x: number; z: number; s: number; c: number; w: number; l: number; when: number; firm?: boolean }
 const rect = (x: number, z: number, turn: number, w: number, l: number, when: number = WHEN.always): Rect => ({ x, z, s: Math.sin(turn), c: Math.cos(turn), w: w / 2, l: l / 2, when });
 /** the same round a stretch from a to b, `w` wide and `more` longer than it */
 const along = (ax: number, az: number, dx: number, dz: number, L: number, w: number, more: number): Rect => ({ x: ax + dx / 2, z: az + dz / 2, s: dx / L, c: dz / L, w: w / 2, l: (L + more) / 2, when: WHEN.always });
@@ -193,13 +193,17 @@ class Room {
     }
     return true;
   }
-  /** no wall and no post in it, whatever else stands there */
+  /** no wall and no post in it, nor a way that is kept free, whatever else stands there */
   bare(r: Rect): boolean {
     let ok = true;
     this.near(r.x, r.z, Math.max(r.w, r.l), (ax, az, bx, bz) => void (ok &&= !crosses(r, ax, az, bx, bz)));
-    for (let j = cell(r.z - r.l), j1 = cell(r.z + r.l), i0 = cell(r.x - r.l), i1 = cell(r.x + r.l); ok && j <= j1; j++) for (let i = i0; i <= i1; i++) for (let e = this.postsAt.head[j * ACROSS + i]; e >= 0; e = this.postsAt.next[e]) {
-      const { posts } = this, n = this.postsAt.item[e], dx = posts[n] - r.x, dz = posts[n + 1] - r.z, a = Math.max(0, Math.abs(dx * r.c - dz * r.s) - r.w), b = Math.max(0, Math.abs(dx * r.s + dz * r.c) - r.l);
-      if (a * a + b * b < posts[n + 2] * posts[n + 2]) return false;
+    const { rects, rectsAt } = this;
+    for (let j = cell(r.z - r.l), j1 = cell(r.z + r.l), i0 = cell(r.x - r.l), i1 = cell(r.x + r.l); ok && j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      for (let e = rectsAt.head[j * ACROSS + i]; e >= 0; e = rectsAt.next[e]) if (rects[rectsAt.item[e]].firm && overlap(rects[rectsAt.item[e]], r)) return false;
+      for (let e = this.postsAt.head[j * ACROSS + i]; e >= 0; e = this.postsAt.next[e]) {
+        const { posts } = this, n = this.postsAt.item[e], dx = posts[n] - r.x, dz = posts[n + 1] - r.z, a = Math.max(0, Math.abs(dx * r.c - dz * r.s) - r.w), b = Math.max(0, Math.abs(dx * r.s + dz * r.c) - r.l);
+        if (a * a + b * b < posts[n + 2] * posts[n + 2]) return false;
+      }
     }
     return ok;
   }
@@ -367,7 +371,7 @@ class Strewer {
 
   private keep(f: Plane, u0: number, u1: number, o0: number, o1: number) {
     const u = (u0 + u1) / 2, o = (o0 + o1) / 2;
-    if (u1 > u0 && o1 > o0) this.room.take(rect(f.x(u, o), f.z(u, o), Math.atan2(f.nx, f.nz), u1 - u0, o1 - o0));
+    if (u1 > u0 && o1 > o0) this.room.take({ ...rect(f.x(u, o), f.z(u, o), Math.atan2(f.nx, f.nz), u1 - u0, o1 - o0), firm: true });
   }
   private dice(x: number, z: number, more = 0) {
     return new Dice(Math.imul(Math.round(x * 100) + 73 * Math.round(z * 100), 0x9e3779b1) ^ this.a.seed ^ Math.imul(more, 0x2545f491));
@@ -973,7 +977,8 @@ class Strewer {
         if (r < (broad ? 0.24 : 0.12) && left > 4 && wide(s, 3) && wide(s + 2, 3)) {
           // a row aslant, wheel by wheel, all of them leaning one way
           behind = broad ? 0.22 : 0;
-          const n = Math.min(4 + d.int(broad ? 22 : 12), Math.floor((left - 1) / 0.72)), a = (d.chance(0.5) ? 1 : -1) * 0.41, flip = d.chance(0.5) ? 0 : Math.PI;
+          // (among the office towers they are carted off: a few at a time)
+          const n = Math.min(alive < 0.45 ? 2 + d.int(4) : 4 + d.int(broad ? 22 : 12), Math.floor((left - 1) / 0.72)), a = (d.chance(0.5) ? 1 : -1) * 0.41, flip = d.chance(0.5) ? 0 : Math.PI;
           for (let i = 0, miss = 0; i < n && miss < 3; i++, s += d.range(0.62, 0.8)) if (!d.chance(0.9) || at(cycle(), s + 0.8, street + flip + a + d.range(-0.05, 0.05), { look: d.int(8), room: [0.24, 1.7], tight: true, share: d.next(), when: d.chance(0.75) ? always : dry }, [0.65]) < 0) miss++;
           s += 1.2;
         } else if (r < 0.5 && left > 2.2) {
@@ -1017,7 +1022,8 @@ class Strewer {
           else for (let i = 0, n = 2 + d.int(3); i < n && s < L - 0.5; i++, s += d.range(1.2, 2)) at('cone', s, d.next() * 6.28, { look, share, when: always }, [0.36, 0.6]);
         }
         if (alive > 0.55 && d.chance(0.16 * alive)) at('litter', s + 0.3, street + Math.PI / 2 + d.range(-0.2, 0.2), { look: d.int(2), when: dry }, [0.36, 0.8]);
-        s += d.range(0.5, 5.4 - 3.9 * alive);
+        // (between the office towers long stretches of a kerb are bare)
+        s += d.range(0.5, 5.4 - 3.9 * alive) + (alive < 0.45 ? d.range(0, 26) : 0);
       }
     }
   }
