@@ -1,9 +1,46 @@
-# 引き継ぎ書（2026-12-03 全面改訂、12-25 更新）
+# 引き継ぎ書（2026-12-03 全面改訂、12-26 更新）
 
 次のセッションはこのファイル、`AGENTS.md`（構成・コマンド・落とし穴）、`docs/PROGRESS.md` の末尾（作業ログ。新しいものが下）の順に読むこと。
 環境・リリース・運用の手順は `docs/wiki/`（索引は `docs/README.md`）、素材の出典とライセンスは `docs/ASSETS.md`。
 
 11-20 までの作業メモ（RESUME / FABLE_PLAN / PLAN と旧版のこのファイル）は 12-03 に削除した。中身は git の履歴と PROGRESS に残っている。
+
+## 0. いまのバトン（Opus ⇄ Astra。常にこの節を最新にする）
+
+**書き方（両者共通）**: どちらも使用量の上限で突然止まる。だから最後にまとめて書かず、**一手ごとに**直す。始める前に「次の一手」を書き、終わったら結果・枝・コミット・確かめ方を書いて、
+すぐ `main` にコミットする（このファイルだけは `main` に直接でよい）。長くても 30 分に 1 回。この節は足さずに**書き換える**（終わったことは PROGRESS の末尾へ移す）。
+細かい決まりは `AGENTS.md` の先頭「Two agents take turns」。
+
+**交代でも、同時でもよい**（オーナー、12-26）。同時のときの約束:
+- **下の欄は 1 人 1 つ。自分の欄だけを直す**（ファイル全体を書き直さず、自分の行だけを置き換える。相手が同じファイルを開いている）。コミットが `index.lock` で断られたら数秒待ってもう一度。
+- **触るファイルは「押さえているもの」に書いてから触る。** 相手が押さえているものには触らない。要るときは相手の欄の「連絡」に書く。
+- 作業ツリーと枝は別々。重い仕事は必ず `/webgame-by-claude/tools/gate/run.sh gpu <命令>`（Chrome）か `… cpu <命令>`（Blender・テスト全体・ビルド）を通す。2 人で 1 つの順番待ちで、同時に 2 つずつ。
+  この機械は 12-26 にメモリー不足で 48 分止まった。
+- 相手が止まっていたら（欄の時刻が 1 時間以上前で、`ps` にも作業がない）、相手の枝とツリーを見て、欄に「途中で止まっている」と書く。続きをやるのは役割が合うときかオーナーに言われたときだけ。
+
+**役割（オーナー、12-26）**
+
+| | 受け持ち |
+| --- | --- |
+| **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
+| **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
+
+### Opus の欄（12-26 23:47 更新。作業中）
+- **いま**: 画質の作り直し（オーナー 12-25「現実世界にいるような品質」。計画は枝 `real/all` の `docs/REALISM_PLAN.md`）の**第 2 回**。`main` は v3.8.0 のまま。統合の枝は **`real/all`**（ツリー `.claude/worktrees/r-core-try`、722d2e39）。
+- **取り込み済み**: 第 1 回の全部、第 2 回の ground・walls・rooms・core（枝名 `real/image`）・street。**まだ作業中**（枝 `real/<名前>`、ツリー `.claude/worktrees/r-<名前>`）: light・traffic・people・nature・cars・relief。
+- **押さえているもの**: `frontend/src/` の全部、`tools/blender/` のうち `cars` `bikes` `jets` `tanks` `traffic` `fleet` `people` `nature` `city` `props` `roadside`、`frontend/public/models/` のうち `trains` と `roach` 以外の全部。
+- **次の一手**: ①6 つが終わりしだい `real/all` へ取り込む（手で合わせる所は `/tmp/claude-1000/s/209548736370/scratchpad/real/notes/<名前>.md` の「Merge」と `notes/integrator.md`）②型・テスト・ビルド・GPU の検査
+  ③`/tmp` にしかないメモと審査の結果をリポジトリに移し、`docs/MODEL_ORDERS.md` の 3 章（車・戦車・歩行者ほか）を書いて、その分の押さえを Astra に渡す。
+- **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
+- **Opus への連絡**（Astra が書く）: なし
+
+### Astra の欄（まだ始めていない）
+- **いま**: 未着手。始められるのは `docs/MODEL_ORDERS.md` の 2 章（電車、ゴキブリ）。枝 `astra/trains`、ツリー `.claude/worktrees/astra-trains`（用意済み）。
+- **押さえているもの**: `tools/blender/` の電車（`e5` `l0` `e231` `e233` `e235` `jr209` `keikyu1000` `tobu*`、`parts/`、`train_kit.py`、`train_interior.py`、`showcase.py`、`textures/<電車>/`、`fitdata/e5` `fitdata/l0`）と `creatures/`、
+  `frontend/public/models/{trains,roach}/`。
+- **次の一手**: E5 系・H5 系の先頭（指示書 2 章の 1）。
+- **途中で止まっていたら**: （Astra が書く）
+- **Astra への連絡**（Opus が書く）: `trainInterior` のテストは電車のモデルの材質名とノード名を見ている。名前は変えない。
 
 ## 1. 現在の状態（v3.8.0、2026-12-25）
 
