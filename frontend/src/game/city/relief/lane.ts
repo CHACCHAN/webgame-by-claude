@@ -89,18 +89,25 @@ export function lane(r: Relief, { f, l, face, lid, H, age, doors, kitchen, roomy
   }
   const joins = (u: number) => lines.some(([a, z]) => u > a && u < z);
   for (const [a, z] of lines) taken.push([a, z, high - 0.1, high + 0.1]);
+  const free = (u: number, w: number, from: number, to: number) => {
+    // (the highest place over `from` that a box may take without a window or a sign being behind it)
+    while (to > from && !clear(u - w, u + w, from, to + 0.12)) to -= 0.12;
+    return to > from ? to : null;
+  };
   /** a pipe or cables from `y` up to where such a thing goes */
   const ends = (part: Part, u: number, y: number, p: Put) => {
     // (up under the eaves or the coping if the wall is free as far as that, else into the wall under a cover)
-    const to = H - y < 9 && clear(u - 0.07, u + 0.07, y + 0.3, H - 0.05) ? H - 0.04 : top;
+    const all = H - y < 9 && clear(u - 0.07, u + 0.07, y + 0.3, H - 0.05), to = all ? H - 0.04 : free(u, 0.1, y + 0.3, top) ?? y + 0.4;
     line(r, f, part, u, y, to - y, false, p), taken.push([u - 0.07, u + 0.07, y, to]);
-    if (to === top) r.on(f, 'pull', u, to, 0, { dirt, tint: p.tint ?? '#a9aba8', sx: 0.75, sy: 0.75, sz: 1.1 });
+    if (!all) r.on(f, 'pull', u, to, 0, { dirt, tint: p.tint ?? '#a9aba8', sx: 0.75, sy: 0.75, sz: 1.1 });
   };
   /** a tube from `y` up to the bundle, if nothing is in the way */
   const up = (u: number, y: number) => {
-    const to = joins(u) ? high : Math.min(top - 0.1, y + 1.1);
+    const joined = joins(u), to = joined ? high : free(u, 0.08, y + 0.15, Math.min(top - 0.1, y + 1.1));
+    if (to === null) return;
     if (clear(u - 0.04, u + 0.04, y + 0.05, to - 0.12)) line(r, f, 'conduit', u, y, to - y, false, { dirt, tint: hue }), taken.push([u - 0.05, u + 0.05, y, to]);
-    if (!joins(u)) r.on(f, 'pull', u, to, 0, { dirt, sx: 0.55, sy: 0.55, sz: 0.6 });
+    else return;
+    if (!joined) r.on(f, 'pull', u, to, 0, { dirt, sx: 0.55, sy: 0.55, sz: 0.6 });
   };
   const meters = (u: number, n: number) => {
     const y = g(u) + 1.78, w = 0.135 * n + 0.03;
@@ -174,8 +181,9 @@ export function lane(r: Relief, { f, l, face, lid, H, age, doors, kitchen, roomy
     else if (kind === 'box') {
       // (a switch box: two or three tubes up from it, one down)
       const y1 = y + e.range(1.4, 1.7), s = e.range(1.1, 1.6), n = 1 + e.int(2);
-      r.on(f, 'pull', m, y1, 0, { dirt, tint: e.pick(TUBES), sx: s, sy: s * e.range(1, 1.5), sz: e.range(0.9, 1.4) }), hold(y + 1.2, y + 2);
+      r.on(f, 'pull', m, y1, 0, { dirt, tint: e.pick(TUBES), sx: s, sy: s * e.range(1, 1.5), sz: e.range(0.9, 1.4) });
       for (let k = 0; k < n; k++) up(m + (k - (n - 1) / 2) * 0.07, y1 + 0.13 * s);
+      hold(y + 1.2, y + 2);
       if (e.chance(0.4)) line(r, f, 'conduit', m, y + 0.05, y1 - y - 0.12, false, { dirt, tint: hue }), hold(-9, y + 1.2);
       r.stain(f, STAIN.drip, m, y1 - 0.5, 0.3, 0.8, 0.25 + 0.4 * age);
     } else if (kind === 'riser') {
