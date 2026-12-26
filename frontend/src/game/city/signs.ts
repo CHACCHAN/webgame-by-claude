@@ -56,10 +56,10 @@ export function signUv(r: Region, i: number): [number, number, number, number] {
 }
 
 /**
- * How strongly this one of the town's signs burns tonight, from two draws: one in seven is off, one in five has seen better tubes, the
- * others differ by half as much again.
+ * How strongly this one of the town's signs burns tonight, from two draws: one in eight is off, one in five has seen better tubes, most
+ * are about alike, and a few are three times as bright as those: they are what is burnt out on every photograph of such a street.
  */
-export const burns = (a: number, b: number) => (a < 0.14 ? 0 : a < 0.32 ? 0.22 + 0.3 * b : 0.62 + 0.75 * b * b);
+export const burns = (a: number, b: number) => (a < 0.12 ? 0 : a < 0.3 ? 0.22 + 0.3 * b : 0.6 + 1.4 * b * b * b * b);
 
 type Uv = [number, number, number, number];
 const third = (x: number, y: number, w: number, h: number): Uv => [THIRD + x / 2048, 1 - (y + h) / 2048, THIRD + (x + w) / 2048, 1 - y / 2048];
