@@ -87,10 +87,13 @@ describe('who is in, and in what light', () => {
     expect(sets.size).toBe(8);
   });
   it('from less than half as bright as in the picture to a third more, warm or cool', () => {
-    const all = Array.from({ length: 2000 }, (_, s) => lightOf(s, [])), mean = all.map((l) => (l[0] + l[1] + l[2]) / 3).sort((a, b) => a - b);
+    const all = Array.from({ length: 2000 }, (_, s) => lightOf(s, SHOP.cafe)), mean = all.map((l) => (l[0] + l[1] + l[2]) / 3).sort((a, b) => a - b);
     expect(mean[0]).toBeLessThan(LEVEL[0] * 1.05), expect(mean[mean.length - 1]).toBeGreaterThan(LEVEL[1] * 0.95);
     expect(mean[1800] / mean[200]).toBeGreaterThan(1.6), expect(OVER).toBeLessThan(1);
     expect(Math.min(...all.map((l) => l[2] / l[0]))).toBeLessThan(0.82), expect(Math.max(...all.map((l) => l[2] / l[0]))).toBeGreaterThan(1.1);
+    // (a convenience store never saves on its lamps)
+    const store = Array.from({ length: 500 }, (_, s) => lightOf(s, SHOP.store)[1]);
+    expect(Math.min(...store)).toBeGreaterThan(0.88), expect(Math.max(...store)).toBeLessThan(1.2);
   });
 });
 

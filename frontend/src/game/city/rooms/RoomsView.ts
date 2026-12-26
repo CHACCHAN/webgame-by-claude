@@ -201,7 +201,7 @@ export class RoomsView implements NearRooms {
       const mid = (k + 0.5) * span;
       this.ball.center.set(f.x + f.rx * mid + f.rz * DEEP * 0.5, f.y + f.h / 2, f.z + f.rz * mid - f.rx * DEEP * 0.5), (this.ball.radius = Math.hypot(span / 2, f.h / 2, DEEP / 2));
       if (!this.frustum.intersectsSphere(this.ball)) continue;
-      lightOf(f.seed, light), seen++;
+      lightOf(f.seed, f.cell, light), seen++;
       const share = (d < ROOMS.fewer[0] ** 2 ? THIRDS : d < ROOMS.fewer[1] ** 2 ? THIRDS - 1 : THIRDS - 2) / THIRDS;
       // (what stands at the window first: it hides most)
       for (let part = set[1] ? 0 : 1; part < 2; part++, n++) {

@@ -34,9 +34,12 @@ export const LEVEL = [0.42, 1.25] as const, OVER = 0.8;
 /** its tubes: this much warmer or cooler (red, green, blue): from … to */
 export const TUBES = [[1.06, 0.98, 0.84], [0.95, 1.0, 1.07]] as const;
 
-/** how the light under a front's ceiling differs from its room's picture: red, green, blue */
-export function lightOf(seed: number, out: number[] = []): number[] {
-  const r = rnd(seed, DICE.level), k = LEVEL[0] + (LEVEL[1] - LEVEL[0]) * r * (1.6 - 0.6 * r), t = rnd(seed, DICE.tube);
+/** who has all his lamps on, always (the convenience store, the chemist, the bank, electronics, the arcade, the parlour): their light goes from … to; bit n for the room n */
+export const FULL = [0.92, 1.18] as const, ALWAYS = [0, 1, 8, 11, 12, 13].reduce((bits, n) => bits | (1 << n), 0);
+
+/** how the light under a front's ceiling differs from that in the picture of its room `cell`: red, green, blue */
+export function lightOf(seed: number, cell: number, out: number[] = []): number[] {
+  const r = rnd(seed, DICE.level), [a, b] = (ALWAYS >> cell) & 1 ? FULL : LEVEL, k = a + (b - a) * r * (1.6 - 0.6 * r), t = rnd(seed, DICE.tube);
   for (let i = 0; i < 3; i++) out[i] = k * (TUBES[0][i] + (TUBES[1][i] - TUBES[0][i]) * t);
   return out;
 }

@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { If, abs, cameraPosition, ceil, clamp, cos, exp, exp2, float, floor, fract, log2, max, min, mix, positionView, positionWorld, property, select, sin, smoothstep, step, texture, vec2, vec3 } from 'three/tsl';
+import { If, abs, cameraPosition, ceil, clamp, cos, exp, exp2, float, floor, fract, log2, max, min, mix, positionView, positionWorld, property, select, sin, smoothstep, step, texture, uint, vec2, vec3 } from 'three/tsl';
 import { layerTexture } from '../render/surfaceTextures';
 import { wetness } from '../render/weather';
 import { roomStrength, shine, train } from './facadeKit';
 import { BARS, PANE } from './glazing';
-import { CENTRED, DICE, DISPLAY, LEVEL, OVER, ROOM, ROOM_ROWS, TUBES, WIDEST } from './rooms/fronts';
+import { ALWAYS, CENTRED, DICE, DISPLAY, FULL, LEVEL, OVER, ROOM, ROOM_ROWS, TUBES, WIDEST } from './rooms/fronts';
 import { roomSeen, roomShare, type NearRooms } from './rooms/RoomsView';
 import { SHOP } from './signs';
 
@@ -64,8 +64,8 @@ export interface PaneOut {
 }
 
 /** what a front's number says of the light under its ceiling (`rooms/fronts.ts` `lightOf`), as a share of the room's picture's */
-const lightOver = (seed: N, rnd: PaneIn['rnd']): N => {
-  const r: N = rnd(seed, DICE.level).toVar(), k: N = r.mul(float(1.6).sub(r.mul(0.6))).mul(LEVEL[1] - LEVEL[0]).add(LEVEL[0]);
+const lightOver = (seed: N, shop: N, rnd: PaneIn['rnd']): N => {
+  const r: N = rnd(seed, DICE.level).toVar(), full: N = float(uint(ALWAYS).shiftRight(uint(shop)).bitAnd(uint(1))), k: N = mix(mix(LEVEL[0], LEVEL[1], r.mul(float(1.6).sub(r.mul(0.6)))), mix(FULL[0], FULL[1], r.mul(float(1.6).sub(r.mul(0.6)))), full);
   return mix(vec3(...TUBES[0]), vec3(...TUBES[1]), rnd(seed, DICE.tube)).mul(k).mul(OVER).add(1 - OVER);
 };
 
@@ -116,7 +116,7 @@ export function paneLook({ wall, face, grid, d, pu, pv, rooms, wide, tall, insid
       const shown: N = (texture(rooms, vec2(cell.sub(line.mul(8)).add(spot.x).div(8), float(1).sub(line.add(1).sub(spot.y).mul(0.5).add(ROOM_ROWS - 2).div(ROOM_ROWS)))) as N).level(less).toVar();
       covered.assign(shown.w.mul(is)), there.assign(mix(seen, shown.rgb, covered));
     });
-    const inside: N = shine(there).mul(lightOver(seed, rnd)).mul(level.mul(light).mul(roomStrength(shop).x).mul(1.45).add(sky.mul(0.16))).toVar();
+    const inside: N = shine(there).mul(lightOver(seed, shop, rnd)).mul(level.mul(light).mul(roomStrength(shop).x).mul(1.45).add(sky.mul(0.16))).toVar();
     // (how far behind the glass the box is there: its back, or the wall, floor or ceiling the ray meets before)
     const deep: N = min(float(DEEP).div(d.z), min(select(r.x.greaterThan(0), float(ROOM[0]).sub(p.x), p.x).div(max(abs(r.x), 1e-3)), select(r.y.greaterThan(0), float(ROOM[1]).sub(p.y), p.y).div(max(abs(r.y), 1e-3)))).max(0).toVar();
     deep.assign(mix(deep, float(DISPLAY.at).div(d.z), step(0.5, covered)));

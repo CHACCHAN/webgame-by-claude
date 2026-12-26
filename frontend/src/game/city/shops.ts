@@ -8,6 +8,7 @@ import { PANE, frontRoom, glaze } from './glazing';
 import type { Board, Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, linear, paint, type Paint, type Solids, type V3 } from './mesh';
 import { dressing, passage, pasted } from './papers';
+import { lightOf } from './rooms/fronts';
 import { bar } from './shapes';
 import { BLADES, CASE, HALL, MAKE, SHOP, SQUARE, TENANTS, UPSTAIRS, burns, fascia, signCell, signUv, type Region } from './signs';
 import type { Spots } from './things/spots';
@@ -250,7 +251,9 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
   const way = glaze(walls, solids, low, f, { u0, u1, y0, head, pane, base: t.base, frame, deep: pane === PANE.open ? 0.3 : 0.16, seed, room: office || kind, light }, q, under, street && ((u, o) => street(f.x(u, o), f.z(u, o)) - f.zero));
   wall(last, u1, foot, y0);
   if (told) told.door = way.u;
-  if (!shut) glow(glows, f, mid, w / 2, (y0 + head) / 2, 0, t.glow, w * (head - y0 - t.base) * 0.32 * (HALLS[office] ?? 1), (head - y0 - t.base) / 2, INSIDE * (HALLS[office] ?? 1), 0);
+  // (the pavement gets what its own lamps give: `rooms/fronts.ts` says how many a shop has on, and of which colour)
+  const own = lightOf(seed, office || kind), sent = HALLS[office] ?? 1;
+  if (!shut) glow(glows, f, mid, w / 2, (y0 + head) / 2, 0, [t.glow[0] * own[0], t.glow[1] * own[1], t.glow[2] * own[2]], w * (head - y0 - t.base) * 0.32 * sent, (head - y0 - t.base) / 2, INSIDE * sent, 0);
   if (office) {
     // a hall has its name on the wall beside it, or nothing
     if (k === 0 && G - head > 0.75) f.board(walls, 'H', 2 * SHOP.lobby + d.int(2), mid - 1.3, mid + 1.3, head + 0.1, head + 0.75, 0.03);
