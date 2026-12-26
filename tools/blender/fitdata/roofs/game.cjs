@@ -16,6 +16,7 @@ function capturePose(view) {
   if (view === 'road' || view === 'curve') {
     g.update = () => {};
     g.autoDrive = false;
+    g.chase.mode = 'chase';
     g.spy = null;
     let s = 2270;
     if (view === 'curve') {
@@ -107,8 +108,8 @@ async function run(out) {
         if (view === 'road') start = state.pos;
         const moved = Math.hypot(...state.pos.map((v, i) => v - start[i]));
         console.log(id, view, state.backend, 's', state.s, 'angle', state.turn, 'moved', moved);
-        if (view === '9' && moved < 8) fail('Train did not move far enough');
-        if (view === 'curve' && state.turn < 5) fail('Consist did not bend');
+        if (view === '9' && !(moved > 8)) fail('Train did not move far enough');
+        if (view === 'curve' && !(state.turn > 5)) fail('Consist did not bend');
         await page.evaluate(async () => { for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame); });
         await page.screenshot({ path: path.join(out, id + '-' + view + '.png') });
       }
