@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { Break, Fn, If, Loop, cameraPosition, clamp, dot, exp, float, length, max, mix, normalize, positionWorld, smoothstep, texture, uniform, vec3, vec4 } from 'three/tsl';
 import { BILLOW_DEPTH, BILLOW_METRES, BILLOW_SLOPE } from './cloudBillows';
-import { grain } from './grain';
+import { gathering, grain } from './grain';
 import { SKY } from './sky';
 import type { Float, Vec2, Vec3, Vec4 } from './tslNoise';
 import { weatherTexture } from './weatherTextures';
@@ -49,7 +49,8 @@ export function cloudSeaMaterial(heights: THREE.DataTexture, box: THREE.Vector3,
     const pace = down.add(flat.mul(0.85)).reciprocal().toVar();
     const p = p0.toVar() as unknown as Vec3 & { assign(v: unknown): void; addAssign(v: unknown): void };
     const gone = float(0).toVar(), gap = over(p).toVar();
-    gone.assign(gap.mul(pace).mul(grain().mul(0.5).add(0.5)));
+    // (begun a little sooner or later from pixel to pixel only where the frames are gathered: in a picture that is not, every crest had teeth like a comb)
+    gone.assign(gap.mul(pace).mul(mix(0.75, grain().mul(0.5).add(0.5), gathering)));
     p.assign(p0.add(d.mul(gone)));
     Loop(steps, () => {
       gap.assign(over(p));
