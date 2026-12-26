@@ -9,7 +9,7 @@ import { Plane } from '../city/shops';
 import { drops } from '../city/relief/drops';
 import { lines, tangle } from '../city/relief/lines';
 import { CORNER, PIECE, unpackShapes } from '../city/relief/files';
-import { NONE, PART, PARTS, PUT, Relief, SCALE, STAIN, type Part } from '../city/relief/parts';
+import { NONE, PART, PARTS, PUT, Relief, SCALE, STAIN, STAIN_ROWS, type Part } from '../city/relief/parts';
 
 const PUBLIC = `${process.cwd()}/public`, PACK = `${PUBLIC}/city/shinjuku`;
 const tileAt = (x: number, z: number, relieved: boolean): NearTile => {
@@ -88,7 +88,7 @@ describe("the houses' parts", () => {
     let over = 0, all = 0;
     for (let i = 0; i < r.length / PUT; i++) {
       const q = read(r, i);
-      expect(q.part < PARTS.length || (q.part >= STAIN.drip && q.part <= STAIN.under && q.part !== NONE)).toBe(true);
+      expect(q.part < PARTS.length || (q.part >= STAIN.drip && q.part < STAIN.drip + 4 * STAIN_ROWS && q.part !== NONE)).toBe(true);
       expect(Math.hypot(q.x - X - TILE / 2, q.z - Z - TILE / 2)).toBeLessThan(160), expect(q.y).toBeGreaterThan(low - 1.5);
       if (!rails.has(q.part)) continue;
       const u = q.x - X, v = q.z - Z;
