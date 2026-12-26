@@ -65,8 +65,8 @@ export function boardLook({ wall, face, grid, dx, dy, px, sheets, level, rnd }: 
   };
   c.assign(turn(c)), c.assign(mix(c, c.add(float(0.96).sub(max(c.x, max(c.y, c.z))).sub(min(c.x, min(c.y, c.z)))).max(0.004), dark));
   const macro = layerTexture('macro'), day: N = step(level, 1).toVar(), night: N = float(1).sub(day);
-  // (by day most are off: which, is the sign's own)
-  const on: N = max(lit, 0).mul(mix(step(rnd(seed, 5), BOARDS.byDay), 1, night)).toVar();
+  // (by day most are off: which, is the sign's own; a board of diodes says nothing when it is off, and is on)
+  const on: N = max(lit, 0).mul(mix(step(rnd(seed, 5), mix(float(BOARDS.byDay), 0.94, step(abs(make.sub(MAKE.led)), 0.5))), 1, night)).toVar();
   const edge: N = min(min(x, W.sub(x)), min(y, H.sub(y))).toVar();
   const run: N = texture(macro, vec2(x.div(1.3).add(seed.mul(0.137)), y.div(8).add(seed.mul(0.31)))).toVar(), blot: N = texture(macro, vec2(x, y).div(1.9).add(seed.mul(0.217))).toVar();
   // ---- what the years did: the red has gone first; rain has run down it

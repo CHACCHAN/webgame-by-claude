@@ -7,6 +7,7 @@ import { coversOf, hiddenByDecks, type Foot } from './covers';
 import { PER, SHEET, TILE, TOP_STEP, fill, type Sheet, type Tops } from './format';
 import type { Heights } from './ground';
 import { GLOW } from './shops';
+import { isOpenRoof } from './roofPlan';
 import { LAMP } from './street';
 
 /** m a cell of the glow and the sky's share; of the shade, the ground's height and the houses' */
@@ -34,22 +35,24 @@ export interface TileLight {
 
 const N = SHEET / FINE;
 /** the height (m over the sea) of the roof over each 2 m of a sheet, 0 = open: once per sheet */
-const rasters = new WeakMap<Sheet, Float32Array>();
-export function rasterOf(sheet: Sheet): Float32Array {
-  let r = rasters.get(sheet);
+const rasters = [new WeakMap<Sheet, Float32Array>(), new WeakMap<Sheet, Float32Array>()];
+/** `bare`: without the roofs on posts, as a lamp that hangs under one sees the street */
+export function rasterOf(sheet: Sheet, bare = false): Float32Array {
+  const known = rasters[+bare];
+  let r = known.get(sheet);
   if (r) return r;
   r = new Float32Array(N * N);
   for (const [k, t] of sheet.tiles.entries()) {
     if (!t) continue;
     const ox = (k % PER) * TILE, oz = Math.floor(k / PER) * TILE;
     for (const b of t.buildings) {
-      if (b.build === 3) continue;
+      if (b.build === 3 || (bare && isOpenRoof(b))) continue;
       const put = (h: number) => (i: number, j: number) => (r![j * N + i] = Math.max(r![j * N + i], (b.base + h) / 10));
       fill(b.ring, FINE, N, N, put(b.roofs.length ? 25 : b.height), 0.01, ox, oz);
       for (const p of b.roofs) fill(p.ring, FINE, N, N, put(p.y.reduce((s, v) => s + v, 0) / p.y.length), 0.01, ox, oz);
     }
   }
-  rasters.set(sheet, r);
+  known.set(sheet, r);
   return r;
 }
 
@@ -60,8 +63,8 @@ class Roofs {
   private readonly oz: number;
   private readonly tx: number;
   private readonly tz: number;
-  constructor(sheet: Sheet, k: number, private readonly tops: Tops | null) {
-    this.a = rasterOf(sheet);
+  constructor(sheet: Sheet, k: number, private readonly tops: Tops | null, bare = false) {
+    this.a = rasterOf(sheet, bare);
     (this.ox = (k % PER) * TILE), (this.oz = Math.floor(k / PER) * TILE);
     (this.tx = sheet.i * SHEET + this.ox - (tops?.x0 ?? 0)), (this.tz = sheet.j * SHEET + this.oz - (tops?.z0 ?? 0));
   }
@@ -281,9 +284,11 @@ export const sightFrom = (v: number) => Math.floor(v / SIGHT) - SIGHTS / 2 + 1;
 const ALONG = 21;
 /** `feet`: the lamps that hang over a bridge: they light its deck, and what stands higher than that beside it; or in a tunnel */
 export function lampSights(sheet: Sheet, k: number, h: Heights, tops: Tops | null, lamps: readonly number[], feet?: ReadonlyMap<number, Foot>): Uint8Array {
-  const n = lamps.length / LAMP, out = new Uint8Array(n * SIGHT_BYTES), roofs = new Roofs(sheet, k, tops), ox = (k % PER) * TILE, oz = Math.floor(k / PER) * TILE, X = sheet.i * SHEET + ox, Z = sheet.j * SHEET + oz, covers = coversOf(sheet);
+  const n = lamps.length / LAMP, out = new Uint8Array(n * SIGHT_BYTES), all = new Roofs(sheet, k, tops), ox = (k % PER) * TILE, oz = Math.floor(k / PER) * TILE, X = sheet.i * SHEET + ox, Z = sheet.j * SHEET + oz, covers = coversOf(sheet);
   for (let l = 0; l < n; l++) {
     const x = lamps[l * LAMP], y = lamps[l * LAMP + 1], z = lamps[l * LAMP + 2], i0 = sightFrom(x + X), j0 = sightFrom(z + Z), foot = feet?.get(l), floor = foot?.y ?? h.at(x * 100, z * 100) / 100;
+    // (a lamp under a roof on posts: neither that roof nor the next one stands in its way)
+    const roofs = all.at(x, z) > y - 0.3 ? new Roofs(sheet, k, tops, true) : all;
     for (let j = 0; j < SIGHTS; j++) for (let i = 0; i < SIGHTS; i++) {
       // (any of five places in the cell will do: what is cut to the pixel is the lamp's own depth map)
       let see = false;
@@ -333,7 +338,7 @@ export function lampDepths(sheet: Sheet, k: number, h: Heights, lamps: readonly 
   const n = lamps.length / LAMP, out = new Uint8Array(n * DEPTHS).fill(255), covers = coversOf(sheet), hollow = covers.under(k), ox = (k % PER) * TILE, oz = Math.floor(k / PER) * TILE;
   if (!n) return out;
   // the houses of this tile and of those round it (in this sheet), in metres from this tile's corner
-  const houses: { ring: Float32Array; top: number; x: number; z: number; r: number }[] = [], ki = k % PER, kj = Math.floor(k / PER);
+  const houses: { ring: Float32Array; top: number; x: number; z: number; r: number; open: boolean }[] = [], ki = k % PER, kj = Math.floor(k / PER);
   for (let j = Math.max(0, kj - 1); j <= Math.min(PER - 1, kj + 1); j++) for (let i = Math.max(0, ki - 1); i <= Math.min(PER - 1, ki + 1); i++) for (const b of sheet.tiles[j * PER + i]?.buildings ?? []) {
     if (b.build === 3) continue;
     const ring = new Float32Array(b.ring.length), m = ring.length / 2;
@@ -341,7 +346,7 @@ export function lampDepths(sheet: Sheet, k: number, h: Heights, lamps: readonly 
     for (let q = 0; q < m; q++) (x += ring[2 * q] = b.ring[2 * q] / 100 + (i - ki) * TILE), (z += ring[2 * q + 1] = b.ring[2 * q + 1] / 100 + (j - kj) * TILE);
     (x /= m), (z /= m);
     for (let q = 0; q < m; q++) r = Math.max(r, Math.hypot(ring[2 * q] - x, ring[2 * q + 1] - z));
-    houses.push({ ring, top: (b.base + Math.max(b.height, ...b.roofs.map((p) => Math.max(...p.y)))) / 10, x, z, r });
+    houses.push({ ring, top: (b.base + Math.max(b.height, ...b.roofs.map((p) => Math.max(...p.y)))) / 10, x, z, r, open: isOpenRoof(b) });
   }
   // per compass bin the three nearest houses: where the ray goes in, where it comes out, how high they are
   const enter = new Float32Array(BINS * 3), leave = new Float32Array(BINS * 3), top = new Float32Array(BINS * 3), a = new Float32Array(BINS), b2 = new Float32Array(BINS);
@@ -359,7 +364,8 @@ export function lampDepths(sheet: Sheet, k: number, h: Heights, lamps: readonly 
     enter.fill(Infinity);
     for (const h of houses) {
       const dx = h.x - X, dz = h.z - Z, d = Math.hypot(dx, dz);
-      if (d - h.r > LAMP_REACH) continue;
+      // (a roof on posts stands in the way of what hangs over it only)
+      if (d - h.r > LAMP_REACH || (h.open && Y < h.top)) continue;
       // the bins this house can lie in
       const mid = (Math.atan2(dz, dx) / (2 * Math.PI)) * BINS, wide = d > h.r ? (Math.asin(h.r / d) / (2 * Math.PI)) * BINS + 1 : BINS / 2, from = Math.floor(mid - wide), to = Math.min(from + BINS - 1, Math.ceil(mid + wide));
       a.fill(Infinity), b2.fill(Infinity);

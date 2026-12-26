@@ -4,7 +4,7 @@
 // houses) is built here, near the player only. DOM-free, runs in the city's workers.
 import { USE, type Building, type Wall } from './format';
 import { CLAD, TOWER, TOWERS, cladOf, coverOf, plainClad, sideOf, towerKey, type Clad } from './cladding';
-import { addRoof, openRoof } from './squares';
+import { addRoof } from './squares';
 import { STATIONS } from './stations';
 import type { StreetOut } from './street';
 import { FRONT, GALLERY, HAS, SHEETING, SKIN } from './fronts';
@@ -15,7 +15,7 @@ import type { Relief } from './relief/parts';
 import { coping, guardrail, eaves, rooftop, type Pitch } from './relief/roofs';
 import { buried, dress, homely, machineAt, planHome, vending, type Land, type Side } from './homes';
 import { addMasts } from './redlamps';
-import { boxOf, roofPlan, type RoofPart } from './roofPlan';
+import { boxOf, openRoof, roofPlan, type RoofPart } from './roofPlan';
 import { CASE, MAKE } from './signs';
 import { Plane, frontSigns, hasFront, streetFront } from './shops';
 import type { Spots } from './things/spots';

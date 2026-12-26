@@ -3,6 +3,8 @@
  * a Z), one over the main part and a lower one over each wing, which runs into the main one. All rise at one angle from eaves of
  * one height, so that their slopes meet in a valley, and no roof hangs over an open corner of the ground. (DOM-free.)
  */
+import { USE, type Building } from './format';
+
 export interface Box {
   x: number;
   z: number;
@@ -100,4 +102,21 @@ export function roofPlan(P: number[], A: number): RoofPart[] | null {
 function against(o: Box, body: readonly number[]) {
   const m = reach(body, o.dx, o.dz), v = -o.x * o.dz + o.z * o.dx;
   return Math.abs(m[1] - (o.x * o.dx + o.z * o.dz - o.w / 2)) < 0.3 && v - o.d / 2 > m[2] - 0.35 && v + o.d / 2 < m[3] + 0.35 && o.d <= Math.min(m[1] - m[0], m[3] - m[2]) + 0.05;
+}
+
+/** the box of a roof without walls: the survey's "other", one storey at most, long, narrow, and too low for anything else */
+export function openRoof(b: Building, P: number[], A: number): Box | null {
+  if (b.use !== USE.other || b.storeys > 1 || b.build === 3 || b.height < 22 || b.height > 48) return null;
+  const q = boxOf(P, A, 0.7);
+  if (!q) return null;
+  const long = Math.max(q.w, q.d), short = Math.min(q.w, q.d);
+  if (long < 10 || short > 4.8 || short < 1 || long < 3.5 * short) return null;
+  return q.w >= q.d ? q : { ...q, w: q.d, d: q.w, dx: -q.dz, dz: q.dx };
+}
+/** … asked of the survey's outline alone */
+export function isOpenRoof(b: Building): boolean {
+  const P = b.ring.map((v) => v / 100), n = P.length / 2;
+  let a = 0;
+  for (let i = 0; i < n; i++) a += P[2 * i] * P[2 * ((i + 1) % n) + 1] - P[2 * ((i + 1) % n)] * P[2 * i + 1];
+  return openRoof(b, P, Math.abs(a) / 2) !== null;
 }

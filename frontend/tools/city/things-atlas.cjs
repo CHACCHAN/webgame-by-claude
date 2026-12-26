@@ -94,6 +94,12 @@ async function draw(at, S, sheets, stands) {
   const noise = (x, y, s = 0) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return (hash(i, j, s) * (1 - a) + hash(i + 1, j, s) * a) * (1 - b) + (hash(i, j + 1, s) * (1 - a) + hash(i + 1, j + 1, s) * a) * b; };
   const fbm = (x, y, n = 4, s = 0) => { let v = 0, a = 0.5, t = 0; for (let k = 0; k < n; k++, x *= 2.03, y *= 2.03, a *= 0.5) (v += a * noise(x, y, s + k)), (t += a); return v / t; };
   const ridge = (x, y, n = 3, s = 0) => { let v = 0, a = 0.5, t = 0; for (let k = 0; k < n; k++, x *= 2.1, y *= 2.1, a *= 0.5) (v += a * (1 - Math.abs(2 * noise(x, y, s + k) - 1))), (t += a); return v / t; };
+  /** heights between the points of a net of triangles, `n` of them round: flat facets with straight edges; every `step` px a point, each shoved aside */
+  const facet = (x, y, step, n, s) => {
+    const a = x / step, b = y / step, i = Math.floor(a), j = Math.floor(b), u = a - i, v = b - j, at = (p, q) => hash((((i + p) % n) + n) % n, j + q, s), h = (((i % 2) + 2) % 2) ^ (((j % 2) + 2) % 2);
+    if (h) return u + v < 1 ? at(0, 0) + (at(1, 0) - at(0, 0)) * u + (at(0, 1) - at(0, 0)) * v : at(1, 1) + (at(0, 1) - at(1, 1)) * (1 - u) + (at(1, 0) - at(1, 1)) * (1 - v);
+    return u > v ? at(0, 0) + (at(1, 0) - at(0, 0)) * u + (at(1, 1) - at(1, 0)) * v : at(0, 0) + (at(0, 1) - at(0, 0)) * v + (at(1, 1) - at(0, 1)) * u;
+  };
   const sat = (v) => Math.min(1, Math.max(0, v)), smooth = (a, b, v) => { const t = sat((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 
   /** text set to fill a box (stretched a little at most), one line or upright */
@@ -207,15 +213,19 @@ async function draw(at, S, sheets, stands) {
     // a half clear bag: what is in it shows as dull patches behind white film; the film runs together at the knot (v = 0)
     cell(`bag${k}`, (c, w, h) => {
       c.fillStyle = '#b9bbb6', c.fillRect(0, 0, w, h);
-      const tones = k ? ['#d8d6cc', '#8f8a7c', '#b7a58a', '#5f6a60', '#c9c4b4', '#7a6a58', '#a0522f', '#e4e2da'] : ['#e2e0d8', '#c7bfae', '#9aa5ac', '#6d7a86', '#b49a78', '#d9b7a0', '#7f8c70', '#4f5a68', '#c2402f', '#e8c23c'];
+      const tones = k ? ['#d8d6cc', '#8f8a7c', '#b7a58a', '#5f6a60', '#c9c4b4', '#7a6a58', '#8a5a44', '#e4e2da'] : ['#e2e0d8', '#c7bfae', '#9aa5ac', '#6d7a86', '#b49a78', '#d9b7a0', '#7f8c70', '#4f5a68', '#a05a50', '#cdb970'];
       for (let q = 0; q < 95; q++) { const x = range(-20, w), y = range(h * 0.24, h + 10), s = range(10, 46); c.save(), c.translate(x, y), c.rotate(range(0, 6.28)), (c.globalAlpha = range(0.35, 0.85)), (c.fillStyle = pick(tones)), c.beginPath(), c.roundRect(-s / 2, -s * range(0.2, 0.5), s, s * range(0.35, 0.8), s * 0.12), c.fill(), c.restore(); }
-      (c.filter = 'blur(2.6px)'), c.drawImage(canvas, at[`bag${k}`][0], at[`bag${k}`][1], w, h, 0, 0, w, h), (c.filter = 'none');
+      (c.filter = 'blur(2px)'), c.drawImage(canvas, at[`bag${k}`][0], at[`bag${k}`][1], w, h, 0, 0, w, h), (c.filter = 'none');
     });
     each(`bag${k}`, (u, v, r, gg, b, i, j) => {
-      // creases fan out from the knot and get lost in the bulge
-      const top = smooth(0.62, 0.0, v), fan = ridge(u * 26, v * 1.7 + 3, 3, 151 + k), lump = ridge(u * 6 + 0.6 * fbm(u * 3, v * 3, 2, 157), v * 6, 3, 153 + k), crease = Math.max(top * smooth(0.55, 0.95, fan), 0.55 * smooth(0.74, 0.96, lump));
-      const film = 0.3 + 0.42 * top + 0.34 * crease;
-      return { c: mix([r, gg, b], [226, 229, 228], sat(film)).map((q) => q * (0.84 + 0.2 * crease + 0.08 * fbm(u * 8, v * 8, 2, 159))), a: 1, h: 9 * (top * fan * 0.7 + 0.8 * lump + 0.6 * fbm(u * 4, v * 4, 2, 161)), r: 0.2 + 0.16 * fbm(u * 7, v * 7, 2, 163), m: 0 };
+      // the film: thin and stiff, it lies in flat facets with straight creases between them, larger ones and smaller ones in those; towards
+      // the knot it is gathered into pleats. Where it is folded it is white, elsewhere one sees what is in the bag
+      // (u goes round the bag: every number here comes round with it)
+      const x = u * 256, y = v * 256, top = smooth(0.42, 0.02, v), warp = 10 * (fbm(u * 4, v * 4, 2, 157 + k) - 0.5);
+      const big = facet(x + warp, y - warp, 32, 8, 153 + k), mid = facet(x - warp, y + x * 0.5, 16, 16, 155 + k), small = facet(x + y * 0.5, y, 8, 32, 158 + k);
+      const pleat = Math.abs(((u * 17 + 2.6 * noise(u * 9, v * 2, 165 + k) + 0.8 * big) % 1) - 0.5) * 2 * (0.35 + 0.65 * noise(u * 40, 0.5, 167 + k)), folds = sat(Math.abs(big - mid) * 1.1 - 0.1), crease = Math.max(top * smooth(0.55, 1, pleat), 0.85 * smooth(0.4, 0.8, folds) * (1 - top), 0.6 * smooth(0.72, 0.95, small));
+      const film = 0.16 + 0.44 * top + 0.4 * crease;
+      return { c: mix([r, gg, b], [214, 217, 215], sat(film)).map((q) => q * (0.8 + 0.24 * crease)), a: 1, h: 27 * (1 - 0.7 * top) * big + 11 * (1 - 0.6 * top) * mid + 3.6 * small + 11 * top * pleat, r: 0.17 + 0.16 * fbm(u * 7, v * 7, 2, 163), m: 0 };
     });
   }
   each('net', (u, v, r, gg, b, i, j) => {

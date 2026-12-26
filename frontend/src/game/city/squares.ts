@@ -3,10 +3,10 @@
 // the building sites, and what stands before a station: the canopy with its name, machines that sell tickets, the rank
 // of the taxis, the boards of the stops. The first two go by the survey alone, the last is set by hand (`STATIONS`),
 // for the survey knows no doors. DOM-free (the city's workers).
-import { KIND, TILE, USE, type Border, type Building } from './format';
+import { KIND, TILE, type Border, type Building } from './format';
 import type { HouseOut } from './houses';
 import { Dice, STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
-import { boxOf, type Box } from './roofPlan';
+import type { Box } from './roofPlan';
 import { bar, pipe, rounded } from './shapes';
 import { scrawl } from './scrawl';
 import { CASE, MAKE, SHOP, fascia, signUv, squareUv } from './signs';
@@ -34,16 +34,6 @@ const hanging = (o: { walls: StreetOut['faces'] }): Hang => (a, b, h, uv, lit, s
   o.walls.board(a, b, [b[0], b[1] + h, b[2]], [a[0], a[1] + h, a[2]], uv, lit, { make: lit > 0 ? MAKE.box : MAKE.plate, box: CASE.alu, seed, wear });
 
 // ---- roofs on posts
-
-/** the box of a roof without walls: the survey's "other", one storey at most, long, narrow, and too low for anything else */
-export function openRoof(b: Building, P: number[], A: number): Box | null {
-  if (b.use !== USE.other || b.storeys > 1 || b.build === 3 || b.height < 22 || b.height > 48) return null;
-  const q = boxOf(P, A, 0.7);
-  if (!q) return null;
-  const long = Math.max(q.w, q.d), short = Math.min(q.w, q.d);
-  if (long < 10 || short > 4.8 || short < 1 || long < 3.5 * short) return null;
-  return q.w >= q.d ? q : { ...q, w: q.d, d: q.w, dx: -q.dz, dz: q.dx };
-}
 
 /** the stops' five boards, and the posters a town rents out */
 const STOPS = ['stop1', 'stop2', 'stop3', 'stop4', 'stop5'] as const, POSTERS = [16, 17, 18, 19, 21, 22];
