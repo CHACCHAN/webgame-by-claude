@@ -409,7 +409,7 @@ class SurroundingsNode extends TempNode {
     const sum: N = vec4(0).toVar(), step: N = grain().toVar();
     Loop({ start: 0, end: BRISTLES, name: 'bristle', type: 'int', condition: '<' } as never, ({ bristle }: Record<string, N>) => {
       const x: N = float(bristle).add(step).mul(2 / BRISTLES).sub(1).toVar();
-      const H: N = normalize(n.add(across.mul(x.mul(x.abs().mul(0.75).add(0.25)).mul(FAN)))).toVar();
+      const H: N = normalize(n.add(across.mul(x.mul(x.abs().mul(0.75).add(0.25)).mul(fan)))).toVar();
       const L: N = H.mul(max(dot(eye, H), 0.02).mul(2)).sub(eye).toVar();
       const w: N = max(dot(n, L), 0).mul(exp(x.mul(x).mul(-1.6))).toVar();
       sum.addAssign(vec4(probeLight(at, (cameraWorldMatrix as N).mul(vec4(L, 0)).xyz.normalize(), reach, probeLevel(float(0.2), false)), 1).mul(w));
@@ -520,9 +520,10 @@ function surroundings(): SurroundingsNode | null {
  * they show is the dark ground and the car itself (at 2 the drops lay on a car like snow)
  */
 const DROP = 0.5;
-/** normals fanned across a steel sheet's grain, and how far (the tangent of the farthest) */
+/** normals fanned across a steel sheet's grain, and how far (the tangent of the farthest; live as `game.steel`) */
 const BRISTLES = 8;
-const FAN = 0.62;
+export const steel = { fan: 0.4 };
+const fan: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => steel.fan);
 /** one over the most light a coat's image sends back (1: as bright as white) */
 const RIM = 0.4;
 /** one over the most of a softbox a pane sends back */

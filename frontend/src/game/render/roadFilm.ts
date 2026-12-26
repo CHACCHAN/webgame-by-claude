@@ -85,11 +85,11 @@ export const wornBlack: N = mix(materialColor as N, vec3(...DUST), (wetness as N
  * in brown-grey clouds, the rain draws them out across the car towards the gutters. The camera behind a train looks down on nothing else,
  * and there the models had one even light grey.
  */
-const SOOT = [0.088, 0.072, 0.058] as const;
+const SOOT = [0.082, 0.073, 0.063] as const;
 const sooty: N = Fn(() => {
   const p: N = positionLocal.mul(modelScale).toVar(), up: N = (normalWorldGeometry as N).y;
-  const clouds: N = mx_noise_float(p.mul(vec3(1.3, 0.8, 0.6))), runs: N = mx_noise_float(p.mul(vec3(0.9, 1.6, 9))), fine: N = mx_noise_float(p.mul(vec3(5, 7, 31)));
-  return clamp(clouds.mul(0.34).add(runs.mul(0.3)).add(fine.mul(0.14)).add(0.6), 0.2, 0.92).mul(mix(0.6, 1, smoothstep(0.1, 0.8, up)));
+  const clouds: N = mx_noise_float(p.mul(vec3(1.1, 0.8, 0.42))), runs: N = mx_noise_float(p.mul(vec3(1.4, 1.6, 4.2))), fine: N = mx_noise_float(p.mul(vec3(11, 11, 13)));
+  return clamp(clouds.mul(0.42).add(runs.mul(0.13)).add(fine.mul(0.07)).add(0.62), 0.25, 0.92).mul(mix(0.6, 1, smoothstep(0.1, 0.8, up)));
 })().toVar();
 export const trainRoof = {
   colour: mix(materialColor as N, vec3(...SOOT), sooty) as N,

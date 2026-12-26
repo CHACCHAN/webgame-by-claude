@@ -44,7 +44,7 @@ import { LightAtlas } from './render/lightAtlas';
 import { HEADLIGHT, LightRig } from './render/LightRig';
 import { BEAM, beamDetail } from './render/beamPattern';
 import { RETRO, retroLevel } from './render/retroreflect';
-import { barriersAround, lampStreak, lampsAround, mirrorLamps, showSurroundings } from './render/carSurface';
+import { barriersAround, lampStreak, lampsAround, mirrorLamps, showSurroundings, steel } from './render/carSurface';
 import { PROBE, followProbe, makeProbe, probeCut } from './render/reflectionProbe';
 import { REFLECTED, reflectScenery, reflectVehicles } from './render/reflectedScenery';
 import { VEHICLE_SHADE, shadeBodies, shownBody, type ShadeBody } from './render/vehicleShade';
@@ -350,6 +350,7 @@ export class Game {
   readonly root = new THREE.Group();
   /** how the street lamps' highlights in the cars' clear coats are drawn (render/carSurface.ts; uniforms: probes may try values) */
   readonly lampStreak = lampStreak;
+  readonly steel = steel;
   /** the headlights' level, reach and cone, their distribution, their glow in the haze: live, for a probe */
   readonly headlight = HEADLIGHT;
   readonly beam = BEAM;
