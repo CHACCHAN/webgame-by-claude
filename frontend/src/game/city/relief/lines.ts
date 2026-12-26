@@ -72,6 +72,7 @@ export function lines(r: Relief, wires: Wires, runs: readonly Run[], poles: read
 
 /** numbers of a cable's place on a lane's wall: x, y, z, the way the wall faces (nx, nz); 0, 0 for a sign that stands out there, which no cable goes near */
 export const TIE = 5;
+const BOXES = ['#d6d2c4', '#a9aba8', '#8c8f8e', '#c9c4b2'];
 /** cables over a lane, from house to house and along the fronts, one hanging into the next: where people built close there was never a pole for each */
 export function tangle(r: Relief, wires: Wires, ties: readonly number[], buildings: Parameters<typeof inTheWay>[0]) {
   if (!ties.length) return;
@@ -95,7 +96,7 @@ export function tangle(r: Relief, wires: Wires, ties: readonly number[], buildin
       const N = 8, slack = L * d.range(0.025, 0.075) * (over ? 1 : 1.3), w = d.pick([0.004, 0.005, 0.006, 0.009, 0.013]);
       wires.line(Array.from({ length: N + 1 }, (_, j): V3 => { const t = j / N; return [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t - slack * 4 * t * (1 - t), from[2] + (to[2] - from[2]) * t]; }), w);
       n++;
-      for (const [q, m] of [[i, a], [k, b]] as const) if (!held.has(q)) held.add(q), r.put(d.chance(0.35) ? PART.pull : PART.hook, m[0], m[1], m[2], Math.atan2(m[3], m[4]), { dirt: 0.5, sx: 0.8, sy: 0.8, sz: 0.8 });
+      for (const [q, m] of [[i, a], [k, b]] as const) if (!held.has(q)) held.add(q), d.chance(0.8) ? r.put(PART.pull, m[0], m[1] - 0.04, m[2], Math.atan2(m[3], m[4]), { dirt: 0.5, tint: d.pick(BOXES), sx: d.range(0.75, 1.15), sy: d.range(0.75, 1.3), sz: 1 }) : r.put(PART.hook, m[0], m[1], m[2], Math.atan2(m[3], m[4]), { dirt: 0.5 });
     }
   }
 }
