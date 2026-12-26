@@ -160,22 +160,27 @@ def bands(made):
             reach(band, top['name'][0])
 
 
-def round_necks(made):
+def coarse_rows(made):
     """
     From a few metres on a collar had one point at the nape and the next beside the ear: the straight line between them ran through the neck. The coarser
-    nets take their rows from the finest one, closer together where the collar goes round (of 45 and 29 rows; alike in all tops).
+    nets take their rows from the finest one, closer together where the collar goes round (of 45 and 29 rows; alike in all tops). The front of a shirt under
+    a jacket (15 rows) missed its widest place: beside the tie one looked through the chest.
     """
     # (the finest net has seven columns, the coarser ones some of these: see `people_tops.py`)
-    ROWS = {'collar': {1: (0, 2, 4, 7, 10, 12, 14, 15, 17, 19, 21, 22), 2: (0, 4, 10, 14, 17, 20, 22)}, 'under': {1: (0, 1, 3, 6, 8, 10, 12, 14), 2: (0, 5, 9, 14)}}
+    both = lambda r, half: (*half, *(r - 1 - i for i in half[-2::-1]))
+    ROWS = {
+        'collar': {1: both(45, (0, 2, 4, 7, 10, 12, 14, 15, 17, 19, 21, 22)), 2: both(45, (0, 4, 10, 14, 17, 20, 22))},
+        'under': {1: both(29, (0, 1, 3, 6, 8, 10, 12, 14)), 2: both(29, (0, 5, 9, 14))},
+        'bib': {2: (0, 7, 10, 12, 14), 3: (0, 10, 14)},
+    }
     for top in made['top']:
         for tube, levels in ROWS.items():
             if tube not in top['tubes']:
                 continue
             fine = top['tubes'][tube]['levels'][0]
             r, c = fine['P'].shape[:2]
-            for l, half in levels.items():
+            for l, rows in levels.items():
                 old = top['tubes'][tube]['levels'][l]
-                rows = [*half, *(r - 1 - i for i in half[-2::-1])]
                 columns = [int(np.argmin(np.abs(fine['uv'][0, :, 0] - u))) for u in old['uv'][0, :, 0]]
                 at = np.ix_(rows, columns)
                 flat = np.arange(r * c).reshape(r, c)[at].ravel()
@@ -235,7 +240,7 @@ def nested(made):
         t = top['tubes']
         if top['name'].endswith((':hoodie', ':parka')):
             continue
-        for l, most in ((1, .009), (2, .013)):
+        for l, most in ((1, .009), (2, .013 if 'under' in t else .022)):
             neck = (heads[top['name'][0]]['levels'][l], 'head')
             under = [(t['under']['levels'][l], 'under')] if 'under' in t else []
             chest = [(t[n]['levels'][l], n) for n in ('front_l', 'front_r', 'back', 'low') if n in t]
@@ -662,7 +667,7 @@ if __name__ == '__main__':
     p.add_argument('--jobs', type=int, default=4)
     a = p.parse_args()
     made = shapes(a.work, set(filter(None, a.only.split(','))), a.jobs)
-    round_necks(made)
+    coarse_rows(made)
     armholes(made)
     bands(made)
     nested(made)
