@@ -23,8 +23,11 @@ export const masonry = (stuff: N, g: N, q: N, flat: N): N =>
     If(block.add(cast).greaterThan(0.5).and(px.lessThan(0.2)), () => {
       const read = (map: N, sx: number, sy: number, o: number): N => (texture(map, at.div(vec2(sx, sy)).add(o)) as N).grad(dx.div(vec2(sx, sy)), dy.div(vec2(sx, sy)));
       const skin: N = read(c, 0.9, 0.9, 0.31).r.toVar(), cloud: N = read(c, 3.1, 3.1, 0.07).r.toVar(), bump: N = read(n, 0.9, 0.9, 0.31).xy.mul(2).sub(1).mul(float(1).sub(flat.mul(0.4))).toVar();
-      const runs: N = read(macro, 0.61, 6.3, 0.17).toVar(), wide: N = read(macro, 2.9, 11, 0.53).toVar(), slope: N = vec2(bump.x, bump.y).mul(0.55).toVar();
-      const wet: N = smoothstep(0.42, 0.8, runs.g.mul(0.55).add(wide.r.mul(0.45))).mul(float(1).sub(flat.mul(0.6))).toVar();
+      // (a run on a cast wall begins somewhere and gives out again within a metre or two: drawn as long as on a wall of blocks, a
+      // parapet of one metre was a bar code)
+      const runs: N = mix(read(macro, 0.87, 2.3, 0.17), read(macro, 0.61, 6.3, 0.17), block).toVar(), wide: N = read(macro, 2.9, 11, 0.53).toVar(), slope: N = vec2(bump.x, bump.y).mul(0.55).toVar();
+      const damp: N = mix(smoothstep(0.36, 0.66, cloud.mul(0.5).add(wide.b.mul(0.5))).mul(0.8).add(0.1), 1, block).toVar();
+      const wet: N = smoothstep(0.42, 0.8, runs.g.mul(0.55).add(wide.r.mul(0.45))).mul(damp).mul(float(1).sub(flat.mul(0.6))).toVar();
       tone.assign(vec3(skin.mul(0.75).add(cloud.mul(0.55)).add(0.36)));
       If(block.greaterThan(0.5).and(flat.lessThan(0.5)), () => {
         const v: N = at.y.div(0.2).add(4000).toVar(), row: N = floor(v).toVar(), u: N = at.x.div(0.4).add(20000).add(mod(row, 2).mul(0.5)).toVar(), k: N = floor(u).toVar();
