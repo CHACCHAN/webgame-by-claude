@@ -146,7 +146,7 @@ def packed(m, tex, overhead=2.02):
     finish = finish + np.where(plain & ((x > w / 2 - 1e-3).all(axis=1) | (y > d - 1e-3).all(axis=1)), 16, 0) + np.where(plain & (z < .0065).all(axis=1), 32, 0)
     f = N.mean(axis=1)
     f /= np.maximum(np.linalg.norm(f, axis=1), 1e-9)[:, None]
-    e = f[:, :2] / np.abs(f).sum(axis=1)[:, None]
+    e = f[:, :2] / np.maximum(np.abs(f).sum(axis=1), 1e-9)[:, None]
     e = np.where(f[:, 2:] < 0, (1 - np.abs(e[:, ::-1])) * np.where(e >= 0, 1, -1), e)
     e = np.round((e * .5 + .5) * 255).clip(0, 255)
     look = np.concatenate([np.round(np.sqrt(tint.clip(0, 1)) * 255), layer[:, None], e, finish[:, None], (np.where(G < FRONT, G, FRONT + (G - FRONT) % PIECES) + 128 * glows)[:, None]], axis=1)
