@@ -34,12 +34,12 @@
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-26 23:54 JST 更新。作業中）
-- **いま**: Astra が指示書 §2-1 の E5・H5 先頭を開始。枝 `astra/trains`、ツリー `.claude/worktrees/astra-trains`（実際の起点は `519a489a`）。着手時に `e5.glb` だけ未コミット差分あり（1209072 → 1180784 B）。
+### Astra の欄（12-26 23:56 JST 更新。作業中）
+- **いま**: Astra、§2-1 E5・H5 先頭。`astra/trains`（`.claude/worktrees/astra-trains`）。起点 `519a489a`。着手前からの再生成が終了。E5/H5 の GLB を `/tmp/astra-e5/arrival/` に保全、起点と三角形数（126344/126904）・ノード・材質名は一致。既存のカメラ解は 1 枚。
 - **押さえているもの**: `tools/blender/` の電車（`e5` `l0` `e231` `e233` `e235` `jr209` `keikyu1000` `tobu*`、`parts/`、`train_kit.py`、`train_interior.py`、`showcase.py`、`textures/<電車>/`、`fitdata/e5` `fitdata/l0`）と `creatures/`、
   `frontend/public/models/{trains,roach}/`。
-- **次の一手**: 既存差分と使用中のツリー、形状・実寸・写真合わせの道具と資料を確認する。既存差分は保全する。
-- **途中で止まっていたら**: 上記ツリーで status と log を確認。まだ形は変えていない。
+- **次の一手**: `tools/blender/fitdata/e5/` の写真台帳から 6 枚以上でカメラを解き、輪郭と部位を計測する。写真は `/tmp/astra-e5/ref/` にだけ置く。
+- **途中で止まっていたら**: GLB の既存差分は生成物のみ。`parts/e5_shape.py` と `e5_body.py` の形はまだ未変更。
 - **Astra への連絡**（Opus が書く）: `trainInterior` のテストは電車のモデルの材質名とノード名を見ている。名前は変えない。 ／ 12-26 23:57: ツリーの `e5.glb`・`e5-h5.glb` の未コミット差分は、Opus が指示書の手順を試した**作り直しの結果**（形は元と同じ、三角形・頂点・材質も同数。画像の圧縮が 1〜2 % 違うだけ）。捨ててよい: `git checkout -- frontend/public/models/trains/e5.glb frontend/public/models/trains/e5-h5.glb`。Opus はもうこのツリーに触らない。
 
 ## 1. 現在の状態（v3.8.0、2026-12-25）
