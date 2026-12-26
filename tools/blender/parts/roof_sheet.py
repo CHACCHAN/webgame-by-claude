@@ -1,7 +1,6 @@
 """Longitudinal folds and cross-car pressings on a roof, in the train's frame.
 Use the actual faceted section for the contact edge. No extra mesh nodes.
 """
-import roof_n1000 as R
 
 
 def strip(mm, mat, section, z0, z1, inside, caps=False):
@@ -42,9 +41,8 @@ def end_beads(mm, mat, z, sign, rows):
             prev = row
 
 
-def gutter(mm, mat, sx, x, z0, z1):
+def gutter(mm, mat, sx, x, y, z0, z1):
     """Turned-up outer edge with a small open drainage channel inside it."""
-    y = R.roof_profile_y(x)
     section = [(sx * (x + dx), y + dy) for dx, dy in
                ((-.023, -.004), (-.012, .014), (.009, .006), (.012, .021),
                 (.021, .022), (.024, -.013), (.009, -.025))]

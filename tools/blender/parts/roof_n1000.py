@@ -56,8 +56,10 @@ from mathutils import Matrix, Vector
 
 if __name__ == '__main__':
     sys.dont_write_bytecode = True
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import train_kit as K  # noqa: E402
+import roof_sheet as S  # noqa: E402
 
 # ---------------------------------------------------------------- materials
 AC = 'rf_ac'          # AC body, conduits (weathered light grey, painted metal)
@@ -326,162 +328,115 @@ AC_LEN = 4.80
 AC_HW = 0.95
 AC_DECK = 3.85          # top of the low body (deck)
 AC_TOP = 4.0265         # hood top = the car's height with the AC
-AC_HOOD = (-0.10, 2.24)  # hood over this z range (relative, deck end at −z); a 0.16 m nose ledge beyond
+AC_HOOD = (-0.10, AC_LEN / 2)
 
 
-def _rounded_rect(hx, hz, r, seg=3):
-    """outline in (x, z) around the origin, counter-clockwise seen from above"""
-    pts = []
-    for cx, cz, a0 in ((hx - r, hz - r, 0), (-hx + r, hz - r, 90), (-hx + r, -hz + r, 180), (hx - r, -hz + r, 270)):
-        for s in range(seg + 1):
-            a = math.radians(a0 + 90 * s / seg)
-            pts.append((cx + r * math.cos(a), cz + r * math.sin(a)))
-    return pts
+def _condenser(mm, fx, za, zb):
+    """Half of the deck, right up to the rolled edge of a fan well.
+    The lattice, draft blade pitch, well depth and hub are estimates.
+    """
+    y, z = AC_DECK, (za + zb) / 2
+    r, count = .322, 40
 
+    def point(a, radius, up):
+        return fx + radius * math.cos(a), y + up, z + radius * math.sin(a)
 
-def _hood_section(hw, y0, y1, ytop, n=10):
-    """arch across the hood: (x, y) from (−hw, y0) up the side, over the top to (hw, y0)"""
-    pts = [(-hw, y0), (-hw, y1)]
-    for k in range(1, n):
-        a = math.pi * k / n
-        x = -hw * math.cos(a)
-        # flattened arch: the shoulders round off quickly, the middle stays near flat
-        s = math.sin(a) ** 0.3
-        pts.append((x, y1 + (ytop - y1) * s))
-    pts += [(hw, y1), (hw, y0)]
-    return pts
+    def edge(a):
+        # Scale a square to the half-deck rectangle. There is a vertex at each corner.
+        x0, z0 = math.cos(a), math.sin(a)
+        k = max(abs(x0), abs(z0))
+        return fx + abs(fx) * x0 / k, y, z + abs(zb - za) * .5 * z0 / k
+
+    for j in range(count):
+        a, b = 2 * math.pi * j / count, 2 * math.pi * (j + 1) / count
+        mm.face([mm.v(p) for p in (edge(a), edge(b), point(b, r, 0), point(a, r, 0))],
+                AC, ref=(fx, y - .1, z))
+    lathe(mm, AC, (fx, y, z), (0, 1, 0),
+          [(r, 0), (.317, .009), (.303, .009), (.298, 0), (.298, -.125), (0, -.125)],
+          mats=[AC, AC, METAL, METAL, DARK], seg=count, cap0=False)
+    for j in range(8):
+        a = 2 * math.pi * j / 8
+        # The leading edge is lifted above the trailing edge.
+        blade = [(.05, .05, -.052), (.21, .21, -.04), (.28, .15, -.036),
+                 (.29, -.14, -.072), (.21, -.27, -.095), (.05, -.37, -.084)]
+        vs = [mm.v(point(a + off, radius, rise)) for radius, off, rise in blade]
+        for i in (1, 2, 3):
+            mm.face([vs[0], vs[i], vs[i + 1]], METAL, ref=(fx, y - .4, z))
+        mm.face([vs[0], vs[4], vs[5]], METAL, ref=(fx, y - .4, z))
+        beam(mm, METAL, point(a, .032, .015), point(a, .316, .015), .011, .010, caps=False)
+    lathe(mm, METAL, (fx, y, z), (0, 1, 0),
+          [(.076, -.125), (.076, -.035), (.058, -.019), (0, -.016)], seg=20, cap0=False)
+    for radius in (.069, .114, .16, .207, .254, .302):
+        tube(mm, AC, [point(2 * math.pi * i / count, radius, .022) for i in range(count)],
+             .0045, seg=4, closed=True)
+    cyl(mm, AC, (fx, y + .01, z), (fx, y + .026, z), .048, seg=14)
 
 
 def air_conditioner(part, zc, deck_end=-1):
-    """
-    the CU-71H on the roof centre line at zc: a long low body (deck at 3.85) with a raised hood over half of it (top
-    4.0265), the condenser deck at the `deck_end` side (−1: towards −z) with two fan openings and the row of flow-guide
-    plates (整流板) along each edge, louvred grilles on the sides near both ends, a nose block at each end.
+    """CU-71H. Photos Keikyu-Type1000-009 and 1001F-Lot1 show a steep
+    arched end with three transverse pressings, latches near the sill,
+    a reveal below the hood and a line of raised vanes behind it.
     """
     mm = _Mesh(part)
-    s = 1 if deck_end < 0 else -1          # mirror along z so the deck lies at deck_end
+    direction = 1 if deck_end < 0 else -1
 
     def Z(z):
-        return zc + s * z
+        return zc + direction * z
+
+    def crown(x):
+        return AC_TOP - .002 - (AC_TOP - .002 - AC_DECK) * (x / AC_HW) ** 2
 
     hz = AC_LEN / 2
-    # --- low body: rounded rectangle in plan, sides down into the roof, top edge chamfered
-    out = _rounded_rect(AC_HW, hz, 0.16, 3)
-    inner = _rounded_rect(AC_HW - 0.03, hz - 0.03, 0.13, 3)
-    ybot = roof_profile_y(AC_HW) - 0.04
-    yc = AC_DECK - 0.03
-    r_bot = [mm.v((x, ybot, Z(z))) for x, z in out]
-    r_mid = [mm.v((x, yc, Z(z))) for x, z in out]
-    r_top = [mm.v((x, AC_DECK, Z(z))) for x, z in inner]
-    ref = (0.0, (ybot + AC_DECK) / 2, zc)
-    n = len(out)
-    for k in range(n):
-        k1 = (k + 1) % n
-        mm.face([r_bot[k], r_bot[k1], r_mid[k1], r_mid[k]], AC, ref=ref)
-        mm.face([r_mid[k], r_mid[k1], r_top[k1], r_top[k]], AC, ref=ref)
-    # the deck top: only the part the hood leaves open (deck end) as one face, the rest under the hood is left out
-    h0 = AC_HOOD[0]
-    deck_pts = [p for p in inner if p[1] <= h0]
-    dvs = [mm.v((x, AC_DECK, Z(z))) for x, z in deck_pts]
-    # close it along the hood's foot
-    e0 = mm.v((AC_HW - 0.03, AC_DECK, Z(h0)))
-    e1 = mm.v((-(AC_HW - 0.03), AC_DECK, Z(h0)))
-    ring = dvs + [e1, e0]
-    # order by angle round the deck centre so the polygon is simple
-    cxz = (0.0, (-hz + h0) / 2)
-    ring.sort(key=lambda v: math.atan2(K.G(v.co)[2] - Z(cxz[1]), K.G(v.co)[0]))
-    mm.face(ring, AC, ref=(0.0, AC_DECK - 0.1, Z(cxz[1])))
-    # the nose ledge beyond the hood's end
-    nose = [mm.v((x, AC_DECK, Z(z))) for x, z in inner if z >= AC_HOOD[1] - 1e-6]
-    mm.face(nose, AC, ref=(0.0, AC_DECK - 0.1, Z(hz - 0.1)))
-    # the hood
-    hw = AC_HW - 0.035
     za, zb = AC_HOOD
-    ys = AC_DECK + 0.10         # hood side wall top
-    sec = _hood_section(hw, AC_DECK - 0.005, ys, AC_TOP, 12)
-    # stations along z with the height factor: steep convex end towards the deck, longer slope at the nose end
-    stations = []
-    for k in range(7):
-        t = k / 6
-        stations.append((za + 0.40 * (1 - math.cos(t * math.pi / 2)), math.sin(t * math.pi / 2) ** 0.8))
-    for k in range(1, 4):
-        stations.append((za + 0.40 + (zb - 0.62 - za - 0.40) * k / 3, 1.0))
-    for k in range(1, 8):
-        t = k / 7
-        stations.append((zb - 0.62 + 0.62 * math.sin(t * math.pi / 2), math.cos(t * math.pi / 2) ** 0.7))
-    stations[0] = (stations[0][0], 0.06)
-    stations[-1] = (stations[-1][0], 0.06)
-    rows = []
-    for z, f in stations:
-        row = []
-        for x, y in sec:
-            yy = AC_DECK - 0.005 + (y - (AC_DECK - 0.005)) * f
-            row.append(mm.v((x, yy, Z(z))))
-        rows.append(row)
-    mid = (0.0, AC_DECK + 0.02, Z((za + zb) / 2))
-    for i in range(len(rows) - 1):
-        a, b = rows[i], rows[i + 1]
-        for k in range(len(sec) - 1):
-            side = k == 0 or k == len(sec) - 2
-            mm.face([a[k], a[k + 1], b[k + 1], b[k]], AC, smooth=not side,
-                    ref=(0.0, AC_DECK - 0.2, Z((stations[i][0] + stations[i + 1][0]) / 2)))
-    # seams along the hood's flat middle (the lids' longitudinal lines on the photos)
-    for xr in (-0.42, 0.42):
-        # height of the arch at xr
-        yr = max(y for x, y in sec if abs(x - xr) < 1e-6) if any(abs(x - xr) < 1e-6 for x, _ in sec) else None
-        if yr is None:
-            pts = sorted(sec[1:-1])
-            for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
-                if x0 <= xr <= x1:
-                    yr = y0 + (y1 - y0) * (xr - x0) / (x1 - x0)
-        z0, z1 = za + 0.45, zb - 0.68
-        beam(mm, AC, (xr, yr + 0.002, Z(z0)), (xr, yr + 0.002, Z(z1)), 0.012, 0.008)
-    # end caps of the hood (low lips)
-    for row, z, sgn in ((rows[0], za, 1), (rows[-1], zb, -1)):
-        mm.face(list(row), AC, ref=(0.0, AC_DECK + 0.005, Z(z + sgn * 0.05)))
-    # --- condenser fans on the deck: dark well, guard ring, spokes, hub
-    dz = (-hz + h0) / 2
-    for fx in (-0.45, 0.45):
-        c = (fx, AC_DECK + 0.002, Z(dz))
-        disc(mm, DARK, c, (0, 1, 0), 0.30, seg=24)
-        ring_pts = [(fx + 0.285 * math.cos(2 * math.pi * k / 24), AC_DECK + 0.016, Z(dz) + 0.285 * math.sin(2 * math.pi * k / 24)) for k in range(24)]
-        tube(mm, AC, ring_pts, 0.014, seg=6, closed=True)
-        ring_pts = [(fx + 0.16 * math.cos(2 * math.pi * k / 16), AC_DECK + 0.016, Z(dz) + 0.16 * math.sin(2 * math.pi * k / 16)) for k in range(16)]
-        tube(mm, AC, ring_pts, 0.007, seg=4, closed=True)
-        for k in range(6):
-            a = 2 * math.pi * (k + 0.5) / 6
-            p0 = (fx + 0.05 * math.cos(a), AC_DECK + 0.016, Z(dz) + 0.05 * math.sin(a))
-            p1 = (fx + 0.28 * math.cos(a), AC_DECK + 0.016, Z(dz) + 0.28 * math.sin(a))
-            beam(mm, AC, p0, p1, 0.014, 0.012, caps=False)
-        cyl(mm, AC, (fx, AC_DECK + 0.002, Z(dz)), (fx, AC_DECK + 0.03, Z(dz)), 0.055, seg=10, caps=(False, True))
-    # --- 整流板: a row of small upright plates along each long edge of the deck
-    nfin = 9
+    xs = [AC_HW * k / 16 for k in range(-16, 17)]
+    # The condenser is open all the way through the top sheet.
     for sx in (-1, 1):
-        for k in range(nfin):
-            z = -hz + 0.22 + (h0 - 0.12 - (-hz + 0.22)) * k / (nfin - 1)
-            xa, xb = sorted((sx * (AC_HW - 0.05), sx * (AC_HW - 0.16)))
-            box(mm, METAL, xa, xb, AC_DECK, AC_DECK + 0.055, Z(z) - 0.007, Z(z) + 0.007, skip=('-y',))
-    # --- louvred grilles on both sides near both ends
+        _condenser(mm, sx * AC_HW / 2, Z(-hz), Z(za))
+    for a, b in zip(xs, xs[1:]):
+        for z, top in ((-hz, lambda x: AC_DECK), (zb, crown), (za, crown)):
+            foot = (lambda x: AC_DECK) if z == za else (lambda x: 3.64)
+            mm.face([mm.v((x, h(x), Z(z))) for x, h in
+                     ((a, foot), (a, top), (b, top), (b, foot))], AC,
+                    ref=(0, 3.8, Z((za + zb) / 2)))
+        mm.face([mm.v((x, crown(x), Z(z))) for x, z in
+                 ((a, za), (b, za), (b, zb), (a, zb))], AC, smooth=True, ref=(0, 3.6, zc))
+    S.end_beads(mm, AC, Z(zb), direction, [(3.746, .83), (3.827, .716), (3.912, .531)])
+    for x, y in ((-.81, 3.686), (0, 3.78), (.81, 3.686)):
+        cyl(mm, METAL, (x, y, Z(zb)), (x, y, Z(zb + .012)), .014, seg=8, caps=(False, True))
+    for z in (za + .054, 1.06, zb - .04):
+        # A folded return below the crown, within the overall height.
+        for a, b in zip(xs, xs[1:]):
+            mm.face([mm.v((x, crown(x) - .0004 * abs(x) + .0018, Z(z + d)))
+                     for x, d in ((a, 0), (b, 0), (b, .011), (a, .011))], METAL, ref=(0, 3.4, zc))
+    box(mm, DARK, -.875, .875, 3.55, 3.64, Z(0) - 2.34, Z(0) + 2.34, skip=('-y',))
     for sx in (-1, 1):
-        xg = sx * (AC_HW + 0.004)
-        for zg0, zg1 in ((-hz + 0.30, -hz + 0.95), (-hz + 1.10, -hz + 1.45), (hz - 0.95, hz - 0.30)):
-            yg0, yg1 = roof_profile_y(AC_HW) + 0.06, AC_DECK - 0.06
-            vs = [mm.v((xg, yg0, Z(zg0))), mm.v((xg, yg0, Z(zg1))), mm.v((xg, yg1, Z(zg1))), mm.v((xg, yg1, Z(zg0)))]
-            mm.face(vs, DARK, ref=(0.0, (yg0 + yg1) / 2, Z((zg0 + zg1) / 2)))
-            nl = 4
-            for j in range(nl):
-                y = yg0 + (yg1 - yg0) * (j + 0.5) / nl
-                beam(mm, AC, (sx * (AC_HW + 0.012), y, Z(zg0 + 0.01)), (sx * (AC_HW + 0.012), y, Z(zg1 - 0.01)), 0.022, 0.012)
-    # --- nose blocks at both ends (end face with a dark service grille)
-    for e in (-1, 1):
-        zf = e * hz
-        zn = Z(zf + e * 0.004)
-        y0, y1 = roof_profile_y(0.5) + 0.07, AC_DECK - 0.07
-        vs = [mm.v((-0.42, y0, zn)), mm.v((0.42, y0, zn)), mm.v((0.42, y1, zn)), mm.v((-0.42, y1, zn))]
-        mm.face(vs, DARK, ref=(0.0, (y0 + y1) / 2, Z(zf - e * 0.1)))
-        for j in range(3):
-            y = y0 + (y1 - y0) * (j + 0.5) / 3
-            beam(mm, AC, (-0.41, y, Z(zf + e * 0.012)), (0.41, y, Z(zf + e * 0.012)), 0.022, 0.012)
+        x = sx * AC_HW
+        mm.face([mm.v((x, y, Z(z))) for z, y in
+                 ((-hz, 3.64), (zb, 3.64), (zb, AC_DECK), (-hz, AC_DECK))], AC, ref=(0, 3.7, zc))
+        # Flanged rail carries the individual flow guides. Each guide has a raked leading edge.
+        xa, xb = sorted((sx * .786, sx * .912))
+        lo, hi = sorted((Z(-hz + .095), Z(za - .08)))
+        box(mm, AC, xa, xb, AC_DECK, AC_DECK + .014, lo, hi, skip=('-y',))
+        for j in range(9):
+            z = -hz + .19 + j * .243
+            profile = [(.80, .01), (.80, .043), (.833, .076), (.90, .076), (.90, .01)]
+            S.strip(mm, AC, [(sx * u, AC_DECK + v) for u, v in profile], Z(z) - .012, Z(z) + .012,
+                    (sx * .85, AC_DECK + .038), caps=True)
+        for j in range(7):
+            z = -2.13 + j * .69
+            # Quarter-turn latch and its recess, visible in the oblique 1001F view.
+            box(mm, DARK, *sorted((x, x + sx * .004)), 3.69, 3.754, Z(z) - .046, Z(z) + .046)
+            box(mm, AC, *sorted((x, x + sx * .014)), 3.705, 3.727, Z(z) - .035, Z(z) + .035)
+        for z in (-1.71, 1.78):
+            for j in range(3):
+                lo = 3.695 + .027 * j
+                box(mm, DARK, *sorted((x, x + sx * .004)), lo, lo + .016, Z(z) - .135, Z(z) + .135)
+    # Service panel on the deck end.
+    z = Z(-hz)
+    box(mm, DARK, -.415, .415, 3.703, 3.803, z - .004, z + .004)
+    for j in range(3):
+        y = 3.72 + .033 * j
+        beam(mm, AC, (-.414, y, Z(-hz - .009)), (.414, y, Z(-hz - .009)), .019, .012)
     return mm.tris
 
 
@@ -793,6 +748,11 @@ def roof_details(part, z0, z1):
             mm.face([ra[k], ra[k + 1], rb[k + 1], rb[k]], AC, ref=(ref_x, ref_y, (z0 + z1) / 2))
         for r, zz, d in ((ra, z0, 1), (rb, z1, -1)):
             mm.face(list(r), AC, ref=(sx * base.x, base.y, zz + d * 0.01))
+    # The aluminium car has a smooth skin in both oblique views.
+    # A return at the end of the roof panel, no guessed corrugations.
+    for z in (z0 + .14, z1 - .14):
+        S.band(mm, AC, 1.30, roof_profile_y,
+               [(z - .037, -.004), (z - .023, .013), (z + .022, .013), (z + .034, -.004)], steps=38)
     return mm.tris
 
 

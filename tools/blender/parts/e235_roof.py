@@ -177,7 +177,7 @@ def roof_sheet(part, cab, zc, end, cab_join):
         for a, b in ((left, zc - 2.05), (zc + 2.05, right)):
             S.strip(mm, 'e_roof', sec, a, b, (x, RF.roof_profile_y(x) - .004))
     for s in (-1, 1):
-        S.gutter(mm, 'e_roof', s, 1.323, left, right)
+        S.gutter(mm, 'e_roof', s, 1.323, RF.roof_profile_y(1.323), left, right)
         if s > 0 and cab:
             continue
         # Each half follows its own car in bends. Stop at the coupler plane.
