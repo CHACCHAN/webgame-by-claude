@@ -447,11 +447,23 @@ def bag(name, folder):
         path = np.stack([np.interp(np.linspace(0, far[-1], 34), far, path[:, k]) for k in (0, 1)], -1)
         for _ in range(3):
             path[1:-1] = (path[:-2] + 2 * path[1:-1] + path[2:]) / 4
+        # (rounding cut the bend over the shoulder short, and the strap went through every jacket there: out again)
+        need = np.interp(np.arctan2(path[:, 1], path[:, 0]) % (2 * np.pi), ang, np.linalg.norm(rad, axis=1))
+        path *= np.maximum(1, (need + .002) / np.linalg.norm(path, axis=1))[:, None]
         way_ = np.gradient(path, axis=0)
         side = np.stack([way_[:, 1], -way_[:, 0]], -1)
         side *= np.sign((side * path).sum(1))[:, None]
         pts = [c_ + a_ * p[0] + t_ * p[1] for p in path]
-        strap = ribbon(pts, np.array([unit(a_ * n_[0] + t_ * n_[1]) for n_ in side]), .015, .0035, both_)
+        # (flat on whoever wears it: on the slope from the neck to the shoulder it leans with it, or its inner edge is in the cloth)
+        lies = np.array([unit(a_ * n_[0] + t_ * n_[1]) for n_ in side])
+        for k in range(2, len(pts) - 2):
+            e = unit(a_ * path[k, 0] + t_ * path[k, 1])
+            n_ = lie(sex, folder, c_ + e * .9, -e, 0)[1]
+            lies[k] = unit(lies[k] * .25 + n_ - unit(way_[k, 0] * a_ + way_[k, 1] * t_) * np.dot(n_, unit(way_[k, 0] * a_ + way_[k, 1] * t_)))
+        for _ in range(4):
+            lies[1:-1] = lies[:-2] + 2 * lies[1:-1] + lies[2:]
+            lies /= np.linalg.norm(lies, axis=1)[:, None]
+        strap = ribbon(pts, lies, .015, .0035, both_)
     else:
         big = kind == 'cube'
         h = (.150, .225, .078) if not big else (.200, .215, .150)

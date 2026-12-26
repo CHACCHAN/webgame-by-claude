@@ -46,8 +46,34 @@ export const LOOKS = MANY.reduce((s, n) => s + n, 0);
 /** texels a look has: three a slot, and his umbrella */
 export const WORN = 3 * SLOTS.length + 1;
 
-/** which of the outfits somebody wears, all his life */
-export const lookOf = (id: number, kind: number) => FROM[kind] + Math.floor(roll(id, 0x10c, kind) * MANY[kind]);
+/** what one sees of an outfit from ten metres away */
+interface Glance {
+  sex: Sex;
+  worn: readonly (readonly [string, number])[];
+}
+const glances: Glance[] = [], glance = (i: number) => (glances[i] ??= (({ sex, wear }) => ({ sex, worn: (['top', 'bottom', 'hair', 'bag'] as const).map((s) => [wear[s]?.shape ?? '', parseInt((wear[s]?.a ?? '#ffffff').slice(1), 16)] as const) }))(makeLook(i)));
+/** how much two outfits look like one another: 0 … 4 */
+function alike(a: number, b: number) {
+  const p = glance(a), q = glance(b), near = (u: number, v: number) => [16, 8, 0].reduce((m, k) => m + (((u >> k) & 255) - ((v >> k) & 255)) ** 2, 0) < 45 ** 2;
+  if (p.sex !== q.sex) return 0;
+  return [[0.8, 1.2], [0.3, 0.7], [0.4, 0], [0.4, 0.2]].reduce((m, [cut, colour], k) => m + (p.worn[k][0] === q.worn[k][0] ? cut : 0) + (near(p.worn[k][1], q.worn[k][1]) ? colour : 0), 0);
+}
+/**
+ * Which of the outfits somebody wears, all his life. Whoever walks beside somebody (their numbers follow each other:
+ * `Region.name`) has thought of something else to put on: two in the same grey jumper with the same bag were one woman twice.
+ */
+export function lookOf(id: number, kind: number) {
+  const beside = id & 3, first = id - beside, worn: number[] = [], one = (h: number, n: number) => FROM[kind] + Math.floor(roll(first + h, 0x10c + 97 * n, kind) * MANY[kind]);
+  for (let h = 0; h <= beside; h++) {
+    let best = one(h, 0), least = Math.max(0, ...worn.map((w) => alike(w, best)));
+    for (let n = 1; n < 6 && least > 1.3; n++) {
+      const c = one(h, n), much = Math.max(...worn.map((w) => alike(w, c)));
+      if (much < least) (least = much), (best = c);
+    }
+    worn.push(best);
+  }
+  return worn[beside];
+}
 
 type Bag<T> = readonly (readonly [T, number])[];
 /** one of a weighted list */
@@ -71,7 +97,11 @@ const BLOOD = '#a4564c', RED = 0.32;
 const FACES: Record<Sex, Record<'young' | 'grown' | 'old', readonly string[]>> = { m: { young: ['a', 'b', 'c', 'f', 'h'], grown: ['d', 'e', 'g', 'h'], old: ['old', 'old', 'g'] }, w: { young: ['a', 'b', 'c', 'e', 'g'], grown: ['d', 'f', 'h'], old: ['old', 'old', 'h'] } };
 /** haircuts that lie over the ears: a head without them goes under these */
 const UNDER = ['messy', 'bob', 'medium', 'long', 'perm', 'beanie'];
-const HAIR: Bag<string> = [['#171414', 11], ['#1c1817', 7], ['#251d1a', 4], ['#2f241d', 2.2], ['#3b2e25', 1], ['#4d3c2b', 0.3], ['#6b5a4c', 0.1]];
+/** (every second woman has hers tinted brown) */
+const HAIR: Record<Sex, Bag<string>> = {
+  m: [['#171414', 11], ['#1c1817', 7], ['#251d1a', 4], ['#2f241d', 2.2], ['#3b2e25', 1], ['#4d3c2b', 0.3], ['#6b5a4c', 0.1]],
+  w: [['#171414', 5], ['#1c1817', 5], ['#251d1a', 4.5], ['#2f241d', 4], ['#3b2e25', 2.6], ['#4d3c2b', 1.1], ['#6b5a4c', 0.2]],
+};
 const GREY: Bag<string> = [['#4a4643', 2], ['#6d6965', 2.5], ['#8d8984', 2.5], ['#aaa69f', 1.5], ['#2e2926', 1.5]];
 /** by night in Kabukichō a few have it bleached or tinted */
 const DYED: Bag<string> = [['#8a7354', 3], ['#a08c70', 2], ['#7d6a63', 2], ['#6b4a50', 1]];
@@ -125,15 +155,15 @@ export function makeLook(i: number): Look {
   const r = () => roll(i, ++n, 0x5b1), of = <T>(list: Bag<T>) => draw(list, r()), odds = (p: number) => r() < p;
   const { office, student, older, rider, out } = KIND;
   const sex: Sex = kind === rider ? 'm' : r() < (kind === office ? 0.6 : kind === older ? 0.5 : kind === out ? 0.54 : 0.5) ? 'm' : 'w', m = sex === 'm', old = kind === older;
-  const skin = of(SKIN[sex]), young = kind === student || odds(0.45), hair = old ? of(GREY) : kind === out && odds(0.22) ? of(DYED) : of(HAIR);
+  const skin = of(SKIN[sex]), young = kind === student || odds(0.45), dyed = !old && kind === out && odds(0.22) ? of(DYED) : '', hair = old ? of(GREY) : dyed || of(HAIR[sex]);
   const wear: Look['wear'] = {}, put = (slot: Slot, shape: string, a: string, b = a, c = a, rough = 0.85, cloth: number = CLOTH.plain) => void (wear[slot] = { shape: `${sex}:${shape}`, a, b, c, rough, cloth });
   const lips = of(LIPS[sex]);
   const cut = m
     ? of<string>(old ? [['thin', 4], ['short', 4], ['parted', 2], ['cap', 1.4]] : kind === rider ? [['cap', 1]] : kind === office ? [['short', 4], ['parted', 5], ['messy', 0.6], ['thin', 0.7]] : [['short', 3.4], ['parted', 3], ['messy', 4], ['cap', 1], ['thin', 0.2]])
     : of<string>(old ? [['perm', 4.5], ['bob', 3], ['bun', 1], ['medium', 1]] : kind === office ? [['tied', 3], ['medium', 3.4], ['bob', 2.4], ['long', 2.4], ['bun', 1]] : [['long', 4], ['medium', 3], ['bob', 2.6], ['tied', 1.6], ['bun', 1.2], ['beanie', kind === out ? 0.2 : 0.6], ['perm', 0.4]]);
-  // (dice of its own, so that what is worn below stays what it was)
+  // (dice of its own, so that what is worn below stays what it was; brows stay darker than grey or bleached hair)
   const faces = FACES[sex][old ? 'old' : young ? 'young' : 'grown'];
-  put('head', faces[Math.floor(roll(i, 0x3f, 0x5b1) * faces.length)] + (UNDER.includes(cut) ? '-under' : ''), skin, hair, lips, 0.48, CLOTH.skin);
+  put('head', faces[Math.floor(roll(i, 0x3f, 0x5b1) * faces.length)] + (UNDER.includes(cut) ? '-under' : ''), skin, old ? shaded(hair, -0.3) : hair === dyed ? shaded(hair, -0.55) : hair, lips, 0.52, CLOTH.skin);
   // some of the pupils come straight from school: blazer, tie, grey trousers or a pleated skirt, dark loafers
   const school = kind === student && roll(i, 0x40, 0x5b1) < 0.3, blazer = school ? (roll(i, 0x41, 0x5b1) < 0.7 ? '#1c2438' : '#2a2c31') : '', grey = roll(i, 0x42, 0x5b1) < 0.5 ? '#5a5d63' : '#343a48';
   const hat = of(DARK), tie = of(DARK);
@@ -263,7 +293,7 @@ export const LAYER = { low: 0.34, step: 0.035, narrow: 0.04, out: 0.006, lean: 0
 const LEANS: Record<string, number> = { 'w:tight': 3, 'w:flare': 5, 'w:pleats': 5, 'w:long': 5, 'w:flow': 2, 'm:wide': 1, 'w:coat': 5, 'm:coat': 4 };
 const four = (v: number) => Math.max(0, Math.min(15, Math.round(v)));
 /** what the blackest cloth and leather still send back, and the blackest hair */
-const BLACK = 0.016, BLACK_HAIR = 0.005;
+const BLACK = 0.026, BLACK_HAIR = 0.005;
 
 /**
  * All looks as the shader reads them: a row a look, three RGBA bytes a slot: colour A and the shape's number, colour B

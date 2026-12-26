@@ -52,6 +52,15 @@ describe('the people\'s figures', () => {
       expect(l).toBeLessThan(LOOKS);
     }
   });
+  it('do not walk beside their own double', () => {
+    let pairs = 0, twins = 0;
+    for (const kind of [KIND.casual, KIND.office, KIND.student, KIND.older]) for (let id = 4; id < 4000; id += 4) {
+      const [a, b] = [0, 1].map((h) => makeLook(lookOf(id + h, kind))), same = (s: (typeof SLOTS)[number]) => a.wear[s]?.shape === b.wear[s]?.shape && a.wear[s]?.a === b.wear[s]?.a;
+      pairs++;
+      if (a.sex === b.sex && same('top') && same('bottom')) twins++;
+    }
+    expect(twins / pairs).toBeLessThan(0.002);
+  });
   it('get coarser from level to level', () => {
     const n = f.levels.map((l) => l.index.length / 3);
     for (let l = 1; l < n.length; l++) expect(n[l]).toBeLessThan(n[l - 1] * 0.62);
