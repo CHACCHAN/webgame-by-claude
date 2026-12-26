@@ -10,6 +10,8 @@
   今のモデルだけを撮る: `cd frontend && URL=http://127.0.0.1:4173/ node tools/car-sheet.cjs <id> <出力.jpg>`。
   直す前と後を並べる: 前のファイルをどこかへ取っておき（`git show <コミット>:frontend/public/models/cars/<id>.glb > 前.glb`）、
   `MODELS=前@<前.glb>,now` を付ける。
+- 塗装と窓に何が映るか: `cd frontend && npx tsx tools/car-mirrors.ts <出力フォルダ> <id>`（GPU もブラウザも要らず、1 台 1 秒ほど）。まわりの世界を
+  縞にして映す。縞は曲がってよいが、折れたり、窓の真ん中で輪になったりしてはいけない。
 - 走っているときのちらつき: `cd frontend && URL=http://127.0.0.1:4173/ MODELS=前@<前.glb>,now node tools/car-flicker.cjs <id> <出力.jpg>`。
   カメラを 0.1° ずつ回した 8 枚から、同じ所を等倍で切って並べ、クルマ全体の「1 画素だけの点」を数える。
   アップスケーリングを入れた時は `SET='{"upscale":true,"upscaleMode":"quality"}'`。できたものは `docs/visuals/cars/flicker-<id>*.jpg`。
@@ -44,6 +46,8 @@ Blender のスクリプトで、外板を 1 枚の式（符号付き距離）か
 - 運転手（ノード `driver`、`driver.py` の `sit(soup, 席, ハンドル, 屋根)`）を室内の最後に座らせる。走る車にだけ見え（`CarVisual` の `driven`）、
   ガレージ・待合室・ゴーストでは空席。運転席からの視点がフロントガラスの上に来る車は、`CarSpec.eye` に目の位置を書く
   （ボンネットだけが見える所。`carSpecs.ts` の U9・SU7・サイバートラックが例）。
+- 窓ガラスは `skinkit.pane` か `put(soup, 'glass', …)` で作る。どちらも法線を 1 枚のなめらかな曲面にそろえる（`settled`）。車体の面は断面ごとに
+  描いてあり、窓の縁でボンネットや柱へ曲がっていくので、その向きのままだと、映ったビルが輪や木目になる。
 - 塗装の板は片面だけ。運転者の目が裏側を見る所（グリルの上の庇など）には、裏の板も要る（`r34_details.front_bumper`）。ないと、
   縁だけが線になって宙に浮く。
 - 排気口は `render/tailpipes.ts` の `mouths`、車輪が上がれる高さは `render/rideClearance.ts` の `ARCH` に、測って入れる。
