@@ -4,8 +4,8 @@ which piece of cloth lies where on their picture) and
 
     python3 tools/blender/city/room_people.py <dir of room-people.ts> <dir of shop_models.py>/tex
 
-paints a picture of 512 px a person (`person<n>.png`; the folds and hollows of `cloth.webp`, dyed as `PeopleView.ts` does it). In Blender `stand`
-puts them into a room (`rooms_people.py` says who stands where).
+paints a picture of 512 px a person (`surf_person<n>.png`; the folds and hollows of `cloth.webp`, dyed as `PeopleView.ts` does it). `rooms_people.py` says who
+stands where.
 """
 import json
 import os
@@ -52,7 +52,7 @@ def paint(src, out):
                 sheet[d] = sheet[s]
         sheet = sheet.clip(0, 1)
         s = np.where(sheet <= .0031308, sheet * 12.92, 1.055 * sheet ** (1 / 2.4) - .055)
-        Image.fromarray(np.round(s * 255).astype(np.uint8)).save(os.path.join(out, 'person%d.png' % i))
+        Image.fromarray(np.round(s * 255).astype(np.uint8)).save(os.path.join(out, 'surf_person%d.png' % i))
     print(len(told['people']), 'people painted')
 
 

@@ -32,6 +32,8 @@ import room_kit as kit                                                          
 import rooms_shops                                                                                              # noqa: E402,F401
 import rooms_offices                                                                                            # noqa: E402,F401
 import rooms_homes                                                                                              # noqa: E402,F401
+import rooms_lobbies                                                                                            # noqa: E402,F401
+import rooms_people                                                                                             # noqa: E402
 
 CELL = {'shop': (512, 256), 'office': (512, 256), 'home': (256, 256)}
 OVER = 2            # rendered this many times larger: the denoiser then keeps what the final pixel averages
@@ -143,6 +145,8 @@ def main():
             kit.clear()
             room = kit.Room(name, kind, w, h, d, tex)
             build(room)
+            if os.path.exists(os.path.join(out, 'people')):
+                rooms_people.stand(room, os.path.join(out, 'people'), rooms_people.groups(name, rooms_people.STILL))
             faces = room.build()
             room.camera()
             made = time.time() - t

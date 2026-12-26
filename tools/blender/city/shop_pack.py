@@ -20,6 +20,8 @@ import sys
 
 import numpy as np
 
+import rooms_people
+
 WORDS = 21
 GOODS, PRINTS, PLAIN = 255, 254, 253
 REPEAT = 32
@@ -110,6 +112,7 @@ def packed(m, tex, overhead=2.02):
             surface = None
         else:
             surface, _, end = name.rpartition('/')
+            surface = surface.split('@')[0]
             finish[at] = FINISH.index(end)
             if surface in ('goods', 'prints'):
                 layer[at] = GOODS if surface == 'goods' else PRINTS
@@ -158,6 +161,9 @@ def main():
     src, out, *names = sys.argv[1:]
     with open(os.path.join(src, 'tex', 'tex.json')) as f:
         tex = json.load(f)
+    for i in range(99):                                     # (the people's clothes)
+        if os.path.exists(os.path.join(src, 'tex', 'surf_person%d.png' % i)):
+            tex['surfaces']['person%d' % i] = (1, 1, (1, 1, 1))
     os.makedirs(out, exist_ok=True)
     rooms, parts, first = [], [], 0
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../frontend/src/game/city/rooms.json')) as f:
@@ -167,7 +173,7 @@ def main():
         faces = packed(m, tex)
         # (those most often seen first: where the faces have to end somewhere, they end with the least)
         faces = faces[np.argsort(-m['seen'], kind='stable')]
-        rooms.append({'name': name, 'cell': order.index(name), 'size': [round(float(v), 3) for v in m['size']], 'first': first, 'count': len(faces)})
+        rooms.append({'name': name, 'cell': order.index(name), 'size': [round(float(v), 3) for v in m['size']], 'first': first, 'count': len(faces), 'who': rooms_people.chances(name) if 'G' in m else []})
         parts.append(faces), print('%-10s %6d faces' % (name, len(faces)))
         first += len(faces)
     head = json.dumps({'rooms': rooms, 'surfaces': list(tex['surfaces'])}, separators=(',', ':')).encode()

@@ -6,8 +6,9 @@ sharp from a step before the glass as it is printed, and a room weighs some hund
 
     /opt/blender/blender -b -t 4 -P tools/blender/city/shop_models.py -- --out <dir> [--only name,name] [--samples N] [--rays N]
 
-<dir>/tex gets the painted pictures, <dir>/models/<name>.npz the faces. `tools/city/shop-models.cjs` packs them for the game
-(`frontend/src/game/city/rooms/`).
+<dir>/tex gets the painted pictures, <dir>/models/<name>.npz the faces. `shop_pack.py` packs them for the game
+(`frontend/src/game/city/rooms/`). With <dir>/people (`frontend/tools/city/room-people.ts`, `room_people.py`) people stand in them, each a
+group of his own (`rooms_people.py`): the game shows whom a shop's dice say.
 
 Three lights are kept apart, so that no two shops need be lit alike: `over`, the lamps under the ceiling; `rest`, whatever else
 shines (fridges, lit prints, lamps over a counter), which a closed shop leaves on; `sky`, how much a face sees of a white sky before the
@@ -30,11 +31,13 @@ from mathutils.bvhtree import BVHTree                                           
 import room_kit as kit                                                                                          # noqa: E402
 import room_parts as parts                                                                                      # noqa: E402
 import interiors                                                                                                # noqa: E402
+import rooms_people                                                                                             # noqa: E402
 
 OVERHEAD = 2.02             # m: lamps from here up are the room's own light (`over`)
 FINE = {'floor': .16, 'wall': .24, 'part': .30}     # m: how far apart the light is asked for on large faces
 RAYS = 2_000_000
 SAMPLES = 512
+SHADE = (.30, .75)          # m from somebody's feet: the floor has his shade up to here … none from here on
 SHUT = -.4                  # m: how far the walls run on before the opening (kit.Room.shell)
 
 
@@ -168,7 +171,8 @@ def divided(P, N, UV, C, S, slots, room):
     """large faces in pieces, so that the light on them can change from place to place"""
     a = np.linalg.norm(P[:, 1] - P[:, 0], axis=1).clip(np.linalg.norm(P[:, 2] - P[:, 3], axis=1))
     b = np.linalg.norm(P[:, 3] - P[:, 0], axis=1).clip(np.linalg.norm(P[:, 2] - P[:, 1], axis=1))
-    lamp = np.array([s.split(':')[0] in ('lamp', 'glow', 'led', 'lit', 'screen', 'mirror') for s in slots])[S]
+    # (a print stays whole: the game turns its lettering back in a shop that lies the other way round)
+    lamp = np.array([s.split(':')[0] in ('lamp', 'glow', 'led', 'lit', 'screen', 'mirror') or s.startswith('prints/') for s in slots])[S]
     big = a * b > .8
     step = np.where(big, np.where(P[..., 2].max(axis=1) < .02, FINE['floor'], FINE['wall']), FINE['part'])
     na = np.where(lamp, 1, np.ceil(np.minimum(a, 99) / step - .15)).clip(1).astype(int)
@@ -333,6 +337,20 @@ def exposure(room, mean):
     return interiors.develop(kit.layers(path), mean)[1]
 
 
+def lit_by(P, N, k, groups, sky, samples):
+    ask, light = gather(P, samples), {}
+    for what in ('over', 'rest', 'sky'):
+        switch(groups, (what,))
+        sky.hide_render = what != 'sky'
+        light[what] = shared(P, N, ask()) * (1 if what == 'sky' else k)
+    return light
+
+
+def turn(back, P, N, UV):
+    """a sheet seen from behind is turned over: the light is that of the side one sees"""
+    P[back], N[back], UV[back] = P[back][:, ::-1], -N[back][:, ::-1], UV[back][:, ::-1]
+
+
 def main():
     a = sys.argv[sys.argv.index('--') + 1:]
     opt = {'out': None, 'only': None, 'samples': SAMPLES, 'rays': RAYS}
@@ -349,26 +367,55 @@ def main():
         room = kit.Room(name, kind, w, h, d, tex)
         build(room)
         P, N, UV, C, S = faces(room)
-        all_ = len(P)
+        all_, rays = len(P), int(opt['rays'])
         P, N, UV, C, S = divided(P, N, UV, C, S, room.slots, room)
         cut = len(P)
-        n, side = seen(P, S, room.slots, room, int(opt['rays']))
-        # (a sheet seen from behind is turned over: the light is that of the side one sees)
-        back = side < 0
-        P[back], N[back], UV[back] = P[back][:, ::-1], -N[back][:, ::-1], UV[back][:, ::-1]
-        ok = n > int(opt['rays']) * 1e-6
+        n, side = seen(P, S, room.slots, room, rays)
+        turn(side < 0, P, N, UV)
+        ok = n > rays * 1e-6
         P, N, UV, C, S, n = (x[ok] for x in (P, N, UV, C, S, n))
+        # ---- the people: those always there stand in the room when its light is worked out, the others come after it
+        crew = os.path.join(out, 'people')
+        who = rooms_people.groups(name) if os.path.exists(crew) else []
+        folk, some = [], [w for w in who if w[0] != rooms_people.STAFF]
+        for one in who:
+            alone = kit.Room(name, kind, w, h, d, tex)
+            alone.slots = room.slots
+            rooms_people.stand(alone, crew, [one])
+            p = faces(alone)
+            m, side = seen(np.concatenate([P, p[0]]), np.concatenate([S, p[4]]), room.slots, room, rays // 5)
+            m, side = m[len(P):], side[len(P):]
+            turn(side < 0, *p[:3])
+            folk.append([x[m > 0] for x in (*p, m * 5, np.full(len(m), one[0]))])
+        rooms_people.stand(room, crew, [w for w in who if w[0] == rooms_people.STAFF])
         t1 = time.time()
         room.build()
         k = exposure(room, mean)
-        groups, sky, ask = lamps(bpy.data.objects[name]), window(room), gather(P, int(opt['samples']))
-        light = {}
-        for what in ('over', 'rest', 'sky'):
-            switch(groups, (what,))
-            sky.hide_render = what != 'sky'
-            light[what] = shared(P, N, ask()) * (1 if what == 'sky' else k)
+        crowd = kit.Room(name + ' people', kind, w, h, d, tex)
+        rooms_people.stand(crowd, crew, some)
+        G = np.zeros(len(P), np.int64)
+        for f in folk:
+            if f[6][0] == rooms_people.STAFF:
+                P, N, UV, C, S, n, G = (np.concatenate([x, y]) for x, y in zip((P, N, UV, C, S, n, G), f))
+        groups, sky = lamps(bpy.data.objects[name]), window(room)
+        light = lit_by(P, N, k, groups, sky, int(opt['samples']))
+        # ---- the others, and the floor under each as his shade makes it: a sheet over it, which at its edge has the floor's own light
+        floor, late = np.nonzero((P[..., 2].max(axis=1) < .004) & (N[..., 2].min(axis=1) > .9))[0], []
+        for g, p in some:
+            late += [[*f, np.zeros(len(f[0]), int), np.ones((len(f[0]), 4))] for f in folk if f[6][0] == g]
+            off = np.linalg.norm(P[floor][..., :2] - rooms_people.feet(p, crew), axis=2)
+            near = off.min(axis=1) < SHADE[1]
+            at, x = floor[near], np.clip((SHADE[1] - off[near]) / (SHADE[1] - SHADE[0]), 0, 1)
+            late.append([P[at] + np.array([0, 0, .004], np.float32), N[at], UV[at], C[at], S[at], n[at], np.full(len(at), g), at, x * x * (3 - 2 * x)])
+        if some:
+            crowd.build()
+            late = [np.concatenate(x) for x in zip(*late)]
+            more = lit_by(late[0].astype(np.float32), late[1].astype(np.float32), k, groups, sky, int(opt['samples']))
+            for what, base in light.items():
+                light[what] = np.concatenate([base, base[late[7]] + (more[what] - base[late[7]]) * late[8][..., None]]).astype(np.float32)
+            P, N, UV, C, S, n, G = (np.concatenate([x, y]).astype(x.dtype) for x, y in zip((P, N, UV, C, S, n, G), late))
         print('MODEL %-10s %6d faces, %6d in pieces, %6d seen; exposure %.3g; %.0f + %.0f s' % (name, all_, cut, len(P), k, t1 - t, time.time() - t1), flush=True)
-        np.savez_compressed(os.path.join(out, 'models', name + '.npz'), P=P, N=N, UV=UV, C=C, S=S, seen=n, slots=np.array(room.slots), size=np.array([w, h, d]), exposure=k * kit.UNIT, **light)
+        np.savez_compressed(os.path.join(out, 'models', name + '.npz'), P=P, N=N, UV=UV, C=C, S=S, seen=n, slots=np.array(room.slots), size=np.array([w, h, d]), exposure=k * kit.UNIT, G=G, **light)
 
 
 if __name__ == '__main__':

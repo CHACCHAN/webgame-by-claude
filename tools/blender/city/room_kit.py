@@ -691,6 +691,7 @@ def material(name, tex):
         if surface in ('goods', 'prints'):
             colour = x.times(colour, x.picture(os.path.join(folder, surface + '.png')).outputs[0])
         else:
+            surface = surface.split('@')[0]                 # (whose: `rooms_people.py`)
             if not surface:
                 surface = {'cloth': 'weave'}.get(finish, 'grunge')
             su, sv, mean = tex['surfaces'][surface]
