@@ -134,6 +134,20 @@ def _body_params():
 
 
 VK = _vk()
+CAP_UV_END = 2.6
+
+
+def _ring_v(z, pts, cab):
+    """Give the cap its own arc lengths. The body's 1.43 m upper side
+    contracts to ~35 mm at the cover. Keeping its body UVs made the first
+    pixel of that strip sample a coarse mip across the paint break."""
+    d = S.NOSE_TIP - z
+    if not cab or d >= CAP_UV_END:
+        return VK
+    arc = np.r_[0., np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]
+    t = np.clip((d - .93) / (CAP_UV_END - .93), 0., 1.)
+    t = t*t*(3.-2.*t)
+    return (1.-t) * arc / arc[-1] + t * VK
 
 # The atlas's u runs along z, stretched towards a cab's tip, where the sections close up fast and the front face
 # would otherwise get a few texel columns: u ∝ z + TIP_C·ln(1 + d / TIP_D0) (≈ 11× the density at the tip).
@@ -182,6 +196,7 @@ class Shell:
         self.z_rear = -S.END
         self.z_front = S.NOSE_TIP if self.cab else S.END
         self.grid = None     # [(z, [(x, y)])] for painting
+        self.ring_v = {}
 
     # -------------------------------------------------------------- stations along z
     def stations(self):
@@ -247,7 +262,7 @@ class Shell:
         m0, m1 = (u_metric(z_, self.cab) for z_ in U_RANGE[self.kind])
         s = STRIP[self.kind]
         u = float((u_metric(z, self.cab) - m0) / (m1 - m0))
-        v = (s + 0.004 + 0.992 * VK[j]) / 3.0
+        v = (s + 0.004 + 0.992 * self.ring_v.get(z, VK)[j]) / 3.0
         return (min(max(u, 0.0), 1.0), v)
 
     def in_door(self, za, zb, j):
@@ -262,6 +277,7 @@ class Shell:
         mat = P + 'body_' + self.kind
         R = self.rings()
         self.grid = R
+        self.ring_v = {z: _ring_v(z, pts, self.cab) for z, pts in R}
         n = S.HALF_N
         if self.cab:
             first, last = [min(range(len(R)), key=lambda i: abs(S.NOSE_TIP - R[i][0] - d))
@@ -420,23 +436,29 @@ class Paint:
         Z = z_of_metric(m0 + u * (m1 - m0), cab)
         v = (start + np.arange(h) + 0.5) / (ATLAS // 3)
         vl = np.clip((v - 0.004) / 0.992, 0, 1)
-        jf = np.interp(vl, VK, np.arange(S.HALF_N))
         i0 = np.clip(np.searchsorted(zs, Z) - 1, 0, len(zs) - 2)
         a = np.clip((Z - zs[i0]) / np.maximum(zs[i0 + 1] - zs[i0], 1e-6), 0, 1).astype(np.float32)
+        # Invert the very same v coordinates the loft uses. Only the nose
+        # needs a separate inverse for each column.
+        indices = np.arange(S.HALF_N)
+        jf = np.broadcast_to(np.interp(vl, VK, indices), (w, h)).copy()
+        if cab:
+            for k in np.flatnonzero(zs[i0 + 1] > S.NOSE_TIP - CAP_UV_END):
+                lo, hi = shell.ring_v[zs[i0[k]]], shell.ring_v[zs[i0[k]+1]]
+                jf[k] = np.interp(vl, lo + a[k] * (hi - lo), indices)
         j0 = np.clip(np.floor(jf).astype(int), 0, S.HALF_N - 2)
         b = (jf - j0).astype(np.float32)
-        # bilinear in (station, ring index): arrays (h, w)
-        A00 = G[i0][:, j0]          # (w, h, 2)
-        A01 = G[i0][:, j0 + 1]
-        A10 = G[i0 + 1][:, j0]
-        A11 = G[i0 + 1][:, j0 + 1]
+        # bilinear in (station, ring index): arrays (w, h, 2)
+        i = i0[:, None]
+        A00, A01 = G[i, j0], G[i, j0 + 1]
+        A10, A11 = G[i + 1, j0], G[i + 1, j0 + 1]
         aa = a[:, None, None]
-        bb = b[None, :, None]
+        bb = b[..., None]
         P2 = (A00 * (1 - aa) * (1 - bb) + A10 * aa * (1 - bb) + A01 * (1 - aa) * bb + A11 * aa * bb)
         self.X = np.ascontiguousarray(P2[..., 0].T)     # (h, w)
         self.Y = np.ascontiguousarray(P2[..., 1].T)
         self.Z = np.broadcast_to(Z[None, :].astype(np.float32), (h, w))
-        self.J = np.broadcast_to(jf[:, None].astype(np.float32), (h, w))
+        self.J = jf.T.astype(np.float32)
         self.D = (S.NOSE_TIP - self.Z) if shell.cab else np.full((h, w), 99.0, np.float32)
         dz = np.gradient(Z)                                   # metres per texel column (finer at the tip)
         self.px = np.maximum(dz, 1e-4)[None, :].astype(np.float32)
