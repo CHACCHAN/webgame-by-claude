@@ -84,8 +84,9 @@ def main():
                 import fleet_preview as V
                 V.scene()
                 V.build(v, mod.PAINT, f'{out}/atlas.png')
+                zz = np.concatenate([it['P'][:, 2] for it in v.soup.items])
                 for name in (views or 'f34,r34').split(','):
-                    V.shoot(f'{pics}/{id}-{name}{"-rough" if rough else ""}.jpg', *V.VIEWS[name])
+                    V.shoot(f'{pics}/{id}-{name}{"-rough" if rough else ""}.jpg', *V.VIEWS[name], long=float(np.ptp(zz)))
                 if '--pictures' in args:
                     if '--rough' not in args:
                         break

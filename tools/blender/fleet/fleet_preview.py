@@ -16,7 +16,7 @@ def scene():
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'
     sc.cycles.device = 'CPU'
-    sc.cycles.samples = 24
+    sc.cycles.samples = 10
     sc.cycles.use_denoising = True
     sc.cycles.max_bounces = 6
     sc.render.threads_mode, sc.render.threads = 'FIXED', 6
@@ -116,8 +116,11 @@ def build(v, paint, atlas=None):
     bpy.context.object.data.materials.append(g)
 
 
-def shoot(path, eye, at, fov=30, size=(960, 540)):
+def shoot(path, eye, at, fov=30, size=(800, 450), long=4.6):
     sc = bpy.context.scene
+    # (the views are for a car of 4.6 m; a truck and a bus are looked at from as much farther off)
+    k = max(1.0, long / 4.6)
+    eye, at = [eye[0] * k, eye[1] * (1 + (k - 1) * 0.4), eye[2] * k], [at[0], at[1] * (1 + (k - 1) * 0.7), at[2]]
     from mathutils import Vector
     cam = bpy.data.cameras.new('c'); o = bpy.data.objects.new('c', cam); sc.collection.objects.link(o)
     e, a = Vector(pk.B(np.array(eye, float)).tolist()), Vector(pk.B(np.array(at, float)).tolist())

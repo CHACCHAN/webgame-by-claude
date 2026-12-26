@@ -335,6 +335,8 @@ class Car(Vehicle):
         s = shape
         y0 = s.rows.lines(np.array([0.5 * s.ring.length]))[0][:, 0]
         self.mid = 0.5 * (hem + float(s.roof(0.0)))
+        # (m from the side chart's middle to the farthest edge of the roof)
+        self.tall = math.hypot(s.half, float(s.roof(0.0)) - 0.95 * self.mid)
         L = self.L
         up = lambda z, y1, n=80: s.at_side(np.full(n, z), np.linspace(hem - 0.01, y1, n))
         L.setdefault('joint_f', up(zf, self.reach_up(zf)))
@@ -395,7 +397,7 @@ class Car(Vehicle):
         return sk.chain(*[q for q in out if len(q[0]) > 1], near=0.05)
 
     def side(self, holes=(), seams=(), creases=(), **k):
-        chart = sk.Squeezed(sk.Around(0.0, self.mid * 0.95, 0.80), 0.55)
+        chart = sk.Squeezed(sk.Around(0.0, self.mid * 0.95, 0.80, max(1.6, 1.25 * self.tall)), 0.55)
         return self.panel('side', chart, self.side_loop(), holes, seams, creases, **k)
 
     def _middle(self, y0, y1, view, gaps, stops=()):
@@ -423,7 +425,7 @@ class Car(Vehicle):
             loop += [(L['pillar'], REST)]
         loop += [(L['joint_f'][::-1], SAME), (self.low_part('f', zf)[::-1], HEM)]
         c = (0.0, 0.5 * (y0 + y1), zf - 0.25)
-        return self.panel('front', sk.Globe(c, 1, 0.8), sk.chain(*loop, near=0.05), holes, seams, creases, **k)
+        return self.panel('front', sk.Globe(c, 1, 0.8, max(2.0, 1.5 * self.tall)), sk.chain(*loop, near=0.05), holes, seams, creases, **k)
 
     def tail(self, holes=(), seams=(), creases=(), gaps=(), stops=(), **k):
         """round the rear corners, from the hem to the roof's (or the boot's) rear edge"""
@@ -433,7 +435,7 @@ class Car(Vehicle):
         down = [(l[::-1], e) for l, e in reversed(self._middle(y0 - 0.01, y1 + 0.01, 'r', gaps, stops))]
         loop = [(L['joint_r'], SAME), *([(L['boot_side'], GAP)] if 'boot_side' in L else []), (top, L.get('tail_top_edge', SAME)), *down, (self.low_part(zr, 'r')[::-1], HEM)]
         c = (0.0, 0.5 * (y0 + y1), zr + 0.45)
-        return self.panel('tail', sk.Globe(c, -1, 0.8), sk.chain(*loop, near=0.05), holes, seams, creases, **k)
+        return self.panel('tail', sk.Globe(c, -1, 0.8, max(2.0, 1.5 * self.tall)), sk.chain(*loop, near=0.05), holes, seams, creases, **k)
 
     def bonnet(self, holes=(), seams=(), creases=(), **k):
         L, s = self.L, self.s
@@ -474,6 +476,12 @@ class Car(Vehicle):
             z1 = zc + k * (math.sqrt(max(0.0, R * R - (y - 0.02 - yc) ** 2)) + 0.006)
             out.append(self.s.line([('s', z0, y), ('s', (z0 + z1) / 2, y - 0.006), ('s', z1, y - 0.02)]))
         return out
+
+    def to_arch(self, k, y):
+        """level at y on the side, from the joint (0: front, 1: rear) to the wheel opening: where a bumper of another colour ends"""
+        zc, yc, R = self.s.arches[k]
+        z0, z1 = self.joints[k], zc + (1, -1)[k] * (math.sqrt(max(0.0, R * R - (y - yc) ** 2)) + 0.004)
+        return self.s.line([('s', z0, y), ('s', (z0 + z1) / 2, y), ('s', z1, y)], smooth=False)
 
     # ---- panes
     def pane(self, chart, loop, tint='glass', frit=0.035, sunk=0.004, both=True, name='pane', dots=True):

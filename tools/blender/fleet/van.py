@@ -49,8 +49,7 @@ def build():
     d2 = ln(s((0.930, 0.700), (0.900, 0.345), (0.830, 0.300), (-0.46, 0.300), (-0.550, 0.350), (-0.550, 1.720), (-0.500, 1.765), (0.880, 1.775)), r=0.05)
     rail = ln(s((-0.56, 1.075), (-1.95, 1.075)), smooth=False)
     flap = ln(s((0.780, 0.780), (0.780, 0.930), (0.630, 0.930), (0.630, 0.780)), r=0.025, closed=True)
-    low = ln(s((2.020, BUMPER), (1.86, BUMPER), (1.70, BUMPER)), smooth=False)
-    v.side(holes=holes, seams=[d1, d2, rail, np.vstack([flap, flap[:1]]), low], tone=('trim_grey', lambda C: (C[:, 1] < BUMPER) & (C[:, 2] > 1.60)))
+    v.side(holes=holes, seams=[d1, d2, rail, np.vstack([flap, flap[:1]]), v.to_arch(0, BUMPER), v.to_arch(1, 0.535)], tone=('trim_grey', lambda C: (C[:, 1] < np.where(C[:, 2] > 0, BUMPER, 0.535)) & ((C[:, 2] > AXLES[0]) | (C[:, 2] < AXLES[1]))))
 
     lamp = ln(f((0.480, 1.000), (0.640, 1.000), (0.735, 0.975), (0.745, 0.830), (0.640, 0.775), (0.485, 0.770)), closed=True, r=0.030)
     grille = ln(f((0, 0.985), (0.430, 0.985), (0.458, 0.880), (0.430, 0.780), (0, 0.776)), r=0.02)
@@ -69,7 +68,7 @@ def build():
     gate = ln(r((0, 1.850), (0.56, 1.835), (0.650, 1.780), (0.682, 1.200), (0.682, 0.620), (0.640, 0.570), (0, 0.565)), r=0.04)
     R_, T_ = F.raw(0.003, 0.012), F.raw(0.0025, 0.010)
     low = ln(r((0, 0.535), (0.40, 0.535), (0.70, 0.535)) + s((-2.25, 0.535), (-1.660, 0.535)))
-    p = v.tail(holes=[[(lamp, T_)]], gaps=[(glass, R_)], seams=[gate, low], tone=('trim_grey', lambda C: (C[:, 1] < 0.535) & (C[:, 2] < -1.80)), stops=(0.535,))
+    p = v.tail(holes=[[(lamp, T_)]], gaps=[(glass, R_)], seams=[gate, low], tone=('trim_grey', lambda C: C[:, 1] < 0.535), stops=(0.535,))
     X.tail_window(v, glass)
     X.tail_lamp(v, p, T_, lamp)
 

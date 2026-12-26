@@ -89,8 +89,10 @@ def build():
     X.box(v, 'trim', (0, 1.165, -0.790), (0.428, 0.018, 0.428), 0.006)
     X.box(v, 'reflex', (0, 0.95, -1.002), (0.20, 0.04, 0.008), 0.003)
     # ---- who rides it
-    hip = np.array([0.0, 0.900, -0.300])
+    hip = np.array([0.0, 0.868, -0.300])
+    v.add('cloth1', X.ball((0, 0.868, -0.285), 0.165, X.n_(16, 9), (1.08, 0.62, 1.05)))
     c, up, ahead = P_.trunk(v, hip, 'cloth0', -4, wide=0.42, pick=PICKS['dress'])
+    c = c - up * 0.030
     P_.head(v, c, 0, 0)
     for s in (1, -1):
         sh = hip + up * 0.455 + [s * 0.185, 0, 0]
