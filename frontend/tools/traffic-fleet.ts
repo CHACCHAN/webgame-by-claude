@@ -37,6 +37,8 @@ const PICK_SALT: Record<string, [cell: string | number, many: number, salt: numb
   dress: [1, 6, 29.3], dress2: [1, 6, 211.7], dress3: [1, 6, 1777.1], board: ['board', 4, 53.9], fare: ['fare', 2, -1], firm: ['firm', 4, 7.13], trade: ['trade', 6, 91.3], haul: ['haul', 3, HAULIER], line: ['dest', 3, 41.9], line2: ['aside', 3, 41.9], sped: ['sped', 3, HAULIER],
 };
 
+/** what a vehicle may have at each level (one over ten metres twice that: twenty people behind its panes, twelve tyres) */
+const MOST_TRIANGLES = { f: 44_500, r: 13_800 };
 async function main() {
   const args = process.argv.slice(2), flag = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : undefined), work = flag('--work') ?? path.join(os.tmpdir(), 'fleet'), only = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--work');
   fs.mkdirSync(work, { recursive: true });
@@ -69,10 +71,14 @@ async function main() {
         if (q) for (const [k, x] of [P[3 * i], P[3 * i + 1], P[3 * i + 2], 1].entries()) (sum[q] ??= [0, 0, 0, 0])[k] += x;
       }
       // (a long vehicle takes its rough level from farther off, as the page does it: `Slot.from`)
-      const size = Math.max(...[0, 1, 2].map((k) => info.box[k + 3] - info.box[k])), afar = Math.max(1, size / 4.7), thin = (index: Uint32Array) => fewer(index, { P, N, U, sky }, (i) => mirrors[table.names[U[6 * i + 4]]], level === 'f' ? 0.0006 : 0.0025 * afar, level === 'f' ? 0.03 : 0.12 * Math.sqrt(afar), size);
+      const size = Math.max(...[0, 1, 2].map((k) => info.box[k + 3] - info.box[k])), afar = Math.max(1, size / 4.7), most = 3 * MOST_TRIANGLES[level as 'f' | 'r'] * (size > 10 ? 2 : 1);
+      const thin = (index: Uint32Array, more: number) => fewer(index, { P, N, U, sky }, (i) => mirrors[table.names[U[6 * i + 4]]], more * (level === 'f' ? 0.0006 : 0.0025 * afar), more * (level === 'f' ? 0.03 : 0.12 * Math.sqrt(afar)), size);
       const write = (all: Uint32Array, seen: number) => {
         // (panes stay last: each part is put into the cache's order by itself)
-        const solid = thin(all.subarray(0, all.length - seen)), glass = thin(all.subarray(all.length - seen)), join = new Uint32Array(solid.length + glass.length), panes = glass.length;
+        let more = 1, solid = thin(all.subarray(0, all.length - seen), more), glass = thin(all.subarray(all.length - seen), more);
+        // (what is over its share is thinned a little harder)
+        while (solid.length + glass.length > most && more < 3) (more *= 1.1), (solid = thin(all.subarray(0, all.length - seen), more)), (glass = thin(all.subarray(all.length - seen), more));
+        const join = new Uint32Array(solid.length + glass.length), panes = glass.length;
         join.set(cache(solid, n), 0), join.set(cache(glass, n), solid.length);
         const [remap, unique] = MeshoptEncoder.reorderMesh(join, false, false), sorted = new Int16Array(unique * STRIDE);
         for (let i = 0; i < n; i++) if (remap[i] !== undefined && remap[i] !== 0xffffffff) sorted.set(v.subarray(i * STRIDE, (i + 1) * STRIDE), remap[i] * STRIDE);

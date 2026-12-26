@@ -32,7 +32,7 @@ describe("the town's vehicles in one file (tools/blender/fleet)", () => {
   });
 
   it.each(ALL)('$id has the size the traffic reckons with, stands on its four wheels and is light from a dozen metres on', (k) => {
-    const { list, kind, range } = corners(k.id, 0), body = list.filter((c) => c.look === 'paint' && c.p[1] < 0.8), span = (q: number, l = list) => [Math.min(...l.map((c) => c.p[q])), Math.max(...l.map((c) => c.p[q]))];
+    const { list, kind, range } = corners(k.id, 0), body = list.filter((c) => (c.look === 'paint' || c.look === 'green') && c.p[1] < 0.8), span = (q: number, l = list) => [Math.min(...l.map((c) => c.p[q])), Math.max(...l.map((c) => c.p[q]))];
     const [z0, z1] = span(2), [x0, x1] = span(0), [w0, w1] = span(0, body), [y0] = span(1);
     expect(Math.abs(z1 - z0 - k.length)).toBeLessThan(k.heavy ? 0.35 : 0.12);
     // (the mirrors stand out at the sides, over the doors' handles)

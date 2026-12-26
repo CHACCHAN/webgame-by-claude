@@ -56,7 +56,7 @@ def build():
                 cant=[(1.085, 4.70), (1.098, 4.00), (1.100, 0), (1.098, -4.20), (1.080, -4.90), (1.03, -5.060)], tail_top=[(0.70, -5.110), (0.35, -5.122), (0, -5.126)])
     v = F.Car('bus', S, L, joints=(4.800, -4.880), hem=HEM)
     side = sk.Squeezed(sk.Around(0.0, 1.45, 1.05), 0.22)
-    tone = ('green', lambda C: C[:, 1] < BAND)
+    tone = ('green', BAND)
     line = lambda z1, z0, y: ln(s((z1, y), ((z1 + z0) / 2, y), (z0, y)), smooth=False)
     post = lambda z, y0, y1: ln(s((z, y0), (z, (y0 + y1) / 2), (z, y1)), smooth=False)
 

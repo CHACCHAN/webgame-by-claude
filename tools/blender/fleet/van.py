@@ -56,7 +56,7 @@ def build():
     mouth = ln(f((0, 0.500), (0.46, 0.500), (0.500, 0.465), (0.470, 0.385), (0, 0.375)), r=0.03)
     G, M_, LAMP = F.raw(0.003, 0.010), F.raw(0.003, 0.010), F.raw(0.0025, 0.010)
     low = ln(f((0, BUMPER), (0.35, BUMPER), (0.62, BUMPER)) + s((2.12, BUMPER), (2.020, BUMPER)))
-    p = v.front(holes=[[(lamp, LAMP)]], gaps=[(grille, G), (mouth, M_)], seams=[low], tone=('trim_grey', lambda C: C[:, 1] < BUMPER), stops=(BUMPER,))
+    p = v.front(holes=[[(lamp, LAMP)]], gaps=[(grille, G), (mouth, M_)], seams=[low], tone=('trim_grey', BUMPER), stops=(BUMPER,))
     X.head_lamp(v, p, LAMP, lamp, kind='bowl', deep=0.065)
     X.grille(v, p, G, grille, bars=3, mat='satin')
     X.mouth(v, p, M_, mouth, 'slats')
@@ -68,7 +68,7 @@ def build():
     gate = ln(r((0, 1.850), (0.56, 1.835), (0.650, 1.780), (0.682, 1.200), (0.682, 0.620), (0.640, 0.570), (0, 0.565)), r=0.04)
     R_, T_ = F.raw(0.003, 0.012), F.raw(0.0025, 0.010)
     low = ln(r((0, 0.535), (0.40, 0.535), (0.70, 0.535)) + s((-2.25, 0.535), (-2.030, 0.535)))
-    p = v.tail(holes=[[(lamp, T_)]], gaps=[(glass, R_)], seams=[gate, low], tone=('trim_grey', lambda C: C[:, 1] < 0.535), stops=(0.535,))
+    p = v.tail(holes=[[(lamp, T_)]], gaps=[(glass, R_)], seams=[gate, low], tone=('trim_grey', 0.535), stops=(0.535,))
     X.tail_window(v, glass)
     X.tail_lamp(v, p, T_, lamp)
 

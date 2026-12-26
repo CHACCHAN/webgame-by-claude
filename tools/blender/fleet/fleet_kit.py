@@ -259,7 +259,7 @@ class Vehicle:
 
     # ---- panels
     def panel(self, name, chart, outer, holes=(), seams=(), creases=(), mat='paint', both=True, sunk=0.0, body=None, tone=None, mirror=False, **k):
-        """tone: (another material, which triangles have it, by their middles; a line of `seams` must run along its border). `seams`: lines drawn on it (`Shape.line`); `outer`, `holes`: loops as `panelkit.panel` takes them"""
+        """tone: (another material, the height under which it lies, or which triangles have it, by their middles: then a line of `seams` must run along its border). `seams`: lines drawn on it (`Shape.line`); `outer`, `holes`: loops as `panelkit.panel` takes them"""
         body = body or self.body
         outer, seams = met(outer, seams)
         rows = [(np.asarray(l), (-0.0195, 0.0, 0.0195) if fine() else (-0.030, 0.0, 0.030)) for l in seams]
@@ -275,9 +275,10 @@ class Vehicle:
                     ring[q] = ring[q] - ring['N'] * sunk
         self.panels[name] = p
         if tone:
-            other = tone[1](p.P[p.T].mean(1))
+            P, N, T, d = (p.P, p.N, p.T, p.d) if callable(tone[1]) else cut_at(p.P, p.N, p.T, p.d, tone[1])
+            other = tone[1](P[T].mean(1)) if callable(tone[1]) else P[T].mean(1)[:, 1] < tone[1]
             for m, k_ in ((mat, ~other), (tone[0], other)):
-                self.add(m, (p.P, p.N, p.T[k_]), both=both, d=p.d, mirror=mirror)
+                self.add(m, (P, N, T[k_]), both=both, d=d, mirror=mirror)
             return p
         self.add(mat, p, both=both, d=p.d, mirror=mirror)
         return p
@@ -319,6 +320,43 @@ class Vehicle:
 
 
 # ---------------------------------------------------------------------------------------------------- one car like most: two boxes or one
+
+def cut_at(P, N, T, d, y):
+    """the triangles that cross the height y are cut there: the border of two paints is a line, whatever the mesh is like (nearer than 1 mm a corner counts as on it)"""
+    P, N, T, d = (np.asarray(a) for a in (P, N, T, d))
+    h = np.where(np.abs(P[:, 1] - y) < 0.001, 0.0, P[:, 1] - y)
+    made, more, out = {}, [[], [], []], []
+
+    def at(a, b):
+        k = (min(a, b), max(a, b))
+        if k not in made:
+            a, b = k
+            t = h[a] / (h[a] - h[b])
+            n = N[a] + (N[b] - N[a]) * t
+            made[k] = len(P) + len(more[0])
+            for l, q in zip(more, (P[a] + (P[b] - P[a]) * t, n / max(1e-9, np.linalg.norm(n)), d[a] + (d[b] - d[a]) * t)):
+                l.append(q)
+        return made[k]
+
+    for t in T:
+        s = np.sign(h[t])
+        if s.min() >= 0 or s.max() <= 0:
+            out.append(tuple(t))
+            continue
+        if 0 in s:
+            k = int(np.where(s == 0)[0][0])
+            a, b, c = (int(t[(k + i) % 3]) for i in range(3))
+            m = at(b, c)
+            out += [(a, b, m), (a, m, c)]
+            continue
+        k = next(i for i in range(3) if s[i] != s[(i + 1) % 3] and s[i] != s[(i + 2) % 3])      # the corner that is alone on its side
+        a, b, c = (int(t[(k + i) % 3]) for i in range(3))
+        p, q = at(a, b), at(a, c)
+        out += [(a, p, q), (p, b, c), (p, c, q)]
+    if not made:
+        return P, N, T, d
+    return np.vstack([P, more[0]]), np.vstack([N, more[1]]), np.array(out, int), np.concatenate([d, more[2]])
+
 
 class Car(Vehicle):
     """
