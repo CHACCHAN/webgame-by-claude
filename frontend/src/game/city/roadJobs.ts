@@ -6,6 +6,7 @@
 // (DOM-free: the city's workers.)
 import { KIND, ROAD as CLASS, TILE, type Roads, type Street } from './format';
 import { hash } from './mesh';
+import { boxOf, streetsBy } from './nearness';
 import { MARK, type Layer } from './paving';
 import { lanesOf } from './traffic/paths';
 
@@ -111,12 +112,11 @@ export const jobShade = (age: number) => Math.max(0, Math.min(1, age));
 /** `x`, `z`: the tile's corner (m, from the city's origin) */
 export function layJobs(l: Layer, roads: Roads, x: number, z: number) {
   const jobs = jobsOf(roads), side = TILE * 10, X = x * 10, Z = z * 10;
-  for (const [i, s] of roads.streets.entries()) {
-    const mine = jobs.of[i];
+  for (const i of streetsBy(roads, x, z, 600)) {
+    const s = roads.streets[i], mine = jobs.of[i];
     if (!mine.length) continue;
     const room = Math.max(s.l, s.r) + 10;
-    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-    for (let k = 0; k < s.line.length; k += 2) (x0 = Math.min(x0, s.line[k])), (x1 = Math.max(x1, s.line[k])), (z0 = Math.min(z0, s.line[k + 1])), (z1 = Math.max(z1, s.line[k + 1]));
+    const [x0, z0, x1, z1] = boxOf(s);
     if (x1 < X - room || z1 < Z - room || x0 > X + side + room || z0 > Z + side + room) continue;
     for (const job of mine) {
       const line = piece(s, job.from, job.to);

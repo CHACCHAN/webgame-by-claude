@@ -23,6 +23,9 @@ const BELOW = 0.55, DEEP = 0.36;
 const CELL = 25, CELLS = (TILE * 100) / CELL, N = TILE / LATTICE;
 const PLANTED = (1 << KIND.green) | (1 << KIND.wood) | (1 << KIND.earth), YARD = PLANTED | (1 << KIND.lot) | (1 << KIND.tarred) | (1 << KIND.tiled) | (1 << KIND.dirt) | (1 << KIND.site) | (1 << KIND.ballast) | (1 << KIND.void), STREET = (1 << KIND.road) | (1 << KIND.pavement);
 
+/** the eight directions one looks into: their cosines (their sines lie two back) */
+const EIGHT = Array.from({ length: 8 }, (_, q) => Math.cos((q * Math.PI) / 4));
+
 export interface BankPlace {
   h: Relief;
   houses: readonly Pick<Building, 'ring' | 'build'>[];
@@ -81,11 +84,11 @@ export function bankShrubs(o: BankPlace, out: number[]): number {
     if (!free) continue;
     let seen = false;
     for (let r = STEP; r <= SEEN && !seen; r += STEP) for (let q = 0; q < 8 && !seen; q++) {
-      const g = kindAt((x + r * Math.cos((q * Math.PI) / 4)) * 100, (z + r * Math.sin((q * Math.PI) / 4)) * 100);
+      const g = kindAt((x + r * EIGHT[q]) * 100, (z + r * EIGHT[(q + 6) % 8]) * 100);
       seen = g >= 0 && ((STREET >> g) & 1) === 1;
     }
     if (!seen || way(x, z)) continue;
-    for (let p = 0; free && o.posts && p < o.posts.length; p += 4) free = Math.hypot(o.posts[p] - x, o.posts[p + 1] - z) > o.posts[p + 2] + 0.45;
+    for (let p = 0; free && o.posts && p < o.posts.length; p += 4) free = (o.posts[p] - x) ** 2 + (o.posts[p + 1] - z) ** 2 > (o.posts[p + 2] + 0.45) ** 2;
     if (!free) continue;
     // (it grows straight up, so its foot goes into the slope as far as its lower side hangs over it: there one would look under its
     // leaves, at the dark cards of its inside)

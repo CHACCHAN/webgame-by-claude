@@ -4,7 +4,7 @@
 // off where nobody may park, all along where nobody may stop (DOM-free: the city's workers).
 import { HOLD, KIND, ROAD as CLASS, TILE, type Roads, type Street } from './format';
 import { hash } from './mesh';
-import { boxOf } from './nearness';
+import { boxOf, streetsBy } from './nearness';
 import { KERB_DASHED, KERB_SOLID, LANE_ARROW, LANE_RED, MARK, type Layer } from './paving';
 import { lanesOf } from './traffic/paths';
 
@@ -25,9 +25,9 @@ export const yellowed = (s: Street, i: number) => {
 export function kerbPaint(roads: Roads, x: number, z: number): (px: number, pz: number) => number {
   const near: { s: Street; code: number }[] = [];
   let any = false;
-  for (const [i, s] of roads.streets.entries()) {
-    const b = boxOf(s), room = 300;
-    if (s.level !== 0 || s.cls < CLASS.lane || b[2] < x * 10 - room || b[3] < z * 10 - room || b[0] > (x + TILE) * 10 + room || b[1] > (z + TILE) * 10 + room) continue;
+  for (const i of streetsBy(roads, x, z, 300)) {
+    const s = roads.streets[i];
+    if (s.level !== 0 || s.cls < CLASS.lane) continue;
     const code = yellowed(s, i);
     (any ||= code > 0), near.push({ s, code });
   }
@@ -51,11 +51,9 @@ export function kerbPaint(roads: Roads, x: number, z: number): (px: number, pz: 
 /** `x`, `z`: the tile's corner (m, from the city's origin) */
 export function laneColours(l: Layer, roads: Roads, x: number, z: number) {
   const side = TILE * 100;
-  for (const [i, s] of roads.streets.entries()) {
-    const arrows = cycled(s, i), red = [false, true].map((back) => reddened(s, i, back));
+  for (const i of streetsBy(roads, x, z, 150)) {
+    const s = roads.streets[i], arrows = cycled(s, i), red = [false, true].map((back) => reddened(s, i, back));
     if (!arrows && !red[0] && !red[1]) continue;
-    const b = boxOf(s), room = 150;
-    if (b[2] < x * 10 - room || b[3] < z * 10 - room || b[0] > (x + TILE) * 10 + room || b[1] > (z + TILE) * 10 + room) continue;
     const pts = s.line.map((v, k) => v * 10 - (k & 1 ? z : x) * 100), at = [0];
     for (let k = 2; k < pts.length; k += 2) at.push(at[at.length - 1] + Math.hypot(pts[k] - pts[k - 2], pts[k + 1] - pts[k - 1]));
     const L = at[at.length - 1], lanes = lanesOf(s), wide = lanes.map((w) => (w.length > 1 ? Math.abs(w[1] - w[0]) : 3));

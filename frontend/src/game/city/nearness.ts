@@ -29,6 +29,16 @@ export const boxOf = (s: Street) => {
   return b;
 };
 
+const allBoxes = new WeakMap<Roads, Float32Array>();
+/** which streets' lines come within `room` of a tile (its corner in m, `room` in dm), in the streets' own order: thousands are asked for every tile */
+export function streetsBy(roads: Roads, x: number, z: number, room: number): number[] {
+  let q = allBoxes.get(roads);
+  if (!q) allBoxes.set(roads, (q = Float32Array.from(roads.streets.flatMap((s) => boxOf(s)))));
+  const out: number[] = [], x0 = x * 10 - room, z0 = z * 10 - room, x1 = (x + TILE) * 10 + room, z1 = (z + TILE) * 10 + room;
+  for (let i = 0; i < q.length; i += 4) if (q[i + 2] >= x0 && q[i + 3] >= z0 && q[i] <= x1 && q[i + 1] <= z1) out.push(i / 4);
+  return out;
+}
+
 /** `d` (cm, one per cell) brought down to the distance from the line a → b (cm) within `most` */
 function near(d: Float32Array, most: number, ax: number, az: number, bx: number, bz: number) {
   // (a long line slanting through is taken in pieces: each has a small box)
@@ -38,7 +48,7 @@ function near(d: Float32Array, most: number, ax: number, az: number, bx: number,
     const i0 = Math.max(0, Math.ceil((Math.min(x0, x0 + ex) - most) / STEP - 0.5)), i1 = Math.min(NEARNESS - 1, Math.floor((Math.max(x0, x0 + ex) + most) / STEP - 0.5));
     const j0 = Math.max(0, Math.ceil((Math.min(z0, z0 + ez) - most) / STEP - 0.5)), j1 = Math.min(NEARNESS - 1, Math.floor((Math.max(z0, z0 + ez) + most) / STEP - 0.5));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const px = (i + 0.5) * STEP - x0, pz = (j + 0.5) * STEP - z0, t = Math.min(1, Math.max(0, (px * ex + pz * ez) / l2)), v = Math.hypot(px - ex * t, pz - ez * t), q = j * NEARNESS + i;
+      const px = (i + 0.5) * STEP - x0, pz = (j + 0.5) * STEP - z0, t = Math.min(1, Math.max(0, (px * ex + pz * ez) / l2)), dx = px - ex * t, dz = pz - ez * t, v = Math.sqrt(dx * dx + dz * dz), q = j * NEARNESS + i;
       if (v < d[q]) d[q] = v;
     }
   }
@@ -62,8 +72,9 @@ class Lanes {
       const i0 = Math.max(0, Math.ceil((Math.min(x0, x1) - 700) / STEP - 0.5)), i1 = Math.min(NEARNESS - 1, Math.floor((Math.max(x0, x1) + 700) / STEP - 0.5));
       const j0 = Math.max(0, Math.ceil((Math.min(z0, z1) - 700) / STEP - 0.5)), j1 = Math.min(NEARNESS - 1, Math.floor((Math.max(z0, z1) + 700) / STEP - 0.5));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const px = (i + 0.5) * STEP - x0, pz = (j + 0.5) * STEP - z0, t = Math.min(l, Math.max(0, px * ux + pz * uz)), v = Math.hypot(px - ux * t, pz - uz * t), q = j * NEARNESS + i, d = far[q];
+        const px = (i + 0.5) * STEP - x0, pz = (j + 0.5) * STEP - z0, t = Math.min(l, Math.max(0, px * ux + pz * uz)), dx = px - ux * t, dz = pz - uz * t, v = Math.sqrt(dx * dx + dz * dz);
         if (v >= 700) continue;
+        const q = j * NEARNESS + i, d = far[q];
         if (d < 700 && Math.abs(way[2 * q] * uz - way[2 * q + 1] * ux) > CROSS) {
           // (the broad street goes on; its lane's rim fades into the mouth of the small one)
           if (d < LANE && this.broad[q] > broad * BROADER) {
@@ -112,13 +123,7 @@ export function nearness(sheet: Sheet, k: number, kinds: Uint8Array, roads: Road
     }
   }
   if (roads) {
-    const x0 = (sheet.i * 512 + ci * TILE) * 100, z0 = (sheet.j * 512 + cj * TILE) * 100, room = 220, here: number[] = [];
-    for (const [i, s] of roads.streets.entries()) {
-      if (s.level !== 0) continue;
-      const b = boxOf(s);
-      if (b[2] * 10 < x0 - room * 10 || b[3] * 10 < z0 - room * 10 || b[0] * 10 > x0 + SIDE + room * 10 || b[1] * 10 > z0 + SIDE + room * 10) continue;
-      here.push(i);
-    }
+    const x0 = (sheet.i * 512 + ci * TILE) * 100, z0 = (sheet.j * 512 + cj * TILE) * 100, here = streetsBy(roads, x0 / 100, z0 / 100, 220).filter((i) => roads.streets[i].level === 0);
     const broad = (i: number) => roads.streets[i].l + roads.streets[i].r;
     for (const i of here.sort((a, b) => broad(b) - broad(a) || a - b)) {
       const s = roads.streets[i], offs = lanesOf(s).flat();

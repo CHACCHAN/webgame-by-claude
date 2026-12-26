@@ -4,7 +4,7 @@
 // next begins lies a row of narrow kerb blocks, flush with both. (DOM-free: the city's workers.)
 import { KIND, ROAD as CLASS, TILE, type Border, type Roads, type Street } from './format';
 import { hash } from './mesh';
-import { boxOf } from './nearness';
+import { boxOf, streetsBy } from './nearness';
 import { MARK, type Layer } from './paving';
 
 /** a pavement's looks (`streetFloor.ts` `LAID`): 0, 1 square slabs, 2, 3 small blocks, 4, 5 long slabs, 6, 7 asphalt; the big streets', the middle ones', the lanes' */
@@ -15,8 +15,8 @@ const OWN = 60;
 /** which look the pavement at a kerb has (cm from the tile's corner; `x`, `z`: that corner, m), by the street it runs along; −1: no street there */
 export function looksBy(roads: Roads, x: number, z: number): (px: number, pz: number) => number {
   const X = x * 10, Z = z * 10, side = TILE * 10, list: Street[] = [];
-  for (const s of roads.streets) {
-    const b = boxOf(s), r = Math.max(s.l, s.r) + OWN;
+  for (const i of streetsBy(roads, x, z, 600)) {
+    const s = roads.streets[i], b = boxOf(s), r = Math.max(s.l, s.r) + OWN;
     if (s.level === 0 && s.cls > CLASS.walk && b[0] < X + side + r && b[1] < Z + side + r && b[2] > X - r && b[3] > Z - r) list.push(s);
   }
   return (px, pz) => {

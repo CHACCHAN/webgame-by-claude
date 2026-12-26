@@ -33,11 +33,10 @@ const apart = (x: number, z: number, s: readonly number[]) => {
   const ex = s[2] - s[0], ez = s[3] - s[1], t = clamp(((x - s[0]) * ex + (z - s[1]) * ez) / (ex * ex + ez * ez || 1));
   return Math.hypot(x - s[0] - ex * t, z - s[1] - ez * t);
 };
+const turn = (px: number, pz: number, qx: number, qz: number, rx: number, rz: number) => (qx - px) * (rz - pz) - (qz - pz) * (rx - px);
 /** whether the way a → b crosses the way c → d */
-const crosses = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number) => {
-  const o = (px: number, pz: number, qx: number, qz: number, rx: number, rz: number) => (qx - px) * (rz - pz) - (qz - pz) * (rx - px);
-  return o(ax, az, bx, bz, cx, cz) > 0 !== o(ax, az, bx, bz, dx, dz) > 0 && o(cx, cz, dx, dz, ax, az) > 0 !== o(cx, cz, dx, dz, bx, bz) > 0;
-};
+const crosses = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number) =>
+  turn(ax, az, bx, bz, cx, cz) > 0 !== turn(ax, az, bx, bz, dx, dz) > 0 && turn(cx, cz, dx, dz, ax, az) > 0 !== turn(cx, cz, dx, dz, bx, bz) > 0;
 const walked = (k: number) => k === KIND.pavement || k === KIND.island;
 
 /** a place where kerbs are let down: its middle, the way over them and along them, half of its width, how far the kerbs are at most, how far down */
@@ -145,14 +144,20 @@ export function kerbDrops(tile: Told): Drops | null {
     return { ...b, pts };
   });
   if (!any) return null;
-  // the points behind the kerb: where the pavement is deep enough for them
+  // the points behind the kerb: where the pavement is deep enough for them (a border's bounds first: a tile has hundreds of borders)
+  const bounds = tile.borders.map(({ pts: q }) => {
+    const b = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < q.length; i += 2) (b[0] = Math.min(b[0], q[i])), (b[1] = Math.min(b[1], q[i + 1])), (b[2] = Math.max(b[2], q[i])), (b[3] = Math.max(b[3], q[i + 1]));
+    return b;
+  });
   for (const [x, z, nx, nz] of stood) {
     const px = Math.round(x + nx * DEEP), pz = Math.round(z + nz * DEEP);
     if (px < 60 || pz < 60 || px > SIDE - 60 || pz > SIDE - 60) continue;
     let free = true;
-    for (let k = 0; k < points.length && free; k += 2) free = Math.hypot(points[k] - px, points[k + 1] - pz) > 70;
+    for (let k = 0; k < points.length && free; k += 2) free = (points[k] - px) ** 2 + (points[k + 1] - pz) ** 2 > 4900;
     const ax = x + nx * 5, az = z + nz * 5, bx = px + nx * 40, bz = pz + nz * 40, x0 = Math.min(ax, bx), x1 = Math.max(ax, bx), z0 = Math.min(az, bz), z1 = Math.max(az, bz);
     for (let b = 0; free && b < tile.borders.length; b++) {
+      if (bounds[b][0] > x1 || bounds[b][1] > z1 || bounds[b][2] < x0 || bounds[b][3] < z0) continue;
       const { pts: q, closed } = tile.borders[b], n = q.length;
       for (let i = 0; free && i < n - (closed ? 0 : 2); i += 2) {
         const cx = q[i], cz = q[i + 1], dx = q[(i + 2) % n], dz = q[(i + 3) % n];

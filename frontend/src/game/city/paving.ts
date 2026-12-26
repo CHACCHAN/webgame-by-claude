@@ -78,6 +78,8 @@ export class Layer {
       if (Math.abs(D) < 1) continue;
       let poly = P;
       const s = D > 0 ? 1 : -1;
+      // (most of what a slanting strip's box holds lies beside the strip)
+      if (beyond(P, ax, az, bx, bz, s) || beyond(P, bx, bz, cx, cz, s) || beyond(P, cx, cz, ax, az, s)) continue;
       poly = cut(poly, ax, az, bx, bz, s);
       if (poly.length) poly = cut(poly, bx, bz, cx, cz, s);
       if (poly.length) poly = cut(poly, cx, cz, ax, az, s);
@@ -168,6 +170,12 @@ const miter = (pts: number[], n: number, i: number, closed: boolean): [number, n
   return [(nx / q) * s, (nz / q) * s];
 };
 
+/** whether all of it lies on the other side of the line a → b than side `s` */
+function beyond(P: number[], ax: number, az: number, bx: number, bz: number, s: number): boolean {
+  const ex = s * (bx - ax), ez = s * (bz - az);
+  for (let i = 0; i < P.length; i += 2) if (ex * (P[i + 1] - az) - ez * (P[i] - ax) >= 0) return false;
+  return true;
+}
 /** what of a convex polygon lies on side `s` of the line a → b */
 function cut(P: number[], ax: number, az: number, bx: number, bz: number, s: number): number[] {
   const out: number[] = [], n = P.length / 2;
