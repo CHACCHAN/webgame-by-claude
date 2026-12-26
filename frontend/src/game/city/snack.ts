@@ -5,7 +5,7 @@ import type { Look } from './houses';
 import { STUFF, hash, paint, type Dice, type Paint, type Solids, type V3 } from './mesh';
 import { scrawl } from './scrawl';
 import { bar } from './shapes';
-import { dyed, fresh, glow, sort, type FrontOut, type Plane } from './shops';
+import { dyed, fresh, glow, sides, sort, wash, type FrontOut, type Plane } from './shops';
 import { CASE, MAKE, SHOP, TINT, signCell, signUv, tintIn } from './signs';
 
 type WallPart = (u0: number, u1: number, y0: number, y1: number) => void;
@@ -79,7 +79,7 @@ export function snack(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, 
   }
   if (by > u0 + 0.08 && by < u1 - 0.08) {
     f.box(low, by - 0.035, by + 0.035, lamp - 0.04, lamp + 0.05, t, t + 0.06, DARK), low.tube(f.x(by, t + 0.1), f.z(by, t + 0.1), f.zero + lamp - 0.07, f.zero + lamp + 0.05, 0.045, 0.055, 8, lit ? BULB : GREY);
-    if (lit) glow(glows, f, by, 0.1, lamp, t + 0.12, [1, 0.72, 0.42], 0.2);
+    if (lit) glow(glows, f, by, 0.1, lamp, t + 0.12, [1, 0.72, 0.42], 0.2), wash(glows, f, by, lamp, t, [1, 0.72, 0.42], 0.2);
   }
   // ---- its name: on a board over the door or beside it, and on one that stands out, for whoever comes along the lane
   const raw = fresh(out, 'N', f, door, 90, () => d.pick(NAMES)) % TINT, name = dyed(out, f, door, 'N', raw), cell = signCell('N', name), [s0, t0, s1, t1] = signUv('N', name), uv: [number, number, number, number] = [s0 + 0.0012, t0 + CUT * (t1 - t0), s1 - 0.0012, t1 - 0.0012];
@@ -94,7 +94,7 @@ export function snack(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, 
     const two = sort(d, cell.make !== MAKE.box), glows2 = cell.lit * Math.max(two.burn, 0.35), p0 = 0.16, p1 = p0 + S, seen = { ...two.s, make: cell.make, tint: tintIn(name) };
     f.box(solids, u - e, u + e, v - 0.02, v + H + 0.02, p0 - 0.02, p1 + 0.02, two.case, 59 | 32), f.box(low, u - 0.015, u + 0.015, v + H * 0.5 - 0.02, v + H * 0.5 + 0.02, t, p0, STEEL, 51);
     walls.board(at(u - e - 0.004, v, p0), at(u - e - 0.004, v, p1), at(u - e - 0.004, v + H, p1), at(u - e - 0.004, v + H, p0), uv, glows2, seen), walls.board(at(u + e + 0.004, v, p1), at(u + e + 0.004, v, p0), at(u + e + 0.004, v + H, p0), at(u + e + 0.004, v + H, p1), uv, glows2, seen);
-    glow(glows, f, u, 0.3, v + H / 2, p0 + S / 2, cell.mean, glows2 * S * H, 0);
+    glow(glows, f, u, 0.3, v + H / 2, p0 + S / 2, cell.mean, glows2 * S * H, 0), sides(glows, f, u, e, v + H / 2, p0, p1, H / 2, cell.mean, glows2 * 2.2);
   }
   // ---- on what is left of the wall: what it costs, in a frame; a window of frosted glass behind bars; a meter with its pipe; what somebody wrote there
   const r0 = left ? b + 0.32 : u0 + 0.12, r1 = left ? u1 - 0.12 : a - 0.32, room = r1 - r0;

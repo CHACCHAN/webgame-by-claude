@@ -481,6 +481,11 @@ export function glow(out: number[], f: Plane, u: number, half: number, y: number
 export function sides(out: number[], f: Plane, u: number, thick: number, y: number, o0: number, o1: number, tall: number, rgb: readonly [number, number, number], burns: number) {
   for (const s of [-1, 1]) out.push(f.x(u + s * thick, (o0 + o1) / 2), f.z(u + s * thick, (o0 + o1) / 2), f.rx * s, f.rz * s, (o1 - o0) / 2, y, 0, 0, 0, f.zero + y, tall, rgb[0] * burns, rgb[1] * burns, rgb[2] * burns, 1);
 }
+/** … and what a lamp on its bracket gives the wall it hangs on, `power` as told to `glow`: the finer light has a small face 0.3 m out look back at the wall */
+export function wash(out: number[], f: Plane, u: number, y: number, o: number, rgb: readonly [number, number, number], power: number) {
+  const burns = power / (4 * LAMP_TALL * LAMP_TALL);
+  out.push(f.x(u, o + 0.3), f.z(u, o + 0.3), -f.nx, -f.nz, LAMP_TALL, y, 0, 0, 0, f.zero + y, LAMP_TALL, rgb[0] * burns, rgb[1] * burns, rgb[2] * burns, 2);
+}
 
 /**
  * What hangs on a front over the ground floor: signs between the storeys, a mast of projecting signs at one end of the
