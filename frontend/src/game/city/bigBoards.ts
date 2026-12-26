@@ -14,8 +14,15 @@ const ROOF = [0, 0, 0, 0.03, 0.2, 0.34, 0.46, 0.5], SIDE = [0, 0, 0, 0.1, 0.4, 0
 /** the boards twice as wide as high (L), and what the sides of the case show: [a square one (O), a tall one (G)], −1: any */
 const PAIRS: readonly (readonly [number, number])[] = [[0, -1], [1, 3], [-1, 0], [-1, 2], [2, -1], [4, -1], [-1, -1], [-1, 7], [5, -1], [-1, 7], [3, -1], [-1, 5], [1, 3], [-1, -1], [7, -1], [-1, 5]];
 const COUNT = { L: 16, G: 8, M: 2, O: 8 } as const;
+const all = (r: Region, n: number) => Array.from({ length: n }, (_, i): Cell => [r, i]);
+type Cell = readonly [Region, number];
+/** the pictures of a shape: the square ones are the big sheet's, the panels of a storey and those of the small square signs that say one word (`side.js`) */
+const POOL = {
+  L: all('L', COUNT.L), G: all('G', COUNT.G), M: all('M', COUNT.M),
+  O: [...all('O', COUNT.O), ...all('P', 4), ...[0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28].map((i): Cell => ['S', i])],
+};
 /** the boards of one firm, on whatever shape: a street shows it once, not on the roof, along a front and round the corner at the same time */
-const FIRMS: readonly (readonly string[])[] = [['L0', 'M0', 'O0'], ['L1', 'G3', 'O1'], ['L2', 'G0'], ['L3', 'G2'], ['L5', 'O4'], ['L10', 'O3'], ['L11', 'M1']];
+const FIRMS: readonly (readonly string[])[] = [['L0', 'M0', 'O0'], ['L1', 'G3', 'O1'], ['L2', 'G0', 'P1'], ['L3', 'G2'], ['L5', 'O4'], ['L10', 'O3'], ['L11', 'M1', 'P0'], ['G1', 'S13'], ['G4', 'S25'], ['G6', 'P3']];
 const FIRM = new Map(FIRMS.flatMap((f) => f.map((k) => [k, f[0]] as const)));
 const firm = (region: Region, i: number) => `big ${FIRM.get(region + i) ?? region + i}`;
 /** a big board's light beside a small sign's: it is seen from afar, and is not the brightest thing in the street */
@@ -39,15 +46,15 @@ function nearest(out: FrontOut, region: Region, i: number, x: number, z: number)
  * The first of a few draws whose firm has none up yet within `r` m. A tile does not know its neighbours: each draws first from a share of the pictures that the tiles
  * beside it leave alone (half of eight, a quarter of sixteen).
  */
-function draw(out: FrontOut, region: Region, f: Plane, u: number, r: number, d: Dice): number {
-  const n = COUNT[region as keyof typeof COUNT], x = f.x(u), z = f.z(u), tx = Math.floor(x / TILE) & 1, tz = Math.floor(z / TILE) & 1, parts = n > 8 ? 4 : n > 2 ? 2 : 1, own = parts > 2 ? tx + 2 * tz : (tx + tz) % parts;
-  let best = 0, far = -1;
+function draw(out: FrontOut, shape: keyof typeof POOL, f: Plane, u: number, r: number, d: Dice): Cell {
+  const pool = POOL[shape], n = pool.length, x = f.x(u), z = f.z(u), tx = Math.floor(x / TILE) & 1, tz = Math.floor(z / TILE) & 1, parts = n > 8 ? 4 : n > 2 ? 2 : 1, own = parts > 2 ? tx + 2 * tz : (tx + tz) % parts;
+  let best = pool[0], far = -1;
   for (let k = 0; k < 10; k++) {
-    const i = k < 4 ? parts * d.int(n / parts) + own : d.int(n), near = nearest(out, region, i, x, z);
-    if (near > far) (best = i), (far = near);
+    const at = pool[k < 4 ? parts * d.int(Math.floor(n / parts)) + own : d.int(n)], near = nearest(out, at[0], at[1], x, z);
+    if (near > far) (best = at), (far = near);
     if (far > r) break;
   }
-  const key = firm(region, best), at = out.names.get(key);
+  const key = firm(...best), at = out.names.get(key);
   at ? at.push(x, z) : out.names.set(key, [x, z]);
   return best;
 }
@@ -78,7 +85,7 @@ export function roofBoard(out: FrontOut, f: Plane, l: Look, w: Wall, top: number
   const roof = `roof ${l.seed} ${Math.round(top * 10)}`, others = out.names.get(roof) ?? [];
   for (let k = 0; k < others.length; k += 2) if (deep < 16 || others[k] * f.nx + others[k + 1] * f.nz > -0.9) return;
   out.names.set(roof, [...others, f.nx, f.nz]);
-  const i = draw(out, 'L', f, L / 2, 260, d), W = Math.min(L - 0.9, d.range(7, 13), top * 0.62), h = W / 2, o1 = -0.45, y0 = top + d.range(1.1, 2.2), y1 = y0 + h, off = (L - W) / 2, mid = off + W / 2 + (d.chance(0.5) ? 0 : d.range(-0.8, 0.8) * (off - 0.4)), u0 = mid - W / 2, u1 = mid + W / 2;
+  const [, i] = draw(out, 'L', f, L / 2, 260, d), W = Math.min(L - 0.9, d.range(7, 13), top * 0.62), h = W / 2, o1 = -0.45, y0 = top + d.range(1.1, 2.2), y1 = y0 + h, off = (L - W) / 2, mid = off + W / 2 + (d.chance(0.5) ? 0 : d.range(-0.8, 0.8) * (off - 0.4)), u0 = mid - W / 2, u1 = mid + W / 2;
   const [square, tall] = PAIRS[i], T = deep > h + 2.5 && d.chance(0.55) ? h : h / 2, o0 = o1 - T, cell = signCell('L', i), of = sort(d), lit = cell.lit * of.burn, painted = cell.make === MAKE.panel, s = out.solids;
   f.box(s, u0 - 0.06, u1 + 0.06, y0 - 0.1, y1 + 0.1, o0, o1, BACK, 63);
   put(out.walls, 'L', i, f.p(u0, y0, o1 + 0.012), f.p(u1, y0, o1 + 0.012), f.p(u1, y1, o1 + 0.012), f.p(u0, y1, o1 + 0.012), lit, of.seed, of.box, of.wear);
@@ -100,12 +107,20 @@ export function roofBoard(out: FrontOut, f: Plane, l: Look, w: Wall, top: number
 }
 
 /** a board flat on a wall: its case, its light */
-function flat(out: FrontOut, f: Plane, r: Region, i: number, u0: number, u1: number, y0: number, y1: number, d: Dice, deep = 0.24): void {
+function flat(out: FrontOut, f: Plane, [r, i]: Cell, u0: number, u1: number, y0: number, y1: number, d: Dice, deep = 0.24): void {
   const c = signCell(r, i), of = sort(d), lit = c.lit * of.burn, painted = c.make === MAKE.panel, o = painted ? 0.12 : deep;
   f.box(out.solids, u0 - 0.03, u1 + 0.03, y0 - 0.03, y1 + 0.03, 0, o, CASES[of.box], 51);
   put(out.walls, r, i, f.p(u0, y0, o + 0.006), f.p(u1, y0, o + 0.006), f.p(u1, y1, o + 0.006), f.p(u0, y1, o + 0.006), lit, of.seed, of.box, of.wear);
   if (painted) floods(out.solids, f, u0, u1, y0, o);
   if (lit > 0.05) glow(out.glows, f, (u0 + u1) / 2, (u1 - u0) / 2, (y0 + y1) / 2, 0.16, c.mean, lit * (u1 - u0) * (y1 - y0) * 0.6, (y1 - y0) / 2, lit * SIGN);
+}
+
+/** one twice as high as wide, or, more often than not (there are eight pictures of that shape), two square ones over each other */
+function tall(out: FrontOut, f: Plane, u0: number, u1: number, y0: number, y1: number, r: number, d: Dice, deep?: number) {
+  const u = (u0 + u1) / 2;
+  if (d.chance(0.4)) return flat(out, f, draw(out, 'G', f, u, r, d), u0, u1, y0, y1, d, deep);
+  const h = Math.min((y1 - y0 - 0.12) / 2, u1 - u0), w = h / 2;
+  for (const y of [y0, y1 - h]) flat(out, f, draw(out, 'O', f, u, r, d), u - w, u + w, y, y + h, d, deep);
 }
 
 /**
@@ -120,10 +135,11 @@ export function sideBoard(out: FrontOut, f: Plane, l: Look, street: number, top:
   for (const a of [0.7, W * 0.35, W * 0.7, W + 0.2]) foot = Math.max(foot, over(at(a)) + 0.9);
   const room = top - 0.55 - foot;
   if (room < 2.7) return;
-  const k = room / W, r: Region = k > 1.45 ? 'G' : k > 0.72 ? 'O' : 'L', w = r === 'G' ? Math.min(W, room / 2, 4.2) : r === 'O' ? Math.min(W, room, 6.6) : Math.min(W, room * 2), h = r === 'G' ? 2 * w : r === 'O' ? w : w / 2;
+  const k = room / W, r = k > 1.45 ? 'G' : k > 0.72 ? 'O' : 'L', w = r === 'G' ? Math.min(W, room / 2, 4.2) : r === 'O' ? Math.min(W, room, 6.6) : Math.min(W, room * 2), h = r === 'G' ? 2 * w : r === 'O' ? w : w / 2;
   if (w < 2.4) return;
   const a = at(0.45), b = at(0.45 + w), y1 = top - 0.55 - (room - h) * d.range(0, 0.35);
-  flat(out, f, r, draw(out, r, f, (a + b) / 2, 200, d), Math.min(a, b), Math.max(a, b), y1 - h, y1, d);
+  if (r === 'G') return tall(out, f, Math.min(a, b), Math.max(a, b), y1 - h, y1, 200, d);
+  flat(out, f, draw(out, r, f, (a + b) / 2, 200, d), Math.min(a, b), Math.max(a, b), y1 - h, y1, d);
 }
 
 /**
@@ -139,15 +155,15 @@ export function crown(out: FrontOut, f: Plane, l: Look, w: Wall, top: number, ta
   const used = n * (2 * h + gap) - gap, rest = L - 1 - used, square = rest > h + 0.4, wide = used + (square ? h + gap : 0), from = d.chance(0.6) ? (L - wide) / 2 : d.pick([0.5, L - 0.5 - wide]);
   let y1 = top - 0.5;
   for (let r = 0; r < rows; r++, y1 -= h + gap + 0.1) {
-    for (let k = 0; k < n; k++) if (d.chance(r ? 0.55 : 0.93)) { const u = from + k * (2 * h + gap); flat(out, f, 'L', draw(out, 'L', f, u + h, 140, d), u, u + 2 * h, y1 - h, y1, d, 0.45), take?.(u, u + 2 * h, y1 - h, y1); }
-    if (square && d.chance(0.8)) { const u = from + used + gap; flat(out, f, 'O', draw(out, 'O', f, u, 140, d), u, u + h, y1 - h, y1, d, 0.45), take?.(u, u + h, y1 - h, y1); }
+    for (let k = 0; k < n; k++) if (d.chance(r ? 0.55 : 0.93)) { const u = from + k * (2 * h + gap); flat(out, f, draw(out, 'L', f, u + h, 140, d), u, u + 2 * h, y1 - h, y1, d, 0.45), take?.(u, u + 2 * h, y1 - h, y1); }
+    if (square && d.chance(0.8)) { const u = from + used + gap; flat(out, f, draw(out, 'O', f, u, 140, d), u, u + h, y1 - h, y1, d, 0.45), take?.(u, u + h, y1 - h, y1); }
   }
   // (what is left between them and the first storey)
-  const room = y1 - foot, tall = Math.min(room, d.range(6.5, 11)), W = tall / 2, many = Math.min(3, Math.floor(L / 13));
-  if (tall > 5) for (let k = 0; k < many; k++) {
+  const room = y1 - foot, high = Math.min(room, d.range(6.5, 11)), W = high / 2, many = Math.min(3, Math.floor(L / 13));
+  if (high > 5) for (let k = 0; k < many; k++) {
     if (!d.chance(0.6)) continue;
-    const u = ((k + d.range(0.15, 0.6)) * (L - W)) / many + 0.3, y = foot + (room - tall) * d.range(0.2, 0.9);
-    flat(out, f, 'G', draw(out, 'G', f, u, 120, d), u, u + W, y, y + tall, d, 0.35), take?.(u, u + W, y, y + tall);
+    const u = ((k + d.range(0.15, 0.6)) * (L - W)) / many + 0.3, y = foot + (room - high) * d.range(0.2, 0.9);
+    tall(out, f, u, u + W, y, y + high, 120, d, 0.35), take?.(u, u + W, y, y + high);
   }
 }
 
@@ -183,10 +199,10 @@ export function frontBoards(out: FrontOut, f: Plane, l: Look, w: Wall, top: numb
     const h = Math.min(H * 0.98, (L - 1) / 4, 3.6), W = 4 * h, y = l.ground + 0.42, u = d.pick([0.5, (L - W) / 2, L - 0.5 - W]);
     if (y + h < top - 0.4 && free(u, u + W, y, y + h)) {
       // (there are two pictures of that shape: most have two boards of two firms beside each other instead, as one sees them)
-      if (d.chance(0.25) && [0, 1].some((i) => nearest(out, 'M', i, f.x(L / 2), f.z(L / 2)) > 300)) flat(out, f, 'M', draw(out, 'M', f, L / 2, 300, d), u, u + W, y, y + h, d);
+      if (d.chance(0.25) && [0, 1].some((i) => nearest(out, 'M', i, f.x(L / 2), f.z(L / 2)) > 300)) flat(out, f, draw(out, 'M', f, L / 2, 300, d), u, u + W, y, y + h, d);
       else {
         const w = W / 2 - 0.12, one = d.chance(0.3) ? d.int(2) : -1;
-        for (const k of [0, 1]) if (k !== one) { const a = u + k * (W / 2 + 0.12); flat(out, f, 'L', draw(out, 'L', f, a + w / 2, 200, d), a, a + w, y + 0.06, y + 0.06 + w / 2, d); }
+        for (const k of [0, 1]) if (k !== one) { const a = u + k * (W / 2 + 0.12); flat(out, f, draw(out, 'L', f, a + w / 2, 200, d), a, a + w, y + 0.06, y + 0.06 + w / 2, d); }
       }
       take(u, u + W, y, y + h);
     }
@@ -197,7 +213,7 @@ export function frontBoards(out: FrontOut, f: Plane, l: Look, w: Wall, top: numb
     const h = Math.min(2 * H - 0.3, 7.4, (L - 1) * 1.1), W = h / 2, k = 1 + d.int(Math.max(1, Math.min(3, l.storeys - 3))), y = l.ground + (k - 1) * H + 0.45, left = d.chance(0.5);
     for (const u of left ? [0.6, L - 0.6 - W] : [L - 0.6 - W, 0.6]) {
       if (y + h > top - 0.3 || !free(u, u + W, y, y + h)) continue;
-      flat(out, f, 'G', draw(out, 'G', f, u, 180, d), u, u + W, y, y + h, d), take(u, u + W, y, y + h);
+      tall(out, f, u, u + W, y, y + h, 180, d), take(u, u + W, y, y + h);
       break;
     }
   }
