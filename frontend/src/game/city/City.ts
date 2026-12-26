@@ -394,7 +394,7 @@ export class City {
     cityLight.bounce.set(c.r * 0.42, c.g * 0.39, c.b * 0.35).multiplyScalar(p.night ? 0 : p.keyIntensity);
     cityLight.from.set(-key.x, -key.z).normalize();
     F.lit.value = p.night ? 1 : 0.1;
-    F.room.value = p.night ? 0.55 : 0.3;
+    F.room.value = p.night ? 0.55 : 0.06;
     // (who stands before a shop throws his shade in the finer light itself, `Bystanders.ts`: not a second time out of the picture)
     NEAR.cast.value = this.finer ? 0 : 1;
     const truer = p.night && this.finer ? TRUER : { shop: 1, sign: 1, lamps: 1, sky: 1 };
