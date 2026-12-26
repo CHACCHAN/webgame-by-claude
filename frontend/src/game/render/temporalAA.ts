@@ -289,8 +289,12 @@ export class TemporalAA extends TempNode<'vec4'> {
       // frame shows other samples of a fine pattern, and would pull a settled picture about)
       const mean: N = sum.div(9).toVar(), spread: N = square.div(9).sub(mean.mul(mean)).max(0).sqrt().toVar();
       const settled: N = smoothstep(0.05, 0.5, moved).oneMinus().mul(frames.div(TAA.still).saturate());
-      const box: N = spread.mul(TAA.clip.mul(settled.mul(8).add(1))).add(1e-5).toVar();
       const off: N = toYCoCg(past).sub(mean).toVar();
+      // (but not where, close by, the picture has plainly become another one than these surroundings: the shade under a walker's shoe stayed on the
+      // paving behind every step for a third of a second. Farther off that is a wire that this frame's samples have missed)
+      const amiss: N = max(off.x.abs().sub(spread.x.mul(3)), 0).div(max(max(mean.x, mean.x.add(off.x)), 1e-5));
+      const loose: N = settled.mul(8).mul(smoothstep(0.1, 0.25, amiss).mul(smoothstep(14, 8, near)).oneMinus());
+      const box: N = spread.mul(TAA.clip.mul(loose.add(1))).add(1e-5).toVar();
       const out: N = off.abs().div(box);
       const held: N = fromYCoCg(mean.add(off.div(max(out.x, max(out.y, out.z)).max(1)))).toVar();
       // (a pixel without a history shows its surroundings' soft average, not the raw sample)

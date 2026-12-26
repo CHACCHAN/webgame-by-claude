@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
-import { Fn, If, Loop, cameraPosition, dot, exp, float, length, log2, max, min, mix, normalize, positionWorld, reflect, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+import { Fn, cameraPosition, dot, exp, float, length, max, mix, normalize, positionWorld, reflect, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { SKY, skyRadiance } from './sky';
 import { throughAir } from './atmosphere';
 import { traceLandscape } from './landscape';
@@ -8,14 +8,10 @@ import { hotelFaces, reflectedLamps, reflectHotels } from './townReflection';
 import type { FieldLamp } from './lampField';
 import type { Float, Vec2, Vec3 } from './tslNoise';
 import { weatherTexture } from './weatherTextures';
-import { probeLight, probeOn, waterProbing } from './reflectionProbe';
-import { grain } from './grain';
 
 /** At normal incidence air/water reflects just over 2% of the light. */
 export const WATER_F0 = ((1.333 - 1) / (1.333 + 1)) ** 2;
 const SHORE = [9, 22, 44, 78, 124, 190, 272, 362, 461, 572, 695, 832, 985, 1150, 1340, 1610, 2000];
-/** readings of the far shore's image, up and down */
-const TAPS = 5;
 const COARSE = [12, 52, 125, 255, 420, 635, 900, 1200, 1550];
 
 /** One opaque plane. The two legs of the reflected ray each carry atmospheric attenuation. The sky,
@@ -65,22 +61,7 @@ export function waterSurface(detail: number, openSea: boolean, lakeside = false,
     const off = float(1).sub(dot(image, SKY.keyDir)).max(0);
     const variance = width.mul(width).add(SKY.discR.mul(SKY.discR));
     const glint = SKY.disc.mul(exp(off.negate().div(variance))).mul(SKY.discR.mul(SKY.discR).div(variance));
-    // The far shore as it stands in the pictures taken round the car (`reflectionProbe.ts`): sunlit slopes, their shade, the woods. From the survey alone
-    // it was one tone, and the lake under a sunlit hillside a flat grey sheet. Drawn out up and down, as waves do it, not sideways.
-    let shoreImage = hills.colour.rgb as unknown as Vec3;
-    if (detail >= 3 && waterProbing()) {
-      shoreImage = vec3(hills.colour.rgb).toVar() as unknown as Vec3;
-      If((probeOn as Float).mul(hills.colour.a).greaterThan(0.01), () => {
-        const seen = vec3(0).toVar(), reach = min(hills.distance, 2600).toVar(), level = max(log2(width.mul(0.55 / 0.0031)), 0).toVar(), turn = (grain() as Float).toVar();
-        Loop({ start: 0, end: TAPS, type: 'int', condition: '<', name: 'streak' } as never, (({ streak }: { streak: Node<'int'> }) => {
-          const up = float(streak).add(turn).div(TAPS).mul(2).sub(1).mul(width).mul(1.5);
-          const way = normalize(vec3(image.x, max(image.y.add(up), 0.002), image.z)).toVar();
-          seen.addAssign(probeLight(p, way, reach, level) as Vec3);
-        }) as never);
-        shoreImage.assign(mix(hills.colour.rgb, seen.div(TAPS).mul(hills.colour.a), probeOn as Float));
-      });
-    }
-    const farBank = light.add(glint).mul(hills.colour.a.oneMinus()).add(shoreImage);
+    const farBank = light.add(glint).mul(hills.colour.a.oneMinus()).add(hills.colour.rgb);
     const bank = faces ? reflectHotels(faces, p, image, width, land as unknown as Vec3, hills.distance, farBank) : farBank;
     const lit = detail && lakefront.length ? bank.add(reflectedLamps(lakefront, p, image, width, hills.distance).mul(lamps)) : bank;
     const reflected = mix(land, lit, smoothstep(-0.026, 0.006, ray.y));

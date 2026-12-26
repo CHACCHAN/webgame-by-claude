@@ -2003,7 +2003,7 @@ export class Game {
     const p = this.env.preset;
     puffLook(this.smoke.look, p, PUFFS.smoke.albedo, PUFFS.smoke.day);
     puffLook(this.exhaust.look, p, PUFFS.exhaust.albedo, PUFFS.exhaust.day);
-    this.exhaust.seen = p.night ? 1 : 0.3;
+    this.exhaust.seen = p.night ? 0.35 : 0.05;
     if (this.gunFx) puffLook(this.gunFx.look, p, PUFFS.gun.albedo, PUFFS.gun.day);
     rainLook(this.rain.look, p);
   }

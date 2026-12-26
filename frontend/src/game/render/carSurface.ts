@@ -509,7 +509,7 @@ function surroundings(): SurroundingsNode | null {
  */
 const DROP = 0.5;
 /** one over the most light a coat's image sends back (1: as bright as white) */
-const RIM = 0.4, RIM_NIGHT = 2;
+const RIM = 0.4, RIM_NIGHT = 3.5;
 /** one over the most of a softbox a pane sends back */
 const PANE = 5;
 /** how much more a metallic paint's flakes send back of what is bright in the pictures of the surroundings */

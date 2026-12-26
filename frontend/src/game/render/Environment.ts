@@ -9,7 +9,6 @@ import {
 } from 'three/tsl';
 import type { GameRenderer } from './RenderHost';
 import { cloudLayer, cloudMap } from './clouds';
-import { HEAD, cloudSeaColour } from './cloudSea';
 import { showSkyPhoto, type SkyPhotos } from './skyPhoto';
 import type { Float, Vec3 } from './tslNoise';
 import { SKY, aimSky, photoAir, setSky, skyRadiance, type SkyPreset } from './sky';
@@ -371,10 +370,7 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail:
   cloudMat.userData.reactive = 0;
   // Keep both textures visible to the course cache and to disposeWorld.
   cloudMat.map = heightTex;
-  // (with a shape of its own at quality ultra)
-  const billows = detail > 2;
-  if (billows) cloudMat.colorNode = cloudSeaColour({ ground: heightTex, box: cloudU.uHeightBox, level: cloudU.uLayer, lit: uniform(new THREE.Color('#ffe2c4')).mul(0.95), shade: uniform(new THREE.Color('#7f8aa3')) }) as never;
-  else cloudMat.colorNode = Fn(() => {
+  cloudMat.colorNode = Fn(() => {
     const wp = positionWorld;
     const p = wp.xz.div(2950).add(vec2(SKY.time.mul(0.0008), SKY.time.mul(0.00036)));
     const bank = cloudLayer(p.add(SKY.cloudOrigin), SKY.keyDir.xz, SKY.time);
@@ -389,7 +385,7 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail:
     return vec4(mix(cloudU.uShade, cloudU.uColor, light), density);
   })();
   const cloudSea = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000, 1, 1).rotateX(-Math.PI / 2), cloudMat);
-  cloudSea.position.set(terrain.near.x0 + (terrain.near.nx * terrain.near.cell) / 2, lf.cloudLevel + (billows ? HEAD : 0), terrain.near.z0 + (terrain.near.nz * terrain.near.cell) / 2);
+  cloudSea.position.set(terrain.near.x0 + (terrain.near.nx * terrain.near.cell) / 2, lf.cloudLevel, terrain.near.z0 + (terrain.near.nz * terrain.near.cell) / 2);
   cloudSea.renderOrder = 2;
   group.add(cloudSea);
 

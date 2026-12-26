@@ -42,11 +42,14 @@ export function wayOf(root: THREE.Object3D, at = turn): THREE.Matrix4 {
   w.now.copy(root.matrixWorld);
   w.turn = at;
   const n = w.now.elements, b = w.before.elements, far = Math.hypot(n[12] - b[12], n[13] - b[13], n[14] - b[14]);
-  if (!next || far > JUMP || (far < 1e-6 && n.every((v, i) => v === b[i]))) return void e.fill(0), w.way;
+  let still = far < 1e-6;
+  for (let i = 0; still && i < 12; i++) still = n[i] === b[i];
+  if (!next || still || far > JUMP) return void e.fill(0), w.way;
   // (both turned about their own places: X' = N · B⁻¹ · X, with X = o + d: o + Rn · Rb⁻¹ · (d + on − ob))
   a.copy(w.before).setPosition(0, 0, 0).invert();
   w.way.copy(w.now).setPosition(0, 0, 0).multiply(a);
-  const x = n[12] - b[12], y = n[13] - b[13], z = n[14] - b[14], [t0, t1, t2] = [0, 1, 2].map((i) => e[i] * x + e[i + 4] * y + e[i + 8] * z);
+  const x = n[12] - b[12], y = n[13] - b[13], z = n[14] - b[14];
+  const t0 = e[0] * x + e[4] * y + e[8] * z, t1 = e[1] * x + e[5] * y + e[9] * z, t2 = e[2] * x + e[6] * y + e[10] * z;
   e[0] -= 1;
   e[5] -= 1;
   e[10] -= 1;
