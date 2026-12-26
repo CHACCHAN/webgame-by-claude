@@ -35,6 +35,8 @@ export interface VergeStrip {
   /** metres beyond the barrier line, and the places, row by row */
   out: Float32Array;
   at: Float32Array;
+  /** a wall's own face, and how many tufts a square metre of it bears at its best: nothing but those is sown there (`sowFaces`) */
+  face?: number;
 }
 
 const TURF = 0, SEAM = 1;
@@ -321,6 +323,7 @@ export function sowVerge(track: Track, terrain: TerrainData, strips: readonly Ve
 
   for (const strip of strips) {
     const { rows, cols, side, wall } = strip;
+    if (strip.face) continue;
     const load = (row: number, col: number, to: THREE.Vector3) => to.fromArray(strip.at, (row * cols + col) * 3);
     let seamAt = rows[0];
     for (let row = 1; row < rows.length; row++) {
@@ -402,7 +405,41 @@ export function sowVerge(track: Track, terrain: TerrainData, strips: readonly Ve
       }
     }
   }
+  sowFaces(track, strips, species, out);
   return out;
+}
+
+/**
+ * What takes hold on the face of a cutting: grass in the planted fields of a frame, and here and there a tuft in a crack of the
+ * mortar, in the joints of the blocks, on the ledges of the rock. In runs of blades along the face, rooted a finger behind it: they
+ * hang over one another like thatch, and what lies behind them is the wall's own picture of soil.
+ */
+function sowFaces(track: Track, strips: readonly VergeStrip[], species: number, out: Planted[]) {
+  const r = rng(90533), corner = Array.from({ length: 4 }, () => new THREE.Vector3()), [a, b, c, d] = corner;
+  const n = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3();
+  for (const { rows, cols, side, at, face } of strips) {
+    if (!face) continue;
+    // (a field is grown over, with bare places; a wall has its few where water comes out, metres apart)
+    const field = face > 1;
+    for (let row = 1; row < rows.length; row++) for (let col = 1; col < cols; col++) {
+      if (track.zone[rows[row]] === 'rockshed') continue;
+      corner.forEach((to, k) => to.fromArray(at, ((row - 1 + (k & 1)) * cols + col - 1 + (k >> 1)) * 3));
+      const area = a.distanceTo(b) * a.distanceTo(c), heading = Math.atan2(b.x - a.x, b.z - a.z);
+      n.crossVectors(p.subVectors(b, a), q.subVectors(c, a)).normalize();
+      if (n.y < 0) n.negate();
+      for (let k = Math.floor(area * face + r()); k > 0; k--) {
+        const u = r(), v = r(), s = lerp(rows[row - 1], rows[row], u) + side * 977, h = col - 1 + v;
+        const growth = clamp(0.5 + 0.62 * noise2(s / 3.1, h / 1.7 + 5) + 0.34 * noise2(s / 0.9, h * 1.3 - 9), 0, 1);
+        if (r() > (field ? smoothstep(0.1, 0.42, growth) : smoothstep(0.52, 0.8, growth))) continue;
+        p.lerpVectors(a, b, u).lerp(q.lerpVectors(c, d, u), v).addScaledVector(n, -0.03);
+        const scale = (field ? 1.15 + 1.05 * growth : 0.65 + 0.75 * growth) * (0.75 + 0.5 * r());
+        out.push({
+          species, variant: SEAM, x: p.x, y: p.y, z: p.z, yaw: heading + (r() - 0.5) * 0.5 + (r() < 0.5 ? Math.PI : 0), scale, girth: 0.8 + 0.35 * r(),
+          nx: n.x, nz: n.z, tint: clamp(0.82 - 0.5 * growth + (r() - 0.5) * 0.5, 0, 1), seed: r(), casts: false,
+        });
+      }
+    }
+  }
 }
 
 /**
