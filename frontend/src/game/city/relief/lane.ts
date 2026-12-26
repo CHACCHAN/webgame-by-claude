@@ -40,7 +40,7 @@ export interface Lane {
 }
 const HOSES = ['#2f6f56', '#2f5f8f', '#3a7d5f', '#8a8f8c'], TINS = ['#a8aba6', '#8f9d97', '#7f8b93', '#b3a58c', '#9a8f86'], CASES = ['#ffffff', '#f6f3e8', '#ece7d8', '#dcd9cf'];
 /** what is written on a lane's walls (`Y`, `signs.ts`): before homes, before the backs of shops */
-const HOMES = [18, 18, 14, 21, 15, 19, 20, 17, 22], YARDS = [17, 17, 5, 18, 22, 22, 19, 20, 4], TUBES = ['#d6d2c4', '#a9aba8', '#8c8f8e', '#e8e4d6'];
+const HOMES = [18, 18, 14, 21, 14, 19, 20, 17, 22], YARDS = [17, 17, 5, 18, 22, 22, 19, 20, 4], TUBES = ['#d6d2c4', '#a9aba8', '#8c8f8e', '#e8e4d6'];
 const HALF = Math.PI / 2;
 
 /** a run upwards or, `lying`, along the wall, in pieces of a metre */
@@ -71,8 +71,9 @@ export function mouth(r: Relief, f: Plane, u: number, y: number, e: Dice, age: n
 }
 
 export function lane(r: Relief, { f, l, face, lid, H, age, doors, kitchen, roomy, stands, rare = 0, floor, clear, taken, cap, note }: Lane, e: Dice) {
-  const g = (u: number) => floor(u, 0.15), dirt = age * 0.8, over = Math.max(g(0.3), g(f.L / 2), g(f.L - 0.3)), top = Math.min(lid, H - 0.2);
-  if (over > 1.6 || f.L < 1.6) return;
+  const g = (u: number) => floor(u, 0.15), dirt = age * 0.8, over = Math.max(g(0.3), g(f.L / 2), g(f.L - 0.3)), top = Math.min(Math.max(lid, over + 2.95), H - 0.2);
+  // (a house on a slope: its zero is the lowest ground round it, this wall may stand a storey higher)
+  if (top - over < 1.3 || over - Math.min(g(0.3), g(f.L - 0.3)) > 1.3 || f.L < 1.6) return;
   // ---- what stands on the ground
   for (const { kind, u } of stands) {
     const y = g(u), [w, h] = kind === 'hose' ? [0.36, 1.1] : kind === 'broom' ? [0.32, 1.55] : [0.48, 1.8];
@@ -80,7 +81,7 @@ export function lane(r: Relief, { f, l, face, lid, H, age, doors, kitchen, roomy
     r.on(f, kind, u, y, 0.01, { tint: kind === 'hose' ? e.pick(HOSES) : '#ffffff', dirt: 0.35 + dirt }), taken.push([u - w, u + w, -9, y + h]), r.stain(f, STAIN.damp, u, y + 0.25, 1.1, 0.7, 0.4 + 0.5 * age);
   }
   // ---- the bundle over head height, wherever no window is in its way (before homes a tube or two: the black bundle is the telephone company's, where people eat and drink)
-  const high = Math.min(top - 0.28, over + e.range(2.75, 3.15)), thick: Part = kitchen && e.chance(0.65) ? 'bundle' : 'conduit', hue = e.pick(TUBES), lines = rare || high < over + 2.3 ? [] : along(f, high, clear, taken, thick === 'bundle' ? 2.6 : 1.5);
+  const high = Math.min(top - 0.28, over + e.range(2.75, 3.15)), thick: Part = kitchen && e.chance(0.65) ? 'bundle' : 'conduit', hue = e.pick(TUBES), lines = rare || high < over + 2.3 ? [] : along(f, high, clear, taken, thick === 'bundle' ? Math.max(2.6, f.L * 0.6) : 1.5);
   for (const [a, z] of lines) {
     line(r, f, thick, a, high, z - a, true, { dirt, ...(thick === 'conduit' && { tint: hue }) }), thick === 'conduit' && e.chance(0.5) && line(r, f, 'conduit', a, high - 0.055, z - a, true, { dirt, tint: hue }), r.stain(f, STAIN.under, (a + z) / 2, high - 0.32, z - a, 0.55, 0.35 + 0.3 * age);
     // (it comes out of the wall in a box, or round the corner)
@@ -88,6 +89,13 @@ export function lane(r: Relief, { f, l, face, lid, H, age, doors, kitchen, roomy
   }
   const joins = (u: number) => lines.some(([a, z]) => u > a && u < z);
   for (const [a, z] of lines) taken.push([a, z, high - 0.1, high + 0.1]);
+  /** a pipe or cables from `y` up to where such a thing goes */
+  const ends = (part: Part, u: number, y: number, p: Put) => {
+    // (up under the eaves or the coping if the wall is free as far as that, else into the wall under a cover)
+    const to = H - y < 9 && clear(u - 0.07, u + 0.07, y + 0.3, H - 0.05) ? H - 0.04 : top;
+    line(r, f, part, u, y, to - y, false, p), taken.push([u - 0.07, u + 0.07, y, to]);
+    if (to === top) r.on(f, 'pull', u, to, 0, { dirt, tint: p.tint ?? '#a9aba8', sx: 0.75, sy: 0.75, sz: 1.1 });
+  };
   /** a tube from `y` up to the bundle, if nothing is in the way */
   const up = (u: number, y: number) => {
     const to = joins(u) ? high : Math.min(top - 0.1, y + 1.1);
@@ -159,7 +167,7 @@ export function lane(r: Relief, { f, l, face, lid, H, age, doors, kitchen, roomy
     else if (kind === 'tin') r.on(f, 'tin', m, y + (e.chance(0.6) ? 0.42 : 0.75), 0, { tint: e.pick(TINS), dirt, sx: e.range(0.7, 1), sy: e.range(0.7, 1.3) }), hold(-9, y + 1.1), r.stain(f, STAIN.rust, m, y + 0.3, 0.8, 0.8, 0.3 + 0.5 * age);
     // (a unit over the heads of those who pass, its pipes into the wall beside it)
     else if (kind === 'unit') r.on(f, 'bracket', m - 0.03, y + 2.38, 0, { dirt }), r.on(f, 'ac', m - 0.03, y + 2.4, 0.07, { tint: e.pick(CASES), dirt }), hold(y + 1.9, y + 3.1), r.stain(f, STAIN.rust2, m, y + 1.7, 0.5, 1.2, 0.3 + 0.5 * age);
-    else if (kind === 'pipe') line(r, f, 'pipe', m, y + 0.2, top - y - 0.2, false, { tint: e.chance(0.5) ? l.colour : '#8c9091', dirt }), r.on(f, 'shoe', m, y, 0, { tint: '#8c9091', dirt }), r.on(f, 'clamp', m, y + 1.5, 0, { dirt }), hold(-9, top);
+    else if (kind === 'pipe') ends('pipe', m, y + 0.2, { tint: e.chance(0.5) ? l.colour : '#8c9091', dirt }), r.on(f, 'shoe', m, y, 0, { tint: '#8c9091', dirt }), r.on(f, 'clamp', m, y + 1.5, 0, { dirt }), hold(-9, top);
     else if (kind === 'louvre') r.on(f, 'louvre', m, y + 0.82, 0, { tint: '#9a9e9e', dirt }), hold(y + 0.45, y + 1.2);
     else if (kind === 'vent') r.on(f, 'vent', m, y + 2.1, 0, { tint: cap, dirt }), hold(y + 1.95, y + 2.25), r.stain(f, STAIN.drip2, m, y + 1.65, 0.3, 0.8, 0.3 + 0.6 * age);
     else if (kind === 'heater') r.on(f, 'heater', m, y + 1.55, 0, { tint: e.pick(CASES), dirt: 0.2 + dirt }), hold(y + 0.7, y + 1.95), r.stain(f, STAIN.soot, m, y + 1.95, 0.5, 0.8, 0.25 + 0.4 * age), r.stain(f, STAIN.edge, m, y + 1.5, 0.75, 1.1, 0.5);
@@ -173,7 +181,7 @@ export function lane(r: Relief, { f, l, face, lid, H, age, doors, kitchen, roomy
     } else if (kind === 'riser') {
       // (cables that go up the wall in clips, out of a box at a man's height)
       const y1 = y + e.range(1, 1.9);
-      line(r, f, 'cables', m, y1, top - y1, false, { dirt }), r.on(f, 'pull', m, y1 - 0.05, 0, { dirt, sx: 0.7, sy: 0.8, sz: 0.7 }), hold(y1 - 0.2, top);
+      ends('cables', m, y1, { dirt }), r.on(f, 'pull', m, y1 - 0.05, 0, { dirt, sx: 0.7, sy: 0.8, sz: 0.7 }), hold(y1 - 0.2, top);
     } else if (kind === 'plate') {
       const y0 = y + e.range(1.35, 1.6);
       enamel(note!, m, y0, e), hold(y0 - 0.05, y0 + 0.9), r.stain(f, STAIN.rust, m, y0 - 0.3, 0.35, 0.7, 0.3 + 0.5 * age);
@@ -217,7 +225,7 @@ export function overhead(r: Relief, { f, l, H, age, kitchen, clear, taken, cap, 
   }
   // ---- the bundle on the band
   const low = from + 0.12, much = e.chance(0.35 + 0.4 * Math.min(1, l.life));
-  if (much) for (const [a, z] of along(f, low, clear, taken, 2)) {
+  if (much) for (const [a, z] of along(f, low, clear, taken, Math.max(2.4, L * 0.7))) {
     line(r, f, 'bundle', a, low, z - a, true, { dirt }), taken.push([a, z, low - 0.1, low + 0.12]);
     const u = e.chance(0.5) ? a + 0.12 : z - 0.12;
     r.on(f, 'pull', u, low + 0.06, 0, { dirt, sx: 0.9, sy: 1.1 });

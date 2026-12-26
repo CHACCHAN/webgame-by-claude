@@ -1012,16 +1012,24 @@ def canopy():
 
 
 def eaves():
-    """a metre of a small roof over a window: sheet metal on brackets, falling outward"""
+    """a metre of a small roof over a window: folded sheet metal falling outward over a boarded soffit, a flashing where it meets the wall, a bracket"""
     p = Part('eaves', far=150)
-    D = 0.45
-    R = rot(16)
-    p.at((0, 0.1, 0), R)
-    p.box((0, 0.0, D / 2), (1.0, 0.012, D), PAINT, 'lrtbf', 0.001, 0.6, (0, 2)), p.hbox((0, -0.012, D), (1.0, 0.036, 0.006), PAINT, 0.001), p.lbox((0, -0.012, D), (1.0, 0.036, 0.008), 'bfk', 0.6, (0, 1))
+    D, T = 0.46, 0.055
+    p.at((0, 0.1, 0), rot(14))
+    # the metal, its two folds, its nose with the drip
+    p.hbox((0, 0.0, D / 2), (1.0, 0.008, D), PAINT, 0.001), p.hbox((0, -T / 2, D), (1.0, T, 0.01), PAINT, 0.003), p.hbox((0, -T - 0.002, D + 0.006), (1.0, 0.008, 0.014), PAINT, 0.002)
     for x in (-0.25, 0.25):
-        p.hbox((x, 0.012, D / 2), (0.012, 0.014, D), PAINT, 0.002)
+        p.hbox((x, 0.012, D / 2), (0.014, 0.018, D), PAINT, 0.003)
+    # the boards under it
+    p.hbox((0, -T + 0.012, D / 2), (1.0, 0.01, D - 0.03), SOFFIT, 0.001)
+    for z in (0.12, 0.235, 0.35):
+        p.hbox((0, -T + 0.0065, z), (1.0, 0.002, 0.005), DARK, 0)
+    p.lbox((0, -T / 2 + 0.002, D / 2), (1.0, T + 0.004, D + 0.012), 'lrtbf', 0.75, (0, 2))
     p.at()
-    p.box((0.42, -0.03, 0.17), (0.02, 0.02, 0.36), PAINT, 'lrtb', 0.001, 0.4, (0, 0), rot(-20))
+    p.hbox((0, 0.135, 0.006), (1.0, 0.075, 0.012), PAINT, 0.002), p.lbox((0, 0.135, 0.006), (1.0, 0.075, 0.012), 'tf', 0.5, (0, 1))
+    p.box((0.36, -0.06, 0.014), (0.028, 0.2, 0.028), PAINT, 'lrbf', 0.002, 0.5, (0, 1), share='leg')
+    a, b = np.array([0.36, -0.13, 0.03]), np.array([0.36, -0.045, 0.33])
+    p.htube([a, b], 0.0125, PAINT, 8), p.ltube([a, b], 0.0145, 4, 0.5, (0, 1))
 
 
 def lamp():
@@ -1307,7 +1315,9 @@ GREASE = mat('grease', '#3a2f24', 0.4, vary=0.3, dirt=0.8, run=0.9, spots=0.5, g
 HOSE = mat('hose', '#dfe4e0', 0.42, tint=1, vary=0.1, dirt=0.5, run=0.1)
 BOTTLE = mat('bottle', '#9ea3a4', 0.5, vary=0.08, dirt=0.6, run=0.45, rust=0.34, wear=0.2, grain=0.1, scale=250)
 TIN = mat('tin', '#b9b8b0', 0.6, tint=1, vary=0.2, dirt=0.7, run=0.7, rust=0.6, spots=0.3, grain=0.12, scale=200)
-BAMBOO = mat('bamboo', '#b79a62', 0.55, vary=0.2, dirt=0.4, run=0.1, grain=0.2, scale=200, fibre=(1, 0.05, 1))
+BAMBOO = mat('bamboo', '#a9925f', 0.55, vary=0.2, dirt=0.4, run=0.1, grain=0.2, scale=200, fibre=(1, 0.05, 1))
+SHAFT = mat('shaft', '#8fa9b8', 0.4, vary=0.06, dirt=0.5, run=0.1, wear=0.1)
+SOFFIT = mat('soffit', '#cbc7bb', 0.75, vary=0.08, dirt=0.5, run=0.0, spots=0.2, grain=0.1, scale=200)
 STRAW = mat('straw', '#9c7c43', 0.85, vary=0.3, dirt=0.5, run=0, grain=0.6, scale=500, fibre=(1, 0.04, 1))
 
 
@@ -1522,22 +1532,33 @@ def louvre():
 def broom():
     """what stands by a back door: a broom of bamboo, a mop, a clear umbrella somebody left; they lean on the wall, y = 0 the ground"""
     p = Part('broom', floor=True, far=80)
-    lean = lambda x, y, l=1.5: (x, y, 0.02 + 0.2 * (1 - y / l))
-    p.htube([lean(-0.17, 0.3), lean(-0.21, 1.48)], 0.011, BAMBOO, 12)
-    for k in range(60):
-        a = -0.5 + k / 59
+    lean = lambda x, y, l=1.5: (x, y, 0.022 + 0.2 * (1 - y / l))
+    p.tube([lean(-0.17, 0.3), lean(-0.19, 0.9), lean(-0.21, 1.48)], 0.0115, BAMBOO, 6, 1.0, (0, 1), fine=12)
+    for y in (0.52, 0.81, 1.08, 1.33):
+        p.hlathe([(0.0115, -0.004), (0.0135, 0.0), (0.0115, 0.004)], BAMBOO, lean(-0.17 - 0.034 * (y - 0.3), y), 'y', 12)
+    for k in range(90):
+        a = -0.5 + k / 89
         r = np.random.default_rng(k)
         p.htube([lean(-0.17 + 0.02 * a, 0.36), lean(-0.165 + 0.09 * a, 0.2), lean(-0.16 + 0.22 * a + r.uniform(-0.01, 0.01), 0.005 + r.uniform(0, 0.03))], 0.0035, STRAW, 5)
     p.hbox(lean(-0.17, 0.35), (0.035, 0.05, 0.03), RED, 0.004)
-    p.htube([lean(0.06, 0.16), lean(0.02, 1.36)], 0.011, PEG, 12), p.hbox(lean(0.062, 0.15), (0.2, 0.03, 0.04), WHITE, 0.006)
-    for k in range(26):
+    p.tube([lean(0.06, 0.16), lean(0.04, 0.76), lean(0.02, 1.36)], 0.011, SHAFT, 6, 0.8, (0, 1), fine=12), p.hbox(lean(0.062, 0.15), (0.2, 0.03, 0.04), GREYPVC, 0.006)
+    p.htube([lean(0.024, 1.24), lean(0.02, 1.38)], 0.013, GREYPVC, 12)
+    for k in range(46):
         r = np.random.default_rng(100 + k)
-        x = 0.062 + (k / 25 - 0.5) * 0.19
+        x = 0.062 + (k / 45 - 0.5) * 0.19
         p.htube([lean(x, 0.15), lean(x + r.uniform(-0.02, 0.02), 0.07), lean(x + r.uniform(-0.03, 0.03), 0.006)], 0.006, TAPE, 5)
-    u = [(0.22, 0.02), (0.215, 0.2), (0.205, 0.62), (0.2, 0.7)]
-    p.htube([lean(x, y) for x, y in u], [0.006, 0.03, 0.026, 0.012], FROST, 16), p.htube([lean(0.2, 0.7), lean(0.197, 0.82)], 0.005, ZINC, 8), p.htube(curve([lean(0.197, 0.82), lean(0.195, 0.9), lean(0.215, 0.93), lean(0.235, 0.89)], 5), 0.009, WHITE, 10)
-    a, b = lean(0, 0.0), lean(0, 1.5)
-    p.lquad((-0.3, 0.0, a[2] + 0.035), (0.28, 0.0, a[2] + 0.035), (0.28, 1.5, b[2] + 0.02), (-0.3, 1.5, b[2] + 0.02), 0.8, CUT | BOTH, (0, 1))
+    # (the two heads are cards, the umbrella a thin cone with its crook)
+    for x0, x1, y1 in ((-0.28, -0.05, 0.4), (-0.045, 0.17, 0.2)):
+        a, b = lean(0, 0.0), lean(0, y1)
+        p.lquad((x0, 0.0, a[2] + 0.03), (x1, 0.0, a[2] + 0.03), (x1, y1, b[2] + 0.024), (x0, y1, b[2] + 0.024), 1.0, CUT | BOTH, (0, 1))
+    u, R = [lean(x, y) for x, y in ((0.232, 0.02), (0.227, 0.16), (0.22, 0.4), (0.21, 0.66), (0.206, 0.74))], [0.005, 0.02, 0.03, 0.02, 0.009]
+    p.htube(u, R, FROST, 16), p.ltube(u, [q * 1.04 for q in R], 7, 0.9, (0, 1))
+    for k in range(8):
+        a = 2 * pi * k / 8
+        p.htube([(x + q * cos(a), y, z + q * sin(a)) for (x, y, z), q in zip(u, R)], 0.0016, INOX, 5)
+    p.hlathe([(0.0315, -0.012), (0.033, 0.0), (0.0315, 0.012)], WHITE, lean(0.2185, 0.45), 'y', 16)
+    way = curve([lean(0.206, 0.72), lean(0.203, 0.86), lean(0.2, 0.93), lean(0.222, 0.968), lean(0.246, 0.935), lean(0.247, 0.9)], 3)
+    p.htube(way, 0.0075, WHITE, 10), p.ltube(way[::3] + [way[-1]], 0.0085, 5, 0.8, (0, 1))
 
 
 def closure():

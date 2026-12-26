@@ -326,8 +326,8 @@ export function relieve(out: ReliefOut, b: Building, l: Look, sides: Side[], pla
       const t = new Dice(face.seed * 577 + Math.round(f.L * 100) + 9), y0 = Math.max(3.5, shop ? l.ground + 0.7 : 3.3), y1 = Math.min(H - 0.25, 8.2);
       if (side.mast) out.ties.push(side.mast[0], 0, side.mast[1], 0, 0);
       if (y1 > y0) for (let u = t.range(0.3, 1.6); u < f.L - 0.2; u += plan ? t.range(5, 12) : t.range(1.1, 3.6)) {
-        const y = t.range(y0, y1), on = (a: number, z: number, p: number, q: number) => u > a - 0.12 && u < z + 0.12 && y > p - 0.12 && y < q + 0.12;
-        if (!list.some((q) => on(q.u0, q.u1, q.y0, q.y1)) && !(side.signs ?? []).some((q) => on(...q))) out.ties.push(f.x(u), f.zero + y, f.z(u), f.nx, f.nz);
+        const y = Math.max(t.range(y0, y1), floor(u, 0.15) + 2.95), on = (a: number, z: number, p: number, q: number) => u > a - 0.12 && u < z + 0.12 && y > p - 0.12 && y < q + 0.12;
+        if (y < H - 0.2 && !list.some((q) => on(q.u0, q.u1, q.y0, q.y1)) && !(side.signs ?? []).some((q) => on(...q))) out.ties.push(f.x(u), f.zero + y, f.z(u), f.nx, f.nz);
       }
     }
     const late: [number, number, number][] = [];
@@ -355,7 +355,7 @@ export function relieve(out: ReliefOut, b: Building, l: Look, sides: Side[], pla
         else if (small || face.front === FRONT.blank || face.front === FRONT.flats) {
           if (q.row === 0 && wide < 2.6) r.on(f, 'grate', mid, q.y0 + 0.01, 0, { ...own, sx: wide, sy: tall - 0.02 });
           else if (guard && small && q.row > 0 && q.y0 - floorOf(l, q.row) < 1.05) r.on(f, guard, mid, q.y0 + 0.02, guard === 'ornate' ? 0.12 : 0, { ...own, sx: wide });
-          if (roofs && q.y1 + 0.45 < H) run(r, f, 'eaves', q.u0 - 0.12, q.u1 + 0.12, q.y1 + 0.14, 0, own);
+          if (roofs && q.y1 + 0.5 < H) run(r, f, 'eaves', q.u0 - 0.12, q.u1 + 0.12, q.y1 + 0.2, 0, own);
         }
       }
       r.recess = null;

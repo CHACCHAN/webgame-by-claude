@@ -385,7 +385,11 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     if (b.walls[i].street && b.walls[i].set <= 2 && !out.taken?.(f)) frontSigns(out, f, l, b.walls[i], tops[i] - zero, A);
     if (out.relief) (masts[i] = standsOut(out.walls, o, f)), (signs[i] = hangs(out.walls, o, f));
     // (roof pieces do not quite follow the outline: a ledge closes the slit between the two)
-    if (b.roofs.length) f.box(out.solids, 0, len[i], l.ground - 0.04, l.ground + 0.1, -0.7, 0.06, paint(l.colour, STUFF.concrete, 0.8), 63);
+    // (its part inside the house ends before the flanks: it lay in their plane, a black bar seventy centimetres long on every side wall)
+    if (b.roofs.length) {
+      const c = paint(l.colour, STUFF.concrete, 0.8), y0 = l.ground - 0.04, y1 = l.ground + 0.1;
+      f.box(out.solids, 0, len[i], y0, y1, 0, 0.06, c), f.box(out.solids, 0.02, len[i] - 0.02, y0, y1, -0.7, 0, c, 48);
+    }
     starts[i] = zero + l.ground, faces[i] = { ...faces[i], has: faces[i].has & ~(HAS.shop | HAS.shutter | HAS.lobby) };
   }
   if (near) buried(planes, faces, near);

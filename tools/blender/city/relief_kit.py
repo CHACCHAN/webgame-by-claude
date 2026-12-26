@@ -727,6 +727,9 @@ def pictures(b, parts, home, into=False):
     hit = b['hit'][..., 0] > 0.5
     # (its share of a texel: four samples)
     cover = np.clip(b['hit'][..., 0], 0, 1)
+    # (an outline cut at half of it goes in steps: a little of the neighbours takes them away)
+    soft = lambda q, a: (np.roll(q, 1, a) + 2 * q + np.roll(q, -1, a)) / 4
+    cover = (cover + soft(soft(cover, 0), 1)) / 2
     col, surf, nor, opn = spread(b['colour'][..., :3], hit), spread(b['surface'][..., :3], hit), spread(b['normal'][..., :3], hit), spread(b['open'][..., :3], hit)
     alpha = np.clip(surf[..., 2], 0, 1)
     for p in parts:

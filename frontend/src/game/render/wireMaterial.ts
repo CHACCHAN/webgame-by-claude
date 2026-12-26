@@ -30,10 +30,10 @@ export function wireMaterial({ unit = 1, near, far, twist = false }: { unit?: nu
   let r: Float, d: Float, wound: Float | null = null;
   if (twist) {
     // (along it: the way east or south, whichever it goes more of; both ends of a piece choose the same)
-    const along = mix(place.z, place.x, step(path.z.abs(), path.x.abs())), profile = varying(vec4(vec2(extent, radius).div(pixel), along.mul(2 * Math.PI / 0.105), smoothstep(0.0125, 0.0165, radius)) as unknown as Vec4);
-    const turn = profile.z.add(profile.x.div(profile.y.max(0.01)).mul(1.1)), shown = profile.w.mul(smoothstep(0.35, 1.3, fwidth(profile.z)).oneMinus());
+    const along = mix(place.z, place.x, step(path.z.abs(), path.x.abs())), profile = varying(vec4(vec2(extent, radius).div(pixel), along.mul(2 * Math.PI / 0.24), smoothstep(0.0125, 0.0165, radius)) as unknown as Vec4);
+    const turn = profile.z.add(profile.x.div(profile.y.max(0.01)).mul(1.1)), shown = profile.w.mul(smoothstep(0.3, 1, fwidth(profile.z)).oneMinus());
     wound = sin(turn).mul(shown);
-    (r = profile.y.mul(sin(profile.z.add(0.9)).mul(shown).mul(0.05).add(1))), (d = profile.x.abs());
+    (r = profile.y.mul(sin(profile.z.add(0.9)).mul(shown).mul(0.04).add(1))), (d = profile.x.abs());
   } else {
     const profile = varying(vec2(extent, radius).div(pixel));
     (r = profile.y), (d = profile.x.abs());
@@ -44,6 +44,6 @@ export function wireMaterial({ unit = 1, near, far, twist = false }: { unit?: nu
   if (far) share = share.mul(smoothstep(far[0], far[1], away).oneMinus());
   m.opacityNode = share;
   const black = mix(vec3(0.0005, 0.0007, 0.001), vec3(0.016, 0.018, 0.02), SKY.isSun);
-  m.colorNode = vec4(wound ? black.mul(wound.mul(0.45).add(1)) : black, 1);
+  m.colorNode = vec4(wound ? black.mul(wound.mul(0.28).add(1)) : black, 1);
   return m;
 }
