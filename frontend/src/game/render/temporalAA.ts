@@ -210,7 +210,7 @@ export class TemporalAA extends TempNode<'vec4'> {
       const p: N = ivec2(at.mul(full)).toVar();
       // the surroundings now: their mean and spread, a soft reading of the pixel itself, and the nearest surface
       const own: N = distanceAt(p).toVar();
-      const near: N = own.toVar(), nearAt: N = p.toVar();
+      const near: N = own.toVar(), nearAt: N = p.toVar(), back: N = own.toVar();
       const centre: N = vec3(0).toVar(), sum: N = vec3(0).toVar(), square: N = vec3(0).toVar();
       const soft: N = vec3(0).toVar(), weights: N = float(0).toVar(), calm: N = vec3(0).toVar(), calmed: N = float(0).toVar(), bright: N = float(0).toVar();
       for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
@@ -234,6 +234,7 @@ export class TemporalAA extends TempNode<'vec4'> {
             near.assign(d);
             nearAt.assign(q);
           });
+          back.assign(max(back, d));
         }
       }
       // the motion of the pixel's own surface; along an outline, of the thing in front
@@ -243,6 +244,11 @@ export class TemporalAA extends TempNode<'vec4'> {
       const spot: N = vec2(seen).add(0.5).add(this._jitter).div(full).mul(2).sub(1).mul(vec2(1, -1)).toVar(), far: N = select(edge, near, own).toVar();
       const then0: N = (this._back as N).mul(vec4(vec3(spot.add(this._middle).mul(this._half), -1).mul(far), 1)).toVar();
       const rest: N = spot.sub(then0.xy.div(then0.w)).toVar(), went: N = motion.sub(rest).mul(full).mul(0.5).toVar();
+      // (what mirrors hands in the motion of its image (`mirrorMotion.ts`); its outline goes with the thing itself. That is the shown vehicle, which stands
+      // still in the picture: a dark lip before the bonnet was a dashed line in motion)
+      const carried: N = back.greaterThan(near.mul(1.06)).and(went.length().greaterThan(1)).and((before.load(p).x as N).sub(near).abs().lessThan(near.mul(0.03)));
+      motion.assign(select(carried, vec2(0), motion));
+      went.assign(select(carried, rest.mul(full).mul(-0.5), went));
       const from: N = at.sub(motion.mul(vec2(0.5, -0.5))).toVar();
       const moved: N = from.sub(at).mul(full).length().toVar();
       const inside: N = from.greaterThan(0).all().and(from.lessThan(1).all());
