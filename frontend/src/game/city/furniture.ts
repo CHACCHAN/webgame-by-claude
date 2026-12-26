@@ -256,10 +256,10 @@ export function walkSignal(o: StreetOut, q: Placed, seed: number) {
   }
   if (d.chance(0.6)) {
     const b = to(0, 0, 0.105);
-    rounded(low, b[0], b[2], y + 0.98, y + 1.24, 0.15, 0.09, c, -s, 0.02, LACK.yellow, 0.015), low.tube(b[0], b[2], y + 0.965, y + 0.98, 0.012, 0.012, 5, RUBBER);
+    rounded(low, b[0], b[2], y + 0.98, y + 1.24, 0.15, 0.09, c, -s, 0.008, LACK.yellow, 0.01), low.tube(b[0], b[2], y + 0.965, y + 0.98, 0.012, 0.012, 5, RUBBER);
     // (what it says, and the button in its ring)
     const e = to(0, 1.052, 0.172), [u0, v0, u1, v1] = signUv('I', 0), p = (r: number, h: number) => to(r, h, 0.1515);
-    o.faces.board(p(-0.068, 0.99), p(0.068, 0.99), p(0.068, 1.226), p(-0.068, 1.226), [u0, v0 + (v1 - v0) * (44 / 256), u1, v1], 0, { make: MAKE.vinyl, box: CASE.white, seed, wear: 0.5 });
+    o.faces.board(p(-0.066, 0.99), p(0.066, 0.99), p(0.066, 1.226), p(-0.066, 1.226), [u0, v0 + (v1 - v0) * (44 / 256), u1, v1], 0, { make: MAKE.vinyl, box: CASE.white, seed, wear: 0.5 });
     bar(low, to(0, 1.052, 0.15), to(0, 1.052, 0.171), 0.027, 0.024, 10, RUBBER), disc(low, e[0], e[1], e[2], s, c, 0.022, 10, paint('#b31b17', STUFF.paint));
   }
   wrapped(o.faces, x, y, z, a + Math.PI / 2, 1.62, 0.12, 0.053, 0.062, 'Z', 10, seed & 255, 0.4);
@@ -401,7 +401,8 @@ export function machine(o: { walls: Walls; solids: Solids; low: Solids }, f: Pla
     for (const e of [-1, 1]) f.box(o.low, u + e * 0.4585 - 0.001, u + e * 0.4585 + 0.001, up(top + 53), up(top), deep, front, INSIDE[r === dead ? 2 : r], 63);
   }
   // (the pane's edges in their rubber)
-  for (const [p0, p1, q0, q1] of [[9, 247, 31, 33], [9, 247, 245, 248], [9, 11, 31, 248], [245, 247, 31, 248]]) f.box(o.low, at(p0), at(p1), up(q1), up(q0), front - 0.004, front + 0.004, RUBBER, 63);
+  // (right up to the frame: a slit of 3 mm between them was a dotted line from three metres on)
+  for (const [p, q, q0, q1] of [[-0.4625, 0.4625, 31, 33], [-0.4625, 0.4625, 245, 248], [-0.4625, -0.446, 33, 245], [0.446, 0.4625, 33, 245]]) f.box(o.low, u + p, u + q, up(q1), up(q0), front - 0.004, front + 0.004, RUBBER, 63);
   print(0, 256, 248, 350, front + 0.0015, 0, 0.35 + 0.6 * old);
   // the lip of the flap and what one leans on
   f.box(o.low, u - W + 0.002, u + W - 0.002, foot - 0.012, foot + 0.012, front, front + 0.028, body, 63);
