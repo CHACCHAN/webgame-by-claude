@@ -33,10 +33,18 @@ interface SkyPicture {
    * cloud (31, 28, 23), and never the deep blue of a moonlit pass
    */
   town?: number;
+  /**
+   * how much of its light things are lit by (`Environment.buildEnvMap`), where the picture is lighter or of another colour than the light the course was
+   * balanced with (left out: all of it)
+   */
+  things?: Light;
 }
 type Light = readonly [number, number, number];
 export const PICTURES = {
   cumulus: { file: 'cumulus', sun: 7.9, gain: [0.63, 0.63, 0.65], air: { away: [0.264, 0.286, 0.316], toward: [0.72, 0.513, 0.347] } },
+  // (over the town: from a street in the shade the sky at its end is two stops lighter than the road and blue or white, B/R 1.05 to 1.76 on photographs of
+  // Shinjuku; with the passes' gain it was a cream grey, 0.75 to 1. The street itself is lit as before: `things`)
+  cumulusTown: { file: 'cumulus', sun: 7.9, gain: [0.76, 0.86, 1.1], air: { away: [0.318, 0.39, 0.535], toward: [0.87, 0.7, 0.587] }, things: [0.83, 0.733, 0.591] },
   fleece: { file: 'fleece', sun: 16.7, gain: [0.58, 0.575, 0.61], air: { away: [0.247, 0.316, 0.376], toward: [0.55, 0.57, 0.56] } },
   cirrus: { file: 'cirrus', sun: 5.8, gain: [0.455, 0.46, 0.475], air: { away: [0.13, 0.138, 0.17], toward: [1.033, 0.869, 0.693] } },
   // (the night's: a day's, by the light the drawn sky had, as white as the preset's moon is)
@@ -48,7 +56,7 @@ type Picture = keyof typeof PICTURES;
 /** its address, with the stamp of what is in it */
 export const skyFile = (name: string) => asset(`/textures/sky/${name}.webp`);
 /** which of them stands over a course, at dawn and by night (the others: the cumulus) */
-const OVER: Partial<Record<CourseId, { dawn: Picture; night: Picture }>> = { 'kirifuri-lakeside': { dawn: 'fleece', night: 'moonlitFleece' }, edwards: { dawn: 'cirrus', night: 'moonlitFleece' }, shinjuku: { dawn: 'cumulus', night: 'moonlitTown' } };
+const OVER: Partial<Record<CourseId, { dawn: Picture; night: Picture }>> = { 'kirifuri-lakeside': { dawn: 'fleece', night: 'moonlitFleece' }, edwards: { dawn: 'cirrus', night: 'moonlitFleece' }, shinjuku: { dawn: 'cumulusTown', night: 'moonlitTown' } };
 
 /** a row's place in the file, 0 the horizon … 1 overhead, is (elevation / 90°) to this power (`tools/sky-photo.py` `BEND`) */
 const BEND = 0.7, WIDTH = 4096;

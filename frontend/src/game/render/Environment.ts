@@ -260,6 +260,7 @@ export function atNightLevel(preset: Preset, level = NIGHT.level): Preset {
  * Live: `game.skylight.day.set(…)`, then the time of day again.
  */
 export const SKYLIGHT = { day: new THREE.Color(1.14, 1.0, 0.72) };
+const WHOLE = [1, 1, 1] as const;
 const skylight = (uniform(new THREE.Color(1, 1, 1)) as unknown as { setGroup(g: unknown): Vec3 & { value: THREE.Color } }).setGroup(renderGroup);
 
 /** land beside the road, seen from afar: what it gives back of the light on it (albedo / π) */
@@ -480,7 +481,7 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail:
       // a time of day set just then, a race's start, built this map's shaders for outputs its target does not have)
       const outputs = renderer.getMRT();
       renderer.setMRT(null);
-      if (!rig.preset.night) skylight.value.copy(SKYLIGHT.day);
+      if (!rig.preset.night) skylight.value.copy(SKYLIGHT.day).multiply(_key.setRGB(...(photos.dawn?.things ?? WHOLE)));
       lights.envTarget = lights.pmrem.fromScene(envScene.scene, 0.02, 1, 12000, lights.envTarget ? { renderTarget: lights.envTarget } : {});
       skylight.value.setRGB(1, 1, 1);
       renderer.setMRT(outputs);
