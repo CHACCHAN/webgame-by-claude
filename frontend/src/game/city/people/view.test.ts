@@ -85,6 +85,21 @@ describe('how the people are drawn', () => {
     expect(view.count.levels[0]).toBeLessThanOrEqual(24);
   });
 
+  it('draws the nearest of a crowd finest, wherever they stand in the list', () => {
+    const view = made(), crowd = Array.from({ length: 60 }, (_, i) => at(((i % 6) - 2.5) * 0.7, 9 - Math.floor(i / 6) * 0.7)), first = () => records(view, 'people-0').map((r) => Math.hypot(r[0], r[2]));
+    view.update(crowd, 1000, 1 / 60, camera);
+    const seen = LEVELS.flatMap((n) => records(view, n)).map((r) => Math.hypot(r[0], r[2])).sort((a, b) => a - b), fine = first();
+    expect(fine.length).toBeGreaterThan(12);
+    expect(fine.length).toBeLessThanOrEqual(24);
+    // … nobody nearer than the farthest of them is without a place there
+    expect(new Set(fine).size).toBe(new Set(seen.filter((d) => d <= Math.max(...fine) + 1e-6)).size);
+    // … whoever is near stays whole in it, and it reaches out again once they have gone
+    expect(records(view, 'people-0').filter((r) => Math.hypot(r[0], r[2]) < Math.max(...fine) - 2.05).every((r) => r[7] === 0 && r[23] === 1)).toBe(true);
+    const few = [crowd[0], crowd[59]];
+    for (let i = 0; i < 240; i++) view.update(few, 1000, 1 / 60, camera);
+    expect(first().length).toBe(2);
+  });
+
   it('opens umbrellas in the rain and closes them again', () => {
     const view = made(), some = Array.from({ length: 40 }, (_, i) => at((i % 8) - 3.5, 8 + Math.floor(i / 8)));
     view.update(some, 1000, 1 / 60, camera);

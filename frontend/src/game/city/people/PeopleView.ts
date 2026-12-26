@@ -38,6 +38,8 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const REACH = [10, 26, 62, 160], OVER = [1, 2.2, 5, 10];
 /** people a level can hold; who does not find room is drawn a level coarser */
 const MOST = [24, 130, 320, 640];
+/** m a second at which the finest level reaches out again after a crowd */
+const BACK = 3;
 /** m: who throws a shadow into the maps, who stands in the dark of his feet; so many of them at most */
 const CASTS = 38, SHADES = 70, CASTERS = 120, UNDER = 320, UMBRELLAS = 420;
 /** m a shadow reaches from who throws it: outside the picture by more than that nobody is asked for his */
@@ -813,6 +815,9 @@ export class PeopleView {
   private readonly triangles: number[];
   private readonly reach: number;
   private readonly ends: number[];
+  /** how far (m) the nearest are, as many as the finest level has room for and one more; where that level ends now */
+  private readonly nearest = new Float64Array(MOST[0] + 1);
+  private finest: number;
   /** how many it has drawn */
   frame = 0;
   private rain = 0;
@@ -822,6 +827,7 @@ export class PeopleView {
     this.group.name = 'people';
     this.reach = reach;
     this.ends = REACH.map((m, k) => m * (k ? 1 : near));
+    this.finest = this.ends[0];
     const { figures } = files;
     this.looks = files.outfits?.looks ?? Array.from({ length: LOOKS }, (_, i) => makeLook(i));
     this.all = repertoire(figures);
@@ -859,6 +865,7 @@ export class PeopleView {
     for (const b of levels) b.n = 0;
     under.n = umbrellas.n = foils.n = count.drawn = 0;
     if (casters) casters.n = 0;
+    const finest = this.crowd(people, dt);
     for (const p of people) {
       const there = fades ? p.there : +(p.there > 0.5);
       if (there <= 0.01 || p.far > farthest) continue;
@@ -883,7 +890,7 @@ export class PeopleView {
       // ---- which levels: at a boundary both, each with its share of the pixels
       let hi = 1;
       for (let k = 0; k < LEVELS && hi > 0; k++) {
-        const lo = k === LEVELS - 1 && !fades ? 0 : Math.min(1, Math.max(0, (far - ends[k] + OVER[k]) / (2 * OVER[k])));
+        const lo = k === LEVELS - 1 && !fades ? 0 : Math.min(1, Math.max(0, (far - (k ? ends[k] : finest) + OVER[k]) / (2 * OVER[k])));
         if (lo < hi) {
           (r[7] = lo * there), (r[23] = hi * there);
           let to = k;
@@ -907,6 +914,24 @@ export class PeopleView {
     count.triangles = 0;
     for (let k = 0; k < LEVELS; k++) (count.levels[k] = levels[k].n), (count.triangles += levels[k].n * this.triangles[k]);
     (count.casters = casters?.n ?? 0), (count.umbrellas = umbrellas.n);
+  }
+
+  /**
+   * Whoever stands nearest is drawn finest: with more people about than the finest level has room for, it ends sooner (places went by the list's order, and in a
+   * crowd the man right in front was the coarse one). It gives way at once, and comes back slowly.
+   */
+  private crowd(people: readonly Person[], dt: number) {
+    const { nearest, ends, reach, planes } = this, most = MOST[0], edge = ends[0] + OVER[0];
+    let n = 0;
+    for (const p of people) {
+      const far = p.far / reach;
+      if (far >= edge || p.there <= 0.01 || (n > most && far >= nearest[most]) || outside(planes, p.x, p.y + MIDDLE, p.z) >= ROUND) continue;
+      let i = Math.min(n++, most);
+      for (; i > 0 && nearest[i - 1] > far; i--) nearest[i] = nearest[i - 1];
+      nearest[i] = far;
+    }
+    const to = n > most ? nearest[most] - OVER[0] : ends[0];
+    return (this.finest = Math.min(to, this.finest + BACK * dt));
   }
 
   /** Two umbrellas side by side: each is held away from the other, one of them higher (they went through each other). Who stands near is known from a frame ago. */
