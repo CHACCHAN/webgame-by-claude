@@ -815,7 +815,7 @@ export interface CoverOptions {
   wood?: (s: number) => boolean;
   /** low scrub on the cuttings and the open banks (quality high in part, ultra whole): the crowns that cover the ground (`canopyCover`) */
   banks?: Uint8Array;
-  /** with `banks`: how much of it (1 = all; less: fewer plants, each a little wider) */
+  /** with `banks`: how much of it (1 = all; less: only on open slopes and along the crests, in fewer stands of fewer plants, each a little wider) */
   share?: number;
 }
 
@@ -1144,20 +1144,23 @@ export function plantCover(
           const shade = crowns[Math.round((z - grid.z0) / grid.cell) * grid.nx + Math.round((x - grid.x0) / grid.cell)];
           // (on a steep cutting the crowns that cover a place on the map stand high over it)
           // (and beside the road the light comes in from the side: a wood's edge closes down to the ground, or its floor lies open)
-          const mantle = ridge ? 0 : smoothstep(19, 12, d);
+          const mantle = ridge || share < 1 ? 0 : smoothstep(19, 12, d);
           // (and a hillside that rises from the road is looked at straight on under its crowns, where the light comes in from the road's open side)
-          const bared = shade > 70 && !ridge && d < 95 && q.steep > 0.3;
+          const bared = shade > 70 && !ridge && share === 1 && d < 95 && q.steep > 0.3;
           const floor = bared ? smoothstep(1.2, 4, terrain.roadDistAt(x - q.nx / q.steep * 6, z - q.nz / q.steep * 6) - d) * smoothstep(0.3, 0.46, q.steep) * smoothstep(95, 70, d) : 0;
           if (shade > 70 + 215 * Math.max(smoothstep(0.85, 1.35, q.steep), mantle, 0.87 * floor)) continue;
           // level ground is the thickets' (above), but what no tree shades and nobody mows is no lawn either: it closes too, in
           // lower and looser stands (not the grassland over the tree line). As far as the driver looks into it, it and the gentle
           // banks are fields of bamboo grass (笹原): single plants a step or two apart on smooth green were a park's lawn
-          const level = q.steep < 0.28, field = ridge ? 0 : smoothstep(48, 34, d) * smoothstep(0.95, 0.65, q.steep);
-          if (level && (ridge || shade > 24 + 231 * mantle)) continue;
+          const level = q.steep < 0.28, field = ridge || share < 1 ? 0 : smoothstep(48, 34, d) * smoothstep(0.95, 0.65, q.steep);
+          if (level && (ridge || share < 1 || shade > 24 + 231 * mantle)) continue;
           if (lf.waterLevel !== null && q.y < lf.waterLevel + 0.4) continue;
           // (the brow over a wall or a kerb gets the road's light and no mower: closed nearly everywhere, by what creeps)
           const brow = ridge || level ? 0 : wild ? smoothstep(22, 13, d) * smoothstep(2.3, 1.75, q.steep) : smoothstep(17, 11, d) * smoothstep(1.9, 1.3, q.steep);
-          const bare = smoothstep(0.3, 0.95, q.steep), grown = Math.max(stand(x, q.y, z, bare, smoothstep(1.05, 1.75, q.steep)), brow * (0.62 + 0.3 * noise2(x / 6 + 5, z / 6 - 23)));
+          const bare = smoothstep(0.3, 0.95, q.steep);
+          let grown = Math.max(stand(x, q.y, z, bare, smoothstep(1.05, 1.75, q.steep)), brow * (0.62 + 0.3 * noise2(x / 6 + 5, z / 6 - 23)));
+          // (a part of it is fewer stands, not fewer plants in each: thinned one by one it was a slope of dots)
+          if (share < 1) grown *= smoothstep(0.32, 0.62, grown);
           if (dice > grown * (level ? 0.62 : 0.94 - 0.16 * bare + 0.3 * brow) + 0.34 * field || grown < 0.34 * bare) continue;
           if (lf.flats?.some((site) => site.distance(x, z, 0.5) <= 0.5)) continue;
           if (townWeight(terrain, x, z) > 0.2 || keepOut.some((k) => (x - k.x) ** 2 + (z - k.z) ** 2 < k.r * k.r)) continue;
