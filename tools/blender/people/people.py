@@ -188,7 +188,7 @@ def blots(made):
 
 
 #: cuts that nowhere hang over their own border
-CROPPED = ('m:short', 'm:thin', 'm:cap', 'w:bun')
+CROPPED = ('m:short', 'm:thin', 'm:cap')
 
 
 def napes(made):
@@ -248,7 +248,9 @@ def strands(made):
                 return *out, np.abs(th), g, way
 
             # over the others: only a little
-            _, over, th, g, way = look((P[:, ::2] + P[:, 1::2]) / 2)
+            above, over, th, g, way = look((P[:, ::2] + P[:, 1::2]) / 2)
+            # (over the hair or the skin, whichever is further out: below the hairline the hair's own shell lies in the head)
+            over = np.where(over != 0, np.minimum(over, above - .003), 0)
             over = np.where(g > (-.07 if low > -1 else .03), np.maximum(over - far, 0), 0)
             most = max(most, over.max())
             P -= np.repeat(way * (over * .85)[..., None], 2, axis=1)
@@ -259,7 +261,8 @@ def strands(made):
             Q = P[i0] * (1 - (k - i0))[:, None, None] + P[i0 + 1] * (k - i0)[:, None, None]
             above, _, th, g, _ = look((Q[:, ::2] + Q[:, 1::2]) / 2)
             sides = look(Q)[0]
-            under = np.logical_or.accumulate(above > .0020, 0) & (above < .0008)
+            # (on the head: what hangs goes down before the neck and the shoulders)
+            under = np.logical_or.accumulate(above > .0020, 0) & (above < .0008) & (g > (-.10 if low > -1 else .0))
             # (on the brow, below the hairline, a lock lies on it with both its edges or not at all)
             under |= (th < 1.1) & (within_hair(th, g + .003, HAIRLINE) <= 0) & (np.minimum(sides[:, ::2], sides[:, 1::2]) < .0004)
             under |= (g < low - .004) & (th > 1.75)
