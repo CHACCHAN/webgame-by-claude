@@ -1,5 +1,5 @@
 import { Vector3 } from 'three/webgpu';
-import { Fn, If, clamp, float, materialClearcoatRoughness, materialColor, mix, modelScale, mx_noise_float, normalWorldGeometry, positionLocal, positionView, renderGroup, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { Fn, If, clamp, float, materialClearcoatRoughness, materialColor, materialMetalness, materialRoughness, mix, modelScale, mx_noise_float, normalWorldGeometry, positionLocal, positionView, renderGroup, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
 import { wetness } from './weather';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -79,3 +79,22 @@ export function roadFilm(height: N, rough: N = materialClearcoatRoughness) {
  */
 const WORN = 0.055;
 export const wornBlack: N = mix(materialColor as N, vec3(...DUST), (wetness as N).mul(0.6).oneMinus().mul(WORN));
+
+/**
+ * A train's roof (quality ultra). Nobody washes it: iron dust from the brakes and the rails and soot from the contact strips lie on it
+ * in brown-grey clouds, the rain draws them out across the car towards the gutters. The camera behind a train looks down on nothing else,
+ * and there the models had one even light grey.
+ */
+const SOOT = [0.088, 0.072, 0.058] as const;
+const sooty: N = Fn(() => {
+  const p: N = positionLocal.mul(modelScale).toVar(), up: N = (normalWorldGeometry as N).y;
+  const clouds: N = mx_noise_float(p.mul(vec3(1.3, 0.8, 0.6))), runs: N = mx_noise_float(p.mul(vec3(0.9, 1.6, 9))), fine: N = mx_noise_float(p.mul(vec3(5, 7, 31)));
+  return clamp(clouds.mul(0.34).add(runs.mul(0.3)).add(fine.mul(0.14)).add(0.6), 0.2, 0.92).mul(mix(0.6, 1, smoothstep(0.1, 0.8, up)));
+})().toVar();
+export const trainRoof = {
+  colour: mix(materialColor as N, vec3(...SOOT), sooty) as N,
+  rough: mix(materialRoughness as N, 0.88, sooty) as N,
+  metal: (materialMetalness as N).mul(sooty.oneMinus()) as N,
+  /** an express that goes through the washer every other day: only its back, where the brushes do not press, keeps some */
+  washed: mix(materialColor as N, vec3(...SOOT), sooty.mul(smoothstep(0.45, 0.95, (normalWorldGeometry as N).y)).mul(0.3)) as N,
+};
