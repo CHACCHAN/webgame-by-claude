@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { abs, clamp, exp, float, floor, max, min, mix, select, step, texture, vec2, vec3, vec4 } from 'three/tsl';
 import { FRONT } from './fronts';
+import { ROOM_ROWS } from './rooms/fronts';
 import { SHEETS, SHOP } from './signs';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -65,12 +66,12 @@ export function filmOf({ seed, col, row, bays, front, street, lively, rnd }: Fil
 }
 
 /**
- * Where such a place lies in the rooms' picture (`rooms`: the shops are its first sixteen cells, four to a row of eight): two windows are one room, the
+ * Where such a place lies in the rooms' picture (`rooms`: the shops are its first sixteen cells, four to a row): two windows are one room, the
  * next two the same one seen the other way round. `yes` = is it one, `corner` = its cell, `before` = windows of it left of this one, `turned` = mirrored.
  */
 export function dinerCell(diner: N, col: N): { yes: N; corner: N; before: N; turned: N } {
   const pair: N = floor(col.div(2)).toVar(), row: N = floor(max(diner, 0).div(4).add(0.001)).toVar();
-  return { yes: step(-0.5, diner).toVar(), corner: vec2(max(diner, 0).sub(row.mul(4)).div(4), row.div(8)), before: col.sub(pair.mul(2)), turned: pair.sub(floor(pair.div(2).add(0.001)).mul(2)) };
+  return { yes: step(-0.5, diner).toVar(), corner: vec2(max(diner, 0).sub(row.mul(4)).div(4), row.div(ROOM_ROWS)), before: col.sub(pair.mul(2)), turned: pair.sub(floor(pair.div(2).add(0.001)).mul(2)) };
 }
 /** the light that comes out of such a room (as the wall's shader has it for the others: brightness ~1), how strong it is burning */
 export const DINER = { light: vec3(1.48, 0.81, 0.31) as N, level: 0.95 };

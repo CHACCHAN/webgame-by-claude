@@ -3,6 +3,7 @@ import { RELEASED } from '../release';
 import { asset } from '../../files';
 import type { GameRenderer } from '../render/RenderHost';
 import { roomFiles, type RoomFiles } from './rooms/files';
+import { ROOM_ROWS } from './rooms/fronts';
 import { SHEETS } from './signs';
 
 /**
@@ -27,23 +28,11 @@ export interface CityPictures {
  * browser has decoded them when three.js makes the texture, as `render/surfaceArray.ts` does it.
  */
 async function pictureArray(renderer: GameRenderer, name: string, urls: readonly string[], anisotropy: number): Promise<THREE.DataArrayTexture> {
-  return arrayOf(renderer, name, await Promise.all(urls.map(async (url) => createImageBitmap(await blobOf(url), PLAIN))), anisotropy);
-}
-const PLAIN: ImageBitmapOptions = { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' };
-async function blobOf(url: string): Promise<Blob> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url}: ${res.status}`);
-  return res.blob();
-}
-/** the same out of one file: squares one under the other, each a surface that repeats */
-export async function surfaceSheet(renderer: GameRenderer, name: string, url: string, anisotropy: number): Promise<THREE.DataArrayTexture> {
-  const blob = await blobOf(url), whole = await createImageBitmap(blob), side = whole.width, n = whole.height / side;
-  whole.close();
-  const t = arrayOf(renderer, name, await Promise.all(Array.from({ length: n }, (_, i) => createImageBitmap(blob, 0, i * side, side, side, PLAIN))), anisotropy);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-}
-function arrayOf(renderer: GameRenderer, name: string, layers: readonly ImageBitmap[], anisotropy: number): THREE.DataArrayTexture {
+  const layers = await Promise.all(urls.map(async (url) => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${url}: ${res.status}`);
+    return createImageBitmap(await res.blob(), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  }));
   const [{ width, height }] = layers, t = new THREE.DataArrayTexture(null, width, height, layers.length);
   t.name = name, t.colorSpace = THREE.SRGBColorSpace, t.anisotropy = anisotropy;
   t.magFilter = THREE.LinearFilter, t.minFilter = THREE.LinearMipmapLinearFilter, t.generateMipmaps = true;
@@ -96,13 +85,13 @@ const tiled = (t: THREE.Texture) => {
 
 /** a plain lit room (ceiling, walls, floor), should the picture of the rooms not be there */
 function plainRooms(): THREE.Texture {
-  const n = 64, data = new Uint8Array(n * n * 4);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    // (eight rows of rooms; a ceiling with its lamp above, the back wall in the middle, the floor below)
+  const n = 64, rows = 8 * ROOM_ROWS, data = new Uint8Array(n * rows * 4);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < n; x++) {
+    // (a ceiling with its lamp above, the back wall in the middle, the floor below)
     const v = ((y % 8) + 0.5) / 8, u = ((x % 8) + 0.5) / 8, lamp = v > 0.8 && Math.abs(u - 0.5) < 0.2, k = lamp ? 255 : v > 0.75 ? 150 : v < 0.25 ? 90 : 120;
     data.set([k, lamp ? 250 : k * 0.94, lamp ? 240 : k * 0.84, 255], (y * n + x) * 4);
   }
-  const t = new THREE.DataTexture(data, n, n);
+  const t = new THREE.DataTexture(data, n, rows);
   t.colorSpace = THREE.SRGBColorSpace;
   t.magFilter = THREE.LinearFilter, t.minFilter = THREE.LinearMipmapLinearFilter, (t.generateMipmaps = true), (t.name = 'plain rooms'), (t.needsUpdate = true);
   return t;

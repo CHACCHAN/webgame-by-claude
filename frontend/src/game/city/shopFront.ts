@@ -4,7 +4,7 @@ import { layerTexture } from '../render/surfaceTextures';
 import { wetness } from '../render/weather';
 import { shine, train } from './facadeKit';
 import { BARS, PANE } from './glazing';
-import { DICE, LEVEL, OVER, ROOM, TUBES, WIDEST } from './rooms/fronts';
+import { CENTRED, DICE, LEVEL, OVER, ROOM, ROOM_ROWS, TUBES, WIDEST } from './rooms/fronts';
 import { roomSeen, roomShare, type NearRooms } from './rooms/RoomsView';
 import { SHOP } from './signs';
 
@@ -87,14 +87,14 @@ export function paneLook({ wall, face, grid, d, pu, pv, rooms, wide, tall, insid
     const parts: N = max(ceil(w.div(WIDEST).sub(0.001)), 1), span: N = w.div(parts).toVar(), k: N = clamp(floor(u.div(span)), 0, parts.sub(1)).toVar();
     // (as large as it is; a front wider than the room, or higher, stretches it. A narrower one shows a part of it)
     const sx: N = min(float(ROOM[0]).div(span), 1).toVar(), sy: N = min(float(ROOM[1]).div(h.add(0.02)), 1).toVar();
-    const x: N = u.sub(k.add(0.5).mul(span)).mul(sx).add(max(float(ROOM[0]).sub(span), 0).mul(rnd(seed, k.add(3), DICE.aside).sub(0.5))).toVar(), y: N = max(v, 0).mul(sy).toVar();
-    // (the halls of offices and hotels stand in a row at some houses: every other one is the other way round. What is written there is too small to be read)
-    const way: N = select(shop.greaterThan(SHOP.reception - 0.5).and(rnd(seed, k.add(3), DICE.turned).lessThan(0.5)), float(-1), float(1)).toVar();
+    const x: N = u.sub(k.add(0.5).mul(span)).mul(sx).add(max(float(ROOM[0]).sub(span), 0).mul(rnd(seed, k.add(3), DICE.aside).sub(0.5)).mul(step(0.5, abs(shop.sub(CENTRED))))).toVar(), y: N = max(v, 0).mul(sy).toVar();
+    // (every other one is the other way round. What is written in a shop could be read where it does not stand there near the eye: then only the halls are)
+    const way: N = select(shop.greaterThan(near ? -1 : SHOP.reception - 0.5).and(rnd(seed, k.add(3), DICE.turned).lessThan(0.5)), float(-1), float(1)).toVar();
     const p: N = vec2(x.mul(way).add(ROOM[0] / 2), y).toVar(), r: N = vec3(d.x.mul(sx).mul(way), d.y.mul(sy), d.z).toVar();
     const at: N = intoRoom(p, r, vec3(ROOM[0], ROOM[1], DEEP)).toVar(), lod: N = max(log2(max(pu.mul(sx).div(ROOM[0]).mul(wide), pv.mul(sy).div(ROOM[1]).mul(tall))).sub(0.4), 0).toVar();
     const half: N = exp2(ceil(lod)).mul(0.5), m: N = vec2(half.div(wide), half.div(tall));
     at.assign(clamp(at, m, vec2(1, 1).sub(m)));
-    const seen: N = (texture(rooms, vec2(fract(shop.div(4)).add(at.x.div(4)), float(1).sub(floor(shop.div(4)).add(float(1).sub(at.y)).div(8)))) as N).level(lod).rgb;
+    const seen: N = (texture(rooms, vec2(fract(shop.div(4)).add(at.x.div(4)), float(1).sub(floor(shop.div(4)).add(step(15.5, shop).mul(4)).add(float(1).sub(at.y)).div(ROOM_ROWS)))) as N).level(lod).rgb;
     const inside: N = shine(seen).mul(lightOver(seed, rnd)).mul(level.mul(light).mul(1.45).add(sky.mul(0.16))).toVar();
     // (how far behind the glass the box is there: its back, or the wall, floor or ceiling the ray meets before)
     const deep: N = min(float(DEEP).div(d.z), min(select(r.x.greaterThan(0), float(ROOM[0]).sub(p.x), p.x).div(max(abs(r.x), 1e-3)), select(r.y.greaterThan(0), float(ROOM[1]).sub(p.y), p.y).div(max(abs(r.y), 1e-3)))).max(0).toVar();

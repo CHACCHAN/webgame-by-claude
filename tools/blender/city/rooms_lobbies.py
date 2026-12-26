@@ -9,11 +9,10 @@ import math
 
 import numpy as np
 
-from room_kit import glow, lamp, led, lit, room, screen, skin
+from room_kit import lamp, led, lit, room, screen, skin
 from room_parts import *        # noqa: F401,F403
-from room_fittings import lockers, shoes, stairs, vending
+from room_fittings import vending
 
-STONE = skin('stone/polish', '#6e6459')
 
 
 def lift(p, w=.92, h=2.12, colour=skin('steel', '#a9acae'), frame=skin('steel', '#7f8284'), at=0, lit_by=True):
@@ -66,7 +65,7 @@ def glass_doors(p, w=1.8, h=2.25, frame=ALU):
         p.pic('mark', x, 1.05, w=.10, h=.10, y=-.012, k=2)
 
 
-@room('entry', 'shop', 4.4, .17)
+@room('entry', 'hall', 4.4, .17)
 def entry(r):
     """a small office house: a lift, letter boxes, who is on which floor, one plant too many"""
     r.shell(skin('tile30/semi', '#9b958a'), skin('tile30/semi', '#cbc4b6'), skin('paper/matte', '#d6d3cb'), back=skin('stone/semi', '#a99c88'))
@@ -100,7 +99,7 @@ def entry(r):
     camera_dome(r.at(1.0, 2.0, r.h))
 
 
-@room('flats', 'shop', 4.8, .15)
+@room('flats', 'hall', 4.8, .15)
 def flats(r):
     """the way into a block of flats: tiles, a wooden wall, glass doors one has to be let through, the hall dim behind them"""
     r.shell(skin('granite/polish', '#6f6a63'), skin('tile60/semi', '#a89a84'), skin('paper/matte', '#cfc8ba'), left=skin('grain/satin', '#6f4a30'), back=skin('tile60/semi', '#93866f'))
@@ -111,9 +110,7 @@ def flats(r):
     q.box(skin('tile60/semi', '#8d7f69'), 1.80, 2.8, -.10, .10, 0, 2.8)
     q.box(skin('paper/matte', '#cfc8ba'), -.35, 1.80, -.10, .10, 2.34, 2.8)
     intercom(r.at(-.70, 2.79))
-    p = r.at(-1.85, 2.79)
-    p.box(BRASS, -.34, .34, -.012, 0, 1.52, 1.60)
-    frame(p.at(0, 0, 1.30), 'art', .01, 0, BRASS)
+    r.at(-1.85, 2.79).box(BRASS, -.34, .34, -.012, 0, 1.52, 1.60)
     # behind it: the lift, a lamp over it
     lift(r.back(.95), at=2, colour=skin('steel', '#8d857a'), frame=skin('steel', '#6d665c'))
     downlight(r.at(.95, 4.3, r.h), 700, 2700, 75, .05)
@@ -134,7 +131,7 @@ def flats(r):
     sprinkler(r.at(1.5, 1.6, r.h))
 
 
-@room('late', 'shop', 6.0, .055)
+@room('late', 'hall', 6.0, .055)
 def late(r):
     """an office's hall long after everybody has gone: the lamps off, the drinks machine and the way out still lit"""
     r.shell(skin('granite/polish', '#77736d'), skin('stone/semi', '#a49a8a'), skin('paper/matte', '#d9d7d1'), back=skin('stone/semi', '#8d8272'))
@@ -173,8 +170,8 @@ def late(r):
     downlight(r.at(0, 5.0, r.h), 260, 4000, 80, .05)
 
 
-@room('clinic', 'shop', 5.0, .30)
-def clinic(r):
+@room('doctor', 'hall', 5.0, .30)
+def doctor(r):
     """a doctor's waiting room: benches in rows, a counter with a glass, white light"""
     r.shell(skin('vinyl/semi', '#cfc9bb'), skin('paper/satin', '#e2e0d8'), skin('grid/matte', '#dededa'), left=skin('paper/satin', '#cfdcd4'))
     for x in (-1.5, 1.2):
@@ -218,17 +215,18 @@ def clinic(r):
     smoke(r.at(1.9, 2.2, r.h))
 
 
-@room('inn', 'shop', 5.0, .19)
+@room('inn', 'hall', 5.0, .19)
 def inn(r):
     """a business hotel: a plain desk with a lamp at either end, armchairs, leaflets, coffee for the taking"""
     wood = skin('grain/satin', '#8a6040')
-    r.shell(skin('carpet/cloth', '#5d5046'), skin('scrolls/satin', '#cdbf9f'), skin('paper/matte', '#d6cfbf'), back=wood)
+    r.shell(skin('carpet/cloth', '#5d5046'), skin('paper/satin', '#c9ba98'), skin('paper/matte', '#d6cfbf'), back=wood)
     q = r.at(-.7, 3.95)
     counter(q, 3.0, .62, 1.02, skin('grain/satin', '#6b4630'), skin('stone/polish', '#c9bfae'))
     q.quad(lamp(2700, 900), (-1.45, -.64, .10), (-1.45, -.60, .10), (1.45, -.60, .10), (1.45, -.64, .10))
     b = r.back(-.7)
     b.box(skin('stone/satin', '#b89468'), -1.3, 1.3, -.05, 0, 1.0, 2.35)
-    b.pic('header', 0, 1.80, w=1.5, h=.30, k=0, y=-.055, thick=.03)
+    b.tube(BRASS, [(.22 * math.cos(a), -.06, 1.72 + .22 * math.sin(a)) for a in np.linspace(0, 6.283, 33)], .012, 6)
+    b.box(BRASS, -.13, .13, -.07, -.05, 1.70, 1.74), b.box(BRASS, -.02, .02, -.07, -.05, 1.60, 1.86)
     for s in (-1, 1):
         t = q.at(s * 1.28, -.28, 1.04)
         t.cyl(BRASS, 0, 0, 0, .02, .07, seg=14), t.rod(BRASS, (0, 0, 0), (0, 0, .30), .010, 6)
@@ -264,7 +262,7 @@ def inn(r):
     exit_lamp(r.back(2.55, 2.50, .03), .22)
 
 
-@room('stone', 'shop', 5.6, .115)
+@room('stone', 'hall', 5.6, .115)
 def stone(r):
     """a hall that shows nothing but stone: one long bench, one picture, light out of a slot along the wall"""
     r.shell(skin('granite/polish', '#4c4945'), skin('stone/semi', '#8f8778'), skin('paper/matte', '#b9b5ab'), back=skin('stone/satin', '#a4957d'), right=skin('grain/satin', '#4a3324'))
@@ -296,7 +294,7 @@ def stone(r):
     camera_dome(r.at(1.3, 1.6, r.h))
 
 
-@room('stair', 'shop', 4.2, .16)
+@room('stair', 'hall', 4.2, .16)
 def stair(r):
     """the way up in an old house: a stair in its middle, letter boxes, bicycles, one tube that lights it all"""
     r.shell(skin('concrete/satin', '#8b8780'), skin('plaster/matte', '#c4bfb2'), skin('plaster/matte', '#cfcbc0'))
@@ -345,7 +343,7 @@ def bicycle(p, colour, basket_=True, r=.33, long=1.06):
     p.rod(CHROME, seat, (-.22, 0, .86), .012, 6)
     p.ball(BLACK, -.24, 0, .89, .13, .08, .035, seg=10)
     p.tube(CHROME, [(.20, -.26, 1.0), (.30, -.18, 1.03), stem, (.30, .18, 1.03), (.20, .26, 1.0)], .010, 6)
-    p.cyl(DARK, -.08, -.05, .19, .37, .0, .0) if False else p.rod(DARK, (-.08, -.05, .28), (-.08, .05, .28), .085, 10)
+    p.rod(DARK, (-.08, -.05, .28), (-.08, .05, .28), .085, 10)
     p.rod(DARK, (-.40, .02, .30), (-.46, .22, 0), .010, 5)
     if basket_:
         for z in np.linspace(.70, .92, 5):
@@ -355,7 +353,7 @@ def bicycle(p, colour, basket_=True, r=.33, long=1.06):
     p.box(RED, -.90, -.87, -.02, .02, .56, .62)
 
 
-@room('garden', 'shop', 5.6, .13)
+@room('garden', 'hall', 5.6, .13)
 def garden(r):
     """flats of the better kind: a hall of wood before a little court with bamboo, lit from below"""
     wood, dark = skin('grain/satin', '#7d5638'), skin('stone/polish', '#37332f')

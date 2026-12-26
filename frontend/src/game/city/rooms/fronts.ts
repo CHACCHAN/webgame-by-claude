@@ -7,6 +7,12 @@
  */
 export const FRONT_NUMBERS = 10;
 
+/** the rooms' picture (`rooms.webp`): rows of four rooms; the shops are the first four, the halls (`HALL`) the last two */
+export const ROOM_ROWS = 10;
+export const rowOf = (shop: number) => (shop >> 2) + (shop > 15 ? 4 : 0);
+/** (its stair stands in the middle of the way in) */
+export const CENTRED = 22;
+
 /** m: a room as it is modelled */
 export const ROOM = [5.6, 2.8] as const;
 /** m: a front wider than this has several rooms side by side behind it */
@@ -20,7 +26,7 @@ export function rnd(a: number, b = 0, c = 0): number {
   return (h >>> 8) / 16777216;
 }
 /** which dice are thrown for what (`rnd(number of the front, …)`) */
-export const DICE = { aside: 81, turned: 83, level: 61, tube: 62 } as const;
+export const DICE = { aside: 81, turned: 83, level: 61, tube: 62, who: 90 } as const;
 
 /** the light under the ceiling: from … to, as a share of what the room's picture has; how much of the picture that light makes up on average */
 export const LEVEL = [0.42, 1.25] as const, OVER = 0.8;
@@ -32,4 +38,13 @@ export function lightOf(seed: number, out: number[] = []): number[] {
   const r = rnd(seed, DICE.level), k = LEVEL[0] + (LEVEL[1] - LEVEL[0]) * r * (1.6 - 0.6 * r), t = rnd(seed, DICE.tube);
   for (let i = 0; i < 3; i++) out[i] = k * (TUBES[0][i] + (TUBES[1][i] - TUBES[0][i]) * t);
   return out;
+}
+
+/** the people of a room who are always there */
+export const STAFF = 7;
+/** who is in the room `k` of a front: bit g − 1 for group g; `often`: how often each group is there */
+export function crowdOf(seed: number, k: number, often: readonly number[]): number {
+  let bits = 1 << (STAFF - 1);
+  for (let g = 0; g < often.length; g++) if (rnd(seed, DICE.who + g, k) < often[g]) bits |= 1 << g;
+  return bits;
 }

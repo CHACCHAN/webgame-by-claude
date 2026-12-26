@@ -7,6 +7,7 @@ import { wetness } from '../render/weather';
 import { CLAD, CLADS, LINTEL, OPENINGS, SURFACES, UNDER, openingsOf } from './cladding';
 import { FACADE, ROOM, TABLE, bell, inCell, int4, intoRoom, keyOn, rnd, shine, table, townGlow, train } from './facadeKit';
 import { FRONT, HAS } from './fronts';
+import { ROOM_ROWS } from './rooms/fronts';
 import { ACROSS, streetOpposite } from './streetMirror';
 import { DINER, dinerCell, filmAt, filmOf } from './windowFilm';
 
@@ -178,7 +179,7 @@ export function nearWall(look: WallLook) {
   const { set, signs, rooms, detail } = look, full = detail >= 3, fine = detail >= 2;
   const CL = cladTable(set), grime = set.at(SURFACES[SURFACES.length - 1]);
   // the rooms' picture: how many rows it has, in which the offices and the homes begin, how wide an office is and how high (px)
-  const upper = full ? set.upper : null, pictures = upper ?? rooms, rows = upper ? 4 : 8, first = upper ? [0, 2] : [4, 6], wide = ((pictures.image as { width?: number } | undefined)?.width ?? 2048) / 4, tall = wide / 2;
+  const upper = full ? set.upper : null, pictures = upper ?? rooms, rows = upper ? 4 : ROOM_ROWS, first = upper ? [0, 2] : [4, 6], wide = ((pictures.image as { width?: number } | undefined)?.width ?? 2048) / 4, tall = wide / 2;
 
   return (q: WallIn, o: WallOut) => {
     const { u, v, L, H, front, seed, pu, pv, d, ray, nor, dx, dy } = q, { albedo, rough, emit, metal, slope, open, sunny, glass, mirror, sheeting } = o;
@@ -394,7 +395,7 @@ export function nearWall(look: WallLook) {
       const shot: N = (texture(pictures, vec2(at0.x.add(spot.x.div(across)), float(1).sub(at0.y).sub(float(1).sub(spot.y).div(rows)))) as N).level(lod).rgb.toVar();
       // (the places to eat are among the shops' pictures: those are in the one of the usual size only)
       If(diner.greaterThan(0.5), () => {
-        shot.assign((texture(rooms, vec2(dines.corner.x.add(spot.x.div(4)), float(1).sub(dines.corner.y).sub(float(1).sub(spot.y).div(8)))) as N).level(upper ? max(lod.sub(1), 0) : lod).rgb);
+        shot.assign((texture(rooms, vec2(dines.corner.x.add(spot.x.div(4)), float(1).sub(dines.corner.y).sub(float(1).sub(spot.y).div(ROOM_ROWS)))) as N).level(upper ? max(lod.sub(1), 0) : lod).rgb);
       });
       const picture: N = shine(shot).toVar();
       // (by day hardly any light comes out through glass blocks)

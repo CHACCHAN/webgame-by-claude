@@ -9,7 +9,7 @@ import type { Board, Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, linear, paint, type Paint, type Solids, type V3 } from './mesh';
 import { dressing, passage, pasted } from './papers';
 import { bar } from './shapes';
-import { BLADES, CASE, MAKE, SHOP, SQUARE, TENANTS, UPSTAIRS, burns, fascia, signCell, signUv, type Region } from './signs';
+import { BLADES, CASE, HALL, MAKE, SHOP, SQUARE, TENANTS, UPSTAIRS, burns, fascia, signCell, signUv, type Region } from './signs';
 import type { Spots } from './things/spots';
 import stands from './things/stands.json';
 
@@ -155,6 +155,21 @@ const TRADES: Record<number, Trade> = {
   [SHOP.reception]: { pane: PANE.hall, base: 0.08, frame: DARK, glow: [0.7, 0.5, 0.3] },
   [SHOP.lobby]: { pane: PANE.hall, base: 0.06, frame: STEEL, glow: [0.5, 0.43, 0.33] },
 };
+/**
+ * The halls behind the glass of houses, by what a house is and how high: the big one with its gates only where thousands go to work. A house has one hall;
+ * a front too long for it goes on with others that belong to such a house. Each: how much of a big hall's light comes out of it.
+ */
+const HALLS: Record<number, number> = { [SHOP.lobby]: 1, [SHOP.reception]: 1, [HALL.entry]: 0.65, [HALL.flats]: 0.5, [HALL.late]: 0.18, [HALL.clinic]: 1.3, [HALL.inn]: 0.75, [HALL.stone]: 0.4, [HALL.stair]: 0.6, [HALL.garden]: 0.45 };
+const BIG = [SHOP.lobby, HALL.stone, HALL.late, SHOP.lobby, HALL.garden, HALL.stone], MIDDLING = [HALL.entry, HALL.stone, HALL.late, HALL.entry, HALL.clinic], SMALL = [HALL.entry, HALL.stair, HALL.clinic, HALL.entry, HALL.late];
+const GOOD = [HALL.garden, HALL.flats, HALL.stone, HALL.flats], PLAIN = [HALL.flats, HALL.stair, HALL.entry, HALL.flats, HALL.stair], BESIDE = [HALL.stone, HALL.late, HALL.garden];
+export function hallOf(use: number, storeys: number, seed: number, aside: number): number {
+  const r = hash(seed, 91), of = (list: readonly number[], x = r) => list[Math.floor(x * list.length)];
+  if (use === USE.hotel) return aside ? of([HALL.inn, HALL.stone, HALL.garden], (r + 0.37 * Math.abs(aside)) % 1) : storeys > 7 && r < 0.6 ? SHOP.reception : HALL.inn;
+  const main = use === USE.flats ? of(storeys > 8 ? GOOD : PLAIN) : of(storeys > 10 ? BIG : storeys > 5 ? MIDDLING : SMALL);
+  if (!aside) return main;
+  const rest = BESIDE.filter((h) => h !== main);
+  return rest[(Math.floor(r * 7) + Math.abs(aside)) % rest.length];
+}
 const NIGHT = [SHOP.izakaya, SHOP.izakaya, SHOP.izakaya, SHOP.ramen, SHOP.ramen, SHOP.reception, SHOP.reception, SHOP.arcade, SHOP.parlour, SHOP.store, SHOP.drugs, SHOP.cafe, SHOP.electronics, SHOP.clothes, SHOP.izakaya];
 const DAY = [SHOP.store, SHOP.drugs, SHOP.cafe, SHOP.clothes, SHOP.books, SHOP.salon, SHOP.salon, SHOP.bank, SHOP.flowers, SHOP.bakery, SHOP.ramen, SHOP.izakaya, SHOP.electronics];
 
@@ -199,7 +214,7 @@ export function streetFront(out: FrontOut, f: Plane, b: Building, l: Look, w: Wa
       continue;
     }
     if (s.up) stairs(out, f, l, s.u0, s.u1, y0, Math.min(head, y0 + 2.4), d, wall, foot, G);
-    else shop(out, f, b, l, s.u0, s.u1, y0, head, d, wall, foot, G, office, k, street);
+    else shop(out, f, b, l, s.u0, s.u1, y0, head, d, wall, foot, G, office ? hallOf(b.use, l.storeys, l.seed, k - (spans.length >> 1)) : 0, k, street);
   }
   wall(last, L, foot, G);
   void w;
@@ -216,12 +231,12 @@ function opening(out: FrontOut, f: Plane, u0: number, u1: number, y0: number, y1
   frontRoom(walls, f, u0, y0, o, u1 - u0, y1 - y0, seed, cell, light);
 }
 
-function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: number, y0: number, head: number, d: Dice, wall: WallPart, foot: number, G: number, office: boolean, k: number, street?: (x: number, z: number) => number) {
+function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: number, y0: number, head: number, d: Dice, wall: WallPart, foot: number, G: number, office: number, k: number, street?: (x: number, z: number) => number) {
   const { walls, solids, low, glows } = out, seed = Math.floor(d.next() * 4096), life = l.life, w = u1 - u0, mid = (u0 + u1) / 2;
   const big = b.use === USE.hotel ? SHOP.reception : SHOP.lobby;
   const cell = office ? 2 * big + d.int(2) : fresh(out, 'H', f, mid, 75, () => 2 * (life > 0.62 ? d.pick(d.chance(0.72) ? NIGHT : DAY) : d.pick(DAY)) + d.int(2)), kind = cell >> 1, t = TRADES[kind];
   const shut = !office && d.chance(life > 0.8 ? 0.06 : life > 0.5 ? 0.16 : 0.42);
-  const told = out.spots?.shop(f, u0, u1, cell, shut, office, life);
+  const told = out.spots?.shop(f, u0, u1, cell, shut, office > 0, life);
   // (its look has dice of its own: which shops there are, and what stands before them, does not change with it)
   const q = new Dice(seed ^ 0x2d35);
   // (of those that are closed some have no shutter down: a dark room behind the glass, a lamp left on far back)
@@ -230,10 +245,10 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
   // (over a wall under the windows; at the door it goes down to the threshold)
   let last = u0;
   const under = (a: number, b: number) => (wall(last, a, foot, y0), wall(a, b, foot, y0 + (pane === PANE.shutter ? 0.02 : Math.min(t.base, head - y0 - 1.4))), (last = b));
-  const way = glaze(walls, solids, low, f, { u0, u1, y0, head, pane, base: t.base, frame, deep: pane === PANE.open ? 0.3 : 0.16, seed, room: kind, light }, q, under, street && ((u, o) => street(f.x(u, o), f.z(u, o)) - f.zero));
+  const way = glaze(walls, solids, low, f, { u0, u1, y0, head, pane, base: t.base, frame, deep: pane === PANE.open ? 0.3 : 0.16, seed, room: office || kind, light }, q, under, street && ((u, o) => street(f.x(u, o), f.z(u, o)) - f.zero));
   wall(last, u1, foot, y0);
   if (told) told.door = way.u;
-  if (!shut) glow(glows, f, mid, w / 2, (y0 + head) / 2, 0, t.glow, w * (head - y0 - t.base) * 0.32, (head - y0 - t.base) / 2, INSIDE, 0);
+  if (!shut) glow(glows, f, mid, w / 2, (y0 + head) / 2, 0, t.glow, w * (head - y0 - t.base) * 0.32 * (HALLS[office] ?? 1), (head - y0 - t.base) / 2, INSIDE * (HALLS[office] ?? 1), 0);
   if (office) {
     // a hall has its name on the wall beside it, or nothing
     if (k === 0 && G - head > 0.75) f.board(walls, 'H', 2 * SHOP.lobby + d.int(2), mid - 1.3, mid + 1.3, head + 0.1, head + 0.75, 0.03);
@@ -350,7 +365,7 @@ function stairs(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, y0: nu
   const { walls, solids, glows } = out, deep = 1.1;
   out.spots?.keep(f, u0, u1, 1.4);
   wall(u0, u1, foot, y0), wall(u0, u1, head, G);
-  opening(out, f, u0, u1, y0, head, deep, paint(d.pick(['#a9a397', '#8d8880', '#b9b0a0']), STUFF.tile), Math.floor(d.next() * 4096), SHOP.lobby, PANE.hall, 0.8);
+  opening(out, f, u0, u1, y0, head, deep, paint(d.pick(['#a9a397', '#8d8880', '#b9b0a0']), STUFF.tile), Math.floor(d.next() * 4096), HALL.stair, PANE.hall, 0.8);
   const mid = (u0 + u1) / 2, q = 0.16;
   solids.quad(f.p(mid - q, head - 0.012, -0.7), f.p(mid + q, head - 0.012, -0.7), f.p(mid + q, head - 0.012, -0.4), f.p(mid - q, head - 0.012, -0.4), LENS);
   glow(glows, f, mid, 0.6, 1.4, 0, [0.9, 0.85, 0.72], 1.1, (head - y0) / 2, 0.9, 0);

@@ -1,5 +1,5 @@
 """
-The shops' rooms as models, for the glass fronts near the player: what `rooms_shops.py` builds, drawn in fewer faces, only the
+The shops' rooms and the houses' halls as models, for the glass fronts near the player: what `rooms_shops.py` and `rooms_lobbies.py` build, drawn in fewer faces, only the
 faces somebody before the window can see, the lamps' light baked into the corners of every face (Cycles). The colour comes from
 the painted pictures (`room_paint.py`: packages, prints, floors and walls), which all rooms share: so what stands on a shelf is as
 sharp from a step before the glass as it is printed, and a room weighs some hundred kilobytes.
@@ -360,7 +360,7 @@ def main():
     tex = kit.paint(out)
     lighten()
     for name, kind, w, h, d, mean, build in kit.ROOMS:
-        if kind != 'shop' or (opt['only'] and name not in opt['only'].split(',')):
+        if kind not in ('shop', 'hall') or (opt['only'] and name not in opt['only'].split(',')):
             continue
         t = time.time()
         kit.clear()

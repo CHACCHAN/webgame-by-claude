@@ -1,15 +1,16 @@
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial, StorageBufferAttribute } from 'three/webgpu';
 import {
-  Discard, Fn, If, Loop, abs, clamp, dFdx, dFdy, dot, exp, exp2, float, floor, int, max, min, mix, modelViewMatrix, positionLocal, pow, reflect, renderGroup, screenCoordinate, select, smoothstep, step, storage, texture, textureLoad, uint, uniform, uniformArray,
+  Discard, Fn, If, Loop, abs, clamp, dFdx, dFdy, dot, exp, exp2, float, floor, int, max, min, mix, modelViewMatrix, pow, reflect, renderGroup, screenCoordinate, select, smoothstep, step, storage, texture, textureLoad, uint, uniform, uniformArray,
   varyingProperty, vec2, vec3, vec4, vertexIndex,
 } from 'three/tsl';
 import { beforeScene } from '../../render/beforeScene';
 import { whileProbing } from '../../render/reflectionProbe';
 import { FACADE, shine } from '../facadeKit';
 import { TILE } from '../format';
-import { DICE, FRONT_NUMBERS, ROOM, lightOf, partsOf, rnd } from './fronts';
-import { WORDS, type RoomFiles } from './files';
+import { CENTRED, DICE, FRONT_NUMBERS, ROOM, ROOM_ROWS, crowdOf, lightOf, partsOf, rnd } from './fronts';
+import type { RoomFiles } from './files';
+import { WORDS } from './unpack';
 
 /**
  * The rooms behind the shop windows near the eye, as they stand there: every shelf, table and lamp in its place, whatever way
@@ -38,7 +39,7 @@ const GOODS = 255, PRINTS = 254, REPEAT = 32, LAMP = 11;
 /** live numbers for a probe (`game.city.rooms.live`): 0: the pictures everywhere; how much of the sky before the window comes in by day */
 export const ROOMS = { show: 1, reach: REACH, sky: 0.42, mirror: 1 };
 
-/** per room in the picture: where its glass begins (from the mesh's place) + its first face; the way along + where its part of the front begins and how wide it is; room → front: ×, +, up ×, the front's height; the ceiling's light, what else shines; where the eye is before it (along, up, off) + the cell of its picture */
+/** per room in the picture: where its glass begins (from the mesh's place) + its first face; the way along + where its part of the front begins and how wide it is; room → front: ×, +, up ×, the front's height; the ceiling's light, what else shines; where the eye is before it (along, up, off) + the cell of its picture + 32 × who of its people is there */
 const ROWS = 5;
 const rows = Array.from({ length: SLOTS * ROWS }, () => new THREE.Vector4());
 const starts = Array.from({ length: SLOTS / 4 }, () => new THREE.Vector4(1e9, 1e9, 1e9, 1e9));
@@ -49,7 +50,7 @@ let probing = false;
 whileProbing((on) => void (probing = on));
 let reachNow = 0;
 /** m from the eye to where the last of the rooms stands whole (0: none does, or the reflections are being drawn) */
-const reach: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => (probing ? 0 : reachNow));
+const reach: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => (probing || !ROOMS.show ? 0 : reachNow));
 
 /** what the glass reads: the picture, and how much of it is taken at `far` m from the eye */
 export interface NearRooms {
@@ -77,6 +78,8 @@ interface Slot {
   parts: number;
   first: number;
   count: number;
+  /** who is there: a bit for each of its people's groups */
+  who: number;
   /** m² from the eye when it was picked */
   d: number;
 }
@@ -144,7 +147,7 @@ export class RoomsView implements NearRooms {
           const room = this.files.rooms.get(f.cell)!;
           let i = list.length;
           while (i && list[i - 1].d > d) i--;
-          list.splice(i, 0, { f, k, parts, first: room.first, count: room.count, d });
+          list.splice(i, 0, { f, k, parts, first: room.first, count: room.count, who: f.light > 0.1 ? crowdOf(f.seed, k, room.who) : 0, d });
           if (list.length > SLOTS) missed = Math.min(missed, list.pop()!.d);
         }
       }
@@ -156,7 +159,7 @@ export class RoomsView implements NearRooms {
     if (!(this.stood.distanceToSquared(eye) < 1)) this.pick(eye);
     const dt = Math.min(0.1, Math.max(0, time - this.last));
     this.last = time;
-    reachNow = !ROOMS.show ? 0 : Math.min(this.goal, ROOMS.reach, Math.max(reachNow, this.goal - 8) + 12 * dt);
+    reachNow = Math.min(this.goal, ROOMS.reach, Math.max(reachNow, this.goal - 8) + 12 * dt);
   }
 
   private draw(renderer: Parameters<Parameters<typeof beforeScene>[0]>[0], camera: THREE.PerspectiveCamera, scene: THREE.RenderTarget) {
@@ -165,7 +168,7 @@ export class RoomsView implements NearRooms {
     this.mesh.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     let n = 0, faces = 0;
-    for (const { f, k, parts, first, count, d } of reachNow > 0 ? this.picked : NONE) {
+    for (const { f, k, parts, first, count, who, d } of ROOMS.show ? this.picked : NONE) {
       if (d > reachNow * reachNow) break;
       const dx = eye.x - f.x, dz = eye.z - f.z, off = -dx * f.rz + dz * f.rx, span = f.w / parts;
       if (off < 0.02) continue;
@@ -173,14 +176,14 @@ export class RoomsView implements NearRooms {
       this.ball.center.set(f.x + f.rx * mid + f.rz * DEEP * 0.5, f.y + f.h / 2, f.z + f.rz * mid - f.rx * DEEP * 0.5), (this.ball.radius = Math.hypot(span / 2, f.h / 2, DEEP / 2));
       if (!this.frustum.intersectsSphere(this.ball)) continue;
       // (as large as it is; a front wider than the room, or higher, stretches it. A narrower one shows a part of it)
-      const sx = Math.min(ROOM[0] / span, 1), sy = Math.min(ROOM[1] / (f.h + 0.02), 1), turned = f.cell > 13 && rnd(f.seed, k + 3, DICE.turned) < 0.5 ? -1 : 1, aside = Math.max(ROOM[0] - span, 0) * (rnd(f.seed, k + 3, DICE.aside) - 0.5);
+      const sx = Math.min(ROOM[0] / span, 1), sy = Math.min(ROOM[1] / (f.h + 0.02), 1), turned = rnd(f.seed, k + 3, DICE.turned) < 0.5 ? -1 : 1, aside = f.cell === CENTRED ? 0 : Math.max(ROOM[0] - span, 0) * (rnd(f.seed, k + 3, DICE.aside) - 0.5);
       lightOf(f.seed, light);
       const r = n * ROWS;
       rows[r].set(f.x - eye.x, f.y - eye.y, f.z - eye.z, first);
       rows[r + 1].set(f.rx, f.rz, k * span, span);
       rows[r + 2].set(turned / sx, mid - aside / sx, 1 / sy, f.h);
       rows[r + 3].set(light[0] * f.light, light[1] * f.light, light[2] * f.light, f.light > 0.1 ? f.light : 0.35);
-      rows[r + 4].set(dx * f.rx + dz * f.rz, eye.y - f.y, off, f.cell);
+      rows[r + 4].set(dx * f.rx + dz * f.rz, eye.y - f.y, off, f.cell + 32 * who);
       starts[n >> 2].setComponent(n & 3, faces);
       n++, (faces += count);
     }
@@ -230,9 +233,12 @@ function roomMaterial(files: RoomFiles, pictures: THREE.Texture): THREE.Material
     const half = (k: N): N => float(word(k.shiftRight(uint(1))).shiftRight(k.bitAnd(uint(1)).mul(uint(16))).bitAnd(uint(65535)));
     const byte = (w: N, k: number): N => float(w.shiftRight(uint(8 * k)).bitAnd(uint(255)));
     const three: N = c.mul(uint(3)).toVar(), P: N = vec3(half(three), half(three.add(uint(1))), half(three.add(uint(2)))).div(8192).sub(vec3(4, 2, 2)).toVar();
-    const uv: N = word(c.add(uint(6))).toVar(), o: N = word(c.add(uint(10))).toVar(), r: N = word(c.add(uint(14))).toVar(), sky: N = word(18).toVar(), tone: N = word(19).toVar(), way: N = word(20).toVar();
+    const E: N = uint(row(4).w).toVar(), tone: N = word(19).toVar(), way: N = word(20).toVar();
+    // (a print in a room that lies the other way round: its lettering is turned back)
+    const back: N = select(M.x.lessThan(0).and(tone.shiftRight(uint(24)).equal(uint(PRINTS))), uint(1), uint(0)).toVar();
+    const uv: N = word(c.bitXor(back).add(uint(6))).toVar(), o: N = word(c.add(uint(10))).toVar(), r: N = word(c.add(uint(14))).toVar(), sky: N = word(18).toVar();
     const rgbe = (w: N): N => vec3(byte(w, 0), byte(w, 1), byte(w, 2)).div(255).mul(exp2(byte(w, 3).sub(128)));
-    uvV.assign(vec4(vec2(float(uv.bitAnd(uint(65535))), float(uv.shiftRight(uint(16)))).div(65535), row(4).w, 0));
+    uvV.assign(vec4(vec2(float(uv.bitAnd(uint(65535))), float(uv.shiftRight(uint(16)))).div(65535), float(E.bitAnd(uint(31))), 0));
     overV.assign(rgbe(o).mul(L.xyz)), restV.assign(rgbe(r).mul(L.w));
     toneV.assign(vec4(vec3(byte(tone, 0), byte(tone, 1), byte(tone, 2)).div(255), float(sky.shiftRight(c.mul(uint(8))).bitAnd(uint(255))).div(255)));
     // the normal: an octahedron unfolded; right, up, in
@@ -243,10 +249,12 @@ function roomMaterial(files: RoomFiles, pictures: THREE.Texture): THREE.Material
     // in the front's frame, then in the world from the mesh's place
     const Q: N = vec3(P.x.mul(M.x).add(M.y), P.z.mul(M.z), P.y).toVar();
     const W: N = A.xyz.add(vec3(B.x, 0, B.y).mul(Q.x)).add(vec3(0, Q.y, 0)).add(vec3(B.y, 0, B.x.negate()).mul(Q.z)).toVar();
+    // (whom the shop's dice do not have there is no larger than a point)
+    const group: N = way.shiftRight(uint(24)).bitAnd(uint(127)).toVar();
+    If(group.greaterThan(uint(0)).and(E.shiftRight(group.add(uint(4))).bitAnd(uint(1)).equal(uint(0))), () => void W.assign(A.xyz));
     atV.assign(vec4(Q, (modelViewMatrix as N).mul(vec4(W, 1)).z.negate()));
     return W;
   })() as never;
-  const cell = vec2(((pictures.image as { width?: number })?.width ?? 2048) / 4, ((pictures.image as { width?: number })?.width ?? 2048) / 8) as N;
   mat.fragmentNode = Fn(() => {
     const uv: N = uvV.xy.toVar(), dx: N = vec2(0, 0).toVar(), dy: N = vec2(0, 0).toVar();
     dx.assign(dFdx(uv).mul(0.75)), dy.assign(dFdy(uv).mul(0.75));
@@ -272,9 +280,8 @@ function roomMaterial(files: RoomFiles, pictures: THREE.Texture): THREE.Material
       const wall: N = select(R.greaterThan(0), vec3(ROOM[0] / 2, ROOM[1], DEEP), vec3(-ROOM[0] / 2, 0, 0)).sub(p).div(R).toVar(), far: N = max(min(wall.x, min(wall.y, wall.z)), 0.01).toVar();
       const hit: N = p.add(R.mul(far)).toVar(), deep: N = clamp(hit.z, 0, DEEP).toVar(), k: N = float(DEEP).div(deep.add(DEEP)).toVar();
       const place: N = clamp(vec2(hit.x.div(ROOM[0]), hit.y.div(ROOM[1]).sub(0.5)).mul(k).add(0.5), 0.02, 0.98).toVar();
-      const lod: N = clamp(max(look.x.mul(look.x).mul(6.5), 0.5).mul(far.mul(0.25).add(0.35)).log2().add(2.6), 0, 6), shop: N = E.w;
-      const seen: N = (texture(pictures, vec2(shop.div(4).fract().add(place.x.div(4)), float(1).sub(floor(shop.div(4)).add(float(1).sub(place.y)).div(8)))) as N).level(lod).rgb;
-      void cell;
+      const lod: N = clamp(max(look.x.mul(look.x).mul(6.5), 0.5).mul(far.mul(0.25).add(0.35)).log2().add(2.6), 0, 6), shop: N = uvV.z;
+      const seen: N = (texture(pictures, vec2(shop.div(4).fract().add(place.x.div(4)), float(1).sub(floor(shop.div(4)).add(step(15.5, shop).mul(4)).add(float(1).sub(place.y)).div(ROOM_ROWS)))) as N).level(lod).rgb;
       // (through the window goes what the street sends in: little)
       mirrored.assign(seen.mul(mix(float(1), float(0.25), step(hit.z, 0.01))).mul(L.xyz.mul(0.8).add(L.w.mul(0.2))));
     });
@@ -286,4 +293,3 @@ function roomMaterial(files: RoomFiles, pictures: THREE.Texture): THREE.Material
   return mat;
 }
 const ROOMS_mirror: N = (uniform(1) as N).setGroup(renderGroup).onRenderUpdate(() => ROOMS.mirror), ROOMS_sky: N = (uniform(1) as N).setGroup(renderGroup).onRenderUpdate(() => ROOMS.sky);
-void positionLocal;

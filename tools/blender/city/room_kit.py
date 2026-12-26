@@ -417,7 +417,7 @@ class Pen:
 
 # ------------------------------------------------------------------------------------------------ the room
 
-SIZES = {'shop': (5.6, 2.8), 'office': (7.2, 2.7), 'home': (3.4, 2.5)}      # opening: width, height
+SIZES = {'shop': (5.6, 2.8), 'hall': (5.6, 2.8), 'office': (7.2, 2.7), 'home': (3.4, 2.5)}      # opening: width, height
 ROOMS = []          # (name, kind, w, h, d, mean brightness, builder), in the order of the atlas
 
 

@@ -35,7 +35,7 @@ import rooms_homes                                                              
 import rooms_lobbies                                                                                            # noqa: E402,F401
 import rooms_people                                                                                             # noqa: E402
 
-CELL = {'shop': (512, 256), 'office': (512, 256), 'home': (256, 256)}
+CELL = {'shop': (512, 256), 'hall': (512, 256), 'office': (512, 256), 'home': (256, 256)}
 OVER = 2            # rendered this many times larger: the denoiser then keeps what the final pixel averages
 SAMPLES = 10
 PRINT = 1.3         # no brighter than this, for a surface that would show 1 as white, is the paper of a lit print

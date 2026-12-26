@@ -4,8 +4,8 @@ reads them). Plain numpy, no Blender:
 
     python3 tools/blender/city/shop_pack.py <dir of shop_models.py> frontend/public/city/shops [name …]
 
-`rooms.bin.gz`: one line of JSON (each room's name, size, first face and how many; the layers of `surfaces.webp` with the metres a tile
-of each measures), then the faces of all rooms, `WORDS` 32-bit words each:
+`rooms.bin.gz`: one line of JSON (each room's name, size, first face and how many; what the layers of `surfaces.webp` and,
+after them, `people.webp` are), then the faces of all rooms, `WORDS` 32-bit words each:
   0–5    corners 0 … 3: x to the right, y into the room, z up as (m + 2) · 8192 (x: + 4), 16 bits each
   6–9    their places in the picture: u, v from its foot as 65535ths of the picture, of a surface as 65535ths of `REPEAT` tiles
   10–13  the light under the ceiling's lamps there, 14–17 that of what else shines: three mantissas and an exponent (`rgbe`)
@@ -142,19 +142,26 @@ def packed(m, tex, overhead=2.02):
 
 
 def surfaces(tex, src, out):
-    """every surface divided by its own mean, half as bright (so that a spot can be twice as light as the mean), one under the other"""
+    """every surface divided by its own mean, half as bright (so that a spot can be twice as light as the mean), one under the other; the people's in a file of their own"""
     from PIL import Image
-    sheet = np.zeros((SIDE * len(tex['surfaces']), SIDE, 3), np.uint8)
-    for i, (name, (_, _, mean)) in enumerate(tex['surfaces'].items()):
+    for file, names in (('surfaces', [n for n in tex['surfaces'] if not n.startswith('person')]), ('people', [n for n in tex['surfaces'] if n.startswith('person')])):
+        Image.fromarray(sheet_of(tex, src, names)).save(os.path.join(out, file + '.webp'), quality=86, method=6)
+    for name, q in (('goods', 88), ('prints', 86)):
+        Image.open(os.path.join(src, name + '.png')).convert('RGB').save(os.path.join(out, name + '.webp'), quality=q, method=6)
+
+
+def sheet_of(tex, src, names):
+    from PIL import Image
+    sheet = np.zeros((SIDE * len(names), SIDE, 3), np.uint8)
+    for i, name in enumerate(names):
+        mean = tex['surfaces'][name][2]
         a = np.asarray(Image.open(os.path.join(src, 'surf_%s.png' % name)).convert('RGB')).astype(np.float32) / 255
         a = np.where(a <= .04045, a / 12.92, ((a + .055) / 1.055) ** 2.4)
         n = a.shape[0] // SIDE
         a = a.reshape(SIDE, n, SIDE, n, 3).mean(axis=(1, 3)) / np.array(mean) * .5
         a = a.clip(0, 1)
         sheet[i * SIDE:(i + 1) * SIDE] = np.round(np.where(a <= .0031308, a * 12.92, 1.055 * a ** (1 / 2.4) - .055) * 255)
-    Image.fromarray(sheet).save(os.path.join(out, 'surfaces.webp'), quality=86, method=6)
-    for name, q in (('goods', 88), ('prints', 86)):
-        Image.open(os.path.join(src, name + '.png')).convert('RGB').save(os.path.join(out, name + '.webp'), quality=q, method=6)
+    return sheet
 
 
 def main():
@@ -167,7 +174,8 @@ def main():
     os.makedirs(out, exist_ok=True)
     rooms, parts, first = [], [], 0
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../frontend/src/game/city/rooms.json')) as f:
-        order = [r['name'] for r in json.load(f) if r['kind'] == 'shop']
+        told = json.load(f)
+        order = [r['name'] for kind in ('shop', 'hall') for r in told if r['kind'] == kind]
     for name in names or [n for n in order if os.path.exists(os.path.join(src, 'models', n + '.npz'))]:
         m = np.load(os.path.join(src, 'models', name + '.npz'))
         faces = packed(m, tex)
@@ -182,7 +190,7 @@ def main():
     data = head + np.concatenate(parts).T.astype('<u4').tobytes()
     with open(os.path.join(out, 'rooms.bin.gz'), 'wb') as f:
         f.write(gzip.compress(data, 9, mtime=0))
-    if not os.path.exists(os.path.join(out, 'surfaces.webp')) or os.path.getmtime(os.path.join(out, 'surfaces.webp')) < os.path.getmtime(os.path.join(src, 'tex', 'tex.json')):
+    if not os.path.exists(os.path.join(out, 'people.webp')) or os.path.getmtime(os.path.join(out, 'people.webp')) < os.path.getmtime(os.path.join(src, 'tex', 'tex.json')):
         surfaces(tex, os.path.join(src, 'tex'), out)
     print(len(data) >> 10, 'kB,', os.path.getsize(os.path.join(out, 'rooms.bin.gz')) >> 10, 'packed')
 

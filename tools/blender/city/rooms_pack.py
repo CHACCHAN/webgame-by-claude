@@ -2,7 +2,7 @@
 """
 Packs the finished rooms (host python3 + PIL + numpy; run by interiors.py):
     python3 rooms_pack.py <dir> [--install] [--view name,name]
-rooms.webp          2048 x 2048: rows of 256 px from the top; 0-3 shops, 4-5 offices (512 px wide), 6-7 homes (256 px)
+rooms.webp          2048 x 2560: rows of 256 px from the top; 0-3 shops, 4-5 offices (512 px wide), 6-7 homes (256 px), 8-9 halls (512 px)
 rooms-1k.webp       the same at half size
 rooms-upper.webp    4096 x 2048: the offices and the homes alone as large as they are rendered (rows of 512 px: offices 1024 px wide, homes
                     512), for the best quality; only when cells of that size are there (rendered with --samples 28)
@@ -24,8 +24,9 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 SIZE = 2048
-CELL = {'shop': (512, 256), 'office': (512, 256), 'home': (256, 256)}
-ROW = {'shop': 0, 'office': 1024, 'home': 1536}
+CELL = {'shop': (512, 256), 'hall': (512, 256), 'office': (512, 256), 'home': (256, 256)}
+HIGH = 2560
+ROW = {'shop': 0, 'hall': 2048, 'office': 1024, 'home': 1536}
 PLACE = {'rooms.webp': 'frontend/public/textures/city', 'rooms-upper.webp': 'frontend/public/textures/city', 'rooms-1k.webp': 'frontend/public/textures/city',
          'rooms.json': 'frontend/src/game/city', 'rooms.jpg': 'docs/visuals/city', 'rooms-oblique.jpg': 'docs/visuals/city'}
 OBLIQUE = ('konbini', 'ramen', 'clothes', 'arcade', 'office-dense', 'studio', 'living-sofa', 'tatami')
@@ -74,10 +75,10 @@ def font(size):
 def contact_sheet(plan, atlas):
     """what is in the atlas, a line of text under every room"""
     gap, text, left = 12, 26, 16
-    wide = {'shop': 608, 'office': 608, 'home': 298}
-    per = {'shop': 4, 'office': 4, 'home': 8}
+    wide = {'shop': 608, 'hall': 608, 'office': 608, 'home': 298}
+    per = {'shop': 4, 'hall': 4, 'office': 4, 'home': 8}
     rows, y = [], 60
-    for kind in ('shop', 'office', 'home'):
+    for kind in ('shop', 'office', 'home', 'hall'):
         rooms = [c for c in places(plan) if c[0]['kind'] == kind]
         for k in range(0, len(rooms), per[kind]):
             line = rooms[k:k + per[kind]]
@@ -87,7 +88,7 @@ def contact_sheet(plan, atlas):
         y += 14
     sheet = Image.new('RGB', (left * 2 + 4 * 608 + 3 * gap, y), GROUND)
     pen, small, big = ImageDraw.Draw(sheet), font(17), font(24)
-    pen.text((left, 18), 'rooms.webp: 16 shops, 8 offices, 16 homes, cut from the atlas and drawn in their rooms\' proportions', INK, big)
+    pen.text((left, 18), 'rooms.webp: 16 shops, 8 offices, 16 homes, 8 halls, cut from the atlas and drawn in their rooms\' proportions', INK, big)
     for y, high, line in rows:
         for i, (r, x0, y0, w, h) in enumerate(line):
             wd = wide[r['kind']]
@@ -177,8 +178,8 @@ def main():
             px = np.load(os.path.join(out, 'cells', name + '.npy'))
             h = px.shape[0]
             image(resized(px, round(h * r['w'] / r['h']), h)).save(os.path.join(out, 'view', name + '.png'))
-    atlas = np.zeros((SIZE, SIZE, 3), 'float32')
-    half = np.zeros((SIZE // 2, SIZE // 2, 3), 'float32')
+    atlas = np.zeros((HIGH, SIZE, 3), 'float32')
+    half = np.zeros((HIGH // 2, SIZE // 2, 3), 'float32')
     lines, missing = [], []
     for r, x, y, w, h in places(plan):
         path = os.path.join(out, 'cells', r['name'] + '.npy')
@@ -192,7 +193,7 @@ def main():
         lines.append(json.dumps({**r, 'mean': [round(float(c), 3) for c in cell.reshape(-1, 3).mean(axis=0)]}))
     for name, px in (('rooms', atlas), ('rooms-1k', half)):
         image(px).save(os.path.join(out, name + '.webp'), quality=90, method=6)
-    fine = [r for r in plan if r['kind'] != 'shop']
+    fine = [r for r in plan if r['kind'] in ('office', 'home')]
     if not any(r['name'] in missing for r in fine):
         upper = np.zeros((2048, 4096, 3), 'float32')
         for k, r in enumerate([r for r in fine if r['kind'] == 'office'] + [r for r in fine if r['kind'] == 'home']):
