@@ -21,8 +21,9 @@ import { SHOP } from '../signs';
 import { AT, BAR_UP, KINDS, PUT, THING, WHEN } from './kinds';
 import type { HouseSpot, ShopSpot, Spots } from './spots';
 
-/** m: how far from a wall a thing may reach on a pavement; the strip behind the kerb; how far out on a lane's road */
-export const FRONT = 0.9, KERB = 1.2, LANE = 0.62;
+/** m: how far from a wall a thing may reach on a pavement; the strip behind the kerb (over 1.2 m only where three metres and more are paved: behind a
+ * guard rail); how far out on a lane's road */
+export const FRONT = 0.9, KERB = 1.5, LANE = 0.62;
 /** m a metre: the steepest ground a thing is left on */
 export const STEEP = 0.13;
 /** m: what is left free between the things at the walls and the kerb, where a pavement is narrow */
@@ -930,8 +931,10 @@ class Strewer {
         for (let q = 0.3; q <= o; q += 0.4) if (!((PAVED | OWN) >> Math.max(0, g.kind(x(s, q), z(s, q))) & 1)) return false;
         return true;
       };
+      /** (on a wide pavement also behind the guard rail that stands at the kerb) */
+      let behind = 0;
       const at = (name: Name, s: number, turn: number, q: Ask, outs: readonly number[]) => {
-        for (const o of outs) {
+        for (const o of behind ? [...outs, outs[outs.length - 1] + behind] : outs) {
           const i = this.put(name, x(s, o), z(s, o), turn, d, { on: PAVED, ...q });
           if (i >= 0) return i;
         }
@@ -939,30 +942,41 @@ class Strewer {
       };
       const cycle = (): Name => (d.chance(0.16) ? 'mama' : 'bicycle');
       for (let s = d.range(0.4, 2.5); s < L - 0.8; ) {
-        const r = d.next(), share = d.next(), left = L - s;
+        let r = d.next();
+        const share = d.next(), left = L - s, broad = wide(s, 3.2);
+        behind = 0;
         if (!wide(s, 2.2)) {
           s += 1.5;
           continue;
         }
-        if (r < 0.14 && left > 4 && wide(s, 3) && wide(s + 2, 3)) {
+        // (nobody sets anything down in the middle of an open place: only bicycles stand there)
+        let home = false;
+        this.room.near(x(s, 4), z(s, 4), 5, () => (home = true));
+        if (!home && r > 0.5) r = 0.5 * d.next();
+        if (r < (broad ? 0.24 : 0.12) && left > 4 && wide(s, 3) && wide(s + 2, 3)) {
           // a row aslant, wheel by wheel, all of them leaning one way
-          const n = Math.min(4 + d.int(16), Math.floor((left - 1) / 0.72)), a = (d.chance(0.5) ? 1 : -1) * 0.41, flip = d.chance(0.5) ? 0 : Math.PI;
+          behind = broad ? 0.22 : 0;
+          const n = Math.min(4 + d.int(broad ? 22 : 12), Math.floor((left - 1) / 0.72)), a = (d.chance(0.5) ? 1 : -1) * 0.41, flip = d.chance(0.5) ? 0 : Math.PI;
           for (let i = 0, miss = 0; i < n && miss < 3; i++, s += d.range(0.62, 0.8)) if (!d.chance(0.9) || at(cycle(), s + 0.8, street + flip + a + d.range(-0.05, 0.05), { look: d.int(8), room: [0.24, 1.7], tight: true, share: d.next(), when: d.chance(0.75) ? always : dry }, [0.65]) < 0) miss++;
           s += 1.2;
         } else if (r < 0.5 && left > 2.2) {
           // along the kerb, one behind the other, here and there two abreast
+          behind = broad ? 0.24 : 0;
           for (let i = 0, n = 1 + d.int(5); i < n && s < L - 1; i++, s += d.range(1.5, 2)) at(cycle(), s + 0.9, street + (d.chance(0.7) ? 0 : Math.PI) + d.range(-0.09, 0.09), { look: d.int(8), room: [0.42, 1.7], tight: true, share: d.next(), when: d.chance(0.65) ? always : dry }, [0.4, 0.66, 0.9]);
         } else if (r < 0.58 && left > 2.2) {
+          behind = broad ? 0.3 : 0;
           for (let i = 0, n = 1 + d.int(3), firm = d.chance(0.25) ? 6 + d.int(2) : -1; i < n && s < L - 1.2; i++, s += d.range(1.95, 2.2)) at('scooter', s + 0.95, street + d.range(-0.06, 0.06) + (d.chance(0.8) ? 0 : Math.PI), { look: firm < 0 ? d.int(6) : firm, share, when: always }, [0.46, 0.74]);
         } else if (r < 0.58 + 0.13 * alive) {
           // bags for the lorry, by night, some of them still there in the morning; tied cardboard, a crate or two beside them
-          const n = 2 + d.int(7), when = dark | (d.chance(0.5) ? dawn : 0);
+          behind = broad ? 0.26 : 0;
+          const n = 2 + d.int(7), when = dark | (d.chance(0.6) ? dawn : 0);
           for (let i = 0; i < n; i++) at('sack', s + 0.3 + (i >> 1) * 0.42 + (i & 1) * 0.18, inward + slack(d), { look: d.int(4), when, share, scale: d.range(0.8, 1.08), room: [0.42, 0.4] }, i & 1 ? [0.95] : [0.5]);
           s += 0.7 + (n >> 1) * 0.42;
           if (d.chance(0.45)) for (let k = 0, m = 1 + d.int(3); k < m; k++) if (at('carton', s + 0.2, inward + d.range(-0.1, 0.1), { when, share, lift: k * 0.2 }, [0.6]) < 0) break;
           s += 0.7;
         } else if (r < 0.79 && r > 0.72 && left > 2) {
           // set down from a lorry: a cage, a trolley, piles
+          behind = broad ? 0.3 : 0;
           if (d.chance(0.4)) for (let i = 0, n = 1 + d.int(2); i < n; i++, s += 1.25) at('cage', s + 0.6, street + d.range(-0.05, 0.05), { when: dawn, share, look: d.chance(0.8) ? 0 : 1 }, [0.55, 0.78]);
           else {
             this.laden(at('dolly', s + 0.45, street + d.range(-0.2, 0.2), { when: dawn, share, look: d.int(3) }, [0.4, 0.7]), d), (s += 1.05);
@@ -973,6 +987,7 @@ class Strewer {
           }
         } else if (r < 0.87 && r > 0.79) {
           // a board that is to be seen by whoever walks past; before bars a lit one
+          behind = broad ? 0.3 : 0;
           const face = street + (d.chance(0.5) ? 0 : Math.PI) + d.range(-0.2, 0.2);
           if (alive > 0.7 && d.chance(0.5)) at('lit', s + 0.3, face, { look: d.int(27), share: share * 0.5, when: always }, [0.42, 0.72]);
           else at(d.chance(0.5) ? 'poster' : 'board', s + 0.3, face, { look: d.int(16), when: dry, share }, [0.45, 0.75]);
@@ -985,7 +1000,7 @@ class Strewer {
           else for (let i = 0, n = 2 + d.int(3); i < n && s < L - 0.5; i++, s += d.range(1.2, 2)) at('cone', s, d.next() * 6.28, { look, share, when: always }, [0.36, 0.6]);
         }
         if (alive > 0.55 && d.chance(0.16 * alive)) at('litter', s + 0.3, street + Math.PI / 2 + d.range(-0.2, 0.2), { look: d.int(2), when: dry }, [0.36, 0.8]);
-        s += d.range(0.6, 7.5 - 5 * alive);
+        s += d.range(0.5, 5.4 - 3.9 * alive);
       }
     }
   }
