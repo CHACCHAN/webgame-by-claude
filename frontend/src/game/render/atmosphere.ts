@@ -48,10 +48,10 @@ export function setAirLight(from: THREE.Color, to: THREE.Color) {
 }
 
 /**
- * The air where a mountain keeps the sun off it: only the sky lights it there, bluer and less than half (`farAir.ts` asks how much of a ray lies in
+ * The air where a mountain keeps the sun off it: only the sky lights it there, bluer and about half as bright (`farAir.ts` asks how much of a ray lies in
  * such air; `lit`: how much of it does not). By night and under cloud the air's light has no direction, and nothing keeps it off.
  */
-export const shadedAir = (dir: Vec3, lit: Float): Vec3 => mix((away as unknown as Vec3).mul(vec3(0.34, 0.41, 0.52)), airLight(dir), mix(1, lit, sunny)) as unknown as Vec3;
+export const shadedAir = (dir: Vec3, lit: Float): Vec3 => mix((away as unknown as Vec3).mul(vec3(0.43, 0.49, 0.58)), airLight(dir), mix(1, lit, sunny)) as unknown as Vec3;
 
 /** At a lamp or a headlight the scattered light scales with the same local density as the view through it. */
 export function airDensity(y: number, a = profile.value) {

@@ -2,7 +2,7 @@ import type { MeshBasicNodeMaterial, MeshLambertNodeMaterial, MeshStandardNodeMa
 import { Fn, cameraPosition, length, mix, output, positionWorld, renderGroup, smoothstep, uniform, varying, vec4 } from 'three/tsl';
 import { airLight, shadedAir, throughAir } from './atmosphere';
 import type { FarShade } from './farShade';
-import { bakedShade } from './keyShadow';
+import { shadeInAir } from './keyShadow';
 import { skyRadiance } from './sky';
 import type { Float, Vec3 } from './tslNoise';
 
@@ -21,8 +21,8 @@ export function airShadeFrom(s: FarShade | null) {
 /** (from 180 m on: before that the road, its walls and rails have the lit air of the scene's fog before them, and it is thin) */
 const airTowards = (dir: Vec3, ray: Vec3, d: Float): Vec3 => {
   if (!shade) return airLight(dir);
-  const at = (k: number) => bakedShade(shade!, cameraPosition.add(ray.mul(k))).x as Float;
-  return shadedAir(dir, mix(1, at(0.2).add(at(0.55)).add(at(0.88)).div(3), airShade.mul(smoothstep(180, 520, d))) as unknown as Float);
+  const at = (k: number) => shadeInAir(shade!, cameraPosition.add(ray.mul(k)), 90) as Float;
+  return shadedAir(dir, mix(1, at(0.15).add(at(0.4)).add(at(0.66)).add(at(0.9)).mul(0.25), airShade.mul(smoothstep(180, 520, d))) as unknown as Float);
 };
 
 /**

@@ -40,6 +40,22 @@ export interface NearKey {
 export const keyShadow = { map: 1, soft: 0.006, near: 1 };
 
 /**
+ * How much of the sun reaches the AIR at P (`farAir.ts`): the height the land's shadow stands to there, passed softly, over `soft` metres up and down.
+ * The few places a ray is asked at would else print the shadow's edge into the haze, once for each of them, like cut paper before the hills.
+ */
+export function shadeInAir(shade: FarShade, P: N, soft: number): N {
+  const frame: N = uniform(shade.frame).setGroup(renderGroup), scale: N = uniform(shade.scale).setGroup(renderGroup);
+  const g: N = P.xz.sub(frame.xy).mul(frame.zw).sub(0.5);
+  const i: N = floor(g).toVar(), f: N = g.sub(i).toVar();
+  const read = (dx: number, dz: number): N => {
+    const t: N = textureLoad(shade.atlas.texture, ivec2(clamp(i.add(vec2(dx, dz)), 0, SHADE_SIZE - 1) as N));
+    return t.r.mul(256).add(t.g).mul(255);
+  };
+  const top: N = mix(mix(read(0, 0), read(1, 0), f.x), mix(read(0, 1), read(1, 1), f.x), f.y).mul(scale.y.div(65535)).add(scale.x);
+  return mix(1, smoothstep(-soft, soft, P.y.sub(top)), scale.w);
+}
+
+/**
  * How much of the baked shade's light a point gets: x from the land alone, y from the land, the roofs and the trees
  * (`render/farShade.ts`). Four texels read and blended by hand: the land's height is 16 bits in two bytes, which no
  * sampler can blend.
