@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial, StorageBufferAttribute } from 'three/webgpu';
 import {
-  Discard, Fn, If, Loop, abs, clamp, dFdx, dFdy, dot, exp, exp2, float, floor, int, ivec2, max, min, mix, modelViewMatrix, pow, reflect, renderGroup, screenCoordinate, select, smoothstep, step, storage, texture, textureLoad, uint, uniform, uniformArray,
+  Discard, Fn, If, Loop, abs, clamp, dFdx, dFdy, dot, exp, exp2, float, floor, int, ivec2, max, min, mix, modelViewMatrix, pow, reflect, renderGroup, screenCoordinate, select, sin, smoothstep, step, storage, texture, textureLoad, uint, uniform, uniformArray,
   varyingProperty, vec2, vec3, vec4, vertexIndex,
 } from 'three/tsl';
 import { beforeScene } from '../../render/beforeScene';
@@ -9,7 +9,7 @@ import { whileProbing } from '../../render/reflectionProbe';
 import { forgetShaders, freeBuffers } from '../../render/threeFixes';
 import { FACADE, roomStrength, shine } from '../facadeKit';
 import { TILE } from '../format';
-import { CENTRED, DICE, DISPLAY, FLOORS, FRONT_NUMBERS, OUT, ROOM, ROOM_ROWS, WALLS, coatOf, crowdOf, lightOf, outOf, partsOf, pieceIs, rnd, setOf } from './fronts';
+import { CENTRED, DICE, DISPLAY, FLOORS, FRONT_NUMBERS, OUT, ROOM, ROOM_ROWS, STAFF, WALLS, coatOf, crowdOf, lightOf, outOf, partsOf, pieceIs, rnd, setOf } from './fronts';
 import type { GameRenderer } from '../../render/RenderHost';
 import type { RoomFiles } from './files';
 import { THIRDS, WORDS } from './unpack';
@@ -40,8 +40,8 @@ const DEEP = 5.5;
 const FINISH = [[0.85, 0, 0], [0.5, 0, 0.045], [0.3, 0, 0.05], [0.1, 0, 0.05], [0.045, 0, 0.055], [0.34, 1, 0], [0.1, 1, 0], [0.95, 0, 0], [0.45, 0, 0.04], [0.42, 0, 0.03], [0.01, 1, 0], [1, 0, 0]] as const;
 const GOODS = 255, PRINTS = 254, REPEAT = 32, LAMP = 11;
 
-/** live numbers for a probe (`game.city.rooms.live`): 0: the pictures everywhere; how much of the sky before the window comes in by day; from how many metres on the least seen third of a room's faces is left out, and the next */
-export const ROOMS = { show: 1, reach: REACH, sky: 0.52, mirror: 1, fewer: [10, 18] };
+/** live numbers for a probe (`game.city.rooms.live`): 0: the pictures everywhere; how much of the sky before the window comes in by day; from how many metres on the least seen third of a room's faces is left out, and the next; how far those in there lean from one leg to the other, m per m of height */
+export const ROOMS = { show: 1, reach: REACH, sky: 0.52, mirror: 1, fewer: [10, 18], sway: 0.016 };
 
 /** per room in the picture: where its glass begins (from the mesh's place) + its first face + `ROW` × which of its lamps are not on (`fronts.ts` `OUT`); the way along + where its part of the front begins and how wide it is; room → front: ×, +, up ×, the front's height; the ceiling's light, what else shines; where the eye is before it (along, up, off) + the cell of its picture + 32 × which of its groups are there + `COAT` × what its walls and its floor are painted */
 const ROWS = 5;
@@ -58,7 +58,9 @@ const COAT = 2 ** 17, ROW = 2 ** 20;
 
 let probing = false;
 whileProbing((on) => void (probing = on));
-let reachNow = 0;
+let reachNow = 0, timeNow = 0;
+/** s (begun anew every hour: a float tells no hundredths of large numbers) */
+const clock: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => timeNow % 3600), sway: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => ROOMS.sway);
 /** m from the eye to where the last of the rooms stands whole (0: none does, or the reflections are being drawn) */
 const reach: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => (probing || !ROOMS.show ? 0 : reachNow));
 
@@ -190,7 +192,7 @@ export class RoomsView implements NearRooms {
   update(time: number, eye: THREE.Vector3) {
     if (!(this.stood.distanceToSquared(eye) < 1)) this.pick(eye);
     const dt = Math.min(0.1, Math.max(0, time - this.last));
-    this.last = time;
+    this.last = timeNow = time;
     reachNow = Math.min(this.goal, ROOMS.reach, Math.max(reachNow, this.goal - 8) + 12 * dt);
   }
 
@@ -276,6 +278,12 @@ function roomMaterial(faces: StorageBufferAttribute, files: RoomFiles, pictures:
     const E: N = uint(row(4).w).toVar(), tone: N = word(19).toVar(), way: N = word(20).toVar();
     // (a print in a room that lies the other way round: its lettering is turned back)
     const back: N = select(M.x.lessThan(0).and(tone.shiftRight(uint(24)).equal(uint(PRINTS))), uint(1), uint(0)).toVar();
+    // (nobody stands like a post: from one leg to the other, a while on each, and he breathes; those behind one counter not in step)
+    const group: N = way.shiftRight(uint(24)).bitAnd(uint(127)).toVar();
+    If(group.greaterThan(uint(0)).and(group.lessThanEqual(uint(STAFF))), () => {
+      const own: N = float(group).mul(2.4).add(M.y.mul(7)).add(P.x.mul(0.9)).add(P.y.mul(1.1)).toVar(), leg: N = sin(clock.mul(0.52).add(own)).toVar(), high: N = max(P.z.sub(0.12), 0).mul(sway).toVar();
+      P.addAssign(vec3(leg.mul(float(1.5).sub(leg.mul(leg).mul(0.5))), sin(clock.mul(0.37).add(own.mul(1.7))).mul(0.6).add(sin(clock.mul(1.6).add(own)).mul(0.12)), 0).mul(high));
+    });
     const uv: N = word(c.bitXor(back).add(uint(6))).toVar(), o: N = word(c.add(uint(10))).toVar(), r: N = word(c.add(uint(14))).toVar(), sky: N = word(18).toVar();
     const rgbe = (w: N): N => vec3(byte(w, 0), byte(w, 1), byte(w, 2)).div(255).mul(exp2(byte(w, 3).sub(128)));
     uvV.assign(vec4(vec2(float(uv.bitAnd(uint(65535))), float(uv.shiftRight(uint(16)))).div(65535), float(E.bitAnd(uint(31))), 0));
@@ -294,7 +302,6 @@ function roomMaterial(faces: StorageBufferAttribute, files: RoomFiles, pictures:
     const Q: N = vec3(P.x.mul(M.x).add(M.y), P.z.mul(M.z), P.y).toVar();
     const W: N = A.xyz.add(vec3(B.x, 0, B.y).mul(Q.x)).add(vec3(0, Q.y, 0)).add(vec3(B.y, 0, B.x.negate()).mul(Q.z)).toVar();
     // (whom and what the shop's dice do not have there is no larger than a point)
-    const group: N = way.shiftRight(uint(24)).bitAnd(uint(127)).toVar();
     If(group.greaterThan(uint(0)).and(E.shiftRight(group.add(uint(4))).bitAnd(uint(1)).equal(uint(0))), () => void W.assign(A.xyz));
     atV.assign(vec4(Q, (modelViewMatrix as N).mul(vec4(W, 1)).z.negate()));
     return W;
