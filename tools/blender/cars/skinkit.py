@@ -126,6 +126,7 @@ def box(soup, mat, c, size, r=0.002, turn=None, **k):
 def put(soup, mat, part, group='lamps', both=True, **k):
     """a part with or without its own texture coordinates, or a panel, into the soup"""
     part = fk.arrays(part) if isinstance(part, pk.Panel) else part
+    part = settled(part) if mat == 'glass' else part
     soup.add(mat, part[:3], uv=k.pop('uv', part[3] if len(part) > 3 else None), both=both, group=group, **k)
 
 
@@ -229,6 +230,43 @@ def stroke(soup, mat, body, pts, w, h, group='badge', step=0.0025, closed=False,
 
 # ---------------------------------------------------------------------------------------------------- glass
 
+def settled(part, stiff=0.0008):
+    """
+    A pane as the one smooth sheet it is: its normals from a low polynomial through its heights and slopes, curved outwards everywhere
+    (a windscreen or rear window even in x; a side window, which has to slide into its door, no more than a cubic). The body under it was drawn section by section and turns into bonnet, boot and pillars at its edges: a hair of
+    that in the glass bent whatever it mirrored into rings and zigzags, which no real pane shows. (Its points stay where they are.)
+    """
+    P, N, T = part[:3]
+    side = abs(P[:, 0].mean()) > 0.1
+    if len(P) < 24 or np.ptp(P[:, 2] if side else P[:, 0]) < (0.2 if side else 0.9):
+        return part
+    k = np.array([1.0, 1, 1] if side else [0, 1, 1])
+    c, n = P.mean(0) * k, unit(N.mean(0) * k)
+    r = unit(np.cross([0, 1.0, 0], n)) if side else np.array([1.0, 0, 0])
+    s = np.cross(n, r)
+    Q = P - c
+    u, v, h = Q @ r, Q @ s, Q @ n
+    U, V = np.abs(u).max(), np.abs(v).max()
+    power = lambda t, k, d: math.perm(k, d) * t ** max(k - d, 0)
+    nu, nv, least = (3, 3, 0.0) if side else (8, 4, 0.03)
+    terms = [(i, j) for i in range(0, nu + 1, 1 if side else 2) for j in range(nv + 1) if i / nu + j / nv < 1.01]
+    by = lambda a, b: np.stack([power(u / U, i, a) * power(v / V, j, b) for i, j in terms], 1) / U ** a / V ** b
+    A, Au, Av, bend = by(0, 0), by(1, 0), by(0, 1), (by(2, 0), by(0, 2))
+    up = np.clip(N @ n, 0.05, 1.0)
+    w = 0.04 * np.clip(N @ n, 0, 1) ** 3                                 # a slope weighs as much as a height 4 cm of glass away
+    rows = [A, Au * w[:, None], Av * w[:, None], *(stiff * by(*d) for d in ((3, 0), (0, 3), (1, 2), (2, 1)))]
+    want = [h, -(N @ r) / up * w, -(N @ s) / up * w, *[0 * h] * 4]
+    hollow = [np.zeros(len(P), bool)] * 2
+    for _ in range(30):
+        M = np.concatenate(rows + [0.4 * b[q] for b, q in zip(bend, hollow)])
+        x = np.linalg.lstsq(M, np.concatenate(want + [np.full(q.sum(), -0.44 * least) for q in hollow]), rcond=None)[0]
+        now = [q | (b @ x > -least) for b, q in zip(bend, hollow)]
+        if all((a == b).all() for a, b in zip(now, hollow)):
+            break
+        hollow = now
+    return P, unit(n - (Au @ x)[:, None] * r - (Av @ x)[:, None] * s), T, *part[3:]
+
+
 def pane(soup, body, chart, line, frit, rim=0.004, name='glass', low=0.0016, moulding=0.0085, thick=0.0045, top=9.0, both=False, within=None, **k):
     """
     A fixed pane in the closed line of its opening: the glass `low` under the body's surface, its black border (`frit`:
@@ -239,7 +277,7 @@ def pane(soup, body, chart, line, frit, rim=0.004, name='glass', low=0.0016, mou
     """
     out = fk.inset(body, line, rim)
     p = pk.panel(body, chart, fk.loop_of(out, PANE), **{**dict(h=0.07, tol=0.0002, bend=0.8, turn=22, lmax=0.07), **k})
-    soup.add('glass', fk.lifted(p, body, -low), group=name, both=both)
+    soup.add('glass', settled(fk.lifted(p, body, -low)), group=name, both=both)
     a = fk.inset(body, line, rim + 0.001)
     b = fk.inset(body, line, (lambda Q: frit(Q) + rim) if callable(frit) else frit + rim)
     b = within(b) if within else b

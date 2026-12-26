@@ -367,8 +367,8 @@ def pane(soup, body, chart, line, frit, rim=0.004, name='glass', low=0.0016, mou
     broke into dashes between two surfaces that mirror the sky.
     """
     out = fk.inset(body, line, rim)
-    p = pk.panel(body, chart, fk.loop_of(out, PANE), **{**dict(h=0.11, tol=0.0004, bend=2.0, turn=22, lmax=0.07), **k})
-    soup.add('glass', fk.lifted(p, body, -low), group=name)
+    p = pk.panel(body, chart, fk.loop_of(out, PANE), **{**dict(h=0.07, tol=0.0002, bend=0.8, turn=22, lmax=0.07), **k})
+    soup.add('glass', K.settled(fk.lifted(p, body, -low)), group=name)
     a = fk.inset(body, line, rim + 0.001)
     b = fk.inset(body, line, (lambda Q: frit(Q) + rim) if callable(frit) else frit + rim)
     soup.add('frit', fk.band(body, chart, a, b, -low - thick), group='seals')
@@ -411,7 +411,7 @@ def side_glass(soup, L):
     """door glass and quarter window in one black surround, the pillar's cover between them"""
     inn = fk.sunk(HO, 0.0055)
     line = lambda pts, body, r=None: body.seen(*fk.dense(pts if r is None else sk.rounded(pts, r, 5), 0.004).T, 'x', 1, far=1.3)
-    put = lambda mat, part, group='seals': soup.add(mat, fk.arrays(part), both=True, group=group)
+    put = lambda mat, part, group='seals': soup.add(mat, K.settled(fk.arrays(part)) if mat == 'glass' else fk.arrays(part), both=True, group=group)
     X = sk.Flat('x')
     dg = line(DOOR_GLASS, inn)
     qg = line(QUARTER_GLASS, inn)
