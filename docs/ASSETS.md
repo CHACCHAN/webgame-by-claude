@@ -119,7 +119,7 @@ is drawn). From Poly Haven (https://polyhaven.com, CC0 1.0, no attribution requi
 | `moonlit-fleece.webp` (316 kB) | Kloofendal 38d Partly Cloudy (Pure Sky) | Greg Zaal, sky edits Jarod Guest | by night: Kirifuri, Edwards |
 ### Photographed grounds, bark and concrete of the courses (quality ultra, 2026-12-25)
 
-One array of 24 pictures, `frontend/public/textures/nature/1024/<layer>_c.webp` (colour, height in alpha) and `_s.avif` (normal,
+One array of 26 pictures, `frontend/public/textures/nature/1024/<layer>_c.webp` (colour, height in alpha) and `_s.avif` (normal,
 roughness, occlusion), built by `SIZES=1024 node tools/surface-arrays.cjs nature` from `tools/surfaces/nature.json`: scaled to
 1,024 px, the slow stains divided out, some brought to a measured mean colour. 18 MB, fetched at quality ultra only
 (`render/naturePhotos.ts`; an airfield fetches three of them). All sources are CC0 1.0; credited here all the same.
@@ -144,6 +144,7 @@ roughness, occlusion), built by `SIZES=1024 node tools/surface-arrays.cjs nature
 | `farTurf` | Poly Haven [aerial_grass_rock](https://polyhaven.com/a/aerial_grass_rock) (Rob Tuytel) | 15 m | hillsides from 16–62 m on (light and dark only) |
 | `farRocks` | Poly Haven [aerial_rocks_02](https://polyhaven.com/a/aerial_rocks_02) (Rob Tuytel) | 50 m | rock faces from there on (light and dark only) |
 | `farCrags` | Poly Haven [aerial_rocks_04](https://polyhaven.com/a/aerial_rocks_04) (Rob Tuytel) | 80 m | the caldera's faces from there on (light and dark only) |
+| `farCanopy`, `farCedar` | own: our own broadleaves and cedars seen from above (`tools/blender/nature/canopy.py`, Cycles; 2026-12-26) | see `tools/surfaces/nature.json` | wooded mountains where no single tree is drawn any more |
 | `barkPine` | Poly Haven [pine_bark](https://polyhaven.com/a/pine_bark) (Dimitrios Savva) | 2 m | akamatsu, Fichte |
 | `barkCedar` | Poly Haven [japanese_cedar_bark](https://polyhaven.com/a/japanese_cedar_bark) (Charlotte Baglioni) | 1 m | sugi, hinoki |
 | `barkBeech` | Poly Haven [chinese_hackberry_bark](https://polyhaven.com/a/chinese_hackberry_bark) (Charlotte Baglioni) | 1.8 m | buna |
@@ -400,11 +401,12 @@ the species' proportions are from botanical descriptions and photographs used fo
 | `yabu` | an evergreen thicket shrub | all courses |
 | `sasa` | bamboo grass (笹) | the three passes (thickets and undergrowth) |
 | `kuzu` | creepers: kudzu (葛) over the passes' cuttings, as bramble under the motorway's trees (quality ultra) | all but Edwards |
+| `zoki` | a coppice of hornbeam, oak and maple (雑木) that leans out of the bank over the road (quality high and ultra; 2026-12-26) | the three passes |
 | `shida` | fern | the three passes |
 | `kusa` | grass tufts | all courses |
 | `susuki` | pampas grass / tall weeds | all courses |
 | `iwa` | four boulders (`iwa.py`: the shape, its three levels and its octahedral colour / normal map all come from one function; no bake) | the three passes |
-| `icho`, `keyaki`, `suzukake`, `sakura`, `kusu`, `shirakashi` | the street trees of Tokyo in summer leaf, pruned as beside a road: ginkgo (イチョウ), zelkova (ケヤキ), plane (プラタナス), cherry (ソメイヨシノ), camphor (クスノキ), evergreen oak (シラカシ); sheets: `docs/visuals/city-trees/` | Shinjuku |
+| `icho`, `keyaki`, `suzukake`, `sakura`, `kusu`, `shirakashi` | the street trees of Tokyo in summer leaf, pruned as beside a road: ginkgo (イチョウ), zelkova (ケヤキ), plane (プラタナス), cherry (ソメイヨシノ), camphor (クスノキ), evergreen oak (シラカシ); sheets: `docs/visuals/city-trees/` | Shinjuku: its streets, and since 2026-12-26 its parks, groves and yards (`city/parkGreen.ts`) |
 | `tsutsuji` | clipped azalea (ツツジ) of the planting strips | Shinjuku |
 
 The old procedural cedar (`treeGeometry`, `makeFoliageTexture`) and the bush / rock lumps (with the ambientCG
