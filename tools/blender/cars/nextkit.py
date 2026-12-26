@@ -258,11 +258,13 @@ def shade_all(made, closed=None):
     solid = lambda *off: pk.tree([o for (n, k, g), o in made.items() if k != 'lamp_cover' and n not in off], skip=('glass', 'lamp_cover'))
     bvh = solid('driver')
     share = pk.shade_paint([o for (n, k, g), o in made.items() if k in pk.PAINTS and n not in closed], bvh)
-    pk.shade_parts([o for (n, k, g), o in made.items() if not n.startswith(('wheel', 'spin', 'driver')) and k not in dark], lambda o: (bvh, 0.16))
+    parts = [(g, o) for (n, k, g), o in made.items() if not n.startswith(('wheel', 'spin', 'driver')) and k not in dark]
+    pk.shade_parts([o for g, o in parts if g != 'cabin'], lambda o: (bvh, 0.16))
+    pk.shade_parts([o for g, o in parts if g == 'cabin'], lambda o: (bvh, 0.22), power=0.85, inside=True)
     him = [o for (n, k, g), o in made.items() if n == 'driver']
     if him:
         full = solid()
-        pk.shade_parts(him, lambda o: (full, 0.16))
+        pk.shade_parts(him, lambda o: (full, 0.26), power=0.85, inside=True)
     # a wheel is shaded by itself and the arch over it, evenly round (it turns)
     for (n, k, g), o in made.items():
         if n.startswith(('wheel', 'spin')):
