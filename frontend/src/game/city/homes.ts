@@ -101,6 +101,18 @@ export function windows(l: Look, f: Plane, face: Face, from: number, H: number):
   return out;
 }
 
+/** where along a wall the stairs for a fire begin (m): at its one end or the other, moved so far that the door at each landing, 0.14 m on, stands on the pier between two windows where there is one */
+export function stairsFrom(l: Look, f: Plane, face: Face, H: number, end: boolean): number {
+  const first = end ? f.L - 3.9 : 0.4, panes = windows(l, f, face, 1, H).filter((q) => q.row === 1);
+  let best = first, least = Infinity;
+  for (let k = 0; k < 11; k++) {
+    const a = first + (end ? -0.25 : 0.25) * k, over = panes.reduce((n, q) => n + Math.max(0, Math.min(q.u1, a + 0.62) - Math.max(q.u0, a - 0.34)), 0) + 0.01 * k;
+    if (a < 0.4 || a > f.L - 3.9) break;
+    if (over < least) (least = over), (best = a);
+  }
+  return best;
+}
+
 /**
  * A wall whose ground lies over the building's own level: its windows on the ground floor begin over the earth and are the lower for it, as where a house is built into
  * a slope; where not half a metre of them is left there are none. (Until 12-26 there were none from half a metre on: more than a third of all the higher houses' walls
@@ -509,7 +521,7 @@ function flank(out: HomeOut, b: Building, l: Look, f: Plane, w: Wall, face: Face
   }
   if (stairs) {
     // stairs for a fire: two half flights to a storey, open to the air
-    const c = d.pick([GREY, IVORY, paint('#5d6f66', STUFF.paint), paint('#7a4a38', STUFF.paint)]), end = d.chance(0.5), a = end ? f.L - 3.9 : 0.4, e = a + 2.5, g = floor(a, 1);
+    const c = d.pick([GREY, IVORY, paint('#5d6f66', STUFF.paint), paint('#7a4a38', STUFF.paint)]), end = d.chance(0.5), a = stairsFrom(l, f, face, H, end), e = a + 2.5, g = floor(a, 1);
     const rows = storeysUnder(l, H);
     for (let row = 1; row < rows; row++) {
       const y0 = row === 1 ? g : floorOf(l, row - 1), y1 = floorOf(l, row), m = (y0 + y1) / 2;

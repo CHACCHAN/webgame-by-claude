@@ -8,7 +8,7 @@
 import { KIND, USE, type Building, type Wall } from '../format';
 import { CLAD } from '../cladding';
 import { FRONT, FRONTS, GALLERY, HAS, SKIN } from '../fronts';
-import { LEAF, bush, floorOf, groundUnit, groundUnits, laneStands, narrow, potted, storeysUnder, windows, type HomeOut, type Land, type Plan, type Side } from '../homes';
+import { LEAF, bush, floorOf, groundUnit, groundUnits, laneStands, narrow, stairsFrom, potted, storeysUnder, windows, type HomeOut, type Land, type Plan, type Side } from '../homes';
 import { pack565, type Face, type Look } from '../houses';
 import { Dice, STUFF, hash, outer, paint, type Paint } from '../mesh';
 import { Plane, glow } from '../shops';
@@ -317,6 +317,7 @@ export function relieve(out: ReliefOut, b: Building, l: Look, sides: Side[], pla
       hook++, out.hooks.push(f.x(at), f.zero + y, f.z(at), f.nx, f.nz, f.x(f.L - at), f.z(f.L - at), f.zero + a, f.zero + z);
       taken.push([at - 0.17, at + 0.17, a - 0.2, y + 0.12], [f.L - at - 0.17, f.L - at + 0.17, z - 0.2, y + 0.12]);
     }
+    const late: [number, number, number][] = [];
     const over = i === balcony ? balconyOf(out, l, f, face, d, e, age) : null;
     // (what is laid over or under a window ends at the frame of the door beside it)
     const beside = (row: number, a: number, z: number): [number, number] => (plan?.wall !== i || row || z < plan.u - DOOR || a > plan.u + DOOR ? [a, z] : (a + z) / 2 < plan.u ? [a, plan.u - DOOR] : [plan.u + DOOR, z]);
@@ -334,7 +335,8 @@ export function relieve(out: ReliefOut, b: Building, l: Look, sides: Side[], pla
         else if (rails && q.row > 0 && !under) r.on(f, 'sillrail', mid, q.y0 + 0.02, 0, { ...own, sx: wide - 0.02 });
       } else if (!balconied || q.row === 0) {
         if (face.front === FRONT.gallery && q.row) r.recess = { floor: floorOf(l, q.row), lid: floorOf(l, q.row) + l.storey - GALLERY.slab, deep: w.gap >= 4 ? 1.4 : 1.05, rim: 0.7, lamps: lampsOf(f, face) };
-        r.on(f, 'sill', mid, q.y0, 0, { ...own, sx: wide });
+        if (i === stairs && q.row) late.push([q.u0, q.u1, q.y0]);
+        else r.on(f, 'sill', mid, q.y0, 0, { ...own, sx: wide });
         if (face.front === FRONT.gallery) barred && r.on(f, 'grate', mid, q.y0 + 0.01, 0, { ...own, sx: wide, sy: tall - 0.02 });
         else if (small || face.front === FRONT.blank || face.front === FRONT.flats) {
           if (q.row === 0 && wide < 2.6) r.on(f, 'grate', mid, q.y0 + 0.01, 0, { ...own, sx: wide, sy: tall - 0.02 });
@@ -385,6 +387,8 @@ export function relieve(out: ReliefOut, b: Building, l: Look, sides: Side[], pla
     } else {
       if (i !== stairs && !plan) taken.push(...ribs(out, l, side, depth, turns(sides, i, depth.ledge && depth.ledge + depth.pier), age, taken));
       const doors: number[] = [], climb = flank(out, b, l, f, w, face, d, e, shop, H, i === stairs, floor, age, sparse, list, taken, doors);
+      // (the sills beside the stairs for a fire end at the frames of its doors)
+      for (const [u0, u1, y] of late) for (const [p, q] of climb ? [[u0, Math.min(u1, climb[0] + 0.15)], [Math.max(u0, climb[0] + 1.13), u1]] : [[u0, u1]]) if (q - p > 0.15) r.on(f, 'sill', (p + q) / 2, y, 0, { tint: frame, dirt: age * 0.7, sx: q - p });
       if ((narrow(w) || (face.front === FRONT.blank && w.street <= 4)) && !shop && !balconied && face.front !== FRONT.gallery && l.front !== FRONT.curtain && face.front !== FRONT.curtain) lane(r, { f, l, face, lid: l.ground, H, age, doors, rare: narrow(w) ? 0 : 3, kitchen: l.life > 0.35 && b.use !== USE.flats && b.use !== USE.house && b.use !== USE.office, roomy: w.gap >= 4 && !(face.has & HAS.home), stands, floor, taken, cap: capOf(l), clear: (u0, u1, y0 = 0, y1 = H) => u0 > 0.06 && u1 < f.L - 0.06 && taken.every(([p, q, a, z]) => u1 < p || u0 > q || y1 < a || y0 > z) && !list.some((q) => q.u0 - 0.05 < u1 && q.u1 + 0.05 > u0 && q.y0 - 0.08 < y1 && q.y1 + 0.08 > y0) }, new Dice(face.seed * 911 + Math.round(f.L * 100) + 3));
       if (balconied) balconies(out, l, side, style, age, land, climb);
       else if (face.front === FRONT.gallery) access(out, l, side, style, age, land, climb);
@@ -597,7 +601,11 @@ function service(out: ReliefOut, l: Look, f: Plane, face: Face, floor: (u: numbe
       for (const x of [a, a + wide - 0.06]) f.box(solids, x, x + 0.06, y, y + 2.12, 0, 0.055, post);
       f.box(solids, a, a + wide, y + 2.06, y + 2.12, 0, 0.056, post, 63);
       for (let i = 0; i < n; i++) r.on(f, 'shaft', a + 0.06 + (i + 0.5) * leaf, y + 0.03, 0, { tint: steel, dirt, sx: leaf / 0.47, sy: 1.02, sz: 1.3 });
-      if (g + 2.75 < lid) r.on(f, 'lamp', m, y + 2.3, 0, { tint: GREY, dirt });
+      // (a back door in a lane has its tube: often the only light there)
+      if (close && g + 2.75 < lid && e.chance(0.65)) {
+        const c = (e.chance(0.75) ? COOL : WARM).slice(0, 3) as [number, number, number];
+        r.on(f, 'tube', m, y + 2.4, 0.09, { tint: c }), glow(out.glows, f, m, 0.3, y + 2.3, 0.15, c, 0.3);
+      } else if (g + 2.75 < lid) r.on(f, 'lamp', m, y + 2.3, 0, { tint: GREY, dirt });
       r.stain(f, e.chance(0.5) ? STAIN.rust : STAIN.damp, m, y + 0.1, wide * 0.9, 0.7, age * 0.6);
     } else if (k < 0.6) {
       f.box(solids, m - 0.5, m + 0.4, g - 0.1, g + 0.09, 0.08, 0.5, CONCRETE), unit(r, f, m - 0.05, g + 0.09, 0.12, e, age, Math.min(lid - 0.3, g + e.range(1.9, 2.7)), m + 0.44);
@@ -657,7 +665,7 @@ function flank(out: ReliefOut, b: Building, l: Look, f: Plane, w: Wall, face: Fa
     }
     if (stairs) {
       // stairs for a fire: two half flights to a storey, open to the air, a door at each landing
-      const c = d.pick([GREY, IVORY, '#5d6f66', '#7a4a38']), end = d.chance(0.5), a = end ? f.L - 3.9 : 0.4, z = a + 2.5, near = a + 0.6, g = floor(a, 1), post = paint(c, STUFF.paint), n = storeysUnder(l, H);
+      const c = d.pick([GREY, IVORY, '#5d6f66', '#7a4a38']), end = d.chance(0.5), a = stairsFrom(l, f, face, H, end), z = a + 2.5, near = a + 0.6, g = floor(a, 1), post = paint(c, STUFF.paint), n = storeysUnder(l, H);
       taken.push([a - 0.5, z + 1.1, -9, H]), (climb = [a - 0.5, z + 1.1]);
       for (let row = 1; row < n; row++) {
         const y0 = row === 1 ? g : floorOf(l, row - 1), y1 = floorOf(l, row), mid = (y0 + y1) / 2;
