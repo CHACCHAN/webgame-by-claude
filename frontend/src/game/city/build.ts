@@ -27,7 +27,7 @@ import { layJobs } from './roadJobs';
 import { azaleas, beds, treeRows, treesOf, STREET_TREES, type Tree } from './planting';
 import { addRailway, addRailwayFar, beds as trackBeds } from './railway';
 import type { Boards } from './signs';
-import { addHoardings, addNoses, addStations } from './squares';
+import { addHoardings, addNoses, addStations, hoarded } from './squares';
 import { LAMP, addRun, addThing, type StreetOut } from './street';
 import { addStructures } from './structures';
 import { Spots } from './things/spots';
@@ -105,6 +105,16 @@ export interface Lighting {
   finer?: boolean;
 }
 
+/** the outlines of the houses in tile `k` of a sheet and in those round it (cm, from the tile's corner) */
+function outlines(sheet: Sheet, k: number): number[][] {
+  const list: number[][] = [], i = k % PER, j = Math.floor(k / PER);
+  for (let b = Math.max(0, j - 1); b <= Math.min(PER - 1, j + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(PER - 1, i + 1); a++) {
+    const X = (a - i) * TILE * 100, Z = (b - j) * TILE * 100;
+    for (const h of sheet.tiles[b * PER + a]?.buildings ?? []) if (h.build !== 3) list.push(a === i && b === j ? h.ring : h.ring.map((v, q) => v + (q & 1 ? Z : X)));
+  }
+  return list;
+}
+
 /**
  * `planted`: with its trees and azaleas and what they stand in; without them its hedges are plain bodies and `things` is empty.
  * `strewn`: with what stands loosely before its houses; without it the lit stands and the pots there are part of the walls.
@@ -174,7 +184,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     if (planted && r.t === RUN.hedge) azaleas(r, on, seed ^ (i * 104729), things);
     put(on);
   }
-  addHoardings(street, tile.borders, over, out.stops), addNoses(street, tile.borders, over), addStations(street, corner, TILE, over, out.stops), put(over);
+  addHoardings(street, tile.borders, over, out.stops, tile.borders.some(hoarded) ? outlines(sheet, k) : []), addNoses(street, tile.borders, over), addStations(street, corner, TILE, over, out.stops), put(over);
   if (relief) drops(relief, street.wires, hooks, tile.props.filter((p) => p.t === PROP.pole && p.level === LEVEL.ground).map((p) => [p.x / 100, over(p.x / 100, p.z / 100), p.z / 100]), tile.buildings);
   const above = (x: number, z: number) => (land.kind(x, z) === KIND.void ? null : over(x, z)), roof = roofUnder(above), at = (y: number) => put(() => y);
   addStructures(out, { m, at: above }, floors, tile.parts, daylight), addPortals(out, fronts, roof), addClosed(out, street, tile.parts, at);

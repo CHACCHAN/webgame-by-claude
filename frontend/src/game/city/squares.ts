@@ -105,10 +105,16 @@ const cross = ([x, , z]: V3, dx: number, dz: number, top: number, foot: number, 
 // ---- hoardings
 
 /** m: how high a site's hoarding is, how far from the edge it stands, how wide a sheet of it is */
-const HOARD = { high: 3, in: 0.12, sheet: 0.5, least: 7 } as const;
+const HOARD = { high: 3, in: 0.12, sheet: 0.5, least: 7, house: 4 } as const;
 /** the bands and notices on it */
 const CREAM = paint('#d7d6cc', STUFF.worn), SAFE = paint('#1f7a4b', STUFF.paint), JOINT = paint('#8d8f8a', STUFF.worn), GREY = paint('#b9bcb8', STUFF.worn);
 
+/** is (x, z) in this outline? */
+const within = (r: readonly number[], x: number, z: number) => {
+  let odd = false;
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) odd = !odd;
+  return odd;
+};
 /** whether an edge of a site has a hoarding: a street, a pavement or an open yard on its other side, and some length */
 export function hoarded(b: Border): boolean {
   const left = b.left === KIND.site, other = left ? b.right : b.left, n = b.pts.length / 2;
@@ -121,9 +127,10 @@ export function hoarded(b: Border): boolean {
 /**
  * White steel sheets round a building site, wherever a street or a pavement runs along it: folded at every half metre, on a
  * foot of planks, a pipe behind their top, a stripe, notices; and in a long side the gate the lorries use, folded steel from
- * post to post. `y`: the ground (m); `stops`: what one runs into.
+ * post to post. `y`: the ground (m); `stops`: what one runs into. None before a house (`houses`: outlines, cm) that stands within four metres
+ * of the edge: the survey calls the whole lot a site, and the shops in it are open.
  */
-export function addHoardings(o: StreetOut, borders: readonly Border[], y: (x: number, z: number) => number, stops: number[]) {
+export function addHoardings(o: StreetOut, borders: readonly Border[], y: (x: number, z: number) => number, stops: number[], houses: readonly (readonly number[])[] = []) {
   const hang = hanging({ walls: o.faces });
   for (const b of borders) {
     if (!hoarded(b)) continue;
@@ -139,12 +146,14 @@ export function addHoardings(o: StreetOut, borders: readonly Border[], y: (x: nu
       if (L < 0.6) continue;
       // u along the edge, v out of the site; the site lies to the left of a → b (ez, −ex) or to its right
       const tx = ex / L, tz = ez / L, side = s, X = ax + tz * s * HOARD.in, Z = az - tx * s * HOARD.in, g0 = y(X + tx * 0.05, Z + tz * 0.05), g1 = y(X + tx * (L - 0.05), Z + tz * (L - 0.05));
-      const m = Math.max(1, Math.round(L / HOARD.sheet)), w = L / m, wide = !gate && L > 14 ? 6 : 0, gu = wide ? seed.range(2, L - wide - 2) : 0, from = Math.round(gu / w), to = wide ? from + Math.round(wide / w) : -1;
+      const m = Math.max(1, Math.round(L / HOARD.sheet)), w = L / m, bare = Array.from({ length: m }, (_, k) => { const u = (k + 0.5) * w, q = (v: number) => houses.some((r) => within(r, 100 * (X + tx * u + tz * side * v), 100 * (Z + tz * u - tx * side * v))); return !q(0.4) && !q(1.2) && !q(2.5) && !q(HOARD.house); });
+      const wide = !gate && L > 14 && bare.every(Boolean) ? 6 : 0, gu = wide ? seed.range(2, L - wide - 2) : 0, from = Math.round(gu / w), to = wide ? from + Math.round(wide / w) : -1;
       /** a place on it: v m out towards the street */
       const at = (u: number, h: number, v: number): V3 => [X + tx * u - tz * side * v, g0 + ((g1 - g0) * u) / L + h, Z + tz * u + tx * side * v];
       const face = (u0: number, u1: number, h0: number, h1: number, v: number, c: Paint, out: Solids = o.tall) => (side > 0 ? out.quad(at(u0, h0, v), at(u1, h0, v), at(u1, h1, v), at(u0, h1, v), c) : out.quad(at(u1, h0, v), at(u0, h0, v), at(u0, h1, v), at(u1, h1, v), c));
       const both = (u0: number, u1: number, h0: number, h1: number, v: number, c: Paint) => (face(u0, u1, h0, h1, v, c), side > 0 ? o.tall.quad(at(u1, h0, v - 0.03), at(u0, h0, v - 0.03), at(u0, h1, v - 0.03), at(u1, h1, v - 0.03), c) : o.tall.quad(at(u0, h0, v - 0.03), at(u1, h0, v - 0.03), at(u1, h1, v - 0.03), at(u0, h1, v - 0.03), c));
-      const hi = HOARD.high, runs = wide ? [[0, from], [to, m]] : [[0, m]];
+      const hi = HOARD.high, runs: [number, number][] = wide ? [[0, from], [to, m]] : [];
+      if (!wide) for (let k = 0, k0 = 0; k <= m; k++) if (k === m || !bare[k]) k - k0 > 2 || k - k0 === m ? runs.push([k0, k]) : 0, (k0 = k + 1);
       for (const [k0, k1] of runs) {
         if (k1 <= k0) continue;
         both(k0 * w, k1 * w, 0.12, hi, 0, white), face(k0 * w, k1 * w, -0.1, 0.14, 0.012, WOOD, o.low);
@@ -178,8 +187,7 @@ export function addHoardings(o: StreetOut, borders: readonly Border[], y: (x: nu
         }
         stops.push(...(side < 0 ? [...at(u0, 0, 0), ...at(u1, 0, 0)] : [...at(u1, 0, 0), ...at(u0, 0, 0)]).filter((_, q) => q !== 1 && q !== 4), Math.min(g0, g1) - 0.4, Math.max(g0, g1) + hi);
       }
-      const q = at(L, 0, -0.02);
-      rounded(o.tall, q[0], q[2], q[1] - 0.05, q[1] + hi + 0.02, 0.09, 0.09, tx, tz, 0.01, GREY, 0.01);
+      for (const [, k1] of runs) { const q = at(k1 * w, 0, -0.02); rounded(o.tall, q[0], q[2], q[1] - 0.05, q[1] + hi + 0.02, 0.09, 0.09, tx, tz, 0.01, GREY, 0.01); }
     }
   }
 }

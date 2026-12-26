@@ -68,6 +68,15 @@ describe('hoardings', () => {
       expect(long).toBeCloseTo(20, 1);
     }
   });
+  it('leave the front of a house open that stands in the lot', () => {
+    const stops: number[] = [];
+    // (its front runs 1 m behind the edge, from 6 m to 14 m along it)
+    addHoardings(out(), [edge(KIND.pavement, KIND.site, 20)], () => 5, stops, [[600, 100, 1400, 100, 1400, 900, 600, 900]]);
+    const spans: number[][] = [];
+    for (let i = 0; i < stops.length; i += 6) spans.push([stops[i], stops[i + 2]].sort((a, b) => a - b));
+    expect(spans.length).toBe(2);
+    for (const [a, b] of spans) expect(b <= 6.01 || a >= 13.99).toBe(true);
+  });
 });
 
 describe.skipIf(!packed)('the squares before the stations', () => {
