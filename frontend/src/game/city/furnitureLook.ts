@@ -1,4 +1,5 @@
 import { Fn, If, abs, atan, clamp, dFdx, dFdy, float, floor, fract, max, min, mix, select, smoothstep, step, texture, vec2, vec3, vec4 } from 'three/tsl';
+import { gathering, grain } from '../render/grain';
 import { layerTexture } from '../render/surfaceTextures';
 import { STUFF } from './mesh';
 
@@ -42,11 +43,19 @@ function drawn({ look, stuff, paint, g, L, Lx, Ly, albedo, rough, metal }: Look)
   // round a pole: the bearing (0 … 1), and its steps, which run on over the seam where it begins again
   const own: N = look.mul(255).toVar(), h: N = own.x.mul(16 / 255).toVar(), t: N = atan(g.x, g.z).div(6.28318).toVar(), whole = (v: N): N => fract(v.add(0.5)).sub(0.5);
   const dx: N = vec2(whole(dFdx(t)), dFdx(h)).toVar(), dy: N = vec2(whole(dFdy(t)), dFdy(h)).toVar(), px: N = max(max(abs(dx.x), abs(dy.x)), max(abs(dx.y), abs(dy.y))).add(1e-5).toVar();
-  const level: N = abs(g.y).greaterThan(0.7), east: N = abs(g.x).greaterThan(abs(g.z)), on = (v: N): N => select(level, v.xz, select(east, v.zy, v.xy));
+  // (round a post the one side's place gives way to the other's by chance, a hand's breadth: at one bearing there was a line down every post)
+  const level: N = abs(g.y).greaterThan(0.7), east: N = abs(g.x).greaterThan(abs(g.z).add(grain().sub(0.5).mul(gathering).mul(0.5))), on = (v: N): N => select(level, v.xz, select(east, v.zy, v.xy));
   const p: N = on(L).toVar(), qx: N = vec2(0, 0).toVar(), qy: N = vec2(0, 0).toVar();
   // (what goes only into `.grad` must be set by hand before the branches, or the second one reads 0)
   qx.assign(on(Lx)), qy.assign(on(Ly));
   const m = (size: number, off = 0): N => (texture(macro, p.div(size).add(off)) as N).grad(qx.div(size), qy.div(size));
+  // (drawn out downwards: what the rain has run down there)
+  const down = (size: number, off: number, by: number): N => (texture(macro, p.mul(vec2(1 / size, by / size)).add(off)) as N).grad(qx.mul(vec2(1 / size, by / size)), qy.mul(vec2(1 / size, by / size)));
+  // what one sees of metal and paint within reach of the hand: dust and pores of half a millimetre (−1 … 1), and hairlines where keys, handlebars and ladders went along
+  const close = (): [N, N] => {
+    const far: N = max(qx.length(), qy.length()), dust: N = clamp((texture(concrete, p.div(0.55)) as N).grad(qx.div(0.55), qy.div(0.55)).r.sub(0.724).mul(26), -1, 1).toVar();
+    return [dust, smoothstep(0.022, 0.004, abs(down(0.13, 0.77, 0.07).b.sub(0.56))).mul(smoothstep(0.55, 0.8, m(0.37, 0.15).r)).mul(smoothstep(0.0022, 0.0007, far)).toVar()];
+  };
   If(abs(stuff.sub(STUFF.pole)).lessThan(0.5), () => {
     const seed: N = floor(own.y.add(0.5)).toVar(), which: N = own.z, s: N = seed.mul(0.137);
     const at = (a: number, b: number, off: N): N => (texture(macro, vec2(t.mul(a), h.div(b)).add(vec2(off, off.mul(2.3)))) as N).grad(dx.mul(vec2(a, 1 / b)), dy.mul(vec2(a, 1 / b)));
@@ -54,7 +63,7 @@ function drawn({ look, stuff, paint, g, L, Lx, Ly, albedo, rough, metal }: Look)
     If(which.lessThan(0.5), () => {
       // ---- concrete, spun in a mould of two halves: a ridge down either side; darker where the rain runs, and at its foot
       const c: N = mix(vec3(0.33, 0.325, 0.305), vec3(0.42, 0.41, 0.385), fract(s.mul(3.7))).mul(fine.mul(0.55).add(1)).toVar();
-      c.mulAssign(blot.r.mul(0.5).add(0.76)), c.mulAssign(float(1).sub(smoothstep(0.52, 0.85, run.g).mul(0.42)));
+      c.mulAssign(blot.r.mul(0.16).add(0.92)), c.mulAssign(float(1).sub(smoothstep(0.52, 0.85, run.g).mul(0.42)));
       const q: N = fract(t.sub(s).mul(2)), off: N = min(q, float(1).sub(q)).mul(0.48).toVar();
       c.mulAssign(float(1).add(smoothstep(px.add(0.004), 0.002, off).mul(0.22)).sub(smoothstep(px.add(0.006), 0, abs(off.sub(0.011))).mul(0.3)));
       // (rust from the steps and the bands, in thin runs)
@@ -82,22 +91,29 @@ function drawn({ look, stuff, paint, g, L, Lx, Ly, albedo, rough, metal }: Look)
       albedo.assign(c.mul(float(1).sub(smoothstep(px.add(0.006), 0.003, q).mul(0.6)))), rough.assign(0.55), metal.assign(0);
     });
   }).ElseIf(abs(stuff.sub(STUFF.galv)).lessThan(0.5), () => {
-    // ---- zinc: its flowers have gone dull, white where water stands, rust where it is used up
+    // ---- zinc: its flowers have gone dull, a little dirt runs down it; rust only here and there, a finger's breadth. (Until 12-26 the
+    // slow noise weighed more than the fine one: whole patches a third of a sign's back across were rust.)
     const a: N = m(0.21).toVar(), b: N = m(1.9, 0.3).toVar();
-    const spots: N = smoothstep(0.84, 0.95, a.b.mul(0.45).add(b.b.mul(0.6))).toVar();
-    albedo.assign(mix(paint.mul(a.r.mul(0.26).add(0.8)).mul(b.g.mul(0.26).add(0.82)), vec3(0.17, 0.085, 0.04), spots.mul(0.7)));
-    rough.assign(clamp(a.g.mul(0.3).add(0.36).add(spots.mul(0.4)), 0.2, 0.95)), metal.assign(float(0.55).mul(float(1).sub(spots)));
+    const spots: N = smoothstep(0.955, 1, a.b.mul(0.72).add(b.b.mul(0.28))).toVar(), wet: N = smoothstep(0.62, 1, down(0.27, 0.55, 0.07).g).toVar();
+    albedo.assign(mix(paint.mul(a.r.mul(0.14).add(0.9)).mul(b.g.mul(0.1).add(0.93)).mul(float(1).sub(wet.mul(0.16))), vec3(0.2, 0.13, 0.08), spots.mul(0.5)));
+    const [dust, line] = close();
+    albedo.mulAssign(dust.mul(0.13).add(1).add(line.mul(0.3)));
+    rough.assign(clamp(a.g.mul(0.18).add(0.42).add(spots.mul(0.3)).add(dust.mul(0.09)).sub(line.mul(0.12)), 0.2, 0.95)), metal.assign(float(0.55).mul(float(1).sub(spots)));
   }).ElseIf(abs(stuff.sub(STUFF.worn)).lessThan(0.5), () => {
     // ---- paint: thin and dull on what is turned to the sky, chipped, the rust creeping under its edges, grime where nobody wipes
-    const a: N = m(0.27).toVar(), b: N = m(0.083, 0.2).toVar(), slow: N = m(2.3, 0.6).toVar();
+    const a: N = m(0.27).toVar(), b: N = m(0.083, 0.2).toVar(), slow: N = m(2.3, 0.6).toVar(), wet: N = down(0.31, 0.4, 0.09).g.toVar();
     // (what is red is a post box, a hydrant's sign: looked after, painted anew)
     const kept: N = smoothstep(0.2, 0.4, paint.r.sub(paint.g)).mul(0.1);
-    const n: N = a.b.mul(0.5).add(b.g.mul(0.28)).add(slow.b.mul(0.34)).sub(kept).toVar(), chip: N = smoothstep(0.845, 0.87, n).toVar(), creep: N = smoothstep(0.76, 0.86, n).toVar();
-    const c: N = paint.mul(slow.r.mul(0.3).add(0.84)).toVar();
-    c.assign(mix(c, vec3(0.13, 0.115, 0.095), smoothstep(0.45, 0.95, slow.g.mul(0.55).add(a.r.mul(0.55))).mul(0.4)));
-    c.assign(mix(c, vec3(0.24, 0.115, 0.05), creep.mul(0.45)));
-    c.assign(mix(c, mix(vec3(0.115, 0.052, 0.026), vec3(0.2, 0.19, 0.18), smoothstep(0.5, 0.8, b.r)), chip));
-    albedo.assign(c), rough.assign(mix(a.g.mul(0.22).add(0.32), float(0.82), max(chip, creep.mul(0.5)))), metal.assign(0);
+    // (one chip in a few hundred of its surface, a centimetre across. Until 12-26 it was one in twenty, in heaps as wide as a hand: a cabinet
+    // looked shot at)
+    const n: N = a.b.mul(0.42).add(b.g.mul(0.42)).add(slow.b.mul(0.16)).sub(kept).toVar(), chip: N = smoothstep(0.908, 0.925, n).toVar(), creep: N = smoothstep(0.87, 0.92, n).toVar();
+    const c: N = paint.mul(slow.r.mul(0.14).add(0.92)).mul(a.r.mul(0.05).add(0.975)).toVar();
+    c.assign(mix(c, vec3(0.13, 0.115, 0.095), smoothstep(0.5, 1, wet.mul(0.7).add(slow.g.mul(0.42))).mul(0.3)));
+    c.assign(mix(c, vec3(0.26, 0.14, 0.07), creep.mul(0.4)));
+    c.assign(mix(c, mix(vec3(0.16, 0.075, 0.04), vec3(0.3, 0.29, 0.27), smoothstep(0.45, 0.7, b.r)), chip));
+    const [dust, line] = close();
+    c.mulAssign(dust.mul(0.08).add(1)), c.assign(mix(c, c.mul(0.7).add(0.1), line.mul(0.5)));
+    albedo.assign(c), rough.assign(mix(clamp(a.g.mul(0.22).add(0.32).add(dust.mul(0.08)).add(line.mul(0.15)), 0.2, 0.9), float(0.82), max(chip, creep.mul(0.5)))), metal.assign(0);
   });
 }
 
