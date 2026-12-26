@@ -599,6 +599,16 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
   };
   const take = (a: number, b: number, y: number, z: number) => void used.push([a - 0.06, b + 0.06, y - 0.06, z + 0.06]);
   crown(out, f, l, w, top, take), glassStrip(out, f, l, w, top, free, take), frontBoards(out, f, l, w, top, free, take);
+  // (a wide house of bars lets by the staircase: more masts along its front, on the piers between the bays, as high as the wall is free there)
+  const masts: [number, number][] = (both ? [0.3, L - 0.3] : mast ? [left ? 0.3 : L - 0.3] : []).map((u) => [u, 99]);
+  if (night && !homes && n >= 3 && L > 11) {
+    const own = new Dice(l.seed * 71 + Math.round(L * 100) + 19), bays = Math.max(1, Math.round(L / l.bay));
+    for (let k = 1; k < bays; k++) {
+      const u = (k * L) / bays, y0 = Math.max(3.3, l.ground + 0.1), y1 = Math.min(99, ...used.filter(([a, b, , z]) => a < u + 0.25 && b > u - 0.25 && z > y0).map(([, , y]) => y - 0.2));
+      if (u < 3 || L - u < 3 || !own.chance(0.8 * life) || masts.some(([p]) => Math.abs(p - u) < 5.5) || y1 - y0 < 3.2) continue;
+      masts.push([u, y1]), used.push([u - 0.2, u + 0.2, y0 - 0.1, y1]);
+    }
+  }
   if (!homes && life > 0.62 && n >= 3) {
     // ---- a panel that covers a storey, windows and all: who has two floors of tables to fill
     const S = Math.min(3.4, H * 1.02, L * 0.55);
@@ -632,8 +642,8 @@ export function frontSigns(out: FrontOut, f: Plane, l: Look, w: Wall, top: numbe
     else { const [r, i] = named(out, f, mid, d.pick(night ? NIGHT : DAY)); flat(r, i, mid - q, mid + q, y, h); }
   }
   // ---- the mast of projecting signs
-  if (mast) for (const side of both ? [true, false] : [left]) {
-    const u = side ? 0.3 : L - 0.3, W = Math.min(1.15, 0.72 + n * 0.05), t = 0.13, o0 = 0.16, o1 = o0 + W, y0 = Math.max(3.3, l.ground + 0.1), y1 = Math.min(top - 0.4, y0 + (night ? 3 + H * (n - 2) : 2.2 + H * Math.min(2, n - 2)));
+  for (const [u, end] of masts) {
+    const W = Math.min(1.15, 0.72 + n * 0.05), t = 0.13, o0 = 0.16, o1 = o0 + W, y0 = Math.max(3.3, l.ground + 0.1), y1 = Math.min(top - 0.4, end - 0.4, y0 + (night ? 3 + H * (n - 2) : 2.2 + H * Math.min(2, n - 2)));
     let y = y0;
     // one shop's long sign, two of them, or the house's tenants: a plate or two for every floor that lets
     const titles = d.chance(0.7) ? (night && d.chance(0.22) ? 2 : 1) : 0, squat = d.range(0.47, 0.6);
