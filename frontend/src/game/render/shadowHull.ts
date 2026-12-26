@@ -89,9 +89,59 @@ interface Part {
   tyre: boolean;
 }
 
+/**
+ * What closes a car's body to the sun. Its paint is a shell of one side, drawn into the map with its back: the sun that goes in through the
+ * near side of a bumper came out under its lip, and behind the round tail lamps, which throw no shadow, stood two holes. On the road
+ * that was a thin dotted line with a lit sliver beside it along the foot of the shadow, and bright ovals in the middle of it. So the lower
+ * shell and the lamps are there once more, a finger behind their own surface (nothing shades itself then), with both sides.
+ */
+const LID = { behind: 0.02, below: 0.5, paint: /^(paint|accent)$/, lamps: /^(headlight|taillight)$/ };
+
+/** an attribute's numbers as they lie, and what makes metres (or a direction) of them */
+function numbers(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) {
+  const [stride, first] = 'isInterleavedBufferAttribute' in a ? [a.data.stride, a.offset] : [a.itemSize, 0];
+  return { data: a.array, stride, first, by: a.normalized ? (a.array instanceof Int16Array ? 1 / 32767 : a.array instanceof Int8Array ? 1 / 127 : NaN) : 1 };
+}
+
+/** the triangles of the lid, in the body's own frame; `meshes`: the paint and the lamps of the body (`rows`, `count`: their corners and how many) */
+function lidOf(meshes: THREE.Mesh[], toPivot: THREE.Matrix4) {
+  const room = meshes.reduce((n, m) => n + m.geometry.attributes.position.count, 0), rows = new Float32Array(room * 3);
+  const index = new Uint32Array(meshes.reduce((n, m) => n + (m.geometry.index?.count ?? 0), 0));
+  const matrix = new THREE.Matrix4(), turn = new THREE.Matrix3();
+  let count = 0, length = 0;
+  for (const m of meshes) {
+    const { position, normal } = m.geometry.attributes, ix = m.geometry.index?.array, all = named(m, (x) => LID.lamps.test(x));
+    if (!normal || !ix) continue;
+    const e = matrix.multiplyMatrices(toPivot, m.matrixWorld).elements, t = turn.getNormalMatrix(matrix).elements, p = numbers(position), q = numbers(normal);
+    if (!(p.by > 0) || !(q.by > 0)) continue;
+    const place = new Int32Array(position.count);                                      // (−1: too high; 0: not met yet; else its row + 1)
+    if (!all) for (let i = 0, k = p.first; i < position.count; i++, k += p.stride) if ((e[1] * p.data[k] + e[5] * p.data[k + 1] + e[9] * p.data[k + 2]) * p.by + e[13] >= LID.below) place[i] = -1;
+    const corner = (i: number) => {
+      if (place[i]) return place[i] - 1;
+      const k = p.first + i * p.stride, x = p.data[k] * p.by, y = p.data[k + 1] * p.by, z = p.data[k + 2] * p.by;
+      const l = q.first + i * q.stride, a = q.data[l], b = q.data[l + 1], c = q.data[l + 2];
+      const nx = t[0] * a + t[3] * b + t[6] * c, ny = t[1] * a + t[4] * b + t[7] * c, nz = t[2] * a + t[5] * b + t[8] * c, back = LID.behind / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+      rows[3 * count] = e[0] * x + e[4] * y + e[8] * z + e[12] - nx * back;
+      rows[3 * count + 1] = e[1] * x + e[5] * y + e[9] * z + e[13] - ny * back;
+      rows[3 * count + 2] = e[2] * x + e[6] * y + e[10] * z + e[14] - nz * back;
+      place[i] = ++count;
+      return count - 1;
+    };
+    for (let i = 0; i < ix.length; i += 3) {
+      const a = ix[i], b = ix[i + 1], c = ix[i + 2];
+      if (place[a] < 0 || place[b] < 0 || place[c] < 0) continue;
+      index[length] = corner(a);
+      index[length + 1] = corner(b);
+      index[length + 2] = corner(c);
+      length += 3;
+    }
+  }
+  return { rows, count, index, length };
+}
+
 /** Write directly to the merged buffers. These meshes have no attributes besides position in a shadow. */
-function join(parts: Part[], toPivot: THREE.Matrix4, car: boolean) {
-  let vertices = 0, indices = 0;
+function join(parts: Part[], toPivot: THREE.Matrix4, car: boolean, lid: ReturnType<typeof lidOf> | null) {
+  let vertices = lid?.count ?? 0, indices = lid?.length ?? 0;
   for (const { mesh } of parts) {
     const g = mesh.geometry;
     vertices += g.attributes.position.count;
@@ -127,6 +177,10 @@ function join(parts: Part[], toPivot: THREE.Matrix4, car: boolean) {
     }
     offset += a.count;
     start += n;
+  }
+  if (lid) {
+    position.set(lid.rows.subarray(0, 3 * lid.count), 3 * offset);
+    for (let i = 0; i < lid.length; i++) index[start + i] = offset + lid.index[i];
   }
   return welded(position, index, car);
 }
@@ -230,14 +284,16 @@ function hullsFor(source: HullSource) {
   // the parts that go into a hull: those that throw a shadow now, as they are, and are shown (under the clone's
   // root, which the hull hangs under too), where the model has them under the node that moves them
   const car = moved === CAR_MOVED;
-  const picked: Part[] = [];
+  const picked: Part[] = [], shell: THREE.Mesh[] = [];
   const rel = new THREE.Matrix4(), relClone = new THREE.Matrix4();
   template.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
     const at = pathOf(template, m);
     const c = follow(clone, at) as THREE.Mesh | undefined;
-    if (!c || !c.isMesh || c.geometry !== m.geometry || !c.castShadow || !throwsAlone(c)) return;
+    if (!c || !c.isMesh || c.geometry !== m.geometry) return;
+    if (car && m.parent?.name === 'body' && !Array.isArray(c.material) && !c.material.transparent && (LID.paint.test(c.material.name) ? c.material.side === THREE.FrontSide : LID.lamps.test(c.material.name))) shell.push(m);
+    if (!c.castShadow || !throwsAlone(c)) return;
     for (let x: THREE.Object3D | null = c; x && x !== clone; x = x.parent) if (!x.visible) return;
     let pivot: THREE.Object3D = m.parent ?? template;
     while (pivot !== template && pivot.parent && !moved?.test(pivot.name)) pivot = pivot.parent;
@@ -266,13 +322,14 @@ function hullsFor(source: HullSource) {
   const out: Hull[] = [];
   const toPivot = new THREE.Matrix4();
   for (const g of groups.values()) {
+    const { pivot, side, shadowSide } = g.parts[0];
+    const closed = shell.length > 0 && pivot.name === 'body' && side === THREE.DoubleSide && shadowSide === null;
     // (one part alone is no saving)
-    if (g.parts.length < 2) continue;
+    if (g.parts.length < 2 && !closed) continue;
     let hull = made.get(g.key);
     if (hull === undefined) {
-      const { pivot, side, shadowSide } = g.parts[0];
       toPivot.copy(pivot.matrixWorld).invert();
-      const geometry = join(g.parts, toPivot, car);
+      const geometry = join(g.parts, toPivot, car, closed ? lidOf(shell, toPivot) : null);
       // Cull by the hull's sphere. Leave the waiting room's name-tag box to the visible parts.
       geometry.computeBoundingSphere();
       geometry.boundingBox = new THREE.Box3();

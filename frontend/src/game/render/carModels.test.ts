@@ -49,6 +49,39 @@ const meshes = (root: THREE.Object3D) => {
   return list;
 };
 
+/**
+ * m² of level ground that lie behind the vehicle as the sun sees it and yet get light, because three.js draws a part of one side into
+ * the map with its back only (counted on squares of 1 cm).
+ */
+function leaks(root: THREE.Object3D, sun: THREE.Vector3) {
+  const wide = 1000, hidden = new Uint8Array(wide * wide), drawn = new Uint8Array(wide * wide);
+  const wheel = new THREE.Matrix4(), t = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], e = new THREE.Vector3(), f = new THREE.Vector3();
+  for (const m of meshes(root)) {
+    if (!m.castShadow) continue;
+    const { position, wheelPart } = m.geometry.attributes, ix = m.geometry.index!, { side, shadowSide } = m.material;
+    for (let i = 0; i < ix.count; i += 3) {
+      t.forEach((v, j) => {
+        const k = ix.getX(i + j);
+        v.fromBufferAttribute(position, k);
+        if (wheelPart) v.applyMatrix4(wheel.fromArray(m.userData.wheelMatrices, wheelPart.getX(k) * 16));
+        v.applyMatrix4(m.matrixWorld);
+      });
+      const lit = e.subVectors(t[1], t[0]).cross(f.subVectors(t[2], t[0])).dot(sun) > 0;
+      const shown = shadowSide === null ? side === THREE.DoubleSide || lit === (side === THREE.BackSide) : shadowSide === THREE.DoubleSide || lit === (shadowSide === THREE.FrontSide);
+      const [ax, ay, bx, by, cx, cy] = t.flatMap((v) => [(v.x - (v.y * sun.x) / sun.y) * 100 + wide / 2, (v.z - (v.y * sun.z) / sun.y) * 100 + wide / 2]);
+      const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+      if (!area) continue;
+      for (let y = Math.floor(Math.min(ay, by, cy)); y <= Math.max(ay, by, cy); y++) for (let x = Math.floor(Math.min(ax, bx, cx)); x <= Math.max(ax, bx, cx); x++) {
+        const a = ((bx - x) * (cy - y) - (by - y) * (cx - x)) / area, b = ((cx - x) * (ay - y) - (cy - y) * (ax - x)) / area;
+        if (a < 0 || b < 0 || a + b > 1) continue;
+        hidden[y * wide + x] = 1;
+        if (shown) drawn[y * wide + x] = 1;
+      }
+    }
+  }
+  return hidden.reduce((n, h, i) => n + Number(h && !drawn[i]), 0) / 1e4;
+}
+
 describe.each(CAR_ORDER as RoadCarId[])('the model of the %s', (id) => {
   it('stays within the budget of a car', async () => {
     const car = await scene(id);
@@ -202,6 +235,20 @@ describe.each(CAR_ORDER as RoadCarId[])('the model of the %s', (id) => {
         const hit = ray.intersectObject(visual.rig.body).find((h) => (h.object as THREE.Mesh).visible && !(h.object as THREE.Mesh).userData.shadowHull);
         expect(hit === undefined || hit.point.x < hub.x + 0.10 || (hit.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name !== 'paint', `axle ${z}`).toBe(true);
       }
+    } finally {
+      visual.dispose();
+    }
+  });
+
+  it('lets no sun through: not in at the near side of a bumper and out under its lip, nor out where a lamp sits', async () => {
+    const car = await scene(id);
+    prepareCar(id, car);
+    registerCarTemplate(id, car);
+    const visual = new CarVisual(CAR_SPECS[id], { headlights: false, shadows: true, rideHeight: 0 });
+    try {
+      visual.syncFromPose({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), steer: 0, ride: new RidePose() }, 0);
+      visual.root.updateMatrixWorld(true);
+      expect(leaks(visual.root, new THREE.Vector3(0.69, 0.3, 0.66).normalize())).toBeLessThan(id === 'u9' ? 0.08 : 0.045);
     } finally {
       visual.dispose();
     }
