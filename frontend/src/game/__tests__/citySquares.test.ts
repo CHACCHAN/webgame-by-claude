@@ -2,11 +2,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { RASTER, buildNear, latticeAt } from '../city/build';
-import { FORMAT, KIND, PER, PROP, SHEET, TILE, USE, decodeRoads, decodeSheet, type Border, type Building, type Sheet } from '../city/format';
+import { FORMAT, GLYPH_SIZE, KIND, PER, PROP, SHEET, TILE, USE, decodeRoads, decodeSheet, type Border, type Building, type Sheet } from '../city/format';
 import { heading } from '../city/people/ground';
 import { openRoof } from '../city/roofPlan';
 import { addHoardings, addNoses, hoarded } from '../city/squares';
-import { HEDGES, STATIONS, WAITING, onSquare, placeOf, queueOf, postsOf, stationBodies, withStations } from '../city/stations';
+import { CROSSED, HEDGES, PAINTED, STATIONS, WAITING, WRITTEN, onSquare, placeOf, queueOf, postsOf, stationBodies, withStations } from '../city/stations';
 import { Walls } from '../city/houses';
 import { Solids, Wires } from '../city/mesh';
 import type { StreetOut } from '../city/street';
@@ -170,6 +170,22 @@ describe.runIf(packed)('who waits before the stations', () => {
       }
     }
   }, 60000);
+  it('has its paint on the tar: letters whole, crossings from kerb to kerb, lines clear of who stands there', () => {
+    for (const [g, x, z, a] of WRITTEN) {
+      const h = (a / 128) * Math.PI, s = Math.sin(h), c = Math.cos(h), [w, l] = GLYPH_SIZE[g];
+      for (const f of [-l / 2, 0, l / 2]) for (const r of [-w / 2, w / 2]) expect(kindAt(x + s * f - c * r, z + c * f + s * r), `${g} at ${x} ${z}`).toBe(KIND.road);
+    }
+    for (const [x, z, a, w] of CROSSED) {
+      const h = (a / 128) * Math.PI, s = Math.sin(h), c = Math.cos(h), side = (r: number) => kindAt(x - c * r, z + s * r);
+      for (let r = -w / 2 + 0.6; r < w / 2 - 0.5; r += 0.5) expect(side(r), `${x} ${z}: ${r}`).toBe(KIND.road);
+      for (const e of [-1, 1]) expect(FOOT, `${x} ${z}: its end`).toContain(side(e * (w / 2 + 0.7)));
+    }
+    const under = (x: number, z: number) => WAITING.some(([u, v, b, bus]) => { const [l, w] = half(bus), s = Math.sin(b), c = Math.cos(b); return Math.abs((x - u) * s + (z - v) * c) < l && Math.abs((x - u) * c - (z - v) * s) < w; });
+    for (const [, , , pts] of PAINTED) for (let i = 2; i < pts.length; i += 2) for (let t = 0; t <= 1; t += 0.05) {
+      const x = pts[i - 2] + (pts[i] - pts[i - 2]) * t, z = pts[i - 1] + (pts[i + 1] - pts[i - 1]) * t;
+      expect(kindAt(x, z), `a line at ${x.toFixed(1)} ${z.toFixed(1)}`).toBe(KIND.road), expect(under(x, z), `${x.toFixed(1)} ${z.toFixed(1)}`).toBe(false);
+    }
+  });
   it('is told with those that stand parked, once taxis wait anywhere', () => {
     const roads = decodeRoads(new Uint8Array(gunzipSync(readFileSync(`${PACK}roads.bin`)))), sheet = sheetAt(-1000, 900), told = () => { const q = park(sheet, roads, []).stands; return Array.from({ length: q.length / STAND }, (_, i) => [...q.subarray(STAND * i, STAND * i + STAND)]).filter((v) => v[3] >= BUS || WAITING.some(([x, z]) => Math.hypot(x - v[0], z - v[1]) < 0.1)); };
     expect(told()).toEqual([]);

@@ -2,7 +2,7 @@
 // canopy with the station's name stands, the rank of the taxis, a map; and benches, stands for bicycles, planters and lamps
 // among what the pack brings along (`PROP`). Read by the page's workers, the traffic's and the people's alike, so that what
 // stands there is no secret to any of them. DOM-free. `squares.ts` builds it.
-import { GAP, LEVEL, PER, PROP, RUN, SHEET, TILE, USE, type Building, type Prop, type Sheet } from './format';
+import { GAP, GLYPH, LEVEL, PER, PROP, RUN, SHEET, TILE, USE, type Building, type Prop, type Sheet, type Tile } from './format';
 
 export interface Station {
   /** its board in the signs' pictures (`signs.ts` `squareUv`) */
@@ -59,11 +59,29 @@ const SET: readonly (readonly [number, number, number, number, number])[] = [
  */
 export const WAITING: readonly (readonly [number, number, number, 0 | 1])[] = [
   // ---- west: between the islands one drives to the east, north of them to the west
-  [-991, 900.9, 1.62, 1], [-1004, 901.6, 1.64, 1], [-1030, 903.4, 1.64, 1], [-1026, 897.1, -1.5, 1], [-1005, 912.1, 1.65, 1], [-1043.9, 914.9, 1.64, 1], [-995, 922.3, 1.64, 1], [-1021, 923.8, 1.65, 1],
+  [-993.6, 901.05, 1.62, 1], [-1005.4, 901.7, 1.64, 1], [-1030, 903.4, 1.64, 1], [-1026, 897.1, -1.5, 1], [-1005, 912.1, 1.65, 1], [-1043.9, 914.9, 1.64, 1], [-996.2, 922.35, 1.64, 1], [-1021, 923.8, 1.65, 1],
   [-970.4, 914, -0.2, 0], [-969.3, 908.2, -0.2, 0], [-968.7, 902.3, 0.05, 0], [-968.8, 896.4, -0.11, 0], [-967.7, 890.6, -0.2, 0], [-966.6, 884.8, -0.2, 0],
   // ---- east, Takadanobaba
   [-794, 853.7, -1.84, 0], [-788.3, 855.2, -1.82, 0], [-782.6, 856.6, -1.82, 0], [-776.9, 858, -1.82, 0],
   [-503.5, -1443.6, -2.39, 0], [-498.6, -1440.2, -2.05, 0], [-493.3, -1437.5, -2.04, 0], [-488.1, -1434.8, -2.04, 0], [-499.8, -1471.7, 2.67, 1],
+];
+
+/**
+ * What is painted on the terminal of the west exit, of which the survey has the bare tar: white lines, width (cm), dashes and gaps (dm; 0: one piece), then x, z … (m, city);
+ * crossings from island to island and to the station, where one gets off (x, z, the traffic's heading in 1/256 turns, how wide the carriageway is, m) with a stop line before them;
+ * and what is written there (`GLYPH`, x, z, heading).
+ */
+export const PAINTED: readonly (readonly [number, number, number, readonly number[]])[] = [
+  // between the islands: who stops keeps left of it, who passes right
+  [15, 30, 30, [-1052, 907.6, -989, 902.9]], [15, 30, 30, [-1052, 918.6, -992, 913.6]], [15, 30, 30, [-1052, 928.6, -992, 923.95]],
+  // along the station: the taxis' lane, and the two beside it
+  [15, 0, 0, [-970.4, 889.5, -971.6, 896.4, -971.7, 902.5, -972.3, 908.4, -973.4, 914.4, -974.9, 921]], [15, 50, 50, [-977.2, 889, -978.6, 905, -980.4, 922, -982.3, 936]], [15, 50, 50, [-981.1, 950.5, -983.4, 962, -986.5, 976]],
+];
+export const CROSSED: readonly (readonly [number, number, number, number])[] = [[-985.5, 902.6, 67, 7.4], [-988.6, 913.4, 67, 6.8], [-988.6, 923.6, 67, 6.6], [-980.25, 943.5, 248, 10.2]];
+export const WRITTEN: readonly (readonly [number, number, number, number])[] = [
+  [GLYPH.bus, -1057, 906.2, 67], [GLYPH.bus, -1057.5, 917.2, 67], [GLYPH.bus, -1057.5, 927.3, 67], [GLYPH.ahead, -1046, 909, 67], [GLYPH.ahead, -1046, 920, 67], [GLYPH.bus, -990, 893.4, 195], [GLYPH.ahead, -1002, 894.2, 195],
+  [GLYPH.taxi, -973.1, 924.4, 249], [GLYPH.ahead, -977.8, 924, 249],
+  [GLYPH.taxi, -801, 849.3, 182], [GLYPH.taxi, -506.3, -1452.5, 133],
 ];
 
 /** clipped hedges behind the kerbs of the islands: width (dm), then x, z … (m, city; each within one tile) */
@@ -135,6 +153,22 @@ export function withStations(s: Sheet): Sheet {
     const put: Prop = { t, p, x: Math.round(100 * (x - X - i * TILE)), z: Math.round(100 * (z - Z - j * TILE)), a, level: LEVEL.ground };
     tile.props.push(put);
   }
+  // (paint is cut at a tile's border by who lays it: each tile gets all that touches it; a crossing and a letter belong to the tile their middle is in)
+  const each = (pts: readonly number[], add: (t: Tile, at: number[]) => void) => {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < pts.length; i += 2) (x0 = Math.min(x0, pts[i])), (x1 = Math.max(x1, pts[i])), (z0 = Math.min(z0, pts[i + 1])), (z1 = Math.max(z1, pts[i + 1]));
+    for (let j = Math.max(0, Math.floor((z0 - Z) / TILE)); j <= Math.min(PER - 1, Math.floor((z1 - Z) / TILE)); j++) for (let i = Math.max(0, Math.floor((x0 - X) / TILE)); i <= Math.min(PER - 1, Math.floor((x1 - X) / TILE)); i++) {
+      const tile = s.tiles[j * PER + i];
+      if (tile) add(tile, pts.map((v, k) => Math.round(100 * (v - (k & 1 ? Z + j * TILE : X + i * TILE)))));
+    }
+  };
+  for (const [width, on, off, pts] of PAINTED) each(pts, (tile, at) => tile.lines.push({ colour: 0, width, on, off, phase: 0, level: LEVEL.ground, pts: at }));
+  for (const [x, z, a, w] of CROSSED) {
+    each([x, z], (tile, [u, v]) => tile.bars.push({ zebra: true, x: u, z: v, a, w: 100 * w, l: 300, level: LEVEL.ground }));
+    const h = (a / 128) * Math.PI;
+    each([x - 2.4 * Math.sin(h), z - 2.4 * Math.cos(h)], (tile, [u, v]) => tile.bars.push({ zebra: false, x: u, z: v, a, w: 100 * w, l: 30, level: LEVEL.ground }));
+  }
+  for (const [g, x, z, a] of WRITTEN) each([x, z], (tile, [u, v]) => tile.glyphs.push({ g, x: u, z: v, a, level: LEVEL.ground }));
   for (const lane of LANES) if (lane[0] < X + SHEET && lane[2] > X && lane[1] < Z + SHEET && lane[3] > Z) bars(s, X, Z, lane);
   for (const [p, pts] of HEDGES) {
     const i = Math.floor((pts[0] - X) / TILE), j = Math.floor((pts[1] - Z) / TILE), tile = i >= 0 && j >= 0 && i < PER && j < PER ? s.tiles[j * PER + i] : null;
