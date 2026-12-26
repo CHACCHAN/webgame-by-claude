@@ -4,6 +4,8 @@ part is made and baked). All our own; no maker's name on anything.
 
   blender -b --factory-startup -P tools/blender/city/relief.py -- --out <dir> [--samples 24] [--only ac,duct] [--again ac,duct]
   (--again: only these parts' pictures anew, laid into those which lie in <dir>: right as long as no face changed its size)
+  blender … -- --out <dir> --only hose,fan --look [--samples 32]
+  (--look: no bake; the fine models in a row and, if <dir> holds these parts' pictures, the plain ones with them under it → <dir>/fine.png, plain.png)
   → <dir>/relief.bin, colour.png, surface.png; then `node frontend/tools/city/relief-pictures.cjs <dir>` makes the game's files.
 """
 import math
@@ -15,7 +17,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from relief_kit import BOTH, CUT, LIT, SIZE, SWAY, TINT, GLASS, Mat, Part, bake, build_hi, clear, curve, pack, pictures, rot, unit, write  # noqa: E402
+from relief_kit import BOTH, CUT, LIT, SIZE, SWAY, TINT, GLASS, Mat, Part, bake, build_hi, clear, curve, look, pack, pictures, rot, unit, write  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 opt = lambda k, d=None: args[args.index(k) + 1] if k in args else d
@@ -318,8 +320,11 @@ def meter():
     p.hring((0.03, -0.125, 0.0735), 0.006, 0.002, RED, 'z', 14, 6)
     p.lbox((0, 0.02, 0.06), (0.165, 0.225, 0.086), 'lrtbf', 1.0, (0, 1), None, 0, None, {'f': 1.7})
     p.lbox((0, -0.125, 0.045), (0.15, 0.052, 0.056), 'lrbf', 1.0, (0, 0))
+    # its two leads go down, bend and end in a cover on the wall: they never hang in the air
     for x in (-0.04, 0.045):
-        p.tube([(x, -0.15, 0.04), (x, -0.42, 0.03)], 0.013, GREYPVC, 5, 0.6, (0, 0), share='lead')
+        way = curve([(x, -0.14, 0.045), (x, -0.27, 0.042), (x, -0.325, 0.03), (x, -0.345, 0.0)], 5)
+        p.htube(way, 0.013, GREYPVC, 14), p.ltube([way[0], way[5], way[10], way[-1]], 0.0135, 5, 0.6, (0, 0), share='lead')
+    p.box((0.002, -0.345, 0.011), (0.15, 0.06, 0.022), CREAM, 'lrtbf', 0.006, 0.8, (0, 0))
 
 
 def gas():
@@ -520,35 +525,111 @@ def hanger(p, x):
     p.htube([(x, -0.055, 0), (x, 0.0, 0)] + [(x + 0.018 * sin(q), 0.018 + 0.0 - 0.018 * cos(q) + 0.0, 0) for q in np.linspace(0.4, 4.2, 10)], 0.002, ZINC, 6)
 
 
-def shirt(p, x, k, colour, long=0.62, sleeve=0.2):
-    """a shirt on its hanger, thin; seen from both sides"""
-    # outline from the neck round
-    half = [(0.075, -0.075), (0.2, -0.125), (0.2 + sleeve * 0.75, -0.125 - sleeve * 0.85), (0.2 + sleeve * 0.35, -0.16 - sleeve * 1.05), (0.215, -0.27), (0.225, -0.45), (0.235, -0.09 - long)]
-    ring = [(x + a, b) for a, b in half] + [(x - a, b) for a, b in half[::-1]]
-    n = 26
-
-    def edge(y):
-        xs = []
-        for (ax, ay), (bx, by) in zip(ring, ring[1:] + ring[:1]):
-            if (ay - y) * (by - y) <= 0 and ay != by:
-                xs.append(ax + (bx - ax) * (y - ay) / (by - ay))
-        return (min(xs), max(xs)) if len(xs) > 1 else (x, x)
-    top, low = -0.0751, -0.09 - long + 1e-3
+def garment(p, pieces, box, k, flags=0, dense=0.62, z=0.034, wave=0.6):
+    """what hangs, fine; its plain twin is one cut-out round `box` (x0, y0, x1, y1), a little before it, that hangs in the same large folds: its outline is the cloth's own at every distance"""
+    for fn, nu, nv, m in pieces:
+        p.hsheet(fn, nu, nv, m)
+    x0, y0, x1, y1 = box
 
     def at(s, t):
-        y = low + (top - low) * t
-        a, b = edge(y)
-        q = a + (b - a) * s
-        return q, y + 0.0, folds(q, y, k, 0.022)
-    p.hsheet(at, 40, n, colour), p.lsheet(at, 5, 6, 0.55, (0, 0), TINT * 0 | BOTH | SWAY)
-    p.lsheet(at, 1, 3, 0.35, (1, 2), BOTH | SWAY)
-    hanger(p, x)
+        x, y = x0 + (x1 - x0) * s, y0 + (y1 - y0) * t
+        return x, y, z + wave * folds(x, y, k, 0.022)
+    key = f'g{k:.2f}'
+    for n, m, lod in ((5, 4, (0, 0)), (2, 2, (1, 1)), (1, 1, (2, 2))):
+        p.lsheet(at, n, m, dense, lod, CUT | BOTH | SWAY | flags, key, (x1 - x0, y1 - y0))
 
 
-def towel(p, x, w, long, k, colour, twice=True):
-    """cloth over the pole"""
-    at = lambda s, t: (x + (s - 0.5) * w, 0.016 - long * (1 - t), 0.017 + folds(x + (s - 0.5) * w, -long * (1 - t), k, 0.014))
-    p.hsheet(at, 24, 14, colour), p.lsheet(at, 4, 3, 0.45, (0, 0), BOTH | SWAY), p.lsheet(at, 1, 1, 0.3, (1, 2), BOTH | SWAY)
+def torso(L, w, k, neck=0.07, thick=0.02):
+    """a shirt's body on its hanger: shoulders that fall away from the neck, a hem that is not quite level → its front and its back"""
+    def face(side):
+        def at(s, t):
+            a = 2 * s - 1
+            half = w * (1.04 - 0.1 * t + 0.05 * (1 - t) ** 3)
+            x = a * half
+            top = -0.052 - 0.3 * max(0, abs(x) - neck) - (0.055 * max(0, 1 - (x / neck) ** 2) if side > 0 else 0.015 * max(0, 1 - (x / neck) ** 2))
+            y = -L + 0.012 * sin(9 * x + k) + (top + L) * t
+            belly = thick * (1 - a * a) ** 0.5 * (0.5 + 0.5 * (1 - t))
+            q = folds(x, y, k, 0.03) * (1 - 0.6 * t)
+            return x, y, side * belly + q * (1 if side > 0 else 0.8)
+        return at if side > 0 else (lambda s, t: at(1 - s, t))
+    return face
+
+
+def sleeve(side, w, long, k, wide=0.15, fall=66):
+    """from the shoulder's tip it falls beside the body"""
+    d = np.array([cos(math.radians(fall)) * side, -sin(math.radians(fall))])
+    top, low = np.array([side * (w - 0.035), -0.105]), np.array([side * (w - 0.01), -0.105 - wide * 1.5])
+
+    def at(s, t):
+        q = 1 - t
+        a = top + d * long * q
+        b = low + d * long * q * 0.93
+        c = b + (a - b) * s if side > 0 else a + (b - a) * s
+        return c[0], c[1], 0.012 * sin(pi * s) + folds(c[0] * 1.5, -0.3 - q, k + 3, 0.016) + 0.02 * q * long
+    return at
+
+
+def shirt(p, k, colour, long=0.68, w=0.23, arm=0.2, flags=0, cuffs=None, hood=False):
+    f = torso(long, w, k)
+    pieces = [(f(1), 44, 40, colour), (f(-1), 24, 16, colour)]
+    for side in (-1, 1):
+        at = sleeve(side, w, arm, k + side, 0.105 if arm > 0.4 else 0.125, 80 if arm > 0.4 else 58)
+        pieces.append((at, 10, 24, colour))
+        if cuffs:
+            pieces.append((lambda s, t, at=at: tuple(np.asarray(at(s, t * 0.09)) + np.array([0, -0.001, 0.004])), 10, 4, cuffs))
+    if hood:
+        pieces.append((lambda s, t: ((s - 0.5) * 0.24 * (1 - 0.25 * t), -0.24 + 0.2 * t, 0.03 + 0.03 * sin(pi * s) * sin(pi * (0.2 + 0.7 * t))), 14, 12, colour))
+    # the hem's seam, a pocket or the row of buttons
+    pieces.append((lambda s, t: tuple(np.asarray(f(1)(0.015 + 0.97 * s, 0.028 + 0.005 * t)) + np.array([0, 0, 0.0022])), 30, 1, C[4] if colour in (C[1],) else C[3]))
+    if arm > 0.4 and not hood:
+        for q in range(6):
+            pieces.append((lambda s, t, q=q: tuple(np.asarray(f(1)(0.5 + 0.02 * (s - 0.5), 0.12 + q * 0.14 + 0.014 * t)) + np.array([0, 0, 0.003])), 3, 3, WHITE))
+    r = w + arm * (0.32 if arm > 0.4 else 0.62) + 0.06
+    garment(p, pieces, (-r, -long - 0.03, r, 0.035), k, flags)
+    hanger(p, 0)
+
+
+def trousers(p, k, colour, long=0.98, w=0.2, flags=0):
+    """by the waist from two pegs"""
+    def leg(side):
+        def at(s, t):
+            q = 1 - t
+            a, b = (0.02 * q * (q > 0.24), w + 0.03 * q) if side > 0 else (-w - 0.03 * q, -0.02 * q * (q > 0.24))
+            x = a + (b - a) * s
+            return x, -0.03 - long * q + 0.01 * sin(8 * x + k), 0.02 * sin(pi * s) + folds(x * 1.3, -0.1 - q, k + side, 0.02)
+        return at
+    pieces = [(leg(-1), 18, 40, colour), (leg(1), 18, 40, colour), (lambda s, t: ((s - 0.5) * 2 * w * 1.01, -0.075 + 0.045 * t, 0.026 + 0.006 * sin(pi * s)), 16, 3, colour)]
+    for x in (-w * 0.75, w * 0.75):
+        p.hbox((x, -0.012, 0.02), (0.012, 0.075, 0.03), M['peg'], 0.002)
+    garment(p, pieces, (-w - 0.05, -long - 0.06, w + 0.05, 0.035), k, flags)
+
+
+def towel(p, x, w, long, k, colour, back=0.8, peg=True):
+    """cloth over the pole: its front hangs lower than its back, both in loose folds, two pegs"""
+    B = long * back
+    L = long + B + 0.05
+
+    def at(s, t):
+        q, X = t * L, x + (s - 0.5) * w
+        wave = lambda h: folds(X, -h, k, 0.017)
+        if q < long:
+            h = long - q
+            return X + 0.012 * sin(3 * h + k) * h, -h + 0.006 * sin(17 * X + k), 0.019 + wave(h) + 0.012 * h
+        if q < long + 0.05:
+            a = (q - long) / 0.05 * pi
+            return X, 0.018 * sin(a), 0.019 * cos(a)
+        h = q - long - 0.05
+        return X, -h + 0.006 * sin(15 * X + k), -0.019 - wave(h) * 0.8 - 0.01 * h
+    p.hsheet(at, 34, 60, colour)
+    # (its hem and a woven band over it)
+    p.hsheet(lambda s, t: tuple(np.asarray(at(0.004 + 0.992 * s, 0.012 + 0.006 * t)) + np.array([0, 0, 0.0025])), 34, 1, colour)
+    p.hsheet(lambda s, t: tuple(np.asarray(at(0.002 + 0.996 * s, 0.05 + 0.022 * t)) + np.array([0, 0, 0.0018])), 34, 2, colour)
+    ts = [0, 0.5 * long / L, 0.96 * long / L, (long + 0.025) / L, (long + 0.07) / L, 1]
+    pick = lambda vs: (lambda s, t: at(s, vs[round(t * (len(vs) - 1))]))
+    p.lsheet(pick(ts), 4, 5, 0.5, (0, 0), BOTH | SWAY, f't{x}', (w, L)), p.lsheet(pick([0, (long + 0.025) / L, 1]), 1, 2, 0.5, (1, 2), BOTH | SWAY, f't{x}', (w, L))
+    if peg:
+        for q in (x - w * 0.36, x + w * 0.36):
+            p.hbox((q, -0.012, 0.0), (0.011, 0.07, 0.058), M['peg'], 0.002)
 
 
 def stripes(hex_, period, across=True, share=0.35, seed=0.0):
@@ -564,33 +645,57 @@ C = [mat(f'cloth{i}', c, 0.93, vary=0.05, dirt=0.1, run=0, grain=0.2, scale=1100
     ('#e9e9e6', None), ('#39465e', None), ('#8fa7bd', stripes('#e8e9ea', 0.05)), ('#c3b7a6', None), ('#2a2b2e', None), ('#e7e2d6', stripes('#9a4b46', 0.16, True, 0.2)), ('#7d8f86', None), ('#d9a9a4', None)))]
 
 
+PEG = mat('peg', '#7fa3bd', 0.5)
+
+
 def wash1():
     """shirts on hangers, a metre and a half of pole; the pole is y = 0"""
     p = Part('wash1', wall=False, far=120)
-    for i, (x, c, s) in enumerate(((-0.56, C[0], 0.2), (-0.2, C[1], 0.2), (0.17, C[2], 0.42), (0.55, C[4], 0.2))):
-        q = Part.all[-1]
-        q.at((x, 0, 0), rot(0, [62, 48, 70, 55][i])), shirt(q, 0, i * 1.7, c, [0.6, 0.64, 0.7, 0.62][i], s), q.at()
+    for x, a, args in ((-0.6, 58, dict(k=0.3, colour=CLOTH, long=0.7, w=0.245, flags=TINT)), (-0.3, 44, dict(k=1.9, colour=C[1], long=0.66, w=0.23)), (0.02, 64, dict(k=3.1, colour=C[2], long=0.74, w=0.24, arm=0.52)),
+                       (0.34, 50, dict(k=4.4, colour=CLOTH, long=0.62, w=0.22, flags=TINT)), (0.65, 57, dict(k=5.2, colour=C[3], long=0.68, w=0.25, arm=0.5, hood=True, cuffs=C[3]))):
+        p.at((x, 0, 0), rot(0, a)), shirt(p, **args), p.at()
 
 
 def wash2():
-    """towels over the pole"""
+    """towels over the pole, a pair of trousers"""
     p = Part('wash2', wall=False, far=120)
-    for i, (x, w, l, c) in enumerate(((-0.52, 0.34, 0.62, C[5]), (-0.14, 0.33, 0.72, C[0]), (0.22, 0.34, 0.6, C[7]), (0.58, 0.32, 0.68, C[2]))):
-        towel(p, x, w, l, i * 2.1, c)
+    towel(p, -0.5, 0.36, 0.66, 0.4, CLOTH, 0.82), towel(p, -0.12, 0.34, 0.58, 2.3, C[5], 0.9), towel(p, 0.24, 0.33, 0.7, 4.1, CLOTH, 0.7)
+    p.at((0.62, 0, 0), rot(0, 24)), trousers(p, 6.6, C[1]), p.at()
 
 
 def wash3():
-    """a sheet and small things on a rack of pegs"""
+    """a sheet over the pole; small things on a rack of pegs"""
     p = Part('wash3', wall=False, far=120)
-    towel(p, -0.36, 0.78, 1.05, 0.7, C[0])
-    for x in np.linspace(0.2, 0.7, 6):
-        i = int((x - 0.2) / 0.1 + 0.5)
-        at = lambda s, t: (x + (s - 0.5) * 0.075, -0.16 - 0.24 * (1 - t), (0.06 if i % 2 else -0.06) + folds(x + s * 0.07, -0.3, i, 0.008))
-        c = [C[4], C[1], C[0], C[6], C[4], C[3]][i]
-        p.hsheet(at, 6, 8, c), p.lsheet(at, 1, 2, 0.5, (0, 1), BOTH | SWAY)
-    for z in (-0.06, 0.06):
-        p.tube([(0.14, -0.14, z), (0.76, -0.14, z)], 0.005, mat('peg', '#7fa3bd', 0.5) if 'peg' not in M else M['peg'], 4, 0.4, (0, 0))
-    p.htube([(0.2, -0.14, 0), (0.45, 0, 0), (0.7, -0.14, 0)], 0.002, ZINC, 6)
+    towel(p, -0.32, 0.86, 1.02, 0.7, CLOTH, 0.86)
+    X, W, D, Y = 0.5, 0.52, 0.26, -0.2
+    for z in (-D / 2, D / 2):
+        p.htube([(X - W / 2, Y, z), (X + W / 2, Y, z)], 0.0065, PEG, 8)
+    for x in (X - W / 2, X, X + W / 2):
+        p.htube([(x, Y, -D / 2), (x, Y, D / 2)], 0.0055, PEG, 8)
+    for x in (X - W / 2, X + W / 2):
+        for z in (-D / 2, D / 2):
+            p.htube([(x, Y, z), (X, -0.035, 0)], 0.0022, WHITE, 6)
+    p.hring((X, 0.0, 0), 0.018, 0.0035, PEG, 'x', 16, 6)
+    # what hangs there: socks in pairs, small towels, underwear
+    def sock(x, z, c, k, long=0.3):
+        def at(s, t):
+            q = 1 - t
+            foot = max(0, q - 0.55) / 0.45
+            return x + (s - 0.5) * 0.085 + 0.05 * foot ** 1.5, Y - 0.035 - long * q, z + folds(x + s * 0.08, -q, k, 0.008)
+        p.hsheet(at, 6, 16, c), p.hbox((x, Y - 0.022, z), (0.009, 0.045, 0.02), PEG, 0.002)
+
+    def cloth(x, z, w, long, c, k):
+        p.hsheet(lambda s, t: (x + (s - 0.5) * w * (1 - 0.06 * sin(pi * t)), Y - 0.035 - long * (1 - t) - 0.02 * sin(pi * s) * t, z + folds(x + s * w, -1 + t, k, 0.014)), 18, 16, c)
+        for q in (x - w * 0.4, x + w * 0.4):
+            p.hbox((q, Y - 0.022, z), (0.009, 0.045, 0.02), PEG, 0.002)
+    F, K = D / 2, -D / 2
+    cloth(X - 0.13, F, 0.24, 0.34, C[7], 1.1), sock(X + 0.06, F, C[4], 0.5), sock(X + 0.145, F, C[4], 1.5), sock(X + 0.23, F, C[0], 2.5, 0.22)
+    cloth(X + 0.12, K, 0.27, 0.42, C[0], 2.1), sock(X - 0.22, K, C[1], 3.5), sock(X - 0.13, K, C[1], 4.5), sock(X - 0.045, K, C[3], 5.5, 0.2)
+    for sd, z in ((1, F), (-1, K)):
+        x0, x1, y0, y1 = X - W / 2 - 0.05, X + W / 2 + 0.06, Y - 0.5, -0.02
+        at = (lambda s, t: (x0 + (x1 - x0) * s, y0 + (y1 - y0) * t, z + 0.028)) if sd > 0 else (lambda s, t: (x1 + (x0 - x1) * s, y0 + (y1 - y0) * t, z - 0.028))
+        p.lsheet(at, 2, 2, 0.62, (0, 0), CUT | BOTH | SWAY, f'rack{sd}', (x1 - x0, y1 - y0)), p.lsheet(at, 1, 1, 0.62, (1, 2) if sd > 0 else (1, 1), CUT | BOTH | SWAY, f'rack{sd}', (x1 - x0, y1 - y0))
+    p.lquad((X - W / 2, Y, D / 2), (X + W / 2, Y, D / 2), (X + W / 2, Y, -D / 2), (X - W / 2, Y, -D / 2), 0.4, CUT | BOTH, (0, 0))
 
 
 def futon():
@@ -1195,14 +1300,269 @@ def tube():
     p.lbox((0, -0.053, 0), (0.6, 0.036, 0.104), 'lrfkb', 0.7, (0, 1), None, LIT)
 
 
+# ------------------------------------------------------------------------- what fills the walls of the lanes (12-26)
+
+IRON = mat('iron', '#9da2a2', 0.44, vary=0.22, dirt=0.7, run=0.55, rust=0.2, spots=0.25, grain=0.05, scale=90, dirt_colour='#1d1712')
+GREASE = mat('grease', '#3a2f24', 0.4, vary=0.3, dirt=0.8, run=0.9, spots=0.5, grain=0.2, scale=200, dirt_colour='#0f0b07')
+HOSE = mat('hose', '#dfe4e0', 0.42, tint=1, vary=0.1, dirt=0.5, run=0.1)
+BOTTLE = mat('bottle', '#9ea3a4', 0.5, vary=0.08, dirt=0.6, run=0.45, rust=0.34, wear=0.2, grain=0.1, scale=250)
+TIN = mat('tin', '#b9b8b0', 0.6, tint=1, vary=0.2, dirt=0.7, run=0.7, rust=0.6, spots=0.3, grain=0.12, scale=200)
+BAMBOO = mat('bamboo', '#b79a62', 0.55, vary=0.2, dirt=0.4, run=0.1, grain=0.2, scale=200, fibre=(1, 0.05, 1))
+STRAW = mat('straw', '#9c7c43', 0.85, vary=0.3, dirt=0.5, run=0, grain=0.6, scale=500, fibre=(1, 0.04, 1))
+
+
+def flange(p, y, R=0.2, z=0.28, m=IRON):
+    """a ring of angle iron where two lengths of a duct are bolted together"""
+    for x, s in ((-R - 0.012, 1), (R + 0.012, -1)):
+        p.hbox((x, y, z), (0.026, 0.034, 2 * R + 0.05), ZINC, 0.001)
+    for q in (z - R - 0.012, z + R + 0.012):
+        p.hbox((0, y, q), (2 * R + 0.05, 0.034, 0.026), ZINC, 0.001)
+    for k in range(5):
+        p.hlathe([(0.008, 0), (0.008, 0.005), (0, 0.006)], ZINC, (-R + 0.02 + k * (2 * R - 0.04) / 4, y, z + R + 0.025), 'z', 6)
+
+
+def iron():
+    """a metre of a kitchen's duct of sheet iron, 0.4 m square, 8 cm off the wall; its flange at y = 0, its strap to the wall in the middle"""
+    p = Part('iron', far=230)
+    R, z = 0.2, 0.28
+    # (each face is creased from corner to corner, so that it does not drum)
+    for a in range(4):
+        c, q = cos(a * pi / 2), sin(a * pi / 2)
+        at = lambda s, t, c=c, q=q: (lambda x, d: (x * c + d * q, t, z - x * q + d * c))((s - 0.5) * 2 * R, R + 0.012 * max(0, 1 - 2 * max(abs(s - 0.5), abs(t - 0.5))))
+        p.hsheet(at, 16, 16, IRON)
+    flange(p, 0.0), flange(p, 1.0)
+    for x in (-R - 0.004, R + 0.004):
+        p.hbox((x, 0.5, z), (0.008, 1.0, 0.03), IRON, 0.001)
+    p.hbox((0, 0.55, z + R + 0.018), (2 * R + 0.12, 0.04, 0.005), ZINC, 0.001)
+    for x in (-R - 0.045, R + 0.045):
+        p.hbox((x, 0.55, (z + R) / 2 + 0.01), (0.036, 0.04, z + R + 0.02), ZINC, 0.001)
+    p.lbox((0, 0.5, z), (2 * R + 0.004, 1.0, 2 * R + 0.02), 'lrf', 0.55, (0, 2)), p.lbox((0, 0.5, z), (2 * R + 0.004, 1.0, 2 * R + 0.004), 'k', 0.2, (0, 0))
+    p.lbox((0, 0.0, z), (2 * R + 0.052, 0.036, 2 * R + 0.056), 'lrtbf', 0.6, (0, 1)), p.lbox((0, 0.55, (z + R) / 2 + 0.012), (2 * R + 0.13, 0.042, z + R + 0.024), 'lrtbf', 0.5, (0, 1))
+
+
+def elbow():
+    """where such a duct comes out of the wall and turns up: its upper end is y = 0, the hole in the wall 0.75 to 0.35 m under it"""
+    p = Part('elbow', far=230)
+    R, z = 0.2, 0.28
+    out = [(0.08 + 0.4 * cos(a), -0.35 - 0.4 * sin(a)) for a in np.linspace(0, pi / 2, 9)]          # the outer curve, from the front down to the bottom (z, y)
+    side = [(0.08, -0.35), (0.0, -0.35), (0.0, -0.75)] + out[::-1] + [(0.48, 0), (0.08, 0)]
+    for x in (-R, R):
+        n = len(side)
+        p._hi(IRON, 0.001).add([p.P((x + q, y, a)) for q in (-0.0015, 0.0015) for a, y in side], [tuple(range(n)), tuple(range(n, 2 * n))[::-1]] + [(i, n + i, n + (i + 1) % n, (i + 1) % n) for i in range(n)])
+    curve_ = [(0.0, -0.75)] + out[::-1] + [(0.48, 0)]
+    for (a, b), (c, d) in zip(curve_, curve_[1:]):
+        p.hsheet(lambda s, t: (-R + 2 * R * s, b + (d - b) * t, a + (c - a) * t), 2, 1, IRON)
+    p.hsheet(lambda s, t: (-R + 2 * R * s, -0.35, 0.08 * t), 1, 1, IRON), p.hsheet(lambda s, t: (R - 2 * R * s, -0.35 + 0.35 * t, 0.08), 1, 1, IRON)
+    # seams across the bend, a collar on the wall, a door for cleaning with its grease
+    for a in np.linspace(0.25, pi / 2 - 0.2, 4):
+        p.hbox((0, -0.35 - 0.402 * sin(a), 0.08 + 0.402 * cos(a)), (2 * R + 0.012, 0.012, 0.012), IRON, 0.002, rot(math.degrees(a)))
+    for x in (-R - 0.03, R + 0.03):
+        p.hbox((x, -0.55, 0.012), (0.06, 0.52, 0.004), ZINC, 0.001)
+    for y in (-0.78, -0.32):
+        p.hbox((0, y, 0.012), (2 * R + 0.12, 0.06, 0.004), ZINC, 0.001)
+    p.hbox((0.0, -0.17, 0.484), (0.24, 0.2, 0.012), IRON, 0.003), p.hbox((0.0, -0.17, 0.492), (0.1, 0.014, 0.014), ZINC, 0.003)
+    for x in (-0.09, 0.09):
+        p.htube(curve([(x, -0.27, 0.486), (x + 0.008, -0.36, 0.484), (x - 0.004, -0.45, 0.47)], 5), 0.007, GREASE, 8)
+    for x, n in ((-R - 0.0015, (-1, 0, 0)), (R + 0.0015, (1, 0, 0))):
+        ring = [(x, -0.35, 0.08), (x, -0.35, 0.0), (x, -0.75, 0.0)] + [(x, y, a) for a, y in out[::-2]] + [(x, 0, 0.48), (x, 0, 0.08)]
+        p.lfan(ring, n, 0.55, (0, 1), 0, f'side{x > 0}')
+    q = [(0.0, -0.75)] + out[::-2] + [(0.482, 0)]
+    for (a, b), (c, d) in zip(q, q[1:]):
+        p.lquad((-R, b, a), (R, b, a), (R, d, c), (-R, d, c), 0.6, 0, (0, 1))
+    p.lbox((0, -0.55, 0.008), (2 * R + 0.12, 0.52, 0.015), 'lrtbf', 0.4, (0, 0))
+    p.lbox((0, -0.375, 0.24), (2 * R, 0.75, 0.48), 'lrfb', 0.3, (2, 2))
+
+
+def cowl():
+    """the hat on such a duct's upper end (y = 0): a pyramid of sheet iron on four straps"""
+    p = Part('cowl', far=260)
+    R, z = 0.2, 0.28
+    flange(p, 0.0)
+    for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+        p.hbox((a * (R - 0.01), 0.1, z + b * (R - 0.01)), (0.03, 0.24, 0.004), ZINC, 0.001)
+        p.box((a * (R - 0.01), 0.1, z + b * (R - 0.01)), (0.03, 0.24, 0.03), ZINC, 'lrf', 0, 0.4, (0, 0), share='strap')
+    p.hbox((0, 0.0, z), (2 * R - 0.02, 0.004, 2 * R - 0.02), GREASE, 0)
+    H = 0.33
+    c = [(-H, 0.2, z + H), (H, 0.2, z + H), (H, 0.2, z - H), (-H, 0.2, z - H)]
+    for i in range(4):
+        a, b = np.array(c[i]), np.array(c[(i + 1) % 4])
+        e = np.array([0, 0.36, z])
+        p.hsheet(lambda s, t: a + (b - a) * (s * (1 - t) + 0.5 * t) + (e - (a + b) / 2) * t, 8, 8, IRON)
+        p.hsheet(lambda s, t: a + (b - a) * s + np.array([0, -0.03 * (1 - t), 0]), 4, 1, IRON)
+        p.lfan([a, b, e], unit(np.cross(b - a, e - a)), 0.5, (0, 2), 0, f'roof{i}'), p.lquad(a + [0, -0.03, 0], b + [0, -0.03, 0], b, a, 0.5, 0, (0, 1))
+    p.hsheet(lambda s, t: (-H + 2 * H * s, 0.171, z - H + 2 * H * t), 6, 6, GREASE), p.lquad((-H, 0.17, z - H), (H, 0.17, z - H), (H, 0.17, z + H), (-H, 0.17, z + H), 0.5, 0, (0, 2))
+    p.lbox((0, 0.0, z), (2 * R + 0.05, 0.036, 2 * R + 0.05), 'lrtbf', 0.6, (0, 2))
+
+
+def fan():
+    """a kitchen's fan in its square of steel: three leaves half open, black with grease; its middle is the hole"""
+    p = Part('fan', far=120)
+    W, D = 0.36, 0.13
+    p.hbox((0, 0, 0.004), (W + 0.05, W + 0.05, 0.008), ZINC, 0.002)
+    for x, y, w, h in ((-W / 2, 0, 0.012, W), (W / 2, 0, 0.012, W), (0, W / 2, W, 0.012), (0, -W / 2, W, 0.012)):
+        p.hbox((x, y, D / 2), (w, h, D), ZINC, 0.002)
+    p.hbox((0, 0, 0.012), (W, W, 0.004), DARK, 0), grille(p, 0, 0, 0.055, 0.145, GREASE, 5, 6, 0.0022, 0.2, 0.05, 4)
+    for k in range(3):
+        y = 0.12 - 0.115 * k
+        p.hsheet(lambda s, t: ((s - 0.5) * (W - 0.02), y - 0.115 * (1 - t) * cos(0.95), 0.045 + 0.115 * (1 - t) * sin(0.95) - 0.0), 10, 8, GREASE if k else ZINC)
+    for x in (-0.07, 0.02, 0.1):
+        p.htube(curve([(x, -W / 2, 0.11), (x + 0.004, -W / 2 - 0.02, 0.1), (x, -W / 2 - 0.045, 0.02)], 4), 0.006, GREASE, 8)
+    p.lbox((0, 0, 0.005), (W + 0.05, W + 0.05, 0.01), 'lrtbf', 0.7, (0, 1), None, 0, None, {'f': 0.6}), p.lbox((0, 0, D / 2), (W, W, D), 'lrtbf', 0.8, (0, 2), None, 0, None, {'f': 1.3})
+
+
+def bottles():
+    """two bottles of gas on a slab, chained to the wall, the regulator over them; y = 0 the ground, the wall is z = 0"""
+    p = Part('bottles', floor=True, far=150)
+    p.box((0, 0.045, 0.25), (0.86, 0.09, 0.46), BOARD, 'lrtf', 0.01, 0.4, (0, 1))
+    y0, r, h = 0.09, 0.184, 0.98
+    body = [(0.0, 0.03), (r * 0.8, 0.03), (r * 0.97, 0.07), (r, 0.12), (r, h - 0.16), (r * 0.96, h - 0.08), (r * 0.78, h - 0.02), (r * 0.3, h + 0.01), (0, h + 0.012)]
+    for i, x in enumerate((-0.2, 0.2)):
+        c = (x, y0, 0.25)
+        p.hlathe(body, BOTTLE, c, 'y', 48)
+        p.hlathe([(r * 0.82, 0.0), (r * 0.82, 0.07), (r * 0.79, 0.07), (r * 0.79, 0.0)], BOTTLE, c, 'y', 40)
+        p.hlathe([(r * 0.62, h - 0.02), (r * 0.62, h + 0.14), (r * 0.59, h + 0.14), (r * 0.59, h - 0.02)], BOTTLE, c, 'y', 40)
+        p.hlathe([(0.022, h), (0.022, h + 0.06), (0.032, h + 0.062), (0.032, h + 0.09), (0.012, h + 0.1), (0, h + 0.1)], BRASS, c, 'y', 16)
+        # its band of letters, a date
+        p.hlathe([(r + 0.0008, 0.62), (r + 0.0008, 0.74)], WHITE, c, 'y', 48)
+        p.hlathe([(r + 0.0012, 0.665), (r + 0.0012, 0.7)], RED, c, 'y', 48)
+        for lod, m in (((0, 0), 12), ((1, 1), 8), ((2, 2), 5)):
+            p.ltube([(x, y0 + 0.03, 0.25), (x, y0 + h - 0.09, 0.25)], r * (1.01 if m > 6 else 1.04), m, 0.55, lod, share='body')
+            p.ltube([(x, y0 + h - 0.09, 0.25), (x, y0 + h - 0.015, 0.25), (x, y0 + h + 0.01, 0.25)], [r * 1.01, r * 0.74, 0.02], m, 0.55, lod, share='neck')
+        p.ltube([(x, y0 + h - 0.02, 0.25), (x, y0 + h + 0.14, 0.25)], r * 0.625, 9, 0.6, (0, 1), flags=BOTH, share='collar')
+    # the chain, the hoses to the regulator, the pipe into the wall
+    p.htube(curve([(-0.42, 0.86, 0.01), (-0.37, 0.84, 0.34), (-0.2, 0.83, 0.44), (0, 0.82, 0.41), (0.2, 0.83, 0.44), (0.37, 0.84, 0.34), (0.42, 0.86, 0.01)], 8), 0.006, ZINC, 8)
+    p.ltube([(-0.42, 0.86, 0.01), (-0.38, 0.84, 0.33), (-0.2, 0.83, 0.442), (0, 0.82, 0.41), (0.2, 0.83, 0.442), (0.38, 0.84, 0.33), (0.42, 0.86, 0.01)], 0.008, 3, 0.4, (0, 0))
+    p.box((0, 1.36, 0.05), (0.13, 0.12, 0.07), BOTTLE, 'lrtbf', 0.02, 0.8, (0, 1))
+    for x in (-0.2, 0.2):
+        way = curve([(x, 1.15, 0.25), (x * 0.9, 1.27, 0.2), (x * 0.5, 1.33, 0.08), (x * 0.25, 1.35, 0.05)], 5)
+        p.htube(way, 0.008, RED if x < 0 else CABLE, 8), p.ltube([way[0], way[5], way[10], way[-1]], 0.009, 4, 0.5, (0, 0), share='hose')
+    p.tube([(0, 1.42, 0.05), (0, 1.66, 0.05), (0, 1.69, 0.0)], 0.014, STEEL, 5, 0.6, (0, 0))
+
+
+def hose():
+    """a tap on its pipe out of the ground, a garden hose wound over a hook beside it; y = 0 the ground"""
+    p = Part('hose', floor=True, far=90)
+    p.htube([(-0.2, 0, 0.05), (-0.2, 0.62, 0.05)], 0.017, PVC, 14), p.ltube([(-0.2, 0, 0.05), (-0.2, 0.62, 0.05)], 0.018, 5, 0.6, (0, 1))
+    p.htube(curve([(-0.2, 0.6, 0.05), (-0.2, 0.61, 0.12), (-0.2, 0.585, 0.165), (-0.2, 0.55, 0.17)], 5), 0.013, INOX, 12), p.hlathe([(0.026, 0), (0.028, 0.012), (0.01, 0.018), (0.01, 0.04)], INOX, (-0.2, 0.618, 0.1), 'y', 16)
+    p.lbox((-0.2, 0.6, 0.11), (0.045, 0.075, 0.13), 'lrtf', 1.0, (0, 0))
+    p.hbox((0.12, 0.98, 0.05), (0.03, 0.05, 0.1), ZINC, 0.004)
+    rng = np.random.default_rng(11)
+    pts = []
+    for i in range(7):
+        R, dx, dy = 0.17 + rng.uniform(-0.02, 0.03), rng.uniform(-0.015, 0.015), rng.uniform(-0.03, 0.02)
+        for k in range(24):
+            a = pi / 2 + 2 * pi * k / 24
+            pts.append((0.12 + dx + R * cos(a) * 0.86, 0.80 + dy + R * sin(a) * 1.12, 0.035 + 0.011 * i + 0.006 * sin(3 * a)))
+    pts += [(0.09, 0.6, 0.11), (0.02, 0.35, 0.12), (-0.05, 0.12, 0.13), (-0.03, 0.02, 0.17), (0.12, 0.012, 0.2), (0.24, 0.012, 0.17)]
+    p.htube(curve(pts, 2), 0.0095, HOSE, 10)
+    p.lquad((-0.08, 0.52, 0.1), (0.34, 0.52, 0.1), (0.34, 1.04, 0.1), (-0.08, 1.04, 0.1), 1.0, CUT | BOTH | TINT, (0, 1))
+    way = [pts[-6], pts[-5], pts[-4], pts[-3], pts[-2], pts[-1]]
+    p.ltube(way, 0.0105, 4, 0.6, (0, 0))
+
+
+def loops():
+    """a cable too long by some metres, wound and tied to the wall under a small grey box; the box's middle"""
+    p = Part('loops', far=90)
+    rng = np.random.default_rng(23)
+    p.box((0, 0, 0.035), (0.15, 0.19, 0.07), CASE2, 'lrtbf', 0.008, 0.9, (0, 1)), p.hbox((0.0, 0.03, 0.0705), (0.08, 0.03, 0.001), WHITE, 0), screw(p, -0.05, -0.075, 0.07), screw(p, 0.05, -0.075, 0.07)
+    for i in range(6):
+        R, a0 = rng.uniform(0.13, 0.19), rng.uniform(0, 6)
+        w = rng.uniform(0.75, 1.0)
+        pts = [(rng.uniform(-0.004, 0.004) + R * w * cos(a) + 0.012 * sin(2 * a + a0), -0.3 + rng.uniform(-0.003, 0.003) - (0.19 - R) * 0.4 + R * sin(a), 0.014 + 0.007 * i + 0.006 * sin(2 * a + a0)) for a in np.linspace(0, 2 * pi, 40)]
+        p.htube(pts, 0.0048 if i % 3 else 0.0068, CABLE if i != 2 else TAPE, 8)
+    p.hbox((0.0, -0.13, 0.03), (0.02, 0.03, 0.05), ZINC, 0.002), p.hbox((0.0, -0.468, 0.03), (0.014, 0.03, 0.05), WHITE, 0.002)
+    for x in (-0.04, 0.0, 0.045):
+        p.htube(curve([(x, -0.09, 0.03), (x * 1.3, -0.16, 0.03), (x * 2.4, -0.25, 0.03)], 5), 0.0045, CABLE, 8)
+    p.lquad((-0.215, -0.52, 0.06), (0.215, -0.52, 0.06), (0.215, -0.09, 0.06), (-0.215, -0.09, 0.06), 1.0, CUT | BOTH, (0, 1))
+
+
+def bundle():
+    """a metre of what lies along the walls of a lane, seven cables and a pipe tied together, upright; clips at both ends"""
+    p = Part('bundle', far=130)
+    rng = np.random.default_rng(41)
+    for i, (x, z, r, m) in enumerate(((-0.045, 0.02, 0.013, CABLE), (-0.02, 0.018, 0.009, CABLE), (0.002, 0.024, 0.016, GREYPVC), (0.03, 0.018, 0.0085, CABLE), (0.047, 0.02, 0.012, CABLE), (-0.03, 0.043, 0.0075, TAPE), (0.018, 0.047, 0.01, CABLE), (0.038, 0.04, 0.006, CABLE))):
+        a = rng.uniform(0, 6.28, 4)
+        way = lambda y: (x + 0.009 * sin(2 * pi * y + a[0]) + 0.004 * sin(6 * pi * y + a[1]), y, z + 0.006 * sin(2 * pi * y + a[2]) + 0.003 * sin(4 * pi * y + a[3]))
+        p.htube([way(y) for y in np.linspace(0, 1, 41)], r, m, 10)
+    for y in (0.04, 0.52):
+        p.hbox((0.0, y, 0.033), (0.135, 0.018, 0.062), ZINC, 0.003)
+    p.lsheet(lambda s, t: ([-0.066, -0.048, 0.0, 0.05, 0.066][round(s * 4)], t, [0.0, 0.044, 0.062, 0.05, 0.0][round(s * 4)]), 4, 1, 0.8, (0, 0), size=(0.2, 1.0), share='all'), p.lsheet(lambda s, t: ([-0.066, 0.0, 0.066][round(s * 2)], t, [0.0, 0.058, 0.0][round(s * 2)]), 2, 1, 0.8, (1, 2), size=(0.2, 1.0), share='all')
+    p.lbox((0, 0.52, 0.034), (0.137, 0.019, 0.066), 'lrtbf', 0.7, (0, 0))
+
+
+def tin():
+    """a piece of ribbed sheet nailed over what was there before, 0.9 by 0.6 m; its middle"""
+    p = Part('tin', far=130)
+    W, H = 0.9, 0.6
+
+    def at(s, t):
+        q = (s * 9) % 1
+        rib = 0.014 * (1 if 0.12 < q < 0.42 else 0 if q > 0.54 or q < 0.02 else (q - 0.02) / 0.1 if q <= 0.12 else (0.54 - q) / 0.12)
+        return (s - 0.5) * W, (t - 0.5) * H + 0.004 * sin(20 * s), 0.004 + rib + 0.01 * max(0, 0.12 - t) * sin(5 * s) ** 2
+    p.hsheet(at, 180, 10, TIN)
+    for k in range(9):
+        for y in (-0.25, 0.25):
+            if (k * 5 + (y > 0)) % 3:
+                p.hlathe([(0.011, 0), (0.009, 0.004), (0, 0.006)], RUSTY, ((k + 0.72) / 9 * W - W / 2, y, 0.005), 'z', 10)
+    p.lsheet(lambda s, t: ((s - 0.5) * W, (t - 0.5) * H, 0.014), 1, 1, 0.75, (0, 2)), p.lbox((0, 0, 0.007), (W, H, 0.014), 'lrtb', 0.4, (0, 0))
+
+
+def louvre():
+    """a louvre of aluminium before a machine room's air, 0.6 by 0.6 m; its middle"""
+    p = Part('louvre', far=130)
+    W = 0.6
+    for x, y, w, h in ((-W / 2, 0, 0.04, W + 0.04), (W / 2, 0, 0.04, W + 0.04), (0, W / 2, W + 0.04, 0.04), (0, -W / 2, W + 0.04, 0.04)):
+        p.hbox((x, y, 0.02), (w, h, 0.04), ALU, 0.003)
+    p.hbox((0, 0, 0.001), (W, W, 0.002), DARK, 0)
+    for k in range(9):
+        p.hsheet(lambda s, t: ((s - 0.5) * W, -W / 2 + (k + 0.15) * W / 9 + 0.055 * t, 0.034 - 0.03 * t), 2, 2, ALU), p.hbox((0, -W / 2 + (k + 0.15) * W / 9, 0.035), (W, 0.006, 0.004), ALU, 0)
+    p.lbox((0, 0, 0.02), (W + 0.08, W + 0.08, 0.04), 'lrtbf', 0.6, (0, 2), None, 0, None, {'f': 1.3})
+
+
+def broom():
+    """what stands by a back door: a broom of bamboo, a mop, a clear umbrella somebody left; they lean on the wall, y = 0 the ground"""
+    p = Part('broom', floor=True, far=80)
+    lean = lambda x, y, l=1.5: (x, y, 0.02 + 0.2 * (1 - y / l))
+    p.htube([lean(-0.17, 0.3), lean(-0.21, 1.48)], 0.011, BAMBOO, 12)
+    for k in range(60):
+        a = -0.5 + k / 59
+        r = np.random.default_rng(k)
+        p.htube([lean(-0.17 + 0.02 * a, 0.36), lean(-0.165 + 0.09 * a, 0.2), lean(-0.16 + 0.22 * a + r.uniform(-0.01, 0.01), 0.005 + r.uniform(0, 0.03))], 0.0035, STRAW, 5)
+    p.hbox(lean(-0.17, 0.35), (0.035, 0.05, 0.03), RED, 0.004)
+    p.htube([lean(0.06, 0.16), lean(0.02, 1.36)], 0.011, PEG, 12), p.hbox(lean(0.062, 0.15), (0.2, 0.03, 0.04), WHITE, 0.006)
+    for k in range(26):
+        r = np.random.default_rng(100 + k)
+        x = 0.062 + (k / 25 - 0.5) * 0.19
+        p.htube([lean(x, 0.15), lean(x + r.uniform(-0.02, 0.02), 0.07), lean(x + r.uniform(-0.03, 0.03), 0.006)], 0.006, TAPE, 5)
+    u = [(0.22, 0.02), (0.215, 0.2), (0.205, 0.62), (0.2, 0.7)]
+    p.htube([lean(x, y) for x, y in u], [0.006, 0.03, 0.026, 0.012], FROST, 16), p.htube([lean(0.2, 0.7), lean(0.197, 0.82)], 0.005, ZINC, 8), p.htube(curve([lean(0.197, 0.82), lean(0.195, 0.9), lean(0.215, 0.93), lean(0.235, 0.89)], 5), 0.009, WHITE, 10)
+    a, b = lean(0, 0.0), lean(0, 1.5)
+    p.lquad((-0.3, 0.0, a[2] + 0.035), (0.28, 0.0, a[2] + 0.035), (0.28, 1.5, b[2] + 0.02), (-0.3, 1.5, b[2] + 0.02), 0.8, CUT | BOTH, (0, 1))
+
+
+def closure():
+    """a black sleeve on the telephones' cable by a pole, along x: 0.6 m, its middle"""
+    p = Part('closure', wall=False, far=110)
+    prof = [(0.0, -0.31), (0.022, -0.31), (0.03, -0.27), (0.066, -0.24), (0.07, -0.22), (0.07, 0.22), (0.066, 0.24), (0.03, 0.27), (0.022, 0.31), (0.0, 0.31)]
+    p.hlathe(prof, RUBBER, (0, 0, 0), 'x', 28)
+    for x in (-0.17, 0.0, 0.17):
+        p.hlathe([(0.07, x - 0.012), (0.075, x - 0.01), (0.075, x + 0.01), (0.07, x + 0.012)], RUBBER, (0, 0, 0), 'x', 28)
+    p.hbox((0, -0.07, 0), (0.42, 0.03, 0.02), RUBBER, 0.004)
+    p.ltube([(-0.31, 0, 0), (-0.235, 0, 0), (0.235, 0, 0), (0.31, 0, 0)], [0.024, 0.073, 0.073, 0.024], 8, 0.5, (0, 1)), p.ltube([(-0.29, 0, 0), (0.29, 0, 0)], 0.066, 4, 0.3, (2, 2))
+
+
 ALL = [ac, ac2, bracket, duct, ductend, lagged, hood, vent, pipe, clamp, swan, shoe, meter, gas, pull, conduit, cables, grate, sillrail, ornate, rail, halfrail, glassrail, slatrail, screen, arm, pole, wash1, wash2, wash3,
-       futon, hatch, stairs, landing, tank, tankr, tower, vrf, cubicle, aerial, dish, rod, cell, mushroom, boxes, post, canopy, eaves, lamp, camera, gutter, tiles, ridge, hook, heater, door1, door2, door3, bell, fence, gate, shed, case, shutters, sill, swing, shaft, tube]
+       futon, hatch, stairs, landing, tank, tankr, tower, vrf, cubicle, aerial, dish, rod, cell, mushroom, boxes, post, canopy, eaves, lamp, camera, gutter, tiles, ridge, hook, heater, door1, door2, door3, bell, fence, gate, shed, case, shutters, sill, swing, shaft, tube,
+       iron, elbow, cowl, fan, bottles, hose, loops, bundle, tin, louvre, broom, closure]
 names = ONLY.split(',') if ONLY else None
 for f in ALL:
     if not names or f.__name__ in names:
         f()
 os.makedirs(OUT, exist_ok=True)
 pack(Part.all)
+if '--look' in args:
+    look(Part.all, list(M.values()), OUT, int(opt('--samples', '32')), float(opt('--from', '35')))
+    sys.exit()
 write(Part.all, os.path.join(OUT, 'relief.bin'))
 if '--plain' not in args:
     some = [p for p in Part.all if not opt('--again') or p.name in opt('--again').split(',')]

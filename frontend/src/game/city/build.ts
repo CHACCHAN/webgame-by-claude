@@ -22,6 +22,7 @@ import { moundsOf, tellYards } from './mounds';
 import { nearness } from './nearness';
 import { Solids, Wires, hash, linear, small, type Buffers } from './mesh';
 import { drops } from './relief/drops';
+import { lines } from './relief/lines';
 import { Relief as Parts } from './relief/parts';
 import { weeds } from './weeds';
 import { layJobs } from './roadJobs';
@@ -175,7 +176,10 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     if (planted && r.t === RUN.hedge) azaleas(r, on, seed ^ (i * 104729), things);
     put(on);
   }
-  if (relief) drops(relief, street.wires, hooks, tile.props.filter((p) => p.t === PROP.pole && p.level === LEVEL.ground).map((p) => [p.x / 100, over(p.x / 100, p.z / 100), p.z / 100]), tile.buildings);
+  if (relief) {
+    const poles = tile.props.filter((p) => p.t === PROP.pole && p.level === LEVEL.ground).map((p) => [p.x / 100, over(p.x / 100, p.z / 100), p.z / 100]);
+    drops(relief, street.wires, hooks, poles, tile.buildings), lines(relief, street.wires, tile.runs.flatMap((r) => (r.t === RUN.wires && r.level === LEVEL.ground ? clear(r, lies, over) : [])), poles, trees, tile.buildings, over);
+  }
   const above = (x: number, z: number) => (land.kind(x, z) === KIND.void ? null : over(x, z)), roof = roofUnder(above), at = (y: number) => put(() => y);
   addStructures(out, { m, at: above }, floors, tile.parts, daylight), addPortals(out, fronts, roof), addClosed(out, street, tile.parts, at);
   const lamps = street.lamps.length;

@@ -10,6 +10,7 @@ export const PARTS = [
   'ac', 'ac2', 'bracket', 'duct', 'ductend', 'lagged', 'hood', 'vent', 'pipe', 'clamp', 'swan', 'shoe', 'meter', 'gas', 'pull', 'conduit', 'cables', 'grate', 'sillrail', 'ornate', 'rail', 'halfrail', 'glassrail', 'slatrail', 'screen', 'arm', 'pole',
   'wash1', 'wash2', 'wash3', 'futon', 'hatch', 'stairs', 'landing', 'tank', 'tankr', 'tower', 'vrf', 'cubicle', 'aerial', 'dish', 'rod', 'cell', 'mushroom', 'boxes', 'post', 'canopy', 'eaves', 'lamp', 'camera', 'gutter', 'tiles', 'ridge', 'hook', 'heater',
   'door1', 'door2', 'door3', 'bell', 'fence', 'gate', 'shed', 'case', 'shutters', 'sill', 'swing', 'shaft', 'tube',
+  'iron', 'elbow', 'cowl', 'fan', 'bottles', 'hose', 'loops', 'bundle', 'tin', 'louvre', 'broom', 'closure',
 ] as const;
 export type Part = (typeof PARTS)[number];
 export const PART = Object.fromEntries(PARTS.map((p, i) => [p, i])) as Record<Part, number>;
@@ -19,7 +20,7 @@ const FAR = new Set<number>((['tank', 'tankr', 'tower', 'vrf', 'cubicle', 'aeria
 
 /** how high over the street a small part is still worth its place (m): nobody comes nearer to it than that */
 const HIGH: Partial<Record<Part, number>> = {};
-for (const [y, list] of [[24, 'clamp shoe bell post camera arm cables conduit pull boxes'], [36, 'sill vent ductend lagged bracket meter gas hatch lamp hook shaft tube'], [60, 'pipe duct ac wash1 wash2 wash3 pole hood grate case shutters eaves dish futon sillrail canopy screen']] as const) for (const p of list.split(' ')) HIGH[p as Part] = y;
+for (const [y, list] of [[24, 'clamp shoe bell post camera arm cables conduit pull boxes loops tin bottles hose broom'], [36, 'sill vent ductend lagged bracket meter gas hatch lamp hook shaft tube fan bundle louvre'], [60, 'pipe duct ac wash1 wash2 wash3 pole hood grate case shutters eaves dish futon sillrail canopy screen']] as const) for (const p of list.split(' ')) HIGH[p as Part] = y;
 
 /**
  * What rain, rust and soot leave on a wall: cells of the stains' picture, laid on a wall as a thin sheet that darkens it.
