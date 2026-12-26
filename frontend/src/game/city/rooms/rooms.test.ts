@@ -8,7 +8,7 @@ import { Dice, STUFF, Solids, paint } from '../mesh';
 import ROOMS from '../rooms.json';
 import { Plane, hallOf } from '../shops';
 import { HALL, SHOP } from '../signs';
-import { blocks, levels, upsideDown } from './blocks';
+import { blocks, fineBlocks, levels, upsideDown } from './blocks';
 import { FRONT_NUMBERS, LEVEL, OVER, ROOM_ROWS, STAFF, crowdOf, lightOf, rowOf } from './fronts';
 import { WORDS, unpackRooms } from './unpack';
 
@@ -20,6 +20,19 @@ function unblocked(data: Uint8Array, w: number, h: number): Float64Array {
     for (let k = 0; k < 16; k++) {
       const t = c0 > c1 ? [0, 1, 1 / 3, 2 / 3][(bits >>> (2 * k)) & 3] : [0, 1, 0.5, 1][(bits >>> (2 * k)) & 3];
       for (let c = 0; c < 3; c++) out[((y + (k >> 2)) * w + x + (k & 3)) * 3 + c] = a[c] + (b[c] - a[c]) * t;
+    }
+  }
+  return out;
+}
+/** likewise of the finer ones, how much is covered with it */
+function unblockedFine(data: Uint8Array, w: number, h: number): Float64Array {
+  const out = new Float64Array(w * h * 4), W = [0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64];
+  for (let y = 0, o = 0; y < h; y += 4) for (let x = 0; x < w; x += 4, o += 16) {
+    const at = (from: number, n: number) => { let v = 0; for (let k = 0; k < n; k++) v |= ((data[o + ((from + k) >> 3)] >> ((from + k) & 7)) & 1) << k; return v; };
+    expect(at(0, 7)).toBe(64);
+    for (let k = 0; k < 16; k++) {
+      const t = W[k ? at(64 + 4 * k, 4) : at(65, 3)];
+      for (let c = 0; c < 4; c++) out[((y + (k >> 2)) * w + x + (k & 3)) * 4 + c] = ((64 - t) * (2 * at(7 + 14 * c, 7) + at(63, 1)) + t * (2 * at(14 + 14 * c, 7) + at(64, 1)) + 32) >> 6;
     }
   }
   return out;
@@ -42,6 +55,15 @@ describe('the pictures of the shops\' rooms, packed for the card', () => {
     expect(wrong(flat, blocks(flat, 16, 16), 16, 16)).toBeLessThan(4);
     expect(wrong(slow, blocks(slow, 32, 32), 32, 32)).toBeLessThan(6);
     expect(wrong(print, blocks(print, 32, 32), 32, 32)).toBeLessThan(5);
+  });
+  it('likewise the finer ones, with what they cover', () => {
+    const off = (px: Uint8ClampedArray, w: number, h: number) => { const got = unblockedFine(fineBlocks(px, w, h), w, h); return Math.sqrt(got.reduce((a, v, i) => a + (v - px[i]) ** 2, 0) / got.length); };
+    expect(off(picture(16, 16, () => [180, 90, 33]), 16, 16)).toBeLessThan(1);
+    expect(off(picture(32, 32, (x, y) => [40 + 5 * x, 200 - 3 * y, 60 + 2 * x + 2 * y]), 32, 32)).toBeLessThan(2.5);
+    expect(off(picture(32, 32, (x, y) => (((x * 7 + y * 13) >> 3) & 1 ? [230, 40, 50] : [250, 245, 230])), 32, 32)).toBeLessThan(2);
+    const cut = picture(32, 32, (x) => [90 + x, 60, 30]);
+    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) cut[(y * 32 + x) * 4 + 3] = x < 13 ? 0 : x < 15 ? 120 : 255;
+    expect(off(cut, 32, 32)).toBeLessThan(2.5);
   });
   it('stand on their heads, each square of a sheet by itself, down to four pixels across', () => {
     const px = picture(8, 16, (x, y) => [x, y, 0]), up = upsideDown(px, 8, 16, 8);
