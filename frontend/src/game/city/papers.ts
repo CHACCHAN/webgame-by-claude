@@ -74,7 +74,7 @@ export function dressing(out: FrontOut, f: Plane, q: On, kind: number, door: Doo
   let taken: [number, number, number] = [0, 0, 0];
   const eats = kind === SHOP.izakaya || kind === SHOP.ramen || kind === SHOP.cafe;
   // (the cloths over the door reach a hand's breadth past it on both sides)
-  const cloths = eats && kind !== SHOP.cafe && d.chance(0.88) ? Math.min(1.9, Math.max(1.3, door.w + 0.1)) : 0, long = d.pick([0.46, 0.46, 0.62]), top = 2.12;
+  const cloths = eats && kind !== SHOP.cafe && d.chance(0.88) && q.wares?.cloth !== -1 ? Math.min(1.9, Math.max(1.3, door.w + 0.1)) : 0, long = d.pick([0.46, 0.46, 0.62]), top = 2.12;
   // (the widest pane, as far as the cloths leave it free)
   const [a, b] = (door.panes ?? []).map(([p, r]): [number, number] => (r <= door.u ? [p, Math.min(r, door.u - cloths / 2 - 0.02)] : [Math.max(p, door.u + cloths / 2 + 0.02), r])).reduce((p, r) => (r[1] - r[0] > p[1] - p[0] ? r : p), [0, 0]);
   if (!eats || b - a < 1) taken = [0, 0, 0];

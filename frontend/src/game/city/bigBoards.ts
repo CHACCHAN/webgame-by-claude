@@ -44,13 +44,13 @@ function nearest(out: FrontOut, region: Region, i: number, x: number, z: number)
 }
 /**
  * The first of a few draws whose firm has none up yet within `r` m. A tile does not know its neighbours: each draws first from a share of the pictures that the tiles
- * beside it leave alone (half of eight, a quarter of sixteen).
+ * beside it leave alone (half of eight, a quarter of sixteen), then from that of the tiles cater-cornered from it, whose boards hang a hundred metres off.
  */
 function draw(out: FrontOut, shape: keyof typeof POOL, f: Plane, u: number, r: number, d: Dice): Cell {
   const pool = POOL[shape], n = pool.length, x = f.x(u), z = f.z(u), tx = Math.floor(x / TILE) & 1, tz = Math.floor(z / TILE) & 1, parts = n > 8 ? 4 : n > 2 ? 2 : 1, own = parts > 2 ? tx + 2 * tz : (tx + tz) % parts;
   let best = pool[0], far = -1;
   for (let k = 0; k < 10; k++) {
-    const at = pool[k < 4 ? parts * d.int(Math.floor(n / parts)) + own : d.int(n)], near = nearest(out, at[0], at[1], x, z);
+    const share = k < 4 ? own : k < 7 && parts > 2 ? own ^ 3 : -1, at = pool[share < 0 ? d.int(n) : parts * d.int(Math.floor(n / parts)) + share], near = nearest(out, at[0], at[1], x, z);
     if (near > far) (best = at), (far = near);
     if (far > r) break;
   }

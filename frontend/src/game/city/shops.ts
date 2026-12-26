@@ -240,13 +240,13 @@ const ALU = paint('#8f9496', STUFF.metal), DARK = paint('#26282a', STUFF.paint),
 
 /**
  * What is written on the lanterns and the cloth of an eating house goes by the name on its board, as nobody hangs out "ramen" under "soba": its lanterns
- * (cells of B), its cloth (a cell of C), and whether its bills are for something else than ramen.
+ * (cells of B), its cloth (a cell of C; −1: none, as before a bowl of curry at a counter), and whether its bills are for something else than ramen.
  */
 const OPEN = [2, 5, 10];
 export const WARES: Record<string, Wares> = {
   H4: { lanterns: [0], cloth: 0 }, H5: { lanterns: [0], cloth: 0 }, F4: { lanterns: [0], cloth: 0 }, D7: { lanterns: [0], cloth: 0 }, D11: { lanterns: [0, 12], cloth: 0 },
-  F5: { lanterns: [9], cloth: 2, other: true }, D10: { lanterns: [8], cloth: 2, other: true }, D8: { lanterns: [12], cloth: 3, other: true }, D9: { lanterns: [12], cloth: 3, other: true },
-  H7: { lanterns: [1], cloth: 1 }, D13: { lanterns: [7], cloth: 1 }, D14: { lanterns: [4], cloth: 3 }, D16: { lanterns: [6], cloth: 1 }, D17: { lanterns: [3], cloth: 1 }, D15: { lanterns: [10], cloth: 3 },
+  F5: { lanterns: [9], cloth: 2, other: true }, D10: { lanterns: [8], cloth: 2, other: true }, D8: { lanterns: [12], cloth: -1, other: true }, D9: { lanterns: [12], cloth: -1, other: true },
+  H7: { lanterns: [1], cloth: 1 }, D13: { lanterns: [7], cloth: 1 }, D14: { lanterns: [4], cloth: 1 }, D16: { lanterns: [6], cloth: 1 }, D17: { lanterns: [3], cloth: 1 }, D15: { lanterns: [10], cloth: 3 },
 };
 
 interface Trade {
