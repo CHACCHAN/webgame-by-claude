@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { Fn, attribute, exp, float, fract, fwidth, length, materialColor, materialEmissive, max, min, mix, modelScale, positionLocal, smoothstep, uniform, uv, vec2, vec3 } from 'three/tsl';
-import { sameSurroundings } from './carSurface';
+import { blankLike, sameSurroundings } from './carSurface';
 import { diodes, redGlow } from './lampGlass';
 import { retroreflective } from './retroreflect';
 import { plainValue } from './ownRefresh';
@@ -196,7 +195,7 @@ export function wireOptics(mesh: THREE.Mesh, id: string, state: THREE.Vector3) {
     : source.name === 'lightstrip' && id === 'u9' ? highStop : null;
   if (source.name === 'plate' && !mesh.geometry.hasAttribute('optics')) retroreflective(source, 'sheet');
   if (!mesh.geometry.hasAttribute('optics') && !lamp) return;
-  const mat = new MeshStandardNodeMaterial();
+  const mat = blankLike(source);
   THREE.MeshStandardMaterial.prototype.copy.call(mat, source);
   sameSurroundings(mat, source);
   mesh.userData.rearLights = state;

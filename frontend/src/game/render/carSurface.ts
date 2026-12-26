@@ -621,6 +621,9 @@ export function trimMaterial(src: THREE.MeshStandardMaterial): THREE.MeshStandar
   return mat as unknown as THREE.MeshStandardMaterial;
 }
 
+/** a new material for `src`'s place, of its own class: black trim keeps its sheen's shade when it is given lamps (`rearOptics.ts`) */
+export const blankLike = (src: THREE.Material): MeshStandardNodeMaterial => (src instanceof TrimMaterial ? new TrimMaterial() : new MeshStandardNodeMaterial());
+
 /**
  * A pane of glass: it mirrors like the coat, and lets the cabin behind it through, dimmed by its tint (`opacity`),
  * less and less towards a flat angle. Drawn blended with its depth written, as the glass always was; but the
