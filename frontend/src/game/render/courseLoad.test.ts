@@ -5,7 +5,7 @@ import { Game } from '../Game';
 import { COURSES } from '../track/courses';
 import * as terrain from '../track/terrainJob';
 import * as physics from '../vehicle/PhysicsWorld';
-import { CAR_ORDER } from '../vehicle/carSpecs';
+import * as autobahn from './autobahnTraffic';
 import * as cars from './carAssets';
 import * as environment from './Environment';
 import * as parked from './parkedJets';
@@ -27,14 +27,14 @@ afterEach(() => {
 it('overlaps the first downloads with physics and layout, waits before placement, and skips kept worlds', async () => {
   vi.stubGlobal('window', new EventTarget());
   vi.stubGlobal('Worker', undefined);
-  const renderer = { library: { getLightNodeClass: () => true } };
+  const renderer = { backend: { isWebGPUBackend: true }, library: { getLightNodeClass: () => true } };
   const game = new Game(renderer as unknown as Game['renderer'], new THREE.Scene(), new THREE.PerspectiveCamera(), qualityProfile('medium', 1));
   game.keepBudget = 500;
   Object.assign(game, { showWorld: () => {}, startAttract: () => {}, compileScene: async () => {} });
   const init = vi.spyOn(physics, 'initRapier');
   const survey = vi.spyOn(terrain, 'buildTerrainParallel').mockResolvedValue({} as Game['terrain']);
   const models = vi.spyOn(cars, 'loadCarTemplates').mockResolvedValue([]);
-  const motorway = vi.spyOn(traffic, 'loadTrafficModels').mockResolvedValue();
+  const motorway = vi.spyOn(autobahn, 'loadMotorway').mockResolvedValue(undefined), standing = vi.spyOn(traffic, 'loadTrafficModels').mockResolvedValue();
   const jets = vi.spyOn(parked, 'loadParkedJets').mockResolvedValue();
   const trucks = vi.spyOn(service, 'loadServiceVehicles').mockResolvedValue();
   const verge = vi.spyOn(roadside, 'loadRoadsideModels').mockResolvedValue();
@@ -71,7 +71,7 @@ it('overlaps the first downloads with physics and layout, waits before placement
   vi.stubGlobal('Worker', class {});
   await game.switchCourse('autobahn');
   expect(survey.mock.invocationCallOrder[1]).toBeLessThan(pictures.mock.invocationCallOrder[1]);
-  expect(motorway).toHaveBeenCalledExactlyOnceWith(CAR_ORDER);
+  expect(motorway).toHaveBeenCalledExactlyOnceWith(true);
   expect(models).toHaveBeenCalledExactlyOnceWith(['shiden']);
   expect(pictures).toHaveBeenLastCalledWith(COURSES.autobahn, 1, true);
   expect(verge).toHaveBeenCalledOnce();
@@ -90,12 +90,12 @@ it('overlaps the first downloads with physics and layout, waits before placement
   expect(game.scenery).not.toBe(first);
   expect(pictures).toHaveBeenLastCalledWith(COURSES['oboro-downhill'], 1, true);
   await game.switchCourse('kirifuri-lakeside');
-  expect(motorway).toHaveBeenCalledOnce(); // no parked cars on medium
+  expect(standing).not.toHaveBeenCalled(); // no parked cars on medium
   game.quality.surfaceDetail = 2;
   await game.switchCourse('tenrou-skyline');
-  expect(motorway).toHaveBeenCalledOnce();
+  expect(standing).not.toHaveBeenCalled();
   await game.switchCourse('kirifuri-lakeside');
-  expect(motorway).toHaveBeenLastCalledWith(['raijin', 'r34']);
+  expect(standing).toHaveBeenCalledExactlyOnceWith(['raijin', 'r34']);
   expect(models).toHaveBeenCalledExactlyOnceWith(['shiden']);
   game.releaseKept();
   game.quality.surfaceDetail = 0;
