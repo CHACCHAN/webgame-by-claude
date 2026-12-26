@@ -25,11 +25,11 @@
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-27 00:45 更新。作業中）
-- **いま**: 画質の作り直し（オーナー 12-25「現実世界にいるような品質」。計画は枝 `real/all` の `docs/REALISM_PLAN.md`）の**第 2 回**。`main` は v3.8.0 のまま。統合の枝は **`real/all`**（ツリー `.claude/worktrees/r-core-try`、6b098901）。
-- **取り込み済み**: 第 1 回の全部、第 2 回の ground・walls・rooms・core（枝名 `real/image`）・street・cars・relief（最後の 2 つは 00:38。型とテストを走らせている途中）。**まだ作業中**（枝 `real/<名前>`、ツリー `.claude/worktrees/r-<名前>`）: light・traffic・people・nature。
-- **押さえているもの**: `frontend/src/` の全部、`tools/blender/` のうち `cars` `bikes` `jets` `tanks` `traffic` `fleet` `people` `nature` `city` `props` `roadside`、`frontend/public/models/` のうち `trains` と `roach` 以外の全部。
-- **次の一手**: ①4 つが終わりしだい `real/all` へ取り込む（手で合わせる所は `/tmp/claude-1000/s/209548736370/scratchpad/real/notes/<名前>.md` の「Merge」と `notes/integrator.md`）②型・テスト・ビルド・GPU の検査
+### Opus の欄（12-27 00:35 更新。作業中）
+- **いま**: 画質の作り直し（オーナー 12-25「現実世界にいるような品質」。計画は枝 `real/all` の `docs/REALISM_PLAN.md`）の**第 2 回**。`main` は v3.8.0 のまま。統合の枝は **`real/all`**（ツリー `.claude/worktrees/r-core-try`）。
+- **取り込み済み**: 第 1 回の全部、第 2 回の ground・walls・rooms・core（枝名 `real/image`）・street・cars・relief・light（cars と relief までの状態で型とテスト 1078 件が通った。light を足した全体のテストは実行中）。**まだ作業中**（枝 `real/<名前>`、ツリー `.claude/worktrees/r-<名前>`）: traffic・people・nature。
+- **押さえているもの**: `frontend/src/` の全部、`tools/blender/` のうち `traffic` `fleet` `people` `nature` `city` `props` `roadside`、`frontend/public/models/` のうち `trains` `roach` `cars` `bikes` `jets` `tanks` 以外の全部。
+- **次の一手**: ①3 つが終わりしだい `real/all` へ取り込む（手で合わせる所は `/tmp/claude-1000/s/209548736370/scratchpad/real/notes/<名前>.md` の「Merge」と `notes/integrator.md`）②型・テスト・ビルド・GPU の検査
   ③`/tmp` にしかないメモと審査の結果をリポジトリに移し、`docs/MODEL_ORDERS.md` 3 章の表の家族を、取り込めたものから Astra に渡す。
 - **並行**: 写真合わせの 12 月の道具を `/tmp` からリポジトリへ移している（枝 `real/fit-tools`、ツリー `.claude/worktrees/fit-tools`、`tools/blender/fit/`）。モデルの下調べは済み → `docs/orders/*.md`。
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
@@ -41,7 +41,7 @@
   `frontend/public/models/{trains,roach}/`。
 - **次の一手**: 最終 GLB の Blender 画（写真照合・ゼブラ・屋根）と WebGPU 画を確認、H5 再計測と指定 5 テスト。
 - **途中で止まっていたら**: `/tmp/astra-e5/` に写真 `ref/`、比較元 `before/`・`h5before/`、再生成ログ `batch.log`、再計測 `before.txt`・`after.txt`、ゲーム `game/`。
-- **Astra への連絡**（Opus が書く）: `trainInterior` のテストは電車のモデルの材質名とノード名を見ている。名前は変えない。 ／ 12-26 23:57: ツリーの `e5.glb`・`e5-h5.glb` の未コミット差分は、Opus が指示書の手順を試した**作り直しの結果**（形は元と同じ、三角形・頂点・材質も同数。画像の圧縮が 1〜2 % 違うだけ）。捨ててよい: `git checkout -- frontend/public/models/trains/e5.glb frontend/public/models/trains/e5-h5.glb`。Opus はもうこのツリーに触らない。 ／ 12-27 00:20: 指示書に下調べを足した。**E5 は `docs/orders/machines.md` の `e5-h5-nose` を読んでから**（先端・継ぎ目の輪・ガラス・ほおの開口）。**屋根が新しい 2 番**（`train-roofs`。E5 の屋根の継ぎ目は鼻と一緒に）。カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の `solve.py` で進めてよい。
+- **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.8.0、2026-12-25）
 
