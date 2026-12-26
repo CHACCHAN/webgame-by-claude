@@ -71,6 +71,19 @@ const lampBits = ({ bay, level, warm }: Lamps, u: number, up: number, o: number)
   return ((1 << 10) | (+warm << 11) | (whole(level * 7, 3) << 12) | (whole((along + 4) * 8, 6) << 15) | (whole(up * 20, 6) << 21) | (whole((GALLERY.out - o + 0.9) * 20, 5) << 27)) >>> 0;
 };
 
+const size = (v: number) => Math.min(65535, Math.round(v * SCALE)), root = (v: number) => Math.round(255 * Math.sqrt(Math.min(1, Math.max(0, v))));
+const packed = (c: readonly number[]) => root(c[0]) | (root(c[1]) << 8) | (root(c[2]) << 16);
+/** the colours told as words, packed: a tile asks for the same few thousands of times */
+const known = new Map<string, number>();
+function tinted(tint: string | readonly number[]): number {
+  if (typeof tint !== 'string') return packed(tint);
+  let c = known.get(tint);
+  if (c === undefined) {
+    if (known.size > 2000) known.clear();
+    known.set(tint, (c = packed(linear(tint))));
+  }
+  return c;
+}
 /** the records of a tile, growing */
 export class Relief {
   private a = new Uint32Array(1 << 14);
@@ -89,13 +102,12 @@ export class Relief {
       const b = new Uint32Array(this.a.length * 2);
       b.set(this.a), (this.a = b), (this.f = new Float32Array(b.buffer));
     }
-    const o = this.n++ * PUT, { a, f } = this, size = (v: number) => Math.min(65535, Math.round(v * SCALE)), c = typeof tint === 'string' ? linear(tint) : tint;
+    const o = this.n++ * PUT, { a, f } = this;
     (f[o] = x + this.x0), (f[o + 1] = y), (f[o + 2] = z + this.z0);
     a[o + 3] = part | (this.covered << 8) | ((Math.round(heading * TURN) & 65535) << 16);
     a[o + 4] = size(sx) | (size(sy) << 16);
     a[o + 5] = size(sz) | ((Math.round(lean * TURN) & 65535) << 16);
-    const root = (v: number) => Math.round(255 * Math.sqrt(Math.min(1, Math.max(0, v))));
-    a[o + 6] = root(c[0]) | (root(c[1]) << 8) | (root(c[2]) << 16) | (Math.round(255 * Math.min(1, dirt)) << 24);
+    a[o + 6] = tinted(tint) | (Math.round(255 * Math.min(1, dirt)) << 24);
     a[o + 7] = (((Math.imul(this.n, 0x9e3779b1) ^ Math.round(x * 100) ^ (Math.round(z * 100) << 8)) & 1023) | this.lit) >>> 0;
   }
   /** a part on a wall as one stands before it: `u` from its left end, `y` over the building's zero, `o` out of the wall */
@@ -116,10 +128,10 @@ export class Relief {
   }
   /** all of them, those seen from far off first; `afar`: how many those are */
   finish(): { relief: Uint32Array; afar: number } {
-    const out = new Uint32Array(this.n * PUT);
+    const out = new Uint32Array(this.n * PUT), a = this.a.subarray(0, this.n * PUT);
     let afar = 0, k = 0;
     for (const far of [true, false]) {
-      for (let o = 0; o < this.n * PUT; o += PUT) if (FAR.has(this.a[o + 3] & 255) === far) out.set(this.a.subarray(o, o + PUT), PUT * k++);
+      for (let o = 0; o < a.length; o += PUT) if (FAR.has(a[o + 3] & 255) === far) for (let j = 0, q = PUT * k++; j < PUT; j++) out[q + j] = a[o + j];
       if (far) afar = k;
     }
     return { relief: out, afar };
