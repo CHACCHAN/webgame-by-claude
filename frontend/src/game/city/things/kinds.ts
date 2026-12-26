@@ -23,6 +23,19 @@
 //             comes up again by itself
 //   umbrellas a stand for 24 umbrellas: 523 × 366 × 500 mm, 7.6 kg (two makers' sheets)
 //   bin       the box for empty bottles beside a drinks machine: about 0.38 × 0.38 × 1.05 m (estimated)
+//   scooter   原付: 1.65–1.70 m long, 0.67 m wide, 1.03 m high at the bars, 75–85 kg (makers' sheets); mirrors come over that; the
+//             box of a delivery firm behind its seat reaches 0.1 m over its tail
+//   case      a box of cardboard, 0.40 × 0.32 × 0.30 m (a common size, 100 of girth and length), 6 kg with what is in it (estimated)
+//   tray      a folding crate of 50 l: 530 × 366 × 325 mm, 2.4 kg empty (makers' sheets)
+//   dolly     a hand trolley with a folding handle: a plate of 740 × 480 mm, its handle 870 mm high, 9–11 kg
+//   cage      カゴ台車: 800 × 1100 × 1700 mm, 50 kg, here with some 80 kg on it (estimated)
+//   stool     ⌀ 300 × 460 mm, 1.7 kg; table: ⌀ 550 × 700 mm, 6 kg
+//   gas       a bottle of 50 kg of gas: ⌀ 366 × 1270 mm, 40 kg empty
+//   gacha     two capsule machines on each other: 300 × 380 × 1150 mm, 30 kg
+//   wagon     a table of goods on castors, 900 × 600 mm; rail: clothes on 1.2 m; menu: a menu in a lit frame on a foot; ash: a
+//             standing ashtray; mop, pail, hose: what one cleans with (all by eye)
+//   horse     a barricade of 1200 × 800 mm, 4 kg
+//   litter    what lies at a kerb in the morning: nobody goes round it, and no vehicle feels it
 
 /** what a thing is made of, for its sound and its friction */
 export const MADE = { plastic: 0, steel: 1, wood: 2, sack: 3, cycle: 4, clay: 5, foam: 6, rubber: 7, sheet: 8 } as const;
@@ -41,11 +54,14 @@ export interface Kind {
   rolls?: boolean;
   /** bolted down: nothing carries it off */
   fixed?: boolean;
+  /** it lies flat on the ground: walked and driven over, in nobody's way */
+  flat?: boolean;
 }
 
 /** the kinds, in the order of their numbers */
 export const THING = {
   bicycle: 0, mama: 1, board: 2, poster: 3, lit: 4, flag: 5, pot: 6, tall: 7, planter: 8, crate: 9, keg: 10, bucket: 11, sack: 12, net: 13, box: 14, cone: 15, bar: 16, post: 17, umbrellas: 18, bin: 19, carton: 20,
+  scooter: 21, case: 22, tray: 23, dolly: 24, cage: 25, mop: 26, pail: 27, hose: 28, stool: 29, table: 30, gas: 31, gacha: 32, wagon: 33, rail: 34, menu: 35, ash: 36, horse: 37, litter: 38,
 } as const;
 export type ThingName = keyof typeof THING;
 
@@ -72,6 +88,24 @@ export const KINDS: readonly Kind[] = [
   { id: 'umbrellas', size: [0.52, 0.86, 0.37], heart: 0.4, kg: 9, made: MADE.steel, far: 45 },
   { id: 'bin', size: [0.38, 1.05, 0.38], heart: 0.45, kg: 9, made: MADE.plastic, far: 70 },
   { id: 'carton', size: [0.62, 0.2, 0.46], heart: 0.5, kg: 5, made: MADE.foam, far: 55 },
+  { id: 'scooter', size: [0.67, 1.16, 1.8], heart: 0.36, kg: 82, made: MADE.steel, far: 95, rolls: true },
+  { id: 'case', size: [0.4, 0.3, 0.32], heart: 0.45, kg: 6, made: MADE.foam, far: 60 },
+  { id: 'tray', size: [0.54, 0.32, 0.38], heart: 0.4, kg: 4, made: MADE.plastic, far: 60 },
+  { id: 'dolly', size: [0.48, 0.87, 0.78], heart: 0.2, kg: 11, made: MADE.steel, far: 60 },
+  { id: 'cage', size: [0.8, 1.7, 1.1], heart: 0.42, kg: 130, made: MADE.steel, far: 90 },
+  { id: 'mop', size: [0.66, 1.24, 0.42], heart: 0.3, kg: 2, made: MADE.wood, far: 45 },
+  { id: 'pail', size: [0.29, 0.26, 0.29], heart: 0.4, kg: 1, made: MADE.plastic, far: 40 },
+  { id: 'hose', size: [0.72, 0.09, 0.5], heart: 0.4, kg: 2, made: MADE.rubber, far: 32 },
+  { id: 'stool', size: [0.32, 0.464, 0.32], heart: 0.6, kg: 1.7, made: MADE.steel, far: 50 },
+  { id: 'table', size: [0.554, 0.985, 0.554], heart: 0.4, kg: 6, made: MADE.wood, far: 60 },
+  { id: 'gas', size: [0.37, 1.265, 0.37], heart: 0.42, kg: 60, made: MADE.steel, far: 70 },
+  { id: 'gacha', size: [0.3, 1.15, 0.39], heart: 0.45, kg: 30, made: MADE.plastic, far: 65 },
+  { id: 'wagon', size: [0.92, 0.95, 0.62], heart: 0.7, kg: 28, made: MADE.steel, far: 75 },
+  { id: 'rail', size: [1.22, 1.6, 0.48], heart: 0.6, kg: 16, made: MADE.steel, far: 75 },
+  { id: 'menu', size: [0.45, 1.35, 0.4], heart: 0.4, kg: 9, made: MADE.sheet, far: 75 },
+  { id: 'ash', size: [0.24, 0.68, 0.24], heart: 0.35, kg: 6, made: MADE.steel, far: 45 },
+  { id: 'horse', size: [1.2, 0.82, 0.5], heart: 0.5, kg: 4, made: MADE.steel, far: 75 },
+  { id: 'litter', size: [0.72, 0.08, 0.5], heart: 0.5, kg: 0.2, made: MADE.foam, far: 26, flat: true },
 ];
 
 /** how high the bar lies over the ground on its two cones: its rings hang over their tips */

@@ -1,6 +1,7 @@
 // A worker of the city: fetches sheets, keeps the last few unpacked and makes tiles and far sheets from them.
 import { buildFar, buildNear } from './build';
 import { decodeRoads, decodeSheet, decodeTops, type Roads, type Sheet, type Tops } from './format';
+import { withStations } from './stations';
 import { tileOf } from './ground';
 import { tileShade } from './light';
 import { buffersOf } from './mesh';
@@ -23,7 +24,7 @@ function sheet(name: string) {
   let s = sheets.get(name);
   if (s) sheets.delete(name);
   else {
-    s = fetch(`${hello.base}/${name}.bin?v=${hello.stamp}`).then(unpack).then(decodeSheet);
+    s = fetch(`${hello.base}/${name}.bin?v=${hello.stamp}`).then(unpack).then(decodeSheet).then(withStations);
     // (a failed download is asked for again the next time)
     s.catch(() => sheets.delete(name));
   }

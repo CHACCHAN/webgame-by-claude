@@ -9,6 +9,7 @@ import { CLOSED } from '../traffic/fleet';
 import { along, courseOf, sq, type Spot } from '../traffic/paths';
 import { STEEP } from '../traffic/parking';
 import { roll } from '../traffic/timetable';
+import { stationBodies } from '../stations';
 
 /** the raster's cells (m); tiles round the sheet; the window's side in m and in cells */
 export const CELL = 0.5, RIM = 1, SIDE = SHEET + 2 * RIM * TILE, N = SIDE / CELL;
@@ -179,6 +180,9 @@ export class Ground {
     this.trace(tiles);
     const signs: number[] = [], stops: number[] = [], bars: number[] = [];
     for (const { t, X, Z } of tiles) this.stand(t, X, Z, signs, stops, bars);
+    stationBodies(heading, (ax, az, bx, bz, r) => {
+      if (ax > this.x0 && az > this.z0 && ax < this.x0 + SIDE && az < this.z0 + SIDE) this.put(BODY.low, ax - this.x0, az - this.z0, bx - this.x0, bz - this.z0, r);
+    });
     this.park(streets, sheet, signs, stops, bars);
     this.sort();
     this.drive(streets);
