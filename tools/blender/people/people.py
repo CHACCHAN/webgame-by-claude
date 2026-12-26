@@ -21,6 +21,7 @@ import sys
 import time
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import people_body as B  # noqa: E402
@@ -67,6 +68,86 @@ def shapes(work, only, jobs):
             for said in pool.imap_unordered(one, todo):
                 print(said, flush=True)
     return {slot: [pickle.load(open(path(slot, name), 'rb')) for name in names] for slot, names in S.SHAPES.items()}
+
+
+def rim(size):
+    """which points of a net lie on its border"""
+    r, c = np.indices(size)
+    return ((r == 0) | (r == size[0] - 1) | (c == 0) | (c == size[1] - 1)).ravel()
+
+
+def armholes(made):
+    """
+    The right sleeve is the left one in a mirror, the trunk's right side is not: it was sewn and hung by itself and fell up to 7 mm otherwise.
+    There one looked through a slit beside the arm. The trunk's edge goes to the sleeve, and what lies near it follows.
+    """
+    for top in made['top']:
+        t = top['tubes']
+        if 'sleeve' not in t:
+            continue
+        for l, sleeve in enumerate(t['sleeve']['levels']):
+            trunk = [t[n]['levels'][l] for n in ('low', 'front_l', 'front_r', 'back') if n in t]
+            P = np.concatenate([v['P'].reshape(-1, 3) for v in trunk]).astype(float)
+            ends = [sleeve['P'][i].astype(float) for i in (0, -1)]
+            near = [np.linalg.norm(P[None] - e[:, None], axis=-1).min(1).mean() for e in ends]
+            ring = ends[int(np.argmin(near))] * (-1, 1, 1)
+            edge = np.concatenate([rim(v['P'].shape[:2]) for v in trunk])
+            i = np.array([np.argmin(np.where(edge, np.linalg.norm(P - r, axis=-1), 9)) for r in ring])
+            way = ring - P[i]
+            far = np.linalg.norm(P[:, None] - P[i][None], axis=-1)
+            k = far.argmin(1)
+            q = np.clip(1 - far.min(1) / .05, 0, 1)
+            P += way[k] * (q * q * (3 - 2 * q))[:, None]
+            # (and where the two meet both go with the arm by the same share)
+            first = 0 if np.argmin(near) == 0 else len(sleeve['cls']) - ring.shape[0]
+            meets = [np.linalg.norm(P[:, None] - (ring * (m, 1, 1))[None], axis=-1) for m in (1, -1)]
+            at = 0
+            for v in trunk:
+                n = v['P'].shape[0] * v['P'].shape[1]
+                v['P'] = P[at:at + n].reshape(v['P'].shape).astype(np.float32)
+                for right, d in zip((1, 0), meets):
+                    k = np.nonzero(d[at:at + n].min(1) < 2e-4)[0]
+                    j = first + d[at:at + n].argmin(1)[k]
+                    v['bones'][k], v['w'][k], v['cls'][k] = sleeve['bones'][j], sleeve['w'][j], sleeve['cls'][j] + right
+                at += n
+
+
+#: tops whose collar is a band that is sewn on (the others' lie open over the cloth)
+BANDS = ('knit', 'crop', 'tee', 'blouson', 'rider')
+
+
+def bands(made):
+    """A band round the neck ends in the cloth it is sewn to: it stood 3 to 6 mm off it, and from beside one saw the neck through that."""
+    def reach(band, sex):
+        """and inside it goes on to the neck, out of sight: a wide one stood open before the throat, with the street behind it"""
+        v = band['P'][:, 0].astype(float)
+        way = (B.JOINTS[sex]['neck'] - v) * (1, 0, 1)
+        way *= np.minimum(1, .016 / np.maximum(np.linalg.norm(way, axis=-1), 1e-6))[:, None]
+        band['P'][:, 0] += (way + (0, -.006, 0)).astype(np.float32)
+
+    for top in made['top']:
+        t = top['tubes']
+        if top['name'][0] == 'w' and 'under' in t:
+            for band in t['under']['levels']:
+                reach(band, 'w')
+        if top['name'].split(':')[1] not in BANDS or 'collar' not in t:
+            continue
+        for l, band in enumerate(t['collar']['levels']):
+            dots = []
+            for n in ('front_l', 'front_r', 'back'):
+                Q = t[n]['levels'][l]['P'].astype(float)
+                u = np.linspace(0, 1, 17)[:, None, None, None, None]
+                v = np.linspace(0, 1, 17)[:, None, None, None]
+                dots.append(((1 - u) * ((1 - v) * Q[:-1, :-1] + v * Q[:-1, 1:]) + u * ((1 - v) * Q[1:, :-1] + v * Q[1:, 1:])).reshape(-1, 3))
+            edge = band['P'][:, -1].astype(float)
+            far, k = cKDTree(np.concatenate(dots)).query(edge)
+            way = np.concatenate(dots)[k] - edge
+            # (on it, not into it: where it dips under the opening's edge that edge throws a black line)
+            way *= np.clip(1 - .0005 / np.maximum(far, 1e-5), 0, 1)[:, None]
+            band['P'][:, -1] += way.astype(np.float32)
+            if band['P'].shape[1] > 3:
+                band['P'][:, -2] += (.4 * way).astype(np.float32)
+            reach(band, top['name'][0])
 
 
 # ---- the atlas
@@ -268,6 +349,8 @@ if __name__ == '__main__':
     p.add_argument('--jobs', type=int, default=4)
     a = p.parse_args()
     made = shapes(a.work, set(filter(None, a.only.split(','))), a.jobs)
+    armholes(made)
+    bands(made)
     where, first, second, used = pack(made)
     print('atlas', SIZE[0], 'x', used, flush=True)
     for l in range(LEVELS):

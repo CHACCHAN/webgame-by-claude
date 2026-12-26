@@ -50,7 +50,7 @@ export interface Look {
  */
 const THROUGH = {
   clasp: ['w:cardigan', 'w:hoodie', 'w:knit', 'w:tee'],
-  fold: ['m:coat', 'm:hoodie', 'w:crop', 'w:hoodie', 'w:knit'],
+  fold: ['m:coat', 'm:hoodie', 'w:cardigan', 'w:crop', 'w:hoodie', 'w:knit'],
   pocket: ['m:tee', 'm:knit', 'm:oxford', 'w:tee', 'w:knit', 'w:cardigan'],
 };
 

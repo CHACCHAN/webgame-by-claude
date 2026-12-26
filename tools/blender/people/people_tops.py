@@ -579,7 +579,8 @@ def bib(g, tie, rows=43, cols=37):
     shirt = g.sex == 'm' and g.kind in ('suit', 'coat')
     y = np.linspace(y0, top if shirt else n[1] - .012, rows)
     # (what is worn open swings aside: there the shirt goes on further under it)
-    half = np.interp(y, o[:, 0] + SOLE, o[:, 1]) + (.030 if t['button'] else .070)
+    # (but not up to the arms: one that is held forward draws the cloth aside there, and the shirt stood out beside the sleeve)
+    half = np.interp(y, o[:, 0] + SOLE, o[:, 1]) + (.030 if t['button'] else .070 - .036 * step(n[1] - .36, n[1] - .26, y))
     half = np.minimum(half, np.interp(y, [n[1] - .10, n[1] - .045, n[1] - .022, n[1] - .008, n[1] + .03], [.2, .092, .046, .0185, .0150] if shirt else [.2, .084, .077, .074, .072]))
     x = np.linspace(-1, 1, cols)[None] * half[:, None]
     Y = np.broadcast_to(y[:, None], x.shape)
@@ -606,6 +607,9 @@ def bib(g, tie, rows=43, cols=37):
     z = P[..., 2]
     for _ in range(30):
         z[1:-1, 1:-1] = np.maximum(z[1:-1, 1:-1], (z[:-2, 1:-1] + z[2:, 1:-1] + z[1:-1, :-2] + z[1:-1, 2:]) / 4)
+    if not t['button']:
+        # (what hangs open is drawn over the breast by an arm that is held forward: beside the opening the shirt keeps well behind it)
+        z -= .024 * step(.010, .034, np.abs(x) - np.interp(Y, o[:, 0] + SOLE, o[:, 1])) * step(n[1] - .36, n[1] - .27, Y)
     return P
 
 
