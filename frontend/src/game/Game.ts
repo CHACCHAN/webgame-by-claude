@@ -823,7 +823,7 @@ export class Game {
     const racer = (carId: CarId, color?: string) => {
       if ([...standing, ...copies].some((v) => v && v.spec.id === carId && v.color === color)) return;
       const spec = jetForLivery(specForLivery(CAR_SPECS[carId], color), color);
-      const copy = new CarVisual(spec, { headlights: true, shadows: this.quality.shadows, rideHeight: 0, bodyColor: color });
+      const copy = new CarVisual(spec, { driven: true, headlights: true, shadows: this.quality.shadows, rideHeight: 0, bodyColor: color });
       // (its lamps as `createRacer` lights them: a lamp's material at 0 or not is another shader)
       copy.setHeadlights(this.env.preset.lampsOn > 0.5 ? 1 : 0.6);
       // (a car's shade boxes, measured at rest, kept for the race's frames: `CarVisual.shade`)
@@ -1203,6 +1203,8 @@ export class Game {
     // (the moon's light was far brighter than the moon up to v3.4.1 and its highlight in a clear coat next to nothing,
     // 0.04 of it: the highlight stays what it was, whatever the night's level)
     this.lights.key.coat.gain = tod === 'dawn' ? 1 : Math.min(1, 0.04 / Math.max(NIGHT.level, 0.04));
+    // (and the sheen of a metallic's flakes in that light)
+    this.lights.key.coat.flakes = tod === 'dawn' ? 0.75 : 0.22;
     // (the sun's image in it: as bright as its disc in the sky at most)
     this.lights.key.coat.most = tod === 'dawn' ? SKY.disc.value.r / this.lights.key.intensity : FREE_GLINT;
     this.scene.background = null;
@@ -1287,6 +1289,7 @@ export class Game {
     sim.assist = this.assist;
     sim.gripScale = this.roadGrip;
     const visual = new CarVisual(spec, {
+      driven: true,
       headlights: opts.headlights,
       shadows: this.quality.shadows,
       rideHeight: sim.rideHeight,
@@ -3282,6 +3285,7 @@ export class Game {
       const color = offeredPaint(carId, raced);
       const spec = jetForLivery(specForLivery(CAR_SPECS[carId], color), color);
       const visual = new CarVisual(spec, {
+        driven: true,
         headlights: true,
         shadows: this.quality.shadows,
         rideHeight: (spec.clearance ?? 0.16) + spec.size.height / 2,

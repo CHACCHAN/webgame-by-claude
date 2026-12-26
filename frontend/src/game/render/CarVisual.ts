@@ -280,7 +280,8 @@ export class CarVisual implements ShadeBody, MotionBody {
   shadeSlot = -1;
   shadeSlots = 0;
 
-  constructor(spec: CarSpec, opts: { headlights: boolean; shadows: boolean; ghost?: boolean; bodyColor?: string; rideHeight: number }) {
+  /** `driven`: somebody sits at the wheel (on the road; not in the garage, the waiting room or a ghost) */
+  constructor(spec: CarSpec, opts: { headlights: boolean; shadows: boolean; ghost?: boolean; driven?: boolean; bodyColor?: string; rideHeight: number }) {
     this.spec = spec;
     this.color = opts.bodyColor;
     this.rideHeight = opts.rideHeight;
@@ -290,6 +291,7 @@ export class CarVisual implements ShadeBody, MotionBody {
     this.root = new THREE.Group();
     this.root.add(this.rig.root);
     this.rig.root.position.y = -opts.rideHeight;
+    if (this.rig.driver && opts.driven && !opts.ghost) this.rig.driver.visible = true;
     this.shell = kindOf(spec) === 'car' ? this.rig.body : this.rig.bike?.chassis ?? this.rig.root;
     this.hubs = this.rig.wheels.map(w => w.pivot.position.y);
     this.tail = spec.train ? trainCars(spec.train).reduce((sum, c) => sum + c.length, 0) - trainNoseZ(spec.train) : 2;

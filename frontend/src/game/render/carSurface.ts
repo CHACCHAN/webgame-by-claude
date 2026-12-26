@@ -1,7 +1,7 @@
 import { reflectBarriers, showBarriers, type BarrierSurvey } from './barrierReflection';
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, TempNode, type NodeBuilder } from 'three/webgpu';
-import { Fn, If, cameraViewMatrix, clearcoat, context, clearcoatNormalView, clearcoatRoughness, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, select, smoothstep, specularF90, uniform, vec3, vec4 } from 'three/tsl';
+import { Fn, If, Loop, cameraViewMatrix, cameraWorldMatrix, clearcoat, context, clearcoatNormalView, clearcoatRoughness, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, select, smoothstep, specularF90, uniform, vec3, vec4 } from 'three/tsl';
 import { renderTable } from './renderTable';
 import { LAND, groundLight, type Preset } from './Environment';
 import { cityFronts, cityGlow, cityOpen } from './cityLight';
@@ -10,6 +10,7 @@ import { LAMP_GLINT, lampPool } from './lampFieldNode';
 import { wetness } from './weather';
 import { reflectLandscape } from './landscape';
 import { coatLobe } from './coatLobe';
+import { grain } from './grain';
 import { drops, rainOnCoat } from './rainBeads';
 import { skyRadiance } from './sky';
 import { plainValue } from './ownRefresh';
@@ -378,7 +379,9 @@ class SurroundingsNode extends TempNode {
   private probed(P: N, D: N, rough: N, V: N, M: N, paint: boolean): N {
     const light: N = vec3(0).toVar(), far: N = this.reach(P, D).toVar(), lobe = () => light.assign(probeLobe(P, V, M, rough, far, 8));
     if (paint) {
-      lobe();
+      If(flakeShare.lessThan(0), () => {
+        light.assign(this.brushed(P, V, M, far));
+      }).Else(lobe);
       light.mulAssign(max(light.r, max(light.g, light.b)).mul(2).clamp(0, 1).mul(FLAKE_GLOW).mul(flakeShare.greaterThan(0).select(1, 0)).add(1));
       return light;
     }
@@ -389,6 +392,29 @@ class SurroundingsNode extends TempNode {
       light.assign(probeLight(P, D, float(30), probeLevel(rough, false)));
     });
     return light;
+  }
+
+  /**
+   * Bare steel as it comes from the mill: brushed along the sheet, which lies level in every flank and across the nose. Every scratch is a
+   * thin rod: along the grain it mirrors nearly as a mirror does, across it over half the room, so what stands beside the car is drawn
+   * out into upright bands of light and dark (photographs: a lit shop front is a glowing column in a door, the street a row of soft
+   * stripes). Eight normals fanned across the grain; the pixel's grain fills in between them.
+   */
+  private brushed(P: N, V: N, M: N, far: N): N {
+    const view = (v: N): N => (cameraViewMatrix as N).mul(vec4(v, 0)).xyz;
+    const long: N = view(lengthAxis).toVar(), up: N = view(groundPlane.xyz).toVar(), n: N = M.toVar(), eye: N = V.toVar(), at: N = P.toVar(), reach: N = float(far).toVar();
+    // (a panel that faces along the car, the nose or the tailgate, has its grain from side to side)
+    const along: N = mix(long, up.cross(long), smoothstep(0.55, 0.75, dot(long, n).abs())).toVar();
+    const across: N = normalize(along.cross(n)).toVar();
+    const sum: N = vec4(0).toVar(), step: N = grain().toVar();
+    Loop({ start: 0, end: BRISTLES, name: 'bristle', type: 'int', condition: '<' } as never, ({ bristle }: Record<string, N>) => {
+      const x: N = float(bristle).add(step).mul(2 / BRISTLES).sub(1).toVar();
+      const H: N = normalize(n.add(across.mul(x.mul(x.abs().mul(0.75).add(0.25)).mul(FAN)))).toVar();
+      const L: N = H.mul(max(dot(eye, H), 0.02).mul(2)).sub(eye).toVar();
+      const w: N = max(dot(n, L), 0).mul(exp(x.mul(x).mul(-1.6))).toVar();
+      sum.addAssign(vec4(probeLight(at, (cameraWorldMatrix as N).mul(vec4(L, 0)).xyz.normalize(), reach, probeLevel(float(0.2), false)), 1).mul(w));
+    });
+    return sum.rgb.div(max(sum.a, 1e-3));
   }
 
   /**
@@ -494,6 +520,9 @@ function surroundings(): SurroundingsNode | null {
  * they show is the dark ground and the car itself (at 2 the drops lay on a car like snow)
  */
 const DROP = 0.5;
+/** normals fanned across a steel sheet's grain, and how far (the tangent of the farthest) */
+const BRISTLES = 8;
+const FAN = 0.62;
 /** one over the most light a coat's image sends back (1: as bright as white) */
 const RIM = 0.4;
 /** one over the most of a softbox a pane sends back */

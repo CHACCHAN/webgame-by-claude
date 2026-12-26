@@ -86,7 +86,7 @@ export class RemoteRacers {
       // a train as fitted for its line (the model of that line)
       const spec = specForLivery(CAR_SPECS[peer.carId], paint);
       const ride = this.rideHeightOf(peer.carId);
-      const visual = new CarVisual(spec, { headlights: true, shadows: this.shadows, rideHeight: ride, bodyColor: paint });
+      const visual = new CarVisual(spec, { driven: true, headlights: true, shadows: this.shadows, rideHeight: ride, bodyColor: paint });
       const g = grid(peer.slot);
       visual.root.position.copy(g.position).add(new THREE.Vector3(0, ride, 0));
       visual.root.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), g.heading);

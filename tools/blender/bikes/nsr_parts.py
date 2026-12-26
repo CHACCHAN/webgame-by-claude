@@ -113,6 +113,9 @@ def mirrors(soup):
     u = np.sign(np.cos(a)) * np.abs(np.cos(a)) ** (2 / 3.0) * .0664
     ring = np.stack([u, np.sign(np.sin(a)) * np.abs(np.sin(a)) ** (2 / 2.6) * (.0430 - .0120 * np.clip((u + .073) / .146, 0, 1) ** 1.5) * .878], 1)
     BK.mirror_glass(soup, at + ring[:, :1] * M[0] + ring[:, 1:] * M[1] - M[2] * .0172, -M[2])
+    # its rim, round as moulded (the casting's net is too coarse for an edge half a metre from the eye)
+    lip = sk.resample(np.vstack([ring, ring[:1]]) * 1.048, .0045)[:-1]
+    soup.add('mirror_shell', pk.tube(at + lip[:, :1] * M[0] + lip[:, 1:] * M[1] - M[2] * .0192, .0038, 10, closed=True), both=True, group='mirrors')
 
 
 # the three instruments: middle (right as the rider sees it, up), radius
@@ -199,7 +202,7 @@ def dash(soup):
         r = (P - at) @ M.T
         d = c.slab(c.flat2(r[:, 0], r[:, 1], ring), r[:, 2], -.026, -.004, .005)
         for i, (cx, cy, q) in enumerate(DIALS):
-            d = c.smin(d, c.pin(P, at + M[0] * cx + M[1] * cy - M[2] * .040, at + M[0] * cx + M[1] * cy + M[2] * .0035, q + .0040, .003), .002)
+            d = c.smin(d, c.pin(P, at + M[0] * cx + M[1] * cy - M[2] * .040, at + M[0] * cx + M[1] * cy + M[2] * .0035, q + .0016, .003), .002)
         return d
 
     c.cast(soup, 'plastic_matt', foam, at - (.15, .10, .10), at + (.15, .10, .10), .0042, group='dash', name='dash')
@@ -210,7 +213,7 @@ def dash(soup):
         p = pk.polygon(P, M[2])
         d = p[0] - at
         soup.add('dial_face', p, np.stack([d @ M[0] / DASH['w'] + .5, d @ M[1] / DASH['h'] + .5], 1), group='dash')
-        soup.add('plastic', pk.lathe([(q - .0004, .0030), (q + .0006, .0075), (q + .0034, .0080), (q + .0046, .0060), (q + .0046, -.004)], o, M[2], 48), group='dash')
+        soup.add('plastic', pk.lathe([(q - .0004, .0030), (q + .0006, .0072), (q + .0022, .0082), (q + .0044, .0080), (q + .0058, .0062), (q + .0060, -.008)], o, M[2], 72), group='dash')
     b = np.array(sk.rounded([(-.054, -.0600), (.060, -.0600), (.060, -.0480), (-.054, -.0480)], .004, 2))
     p = pk.polygon(at + M[2] * -.0032 + b[:, :1] * M[0] + b[:, 1:] * M[1], M[2])
     d = p[0] - at

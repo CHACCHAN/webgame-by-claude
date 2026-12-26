@@ -28,6 +28,7 @@ import panelkit as pk
 
 LIVE = {'paint', 'livery_silver', 'glass', 'lamp_cover', 'headlight', 'taillight', 'tire', 'plate'}
 PAINTS = ('paint', 'livery_silver')
+DIAL_LIGHT = 0.10                                     # the instruments' own light, beside a road under street lamps
 EXTRA = ('NS', 'chart')                                                         # what the rider's suit needs beside its mesh (rider.py)
 # plain materials of the atlas beside the cars': colour, roughness, metalness
 LOOKS = {
@@ -49,13 +50,14 @@ class Bike:
     name, colours {paint: …, livery_silver: …}, front (running.Front with .head), rear (the rear wheel's centre), parts {name:
     function(soup)}, looks {material: (colour, roughness, metalness)}, pictures(atlas), lamps() → (headlight, taillight) images,
     tyres = [(running.Tyre, front?, [(word, from, to)…])…], plate = the plate's picture, materials(m, material): its own live
-    ones, live = their names, toned = those of them that carry the baked light as vertex colours (a painted wheel), lettering() → `nextkit.lettered(…)` for the paint, rider: `rider.Rider` (its parts, looks and materials join the bike's).
+    ones, live = their names, toned = those of them that carry the baked light as vertex colours (a painted wheel), lettering() → `nextkit.lettered(…)` for the paint, dials() = the instruments' picture, rider: `rider.Rider` (its parts, looks and materials join the bike's).
     """
 
-    def __init__(self, name, colours, front, rear, parts, lamps, tyres, looks=None, pictures=None, plate=None, live=(), materials=None, lettering=None, rider=None, tyre_shade=0.38, paint=(0.24, 0.45), toned=()):
+    def __init__(self, name, colours, front, rear, parts, lamps, tyres, looks=None, pictures=None, plate=None, live=(), materials=None, lettering=None, rider=None, tyre_shade=0.38, paint=(0.24, 0.45), toned=(), dials=None):
         self.name, self.colours, self.front, self.rear, self.parts, self.lamps, self.tyres = name, colours, front, rear, parts, lamps, tyres
         self.looks, self.pictures, self.live, self.materials, self.lettering, self.rider = looks or {}, pictures, set(live), materials, lettering, rider
         self.plate = plate or NK.picture_of_plate(name)
+        self.dials = dials
         self.tyre_shade, self.finish, self.toned = tyre_shade, paint, set(toned)
         if rider:
             self.parts, self.looks, self.live = {**parts, **rider.parts()}, {**rider.looks(), **self.looks}, self.live | rider.live
@@ -142,6 +144,12 @@ def materials(bike):
     import running
     c, n, o = running.tyre_maps(bike.tyres, CC.text_mask)
     m['tire'] = image_material('tire', CC.new_image('bike_tyre_base', c), CC.new_image('bike_tyre_orm', o, False), CC.new_image('bike_tyre_nrm', n, False), 0.8)
+    if bike.dials:
+        # the instruments are lit from behind: next to nothing by day, all one reads of them by night
+        x = m['dial_face'] = NK.material('dial_face', '#ffffff', 0.32, image=CC.new_image('dial_face', bike.dials()))
+        p = x.node_tree.nodes['Principled BSDF']
+        x.node_tree.links.new(next(n for n in x.node_tree.nodes if n.type == 'TEX_IMAGE').outputs['Color'], p.inputs['Emission Color'])
+        p.inputs['Emission Strength'].default_value = DIAL_LIGHT
     if bike.materials:
         bike.materials(m, NK.material)
     if bike.rider:
@@ -212,7 +220,7 @@ def build(bike, only=None, cache=None, shade=True):
     if bike.rider:
         bike.rider.cache = cache
     soup = make_soup(bike, only, cache)
-    live = LIVE | bike.live | set(bike.colours)
+    live = LIVE | bike.live | set(bike.colours) | ({'dial_face'} if bike.dials else set())
     folded(soup, set(bike.colours))
     mats = materials(bike)
     trim = CC.Atlas('trim')
@@ -239,7 +247,7 @@ def build(bike, only=None, cache=None, shade=True):
     bpy.context.view_layer.update()
     print('TRIS total', soup.tris(), 'in', len(made), 'meshes', '%.0f s' % (time.time() - t0), flush=True)
     if shade:
-        k, bvh = shade_all(made, bike.tyre_shade, live - bike.toned, tuple(bike.colours))
+        k, bvh = shade_all(made, bike.tyre_shade, live - bike.toned - {'dial_face'}, tuple(bike.colours))
         if bike.lettering:
             pk.tone(bike.seams, k)
         print('shaded', '%.0f s' % (time.time() - t0), flush=True)

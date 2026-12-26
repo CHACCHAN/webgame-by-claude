@@ -130,7 +130,7 @@ export interface CarMaterials {
 }
 
 /** how much of the cabin a car's glass hides, head-on, unless its spec says otherwise (`CarSpec.glassOpacity`) */
-export const GLASS_OPACITY = 0.62;
+export const GLASS_OPACITY = 0.34;
 
 /** what a paint's finish sets on the paint material (all values non-zero: a number enters a shader's key as zero or not) */
 interface Recipe {
@@ -178,6 +178,9 @@ export const FINISH: Record<Finish, Recipe> = {
 /** how much of a finish's colour comes from flakes one can see singly, close by (`paintFlakes.ts`; the material's `userData.flakes`) */
 const FLAKES: Partial<Record<Finish, number>> = { metallic: 1, pearl: 0.7 };
 
+/** … and what it says of a steel sheet with the mill's grain in it (`carSurface.ts` `brushed`) */
+const BRUSHED = -1;
+
 const WHITE = new THREE.Color(1, 1, 1);
 
 /**
@@ -203,9 +206,13 @@ function flakeRoughness(base: number, color: THREE.Color) {
  * pigment is what one sees.
  */
 const PURER = 1.4;
+/** … the middle channel less, where it stands clear of the lowest: it is the hue (a blue without its green went to violet: Bayside Blue is a sea's colour by day) */
+const HUE = 0.28;
 export function deep(color: THREE.Color) {
-  const top = Math.max(color.r, color.g, color.b, 1e-4), pure = 1 - Math.min(color.r, color.g, color.b) / top, k = top * (1 - 0.12 * pure);
-  return color.setRGB((color.r / top) ** PURER * k, (color.g / top) ** PURER * k, (color.b / top) ** PURER * k);
+  const { r, g, b } = color, top = Math.max(r, g, b, 1e-4), low = Math.min(r, g, b), mid = r + g + b - top - low;
+  const k = top * (1 - 0.12 * (1 - low / top)), hue = HUE * THREE.MathUtils.smoothstep((mid - low) / Math.max(mid, 1e-4), 0, 0.5);
+  const purer = (x: number) => (x / top) ** (x === mid ? PURER - hue : PURER) * k;
+  return color.setRGB(purer(r), purer(g), purer(b));
 }
 
 /**
@@ -239,7 +246,7 @@ export function paintFinish(mat: THREE.MeshPhysicalMaterial, spec: CarSpec, colo
   mat.color.set(color);
   const bare = spec.bareMetal?.colors.includes(color.toLowerCase()) ? spec.bareMetal : null;
   if (bare) {
-    applyRecipe(mat, { metalness: 1, roughness: bare.roughness, clearcoat: bare.clearcoat || NO_COAT, clearcoatRoughness: 0.03, ior: 1.5, specularIntensity: 1 });
+    applyRecipe(mat, { metalness: 1, roughness: bare.roughness, clearcoat: bare.clearcoat || NO_COAT, clearcoatRoughness: 0.03, ior: 1.5, specularIntensity: 1 }, WHITE, bare.clearcoat ? 0 : BRUSHED);
     return;
   }
   const f = paintFinishOf(spec, color);
@@ -417,12 +424,15 @@ export function rigFromTemplate(template: THREE.Object3D, spec: CarSpec, opts: {
     return { pivot, spin };
   });
   const anchors = modelAnchors(root, fresh, spec);
+  // (the seat is empty until `CarVisual` puts somebody into it: a car in the garage has nobody at the wheel)
+  const driver = root.getObjectByName('driver');
+  if (driver) driver.visible = false;
   const target = root.getObjectByName('headlight_target') ?? new THREE.Object3D();
   if (!target.parent) {
     target.position.set(0, 0.3, 30);
     root.add(target);
   }
-  return { root, body, wheels, materials: fresh, headlightTargets: [target], anchors, fromModel: true, popUps: modelPopUps(root), hullSources: [{ template, clone: root, moved: CAR_MOVED }] };
+  return { root, body, wheels, materials: fresh, headlightTargets: [target], anchors, fromModel: true, popUps: modelPopUps(root), driver, hullSources: [{ template, clone: root, moved: CAR_MOVED }] };
 }
 
 /** Lamps from the model, exhaust bores from the fitted meshes in tailpipes.ts. */
@@ -673,6 +683,8 @@ export interface CarRig {
   fromModel?: boolean;
   /** pop-up lamps of the model itself, modelled raised: hinges, their lens and the folding angle (rad) */
   popUps?: { hinges: THREE.Object3D[]; lens: THREE.MeshStandardMaterial | null; closed: number };
+  /** who sits at the wheel (a car's model has him, `tools/blender/cars/driver.py`); hidden unless the visual is driven */
+  driver?: THREE.Object3D;
   /** a train: its cars follow the leading bogie (render/TrainModel.ts) */
   train?: TrainRig;
   /** where the headlights hang (a train's leading car; anchors.headlights are then in its frame), else root */

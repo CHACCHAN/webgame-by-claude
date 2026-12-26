@@ -529,19 +529,23 @@ DUCT = [(0.3510, 1.5510), (0.3300, 1.4800), (0.3130, 1.4280), (0.2990, 1.3900), 
 def bonnet(soup, L):
     o = np.array(sk.rounded(DUCT, [0.004, 0.05, 0.03, 0.003, 0.003, 0.003, 0.003, 0.03, 0.05], 5))
     ln = P.top_line(np.vstack([o, o[:1]]), BO, smooth=False)[:-1]
-    e = raw(0.0020)
+    e = raw(0.0042)
     b = P.bonnet(L, [fk.loop_of(ln, e)])
     soup.add('paint', b, group='bonnet')
     soup.add('paint', P.bonnet(L), mirror=True, group='bonnet')
-    down = lambda Q: np.stack([Q[:, 0], Q[:, 1] - 0.0015 - 0.0340 * ramp(1.545, 1.384, Q[:, 2]) ** 1.2, np.minimum(Q[:, 2], 1.5495)], 1)
-    w, far = pk.walls(b.rings[1], e, down, rows=2, deg=40)
-    soup.add('satin_black', w, group='front')
-    soup.add('satin_black', fk.facing(pk.polygon(far), (0, 1, 0)), group='front')
-    soup.add('satin_black', fk.band(BO, sk.Flat('y'), fk.inset(BO, ln, -0.0100), fk.inset(BO, ln, 0.0028), 0.0010), group='front')
+    # the duct is pressed into the bonnet and painted with it: a rounded lip, a ramp falling to the back, the dark throat under its rear lip
+    down = lambda Q: np.stack([Q[:, 0], Q[:, 1] - 0.0016 - 0.0320 * ramp(1.535, 1.384, Q[:, 2]) ** 1.2, np.minimum(Q[:, 2], 1.5465)], 1)
+    w, far = pk.walls(b.rings[1], e, down, rows=3, deg=40)
+    back = w[0][w[2]][..., 2].mean(1) < 1.3915
+    for mat, keep, group in (('paint', ~back, 'bonnet'), ('u_seal', back, 'front')):
+        u, t = np.unique(w[2][keep], return_inverse=True)
+        soup.add(mat, (w[0][u], w[1][u], t.reshape(-1, 3)), group=group)
+    soup.add('paint', fk.facing(pk.polygon(far), (0, 1, 0)), group='bonnet')
     for s in (1, -1):
         c = BO.seen(np.array([0.2760]), np.array([1.0650]), 'y', 1, far=1.6)[0]
         n = BO.normal(c[None])[0]
         c[0] *= s; n[0] *= s
+        soup.add('u_seal', fk.turn([(0.0112, -0.001), (0.0111, 0.0007), (0.0095, 0.0010)], c, n, 24, up=(0, 0, 1), deg=70, sx=1.0, sy=1.45)[:3], group='front')
         soup.add('paint', fk.turn([(0.0100, -0.001), (0.0098, 0.0028), (0.0080, 0.0058), (0.0040, 0.0074), (0.0, 0.0078)], c, n, 24, up=(0, 0, 1), deg=70, sx=1.0, sy=1.45)[:3], group='bonnet')
         box(soup, 'satin_black', c + np.array([0, 0.0050, -0.0110]), (0.0060, 0.0024, 0.0030), 0.0006, group='front')
 
