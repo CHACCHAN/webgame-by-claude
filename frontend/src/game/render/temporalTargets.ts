@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BlendMode, type NodeBuilder } from 'three/webgpu';
-import { Fn, cameraProjectionMatrix, float, luminance, modelViewMatrix, modelWorldMatrix, mrt, normalViewGeometry, output, positionLocal, positionPrevious, property, renderGroup, select, smoothstep, step, uniform, varying, vec2, vec3, vec4, velocity } from 'three/tsl';
+import { Fn, cameraProjectionMatrix, float, fwidth, luminance, modelViewMatrix, modelWorldMatrix, mrt, normalViewGeometry, output, positionLocal, positionPrevious, positionViewDirection, property, renderGroup, select, smoothstep, step, uniform, varying, vec2, vec3, vec4, velocity } from 'three/tsl';
 import { PROMISED, gpuRoom } from './gpuRoom';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -88,6 +88,11 @@ const surfaceVelocity = Fn((builder: NodeBuilder) => {
   // the pixels along it went one way or the other by their noise)
   if (m?.userData.mirrors) {
     const image: N = smoothstep(0.7, 1.3, mirrored.z.div(luminance(output.rgb).mul(FOLLOW.share).max(1e-5))).toVar();
+    // (not in the last two pixels before a body turns out of sight: its outline goes with the body, or it is a dotted line while driving)
+    if (m.userData.mirrors !== 'at rest' && builder.geometry?.hasAttribute('normal')) {
+      const facing: N = (normalViewGeometry as N).dot(positionViewDirection).toVar();
+      image.mulAssign(smoothstep(1, 3, facing.abs().div(fwidth(facing).max(1e-5))));
+    }
     v = v.sub(mirrored.xy.mul(image));
     mark = step(0.5, image).mul(m.userData.mirrors === 'at rest' ? IMAGE * 2 : IMAGE);
   }
