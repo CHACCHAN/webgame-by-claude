@@ -13,7 +13,7 @@ from type16_wheels import CY, TRACK_HALF, TREAD_COUNT
 
 # The JGSDF pair shared with the 10式 (set from a sunlit photo: brown ~1.3x the green's luminance, the green's hue);
 # the kit's DEFAULT_SCHEME brown read warm and reddish in the game.
-BASE,GREEN,BROWN,DUST=(dict(DEFAULT_SCHEME,base='#435349',green='#435349',brown='#645A48',dust='#a79778')[k]
+BASE,GREEN,BROWN,DUST=(dict(DEFAULT_SCHEME,base='#43524d',green='#43524d',brown='#5f574e',dust='#a79778')[k]
                        for k in ('base','green','brown','dust'))
 PALETTE = dict(bustle=GREEN, door=GREEN, plate=GREEN, cheek=BROWN, shield=GREEN, sleeve=GREEN, brake=BROWN,
                keel='#353b2c', chin='#4b4637', rib=GREEN, iron='#363a35',

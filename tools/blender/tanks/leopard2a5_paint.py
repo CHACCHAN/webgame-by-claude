@@ -7,7 +7,7 @@ import tank_atlas as A
 import jet_atlas as JA
 from leopard2a5_shape import S
 
-GREEN='#505A41'; BROWN='#605044'; BLACK='#272926'; DUST='#918770'
+GREEN='#4a5540'; BROWN='#584b41'; BLACK='#272926'; DUST='#918770'
 
 
 def _field(p, lattice):

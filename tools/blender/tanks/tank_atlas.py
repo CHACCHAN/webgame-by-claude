@@ -336,7 +336,7 @@ def weather(base, rough, pos, nrm, visibility, glass, dust, amount=1.0, low=1.0,
     level = 1 + amount * (0.30 * (broad - 0.5) + 0.26 * (middle - 0.5) + 0.14 * (small - 0.5))
     base *= np.where(take, level, 1)[:, None]
     luma = base @ np.array([0.2126, 0.7152, 0.0722], np.float32)
-    pale = amount * take * (0.10 + 0.26 * up) * _step(0.30, 0.75, 0.6 * broad + 0.4 * middle)
+    pale = amount * take * (0.08 + 0.12 * up) * _step(0.30, 0.75, 0.6 * broad + 0.4 * middle)
     base[:] = _mix(base, (luma * 1.25 + 0.012)[:, None] * np.array([1.05, 1.0, 0.92], np.float32), pale)
     # rain: along the plate finely divided, down it long
     along = np.where(np.abs(nrm[:, 0]) > np.abs(nrm[:, 2]), z, x)
@@ -346,9 +346,9 @@ def weather(base, rough, pos, nrm, visibility, glass, dust, amount=1.0, low=1.0,
     base[:] = _mix(base, dust, amount * 0.30 * runs * _step(0.55, 0.85, fine))
     base *= (1 - amount * 0.34 * steep * take * _step(0.56, 0.84, wide) * _step(0.35, 0.75, 1 - broad))[:, None]
     # dust on what is level, in the corners and towards the ground
-    lies = take * np.clip(0.42 * up * _step(0.25, 0.8, 0.5 * middle + 0.5 * small) + 0.55 * (1 - visibility) * (0.4 + 0.6 * up)
-                          + 0.34 * (1 - _step(0.5, 1.5, y)) * (0.4 + 0.6 * middle), 0, 0.8)
-    base[:] = _mix(base, dust, amount * 0.62 * lies)
+    lies = take * np.clip((0.12 + 0.26 * _step(0.35, 0.8, 0.5 * middle + 0.5 * small)) * up + 0.55 * (1 - visibility) * (0.4 + 0.6 * up)
+                          + 0.26 * (1 - _step(0.5, 1.3, y)) * (0.4 + 0.6 * middle), 0, 0.8)
+    base[:] = _mix(base, dust, amount * 0.55 * lies)
     # mud: spots getting closer and larger towards the ground
     high = _step(1.25, 0.25, y)
     spots = _step(0.88 - 0.52 * high, 0.98 - 0.50 * high, 0.55 * small + 0.45 * noise(pos * 31.0, seed + 5) + 0.22 * middle)

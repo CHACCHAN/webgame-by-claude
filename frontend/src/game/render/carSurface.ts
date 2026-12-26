@@ -377,7 +377,7 @@ class SurroundingsNode extends TempNode {
    * rims were white and tyres grey.
    */
   private probed(P: N, D: N, rough: N, V: N, M: N, paint: boolean): N {
-    const light: N = vec3(0).toVar(), far: N = this.reach(P, D).toVar(), lobe = () => light.assign(probeLobe(P, V, M, rough, far, 8));
+    const light: N = vec3(0).toVar(), far: N = this.reach(P, D).toVar(), lobe = () => void light.assign(probeLobe(P, V, M, rough, far, 8));
     if (paint) {
       If(flakeShare.lessThan(0), () => {
         light.assign(this.brushed(P, V, M, far));
