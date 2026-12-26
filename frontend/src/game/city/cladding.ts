@@ -188,7 +188,7 @@ export const towerKey = (H: number, A: number) => `${Math.round(H * 10)}:${Math.
 const LOUD: Partial<Record<number, number>> = { [USE.shop]: 0.32, [USE.mixed]: 0.3, [USE.office]: 0.24, [USE.hotel]: 0.2, [USE.flats]: 0.05 };
 const LOUDER: Record<number, readonly string[]> = {
   [CLAD.panel]: ['#6c7f8e', '#55697a', '#8a9ca8', '#7d3a31', '#40584d', '#232628', '#9a6c4d', '#e3e4e1', '#e9ebe9', '#dfe3e4'],
-  [CLAD.mosaic]: ['#ecebe6', '#5f7b91', '#6d8a86', '#a5633f', '#b3904f', '#e8e6de', '#2c2d2f', '#8f4a3a', '#e6e8e7', '#bcd0c6', '#eceae4'],
+  [CLAD.mosaic]: ['#ecebe6', '#5f7b91', '#6d8a86', '#a5633f', '#b3904f', '#e8e6de', '#2c2d2f', '#875248', '#e6e8e7', '#bcd0c6', '#eceae4'],
   [CLAD.longs]: ['#a55f3c', '#b4724b', '#8a4431', '#c08a5c'],
   [CLAD.border]: ['#a25d3b', '#5d7080', '#e2dfd6', '#2f2d2c', '#b4835a', '#e6e5df', '#dddfde'],
   [CLAD.coat]: ['#d9c07f', '#cc9a84', '#8c9aa4', '#ecebe5', '#9fae9f', '#5e6a72', '#b2566c'],

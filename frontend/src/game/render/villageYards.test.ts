@@ -25,7 +25,7 @@ describe('the yards of the village by the lake', () => {
       expect(inKirifuriTown(p.getX(i), p.getZ(i), 0.5)).toBe(true);
       expect(p.getY(i)).toBeGreaterThan(town.level - 0.2), expect(p.getY(i)).toBeLessThan(town.level + 26);
     }
-    expect(gpuBytes(mesh)).toBeLessThan(500000);
+    expect(gpuBytes(mesh)).toBeLessThan(900000);
   });
 
   it('turns every face outwards', () => {

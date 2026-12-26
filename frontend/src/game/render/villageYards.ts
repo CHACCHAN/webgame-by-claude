@@ -8,7 +8,7 @@ import { PAVING } from './townStreets';
 /**
  * What stands in the yards of the village by the lake and beside its hotel: the things a house has out of doors where the winters are long. A steel
  * shed in the back corner, the oil tank of the heating on its legs, a mesh fence or aluminium slats on the plot's back wall, the stands of the
- * washing poles, a car's roof on two posts, and behind some of the plots a kitchen garden with canes. By the hotel's east end wall, which one sees
+ * washing poles, winter tyres, split wood and an outdoor unit along the end wall, aerials on the ridge, a car's roof on two posts, and behind some of the plots a kitchen garden with canes. By the hotel's east end wall, which one sees
  * from the race's finish: the water tank of plastic panels, the gas tank behind its fence, the kitchen's duct up to the roof and a row of outdoor units.
  * (Until 12-26 the houses stood on a bare lawn.)
  *
@@ -46,7 +46,7 @@ class Yard {
   }
 
   /** a lying or standing round body along x (or y), its ends flat */
-  round(paint: Finish, x: number, y: number, z: number, r: number, l: number, upright = false, sides = 10) {
+  round(paint: Finish, x: number, y: number, z: number, r: number, l: number, upright = false, sides = 10, ends: readonly number[] = [0, 1]) {
     this.shape.use(paint);
     const ring = (k: number, end: number) => {
       const a = (2 * Math.PI * k) / sides, u = Math.cos(a) * r, v = Math.sin(a) * r;
@@ -55,7 +55,7 @@ class Yard {
     const mid = upright ? this.at(x, y + l / 2, z) : this.at(x + l / 2, y, z);
     for (let k = 0; k < sides; k++) this.shape.quadFrom(mid, ring(k, 0), ring(k + 1, 0), ring(k + 1, 1), ring(k, 1));
     // the ends: a fan of quads over every second corner
-    for (const end of [0, 1]) for (let k = 1; k < sides - 2; k += 2) this.shape.quadFrom(mid, ring(0, end), ring(k, end), ring(k + 1, end), ring(k + 2, end));
+    for (const end of ends) for (let k = 1; k < sides - 2; k += 2) this.shape.quadFrom(mid, ring(0, end), ring(k, end), ring(k + 1, end), ring(k + 2, end));
   }
 }
 
@@ -114,6 +114,44 @@ function fence(g: Yard, x0: number, x1: number, z: number, y: number, high: numb
   }
 }
 
+/** what leans on a house's end wall (x −4.55, away from the front door's side): the pipes of the upper outdoor unit, one more on the ground, winter tyres, split wood under a sheet of tin, a tap on a post */
+function endWall(g: Yard, i: number) {
+  const x = -4.55, wood: Finish = [0.2, 0.14, 0.085, 0, 0.9];
+  g.box(CREAM, x - 0.07, x, 3.5, 4.95, 2.12, 2.2, 0, 'fblt'), g.box(CREAM, x - 0.085, x, 4.9, 5.02, 2.09, 2.23, 0, 'fbltu');
+  g.box(SILVER, x - 0.52, x - 0.1, 0.02, 0.09, 2.3, 3.2);
+  g.box(CREAM, x - 0.45, x - 0.15, 0.09, 0.66, 2.36, 3.14), g.box(DARK, x - 0.456, x - 0.45, 0.14, 0.6, 2.42, 2.86, 0, 'l');
+  for (const y of [0.25, 0.37, 0.49]) g.box(CREAM, x - 0.463, x - 0.456, y - 0.008, y + 0.008, 2.42, 2.86, 0, 'l');
+  g.box(CREAM, x - 0.07, x, 0.3, 2.35, 3.22, 3.3, 0, 'fblt'), g.box(CREAM, x - 0.085, x, 2.3, 2.42, 3.19, 3.33, 0, 'fbltu');
+  // four tyres in a pile, one or two piles
+  for (let k = 0; k <= i % 2; k++) for (let j = 0; j < 4; j++) g.round(DARK, x - 0.62, 0.02 + j * 0.205, -0.95 - k * 0.72, 0.325, 0.195, true, 12, j === 3 ? [1] : []);
+  // split wood between two posts, its ends outwards (where one drives by)
+  if (i % 3 === 2) {
+    const a = -3.5, b = -2.1;
+    for (const z of [a, b]) for (const u of [0.16, 0.5]) g.box(BRONZE, x - u - 0.03, x - u + 0.03, 0, 1.42 - u * 0.25, z - 0.025, z + 0.025, 0, 'fblr');
+    for (let row = 0; row < 7; row++) for (let k = 0; k < 8; k++) {
+      const h = ((row * 7 + k * 13 + i * 5) % 9) / 9, z = a + 0.1 + k * 0.17 + (row & 1) * 0.05;
+      g.round([wood[0] * (0.7 + 0.6 * h), wood[1] * (0.7 + 0.55 * h), wood[2] * (0.7 + 0.5 * h), 0, 0.9], x - 0.53 - 0.05 * h, 0.17 + row * 0.155, z, 0.074 + 0.012 * h, 0.4, false, 6, [0]);
+    }
+    g.box(ZINC, x - 0.72, x - 0.04, 1.3, 1.33, a - 0.12, b + 0.12, 0, 'fblrtu');
+  }
+  // the tap and its basin
+  g.box(SILVER, x - 0.98, x - 0.9, 0, 0.72, 1.02, 1.1), g.box(ZINC, x - 1.06, x - 0.98, 0.58, 0.6, 1.045, 1.075, 0, 'fbltu'), g.box(SILVER, x - 1.42, x - 0.98, 0, 0.13, 0.84, 1.28);
+}
+
+/** the aerials on a house's ridge: a mast in a foot of angle iron, the comb for the high band over the longer one that nobody took down */
+function aerial(g: Yard, x: number) {
+  const top = 9.75;
+  g.box(ALU, x - 0.018, x + 0.018, 7.95, top, -0.018, 0.018, 0, 'fblrt');
+  g.box(ALU, x - 0.3, x + 0.3, 8.12, 8.15, -0.02, 0.02), g.box(ALU, x - 0.02, x + 0.02, 8.12, 8.15, -0.34, 0.34);
+  for (const [y, long, n, half] of [[top - 0.12, 1.15, 9, 0.15], [top - 0.62, 1.7, 6, 0.42]] as const) {
+    g.box(ALU, x - 0.3, x - 0.3 + long, y - 0.01, y + 0.01, -0.01, 0.01, 0, 'fbtu');
+    for (let k = 0; k < n; k++) {
+      const u = x - 0.28 + (k * (long - 0.04)) / (n - 1), w = half * (1.12 - (0.3 * k) / n);
+      g.box(ALU, u - 0.007, u + 0.007, y - 0.007, y + 0.007, -w, w, 0, 'lrtu');
+    }
+  }
+}
+
 /** ridges of dug soil with rows of plants on some, canes with a line over others */
 function garden(g: Yard, x0: number, x1: number, z0: number, z1: number, random: () => number) {
   g.box(SOIL, x0 - 0.35, x1 + 0.35, -0.1, 0.03, z0 - 0.4, z1 + 0.4);
@@ -145,6 +183,9 @@ export function villageYards(shadows: boolean): THREE.Mesh {
     if (i !== 2) oil(g, 5.05, -2.1 + 0.6 * (i % 2));
     poles(g, -3.4, -4.75, 2.9);
     if (deep) carport(g, -width + 0.3, 2.2, 2.9, 5.1);
+    endWall(g, i), aerial(g, i % 2 ? 0.55 : -0.4);
+    // (the last house shows that side to the race's finish: slats on the wall of its plot)
+    if (i === town.houses.length - 1) fence(new Yard(steel, house.x, grade, house.z, house.yaw + Math.PI / 2), -3.4, 5.9, -width + 0.06, 0.34, 0.95, true);
   }
   // the kitchen gardens, in the grass behind the plots
   for (const [i, x0, x1, z0, z1] of [[2, -5.6, 3.4, -12.6, -7.6], [4, -4.6, 5, -13.4, -8.1], [3, -5, 1.2, -10.4, -7.3]] as const) {
