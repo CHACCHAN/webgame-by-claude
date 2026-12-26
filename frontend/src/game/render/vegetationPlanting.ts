@@ -1135,7 +1135,10 @@ export function plantCover(
           // (on a steep cutting the crowns that cover a place on the map stand high over it)
           // (and beside the road the light comes in from the side: a wood's edge closes down to the ground, or its floor lies open)
           const mantle = ridge ? 0 : smoothstep(19, 12, d);
-          if (shade > 70 + 215 * Math.max(smoothstep(0.85, 1.35, q.steep), mantle)) continue;
+          // (and a hillside that rises from the road is looked at straight on under its crowns, where the light comes in from the road's open side)
+          const bared = shade > 70 && !ridge && d < 95 && q.steep > 0.3;
+          const floor = bared ? smoothstep(1.2, 4, terrain.roadDistAt(x - q.nx / q.steep * 6, z - q.nz / q.steep * 6) - d) * smoothstep(0.3, 0.46, q.steep) * smoothstep(95, 70, d) : 0;
+          if (shade > 70 + 215 * Math.max(smoothstep(0.85, 1.35, q.steep), mantle, 0.87 * floor)) continue;
           // level ground is the thickets' (above), but what no tree shades and nobody mows is no lawn either: it closes too, in
           // lower and looser stands (not the grassland over the tree line). As far as the driver looks into it, it and the gentle
           // banks are fields of bamboo grass (笹原): single plants a step or two apart on smooth green were a park's lawn
