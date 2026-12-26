@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BlendMode, type NodeBuilder } from 'three/webgpu';
-import { Fn, cameraProjectionMatrix, luminance, modelViewMatrix, modelWorldMatrix, mrt, normalViewGeometry, output, positionLocal, positionPrevious, renderGroup, select, uniform, varying, vec2, vec3, vec4, velocity } from 'three/tsl';
+import { Fn, cameraProjectionMatrix, luminance, modelViewMatrix, modelWorldMatrix, mrt, normalViewGeometry, output, positionLocal, positionView, positionPrevious, renderGroup, select, uniform, varying, vec2, vec3, vec4, velocity } from 'three/tsl';
 import { PROMISED, gpuRoom } from './gpuRoom';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -43,6 +43,12 @@ let picture = -1;
   return now.xy.div(now.z).sub(before.xy.div(before.z));
 };
 
+/** the way across the picture of a point that stands still, `p` in this frame's view */
+const stillAt = (p: N): N => {
+  const v = velocity as N, now: N = (v.projectionMatrix === null ? cameraProjectionMatrix : lens(v.projectionMatrix)).mul(vec4(p, 1)).toVar(), before: N = v.previousProjectionMatrix.mul(cameraWay.mul(vec4(p, 1))).toVar();
+  return now.xy.div(now.w).sub(before.xy.div(before.w));
+};
+
 /** in the third channel over this: no normal there (an octahedron's coordinates stay within −1 … 1) */
 export const TUCKED = 2;
 
@@ -56,7 +62,9 @@ export const TUCKED = 2;
  * from the vertices.
  */
 const surfaceVelocity = Fn((builder: NodeBuilder) => {
-  const m = builder.material, v = velocity as N;
+  const m = builder.material;
+  // (what one sees in a pane lies behind it, and moves as what stands there does: `userData.seenAt`, how far before the eye that is; 0: the surface itself)
+  const seenAt: N = m?.userData.seenAt, v: N = seenAt ? select(seenAt.greaterThan(0), stillAt((positionView as N).mul(seenAt.div((positionView as N).z.negate()))), velocity) : velocity;
   if (m && m.transparent) return m.depthWrite ? vec4(v, TUCKED * 2, 1) as N : (vec4(0) as N);
   if (gpuRoom.varyings <= PROMISED.varyings || !builder.geometry?.hasAttribute('normal')) return vec4(v, TUCKED * 2, 1) as N;
   const n: N = vec3(normalViewGeometry as N).toVar(), e: N = n.xy.div(n.x.abs().add(n.y.abs()).add(n.z.abs()).max(1e-5)).toVar();
