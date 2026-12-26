@@ -114,7 +114,10 @@ function fewer(index: Uint32Array, { P, N, U, sky }: Record<'P' | 'N' | 'U' | 's
     else if ([3, 4, 5].some((j) => U[6 * q + j] !== U[6 * c + j]) || Math.hypot(U[6 * q] - U[6 * c], U[6 * q + 1] - U[6 * c + 1]) > 1e-4) keep[o] = 2;
   });
   for (let i = 0; i < n; i++) keep[i] = keep[first.get(where(i))!];
-  const [out] = MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(index, (c) => at.get(c)!), place, 3, says, 7, Array<number>(7).fill(off / size), keep, 0, off, ['ErrorAbsolute', 'Permissive']);
+  // (a shut line is two millimetres in a strip of forty: what is reckoned by area would eat it, so the strip stays as it was drawn)
+  const near = (i: number) => U[6 * used[i] + 2] < 0.999 * SEAM, list = Uint32Array.from(index, (c) => at.get(c)!);
+  for (let t = 0; t < list.length; t += 3) if ([0, 1, 2].some((k) => near(list[t + k]))) for (let k = 0; k < 3; k++) keep[list[t + k]] = 1;
+  const [out] = MeshoptSimplifier.simplifyWithAttributes(list, place, 3, says, 7, Array<number>(7).fill(off / size), keep, 0, off, ['ErrorAbsolute', 'Permissive']);
   return Uint32Array.from(out, (i) => used[i]);
 }
 /** triangles in an order the card's cache likes */

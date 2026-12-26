@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { fleetStamp } from '../../../../tools/traffic-fleet-stamp';
 import { MOTORWAY, TOWN } from './fleet';
 import { PLACE, STRIDE, readFleet, type Fleet } from './fleetFile';
+import { buildFrom } from './TrafficView';
 
 const FILE = path.join(__dirname, '../../../../public/models/traffic/fleet.bin'), ALL = [...TOWN, ...MOTORWAY.filter((k) => k.id === 'lorry')];
 let fleet: Fleet;
@@ -59,6 +60,9 @@ describe("the town's vehicles in one file (tools/blender/fleet)", () => {
     expect(sides).toEqual(['11', '-11', '1-1', '-1-1', '11', '-11', '1-1', '-1-1']);
     const rides = k.id === 'scooter';
     for (const look of [...(rides ? ['visor', 'helmet'] : ['glass', 'rubber', 'cabin']), 'skin', 'tyre', 'plate', 'amber']) expect(at, look).toContain(look);
+    // (what its lean is worked out from: with nought the scooter was nowhere, and the whole picture black)
+    const b = buildFrom(kind, k);
+    expect(b.track).toBeGreaterThan(0.2), expect(b.front - b.rear).toBeGreaterThan(1);
     expect(range.panes).toBeGreaterThan(rides ? 8 : 30);
     // (the panes are the last of each list: they are drawn after everything else)
     const { index, corners: c, head } = fleet, pane = (i: number) => head.looks[c[STRIDE * index[i] + 3]].see > 0;

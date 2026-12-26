@@ -4,6 +4,7 @@ import { MeshPhysicalNodeMaterial, type NodeBuilder } from 'three/webgpu';
 import { Fn, If, abs, attribute, cameraPosition, cross, dot, float, fract, max, mix, normalWorld, normalize, positionWorld, reflect, saturate, smoothstep, step, uniform, varying, vec3 } from 'three/tsl';
 import { cityFronts } from '../../render/cityLight';
 import { probeLight, probeMirror, probeNear, probing, reachAgain } from '../../render/reflectionProbe';
+import { IN_CUBE, OUT_OF_CUBE, trafficSurroundings } from './surroundings';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -38,7 +39,7 @@ export const burning = (z: N): N => mix(tails, heads, step(0, z));
 export const fromBehind = (n: N, y: N): N => vary(saturate(n.z.negate()).mul(smoothstep(0.95, 0.3, y).add(0.06)).mul(more.w)).mul(level('behind'));
 
 /** how much of a polished coat's image is left on what works in the streets every day: as clean as a player's car, the black taxis were of chrome */
-const USED = 0.55;
+const USED = 0.7;
 /**
  * The cube's level the *distance* of what is mirrored is read at (some seven degrees wide), and the two rounds it takes. As sharp as the image
  * itself, the distance jumps at every outline: beside a sign that hangs over the pavement one pixel took the sign's distance and the next one the far
@@ -60,7 +61,7 @@ export const mirrored = (gloss: N, level: number): N => Fn(() => {
   If(g.greaterThan(0.02), () => {
     const light: N = cityFronts(P, R).toVar(), rim: N = float(1).sub(saturate(dot(n, V))).pow(5).mul(0.95).add(0.045).toVar();
     if (sharp) {
-      const share: N = probeNear(P, 32, 60).toVar();
+      const share: N = probeNear(P, IN_CUBE, OUT_OF_CUBE).toVar();
       If(share.greaterThan(0), () => {
         const far: N = float(20).toVar();
         for (let k = 0; k < ROUNDS; k++) far.assign(reachAgain(P, R, far, float(FAR_OFF), true).clamp(2, 200));
@@ -79,6 +80,10 @@ export abstract class Shell extends MeshPhysicalNodeMaterial {
   protected abstract readonly shine: N;
   /** the street in its paint and panes (`mirrored`) */
   protected abstract readonly image: N;
+  constructor(parameters: ConstructorParameters<typeof MeshPhysicalNodeMaterial>[0]) {
+    super(parameters);
+    this.envNode = trafficSurroundings();
+  }
   override setupLighting(builder: NodeBuilder) {
     return (super.setupLighting(builder) as unknown as N).add(this.shine).add(this.image) as never;
   }

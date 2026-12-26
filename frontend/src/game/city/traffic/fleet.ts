@@ -43,17 +43,17 @@ export const NIGHT = [{ x: -525, z: 490, r: 330 }, { x: -135, z: 1090, r: 170 },
 
 /**
  * The town's own vehicles (switch `cityfleet`; tools/blender/fleet), as they fill its streets on a weekday's evening. A
- * colour named twice is twice as frequent.
+ * colour named twice is twice as frequent, a red one is one of a dozen (in the sun one sees it before all others).
  */
 export const TOWN: Kind[] = [
   // the taxis: the tall ones, and the saloons there still are
-  { id: 'taxi', town: true, length: 4.4, width: 1.695, mass: 1480, share: 24, parks: 0, waits: true, drops: 20, wheel: 0.3, paints: ['#181a30'] },
-  { id: 'cab', town: true, length: 4.72, width: 1.8, mass: 1450, share: 9, parks: 0, waits: true, drops: 7, wheel: 0.325, paints: ['#101216', '#101216', '#d8a21c', '#1c4a34', '#b7411f'] },
-  { id: 'saloon', town: true, length: 4.72, width: 1.8, mass: 1500, share: 8, parks: 10, drops: 3, wheel: 0.325, paints: ['#121315', '#121315', '#121315', '#e3e4e3', '#a7abae', '#1d2638', '#53575b'] },
-  { id: 'kei', town: true, length: 3.395, width: 1.475, mass: 950, share: 7, parks: 14, drops: 6, wheel: 0.275, paints: ['#e9e7de', '#e9e7de', '#b9bdc0', '#121315', '#b5a58a', '#7f9fae', '#8a2d2f', '#d9c7b6'] },
+  { id: 'taxi', town: true, length: 4.4, width: 1.695, mass: 1480, share: 24, parks: 0, waits: true, drops: 20, wheel: 0.3, paints: ['#11151f'] },
+  { id: 'cab', town: true, length: 4.72, width: 1.8, mass: 1450, share: 9, parks: 0, waits: true, drops: 7, wheel: 0.325, paints: ['#101216', '#101216', '#101216', '#101216', '#101216', '#d8a21c', '#1c4a34', '#b7411f'] },
+  { id: 'saloon', town: true, length: 4.72, width: 1.8, mass: 1500, share: 8, parks: 10, drops: 3, wheel: 0.325, paints: ['#121315', '#121315', '#121315', '#121315', '#e3e4e3', '#e3e4e3', '#a7abae', '#a7abae', '#1d2638', '#53575b'] },
+  { id: 'kei', town: true, length: 3.395, width: 1.475, mass: 950, share: 7, parks: 14, drops: 6, wheel: 0.275, paints: ['#e9e7de', '#e9e7de', '#e9e7de', '#e9e7de', '#b9bdc0', '#b9bdc0', '#121315', '#121315', '#b5a58a', '#7f9fae', '#7a2628', '#d9c7b6'] },
   { id: 'keivan', town: true, length: 3.395, width: 1.475, mass: 1000, share: 9, drops: 30, wheel: 0.268, paints: ['#e9eae8', '#e9eae8', '#e9eae8', '#a9adb0'] },
-  { id: 'hatchback', town: true, length: 4, width: 1.695, mass: 1100, share: 9, parks: 14, drops: 5, wheel: 0.305, paints: ['#e3e4e3', '#e3e4e3', '#121315', '#a7abae', '#5c6064', '#7a1216', '#24406b'] },
-  { id: 'suv', town: true, length: 4.18, width: 1.765, mass: 1300, share: 8, parks: 14, drops: 4, wheel: 0.345, paints: ['#e4e4e2', '#e4e4e2', '#131416', '#131416', '#6b6f72', '#5b6152', '#7d2222', '#33485e'] },
+  { id: 'hatchback', town: true, length: 4, width: 1.695, mass: 1100, share: 9, parks: 14, drops: 5, wheel: 0.305, paints: ['#e3e4e3', '#e3e4e3', '#e3e4e3', '#e3e4e3', '#121315', '#121315', '#a7abae', '#a7abae', '#a7abae', '#5c6064', '#5c6064', '#6d1115', '#22395c'] },
+  { id: 'suv', town: true, length: 4.18, width: 1.765, mass: 1300, share: 8, parks: 14, drops: 4, wheel: 0.345, paints: ['#e4e4e2', '#e4e4e2', '#e4e4e2', '#e4e4e2', '#131416', '#131416', '#131416', '#131416', '#6b6f72', '#6b6f72', '#5b6152', '#6a1c1c', '#2c3e52'] },
   { id: 'minivan', town: true, length: 4.69, width: 1.73, mass: 1750, share: 9, parks: 16, drops: 8, wheel: 0.318, paints: ['#e4e4e1', '#e4e4e1', '#101113', '#101113', '#101113', '#9ea2a6', '#4a4d52'] },
   { id: 'van', town: true, length: 4.7, width: 1.695, mass: 2000, share: 7, drops: 24, wheel: 0.33, paints: ['#e6e7e5', '#e6e7e5', '#e6e7e5', '#aab0b4', '#17181a'] },
   { id: 'scooter', town: true, length: 1.9, width: 0.7, mass: 200, share: 3, parks: 0, wheel: 0.235, paints: ['#e2e2df', '#1a1c20', '#8e1c1c', '#26466e'] },

@@ -72,7 +72,7 @@ class Corners {
     this.u = vary(vec4(C.x.add(select(dress, float(0), nth.mul(pick.x))), C.y, C.z.mul(SEAM), B.w));
     const right: N = step(A.x, 0), turns: N = select(blink.greaterThan(1.5), float(1), select(blink.greaterThan(0.5), right, select(blink.lessThan(-0.5), float(1).sub(right), float(0))));
     const white: N = mix(vec3(HEAD_COOL.r, HEAD_COOL.g, HEAD_COOL.b), vec3(HEAD_WARM.r, HEAD_WARM.g, HEAD_WARM.b), step(0.62, more.z)).mul(2.3);
-    const burns: N = white.mul(lamp.x.mul(heads)).add(vec3(0.75, 0.045, 0.03).mul(lamp.y.mul(tails).add(lamp.z.mul(smoothstep(0.4, 1, tails))))).add(vec3(AMBER.r, AMBER.g, AMBER.b).mul(lamp.w.mul(turns).mul(1.5)));
+    const burns: N = white.mul(lamp.x.mul(heads)).add(vec3(0.9, 0.03, 0.02).mul(lamp.y.mul(tails).add(lamp.z.mul(smoothstep(0.4, 1, tails))))).add(vec3(AMBER.r, AMBER.g, AMBER.b).mul(lamp.w.mul(turns).mul(1.5)));
     const glows: N = glow.x.mul(aglow).add(glow.y).add(glow.z.mul(float(1).sub(taken))).mul(level('glow'));
     this.shine = vary(vec4(burns.add(colour.xyz.mul(glows)), fromBehind(B.xyz, A.y.mul(32767 / PLACE))));
   }

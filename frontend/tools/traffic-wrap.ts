@@ -244,6 +244,16 @@ async function wrap(name: string, list: readonly Kind[]) {
         for (let q = 0; q < 3; q++) (shape[o + q] = Math.round(at[q] * 1000)), (shape[o + 3 + q] = Math.round((nn[q] / l) * 30000));
       }
     }
+    // A mirror or an aerial that a ray met is no part of the skin: whoever stands out over all but two of his neighbours goes back to the third
+    // (three are as far out where a box has its corner).
+    for (const f of [0, 1, 2]) {
+      const [n, k] = size(f), axis = f === 2 ? 1 : 0, far = (i: number, j: number) => Math.abs(shape[6 * (type * CORNERS + corner(f, i, j)) + axis]), back: [number, number][] = [];
+      for (let j = 1; j < k; j++) for (let i = 1; i < n; i++) {
+        const round = [-1, 0, 1].flatMap((a) => [-1, 0, 1].filter((c) => a || c).map((c) => far(i + a, j + c))).sort((a, c) => c - a);
+        if (far(i, j) > round[2] + 60) back.push([6 * (type * CORNERS + corner(f, i, j)) + axis, round[2]]);
+      }
+      for (const [o, to] of back) shape[o] = Math.sign(shape[o]) * to;
+    }
     // the faces meet: the same corner has one place
     const same = new Map<string, number[]>();
     for (let f = 0; f < FACES; f++) {
@@ -256,6 +266,11 @@ async function wrap(name: string, list: readonly Kind[]) {
     for (const list of same.values()) for (let q = 0; q < 6; q++) {
       const v = Math.round(list.reduce((s, o) => s + shape[o + q], 0) / list.length);
       for (const o of list) shape[o + q] = v;
+    }
+    // (under its edge a body goes in, not out: at the four corners the box's own stood out before the bumpers like beaks)
+    for (const f of [0, 1, 3, 4]) for (let i = 0; i <= size(f)[0]; i++) {
+      const o = 6 * (type * CORNERS + corner(f, i, 0)), up = 6 * (type * CORNERS + corner(f, i, 1));
+      for (const q of [0, 2]) if (Math.abs(shape[o + q]) > 0.98 * Math.abs(shape[up + q]) && shape[o + q] * shape[up + q] > 0) shape[o + q] = Math.round(0.98 * shape[up + q]);
     }
     // ---- the picture (one of each that can be told apart)
     for (let which = 0; which < (m.town?.looks ?? 1); which++) for (let f = 0; f < FACES; f++) {

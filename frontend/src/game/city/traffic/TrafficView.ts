@@ -603,9 +603,9 @@ function buildOf(m: TrafficModel, k: Kind, radius: number): Build {
   return { nose: Math.min(box.max.z, k.length / 2 + 0.2), front, rear, track: Math.abs(m.tyres[0].foot.x - m.tyres[1].foot.x) / 2, radius, height: Math.min(box.max.y, 3.6) };
 }
 
-/** … of the fleet's file */
-function buildFrom({ box, wheel }: FleetKind, k: Kind): Build {
-  return { nose: Math.min(box[5], k.length / 2 + 0.2), front: wheel.at[0][2], rear: wheel.at[2][2], track: Math.abs(wheel.at[0][0] - wheel.at[1][0]) / 2, radius: wheel.R, height: Math.min(box[4], 3.6) };
+/** … of the fleet's file (a scooter's two wheels stand in one line: it leans with the road as if they stood half a metre apart, by nothing it would be nowhere) */
+export function buildFrom({ box, wheel }: FleetKind, k: Kind): Build {
+  return { nose: Math.min(box[5], k.length / 2 + 0.2), front: wheel.at[0][2], rear: wheel.at[2][2], track: Math.max(0.25, Math.abs(wheel.at[0][0] - wheel.at[1][0]) / 2), radius: wheel.R, height: Math.min(box[4], 3.6) };
 }
 
 /** a kind's colours: linear, and how much of a metal the paint is */
