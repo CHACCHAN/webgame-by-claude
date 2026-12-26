@@ -52,11 +52,13 @@ const RIM = 0.4;
 /**
  * How the vehicle went since the last picture, for the motion of the images in it (`mirrorMotion.ts` `imageShift`, its `way`): round the pixel's own
  * place, so that the numbers stay small. (A turn from one picture to the next is so small that it is a vector.)
+ * Two things from the vertices, made here once: `mirrored` is built several times a shader, and made in there each time brought two more, though
+ * nobody read them: nineteen, and WebGPU promises sixteen (`varyings.test.ts`).
  */
+const went: N = vary((positionLocal as N).sub(positionPrevious));
+const turn: N = vary(cross(left0.xyz, left.xyz).add(cross(cross(fwd0.xyz, left0.xyz), cross(fwd.xyz, left.xyz))).add(cross(fwd0.xyz, fwd.xyz)).mul(0.5));
 const wayHere = (P: N): { element: (i: number) => N } => {
-  const up: N = cross(fwd.xyz, left.xyz), up0: N = cross(fwd0.xyz, left0.xyz);
-  const went: N = vary((positionLocal as N).sub(positionPrevious)), w: N = vary(cross(left0.xyz, left.xyz).add(cross(up0, up)).add(cross(fwd0.xyz, fwd.xyz)).mul(0.5));
-  const rows = [vec4(0, w.z, w.y.negate(), P.x), vec4(w.z.negate(), 0, w.x, P.y), vec4(w.y, w.x.negate(), 0, P.z), vec4(went, 0)];
+  const rows = [vec4(0, turn.z, turn.y.negate(), P.x), vec4(turn.z.negate(), 0, turn.x, P.y), vec4(turn.y, turn.x.negate(), 0, P.z), vec4(went, 0)];
   return { element: (i) => rows[i] };
 };
 /**
