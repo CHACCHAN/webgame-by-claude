@@ -17,9 +17,10 @@ describe('the light in the streets', () => {
   it('has a few signs that burn out, many that are about alike, and some that are off', () => {
     const n = 200, all = Array.from({ length: n * n }, (_, i) => burns(((i % n) + 0.5) / n, (Math.floor(i / n) + 0.5) / n)), share = (f: (v: number) => boolean) => all.filter(f).length / all.length;
     expect(share((v) => v === 0)).toBeCloseTo(0.14, 2);
-    expect(share((v) => v > 1.5)).toBeGreaterThan(0.05);
-    expect(share((v) => v > 1.5)).toBeLessThan(0.12);
-    expect(share((v) => v >= 0.55 && v < 0.8)).toBeGreaterThan(0.33);
+    // (the lights went up by a sixth with street's round 2, 0.55 … 2.2 to 0.65 … 2.5: so did these bounds, the shares are the same)
+    expect(share((v) => v > 1.75)).toBeGreaterThan(0.05);
+    expect(share((v) => v > 1.75)).toBeLessThan(0.12);
+    expect(share((v) => v >= 0.65 && v < 0.95)).toBeGreaterThan(0.33);
   });
 
   it('knows how far every place is from the next house', () => {
