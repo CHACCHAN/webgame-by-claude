@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RELEASED } from '../release';
 import { asset } from '../../files';
 import type { GameRenderer } from '../render/RenderHost';
-import ROOMS from './rooms.json';
+import { roomFiles, type RoomFiles } from './rooms/files';
 import { SHEETS } from './signs';
 
 /**
@@ -14,8 +14,8 @@ export interface CityPictures {
   /** the sheets of `signs.ts`, one a layer of an array */
   signs: THREE.Texture;
   rooms: THREE.Texture;
-  /** quality ultra: the shops from three sides, with how deep every point lies (`shopFront.ts`), one a layer */
-  shops: THREE.Texture | null;
+  /** quality ultra on WebGPU: the shops' rooms as they stand behind the glass near the eye (`rooms/`) */
+  inside: RoomFiles | null;
   /** a tile of leaves: how bright, which way they are turned (two), whether one is there at the outside */
   leaves: THREE.Texture;
   /** what the great screens and the gates show (`visions.cjs`) */
@@ -27,11 +27,23 @@ export interface CityPictures {
  * browser has decoded them when three.js makes the texture, as `render/surfaceArray.ts` does it.
  */
 async function pictureArray(renderer: GameRenderer, name: string, urls: readonly string[], anisotropy: number): Promise<THREE.DataArrayTexture> {
-  const layers = await Promise.all(urls.map(async (url) => {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`${url}: ${res.status}`);
-    return createImageBitmap(await res.blob(), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  }));
+  return arrayOf(renderer, name, await Promise.all(urls.map(async (url) => createImageBitmap(await blobOf(url), PLAIN))), anisotropy);
+}
+const PLAIN: ImageBitmapOptions = { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' };
+async function blobOf(url: string): Promise<Blob> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  return res.blob();
+}
+/** the same out of one file: squares one under the other, each a surface that repeats */
+export async function surfaceSheet(renderer: GameRenderer, name: string, url: string, anisotropy: number): Promise<THREE.DataArrayTexture> {
+  const blob = await blobOf(url), whole = await createImageBitmap(blob), side = whole.width, n = whole.height / side;
+  whole.close();
+  const t = arrayOf(renderer, name, await Promise.all(Array.from({ length: n }, (_, i) => createImageBitmap(blob, 0, i * side, side, side, PLAIN))), anisotropy);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+function arrayOf(renderer: GameRenderer, name: string, layers: readonly ImageBitmap[], anisotropy: number): THREE.DataArrayTexture {
   const [{ width, height }] = layers, t = new THREE.DataArrayTexture(null, width, height, layers.length);
   t.name = name, t.colorSpace = THREE.SRGBColorSpace, t.anisotropy = anisotropy;
   t.magFilter = THREE.LinearFilter, t.minFilter = THREE.LinearMipmapLinearFilter, t.generateMipmaps = true;
@@ -106,10 +118,7 @@ function dark(): THREE.Texture {
 let held: Promise<CityPictures> | null = null;
 let heldAt = 0;
 
-/** the shops of the rooms' picture (`rooms.json`) that have been taken from three sides (`tools/blender/city/shop_views.py`) */
-const SHOPS = ROOMS.filter((r) => r.kind === 'shop').length;
-
-/** kept for the page's life once loaded. `detail` (`surfaceDetail`): 1: half the size; 3: the shops from three sides, too */
+/** kept for the page's life once loaded. `detail` (`surfaceDetail`): 1: half the size; 3: the shops' rooms, too */
 export function cityPictures(renderer: GameRenderer, detail: number): Promise<CityPictures> {
   const at = Math.min(3, Math.max(1, detail));
   if (held && heldAt === at) return held;
@@ -117,8 +126,8 @@ export function cityPictures(renderer: GameRenderer, detail: number): Promise<Ci
   const k = at < 2 ? '-1k' : '', url = (name: string) => asset(`/textures/city/${name}${k}.webp`);
   held = Promise.all([
     pictureArray(renderer, 'city-signs', SHEETS.map(url), 8), picture(url('rooms'), 1).catch(plainRooms), picture(url('leaves'), 4, RELEASED.citytrees).then(tiled), picture(url('visions'), 8).catch(dark),
-    at > 2 ? pictureArray(renderer, 'city-shops', Array.from({ length: SHOPS }, (_, i) => asset(`/textures/city/shops/${i}.webp`)), 4).catch(() => null) : null,
-  ]).then(([signs, rooms, leaves, visions, shops]) => ({ signs, rooms, leaves, visions, shops }));
+    at > 2 && (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? roomFiles(renderer) : null,
+  ]).then(([signs, rooms, leaves, visions, inside]) => ({ signs, rooms, leaves, visions, inside }));
   held.catch(() => (held = null));
   return held;
 }

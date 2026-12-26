@@ -4,7 +4,7 @@
 import { USE, type Building, type Wall } from './format';
 import { FRONT, HAS } from './fronts';
 import { machine } from './furniture';
-import { PANE, glaze } from './glazing';
+import { PANE, frontRoom, glaze } from './glazing';
 import type { Board, Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, linear, paint, type Paint, type Solids, type V3 } from './mesh';
 import { dressing, passage, pasted } from './papers';
@@ -174,7 +174,7 @@ export function hasFront(b: Building, l: Look, w: Wall, L: number, face: Face) {
  * The ground floor of one wall, from `foot` up to the first storey (`l.ground`): shops between pillars, or a hall.
  * `floorAt(x, z)`: the street's height there (m).
  */
-export function streetFront(out: FrontOut, f: Plane, b: Building, l: Look, w: Wall, face: Face, foot: number, floorAt: (x: number, z: number) => number) {
+export function streetFront(out: FrontOut, f: Plane, b: Building, l: Look, w: Wall, face: Face, foot: number, floorAt: (x: number, z: number) => number, street?: (x: number, z: number) => number) {
   const d = new Dice(face.seed * 977 + Math.round(f.L * 100)), { walls } = out, L = f.L, G = l.ground, plain: Face = { ...face, has: face.has & ~(HAS.shop | HAS.shutter | HAS.lobby) };
   const lively = l.life, office = (face.has & HAS.lobby) !== 0;
   const wall = (u0: number, u1: number, y0: number, y1: number) => {
@@ -199,7 +199,7 @@ export function streetFront(out: FrontOut, f: Plane, b: Building, l: Look, w: Wa
       continue;
     }
     if (s.up) stairs(out, f, l, s.u0, s.u1, y0, Math.min(head, y0 + 2.4), d, wall, foot, G);
-    else shop(out, f, b, l, s.u0, s.u1, y0, head, d, wall, foot, G, office, k);
+    else shop(out, f, b, l, s.u0, s.u1, y0, head, d, wall, foot, G, office, k, street);
   }
   wall(last, L, foot, G);
   void w;
@@ -213,9 +213,10 @@ function opening(out: FrontOut, f: Plane, u0: number, u1: number, y0: number, y1
   solids.quad(f.p(u0, y0, 0), f.p(u0, y0, o), f.p(u0, y1, o), f.p(u0, y1, 0), frame), solids.quad(f.p(u1, y0, o), f.p(u1, y0, 0), f.p(u1, y1, 0), f.p(u1, y1, o), frame);
   solids.quad(f.p(u0, y1, o), f.p(u1, y1, o), f.p(u1, y1, 0), f.p(u0, y1, 0), frame), solids.quad(f.p(u0, y0, 0), f.p(u1, y0, 0), f.p(u1, y0, o), f.p(u0, y0, o), frame);
   walls.pane(f.p(u0, y0, o), f.p(u1, y0, o), f.p(u1, y1, o), f.p(u0, y1, o), [0, 0, u1 - u0, y1 - y0], u1 - u0, y1 - y0, seed, cell, pane, light);
+  frontRoom(walls, f, u0, y0, o, u1 - u0, y1 - y0, seed, cell, light);
 }
 
-function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: number, y0: number, head: number, d: Dice, wall: WallPart, foot: number, G: number, office: boolean, k: number) {
+function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: number, y0: number, head: number, d: Dice, wall: WallPart, foot: number, G: number, office: boolean, k: number, street?: (x: number, z: number) => number) {
   const { walls, solids, low, glows } = out, seed = Math.floor(d.next() * 4096), life = l.life, w = u1 - u0, mid = (u0 + u1) / 2;
   const big = b.use === USE.hotel ? SHOP.reception : SHOP.lobby;
   const cell = office ? 2 * big + d.int(2) : fresh(out, 'H', f, mid, 75, () => 2 * (life > 0.62 ? d.pick(d.chance(0.72) ? NIGHT : DAY) : d.pick(DAY)) + d.int(2)), kind = cell >> 1, t = TRADES[kind];
@@ -229,7 +230,7 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
   // (over a wall under the windows; at the door it goes down to the threshold)
   let last = u0;
   const under = (a: number, b: number) => (wall(last, a, foot, y0), wall(a, b, foot, y0 + (pane === PANE.shutter ? 0.02 : Math.min(t.base, head - y0 - 1.4))), (last = b));
-  const way = glaze(walls, solids, low, f, { u0, u1, y0, head, pane, base: t.base, frame, deep: pane === PANE.open ? 0.3 : 0.16, seed, room: kind, light }, q, under);
+  const way = glaze(walls, solids, low, f, { u0, u1, y0, head, pane, base: t.base, frame, deep: pane === PANE.open ? 0.3 : 0.16, seed, room: kind, light }, q, under, street && ((u, o) => street(f.x(u, o), f.z(u, o)) - f.zero));
   wall(last, u1, foot, y0);
   if (told) told.door = way.u;
   if (!shut) glow(glows, f, mid, w / 2, (y0 + head) / 2, 0, t.glow, w * (head - y0 - t.base) * 0.32, (head - y0 - t.base) / 2, INSIDE, 0);

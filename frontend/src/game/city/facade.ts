@@ -13,7 +13,8 @@ import { boardLook } from './boardLook';
 import { FACADE, intoRoom, keyOn, rnd } from './facadeKit';
 import { FRONT, GALLERY, HAS } from './fronts';
 import { PANE } from './glazing';
-import { paneLook } from './shopFront';
+import type { NearRooms } from './rooms/RoomsView';
+import { paneLook, paneSeen } from './shopFront';
 import { StreetSurroundings, streetOpposite } from './streetMirror';
 import { climb, colourOf, farWall, nearWall, unpack } from './wallFace';
 import { plainWalls, type WallSet } from './wallSet';
@@ -49,8 +50,8 @@ export interface FacadeOptions {
   /** the sheets of the signs, one a layer, and the picture of the rooms (`pictures.ts`) */
   signs?: THREE.Texture;
   rooms?: THREE.Texture;
-  /** the shops as one looks into them from three sides, one a layer (quality ultra) */
-  shops?: THREE.Texture | null;
+  /** the rooms that stand behind the shops' glass near the eye (quality ultra, `rooms/`) */
+  inside?: NearRooms | null;
   /** what the walls are clad with (`wallSet.ts`), and how much of it is drawn (`surfaceDetail`: 1 … 3) */
   walls?: WallSet;
   detail?: number;
@@ -100,7 +101,7 @@ function recessed({ v, grid, face, ray }: { v: N; grid: N; face: N; ray: N }, al
   mirror.assign(mix(mirror, vec4(vec3(1, 0.97, 0.92).mul(FACADE.sky).mul(0.05), 1).mul(glass), shut));
 }
 
-export function facadeMaterial({ near, signs, rooms, shops, walls = plainWalls(), detail = 1 }: FacadeOptions): MeshStandardNodeMaterial {
+export function facadeMaterial({ near, signs, rooms, inside, walls = plainWalls(), detail = 1 }: FacadeOptions): MeshStandardNodeMaterial {
   const mat = new MeshStandardNodeMaterial({ metalness: 0, roughness: 1 });
   mat.name = near ? 'city-walls' : 'city-walls-far';
   mat.userData.lampBeam = 1;
@@ -123,6 +124,7 @@ export function facadeMaterial({ near, signs, rooms, shops, walls = plainWalls()
     const front: N = floor(face.x.add(0.5)).toVar(), seed: N = floor(face.y.add(0.5)).toVar();
     const pu: N = fwidth(u).max(1e-5).toVar(), pv: N = fwidth(v).max(1e-5).toVar();
     const albedo: N = vec3(0.3, 0.3, 0.3).toVar(), rough: N = float(0.6).toVar(), metal: N = float(0).toVar(), emit: N = vec3(0, 0, 0).toVar(), slope: N = vec2(0, 0).toVar(), sheeting: N = float(0).toVar();
+    if (near) paneSeen.assign(0);
     const open: N = float(1).toVar(), sunny: N = float(1).toVar(), glass: N = float(0).toVar(), mirror: N = vec4(0, 0, 0, 0).toVar();
 
     // ---- the view ray in the wall's own frame: right, up, in
@@ -153,7 +155,7 @@ export function facadeMaterial({ near, signs, rooms, shops, walls = plainWalls()
         boardLook({ wall, face, grid, dx, dy, px: metre, sheets: signs!, level: FACADE.sign, rnd }, { albedo, rough, metal, emit, slope, sheeting });
       }).ElseIf(front.equal(FRONT.pane), () => {
         // ---- a shop's glass front, or its shutter (`shopFront.ts`)
-        paneLook({ wall, face, grid, d, pu, pv, rooms: rooms!, wide, tall, shops, mirrors, level: FACADE.shop, sky: FACADE.sky, intoRoom, rnd }, { albedo, rough, metal, emit, slope });
+        paneLook({ wall, face, grid, d, pu, pv, rooms: rooms!, wide, tall, inside, level: FACADE.shop, sky: FACADE.sky, intoRoom, rnd }, { albedo, rough, metal, emit, slope });
         if (mirrors) If(floor(face.w.add(0.5)).equal(PANE.shutter).not(), () => {
           // (a shop's great panes are flat; each hangs a little askew. Through an open door one looks straight in)
           const bay: N = floor(u.div(1.7)), lean: N = vec2(rnd(seed, bay, 68), rnd(seed, bay, 69)).sub(0.5).mul(0.012), clear: N = float(1).sub(grid.w.mul(step(abs(u.sub(grid.y)), grid.z.mul(0.5)))).toVar(), key: N = keyOn(nor).toVar();
@@ -182,6 +184,7 @@ export function facadeMaterial({ near, signs, rooms, shops, walls = plainWalls()
     // the wall's own shape stands in the sun's way (by night the headlights' shadows go through here as well)
     if (detail >= 2) (mat as N).receivedShadowNode = (shadow: N): N => shadow.mul(mix(float(1), fract(shape.z), step(0.01, (FACADE.sun as N).y)));
   }
+  if (near) mat.userData.seenAt = paneSeen;
   if (mirrors || !near) (mat as N).envNode = new StreetSurroundings(vec4(surface.element(3).yzw, max(surface.element(3).x.negate(), 0)));
   return mat;
 }

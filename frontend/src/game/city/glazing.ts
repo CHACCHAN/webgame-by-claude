@@ -39,9 +39,15 @@ export interface Door {
   base?: number;
 }
 
-const ALU = paint('#8f9496', STUFF.metal), DARK = paint('#1c1d1f', STUFF.paint), STEEL = paint('#a3a7a9', STUFF.metal), RUBBER = ['#26282a', '#2b332c', '#4a1c1a', '#33302b'].map((c) => paint(c, STUFF.plaster));
+const ALU = paint('#8f9496', STUFF.metal), DARK = paint('#1c1d1f', STUFF.paint), STEEL = paint('#a3a7a9', STUFF.metal), STEP = paint('#8f8c86', STUFF.concrete), RUBBER = ['#26282a', '#2b332c', '#4a1c1a', '#33302b'].map((c) => paint(c, STUFF.plaster));
 /** a box's faces that are seen (`Solids.box`; none has a back): front and sides; … and the top; … and from below too; front, top and underside; the front alone */
 const SIDES = 0b001011, TOP = 0b011011, ALL = 0b111011, LEVEL = 0b111000, FACE = 0b001000;
+
+/** tells the room behind a front of glass, `w` × `h` m from (u0, y0) on, `o` out of the wall (`rooms/`) */
+export function frontRoom(walls: Walls, f: Wall2, u0: number, y0: number, o: number, w: number, h: number, seed: number, room: number, light: number) {
+  const p = f.p(u0, y0, o), q = f.p(u0 + 1, y0, o);
+  walls.fronts.push(p[0], p[1], p[2], q[0] - p[0], q[2] - p[2], w, h, seed, room, light);
+}
 
 /** a pair of leaves, one, or a wide opening */
 function doorOf(q: Front, d: Dice): Door {
@@ -52,8 +58,8 @@ function doorOf(q: Front, d: Dice): Door {
   return { u: q.u0 + 0.12 + wide / 2 + free * at, w: wide };
 }
 
-/** the glass, the frames and the door of one front; `below(a, b)` builds the wall under a window. Returns where one goes in */
-export function glaze(walls: Walls, solids: Solids, low: Solids, f: Wall2, q: Front, d: Dice, below: (a: number, b: number) => void): Door {
+/** the glass, the frames and the door of one front; `below(a, b)` builds the wall under a window, `ground(u, o)`: how high the street lies there. Returns where one goes in */
+export function glaze(walls: Walls, solids: Solids, low: Solids, f: Wall2, q: Front, d: Dice, below: (a: number, b: number) => void, ground?: (u: number, o: number) => number): Door {
   const { u0, u1, y0, head, pane, frame, deep } = q, o = -deep, H = head - y0, w = u1 - u0;
   const face = (a: number, b: number, c: number, e: number, door: Door, open: boolean) => walls.pane(f.p(a, y0 + c, o), f.p(b, y0 + c, o), f.p(b, y0 + e, o), f.p(a, y0 + e, o), [a - u0, c, b - u0, e], w, H, q.seed, q.room, pane, q.light, [door.u - u0, open ? door.w : 0, open ? 1 : 0]);
   const side = (a: number, s: number, c: number, e: number) => (s > 0 ? solids.quad(f.p(a, c, 0), f.p(a, c, o), f.p(a, e, o), f.p(a, e, 0), frame) : solids.quad(f.p(a, c, o), f.p(a, c, 0), f.p(a, e, 0), f.p(a, e, o), frame));
@@ -72,6 +78,7 @@ export function glaze(walls: Walls, solids: Solids, low: Solids, f: Wall2, q: Fr
     return { u: (u0 + u1) / 2, w: 0 };
   }
 
+  frontRoom(walls, f, u0, y0, o, w, H, q.seed, q.room, q.light);
   const door = doorOf(q, d), a = door.u - door.w / 2, b = door.u + door.w / 2, base = Math.min(q.base, H - 1.4), slim = pane === PANE.hall, t = slim ? 0.014 : 0.048, out = slim ? 0.012 : 0.045, top = Math.min(H - 0.16, slim ? 2.35 : 2.12);
   const open = pane === PANE.open, inn = o - 0.012, wood = frame[3] === STUFF.wood;
   /** a frame's bar: along × up, `k` how far it stands before the glass */
@@ -127,7 +134,13 @@ export function glaze(walls: Walls, solids: Solids, low: Solids, f: Wall2, q: Fr
     }
     guide(u0 + 0.022), guide(u1 - 0.022);
   }
-  // ---- a mat
-  if (d.chance(0.72)) f.box(low, door.u - Math.min(0.9, door.w / 2), door.u + Math.min(0.9, door.w / 2), y0 - 0.03, y0 + 0.008, 0.06, 0.66, d.pick(RUBBER), TOP);
+  // ---- a step or two up to it where the ground lies lower, a mat before it, on the ground as that runs
+  const under = (u: number, k: number) => ground?.(u, k) ?? y0 - 0.02, drop = y0 - Math.min(under(a, 0.3), under(b, 0.3)), steps = open || drop < 0.07 ? 0 : drop < 0.24 ? 1 : 2;
+  for (let k = 0; k < steps; k++) f.box(solids, a - 0.1 - 0.12 * (steps - 1 - k), b + 0.1 + 0.12 * (steps - 1 - k), y0 - drop - 0.1, y0 - 0.004 - (drop * (steps - 1 - k)) / steps, o, 0.32 * (steps - k), STEP, TOP);
+  if (d.chance(0.72)) {
+    const m = Math.min(0.9, door.w / 2), k0 = 0.32 * steps + 0.05, k1 = k0 + 0.6, c = d.pick(RUBBER), at = (u: number, k: number, up = 0.009) => f.p(u, under(u, k) + up, k), [p, q, r, s] = [at(door.u - m, k1), at(door.u + m, k1), at(door.u + m, k0), at(door.u - m, k0)];
+    low.quad(p, q, r, s, c), low.quad(at(door.u - m, k1, -0.03), at(door.u + m, k1, -0.03), q, p, c);
+    low.quad(at(door.u - m, k0, -0.03), at(door.u - m, k1, -0.03), p, s, c), low.quad(at(door.u + m, k1, -0.03), at(door.u + m, k0, -0.03), r, q, c);
+  }
   return { ...door, base, panes: ([[u0, a], [b, u1]] as [number, number][]).filter(([p, r]) => r - p > 0.3) };
 }

@@ -1,0 +1,35 @@
+// The glass fronts of a tile as the rooms behind them need them, and what a front's number throws its dice for: how its rooms lie, how
+// they are lit. The page (`RoomsView.ts`) and the shaders (`shopFront.ts`, `lookOf` there) ask the same dice. DOM-free.
+
+/**
+ * Numbers per front (`Walls.fronts`): the glass' lower left corner as seen from the street (x, y, z in the tile), the way along it (x, z),
+ * its width and height (m), its number, the room behind it, how strongly that is lit.
+ */
+export const FRONT_NUMBERS = 10;
+
+/** m: a room as it is modelled */
+export const ROOM = [5.6, 2.8] as const;
+/** m: a front wider than this has several rooms side by side behind it */
+export const WIDEST = 7.8;
+export const partsOf = (w: number) => Math.max(1, Math.ceil(w / WIDEST - 0.001));
+
+/** `rnd` of `facadeKit.ts` on the page: the same numbers to the last bit */
+export function rnd(a: number, b = 0, c = 0): number {
+  let h = Math.imul(a, 0x9e3779b1) ^ Math.imul(b + 0x7f4a7c15, 0x85ebca6b) ^ Math.imul(c + 0x2545f491, 0xc2b2ae35);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d), (h = Math.imul(h ^ (h >>> 12), 0x297a2d39)), (h ^= h >>> 15);
+  return (h >>> 8) / 16777216;
+}
+/** which dice are thrown for what (`rnd(number of the front, …)`) */
+export const DICE = { aside: 81, turned: 83, level: 61, tube: 62 } as const;
+
+/** the light under the ceiling: from … to, as a share of what the room's picture has; how much of the picture that light makes up on average */
+export const LEVEL = [0.42, 1.25] as const, OVER = 0.8;
+/** its tubes: this much warmer or cooler (red, green, blue): from … to */
+export const TUBES = [[1.06, 0.98, 0.84], [0.95, 1.0, 1.07]] as const;
+
+/** how the light under a front's ceiling differs from its room's picture: red, green, blue */
+export function lightOf(seed: number, out: number[] = []): number[] {
+  const r = rnd(seed, DICE.level), k = LEVEL[0] + (LEVEL[1] - LEVEL[0]) * r * (1.6 - 0.6 * r), t = rnd(seed, DICE.tube);
+  for (let i = 0; i < 3; i++) out[i] = k * (TUBES[0][i] + (TUBES[1][i] - TUBES[0][i]) * t);
+  return out;
+}

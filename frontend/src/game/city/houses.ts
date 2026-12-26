@@ -27,6 +27,8 @@ export class Walls {
   /** height of the ground floor and of the others (m), HAS bits, colour packed 5:6:5 */
   readonly grid = new Floats(1 << 14);
   readonly index = new Ints(1 << 13);
+  /** what rooms lie behind its fronts of glass (`rooms/fronts.ts` `FRONT_NUMBERS`) */
+  readonly fronts: number[] = [];
   get count() {
     return this.pos.n / 3;
   }
@@ -346,7 +348,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
       continue;
     }
     shops[i] = true;
-    streetFront(out, f, b, l, b.walls[i], faces[i], foot - zero, (x, z) => h.at(x * 100, z * 100) / 100 + 0.15);
+    streetFront(out, f, b, l, b.walls[i], faces[i], foot - zero, (x, z) => h.at(x * 100, z * 100) / 100 + 0.15, near.y);
     const o = out.walls.count;
     if (b.walls[i].street && b.walls[i].set <= 2 && !out.taken?.(f)) frontSigns(out, f, l, b.walls[i], tops[i] - zero, A);
     if (out.relief) (masts[i] = standsOut(out.walls, o, f)), (signs[i] = hangs(out.walls, o, f));

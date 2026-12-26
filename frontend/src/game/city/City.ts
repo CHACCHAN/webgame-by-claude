@@ -32,6 +32,7 @@ import { cityPictures, type CityPictures } from './pictures';
 import { CitySight, imageAt } from './sight';
 import { SignalLamps } from './SignalLamps';
 import { FLOORS } from './streetFloor';
+import { RoomsView } from './rooms/RoomsView';
 import { ReliefView } from './relief/ReliefView';
 import type { ReliefFiles } from './relief/files';
 import { SHEEN, farGroundMaterial, groundMaterial, solidMaterial } from './surfaces';
@@ -138,6 +139,8 @@ export class City {
   readonly things: Things | null;
   /** what sticks out of the houses, chosen and drawn by the graphics card; null below quality ultra and on WebGL 2 */
   readonly relief: ReliefView | null;
+  /** the rooms behind the shop windows near the eye; null below quality ultra and on WebGL 2 */
+  readonly rooms: RoomsView | null;
   readonly visions: Visions;
   /** on the high houses */
   readonly reds: RedLamps;
@@ -164,8 +167,10 @@ export class City {
     files.walls?.upload();
     this.nearness = files.floors ? new NearnessMap() : null;
     files.floors?.upload();
+    const { inside, ...drawn } = files.pictures;
+    this.rooms = inside && fine ? new RoomsView(inside, drawn.rooms) : null;
     const M = {
-      ground: groundMaterial(detail, planted, files.floors && this.nearness && { set: files.floors, near: this.nearness.texture }), walls: facadeMaterial({ near: true, ...files.pictures, walls: files.walls, detail }), solids: solidMaterial({ leaves, planted, fine }),
+      ground: groundMaterial(detail, planted, files.floors && this.nearness && { set: files.floors, near: this.nearness.texture }), walls: facadeMaterial({ near: true, ...drawn, inside: this.rooms, walls: files.walls, detail }), solids: solidMaterial({ leaves, planted, fine }),
       street: solidMaterial({ leaves, planted, fine, signals: this.signals.texture }), low: solidMaterial({ leaves, planted, signals: this.signals.texture, cut: true }),
       wires: wireMaterial({ unit: WIRE, near: [2.5, 7], far: [LOW * 0.75, LOW] }),
       farGround: farGroundMaterial(!!files.floors), farWalls: facadeMaterial({ near: false, walls: files.walls, detail }), farSolids: solidMaterial(),
@@ -181,8 +186,8 @@ export class City {
     this.trees = planted ? new CityTrees(quality.vegetation, lights, quality.reach.near) : null;
     this.relief = quality.relief ? new ReliefView(quality.relief.files, { shadows: quality.shadows, run: quality.relief.run }) : null;
     this.things = quality.things ? new Things(quality.things, { ...quality, lamps: lights.lamps }) : null;
-    this.stream.onNear = (t) => (this.physics.add(t), this.finer?.add(t), this.sight.add(t), this.trees?.add(t), this.things?.add(t), this.relief?.add(t), this.life.gates?.add(t.key, t.x, t.z, t.data.gates), this.lamps.changed(), this.roofed());
-    this.stream.onDrop = (t) => (this.physics.remove(t), this.finer?.drop(t), this.sight.remove(t), this.trees?.remove(t), this.things?.remove(t), this.relief?.remove(t.key), this.life.gates?.remove(t.key), this.lamps.changed(), this.light.drop(t), this.nearness?.drop(t), this.roofed());
+    this.stream.onNear = (t) => (this.physics.add(t), this.finer?.add(t), this.sight.add(t), this.trees?.add(t), this.things?.add(t), this.relief?.add(t), this.rooms?.add(t), this.life.gates?.add(t.key, t.x, t.z, t.data.gates), this.lamps.changed(), this.roofed());
+    this.stream.onDrop = (t) => (this.physics.remove(t), this.finer?.drop(t), this.sight.remove(t), this.trees?.remove(t), this.things?.remove(t), this.relief?.remove(t.key), this.rooms?.remove(t.key), this.life.gates?.remove(t.key), this.lamps.changed(), this.light.drop(t), this.nearness?.drop(t), this.roofed());
     this.stream.onShade = (t) => (this.light.ground(t), this.finer?.shade(t));
     this.stream.onFar = (name, x, z, things) => this.trees?.addFar(name, x, z, things);
     this.stream.onFarDrop = (name) => this.trees?.removeFar(name);
@@ -364,6 +369,7 @@ export class City {
     this.finer?.stood(eye, this.landAt, this.people ? (this.people.posed.length ? this.people.posed : this.people.walkers.shown) : [], this.life.traffic?.shown ?? [], this.life.players, this.things);
     this.things?.update(time, eye, camera);
     this.relief?.update(time, eye, camera, this.quality.shadows);
+    this.rooms?.update(time, eye);
     if (this.trees) {
       vegetationFrame(time, eye);
       this.trees.update(eye, camera);
@@ -426,6 +432,7 @@ export class City {
     this.people?.dispose();
     this.things?.dispose();
     this.relief?.dispose();
+    this.rooms?.dispose();
     this.stream.dispose();
     this.far.dispose();
     this.visions.dispose(), this.reds.dispose();
