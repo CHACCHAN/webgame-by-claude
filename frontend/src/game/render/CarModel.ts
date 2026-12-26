@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { useVehicleTemplate, VehicleTemplates } from './vehicleCache';
 import type { CarId, CarSpec, RoadCarId } from '../vehicle/carSpecs';
 import { glassMaterial, onCarsGround, paintMaterial } from './carSurface';
+import { citySky } from './cityLight';
 import { probing } from './reflectionProbe';
 import { wornBlack } from './roadFilm';
 import { hangWipers } from './wipers';
@@ -398,11 +399,15 @@ const DRIVEN = { car: [2.2, 2.13, 2.05], bike: [1.6, 1.53, 1.43] } as const;
 const WORN_PARTS = new Set(['trim', 'rider_suit']);
 /** … and the leathers shine as finished cowhide does: broad lights along the shoulders and folds, where the model's were cloth */
 const LEATHER = 0.78;
+/** the sky a black part has over it: in the town what the houses leave (one node for all, or every car had shaders of its own) */
+const betweenHouses = citySky();
 function inUse(mat: THREE.Material, spec: CarSpec) {
-  const m = mat as THREE.MeshStandardMaterial & { colorNode?: unknown }, { color } = m, k = spec.bike ? DRIVEN.bike : DRIVEN.car;
+  const m = mat as THREE.MeshStandardMaterial & { colorNode?: unknown; aoNode?: unknown }, { color } = m, k = spec.bike ? DRIVEN.bike : DRIVEN.car;
   if (mat.name === 'tire' && color) color.setRGB(color.r * k[0], color.g * k[1], color.b * k[2]);
   if (mat.name === 'rider_suit') m.roughness *= LEATHER;
   if (WORN_PARTS.has(mat.name) && probing()) m.colorNode = wornBlack;
+  // (without a picture of the surroundings a tyre had the whole sky of the dawn round it, in a street too: brown rubber)
+  if (!probing() && (mat.name === 'tire' || WORN_PARTS.has(mat.name))) m.aoNode = betweenHouses;
   return mat;
 }
 
