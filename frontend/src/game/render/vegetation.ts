@@ -105,6 +105,12 @@ const windBefore = (uniform(0).setGroup(renderGroup) as N).onFrameUpdate(() => {
   return t;
 });
 const windPower = uniform(0.6).setGroup(renderGroup);
+/**
+ * How much of the wind's own movement the levels behind the nearest tell in their motion vectors where frames are gathered (quality
+ * ultra). It is a twentieth to a sixth of a pixel a frame, but a picture at rest gathers twenty-four of them: told as standing, the
+ * leaves of a street's trees 50 m off were smeared to soft strokes. Live for a pair (0 = told as standing).
+ */
+export const windTold = uniform(1).setGroup(renderGroup);
 const wet = uniform(0).setGroup(renderGroup);
 /**
  * 0 by day … 1 at night. By night foliage is seen darker and with less of its colour, whatever lights it (the moon,
@@ -976,9 +982,9 @@ function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = fal
   const veg: N = attribute('veg', 'vec4');
   const S: N = span;
   const windK: N = kin.wind;
-  // `sway`: the motion vector has the wind's own movement in it (the nearest level). Further away that movement is
-  // a fraction of a pixel a frame, and working the wind out a second time for the frame before doubled the vertex
-  // stage of every tree under the upscaler (scene pass 8.9 ms against 4.7 ms without vegetation, 1440p quality)
+  // `sway`: the motion vector has the wind's own movement in it (the nearest level, and all at quality ultra: `windTold`). Further
+  // away that movement is a fraction of a pixel a frame, and working the wind out a second time for the frame before doubled the
+  // vertex stage of every tree under the upscaler (scene pass 8.9 ms against 4.7 ms without vegetation, 1440p quality)
   const position = (sway: boolean): N =>
     Fn(() => {
       // outside the level's span (and inside the garage's clearing) the instance is drawn at no size, at its foot
@@ -1011,7 +1017,8 @@ function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = fal
       const at: N = I.foot.add(offset).toVar();
       (normalLocal as N).assign(normal);
       const now: N = mix(I.foot, at.add(windPush(lp, veg, I.foot, I.seed, windNow).mul(windK)), size).toVar();
-      (positionPrevious as N).assign(sway ? mix(I.foot, at.add(windPush(lp, veg, I.foot, I.seed, windBefore).mul(windK)), size) : now);
+      const before: N = sway ? windBefore : keenLeaves(town) ? mix(windNow, windBefore, windTold) : null;
+      (positionPrevious as N).assign(before ? mix(I.foot, at.add(windPush(lp, veg, I.foot, I.seed, before).mul(windK)), size) : now);
       return now;
     })();
   // per instance, worked out in the vertex stage: the dither's two thresholds and the cutout's (far cards keep
@@ -1090,7 +1097,7 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
       .mul(ao.mul(0.8).add(0.2))
       .mul(deep ? boughTone(veg, leaf) : 1)
       .mul(single)
-      .mul(town && tree ? mix(TOWN_BARK, 1, leaf) : 1)
+      .mul(town && tree ? mix(TOWN_BARK * (span.value.x > 0 ? 0.86 : 1), 1, leaf) : 1)
       .mul(mix(1, 0.68, wet))
       .mul(shade),
     lowGrowth(tree, town),

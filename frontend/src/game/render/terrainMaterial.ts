@@ -154,6 +154,9 @@ function cropTint(far: boolean, beyond: Float, m1: Vec4, m2: Vec4, patch: Float)
  * sun and the moon draw both. Below the tree line no rain runs free over a bank: there the rills were a smeared curtain.
  */
 export const HILLSIDE = uniform(1);
+/** how much of the turf's tufts is seen on a steep face (quality ultra; live for a pair, 0 = without), and how far it hangs over the bare rock (m) */
+export const TURF = uniform(1);
+const TURF_HANGS = 0.2;
 
 /**
  * The wood that covers the land where single trees no longer do (quality ultra; live for a pair, 0 = without). From a few
@@ -231,6 +234,8 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
   const wild = !far && detail >= 3 && !!naturePhotos();
   let cover: ReturnType<typeof photoOnLand> | null = null, stone: ReturnType<typeof photoOnLand> | null = null;
   let coverKind: Kind | null = null, stoneKind: Kind | null = null, held: Float | null = null;
+  // (what is worked out from steps between pixels takes this one, without the edge: from the edge itself it got blocks of two pixels)
+  let heldSoft: Float | null = null, hangs: { shade: Float; tufts: Float } | null = null;
   // (`DISTANT_WOOD`: 1 where this pixel shows the crowns of a wood instead of the ground under them)
   let crown: Float | null = null, crowns_: { colour: Vec3; normal: Vec3 } | null = null;
   const bend = wild ? mix(float(1.15), float(0.3), smoothstep(44, 200, dist)) as Float : float(1);
@@ -240,8 +245,11 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     // chosen by chance per pixel, that corner of a cutting was a cloth of dots)
     const steep = step(0.2, slope).toVar() as Float, side = smoothstep(0.3, 0.7, N.x.mul(N.x).div(N.x.mul(N.x).add(N.z.mul(N.z)).add(1e-4))) as Float;
     const planX = mix(P.xz, vec2(P.z.add(191), P.y.mul(1.15)), steep).toVar(), planZ = mix(P.xz, vec2(P.x, P.y.mul(1.15)), steep).toVar();
-    const masses = (turn: number, metres: number) => {
-      const read = (plan: typeof planX) => texture(macro, plan.add(plan.yx.mul(vec2(turn, -turn))).div(metres));
+    const masses = (turn: number, metres: number, up = 0) => {
+      const read = (from: typeof planX) => {
+        const plan = up ? from.add(vec2(0, steep.mul(up))) : from;
+        return texture(macro, plan.add(plan.yx.mul(vec2(turn, -turn))).div(metres));
+      };
       return mix(read(planZ), read(planX), side) as unknown as Vec4;
     };
     const zone = masses(0.31, 37).toVar() as Vec4, near = masses(-0.47, 6.1).toVar() as Vec4;
@@ -253,7 +261,16 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     // (grass and creepers hold on up to some 50°; bare are patches, and the cut while it is new)
     // (on a face half of what stood there has slid down, and grass and moss hold on where it lies: a photograph of turf beside one of rock, with
     // a ragged edge. Rock dyed green in soft clouds was a painting of a cutting)
-    if (!look.fields) held = over_((zone.b as Float).mul(0.7).add((near.r as Float).mul(0.3)) as Float, 0.57).mul(step(0.24, slope)).toVar() as Float;
+    if (!look.fields) {
+      const lies = (n: Vec4) => (zone.b as Float).mul(0.7).add((n.r as Float).mul(0.3)).add(n.g.sub(0.5).mul(0.55)).add(n.b.sub(0.5).mul(0.35)).sub(0.57) as Float;
+      const here = lies(near).toVar() as Float, face = step(0.24, slope);
+      held = step(0, here.add(loose)).mul(face).toVar() as Float;
+      heldSoft = smoothstep(-0.1, 0.1, here).mul(face).toVar() as Float;
+      // Turf on a face is no carpet: it hangs in tufts over the rock below it, each with its light on top and the dark under it.
+      // What grows a hand's breadth higher says where: there is its shade on the bare rock, and in the turf the underside of a tuft
+      const over = lies(masses(-0.47, 6.1, TURF_HANGS)).toVar() as Float, seen = face.mul(smoothstep(170, 60, dist)).mul(TURF);
+      hangs = { shade: smoothstep(0, 0.09, over).mul(held.oneMinus()).mul(seen).toVar() as Float, tufts: clamp(here.sub(over).mul(3.4), -1, 1).mul(held).mul(seen).toVar() as Float };
+    }
     const bare = over_(slope.mul(1.2).add(zone.g.mul(0.42)).add(cut.mul(0.08)) as Float, 0.68).mul(held ? float(1).sub(held) : 1) as Float;
     const turf = look.grass === 'grass' ? kind('grass', 0.072, 0.078, 0.027) : either(over_(zone.a as Float, 0.52), kind('grass', 0.068, 0.071, 0.033), kind('twigs', 0.085, 0.084, 0.04));
     const field = look.fields ? kind('grass', 0.1268, 0.1614, 0.0346) : either(bare, kind('bank', 0.082, 0.067, 0.041), turf);
@@ -425,7 +442,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
       };
       const thick = bed(43, 19, 0), thin = bed(8.7, 5.3, 0.3);
       const slid = texture(macro, vec2(P.x.add(P.z).div(41).add(P.y.div(90)), P.y.div(38).add(0.4))) as unknown as Vec4;
-      const drape = (held ?? smoothstep(0.4, 0.58, slid.r.mul(0.55).add(thin.a.mul(0.25)).add(rill.r.mul(0.2)))).toVar();
+      const drape = (heldSoft ?? smoothstep(0.4, 0.58, slid.r.mul(0.55).add(thin.a.mul(0.25)).add(rill.r.mul(0.2)))).toVar();
       const hard = smoothstep(0.4, 0.62, thick.r.mul(0.5).add(thin.g.mul(0.5))).toVar();
       const joints = float(1).sub(cut(rill.b)).mul(hard).mul(0.55);
       // (these beds have texels as wide as a hand: from where the photographed rock shows ledges of its own they step back)
@@ -474,6 +491,11 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     col = col.mul(mix(vec3(1), mix(vec3(0.68, 0.72, 0.66), vec3(1.2, 1.17, 1.05), tufts).mul(mix(vec3(1), vec3(1.22, 1.02, 0.86), straw)), sown)) as unknown as Vec3;
   }
   const tRock = (held ? over(rockW, height, rockH).mul(float(1).sub(held)) : over(rockW, height, rockH)) as Float;
+  if (hangs) {
+    rockCol = rockCol.mul(float(1).sub(hangs.shade.mul(0.62))) as unknown as Vec3;
+    // (the light on a tuft's top is on dry tips, the dark under it on green)
+    col = col.mul(mix(vec3(1), mix(vec3(0.4, 0.47, 0.44), vec3(1.34, 1.22, 1.08), hangs.tufts.mul(0.5).add(0.5)), hangs.tufts.abs())) as unknown as Vec3;
+  }
   col = mix(col, rockCol, tRock) as unknown as Vec3;
   height = mix(height, rockH, tRock) as Float;
   rough = mix(rough, float(planted ? 0.92 : 0.8), tRock) as Float;

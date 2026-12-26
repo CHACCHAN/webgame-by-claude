@@ -134,13 +134,15 @@ export function bankShrubs(o: BankPlace, out: number[]): number {
     }
     // (at the edge of a railway's cut or of a moat the survey's lattice slopes and the ground does not: there it ends at a wall, and shrubs stood on bare asphalt)
     if (!free || ROUND.some(([a, b]) => { const q = kindAt((x + a * EDGE) * 100, (z + b * EDGE) * 100); return q >= 0 && ((DEEPER >> q) & 1) !== ((DEEPER >> k) & 1); })) continue;
-    let seen = false;
+    let seen = false, street = false;
     for (let r = STEP; r <= SEEN && !seen; r += STEP) for (let q = 0; q < 8 && !seen; q++) {
       const g = kindAt((x + r * ROUND[q][0]) * 100, (z + r * ROUND[q][1]) * 100);
       // (along a park's own way, told as an island, a bed or two: held to the brim every slope of a park was a field of round bushes)
-      seen = g >= 0 && (((STREET >> g) & 1) === 1 || (g === KIND.island && r < 2));
+      street = g >= 0 && ((STREET >> g) & 1) === 1;
+      seen = street || (g === KIND.island && r < 2);
     }
-    if (!seen || way(x, z)) continue;
+    // (… and that a long one: a bush every other metre beside a stepped way was a row of loaves)
+    if (!seen || way(x, z) || (!street && clump(x0 + x, z0 + z, 17, 69) < 0.62)) continue;
     // (… and further from such an edge than that: whether the ground itself slopes says its height a step to each side)
     if (((o.y(x + 0.8, z) - o.y(x - 0.8, z)) ** 2 + (o.y(x, z + 0.8) - o.y(x, z - 0.8)) ** 2) / 2.56 < 0.36 * (1 / (up[1] * up[1]) - 1)) continue;
     for (let p = 0; free && o.posts && p < o.posts.length; p += 4) free = (o.posts[p] - x) ** 2 + (o.posts[p + 1] - z) ** 2 > (o.posts[p + 2] + 0.45) ** 2;

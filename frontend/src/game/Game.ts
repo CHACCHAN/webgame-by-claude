@@ -17,9 +17,9 @@ import { CarVisual, TAIL_LAMP } from './render/CarVisual';
 import { jetLightSources } from './render/jetGround';
 import { REAR_LIGHT, rearLightSources } from './render/rearGround';
 import { clearing } from './render/instancing';
-import { canopyDay, canopyFace, crownDepth, crownFill, crownGlow, crownRelief, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, firmCrowns, leafCrisp, leafDepth, leafFine, leafLace, nearSky, boughGaps, sunflecks, turnedCards, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
+import { canopyDay, canopyFace, crownDepth, crownFill, crownGlow, crownRelief, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, firmCrowns, leafCrisp, leafDepth, leafFine, leafLace, nearSky, boughGaps, sunflecks, turnedCards, vegetationHold, vegetationLights, vegetationWeather, windTold, type VegetationQuality } from './render/vegetation';
 import { WALLS } from './render/weatheredConcrete';
-import { DISTANT_WOOD, WOOD_RELIEF, HILLSIDE } from './render/terrainMaterial';
+import { DISTANT_WOOD, WOOD_RELIEF, HILLSIDE, TURF } from './render/terrainMaterial';
 import { LITTER } from './render/litter';
 import { BLOOM, LENS } from './render/lens';
 import { HELD, METER } from './render/meter';
@@ -376,6 +376,7 @@ export class Game {
   readonly leafCrisp = leafCrisp;
   readonly leafLace = leafLace;
   readonly leafFine = leafFine;
+  readonly windTold = windTold;
   readonly leafDepth = leafDepth;
   readonly boughGaps = boughGaps;
   /** leaves cut out by chance where frames are gathered over time (`render/vegetation.ts`), and the weather on the walls (`render/weatheredConcrete.ts`): live, for a pair */
@@ -392,6 +393,7 @@ export class Game {
   readonly walls = WALLS;
   /** the rills and clumps of an open hillside (`render/terrainMaterial.ts`): live, for a pair */
   readonly hillside = HILLSIDE;
+  readonly turf = TURF;
   /** fallen leaves on the road (`render/litter.ts`): live, for a pair */
   readonly litter = LITTER;
   /** how light the rocks are against their map, buried foot and free top: live, for a probe */
