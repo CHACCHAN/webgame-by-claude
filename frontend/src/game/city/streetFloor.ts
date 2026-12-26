@@ -170,17 +170,19 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       lk.assign(smoothstep(0.62, 0.95, old.add(mid.b.sub(0.5).mul(0.5))).mul(0.9));
       tintA.assign(vec3(1, 1, 1).mul(mix(mix(float(0.66), float(1.26), old), float(1.12), young)).mul(slow.r.mul(0.2).add(run.g.mul(0.26)).add(0.77))), tintB.assign(tintA);
       const w: N = lane.sub(0.76).div(0.27), here: N = float(1).sub(lot).mul(run.a.mul(0.7).add(0.5)).toVar();
-      track.assign(exp(w.mul(w).negate()).mul(here));
-      const oil: N = exp(lane.div(0.24).pow(2).negate()).mul(here).mul(smoothstep(0.25, 0.75, run.b.mul(0.6).add(mid.g.mul(0.4)))).toVar();
-      tintA.mulAssign(track.mul(0.22).sub(oil.mul(0.32)).add(1)), tintB.mulAssign(track.mul(0.22).sub(oil.mul(0.32)).add(1));
-      smooth.assign(track.mul(0.12).add(oil.mul(0.08))), bump.assign(float(1.5).sub(track.mul(0.55))), bumpB.assign(bump);
+      // (where streets of one size cross, every wheel has gone another way: a mean of the tracks, no lines)
+      const through: N = mix(float(1), select(road, M.g, float(1)), known).toVar();
+      track.assign(mix(float(0.24), exp(w.mul(w).negate()), through).mul(here));
+      const oil: N = exp(lane.div(0.24).pow(2).negate()).mul(here).mul(through).mul(smoothstep(0.25, 0.75, run.b.mul(0.6).add(mid.g.mul(0.4)))).toVar();
+      tintA.mulAssign(track.mul(0.17).sub(oil.mul(0.32)).add(1)), tintB.mulAssign(track.mul(0.17).sub(oil.mul(0.32)).add(1));
+      smooth.assign(track.mul(0.02).add(oil.mul(0.08))), bump.assign(float(1.5).sub(track.mul(0.55))), bumpB.assign(bump);
       // (the net of cracks of an old street: where the wheels go, a few metres at a time)
       split.assign(smoothstep(0.7, 1, old.add(mid.a.sub(0.5).mul(0.5)).sub(lot.mul(0.12))).mul(mix(float(1), track.mul(1.1).add(0.16), max(job, float(1).sub(lot).mul(0.7)))));
       // what the wheels do not sweep gathers along the gutter
       const side: N = smoothstep(1.1, 0, kerb).mul(float(1).sub(lot)).toVar();
       dirt.assign(side.mul(0.35).mul(wear.mul(0.7).add(0.5)).add(lot.mul(smoothstep(0.9, 0, wall)).mul(0.5)));
       leaves.assign(side.mul(smoothstep(0.5, 0.75, mid.g)).mul(0.7).add(lot.mul(smoothstep(1.6, 0, wall)).mul(0.6))), moss.assign(lot.mul(smoothstep(0.45, 0, wall)).mul(0.8));
-      specks.assign(0.7), stains.assign(lot.mul(smoothstep(0.5, 0.75, mid.r)).mul(0.4).add(0.2));
+      specks.assign(0.16), stains.assign(lot.mul(smoothstep(0.5, 0.75, mid.r)).mul(0.4).add(0.2));
       // the seam between two lanes' asphalt, along the kerb and three metres from it; it opens and closes
       const seam: N = lines(abs(kerb.sub(2.86).add(wear.sub(0.5).mul(0.02))), 0.006, px.max(0.004), 40).mul(smoothstep(0.42, 0.6, slow.b.mul(0.6).add(mid.g.mul(0.4)))).mul(float(1).sub(lot));
       joint.assign(seam.mul(0.75).mul(known));
@@ -501,11 +503,13 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
     const close: N = smoothstep(0.028, 0.007, px).toVar(), tall: N = clamp(high.sub(HEIGHT_FLOOR).div(1 - HEIGHT_FLOOR), 0, 1).toVar();
     col.mulAssign(mix(float(1), pores, 0.55)), col.mulAssign(shadow);
     rough.subAssign(smoothstep(0.72, 0.95, tall).mul(select(road, float(0.26), float(0))));
+    // (wheels polish the stones' tops, not the binder between them: a track glints stone by stone, and shines evenly only from where the stones run together)
+    rough.subAssign(track.mul(mix(smoothstep(0.42, 0.85, tall), float(0.35), smoothstep(0.004, 0.02, px))).mul(0.2));
     const crack: N = hap.r.mul(split).mul(mix(float(1), float(0.45), smoothstep(0.03, 0.16, px))).toVar();
     col.mulAssign(float(1).sub(crack.mul(0.7))), slope.addAssign(world(hap2.xy.mul(2).sub(1), vec2(Math.cos(1.1), Math.sin(1.1))).mul(max(split, gum).mul(close).mul(0.4)).mul(float(1).sub(upright)));
     col.mulAssign(float(1).sub(hap.b.mul(stains).mul(0.55))), rough.subAssign(hap.b.mul(stains).mul(0.1));
     const spot: N = clamp(hap.g.sub(0.5).mul(2), -1, 1).toVar();
-    col.assign(mix(col, vec3(0.05, 0.048, 0.046), clamp(spot.negate(), 0, 1).mul(gum).mul(0.7))), col.assign(mix(col, vec3(0.36, 0.35, 0.33), clamp(spot, 0, 1).mul(specks).mul(0.6)));
+    col.assign(mix(col, vec3(0.05, 0.048, 0.046), clamp(spot.negate(), 0, 1).mul(gum).mul(0.7))), col.assign(mix(col, vec3(0.31, 0.3, 0.28), clamp(spot, 0, 1).mul(specks).mul(0.6)));
     const film: N = clamp(dirt.mul(1.35).sub(tall.mul(0.3)), 0, 1).toVar();
     col.assign(mix(col, vec3(0.066, 0.057, 0.046).mul(tall.mul(0.5).add(0.75)), film)), rough.assign(mix(rough, 0.95, film));
     const green: N = smoothstep(0.15, 0.6, moss.mul(1.2).sub(tall.mul(0.45)).add(wear.sub(0.5).mul(0.5))).mul(step(0.01, moss)).toVar();
