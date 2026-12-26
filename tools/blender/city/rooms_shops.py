@@ -235,11 +235,11 @@ def ramen(r):
     p.rod(BEECH, (-.42, 0, 2.02), (.42, 0, 2.02), .013, 6)
     p.pic('noren', 0, 1.80, w=.78, k=0)
     # the room before the counter: ticket machine, papers, a table for four, the television
-    t = r.left(.85)
+    t = r.left(1.55)
     t.box(skin('semi', '#8a2a24'), -.33, .33, -.42, 0, 0, 1.62, r=.01)
     t.pic('ticket', 0, 1.12, h=.78, y=-.42, k=0, by=lit(4500, 60))
     t.box(BLACK, -.22, .22, -.43, -.4, .32, .5)
-    notices(r.left(2.1), -.55, .75, 1.35, 2.25, 13, ('poster', 'pop', 'strip'), range(18))
+    notices(r.left(2.6), -.6, .7, 1.35, 2.25, 13, ('poster', 'pop', 'strip'), range(18))
     p = r.right(1.15)
     table(p.at(0, -.42), 1.1, .62, .72, skin('grain/semi', '#b07a48'), BLACK, 'post')
     table_kit(p, .3, -.2, .72)
