@@ -1,4 +1,4 @@
-// Check the packed E5 at 1280 px in the actual garage, without a game server or a build.
+// Check the packed E5 and the H5 paint switch at 1280 px in the actual garage.
 // From frontend: /webgame-by-claude/tools/gate/run.sh gpu node ../tools/blender/fitdata/e5/game.cjs OUT
 const fs = require('node:fs');
 const path = require('node:path');
@@ -23,6 +23,10 @@ async function main(out) {
       '--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU',
     ] });
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    let h5Loaded = false;
+    page.on('response', response => {
+      if (response.ok() && new URL(response.url()).pathname.endsWith('/models/trains/e5-h5.glb')) h5Loaded = true;
+    });
     await page.route(u => ['/api/', '/app/', '/tts/'].some(prefix => u.pathname.startsWith(prefix)), r => r.abort());
     page.on('pageerror', err => { process.exitCode = 1; console.error(err.message); });
     page.on('console', m => {
@@ -44,7 +48,16 @@ async function main(out) {
     for (const [view, eye, target] of [
       ['front34', [5,2.5,20], [0,1.4,10]], ['head', [.12,1.65,18.8], [0,1.4,12]],
       ['visor', [2.8,3.7,10.7], [0,2.65,6.7]],
+      ['h5', [5,2.5,20], [0,1.4,10]],
     ]) {
+      if (view === 'h5') {
+        await page.evaluate(() => window.__game.setGarageColor('#7a5aa6'));
+        await page.waitForFunction(() => {
+          const g = window.__game;
+          return !g.garagePending && g.garageCar?.color === '#7a5aa6' && g.garageCar.rig.train;
+        }, null, { timeout: 60000 });
+        if (!h5Loaded) throw Error('H5 selected without the H5 model');
+      }
       console.log(view, await page.evaluate(async ([eye, target]) => {
         const g = window.__game, v = g.garageCar, cab = v.rig.train.cars[0];
         cab.updateWorldMatrix(true, false);
