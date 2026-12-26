@@ -20,6 +20,7 @@ import {
   buildLampMeshes,
   buildTrees,
   buildTurbines,
+  behindNear,
   gridGeometry,
   surfaceDetailOf,
   updateTreeLods,
@@ -1286,9 +1287,7 @@ function placeAutobahn(track: Track, terrain: TerrainData, quality: SceneryQuali
     ? (groundMaterial(look, detail, true) as unknown as THREE.MeshStandardMaterial)
     : terrainMat.clone());
   if (!detail) farMat.normalMap = null;
-  farMat.polygonOffset = true;
-  farMat.polygonOffsetFactor = 2;
-  farMat.polygonOffsetUnits = 4;
+  behindNear(farMat);
   const far = fields.dress(gridGeometry(terrain.far, terrain, false, gridMode), terrain.far);
   group.add(tiles(far, terrain.far.nx, terrain.far.nz, 8, 4, farMat, 'terrain-far'));
 
