@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { whiten } from './TownLight';
+import { sunBack, whiten } from './TownLight';
 import { clearance } from './light';
 import { burns } from './signs';
 
@@ -12,6 +12,15 @@ describe('the light in the streets', () => {
     const navy = through([0.3, 0.5, 0.9]), pale = [1, 1.02, 1.08];
     expect(navy[2] / navy[0]).toBeCloseTo(1.12, 5);
     expect(through(pale)).toEqual(pale);
+  });
+
+  it('comes back from the walls in the colour of a sun at its height, as bright as before', () => {
+    const low = [3.3, 2.218, 1.099], y = (c: number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], town = sunBack(low, 0.42);
+    sunBack(low, 0.16).forEach((v, i) => expect(v).toBeCloseTo(low[i], 6));
+    expect(town[0] / town[2]).toBeGreaterThan(1.4);
+    expect(town[0] / town[2]).toBeLessThan(1.7);
+    expect(y(town)).toBeCloseTo(y(low), 6);
+    expect(sunBack([0, 0, 0], 0.4)).toEqual([0, 0, 0]);
   });
 
   it('has a few signs that burn out, many that are about alike, and some that are off', () => {

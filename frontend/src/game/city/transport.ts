@@ -101,10 +101,10 @@ export function lightFacts(sheet: Sheet, k: number, h: Heights, kinds: Uint8Arra
     out.floor[o] = Math.round(255 * paleOf(kinds[Math.min(raster - 1, Math.floor((z * raster) / TILE)) * raster + Math.min(raster - 1, Math.floor((x * raster) / TILE))] & 127));
     (out.skin[4 * o] = 70), (out.skin[4 * o + 1] = 67), (out.skin[4 * o + 2] = 62);
   }
-  // (glass sends back a fifth of what plaster does: a third of a wall is windows)
+  // (a third of a wall is windows: a frame, a curtain, a mirror image of the street, all of it grey, so no wall is as red as its bricks)
   for (const { ring, colour, lit } of houses) fill(ring, STEP, CELLS, CELLS, (i, j) => {
     const o = 4 * (j * CELLS + i);
-    for (let c = 0; c < 3; c++) out.skin[o + c] = Math.round(255 * Math.min(0.75, colour[c] * 0.72 + 0.02));
+    for (let c = 0; c < 3; c++) out.skin[o + c] = Math.round(255 * Math.min(0.75, colour[c] * 0.66 + 0.045));
     out.skin[o + 3] = Math.round(255 * Math.min(1, lit));
   }, 0.01);
   const rects: number[] = [];

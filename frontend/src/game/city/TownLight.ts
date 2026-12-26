@@ -29,6 +29,20 @@ export function whiten([r, g, b]: readonly number[]): number {
   return over <= 0 ? 0 : over / (over + y * (BLUE * GREY[0] - GREY[2]));
 }
 
+/**
+ * The sun's colour for what sunlit walls and pavements send back. The time of day's own (`PRESETS.dawn`) is that of a sun `LOW` over the
+ * land, three times as red as blue. Over the town it stands 26 degrees up, through a little more than a third of that air, and is half
+ * as red again as blue there: with the low sun's colour the shade before a brick house was rust on every wall and pavement. As bright as before.
+ */
+export function sunBack([r, g, b]: readonly number[], up: number): number[] {
+  const y = 0.2126 * r + 0.7152 * g + 0.0722 * b, most = Math.max(r, g, b);
+  if (!(y > 0)) return [0, 0, 0];
+  const less = Math.min(1, LOW / Math.max(LOW, up)), c = [r, g, b].map((v) => (v / most) ** less), k = y / (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]);
+  return c.map((v) => v * k);
+}
+/** the sine of the height it is meant for (`DAWN_SUN`) */
+const LOW = 0.16;
+
 /** how brightly things burn by day and by night (as `City.dress` draws them, 1 = as `shops.ts` says) */
 export interface Burning {
   glass: number;
@@ -117,7 +131,7 @@ export class TownLight {
 
   /**
    * Another light: the sky as it is drawn now (with the hemisphere light, which is part of it), the sun and what burns.
-   * The light that was there goes at once, the new one comes tile by tile. `open`: how much of its light the sky gives
+   * The light that was there goes at once, the new one comes tile by tile. `sun`: as it comes back from what it lights (`sunBack`). `open`: how much of its light the sky gives
    * the streets (the picture of it stays). `turned`: the sun stands elsewhere, the
    * tiles' shade is asked for again.
    */
