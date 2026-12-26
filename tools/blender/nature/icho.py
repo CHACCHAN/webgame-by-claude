@@ -76,7 +76,7 @@ def reach(f):
 
 RECIPE = {
     'trunk': dict(height=10.2, vary=0.1, radius=0.155, segs=16, sides=12, rep=3.3, taper=0.8, lean=0.02, wiggle=0.012, straighten=0.03,
-                  flare=0.35, flare_h=0.4, collar=0.28, tip=0.012),
+                  flare=0.2, flare_h=0.28, collar=0.26, tip=0.012),
     'levels': [
         # the boughs: up at a steep angle all round, the higher the steeper
         dict(n=50, span=(0.265, 0.975), angle=lambda f, r: 60 - 32 * f + r.n(6), length=lambda f, p, r: reach(f) * r.u(0.72, 1.16),
@@ -89,7 +89,7 @@ RECIPE = {
     'leaf': dict(level=2, tips=[1], mode='radial', per_m=3.4, size=0.9, aspect=0.62, angle=34, rise=0.12, face_up=0.4, face_out=0.9, face_rand=0.7,
                  bend=0.12, fold=0.5, start=0.1, cells=['twig0', 'twig0', 'twig1'], tip_scale=1.0, flex=0.25, clear=2.6, lone=(0.15, 0.34), afloat=0.16),
     'clump1': 2, 'clump2': 2, 'lod1_twigs': 5, 'lod1_grow': 1.0, 'lod2_every': 2, 'lod2_grow': 1.3, 'lod1_branch_r': 0.034,
-    'clump_pick': 'full', 'clump_mirror': True, 'clump_trim': 14, 'limb_bark': True,
+    'clump_mass': dict(fill=2.0, ragged=0.36, holes=4, roll=30), 'clump_trim': 8, 'limb_bark': True,
     'canopy': dict(cell=0.2, soft=0.34, fill=0.42), 'inner_dark': 0.16, 'volume_normal': 0.7,
 }
 

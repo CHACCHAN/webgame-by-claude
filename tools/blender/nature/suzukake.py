@@ -61,7 +61,7 @@ def twig(shoots, width, depth, step):
 
 
 RECIPE = {
-    'trunk': dict(height=6.2, vary=0.06, radius=0.19, segs=11, sides=12, rep=3.3, taper=0.34, tip=0.05, lean=0.02, wiggle=0.022, flare=0.28, flare_h=0.4, collar=0.36),
+    'trunk': dict(height=6.2, vary=0.06, radius=0.19, segs=11, sides=12, rep=3.3, taper=0.34, tip=0.05, lean=0.02, wiggle=0.022, flare=0.17, flare_h=0.28, collar=0.32),
     'levels': [
         # the limbs: thick, short, none longer than the last cut left it, each with its fist
         dict(n=17, span=(0.45, 0.985), angle=lambda f, r: 58 - 32 * f + r.n(5), length=lambda f, p, r: (1.9 - 0.9 * f) * r.u(0.84, 1.12),
@@ -73,7 +73,7 @@ RECIPE = {
     'leaf': dict(level=2, mode='radial', per_m=3.0, size=0.92, aspect=0.74, angle=30, rise=0.05, face_up=0.5, face_out=0.85, face_rand=0.6,
                  bend=0.16, fold=0.5, start=0.12, cells=['twig0', 'twig0', 'twig1'], tip_scale=0.95, flex=0.3, clear=2.9, lone=(0.15, 0.36), afloat=0.16),
     'clump1': 2, 'clump2': 2, 'lod1_twigs': 2, 'lod1_grow': 1.0, 'lod2_every': 2, 'lod2_grow': 1.35, 'lod1_branch_r': 0.05, 'lod2_branch_r': 0.05,
-    'clump_pick': 'full', 'clump_mirror': True, 'clump_trim': 14, 'limb_bark': True,
+    'clump_mass': dict(fill=1.9, ragged=0.32, holes=4), 'clump_trim': 8, 'limb_bark': True,
     'canopy': dict(cell=0.22, soft=0.4, fill=0.4), 'inner_dark': 0.16, 'volume_normal': 0.7,
 }
 

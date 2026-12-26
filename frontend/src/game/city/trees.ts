@@ -27,7 +27,7 @@ const LOOK: Record<(typeof STREET_TREES)[number]['id'], PlantLook> = {
   // (evergreen leaves are thick)
   kusu: { hue: [0.6, 0.58, 0.72], translucency: 0.45 },
   shirakashi: { translucency: 0.4, wind: 0.7 },
-  tsutsuji: { translucency: 0.45, wind: 0.25 },
+  tsutsuji: { hue: [0.66, 0.62, 0.74], translucency: 0.4, wind: 0.25 },
 };
 /** how far a crown leans per step of its instance's `lean` (`forestInstances.ts`: 0 … 7) */
 const LEAN = 0.025;
@@ -38,7 +38,7 @@ export const FAR_POOL = 6144;
 /** most trees of a species and shape in lod0, of a species in lod1, lod2 and in the shadow map */
 export const NEAR_POOL: [number, number, number, number] = [72, 256, 768, 288];
 /** the same for the azaleas, those that hold a bank among them (`bankGreen.ts`) */
-export const LOW_POOL: [number, number, number, number] = [352, 1024, 2560, 1];
+export const LOW_POOL: [number, number, number, number] = [448, 1600, 5120, 1];
 
 /** the models of the street trees, for this quality */
 export const loadStreetTrees = (q: VegetationQuality) => loadVegetation(STREET_TREES.map((t) => t.id), q.tier);

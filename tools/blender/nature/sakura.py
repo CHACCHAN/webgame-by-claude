@@ -67,7 +67,7 @@ def umbrella(p, d, length, H):
 
 RECIPE = {
     # the stem ends in its fork
-    'trunk': dict(height=3.3, vary=0.05, radius=0.165, segs=8, sides=12, rep=3.3, taper=0.16, tip=0.05, lean=0.07, wiggle=0.05, flare=0.26, flare_h=0.3, collar=0.42),
+    'trunk': dict(height=3.3, vary=0.05, radius=0.165, segs=8, sides=12, rep=3.3, taper=0.16, tip=0.05, lean=0.07, wiggle=0.05, flare=0.18, flare_h=0.24, collar=0.4),
     'levels': [
         # a few crooked limbs, reaching out as much as up
         dict(n=7, span=(0.72, 0.985), angle=lambda f, r: 60 - 40 * f + r.n(4), length=lambda f, p, r: (4.7 - 0.7 * f) * r.u(0.94, 1.08),
@@ -82,7 +82,7 @@ RECIPE = {
     'leaf': dict(level=3, tips=[2], mode='radial', per_m=3.2, size=0.84, aspect=0.86, angle=42, rise=-0.06, face_up=0.8, face_out=0.65, face_rand=0.6,
                  bend=0.22, fold=0.5, start=0.12, cells=['twig0', 'twig0', 'twig1'], tip_scale=1.0, flex=0.3, clear=2.6, lone=(0.15, 0.42), afloat=0.16),
     'clump1': 3, 'clump2': 2, 'lod1_twigs': 3, 'lod1_grow': 1.0, 'lod2_every': 1, 'lod2_grow': 1.0, 'lod1_branch_r': 0.036, 'lod2_branch_r': 0.06,
-    'clump_pick': 'full', 'clump_mirror': True, 'clump_trim': 14, 'limb_bark': True,
+    'clump_mass': dict(fill=1.9, ragged=0.32, holes=4), 'clump_trim': 8, 'limb_bark': True,
     'canopy': dict(cell=0.24, soft=0.45, fill=0.36), 'inner_dark': 0.16, 'volume_normal': 0.7,
 }
 

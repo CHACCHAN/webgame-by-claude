@@ -70,7 +70,7 @@ def cloud(p, d, length, H):
 
 
 RECIPE = {
-    'trunk': dict(height=6.4, vary=0.07, radius=0.225, segs=11, sides=12, rep=3.3, taper=0.42, tip=0.045, lean=0.035, wiggle=0.04, flare=0.42, flare_h=0.45, collar=0.4),
+    'trunk': dict(height=6.4, vary=0.07, radius=0.225, segs=11, sides=12, rep=3.3, taper=0.42, tip=0.045, lean=0.035, wiggle=0.04, flare=0.24, flare_h=0.3, collar=0.38),
     'levels': [
         # heavy limbs, the lower ones out and up, the last ones carrying the top
         dict(n=11, span=(0.5, 0.985), angle=lambda f, r: 64 - 44 * f + r.n(4), length=lambda f, p, r: (4.3 + 0.2 * f) * r.u(0.94, 1.08),
@@ -86,7 +86,7 @@ RECIPE = {
     'leaf': dict(level=3, tips=[2], mode='radial', per_m=3.2, size=0.8, aspect=0.84, angle=46, rise=0.08, face_up=0.7, face_out=0.8, face_rand=0.45,
                  bend=0.24, fold=0.5, start=0.2, cells=['twig0', 'twig0', 'twig1'], tip_scale=1.0, flex=0.25, clear=2.9, lone=(0.15, 0.36), afloat=0.1),
     'clump1': 2, 'clump2': 2, 'lod1_twigs': 2, 'lod1_grow': 0.92, 'lod2_every': 1, 'lod2_grow': 1.05, 'lod1_branch_r': 0.036, 'lod2_branch_r': 0.07,
-    'clump_pick': 'full', 'clump_mirror': True, 'clump_trim': 14, 'limb_bark': True,
+    'clump_mass': dict(fill=2.3, ragged=0.3, holes=3), 'clump_trim': 8, 'limb_bark': True,
     'canopy': dict(cell=0.22, soft=0.36, fill=0.5), 'inner_dark': 0.15, 'volume_normal': 0.75,
 }
 

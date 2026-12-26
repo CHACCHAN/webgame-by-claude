@@ -182,11 +182,11 @@ export function beds(l: Layer, tile: Tile, trees: readonly Tree[], iron: boolean
  * (`RUN.fence`, 2) is two tiers of them: a clipped box of leaves has the depth of its twigs too, and no ruled face.
  */
 export function azaleas(r: Run, y: (x: number, z: number) => number, seed: number, out: number[]) {
-  const tall = r.t === RUN.fence, n = r.pts.length / 2, wide = tall ? 0.52 : Math.max(0.4, r.p / 10 - 0.1), rows = !tall && wide > 1 ? 2 : 1, tiers = tall ? 2 : 1, d = new Dice(seed ^ 0x51f), step = tall ? 0.56 : 0.62, own = STREET_TREES[TREE.shrub].reach * 2;
-  // (nobody clips a whole street alike: a strip is a hand higher or lower than the next, and here and there one is new or has died)
-  const high = d.range(0.86, 1.16), gap = d.range(0, 0.07);
+  const tall = r.t === RUN.fence, n = r.pts.length / 2, wide = tall ? 0.52 : Math.max(0.4, r.p / 10 - 0.1), rows = !tall && wide > 1 ? 2 : 1, d = new Dice(seed ^ 0x51f), step = tall ? 0.72 : 0.62, own = STREET_TREES[TREE.shrub].reach * 2;
+  // (nobody clips a whole street alike: a strip reaches to the knee or, in two tiers, to the hip, only a wide one stays low; here and there a bush is new)
+  const high = d.range(0.9, 1.12), gap = d.range(0, 0.07), hip = rows === 1 && d.chance(0.45), tiers = tall || hip ? 2 : 1, lift = tall ? 0.5 : d.range(0.2, 0.36);
   for (let q = 0; q < rows * tiers; q++) {
-    const side = rows > 1 ? (q - 0.5) * (wide - wide / 2) : 0, up = tall && q ? 0.5 : 0;
+    const side = rows > 1 ? (q - 0.5) * (wide - wide / 2) : 0, up = tiers > 1 && q ? lift : 0;
     // (half a bush in from the strip's end)
     let s = 0.42 + (q * step) / 2, run = 0;
     for (let i = 1; i < n; i++) {

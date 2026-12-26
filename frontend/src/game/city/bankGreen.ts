@@ -22,6 +22,7 @@ const BELOW = 0.55, DEEP = 0.36;
 /** cells of the houses' raster (cm); of the land's lattice */
 const CELL = 25, CELLS = (TILE * 100) / CELL, N = TILE / LATTICE;
 // (not KIND.void: over a road's cut there is no land, and the shrubs of the bank that was there hung in the air)
+const DEEPER = (1 << KIND.ballast) | (1 << KIND.water) | (1 << KIND.void), EDGE = 2.2;
 const PLANTED = (1 << KIND.green) | (1 << KIND.wood) | (1 << KIND.earth), YARD = PLANTED | (1 << KIND.lot) | (1 << KIND.tarred) | (1 << KIND.tiled) | (1 << KIND.dirt) | (1 << KIND.site) | (1 << KIND.ballast), STREET = (1 << KIND.road) | (1 << KIND.pavement);
 
 export interface BankPlace {
@@ -60,7 +61,9 @@ const ROUND = Array.from({ length: 8 }, (_, q) => [Math.cos((q * Math.PI) / 4), 
  * one sees of a park from the street; in the wood clumps of them. Where it is steep the bank's own stand (`bankShrubs`). THING numbers each into `out`.
  */
 export function parkShrubs(o: BankPlace, out: number[]): number {
-  const [x0, z0] = o.corner, { h, kindAt } = o, E = PARK.every, was = out.length, green = (x: number, z: number) => ((((1 << KIND.green) | (1 << KIND.wood)) >> Math.max(0, kindAt(x * 100, z * 100))) & 1) === 1;
+  const [x0, z0] = o.corner, { h, kindAt } = o, E = PARK.every, was = out.length, GREENS = (1 << KIND.green) | (1 << KIND.wood);
+  // (beyond the tile it goes on: a seam is no rim)
+  const green = (x: number, z: number) => { const k = kindAt(x * 100, z * 100); return k < 0 || ((GREENS >> k) & 1) === 1; };
   // (a look at every fourth metre says whether there is a park at all)
   let any = false;
   for (let z = 1; z < TILE && !any; z += 4) for (let x = 1; x < TILE && !any; x += 4) any = green(x, z);
@@ -118,7 +121,8 @@ export function bankShrubs(o: BankPlace, out: number[]): number {
       const q = kindAt((x + a * FREE) * 100, (z + b * FREE) * 100);
       free = (q < 0 || ((YARD >> q) & 1) === 1) && !built(x + a * WALL, z + b * WALL);
     }
-    if (!free) continue;
+    // (at the edge of a railway's cut or of a moat the survey's lattice slopes and the ground does not: there it ends at a wall, and shrubs stood on bare asphalt)
+    if (!free || ROUND.some(([a, b]) => { const q = kindAt((x + a * EDGE) * 100, (z + b * EDGE) * 100); return q >= 0 && ((DEEPER >> q) & 1) !== ((DEEPER >> k) & 1); })) continue;
     let seen = false;
     for (let r = STEP; r <= SEEN && !seen; r += STEP) for (let q = 0; q < 8 && !seen; q++) {
       const g = kindAt((x + r * Math.cos((q * Math.PI) / 4)) * 100, (z + r * Math.sin((q * Math.PI) / 4)) * 100);

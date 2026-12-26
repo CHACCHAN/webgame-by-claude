@@ -65,10 +65,10 @@ export function parkTrees(tile: Pick<Tile, 'mid' | 'borders'>, x0: number, z0: n
     if (!((WOODED >> g.kind) & 1)) continue;
     const free = (ROADS >> g.other) & 1 ? FREE.road : g.other === KIND.water ? FREE.water : (WOODED >> g.other) & 1 ? FREE.green : FREE.path;
     if (g.far < free * 100) continue;
-    // a wood has gaps where the light comes in; a lawn is open but for its groups and a screen along its rim: a little park between
-    // streets is all rim, and stands under its trees
-    const group = slow(X, Z, 34, 73) * 0.7 + slow(X, Z, 13, 74) * 0.3, rim = g.other === KIND.wood ? 0 : g.far < 700 ? 0.2 : 0.2 * Math.max(0, 1 - (g.far - 700) / 1400);
-    if (g.kind === KIND.wood ? hash(i, j, 75) > 0.9 || group > 0.86 : group + rim < 0.6 || hash(i, j, 75) > 0.82) continue;
+    // a wood has gaps where the light comes in; a lawn is open only where it is wide (Gyoen's): there it has its groups. Beside a street, round
+    // its edge and in the little parks, which are all edge, one stands under trees
+    const group = slow(X, Z, 34, 73) * 0.7 + slow(X, Z, 13, 74) * 0.3, open = Math.max(0, Math.min(1, (g.far - 900) / 2200));
+    if (g.kind === KIND.wood ? hash(i, j, 75) > 0.9 || group > 0.86 : group < 0.34 + 0.26 * open || hash(i, j, 75) > 0.84) continue;
     if (wall(x, z, FREE.wall) < FREE.wall || taken(x, z)) continue;
     // groves of one kind, with others among them
     const own = slow(X, Z, 48, 76) * 0.75 + hash(i, j, 77) * 0.25, species = own < 0.4 ? TREE.camphor : own < 0.58 ? TREE.zelkova : own < 0.64 ? TREE.ginkgo : TREE.cherry;

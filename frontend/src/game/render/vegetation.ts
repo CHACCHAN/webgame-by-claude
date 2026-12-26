@@ -959,6 +959,9 @@ const LAMP_SOFT = 3.5;
 /** the share of the sky that is seen between a town's houses at `h` m (of the model) up an instance's stem, and the light of its signs there */
 const streetCrown = (I: InstanceNodes, h: N) => cityCrownAt(I.foot.add(vec3(0, h.mul((attribute('instB', 'vec4') as N).x), 0)));
 
+/** a stem in a street, of its bark as painted: soot and rain have darkened it, and in photographs it stands dark before the houses (as painted a park's stems in the sun were white posts) */
+const TOWN_BARK = 0.56;
+
 /**
  * The material of a level's meshes: bark and foliage from the species' one texture pair (`normals`: it has a normal
  * map). `second`: the lit pass of two (see the file's header): no cutout, only where the first pass left this very depth.
@@ -996,6 +999,7 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
     (bark ? mix(plain.mul(bark.bare), bark.colour.mul(bark.open.mul(0.5).add(0.5)), bark.share) : plain)
       .mul(ao.mul(0.8).add(0.2))
       .mul(deep ? boughTone(veg, leaf) : 1)
+      .mul(town && tree ? mix(TOWN_BARK, 1, leaf) : 1)
       .mul(mix(1, 0.68, wet))
       .mul(shade),
     lowGrowth(tree, town),
@@ -1243,7 +1247,7 @@ function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second'
   // (from where the impostors begin, so that the last mesh level hands over at the same brightness)
   const canopy: N = town ? float(1) : mix(1, 0.68, smoothstep(S.x, S.x.add(350), I.dist));
   const crown = town ? streetCrown(I, corner.y.mul(F.y).add(F.z)) : null, sky: N = crown && varying(vec2(crown.open, crown.ao)), signs: N = crown && varying(crown.glow);
-  const shelter: N = mix(0.55, 1.16, smoothstep(0.18, 0.89, uv().y));
+  const shelter: N = mix(town ? 0.55 * TOWN_BARK : 0.55, 1.16, smoothstep(0.18, town ? 0.6 : 0.89, uv().y));
   const albedo: N = byNight(tex.rgb.mul(mix(vec3(1), hue, 0.85)).mul(mix(1, 0.68, wet)).mul(varying(I.shade(true, pass === 'first').mul(canopy))).mul(shelter), lowGrowth(true, town));
   const cut: N = soft ? leafCut(tex.a, varying(mix(leafSpan(I.dist, sparse), vec2(0.32, 0.13) as N, smoothstep(260, 520, I.dist).mul(firmCrowns).mul(softLeaves).mul(gathering) as N) as N), varying(I.seed)) : tex.a.greaterThan(fade.y);
   if (pass === 'first') {

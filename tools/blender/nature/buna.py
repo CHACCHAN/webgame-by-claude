@@ -46,7 +46,7 @@ def crown(f):
 
 
 RECIPE = {
-    'trunk': dict(height=14.0, vary=0.12, radius=0.22, segs=16, sides=12, rep=2.0, taper=0.95, lean=0.12, wiggle=0.09, flare=0.4, flare_h=0.42, collar=0.42),
+    'trunk': dict(height=14.0, vary=0.12, radius=0.22, segs=16, sides=12, rep=2.0, taper=0.95, lean=0.12, wiggle=0.09, flare=0.26, flare_h=0.34, collar=0.4),
     'levels': [
         # the limbs: they rise steeply, as thick as the trunk itself at the fork, and arch outwards
         dict(n=15, span=(0.27, 0.95), angle=lambda f, r: 56 - 26 * f + r.n(9), length=lambda f, p, r: crown(f) * r.u(0.75, 1.2),
@@ -58,6 +58,7 @@ RECIPE = {
     ],
     'leaf': dict(level=2, tips=[1], mode='radial', per_m=4.0, size=0.95, aspect=0.86, angle=48, face_up=0.75, face_out=0.6, face_rand=0.6,
                  bend=0.22, fold=0.55, start=0.12, cells=['twig0', 'twig0', 'twig1'], tip_scale=1.05, flex=0.3),
+    'clump_mass': dict(fill=1.9, ragged=0.34, holes=4), 'clump_trim': 8,
     'clump1': 2, 'clump2': 2, 'lod1_twigs': 7, 'lod1_grow': 0.97, 'lod2_every': 3, 'lod2_grow': 1.66, 'lod1_branch_r': 0.04,
     # light and shade by the crown's own leaf masses: a lit head to each bough, the dark between them
     'canopy': dict(cell=0.24, soft=0.5, fill=0.4), 'inner_dark': 0.16, 'volume_normal': 0.72,

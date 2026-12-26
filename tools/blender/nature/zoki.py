@@ -62,6 +62,7 @@ RECIPE = {
     ],
     'leaf': dict(level=3, tips=[2], mode='radial', per_m=3.3, size=0.95, aspect=0.86, angle=44, face_up=0.9, face_out=0.4, face_rand=0.5,
                  bend=0.2, fold=0.5, start=0.15, cells=['twig0', 'twig1'], tip_scale=1.05, flex=0.3),
+    'clump_mass': dict(fill=1.9, ragged=0.34, holes=4), 'clump_trim': 8,
     'clump1': 2, 'clump2': 2, 'lod1_twigs': 6, 'lod1_grow': 1.0, 'lod2_every': 2, 'lod2_grow': 1.35, 'lod1_branch_r': 0.03, 'lod2_branch_r': 0.05,
     'canopy': dict(cell=0.24, soft=0.5, fill=0.36), 'inner_dark': 0.2, 'volume_normal': 0.72,
 }
