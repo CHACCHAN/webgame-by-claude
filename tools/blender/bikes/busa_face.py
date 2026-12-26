@@ -17,7 +17,7 @@ import panelkit as pk
 import running as R
 import skinkit as K
 import surfkit as sk
-from bikeparts import screw
+from bikeparts import mirror_glass, screw
 
 X, Y, Z = np.eye(3)
 OUT = c.unit(np.array([0.0, 0.45, 0.893]))           # square to the lamp's cover
@@ -305,7 +305,7 @@ def mirrors(soup):
         return sk.through(np.concatenate([P, P[:1]]), step=0.005)[:-1]
 
     soup.add('mirror_shell', pk.tube(outline(-0.0024, 0.0072), 0.0038, 8, closed=True), both=True, group='mirrors')
-    soup.add('mirror_glass', pk.polygon(outline(-0.0044, 0.0066), -n), both=True, group='mirrors')
+    mirror_glass(soup, outline(-0.0044, 0.0066), -n)
     # where the housing turns on its arm: a rubber ring
     k = c.unit(np.array([0.060, 0.020, -0.008]))
     soup.add('rubber', pk.lathe([(0.0125, -0.0030), (0.0165, -0.0022), (0.0172, 0.0), (0.0165, 0.0022), (0.0125, 0.0030)], (0.3010, 1.0440, 0.6190), k, 18), both=True, group='mirrors')

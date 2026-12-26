@@ -207,6 +207,16 @@ export function deep(color: THREE.Color) {
   const top = Math.max(color.r, color.g, color.b, 1e-4), pure = 1 - Math.min(color.r, color.g, color.b) / top, k = top * (1 - 0.12 * pure);
   return color.setRGB((color.r / top) ** PURER * k, (color.g / top) ** PURER * k, (color.b / top) ** PURER * k);
 }
+
+/**
+ * A solid's swatch is what a photograph shows too: the pigment and the sky's sheen on it. The pigment by itself gives back less, a pure colour
+ * the least (a red car's layer under its coat sends back a third of the red that falls on it, a white one's four fifths). With the swatch
+ * itself as the pigment a red bonnet in the sun was the brightest thing before the driver, went to salmon in the grade and hid what its coat mirrors.
+ */
+export function pigment(color: THREE.Color) {
+  const { r, g, b } = color, top = Math.max(r, g, b, 1e-4), low = Math.min(r, g, b), mid = r + g + b - top - low;
+  return color.multiplyScalar(0.92 - (1 - low / top) * (0.36 - 0.2 * (mid / top)));
+}
 const LAYERED: ReadonlySet<Finish> = new Set<Finish>(['metallic', 'pearl']);
 
 function applyRecipe(mat: THREE.MeshPhysicalMaterial, r: Recipe, sheen: THREE.Color | string = WHITE, flakes = 0) {
@@ -236,6 +246,7 @@ export function paintFinish(mat: THREE.MeshPhysicalMaterial, spec: CarSpec, colo
   // (a livery's swatch can be the colour of its stripes, not of the body: `PaintFinish.base`)
   if (f.base) mat.color.set(f.base);
   if (LAYERED.has(f.finish)) deep(mat.color);
+  else if (f.finish === 'solid') pigment(mat.color);
   applyRecipe(mat, FINISH[f.finish], f.pearl, FLAKES[f.finish]);
   if (f.finish === 'metallic') mat.roughness = flakeRoughness(mat.roughness, mat.color);
 }
@@ -298,6 +309,7 @@ export function paintParts(root: THREE.Object3D, spec: CarSpec, color: string) {
       if (w) mat.color.set(typeof w === 'string' ? w : w.color);
       else mat.color.copy(p.color);
       if (finish && LAYERED.has(finish)) deep(mat.color);
+      else if (finish === 'solid') pigment(mat.color);
       const phys = mat as THREE.MeshPhysicalMaterial;
       if (!phys.isMeshPhysicalMaterial || !p.recipe) continue;
       if (finish) applyRecipe(phys, FINISH[finish], WHITE, FLAKES[finish]);

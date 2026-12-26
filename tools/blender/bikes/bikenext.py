@@ -55,7 +55,7 @@ class Bike:
     def __init__(self, name, colours, front, rear, parts, lamps, tyres, looks=None, pictures=None, plate=None, live=(), materials=None, lettering=None, rider=None, tyre_shade=0.38, paint=(0.24, 0.45), toned=()):
         self.name, self.colours, self.front, self.rear, self.parts, self.lamps, self.tyres = name, colours, front, rear, parts, lamps, tyres
         self.looks, self.pictures, self.live, self.materials, self.lettering, self.rider = looks or {}, pictures, set(live), materials, lettering, rider
-        self.plate = plate or os.path.join(os.path.dirname(HERE), 'textures', name, 'plate.png')
+        self.plate = plate or NK.picture_of_plate(name)
         self.tyre_shade, self.finish, self.toned = tyre_shade, paint, set(toned)
         if rider:
             self.parts, self.looks, self.live = {**parts, **rider.parts()}, {**rider.looks(), **self.looks}, self.live | rider.live
@@ -251,13 +251,13 @@ def build(bike, only=None, cache=None, shade=True):
 
 def shade_all(made, low, live, paints=PAINTS):
     clear = ('glass', 'lamp_cover')
-    skip = set(paints + clear + ('plate', 'headlight', 'taillight', 'tire')) | live
+    skip = set(paints + clear + ('plate', 'headlight', 'taillight', 'tire', 'mirror_glass')) | live      # (a mirror shows the road behind, whatever stands round it)
     bvh = pk.tree([o for (n, k, g), o in made.items() if k not in clear], skip=clear)
     share = pk.shade_paint([o for (n, k, g), o in made.items() if k in paints], bvh, rays=28) if any(k in paints for n, k, g in made) else 1.0
     parts = [(n, o) for (n, k, g), o in made.items() if k not in skip and g != 'letters']
     shade_dense([(o, low if n.startswith(('wheel', 'spin')) else 0.14) for n, o in parts], bvh)
     for (n, k, g), o in made.items():                                          # (a hair above their panel: unshaded, but with the colours the game merges them by)
-        if g == 'letters' and k not in skip and k not in clear:
+        if k == 'mirror_glass' or g == 'letters' and k not in skip and k not in clear:
             at = o.data.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
             at.data.foreach_set('color', np.ones(4 * len(o.data.loops), np.float32))
             o.data.color_attributes.active_color = at

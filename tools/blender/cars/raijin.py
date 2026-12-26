@@ -105,7 +105,7 @@ def lamps():
 PARTS = {**P.PARTS, **F.PARTS, **raijin_running.PARTS, **raijin_cabin.PARTS}    # (the panels with openings are made by raijin_fittings)
 
 CAR = NK.Car('raijin', '#1d4fa8', {'fl': (0.7425, 1.2625), 'fr': (-0.7425, 1.2625), 'rl': (0.7400, -1.2625), 'rr': (-0.7400, -1.2625)}, 0.3200, P.lines, PARTS, lamps, raijin_running.looks,
-             plate=NK.PLATE, lift=S.LIFT, looks=LOOKS, pictures=pictures)
+             lift=S.LIFT, looks=LOOKS, pictures=pictures)
 
 if __name__ == '__main__':
     NK.main(CAR)

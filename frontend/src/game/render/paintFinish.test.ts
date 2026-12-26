@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { CAR_SPECS, VEHICLE_ORDER } from '../vehicle/carSpecs';
 import { COLORS, paintFinishOf } from '../vehicle/paints';
-import { createCarMaterials, deep, FINISH, paintFinish, paintParts, schemePartNames } from './CarModel';
+import { createCarMaterials, deep, FINISH, paintFinish, paintParts, pigment, schemePartNames } from './CarModel';
 
 /**
  * A material's part of a shader's key, by three.js' own `RenderObject.getMaterialCacheKey` (a number counts as zero
@@ -84,6 +84,10 @@ describe('paint finishes', () => {
     expect(rim.color.getHexString(), 'the model\'s own red wheels').toBe(new THREE.Color('#c8161d').getHexString());
     // the blue scheme's body is white, its swatch the stripes' blue
     const body = createCarMaterials(CAR_SPECS.nsr250r, '#1c4fa0').paint;
-    expect(body.color.getHexString()).toBe(new THREE.Color('#e9eaec').getHexString());
+    expect(body.color.getHexString()).toBe(pigment(new THREE.Color('#e9eaec')).getHexString());
+    // a solid's layer under the coat gives back less than its swatch has: a red a third of the red light, a white four fifths
+    expect(pigment(new THREE.Color('#c8102e')).r).toBeCloseTo(0.34, 1);
+    expect(body.color.r).toBeGreaterThan(0.7);
+    expect(body.color.r).toBeLessThan(0.82);
   });
 });

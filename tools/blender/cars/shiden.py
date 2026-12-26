@@ -100,7 +100,7 @@ PARTS.pop('lid')                                                                
 HINGE = (F.HINGE[0], F.HINGE[1] + S.LIFT, F.HINGE[2])
 
 CAR = NK.Car('shiden', '#f5c400', {'fl': (0.730, 1.2125), 'fr': (-0.730, 1.2125), 'rl': (0.730, -1.2125), 'rr': (-0.730, -1.2125)}, shiden_running.WHEEL_Y, P.lines, PARTS, lamps, shiden_running.looks,
-             plate=NK.PLATE, lift=S.LIFT, looks=LOOKS, pictures=pictures, live=('popup_lens',), materials=materials,
+             lift=S.LIFT, looks=LOOKS, pictures=pictures, live=('popup_lens',), materials=materials,
              pivots={'popup_l': HINGE, 'popup_r': (-HINGE[0], *HINGE[1:])}, extras={'popup_l': {'popupClosed': F.CLOSED}, 'popup_r': {'popupClosed': F.CLOSED}})
 
 if __name__ == '__main__':

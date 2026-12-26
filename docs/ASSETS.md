@@ -13,7 +13,7 @@ domains: `ambientcg.com` downloads work, and since 12-25 Poly Haven's too (`api.
 | Car bodies, procedural fallback | `src/game/render/CarModel.ts` | Procedural lofted cross-sections | Project | Used only when a model file below is missing |
 | Wheels, tyres, brakes | `CarModel.ts` | Lathe/extrude geometry | Project | |
 | Number plates | `CarModel.ts` | Canvas-drawn, fictional "朧" region | Project | |
-| Number plate of the Japanese cars (hayate, r34, s15, supra, raijin) | `tools/blender/textures/plate_japan.png`, drawn by `tools/blender/cars/plate_picture.py` | Own drawing: the figures as strokes, place, class number and kana in Noto Sans CJK (OFL), fictional "朧" region; figures 80 × 40 mm on the 330 × 165 mm plate, as published (<https://kuruma-news.jp/post/524317>) | Project | |
+| Number plates of the cars and motorcycles, one each | `tools/blender/textures/plates/<id>.png`, drawn by `tools/blender/cars/plate_picture.py` | Own drawings: the figures as strokes, place, class number and kana in Noto Sans CJK (OFL), fictional "朧" region, invented numbers; a car's figures 80 × 40 mm on 330 × 165 mm, as published (<https://kuruma-news.jp/post/524317>), a motorcycle's 60 × 30 mm on 230 × 125 mm with a green line round it over 250 cm³ | Project | |
 | Light inside the tail lenses (`textures/lamps/<id>.webp`: ten cars and bikes, 129 KB) | `tools/blender/cars/lens_glow.py` | Own drawing: what shines through each part of a lens (the bulb's image in every rib, diodes, reflector cups), painted on the lenses' own texture places | Project | |
 | Terrain heightfields | `src/game/track/terrain.ts` | Noise + road-driven interpolation | Project | |
 | Road, guardrails, walls, rock shed, bridge | `TrackScenery.ts`, `roadGeometry.ts` | Swept profiles along the centerline | Project | |
@@ -687,7 +687,7 @@ ommatidia eye normal relief.
 Honda NSR250R (MC21), Kawasaki Ninja H2 and Suzuki GSX1300R 隼 (first generation), each with its rider: method `docs/CAR_REMODEL.md`,
 the section on motorcycles; sheets `docs/visuals/bikes/remodel-<id>.jpg`; contract in `render/BikeModel.ts`. All own: bodywork, frame, running gear
 and the rider are Blender scripts (`tools/blender/bikes/<id>.py` on `bikenext.py`, and their parts); lamp, instrument, disc and tyre pictures are
-drawn by them, the number plates by `plate_pictures.py`. Built by `node tools/blender-models.cjs bikes` → `frontend/public/models/bikes/<id>.glb`. The
+drawn by them, the number plates by `cars/plate_picture.py`. Built by `node tools/blender-models.cjs bikes` → `frontend/public/models/bikes/<id>.glb`. The
 photographs (Wikimedia Commons, credits with licences and pages in `tools/blender/bikes/fitdata/<id>/ref/list.json`) were only looked at and
 measured; neither they nor anything that holds their pixels is in the repository. Tyre lettering is invented; the makers' marks and the Hayabusa kanji
 are our own strokes (owner's choice on logos). The models of November are in git's history.

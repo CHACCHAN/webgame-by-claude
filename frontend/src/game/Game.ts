@@ -1776,7 +1776,9 @@ export class Game {
     // model's: `trainFaceZ`; the leading bogie, where the sim is, stands half the bogie spacing ahead of the car's origin)
     const face = t ? trainFaceZ(carId, TRAIN_CAMERA.front.up, vehicleModelKey(carId, this.player!.visual.color)) : null;
     const cab = t ? Math.max(trainNose(t) - 0.35, face === null ? -Infinity : face - trainCars(t)[0].bogies / 2 + 0.1) : 0;
-    this.chase.profile = t ? { ...TRAIN_CAMERA, front: { ...TRAIN_CAMERA.front, ahead: cab } } : CAR_SPECS[carId].bike ? BIKE_CAMERA : CAR_SPECS[carId].jet ? JET_CAMERA : CAR_SPECS[carId].tank ? TANK_CAMERA : CAR_CAMERA;
+    // a fighter: the eye of the pilot who sits in it (one place for all of them was behind the F-15's own helmet, 12-26)
+    const pilot = CAR_SPECS[carId].jet?.eye;
+    this.chase.profile = t ? { ...TRAIN_CAMERA, front: { ...TRAIN_CAMERA.front, ahead: cab } } : CAR_SPECS[carId].bike ? BIKE_CAMERA : pilot ? { ...JET_CAMERA, front: { ahead: pilot.ahead, up: pilot.height - this.player!.visual.rideHeight } } : CAR_SPECS[carId].tank ? TANK_CAMERA : CAR_CAMERA;
     if (train !== this.cameraForTrain) this.chase.mode = train ? 'bumper' : 'chase';
     this.cameraForTrain = train;
   }

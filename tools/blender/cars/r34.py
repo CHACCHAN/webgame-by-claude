@@ -23,6 +23,7 @@ import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 
 import car_common as CC  # noqa: E402
+import driver  # noqa: E402
 import fitkit as fk  # noqa: E402
 import hayate_kit as HK  # noqa: E402
 import panelkit as pk  # noqa: E402
@@ -118,7 +119,7 @@ def materials():
     m['lamp_cover'].surface_render_method = 'BLENDED'
     make('headlight', '#dfe6ee', 0.12, 0.4, CC.new_image('headlight_map', head), emissive='#fff4e0')
     make('taillight', '#7a0a08', 0.22, 0.0, CC.new_image('taillight_map', tail), emissive='#ff1a10')
-    make('plate', '#f2f2ee', 0.4, image=bpy.data.images.load(os.path.join(os.path.dirname(TEX), 'plate_japan.png')))
+    make('plate', '#f2f2ee', 0.4, image=bpy.data.images.load(os.path.join(os.path.dirname(TEX), 'plates', 'r34.png')))
     return m
 
 
@@ -175,7 +176,7 @@ def build(cached=None, shade=True):
         r34_running.looks(rim, mats)
     except ModuleNotFoundError:
         pass
-    known = {**CC.SWATCHES, **LOOKS}
+    known = {**CC.SWATCHES, **LOOKS, **driver.looks(NAME)}
     root = HK.empty(NAME)
     nodes = {'body': HK.empty('body', parent=root)}
     at = {'body': trim}
@@ -183,6 +184,8 @@ def build(cached=None, shade=True):
         nodes[f'wheel_{w}'] = HK.empty(f'wheel_{w}', parent=root, loc=(x, 0.330, z))
         nodes[f'spin_{w}'] = HK.empty(f'spin_{w}', parent=nodes[f'wheel_{w}'])
         at[f'wheel_{w}'] = at[f'spin_{w}'] = rim
+    nodes['driver'] = HK.empty('driver', parent=root)
+    at['driver'] = trim
     for it in soup.items:
         a = at[it['node']]
         if it['mat'] not in LIVE and it['mat'] not in a.where:
@@ -198,10 +201,11 @@ def build(cached=None, shade=True):
 def shade_all(made):
     """the share of the sky every point sees: into the paint's texture coordinate and the other parts' vertex colour"""
     body = [o for (n, k, g), o in made.items() if n == 'body']
-    wheels = [o for (n, k, g), o in made.items() if n != 'body']
-    bvh = pk.tree([o for (n, k, g), o in made.items() if k not in ('lamp_cover',)], skip=('glass', 'lamp_cover'))
+    wheels = [o for (n, k, g), o in made.items() if n not in ('body', 'driver')]
+    bvh = pk.tree([o for (n, k, g), o in made.items() if k not in ('lamp_cover',) and n != 'driver'], skip=('glass', 'lamp_cover'))
     pk.shade_paint([o for (n, k, g), o in made.items() if k == 'paint'], bvh)
     pk.shade_parts([o for (n, k, g), o in made.items() if n == 'body' and k not in ('paint', 'glass', 'lamp_cover', 'plate', 'headlight', 'taillight')], lambda o: (bvh, 0.16))
+    pk.shade_parts([o for (n, k, g), o in made.items() if n == 'driver'], lambda o: (pk.tree([o for (n, k, g), o in made.items() if k not in ('glass', 'lamp_cover')]), 0.16))
     # a wheel is shaded by itself and the arch over it, evenly round (it turns)
     for o in wheels:
         pk.shade_parts([o], lambda o: (bvh, 0.38))

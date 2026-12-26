@@ -238,7 +238,7 @@ def pane(soup, body, chart, line, frit, rim=0.004, name='glass', low=0.0016, mou
     body) into another one (its corners rounded, …).
     """
     out = fk.inset(body, line, rim)
-    p = pk.panel(body, chart, fk.loop_of(out, PANE), **{**dict(h=0.11, tol=0.0004, bend=2.0, turn=22, lmax=0.07), **k})
+    p = pk.panel(body, chart, fk.loop_of(out, PANE), **{**dict(h=0.07, tol=0.0002, bend=0.8, turn=22, lmax=0.07), **k})
     soup.add('glass', fk.lifted(p, body, -low), group=name, both=both)
     a = fk.inset(body, line, rim + 0.001)
     b = fk.inset(body, line, (lambda Q: frit(Q) + rim) if callable(frit) else frit + rim)

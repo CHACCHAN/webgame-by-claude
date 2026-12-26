@@ -6,6 +6,7 @@ panels). The driver sits on the car's right.
 import numpy as np
 
 import car_common as CC
+import driver
 import fitkit as fk
 import hayate_kit as HK
 import panelkit as pk
@@ -117,6 +118,7 @@ def furniture(soup, L):
     CC.shelf_speakers(m, 0.912, -1.400)
     fk.add_mesh(soup, m, group='cabin', deg=45)
     K.belts(soup, [(0.560, 1.085, -0.640), (0.555, 1.030, -0.620), (0.520, 0.905, -0.545), (0.545, 0.620, -0.420), (0.585, 0.330, -0.380)])
+    driver.sit(soup, (-0.37, 0.225, -0.440, 0.16, 18.0), ((-0.37, 0.775, 0.310), 21.0, 0.180), HO)
 
 
 PARTS = {f.__name__: f for f in (lining, cards, dash, tub, furniture)}

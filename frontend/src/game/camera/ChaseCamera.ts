@@ -55,6 +55,7 @@ export const TRAIN_CAMERA: CameraProfile = {
 export const JET_CAMERA: CameraProfile = {
   chase: { dist: 27, perKmh: 0.012, height: 8 },
   near: { dist: 21, perKmh: 0.008, height: 6.2 },
+  // (each aircraft has its own: `JetInfo.eye`)
   front: { ahead: 3.6, up: 1.5 },
 };
 

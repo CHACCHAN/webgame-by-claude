@@ -54,6 +54,8 @@ export interface JetInfo {
   camo: [string, string];
   /** landing gear retraction as measured on the model: per leg the hinge axis (model frame) and the stowing angle (rad) */
   gearFold?: Record<'nose' | 'left' | 'right', { axis: [number, number, number]; angle: number }>;
+  /** the pilot's eye in the model's frame, a hand ahead of the visor: how far ahead of the origin, how high over the ground (m) */
+  eye: { ahead: number; height: number };
   /** the courses where it may race */
   courses: string[];
   figures: { engine: string; thrust: string; weight: string; maxSpeed: string; span: number; length: number };
@@ -162,6 +164,8 @@ const F15_BASE = {
 // the F-15's model (tools/blender/jets/f15_shape.py): the nose wheel stands 6.62 m behind the nose tip; the nose leg folds
 // forward, each main leg forward about a skewed hinge line so that its wheel ends lying flat in the body (GEAR_FOLD there)
 const F15_NOSE_GEAR = 6.62;
+/** f15_shape.py `pilot`: 5.52 m aft of the nose tip, which lies 9.33 m ahead of the origin; the visor ends 36 cm before that */
+const F15_EYE = { ahead: 4.23, height: 3.55 };
 const F15_GEAR_FOLD: NonNullable<JetInfo['gearFold']> = {
   nose: { axis: [1, 0, 0], angle: (-96 * Math.PI) / 180 },
   left: { axis: [1, 1, -1], angle: (-120 * Math.PI) / 180 },
@@ -184,6 +188,7 @@ const JETS: JetDef[] = [
       engines: { count: 2, name: 'F100-IHI-220E', idle: lbf(1200), dry: lbf(14590), ab: lbf(23450), spoolUp: 4, spoolDown: 3 },
       wing: F15_WING,
       noseGear: F15_NOSE_GEAR,
+      eye: F15_EYE,
       gearFold: F15_GEAR_FOLD,
       vr: 66,
       lof: 75,
@@ -213,6 +218,7 @@ const JETS: JetDef[] = [
       engines: { count: 2, name: 'F100-PW-220', idle: lbf(1200), dry: lbf(14590), ab: lbf(23770), spoolUp: 4, spoolDown: 3 },
       wing: F15_WING,
       noseGear: F15_NOSE_GEAR,
+      eye: F15_EYE,
       gearFold: F15_GEAR_FOLD,
       vr: 66,
       lof: 75,
@@ -254,6 +260,8 @@ const JETS: JetDef[] = [
       engines: { count: 2, name: 'D-30F11', idle: 6000, dry: 93100, ab: 153000, spoolUp: 5, spoolDown: 3.5 },
       wing: { area: 56, span: 16.7, cl0: 0.1, cd0: 0.02, cdGear: 0.016, speedBrake: 0 },
       noseGear: 5.6,
+      // (su47_parts.py `pilot_figure`: the middle of the helmet stands at 3.545 / 2.138)
+      eye: { ahead: 2.37, height: 3.555 },
       vr: 72,
       lof: 82,
       // measured on the model (`tools/blender/jets/su47.py --measure`): the nose leg forward into its bay, the main

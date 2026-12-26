@@ -101,16 +101,18 @@ def mirrors(soup):
         tall = .0430 - .0120 * s ** 1.5                                        # (lower towards its end)
         d2 = (np.abs(q[:, 0] / .0730) ** 3.0 + np.abs(q[:, 1] / tall) ** 2.6) ** (1 / 2.7) / r - 1
         d = c.smax(d2 * .036 * np.maximum(r, .2), -.0200 - q[:, 2], .002)
-        d = c.smax(d, -np.maximum((np.abs(q[:, 0] / .0670) ** 3.0 + np.abs(q[:, 1] / (tall * .885)) ** 2.6) ** (1 / 2.7) * .036 - .036, q[:, 2] + .0160), .001)
         stalk = c.beam(P, c.Path([root, root * .60 + at * .40 + (-.004, -.002, .006), at + (-.034, -.018, .010)], up=Z), [.030, .028, .030], [.050, .040, .036], .012)
         d = c.smin(d, stalk, .012)
-        return c.smin(d, c.block(P, root + (.001, -.002, 0), (.020, .026, .070), .006, np.stack([c.unit(np.array([.8, .6, 0])), c.unit(np.array([-.6, .8, 0])), Z])), .010)
+        d = c.smin(d, c.block(P, root + (.001, -.002, 0), (.020, .026, .070), .006, np.stack([c.unit(np.array([.8, .6, 0])), c.unit(np.array([-.6, .8, 0])), Z])), .010)
+        # the glass' bed, cut last: the stalk ends in the shell and must not come through the glass
+        bed = np.maximum((np.abs(q[:, 0] / .0670) ** 3.0 + np.abs(q[:, 1] / (tall * .885)) ** 2.6) ** (1 / 2.7) * .036 - .036, q[:, 2] + .0105)
+        return c.smax(d, -bed, .001)
 
     c.cast(soup, 'mirror_shell', f, (.15, .91, .39), (.36, 1.13, .53), .0034, group='mirrors', both=True, name='mirror')
     a = np.linspace(0, 2 * math.pi, 41)[:-1]
     u = np.sign(np.cos(a)) * np.abs(np.cos(a)) ** (2 / 3.0) * .0664
     ring = np.stack([u, np.sign(np.sin(a)) * np.abs(np.sin(a)) ** (2 / 2.6) * (.0430 - .0120 * np.clip((u + .073) / .146, 0, 1) ** 1.5) * .878], 1)
-    soup.add('mirror_glass', pk.polygon(at + ring[:, :1] * M[0] + ring[:, 1:] * M[1] - M[2] * .0166, -M[2]), group='mirrors', both=True)
+    BK.mirror_glass(soup, at + ring[:, :1] * M[0] + ring[:, 1:] * M[1] - M[2] * .0172, -M[2])
 
 
 # the three instruments: middle (right as the rider sees it, up), radius
