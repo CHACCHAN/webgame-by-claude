@@ -6,6 +6,7 @@ A positive error means the model is outside the photograph. A projected cm is
 *not* a bound on the 3-D error. Measurements include the skirt and blade.
 """
 import argparse
+from pathlib import Path
 import json
 import numpy as np
 from solve import HERE, OBS, project
@@ -19,7 +20,6 @@ def profile(cam, size, tri, trace):
     normals = t[:,::-1] * [1, -1]
     if np.sum(q[:-1,0]*q[1:,1] - q[1:,0]*q[:-1,1]) + q[-1,0]*q[0,1] - q[0,0]*q[-1,1] < 0:
         normals = -normals
-    # A face need only be tested from one side. Collapse repeated edges of triangles.
     flat = np.dstack((uv, z))
     a, b = flat.reshape(-1,3), np.roll(flat, -1, axis=1).reshape(-1,3)
     mid = (a[:,:2] + b[:,:2]) * .5
@@ -42,18 +42,52 @@ def profile(cam, size, tri, trace):
     return np.array(hit)
 
 
-def compare(tri, verbose=False):
+def crop_score(cam, v, tri, photo=None, overlay=None):
+    """Compare the portion in front of the chord joining the two ends of
+    the hand trace. Both masks use that cut, not a full-consist IoU."""
+    import cv2 as cv
+    cv.setNumThreads(2)
+    x, y, w, h = v['crop']
+    trace = np.asarray(v['outline'], np.int32) - [x, y]
+    uv, _ = project(cam, tri, v['size'])
+    uv = np.rint(uv - [x, y]).astype(np.int32)
+    reference = np.zeros((h,w), np.uint8)
+    model = np.zeros_like(reference)
+    cv.fillPoly(reference, [trace.astype(np.int32)], 1)
+    for face in uv:
+        cv.fillConvexPoly(model, face, 1)
+    yy, xx = np.ogrid[:h, :w]
+    start, end = trace[0], trace[-1]
+    dx, dy = end - start
+    distance = (xx-start[0])*dy-(yy-start[1])*dx
+    middle = trace[len(trace)//2]
+    valid = distance * np.sign(distance[middle[1],middle[0]]) >= 0
+    if photo and overlay:
+        img = cv.resize(cv.imread(str(photo)), tuple(v['size']), interpolation=cv.INTER_AREA)[y:y+h, x:x+w]
+        for mask, colour in ((reference,(70,255,60)), (model,(245,30,210))):
+            edge = (mask - cv.erode(mask, np.ones((3,3),np.uint8))) & valid
+            img[edge>0] = colour
+        cv.imwrite(str(overlay), img)
+    return ((reference & model) * valid).sum() / ((reference | model) * valid).sum()
+
+
+def compare(tri, verbose=False, photos=None, overlays=None):
+    if overlays:
+        overlays.mkdir(parents=True, exist_ok=True)
     cams = json.loads((HERE/'bundle.json').read_text())['cameras']
     tri = tri[tri[:,:,2].min(axis=1) < 17]
-    errors = {}
+    errors, metrics = {}, {}
     for i, v in OBS.items():
         hit = profile(cams[i], v['size'], tri, v['outline'])
         e = hit[:,3]
+        iou = crop_score(cams[i], v, tri, photos and photos/f'{int(i):02d}.jpg', overlays and overlays/f'{i}.png')
+        px95 = np.percentile(np.linalg.norm(hit[:,:2]-v['outline'], axis=1),95)
+        metrics[i] = f'ROI IoU {iou:.4f}   p95 {px95:5.2f} px  {np.percentile(abs(e),95)/3.35:.2f}% of width'
         if verbose:
             print(i, ' '.join(str(round(x)) for x in e))
         errors[i] = e
     for i,e in [*errors.items(), ('all',np.concatenate(list(errors.values())))]:
-        print(f'{i:3s} n={len(e):3d}   |cm|  mean {abs(e).mean():5.2f}   p95 {np.percentile(abs(e),95):5.2f}   max {abs(e).max():5.2f}')
+        print(f'{i:3s} n={len(e):3d}   |cm|  mean {abs(e).mean():5.2f}   p95 {np.percentile(abs(e),95):5.2f}   max {abs(e).max():5.2f}', metrics.get(i, ''))
     return errors
 
 
@@ -61,5 +95,7 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('mesh', help='path to decoded .glb.bin')
     ap.add_argument('-v', action='store_true')
+    ap.add_argument('--photos', type=Path)
+    ap.add_argument('--overlays', type=Path)
     args = ap.parse_args()
-    compare(np.fromfile(args.mesh, np.float32).reshape(-1,3,3), args.v)
+    compare(np.fromfile(args.mesh, np.float32).reshape(-1,3,3), args.v, args.photos, args.overlays)

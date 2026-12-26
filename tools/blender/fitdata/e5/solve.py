@@ -8,7 +8,6 @@ from pathlib import Path
 import json
 
 import numpy as np
-from scipy.optimize import least_squares
 
 HERE = Path(__file__).resolve().parent
 OBS = json.loads((HERE / 'observations.json').read_text())
@@ -44,6 +43,7 @@ def project(cam, points, size):
 
 
 def solve():
+    from scipy.optimize import least_squares
     # Focal priors from Exif, sensor size and where known sensor crop. Unknown
     # framing after cropping is absorbed by attitude and uncertainty in f.
     cam0, ix, sign, xy, sigma = [], [], [], [], []
