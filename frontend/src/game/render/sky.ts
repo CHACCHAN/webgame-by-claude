@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { cloudLayer } from './clouds';
 import { photoLight, photographed } from './skyPhoto';
 import { setAirLight, throughAir } from './atmosphere';
-import { Fn, If, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, length, luminance, max, mix, normalize, pow, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
+import { Fn, If, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, length, luminance, max, mix, normalize, pow, renderGroup, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
 import { renderTable } from './renderTable';
 import { fbm, hash3 } from './tslNoise';
 import type { CityDef } from '../track/landforms';
@@ -90,8 +90,9 @@ export const SKY = {
    * peak) and (1 / its height, the depth it starts at, the cloud base's height over the eye); on the cloud base per
    * town (x, z from the eye in metres, the town's radius, peak), fading over `reach` metres of air; `deck`: the cloud
    * base's light over a town against the air's at that town's horizon (live for a probe: `game.skyUniforms.deck`).
+   * (`glow` and `overcast` are the renderer's: every material's haze reads them (`townsInRain`), also the plain ones three.js leaves at rest)
    */
-  glow: uniform(new THREE.Color(0, 0, 0)),
+  glow: uniform(new THREE.Color(0, 0, 0)).setGroup(renderGroup),
   towns: renderTable(towns),
   townsUp: renderTable(townsUp),
   townsDeck: renderTable(townsDeck),
@@ -102,7 +103,7 @@ export const SKY = {
   /** the clouds: how much of the sky (0 … 1), how closed (0 wisps … 1 a closed deck), their own colour, the key's light on them */
   clouds: uniform(0),
   cloudOrigin: uniform(new THREE.Vector2()),
-  overcast: uniform(0),
+  overcast: uniform(0).setGroup(renderGroup),
   /** Base of the closed deck over the eye (m). */
   deckUp: uniform(DECK_HEIGHT),
   cloudColor: uniform(new THREE.Color(0, 0, 0)),
