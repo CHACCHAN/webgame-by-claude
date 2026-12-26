@@ -1,4 +1,4 @@
-// Fifty more fascias (G, 384 × 96, below the tenants' plates on their sheet: `names.js` calls this): by the kind of shop, in the
+// Fifty more fascias (D, 384 × 96, below the tenants' plates on their sheet: `names.js` calls this): by the kind of shop, in the
 // order of `GOES` in `src/game/city/signs.ts`. Drawn on 512 × 128 as the others are. Every name is invented.
 /* global window */
 window.FASCIAS = (K) => {

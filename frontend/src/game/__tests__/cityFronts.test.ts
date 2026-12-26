@@ -36,10 +36,10 @@ describe('the sheets of the signs', () => {
     for (let kind = 0; kind < SHOP.lobby; kind++) for (const k of [0, 1]) expect(signCell('S', 2 * kind + k).lit).toBeGreaterThan(0);
     // (and the fifty more: every one is some shop's, six names and more for each trade, none twice)
     const all = FASCIAS.slice(0, SHOP.reception).flat();
-    expect(all.filter(([r]) => r === 'G')).toHaveLength(cellsOf('G')), expect(new Set(all.map(([r, i]) => signCell(r, i).name)).size).toBe(all.length);
+    expect(all.filter(([r]) => r === 'D')).toHaveLength(cellsOf('D')), expect(new Set(all.map(([r, i]) => signCell(r, i).name)).size).toBe(all.length);
     for (const list of FASCIAS.slice(0, SHOP.reception)) expect(list.length).toBeGreaterThanOrEqual(6), list.forEach(([r, i, s]) => (expect(signCell(r, i)).toBeDefined(), s >= 0 && expect(signCell('S', s)).toBeDefined()));
     expect([cellsOf('P'), cellsOf('B')]).toEqual([4, 32]);
-    for (const r of ['H', 'V', 'W', 'K', 'A', 'E', 'T', 'R', 'N', 'G', 'F', 'U', 'Q', 'C', 'J', 'Y', 'X', 'Z', 'S', 'P', 'B'] as Region[]) for (let i = 0; i < cellsOf(r); i++) {
+    for (const r of ['H', 'V', 'W', 'K', 'A', 'E', 'T', 'R', 'N', 'D', 'F', 'U', 'Q', 'C', 'J', 'Y', 'X', 'Z', 'S', 'P', 'B'] as Region[]) for (let i = 0; i < cellsOf(r); i++) {
       const [u0, v0, u1, v1] = signUv(r, i), sheet = Math.floor(u0 / 2);
       expect(sheet).toBeLessThan(SHEETS.length);
       expect(u1 - 2 * sheet, `${r} ${i}`).toBeLessThanOrEqual(1), expect(v0).toBeGreaterThanOrEqual(0), expect(v1).toBeLessThanOrEqual(1), expect(u1).toBeGreaterThan(u0);

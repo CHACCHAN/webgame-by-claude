@@ -12,11 +12,11 @@ export const SECOND = 2, THIRD = 4, FOURTH = 6, FIFTH = 8, SIXTH = 10;
 /**
  * x, y, w, h of a region's first cell, how many cells run across (px of 2048, y from the top), and its sheet: fascias, projecting signs,
  * roof boards, the discs over a hydrant and a bus stop, the plate under the hydrant's, a pole's advertisement, a timetable, traffic signs; N: the
- * tenants' plates; F, U: more fascias and projecting signs; G: fifty fascias more, below the plates
+ * tenants' plates; F, U: more fascias and projecting signs; D: fifty fascias more, below the plates
  */
 const REGION = {
   H: [0, 0, 512, 128, 4, 0], V: [0, 1024, 128, 384, 16, 0], W: [0, 1408, 512, 256, 4, 0], K: [0, 1664, 128, 128, 1, 0], A: [128, 1664, 64, 128, 8, 0], E: [640, 1664, 96, 256, 14, 0], T: [1984, 1664, 64, 128, 1, 0], R: [0, 1920, 128, 128, 16, 0],
-  N: [0, 0, 176, 88, 11, SECOND], G: [0, 1056, 384, 96, 5, SECOND], F: [0, 0, 512, 128, 4, FOURTH], U: [0, 1280, 128, 384, 16, FOURTH],
+  N: [0, 0, 176, 88, 11, SECOND], D: [0, 1056, 384, 96, 5, SECOND], F: [0, 0, 512, 128, 4, FOURTH], U: [0, 1280, 128, 384, 16, FOURTH],
   // (what is stuck and hung on a front: posters, a door's cloths, broad menus and sample cases, stickers and notices, bands of film; the plates on the poles)
   Q: [0, 0, 256, 362, 8, FIFTH], C: [0, 1086, 512, 136, 4, FIFTH], J: [0, 1222, 384, 256, 5, FIFTH], Y: [0, 1478, 128, 128, 16, FIFTH], X: [0, 1734, 1024, 64, 2, FIFTH], Z: [0, 1990, 128, 56, 16, FIFTH],
   // (the face of the box one asks for green with, below it four strips of tape: `bills.ts`)
@@ -44,7 +44,7 @@ export interface SignCell {
   /** N: the floor on it (−1: the first below the ground) */
   floor?: number;
 }
-const byRegion: Record<Region, SignCell[]> = { H: [], V: [], W: [], K: [], A: [], E: [], T: [], R: [], N: [], G: [], F: [], U: [], Q: [], C: [], J: [], Y: [], X: [], Z: [], I: [], S: [], P: [], B: [] };
+const byRegion: Record<Region, SignCell[]> = { H: [], V: [], W: [], K: [], A: [], E: [], T: [], R: [], N: [], D: [], F: [], U: [], Q: [], C: [], J: [], Y: [], X: [], Z: [], I: [], S: [], P: [], B: [] };
 /** a white board is lit little brighter than a coloured one is: at one strength for all, the white ones burn out */
 const evenly = (mean: readonly number[]) => Math.min(1, 0.4 / Math.max(0.01, 0.2126 * mean[0] + 0.7152 * mean[1] + 0.0722 * mean[2])) ** 0.8;
 for (const c of cells as (Omit<SignCell, 'make'> & { make?: keyof typeof MAKE })[])
@@ -172,7 +172,7 @@ export const SHOP = {
 } as const;
 /** fascias of a kind of shop: two on the first sheet (H), two on the fourth (F) */
 export const fascia = (kind: number, k: number): [Region, number] => (k < 2 ? ['H', 2 * kind + k] : ['F', 2 * kind + k - 2]);
-/** G: whose each is, in the order of `tools/city/signs/again.js`, and the square sign (S) that goes with it (−1: none says what they sell) */
+/** D: whose each is, in the order of `tools/city/signs/again.js`, and the square sign (S) that goes with it (−1: none says what they sell) */
 const GOES: readonly (readonly [number, readonly number[]])[] = [
   [SHOP.store, [0, -1, -1, 1]], [SHOP.drugs, [3, 2, -1]], [SHOP.ramen, [4, -1, -1, 4, -1]], [SHOP.izakaya, [6, 7, -1, -1, 7, 6]], [SHOP.cafe, [9, 8, 9]], [SHOP.clothes, [-1, -1, -1, 11]], [SHOP.books, [13, -1, 12]],
   [SHOP.salon, [14, 14, -1]], [SHOP.bank, [-1, 17, -1]], [SHOP.flowers, [18, 19, 18]], [SHOP.bakery, [20, 21, -1]], [SHOP.electronics, [-1, -1, 23]], [SHOP.arcade, [24, -1]], [SHOP.parlour, [26, 27]], [SHOP.izakaya, [7, 6]],
@@ -186,7 +186,7 @@ export const SQUARE: readonly (readonly number[])[] = [
 export const FASCIAS: readonly (readonly [Region, number, number])[][] = Object.values(SHOP).map((kind) => {
   const list: [Region, number, number][] = [0, 1, 2, 3].map((k) => [...fascia(kind, k), SQUARE[kind]?.[k] ?? -1]);
   let g = 0;
-  for (const [of, squares] of GOES) for (const s of squares) { if (of === kind) list.push(['G', g, s]); g++; }
+  for (const [of, squares] of GOES) for (const s of squares) { if (of === kind) list.push(['D', g, s]); g++; }
   return list;
 });
 /** the fascias of nobody with a front in the street: letting agents, a clinic upstairs, blank ones */

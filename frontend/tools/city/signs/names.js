@@ -77,7 +77,7 @@ window.SHEETS.names = () => {
         }
       });
     });
-  window.FASCIAS(K).forEach(([name, body, lit = 1, make], i) => cell('G', i, (i % 5) * 384, 1056 + Math.floor(i / 5) * 96, 384, 96, { name, lit, make }, () => (g.scale(0.75, 0.75), body(512, 128))));
+  window.FASCIAS(K).forEach(([name, body, lit = 1, make], i) => cell('D', i, (i % 5) * 384, 1056 + Math.floor(i / 5) * 96, 384, 96, { name, lit, make }, () => (g.scale(0.75, 0.75), body(512, 128))));
   window.STATION(K);
   void poly, void box, void round;
   return K.done();
