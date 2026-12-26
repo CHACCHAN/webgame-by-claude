@@ -492,13 +492,12 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
       return normalize(bent.add(up.mul(max(dot(bent, up).negate(), 0).mul(skin).mul(0.55))) as N);
     })() as never;
     // ---- woven patterns, as far as they are not finer than the pixels
-    const round: N = rest.x.add(rest.z.mul(0.85)).toVar();
     const light: N = dot(A.xyz, vec3(0.2126, 0.7152, 0.0722)).toVar();
     const lines = (v: N, period: number, share: number): N => {
       const w: N = px.div(period), t: N = abs(fract(v.div(period)).sub(0.5)).mul(2);
       return mix(smoothstep(float(1 - share).sub(w), float(1 - share).add(w), t), float(share), smoothstep(0.18, 0.42, w));
     };
-    const stripes: N = lines(rest.y.add(fold.x.sub(0.5).mul(0.02)), 0.042, 0.42).mul(kind(CLOTH.stripes)), check: N = lines(rest.y, 0.07, 0.4).add(lines(round, 0.07, 0.4)).mul(0.5).mul(kind(CLOTH.check)), pin: N = lines(spot.x.mul(atlas[0] * TEXEL), 0.016, 0.1).mul(kind(CLOTH.pin));
+    const stripes: N = lines(rest.y.add(fold.x.sub(0.5).mul(0.02)), 0.042, 0.42).mul(kind(CLOTH.stripes)), check: N = lines(rest.y, 0.07, 0.4).add(lines(spot.x.mul(atlas[0] * TEXEL), 0.07, 0.4)).mul(0.5).mul(kind(CLOTH.check)), pin: N = lines(spot.x.mul(atlas[0] * TEXEL), 0.016, 0.1).mul(kind(CLOTH.pin));
     const other: N = mix(vec3(0.6, 0.59, 0.56) as N, vec3(0.03, 0.035, 0.05), step(0.2, light));
     // (jeans are worn pale on the thighs)
     const worn: N = kind(CLOTH.denim).mul(smoothstep(0.02, 0.09, rest.z)).mul(smoothstep(0.42, 0.6, rest.y)).mul(smoothstep(0.86, 0.72, rest.y));

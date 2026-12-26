@@ -204,12 +204,12 @@ export class Party {
       let o = 0, l = 0;
       if (heads > 1) (o = (h & 1 ? -0.35 : 0.35) * (heads === 3 && h === 2 ? 0.2 : 1) * (1 - file)), (l = -(h >> 1) * 0.95 + (r - 0.5) * 0.24), (l += (-FILE_OF * h - l) * file);
       o += sway * (1 - still);
-      // (out of the wall, into the wall)
-      const s0 = d + l - this.deep, s1 = this.s[n - 1] - this.deep - d - l, s = Math.min(s0, s1);
+      // (out of the wall, into the wall; who stands with others does so where they stand, not behind them on the way: near the stairs he sank into the pavement)
+      const along = d + l * (1 - still), s0 = along - this.deep, s1 = this.s[n - 1] - this.deep - along, s = Math.min(s0, s1);
       const stairs = (this.stairs & (s0 < s1 ? 1 : 2)) > 0;
       if (s <= (stairs ? -INSIDE - WELL : -INSIDE)) continue;
       // (who walks behind walks on the way too: round the corner, not across it)
-      if (heads > 1) this.where(d + l * (1 - still), spot);
+      if (heads > 1) this.where(along, spot);
       const { x, z, tx, tz, left, right } = spot;
       // (to others the two beside each other are one, and so are those who stand together: its middle and half its breadth)
       let X = tz * o, Z = -tx * o, head = 0, fx = tx, fz = tz, mx = 0, mz = 0, half = heads > 1 && (heads !== 3 || h < 2) ? 0.35 * (1 - file) : 0;
@@ -999,7 +999,10 @@ export class Region {
       }
     });
     put(to.x + to.ux * out(to), to.z + to.uz * out(to), 0, 0, 1), put(to.x, to.z, 0, 0, 1), put(to.x - to.ux * deep, to.z - to.uz * deep, 0, 0, 1);
-    return this.draw(p, holds, tight) ? holds : null;
+    if (!this.draw(p, holds, tight)) return null;
+    // (where the way turns back beside the stairs the short cut through their side wall was taken: nobody comes up there)
+    const by = (d: Door) => p.x.some((x, i) => far(x - d.x - d.ux * (DOWN - 0.3), p.z[i] - d.z - d.uz * (DOWN - 0.3)) < 0.8);
+    return (from.stairs && !by(from)) || (to.stairs && !by(to)) ? null : holds;
   }
 
   /**
