@@ -49,7 +49,7 @@ describe('asphalt sampling', () => {
     });
     it(`shares a single continuous scan between the stone colour, roughness and normal in ${gl ? 'GLSL' : 'WGSL'}`, () => {
       const scans = [layerTexture('asphalt_albedo'), layerTexture('asphalt_rough'), layerTexture('asphalt_normal')];
-      const main: RoadLook = { markings: 'touge', townFrom: 2300, roofs: [[2250, 2350]] };
+      const main: RoadLook = { markings: 'touge', townFrom: 2300, roofs: [[2250, 2350]], across: [30, 3440] };
       const village: RoadLook = { markings: 'touge', localPaving: true };
       for (const look of [main, village]) {
         const { reads, samples, material, nodes } = build(look, gl);

@@ -111,7 +111,11 @@ const wornEdge = (a: N, wide: number, w: N): N => {
  */
 export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: boolean): N {
   const macro = layerTexture('macro'), glyphs = roadGlyphs();
-  FLOORS.forEach((name, i) => LAYER_ROWS[i].set(1 / set.layers[set.at(name)].metres, set.layers[set.at(name)].rough, 0, 0));
+  // (its last number: what its stones are set off by, below)
+  FLOORS.forEach((name, i) => {
+    const l = set.layers[set.at(name)], [r, g, b] = l.mean;
+    LAYER_ROWS[i].set(1 / l.metres, l.rough, 1 / (0.2126 * r + 0.7152 * g + 0.0722 * b), i < 4 ? 0.4 : 0);
+  });
   LAID.forEach((l, i) => (LAID_ROWS[3 * i].set(...l.size, l.gap, set.at(l.of)), LAID_ROWS[3 * i + 1].set(...l.a, l.share), LAID_ROWS[3 * i + 2].set(...l.b, l.spread)));
   const of = (name: (typeof FLOORS)[number]): N => float(set.at(name));
   const read = (t: THREE.Texture, layer: N, uv: N, gx: N, gy: N): N => (texture(t, uv) as N).depth(int(layer.add(0.5))).grad(gx, gy);
@@ -168,7 +172,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
       track.assign(exp(w.mul(w).negate()).mul(here));
       const oil: N = exp(lane.div(0.24).pow(2).negate()).mul(here).mul(smoothstep(0.25, 0.75, run.b.mul(0.6).add(mid.g.mul(0.4)))).toVar();
       tintA.mulAssign(track.mul(0.22).sub(oil.mul(0.32)).add(1)), tintB.mulAssign(track.mul(0.22).sub(oil.mul(0.32)).add(1));
-      smooth.assign(track.mul(0.12).add(oil.mul(0.08))), bump.assign(float(1.15).sub(track.mul(0.45))), bumpB.assign(bump);
+      smooth.assign(track.mul(0.12).add(oil.mul(0.08))), bump.assign(float(1.5).sub(track.mul(0.55))), bumpB.assign(bump);
       // (the net of cracks of an old street: where the wheels go, a few metres at a time)
       split.assign(smoothstep(0.7, 1, old.add(mid.a.sub(0.5).mul(0.5)).sub(lot.mul(0.12))).mul(mix(float(1), track.mul(1.1).add(0.16), max(job, float(1).sub(lot).mul(0.7)))));
       // what the wheels do not sweep gathers along the gutter
@@ -343,7 +347,7 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
         paintIt.assign(c.mul(float(1).sub(hap.r.mul(split).mul(0.8))));
         paint.assign(colour.mul(float(1).sub(slow.b.mul(0.22)).sub(track.mul(streak.mul(0.45).add(0.05))).sub(hap.b.mul(0.2))));
       };
-      const rough: N = wear.sub(0.5).mul(0.012);
+      const rough: N = wear.sub(0.5).mul(0.007);
       const edged = (half: N): N => clamp(half.sub(abs(u).add(rough)).div(pu).add(0.5), 0, 1);
       const marks = If(mark.equal(MARK.white).or(mark.equal(MARK.yellow)).or(mark.equal(MARK.stripe)), () => {
         painted(edged(shade.mul(0.5)), select(mark.equal(MARK.yellow), amber, white), 0.34);
@@ -473,25 +477,29 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
 
     // ---- the pictures
     const place = (f: N, by: N, shift: N): [N, N, N] => [mix(turned(p, f), at, by).add(shift).toVar(), mix(turned(ddx, f), uvx, by).toVar(), mix(turned(ddy, f), uvy, by).toVar()];
-    const [qa, qax, qay] = place(fa, own, shiftA), sa: N = layers.element(int(la.add(0.5))).x.toVar();
+    const [qa, qax, qay] = place(fa, own, shiftA), rowA: N = (layers.element(int(la.add(0.5))) as N).toVar(), sa: N = rowA.x;
     const A: N = read(set.colour, la, qa.mul(sa), qax.mul(sa), qay.mul(sa)).toVar(), As: N = read(set.surface, la, qa.mul(sa), qax.mul(sa), qay.mul(sa)).toVar();
     // (which way the picture's own directions lie on the ground: by the frame, or by how `at` runs)
     const world = (n: N, f: N): N => vec2(n.x.mul(f.x).sub(n.y.mul(f.y)), n.x.mul(f.y).add(n.y.mul(f.x)));
     const upright: N = stands, nA: N = As.xy.mul(2).sub(1).toVar();
-    const col: N = A.rgb.mul(tintA).toVar(), rough: N = As.z.sub(smooth).toVar(), pores: N = As.w.toVar(), high: N = A.a.toVar();
+    // (asphalt was photographed under a flat light: by day and under a lamp its bare stones stand paler and the binder between them darker
+    // than that, and a stone's worn face is smooth: it glints)
+    const vivid = (c: N, row: N): N => clamp((c.dot(vec3(0.2126, 0.7152, 0.0722)) as N).mul(row.z), 0.12, 3).pow(row.w);
+    const col: N = A.rgb.mul(vivid(A.rgb, rowA)).mul(tintA).toVar(), rough: N = As.z.sub(smooth).toVar(), pores: N = As.w.toVar(), high: N = A.a.toVar();
     const slope: N = mix(world(nA, fa), nA, upright).mul(bump).toVar();
     If(lk.greaterThan(0.004), () => {
-      const [qb, qbx, qby] = place(fb, ownB, shiftB), sb: N = layers.element(int(lb.add(0.5))).x.toVar();
+      const [qb, qbx, qby] = place(fb, ownB, shiftB), rowB: N = (layers.element(int(lb.add(0.5))) as N).toVar(), sb: N = rowB.x;
       const B: N = read(set.colour, lb, qb.mul(sb), qbx.mul(sb), qby.mul(sb)).toVar(), Bs: N = read(set.surface, lb, qb.mul(sb), qbx.mul(sb), qby.mul(sb)).toVar();
       // (where the two meet, what stands higher shows first)
       const k: N = clamp(lk.add(B.a.sub(high).mul(lk).mul(float(1).sub(lk)).mul(3)), 0, 1).toVar();
-      col.assign(mix(col, B.rgb.mul(tintB), k)), rough.assign(mix(rough, Bs.z.sub(smooth), k)), pores.assign(mix(pores, Bs.w, k)), high.assign(mix(high, B.a, k));
+      col.assign(mix(col, B.rgb.mul(vivid(B.rgb, rowB)).mul(tintB), k)), rough.assign(mix(rough, Bs.z.sub(smooth), k)), pores.assign(mix(pores, Bs.w, k)), high.assign(mix(high, B.a, k));
       slope.assign(mix(slope, world(Bs.xy.mul(2).sub(1), fb).mul(bumpB), k));
     });
 
     // ---- what has happened to it
     const close: N = smoothstep(0.028, 0.007, px).toVar(), tall: N = clamp(high.sub(HEIGHT_FLOOR).div(1 - HEIGHT_FLOOR), 0, 1).toVar();
     col.mulAssign(mix(float(1), pores, 0.55)), col.mulAssign(shadow);
+    rough.subAssign(smoothstep(0.72, 0.95, tall).mul(select(road, float(0.26), float(0))));
     const crack: N = hap.r.mul(split).mul(mix(float(1), float(0.45), smoothstep(0.03, 0.16, px))).toVar();
     col.mulAssign(float(1).sub(crack.mul(0.7))), slope.addAssign(world(hap2.xy.mul(2).sub(1), vec2(Math.cos(1.1), Math.sin(1.1))).mul(max(split, gum).mul(close).mul(0.4)).mul(float(1).sub(upright)));
     col.mulAssign(float(1).sub(hap.b.mul(stains).mul(0.55))), rough.subAssign(hap.b.mul(stains).mul(0.1));

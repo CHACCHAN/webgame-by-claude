@@ -243,6 +243,12 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
     };
     const from = cut && cutBy ? { along: dFdx(at) as Vec2, down: dFdy(at) as Vec2 } : undefined;
     laid = photo((cut && cutBy ? at.add(cutBy.mul(step(0.5, cut))) : at) as Vec2, pick((k) => k.index), pick((k) => k.metres), from);
+    // (photographed under a flat light: by day and under a lamp bare stones stand paler and the binder darker than that, and a
+    // stone's worn face is smooth: it glints)
+    const bright = (c: Vec3) => dot(c, vec3(0.2126, 0.7152, 0.0722)) as Float;
+    const stone = clamp(bright(laid.colour).div(pick((k) => 0.2126 * k.mean[0] + 0.7152 * k.mean[1] + 0.0722 * k.mean[2])), 0.12, 3).pow(0.4) as Float;
+    laid.colour = laid.colour.mul(heap ? mix(stone, float(1), heap) : stone).toVar() as unknown as Vec3;
+    laid.slope = laid.slope.mul(1.45) as Vec2;
     stones = heap ? (mix(laid.colour, vec3(0.05), heap) as unknown as Vec3) : laid.colour;
     const age = mix(mA.b, mB.b, 0.35).sub(0.555).mul(0.55).add(wear.sub(0.5).mul(0.42)).add(hash2(vec2(sec, lane.add(17.9))).sub(0.5).mul(0.2)).add(1);
     const to = (k: ReturnType<typeof layerOf>, r: number, g: number, b: number) => vec3(r / k.mean[0], g / k.mean[1], b / k.mean[2]);
@@ -251,6 +257,7 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
     // (where the binder is gone the light goes into the pores)
     // (stone by stone, hardly by the metre: broad clouds of it lay on the road like brushed metal against a low sun)
     rough = laid.rough.mul(0.6).add(0.36).add(laid.open.oneMinus().mul(0.16)).add(wear.sub(0.5).mul(0.025)) as Float;
+    rough = rough.sub(smoothstep(0.72, 0.95, laid.height).mul(0.26)) as Float;
     if (heap) rough = mix(rough, 0.95, heap) as Float;
     // (a motorway's lines come from its atlas: whatever is as light as paint there. Its colour is the paint's own: thick
     // plastic that keeps the road's grain, greyed where the tyres cross it, gone from the highest stones where it is old)
