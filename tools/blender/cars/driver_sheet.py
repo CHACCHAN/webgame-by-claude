@@ -1,6 +1,7 @@
 """Local review sheets only. No reference pixels in the repository or in the assets.
 python3 driver_sheet.py /path/to/proof [driver drivers driver-road r34 s15 raijin supra]
 """
+import json
 from pathlib import Path
 import sys
 
@@ -67,10 +68,9 @@ def driver():
         y += w + 54
         if view == 'face':
             text(im, 24, y, '参考写真   /   ぱくたそ    髪の生え際、目元、頬の起伏の参考。特定の人物の再現はしていません。', 21, MUTED)
-            with Image.open(ROOT / 'ref/heads.jpg') as ref:
-                strip = ref.crop((0, 0, ref.width, ref.height//2))
-                strip.thumbnail((2*w+12, 460), Image.Resampling.LANCZOS)
-                im.paste(strip, (24, y+36))
+            portraits = json.loads((HERE / 'fitdata/driver/ref/list.json').read_text())
+            for i, photo in enumerate(portraits):
+                panel(im, 24 + i*460, y+36, 452, 452, ROOT / 'ref' / photo['file'], photo['box'])
             y += 515
     save(im.crop((0, 0, im.width, y+6)), 'driver')
 
@@ -82,16 +82,18 @@ def road(detail):
     else:
         rows = [(car, 'dawn', 'near') for car in ('r34', 's15', 'raijin', 'supra', 'hayate', 'shiden', 'su7', 'u9', 'cybertruck')]
     im = page(w, 2, 170 + len(rows)*(h+54), 'フロントガラス越しの運転手   /   ' + ('R34・SU7' if detail else '全9台'),
-              '霧降湖畔  /  WebGPU  /  Ultra  /  1920 × 1080 の中央を同じ範囲で切り出し。距離は車体原点から前方。')
+              '霧降湖  /  WebGPU  /  Ultra  /  1920 × 1080 の中央を同じ範囲で切り出し。距離は車体原点から前方。')
     for i, (car, time, view) in enumerate(rows):
         y = 166 + i*(h+54)
         text(im, 24, y, car.upper() + ('   朝' if time == 'dawn' else '   夜') + ('   3 m' if view == 'near' else '   6 m'), 22, MUTED)
-        pair(im, y+34, w, h, '-'.join((car, time, view)), (80, 100, 1200, 508) if view == 'near' else (321, 211, 959, 474))
+        crop = (80, 100, 1200, 508) if view == 'near' else (321, 211, 959, 474)
+        if car == 'cybertruck':
+            crop = (80, 0, 1200, 408)
+        pair(im, y+34, w, h, '-'.join((car, time, view)), crop)
     save(im, 'driver-road' if detail else 'drivers')
 
 
 def lamp(car):
-    import json
     name, key, filename, rect = LAMPS[car]
     ref = ROOT / 'ref' / (filename + '.jpg')
     data = json.loads((HERE / 'fitdata' / car / 'ref/list.json').read_text())
