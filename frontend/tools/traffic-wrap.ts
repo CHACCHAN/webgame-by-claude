@@ -179,8 +179,8 @@ interface Seen {
 
 async function wrap(name: string, list: readonly Kind[]) {
   const all: [string, Model][] = [];
-  for (const { id, whole } of list) {
-    const m = whole ? await readWhole(id) : fs.existsSync(path.join(DIR, `${id}.glb`)) ? await read(path.join(DIR, `${id}.glb`)) : null;
+  for (const { id, town } of list) {
+    const m = town ? await readWhole(id) : fs.existsSync(path.join(DIR, `${id}.glb`)) ? await read(path.join(DIR, `${id}.glb`)) : null;
     if (m) all.push([id, m]);
     else console.warn(`${name}: no model yet of ${id}`);
   }

@@ -97,12 +97,12 @@ def build():
     c = S.at_front(0.0, 2.560)
     X.box(v, 'trim', (0, 2.565, float(c[2]) - 0.075), (1.98, 0.32, 0.05), 0.01)
     X.picture(v, 'print_always', 'dest', (0, 2.560, float(c[2]) - 0.046), (1, 0, 0), (0, 1, 0), 1.60, 0.275, pick=PICKS['line'])
-    part, uv = X.quad(S.at_front(0.0, 1.065) + [0, 0, 0.0018], (1, 0, 0), (0, 1, 0), 0.62, 0.088)
-    v.add('letter', part, uv=X.on('busfirm', uv[:, 0], uv[:, 1]))
-    part, uv = X.quad(S.at_side(-2.9, 1.170) + [0.003, 0, 0], (0, 0, -1), (0, 1, 0), 1.10, 0.157)
-    v.add('letter', part, uv=X.on('busfirm', uv[:, 0], uv[:, 1]))
-    part, uv = X.quad((S.at_side(-2.9, 1.170) + [0.003, 0, 0]) * [-1, 1, 1], (0, 0, 1), (0, 1, 0), 1.10, 0.157)
-    v.add('letter', part, uv=X.on('busfirm', uv[:, 0], uv[:, 1]))
+    # (the firm's name lies on the skin: a flat board of a metre sank into the sides' curve with its first letter)
+    A, B = np.meshgrid(np.linspace(0, 1, 7), np.linspace(0, 1, 2), indexing='ij')
+    P = S.at_front((A.ravel() - 0.5) * 0.62, 1.065 + (B.ravel() - 0.5) * 0.088)
+    n = S.body.normal(P)
+    v.add('letter', X.facing((P + n * 0.0018, n, pk.grid_tris(7, 2)), (0, 0, 1)), uv=X.on('busfirm', A.ravel(), B.ravel()))
+    X.decal(v, 'busfirm', -2.9, 1.170, 1.10, 0.157)
 
     # ---- the tail: window, board, engine's louvre, the lamps one over the other
     glass = ln(r((0, 2.330), (0.86, 2.330), (0.930, 2.26), (0.960, 1.62), (0.90, 1.560), (0, 1.560)), r=0.06)

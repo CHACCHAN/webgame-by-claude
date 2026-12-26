@@ -69,13 +69,13 @@ export async function loadTownModels(fleet: readonly Kind[]): Promise<TownModels
     if (!res.ok || res.headers.get('content-type')?.includes('text/html')) throw new Error(`/models/traffic/${file}: ${res.status}`);
     return res;
   };
-  const single = fleet.filter((k) => !k.whole).map((k) => k.id), [wrap, picture, , whole] = await Promise.all([
+  const single = fleet.filter((k) => !k.town).map((k) => k.id), [wrap, picture, , whole] = await Promise.all([
     get(`${from}.bin`).then((r) => r.arrayBuffer()).then((b) => readWrap(new Uint8Array(b))),
     get(`${from}.webp`).then((r) => r.blob()).then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })),
     loadTrafficModels(single),
     single.length < ids.length ? loadFleet() : null,
   ]);
-  const models = fleet.map((k) => (k.whole ? null : trafficModel(k.id))), there = whole?.fleet.head.kinds.map((k) => k.id) ?? [];
+  const models = fleet.map((k) => (k.town ? null : trafficModel(k.id))), there = whole?.fleet.head.kinds.map((k) => k.id) ?? [];
   const missing = ids.filter((id, i) => (!models[i] && !there.includes(id)) || !wrap.ids.includes(id));
   if (missing.length) throw new Error(`no traffic models: ${missing.join()}`);
   return { models: models as (TrafficModel | null)[], fleet: whole, wrap, picture };

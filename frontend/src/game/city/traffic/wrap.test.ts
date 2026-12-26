@@ -16,7 +16,7 @@ describe.each([['wrap', CARS], ['town', [...TOWN, ...MOTORWAY]]] as const)('the 
   beforeAll(() => MeshoptDecoder.ready);
 
   it('is made from the models that are there now, and has every kind that drives', () => {
-    const stamp = createHash('sha256'), whole = fleet.some((k) => k.whole) ? readFleet(new Uint8Array(fs.readFileSync(path.join(DIR, 'fleet.bin'))), MeshoptDecoder) : null, atlas = whole && fs.readFileSync(path.join(DIR, 'fleet.webp')), own = (id: string) => (fleet.find((k) => k.id === id)?.whole ? whole!.head.kinds.findIndex((k) => k.id === id) : -1);
+    const stamp = createHash('sha256'), whole = fleet.some((k) => k.town) ? readFleet(new Uint8Array(fs.readFileSync(path.join(DIR, 'fleet.bin'))), MeshoptDecoder) : null, atlas = whole && fs.readFileSync(path.join(DIR, 'fleet.webp')), own = (id: string) => (fleet.find((k) => k.id === id)?.town ? whole!.head.kinds.findIndex((k) => k.id === id) : -1);
     for (const id of wrap.ids) stamp.update(id).update(own(id) >= 0 ? kindStamp(whole!, own(id), atlas!) : fs.readFileSync(path.join(DIR, `${id}.glb`)));
     expect(wrap.stamp, `run npx tsx tools/traffic-wrap.ts ${name}`).toBe(stamp.digest('hex'));
     for (const k of fleet) expect(wrap.ids, k.id).toContain(k.id);

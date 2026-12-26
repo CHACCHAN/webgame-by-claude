@@ -3,10 +3,10 @@ import path from 'node:path';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { fleetStamp } from '../../../../tools/traffic-fleet-stamp';
-import { TOWN } from './fleet';
+import { MOTORWAY, TOWN } from './fleet';
 import { PLACE, STRIDE, readFleet, type Fleet } from './fleetFile';
 
-const FILE = path.join(__dirname, '../../../../public/models/traffic/fleet.bin'), WHOLE = TOWN.filter((k) => k.whole);
+const FILE = path.join(__dirname, '../../../../public/models/traffic/fleet.bin'), ALL = [...TOWN, ...MOTORWAY.filter((k) => k.id === 'lorry')];
 let fleet: Fleet;
 beforeAll(async () => {
   await MeshoptDecoder.ready;
@@ -25,11 +25,11 @@ function corners(id: string, lod: number) {
 describe("the town's vehicles in one file (tools/blender/fleet)", () => {
   it('is made from the scripts that are there now', () => {
     expect(fleet.head.stamp, 'run BLENDER=<bin> npx tsx tools/traffic-fleet.ts, then npx tsx tools/traffic-wrap.ts town').toBe(fleetStamp());
-    for (const k of WHOLE) expect(fleet.head.kinds.map((q) => q.id), k.id).toContain(k.id);
+    for (const k of ALL) expect(fleet.head.kinds.map((q) => q.id), k.id).toContain(k.id);
     expect(fs.statSync(FILE).size).toBeLessThan(6_000_000);
   });
 
-  it.each(WHOLE)('$id has the size the traffic reckons with, stands on its four wheels and is light from a dozen metres on', (k) => {
+  it.each(ALL)('$id has the size the traffic reckons with, stands on its four wheels and is light from a dozen metres on', (k) => {
     const { list, kind, range } = corners(k.id, 0), body = list.filter((c) => c.look === 'paint'), span = (q: number, l = list) => [Math.min(...l.map((c) => c.p[q])), Math.max(...l.map((c) => c.p[q]))];
     const [z0, z1] = span(2), [x0, x1] = span(0), [w0, w1] = span(0, body), [y0] = span(1);
     expect(Math.abs(z1 - z0 - k.length)).toBeLessThan(k.heavy ? 0.35 : 0.12);
@@ -46,11 +46,13 @@ describe("the town's vehicles in one file (tools/blender/fleet)", () => {
       expect(own.length).toBeGreaterThan(200);
       for (const c of own) if (Math.hypot(c.p[1] - y, c.p[2] - z) > kind.wheel.R + 0.012 || Math.abs(c.p[0] - x) > kind.wheel.w) throw new Error(`a corner of wheel ${i} lies at ${c.p}`);
     });
-    expect(range.count / 3).toBeLessThan(60_000);
-    expect(corners(k.id, 1).range.count / 3).toBeLessThan(14_000);
+    // (a bus has twenty people on their seats behind its panes, a lorry twelve tyres; of either one or two are near at a time)
+    const long = k.length > 10 ? 2 : 1;
+    expect(range.count / 3).toBeLessThan(45_000 * long);
+    expect(corners(k.id, 1).range.count / 3).toBeLessThan(14_000 * long);
   });
 
-  it.each(WHOLE)('$id has its lamps at its ends, left and right alike, somebody at the wheel and glass before him', (k) => {
+  it.each(ALL)('$id has its lamps at its ends, left and right alike, somebody at the wheel and glass before him', (k) => {
     const { list, kind, range } = corners(k.id, 0), sides = kind.glare.map(([x, , z]) => `${Math.sign(x)}${Math.sign(z)}`), at = new Set(list.map((c) => c.look));
     expect(sides).toEqual(['11', '-11', '1-1', '-1-1', '11', '-11', '1-1', '-1-1']);
     const rides = k.id === 'scooter';

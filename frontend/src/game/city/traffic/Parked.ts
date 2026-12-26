@@ -35,17 +35,17 @@ export class Parked {
   private readonly pick: { type: number; upTo: number }[] = [];
   /** … and of those that stop at a kerb for a moment */
   private readonly drops: { type: number; upTo: number }[] = [];
-  /** the kind that waits at the kerbs, −1 = none */
-  private readonly taxi: number;
+  /** … and of those that wait at the kerbs for a fare */
+  private readonly taxis: { type: number; upTo: number }[] = [];
   private last = -1e9;
   private x = NaN;
   private z = NaN;
 
   constructor(private readonly traffic: Traffic, private readonly fleet: readonly Kind[], private readonly builds: readonly Build[], private readonly ground: Ground) {
     const fit = fleet.map((k) => (k.heavy || k.length > LONG ? 0 : (k.parks ?? k.share))), sum = fit.reduce((a, b) => a + b, 0) || 1;
-    this.taxi = fleet.findIndex((k) => k.waits);
-    const calls = fleet.reduce((a, k) => a + (k.drops ?? 0), 0) || 1;
-    let upTo = 0, till = 0;
+    const calls = fleet.reduce((a, k) => a + (k.drops ?? 0), 0) || 1, cabs = fleet.reduce((a, k) => a + (k.waits ? k.share : 0), 0) || 1;
+    let upTo = 0, till = 0, rank = 0;
+    fleet.forEach((k, type) => k.waits && this.taxis.push({ type, upTo: (rank += k.share / cabs) }));
     fleet.forEach((k, type) => k.drops && this.drops.push({ type, upTo: (till += k.drops / calls) }));
     fit.forEach((s, type) => s && this.pick.push({ type, upTo: (upTo += s / sum) }));
   }
@@ -78,7 +78,7 @@ export class Parked {
           continue;
         }
         if (d > NEAR) continue;
-        const dice = s.stands[i + 3], id = Math.floor(dice * 8192), how = Math.floor(dice), waits = how === HOW.waits, stops = how === HOW.stops, list = stops ? this.drops : this.pick, type = waits ? this.taxi : ((list.find((p) => dice % 1 < p.upTo) ?? list[list.length - 1])?.type ?? -1);
+        const dice = s.stands[i + 3], id = Math.floor(dice * 8192), how = Math.floor(dice), waits = how === HOW.waits, stops = how === HOW.stops, list = waits ? this.taxis : stops ? this.drops : this.pick, type = (list.find((p) => dice % 1 < p.upTo) ?? list[list.length - 1])?.type ?? -1;
         if (type < 0) continue;
         // (nobody sees it come: a sheet may be told late)
         if (!wanted(id, traffic.share) || (d < NEAR - 2 * STEP && !traffic.fresh && traffic.seen(x, NaN, z))) continue;

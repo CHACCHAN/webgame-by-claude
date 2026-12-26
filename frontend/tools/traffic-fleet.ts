@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { MeshoptEncoder } from 'meshoptimizer';
+import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 import { PLACE, SEAM, STRIDE, packFleet, type FleetHead, type FleetKind, type Look } from '../src/game/city/traffic/fleetFile';
 import { FLEET_DIR, KINDS, fleetStamp } from './traffic-fleet-stamp';
@@ -41,14 +41,14 @@ async function main() {
   fs.mkdirSync(work, { recursive: true });
   execFileSync('python3', [path.join(FLEET_DIR, 'fleet_atlas.py'), work], { stdio: 'inherit' });
   if (!args.includes('--pack')) execFileSync(process.env.BLENDER ?? 'blender', ['-b', '-t', '4', '-P', path.join(FLEET_DIR, 'fleet.py'), '--', ...(only.length ? only : KINDS), '--out', work], { stdio: ['ignore', 'inherit', 'inherit'] });
-  await MeshoptEncoder.ready;
+  await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
   const atlas = JSON.parse(fs.readFileSync(path.join(work, 'atlas.json'), 'utf8')) as Record<string, [number, number, number, number, number]>, table = JSON.parse(fs.readFileSync(path.join(work, 'looks.json'), 'utf8')) as { names: string[]; looks: Record<string, Look>; picks: Record<string, number> };
   const white: [number, number] = [(atlas.white[0] + atlas.white[2]) / 2, (atlas.white[1] + atlas.white[3]) / 2], picks: FleetHead['picks'] = [];
   for (const [name, i] of Object.entries(table.picks)) {
     const [cell, many, salt, first = 0] = PICK_SALT[name];
     picks[i] = [typeof cell === 'string' ? atlas[cell][4] : cell, many, salt, first];
   }
-  const kinds: FleetKind[] = [], blocks: Uint8Array[] = [];
+  const mirrors = table.looks, kinds: FleetKind[] = [], blocks: Uint8Array[] = [];
   for (const id of KINDS) {
     const file = path.join(work, `${id}.npz`);
     if (!fs.existsSync(file)) {
@@ -67,9 +67,10 @@ async function main() {
         const q = level === 'f' && P[3 * i] > side ? ({ bulb: 'head', lens: 'head', red_on: 'tail', amber: P[3 * i + 2] > 0 ? 'turn' : 'turnback' } as Record<string, string>)[name] : undefined;
         if (q) for (const [k, x] of [P[3 * i], P[3 * i + 1], P[3 * i + 2], 1].entries()) (sum[q] ??= [0, 0, 0, 0])[k] += x;
       }
-      const write = (index: Uint32Array, panes: number) => {
+      const size = Math.max(...[0, 1, 2].map((k) => info.box[k + 3] - info.box[k])), thin = (index: Uint32Array) => fewer(index, { P, N, U, sky }, (i) => mirrors[table.names[U[6 * i + 4]]], level === 'f' ? 0.0006 : 0.0025, level === 'f' ? 0.03 : 0.12, size);
+      const write = (all: Uint32Array, seen: number) => {
         // (panes stay last: each part is put into the cache's order by itself)
-        const solid = index.subarray(0, index.length - panes), glass = index.subarray(index.length - panes), join = new Uint32Array(index.length);
+        const solid = thin(all.subarray(0, all.length - seen)), glass = thin(all.subarray(all.length - seen)), join = new Uint32Array(solid.length + glass.length), panes = glass.length;
         join.set(cache(solid, n), 0), join.set(cache(glass, n), solid.length);
         const [remap, unique] = MeshoptEncoder.reorderMesh(join, false, false), sorted = new Int16Array(unique * STRIDE);
         for (let i = 0; i < n; i++) if (remap[i] !== undefined && remap[i] !== 0xffffffff) sorted.set(v.subarray(i * STRIDE, (i + 1) * STRIDE), remap[i] * STRIDE);
@@ -91,6 +92,27 @@ async function main() {
   fs.writeFileSync(path.join(OUT, 'fleet.bin'), bytes);
   await sharp(path.join(work, 'atlas.png')).webp({ quality: 88, alphaQuality: 100, exact: true, effort: 6, smartSubsample: true }).toFile(path.join(OUT, 'fleet.webp'));
   console.log(`fleet: ${kinds.length} kinds, ${(bytes.length / 1024).toFixed(0)} kB + ${(fs.statSync(path.join(OUT, 'fleet.webp')).size / 1024).toFixed(0)} kB`);
+}
+/**
+ * As few triangles as say the same: no place moves by more than `off` (m), no normal by more than `turn` (rad; a quarter of it where the look mirrors),
+ * nor the shade, the lines' distance or a picture by what one could see. Corners of two looks, wheels or dice stay where they are.
+ */
+function fewer(index: Uint32Array, { P, N, U, sky }: Record<'P' | 'N' | 'U' | 'sky', Float32Array>, look: (corner: number) => Look, off: number, turn: number, size: number): Uint32Array {
+  if (!index.length) return index;
+  // (the corners in use only: a panel's stand there once more for each tone that others of its triangles have, and hold it fast)
+  const used = [...new Set(index)], at = new Map(used.map((c, i) => [c, i])), n = used.length, place = new Float32Array(3 * n), says = new Float32Array(7 * n), keep = new Uint8Array(n), first = new Map<string, number>();
+  const where = (i: number) => [0, 1, 2].map((k) => Math.round(place[3 * i + k] * 1e5)).join();
+  used.forEach((c, i) => {
+    const { g, m, r, paint, see } = look(c), k = (paint || see || (r < 0.3 && (g > 0.5 || m > 0.5)) ? 4 : 1) / turn;
+    place.set(P.subarray(3 * c, 3 * c + 3), 3 * i);
+    says.set([N[3 * c] * k, N[3 * c + 1] * k, N[3 * c + 2] * k, Math.min(1, U[6 * c + 2] / SEAM) / 0.1, sky[c] / 0.1, U[6 * c] / 5e-4, U[6 * c + 1] / 5e-4], 7 * i);
+    const o = first.get(where(i)), q = o === undefined ? -1 : used[o];
+    if (o === undefined) first.set(where(i), i);
+    else if ([3, 4, 5].some((j) => U[6 * q + j] !== U[6 * c + j]) || Math.hypot(U[6 * q] - U[6 * c], U[6 * q + 1] - U[6 * c + 1]) > 1e-4) keep[o] = 2;
+  });
+  for (let i = 0; i < n; i++) keep[i] = keep[first.get(where(i))!];
+  const [out] = MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(index, (c) => at.get(c)!), place, 3, says, 7, Array<number>(7).fill(off / size), keep, 0, off, ['ErrorAbsolute', 'Permissive']);
+  return Uint32Array.from(out, (i) => used[i]);
 }
 /** triangles in an order the card's cache likes */
 function cache(index: Uint32Array, corners: number) {
