@@ -555,7 +555,7 @@ export const steel = {
    * line with orange peel, dimples of some millimetres that lean by a quarter of a degree, and is polished and washed after that. Of a
    * sign over the street a bonnet shows the place and the colours in photographs, never the lettering. (A pane is flat.)
    */
-  peel: 0.006,
+  peel: 0.008,
 };
 const fan: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => steel.fan);
 const peel: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => steel.peel);
