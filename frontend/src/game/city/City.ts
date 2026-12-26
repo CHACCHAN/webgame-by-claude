@@ -90,7 +90,7 @@ export async function openCity(renderer: GameRenderer, base: string, detail = 2,
     // map, no way to anywhere, no signals, traffic or battles, and nobody would say so)
     fetch(`${base}/roads.bin${v}`, { signal: off }).then((r) => (r.status === 404 || (r.ok && r.headers.get('content-type')?.includes('text/html')) ? null : unzip(r).then(decodeRoads))),
   ]);
-  return { base, index, far, roads, pictures, walls: await clad, floors: await pictured, webgpu: !!(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend };
+  return { base, index, far, roads, pictures, walls: await clad, floors: await pictured, webgpu: (renderer.backend as { isWebGPUBackend?: boolean } | undefined)?.isWebGPUBackend === true };
 }
 
 export interface CityQuality {
