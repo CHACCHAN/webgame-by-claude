@@ -5,7 +5,7 @@ import type { Look } from './houses';
 import { STUFF, hash, paint, type Dice, type Paint, type Solids, type V3 } from './mesh';
 import { scrawl } from './scrawl';
 import { bar } from './shapes';
-import { dyed, fresh, glow, sides, sort, wash, type FrontOut, type Plane } from './shops';
+import { dyed, fresh, glow, sides, sort, unlike, wash, type FrontOut, type Plane } from './shops';
 import { CASE, MAKE, SHOP, TINT, signCell, signUv, tintIn } from './signs';
 
 type WallPart = (u0: number, u1: number, y0: number, y1: number) => void;
@@ -83,7 +83,7 @@ export function snack(out: FrontOut, f: Plane, l: Look, u0: number, u1: number, 
     if (lit) glow(glows, f, by, 0.1, lamp, t + 0.12, [1, 0.72, 0.42], 0.2), wash(glows, f, by, lamp, t, [1, 0.72, 0.42], 0.2);
   }
   // ---- its name: on a board over the door or beside it, and on one that stands out, for whoever comes along the lane
-  const raw = fresh(out, 'N', f, door, 90, () => d.pick(NAMES)) % TINT, name = dyed(out, f, door, 'N', raw), cell = signCell('N', name), [s0, t0, s1, t1] = signUv('N', name), uv: [number, number, number, number] = [s0 + 0.0012, t0 + CUT * (t1 - t0), s1 - 0.0012, t1 - 0.0012];
+  const names = unlike(out, f, door, 'N', NAMES), raw = fresh(out, 'N', f, door, 90, () => d.pick(names)) % TINT, name = dyed(out, f, door, 'N', raw), cell = signCell('N', name), [s0, t0, s1, t1] = signUv('N', name), uv: [number, number, number, number] = [s0 + 0.0012, t0 + CUT * (t1 - t0), s1 - 0.0012, t1 - 0.0012];
   const one = sort(d, cell.make !== MAKE.box), burn = cell.lit * Math.max(one.burn, d.chance(0.85) ? 0.5 : 0), look = { ...one.s, make: cell.make, tint: tintIn(name) };
   const over = G - top > 0.62 && hood >= 0.3, w = Math.min(over ? 1.15 : 0.95, W - wide - (over ? 0 : 0.98)), h = w / 3.14, mid = over ? Math.max(u0 + w / 2 + (left ? 0.24 : 0.08), Math.min(u1 - w / 2 - (left ? 0.08 : 0.24), door)) : left ? u1 - 0.12 - w / 2 : u0 + 0.12 + w / 2, y = over ? Math.max(top + 0.26, Math.min(G - h - 0.05, top + 0.3)) : y0 + 1.72;
   if (w > 0.5 && (over || y + h < G - 0.05)) {

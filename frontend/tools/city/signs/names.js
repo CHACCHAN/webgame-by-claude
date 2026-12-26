@@ -45,7 +45,7 @@ window.SHEETS.names = () => {
       const long = [...name].length, die = (i * 7919 + 13) % 97, dark = luma(bg0) < 0.45, white = dark && die % 10 < (i < 64 ? 5 : 6), letters = !white && luma(bg0) < 0.13 && lit > 0;
       // (a dark or loud ground turned round: its colour is the ink then)
       const bg = white ? ['#fbfaf5', '#f7f3e6', '#fdfdfb'][die % 3] : bg0, fg = white ? (luma(bg0) < 0.08 ? '#1a1613' : bg0) : fg0, sub = white ? (luma(sub0) > 0.6 ? bg0 : sub0) : sub0, font = FACE[font0]?.[(die >> 1) % 3] ?? font0;
-      cell('N', i, (i % 11) * 176, Math.floor(i / 11) * 88, 176, 88, { name: `${trade} ${name}`.trim(), bg, lit, make: lit === 0 ? 'plate' : letters ? 'letters' : undefined, floor: floor[0] === 'B' ? -floor[1] : +floor[0] }, () => {
+      cell('N', i, (i % 11) * 176, Math.floor(i / 11) * 88, 176, 88, { name: `${trade} ${name}`.trim(), bg, lit, make: lit === 0 ? 'plate' : letters ? 'letters' : undefined, floor: floor[0] === 'B' ? -floor[1] : +floor[0], ground: bg }, () => {
         const w = 256, h = 128;
         g.scale(176 / w, 88 / h);
         const m = 16, way = (i * 7 + long) % 7, F = floor.replace(/^(\d)F$/, '$1F'), ink = sub === bg ? fg : sub;

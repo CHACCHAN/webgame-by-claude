@@ -82,6 +82,11 @@ export function dyed(out: FrontOut, f: Plane, u: number, r: Region, i: number, o
   return hung(out, `${r}${i}/${best}`, x, z), i + TINT * best;
 }
 const FAMILY = ['red', 'yellow', 'green', 'turquoise', 'blue', 'violet'];
+/** those of a list of pictures that can hang at `u` in a colour no board within nine metres has (all of them, if none can) */
+export function unlike(out: FrontOut, f: Plane, u: number, r: Region, list: readonly number[]): readonly number[] {
+  const near = FAMILY.map((c) => nearest(out, c, f.x(u), f.z(u)) < 9), can = list.filter((i) => tintsOf(r, i).some((t) => { const c = familyOf(r, i + TINT * t); return c < 0 || !near[c]; }));
+  return can.length ? can : list;
+}
 /** who wants to know which fronts ask for a name (`tools/city/shop-names.ts`) */
 export const asked: { by: ((x: number, z: number, kind: number) => void) | null } = { by: null };
 const TILE_M = 2 * SQUARE_M;

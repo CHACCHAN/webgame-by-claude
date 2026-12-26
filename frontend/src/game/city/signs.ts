@@ -44,8 +44,9 @@ export interface SignCell {
   mean: [number, number, number];
   lit: number;
   make: number;
-  /** N: the floor on it (−1: the first below the ground) */
+  /** N: the floor on it (−1: the first below the ground), and the colour of its ground: what one sees from afar, whatever the lettering makes of the mean */
   floor?: number;
+  ground?: string;
 }
 const byRegion: Record<Region, SignCell[]> = { H: [], V: [], W: [], K: [], A: [], E: [], T: [], R: [], N: [], D: [], F: [], U: [], Q: [], C: [], J: [], Y: [], X: [], Z: [], I: [], S: [], P: [], B: [], L: [], G: [], M: [], O: [] };
 /** a white board is lit little brighter than a coloured one is: at one strength for all, the white ones burn out */
@@ -74,7 +75,7 @@ const colourings = new Map<string, readonly number[]>();
 export function tintsOf(r: Region, i: number): readonly number[] {
   const key = r + i, there = colourings.get(key);
   if (there) return there;
-  const { mean, make } = byRegion[r][i], list = [0], seen = [mean], solid = make === MAKE.box || make === MAKE.panel || make === MAKE.plate;
+  const { mean, make, ground } = byRegion[r][i], own = ground ? inLight(ground) : null, list = [0], seen = [mean], solid = make === MAKE.box || make === MAKE.panel || make === MAKE.plate;
   const wrong = (c: Rgb) => {
     const [x, y, z] = c.map(Math.sqrt), most = Math.max(x, y, z), least = Math.min(x, y, z), s = (most - least) / most, d = most - least || 1;
     const hue = most === x ? ((y - z) / d + 6) % 6 : most === y ? (z - x) / d + 2 : (x - y) / d + 4;
@@ -85,7 +86,8 @@ export function tintsOf(r: Region, i: number): readonly number[] {
   for (const t of grey ? [5, 6, 11] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) {
     if (t > 5 && !(solid && (light > 0.5 || light < 0.12))) continue;
     const c = turned(mean, t);
-    if (!grey && (wrong(c) || seen.some((o) => Math.hypot(Math.sqrt(c[0]) - Math.sqrt(o[0]), Math.sqrt(c[1]) - Math.sqrt(o[1]), Math.sqrt(c[2]) - Math.sqrt(o[2])) < 0.16))) continue;
+    if ((!grey && wrong(c)) || (own && wrong(turned(own, t)))) continue;
+    if (!grey && seen.some((o) => Math.hypot(Math.sqrt(c[0]) - Math.sqrt(o[0]), Math.sqrt(c[1]) - Math.sqrt(o[1]), Math.sqrt(c[2]) - Math.sqrt(o[2])) < 0.16)) continue;
     list.push(t), seen.push(c);
   }
   return colourings.set(key, list), list;
@@ -97,13 +99,16 @@ export function signCell(r: Region, i: number): SignCell {
   if (!c) { const own = byRegion[r][i % TINT], mean = turned(own.mean, tintIn(i)); coloured.set(r + i, (c = { ...own, i, mean, lit: (own.lit / evenly(own.mean)) * evenly(mean) })); }
   return c;
 }
+/** a colour of the drawings (#rrggbb) as the light's three shares */
+const inLight = (hex: string) => [1, 3, 5].map((k) => { const v = parseInt(hex.slice(k, k + 2), 16) / 255; return v <= 0.04 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }) as Rgb;
 const families = new Map<string, number>();
 /** which of six colours a sign has from afar (0 red, 2 green, 4 blue, between them yellow, turquoise and violet), −1: none, it is white, black or grey */
 export function familyOf(r: Region, i: number): number {
   const key = r + i, there = families.get(key);
   if (there !== undefined) return there;
-  const [x, y, z] = signCell(r, i).mean.map((v) => Math.sqrt(Math.max(0, v))), most = Math.max(x, y, z), d = most - Math.min(x, y, z);
-  const k = d < 0.2 * most ? -1 : Math.round(most === x ? ((y - z) / d + 6) % 6 : most === y ? (z - x) / d + 2 : (x - y) / d + 4) % 6;
+  const { ground } = byRegion[r][i % TINT], [x, y, z] = (ground ? turned(inLight(ground), tintIn(i)) : signCell(r, i).mean).map((v) => Math.sqrt(Math.max(0, v))), most = Math.max(x, y, z), d = most - Math.min(x, y, z);
+  // (a ground that is nearly black is black)
+  const k = d < 0.2 * most || (ground && most < 0.24) ? -1 : Math.round(most === x ? ((y - z) / d + 6) % 6 : most === y ? (z - x) / d + 2 : (x - y) / d + 4) % 6;
   return families.set(key, k), k;
 }
 
@@ -116,9 +121,9 @@ export function signUv(r: Region, i: number): [number, number, number, number] {
 
 /**
  * How strongly this one of the town's signs burns tonight, from two draws: one in seven is off, one in five has seen better tubes, the
- * others lie between 0.55 and 2.2: a few are so bright that their tubes burn out in the picture, as in any photograph of such a street.
+ * others lie between 0.65 and 2.5: a few are so bright that their tubes burn out in the picture, as in any photograph of such a street.
  */
-export const burns = (a: number, b: number) => (a < 0.14 ? 0 : a < 0.32 ? 0.22 + 0.3 * b : 0.55 + 1.65 * b * b * b);
+export const burns = (a: number, b: number) => (a < 0.14 ? 0 : a < 0.32 ? 0.22 + 0.3 * b : 0.65 + 1.85 * b * b * b);
 
 type Uv = [number, number, number, number];
 const third = (x: number, y: number, w: number, h: number): Uv => [THIRD + x / 2048, 1 - (y + h) / 2048, THIRD + (x + w) / 2048, 1 - y / 2048];
