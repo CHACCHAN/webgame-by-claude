@@ -1,7 +1,7 @@
 import { reflectBarriers, showBarriers, type BarrierSurvey } from './barrierReflection';
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, TempNode, type NodeBuilder } from 'three/webgpu';
-import { Fn, If, Loop, cameraViewMatrix, cameraWorldMatrix, clearcoat, context, clearcoatNormalView, clearcoatRoughness, dot, exp, float, getDistanceAttenuation, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, select, smoothstep, specularColor, specularColorBlended, specularF90, uniform, vec3, vec4, vertexColor } from 'three/tsl';
+import { Fn, If, Loop, cameraViewMatrix, cameraWorldMatrix, clearcoat, context, clearcoatNormalView, clearcoatRoughness, cos, dot, exp, float, getDistanceAttenuation, log2, materialOpacity, max, min, mix, normalView, normalize, pmremTexture, positionView, positionViewDirection, positionWorld, pow, renderGroup, roughness, select, sin, smoothstep, specularColor, specularColorBlended, specularF90, uniform, vec3, vec4, vertexColor } from 'three/tsl';
 import { renderTable } from './renderTable';
 import { LAND, groundLight, type Preset } from './Environment';
 import { cityFronts, cityGlow, cityOpen } from './cityLight';
@@ -349,7 +349,16 @@ class SurroundingsNode extends TempNode {
           // (walked through the pictures as through a depth buffer: followed in three steps, whatever stood before something far away, a rock shed's posts,
           // a balcony, a sign on its pole, was torn into steps and doubled, 12-26)
           const found: N = probeTrace(P, dir, null, true).toVar();
-          image.assign(mix(image, probeLight(P, dir, found.x, max(sharp, found.y), true), share));
+          if (coat) {
+            // (orange peel, `steel.peel`: four looks round the mirror direction)
+            const across: N = normalize(dir.cross(vec3(0.31, 0.95, 0.07))).toVar(), up: N = across.cross(dir).toVar(), spin: N = grain().toVar(), seen: N = vec3(0).toVar();
+            const width: N = max(max(sharp, found.y), log2(max(peel, 1e-5)).add(8.8)).toVar();
+            Loop({ start: 0, end: 4, name: 'dimple', type: 'int', condition: '<' } as never, ({ dimple }: Record<string, N>) => {
+              const turn: N = float(dimple).add(spin).mul(Math.PI / 2).toVar(), out: N = float(dimple).mul(2).mod(4).add(spin).add(float(dimple).div(2).floor()).div(4).sqrt().mul(peel);
+              seen.addAssign(probeLight(P, normalize(dir.add(across.mul(cos(turn).mul(out))).add(up.mul(sin(turn).mul(out)))), found.x, width, true));
+            });
+            image.assign(mix(image, seen.div(4), share));
+          } else image.assign(mix(image, probeLight(P, dir, found.x, max(sharp, found.y), true), share));
           // (a drop is a small round mirror: nearly all that is round the car, on every one; steep at its rim, so it sends back more than the coat)
           If(beads.w.greaterThan(0), () => {
             image.assign(mix(image, probeLight(P, normalize(dir.add(beads.xyz)), float(30), float(6.5), true).mul(DROP), beads.w));
@@ -539,8 +548,17 @@ function surroundings(): SurroundingsNode | null {
 const DROP = 0.5;
 /** normals fanned across a steel sheet's grain, and how far (the tangent of the farthest; live as `game.steel`) */
 const BRISTLES = 8;
-export const steel = { fan: 0.4 };
+export const steel = {
+  fan: 0.4,
+  /**
+   * How far a clear coat's fine waves throw its mirror image about (radians, to either side). No car's paint is a mirror: it comes from the
+   * line with orange peel, dimples of some millimetres that lean by a quarter of a degree, and is polished and washed after that. Of a
+   * sign over the street a bonnet shows the place and the colours in photographs, never the lettering. (A pane is flat.)
+   */
+  peel: 0.006,
+};
 const fan: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => steel.fan);
+const peel: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => steel.peel);
 /** one over the most light a coat's image sends back (1: as bright as white) */
 const RIM = 0.4, RIM_NIGHT = 3.5;
 /** one over the most of a softbox a pane sends back */
