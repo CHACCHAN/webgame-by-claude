@@ -514,6 +514,8 @@ const GUTTER: Profile = [[0, 0], [0.14, 0.006], [0.14, -0.3], [0.64, -0.3], [0.6
 const GUTTER_TO_WALL: Profile = [[0.78, 0.012], [1.04, 0.02]];
 /** where a wall's face starts, and how far it leans back per metre of height (1 : 0.3) */
 const WALL_FOOT = 0.95, BATTER = 0.3;
+/** tufts of grass in a square metre of a cutting's face, at the places where they stand thickest (`sowFaces`, `nearGrass.ts`) */
+const TUFTS: Record<SlopeWork, number> = { block: 0.3, cast: 0.1, mortar: 0.35, frame: 0.3, planted: 3.4, net: 0.6 };
 
 /**
  * Even with every vertex of the roadbed buried, a 4 m grid diagonal can run up through the gutter and
@@ -889,6 +891,15 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
         const before = works[k - 1], after = works[k + 1];
         if (before && lip(before.work) < out) capEnd(from, 1, topOut(from) - out);
         if (after && lip(after.work) < out) capEnd(to, -1, topOut(to) - out);
+      }
+      // what takes hold on it
+      if (rs.opts.strips) {
+        const points: number[] = [], up = 7;
+        for (const s of part) for (let j = 0; j < up; j++) {
+          const h = lerp(0.12, Math.max(0.2, hAt(s) - 0.12), j / (up - 1));
+          points.push(...face(s, h, rough(work) ? lumps(slope, side, s, h, hAt(s)) : 0).toArray());
+        }
+        rs.strips.push({ side, wall: true, rows: part, cols: up, out: new Float32Array(points.length / 3), at: new Float32Array(points), face: TUFTS[work] });
       }
       // where one kind of work ends against the next stands a strip of concrete
       if (k > 0 && hAt(from) > 0.9) {

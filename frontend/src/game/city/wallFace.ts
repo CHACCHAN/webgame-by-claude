@@ -486,8 +486,9 @@ export function nearWall(look: WallLook) {
         const round: N = clamp(lx1.div(size.max(0.05)), 0, 1).mul(0.5).add(0.7).toVar(), stands: N = some.mul(clamp(sill.add(high).sub(gy).div(pv).add(0.5), 0, 1)).toVar();
         seen.assign(mix(seen, hue.mul(from.add(faint).mul(0.35)).mul(round), stands)), hang(hue.mul(round).mul(0.8), stands);
       }
-      // curtains: to the sides or half across, a net all over; in offices blinds let down some way
-      const cloth: N = mix(step(part.mul(1.4).sub(0.25), aside), step(head.sub(head.sub(sill).mul(part.mul(0.85).add(0.1))), gy), office).mul(drawn).toVar();
+      // curtains: to the sides, more to one than to the other, or half across, a net all over; in offices blinds let down some way
+      const gap: N = abs(gx.sub(m0.add(m1).mul(0.5)).div(m1.sub(m0).mul(0.5)).sub(fract(part.mul(11.9)).sub(0.5).mul(1.1)));
+      const cloth: N = mix(step(part.mul(1.4).sub(0.2), gap), step(head.sub(head.sub(sill).mul(part.mul(0.85).add(0.1))), gy), office).mul(drawn).toVar();
       const slats: N = sin(gy.mul(mix(float(78), float(130), third))).mul(0.2).mul(smoothstep(0.03, 0.008, pv)), folds: N = sin(gx.mul(34).add(part.mul(20)).add(sin(gx.mul(11)).mul(1.6))).mul(0.17);
       const fold: N = mix(folds, slats, office).add(0.84).toVar();
       const linen: N = mix(mix(vec3(0.7, 0.67, 0.6), mix(vec3(0.5, 0.42, 0.33), vec3(0.4, 0.45, 0.42), step(0.5, third)), step(0.62, part).mul(float(1).sub(office))), vec3(0.6, 0.6, 0.58), office).mul(fold);

@@ -27,7 +27,7 @@ const OFTEN: Record<SlopeWork, readonly [number, number, number]> = {
   cast: [3, 2.6, 1.2],
   mortar: [1.4, 2, 2.8],
   frame: [0, 0.9, 3],
-  planted: [0, 0.6, 2],
+  planted: [0, 0.5, 1.5],
   net: [0, 1.6, 2.7],
 };
 /** the highest a wall of that kind is built here (m) */

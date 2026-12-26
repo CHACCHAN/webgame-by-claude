@@ -1,5 +1,6 @@
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { abs, attribute, clamp, float, floor, fract, fwidth, max, min, mix, normalMap, normalWorldGeometry, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { grain } from './grain';
 import { footprint, litter, numbers } from './litter';
 import { layerOf, naturePhotos, photo, photoConcrete } from './naturePhotos';
 import { HEIGHT_FLOOR, layerTexture } from './surfaceTextures';
@@ -133,14 +134,16 @@ export function weatheredConcrete(kind: WeatheredKind): MeshStandardNodeMaterial
       // one picture a pixel, chosen by its number: mortar, the rock, or what grows in a planted field
       const mortar = layerOf('sprayed'), stone = layerOf('crag'), beds = layerOf('strata'), turf = layerOf('grass'), earth = layerOf('bank');
       const other = step(0.5, fract(part.mul(7.3))), tuft = texture(macro, at.div(vec2(2.9, 2.3)).add(own.xy.mul(3))) as unknown as Vec4;
-      // (grass takes hold in all of them and leaves the soil bare in patches, most where water runs: whole fields of soil
-      // beside whole fields of grass were a chessboard)
-      const grown = step(own.y.mul(0.13).add(0.33), tuft.g.mul(0.62).add(tongue.a.mul(0.2)).add(slow.b.mul(0.18)));
-      const dry = line(0.36, 0.66, tuft.r.mul(0.6).add(own.w.mul(0.4)));
+      // (what grows there is sown, `sowFaces` in `nearGrass.ts`; this is the soil under it and, beyond the sixty metres of the blades,
+      // what they come to. Its patches have no edge: grass thins out over a pace. Sharp ones on a lawn's green were a carpet in
+      // camouflage)
+      const cover = tuft.g.mul(0.5).add(tongue.a.mul(0.18)).add(slow.b.mul(0.16)).add(grain().sub(0.5).mul(0.22)).sub(own.y.mul(0.13)) as Float;
+      const grown = step(0.3, cover);
+      const dry = line(0.3, 0.7, tuft.r.mul(0.6).add(own.w.mul(0.4)));
       const pick = (a: number, b: number, c: number, d: number, e: number) => mix(mix(float(a), mix(float(b), float(c), grown), planted), mix(float(d), float(e), other), rock) as Float;
       const seen = photo(at, pick(mortar.index, earth.index, turf.index, stone.index, beds.index), pick(mortar.metres, earth.metres, turf.metres, stone.metres * 1.5, beds.metres * 1.6), { turn: 0.03, cells: 1.15 });
-      // (the rock's pictures are of a sunlit face, a mountain's under a wood is darker; a slope's grass is no lawn)
-      col = seen.colour.mul(seen.open.mul(0.4).add(0.6)).mul(mix(mix(vec3(1), mix(vec3(0.62, 0.63, 0.6), mix(vec3(0.62, 0.55, 0.44), vec3(1.02, 0.74, 0.5), dry), grown), planted), mix(vec3(0.62, 0.64, 0.66), vec3(0.78, 0.8, 0.8), other), rock)).mul(mix(float(1), mix(float(0.78), 1.18, own.z), ownWeight)) as unknown as Vec3;
+      // (the rock's pictures are of a sunlit red one; what is cut beside our passes is a grey brown. A slope's grass is no lawn)
+      col = seen.colour.mul(seen.open.mul(0.4).add(0.6)).mul(mix(mix(vec3(1), mix(vec3(0.5, 0.56, 0.78), mix(vec3(0.5, 0.46, 0.8), vec3(0.86, 0.6, 1.25), dry), grown), planted), mix(vec3(0.5, 0.66, 0.92), vec3(0.76, 0.84, 0.98), other), rock)).mul(mix(float(1), mix(float(0.78), 1.18, own.z), ownWeight)) as unknown as Vec3;
       normal = vec3(seen.slope.mul(0.5).mul(mix(float(1), 1.5, max(rock, planted))).add(0.5), 1) as unknown as Vec3;
       height = seen.height;
     } else {
@@ -225,7 +228,9 @@ export function weatheredConcrete(kind: WeatheredKind): MeshStandardNodeMaterial
     crust = until(reach.mul(0.3) as Float, reach as Float, below).mul(run.g.mul(0.5).add(0.55)) as Float;
     // … thin runs further down, thinning out
     crust = max(crust, line(0.52, 0.74, run.r).mul(line(0.35, 0.65, tongue.b)).mul(0.6).mul(until(1, 5, below))) as Float;
-    const foot = until(0.35, 1.15, at.y.add(run.a.sub(0.5).mul(0.8)) as Float);
+    // (how high the damp climbs is another matter every few metres, and in every field of a frame)
+    const climb = slow.a.sub(0.5).mul(1.7).add(tongue.g.sub(0.5).mul(1.3)).add(kind === 'shotcrete' ? own!.x.sub(0.5).mul(0.8) : 0);
+    const foot = until(0.35, 1.15, at.y.add(run.a.sub(0.5).mul(0.55)).add(climb) as Float);
     soil = foot.mul(0.75) as Float;
     const hollow = until(0.16, 0.42, height);
     const wetSide = line(0.44, 0.62, slow.g.mul(0.7).add(run.a.mul(0.3)).add(foot.mul(0.16))).mul(wetland.mul(0.9).add(0.1));
@@ -237,7 +242,8 @@ export function weatheredConcrete(kind: WeatheredKind): MeshStandardNodeMaterial
       const under = min(fract(g.x.add(g.y)).oneMinus(), fract(g.x.sub(g.y))).mul(TILE / BLOCKS);
       lime = until(0.02, 0.34, under as Float).mul(line(0.6, 0.78, run.b)).mul(line(0.5, 0.68, tongue.g)) as Float;
     } else {
-      moss = clamp(foot.mul(wetSide).add(hollow.mul(wetSide).mul(0.6)), 0, 1).mul(planted.oneMinus()) as Float;
+      const taken = line(0.3, 0.62, own!.y.mul(0.5).add(slow.b.mul(0.55)));
+      moss = clamp(foot.mul(wetSide).add(hollow.mul(wetSide).mul(0.6)).mul(taken.mul(0.85).add(0.15)), 0, 1).mul(planted.oneMinus()) as Float;
       // under each beam and the coping it stays dark, on each beam soil gathers and the first moss
       const storey = at.y.sub(BEAM).div(STOREY), rise = fract(storey).mul(STOREY);
       const which = floor(storey), last = beams(tall(at, below)).sub(1);
