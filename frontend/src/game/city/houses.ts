@@ -13,6 +13,8 @@ import type { Relief } from './relief/parts';
 import { coping, guardrail, eaves, rooftop, type Pitch } from './relief/roofs';
 import { buried, dress, homely, machineAt, planHome, vending, type Land, type Side } from './homes';
 import { addMasts } from './redlamps';
+import { crown, glassStrip, seenFrom, sideBoard } from './bigBoards';
+import { addHut, hutOf } from './huts';
 import { boxOf, roofPlan, type RoofPart } from './roofPlan';
 import { CASE, MAKE } from './signs';
 import { Plane, frontSigns, hasFront, streetFront } from './shops';
@@ -35,8 +37,9 @@ export class Walls {
   }
   /** a wall from a to b (outside on the left), between two heights at either end; `v0` = the storeys' zero */
   add(ax: number, az: number, bx: number, bz: number, y0: number, y1a: number, y1b: number, zero: number, u0: number, L: number, f: Face) {
-    const l = Math.hypot(bx - ax, bz - az);
+    const l = Math.hypot(bx - ax, bz - az), lift = f.lift && f.has & HAS.home ? f.lift : 0;
     if (l < 0.05 || (y1a <= y0 && y1b <= y0)) return;
+    zero += lift;
     const nx = (bz - az) / l, nz = -(bx - ax) / l, o = this.count, Ha = y1a - zero, Hb = y1b - zero;
     // (seen from outside b is on the left: u runs from b to a)
     const ub = u0, ua = u0 + l, [bays, storeys] = packed(f);
@@ -45,7 +48,7 @@ export class Walls {
     for (let i = 0; i < 4; i++) {
       this.nor.push(Math.round(127 * nx), 0, Math.round(127 * nz), 0);
       this.face.push4(f.front, f.seed, bays, storeys);
-      this.grid.push4(f.ground, f.storey, f.has, f.colour);
+      this.grid.push4(f.ground - lift, f.storey, f.has, f.colour);
     }
     this.index.push3(o, o + 1, o + 2);
     this.index.push3(o, o + 2, o + 3);
@@ -118,6 +121,8 @@ export interface Board {
   x0?: number;
 }
 export interface Face {
+  /** m the ground before this wall lies over the house's zero, where its windows down there are the lower for it (`buried`) */
+  lift?: number;
   front: number;
   seed: number;
   bays: number;
@@ -182,6 +187,8 @@ export function lookOf(b: Building, seed: number, life: number, A: number): Look
       break;
     case USE.flats:
       front = b.build === 0 || (n <= 2 && A < 260) ? (d.chance(0.35) ? FRONT.mortar : FRONT.siding) : d.chance(0.16) ? FRONT.small : FRONT.flats;
+      // (a wing of a storey or two at the foot of a block, which the survey counts as high as the block: of the block's own kind, no cottage)
+      if (b.storeys > 3 && n <= 2 && b.build !== 0 && front !== FRONT.flats) front = FRONT.small;
       balcony = front === FRONT.flats, bay = balcony ? d.range(5.6, 7.2) / 2 : 2.9, extra = 0.2;
       break;
     case USE.mixed:
@@ -195,7 +202,8 @@ export function lookOf(b: Building, seed: number, life: number, A: number): Look
       front = A > 900 && n >= 5 ? FRONT.store : FRONT.mixed, bay = d.range(2.4, 4.2), extra = 0.8;
       break;
     case USE.school: case USE.public:
-      front = b.use === USE.public && n > 6 ? FRONT.office : FRONT.school, bay = d.range(2.8, 3.8), extra = 0.3;
+      // (a hospital's wing, a ward's office, a university's house of laboratories are office houses as often as not; a school is a school)
+      front = b.use === USE.public && n > 6 ? FRONT.office : n >= 3 && hash(seed, 78) < (b.use === USE.public ? 0.55 : n >= 5 ? 0.45 : 0.12) ? (hash(seed, 79) < 0.3 ? FRONT.ribbon : hash(seed, 79) < 0.75 ? FRONT.office : FRONT.mixed) : FRONT.school, bay = d.range(2.8, 3.8), extra = 0.3;
       break;
     case USE.factory: case USE.works: case USE.transport:
       front = b.use === USE.transport && A > 1500 ? FRONT.concrete : FRONT.works, bay = d.range(3.4, 5);
@@ -224,6 +232,8 @@ const seedOf = (b: Building) => Math.imul(b.ring[0] + 7919 * b.ring[1], 31) + b.
 /** … by itself, as `addBuilding` builds it */
 export const lookFor = (b: Building, life: number) => lookOf(b, seedOf(b), life, Math.abs(area2(b.ring.map((v) => v / 100))) / 2);
 
+/** how many of a kind of front are lit from outside by night, on a wide street in a quarter that lives by night */
+const WASHED: Partial<Record<number, number>> = { [FRONT.store]: 1.2, [FRONT.hotel]: 0.6, [FRONT.office]: 0.24, [FRONT.ribbon]: 0.24, [FRONT.mixed]: 0.2, [FRONT.curtain]: 0.12 };
 /** may have shops along the street */
 const trades = (b: Building) => b.use === USE.shop || b.use === USE.mixed || b.use === USE.office || b.use === USE.hotel;
 /** what one wall of it shows */
@@ -243,6 +253,11 @@ function faceOf(l: Look, w: Wall, L: number, b: Building, corners = 0): Face {
   if (l.balcony && L > 5 && w.gap >= 3) has |= HAS.balcony;
   if (seen && !(has & (HAS.shop | HAS.shutter | HAS.lobby)) && b.build !== 3) has |= HAS.home;
   if (street && l.storeys > 2 && b.use !== USE.house && b.use !== USE.flats) has |= HAS.street;
+  // (who wants to be seen across a wide street has his front lit: a department store and a hotel as a rule, an office house now and then)
+  const from = street ? seenFrom(w) : 0;
+  if (from >= 4 && L > 5 && front !== FRONT.blank && !l.balcony && hash(seed, 93) < (WASHED[front] ?? 0) * (0.3 + l.life) * (from >= 5 ? 1 : 0.6)) has |= HAS.washed;
+  // (an office house has its tenant's name over the door and nothing on its panes: taverns and schools take the floors over shops)
+  if (has & HAS.shop && l.storeys <= 11 && (b.use !== USE.office || hash(seed, 94) < 0.4)) has |= HAS.trade;
   let clad = l.clad;
   if (front === FRONT.blank) {
     const skin = skinOf(b, l);
@@ -291,6 +306,15 @@ function halls(b: Building, l: Look, faces: Face[], len: number[]) {
   const open = faces.map((_, i) => i).filter((i) => b.walls[i].gap >= 5 && len[i] > 8 && faces[i].front !== FRONT.blank && faces[i].front !== FRONT.gallery), one = b.use === USE.flats ? open.reduce((p, i) => (p < 0 || len[i] > len[p] ? i : p), -1) : -1;
   for (const i of open) if (one < 0 || i === one) faces[i].has = (faces[i].has & ~HAS.home) | HAS.lobby;
 }
+/** A house has one way in, on the wall that lies best to a street (a tower a second one across from it); its other walls have windows down there. Changes `faces`. */
+function wayIn(b: Building, l: Look, faces: Face[], len: number[]) {
+  const list = faces.map((_, i) => i).filter((i) => faces[i].has & HAS.lobby), good = (i: number) => (b.walls[i].set <= 2 ? 12 * b.walls[i].street : 0) + 3 * b.walls[i].gap + Math.min(len[i], 24);
+  // (in a block of a few storeys with open galleries one walks up to one's own door, on the ground floor as over it)
+  if (l.storeys <= 5) for (const i of list.filter((i) => faces[i].front === FRONT.gallery)) (faces[i].has = (faces[i].has & ~HAS.lobby) | HAS.home), list.splice(list.indexOf(i), 1);
+  if (list.length < 2) return;
+  list.sort((p, q) => good(q) - good(p));
+  for (const i of list.slice(l.storeys >= 20 && b.use !== USE.flats ? 2 : 1)) faces[i].has = (faces[i].has & ~HAS.lobby) | HAS.home;
+}
 /** a wall that is as the building's front after all */
 const asFront = (face: Face, l: Look) => {
   face.front = l.front, face.has &= ~HAS.blank & (HAS.skin - 1), Object.assign(face, cladded(l.clad));
@@ -306,6 +330,8 @@ export interface HouseOut {
   /** the light its shops and signs throw on the street (`shops.ts`, GLOW numbers each) */
   glows: number[];
   names: Map<string, number[]>;
+  /** how high the houses round it stand (m over the sea; 0: open) */
+  roof?: (x: number, z: number) => number;
   /** a great screen hangs on this wall: no other signs there */
   taken?: (f: Plane) => boolean;
   /** where loose things may stand before it (`things/`) */
@@ -324,6 +350,12 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   const n = b.ring.length / 2, P = b.ring.map((v) => v / 100), A = Math.abs(area2(P)) / 2;
   const seed = seedOf(b), l = lookOf(b, seed, life, A);
   const zero = b.base / 10, top = zero + b.height / 10, d = new Dice(seed ^ 0x51ed);
+  // (what is no house: a shaft, a shed, a pump room …)
+  const hut = hutOf(b, A, b.height / 10, seed);
+  if (hut) {
+    const wide = b.walls.map((_, i) => Math.hypot(P[2 * ((i + 1) % n)] - P[2 * i], P[2 * ((i + 1) % n) + 1] - P[2 * i + 1])), at = (i: number) => new Plane(P[2 * i], P[2 * i + 1], P[2 * ((i + 1) % n)], P[2 * ((i + 1) % n) + 1], zero, Math.max(0.01, wide[i]));
+    return addHut(out, hut, P, wide, b.walls, near ? b.walls.map((_, i) => at(i)) : [], zero, b.height / 10, seed, b.walls.map((w) => w.gap));
+  }
   const over = b.build === 3, foot = over ? zero + 5 : zero - 1.2;
   const pitched = !b.roofs.length && l.storeys <= 3 && b.height < 115 && (l.front === FRONT.siding || l.front === FRONT.mortar);
   const parapet = pitched || b.roofs.length ? 0 : l.storeys <= 2 ? 0.35 : 0.9;
@@ -335,7 +367,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     if (pitched) faces[i].eaves = true;
   }
   flatsWalls(b, l, P, len, faces);
-  halls(b, l, faces, len);
+  halls(b, l, faces, len), wayIn(b, l, faces, len);
   // near the player the ground floors along the streets are built, not drawn: the wall starts over them
   const starts: number[] = Array(n).fill(foot), planes: Plane[] = [], shops: boolean[] = Array(n).fill(false), tops = near ? wallTops(b, P, len, zero, top) : [], masts: Side['mast'][] = [], signs: Side['signs'][] = [];
   if (near) for (let i = 0; i < n; i++) {
@@ -359,6 +391,24 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     starts[i] = zero + l.ground, faces[i] = { ...faces[i], has: faces[i].has & ~(HAS.shop | HAS.shutter | HAS.lobby) };
   }
   if (near) buried(planes, faces, near);
+  // (what a side wall shows over the neighbour's roof, seen along the avenue)
+  if (near && !over && !pitched && out.roof) for (let i = 0; i < n; i++) {
+    const w = b.walls[i];
+    if (!shops[i] && w.gap >= 5 && (faces[i].front === FRONT.blank || faces[i].front === FRONT.store)) {
+      const o = out.walls.count;
+      const used: number[][] = [], take = (...r: number[]) => void used.push(r);
+      crown(out, planes[i], l, w, tops[i] - zero, take);
+      glassStrip(out, planes[i], l, w, tops[i] - zero, (a, c, y, z) => used.every(([p, q, r, s]) => c < p || a > q || z < r || y > s), take);
+      if (out.relief && out.walls.count > o) signs[i] = [...(signs[i] ?? []), ...hangs(out.walls, o, planes[i])];
+      continue;
+    }
+    if (w.gap > 4 || w.street > 2 || len[i] < 3.4 || (faces[i].front !== FRONT.blank && w.gap > 2)) continue;
+    const after = b.walls[(i + 1) % n], before = b.walls[(i + n - 1) % n], street = Math.max(after.set <= 2 ? after.street : 0, before.set <= 2 ? before.street : 0);
+    if (street < 3) continue;
+    const f = planes[i], o = out.walls.count;
+    sideBoard(out, f, l, street, tops[i] - zero, (after.set <= 2 ? after.street : 0) >= (before.set <= 2 ? before.street : 0), (u) => Math.max(...[1, 2.6, 5].map((q) => out.roof!(f.x(u, q), f.z(u, q)))) - zero);
+    if (out.relief && out.walls.count > o) signs[i] = [...(signs[i] ?? []), ...hangs(out.walls, o, f)];
+  }
   const plan = near && homely(b, l) ? planHome(b, l, planes, faces, near) : null, sides: Side[] = [];
   const relief = near ? out.relief : undefined, age = ageOf(b, l);
   const pitches: Pitch[] = [];
@@ -467,7 +517,7 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
       for (let k = 0; k < n; k++) {
         const q = (k + 1) % n, ex = P[2 * q] - P[2 * k], ez = P[2 * q + 1] - P[2 * k + 1], el = len[k] || 1, dot = (ex * dx + ez * dz) / el;
         if (dot < 0.7) continue;
-        const t = Math.min(1, Math.max(0, ((mx - P[2 * k]) * ex + (mz - P[2 * k + 1]) * ez) / el / el)), dist = Math.hypot(P[2 * k] + ex * t - mx, P[2 * k + 1] + ez * t - mz) - dot;
+        const t = Math.min(1, Math.max(0, ((mx - P[2 * k]) * ex + (mz - P[2 * k + 1]) * ez) / el / el)), px = P[2 * k] + ex * t - mx, pz = P[2 * k + 1] + ez * t - mz, dist = Math.sqrt(px * px + pz * pz) - dot;
         if (dist < best) (best = dist), (f = k);
       }
       if (!near && hidden(b, f) && beside === undefined) continue;
@@ -486,6 +536,8 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
         coping(out.solids, edge, y[i] + rim, COPE, 0.22), guardrail(out.relief, edge, y[i] + rim, l, y[i] - zero, ageOf(b, l));
       }
       if (near && beside === undefined && best < 0.6 && L > 1.3) sides.push({ f: new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), w: b.walls[f], face, shop: shops[f], top: Math.min(y[i], y[j]) - zero, mast: masts[f] });
+      // (a big house's upper part without windows carries boards towards the square before it)
+      if (near && beside !== undefined && level && !face.storeys && !l.high && L > 14 && y[i] - beside > 5.5 && b.walls[f].gap >= 5) crown(out, new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), l, b.walls[f], y[i] - zero, undefined, beside - zero + 0.5);
       out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], beside !== undefined ? beside - 0.1 : best > 0.6 && b.build !== 3 ? zero - 1.2 : starts[f], y[i] + rim, y[j] + rim, zero, 0, L, face);
     }
     if (near && out.relief && level && wide > 40 && b.build !== 3) {

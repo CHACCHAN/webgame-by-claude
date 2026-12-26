@@ -209,12 +209,16 @@ export function triangulate(tile: Pick<Tile, 'mid' | 'borders'>, h: Relief, o: G
     }
   };
   const borders = o.drops?.borders ?? tile.borders;
+  /** stretches of a border that has no heights of its own: its ends, its two kinds, the points put in between */
+  const between: { p: number; q: number; sides: [number, number][]; inner: number[] }[] = [];
   for (const b of borders) {
     const n = b.pts.length / 2, kinds = (b.left << 5) | b.right;
     let run = 0;
     for (let k = 0; k + 1 < n + (b.closed ? 1 : 0); k++) {
       const m = (k + 1) % n;
+      const first = edges.length;
       segment(b.pts[2 * k], b.pts[2 * k + 1], b.pts[2 * m], b.pts[2 * m + 1], kinds, 0, b.y ? 75 : 55, run);
+      if (!b.y && edges.length > first + 2) between.push({ p: edges[first], q: edges[edges.length - 1], sides: [[b.left, b.right], [b.right, b.left]], inner: edges.slice(first + 2).filter((_, i) => i % 2 === 0) });
       run += Math.hypot(b.pts[2 * m] - b.pts[2 * k], b.pts[2 * m + 1] - b.pts[2 * k + 1]);
     }
     if (b.y) for (let k = 0; k < n; k++) {
@@ -226,6 +230,18 @@ export function triangulate(tile: Pick<Tile, 'mid' | 'borders'>, h: Relief, o: G
         const v = y - ys[p] + (o.flat ? 0 : raiseAt(a, c) * 100), q = p * 32 + a, now = told.get(q);
         told.set(q, now === undefined ? v : Math.max(now, v));
       }
+    }
+  }
+  // (where such a stretch goes from one wall's foot to another's, the land's own height between them is that of the bank over the wall: the points in between stood
+  // out of the floor there as a free wedge, metres high)
+  for (const { p, q, sides, inner } of between) for (const [a, c] of sides) {
+    const tp = told.get(p * 32 + a), tq = told.get(q * 32 + a), L = Math.hypot(xs[q] - xs[p], zs[q] - zs[p]) || 1;
+    if (tp === undefined || tq === undefined || L > 1200) continue;
+    const land = o.flat ? 0 : raiseAt(a, c) * 100;
+    if (Math.max(Math.abs(tp - land), Math.abs(tq - land)) < 100) continue;
+    for (const i of inner) {
+      const t = Math.hypot(xs[i] - xs[p], zs[i] - zs[p]) / L, v = (ys[p] + tp) * (1 - t) + (ys[q] + tq) * t - ys[i];
+      if (!told.has(i * 32 + a) && Math.abs(v - land) > 50) told.set(i * 32 + a, v);
     }
   }
   // the lattice points the land needs: coarse ones everywhere, finer ones where the coarser would miss it

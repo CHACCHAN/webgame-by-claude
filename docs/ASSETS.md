@@ -257,6 +257,9 @@ channel encodes room IDs. The hotel reflection texture is projected from the geo
 spans and house connections are generated in `townWires.ts`. Both pole types use the same attachment points. If
 both files fail, their wires are left out too. The four files are requested only for Kirifuri (the plain pole for Oboro too, at quality ultra).
 
+What stands in the village's yards and beside its hotel (2026-12-26: sheds, oil tanks, fences, washing poles, roofs for cars, kitchen gardens, the hotel's
+water and gas tanks, duct and outdoor units) is generated in `render/villageYards.ts`, without a texture.
+
 The roadside's modules (2026-11-11; `tools/blender/roadside/<id>.py` → `node tools/blender-models.cjs roadside`
 → `frontend/public/models/roadside/*.glb`, laid along the road by `render/roadside.ts`): guardrail span (W-beam, splice,
 post), its end terminal, delineator, gutter grating, rockfall fence bay. Own geometry, no textures; dimensions from the
@@ -436,6 +439,7 @@ and junctions. No model, texture or photograph of any survey is in the game.
 | `side.webp` | small square signs, panels that cover a storey, paper lanterns, the cloths on lamp posts | same, same dishes |
 | `glass.webp` | what the businesses upstairs have on their windows: printed film, cut letters, frosted bands, sheets of flats to let; the alpha says how much of the pane is covered | same (`tools/city/signs/glass.js`), same dishes |
 | `public/city/shops/*` | the 16 shops and 8 halls as they stand behind the glass near the eye, with their light baked in, people in them and two sets of things for each shop's window (`rooms_fronts.py`) (`rooms.bin.gz`: faces; `goods.webp`, `prints.webp`, `surfaces.webp`, `people.webp`: what is painted on them); quality ultra on WebGPU | own Blender models, Cycles: `tools/blender/city/shop_models.py`, packed by `shop_pack.py`; the people are the town's own (`tools/city/room-people.ts` stills them, `room_people.py` paints them) |
+| `big.webp` | the avenues' big boards: 16 for roofs, 8 as tall as two storeys, 2 bands along a front, 8 square ones; every firm and drink invented | same (`tools/city/signs/big.js`), same dishes, two with the game's own course pictures (`public/img/courses`) |
 | `boards.webp` | the blue guide signs and the junctions' names, from the data's own index | `tools/city/boards.cjs` |
 | `rooms.webp` | the rooms behind the windows: 16 shops, 8 offices, 16 homes, 8 more halls; in the last two rows, with alpha, what stands at the shops' windows | own Blender models, Cycles: `tools/blender/city/interiors.py` (people as above) (sheet: `docs/visuals/city/rooms.jpg`) |
 | `rooms-upper.webp` | the 8 offices and 16 homes at twice the size, for quality ultra | the same (`--only <their names> --samples 28`, then `rooms_pack.py` writes it) |
