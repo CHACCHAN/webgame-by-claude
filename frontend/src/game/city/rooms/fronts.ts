@@ -57,7 +57,7 @@ export const WHITE = [189, 268, 34, 17, 30, 38, 98, 44, 320, 30, 29, 416, 94, 16
  * How much stronger or weaker than its picture a room is on the street's: that has one exposure for all. By night the eye gives a dim one most of
  * the difference back; by day a café is a dark hole beside a convenience store, which has ten times its light.
  */
-export const strengthOf = (cell: number, day: boolean) => (day ? Math.min(1.4, (WHITE[cell] / 280) ** 0.6) : Math.min(1.05, Math.max(0.6, (WHITE[cell] / 80) ** 0.25)));
+export const strengthOf = (cell: number, day: boolean) => (day ? Math.min(1.05, Math.max(0.11, 0.75 * (WHITE[cell] / 280) ** 0.6)) : Math.min(1.05, Math.max(0.6, (WHITE[cell] / 80) ** 0.25)));
 
 /** cd/m²: how bright a shopping street is by night, all it shows a window taken together: that much falls on what stands behind it with its dark side to the street (`interiors.py` STREET: the cards have it in their pictures) */
 export const STREET = 8;

@@ -39,7 +39,7 @@ const FINISH = [[0.85, 0, 0], [0.5, 0, 0.045], [0.3, 0, 0.05], [0.1, 0, 0.05], [
 const GOODS = 255, PRINTS = 254, REPEAT = 32, LAMP = 11;
 
 /** live numbers for a probe (`game.city.rooms.live`): 0: the pictures everywhere; how much of the sky before the window comes in by day; from how many metres on the least seen third of a room's faces is left out, and the next */
-export const ROOMS = { show: 1, reach: REACH, sky: 0.42, mirror: 1, fewer: [10, 18] };
+export const ROOMS = { show: 1, reach: REACH, sky: 0.52, mirror: 1, fewer: [10, 18] };
 
 /** per room in the picture: where its glass begins (from the mesh's place) + its first face + `ROW` × which of its lamps are not on (`fronts.ts` `OUT`); the way along + where its part of the front begins and how wide it is; room → front: ×, +, up ×, the front's height; the ceiling's light, what else shines; where the eye is before it (along, up, off) + the cell of its picture + 32 × which of its groups are there + `COAT` × what its walls and its floor are painted */
 const ROWS = 5;

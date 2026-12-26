@@ -6,10 +6,10 @@ import { PANE, glaze } from '../glazing';
 import { Walls } from '../houses';
 import { Dice, STUFF, Solids, paint } from '../mesh';
 import ROOMS from '../rooms.json';
-import { Plane, hallOf } from '../shops';
+import { Plane, apart, depthAt, hallOf, roomOf } from '../shops';
 import { HALL, SHOP } from '../signs';
 import { blocks, fineBlocks, levels, upsideDown } from './blocks';
-import { DISPLAY, FRONT_NUMBERS, LEVEL, OVER, ROOM, ROOM_ROWS, STAFF, crowdOf, lightOf, pieceIs, rowOf, setOf, strengthOf } from './fronts';
+import { ALWAYS, DISPLAY, FRONT_NUMBERS, LEVEL, OUT, OVER, ROOM, ROOM_ROWS, STAFF, coatOf, crowdOf, lightOf, outOf, pieceIs, rowOf, setOf, strengthOf } from './fronts';
 import { WORDS, unpackRooms } from './unpack';
 
 /** what the card makes of a picture's blocks */
@@ -160,6 +160,35 @@ describe('a shop\'s door', () => {
     const { walls } = front(0, 7, PANE.doors);
     expect(walls.fronts).toHaveLength(FRONT_NUMBERS);
     expect(walls.fronts[5]).toBeCloseTo(6), expect(walls.fronts[6]).toBeCloseTo(2.6), expect(walls.fronts[8]).toBe(1);
+  });
+});
+
+describe('the recess of a way in', () => {
+  it('ends before the house does at a sharp corner', () => {
+    // (the wall from (0, 0) to (8, 0), the house behind it; at its left end the next wall runs back over it)
+    const ring = [0, 0, 800, 0, 400, 300], f = new Plane(8, 0, 0, 0, 0, 8), inward = f.nz > 0 ? -1 : 1;
+    const deep = [0.4, 4, 7.6].map((u) => depthAt(inward > 0 ? ring : ring.map((v, i) => (i & 1 ? -v : v)), f, u));
+    expect(deep[1]).toBeCloseTo(3, 5), expect(deep[0]).toBeCloseTo(0.3, 5), expect(deep[2]).toBeCloseTo(0.3, 5);
+  });
+});
+
+describe('rooms of one kind near each other', () => {
+  const look = (seed: number, cell: number) => `${coatOf(seed, cell)}/${outOf(seed, cell)}`;
+  it('are painted or lit another way where they can be', () => {
+    const names = new Map<string, number[]>(), seeds = Array.from({ length: 6 }, (_, k) => roomOf(names, 9 * k, 0, SHOP.cafe, 777));
+    expect(new Set(seeds.map((n) => look(n, SHOP.cafe))).size).toBeGreaterThan(4);
+    // (and far enough apart they may be the same again)
+    expect(roomOf(new Map(names), 500, 0, SHOP.cafe, 777)).toBe(777);
+  });
+  it('are of another kind where one has its like next door already', () => {
+    const names = new Map<string, number[]>(), kinds = Array.from({ length: 12 }, (_, k) => apart(names, 8 * k, 0, 2 * SHOP.store + (k & 1), 31 * k) >> 1);
+    expect(kinds.filter((k) => k === SHOP.store)).toHaveLength(1), expect(new Set(kinds).size).toBeGreaterThan(5);
+    expect(apart(names, 400, 0, 2 * SHOP.store, 5) >> 1).toBe(SHOP.store);
+  });
+  it('have a row of lamps off now and then, but no convenience store has', () => {
+    const count = (cell: number) => OUT.rows.map((_, k) => Array.from({ length: 4096 }, (_, n) => outOf(n, cell)).filter((v) => v === k).length / 4096);
+    count(SHOP.cafe).forEach((share, k) => expect(share).toBeCloseTo(OUT.share[k] - (OUT.share[k - 1] ?? 0), 1));
+    expect((ALWAYS >> SHOP.store) & 1).toBe(1), expect(count(SHOP.store)[0]).toBe(1);
   });
 });
 
