@@ -512,8 +512,9 @@ def phones(r, x, k):
         q.box(BLACK, -.038, .038, -.006, .004, -.02, .14, r=.004)
         q.pic('phone', 0, .06, w=.070, h=.148, y=-.007, k=i + k, by=screen(260))
     for i in range(2):
-        packs(p.at(-.25 + i * .5, .34, .76), 2, 1, 3, .10, .06, .17, 'carton', 9 + i * 4, missing=.4)
-    p.pic('band', 0, .38, w=.94, h=.18, y=.056, k=k)
+        for j in range(r.rng.randint(2, 4)):                # (their boxes, lying)
+            p.at(-.25 + i * .5, .36, .76 + j * .042, r.rng.gauss(0, 5)).box(skin('satin', r.rng.choice(('#eceeee', '#eceeee', '#2a2c30', '#c9cdd0'))), -.05, .05, -.085, .085, 0, .040)
+    p.box(skin('satin', ('#c8323c', '#2a6ab8', '#2a6ab8', '#d8742a', '#38404a')[k]), -.50, .50, .055, .06, .50, .62)
 
 
 def screens(r, x, k):
@@ -525,8 +526,12 @@ def screens(r, x, k):
             tv(p.at(0, -.06, .32 + i * .74), 1.0, (k // 2 + i * 2) % 5, 210)
     else:
         p = r.at(x, .14)
-        for i in range(2):
-            packs(p.at(-.26 + i * .52, 0), 1, 1, 3 - i, .50, .40, .36, 'carton', 11 + i * 6 + k, missing=0)
+        for i in range(2):                                  # (brown cartons, what is in them printed on the front)
+            for j in range(3 - i):
+                q = p.at(-.26 + i * .52, 0, j * .37, r.rng.gauss(0, 2))
+                q.box(skin('matte', '#a98a62'), -.25, .25, 0, .40, 0, .36)
+                q.pic('tv', 0, .20, w=.38, y=-.003, k=(k + i) % 5)
+                q.box(skin('satin', '#d8ccb0'), -.03, .03, -.003, .403, .355, .362)
         p.at(.26, .02, .74).pic('pop', 0, .16, w=.34, k=0, thick=.004)
 
 
@@ -576,7 +581,7 @@ def capsules(r, x, k):
         for j in range(2):
             p, h = r.at(x - .36 + i * .36, .34, .12 + j * .68), HUES[(i + j * 2 + k) % 5][0]
             p.box(skin('semi', '#e2e0dc'), -.165, .165, -.26, 0, 0, .64, r=.012)
-            p.pic('poster', 0, .45, w=.27, h=.27, y=-.262, k=(i * 5 + j * 7 + k) % 18, by=lit(6000, 90))
+            p.pic('poster', 0, .45, w=.27, h=.27, y=-.262, k=(12, 7, 13, 0, 16, 8, 3, 14)[(i * 5 + j * 3 + k) % 8], by=lit(6000, 90))
             p.box(skin('semi', h), -.15, .15, -.264, -.255, .04, .27)
             p.cyl(CHROME, 0, 0, .0, .001, .001, seg=5)
             p.at(0, -.264, .19, 0, 90).cyl(WHITE, 0, 0, 0, .02, .045, seg=12)
@@ -584,7 +589,7 @@ def capsules(r, x, k):
             for q in range(4):
                 p.ball(skin('semi', HUES[(q + i) % 5][0]), -.09 + q * .06, -.05, .60, .028, seg=6)
     r.box(BLACK, x - .54, x + .54, .06, .34, 0, .12)
-    r.at(x, .12, 1.50).pic('band', 0, .08, w=1.0, h=.18, k=k, thick=.02)
+    r.at(x, .12, 1.50).pic('header', 0, .09, w=.96, h=.20, k=(0, 4, 5, 3, 4)[k], thick=.02, by=lit(6000, 60))
 
 
 def wreaths(r, x, k):
