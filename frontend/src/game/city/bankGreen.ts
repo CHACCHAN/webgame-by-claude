@@ -17,7 +17,7 @@ const GREEN = cos(8), FROM = cos(9.5), MOUND = cos(6), RAIL = cos(17), TO = cos(
 const EVERY = 1, WALL = 0.42, FREE = 0.8, SEEN = 7, STEP = 1.4;
 /** m free to both sides of a door's way, and how far that goes out */
 const WAY = 0.55, OUT = 7;
-/** of a shrub's size: how far from its middle its foot looks for the lowest ground, and how deep it goes in at most */
+/** of a shrub's size: how far from its middle it feels the ground, and how much deeper than the soil's skin it goes at most */
 const BELOW = 0.55, DEEP = 0.36;
 /** cells of the houses' raster (cm); of the land's lattice */
 const CELL = 25, CELLS = (TILE * 100) / CELL, N = TILE / LATTICE;
@@ -38,6 +38,16 @@ export interface BankPlace {
   posts?: readonly number[];
   /** 0 … 1 how much of a mound it is there (`mounds.ts`) */
   mound?: (x: number, z: number) => number;
+}
+
+/**
+ * How a shrub sits on its ground: the height of its foot, and how far the ground falls a metre to x and z (`plantsOf` in `trees.ts` lays it along that). What is
+ * clipped or grows close on a slope is as high above it everywhere: standing straight up, a bed was a stair of flat cakes. A little into the soil, further
+ * where the ground beside it is lower than its slope says
+ */
+export function seated(y: BankPlace['y'], x: number, z: number, size: number): [number, number, number] {
+  const r = BELOW * size, h = y(x, z), a = y(x - r, z), b = y(x + r, z), c = y(x, z - r), d = y(x, z + r), dx = (a - b) / (2 * r), dz = (c - d) / (2 * r);
+  return [h - 0.05 * size - Math.min(DEEP * size, Math.max(0, h - (a + b) / 2, h - (c + d) / 2)), dx, dz];
 }
 
 /** whether a house stands at a place of the tile (m), or it lies beyond the tile */
@@ -84,8 +94,8 @@ export function parkShrubs(o: BankPlace, out: number[]): number {
     for (let p = 0; free && o.posts && p < o.posts.length; p += 4) free = Math.hypot(o.posts[p] - x, o.posts[p + 1] - z) > o.posts[p + 2] + 0.3;
     if (!free) continue;
     // (shrubs planted together are of one height, and wider than high where nobody clips them)
-    const size = 1.05 + 0.85 * clump(X, Z, 14, 86) + 0.35 * (hash(i, j, 87) - 0.5), r = BELOW * size;
-    out.push(PROP.tree, x, Math.min(o.y(x, z), o.y(x - r, z), o.y(x + r, z), o.y(x, z - r), o.y(x, z + r)) - 0.05 * size, z, hash(i, j, 88) * 2 * Math.PI, TREE.shrub * 8 + 3, size, 0.95 + 0.3 * hash(i, j, 89), (hash(i, j, 90) - 0.5) * 0.16, (hash(i, j, 91) - 0.5) * 0.16);
+    const size = 1.05 + 0.85 * clump(X, Z, 14, 86) + 0.35 * (hash(i, j, 87) - 0.5), [y, dx, dz] = seated(o.y, x, z, size);
+    out.push(PROP.tree, x, y, z, hash(i, j, 88) * 2 * Math.PI, TREE.shrub * 8 + 3, size, 0.95 + 0.3 * hash(i, j, 89), dx + (hash(i, j, 90) - 0.5) * 0.2, dz + (hash(i, j, 91) - 0.5) * 0.2);
   }
   return (out.length - was) / THING;
 }
@@ -113,8 +123,8 @@ export function bankShrubs(o: BankPlace, out: number[]): number {
     const up = upAt(h, x * 100, z * 100);
     const from = (PLANTED >> k) & 1 ? GREEN : k === KIND.ballast ? RAIL : FROM + (o.mound ? o.mound(x, z) * (MOUND - FROM) : 0);
     if (up[1] > from || up[1] < TO) continue;
-    // (more of them the steeper it is; in clumps, with grass between)
-    if (clump(x0 + x, z0 + z, 3.1, 63) * 0.75 + hash(X, Z, 64) * 0.25 > 0.45 + Math.min(0.35, (from - up[1]) * 6)) continue;
+    // (more of them the steeper it is; in beds, with grass between)
+    if (clump(x0 + x, z0 + z, 4.3, 63) * 0.9 + hash(X, Z, 64) * 0.1 > 0.45 + Math.min(0.35, (from - up[1]) * 6)) continue;
     let free = !built(x, z);
     for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (!free) break;
@@ -134,10 +144,9 @@ export function bankShrubs(o: BankPlace, out: number[]): number {
     if (Math.hypot(o.y(x + 0.8, z) - o.y(x - 0.8, z), o.y(x, z + 0.8) - o.y(x, z - 0.8)) / 1.6 < 0.6 * Math.sqrt(1 / (up[1] * up[1]) - 1)) continue;
     for (let p = 0; free && o.posts && p < o.posts.length; p += 4) free = Math.hypot(o.posts[p] - x, o.posts[p + 1] - z) > o.posts[p + 2] + 0.45;
     if (!free) continue;
-    // (it grows straight up, so its foot goes into the slope as far as its lower side hangs over it: there one would look under its
-    // leaves, at the dark cards of its inside)
-    const size = 0.95 + 0.7 * hash(X, Z, 65) ** 1.5, r = BELOW * size, y = o.y(x, z), foot = Math.min(y - 0.05 * size, o.y(x - r, z), o.y(x + r, z), o.y(x, z - r), o.y(x, z + r));
-    out.push(PROP.tree, x, Math.max(foot - 0.04 * size, y - DEEP * size), z, hash(X, Z, 66) * 2 * Math.PI, TREE.shrub * 8 + 3, size, 0.95 + 0.2 * hash(X, Z, 67), up[0] * 0.25, up[2] * 0.25);
+    // (those of a bed are of one height: it closes to one skin along the bank)
+    const size = 0.95 + 0.45 * clump(x0 + x, z0 + z, 8, 68) + 0.3 * hash(X, Z, 65) ** 1.5, [y, dx, dz] = seated(o.y, x, z, size);
+    out.push(PROP.tree, x, y, z, hash(X, Z, 66) * 2 * Math.PI, TREE.shrub * 8 + 3, size, 0.98 + 0.2 * hash(X, Z, 67), dx, dz);
   }
   return (out.length - was) / THING;
 }

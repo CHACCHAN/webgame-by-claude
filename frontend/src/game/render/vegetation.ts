@@ -953,6 +953,12 @@ function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = fal
         // Inverse transpose of the shear.
         normal.y.subAssign(I.axis.xz.dot(normal.xz));
       }
+      if (!tree && town) {
+        // (a street's shrubs are laid along their ground: what is clipped on a bank is as high above it everywhere)
+        const falls: N = I.axis.xz.mul(5);
+        offset.y.subAssign(falls.dot(offset.xz));
+        normal.xz.addAssign(falls.mul(normal.y));
+      }
       if (!tree && !undergrowth && !town) {
         // (a blanket of creepers lies along its slope: turned over with it. Sheared, its leaves hung as long strokes)
         const up: N = laidAlong(I);

@@ -124,7 +124,7 @@ export function treesOf(sheet: Sheet, k: number): Tree[] {
     }
     const girth = (street ? S.pruned : 1) * Math.max(0.6, Math.min(1, (room + led * 6) / reach)) * d.range(0.95, 1.05);
     out.push({
-      species, x, z, a: (p.a / 128) * Math.PI, p: p.p, scale, girth, lx, lz,
+      species, x, z, a: (p.a / 128) * Math.PI, p: p.p, scale, girth, lx: species === TREE.shrub ? 0 : lx, lz: species === TREE.shrub ? 0 : lz,
       // (left of the way is (tz, −tx))
       kerb: edge && { d: edge[0] / 100, tx: edge[3], tz: edge[4], nx: edge[4] * road, nz: -edge[3] * road },
       strip: strips.some((r) => nearest(r.pts, false, p.x, p.z, r.p * 5 + 50) !== null), wall: wall ? wall[0] : Infinity,

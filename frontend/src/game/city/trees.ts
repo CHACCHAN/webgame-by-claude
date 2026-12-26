@@ -31,6 +31,8 @@ const LOOK: Record<(typeof STREET_TREES)[number]['id'], PlantLook> = {
 };
 /** how far a crown leans per step of its instance's `lean` (`forestInstances.ts`: 0 … 7) */
 const LEAN = 0.025;
+/** … and how steep the ground is a shrub is laid along (m a metre: `plantNodes` in `vegetation.ts` counts five times a crown's lean) */
+const LAID = 0.125;
 /** m the mesh levels end short of where tiles stand: a tile comes a moment later than it is asked for */
 const LATE = 30;
 /** most trees of a species as impostors: the sheets within reach of the farthest quality hold up to 7 000 where the woods of the big parks lie together (`cityTrees.test.ts` counts them) */
@@ -50,7 +52,7 @@ export function plantsOf(things: Float32Array, X: number, Z: number, of: readonl
     const species = things[i] === PROP.tree ? of[things[i + 5] >> 3] : -1;
     if (species < 0) continue;
     const x = X + things[i + 1], z = Z + things[i + 3], a = Math.round(x * 100), b = Math.round(z * 100), lx = things[i + 8], lz = things[i + 9];
-    const lean = Math.min(7, Math.ceil(Math.hypot(lx, lz) / LEAN - 1e-3)), k = 1 / Math.max(1e-6, lean * LEAN);
+    const low = things[i + 5] >> 3 === TREE.shrub, far = Math.hypot(lx, lz), lean = Math.min(7, low ? Math.round(far / LAID) : Math.ceil(far / LEAN - 1e-3)), k = 1 / Math.max(1e-6, low ? far : lean * LEAN);
     out.push({
       species, variant: Math.floor(hash(a, b, 1) * 3), x, y: things[i + 2], z, yaw: things[i + 4], scale: things[i + 6], girth: things[i + 7],
       tint: 0.28 + 0.4 * hash(a, b, 2), seed: hash(a, b, 3), lean: lean / 7, nx: lx * k, nz: lz * k,
