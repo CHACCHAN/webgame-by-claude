@@ -20,7 +20,7 @@ look('paint', 0.0, 0.42, g=1.0, paint=1)
 look('letter', 0.0, 0.42, g=1.0, paint=2)               # what is stuck on the paint: the atlas's own colours where its alpha says so
 look('piano', 0.008, 0.12, g=0.9)                       # black gloss: pillars, grille bars
 look('trim', 0.021, 0.92)                               # grained black plastic (rough: facing a low sun a smoother one stood beige)
-look('trim_grey', 0.10, 0.6)
+look('trim_grey', 0.055, 0.7)                           # an older car's bumpers
 look('rubber', 0.014, 0.75)
 look('frit', 0.006, 0.35, g=0.5)                        # the black print under a pane's edge
 look('chrome', 0.62, 0.12, 1.0, 1.0)

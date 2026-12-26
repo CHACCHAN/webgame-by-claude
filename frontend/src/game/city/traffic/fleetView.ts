@@ -69,7 +69,7 @@ class Corners {
     const colour: N = look0.element(made), surface: N = look1.element(made), lamp: N = look2.element(made), glow: N = look3.element(made);
     // (four numbers at a time: WebGPU hands a fragment shader sixteen things)
     // (what the road throws up lies on the paint below the doors' middle, on one more than on another: a black car's flank is no hole)
-    const dust: N = smoothstep(0.62, 0.14, A.y.mul(32767 / PLACE)).mul(fract(more.z.mul(37.7)).pow(3).mul(0.26).add(0.03));
+    const dust: N = smoothstep(0.62, 0.14, A.y.mul(32767 / PLACE)).mul(fract(more.z.mul(37.7)).pow(3).mul(0.13).add(0.012));
     // (a wheel stands in its house: half of what lights a flank does not come to it, and white rims in a dark street are a toy's)
     this.c = vary(vec4(mix(colour.xyz.mul(select(node.greaterThan(0), float(0.68), float(1))), mix(paint.xyz, vec3(0.115, 0.105, 0.092), dust), colour.w), colour.w));
     this.s = vary(vec4(surface.x, max(surface.y, colour.w.mul(paint.w).mul(0.7)), surface.z, surface.w));
@@ -118,8 +118,9 @@ class SolidMaterial extends Listed {
     this.metalnessNode = k.s.y as never;
     this.roughnessNode = k.s.x.mul(float(1).sub(wetness.mul(0.25))) as never;
     this.clearcoatNode = k.c.w.mul(open) as never;
-    // (under its clear coat paint has hardly a gloss of its own: with it a dark car stood in a haze of sky)
-    this.specularIntensityNode = float(1).sub(k.c.w.mul(0.85)) as never;
+    // (under its clear coat paint has no gloss of its own: with it a dark car stood in a haze of sky, and with a sixth of it a black door in the
+    // low sun was as light as a grey bumper)
+    this.specularIntensityNode = float(1).sub(k.c.w.mul(0.97)) as never;
     // (bare metal has no coat; the flakes in a paint lie under one)
     this.image = mirrored(k.s.z.mul(open).mul(smoothstep(0.05, 0.55, sky)).mul(float(1).sub(k.s.y.mul(float(1).sub(k.c.w)))), 1, true, { colour: albedo.mul(k.s.y).mul(smoothstep(0.02, 0.6, sky)), rough: k.s.x });
     this.shine = k.shine.xyz.mul(t.rgb);
