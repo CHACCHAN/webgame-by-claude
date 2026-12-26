@@ -32,10 +32,13 @@ function fresh(out: FrontOut, region: Region | 'over' | 'stand', f: Plane, u: nu
   let best = 0, far = -1;
   for (let k = 0; k < 9; k++) {
     const i = draw(), at = out.names.get(region + i);
-    let d = 1e9;
-    if (at) for (let j = 0; j < at.length; j += 2) d = Math.min(d, Math.hypot(at[j] - x, at[j + 1] - z));
+    let d = 1e12;
+    if (at) for (let j = 0; j < at.length; j += 2) {
+      const a = at[j] - x, b = at[j + 1] - z, e = a * a + b * b;
+      if (e < d) d = e;
+    }
     if (d > far) (best = i), (far = d);
-    if (far > r) break;
+    if (far > r * r) break;
   }
   const key = region + best, at = out.names.get(key);
   at ? at.push(x, z) : out.names.set(key, [x, z]);

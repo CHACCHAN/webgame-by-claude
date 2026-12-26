@@ -168,6 +168,9 @@ const slats = (louvre: N, fx: N, fy: N, bw: N, h: N, pu: N, pv: N): { on: N; sha
   shade: mix(float(0.62), smoothstep(0.02, 0.14, fract(fy.div(0.16)).mul(0.16)).mul(0.8).add(0.2), smoothstep(0.12, 0.04, pv)),
 });
 
+/** … and their colour: aluminium in a tone of the wall it stands in, a stop darker with what lies behind (black ones were bars drawn across every white tower) */
+const slatted = (wall: N): N => mix(wall.mul(0.62), vec3(0.2, 0.203, 0.208), 0.4);
+
 /** how much the wall's top climbs per metre along it (`H`: its height over a place) */
 export const climb = (H: N, dx: N, dy: N): N => {
   const k: N = clamp((dFdx(H) as N).mul(dx.x).add((dFdy(H) as N).mul(dy.x)).div(max(dx.x.mul(dx.x).add(dy.x.mul(dy.x)), 1e-9)), -3, 3);
@@ -332,7 +335,7 @@ export function nearWall(look: WallLook) {
     const share: N = mix(within(fx, pu, m0, m1).mul(within(fy, pv, sill, max(head, sill))).mul(there), mean, blur).toVar();
 
     const vents = slats(louvre.mul(roofed), fx, fy, bw, h, pu, pv);
-    albedo.assign(mix(albedo, vec3(0.12, 0.122, 0.125).mul(vents.shade), vents.on)), dull.assign(mix(dull, 0.6, vents.on));
+    albedo.assign(mix(albedo, slatted(albedo).mul(vents.shade), vents.on)), dull.assign(mix(dull, 0.6, vents.on));
     // ---- what the weather made of it
     const G = (x: N, y: N, sx: number, sy: number, l: number): N => (texture(set.surface, vec2(x.div(sx).add(seed.mul(0.371)), y.div(sy).add(seed.mul(0.173)))) as N).depth(l).grad(dx.div(vec2(sx, sy)), dy.div(vec2(sx, sy)));
     const near0: N = G(u, v, 3.1, 8.3, grime).toVar(), wider: N = (fine ? G(u, v, 13.7, 17.9, grime) : near0).toVar();
@@ -612,7 +615,7 @@ export function farWall(set: WallSet) {
     const plan = planOf(front, seed, bays, storeys), { at: hole, how, louvre } = plan.lay(openingAt(front, seed, col, row, bw, h, row0, row1), col, row, bw, h), high: N = how.w.mul(roofed).toVar();
     lowered(H, q.rise, fx, y0, hole, high);
     const vents = slats(louvre.mul(roofed), fx, fy, bw, h, pu, pv);
-    albedo.assign(mix(albedo, vec3(0.12, 0.122, 0.125).mul(vents.shade), vents.on));
+    albedo.assign(mix(albedo, slatted(albedo).mul(vents.shade), vents.on));
     // (from afar a flat's windows end at its balcony's parapet)
     hole.z.assign(max(hole.z, has(HAS.balcony).mul(upper).mul(1.12)));
     leaning(hole, front, has(HAS.balcony), bw);

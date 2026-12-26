@@ -513,7 +513,7 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
       for (let k = 0; k < n; k++) {
         const q = (k + 1) % n, ex = P[2 * q] - P[2 * k], ez = P[2 * q + 1] - P[2 * k + 1], el = len[k] || 1, dot = (ex * dx + ez * dz) / el;
         if (dot < 0.7) continue;
-        const t = Math.min(1, Math.max(0, ((mx - P[2 * k]) * ex + (mz - P[2 * k + 1]) * ez) / el / el)), dist = Math.hypot(P[2 * k] + ex * t - mx, P[2 * k + 1] + ez * t - mz) - dot;
+        const t = Math.min(1, Math.max(0, ((mx - P[2 * k]) * ex + (mz - P[2 * k + 1]) * ez) / el / el)), px = P[2 * k] + ex * t - mx, pz = P[2 * k + 1] + ez * t - mz, dist = Math.sqrt(px * px + pz * pz) - dot;
         if (dist < best) (best = dist), (f = k);
       }
       if (!near && hidden(b, f) && beside === undefined) continue;
