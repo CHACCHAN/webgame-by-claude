@@ -4,7 +4,7 @@ shoulder), told as signed distances (../bikes/cast.py) and seen through the pane
 
     sit(soup, seat, wheel, roof)        at the end of a cabin's `furniture`: the same numbers as its seat and its steering wheel
 
-The figure is node `driver` of its own (the game shows it on the road and leaves a parked car empty: `CarVisual.seat`). Lengths: a man of
+The figure is node `driver` of its own (the game shows it on the road and leaves a parked car empty: `CarVisual`, option `driven`). Lengths: a man of
 1.70 m sitting (AIST's body dimensions 1991-92: sitting height 0.92, shoulder breadth 0.40 over the points, upper arm 0.30, forearm 0.24 to the
 wrist). The back leans as the seat's does; where the roof is too low he slides forward on the seat, as one does in a sports car.
 """

@@ -101,6 +101,17 @@ describe.each(CAR_ORDER as RoadCarId[])('the model of the %s', (id) => {
     expect(names.filter((n) => n.startsWith('wheels-')).sort()).toEqual(['wheels-rim', 'wheels-tire']);
   });
 
+  it('seats a driver under its roof, on the road only', async () => {
+    const car = await scene(id), all = new THREE.Box3().setFromObject(car), driver = car.getObjectByName('driver')!, sits = new THREE.Box3().setFromObject(driver);
+    expect(all.containsBox(sits)).toBe(true);
+    expect(sits.max.y - sits.min.y).toBeGreaterThan(0.6);
+    expect(Math.abs(sits.getCenter(new THREE.Vector3()).x)).toBeGreaterThan(0.2);
+    prepareCar(id, car);
+    registerCarTemplate(id, car);
+    const seat = (driven: boolean) => new CarVisual(CAR_SPECS[id], { headlights: false, shadows: false, driven, rideHeight: 0 }).rig.driver?.visible;
+    expect([seat(true), seat(false)]).toEqual([true, false]);
+  });
+
   it('gives a bare metal body its own roughness', async () => {
     const spec = CAR_SPECS[id], metal = spec.bareMetal;
     if (!metal) return;
