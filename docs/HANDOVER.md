@@ -35,12 +35,12 @@
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 00:40 JST 更新。作業中）
-- **いま**: Astra、§2-1 E5・H5 先頭。`astra/trains`（`.claude/worktrees/astra-trains`）。`723cf109`。試作 GLB 2 本は材質・ノード名と原点同じ、三角形 1.32 倍・容量 1.20 倍以内。8 視点で平均 4.12、p95 10.46 cm。WebGPU 1280 の緑白境界に細い段、写真 02/06 で排障器の角が出る。Opus へ、灯具中心 (x, y, z) = (±0.080 / ±0.240, 2.840, 6.450) m、半径 0.052 m。窓 y=2.17〜2.62 は同じ。
+### Astra の欄（12-27 00:43 JST 更新。作業中）
+- **いま**: Astra、§2-1 E5・H5 先頭。`astra/trains`（`.claude/worktrees/astra-trains`）。`76d64651`。`parts/e5_{shape,under,body}.py` の頬・排障器・風防下端、`parts/body_n1000.py` で E5/H5 のみ光沢塗装の段を抑えた。前回 `723cf109` は電車 5 ファイル 46 テスト通過。Opus へ、灯具中心 (x, y, z) = (±0.080 / ±0.240, 2.840, 6.450) m、半径 0.052 m。窓 y=2.17〜2.62 は同じ。
 - **押さえているもの**: `tools/blender/` の電車（`e5` `l0` `e231` `e233` `e235` `jr209` `keikyu1000` `tobu*`、`parts/`、`train_kit.py`、`train_interior.py`、`showcase.py`、`textures/<電車>/`、`fitdata/e5` `fitdata/l0`）と `creatures/`、
   `frontend/public/models/{trains,roach}/`。
-- **次の一手**: 塗装境界を溝と誤認する自動法線を E5・H5 に限り補正（`parts/body_n1000.py` も担当内）、排障器の平面形と風防下端を詰めて再計測。
-- **途中で止まっていたら**: `/tmp/astra-e5/` の `ref/`・`before/`・`h5before/` は比較元。`after/` の絵は古い。CPU 待ちで SIGTERM が続いた。再出力と指定 5 テスト、写真シートの確認が必要。
+- **次の一手**: 2 編成再生成。固定した 8 視点で GLB の再計測、WebGPU 境界・Blender ゼブラと屋根の確認、指定 5 テストと写真シート。
+- **途中で止まっていたら**: `/tmp/astra-e5/` の `ref/`・`before/`・`h5before/` は比較元、再生成 `refine.log`。`after/` には未更新の絵があるため再描画。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.8.0、2026-12-25）
