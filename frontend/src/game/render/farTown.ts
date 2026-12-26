@@ -116,11 +116,11 @@ export function townLights(terrain: TerrainData, plans: Map<CityDef, ReturnType<
         for (const [which, every, long] of [[1, AVENUE[0], BLOCK[1]], [2, AVENUE[1], BLOCK[0]]] as const) {
           const lit = data[o + which] / 255;
           if (lit < 0.08) continue;
-          const avenue = (which === 1 ? u : v) % every === 0, step = avenue ? 18 : 30, count = Math.max(1, Math.round(long / step));
+          const avenue = (which === 1 ? u : v) % every === 0, step = avenue ? 16 : 30, count = Math.max(1, Math.round(long / step));
           for (let k = 0; k < count; k++) {
             if (r() < 0.12) continue; // (hidden by a house or a tree)
             const along = (k + 0.5) / count, aside = (avenue ? 9 : 3) * (k % 2 ? 1 : -1);
-            const c = avenue ? SODIUM : colour, power = (avenue ? 0.95 : 0.4 * lit + 0.12) * Math.exp(0.45 * bell(r));
+            const c = avenue ? SODIUM : colour, power = (avenue ? 1.9 : 0.4 * lit + 0.12) * Math.exp(0.45 * bell(r));
             if (which === 1) lamp(u * BLOCK[0] + aside, (v + along) * BLOCK[1], c, power);
             else lamp((u + along) * BLOCK[0], v * BLOCK[1] + aside, c, power);
           }
