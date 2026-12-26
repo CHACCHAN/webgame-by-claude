@@ -181,7 +181,7 @@ def canopy_frames(seats=1):
     """the windscreen's bow, the canopy's hoops and sill rails: bands a finger proud of the glass"""
     p = Part('frames')
 
-    def arch(d, r, n=NC - 1):
+    def arch(d, r, n=3 * (NC - 1)):  # (the pilot looks at them from two hands away)
         a, yf, _ = canopy_foot(d, seats)
         yt = canopy_top(d, seats)
         pts = []
@@ -202,7 +202,9 @@ def canopy_frames(seats=1):
     a_b, yf_b, _ = canopy_foot(BOW + 0.02, seats)
     yt_b = canopy_top(BOW + 0.02, seats)
     for mx, my in ((0.0, yt_b - 0.06), (a_b * 0.62, yf_b + (yt_b - yf_b) * 0.68), (-a_b * 0.62, yf_b + (yt_b - yf_b) * 0.68)):
-        p.box('frame', mx - 0.032, mx + 0.032, my - 0.014, my + 0.014, ZN - (BOW + 0.055), ZN - (BOW + 0.025), bevel=0.004, seg=1)
+        p.box('frame', mx - 0.032, mx + 0.032, my - 0.014, my + 0.014, ZN - (BOW + 0.055), ZN - (BOW + 0.025), bevel=0.007, seg=3)
+        # the glass, towards the pilot
+        p.box('chrome', mx - 0.027, mx + 0.027, my - 0.0095, my + 0.0095, ZN - (BOW + 0.0565), ZN - (BOW + 0.05), bevel=0.003, seg=2)
         # The stems meet the second bow, just inside the glass.
         d = BOW + 0.07
         a, yf, _ = canopy_foot(d, seats)
@@ -747,10 +749,16 @@ def cockpit(seats=1, crew=True):
     for s in (1, -1):
         p.cylinder('panel', at(s * 0.086, yf + 0.09, h0 + 0.1), at(s * 0.086, yf + 0.30, h0 + 0.2), 0.0085, seg=8)
     p.cylinder('panel', at(-0.09, yf + 0.30, h0 + 0.2), at(0.09, yf + 0.30, h0 + 0.2), 0.0075, seg=8)
-    # angled HUD combiner glass pane (raked back between the two posts, mapped to 'hud' zone in airframe atlas)
-    hud_up = K.unit((0.0, 0.21, -0.10))
-    hud_n = K.unit((0.0, 0.10, 0.21))
-    p.obox('hud', at(0.0, yf + 0.198, h0 + 0.152), (0.162, 0.20, 0.006), axes=((1, 0, 0), hud_up, hud_n))
+    # (the combining glass itself is clear: from the seat one sees its edges and the frame, nothing else. A green slab stood
+    # there before the pilot's eye)
+    for s in (1, -1):
+        p.cylinder('chrome', at(s * 0.081, yf + 0.10, h0 + 0.105), at(s * 0.081, yf + 0.295, h0 + 0.198), 0.0016, seg=6)
+    # what stands on the hood and before it: the camera, two rows of screws along its edge
+    p.box('panel', -0.022, 0.022, yf + 0.105, yf + 0.14, ZN - (h0 + 0.0), ZN - (h0 - 0.05), bevel=0.006)
+    for s in (1, -1):
+        for k in range(5):
+            x = s * (0.13 + 0.05 * k)
+            p.cylinder('steel', at(x, yf + 0.034, t0 + 0.215), at(x, yf + 0.0365, t0 + 0.215), 0.0042, seg=10)
     if seats == 2:
         d2 = 5.95
         a2, yf2, _ = canopy_foot(d2, seats)
