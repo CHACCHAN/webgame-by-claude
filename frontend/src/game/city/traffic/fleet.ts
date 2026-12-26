@@ -39,7 +39,9 @@ export const CARS: Kind[] = [car('su7', 25), car('raijin', 27), car('hayate', 14
 /** quarters nobody drives through: 歌舞伎町's lanes belong to the people on foot */
 export const CLOSED = [{ x: -650, z: 625, r: 140 }, { x: -542, z: 364, r: 156 }];
 /** … and those that live by night (歌舞伎町, 新宿二丁目, 荒木町): who brings people there and fetches them fills the through streets, and taxis wait at their kerbs */
-export const NIGHT = [{ x: -525, z: 490, r: 330 }, { x: -135, z: 1090, r: 170 }, { x: 1172, z: 1086, r: 200 }];
+export const NIGHT = [{ x: -525, z: 490, r: 330 }, { x: -135, z: 1090, r: 170 }, { x: 1172, z: 1086, r: 200 },
+  // (西新宿 between its towers: offices, hotels, the coaches' and the taxis' way round the station; by their class alone its avenues stood empty)
+  { x: -1480, z: 1020, r: 430, avenues: 4 }];
 
 /**
  * The town's own vehicles (switch `cityfleet`; tools/blender/fleet), as they fill its streets on a weekday's evening. A

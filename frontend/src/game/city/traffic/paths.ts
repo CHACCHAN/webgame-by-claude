@@ -252,8 +252,8 @@ export interface WebOptions {
    * and signal · 2 + phase of the vehicles they walk with. None: they are looked for behind the stop lines there are.
    */
   crosswalks?: readonly number[];
-  /** quarters that live by night: their through streets are sought after */
-  nights?: readonly { x: number; z: number; r: number }[];
+  /** quarters that live by night: their through streets are sought after; `avenues`: how many times as much as elsewhere the wider ones are, too */
+  nights?: readonly { x: number; z: number; r: number; avenues?: number }[];
 }
 /** where a street lies across rails: the middle, the street's direction there, half of what it takes up along the street and across it (m) */
 export interface Bed {
@@ -584,7 +584,7 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
   if (opts.stops) calls(W, opts.stops, streets, courses);
   W.inlets = [true, false].map((ground) => Int32Array.from(runs.filter((r) => (r.cls !== ROAD.motorway) === ground && isBorder[r.id][0] && !fed[r.id]).map((r) => r.id)));
   // moves
-  const sought = ({ from: a, to: b }: Run) => SOUGHT * (opts.nights?.some((q) => far((a[0] + b[0]) / 2 - q.x, (a[1] + b[1]) / 2 - q.z) < q.r) ? NIGHTLY : 1);
+  const quarter = ({ from: a, to: b }: Run) => opts.nights?.find((q) => far((a[0] + b[0]) / 2 - q.x, (a[1] + b[1]) / 2 - q.z) < q.r), sought = (r: Run) => SOUGHT * (quarter(r) ? NIGHTLY : 1);
   const mTo: number[] = [], mTurn: number[] = [], mWeight: number[] = [], mWay: number[] = [], number = new Map<Move, number>();
   for (const r of runs) {
     W.moveAt[r.id] = mTo.length;
@@ -593,7 +593,7 @@ export function weave(roads: Roads, opts: WebOptions = {}): Web {
       number.set(m, mTo.length);
       // (one way a lane: where a lane begins in front, its neighbour's second way leads there)
       m.pairs.forEach(([i], u) => line[i] < 0 && (line[i] = lanes + m.ways[u]));
-      let w = (FLOW[m.to.cls] + (sought(m.to) - FLOW[m.to.cls]) * m.to.through) * m.to.lanes;
+      let w = (FLOW[m.to.cls] + (sought(m.to) - FLOW[m.to.cls]) * m.to.through) * m.to.lanes * (m.to.cls === ROAD.secondary ? (quarter(m.to)?.avenues ?? 1) : 1);
       if (m.turn === TURN.left) w *= 0.8;
       // right turns wait for those who come towards them: few where they have no lane of their own
       if (m.turn === TURN.right) w *= r.rule !== RULE.signal ? 0.35 : r.lanes === 1 && r.cls >= ROAD.tertiary ? 0.3 : 0.6;

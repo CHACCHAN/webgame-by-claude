@@ -363,7 +363,7 @@ export class TrafficView {
     const bright: N = isHead.mul(heads).mul(level('head')).add(isTail.mul(mix(tails.div(0.35).mul(level('tail')), level('brake'), smoothstep(0.4, 1, tails)))).add(isBlink.mul(on).mul(level('blink')));
     const px: N = lamp.w.mul(900).div(max(dist, 0.5)), shown: N = bright.mul(lens).greaterThan(0.004).and(dist.greaterThan(0.6));
     // close up the lenses themselves shine (an indicator has none of its own)
-    const glare: N = mix(isHead.mul(0.3).add(isTail.mul(0.08)).add(isBlink.mul(0.9)), float(1), smoothstep(4, 26, dist));
+    const glare: N = mix(isHead.mul(0.3).add(isTail.mul(0.15)).add(isBlink.mul(0.9)), float(1), smoothstep(4, 26, dist));
     const tone: N = mix(vec3(HEAD_COOL.r, HEAD_COOL.g, HEAD_COOL.b), vec3(HEAD_WARM.r, HEAD_WARM.g, HEAD_WARM.b), step(0.62, more.z)).mul(isHead).add(vec3(TAIL.r, TAIL.g, TAIL.b).mul(isTail)).add(vec3(AMBER.r, AMBER.g, AMBER.b).mul(isBlink));
     const lit: N = vary(vec4(tone.mul(bright).mul(lens).mul(lightTransmission(P)).mul(saturate(px.div(1.6))).mul(glare), face.div(max(lens, 1e-3)))), q: N = vary(positionGeometry.xy);
     const high: N = select(shown, clamp(px, 1.6, 44).div(1080).mul(2).mul(dist).div((cameraProjectionMatrix as N).element(1).y), float(0));
@@ -403,7 +403,10 @@ export class TrafficView {
     const b: N = max(size.y.sub(q.y), 0), red: N = exp(q.x.mul(q.x).mul(-1.1)).mul(smoothstep(0.02, 0.3, b)).mul(smoothstep(1.7, 0.7, b));
     const wet: N = wetness;
     const light: N = vec3(1, 0.95, 0.88).mul(beam.mul(lv.x).mul(level('pool'))).add(vec3(1, 0.06, 0.03).mul(red.mul(lv.y).mul(level('red')))).mul(float(1).sub(wet.mul(0.6)));
-    mat.colorNode = vec4(light.mul(clear), dark.mul(clear)) as never;
+    // (and what lies in the light shines by its own colour: a stop line four times as much as the asphalt round it. Less than nothing taken away is so much
+    // of what the picture holds there put on it; its numbers are floats)
+    const gain: N = beam.mul(lv.x).mul(level('stripes')).mul(float(1).sub(wet.mul(0.75)));
+    mat.colorNode = vec4(light.mul(clear), dark.sub(gain.mul(float(1).sub(dark))).mul(clear)) as never;
     this.trash.push(mat);
     return mat;
   }
