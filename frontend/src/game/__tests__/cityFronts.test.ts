@@ -3,7 +3,7 @@ import { LINES, SHAFT, pole } from '../city/furniture';
 import { PANE, glaze, type Front } from '../city/glazing';
 import { Walls } from '../city/houses';
 import { Dice, STUFF, Solids, Wires, paint } from '../city/mesh';
-import { Plane } from '../city/shops';
+import { Plane, WARES } from '../city/shops';
 import { CASE, FASCIAS, MAKE, SHEETS, SHOP, cellsOf, fascia, signCell, signUv, type Region } from '../city/signs';
 import type { StreetOut } from '../city/street';
 
@@ -46,6 +46,19 @@ describe('the sheets of the signs', () => {
       expect(signCell(r, i).make).toBeLessThan(8);
     }
     expect(Math.max(...Object.values(CASE)) * 8 + Math.max(...Object.values(MAKE))).toBeLessThan(256);
+  });
+
+  it('hang out what the name over the door sells: no ramen under soba, no skewers under sushi', () => {
+    const eaten = ['そば', 'うどん', 'らーめん', 'やきとり', '串かつ', '焼肉', 'もつ焼', 'おでん'], sold = (name: string) => (/中華そば|つけ麺|餃子/.test(name) ? 'らーめん' : eaten.find((w) => name.includes(w)));
+    for (const kind of [SHOP.ramen, SHOP.izakaya]) for (const [r, i] of FASCIAS[kind]) {
+      const name = signCell(r, i).name, own = sold(name), wares = WARES[`${r}${i}`];
+      if (own) expect(wares, name).toBeDefined();
+      for (const b of wares?.lanterns ?? []) { const word = sold(signCell('B', b).name); if (word) expect(word, name).toBe(own); }
+      // (cloth 0 says ramen, cloth 2 soba and udon)
+      if (wares?.cloth === 0) expect(own, name).toBe('らーめん');
+      if (wares?.cloth === 2) expect(['そば', 'うどん'], name).toContain(own);
+      if (kind === SHOP.ramen) expect(wares, name).toBeDefined();
+    }
   });
 });
 

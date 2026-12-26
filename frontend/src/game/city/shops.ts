@@ -8,7 +8,7 @@ import { crown, frontBoards, glassStrip, roofBoard } from './bigBoards';
 import { PANE, frontRoom, glaze, type Drape } from './glazing';
 import type { Board, Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, linear, paint, type Paint, type Solids, type V3 } from './mesh';
-import { dressing, passage, pasted } from './papers';
+import { dressing, passage, pasted, type Wares } from './papers';
 import { coatOf, lightOf, outOf } from './rooms/fronts';
 import { bar } from './shapes';
 import given from './shopNames.json';
@@ -233,6 +233,17 @@ function lantern(out: FrontOut, f: Plane, u: number, y: number, o: number, R: nu
 
 const ALU = paint('#8f9496', STUFF.metal), DARK = paint('#26282a', STUFF.paint), WOOD = paint('#4a2f1c', STUFF.wood), STEEL = paint('#5d6264', STUFF.metal), WHITE = paint('#d9d8d2', STUFF.paint), LENS: Paint = [1, 0.97, 0.9, STUFF.lamp];
 
+/**
+ * What is written on the lanterns and the cloth of an eating house goes by the name on its board, as nobody hangs out "ramen" under "soba": its lanterns
+ * (cells of B), its cloth (a cell of C), and whether its bills are for something else than ramen.
+ */
+const OPEN = [2, 5, 10];
+export const WARES: Record<string, Wares> = {
+  H4: { lanterns: [0], cloth: 0 }, H5: { lanterns: [0], cloth: 0 }, F4: { lanterns: [0], cloth: 0 }, D7: { lanterns: [0], cloth: 0 }, D11: { lanterns: [0, 12], cloth: 0 },
+  F5: { lanterns: [9], cloth: 2, other: true }, D10: { lanterns: [8], cloth: 2, other: true }, D8: { lanterns: [12], cloth: 3, other: true }, D9: { lanterns: [12], cloth: 3, other: true },
+  H7: { lanterns: [1], cloth: 1 }, D13: { lanterns: [7], cloth: 1 }, D14: { lanterns: [4], cloth: 3 }, D16: { lanterns: [6], cloth: 1 }, D17: { lanterns: [3], cloth: 1 }, D15: { lanterns: [10], cloth: 3 },
+};
+
 interface Trade {
   pane: number;
   /** the base under the glass (m) */
@@ -418,7 +429,8 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
   }
   if (shut) return;
   // ---- what goes with the trade
-  dressing(out, f, { u0, u1, y0, head, o: pane === PANE.open ? -0.3 : -0.16, pane }, kind, way, q, life);
+  const wares = WARES[`${region}${i % TINT}`];
+  dressing(out, f, { u0, u1, y0, head, o: pane === PANE.open ? -0.3 : -0.16, pane, wares }, kind, way, q, life);
   if (t.awning && w > 2.4 && d.chance(0.55)) awning(solids, f, u0, u1, head + 0.08, t.awning);
   if (kind === SHOP.izakaya || kind === SHOP.ramen) {
     d.next(), d.next();
@@ -427,7 +439,7 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
     if (row) for (let i = 0, n = Math.floor((w - 0.4) / 0.42), i0 = q.pick([5, 11, 13, 14, 15]); i <= n; i++) {
       lantern(out, f, u0 + 0.2 + (i / n) * (w - 0.4), hang - 0.34, 0.3, 0.115, 0.27, i0 === 13 && i & 1 ? 14 : i0, 0.85 + 0.25 * q.next(), q);
     } else if (kind === SHOP.izakaya || q.chance(0.5)) {
-      const i0 = kind === SHOP.ramen ? q.pick([0, 0, 8, 9]) : q.pick([1, 1, 2, 3, 4, 5, 6, 7, 10]), side = way.u - u0 > u1 - way.u;
+      const i0 = q.pick(wares?.lanterns ?? OPEN), side = way.u - u0 > u1 - way.u;
       for (let i = 0; i < m; i++) {
         const u = side ? u0 + 0.32 + i * 0.62 : u1 - 0.32 - i * 0.62;
         if (Math.abs(u - way.u) > 0.75) lantern(out, f, u, hang - 0.72 * big, 0.36, 0.21 * big, 0.62 * big, i0, 0.9 + 0.25 * q.next(), q);

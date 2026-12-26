@@ -18,6 +18,13 @@ interface On {
   head: number;
   o: number;
   pane: number;
+  wares?: Wares;
+}
+/** what an eating house has to say for itself (`shops.ts` `WARES`) */
+export interface Wares {
+  lanterns: readonly number[];
+  cloth: number;
+  other?: boolean;
 }
 
 const ALU = paint('#8f9496', STUFF.metal), DARK = paint('#26282a', STUFF.paint), OAK = paint('#5a3a22', STUFF.wood);
@@ -95,7 +102,7 @@ export function dressing(out: FrontOut, f: Plane, q: On, kind: number, door: Doo
     if (!n) continue;
     const step = (r - p) / n, big = d.chance(0.4);
     for (let k = 0; k < n; k++) {
-      const i = d.pick(set.posters), w = Math.min(step - 0.1, big ? 0.52 : 0.365), h = w * 1.414;
+      const told = d.pick(set.posters), i = told === 0 && q.wares?.other ? 12 : told, w = Math.min(step - 0.1, big ? 0.52 : 0.365), h = w * 1.414;
       if (w < 0.2) continue;
       const over = Math.max(base + 0.06, set.film ? set.film[1] + set.film[2] + 0.03 : 0), y = Math.min(d.range(1.12, 1.24), 2.05 - h), u = p + (k + 0.5) * step + d.range(-0.5, 0.5) * Math.max(0, step - w - 0.1);
       if (y < over || (u + w / 2 > taken[0] && u - w / 2 < taken[1] && y < taken[2])) continue;
@@ -115,7 +122,7 @@ export function dressing(out: FrontOut, f: Plane, q: On, kind: number, door: Doo
   }
   // ---- the cloths over the door, on a rod: four strips of one drawing, each hangs its own way
   if (cloths) {
-    const i = kind === SHOP.ramen ? d.pick([0, 2, 0]) : d.pick([1, 3, 1]), [u0, v0, u1, v1] = signUv('C', i), W = cloths, o = 0.045, seed = d.int(4096);
+    const own = d.pick([1, 3, 1]), i = q.wares?.cloth ?? own, [u0, v0, u1, v1] = signUv('C', i), W = cloths, o = 0.045, seed = d.int(4096);
     bar(low, f.p(door.u - W / 2 - 0.05, y0 + top, o), f.p(door.u + W / 2 + 0.05, y0 + top, o), 0.011, 0.011, 6, OAK);
     for (let k = 0; k < 4; k++) {
       // (a strip is two pieces, bent in the middle, its foot blown out or in a little)
