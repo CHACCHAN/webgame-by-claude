@@ -9,7 +9,7 @@ Any coding agent working in this repository: read these first, in this order.
    you finish, with what was verified and what was not.
 
 ## Two agents take turns: keep the one handover true (owner, 12-26)
-The owner lets **Claude Opus** and **GPT Astra** work on this repository in turn, back and forth. Either can be cut off in the middle of a sentence by a usage limit.
+The owner lets **Claude Opus** and **GPT Astra** work on this repository in turn, back and forth, or both at once. Either can be cut off in the middle of a sentence by a usage limit.
 So the handover is not written at the end: it is true at every moment. This binds both alike.
 - There is ONE living handover, for both: `docs/HANDOVER.md` **in the main checkout, on `main`** (`/webgame-by-claude/docs/HANDOVER.md`), its §0 「いまのバトン」. No second one, no private one; a copy on
   another branch or in a worktree is not it. Finished work goes to the end of `docs/PROGRESS.md`.
@@ -20,6 +20,8 @@ So the handover is not written at the end: it is true at every moment. This bind
 - **Work itself** is committed on its own branch at least every 30 minutes, unfinished too (`WIP: …`). Nothing that the next one needs may lie only in `/tmp`, in a chat or in your head: put it into the branch.
 - **Who does what**: Astra = ultra-precise 3D modelling (orders: `docs/MODEL_ORDERS.md`). Opus = design, precise 3D modelling, adjusting specifications, and the whole (merging, checks of the whole game, versions, reports).
   Found something in the other's field: write it into §0 or the orders, do not do it.
+- **Both at once**: §0 has one block for each; change only your own, by replacing lines (never write the whole file anew: the other one has it open). Name the files you hold there before you touch them;
+  what the other one holds you leave alone and ask for in their block (連絡). `index.lock` on a commit: wait a few seconds, again.
 - Heavy jobs go through `tools/gate/run.sh gpu|cpu <command>` (a browser on the card; Blender, a whole test run, a build): two of each at once is what this machine bears; on 12-26 it stood still for 48 minutes.
 - Never both in one worktree. Commit messages name the agent that did the work, never the other one.
 - This file is longer than some tools load by themselves (Codex: the first 32 KB unless set otherwise). **Read the rest of it for your job yourself**: `grep -n "^## \|^- \*\*\|^- [A-Z]" AGENTS.md`, then the parts that concern it.
