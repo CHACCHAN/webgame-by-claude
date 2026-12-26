@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { TerrainData } from '../track/terrain';
 import type { Track } from '../track/Track';
 import { SHOULDER } from '../track/roadGeometry';
+import { roadBeyond } from '../track/roadEnds';
 import { BAY, type Landform } from '../track/landforms';
 import type { CourseStyle } from '../track/courses';
 import { clamp, noise2, rng, smoothstep } from '../util/math';
@@ -1119,10 +1120,13 @@ export function plantCover(
     const grid = terrain.near, own = rng(4093), step = 5, crowns = opts.banks;
     const proj = { index: 0, s: 0, lateral: 0, height: 0 } as ReturnType<Track['project']>;
     const gx1 = grid.x0 + (grid.nx - 1) * grid.cell, gz1 = grid.z0 + (grid.nz - 1) * grid.cell;
+    const ends = roadBeyond(track, lf.ends).flatMap((b) => Array.from({ length: Math.ceil(b.count / 6) }, (_, k) => [b.pos[k * 18], b.pos[k * 18 + 2]]));
     for (let z0 = grid.z0; z0 < gz1 - step; z0 += step) {
       for (let x0 = grid.x0; x0 < gx1 - step; x0 += step) {
         const near = terrain.roadDistAt(x0 + step / 2, z0 + step / 2);
         if (!(near < BANK_REACH)) continue;
+        // (beyond the course's ends no wall holds the cut the road goes on in: it is grown over from top to bottom)
+        const wild = near < 30 && ends.some(([x, z]) => (x0 + step / 2 - x) ** 2 + (z0 + step / 2 - z) ** 2 < 900);
         for (let n = 0; n < 11; n++) {
           const x = x0 + own() * step, z = z0 + own() * step, dice = own();
           const d = terrain.roadDistAt(x, z);
@@ -1146,7 +1150,7 @@ export function plantCover(
           if (level && (ridge || shade > 24 + 231 * mantle)) continue;
           if (lf.waterLevel !== null && q.y < lf.waterLevel + 0.4) continue;
           // (the brow over a wall or a kerb gets the road's light and no mower: closed nearly everywhere, by what creeps)
-          const brow = ridge || level ? 0 : smoothstep(17, 11, d) * smoothstep(1.9, 1.3, q.steep);
+          const brow = ridge || level ? 0 : wild ? smoothstep(22, 13, d) * smoothstep(2.3, 1.75, q.steep) : smoothstep(17, 11, d) * smoothstep(1.9, 1.3, q.steep);
           const bare = smoothstep(0.3, 0.95, q.steep), grown = Math.max(stand(x, q.y, z, bare, smoothstep(1.05, 1.75, q.steep)), brow * (0.62 + 0.3 * noise2(x / 6 + 5, z / 6 - 23)));
           if (dice > grown * (level ? 0.62 : 0.94 - 0.16 * bare + 0.3 * brow) + 0.34 * field || grown < 0.34 * bare) continue;
           if (lf.flats?.some((site) => site.distance(x, z, 0.5) <= 0.5)) continue;
@@ -1155,10 +1159,13 @@ export function plantCover(
             track.project(x, q.y, z, -1, proj);
             const i = clamp(Math.round(proj.s), 0, track.count - 1);
             if (track.zone[i] === 'bridge' || track.zone[i] === 'rockshed') continue;
-            room = Math.abs(proj.lateral) - track.width[i] / 2 - SHOULDER - 1.55;
+            // (before the start and past the finish the road goes on round a bend, without walls: there the way to its middle counts)
+            const beyond = !!lf.ends && (proj.s <= 0 || proj.s >= track.length);
+            room = (beyond ? d : Math.abs(proj.lateral)) - track.width[i] / 2 - SHOULDER - 1.55;
             if (room < 0.15) continue;
-            if (proj.s < track.startS + 45 && Math.abs(proj.lateral) < 16) continue;
-            if (opts.accept && !opts.accept(proj.s, proj.lateral)) continue;
+            // (the start's apron is kept clear, the bank beside it is not: everybody stands before it in the garage and on the grid)
+            if (q.steep < 0.5 && proj.s < track.startS + 45 && Math.abs(proj.lateral) < 16) continue;
+            if (!beyond && opts.accept && !opts.accept(proj.s, proj.lateral)) continue;
           }
           // Creepers close over what is steep, bushes stand up out of them. (Bamboo grass stays at its own size, on gentler
           // ground: drawn half as large again on a cutting its leaves were half a metre long, a slope full of palms.)

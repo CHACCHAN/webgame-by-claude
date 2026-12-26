@@ -3,7 +3,7 @@ import { KIND, TILE } from '../city/format';
 import type { Building } from '../city/format';
 import { Solids } from '../city/mesh';
 import { Plane } from '../city/shops';
-import { fringe, weeds, type WeedPlace } from '../city/weeds';
+import { atRoots, fringe, weeds, type WeedPlace } from '../city/weeds';
 
 /** a street along z < 10 m, behind it a yard 1 m deep and a wall along the whole tile; the house behind it */
 const house = { ring: [1000, 1100, 1000, 2000, 11800, 2000, 11800, 1100], build: 1 } as unknown as Building;
@@ -55,5 +55,18 @@ describe('the grass along a park\'s way', () => {
     expect(n).toBeGreaterThan(400), expect(n).toBeLessThan(1500);
     expect(at.filter(([, , z]) => Math.abs(z - 64) < 0.95).length).toBeGreaterThan(20);
     for (const [x, y, z] of at) expect(Math.abs(z - 64)).toBeGreaterThan(0.7), expect(Math.abs(z - 64)).toBeLessThan(1.5), expect(y).toBeLessThan(7.2), expect(x).toBeGreaterThan(19.8), expect(x).toBeLessThan(90.2);
+  });
+});
+
+describe('the long grass round a park\'s trees', () => {
+  const tree = (x: number, z: number) => ({ species: 3, x, z, scale: 1, girth: 1.2 }), kindAt = (x: number) => (x < 6000 ? KIND.green : KIND.pavement);
+  const grow = (trees: ReturnType<typeof tree>[]) => { const out = new Solids(), n = atRoots({ kindAt, y: () => 7, corner: [640, 1280] }, trees, out); return { n, at: Array.from({ length: out.pos.n / 3 }, (_, i) => [out.pos.a[3 * i], out.pos.a[3 * i + 1], out.pos.a[3 * i + 2]]) }; };
+  it('stands against the roots, low, and not at a tree in the pavement', () => {
+    const { n, at } = grow([tree(30, 40), tree(80, 40)]);
+    expect(n).toBeGreaterThan(20), expect(n).toBeLessThan(100);
+    for (const [x, y, z] of at) expect(Math.hypot(x - 30, z - 40)).toBeLessThan(1.45), expect(y).toBeLessThan(7.3);
+  });
+  it('has an end: a wood full of trees gets no more of it than a tile may cost', () => {
+    expect(grow(Array.from({ length: 300 }, (_, i) => tree(3 + (i % 25) * 2, 4 + Math.floor(i / 25) * 8))).n).toBeLessThan(3700);
   });
 });
