@@ -79,7 +79,7 @@ export interface CarSpec {
   /** tail lamp glow multiplier for models whose lens texture is dark (the lens glows through it) */
   tailLampGain?: number;
   /**
-   * The eye of the view over the bonnet where the common one (0.6 m ahead, 1.2 m high) would sit behind this body's windscreen: how far ahead
+   * The eye of the view over the bonnet where the common one (0.6 m ahead, 1.2 m high) would sit behind this body's windscreen or look down on it: how far ahead
    * of the origin, how high over the ground (m)
    */
   eye?: { ahead: number; height: number };
@@ -441,6 +441,8 @@ const CARS: Record<RoadCarId, CarSpec> = {
     stats: { power: 10, grip: 9, drift: 4, weight: 4 },
     // (the first swatch, 赤霞丹朱: `COLORS`; the accent is the stand-in's dark carbon)
     colors: { body: '#9e1a2a', accent: '#1a1b1e' },
+    // (over the bonnet: the pane reaches so far forward that the common eye looked down on it and its wipers, a grey second road)
+    eye: { ahead: 1.08, height: 1.2 },
     lamp: 'led',
     model: { title: '仰望 U9 Xtreme', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },
@@ -493,6 +495,8 @@ const CARS: Record<RoadCarId, CarSpec> = {
     stats: { power: 10, grip: 8, drift: 4, weight: 3 },
     colors: { body: '#35b6cf', accent: '#e2b100' },
     // our own model (tools/blender/cars/su7*.py, fitted to photos)
+    // (over the bonnet, not over the foot of the windscreen)
+    eye: { ahead: 0.95, height: 1.22 },
     lamp: 'led',
     model: { title: 'Xiaomi SU7 Max', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },
