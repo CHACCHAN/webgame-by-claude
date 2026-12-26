@@ -33,10 +33,10 @@ const LOOK: Record<(typeof STREET_TREES)[number]['id'], PlantLook> = {
 const LEAN = 0.025;
 /** m the mesh levels end short of where tiles stand: a tile comes a moment later than it is asked for */
 const LATE = 30;
-/** most trees of a species as impostors: the sheets within reach of the farthest quality hold up to 5 500 where the woods of the big parks lie together (`cityTrees.test.ts` counts them) */
-export const FAR_POOL = 6144;
+/** most trees of a species as impostors: the sheets within reach of the farthest quality hold up to 7 000 where the woods of the big parks lie together (`cityTrees.test.ts` counts them) */
+export const FAR_POOL = 8192;
 /** most trees of a species and shape in lod0, of a species in lod1, lod2 and in the shadow map */
-export const NEAR_POOL: [number, number, number, number] = [72, 256, 768, 288];
+export const NEAR_POOL: [number, number, number, number] = [96, 336, 1280, 384];
 /** the same for the azaleas, those that hold a bank among them (`bankGreen.ts`) */
 export const LOW_POOL: [number, number, number, number] = [448, 1600, 5120, 1];
 

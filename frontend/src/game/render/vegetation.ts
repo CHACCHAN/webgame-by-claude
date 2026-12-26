@@ -9,7 +9,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { MeshBasicNodeMaterial, MeshLambertNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, If, atan, attribute, cameraViewMatrix, cameraWorldMatrix, cos, cross, exp, exp2, float, floor, fract, lights, max, mix, normalLocal, normalViewGeometry, positionGeometry, positionLocal, positionPrevious,
+  Fn, If, atan, attribute, cameraViewMatrix, cameraWorldMatrix, cos, cross, exp, exp2, float, floor, fract, fwidth, lights, max, mix, normalLocal, normalViewGeometry, positionGeometry, positionLocal, positionPrevious,
   positionView, positionWorld, renderGroup, screenCoordinate, sin, smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { gathering, grain } from './grain';
@@ -569,12 +569,15 @@ const streetLeaves = (leaf: N, veg: N, least: N): N =>
   Fn(() => {
     const at: N = uv();
     // (`veg.a` is one number for the whole card, in steps of 1/255)
-    const rank: N = speckle(at.mul(LEAF_GRAIN).add(floor(veg.a.mul(255).add(0.5)).mul(7))).sub(0.5).toVar();
+    // (a leaf smaller than a pixel is no hole and no leaf any more: there the speckle rests and the crown closes, or its gaps crawled as white specks
+    // before every lit sign)
+    const fine: N = smoothstep(0.35, 1.1, max(fwidth(at.x), fwidth(at.y)).mul(LEAF_GRAIN)).toVar();
+    const rank: N = speckle(at.mul(LEAF_GRAIN).add(floor(veg.a.mul(255).add(0.5)).mul(7))).sub(0.5).mul(float(1).sub(fine)).toVar();
     const p: N = positionView;
     const facing: N = p.dFdx().cross(p.dFdy()).normalize().dot(p.normalize()).abs();
     // (the bark lies in the texture's lowest quarter: wood is round)
     const turned: N = float(1).sub(smoothstep(0.2, 0.38, facing.add(rank.mul(0.15)))).mul(step(at.y, 0.75));
-    return leaf.greaterThan(least.add(rank.mul(0.4)).add(turned));
+    return leaf.greaterThan(least.mul(float(1).sub(fine.mul(0.3))).add(rank.mul(0.4)).add(turned));
   })();
 
 const remaining = (end: N, band: N, lod: N): N => end.sub(lod).div(band.max(0.001)).saturate();
