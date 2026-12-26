@@ -174,6 +174,30 @@ describe.runIf(packed)('who waits before the stations', () => {
   });
 });
 
+describe.runIf(packed)('the lanes of bars', () => {
+  it('give nearly every little house a front, and none where there is no passage before it', () => {
+    for (const [x, z, many] of [[-949, 775, 30], [-480, 672, 60]] as const) {
+      const s = sheetAt(x, z), rings: number[][] = [], bars: Building[] = [], made: { b: Building; q: number[] }[] = [];
+      s.tiles.forEach((t, k) => t?.buildings.forEach((b) => {
+        const q = b.ring.map((v, i) => v / 100 + (i & 1 ? s.j * SHEET + Math.floor(k / PER) * TILE : s.i * SHEET + (k % PER) * TILE));
+        rings.push(q);
+        if (b.lane !== undefined && Math.hypot(q[0] - x, q[1] - z) < 60) bars.push(b), made.push({ b, q });
+      }));
+      const front = (b: Building, i: number) => b.walls[i].street >= 1 && b.walls[i].set <= 2 && b.walls[i].gap >= 2;
+      expect(bars.length).toBeGreaterThan(many);
+      expect(bars.every((b) => b.use === USE.shop)).toBe(true);
+      expect(bars.filter((b) => b.walls.some((_, i) => front(b, i))).length / bars.length).toBeGreaterThan(0.75);
+      for (const { b, q } of made) for (let i = 0; i < b.walls.length; i++) if (front(b, i)) {
+        const j = (i + 1) % b.walls.length, dx = q[2 * j] - q[2 * i], dz = q[2 * j + 1] - q[2 * i + 1], L = Math.hypot(dx, dz);
+        if (L < 2.3) continue;
+        // (one of three places may have a neighbour's corner before it)
+        const blocked = [0.3, 0.5, 0.7].filter((t) => rings.some((r) => r !== q && inside(r, q[2 * i] + dx * t + (dz / L) * 0.8, q[2 * i + 1] + dz * t - (dx / L) * 0.8)));
+        expect(blocked.length, `${q[2 * i].toFixed(1)} ${q[2 * i + 1].toFixed(1)}`).toBeLessThan(2);
+      }
+    }
+  });
+});
+
 describe('the ends of the islands', () => {
   it('carry orange posts on the island, none where its edge runs straight', () => {
     const o = { tall: new Solids(), low: new Solids(), wires: new Wires(), faces: new Walls(), boards: { guides: [], plates: [] }, lamps: [], posts: [] } satisfies StreetOut;

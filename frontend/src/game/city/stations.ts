@@ -2,7 +2,7 @@
 // canopy with the station's name stands, the rank of the taxis, a map; and benches, stands for bicycles, planters and lamps
 // among what the pack brings along (`PROP`). Read by the page's workers, the traffic's and the people's alike, so that what
 // stands there is no secret to any of them. DOM-free. `squares.ts` builds it.
-import { LEVEL, PER, PROP, RUN, SHEET, TILE, USE, type Prop, type Sheet } from './format';
+import { GAP, LEVEL, PER, PROP, RUN, SHEET, TILE, USE, type Building, type Prop, type Sheet } from './format';
 
 export interface Station {
   /** its board in the signs' pictures (`signs.ts` `squareUv`) */
@@ -74,6 +74,54 @@ export const HEDGES: readonly (readonly [number, readonly number[]])[] = [
  */
 const LANES: readonly (readonly [number, number, number, number, number])[] = [[-968, 738, -930, 812, 0.15], [-516, 632, -446, 712, 0.72]];
 
+/** m: the passage a door needs before it, a wall's length for one */
+const PASSAGE = 1.25, DOORWAY = 2.3;
+/** Makes bars of the little houses in a lane, and gives everyone a front: on the lane as the survey says, else on the widest passage beside it. */
+function bars(s: Sheet, X: number, Z: number, [x0, z0, x1, z1, hidden]: (typeof LANES)[number]) {
+  const about: number[] = [], houses: { b: Building; q: number[]; k: number }[] = [];
+  let own = 0;
+  for (const [k, tile] of s.tiles.entries()) {
+    const x = X + (k % PER) * TILE, z = Z + Math.floor(k / PER) * TILE;
+    if (!tile || x > x1 + 9 || z > z1 + 9 || x + TILE < x0 - 9 || z + TILE < z0 - 9) continue;
+    for (const b of tile.buildings) {
+      const q = b.ring.map((v, i) => (i & 1 ? z : x) + v / 100), n = q.length, id = own++;
+      if (q[0] < x0 - 30 || q[0] > x1 + 30 || q[1] < z0 - 30 || q[1] > z1 + 30) continue;
+      let area = 0;
+      for (let i = 0; i < n; i += 2) (area += q[i] * q[(i + 3) % n] - q[(i + 2) % n] * q[i + 1]), about.push(id, q[i], q[i + 1], q[(i + 2) % n], q[(i + 3) % n]);
+      if (q[0] < x0 || q[0] > x1 || q[1] < z0 || q[1] > z1 || b.storeys > 3 || b.height > 110 || b.build === 3 || (b.use !== USE.shop && b.use !== USE.other) || (area < 0 ? -area : area) > 260) continue;
+      (b.lane = hidden), (b.use = USE.shop), houses.push({ b, q, k: id });
+    }
+  }
+  /** m from (x, z) along (dx, dz) to the next house; 9 = more */
+  const clear = (k: number, x: number, z: number, dx: number, dz: number) => {
+    // (what lies beyond the sheet's edge is not known)
+    let best = x < X + 3 || z < Z + 3 || x > X + SHEET - 3 || z > Z + SHEET - 3 ? 0 : 9;
+    for (let i = 0; i < about.length; i += 5) {
+      if (about[i] === k) continue;
+      const ax = about[i + 1] - x, az = about[i + 2] - z, ex = about[i + 3] - about[i + 1], ez = about[i + 4] - about[i + 2], den = dx * ez - dz * ex;
+      if (den === 0) continue;
+      const t = (ax * ez - az * ex) / den, u = (ax * dz - az * dx) / den;
+      if (t > -0.05 && t < best && u >= 0 && u <= 1) best = t < 0 ? 0 : t;
+    }
+    return best;
+  };
+  for (const { b, q, k } of houses) {
+    const n = q.length / 2;
+    let front = false, best = PASSAGE, at = -1;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, w = b.walls[i], dx = q[2 * j] - q[2 * i], dz = q[2 * j + 1] - q[2 * i + 1], L = Math.sqrt(dx * dx + dz * dz), street = w.street >= 1 && w.set <= 2;
+      if (L < DOORWAY) continue;
+      // (a pole or a corner in one place does not matter; outside is on the left of the way round)
+      const room = [0.12, 0.3, 0.5, 0.7, 0.88].map((t) => clear(k, q[2 * i] + dx * t, q[2 * i + 1] + dz * t, dz / L, -dx / L)).sort((c, e) => c - e)[1];
+      // the survey's class is that of its narrowest place: a neighbour's corner made a blank wall of a front
+      if (street && w.gap < 2 && room > PASSAGE) w.gap = room > GAP[2] ? 3 : 2;
+      if (street && w.gap >= 2) front = true;
+      else if (!street && room > best) (best = room), (at = i);
+    }
+    if (!front && at >= 0) (b.walls[at].street = 1), (b.walls[at].set = 0), (b.walls[at].gap = best > GAP[2] ? 3 : 2);
+  }
+}
+
 /** the pack's sheet with what was set by hand among its props */
 export function withStations(s: Sheet): Sheet {
   const X = s.i * SHEET, Z = s.j * SHEET;
@@ -83,18 +131,7 @@ export function withStations(s: Sheet): Sheet {
     const put: Prop = { t, p, x: Math.round(100 * (x - X - i * TILE)), z: Math.round(100 * (z - Z - j * TILE)), a, level: LEVEL.ground };
     tile.props.push(put);
   }
-  for (const [x0, z0, x1, z1, hidden] of LANES) for (const [k, tile] of s.tiles.entries()) {
-    const x = X + (k % PER) * TILE, z = Z + Math.floor(k / PER) * TILE;
-    if (!tile || x > x1 || z > z1 || x + TILE < x0 || z + TILE < z0) continue;
-    for (const b of tile.buildings) {
-      const u = x + b.ring[0] / 100, v = z + b.ring[1] / 100, r = b.ring, n = r.length;
-      if (u < x0 || u > x1 || v < z0 || v > z1 || b.storeys > 3 || b.height > 110 || b.build === 3 || (b.use !== USE.shop && b.use !== USE.other)) continue;
-      let area = 0;
-      for (let q = 0; q < n; q += 2) area += r[q] * r[(q + 3) % n] - r[(q + 2) % n] * r[q + 1];
-      if (area < 0) area = -area;
-      if (area / 20000 < 130) (b.lane = hidden), (b.use = USE.shop);
-    }
-  }
+  for (const lane of LANES) if (lane[0] < X + SHEET && lane[2] > X && lane[1] < Z + SHEET && lane[3] > Z) bars(s, X, Z, lane);
   for (const [p, pts] of HEDGES) {
     const i = Math.floor((pts[0] - X) / TILE), j = Math.floor((pts[1] - Z) / TILE), tile = i >= 0 && j >= 0 && i < PER && j < PER ? s.tiles[j * PER + i] : null;
     tile?.runs.push({ t: RUN.hedge, p, level: LEVEL.ground, pts: pts.map((v, k) => Math.round(100 * (v - (k & 1 ? Z + j * TILE : X + i * TILE)))) });

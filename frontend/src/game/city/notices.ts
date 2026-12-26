@@ -65,6 +65,8 @@ export function addNotices(o: StreetOut, borders: readonly Border[], y: (x: numb
     // (a plane's front lies on the left of a → b as a wall's does: the street's side)
     const f = left ? new Plane(bx, bz, ax, az, 0, best) : new Plane(ax, az, bx, bz, 0, best), x = f.x(u, -0.42), z = f.z(u, -0.42), g = [-0.8, 0.8].map((a) => y(f.x(u + a, -0.42), f.z(u + a, -0.42)));
     if (Math.abs(g[0] - g[1]) > 0.25) continue;
+    // (whoever reads it stands before it: not on top of a retaining wall, nor at the foot of a bank)
+    if ([0.5, 1.6].some((v) => Math.abs(y(f.x(u, v), f.z(u, v)) - (g[0] + g[1]) / 2) > 0.3)) continue;
     let free = true;
     for (let k = 0; k < o.posts.length; k += 4) if (Math.abs((o.posts[k] - x) * f.rx + (o.posts[k + 1] - z) * f.rz) < 1.2 + o.posts[k + 2] && Math.abs((o.posts[k] - x) * f.nx + (o.posts[k + 1] - z) * f.nz) < 0.9 + o.posts[k + 2]) free = false;
     if (!free) continue;
