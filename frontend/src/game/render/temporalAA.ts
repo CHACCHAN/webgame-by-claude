@@ -252,13 +252,15 @@ export class TemporalAA extends TempNode<'vec4'> {
       const then0: N = (this._back as N).mul(vec4(vec3(spot.add(this._middle).mul(this._half), -1).mul(far), 1)).toVar();
       const rest: N = spot.sub(then0.xy.div(then0.w)).toVar(), went: N = motion.sub(rest).mul(full).mul(0.5).toVar();
       // (and so does the outline of the thing itself: one at rest in the world goes as that does; the shown vehicle stands still in the picture. A dark lip
-      // before the bonnet was a dashed line in motion)
-      If(back.greaterThan(near.mul(1.06)).and(imaged(ahead)), () => {
+      // before the bonnet was a dashed line in motion. What such a surface did by itself is said the same way inside it and along its outline, whatever its
+      // image does: said in two ways, a row of pixels that is outline in one frame and not in the next lost its history each time, a dashed edge again)
+      If(imaged(ahead), () => {
+        const outline: N = back.greaterThan(near.mul(1.06)).toVar();
         If(imagedAtRest(ahead), () => {
-          motion.assign(rest);
+          motion.assign(select(outline, rest, motion));
           went.assign(vec2(0));
         }).ElseIf((before.load(p).x as N).sub(near).abs().lessThan(near.mul(0.03)), () => {
-          motion.assign(vec2(0));
+          motion.assign(select(outline, vec2(0), motion));
           went.assign(rest.mul(full).mul(-0.5));
         });
       });
