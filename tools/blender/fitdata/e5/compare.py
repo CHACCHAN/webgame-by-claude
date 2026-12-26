@@ -71,6 +71,17 @@ def crop_score(cam, v, tri, photo=None, overlay=None):
     return ((reference & model) * valid).sum() / ((reference | model) * valid).sum()
 
 
+def trace_distances(trace, other):
+    """Point to nearest segment, every half pixel along an open trace."""
+    trace, other = np.asarray(trace, float), np.asarray(other, float)
+    arc = np.r_[0., np.cumsum(np.linalg.norm(np.diff(trace, axis=0), axis=1))]
+    pts = np.stack([np.interp(np.arange(0, arc[-1], .5), arc, c) for c in trace.T], axis=1)
+    seg = np.diff(other, axis=0)
+    delta = pts[:, None] - other[:-1]
+    u = np.sum(delta * seg, axis=2) / np.sum(seg * seg, axis=1)
+    return np.linalg.norm(delta - np.clip(u, 0, 1)[:, :, None] * seg, axis=2).min(axis=1)
+
+
 def compare(tri, verbose=False, photos=None, overlays=None):
     if overlays:
         overlays.mkdir(parents=True, exist_ok=True)
@@ -85,6 +96,12 @@ def compare(tri, verbose=False, photos=None, overlays=None):
         metrics[i] = f'ROI IoU {iou:.4f}   p95 {px95:5.2f} px  {np.percentile(abs(e),95)/3.35:.2f}% of width'
         if verbose:
             print(i, ' '.join(str(round(x)) for x in e))
+            if 'repeat' in v:
+                a, b = v['outline'], v['repeat']
+                d = np.r_[trace_distances(a, b), trace_distances(b, a)] * 1920 / v['size'][0]
+                e2 = abs(profile(cams[i], v['size'], tri, b)[:, 3])
+                print(f'{i} repeat n={len(b)}  traces p95 {np.percentile(d,95):.2f} px at 1920  '
+                      f'|cm| mean {e2.mean():.2f} p95 {np.percentile(e2,95):.2f} max {e2.max():.2f}')
         errors[i] = e
     for i,e in [*errors.items(), ('all',np.concatenate(list(errors.values())))]:
         print(f'{i:3s} n={len(e):3d}   |cm|  mean {abs(e).mean():5.2f}   p95 {np.percentile(abs(e),95):5.2f}   max {abs(e).max():5.2f}', metrics.get(i, ''))
