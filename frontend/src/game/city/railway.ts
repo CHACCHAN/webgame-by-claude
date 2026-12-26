@@ -89,7 +89,17 @@ function span(out: Solids, { p, pts }: Part) {
   } else if (p[0] === 2) {
     // the arm of a single mast, held from above and stiffened from below
     bar(out, at(0, 0), at(L, 0), 0.045, 0.038, 7, STEEL), bar(out, at(0, 0.45), at(L * 0.78, 0.03), 0.014, 0.014, 4, STEEL), bar(out, at(0, -0.8), at(L * 0.45, -0.03), 0.03, 0.03, 6, STEEL);
-  } else bar(out, at(-0.1, 0), at(L + 0.1, 0), 0.1, 0.1, 8, STEEL);
+  } else {
+    // (where there was room for a mast on one side only the pack's beam ends 1.3 m past the last wire: that one is held by its mast alone, a truss that tapers to its tip)
+    const us = p.filter((_, i) => i % 3 === 1).map((v) => (v / 255) * L), a = Math.min(...us) < 1.45, b = L - Math.max(...us) < 1.45;
+    if (a === b || L < 4) bar(out, at(-0.1, 0), at(L + 0.1, 0), 0.1, 0.1, 8, STEEL);
+    else {
+      const n = Math.max(3, Math.round(L / 1.15)), on = (t: number, h: number) => at(a ? L * (1 - t) : L * t, h), deep = (t: number) => -1 + 0.88 * t;
+      bar(out, on(0, 0), on(1, 0), 0.055, 0.05, 6, STEEL), bar(out, on(0, deep(0)), on(1, deep(1)), 0.05, 0.045, 6, STEEL);
+      for (let k = 0; k < n; k++) bar(out, on(k / n, deep(k / n)), on((k + 1) / n, 0), 0.026, 0.026, 4, STEEL), bar(out, on((k + 1) / n, 0), on((k + 1) / n, deep((k + 1) / n)), 0.022, 0.022, 4, STEEL);
+      bar(out, on(0, 0.42), on(0.62, 0.02), 0.013, 0.013, 4, STEEL);
+    }
+  }
   for (let i = 1; i + 2 < p.length; i += 3) {
     const u = (p[i] / 255) * L, low = -p[i + 1] / 20, over = p[i + 2] / 100, e = u > L / 2 ? -1 : 1;
     if (over) {

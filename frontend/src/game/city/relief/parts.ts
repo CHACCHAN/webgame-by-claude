@@ -10,6 +10,7 @@ export const PARTS = [
   'ac', 'ac2', 'bracket', 'duct', 'ductend', 'lagged', 'hood', 'vent', 'pipe', 'clamp', 'swan', 'shoe', 'meter', 'gas', 'pull', 'conduit', 'cables', 'grate', 'sillrail', 'ornate', 'rail', 'halfrail', 'glassrail', 'slatrail', 'screen', 'arm', 'pole',
   'wash1', 'wash2', 'wash3', 'futon', 'hatch', 'stairs', 'landing', 'tank', 'tankr', 'tower', 'vrf', 'cubicle', 'aerial', 'dish', 'rod', 'cell', 'mushroom', 'boxes', 'post', 'canopy', 'eaves', 'lamp', 'camera', 'gutter', 'tiles', 'ridge', 'hook', 'heater',
   'door1', 'door2', 'door3', 'bell', 'fence', 'gate', 'shed', 'case', 'shutters', 'sill', 'swing', 'shaft', 'tube',
+  'iron', 'elbow', 'cowl', 'fan', 'bottles', 'hose', 'loops', 'bundle', 'tin', 'louvre', 'broom', 'closure',
 ] as const;
 export type Part = (typeof PARTS)[number];
 export const PART = Object.fromEntries(PARTS.map((p, i) => [p, i])) as Record<Part, number>;
@@ -19,14 +20,17 @@ const FAR = new Set<number>((['tank', 'tankr', 'tower', 'vrf', 'cubicle', 'aeria
 
 /** how high over the street a small part is still worth its place (m): nobody comes nearer to it than that */
 const HIGH: Partial<Record<Part, number>> = {};
-for (const [y, list] of [[24, 'clamp shoe bell post camera arm cables conduit pull boxes'], [36, 'sill vent ductend lagged bracket meter gas hatch lamp hook shaft tube'], [60, 'pipe duct ac wash1 wash2 wash3 pole hood grate case shutters eaves dish futon sillrail canopy screen']] as const) for (const p of list.split(' ')) HIGH[p as Part] = y;
+for (const [y, list] of [[24, 'clamp shoe bell post camera arm cables conduit pull boxes loops tin bottles hose broom'], [36, 'sill vent ductend lagged bracket meter gas hatch lamp hook shaft tube fan bundle louvre'], [60, 'pipe duct ac wash1 wash2 wash3 pole hood grate case shutters eaves dish futon sillrail canopy screen']] as const) for (const p of list.split(' ')) HIGH[p as Part] = y;
 
 /**
  * What rain, rust and soot leave on a wall: cells of the stains' picture, laid on a wall as a thin sheet that darkens it.
  * `drip`: runs under a sill or a slab; `rust`: under steel; `soot`: over and under a hood; `damp`: at a wall's foot;
- * `edge`: the dark where something meets the wall, all round it.
+ * `edge`: the dark where something meets the wall, all round it; `patch`: mortar of another day; `crack`; `algae`: green at
+ * the foot of what never dries; `bills`: the glue of torn-off paper.
  */
-export const STAIN = { drip: 192, drip2: 193, rust: 194, rust2: 195, soot: 196, damp: 197, edge: 198, under: 199 } as const;
+export const STAIN = { drip: 192, drip2: 193, rust: 194, rust2: 195, soot: 196, damp: 197, edge: 198, under: 199, patch: 200, crack: 201, algae: 202, bills: 203 } as const;
+/** rows of four cells its picture has (`relief-pictures.cjs`) */
+export const STAIN_ROWS = 3;
 /** a slot nobody uses */
 export const NONE = 255;
 
@@ -67,6 +71,19 @@ const lampBits = ({ bay, level, warm }: Lamps, u: number, up: number, o: number)
   return ((1 << 10) | (+warm << 11) | (whole(level * 7, 3) << 12) | (whole((along + 4) * 8, 6) << 15) | (whole(up * 20, 6) << 21) | (whole((GALLERY.out - o + 0.9) * 20, 5) << 27)) >>> 0;
 };
 
+const size = (v: number) => Math.min(65535, Math.round(v * SCALE)), root = (v: number) => Math.round(255 * Math.sqrt(Math.min(1, Math.max(0, v))));
+const packed = (c: readonly number[]) => root(c[0]) | (root(c[1]) << 8) | (root(c[2]) << 16);
+/** the colours told as words, packed: a tile asks for the same few thousands of times */
+const known = new Map<string, number>();
+function tinted(tint: string | readonly number[]): number {
+  if (typeof tint !== 'string') return packed(tint);
+  let c = known.get(tint);
+  if (c === undefined) {
+    if (known.size > 2000) known.clear();
+    known.set(tint, (c = packed(linear(tint))));
+  }
+  return c;
+}
 /** the records of a tile, growing */
 export class Relief {
   private a = new Uint32Array(1 << 14);
@@ -85,13 +102,12 @@ export class Relief {
       const b = new Uint32Array(this.a.length * 2);
       b.set(this.a), (this.a = b), (this.f = new Float32Array(b.buffer));
     }
-    const o = this.n++ * PUT, { a, f } = this, size = (v: number) => Math.min(65535, Math.round(v * SCALE)), c = typeof tint === 'string' ? linear(tint) : tint;
+    const o = this.n++ * PUT, { a, f } = this;
     (f[o] = x + this.x0), (f[o + 1] = y), (f[o + 2] = z + this.z0);
     a[o + 3] = part | (this.covered << 8) | ((Math.round(heading * TURN) & 65535) << 16);
     a[o + 4] = size(sx) | (size(sy) << 16);
     a[o + 5] = size(sz) | ((Math.round(lean * TURN) & 65535) << 16);
-    const root = (v: number) => Math.round(255 * Math.sqrt(Math.min(1, Math.max(0, v))));
-    a[o + 6] = root(c[0]) | (root(c[1]) << 8) | (root(c[2]) << 16) | (Math.round(255 * Math.min(1, dirt)) << 24);
+    a[o + 6] = tinted(tint) | (Math.round(255 * Math.min(1, dirt)) << 24);
     a[o + 7] = (((Math.imul(this.n, 0x9e3779b1) ^ Math.round(x * 100) ^ (Math.round(z * 100) << 8)) & 1023) | this.lit) >>> 0;
   }
   /** a part on a wall as one stands before it: `u` from its left end, `y` over the building's zero, `o` out of the wall */
@@ -112,10 +128,10 @@ export class Relief {
   }
   /** all of them, those seen from far off first; `afar`: how many those are */
   finish(): { relief: Uint32Array; afar: number } {
-    const out = new Uint32Array(this.n * PUT);
+    const out = new Uint32Array(this.n * PUT), a = this.a.subarray(0, this.n * PUT);
     let afar = 0, k = 0;
     for (const far of [true, false]) {
-      for (let o = 0; o < this.n * PUT; o += PUT) if (FAR.has(this.a[o + 3] & 255) === far) out.set(this.a.subarray(o, o + PUT), PUT * k++);
+      for (let o = 0; o < a.length; o += PUT) if (FAR.has(a[o + 3] & 255) === far) for (let j = 0, q = PUT * k++; j < PUT; j++) out[q + j] = a[o + j];
       if (far) afar = k;
     }
     return { relief: out, afar };

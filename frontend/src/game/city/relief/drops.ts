@@ -10,14 +10,15 @@ export const HOOK = 9;
 const REACH = 22;
 const TUBES = ['#d6d2c4', '#a9aba8', '#8c8f8e', '#6a5a4c'];
 
-export function drops(r: Relief, wires: Wires, hooks: readonly number[], poles: readonly (readonly number[])[], buildings: readonly { ring: ArrayLike<number>; base: number; height: number }[]) {
+type Built = readonly { ring: ArrayLike<number>; base: number; height: number }[];
+/** does the way from a to b, `y` m high at its lowest, meet one of these houses? */
+export function inTheWay(buildings: Built): (ax: number, az: number, bx: number, bz: number, y: number) => boolean {
   const boxes = buildings.map((b) => {
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < b.ring.length; i += 2) (x0 = Math.min(x0, b.ring[i] / 100)), (x1 = Math.max(x1, b.ring[i] / 100)), (z0 = Math.min(z0, b.ring[i + 1] / 100)), (z1 = Math.max(z1, b.ring[i + 1] / 100));
     return [x0, z0, x1, z1, (b.base + b.height) / 10];
   });
-  /** does the way from a to b, `y` m high at its lowest, meet a house? */
-  const meets = (ax: number, az: number, bx: number, bz: number, y: number) => boxes.some(([x0, z0, x1, z1, top], k) => {
+  return (ax, az, bx, bz, y) => boxes.some(([x0, z0, x1, z1, top], k) => {
     if (top < y - 0.2 || Math.max(ax, bx) < x0 || Math.min(ax, bx) > x1 || Math.max(az, bz) < z0 || Math.min(az, bz) > z1) return false;
     const q = buildings[k].ring, n = q.length / 2;
     for (let i = 0; i < n; i++) {
@@ -27,6 +28,10 @@ export function drops(r: Relief, wires: Wires, hooks: readonly number[], poles: 
     }
     return false;
   });
+}
+
+export function drops(r: Relief, wires: Wires, hooks: readonly number[], poles: readonly (readonly number[])[], buildings: Built) {
+  const meets = inTheWay(buildings);
   const load = new Map<number, number>();
   for (let i = 0; i + HOOK <= hooks.length; i += HOOK) {
     const [x0, y, z0, nx, nz, x1, z1, y0, y1] = hooks.slice(i, i + HOOK), d = new Dice(Math.round(x0 * 31 + z0 * 17));
