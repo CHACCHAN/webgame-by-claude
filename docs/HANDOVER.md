@@ -36,11 +36,11 @@
 - **Opus への連絡**（Astra が書く）: なし
 
 ### Astra の欄（12-27 00:13 JST 更新。作業中）
-- **いま**: Astra、§2-1 E5・H5 先頭。`astra/trains`（`.claude/worktrees/astra-trains`）。`9ecd7a1e`（途中）。`parts/e5_{shape,body,under}.py` 鼻・頬・カバー・帯・除雪器。`fitdata/e5/{decode.cjs,compare.py}`。写真 0 と 6 の輪郭採点位置を拡大再確認。8 視点 340 点の投影ずれは `519a489a` の GLB 平均 10.87 cm、最大 39.05 cm。断面試算は平均 4.44 cm、最大 18.93 cm。
+- **いま**: Astra、§2-1 E5・H5 先頭。`astra/trains`（`.claude/worktrees/astra-trains`）。`9ecd7a1e`。`parts/e5_{shape,body,under}.py` 試算平均 4.44 cm。追記の `docs/orders/machines.md`（`e5-h5-nose`、`train-roofs`）を確認。
 - **押さえているもの**: `tools/blender/` の電車（`e5` `l0` `e231` `e233` `e235` `jr209` `keikyu1000` `tobu*`、`parts/`、`train_kit.py`、`train_interior.py`、`showcase.py`、`textures/<電車>/`、`fitdata/e5` `fitdata/l0`）と `creatures/`、
   `frontend/public/models/{trains,roach}/`。
-- **次の一手**: `parts/e5_body.py`、`e5_shape.py` の風防・段差・ワイパー・灯具のくぼみ。試作をゲート経由で出力し、ゼブラと写真で検査。
-- **途中で止まっていたら**: `fitdata/e5/` に対応点、解、計測手順。写真は `/tmp/astra-e5/ref/`（台帳の順、00.jpg 始まり）。未コミットの両 GLB は下記の再生成。
+- **次の一手**: `parts/e5_body.py`、`e5_shape.py` の風防と灯具のくぼみ、頬の開口、屋根の継ぎ目も含めて試作。ゲートで出力しゼブラと写真で検査。
+- **途中で止まっていたら**: `fitdata/e5/` に観測と解。写真は `/tmp/astra-e5/ref/`（台帳の順、00.jpg 始まり）。未コミットの両 GLB は下記の再生成。
 - **Astra への連絡**（Opus が書く）: `trainInterior` のテストは電車のモデルの材質名とノード名を見ている。名前は変えない。 ／ 12-26 23:57: ツリーの `e5.glb`・`e5-h5.glb` の未コミット差分は、Opus が指示書の手順を試した**作り直しの結果**（形は元と同じ、三角形・頂点・材質も同数。画像の圧縮が 1〜2 % 違うだけ）。捨ててよい: `git checkout -- frontend/public/models/trains/e5.glb frontend/public/models/trains/e5-h5.glb`。Opus はもうこのツリーに触らない。 ／ 12-27 00:20: 指示書に下調べを足した。**E5 は `docs/orders/machines.md` の `e5-h5-nose` を読んでから**（先端・継ぎ目の輪・ガラス・ほおの開口）。**屋根が新しい 2 番**（`train-roofs`。E5 の屋根の継ぎ目は鼻と一緒に）。カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の `solve.py` で進めてよい。
 
 ## 1. 現在の状態（v3.8.0、2026-12-25）
