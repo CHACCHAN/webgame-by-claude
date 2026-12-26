@@ -1,14 +1,14 @@
 // Which rooms lie behind the town's shop fronts and how often one sees the same one twice: without a browser.
 //   npx tsx tools/city/rooms.ts [x,z …]
 // Per place the 9 × 9 tiles round it: how many fronts, of each room, and how many have the same room within 30 / 60 m that is
-// also the same way round (and in the same colours, `coatOf`; and with the same things at its window, `setOf`).
+// also the same way round (and in the same colours with the same lamps on, `coatOf`, `outOf`; and with the same things at its window, `setOf`).
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { buildNear } from '../../src/game/city/build';
 import { PER, TILE, decodeSheet, decodeTops, type Sheet } from '../../src/game/city/format';
-import { DICE, DISPLAY, FRONT_NUMBERS, coatOf, rnd, setOf } from '../../src/game/city/rooms/fronts';
+import { DICE, DISPLAY, FRONT_NUMBERS, coatOf, outOf, rnd, setOf } from '../../src/game/city/rooms/fronts';
 import { HALL, SHOP } from '../../src/game/city/signs';
 import { lifeOf } from '../../src/game/city/towns';
 
@@ -31,7 +31,7 @@ for (const [x, z] of places) {
     const I = Math.floor(x / TILE) + i, J = Math.floor(z / TILE) + j, si = Math.floor(I / PER), sj = Math.floor(J / PER), s = sheet(`${si}_${sj}`), t = s && buildNear(s, (J - sj * PER) * PER + (I - si * PER), (town) => towns[town] ?? 0.3, { tops, key: [-0.5, 0.45, 0.6], depths: false });
     if (t?.fronts) for (let q = 0; q < t.fronts.length; q += FRONT_NUMBERS) {
       const [a, , b, , , , , seed, cell, light] = t.fronts.subarray(q, q + FRONT_NUMBERS);
-      all.push({ x: I * TILE + a, z: J * TILE + b, cell, way: +(rnd(seed, 3, DICE.turned) < 0.5), coat: coatOf(seed, cell).join(), set: cell < DISPLAY.shops ? setOf(seed, 0) : 0, lit: light > 0.1 });
+      all.push({ x: I * TILE + a, z: J * TILE + b, cell, way: +(rnd(seed, 3, DICE.turned) < 0.5), coat: `${coatOf(seed, cell).join()} ${outOf(seed, cell)}`, set: cell < DISPLAY.shops ? setOf(seed, 0) : 0, lit: light > 0.1 });
     }
   }
   const n: Record<string, number> = {};
