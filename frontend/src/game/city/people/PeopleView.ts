@@ -50,7 +50,7 @@ const RECORD = ['manAt', 'manIs', 'manDo', 'manArms', 'manWas', 'manMore'];
 /** how bright a lamp's image is at most on cloth, skin and hair (a point light's highlight stood on locks and leather like splinters of glass; the pavement under a lamp has about as much) */
 const SHEEN = 0.12;
 /** live numbers for a probe: how bright a telephone is and the face over it; how dark it is under the feet */
-export const PEOPLE = { screen: 0.9, face: 0.05, under: 0.62, hollow: 0.65, soft: 1, strand: 1, fuzz: 1, weave: 1, gloss: 1, crease: 1, own: 1, lids: 1, warm: 1, sheen: 1, oil: 1 };
+export const PEOPLE = { screen: 0.9, face: 0.05, under: 0.62, hollow: 0.65, soft: 1, strand: 1, fuzz: 1, weave: 1, gloss: 1, crease: 1, own: 1, lids: 1, warm: 1, sheen: 1, oil: 1, tress: 1 };
 /** the squares of `weave` (`tools/people-weave.cjs`): cotton, knitwear, denim, wool, leather, skin; m each is wide in reality; the last: hair */
 const WOVEN = [0.16, 0.062, 0.2, 0.11, 0.17, 0.05], WEAVES = WOVEN.length + 1;
 /** m a texel of a garment's square covers (`people_lay.py`), and one of a head's */
@@ -392,7 +392,7 @@ class FleshModel extends PhysicalLightingModel {
     reflectedLight.indirectDiffuse.addAssign(irradiance.mul(vec3(band).mul(lustre.mul(lustre)).add((diffuseColor as N).xyz.sqrt().mul(vec3(0.115, 0.095, 0.08)))).mul(hair).mul(level('sheen').div(Math.PI)));
   }
   override direct(...args: Parameters<PhysicalLightingModel['direct']>) {
-    const [{ lightDirection, lightColor, reflectedLight }] = args, { skin, hair, eye, strand } = this.flesh, L: N = lightDirection, light: N = lightColor, sum: N = reflectedLight.directDiffuse, V: N = positionViewDirection;
+    const [{ lightDirection, lightColor, reflectedLight }] = args, { skin, hair, eye, strand, lustre } = this.flesh, L: N = lightDirection, light: N = lightColor, sum: N = reflectedLight.directDiffuse, V: N = positionViewDirection;
     super.direct(...args);
     const nl: N = dot(normalView, L).toVar(), own: N = (diffuseColor as N).xyz;
     // (Lambert's cosine, wrapped round by a share of its own for red, green and blue, each keeping its sum)
@@ -403,7 +403,7 @@ class FleshModel extends PhysicalLightingModel {
       const t: N = dot(normalize(strand.add((normalView as N).mul(shift))), H).toVar();
       return max(float(1).sub(t.mul(t)), 0).pow(power / 2);
     };
-    const shines: N = vec3(lobe(-0.1, 90).mul(0.014)).add(own.sqrt().mul(lobe(0.16, 28)).mul(0.026)).mul(smoothstep(-0.25, 0.55, nl)).mul(hair).mul(level('strand')).add(max(dot(normalView, H), 0).pow(420).mul(1.6).mul(eye)).mul(light).toVar();
+    const shines: N = vec3(lobe(-0.1, 90).mul(0.014)).add(own.sqrt().mul(lobe(0.16, 28)).mul(0.026)).mul(smoothstep(-0.25, 0.55, nl)).mul(hair).mul(lustre).mul(level('strand')).add(max(dot(normalView, H), 0).pow(420).mul(1.6).mul(eye)).mul(light).toVar();
     sum.addAssign(shines.div(max(max(shines.x, shines.y), shines.z).mul(1.6).add(1)));
   }
 }
@@ -481,6 +481,12 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
       thread = vec4(drawn.xy.mul(2).sub(1).mul(much), mix(float(0.5), drawn.z, much), 0);
     }
     thread = thread.toVar();
+    // (hair lies in strands a finger's breadth and less wide, each with its own light: combed back smooth it was a band of cloth)
+    const tress = (n: number, wide: N): N => {
+      const t: N = combed.x.mul(n).add(sin(combed.y.mul(2.3).add(combed.x)).mul(0.3)).toVar(), i: N = floor(t).toVar(), any = (k: N): N => fract(sin(k.mul(12.9898)).mul(43758.5453));
+      return mix(any(i), any(i.add(1)), smoothstep(0, 1, fract(t))).sub(0.5).mul(wide);
+    };
+    const wisps: N = max(restX.length(), restY.length()).toVar(), tresses: N = tress(9, smoothstep(0.008, 0.003, wisps)).mul(1.1).add(tress(23, smoothstep(0.0035, 0.0012, wisps)).mul(0.9)).mul(hair).mul(level('tress')).toVar();
     // ---- the creases in the crook of a bent joint, across it: round ridges and narrow valleys, none of them level
     const px: N = max(restX.length(), restY.length()).max(1e-5).toVar();
     const creased: N = clamp(laid.w, 0, 1).mul(float(1).sub(max(max(head, hair), bare))).mul(smoothstep(0.45, 0.15, px.div(CREASE))).mul(level('crease')).toVar();
@@ -523,12 +529,12 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
     const painted: N = mix(mix(own, B.xyz, ink.x), C.xyz, ink.y.mul(float(1).sub(both))).mul(ink.z.mul(2)), iris: N = mix(vec3(0.62, 0.36, 0.22) as N, vec3(0.8, 0.76, 0.73), smoothstep(0.22, 0.47, ink.z)).mul(ink.z);
     // (what stands off cloth, wool most, catches light where one looks along it)
     const fuzz: N = float(1).sub(max(dot(normalView, positionViewDirection), 0)).pow(3).mul(kind(CLOTH.knit).add(kind(CLOTH.tweed)).mul(0.5).add(0.3)).mul(float(1).sub(max(max(head, hair), max(bare, kind(CLOTH.leather))))).mul(level('fuzz'));
-    const lashes: N = smoothstep(0.0016, 0.0004, over).mul(smoothstep(0.004, 0.001, soft)), shown: N = mix(mix(painted.mul(thread.z.mul(2)).mul(fuzz.add(1)), iris, seen), own.mul(mix(0.88, 0.16, lashes)), shut).toVar();
+    const lashes: N = smoothstep(0.0016, 0.0004, over).mul(smoothstep(0.004, 0.001, soft)), shown: N = mix(mix(painted.mul(thread.z.mul(2)).mul(fuzz.add(1)).mul(tresses.mul(0.45).add(1)), iris, seen), own.mul(mix(0.88, 0.16, lashes)), shut).toVar();
     this.colorNode = vec4(shown.mul(lamplit).mul(float(1).sub(wet.mul(0.32))), 1) as never;
     // (lips are smoother than the skin round them, and it is oily where it is thick: over the brows and on the nose)
     this.roughnessNode = clamp(mix(A.w, float(0.5), bare).sub(ink.y.mul(head).mul(0.12)).sub(oily.mul(0.17)).add(ink.x.mul(head).mul(0.2)).add(thread.z.sub(0.5).mul(-0.3)).mul(float(1).sub(wet.mul(0.35))).mul(float(1).sub(eye.mul(0.8))), 0.1, 1) as never;
     this.aoNode = citySky().mul(deep) as never;
-    this._flesh = { skin, hair: hair.mul(float(1).sub(ink.y)), eye, strand, lustre: thread.z.mul(2), gloss: mix(1, mix(mix(mix(float(0.38), float(1), smoothstep(0.72, 0.42, A.w)), float(0.24), hair), mix(float(0.72), float(1.15), oily), skin).max(eye), level('gloss')).toVar() };
+    this._flesh = { skin, hair: hair.mul(float(1).sub(ink.y)), eye, strand, lustre: thread.z.mul(2).mul(tresses.mul(0.7).add(1)), gloss: mix(1, mix(mix(mix(float(0.38), float(1), smoothstep(0.72, 0.42, A.w)), float(0.24), hair), mix(float(0.72), float(1.15), oily), skin).max(eye), level('gloss')).toVar() };
     // a telephone's glass, and what it throws on a face
     this.emissiveNode = vec3(0.72, 0.85, 1).mul(step(C.w, -0.5).mul(ink.x).mul(level('screen')).mul(dark.mul(0.75).add(0.25)).add(shown.mul(max(C.w, 0)).mul(level('face')))) as never;
     // Where hair ends, in tips or single hairs, it is left out (its second share says where): the scalp under it is of its

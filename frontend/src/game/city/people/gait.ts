@@ -85,7 +85,7 @@ export function repertoire(f: Figures): Repertoire {
   const of = (sex: Sex): Moves => ({
     gaits: PACES.map((n) => f.clip(sex, n)), own: f.clip(sex, 'own'), old: f.clip(sex, 'old'), arms: f.arms, idle: Object.fromEntries(IDLE.map((n) => [n, f.clip(sex, n)])) as Record<Idle, Clip>,
     arm: Object.fromEntries(['phone', 'low', 'tap', 'pocket', 'strap', 'straps', 'carry', 'front', 'umbrella', 'speak', 'fold', 'clasp'].map((n) => [n, f.over(sex, 'arm', n)])),
-    head: Object.fromEntries(['phone', 'low', 'look', 'speak'].map((n) => [n, f.over(sex, 'head', n)])),
+    head: Object.fromEntries(['phone', 'low', 'ground', 'look', 'speak'].map((n) => [n, f.over(sex, 'head', n)])),
   });
   return { m: of('m'), w: of('w') };
 }
@@ -177,20 +177,21 @@ export class Gait {
       clip: who.kind === KIND.older && v < 1.15 ? moves.old : own ? moves.own : moves.gaits[k],
       left: held || (calls ? arm.phone : look.left && !(runs && look.left === 'pocket') ? arm[look.left] : swing),
       right: other || (look.right && !(runs && look.right === 'pocket') ? arm[look.right] : swing),
-      head: calls ? head.phone : 0,
+      // (every fifth walks with his eyes on the ground before him)
+      head: calls ? head.phone : !runs && dice(26) < 0.22 ? head.ground : 0,
     };
     // ---- standing: in a talk everybody speaks for some seconds in turn; who waits looks at his telephone for a while and puts it away again.
     // The legs change every quarter of a minute or so, the hands every half
     const { mode } = who, talks = mode === MODE.talk, waits = mode === MODE.wait, legs = roll(Math.floor(now / (KEEPS + LONGER * dice(21)) + 9 * dice(22)), who.id, 0x91), hands = Math.floor(now / HANDS + dice(23)), manner = roll(hands, who.id, 0x92);
     const speaks = talks && roll(Math.floor(now / 3.7 + dice(16)), who.id, 0x77) < 0.4, reads = !held && (mode === MODE.phone || (waits && roll(hands, who.id, 0x93) < 0.3)), low = dice(14) < 0.5;
-    const thick = look.wear.top?.shape.endsWith(':coat') ?? false, man = look.sex === 'm', free = !reads && !up && !speaks && !talks, idle = free && !look.left && look.right !== 'carry';
-    const both = !idle ? 0 : manner < 0.07 ? arm.fold : manner < (man ? 0.13 : 0.24) ? (thick ? arm.pocket : arm.clasp) : manner < (man ? 0.26 : 0.3) ? arm.pocket : 0, one = !idle || both ? 0 : manner < (man ? 0.42 : 0.38) ? 1 : manner < (man ? 0.56 : 0.45) ? 2 : 0;
+    const pocket = look.pockets ? arm.pocket : 0, man = look.sex === 'm', free = !reads && !up && !speaks && !talks, idle = free && !look.left && look.right !== 'carry';
+    const both = !idle ? 0 : manner < 0.07 ? (look.folds ? arm.fold : pocket) : manner < (man ? 0.13 : 0.24) ? (look.clasps ? arm.clasp : look.folds ? arm.fold : pocket) : manner < (man ? 0.26 : 0.3) ? pocket : 0, one = !idle || both ? 0 : manner < (man ? 0.42 : 0.38) ? 1 : manner < (man ? 0.56 : 0.45) ? 2 : 0;
     // (a bag in the hand is held before the legs with both, or hangs)
     const before = free && !look.left && look.right === 'carry' && manner < (man ? 0.18 : 0.46) ? arm.front : 0;
     const rest: Pose = {
       clip: moves.idle[who.kind === KIND.older && !talks ? 'oldstand' : stands(talks ? 'talk' : reads ? 'read' : waits ? 'wait' : 'stay', legs)],
-      left: held || (reads ? (low ? arm.low : arm.phone) : speaks ? arm.speak : before || both || (one === 1 ? arm.pocket : look.left ? arm[look.left] : 0)),
-      right: other || before || (look.right === 'carry' ? arm.carry : speaks ? arm.speak : both || (one === 2 ? arm.pocket : look.right ? arm[look.right] : reads && dice(24) < 0.4 ? arm.tap : 0)),
+      left: held || (reads ? (low ? arm.low : arm.phone) : speaks ? arm.speak : before || both || (one === 1 ? pocket : look.left ? arm[look.left] : 0)),
+      right: other || before || (look.right === 'carry' ? arm.carry : speaks ? arm.speak : both || (one === 2 ? pocket : look.right ? arm[look.right] : reads && dice(24) < 0.4 ? arm.tap : 0)),
       head: reads ? (low ? head.low : head.phone) : speaks ? head.speak : mode === MODE.look ? head.look : 0,
     };
     // (the same pose stays the same object: `update` compares those)

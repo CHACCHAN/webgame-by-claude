@@ -563,6 +563,8 @@ def clips(joints, sex):
         heads.append((name, np.stack([neck, place(ry(np.radians(yaw)) @ rx(np.radians(nod) * np.ones(n)) @ rz(np.radians(tip) * np.ones(n)), at, np.eye(3), H)])))
     hold('phone', 27 + 1.2 * wave(.2, 2), 3 * wave(.35))
     hold('low', 33 + 1.2 * wave(.2, 2), 3 * wave(.35))
+    # (eyes on the ground a few steps ahead, as many go)
+    hold('ground', 17 + 2 * wave(.15), 3 * wave(.4))
     hold('look', 2 + 2 * wave(.1, 2), 26 * np.tanh(1.8 * wave(.2)) + 6 * wave(.3, 3))
     hold('speak', 2 + 4 * wave(.15, 3) + 2 * wave(.4, 5), 7 * wave(.3) + 4 * wave(.1, 2), 3 * wave(.6))
     return {'body': body, 'arm_l': arms[1], 'arm_r': arms[-1], 'head': heads, 'figure': f}

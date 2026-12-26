@@ -414,7 +414,7 @@ def bag(name, folder):
             ink.plate(within(-(y_ + .030 - .25 * np.maximum(np.abs(z) - .09, 0)), .002) * (x < .0), .0030, .35)
             ink.seam(np.where(x < 0, y_ + .024 - .25 * np.maximum(np.abs(z) - .09, 0), 9), .0010, .18)
             ink.c = within(np.maximum(np.abs(z) - .014, np.abs(y_ + .026) - .009), .0015) * (x < 0)
-        case = box_skin('case', (128, 96), mid, (.036, .088, .122), 4, rigid('body', BONE['pelvis']), marks, bow=.12, dome=.022, turn=-math.pi / 2 - HIP_BAG)
+        case = box_skin('case', (128, 96), mid, (.036, .088, .122), 4, rigid('body', BONE['pelvis']), marks, bow=.12, dome=.022, turn=math.pi / 2 + HIP_BAG)
         # the strap lies in the plane through the shoulder and the bag, taut over what is hollow there
         ends = [mid + (0, .066, 0) + along_ * s_ * .100 for s_ in (1, -1)]
         over = .106 if sex == 'm' else .094
@@ -444,11 +444,15 @@ def bag(name, folder):
         keep = (ang > first + .02) & (ang < last - .02)
         path = np.vstack([flat[0 if at[0] < at[1] else 1], rad[keep], flat[1 if at[0] < at[1] else 0]])
         far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+        # (its corners are few: between two of them the taut strap is straight, not an arc round the middle)
+        taut = np.stack([np.interp(np.linspace(0, far[-1], 700), far, path[:, k]) for k in (0, 1)], -1)
         path = np.stack([np.interp(np.linspace(0, far[-1], 34), far, path[:, k]) for k in (0, 1)], -1)
         for _ in range(3):
             path[1:-1] = (path[:-2] + 2 * path[1:-1] + path[2:]) / 4
         # (rounding cut the bend over the shoulder short, and the strap went through every jacket there: out again)
-        need = np.interp(np.arctan2(path[:, 1], path[:, 0]) % (2 * np.pi), ang, np.linalg.norm(rad, axis=1))
+        round_ = np.arctan2(taut[:, 1], taut[:, 0]) % (2 * np.pi)
+        far = np.argsort(round_)
+        need = np.interp(np.arctan2(path[:, 1], path[:, 0]) % (2 * np.pi), round_[far], np.linalg.norm(taut, axis=1)[far])
         path *= np.maximum(1, (need + .002) / np.linalg.norm(path, axis=1))[:, None]
         way_ = np.gradient(path, axis=0)
         side = np.stack([way_[:, 1], -way_[:, 0]], -1)
@@ -503,6 +507,14 @@ def bag(name, folder):
         path, face = (np.stack([np.interp(at, far, m[:, k]) for k in range(3)], -1) for m in (path, face))
         for _ in range(7):
             path[1:-1], face[1:-1] = (path[:-2] + 2 * path[1:-1] + path[2:]) / 4, (face[:-2] + 2 * face[1:-1] + face[2:]) / 4
+        # (rounded so often it cut the bend over the shoulder short and lay a centimetre deep in every top: out again, on the thinnest one there is)
+        for turn in range(3):
+            for k in range(3, 31):
+                n_ = unit(face[k])
+                if path[k, 2] > -.075 and path[k, 1] > y1 - .27:
+                    path[k] += n_ * max(0, np.dot(lie(sex, folder, path[k] + n_ * .25, -n_, 0, lambda p: 1.0)[0] - path[k], n_) + .003)
+            if turn < 2:
+                path[1:-1] = (path[:-2] + 2 * path[1:-1] + path[2:]) / 4
         left = [(p_ + unit(n_) * .0035 * min(1, 4 * min(k, 33 - k) / 33), unit(n_)) for k, (p_, n_) in enumerate(zip(path, face))]
         for p, n_ in left:
             pts.append(np.asarray(p, float)), out.append(np.asarray(n_, float))
