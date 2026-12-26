@@ -342,13 +342,15 @@ quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, t
   their heads, and who stands before that vehicle clears the way. That is each machine's own; people have no collider.
 - **The body** (`gait.ts`, `PeopleView.ts`). Everybody is the same tubes (head, hair, trunk, sleeves, hands, legs, skirt,
   shoes, bag …) in one list of triangles a level; which shape lies in each and in what colours is a row of a texture
-  (`looks.ts`: 1024 outfits by who is about there), the bones' matrices of the gaits and poses are another. The cycle goes
+  (`looks.ts`: 4096 outfits by who is about there; `lookOf` keeps two of a party from wearing the same), the bones' matrices of the gaits and poses are another. How somebody holds himself (lean, round back, the lower
+  shoulder, the head) comes from his outfit's number (`carriage`). Skirts and coats hang on eight hinges round the waist: `Figure.wrap` (`people_walk.py`) turns each as far as the legs under it ask, `falls` / `loose` (`people_ink.py`) say
+  how much of that the cloth follows. The record's numbers 12 and 22 carry two things each: the head's turn and the share of the second pose, and by how much they changed in this frame (× 4096), or a turning face is wiped sideways. The cycle goes
   on as fast as the ground goes by, so feet do not slide; who slows down takes shorter steps. Four levels, changed over
   pixel by pixel; the nearest throw a shadow into the maps, everybody has the dark under his feet. A person is one record
   in one to three draws: no mesh, material, texture or light of his own, nothing made while driving.
 - **Hair** is a dark shell close to the head and over it four hundred strips a cut (`people_groom.py`; every cut has as many, all
   share one list of triangles), with a picture of locks that ends in tips (cut out); the scalp under it is painted in its colour. Ears are pieces of their own; under a cut that covers them goes a head without
-  (`…-under`). In the rain umbrellas: clear foil, dark, a few coloured.
+  (`…-under`). Hair that hangs gets wider further down (`flare`) and ends in a hem: `blunt` = how much of the picture's length is on a strip. In the rain umbrellas: clear foil, dark, a few coloured.
 - **Faces** (`people_head.py`: `Face`, `skull` the shape, `paint` the colours, a square of its own size, `HEAD_SQUARE`) are modelled for
   a look from 0.7 m; lips, brows and the red round the eyes are as strong as photographs have them at 4 m, or a face is a mask there. Skin painted brighter than 1.24 is the white of an eye, nearly black skin the wet of its iris
   (`PeopleView.ts`). Where a joint is bent its crook gets creases (`pressed`, `CREASE`). Masks and glasses are laid over the skull: after a change of the head build `--only head,face`. Straps
