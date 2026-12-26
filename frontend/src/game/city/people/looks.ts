@@ -175,11 +175,13 @@ export function makeLook(i: number): Look {
   const skin = of(SKIN[sex]), young = kind === student || odds(0.45), dyed = !old && kind === out && odds(0.22) ? of(DYED) : '', hair = old ? of(GREY) : dyed || of(HAIR[sex]);
   const wear: Look['wear'] = {}, put = (slot: Slot, shape: string, a: string, b = a, c = a, rough = 0.85, cloth: number = CLOTH.plain) => void (wear[slot] = { shape: `${sex}:${shape}`, a, b, c, rough, cloth });
   const lips = of(LIPS[sex]);
-  const cut = m
+  const drawn = m
     ? of<string>(old ? [['thin', 4], ['short', 4], ['parted', 2], ['cap', 1.4]] : kind === rider ? [['cap', 1]] : kind === office ? [['short', 4], ['parted', 5], ['messy', 0.6], ['thin', 0.7]] : [['short', 3.4], ['parted', 3], ['messy', 4], ['cap', 1], ['thin', 0.2]])
     : of<string>(old ? [['perm', 4.5], ['bob', 3], ['bun', 1], ['medium', 1]] : kind === office ? [['tied', 3], ['medium', 3.4], ['bob', 2.4], ['long', 2.4], ['bun', 1]] : [['long', 4], ['medium', 3], ['bob', 2.6], ['tied', 1.6], ['bun', 1.2], ['beanie', kind === out ? 0.2 : 0.6], ['perm', 0.4]]);
+  // (a bald crown is the old head's alone: every other one is painted as hair up to a full hairline, and shone there like a bathing cap)
+  const cut = drawn === 'thin' && young && !old ? 'short' : drawn;
   // (dice of its own, so that what is worn below stays what it was; brows stay darker than grey or bleached hair)
-  const faces = FACES[sex][old ? 'old' : young ? 'young' : 'grown'];
+  const faces = cut === 'thin' ? ['old'] : FACES[sex][old ? 'old' : young ? 'young' : 'grown'];
   put('head', faces[Math.floor(roll(i, 0x3f, 0x5b1) * faces.length)] + (UNDER.includes(cut) ? '-under' : ''), skin, old ? shaded(hair, -0.3) : hair === dyed ? shaded(hair, -0.55) : hair, lips, 0.52, CLOTH.skin);
   // some of the pupils come straight from school: blazer, tie, grey trousers or a pleated skirt, dark loafers
   const school = kind === student && roll(i, 0x40, 0x5b1) < 0.3, blazer = school ? (roll(i, 0x41, 0x5b1) < 0.7 ? '#1c2438' : '#2a2c31') : '', grey = roll(i, 0x42, 0x5b1) < 0.5 ? '#5a5d63' : '#343a48';
@@ -276,6 +278,11 @@ export function makeLook(i: number): Look {
     const s = shoes === 'sneaker' ? of(TRAINERS) : odds(0.75) ? of(SHOES) : of(even(['#8a7058', '#c2b6a4', '#5d4a40']));
     put('shoes', shoes, s, shoes === 'sneaker' ? '#dedbd3' : shaded(s, -0.35), shoes === 'pump' ? (wear.skirt ? bare : skin) : shoes === 'sneaker' && odds(0.6) ? '#dedbd3' : s, shoes === 'sneaker' ? 0.68 : 0.38, shoes === 'sneaker' ? CLOTH.plain : CLOTH.leather);
     if (shoes === 'pump' && kind !== student) short ||= odds(0.5);
+    // (long hair lay half in a hood and came out below it again: she has it tied up)
+    if (wear.top!.shape === 'w:hoodie' && ['bob', 'medium', 'long', 'beanie'].includes(cut)) {
+      put('hair', 'tied', hair, hair, tie, 0.56, CLOTH.tied);
+      wear.head!.shape = wear.head!.shape.replace('-under', '');
+    }
   }
 
   // ---- what is carried

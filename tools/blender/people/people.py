@@ -209,6 +209,19 @@ def napes(made):
         ends = -.0815 + .0032 * hairs[None]
         cut = np.clip((g - ends) / .0050 + .5, 0, 1)
         t['b'] = (t['b'] * (1 - behind * (1 - cut))).astype(np.float32)
+        if it['name'].startswith('m:old'):
+            # (and over a bald crown it thins out: before the edge of his hair stand single ones, each of its own length, right across that edge)
+            open_ = S.HAIR['m:thin']['open']
+            before = within_hair(th, g, [(h - .013, max(w - .13, .01)) for h, w in open_[2:-1]] + [(open_[-1][0] - .013, .0)])
+            across = np.arctan2(g - .02, np.abs(th) * .088 + 1e-6) / (np.pi / 2)
+            one = np.random.default_rng(9).uniform(0, 1, (2, 420))
+            k = np.clip((across + .4) / 1.4 * 420, 0, 419).astype(int)
+            far = one[0][k] ** 1.5 * .018
+            stands = np.clip((before - far) / .0015, 0, 1) * (before > 0) * (.30 + .35 * one[1][k]) * np.clip((g - .012) / .012, 0, 1)
+            # (at the edge itself they stand close, and under the hair the skin is as dark as that: it showed between the hair's edge and the locks)
+            stands = np.maximum(stands, .95 * np.clip((before - .013 - .010 * one[1][k]) / .005, 0, 1) * np.clip((g - .020) / .010, 0, 1))
+            t['bright'] = (t['bright'] * (1 + .7 * (one[0][k] - .5) * np.clip(stands * 1.6 - .5, 0, 1))).astype(np.float32)
+            t['b'] = np.maximum(t['b'], stands).astype(np.float32)
         light = behind * np.clip((-.052 - g) / .030, 0, 1)
         t['bright'] = (t['bright'] * (1 - light) + np.maximum(t['bright'], .92) * light).astype(np.float32)
 
@@ -270,6 +283,13 @@ def strands(made):
                 beyond = within_hair(th + .05, g + .004, q['open']) <= 0
                 under |= beyond & ~beyond[:1]
                 under |= (th > 1.0) & (th < 1.98) & (g < .024)
+            if name == 'w:bob':
+                # (a few hung longer than all the others, half in the jumper: dashes on its back)
+                under |= g < q['low'] - .001
+            if name == 'm:thin':
+                # (round a bald crown the hair thins out: its edge is the shell's, single hairs painted; locks that stood there with their broad ends were a torn wig)
+                each = np.random.default_rng(5).uniform(-1, 1, th.shape[1])
+                under |= within_hair(th, g, q['open']) < .013 + .007 * each
             if name == 'm:parted':
                 # (and one single lock lay across the brow, its end a black dot between the eyes)
                 under |= (th > 1.5) & (th < 1.98) & (g < .016) | (th > 1.1) & (th < 1.98) & (g < .004) | (th < .5) & (g < .062)
