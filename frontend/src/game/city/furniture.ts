@@ -307,11 +307,17 @@ export function cabinet(o: StreetOut, q: Placed, seed: number) {
     const h = 0.26 + i * 0.03;
     out.quad(at(k - 0.09, h, 0.193), at(k + 0.09, h, 0.193), at(k + 0.09, h + 0.012, 0.193), at(k - 0.09, h + 0.012, 0.193), dark);
   }
-  for (let i = 0, n = 1 + d.int(4); i < n; i++) {
-    const k = d.pick([22, 13, 22, 14, 11]), r = -0.26 + 0.2 * i, w = d.range(0.07, 0.13), h = d.range(0.75, 1.15);
-    if (k === 22) torn(o.faces, (u, up, e) => at(r + u, h + up, 0.195 + e), w, w * 1.3, 'Y', d.pick([22, 14, 30]), d);
-    else o.faces.board(at(r, h, 0.196), at(r + w, h, 0.196), at(r + w, h + w, 0.196), at(r, h + w, 0.196), signUv('Y', k), 0, { make: MAKE.vinyl, box: CASE.white, seed: seed + i, wear: 0.9 });
+  // on its doors, and on its back, which the street sees: stickers, what is left of others
+  for (const e of [1, -1]) for (let i = 0, n = 1 + d.int(e > 0 ? 4 : 5); i < n; i++) {
+    const k = d.pick([22, 13, 22, 14, 11]), r = -0.26 + (e > 0 ? 0.2 : 0.15) * i, w = d.range(0.07, 0.13), h = d.range(0.62, 1.15);
+    if (k === 22) torn(o.faces, (u, up, v) => at(e * (r + u), h + up, e * (0.195 + v)), w, w * 1.3, 'Y', d.pick([22, 14, 30]), d);
+    else o.faces.board(at(e * r, h, e * 0.196), at(e * (r + w), h, e * 0.196), at(e * (r + w), h + w, e * 0.196), at(e * r, h + w, e * 0.196), signUv('Y', k), 0, { make: MAKE.vinyl, box: CASE.white, seed: seed + i, wear: 0.9 });
   }
+  // the seam of the sheet at its back, the bolts that hold it, slots high up in its sides, the number of whoever looks after it
+  out.quad(at(0.003, 0.14, -0.192), at(-0.003, 0.14, -0.192), at(-0.003, H - 0.03, -0.192), at(0.003, H - 0.03, -0.192), dark);
+  for (const r of [-0.37, 0.37]) for (const h of [0.18, H - 0.09]) out.quad(at(r + 0.011, h, -0.193), at(r - 0.011, h, -0.193), at(r - 0.011, h + 0.022, -0.193), at(r + 0.011, h + 0.022, -0.193), ZINC);
+  for (const e of [1, -1]) for (let i = 0; i < 7; i++) { const h = H - 0.26 + i * 0.025, q = 0.11 * e; out.quad(at(e * 0.413, h, q), at(e * 0.413, h, -q), at(e * 0.413, h + 0.011, -q), at(e * 0.413, h + 0.011, q), dark); }
+  { const w = 0.17, h = H - 0.17; o.faces.board(at(w / 2, h, -0.195), at(-w / 2, h, -0.195), at(-w / 2, h + w * 0.4375, -0.195), at(w / 2, h + w * 0.4375, -0.195), signUv('Z', 10), 0, { make: MAKE.plate, box: CASE.alu, seed, wear: 0.6 }); }
   o.posts.push(x, z, 0.42, 1.4);
 }
 

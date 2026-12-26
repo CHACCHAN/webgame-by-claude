@@ -78,7 +78,7 @@ export class Walls {
   board(a: V3, b: V3, c: V3, d: V3, [u0, v0, u1, v1]: readonly [number, number, number, number], lit: number, s: Board = {}) {
     // (its size and the place on it in metres: a sign may be put together from several of these)
     const w = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), h = Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]), x0 = s.x0 ?? 0, x1 = x0 + w;
-    this.plate([a, b, c, d], [[u0, v0, x0, 0], [u1, v0, x1, 0], [u1, v1, x1, h], [u0, v1, x0, h]], [FRONT.board, s.seed ?? 0, lit, (s.make ?? (lit > 0 ? MAKE.box : MAKE.plate)) + 8 * (s.box ?? CASE.dark)], [s.W ?? w, h, s.wear ?? 0.4, 0]);
+    this.plate([a, b, c, d], [[u0, v0, x0, 0], [u1, v0, x1, 0], [u1, v1, x1, h], [u0, v1, x0, h]], [FRONT.board, s.seed ?? 0, lit, (s.make ?? (lit > 0 ? MAKE.box : MAKE.plate)) + 8 * (s.box ?? CASE.dark)], [s.W ?? w, h, s.wear ?? 0.4, s.tint ?? 0]);
   }
   /** a scrap of paper or tape: four corners, each with its place in the signs' pictures */
   scrap(p: readonly V3[], uv: readonly (readonly [number, number])[], seed: number, wear: number) {
@@ -120,6 +120,8 @@ export interface Board {
   wear?: number;
   W?: number;
   x0?: number;
+  /** its colouring (`signs.ts` `TINT`) */
+  tint?: number;
 }
 export interface Face {
   front: number;
@@ -209,7 +211,8 @@ export function lookOf(b: Building, seed: number, life: number, A: number): Look
       bay = tall ? 1.6 : d.range(1.8, 3.4), extra = tall ? 2 : 0.6;
       break;
     default:
-      front = tall ? FRONT.curtain : n <= 2 ? FRONT.siding : FRONT.mixed;
+      // (nobody knows what it is; what is larger than a house, or stands in the middle of the town, is no cottage)
+      front = tall ? FRONT.curtain : n <= 2 ? (A > (life > 0.45 ? 120 : 260) ? FRONT.works : FRONT.siding) : FRONT.mixed;
   }
   const own = Math.floor(hash(seed, 77) * 4096), high = H > TOWER, known = high ? TOWERS[towerKey(H, A)] : undefined;
   // (at that height nothing has the front of a school, a car park or a small house)

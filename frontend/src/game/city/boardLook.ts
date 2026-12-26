@@ -30,7 +30,7 @@ export interface BoardOut {
   sheeting: N;
 }
 export interface BoardIn {
-  /** the walls' attributes: [u, v on the sheets, x, y (m)], [FRONT.board, a number of its own, light, MAKE + 8 × CASE], [width, height (m), wear, –] */
+  /** the walls' attributes: [u, v on the sheets, x, y (m)], [FRONT.board, a number of its own, light, MAKE + 8 × CASE], [width, height (m), wear, its colouring (`signs.ts` `TINT`)] */
   wall: N;
   face: N;
   grid: N;
@@ -56,6 +56,10 @@ export function boardLook({ wall, face, grid, dx, dy, px, sheets, level, rnd }: 
   const sheet: N = floor(wall.x.mul(0.5)).toVar(), at: N = vec2(wall.x.sub(sheet.mul(2)), wall.y).toVar(), x: N = wall.z, y: N = wall.w, W: N = grid.x, H: N = grid.y, wear: N = grid.z;
   const seed: N = floor(face.y.add(0.5)).toVar(), lit: N = face.z, made: N = floor(face.w.add(0.5)).toVar(), box: N = floor(made.div(8)).toVar(), make: N = made.sub(box.mul(8)).toVar();
   const c: N = ((texture(sheets, at) as N).depth(sheet.toInt()) as N).grad(dx, dy).rgb.toVar();
+  // (the same picture in other colours: `turned` in `signs.ts`)
+  const dark: N = step(5.5, grid.w).toVar(), way: N = floor(grid.w.add(0.5)).sub(dark.mul(6)).toVar(), swap: N = step(2.5, way).toVar(), round: N = way.sub(swap.mul(3)).toVar();
+  const turn = (v: N): N => { const p: N = mix(v, v.grb, swap).toVar(); return mix(mix(p, p.brg, step(0.5, round)), p.gbr, step(1.5, round)); };
+  c.assign(turn(c)), c.assign(mix(c, c.add(float(0.96).sub(max(c.x, max(c.y, c.z))).sub(min(c.x, min(c.y, c.z)))).max(0.004), dark));
   const macro = layerTexture('macro'), day: N = step(level, 1).toVar(), night: N = float(1).sub(day);
   // (by day most are off: which, is the sign's own)
   const on: N = max(lit, 0).mul(mix(step(rnd(seed, 5), BOARDS.byDay), 1, night)).toVar();
@@ -109,7 +113,7 @@ export function boardLook({ wall, face, grid, dx, dy, px, sheets, level, rnd }: 
     }).Else(() => {
       // ---- letters or tubes that shine themselves, and their halo on the ground behind (the sheet, blurred)
       const lod: N = max(log2(max(max(abs(dx.x), abs(dx.y)), max(abs(dy.x), abs(dy.y))).mul(2048)), 0).toVar(), neon: N = step(abs(make.sub(MAKE.neon)), 0.5);
-      const soft = (l: number): N => (texture(sheets, at) as N).depth(sheet.toInt()).level(max(lod, l)).rgb;
+      const soft = (l: number): N => turn((texture(sheets, at) as N).depth(sheet.toInt()).level(max(lod, l)).rgb.toVar());
       const inside: N = smoothstep(0, 0.09, edge), near: N = soft(2.6), wide: N = soft(4.4).mul(inside);
       const strong: N = smoothstep(0.1, 0.42, max(c.x, max(c.y, c.z))).toVar();
       const core: N = c.mul(strong).mul(mix(float(0.85), BOARDS.neon, neon)).toVar();

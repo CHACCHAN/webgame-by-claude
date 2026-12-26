@@ -3,18 +3,19 @@
 // the building sites, and what stands before a station: the canopy with its name, machines that sell tickets, the rank
 // of the taxis, the boards of the stops. The first two go by the survey alone, the last is set by hand (`STATIONS`),
 // for the survey knows no doors. DOM-free (the city's workers).
-import { KIND, USE, type Border, type Building } from './format';
+import { KIND, TILE, USE, type Border, type Building } from './format';
 import type { HouseOut } from './houses';
 import { Dice, STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
 import { boxOf, type Box } from './roofPlan';
 import { bar, pipe, rounded } from './shapes';
-import { CASE, MAKE, SHOP, signUv, squareUv } from './signs';
+import { CASE, MAKE, SHOP, fascia, signUv, squareUv } from './signs';
 import { FRONTS, STATIONS, placeOf, postsOf, spanOf, type Station } from './stations';
 import type { StreetOut } from './street';
 import { PANE } from './glazing';
 
 type Uv = readonly [number, number, number, number];
 const TUBE: Paint = [1, 0.99, 0.95, STUFF.lamp], INOX = paint('#a9adae', STUFF.metal), DARK = paint('#3a3d3f', STUFF.metal), WHITE = paint('#d9dad5', STUFF.worn), SOFFIT = paint('#cfd1cc', STUFF.paint), WOOD = paint('#7c5a3c', STUFF.wood);
+const SHADE = paint('#8f9490', STUFF.worn);
 const STEELS = ['#c3c6c3', '#8f9698', '#a9b3ad', '#5b5550'] as const;
 
 /** a frame on the ground: `u` m along (dx, dz), `h` up, `v` m to its right seen along it */
@@ -73,7 +74,7 @@ export function addRoof(o: HouseOut & { street?: StreetOut }, b: Building, { x, 
   for (let i = 0; i < n; i++) {
     const u = -w / 2 + 0.8 + (i + 0.5) * step, v = one ? 0.22 : 0, dead = k.next() < 0.08 + 0.1 * old;
     f.box(low, u, v, H - 0.24, H - 0.17, 1.26, 0.13, WHITE, 47), f.box(low, u, v, H - 0.252, H - 0.24, 1.2, 0.05, dead ? SOFFIT : TUBE, 47);
-    if (!dead && o.street && i % 2 === (n & 1 ? 0 : 1)) { const p = f.at(u, H - 0.4, v); o.street.lamps.push(p[0], p[1], p[2], 0.55, 0.07, H - 0.4); }
+    if (!dead && o.street && i % 2 === (n & 1 ? 0 : 1)) { const p = f.at(u, H - 0.4, v); o.street.lamps.push(p[0], p[1], p[2], 0.95, 0.07, H - 0.4); }
   }
   if (!stop) return;
   // ---- where people wait for buses: a number at either end and over the middle, benches, a pole with the timetable, posters in lit cases
@@ -117,11 +118,6 @@ const HOARD = { high: 3, in: 0.12, sheet: 0.5, least: 7 } as const;
 /** the bands and notices on it */
 const CREAM = paint('#d7d6cc', STUFF.worn), SAFE = paint('#1f7a4b', STUFF.paint), JOINT = paint('#8d8f8a', STUFF.worn), GREY = paint('#b9bcb8', STUFF.worn);
 
-/**
- * White steel sheets round a building site, wherever a street or a pavement runs along it: folded at every half metre, on a
- * foot of planks, a pipe behind their top, a stripe, notices; and in a long side the gate the lorries use, folded steel from
- * post to post. `y`: the ground (m); `stops`: what one runs into.
- */
 /** whether an edge of a site has a hoarding: a street, a pavement or an open yard on its other side, and some length */
 export function hoarded(b: Border): boolean {
   const left = b.left === KIND.site, other = left ? b.right : b.left, n = b.pts.length / 2;
@@ -131,6 +127,11 @@ export function hoarded(b: Border): boolean {
   return total >= HOARD.least;
 }
 
+/**
+ * White steel sheets round a building site, wherever a street or a pavement runs along it: folded at every half metre, on a
+ * foot of planks, a pipe behind their top, a stripe, notices; and in a long side the gate the lorries use, folded steel from
+ * post to post. `y`: the ground (m); `stops`: what one runs into.
+ */
 export function addHoardings(o: StreetOut, borders: readonly Border[], y: (x: number, z: number) => number, stops: number[]) {
   const hang = hanging({ walls: o.faces });
   for (const b of borders) {
@@ -190,6 +191,57 @@ export function addHoardings(o: StreetOut, borders: readonly Border[], y: (x: nu
   }
 }
 
+// ---- the ends of the islands
+
+/** a rubber post that springs back when it is run over: its orange, its two bands that shine in headlights, its foot of black rubber */
+const RUBBER = paint('#d9481c', STUFF.paint), BAND = paint('#e9ebe8', STUFF.paint), SOLE = paint('#26272a', STUFF.metal);
+/**
+ * Orange posts at the ends of the islands in the carriageway, one behind the other, that nobody drives onto them. They bend: no vehicle
+ * is stopped by one. An end is where an island's edge turns back within six metres.
+ */
+export function addNoses(o: StreetOut, borders: readonly Border[], y: (x: number, z: number) => number) {
+  for (const b of borders) {
+    const left = b.left === KIND.island, m = b.pts.length / 2;
+    if (left === (b.right === KIND.island) || (left ? b.right : b.left) !== KIND.road || m < 3) continue;
+    const L = [0], X = (i: number) => b.pts[2 * (i % m)] / 100, Z = (i: number) => b.pts[2 * (i % m) + 1] / 100, n = b.closed ? m + 1 : m;
+    for (let i = 1; i < n; i++) L.push(L[i - 1] + Math.hypot(X(i) - X(i - 1), Z(i) - Z(i - 1)));
+    const T = L[n - 1];
+    if (T < 6) continue;
+    const ends: [number, number][] = [];
+    let k = 0;
+    const at = (s: number): [number, number] | null => {
+      if (b.closed) s = ((s % T) + T) % T;
+      if (s < 0 || s > T) return null;
+      if (L[k] > s) k = 0;
+      while (k < n - 2 && L[k + 1] < s) k++;
+      const f = (s - L[k]) / (L[k + 1] - L[k] || 1);
+      return [X(k) + (X(k + 1) - X(k)) * f, Z(k) + (Z(k + 1) - Z(k)) * f];
+    };
+    /** how near two places three metres before and behind this one are: 6 on a straight edge, 4.2 at a square corner */
+    const turn = (s: number) => {
+      const p = at(s - 3), q = at(s + 3);
+      return p && q ? Math.hypot(p[0] - q[0], p[1] - q[1]) : 9;
+    };
+    for (let s = 0; s < T; s += 0.3) {
+      let c = turn(s);
+      if (c > 3.7) continue;
+      for (let next = turn(s + 0.2); next < c; next = turn(s + 0.2)) (c = next), (s += 0.2);
+      const p = at(s - 3)!, q = at(s + 3)!, e = at(s)!, dx = (p[0] + q[0]) / 2 - e[0], dz = (p[1] + q[1]) / 2 - e[1], l = Math.hypot(dx, dz);
+      s += 4;
+      // (a closed edge comes back to where it began)
+      if (l < 0.8 || ends.some(([x, z]) => Math.hypot(x - e[0], z - e[1]) < 2)) continue;
+      ends.push(e);
+      const d = new Dice(Math.imul(Math.round(e[0] * 10) + 911 * Math.round(e[1] * 10), 69621)), many = 1 + d.int(3);
+      for (let i = 0; i < many; i++) {
+        const u = 0.42 + i * 0.95, x = e[0] + (dx / l) * u, z = e[1] + (dz / l) * u, y0 = y(x, z), h = 0.65, N = o.fine === false ? 7 : 12;
+        if (Math.min(x, z) < 0.2 || Math.max(x, z) > TILE - 0.2) continue;
+        o.low.tube(x, z, y0, y0 + 0.035, 0.1, 0.085, N, SOLE), o.low.tube(x, z, y0 + 0.03, y0 + 0.09, 0.052, 0.04, N, RUBBER, false), o.low.tube(x, z, y0 + 0.09, y0 + h, 0.04, 0.036, N, RUBBER);
+        for (const v of [0.36, 0.52]) o.low.tube(x, z, y0 + v, y0 + v + 0.075, 0.0412, 0.0408, N, BAND, false);
+      }
+    }
+  }
+}
+
 // ---- before the stations
 
 /** Canopy, machines, gates, boards and stall of every station in this tile; `y`: the ground (m), `corner`: the tile's. */
@@ -232,13 +284,13 @@ function canopy(o: StreetOut, s: Station, f: Frame) {
   // panels of the ceiling, their joints; two rows of tubes
   for (let i = 1, m = Math.round(L / 1.2); i < m; i++) f.box(low, (i / m - 0.5) * L, mid, H - 0.006, H, 0.02, W - 0.2, DARK, 47);
   for (let i = 0, m = Math.round(L / 2.4); i < m; i++) for (const v of [mid - W * 0.22, mid + W * 0.22]) f.box(low, ((i + 0.5) / m - 0.5) * L, v, H - 0.018, H, 1.22, 0.16, TUBE, 47);
-  for (const u of [-L / 3, 0, L / 3]) { const p = f.at(u, H - 0.2, mid); o.lamps.push(p[0], p[1], p[2], 0.75, 0.12, H - 0.2); }
+  for (const u of [-L / 3, 0, L / 3]) { const p = f.at(u, H - 0.2, mid); o.lamps.push(p[0], p[1], p[2], 0.95, 0.12, H - 0.2); }
 }
 
 /** the machines that sell tickets, let into a white wall, the fares over them */
 function tickets(o: StreetOut, s: Station, f: Frame, stops: number[]) {
   const [u0, u1] = spanOf(s, FRONTS.wall), mid = (u0 + u1) / 2, W = u1 - u0, v = 0.95, low = o.low, hang = hanging({ walls: o.faces }), H = 3.34;
-  f.box(o.tall, mid, v / 2 + 0.1, -0.1, H, W, v - 0.2, PANEL, 47), f.box(low, mid, v - 0.09, 0, 0.12, W + 0.02, 0.05, DARK);
+  f.box(o.tall, mid, v / 2, -0.1, H, W, v - 0.2, PANEL, 47), f.box(low, mid, v - 0.09, 0, 0.12, W + 0.02, 0.05, DARK);
   const n = FRONTS.machines, step = (W - 0.5) / n;
   f.box(low, mid, v - 0.02, 0.66, 0.7, W - 0.4, 0.3, INOX), f.box(low, mid, v - 0.085, 2.02, 2.06, W - 0.3, 0.06, SOOT);
   for (let i = 0; i < n; i++) {
@@ -296,8 +348,16 @@ function stall(o: StreetOut, f: Frame, stops: number[]) {
   // the awning, striped, and the case over it
   for (let i = 0; i < 12; i++) { const a = (i / 12 - 0.5) * W, b = ((i + 1) / 12 - 0.5) * W; o.low.quad(f.at(a, 2.02, D / 2 + 0.75), f.at(b, 2.02, D / 2 + 0.75), f.at(b, 2.32, D / 2), f.at(a, 2.32, D / 2), i & 1 ? PANEL : LINE), o.low.quad(f.at(b, 2.015, D / 2 + 0.75), f.at(a, 2.015, D / 2 + 0.75), f.at(a, 2.315, D / 2), f.at(b, 2.315, D / 2), SOFFIT), o.low.quad(f.at(a, 1.88, D / 2 + 0.755), f.at(b, 1.88, D / 2 + 0.755), f.at(b, 2.02, D / 2 + 0.75), f.at(a, 2.02, D / 2 + 0.75), i & 1 ? PANEL : LINE); }
   for (const u of [-W / 2 + 0.1, W / 2 - 0.1]) bar(o.low, f.at(u, 2.0, D / 2 + 0.72), f.at(u, 1.7, D / 2), 0.014, 0.014, 6, INOX);
-  const [region, i] = ['H', 0] as const;
-  void region, void i, void hang;
+  // its roof stands out all round; the sides are folded sheets on a foot, with bills on them; the box with the papers' names over the counter
+  f.box(o.low, 0, 0.02, H, H + 0.07, W + 0.24, D + 0.26, INOX), f.box(o.low, 0, D / 2 + 0.03, 2.1, H - 0.03, W - 0.3, 0.05, SOOT);
+  for (const e of [-1, 1]) {
+    const u = e * W / 2, on = u + e * 0.012, m = 9, p = (D - 0.06) / m;
+    // (seen from its side `e`: v runs from right to left on the one, from left to right on the other)
+    const side = (v0: number, v1: number, h0: number, h1: number, x: number): [V3, V3, V3, V3] => (e > 0 ? [f.at(x, h0, v1), f.at(x, h0, v0), f.at(x, h1, v0), f.at(x, h1, v1)] : [f.at(x, h0, v0), f.at(x, h0, v1), f.at(x, h1, v1), f.at(x, h1, v0)]);
+    for (let i = 0; i < m; i++) { const v = -D / 2 + 0.03 + i * p; o.low.quad(...side(v + p * 0.82, v + p, 0.12, 2.42, u + e * 0.004), SHADE); }
+    for (const [k, v] of [-0.42, 0.34].entries()) { const w = 0.6, h = 0.85, [a, b] = e > 0 ? [v + w / 2, v - w / 2] : [v - w / 2, v + w / 2]; hang(f.at(on, 0.98, a), f.at(on, 0.98, b), h, signUv('Q', POSTERS[(k * 3 + (e > 0 ? 1 : 0)) % POSTERS.length]), 0, 700 + k + e, 0.7); }
+  }
+  { const [r, i] = fascia(SHOP.books, 1), w = W - 0.36; hang(f.at(-w / 2, 2.13, D / 2 + 0.058), f.at(w / 2, 2.13, D / 2 + 0.058), 0.32, signUv(r, i), 0.4, 707, 0.5); }
   const P = [f.at(-W / 2, 0, D / 2), f.at(W / 2, 0, D / 2), f.at(W / 2, 0, -D / 2), f.at(-W / 2, 0, -D / 2)];
   for (let k = 0; k < 4; k++) { const a = P[(k + 1) % 4], b = P[k]; stops.push(a[0], a[2], b[0], b[2], a[1] - 0.4, a[1] + H); }
 }

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { RASTER, buildNear } from '../city/build';
 import { FORMAT, KIND, PER, PROP, SHEET, TILE, USE, decodeSheet, type Border, type Building, type Sheet } from '../city/format';
 import { heading } from '../city/people/ground';
-import { addHoardings, hoarded, openRoof } from '../city/squares';
+import { addHoardings, addNoses, hoarded, openRoof } from '../city/squares';
 import { STATIONS, onSquare, placeOf, postsOf, stationBodies, withStations } from '../city/stations';
 import { Walls } from '../city/houses';
 import { Solids, Wires } from '../city/mesh';
@@ -123,5 +123,26 @@ describe.skipIf(!packed)('the squares before the stations', () => {
       for (let i = 0; i < p.length; i += 3) if (Math.hypot(p[i] + X - at[0], p[i + 2] + Z - at[1]) < s.long / 2 + 1) n++;
       expect(n, s.name).toBeGreaterThan(200);
     }
+  });
+});
+
+describe('the ends of the islands', () => {
+  it('carry orange posts on the island, none where its edge runs straight', () => {
+    const o = { tall: new Solids(), low: new Solids(), wires: new Wires(), faces: new Walls(), boards: { guides: [], plates: [] }, lamps: [], posts: [] } satisfies StreetOut;
+    // a median 40 m long and 2 m wide with round ends, clockwise on the map
+    const ring = [[2, 10], [2.6, 9.2], [3, 9], [41, 9], [41.4, 9.2], [42, 10], [41.4, 10.8], [41, 11], [3, 11], [2.6, 10.8]].flat().map((v) => v * 100);
+    addNoses(o, [{ left: KIND.road, right: KIND.island, closed: true, pts: ring }], () => 5);
+    const p = o.low.buffers().attributes.position.array;
+    expect(p.length).toBeGreaterThan(600);
+    const seen = [0, 0];
+    for (let i = 0; i < p.length; i += 3) {
+      expect(p[i] > 2 && p[i] < 42 && p[i + 2] > 9 && p[i + 2] < 11).toBe(true);
+      expect(Math.min(p[i] - 2, 42 - p[i])).toBeLessThan(2.6);
+      seen[p[i] < 20 ? 0 : 1]++;
+    }
+    expect(Math.min(...seen)).toBeGreaterThan(100);
+    const none = { ...o, low: new Solids() };
+    addNoses(none, [{ left: KIND.road, right: KIND.island, closed: false, pts: [0, 0, 1000, 0, 3000, 100] }], () => 5);
+    expect(none.low.count).toBe(0);
   });
 });

@@ -45,14 +45,55 @@ export interface SignCell {
   floor?: number;
 }
 const byRegion: Record<Region, SignCell[]> = { H: [], V: [], W: [], K: [], A: [], E: [], T: [], R: [], N: [], G: [], F: [], U: [], Q: [], C: [], J: [], Y: [], X: [], Z: [], I: [], S: [], P: [], B: [] };
-// (a white board is lit little brighter than a coloured one is: at one strength for all, the white ones burn out)
+/** a white board is lit little brighter than a coloured one is: at one strength for all, the white ones burn out */
+const evenly = (mean: readonly number[]) => Math.min(1, 0.4 / Math.max(0.01, 0.2126 * mean[0] + 0.7152 * mean[1] + 0.0722 * mean[2])) ** 0.8;
 for (const c of cells as (Omit<SignCell, 'make'> & { make?: keyof typeof MAKE })[])
-  byRegion[c.r][c.i] = { ...c, make: MAKE[c.make ?? (c.lit > 0 ? 'box' : 'plate')], lit: c.lit * Math.min(1, 0.4 / Math.max(0.01, 0.2126 * c.mean[0] + 0.7152 * c.mean[1] + 0.0722 * c.mean[2])) ** 0.8 };
-export const signCell = (r: Region, i: number) => byRegion[r][i];
+  byRegion[c.r][c.i] = { ...c, make: MAKE[c.make ?? (c.lit > 0 ? 'box' : 'plate')], lit: c.lit * evenly(c.mean) };
 export const cellsOf = (r: Region) => byRegion[r].length;
+
+/**
+ * The town has twenty times as many fronts as there are names on the sheets. So a name comes in other colours too: a sign's number has
+ * `TINT` × its colouring added to it, and `boardLook.ts` paints the picture so. 0 … 5: the three primaries change places (a red board is
+ * a blue one, white and black stay); 6 … 11: light and dark change places as well (red on white: red on black).
+ */
+export const TINT = 1024;
+export const tintIn = (i: number) => Math.floor(i / TINT);
+type Rgb = [number, number, number];
+const turned = ([r, g, b]: Rgb, t: number): Rgb => {
+  const k = t % 6, [x, y, z] = k > 2 ? [g, r, b] : [r, g, b], c: Rgb = k % 3 === 1 ? [z, x, y] : k % 3 === 2 ? [y, z, x] : [x, y, z], up = t > 5 ? 1 - Math.max(...c) - Math.min(...c) : 0;
+  return [c[0] + up, c[1] + up, c[2] + up];
+};
+/** the colourings a sign may have, its own first: none that nobody would order (violet and turquoise boards, glaring green ones), light for dark only where its ground is nearly white or black and it does not shine by itself */
+const colourings = new Map<string, readonly number[]>();
+export function tintsOf(r: Region, i: number): readonly number[] {
+  const key = r + i, there = colourings.get(key);
+  if (there) return there;
+  const { mean, make } = byRegion[r][i], list = [0], seen = [mean], solid = make === MAKE.box || make === MAKE.panel || make === MAKE.plate;
+  const wrong = (c: Rgb) => {
+    const [x, y, z] = c.map(Math.sqrt), most = Math.max(x, y, z), least = Math.min(x, y, z), s = (most - least) / most, d = most - least || 1;
+    const hue = most === x ? ((y - z) / d + 6) % 6 : most === y ? (z - x) / d + 2 : (x - y) / d + 4;
+    return s > 0.24 && ((hue > 4.15 && hue < 5.6) || (hue > 2.5 && hue < 3.35) || (hue > 0.95 && hue < 2.6 && c[1] > 0.24));
+  };
+  const grey = Math.max(...mean) - Math.min(...mean) < 0.06, light = 0.3 * mean[0] + 0.59 * mean[1] + 0.11 * mean[2];
+  for (const t of grey ? [5, 6, 11] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) {
+    if (t > 5 && !(solid && (light > 0.5 || light < 0.12))) continue;
+    const c = turned(mean, t);
+    if (!grey && (wrong(c) || seen.some((o) => Math.hypot(Math.sqrt(c[0]) - Math.sqrt(o[0]), Math.sqrt(c[1]) - Math.sqrt(o[1]), Math.sqrt(c[2]) - Math.sqrt(o[2])) < 0.16))) continue;
+    list.push(t), seen.push(c);
+  }
+  return colourings.set(key, list), list;
+}
+const coloured = new Map<string, SignCell>();
+export function signCell(r: Region, i: number): SignCell {
+  if (i < TINT) return byRegion[r][i];
+  let c = coloured.get(r + i);
+  if (!c) { const own = byRegion[r][i % TINT], mean = turned(own.mean, tintIn(i)); coloured.set(r + i, (c = { ...own, i, mean, lit: (own.lit / evenly(own.mean)) * evenly(mean) })); }
+  return c;
+}
 
 /** a cell's corners in the picture: u0, v0 (its foot), u1, v1 (its head); v from the bottom, as textures count */
 export function signUv(r: Region, i: number): [number, number, number, number] {
+  i %= TINT;
   const [x, y, w, h, n, s] = REGION[r], px = x + (i % n) * w, py = y + Math.floor(i / n) * h;
   return [s + px / 2048, 1 - (py + h) / 2048, s + (px + w) / 2048, 1 - py / 2048];
 }
