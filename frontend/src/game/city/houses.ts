@@ -230,7 +230,7 @@ const seedOf = (b: Building) => Math.imul(b.ring[0] + 7919 * b.ring[1], 31) + b.
 export const lookFor = (b: Building, life: number) => lookOf(b, seedOf(b), life, Math.abs(area2(b.ring.map((v) => v / 100))) / 2);
 
 /** how many of a kind of front are lit from outside by night, on a wide street in a quarter that lives by night */
-const WASHED: Partial<Record<number, number>> = { [FRONT.store]: 0.7, [FRONT.hotel]: 0.6, [FRONT.office]: 0.24, [FRONT.ribbon]: 0.24, [FRONT.mixed]: 0.2, [FRONT.curtain]: 0.12 };
+const WASHED: Partial<Record<number, number>> = { [FRONT.store]: 1.2, [FRONT.hotel]: 0.6, [FRONT.office]: 0.24, [FRONT.ribbon]: 0.24, [FRONT.mixed]: 0.2, [FRONT.curtain]: 0.12 };
 /** may have shops along the street */
 const trades = (b: Building) => b.use === USE.shop || b.use === USE.mixed || b.use === USE.office || b.use === USE.hotel;
 /** what one wall of it shows */
