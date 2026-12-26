@@ -35,12 +35,12 @@
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 01:16 JST 更新。§2-1 はオーナー確認待ち）
-- **いま**: Astra、§2-1 E5・H5 先頭。`astra/trains`（`.claude/worktrees/astra-trains`）。`97ce8d58`（先端 UV の修正 `a56cfb6e`）。`parts/e5_{shape,body,under}.py`・`body_n1000.py`、`fitdata/e5/`、`{e5,e5-h5}.glb`。電車 5 ファイル 46 件通過、ノード・材質名と原点維持、三角形最大 1.324 倍、容量 1.195 倍。8 視点 340 点の輪郭は平均 10.87→3.92 cm、p95 25.76→9.63 cm、最大 18.09 cm（2 cm 未達）。Opus へ、灯具中心 (x, y, z) = (±0.080 / ±0.240, 2.840, 6.450) m、半径 0.052 m。窓 y=2.17〜2.62 は同じ。 WebGPU 1280 px の正面で緑と白の境の上に出ていた明線が消えた。斜め前、風防、H5 専用 GLB への切替も目視。
-- **押さえているもの**: `tools/blender/` の電車（`e5` `l0` `e231` `e233` `e235` `jr209` `keikyu1000` `tobu*`、`parts/`、`train_kit.py`、`train_interior.py`、`showcase.py`、`textures/<電車>/`、`fitdata/e5` `fitdata/l0`）と `creatures/`、
+### Astra の欄（12-27 01:29 JST 更新。作業中）
+- **いま**: Astra、`astra/trains`（`.claude/worktrees/astra-trains`）で再開。オーナーから電車を含め車両と人間の品質向上の依頼。`real/all` は `17fb7470`、歩行者と街の車はまだ Opus 担当。
+- **押さえているもの**: `tools/blender/` の電車（`e5` `l0` `e231` `e233` `e235` `jr209` `keikyu1000` `tobu*`、`parts/`、`train_kit.py`、`train_interior.py`、`showcase.py`、`textures/<電車>/`、`fitdata/{e5,l0,roofs}`）と `creatures/`、
   `frontend/public/models/{trains,roach}/`。
-- **次の一手**: オーナーのシート確認後、取り込みと灯具座標の反映は Opus。Astra の次は §2-2 の屋根（E235 と路線別の派生、京急から）。
-- **途中で止まっていたら**: オーナー確認用 `/tmp/astra-e5/E5.jpg`・`/tmp/astra-e5/H5.jpg`（前・後・写真、目視済み。写真を含むのでコミットしない）。再現は `tools/blender/fitdata/e5/README.md`。ゲーム画は `/tmp/astra-e5/uv-game/`。08 側面の先端と 09 正面の屋根にずれ、ゼブラでは頬の開口周囲に縞の乱れあり。実走と全体は未検証。
+- **次の一手**: §2-2 E235・京急の屋根。指示と現状を確認し、人物・車の作業場所と引き渡しも照合する。
+- **途中で止まっていたら**: §2-1 `astra/trains` の `97ce8d58` E5・H5 はオーナー確認待ち。`/tmp/astra-e5/{E5,H5}.jpg`、再現 `tools/blender/fitdata/e5/README.md`。輪郭平均 3.92 cm（目標 2 cm 未達）、電車 46 件と WebGPU ガレージ確認済み。灯具座標は Opus に連絡済み。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.8.0、2026-12-25）
