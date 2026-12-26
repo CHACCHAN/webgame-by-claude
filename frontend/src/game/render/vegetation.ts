@@ -229,6 +229,8 @@ const skyLight = (uniform(skyColor).setGroup(renderGroup) as N).onFrameUpdate(()
 const canopySky = (albedo: N, town = false): N => albedo.add(float(1).sub(night).mul(town ? 0.03 : 0.012)).mul(skyLight).mul(mix(canopyDay, 0.75, night));
 /** … live, for a pair (2.6: as it was) */
 export const canopyDay = uniform(4.4).setGroup(renderGroup);
+/** … and what the nearest level is given of it (live, for a pair: 0 = its surroundings' light alone) */
+export const nearSky = uniform(1).setGroup(renderGroup);
 /**
  * A far wood at ultra: mips finer than the picture asks for (the anti-aliasing gathers them), and how much light and dark a crown's own
  * leaf masses have (1). A photographed hillside has three to five times the fine contrast these had: crowns as soft as cotton.
@@ -1088,7 +1090,11 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
     if (mat instanceof ThinLeafMaterial) mat.throughNode = glow;
     return mat;
   }
-  if (sky) (mat as N).emissiveNode = amongLeaves(albedo, leaf, sky.glow).mul(through);
+  // (the nearest level, whose light has the reflection environment in it, got a quarter of the sky the levels behind it get: in the shade the tree one
+  // stood before was the blackest of its row, median 9 of 255 where the next had 21 and photographs 45)
+  const near: N = undergrowth ? null : canopySky(albedo, town).mul(mix(0.4, 1, leaf)).mul(float(1).sub(night)).mul(nearSky).mul(tree ? 0.65 : 0.3);
+  if (sky) (mat as N).emissiveNode = (near ? near.mul(sky.seen).add(amongLeaves(albedo, leaf, sky.glow)) : amongLeaves(albedo, leaf, sky.glow)).mul(through);
+  else if (near && !compact) (mat as N).emissiveNode = near.mul(through);
   mat.metalness = 0;
   mat.envMapIntensity = 0.3;
   // (wet leaves shine, but not as mirrors: at 0.3 a forest in the rain glittered white under the moon, and at 0.5 the

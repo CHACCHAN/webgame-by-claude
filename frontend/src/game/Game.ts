@@ -17,7 +17,7 @@ import { CarVisual, TAIL_LAMP } from './render/CarVisual';
 import { jetLightSources } from './render/jetGround';
 import { REAR_LIGHT, rearLightSources } from './render/rearGround';
 import { clearing } from './render/instancing';
-import { canopyDay, canopyFace, crownDepth, crownFill, crownGlow, crownRelief, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, firmCrowns, leafCrisp, leafDepth, leafLace, boughGaps, sunflecks, turnedCards, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
+import { canopyDay, canopyFace, crownDepth, crownFill, crownGlow, crownRelief, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, firmCrowns, leafCrisp, leafDepth, leafLace, nearSky, boughGaps, sunflecks, turnedCards, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
 import { WALLS } from './render/weatheredConcrete';
 import { DISTANT_WOOD, WOOD_RELIEF, HILLSIDE } from './render/terrainMaterial';
 import { LITTER } from './render/litter';
@@ -370,6 +370,7 @@ export class Game {
   /** how far the far trees' light leans towards the side the viewer sees (`render/vegetation.ts` `canopyFace`): live, for a probe */
   readonly canopyFace = canopyFace;
   readonly canopyDay = canopyDay;
+  readonly nearSky = nearSky;
   readonly airShade = airShade;
   readonly crownRelief = crownRelief;
   readonly leafCrisp = leafCrisp;
