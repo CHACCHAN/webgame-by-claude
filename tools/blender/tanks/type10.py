@@ -150,7 +150,7 @@ T = {
     'zones':dict(camo_drop=('#34372F',.0,.91),race_contact=('#363831',.28,.78),skirt_rubber=('#2d2f31',.00,.66), amber=('#ad6926',.06,.38),
                  rack_mesh=('#4b5042',.35,.79), sensor=('#8d9282',.03,.73)),
     'paint':dict(pattern='type10',brown_fraction=.42,base='#43524d',green='#43524d',brown='#5f574e',dust='#a0968a',
-                 dust_strength=.07,scale=1.,seed=10,drop_gain=1.,drop_camo=.45,drop_dirt=(.05,.22),
+                 dust_strength=.07,scale=1.,seed=10,drop_gain=1.,drop_camo=.10,drop_dirt=(.04,.18),
                  gun_crossing_z=4.18,gun_oblique=(.37,.30)),
 }
 

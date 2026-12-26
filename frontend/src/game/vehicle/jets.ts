@@ -165,7 +165,7 @@ const F15_BASE = {
 // forward, each main leg forward about a skewed hinge line so that its wheel ends lying flat in the body (GEAR_FOLD there)
 const F15_NOSE_GEAR = 6.62;
 /** f15_shape.py `pilot`: 5.52 m aft of the nose tip, which lies 9.33 m ahead of the origin; the visor ends 36 cm before that */
-const F15_EYE = { ahead: 4.23, height: 3.55 };
+const F15_EYE = { ahead: 4.23, height: 3.43 };
 const F15_GEAR_FOLD: NonNullable<JetInfo['gearFold']> = {
   nose: { axis: [1, 0, 0], angle: (-96 * Math.PI) / 180 },
   left: { axis: [1, 1, -1], angle: (-120 * Math.PI) / 180 },

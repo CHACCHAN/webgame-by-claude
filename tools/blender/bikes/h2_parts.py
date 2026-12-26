@@ -49,13 +49,13 @@ def mirrors(soup):
         # (the glass' bed last, 5 mm deep behind the glass)
         return c.smax(c.smin(d, foot, .014), -c.block(np.stack([q[:, 0], q[:, 1] / (1 - .30 * s), q[:, 2]], 1), (0, 0, -.0600), (.158, .058, .026), .004), .001)
 
-    c.cast(soup, 'mirror_shell', f, (.17, .84, .60), (.40, 1.01, .78), 0.0040, group='mirrors', both=True, name='mirror')
+    c.cast(soup, 'mirror_shell', f, (.17, .84, .60), (.40, 1.01, .78), 0.0060, group='mirrors', both=True, name='mirror')
     ring = np.array([(-.0780, -.0278), (.0780, -.0200), (.0780, .0200), (-.0780, .0278)])
     ring = np.array(sk.rounded([tuple(v) for v in ring], .010, 4))
     # (behind the housing's edge, towards the rider)
     BK.mirror_glass(soup, at + ring[:, :1] * M[0] + ring[:, 1:] * M[1] - M[2] * .0525, -M[2])
     lip = np.array(sk.rounded([(-.0780, -.0278), (.0780, -.0200), (.0780, .0200), (-.0780, .0278)], .010, 7)) * (1.030, 1.075)
-    soup.add('mirror_shell', pk.tube(at + lip[:, :1] * M[0] + lip[:, 1:] * M[1] - M[2] * .0556, .0034, 10, closed=True), both=True, group='mirrors')
+    soup.add('mirror_shell', pk.tube(at + lip[:, :1] * M[0] + lip[:, 1:] * M[1] - M[2] * .0556, .0034, 8, closed=True), both=True, group='mirrors')
     way = np.array([(-.034, .0110, .0545), (.020, .0100, .0325), (.060, .0085, .0130)]) @ M + at
     way = c._catmull(way, 12)
     soup.add('lens_turn', pk.sweep(way, np.broadcast_to(M[1], way.shape), sk.rounded([(-.004, -.0045), (.004, -.0045), (.004, .0045), (-.004, .0045)], .002, 2)), group='indicators', both=True)
