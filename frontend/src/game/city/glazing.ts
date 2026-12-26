@@ -46,8 +46,11 @@ export interface Door {
 }
 
 const ALU = paint('#8f9496', STUFF.metal), DARK = paint('#1c1d1f', STUFF.paint), STEEL = paint('#a3a7a9', STUFF.metal), STEP = paint('#8f8c86', STUFF.concrete), RUBBER = ['#26282a', '#2b332c', '#4a1c1a', '#33302b'].map((c) => paint(c, STUFF.plaster));
-/** a box's faces that are seen (`Solids.box`; none has a back): front and sides; … and the top; … and from below too; front, top and underside; the front alone */
-const SIDES = 0b001011, TOP = 0b011011, ALL = 0b111011, LEVEL = 0b111000, FACE = 0b001000;
+/**
+ * a box's faces that are seen (`Solids.box`; none has a back): front and sides; … and the top; … and from below too; the front alone. A rail between
+ * two posts has no ends: front, top and underside; front and top; front and underside. (Frames are the most of what a tile's little things weigh.)
+ */
+const SIDES = 0b001011, TOP = 0b011011, ALL = 0b111011, FACE = 0b001000, LEVEL = 0b111000, SILL = 0b011000, LINTEL = 0b101000;
 
 /** tells the room behind a front of glass, `w` × `h` m from (u0, y0) on, `o` out of the wall (`rooms/`); where one goes in */
 export function frontRoom(walls: Walls, f: Wall2, u0: number, y0: number, o: number, w: number, h: number, seed: number, room: number, light: number, door?: Door) {
@@ -100,12 +103,13 @@ export function glaze(walls: Walls, solids: Solids, low: Solids, f: Wall2, q: Fr
       while (m < n && barred[m] === barred[k]) m++;
       face(p + k * g, p + m * g, base, H, door, false, barred[k] ? [p, s] : undefined);
     }
-    beam(p, r, base, base + t * 1.2), beam(p, r, H - t, H, out, frame, ALL);
+    beam(p, r, base, base + t * 1.2, out, frame, SILL), beam(p, r, H - t, H, out, frame, LINTEL);
     for (let k = 0; k <= n; k++) {
       const m = Math.min(r - t / 2, Math.max(p + t / 2, p + k * g));
-      beam(m - t / 2, m + t / 2, base, H, out, frame, SIDES);
+      // (one that stands at the wall is seen from the other side only)
+      beam(m - t / 2, m + t / 2, base, H, out, frame, !k && p === u0 ? SIDES & ~2 : k === n && r === u1 ? SIDES & ~1 : SIDES);
     }
-    if (!slim && !open && r - p > 0.5) beam(p, r, top, top + t, out, frame, ALL);
+    if (!slim && !open && r - p > 0.5) beam(p, r, top, top + t, out, frame, LEVEL);
     for (let k = 0; k < n; k++) if (barred[k]) for (let m = p + k * g + s; m < p + (k + 1) * g - s / 2; m += s) f.box(low, m - BARS.wide / 2, m + BARS.wide / 2, y0 + base + t, y0 + top, o + 0.012, o + 0.012 + BARS.out, bars, SIDES);
   }
   // the low wall's ends beside the door
@@ -120,12 +124,12 @@ export function glaze(walls: Walls, solids: Solids, low: Solids, f: Wall2, q: Fr
     beam(a, b, H - 0.1, H, 0.02, frame, LEVEL), guide(u0 + 0.022), guide(u1 - 0.022);
   } else {
     const s = slim ? 0 : wood ? 0.075 : 0.052;
-    beam(a, b, top, top + (slim ? 0.05 : 0.07), out + 0.01), beam(a, b, H - t, H);
+    beam(a, b, top, top + (slim ? 0.05 : 0.07), out + 0.01, frame, LEVEL), beam(a, b, H - t, H, out, frame, LINTEL);
     for (let k = 0; k < leaves; k++) {
       const l = a + k * lw, r = l + lw, z = 0.03 - (k & 1) * 0.012;
       if (s) beam(l, l + s, 0, top, z, frame, SIDES), beam(r - s, r, 0, top, z, frame, SIDES);
       // (down to the sill: a gap under it is a row of bright beads from across the street)
-      beam(l, r, 0, slim ? 0.1 : wood ? 0.34 : 0.13, z, slim ? STEEL : frame), beam(l, r, top - (slim ? 0.07 : 0.06), top, z, slim ? STEEL : frame, LEVEL);
+      beam(l, r, 0, slim ? 0.1 : wood ? 0.34 : 0.13, z, slim ? STEEL : frame, SILL), beam(l, r, top - (slim ? 0.07 : 0.06), top, z, slim ? STEEL : frame, LEVEL);
       if (wood) for (let m = 1, n = 6; m < n; m++) f.box(low, l + (m * lw) / n - 0.01, l + (m * lw) / n + 0.01, y0 + 0.34, y0 + top - 0.06, o + 0.006, o + 0.026, bars, SIDES);
       // a handle: a long bar on a glass door, a short one on a framed one; a sliding leaf of wood has a dark pull
       const h = leaves === 2 ? (k ? l + s + 0.05 : r - s - 0.05) : r - s - 0.06;
@@ -133,7 +137,7 @@ export function glaze(walls: Walls, solids: Solids, low: Solids, f: Wall2, q: Fr
       else {
         const c0 = slim ? 0.75 : 0.88, c1 = slim ? 1.65 : 1.24;
         bar(low, f.p(h, y0 + c0, o + 0.075), f.p(h, y0 + c1, o + 0.075), 0.0125, 0.0125, 6, STEEL);
-        for (const y of [c0 + 0.06, c1 - 0.06]) bar(low, f.p(h, y0 + y, o + 0.005), f.p(h, y0 + y, o + 0.075), 0.009, 0.009, 5, STEEL);
+        for (const y of [c0 + 0.06, c1 - 0.06]) bar(low, f.p(h, y0 + y, o + 0.005), f.p(h, y0 + y, o + 0.075), 0.009, 0.009, 3, STEEL);
       }
     }
     // the drive of an automatic door over it, with its eye
