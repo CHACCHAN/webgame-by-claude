@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import type { Renderer } from 'three/webgpu';
 import { LightAtlas } from '../render/lightAtlas';
-import { TOWN_LIGHT, smearTable, townLight, townTexture } from '../render/townLight';
+import { BY_NIGHT, TOWN_LIGHT, smearTable, townLight, townTexture } from '../render/townLight';
 import { skyTable } from '../render/townSky';
 import { Bystanders, STAND, type Standing } from './Bystanders';
 import type { Near } from './CityStream';
@@ -58,6 +58,8 @@ interface Card {
  * each tile (`LightFacts`), so that asking for one costs the page nothing.
  */
 export class TownLight {
+  /** live: what the shaders read (`render/townLight.ts`) */
+  readonly numbers = townLight;
   private readonly workers: { worker: Worker; busy: number }[] = [];
   private readonly places = new Map<string, Place>();
   /** by a tile's slot in the texture: whose light lies there */
@@ -139,7 +141,10 @@ export class TownLight {
     this.tell((this.told = { job: 'look', sky, key: key.toArray(), sun, burn }));
     this.look = mine;
     // (beside a day's light a shop's or a sign's counts a few metres before it)
-    townLight.least = sun.some((v) => v > 0) ? 0.05 : 0.012;
+    const day = sun.some((v) => v > 0);
+    townLight.least = day ? 0.05 : 0.012;
+    if (day) townLight.white.setScalar(1);
+    else townLight.white.copy(BY_NIGHT);
   }
 
   /** Behind a loading screen: ends when the light round the start is there. */
