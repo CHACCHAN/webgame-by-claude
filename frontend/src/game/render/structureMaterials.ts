@@ -135,14 +135,21 @@ export function metalMaterial(layout: 'road' | 'motorway' = 'road'): MeshStandar
   const strip = bay ? vec2(site.x, tint.a) : vec2(at.x, mix(at.y, tint.a, rail));
   const a = site.dot(vec2(0.056, -0.043)).mul(rail);
   const b = site.dot(vec2(0.091, 0.117)).mul(rail);
-  const n = texture(macro, strip.div(vec2(4.7, 1.6)).add(vec2(b.mul(0.33), a))) as unknown as Vec4;
-  const fine = texture(macro, strip.div(vec2(0.29, 1.1)).add(vec2(a.mul(0.8), b))) as unknown as Vec4;
+  // A rail is hung in lengths of 4 m, each with a life of its own (`first`: where the length begins, `SPAN`), and what marks it runs
+  // along it: grit, sleeves, the odd car. (Until 12-26 the fine noise stood upright and came back every 0.29 m: on the
+  // folds of every length the same row of dark S's.)
+  const span = at.y.sub(SPAN), bolted = step(0, span);
+  const first = mix(floor(at.x.div(4)).mul(4), at.x.sub(span), bolted), own = fract(vec2(first.mul(0.1545085), first.mul(0.0931).add(0.37)));
+  const long = bay ? float(0) : rail;
+  const n = texture(macro, strip.div(vec2(4.7, 1.6)).add(vec2(b.mul(0.33), a)).add(own.yx.mul(long))) as unknown as Vec4;
+  const fine = texture(macro, mix(strip.div(vec2(0.29, 1.1)).add(vec2(a.mul(0.8), b)), vec2(at.x.div(5.3).add(own.x), tint.a.div(0.74).add(own.y)), long)) as unknown as Vec4;
   const spray = float(1).sub(smoothstep(0.05, 0.85, tint.a)) as Float;
   const grime = smoothstep(0.4, 0.92, n.g.mul(0.5).add(fine.b.mul(0.35)).add(spray.mul(0.27))) as Float;
   // Flecks of dull zinc show through the white paint before the
   // coating is eaten through. The motorway has exposed steel already.
   const wear = n.a.mul(0.58).add(fine.a.mul(0.42));
-  const flake = bay ? float(0) : smoothstep(0.79, 0.93, wear).mul(rail);
+  // (half the lengths have been painted again)
+  const flake = bay ? float(0) : smoothstep(0.79, 0.93, wear.sub(step(0.5, own.y).mul(0.2))).mul(rail);
   let rusty = smoothstep(0.73, 0.91, wear.sub(rail.mul(0.068))).mul(smoothstep(0.03, 0.12, pbr.x)) as Float;
   let stained: Float = float(0);
   if (!bay) {
@@ -150,7 +157,6 @@ export function metalMaterial(layout: 'road' | 'motorway' = 'road'): MeshStandar
     // on some of them, and the rain draws the stain down over the paint (`SPAN`: where in its span a vertex is). A
     // post rusts at its foot. Elsewhere a few small scabs. (Until 12-25 the slow noise alone said where: brown patches
     // with sharp edges, which the folds of the beam bent into chevrons, anywhere along the rail.)
-    const span = at.y.sub(SPAN), bolted = step(0, span);
     const bolt = min(abs(span.sub(2)), min(span, float(4).sub(span)));
     const luck = fract(floor(at.x.sub(span).add(0.5)).mul(0.6180340).add(step(1, abs(span.sub(2))).mul(0.37)));
     const near = float(1).sub(smoothstep(0.012, luck.mul(0.07).add(0.05), bolt.add(fine.r.sub(0.5).mul(0.06))));
