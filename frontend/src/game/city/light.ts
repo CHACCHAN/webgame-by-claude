@@ -99,30 +99,51 @@ export const onGround = (front: number, side: number, y: number) => {
   return (front * y) / (r * r);
 };
 
+/** how many cells it is from each to the nearest that is built, the way a king goes (at most 15; 0: it is one) */
+export function clearance(built: Uint8Array, wide: number): Uint8Array {
+  const d = new Uint8Array(built.length);
+  for (let i = 0; i < d.length; i++) d[i] = built[i] ? 0 : 15;
+  const near = (o: number, a: number, c: number, i: number, j: number) => {
+    if (i + a >= 0 && i + a < wide && j + c >= 0 && j + c < wide) d[o] = Math.min(d[o], d[o + c * wide + a] + 1);
+  };
+  for (let j = 0; j < wide; j++) for (let i = 0; i < wide; i++) {
+    const o = j * wide + i;
+    if (d[o]) near(o, -1, 0, i, j), near(o, -1, -1, i, j), near(o, 0, -1, i, j), near(o, 1, -1, i, j);
+  }
+  for (let j = wide - 1; j >= 0; j--) for (let i = wide - 1; i >= 0; i--) {
+    const o = j * wide + i;
+    if (d[o]) near(o, 1, 0, i, j), near(o, 1, 1, i, j), near(o, 0, 1, i, j), near(o, -1, 1, i, j);
+  }
+  return d;
+}
+/** … → after how many steps of 1.4 m a way can first come upon it (so many less one of `FINE` m are clear for sure) */
+const LEAP = Uint8Array.from({ length: 16 }, (_, d) => Math.max(1, Math.ceil((FINE * (d - 1)) / 1.4)));
+
 export function tileLight(sheet: Sheet, k: number, h: Heights, glows: readonly number[], tops: Tops | null, key: readonly number[]): TileLight {
   const roofs = new Roofs(sheet, k, tops), glow = new Float32Array(WIDE * WIDE * 3), built = new Uint8Array(WIDE * WIDE);
   const covers = coversOf(sheet), ox = (k % PER) * TILE, oz = Math.floor(k / PER) * TILE, land = (x: number, z: number) => h.at(x * 100, z * 100) / 100, ground = (x: number, z: number) => covers.cutAt(x + ox, z + oz) || land(x, z), mid = land(TILE / 2, TILE / 2);
   for (let j = 0; j < WIDE; j++) for (let i = 0; i < WIDE; i++) built[j * WIDE + i] = roofs.at((i - MARGIN + 0.5) * FINE, (j - MARGIN + 0.5) * FINE) > 0 ? 1 : 0;
-  const cellOf = (v: number) => Math.floor(v / FINE) + MARGIN;
+  const cellOf = (v: number) => Math.floor(v / FINE) + MARGIN, open = clearance(built, WIDE);
   for (let g = 0; g < glows.length; g += GLOW) {
-    const [x, z, nx, nz, half, y, r, gr, b] = glows.slice(g, g + GLOW), most = Math.max(r, gr, b);
+    const x = glows[g], z = glows[g + 1], nx = glows[g + 2], nz = glows[g + 3], half = glows[g + 4], y = glows[g + 5], r = glows[g + 6], gr = glows[g + 7], b = glows[g + 8], most = Math.max(r, gr, b), least = (2 * GLOW_STEP) / most;
     // (as far as it still shows)
-    const reach = Math.min(MARGIN * FINE, 3 + Math.sqrt(most) * 5 + half);
-    for (let j = Math.max(0, cellOf(z - reach)); j <= Math.min(WIDE - 1, cellOf(z + reach)); j++) for (let i = Math.max(0, cellOf(x - reach)); i <= Math.min(WIDE - 1, cellOf(x + reach)); i++) {
+    const reach = Math.min(MARGIN * FINE, 3 + Math.sqrt(most) * 5 + half), i0 = Math.max(0, cellOf(x - reach)), i1 = Math.min(WIDE - 1, cellOf(x + reach)), j1 = Math.min(WIDE - 1, cellOf(z + reach));
+    for (let j = Math.max(0, cellOf(z - reach)); j <= j1; j++) for (let i = i0; i <= i1; i++) {
       if (built[j * WIDE + i]) continue;
       const dx = (i - MARGIN + 0.5) * FINE - x, dz = (j - MARGIN + 0.5) * FINE - z, front = dx * nx + dz * nz;
       if (front < 0.15) continue;
-      const side = Math.max(0, Math.abs(dx * nz - dz * nx) - half), far = Math.hypot(dx, dz);
-      const e = onGround(front, side, y);
-      if (e * most < 2 * GLOW_STEP) continue;
-      // a house between them
+      const side = Math.max(0, Math.abs(dx * nz - dz * nx) - half), e = onGround(front, side, y);
+      if (e < least) continue;
+      // a house between them (looked for every 1.4 m, but not where none is near)
+      const far = Math.sqrt(dx * dx + dz * dz), end = far - 1;
       let free = true;
-      for (let t = 2.4; t < far - 1; t += 1.4) {
-        const a = cellOf(x + (dx * t) / far), c = cellOf(z + (dz * t) / far);
-        if (a >= 0 && c >= 0 && a < WIDE && c < WIDE && built[c * WIDE + a]) {
+      for (let t = 2.4; t < end; ) {
+        const a = cellOf(x + (dx * t) / far), c = cellOf(z + (dz * t) / far), clear = a >= 0 && c >= 0 && a < WIDE && c < WIDE ? open[c * WIDE + a] : 1;
+        if (!clear) {
           free = false;
           break;
         }
+        t += 1.4 * LEAP[clear];
       }
       if (!free) continue;
       const o = 3 * (j * WIDE + i);
@@ -163,6 +184,7 @@ export function tileLight(sheet: Sheet, k: number, h: Heights, glows: readonly n
 
   // ---- the sky between the houses: the horizon in twelve directions
   const ways = 12, dist = [2, 4, 6, 8.5, 12, 17, 24, 34, 48, 68, 96], seen = new Float32Array(CELLS * CELLS), high = new Float32Array(CELLS * CELLS), dirs = Array.from({ length: ways }, (_, w) => [Math.cos(((w + 0.5) / ways) * 2 * Math.PI), Math.sin(((w + 0.5) / ways) * 2 * Math.PI)]);
+  const far = dist[dist.length - 1], decks = covers.deckIn(ox - far, oz - far, ox + TILE + far, oz + TILE + far);
   for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) {
     const x = (i + 0.5) * FINE, z = (j + 0.5) * FINE, o = j * CELLS + i;
     if (roofs.at(x, z) > 0) {
@@ -180,7 +202,7 @@ export function tileLight(sheet: Sheet, k: number, h: Heights, glows: readonly n
         if (t > tan * d) (tan = t / d), (over = t);
       }
       s += 1 / (1 + tan * tan);
-      if (covers.decks) s -= hiddenByDecks(dist, (d) => peak(covers.deckAt(x + ox + a * d, z + oz + b * d)) - y, tan);
+      if (decks) s -= hiddenByDecks(dist, (d) => peak(covers.deckAt(x + ox + a * d, z + oz + b * d)) - y, tan);
       up += Math.min(60, over);
     }
     // (on a deck over the place the sky is open again; under one some of the day comes in from its sides, from one pale
@@ -247,10 +269,10 @@ export function tileShade(sheet: Sheet, k: number, h: Heights, tops: Tops | null
     }
     return 0;
   };
-  const lit = WAYS.map(([a, b]) => [a, b, -(a * kx + b * kz)]).filter((w) => w[2] > 0.05), back = new Float32Array(n);
+  const decks = covers.deckIn(ox - 90, oz - 90, ox + TILE + 90, oz + TILE + 90), lit = WAYS.map(([a, b]) => [a, b, -(a * kx + b * kz)]).filter((w) => w[2] > 0.05), back = new Float32Array(n);
   for (let j = 0; j < SHADES; j++) for (let i = 0; i < SHADES; i++) {
     const x = (i + 0.5) * COARSE, z = (j + 0.5) * COARSE, y = covers.cutAt(x + ox, z + oz) || h.at(x * 100, z * 100) / 100, o = j * SHADES + i;
-    out[o] = Math.min(255, Math.max(0, Math.round(Math.max(hidden[(j + ROUND) * W + i + ROUND], covers.decks ? peak(lid(x, z, y)) - 2.5 : peak(0)) - y)));
+    out[o] = Math.min(255, Math.max(0, Math.round(Math.max(hidden[(j + ROUND) * W + i + ROUND], decks ? peak(lid(x, z, y)) - 2.5 : peak(0)) - y)));
     if (roofs.at(x, z) > 0) {
       back[o] = -1;
       continue;

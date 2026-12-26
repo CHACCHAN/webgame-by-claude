@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BoxGeometry, Color, InstancedMesh, Matrix3, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Texture, type Material } from 'three';
+import { BoxGeometry, Color, InstancedMesh, Matrix3, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Texture, Vector4, type Material } from 'three';
 import { MeshBasicNodeMaterial, StorageBufferAttribute, WebGPURenderer, WGSLNodeBuilder } from 'three/webgpu';
-import { instanceIndex, int, lights, storage, uniformArray } from 'three/tsl';
+import { instanceIndex, int, lights, renderGroup, storage, uniformArray, varying } from 'three/tsl';
 import { compileHeldScene, countBuffers, forgetShaders, keepShaders, prepareBindings } from './threeFixes';
 
 // Exercise three's installed clone, initial upload and shared-group paths. These
@@ -276,5 +276,26 @@ describe('the shader of a mesh of instances', () => {
     const { _getComputeCacheKey: key } = inner._pipelines;
     expect(key({ id: 1 }, { id: 7 })).toBe(key({ id: 2 }, { id: 7 }));
     expect(key({ id: 1 }, { id: 7 })).not.toBe(key({ id: 1 }, { id: 8 }));
+  });
+
+  it('a table all shaders share may be read in every stage, whoever is built first', () => {
+    countBuffers();
+    const renderer = new WebGPURenderer({ canvas: { width: 1, height: 1 } as HTMLCanvasElement });
+    renderer.hasFeature = () => false;
+    Object.assign(renderer.backend, { capabilities: { getUniformBufferLimit: () => 65536 } });
+    const table = uniformArray<'vec4'>([new Vector4(1, 0, 0, 1)], 'vec4').setGroup(renderGroup);
+    const own = uniformArray<'vec4'>([new Vector4(1, 0, 0, 1)], 'vec4');
+    const material = new MeshBasicNodeMaterial();
+    // (the rain's way: its light is worked out at the corners)
+    material.colorNode = varying(table.element(int(0)).add(own.element(int(0))));
+    const builder = new WGSLNodeBuilder(new Mesh(new BoxGeometry(), material), renderer) as InstanceType<typeof WGSLNodeBuilder> & {
+      context: { material: Material }; build(): void; getBindings(): { name: string; bindings: { nodeUniform?: object; visibility: number }[] }[];
+    };
+    Object.assign(builder, { scene: new Scene(), camera: new PerspectiveCamera(), lightsNode: lights([]) });
+    builder.context.material = material;
+    builder.build();
+    const seen = (node: object) => builder.getBindings().flatMap((g) => g.bindings).filter((b) => b.nodeUniform === node).map((b) => b.visibility);
+    expect(seen(table)).toEqual([7]);
+    expect(seen(own)).toEqual([1]); // (its own: only where it is read)
   });
 });

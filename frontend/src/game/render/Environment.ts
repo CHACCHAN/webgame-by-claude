@@ -1,24 +1,18 @@
 import * as THREE from 'three';
-import { aerialPerspective, lightTransmission, setAtmosphere } from './atmosphere';
-import { citySites } from './citySites';
-import { BAY, DAWN_SUN, RIDGE, dawnSun } from '../track/landforms';
-import { MeshBasicNodeMaterial, PMREMGenerator, SpriteNodeMaterial } from 'three/webgpu';
-import {
-  Fn, cameraPosition, cameraProjectionMatrix, clamp, cos, fract, instancedBufferAttribute, length, max, mix, modelViewMatrix, normalize,
-  positionLocal, positionWorld, renderGroup, select, sin, smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4,
-} from 'three/tsl';
+import { aerialPerspective, setAtmosphere } from './atmosphere';
+import { buildFarTowns } from './farTown';
+import { DAWN_SUN, dawnSun } from '../track/landforms';
+import { MeshBasicNodeMaterial, PMREMGenerator } from 'three/webgpu';
+import { Fn, cameraPosition, cameraProjectionMatrix, length, mix, modelViewMatrix, normalize, positionLocal, positionWorld, renderGroup, smoothstep, texture, uniform, vec2, vec4 } from 'three/tsl';
 import type { GameRenderer } from './RenderHost';
 import { cloudLayer, cloudMap } from './clouds';
 import { showSkyPhoto, skyOnThings, type SkyPhotos } from './skyPhoto';
-import type { Float, Vec3 } from './tslNoise';
+import type { Vec3 } from './tslNoise';
 import { SKY, aimSky, photoAir, setSky, skyRadiance, type SkyPreset } from './sky';
 import type { TerrainData } from '../track/terrain';
-import { rng } from '../util/math';
 import { setGrade, type Grade } from './grade';
 import { setMetering, type Metering } from './meter';
 import { NEAR } from './nearLight';
-import { makeGlowTexture } from './textures';
-import { ownBuffers } from './threeFixes';
 import { waterSurface } from './waterSurface';
 import type { FieldLamp } from './lampField';
 import type { ShadeScene } from './farShade';
@@ -384,7 +378,7 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail:
   group.add(cloudSea);
 
   // ---- city lights
-  const cityLights = buildCityLights(terrain);
+  const cityLights = buildFarTowns(terrain);
   const city = cityLights.object;
   group.add(city);
 
@@ -433,6 +427,7 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail:
         groundLight(p, surface.land.value).multiplyScalar(LAND);
       }
       cityLights.uniforms.uIntensity.value = p.cityLights;
+      cityLights.uniforms.uWet.value = p.rain;
       city.visible = p.cityLights > 0;
       cloudSea.visible = p.seaOfClouds > 0;
     },
@@ -496,138 +491,4 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail:
     },
   };
   return rig;
-}
-
-/** Thousands of glowing points: streets, homes, downtown towers, harbour, traffic. */
-function buildCityLights(terrain: TerrainData) {
-  const lf = terrain.landform;
-  const r = rng(99);
-  const pos: number[] = [], col: number[] = [], size: number[] = [], anim: number[] = [];
-  const c = new THREE.Color();
-  const push = (x: number, y: number, z: number, color: THREE.Color, s: number, a = 0) => {
-    pos.push(x, y, z);
-    col.push(color.r, color.g, color.b);
-    size.push(s);
-    anim.push(a);
-  };
-  const sodium = new THREE.Color('#ff9a3c'), warm = new THREE.Color('#ffd29a'), cool = new THREE.Color('#d6e6ff');
-  const green = new THREE.Color('#9dffc8'), red = new THREE.Color('#ff2a1a'), neon = [new THREE.Color('#ff4fb0'), new THREE.Color('#4fd0ff'), new THREE.Color('#ffe14f')];
-  const water = lf.waterLevel;
-  const ground = (x: number, z: number) => Math.max(terrain.heightAt(x, z), water ?? -1e9) + 1.5;
-  // Keep the course clear. Nearby houses and fixtures carry their own lights.
-  const dry = (x: number, z: number) => terrain.roadDistAt(x, z) > 35 && (water === null || terrain.heightAt(x, z) > water + 1.2);
-  // keep lights off steep mountainsides
-  const flat = (x: number, z: number) =>
-    Math.abs(terrain.heightAt(x + 8, z) - terrain.heightAt(x - 8, z)) + Math.abs(terrain.heightAt(x, z + 8) - terrain.heightAt(x, z - 8)) < 9;
-
-  for (const city of lf.cities) {
-    if (city.built) continue; // the lens sees the actual hotel windows, lit signs and streets
-    const ca = Math.cos(city.angle), sa = Math.sin(city.angle);
-    const inside = (ax: number, az: number) => (ax / city.rx) ** 2 + (az / city.rz) ** 2 < 1;
-    const toWorld = (ax: number, az: number) => [city.x + ax * ca - az * sa, city.z + ax * sa + az * ca] as const;
-    const sites = lf === BAY || lf === RIDGE ? citySites(terrain, city) : null;
-    // street grid
-    const span = Math.max(city.rx, city.rz);
-    for (let g = -span; g <= span; g += 110) {
-      for (let t = -span; t <= span; t += 16) {
-        for (const [ax, az] of [[g, t], [t, g * 0.45]] as const) {
-          if (!inside(ax, az) || r() < 0.15) continue;
-          const [x, z] = toWorld(ax, az);
-          if (!dry(x, z) || !flat(x, z)) continue;
-          if (sites) {
-            const pt = sites.street(x, z, ax, az);
-            push(pt.x, pt.y, pt.z, sodium, 2.6);
-          } else push(x, ground(x, z), z, sodium, 2.6);
-        }
-      }
-    }
-    // homes and buildings: density falls off from the centre
-    const count = Math.round(26000 * city.density);
-    for (let k = 0; k < count; k++) {
-      const ax = (r() * 2 - 1) * city.rx, az = (r() * 2 - 1) * city.rz;
-      if (!inside(ax, az)) continue;
-      let [x, z] = toWorld(ax, az);
-      if (!dry(x, z) || !flat(x, z)) continue;
-      const d = Math.hypot(ax / city.rx, az / city.rz);
-      if (r() > Math.exp(-d * 2.6) + 0.1) continue;
-      const pick = r();
-      c.copy(pick < 0.55 ? warm : pick < 0.85 ? cool : green).multiplyScalar(0.6 + r() * 0.6);
-      // A small settlement has low buildings. Previously a single line of hotel windows could hang
-      // 70 metres above the finish, just as high as the tallest tower in the bay city.
-      const towerH = d < 0.2 && r() < 0.35 * city.downtown ? r() * 70 * city.downtown ** 2 : 0;
-      let y: number;
-      if (sites && !towerH) ({ x, y, z } = sites.window(x, z));
-      else y = ground(x, z) + towerH;
-      push(x, y, z, c, 1.6 + r());
-      if (towerH > 20) {
-        const first = pos.length - 3;
-        for (let h = 6; h < towerH; h += 4 + r() * 4) push(x + (r() - 0.5) * 6, ground(x, z) + h, z + (r() - 0.5) * 6, c, 1.4);
-        if (lf === BAY) sites?.facade(pos, first);
-        if (towerH > 50) push(x, y + 3, z, red, 3, 2);
-      }
-      if (d < 0.15 && r() < 0.04 * city.downtown) push(x, y + 2, z, neon[Math.floor(r() * 3)], 3.2);
-    }
-  }
-  const coast = lf.features.coast;
-  if (coast) {
-    // Harbour lamps follow the coast on dry land. The old traffic moved along x alone, straight off
-    // the winding shoreline and into open water. Actual moving traffic has its own road and lights.
-    for (let x = -3000; x < 4500; x += 9) {
-      const z = coast(x) - 40;
-      if (dry(x, z) && flat(x, z) && r() > 0.22) push(x, ground(x, z) + 3, z, sodium, 2.4);
-    }
-    if (lf.features.ships) {
-      for (let i = 0; i < 18; i++) {
-        const x = -1500 + r() * 5000, z = coast(x) + 300 + r() * 2500;
-        push(x, 4, z, warm, 3.2);
-        // a side light, steady as ships' navigation lights are: red on the port side, green on the starboard
-        // (from the shore a ship shows one of the two; the red used to blink like a beacon)
-        push(x + 8, 6, z, i % 2 ? red : new THREE.Color('#38e07a'), 2.4);
-      }
-    }
-  }
-  const fw = lf.features.ferrisWheel;
-  if (fw) {
-    for (let i = 0; i < 64; i++) push(fw[0], 45, fw[1], neon[i % 3], 3.2, 3 + i / 64);
-  }
-  // antenna towers carry blinking aviation lights (the wind turbines' are their own: render/beacons.ts)
-  for (const [x, z] of lf.features.towers) {
-    const y = terrain.heightAt(x, z);
-    for (let h = 0; h < 4; h++) push(x, y + 15 + h * 18, z, red, 3.8, 2);
-  }
-
-  // one camera-facing quad per light (WebGPU has no sized points): the position, colour, size and animation kind
-  // of each are per-instance attributes
-  const n = size.length;
-  const aPos = instancedBufferAttribute(new THREE.InstancedBufferAttribute(new Float32Array(pos), 3), 'vec3') as unknown as Vec3;
-  const aCol = instancedBufferAttribute(new THREE.InstancedBufferAttribute(new Float32Array(col), 3), 'vec3') as unknown as Vec3;
-  const aSize = instancedBufferAttribute(new THREE.InstancedBufferAttribute(new Float32Array(size), 1), 'float') as unknown as Float;
-  const aAnim = instancedBufferAttribute(new THREE.InstancedBufferAttribute(new Float32Array(anim), 1), 'float') as unknown as Float;
-  const uniforms = { uTime: uniform(0), uIntensity: uniform(1), uFerris: uniform(new THREE.Vector3(fw?.[0] ?? 0, 45, fw?.[1] ?? 0)) };
-  const glow = makeGlowTexture();
-  const mat = new SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
-  mat.map = glow;
-  // ferris wheel gondolas go round (anim ≥ 3)
-  const wheelA = aAnim.sub(3).mul(6.2831).add(uniforms.uTime.mul(0.05));
-  const onWheel = uniforms.uFerris.add(vec3(cos(wheelA), sin(wheelA), 0).mul(35));
-  const p = select(aAnim.greaterThanEqual(3), onWheel, aPos);
-  // aviation lights blink (2 ≤ anim < 3)
-  const blink = select(aAnim.greaterThanEqual(2).and(aAnim.lessThan(3)), step(0.5, fract(uniforms.uTime.mul(0.5).add(aPos.x.mul(0.01)))), 1);
-  const dist = modelViewMatrix.mul(vec4(p, 1)).z.negate();
-  // 1 / tan(half the vertical field of view)
-  const projY = (cameraProjectionMatrix as unknown as Float[][])[1][1];
-  mat.positionNode = p;
-  // sized in pixels of a 1080-line screen (1.2–18 px), whatever the distance and the drawing resolution
-  mat.sizeAttenuation = false;
-  mat.scaleNode = clamp(aSize.mul(900).div(max(dist, 1)), 1.2, 18).div(1080).mul(2).div(projY);
-  // Extinction belongs to the source. A distant lamp has no minimum brightness through a kilometre of rain.
-  const range = length(p.sub(cameraPosition));
-  const visible = lightTransmission(p).mul(smoothstep(110, 310, range)).mul(blink).mul(uniforms.uIntensity);
-  mat.colorNode = varying(aCol.mul(visible).mul(1.95)).mul(texture(glow, uv()).r);
-  const pts = new THREE.Sprite(mat as unknown as THREE.SpriteMaterial);
-  pts.count = n;
-  pts.frustumCulled = false;
-  pts.name = 'city';
-  ownBuffers(pts, aPos, aCol, aSize, aAnim);
-  return { object: pts, uniforms };
 }

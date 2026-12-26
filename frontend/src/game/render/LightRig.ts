@@ -28,7 +28,7 @@ import { BEAM_LAYER, CASTER_LAYER, SHADOW_LAYER } from './viewLayers';
  *    be seen, and the pass takes its few steps inside this cone only.
  * A probe can change these on a running game (`game.headlight`).
  */
-export const HEADLIGHT = { color: '#fff1dc', intensity: 6500, distance: 200, angle: 0.72, penumbra: 0.35, decay: 2, shadow: 0.7, coat: 0.12, haze: { angle: 0.4, penumbra: 0.5 } };
+export const HEADLIGHT = { color: '#fff1dc', intensity: 6500, distance: 200, angle: 1, penumbra: 0.5, decay: 2, shadow: 0.504, coat: 0.12, haze: { angle: 0.4, penumbra: 0.5 } };
 /** how much of the garage's and the waiting room's light from above a clear coat shows as a lamp (`coatGlint.ts`): what it shows is `softbox.ts` */
 const SHOWROOM_COAT = 0.1;
 /** … and it is a soft box of a metre's width, not a point: how far its shadow's edge is spread (texels of its map) */

@@ -508,8 +508,11 @@ export class TrafficView {
     const t: N = max(q.y.sub(size.x), 0), wide: N = t.mul(0.2).add(0.72), side2: N = q.x.div(wide).toVar(), beam: N = exp(side2.mul(side2).negate()).mul(smoothstep(0.4, 3.2, t)).mul(smoothstep(15, 8, t)).mul(smoothstep(size.w.add(0.1), size.w.sub(0.9), t)).div(t.mul(t).mul(0.02).add(1));
     const b: N = max(size.y.sub(q.y), 0), red: N = exp(q.x.mul(q.x).mul(-1.1)).mul(smoothstep(0.02, 0.3, b)).mul(smoothstep(1.7, 0.7, b));
     const wet: N = wetness;
-    const light: N = vec3(1, 0.95, 0.88).mul(beam.mul(lv.x).mul(level('pool'))).add(vec3(1, 0.06, 0.03).mul(red.mul(lv.y).mul(level('red')))).mul(float(1).sub(wet.mul(0.6)));
-    mat.colorNode = vec4(light.mul(clear), dark.mul(clear)) as never;
+    // (light alone, added to the picture, knows no stones: the road before a car lay under a smooth pale veil. More than half of it now goes by what the road
+    // there sends back already, `more`)
+    const pool: N = beam.mul(lv.x).mul(level('pool')).toVar(), more: N = pool.mul(20).mul(float(1).sub(wet.mul(0.6)));
+    const light: N = vec3(1, 0.95, 0.88).mul(pool.mul(0.4)).add(vec3(1, 0.06, 0.03).mul(red.mul(lv.y).mul(level('red')))).mul(float(1).sub(wet.mul(0.6)));
+    mat.colorNode = vec4(light.mul(clear), dark.sub(more).mul(clear)) as never;
     this.trash.push(mat);
     return mat;
   }

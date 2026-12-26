@@ -348,7 +348,13 @@ export function steadyAsyncBuilds() {
   proto.buildAsync = Object.assign(steady, { steady: true });
 }
 
-type NamingBuilder = { getUniformFromNode: ((node: object, type: string, stage: string, name?: string | null) => { name: string }) & { counted?: boolean } };
+type NamingBuilder = {
+  getUniformFromNode: ((node: object, type: string, stage: string, name?: string | null) => { name: string }) & { counted?: boolean };
+  getDataFromNode(node: object, stage: string, cache: unknown): { uniformGPU?: { setVisibility?(stages: number): void } };
+  globalCache: unknown;
+};
+/** GPUShaderStage's vertex, fragment and compute (Node has no such global): what three.js gives the block of a group's plain numbers */
+const ALL_STAGES = 7;
 
 /**
  * A thing made anew finds the shaders it had (WebGPU). three.js 0.186 looks a program up by its text, and writes a
@@ -360,6 +366,12 @@ type NamingBuilder = { getUniformFromNode: ((node: object, type: string, stage: 
  * finds the block, and one node shares it with every shader: there it stays as it is.) Storage buffers are written the
  * same way and are numbered too since 12-26: the parts on the town's houses and what else reads its places from one had
  * other shaders at every stay, 8–11 pipelines more each time.
+ *
+ * And a buffer that all shaders share (`renderTable`) may be read in every stage. Shaders with the same set of shared bindings use
+ * one bind group (`NodeBuilder._getBindGroup`: found by the nodes alone), and its layout names the stage in which the first of them
+ * read the buffer: was that one of those that read it in the vertices only (rain, spray, a far town's lights), the next that reads it
+ * in its fragments got no pipeline ("Entry point's stage is not in the binding visibility in the layout"), and that thing (a skyline,
+ * a crossing's arm, the far land) was not drawn for the session. Which one it hit went by the order the shaders came in (12-26).
  */
 export function countBuffers() {
   const proto = WGSLNodeBuilder.prototype as unknown as NamingBuilder;
@@ -373,6 +385,10 @@ export function countBuffers() {
       if (!names) met.set(this, (names = new Map()));
       if (!names.has(node)) names.set(node, `${type === 'buffer' ? 'Uniform' : 'Storage'}Buffer_${names.size}`);
       uniform.name = names.get(node)!;
+    }
+    if (type === 'buffer' && (node as { groupNode?: { shared?: boolean } }).groupNode?.shared) {
+      const builder = this as NamingBuilder;
+      builder.getDataFromNode(node, stage, builder.globalCache).uniformGPU?.setVisibility?.(ALL_STAGES);
     }
     return uniform;
   };

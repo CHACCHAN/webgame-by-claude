@@ -40,7 +40,9 @@ export const SHINJUKU_LAND: Landform = {
     // a bright winter morning, the sun over the roofs
     dawn: {
       zenith: '#3a6fb5', horizon: '#dbe2ea', horizonAway: '#b4c6dc', belt: '#000000', fog: '#b4c1d0', fogDensity: 0.00026, haze: 0.0008,
-      keyColor: '#ffe6c8', keyIntensity: 4.6, hemiSky: '#a9c2e2', hemiGround: '#5a5348', clouds: 0.3, cloudColor: '#dfe3ea', seaOfClouds: 0, lampsOn: 0, exposure: 0.9,
+      // ('#ffe6c8' × 4.6 until 12-26: sunlit asphalt was sand, blue over red 0.73, and the shade before a brick house rust. On sixteen photographs
+      // of streets it is 0.76 to 1.46, 1.0 in the middle: cameras take the sun of such an hour for nearly white. As bright as before.)
+      keyColor: '#fff5e9', keyIntensity: 4.1, hemiSky: '#a9c2e2', hemiGround: '#5a5348', clouds: 0.3, cloudColor: '#dfe3ea', seaOfClouds: 0, lampsOn: 0, exposure: 0.9,
       // (no blue added to the shadows: most of a street is one)
       grade: { contrast: 1.16, saturation: 1.04, shadows: '#030100', highlights: '#050300' },
     },

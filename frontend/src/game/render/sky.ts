@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { cloudLayer } from './clouds';
 import { photoLight, photographed } from './skyPhoto';
 import { setAirLight, throughAir } from './atmosphere';
-import { If, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, length, luminance, max, mix, normalize, pow, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
+import { Fn, If, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, length, luminance, max, mix, normalize, pow, renderGroup, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
 import { renderTable } from './renderTable';
 import { fbm, hash3 } from './tslNoise';
 import type { CityDef } from '../track/landforms';
@@ -90,8 +90,9 @@ export const SKY = {
    * peak) and (1 / its height, the depth it starts at, the cloud base's height over the eye); on the cloud base per
    * town (x, z from the eye in metres, the town's radius, peak), fading over `reach` metres of air; `deck`: the cloud
    * base's light over a town against the air's at that town's horizon (live for a probe: `game.skyUniforms.deck`).
+   * (`glow` and `overcast` are the renderer's: every material's haze reads them (`townsInRain`), also the plain ones three.js leaves at rest)
    */
-  glow: uniform(new THREE.Color(0, 0, 0)),
+  glow: uniform(new THREE.Color(0, 0, 0)).setGroup(renderGroup),
   towns: renderTable(towns),
   townsUp: renderTable(townsUp),
   townsDeck: renderTable(townsDeck),
@@ -102,7 +103,7 @@ export const SKY = {
   /** the clouds: how much of the sky (0 … 1), how closed (0 wisps … 1 a closed deck), their own colour, the key's light on them */
   clouds: uniform(0),
   cloudOrigin: uniform(new THREE.Vector2()),
-  overcast: uniform(0),
+  overcast: uniform(0).setGroup(renderGroup),
   /** Base of the closed deck over the eye (m). */
   deckUp: uniform(DECK_HEIGHT),
   cloudColor: uniform(new THREE.Color(0, 0, 0)),
@@ -247,6 +248,22 @@ function townGlow(flat: N, h: N): N {
 }
 
 /**
+ * The towns' light in the rain in the direction `d`, `share` of it: nothing in other weather (then the haze over the land is clear of it, and
+ * only the sky has it) and not worked out where the share is 0 (all that is near).
+ */
+export function townsInRain(d: N, share: N): N {
+  return Fn(() => {
+    const lit: N = vec3(0).toVar();
+    const much: N = SKY.overcast.mul(share).toVar();
+    If(much.greaterThan(0), () => {
+      const way: N = vec3(d).toVar();
+      lit.assign(SKY.glow.mul(townGlow(normalize(vec3(way.x, 0, way.z).add(vec3(1e-5, 0, 0))), way.y)).mul(smoothstep(-0.58, -0.02, way.y)).mul(much));
+    });
+    return lit;
+  })();
+}
+
+/**
  * The luminance of the towns' light on the cloud base in the direction `d`: where the ray meets the base over each
  * town (`townsUp.z` over the eye), full over the town and falling off beyond its edge as a lamp's light does on a
  * ceiling `DECK_HEIGHT` up, dimmed by the air on the way (`reach`). (Up to 12-16 the deck took the air's dome
@@ -309,9 +326,9 @@ function clouded(d: N, col: N, kd: N, off: N, detail: number): N {
 
 /**
  * How much of the light in the air before a thing `distance` metres off is that of the horizon behind it (the towns' glow with it), not the air's own.
- * In rain the thick air shines nearer by; it does so before the land and the sea alike, or the shore is a straight cut between a dark and a lit fog.
+ * (Nearer by in rain for a while, for the towns' light: every material's haze has that now by itself, `townsInRain`)
  */
-export const farShare = (distance: N): N => mix(smoothstep(1350, 6150, distance), smoothstep(900, 3200, distance), SKY.overcast);
+export const farShare = (distance: N): N => smoothstep(1350, 6150, distance);
 
 /**
  * The sky's light in world direction d. The dome gets the disc, stars and clouds
@@ -339,9 +356,10 @@ export function skyRadiance(d: N, view: number | 'mirror' | 'sea'): N {
   const glare: N = pow(kd, 6).mul(0.3).add(pow(kd, 48).mul(0.6)).add(core.mul(core).div(off.mul(off).add(core.mul(core))).mul(1.4));
   col.addAssign(SKY.glare.mul(glare));
   // ---- the towns' light on the air (added after the clouds: it is in front of them)
-  // (in rain the air between is thick enough to shine by itself down to where the town lies: cut off just under the horizon, an orange sky stood
-  // on a black sea)
-  const towns: N = townGlow(flat, h).mul(smoothstep(mix(-0.16, -0.36, SKY.overcast), mix(-0.02, -0.06, SKY.overcast), h)).toVar();
+  // (In rain the drops under the horizon are lit as well: the glow goes down over the sea and fades there. Ending at the
+  // horizon as in clear air, it stood as an orange band on a blue sea.)
+  const under: N = mix(0, -0.42, SKY.overcast).toVar();
+  const towns: N = townGlow(flat, h).mul(smoothstep(under.sub(0.16), -0.02, h)).toVar();
   // Looking down from the pass, the far edge of the sea is several degrees
   // below horizontal. The eye-to-water path passes through the same lit air
   // as the dome. Use exactly the dome's below-horizon limit on both sides of

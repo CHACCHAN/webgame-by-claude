@@ -143,7 +143,7 @@ describe('car shadow profiles', () => {
       original.set(m, m.geometry);
     });
     const saved = addShadowHulls(rig.hullSources![0]);
-    let before = 0, after = 0, merged = 0, hulls = 0;
+    let before = 0, after = 0, lid = 0, merged = 0, hulls = 0;
     for (const [m, geo] of original) {
       expect(m.geometry).toBe(geo);
       if ((m.material as THREE.Material).transparent) expect(m.userData.inHull).toBeFalsy();
@@ -160,7 +160,8 @@ describe('car shadow profiles', () => {
       expect(m.geometry.boundingBox!.isEmpty()).toBe(true);
       expect(m.geometry.boundingSphere!.radius).toBeGreaterThan(0);
       if (m.parent!.name.startsWith('spin_')) spins.add(m.parent!);
-      after += m.geometry.index!.count;
+      after += m.geometry.index!.count - m.geometry.userData.lid;
+      lid += m.geometry.userData.lid;
       hulls++;
     });
     expect(spins.size).toBe(4);
@@ -169,5 +170,8 @@ describe('car shadow profiles', () => {
     expect(after).toBeGreaterThan(0);
     if (id === 'cybertruck') expect(after).toBe(before); // block tread
     else expect(after).toBeLessThan(before);
+    // what closes the body to the sun (`lidOf`) comes on top: a coarse skin, never the shell once more
+    expect(lid / 3).toBeGreaterThan(500);
+    expect(lid / 3).toBeLessThan(14_000);
   });
 });

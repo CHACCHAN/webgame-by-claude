@@ -38,12 +38,20 @@ export const townLight = {
   /** the light in the cells, what the rectangles give a surface, and their image on rough ground */
   fill: 1,
   near: 1,
-  streak: 1,
+  streak: 1.8,
   /** how many of the rectangles a place sees are worked out, the strongest first: the picture, and what the cars mirror */
   most: { picture: 16, mirror: 4 },
   /** a rectangle that gives a face less than this (r + g + b of its light) is left out: by day more of them than by night (`TownLight.dress`) */
   least: 0.012,
+  /**
+   * What the camera's white balance makes of the light in a street by night (r, g, b; by day 1). Shops, signs and lamps together
+   * are light of about 2900 K; seen as it is every road and wall was brown (green over red 0.75 in the dark of the
+   * picture, where photographs of the same avenue have 0.9 to 1.2: a camera takes most of that out). What shines keeps its colour.
+   */
+  white: new THREE.Vector3(1, 1, 1),
 };
+/** ... by night */
+export const BY_NIGHT = new THREE.Vector3(0.86, 1.03, 1.22);
 let mirror = false;
 whileProbing((on) => (mirror = on));
 /** the hemisphere light's own light: it is part of the sky the workers know, so it is taken off where their light is */
@@ -69,7 +77,7 @@ export function townLightFrom(light: THREE.HemisphereLight, atlas: LightAtlas) {
 
 const value = (read: () => number): N => (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(read);
 const _sky = new THREE.Color(), _ground = new THREE.Color();
-let shared: { least: N; on: N; frame: N; tiles: N; gain: N; sky: N; ground: N } | null = null;
+let shared: { least: N; on: N; frame: N; tiles: N; gain: N; white: N; sky: N; ground: N } | null = null;
 const _gain = new THREE.Vector4();
 const u = () =>
   (shared ??= {
@@ -78,6 +86,7 @@ const u = () =>
     frame: (uniform(townLight.frame) as N).setGroup(renderGroup),
     tiles: (uniform(townLight.tiles) as N).setGroup(renderGroup),
     gain: (uniform(_gain) as N).setGroup(renderGroup).onRenderUpdate(() => _gain.set(townLight.fill, townLight.near, townLight.streak, mirror ? townLight.most.mirror : townLight.most.picture)),
+    white: (uniform(townLight.white) as N).setGroup(renderGroup),
     sky: (uniform(_sky) as N).setGroup(renderGroup).onRenderUpdate(() => (hemi ? _sky.copy(hemi.color).multiplyScalar(hemi.intensity) : _sky)),
     ground: (uniform(_ground) as N).setGroup(renderGroup).onRenderUpdate(() => (hemi ? _ground.copy(hemi.groundColor).multiplyScalar(hemi.intensity) : _ground)),
   });
@@ -228,7 +237,9 @@ fn townLightOf(T: texture_2d<u32>, P: vec3<f32>, N: vec3<f32>, R: vec3<f32>, V: 
       let tall = clamp((o.z * s + to.y + size.y) / (2.0 * size.y), 0.0, 1.0);
       free *= 1.0 - wide * tall * floor_ * (1.0 - smoothstep(3.0, 5.0, length(o.xy)));
     }
-    let much = min(1.0, clear) * free * sees * whole * whole * colour;
+    // (a parked car can stand where a lit sign stands before a shop: against the sign's own face it would blaze, with the sign's
+    // width as a dark band between the two sides. Nothing but a floor is lit from so near)
+    let much = min(1.0, clear) * mix(smoothstep(0.0, 0.7, before), 1.0, max(floor_, step(0.6, N.y))) * free * sees * whole * whole * colour;
     let straight = townFace(c0, c1, c2, c3);
     // (either way round: it faces us)
     let round = sign(dot(straight, -to));
@@ -286,7 +297,7 @@ export function lightFromTown(builder: NodeBuilder, ground: boolean) {
   const { isMeshStandardNodeMaterial: glossy } = builder.material as { isMeshStandardNodeMaterial?: boolean };
   const P: N = positionWorld, n: N = (normalWorld as N).toVar(), V: N = (cameraPosition as N).sub(P).normalize().toVar(), rough: N = glossy ? (max(roughness as N, 0.04).toVar() as N) : float(1);
   model.indirect = function (b: NodeBuilder) {
-    const { gain, least, frame, sky, ground: below } = u(), { over, share } = here(P);
+    const { gain, least, frame, white, sky, ground: below } = u(), { over, share } = here(P);
     const image: N = vec3(0).toVar();
     If(share.greaterThan(0.002), () => {
       const R: N = mix(reflect(V.negate(), n), n, rough.mul(rough).mul(rough).mul(rough)).normalize().toVar();
@@ -294,11 +305,11 @@ export function lightFromTown(builder: NodeBuilder, ground: boolean) {
       const stood: N = float(1).sub(smoothstep(36, 46, P.xz.sub(frame.xy).length())).mul(step(over.abs(), 1.5));
       const all: N = (lightOf as N)(texture(townTexture()), P, n, R, V, over, rough, ground ? step(0.6, n.y).mul(gain.z) : float(0), ground ? stood.mul(step(0.6, n.y)) : float(0), gain, least).toVar(), light: N = all.element(0).toVar(), mirrored: N = all.element(1).toVar(), left: N = float(1).sub(share).toVar();
       context.iblIrradiance.mulAssign(left);
-      context.irradiance.assign(max(context.irradiance.sub(mix(below, sky, n.y.mul(0.5).add(0.5)).mul(share)), vec3(0)).add(light.xyz.mul(share)));
+      context.irradiance.assign(max(context.irradiance.sub(mix(below, sky, n.y.mul(0.5).add(0.5)).mul(share)), vec3(0)).add(light.xyz.mul(white).mul(share)));
       if (!own && glossy) {
         // (what it mirrors: the open sky over the houses, under their edge the light in the street)
         const edge: N = float(1).sub(light.w), soft: N = rough.mul(0.5).add(0.12), clear: N = smoothstep(edge.sub(soft), edge.add(soft), R.y);
-        context.radiance.assign(mix(context.radiance, mix(mirrored.xyz, context.radiance, clear), share));
+        context.radiance.assign(mix(context.radiance, mix(mirrored.xyz.mul(white), context.radiance, clear), share));
       }
       image.assign(all.element(2).xyz.mul(share));
     });

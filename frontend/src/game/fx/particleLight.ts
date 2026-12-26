@@ -4,6 +4,7 @@ import { mainBeamNode } from '../render/beamPattern';
 import { HEADLIGHT } from '../render/LightRig';
 import { BEAM_SHAPE, FIELD_LAMPS, LAMP_CUT, LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, type LampField } from '../render/lampField';
 import { eachLamp, fieldUniforms, type FieldUniforms } from '../render/lampFieldNode';
+import { LAMP_SHARE } from '../render/lampShare';
 import { FORWARD, VOLUME_SPOTS, volume } from '../render/volumetricLights';
 import type { Preset } from '../render/Environment';
 
@@ -123,7 +124,7 @@ export function updateParticleLight(cars: readonly TailLamps[] = []) {
     if (r >= REAR) break;
     const level = car.tailLamps(_p, _b);
     if (!(level > 0)) continue;
-    rearAt[r].set(_p.x, _p.y, _p.z, level);
+    rearAt[r].set(_p.x, _p.y, _p.z, level * LAMP_SHARE.rear);
     rearBack[r++].set(_b.x, _b.y, _b.z, 0);
   }
   rearCount.value = r;

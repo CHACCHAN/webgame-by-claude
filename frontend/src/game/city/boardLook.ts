@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { If, abs, clamp, cos, exp, float, floor, fract, log2, max, min, mix, select, sin, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { If, abs, clamp, cos, exp, float, floor, fract, log2, luminance, max, min, mix, select, sin, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl';
 import { layerTexture } from '../render/surfaceTextures';
 import { wetness } from '../render/weather';
 import { CASE, MAKE } from './signs';
@@ -19,6 +19,8 @@ export const BOARDS = {
   byDay: uniform(0.3),
   /** how uneven the tubes, how bright a painted board's lamps, a halo, neon: for a probe */
   tubes: uniform(1), lamps: uniform(1.15), halo: uniform(1), neon: uniform(3.2),
+  /** how much purer than its print a lit sign's colour is by night: the tone curve makes what is bright pale, on photographs a red or green sign stays as strong as paint */
+  dye: uniform(0.35),
 };
 
 export interface BoardOut {
@@ -127,6 +129,7 @@ export function boardLook({ wall, face, grid, dx, dy, px, sheets, level, rnd }: 
       out.rough.assign(mix(mix(float(0.45), float(0.25), strong), 0.3, neon));
     });
     shines.mulAssign(on.mul(level));
+    shines.assign(max(shines.add(shines.sub(luminance(shines)).mul(BOARDS.dye.mul(night))), 0));
     // the frame: brushed or painted metal, its edges turned; a little of the sign's light on it
     const alu: N = select(box.lessThan(0.5), vec3(0.46, 0.47, 0.48), select(box.lessThan(1.5), vec3(0.62, 0.61, 0.58), select(box.lessThan(2.5), vec3(0.035, 0.036, 0.038), vec3(0.1, 0.075, 0.055)))).toVar();
     const inX: N = step(x.min(W.sub(x)), y.min(H.sub(y))), way: N = mix(vec2(0, select(y.lessThan(H.mul(0.5)), float(1), float(-1))), vec2(select(x.lessThan(W.mul(0.5)), float(1), float(-1)), 0), inX);
