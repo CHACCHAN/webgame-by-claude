@@ -24,8 +24,7 @@ const read = (name: string) => new Uint8Array(gunzipSync(readFileSync(new URL(na
 const near = (I: number, J: number): Near => {
   const si = Math.floor(I / PER), sj = Math.floor(J / PER), name = `${si}_${sj}.bin`;
   if (!sheets.has(name)) sheets.set(name, decodeSheet(read(name)));
-  const t0 = performance.now(), data = buildNear(sheets.get(name)!, (J - sj * PER) * PER + (I - si * PER), (t) => life[t] ?? 0.3, undefined, undefined, undefined, true);
-  void t0;
+  const data = buildNear(sheets.get(name)!, (J - sj * PER) * PER + (I - si * PER), (t) => life[t] ?? 0.3, undefined, undefined, undefined, true);
   return { key: `${I},${J}`, x: I * TILE, z: J * TILE, data: data ?? { loose: new Float32Array() } } as unknown as Near;
 };
 const spots = args.filter((a) => /^-?[\d.]+,-?[\d.]+$/.test(a)).map((a) => a.split(',').map(Number));

@@ -30,7 +30,7 @@ const WALK = 1.05;
 /** m: nothing nearer than this to the tile's side: what stands beyond it is the next tile's, and unknown here */
 const SIDE = 0.8;
 /** most a tile holds */
-export const MOST = 420;
+export const MOST = 1400;
 
 /** a refuse bag gives way to the next: what it takes of the ground; how it sits, one side or another to the wall */
 const SACK = [0.48, 0.44] as const, slack = (d: Dice) => (d.int(4) * Math.PI) / 2 + d.range(-0.22, 0.22);
@@ -189,6 +189,16 @@ class Room {
     }
     return true;
   }
+  /** no wall and no post in it, whatever else stands there */
+  bare(r: Rect): boolean {
+    let ok = true;
+    this.near(r.x, r.z, Math.max(r.w, r.l), (ax, az, bx, bz) => void (ok &&= !crosses(r, ax, az, bx, bz)));
+    for (let j = cell(r.z - r.l), j1 = cell(r.z + r.l), i0 = cell(r.x - r.l), i1 = cell(r.x + r.l); ok && j <= j1; j++) for (let i = i0; i <= i1; i++) for (let e = this.postsAt.head[j * ACROSS + i]; e >= 0; e = this.postsAt.next[e]) {
+      const { posts } = this, n = this.postsAt.item[e], dx = posts[n] - r.x, dz = posts[n + 1] - r.z, a = Math.max(0, Math.abs(dx * r.c - dz * r.s) - r.w), b = Math.max(0, Math.abs(dx * r.s + dz * r.c) - r.l);
+      if (a * a + b * b < posts[n + 2] * posts[n + 2]) return false;
+    }
+    return ok;
+  }
   /** the walls within `r` m of a place (their first number in `stops`' order: x0, z0, x1, z1) */
   near(x: number, z: number, r: number, each: (ax: number, az: number, bx: number, bz: number) => void) {
     const { walls, wallsAt } = this;
@@ -255,6 +265,7 @@ export interface Around {
   open: (x: number, z: number, y: number) => boolean;
 }
 
+type Name = keyof typeof THING;
 interface Ask {
   /** the kinds of ground it may stand on (bits) */
   on?: number;
@@ -265,6 +276,8 @@ interface Ask {
   lift?: number;
   /** what it takes of the ground, if not its own size: width, length (m) */
   room?: readonly [number, number];
+  /** `room` is less than its size: what is firm must not be in the rest of it */
+  tight?: boolean;
   /** things standing on each other are shown together */
   share?: number;
 }
@@ -336,6 +349,11 @@ class Strewer {
     this.sites();
     this.islands();
     this.kerbside();
+    // (12-26: a street of shops had ten things on a hundred metres, where one has sixty to a hundred. What follows throws dice of
+    // its own and takes the room that is left: what stood there before stands where it stood)
+    for (const s of spots.shops) if (!s.hall) this.before2(s);
+    for (const h of spots.houses) this.around(h);
+    this.strip();
     return Float32Array.from(this.out.slice(0, MOST * PUT));
   }
 
@@ -354,6 +372,12 @@ class Strewer {
     if (this.out.length >= MOST * PUT || Math.min(x, z, TILE - x, TILE - z) < SIDE) return -1;
     const s = Math.sin(turn), c = Math.cos(turn), g = this.ground, up = q.lift ?? 0, when = q.when ?? WHEN.always, r: Rect = { x, z, s, c, w: w / 2, l: l / 2, when }, { high } = this;
     if (!up && !this.room.free(r)) return -1;
+    // (they may stand wheel by wheel, handlebar over handlebar; but in no post, and over no kerb)
+    if (q.tight) {
+      const W = (K.size[0] * scale) / 2, L = (K.size[2] * scale) / 2;
+      if (!this.room.bare({ ...r, w: W, l: L })) return -1;
+      for (const a of [-W, W]) for (const b of [-L, 0, L]) if (!((on >> Math.max(0, g.kind(x + c * a + s * b, z - s * a + c * b))) & 1)) return -1;
+    }
     // the ground under it: at its corners and between them, one plane, nowhere what it must not stand on
     const n = Math.max(2, Math.ceil(w / 0.4)), m = Math.max(2, Math.ceil(l / 0.4));
     for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
@@ -729,6 +753,241 @@ class Strewer {
       if (k === KIND.pavement) return false;
     }
     return road >= 2.8;
+  }
+
+  // ---- groups, as people leave them
+
+  /** one on the other, `n` of them, each `step` m high; did the lowest find its place? */
+  private pile(f: Plane, name: Name, u: number, o: number, n: number, step: number, d: Dice, q: Ask, look: (k: number) => number = () => 0): boolean {
+    for (let k = 0; k < n; k++) if (this.before(f, name, u + (k ? d.range(-0.02, 0.02) : 0), o, d.range(-0.06, 0.06), d, { ...q, look: look(k), lift: k * step }) < 0) return k > 0;
+    return true;
+  }
+  /** On top of the `i`th of the list: `r` m to its left, `f` ahead, `up` over its foot. */
+  private onto(i: number, name: Name, r: number, f: number, up: number, turn: number, look: number) {
+    const { out } = this, a = i * PUT, t = out[a + AT.turn], s = Math.sin(t), c = Math.cos(t), pitch = out[a + AT.pitch], roll = out[a + AT.roll], q = Math.sin(turn), p = Math.cos(turn);
+    if (out.length < MOST * PUT) out.push(THING[name], look, out[a + AT.x] + c * r + s * f, out[a + AT.y] + up + pitch * f + roll * r, out[a + AT.z] - s * r + c * f, t + turn, pitch * p + roll * q, roll * p - pitch * q, out[a + AT.when], out[a + AT.share], 1, up);
+  }
+  /** a hand trolley as it was left, with what is still on it */
+  private laden(i: number, d: Dice) {
+    if (i < 0) return false;
+    for (const f of [0.2, -0.14]) for (let k = 0, n = d.int(4); k < n; k++) this.onto(i, 'case', d.range(-0.03, 0.03), f, 0.172 + 0.3 * k, d.range(-0.08, 0.08), d.int(4));
+    return true;
+  }
+  /** What a lorry has just left at a kitchen's or a shop's side: piles of folding crates and of boxes, polystyrene for the fish; a trolley beside them. */
+  private delivered(f: Plane, u: number, way: number, n: number, d: Dice, when: number, fish: boolean): boolean {
+    const share = d.next(), q = { on: FOOT, when, share }, tone = d.int(4), greens = fish && d.chance(0.6);
+    let any = false;
+    for (let i = 0; i < n; i++) {
+      const r = d.next(), name: Name = r < 0.45 ? 'tray' : fish && r > 0.8 ? 'box' : 'case', wide = KINDS[THING[name]].size[0], high = 1 + d.int(name === 'case' ? 4 : 5);
+      const set = this.pile(f, name, u + (way * wide) / 2, 0.23, high, name === 'box' ? 0.195 : name === 'tray' ? 0.302 : 0.3, d, q, name === 'tray' ? (k) => (greens && k === high - 1 ? 4 + d.int(3) : tone) : name === 'case' ? () => d.int(4) : undefined);
+      (any ||= set), (u += way * (wide + d.range(0.03, 0.14)));
+    }
+    if (any && d.chance(0.35)) this.laden(this.before(f, 'dolly', u + way * 0.5, 0.3, d.chance(0.5) ? Math.PI / 2 : -Math.PI / 2, d, { ...q, look: d.int(3) }), d);
+    return any;
+  }
+  /** where one cleans up: mop and broom at the wall, a pail or two, the hose */
+  private cleaning(f: Plane, u: number, way: number, d: Dice, when: number): boolean {
+    const share = d.next(), q = { on: FOOT, when, share };
+    if (this.before(f, 'mop', u, 0.22, 0, d, { ...q, look: d.int(3) }) < 0) return false;
+    for (let i = 0, n = 1 + d.int(2), x = u + way * 0.52; i < n; i++, x += way * d.range(0.3, 0.36)) this.before(f, 'pail', x, d.range(0.18, 0.3), d.next() * 6.28, d, { ...q, look: d.int(4), scale: d.range(0.92, 1.1) });
+    if (d.chance(0.5)) this.before(f, 'hose', u - way * 0.72, 0.34, d.range(-0.2, 0.2), d, { ...q, look: d.int(2) });
+    return true;
+  }
+  /** a table with stools at its sides, along the wall */
+  private seats(f: Plane, u: number, d: Dice, when: number, look: number): boolean {
+    const share = d.next(), q = { on: FOOT, when, share }, tone = d.int(4);
+    if (this.before(f, 'table', u, 0.36, d.next() * 6.28, d, { ...q, look }) < 0) return false;
+    for (const k of [1, -1]) this.before(f, 'stool', u + k * d.range(0.5, 0.6), d.range(0.26, 0.42), d.next() * 6.28, d, { ...q, look: tone });
+    return true;
+  }
+  /** one and the same side by side along a wall, `step` m apart; how many found their place */
+  private line(f: Plane, name: Name, u: number, way: number, o: number, n: number, step: () => number, d: Dice, q: Ask, look: (i: number) => number, turn = 0.03): number {
+    let set = 0;
+    for (let i = 0; i < n; i++, u += way * step()) if (this.before(f, name, u, o, d.range(-turn, turn), d, { on: FOOT, ...q, look: look(i) }) >= 0) set++;
+      else if (set) break;
+    return set;
+  }
+  /** scooters: side by side with their front wheels to the wall where the ground before it is the house's, else along it */
+  private scooters(f: Plane, u: number, way: number, n: number, d: Dice, q: Ask, firm = -1): number {
+    const deep = Math.min(this.lot(f, u), this.gaps.get(f) ?? 0), look = () => (firm < 0 ? d.int(6) : firm), lean = d.range(-0.2, 0.2), along = (d.chance(0.5) ? Math.PI : -Math.PI) / 2;
+    let set = 0;
+    for (let i = 0; i < n; i++, u += way * (deep > 2.05 ? d.range(0.76, 0.9) : 2.02)) {
+      if (deep > 2.05 ? this.before(f, 'scooter', u, 1.02, Math.PI + lean + d.range(-0.06, 0.06), d, { on: OWN, ...q, look: look() }) < 0 : this.before(f, 'scooter', u + way * 0.6, 0.42, along + d.range(-0.05, 0.05), d, { on: FOOT, ...q, look: look() }) < 0) break;
+      set++;
+    }
+    return set;
+  }
+
+  /** place after place along a shop's front, from its ends towards the door or away from it, until one is free; `half` m: half of what is set down */
+  private seek(s: ShopSpot, side: number, half: number, set: (u: number, way: number) => unknown, from: 'end' | 'door' = 'end'): boolean {
+    for (const k of [side, -side]) {
+      const end = k > 0 ? s.u1 - half - 0.05 : s.u0 + half + 0.05, door = s.shut ? (s.u0 + s.u1) / 2 : s.door + k * (0.88 + half), n = Math.floor(((end - door) * k) / 0.42);
+      for (let i = 0; i <= n; i++) if (set(from === 'end' ? end - k * i * 0.42 : door + k * i * 0.42, from === 'end' ? -k : k)) return true;
+    }
+    return false;
+  }
+  /** what else a shop has before it, open or shut */
+  private before2(s: ShopSpot) {
+    const { f, u0, u1, life } = s, kind = s.cell >> 1, d = this.dice(f.x(u0), f.z(u0), 21), side = d.chance(0.5) ? 1 : -1, w = u1 - u0, { dawn, night, dry, dark, always } = WHEN, much = 0.45 + 0.55 * life, yes = (p: number) => d.chance(p * much);
+    const eats = kind === SHOP.izakaya || kind === SHOP.ramen, by = (name: Name, half: number, o: number, turn: number, q: Ask, from: 'end' | 'door' = 'end') => this.seek(s, side, half, (u) => this.before(f, name, u, o, turn, d, { on: FOOT, ...q }) >= 0, from);
+    if (s.shut) {
+      if (yes(0.42)) this.seek(s, side, 0.27, (u, way) => this.delivered(f, u, way, 1 + d.int(3), d, dawn | (d.chance(0.25) ? night : 0), d.chance(0.5)));
+      if (yes(0.3)) this.crates(f, side > 0 ? u0 + 0.3 : u1 - 0.3, side, 1 + d.int(3), d, d.chance(0.5));
+      if (yes(0.22)) this.scooters(f, u0 + 0.6, 1, 1 + d.int(2), d, { when: always, share: d.next() }, d.chance(0.25) ? 6 + d.int(2) : -1);
+      else if (yes(0.45)) this.cycles(f, u0 + 0.9, u1 - 0.9, 1 + d.int(4), d);
+      if (yes(0.3)) this.bags(f, d.range(u0 + 0.3, u1 - 0.6), 2 + d.int(5), d, dark | (d.chance(0.6) ? dawn : 0));
+      if (yes(0.15)) this.seek(s, -side, 0.35, (u, way) => this.cleaning(f, u, way, d, always));
+      return;
+    }
+    // ---- by the door: a menu under a lamp
+    if (yes(eats ? 0.65 : kind === SHOP.cafe ? 0.5 : kind === SHOP.bakery || kind === SHOP.salon ? 0.2 : 0)) by('menu', 0.23, 0.26, d.range(-0.25, 0.25), { look: kind === SHOP.cafe || kind === SHOP.bakery ? 1 : 0, when: night | (d.chance(0.55) ? dawn : 0) | (d.chance(0.6) ? WHEN.rain : 0) }, 'door');
+    if (eats) {
+      // who waits for a bowl of noodles sits; before a bar one stands at a table
+      if (yes(kind === SHOP.ramen ? 0.55 : 0.18)) this.seek(s, side, 0.16, (u, way) => this.line(f, 'stool', u, way, 0.22, 3 + d.int(4), () => d.range(0.36, 0.46), d, { when: dry, share: d.next() }, ((t) => () => t)(d.int(4)), 3), 'door');
+      if (yes(kind === SHOP.izakaya ? 0.4 : 0.1)) this.seek(s, -side, 0.8, (u) => this.seats(f, u, d, night | (d.chance(0.3) ? dawn : 0), d.int(3)), 'door');
+      if (yes(0.55)) this.seek(s, side, 0.27, (u, way) => this.delivered(f, u, way, 1 + d.int(3), d, dawn | (d.chance(0.35) ? night : 0), true));
+      if (yes(0.45)) this.crates(f, side > 0 ? u1 - 0.3 : u0 + 0.3, -side, 1 + d.int(3), d, d.chance(0.5));
+      if (yes(0.35)) by('bucket', 0.26, 0.28, 0, { look: d.int(3), when: dark | (d.chance(0.5) ? dawn : 0) });
+      if (yes(0.32)) this.seek(s, -side, 0.35, (u, way) => this.cleaning(f, u, way, d, d.chance(0.5) ? dawn : always));
+      if (yes(0.4)) this.bags(f, side > 0 ? u0 + 0.3 : u1 - 1.3, 2 + d.int(6), d, dark | (d.chance(0.5) ? dawn : 0));
+      if (yes(0.25)) this.scooters(f, side > 0 ? u1 - 0.4 : u0 + 0.4, -side, 1 + d.int(2), d, { when: always, share: d.next() }, d.chance(0.6) ? 6 + d.int(2) : -1);
+      if (yes(0.4)) this.banners(s, -side, 1 + d.int(3), d, kind === SHOP.ramen ? (d.chance(0.5) ? 0 : 8) : 7);
+    }
+    // ---- what is sold outside
+    const table = kind === SHOP.drugs ? [0.85, 4, d.chance(0.6) ? 0 : 4] : kind === SHOP.books ? [0.85, 2, 3] : kind === SHOP.electronics ? [0.45, 2, 0] : kind === SHOP.bakery ? [0.35, 1, 1] : kind === SHOP.store ? [0.25, 1, 2] : kind === SHOP.flowers ? [0.3, 1, 2] : kind === SHOP.clothes ? [0.15, 1, 4] : null;
+    if (table && d.chance(table[0])) this.seek(s, side, 0.47, (u, way) => this.line(f, 'wagon', u, way, 0.36, 1 + d.int(table[1]), () => d.range(0.95, 1.08), d, { when: dry, share: d.next() * 0.8 }, () => table[2]));
+    if (kind === SHOP.clothes && d.chance(0.8)) this.seek(s, side, 0.62, (u, way) => this.line(f, 'rail', u, way, 0.32, 1 + d.int(3), () => d.range(1.28, 1.4), d, { when: dry, share: d.next() * 0.8 }, () => 0, 0.06));
+    const capsules = kind === SHOP.arcade ? [0.9, 7] : kind === SHOP.electronics ? [0.5, 6] : kind === SHOP.books || kind === SHOP.parlour ? [0.35, 4] : kind === SHOP.store || kind === SHOP.drugs ? [0.2, 3] : null;
+    if (capsules && d.chance(capsules[0])) this.seek(s, -side, 0.16, (u, way) => this.line(f, 'gacha', u, way, 0.24, 2 + d.int(capsules[1]), () => 0.315, d, { when: always, share: d.next() * 0.8 }, () => d.int(3), 0.01));
+    if (kind === SHOP.flowers) this.seek(s, side, 0.16, (u, way) => this.line(f, 'pail', u, way, 0.75, 3 + d.int(4), () => d.range(0.33, 0.45), d, { when: dry, share: d.next() }, () => d.int(4), 3));
+    // ---- what comes in the morning, what goes at night
+    if (kind === SHOP.store || kind === SHOP.drugs || kind === SHOP.bakery || kind === SHOP.electronics || kind === SHOP.clothes) {
+      if (yes(0.35) && w > 3) by('cage', 0.57, 0.46, Math.PI / 2, { when: dawn, look: d.chance(0.75) ? 0 : 1 });
+      if (yes(0.5)) this.seek(s, -side, 0.27, (u, way) => this.delivered(f, u, way, 2 + d.int(3), d, dawn | (d.chance(0.3) ? night : 0), false));
+    }
+    // ---- cloth on poles
+    const cloth = kind === SHOP.drugs ? 1 : kind === SHOP.bakery || kind === SHOP.store ? 9 : kind === SHOP.parlour ? 4 + d.int(2) : kind === SHOP.electronics ? 3 : kind === SHOP.arcade ? 5 : -1;
+    if (cloth >= 0 && yes(kind === SHOP.parlour ? 0.95 : 0.5)) this.banners(s, -side, kind === SHOP.parlour ? 4 + d.int(4) : 2 + d.int(3), d, cloth);
+    if (kind === SHOP.cafe && yes(0.55)) this.seek(s, side, 0.8, (u) => this.seats(f, u, d, dry, d.int(3)), 'door');
+    if ((kind === SHOP.salon || kind === SHOP.cafe) && yes(0.45)) this.row(f, side > 0 ? s.door + 1 : u0 + 0.1, side > 0 ? u1 - 0.1 : s.door - 1, 0.22, 2 + d.int(4), d);
+    // ---- who is inside came by bicycle
+    if (yes((RIDE[kind] ?? 0.12) * 1.1)) for (const k of [-side, side]) if (this.cycles(f, k > 0 ? s.door + 1.5 : u0 + 0.6, k > 0 ? u1 - 0.6 : s.door - 1.5, 2 + d.int(5), d)) break;
+    if (!eats && yes(0.12)) this.scooters(f, side > 0 ? u1 - 0.4 : u0 + 0.4, -side, 1 + d.int(2), d, { when: always, share: d.next() });
+    if (yes(eats || kind === SHOP.store || kind === SHOP.parlour || kind === SHOP.arcade ? 0.3 : 0.05)) by('ash', 0.13, 0.2, 0, { when: always });
+    if (yes(0.16)) by('litter', 0.36, 0.45, d.chance(0.5) ? 0 : Math.PI, { when: dry, look: d.int(2) });
+  }
+  /** banners from one side of a front on */
+  private banners(s: ShopSpot, side: number, n: number, d: Dice, look: number) {
+    const when = WHEN.dry | (d.chance(0.3) ? WHEN.rain : 0), share = d.next();
+    for (let i = 0, u = side > 0 ? s.u1 - 0.7 : s.u0 + 0.3; i < n && u > s.u0 && u < s.u1; i++, u -= side * d.range(0.95, 1.2)) this.flag(s.f, u, d.range(-0.12, 0.12), d, { look, when, share: share * 0.5 + 0.5 * d.next() });
+  }
+
+  /** round a house, where nobody sells anything: what is kept at a wall because there is no room for it elsewhere */
+  private around(h: HouseSpot) {
+    const { b, l, planes, plan } = h, flats = b.use === USE.flats, home = plan !== null, trade = b.use === USE.shop || b.use === USE.mixed, old = l.front === FACE.mortar, { dawn, dark, always } = WHEN;
+    if (b.build === 3) return;
+    for (const [i, f] of planes.entries()) {
+      const wall = b.walls[i];
+      if (h.shops[i] || f.L < 1.8 || wall.gap < 2 || wall.street < 1 || wall.set > 2 || l.storeys > 12 || (b.use === USE.office && l.life < 0.5)) continue;
+      const d = this.dice(f.x(0), f.z(0), 22), busy = l.life * (trade ? 1 : 0.55);
+      for (let u = d.range(0.2, 1.4), way = 1; u < f.L - 0.5; ) {
+        const r = d.next(), share = d.next(), left = f.L - u;
+        if (r < 0.1 + 0.16 * (old || home ? 1 : 0.2)) {
+          const n = 2 + d.int(5);
+          this.row(f, u, f.L - 0.1, 0.22, n, d), (u += n * 0.36);
+        } else if (r < 0.42 && left > 1.9) {
+          const n = 1 + d.int(flats ? 7 : 3);
+          this.cycles(f, u + 0.9, Math.min(f.L - 0.9, u + 0.9 + 2 * n), n, d), (u += this.lot(f, u + 0.5) > 2.05 ? 0.7 * n + 0.4 : 2 * n);
+        } else if (r < 0.52 && left > 1.8) {
+          const n = 1 + d.int(flats ? 3 : 2);
+          this.scooters(f, u + 0.3, way, n, d, { when: always, share }, trade && d.chance(0.3) ? 6 + d.int(2) : -1), (u += 2 * n);
+        } else if (r < 0.52 + 0.1 * (l.storeys <= 5 && (old || trade) ? 1 : 0.2)) {
+          const n = 2 + 2 * d.int(2);
+          this.line(f, 'gas', u + 0.2, way, 0.2, n, () => 0.4, d, { when: always, share: share * 0.6 }, () => 0, 3), (u += 0.42 * n);
+        } else if (r < 0.62 + 0.2 * busy) {
+          if (busy < 0.35) u += 0.6;
+          else if (d.chance(0.5)) this.delivered(f, u, way, 1 + d.int(3), d, d.chance(0.4) ? always : dawn, d.chance(0.5)), (u += 1.6);
+          else this.crates(f, u + 0.2, way, 1 + d.int(3), d, d.chance(0.5)), (u += 1.7);
+        } else if (r < 0.62 + 0.3 * busy) this.bags(f, u + 0.2, 2 + d.int(6), d, dark | (d.chance(0.6) ? dawn : 0)), (u += 1.8);
+        else if (r < 0.95 && r > 0.88) this.cleaning(f, u + 0.35, way, d, always), (u += 1.3);
+        else if (r > 0.97 && left > 2.5) this.barred(f, u, Math.min(f.L, u + 4.6), d), (u += 4.6);
+        u += d.range(0.5, 1 + 5.5 * (1 - 0.75 * busy) * (old || home ? 0.7 : 1));
+      }
+      // rooms to let: a banner says so
+      if ((flats || b.use === USE.mixed) && d.chance(0.05)) this.flag(f, d.range(0.4, Math.max(0.5, f.L - 0.8)), 0, d, { look: 10, when: WHEN.dry });
+    }
+  }
+
+  /** The strip along the kerb of a street with shops, metre after metre: bicycles most of all; what lorries have set down; refuse; boards. */
+  private strip() {
+    const { alive } = this.a, g = this.ground, { dawn, dry, dark, always } = WHEN;
+    if (alive < 0.3) return;
+    for (const [ax, az, tx, tz, nx, nz, L] of this.kerbs) {
+      if (L < 3) continue;
+      const d = this.dice(ax, az, 23), street = Math.atan2(tx, tz), inward = Math.atan2(nx, nz), x = (s: number, o: number) => ax + tx * s + nx * o, z = (s: number, o: number) => az + tz * s + nz * o;
+      /** is there pavement as far as this from the kerb? */
+      const wide = (s: number, o: number) => {
+        for (let q = 0.3; q <= o; q += 0.4) if (!((PAVED | OWN) >> Math.max(0, g.kind(x(s, q), z(s, q))) & 1)) return false;
+        return true;
+      };
+      const at = (name: Name, s: number, turn: number, q: Ask, outs: readonly number[]) => {
+        for (const o of outs) {
+          const i = this.put(name, x(s, o), z(s, o), turn, d, { on: PAVED, ...q });
+          if (i >= 0) return i;
+        }
+        return -1;
+      };
+      const cycle = (): Name => (d.chance(0.16) ? 'mama' : 'bicycle');
+      for (let s = d.range(0.4, 2.5); s < L - 0.8; ) {
+        const r = d.next(), share = d.next(), left = L - s;
+        if (!wide(s, 2.2)) {
+          s += 1.5;
+          continue;
+        }
+        if (r < 0.14 && left > 4 && wide(s, 3) && wide(s + 2, 3)) {
+          // a row aslant, wheel by wheel, all of them leaning one way
+          const n = Math.min(4 + d.int(16), Math.floor((left - 1) / 0.72)), a = (d.chance(0.5) ? 1 : -1) * 0.41, flip = d.chance(0.5) ? 0 : Math.PI;
+          for (let i = 0, miss = 0; i < n && miss < 3; i++, s += d.range(0.62, 0.8)) if (!d.chance(0.9) || at(cycle(), s + 0.8, street + flip + a + d.range(-0.05, 0.05), { look: d.int(8), room: [0.24, 1.7], tight: true, share: d.next(), when: d.chance(0.75) ? always : dry }, [0.65]) < 0) miss++;
+          s += 1.2;
+        } else if (r < 0.5 && left > 2.2) {
+          // along the kerb, one behind the other, here and there two abreast
+          for (let i = 0, n = 1 + d.int(5); i < n && s < L - 1; i++, s += d.range(1.5, 2)) at(cycle(), s + 0.9, street + (d.chance(0.7) ? 0 : Math.PI) + d.range(-0.09, 0.09), { look: d.int(8), room: [0.42, 1.7], tight: true, share: d.next(), when: d.chance(0.65) ? always : dry }, [0.4, 0.66, 0.9]);
+        } else if (r < 0.58 && left > 2.2) {
+          for (let i = 0, n = 1 + d.int(3), firm = d.chance(0.25) ? 6 + d.int(2) : -1; i < n && s < L - 1.2; i++, s += d.range(1.95, 2.2)) at('scooter', s + 0.95, street + d.range(-0.06, 0.06) + (d.chance(0.8) ? 0 : Math.PI), { look: firm < 0 ? d.int(6) : firm, share, when: always }, [0.46, 0.74]);
+        } else if (r < 0.58 + 0.13 * alive) {
+          // bags for the lorry, by night, some of them still there in the morning; tied cardboard, a crate or two beside them
+          const n = 2 + d.int(7), when = dark | (d.chance(0.5) ? dawn : 0);
+          for (let i = 0; i < n; i++) at('sack', s + 0.3 + (i >> 1) * 0.42 + (i & 1) * 0.18, inward + slack(d), { look: d.int(4), when, share, scale: d.range(0.8, 1.08), room: [0.42, 0.4] }, i & 1 ? [0.95] : [0.5]);
+          s += 0.7 + (n >> 1) * 0.42;
+          if (d.chance(0.45)) for (let k = 0, m = 1 + d.int(3); k < m; k++) if (at('carton', s + 0.2, inward + d.range(-0.1, 0.1), { when, share, lift: k * 0.2 }, [0.6]) < 0) break;
+          s += 0.7;
+        } else if (r < 0.79 && r > 0.72 && left > 2) {
+          // set down from a lorry: a cage, a trolley, piles
+          if (d.chance(0.4)) for (let i = 0, n = 1 + d.int(2); i < n; i++, s += 1.25) at('cage', s + 0.6, street + d.range(-0.05, 0.05), { when: dawn, share, look: d.chance(0.8) ? 0 : 1 }, [0.55, 0.78]);
+          else {
+            this.laden(at('dolly', s + 0.45, street + d.range(-0.2, 0.2), { when: dawn, share, look: d.int(3) }, [0.4, 0.7]), d), (s += 1.05);
+            for (let i = 0, n = 1 + d.int(3); i < n; i++, s += 0.58) {
+              const tray = d.chance(0.5), look = d.int(4), o = d.range(0.36, 0.42);
+              for (let k = 0, m = 1 + d.int(4); k < m; k++) if (at(tray ? 'tray' : 'case', s + 0.27, inward + d.range(-0.05, 0.05), { when: dawn, share, look: tray ? look : d.int(4), lift: k * 0.301 }, [o]) < 0) break;
+            }
+          }
+        } else if (r < 0.87 && r > 0.79) {
+          // a board that is to be seen by whoever walks past; before bars a lit one
+          const face = street + (d.chance(0.5) ? 0 : Math.PI) + d.range(-0.2, 0.2);
+          if (alive > 0.7 && d.chance(0.5)) at('lit', s + 0.3, face, { look: d.int(27), share: share * 0.5, when: always }, [0.42, 0.72]);
+          else at(d.chance(0.5) ? 'poster' : 'board', s + 0.3, face, { look: d.int(16), when: dry, share }, [0.45, 0.75]);
+          s += 0.8;
+        } else if (r < 0.91 && r > 0.87) {
+          for (let i = 0, n = 1 + d.int(3); i < n; i++, s += 0.76) at('planter', s + 0.35, inward, { look: d.int(4), share, when: always }, [0.34, 0.6]);
+        } else if (r < 0.94 && r > 0.91) {
+          const look = d.chance(0.8) ? 0 : 1 + d.int(2);
+          if (d.chance(0.2)) at('horse', s + 0.7, inward + d.range(-0.1, 0.1), { share, when: always }, [0.45]), (s += 1.4);
+          else for (let i = 0, n = 2 + d.int(3); i < n && s < L - 0.5; i++, s += d.range(1.2, 2)) at('cone', s, d.next() * 6.28, { look, share, when: always }, [0.36, 0.6]);
+        }
+        if (alive > 0.55 && d.chance(0.16 * alive)) at('litter', s + 0.3, street + Math.PI / 2 + d.range(-0.2, 0.2), { look: d.int(2), when: dry }, [0.36, 0.8]);
+        s += d.range(0.6, 7.5 - 5 * alive);
+      }
+    }
   }
 
   // ---- building sites, islands
