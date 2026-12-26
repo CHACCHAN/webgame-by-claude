@@ -96,7 +96,8 @@ export class CityTrees {
   constructor(q: VegetationQuality, lights: LightRig, near: number) {
     const full = q.tier === 'full', compact = q.tier === 'compact', r = q.range, some = STREET_TREES.some((t) => plantModel(t.id));
     const setOf = (list: readonly (typeof STREET_TREES)[number][]): ForestSpecies[] => {
-      const there = list.map((t) => ({ model: plantModel(t.id), look: LOOK[t.id] }));
+      // (a tree keeps its own boughs where it changes level, or both rows of a street fall apart and grow together again 25 m before the car)
+      const there = list.map((t) => ({ model: plantModel(t.id), look: full && t.id !== 'tsutsuji' ? { ...LOOK[t.id], outline: true } : LOOK[t.id] }));
       // (one that did not arrive is drawn as one that did; with none at all they are plain shapes)
       const other = there.find((s) => s.model);
       return there.map((s, i) => (s.model ? (s as ForestSpecies) : ((other as ForestSpecies | undefined) ?? { model: plainTree(list[i]), look: s.look })));

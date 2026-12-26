@@ -153,12 +153,15 @@ describe('foliage silhouettes', () => {
       const model = set.get(id)!;
       expect(model.imp, id).toBeTruthy();
       for (const v of model.variants) {
-        const { position, uv } = v.hull!.attributes;
+        const { position, atlas: uv } = v.hull!.attributes;
         const frame = v.impostor!;
         let error = 0;
         for (let i = 0; i < position.count; i++) {
-          const h = frame.base + (1 - (uv.getY(i) - frame.cell[1]) / frame.cell[3]) * frame.height;
-          error = Math.max(error, Math.abs(h - position.getY(i)), Math.abs(uv.getX(i) * frame.half - 0.5));
+          // (a metre in the picture across, a metre up, the ground's own v, the row's upper edge, for the shader to ask at any height)
+          const v = uv.getZ(i) - position.getY(i) * uv.getY(i), h = frame.base + (1 - (v - frame.cell[1]) / frame.cell[3]) * frame.height;
+          error = Math.max(error, Math.abs(h - position.getY(i)), Math.abs(uv.getX(i) * frame.half - 0.5), Math.abs(uv.getW(i) - frame.cell[1]));
+          // (from the ground to the top never another tree's row)
+          expect(uv.getZ(i), id).toBeLessThan(frame.cell[1] + frame.cell[3] + 1e-6);
         }
         expect(error, id).toBeLessThan(0.001);
       }

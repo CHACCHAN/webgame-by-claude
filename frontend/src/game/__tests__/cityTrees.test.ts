@@ -11,7 +11,7 @@ import { groundAt } from '../city/parkGreen';
 import { STREET_TREES, THING, azaleas, treesOf } from '../city/planting';
 import { CityTrees, FAR_POOL, LOW_POOL, NEAR_POOL, loadStreetTrees } from '../city/trees';
 import type { LightRig } from '../render/LightRig';
-import { plantModel, type VegetationQuality } from '../render/vegetation';
+import { plantModel, stemOf, type VegetationQuality } from '../render/vegetation';
 
 /** level ground, 30 m up; `tile` is the sixth of its sheet, so that a tile's corner is not the sheet's */
 const K = 5;
@@ -206,6 +206,21 @@ describe('the trees as they are drawn (city/trees.ts)', () => {
         const reach = out.sort((a, b) => a - b)[Math.floor(out.length * 0.95)];
         expect(Math.abs(reach / S.reach - 1), `${S.id}: ${reach.toFixed(2)} m out`).toBeLessThan(0.2);
         if (stem) expect(stem / S.stem, `${S.id}: stem ${stem.toFixed(2)} m`).toBeGreaterThan(0.75), expect(stem / S.stem).toBeLessThan(1.45);
+        // what throws its shade stands on the ground as thick as the stem, foot and all, and has a crown of its size above
+        if (S.tall > 2) {
+          const h = v.hull!.getAttribute('position'), veg = v.hull!.getAttribute('veg'), rings = stemOf(v.lods[0]!, 1.4);
+          const foot: number[] = [], crown: number[] = [];
+          for (let i = 0; i < h.count; i++) {
+            if (veg.getW(i) === 0) foot.push(h.getY(i));
+            if (veg.getW(i) === 0 && h.getY(i) < 1.2) {
+              const y = h.getY(i), near = rings.reduce((a, b) => (Math.abs(b.y - y) < Math.abs(a.y - y) ? b : a)), r = Math.hypot(h.getX(i) - near.x, h.getZ(i) - near.z) / near.r;
+              expect(r, `${S.id}: the shade's stem at ${y.toFixed(2)} m`).toBeGreaterThan(0.8), expect(r).toBeLessThan(1.3);
+            } else if (veg.getW(i) === 1) crown.push(Math.hypot(h.getX(i), h.getZ(i)));
+          }
+          expect(Math.min(...foot), S.id).toBeLessThan(-0.3);
+          expect(Math.max(...crown), S.id).toBeGreaterThan(S.reach * 0.9);
+          expect(v.hull!.index!.count / 3, S.id).toBeLessThan(200);
+        }
         // no branch in a lorry's way over the lane
         let low = Infinity;
         for (let i = 0; i < p.count; i++) if (Math.hypot(p.getX(i), p.getZ(i)) > 1) low = Math.min(low, p.getY(i));
@@ -237,7 +252,9 @@ describe('the trees as they are drawn (city/trees.ts)', () => {
     };
     const start = all();
     // (six trees and the azalea, their levels, passes, shadows and cards: what the town adds to the scene at most)
-    expect(start.length).toBe(6 * 12 + 10);
+    expect(start.length).toBe(6 * 16 + 10);
+    // (the first two levels of a tree in all its shapes: it does not take on another's boughs where it changes level)
+    for (const l of [0, 1]) expect(start.filter((m) => m.startsWith(`keyaki-v`) && m.includes(`-lod${l} `)).length).toBe(3);
     t.update(c.position, c);
     expect(drawn()).toEqual([0, 0]);
     const a = tile('a', 0, 0, TREE.zelkova), b = tile('b', TILE, 0, TREE.ginkgo);

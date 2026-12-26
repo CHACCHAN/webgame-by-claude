@@ -383,19 +383,45 @@ function parse(id: string, scene: THREE.Object3D, shadows: boolean): PlantModel 
   if (shadows && model.imp) {
     for (const v of model.variants) {
       const source = v.lods[1] ?? v.lods[2];
-      if (v.impostor && source) v.hull = hullOf(source, v.impostor);
+      if (v.impostor && source) v.hull = hullOf(source, v.impostor, v.lods[0] ?? source);
     }
   }
   return model;
 }
 
+/** `veg.a` of a hull where it is neither stem (0) nor crown (255): the thin top of a tree */
+const HULL_THIN = 3;
+/** a tree's stem up to `height`: where its axis is and how thick it is, from below the ground on */
+interface StemRing { y: number; x: number; z: number; r: number }
+/** (the models' stems are rings of vertices that neither nod nor belong to a bough: `nature_kit.py`) */
+export function stemOf(g: THREE.BufferGeometry, height: number): StemRing[] {
+  const pos = g.getAttribute('position'), veg = g.getAttribute('veg'), at: number[] = [];
+  if (!veg) return [];
+  for (let i = 0; i < pos.count; i++) if (veg.getY(i) + veg.getZ(i) + veg.getW(i) < 0.004 && pos.getY(i) < height) at.push(i);
+  at.sort((a, b) => pos.getY(a) - pos.getY(b));
+  const rings: StemRing[] = [];
+  for (let from = 0, i = 1; i <= at.length; i++) {
+    if (i < at.length && pos.getY(at[i]) - pos.getY(at[i - 1]) < 0.03) continue;
+    const ring = at.slice(from, i), n = ring.length, mean = (of: (k: number) => number) => ring.reduce((sum, k) => sum + of(k), 0) / n;
+    from = i;
+    if (n < 6) continue;
+    const x = mean((k) => pos.getX(k)), z = mean((k) => pos.getZ(k)), r = mean((k) => Math.hypot(pos.getX(k) - x, pos.getZ(k) - z));
+    // (where it forks, the ring is that of the boughs)
+    if (rings.length && r > rings[rings.length - 1].r * 1.5) break;
+    rings.push({ y: mean((k) => pos.getY(k)), x, z, r });
+  }
+  return rings;
+}
+
 /**
  * A tree's shadow shape: rings around the trunk's axis, each as wide as the tree reaches at that height in that
  * direction (the stem a little less: the cards' corners are air). `veg.a` says where it is crown (the shadow material cuts
- * its holes there), the other channels as the wind wants them for a stiff part.
+ * its holes there), the other channels as the wind wants them for a stiff part. Under the crown it is the stem itself (`model`, the finest
+ * level there is: `stemOf`), its foot and all: by a low sun the shade of a stem lies on the road from its foot to where the crown's begins,
+ * and it was a goblet twice as wide as the tree that threw it.
  */
-function hullOf(src: THREE.BufferGeometry, frame: ImpostorFrame) {
-  const BANDS = 9, SECTORS = 7;
+export function hullOf(src: THREE.BufferGeometry, frame: ImpostorFrame, model: THREE.BufferGeometry = src) {
+  const BANDS = 9, SECTORS = 7, SIDES = 6;
   const pos = src.getAttribute('position');
   let top = 0.1;
   for (let i = 0; i < pos.count; i++) top = Math.max(top, pos.getY(i));
@@ -408,9 +434,21 @@ function hullOf(src: THREE.BufferGeometry, frame: ImpostorFrame) {
     reach[b * SECTORS + sec] = Math.max(reach[b * SECTORS + sec], Math.hypot(x, z));
   }
   const p: number[] = [], veg: number[] = [], index: number[] = [];
+  const middle = (b: number) => ((b + 0.5) / BANDS) * top;
+  // the first band with leaves in it, and the stem up to there
+  const leaves = reach.findIndex((r) => r * 0.8 > 0.7), low = leaves < 0 ? 0 : Math.floor(leaves / SECTORS);
+  const stem = low > 0 ? stemOf(model, middle(low) + top / BANDS) : [];
+  const stemAt = (y: number): StemRing => {
+    const i = stem.findIndex((q) => q.y >= y);
+    if (i <= 0) return stem[i < 0 ? stem.length - 1 : 0];
+    const [q, w] = [stem[i - 1], stem[i]], k = (y - q.y) / (w.y - q.y);
+    return { y, x: q.x + (w.x - q.x) * k, z: q.z + (w.z - q.z) * k, r: q.r + (w.r - q.r) * k };
+  };
+  // (the crown's lowest ring is drawn in to the stem: what is between them the picture of the crown says)
+  const first = stem.length > 1 ? low : 0;
   // rings: one on the ground, one in the middle of every band; then the tip
-  for (let ring = 0; ring <= BANDS; ring++) {
-    const b = Math.max(0, ring - 1);
+  for (let ring = first; ring <= BANDS; ring++) {
+    const b = Math.max(0, ring - 1), y = ring === 0 ? 0 : middle(b), root = first && ring === first ? stemAt(y) : null;
     let mean = 0;
     for (let k = 0; k < SECTORS; k++) mean += reach[b * SECTORS + k] / SECTORS;
     for (let k = 0; k < SECTORS; k++) {
@@ -418,32 +456,41 @@ function hullOf(src: THREE.BufferGeometry, frame: ImpostorFrame) {
       const own = Math.max(reach[b * SECTORS + k], mean * 0.5, 0.12) * 0.8, crown = own > 0.7;
       // (round a crown it stands outside of the leaves, corners and all: their picture cuts the outline. Inside of them it was a
       // heptagon's, and the shade of a crown on the road had ruled edges)
-      const r = crown ? Math.max(own, 0.7 * Math.max(reach[b * SECTORS + ((k + 1) % SECTORS)], reach[b * SECTORS + ((k + SECTORS - 1) % SECTORS)])) * 1.36 : own;
+      const r = root ? root.r : crown ? Math.max(own, 0.7 * Math.max(reach[b * SECTORS + ((k + 1) % SECTORS)], reach[b * SECTORS + ((k + SECTORS - 1) % SECTORS)])) * 1.36 : own;
       const a = ((k + 0.5) / SECTORS - 0.5) * 2 * Math.PI;
-      p.push(Math.cos(a) * r, ring === 0 ? 0 : ((b + 0.5) / BANDS) * top, Math.sin(a) * r);
-      veg.push(255, 0, 0, crown ? 255 : 0);
+      p.push((root?.x ?? 0) + Math.cos(a) * r, y, (root?.z ?? 0) + Math.sin(a) * r);
+      veg.push(255, 0, 0, crown || root ? 255 : HULL_THIN);
     }
   }
+  const tip = p.length / 3;
   p.push(0, top, 0);
-  veg.push(255, 0, 0, 0);
-  for (let ring = 0; ring < BANDS; ring++) {
+  veg.push(255, 0, 0, HULL_THIN);
+  for (let ring = 0; ring < BANDS - first; ring++) {
     for (let k = 0; k < SECTORS; k++) {
       const a = ring * SECTORS + k, b = ring * SECTORS + ((k + 1) % SECTORS);
       index.push(a, a + SECTORS, b, b, a + SECTORS, b + SECTORS);
     }
   }
-  for (let k = 0; k < SECTORS; k++) index.push(BANDS * SECTORS + k, (BANDS + 1) * SECTORS, BANDS * SECTORS + ((k + 1) % SECTORS));
+  for (let k = 0; k < SECTORS; k++) index.push(tip - SECTORS + k, tip, tip - SECTORS + ((k + 1) % SECTORS));
+  if (first) {
+    const up = middle(first), rings = [stem[0].y, 0, 0.14, 0.4, up * 0.5, up].filter((y, i, all) => i === 0 || y > all[i - 1] + 0.05);
+    rings.forEach((y, ring) => {
+      const q = stemAt(y), from = tip + 1 + ring * SIDES;
+      for (let k = 0; k < SIDES; k++) {
+        const a = ((k + 0.5) / SIDES - 0.5) * 2 * Math.PI, r = Math.max(q.r, 0.05) * 1.05;
+        p.push(q.x + Math.cos(a) * r, y, q.z + Math.sin(a) * r);
+        veg.push(255, 0, 0, 0);
+        const next = (k + 1) % SIDES;
+        if (ring < rings.length - 1) index.push(from + k, from + SIDES + k, from + next, from + next, from + SIDES + k, from + SIDES + next);
+      }
+    });
+  }
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3));
-  // Each variant has a different height, width and row of its atlas.
-  // In the shader project xz into one of the eight light-facing views.
-  const coords = new Float32Array(p.length / 3 * 2);
-  for (let i = 0; i < p.length / 3; i++) {
-    const h = THREE.MathUtils.clamp((p[i * 3 + 1] - frame.base) / frame.height, 0, 1);
-    coords[i * 2] = 0.5 / frame.half;
-    coords[i * 2 + 1] = frame.cell[1] + (1 - h) * frame.cell[3];
-  }
-  out.setAttribute('uv', new THREE.BufferAttribute(coords, 2));
+  // Each variant has a different height, width and row of its atlas: what a metre is in the picture (u, v), v at the ground, the row's upper edge
+  const metre = frame.cell[3] / frame.height, rows = new Float32Array((p.length / 3) * 4);
+  for (let i = 0; i < rows.length; i += 4) rows.set([0.5 / frame.half, metre, frame.cell[1] + frame.cell[3] + frame.base * metre, frame.cell[1]], i);
+  out.setAttribute('atlas', new THREE.BufferAttribute(rows, 4));
   out.setAttribute('veg', new THREE.BufferAttribute(new Uint8Array(veg), 4, true));
   out.setIndex(index);
   // (the shadow material tells the outline as the light sees it by them)
@@ -827,8 +874,8 @@ export interface PlantLook {
   /** at quality ultra one shape stands for all its variants up close too: it covers ground, nobody meets it by itself */
   alike?: boolean;
   /**
-   * Its shapes differ in outline (a broadleaf's): at quality ultra each keeps its own at the second level too, where otherwise the first
-   * stands for all (`ForestOptions.single`): a crown that takes on another's outline 40 m ahead dissolves on one side and grows on the other
+   * Its shapes differ in outline (a broadleaf's): at quality ultra, and in the town, each keeps its own at the second level too, where otherwise
+   * the first stands for all (`ForestOptions.single`): a crown that takes on another's outline 25 m ahead dissolves on one side and grows on the other
    */
   outline?: boolean;
 }
@@ -1127,15 +1174,17 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
   // comparable to its diffuse reflection at most. Wood, roots and inner branches stay in shade.
   const glow: N = albedo.mul(leaf).mul(through).mul(kin.translucency).mul(mix(0.29, 0.052, far));
   if (mat instanceof MeshLambertNodeMaterial) {
+    // (below ultra the nearest level's stems have the whole sky's light from the reflection environment and those behind them none: a park's trees changed
+    // from pale grey to black where they changed level. Each half way: `gathering` is 1 at ultra, whose surroundings are pictures of the place)
     // (a stem stands upright under its own crown: less than half the sky, or from the second level on the trunks of a park were white)
-    const open: N = canopySky(albedo, town, single).mul(mix(0.4, 1, leaf));
+    const open: N = canopySky(albedo, town, single).mul(mix(town && tree && !compact ? mix(0.62, 0.4, gathering) : 0.4, 1, leaf));
     (mat as N).emissiveNode = sky ? open.mul(sky.seen).add(amongLeaves(albedo, leaf, sky.glow)).mul(through) : open.mul(through);
     if (mat instanceof ThinLeafMaterial) mat.throughNode = glow;
     return mat;
   }
   // (the nearest level, whose light has the reflection environment in it, got a quarter of the sky the levels behind it get: in the shade the tree one
   // stood before was the blackest of its row, median 9 of 255 where the next had 21 and photographs 45)
-  const near: N = undergrowth ? null : canopySky(albedo, town, single).mul(mix(0.4, 1, leaf)).mul(float(1).sub(night)).mul(nearSky).mul(tree ? (town ? 1 : 0.65) : 0.3);
+  const near: N = undergrowth ? null : canopySky(albedo, town, single).mul(mix(town && tree ? mix(0.13, 0.4, gathering) : 0.4, 1, leaf)).mul(float(1).sub(night)).mul(nearSky).mul(tree ? (town ? 1 : 0.65) : 0.3);
   if (sky) (mat as N).emissiveNode = (near ? near.mul(sky.seen).add(amongLeaves(albedo, leaf, sky.glow)) : amongLeaves(albedo, leaf, sky.glow)).mul(through);
   else if (near && !compact) (mat as N).emissiveNode = near.mul(through);
   mat.metalness = 0;
@@ -1281,18 +1330,21 @@ function shadowMaterial(reach: Reach, hull: boolean, dappled: boolean) {
     const angle: N = view.mul(Math.PI / 4);
     // positionLocal already carries positionNode's world transform at this point.
     // Project the unplaced hull so the pattern turns and sways with the tree.
-    const x: N = (positionGeometry as N).xz.dot(vec2(cos(angle), sin(angle).negate()));
-    const u: N = x.mul(uv().x).add(0.5).clamp(0.005, 0.995);
-    const coord: N = varying(vec2(kin.cell.x.add(view.add(u).mul(kin.cell.y)), uv().y));
+    const at: N = positionGeometry, x: N = at.xz.dot(vec2(cos(angle), sin(angle).negate())), row: N = attribute('atlas', 'vec4');
+    // The picture stands upright in the tree's axis. Asked where the light enters the hull, metres before that, it was as much too high as the light
+    // falls on the way: the shade of a crown began with a ruled edge under its boughs.
+    const fall: N = (keyDir as N).y.div(max((keyDir as N).xz.length(), 0.001)).min(1), high: N = at.y.sub(at.xz.dot(vec2(sin(az), cos(az))).mul(fall).mul((attribute('instB', 'vec4') as N).y)).toVar();
+    const u: N = x.mul(row.x).add(0.5).clamp(0.005, 0.995);
+    const coord: N = vec2(kin.cell.x.add(view.add(u).mul(kin.cell.y)), max(row.z.sub(high.max(0).mul(row.y)), row.w));
     const coverage: N = (texture(kin.imp, coord) as N).a;
-    // (from the stem's ring up to the crown's the hull is a cone: the picture is asked from its foot on, or the cone itself lay on the road)
-    const crown: N = max(smoothstep(0.02, 0.14, varying(veg.a)), smoothstep(0.16, 0.3, x.abs()));
+    // (the stem is whole, however thick; elsewhere the picture is asked from a hand's width beside the axis on)
+    const kind: N = varying(veg.a), crown: N = max(smoothstep(0.02, 0.14, kind), smoothstep(0.16, 0.3, x.abs()).mul(step(0.004, kind)));
     const facing: N = (varying(I.turn(normalLocal)) as N).normalize().dot(keyDir as N).abs();
     const limit: N = mix(0.36, 0.08, smoothstep(0.1, 0.58, facing));
     // (the picture of the crown holds its boughs; between them a crown is leaves, and the sun comes through by the gaps of a hand's width:
     // at ultra the shade of a tree is dappled, its light blurred by how far it fell, and no longer a few smooth shapes)
-    const boughs: N = coverage.greaterThan(mix(-0.15, limit, crown));
-    mat.maskShadowNode = dappled ? boughs.and((texture(gapsOf(), vec2(x, (positionGeometry as N).y).div(6.4)) as N).r.greaterThan(sunflecks.mul(gathering).mul(crown).mul(0.4))) : boughs;
+    const boughs: N = coverage.greaterThan(mix(-0.15, limit, crown)).and(high.greaterThan(crown.sub(1)));
+    mat.maskShadowNode = dappled ? boughs.and((texture(gapsOf(), vec2(x, high).div(6.4)) as N).r.greaterThan(sunflecks.mul(gathering).mul(crown).mul(0.4))) : boughs;
   } else mat.maskShadowNode = (texture(kin.leaf, uv()) as N).a.greaterThan(0.4);
   return mat;
 }
@@ -1738,7 +1790,7 @@ export class Forest {
       if (far <= near) continue;
       species.forEach((sp, si) => {
         // (turned each its own way one patch of creepers, one clump of bamboo grass does for all: eight draw calls less)
-        const alike = !!sp.look.alike && !!naturePhotos() && !opts.single?.[l], one = (!!opts.single?.[l] && !(l === 1 && opts.soft && sp.look.outline)) || alike;
+        const alike = !!sp.look.alike && !!naturePhotos() && !opts.single?.[l], one = (!!opts.single?.[l] && !(l === 1 && (opts.soft || opts.town) && sp.look.outline)) || alike;
         const shape = (v: Variant) => (shadow ? (v.hull ?? v.lods[2]) : v.lods[l]);
         sp.model.variants.forEach((variant, vi) => {
           if (one && vi > 0) return;
