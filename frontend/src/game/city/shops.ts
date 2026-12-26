@@ -215,9 +215,14 @@ function entry(out: FrontOut, f: Plane, b: Building, l: Look, face: Face, plain:
   const L = f.L, G = l.ground, home = b.use === USE.flats, bw = L / face.bays, W = Math.min(L - 0.7, home ? d.range(1.9, 2.8) : d.range(2.4, 4.2)), m = Math.min(face.bays, Math.max(1, Math.ceil((W + 0.3) / bw)));
   const k = d.chance(0.45) ? Math.floor((face.bays - m) / 2) : d.chance(0.5) ? 0 : face.bays - m, a = k * bw, b1 = a + m * bw, u0 = (a + b1 - W) / 2, u1 = u0 + W, mid = (u0 + u1) / 2;
   const y0 = Math.min(1.2, Math.max(-0.7, floorAt(f.x(mid, 0.4), f.z(mid, 0.4)) - f.zero)) + 0.02, head = Math.min(G - 0.3, y0 + d.range(2.25, home ? 2.5 : 2.9));
-  // (no windows where the ground lies over the floor, and none in half of the houses of flats: bicycles and pumps are behind that wall)
-  const level = [0.1, 0.5, 0.9].every((q) => floorAt(f.x(L * q, 0.4), f.z(L * q, 0.4)) - f.zero < 0.7), lit: Face = { ...plain, has: plain.has | HAS.home }, side = level && !(home && d.chance(0.5));
-  const wall = (p: number, q: number) => (side && q - p > 0.02 ? out.walls.add(f.x(q), f.z(q), f.x(p), f.z(p), f.zero + foot, f.zero + G, f.zero + G, f.zero, p, L, lit) : bare(p, q, foot, G));
+  // (no windows where the ground lies over the floor; in every third house of flats only here and there one: bicycles, pumps and bins are behind that wall)
+  const level = [0.1, 0.5, 0.9].every((q) => floorAt(f.x(L * q, 0.4), f.z(L * q, 0.4)) - f.zero < 0.7), lit: Face = { ...plain, has: plain.has | HAS.home }, few = home && d.chance(0.5) && d.chance(0.7);
+  const piece = (p: number, q: number, open: boolean) => (open ? out.walls.add(f.x(q), f.z(q), f.x(p), f.z(p), f.zero + foot, f.zero + G, f.zero + G, f.zero, p, L, lit) : bare(p, q, foot, G));
+  const wall = (p: number, q: number) => {
+    if (q - p < 0.02) return;
+    if (!level || !few) return piece(p, q, level);
+    for (let i = Math.round(p / bw); i < Math.round(q / bw); i++) piece(Math.max(p, i * bw), Math.min(q, (i + 1) * bw), hash(face.seed, i, 87) < 0.4);
+  };
   if (head - y0 < 1.9 || W < 1.2) return wall(0, L);
   wall(0, a), bare(a, u0, foot, G), shop(out, f, b, l, u0, u1, y0, head, d, bare, foot, G, true, 0), bare(u1, b1, foot, G), wall(b1, L);
 }
