@@ -226,7 +226,7 @@ const skyLight = (uniform(skyColor).setGroup(renderGroup) as N).onFrameUpdate(()
 // (by day a crown's outer leaves see half the sky a road beside it sees whole: at 2.6 they got a quarter of it, and every wood and
 // street tree in the shade was black, median 10 to 20 of 255 where photographs of shaded woods have 45 to 55. `wax`: what a leaf's skin
 // throws back of the sky as it is, whatever its own colour: it takes the poison out of the green and gives the shade its blue)
-const canopySky = (albedo: N, town = false): N => albedo.add(float(1).sub(night).mul(town ? 0.03 : 0.012)).mul(skyLight).mul(mix(canopyDay, 0.75, night));
+const canopySky = (albedo: N, town = false, own: N | number = 1): N => albedo.add(float(1).sub(night).mul(town ? 0.03 : 0.012).mul(own)).mul(skyLight).mul(mix(canopyDay, 0.75, night));
 /** … live, for a pair (2.6: as it was) */
 export const canopyDay = uniform(4.4).setGroup(renderGroup);
 /** … and what the nearest level is given of it (live, for a pair: 0 = its surroundings' light alone) */
@@ -587,21 +587,26 @@ export const leafDepth = uniform(1).setGroup(renderGroup);
 /** the gaps `streetLeaves` cuts into a town's boughs (live, 0 = without) */
 export const boughGaps = uniform(1).setGroup(renderGroup);
 /**
- * From the second level on a card is a whole bough, and the speckle's cells are as wide as a hand there: thirty to ninety metres off a street's crowns
- * were brush strokes with holes as if melted into them. So a third speckle, a leaf each on a bough's card, light and dark and in every cut edge, as long as
- * a leaf is wider than half a pixel. Live for a pair (0 = without).
+ * From the second level on a card is a whole bough, and thirty to ninety metres off a street's crowns were brush strokes with holes as if melted into them:
+ * from pixel to pixel they had a third of the light and dark that crowns on photographs have (0.06 against 0.16 to 0.3 of their own brightness, most of all in the
+ * shade, where one light lies on all of them). So a second speckle of half the size, more light and dark, and the same in every cut edge. Finer still is lost: a
+ * crown sways, and what is smaller than two pixels does not survive the frames' gathering. Live for a pair (0 = without).
  */
 export const leafFine = uniform(1).setGroup(renderGroup);
-const LEAF_FINE = LEAF_GRAIN * 3.1;
-/** … -0.5 … 0.5, already faded by how wide (`wide`: cells of LEAF_GRAIN a pixel) */
-const fineLeaf = (at: N, card: N, wide: N): N =>
-  speckle(at.mul(LEAF_FINE).add(card.add(1.9))).sub(0.5).mul(float(1).sub(smoothstep(0.34, 0.8, wide))).mul(leafFine).mul(mix(0.6, 1, gathering));
+/** … -0.5 … 0.5, already faded by how wide (`wide`: cells of LEAF_GRAIN a pixel). Laid across the other one, or both had one grid */
+const fineLeaf = (at: N, card: N, wide: N): N => {
+  const p: N = at.mul(LEAF_GRAIN * 1.9);
+  return speckle(vec2(p.x.add(p.y.mul(0.6)), p.y.sub(p.x.mul(0.6))).add(card.add(1.9))).sub(0.5).mul(float(1).sub(smoothstep(0.5, 1.2, wide))).mul(leafFine);
+};
 const leafByLeaf = (veg: N, leaf: N, bough: boolean): N =>
   Fn(() => {
     const at: N = uv(), card: N = floor(veg.a.mul(255).add(0.5)).mul(7), wide: N = max(fwidth(at.x), fwidth(at.y)).mul(LEAF_GRAIN).toVar();
     const own: N = speckle(at.mul(LEAF_GRAIN).add(card)), twig: N = speckle(at.mul(LEAF_GRAIN / 3).add(card.add(3.7)));
     const light: N = mix(mix(1.5, 0.42, smoothstep(0.2, 0.8, own)), 1, smoothstep(0.45, 1.3, wide)).mul(mix(mix(0.62, 1.38, smoothstep(0.2, 0.8, twig)), 1, smoothstep(1.35, 3.9, wide)));
-    return mix(1, bough ? light.mul(fineLeaf(at, card, wide).mul(-1.25).add(1)) : light, leaf.mul(leafDepth));
+    if (!bough) return mix(1, light, leaf.mul(leafDepth));
+    const both: N = own.sub(0.5).mul(0.6).add(fineLeaf(at, card, wide).mul(0.55)).add(0.5);
+    const deep: N = mix(mix(1.85, 0.2, smoothstep(0.27, 0.73, both)), 1, smoothstep(0.7, 1.7, wide)).mul(mix(mix(0.6, 1.4, smoothstep(0.2, 0.8, twig)), 1, smoothstep(1.35, 3.9, wide)));
+    return mix(1, mix(light, deep, leafFine), leaf.mul(leafDepth));
   })();
 /**
  * A crown against the sky is lace on a photograph. From 20 m on a bough is one card and its leaves lie close, so ours was cut out in lobes as long as an arm
@@ -617,10 +622,10 @@ const laced = (a: N, veg: N, bough: boolean): N =>
     // heart a tenth)
     const spray: N = speckle(at.mul(LEAF_GRAIN / 3).add(floor(veg.a.mul(255).add(0.5)).mul(5))), rim: N = smoothstep(0.55, 0.92, veg.r);
     const edge: N = mix(0.7, 0.5, rim), own: N = mix(place, spray, smoothstep(0.3, 0.9, wide).mul(0.55).add(0.4));
-    const hole: N = (bough ? own.add(fineLeaf(at, floor(veg.a.mul(255).add(0.5)).mul(7), wide).mul(0.55)) : own).toVar();
+    const hole: N = (bough ? own.add(fineLeaf(at, floor(veg.a.mul(255).add(0.5)).mul(7), wide).mul(0.6)) : own).toVar();
     // (the bark lies in the texture's lowest quarter)
     const on: N = smoothstep(0.1, 0.26, wide).mul(float(1).sub(smoothstep(2, 4, wide))).mul(step(at.y, 0.75)).mul(leafLace).mul(gathering);
-    return a.sub(smoothstep(edge, edge.add(0.1), hole).mul(on)).add(hole.sub(0.5).mul(-0.9).mul(on));
+    return a.sub(smoothstep(edge, edge.add(0.1), hole).mul(on)).add(hole.sub(0.5).mul(-0.9).mul(on).mul(smoothstep(0.02, 0.2, a)));
   })();
 /**
  * The cutout in a town, where one passes under the crowns and stops beside them: the shape of a card must not show in
@@ -636,7 +641,7 @@ const streetLeaves = (leaf: N, veg: N, least: N, bough: boolean): N =>
     // before every lit sign)
     const wide: N = max(fwidth(at.x), fwidth(at.y)).mul(LEAF_GRAIN).toVar(), fine: N = smoothstep(0.35, 1.1, wide).toVar();
     const rank: N = speckle(at.mul(LEAF_GRAIN).add(floor(veg.a.mul(255).add(0.5)).mul(7))).sub(0.5).mul(float(1).sub(fine)).toVar();
-    if (bough) rank.addAssign(fineLeaf(at, floor(veg.a.mul(255).add(0.5)).mul(7), wide).mul(0.8));
+    if (bough) rank.addAssign(fineLeaf(at, floor(veg.a.mul(255).add(0.5)).mul(7), wide).mul(0.8).mul(smoothstep(0.02, 0.2, leaf)));
     const p: N = positionView;
     const facing: N = p.dFdx().cross(p.dFdy()).normalize().dot(p.normalize()).abs();
     // (the bark lies in the texture's lowest quarter: wood is round)
@@ -1078,11 +1083,13 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
   const through: N = tree ? mix(ao, 1, rim.mul(leaf).mul(float(1).sub(far))) : ao;
   const bark = deep && soft && normals && !town && naturePhotos() ? photoBark(I, veg, leaf) : null;
   const plain: N = tex.rgb.mul(mix(vec3(1), hue, leaf.mul(0.75).add(0.25)));
+  // (a leaf in another's shade is dark in its wax too)
+  const single: N = !compact && (town || (tree && soft)) ? leafByLeaf(veg, leaf, !!keen && span.value.x > 0).toVar() : float(1);
   const albedo: N = byNight(
     (bark ? mix(plain.mul(bark.bare), bark.colour.mul(bark.open.mul(0.5).add(0.5)), bark.share) : plain)
       .mul(ao.mul(0.8).add(0.2))
       .mul(deep ? boughTone(veg, leaf) : 1)
-      .mul(!compact && (town || (tree && soft)) ? leafByLeaf(veg, leaf, !!keen && span.value.x > 0) : 1)
+      .mul(single)
       .mul(town && tree ? mix(TOWN_BARK, 1, leaf) : 1)
       .mul(mix(1, 0.68, wet))
       .mul(shade),
@@ -1099,14 +1106,14 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
   const glow: N = albedo.mul(leaf).mul(through).mul(kin.translucency).mul(mix(0.29, 0.052, far));
   if (mat instanceof MeshLambertNodeMaterial) {
     // (a stem stands upright under its own crown: less than half the sky, or from the second level on the trunks of a park were white)
-    const open: N = canopySky(albedo, town).mul(mix(0.4, 1, leaf));
+    const open: N = canopySky(albedo, town, single).mul(mix(0.4, 1, leaf));
     (mat as N).emissiveNode = sky ? open.mul(sky.seen).add(amongLeaves(albedo, leaf, sky.glow)).mul(through) : open.mul(through);
     if (mat instanceof ThinLeafMaterial) mat.throughNode = glow;
     return mat;
   }
   // (the nearest level, whose light has the reflection environment in it, got a quarter of the sky the levels behind it get: in the shade the tree one
   // stood before was the blackest of its row, median 9 of 255 where the next had 21 and photographs 45)
-  const near: N = undergrowth ? null : canopySky(albedo, town).mul(mix(0.4, 1, leaf)).mul(float(1).sub(night)).mul(nearSky).mul(tree ? (town ? 1 : 0.65) : 0.3);
+  const near: N = undergrowth ? null : canopySky(albedo, town, single).mul(mix(0.4, 1, leaf)).mul(float(1).sub(night)).mul(nearSky).mul(tree ? (town ? 1 : 0.65) : 0.3);
   if (sky) (mat as N).emissiveNode = (near ? near.mul(sky.seen).add(amongLeaves(albedo, leaf, sky.glow)) : amongLeaves(albedo, leaf, sky.glow)).mul(through);
   else if (near && !compact) (mat as N).emissiveNode = near.mul(through);
   mat.metalness = 0;

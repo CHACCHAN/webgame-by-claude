@@ -2,7 +2,7 @@ import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { abs, attribute, clamp, float, floor, fract, fwidth, max, min, mix, normalMap, normalWorldGeometry, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { grain } from './grain';
 import { footprint, litter, numbers } from './litter';
-import { layerOf, naturePhotos, photo, photoConcrete } from './naturePhotos';
+import { layerOf, naturePhotos, photo, photoConcrete, rockOf } from './naturePhotos';
 import { HEIGHT_FLOOR, layerTexture } from './surfaceTextures';
 import type { Float, Vec2, Vec3, Vec4 } from './tslNoise';
 import { wetness } from './weather';
@@ -132,7 +132,7 @@ export function weatheredConcrete(kind: WeatheredKind): MeshStandardNodeMaterial
     own = mix(cell, vec4(slow.a, run.a, slow.g, place.r), free) as unknown as Vec4;
     if (naturePhotos()) {
       // one picture a pixel, chosen by its number: mortar, the rock, or what grows in a planted field
-      const mortar = layerOf('sprayed'), stone = layerOf('crag'), beds = layerOf('strata'), turf = layerOf('grass'), earth = layerOf('bank');
+      const mortar = layerOf('sprayed'), stone = rockOf('crag', 'rock'), beds = rockOf('strata', 'rockMossy'), turf = layerOf('grass'), earth = layerOf('bank');
       const other = step(0.5, fract(part.mul(7.3))), tuft = texture(macro, at.div(vec2(2.9, 2.3)).add(own.xy.mul(3))) as unknown as Vec4;
       // (what grows there is sown, `sowFaces` in `nearGrass.ts`; this is the soil under it and, beyond the sixty metres of the blades,
       // what they come to. Its patches have no edge: grass thins out over a pace. Sharp ones on a lawn's green were a carpet in
@@ -143,7 +143,7 @@ export function weatheredConcrete(kind: WeatheredKind): MeshStandardNodeMaterial
       const pick = (a: number, b: number, c: number, d: number, e: number) => mix(mix(float(a), mix(float(b), float(c), grown), planted), mix(float(d), float(e), other), rock) as Float;
       const seen = photo(at, pick(mortar.index, earth.index, turf.index, stone.index, beds.index), pick(mortar.metres, earth.metres, turf.metres, stone.metres * 1.5, beds.metres * 1.6), { turn: 0.03, cells: 1.15 });
       // (the rock's pictures are of a sunlit red one; what is cut beside our passes is a grey brown. A slope's grass is no lawn)
-      col = seen.colour.mul(seen.open.mul(0.4).add(0.6)).mul(mix(mix(vec3(1), mix(vec3(0.5, 0.56, 0.78), mix(vec3(0.5, 0.46, 0.8), vec3(0.86, 0.6, 1.25), dry), grown), planted), mix(vec3(0.5, 0.66, 0.92), vec3(0.76, 0.84, 0.98), other), rock)).mul(mix(float(1), mix(float(0.78), 1.18, own.z), ownWeight)) as unknown as Vec3;
+      col = seen.colour.mul(seen.open.mul(0.4).add(0.6)).mul(mix(mix(vec3(1), mix(vec3(0.5, 0.56, 0.78), mix(vec3(0.5, 0.46, 0.8), vec3(0.86, 0.6, 1.25), dry), grown), planted), mix(vec3(0.5, 0.66, 0.92).mul(vec3(...stone.tint)), vec3(0.76, 0.84, 0.98).mul(vec3(...beds.tint)), other), rock)).mul(mix(float(1), mix(float(0.78), 1.18, own.z), ownWeight)) as unknown as Vec3;
       normal = vec3(seen.slope.mul(0.5).mul(mix(float(1), 1.5, max(rock, planted))).add(0.5), 1) as unknown as Vec3;
       height = seen.height;
     } else {

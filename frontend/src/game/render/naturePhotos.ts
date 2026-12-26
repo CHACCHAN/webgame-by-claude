@@ -105,6 +105,11 @@ export function layerOf(name: NatureLayer): { index: number; metres: number; mea
   if (!a.has(name)) console.warn(`${name} is shown but not among the pictures of this course (natureLayersOf)`);
   return { index, metres: l.metres, mean: l.mean, rough: l.rough };
 }
+/** … a rock where this course has its picture; elsewhere the one its own cliffs are of (`other`), brought to the first one's colour by `tint` */
+export function rockOf(name: NatureLayer, other: NatureLayer): { index: number; metres: number; tint: [number, number, number] } {
+  const a = photos!, wanted = a.layers[a.at(name)].mean, here = layerOf(a.has(name) ? name : other);
+  return { index: here.index, metres: here.metres, tint: [0, 1, 2].map((k) => wanted[k] / here.mean[k]) as [number, number, number] };
+}
 
 /**
  * The picture `layer` (its number; may differ from pixel to pixel) laid over the metres `at`, `metres` wide.

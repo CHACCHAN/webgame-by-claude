@@ -54,6 +54,14 @@ describe('the photographed grounds', () => {
       }
     }
   });
+
+  it('has the pictures of the walls on every pass, or the rock that stands in for one', () => {
+    const text = readFileSync(at('src/game/render/weatheredConcrete.ts'), 'utf8');
+    const walls = [...text.matchAll(/layerOf\('(\w+)'\)/g)].map((m) => [m[1]]), rocks = [...text.matchAll(/rockOf\('(\w+)', '(\w+)'\)/g)].map((m) => [m[1], m[2]]);
+    expect(walls.length).toBeGreaterThan(1);
+    expect(rocks.length).toBeGreaterThan(1);
+    for (const c of Object.values(COURSES)) if (c.style === 'touge') for (const names of [...walls, ...rocks]) expect(names.some((n) => natureLayersOf(c).includes(n as NatureLayer)), `${names} on ${c.id}`).toBe(true);
+  });
 });
 
 describe('an array of surfaces', () => {
