@@ -117,10 +117,8 @@ export function roadReflection(view: ScreenView, scene: TextureNode, surrounding
           const valid = smoothstep(0, tolerance, gap).oneMinus().mul(smoothstep(0.07, 0.52, hi.mul(cosine)));
           const edge = float(0.5).sub(max(uv.x.sub(0.5).abs(), uv.y.sub(0.5).abs()));
           const weight = smoothstep(0, 0.06, edge).mul(smoothstep(way.from, way.to, d).oneMinus()).mul(valid);
-          // (the darker of two places three pixels apart: a drop of rain in the light stands in the picture at no depth of its own, and one
-          // ray of the 25 that met it was a pale square on the road)
-          const image = scene.sample(uv).toVar(), beside = scene.sample(uv.add(vec2(float(3).div(size.x), 0)));
-          const lit = max(min(image.rgb, beside.rgb).sub(0.003), vec3(0));
+          const image = scene.sample(uv).toVar();
+          const lit = max(image.rgb.sub(0.003), vec3(0));
           const bright = max(max(lit.x, lit.y), lit.z).toVar();
           if (surroundings) {
             const from = inWorld(pos, 1).toVar(), along = normalize(inWorld(ray, 0)).toVar();
