@@ -6,12 +6,12 @@ Where a subject's things lie. No tool of this folder knows a name or a path of i
       clicks.py          points, sizes, priors for the cameras (README §4)
       trace.py           lines read off the photographs (README §4)
       ref/list.json      the photographs: file, title on Wikimedia Commons, licence (never the pictures)
-      masks.json         outlines drawn by hand (mask.py), masks/<photo>.png
-      solved/*.json      the finished solution: cams, pts, wires (numbers only)
+      outlines.json      outlines drawn by hand (mask.py) → masks/<photo>.png (black, white, grey: no pixel of a photograph)
+      solved/*.json      the finished solution: cams, pts, wires (numbers only); `subject.py <id> keep` puts it there
   the working folder, never in git:   $FIT_HOME/<id>/                        (FIT_HOME: default ~/fit)
       ref/<photo>.jpg    the photographs;  solved/  the solution being worked on;  glb/, parts/  models taken apart
 
-FITDATA=<folder> names one more folder of subjects (a trial outside the repository).
+`subject.py <id>` says what there is.  FITDATA=<folder> names one more folder of subjects (a trial outside the repository).
 """
 import importlib.util
 import json
@@ -94,6 +94,15 @@ class Subject:
         path.with_suffix('.tmp').write_text(json.dumps(value))
         path.with_suffix('.tmp').replace(path)                                      # a tool cut off half-way leaves the old file whole
 
+    def out(self, name):
+        """where a picture goes: FIT_HOME/<id>/looks/ for a bare name; never into the repository, for it may hold a photograph"""
+        path = Path(name)
+        path = path.resolve() if path.is_absolute() else self.work / 'looks' / path
+        if REPO in path.parents:
+            raise SystemExit(f'{path} lies in the repository: photographs and what holds their pixels stay out of git')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        return path
+
     def photo(self, key):
         for ending in ('.jpg', '.png', '.jpeg'):
             if (self.ref / (key + ending)).exists():
@@ -104,3 +113,28 @@ class Subject:
         """the game's finished model of this subject"""
         found = sorted((REPO / 'frontend/public/models').glob(f'*/{self.id}.glb'))
         return found[0] if found else None
+
+    def keep(self):
+        """the working folder's solution → git's: rounded to a hundredth of a millimetre (lines: a tenth), without the traces"""
+        def short(v, n):
+            return [short(q, n) for q in v] if isinstance(v, list) else {k: short(q, n) for k, q in v.items()} if isinstance(v, dict) else round(v, n) if isinstance(v, float) else v
+        (self.data / 'solved').mkdir(exist_ok=True)
+        for name, digits in (('cams', 5), ('pts', 5), ('wires', 4)):
+            value = self.solved(name, committed=False)
+            if value:
+                rows = ',\n'.join(f'{json.dumps(k)}: {json.dumps(short(v, digits), separators=(",", ":"))}' for k, v in value.items())
+                (self.data / 'solved' / f'{name}.json').write_text('{' + rows + '}\n')
+                print(self.data / 'solved' / f'{name}.json')
+
+
+if __name__ == '__main__':
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    s = Subject(sys.argv[1])
+    if sys.argv[2:] == ['keep']:
+        s.keep()
+    else:
+        print('in git  ', s.data, *sorted(p.name for p in s.data.iterdir()))
+        print('working ', s.work, *(sorted(p.name for p in s.work.iterdir()) if s.work.exists() else ['(empty)']))
+        print('photos  ', *(sorted(p.stem for p in s.ref.iterdir()) if s.ref.exists() else ['none: photos.py fetch']))
+        print('model   ', s.model())

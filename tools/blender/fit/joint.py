@@ -246,7 +246,7 @@ def solve(s, rounds=6, quiet=False, say=print):
     for k in keys:
         far = ' '.join(f'{n}:{r:.1f}' for n, rows in rms.items() for kk, r, _, count_ in rows if kk == k and count_ > 2 and r > 4)
         say(f'{k} eye {np.round(cam[k][:3], 2).tolist()} f {cam[k][6]:.0f} (prior {c.f0[k][0]:.0f} ± {c.f0[k][1]:.0f}) k1 {cam[k][7]:.3f} ride {np.round(ride[of[k]], 4).tolist()} | lines over 4 mm: {far or "none"}')
-    say('hubs x', {v: [round(hub_x(v)[0] + h * hub_x(v)[1], 3) for h in q] for v, q in hub.items()})
+    say('hubs x', {v: [round(float(hub_x(v)[0] + h * hub_x(v)[1]), 3) for h in q] for v, q in hub.items()})
     s.save('cams', dict(cams={k: [*map(float, cam[k][:7]), c.size[k]] for k in keys}, k1={k: float(cam[k][7]) for k in keys}, ride={k: list(map(float, ride[of[k]])) for k in keys}))
     s.save('pts', {n: list(map(float, p)) for n, p in point.items()})
     wires = raw['wires']

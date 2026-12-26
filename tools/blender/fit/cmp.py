@@ -69,10 +69,13 @@ def lines_of(s, spec):
     else:
         got = s.solved('wires') or {}
     want = got if names in ('', 'all') else names.split(',')
+    if any(n not in got for n in want):
+        raise SystemExit(f'no such line; there are: {" ".join(got)}')
     return {n: np.asarray(got[n], float) for n in want}
 
 
-def draw_lines(im, w, lines):
+def draw_lines(im, w, lines, near=None):
+    """near: the renderer's 1 / distance per pixel: what the model hides is not drawn"""
     for i, (n, P) in enumerate(lines.items()):
         P = P[np.isfinite(P).all(1)]
         middle = np.abs(P[:, 0]).max() < 0.02
@@ -82,9 +85,15 @@ def draw_lines(im, w, lines):
             if sg != side and abs(P[:, 0]).min() > 0.35:                             # the far flank is hidden
                 continue
             q = (w.photo.project(Q) - [w.x0, w.y0]) * w.zoom
-            cv2.polylines(im, [np.round(q * 8).astype(np.int32)], False, INKS[i % 6][::-1], 1, cv2.LINE_AA, 3)
-            if sg == side:
-                cv2.putText(im, n, tuple(int(v) for v in q[len(q) // 2]), 0, .45, INKS[i % 6][::-1], 1, cv2.LINE_AA)
+            seen = np.ones(len(q), bool)
+            if near is not None:
+                x, y = np.clip(np.round(q).astype(int), 0, [w.W - 1, w.H - 1]).T
+                seen = near[y, x] * (w.photo.place(Q)[1] - 0.05) < 1                 # nothing more than 5 cm before it
+            for a in range(len(q) - 1):
+                if seen[a] and seen[a + 1]:
+                    cv2.line(im, *(tuple(int(v) for v in np.round(q[k] * 8)) for k in (a, a + 1)), INKS[i % 6][::-1], 1, cv2.LINE_AA, 3)
+            if sg == side and seen.any():
+                cv2.putText(im, n, tuple(int(v) for v in q[np.flatnonzero(seen)[seen.sum() // 2]]), 0, .45, INKS[i % 6][::-1], 1, cv2.LINE_AA)
 
 
 def compare(s, photos, items, crop, width=900, cell=(900, 600), over=False, lines=None, gamma=1.0, under=False, ss=2, **look):
@@ -106,7 +115,7 @@ def compare(s, photos, items, crop, width=900, cell=(900, 600), over=False, line
         cells.append(model)
     if lines:
         pic = cells[1] if over else pic.copy()
-        draw_lines(pic, w, lines)
+        draw_lines(pic, w, lines, None if items is None else b['near'][::ss, ::ss])
         cells[1 if over else 0] = pic
     cells[0] = cells[0].copy()
     cv2.putText(cells[0], f'{key} x{w.zoom:.2f}', (8, 24), 0, .7, (255, 0, 0), 2, cv2.LINE_AA)
@@ -134,5 +143,6 @@ if __name__ == '__main__':
     cell = tuple(map(int, a.cell.split('x'))) if a.cell else (a.width, a.width * 2 // 3)
     ims = [compare(s, photos, items, c, a.width, cell, a.over, lines_of(s, a.lines) if a.lines else None, a.gamma, a.under, **soft.options(a)) for c in a.crops]
     im = soft.sheet(ims, a.cols)
-    soft.save(a.out, im)
-    print(a.out, im.shape)
+    out = s.out(a.out)
+    soft.save(out, im)
+    print(out, im.shape)

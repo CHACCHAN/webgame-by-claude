@@ -407,7 +407,6 @@ def sheet(ims, cols, gap=6, labels=None):
 
 
 def save(path, im):
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
     if not cv2.imwrite(str(path), im[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 92]):
         sys.exit(f'could not write {path}')
 
@@ -488,7 +487,8 @@ if __name__ == '__main__':
     a.add_argument('--check', action='store_true')
     a = a.parse_intermixed_args()
     W, H = map(int, a.size.split('x'))
-    items = scene(a.src, Subject(a.id))
+    s = Subject(a.id)
+    items = scene(a.src, s)
     if a.check:
         check(items)
     elif a.hit:
@@ -498,7 +498,8 @@ if __name__ == '__main__':
             for t, part, mat, i, front, X, mm2 in hits(items, *cam.ray(*map(float, p.split(','))))[:7]:
                 print(f'   {t:.4f} {part:16s} {mat:14s} triangle {i:6d} {"front" if front else "BACK "} ({X[0]:.4f}, {X[1]:.4f}, {X[2]:.4f}) {mm2:.1f} mm²')
     else:
-        out, *views = a.rest
+        out, *views = a.rest or ['views.jpg']
+        out = s.out(out)
         ims, labels = [], []
         for v in views or ['front34', 'rear34', 'side', 'front', 'rear', 'top']:
             cam = view(v, W, H, items)

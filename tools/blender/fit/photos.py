@@ -45,8 +45,17 @@ def get(url, tries=8):
     sys.exit(f'no answer from {urllib.parse.urlparse(url).netloc}')
 
 
-def ask(**q):
-    return json.loads(get(API + '?' + urllib.parse.urlencode({'format': 'json', 'formatversion': '2', 'action': 'query', **q})))
+def ask(tries=4, **q):
+    for k in range(tries):
+        d = json.loads(get(API + '?' + urllib.parse.urlencode({'format': 'json', 'formatversion': '2', 'action': 'query', **q})))
+        if 'error' not in d:
+            return d
+        said = f"{d['error'].get('code')}: {d['error'].get('info', '')[:120]}"
+        if not re.search('busy|maxlag|ratelimit', said):
+            break
+        print(f'  {said} waiting {15 * (k + 1)} s', file=sys.stderr, flush=True)
+        time.sleep(15 * (k + 1))
+    sys.exit(f'Commons says {said}')
 
 
 def about(titles, props, **more):
@@ -245,9 +254,9 @@ if __name__ == '__main__':
     elif what == 'exif':
         exif(s, rest)
     elif what == 'sheet':
-        sheet(s, rest[0], rest[1:], a.cols)
+        sheet(s, str(s.out(rest[0])), rest[1:], a.cols)
     elif what == 'tile':
-        tile(s, rest[0], rest[1], tuple(map(float, rest[2].split(','))), float(rest[3]) if len(rest) > 3 else 1.0, a.step, a.gamma)
+        tile(s, str(s.out(rest[0])), rest[1], tuple(map(float, rest[2].split(','))), float(rest[3]) if len(rest) > 3 else 1.0, a.step, a.gamma)
     elif what == 'add':
         add(s, rest[0], rest[1:])
     else:

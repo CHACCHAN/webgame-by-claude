@@ -1,5 +1,5 @@
 """
-gate.py <id> [photo …] [--src glb] [--cams file] [--masks folder]: the model's outline against the outline in the
+gate.py <id> [photo …] [--src glb] [--cams file] [--masks folder] [--lift m]: the model's outline against the outline in the
 photographs, through their solved cameras: the number a shape is accepted by. For any family.
 
 Masks: fitdata/<id>/masks/<photo>.png (white = the subject, black = not, grey 128 = not judged: people in front, the ground's
@@ -11,6 +11,8 @@ Per photo:  IoU   overlap / union on the judged pixels
             where the outline is off for a stretch: + = the model is too large there
 A good number: p95 under 1 % of the width in the long-lens photos and IoU over 0.95. Two people drawing the same mask differ
 by about 0.5 %: below that the gate says nothing more, look at lines and light instead.
+The whole upper outline off by the same few centimetres in every photo is no shape: the car stands higher or lower on its
+springs than the photographed one. --lift -0.02 measures it 2 cm lower over its wheels.
 Holes (between a wing and the tail, a mirror and the door) count only where model AND mask have them; the others are named.
 Writes FIT_HOME/<id>/gate/<photo>.jpg (photo, the mask's outline green, the model's red, unjudged dark) and gate.json.
 """
@@ -97,18 +99,18 @@ def posed(items, pose, axis):
     return out
 
 
-def outline_of(items, photo, W, H):
-    """the model's silhouette in a photograph drawn W × H"""
+def outline_of(items, photo, W, H, lift=0.0):
+    """the model's silhouette in a photograph drawn W × H; lift: its body so much higher over its wheels"""
     s, k = np.zeros((H, W), bool), W / photo.W
     for it in items:
         if len(it[2]):
-            uv, t = photo.place(it[0], not soft.rolls(it))
+            uv, t = photo.place(it[0] + [0, 0 if soft.rolls(it) else lift, 0], not soft.rolls(it))
             tri = it[2][(t[it[2]] > 0.3).all(1)]
             s |= silhouette(uv[tri] * k, W, H)
     return s
 
 
-def run(s, only=(), src='glb', cams=None, masks=None, say=print):
+def run(s, only=(), src='glb', cams=None, masks=None, lift=0.0, say=print):
     from pathlib import Path
     raw, photos, items = camera.read(s, cams), camera.load(s, cams), soft.scene(src, s)
     items = [i for i in items if i[3] != 'pane']
@@ -122,7 +124,7 @@ def run(s, only=(), src='glb', cams=None, masks=None, say=print):
         m = cv2.imread(str(path), 0)
         H, W = m.shape
         truth, judged = m > 200, (m > 200) | (m < 60)
-        model = outline_of(posed(items, (raw.get('pose') or {}).get(key), raw.get('axis')), p, W, H)
+        model = outline_of(posed(items, (raw.get('pose') or {}).get(key), raw.get('axis')), p, W, H, lift)
         r = compare(model, truth, judged)
         cm = p.mm() / 10 * p.W / W
         rows[key] = dict(iou=round(r['iou'], 4), mean_px=round(r['mean'], 2), p95_px=round(r['p95'], 2), p95_cm=round(r['p95'] * cm, 1), p95_pct=round(100 * r['p95'] / r['width'], 2), unjudged=round(float((~judged).mean()), 3))
@@ -153,5 +155,6 @@ if __name__ == '__main__':
     a.add_argument('--src', default='glb')
     a.add_argument('--cams')
     a.add_argument('--masks')
+    a.add_argument('--lift', type=float, default=0.0)
     a = a.parse_intermixed_args()
-    run(Subject(a.id), a.photos, a.src, a.cams, a.masks)
+    run(Subject(a.id), a.photos, a.src, a.cams, a.masks, a.lift)

@@ -84,5 +84,6 @@ if __name__ == '__main__':
             items = soft.scene(a.src, s)
         ims.append(lay(photos[key], axis, float(at) if at else None, tuple(map(float, box.split(','))), a.ppm, items, a.gamma, a.skip.split(',')))
     im = soft.sheet(ims, a.cols)
-    soft.save(a.out, im)
-    print(a.out, im.shape)
+    out = s.out(a.out)
+    soft.save(out, im)
+    print(out, im.shape)
