@@ -1,0 +1,95 @@
+// The record of a vehicle in the vertex stage, and what every way of drawing one shares (`TrafficView.ts`, `fleetView.ts`).
+import * as THREE from 'three';
+import { MeshPhysicalNodeMaterial, type NodeBuilder } from 'three/webgpu';
+import { Fn, If, abs, attribute, cameraPosition, cross, dot, float, fract, max, mix, normalWorld, normalize, positionWorld, reflect, saturate, smoothstep, step, uniform, varying, vec3 } from 'three/tsl';
+import { cityFronts } from '../../render/cityLight';
+import { probeLight, probeMirror, probeNear, probing, reachAgain } from '../../render/reflectionProbe';
+
+type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** numbers a vehicle: its place + how far its wheels have turned, its axis forward + how far they are steered, its axis to
+ * the left + the head lamps' level, the same three a frame ago + the tail lamps' level, its kind, its indicators; its
+ * paint + how much of a metal that is; nod and lean of the body, the head lamps' tone, how much its tail is lit by the
+ * lamps of the one behind */
+export const ROOM = 32;
+export const RECORD = ['carAt', 'carFwd', 'carLeft', 'carAt0', 'carFwd0', 'carLeft0', 'carPaint', 'carMore'];
+
+/** the lamps as they are drawn (live numbers for a probe): glare of head lamps, tail lamps, brake lights, indicators; light on the road; the dark under a vehicle; what glows on the town's own (a taxi's lamp and display, a bus' boards), and how much brighter a lit cabin is than its windows by day */
+export const LAMPS = { head: 2.1, tail: 0.75, brake: 2.6, blink: 1.7, pool: 0.055, red: 0.03, under: 0.95, behind: 1.6, glow: 1.5, cabin: 8 };
+/** of a hundred taxis so many have a fare: 賃走, and no light on the roof */
+export const TAKEN = 45;
+export const HEAD_WARM = new THREE.Color(1, 0.86, 0.66), HEAD_COOL = new THREE.Color(0.9, 0.95, 1), TAIL = new THREE.Color(1, 0.055, 0.03), AMBER = new THREE.Color(1, 0.42, 0.05);
+
+// ---- the record in the vertex stage
+export const data = (name: string): N => attribute(name, 'vec4');
+export const vary = (node: N): N => varying(node);
+/** a live number (`LAMPS`) */
+export const level = (key: keyof typeof LAMPS): N => (uniform(0) as N).onRenderUpdate(() => LAMPS[key]);
+export const at = data('carAt'), fwd = data('carFwd'), left = data('carLeft'), at0 = data('carAt0'), fwd0 = data('carFwd0'), left0 = data('carLeft0'), paint = data('carPaint'), more = data('carMore');
+/** a place in the vehicle's frame (+x left, +y up, +z forward), in the world; and where it was a frame ago */
+export const now = (p: N): N => at.xyz.add(left.xyz.mul(p.x)).add(cross(fwd.xyz, left.xyz).mul(p.y)).add(fwd.xyz.mul(p.z));
+export const before = (p: N): N => at0.xyz.add(left0.xyz.mul(p.x)).add(cross(fwd0.xyz, left0.xyz).mul(p.y)).add(fwd0.xyz.mul(p.z));
+export const turned = (n: N): N => left.xyz.mul(n.x).add(cross(fwd.xyz, left.xyz).mul(n.y)).add(fwd.xyz.mul(n.z));
+// (the head lamps' level; −1: a taxi that waits, its position lamps on and what glows by night as bright as ever)
+export const heads: N = max(left.w, left.w.mul(-0.12)), aglow: N = abs(left.w), tails: N = at0.w, kind: N = fwd0.w, blink: N = left0.w;
+/** the lamps' level by the end of the vehicle they are at */
+export const burning = (z: N): N => mix(tails, heads, step(0, z));
+/** what the dipped lamps of the one behind throw on a vehicle's tail: up to their cut-off, a little under the lamps' height */
+export const fromBehind = (n: N, y: N): N => vary(saturate(n.z.negate()).mul(smoothstep(0.95, 0.3, y).add(0.06)).mul(more.w)).mul(level('behind'));
+
+/** how much of a polished coat's image is left on what works in the streets every day: as clean as a player's car, the black taxis were of chrome */
+const USED = 0.55;
+/**
+ * The cube's level the *distance* of what is mirrored is read at (some seven degrees wide), and the two rounds it takes. As sharp as the image
+ * itself, the distance jumps at every outline: beside a sign that hangs over the pavement one pixel took the sign's distance and the next one the far
+ * end of the street, and a car ten metres from the cube's middle had its picture torn to pieces, a gold line (the mean of the two) round each of
+ * them. So blurred the image is bent a little and whole. (The player's own vehicle stands in the middle of the cube, where the distance hardly counts.)
+ */
+const FAR_OFF = 5.4, ROUNDS = 2;
+/** an image under the rim of a coat burns out softly, as on the player's paint (`carSurface.ts` `RIM`) */
+const RIM = 0.4;
+/**
+ * What paint, glass and bright metal mirror of the lit street (`gloss`: how much of the surface they are): in the traffic
+ * round the player what the reflection probe's cube holds (quality ultra), else the fronts beside the street. Without
+ * it a dark car in a street of signs was a black shape: the environment map is the night sky. `level`: the cube's, at least
+ * (as sharp as the picture can show it: a car twenty metres off is a few dozen pixels, and every edge of it glittered).
+ */
+export const mirrored = (gloss: N, level: number): N => Fn(() => {
+  const P: N = positionWorld.toVar(), n: N = normalWorld.toVar(), V: N = normalize(cameraPosition.sub(P)).toVar(), g: N = gloss.toVar();
+  const out: N = vec3(0).toVar(), R: N = reflect(V.negate(), n).toVar(), sharp: N = probing() ? max(probeMirror(R, float(0)), float(level)).toVar() : null;
+  If(g.greaterThan(0.02), () => {
+    const light: N = cityFronts(P, R).toVar(), rim: N = float(1).sub(saturate(dot(n, V))).pow(5).mul(0.95).add(0.045).toVar();
+    if (sharp) {
+      const share: N = probeNear(P, 32, 60).toVar();
+      If(share.greaterThan(0), () => {
+        const far: N = float(20).toVar();
+        for (let k = 0; k < ROUNDS; k++) far.assign(reachAgain(P, R, far, float(FAR_OFF), true).clamp(2, 200));
+        light.assign(mix(light, probeLight(P, R, far, sharp, true).mul(USED), share));
+      });
+    }
+    const top: N = max(light.r, max(light.g, light.b)).mul(rim).mul(RIM);
+    out.assign(light.mul(rim).div(top.mul(top).add(1).sqrt()).mul(g));
+  });
+  return out;
+})() as N;
+
+/** Lenses shine by themselves where their lamp burns, and are coloured glass in any case. */
+export abstract class Shell extends MeshPhysicalNodeMaterial {
+  /** what a lens looks like with its lamp on, × how bright that burns (0: no lens, or its lamp is off) */
+  protected abstract readonly shine: N;
+  /** the street in its paint and panes (`mirrored`) */
+  protected abstract readonly image: N;
+  override setupLighting(builder: NodeBuilder) {
+    return (super.setupLighting(builder) as unknown as N).add(this.shine).add(this.image) as never;
+  }
+}
+/**
+ * A lens' colour (`skin`: as baked, of a burning lamp). Behind (`front` 0) red glass: a quarter lit, 0.7 braking, and
+ * hardly any green or blue; the tone mapping makes pink of a brighter red.
+ */
+export const shining = (skin: N, front: N, lens: N): N => skin.mul(mix(vec3(0.39, 0.04, 0.04), vec3(1), front)).mul(lens);
+/** … and under other lamps, in part the reflector behind it */
+export const GLASS = 0.3;
+
+/** 1: this taxi has a fare (its number is the dice all its pictures are drawn by) */
+export const taken: N = step(1 - TAKEN / 100, fract(more.z.mul(13.7)));

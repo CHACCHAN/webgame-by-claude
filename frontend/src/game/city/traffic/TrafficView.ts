@@ -1,14 +1,12 @@
 import * as THREE from 'three';
-import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, type NodeBuilder } from 'three/webgpu';
+import { MeshBasicNodeMaterial, type NodeBuilder } from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, cos, cross, dot, exp, float, floor, fract, int, ivec2, max, min, mix, mx_noise_float, normalLocal, normalWorld, normalize, positionGeometry, positionLocal, positionPrevious, positionWorld,
-  reflect, saturate, select, sin, smoothstep, step, texture, textureLoad, uniform, uniformArray, uv, varying, vec2, vec3, vec4,
+  Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, cos, cross, dot, exp, float, floor, fract, int, ivec2, max, min, mix, mx_noise_float, normalLocal, normalize, positionGeometry, positionLocal, positionPrevious, saturate, select, sin, smoothstep, step, texture, textureLoad, uniform, uniformArray, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import { lightTransmission } from '../../render/atmosphere';
-import { cityFronts, trafficSky } from '../../render/cityLight';
+import { trafficSky } from '../../render/cityLight';
 import { DRAW_ORDER } from '../../render/drawOrder';
 import { LAMP_GLINT } from '../../render/lampFieldNode';
-import { probeLight, probeMirror, probeNear, probeReach, probing } from '../../render/reflectionProbe';
 import { TRAFFIC_LAMP_GAIN, TRAFFIC_PARTS, loadTrafficModels, trafficModel, trafficShell, type TrafficModel } from '../../render/trafficModels';
 import { measureCar, shadeWeight, type ShadeBody, type ShadeBox } from '../../render/vehicleShade';
 import { CASTER_LAYER } from '../../render/viewLayers';
@@ -18,11 +16,14 @@ import { CAR_SPECS, type CarId } from '../../vehicle/carSpecs';
 import { paintFinishOf, trafficPaints } from '../../vehicle/paints';
 import { Batch } from './batch';
 import type { Kind } from './fleet';
+import { AMBER, GLASS, HEAD_COOL, HEAD_WARM, LAMPS, RECORD, ROOM, Shell, TAIL, TAKEN, aglow, at, before, blink, burning, data, fromBehind, fwd, heads, kind, left, level, mirrored, more, now, paint, shining, tails, taken, turned, vary } from './record';
 import { roll } from './timetable';
 import type { Parked } from './Parked';
 import { LAY, MODE, type Build, type Car } from './Traffic';
 import { COLUMNS, CORNERS, FACES, PX, PY, corner, readWrap, size, texel, triangles, type Wrap } from './wrap';
 import { asset } from '../../../files';
+import { FleetView, loadFleet, type FleetModels } from './fleetView';
+import type { FleetKind } from './fleetFile';
 
 /**
  * Draws the town's vehicles: whatever `Traffic.shown` holds, and those that stand parked. A vehicle is a record of
@@ -40,13 +41,10 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** m: a vehicle is its whole model up to here (and stays it for a little longer), and a handful of triangles from there on; a longer one than `CAR` m is so from farther off, as its picture from afar has no more texels than a car's */
 const NEAR = 27, KEEP = 4, FAR = 120, CAR = 4.7;
+/** … the share of that way up to which one of the fleet's file has all its corners, a quarter of them from there on */
+const WHOLE = 0.45;
 /** vehicles a mesh can hold: near ones of a kind, all of them */
 const FEW = 14, MANY = 256;
-/** numbers a vehicle: its place + how far its wheels have turned, its axis forward + how far they are steered, its axis to
- * the left + the head lamps' level, the same three a frame ago + the tail lamps' level, its kind, its indicators; its
- * paint + how much of a metal that is; nod and lean of the body, the head lamps' tone, how much its tail is lit by the
- * lamps of the one behind */
-const ROOM = 32;
 /** m: no light on the road is drawn beyond this; a vehicle nearer ahead than this stands in one's lamps */
 const GROUND = 240, AHEAD = 16;
 /** m: … nor the dark under one that is parked beyond this */
@@ -54,13 +52,12 @@ const DARK = 80;
 /** the shade of so many (by the quality's detail), and so near (m), is worked out by the road itself: a loop in every pixel of it, `vehicleShade.ts` (0.3 ms each in a queue at 1080p); the others have that dark patch */
 const SHADED = [2, 2, 3, 3], SHADED_TO = 60;
 
-/** the lamps as they are drawn (live numbers for a probe): glare of head lamps, tail lamps, brake lights, indicators; light on the road; the dark under a vehicle; what glows on the town's own (a taxi's lamp and display, a bus' boards), and how much brighter a lit cabin is than its windows by day */
-export const LAMPS = { head: 2.1, tail: 0.75, brake: 2.6, blink: 1.7, pool: 0.055, red: 0.03, under: 0.95, behind: 1.6, glow: 1.5, cabin: 8 };
-/** of a hundred taxis so many have a fare: 賃走, and no light on the roof */
-const TAKEN = 45;
+export { LAMPS };
 
 export interface TownModels {
-  models: TrafficModel[];
+  /** null: a kind of the one file of all (`fleetView.ts`) */
+  models: (TrafficModel | null)[];
+  fleet: FleetModels | null;
   wrap: Wrap;
   picture: ImageBitmap;
 }
@@ -72,75 +69,17 @@ export async function loadTownModels(fleet: readonly Kind[]): Promise<TownModels
     if (!res.ok || res.headers.get('content-type')?.includes('text/html')) throw new Error(`/models/traffic/${file}: ${res.status}`);
     return res;
   };
-  const [wrap, picture] = await Promise.all([
+  const single = fleet.filter((k) => !k.whole).map((k) => k.id), [wrap, picture, , whole] = await Promise.all([
     get(`${from}.bin`).then((r) => r.arrayBuffer()).then((b) => readWrap(new Uint8Array(b))),
     get(`${from}.webp`).then((r) => r.blob()).then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })),
-    loadTrafficModels(ids),
+    loadTrafficModels(single),
+    single.length < ids.length ? loadFleet() : null,
   ]);
-  const models = ids.map((id) => trafficModel(id));
-  const missing = ids.filter((id, i) => !models[i] || !wrap.ids.includes(id));
+  const models = fleet.map((k) => (k.whole ? null : trafficModel(k.id))), there = whole?.fleet.head.kinds.map((k) => k.id) ?? [];
+  const missing = ids.filter((id, i) => (!models[i] && !there.includes(id)) || !wrap.ids.includes(id));
   if (missing.length) throw new Error(`no traffic models: ${missing.join()}`);
-  return { models: models as TrafficModel[], wrap, picture };
+  return { models: models as (TrafficModel | null)[], fleet: whole, wrap, picture };
 }
-
-// ---- the record in the vertex stage
-const data = (name: string): N => attribute(name, 'vec4');
-const vary = (node: N): N => varying(node);
-/** a live number (`LAMPS`) */
-const level = (key: keyof typeof LAMPS): N => (uniform(0) as N).onRenderUpdate(() => LAMPS[key]);
-const at = data('carAt'), fwd = data('carFwd'), left = data('carLeft'), at0 = data('carAt0'), fwd0 = data('carFwd0'), left0 = data('carLeft0'), paint = data('carPaint'), more = data('carMore');
-/** a place in the vehicle's frame (+x left, +y up, +z forward), in the world; and where it was a frame ago */
-const now = (p: N): N => at.xyz.add(left.xyz.mul(p.x)).add(cross(fwd.xyz, left.xyz).mul(p.y)).add(fwd.xyz.mul(p.z));
-const before = (p: N): N => at0.xyz.add(left0.xyz.mul(p.x)).add(cross(fwd0.xyz, left0.xyz).mul(p.y)).add(fwd0.xyz.mul(p.z));
-const turned = (n: N): N => left.xyz.mul(n.x).add(cross(fwd.xyz, left.xyz).mul(n.y)).add(fwd.xyz.mul(n.z));
-// (the head lamps' level; −1: a taxi that waits, its position lamps on and what glows by night as bright as ever)
-const heads: N = max(left.w, left.w.mul(-0.12)), aglow: N = abs(left.w), tails: N = at0.w, kind: N = fwd0.w, blink: N = left0.w;
-/** the lamps' level by the end of the vehicle they are at */
-const burning = (z: N): N => mix(tails, heads, step(0, z));
-/** what the dipped lamps of the one behind throw on a vehicle's tail: up to their cut-off, a little under the lamps' height */
-const fromBehind = (n: N, y: N): N => vary(saturate(n.z.negate()).mul(smoothstep(0.95, 0.3, y).add(0.06)).mul(more.w)).mul(level('behind'));
-
-/** how much of a polished coat's image is left on what works in the streets every day: as clean as a player's car, the black taxis were of chrome */
-const USED = 0.55;
-/**
- * What paint, glass and bright metal mirror of the lit street (`gloss`: how much of the surface they are): in the traffic
- * round the player what the reflection probe's cube holds (quality ultra), else the fronts beside the street. Without
- * it a dark car in a street of signs was a black shape: the environment map is the night sky. `level`: the cube's, at least
- * (as sharp as the picture can show it: a car twenty metres off is a few dozen pixels, and every edge of it glittered).
- */
-const mirrored = (gloss: N, level: number): N => Fn(() => {
-  const P: N = positionWorld.toVar(), n: N = normalWorld.toVar(), V: N = normalize(cameraPosition.sub(P)).toVar(), g: N = gloss.toVar();
-  const out: N = vec3(0).toVar(), R: N = reflect(V.negate(), n).toVar(), sharp: N = probing() ? max(probeMirror(R, float(0)), float(level)).toVar() : null;
-  If(g.greaterThan(0.02), () => {
-    const light: N = cityFronts(P, R).toVar();
-    if (sharp) {
-      const share: N = probeNear(P, 32, 60).toVar();
-      If(share.greaterThan(0), () => {
-        light.assign(mix(light, probeLight(P, R, probeReach(P, R, float(20), true), sharp, true).mul(USED), share));
-      });
-    }
-    out.assign(light.mul(float(1).sub(saturate(dot(n, V))).pow(5).mul(0.95).add(0.045)).mul(g));
-  });
-  return out;
-})() as N;
-
-/** Lenses shine by themselves where their lamp burns, and are coloured glass in any case. */
-abstract class Shell extends MeshPhysicalNodeMaterial {
-  /** what a lens looks like with its lamp on, × how bright that burns (0: no lens, or its lamp is off) */
-  protected abstract readonly shine: N;
-  /** the street in its paint and panes (`mirrored`) */
-  protected abstract readonly image: N;
-  override setupLighting(builder: NodeBuilder) {
-    return (super.setupLighting(builder) as unknown as N).add(this.shine).add(this.image) as never;
-  }
-}
-/**
- * A lens' colour (`skin`: as baked, of a burning lamp). Behind (`front` 0) red glass: a quarter lit, 0.7 braking, and
- * hardly any green or blue; the tone mapping makes pink of a brighter red.
- */
-const shining = (skin: N, front: N, lens: N): N => skin.mul(mix(vec3(0.39, 0.04, 0.04), vec3(1), front)).mul(lens);
-/** … and under other lamps, in part the reflector behind it */
-const GLASS = 0.3;
 
 /** the whole model: vertex colours, wheels that turn, pop-up lamps that are down while they are off */
 class NearMaterial extends Shell {
@@ -191,9 +130,6 @@ const own = (() => {
   const map: N = texture();
   return { map, glow: (uniform(1) as N).onObjectUpdate(({ object }: { object: THREE.Object3D | null }) => (object?.userData.skin && (map.value = object.userData.skin), LAMPS.glow)) as N };
 })();
-/** 1: this taxi has a fare (its number is the dice all its pictures are drawn by) */
-const taken: N = step(1 - TAKEN / 100, fract(more.z.mul(13.7)));
-
 /**
  * One of the town's own vehicles from near. What lies on it is in its texture (`TrafficModel.skin`): paint is added where
  * the texture leaves room for it, and the corners' colours say when a place glows or burns (on what is matt or glass: by
@@ -249,6 +185,8 @@ class TownMaterial extends Shell {
   }
 }
 
+/** m */
+const INSIDE = 0.055;
 /** all kinds from afar: the corners and what lies on them out of two textures */
 class WrapMaterial extends Shell {
   protected readonly shine: N;
@@ -263,6 +201,12 @@ class WrapMaterial extends Shell {
       normalLocal.assign(turned(row(1)));
       if (builder.renderer.getMRT()?.has('velocity')) positionPrevious.assign(before(p));
       return now(p);
+    })();
+    // What throws the shadow stands a hand's breadth inside what is seen: the wrap's few corners lie now over, now under the model's skin, and along
+    // a side the sun just grazes that drew a comb of dark teeth from the shoulder to the sill.
+    this.castShadowPositionNode = Fn(() => {
+      const p: N = row(0).toVar(), n: N = row(1);
+      return now(p.sub(vec3(n.x, max(n.y, 0), n.z).mul(INSIDE)));
     })();
     // (of some kinds one can tell from here too which one it is: by the same dice as from near, `TownMaterial`)
     const others: N = four(1).w, nth: N = floor(fract(more.z.mul(7.13)).mul(others.mod(16))), seen: N = int(mix(which.toFloat(), floor(others.div(16)).add(nth).sub(1), step(0.5, nth)).add(0.5));
@@ -287,13 +231,13 @@ class WrapMaterial extends Shell {
   }
 }
 
-const RECORD = ['carAt', 'carFwd', 'carLeft', 'carAt0', 'carFwd0', 'carLeft0', 'carPaint', 'carMore'];
-
 /** what the view remembers of a vehicle */
 class Look {
   readonly record = new Float32Array(ROOM);
   frame = -2;
   near = false;
+  /** shown with everything it has (`WHOLE`) */
+  fine = false;
   /** NaN: not said yet */
   head = NaN;
   tail = 0;
@@ -329,7 +273,6 @@ class Shade implements ShadeBody {
 }
 
 const _f = new THREE.Vector3(), _l = new THREE.Vector3(), _u = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Color(), _sphere = new THREE.Sphere(), _m = new THREE.Matrix4();
-const HEAD_WARM = new THREE.Color(1, 0.86, 0.66), HEAD_COOL = new THREE.Color(0.9, 0.95, 1), TAIL = new THREE.Color(1, 0.055, 0.03), AMBER = new THREE.Color(1, 0.42, 0.05);
 /** s an indicator's round lasts (85 a minute) */
 const BLINK = 0.705;
 
@@ -341,7 +284,10 @@ export class TrafficView {
   /** live numbers for a probe */
   readonly count = { near: 0, mid: 0, far: 0, casters: 0, lit: 0 };
 
-  private readonly close: Batch[];
+  private readonly close: (Batch | null)[];
+  /** the kinds of the one file, and which of its kinds each of the traffic's is (−1: a model of its own) */
+  private readonly whole: FleetView | null = null;
+  private readonly inFile: number[];
   /** m: from here on a kind is drawn wrapped */
   private readonly from: number[];
   /** the lamps on the taxis' roofs, as they are, on those that are wrapped; and which kind has them */
@@ -371,27 +317,37 @@ export class TrafficView {
   private shows = 1;
 
   /** `near`: where the nearest vehicles are listed for their shade on the ground */
-  constructor(fleet: readonly Kind[], files: TownModels, { detail, shadows }: { detail: number; shadows: boolean }, private readonly near: ShadeBody[]) {
+  constructor(fleet: readonly Kind[], files: TownModels, { detail, shadows, several }: { detail: number; shadows: boolean; several: boolean }, private readonly near: ShadeBody[]) {
     this.shaded = SHADED[Math.min(3, Math.max(0, detail))];
     // (the garage's camera knows the name: traffic does not stand in its way)
     this.group.name = 'traffic';
-    const { models, wrap, picture } = files, own = models.some((m) => m.skin), material = own ? new TownMaterial() : new NearMaterial(), row = fleet.map((k) => wrap.ids.indexOf(k.id));
+    const { models, wrap, picture, fleet: file } = files, own = models.some((m) => m?.skin), material = own ? new TownMaterial() : new NearMaterial(), row = fleet.map((k) => wrap.ids.indexOf(k.id));
     this.paints = fleet.map(paintsOf);
     this.from = fleet.map((k) => NEAR * Math.max(1, k.length / CAR));
-    this.close = models.map((m, i) => this.put(new Batch(`traffic-${m.id}`, this.nearGeometry(m, fleet[i]), material, ROOM, FEW, RECORD), DRAW_ORDER.vehicle));
-    models.forEach((m, i) => (this.close[i].mesh.userData.skin = m.skin));
-    this.roofed = models.findIndex((m) => m.variants.some((v) => v[7] === 2));
+    const kinds = file?.fleet.head.kinds ?? [], told = models.map((m, i) => (m ? null : kinds.find((k) => k.id === fleet[i].id)!));
+    this.inFile = told.map((k) => (k ? kinds.indexOf(k) : -1));
+    if (file && told.some((k) => k)) {
+      // (each kind's wheels: their hubs, and which are steered)
+      const hubs = told.flatMap((k) => (k?.wheel.at ?? [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]).map((h, i) => new THREE.Vector4(h[0], h[1], h[2], i < 2 ? 1 : 0)));
+      this.whole = new FleetView(file, hubs, several);
+      this.group.add(this.whole.group);
+    }
+    this.close = models.map((m, i) => (m ? this.put(new Batch(`traffic-${m.id}`, this.nearGeometry(m, fleet[i], i), material, ROOM, FEW, RECORD), DRAW_ORDER.vehicle) : null));
+    models.forEach((m, i) => m && (this.close[i]!.mesh.userData.skin = m.skin));
+    this.inFile.forEach((k, i) => k >= 0 && (this.boxes[i] = this.shadeOf(this.whole!.shape(k), told[i]!.wheel.at.map(([x, , z]) => ({ foot: new THREE.Vector3(x, 0, z), halfWidth: told[i]!.wheel.w / 2 })))));
+    this.roofed = models.findIndex((m) => m?.variants.some((v) => v[7] === 2));
     if (this.roofed >= 0) {
-      const { mesh } = this.close[this.roofed];
-      this.roofs = this.put(new Batch('traffic-roofs', roofOnly(mesh.geometry, models[this.roofed]), material, ROOM, MANY, RECORD), DRAW_ORDER.vehicle + 0.03);
+      const { mesh } = this.close[this.roofed]!;
+      this.roofs = this.put(new Batch('traffic-roofs', roofOnly(mesh.geometry, models[this.roofed]!), material, ROOM, MANY, RECORD), DRAW_ORDER.vehicle + 0.03);
       this.roofs.mesh.userData.skin = mesh.userData.skin;
     }
-    models.forEach((m, i) => this.builds.push(buildOf(m, fleet[i], wheelOf(fleet[i]))));
+    models.forEach((m, i) => this.builds.push(m ? buildOf(m, fleet[i], wheelOf(fleet[i])) : buildFrom(told[i]!, fleet[i])));
     models.forEach((m, i) => {
-      const heads = m.glare.slice(0, 2).sort((a, b) => b.x - a.x), tails = m.glare.slice(2).sort((a, b) => b.x - a.x), half = fleet[i].width / 2 - 0.03, out = (v: THREE.Vector3, by: number) => Math.sign(v.x) * Math.min(half, Math.abs(v.x) + by);
+      const glare = m?.glare ?? told[i]!.glare.slice(0, 4).map((v) => new THREE.Vector3(...v)), turns = m ? m.turns : told[i]!.glare.slice(4).map((v) => new THREE.Vector3(...v));
+      const heads = glare.slice(0, 2).sort((a, b) => b.x - a.x), tails = glare.slice(2).sort((a, b) => b.x - a.x), half = fleet[i].width / 2 - 0.03, out = (v: THREE.Vector3, by: number) => Math.sign(v.x) * Math.min(half, Math.abs(v.x) + by);
       for (const v of heads) this.lampAt.push(new THREE.Vector4(v.x, v.y, v.z, 0.5));
       for (const v of tails) this.lampAt.push(new THREE.Vector4(v.x, v.y, v.z, 0.36));
-      if (m.turns) for (const v of m.turns) this.lampAt.push(new THREE.Vector4(v.x, v.y, v.z, 0.3));
+      if (turns) for (const v of turns) this.lampAt.push(new THREE.Vector4(v.x, v.y, v.z, 0.3));
       else {
         for (const v of heads) this.lampAt.push(new THREE.Vector4(out(v, 0.16), v.y - 0.03, v.z - 0.12, 0.3));
         for (const v of tails) this.lampAt.push(new THREE.Vector4(out(v, 0.1), v.y - 0.02, v.z + 0.03, 0.3));
@@ -415,7 +371,8 @@ export class TrafficView {
     this.away = this.put(new Batch('traffic-far', little, body, ROOM, MANY, RECORD), DRAW_ORDER.vehicle + 0.04);
     this.casters = shadows ? this.put(new Batch('traffic-shadow', whole, body, ROOM, MANY, RECORD), 0) : null;
     if (this.casters) this.casters.mesh.layers.set(CASTER_LAYER), (this.casters.mesh.castShadow = true);
-    for (const b of [...this.close, this.mid]) b.mesh.receiveShadow = shadows;
+    for (const b of [...this.close, this.mid]) if (b) b.mesh.receiveShadow = shadows;
+    this.whole?.group.children.forEach((o) => (o.receiveShadow = shadows));
     this.lamps = this.put(new Batch('traffic-lamps', lampGeometry(), this.lampMaterial(), ROOM, MANY, RECORD), 3);
     this.ground = this.put(new Batch('traffic-light', groundGeometry(), this.groundMaterial(), 28, 128, ['carAt', 'carFwd', 'carLeft', 'landA', 'landB', 'landC', 'carSize']), 2);
     this.bays = this.put(new Batch('parking-lines', bayGeometry(), this.bayMaterial(), 8, 320, ['bayA', 'bayB']), 1.5);
@@ -428,7 +385,7 @@ export class TrafficView {
   }
 
   /** the shell with each corner's finish, and which wheel or pop-up lamp it belongs to */
-  private nearGeometry(m: TrafficModel, k: Kind) {
+  private nearGeometry(m: TrafficModel, k: Kind, i0: number) {
     const g = trafficShell(m), p = (g.getAttribute('position') as THREE.BufferAttribute).clone(), at = g.getAttribute('normal'), n = p.count, finish = new Uint8Array(n * 4), wheel = new Float32Array(n * 4), r = wheelOf(k);
     let i = 0;
     for (const [q, part] of TRAFFIC_PARTS.entries()) for (const end = i + m.parts[part]!.getAttribute('position').count; i < end; i++) {
@@ -448,9 +405,12 @@ export class TrafficView {
     g.setAttribute('carWheel', new THREE.BufferAttribute(wheel, 4));
     // (one box a car and not its body and its roof: the road works out every box for every lamp near it, and the roofs
     // were half of that, 0.8 ms in a queue at 1080p; the top of the one is where its shadow is as long as the two's behind the car)
-    const [body, roof] = measureCar(new THREE.Mesh(g, new THREE.MeshBasicMaterial())) ?? [], up = 0.35 * (roof?.half.y ?? 0);
-    this.boxes.push(body ? [{ center: body.center.setY(body.center.y + up), half: body.half.setY(body.half.y + up), tyres: m.tyres.length === 4 ? m.tyres : undefined }] : []);
+    this.boxes[i0] = this.shadeOf(g, m.tyres);
     return g;
+  }
+  private shadeOf(g: THREE.BufferGeometry, tyres: TrafficModel['tyres']): Omit<ShadeBox, 'node'>[] {
+    const [body, roof] = measureCar(new THREE.Mesh(g, new THREE.MeshBasicMaterial())) ?? [], up = 0.35 * (roof?.half.y ?? 0);
+    return body ? [{ center: body.center.setY(body.center.y + up), half: body.half.setY(body.half.y + up), tyres: tyres.length === 4 ? tyres : undefined }] : [];
   }
 
   /** a quad a lamp: heads, tails, indicators in front and behind, left and right each */
@@ -464,8 +424,10 @@ export class TrafficView {
     const side: N = k.mod(2), on: N = select(blink.greaterThan(1.5), float(1), select(blink.greaterThan(0.5), side, select(blink.lessThan(-0.5), float(1).sub(side), float(0))));
     const P: N = now(lamp.xyz).toVar(), to: N = P.sub(cameraPosition).toVar(), ray: N = normalize(to).toVar(), dist: N = (cameraViewMatrix as N).mul(vec4(P, 1)).z.negate().toVar();
     const facing: N = dot(fwd.xyz.mul(forward.mul(2).sub(1)), ray.negate());
-    // a lamp shines where it faces, an indicator far to the side too
-    const face: N = mix(smoothstep(0.04, 0.7, facing), smoothstep(-0.25, 0.35, facing), isBlink);
+    // A lamp shines where it faces, an indicator far to the side too. A dipped beam is a narrow thing: whoever stands in it is dazzled, ten degrees
+    // beside it one sees a lens with a light in it (the same white ball from everywhere told each of them for a toy's).
+    const lobe: N = exp(facing.sub(1).mul(70)).mul(0.95).add(exp(facing.sub(1).mul(9)).mul(0.42)).add(0.1).mul(mix(float(0.75), 1.3, fract(more.z.mul(5.7))));
+    const face: N = mix(smoothstep(0.02, 0.5, facing).mul(mix(float(1), lobe, isHead)), smoothstep(-0.25, 0.35, facing), isBlink);
     // tail lamps: lit up to 0.35, braking at 1
     const bright: N = isHead.mul(heads).mul(level('head')).add(isTail.mul(mix(tails.div(0.35).mul(level('tail')), level('brake'), smoothstep(0.4, 1, tails)))).add(isBlink.mul(on).mul(level('blink')));
     const px: N = lamp.w.mul(900).div(max(dist, 0.5)), shown: N = bright.mul(face).greaterThan(0.004).and(dist.greaterThan(0.6));
@@ -477,8 +439,11 @@ export class TrafficView {
     const right: N = (cameraWorldMatrix as N).element(0).xyz, up: N = (cameraWorldMatrix as N).element(1).xyz;
     // (in front of the lens on the way to the eye)
     mat.positionNode = P.sub(ray.mul(min(0.14, dist.mul(0.1)))).add(right.mul(positionGeometry.x).add(up.mul(positionGeometry.y)).mul(high));
-    const r2: N = dot(q, q).mul(4);
-    mat.colorNode = vec4(lit.mul(exp(r2.mul(-7)).add(exp(r2.mul(-2.2)).mul(0.35)).mul(saturate(float(1).sub(r2)))), 1) as never;
+    // a core as large as the lamp's reflector, and little round it (what glows round that is the lens of the eye: the bloom); from afar, where
+    // the core is less than a pixel, as much light over what there is
+    const r2: N = dot(q, q).mul(4), sharp: N = vary(mix(float(7), 34, smoothstep(5, 26, px)));
+    const round: N = saturate(float(1).sub(r2));
+    mat.colorNode = vec4(lit.mul(exp(r2.mul(sharp.negate())).mul(sharp.mul(0.07).add(0.6)).add(float(0.16).div(r2.mul(24).add(1))).mul(round.mul(round))), 1) as never;
     this.trash.push(mat);
     return mat;
   }
@@ -553,9 +518,11 @@ export class TrafficView {
 
   /** A frame: `seconds` = the clock everybody shares (the indicators' beat). */
   update(cars: readonly Car[], seconds: number, dt: number, camera: THREE.Camera | undefined) {
-    const { close, mid, away, casters, roofs, lamps, ground, count } = this, prev = this.frame++, night = this.lampsOn > 0.5 || this.rain > 0.5, ease = 1 - Math.exp(-dt / 0.05);
+    const { close, whole, inFile, mid, away, casters, roofs, lamps, ground, count } = this, prev = this.frame++, night = this.lampsOn > 0.5 || this.rain > 0.5, ease = 1 - Math.exp(-dt / 0.05);
     if (camera) this.frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
-    for (const b of [...close, mid, away, lamps, ground]) b.n = 0;
+    for (const b of close) if (b) b.n = 0;
+    for (const b of [mid, away, lamps, ground]) b.n = 0;
+    whole?.begin();
     if (casters) casters.n = 0;
     if (roofs) roofs.n = 0;
     this.cars = cars;
@@ -575,7 +542,7 @@ export class TrafficView {
       }
       l.frame = this.frame;
       // ---- its lamps
-      const waits = c.mode === MODE.parked && c.home!.waits && night, on = waits ? -1 : !parked && (night || c.indoors || l.early < 0.1) ? 1 : 0, back = c.brake ? 1 : on ? 0.35 : 0;
+      const waits = c.mode === MODE.parked && c.home!.waits && night, on = waits ? -1 : (parked ? c.home!.stops && night : night || c.indoors || l.early < 0.1) ? 1 : 0, back = c.brake ? 1 : on ? 0.35 : 0;
       if (Number.isNaN(l.head)) (l.head = on), (l.tail = back);
       (l.head += (on - l.head) * ease), (l.tail += (back - l.tail) * ease);
       const phase = (seconds / BLINK + ((c.id * 0.618034) % 1)) % 1;
@@ -585,16 +552,23 @@ export class TrafficView {
       if (casters && c.far < 110) push(casters, r);
       const wide = c.kind.length * 0.5;
       const seen = !camera || (_sphere.center.set(c.x, c.y + 0.8, c.z), (_sphere.radius = wide + 0.6), this.frustum.intersectsSphere(_sphere));
-      l.near = c.far < this.from[c.type] + (l.near ? KEEP : 0) && close[c.type].n < FEW;
-      if (seen) push(l.near ? close[c.type] : c.far < FAR ? mid : away, r);
+      const own = inFile[c.type], batch = close[c.type];
+      l.near = c.far < this.from[c.type] + (l.near ? KEEP : 0) && (!batch || batch.n < FEW);
+      if (batch) seen && push(l.near ? batch : c.far < FAR ? mid : away, r);
+      else {
+        l.fine = c.far < this.from[c.type] * WHOLE + (l.fine ? 1.5 : 0);
+        if (seen && !(l.near && whole!.add(own, l.fine ? 0 : 1, r))) (l.near = false), push(c.far < FAR ? mid : away, r), c.far < FAR && whole!.lamp(own, r);
+      }
       if (seen && roofs && c.type === this.roofed && !l.near) push(roofs, r);
       if (seen && (!parked || waits || c.blink)) push(lamps, r);
       if (!parked && c.far < GROUND && (c.id + this.frame) % 4 === 0) this.before(c, l, cars);
       if (c.far < (parked ? DARK : GROUND) && (seen || (_sphere.radius = wide + 17, this.frustum.intersectsSphere(_sphere)))) this.light(ground, c, l);
     }
-    for (const b of [...close, mid, away, lamps, ground]) b.commit();
+    for (const b of close) b?.commit();
+    for (const b of [mid, away, lamps, ground]) b.commit();
+    whole?.commit();
     casters?.commit(), roofs?.commit();
-    count.near = close.reduce((s, b) => s + b.n, 0), (count.mid = mid.n), (count.far = away.n), (count.casters = casters?.n ?? 0), (count.lit = ground.n);
+    count.near = close.reduce((s, b) => s + (b?.n ?? 0), whole?.n ?? 0), (count.mid = mid.n), (count.far = away.n), (count.casters = casters?.n ?? 0), (count.lit = ground.n);
     this.shade(cars);
   }
 
@@ -679,7 +653,8 @@ export class TrafficView {
   };
 
   dispose() {
-    for (const m of this.group.children) (m as THREE.Mesh).geometry.dispose();
+    this.whole?.dispose();
+    for (const m of this.group.children) (m as THREE.Mesh).geometry?.dispose();
     for (const t of this.trash) t.dispose();
     this.group.clear();
   }
@@ -714,6 +689,11 @@ function roofOnly(g: THREE.BufferGeometry, m: TrafficModel) {
 function buildOf(m: TrafficModel, k: Kind, radius: number): Build {
   const { position } = m.vertices, box = new THREE.Box3().setFromBufferAttribute(position), front = (m.tyres[0].foot.z + m.tyres[1].foot.z) / 2, rear = (m.tyres[2].foot.z + m.tyres[3].foot.z) / 2;
   return { nose: Math.min(box.max.z, k.length / 2 + 0.2), front, rear, track: Math.abs(m.tyres[0].foot.x - m.tyres[1].foot.x) / 2, radius, height: Math.min(box.max.y, 3.6) };
+}
+
+/** … of the fleet's file */
+function buildFrom({ box, wheel }: FleetKind, k: Kind): Build {
+  return { nose: Math.min(box[5], k.length / 2 + 0.2), front: wheel.at[0][2], rear: wheel.at[2][2], track: Math.abs(wheel.at[0][0] - wheel.at[1][0]) / 2, radius: wheel.R, height: Math.min(box[4], 3.6) };
 }
 
 /** a kind's colours: linear, and how much of a metal the paint is */

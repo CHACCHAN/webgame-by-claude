@@ -1,0 +1,101 @@
+/**
+ * The town's own vehicles from Blender's arrays into the one file the game loads (src/game/city/traffic/fleetFile.ts).
+ *   BLENDER=<bin> npx tsx tools/traffic-fleet.ts [ids] [--work <dir>] [--pack]
+ * Draws the atlas (python3: PIL, numpy), builds the vehicles named (default: all; `--pack`: none, only what is in the work folder) with
+ * tools/blender/fleet/fleet.py, and writes public/models/traffic/fleet.bin and fleet.webp. Then `npx tsx tools/traffic-wrap.ts town`.
+ * The file holds the stamp of the scripts it was made from; a vitest fails when they have changed without it.
+ */
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { MeshoptEncoder } from 'meshoptimizer';
+import sharp from 'sharp';
+import { PLACE, SEAM, STRIDE, packFleet, type FleetHead, type FleetKind, type Look } from '../src/game/city/traffic/fleetFile';
+import { FLEET_DIR, KINDS, fleetStamp } from './traffic-fleet-stamp';
+
+const OUT = path.join(import.meta.dirname, '../public/models/traffic');
+
+/** numpy's `.npz` (stored, not packed) */
+function npz(file: string): Record<string, Float32Array | Uint32Array | number> {
+  const b = fs.readFileSync(file), out: Record<string, Float32Array | Uint32Array | number> = {};
+  let at = 0;
+  while (b.readUInt32LE(at) === 0x04034b50) {
+    const nameLength = b.readUInt16LE(at + 26), extra = b.readUInt16LE(at + 28), name = b.toString('utf8', at + 30, at + 30 + nameLength);
+    let size = b.readUInt32LE(at + 18);
+    if (size === 0xffffffff) size = Number(b.readBigUInt64LE(at + 30 + nameLength + 4 + 8));
+    const start = at + 30 + nameLength + extra, headLength = b.readUInt16LE(start + 8), head = b.toString('latin1', start + 10, start + 10 + headLength), type = /'descr': '([^']+)'/.exec(head)![1], data = b.subarray(start + 10 + headLength, start + size), copy = new Uint8Array(data).buffer;
+    out[name.replace('.npy', '')] = /\(\s*\)/.test(head) ? Number(type === '<i8' ? new BigInt64Array(copy)[0] : new Float64Array(copy)[0]) : type === '<f4' ? new Float32Array(copy) : new Uint32Array(copy);
+    at = start + size;
+  }
+  return out;
+}
+
+const PICK_SALT: Record<string, [cell: string | number, many: number, salt: number, first?: number]> = {
+  none: [0, 1, 0], d1: ['digit_white', 9, 17.31, 1], d2: ['digit_white', 10, 131.7], d3: ['digit_white', 10, 977.3], d4: ['digit_white', 10, 7331.9], area: ['area_white', 8, 53.17], kana: ['kana_white', 8, 611.3], cls: [0, 1, 0],
+  dress: [1, 6, 29.3], dress2: [1, 6, 211.7], dress3: [1, 6, 1777.1], board: [0, 1, 0], fare: ['fare', 2, -1], firm: ['firm', 4, 7.13],
+};
+
+async function main() {
+  const args = process.argv.slice(2), flag = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : undefined), work = flag('--work') ?? path.join(os.tmpdir(), 'fleet'), only = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--work');
+  fs.mkdirSync(work, { recursive: true });
+  execFileSync('python3', [path.join(FLEET_DIR, 'fleet_atlas.py'), work], { stdio: 'inherit' });
+  if (!args.includes('--pack')) execFileSync(process.env.BLENDER ?? 'blender', ['-b', '-t', '4', '-P', path.join(FLEET_DIR, 'fleet.py'), '--', ...(only.length ? only : KINDS), '--out', work], { stdio: ['ignore', 'inherit', 'inherit'] });
+  await MeshoptEncoder.ready;
+  const atlas = JSON.parse(fs.readFileSync(path.join(work, 'atlas.json'), 'utf8')) as Record<string, [number, number, number, number, number]>, table = JSON.parse(fs.readFileSync(path.join(work, 'looks.json'), 'utf8')) as { names: string[]; looks: Record<string, Look>; picks: Record<string, number> };
+  const white: [number, number] = [(atlas.white[0] + atlas.white[2]) / 2, (atlas.white[1] + atlas.white[3]) / 2], picks: FleetHead['picks'] = [];
+  for (const [name, i] of Object.entries(table.picks)) {
+    const [cell, many, salt, first = 0] = PICK_SALT[name];
+    picks[i] = [typeof cell === 'string' ? atlas[cell][4] : cell, many, salt, first];
+  }
+  const kinds: FleetKind[] = [], blocks: Uint8Array[] = [];
+  for (const id of KINDS) {
+    const file = path.join(work, `${id}.npz`);
+    if (!fs.existsSync(file)) {
+      console.warn(`${id}: not built yet`);
+      continue;
+    }
+    const a = npz(file), info = JSON.parse(fs.readFileSync(path.join(work, `${id}.json`), 'utf8')) as Pick<FleetKind, 'id' | 'wheel' | 'box'>, lods: FleetKind['lods'] = [], sum: Record<string, number[]> = {};
+    for (const level of ['f', 'r']) {
+      const P = a[`${level}_P`] as Float32Array, N = a[`${level}_N`] as Float32Array, U = a[`${level}_U`] as Float32Array, sky = a[`${level}_sky`] as Float32Array, T = a[`${level}_T`] as Uint32Array, panes = 3 * (a[`${level}_panes`] as number), n = P.length / 3, v = new Int16Array(n * STRIDE), s16 = (x: number) => Math.round(Math.max(-1, Math.min(1, x)) * 32767);
+      for (let i = 0; i < n; i++) {
+        const o = i * STRIDE, name = table.names[U[6 * i + 4]], printed = U[6 * i] + U[6 * i + 1] > 0;
+        for (let k = 0; k < 3; k++) (v[o + k] = Math.round(P[3 * i + k] * PLACE)), (v[o + 4 + k] = s16(N[3 * i + k]));
+        (v[o + 3] = U[6 * i + 4]), (v[o + 7] = s16(sky[i])), (v[o + 8] = s16(printed ? U[6 * i] : white[0])), (v[o + 9] = s16(printed ? U[6 * i + 1] : white[1])), (v[o + 10] = s16(U[6 * i + 2] / SEAM)), (v[o + 11] = U[6 * i + 5] + 8 * U[6 * i + 3]);
+        // (where the lamps are: the middle of what burns, on the left)
+        const q = level === 'f' && P[3 * i] > 0.05 ? ({ bulb: 'head', lens: 'head', red_on: 'tail', amber: P[3 * i + 2] > 0 ? 'turn' : 'turnback' } as Record<string, string>)[name] : undefined;
+        if (q) for (const [k, x] of [P[3 * i], P[3 * i + 1], P[3 * i + 2], 1].entries()) (sum[q] ??= [0, 0, 0, 0])[k] += x;
+      }
+      const index = new Uint32Array(T), [remap, unique] = (() => {
+        // (panes stay last: each part is put into the cache's order by itself)
+        const solid = index.subarray(0, index.length - panes), glass = index.subarray(index.length - panes), join = new Uint32Array(index.length);
+        join.set(cache(solid, n), 0), join.set(cache(glass, n), solid.length);
+        index.set(join);
+        return MeshoptEncoder.reorderMesh(index, false, false);
+      })();
+      const sorted = new Int16Array(unique * STRIDE);
+      for (let i = 0; i < n; i++) if (remap[i] !== 0xffffffff) sorted.set(v.subarray(i * STRIDE, (i + 1) * STRIDE), remap[i] * STRIDE);
+      const vb = MeshoptEncoder.encodeVertexBuffer(new Uint8Array(sorted.buffer), unique, STRIDE * 2), ib = MeshoptEncoder.encodeIndexBuffer(new Uint8Array(index.buffer), index.length, 4);
+      lods.push({ corners: unique, indices: index.length, panes, bytes: [vb.length, ib.length] });
+      blocks.push(vb, ib);
+    }
+    const at = (k: string, or: [number, number, number]): [number, number, number] => (sum[k] ? (sum[k].slice(0, 3).map((x) => Math.round((1000 * x) / sum[k][3]) / 1000) as [number, number, number]) : or), z1 = info.box[5], z0 = info.box[2];
+    const head = at('head', [0.6, 0.7, z1 - 0.15]), tail = at('tail', [0.65, 0.9, z0 + 0.1]), left = [head, tail, at('turn', [head[0] + 0.12, head[1], head[2] - 0.08]), at('turnback', [tail[0], tail[1] - 0.12, tail[2]])];
+    kinds.push({ ...info, box: info.box.map((x) => Math.round(x * 1000) / 1000), glare: left.flatMap(([x, y, z]) => [[x, y, z], [-x, y, z]] as [number, number, number][]), lods });
+    console.log(`${id}: ${lods.map((l) => `${l.corners} corners, ${l.indices / 3} triangles (${l.panes / 3} glass), ${((l.bytes[0] + l.bytes[1]) / 1024).toFixed(0)} kB`).join(' · ')}`);
+  }
+  const looks = table.names.map((k) => table.looks[k]), head: FleetHead = { stamp: fleetStamp(), names: table.names, looks, picks, white, kinds }, bytes = packFleet(head, blocks);
+  fs.writeFileSync(path.join(OUT, 'fleet.bin'), bytes);
+  await sharp(path.join(work, 'atlas.png')).webp({ quality: 88, effort: 6, smartSubsample: true }).toFile(path.join(OUT, 'fleet.webp'));
+  console.log(`fleet: ${kinds.length} kinds, ${(bytes.length / 1024).toFixed(0)} kB + ${(fs.statSync(path.join(OUT, 'fleet.webp')).size / 1024).toFixed(0)} kB`);
+}
+/** triangles in an order the card's cache likes */
+function cache(index: Uint32Array, corners: number) {
+  // (the encoder's own `reorderMesh` does it for one list at a time and renames the corners: here only the order is wanted)
+  const copy = new Uint32Array(index);
+  if (!copy.length) return copy;
+  const [remap] = MeshoptEncoder.reorderMesh(copy, true, false), back = new Uint32Array(corners).fill(0);
+  remap.forEach((to, from) => to !== 0xffffffff && (back[to] = from));
+  return copy.map((i) => back[i]);
+}
+void main();

@@ -4,7 +4,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadTrafficModels, trafficModel, TRAFFIC_PARTS } from '../../render/trafficModels';
-import { TOWN } from './fleet';
+import { TOWN as ALL } from './fleet';
+
+// (those that share one file are looked at in fleetFile.test.ts)
+const TOWN = ALL.filter((k) => !k.whole);
 
 const file = (path: string) => readFileSync(new URL(`../../../../../${path}`, import.meta.url));
 

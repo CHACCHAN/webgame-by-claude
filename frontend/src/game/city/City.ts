@@ -58,6 +58,8 @@ export interface CityFiles {
   walls?: WallSet;
   /** the photographed floors (`streetFloor.ts`); none: the ground is laid plainly */
   floors?: SurfaceArray | null;
+  /** drawn by WebGPU, where one call draws many pieces of one shape's list */
+  webgpu?: boolean;
 }
 
 async function unzip(res: Response): Promise<Uint8Array> {
@@ -87,7 +89,7 @@ export async function openCity(renderer: GameRenderer, base: string, detail = 2,
     // map, no way to anywhere, no signals, traffic or battles, and nobody would say so)
     fetch(`${base}/roads.bin${v}`, { signal: off }).then((r) => (r.status === 404 || (r.ok && r.headers.get('content-type')?.includes('text/html')) ? null : unzip(r).then(decodeRoads))),
   ]);
-  return { base, index, far, roads, pictures, walls: await clad, floors: await pictured };
+  return { base, index, far, roads, pictures, walls: await clad, floors: await pictured, webgpu: !!(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend };
 }
 
 export interface CityQuality {
