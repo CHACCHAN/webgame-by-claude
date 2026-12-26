@@ -97,12 +97,43 @@ async function stains() {
   await sharp(all, { raw: { width: C * 4, height: C * 3, channels: 4 } }).webp({ quality: 82, alphaQuality: 82, exact: true, effort: 6 }).toFile(path.join(out, 'stains.webp'));
 }
 
+/**
+ * The outlines of what is cut out (coils, bars, brooms). The bake says of a texel only whether something is there: cut at half of that, a slanting
+ * cable goes in steps the size of a texel, and from a metre off each of them is eight pixels wide. A soft picture of it has its half where the edge
+ * runs. What is only one texel wide, a bar or a gap, stays as it was baked: softened it would be gone.
+ */
+function outlines(data, size, bin) {
+  const head = bin.readUInt32LE(0), { parts } = JSON.parse(bin.subarray(4, 4 + head).toString()), cut = new Uint8Array(size * size), CUT = 1;
+  for (const { levels } of parts) for (const [first, n] of levels) for (let t = first; t < first + n; t++) {
+    const at = 4 + head + t * 48;
+    if (!(bin.readUInt16LE(at + 6) & CUT)) continue;
+    const u = [0, 1, 2].map((k) => (bin.readUInt16LE(at + k * 16 + 12) / 65535) * size), v = [0, 1, 2].map((k) => (bin.readUInt16LE(at + k * 16 + 14) / 65535) * size);
+    for (let y = Math.max(0, Math.floor(Math.min(...v)) - 2); y < Math.min(size, Math.ceil(Math.max(...v)) + 2); y++) cut.fill(1, y * size + Math.max(0, Math.floor(Math.min(...u)) - 2), y * size + Math.min(size, Math.ceil(Math.max(...u)) + 2));
+  }
+  const there = Float32Array.from({ length: size * size }, (_, i) => +(data[i * 4 + 3] > 127)), R = 3, K = Array.from({ length: 2 * R + 1 }, (_, i) => Math.exp(-((i - R) ** 2) / 2)), all = K.reduce((a, b) => a + b);
+  // (a gap of a single texel between two cables is a dot of wall in the middle of them, not a gap)
+  for (let i = size, was = there.slice(); i < size * (size - 1); i++) if (cut[i] && !was[i] && was[i - 1] + was[i + 1] + was[i - size] + was[i + size] > 3) there[i] = 1;
+  const along = (q, dx, dy) => q.map((was, i) => {
+    if (!cut[i]) return was;
+    const x = i % size, y = (i - x) / size;
+    return K.reduce((a, k, j) => a + k * q[Math.min(size - 1, Math.max(0, y + (j - R) * dy)) * size + Math.min(size - 1, Math.max(0, x + (j - R) * dx))], 0) / all;
+  });
+  const soft = along(along(there, 1, 0), 0, 1);
+  for (let i = size; i < size * (size - 1); i++) {
+    if (!cut[i]) continue;
+    const q = there[i], thin = (there[i - 1] !== q && there[i + 1] !== q) || (there[i - size] !== q && there[i + size] !== q), a = (soft[i] - 0.5) * 1.6 + 0.5;
+    data[i * 4 + 3] = Math.round(255 * Math.min(1, Math.max(0, thin ? (q ? Math.max(a, 0.8) : Math.min(a, 0.2)) : a)));
+  }
+}
+
 (async () => {
   fs.mkdirSync(out, { recursive: true });
   if (LEAK) await stains();
   if (from && fs.existsSync(path.join(from, 'relief.bin'))) fs.copyFileSync(path.join(from, 'relief.bin'), path.join(out, 'relief.bin'));
   if (from && fs.existsSync(path.join(from, 'colour.png'))) {
-    await sharp(path.join(from, 'colour.png')).webp({ quality: 88, alphaQuality: 90, exact: true, effort: 6, smartSubsample: true }).toFile(path.join(out, 'relief.webp'));
+    const picture = await sharp(path.join(from, 'colour.png')).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    outlines(picture.data, picture.info.width, fs.readFileSync(path.join(from, 'relief.bin')));
+    await sharp(picture.data, { raw: { width: picture.info.width, height: picture.info.height, channels: 4 } }).webp({ quality: 88, alphaQuality: 90, exact: true, effort: 6, smartSubsample: true }).toFile(path.join(out, 'relief.webp'));
     // (no colours: packed with loss its channels bleed into one another, blocks to be seen in every pane near a lamp. In steps
     // nobody sees, and without loss, it is as small)
     const { data, info } = await sharp(path.join(from, 'surface.png')).ensureAlpha().raw().toBuffer({ resolveWithObject: true }), STEP = [2, 2, 6, 4], ZERO = [128, 128, 0, 0];
