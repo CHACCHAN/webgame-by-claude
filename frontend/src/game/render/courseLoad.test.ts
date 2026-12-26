@@ -56,7 +56,7 @@ it('overlaps the first downloads with physics and layout, waits before placement
     expect(load.mock.invocationCallOrder[0]).toBeLessThan(init.mock.invocationCallOrder[0]);
   }
   expect(pictures.mock.invocationCallOrder[0]).toBeLessThan(survey.mock.invocationCallOrder[0]);
-  expect(pictures).toHaveBeenCalledWith(COURSES['oboro-downhill'], 1, true);
+  expect(pictures).toHaveBeenCalledWith(COURSES['oboro-downhill'], 1, true, null);
   expect(models).toHaveBeenCalledExactlyOnceWith(['shiden']);
   expect(motorway).not.toHaveBeenCalled();
   expect(jets).not.toHaveBeenCalled();
@@ -73,7 +73,7 @@ it('overlaps the first downloads with physics and layout, waits before placement
   expect(survey.mock.invocationCallOrder[1]).toBeLessThan(pictures.mock.invocationCallOrder[1]);
   expect(motorway).toHaveBeenCalledExactlyOnceWith(CAR_ORDER);
   expect(models).toHaveBeenCalledExactlyOnceWith(['shiden']);
-  expect(pictures).toHaveBeenLastCalledWith(COURSES.autobahn, 1, true);
+  expect(pictures).toHaveBeenLastCalledWith(COURSES.autobahn, 1, true, null);
   expect(verge).toHaveBeenCalledOnce();
   await game.switchCourse('oboro-downhill');
   expect(game.scenery).toBe(first);
@@ -88,7 +88,7 @@ it('overlaps the first downloads with physics and layout, waits before placement
   expect(game['garageOccluders']).toBeNull();
   await game.switchCourse('oboro-downhill');
   expect(game.scenery).not.toBe(first);
-  expect(pictures).toHaveBeenLastCalledWith(COURSES['oboro-downhill'], 1, true);
+  expect(pictures).toHaveBeenLastCalledWith(COURSES['oboro-downhill'], 1, true, null);
   await game.switchCourse('kirifuri-lakeside');
   expect(motorway).toHaveBeenCalledOnce(); // no parked cars on medium
   game.quality.surfaceDetail = 2;
