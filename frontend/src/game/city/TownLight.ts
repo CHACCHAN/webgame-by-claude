@@ -58,8 +58,6 @@ interface Card {
  * each tile (`LightFacts`), so that asking for one costs the page nothing.
  */
 export class TownLight {
-  /** live: what the shaders read (`render/townLight.ts`) */
-  readonly numbers = townLight;
   private readonly workers: { worker: Worker; busy: number }[] = [];
   private readonly places = new Map<string, Place>();
   /** by a tile's slot in the texture: whose light lies there */

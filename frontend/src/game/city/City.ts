@@ -1,3 +1,4 @@
+import { BOARDS } from './boardLook';
 import * as THREE from 'three';
 import type { ComputeNode } from 'three/webgpu';
 import { RELEASED } from '../release';
@@ -163,7 +164,7 @@ export class City {
   /** the time of day the signals go by (ms since 1970): the free mode's players share the server's */
   clock: () => number = Date.now;
   /** live numbers for a probe */
-  readonly tune = { light: cityLight, fronts: FRONTS, sheen: SHEEN, facade: FACADE, indoor: INDOOR, town: townLight, truer: TRUER };
+  readonly tune = { light: cityLight, fronts: FRONTS, sheen: SHEEN, facade: FACADE, indoor: INDOOR, town: townLight, truer: TRUER, boards: BOARDS };
   /** told what keeps the rain off (the ceilings of the tunnels that are here) and which lamps it falls past, whenever that changes */
   onCovers: (covers: Float32Array, lamps: SceneryResult['lamps']) => void = () => {};
   private covered = '';
