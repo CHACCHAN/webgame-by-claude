@@ -589,7 +589,11 @@ def paint(name, P, above=True):
     roots = near ** 2 * (.40 + .42 * hairs).clip(0, .8) * (g > -.02)
     behind = spot(np.abs(th) - 1.66, .22) * within(np.abs(g + .006) - .034, .004)
     old = step(.7, .9, a)
-    ink.bright *= 1 - .30 * grown * (1 - behind) * (1 - old)
+    # (on an old man's crown it is skin: painted grey it looked like a bathing cap)
+    grown = grown * (1 - .85 * old * np.maximum(step(2.0, 1.2, np.abs(th)) * step(.035, .065, g), step(.085, .125, g)))
+    roots = roots * (1 - .7 * old)
+    # (as dark as it lies under what is combed over it: lighter it was a band round the forehead)
+    ink.bright *= 1 - .60 * grown * (1 - behind) * (1 - old)
     ink.b = np.maximum(ink.b, np.maximum(grown * ((.97 + .03 * hairs) * (1 - old) + (.42 + .22 * hairs) * old), roots * (1 - .5 * old)) * (1 - behind) * skin)
     return ink
 
