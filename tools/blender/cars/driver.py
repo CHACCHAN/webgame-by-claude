@@ -23,7 +23,7 @@ from cast import cone, egg, smax, smin, unit  # noqa: E402
 
 LOOKS = {
     'd_skin': ('#b98a6d', 0.55, 0.0), 'd_lip': ('#a87663', 0.50, 0.0), 'd_hair': ('#15120f', 0.55, 0.0), 'd_eye': ('#1a1512', 0.25, 0.0),
-    'd_coat': ('#2a2f3a', 0.85, 0.0), 'd_trouser': ('#1d1f24', 0.92, 0.0), 'd_belt': ('#0c0c0d', 0.70, 0.0), 'd_shirt': ('#b9bab6', 0.90, 0.0),
+    'd_coat': ('#2a2f3a', 0.85, 0.0), 'd_trouser': ('#1d1f24', 0.92, 0.0), 'd_belt': ('#0c0c0d', 0.70, 0.0), 'd_shirt': ('#999b97', 0.90, 0.0),
 }
 #: what he wears in which car
 COATS = {'shiden': '#2a2f3a', 'r34': '#1b1c20', 'hayate': '#33463a', 'raijin': '#4b4238', 's15': '#5b5e63', 'supra': '#1f2b46', 'su7': '#8d8a82', 'u9': '#17181a', 'cybertruck': '#4d4a3d'}
@@ -58,10 +58,9 @@ def sit(soup, seat, wheel, roof, coat='d_coat', head_clear=0.055):
         U, F = np.array([0, math.cos(a), -math.sin(a)]), np.array([0, math.sin(a), math.cos(a)])
         neck = H + U * 0.500 + F * 0.004
         M = neck + np.array([0, 0.118, 0.036])                                # the middle of the head: held upright
-        if M[1] + 0.117 <= over:
+        if M[1] + 0.131 <= over:
             break
-    print('DRIVER leans %.0f degrees in a seat of %.0f, his crown %.0f mm under the lining' % (lean, recline, (over + head_clear - M[1] - 0.117) * 1000))
-    side = lambda s: X * s
+    print('DRIVER leans %.0f degrees in a seat of %.0f, his crown %.0f mm under the lining' % (lean, recline, (over + head_clear - M[1] - 0.131) * 1000))
 
     def add(mat, f, lo, hi, step, name, tris):
         p, n, t = c.skin(f, lo, hi, step)
@@ -99,30 +98,70 @@ def sit(soup, seat, wheel, roof, coat='d_coat', head_clear=0.055):
             d = smin(d, cone(q, (s * 0.060, 0.470, -0.006), (s * 0.160, 0.436, 0.004), 0.052, 0.058), 0.050)
         return d
 
-    def jacket(P):
+    def cloth(P):
         d = torso(P)
         q = np.stack([P[:, 0] - x, (P - H) @ U, (P - H) @ F], 1)
         d = d - fold(P, 0.55, 0.0020) * np.clip((0.40 - q[:, 1]) / 0.2, 0, 1)
-        # the stand collar, open in front
-        ring = c.ring(P, neck - U * 0.012 + F * 0.002, unit(U + F * 0.22), 0.0640, 0.0110)
-        ring = np.minimum(ring, c.ring(P, neck + U * 0.010 + F * 0.004, unit(U + F * 0.22), 0.0655, 0.0095))
-        d = smin(d, ring, 0.014)
+        # Compression below the armhole and at the belt, stretched up to the shoulder.
+        crease = q[:, 1] - .47 * np.abs(q[:, 0]) - .27
+        d += .006 * np.exp(-(crease / .020)**2) * np.clip(q[:, 2] / .08, 0, 1)
+        return d
+
+    def jacket(P):
+        d = cloth(P)
         for s, sh, el, wr in arms:
             cuff = wr + unit(el - wr) * 0.030
             near = np.exp(-(np.linalg.norm(P - el, axis=1) / 0.10) ** 2) + 0.35
-            arm = smin(cone(P, sh, el, 0.0640, 0.0520), cone(P, el, cuff, 0.0520, 0.0400), 0.030) - fold(P, 1.0, 0.0030) * near
+            along = (P - el) @ unit(cuff - el) + .24 * ((P - el) @ U)
+            wrinkles = .004 * np.sin(117 * along) * np.exp(-((along - .045) / .069)**2)
+            arm = smin(cone(P, sh, el, 0.0640, 0.0520), cone(P, el, cuff, 0.0520, 0.0400), 0.030)
+            arm -= fold(P, .93, .0024) * near + wrinkles
             d = smin(d, arm, 0.040)
         return smax(d, -(cone(P, neck - U * 0.02, neck + U * 0.10, 0.0520, 0.0600)), 0.004)
 
     lo = np.min([H - (0.30, 0.10, 0.20)] + [np.minimum(e, w) - 0.08 for _, _, e, w in arms], 0)
     hi = np.max([neck + (0.30, 0.05, 0.16)] + [np.maximum(e, w) + 0.08 for _, _, e, w in arms], 0)
-    add(coat, jacket, lo, hi, 0.0085, 'coat', 1700)
+    add(coat, jacket, lo, hi, 0.0085, 'coat', 1610)
 
-    # the belt: over the outer shoulder to the inner hip
-    s = 1.0 if x > 0 else -1.0
-    a, b = H + U * 0.470 + X * s * 0.105, H + U * 0.020 - X * s * 0.170
-    n = unit(np.cross(unit(b - a), F))
-    add('d_belt', lambda P: smax(smax(torso(P) - 0.0085, np.abs((P - a) @ n) - 0.0235, 0.001), np.maximum(-((P - H) @ F) - 0.02, 0.012 - ((P - H) @ U)), 0.001), H + (-0.24, -0.02, -0.20), neck + (0.24, 0.04, 0.22), 0.0065, 'belt', 260)
+    # Continuous finished edges. The shoulder belt lies on the cloth, never
+    # over the steering arm. Cast from the chest plane to the front surface.
+    def strip(mat, group, sections):
+        p, t = driver_head.grid(np.asarray(sections))
+        driver_head.add(soup, H, np.array([X, U, F]), mat, group, p, t, scale=1.)
+
+    def front(lateral, rise, depth):
+        z = np.zeros_like(rise)
+        base = H + lateral[:, None] * X + rise[:, None] * U
+        for _ in range(14):
+            z -= cloth(base + z[:, None]*F)
+        return np.column_stack([lateral, rise, z + depth])
+
+    # Stand collar and a pale inner facing, lower at the throat than at the nape.
+    a = np.linspace(.22, 2*math.pi - .22, 21)
+    def edge(r, h):
+        return np.column_stack([r*np.sin(a), h - .018*np.cos(a), r*np.cos(a) + .004])
+    strip(coat, 'coat', [edge(.082, .423), edge(.074, .499), edge(.068, .519), edge(.059, .517), edge(.052, .47)])
+    strip('d_shirt', 'coat', [edge(.057, .465), edge(.055, .516), edge(.049, .517)])
+    u = np.linspace(.018, .453, 16)
+    zip_edge = [front(np.full_like(u, dx), u, dz) for dx, dz in
+                ((-.006, .002), (-.0013, .005), (.0013, .005), (.006, .002))]
+    # A field of rows along U, each row across the tape.
+    for i, mat in enumerate(('d_belt', 'd_shirt', 'd_belt')):
+        strip(mat, 'coat', np.stack(zip_edge[i:i+2], 1))
+
+    s = 1 if x > 0 else -1
+    up = np.linspace(.018, .476, 26)
+    across = s * (-.142 + (up - .018) * .565)
+    belt = [front(across + offset*.87, up - s*offset*.49, lift)
+            for offset, lift in ((-.024, .005), (-.022, .010), (0, .012), (.022, .010), (.024, .005))]
+    # Follow the roll over the trapezius to the seat back.
+    belt = np.stack(belt, 1)
+    turn = np.array([(.502, .028), (.523, .001), (.523, -.038), (.470, -.112)])
+    over = np.tile(belt[-1:], (len(turn), 1, 1))
+    over[:, :, 0] += s * np.linspace(.006, .066, len(turn))[:, None]
+    over[:, :, 1] = turn[:, 0, None] + np.array([-.004, -.001, 0, -.001, -.004])
+    over[:, :, 2] = turn[:, 1, None]
+    strip('d_belt', 'belt', np.concatenate((belt, over)))
 
     # ---- hands round the rim
     def hand(P):
@@ -153,4 +192,4 @@ def sit(soup, seat, wheel, roof, coat='d_coat', head_clear=0.055):
             leg = smin(cone(P, hip, knee, 0.0880, 0.0640), cone(P, knee, foot, 0.0640, 0.0480), 0.030)
             d = np.minimum(d, leg - fold(P, 0.7, 0.0030))
         return d
-    add('d_trouser', legs, H + (-0.30, -0.20, -0.10), H + (0.30, 0.34, 0.62), 0.0110, 'legs', 420)
+    add('d_trouser', legs, H + (-0.30, -0.20, -0.10), H + (0.30, 0.34, 0.62), 0.0110, 'legs', 342)

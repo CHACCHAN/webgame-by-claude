@@ -13,8 +13,8 @@ import numpy as np
 # Closer rows at the chin, nostrils and eye socket. Do not cut holes for
 # the features: the nose, cheeks and the bridge are in the same surface.
 SECTIONS = np.array([
-    (-112,  9, 61,  54,  46), (-108, 24, 73,  45,  25), (-100, 36, 78,  31,   0),
-    (-89, 46, 79,  19, -20), (-78, 53, 76,   9, -42), (-69, 57, 78,   4, -54),
+    (-112,  8, 58,  52,  44), (-108, 24, 69,  43,  22), (-100, 37, 76,  30,   0),
+    (-89, 48, 77,  19, -20), (-78, 54, 76,   9, -42), (-69, 57, 78,   4, -54),
     (-62, 60, 79,   1, -60), (-54, 62, 80,  -2, -69), (-47, 65, 79,  -4, -76),
     (-41, 67, 78,  -6, -80), (-38, 68, 78,  -7, -82), (-34, 69, 78,  -8, -84),
     (-30, 70, 78,  -9, -87), (-24, 72, 78, -10, -91), (-16, 73, 79, -11, -94),
@@ -32,12 +32,12 @@ def feature(x, y):
     def bump(cx, cy, w, h):
         return np.exp(-((u - cx) / w)**2 - ((y - cy) / h)**2)
 
-    hollow = -6.3 * bump(31, 5, 20, 10) - 1.9 * bump(31, -8, 16, 5)
+    hollow = -7.0 * bump(31, 5, 20, 10) - 1.9 * bump(31, -8, 16, 5)
     cheek = 4.4 * bump(42, -18, 22, 18) - 1.6 * bump(48, -46, 13, 15)
     root = 4.6 * bump(25, 18, 22, 8) + 4.1 * bump(0, 10, 13, 19)
-    bridge = 13 * bump(0, -16, 9, 22) + 16 * bump(0, -31, 9, 8)
-    wing = 9.8 * bump(12, -33, 6, 6) - 2.1 * bump(19, -34, 3, 7)
-    lips = 2.4 * bump(0, -56, 21, 11) - 1.3 * bump(0, -46, 3, 7)
+    bridge = 11.5 * bump(0, -16, 9, 24) + 13.4 * bump(0, -30, 10.5, 9)
+    wing = 9.6 * bump(12, -33, 6.4, 6.8) - 2.1 * bump(19, -34, 3, 7)
+    lips = 2.4 * bump(0, -56, 22, 12) - 1.3 * bump(0, -46, 3, 7)
     crease = -1.4 * bump(20 - (y + 35) * .37, -48, 4.5, 16)
     return hollow + cheek + root + bridge + wing + lips + crease
 
@@ -63,8 +63,8 @@ def grid(points, wrap=False, reverse=False):
     return points.reshape(-1, 3), faces[:, ::-1] if reverse else faces
 
 
-def add(soup, centre, axes, mat, name, points, faces):
-    points = centre + points @ axes * .001
+def add(soup, centre, axes, mat, name, points, faces, scale=.001):
+    points = centre + points @ axes * scale
     a, b, c = points[faces].transpose(1, 0, 2)
     normals = np.zeros_like(points)
     f = np.cross(b - a, c - a)
@@ -98,7 +98,7 @@ def head(soup, centre, axes):
         add(soup, centre, axes, mat, name, *grid(np.asarray(rows), wrap, reverse))
 
     half = np.arcsin(np.array([0, 5, 9, 13, 18, 24, 31, 38, 45, 52, 59, 65, 69, 72]) / 72)
-    angles = np.r_[-half[:0:-1], half, np.linspace(np.pi/2, 1.5*np.pi, 10)[1:-1]]
+    angles = np.r_[-half[:0:-1], half, np.linspace(np.pi/2, 1.5*np.pi, 8)[1:-1]]
     skull = surface(angles[None, :], SECTIONS[:, :1])
     p, t = grid(skull, wrap=True)
     # Cap each pole. Hide the seam inside the hair and under the chin.
@@ -118,7 +118,7 @@ def head(soup, centre, axes):
         for k, rise in ((1, -7), (.97, 3), (.83, 6), (.64, 3), (.39, -1), (.05, -3)):
             y = k * (29*np.sin(a) + 2*np.cos(a)) - 7
             z = k * (15*np.cos(a) - 4*np.sin(a)) - 11
-            ear.append(np.stack([s*(74 + rise + .14*(z + 11) + .06*y), y, z], 1))
+            ear.append(np.stack([s*(74 + rise + .14*(z + 11) + .035*y), y, z], 1))
         put('d_skin', 'head', ear, True, reverse=s > 0)
 
         def eyelid(u, fraction, rise):
@@ -137,15 +137,15 @@ def head(soup, centre, axes):
 
         def brow(u, edge):
             h = 18 + 3 * math.sin(math.pi * u) - 1.4*u + .65*s
-            return s * (14 + 38*u), h + edge * (1.8 + 1.2 * math.sin(math.pi*u) - 1.55*u), 1.08
+            return s * (14 + 38*u), h + edge * (1.4 + 1.1 * math.sin(math.pi*u) - 1.28*u), 1.08
         stroke('d_hair', 'brows', [[brow(u, edge) for u in np.linspace(0, 1, 10)] for edge in (-1, 1)])
         stroke('d_eye', 'mouth', [[(s*(10 + 3.2*u), -36.5 + u + d*(1.25 - u*u), .85)
                                   for u in np.linspace(-1, 1, 6)] for d in (-1, 1)])
 
     def lip(u, row):
         t = 1 - .966*u*u
-        y = -57 + u*u + .6*u
-        height = (-5.2, -2.1, -.34, .34, 2.5, 4.4 - 1.4*math.exp(-60*u*u))[row]
+        y = -57 + .4*u*u + .5*u + .45*math.sin(2*math.pi*u)
+        height = (-5.3, -2.1, -.35, .35, 2.3, 4.6 - 1.4*math.exp(-60*u*u))[row]
         return 25*u, y + t*height, .45 + t*(0, 2.5, .84, .84, 2.25, 0)[row]
     mouth = [[lip(u, r) for u in np.linspace(-1, 1, 15)] for r in range(6)]
     stroke('d_lip', 'mouth', mouth[:3])
@@ -155,7 +155,7 @@ def head(soup, centre, axes):
     # Taper to the temples and nape. The part is off centre, so the front
     # locks spend longer sweeping across one side than the other.
     def crop(a, t):
-        phase = a + .28 * t
+        phase = a + .64 * t
         edge = np.interp(abs(a), [0, .5, .96, 1.20, 1.32, 1.62, 1.89, 2.20, math.pi],
                          [66, 62, 43, -6, 13, 24, 14, -41, -59])
         edge += (2.2*np.sin(a*19) + 3*np.sin(a*11) + 5*np.sin(a*4 + .6)) * np.clip(1.6 - abs(a), 0, 1)
@@ -166,18 +166,20 @@ def head(soup, centre, axes):
         normal = points - root
         normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
         part = np.exp(-((a - .45)/.11)**2)
-        height = (5 + 6*t + (2.4*np.sin(phase*26 - t*4) + 2*np.sin(phase*11) - 6*part) * (1-t))
+        height = (4.5 + 6.5*t + (2.8*np.sin(a*17 + t*2) + 2.4*np.sin(a*8) - 7*part) * (1-t*t))
         height = np.where(t == 0, -2., height)
         return points + normal * height[..., None]
     a = np.linspace(-math.pi, math.pi, 42, endpoint=False)
     hair = [crop(a, t) for t in (0., .025, .07, .14, .26, .43, .62, .81, .98)]
-    put('d_hair', 'hair', hair, True)
+    p, t = grid(np.asarray(hair), wrap=True)
+    cap = np.array([(0, i, i + 1) for i in range(1, len(a) - 1)])
+    add(soup, centre, axes, 'd_hair', 'hair', p, np.vstack((t, cap + len(p) - len(a))))
     # Short, pointed locks break the hairline. Their roots lie within the cap.
     for i, angle in enumerate(np.linspace(-1., .98, 16)):
-        bend = -.09 if angle > .45 else .15
+        bend = -.115 if angle > .45 else .07
         tip = crop(np.array([angle]), 0.)[0] + np.array([0, -6 - 4*math.sin(i*4), 2.6])
         lock = []
-        for t, w, up in ((0., .014, .0), (.065, .076, 1.8), (.17, .082, 1.4), (.34, .053, -2.)):
+        for t, w, up in ((0., .014, .0), (.055, .068, 1.8), (.21, .085, 2.3), (.41, .05, -3.5)):
             q = angle + t * bend * 3 + w*np.arange(-1, 2)
             pts = crop(q, t)
             if not t:
