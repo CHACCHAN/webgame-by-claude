@@ -35,6 +35,10 @@ SIZES = {'seat': (384, 96), 'leg': (200, 384), 'skirt': (448, 240)}
 SLIM = {'slacks': .52, 'jeans': .55, 'wide': .82, 'tapered': .55, 'slim': .80, 'straight': .70, 'flow': .90}
 
 
+#: m a very wide leg is shorter by than it was cut
+SHORTER = {'flow': .030, 'wide': .010}
+
+
 def slim(v, leg, sex, kind):
     """a leg's cloth taken in evenly towards the leg, its folds left as deep as they fell: it stood off all round, and everybody walked in sacks"""
     from people_fit import blur
@@ -55,6 +59,11 @@ def slim(v, leg, sex, kind):
     in_ = np.minimum(even * (1 - SLIM.get(kind, .7)) * w, np.maximum(off - .006, 0))
     v = v.copy()
     v[G] = at + (p - at) * ((best - in_) / np.maximum(best, 1e-6))[..., None]
+    if kind in SHORTER:
+        # (so wide a leg lay on the ground all round: the shoe looks out before it)
+        low = v[leg, 1].min()
+        up = SHORTER[kind] * np.clip((j['knee'][1] - v[:, 1]) / (j['knee'][1] - low), 0, 1)
+        v[:, 1] += up
     return v
 
 

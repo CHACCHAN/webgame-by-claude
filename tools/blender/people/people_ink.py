@@ -78,13 +78,14 @@ def along_arm(sex, p):
     return s[d.argmin(1)]
 
 
-def arm_weights(sex):
+def arm_weights(sex, short=False):
+    """`short`: a sleeve that ends over the elbow hangs from the upper arm alone, whatever the forearm does"""
     def f(p):
         s = along_arm(sex, p)
         hand = step(1.88, 2.06, s)
         # (a corner outside, where the elbow is, and a wider bend in its crook)
         out = step(.020, -.030, p[:, 2] - np.interp(s, [0, 1, 2], [B.JOINTS[sex][k][2] for k in ('shoulder', 'elbow', 'wrist')]))
-        fore = step(.80 + .10 * out, 1.18 - .08 * out, s) * (1 - hand)
+        fore = step(.80 + .10 * out, 1.18 - .08 * out, s) * (1 - hand) * (not short)
         inner = (1 - step(-.18, .26, s)) * .9 + .55 * step(.0, -.045, p[:, 0] - B.JOINTS[sex]['shoulder'][0]) * (1 - step(.15, .45, s))
         chest = np.clip(inner, 0, 1)
         return shares(CLASS['arm'], (CHEST, chest), (UPPER, np.clip(1 - chest - fore - hand, 0, 1)), (FORE, fore), (HAND, hand))

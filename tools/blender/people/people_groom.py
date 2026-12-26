@@ -175,7 +175,9 @@ def flow(kind, P, N, th, g, o):
         # from the parting to the sides, and then it hangs
         hang = (step(.090, .040, g) * step(.70, 1.20, A))[:, None]
         round_y = np.stack([np.cos(th), 0 * th, -np.sin(th)], -1) * np.sign(th)[:, None]
-        f = (1 - hang) * ((X * s * .6 + round_y * .5) + round_ * .45 * step(.0, .05, far)[:, None] - Y * .12) + hang * (-Y - Z * .10 * step(2.2, 1.2, A)[:, None] * step(-.02, .03, g)[:, None])
+        # (over the brow it goes along the hairline, not out over it: there it would end as a cap's edge)
+        brow = (step(1.35, .85, A) * step(.040, .066, g))[:, None]
+        f = (1 - hang) * ((X * s * (.6 + .4 * brow) + round_y * .5) + round_ * .45 * (1 - .9 * brow) * step(.0, .05, far)[:, None] - Y * (.12 + .28 * brow)) + hang * (-Y - Z * .10 * step(2.2, 1.2, A)[:, None] * step(-.02, .03, g)[:, None])
     elif kind == 'back':
         # drawn back to where it is tied
         pole = mid + o['pole']

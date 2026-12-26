@@ -94,7 +94,7 @@ HAIR = {
     'w:tied': dict(low=-.062, open=[(-.062, 2.60), (-.030, 2.10), (.008, 1.98), (.024, 1.90), (.032, 1.44)] + OVER_EAR[5:], g=(-.06, -.02, .03, .07, .11, TOP), front=(.002, .003, .004, .006, .011, .014), side=(.002, .004, .006, .008, .012, .014), back=(.004, .007, .010, .013, .014, .014), locks=(34, .0022), tuft=(.070, .0018), seed=8, tail='pony', thins=.018, part=.32),
     'w:bun': dict(low=-.062, open=[(-.062, 2.60), (-.030, 2.10), (.008, 1.98), (.024, 1.90), (.032, 1.44)] + OVER_EAR[5:], g=(-.06, -.02, .03, .07, .11, TOP), front=(.002, .003, .005, .008, .014, .017), side=(.002, .004, .007, .010, .015, .017), back=(.004, .007, .010, .014, .017, .017), locks=(30, .0022), tuft=(.070, .0018), seed=9, tail='bun', thins=.018),
     'w:perm': dict(low=-.088, open=[(-.088, 1.95), (-.05, 1.50), (-.02, 1.22), (.02, 1.08), (.039, .97), (.049, .88), (.057, .77), (.064, .56), (.069, .30), (.071, .0)], g=(-.09, -.02, .03, .07, .11, TOP), front=(.008, .012, .016, .022, .032, .034), side=(.010, .022, .028, .032, .034, .034), back=(.010, .022, .031, .035, .035, .034), locks=(11, .0060), tuft=(.040, .0050), seed=10, curls=1, ends=(.016, .010)),
-    'm:cap': dict(low=-.082, open=[(-.082, 2.42), (-.045, 2.12), (.008, 2.00), (.018, 1.90), (.024, 1.55), (.029, 1.1), (.033, .6), (.035, .0)], g=(-.08, -.02, .03, .07, .11, TOP), front=(.004, .004, .008, .016, .022, .024), side=(.001, .005, .011, .016, .022, .024), back=(.001, .006, .014, .018, .023, .024), locks=(17, .0018), seed=11, tail='visor', cap=.036),
+    'm:cap': dict(low=-.082, open=[(-.082, 2.42), (-.045, 2.12), (.008, 2.00), (.018, 1.90), (.028, 1.55), (.038, 1.1), (.0425, .6), (.045, .0)], g=(-.08, -.02, .03, .07, .11, TOP), front=(.004, .004, .008, .016, .022, .024), side=(.001, .005, .011, .016, .022, .024), back=(.001, .006, .014, .018, .023, .024), locks=(17, .0018), seed=11, tail='visor', cap=.0375),
     'w:beanie': dict(low=-.160, open=[(-.160, 1.10), (-.10, .86), (-.03, .86), (.018, .94), (.028, .74), (.035, .45), (.038, .0)], g=(-.16, -.06, .02, .05, .11, TOP), front=(.010, .010, .010, .016, .022, .036), side=(.016, .018, .020, .024, .026, .036), back=(.020, .022, .024, .026, .030, .038), locks=(12, .0030), seed=12, falls=.9, cap=.036, knit=1, ends=(.018, .022)),
 }
 
@@ -166,7 +166,7 @@ def hair(name):
     cap = q.get('cap')
     hat = None
     if cap:
-        edge = .10 * np.arctan2(cap + .003 * np.cos(th), .0885 + .0165 * np.cos(th) ** 2) if not q.get('knit') else cap + .004 * np.cos(th)
+        edge = .10 * np.arctan2(cap + .0105 * np.cos(th), .0885 + .0165 * np.cos(th) ** 2) if not q.get('knit') else cap + .004 * np.cos(th)
         hat = step(-.002, .002, g - edge)
         smooth_ = skin + K.curve([0, .06, TOP], [.007, .0125, .0145] if not q.get('knit') else [.013, .020, .042])(np.clip(g, 0, TOP))
         if not q.get('knit'):
@@ -286,7 +286,9 @@ GROOM = {
     'w:bob': [(294, dict(flow='fall', part=.0, where=HANGS, long=lambda th, g: .24 + 0 * g, wide=.0152, turn=.07, tuft=.5, lift=.002, rise=.020, ends=([(0, -.02), (.8, -.108), (1.2, -.112), (2.2, -.116), (np.pi, -.112)], .007))),
               (62, dict(flow='fringe', where=zone(0, .62, .071, .100, .05), long=lambda th, g: .11 + 0 * g, wide=.0122, turn=.08, tuft=.4, lift=.0, rise=.012, depth=(.7, 1.05), ends=([(0, .026), (.55, .024), (.80, .010), (1.2, -.01), (np.pi, -.01)], .0045), out=BROW, drop=.35)),
               (44, dict(few=1, flow='fall', part=.0, where=HANGS, long=lambda th, g: .23 + 0 * g, wide=.0146, turn=.14, tuft=.6, lift=.006, rise=.016, depth=(.98, 1.12), ends=([(0, -.02), (.8, -.112), (1.2, -.116), (np.pi, -.120)], .008)))],
-    'w:medium': [(342, dict(flow='fall', part=.24, where=HANGS, long=lambda th, g: .33 + 0 * g, wide=.0165, turn=.09, tuft=.6, lift=.003, rise=.018, wave=(.0035, .10), ends=([(0, -.05), (.8, -.155), (1.2, -.160), (1.8, -.150), (2.4, -.185), (np.pi, -.190)], .012))),
+    'w:medium': [(312, dict(flow='fall', part=.24, where=HANGS, long=lambda th, g: .33 + 0 * g, wide=.0165, turn=.09, tuft=.6, lift=.003, rise=.018, wave=(.0035, .10), ends=([(0, -.05), (.8, -.155), (1.2, -.160), (1.8, -.150), (2.4, -.185), (np.pi, -.190)], .012))),
+                 # (some shorter ones frame the face)
+                 (30, dict(flow='parted', part=.24, where=zone(0, .80, .068, .104, .04), long=lambda th, g: .185 + 0 * g, wide=.0128, turn=.12, tuft=.5, lift=.004, rise=.012, depth=(.8, 1.1), ends=([(0, .020), (.5, .004), (.8, -.040), (1.1, -.066), (1.4, -.080), (np.pi, -.08)], .016), out=BROW, drop=.30)),
                  (58, dict(few=1, flow='fall', part=.24, where=HANGS, long=lambda th, g: .33 + 0 * g, wide=.0146, turn=.16, tuft=.8, lift=.008, rise=.014, wave=(.005, .09), depth=(.98, 1.15), ends=([(0, -.05), (.8, -.160), (1.2, -.168), (1.8, -.158), (2.4, -.190), (np.pi, -.196)], .012)))],
     'w:long': [(316, dict(flow='fall', part=.0, where=HANGS, long=lambda th, g: .47 + 0 * g, wide=.0171, turn=.05, tuft=.4, lift=.002, rise=.020, ends=([(0, -.05), (.8, -.20), (1.3, -.28), (1.9, -.315), (np.pi, -.325)], .014))),
                (34, dict(few=1, flow='fringe', where=zone(0, .56, .071, .092, .05), long=lambda th, g: .10 + 0 * g, wide=.0134, turn=.12, tuft=.4, lift=.0, rise=.012, depth=(.7, 1.05), ends=([(0, .027), (.5, .023), (.80, .004), (1.2, -.02), (np.pi, -.02)], .006), out=BROW, drop=.35)),
@@ -319,12 +321,12 @@ def tail(sex, kind, seed):
     if kind == 'visor':
         # a stiff leaf round its middle (as a telephone: the rays go out in its own plane), bowed down to its sides: it leaves
         # the cap from temple to temple, 7 cm deep, its corners round
-        mid, ahead, up = h0 + (0, .0440, .096), unit(np.array([0, -.12, 1.0])), unit(np.array([0, 1.0, .12]))
+        mid, ahead, up = h0 + (0, .0555, .095), unit(np.array([0, -.12, 1.0])), unit(np.array([0, 1.0, .12]))
 
         def r(v, u):
             th = u * 2 * np.pi - np.pi
-            deep = np.where(np.cos(th) > 0, .072, .046)
-            s = (np.abs(np.sin(th) / .080) ** 2.15 + np.abs(np.cos(th) / deep) ** 2.15) ** (-1 / 2.15)
+            deep = np.where(np.cos(th) > 0, .073, .046)
+            s = (np.abs(np.sin(th) / .077) ** 2.15 + np.abs(np.cos(th) / deep) ** 2.15) ** (-1 / 2.15)
             return s * np.interp(v, [0, .24, .76, 1], [0, 1, 1, 0])
 
         def way(v, u):

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { nextGrain } from '../../render/grain';
 import { PeopleView, type PeopleFiles } from './PeopleView';
 import { readFigures } from './figures';
 import type { Person } from './gait';
@@ -45,13 +46,32 @@ describe('how the people are drawn', () => {
     expect(view.count.drawn).toBe(0);
   });
 
+  it('fades somebody in and out only where frames are gathered: elsewhere he is there or not, never chequered', () => {
+    const view = made(), p = at(0, 153), coming = at(1, 20, { there: 0.4 }), here = at(2, 20, { there: 0.6 }), whole = () => LEVELS.flatMap((n) => records(view, n)).map((r) => [r[7], r[23]]);
+    view.update([p, coming, here], 1000, 1 / 60, camera);
+    expect(whole()).toEqual([[0, 1], [0, 1]]);
+    // … and does not come and go with every step at the edge: he goes at 160 m and comes at 150 m
+    for (const [far, seen] of [[159, 1], [161, 0], [158, 0], [151, 0], [149, 1], [155, 1]]) {
+      (p.z = p.far = far), view.update([p], 1000, 1 / 60, camera);
+      expect(view.count.drawn, `${far} m`).toBe(seen);
+    }
+    nextGrain(true);
+    (p.z = p.far = 157), view.update([p, coming], 1000, 1 / 60, camera);
+    expect(whole().length).toBe(2);
+    expect(whole().some(([lo, hi]) => lo > 0 && lo < 1 && hi === 1)).toBe(true);
+    expect(whole().some(([, hi]) => Math.abs(hi - 0.4) < 1e-6)).toBe(true);
+    nextGrain(false);
+  });
+
   it('draws who is in the picture, and lets who stands beside it throw his shadow into it', () => {
+    nextGrain(true);
     const view = made(), ahead = at(0, 20), beside = at(-20, 12), behind = at(0, -20), going = at(1, 20, { there: 0.4 }), gone = at(2, 20, { there: 0 });
     view.update([ahead, beside, behind, going, gone], 1000, 1 / 60, camera);
     expect(view.count.drawn).toBe(2);
     expect(records(view, 'people-shadow').map((r) => r[0])).toEqual([0]);
     view.update([at(-14.5, 12)], 1000, 1 / 60, camera);
     expect([view.count.drawn, view.count.casters]).toEqual([0, 1]);
+    nextGrain(false);
     // (whom nobody has seen yet costs nothing)
     expect(behind.drawn).toBeNull();
     expect(ahead.drawn).not.toBeNull();

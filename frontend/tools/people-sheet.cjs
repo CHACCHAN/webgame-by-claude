@@ -145,7 +145,10 @@ const SHEETS = {
       if (HERE && place !== last) (last = place), await go(place);
       await page.evaluate((v) => ((window.__fov = v), window.__game.camera.updateProjectionMatrix()), fov || +(process.env.FOV || 0));
       await page.evaluate(pose, [rows, place, YAW, up]);
+      // (as many frames as the anti-aliasing over time needs to forget who stood there before, however slow the machine is just now)
+      const since = await page.evaluate(() => window.__game.city.people.view.frame);
       await page.waitForTimeout(1500);
+      await page.waitForFunction((n) => window.__game.city.people.view.frame > n + 48, since, { timeout: 15000 }).catch(() => {});
       const [times, moved] = (process.env.SERIES || '0').split(':'), many = !moved || moved.split(',').includes(name) ? +times : 0;
       if (many) await page.evaluate(([c, s]) => {
         const g = window.__game, spy = g.spy, go = () => g.spy === spy && ((spy.from.x += c / 40), (spy.from.z -= s / 40), (spy.at.x += c / 40), (spy.at.z -= s / 40), requestAnimationFrame(go));

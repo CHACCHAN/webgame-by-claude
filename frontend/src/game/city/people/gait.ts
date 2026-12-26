@@ -98,6 +98,8 @@ export class Gait {
   head = 0;
   /** 0 … 1: he looks at a telephone (it is in his hand, and lit) */
   phone = 0;
+  /** rad he looks aside by himself: nobody holds his head still for long */
+  glance = 0;
 
   /** what is shown of him walking and standing, and what ought to be */
   private walks: Pose;
@@ -207,6 +209,13 @@ export class Gait {
     (this.left = from.left + 4096 * to.left), (this.right = from.right + 4096 * to.right), (this.head = from.head + 4096 * to.head);
     const reads = this.moves.head.phone;
     this.phone = (from.head === reads ? 1 - mix : 0) + (to.head === reads ? mix : 0);
+    // ---- every few seconds he looks somewhere else, further round while he stands; half of the time ahead again
+    const t = now / 2.7 + 9 * this.calm, k = Math.floor(t), f = Math.min(1, (t - k) * 5.5), at = this.glances(k - 1);
+    this.glance = (at + (this.glances(k) - at) * f * f * (3 - 2 * f)) * (0.75 + 1.15 * (goesA ? (goesB ? 0 : mix) : 1)) * (1 - this.phone);
+  }
+  private glances(k: number) {
+    const d = roll(k, this.who.id, 0x5a);
+    return d < 0.46 ? 0.1 * (d - 0.23) : 1.3 * (d - 0.73);
   }
   /** nobody saw him for a while: he does at once what he ought to be doing by now */
   forget() {

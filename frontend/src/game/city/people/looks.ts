@@ -60,7 +60,7 @@ function draw<T>(list: Bag<T>, r: number): T {
 const even = <T>(list: readonly T[]): Bag<T> => list.map((q) => [q, 1] as const);
 
 // (skin as measured on faces, L* 52 … 71, most 61 … 67, not as it looks in a well lit photograph)
-const SKIN: Bag<string> = [['#c39a80', 5], ['#b88f74', 5], ['#cda68c', 2.6], ['#ab8066', 2.8], ['#9c7259', 1], ['#8a6750', 0.25], ['#6f4f3f', 0.15]];
+const SKIN: Bag<string> = [['#c09f89', 5], ['#bb9680', 5], ['#c7a893', 2.6], ['#b68d77', 2.8], ['#ac836c', 1], ['#9f765f', 0.25], ['#6f4f3f', 0.15]];
 /** what is redder in it: knuckles, finger tips */
 const BLOOD = '#a4564c', RED = 0.32;
 /** the faces there are (`tools/blender/people/people_head.py`): the young, those round forty, the old */

@@ -196,7 +196,8 @@ class Figure:
             q = np.stack(q, 1)
             lines.append(np.einsum('...ji,...nj->...ni', P[..., :3], q - P[:, None, :, 3]))
         r_ = np.interp(np.linspace(.2, 2, 37), [.3, .65, 1, 1.35, 1.7, 2], [.088, .076, .064, .062, .050, .040])
-        levels = np.linspace(hem, waist - .20, 8)
+        # (from a little under the hem: that is where a stretched leg reaches out furthest)
+        levels = np.linspace(hem - .04, waist - .20, 9)
         need = np.full((frames, 8), -1.0)
         for y in levels:
             h = np.full((frames, len(phi)), -9.0)
@@ -206,7 +207,7 @@ class Figure:
                 f = np.arange(frames)
                 c, on = b[f, k], far[f, k] < .06
                 h = np.maximum(h, np.where(on[:, None], c[:, :1] * np.sin(phi) + c[:, 2:] * np.cos(phi) + r_[k][:, None], -9))
-            fine = np.min(np.where(cos_[None] > .1, np.maximum(h, .06)[:, None] / np.maximum(cos_, .1)[None], 9), -1) + .012
+            fine = np.min(np.where(cos_[None] > .1, np.maximum(h, .06)[:, None] / np.maximum(cos_, .1)[None], 9), -1) + .017
             # (between two hinges the cloth goes with both: what reaches out there lifts them both)
             rho = fine[:, ::4].copy()
             for _ in range(4):
@@ -500,9 +501,9 @@ def clips(joints, sex):
         add(name, stride, speed, f.walk(stride, **more))
     add('run', 2.05 * k, 2.9, f.run(2.05 * k))
     add('stand', 0, 0, f.stand(.042 if m else .046, 4.5 if m else 6, sway=.004, twist=1.5))
-    add('wait', 0, 0, f.stand(.012, 1.0, ((.095, 0), (.095, .015)) if m else ((.060, .01), (.060, 0)), sway=.007, twist=1))
-    add('talk', 0, 0, f.stand(.030, 3.5, ((.11, .05), (.10, -.05)), sway=.006, twist=5, lean=1))
-    add('oldstand', 0, 0, f.stand(.012, 1.0, ((.10, .02), (.10, -.02)), sway=.007, stoop=10, bent=6))
+    add('wait', 0, 0, f.stand(.032, 2.8, ((.115, .02), (.100, -.02)), sway=.007, twist=2.5) if m else f.stand(.028, 3.6, ((.072, .025), (.066, -.02)), sway=.007, twist=3))
+    add('talk', 0, 0, f.stand(.036, 3.8, ((.11, .05), (.10, -.05)), sway=.007, twist=6, lean=1))
+    add('oldstand', 0, 0, f.stand(.022, 1.6, ((.10, .02), (.10, -.02)), sway=.008, twist=2, stoop=10, bent=6))
 
     for side in (1, -1):
         q = 0 if side > 0 else .5
@@ -519,7 +520,7 @@ def clips(joints, sex):
         for name in ('stand', 'wait', 'talk', 'oldstand'):
             put(name, **(dict(hang, flex=-8, bend=24) if name == 'oldstand' else hang))
         # what an arm does whatever the legs do
-        put('phone', flex=17 + .8 * wave(.3, 2), out=8, bend=94 + 1.2 * wave(.1, 2), inward=36, hand=-4, roll=58)
+        put('phone', flex=20 + .8 * wave(.3, 2), out=4 if m else 5, bend=93 + 1.2 * wave(.1, 2), inward=33, hand=-4, roll=58)
         put('pocket', flex=-15 + 3 * -go, out=19, bend=44 + 2 * wave(.2), inward=40, hand=8, roll=0)
         put('strap', flex=12 + 2 * -go, out=15, bend=138, inward=22, hand=15, roll=30)
         put('carry', flex=-1 - 5 * go, out=8.5, bend=7, inward=8, roll=4, swing=3.5 * wave(q + .12))

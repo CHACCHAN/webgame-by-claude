@@ -57,14 +57,14 @@ ROWS = {
     'bib': [list(range(0, 43, 3)), list(range(0, 43, 7)), [0, 21, 42], [0, 42]],
     'arm': [list(range(0, 41, 4)), [0, 10, 20, 30, 40], [0, 20, 40], [0, 40]],
 }
-SIZES = {'low': (448, 208), 'front_l': (112, 104), 'front_r': (112, 104), 'back': (208, 104), 'sleeve': (176, 224), 'collar': (48, 256), 'under': (40, 160), 'bib': (112, 128), 'arm': (64, 96)}
+SIZES = {'low': (448, 208), 'front_l': (112, 104), 'front_r': (112, 104), 'back': (208, 104), 'sleeve': (176, 224), 'collar': (48, 256), 'under': (40, 160), 'bib': (144, 176), 'arm': (64, 96)}
 
 #: the collar: kind, how far it stands up, how far from the neck's seam its leaf ends (behind, at the ends: a shirt's is folded down
 #: over its stand and ends just below the seam), the lapel's greatest width
 COLLARS = {
     'suit': ('lapel', .025, .036, .044, .078), 'coat': ('lapel', .036, .056, .060, .092), 'jacket': ('lapel', .024, .036, .038, .062), 'wcoat': ('lapel', .032, .058, .062, .092),
     'shirt': ('shirt', .034, .013, .056, 0), 'oxford': ('shirt', .032, .014, .060, 0), 'blouse': ('shirt', .024, .013, .043, 0),
-    'tee': ('band', .016, 0, 0, 0), 'knit': ('band', .022, 0, 0, 0), 'crop': ('band', .034, 0, 0, 0), 'hoodie': ('hood', .050, .090, .030, 0), 'parka': ('hood', .060, .100, .040, 0), 'blouson': ('stand', .046, 0, 0, 0),
+    'tee': ('band', .016, 0, 0, 0), 'knit': ('band', .022, 0, 0, 0), 'crop': ('band', .034, 0, 0, 0), 'hoodie': ('hood', .050, .150, .030, 0), 'parka': ('hood', .060, .165, .040, 0), 'blouson': ('stand', .046, 0, 0, 0),
 }
 
 
@@ -218,6 +218,21 @@ class Settled:
     def lit(self):
         """how open every point of the cloth is, among what is sewn on and the body"""
         self.ao = L.shade(self.v, self.n, [(self.v, self.q), self.skin_mesh, *self.extra])
+        # (an arm that hangs beside the trunk is elsewhere the next moment: its shade is not in the trunk's cloth, or it stays there
+        # as a stain with a light spot in it where the two touched)
+        arm = np.zeros(len(self.v), bool)
+        for tag in 'lr':
+            G = self.parts['sleeve_' + tag]
+            arm[G[int(.24 * len(G)):]] = True
+        ids = np.unique(np.concatenate([self.parts[k + t].ravel() for t in 'lr' for k in ('low_', 'front_', 'back_')]))
+        v, q = self.skin_mesh
+        J = [self.cut.stand[n] for n in ('shoulder', 'elbow', 'wrist', 'hand')]
+        p, bare = v * np.where(v[:, :1] < 0, -1, 1) ** np.array([1, 0, 0]), np.zeros(len(v), bool)
+        for k, (a, b) in enumerate(zip(J[:-1], J[1:])):
+            t = np.sum((p - a) * (b - a), -1) / np.sum((b - a) ** 2)
+            bare |= (t > (.3 if k == 0 else -.1)) & (t < (1.1 if k < 2 else 9)) & (np.linalg.norm(p - a - (b - a) * np.clip(t, 0, 2)[:, None], axis=-1) < .085)
+        rest = [(self.v, self.q[~arm[self.q].any(1)]), (v, q[~bare[q].any(1)]), *(self.extra[:-1] if self.t['end'] < 1.5 else self.extra)]
+        self.ao[ids] = L.shade(self.v[ids], self.n[ids], rest)
 
     def lifted(self):
         """how much of each point goes with the arm: at the armhole as the sleeve that is sewn there, over the panels less and less"""
@@ -347,18 +362,21 @@ def collar(g, rows=121, spec=None, rim=None, rays=None):
         m = step(.05, .95, np.clip(mid, 0, 1))
         # (its two ends meet before the throat, low and narrow)
         at_end = step(.0, .16, mid)
-        big = fall * (.32 + .68 * m) * (.40 + .60 * at_end)
+        big = fall * (.19 + .18 * m + .63 * step(.35, 1.0, np.clip(mid, 0, 1))) * (.40 + .60 * at_end)
         rise = rise * (.55 + .45 * at_end)
         o = unit(away * (1, 0, 1))
-        c = [p - o * .004, p + up * (rise * (.5 + .1 * m))[:, None] - o * .002, p + up * (rise * (.85 + .25 * m))[:, None] + o * (.15 * big)[:, None], p + up * (rise * (.75 + .25 * m))[:, None] + o * (.48 * big)[:, None],
-             p + up * (rise * (.15 - .10 * m))[:, None] + o * (.78 * big)[:, None], None, None]
-        c[5] = cross(rays, p, w, n, .82 * big) + n * (.016 * (.4 + .6 * m))[:, None]
-        c[6] = cross(rays, p, w, n, .52 * big) + n * .001
+        c = [p - o * .004, p + up * (rise * (.5 + .1 * m))[:, None] - o * .002, p + up * (rise * (.85 + .15 * m))[:, None] + o * np.minimum(.15 * big, .013)[:, None], None, None, None, None]
+        # (behind it is a bag that hangs down the back: thick where it is folded over, thinner to its lower edge)
+        thick = .024 + .012 * m
+        c[3] = cross(rays, p, w, n, .30 * big) + n * (1.10 * thick)[:, None] + up * (rise * (.30 - .16 * m))[:, None]
+        c[4] = cross(rays, p, w, n, .72 * big) + n * (.92 * thick)[:, None]
+        c[5] = cross(rays, p, w, n, 1.0 * big) + n * (.36 * thick)[:, None]
+        c[6] = cross(rays, p, w, n, .80 * big) + n * .001
         c = [x if i < 5 else blur3(x, 2.5) for i, x in enumerate(c)]
         kn = np.array([0, 2, 4, 6, 9, 12, 14]) / 14
         G = K.curve(kn, np.stack(c, 0).reshape(7, -1))(k).reshape(15, rows, 3).transpose(1, 0, 2)
         # (folds: it is cloth, not foam)
-        f = np.sin(np.linspace(0, 1, rows) * 34)[:, None] * np.sin(np.pi * k)[None] * .0022 + noise((rows, 15), (9, 3), 4) * .0025
+        f = np.sin(np.linspace(0, 1, rows) * 34)[:, None] * np.sin(np.pi * k)[None] * .0026 + noise((rows, 15), (9, 3), 4) * .0042
         G = G + L.strip(G)[..., :] * f[..., None] * np.sign(np.sum(L.strip(G) * (G - (neck + (0, .02, 0))), -1))[..., None]
     return G
 
@@ -531,7 +549,8 @@ def bib(g, tie, rows=43, cols=37):
     y0 = (t['button'] + SOLE - .035) if t['button'] else t['hem'] + SOLE + .035
     shirt = g.sex == 'm' and g.kind in ('suit', 'coat')
     y = np.linspace(y0, top if shirt else n[1] - .012, rows)
-    half = np.interp(y, o[:, 0] + SOLE, o[:, 1]) + .030
+    # (what is worn open swings aside: there the shirt goes on further under it)
+    half = np.interp(y, o[:, 0] + SOLE, o[:, 1]) + (.030 if t['button'] else .070)
     half = np.minimum(half, np.interp(y, [n[1] - .10, n[1] - .045, n[1] - .022, n[1] - .008, n[1] + .03], [.2, .092, .046, .0185, .0150] if shirt else [.2, .084, .077, .074, .072]))
     x = np.linspace(-1, 1, cols)[None] * half[:, None]
     Y = np.broadcast_to(y[:, None], x.shape)
@@ -539,12 +558,18 @@ def bib(g, tie, rows=43, cols=37):
         # (what is under a woman's jacket has a round neck)
         u = np.linspace(-1, 1, cols)
         Y = y0 + (top + (n[1] - .012 - top) * np.abs(u) ** 2.2 - y0) * np.linspace(0, 1, rows)[:, None]
+    elif not tie:
+        # (open at the throat, down to its second button)
+        u = np.clip(np.abs(x) / .030, 0, 1)
+        Y = y0 + (Y - y0) * (1 - (.046 * (1 - u)) / (top - y0))
     P = np.stack([x, Y, 0 * x], -1)
     d = C.Dummy(g.skin)
     hold = g.cut.dummy
     g.cut.dummy = d
     ripple = noise((rows, cols), (7, 5), 3) * .0016
-    P = g.cut._ahead(P, lambda p: .0050 + ripple)
+    # (what hangs over the trousers hangs before them)
+    over = 0 if t['button'] else .017 * step(n[1] - .33, n[1] - .43, Y)
+    P = g.cut._ahead(P, lambda p: .0050 + ripple + over)
     g.cut.dummy = hold
     if shirt:
         P = round_neck(g.sex, P, .0045)
@@ -576,7 +601,8 @@ def bib_marks(g, G, size, tie):
     shirt = g.sex == 'm' and g.kind in ('suit', 'coat')
     if shirt or g.kind == 'jacket':
         ink.seam(np.abs(x) - .0165, .0009, .14)
-        for i in range(6):
+        # (a tie hangs before them)
+        for i in range(0 if tie else 6):
             ink.dot(np.hypot(x, y - (n[1] - .055 - .085 * i)), .0052, .74, .0010)
     if not shirt:
         ink.seam((1 - np.linspace(0, 1, size[1]))[:, None] * .40 * np.ones((1, size[0])) - .012, .0010, .20)
@@ -591,8 +617,8 @@ def bib_marks(g, G, size, tie):
     return ink.marks()
 
 
-def shirt_neck(g):
-    """the shirt's own neckline under a jacket, on the body: what `rim` gives for the collar"""
+def shirt_neck(g, tie):
+    """the shirt's own neckline under a jacket, on the body: what `rim` gives for the collar (without a tie its top button is open)"""
     line_ = C.from_middle(g.cut.neckline()[:4], 24)
     back = C.from_middle(g.cut.neckline()[3:][::-1], 24)[::-1]
     h = np.vstack([line_, back[1:]])
@@ -603,13 +629,16 @@ def shirt_neck(g):
     import people_head as H
     # (round the neck that is drawn, 4 mm off it)
     k = np.linspace(0, 1, len(h))
-    y = j[1] + np.interp(k, [0, .25, .5, .75, 1], [-.018, -.004, .020, .018, .012])
+    y = j[1] + np.interp(k, [0, .25, .5, .75, 1], [-.018 if tie else -.030, -.004 if tie else -.008, .020, .018, .012])
     d = np.stack([h[:, 0], 0 * r, h[:, 2] - c[2]], -1) / np.maximum(r, 1e-6)[:, None]
     t, _ = K.Rays(*H.skull(g.sex)).first(c + y[:, None] * (0, 1, 0), d)
     t = np.minimum(np.where(np.isnan(t), .07, t), .072 if g.sex == 'm' else .064) + .0045
     t = np.convolve(np.r_[[t[0]] * 6, t, [t[-1]] * 6], np.ones(13) / 13, 'valid')
     h = c + d * t[:, None] + y[:, None] * (0, 1, 0)
     h[[0, -1], 0] = 0
+    if not tie:
+        # (the two fronts stand apart, the more the higher)
+        h[:, 0] += .0110 * step(.22, .0, k)
     P = np.vstack([h, h[-2::-1] * (-1, 1, 1)])
     N = unit((P - np.array([0, 0, c[2]])) * (1, 0, 1) + np.array([0, .035, 0]))
     s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
@@ -700,9 +729,9 @@ def top(name, folder):
         strips['bib'] = beneath(g, strips['bib'])
         if sex == 'm' and cloth in ('suit', 'coat'):
             G = strips['bib']
-            G = collar(g, 73, ('shirt', .034, .026, .060, 0), shirt_neck(g), K.Rays(*sheet_mesh(G)))
+            G = collar(g, 73, ('shirt', .034, .026, .060, 0), shirt_neck(g, tie), K.Rays(*sheet_mesh(G)))
             # (round the neck, not in it)
-            strips['under'] = round_neck(sex, G + blur3(C.Dummy(g.skin).out(G, .0032) - G, 1.5), .0050, .0020, snug=1)
+            strips['under'] = round_neck(sex, G + blur3(C.Dummy(g.skin).out(G, .0032 if tie else .0062) - G, 1.5), .0050, .0020, snug=1)
             # (and the jacket's collar round that)
             strips['collar'] = round_neck(sex, strips['collar'], -.03, .0085)
     if t['end'] < 1.5:
@@ -716,7 +745,7 @@ def top(name, folder):
     for tube in ('low', 'front_l', 'front_r', 'back', 'sleeve'):
         ids = g.grid(tube)
         size = SIZES[tube]
-        s = L.Sheet(tube, g.v[ids], g.n[ids], g.Q[ids], g.ao[ids], size, A=g.lift[ids], raw={'low': 'z', 'sleeve': 'a'}.get(tube, 'azlr'), rows=ROWS[tube], cols=COLUMNS[tube], closed=tube == 'sleeve', hems=(hem, None) if tube == 'low' else (None, hem) if tube == 'sleeve' else (None, None), marks={}, weigh=arm if tube == 'sleeve' else trunk)
+        s = L.Sheet(tube, g.v[ids], g.n[ids], g.Q[ids], g.ao[ids], size, A=g.lift[ids], raw={'low': 'z', 'sleeve': 'a'}.get(tube, 'azlr'), rows=ROWS[tube], cols=COLUMNS[tube], closed=tube == 'sleeve', hems=(hem, None) if tube == 'low' else (None, hem) if tube == 'sleeve' else (None, None), marks={}, weigh=(arm_weights(sex, True) if t['end'] < 1.5 else arm) if tube == 'sleeve' else trunk)
         if tube == 'sleeve':
             s.marks = sleeve_marks(g, size, kind == 'rider')
         else:

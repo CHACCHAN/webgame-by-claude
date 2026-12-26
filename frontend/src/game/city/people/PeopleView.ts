@@ -9,7 +9,7 @@ import { spare } from '../../render/ambientOcclusion';
 import { lightTransmission } from '../../render/atmosphere';
 import { citySky } from '../../render/cityLight';
 import { DRAW_ORDER } from '../../render/drawOrder';
-import { grain } from '../../render/grain';
+import { gathering, grain } from '../../render/grain';
 import { LAMP_GLINT } from '../../render/lampFieldNode';
 import { CASTER_LAYER } from '../../render/viewLayers';
 import { wetness } from '../../render/weather';
@@ -28,7 +28,8 @@ import { CLOTH, LAYER, LOOKS, WORN, makeLook, wardrobe, type Look } from './look
  *  - `cloth` and `dye`: the folds, the hollows, where the second and third colour go;
  *  - `weave`: what the clothes are woven of, for who is near (`WOVEN`).
  * How skin, hair and cloth take a light is `FleshModel`'s; what light there is comes from outside (`citySky`, the lamps, the key).
- * From one level to the next, and where somebody comes or goes, the pixels change over one by one (`grain`). Nothing is
+ * From one level to the next, and where somebody comes or goes, the pixels change over one by one (`grain`); where frames
+ * are not gathered over time that would stand as a chequered figure: there he comes and goes at once. Nothing is
  * made while driving: meshes, buffers and shaders are there from the loading screen on, and no light is added.
  */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -301,7 +302,7 @@ class FleshModel extends PhysicalLightingModel {
       const t: N = dot(normalize(strand.add((normalView as N).mul(shift))), H).toVar();
       return max(float(1).sub(t.mul(t)), 0).pow(power / 2);
     };
-    const shines: N = vec3(lobe(-0.1, 90).mul(0.02)).add(own.sqrt().mul(lobe(0.16, 28)).mul(0.026)).mul(smoothstep(-0.25, 0.55, nl)).mul(hair).mul(level('strand')).add(max(dot(normalView, H), 0).pow(420).mul(1.6).mul(eye)).mul(light).toVar();
+    const shines: N = vec3(lobe(-0.1, 90).mul(0.014)).add(own.sqrt().mul(lobe(0.16, 28)).mul(0.026)).mul(smoothstep(-0.25, 0.55, nl)).mul(hair).mul(level('strand')).add(max(dot(normalView, H), 0).pow(420).mul(1.6).mul(eye)).mul(light).toVar();
     sum.addAssign(shines.div(max(max(shines.x, shines.y), shines.z).mul(1.6).add(1)));
   }
 }
@@ -416,7 +417,7 @@ class PeopleMaterial extends MeshStandardNodeMaterial {
     // (lips are smoother than the skin round them, and it is oily where it is thick: over the brows and on the nose)
     this.roughnessNode = clamp(mix(A.w, float(0.5), bare).sub(ink.y.mul(head).mul(0.12)).add(ink.x.mul(head).mul(0.2)).add(thread.z.sub(0.5).mul(-0.3)).mul(float(1).sub(wet.mul(0.35))).mul(float(1).sub(eye.mul(0.8))), 0.1, 1) as never;
     this.aoNode = citySky().mul(deep) as never;
-    this._flesh = { skin, hair: hair.mul(float(1).sub(ink.y)), eye, strand, gloss: mix(1, mix(mix(mix(float(0.38), float(1), smoothstep(0.72, 0.42, A.w)), float(0.35), hair), float(0.72), skin).max(eye), level('gloss')).toVar() };
+    this._flesh = { skin, hair: hair.mul(float(1).sub(ink.y)), eye, strand, gloss: mix(1, mix(mix(mix(float(0.38), float(1), smoothstep(0.72, 0.42, A.w)), float(0.24), hair), float(0.72), skin).max(eye), level('gloss')).toVar() };
     // a telephone's glass, and what it throws on a face
     this.emissiveNode = vec3(0.72, 0.85, 1).mul(step(C.w, -0.5).mul(ink.x).mul(level('screen')).mul(dark.mul(0.75).add(0.25)).add(shown.mul(max(C.w, 0)).mul(level('face')))) as never;
     // Where hair ends, in tips or single hairs, it is left out (its second share says where): the scalp under it is of its
@@ -571,6 +572,8 @@ export class Drawn {
   readonly gait: Gait;
   readonly umbrella: number;
   frame = -2;
+  /** too far off to be shown (where he is not faded out) */
+  beyond = false;
   constructor(who: Person, looks: readonly Look[], all: Repertoire) {
     const l = looks[who.look], r = this.record;
     this.gait = new Gait(who, l, all);
@@ -639,7 +642,7 @@ export class PeopleView {
 
   /** A frame: `now` = the clock everybody shares. */
   update(people: readonly Person[], now: number, dt: number, camera: THREE.Camera | undefined) {
-    const { levels, casters, under, umbrellas, foils, count, reach, ends, rain, planes } = this, prev = this.frame++, farthest = (REACH[3] + OVER[3]) * reach;
+    const { levels, casters, under, umbrellas, foils, count, reach, ends, rain, planes } = this, prev = this.frame++, farthest = (REACH[3] + OVER[3]) * reach, fades = gathering.value > 0.5;
     if (camera) {
       _frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
       _frustum.planes.forEach(({ normal: n, constant }, k) => planes.set([n.x, n.y, n.z, constant], 4 * k));
@@ -648,10 +651,12 @@ export class PeopleView {
     under.n = umbrellas.n = foils.n = count.drawn = 0;
     if (casters) casters.n = 0;
     for (const p of people) {
-      if (p.there <= 0.01 || p.far > farthest) continue;
-      const out = camera ? outside(planes, p.x, p.y + MIDDLE, p.z) : 0, seen = out < ROUND, throws = casters !== null && p.far < CASTS && p.there > 0.5 && out < ROUND + THROWN;
+      const there = fades ? p.there : +(p.there > 0.5);
+      if (there <= 0.01 || p.far > farthest) continue;
+      const out = camera ? outside(planes, p.x, p.y + MIDDLE, p.z) : 0, seen = out < ROUND, throws = casters !== null && p.far < CASTS && there > 0.5 && out < ROUND + THROWN;
       if (!seen && !throws) continue;
       const far = p.far / reach, l = (p.drawn ??= new Drawn(p, this.looks, this.all)) as Drawn, r = l.record, g = l.gait;
+      if (!fades && (l.beyond = far > REACH[3] + (l.beyond ? -OVER[3] : 0))) continue;
       // (what somebody's body does is worked out only while he is seen)
       if (l.frame !== prev) g.forget();
       g.update(dt, now, rain);
@@ -660,16 +665,16 @@ export class PeopleView {
       (r[0] = p.x), (r[1] = p.y), (r[2] = p.z), (r[3] = p.heading);
       if (l.frame !== prev) (r[16] = r[0]), (r[17] = r[1]), (r[18] = r[2]), (r[19] = r[3]);
       l.frame = this.frame;
-      (r[4] = p.look + (g.phone > 0.5 ? (this.looks[p.look].sex === 'm' ? 1024 : 2048) : 0)), (r[8] = g.a), (r[9] = g.pa), (r[10] = g.b), (r[11] = g.pb), (r[12] = g.mix), (r[13] = g.left), (r[14] = g.right), (r[15] = g.head), (r[20] = g.da), (r[21] = g.db), (r[22] = p.head);
+      (r[4] = p.look + (g.phone > 0.5 ? (this.looks[p.look].sex === 'm' ? 1024 : 2048) : 0)), (r[8] = g.a), (r[9] = g.pa), (r[10] = g.b), (r[11] = g.pb), (r[12] = g.mix), (r[13] = g.left), (r[14] = g.right), (r[15] = g.head), (r[20] = g.da), (r[21] = g.db), (r[22] = Math.max(-0.95, Math.min(0.95, p.head + g.glance)));
       if (throws) (r[7] = 0), (r[23] = 1), push(casters!, r);
       if (!seen) continue;
       count.drawn++, (p.drawnAt = this.frame);
       // ---- which levels: at a boundary both, each with its share of the pixels
       let hi = 1;
       for (let k = 0; k < LEVELS && hi > 0; k++) {
-        const lo = Math.min(1, Math.max(0, (far - ends[k] + OVER[k]) / (2 * OVER[k])));
+        const lo = k === LEVELS - 1 && !fades ? 0 : Math.min(1, Math.max(0, (far - ends[k] + OVER[k]) / (2 * OVER[k])));
         if (lo < hi) {
-          (r[7] = lo * p.there), (r[23] = hi * p.there);
+          (r[7] = lo * there), (r[23] = hi * there);
           let to = k;
           while (to < LEVELS - 1 && levels[to].n >= levels[to].most) to++;
           push(levels[to], r);
@@ -677,11 +682,11 @@ export class PeopleView {
         hi = lo;
       }
       if (rain > 0.5 && l.umbrella) {
-        (r[7] = Math.min(1, Math.max(0, (far - REACH[3] + OVER[3]) / (2 * OVER[3]))) * p.there), (r[23] = p.there);
+        (r[7] = fades ? Math.min(1, Math.max(0, (far - REACH[3] + OVER[3]) / (2 * OVER[3]))) * there : 0), (r[23] = there);
         push(umbrellas, r);
         if (l.umbrella === 1) push(foils, r);
       }
-      if (p.far < SHADES) (r[23] = p.there * Math.min(1, (SHADES - p.far) / 15)), push(under, r);
+      if (p.far < SHADES) (r[23] = there * Math.min(1, (SHADES - p.far) / 15)), push(under, r);
     }
     for (const b of levels) b.commit();
     under.commit(), umbrellas.commit(), foils.commit(), casters?.commit();
