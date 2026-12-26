@@ -94,7 +94,8 @@ export function dressing(out: FrontOut, f: Plane, q: On, kind: number, door: Doo
     const p = m - W / 2 + 0.03, r = m + W / 2 - 0.03, front = deep - 0.05, up = (px: number) => c0 + H * (1 - px / 256), seed = d.int(4096), [s0, t0, s1, t1] = signUv('J', kind === SHOP.cafe ? 1 : 0);
     for (const [from, to, lit] of [[1, 101, 1.05], [105, 225, 0.85]] as const) {
       walls.board(f.p(p, up(to), front), f.p(r, up(to), front), f.p(r, up(from), 0.08), f.p(p, up(from), 0.08), [s0 + 1e-4, t1 - ((t1 - t0) * to) / 256, s1 - 1e-4, t1 - ((t1 - t0) * from) / 256], SHINES * lit, { make: MAKE.vinyl, box: CASE.white, seed, wear: 0.2 });
-      f.box(low, p, r, to > 200 ? c0 : up(to) - 0.014, up(to), 0.02, front + 0.012, CREAM, 63);
+      // (a shelf's edge is of metal: in the cream of what lies behind it the occlusion's coarse steps along it were seen as teeth)
+      f.box(low, p, r, to > 200 ? c0 : up(to) - 0.012, up(to), 0.02, front + 0.012, to > 200 ? CREAM : ALU, 63);
     }
     for (const e of [-1, 1]) f.box(low, m + e * (W / 2 - 0.031) - 0.001, m + e * (W / 2 - 0.031) + 0.001, c0, c0 + H, 0.02, deep - 0.012, CREAM, 63);
     f.box(low, p, r, c0 + H - 0.012, c0 + H, 0.02, deep - 0.012, CREAM, 63);
