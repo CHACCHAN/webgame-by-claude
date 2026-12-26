@@ -67,10 +67,11 @@ let picture = -1;
 export const TUCKED = 2;
 /** added to the third channel where the vector is that of a mirror image or of a room behind a pane, not the surface's (`imaged`) */
 const IMAGE = 8;
-/** whether what the velocity target holds is an image's motion; whether the surface that shows it stands still in the world; the texel without those marks */
+/** whether what the velocity target holds is an image's motion; whether the surface that shows it stands still in the world; whether it is a wet ground; the texel without those marks */
 export const imaged = (m: N): N => m.z.greaterThan(IMAGE - 2);
 export const imagedAtRest = (m: N): N => m.z.greaterThan(IMAGE * 2 - 2);
-export const plainMark = (m: N): N => vec4(m.xy, m.z.sub(select(imagedAtRest(m), IMAGE * 2, select(imaged(m), IMAGE, 0))), m.w);
+export const imagedOnGround = (m: N): N => m.z.greaterThan(IMAGE * 3 - 2);
+export const plainMark = (m: N): N => vec4(m.xy, m.z.sub(select(imagedOnGround(m), IMAGE * 3, select(imagedAtRest(m), IMAGE * 2, select(imaged(m), IMAGE, 0)))), m.w);
 
 /**
  * The motion vector a material leaves in the velocity target, with the weight it is blended in by: a surface that
@@ -89,12 +90,12 @@ const surfaceVelocity = Fn((builder: NodeBuilder) => {
   if (m?.userData.mirrors) {
     const image: N = smoothstep(0.7, 1.3, mirrored.z.div(luminance(output.rgb).mul(FOLLOW.share).max(1e-5))).toVar();
     // (not in the last two pixels before a body turns out of sight: its outline goes with the body, or it is a dotted line while driving)
-    if (m.userData.mirrors !== 'at rest' && builder.geometry?.hasAttribute('normal')) {
+    if (m.userData.mirrors === true && builder.geometry?.hasAttribute('normal')) {
       const facing: N = (normalViewGeometry as N).dot(positionViewDirection).toVar();
       image.mulAssign(smoothstep(1, 3, facing.abs().div(fwidth(facing).max(1e-5))));
     }
     v = v.sub(mirrored.xy.mul(image));
-    mark = step(0.5, image).mul(m.userData.mirrors === 'at rest' ? IMAGE * 2 : IMAGE);
+    mark = step(0.5, image).mul(m.userData.mirrors === 'ground' ? IMAGE * 3 : m.userData.mirrors === 'at rest' ? IMAGE * 2 : IMAGE);
   }
   if (m && m.transparent) return m.depthWrite ? vec4(v, mark.add(TUCKED * 2), 1) as N : (vec4(0) as N);
   if (gpuRoom.varyings <= PROMISED.varyings || !builder.geometry?.hasAttribute('normal')) return vec4(v, mark.add(TUCKED * 2), 1) as N;

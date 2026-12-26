@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { NodeMaterial, NodeUpdateType, QuadMesh, RendererUtils, TempNode, type Node, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu';
 import { Fn, If, OnAfterRenderPipeline, OnBeforeRenderPipeline, context, dot, exp, float, fract, int, ivec2, max, min, mix, outputStruct, passTexture, perspectiveDepthToViewZ, property, select, smoothstep, texture, uniform, uv, vec2, vec3, vec4, velocity } from 'three/tsl';
 import { steadyProjection } from './sceneUpscale';
-import { imaged, imagedAtRest } from './temporalTargets';
+import { imaged, imagedAtRest, imagedOnGround } from './temporalTargets';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -202,6 +202,12 @@ export class TemporalAA extends TempNode<'vec4'> {
     return this._sharpened() as never;
   }
 
+  /** the light of a texel of this frame, as it is averaged */
+  private _light(p: N): N {
+    const c: N = squeezed((this._colour as N).load(p).rgb.max(0).min(6e4)).toVar();
+    return max(c.r, max(c.g, c.b));
+  }
+
   /** one frame gathered into the picture: `colour` (squeezed, the frames gathered so far in a), `surface` (distance, softness, how far it went by itself in pixels) */
   private _gather(colour: N, surface: N): N {
     const history = texture(this._history.textures[0]) as N, before = texture(this._history.textures[1]) as N;
@@ -213,6 +219,7 @@ export class TemporalAA extends TempNode<'vec4'> {
       const own: N = distanceAt(p).toVar();
       const near: N = own.toVar(), nearAt: N = p.toVar(), back: N = own.toVar();
       const self: N = (this._motion as N).load(p).toVar(), image: N = imaged(self).toVar();
+      const clearest: N = this._light(p).mul(1.2).add(1e-4).toVar();
       const centre: N = vec3(0).toVar(), sum: N = vec3(0).toVar(), square: N = vec3(0).toVar();
       const soft: N = vec3(0).toVar(), weights: N = float(0).toVar(), calm: N = vec3(0).toVar(), calmed: N = float(0).toVar(), bright: N = float(0).toVar();
       for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
@@ -238,9 +245,19 @@ export class TemporalAA extends TempNode<'vec4'> {
           });
           back.assign(max(back, d));
           // (a frame, a joint or a lamp in a surface that shows an image, or a room behind a pane, lies before that image: its outline goes with it)
-          const m: N = (this._motion as N).load(q).toVar();
-          If(image.and(imaged(m).not()).and(d.sub(own).abs().lessThan(own.mul(0.03))), () => {
-            self.assign(m);
+          const m: N = (this._motion as N).load(q).toVar(), other: N = imaged(m).toVar();
+          If(image.notEqual(other).and(d.sub(own).abs().lessThan(own.mul(0.03))), () => {
+            // (on a wet road neither lies before the other: the lighter one is what is seen there. Each pixel along the upper edge of a wall in the
+            // water went with the asphalt in one frame and with the wall in the next: a row of dots along it at 90 km/h)
+            If(imagedOnGround(m).or(imagedOnGround(self)), () => {
+              const top: N = max(c.r, max(c.g, c.b)).toVar();
+              If(top.greaterThan(clearest), () => {
+                clearest.assign(top);
+                self.assign(m);
+              });
+            }).ElseIf(image, () => {
+              self.assign(m);
+            });
           });
         }
       }
@@ -306,18 +323,19 @@ export class TemporalAA extends TempNode<'vec4'> {
       const plain: N = mix(max(frames.add(1).reciprocal(), most.reciprocal()), 1, reactive).toVar();
       // (an outline of a thing, or of a bright area three texels of these nine and more: samples weighed by how they will look)
       const rim: N = max(select(edge, 1, 0), smoothstep(2, 4, bright)).toVar();
-      // the history held to the surroundings' colours (at rest, once settled, the hold is loosened: each jittered
-      // frame shows other samples of a fine pattern, and would pull a settled picture about)
+      // the history held to the surroundings' colours
       const mean: N = sum.div(9).toVar(), spread: N = square.div(9).sub(mean.mul(mean)).max(0).sqrt().toVar();
       const settled: N = smoothstep(0.05, 0.5, moved).oneMinus().mul(frames.div(TAA.still).saturate());
       const off: N = toYCoCg(past).sub(mean).toVar();
-      // (but not where, close by, the picture has plainly become another one than these surroundings: the shade under a walker's shoe stayed on the
-      // paving behind every step for a third of a second. Farther off that is a wire that this frame's samples have missed)
-      const amiss: N = max(off.x.abs().sub(spread.x.mul(3)), 0).div(max(max(mean.x, mean.x.add(off.x)), 1e-5));
-      const loose: N = settled.mul(8).mul(smoothstep(0.1, 0.25, amiss).mul(smoothstep(14, 8, near)).oneMinus());
-      const box: N = spread.mul(TAA.clip.mul(loose.add(1))).add(1e-5).toVar();
+      // (but not at rest, once settled, where these surroundings' colours stand in the history too, a pixel or two on: that is a line thinner than a pixel
+      // that this frame's samples have missed, and holding to them made a row of dots of it: every seam and trim of the car before the camera, 12-26.
+      // Where all of the history round here is lighter or darker than that, the picture has become another one: the shade under a walker's shoe
+      // stayed on the paving behind every step for a third of a second)
+      const mid3: N = fromYCoCg(mean).toVar(), apart3: N = max(mid3.sub(most5), least.sub(mid3)).sub(spread.x).max(0).div(max(mid3, past).max(2e-3)).toVar();
+      const fits: N = settled.mul(smoothstep(0.1, 0.25, max(apart3.x, max(apart3.y, apart3.z))).oneMinus()).toVar();
+      const box: N = spread.mul(TAA.clip).add(1e-5).toVar();
       const out: N = off.abs().div(box);
-      const held: N = fromYCoCg(mean.add(off.div(max(out.x, max(out.y, out.z)).max(1)))).toVar();
+      const held: N = mix(fromYCoCg(mean.add(off.div(max(out.x, max(out.y, out.z)).max(1)))), past, fits).toVar();
       // (a pixel without a history shows its surroundings' soft average, not the raw sample)
       const now: N = mix(mix(soft.div(weights), calm.div(calmed.max(1e-6)), rim), centre, smoothstep(0, 3, frames)).toVar();
       const nowIs: N = plain.mul(modest(now)).toVar(), wasIs: N = plain.oneMinus().mul(modest(held)).toVar();

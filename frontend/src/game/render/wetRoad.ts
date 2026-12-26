@@ -185,7 +185,7 @@ export function waterFilm(mat: MeshPhysicalNodeMaterial, film: { puddle: N; wher
     if (rings) xy = xy ? xy.add(rings.mul(s.ripple)) : rings.mul(s.ripple);
     mat.clearcoatNormalNode = film.normal(xy);
   }
-  if (waterProbing()) (mat as { envNode?: unknown }).envNode = filmSurroundings(), (mat.userData.mirrors = 'at rest');
+  if (waterProbing()) (mat as { envNode?: unknown }).envNode = filmSurroundings(), (mat.userData.mirrors = 'ground');
   mat.userData.film = true;
 }
 
