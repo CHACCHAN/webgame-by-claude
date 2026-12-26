@@ -1781,7 +1781,8 @@ export class Game {
     const cab = t ? Math.max(trainNose(t) - 0.35, face === null ? -Infinity : face - trainCars(t)[0].bogies / 2 + 0.1) : 0;
     // a fighter: the eye of the pilot who sits in it (one place for all of them was behind the F-15's own helmet, 12-26)
     const pilot = CAR_SPECS[carId].jet?.eye;
-    this.chase.profile = t ? { ...TRAIN_CAMERA, front: { ...TRAIN_CAMERA.front, ahead: cab } } : CAR_SPECS[carId].bike ? BIKE_CAMERA : pilot ? { ...JET_CAMERA, front: { ahead: pilot.ahead, up: pilot.height - this.player!.visual.rideHeight } } : CAR_SPECS[carId].tank ? TANK_CAMERA : CAR_CAMERA;
+    const own = CAR_SPECS[carId].eye, seat = (eye: { ahead: number; height: number }) => ({ ahead: eye.ahead, up: eye.height - this.player!.visual.rideHeight });
+    this.chase.profile = t ? { ...TRAIN_CAMERA, front: { ...TRAIN_CAMERA.front, ahead: cab } } : CAR_SPECS[carId].bike ? BIKE_CAMERA : pilot ? { ...JET_CAMERA, front: seat(pilot) } : CAR_SPECS[carId].tank ? TANK_CAMERA : own ? { ...CAR_CAMERA, front: seat(own) } : CAR_CAMERA;
     if (train !== this.cameraForTrain) this.chase.mode = train ? 'bumper' : 'chase';
     this.cameraForTrain = train;
   }
