@@ -34,6 +34,7 @@ import { VOLUME_SPOTS, volume, volumeSpot } from './render/volumetricLights';
 import { gpuBytes } from './render/gpuBytes';
 import { forgetShaders, freeBuffers } from './render/threeFixes';
 import { buildLampDepth } from './render/lampDepth';
+import { airShade, airShadeFrom } from './render/farAir';
 import { bakeShade, type ShadeScene } from './render/farShade';
 import { dawnSun } from './track/landforms';
 import { flakes } from './render/paintFlakes';
@@ -369,6 +370,7 @@ export class Game {
   /** how far the far trees' light leans towards the side the viewer sees (`render/vegetation.ts` `canopyFace`): live, for a probe */
   readonly canopyFace = canopyFace;
   readonly canopyDay = canopyDay;
+  readonly airShade = airShade;
   readonly crownRelief = crownRelief;
   readonly leafCrisp = leafCrisp;
   readonly leafLace = leafLace;
@@ -780,6 +782,7 @@ export class Game {
     // (the vehicles' shadow hulls: `render/shadowHull.ts`; the headlights' map sees them too, `LightRig`)
     this.lights.key.shadow.camera.layers.enable(CASTER_LAYER);
     vegetationLights(this.lights.key, this.lights.hemi, this.quality.shadows ? this.lights.farShade : null);
+    airShadeFrom(this.quality.shadows && (this.quality.surfaceDetail ?? 0) > 1 ? this.lights.farShade : null);
     this.root.add(this.lights.group);
     this.scene.fog = this.lights.fog;
     this.scene.add(this.root);

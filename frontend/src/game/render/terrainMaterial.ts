@@ -3,7 +3,7 @@ import {
   abs, attribute, bumpMap, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, fract, fwidth, max, mix, normalWorldGeometry, normalize, positionView,
   positionWorld, pow, sign, smoothstep, step, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
-import { distantAir } from './farAir';
+import { distantAir, shadedBefore } from './farAir';
 import { gathering } from './grain';
 import { SoilMaterial } from './dielectric';
 import { HEIGHT_FLOOR, layerTexture, type LayerName } from './surfaceTextures';
@@ -236,10 +236,15 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
   const bend = wild ? mix(float(1.15), float(0.3), smoothstep(44, 200, dist)) as Float : float(1);
   if (wild) {
     // (what lies where is drawn by noise: in plan on the land, on a face from the side it looks to. In plan, even moved on with the height, it
-    // ran down some faces of every cutting in strips as straight as planks, green beside brown)
-    const side = step(dice(10).mul(0.3).add(0.35), N.x.mul(N.x).div(N.x.mul(N.x).add(N.z.mul(N.z)).add(1e-4))) as Float;
-    const plan = mix(P.xz, vec2(mix(P.x, P.z, side).add(side.mul(191)), P.y.mul(1.15)), step(0.2, slope)).toVar();
-    const zone = texture(macro, plan.add(plan.yx.mul(vec2(0.31, -0.31))).div(37)) as unknown as Vec4, near = texture(macro, plan.add(plan.yx.mul(vec2(-0.47, 0.47))).div(6.1)) as unknown as Vec4;
+    // ran down some faces of every cutting in strips as straight as planks, green beside brown. Between two sides the two noises are blended:
+    // chosen by chance per pixel, that corner of a cutting was a cloth of dots)
+    const steep = step(0.2, slope).toVar() as Float, side = smoothstep(0.3, 0.7, N.x.mul(N.x).div(N.x.mul(N.x).add(N.z.mul(N.z)).add(1e-4))) as Float;
+    const planX = mix(P.xz, vec2(P.z.add(191), P.y.mul(1.15)), steep).toVar(), planZ = mix(P.xz, vec2(P.x, P.y.mul(1.15)), steep).toVar();
+    const masses = (turn: number, metres: number) => {
+      const read = (plan: typeof planX) => texture(macro, plan.add(plan.yx.mul(vec2(turn, -turn))).div(metres));
+      return mix(read(planZ), read(planX), side) as unknown as Vec4;
+    };
+    const zone = masses(0.31, 37).toVar() as Vec4, near = masses(-0.47, 6.1).toVar() as Vec4;
     const loose = dice(3).sub(0.5).mul(0.1).toVar(), speck = near.g.sub(0.5).mul(0.55).add(near.b.sub(0.5).mul(0.35)).add(loose).toVar() as Float;
     const over_ = (v: Float, from: number) => step(from, v.add(speck)) as Float;
     // under the trees: needles and twigs of the cedars, elsewhere broad leaves, moss where it stays damp
@@ -248,9 +253,9 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     // (grass and creepers hold on up to some 50°; bare are patches, and the cut while it is new)
     // (on a face half of what stood there has slid down, and grass and moss hold on where it lies: a photograph of turf beside one of rock, with
     // a ragged edge. Rock dyed green in soft clouds was a painting of a cutting)
-    if (!look.fields) held = over_((zone.b as Float).mul(0.7).add((near.r as Float).mul(0.3)) as Float, 0.52).mul(step(0.24, slope)).toVar() as Float;
+    if (!look.fields) held = over_((zone.b as Float).mul(0.7).add((near.r as Float).mul(0.3)) as Float, 0.57).mul(step(0.24, slope)).toVar() as Float;
     const bare = over_(slope.mul(1.2).add(zone.g.mul(0.42)).add(cut.mul(0.08)) as Float, 0.68).mul(held ? float(1).sub(held) : 1) as Float;
-    const turf = look.grass === 'grass' ? kind('grass', 0.072, 0.078, 0.027) : either(over_(zone.a as Float, 0.52), kind('grass', 0.058, 0.074, 0.024), kind('twigs', 0.085, 0.084, 0.04));
+    const turf = look.grass === 'grass' ? kind('grass', 0.072, 0.078, 0.027) : either(over_(zone.a as Float, 0.52), kind('grass', 0.068, 0.071, 0.033), kind('twigs', 0.085, 0.084, 0.04));
     const field = look.fields ? kind('grass', 0.1268, 0.1614, 0.0346) : either(bare, kind('bank', 0.082, 0.067, 0.041), turf);
     coverKind = wood ? either(step(dice(4), floorW), wood, field) : field;
     // From some way off neither a leaf nor a stone is seen any more, but the clumps, hollows and outcrops they lie in: there
@@ -601,5 +606,6 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     } else mat.normalNode = nV;
   }
   if (far) distantAir(mat);
+  else shadedBefore(mat);
   return mat;
 }

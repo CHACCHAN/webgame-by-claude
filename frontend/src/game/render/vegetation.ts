@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { LeafMaterial, ThinLeafMaterial } from './dielectric';
 import { cityCrownAt } from './cityLight';
 import { DRAW_ORDER, FOREST } from './drawOrder';
+import { shadedBefore } from './farAir';
 import type { FarShade } from './farShade';
 import { bakedShade } from './keyShadow';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -592,7 +593,7 @@ const leafByLeaf = (veg: N, leaf: N): N =>
   })();
 /**
  * A crown against the sky is lace on a photograph. From 20 m on a bough is one card and its leaves lie close, so ours was cut out in lobes as long as an arm
- * with a smooth rim, the paper leaves of a stage. Every sixth place as wide as a leaf is open there and the rim is broken by the same speckle, down to where a place is
+ * with a smooth rim, the paper leaves of a stage. Places as wide as a leaf and as a spray of leaves are open there, half of them at the outside, and the same speckle breaks the rim, down to where a place is
  * smaller than a pixel. Gathered over time only (`leafCut`). Live for a pair (0 = without).
  */
 export const leafLace = uniform(1).setGroup(renderGroup);
@@ -600,9 +601,12 @@ const laced = (a: N, veg: N): N =>
   Fn(() => {
     const at: N = uv(), wide: N = max(fwidth(at.x), fwidth(at.y)).mul(LEAF_GRAIN).toVar();
     const place: N = speckle(at.mul(LEAF_GRAIN).add(floor(veg.a.mul(255).add(0.5)).mul(7))).toVar();
+    // (a leaf and a spray of leaves; at the crown's outside, where the sky stands behind, half of them are open, in its heart a tenth)
+    const spray: N = speckle(at.mul(LEAF_GRAIN / 3).add(floor(veg.a.mul(255).add(0.5)).mul(5))), rim: N = smoothstep(0.55, 0.92, veg.r);
+    const edge: N = mix(0.68, 0.52, rim), hole: N = place.mul(0.6).add(spray.mul(0.4)).toVar();
     // (the bark lies in the texture's lowest quarter)
     const on: N = smoothstep(0.1, 0.26, wide).mul(float(1).sub(smoothstep(0.9, 1.7, wide))).mul(step(at.y, 0.75)).mul(leafLace).mul(gathering);
-    return a.sub(smoothstep(0.62, 0.76, place).mul(on)).add(place.sub(0.5).mul(-0.45).mul(on));
+    return a.sub(smoothstep(edge, edge.add(0.12), hole).mul(on)).add(hole.sub(0.5).mul(-0.7).mul(on));
   })();
 /**
  * The cutout in a town, where one passes under the crowns and stops beside them: the shape of a card must not show in
@@ -1319,10 +1323,12 @@ function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second'
     first.positionNode = position;
     first.maskNode = cut.and(foliageFade(I, fade.x, float(1))).and(uv().y.lessThan(fade.z));
     first.colorNode = vec4(albedo.mul(skyLight), 1);
+    if (!town) shadedBefore(first, I.foot);
     return first;
   }
   const mat = new MeshLambertNodeMaterial();
   mat.positionNode = position;
+  if (!town) shadedBefore(mat, I.foot);
   if (pass === 'single') {
     mat.maskNode = cut.and(foliageFade(I, fade.x, float(1))).and(uv().y.lessThan(fade.z));
   } else {

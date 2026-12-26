@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Fn, cameraPosition, cameraWorldMatrix, dot, exp, fog, length, max, mix, positionView, renderGroup, uniform, vec4 } from 'three/tsl';
+import { Fn, cameraPosition, cameraWorldMatrix, dot, exp, fog, length, max, mix, positionView, renderGroup, uniform, vec3, vec4 } from 'three/tsl';
 import type { Preset } from './Environment';
 import type { Float, Vec3 } from './tslNoise';
 
@@ -21,6 +21,8 @@ const key = uniform(new THREE.Vector3(0, 1, 0)).setGroup(renderGroup);
 const away = uniform(new THREE.Color()).setGroup(renderGroup);
 const toward = uniform(new THREE.Color()).setGroup(renderGroup);
 const glow = uniform(new THREE.Color()).setGroup(renderGroup);
+/** 1 where the air has the sun's own light in it, 0 by night and under cloud */
+const sunny = uniform(0).setGroup(renderGroup);
 const THIN = 0.6, THICK = 1.45;
 
 export function airProfile(p: Preset, level: number, out = new THREE.Vector4()) {
@@ -35,6 +37,7 @@ export function setAtmosphere(p: Preset, level: number) {
   // remain local to their emitters, with only the moon's much weaker forward lobe in the distance.
   away.value.set(p.night ? p.fog : p.horizonAway ?? p.fog);
   toward.value.set(p.night ? p.fog : p.horizon);
+  sunny.value = p.night ? 0 : 1 - p.overcast;
   glow.value.set(p.keyColor).multiplyScalar((p.night ? 0.006 : 0.55) * (1 - p.overcast));
 }
 
@@ -43,6 +46,12 @@ export function setAirLight(from: THREE.Color, to: THREE.Color) {
   away.value.copy(from);
   toward.value.copy(to);
 }
+
+/**
+ * The air where a mountain keeps the sun off it: only the sky lights it there, bluer and less than half (`farAir.ts` asks how much of a ray lies in
+ * such air; `lit`: how much of it does not). By night and under cloud the air's light has no direction, and nothing keeps it off.
+ */
+export const shadedAir = (dir: Vec3, lit: Float): Vec3 => mix((away as unknown as Vec3).mul(vec3(0.34, 0.41, 0.52)), airLight(dir), mix(1, lit, sunny)) as unknown as Vec3;
 
 /** At a lamp or a headlight the scattered light scales with the same local density as the view through it. */
 export function airDensity(y: number, a = profile.value) {
