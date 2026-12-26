@@ -86,7 +86,8 @@ function lamp(o: StreetOut, q: Placed, tone: number, life: number) {
     const L = p === 4 ? 0.37 : 0.26, B = p === 4 ? 0.14 : 0.1;
     rounded(out, hx, hz, hy, hy + 0.08, 2 * L + 0.12, 2 * B + 0.06, S, C, 0.05, GREY, 0.035), out.box(hx, hz, hy - 0.001, hy, 2 * L + 0.04, 2 * B, S, C, GREY, 32);
     for (const k of [-0.5, 0, 0.5]) o.low.box(hx + S * L * k, hz + C * L * k, hy + 0.078, hy + 0.1, 0.012, 2 * B - 0.02, S, C, GREY);
-    out.quad([hx - S * L + C * B, hy - 0.004, hz - C * L - S * B], [hx - S * L - C * B, hy - 0.004, hz - C * L + S * B], [hx + S * L - C * B, hy - 0.004, hz + C * L + S * B], [hx + S * L + C * B, hy - 0.004, hz + C * L - S * B], LENS);
+    // (its face is down: only the front of a face is drawn. Until 12-26 all of the town's lenses looked up, and no lamp was ever seen to shine)
+    out.quad([hx + S * L + C * B, hy - 0.004, hz + C * L - S * B], [hx + S * L - C * B, hy - 0.004, hz + C * L + S * B], [hx - S * L - C * B, hy - 0.004, hz - C * L + S * B], [hx - S * L + C * B, hy - 0.004, hz - C * L - S * B], LENS);
     o.lamps.push(hx, hy - 0.02, hz, tone, POWER[p] ?? POWER[0], hy - 0.02 - y);
   }
   if (p === 0 && life > 0.55) cloth(o, q, 16 + (Math.round(life * 100) % 16));

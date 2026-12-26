@@ -14,6 +14,7 @@ import { buildCar, paintFinish, paintParts, type CarRig } from './CarModel';
 import { clamp, damp } from '../util/math';
 import { beamCones, type VolumeSpot } from './volumetricLights';
 import { HEADLIGHT, type BeamLamps } from './LightRig';
+import { LAMP_SHARE } from './lampShare';
 import { BEAM } from './beamPattern';
 import { measureBox, measureCar, measuringCar, type ShadeBody, type ShadeBox } from './vehicleShade';
 import { ROACH_BODY } from './RoachModel';
@@ -47,9 +48,11 @@ const NEAR_FIELD = 15;
 const DIP_RATE = 8;
 /**
  * The share of the beam that lamps under `LIGHTS_ON` throw (daytime: running lights). The game's light levels are a
- * night's: next to the dawn's sun a full beam lit the road before the car brighter than the sun did.
+ * night's: next to the dawn's sun a full beam lit the road before the car brighter than the sun did. Running lights give
+ * a road in the sun some 5 lx beside its 20 000 and more: nothing of them may be seen on it (0.2 until 12-26: a warm pool
+ * went before the car in broad daylight). Not 0: the light stays in the set.
  */
-const DAY_BEAM = 0.2;
+const DAY_BEAM = 0.002;
 /**
  * A pair of tail lamps' light on what is behind the vehicle (spray, smoke, rain: `fx/particleLight.ts`) in the street
  * lamps' units, which are about real candela (`lampField.ts`: the road under a lamp gets about the 20 lx a real one
@@ -459,7 +462,7 @@ export class CarVisual implements ShadeBody, MotionBody {
    * from `at` on, as many as fit. Returns how many (0 when the car has no lamps or they are off).
    */
   beamsInto(pool: VolumeSpot[], at: number): number {
-    const intensity = this.beamNow();
+    const intensity = this.beamNow() * LAMP_SHARE.beam;
     if (!this.lampOrigin || !this.lampParent || !(intensity > 0) || !this.root.visible) return 0;
     // (this also brings the lamps' parent up to date)
     this.lampOrigin.getWorldPosition(_p);
@@ -506,7 +509,7 @@ export class CarVisual implements ShadeBody, MotionBody {
 
   /** The headlights as a real light, for one of the game's pooled spots (`LightRig.beams`): 0 when dark or absent. */
   headlight(position: THREE.Vector3, target: THREE.Vector3, lamps: BeamLamps): number {
-    const intensity = this.beamNow();
+    const intensity = this.beamNow() * LAMP_SHARE.beam;
     if (!this.lampOrigin || !this.lampParent || !(intensity > 0) || !this.root.visible) return 0;
     this.lampOrigin.getWorldPosition(position);
     this.lampAim!.getWorldPosition(target);

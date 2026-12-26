@@ -102,8 +102,14 @@ export interface CityQuality {
   relief?: { files: ReliefFiles; run: (passes: ComputeNode[]) => void } | null;
 }
 
-/** the tunnels' lamps by day, beside their light by night */
-const INDOOR = { lamps: 0.6 };
+/** a street lamp's light at full level beside one of a course (`street.ts` `POWER`, the middle of them) */
+const STREET_LAMP = 0.2;
+/**
+ * the tunnels' lamps by day, beside their light by night: an eye or a film set for a street in the sun sees next to nothing of
+ * them. (0.6 until 12-26: the walls inside were brighter than the street outside, where every photograph shows a dim hall and
+ * a white hole at its end.)
+ */
+const INDOOR = { lamps: 0.15 };
 /**
  * By night with the finer light (quality ultra), where a pavement gets just what the fronts before it send: a shop's room and
  * a lit sign burn as bright beside the street lamps as they do. (A street lamp gives the road 10 to 20 lx, a shop its
@@ -267,6 +273,9 @@ export class City {
   /** the eye is in a cut or a tunnel; in a tunnel */
   private under = false;
   private inside = false;
+  /** a street lamp's light where the eye is, beside one of a course: what the vehicles' lamps are weighed by (`render/lampShare.ts`) */
+  lampShare = STREET_LAMP;
+  private share = STREET_LAMP;
 
   /** the ceilings of the tunnels that are here now */
   private roofed() {
@@ -346,6 +355,9 @@ export class City {
     this.under = ground !== null && eye.y < ground - 1 && this.physics.floorUnder(eye.x, eye.z, eye.y) !== null;
     const inside = this.under && this.physics.indoors(eye.x, eye.z, eye.y);
     if (inside !== this.inside) (this.inside = inside), this.shining();
+    // (looked at now and then, followed slowly: from one street to the next the lamps' level changes over some ten metres)
+    if (this.frame % 15 === 1) this.share = STREET_LAMP * (inside ? 1 : this.lamps.levelAt(eye.x, eye.z));
+    this.lampShare += (this.share - this.lampShare) * (Math.abs(time - this.since) > 1 ? 1 : 0.04);
     const moved = this.ahead.subVectors(eye, this.last), dt = time - this.since;
     // (a jump is no direction of travel; `drift`: m/s, whatever the frame rate)
     if (moved.lengthSq() >= 400) this.drift.set(0, 0, 0);

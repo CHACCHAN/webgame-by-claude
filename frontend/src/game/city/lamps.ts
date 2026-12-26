@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FIELD_LAMPS, TOWN_LAMPS, TOWN_SIZE as SIZE, UNDER_LAMPS, lampOnGround, type FieldLamp, type LampField } from '../render/lampField';
-import { LAMP_REACH } from '../render/lampFacts';
+import { HALL_REACH, LAMP_REACH } from '../render/lampFacts';
 import { CELLS_ROW, FIELD_TABLE, LAMP_ACROSS, LAMP_ROW, LAMP_TILE, TABLE_ROW } from '../render/lightAtlas';
 import type { CityStream, Near } from './CityStream';
 import { TILE } from './format';
@@ -105,6 +105,14 @@ export class CityLamps {
   private used = [0, 0, 0, 0];
   private under = false;
   private work: Work | null = null;
+  /** what the shops round the lamps shine, by tile (with the finer light) */
+  private shines = new Map<number, Float32Array | null>();
+
+  /** how bright a street lamp burns at a place (`lampLevel.ts`), as those round it do */
+  levelAt(x: number, z: number) {
+    const i = Math.floor(x / TILE), j = Math.floor(z / TILE);
+    return this.finer ? lampLevel(x - i * TILE, z - j * TILE, (a, b) => this.shines.get(at(i + a, j + b))) : 1;
+  }
 
   /** `most`: lamps a cell lists (four fill its first texel, and the shader's walk ends there), and `UNDER_LAMPS` more over a tunnel */
   constructor(private readonly stream: CityStream, private readonly most = TOWN_LAMPS) {}
@@ -155,7 +163,7 @@ export class CityLamps {
     const near = all.slice(0, MOST), keep = new Set(near.map((l) => `${l.t.key}:${l.i}`));
     this.reach = near.length ? Math.sqrt(near[near.length - 1].d) : 0;
     for (const [key, s] of this.slotOf) if (!keep.has(key) || !this.stream.near.has(this.slots[s]!.t.key)) this.slotOf.delete(key), (this.slots[s] = null);
-    const free: number[] = [], tiles = new Map<number, Float32Array | null>();
+    const free: number[] = [], tiles = (this.shines = new Map<number, Float32Array | null>());
     if (this.finer) for (const t of this.stream.near.values()) tiles.set(at(t.x / TILE, t.z / TILE), t.data.shine);
     for (let s = MOST - 1; s >= 0; s--) if (!this.slots[s]) free.push(s);
     for (const { t, i } of near) {
@@ -197,7 +205,7 @@ export class CityLamps {
         const q = j * SIGHTS + i, X = a + i;
         if (!(bits[first + (q >> 3)] & (1 << (q & 7))) || X < 1 || X >= SIZE - 1) continue;
         const dx = (X + i0 + 0.5) * SIGHT - h.x, d = Math.sqrt(dx * dx + dz * dz);
-        if (d > LAMP_REACH) continue;
+        if (d > (hall ? HALL_REACH : LAMP_REACH)) continue;
         const v = Math.min(65534, lack[Math.round(d * 4)] + less), e = PLACES * (Y * SIZE + X), o = 4 * (Y * SIDE + X);
         let k = last;
         if (hall) {
