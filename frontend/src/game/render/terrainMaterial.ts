@@ -238,13 +238,14 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     coverKind = wood ? either(step(dice(4), floorW), wood, field) : field;
     // From some way off neither a leaf nor a stone is seen any more, but the clumps, hollows and outcrops they lie in: there
     // the ground takes its light and dark from a photograph of a hillside from the air, in its own colour.
-    const away = smoothstep(16, 62, dist).toVar() as Float;
-    const wide = (near: Kind, name: NatureLayer, to: [number, number, number], k: number): Kind => {
+    // (each from where a pixel is as wide as its texel: turf has 1.5 cm, crags 8, and from 16 m on those lay on a cutting as a smear)
+    const wide = (near: Kind, name: NatureLayer, to: [number, number, number], k: number, [from, whole]: [number, number]): Kind => {
+      const away = smoothstep(from, whole, dist) as Float;
       const f = kind(name, ...to), l = layerOf(name);
       // (the colour of what lies there × the far picture's light and dark; grey: its own hue would be another ground's)
       return either(step(dice(k), away), { ...f, grey: float(0.8), tint: near.tint.mul(near.mean).div(vec3(...l.mean)) as unknown as Vec3 }, near);
     };
-    if (!look.fields) coverKind = wide(coverKind, 'farTurf', [0.08, 0.08, 0.04], 6);
+    if (!look.fields) coverKind = wide(coverKind, 'farTurf', [0.08, 0.08, 0.04], 6, [16, 62]);
     if (!look.fields) {
       crown = step(dice(8), smoothstep(120, 280, dist).mul(smoothstep(0.4, 0.62, forest)).mul(smoothstep(0.7, 0.57, slope)).mul(urban.oneMinus()).mul(DISTANT_WOOD)).toVar() as Float;
       coverKind = either(crown, woodOf(m1, m2), coverKind);
@@ -255,7 +256,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     const crag = look.fields ? null : look.ridge ? either(over_(zone.r as Float, 0.55), kind('strata', 0.088, 0.082, 0.071), kind('crag', 0.15, 0.13, 0.105)) : either(over_(zone.r as Float, 0.5), kind('rockMossy', 0.12, 0.122, 0.088), kind('rock', 0.125, 0.117, 0.098));
     // (a yard is crushed stone: no slab of the hillside comes through there)
     const grit = either(over_(zone.g.sub(urban) as Float, 0.56), kind('stony', 0.11, 0.098, 0.077), kind('gravel', 0.118, 0.106, 0.088));
-    stoneKind = !crag ? grit : wide(either(cliff, crag, grit), look.ridge ? 'farCrags' : 'farRocks', [0.1, 0.1, 0.08], 7);
+    stoneKind = !crag ? grit : wide(either(cliff, crag, grit), look.ridge ? 'farCrags' : 'farRocks', [0.1, 0.1, 0.08], 7, [44, 140]);
     stone = photoOnLand(P, N, stoneKind.index, stoneKind.metres, { bend, k: 2, turn: 0.12, cells: 1.1 });
     grassC = floorC = vec4(cover.colour, cover.height.mul(1 - HEIGHT_FLOOR).add(HEIGHT_FLOOR)) as unknown as Vec4;
   } else {

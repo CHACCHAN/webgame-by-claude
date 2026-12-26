@@ -185,13 +185,18 @@ export const cityOpen = Fn(([P]: N[]) => {
 }) as unknown as (P: N) => N;
 /** … and that of a vehicle in the traffic, which may be in a tunnel */
 export const trafficSky = (): N => citySky().mul(cityOpen(positionWorld).mul(0.8).add(0.2));
+/** what a street's fronts and pavement give back of the sky's light, beside the sky itself */
+const FRONT_LIGHT = 0.22;
 /**
  * For level ground at a point (a tree's crown, per vertex: `vegetation.ts`). `open`: the share of the sky seen between the houses;
  * `ao`: the same as an `aoNode` (1 where `townLight.ts` knows the light itself); `glow`: the light of the shops and signs there.
  */
 export const cityCrownAt = (P: N): { open: N; ao: N; glow: N } => {
   // (no normal: leaves hang every way, and the top of a roof up there would get nothing)
-  const light: N = streetLight(P, vec3(0, 0, 0), float(0)).toVar(), open: N = max(light.w, 0.02);
+  const light: N = streetLight(P, vec3(0, 0, 0), float(0)).toVar(), seen: N = max(light.w, 0.02);
+  // (where a crown does not see the sky it sees fronts and pavement in the same daylight: with the sky alone the trees of a narrow
+  // street stood black between houses in the shade, median 11 of 255 where photographs have 22 to 59)
+  const open: N = mix(seen, float(1), FRONT_LIGHT);
   return { open, ao: mix(open, float(1), townShare(P)), glow: light.xyz };
 };
 
