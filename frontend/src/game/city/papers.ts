@@ -148,6 +148,8 @@ export function pasted(out: FrontOut, f: Plane, u0: number, u1: number, y0: numb
 
 /** between two shops the way up to the other floors: the letter boxes and the bills on its side walls, who is on which floor, a skirting. `list`: the plates of its tenants */
 export function passage(out: FrontOut, f: Plane, u0: number, u1: number, y0: number, head: number, deep: number, list: readonly number[], d: Dice) {
+  // (too shallow for letter boxes: at a house's sharp corner)
+  if (deep < 0.8) return;
   const { walls, low } = out, first = u0 < 0.7 || (f.L - u1 >= 0.7 && d.chance(0.5));
   for (const left of [true, false]) {
     // (`k` m along the side wall, from the left for whoever looks at it, `e` m off it)

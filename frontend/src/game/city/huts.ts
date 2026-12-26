@@ -8,9 +8,9 @@ import { USE, type Building } from './format';
 import { FRONT, HAS } from './fronts';
 import { Dice, STUFF, ears, hash, paint, type Paint } from './mesh';
 import { pack565, type Face, type HouseOut } from './houses';
-import { PANE } from './glazing';
+import { PANE, frontRoom } from './glazing';
 import type { Plane } from './shops';
-import { SHOP } from './signs';
+import { HALL } from './signs';
 
 export const HUT = { none: 0, shaft: 1, booth: 2, power: 3, toilet: 4, shed: 5, store: 6, pump: 7, tower: 8 } as const;
 
@@ -124,7 +124,8 @@ export function addHut(out: HouseOut, kind: number, P: readonly number[], len: r
       if (i === front) door(g, u0, 0.85, 2.05, paint('#2b3034', STUFF.glass));
       if (u1 - from < 0.5) continue;
       g.box(s, from - 0.05, u1 + 0.05, y0 - 0.05, y1 + 0.05, -0.05, 0.036, FRAME), g.box(s, from - 0.08, u1 + 0.08, y0 - 0.07, y0 - 0.02, 0, 0.13, GREY);
-      out.walls.pane(g.p(from, y0, o), g.p(u1, y0, o), g.p(u1, y1, o), g.p(from, y1, o), [0, y0, u1 - from, y1], u1 - from, 2.6, (seed ^ i) & 4095, SHOP.reception, PANE.hall, 0.55);
+      out.walls.pane(g.p(from, y0, o), g.p(u1, y0, o), g.p(u1, y1, o), g.p(from, y1, o), [0, y0, u1 - from, y1], u1 - from, 2.6, (seed ^ i) & 4095, HALL.clinic, PANE.hall, 0.55);
+      frontRoom(out.walls, g, from, 0, o, u1 - from, y1, (seed ^ i) & 4095, HALL.clinic, 0.55);
       for (let j = 0; j <= k; j++) g.box(low, from + (j * (u1 - from)) / k - 0.025, from + (j * (u1 - from)) / k + 0.025, y0, y1, 0.02, 0.075, FRAME);
       for (const y of [y0, y1 - 0.045]) g.box(low, from, u1, y, y + 0.045, 0.02, 0.072, FRAME);
     }

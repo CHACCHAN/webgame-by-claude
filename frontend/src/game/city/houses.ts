@@ -9,6 +9,7 @@ import { STATIONS } from './stations';
 import type { StreetOut } from './street';
 import { FRONT, GALLERY, HAS, SHEETING, SKIN } from './fronts';
 import type { Heights } from './ground';
+import type { Drape } from './glazing';
 import { Dice, Floats, Fours, Ints, STUFF, Solids, area2, ears, hash, linear, paint, small, type Buffers, type Paint, type V3 } from './mesh';
 import { relieve, ageOf } from './relief/relieve';
 import type { Relief } from './relief/parts';
@@ -32,6 +33,8 @@ export class Walls {
   /** height of the ground floor and of the others (m), HAS bits, colour packed 5:6:5 */
   readonly grid = new Floats(1 << 14);
   readonly index = new Ints(1 << 13);
+  /** what rooms lie behind its fronts of glass (`rooms/fronts.ts` `FRONT_NUMBERS`) */
+  readonly fronts: number[] = [];
   get count() {
     return this.pos.n / 3;
   }
@@ -344,6 +347,7 @@ export interface HouseOut {
   taken?: (f: Plane) => boolean;
   /** where loose things may stand before it (`things/`) */
   spots?: Spots;
+  drape?: Drape;
   /** the parts that stick out of the houses go here (`relief/`), not as plain boxes into `solids` and `low`; where a wire may take hold */
   relief?: Relief;
   hooks?: number[];
@@ -397,7 +401,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
       continue;
     }
     shops[i] = true;
-    streetFront(out, f, b, l, b.walls[i], faces[i], foot - zero, (x, z) => h.at(x * 100, z * 100) / 100 + 0.15);
+    streetFront(out, f, b, l, b.walls[i], faces[i], foot - zero, (x, z) => h.at(x * 100, z * 100) / 100 + 0.15, near.y);
     const o = out.walls.count;
     if (b.walls[i].street && b.walls[i].set <= 2 && !out.taken?.(f)) frontSigns(out, f, l, b.walls[i], tops[i] - zero, A);
     if (out.relief) (masts[i] = standsOut(out.walls, o, f)), (signs[i] = hangs(out.walls, o, f));

@@ -182,6 +182,8 @@ export const SIGNS: Record<number, SignForm> = {
 export const SHOP = {
   store: 0, drugs: 1, ramen: 2, izakaya: 3, cafe: 4, clothes: 5, books: 6, salon: 7, bank: 8, flowers: 9, bakery: 10, electronics: 11, arcade: 12, parlour: 13, reception: 14, lobby: 15,
 } as const;
+/** the halls of houses, further rooms behind a front of glass (they come after the shops' sixteen; `rooms_lobbies.py`) */
+export const HALL = { entry: 16, flats: 17, late: 18, clinic: 19, inn: 20, stone: 21, stair: 22, garden: 23 } as const;
 /** fascias of a kind of shop: two on the first sheet (H), two on the fourth (F) */
 export const fascia = (kind: number, k: number): [Region, number] => (k < 2 ? ['H', 2 * kind + k] : ['F', 2 * kind + k - 2]);
 /** D: whose each is, in the order of `tools/city/signs/again.js`, and the square sign (S) that goes with it (−1: none says what they sell) */
