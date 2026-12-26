@@ -55,7 +55,7 @@ def mirrors(soup):
     # (behind the housing's edge, towards the rider)
     BK.mirror_glass(soup, at + ring[:, :1] * M[0] + ring[:, 1:] * M[1] - M[2] * .0525, -M[2])
     lip = np.array(sk.rounded([(-.0780, -.0278), (.0780, -.0200), (.0780, .0200), (-.0780, .0278)], .010, 7)) * (1.030, 1.075)
-    soup.add('mirror_shell', pk.tube(at + lip[:, :1] * M[0] + lip[:, 1:] * M[1] - M[2] * .0556, .0034, 8, closed=True), both=True, group='mirrors')
+    soup.add('mirror_shell', pk.tube(at + lip[:, :1] * M[0] + lip[:, 1:] * M[1] - M[2] * .0556, .0034, 6, closed=True), both=True, group='mirrors')
     way = np.array([(-.034, .0110, .0545), (.020, .0100, .0325), (.060, .0085, .0130)]) @ M + at
     way = c._catmull(way, 12)
     soup.add('lens_turn', pk.sweep(way, np.broadcast_to(M[1], way.shape), sk.rounded([(-.004, -.0045), (.004, -.0045), (.004, .0045), (-.004, .0045)], .002, 2)), group='indicators', both=True)
