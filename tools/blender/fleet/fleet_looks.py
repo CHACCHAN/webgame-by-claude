@@ -19,13 +19,13 @@ def look(name, c=(0.02, 0.02, 0.02), r=0.6, m=0.0, g=0.0, lamp=(0, 0, 0, 0), glo
 look('paint', 0.0, 0.42, g=1.0, paint=1)
 look('letter', 0.0, 0.42, g=1.0, paint=2)               # what is stuck on the paint: the atlas's own colours where its alpha says so
 look('piano', 0.008, 0.12, g=0.9)                       # black gloss: pillars, grille bars
-look('trim', 0.022, 0.62)                               # grained black plastic
+look('trim', 0.034, 0.62)                               # grained black plastic
 look('trim_grey', 0.10, 0.6)
 look('rubber', 0.014, 0.75)
 look('frit', 0.006, 0.35, g=0.5)                        # the black print under a pane's edge
 look('chrome', 0.62, 0.12, 1.0, 1.0)
 look('satin', 0.42, 0.34, 1.0, 0.35)                    # satin metal: roof rails, badges
-look('tyre', 0.017, 0.82)
+look('tyre', 0.021, 0.85)
 look('tread', 0.008, 0.9)
 look('alloy', (0.50, 0.51, 0.52), 0.30, 0.9, 0.45)
 look('alloy_dark', 0.05, 0.32, 0.6, 0.5)

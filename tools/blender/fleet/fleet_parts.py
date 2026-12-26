@@ -301,7 +301,7 @@ def patch(v, mat, cell, x, y, w, h, out=0.002, view='r', mirror=True):
     see = v.s.at_tail if view == 'r' else v.s.at_front
     P = see(x + (A.ravel() - 0.5) * w, y + (B.ravel() - 0.5) * h)
     n = v.s.body.normal(P)
-    v.add(mat, (P + n * out, n, pk.grid_tris(m, 3)), uv=on(cell, A.ravel(), B.ravel()), both=mirror)
+    v.add(mat, laid(P + n * out, n, pk.grid_tris(m, 3)), uv=on(cell, A.ravel(), B.ravel()), both=mirror)
 
 
 def behind(v, reflex=None, stop=None, pipe=None):
@@ -352,14 +352,14 @@ def tail_dress(v, bar=None, badge=None, name=None, valance=None, eco=None, senso
         A, B = np.meshgrid(np.linspace(0, 1, 3), np.linspace(0, 1, 2), indexing='ij')
         P = s.at_tail(x + (0.5 - A.ravel()) * w, y + (B.ravel() - 0.5) * w * 0.20)
         n = s.body.normal(P)
-        v.add('letter', facing((P + n * 0.0015, n, pk.grid_tris(3, 2)), (0, 0, -1)), uv=on(cell, A.ravel(), B.ravel()))
+        v.add('letter', laid(P + n * 0.0015, n, pk.grid_tris(3, 2)), uv=on(cell, A.ravel(), B.ravel()))
     if valance:
         y0, y1, low, high = valance
         m, k = n_(15, 7), n_(6, 4)
         A, B = np.meshgrid(np.linspace(-1, 1, m), np.linspace(0, 1, k), indexing='ij')
         P = s.at_tail(A.ravel() * (low + (high - low) * B.ravel()), y0 + (y1 - y0) * B.ravel())
         n = s.body.normal(P)
-        v.add('trim', facing((P + n * 0.0025, n, pk.grid_tris(m, k)), (0, 0, -1)))
+        v.add('trim', laid(P + n * 0.0030, n, pk.grid_tris(m, k)))
     if eco:
         x, y = eco
         a = np.linspace(0, 2 * math.pi, n_(22, 10), endpoint=False)
@@ -368,7 +368,7 @@ def tail_dress(v, bar=None, badge=None, name=None, valance=None, eco=None, senso
         P = s.at_tail(x - X_ * r, y + Y_ * r)
         n = s.body.normal(P)
         T = np.array([(0, i + 1, (i + 1) % len(a) + 1) for i in range(len(a))])
-        v.add('print', facing((P - n * 0.0022, n, T), (0, 0, -1)), uv=on('eco', 0.5 + 0.47 * X_, 0.5 + 0.47 * Y_))
+        v.add('print', laid(P - n * 0.0022, n, T), uv=on('eco', 0.5 + 0.47 * X_, 0.5 + 0.47 * Y_))
     if sensors and fine():
         for x in sensors[1:]:
             c = s.at_tail(x, sensors[0]).reshape(-1, 3)[0]
@@ -509,6 +509,12 @@ def wheel(v, node, c, R, w, kind, out):
             v.add('chrome', pk.lathe([(0.011, 0), (0.010, 0.014), (0, 0.016)], c + ax * (face + 0.008) + np.array([0, math.sin(a), math.cos(a)]) * rim * 0.31, ax, 6), node=node)
 
 
+def laid(P, n, T):
+    """what lies flush on the skin, its triangles turned the way its normals look (`facing` turns both: a sheet with its normals known came out looking into the car, and was not drawn)"""
+    fn = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    return P, n, np.where(((fn * n[T[:, 0]]).sum(1) < 0)[:, None], T[:, ::-1], T)
+
+
 def facing(part, way):
     P, N, T = part
     fn = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
@@ -579,7 +585,7 @@ def decal(v, cell, z, y, w, h, pick=0, mat='letter', both=True):
         P = v.s.at_side(z + (0.5 - A.ravel()) * w * (1 if left else -1), y + (B.ravel() - 0.5) * h)
         n = v.s.body.normal(P)
         T = pk.grid_tris(m, k)
-        part = facing((P + n * 0.0012, n, T), (1, 0, 0))
+        part = laid(P + n * 0.0012, n, T)
         v.add(mat, part, uv=on(cell, A.ravel(), B.ravel()), pick=pick, mirror=not left)
 
 
@@ -589,7 +595,7 @@ def decal_right(v, cell, z, y, w, h, pick=0, mat='letter'):
     A, B = np.meshgrid(np.linspace(0, 1, m), np.linspace(0, 1, m), indexing='ij')
     P = v.s.at_side(z - (0.5 - A.ravel()) * w, y + (B.ravel() - 0.5) * h)
     n = v.s.body.normal(P)
-    v.add(mat, facing((P + n * 0.0012, n, pk.grid_tris(m, m)), (1, 0, 0)), uv=on(cell, A.ravel(), B.ravel()), pick=pick, mirror=True)
+    v.add(mat, laid(P + n * 0.0012, n, pk.grid_tris(m, m)), uv=on(cell, A.ravel(), B.ravel()), pick=pick, mirror=True)
 
 
 def handle(v, z, y, long=0.17, mat='paint', both=True):

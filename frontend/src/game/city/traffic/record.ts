@@ -16,7 +16,7 @@ export const ROOM = 32;
 export const RECORD = ['carAt', 'carFwd', 'carLeft', 'carAt0', 'carFwd0', 'carLeft0', 'carPaint', 'carMore'];
 
 /** the lamps as they are drawn (live numbers for a probe): glare of head lamps, tail lamps, brake lights, indicators; light on the road; the dark under a vehicle; what glows on the town's own (a taxi's lamp and display, a bus' boards), and how much brighter a lit cabin is than its windows by day */
-export const LAMPS = { head: 2.5, tail: 1.05, brake: 3.2, blink: 1.7, pool: 0.06, stripes: 1.5, red: 0.026, under: 0.95, behind: 1.2, glow: 1.5, cabin: 8 };
+export const LAMPS = { head: 2.5, tail: 1.05, brake: 3.2, blink: 1.7, pool: 0.06, stripes: 1.5, red: 0.026, under: 0.95, behind: 0.8, glow: 1.5, cabin: 8 };
 /** of a hundred taxis so many have a fare: 賃走, and no light on the roof */
 export const TAKEN = 45;
 export const HEAD_WARM = new THREE.Color(1, 0.86, 0.66), HEAD_COOL = new THREE.Color(0.9, 0.95, 1), TAIL = new THREE.Color(1, 0.055, 0.03), AMBER = new THREE.Color(1, 0.42, 0.05);

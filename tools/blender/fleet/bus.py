@@ -101,7 +101,7 @@ def build():
     A, B = np.meshgrid(np.linspace(0, 1, 7), np.linspace(0, 1, 2), indexing='ij')
     P = S.at_front((A.ravel() - 0.5) * 0.62, 1.065 + (B.ravel() - 0.5) * 0.088)
     n = S.body.normal(P)
-    v.add('letter', X.facing((P + n * 0.0018, n, pk.grid_tris(7, 2)), (0, 0, 1)), uv=X.on('busfirm', A.ravel(), B.ravel()))
+    v.add('letter', X.laid(P + n * 0.0018, n, pk.grid_tris(7, 2)), uv=X.on('busfirm', A.ravel(), B.ravel()))
     X.decal(v, 'busfirm', -2.9, 1.170, 1.10, 0.157)
 
     # ---- the tail: window, board, engine's louvre, the lamps one over the other
