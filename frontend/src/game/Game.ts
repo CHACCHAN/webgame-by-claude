@@ -1229,7 +1229,7 @@ export class Game {
     // by day the vehicles' lamps are running lights (`setHeadlights` below 0.75): a reflector's return in them is
     // a few per cent of its daylit face, not the night's
     RETRO.level = retroLevel(lamps);
-    this.lights.lamps.beam = LAMP_BEAM * burning;
+    (this.lights.lamps.beam = LAMP_BEAM * burning), (this.lights.lamps.round = 1);
     for (const m of this.scenery.nightEmissive) {
       m.userData.baseIntensity ??= m.emissiveIntensity;
       // (never quite 0: three.js keys a shader by whether it is)

@@ -48,6 +48,7 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
   private shadow: N;
   private near: N;
   private level: N;
+  private round: N;
 
   constructor(light: LampField | null = null) {
     super(light);
@@ -58,6 +59,7 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     this.shadow = uniform(0).setGroup(renderGroup).onRenderUpdate(() => l.hasDepth ? l.shade : 0);
     this.spill = uniform(0).setGroup(renderGroup).onRenderUpdate(() => l.spill);
     this.level = uniform(0).setGroup(renderGroup).onRenderUpdate(() => l.intensity * Math.max(l.color.r, l.color.g, l.color.b));
+    this.round = uniform(1).setGroup(renderGroup).onRenderUpdate(() => l.round);
     this.near = uniform(0).setGroup(renderGroup).onRenderUpdate(() => l.near);
   }
 
@@ -111,7 +113,7 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
       const lobes: N[] = glint ? [context.reflectedLight.directSpecular, ...(model.clearcoat ? [model.clearcoatSpecularDirect] : [])] : [], before = lobes.map((lobe) => lobe.toVar());
       lightsNode.setupDirectLight(builder, this, {
         lightDirection: (cameraViewMatrix as N).mul(vec4(to, 0)).xyz.normalize(),
-        lightColor: colour.mul(tint).mul(through ? fade.mul(cut).mul(through) : fade.mul(cut)),
+        lightColor: colour.mul(tint).mul(mix(this.round, 1, hall)).mul(through ? fade.mul(cut).mul(through) : fade.mul(cut)),
       });
       if (coat) model.clearcoat = true;
       lobes.forEach((lobe, i) => {

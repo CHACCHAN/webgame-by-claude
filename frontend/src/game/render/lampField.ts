@@ -165,6 +165,8 @@ export class LampField extends THREE.Light {
   readonly isLampField = true;
   override readonly type = 'LampField';
   beam = 0;
+  /** how much of `intensity` falls on what stands about, in a street (a tunnel's lamps: all of it): a town's lamp throws nearly all its light down (`City.ts` TRUER) */
+  round = 1;
   hasDepth = false;
   /** Leave some bounced light on the far side of a building or hedge. */
   shade = LAMP_SHADE;

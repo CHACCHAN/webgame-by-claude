@@ -481,7 +481,7 @@ export function filmEmitters(view: FilmView, wet: number, lamps: readonly FieldL
     c.lum = lum;
     // An exhaust is a broad luminous aperture. The lamp's candela
     // correction only applies to deliberately dimmed rear lenses.
-    c.light = radius === undefined ? (WET_ROAD.tailLight * LAMP_SHARE.rear * lum * WET_ROAD.tails) / TAIL_DRAWN
+    c.light = radius === undefined ? (WET_ROAD.tailLight * LAMP_SHARE.image * lum * WET_ROAD.tails) / TAIL_DRAWN
       : Math.PI * radius * radius * lum;
     c.dip = -1;
   };
@@ -517,7 +517,7 @@ export function filmEmitters(view: FilmView, wet: number, lamps: readonly FieldL
       c.dip = packDip(1, KIND_TRAITS.car.kink);
     } else {
       c.face = WET_ROAD.tailFace;
-      c.light = (WET_ROAD.tailLight * LAMP_SHARE.rear * c.lum * WET_ROAD.tails) / TAIL_DRAWN;
+      c.light = (WET_ROAD.tailLight * LAMP_SHARE.image * c.lum * WET_ROAD.tails) / TAIL_DRAWN;
       c.dip = -1;
     }
   });

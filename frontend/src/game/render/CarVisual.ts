@@ -867,7 +867,10 @@ function shadeBoxes(root: THREE.Object3D, rig: CarRig, spec: CarSpec, rideHeight
     const d = spec.tank.dims, turret = rig.tank.turret;
     // the hull up to the turret ring; the turret in its own frame (it turns) up to a hand over its roof: hatches and
     // sights, not its masts and aerials; the gun left out (a box round a barrel 5 m ahead throws a hull's shadow there)
-    out.push(measureBox(root, root, { skip: (o) => o === turret, top: -rideHeight + d.ringY }));
+    // (its nose and tail overhang the tracks, a metre over the road: with them the black under it began a metre before it)
+    const hull = measureBox(root, root, { skip: (o) => o === turret, top: -rideHeight + d.ringY });
+    if (hull) hull.half.z = Math.max(1, hull.half.z - 0.5);
+    out.push(hull);
     out.push(measureBox(turret, turret, { skip: (o) => o.name === 'gun', top: d.turret[2] + 0.25 }));
   } else if (kindOf(spec) === 'car') {
     // (a car's every vertex is read: once per model, not for every car shown, ~150 000 for the R34; kept as at ride

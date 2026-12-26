@@ -116,10 +116,11 @@ const INDOOR = { lamps: 0.15 };
  * pavement 100 to 300, and its lit room is a hundred times as bright as that road: on a photograph taken for the street the
  * fronts are over the top. Beside lamps as bright as the coarser light has them the road looked evenly lit; a street without
  * shops has them as they are: `lampLevel.ts`. `lamps`: what the lamps' field shines with, and so the most one of them can have
- * (its table has 255 steps). `sky`: how much of the night sky's light, as it is drawn, reaches the streets: a town's sky gives
+ * (its table has 255 steps). `round`: how much of it goes to all sides; the rest only down, in the pool under it: with all of it a
+ * road was one even grey from kerb to kerb, where a photograph has pools and nearly black between them. `sky`: how much of the night sky's light, as it is drawn, reaches the streets: a town's sky gives
  * them a hundredth of what its lamps do, and the dark corners are dark.)
  */
-const TRUER = { shop: 2.4, sign: 1.35, lamps: 0.42, sky: 0.2 };
+const TRUER = { shop: 2.4, sign: 1.35, lamps: 0.38, round: 0.4, sky: 0.2 };
 
 /**
  * The city as the game's world: the ground under everything (`terrain`), what is drawn (`scenery`), what is driven on
@@ -403,7 +404,7 @@ export class City {
     F.room.value = p.night ? 0.55 : 0.3;
     // (who stands before a shop throws his shade in the finer light itself, `Bystanders.ts`: not a second time out of the picture)
     NEAR.cast.value = this.finer ? 0 : 1;
-    const truer = p.night && this.finer ? TRUER : { shop: 1, sign: 1, lamps: 1, sky: 1 };
+    const truer = p.night && this.finer ? TRUER : { shop: 1, sign: 1, lamps: 1, round: 1, sky: 1 };
     cityLight.dim = truer.sky;
     F.sign.value = p.night ? 2.2 * truer.sign : 0.16;
     F.vision.value = p.night ? 2.4 : 1.6;
@@ -411,7 +412,7 @@ export class City {
     F.lens.value = 22 * on;
     this.reds.dress(on);
     F.street.value = 0.05 * on * (truer === TRUER ? 0.6 : 1);
-    (this.lights.lamps.intensity *= truer.lamps), (this.lights.lamps.beam *= truer.lamps);
+    (this.lights.lamps.intensity *= truer.lamps), (this.lights.lamps.beam *= truer.lamps), (this.lights.lamps.round = truer.round);
     F.glow.value = p.night ? 0.02 * on : 0;
     // (a lamp four times as bright as white has no colour left on a picture: at 6 and 3 green was white and red was salmon)
     F.signal.value = p.night ? 2 : 0.8;

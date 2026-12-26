@@ -19,7 +19,7 @@ const A_FRAME = 200_000;
 const FIRST = { near: 90, wait: 4000 };
 
 /** by day: how much of the sky's colour is lost on the way into the streets */
-const HAZE = 0.5;
+const HAZE = 0.7;
 
 /** how brightly things burn by day and by night (as `City.dress` draws them, 1 = as `shops.ts` says) */
 export interface Burning {

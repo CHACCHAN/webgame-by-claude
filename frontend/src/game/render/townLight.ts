@@ -228,7 +228,9 @@ fn townLightOf(T: texture_2d<u32>, P: vec3<f32>, N: vec3<f32>, R: vec3<f32>, V: 
       let tall = clamp((o.z * s + to.y + size.y) / (2.0 * size.y), 0.0, 1.0);
       free *= 1.0 - wide * tall * floor_ * (1.0 - smoothstep(3.0, 5.0, length(o.xy)));
     }
-    let much = min(1.0, clear) * free * sees * whole * whole * colour;
+    // (a parked car can stand where a lit sign stands before a shop: against the sign's own face it would blaze, with the sign's
+    // width as a dark band between the two sides. Nothing but a floor is lit from so near)
+    let much = min(1.0, clear) * mix(smoothstep(0.0, 0.7, before), 1.0, max(floor_, step(0.6, N.y))) * free * sees * whole * whole * colour;
     let straight = townFace(c0, c1, c2, c3);
     // (either way round: it faces us)
     let round = sign(dot(straight, -to));
