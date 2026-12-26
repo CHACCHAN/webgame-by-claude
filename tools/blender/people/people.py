@@ -21,8 +21,10 @@ import sys
 import time
 
 import numpy as np
+import trimesh
 from scipy import ndimage
 from scipy.spatial import cKDTree
+from trimesh.ray.ray_pyembree import RayMeshIntersector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import people_body as B  # noqa: E402
@@ -182,6 +184,59 @@ def blots(made):
         soft = np.maximum(ndimage.gaussian_filter(q, 1.6), .70)
         q = q * (1 - low) + np.maximum(np.minimum(q, soft + .06), soft - .04) * low
         t['ao'] = q[:, m:2 * m].astype(np.float32)
+
+
+def shod(made):
+    """
+    Trousers were hung over one kind of shoe, and people wear them with any: a sneaker's heel stood through every pair of slacks as a torn white patch.
+    Behind and beside the foot the leg goes out round whatever shoe there is for that sex, before it the hem lies on the shoe.
+    """
+    clear, most = .007, .030
+    for sex in 'mw':
+        shoes = []
+        for s in made['shoes']:
+            # (a boot is worn over slim ones and under skirts: nobody has it under these)
+            if s['name'].startswith(sex) and not s['name'].endswith(':boot'):
+                P = s['tubes']['shoe']['levels'][0]['P'].astype(float)
+                shoes.append(RayMeshIntersector(trimesh.Trimesh(P.reshape(-1, 3), grid(*P.shape[:2]), process=False)))
+        mid = B.JOINTS[sex]['ankle'] * (1, 0, 1)
+        for it in made['bottom']:
+            if not it['name'].startswith(sex) or it['name'].endswith(':bare'):
+                continue
+            far = 0
+            for level in it['tubes']['leg']['levels']:
+                P = level['P'].astype(float)
+                p = P[:-1].reshape(-1, 3)
+                d = (p - mid) * (1, 0, 1)
+                r = np.linalg.norm(d, axis=1)
+                d /= np.maximum(r, 1e-6)[:, None]
+                out, up = np.zeros(len(p)), np.zeros(len(p))
+                low = p[:, 1] < .20
+                for ray in shoes:
+                    at, i = ray.intersects_location(p * (0, 1, 0) + mid, d, multiple_hits=True)[:2]
+                    reach = np.zeros(len(p))
+                    np.maximum.at(reach, i, np.linalg.norm((at - mid) * (1, 0, 1), axis=1))
+                    out = np.maximum(out, np.where(low & (reach > 0), reach + clear - r, 0))
+                    at, i = ray.intersects_location(p * (1, 0, 1) + (0, .4, 0), np.tile((0, -1.0, 0), (len(p), 1)), multiple_hits=False)[:2]
+                    top = np.zeros(len(p))
+                    np.maximum.at(top, i, at[:, 1])
+                    up = np.maximum(up, np.where(low & (top > 0), top + .004 - p[:, 1], 0))
+                # (the shorter way out of the shoe; ahead of the ankle that is up: and the hem goes round in one line, not from point to point)
+                shape, ring = P[:-1].shape, lambda a: np.concatenate([a[:, -3:-1], a, a[:, 1:3]], 1)
+                before = d[:, 2] > .45
+                side = np.minimum(np.where(before, 0, np.where(out > .045, 0, out)), most).reshape(shape[:2])
+                rise = np.minimum(np.where(before, up, 0), most).reshape(shape[:2])
+
+                def even(a):
+                    soft = ndimage.maximum_filter(ring(a), (1 if len(a) < 8 else 3, 3), mode='nearest')
+                    return np.maximum(ndimage.gaussian_filter(soft, (.6, .8), mode='nearest')[:, 2:-2], a)
+                side, rise = even(side), even(rise)
+                move = d.reshape(shape) * side[..., None] + rise[..., None] * (0, 1.0, 0)
+                P[:-1] += move
+                P[-1] += move[-1]
+                level['P'] = P.astype(np.float32)
+                far = max(far, np.linalg.norm(move, axis=-1).max())
+            print('shod', it['name'], round(far * 1000), 'mm')
 
 
 # ---- the atlas
@@ -386,6 +441,7 @@ if __name__ == '__main__':
     armholes(made)
     bands(made)
     blots(made)
+    shod(made)
     where, first, second, used = pack(made)
     print('atlas', SIZE[0], 'x', used, flush=True)
     for l in range(LEVELS):
