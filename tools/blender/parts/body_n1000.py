@@ -723,7 +723,7 @@ def _box_blur2d(a, r=2):
     return ((c[k:, :] - c[:-k, :]) / k).astype(np.float32)
 
 
-def _synth_body_normal(name, img, mr):
+def _synth_body_normal(name, img, mr, min_seam_roughness=0.):
     """derive a crisp tangent-space normal map from a train body's painted albedo + MR map:
     recessed glass panes, crisp panel seams / door gaps / louvre grooves, horizontal brushed stainless grain
     and subtle painted urethane micro-relief"""
@@ -760,6 +760,10 @@ def _synth_body_normal(name, img, mr):
     # 2. Narrow dark panel seams, door split lines, gaskets & louvre slots (negative local contrast)
     lo_blur = _box_blur2d(luma, 3)
     seam = np.clip((lo_blur - luma - 0.04) / 0.22, 0.0, 1.0) * (1.0 - is_glass)
+    if min_seam_roughness:
+        # A change between two glossy paints has no relief. Keep the
+        # recesses where the atlas marks a matt joint or a gasket.
+        seam *= np.clip((rough - min_seam_roughness) / .055, 0., 1.)
     hm -= 0.0014 * seam
     # 3. Horizontal brushed stainless grain (for bare stainless steel zones) + subtle paint micro-grain
     rng = np.random.default_rng(abs(hash(name)) % (2 ** 31))
@@ -788,7 +792,7 @@ def _synth_body_normal(name, img, mr):
     return nimg
 
 
-def textured_material(name, img, mr):
+def textured_material(name, img, mr, *, min_seam_roughness=0.):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
@@ -814,7 +818,7 @@ def textured_material(name, img, mr):
         elif 'skirt' not in low_n:
             p.inputs['Coat Weight'].default_value = 0.42
             p.inputs['Coat Roughness'].default_value = 0.06
-        nimg = _synth_body_normal(name, img, mr)
+        nimg = _synth_body_normal(name, img, mr, min_seam_roughness)
         if nimg is not None:
             tn = nt.nodes.new('ShaderNodeTexImage')
             tn.image = nimg

@@ -13,7 +13,8 @@ async function main(out) {
   const { createServer } = await import(requireFrontend.resolve('vite'));
   const server = await createServer({
     root, cacheDir: path.resolve(out, 'vite-cache'), logLevel: 'error',
-    server: { host: '127.0.0.1', port: 0, hmr: false, watch: null },
+    server: { host: '127.0.0.1', port: 0, hmr: false, watch: null,
+      fs: { allow: [root, fs.realpathSync(path.join(root, 'node_modules'))] } },
   });
   let browser;
   try {

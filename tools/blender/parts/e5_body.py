@@ -482,7 +482,7 @@ def paint_car(shell, start, h):
     pt.rough[:] = 0.24
     pt.metal[:] = 0.0
     aa_y = 0.004
-    pt.paint(np.clip(0.5 + (Y - gl) / aa_y, 0, 1), PINK, 0.24, 0.0)
+    pt.paint(np.clip(0.5 + (Y - gl) / aa_y, 0, 1) * (sw > 0), PINK, 0.24, 0.0)
     pt.paint(np.clip(0.5 + (Y - gl - sw) / aa_y, 0, 1), GREEN, 0.26, 0.12)
     # underside
     under = ~side & (D > 2.8) if shell.cab else ~side
@@ -625,7 +625,7 @@ def _nose(pt):
     # Narrow shoulder of the side lights tapers into the fairing behind the cab.
     front = 5.61 + .64 * X**2
     rear = 8.12 + 1.08 * np.clip((X-.46)/.15, 0, 1)
-    sd = _smax([(front-D)*.54, (D-rear)*.48, X-.845, 2.255-Y,
+    sd = _smax([(front-D)*.54, (D-rear)*.48, X-.845, 2.215-Y,
                 Y-3.02+.14*X**2], .062)
     pt.paint(pt.cover(sd-.027,.009) * vis, FRAME, .25, .20)
     pt.paint(pt.cover(sd-.011,.009) * vis, GASKET, .40, .04)
@@ -718,7 +718,9 @@ def add_materials(m, tex_dir, shells):
     del rgb
     img2 = _save_image(P + 'atlas_mr', mr, os.path.join(tex_dir, 'e5_body_mr.png'), data=True)
     del mr
-    mat = BD.textured_material(P + 'body', img, img2)
+    # The white (roughness .24) and green (.26) meet under a continuous
+    # coat, even in front of the bogie where the return is almost level.
+    mat = BD.textured_material(P + 'body', img, img2, min_seam_roughness=.27)
     for kind in KINDS:
         m.mats[P + 'body_' + kind] = mat
     m.mats[P + 'body'] = mat

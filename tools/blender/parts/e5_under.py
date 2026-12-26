@@ -4,7 +4,7 @@ to ≈ 0.13 m near the front bogie) hide nearly all the equipment from the side,
 ends as a low camera sees them, the snow plough under the nose, and the bar couplers at the gangway ends.
 
 Figures: skirt bottom ≈ 0.30 m (side photos, see e5_shape); the plough: head-on and 3/4 photos ("E5系 U19編成",
-the Omiya 3/4 views): a light grey blade ≈ 2.8 m wide under the coupler cover. Tip ≈ 1.3 m back,
+the Omiya 3/4 views): a light grey blade ≈ 2.6 m wide under the coupler cover. Tip ≈ 1.55 m back,
 lower edge ≈ 0.08 m above the rail (projected outline estimates, fitdata/e5). Equipment boxes, couplers: our own estimates (Shinkansen bar couplers between cars, the
 coupler face at ±12.5).
 """
@@ -73,7 +73,7 @@ def _plough(mm):
                 mm.face([a[k], b[k], b[j], a[j]], P + ('plough' if k < 6 else 'equip'),
                         smooth=k in (2, 3, 4), ref=ref)
 
-        xs = [0., .10, .20, .30, .43, .54] + [.62 + .105*i for i in range(5)] + [1.12, 1.22, 1.32, 1.395]
+        xs = [0., .10, .20, .30, .43, .54] + [.62 + .105*i for i in range(5)] + [1.12, 1.20, 1.26, 1.30]
         lines = [line(x) for x in xs]
         for k, (a, b) in enumerate(zip(lines, lines[1:])):
             x = (xs[k]+xs[k+1]) * .5
