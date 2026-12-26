@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { NodeMaterial, NodeUpdateType, QuadMesh, RendererUtils, TempNode, type Node, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu';
-import { Fn, If, OnAfterRenderPipeline, OnBeforeRenderPipeline, context, dot, exp, float, fract, int, ivec2, max, min, mix, outputStruct, passTexture, perspectiveDepthToViewZ, property, select, smoothstep, texture, uniform, uv, vec2, vec3, vec4, velocity } from 'three/tsl';
+import { Fn, If, OnAfterRenderPipeline, OnBeforeRenderPipeline, context, cos, dot, exp, float, fract, int, ivec2, max, min, mix, outputStruct, passTexture, perspectiveDepthToViewZ, property, select, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4, velocity } from 'three/tsl';
 import { steadyProjection } from './sceneUpscale';
 import { imaged, imagedAtRest, imagedOnGround } from './temporalTargets';
 
@@ -41,6 +41,8 @@ export const TAA = {
   fast: uniform(6),
   /** how far the history may lie from its surroundings' mean, in their standard deviations */
   clip: uniform(1.1),
+  /** how far round a place at rest (m) something that goes by itself makes the frames before count for less */
+  stir: uniform(1),
   /** the resampling's sharpness (a cubic's `a`: -0.5 is Catmull-Rom) */
   cubic: uniform(-0.62),
   /** 1: a history is also told by how its surface moved; 0: by its distance alone (for a pair) */
@@ -59,6 +61,9 @@ export const TAA = {
  * against SMAA's picture of the same frame, at this value nothing visible (the package's own is 0.01).
  */
 const EXPOSURE = 0.02;
+
+/** where round a place at rest something that goes by itself is looked for (shares of `TAA.stir`) */
+const AROUND = [0.25, 0.6, 1];
 
 /** the jitter: this many places inside a pixel, in turn (Halton 2, 3) */
 const PHASES = 8;
@@ -319,23 +324,34 @@ export class TemporalAA extends TempNode<'vec4'> {
       const reactive: N = (this._reactive as N).load(p).r.saturate().mul(0.9).toVar();
       const frames: N = age.mul(TAA.still).mul(covered.oneMinus()).mul(other.oneMinus()).mul(reactive.oneMinus()).mul(select(inside, this._kept, 0)).toVar();
       const speed: N = smoothstep(TAA.slow, TAA.fast, moved);
-      const most: N = mix(TAA.still, TAA.move, speed).toVar();
+      // (what goes by itself close by takes its shade with it: beside a walker or a car the frames before are soon wrong, though this place is at rest.
+      // The shade under a shoe stayed on the paving behind every step for a third of a second. For a camera at rest; in motion the frames are few anyway)
+      const stirred: N = float(0).toVar();
+      If(moved.lessThan(0.5).and(went.length().lessThan(0.5)), () => {
+        const reach: N = full.y.div(this._half.y.mul(near).mul(2)).mul(TAA.stir).clamp(8, 200).toVar();
+        const turn: N = fract(dot(vec2(p), vec2(0.7549, 0.5698))).add(this._jitter.x).mul(Math.PI / 4).toVar(), c: N = cos(turn).toVar(), d: N = sin(turn).toVar();
+        for (let i = 0; i < 8; i++) {
+          const x = Math.cos((i * Math.PI) / 4) * AROUND[i % 3], y = Math.sin((i * Math.PI) / 4) * AROUND[i % 3];
+          const q: N = p.add(ivec2((vec2(c.mul(x).sub(d.mul(y)), d.mul(x).add(c.mul(y))) as N).mul(reach) as N)).clamp(ivec2(0), px.sub(1));
+          stirred.assign(max(stirred, smoothstep(0.4, 1.2, (this._motion as N).load(q).xy.mul(full).mul(0.5).length())));
+        }
+      });
+      const most: N = mix(mix(TAA.still, TAA.move, speed), TAA.move, stirred).toVar();
       const plain: N = mix(max(frames.add(1).reciprocal(), most.reciprocal()), 1, reactive).toVar();
       // (an outline of a thing, or of a bright area three texels of these nine and more: samples weighed by how they will look)
       const rim: N = max(select(edge, 1, 0), smoothstep(2, 4, bright)).toVar();
-      // the history held to the surroundings' colours
+      // the history held to the surroundings' colours (at rest, once settled, the hold is loosened: each jittered
+      // frame shows other samples of a fine pattern, and would pull a settled picture about)
       const mean: N = sum.div(9).toVar(), spread: N = square.div(9).sub(mean.mul(mean)).max(0).sqrt().toVar();
-      const settled: N = smoothstep(0.05, 0.5, moved).oneMinus().mul(frames.div(TAA.still).saturate());
+      const settled: N = smoothstep(0.05, 0.5, moved).oneMinus().mul(frames.div(TAA.still).saturate()).mul(stirred.oneMinus());
       const off: N = toYCoCg(past).sub(mean).toVar();
-      // (but not at rest, once settled, where these surroundings' colours stand in the history too, a pixel or two on: that is a line thinner than a pixel
-      // that this frame's samples have missed, and holding to them made a row of dots of it: every seam and trim of the car before the camera, 12-26.
-      // Where all of the history round here is lighter or darker than that, the picture has become another one: the shade under a walker's shoe
-      // stayed on the paving behind every step for a third of a second)
-      const mid3: N = fromYCoCg(mean).toVar(), apart3: N = max(mid3.sub(most5), least.sub(mid3)).sub(spread.x).max(0).div(max(mid3, past).max(2e-3)).toVar();
-      const fits: N = settled.mul(smoothstep(0.1, 0.25, max(apart3.x, max(apart3.y, apart3.z))).oneMinus()).toVar();
-      const box: N = spread.mul(TAA.clip).add(1e-5).toVar();
+      // (but not where, close by, the picture has plainly become another one than these surroundings. Farther off that is a wire that this frame's
+      // samples have missed)
+      const amiss: N = max(off.x.abs().sub(spread.x.mul(3)), 0).div(max(max(mean.x, mean.x.add(off.x)), 1e-5));
+      const loose: N = settled.mul(8).mul(smoothstep(0.1, 0.25, amiss).mul(smoothstep(14, 8, near)).oneMinus());
+      const box: N = spread.mul(TAA.clip.mul(loose.add(1))).add(1e-5).toVar();
       const out: N = off.abs().div(box);
-      const held: N = mix(fromYCoCg(mean.add(off.div(max(out.x, max(out.y, out.z)).max(1)))), past, fits).toVar();
+      const held: N = fromYCoCg(mean.add(off.div(max(out.x, max(out.y, out.z)).max(1)))).toVar();
       // (a pixel without a history shows its surroundings' soft average, not the raw sample)
       const now: N = mix(mix(soft.div(weights), calm.div(calmed.max(1e-6)), rim), centre, smoothstep(0, 3, frames)).toVar();
       const nowIs: N = plain.mul(modest(now)).toVar(), wasIs: N = plain.oneMinus().mul(modest(held)).toVar();
