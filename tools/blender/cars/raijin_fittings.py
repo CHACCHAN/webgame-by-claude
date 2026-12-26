@@ -307,7 +307,7 @@ def tail_lamps(soup, L):
     q = low.shoot(q + ax * 0.05, np.broadcast_to(-ax, q.shape), 0.0, 0.12, 60)
     red = pk.panel(low, TAIL_CHART, fk.loop_of(pk.snap(low, fk.inset(SH, C, 0.0045)), HOLE), [fk.loop_of(w0, e), fk.loop_of(q, HOLE)], h=0.018, tol=0.0004, bend=3.0, turn=26, lmax=0.018)
     put(soup, 'taillight', red, uv=lens_uv(red.P))
-    p = fk.polar_plate(c - ax * 0.0006, ax, r, bulge=0.0050, rings=7, n=64)
+    p = fk.polar_plate(c - ax * 0.0006, ax, r, bulge=0.0050, rings=5, n=56)
     put(soup, 'taillight', p[:3], uv=lens_uv(p[0]))
     w, far = pk.walls(red.rings[1], e, lambda Q: deep.seen(0.62 + (Q[:, 0] - 0.62) * 0.965, 0.850 + (Q[:, 1] - 0.850) * 0.90, 'z', -1, far=2.7), rows=1)
     put(soup, 'lamp_silver', w)
@@ -315,7 +315,13 @@ def tail_lamps(soup, L):
     put(soup, 'taillight', f, uv=lens_uv(f.P))
     for (x, y), mat in BULBS:
         c = behind([(x, y)], deep)[0]
-        put(soup, mat, fk.turn([(0.0110, -0.002), (0.0110, 0.0060), (0.0085, 0.0125), (0.0040, 0.0160), (0.0, 0.0165)], c, unit(deep.normal(c[None])[0] * [0.6, 0.4, 1]), 22, deg=60)[:3])
+        # A rolled lip surrounding a recessed socket, below the clear cover.
+        # Estimate from GDB rear. The bulbs retain their axes and lens_uv.
+        axis = unit(deep.normal(c[None])[0] * [.6, .4, 1])
+        profile = [(.023, -.002), (.024, .010), (.022, .012), (.019, .011), (.011, .002)]
+        put(soup, 'lamp_silver', fk.turn(profile, c, axis, 18, deg=35)[:3])
+        put(soup, mat, fk.turn([(.011, -.002), (.011, .006), (.0085, .0125), (.004, .016), (0., .0165)],
+                               c, axis, 16, deg=60)[:3])
 
 
 def rear_bumper(soup, L):
