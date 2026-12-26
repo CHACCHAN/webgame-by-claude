@@ -137,7 +137,7 @@ U_SIDE = (0.12, 0.30, 0.50, 0.70, 0.88, 0.974, 1.0)      # upper side: 1.65 → 
 L_SIDE = (0.06, 0.16, 0.4167, 0.62, 0.81, 1.0)          # lower side: 1.05 → 1.65 on the body (0.4167: 1.30 = door sill)
 L_SILL = 2                                                # index of the sill's point in L_SIDE
 N_CORNER = 8
-N_CUSP = 7
+N_CUSP = 9
 N_ROOF = 36
 SKIRT_T = 0.04          # the skirt's thickness (inner face)
 SEGMENTS = ('bottom', 'bottom', 'bottom', 'inner', 'inner', 'skirt') + ('corner',) * N_CORNER + ('lside',) * len(L_SIDE) \
@@ -288,10 +288,18 @@ def stripe_width_a(d):
     return full * (t * t * (3 - 2 * t)) ** 0.38
 
 
+def slot(d):
+    return float(_smooth(1.65, 2.72, d) * _smooth(3.72, 3.01, d))
+
+
 def params_at(d, cab):
     """section parameters at distance d from the tip (a middle car is all body)"""
     p = nose_params(d) if cab else dict(BODY)
     p['hc'] = max(p['hc'], .0002)
+    if cab and 1.65 < d < 3.72:
+        # The inner sill must stay inside the rolled opening. Otherwise the
+        # triangles double back on the underside for about a metre.
+        p['rbx'] += .112 * slot(d)
     lift = p['yb'] + 0.25 * max(p['rby'], 0.05)
     if cab and d < 2.8:
         # ahead of the bogie well the jaw's underside is one gently convex surface (no channel up the middle)
@@ -349,11 +357,11 @@ def section_points(d, cab):
     if cab and 1.65 < d < 3.72:
         # White return and the shallow opening above the ends of the pilot.
         # Re-entrant section runs from one lip over the dark recess to the other.
-        w = float(_smooth(1.65, 2.72, d) * _smooth(3.72, 3.01, d))
+        w = slot(d)
         j0 = SEGMENTS.index('corner')
         xf, yb = pts[j0+N_CORNER-1][0], p['yb']
         for j, (dx, dy) in enumerate(((.155,.00), (.090,.012), (.068,.026), (.085,.047),
-                                      (.267,.084), (.273,.195), (.060,.222), (.018,.247))):
+                                      (.208,.084), (.213,.195), (.060,.222), (.018,.247))):
             x, y = pts[j0+j]
             pts[j0+j] = x+w*(xf-dx-x), y+w*(yb+dy-y)
         # Retain the rollover into the cheek even at the shallowest corner.

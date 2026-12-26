@@ -408,7 +408,7 @@ def hood(part, z_end, sign, gap=0.25, inset=0.035, folds=3):
 class Paint:
     """texel → 3D position lookup for one car's strip, and painting helpers (sRGB floats)"""
 
-    def __init__(self, shell, w=ATLAS, h=ATLAS // 3):
+    def __init__(self, shell, start, h, w=ATLAS):
         self.shell = shell
         self.w, self.h = w, h
         R = shell.grid
@@ -418,7 +418,7 @@ class Paint:
         m0, m1 = (u_metric(z_, cab) for z_ in U_RANGE[shell.kind])
         u = (np.arange(w) + 0.5) / w
         Z = z_of_metric(m0 + u * (m1 - m0), cab)
-        v = (np.arange(h) + 0.5) / h
+        v = (start + np.arange(h) + 0.5) / (ATLAS // 3)
         vl = np.clip((v - 0.004) / 0.992, 0, 1)
         jf = np.interp(vl, VK, np.arange(S.HALF_N))
         i0 = np.clip(np.searchsorted(zs, Z) - 1, 0, len(zs) - 2)
@@ -448,6 +448,8 @@ class Paint:
         return np.clip(0.5 - sd / (aa if aa is not None else self.px), 0.0, 1.0)
 
     def paint(self, alpha, colour, rough=None, metal=None):
+        if not np.any(alpha):
+            return
         a = alpha[..., None]
         self.rgb = self.rgb * (1 - a) + np.array(colour, np.float32) * a
         if rough is not None:
@@ -467,9 +469,9 @@ def _sd_box(px, py, cx, cy, w, h, r):
     return BD._sd_round_rect(px, py, cx, cy, w, h, r)
 
 
-def paint_car(shell):
+def paint_car(shell, start, h):
     """the strip of one car: livery, windows, doors, lower covers, the nose's glass and seams"""
-    pt = Paint(shell)
+    pt = Paint(shell, start, h)
     X, Y, Z, D, J = pt.X, pt.Y, pt.Z, pt.D, pt.J
     L = LAYOUT[shell.kind]
     side = J >= S.SEGMENTS.index('skirt') - 0.5             # outer surface (not the underside)
@@ -701,15 +703,21 @@ def add_materials(m, tex_dir, shells):
     mr = np.zeros((ATLAS, ATLAS, 4), np.float32)
     mr[..., 3] = 1
     mr[..., 0] = 1
+    # Evaluate a strip in small batches. All masks are pointwise, and only
+    # the u coordinate (which spans the full row) needs a finite difference.
+    height = ATLAS // 3
     for kind in KINDS:
-        pt = paint_car(shells[kind])
-        s = STRIP[kind]
-        r0 = s * (ATLAS // 3)
-        rgb[r0:r0 + pt.h] = pt.rgb
-        mr[r0:r0 + pt.h, :, 1] = pt.rough
-        mr[r0:r0 + pt.h, :, 2] = pt.metal
+        for row in range(0, height, 128):
+            pt = paint_car(shells[kind], row, min(128, height-row))
+            r0 = STRIP[kind]*height + row
+            rgb[r0:r0 + pt.h] = pt.rgb
+            mr[r0:r0 + pt.h, :, 1] = pt.rough
+            mr[r0:r0 + pt.h, :, 2] = pt.metal
+            del pt
     img = _save_image(P + 'atlas', rgb, os.path.join(tex_dir, 'e5_body.png'))
+    del rgb
     img2 = _save_image(P + 'atlas_mr', mr, os.path.join(tex_dir, 'e5_body_mr.png'), data=True)
+    del mr
     mat = BD.textured_material(P + 'body', img, img2)
     for kind in KINDS:
         m.mats[P + 'body_' + kind] = mat
@@ -720,7 +728,7 @@ def add_materials(m, tex_dir, shells):
 def _save_image(name, arr, path, data=False):
     h, w = arr.shape[:2]
     rgba = np.ones((h, w, 4), np.float32)
-    rgba[..., :arr.shape[2] if arr.shape[2] <= 4 else 4] = np.clip(arr[..., :4], 0, 1)
+    np.clip(arr, 0, 1, out=rgba[..., :arr.shape[2]])
     if arr.shape[2] == 3:
         rgba[..., 3] = 1
     img = bpy.data.images.new(name, w, h, alpha=False)
