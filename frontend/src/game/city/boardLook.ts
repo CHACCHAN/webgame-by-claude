@@ -30,7 +30,7 @@ export interface BoardOut {
   sheeting: N;
 }
 export interface BoardIn {
-  /** the walls' attributes: [u, v on the sheets, x, y (m)], [FRONT.board, a number of its own, light, MAKE + 8 × CASE], [width, height (m), wear, –] */
+  /** the walls' attributes: [u, v on the sheets, x, y (m)], [FRONT.board, a number of its own, light, MAKE + 8 × CASE], [width, height (m), wear, its colouring (`signs.ts` `TINT`)] */
   wall: N;
   face: N;
   grid: N;
@@ -56,9 +56,17 @@ export function boardLook({ wall, face, grid, dx, dy, px, sheets, level, rnd }: 
   const sheet: N = floor(wall.x.mul(0.5)).toVar(), at: N = vec2(wall.x.sub(sheet.mul(2)), wall.y).toVar(), x: N = wall.z, y: N = wall.w, W: N = grid.x, H: N = grid.y, wear: N = grid.z;
   const seed: N = floor(face.y.add(0.5)).toVar(), lit: N = face.z, made: N = floor(face.w.add(0.5)).toVar(), box: N = floor(made.div(8)).toVar(), make: N = made.sub(box.mul(8)).toVar();
   const c: N = ((texture(sheets, at) as N).depth(sheet.toInt()) as N).grad(dx, dy).rgb.toVar();
+  // (the same picture in other colours: `turned` in `signs.ts`)
+  const dark: N = step(5.5, grid.w).toVar(), way: N = floor(grid.w.add(0.5)).sub(dark.mul(6)).toVar(), swap: N = step(2.5, way).toVar(), round: N = way.sub(swap.mul(3)).toVar();
+  const turn = (v: N): N => {
+    const p: N = mix(v, v.grb, swap).toVar(), q: N = mix(mix(p, p.brg, step(0.5, round)), p.gbr, step(1.5, round)).toVar(), own: N = step(0.5, way);
+    const green: N = max(q.y.sub(max(q.x, q.z)), 0).mul(own), blue: N = max(q.z.sub(max(q.x, q.y)), 0).mul(own);
+    return q.add(vec3(0, blue.mul(0.09).sub(green.mul(0.5)), green.mul(0.09).sub(blue.mul(0.4))));
+  };
+  c.assign(turn(c)), c.assign(mix(c, c.add(float(0.96).sub(max(c.x, max(c.y, c.z))).sub(min(c.x, min(c.y, c.z)))).max(0.004), dark));
   const macro = layerTexture('macro'), day: N = step(level, 1).toVar(), night: N = float(1).sub(day);
-  // (by day most are off: which, is the sign's own)
-  const on: N = max(lit, 0).mul(mix(step(rnd(seed, 5), BOARDS.byDay), 1, night)).toVar();
+  // (by day most are off: which, is the sign's own; a board of diodes says nothing when it is off, and is on)
+  const on: N = max(lit, 0).mul(mix(step(rnd(seed, 5), mix(float(BOARDS.byDay), 0.94, step(abs(make.sub(MAKE.led)), 0.5))), 1, night)).toVar();
   const edge: N = min(min(x, W.sub(x)), min(y, H.sub(y))).toVar();
   const run: N = texture(macro, vec2(x.div(1.3).add(seed.mul(0.137)), y.div(8).add(seed.mul(0.31)))).toVar(), blot: N = texture(macro, vec2(x, y).div(1.9).add(seed.mul(0.217))).toVar();
   // ---- what the years did: the red has gone first; rain has run down it
@@ -85,7 +93,9 @@ export function boardLook({ wall, face, grid, dx, dy, px, sheets, level, rnd }: 
       };
       const tube: N = mix(own(k), own(k.add(1)), smoothstep(0.32, 0.68, f)).toVar();
       const profile: N = cos(fract(r).sub(0.5).mul(6.2832)).mul(0.5).add(0.5), gap: N = smoothstep(0.13, 0, abs(f.sub(0.5)).mul(LA.div(n)));
-      const bright: N = mix(1, profile.mul(0.3).add(0.76).mul(tube).mul(float(1).sub(gap.mul(0.16))), uneven).toVar();
+      // (thin or yellowed acrylic shows its tubes: bands half as bright again as what lies between them)
+      const bands: N = rnd(seed, 31).mul(0.55).add(0.22);
+      const bright: N = mix(1, profile.mul(bands).add(float(0.91).sub(bands.mul(0.5))).mul(tube).mul(float(1).sub(gap.mul(0.16))), uneven).toVar();
       // (towards the frame it is darker, and darkest in the corners; the ends of the tubes are brown)
       bright.mulAssign(smoothstep(-0.01, 0.13, x.min(W.sub(x))).mul(0.3).add(0.7).mul(smoothstep(-0.01, 0.09, y.min(H.sub(y))).mul(0.28).add(0.72)));
       // the panels it is put together from: a dark joint, each a little different
@@ -94,7 +104,8 @@ export function boardLook({ wall, face, grid, dx, dy, px, sheets, level, rnd }: 
       // dust, and what has died in there, on the floor of the case
       const dust: N = exp(y.sub(fw).max(0).div(-0.045)).mul(blot.g.mul(1.6).sub(0.25).clamp(0, 1)).mul(wear);
       bright.mulAssign(float(1).sub(clamp(dust.mul(0.75).add(streak.mul(0.22)), 0, 0.8)));
-      const warm: N = mix(vec3(1, 1, 1), vec3(1.03, 0.98, 0.86), rnd(seed, 19).mul(wear));
+      // (tubes of another white than next door's; the old cover has gone the colour of tea)
+      const hue: N = rnd(seed, 29), warm: N = mix(vec3(1, 1, 1), vec3(1.05, 0.93, 0.68), rnd(seed, 19).mul(wear)).mul(select(hue.lessThan(0.25), vec3(0.9, 0.98, 1.1), select(hue.greaterThan(0.78), vec3(1.08, 0.98, 0.82), vec3(1, 1, 1))));
       shines.assign(c.mul(warm).mul(bright));
       out.albedo.mulAssign(float(1).sub(joint.mul(0.7)));
     }).ElseIf(make.equal(MAKE.led), () => {
@@ -106,7 +117,7 @@ export function boardLook({ wall, face, grid, dx, dy, px, sheets, level, rnd }: 
     }).Else(() => {
       // ---- letters or tubes that shine themselves, and their halo on the ground behind (the sheet, blurred)
       const lod: N = max(log2(max(max(abs(dx.x), abs(dx.y)), max(abs(dy.x), abs(dy.y))).mul(2048)), 0).toVar(), neon: N = step(abs(make.sub(MAKE.neon)), 0.5);
-      const soft = (l: number): N => (texture(sheets, at) as N).depth(sheet.toInt()).level(max(lod, l)).rgb;
+      const soft = (l: number): N => turn((texture(sheets, at) as N).depth(sheet.toInt()).level(max(lod, l)).rgb.toVar());
       const inside: N = smoothstep(0, 0.09, edge), near: N = soft(2.6), wide: N = soft(4.4).mul(inside);
       const strong: N = smoothstep(0.1, 0.42, max(c.x, max(c.y, c.z))).toVar();
       const core: N = c.mul(strong).mul(mix(float(0.85), BOARDS.neon, neon)).toVar();
@@ -139,15 +150,18 @@ export function boardLook({ wall, face, grid, dx, dy, px, sheets, level, rnd }: 
   }).ElseIf(make.equal(MAKE.vinyl), () => {
     // ---- vinyl, strung tight at its eyes and never quite flat
     // (in a white case: paper or film, stuck flat on glass or a wall, the shop's light through it)
-    const flat: N = step(abs(box.sub(1)), 0.5).toVar();
+    const pane: N = step(3.5, box).toVar(), flat: N = max(step(abs(box.sub(1)), 0.5), pane).toVar();
     const pull: N = sin(x.mul(5.3).add(blot.r.mul(4)).add(seed)).mul(0.09).add(blot.g.sub(0.5).mul(0.35));
     out.slope.assign(vec2(pull, sin(y.mul(4.1).add(blot.b.mul(5))).mul(0.07))), out.rough.assign(mix(0.36, 0.62, flat));
     out.slope.mulAssign(float(1).sub(flat.mul(0.85)));
     out.emit.assign(c.mul(mix(on, max(lit, 0), flat)).mul(level));
     // (in a bronze one: a paper lantern, its lamp a little under the middle; its width says where on it this ring begins, its age how high the ring is)
     const hung: N = step(abs(box.sub(CASE.bronze)), 0.5).toVar(), up: N = W.add(y.div(H).mul(wear)).sub(0.43).div(0.3);
-    out.emit.assign(mix(out.emit, c.mul(vec3(1.25, 0.95, 0.72)).mul(exp(up.mul(up).negate()).mul(1.05).add(0.22)).mul(on).mul(level), hung));
-    out.rough.assign(mix(out.rough, 0.7, hung)), out.slope.mulAssign(float(1).sub(hung));
+    // (the hoops the paper is glued on, one every 3 cm)
+    const hoop: N = fract(W.add(y.div(H).mul(wear)).mul(H).div(max(wear, 0.05)).div(0.03)).toVar(), ribs: N = line(min(hoop, float(1).sub(hoop)).mul(0.03), 0.0014, px).mul(hung).toVar();
+    out.emit.assign(mix(out.emit, c.mul(vec3(1.25, 0.95, 0.72)).mul(exp(up.mul(up).negate()).mul(1.05).add(0.22)).mul(float(1).sub(ribs.mul(0.45))).mul(on).mul(level), hung));
+    out.albedo.mulAssign(float(1).sub(ribs.mul(0.3)));
+    out.rough.assign(mix(mix(out.rough, 0.7, hung), 0.07, pane)), out.slope.mulAssign(float(1).sub(max(hung, pane)));
   }).ElseIf(make.equal(MAKE.plate), () => {
     // ---- enamelled metal: a turned edge, a bolt in each corner, rust that has begun there and at the rim
     const cx: N = x.min(W.sub(x)), cy: N = y.min(H.sub(y)), inset: N = min(min(W, H).mul(0.14), 0.045);

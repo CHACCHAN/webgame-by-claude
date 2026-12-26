@@ -9,8 +9,9 @@ import { BARE, FRONT, FRONTS, HAS, ORDER, STAIRS, bayKind, orderOf, sideWindow }
 import { machine } from './furniture';
 import type { Face, Look, Walls } from './houses';
 import { Dice, STUFF, hash, outer, paint, type Paint, type Solids } from './mesh';
+import { noticeBoard, wallPlate } from './notices';
 import { bar } from './shapes';
-import { Plane, glow } from './shops';
+import { Plane, glow, wash } from './shops';
 import type { Spots } from './things/spots';
 
 /** the ground round a house (m, from the tile's corner): what kind it is (−1: another tile's), how high */
@@ -207,7 +208,7 @@ function pot(s: Solids, x: number, y: number, z: number, d: Dice) {
 export function vending(o: HomeOut, f: Plane, u: number, y: number, back: number, d: Dice) {
   if (o.spots) o.spots.machines.push({ f, u }), o.spots.keep(f, u - 0.52, u + 0.52, 1.4);
   const front = machine(o, f, u, y, back, d), W = 0.5;
-  glow(o.glows, f, u, 0.45, y + 1.25, front, [0.9, 0.97, 1.05], 0.9, 0.5, 1.5);
+  glow(o.glows, f, u, 0.45, y + 1.25, front, [0.9, 0.97, 1.05], 1.25, 0.5, 2.3);
   o.stops.push(f.x(u + W, front), f.z(u + W, front), f.x(u - W, front), f.z(u - W, front), f.zero + y, f.zero + y + 1.8);
 }
 
@@ -341,7 +342,8 @@ function entrance(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: (
   const lamp = d.chance(0.8) ? WARM : COOL, by = [side, -side].find((o) => u + o > 0.1 && u + o < f.L - 0.1 && !glazed(u + o, 0.14));
   if (by) f.box(low, u + by - 0.05, u + by + 0.05, y + 1.72, y + 1.95, 0, 0.11, lamp);
   else f.box(low, u - 0.09, u + 0.09, y + tall + 0.12, y + tall + 0.18, 0.04, 0.2, lamp);
-  glow(glows, f, u, 0.15, y + 1.85, 0.1, [1, 0.72, 0.42], 0.28);
+  const shine: [number, number, number] = lamp === WARM ? [1, 0.72, 0.42] : [0.93, 0.98, 1], at = by ? u + by : u;
+  glow(glows, f, at, 0.15, y + 1.85, 0.1, shine, 0.28), wash(glows, f, at, by ? y + 1.85 : y + tall + 0.15, by ? 0 : 0.1, shine, 0.28);
   // ---- between the house and the street
   if (D < 0.7) {
     // nothing but pots along the wall
@@ -388,6 +390,12 @@ function yard(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: (u: n
   if (D > 1.2) {
     if (a0 === 0) stretch(0.05, o - 0.1, false, 0.08);
     if (a1 === L) stretch(0.05, o - 0.1, false, L - 0.08);
+  }
+  if (kind < 0.75) {
+    // what the neighbours have put up along it: a board before a high wall, plates on it (dice of their own: nothing else moves)
+    const e = new Dice(l.seed * 53 + Math.round(L * 100) + 19), [p, q] = u - gate - a0 > a1 - u - gate ? [a0, u - gate - 0.3] : [u + gate + 0.3, a1], board = q - p > 2.3 && e.chance(0.12), at = board ? e.range(p + 1, q - 1) : e.range(p + 0.4, q - 0.4), g = floor(at, o + 0.12);
+    if (board) noticeBoard(out, f, at, g, o + 0.09, e), out.spots?.keep(f, at - 1, at + 1, o + 0.45, o);
+    else if (q - p > 1.2 && e.chance(0.45)) wallPlate(out, f, at, g, o + (kind < 0.4 ? 0.06 : 0.02), e, kind < 0.4 ? 0.95 : 0.85);
   }
   // ---- the gate between its posts, the letter box and the bell in one of them
   const y = floor(u, o), post = paint(d.pick(['#8a7f72', '#d3cdc0', '#5c5650', '#b7a48c']), STUFF.tile);
@@ -440,7 +448,7 @@ function galleryOf(out: HomeOut, l: Look, f: Plane, plan: Plan, d: Dice, floor: 
       f.box(solids, u - 0.47, u + 0.47, y, y + 2.02, 0, 0.05, STEEL), f.box(low, u - 0.41, u + 0.41, y + 0.02, y + 1.97, 0.05, 0.07, door), f.box(low, u + 0.28, u + 0.31, y + 0.9, y + 1.1, 0.07, 0.12, ALU);
       f.box(low, u + 0.62, u + 0.9, y + 1.3, y + 1.8, 0, 0.12, GREY), f.box(low, u - 0.85, u - 0.57, y + 0.95, y + 1.2, 0, 0.1, STEEL);
       // the tube by the door: a row of them says „apartments“ from far off
-      f.box(low, u + 0.5, u + 0.62, y + 2.02, y + 2.12, 0.02, 0.14, COOL), glow(glows, f, u, 0.3, y + 2, 0.15, [0.93, 0.98, 1], 0.32);
+      f.box(low, u + 0.5, u + 0.62, y + 2.02, y + 2.12, 0.02, 0.14, COOL), glow(glows, f, u, 0.3, y + 2, 0.15, [0.93, 0.98, 1], 0.32), wash(glows, f, u + 0.56, y + 2.07, 0, [0.93, 0.98, 1], 0.32);
     }
   }
   // eaves over the top floor

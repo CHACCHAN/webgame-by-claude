@@ -3,6 +3,7 @@ import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { latticeAt } from '../build';
 import { KIND, LEVEL, PER, POINTS, RUN, SHEET, decodeRoads, decodeSheet, emptyTile, type Sheet } from '../format';
+import { WAITING } from '../stations';
 import { CLOSED, NIGHT } from './fleet';
 import { BAY, STAND, STEEP, STRIPE, groundOf, park, rank, strips, type Ranked } from './parking';
 import { baysOf } from './WheelStops';
@@ -137,6 +138,7 @@ describe.runIf(existsSync(`${PACK}index.json`))('parked vehicles in the town of 
     expect(kerbs).toBeGreaterThan(3);
   }, 60000);
 
+  // (those before the stations were put there by hand: citySquares.test.ts)
   it('are taxis too, at the kerbs of the quarters that live by night, and whoever drives there passes them', () => {
     const read = (f: string) => new Uint8Array(gunzipSync(readFileSync(PACK + f)));
     const index = JSON.parse(readFileSync(`${PACK}index.json`, 'utf8')) as { sheets: string[] }, roads = decodeRoads(read('roads.bin')), marks = new Marks(), sheets = index.sheets.filter((n) => {
@@ -146,7 +148,7 @@ describe.runIf(existsSync(`${PACK}index.json`))('parked vehicles in the town of 
       const sheet = decodeSheet(read(`${n}.bin`));
       marks.add(n, sheet);
       return sheet;
-    }), taxis = () => sheets.flatMap((q) => each(park(q, roads, []).stands)).filter((q) => q[3] >= 1);
+    }), taxis = () => sheets.flatMap((q) => each(park(q, roads, []).stands)).filter((q) => q[3] >= 1 && !WAITING.some(([x, z]) => Math.hypot(x - q[0], z - q[1]) < 0.1));
     expect(taxis()).toEqual([]);
     rank(roads, NIGHT);
     const all = taxis(), streets = roads.streets.filter((q: Ranked) => q.ranks), p: Spot = [0, 0, 0, 1];
