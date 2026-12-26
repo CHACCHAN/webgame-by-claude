@@ -258,8 +258,8 @@ export function makeLook(i: number): Look {
     }
   } else {
     const drawn = of<string>(kind === office ? [['tight', 3], ['slim', 3.8], ['flow', 1.8], ['flare', 1.2]] : old ? [['slim', 5], ['flow', 1.8], ['long', 1.4]] : kind === student ? [['flow', 1.6], ['slim', 3.6], ['pleats', 2], ['long', 1.2], ['flare', 1.2]] : kind === out ? [['flare', 2.6], ['tight', 2], ['slim', 3.2], ['flow', 1.2], ['long', 1.2], ['pleats', 1.2]] : [['slim', 4.6], ['flow', 1.9], ['long', 1.6], ['flare', 1.4], ['pleats', 1]]);
-    // (a jacket goes over a narrow skirt)
-    const legs = school ? 'pleats' : under === 'jacket' && ['flare', 'pleats', 'long'].includes(drawn) ? 'tight' : drawn;
+    // (a jacket goes over a narrow skirt; a long wide one swings out through a coat's back at every step)
+    const legs = school ? 'pleats' : (under === 'jacket' && ['flare', 'pleats', 'long'].includes(drawn)) || (wear.top!.shape === 'w:coat' && drawn === 'long') ? 'tight' : drawn;
     if (legs === 'slim' || legs === 'flow') {
       const jeans = legs === 'slim' && kind !== office && odds(0.6), c = under === 'jacket' && kind === office ? wear.top!.a : jeans ? of(JEANS) : legs === 'flow' ? of(SKIRT) : of(CHINOS);
       put('bottom', legs === 'slim' && roll(i, 0x46, 0x5b1) < 0.55 ? 'straight' : legs, c, c, c, 0.87, jeans ? CLOTH.denim : CLOTH.plain);
@@ -267,7 +267,7 @@ export function makeLook(i: number): Look {
       const c = under === 'jacket' && kind === office ? wear.top!.a : school ? grey : of(SKIRT), tights = !school && legs !== 'long' && odds(old ? 0.8 : kind === office ? 0.35 : 0.4), leg = tights ? (kind === office && odds(0.6) ? shaded(skin, -0.12) : '#1b1a1d') : skin;
       // (over a wide skirt no long jumper: one that ends at the waist)
       const over = wear.top!, wide = legs !== 'tight';
-      if (['w:knit', 'w:tee', 'w:hoodie'].includes(over.shape) || (over.shape === 'w:cardigan' && wide && roll(i, 0x47, 0x5b1) < (legs === 'long' ? 0.6 : 1))) put('top', 'crop', over.a, over.shape === 'w:cardigan' || over.shape === 'w:tee' ? over.a : over.b, over.a, over.rough, over.cloth);
+      if (['w:knit', 'w:tee', 'w:hoodie'].includes(over.shape) || (over.shape === 'w:cardigan' && wide)) put('top', 'crop', over.a, over.shape === 'w:cardigan' || over.shape === 'w:tee' ? over.a : over.b, over.a, over.rough, over.cloth);
       put('skirt', legs, c, c, c, 0.88, legs === 'flare' && odds(0.2) ? CLOTH.check : CLOTH.plain);
       put('bottom', 'bare', leg, !tights && kind === student && (odds(0.6) || school) ? (odds(school ? 0.35 : 0.6) ? '#e2e0da' : '#1c1c20') : leg, leg, tights ? 0.72 : 0.5, tights ? CLOTH.plain : CLOTH.skin);
       short = legs === 'tight' || legs === 'long';
