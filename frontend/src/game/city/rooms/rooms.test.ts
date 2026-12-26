@@ -1,0 +1,135 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { describe, expect, it } from 'vitest';
+import { USE } from '../format';
+import { PANE, glaze } from '../glazing';
+import { Walls } from '../houses';
+import { Dice, STUFF, Solids, paint } from '../mesh';
+import ROOMS from '../rooms.json';
+import { Plane, hallOf } from '../shops';
+import { HALL, SHOP } from '../signs';
+import { blocks, levels, upsideDown } from './blocks';
+import { FRONT_NUMBERS, LEVEL, OVER, ROOM_ROWS, STAFF, crowdOf, lightOf, rowOf } from './fronts';
+import { WORDS, unpackRooms } from './unpack';
+
+/** what the card makes of a picture's blocks */
+function unblocked(data: Uint8Array, w: number, h: number): Float64Array {
+  const at = new DataView(data.buffer, data.byteOffset), out = new Float64Array(w * h * 3), of = (c: number) => [((c >> 11) * 255) / 31, (((c >> 5) & 63) * 255) / 63, ((c & 31) * 255) / 31];
+  for (let y = 0, o = 0; y < h; y += 4) for (let x = 0; x < w; x += 4, o += 8) {
+    const c0 = at.getUint16(o, true), c1 = at.getUint16(o + 2, true), bits = at.getUint32(o + 4, true), a = of(c0), b = of(c1);
+    for (let k = 0; k < 16; k++) {
+      const t = c0 > c1 ? [0, 1, 1 / 3, 2 / 3][(bits >>> (2 * k)) & 3] : [0, 1, 0.5, 1][(bits >>> (2 * k)) & 3];
+      for (let c = 0; c < 3; c++) out[((y + (k >> 2)) * w + x + (k & 3)) * 3 + c] = a[c] + (b[c] - a[c]) * t;
+    }
+  }
+  return out;
+}
+const picture = (w: number, h: number, of: (x: number, y: number) => number[]) => {
+  const px = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px.set([...of(x, y), 255], (y * w + x) * 4);
+  return px;
+};
+const wrong = (px: Uint8ClampedArray, data: Uint8Array, w: number, h: number) => {
+  const got = unblocked(data, w, h);
+  let sum = 0;
+  for (let i = 0; i < w * h; i++) for (let c = 0; c < 3; c++) sum += (got[i * 3 + c] - px[i * 4 + c]) ** 2;
+  return Math.sqrt(sum / (w * h * 3));
+};
+
+describe('the pictures of the shops\' rooms, packed for the card', () => {
+  it('come out as they went in: one colour, a slow change, print in two colours', () => {
+    const flat = picture(16, 16, () => [180, 90, 33]), slow = picture(32, 32, (x, y) => [40 + 5 * x, 200 - 3 * y, 60 + 2 * x + 2 * y]), print = picture(32, 32, (x, y) => (((x * 7 + y * 13) >> 3) & 1 ? [230, 40, 50] : [250, 245, 230]));
+    expect(wrong(flat, blocks(flat, 16, 16), 16, 16)).toBeLessThan(4);
+    expect(wrong(slow, blocks(slow, 32, 32), 32, 32)).toBeLessThan(6);
+    expect(wrong(print, blocks(print, 32, 32), 32, 32)).toBeLessThan(5);
+  });
+  it('stand on their heads, each square of a sheet by itself, down to four pixels across', () => {
+    const px = picture(8, 16, (x, y) => [x, y, 0]), up = upsideDown(px, 8, 16, 8);
+    expect([up[1], up[7 * 32 + 1], up[8 * 32 + 1], up[15 * 32 + 1]]).toEqual([7, 0, 15, 8]);
+    const sizes = levels(picture(32, 96, (_, y) => [Math.floor(y / 32) * 80, 0, 0]), 32, 96, 32);
+    expect(sizes.map((l) => [l.width, l.height, l.data.length])).toEqual([[32, 32, 1536], [16, 16, 384], [8, 8, 96], [4, 4, 24]]);
+    const last = unblocked(sizes[3].data, 4, 12);
+    for (let k = 0; k < 3; k++) expect(Math.abs(last[k * 4 * 4 * 3] - k * 80)).toBeLessThan(5);
+  });
+});
+
+describe('who is in, and in what light', () => {
+  it('staff always, the others as often as their number says, not the same from shop to shop', () => {
+    const often = [0.2, 0.5, 0.8], n = 4000, count = [0, 0, 0], sets = new Set<number>();
+    for (let s = 0; s < n; s++) {
+      const who = crowdOf(s, 0, often);
+      expect(who >> (STAFF - 1)).toBe(1), sets.add(who);
+      for (let g = 0; g < 3; g++) count[g] += (who >> g) & 1;
+    }
+    count.forEach((c, g) => expect(Math.abs(c / n - often[g])).toBeLessThan(0.03));
+    expect(sets.size).toBe(8);
+  });
+  it('from less than half as bright as in the picture to a third more, warm or cool', () => {
+    const all = Array.from({ length: 2000 }, (_, s) => lightOf(s, [])), mean = all.map((l) => (l[0] + l[1] + l[2]) / 3).sort((a, b) => a - b);
+    expect(mean[0]).toBeLessThan(LEVEL[0] * 1.05), expect(mean[mean.length - 1]).toBeGreaterThan(LEVEL[1] * 0.95);
+    expect(mean[1800] / mean[200]).toBeGreaterThan(1.6), expect(OVER).toBeLessThan(1);
+    expect(Math.min(...all.map((l) => l[2] / l[0]))).toBeLessThan(0.82), expect(Math.max(...all.map((l) => l[2] / l[0]))).toBeGreaterThan(1.1);
+  });
+});
+
+describe('the halls of the houses', () => {
+  const over = (use: number, storeys: number, aside = 0) => new Set(Array.from({ length: 300 }, (_, s) => hallOf(use, storeys, s, aside)));
+  it('gates only where thousands go to work, one hall a house, at least eight kinds in the town', () => {
+    const all = new Set<number>();
+    for (const use of [USE.office, USE.flats, USE.hotel]) for (const storeys of [2, 5, 8, 20]) for (const aside of [0, 1, -2]) for (const h of over(use, storeys, aside)) all.add(h);
+    expect(all.size).toBeGreaterThanOrEqual(9);
+    for (const storeys of [2, 5, 10]) expect(over(USE.office, storeys).has(SHOP.lobby)).toBe(false);
+    expect(over(USE.office, 20).has(SHOP.lobby)).toBe(true), expect(over(USE.flats, 20).has(SHOP.lobby)).toBe(false);
+    for (let s = 0; s < 300; s++) for (const aside of [1, -1, 2]) expect([SHOP.lobby, hallOf(USE.office, 20, s, 0)]).not.toContain(hallOf(USE.office, 20, s, aside));
+  });
+});
+
+describe('a shop\'s door', () => {
+  const front = (slope: number, k: number, pane: number) => {
+    const d = new Dice(k), f = new Plane(8, 0, 0, 0, 0, 8), low = new Solids(), solids = new Solids(), walls = new Walls(), ground = (u: number, o: number) => 0.1 - 0.02 + slope * (u - 4) - 0.02 * o;
+    glaze(walls, solids, low, f, { u0: 1, u1: 7, y0: 0.1, head: 2.7, pane, base: 0.3, frame: paint('#808080', STUFF.metal), deep: 0.16, seed: k, room: 1, light: 1 }, d, () => 0, ground);
+    return { walls, low: low.buffers().attributes, f, ground };
+  };
+  it('has its mat on the ground, however that runs', () => {
+    let mats = 0;
+    for (let k = 1; k < 60; k++) for (const slope of [0, 0.06, -0.12]) {
+      const { low: { position: { array: P } }, ground } = front(slope, k, [PANE.doors, PANE.hall, PANE.open][k % 3]);
+      for (let i = 0; i < P.length / 3; i++) {
+        // (whatever stands before the wall's face by more than a frame's depth is the mat)
+        const [u, y, o] = [P[3 * i], P[3 * i + 1], P[3 * i + 2]];
+        if (o < 0.2 || o > 2) continue;
+        mats++, expect(y - ground(u, o)).toBeLessThan(0.02);
+      }
+    }
+    expect(mats).toBeGreaterThan(300);
+  });
+  it('tells the room behind it where it is', () => {
+    const { walls } = front(0, 7, PANE.doors);
+    expect(walls.fronts).toHaveLength(FRONT_NUMBERS);
+    expect(walls.fronts[5]).toBeCloseTo(6), expect(walls.fronts[6]).toBeCloseTo(2.6), expect(walls.fronts[8]).toBe(1);
+  });
+});
+
+describe('the shops\' rooms as they are packed (tools/blender/city/shop_pack.py)', () => {
+  const told = unpackRooms(gunzipSync(readFileSync(new URL('../../../../public/city/shops/rooms.bin.gz', import.meta.url))));
+  it('has every shop and every hall, in its place, with somebody in it who works there', () => {
+    expect([...told.rooms.keys()].sort((a, b) => a - b)).toEqual([...Object.values(SHOP).filter((n) => n < 16), ...Object.values(HALL)].sort((a, b) => a - b));
+    const names = ROOMS.map((r) => r.name);
+    for (const [cell, room] of told.rooms) {
+      expect(names[rowOf(cell) * 4 + (cell & 3)]).toBe(room.name), expect(rowOf(cell)).toBeLessThan(ROOM_ROWS);
+      expect(room.who.length, room.name).toBeLessThan(STAFF), expect(room.count, room.name).toBeGreaterThan(1000);
+      expect((room.first + room.count) * WORDS).toBeLessThanOrEqual(told.faces.length);
+    }
+  });
+  it('has people of no group its list does not know, and faces of no surface that is not there', () => {
+    for (const { first, count, who, name } of told.rooms.values()) {
+      const groups = new Set<number>();
+      for (let i = first; i < first + count; i++) {
+        const layer = told.faces[i * WORDS + 19] >>> 24, g = (told.faces[i * WORDS + 20] >>> 24) & 127;
+        expect(layer < told.surfaces.length || layer >= 253, name).toBe(true);
+        if (g) groups.add(g);
+      }
+      for (const g of groups) expect(g === STAFF || g <= who.length, `${name}: ${g}`).toBe(true);
+    }
+  });
+});

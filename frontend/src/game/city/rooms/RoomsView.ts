@@ -276,7 +276,7 @@ function roomMaterial(files: RoomFiles, pictures: THREE.Texture): THREE.Material
     const mirrored: N = vec3(0, 0, 0).toVar();
     If(max(back.x, max(back.y, back.z)).greaterThan(0.012), () => {
       const R: N = (reflect as N)(d, n).toVar(), p: N = roomV.xyz.toVar();
-      R.assign(vec3(R.x.div(M.x), R.y.div(M.z), R.z)), R.assign(mix(vec3(1), R, step(1e-4, abs(R))).mul(1).add(0)), R.assign(select(abs(R).lessThan(1e-3), vec3(1e-3), R));
+      R.assign(vec3(R.x.div(M.x), R.y.div(M.z), R.z)), R.assign(select(abs(R).lessThan(1e-3), vec3(1e-3), R));
       const wall: N = select(R.greaterThan(0), vec3(ROOM[0] / 2, ROOM[1], DEEP), vec3(-ROOM[0] / 2, 0, 0)).sub(p).div(R).toVar(), far: N = max(min(wall.x, min(wall.y, wall.z)), 0.01).toVar();
       const hit: N = p.add(R.mul(far)).toVar(), deep: N = clamp(hit.z, 0, DEEP).toVar(), k: N = float(DEEP).div(deep.add(DEEP)).toVar();
       const place: N = clamp(vec2(hit.x.div(ROOM[0]), hit.y.div(ROOM[1]).sub(0.5)).mul(k).add(0.5), 0.02, 0.98).toVar();
