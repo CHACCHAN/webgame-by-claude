@@ -17,7 +17,7 @@ import { flakeShare, paintNodes } from './paintFlakes';
 import { roadFilm } from './roadFilm';
 import { softboxes } from './softbox';
 import { probeDiffuse, probeLevel, probeLight, probeLobe, probeMirror, probeNight, probeReach, probeShare, probeTrace, probing } from './reflectionProbe';
-import { carWay, footprint, imageShift, nextWays } from './mirrorMotion';
+import { carWay, footprint, noImage, imageShift, nextWays } from './mirrorMotion';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -338,6 +338,7 @@ class SurroundingsNode extends TempNode {
         /** how much of it the coat sends back (Schlick) */
         const flat: N = float(1).sub(max(dot(glass ? normalView : clearcoatNormalView, positionViewDirection), 0)).pow(5).mul(0.96).add(0.04).toVar();
         const foot = footprint(dir);
+        noImage();
         If(share.lessThan(1), () => {
           image.assign(workedOut(dir));
         });

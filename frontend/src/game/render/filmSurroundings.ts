@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import { TempNode, type NodeBuilder } from 'three/webgpu';
 import { Fn, If, clearcoat, clearcoatNormalView, clearcoatRoughness, context, dot, float, max, min, mix, pmremTexture, positionView, positionViewDirection, positionWorld, renderGroup, select, uniform, vec3 } from 'three/tsl';
 import { grain } from './grain';
-import { flatShift } from './mirrorMotion';
+import { flatShift, noImage } from './mirrorMotion';
 import { probeLevel, probeLobe, probeOn, probeTrace, reachAgain } from './reflectionProbe';
 import { pastShown } from './vehicleShade';
 import { wetness } from './weather';
@@ -54,6 +54,7 @@ class FilmSurroundingsNode extends TempNode {
     const uv: N = ctx.getUV(this, builder);
     return Fn(() => {
       const light: N = vec3(0).toVar(), at: N = (positionView as N).toVar();
+      noImage();
       // (nothing of it on a dry road, nor where no water stands)
       If((wetness as N).greaterThan(0).and((clearcoat as N).greaterThan(0)), () => {
         light.assign(environment);

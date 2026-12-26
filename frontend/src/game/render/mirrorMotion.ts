@@ -74,6 +74,9 @@ export const carWay = (rootOf: (object: THREE.Object3D) => THREE.Object3D | unde
 /** the longest way of an image over a surface that is followed (px a frame) */
 const LONGEST = 90;
 
+/** No image so far: to be said outside every branch, before the one that leaves its motion (`imageShift`, `flatShift`). */
+export const noImage = () => mirrored.assign(vec3(0));
+
 /** what the neighbouring pixels see: to be asked for outside every branch (`P` world, `D` the mirror direction) */
 export function footprint(D: N) {
   const wide = (v: N): N => (cameraWorldMatrix as N).mul(vec4(v, 0)).xyz;

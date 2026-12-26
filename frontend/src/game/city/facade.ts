@@ -5,7 +5,7 @@ import {
   sqrt, step, uint, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { LAMP_GLINT } from '../render/lampFieldNode';
-import { flatShift } from '../render/mirrorMotion';
+import { flatShift, noImage } from '../render/mirrorMotion';
 import { perObject } from '../render/ownRefresh';
 import { whileProbing } from '../render/reflectionProbe';
 import { retroreflective } from '../render/retroreflect';
@@ -149,7 +149,7 @@ export function facadeMaterial({ near, signs, rooms, shops, walls = plainWalls()
     };
     // (a room's picture lies metres behind the pane: gathered along the pane's motion it was a weave of dots beside the road, 12-26)
     const seen: N = vec3(0, 0, 0).toVar();
-    if (mirrors) seen.assign(positionView), roomWay.assign(0);
+    if (mirrors) seen.assign(positionView), roomWay.assign(0), noImage();
     if (!near) wallFace();
     else {
       const metre: N = max(fwidth(wall.z), fwidth(wall.w)).max(1e-4).toVar();
