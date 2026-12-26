@@ -3,7 +3,7 @@ lines.py: the lines a model is cut along, against each other and against the pho
 
   lines.py <id> closed [panel …]             a car's own lines and panels without Blender (seconds): where a panel's edge does not close
                                              (gap in mm), where a line leaves the surface; draws every panel's loop flat into
-                                             FIT_HOME/<id>/loops.jpg and keeps the lines for cmp.py --lines panels:…
+                                             FIT_HOME/<id>/looks/loops.jpg and keeps the lines for cmp.py --lines panels:…
   lines.py <id> gaps [line …] [--from wires|panels] [--reach 14] [--src glb]
                                              every shut line against every photograph that sees it: how far the dark valley in the
                                              picture lies beside the line, in mm on the surface (+ = to the left of the line's
@@ -86,8 +86,8 @@ def closed(s, names, say=print):
     if loops:
         ims = [_loop_picture(n, *q) for n, q in loops.items()]
         ims += [np.full_like(ims[0], 255)] * (-len(ims) % 3)
-        cv2.imwrite(str(s.work / 'loops.jpg'), np.vstack([np.hstack(ims[i:i + 3]) for i in range(0, len(ims), 3)]))
-    say(f'{len(L)} lines, {len(loops)} panels, {open_} open places; {s.work / "loops.jpg"}')
+        cv2.imwrite(str(s.out('loops.jpg')), np.vstack([np.hstack(ims[i:i + 3]) for i in range(0, len(ims), 3)]))
+    say(f'{len(L)} lines, {len(loops)} panels, {open_} open places; {s.out("loops.jpg")}')
     return open_
 
 
@@ -202,7 +202,7 @@ def gaps(s, lines, items, reach=14.0, say=print, photos=None):
         say(f'{name}  {np.round(P[0], 2).tolist()} → {np.round(P[-1], 2).tolist()}  + is towards {np.round(X[len(X) // 2], 1).tolist()}')
         for k, r in rows.items():
             say(f'   {k:7s} {show(r)}')
-        say(f'   MEAN    {show(mean)}   |mean| {np.nanmean(np.abs(mean)) if np.isfinite(mean).any() else np.nan:.1f} mm')
+        say(f'   MEAN    {show(mean)}   ' + (f'|mean| {np.nanmean(np.abs(mean)):.1f} mm' if np.isfinite(mean).any() else 'no place that the photos agree on'))
         out[name] = (mean, rows)
     return out
 

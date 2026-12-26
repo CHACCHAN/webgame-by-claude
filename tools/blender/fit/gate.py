@@ -1,5 +1,5 @@
 """
-gate.py <id> [photo …] [--src glb] [--cams file] [--masks folder] [--lift m]: the model's outline against the outline in the
+gate.py <id> [photo …] [--src glb] [--cams file] [--masks folder] [--lift m] [--skip popup,…]: the model's outline against the outline in the
 photographs, through their solved cameras: the number a shape is accepted by. For any family.
 
 Masks: fitdata/<id>/masks/<photo>.png (white = the subject, black = not, grey 128 = not judged: people in front, the ground's
@@ -110,10 +110,10 @@ def outline_of(items, photo, W, H, lift=0.0):
     return s
 
 
-def run(s, only=(), src='glb', cams=None, masks=None, lift=0.0, say=print):
+def run(s, only=(), src='glb', cams=None, masks=None, lift=0.0, skip=(), say=print):
     from pathlib import Path
     raw, photos, items = camera.read(s, cams), camera.load(s, cams), soft.scene(src, s)
-    items = [i for i in items if i[3] != 'pane']
+    items = [i for i in items if i[3] != 'pane' and not any(i[5].startswith(n) or n in i[3:5] for n in skip)]
     folders = [Path(masks)] if masks else [s.data / 'masks', s.work / 'masks']
     out, rows = s.work / 'gate', {}
     out.mkdir(parents=True, exist_ok=True)
@@ -156,5 +156,6 @@ if __name__ == '__main__':
     a.add_argument('--cams')
     a.add_argument('--masks')
     a.add_argument('--lift', type=float, default=0.0)
+    a.add_argument('--skip', help='nodes, parts or materials left out: popup (lamps modelled raised, folded in the photo), driver, …')
     a = a.parse_intermixed_args()
-    run(Subject(a.id), a.photos, a.src, a.cams, a.masks, a.lift)
+    run(Subject(a.id), a.photos, a.src, a.cams, a.masks, a.lift, a.skip.split(',') if a.skip else ())
