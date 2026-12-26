@@ -19,13 +19,13 @@ def look(name, c=(0.02, 0.02, 0.02), r=0.6, m=0.0, g=0.0, lamp=(0, 0, 0, 0), glo
 look('paint', 0.0, 0.42, g=1.0, paint=1)
 look('letter', 0.0, 0.42, g=1.0, paint=2)               # what is stuck on the paint: the atlas's own colours where its alpha says so
 look('piano', 0.008, 0.12, g=0.9)                       # black gloss: pillars, grille bars
-look('trim', 0.026, 0.72)                               # grained black plastic
+look('trim', 0.021, 0.92)                               # grained black plastic (rough: facing a low sun a smoother one stood beige)
 look('trim_grey', 0.10, 0.6)
 look('rubber', 0.014, 0.75)
 look('frit', 0.006, 0.35, g=0.5)                        # the black print under a pane's edge
 look('chrome', 0.62, 0.12, 1.0, 1.0)
 look('satin', 0.42, 0.34, 1.0, 0.35)                    # satin metal: roof rails, badges
-look('tyre', 0.018, 0.88)
+look('tyre', 0.016, 0.94)
 look('tread', 0.008, 0.9)
 look('alloy', (0.50, 0.51, 0.52), 0.30, 0.9, 0.45)
 look('alloy_dark', 0.05, 0.32, 0.6, 0.5)
@@ -102,7 +102,7 @@ look('glass_red', (0.16, 0.004, 0.003), 0.05, g=1.0, see=0.45, lamp=(0, 0.17, 0.
 # ---- in a bus by night its lamps burn: what stands in it is lit (the clothes stay in their order)
 look('tube', (0.80, 0.80, 0.76), 0.5, glow=(1.6, 0, 0))
 look('floor_grey', (0.105, 0.11, 0.115), 0.8)
-look('marker', (0.60, 0.215, 0.016), 0.2, g=0.4, glow=(1.0, 0, 0))    # a lorry's side marker lamps, on all night
+look('marker', (0.60, 0.215, 0.016), 0.2, g=0.4, glow=(2.0, 0, 0))    # a lorry's side marker lamps, on all night
 for _n in ('skin', 'hair', 'hair_grey', 'cloth0', 'cloth1', 'cloth2', 'cloth3', 'cloth4', 'cloth5', 'uniform', 'glove', 'mask', 'cabin', 'cabin_grey', 'lining', 'seat_blue', 'trim', 'pole', 'floor_grey', 'satin', 'lip'):
     L[_n + '_lit'] = {**L[_n], 'glow': (0.30, 0, 0)}
 
