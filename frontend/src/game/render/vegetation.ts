@@ -874,8 +874,8 @@ export interface PlantLook {
   /** at quality ultra one shape stands for all its variants up close too: it covers ground, nobody meets it by itself */
   alike?: boolean;
   /**
-   * Its shapes differ in outline (a broadleaf's): on the mountain roads at quality high and ultra, and in the town, each keeps its own at the second level
-   * too, where otherwise the first stands for all (`ForestOptions.single`): a crown that takes on another's outline 25 m ahead dissolves on one side and
+   * Its shapes differ in outline (a broadleaf's): on the mountain roads at quality high and ultra, and in the town, each keeps its own behind the
+   * nearest level too, where otherwise the first stands for all (`ForestOptions.single`): a crown that takes on another's outline 25 m ahead dissolves on one side and
    * grows on the other, and half-way there its scraps hang in the sky like a flock of birds
    */
   outline?: boolean;
@@ -1550,7 +1550,7 @@ export interface ForestOptions {
   town?: boolean;
   /** the leaves are cut out by chance (`softLeaves`), for a picture gathered from many frames */
   soft?: boolean;
-  /** trees whose shapes differ in outline keep their own at the second level (`PlantLook.outline`; so do all of `soft` and `town`) */
+  /** trees whose shapes differ in outline keep their own at the second and the third level (`PlantLook.outline`; all of `soft` and `town` do at the second) */
   outlines?: boolean;
   /**
    * Plants come and go (`put`, `take`): every species has its meshes from the start, for `capacity` plants each
@@ -1793,7 +1793,7 @@ export class Forest {
       if (far <= near) continue;
       species.forEach((sp, si) => {
         // (turned each its own way one patch of creepers, one clump of bamboo grass does for all: eight draw calls less)
-        const alike = !!sp.look.alike && !!naturePhotos() && !opts.single?.[l], one = (!!opts.single?.[l] && !(l === 1 && (opts.soft || opts.outlines || opts.town) && sp.look.outline)) || alike;
+        const alike = !!sp.look.alike && !!naturePhotos() && !opts.single?.[l], one = (!!opts.single?.[l] && !(sp.look.outline && (l === 1 ? opts.soft || opts.outlines || opts.town : l === 2 && opts.outlines))) || alike;
         const shape = (v: Variant) => (shadow ? (v.hull ?? v.lods[2]) : v.lods[l]);
         sp.model.variants.forEach((variant, vi) => {
           if (one && vi > 0) return;

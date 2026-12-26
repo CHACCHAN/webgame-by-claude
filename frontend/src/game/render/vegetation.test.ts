@@ -138,6 +138,14 @@ describe('foliage silhouettes', () => {
     }
   });
 
+  it('keeps a broadleaf\'s own outline from level to level where it is asked for, and one shape in the shadow map', () => {
+    const plants = [0, 1, 2].map((variant) => ({ ...tree(0), variant })), model = full.get('buna')!;
+    const names = (outlines: boolean) => new Forest([{ model, look: SPECIES.buna.look }], plants, { ranges: [24, 72, 180], shadows: 60, single: [false, true, true, true], outlines })
+      .group.children.map((m) => m.name).filter((n) => /-(lod[12]|shadow)$/.test(n)).sort();
+    expect(names(true)).toEqual(['v0-lod1', 'v0-lod2', 'v0-shadow', 'v1-lod1', 'v1-lod2', 'v2-lod1', 'v2-lod2'].map((n) => `buna-${n}`));
+    expect(names(false)).toEqual(['v0-lod1', 'v0-lod2', 'v0-shadow'].map((n) => `buna-${n}`));
+  });
+
   it('keeps the opaque bark band out of the opposite edge on shrinking cards', () => {
     for (const set of [full, lite]) for (const id of ids) {
       const model = set.get(id)!;
