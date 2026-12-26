@@ -48,6 +48,12 @@ export const paneGlass: N = property('float', 'paneGlass');
 /** m: the box a room's picture is laid on */
 const DEEP = 5.5;
 
+/** how much of the light a pane mirrors, looked at from `facing` (1: straight on), and by how much that is more than one surface of glass does; `double`: two panes, one behind the other */
+export const paneMirror = (facing: N, double: N): N => {
+  const one: N = mix(0.04, 1, float(1).sub(facing).pow(5)).toVar(), more: N = select(double, float(3), float(1)), all: N = one.mul(more.add(1)).div(one.mul(more).add(1)).toVar();
+  return vec2(all, all.sub(one));
+};
+
 export interface PaneOut {
   albedo: N;
   rough: N;
@@ -108,7 +114,7 @@ export function paneLook({ wall, face, grid, d, pu, pv, rooms, wide, tall, insid
     // Through an open door one looks straight in
     const open: N = grid.w.mul(step(abs(u.sub(grid.y)), grid.z.mul(0.5))).toVar(), glass: N = float(1).sub(open).toVar();
     const film: N = texture(macro, vec2(u.div(1.7), v.div(2.9)).add(seed.mul(0.23))).toVar();
-    const f0: N = float(1).sub(facing).pow(5).toVar(), mirrored: N = mix(0.075, 1, f0).mul(glass).toVar();
+    const mirrored: N = paneMirror(facing, made.equal(PANE.hall)).x.mul(glass).toVar();
     out.emit.assign(inside.mul(float(1).sub(mirrored)).mul(mix(1, float(0.93).sub(film.g.mul(0.08)), glass)));
     // (dust and drops on the pane take the light of the street, most at its foot)
     out.albedo.assign(vec3(0.02, 0.021, 0.02).mul(film.r.add(0.4)).add(vec3(0.05, 0.048, 0.044).mul(exp(v.div(-0.25)).mul(film.b))).mul(glass));

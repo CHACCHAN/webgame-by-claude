@@ -10,7 +10,7 @@ import { FACADE, shine } from '../facadeKit';
 import { TILE } from '../format';
 import { CENTRED, DICE, FRONT_NUMBERS, ROOM, ROOM_ROWS, crowdOf, lightOf, partsOf, rnd } from './fronts';
 import type { RoomFiles } from './files';
-import { WORDS } from './unpack';
+import { THIRDS, WORDS } from './unpack';
 
 /**
  * The rooms behind the shop windows near the eye, as they stand there: every shelf, table and lamp in its place, whatever way
@@ -36,8 +36,8 @@ const DEEP = 5.5;
 const FINISH = [[0.85, 0, 0], [0.5, 0, 0.045], [0.3, 0, 0.05], [0.1, 0, 0.05], [0.045, 0, 0.055], [0.34, 1, 0], [0.1, 1, 0], [0.95, 0, 0], [0.45, 0, 0.04], [0.42, 0, 0.03], [0.01, 1, 0], [1, 0, 0]] as const;
 const GOODS = 255, PRINTS = 254, REPEAT = 32, LAMP = 11;
 
-/** live numbers for a probe (`game.city.rooms.live`): 0: the pictures everywhere; how much of the sky before the window comes in by day */
-export const ROOMS = { show: 1, reach: REACH, sky: 0.42, mirror: 1 };
+/** live numbers for a probe (`game.city.rooms.live`): 0: the pictures everywhere; how much of the sky before the window comes in by day; from how many metres on the least seen third of a room's faces is left out, and the next */
+export const ROOMS = { show: 1, reach: REACH, sky: 0.42, mirror: 1, fewer: [10, 18] };
 
 /** per room in the picture: where its glass begins (from the mesh's place) + its first face; the way along + where its part of the front begins and how wide it is; room → front: ×, +, up ×, the front's height; the ceiling's light, what else shines; where the eye is before it (along, up, off) + the cell of its picture + 32 × who of its people is there */
 const ROWS = 5;
@@ -185,7 +185,7 @@ export class RoomsView implements NearRooms {
       rows[r + 3].set(light[0] * f.light, light[1] * f.light, light[2] * f.light, f.light > 0.1 ? f.light : 0.35);
       rows[r + 4].set(dx * f.rx + dz * f.rz, eye.y - f.y, off, f.cell + 32 * who);
       starts[n >> 2].setComponent(n & 3, faces);
-      n++, (faces += count);
+      n++, (faces += Math.ceil((count * (d < ROOMS.fewer[0] ** 2 ? THIRDS : d < ROOMS.fewer[1] ** 2 ? THIRDS - 1 : THIRDS - 2)) / THIRDS));
     }
     for (let i = n; i < SLOTS; i++) starts[i >> 2].setComponent(i & 3, 1e9);
     (this.drawn.rooms = n), (this.drawn.faces = faces);

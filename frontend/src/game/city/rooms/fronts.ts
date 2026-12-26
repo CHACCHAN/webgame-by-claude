@@ -26,7 +26,7 @@ export function rnd(a: number, b = 0, c = 0): number {
   return (h >>> 8) / 16777216;
 }
 /** which dice are thrown for what (`rnd(number of the front, …)`) */
-export const DICE = { aside: 81, turned: 83, level: 61, tube: 62, who: 90 } as const;
+export const DICE = { aside: 81, turned: 83, level: 61, tube: 62, coat: 63, who: 90 } as const;
 
 /** the light under the ceiling: from … to, as a share of what the room's picture has; how much of the picture that light makes up on average */
 export const LEVEL = [0.42, 1.25] as const, OVER = 0.8;
@@ -48,3 +48,8 @@ export function crowdOf(seed: number, k: number, often: readonly number[]): numb
   for (let g = 0; g < often.length; g++) if (rnd(seed, DICE.who + g, k) < often[g]) bits |= 1 << g;
   return bits;
 }
+
+/** what a shop's walls and its floor are painted or covered with, against how the room was built: a colour each of these (dice: `DICE.coat`) */
+export const WALLS = [[1, 1, 1], [0.62, 0.64, 0.68], [1, 0.9, 0.74], [0.8, 0.9, 0.95], [0.66, 0.5, 0.38], [0.86, 0.95, 0.82], [1, 1, 1], [0.9, 0.78, 0.7]] as const, FLOORS = [[1, 1, 1], [0.62, 0.6, 0.57], [0.9, 0.78, 0.62], [0.55, 0.57, 0.6]] as const;
+/** which of them: [walls, floor] */
+export const coatOf = (seed: number): [number, number] => [Math.floor(rnd(seed, DICE.coat) * WALLS.length), Math.floor(rnd(seed, DICE.coat, 1) * FLOORS.length)];

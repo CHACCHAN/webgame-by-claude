@@ -5,13 +5,16 @@ reads them). Plain numpy, no Blender:
     python3 tools/blender/city/shop_pack.py <dir of shop_models.py> frontend/public/city/shops [name …]
 
 `rooms.bin.gz`: one line of JSON (each room's name, size, first face and how many; what the layers of `surfaces.webp` and,
-after them, `people.webp` are), then the faces of all rooms, `WORDS` 32-bit words each:
-  0–5    corners 0 … 3: x to the right, y into the room, z up as (m + 2) · 8192 (x: + 4), 16 bits each
-  6–9    their places in the picture: u, v from its foot as 65535ths of the picture, of a surface as 65535ths of `REPEAT` tiles
-  10–13  the light under the ceiling's lamps there, 14–17 that of what else shines: three mantissas and an exponent (`rgbe`)
-  18     how much of a white sky before the window each corner sees, 255ths
-  19     its colour (root of the light sent back, 8 bits each), what its picture is (`GOODS`, `PRINTS`, a surface's layer or `PLAIN`)
-  20     the way it faces (an octahedron, 8 bits each), its finish (`FINISH`), its group (0: always there) + 128 where it shines by itself
+after them, `people.webp` are), then the faces of all rooms, column by column, a byte of all faces after the other (`rooms/unpack.ts`
+puts them together again; `change` = as the change from the corner before it, the first from the first of the face before):
+  24  corners 0 … 3: x to the right, y into the room, z up as (m + 2) · 8192 (x: + 4), low and high byte of the change
+  16  their places in the picture: u, v from its foot as 65535ths of the picture, of a surface as 65535ths of `REPEAT` tiles, likewise
+  8   the light there: that under the ceiling's lamps at the four corners, then that of what else shines: how strong (`BRIGHT`), the change
+  16  its red, then its blue against that (`RED`, `BLUE`), the change
+  4   how much of a white sky before the window each corner sees, 31sts, the change
+  4   its colour (root of the light sent back, 8 bits each), what its picture is (`GOODS`, `PRINTS`, a surface's layer or `PLAIN`)
+  4   the way it faces (an octahedron, 8 bits each), its finish (`FINISH`), its group (0: always there) + 128 where it shines by itself
+A room's faces lie in `THIRDS`: first those one sees most of. Far off the game draws the first of them only.
 """
 import gzip
 import json
@@ -22,7 +25,8 @@ import numpy as np
 
 import rooms_people
 
-WORDS = 21
+THIRDS = 3
+BRIGHT, RED, BLUE = (14, 215), (4.8, 80), (13.9, 110)      # log2(y) · 14 + 215; root of (red / 4.8 y) · 80, of (blue / 13.9 y) · 110
 GOODS, PRINTS, PLAIN = 255, 254, 253
 REPEAT = 32
 FINISH = ['matte', 'satin', 'semi', 'gloss', 'polish', 'steel', 'chrome', 'cloth', 'leaf', 'skin', 'mirror', 'lamp']
@@ -31,12 +35,22 @@ SIDE = 512
 PRINT = 1.3              # (`interiors.PRINT`)
 
 
-def rgbe(c):
-    c = np.maximum(c, 0)
-    top = c.max(axis=-1)
-    e = np.ceil(np.log2(np.maximum(top, 1e-9)) + 1e-6).clip(-100, 100)
-    m = np.round(c / 2.0 ** e[..., None] * 255).clip(0, 255).astype(np.uint32)
-    return m[..., 0] | m[..., 1] << 8 | m[..., 2] << 16 | (e + 128).astype(np.uint32) << 24
+def light(c):
+    """how strong, how red, how blue, a byte each (0: none)"""
+    y = np.maximum(c, 0) @ np.array([.2126, .7152, .0722])
+    k = np.round(np.log2(np.maximum(y, 1e-9)) * BRIGHT[0] + BRIGHT[1]).clip(0, 255).astype(np.int64)
+    y = np.maximum(y, 1e-9)
+    return [k] + [np.where(k > 0, np.round(np.sqrt(np.maximum(c[..., i], 0) / y / top) * most), most // 2 - 1).clip(0, 255).astype(np.int64) for i, (top, most) in ((0, RED), (2, BLUE))]
+
+
+def change(a, corners=4):
+    """(faces, corners, …): each corner from the one before it, a face's first from the first of the face before"""
+    d = a.copy()
+    d[:, 1:] -= a[:, :-1]
+    for k in range(0, a.shape[1], corners):
+        d[1:, k] = a[1:, k] - a[:-1, k]
+        d[0, k] = a[0, k]
+    return d
 
 
 def lin(h):
@@ -78,15 +92,13 @@ def kelvin(t):
 
 
 def packed(m, tex, overhead=2.02):
+    """a room's faces: places (n, 4, 3), in the picture (n, 4, 2), light 3 x (n, 8), sky (n, 4), the rest (n, 8), whole numbers all of them"""
     P, N, UV, C, S, slots = m['P'], m['N'], m['UV'], m['C'], m['S'], [str(s) for s in m['slots']]
     n = len(P)
     over, rest, sky, G = m['over'].copy(), m['rest'].copy(), m['sky'].max(axis=2), m['G'] if 'G' in m else np.zeros(n, np.int64)
     k = float(m['exposure'])                                # the exposure x UNIT: from cd/m2 to the picture's light
     layers = list(tex['surfaces'])
-    out = np.zeros((n, WORDS), np.uint32)
-    q = np.round((P + np.array([4, 2, 2])) * 8192).clip(0, 65535).astype(np.uint32).reshape(n, 12)
-    for i in range(6):
-        out[:, i] = q[:, 2 * i] | q[:, 2 * i + 1] << 16
+    q = np.round((P + np.array([4, 2, 2])) * 4096).clip(0, 32767).astype(np.int64) * 2
     layer, finish, glows, tint = np.full(n, PLAIN), np.zeros(n, int), np.zeros(n, bool), C[:, :3].copy()
     uv = UV.copy()
     for s, name in enumerate(slots):
@@ -125,20 +137,22 @@ def packed(m, tex, overhead=2.02):
             u = uv[at] / (su, sv)
             u -= np.floor(u.min(axis=1, keepdims=True))
             uv[at] = u / REPEAT
-    w = np.round(uv * 65535).clip(0, 65535).astype(np.uint32)
-    out[:, 6:10] = w[..., 0] | w[..., 1] << 16
-    out[:, 10:14], out[:, 14:18] = rgbe(over), rgbe(rest)
-    b = np.round(sky * 255).clip(0, 255).astype(np.uint32)
-    out[:, 18] = b[:, 0] | b[:, 1] << 8 | b[:, 2] << 16 | b[:, 3] << 24
-    t = np.round(np.sqrt(tint.clip(0, 1)) * 255).astype(np.uint32)
-    out[:, 19] = t[:, 0] | t[:, 1] << 8 | t[:, 2] << 16 | layer.astype(np.uint32) << 24
     f = N.mean(axis=1)
     f /= np.maximum(np.linalg.norm(f, axis=1), 1e-9)[:, None]
     e = f[:, :2] / np.abs(f).sum(axis=1)[:, None]
     e = np.where(f[:, 2:] < 0, (1 - np.abs(e[:, ::-1])) * np.where(e >= 0, 1, -1), e)
-    e = np.round((e * .5 + .5) * 255).clip(0, 255).astype(np.uint32)
-    out[:, 20] = e[:, 0] | e[:, 1] << 8 | finish.astype(np.uint32) << 16 | (G + 128 * glows).astype(np.uint32) << 24
-    return out
+    e = np.round((e * .5 + .5) * 255).clip(0, 255)
+    look = np.concatenate([np.round(np.sqrt(tint.clip(0, 1)) * 255), layer[:, None], e, finish[:, None], (G + 128 * glows)[:, None]], axis=1)
+    return [q, np.round(uv * 65535).clip(0, 65535).astype(np.int64), *light(np.concatenate([over, rest], axis=1)), np.round(sky * 31).clip(0, 31).astype(np.int64), look.astype(np.int64)]
+
+
+def columns(parts):
+    """the bytes as the file has them"""
+    q, uv, *lit, sky, look = [np.concatenate(p) for p in zip(*parts)]
+    two = lambda a: (lambda d: np.stack([d & 255, d >> 8], axis=1).reshape(len(d), -1))((change(a).reshape(len(a), -1)) & 65535)
+    # (low and high bytes of one number lie one after the other: like beside like)
+    wide = lambda a: two(a).reshape(len(a), 2, -1).transpose(0, 2, 1).reshape(len(a), -1)
+    return np.concatenate([wide(q), wide(uv), *(change(a) for a in lit), change(sky), look], axis=1) & 255
 
 
 def surfaces(tex, src, out):
@@ -179,15 +193,18 @@ def main():
     for name in names or [n for n in order if os.path.exists(os.path.join(src, 'models', n + '.npz'))]:
         m = np.load(os.path.join(src, 'models', name + '.npz'))
         faces = packed(m, tex)
-        # (those most often seen first: where the faces have to end somewhere, they end with the least)
-        faces = faces[np.argsort(-m['seen'], kind='stable')]
-        rooms.append({'name': name, 'cell': order.index(name), 'size': [round(float(v), 3) for v in m['size']], 'first': first, 'count': len(faces), 'who': rooms_people.chances(name) if 'G' in m else []})
-        parts.append(faces), print('%-10s %6d faces' % (name, len(faces)))
-        first += len(faces)
+        n = len(faces[0])
+        place = np.empty(n, np.int64)
+        place[np.argsort(-m['seen'], kind='stable')] = np.arange(n)
+        # (within a third as they were built: a box's sides lie side by side then, and pack to half)
+        order_ = np.argsort(place * THIRDS // n, kind='stable')
+        faces = [a[order_] for a in faces]
+        rooms.append({'name': name, 'cell': order.index(name), 'size': [round(float(v), 3) for v in m['size']], 'first': first, 'count': n, 'who': rooms_people.chances(name) if 'G' in m else []})
+        parts.append(faces), print('%-10s %6d faces' % (name, n))
+        first += n
     head = json.dumps({'rooms': rooms, 'surfaces': list(tex['surfaces'])}, separators=(',', ':')).encode()
-    head += b' ' * (-(len(head) + 1) % 4) + b'\n'
-    # (word by word, not face by face: like lies beside like, and it packs to little more than half)
-    data = head + np.concatenate(parts).T.astype('<u4').tobytes()
+    head += b'\n'
+    data = head + columns(parts).T.astype(np.uint8).tobytes()
     with open(os.path.join(out, 'rooms.bin.gz'), 'wb') as f:
         f.write(gzip.compress(data, 9, mtime=0))
     if not os.path.exists(os.path.join(out, 'people.webp')) or os.path.getmtime(os.path.join(out, 'people.webp')) < os.path.getmtime(os.path.join(src, 'tex', 'tex.json')):

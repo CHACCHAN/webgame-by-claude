@@ -14,7 +14,7 @@ import { FACADE, intoRoom, keyOn, rnd } from './facadeKit';
 import { FRONT, GALLERY, HAS } from './fronts';
 import { PANE } from './glazing';
 import type { NearRooms } from './rooms/RoomsView';
-import { paneLook, paneGlass, paneSeen } from './shopFront';
+import { paneGlass, paneLook, paneMirror, paneSeen } from './shopFront';
 import { StreetSurroundings, streetOpposite } from './streetMirror';
 import { climb, colourOf, farWall, nearWall, unpack } from './wallFace';
 import { plainWalls, type WallSet } from './wallSet';
@@ -162,6 +162,8 @@ export function facadeMaterial({ near, signs, rooms, inside, walls = plainWalls(
           const r: N = vec3(ray.x.add(lean.x.mul(2).mul(ray.z)), ray.y.add(lean.y.mul(2).mul(ray.z)), ray.z);
           slope.assign(lean.mul(clear)), glass.assign(clear);
           mirror.assign(streetOpposite({ u, v, r, D: float(9), H: float(11), seed, px: max(pu, pv), key, shops: float(1) }).mul(clear));
+          // (three.js mirrors with one surface; a pane has two, a hall's double glazing four. What a room shows is less by as much: `paneLook`)
+          emit.addAssign(mirror.xyz.add(FACADE.sky.mul(0.6).mul(clear.sub(mirror.w).max(0))).mul(paneMirror(clamp(d.z, 0, 1), floor(face.w.add(0.5)).equal(PANE.hall)).y));
         });
       }).Else(wallFace);
     }
