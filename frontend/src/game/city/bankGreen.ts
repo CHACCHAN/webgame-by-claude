@@ -12,7 +12,7 @@ import { clump } from './weeds';
 
 const cos = (deg: number) => Math.cos((deg * Math.PI) / 180);
 /** the slope from which on shrubs hold a bank, on planted ground, in a yard, on a mound (`mounds.ts`) and beside a railway's tracks, and from which on it is faced with stone */
-const GREEN = cos(8), FROM = cos(9.5), MOUND = cos(6), RAIL = cos(17), TO = cos(41);
+const GREEN = cos(8), FROM = cos(13.5), MOUND = cos(12), RAIL = cos(17), TO = cos(41);
 /** m: a place every so often, each moved a little; free to a wall, and to where one walks or drives; how far from there at most */
 const EVERY = 1, WALL = 0.42, FREE = 0.8, SEEN = 7, STEP = 1.4;
 /** m free to both sides of a door's way, and how far that goes out */
@@ -22,6 +22,9 @@ const BELOW = 0.55, DEEP = 0.36;
 /** cells of the houses' raster (cm); of the land's lattice */
 const CELL = 25, CELLS = (TILE * 100) / CELL, N = TILE / LATTICE;
 const PLANTED = (1 << KIND.green) | (1 << KIND.wood) | (1 << KIND.earth), YARD = PLANTED | (1 << KIND.lot) | (1 << KIND.tarred) | (1 << KIND.tiled) | (1 << KIND.dirt) | (1 << KIND.site) | (1 << KIND.ballast) | (1 << KIND.void), STREET = (1 << KIND.road) | (1 << KIND.pavement);
+
+/** the eight directions one looks into: their cosines (their sines lie two back) */
+const EIGHT = Array.from({ length: 8 }, (_, q) => Math.cos((q * Math.PI) / 4));
 
 export interface BankPlace {
   h: Relief;
@@ -67,10 +70,11 @@ export function bankShrubs(o: BankPlace, out: number[]): number {
     const k = kindAt(x * 100, z * 100);
     if (k < 0 || !((YARD >> k) & 1)) continue;
     const up = upAt(h, x * 100, z * 100);
-    const from = (PLANTED >> k) & 1 ? GREEN : k === KIND.ballast ? RAIL : FROM + (o.mound ? o.mound(x, z) * (MOUND - FROM) : 0);
+    const mound = o.mound && !((PLANTED >> k) & 1) && k !== KIND.ballast ? o.mound(x, z) : 0, from = (PLANTED >> k) & 1 ? GREEN : k === KIND.ballast ? RAIL : FROM + mound * (MOUND - FROM);
     if (up[1] > from || up[1] < TO) continue;
-    // (more of them the steeper it is; in clumps, with grass between)
-    if (clump(x0 + x, z0 + z, 3.1, 63) * 0.75 + hash(X, Z, 64) * 0.25 > 0.45 + Math.min(0.35, (from - up[1]) * 6)) continue;
+    // (more of them the steeper it is; in clumps, with grass between; a mound in a yard, up against a house, is one bed of them:
+    // grass alone looked like a heap somebody had left there)
+    if (clump(x0 + x, z0 + z, 3.1, 63) * 0.75 + hash(X, Z, 64) * 0.25 > ((PLANTED >> k) & 1 ? 0.45 : 0.62) + 0.25 * mound + Math.min(0.35, (from - up[1]) * 6)) continue;
     let free = !built(x, z);
     for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (!free) break;
@@ -80,11 +84,11 @@ export function bankShrubs(o: BankPlace, out: number[]): number {
     if (!free) continue;
     let seen = false;
     for (let r = STEP; r <= SEEN && !seen; r += STEP) for (let q = 0; q < 8 && !seen; q++) {
-      const g = kindAt((x + r * Math.cos((q * Math.PI) / 4)) * 100, (z + r * Math.sin((q * Math.PI) / 4)) * 100);
+      const g = kindAt((x + r * EIGHT[q]) * 100, (z + r * EIGHT[(q + 6) % 8]) * 100);
       seen = g >= 0 && ((STREET >> g) & 1) === 1;
     }
     if (!seen || way(x, z)) continue;
-    for (let p = 0; free && o.posts && p < o.posts.length; p += 4) free = Math.hypot(o.posts[p] - x, o.posts[p + 1] - z) > o.posts[p + 2] + 0.45;
+    for (let p = 0; free && o.posts && p < o.posts.length; p += 4) free = (o.posts[p] - x) ** 2 + (o.posts[p + 1] - z) ** 2 > (o.posts[p + 2] + 0.45) ** 2;
     if (!free) continue;
     // (it grows straight up, so its foot goes into the slope as far as its lower side hangs over it: there one would look under its
     // leaves, at the dark cards of its inside)

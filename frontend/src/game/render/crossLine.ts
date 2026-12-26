@@ -1,4 +1,4 @@
-// The white lines across a pass road at its start and its finish: paint on the road, laid over its bank, lit as the road's other lines are and worn off where the
+// The white lines across a pass road at its start and its finish, where the road has its plain material (the full one paints them itself, `RoadLook.across`): paint on the road, laid over its bank, lit as the road's other lines are and worn off where the
 // wheels run. Until 12-26 it was a glowing plate, and turned by the road's bearing to the wrong side: at a finish that does not run due south it lay slanting over
 // the middle of the road.
 import * as THREE from 'three';

@@ -52,16 +52,16 @@ export function dampAt(list: readonly Seep[], track: Track, s: number, side: num
   return most;
 }
 
-/** the road's vertices with their third number */
+/** the road's vertices with their fourth number */
 export function dampen(geometry: BufferGeometry, track: Track, sides: { left: Side; right: Side }) {
   const road = geometry.getAttribute('road'), uv = geometry.getAttribute('uv'), list = seeps(track, sides);
-  const out = new Float32Array(road.count * 3);
+  const out = new Float32Array(road.count * 4);
   let at = -1, left = 0, right = 0;
   for (let i = 0; i < road.count; i++) {
     const s = uv.getY(i), lat = road.getX(i);
     if (s !== at) at = s, left = dampAt(list, track, s, -1), right = dampAt(list, track, s, 1);
-    out.set([lat, road.getY(i), Math.abs(lat) < 0.01 ? 0 : lat > 0 ? right : left], i * 3);
+    out.set([lat, road.getY(i), road.getZ(i), Math.abs(lat) < 0.01 ? 0 : lat > 0 ? right : left], i * 4);
   }
-  geometry.setAttribute('road', new BufferAttribute(out, 3));
+  geometry.setAttribute('road', new BufferAttribute(out, 4));
   return geometry;
 }
