@@ -281,9 +281,9 @@ BELOW_CAP = lambda th, g, line: ((np.abs(th) > 1.98) & (g > -.085) | (np.abs(th)
 #: from the crown, and from the front of a parting
 WHORL = (.006, .088, -.052)
 GROOM = {
-    'm:short': [(316, dict(flow='swept', part=.50, where=ANY, long=by_place(.058, .048, (.012, .032), (.014, .038)), wide=.0128, turn=.20, lift=.004, rise=.012)),
-                (34, dict(flow='swept', part=.50, where=zone(0, 1.1, .055, .12), long=lambda th, g: .046 + 0 * g, wide=.0104, turn=.30, lift=.006, rise=.009, depth=(.85, 1.10))),
-                (50, dict(few=1, flow='swept', part=.50, where=ANY, long=by_place(.052, .046, (.016, .032), (.016, .034)), wide=.0122, turn=.38, lift=.008, rise=.011, depth=(.9, 1.10)))],
+    'm:short': [(316, dict(flow='swept', part=.50, where=ANY, long=by_place(.058, .048, (.012, .032), (.014, .038)), wide=.0128, turn=.20, lift=.003, rise=.012)),
+                (34, dict(flow='swept', part=.50, where=zone(0, 1.1, .055, .12), long=lambda th, g: .046 + 0 * g, wide=.0104, turn=.30, lift=.004, rise=.009, depth=(.80, 1.02))),
+                (50, dict(few=1, flow='swept', part=.50, where=ANY, long=by_place(.052, .046, (.016, .032), (.016, .034)), wide=.0122, turn=.38, lift=.004, rise=.011, depth=(.86, 1.02)))],
     'm:parted': [(294, dict(flow='parted', part=.42, where=ANY, long=by_place(.090, .105, (.018, .045), (.020, .055)), wide=.0140, turn=.22, lift=.006, rise=.013, ends=([(0, .030), (.6, .024), (.95, .012), (1.3, -.012), (1.6, -.004), (1.95, .004), (2.3, -.040), (2.7, -.078), (np.pi, -.080)], .009), out=BROW, drop=.25)),
                  (56, dict(flow='parted', part=.42, where=AT_LINE, long=lambda th, g: .092 + 0 * g, wide=.0122, turn=.28, lift=.006, rise=.007, depth=(.75, 1.1), ends=([(0, .034), (.6, .026), (.95, .010), (1.3, -.014), (np.pi, -.02)], .011), out=BROW, drop=.25)),
                  (50, dict(few=1, flow='parted', part=.42, where=ANY, long=by_place(.085, .10, (.020, .045), (.020, .050)), wide=.0122, turn=.40, lift=.008, rise=.011, depth=(.9, 1.08), ends=([(0, .030), (.6, .020), (.95, .004), (1.3, -.020), (1.6, -.010), (1.95, .0), (2.3, -.045), (np.pi, -.085)], .010), out=BROW))],
@@ -312,8 +312,8 @@ GROOM = {
     'w:bun': [(240, dict(flow='back', pole=np.array((0, .086, -.066)), where=ANY, long=lambda th, g: .20 + 0 * g, wide=.0104, turn=.05, tuft=.5, lift=.0, rise=.022)),
               (90, dict(flow='back', pole=np.array((0, .086, -.066)), where=FROM_LINE, line=BEFORE, long=lambda th, g: .11 + 0 * g, wide=.0125, turn=.06, tuft=.3, lift=.0, rise=.007, depth=(.55, .95))),
               (70, dict(few=1, flow='back', pole=np.array((0, .086, -.066)), where=ANY, long=lambda th, g: .09 + 0 * g, wide=.0110, turn=.22, tuft=.5, lift=.006, rise=.012, depth=(.98, 1.15)))],
-    'w:perm': [(342, dict(flow='down', aside=.30, where=ANY, long=by_place(.115, .095, (.075, .115), (.080, .120)), wide=.0140, turn=.35, tuft=1.8, lift=.008, rise=.012, wave=(.0062, .062), ends=([(0, .030), (.5, .024), (.8, .004), (1.1, -.040), (1.6, -.070), (np.pi, -.086)], .012), out=BROW, drop=.25)),
-               (58, dict(few=1, flow='down', aside=.2, where=ANY, long=by_place(.115, .095, (.075, .115), (.080, .120)), wide=.0134, turn=.6, tuft=1.8, lift=.014, rise=.010, wave=(.0085, .058), depth=(.9, 1.2), ends=([(0, .024), (.5, .018), (.8, -.004), (1.1, -.050), (np.pi, -.095)], .012), out=BROW))],
+    'w:perm': [(342, dict(flow='down', aside=.30, where=ANY, long=by_place(.115, .095, (.075, .115), (.080, .120)), wide=.0140, turn=.35, tuft=1.2, lift=.004, rise=.012, wave=(.0062, .062), ends=([(0, .030), (.5, .024), (.8, .004), (1.1, -.040), (1.6, -.070), (np.pi, -.086)], .012), out=BROW, drop=.25)),
+               (58, dict(few=1, flow='down', aside=.2, where=ANY, long=by_place(.115, .095, (.075, .115), (.080, .120)), wide=.0134, turn=.5, tuft=1.1, lift=.006, rise=.010, wave=(.0075, .058), depth=(.86, 1.02), ends=([(0, .024), (.5, .018), (.8, -.004), (1.1, -.050), (np.pi, -.095)], .012), out=BROW))],
     # (under a hat: what comes out below its edge)
     'w:beanie': [(330, dict(flow='fall', part=.0, where=zone(.8, 3.2, -.012, .036), long=lambda th, g: .24 + 0 * g, wide=.0150, turn=.09, tuft=.6, lift=.002, rise=.010, line=[(-.12, .5), (.03, .5), (.04, .0)], depth=(.80, 1.10), wave=(.003, .10), ends=([(0, -.05), (.8, -.150), (1.2, -.160), (2.2, -.172), (np.pi, -.172)], .010))),
                  (70, dict(few=1, flow='fall', part=.0, where=zone(.8, 3.2, -.012, .036), long=lambda th, g: .24 + 0 * g, wide=.0140, turn=.16, tuft=.8, lift=.006, rise=.008, line=[(-.12, .5), (.03, .5), (.04, .0)], depth=(1.0, 1.2), ends=([(0, -.05), (.8, -.155), (1.2, -.165), (np.pi, -.178)], .012)))],

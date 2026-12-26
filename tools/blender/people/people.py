@@ -31,7 +31,7 @@ import people_body as B  # noqa: E402
 import people_cut  # noqa: E402
 import people_shapes as S  # noqa: E402
 import people_walk as W  # noqa: E402
-from people_head import arc  # noqa: E402
+from people_head import HAIRLINE, arc, head_middle, within_hair  # noqa: E402
 from people_fit import LEVELS, TUBES, grid, outwards  # noqa: E402
 
 #: the atlas' width, and how high it may get
@@ -187,6 +187,10 @@ def blots(made):
         t['ao'] = q[:, m:2 * m].astype(np.float32)
 
 
+#: cuts that nowhere hang over their own border
+CROPPED = ('m:short', 'm:thin', 'm:cap', 'w:bun')
+
+
 def napes(made):
     """
     Below the last locks the skin was painted as hair down to one height, and as dark as under them: a black collar on a fair-haired man, a cut edge on
@@ -207,26 +211,73 @@ def napes(made):
         t['b'] = (t['b'] * (1 - behind * (1 - cut))).astype(np.float32)
         light = behind * np.clip((-.052 - g) / .030, 0, 1)
         t['bright'] = (t['bright'] * (1 - light) + np.maximum(t['bright'], .92) * light).astype(np.float32)
+
+
+def strands(made):
+    """
+    The locks on a head end where hair ends. Some went on down the neck, over the ears or into the brow, half in the skin, and what stood out of it were
+    dark flakes; and single ones stood 2 cm over all the others, torn scraps against the sky.
+    """
+    def surface(tube):
+        P = tube['levels'][0]['P'].astype(float)
+        return RayMeshIntersector(trimesh.Trimesh(P.reshape(-1, 3), grid(*P.shape[:2]), process=False))
+
+    skin = {h['name']: surface(h['tubes']['head']) for h in made['head'] if h['name'] in ('m:a', 'w:a', 'm:old')}
     for it in made['hair']:
-        low = S.HAIR[it['name']]['low']
-        if 'locks' not in it['tubes'] or not np.isscalar(low) or low < -.10:
+        if 'locks' not in it['tubes']:
             continue
-        # (and short locks end where the cut does: some went on down the neck, half in the skin, and what stood out of it were dark scraps)
-        cut = 0
+        name, q, cut, most = it['name'], S.HAIR[it['name']], 0, .0
+        mid, low = head_middle(name[0]), q['low'] if np.isscalar(q['low']) and q['low'] > -.10 else -9
+        head, hair = skin['m:old' if name == 'm:thin' else f'{name[0]}:a'], surface(it['tubes']['hair'])
+        far = .009 if name in ('m:messy', 'w:perm') else .005
         for level in it['tubes']['locks']['levels']:
             P, N = level['P'].astype(float), level['N'].astype(float)
-            th, g = arc((P[:, ::2] + P[:, 1::2]) / 2, it['name'][0])
-            under = (g < low - .004) & (np.abs(th) > 1.75)
-            rows = np.arange(len(P))
+            FINE = 4
+
+            def look(C):
+                """height over the head's skin and over the hair (0 where there is none), bearing, height on the head"""
+                r = np.linalg.norm(C - mid, axis=-1)
+                way = (C - mid) / np.maximum(r, 1e-6)[..., None]
+                out = []
+                for rays in (head, hair):
+                    at, i = rays.intersects_location(np.broadcast_to(mid, (r.size, 3)), way.reshape(-1, 3), multiple_hits=True)[:2]
+                    f = np.zeros(r.size)
+                    np.maximum.at(f, i, np.linalg.norm(at - mid, axis=1))
+                    out.append(np.where(f.reshape(r.shape) > 0, r - f.reshape(r.shape), 0))
+                th, g = arc(C, name[0])
+                return *out, np.abs(th), g, way
+
+            # over the others: only a little
+            _, over, th, g, way = look((P[:, ::2] + P[:, 1::2]) / 2)
+            over = np.where(g > (-.07 if low > -1 else .03), np.maximum(over - far, 0), 0)
+            most = max(most, over.max())
+            P -= np.repeat(way * (over * .85)[..., None], 2, axis=1)
+            # out of the skin and into it again; below the cut; over an ear, which a short cut leaves free, and before it (there the skin's picture has it)
+            n = len(P)
+            k = np.arange((n - 1) * FINE + 1) / FINE
+            i0 = np.minimum(k.astype(int), n - 2)
+            Q = P[i0] * (1 - (k - i0))[:, None, None] + P[i0 + 1] * (k - i0)[:, None, None]
+            above, _, th, g, _ = look((Q[:, ::2] + Q[:, 1::2]) / 2)
+            sides = look(Q)[0]
+            under = np.logical_or.accumulate(above > .0020, 0) & (above < .0008)
+            # (on the brow, below the hairline, a lock lies on it with both its edges or not at all)
+            under |= (th < 1.1) & (within_hair(th, g + .003, HAIRLINE) <= 0) & (np.minimum(sides[:, ::2], sides[:, 1::2]) < .0004)
+            under |= (g < low - .004) & (th > 1.75)
+            if name in CROPPED:
+                beyond = within_hair(th + .05, g + .004, q['open']) <= 0
+                under |= beyond & ~beyond[:1]
+                under |= (th > 1.0) & (th < 1.98) & (g < .024)
+            if name == 'm:parted':
+                # (and one single lock lay across the brow, its end a black dot between the eyes)
+                under |= (th > 1.5) & (th < 1.98) & (g < .016) | (th > 1.1) & (th < 1.98) & (g < .004) | (th < .5) & (g < .062)
             for i in np.nonzero(under.any(0))[0]:
-                k = int(under[:, i].argmax())
-                far = 0.0 if k == 0 else k - 1 + (g[k - 1, i] - low + .004) / max(g[k - 1, i] - g[k, i], 1e-6)
+                to = max(k[int(under[:, i].argmax())] - 1 / FINE, 0)
                 for c in (2 * i, 2 * i + 1):
                     for A in (P, N):
-                        A[:, c] = np.stack([np.interp(rows * far / rows[-1], rows, A[:, c, e]) for e in range(3)], -1)
+                        A[:, c] = np.stack([np.interp(np.arange(n) * to / (n - 1), np.arange(n), A[:, c, e]) for e in range(3)], -1)
                 cut += 1
             level['P'], level['N'] = P.astype(np.float32), N.astype(np.float32)
-        print('napes', it['name'], cut, 'strips cut')
+        print('strands', name, cut, 'cut,', round(most * 1000), 'mm too high')
 
 
 def shod(made):
@@ -486,6 +537,7 @@ if __name__ == '__main__':
     blots(made)
     shod(made)
     napes(made)
+    strands(made)
     where, first, second, used = pack(made)
     print('atlas', SIZE[0], 'x', used, flush=True)
     for l in range(LEVELS):
