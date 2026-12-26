@@ -40,7 +40,7 @@ import { SHEEN, farGroundMaterial, groundMaterial, solidMaterial } from './surfa
 import { Things } from './things/Things';
 import type { ThingFiles } from './things/shapes';
 import { lifeOf } from './towns';
-import { TownLight, sunBack } from './TownLight';
+import { TownLight } from './TownLight';
 import { TownLife } from './traffic/TownLife';
 import { CityTrees } from './trees';
 import { RedLamps } from './RedLampsView';
@@ -408,8 +408,7 @@ export class City {
     cityLight.glow = p.night ? 3.2 : 0.12;
     // (walls send back four tenths of the sun, a little warmer; the moon's would not be seen)
     const c = new THREE.Color(p.keyColor);
-    const sun = p.night ? [0, 0, 0] : sunBack([c.r, c.g, c.b].map((v) => v * p.keyIntensity), key.y);
-    cityLight.bounce.set(sun[0] * 0.42, sun[1] * 0.39, sun[2] * 0.35);
+    cityLight.bounce.set(c.r * 0.42, c.g * 0.39, c.b * 0.35).multiplyScalar(p.night ? 0 : p.keyIntensity);
     cityLight.from.set(-key.x, -key.z).normalize();
     F.lit.value = p.night ? 1 : 0.1;
     F.room.value = p.night ? 0.55 : 0.06;
@@ -436,6 +435,7 @@ export class City {
     this.shining();
     F.key.value.copy(key);
     F.sun.value.copy(c).multiplyScalar(p.night ? 0 : p.keyIntensity);
+    const sun = !p.night ? [c.r, c.g, c.b].map((v) => v * p.keyIntensity) : [0, 0, 0];
     // (what `shops.ts` says of a sign is what is drawn by night)
     void this.finer?.dress(this.lights.hemi, key, sun, { glass: F.shop.value * truer.sends, sign: p.night ? truer.signs : F.sign.value / 2.2, rooms: F.lit.value, lamps: day ? 0 : on }, truer.sky, turned);
     if (p.night) F.sky.value.setRGB(0, 0, 0);
