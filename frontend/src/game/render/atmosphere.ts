@@ -85,5 +85,5 @@ export function airLight(dir: Vec3) {
  * sheet with a ruler's edge against an orange sky, the woods on a far slope still that blue where the ground between them was not.
  */
 export function airAt(dir: Vec3, d: Float): Vec3 {
-  return airLight(dir).add(townsInRain(dir).mul(smoothstep(60, 1100, d)));
+  return airLight(dir).add(townsInRain(dir, smoothstep(60, 1100, d)));
 }

@@ -32,6 +32,8 @@ const BLOCK = [96, 48] as const;
 const AVENUE = [5, 6] as const;
 /** m the houses stand high that hide the streets behind them */
 const HOUSE = 7;
+/** a light whose middle is darker than this is not drawn (the picture's units: well under one step of its dark) */
+const LEAST = 0.0005;
 /** the light of one street lamp a kilometre away, over the pixels it falls on (the picture's units); live for a probe */
 export const TOWN_LIGHT = { points: 3, ground: 1, rain: 0.55 };
 
@@ -242,8 +244,10 @@ function lightPoints({ pos, col, power, anim }: TownLights, wheel: [number, numb
   const projY: N = (cameraProjectionMatrix as N)[1][1];
   mat.positionNode = p;
   mat.sizeAttenuation = false;
-  mat.scaleNode = sigma.mul(6 / 1080 * 2).div(projY);
-  const level: N = varying(aCol.mul(energy).div(sigma.mul(sigma).mul(Math.PI * 2)));
+  const peak: N = energy.div(sigma.mul(sigma).mul(Math.PI * 2));
+  // (what is less than one step of the dark at its middle is not drawn: in rain that is nearly the whole town, each light spread over 400 pixels, 1.5 ms of nothing)
+  mat.scaleNode = sigma.mul(6 / 1080 * 2).div(projY).mul(step(LEAST, peak));
+  const level: N = varying(aCol.mul(peak));
   const r: N = (uv() as N).sub(0.5).mul(6), r2: N = r.dot(r);
   mat.colorNode = vec4(level.mul(exp(r2.mul(-0.5)).sub(0.0111).max(0)), 1);
   const sprite = new THREE.Sprite(mat as unknown as THREE.SpriteMaterial);
