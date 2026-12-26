@@ -326,6 +326,8 @@ export function viewLimiter(track: Track, terrain: TerrainData, points = roadVie
 const GROWN = 13;
 /** a tree further than this from the road (m) never comes within the mesh levels' reach: an impostor only */
 const FAR = 330;
+/** m beyond the near grid to which steep hillsides are filled up */
+const FILL = 1200;
 /** Only nearby trees use the live shadow map. On open slopes farther stands shade the ground in the bake. */
 const SHADE = 60;
 
@@ -399,11 +401,13 @@ export function plantTrees(terrain: TerrainData, density: number, style: CourseS
     // what stays low is what came by itself: broadleaves and pines, few of the planted conifers
     if (young && r() < 0.6) return [has('buna') && r() < 0.55 ? 'buna' : has('akamatsu') ? 'akamatsu' : ids[0], 1];
     // rock faces: pines hold on where nothing else does
-    if (slope > 1.25 && has('akamatsu') && (slope > 1.7 || r() < 0.5)) return ['akamatsu', 0.65 + r() * 0.3];
+    if (slope > 1.25 && has('akamatsu') && (d > 70 ? r() < 0.24 : slope > 1.7 || r() < 0.5)) return ['akamatsu', 0.65 + r() * 0.3];
+    // (on a steep hillside behind it the broadleaves close the canopy: round heads one over the other, few pines among them)
+    if (slope > 0.75 && d > 70 && has('buna') && r() < 0.62) return ['buna', 0.8 + r() * 0.3];
     // the mantle along the road: young broadleaves under the planted trees' edge
     if (edge && has('buna') && r() < 0.45) return ['buna', 0.5 + r() * 0.25];
     // red pines hold the dry, steep and rocky places
-    if (has('akamatsu') && (slope > 0.62 || dry > 0.52) && r() < 0.7) return ['akamatsu', 1];
+    if (has('akamatsu') && (slope > 0.62 || dry > 0.52) && r() < (d > 70 ? 0.4 : 0.7)) return ['akamatsu', 1];
     // higher up the planted forest gives way to the natural beech forest
     if (has('buna') && alt + stand * 0.18 > 0.66 && r() < 0.75) return ['buna', 1];
     if (stand > 0.02) return [has('buna') && r() < 0.07 ? 'buna' : 'sugi', 1];
@@ -632,6 +636,21 @@ export function plantTrees(terrain: TerrainData, density: number, style: CourseS
     add(x, z, 1.8 * (spacing / 22), 1e6);
   });
   opts.extra?.((x, z, scale) => add(x, z, scale, roadDist(x, z)));
+  // A steep hillside has as many trees to the metre of its own ground as a gentle one, not to the metre of the map: seen across a valley one looks at it
+  // straight on, and sown by the map its crowns stood apart like the spots of a leopard. (Last, so that no other tree moves.)
+  if (style === 'touge' && !hills) {
+    const fill = (grid: typeof g, cell: number, from: number, to: number, size: number) => scatter(grid === g ? g.x0 : Math.max(g.x0 - FILL, f.x0 + f.cell), grid === g ? g.z0 : Math.max(g.z0 - FILL, f.z0 + f.cell), grid === g ? x1 : Math.min(x1 + FILL, f.x0 + (f.nx - 2) * f.cell), grid === g ? z1 : Math.min(z1 + FILL, f.z0 + (f.nz - 2) * f.cell), cell, (x, z) => {
+      const inside = x > g.x0 && x < x1 && z > g.z0 && z < z1;
+      if (inside !== (grid === g)) return;
+      const d = inside ? roadDist(x, z) : 1e6;
+      if (d < from || d >= to) return;
+      const sx = (terrain.heightAt(x + 4, z) - terrain.heightAt(x - 4, z)) / 8, sz = (terrain.heightAt(x, z + 4) - terrain.heightAt(x, z - 4)) / 8, steep = Math.hypot(sx, sz);
+      if (steep < 0.7 || steep > 2.7) return;
+      for (let more = Math.min(1.6, Math.hypot(steep, 1) - 1) * 1.15 - r(); more > 0; more--) add(x + (r() - 0.5) * cell * 0.6, z + (r() - 0.5) * cell * 0.6, size, d);
+    });
+    fill(g, 7 * k, 70, 260, 1.05), fill(g, 8.5 * k, 260, 2e6, 1.2);
+    fill(f, spacing * k * 0.8, 0, 2e6, 1.7 * (spacing / 22));
+  }
   // Clear after planting so opening a site cannot move the rest of the forest.
   return ridge ? out.filter((p) => !sites.some((s) => (p.x - s.x) ** 2 + (p.z - s.z) ** 2 < s.r ** 2)) : out;
 }

@@ -3,6 +3,7 @@ import { Mesh, MeshStandardMaterial, PlaneGeometry, Raycaster, Texture, Vector3 
 import { COURSES } from '../track/courses';
 import { inKirifuriTown, KIRIFURI_F1 } from '../track/kirifuriTown';
 import { Track } from '../track/Track';
+import { roadBeyond } from '../track/roadEnds';
 import { buildTerrain } from '../track/terrain';
 import { smoothstep } from '../util/math';
 import { buildTurbines } from './TrackScenery';
@@ -119,15 +120,22 @@ describe('vegetation planting', () => {
       expect((view.open >> sector) & 1).toBe(1);
       const direction = (sector + 0.5) * Math.PI / 8;
       const limit = viewLimiter(track, terrain);
-      for (const [density, x, z] of [[0.45, 370.05, 97.40], [0.7, 372.51, 95.20]]) {
+      // The trees at the forest's edge: their trunks stand beside the view, or in the 4 m square outside it, their crowns reach into it.
+      let beside = 0;
+      for (const density of [0.45, 0.7]) {
         const plants = plantTrees(terrain, density, course.style, ids, { views: limit });
-        const tree = plants.find(p => Math.hypot(p.x - x, p.z - z) < 0.1)!;
-        expect(ids[tree.species]).toBe('akamatsu');
-        // The centre of the 4 m square that contains the trunk is outside the view.
-        expect(limit(tree.x, tree.z)).toBe(Infinity);
-        const along = (x - view.x) * Math.cos(direction) + (z - view.z) * Math.sin(direction);
-        expect(tree.y + tree.scale * SPECIES.akamatsu.tall!).toBeLessThan(view.y + 1.5 - along * view.drop[sector]);
+        const edge = plants.filter((p) => {
+          const along = (p.x - view.x) * Math.cos(direction) + (p.z - view.z) * Math.sin(direction), across = (p.z - view.z) * Math.cos(direction) - (p.x - view.x) * Math.sin(direction);
+          return along > 8 && along < 40 && Math.abs(across) < along * Math.tan(Math.PI / 16) + 3;
+        });
+        expect(edge.length).toBeGreaterThan(2);
+        for (const tree of edge) {
+          if (limit(tree.x, tree.z) === Infinity) beside++;
+          const along = (tree.x - view.x) * Math.cos(direction) + (tree.z - view.z) * Math.sin(direction);
+          expect(tree.y + tree.scale * SPECIES[ids[tree.species]].tall!).toBeLessThan(view.y + 1.5 - along * view.drop[sector]);
+        }
       }
+      expect(beside).toBeGreaterThan(0);
     });
 
     if (course.style === 'touge') it(`${course.id}: matches all sight lines exactly, including overlapping views`, () => {
@@ -385,10 +393,12 @@ describe('vegetation planting', () => {
     expect(c.cover.length).toBeLessThan(45000);
     // On the exposed faces, scrub follows the pockets in the rock. A
     // runner stands close to its parent on its own triangle, below the view.
+    // (the banks the road stands on beyond the course's ends are steep as well: counted for themselves)
     let bushes = 0, pairs = 0, pockets = 0;
+    const ends = roadBeyond(track, terrain.landform.ends).flatMap((b) => Array.from({ length: b.count / 10 }, (_, i) => [b.pos[i * 30], b.pos[i * 30 + 2]]));
     for (const [i, p] of c.cover.entries()) {
       const tall = SPECIES[coverIds[p.species]].tall;
-      if (!tall) continue;
+      if (!tall || ends.some(([x, z]) => Math.hypot(p.x - x, p.z - z) < 140)) continue;
       const root = rootingPoint(g, p.x, p.z);
       if (root.steep < 1.2) continue;
       bushes++;

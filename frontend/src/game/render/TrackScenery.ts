@@ -6,6 +6,7 @@ import { bendAtlas, mirrorMaterial, type MirrorScene } from './convexMirror';
 import { DS, Track } from '../track/Track';
 import type { TerrainData, HeightGrid } from '../track/terrain';
 import { buildRoadGeometry, classifySides, SHOULDER } from '../track/roadGeometry';
+import { keepClear, roadBeyond, runOn } from '../track/roadEnds';
 import { clamp, fbm, lerp, noise2, rng, smoothstep } from '../util/math';
 import {
   makeAsphaltNormal,
@@ -172,7 +173,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
         entries: town < 0 ? undefined : [{ ...KIRIFURI_TOWN.access, street: true }, KIRIFURI_F1.access],
       }, detail) as unknown as THREE.MeshStandardMaterial)
     : plainRoadMaterial(surfaceImage, surfaceTexture);
-  const roadway = buildRoadGeometry(track);
+  const beyond = roadBeyond(track, terrain.landform.ends), roadway = runOn(buildRoadGeometry(track), track, beyond);
   if (draining) dampen(roadway, track, sides);
   const road = new THREE.Mesh(roadway, roadMaterial);
   road.receiveShadow = true;
@@ -285,7 +286,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
     shadows: quality.shadows,
   });
   group.add(tougeStruct.group);
-  keepOut.push(...tougeStruct.keepOut, ...sites);
+  keepOut.push(...tougeStruct.keepOut, ...sites, ...keepClear(track, beyond));
   if (town >= 0) for (const { s, side } of [KIRIFURI_TOWN.access, KIRIFURI_F1.access]) {
     const { x, z } = track.pointAt(s, side * (track.widthAt(s) / 2 + SHOULDER + 1));
     keepOut.push({ x, z, r: 7.2 });

@@ -246,7 +246,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     };
     if (!look.fields) coverKind = wide(coverKind, 'farTurf', [0.08, 0.08, 0.04], 6);
     if (!look.fields) {
-      crown = step(dice(8), smoothstep(120, 280, dist).mul(smoothstep(0.4, 0.62, forest)).mul(smoothstep(0.6, 0.47, slope)).mul(urban.oneMinus()).mul(DISTANT_WOOD)).toVar() as Float;
+      crown = step(dice(8), smoothstep(120, 280, dist).mul(smoothstep(0.4, 0.62, forest)).mul(smoothstep(0.7, 0.57, slope)).mul(urban.oneMinus()).mul(DISTANT_WOOD)).toVar() as Float;
       coverKind = either(crown, woodOf(m1, m2), coverKind);
     }
     cover = photoOnLand(P, N, coverKind.index, coverKind.metres, { bend: crown ? mix(bend, float(1), crown) as Float : bend, k: 1, steep: 0.8 });
@@ -302,7 +302,7 @@ export function groundMaterial(look: GroundLook, detail: GroundDetail, far = fal
     // (seen from above the rock runs down the crater's walls in streaks: here too it is a hillside from the air, laid from
     // the side the face looks to, in the colour and at the height the layer has)
     const wall = kind(look.ridge ? 'farCrags' : 'farRocks', 0.084, 0.079, 0.065);
-    crown = step(dice(8), smoothstep(0.3, 0.5, forest).mul(smoothstep(0.63, 0.5, slope)).mul(urban.oneMinus()).mul(DISTANT_WOOD)).toVar() as Float;
+    crown = step(dice(8), smoothstep(0.3, 0.5, forest).mul(smoothstep(0.72, 0.59, slope)).mul(urban.oneMinus()).mul(DISTANT_WOOD)).toVar() as Float;
     const what = either(crown, woodOf(m1, m2), { ...wall, metres: wall.metres.mul(1.7) as Float });
     const seen = photoOnLand(P, N, what.index, what.metres, { k: 2, turn: 0.12, cells: 1.1 });
     crowns_ = { colour: dressed(seen.colour, what).mul(seen.open.mul(0.8).add(0.2)).toVar() as unknown as Vec3, normal: seen.normal };
