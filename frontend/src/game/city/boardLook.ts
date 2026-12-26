@@ -77,7 +77,7 @@ export function boardLook({ wall, face, grid, dx, dy, px, sheets, level, rnd }: 
       // ---- tubes along the longer side, one row every 36 cm, each 1.2 m long (a sign put up lately has diodes: even)
       const flat: N = step(H, W), A: N = mix(y, x, flat), B: N = mix(x, y, flat), LA: N = max(W, H), LB: N = min(W, H);
       const rows: N = max(floor(LB.div(0.36).add(0.5)), 1), r: N = B.div(LB).mul(rows), row: N = floor(r), n: N = max(floor(LA.div(1.24).add(0.5)), 1), q: N = A.div(LA).mul(n).sub(0.5).toVar(), k: N = floor(q).toVar(), f: N = q.sub(k).toVar();
-      const uneven: N = select(rnd(seed, 7).greaterThan(0.35), float(1), float(0.3)).mul(BOARDS.tubes).toVar();
+      const uneven: N = select(rnd(seed, 7).greaterThan(0.35), float(1), float(0.3)).mul(BOARDS.tubes).mul(smoothstep(0.16, 0.06, px)).toVar();
       // (how bright each still is: one in twenty has gone, some are at their end)
       const own = (i: N): N => {
         const a: N = rnd(seed.mul(31).add(row), i.add(2), 13);
@@ -128,6 +128,9 @@ export function boardLook({ wall, face, grid, dx, dy, px, sheets, level, rnd }: 
     const n: N = max(floor(W.div(1.3).add(0.5)), 1), gap: N = W.div(n), f: N = fract(x.div(gap)).sub(0.5).mul(gap).toVar(), low: N = H.sub(y).add(0.1).toVar();
     const pool = (off: N): N => { const d2: N = off.mul(off).add(low.mul(low)).add(0.13); return float(0.36 * 0.13).div(d2.mul(d2.sqrt())); };
     const light: N = pool(f).add(pool(f.add(gap))).add(pool(f.sub(gap))).toVar();
+    // (a big one, `bigBoards.ts`: floodlights a metre before its foot, one every 2.6 m: bright over each of them, evenly dim at its head)
+    const tall: N = step(2.3, H), across: N = cos(x.div(W.div(max(floor(W.div(2.6).add(0.5)), 1))).sub(0.5).mul(6.2832)).mul(exp(y.div(-1.1))).mul(0.4);
+    light.assign(mix(light, exp(y.div(-5.2)).mul(1.25).mul(smoothstep(-0.5, 0.9, y)).mul(across.add(1)), tall));
     const warm: N = mix(vec3(1, 0.74, 0.46), vec3(1, 0.95, 0.88), step(0.55, rnd(seed, 23)));
     out.rough.assign(0.6);
     out.emit.assign(out.albedo.mul(light).mul(warm).mul(on).mul(level).mul(BOARDS.lamps));

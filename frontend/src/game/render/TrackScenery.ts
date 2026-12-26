@@ -38,6 +38,7 @@ import { BLADE_FOREST, BLADE_LOOK, MOTORWAY_GRASS, bladeGrass, sowVerge, type Ve
 import { PassPower, POWERED } from './passPower';
 import { buildAutobahnScenery } from './autobahnScenery';
 import { GROUND_BACK } from './beamPattern';
+import { crossLines } from './crossLine';
 import { plainPavement, receiveVehicleShade, type ShadeBody } from './vehicleShade';
 import type { ImageClear, MovingLamps } from './wetRoad';
 import { LensShapes, lensMaterial, METAL } from './structureMaterials';
@@ -49,6 +50,7 @@ import { parkAtLake } from './parkedCars';
 import { KIRIFURI_TOWN, KIRIFURI_F1 } from '../track/kirifuriTown';
 import { CALDERA, RIDGE } from '../track/landforms';
 import { buildTownStreets } from './townStreets';
+import { villageYards } from './villageYards';
 import { streetLights } from './fixedProps';
 import { townPower } from './townWires';
 import { clearRoadbed, lampFootings, lampRise, layBridges, layRoadside, layRocksheds, roofSpans, Roadside, Shape, townEntrance, type LampBase } from './roadside';
@@ -252,6 +254,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
   const parking = town >= 0 && detail >= 2 ? parkAtLake(group, quality.shadows) : undefined;
   if (town >= 0) {
     group.add(lakesideTown(quality.shadows, covers, lamps, SODIUM, LED), buildTownStreets(track, terrain, detail), townPower(quality.shadows));
+    if (detail) group.add(villageYards(quality.shadows));
   }
   buildLampMeshes(track, lamps, group, nightEmissive, detail > 0);
   // the pool of light under a lamp (`render/lampField.ts`): the road takes all of it, the ground beside it less
@@ -1180,19 +1183,7 @@ function buildSigns(
 
   // start & finish lines on the road (their gates are tougeStructures.ts'; the cones on the shoulders went on 12-03): the road's
   // material paints them (`RoadLook.across`), here only where it is the plain one
-  if (!layersLoaded()) for (const s of [track.startS, track.finishS]) {
-    const i = Math.round(s);
-    const hw = track.width[i] / 2 + SHOULDER + 0.6;
-    const yaw = track.heading[i];
-    track.pointAt(i, 0, p);
-    // painted line across the road
-    const lineMat = new THREE.MeshBasicMaterial({ color: '#f0f0f0' });
-    const line = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2 - 1.2, 0.4), lineMat);
-    line.rotation.x = -Math.PI / 2;
-    line.rotation.z = -yaw;
-    line.position.set(p.x, p.y + 0.03, p.z);
-    group.add(line);
-  }
+  if (!layersLoaded()) group.add(crossLines(track, [track.startS, track.finishS]));
 
   // curve mirrors (カーブミラー)
   const mirrorPole = new THREE.MeshStandardMaterial({ color: '#e46a1c', roughness: 0.5 });
