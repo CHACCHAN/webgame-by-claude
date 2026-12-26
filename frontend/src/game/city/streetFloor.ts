@@ -246,11 +246,12 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
     }).ElseIf(kind.equal(KIND.water), () => {
       tintA.assign(vec3(0, 0, 0)), bump.assign(0), stains.assign(0), smooth.assign(1), rain.assign(1);
       // (a moat's skin: long low waves and the wind's small ones over them, each drifting its own way; one sees them as far as a pixel can hold them)
+      // (the small ones are two that never fall in step: one alone repeats every hand's breadth and prints a grid)
       const waves = (size: number, turn: number, by: number): N => {
         const f = vec2(Math.cos(turn) / size, Math.sin(turn) / size), q: N = turned(p, f);
         return (texture(macro, vec2(q.x.mul(2.2).add((time as N).mul(by)), q.y)) as N).grad(turned(ddx, f).mul(vec2(2.2, 1)), turned(ddy, f).mul(vec2(2.2, 1))).rg.sub(0.5);
       };
-      lean.assign(waves(9, 0.4, 0.05).mul(0.07).add(waves(2.6, 1.5, -0.11).mul(0.1)).add(waves(0.9, 2.3, 0.21).mul(0.1)).add(waves(0.17, 1, 0.3).mul(0.12)).mul(smoothstep(0.2, 0.75, slow.a).mul(0.7).add(0.45))), cover.assign(0), back.assign(0);
+      lean.assign(waves(9, 0.4, 0.05).mul(0.07).add(waves(2.6, 1.5, -0.11).mul(0.1)).add(waves(0.9, 2.3, 0.21).mul(0.1)).add(waves(0.53, 0.7, 0.23).mul(0.09)).add(waves(0.37, 1.35, -0.31).mul(0.08)).mul(smoothstep(0.2, 0.75, slow.a).mul(0.7).add(0.45))), cover.assign(0), back.assign(0);
     }).ElseIf(kind.equal(KERB_FACE), () => {
       // ---- a step's face: `at` = metres along the kerb, and down from its edge
       own.assign(1), la.assign(select(age.lessThan(0.4), of('granite'), of('cast')));
