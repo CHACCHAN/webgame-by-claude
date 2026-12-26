@@ -126,6 +126,11 @@ export class Solids {
   /** √r, √g, √b, stuff */
   private readonly look = new Fours(Uint8Array);
   readonly index = new Ints();
+  /** `plain`: below quality ultra what is round has two thirds of its sides (a third of what stands in the streets are such triangles) */
+  constructor(private readonly plain = false) {}
+  sides(n: number) {
+    return this.plain && n > 5 ? Math.max(5, Math.ceil(n * 0.65)) : n;
+  }
   get count() {
     return this.pos.n / 3;
   }
@@ -138,12 +143,18 @@ export class Solids {
   }
   /** a flat face, its corners counter-clockwise seen from the front */
   quad(a: V3, b: V3, c: V3, d: V3, paint: Paint) {
-    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+    this.face(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2], paint);
+  }
+  /** the same from plain numbers: nearly everything in a tile is made here, so no arrays, and what the corners have in common is worked out once */
+  private face(ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, paint: Paint) {
+    const ux = bx - ax, uy = by - ay, uz = bz - az, vx = dx - ax, vy = dy - ay, vz = dz - az;
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const l = Math.hypot(nx, ny, nz) || 1;
-    (nx /= l), (ny /= l), (nz /= l);
-    const o = this.count;
-    for (const p of [a, b, c, d]) this.vertex(p[0], p[1], p[2], nx, ny, nz, paint);
+    (nx = Math.round((127 * nx) / l)), (ny = Math.round((127 * ny) / l)), (nz = Math.round((127 * nz) / l));
+    const { pos, nor, look } = this, o = this.count, s = paint[3], own = s === STUFF.signal || s === STUFF.pole;
+    const r = own ? paint[0] : root(paint[0]), g = own ? paint[1] : root(paint[1]), b = own ? paint[2] : root(paint[2]);
+    pos.push3(ax, ay, az), pos.push3(bx, by, bz), pos.push3(cx, cy, cz), pos.push3(dx, dy, dz);
+    for (let k = 0; k < 4; k++) nor.push(nx, ny, nz, 0), look.push(r, g, b, s);
     this.index.push3(o, o + 1, o + 2);
     this.index.push3(o, o + 2, o + 3);
   }
@@ -163,16 +174,17 @@ export class Solids {
   box(x: number, z: number, y0: number, y1: number, w: number, d: number, dx: number, dz: number, paint: Paint, faces = 0b011111) {
     const ax = (dx * w) / 2, az = (dz * w) / 2, bx = (-dz * d) / 2, bz = (dx * d) / 2;
     // corners: a −along −across, b +along −across, c +along +across, d −along +across
-    const p = (s: number, t: number, y: number): V3 => [x + ax * s + bx * t, y, z + az * s + bz * t];
-    if (faces & 1) this.quad(p(1, 1, y0), p(1, -1, y0), p(1, -1, y1), p(1, 1, y1), paint);
-    if (faces & 2) this.quad(p(-1, -1, y0), p(-1, 1, y0), p(-1, 1, y1), p(-1, -1, y1), paint);
-    if (faces & 4) this.quad(p(1, -1, y0), p(-1, -1, y0), p(-1, -1, y1), p(1, -1, y1), paint);
-    if (faces & 8) this.quad(p(-1, 1, y0), p(1, 1, y0), p(1, 1, y1), p(-1, 1, y1), paint);
-    if (faces & 16) this.quad(p(-1, 1, y1), p(1, 1, y1), p(1, -1, y1), p(-1, -1, y1), paint);
-    if (faces & 32) this.quad(p(-1, -1, y0), p(1, -1, y0), p(1, 1, y0), p(-1, 1, y0), paint);
+    const xa = x - ax - bx, za = z - az - bz, xb = x + ax - bx, zb = z + az - bz, xc = x + ax + bx, zc = z + az + bz, xd = x - ax + bx, zd = z - az + bz;
+    if (faces & 1) this.face(xc, y0, zc, xb, y0, zb, xb, y1, zb, xc, y1, zc, paint);
+    if (faces & 2) this.face(xa, y0, za, xd, y0, zd, xd, y1, zd, xa, y1, za, paint);
+    if (faces & 4) this.face(xb, y0, zb, xa, y0, za, xa, y1, za, xb, y1, zb, paint);
+    if (faces & 8) this.face(xd, y0, zd, xc, y0, zc, xc, y1, zc, xd, y1, zd, paint);
+    if (faces & 16) this.face(xd, y1, zd, xc, y1, zc, xb, y1, zb, xa, y1, za, paint);
+    if (faces & 32) this.face(xa, y0, za, xb, y0, zb, xc, y0, zc, xd, y0, zd, paint);
   }
   /** an upright round thing of `n` sides */
   tube(x: number, z: number, y0: number, y1: number, r0: number, r1: number, n: number, paint: Paint, cap = true) {
+    n = this.sides(n);
     const o = this.count, s = (r0 - r1) / Math.max(0.01, y1 - y0), l = Math.hypot(1, s);
     for (let i = 0; i <= n; i++) {
       const a = (i / n) * Math.PI * 2, c = Math.cos(a), q = Math.sin(a);

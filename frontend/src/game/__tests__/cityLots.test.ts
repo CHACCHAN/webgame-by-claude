@@ -114,7 +114,8 @@ describe('the signs on a front', () => {
     for (let k = 0; k < 120; k++) {
       const out: HouseOut = { walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [], glows: [], names: new Map() }, o = 1000 * k, w = 800 + 75 * (k % 13), storeys = 2 + (k % 8);
       addBuilding(out, { ring: [0, 0, w, 0, w, 1200, 0, 1200].map((v) => v + o), base: 0, height: 36 * storeys, storeys, use: [USE.shop, USE.mixed, USE.office][k % 3], build: 2, town: 0, walls: [wall, wall, wall, wall], roofs: [] }, new Heights(sheet, 0, 0), 0.9, { kind: () => KIND.pavement, y: () => 0 });
-      const list = boards(out);
+      // (a sticker or a scrap of a torn bill is stuck on what it hangs on: narrower than a hand is long)
+      const list = boards(out).filter((p) => p.a[1] - p.a[0] > 0.14);
       all += list.length;
       // (lanterns hang under the shops' signs, not before them, and high enough to walk past)
       const signs = list.filter((p) => p.a[1] - p.a[0] > 1.5 && p.y[0] > 2);

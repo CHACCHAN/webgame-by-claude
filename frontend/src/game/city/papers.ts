@@ -1,10 +1,12 @@
 // What goes on and before a shop's front besides its glass: posters, notices and film on the panes, stickers on the door, the
 // cloths over it, menus with photographs, a case with the dishes in wax. By the trade; printed on the sheet `print`
 // (`tools/city/signs/print.js`). Built near the player only. DOM-free.
+import { torn } from './bills';
 import { PANE, type Door } from './glazing';
 import type { Dice, Paint, V3 } from './mesh';
 import { STUFF, paint } from './mesh';
 import type { FrontOut, Plane } from './shops';
+import { scrawl } from './scrawl';
 import { CASE, MAKE, SHOP, signUv, type Region } from './signs';
 import { bar } from './shapes';
 
@@ -16,9 +18,20 @@ interface On {
   head: number;
   o: number;
   pane: number;
+  wares?: Wares;
+}
+/** what an eating house has to say for itself (`shops.ts` `WARES`) */
+export interface Wares {
+  lanterns: readonly number[];
+  cloth: number;
+  other?: boolean;
 }
 
-const ALU = paint('#8f9496', STUFF.metal), DARK = paint('#26282a', STUFF.paint), OAK = paint('#5a3a22', STUFF.wood);
+const ALU = paint('#8f9496', STUFF.metal), DARK = paint('#26282a', STUFF.paint), OAK = paint('#5a3a22', STUFF.wood), GAP = paint('#0b0908', STUFF.concrete);
+/** what the cabinet under the dishes is made of */
+const CABINETS = [DARK, paint('#2c2019', STUFF.wood), paint('#3d2b1e', STUFF.wood), paint('#b9b4a6', STUFF.worn), paint('#4c1a17', STUFF.worn)] as const;
+/** the inside of a lit case: shines as its board of dishes does */
+const CREAM: Paint = [0.3, 0.265, 0.2, STUFF.board];
 /** how much of the shop's light comes through paper on its glass; a menu with lamps of its own */
 const THROUGH = 0.2, SHINES = 0.42;
 
@@ -65,20 +78,33 @@ export function dressing(out: FrontOut, f: Plane, q: On, kind: number, door: Doo
   let taken: [number, number, number] = [0, 0, 0];
   const eats = kind === SHOP.izakaya || kind === SHOP.ramen || kind === SHOP.cafe;
   // (the cloths over the door reach a hand's breadth past it on both sides)
-  const cloths = eats && kind !== SHOP.cafe && d.chance(0.88) ? Math.min(1.9, Math.max(1.3, door.w + 0.1)) : 0, long = d.pick([0.46, 0.46, 0.62]), top = 2.12;
+  const cloths = eats && kind !== SHOP.cafe && d.chance(0.88) && q.wares?.cloth !== -1 ? Math.min(1.9, Math.max(1.3, door.w + 0.1)) : 0, long = d.pick([0.46, 0.46, 0.62]), top = 2.12;
   // (the widest pane, as far as the cloths leave it free)
   const [a, b] = (door.panes ?? []).map(([p, r]): [number, number] => (r <= door.u ? [p, Math.min(r, door.u - cloths / 2 - 0.02)] : [Math.max(p, door.u + cloths / 2 + 0.02), r])).reduce((p, r) => (r[1] - r[0] > p[1] - p[0] ? r : p), [0, 0]);
   if (!eats || b - a < 1) taken = [0, 0, 0];
   else if (kind !== SHOP.izakaya && d.chance(0.45)) {
     // ---- the dishes in wax, in a lit case on a cabinet before the window
-    const W = Math.min(1.35, b - a - 0.1), H = W * 0.62, m = d.chance(0.5) ? a + W / 2 + 0.05 : b - W / 2 - 0.05, c0 = y0 + 0.62, deep = 0.36, wood = d.chance(0.5) ? OAK : DARK;
+    const W = Math.min(1.35, b - a - 0.1), H = W * 0.62, m = d.chance(0.5) ? a + W / 2 + 0.05 : b - W / 2 - 0.05, c0 = y0 + 0.62, deep = 0.36, wood = d.pick(CABINETS);
     taken = [m - W / 2, m + W / 2, c0 + H - y0 + 0.05];
     out.spots?.keep(f, m - W / 2, m + W / 2, 0.4);
     f.box(low, m - W / 2, m + W / 2, y0 - 0.02, c0, 0.01, deep, wood, 27);
     f.box(low, m - W / 2, m + W / 2, c0 + H, c0 + H + 0.05, 0.01, deep, wood, 59);
     for (const e of [-1, 1]) f.box(low, m + e * (W / 2 - 0.015) - 0.015, m + e * (W / 2 - 0.015) + 0.015, c0, c0 + H, 0.01, deep, wood, 15);
-    // (the dishes stand a hand's breadth behind its glass)
-    f.board(walls, 'J', kind === SHOP.cafe ? 1 : 0, m - W / 2 + 0.03, m + W / 2 - 0.03, c0, c0 + H, deep - 0.09, SHINES, { make: MAKE.vinyl, box: CASE.white, seed: d.int(4096), wear: 0.2 });
+    // Two rows of dishes, each tilted towards whoever looks down at them, on a board of its own; behind them the case is closed by the tilt itself.
+    const p = m - W / 2 + 0.03, r = m + W / 2 - 0.03, front = deep - 0.05, up = (px: number) => c0 + H * (1 - px / 256), seed = d.int(4096), [s0, t0, s1, t1] = signUv('J', kind === SHOP.cafe ? 1 : 0);
+    for (const [from, to, lit] of [[1, 101, 1.05], [105, 225, 0.85]] as const) {
+      walls.board(f.p(p, up(to), front), f.p(r, up(to), front), f.p(r, up(from), 0.08), f.p(p, up(from), 0.08), [s0 + 1e-4, t1 - ((t1 - t0) * to) / 256, s1 - 1e-4, t1 - ((t1 - t0) * from) / 256], SHINES * lit, { make: MAKE.vinyl, box: CASE.white, seed, wear: 0.2 });
+      // (a shelf's edge is of metal: in the cream of what lies behind it the occlusion's coarse steps along it were seen as teeth)
+      f.box(low, p, r, to > 200 ? c0 : up(to) - 0.012, up(to), 0.02, front + 0.012, to > 200 ? CREAM : ALU, 63);
+    }
+    for (const e of [-1, 1]) f.box(low, m + e * (W / 2 - 0.031) - 0.001, m + e * (W / 2 - 0.031) + 0.001, c0, c0 + H, 0.02, deep - 0.012, CREAM, 63);
+    f.box(low, p, r, c0 + H - 0.012, c0 + H, 0.02, deep - 0.012, CREAM, 63);
+    // (the rails its panes slide in, the cabinet's doors and the plinth they end over)
+    for (const h of [c0, c0 + H - 0.022]) f.box(low, m - W / 2, m + W / 2, h, h + 0.022, deep - 0.004, deep + 0.012, ALU, 63);
+    f.box(low, m - 0.012, m + 0.012, c0 + 0.022, c0 + H - 0.022, deep - 0.006, deep + 0.008, ALU, 63);
+    for (const u of [m - W / 2 + 0.03, m - 0.002, m + W / 2 - 0.034]) f.box(low, u, u + 0.004, y0 + 0.09, c0 - 0.03, deep, deep + 0.0015, GAP, 8);
+    for (const h of [y0 + 0.086, c0 - 0.03]) f.box(low, m - W / 2 + 0.03, m + W / 2 - 0.03, h, h + 0.004, deep, deep + 0.0015, GAP, 8);
+    for (const e of [-1, 1]) f.box(low, m + e * 0.05 - 0.006, m + e * 0.05 + 0.006, y0 + 0.3, y0 + 0.42, deep, deep + 0.02, ALU, 63);
   } else if (d.chance(0.35 + life * 0.5)) {
     // ---- a menu with photographs on the wall under the window or before it, lit from behind
     const W = Math.min(1.25, b - a - 0.1), H = W * 0.667, m = (a + b) / 2, c0 = y0 + Math.max(0.55, base + 0.02), i = d.pick([2, 3, 4]);
@@ -93,7 +119,7 @@ export function dressing(out: FrontOut, f: Plane, q: On, kind: number, door: Doo
     if (!n) continue;
     const step = (r - p) / n, big = d.chance(0.4);
     for (let k = 0; k < n; k++) {
-      const i = d.pick(set.posters), w = Math.min(step - 0.1, big ? 0.52 : 0.365), h = w * 1.414;
+      const told = d.pick(set.posters), i = told === 0 && q.wares?.other ? 12 : told, w = Math.min(step - 0.1, big ? 0.52 : 0.365), h = w * 1.414;
       if (w < 0.2) continue;
       const over = Math.max(base + 0.06, set.film ? set.film[1] + set.film[2] + 0.03 : 0), y = Math.min(d.range(1.12, 1.24), 2.05 - h), u = p + (k + 0.5) * step + d.range(-0.5, 0.5) * Math.max(0, step - w - 0.1);
       if (y < over || (u + w / 2 > taken[0] && u - w / 2 < taken[1] && y < taken[2])) continue;
@@ -113,7 +139,7 @@ export function dressing(out: FrontOut, f: Plane, q: On, kind: number, door: Doo
   }
   // ---- the cloths over the door, on a rod: four strips of one drawing, each hangs its own way
   if (cloths) {
-    const i = kind === SHOP.ramen ? d.pick([0, 2, 0]) : d.pick([1, 3, 1]), [u0, v0, u1, v1] = signUv('C', i), W = cloths, o = 0.045, seed = d.int(4096);
+    const own = d.pick([1, 3, 1]), i = q.wares?.cloth ?? own, [u0, v0, u1, v1] = signUv('C', i), W = cloths, o = 0.045, seed = d.int(4096);
     bar(low, f.p(door.u - W / 2 - 0.05, y0 + top, o), f.p(door.u + W / 2 + 0.05, y0 + top, o), 0.011, 0.011, 6, OAK);
     for (let k = 0; k < 4; k++) {
       // (a strip is two pieces, bent in the middle, its foot blown out or in a little)
@@ -127,13 +153,20 @@ export function dressing(out: FrontOut, f: Plane, q: On, kind: number, door: Doo
   }
 }
 
-/** on a shutter: a notice, a bill, what is left of one */
-export function pasted(out: FrontOut, f: Plane, u0: number, u1: number, y0: number, o: number, d: Dice) {
-  const n = d.chance(0.55) ? 1 + d.int(3) : 0, hung: [number, number, number][] = [];
-  for (let k = 0; k < n; k++) {
-    const i = d.pick([10, 11, 13, 14, 22, 22, 18, 20]), s = i === 22 ? d.range(0.12, 0.3) : d.pick([0.21, 0.297]), u = d.range(u0 + 0.35, u1 - 0.35), y = d.range(1.05, 1.6);
+/** on a shutter: a notice, a bill; on one in five what is left of a few that were torn off */
+export function pasted(out: FrontOut, f: Plane, u0: number, u1: number, y0: number, o: number, d: Dice, life = 0) {
+  const n = d.chance(0.5) ? 1 + d.int(3) : 0, old = d.chance(0.22) ? 1 + d.int(3) : 0, hung: [number, number, number][] = [];
+  // somebody's name, sprayed over the slats: in the bars' quarter on one shutter in four
+  if (u1 - u0 > 1.5 && d.chance(life > 0.55 ? 0.26 : 0.03 + 0.12 * life)) {
+    const w = Math.min(u1 - u0 - 0.5, d.range(0.7, 1.5)), a = d.range(u0 + 0.2, u1 - w - 0.2), y = d.range(0.75, 1.35);
+    scrawl(out.low, (r, h, e) => f.p(a + r, y0 + y + h, o + 0.01 + e), w, 0.028, d);
+  }
+  for (let k = 0; k < n + old; k++) {
+    const gone = k >= n, i = gone ? d.pick([22, 22, 17, 30, 31]) : d.pick([10, 11, 13, 14, 18, 20]), s = d.pick([0.21, 0.297]), u = d.range(u0 + 0.35, u1 - 0.35), y = d.range(1.05, 1.6);
     if (hung.some((h) => Math.abs(h[0] - u) < (h[2] + s) / 2 + 0.01 && Math.abs(h[1] + h[2] / 2 - y - s / 2) < (h[2] + s) / 2 + 0.01)) continue;
-    hung.push([u, y, s]), stick(out, f, 'Y', i, u, y0 + y, s, s, o + 0.012, 0, d, 0.8);
+    hung.push([u, y, s]);
+    if (gone) torn(out.walls, (r, h, e) => f.p(u - s / 2 + r, y0 + y + h, o + 0.012 + e), s, s * 1.3, 'Y', i, d);
+    else stick(out, f, 'Y', i, u, y0 + y, s, s, o + 0.012, 0, d, 0.8);
   }
 }
 

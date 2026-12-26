@@ -21,7 +21,7 @@ import { bankShrubs, parkShrubs } from './bankGreen';
 import { moundsOf, tellYards } from './mounds';
 import { nearness } from './nearness';
 import { layWays, tread } from './parks';
-import { Solids, Wires, hash, linear, small, type Buffers } from './mesh';
+import { Dice, Solids, Wires, hash, linear, small, type Buffers } from './mesh';
 import { drops } from './relief/drops';
 import { Relief as Parts } from './relief/parts';
 import { atRoots, fringe, weeds } from './weeds';
@@ -29,6 +29,9 @@ import { layJobs } from './roadJobs';
 import { azaleas, beds, treeRows, treesOf, STREET_TREES, type Tree } from './planting';
 import { addRailway, addRailwayFar, beds as trackBeds } from './railway';
 import type { Boards } from './signs';
+import { addCarParks } from './carParks';
+import { addNotices } from './notices';
+import { addHoardings, addNoses, addStations, hoarded } from './squares';
 import { LAMP, addRun, addThing, type StreetOut } from './street';
 import { addStructures } from './structures';
 import { Spots } from './things/spots';
@@ -108,6 +111,16 @@ export interface Lighting {
   finer?: boolean;
 }
 
+/** the outlines of the houses in tile `k` of a sheet and in those round it (cm, from the tile's corner) */
+function outlines(sheet: Sheet, k: number): number[][] {
+  const list: number[][] = [], i = k % PER, j = Math.floor(k / PER);
+  for (let b = Math.max(0, j - 1); b <= Math.min(PER - 1, j + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(PER - 1, i + 1); a++) {
+    const X = (a - i) * TILE * 100, Z = (b - j) * TILE * 100;
+    for (const h of sheet.tiles[b * PER + a]?.buildings ?? []) if (h.build !== 3) list.push(a === i && b === j ? h.ring : h.ring.map((v, q) => v + (q & 1 ? Z : X)));
+  }
+  return list;
+}
+
 /**
  * `planted`: with its trees and azaleas and what they stand in; without them its hedges are plain bodies and `things` is empty.
  * `strewn`: with what stands loosely before its houses; without it the lit stands and the pots there are part of the walls.
@@ -142,7 +155,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     // (beside a step the lattice is a slope: there the cell's middle says how high it is)
     return ((kinds[q] & STEPS ? h.at((i + 0.5) * cell, (j + 0.5) * cell) : h.at(X, Z)) + raise[q]) / 100;
   };
-  const things: number[] = [], walls = new Walls(), street: StreetOut = { tall: new Solids(), low: new Solids(), wires: new Wires(), faces: walls, boards, lamps: [], posts: [], planted, gates: RELEASED.cityline ? [] : undefined };
+  const things: number[] = [], walls = new Walls(), plain = lit.finer === false, street: StreetOut = { tall: new Solids(plain), low: new Solids(plain), wires: new Wires(), faces: walls, boards, lamps: [], posts: [], planted, fine: lit.finer ?? true, gates: RELEASED.cityline ? [] : undefined };
   const feet: number[] = [], put = (y: (x: number, z: number) => number) => {
     for (let i = feet.length; i < street.posts.length / 4; i++) feet.push(y(street.posts[4 * i], street.posts[4 * i + 1]));
   };
@@ -157,7 +170,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const ground = joined([{ g, layer }, ...floors.map(({ g: own, layer: laid, floor }) => ({ g: own, layer: laid, aloft: true, dark: floor.t === FLOOR.tunnel ? (x: number, z: number) => 1 - daylight(x, z) : undefined }))]);
 
   const spots = strewn ? new Spots() : undefined, relief = relieved ? new Parts(corner[0], corner[1]) : undefined, hooks: number[] = [];
-  const out: HouseOut = { relief, hooks, roof: roofsRound(sheet, k, lit.tops), walls, solids: new Solids(), low: street.low, stops: [], glows: [], names: new Map(), spots, drape: (P, lift) => layer.drape(P, lift), taken: boards.marks && ((f) => screened(boards.marks!, corner[0], corner[1], f)) }, land = { kind: (x: number, z: number) => kindAt(x * 100, z * 100), y: over };
+  const out: HouseOut = { relief, hooks, roof: roofsRound(sheet, k, lit.tops), walls, solids: new Solids(plain), low: street.low, stops: [], glows: [], names: new Map(), corner: [corner[0], corner[1]], street, spots, drape: (P, lift) => layer.drape(P, lift), taken: boards.marks && ((f) => screened(boards.marks!, corner[0], corner[1], f)) }, land = { kind: (x: number, z: number) => kindAt(x * 100, z * 100), y: over };
   for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), land);
   // (the lamps that hang over a bridge or in a tunnel)
   const aloft: number[] = [], hung = (from: number) => {
@@ -178,6 +191,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     if (planted && (r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2))) azaleas(r, on, seed ^ (i * 104729), things);
     put(on);
   }
+  addHoardings(street, tile.borders, over, out.stops, tile.borders.some(hoarded) ? outlines(sheet, k) : []), addNoses(street, tile.borders, over), addStations(street, corner, TILE, over, out.stops), addCarParks(street, corner, TILE, over), addNotices(street, tile.borders, over, (x, z) => new Dice(seed ^ (Math.round(x) * 7919 + Math.round(z) * 104729))), put(over);
   if (relief) drops(relief, street.wires, hooks, tile.props.filter((p) => p.t === PROP.pole && p.level === LEVEL.ground).map((p) => [p.x / 100, over(p.x / 100, p.z / 100), p.z / 100]), tile.buildings);
   const above = (x: number, z: number) => (land.kind(x, z) === KIND.void ? null : over(x, z)), roof = roofUnder(above), at = (y: number) => put(() => y);
   addStructures(out, { m, at: above }, floors, tile.parts, daylight), addPortals(out, fronts, roof), addClosed(out, street, tile.parts, at);
