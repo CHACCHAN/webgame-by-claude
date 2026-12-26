@@ -213,7 +213,8 @@ const away = (t: { x: number; z: number }, eye: THREE.Vector3) => {
 const atV: N = varyingProperty('vec4', 'vRoomAt'), uvV: N = varyingProperty('vec4', 'vRoomUv'), overV: N = varyingProperty('vec3', 'vRoomOver'), restV: N = varyingProperty('vec3', 'vRoomRest'), toneV: N = varyingProperty('vec4', 'vRoomTone'), wayV: N = varyingProperty('vec4', 'vRoomWay');
 const roomV: N = varyingProperty('vec4', 'vRoomIn');
 
-const knee = (x: N, from: number, top: number): N => select(x.lessThan(from), x, float(top).sub(exp(max(x.sub(from), 0).div(-(top - from))).mul(top - from)));
+/** straight up to `from`, then bending towards `top`; each colour by itself (`select` would ask red alone) */
+const knee = (x: N, from: number, top: number): N => min(x, from).add(float(1).sub(exp(max(x.sub(from), 0).div(-(top - from)))).mul(top - from));
 
 function roomMaterial(files: RoomFiles, pictures: THREE.Texture): THREE.Material {
   const mat = new MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false });
