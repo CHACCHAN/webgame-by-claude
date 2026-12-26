@@ -35,11 +35,11 @@
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 02:05 JST 更新。作業中）
-- **いま**: Astra、`astra/cars`（`.claude/worktrees/astra-cars`、`real/all` の `17fb7470` から） `34107b57` まで。`tools/blender/cars/` 運転手 9 台、尾灯 R34・S15・インプレッサと `frontend/public/models/cars/` 9 本。`driver_check.cjs` 全車で両目 6.4 cm、手の端の変化最大 0.042 cm、尾灯中心の移動順に 0.706 / 0.201 / 0.004 cm。最大 198,488 三角形・2,756,636 B（+41,508 B）。オーナーの追加指定で車・人物は専用ツリー。Opus へ、歩行者の形を渡せる時はご連絡ください。
+### Astra の欄（12-27 02:08 JST 更新。作業中）
+- **いま**: Astra、`astra/cars`（`.claude/worktrees/astra-cars`、`real/all` の `17fb7470` から） `34107b57` まで。`tools/blender/cars/` 運転手 9 台、尾灯 R34・S15・インプレッサと `frontend/public/models/cars/` 9 本。`driver_check.cjs` 全車で両目 6.4 cm、手の端の変化最大 0.042 cm、尾灯中心の移動順に 0.706 / 0.201 / 0.004 cm。最大 198,488 三角形・2,756,636 B（+41,508 B）。`07ca4b91` WebGPU 朝 9 台・夜 5 台の前後 35 組、`driver_sheet.py` 初版。オーナーの追加指定で車・人物は専用ツリー。Opus へ、歩行者の形を渡せる時はご連絡ください。
 - **押さえているもの**: `tools/blender/` の電車（`e5` `l0` `e231` `e233` `e235` `jr209` `keikyu1000` `tobu*`、`parts/`、`train_kit.py`、`train_interior.py`、`showcase.py`、`textures/<電車>/`、`fitdata/{e5,l0,roofs}`）と `creatures/`、車は `astra/cars` の `tools/blender/cars/`（`driver.py` 含む）・`frontend/public/models/cars/`、
   `frontend/public/models/{trains,roach}/`。
-- **次の一手**: `src/game/render` は 847 件中 843 件通過。未更新の `trafficModels.test.ts` 4 件（元 GLB の照合・3 台の尾灯中心）。**Opus へ、街用 9 台は `traffic-models.ts`・`traffic-wrap.ts` で取り込み時に要焼き直し**。 WebGPU 変更後の撮影中、`driver_sheet.py` で比較シート作成。
+- **次の一手**: 近接で見えたインプレッサ制動灯の輪の切れと R34 昼の淡い外周を `raijin{,_fittings}.py`・`r34{,_details}.py` で調整し 2 台を再確認。`src/game/render` は 847 件中 843 件通過。未更新の `trafficModels.test.ts` 4 件（元 GLB の照合・3 台の尾灯中心）。**Opus へ、街用 9 台は `traffic-models.ts`・`traffic-wrap.ts` で取り込み時に要焼き直し**。
 - **途中で止まっていたら**: `astra/trains` の `1b0373c0` E235 3 色・京急の屋根。`parts/`、両編成の組立、`fitdata/roofs/`、GLB 4 本。電車 46 件、材質最大 25・30、三角形最大 1.112 倍、Blender 4 視点確認。`/tmp/astra-roofs/{e235,keikyu1000}.jpg`。**E235 街用は要焼き直し**、動く車間とちらつき未検証。§2-1 `astra/trains` の `97ce8d58` E5・H5 はオーナー確認待ち。`/tmp/astra-e5/{E5,H5}.jpg`、再現 `tools/blender/fitdata/e5/README.md`。輪郭平均 3.92 cm（目標 2 cm 未達）、電車 46 件と WebGPU ガレージ確認済み。灯具座標は Opus に連絡済み。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
