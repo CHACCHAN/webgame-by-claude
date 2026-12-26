@@ -49,6 +49,8 @@ const HURRY = 2.3;
 const SHORT = 0.62;
 /** s from one pose to the next while the pace stays; s between two looks at what he ought to be doing */
 const FADE = 0.45, THINK = 0.5;
+/** the share of those with a hand free who read their telephone as they walk, and for how long (s) */
+const READS = 0.13, FOR = 34;
 /** s the weight takes from one leg to the other; how long somebody who stands keeps a pose (at least, and how much longer some), and what his hands do */
 const SHIFT = 1.1, KEEPS = 11, LONGER = 17, HANDS = 41;
 /** rad somebody who waits is turned away from where he will go at most, over what the clockwork turns him already (`trips.ts`) */
@@ -169,7 +171,7 @@ export class Gait {
     if (look.short && k === 1 && v < 1.35) k = 0;
     this.pace = k;
     (this.least = k ? FASTER[k - 1] - 0.06 : -1), (this.most = look.short && k === 0 ? 1.36 : FASTER[k] + 0.06);
-    const runs = k === 3, calls = who.mode === MODE.phone && !runs && !held;
+    const runs = k === 3, calls = !runs && !held && (who.mode === MODE.phone || (!look.left && who.kind !== KIND.older && who.kind !== KIND.rider && v < 1.6 && roll(Math.floor(now / FOR + dice(27)), who.id, 0x95) < READS));
     const shoes = look.wear.shoes?.shape, own = k < 2 && v > 0.8 && (look.sex === 'w' ? shoes === 'w:pump' || shoes === 'w:boot' : look.girth > 1.02 && dice(19) < 0.6);
     // (some hardly swing their arms, some swing one of them wide: the arms of another pace, in step)
     const swing = k > 2 || own ? 0 : dice(20) < 0.22 ? moves.gaits[0].at + moves.arms : k < 2 && dice(20) > 0.86 ? moves.gaits[2].at + moves.arms : 0;

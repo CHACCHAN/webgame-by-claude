@@ -121,23 +121,24 @@ const GREY: Bag<string> = [['#4a4643', 2], ['#6d6965', 2.5], ['#8d8984', 2.5], [
 const DYED: Bag<string> = [['#8a7354', 3], ['#a08c70', 2], ['#7d6a63', 2], ['#6b4a50', 1]];
 const LIPS: Record<Sex, Bag<string>> = { m: even(['#955f55', '#9b685c', '#8e5b52']), w: even(['#a46760', '#ad5a58', '#9d5f5b', '#a8625c']) };
 
-const SUIT: Bag<string> = [['#23262e', 4], ['#1c2333', 4], ['#2b2d33', 3], ['#3a3d44', 2], ['#4b4d52', 1], ['#2d2825', 1], ['#17181b', 2]];
+const SUIT: Bag<string> = [['#23262e', 3], ['#1f2840', 4], ['#2b2d33', 2.4], ['#3a3d44', 2.8], ['#4d4f55', 1.7], ['#2d2825', 1], ['#17181b', 1.5], ['#2b3855', 2]];
 const SHIRT: Bag<string> = [['#e3e5e7', 6], ['#d6dfea', 2.5], ['#c3d0e0', 1.2], ['#e0dbd2', 1], ['#d3cddb', 0.4]];
-const TIE = even(['#24324f', '#5a2430', '#2c3d3a', '#3b3b44', '#6b5a35', '#7a2f36', '#4c5a72', '#1e1f26']);
+// (white shirt and black tie is what one wears to a funeral)
+const TIE = even(['#2a3f6b', '#5f2434', '#2f4a45', '#7e8596', '#75623a', '#7a2f36', '#4f6283', '#2a2e42']);
 const DARK: Bag<string> = [['#1b1c20', 5], ['#23262d', 3], ['#1f2a3c', 3], ['#34363b', 2], ['#2f2b28', 1.4]];
 const TOPS: Bag<string> = [
   ['#1d1e22', 9], ['#e2e0db', 3.2], ['#d9d2c3', 2], ['#8a8f93', 2.2], ['#1f2a3c', 4.5], ['#5c5f63', 2.6], ['#5c6650', 1.3], ['#b8a58c', 1.6], ['#7d5a47', 1], ['#5f2d33', 0.8], ['#c9c9c7', 1.6], ['#3d4c5c', 1.4], ['#8f9c8a', 0.6],
   ['#3c5a4e', 0.5], ['#3a5073', 0.6], ['#8e3b37', 0.4], ['#a68647', 0.4],
 ];
 const SOFT: Bag<string> = [
-  ['#e2dfd8', 3.4], ['#d9cfc0', 2.4], ['#1d1e22', 6.4], ['#b9b3ab', 1.8], ['#a9b4bf', 1.4], ['#bfa4ae', 1.1], ['#8c7b6d', 1.6], ['#1f2a3c', 1.8], ['#a3a897', 1], ['#c7b2b6', 0.9], ['#6e4b45', 0.8], ['#d6c79a', 0.5], ['#7f8f9e', 0.9],
+  ['#e2dfd8', 3.4], ['#d9cfc0', 2.4], ['#1d1e22', 8.4], ['#b9b3ab', 1.8], ['#a9b4bf', 1.4], ['#bfa4ae', 1.1], ['#8c7b6d', 1.6], ['#1f2a3c', 2.4], ['#a3a897', 1], ['#c7b2b6', 0.9], ['#6e4b45', 0.8], ['#d6c79a', 0.5], ['#7f8f9e', 0.9],
   ['#a2bbae', 0.4], ['#94464d', 0.4], ['#6e6480', 0.3], ['#5a7393', 0.4],
 ];
 const JACKET: Bag<string> = [['#1d1f23', 5], ['#2a3140', 3], ['#4c5140', 2.2], ['#8b7a5f', 1.6], ['#4a4743', 1.6], ['#6d7175', 1.2], ['#5a3a2c', 0.7], ['#2f5a48', 0.3], ['#8c2f2c', 0.25]];
 const COAT: Bag<string> = [['#1c1d21', 4], ['#23293a', 3], ['#a08a69', 2.6], ['#5f5d5a', 2], ['#8a7c69', 1.2], ['#3d3a36', 1.2]];
 const JEANS: Bag<string> = [['#33415a', 4], ['#232c3e', 3.4], ['#4f627e', 2], ['#1c1d21', 2.4], ['#8397ad', 0.8]];
 const CHINOS: Bag<string> = [['#1d1e22', 5], ['#a3947a', 2.4], ['#35383f', 2.6], ['#55543f', 1.3], ['#c9c2b2', 1], ['#5a4d42', 1.2]];
-const SKIRT: Bag<string> = [['#1f2024', 4], ['#a5937c', 2.4], ['#5a5f4c', 1.4], ['#d8d2c6', 1.6], ['#394257', 1.6], ['#6e4d42', 1.2], ['#8d8a87', 1.6], ['#978a90', 0.8], ['#6c343c', 0.4], ['#544a63', 0.25]];
+const SKIRT: Bag<string> = [['#1f2024', 6.4], ['#a5937c', 1.5], ['#5a5f4c', 1.2], ['#d8d2c6', 0.9], ['#394257', 2], ['#6e4d42', 1.2], ['#8d8a87', 1.6], ['#978a90', 0.8], ['#6c343c', 0.4], ['#544a63', 0.25]];
 const SHOES: Bag<string> = [['#141211', 5], ['#1a1614', 3], ['#3a2417', 2], ['#54382a', 1]];
 const TRAINERS: Bag<string> = [['#dcdad4', 5], ['#1f2022', 3.4], ['#8c8f92', 1.6], ['#c9c2b4', 1], ['#2b3448', 0.8], ['#6c5646', 0.4]];
 const BAGS: Bag<string> = [['#1a1a1c', 6], ['#2a2320', 2], ['#4b3427', 1.6], ['#232a38', 1.4], ['#6d5a45', 1.2], ['#7a7b7c', 0.6], ['#3d5675', 0.3], ['#7c2f2f', 0.25]];
@@ -192,7 +193,7 @@ export function makeLook(i: number): Look {
     under = school ? 'suit' : top;
     if (school) put('top', 'suit', blazer, '#e4e6e8', of(TIE), 0.88);
     else if (top === 'suit' || top === 'coat') {
-      const cloth = top === 'suit' ? of(SUIT) : of(COAT), shirt = of(SHIRT), tied = kind === office && odds(0.62);
+      const cloth = top === 'suit' ? of(SUIT) : of(COAT), shirt = of(SHIRT), tied = kind === office && odds(0.5);
       // (a coat is cut with a tie in its opening)
       put('top', top === 'suit' && !tied ? 'open' : top, cloth, shirt, tied ? of(TIE) : top === 'coat' ? draw(TIE, roll(i, 0x48, 0x5b1)) : shirt, 0.86, top === 'coat' ? CLOTH.tweed : odds(0.22) ? CLOTH.pin : CLOTH.plain);
     } else if (top === 'shirt') {
@@ -237,7 +238,7 @@ export function makeLook(i: number): Look {
   // ---- and below
   let short = false;
   if (m) {
-    const legs = of<string>(kind === office ? [['slacks', 1]] : kind === rider ? [['jeans', 3], ['slacks', 1]] : old ? [['slacks', 4], ['jeans', 1]] : [['jeans', 4], ['wide', 3], ['slacks', 2.4]]);
+    const legs = of<string>(kind === office ? [['slacks', 1]] : kind === rider ? [['jeans', 3], ['slacks', 1]] : old ? [['slacks', 4], ['jeans', 1]] : [['jeans', 4], ['wide', 1.9], ['slacks', 3]]);
     // (a suit is of one cloth)
     const c = under === 'suit' ? (kind === office || (!school && odds(0.6)) ? wear.top!.a : of(CHINOS)) : legs === 'jeans' ? of(JEANS) : kind === office ? of(SUIT) : of(CHINOS);
     // (half of the jeans and chinos taper to the ankle)
@@ -246,12 +247,12 @@ export function makeLook(i: number): Look {
     const smart = kind === office || under === 'suit' || (old && odds(0.55)) || (kind === out && odds(0.4)), s = smart ? of(SHOES) : of(TRAINERS);
     put('shoes', smart ? 'leather' : 'sneaker', s, smart ? shaded(s, -0.3) : odds(0.7) ? '#dedbd3' : shaded(s, -0.3), smart ? s : odds(0.6) ? '#dedbd3' : s, smart ? 0.36 : 0.68, smart ? CLOTH.leather : CLOTH.plain);
   } else {
-    const drawn = of<string>(kind === office ? [['tight', 3], ['slim', 2.6], ['flow', 3], ['flare', 1.2]] : old ? [['slim', 4], ['flow', 3], ['long', 1.6]] : kind === student ? [['flow', 2.4], ['slim', 2.6], ['pleats', 2.4], ['long', 1.2], ['flare', 1.4]] : kind === out ? [['flare', 2.6], ['tight', 2], ['slim', 2.4], ['flow', 1.6], ['long', 1.2], ['pleats', 1.4]] : [['slim', 3], ['flow', 3.2], ['long', 1.7], ['flare', 1.6], ['pleats', 1.4]]);
+    const drawn = of<string>(kind === office ? [['tight', 3], ['slim', 3.8], ['flow', 1.8], ['flare', 1.2]] : old ? [['slim', 5], ['flow', 1.8], ['long', 1.4]] : kind === student ? [['flow', 1.6], ['slim', 3.6], ['pleats', 2], ['long', 1.2], ['flare', 1.2]] : kind === out ? [['flare', 2.6], ['tight', 2], ['slim', 3.2], ['flow', 1.2], ['long', 1.2], ['pleats', 1.2]] : [['slim', 4.6], ['flow', 1.9], ['long', 1.6], ['flare', 1.4], ['pleats', 1]]);
     // (a jacket goes over a narrow skirt)
     const legs = school ? 'pleats' : under === 'jacket' && ['flare', 'pleats', 'long'].includes(drawn) ? 'tight' : drawn;
     if (legs === 'slim' || legs === 'flow') {
       const jeans = legs === 'slim' && kind !== office && odds(0.6), c = under === 'jacket' && kind === office ? wear.top!.a : jeans ? of(JEANS) : legs === 'flow' ? of(SKIRT) : of(CHINOS);
-      put('bottom', legs === 'slim' && roll(i, 0x46, 0x5b1) < 0.45 ? 'straight' : legs, c, c, c, 0.87, jeans ? CLOTH.denim : CLOTH.plain);
+      put('bottom', legs === 'slim' && roll(i, 0x46, 0x5b1) < 0.55 ? 'straight' : legs, c, c, c, 0.87, jeans ? CLOTH.denim : CLOTH.plain);
     } else {
       const c = under === 'jacket' && kind === office ? wear.top!.a : school ? grey : of(SKIRT), tights = !school && legs !== 'long' && odds(old ? 0.8 : kind === office ? 0.35 : 0.4), leg = tights ? (kind === office && odds(0.6) ? shaded(skin, -0.12) : '#1b1a1d') : skin;
       // (over a wide skirt no long jumper: one that ends at the waist)

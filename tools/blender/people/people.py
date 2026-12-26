@@ -46,7 +46,7 @@ def one(job):
             p = l['P'].reshape(-1, 3)
             cls, bones, w = skin.weigh(p) if l.get('a') is None or slot != 'top' or tube == 'sleeve' else skin.weigh(p, l['a'])
             levels.append(dict(P=l['P'].astype(np.float32), N=l['N'].astype(np.float32), uv=l['uv'].astype(np.float32), cls=cls, bones=bones, w=w.astype(np.float32)))
-        keep['tubes'][tube] = dict(levels=levels, **{k: np.asarray(getattr(skin, k), np.float32) for k in ('normal', 'ao', 'b', 'c', 'bright')}, gap=skin.gap)
+        keep['tubes'][tube] = dict(levels=levels, **{k: np.asarray(getattr(skin, k), np.float32) for k in ('normal', 'ao', 'b', 'c', 'bright')}, gap=skin.gap, blunt=getattr(skin, 'blunt', 1))
     pickle.dump(keep, open(path, 'wb'))
     return f'{slot} {name} {time.time() - t:.0f} s, the net off the real surface by ' + ', '.join(f'{k} {t["gap"] * 1000:.1f}' for k, t in keep['tubes'].items()) + ' mm'
 
@@ -242,7 +242,8 @@ def store(made, where, used, over):
         about="the people of Shinjuku's streets: tools/blender/people/people.py", atlas=[SIZE[0], int(used)], step=STEP, clip=[at, W.FRAMES + 1], body=len(W.BODY), arm=len(W.ARM), head=len(W.HEAD),
         tubes=[dict(name=n, slot=t.slot, mirrored=t.mirrored, pairs=t.pairs, flip=known[n]['flip'] or 1, u=[k['u'] for k in known[n]['net']], v=[k['v'] for k in known[n]['net']]) for n, t in TUBES.items() if n in known],
         slots=STORES, shapes={k: S.SHAPES[k] for k in STORES},
-        squares={k: [{t: list(where[k, s['name'], t]) for t in s['tubes']} for s in made[k]] for k in STORES},
+        # (`blunt`: of the locks' picture only so much is on a strip: its hairs are cut there)
+        squares={k: [{n: (lambda x, y, w, h: [x, y, w, round(h * t.get('blunt', 1))])(*where[k, s['name'], n]) for n, t in s['tubes'].items()} for s in made[k]] for k in STORES},
         figures=figures, clips=bodies, overs=overs, over=over, blocks=[],
     )
     body, pos = [], 0
