@@ -196,7 +196,7 @@ function pot(s: Solids, x: number, y: number, z: number, d: Dice) {
 export function vending(o: HomeOut, f: Plane, u: number, y: number, back: number, d: Dice) {
   if (o.spots) o.spots.machines.push({ f, u }), o.spots.keep(f, u - 0.52, u + 0.52, 1.4);
   const front = machine(o, f, u, y, back, d), W = 0.5;
-  glow(o.glows, f, u, 0.45, y + 1.25, front, [0.9, 0.97, 1.05], 0.9, 0.5, 1.5);
+  glow(o.glows, f, u, 0.45, y + 1.25, front, [0.9, 0.97, 1.05], 1.25, 0.5, 2.3);
   o.stops.push(f.x(u + W, front), f.z(u + W, front), f.x(u - W, front), f.z(u - W, front), f.zero + y, f.zero + y + 1.8);
 }
 

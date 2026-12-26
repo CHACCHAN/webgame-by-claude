@@ -357,7 +357,7 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
     const m = new Dice(seed ^ 0x5a7), n = w > 2.6 && m.chance(0.34) ? (w > 4.4 && m.chance(0.45) ? 2 : 1) : 0, left = m.chance(0.5), wide = n * 1.04 + 0.12;
     for (let i = 0; i < n; i++) {
       const u = left ? u0 + 0.6 + i * 1.04 : u1 - 0.6 - i * 1.04;
-      glow(glows, f, u, 0.45, y0 + 1.25, machine(out, f, u, y0, -0.6, m), [0.9, 0.97, 1.05], 0.9, 0.5, 1.5);
+      glow(glows, f, u, 0.45, y0 + 1.25, machine(out, f, u, y0, -0.6, m), [0.9, 0.97, 1.05], 1.25, 0.5, 2.3);
     }
     if (n) out.spots?.keep(f, left ? u0 : u1 - wide, left ? u0 + wide : u1, 0.85);
     pasted(out, f, n && left ? u0 + wide : u0, n && !left ? u1 - wide : u1, y0, -0.16, q, life);
