@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 11:45 UTC 更新）
+### Astra の欄（12-27 11:49 UTC 更新）
 - **いま**: Astra、v3.9.0（3efc3496）から astra/tobu-roofs（.claude/worktrees/tobu-roofs、起点 fcba702b）。Opus 欄は統合前。main の既存 devcontainer.json 差分は保持。
 - **押さえているもの**: 枝の tools/blender/{tobu*.py,parts/tobu*roof*.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}、frontend/public/models/trains/tobu*.glb、docs/PROGRESS.md、main の .devcontainer/data/review/tobu/。
 - **環境**: 空き約4.4 GiB。今回限定の了承で tools/gate/run.sh の一時コピーを CPU 1150 / GPU 1600 MiB、余白1300、共通ロック1枠に変更（/tmp/tobu-gate.sh、原本は不変）。
@@ -76,7 +76,8 @@ docker compose ps -a
 - **照合**: 6cbf51ae・7f79a2cb・7eecc1e9 で81505の左右から冷房器（幅1.73 m、長さ5.22 mと推定）を中央へ、青い肩とアンテナ2本。3系列の改稿シート目視。90bd8c4c で91003を2枚から測定、装置下端は約幅2.1 m 長さ4.6 m、中心−0.8 m、上の濃色2本と白い機器2本。
 - **調整**: 8990393c で91003の台座幅2.094 m・長さ4.60 m、中心−0.80 m、濃色2本と白い機器2本。90003は90001から白い2本なしと推定。資料写真16点の再投影RMS 4.30 px。
 - **検証**: d490db43・5e29493d のGLB7本、check.py、geometry.cjs（全21両の装置両端・縦リブ・アンテナ等、灯具と屋根帯外の差最大1.857 mm）、電車5ファイル46件合格。旧版と改稿と写真の比較4枚を目視。枝で保持。
-- **次の一手**: 2nd-train に83504・83505の冷房器上面を発見（106973〜6）。fitdata/tobu/deck.pyで採寸中。80000を2ファンと6列×4段の短い孔・内側の縁に直す。検測機器は車両違い。再検査、ゲーム内の等倍追走・近接・微移動を確認へ。
+- **更新**: 0718e41e で80000を 2nd-train 106973〜6 の俯瞰に合わせ、ファン中心を±1.82 mへ移動、6列×4段の凹み4面と肩の帯を追加。83505の装置上面を参照、81501等への適用は推定、固有の検測機器は付けない。
+- **次の一手**: fitdata/tobu/{deck.py,cameras.py} を再計算し80000を同じ画角で再描画。シート精査、80000の再出力と7本再検査、WebGL2で4系列の追走・近接・微移動を確認する。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
