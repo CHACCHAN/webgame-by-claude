@@ -58,13 +58,16 @@ def tone(label, read, shift=0):
     immediately outside the guard at the same x. Lighting, response and
     subpixel grids differ: these are appearance checks, not albedo values.
     """
+    ratios = []
     xs = np.arange(150, 321, 2)
     for sign in (-1, 1):
         panel = read(xs, sign*np.arange(475, 541, 2)[:, None]+shift)
         grille = read(xs, sign*np.arange(70, 191, 2)[:, None]+shift)
+        ratios.append(float(grille.mean()/panel.mean()))
         print(label, sign, 'panel mean', round(float(panel.mean()), 1), 'grille mean',
-              round(float(grille.mean()), 1), 'ratio', round(float(grille.mean()/panel.mean()), 3),
+              round(float(grille.mean()), 1), 'ratio', round(ratios[-1], 3),
               'grille sd', round(float(grille.std()), 1))
+    return ratios
 
 
 def game(root, view):
@@ -97,6 +100,7 @@ def compare_shift(root):
     # the pierced sheet. Blur by 40 mm (more than two pitches) to
     # isolate broad changes in the pattern. The impeller is below
     # this surface, so this also includes physical parallax.
+    metrics = {}
     first = game(root, 'chase')
     moved = game(root, 'offset')
     for name, z0 in [('fan', 55), ('cover', 460)]:
@@ -111,7 +115,9 @@ def compare_shift(root):
         values = np.array(changes)
         rms = float(values.std())
         p95 = float(np.percentile(np.abs(values-values.mean()), 95))
+        metrics[name] = (rms, p95)
         print(root, name, '40 mm, centred RMS and absolute p95', round(rms, 2), round(p95, 2))
+    return metrics
 
 
 def sample(pixels, u, v):
@@ -187,11 +193,47 @@ def crossbars(read, shift=0):
         print('x', x, 'bar offsets (mm)', np.array(peaks), 'spacing', np.diff(peaks))
 
 
+def comparison(out, results):
+    """Matched medium-quality previews. No reference pixels on this sheet."""
+    from overview import accent, labels, muted
+    from seams import matched_poses
+
+    page = Image.new('RGB', (1960, 1650), '#101820')
+    label = labels(page)
+    label(48, 35, '東武 80000系　 /　通風部に出る縞', 43, bold=True)
+    label(1074, 47, 'エドワーズ　夜明け　 /　WebGL 2　中画質　 /　4倍', 27, muted)
+    label(48, 116, '追走', 30, bold=True)
+    label(996, 116, '視点を左へ 35 mm 移動', 30, bold=True)
+    stages = ['試作　網と横桟', '試作　長穴と明るい羽根', '改修案　縦桟の明るさを調整']
+    for i, ((root, ratios, (rms, p95)), title) in enumerate(zip(results, stages)):
+        y = 180+i*425
+        label(48, y, title, 29, accent if i == 2 else muted, True)
+        label(688, y, f'天板との比　手前 {ratios[0]:.3f}　奥 {ratios[1]:.3f}', 26)
+        label(1300, y, f'差の RMS {rms:5.2f}　95百分位 {p95:5.2f}', 26)
+        data = json.loads((root/'80000'/'edwards-dawn.json').read_text())
+        assert data['settings']['quality'] == 'medium'
+        assert data['cameras']['chase']['backend'] == data['cameras']['offset']['backend'] == 'WebGLBackend'
+        for j, view in enumerate(('chase', 'offset')):
+            matched_poses(results[0][0], root, '80000', view)
+            # At the guard centre the move is four pixels to the right.
+            with Image.open(root/'80000'/f'edwards-dawn-{view}.jpg') as im:
+                box = (846+4*j, 586, 1074+4*j, 668)
+                crop = im.crop(box).resize((912, 328), Image.Resampling.NEAREST)
+            page.paste(crop, (48+j*948, y+49))
+    label(48, 1460, '実車写真3か所で、通風部と天板の明るさの比は手前 0.61〜0.65、奥 0.73〜0.83。試作と改修案は左の追走画像で比較。', 26)
+    label(48, 1518, '左右の画面の同じ場所を板の上に投影し、輝度差を 40 mm 角で平均。全体の平均差を引き、二乗平均平方根と絶対差の95百分位を表示。', 24, muted)
+    label(48, 1570, '1920 × 1080・上下画角 66°。右の切り出しを 4 画素右にずらして表示。視差、影、粒状感、JPEG 圧縮の影響を含みます。', 24, muted)
+    page.save(out)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('root', type=Path)
     parser.add_argument('--game', type=Path, nargs='+', help='compare 1920 x 1080 inspection images')
+    parser.add_argument('--sheet', type=Path, help='compare three --game directories at the same zoom')
     args = parser.parse_args()
+    if args.sheet and len(args.game or []) != 3:
+        parser.error('--sheet needs --game WIRE PUNCHED FINAL')
     root = args.root
     image = reader(root/'80000-106976.jpg', near(), -1.82, (315., 565.))
     spacing(image)
@@ -205,7 +247,11 @@ if __name__ == '__main__':
     tone('106976', image)
     tone('106975 near', first, -65)
     tone('106975 far', second)
+    results = []
     for path in args.game or []:
+        ratios = {}
         for view in ('chase', 'offset', 'detail'):
-            tone(str(path)+' '+view, game(path, view))
-        compare_shift(path)
+            ratios[view] = tone(str(path)+' '+view, game(path, view))
+        results.append((path, ratios['chase'], compare_shift(path)['fan']))
+    if args.sheet:
+        comparison(args.sheet, results)
