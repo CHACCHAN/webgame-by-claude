@@ -127,7 +127,11 @@ async function run(out, ids) {
         if (view === '9' && !(moved > 8)) fail('Train did not move far enough');
         if (view === 'curve' && !(state.turn > 5)) fail('Consist did not bend');
         await page.evaluate(async n => { for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame); }, software ? 3 : 6);
-        await page.screenshot({ path: path.join(out, id + '-' + view + '.png') });
+        // On SwiftShader the readback itself can outlast the default 30 s
+        // even with the simulation held and the font promises resolved.
+        await page.screenshot({
+          path: path.join(out, id + '-' + view + '.png'), timeout: software ? 180000 : 30000,
+        });
       }
     }
   } finally {
