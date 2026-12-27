@@ -3,6 +3,7 @@
  *   BLENDER=<bin> npx tsx tools/traffic-fleet.ts [ids] [--work <dir>] [--pack]
  * Draws the atlas (python3: PIL, numpy), builds the vehicles named (default: all; `--pack`: none, only what is in the work folder) with
  * tools/blender/fleet/fleet.py, and writes public/models/traffic/fleet.bin and fleet.webp. Then `npx tsx tools/traffic-wrap.ts town`.
+ * A partial build may seed an empty work folder. Only a complete set may replace the game's fleet.
  * The file holds the stamp of the scripts it was made from; a vitest fails when they have changed without it.
  */
 import { execFileSync } from 'node:child_process';
@@ -43,7 +44,14 @@ async function main() {
   const args = process.argv.slice(2), flag = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : undefined), work = flag('--work') ?? path.join(os.tmpdir(), 'fleet'), only = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--work');
   fs.mkdirSync(work, { recursive: true });
   execFileSync('python3', [path.join(FLEET_DIR, 'fleet_atlas.py'), work], { stdio: 'inherit' });
-  if (!args.includes('--pack')) execFileSync(process.env.BLENDER ?? 'blender', ['-b', '-t', '4', '-P', path.join(FLEET_DIR, 'fleet.py'), '--', ...(only.length ? only : KINDS), '--out', work], { stdio: ['ignore', 'inherit', 'inherit'] });
+  if (!args.includes('--pack')) execFileSync(process.env.BLENDER ?? 'blender', ['-b', '-t', '4', '--python-exit-code', '1', '-P', path.join(FLEET_DIR, 'fleet.py'), '--', ...(only.length ? only : KINDS), '--out', work], { stdio: ['ignore', 'inherit', 'inherit'] });
+  const missing = KINDS.filter((id) => !['npz', 'json'].every((ext) => fs.existsSync(path.join(work, `${id}.${ext}`))));
+  if (missing.length) {
+    const message = `Fleet unchanged. Build the missing vehicles first: ${missing.join(', ')}`;
+    if (args.includes('--pack') || !only.length || only.some((id) => missing.includes(id))) throw new Error(message);
+    console.warn(message);
+    return;
+  }
   await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
   const atlas = JSON.parse(fs.readFileSync(path.join(work, 'atlas.json'), 'utf8')) as Record<string, [number, number, number, number, number]>, table = JSON.parse(fs.readFileSync(path.join(work, 'looks.json'), 'utf8')) as { names: string[]; looks: Record<string, Look>; picks: Record<string, number> };
   const white: [number, number] = [(atlas.white[0] + atlas.white[2]) / 2, (atlas.white[1] + atlas.white[3]) / 2], picks: FleetHead['picks'] = [];
@@ -54,11 +62,8 @@ async function main() {
   const mirrors = table.looks, kinds: FleetKind[] = [], blocks: Uint8Array[] = [];
   for (const id of KINDS) {
     const file = path.join(work, `${id}.npz`);
-    if (!fs.existsSync(file)) {
-      console.warn(`${id}: not built yet`);
-      continue;
-    }
     const a = npz(file), info = JSON.parse(fs.readFileSync(path.join(work, `${id}.json`), 'utf8')) as Pick<FleetKind, 'id' | 'wheel' | 'box'>, side = info.wheel.at[0][0] > 0.1 ? 0.05 : -1e-6, lods: FleetKind['lods'] = [], sum: Record<string, number[]> = {};
+    if (info.id !== id) throw new Error(`Expected ${id}.json, got the description of ${info.id}`);
     for (const level of ['f', 'r']) {
       const P = a[`${level}_P`] as Float32Array, N = a[`${level}_N`] as Float32Array, U = a[`${level}_U`] as Float32Array, sky = a[`${level}_sky`] as Float32Array, T = a[`${level}_T`] as Uint32Array, panes = 3 * (a[`${level}_panes`] as number), n = P.length / 3, v = new Int16Array(n * STRIDE), s16 = (x: number, by = 1) => Math.max(-32767, Math.min(32767, by * Math.round((Math.max(-1, Math.min(1, x)) * 32767) / by)));
       for (let i = 0; i < n; i++) {
@@ -107,8 +112,9 @@ async function main() {
   }
   const looks = table.names.map((k) => table.looks[k]), head: FleetHead = { stamp: fleetStamp(), names: table.names, looks, picks, white, kinds }, bytes = packFleet(head, blocks);
   const packed = gzipSync(bytes, { level: 9 });
+  const picture = await sharp(path.join(work, 'atlas.png')).webp({ quality: 88, alphaQuality: 100, exact: true, effort: 6, smartSubsample: true }).toBuffer();
   fs.writeFileSync(path.join(OUT, 'fleet.bin'), packed);
-  await sharp(path.join(work, 'atlas.png')).webp({ quality: 88, alphaQuality: 100, exact: true, effort: 6, smartSubsample: true }).toFile(path.join(OUT, 'fleet.webp'));
+  fs.writeFileSync(path.join(OUT, 'fleet.webp'), picture);
   console.log(`fleet: ${kinds.length} kinds, ${(packed.length / 1024).toFixed(0)} kB + ${(fs.statSync(path.join(OUT, 'fleet.webp')).size / 1024).toFixed(0)} kB`);
 }
 /**

@@ -4813,3 +4813,10 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 - 踏切と、倒せる小物が倒れるところは、今回は見ていない（それぞれの節で確かめたときのまま）。`car-flicker.cjs` は直したあとブラウザで動かしていない。
 - 実機のスマホ、RX 9070 XT、本物のゲームパッド、耳での音。
 - 新しいモデルは、塗装と黒い部品が影を別々に投げる（描画が 1 回ずつ多い）。バイクは革とタイヤの絵を共有しなくなった分、GPU のメモリーが増える。
+
+## 2026-12-27　Astra　街と高速の車両14種の再生成
+
+- `real/traffic` の `cb48843a` に続く作業中の差分を `astra/traffic` の `c34ef16e` に保存。窓の法線、荷台のパネルと文字の材質、道路に落ちる赤い光を扱う。元の作業ツリーはそのまま。
+- 空の作業ディレクトリから `frontend` で `BLENDER=/opt/blender/blender npx tsx tools/traffic-fleet.ts --work <dir>`、続けて `npx tsx tools/traffic-wrap.ts town`。近景・中景と遠景が14種ずつ。配布データは `fleet.bin` 4,344,394 B、`fleet.webp` 457,862 B、`town.bin` 104,568 B、`town.webp` 85,512 B。
+- 途中の作業領域で `--pack` すると車種の欠けた配布用ファイルを上書きできていた。Blender のスクリプトエラーを終了コードで拾い、全車種の配列・諸元・IDを確かめ、絵を符号化してから配布物を書く。数種ずつ作り足す手順は維持。
+- 確認はタクシーしかない作業領域で `--pack` が失敗して配布物2点が不変、14種を再度 `--pack` して最初と同じ SHA-256。型検査、`vitest run --maxWorkers=2 src/game/city/traffic` 10ファイル114件合格。新しい歩行者・自然と同時に走らせる実機確認は統合側で続ける。
