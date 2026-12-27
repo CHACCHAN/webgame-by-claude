@@ -633,8 +633,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   mistakes, and a "not judged" box over an end of the car takes that end out of the fit: outline the car's ends in
   the side photos by hand before trusting a camera (the SU7's tail band tip was 13-20 cm off). A gate that keeps its
   own copy of each mask must be cleared after a mask has changed. The cars' and bikes' own fit tools and
-  `tools/carfit` were removed on 12-04 (git history has them); the measured data the builds read stays in `fitdata/`, and a new fit starts from
-  the tanks' `fitdata/tools` (photos under `$FIT_HOME`, default `~/fit`). Check that cabin parts hung from the header are under the glass (the SU7's mirror stalk
+  `tools/carfit` were removed on 12-04 (git history has them); the measured data the builds read stays in `fitdata/`, and a new fit, of
+  anything, starts from `tools/blender/fit/README.md` (photographs → cameras and lines → surface → gate; photos under `$FIT_HOME`, default `~/fit`). Check that cabin parts hung from the header are under the glass (the SU7's mirror stalk
   stood 6 cm through the windscreen; only the picture saw it).
   Bare metal on flat panels needs a roughness of 0.45 at least, or the low sun blooms into a ball (`bareMetal`). One `tire` mesh per wheel
   (`joinWheels` expects twelve parts). A shut line on a fold: `FOLD`. A flat panel needs rows of points beside whatever shades it.
