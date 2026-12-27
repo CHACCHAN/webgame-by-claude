@@ -26,15 +26,15 @@ function checkLids(label, series, centres, half, samples) {
       (shadow ? v > .02 && v < .24 : v > .25 && v <= 1));
     assert(found, label + (shadow ? ' seam shade ' : ' seam lip ') + [x,y,z]);
   }
-  function head(x, z) {
+  function head(x, z, lift) {
     // The top octagon is tilted with the barrel. Check its radius and
     // relief, independent of duplicated vertices at the edge of the cap.
     const rim = new Set();
     for (const [a, b, c] of samples) {
       if (Math.abs(a-x) > .01 || Math.abs(c-z) > .01) continue;
       const rise = b - (top-drop*(a/width)**2);
-      const radius = Math.hypot(a-x, b-(top-drop*(x/width)**2+.006), c-z);
-      if (Math.abs(rise-.006) < .0018 && Math.abs(radius-.007) < .0018)
+      const radius = Math.hypot(a-x, b-(top-drop*(x/width)**2+lift), c-z);
+      if (Math.abs(rise-lift) < .0018 && Math.abs(radius-.007) < .0018)
         rim.add([a,b,c].join(','));
     }
     assert(rim.size >= 8, label+' seam fastener '+[x,z]+' rim '+rim.size);
@@ -52,8 +52,29 @@ function checkLids(label, series, centres, half, samples) {
       expect(0, z+facing*(compact ? .004 : .003), .004, true);
       expect(0, z+facing*(compact ? .014 : .017), compact ? .004 : .009, false);
       if (compact) {
-        for (const x of [-.486, 0, .486]) head(x, z+Math.sign(dz)*.023);
+        for (const x of [-.486, 0, .486]) head(x, z+Math.sign(dz)*.023, .006);
       } else expect(0, z+facing*.026, .009, false);
+      if (series === '50000') {
+        for (const x of [-.760, -.380, 0, .380, .760]) head(x, z, .009);
+      }
+    }
+    if (series === '50000') {
+      for (const side of [-1, 1]) for (const end of [-1, 1]) {
+        for (const dz of [.283, .853, 1.116, 1.901, 2.295])
+          head(side*.831, centre+end*dz, .009);
+        const z = centre+end*(half-.006);
+        for (const x of [.812, .816]) expect(side*x, z, .002, true);
+        expect(side*.820, z, .002, false);
+        // Check the crest just in from both rolled ends of each blade.
+        for (const start of [1.052, 1.522]) for (let i=0; i<7; i++) {
+          const x = side*(.534+i*.038), y = top-drop*(x/width)**2+.012;
+          for (const d of [.018, .416]) {
+            const t = centre+end*(start+d);
+            assert(samples.some(([a,b,c]) => Math.max(Math.abs(a-x), Math.abs(b-y), Math.abs(c-t)) < .0025),
+              label+' louvre crest '+[x,y,t]);
+          }
+        }
+      }
     }
     if (compact || series === '80000') {
       for (const side of [-1, 1]) for (const end of [-1, 1]) {
@@ -260,7 +281,8 @@ function profile(series, car, id) {
     },
     point(x, y, z, mat, shade) {
       if (mat.endsWith('_ac') && (Math.abs(x) < .012 || (series === '30000' && Math.abs(Math.abs(x)-.486) < .012) ||
-          (Math.abs(x) > .7 && Math.abs(x) < .76)))
+          (Math.abs(x) > .7 && Math.abs(x) < .76) ||
+          (series === '50000' && y > 3.86 && Math.abs(x) < .85)))
         lids.push([x,y,z,shade]);
       if (series === '90000' && Math.abs(z-fans[0]) < .61 && Math.abs(x) < .61 && y > 3.97)
         brace.push([x,y,z,mat]);

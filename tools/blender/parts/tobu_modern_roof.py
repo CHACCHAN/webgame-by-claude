@@ -139,26 +139,48 @@ def _end_50000(mm, xs, y, z):
         fill([side*u for u in D.subspan(xs, last, xs[-1])])
 
 
+def _lid_50000(mm, y, xs, side, length):
+    """Photo 45: the long seams separate the cross joints from two
+    continuous rows of screws. See fitdata/tobu/lid50000.py. Use a
+    tapered octagonal head normal to the skin. Height is estimated.
+    """
+    def head(x, z):
+        slope = (y(x+.010)-y(x-.010))/.020
+        RN.cyl(mm, AC, (x+slope*.011, y(x)-.002, z), (x, y(x)+.009, z),
+               .009, r2=.007, seg=8, caps=(False, True))
+
+    reach = .814
+    D.longitudinal_joint(mm, AC, y, xs, side*reach, -length+.006, length-.006, span=.006)
+    for z in (.283, .853, 1.116, 1.901, 2.295):
+        for end in (-1, 1):
+            head(side*.831, end*z)
+    for z in (.990, length-.185):
+        D.cover_joint(mm, AC, y, D.subspan(xs, -reach, reach), side*z, '50000')
+        for i in range(-2, 3):
+            head(i*.380, side*z)
+
+
 def _louvers_50000(mm, y, side, end):
     """The pressings of 51001 open inwards. A shallow fold runs the length
-    of each blade. The ends roll down into the sheet beside the opening.
+    of each blade. Pitch from 7 traces in image 45. Depth and the
+    5 mm dark return at the inner edge are estimated.
     """
     for i in range(7):
-        x = side*(.538+i*.040)
+        x = side*(.538+i*.038)
         for bank in range(2):
             a = end*(1.052+bank*.470)
             b = a+end*.434
-            xx = [x+side*u for u in (-.018, .002)]
+            xx = [x+side*u for u in (-.014, .002)]
             D.ribbon(mm, METAL, y, xx, a+end*.010, b-end*.010, .003)
 
             def line(z, scale):
-                profile = [(-.009, .016), (-.004, .018), (.008, .013), (.019, .002)]
+                profile = [(-.009, .010), (-.004, .012), (.008, .009), (.019, .002)]
                 return [(x+side*u, y(x+side*u)+lift*scale, z) for u, lift in profile]
 
             # A dark return just inside the curled lip leaves the shadow visible from above.
             u = x-side*.009
             D.strip(mm, METAL, [(u, y(u)+.003, t) for t in (a, b)],
-                    [(u, y(u)+.016, t) for t in (a+end*.018, b-end*.018)], (x, y(x), a))
+                    [(u, y(u)+.010, t) for t in (a+end*.018, b-end*.018)], (x, y(x), a))
             ra, rb = line(a+end*.018, 1), line(b-end*.018, 1)
             ref = (x, y(x)-.04, (a+b)/2)
             D.strip(mm, AC, ra, rb, ref)
@@ -255,20 +277,23 @@ def _central_ac(mm, style):
             h = base+.033 if style == '90000' else roof_y(u)+.066
             RN.cyl(mm, METAL, (u, h, z), (u, h, z+s*.008), .011, seg=8, caps=(False, True))
         # Flange at the end plate, plus the join of the two service panels.
-        seam = {'50000': .990, '80000': 1.10, '90000': .115}[style]
-        for at in (length-.185, seam):
-            ze = s*at
-            D.cover_joint(mm, AC, y, xs, ze, style)
-            for x in (-w+.085, -.42, .42, w-.085):
-                RN.cyl(mm, METAL, (x, y(x)-.002, ze+.021), (x, y(x)+.014, ze+.021),
-                       .010, seg=8, caps=(False, True))
-        # Rolled lower edge on the service cover and its two catches.
-        catch = {'50000': 1.035, '80000': 1.16, '90000': .147}[style]
-        for at in (-catch, catch):
-            x = s*(w-.022)
-            xx = D.subspan(xs, *sorted((x-.022, x+.022)))
-            D.ribbon(mm, METAL, y, xx, at-.038, at+.038, .003)
-            RN.cyl(mm, AC, (x, y(x)+.007, at-.028), (x, y(x)+.007, at+.028), .011, seg=8)
+        if style == '50000':
+            _lid_50000(mm, y, xs, s, length)
+        else:
+            seam = 1.10 if style == '80000' else .115
+            for at in (length-.185, seam):
+                ze = s*at
+                D.cover_joint(mm, AC, y, xs, ze, style)
+                for x in (-w+.085, -.42, .42, w-.085):
+                    RN.cyl(mm, METAL, (x, y(x)-.002, ze+.021), (x, y(x)+.014, ze+.021),
+                           .010, seg=8, caps=(False, True))
+            # Rolled lower edge on the service cover and its two catches.
+            catch = 1.16 if style == '80000' else .147
+            for at in (-catch, catch):
+                x = s*(w-.022)
+                xx = D.subspan(xs, *sorted((x-.022, x+.022)))
+                D.ribbon(mm, METAL, y, xx, at-.038, at+.038, .003)
+                RN.cyl(mm, AC, (x, y(x)+.007, at-.028), (x, y(x)+.007, at+.028), .011, seg=8)
         RN.box(mm, AC, *sorted((s*(w-.005), s*(w+.012))), y(w)-.012, y(w)+.006,
                -length+.013, length-.013)
         if style == '90000':

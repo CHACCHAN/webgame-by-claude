@@ -73,11 +73,10 @@ def cover_joint(mm, ac, y, xs, z, style):
         mm.face([row[end] for row in rows], ac, ref=(0, 3.5, z))
 
 
-def longitudinal_joint(mm, ac, y, xs, x, za, zb):
+def longitudinal_joint(mm, ac, y, xs, x, za, zb, span=.017):
     """Rolled edge of the cover alongside the openings. Interpolate
     the shadow across the clear land and follow the barrel's chords.
     """
-    span = .017
     stops = sorted({*subspan(xs, x-span, x+span), x-.002, x+.002})
     rows = []
     for u in stops:
