@@ -29,7 +29,7 @@ function unmatchedEdges(points, indices) {
   return bad;
 }
 
-function roofScan({ radius, centres = [], along, across } = {}) {
+function roofScan({ radius, centres = [], along, across, wireFloor } = {}) {
   const joins = [];
   const top = new Float32Array(width*height);
   const facing = new Int8Array(top.length);
@@ -70,7 +70,8 @@ function roofScan({ radius, centres = [], along, across } = {}) {
             top[k] = h;
             facing[k] = d < 0 ? 1 : -1;
           }
-          if (!wire || d > 0 || h < 3.90) continue;
+          // Other parts below the mesh can share its material.
+          if (!wire || d > 0 || h < (wireFloor ? wireFloor(x+u) : 3.90)) continue;
           for (const fan of fans) {
             const j = row - fan.middle + half, offset = col - width/2 + half;
             if (j<0 || j>=2*half || offset<0 || offset>=2*half) continue;

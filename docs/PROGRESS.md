@@ -5266,3 +5266,7 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 ## 2026-12-28　Astra　GLBの配信復元用のJSONを同期
 
 - 東武の実出力で指数表記の1文字の相違が分かり、fitdata/roofs/keep_normals.py の出力をGLB作成側と同じJSON.stringifyに変更。東武では修正後に配信復元を含む46件合格。JRの新しい11編成の検査はこれから。
+
+## 2026-12-28　Astra　保護網と下の部品を分けて検査
+
+- 共通の fitdata/roofs/surface.cjs を東武枝と一致させ、必要な場合は高さの下限を屋根の横座標で指定できるようにした。東武7編成で実行済。JR側の呼び出しは変更なし、再出力しての検査はこれから。
