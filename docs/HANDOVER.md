@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 12:39 UTC 更新）
+### Astra の欄（12-27 12:43 UTC 更新）
 - **いま**: Astra、v3.9.0（3efc3496）から astra/tobu-roofs（.claude/worktrees/tobu-roofs、起点 fcba702b）。Opus 欄は統合前。main の既存 devcontainer.json 差分は保持。
 - **押さえているもの**: 枝の tools/blender/{tobu*.py,parts/tobu*roof*.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/,fitdata/roofs/{game.cjs,README.md}}、frontend/public/models/trains/tobu*.glb、docs/PROGRESS.md、main の .devcontainer/data/review/tobu/。
 - **環境**: 空き約4.4 GiB。今回限定の了承で tools/gate/run.sh の一時コピーを CPU 1150 / GPU 1600 MiB、余白1300、共通ロック1枠に変更（/tmp/tobu-gate.sh、原本は不変）。
@@ -77,8 +77,8 @@ docker compose ps -a
 - **現在のGLB**: cd372ccd、全7本。check.py・geometry.cjsで21両の孔数・深さ・高さ・灯具・屋根帯外の最大差1.857 mm、最大28材質・三角形1.332倍未満・容量1.237倍未満、電車46件合格。前面・側面の法線粒子以外の既存画像は維持。d60bada0に旧稿のゲーム実測（main .devcontainer/data/review/tobu/94777cee/）。
 - **Opusへ**: 90000連結部の淡い横縞は影の影響。94777cee、夜明けedwards中WebGL 2、views.jsonのjoint。main .devcontainer/data/review/tobu/probe/90000/ のPNGでx365〜799 y445〜505の輝度標準偏差（0〜255）通常1.88、game.keyShadow.map=0で0.59、屋根のnormalScale=0で1.79。実GPU未確認。描画側は未変更。
 - **画像**: 51cec094 の撮影スクリプト・373660bd の比較ページは構文確認。cd372ccd の東武4系列各6視点を再描画し比較4枚を目視。main .devcontainer/data/review/tobu/ に保存、実写入りの比較シートは非公開。
-- **照合中**: 12:35 UTC〜cd372ccdゲーム内検査中（game-final.sh）。RailFile.jpの両側面を閲覧のみで比較。31603の装置半幅補正だけでは扉位置の仮定で前後にずれ。使用車号31612・32612・34412の軸箱で照合すると中心は約+4.94/+0.29/−4.96 m（最後尾は自車向き）、短い箱は31612のみ。
-- **次の一手**: 全系列を車号ごとに公開側面と突き合わせる。画像は保存・転載せず、fitdata/tobu/ref/list.jsonに参照先と測点の記録のみ。確認できた差を形に反映し、GLBと画像を再生成。v3.9.0の同条件比較（game-base.sh）、霧降湖の連続10枚とカーブ（motion.sh）、旧版Blenderの8サンプルと比較ページ検査。
+- **再照合**: cd372ccdを隔離Viteで12:35 UTCから確認中（game-final.sh）。RailFile.jpの1200pxの側面で台車を基準に再計測。31612・32612・34412 は3台の冷房器の位置が揃い短い箱は31612のみ。51008・51092に換気箱はなく51052にはある。81501・82501・85501は中央。91003・92003・90003は中心約−0.98 m、通風孔は車端側。写真は閲覧のみ。
+- **次の一手**: 直接の測点と出典をfitdata/tobu/に保存、30000の箱、50000の派生差、90000の位置・前後を直して検査も更新。80000は左右の再測定との整合を確認。モデル・シート・ゲーム画像の再出力、v3.9.0との同条件比較、霧降湖の走行とカーブを確認。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
