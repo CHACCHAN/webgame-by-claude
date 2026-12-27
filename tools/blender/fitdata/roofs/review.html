@@ -115,6 +115,7 @@
   const buttons = [...document.querySelectorAll('nav button')];
   const slider = document.querySelector('input');
   const mode = $('mode'), view = $('view'), line = $('line'), stage = $('stage');
+  if (gallery.quality) mode.add(new Option('中画質と最高画質', 'quality'), mode.options[3]);
   let series = buttons[0].value;
   function split() {
     stage.style.setProperty('--split', slider.value + '%');
@@ -124,18 +125,20 @@
     slider.setAttribute('aria-valuetext', '左 ' + slider.value + '%、右 ' + (100-slider.value) + '%');
   }
   function show() {
-    const live = mode.value === 'game', moving = mode.value === 'motion';
+    const quality = mode.value === 'quality';
+    const live = mode.value === 'game' || quality, moving = mode.value === 'motion';
     const photo = mode.value === 'photo';
-    const offset = live && view.value === 'offset';
+    const offset = mode.value === 'game' && view.value === 'offset';
     const photoKey = view.value.includes('/') ? view.value : series + '/' + view.value;
     const key = photo ? photoKey.split('/')[0] : line.hidden ? series : line.value;
     const suffix = '/' + key + '/' + (live ? 'edwards-dawn-' + view.value + '.jpg' : view.value + '.png');
     const path = 'aligned/' + photoKey;
-    const prev = photo ? path + '-photo.jpg' : offset ? 'game-final/' + key + '/edwards-dawn-chase.jpg'
+    const prev = quality ? 'game-medium' + suffix : photo ? path + '-photo.jpg' : offset ? 'game-final/' + key + '/edwards-dawn-chase.jpg'
                         : (live ? 'game-base' : 'before') + suffix;
-    const next = photo ? path + '-model.png' : moving ? 'motion/' + prefix + key + '-' + view.value.replace(/^frame/, '') + '.png'
+    const next = quality ? 'game-ultra' + suffix : photo ? path + '-model.png' : moving ? 'motion/' + prefix + key + '-' + view.value.replace(/^frame/, '') + '.png'
                         : (live ? 'game-final' : 'after') + suffix;
-    const a = photo ? '実車' : offset ? '追走' : 'v3.9.0', b = offset ? '左へ35 mm' : '改修案';
+    const a = quality ? '中画質' : photo ? '実車' : offset ? '追走' : 'v3.9.0';
+    const b = quality ? '最高画質' : offset ? '左へ35 mm' : '改修案';
     $('status').textContent = '';
     $('note').textContent = (photo && notes[photoKey]) || notes[key] || notes[series];
     $('sheet').href = prefix + series + '-review.jpg';
@@ -168,17 +171,19 @@
       const source = credit[photoKey] || credit[view.value] || 'Wikimedia Commons';
       hint = '写真から推定した視点です。境界線を動かして形を比べられます。写真　' + source + '　/　';
     }
+    if (quality) hint = '同じ改修案と視点で画質設定を比較します。境界線を動かしてご覧ください。';
     if (offset) hint = '改修案のカメラを左へ35 mm移したときの見え方です。';
     if (moving) hint = view.value === 'road' ? '初速 18 m/s。ゲームの追走視点です。'
       : view.value === 'curve' ? '急曲線に置き直したときの車間です。走行区間とは別の地点です。'
       : '先頭台車の後方15 m、高さ7.5 m。最初の画像からのゲーム内の経過時間です。';
     $('hint').textContent = hint + (moving ? '霧降湖' : live ? 'エドワーズ' : 'Blender 5.2.3') +
-      (moving || live ? '・夜明け・中画質・WebGL 2（SwiftShader）' : '');
+      (quality ? '・夜明け・1920 × 1080・WebGL 2（SwiftShader）' :
+       moving || live ? '・夜明け・中画質・WebGL 2（SwiftShader）' : '');
     for (const btn of buttons) btn.setAttribute('aria-pressed', String(btn.value === series));
     split();
   }
   function options() {
-    const old = view.value, views = { model, photo: photos[series], game, motion }[mode.value];
+    const old = view.value, views = { model, photo: photos[series], game, quality: game, motion }[mode.value];
     const choices = (mode.value === 'game' ? lines : mode.value === 'motion' ? gallery.runs : null)?.[series];
     const last = line.value;
     line.hidden = !choices;
