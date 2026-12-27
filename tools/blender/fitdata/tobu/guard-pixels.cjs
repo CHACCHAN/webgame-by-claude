@@ -1,4 +1,5 @@
 // Run from frontend: node ../tools/blender/fitdata/tobu/guard-pixels.cjs GAME_DIR [standard Tobu train GLB]
+// Append --coverage after the model path to check for gaps instead.
 // Which surface is beneath each isolated dark pixel? Geometry and camera
 // only. Grain, JPEG and postprocessing can move apparent edges.
 const { readFileSync } = require('node:fs');
@@ -67,6 +68,50 @@ async function guard(path, {centre, radius}) {
   return tris;
 }
 
+function pixelRay(inv, x, y, ray) {
+  const u = (x+.5)/960-1, v = 1-(y+.5)/540;
+  ray.origin.set(u,v,-1).applyMatrix4(inv);
+  ray.direction.set(u,v,0).applyMatrix4(inv).sub(ray.origin).normalize();
+}
+
+function atDeck(ray, top, drop, width, deck) {
+  let h = top;
+  for (let k = 0; k < 5; k++) {
+    ray.at((h-ray.origin.y)/ray.direction.y, deck);
+    h = top-drop*(deck.x/width)**2;
+  }
+}
+
+// A missing chord may only appear through one slot at a particular
+// subpixel alignment. Check all pixel centres inside the opening, not
+// just the two rectangular bands used for the brightness comparisons.
+async function coverage(camera, view, tris, {top, drop, width, centre, radius}) {
+  const { Box3, Matrix4, Ray, Vector3 } = await three;
+  const matrix = new Matrix4().fromArray(camera.matrix), inv = matrix.clone().invert();
+  const ray = new Ray(), hit = new Vector3(), deck = new Vector3();
+  const r = (radius ?? .428)-.005;
+  const box = new Box3(new Vector3(-r, top-drop*(r/width)**2, centre-r),
+                       new Vector3(r, top, centre+r)).applyMatrix4(matrix);
+  const low = top-(radius === .394 ? .155 : .173)-.0025;
+  // Do not count the body underneath the casing as closing a hole.
+  const faces = tris.filter(t => t.pts.every(p => p.y >= low));
+  let pixels = 0;
+  const misses = [];
+  for (let y = Math.floor((1-box.max.y)*540); y < (1-box.min.y)*540; y++) {
+    for (let x = Math.floor((1+box.min.x)*960); x < (1+box.max.x)*960; x++) {
+      pixelRay(inv, x, y, ray);
+      atDeck(ray, top, drop, width, deck);
+      const dz = deck.z-centre;
+      if (radius ? Math.hypot(deck.x,dz) > r : deck.x**4+dz**4 > r**4) continue;
+      pixels++;
+      if (!faces.some(t => ray.intersectTriangle(...t.pts, true, hit))) misses.push([x,y]);
+    }
+  }
+  assert(pixels > 2000);
+  console.log(view, 'opening pixels', pixels, 'misses', misses.length, misses.slice(0,8));
+  return misses.length;
+}
+
 async function inspect(base, camera, view, tris) {
   const {data, info} = await sharp(base+'-'+view+'.jpg').removeAlpha().raw().toBuffer({resolveWithObject:true});
   assert.deepEqual([info.width, info.height, info.channels], [1920, 1080, 3]);
@@ -82,9 +127,7 @@ async function inspect(base, camera, view, tris) {
     const i = y*1920+x, c = luma(i);
     const diff = [-1,1,-1920,1920].map(d => luma(i+d)-c);
     if (Math.min(...diff) <= 12 || diff.reduce((a,b)=>a+b) <= 52*4) continue;
-    const u = (x+.5)/960-1, v = 1-(y+.5)/540;
-    ray.origin.set(u,v,-1).applyMatrix4(inv);
-    ray.direction.set(u,v,0).applyMatrix4(inv).sub(ray.origin).normalize();
+    pixelRay(inv, x, y, ray);
     let nearest = Infinity, label, point;
     for (const tri of tris) {
       if (!ray.intersectTriangle(...tri.pts, true, hit)) continue;
@@ -108,15 +151,9 @@ async function wall(base, camera, view, tris, region, band = view) {
   const groups = new Map(), depths = [];
   const {top, drop, width, centre, lo, hi, first} = region;
   for (let y = first; y < first+95; y++) for (let x = 900; x < 1020; x++) {
-    const u = (x+.5)/960-1, v = 1-(y+.5)/540;
-    ray.origin.set(u,v,-1).applyMatrix4(inv);
-    ray.direction.set(u,v,0).applyMatrix4(inv).sub(ray.origin).normalize();
-    let h = top;
-    for (let k = 0; k < 5; k++) {
-      ray.at((h-ray.origin.y)/ray.direction.y, deck);
-      h = top-drop*(deck.x/width)**2;
-    }
-    const across = region.inner ? deck.x : Math.abs(deck.x);
+    pixelRay(inv, x, y, ray);
+    atDeck(ray, top, drop, width, deck);
+    const across = region.rightOnly ? deck.x : Math.abs(deck.x);
     if (across < (region.minX ?? .055) || across > (region.maxX ?? .192) ||
         deck.z-centre < lo || deck.z-centre > hi) continue;
     let nearest = Infinity, label = 'none', depth;
@@ -153,12 +190,18 @@ async function wall(base, camera, view, tris, region, band = view) {
   assert.equal(id, key);
   const tris = await guard(model, region);
   assert(tris.length > 2000);
+  if (process.argv.includes('--coverage')) {
+    let missed = 0;
+    for (const view of ['chase','offset']) missed += await coverage(cameras[view], view, tris, region);
+    assert.equal(missed, 0, key+' rays through fan well');
+    return;
+  }
   for (const view of ['chase','offset']) {
     if (key === 'tobu80000') await inspect(base, cameras[view], view, tris);
     await wall(base, cameras[view], view, tris, region);
     if (key === 'tobu80000') {
       await wall(base, cameras[view], view, tris, {
-        ...region, inner: true, minX: .150, maxX: .320, lo: .070, hi: .190,
+        ...region, rightOnly: true, minX: .150, maxX: .320, lo: .070, hi: .190,
       }, view+' centre-right');
       await wall(base, cameras[view], view, tris, {
         ...region, minX: .045, maxX: .151, lo: .070, hi: .230,

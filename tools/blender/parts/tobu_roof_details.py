@@ -528,10 +528,17 @@ def fan(mm, mats, y, xs, z, radius, style):
         lining(middle, bottom, AC)
     else:
         lining(prev, bottom, 'tu_body')
-    # 83505: light is visible through the long slots on both sides,
-    # including below the blades. See guard80000.py.
-    backing = AC if style == '80000' else DARK
-    RN.disc(mm, backing, (0, floor, z), (0, 1, 0), max(well, radius), seg=64)
+    # Close on the actual lower polygon. A separate 64-gon left a slit
+    # at the foot of the wall. DARK is exported on the car body, whose
+    # quantisation grid differs from the one used for this assembly.
+    # Keep the plate on the same grid and shade only its upper surface.
+    layers = mm.bm.faces.layers.float
+    shadow = layers.get('panel_ao') or layers.new('panel_ao')
+    # 83505: light is visible below the blades. See guard80000.py.
+    backing = AC if style == '80000' else METAL
+    plate = mm.face([mm.v(p) for p in bottom[:-1]], backing, ref=(0, floor-.01, z))
+    if style != '80000':
+        plate[shadow] = .90
     blade_mat = {'50000': DARK, '80000': AC}.get(style, 'tu_light')
     for k in range(7):
         angle = 2*math.pi*k/7
