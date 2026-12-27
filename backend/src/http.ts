@@ -8,7 +8,7 @@ import type { Database } from './database'
 
 export type Env = {
   Bindings: { address?: string }
-  Variables: { player: Player, ip: string, secure: boolean }
+  Variables: { player: Player, ip: string, secure: boolean, started: number }
 }
 export type Api = Hono<Env>
 export type Ctx = Context<Env>

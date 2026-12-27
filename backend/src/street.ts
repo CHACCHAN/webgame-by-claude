@@ -46,23 +46,25 @@ export class Street {
   }
 
   static async load(tx: Transaction, code: string, now: number, target?: bigint) {
-    await tx.$queryRaw`SELECT id FROM roam_worlds WHERE code = ${code} FOR UPDATE`
+    const [row] = await tx.$queryRaw<RoamWorld[]>`SELECT * FROM roam_worlds WHERE code = ${code} FOR UPDATE`
+    if (!row) return
     const recent = { updated_at: { gte: new Date(now - showFor) } }
     const extra = target ? [{ id: target }] : []
-    const row = await tx.roamWorld.findUnique({
-      where: { code },
-      include: {
-        members: { include: withDriver, orderBy: { slot: 'asc' } },
-        battles: { where: { OR: [{ status: 'racing' }, recent, ...extra] }, orderBy: { id: 'asc' } },
-        challenges: { where: { OR: [{ status: 'open' }, recent, ...extra] }, orderBy: { id: 'asc' } },
-      },
+    // The transaction has one pg connection. Load sibling collections in sequence.
+    const members = await tx.roamMember.findMany({
+      where: { roam_world_id: row.id }, include: withDriver, orderBy: { slot: 'asc' },
     })
-    if (!row) return
+    const battles = await tx.roamBattle.findMany({
+      where: { roam_world_id: row.id, OR: [{ status: 'racing' }, recent, ...extra] }, orderBy: { id: 'asc' },
+    })
+    const challenges = await tx.roamChallenge.findMany({
+      where: { roam_world_id: row.id, OR: [{ status: 'open' }, recent, ...extra] }, orderBy: { id: 'asc' },
+    })
     const street = new Street(tx, row, now)
     try {
-      street.battles = row.battles.map(battle)
-      street.challenges = row.challenges.map(challenge)
-      for (const m of row.members) street.members.set(Number(m.player_id), m)
+      street.battles = battles.map(battle)
+      street.challenges = challenges.map(challenge)
+      for (const m of members) street.members.set(Number(m.player_id), m)
     } catch (err) {
       // A damaged temporary scene cannot prevent other drivers from entering the city.
       // Never treat an unavailable database as a corrupted scene.

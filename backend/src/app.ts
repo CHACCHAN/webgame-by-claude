@@ -8,6 +8,7 @@ import { registerAuth } from './auth'
 import { registerPlayers } from './players'
 import { registerRuns } from './runs'
 import { registerRooms } from './rooms'
+import { registerRoam } from './roam'
 
 export function createApp(services: Services) {
   const { db, config } = services
@@ -22,6 +23,7 @@ export function createApp(services: Services) {
   })
   app.notFound(c => send(c, { message: 'Not found.' }, 404))
   app.use('*', async (c, next) => {
+    c.set('started', performance.now())
     const forwarded = config.trustProxy && c.req.header('x-real-ip')
     c.set('ip', forwarded && isIP(forwarded) ? forwarded : c.env?.address || 'unknown')
     c.set('secure', c.req.url.startsWith('https:') ||
@@ -59,5 +61,6 @@ export function createApp(services: Services) {
   registerPlayers(api, services)
   registerRuns(api, services)
   registerRooms(api, services)
+  registerRoam(api, services)
   return app.route('/api', api)
 }
