@@ -204,7 +204,7 @@ def comparison(out, results):
     label(1074, 47, 'エドワーズ　夜明け　 /　WebGL 2　中画質　 /　4倍', 27, muted)
     label(48, 116, '追走', 30, bold=True)
     label(996, 116, '視点を左へ 35 mm 移動', 30, bold=True)
-    stages = ['試作　網と横桟', '試作　長穴と明るい羽根', '改修案　縦桟の明るさを調整']
+    stages = ['試作　網と横桟', '試作　長穴と明るい羽根', '改修案　縦桟と切り口を調整']
     for i, ((root, ratios, (rms, p95)), title) in enumerate(zip(results, stages)):
         y = 180+i*425
         label(48, y, title, 29, accent if i == 2 else muted, True)
