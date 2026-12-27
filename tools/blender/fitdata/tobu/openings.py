@@ -37,6 +37,40 @@ def circle(xz):
     return b
 
 
+def brace(camera, change):
+    """51001-45. Compare a straight crossbar with one following the cover.
+    The first three marks are the fasteners, then the two ends and the hub.
+    Infer depth relative to the rim on the assumption of a centred bar.
+    """
+    for outline, marks in zip(EDGES['50000'], [
+        [(371.5,572.5), (435.5,569), (499.5,572), (345,578), (528,578), (434,584)],
+        [(322,278), (368,276), (415,279), (298,282), (438,284), (367,288)],
+    ]):
+        def panel(points, depth, curved):
+            p = plane(camera, points, 4.041-depth)
+            if curved:
+                for _ in range(10):
+                    p = plane(camera, points, 4.041-depth-(.166+change)*(p[:, 0:1]/.90)**2)
+            return p
+
+        x, z = panel(outline, 0, True).T
+        centre = np.linalg.lstsq(np.c_[2*x, 2*z, np.ones_like(x)], x*x+z*z, rcond=None)[0][:2]
+        for label, points, curved in [
+            ('straight', marks[:5], False), ('arched', marks[:5], True), ('hub', marks[5:], False)
+        ]:
+            # Adjust the distance below the outer skin until the mean station
+            # matches the centre of the measured rim. A few pixels matter here.
+            d = 0
+            for _ in range(3):
+                a = np.mean(panel(points, d, curved)[:, 1])-centre[1]
+                b = np.mean(panel(points, d+.01, curved)[:, 1])-centre[1]
+                d += .01*a/(a-b)
+            coords = panel(points, d, curved)-centre
+            print(' ', label, 'depth mm', round(1000*d), 'x mm',
+                  np.round(1000*coords[:3, 0]).astype(int), 'max station residual mm',
+                  round(1000*max(abs(coords[:,1]))))
+
+
 def measure(series, change):
     view = close(series, estimate, change)
     print(series, 'extra drop', change, 'camera RMS (px)', round(view[1][1], 2))
@@ -64,6 +98,7 @@ def measure(series, change):
         ]:
             print(' ', label, 'from closed end (m)', round(u(*deck(marks)[:,1]), 4))
     else:
+        brace(view, change)
         seam = deck([(414,504), (366,311)])[:,1]
         print('  opening offset (m)', round((a-b)/2, 4), 'seam offset (m)', round((seam[0]-seam[1])/2, 4))
 
