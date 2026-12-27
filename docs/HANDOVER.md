@@ -67,12 +67,12 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 18:41 JST 更新。別PCへの引継ぎ作成中）
-- **いま**: v3.9.0 統合 `21507e85` とエディタ更新を含む `7e7deddd` から別PCへ移るための引継ぎを担当。Opus の上の欄は中断時の旧記録で、統合作業は完了済み。
-- **押さえているもの**: `main` の `docs/HANDOVER.md`、`astra/clone-guide` の `docs/wiki/devcontainer.md`・`docs/PROGRESS.md`。検証は `.devcontainer/data/clone-check-7e7deddd/` と専用 Compose に限定。引継ぎ差分は `.devcontainer/data/transfer/` に格納予定。
+### Astra の欄（12-27 18:41 JST 更新。別PCへの引継ぎ完了。次の作業指示待ち）
+- **いま**: v3.9.0 を含む `7e7deddd` から別PCで再開できるよう、`astra/clone-guide` の開発手順と検査記録 `fe31b9d0` を `7039db98` で main に統合。冒頭に再開位置と移行前の注意を追記。今回の変更は文書3点だけ。push・公開なし。
+- **押さえているもの**: なし。旧PCの実 DB・窓口記録・確認画像は移送していない。旧ツリーには変更なし。Opus の上の欄は v3.9.0 統合前の記録。
   Opus 再開時は重複防止のため Astra 欄を先に確認してください。
-- **次の一手**: `7039db98` の移行手順と引継書の「別PCでの再開」を確認。続いて差分バンドルを `7e7deddd` の隔離クローンに反映し、新旧の HEAD と作業ツリーが一致することを検査する。
-- **途中で止まっていたら**: 文書のみ。アプリと旧ツリー・実 DB は変更なし。新PCへは既存の main と文書差分を渡す。進行状況の正本はこのファイル。
+- **次の一手**: 新PCで上の「別PCでの再開」を実施し、ホストでタイトル・ガレージと API を確認する。制作の再開指示があれば `docs/MODEL_ORDERS.md` 第2章2番の東武4種の屋根から。
+- **途中で止まっていたら**: 旧PCと同じマシン上の隔離クローンで初回起動・テスト用 DB の復元と再起動後の全行一致を確認。文書差分の Git bundle は `7e7deddd` からの適用で HEAD と3ファイルの一致、Bash 10ブロックとローカルリンク29件を検査。別PC実機は未検証。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
