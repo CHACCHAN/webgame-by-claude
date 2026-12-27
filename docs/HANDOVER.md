@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 20:32 UTC 更新）
+### Astra の欄（12-27 20:33 UTC 更新）
 - **担当**: Astra、main v3.9.0（3efc3496）。Opus欄は統合前。既存devcontainer.json差分を保持。枝はastra/tobu-roofs（起点fcba702b）・astra/jr-roofs（428e5313）、各.claude/worktrees/の同名末尾。モデルは絵の承認待ち、mainには入れない。
 - **両枝**: tools/blender/parts/roof_sheet.py・fitdata/roofs/{game.cjs,bundle.ts,loaded.cjs,README.md,views.json,motion.py,review.html,check-review.js,surface.cjs,keep_normals.py}、各枝のdocs/PROGRESS.md。写真とログはmainの.devcontainer/data/review/{tobu,jr-roofs}/（Git外）。
 - **東武**: tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}・frontend/public/models/trains/tobu*.glb・docs/visuals/trains/09-tobu-roofs.jpg。
@@ -87,7 +87,7 @@ docker compose ps -a
 - **30000実写**: f6cea560、punches.pyで31607の写真51。留め具3個×2列は横間隔483.4〜487.5 mm。34断面で陰の半値幅26.9 mm、10断面で端からの距離46.6 mm（高さ4 mmと仮定）。 f2f73ef5で留め具と幅を合わせ、最高点と曲面を計算、90000は陰を稜線まで延長。
 - **80000**: 18df9e23で長穴936個。guard80000.pyで83505の通風部と天板の比。実写0.611〜0.648／0.733〜0.826に対し0.649・0.760。横移動35 mm、40 mm平均差のRMS14.01→4.79。切り口を板と同じ仕上げにして暗点63→21、72→26。cut-test.state、cfc59f8e/で照合。
 - **最高画質**: ultra-test.stateは3600 MiBの制限に達し48秒付近にタブ終了。WSL空き最少1544 MiB、db/api/web正常。ここから先のoom_killは開始1が基準。
-- **次の一手**: ultra-bundle.stateで30000の実画質は詳細3・影4096・1920×1080、1枚目を目視。手前の通風部の内面が最高画質で明るく白くなるため写真51の2基と中・最高画質を定量比較。fitdata/tobu/punches.pyを使用。両枝bundle.ts・game.cjs・roofs/README.mdはGLB照合中。
+- **次の一手**: 30000の最高画質で手前のファン内奥に白い反射。punches.pyで31607の2基を測ると隣の天板の0.421・0.441倍。ゲームは中画質0.345、最高画質の行列記録待ち。圧縮後の面と照合し、parts/tobu_roof_details.pyで内面だけ試作。ultra-bundle.state進行中、30000旧版は両画質保存。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
