@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Material } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { output, Fn, If, Loop, abs, countTrailingZeros, float, int, max, min, mix, positionWorld, renderGroup, smoothstep, uint, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { output, Fn, If, Loop, abs, float, int, max, min, mix, positionWorld, renderGroup, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { renderTable } from './renderTable';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -409,19 +409,21 @@ function lightClearance(o: N, d: N, length: N, b: ReturnType<typeof box>, soft: 
   return m;
 }
 
-/** Light from one street lamp reaching P, in the same box order as the sky. */
-export function lampShade(P: N, head: N, candidates: N): N {
+/** Light from one street lamp reaching P past the vehicles, inside eachLamp's loop. */
+export function lampShade(P: N, head: N): N {
   const s = u();
-  const seen: N = float(1).toVar(), left: N = uint(candidates).toVar();
-  Loop(left.notEqual(uint(0)), () => {
-    const i: N = int(countTrailingZeros(left) as N).toVar();
-    left.assign(left.bitAnd(left.sub(uint(1))));
+  const seen: N = float(1).toVar();
+  boxes((i) => {
     const b = box(i);
-    const o: N = b.at(P).toVar(), D: N = head.sub(P), length = D.length().max(1e-3);
-    // A smoothstep with equal edges is undefined when a probe sets edge and face to zero.
-    const soft: N = s.edge.add(s.face.mul(o.length()).div(length)).max(1e-3);
-    const through: N = smoothstep(soft.negate(), soft, lightClearance(o, b.along(D), length, b, soft));
-    seen.mulAssign(mix(float(1), through, b.weight));
+    const o: N = b.at(P).toVar();
+    const reach: N = b.half.length().add(max(b.half.y.mul(2 * LAMP_THROW), LAMP_REACH));
+    If(o.dot(o).lessThan(reach.mul(reach)), () => {
+      const D: N = head.sub(P), length = D.length().max(1e-3);
+      // A smoothstep with equal edges is undefined when a probe sets edge and face to zero.
+      const soft: N = s.edge.add(s.face.mul(o.length()).div(length)).max(1e-3);
+      const through: N = smoothstep(soft.negate(), soft, lightClearance(o, b.along(D), length, b, soft));
+      seen.mulAssign(mix(float(1), through, b.weight));
+    });
   });
   return mix(float(1), seen, s.lamp).clamp().toVar();
 }
@@ -479,24 +481,19 @@ export function pastShown(P: N, D: N, reach: N, spread: N): N {
 
 let sky: N = null;
 /**
- * The sky reaching the ground, and the vehicles close enough to intercept a street
- * lamp there. The distance test is independent of the lamp. Do it once with the
- * very same local coordinates as the sky, including both the roof and the chassis.
- * The second component carries the 16 flags exactly in f32. One node for every
- * material that takes it (a node is part of a shader's key by its id).
+ * The ground's `aoNode`: what the vehicles leave of the sky's light at the pixel. ONE node for every material that
+ * takes it (a node is part of a shader's key by its id).
  */
-function skyAndLamps(): N {
+export function vehicleSky(): N {
   if (!sky)
     sky = Fn(() => {
       const s = u();
       const P: N = positionWorld;
-      const seen: N = float(1).toVar(), candidates: N = uint(0).toVar();
+      const seen: N = float(1).toVar();
       boxes((i) => {
         const b = box(i);
         const o: N = b.at(P).toVar();
         const h: N = b.half;
-        const reach: N = h.length().add(max(h.y.mul(2 * LAMP_THROW), LAMP_REACH));
-        candidates.assign(candidates.bitOr(o.dot(o).lessThan(reach.mul(reach)).select(uint(1).shiftLeft(uint(i)), uint(0))));
         If(max(abs(o.x).sub(h.x), abs(o.z).sub(h.z)).lessThan(SKY_REACH).and(o.y.lessThan(h.y)).and(o.y.greaterThan(h.y.add(SKY_BELOW).negate())), () => {
           const open: N = skyShadeNode(o, h, s.round).oneMinus().toVar();
           // The tyre blocks most of the remaining low-angle sky immediately at
@@ -517,14 +514,10 @@ function skyAndLamps(): N {
       });
       // (never quite 0: what is under a car still gets the light the road around it throws back; the lamps' pool
       // is divided by it again, `LampFieldNode`)
-      return vec2(mix(float(1), seen, s.sky).clamp(SKY_LEAST, 1), float(candidates));
+      return mix(float(1), seen, s.sky).clamp(SKY_LEAST, 1);
     })();
   return sky;
 }
-
-export const vehicleSky = (): N => skyAndLamps().x;
-/** Bind before entering either lamp loop, including on a dry road. */
-export const lampCandidates = (): N => uint(skyAndLamps().y).toVar();
 
 /**
  * A ground that shows the vehicles' shade: under the street lamps (`LampFieldNode`), in other vehicles' headlights
