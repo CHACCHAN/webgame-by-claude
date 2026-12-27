@@ -10,7 +10,8 @@
   body { background: #101820; color: #f5f7fb; font: 15px/1.6 system-ui, sans-serif; margin: 0 }
   main { width: min(1160px, 94%); margin: 20px auto 44px }
   h1 { font-size: clamp(22px, 4vw, 32px); margin: 0 }
-  header, nav, .links, .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center }
+  header, nav, .links, .controls, .summaries { display: flex; gap: 10px; flex-wrap: wrap; align-items: center }
+  .summaries { gap: 4px 18px; font-size: 14px }
   header, .links { justify-content: space-between }
   nav { margin: 18px 0 10px }
   nav button { flex: 1; font-weight: 700; min-height: 44px; padding-inline: 2px }
@@ -51,7 +52,11 @@
 <main>
   <header>
     <h1>東武4系列の屋根</h1>
-    <a id="sheet" target="_blank" rel="noopener">比較シートを開く ↗</a>
+    <div class="summaries">
+      <a href="game-comparison.jpg" id="gameIndex" target="_blank" rel="noopener">4系列のゲーム画面 ↗</a>
+      <a id="sheet" target="_blank" rel="noopener">実車との比較 ↗</a>
+      <a id="motionSheet" target="_blank" rel="noopener">走行シート ↗</a>
+    </div>
   </header>
   <nav aria-label="系列">
     <button value="30000">30000系</button><button value="50000">50000系</button>
@@ -139,7 +144,9 @@
     $('status').textContent = '';
     $('note').textContent = notes[key] || notes[series];
     $('sheet').href = 'tobu' + series + '-review.jpg';
-    $('sheet').textContent = series + '系の比較シートを開く ↗';
+    $('sheet').textContent = series + '系と実車 ↗';
+    $('motionSheet').href = 'tobu' + series + '-motion.jpg';
+    $('motionSheet').textContent = series + '系の走行 ↗';
     $('steps').hidden = !moving;
     $('prev').disabled = !view.selectedIndex;
     $('next').disabled = view.selectedIndex === view.options.length - 1;
