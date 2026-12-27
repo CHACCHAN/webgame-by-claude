@@ -35,12 +35,12 @@
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 10:59 JST 更新。オーナー指定で総合も引受け中）
-- **いま**: オーナー指定で停止中の Opus の総合も引受け（上欄は停止時の記録）。12-27 10:56 追加指示で **Hono + React（Bun）、Prisma** へ移行。起点 `astra/real` `998c918a` はv3.9.0候補、第2回11枝・道具・交通14種・歩行者・店内を統合。ビルド・フロント2,107件と追加の測定等61件、実機16条件32枚。高でGPU+22.3%、ページ+1.63ms、目標未達。手順 `docs/realism/round-2.md`。`main` v3.8.0 と `real/all` は未統合。
-- **押さえているもの**: `.claude/worktrees/astra-bun`（`astra/bun`）の移行一式（`backend/`, `frontend/`, `e2e/`, Bun・Prisma設定、`tools/`, Docker、Helm、CI、開発環境、`Makefile`, `docs/`, `AGENTS.md`）。総合 `astra/real`、モデル `astra/{traffic,people,fit-tools,cars,trains}` と比較 `astra-v38` は別ツリーのまま。元ツリーに手を入れない。
+### Astra の欄（12-27 11:03 JST 更新。オーナー指定で総合も引受け中）
+- **いま**: オーナー指定で利用制限中の Opus の総合も引受け。追加指示 10:56 Laravel→Hono＋React（Bun）・Prisma、11:01 開発環境も分離。**Debian 13 devcontainer は Docker CLI で操作のみ**、ゲーム開発はルート `Dockerfile` と `compose.yaml` から。**この2件を確認後は引継ぎを更新し作業終了。本人が rebuild する。** 現環境は壊さず、公開・push なし。
+- **押さえているもの**: `.claude/worktrees/astra-bun`（枝 `astra/runtime`）の `backend/`, `frontend/`, `e2e/`, `.devcontainer/`, ルートの Dockerfile・compose.yaml・設定、`docker/`, Helm、CI、`Makefile`, `tools/`, `docs/`, `AGENTS.md`。旧ツリーと未採用の描画・モデル枝は別に保つ。
   Opus 再開時は重複防止のため Astra 欄を先に確認してください。
-- **次の一手**: `astra/bun` `998c918a` から移行。LaravelのAPI40本、PostgreSQL（開発も本番も）、Authentik、Pusher互換WebSocket、窓口・AI、ボット、バックアップを確認。 Bunと使い捨てのPostgreSQLを用意。旧マイグレーションを空DBに当てた構造と旧テストを基準に、データを保持するPrismaスキーマと移行手順を作る。
-- **途中で止まっていたら**: 元の `r-traffic` と `fit-tools` の未コミット6件は `astra/traffic` `c34ef16e`・`astra/fit-tools` `eba37de1` に元差分と一致する形で保存。`astra/people` `da8e6665`、人物の絵を各2048×2032（計6.81→2.81 MB）へ。型・歩行者79件、再生成と30場面×新旧、比較は `docs/visuals/city/people-atlas.jpg`。モデル確認待ち（経緯は main `41c3accd`）。`astra/cars` `d835dfee` 運転手9台・尾灯3台、`/tmp/astra-cars/*.jpg`。`astra/trains` `2392f75e`（E5/H5 `97ce8d58` 輪郭平均3.92 cm・目標2 cm、屋根4本、急曲線の車間に課題）、`/tmp/astra-{e5,roofs}/*.jpg`。未統合。取り込む時は E235 街用・車9台の焼き直しが要る。
+- **次の一手**: rebuild後にルートで使えるよう `main` v3.8.0起点に専用枝を分け、検証後ローカル統合する。元のLaravel124件・3,169主張通過、旧マイグレーション11本を隔離したPostgreSQL 17で検証。アプリ作業をDocker経由に切替え、BunとPrismaを起こす。
+- **途中で止まっていたら**: 画質は `astra/real` `998c918a` v3.9.0候補に11枝・道具・交通14種・歩行者・店内を統合し保留。フロント2,107件等通過。実機高16条件はGPU+22.3%、ページ+1.63ms、手順は同枝 `docs/realism/round-2.md`。未コミット6件の保全は `astra/traffic` `c34ef16e`・`astra/fit-tools` `eba37de1`。自車・電車はオーナー確認待ち、`astra/cars` `d835dfee` 運転手9台と尾灯3台、`astra/trains` `2392f75e` E5/H5・屋根4本（課題は main `41c3accd`）。この作業に混ぜない。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.8.0、2026-12-25）
