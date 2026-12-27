@@ -92,6 +92,28 @@ def game(root, view):
     return read
 
 
+def compare_shift(root):
+    # Resample both pictures on the same 2 mm grid in the plane of
+    # the pierced sheet. Blur by 40 mm (more than two pitches) to
+    # isolate broad changes in the pattern. The impeller is below
+    # this surface, so this also includes physical parallax.
+    first = game(root, 'chase')
+    moved = game(root, 'offset')
+    for name, z0 in [('fan', 55), ('cover', 460)]:
+        changes = []
+        for side in (-1, 1):
+            x = side*np.arange(45, 301, 2)
+            for end in (-1, 1):
+                z = end*np.arange(z0, z0+(152 if name == 'fan' else 100), 2)[:, None]
+                diff = first(x, z)-moved(x, z)
+                smooth = np.lib.stride_tricks.sliding_window_view(diff, (20, 20)).mean(axis=(-1, -2))
+                changes.append(smooth)
+        values = np.array(changes)
+        rms = float(values.std())
+        p95 = float(np.percentile(np.abs(values-values.mean()), 95))
+        print(root, name, '40 mm, centred RMS and absolute p95', round(rms, 2), round(p95, 2))
+
+
 def sample(pixels, u, v):
     i, j = u.astype(int), v.astype(int)
     assert 0 <= i.min() and i.max()+1 < pixels.shape[1]
@@ -186,3 +208,4 @@ if __name__ == '__main__':
     for path in args.game or []:
         for view in ('chase', 'offset', 'detail'):
             tone(str(path)+' '+view, game(path, view))
+        compare_shift(path)

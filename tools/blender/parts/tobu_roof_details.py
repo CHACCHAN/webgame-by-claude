@@ -457,7 +457,11 @@ def fan(mm, mats, y, xs, z, radius, style):
         prev = [(x, y(0)-.069, t) for x, _, t in ring(well, 0)]
         strip(mm, AC, outer, prev, (0, 0, z))
     lining(prev, ring(well, 0, True), 'tu_light' if style == '50000' else AC)
-    RN.disc(mm, DARK, (0, floor, z), (0, 1, 0), max(well, radius), seg=64)
+    # 83505: light is visible through the long slots even on the side
+    # facing away from the sky reflection. Continue the lining below
+    # the blades. Its actual finish is unknown (guard80000.py).
+    backing = AC if style == '80000' else DARK
+    RN.disc(mm, backing, (0, floor, z), (0, 1, 0), max(well, radius), seg=64)
     for k in range(7):
         angle = 2*math.pi*k/7
         blade = [(.14, 0, .05), (.77, .23, .075), (.94, .14, .068),
