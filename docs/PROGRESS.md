@@ -4840,3 +4840,11 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 - Python 3.12 の新しい仮想環境で `tools/blender/fit/selftest.py` の19項目が通った。縮尺と鏡映の `glb.test.cjs` は修正前の失敗と修正後の成功を確認。
 - この枝のスープラは41部品、184,614三角形。展開直後とキャッシュ利用時の頂点・法線・三角形は同一。配信モデルの変更はない。
 - この確認では実写からのカメラ推定はやり直していない。
+
+## 2026-12-27　Astra　画質第2回の統合候補 v3.9.0　歩行者・自然・写真合わせ
+
+- 利用制限で中断した作業を引き取った。`real/all` の `17fb7470` を起点に、元の作業ツリーを残して `astra/real` で検証。版はこの一連の変更に付けたもので、main への採用・公開はまだ。
+- 写真合わせは `astra/fit-tools` の `192b8430` までを `4b37f9f7` で取り込んだ。法線の変換と鏡映時の表裏の修正、確認内容は前節。元の未コミット分は `eba37de1` にも保存済み。
+- 歩行者は `real/people` の `9630c330` を `b49026eb` で取り込んだ。元枝と歩行者のソース・配布モデルに差分なし。服と顔に使う2枚が各4096×3600で、画素数を抑えた比較が必要。
+- 自然は `real/nature` の `0f2cc8b4` を `abb2519a` で取り込んだ。`render/atmosphere.ts` の空気の色を距離・日照から求め、地形の陰を日光に掛けたあとに雨の街明かりを足す。`farAir.ts` と `waterSurface.ts` からも同じ計算を使う。
+- 確認は `git diff --cached --check`、`frontend` で `tsc -b`、`vitest run --maxWorkers=4 src/game/render/{atmosphere,sky,skyPhoto,naturePhotos}.test.ts src/game/city/people`（13ファイル98件）。交通を含む全体と実機描画はこの時点では未確認。
