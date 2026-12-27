@@ -1,16 +1,11 @@
-"""
-Modern centralized roof equipment for Tobu 50000 / 80000 / 90000 series:
-- Single centralized roof air-conditioning unit per car (replacing Tobu 30000's 1996 three semi-centralized units):
-  * style='50000': flat low-profile stainless steel centralized AC (HRB504 / RPU-11028 style, Tobu57054-Side.jpg)
-  * style='80000' / '90000': sculpted aerodynamic rounded-end silver-grey centralized AC shroud
-- Single-arm pantograph on the M car (car1) via roof_n1000 helpers
-- Cab roof train-radio antenna & signal flare post matched to real photographs.
-Material prefix `tmr_` (uses roof_n1000 `rf_*` for pantograph).
+"""Tobu central air conditioning. Photo index and assumptions in fitdata/tobu/.
+The 50000 ventilator, the punched sides of 81505 and the fan cover on 91003
+use separate layouts. Keep the cab and single-arm equipment in the car frame.
 """
 import math
 
-import train_kit as K  # noqa: F401
 import roof_n1000 as RN
+import tobu_roof_details as D
 
 AC = 'tmr_ac'
 DARK = 'tmr_dark'
@@ -43,115 +38,172 @@ def _tris(part):
     return sum(len(f.verts) - 2 for f in part.bm.faces)
 
 
-def _central_ac_flat(mm, zc=0.0):
-    """Photo-matched Tobu 50000 centralized stainless Hitachi AC unit (Tobu 51002 & Tobu57054-Side.jpg):
-    4.6 m long curved-shoulder low-profile brushed-stainless casing with twin horizontal rows of fine side
-    ventilation slits and recessed louvered top fan decks."""
-    hw, half_l, top = 0.96, 2.32, 4.00
-    yb = roof_y(hw) - 0.02
-    ys = yb + 0.19
-    rise = top - ys
-
-    def section(z, sw=1.0, sh=1.0):
-        pts = []
-        w = hw * sw
-        hs = yb + (ys - yb) * sh
-        hr = rise * sh
-        for k in range(9):
-            t = -1.0 + 2.0 * k / 8
-            x = t * w
-            y = hs + hr * max(0.0, 1.0 - abs(t) ** 3.2) ** 0.5
-            pts.append((x, y, z))
-        pts.append((w, yb, z))
-        pts.append((-w, yb, z))
-        return pts
-
-    stations = [
-        (zc - half_l - 0.16, 0.88, 0.45),
-        (zc - half_l + 0.04, 1.00, 1.00),
-        (zc + half_l - 0.04, 1.00, 1.00),
-        (zc + half_l + 0.16, 0.88, 0.45),
-    ]
-    rings = [section(z, sw, sh) for z, sw, sh in stations]
-    for ra, rb in zip(rings[:-1], rings[1:]):
-        n = len(ra)
-        for i in range(n):
-            j = (i + 1) % n
-            mm.face([mm.v(ra[i]), mm.v(ra[j]), mm.v(rb[j]), mm.v(rb[i])], AC, ref=(0.0, yb + 0.04, 0.5 * (ra[0][2] + rb[0][2])))
-    for r in (rings[0], rings[-1]):
-        mm.face([mm.v(p) for p in r], METAL, ref=(0.0, yb + 0.08, zc))
-    # Top twin louvered fan grilles
-    for zg in (-1.05, 1.05):
-        RN.box(mm, DARK, -0.62, 0.62, top - 0.012, top + 0.010, zc + zg - 0.68, zc + zg + 0.68)
-        for k in range(7):
-            zz = zc + zg - 0.56 + k * 0.186
-            RN.box(mm, AC, -0.60, 0.60, top + 0.004, top + 0.014, zz - 0.016, zz + 0.016)
-    # Fine horizontal side louvre ventilation panels (very visible in 51002.jpg & 57054-Side.jpg!)
-    for sx in (-1, 1):
-        xx0, xx1 = sorted((sx * (hw - 0.01), sx * (hw + 0.008)))
-        for zg in (-1.45, -0.50, 0.50, 1.45):
-            RN.box(mm, DARK, xx0, xx1, yb + 0.07, ys - 0.02, zc + zg - 0.34, zc + zg + 0.34)
+# Half-width, half-length, crown elevation and fall to the shoulder. Width, panel
+# spacing and fan internals are estimates. Retain existing nominal crown heights.
+CASES = {'50000': (.96, 2.32, 4.00, .159),
+         '80000': (.98, 2.38, 4.06, .178),
+         '90000': (.98, 2.38, 4.06, .195)}
 
 
-def _central_ac_aero(mm, zc=0.0):
-    """Tobu 80000 / 90000 sculpted rounded-end centralized AC shroud (Tobu Series90000-91003.jpg / 81505.jpg)."""
-    hw, half_l, top = 0.98, 2.38, 4.06
-    yb = roof_y(hw) - 0.02
-    ys = yb + 0.24
-    rise = top - ys
+def _fan(mm, y, xs, z, radius):
+    """Guard and impeller in a round well cut through the curved deck.
+    The matching outer rectangle replaces a piece of the barrel between x=±8/12 w.
+    Each radial segment starts at a vertex of the surrounding deck.
+    """
+    right = xs[-5]
+    edge = [(x, -right) for x in xs[4:-5]]
+    edge += [(right, x) for x in xs[4:-5]]
+    edge += [(-x, right) for x in xs[4:-5]]
+    edge += [(-right, -x) for x in xs[4:-5]]
+    floor = y(0)-.173
 
-    def section(z, scale_w=1.0, scale_h=1.0):
-        pts = []
-        w = hw * scale_w
-        h_s = yb + (ys - yb) * scale_h
-        h_r = rise * scale_h
-        for k in range(11):
-            t = -1.0 + 2.0 * k / 10
-            x = t * w
-            y = h_s + h_r * max(0.0, 1.0 - abs(t) ** 2.2) ** 0.5
-            pts.append((x, y, z))
-        pts.append((w, yb, z))
-        pts.append((-w, yb, z))
-        return pts
+    def ring(r, lift, base=False):
+        line = []
+        for x, u in edge:
+            k = r/math.hypot(x, u)
+            line.append((x*k, floor if base else y(x*k)+lift, z+u*k))
+        return line+[line[0]]
 
-    # Loft body with smoothly tapered aero ends
-    stations = [
-        (zc - half_l - 0.35, 0.76, 0.20),
-        (zc - half_l - 0.12, 0.92, 0.65),
-        (zc - half_l + 0.25, 1.00, 1.00),
-        (zc + half_l - 0.25, 1.00, 1.00),
-        (zc + half_l + 0.12, 0.92, 0.65),
-        (zc + half_l + 0.35, 0.76, 0.20),
-    ]
-    rings = [section(z, sw, sh) for z, sw, sh in stations]
-    for ra, rb in zip(rings[:-1], rings[1:]):
-        n = len(ra)
-        for i in range(n):
-            j = (i + 1) % n
-            vs = [mm.v(ra[i]), mm.v(ra[j]), mm.v(rb[j]), mm.v(rb[i])]
-            mm.face(vs, AC, ref=(0.0, yb + 0.05, 0.5 * (ra[0][2] + rb[0][2])))
-    # End caps
-    for r, zref in ((rings[0], zc), (rings[-1], zc)):
-        mm.face([mm.v(p) for p in r], AC, ref=(0.0, yb + 0.1, zref))
-    # Top recessed fan grilles
-    for zg in (-1.05, 1.05):
-        RN.box(mm, DARK, -0.58, 0.58, top - 0.02, top + 0.008, zc + zg - 0.65, zc + zg + 0.65)
-        for k in range(6):
-            zz = zc + zg - 0.52 + k * 0.208
-            RN.box(mm, AC, -0.56, 0.56, top + 0.002, top + 0.012, zz - 0.016, zz + 0.016)
+    prev = [(x, y(x), z+u) for x, u in edge+[edge[0]]]
+    for r, h, mat in ((radius+.016, 0, AC), (radius+.009, .006, AC),
+                      (radius, .006, AC), (radius-.005, -.004, METAL)):
+        cur = ring(r, h)
+        D.strip(mm, mat, prev, cur, (0, floor-.4, z))
+        prev = cur
+    bottom = ring(radius-.005, 0, True)
+    # A well's inside faces point to the shaft, not out of the cabinet.
+    for i, (a, b) in enumerate(zip(prev, prev[1:])):
+        mm.face([mm.v(v) for v in (a, b, bottom[i+1], bottom[i])], METAL,
+                ref=(2*a[0], floor, z+2*(a[2]-z)))
+    RN.disc(mm, DARK, (0, floor, z), (0, 1, 0), radius, seg=64)
+    for k in range(7):
+        angle = 2*math.pi*k/7
+        blade = [(.14, 0, .05), (.77, .23, .075), (.94, .14, .068),
+                 (.94, -.23, .041), (.71, -.41, .027), (.14, -.47, .034)]
+        vs = [mm.v((radius*r*math.cos(angle+a), floor+h, z+radius*r*math.sin(angle+a)))
+              for r, a, h in blade]
+        for i in range(1, len(vs)-1):
+            mm.face([vs[0], vs[i], vs[i+1]], METAL, ref=(0, floor-.5, z))
+    RN.lathe(mm, METAL, (0, floor, z), (0, 1, 0),
+             [(.094, 0), (.094, .091), (.074, .107), (0, .11)], seg=20, cap0=False)
+    # Orthogonal guard: broad supports follow the camber. The wires end on the rim.
+    for k in range(-13, 14):
+        x = k*radius/14
+        half = math.sqrt(radius**2-x**2)
+        RN.beam(mm, AC, (x, y(x)+.001, z-half), (x, y(x)+.001, z+half), .008, .006, caps=False)
+    for k in range(-10, 11):
+        u = k*radius/11
+        half = math.sqrt(radius**2-u**2)
+        xx = D.subspan(xs, -half, half)
+        width = .012 if k % 4 == 0 else .004
+        D.ribbon(mm, AC, y, xx, z+u-width, z+u+width, .005)
+
+
+def _side(mm, style, s, w, length, top, base):
+    x = s*w
+    for end in (-1, 1):
+        if style == '50000':
+            # 51003, and the close side view of car 3: tall bank at the end,
+            # then three shorter rows and a small rectangular inspection plate.
+            for j in range(3):
+                for i in range(6):
+                    D.slot(mm, DARK, x+s*.003, top-.027-i*.029, end*(length-.11-.133*j), .105, .015)
+            for j in range(9):
+                for i in range(3):
+                    D.slot(mm, DARK, x+s*.003, top-.03-i*.029, end*(1.31-j*.073), .061, .016)
+            RN.box(mm, AC, *sorted((x, x+s*.009)), base+.012, base+.116,
+                   *sorted((end*.39, end*.60)), skip=('-x' if s > 0 else '+x',))
+        else:
+            rows = 4 if style == '80000' else 5
+            for i in range(rows):
+                for j in range(21-i%2):
+                    z = .59 + (j+.5*(i%2))*.069
+                    D.slot(mm, DARK, x+s*.003, top-.033-i*.029, end*z, .050, .017)
+        for a in (.425, length-.435, length-.071):
+            z = end*a
+            RN.box(mm, METAL, *sorted((x, x+s*.003)), base, top, z-.004, z+.004)
+            for h in (base+.037, top-.022):
+                RN.cyl(mm, AC, (x, h, z-.025), (x+s*.008, h, z-.025), .01,
+                       seg=6, caps=(False, True))
+        # Catch folded down over the bottom flange.
+        z = end*.465
+        RN.box(mm, METAL, *sorted((x, x+s*.016)), base+.012, base+.085, z-.026, z+.026)
+        RN.box(mm, AC, *sorted((x+s*.016, x+s*.024)), base+.017, base+.067, z-.02, z+.02)
+
+
+def _central_ac(mm, style):
+    w, length, top, drop = CASES[style]
+    xs, y = D.barrel(w, top-.006, drop)
+    base = roof_y(w)+.02
+    # The plinth and lower edges follow the car's own roof radius.
+    D.shell(mm, METAL, lambda x: roof_y(x)+.045, xs[1:-1], -length+.04, length-.04, base-.05)
+    for s in (-1, 1):
+        x = s*w
+        D.strip(mm, AC, [(x, h, -length) for h in (base, y(w))],
+                [(x, h, length) for h in (base, y(w))], (0, base, 0))
+        RN.box(mm, AC, *sorted((x-s*.028, x+s*.014)), base, base+.021, -length, length)
+        _side(mm, style, s, w, length, y(w), base)
+        z = s*length
+        D.strip(mm, AC, [(u, roof_y(u)+.02, z) for u in xs],
+                [(u, y(u), z) for u in xs], (0, base, 0))
+        for u in (-.78, -.38, 0, .38, .78):
+            h = roof_y(u)+.066
+            RN.cyl(mm, METAL, (u, h, z), (u, h, z+s*.008), .011, seg=8, caps=(False, True))
+        # Flange at the end plate, plus the join of the two service panels.
+        for at in (length-.185, .075):
+            ze = s*at
+            D.ribbon(mm, METAL, y, xs, ze-.008, ze+.008, .002)
+            D.ribbon(mm, AC, y, xs, ze+.008, ze+.031, .005)
+        # Two continuous outer shoulders beside the centre strip.
+        D.ribbon(mm, AC, y, xs[:5] if s < 0 else xs[-5:], -length, length, 0)
+    # 90000: one visible opening, four banks of eight shoulder louvres beside it
+    # and an unbroken cover on the other side of the centre seam (Tobu slide 27).
+    # The top layouts of 50000/80000 are estimates; their sides are documented.
+    middle = xs[4:-4]
+    span = middle[-1]
+    fans = [1.13] if style == '90000' else [-1.13, 1.13]
+    start = -length
+    for z in fans:
+        D.ribbon(mm, AC, y, middle, start, z-span, 0)
+        _fan(mm, y, xs, z, .52 if style == '90000' else .455)
+        start = z+span
+        for side in (-1, 1):
+            for i in range(8):
+                x = side*(.68+i*.038)
+                xx = D.subspan(xs, x-.011, x+.011)
+                for j in range(4):
+                    za = z-.94+j*.477
+                    D.ribbon(mm, DARK, y, xx, za, za+.435, .002)
+                    # Bright turned lip on the uphill edge.
+                    u = x-side*.013
+                    D.strip(mm, AC, [(u, y(u)+.001, a) for a in (za, za+.435)],
+                            [(u+side*.005, y(u)+.009, a) for a in (za, za+.435)], (0, base, z))
+    D.ribbon(mm, AC, y, middle, start, length, 0)
+
+
+def _ventilator(mm):
+    """Twin-bank ventilator on the first 50000 set, cooler.jpg (estimate)."""
+    z = -3.43
+    xs, y = D.barrel(.61, 3.95, .072)
+    base = roof_y(.61)-.01
+    D.shell(mm, AC, y, xs, z-.415, z+.415, base)
+    for side in (-1, 1):
+        x = side*.61
+        for dz in (-.186, .186):
+            for i in range(6):
+                h = base+.045+i*.032
+                D.slot(mm, DARK, x+side*.003, h, z+dz, .32, .021)
+                RN.box(mm, AC, *sorted((x, x+side*.023)), h+.006, h+.014, z+dz-.16, z+dz+.16)
 
 
 def roof(part, kind, style='50000'):
     n0 = _tris(part)
     mm = RN._Mesh(part)
+    join = {'50000': 9.36, '80000': 9.20, '90000': 9.16}[style]
+    D.edges(mm, kind, 't'+style[0]+'_roof', AC, METAL, DARK, join, .010)
+    _central_ac(mm, style)
     if style == '50000':
-        _central_ac_flat(mm, 0.0)
-        # Small auxiliary ventilator box toward rear (visible in Tobu57054-Side.jpg)
-        yb = roof_y(0.55)
-        RN.box(mm, METAL, -0.45, 0.45, yb - 0.01, yb + 0.22, -5.20, -4.45)
-        RN.box(mm, DARK, -0.46, 0.46, yb + 0.04, yb + 0.18, -5.12, -4.53)
-    else:
-        _central_ac_aero(mm, 0.0)
+        _ventilator(mm)
 
     if kind == 'cab':
         # Train radio antenna & signal flare post matching real photos

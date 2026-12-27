@@ -36,6 +36,7 @@ views = {
 }
 for key in opts[1:] or views:
     path = str(dest / (key + '.png'))
+    sc.camera.data.shift_x = sc.camera.data.shift_y = 0
     if key == 'reference' and series == '30000':
         # Rows of the camera from OpenCV in game axes. Its +Y and +Z are down and ahead.
         eye = views[key][0]
