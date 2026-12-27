@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 23:46 UTC 更新）
+### Astra の欄（12-27 23:49 UTC 更新）
 - **担当**: Astra、main v3.9.0（3efc3496）。Opus欄は統合前。既存devcontainer.json差分を保持。枝はastra/tobu-roofs（起点fcba702b）・astra/jr-roofs（428e5313）、各.claude/worktrees/の同名末尾。モデルは絵の承認待ち、mainには入れない。
 - **両枝**: tools/blender/{parts/roof_sheet.py,fitdata/roofs/}と各枝のdocs/PROGRESS.md。写真とログはmainの.devcontainer/data/review/{tobu,jr-roofs}/（Git外）。
 - **東武**: tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}・frontend/public/models/trains/tobu*.glb・docs/visuals/trains/09-tobu-roofs.jpg。
@@ -76,7 +76,7 @@ docker compose ps -a
 - **造形**: 31607の肩・リブ、51001の開口・横桟・換気、83505の端幅2786 mmと936長穴、90000の資料27頁の23 cmの蓋・格子20×35 mm。装置中心は写真推定との差3.1／2.1／1.3／1.2 cm以内。80000の肩は片方の資料より約3.6 cm高い。
 - **東武の検査**: 2a0cbd8a、7編成21両計1,179,171三角形・22,364,188 B（各1.478／1.411倍未満）。屋根外差1.857 mm以下、継ぎ目114本、留め具522個、ルーバー504枚。電車46件合格。tobu/taper-bake.state。
 - **検証履歴**: tobu/0f739c84/の暗点が69b04e39/で解消（80000近接29個・走行10枚計230個→0）。90000の継ぎ目が追走で36・37%しか見えず46031fdaで折返し追加。視点修正前はauto-fov/と985d9a3d/。
-- **Opusへ**: 90000連結部の横縞は影の影響。94777cee、夜明けedwards中WebGL 2、views.jsonのjoint。輝度標準偏差1.88、game.keyShadow.map=0で0.59、normalScale=0で1.79。霧降湖s620.916で47.48°、内側車端の重なりあり（ゲーム担当へ）。30000のultra・detailで車体側面が白く飛ぶ。窓2597画素と腰板2419画素で輝度240以上が新旧とも通常100%→reflections.share=0で0%→復帰100%（probe-check.state、reflections.log）。30000の追走の薄い輪も影を切ると消える（chase-check、途中）。
+- **Opusへ**: 90000連結部の横縞は影の影響。94777cee、夜明けedwards中WebGL 2、views.jsonのjoint。輝度標準偏差1.88、game.keyShadow.map=0で0.59、normalScale=0で1.79。霧降湖s620.916で47.48°、内側車端の重なりあり（ゲーム担当へ）。30000のultra・detailで車体側面が白く飛ぶ。窓2597画素と腰板2419画素で輝度240以上が新旧とも通常100%→reflections.share=0で0%→復帰100%（probe-check.state、reflections.log）。30000の薄い輪（chase-check.log、dc31c64a）も影の有無でRMS1.35→0.26→1.39。
 - **JR**: tools/blender/{fitdata/jr-roofs/,e231.py,e233.py,jr209.py,parts/{e231_roof,e231*body,e231_kinkou_build,e233_body,jr209_body,jr_roof*}.py}・frontend/public/models/trains/{e231*,e233*,jr209*}.glb・docs/visuals/trains/10-jr-roofs.jpg。側面27両d8090e2b、6視点ca97ebea。
 - **JR**: a3149952〜1b7fa24dに装置3種・11仕様、車端の断面、209の千鳥穴、京葉線の5本3群のリブ。Blender・配信前。**Opusへ** E233は採用時に街の電車も**要焼き直し**（E235はv3.9.0のまま）。T37先頭客扉のzは約6.09 m（モデル6.96）、209の台車間隔は0番台13.3 m（モデル13.8）。屋根外は変更せず。
 - **共通**: 東武ed1b40c8・JR7241ea15の12ファイル一致。game.cjsが画質・投影・読込GLBを記録、--chase-light追加（復元11件模擬確認）。比較ページの同時拡大は幅1366・390で合格。全画像確定後review-final.sh（東武240・JR226通り）。
@@ -85,7 +85,7 @@ docker compose ps -a
 - **反射**: 試作18df9e23/・3dee98c3/と2a0cbd8a/。追走の最高画質で天板比1.515→0.518、0.978→0.578、1.431→0.805、1.221→0.540。
 - **撮影**: 2a0cbd8a/の中・最高4系列計32枚、GLB・表示・投影・画質照合。80000は上・下の仕上げを分け、中央右の天板比が中0.571→0.721、最高0.617→0.854（写真0.733〜0.826）。暗点は中11/11→19/22。taper-stills.state。615b2fe1で底板の抜けを検出。30000は1.29 mm、80000は1.41 mm。
 - **50000**: 863315e1〜5bc2ddb4で縦継ぎ目、留め具40個、ルーバー56枚。影の比は奥0.395・手前0.281（写真45は0.401・0.287）。77cc5be6〜8f75c8abで最高画質の内壁の白い反射（上113.7→49.0・下157.0→33.4）を抑えた。
-- **次の一手**: chase-check.state残り2条件の後、c77c2710の全周と開口を通る光線の検査を2a0cbd8aにかけて基準値を採る。未変換。
+- **次の一手**: 2a0cbd8aで80000の長穴を通る4364本中1本の抜けを2視点とも確認。中央の天板比は最高1.128。底板修正に加え80000の傾いた四隅だけ明るい仕上げを試し、全編成変換・検査。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
