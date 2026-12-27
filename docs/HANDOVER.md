@@ -35,11 +35,11 @@
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 13:28 JST 更新。オーナー指定で総合も引受け中）
+### Astra の欄（12-27 13:30 JST 更新。オーナー指定で総合も引受け中）
 - **いま**: オーナー指定で利用制限中の Opus の総合も引受け。追加指示 10:56 Laravel→Hono＋React（Bun）・Prisma、11:01 開発環境も分離。**Debian 13 devcontainer は Docker CLI で操作のみ**、名前付きボリュームは使わず、**永続データは全て `.devcontainer/data/` のバインド**（既存の `postgres` 継続）。ゲーム開発はルート `Dockerfile` と `compose.yaml` から。**この2件と11:20承認の画像分を導入・動作確認後は引継ぎを更新し作業終了。本人が rebuild する。** 現環境は壊さず、公開・push なし。
 - **押さえているもの**: `.claude/worktrees/astra-bun`（枝 `astra/runtime`）の `backend/`, `frontend/`, `e2e/`, `.devcontainer/`, ルートの Dockerfile・compose.yaml・設定、`docker/`, Helm、CI、`Makefile`, `tools/`, `docs/`, `AGENTS.md`。承認済み3枝の統合・焼き直しも担当。旧ツリーは別に保つ。
   Opus 再開時は重複防止のため Astra 欄を先に確認してください。
-- **次の一手**: `astra/runtime` v3.9.0。Debian 13 CLI実起動、隔離Compose、通信44確認＋24人、全31 E2E、Helm・CIローカルOK。`e8780db7` まで高速・TAA・空軍基地の修正後、型・ビルド・フロント2,122件緑。`ecc59e3d` API 61件2,314検査。`8774b4fc` 検証用と配布用の静的1,915点一致、復元DB全行・鍵・HTTP/WS、開発公開ポート正常。実DBは構造読取のみ。 隔離プロジェクトで Dev Containers CLI → Compose down、名前付きなし・鍵残存・DB正常停止。Dockerのイベントで開発APIだけSIGTERM後25秒で強制終了（137）と判明。再作成・永続データ照合と並行して `backend/src/server.ts` の監視時の終了処理を検査し、通常のdownで完了させる。
+- **次の一手**: `astra/runtime` v3.9.0。`c4e641de` まで型・2,122件・ビルド、新宿、5コース60枚、WebGPU3回/GL2、電車3編成再生OK。`8774b4fc` 配布と描画の静的1,915点一致。`d2157136` Dev Containers CLI→隔離Compose再作成（17 bindのみ）、新旧DB全行・鍵・窓口・ホストHTTP/WS一致、監視APIの停止修正と終了コード0確認。実DBは構造読取のみ。 次は `d2157136` で再起動し検証DBと窓口の再照合、全API・31件E2E、配布用再起動と停止を再検査。旧検査では通信44確認＋24人・Helm・ローカルCI・31 E2E緑。最後に検証資源のみを撤収し、mainへ取り込み、引継ぎ更新後終了。
 - **途中で止まっていたら**: `astra/runtime` に承認済み `astra/real` `9f455744`、車 `598570df`、電車 `ae040bad` 統合。GLB全15点一致、E5/H5灯具は既存座標と一致（奥行きはレイで取得）。街用の車と電車再生成 `63a2ef2d`（Vitest 194件緑）。確認画像19枚 `.devcontainer/data/review/astra-1227/{cars,trains,city}/`。高16条件GPU+22.3%・ページ+1.63ms、E5輪郭3.92cm、急曲線2箇所隙間は既報。旧ツリー未完分は触らない。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
