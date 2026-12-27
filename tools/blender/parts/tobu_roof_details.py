@@ -350,15 +350,40 @@ def punched_panel(mm, ac, y, xs, z, radius, start, seam, end, style='30000'):
 def _punched_cover(mm, ac, metal, y, xs, z, radius, style):
     half = xs[-1]
     for side in (-1, 1):
-        def web_edge(x, bands=()):
-            cuts = [t for row in bands for t in row]+[half]
-            ends = [-t for t in reversed(cuts)]+cuts
-            return [(u, mm.v((side*x, y(x), z+u))) for u in ends]
+        def bridge(x0, left, x1, right):
+            # Under a pixel in chase, the 5 mm webs beat against the
+            # screen grid. Tone down the thin strips only. Leave the
+            # full lid finish on all three crossbars and the perimeter.
+            count = min(len(left), len(right)) if style == '80000' else 0
 
-        prior = web_edge(0)
+            def edge(x, bands, end=0):
+                cuts = [t for row in bands for t in row]+[half]
+                # One slot may end before its neighbour's outer bar.
+                # Reuse all remaining stations on each side of the web.
+                ends = [end*t for t in cuts[2*count-1:]] if end else [-t for t in reversed(cuts)]+cuts
+                if end < 0:
+                    ends.reverse()
+                return [(u, mm.v((side*x, y(x), z+u))) for u in ends]
+
+            if not count:
+                join_rows(mm, ac, edge(x0, left), edge(x1, right), (0, 0, z))
+                return
+            xx = [side*x0, side*x1]
+            cross = right[0][0]
+            ribbon(mm, ac, y, xx, z-cross, z+cross, 0)
+            for end in (-1, 1):
+                for i, (u, v) in enumerate(zip(left, right)):
+                    if i:
+                        ribbon(mm, ac, y, xx, z+end*right[i-1][1], z+end*v[0], 0)
+                    points = [(xx[0], y(x0), z+end*t) for t in u]
+                    points += [(xx[1], y(x1), z+end*t) for t in reversed(v)]
+                    mm.face(_fold_row(mm, points, .45), ac, ref=(0, 0, z))
+                join_rows(mm, ac, edge(x0, left, end), edge(x1, right, end), (0, 0, z))
+
+        last, previous = 0, ()
         for a, b, bands in _slots(style):
-            join_rows(mm, ac, prior, web_edge(a, bands), (0, 0, z))
-            prior = web_edge(b, bands)
+            bridge(last, previous, a, bands)
+            last, previous = b, bands
             xx = [side*x for x in subspan(xs if style == '30000' else [], a, b)]
             cross = bands[0][0]
             ribbon(mm, ac, y, xx, z-cross, z+cross, 0)
@@ -376,7 +401,7 @@ def _punched_cover(mm, ac, metal, y, xs, z, radius, style):
                         strip(mm, metal, [(x, y(x), t) for x in xx],
                               [(x, y(x)-.004, t) for x in xx],
                               (0, y(0), 2*t-(t0+t1)/2))
-        join_rows(mm, ac, prior, web_edge(radius), (0, 0, z))
+        bridge(last, previous, radius, ())
         ribbon(mm, ac, y, [side*x for x in subspan(xs, radius, half)], z-half, z+half, 0)
 
 
