@@ -5253,3 +5253,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - astra/jr-roofs、casings.py で231b-16の8点からRMS 10.61 px。窓の幅約0.78 m、上面の反りの仮定で位置が約3 cm変化。T22は車体の視点を原画に戻してRMS 16.38 px。別個体の形を参照。
 - render.py の casing と sheets.py の --casings を追加。読み込みと寸法を仮画像で確認、実際のレンダーはこれから。内部専用。側面写真は採寸用の一時27枚と一覧2枚を削除。出典と数値は保持。
+
+## 2026-12-28　Astra　JRの屋根作業で旧版の法線マップを維持
+
+- fitdata/roofs/keep_normals.py は乱数による差が出る正面・側面の2枚だけ同一編成のv3.9.0から引き継ぐ。別の画像に差があれば停止。共通の生成コードは変更なし。メッシュ圧縮後に実行する。
+- modelsでv3.9.0の18本の構造を確認、東武7本を一時領域に複製して試し、全画像と元の圧縮形状を照合。再実行で変化なし。路線の取り違えで停止することも確認。JRは実際の再生成後に適用する。

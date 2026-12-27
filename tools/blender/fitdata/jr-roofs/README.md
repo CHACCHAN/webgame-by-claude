@@ -150,7 +150,18 @@ C438の写真だけこの値を仮定した。ゲームと同じ13.8 mを仮定�
 
 ## 配信用モデルの検査
 
-`models` の `frontend` で `node ../tools/blender/fitdata/jr-roofs/check.cjs /webgame-by-claude/frontend/public/models/trains`。
+`models` の作業ツリーの `frontend` で全11編成を出力する。正面・側面の法線マップの微粒子は
+`parts/body_n1000.py` の乱数で変わるため、その2枚はv3.9.0の画像を引き継ぐ。他の画像が違う場合は止まる。
+圧縮済みのメッシュは展開せずそのまま残し、全画像を含めて後から照合する。
+
+```bash
+BASE=/webgame-by-claude/frontend/public/models/trains
+node tools/blender-models.cjs trains e231 jr209 e233
+python3 -B ../tools/blender/fitdata/roofs/keep_normals.py "$BASE" public/models/trains/{e231*,e233*,jr209*}.glb
+node ../tools/blender/fitdata/jr-roofs/check.cjs "$BASE"
+```
+
+以下は `check.cjs` の使い方。
 引数は新旧のうち**変更前**のGLBのディレクトリ。後ろに `e231 e233-saikyo` のように対象を指定できる。
 モデルを復号して後部の先頭車を元の向きに戻し、全車両の屋根・冷房装置・すり板、通風孔の向きと数、リブ27本、
 アンテナ、面の裏返りを検査する。車体の左右1.2 m、前後9.6 mまでを真上から4 mm刻みで読む。
