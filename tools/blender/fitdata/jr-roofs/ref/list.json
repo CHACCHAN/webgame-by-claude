@@ -208,5 +208,17 @@
     "file": "h1109.jpg",
     "source": "https://railfile.jp/east/car/2013/07/tc_e232-7010.html",
     "use": "Longitudinal position and orientation in stations.py"
+  },
+  {
+    "source": "https://www.giho.mitsubishielectric.co.jp/giho/pdf/2018/1807109.pdf#page=2",
+    "use": "表2のAU726A形外形寸法と室外送風機数（メーカー値）"
+  },
+  {
+    "source": "https://www.jreast.co.jp/development/tech/pdf_39/Tech-39-15-18.pdf",
+    "use": "209・E231系の空調装置AU720・AU726型の記述"
+  },
+  {
+    "source": "https://zatsuka-etsu.hatenablog.com/entry/2024/02/11/214023",
+    "use": "E233系0番台における装置の混在と交換の記録。番台だけでは機種を断定できない"
   }
 ]

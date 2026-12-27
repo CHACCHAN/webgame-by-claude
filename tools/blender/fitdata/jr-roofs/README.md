@@ -31,6 +31,10 @@ C438の写真だけこの値を仮定した。ゲームと同じ13.8 mを仮定�
 - [E233系](https://ja.wikipedia.org/wiki/JR東日本E233系電車)は屋根3,620 mm、装置上端4,016.5 mm（AU726A）。
   [中央線M-15](https://commons.wikimedia.org/wiki/File:JR_East_E233-0_rooftop_M-15_20260307-IMG_1748_(2).jpg)では縦に並ぶ開口が2か所。
   配置と開口の照合に使用。T35や全番台での同一性は未確認。
+  [三菱電機技報2018年7月、表2](https://www.giho.mitsubishielectric.co.jp/giho/pdf/2018/1807109.pdf#page=2)
+  ではAU726Aの外形は長さ4,092 mm、幅2,140 mm、高さ369.6 mm、室外送風機は2台。AU726Bとは別の値。
+  [実車の搭載記録](https://zatsuka-etsu.hatenablog.com/entry/2024/02/11/214023)からも機種混在と交換がある。
+  [JR東日本の技術資料](https://www.jreast.co.jp/development/tech/pdf_39/Tech-39-15-18.pdf)でAU720・AU726の採用例を確認。
 - [209系の俯瞰](https://note.com/coupy1xb/n/n3362f1d1e975)のAU720Aは上面の丸い開口が1か所。
   0番台の屋根3,670 mm、装置上端4,086 mmを参照。2100・2200番台での高さは推定。
 
