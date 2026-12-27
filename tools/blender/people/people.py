@@ -35,7 +35,7 @@ from people_head import HAIRLINE, arc, head_middle, within_hair  # noqa: E402
 from people_fit import LEVELS, TUBES, grid, outwards  # noqa: E402
 
 #: the atlas' width, and how high it may get
-SIZE = (4096, 4096)
+SIZE = (2048, 2048)
 
 
 # ---- making the shapes
@@ -470,6 +470,31 @@ def bared(made):
 
 # ---- the atlas
 
+def picture_size(slot, tube, h, w):
+    """Spend the pixels where one sees a difference up close. A head keeps 336 of its 512 samples across.
+    The finest patterns of a coat (weave, stripes and checks) are drawn in the shader, outside these pictures.
+    """
+    scale = 336 / 512 if tube == 'head' else .5 if slot == 'hair' else .45 if slot in ('top', 'bottom', 'skirt') else .75
+    return tuple(max(2, 2 * round(d * scale / 2)) for d in (h, w))
+
+
+def smaller(tile, h, w, sheet):
+    """Filter the six linear channels before laying them together. A sleeve wraps around the arm, a sheet ends at its edge.
+    Two lobes of a windowed sinc keep eyelashes and seams thin without sharpening one atlas entry against its neighbour.
+    """
+    def axis(a, n, wrap):
+        step = len(a) / n
+        centre = (np.arange(n) + .5) * step - .5
+        radius = int(np.ceil(2 * step))
+        index = np.floor(centre[:, None]).astype(int) + np.arange(1 - radius, radius + 1)
+        x = (centre[:, None] - index) / step
+        weight = np.sinc(x) * np.sinc(.5 * x) * (np.abs(x) < 2)
+        weight /= weight.sum(axis=1, keepdims=True)
+        sample = index % len(a) if wrap else index.clip(0, len(a) - 1)
+        return np.einsum('ik,ikjc->ijc', weight.astype(np.float32), a[sample])
+    return axis(axis(tile, h, False).swapaxes(0, 1), w, not sheet).swapaxes(0, 1)
+
+
 def pack(made, size=SIZE):
     """places every square on shelves; returns {(slot, name, tube): (x, y, w, h)} and the pictures (rows from v = 0 up)"""
     items, seen, like = [], {}, {}
@@ -482,7 +507,7 @@ def pack(made, size=SIZE):
                     like[slot, s['name'], tube] = seen[key]
                     continue
                 seen[key] = slot, s['name'], tube
-                items.append((slot, s['name'], tube, *t['ao'].shape, t))
+                items.append((slot, s['name'], tube, *picture_size(slot, tube, *t['ao'].shape), t))
     items.sort(key=lambda i: (-i[3], -i[4], i[0], i[1], i[2]))
     gap, where, shelves = 4, {}, []
     for slot, name, tube, h, w, _ in items:
@@ -504,6 +529,7 @@ def pack(made, size=SIZE):
     for slot, name, tube, h, w, t in items:
         x, y, _, _ = where[slot, name, tube]
         for img, tile in ((a, np.stack([t['normal'][..., 0] * .5 + .5, t['normal'][..., 1] * .5 + .5, np.clip(t['ao'], 0, 1.1) / 1.1], -1)), (b, np.stack([t['b'], t['c'], t['bright'] * .5], -1))):
+            tile = smaller(tile, h, w, TUBES[tube].sheet)
             # (its edges go on into the gap, so that a smaller picture of it does not mix with its neighbours)
             p = np.pad(tile, ((2, 2), (2, 2), (0, 0)), 'edge')
             if not TUBES[tube].sheet:
@@ -666,6 +692,8 @@ if __name__ == '__main__':
     p.add_argument('--only', default='')
     p.add_argument('--jobs', type=int, default=4)
     a = p.parse_args()
+    if os.environ.get('PEOPLE_KEEP'):
+        os.makedirs(os.environ['PEOPLE_KEEP'], exist_ok=True)
     made = shapes(a.work, set(filter(None, a.only.split(','))), a.jobs)
     coarse_rows(made)
     armholes(made)

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { SLOTS, WIDE, readFigures, type Sex } from './figures';
 import { Gait, repertoire, type Person } from './gait';
@@ -34,6 +35,13 @@ function bent(level: number, slot: (typeof SLOTS)[number], shape: string, clip: 
 }
 
 describe('the people\'s figures', () => {
+  it('share two pictures that fit the texture budget and the coordinates in the figure pack', async () => {
+    for (const name of ['cloth', 'dye']) {
+      const { width, height } = await sharp(readFileSync(new URL(`../../../../public/models/people/${name}.webp`, import.meta.url))).metadata();
+      expect([width, height], name).toEqual(f.atlas);
+      expect(width * height, name).toBeLessThanOrEqual(2048 * 2048);
+    }
+  });
   it('have every shape a look asks for, on whole numbers', () => {
     const looks = Array.from({ length: LOOKS }, (_, i) => makeLook(i)), table = wardrobe(looks, f);
     expect(table.length).toBe(4 * WORN * LOOKS);

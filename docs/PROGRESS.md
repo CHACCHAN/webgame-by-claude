@@ -4855,3 +4855,16 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 - 空の作業ディレクトリから `frontend` で `BLENDER=/opt/blender/blender npx tsx tools/traffic-fleet.ts --work <dir>`、続けて `npx tsx tools/traffic-wrap.ts town`。近景・中景と遠景が14種ずつ。配布データは `fleet.bin` 4,344,394 B、`fleet.webp` 457,862 B、`town.bin` 104,568 B、`town.webp` 85,512 B。
 - 途中の作業領域で `--pack` すると車種の欠けた配布用ファイルを上書きできていた。Blender のスクリプトエラーを終了コードで拾い、全車種の配列・諸元・IDを確かめ、絵を符号化してから配布物を書く。数種ずつ作り足す手順は維持。
 - 確認はタクシーしかない作業領域で `--pack` が失敗して配布物2点が不変、14種を再度 `--pack` して最初と同じ SHA-256。型検査、`vitest run --maxWorkers=2 src/game/city/traffic` 10ファイル114件合格。新しい歩行者・自然と同時に走らせる実機確認は統合側で続ける。
+
+## 2026-12-27　Astra　歩行者の目元を保って画像を小さくする
+
+- `astra/people` は v3.9.0 の統合候補 `a7cae277` から。元の形状・服の計算結果を使って旧データを復元し、画像2枚は SHA-256 が、人物本体は展開後に全バイトが一致。服の型紙からの再計算は行っていない。
+- `tools/blender/people/people.py` で顔は幅336画素、髪は元の半分、上着・ボトムス・スカートは45%、手・靴・小物などは75%を目安にした。部位ごとに線形値を縮小し、腕などの筒の両端をつなぎ、平面の端はその色を延ばしてから詰める。新旧で `people.bin` の差は画像寸法と区画のみ。本体4,966,080 Bに差なし。各4096×3600から2048×2032へ。`cloth.webp` と `dye.webp` は合計6,814,340 Bから2,808,190 Bへ。
+- `frontend/tools/people-atlas.cjs` が座標と同じ寸法の画像を選ぶ。旧サイズの片方だけを新しい日付にした試験でも新しい2枚を再現。`figures.test.ts` の追加テストで変更前の超過を確認し、変更後に型検査と歩行者9ファイル79件が通った。
+- 自動撮影が塀越しや建物内になったため、見通しと支柱・閉じた外壁を調べるようにした。`INSTANT=1798100180 TOD=dawn,night,rain ONLY=face,close,hair,other,legs,shoes,street,walk,lens,near node tools/people-sheet.cjs <out>` で同じ歩道（-754.8,924.4）、各30枚。全場面で描画人数・距離別内訳・傘・三角数の記録が一致。朝の目元、夜の髪、雨の通りは[実機の比較](visuals/city/people-atlas.jpg)。時刻を固定するのは静止画の比較用。
+
+## 2026-12-27　Astra　店内用の人物の生成を復旧
+
+- `frontend/tools/city/room-people.ts` の服装の探索が先頭1024通りで止まり、店員を求めたところで `nobody like that` になっていた。`LOOKS`（現在4096）を読み、裾は `PeopleView.ts` の境界と `LAYER` を使う。顔が空・数値が非有限の時は出力前に止まる。
+- `room_people.py` の目と色の切り替えを画面と同じ曲線にし、配置と画像の寸法が合わない場合は止める。前の店内データ（4096×2928）と新しい歩行者の絵を組み合わせると想定どおり検出した。
+- `frontend` で `npx tsx tools/city/room-people.ts <dir>/people`、ルートで `python3 tools/blender/city/room_people.py <dir>/people <dir>/tex`（両フォルダを作っておく）。型検査、2回の形状出力の一致、店員・客12人で四角形27,941枚の座標・法線・UVが有限で絵の範囲内、12人分の着色を確認。店内の近景と遠景の焼き直し・画面確認は別工程。

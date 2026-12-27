@@ -506,7 +506,7 @@ anybody else's, no brand and nothing written on their clothes; made in Python wi
 | File | What | Built by |
 | --- | --- | --- |
 | `people.bin` | the shapes (eighteen heads, hair, clothes, shoes, bags, glasses, masks, telephones) at four levels, the bones' matrices of the gaits and poses, where each shape's square lies in the pictures | `tools/blender/people/people.py`: bodies and heads built after the published means of Japanese adults (AIST body dimensions 1991-92, head dimensions 2001, size survey 2004-06), clothes cut from flat patterns, sewn and settled on them by a cloth solver of our own (`people_cut.py`, `people_solve.py`), heads modelled as soft solids from proportions (`people_head.py`; nobody's face), hair laid as four hundred strips a cut (`people_groom.py`, `people_hair.py`), a gait worked out from the textbooks' joint angles of normal walking (Winter; Perry) with the standing foot held to the ground |
-| `cloth.webp`, `dye.webp` | folds, seams and hollows; where the second and third colour go, light and dark of the cloth and the skin, where hair ends | same, then `tools/people-atlas.cjs` |
+| `cloth.webp`, `dye.webp` (2048 × 2032 each) | folds, seams and hollows; where the second and third colour go, light and dark of the cloth and the skin, where hair ends | same, then `tools/people-atlas.cjs` |
 | `weave.avif` | threads of cotton, knitwear, denim, wool, the grain of leather (slopes and light and dark), pores | `tools/people-weave.cjs` from ambientCG (CC0 1.0, https://ambientcg.com) Fabric036, Fabric018, Fabric069, Fabric030, Leather037 (1K-JPG, downloaded 2026-12-26); the pores are worked out in the script |
 
 Umbrellas are drawn in code (`src/game/city/people/PeopleView.ts`). Sheets: `docs/visuals/city/people-*.jpg`.
