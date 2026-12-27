@@ -2,6 +2,7 @@
 // Fixed physics steps between samples, as in frontend/tools/train-poses.cjs.
 // node game.cjs <output directory> [--stills] [train id ...]. SWIFTSHADER=1 for software WebGL 2.
 // --reflections checks the detail view twice with the normal reflections and once without the local probe.
+// --chase-light checks a fixed chase view with one live lighting control changed at a time.
 // --stills uses the same four train-local camera positions as look.cjs with views.json.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -118,28 +119,48 @@ function inspectionCamera({ from, at, fov = 66, matrix: expected }) {
     g.renderer.backend.isWebGPUBackend ? 'WebGPUBackend' : g.renderer.backend.constructor.name };
 }
 
-// A/B/A control at one camera. Use the exposed live control for this
-// preview only. No rendered frame can advance the race while it is paused.
-async function reflections(page, dir, software) {
-  const [, from, at] = require('./views.json').find(([name]) => name === 'detail');
-  const settings = await page.evaluate(() => window.__game.reflections.share);
-  if (settings !== 1) throw Error('Expected the normal reflection probe share');
+// The diagnostic changes only live controls in this paused preview.
+function lighting(set) {
+  const g = window.__game;
+  if (set) {
+    g.reflections.share = set.probe;
+    g.keyShadow.map = set.shadow;
+    g.near.strength.value = set.occlusion;
+    g.near.bounce.value = set.bounce;
+  }
+  return { probe: g.reflections.share, shadow: g.keyShadow.map,
+    occlusion: g.near.strength.value, bounce: g.near.bounce.value };
+}
+
+async function reflections(page, dir, software, chase) {
+  const view = chase ? 'chase' : 'detail';
+  const [, from, at] = require('./views.json').find(([name]) => name === view);
+  const normal = await page.evaluate(lighting);
+  if (normal.probe !== 1 || normal.shadow !== 1 || !(normal.occlusion > 0 && normal.bounce > 0))
+    throw Error('Expected the normal lighting controls at dawn');
+  const cases = { normal, without: { ...normal, probe: 0 } };
+  if (chase) {
+    for (const key of ['shadow', 'occlusion', 'bounce']) cases[key] = { ...normal, [key]: 0 };
+  }
+  cases.restored = normal;
   const camera = {};
   try {
-    for (const [label, share] of [['normal', 1], ['without', 0], ['restored', 1]]) {
-      await page.evaluate(value => { window.__game.reflections.share = value; }, share);
+    for (const [label, controls] of Object.entries(cases)) {
+      await page.evaluate(lighting, controls);
       await page.evaluate(followCab, { from, at });
       const pose = { from, at, matrix: camera.normal?.matrix };
       camera[label] = await page.evaluate(inspectionCamera, pose);
-      const file = path.join(dir, 'edwards-dawn-detail-'+label+'.png');
+      const file = path.join(dir, 'edwards-dawn-'+view+'-'+label+'.png');
       await page.screenshot({ path: file, timeout: software ? 180000 : 30000 });
       await page.evaluate(inspectionCamera, { from, at, matrix: camera[label].matrix });
-      if (await page.evaluate(() => window.__game.reflections.share) !== share)
-        throw Error('Reflection probe share changed');
-      console.log(file, 'share', share);
+      const actual = await page.evaluate(lighting);
+      if (Object.keys(controls).some(key => actual[key] !== controls[key]))
+        throw Error('Lighting changed during the inspection');
+      camera[label].controls = actual;
+      console.log(file, JSON.stringify(actual));
     }
   } finally {
-    await page.evaluate(value => { window.__game.reflections.share = value; }, settings);
+    await page.evaluate(lighting, normal);
   }
   return camera;
 }
@@ -161,8 +182,8 @@ async function stills(page, out, id, software, settings, compare) {
   console.log('MODEL_AUDIT', JSON.stringify(audit));
   if (!audit.ok) throw Error('Wrong train, sign or drawing buffer: '+id);
   if (compare) {
-    const cameras = await reflections(page, dir, software);
-    fs.writeFileSync(path.join(dir, 'reflections.json'), JSON.stringify({ id, settings, cameras }, null, 2)+'\n');
+    const cameras = await reflections(page, dir, software, compare === 'chase-light');
+    fs.writeFileSync(path.join(dir, compare+'.json'), JSON.stringify({ id, settings, cameras }, null, 2)+'\n');
     await page.evaluate(() => { delete window.__game.chase.update; });
     return;
   }
@@ -180,13 +201,13 @@ async function stills(page, out, id, software, settings, compare) {
 }
 
 async function run(out, ids) {
-  const compare = ids[0] === '--reflections';
+  const compare = ['--reflections', '--chase-light'].includes(ids[0]) ? ids[0].slice(2) : '';
   const freeze = compare || ids[0] === '--stills';
   if (freeze) ids.shift();
   const software = process.env.SWIFTSHADER === '1';
   const quality = process.env.QUALITY || 'ultra';
-  if (compare && quality !== 'ultra') throw Error('--reflections requires ultra quality');
-  if (!out) throw Error('Usage: node game.cjs <output directory> [--stills|--reflections] [train id ...]');
+  if (compare && quality !== 'ultra') throw Error('--'+compare+' requires ultra quality');
+  if (!out) throw Error('Usage: node game.cjs <output directory> [--stills|--reflections|--chase-light] [train id ...]');
   if (!ids.length) ids = ['e235', 'keikyu1000'];
   if (!ids.every(id => /^[a-z][a-z0-9]+(-[a-z0-9]+)?$/.test(id))) throw Error('Expected train ids');
   fs.mkdirSync(out, { recursive: true });
