@@ -93,6 +93,50 @@ def subspan(xs, a, b):
     return [a] + [x for x in xs if a+1e-6 < x < b-1e-6] + [b]
 
 
+def recess(mm, edge, dark, rim, bottom, back):
+    """Taper a cut into the panel. The return faces the centre of the opening."""
+    centre = tuple(sum(axis)/(2*len(rim)) for axis in zip(*rim, *bottom))
+    mm.face([mm.v(p) for p in bottom], dark, ref=back)
+    for i in range(len(rim)):
+        quad = (rim[i-1], rim[i], bottom[i], bottom[i-1])
+        # A point in the surrounding metal, mirrored across this wall.
+        ref = tuple(sum(axis)/2-mid for axis, mid in zip(zip(*quad), centre))
+        mm.face([mm.v(p) for p in quad], edge, ref=ref)
+
+
+def perforated(mm, mats, y, xs, side, columns, low, high, z, depth):
+    """Skin and through-cuts over one shoulder. Each column may have a different
+    sequence of openings. z maps increasing panel distances to the car frame.
+    """
+    cover, edge, dark = mats
+
+    def sheet(a, b, start, end):
+        xx = [side*x for x in subspan(xs, a, b)]
+        ribbon(mm, cover, y, xx, z(start), z(end), 0)
+
+    prev = xs[0]
+    for left, right, rows in columns:
+        assert prev < left < right < xs[-1]
+        sheet(prev, left, low, high)
+        prev = right
+        last = low
+        for start, end in rows:
+            assert last < start < end < high
+            sheet(left, right, last, start)
+            last = end
+            x0, x1 = side*left, side*right
+            z0, z1 = z(start), z(end)
+            dx = side*min(.004, (right-left)/6)
+            dz = math.copysign(.005, z1-z0)
+            corners = ((x0, z0), (x1, z0), (x1, z1), (x0, z1))
+            rim = [(x, y(x), t) for x, t in corners]
+            inside = ((x0+dx, z0+dz), (x1-dx, z0+dz), (x1-dx, z1-dz), (x0+dx, z1-dz))
+            bottom = [(x, y(x)-depth, t) for x, t in inside]
+            recess(mm, edge, dark, rim, bottom, (0, 2, 0))
+        sheet(left, right, last, high)
+    sheet(prev, xs[-1], low, high)
+
+
 def shoulder(mm, kind, skin, ac, metal, x, join, *, full_brow):
     """Raised lip inset from the eave. 31607 has short curved corners.
     The bright extrusion on 51001 turns right across the cab. Neither is
@@ -171,6 +215,36 @@ def end_flashing(mm, mat, kind, height, half_width=1.4):
         ribbon(mm, mat, y, xs, s*9.686, s*9.705, height)
 
 
+def _punched_cover(mm, ac, metal, y, xs, z, radius):
+    """31607, photo 51. The circle is the outline of two banks of stamped
+    slots in a single sheet. The ends of the slots form steps, with no rim.
+    """
+    half, cross = xs[-1], .013
+    pitch, web = (radius-cross)/16, .004
+    ribbon(mm, ac, y, [-cross, 0, cross], z-half, z+half, 0)
+    for side in (-1, 1):
+        for i in range(16):
+            a = cross+i*pitch
+            b = a+pitch-web
+            span = math.sqrt(radius*radius-((a+b)/2)**2)
+            xx = [side*x for x in subspan(xs, a, b)]
+            ribbon(mm, ac, y, xx, z-.011, z+.011, 0)
+            for end in (-1, 1):
+                t0, t1 = z+end*.011, z+end*span
+                ribbon(mm, ac, y, xx, t1, z+end*half, 0)
+                # Thin exposed edges of the punched skin. The well below is open.
+                for x in (xx[0], xx[-1]):
+                    strip(mm, metal, [(x, y(x), t) for t in (t0, t1)],
+                          [(x, y(x)-.004, t) for t in (t0, t1)],
+                          (2*x-side*(a+b)/2, y(x), z))
+                for t in (t0, t1):
+                    strip(mm, metal, [(x, y(x), t) for x in xx],
+                          [(x, y(x)-.004, t) for x in xx],
+                          (0, y(0), 2*t-(t0+t1)/2))
+            ribbon(mm, ac, y, [side*b, side*(a+pitch)], z-half, z+half, 0)
+        ribbon(mm, ac, y, [side*x for x in subspan(xs, radius, half)], z-half, z+half, 0)
+
+
 def fan(mm, mats, y, xs, z, radius, style):
     """Guard and impeller in a round well cut through the curved deck.
     The matching outer rectangle replaces a piece of the barrel on each side of the centre line.
@@ -194,18 +268,23 @@ def fan(mm, mats, y, xs, z, radius, style):
             line.append((x*k, floor if base else y(x*k)+lift, z+u*k))
         return line+[line[0]]
 
-    prev = [(x, y(x), z+u) for x, u in edge+[edge[0]]]
-    for r, h, mat in ((radius+.016, 0, AC), (radius+.009, .006, AC),
-                      (radius, .006, AC), (radius-.005, -.004, METAL)):
-        cur = ring(r, h)
-        strip(mm, mat, prev, cur, (0, floor-.4, z))
-        prev = cur
-    bottom = ring(radius-.005, 0, True)
+    well = radius+.014 if punched else radius-.005
+    if punched:
+        _punched_cover(mm, AC, METAL, y, xs[margin:-margin], z, radius)
+        prev = ring(well, -.004)
+    else:
+        prev = [(x, y(x), z+u) for x, u in edge+[edge[0]]]
+        for r, h, mat in ((radius+.016, 0, AC), (radius+.009, .006, AC),
+                          (radius, .006, AC), (well, -.004, METAL)):
+            cur = ring(r, h)
+            strip(mm, mat, prev, cur, (0, floor-.4, z))
+            prev = cur
+    bottom = ring(well, 0, True)
     # A well's inside faces point to the shaft, not out of the cabinet.
     for i, (a, b) in enumerate(zip(prev, prev[1:])):
         mm.face([mm.v(v) for v in (a, b, bottom[i+1], bottom[i])], AC,
                 ref=(2*a[0], floor, z+2*(a[2]-z)))
-    RN.disc(mm, DARK, (0, floor, z), (0, 1, 0), radius, seg=64)
+    RN.disc(mm, DARK, (0, floor, z), (0, 1, 0), max(well, radius), seg=64)
     for k in range(7):
         angle = 2*math.pi*k/7
         blade = [(.14, 0, .05), (.77, .23, .075), (.94, .14, .068),
@@ -217,14 +296,6 @@ def fan(mm, mats, y, xs, z, radius, style):
     RN.lathe(mm, AC, (0, floor, z), (0, 1, 0),
              [(.094, 0), (.094, .091), (.074, .107), (0, .11)], seg=20, cap0=False)
     if punched:
-        # Stamped slits stop at an uncut cross. The slot ends step around the
-        # circular cutout on 31607, distinct from the welded wire guard of 51001.
-        for i in range(-16, 17):
-            x = radius*i/16.5
-            half = math.sqrt(radius**2-x**2)
-            RN.beam(mm, AC, (x, y(x), z-half), (x, y(x), z+half),
-                    .026 if i == 0 else .005, .006, caps=False)
-        ribbon(mm, AC, y, subspan(xs, -radius, radius), z-.011, z+.011, .004)
         return
     # Pressed ribs carry a darker fine mesh. In chase, the wires are only
     # a fraction of a pixel across. A bright wire against the black well

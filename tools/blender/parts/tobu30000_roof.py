@@ -73,8 +73,6 @@ def air_conditioner(part, zc, slots):
     # One grille panel and one sealed access lid. Form the fan well in the skin.
     fan_z = zc + slots*.642
     mid = xs[6:-6]
-    for side in (xs[:7], xs[-7:]):
-        D.ribbon(mm, AC, y, side, z0, z1, 0)
     D.ribbon(mm, AC, y, mid, z0, fan_z-mid[-1], 0)
     D.fan(mm, (AC, METAL, DARK), y, xs, fan_z, .348, '30000')
     D.ribbon(mm, AC, y, mid, fan_z+mid[-1], z1, 0)
@@ -114,15 +112,17 @@ def air_conditioner(part, zc, slots):
         # and a shadow line along this return on the close view of the coupled cabs.
         RN.box(mm, AC, *sorted((x, x+s*.009)), y(x)-.019, y(x)+.002, z0+.008, z1-.008)
         RN.box(mm, METAL, *sorted((x, x+s*.003)), y(x)-.025, y(x)-.019, z0+.008, z1-.008)
-        # 31607, overhead: four columns per shoulder. Two outer columns
-        # have longer openings at each end of the bank.
+        # Photo 51: eighteen rows in three groups of six. On the two
+        # outboard columns, rows 1-4 and 14-17 open into longer cut-outs.
+        columns = []
         for i in range(4):
-            a = .445+i*.064
-            xx = D.subspan(xs, *sorted((s*a, s*(a+.048))))
-            sections = [(j, j+1) for j in range(20)] if i < 2 else (
-                [(0, 4)] + [(j, j+1) for j in range(4, 16)] + [(16, 20)])
-            for j, k in sections:
-                D.ribbon(mm, METAL, y, xx, z(1.248+j*.068), z(1.229+k*.068), .004)
+            a = .446+i*.060
+            sections = [(j, j+1) for j in range(18)] if i < 2 else (
+                [(0, 4)] + [(j, j+1) for j in range(4, 13)] + [(13, 17), (17, 18)])
+            rows = [(1.390+j*.066+(j//6)*.008, 1.438+(k-1)*.066+((k-1)//6)*.008)
+                    for j, k in sections]
+            columns.append((a, a+.045, rows))
+        D.perforated(mm, (AC, METAL, DARK), y, xs[-7:], s, columns, 0, AC_LEN, z, .017)
         # Upstand by the service flange. Three fasteners along each housing.
         xx = D.subspan(xs, *sorted((s*.714, s*.729)))
         D.ribbon(mm, METAL, y, xx, z0+.04, z1-.04, .003)
@@ -133,7 +133,7 @@ def air_conditioner(part, zc, slots):
         RN.box(mm, AC, *sorted((s*.573, s*.591)), y(.60)-.002, y(.56)+.011,
                *sorted((z(.47), z(.60))), skip=('-y',))
     for u in (.026, 1.105, AC_LEN-.026):
-        D.ribbon(mm, METAL, y, xs, z(u-.009), z(u+.009), .004)
+        D.ribbon(mm, METAL, y, xs, z(u-.009), z(u+.009), .006)
     return mm.tris
 
 
