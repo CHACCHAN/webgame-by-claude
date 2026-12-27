@@ -28,9 +28,9 @@ docker compose down
 
 ## 2. エディタとゲームの境界
 
-[.devcontainer/Dockerfile](../../.devcontainer/Dockerfile) は Debian 13 slim に Docker CLI、Compose、Buildx、Git、証明書、プロセス確認に必要な基本コマンドを置く。エディタのユーザーは `vscode`。起動スクリプトがソケットのグループ ID に合わせる。アプリのランタイム、DB、ブラウザ、Blender をエディタに導入する処理はない。
+[devcontainer.json](../../.devcontainer/devcontainer.json) は公式の Debian 13 ベースイメージ（`mcr.microsoft.com/devcontainers/base:trixie`）を直接指定し、`my-assets:latest`（依存として `docker-outside-of-docker:1` を含む）と `agents:latest`（Blender 5.2.3 有効）の Feature を組み込む。エディタのユーザーは `vscode` で、Docker CLI・Compose・Buildx とソケット権限の調整は `docker-outside-of-docker` Feature が行う。
 
-[devcontainer.json](../../.devcontainer/devcontainer.json) はワークスペースと Docker ソケットを bind マウントする。ホストの実パスを `TOUGE_WORKSPACE_HOST` で Compose に渡す。パスの解決は [Docker デーモン側](https://docs.docker.com/engine/storage/bind-mounts/) で行うため、エディタ内の `/webgame-by-claude` をホストパスとして固定しない。ソケットは [ホストを管理できる権限](https://docs.docker.com/engine/install/linux-postinstall/) を持つ。信頼する作業場所でのみ使い、ソケットの権限を緩めない。
+また、ワークスペースを bind マウントし、ホストの実パスを `TOUGE_WORKSPACE_HOST` で Compose に渡す。パスの解決は [Docker デーモン側](https://docs.docker.com/engine/storage/bind-mounts/) で行うため、エディタ内の `/webgame-by-claude` をホストパスとして固定しない。ソケットは [ホストを管理できる権限](https://docs.docker.com/engine/install/linux-postinstall/) を持つ。信頼する作業場所でのみ使い、ソケットの権限を緩めない。
 
 [ルートの Dockerfile](../../Dockerfile) と [compose.yaml](../../compose.yaml) がゲームとツールを提供する。開発用ネットワーク上でサービス名を解決する。
 

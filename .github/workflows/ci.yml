@@ -59,7 +59,6 @@ jobs:
           bash -n docker/rootfs/usr/local/bin/entrypoint.sh
           bash -n docker/rootfs/usr/local/bin/backup-once.sh
           bash -n docker/dev/check-game.sh
-          sh -n .devcontainer/connect-docker.sh
           sh -n docker/dev/prepare-data.sh
           sh -n docker/dev/import-reports.sh
           sh -n docker/rootfs/usr/local/bin/tts-fetch.sh

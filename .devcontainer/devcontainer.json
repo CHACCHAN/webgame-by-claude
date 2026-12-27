@@ -1,19 +1,51 @@
 {
-  "name": "TOUGE NOCTURNE · Docker CLI",
-  "build": { "dockerfile": "Dockerfile", "context": "." },
-  "workspaceFolder": "/webgame-by-claude",
-  "workspaceMount": "source=${localWorkspaceFolder},target=/webgame-by-claude,type=bind",
-  "mounts": ["source=/var/run/docker.sock,target=/var/run/docker.sock,type=bind"],
-  "containerEnv": { "TOUGE_WORKSPACE_HOST": "${localWorkspaceFolder}" },
-  "overrideCommand": false,
-  "postStartCommand": ["sh", "-ec", "for i in 1 2 3 4 5 6 7 8 9 10; do test ! -e /run/docker-cli-ready || exit 0; sleep 1; done; exit 1"],
-  "waitFor": "postStartCommand",
+  "name": "TOUGE NOCTURNE Dev",
   "remoteUser": "vscode",
   "updateRemoteUserUID": true,
+  "image": "mcr.microsoft.com/devcontainers/base:trixie",
+  "features": {
+    "ghcr.io/chacchan/devcontainer-features/my-assets:latest": {},
+    "ghcr.io/chacchan/devcontainer-features/agents:latest": {
+      "blender": true,
+      "blenderVersion": "5.2.3"
+    }
+  },
+  "workspaceFolder": "/${localWorkspaceFolderBasename}",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/${localWorkspaceFolderBasename},type=bind,consistency=cached",
+  "containerEnv": {
+    "DISABLE_AUTOUPDATER": "1",
+    "TOUGE_WORKSPACE_HOST": "${localWorkspaceFolder}"
+  },
   "customizations": {
     "vscode": {
-      "extensions": ["editorconfig.editorconfig", "yzhang.markdown-all-in-one", "bierner.markdown-mermaid", "anthropic.claude-code"],
+      "extensions": [
+        "oven.bun-vscode",
+        "Prisma.prisma",
+        "ms-python.python",
+        "redhat.vscode-yaml",
+        "ms-kubernetes-tools.vscode-kubernetes-tools",
+        "eamodio.gitlens",
+        "mhutchie.git-graph",
+        "usernamehw.errorlens",
+        "editorconfig.editorconfig",
+        "streetsidesoftware.code-spell-checker",
+        "timonwong.shellcheck",
+        "foxundermoon.shell-format",
+        "mikestead.dotenv",
+        "pkief.material-icon-theme",
+        "yzhang.markdown-all-in-one",
+        "bierner.markdown-mermaid",
+        "anthropic.claude-code"
+      ],
       "settings": {
+        "editor.tabSize": 2,
+        "[yaml]": {
+          "editor.defaultFormatter": "redhat.vscode-yaml",
+          "editor.tabSize": 2
+        },
+        "terminal.integrated.defaultProfile.linux": "bash",
+        "workbench.iconTheme": "material-icon-theme",
+        "explorer.compactFolders": false,
         "files.watcherExclude": {
           "**/node_modules/**": true,
           "**/.claude/**": true,
