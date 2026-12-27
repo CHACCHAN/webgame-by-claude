@@ -4,6 +4,7 @@
 set -eu
 umask 077
 cd /data
+if [ -L postgres ]; then echo "Expected a PostgreSQL directory." >&2; exit 1; fi
 if [ -s postgres/PG_VERSION ] && [ "$(cat postgres/PG_VERSION)" != 16 ]; then
     echo 'Expected PostgreSQL 16. Back up and upgrade the cluster before using this stack.' >&2
     exit 1
@@ -12,6 +13,12 @@ for dir in secrets api-modules web-modules e2e-modules bun-cache generated dist 
     if [ -L "$dir" ]; then echo "Unexpected symlink in data directory: $dir" >&2; exit 1; fi
     mkdir -p "$dir"
     chown "$DEV_UID:$DEV_GID" "$dir"
+done
+for file in secrets/db-password secrets/realtime-key secrets/realtime-secret; do
+    if [ -L "$file" ] || { [ -e "$file" ] && [ ! -f "$file" ]; }; then
+        echo "Expected a regular credentials file." >&2
+        exit 1
+    fi
 done
 if [ ! -s secrets/db-password ]; then
     # Existing installations used the development role's name as its initial

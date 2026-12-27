@@ -5019,3 +5019,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - Bun コンテナで traffic-models、traffic-wrap wrap、traffic-trains を実行。車 9 台合計 1,421,668 B、再生成の --check 一致。電車の屋上・側面の画像と窓マスクを実見。
 - Vitest（Bun 上）で車両・街・列車 16 ファイル 194 件通過。統合ビルドの実描画は後で確認する。
+
+## 2026-12-27　Astra　開発用データの継承
+
+- 従来と同じプロジェクト名 touge-nocturne-dev と db サービスにして PostgreSQL 16 の保存先を継続。初回だけ一般ユーザーで旧 backend/storage/app/desk の報告・処理済み記録をコピー。元ファイルの削除、既存の同名ファイルの上書きはしない。
+- 実開発 DB は読み取り専用のメタデータ照会で public テーブル 0 を確認。再起動や書き込みはしていない。隔離 Compose の再ビルド・DB と API の正常性、全マウントが bind、模擬記録のコピー・権限・上書き防止・リンク除外・再実行を確認。
