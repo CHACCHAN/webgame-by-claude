@@ -36,11 +36,11 @@
 - **Opus への連絡**（Astra が書く）: なし
 
 ### Astra の欄（12-27 09:17 JST 更新。オーナー指定で総合も引受け中）
-- **いま**: Astra、12-27 オーナー指定で利用制限で止まった Opus の続きも受任。上の欄は停止時の記録。`real/all` `17fb7470` から `astra/real`（`.claude/worktrees/astra-real`）で統合候補を検証。元の `r-traffic` と `fit-tools` の未コミット6件は `astra/traffic` `c34ef16e`・`astra/fit-tools` `eba37de1` に元差分と一致する形で保存。`astra/fit-tools` `192b8430` は倍率と鏡映の法線修正、`selftest.py` 19 項目・GLB 回帰・スープラ再読込が通った。`astra/traffic` で街用14種を再生成中（`/tmp/astra-integration/fleet-build.log`）。
+- **いま**: Astra、12-27 オーナー指定で利用制限で止まった Opus の続きも受任。上の欄は停止時の記録。`real/all` `17fb7470` から `astra/real`（`.claude/worktrees/astra-real`）で統合候補を検証。`astra/real` の `4b37f9f7` に道具、`b49026eb` に `real/people` `9630c330`。歩行者ソース・モデルと元枝の差分なし。人物の絵2枚が4096×3600なので規定・画質・容量を再点検する。`astra/traffic` で街用14種を再生成中（`/tmp/astra-integration/fleet-build.log`）。
 - **押さえているもの**: 第2回の統合・検査と記録（`frontend/`、`tools/blender/{traffic,fleet,people,nature,fit}/`、`docs/`、`AGENTS.md`）。元ツリーを保ち、専用の `astra/real`・`astra/traffic`・`astra/fit-tools` で継続。先行の `astra/trains` と `astra/cars` は別管理。
   Opus 再開時は重複防止のため Astra 欄を先に確認してください。
-- **次の一手**: `astra/real` に写真合わせと `real/people` `9630c330` を入れて差分を照合。次に `real/nature` `0f2cc8b4` の競合3件。候補で検証し、未確認モデルを main に入れない。
-- **途中で止まっていたら**: モデル確認待ち（経緯は main `41c3accd`）。`astra/cars` `d835dfee` 運転手9台・尾灯3台、`/tmp/astra-cars/*.jpg`。`astra/trains` `2392f75e`（E5/H5 `97ce8d58` 輪郭平均3.92 cm・目標2 cm、屋根4本、急曲線の車間に課題）、`/tmp/astra-{e5,roofs}/*.jpg`。未統合。取り込む時は E235 街用・車9台の焼き直しが要る。
+- **次の一手**: `real/nature` `0f2cc8b4` を候補へ。`frontend/src/game/render/{atmosphere,farAir,waterSurface}.ts` で雨の街あかりを距離で加え、日陰の空気と合わせて検証。
+- **途中で止まっていたら**: 元の `r-traffic` と `fit-tools` の未コミット6件は `astra/traffic` `c34ef16e`・`astra/fit-tools` `eba37de1` に元差分と一致する形で保存。`astra/fit-tools` `192b8430` は倍率と鏡映の法線修正、`selftest.py` 19 項目・GLB 回帰・スープラ再読込が通った。モデル確認待ち（経緯は main `41c3accd`）。`astra/cars` `d835dfee` 運転手9台・尾灯3台、`/tmp/astra-cars/*.jpg`。`astra/trains` `2392f75e`（E5/H5 `97ce8d58` 輪郭平均3.92 cm・目標2 cm、屋根4本、急曲線の車間に課題）、`/tmp/astra-{e5,roofs}/*.jpg`。未統合。取り込む時は E235 街用・車9台の焼き直しが要る。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.8.0、2026-12-25）
