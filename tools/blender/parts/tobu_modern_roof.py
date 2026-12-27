@@ -216,6 +216,18 @@ def _banks_90000(mm, y, xs, side, length, fan):
                     [(x+side*.004, y(x+side*.004)+.006, t) for t in (a, b)], (x, 3.4, fan))
 
 
+def _bars_90000(mm, y, side):
+    # Two short bars bridging the space between the seams. The two
+    # visible lengths differ by 14 mm. Assume equal bent handles and
+    # mirror the near side. See fitdata/tobu/lid90000.py.
+    bends = [(-.087, -.006), (-.087, .018), (-.074, .031),
+             (.074, .031), (.087, .018), (.087, -.006)]
+    for at in (.55, .83):
+        x = side*at
+        RN.tube(mm, METAL, [(x, y(x)+h, z) for z, h in bends], .009,
+                seg=8, n0=(1, 0, 0), caps=(False, False))
+
+
 def _central_ac(mm, style):
     w, length, top, drop = CASES[style]
     # 51001 and 83505: two fans separated by a broad hatch. The 90000
@@ -248,7 +260,7 @@ def _central_ac(mm, style):
             h = base+.033 if style == '90000' else roof_y(u)+.066
             RN.cyl(mm, METAL, (u, h, z), (u, h, z+s*.008), .011, seg=8, caps=(False, True))
         # Flange at the end plate, plus the join of the two service panels.
-        seam = {'50000': .990, '80000': 1.10, '90000': .075}[style]
+        seam = {'50000': .990, '80000': 1.10, '90000': .115}[style]
         for at in (length-.185, seam):
             ze = s*at
             D.cover_joint(mm, AC, y, xs, ze)
@@ -265,10 +277,7 @@ def _central_ac(mm, style):
         RN.box(mm, AC, *sorted((s*(w-.005), s*(w+.012))), y(w)-.012, y(w)+.006,
                -length+.013, length-.013)
         if style == '90000':
-            # Two recessed catches on the transverse seam.
-            xx = D.subspan(xs, *sorted((s*.700, s*.840)))
-            D.ribbon(mm, METAL, y, xx, -.058, .058, .004)
-            D.ribbon(mm, AC, y, xx, -.036, .016, .013)
+            _bars_90000(mm, y, s)
         if style == '80000':
             _banks_80000(mm, y, xs, s, length, fans)
         elif style == '90000':

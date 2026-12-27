@@ -6,7 +6,7 @@ and shadows all affect this test. This measures visibility, not accuracy.
 Run in models: OPENBLAS_NUM_THREADS=1 python3 -B seams.py ROOT/game-final ...
 """
 from pathlib import Path
-import sys
+import argparse
 
 import numpy as np
 from PIL import Image
@@ -18,7 +18,7 @@ LIDS = {
     '30000': (.83, 4.039, .158, (.14, -5.105)),
     '50000': (.90, 4.041, .166, (-1.23, .75)),
     '80000': (.865, 4.056, .261, (-1.10, 1.10)),
-    '90000': (.94, 4.0993, .238, (-1.055, -.905)),
+    '90000': (.94, 4.0993, .238, (-1.095, -.865)),
 }
 CAMERAS = {
     'chase': ([0., 7.5, -8.1], [0., 3.68, 1.]),
@@ -61,9 +61,11 @@ def contrast(image, series, z, view):
     return light-values[:, 3:8].min(1)
 
 
-def measure(path):
+def measure(path, narrow=False):
     print(path, 'series view Z columns visible(%) longest_gap(px) median std')
     for series, (_, _, _, joints) in LIDS.items():
+        if narrow and series == '90000':
+            joints = (-1.055, -.905)
         for view in CAMERAS:
             with Image.open(path/series/f'edwards-dawn-{view}.jpg') as source:
                 assert source.size == (1920, 1080)
@@ -78,7 +80,9 @@ def measure(path):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) < 2:
-        raise SystemExit('Specify at least one directory of stills')
-    for arg in sys.argv[1:]:
-        measure(Path(arg))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('path', nargs='+', type=Path)
+    parser.add_argument('--narrow', action='store_true', help='90000 before 230 mm spacing (69b04e39)')
+    args = parser.parse_args()
+    for path in args.path:
+        measure(path, args.narrow)
