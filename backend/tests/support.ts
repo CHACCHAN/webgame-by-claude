@@ -1,42 +1,15 @@
 import { Relay } from '../src/realtime'
 import { afterAll, beforeEach, expect } from 'bun:test'
-import { readdir } from 'node:fs/promises'
-import { Client } from 'pg'
+import { testDatabase } from './database'
 import { createApp } from '../src/app'
 import { settings } from '../src/config'
-import { database, type Database } from '../src/database'
-import { databaseUrl } from '../src/database-url'
+import type { Database } from '../src/database'
 import type { Services } from '../src/http'
 
 /** Each file gets a completely new database. No test fixture touches the configured game database. */
 export async function isolatedDatabase() {
-  if (!['local', 'testing'].includes(process.env.APP_ENV ?? '')) throw Error('Use the development or test stack.')
-  const name = 'touge_test_' + crypto.randomUUID().replaceAll('-', '')
-  const url = new URL(databaseUrl())
-  url.pathname = '/postgres'
-  const admin = new Client({ connectionString: url.href })
-  await admin.connect()
-  await admin.query('CREATE DATABASE ' + name)
-  url.pathname = '/' + name
-  const db = database(url.href)
-  afterAll(async () => {
-    await db.$disconnect()
-    try {
-      await admin.query('DROP DATABASE ' + name)
-    } finally {
-      await admin.end()
-    }
-  })
-  const migration = new Client({ connectionString: url.href })
-  await migration.connect()
-  try {
-    const dirs = await readdir('prisma/migrations', { withFileTypes: true })
-    for (const dir of dirs.filter(d => d.isDirectory()).map(d => d.name).sort()) {
-      await migration.query(await Bun.file('prisma/migrations/' + dir + '/migration.sql').text())
-    }
-  } finally {
-    await migration.end()
-  }
+  const { db, dispose } = await testDatabase()
+  afterAll(dispose)
   beforeEach(async () => {
     await db.$executeRaw`TRUNCATE players, roam_worlds, runtime_entries RESTART IDENTITY CASCADE`
   })
