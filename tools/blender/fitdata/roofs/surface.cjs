@@ -78,7 +78,14 @@ function roofScan({ radius, centres = [], along, across } = {}) {
     assert.equal(faults.length, 0, label + ' / ' + faults.join(', '));
     return minimum;
   }
-  return { add, check };
+  // Nearest vertical ray to the requested point in the local car frame.
+  // Use an integer number of grid steps between neighbouring queries.
+  function heightAt(x, z) {
+    const col = Math.round((x-x0)*scale), row = Math.round((z-z0)*scale);
+    assert(col >= 0 && col < width && row >= 0 && row < height, 'outside roof scan');
+    return top[row*width+col];
+  }
+  return { add, check, heightAt, step: 1/scale };
 }
 
 // Compare each material on each carriage in world coordinates. The optimizer
