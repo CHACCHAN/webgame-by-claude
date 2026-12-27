@@ -251,6 +251,8 @@ export function nearWall(look: WallLook) {
   const CL = cladTable(set), grime = set.at(SURFACES[SURFACES.length - 1]);
   // the rooms' picture: how many rows it has, in which the offices and the homes begin, how wide an office is and how high (px)
   const upper = full ? set.upper : null, pictures = upper ?? rooms, rows = upper ? 4 : ROOM_ROWS, first = upper ? [0, 2] : [4, 6], wide = ((pictures.image as { width?: number } | undefined)?.width ?? 2048) / 4, tall = wide / 2;
+  // The restaurant picture stays in the shop atlas. Its cells are smaller than the upper-floor ones.
+  const dinerHeight = ((rooms.image as { width?: number } | undefined)?.width ?? 2048) / 8;
 
   return (q: WallIn, o: WallOut) => {
     const { u, v, L, H, front, seed, pu, pv, d, ray, nor, dx, dy } = q, { albedo, rough, emit, metal, slope, open, sunny, glass, mirror, sheeting } = o;
@@ -466,12 +468,13 @@ export function nearWall(look: WallLook) {
       const spot: N = intoRoom(vec2(rx, gy), d, vec3(span, h, mix(mix(float(4), float(8), office), float(5.5), diner))).toVar();
       spot.x.assign(mix(spot.x, float(1).sub(spot.x), diner.mul(dines.turned)));
       const large: N = max(office, diner), across: N = mix(float(8), float(4), large), at0: N = vec2(fract(which.div(across)), mix(float(first[1]), float(first[0]), office).add(floor(which.div(across))).div(rows));
-      const cw: N = mix(float(wide / 2), float(wide), large), lod: N = max(log2(max(pu.div(span).mul(cw), pv.div(h).mul(tall))).sub(0.3), 0).toVar();
-      spot.assign(inCell(spot, lod, cw, float(tall)));
+      const ch: N = upper ? mix(float(tall), float(dinerHeight), diner).toVar() : float(tall), cw: N = ch.mul(large.add(1));
+      const lod: N = max(log2(max(pu.div(span).mul(cw), pv.div(h).mul(ch))).sub(0.3), 0).toVar();
+      spot.assign(inCell(spot, lod, cw, ch));
       const shot: N = (texture(pictures, vec2(at0.x.add(spot.x.div(across)), float(1).sub(at0.y).sub(float(1).sub(spot.y).div(rows)))) as N).level(lod).rgb.toVar();
       // (the places to eat are among the shops' pictures: those are in the one of the usual size only)
       If(diner.greaterThan(0.5), () => {
-        shot.assign((texture(rooms, vec2(dines.corner.x.add(spot.x.div(4)), float(1).sub(dines.corner.y).sub(float(1).sub(spot.y).div(ROOM_ROWS)))) as N).level(upper ? max(lod.sub(1), 0) : lod).rgb);
+        shot.assign((texture(rooms, vec2(dines.corner.x.add(spot.x.div(4)), float(1).sub(dines.corner.y).sub(float(1).sub(spot.y).div(ROOM_ROWS)))) as N).level(lod).rgb);
       });
       const picture: N = shine(shot).toVar();
       // (by day hardly any light comes out through glass blocks)
