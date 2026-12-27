@@ -66,8 +66,9 @@ async function stills(page, out, id, software) {
   const audit = await page.evaluate(require('./loaded.cjs'), id);
   console.log('MODEL_AUDIT', JSON.stringify(audit));
   if (!audit.ok) throw Error('Wrong train, sign or drawing buffer: '+id);
+  const cameras = {};
   for (const [name, from, at] of require('./views.json')) {
-    await page.evaluate(async ([from, at]) => {
+    cameras[name] = await page.evaluate(async ([from, at]) => {
       const g = window.__game, V = g.camera.position.constructor;
       function point([kind, car, x, y, z]) {
         if (kind !== 't') throw Error('Expected a carriage-local point');
@@ -75,11 +76,22 @@ async function stills(page, out, id, software) {
       }
       g.spy = { from: point(from), at: point(at) };
       for (let i=0; i<4; i++) await new Promise(requestAnimationFrame);
+      // Preserve the actual projection, including the car's roll and final
+      // field of view. Matrix4.toArray() stores columns, not rows.
+      const camera = g.camera, cab = g.player.visual.rig.train.cars[0];
+      camera.updateMatrixWorld();
+      const aim = g.spy.at.clone().project(camera);
+      const matrix = camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse)
+        .multiply(cab.matrixWorld).toArray();
+      if (!matrix.every(Number.isFinite) || !(camera.position.distanceTo(g.spy.from) < .001) ||
+          !(Math.hypot(aim.x, aim.y) < .001)) throw Error('Inspection camera missed its target');
+      return { fov: camera.fov, matrix, backend: g.renderer.backend.constructor.name };
     }, [from, at]);
     const file = path.join(dir, 'edwards-dawn-'+name+'.jpg');
     await page.screenshot({ path:file, type:'jpeg', quality:95, timeout:software ? 180000 : 30000 });
     console.log(file);
   }
+  fs.writeFileSync(path.join(dir, 'edwards-dawn.json'), JSON.stringify({ id, cameras }, null, 2)+'\n');
 }
 
 async function run(out, ids) {
