@@ -280,8 +280,14 @@ function checkWell80000(station, points, label) {
       const floor = .424/Math.hypot(x,z), mid = (top+floor)/2;
       const h = 4.052-.261*(x*top/.865)**2;
       point(x*top, h, z*top, 'tg_frame');
-      point(x*floor, 3.883, z*floor, 'tmr_ac');
-      for (const mat of ['tg_frame','tmr_ac']) point(x*mid, (h+3.883)/2, z*mid, mat);
+      point(x*mid, (h+3.883)/2, z*mid, 'tg_frame');
+      // The lower four segments across the centre stay matte.
+      // Both finishes meet at the two ends of this section.
+      if (Math.abs(i) <= 2) point(x*floor, 3.883, z*floor, 'tg_frame');
+      if (Math.abs(i) >= 2) {
+        point(x*mid, (h+3.883)/2, z*mid, 'tmr_ac');
+        point(x*floor, 3.883, z*floor, 'tmr_ac');
+      }
     }
   }
 }

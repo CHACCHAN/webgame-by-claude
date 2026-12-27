@@ -520,12 +520,19 @@ def fan(mm, mats, y, xs, z, radius, style):
     # it the same broad highlight as above ran over the darker blades.
     bottom = ring(well, 0, True)
     if style == '80000':
-        # The centre of 83505's guard is lighter than an all-matte well.
-        # Carry the light backing up to meet the dull collar halfway
-        # down the taper. The boundary and both finishes are estimates.
+        # A bright lining all round shows as a white arc behind the
+        # middle slots. Carry the matte collar to the floor across the
+        # upright middle third of each side. The four corners, folded
+        # inwards to meet the round fan, keep the lighter lower finish.
+        # The division and both finishes are estimates for 83505.
         middle = [tuple((p+q)*.5 for p, q in zip(a, b)) for a, b in zip(prev, bottom)]
         lining(prev, middle, 'tg_frame')
-        lining(middle, bottom, AC)
+        side = len(quarter)
+        third = side//3
+        for start in range(0, len(edge), side):
+            for a, b, mat in ((0, third, AC), (third, side-third, 'tg_frame'), (side-third, side, AC)):
+                span = slice(start+a, start+b+1)
+                lining(middle[span], bottom[span], mat)
     else:
         lining(prev, bottom, 'tu_body')
     # Close on the actual lower polygon. A separate 64-gon left a slit
