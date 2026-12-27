@@ -1,0 +1,193 @@
+// Run from frontend with node ../tools/blender/fitdata/jr-roofs/check.cjs BASELINE_DIR.
+// Measure the actual decoded delivery geometry, including the node quantisation transform.
+const { statSync } = require('node:fs');
+const { createRequire } = require('node:module');
+const { resolve } = require('node:path');
+const assert = require('node:assert/strict');
+const { match, roofScan } = require('../roofs/surface.cjs');
+const fromClient = createRequire(resolve('package.json'));
+const { NodeIO } = fromClient('@gltf-transform/core');
+const { ALL_EXTENSIONS } = fromClient('@gltf-transform/extensions');
+const { MeshoptDecoder } = fromClient('meshoptimizer');
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+
+// Count disconnected depressions in the top of the delivered sheet. A 4 mm grid
+// resolves the narrow strips between adjacent holes. The end ribs, bright lid
+// and the plates between fields should all be at least 15 mm above the liner.
+function openings(scan, centre, direction, unit, x1, x2, low, high, sign) {
+  const { heightAt, step } = scan;
+  const width = Math.ceil((x2-x1)/step), height = Math.ceil((high-low)/step);
+  const data = new Uint8Array((width+2)*(height+2)), stride = width+2;
+  for (let i=0; i<width; i++) {
+    const x = sign*(x1+step*i);
+    const level = unit.top - .008 - unit.drop*(x/unit.half)**2;
+    for (let j=0; j<height; j++) {
+      const y = heightAt(x, centre+direction*(low+step*j));
+      if (level-y < .014) continue;
+      assert(level-y < .027, 'missing liner at ' + [x, low+step*j, y]);
+      data[(j+1)*stride+i+1] = 1;
+    }
+  }
+  let count = 0;
+  const stack = [];
+  for (let k=stride+1; k<data.length-stride; k++) {
+    if (!data[k]) continue;
+    stack.push(k);
+    data[k] = 0;
+    let size = 0;
+    while (stack.length) {
+      const p = stack.pop();
+      size++;
+      for (const q of [p-1,p+1,p-stride,p+stride]) {
+        if (data[q]) { stack.push(q); data[q] = 0; }
+      }
+    }
+    assert(size >= 8, 'fragment of a vent, area = ' + size + ' samples');
+    count++;
+  }
+  return count;
+}
+
+const coolers = {
+  short: { length: 3.30, half: 1.04, top: 4.0515, drop: .249, low: -.055, vents: 110, shoulder: 312 },
+  old: { length: 3.34, half: 1.00, top: 4.086, drop: .267, low: .203, vents: 110, shoulder: 256 },
+  long: { length: 4.092, half: 1.07, top: 4.0165, drop: .259, low: .146, vents: 168, shoulder: 130 },
+};
+
+function profile(series, car, id) {
+  const motor = car === 1, direction = motor ? 1 : -1;
+  const old = series === 'jr209', wide = series === 'e233';
+  const long = wide || /-(kinkou|tozai)$/.test(id);
+  const unit = long ? { ...coolers.long, top: wide ? 4.0165 : 4.0515 } : old ? coolers.old : coolers.short;
+  const pitch = wide ? .081 : old ? .070 : .076;
+  const centre = direction*(long ? .81 : old ? .40 : motor ? .44 : .46);
+  const ends = [centre-unit.length/2, centre+unit.length/2];
+  const stations = [], aerials = [];
+  const expected = motor ? [] : id === 'e233-saikyo' ? [8.70, 5.63, 4.96, 3.60, ...(car===2?[-6.26]:[])] :
+    wide ? [8.70, 5.63] : old ? [8.77] : id === 'e231-kinkou' ? [7.96] : id === 'e231-tozai' ? [4.94] : [8.36];
+  let scan;
+  return {
+    surface(positions, indices, mat) {
+      scan ??= roofScan();
+      scan.add(positions, indices, mat);
+    },
+    point(x, y, z, mat) {
+      if (mat === 'er_ac' && Math.abs(x) < .003 && Math.abs(y-unit.top+.008) < .003)
+        stations.push(z);
+      if (!motor && mat === 'er_light' && y > 3.83 && Math.abs(z) > 3.33) aerials.push(z);
+    },
+    check(file) {
+      const label = file+' car'+car;
+      for (const z of ends)
+        assert(stations.some(u => Math.abs(u-z)<.003), label+' missing AC end '+z);
+      for (const z of expected)
+        assert(aerials.some(u => Math.abs(u-z)<.003), label+' missing aerial '+z);
+      for (const u of aerials)
+        assert(expected.some(z => Math.abs(u-z)<.077), label+' unexpected aerial '+u);
+      scan.check(label);
+      for (let i=-13; i<=13; i++) {
+        // Count all ribs at two cross sections outside the equipment pads.
+        for (const z of [-4.31, 4.31]) {
+          const x = i*pitch;
+          const h = scan.heightAt(x, z) - (scan.heightAt(x-.029, z)+scan.heightAt(x+.029, z))/2;
+          assert(h > .007 && h < .014, label+' rib '+[i,z]+' height '+h);
+        }
+      }
+      const count = (x1, x2, sign) => openings(scan, centre, direction, unit, x1, x2, unit.low, unit.length/2-.048, sign);
+      for (const sign of [-1,1]) {
+        assert.equal(count(0, .444, sign), unit.vents, label+' central slots '+sign);
+        assert.equal(count(.448, old ? .842 : .878, sign), unit.shoulder, label+' shoulder slots '+sign);
+      }
+      return 2*(unit.vents+unit.shoulder);
+    }
+  };
+}
+
+async function measure(path, id, candidate = false) {
+  const series = id.split('-')[0];
+  const root = (await io.read(path)).getRoot();
+  const nodes = root.listNodes();
+  const materials = [new Set(), new Set(), new Set()];
+  let triangles = 0;
+  const peak = [-Infinity, -Infinity, -Infinity];
+  const skin = [-Infinity, -Infinity, -Infinity];
+  let contact = -Infinity;
+  const outside = new Map();
+  const profiles = [0, 1, 2].map(i => profile(series, i, id));
+  for (const node of nodes) {
+    const mesh = node.getMesh();
+    if (!mesh) continue;
+    const name = node.getName(), i = Number(name[3]);
+    const m = node.getWorldMatrix();
+    for (const part of mesh.listPrimitives()) {
+      const material = part.getMaterial().getName();
+      materials[i].add(material);
+      triangles += part.getIndices().getCount()/3;
+      const id = name + '/' + material;
+      const pos = part.getAttribute('POSITION');
+      const localPoints = candidate ? new Float32Array(pos.getCount()*3) : null;
+      const point = [];
+      for (let j = 0; j < pos.getCount(); j++) {
+        const [x, y, z] = pos.getElement(j, point);
+        const side = m[0]*x + m[4]*y + m[8]*z + m[12];
+        const up = m[1]*x + m[5]*y + m[9]*z + m[13];
+        const station = m[2]*x + m[6]*y + m[10]*z + m[14];
+        assert(Number.isFinite(side+up+station), path);
+        const local = (station+20*i) * (i === 2 ? -1 : 1);
+        const along = Math.abs(local);
+        if (candidate) {
+          localPoints[j*3] = i === 2 ? -side : side;
+          localPoints[j*3+1] = up;
+          localPoints[j*3+2] = local;
+        }
+        if (candidate && up > 3.42) profiles[i].point(localPoints[j*3], up, local, material);
+        if (along < 3.6) peak[i] = Math.max(peak[i], up);
+        if (material.endsWith('_roof') && along < 7 && Math.abs(side) < .01)
+          skin[i] = Math.max(skin[i], up);
+        if (i === 1) contact = Math.max(contact, up);
+        // Include the whole lamp and the exposed collector in the comparison.
+        const light = name.endsWith('_em') || /_(head|tail|lamp|sidelamp|led)$/.test(material);
+        if (up < 3.415 || up > 4.10 || light) {
+          if (!outside.has(id)) outside.set(id, []);
+          outside.get(id).push([side, up, station]);
+        }
+      }
+      if (candidate) profiles[i].surface(localPoints, part.getIndices().getArray(), material);
+    }
+  }
+  const holes = candidate ? profiles.map(p => p.check(path)) : [];
+  const textures = root.listTextures().map(t => Buffer.from(t.getImage())).sort(Buffer.compare);
+  return { peak, skin, contact, outside, triangles, textures, holes,
+    nodes: nodes.map(n => n.getName()).sort(),
+    materials: materials.map(names => [...names].sort()),
+    bytes: statSync(path).size,
+  };
+}
+
+(async () => {
+  await MeshoptDecoder.ready;
+  const crowns = { e231: 4.0515, e233: 4.0165, jr209: 4.086 };
+  const roof = { e231: 3.655, e233: 3.620, jr209: 3.670 };
+  const mm = h => (1000*h).toFixed(1);
+  const ids = ['e231','e231-sobu','e231-joban','e231-kinkou','e231-tozai',
+    'e233','e233-keihin','e233-keiyo','e233-saikyo','jr209','jr209-nambu'];
+  for (const id of process.argv.length > 3 ? process.argv.slice(3) : ids) {
+    const file = id + '.glb', series = id.split('-')[0];
+    const old = await measure(resolve(process.argv[2], file), id);
+    const next = await measure(resolve('public/models/trains', file), id, true);
+    const { peak, skin, contact, outside, triangles, bytes, materials, textures, holes } = next;
+    console.log(file, 'mm', skin.map(mm), 'AC', peak.map(mm), 'contact', mm(contact), 'holes', holes);
+    assert.deepEqual(next.nodes,old.nodes, file+' nodes');
+    assert.deepEqual(materials,old.materials, file+' material names');
+    assert.equal(textures.length,old.textures.length, file+' images');
+    assert(textures.every((data,i) => data.equals(old.textures[i])), file+' texture contents');
+    assert(materials.every(m => m.length <= 30), file+' materials');
+    assert(triangles <= old.triangles*1.5 && bytes <= old.bytes*1.5, file+' budget');
+    const error = Math.max(match(old.outside, outside), match(outside, old.outside));
+    assert(Math.abs(contact-old.contact) < .002, file+' pantograph');
+    assert(peak.every(h => Math.abs(h-crowns[series]) < .003), file+' crown');
+    assert(skin.every(h => Math.abs(h-roof[series]) < .003), file+' roof');
+    console.log(JSON.stringify({ file, oldTriangles: old.triangles, triangles, oldBytes: old.bytes, bytes,
+      materials: materials.map(m => m.length), textures: textures.length, errorMM: +(error*1000).toFixed(3) }));
+  }
+})();

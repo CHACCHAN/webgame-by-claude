@@ -5184,3 +5184,10 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
   `jr_roof_ac.py` の外板、各系列で異なる位置の機器とリブを組み込んだ。E233の天井を45 mm下げ、209は15 mm高くした。
   灯具、架線の高さと車体下部は変更対象外。E233の街の車両は採用時に要焼き直し。
 - 11仕様の分岐、両先頭と中間の組立計算のみ仮断面と仮の部品で確認。実際のBlender生成、表示、頂点の照合、テストは次。
+
+## 2026-12-27　Astra　JRの上面を検査する道具
+
+- `fitdata/jr-roofs/check.cjs` と `fitdata/roofs/surface.cjs`。真上から手前の高さを採り、外板の曲率を差し引いて
+  深くなった通風孔を個別に数える。模擬面の4方向で深さ21 mmの2穴を識別、7 mmの浅い模様は数えず、
+  40 mm下まで面がない場合は検出。実際のGLBの検査はこれから。
+- 東武の枝と同じ `fitdata/roofs/game.cjs` で走行も比較できるようにした。構文確認のみ。
