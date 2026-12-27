@@ -67,12 +67,12 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 19:55 UTC 更新）
+### Astra の欄（12-27 19:57 UTC 更新）
 - **担当**: Astra、main v3.9.0（3efc3496）。Opus欄は統合前。既存devcontainer.json差分を保持。枝はastra/tobu-roofs（起点fcba702b）・astra/jr-roofs（428e5313）、各.claude/worktrees/の同名末尾。モデルは絵の承認待ち、mainには入れない。
 - **両枝**: tools/blender/parts/roof_sheet.py・fitdata/roofs/{game.cjs,loaded.cjs,README.md,views.json,motion.py,review.html,check-review.js,surface.cjs,keep_normals.py}、各枝のdocs/PROGRESS.md。写真とログはmainの.devcontainer/data/review/{tobu,jr-roofs}/（Git外）。
 - **東武**: tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}・frontend/public/models/trains/tobu*.glb・docs/visuals/trains/09-tobu-roofs.jpg。
 - **環境**: Compose prepare=0、db/api/web healthy、health直・プロキシ・タイトル200、DB ok、3.9.0。Blender5.2.3、Playwrightタイトル・90000ガレージ目視。SwiftShader WebGL 2、実GPU未確認。
-- **メモリ**: WSL 7895 MiB。今回限定で/tmp/tobu-gate.sh（tools/gate/run.shの一時コピー）共通1枠、CPU 3000＋余白1300・GPU 3750＋余白1200 MiB。中画質静止画だけTOBU_STILL=1で3450＋1300（7編成の実測2890 MiB）。東武69b04e39撮影は空き最小1687・使用ピーク4083 MiB、OOMなし。
+- **メモリ**: WSL 7895 MiB。今回限定で/tmp/tobu-gate.sh（tools/gate/run.shの一時コピー）共通1枠、CPU 3000＋余白1300・GPU 3750＋余白1200 MiB。中画質静止画だけTOBU_STILL=1で3550＋1200（中間版で実測3495 MiB、合計維持、bash -n済）。東武69b04e39撮影は空き最小1687・使用ピーク4083 MiB、OOMなし。
 - **造形**: 30000は31607の肩15列と9段、50000は51001の横桟と2開口、80000は肩と妻の曲面・端幅2786 mm、90000は資料27頁の蓋23 cm・短い棒。5c8ac500で80000は長穴156個×6、90000は格子約20×35 mm。中心推定の写真との差は3.1／2.1／1.3／1.2 cm以内。80000の肩は一方の写真より約3.6 cm高い。
 - **東武の検査**: 4e9b51af、7編成21両計1,168,407三角形・22,117,536 B（各1.448／1.379倍未満）。屋根外差1.857 mm以下、継ぎ目114本と留め具162個、電車46件合格。tobu/heads-bake.state。28枚照合済。
 - **検証履歴**: tobu/0f739c84/の暗点が69b04e39/で解消（80000近接29個・走行10枚計230個→0）。90000の継ぎ目が追走で36・37%しか見えず46031fdaで折返し追加。視点修正前はauto-fov/と985d9a3d/。
@@ -85,7 +85,7 @@ docker compose ps -a
 - **蓋の縁**: 4e9b51afで追走と横35 mmは先頭車20本ずつ全列確認。副線の暗点は30000の留め具1列のみ。近接で30000・80000の各1本は端の照合に背景も入る。
 - **30000実写**: f6cea560、punches.pyで31607の写真51。留め具3個×2列は横間隔483.4〜487.5 mm。34断面で陰の半値幅26.9 mm、10断面で端からの距離46.6 mm（高さ4 mmと仮定）。 f2f73ef5で留め具と幅を合わせ、最高点と曲面を計算、90000は陰を稜線まで延長。
 - **80000**: 8c6c7ca8のguard80000.py、83505の通風部と天板の輝度比（後側）実写0.611〜0.648、網の69b04e39は0.432、4e9b51afの長穴で0.516。視点を横35 mm移した時の40 mm四方平均の差はRMS 14.01。30e34d18は奥板のみ変更、GLBはまだ。
-- **次の一手**: fixed-middle.stateで中間版を撮影中。80000の使用量3494.4 MiBに合わせ、一時ゲートの中画質静止画だけ3550＋1200に調整し合計は維持。80000の奥板を単独出力して比較。
+- **次の一手**: 69b04e39の中間版（fixed-middle.state、3系列12枚照合済）を4系列で照合後、80000を30e34d18の奥板で再変換。back-bake.stateで7編成の構成・寸法と電車5ファイルを検査。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
