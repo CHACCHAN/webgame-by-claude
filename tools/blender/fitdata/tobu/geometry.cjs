@@ -73,7 +73,11 @@ async function measure(path, series) {
         // Only the 90000 fan crown exceeds 4.10 m. Keep checking the arms
         // and collector of the pantograph at the end of the middle car.
         const fan = series === '90000' && along < 2.40 && Math.abs(side) < 1 && up < 4.112;
-        if (up < 3.33 || (up > 4.10 && !fan) || name.endsWith('_em')) {
+        // Both t9_head and t9_tail start exactly on the 3.33 m cut.
+        // Quantisation can round that edge to either side. Check the entire
+        // light, including non-emissive lenses in the body mesh.
+        const light = name.endsWith('_em') || /_(head|tail|lamp|sidelamp|led)$/.test(material);
+        if (up < 3.33 || (up > 4.10 && !fan) || light) {
           if (!outside.has(id)) outside.set(id, []);
           outside.get(id).push([side, up, station]);
         }
