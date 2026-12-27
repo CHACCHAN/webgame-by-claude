@@ -21,6 +21,7 @@ LIDS = {
     '80000': (.865, 4.056, .261, (-1.10, 1.10)),
     '90000': (.94, 4.0993, .238, (-1.095, -.865)),
 }
+NARROW = (-1.055, -.905)
 CAMERAS = {
     'chase': ([0., 7.5, -8.1], [0., 3.68, 1.]),
     'offset': ([.035, 7.5, -8.1], [.035, 3.68, 1.]),
@@ -67,6 +68,49 @@ def contrast(image, series, z, view, cameras):
     return light-values[:, 3:8].min(1)
 
 
+def summary(diff):
+    visible = diff > 15
+    marked = np.flatnonzero(np.r_[True, visible, True])
+    return round(100*visible.mean()), np.diff(marked).max()-1
+
+
+def comparison(old, new, output):
+    """The same unfiltered crops at the same zoom. In the 90000 views
+    measure both seams at their original and revised locations. Use the
+    nominal projection on both sides since the old frames lack matrices.
+    """
+    from overview import accent, labels, muted
+
+    page = Image.new('RGB', (2120, 2140), '#101820')
+    label = labels(page)
+    label(48, 34, '東武4系列　 /　点検蓋の継ぎ目', 43, bold=True)
+    label(1200, 46, 'エドワーズ　夜明け　 /　WebGL 2　中画質　 /　4倍', 27, muted)
+    for i, series in enumerate(LIDS):
+        near = series in ('50000', '80000')
+        view = 'detail' if near else 'chase'
+        y = 132+i*464
+        title = '斜め上　奥の継ぎ目' if near else (
+            '追走　中央の装置' if series == '30000' else '追走　2本の間隔を15 cmから23 cmに変更')
+        label(48, y, series+'系　 /　'+title, 28, bold=True)
+        joints = LIDS[series][-1] if series == '90000' else LIDS[series][-1][:1]
+        u, v = np.mean([project(series, z, view) for z in joints], axis=(0, 2)).round().astype(int)
+        box = (u-124, v-43, u+124, v+43)
+        for j, (path, name, colour) in enumerate([(old, '折返しを付ける前', muted), (new, '折返しを付けた後', accent)]):
+            xs = NARROW if not j and series == '90000' else joints
+            x = 48+j*1028
+            with Image.open(path/series/f'edwards-dawn-{view}.jpg') as source:
+                assert source.size == (1920, 1080)
+                image = np.asarray(source.convert('L'), dtype=np.float32)
+                crop = source.crop(box).resize((992, 344), Image.Resampling.NEAREST)
+                page.paste(crop, (x, y+87))
+            stats = [summary(contrast(image, series, z, view, None)) for z in xs]
+            text = '　・　'.join(f'{pct}%　最長 {gap} px' for pct, gap in stats)
+            label(x, y+44, name+'　 /　'+text, 26, colour)
+    label(48, 2000, '1920 × 1080 の画面で、各継ぎ目の中央 68 cm に沿って明暗差が15を超える列の割合と、15以下の区間が最長何画素続くかを比較。', 25, muted)
+    label(48, 2056, 'どちらも上下画角66°で近似。画像は同じ範囲を4倍に拡大。照り返しや粒状感、JPEGの影響も含みます。', 25, muted)
+    page.save(output)
+
+
 def measure(path, narrow=False, nominal=False):
     print(path, 'series view Z columns visible(%) longest_gap(px) median std')
     for series, (_, _, _, joints) in LIDS.items():
@@ -77,7 +121,7 @@ def measure(path, narrow=False, nominal=False):
             assert data['id'] == 'tobu'+series
             cameras = data['cameras']
         if narrow and series == '90000':
-            joints = (-1.055, -.905)
+            joints = NARROW
         for view in CAMERAS:
             if cameras is not None:
                 diff = [project(series, z, view, cameras)-project(series, z, view) for z in joints]
@@ -88,10 +132,8 @@ def measure(path, narrow=False, nominal=False):
                 image = np.asarray(source.convert('L'), dtype=np.float32)
             for z in joints:
                 diff = contrast(image, series, z, view, cameras)
-                visible = diff > 15
-                marked = np.flatnonzero(np.r_[True, visible, True])
-                longest = np.diff(marked).max()-1
-                print(series, view, z, diff.size, round(100*visible.mean()), longest,
+                share, longest = summary(diff)
+                print(series, view, z, diff.size, share, longest,
                       round(float(np.median(diff)), 1), round(float(diff.std()), 1))
 
 
@@ -100,6 +142,12 @@ if __name__ == '__main__':
     parser.add_argument('path', nargs='+', type=Path)
     parser.add_argument('--narrow', action='store_true', help='90000 before 230 mm spacing (69b04e39)')
     parser.add_argument('--nominal', action='store_true', help='assume 66 degrees and zero roll')
+    parser.add_argument('--compare', type=Path, help='save a sheet for two paths, 69b04e39 then current')
     args = parser.parse_args()
-    for path in args.path:
-        measure(path, args.narrow, args.nominal)
+    if args.compare:
+        if len(args.path) != 2 or args.narrow or args.nominal:
+            parser.error('use --compare OUTPUT.png OLD_DIR NEW_DIR')
+        comparison(*args.path, args.compare)
+    else:
+        for path in args.path:
+            measure(path, args.narrow, args.nominal)
