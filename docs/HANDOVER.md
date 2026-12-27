@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 20:50 UTC 更新）
+### Astra の欄（12-27 20:52 UTC 更新）
 - **担当**: Astra、main v3.9.0（3efc3496）。Opus欄は統合前。既存devcontainer.json差分を保持。枝はastra/tobu-roofs（起点fcba702b）・astra/jr-roofs（428e5313）、各.claude/worktrees/の同名末尾。モデルは絵の承認待ち、mainには入れない。
 - **両枝**: tools/blender/parts/roof_sheet.py・fitdata/roofs/{game.cjs,bundle.ts,loaded.cjs,README.md,views.json,motion.py,review.html,check-review.js,check-stills.cjs,surface.cjs,keep_normals.py}、各枝のdocs/PROGRESS.md。写真とログはmainの.devcontainer/data/review/{tobu,jr-roofs}/（Git外）。
 - **東武**: tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}・frontend/public/models/trains/tobu*.glb・docs/visuals/trains/09-tobu-roofs.jpg。
@@ -79,12 +79,12 @@ docker compose ps -a
 - **Opusへ**: 90000連結部の横縞は影の影響。94777cee、夜明けedwards中WebGL 2、views.jsonのjoint。輝度標準偏差1.88、game.keyShadow.map=0で0.59、normalScale=0で1.79。霧降湖s620.916で47.48°、内側車端の重なりあり（ゲーム担当へ）。 30000のultraで斜め視点は側面も過度に白い（18df9e23/game-ultra/30000）。
 - **JR**: tools/blender/{fitdata/jr-roofs/,e231.py,e233.py,jr209.py,parts/{e231_roof,e231*body,e231_kinkou_build,e233_body,jr209_body,jr_roof*}.py}・frontend/public/models/trains/{e231*,e233*,jr209*}.glb・docs/visuals/trains/10-jr-roofs.jpg。側面27両d8090e2b、6視点ca97ebea。
 - **JR**: cdeef92fで旧版18枚。a3149952・2ead0cf2で装置3種と11仕様、ff551e2eで6両の別の外板、332851efに比較出力。e81b2f38で車端断面を2円弧、3b431996で209の千鳥穴、1b7fa24dで京葉線のリブを5本3群とした。Blender・配信前。**Opusへ** E233は採用時に街の電車も**要焼き直し**（E235はv3.9.0のまま）。T37先頭客扉のzは約6.09 m（モデル6.96）、209の台車間隔は0番台13.3 m（モデル13.8）。屋根外は変更せず。
-- **共通**: 東武42c0bdb0・JRbbebe01dの12ファイル一致。game.cjsで実画質・投影・GLBを照合。120姿勢模擬試験、check-stills.cjsで中3編成と異常5種を検査。review-final.shは画像確定後（東武240・JR226通り）。
+- **共通**: 東武7ba1647d・JRd75eea63の12ファイル一致。game.cjsで実画質・投影・GLBを照合。120姿勢模擬試験、check-stills.cjsで中3編成と異常5種を検査。--reflectionsの模擬復帰を確認。review-final.shは画像確定後（東武240・JR226通り）。
 - **生成**: 各検証フォルダのreadonly.ymlをComposeに追加。モデルの変換はmainをro、作業枝・そのnode_modulesと検証フォルダをrw。変換前にtest ! -wで比較元を確認。
 - **比較**: 写真51の30000の留め具をf2f73ef5、50050型の側面とカバーを44fee267、80000の通風部を18df9e23で調整。追走・横35 mmの継ぎ目20本は全列で見えた。近接は30000・80000各1本の端で90・83%。
 - **最高画質**: ultra-test.stateで開発サーバー時は3600 MiB上限に達しタブ終了、以後oom_killは1が基準。JS事前ビルド＋同じ上限・論理4コア（measure-4cpu.yml）でultra-bundle.state成功。30000の1920×1080・WebGL 2、影4096、4枚照合、552 s・ピーク2712 MiB、WSL空き最小2375 MiB、OOM増分0。18df9e23/に保存。
 - **30000の内壁**: 18df9e23で追走時に手前ファンの奥の天板との輝度比が中画質0.345・最高画質1.514、写真51は0.421・0.441。壁242画素の平均輝度24.9→167.1。punches.py・guard-pixels.cjs。 574c232c・3dee98c3で中画質0.382。
-- **次の一手**: ultra-run.state継続。30000側面白飛びをv3.9.0と候補で確認するため両枝のfitdata/roofs/game.cjsに検査専用の反射比較を準備。tobu/で幾何投影した側面の輝度を集計予定。ゲーム本体には触れない。
+- **次の一手**: ultra-run.stateで4標準編成を順に照合。30000の接合部まで記録したら内壁の輝度を比較。次にmedium-run.stateとprobe-check.stateで同一ビルドを使用。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
