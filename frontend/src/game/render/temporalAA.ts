@@ -78,8 +78,8 @@ const squeezed = (c: N): N => {
   const e = c.mul(EXPOSURE);
   return e.div(max(e.r, max(e.g, e.b)).add(1));
 };
-/** the light a texel of the gathered picture stands for */
-const opened = (c: N): N => c.div(max(c.r, max(c.g, c.b)).min(0.999).oneMinus().mul(EXPOSURE));
+/** Read the channels from the original vec3 or vec4. A swizzle of a swizzle fails in Chromium 153's Tint. */
+const opened = (c: N): N => c.rgb.div(max(c.r, max(c.g, c.b)).min(0.999).oneMinus().mul(EXPOSURE));
 
 /**
  * The least light a pixel keeps where one of the texels it is worked out from is a light of its own (a lamp's lens, the
@@ -157,7 +157,7 @@ export class TemporalAA extends TempNode<'vec4'> {
 
   /** the scene's light at `at` (uv) of the gathered picture, `from` a texture node on `picture` */
   light(from: N, at: N): Node<'vec3'> {
-    return opened(from.sample(at).rgb) as Node<'vec3'>;
+    return opened(from.sample(at)) as Node<'vec3'>;
   }
 
   /** the picture starts anew with the next frame (a cut, a jump of the camera) */
