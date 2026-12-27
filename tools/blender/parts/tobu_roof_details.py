@@ -490,7 +490,11 @@ def fan(mm, mats, y, xs, z, radius, style):
         well -= .016
         prev = [(x, y(0)-.069, t) for x, _, t in ring(well, 0)]
         strip(mm, AC, outer, prev, (0, 0, z))
-    lining(prev, ring(well, 0, True), 'tu_light' if style == '50000' else AC)
+    # On the 30000 the perforated panel exposes part of this inner
+    # wall. A mirror finish there turned it white in the chase view.
+    # The exact lining on 31607 is unknown. See fitdata/tobu/punches.py.
+    lining_mat = {'30000': 'tu_body', '50000': 'tu_light'}.get(style, AC)
+    lining(prev, ring(well, 0, True), lining_mat)
     # 83505: light is visible through the long slots even on the side
     # facing away from the sky reflection. Continue the lining below
     # the blades. Its actual finish is unknown (guard80000.py).

@@ -4,12 +4,14 @@ either side of the horizontal bar are picked in image coordinates. The
 assumed brightness of the metal and the shadow in each slot affect widths.
 """
 import argparse
+import json
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
 from cameras import estimate
+from guard80000 import sample
 from overhead import close, plane
 
 
@@ -148,7 +150,69 @@ def measure(photo):
         print('centre', u, v, 'upper left slot ends (mm)', ends)
 
 
+def contrast(label, read):
+    """Mean slot brightness as a fraction of adjacent lid brightness.
+    Positive z is away from the viewer. The rectangular windows do not
+    cross the shaft or either horizontal edge of the cover.
+    """
+    for side, tag in ((1, 'far'), (-1, 'near')):
+        x = np.arange(55, 193, 2)
+        x = np.r_[-x[::-1], x]
+        plate = read(x, side*np.arange(420, 473, 2)[:, None])
+        for r, low, high in (('inner', 60, 175), ('outer', 235, 305)):
+            slots = read(x, side*np.arange(low, high, 2)[:, None])
+            print(label, tag, r, 'panel', round(plate.mean(), 1), 'grille', round(slots.mean(), 1),
+                  'ratio', round(slots.mean()/plate.mean(), 3), 'sd', round(slots.std(), 1),
+                  'above panel %', round(100*(slots>plate.mean()).mean(), 1))
+
+
+def from_game(root, view):
+    path = root/'30000'
+    data = json.loads((path/'edwards-dawn.json').read_text())
+    assert data['id'] == 'tobu30000'
+    camera = data['cameras'][view]
+    assert camera['fov'] == 66
+    matrix = np.array(camera['matrix']).reshape(4, 4).T
+    with Image.open(path/f'edwards-dawn-{view}.jpg') as image:
+        assert image.size == (1920, 1080)
+        pixels = np.array(image.convert('L'), dtype=float)
+
+    def read(x, z):
+        x, z = np.broadcast_arrays(x*.001, z*.001)
+        world = np.stack([x, 4.039-.158*(x/.83)**2, z-4.16, np.ones_like(x)], axis=-1)
+        clip = world @ matrix.T
+        assert (clip[..., 3] > 0).all()
+        uv = clip[..., :2]/clip[..., 3:]*[960, -540]+[959.5, 539.5]
+        return sample(pixels, *np.moveaxis(uv, -1, 0))
+
+    return read
+
+
+def from_photo(photo):
+    with Image.open(photo) as im:
+        assert im.size == (1200, 1600)
+        pixels = np.array(im.convert('L'), dtype=float)
+    # 31607 is seen from the opposite end. Turn each fan to face
+    # the viewer and register the centres on the observed crossbars.
+    _, (f, _, eye, axes) = close('30000', estimate)
+    for station, u, v in [(4.155, 669, 785), (1.085, 800, 381)]:
+        def project(x, z):
+            x, z = np.broadcast_arrays(x*.001, z*.001)
+            world = np.stack([x, 4.039-.158*(x/.83)**2, station-z], axis=-1)
+            rays = (world-eye) @ axes.T
+            return [600, 800]+1.6*f*rays[..., :2]/rays[..., 2:]
+        delta = [u, v]-project(0, 0)
+        contrast('31607 '+str(u),
+                 lambda x, z: sample(pixels, *np.moveaxis(project(x,z)+delta, -1, 0)))
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('photo', type=Path)
-    measure(parser.parse_args().photo)
+    parser.add_argument('--game', type=Path, nargs='+', help='compare light levels across the nearest fan')
+    args = parser.parse_args()
+    measure(args.photo)
+    from_photo(args.photo)
+    for path in args.game or []:
+        for view in ('chase', 'offset'):
+            contrast(str(path)+' '+view, from_game(path, view))

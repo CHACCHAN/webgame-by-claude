@@ -1,8 +1,8 @@
-// Run from frontend: node ../tools/blender/fitdata/tobu/guard-pixels.cjs GAME_DIR [tobu80000.glb]
+// Run from frontend: node ../tools/blender/fitdata/tobu/guard-pixels.cjs GAME_DIR [tobu80000.glb | tobu30000.glb]
 // Which surface is beneath each isolated dark pixel? Geometry and camera
 // only. Grain, JPEG and postprocessing can move apparent edges.
 const { readFileSync } = require('node:fs');
-const { resolve } = require('node:path');
+const { resolve, basename } = require('node:path');
 const assert = require('node:assert/strict');
 const client = require('node:module').createRequire(resolve('package.json'));
 const { NodeIO } = client('@gltf-transform/core');
@@ -11,7 +11,8 @@ const { MeshoptDecoder } = client('meshoptimizer');
 const three = import(resolve('node_modules/three/build/three.module.js'));
 const sharp = client('sharp');
 
-async function guard(path) {
+async function guard(path, compact) {
+  const centre = compact ? -4.16 : -1.82;
   const { Matrix4, Vector3 } = await three;
   await MeshoptDecoder.ready;
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.decoder': MeshoptDecoder});
@@ -27,10 +28,13 @@ async function guard(path) {
       const ids = part.getIndices().getArray();
       for (let i = 0; i < ids.length; i += 3) {
         const pts = [vertices[ids[i]], vertices[ids[i+1]], vertices[ids[i+2]]];
-        if (!pts.some(v => v.y > 3.80 && Math.abs(v.x)<.65 && Math.abs(v.z+1.82)<.85)) continue;
+        if (!pts.some(v => v.y > 3.80 && Math.abs(v.x)<.65 && Math.abs(v.z-centre)<.85)) continue;
         const range = k => Math.max(...pts.map(v => v[k]))-Math.min(...pts.map(v => v[k]));
         let label = part.getMaterial().getName();
-        if (pts.every(v => Math.abs(v.y-4.056+.261*(v.x/.865)**2)<.006)) {
+        if (compact && range('y')>.1 && pts.every(v => Math.abs(Math.hypot(v.x,v.z-centre)-.394)<.003)) {
+          label += '/wall';
+        }
+        if (!compact && pts.every(v => Math.abs(v.y-4.056+.261*(v.x/.865)**2)<.006)) {
           if (range('z') < .001 && range('x') < .015) label += '/end';
           if (range('x') < .001 && range('z') > .04) label += '/side';
         }
@@ -72,11 +76,52 @@ async function inspect(base, camera, view, tris) {
   console.log(view, 'isolated, projected on fan', isolated, counts);
 }
 
+// The same region as punches.py's "far outer" sample, at actual
+// pixel centres. Include all points, not just the lighter ones.
+async function wall(base, camera, view, tris) {
+  const { Matrix4, Ray, Vector3 } = await three;
+  const {data, info} = await sharp(base+'-'+view+'.jpg').removeAlpha().raw().toBuffer({resolveWithObject:true});
+  assert.deepEqual([info.width, info.height, info.channels], [1920, 1080, 3]);
+  const inv = new Matrix4().fromArray(camera.matrix).invert();
+  const ray = new Ray(), hit = new Vector3(), deck = new Vector3();
+  const groups = new Map();
+  for (let y = 755; y < 850; y++) for (let x = 900; x < 1020; x++) {
+    const u = (x+.5)/960-1, v = 1-(y+.5)/540;
+    ray.origin.set(u,v,-1).applyMatrix4(inv);
+    ray.direction.set(u,v,0).applyMatrix4(inv).sub(ray.origin).normalize();
+    let h = 4.039;
+    for (let k = 0; k < 5; k++) {
+      ray.at((h-ray.origin.y)/ray.direction.y, deck);
+      h = 4.039-.158*(deck.x/.83)**2;
+    }
+    if (Math.abs(deck.x)<.055 || Math.abs(deck.x)>.192 ||
+        deck.z+4.16 < .235 || deck.z+4.16 > .305) continue;
+    let nearest = Infinity, label = 'none';
+    for (const tri of tris) {
+      if (!ray.intersectTriangle(...tri.pts, true, hit)) continue;
+      const d = hit.distanceToSquared(ray.origin);
+      if (d < nearest) { nearest = d; label = tri.label; }
+    }
+    if (!groups.has(label)) groups.set(label, []);
+    const i = 3*(y*1920+x);
+    groups.get(label).push(.299*data[i]+.587*data[i+1]+.114*data[i+2]);
+  }
+  for (const [label, pixels] of groups) {
+    const mean = pixels.reduce((a,b)=>a+b)/pixels.length;
+    console.log(view, label, 'pixels', pixels.length, 'mean', mean.toFixed(1));
+  }
+  assert(groups.size > 1 && !groups.has('none'));
+}
+
 (async () => {
-  const base = resolve(process.argv[2], '80000', 'edwards-dawn');
+  const model = process.argv[3] || 'public/models/trains/tobu80000.glb';
+  const key = basename(model, '.glb');
+  assert(['tobu80000','tobu30000'].includes(key));
+  const compact = key === 'tobu30000';
+  const base = resolve(process.argv[2], key.slice(4), 'edwards-dawn');
   const {id, cameras} = JSON.parse(readFileSync(base+'.json'));
-  assert.equal(id, 'tobu80000');
-  const tris = await guard(process.argv[3] || 'public/models/trains/tobu80000.glb');
+  assert.equal(id, key);
+  const tris = await guard(model, compact);
   assert(tris.length > 2000);
-  for (const view of ['chase','offset']) await inspect(base, cameras[view], view, tris);
+  for (const view of ['chase','offset']) await (compact ? wall : inspect)(base, cameras[view], view, tris);
 })();
