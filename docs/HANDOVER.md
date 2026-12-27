@@ -67,14 +67,14 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 19:11 UTC 更新）
+### Astra の欄（12-27 19:14 UTC 更新）
 - **担当**: Astra、main v3.9.0（3efc3496）。Opus欄は統合前。既存devcontainer.json差分を保持。枝はastra/tobu-roofs（起点fcba702b）・astra/jr-roofs（428e5313）、各.claude/worktrees/の同名末尾。モデルは絵の承認待ち、mainには入れない。
 - **両枝**: tools/blender/parts/roof_sheet.py・fitdata/roofs/{game.cjs,loaded.cjs,README.md,views.json,motion.py,review.html,check-review.js,surface.cjs,keep_normals.py}、各枝のdocs/PROGRESS.md。写真とログはmainの.devcontainer/data/review/{tobu,jr-roofs}/（Git外）。
 - **東武**: tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}・frontend/public/models/trains/tobu*.glb・docs/visuals/trains/09-tobu-roofs.jpg。
 - **環境**: Compose prepare=0、db/api/web healthy、health直・プロキシ・タイトル200、DB ok、3.9.0。Blender5.2.3、Playwrightタイトル・90000ガレージ目視。SwiftShader WebGL 2、実GPU未確認。
 - **メモリ**: WSL 7895 MiB。今回限定で/tmp/tobu-gate.sh（tools/gate/run.shの一時コピー）共通1枠、CPU 3000＋余白1300・GPU 3750＋余白1200 MiB。東武69b04e39撮影は空き最小1687・使用ピーク4083 MiB、OOMなし。
 - **造形**: 30000は31607の肩15列と9段、50000は51001の横桟と2開口、80000は肩と妻の曲面・端幅2786 mm、90000は資料27頁の蓋23 cm・短い棒。5c8ac500で80000は長穴156個×6、90000は格子約20×35 mm。中心推定の写真との差は3.1／2.1／1.3／1.2 cm以内。80000の肩は一方の写真より約3.6 cm高い。
-- **東武の検査**: 5c681bd0、7編成21両計1,165,143三角形・21,997,464 B（各1.453／1.381倍未満）。屋根外頂点差最大1.857 mm、電車46件合格。tobu/vent-bake.state・{geometry,contracts,normals,tests}.log。
+- **東武の検査**: c8051787、7編成21両計1,159,443三角形・21,965,144 B（各1.448／1.379倍未満）。屋根外頂点差最大1.857 mm、継ぎ目114本、電車46件合格。tobu/roll-bake.state・{geometry,contracts,normals,tests}.log。
 - **検証履歴**: tobu/0f739c84/の暗点が69b04e39/で解消（80000近接29個・走行10枚計230個→0）。90000の継ぎ目が追走で36・37%しか見えず46031fdaで折返し追加。視点修正前はauto-fov/と985d9a3d/。
 - **Opusへ**: 90000連結部の横縞は影の影響。94777cee、夜明けedwards中WebGL 2、views.jsonのjoint。輝度標準偏差1.88、game.keyShadow.map=0で0.59、normalScale=0で1.79。霧降湖s620.916で47.48°、内側車端の重なりあり（ゲーム担当へ）。
 - **JR**: tools/blender/{fitdata/jr-roofs/,e231.py,e233.py,jr209.py,parts/{e231_roof,e231*body,e231_kinkou_build,e233_body,jr209_body,jr_roof*}.py}・frontend/public/models/trains/{e231*,e233*,jr209*}.glb・docs/visuals/trains/10-jr-roofs.jpg。側面27両d8090e2b、6視点ca97ebea。
@@ -83,7 +83,7 @@ docker compose ps -a
 - **撮影**: 5c681bd0の7編成28枚、上下66°・行列4組一致、3両と表示器をGLBと照合。画像・検査ログはtobu/5c681bd0/にも保管。vent-final.stateの3編成は空き最小2472・使用ピーク2818 MiB。比較用middleは69b04e39/trains、baseはmain frontend。
 - **50000の続き**: 8680a0c3、fitdata/tobu/ventilator.py。写真46・47計37点、換気装置の上幅1176／下1012 mm、独立した45で位置ずれを除いたRMS 7.68→3.17 px。57054の側面で2区画各5段、冷房装置側板は1列と8列。 4eb7cfccでparts/tobu50000_roof.py、共通側板は片側78個の実開口、50050の傾斜と羽根、51xxxの金具と低いカバー。単体で開口・羽根・裾の欠落を検出。44fee267で換気装置・カバー・側面の照合を追加。 5c681bd0で9両1404穴と3両60枚の羽根が圧縮後合格。
 - **蓋の縁**: 9fc43110・b317ddabで30000の暗点列数67/136→0、横35 mmで68→0。追走主線100%だが近接奥に2列だけ残る。556748e0で陰を補間、ほか3系列も縁に傾斜、geometry.cjsで旧50000の垂直部を検出。 448ecf6bに比較の下段を追加。2寸法と行列差の拒否を試験。
-- **次の一手**: roll-bake.stateで556748e0を圧縮中（30000系完）。合格後roll-final.stateで7編成4視点再撮影。5c681bd0との比較をseams.py --returnsで、69b04e39も撮影後に--compareと--verticalで上下2組を確認。
+- **次の一手**: roll-final.stateでc8051787を30000・90000・80000・50000順に派生込み7編成28枚。seams.pyで5c681bd0との差を確認。続いてgame-middle・game-base、Blender新旧、走行4種、比較ページを実査。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
