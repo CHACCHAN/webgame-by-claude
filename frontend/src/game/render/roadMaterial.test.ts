@@ -6,20 +6,25 @@ import { BeamLight, registerRigLights } from './coatGlint';
 import { beamBackOf } from './beamPattern';
 import { roadMaterial, type RoadLook } from './roadMaterial';
 import { layerTexture } from './surfaceTextures';
+import { desertMaterial, type LakeMarks } from './airbaseGround';
+import { pavementMaterial, type PaveMarks } from './airbasePavement';
 
 // Use three's real shader generators in Node. No context, adapter or renderer init.
 function build(look: RoadLook, gl: boolean, detail: 0 | 1 | 2 | 3 = 3) {
-  const renderer = new WebGPURenderer({ forceWebGL: gl, canvas: { width: 1, height: 1 } as HTMLCanvasElement });
-  renderer.hasFeature = () => false;
-  // The motorway reads the atlas's green channel again for retroreflection in headlights.
-  registerRigLights(renderer);
   const geometry = new THREE.PlaneGeometry(6, 12);
   if (look.localPaving) {
     geometry.setAttribute('paving', new THREE.Uint8BufferAttribute([
       0, 0, 255, 0, 0, 255, 255, 0, 255, 0, 255, 0, 255, 255, 255, 0,
     ], 4, true));
   } else geometry.setAttribute('road', new THREE.Float32BufferAttribute([-3, 4, 3, 4, -3, 4, 3, 4], 2));
-  const material = roadMaterial(look, detail);
+  return surfaceShader(geometry, roadMaterial(look, detail), gl);
+}
+
+function surfaceShader<M extends THREE.Material>(geometry: THREE.BufferGeometry, material: M, gl: boolean) {
+  const renderer = new WebGPURenderer({ forceWebGL: gl, canvas: { width: 1, height: 1 } as HTMLCanvasElement });
+  renderer.hasFeature = () => false;
+  // The motorway reads the atlas's green channel again for retroreflection in headlights.
+  registerRigLights(renderer);
   const Builder = gl ? GLSLNodeBuilder : WGSLNodeBuilder;
   // The builder's generated source and nodes are missing from @types/three.
   const builder = new Builder(new THREE.Mesh(geometry, material), renderer) as InstanceType<typeof Builder> & {
@@ -37,6 +42,30 @@ function build(look: RoadLook, gl: boolean, detail: 0 | 1 | 2 | 3 = 3) {
   const samples = Array.from(builder.nodes).filter((n): n is TextureNode => n instanceof TextureNode);
   return { reads, samples, material, nodes: builder.nodes, shader: builder.fragmentShader };
 }
+
+describe('Edwards ground shaders', () => {
+  const pavement: PaveMarks = {
+    runwayLength: 4572, hold: 730, lane: 20, leadOff: 62, turn: 30, spots: { every: 35, depth: 92 }, start: 90,
+  };
+  const lake: LakeMarks = {
+    runways: [{ x: 10, z: 45, dx: 1, dz: 0, from: 0, to: 2922, half: 45 }],
+    rose: { x: 1, z: 2, radius: 50, north: 12 },
+    finish: { x: 10, z: 45, dx: 0, dz: 1, half: 45 },
+  };
+  // Tint cannot lower line.xyz.y on the local vec4 holding the jet axis and length.
+  it.each([0, 1, 2, 3] as const)('reads the jet axis height from the packed line at detail %i', (detail) => {
+    const geometry = new THREE.PlaneGeometry(6, 12);
+    for (const attribute of ['pv', 'surf']) geometry.setAttribute(attribute, new THREE.Float32BufferAttribute(new Float32Array(16), 4));
+    const fine = detail === 3;
+    for (const mat of [
+      pavementMaterial(pavement, new THREE.Texture(), !!detail, fine),
+      desertMaterial(lake, false, !!detail, fine),
+    ]) {
+      const { shader } = surfaceShader(geometry, mat, false);
+      expect.soft(shader.match(/\.xyz\.y\b/g), mat.name).toBeNull();
+    }
+  });
+});
 
 describe('asphalt sampling', () => {
   it.each([0, 1, 2, 3] as const)('avoids nested WGSL swizzles on both kinds of road at detail %i', (detail) => {
