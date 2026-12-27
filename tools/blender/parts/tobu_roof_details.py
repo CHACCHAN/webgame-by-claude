@@ -48,21 +48,22 @@ def cover_joint(mm, ac, y, xs, z, compact=False):
     alternates between the full contrast and none as the camera moves.
     These estimates keep the cabinet height and the original screw line.
     """
+    # Roll back into the cover. A vertical 4 mm edge catches one pixel
+    # every few columns below the crease in the chase view. Fade the
+    # shadow over the roll as well, starting where it meets the sheet.
     if compact:
         # 30000: the last joint is only 26 mm in from the end.
-        # Roll back into the cover. A vertical 4 mm edge catches one
-        # pixel every few columns below the crease in the chase view.
-        profile = [(-.024, -.002, 0), (-.014, .004, 0), (-.004, .004, .80),
-                   (.004, .004, .80), (.018, .006, .05), (.024, -.002, 0)]
+        profile = [(-.024, -.002, 0), (-.014, .004, .32), (-.004, .004, .80),
+                   (.004, .004, .80), (.018, .006, .10), (.024, -.002, 0)]
     else:
-        profile = [(-.035, -.002, 0), (-.035, .004, 0), (-.006, .004, .78),
-                   (.003, .004, .84), (.017, .009, .08), (.031, .009, 0),
-                   (.044, .004, 0), (.044, -.002, 0)]
+        profile = [(-.035, -.002, 0), (-.023, .004, .25), (-.006, .004, .78),
+                   (.003, .004, .84), (.017, .009, .08), (.026, .009, 0),
+                   (.044, -.002, 0)]
     rows = [_fold_row(mm, [(x, y(x)+lift, z+dz) for x in xs], shade)
             for dz, lift, shade in profile]
-    for i, (a, b) in enumerate(zip(rows, rows[1:])):
+    for a, b in zip(rows, rows[1:]):
         for j in range(1, len(xs)):
-            mm.face([a[j-1], a[j], b[j], b[j-1]], ac, smooth=compact or 0 < i < len(rows)-2, ref=(0, 3.5, z))
+            mm.face([a[j-1], a[j], b[j], b[j-1]], ac, smooth=True, ref=(0, 3.5, z))
     for end in (0, -1):
         mm.face([row[end] for row in rows], ac, ref=(0, 3.5, z))
 

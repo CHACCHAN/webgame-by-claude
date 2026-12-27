@@ -32,9 +32,13 @@ function checkLids(label, series, centres, half, samples) {
       : [half-.185, spacing, -spacing, .185-half];
     for (const dz of offsets) {
       const z = centre+dz;
+      // The shoulder of the roll is set in from the outside edge.
+      // A vertical return appears as a broken second line in chase.
+      expect(0, z-facing*(compact ? .014 : .023), .004, false);
       expect(0, z-facing*(compact ? .004 : .006), .004, true);
       expect(0, z+facing*(compact ? .004 : .003), .004, true);
       expect(0, z+facing*(compact ? .018 : .017), compact ? .006 : .009, false);
+      if (!compact) expect(0, z+facing*.026, .009, false);
     }
     if (compact || series === '80000') {
       for (const side of [-1, 1]) for (const end of [-1, 1]) {
