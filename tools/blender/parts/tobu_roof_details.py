@@ -43,7 +43,7 @@ def _fold_row(mm, line, shade):
     return row
 
 
-def cover_joint(mm, ac, y, xs, z, compact=False):
+def cover_joint(mm, ac, y, xs, z, style):
     """Rolled lip and a narrow shadow in the fold. A flat black line
     alternates between the full contrast and none as the camera moves.
     These estimates keep the cabinet height and the original screw line.
@@ -51,13 +51,18 @@ def cover_joint(mm, ac, y, xs, z, compact=False):
     # Roll back into the cover. A vertical 4 mm edge catches one pixel
     # every few columns below the crease in the chase view. Fade the
     # shadow over the roll as well, starting where it meets the sheet.
-    if compact:
-        # 30000: the last joint is only 26 mm in from the end.
-        profile = [(-.024, -.002, 0), (-.014, .004, .32), (-.004, .004, .80),
-                   (.004, .004, .80), (.018, .006, .10), (.024, -.002, 0)]
+    if style == '30000':
+        # On 31607, 27 mm at half contrast (punches.py). The fasteners
+        # stand another 2 mm above this return, reaching the stated top.
+        half = [(.004, .004, .80), (.014, .004, .38), (.024, .0035, .27), (.042, -.002, 0)]
+        profile = [(-p, h, a) for p, h, a in reversed(half)] + half
     else:
+        # The 90000 is installed the other way round.
+        # Keep some shadow over the crest, where the valley disappears
+        # edge-on. The shading between these points is an estimate.
+        a, b = (.40, .28) if style == '90000' else (.08, 0)
         profile = [(-.035, -.002, 0), (-.023, .004, .25), (-.006, .004, .78),
-                   (.003, .004, .84), (.017, .009, .08), (.026, .009, 0),
+                   (.003, .004, .84), (.017, .009, a), (.026, .009, b),
                    (.044, -.002, 0)]
     rows = [_fold_row(mm, [(x, y(x)+lift, z+dz) for x in xs], shade)
             for dz, lift, shade in profile]

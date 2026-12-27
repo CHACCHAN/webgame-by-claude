@@ -258,7 +258,7 @@ def _central_ac(mm, style):
         seam = {'50000': .990, '80000': 1.10, '90000': .115}[style]
         for at in (length-.185, seam):
             ze = s*at
-            D.cover_joint(mm, AC, y, xs, ze)
+            D.cover_joint(mm, AC, y, xs, ze, style)
             for x in (-w+.085, -.42, .42, w-.085):
                 RN.cyl(mm, METAL, (x, y(x)-.002, ze+.021), (x, y(x)+.014, ze+.021),
                        .010, seg=8, caps=(False, True))

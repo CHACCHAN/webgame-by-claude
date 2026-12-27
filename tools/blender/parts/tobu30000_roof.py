@@ -155,8 +155,16 @@ def air_conditioner(part, zc, slots):
         for a in (.2, seam, 2.51):
             RN.cyl(mm, AC, (s*.739, y(.739), z(a)), (s*.739, y(.739)+.012, z(a)), .011,
                    seg=6, caps=(False, True))
-    for u in (.026, seam, AC_LEN-.026):
-        D.cover_joint(mm, AC, y, xs, z(u), compact=True)
+    # Three heads on the closed side of the centre joint and on the
+    # outside of both end joints. Keep them normal to the curved lid.
+    # Spacing from 31607 (punches.py), 18 mm diameter estimated.
+    for u, side in ((.048, -1), (seam, -1), (AC_LEN-.048, 1)):
+        D.cover_joint(mm, AC, y, xs, z(u), '30000')
+        at = z(u+side*.023)
+        for x in (-.486, 0., .486):
+            slope = (y(x+.010)-y(x-.010))/.020
+            RN.cyl(mm, AC, (x+slope*.008, y(x)-.002, at), (x, y(x)+.006, at),
+                   .009, r2=.007, seg=8, caps=(False, True))
     return mm.tris
 
 
