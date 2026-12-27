@@ -5,8 +5,9 @@ side, as can the second seam of the 90000. JPEG, grain, swatches, slopes
 and shadows all affect this test. This measures visibility, not accuracy.
 Run in models: OPENBLAS_NUM_THREADS=1 python3 -B seams.py ROOT/game-final ...
 """
-from pathlib import Path
 import argparse
+import json
+from pathlib import Path
 
 import numpy as np
 from PIL import Image
@@ -27,9 +28,9 @@ CAMERAS = {
 }
 
 
-def project(series, z, view):
-    """Reproject the 12 chords per half cover as in barrel(). As in
-    pinholes.py assume a vertical FOV of 66 degrees and zero roll.
+def project(series, z, view, cameras=None):
+    """Reproject the 12 chords per half cover as in barrel(). For
+    early stills without saved poses, assume 66 degrees and zero roll.
     """
     w, h, drop, _ = LIDS[series]
     eye, at = CAMERAS[view]
@@ -38,6 +39,11 @@ def project(series, z, view):
     k = np.abs(x)*12/w
     i = k.astype(int)
     y = h+.004-drop*(i*i+(k-i)*(2*i+1))/144
+    if cameras is not None:
+        matrix = np.array(cameras[view]['matrix']).reshape(4, 4).T
+        u, v, _, w = matrix @ np.vstack((x, y, np.full_like(x,z), np.ones_like(x)))
+        assert (w > 0).all()
+        return np.array([960*(1+u/w), 540*(1-v/w)])
     eye = np.array(eye)
     d = at-eye
     d /= np.linalg.norm(d)
@@ -49,8 +55,8 @@ def project(series, z, view):
     return np.array([960+f*u/depth, 540-f*v/depth])
 
 
-def contrast(image, series, z, view):
-    u, v = project(series, z, view)
+def contrast(image, series, z, view, cameras):
+    u, v = project(series, z, view, cameras)
     order = np.argsort(u)
     u, v = u[order], v[order]
     columns = np.arange(int(np.ceil(u[0])), int(u[-1]))
@@ -61,17 +67,27 @@ def contrast(image, series, z, view):
     return light-values[:, 3:8].min(1)
 
 
-def measure(path, narrow=False):
+def measure(path, narrow=False, nominal=False):
     print(path, 'series view Z columns visible(%) longest_gap(px) median std')
     for series, (_, _, _, joints) in LIDS.items():
+        poses = path/series/'edwards-dawn.json'
+        cameras = None
+        if not nominal and poses.exists():
+            data = json.loads(poses.read_text())
+            assert data['id'] == 'tobu'+series
+            cameras = data['cameras']
         if narrow and series == '90000':
             joints = (-1.055, -.905)
         for view in CAMERAS:
+            if cameras is not None:
+                diff = [project(series, z, view, cameras)-project(series, z, view) for z in joints]
+                error = np.linalg.norm(diff, axis=1).max()
+                print('projection', series, view, 'vs nominal max px', round(error, 3))
             with Image.open(path/series/f'edwards-dawn-{view}.jpg') as source:
                 assert source.size == (1920, 1080)
                 image = np.asarray(source.convert('L'), dtype=np.float32)
             for z in joints:
-                diff = contrast(image, series, z, view)
+                diff = contrast(image, series, z, view, cameras)
                 visible = diff > 15
                 marked = np.flatnonzero(np.r_[True, visible, True])
                 longest = np.diff(marked).max()-1
@@ -83,6 +99,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('path', nargs='+', type=Path)
     parser.add_argument('--narrow', action='store_true', help='90000 before 230 mm spacing (69b04e39)')
+    parser.add_argument('--nominal', action='store_true', help='assume 66 degrees and zero roll')
     args = parser.parse_args()
     for path in args.path:
-        measure(path, args.narrow)
+        measure(path, args.narrow, args.nominal)
