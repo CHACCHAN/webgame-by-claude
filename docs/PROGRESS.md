@@ -5219,3 +5219,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
   最初の `page.screenshot` がフォント読込後に既定の30秒でタイムアウト。OOM kill は0件。
 - `fitdata/roofs/game.cjs` でソフトウェア描画の保存待ちを180秒に延長。構文は確認、再試行中。
   解像度、画質、実GPU用の時間制限を維持した。
+
+## 2026-12-28　Astra　JR車の屋根の横断面を2通りで推定
+
+- astra/jr-roofs、fitdata/jr-roofs/arch.py をmodelsで実行。4断面から中央から1 mで73〜89 mm、装置手前のリブ端から100〜122 mm。±10 cmずらした断面も確認。カメラの誤差を含む。屋根の実測値ではない。
+- 初回Blenderは3系式18枚を生成、近景で209のリブの終わりが写真より装置に近い。車端の実測画像を優先し、推定半径6.29 mで次の比較へ。GLB・走行は未確認。
