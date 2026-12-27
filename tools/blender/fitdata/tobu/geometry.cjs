@@ -3,6 +3,7 @@
 const { createRequire } = require('node:module');
 const { resolve } = require('node:path');
 const assert = require('node:assert/strict');
+const roofScan = require('./roofScan.cjs');
 const fromClient = createRequire(resolve('package.json'));
 const { NodeIO } = fromClient('@gltf-transform/core');
 const { ALL_EXTENSIONS } = fromClient('@gltf-transform/extensions');
@@ -58,9 +59,14 @@ function profile(series, car, id) {
   const hubHeight = { 30000: 3.994, 50000: 3.978, 80000: 3.993, 90000: 4.0363 }[series];
   const caps = new Set(), crests = new Set(), stations = [], tips = [], hubs = [], wells = new Map();
   const boxes = [];
+  let scan;
   let blue = false;
   return {
     centre,
+    surface(positions, indices, mat) {
+      scan ??= roofScan(series, fans);
+      scan.add(positions, indices, mat);
+    },
     point(x, y, z, mat) {
       if (series === '30000' && mat === 'tr_ac' && Math.abs(z) > 6.35) boxes.push([x,y,z]);
       if (series === '50000' && mat === 'tmr_ac' && z < -3.8 && Math.abs(x) < .003) boxes.push([x,y,z]);
@@ -88,6 +94,9 @@ function profile(series, car, id) {
     },
     check(file) {
       const label = file + ' car' + car;
+      const gap = scan.check(label);
+      if (Number.isFinite(gap))
+        console.log(id, 'car' + car, 'guard top separation min (mm)', (gap*1000).toFixed(3));
       const dark = [...wells.values()];
       // Distinguish a recessed panel from black marks on the surface. Count
       // each column independently on both shoulders, including the far cab.
@@ -185,6 +194,7 @@ async function measure(path, id, candidate = false) {
       const material = part.getMaterial().getName();
       const id = name + '/' + material;
       const pos = part.getAttribute('POSITION');
+      const localPoints = candidate ? new Float32Array(pos.getCount()*3) : null;
       const point = [];
       for (let j = 0; j < pos.getCount(); j++) {
         const [x, y, z] = pos.getElement(j, point);
@@ -194,6 +204,11 @@ async function measure(path, id, candidate = false) {
         assert(Number.isFinite(side+up+station), path);
         const local = (station+20*i) * (i === 2 ? -1 : 1);
         const along = Math.abs(local);
+        if (candidate) {
+          localPoints[j*3] = i === 2 ? -side : side;
+          localPoints[j*3+1] = up;
+          localPoints[j*3+2] = local;
+        }
         if (candidate && up > 3.42) profiles[i].point(side, up, local, material);
         if (along < 3.6) peak[i] = Math.max(peak[i], up);
         if (material.endsWith('_roof') && along < 7 && Math.abs(side) < .01)
@@ -214,6 +229,7 @@ async function measure(path, id, candidate = false) {
           outside.get(id).push([side, up, station]);
         }
       }
+      if (candidate) profiles[i].surface(localPoints, part.getIndices().getArray(), material);
     }
   }
   if (candidate) for (const p of profiles) p.check(path);

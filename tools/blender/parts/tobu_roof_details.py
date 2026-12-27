@@ -277,7 +277,10 @@ def fan(mm, mats, y, xs, z, radius, style):
         for r, h, mat in ((radius+.016, 0, AC), (radius+.009, .006, AC),
                           (radius, .006, AC), (well, -.004, METAL)):
             cur = ring(r, h)
-            strip(mm, mat, prev, cur, (0, floor-.4, z))
+            # The inner return drops 10 mm over 5 mm. The nearby floor
+            # centre is above its extended plane on all three guards.
+            # Use a point below that plane to keep the bevel facing up.
+            strip(mm, mat, prev, cur, (0, 0, z))
             prev = cur
     bottom = ring(well, 0, True)
     # A well's inside faces point to the shaft, not out of the cabinet.
@@ -313,7 +316,10 @@ def fan(mm, mats, y, xs, z, radius, style):
         x = k*radius/nx
         half = math.sqrt(radius**2-x**2)
         rib = style != '50000' and k == 0
-        h = y(x)+(.001 if rib else -.006)
+        # Offset the two wire layers by more than the quantisation step
+        # even at the steepest point of the grille. A 0.5 mm offset left
+        # the two metals on the same plane in the delivered mesh.
+        h = y(x)-(.002 if rib else .010)
         RN.beam(mm, AC if rib else 'tu_body', (x, h, z-half), (x, h, z+half),
                 .022 if rib else .006, .008 if rib else .005, caps=False)
     for k in range(1-nz, nz):
