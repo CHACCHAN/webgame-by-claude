@@ -25,11 +25,19 @@
   .controls a { margin-left: auto }
   p { margin: 8px 0; color: var(--muted) }
   #stage { --split: 50%; position: relative; isolation: isolate; background: #0a1015; overflow: hidden }
-  #stage img { display: block; width: 100%; height: auto }
-  #stage img:first-child { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--split)) 0 0) }
+  #stage img { display: block; width: 100%; height: auto; user-select: none; pointer-events: none;
+    transform: translate(var(--dx, 0px), var(--dy, 0px)) scale(var(--scale, 1)) }
+  #stage .left { position: absolute; inset: 0; z-index: 1; clip-path: inset(0 calc(100% - var(--split)) 0 0) }
+  #stage span, #stage input, #stage::after { z-index: 2 }
+  #stage.pixels img { image-rendering: pixelated }
+  #stage.pan { touch-action: none; cursor: grab }
+  #stage.pan:active { cursor: grabbing }
+  #stage.pan input { clip-path: inset(0 calc(100% - var(--split) - 24px) 0 calc(var(--split) - 24px)) }
+  #stage.pan:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+  #panHint { font-size: 14px }
   #stage:not(.single)::after { content: ""; position: absolute; left: var(--split); top: 0; bottom: 0;
     width: 2px; background: white; pointer-events: none; box-shadow: 0 0 5px #102226 }
-  #stage.single img:first-child, .single input, .single span { display: none }
+  #stage.single .left, .single input, .single span { display: none }
   #stage span { position: absolute; top: 9px; padding: 2px 9px; background: #101820ea; border-radius: 4px; font-size: 13px }
   #stage span:first-of-type { left: 9px }
   #stage span:last-of-type { right: 9px; color: var(--accent) }
@@ -69,14 +77,20 @@
     </select>
     <select id="line" aria-label="編成" hidden></select>
     <select id="view" aria-label="視点"></select>
+    <select id="zoom" aria-label="表示倍率">
+      <option value="0">全体表示</option>
+      <option value="1">原寸</option>
+      <option value="2">原寸の2倍</option>
+    </select>
     <div id="steps" hidden>
       <button id="prev" aria-label="前の画像">← 前へ</button>
       <button id="next" aria-label="次の画像">次へ →</button>
     </div>
     <a id="original" target="_blank" rel="noopener">改修案を原寸で開く ↗</a>
   </div>
-  <div id="stage">
-    <img alt="" id="before">
+  <p id="panHint" hidden>画像をドラッグするか、画像にフォーカスして矢印キーで移動できます。Home キーで中央に戻ります。</p>
+  <div id="stage" role="group" aria-label="車両の比較画像" aria-describedby="panHint">
+    <div class="left"><img alt="" id="before"></div>
     <img alt="" id="after">
     <span>v3.9.0</span><span>改修案</span>
     <input type="range" value="50" aria-label="左の画像が占める割合" min="0" max="100">
@@ -117,6 +131,58 @@
   const mode = $('mode'), view = $('view'), line = $('line'), stage = $('stage');
   if (gallery.quality) mode.add(new Option('中画質と最高画質', 'quality'), mode.options[3]);
   let series = buttons[0].value;
+  const zoom = $('zoom'), after = $('after');
+  let panX = 0, panY = 0, drag = null, zoomKey;
+  function position() {
+    const width = stage.getBoundingClientRect().width;
+    if (!width || !after.naturalWidth) return;
+    const factor = Number(zoom.value);
+    const extra = factor ? factor * after.naturalWidth - width : 0;
+    const height = extra * after.naturalHeight / after.naturalWidth;
+    const bound = (v, extent) => extent > 0 ? Math.max(-extent/2, Math.min(extent/2, v)) : 0;
+    panX = bound(panX, extra);
+    panY = bound(panY, height);
+    stage.style.setProperty('--scale', String(1 + extra/width));
+    stage.style.setProperty('--dx', panX + 'px');
+    stage.style.setProperty('--dy', panY + 'px');
+    stage.classList.toggle('pan', extra > 0);
+    stage.classList.toggle('pixels', factor === 2);
+    stage.tabIndex = extra > 0 ? 0 : -1;
+    $('panHint').hidden = extra <= 0;
+  }
+  function recenter() {
+    panX = panY = 0;
+    position();
+  }
+  zoom.onchange = recenter;
+  after.onload = position;
+  stage.onpointerdown = e => {
+    if (!stage.classList.contains('pan') || e.target === slider || e.button || !e.isPrimary) return;
+    e.preventDefault();
+    stage.focus({ preventScroll: true });
+    stage.setPointerCapture(e.pointerId);
+    drag = { id: e.pointerId, x: e.clientX-panX, y: e.clientY-panY };
+  };
+  stage.onpointermove = e => {
+    if (drag?.id !== e.pointerId) return;
+    panX = e.clientX - drag.x;
+    panY = e.clientY - drag.y;
+    position();
+  };
+  stage.onlostpointercapture = () => { drag = null; };
+  stage.onkeydown = e => {
+    if (e.target !== stage) return;
+    const directions = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [1, 0], ArrowRight: [-1, 0] };
+    if (e.key === 'Home') recenter();
+    else if (Object.hasOwn(directions, e.key)) {
+      const [x, y] = directions[e.key];
+      panX += x*48;
+      panY += y*48;
+      position();
+    } else return;
+    e.preventDefault();
+  };
+
   function split() {
     stage.style.setProperty('--split', slider.value + '%');
     const tags = stage.querySelectorAll('span');
@@ -165,7 +231,12 @@
     $('original').textContent = b + 'を原寸で開く ↗';
     $('original').href = next;
     $('after').alt = label + ' ' + b;
+    const frame = moving && view.value.startsWith('frame') ? 'frame' : view.value;
+    const keyForPan = series + '/' + frame;
+    if (zoomKey !== keyForPan) panX = panY = 0;
+    zoomKey = keyForPan;
     $('after').src = next;
+    if (after.complete) position();
     let hint = '白い境界線をドラッグするか、左右キーで比較できます。';
     if (photo) {
       const source = credit[photoKey] || credit[view.value] || 'Wikimedia Commons';
@@ -204,7 +275,7 @@
   $('prev').onclick = () => { view.selectedIndex--; show(); };
   $('next').onclick = () => { view.selectedIndex++; show(); };
   slider.oninput = split;
-  window.addEventListener('resize', split);
+  window.addEventListener('resize', () => { split(); position(); });
   line.onchange = show;
   mode.onchange = options;
   view.onchange = show;
