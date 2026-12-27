@@ -4831,7 +4831,12 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 - `backend/prisma/` にゲーム10表を旧DBから定義。旧版の管理表は削除しない。セッション開始と利用制限用に runtime_entries を追加。移行前に履歴とゲーム表の差分を確認し、適合時だけ 0001_game を適用済みにして Prisma migrate deploy。移行とCPU記録の投入は各々DBで排他。
 - 別の Compose プロジェクトの PostgreSQL 16 で Bun の型検査、空DB・旧11件分の移行を終えたDBの双方で移行を再実行。仮の保存内容と版3、履歴11件、記録とゴースト31件を確認。再投入の変更は0件。余分な列を足した検証用DBでは Prisma 管理表の作成前に拒否。実データ・本番は未操作。API接続は次の段階。
 
-## 2026-12-27　Astra　Hono でカタログ・プレイヤー・Authenticator 連携を実装
+## 2026-12-27　Astra　Hono でカタログ・プレイヤー・Authentik 連携を実装
 
 - 5コースと32車種、版はフロントの package.json、機密値を含まない公開設定、ゲスト24時間、Authentik の認可コード＋PKCE、会員セッションと保存を実装。セーブは版を条件に更新、ゲスト記録の引き取りは一度だけ同一トランザクションで行う。
 - 開発用 Compose で `bun run typecheck` 通過。実リクエストの検証・テスト移植、残るゲーム API と起動処理は次。認証先は実接続しない。
+
+## 2026-12-27　Astra　認証と同時書込みの回帰テスト
+
+- `backend/tests/support.ts` は開発・テスト時だけファイル別に使い捨てDBを作成。外部認証は通信を差し替え。公開範囲、期限、名前、PKCE、別ブラウザと再送、ログアウト、書込み競合、旧パスからの同時請求を検査。
+- Compose の Bun で型検査、8テスト131検査を通過。終了後に一時DBが残らないことを確認。実際のIdPには未接続。
