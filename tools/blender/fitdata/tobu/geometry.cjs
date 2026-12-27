@@ -59,6 +59,7 @@ function profile(series, car, id) {
   const hubHeight = { 30000: 3.994, 50000: 3.978, 80000: 3.993, 90000: 4.0363 }[series];
   const caps = new Set(), crests = new Set(), stations = [], tips = [], hubs = [], wells = new Map();
   const boxes = [];
+  const folds = [], latches = [];
   let scan;
   let blue = false;
   return {
@@ -69,6 +70,10 @@ function profile(series, car, id) {
     },
     point(x, y, z, mat) {
       if (series === '30000' && mat === 'tr_ac' && Math.abs(z) > 6.35) boxes.push([x,y,z]);
+      if (series === '30000' && mat === 'tr_ac' && Math.abs(Math.abs(x)-.596) < .003)
+        folds.push([x,y,z]);
+      if (series === '30000' && mat === 'tg_dark' && y > 3.90)
+        latches.push([x,y,z]);
       if (series === '50000' && mat === 'tmr_ac' && z < -3.8 && Math.abs(x) < .003) boxes.push([x,y,z]);
       if (mat.endsWith('_ac') && Math.abs(x) < .015 && y > 4.01 && Math.abs(z) < 6.45)
         stations.push(z);
@@ -128,6 +133,20 @@ function profile(series, car, id) {
         }
         for (let k = -26; k <= 27; k++) assert(crests.has(k), label + ' missing rib edge ' + k);
         assert.equal(crests.size, 54, label + ' rib edges');
+        for (const side of [-1, 1]) {
+          for (const end of ends) {
+            assert(folds.some(([x,y,z]) => Math.hypot(x-side*.596, y-3.715, z-end) < .003),
+              label + ' relief at ' + [side,end]);
+          }
+          for (const centre of centres) {
+            const sign = centre > 4 ? -1 : 1;
+            for (const x of [.534,.652]) for (const u of [.478,.596]) {
+              const y = 4.039-.158*(x/.83)**2-.028, z = centre+sign*(u-half);
+              assert(latches.some(([a,b,c]) => Math.hypot(a-side*x, b-y, c-z) < .003),
+                label + ' service handle recess at ' + [side*x,z]);
+            }
+          }
+        }
         for (const z of centres) for (const s of [-1, 1])
           bank(s, z, -1.26, 1.26, .4685, .060, [18,18,12,12], x => 4.039-.158*(x/.83)**2-.017);
       }

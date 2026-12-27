@@ -65,6 +65,27 @@ def _tris(part):
     return sum(len(f.verts) - 2 for f in part.bm.faces)
 
 
+def _end_plate(mm, xs, y, zc, end):
+    """Photo 51: paired reliefs in the lower fold and two tapered pressings."""
+    sign = math.copysign(1, end-zc)
+    xx = sorted(xs + [s*x for s in (-1, 1) for x in (.532, .596, .660)])
+    lip = [(x, roof_y(x)+.025+.022*max(0, 1-abs(abs(x)-.596)/.064), end) for x in xx]
+    D.strip(mm, AC, lip, [(x, y(x), end) for x in xx], (0, 3.75, zc))
+    D.strip(mm, AC, lip, [(x, h, end-sign*.012) for x, h, _ in lip], (0, 4.0, end))
+    for h, w in ((3.823, .703), (3.925, .392)):
+        lines = [[(s*w, h+a, end+sign*d) for a, d in ((-.012, 0), (0, .008), (.012, 0))]
+                 for s in (-1, 1)]
+        D.strip(mm, AC, *lines, (0, h, zc))
+        for s, line in zip((-1, 1), lines):
+            tip = (s*(w+.014), h, end)
+            for a, b in zip(line, line[1:]):
+                mm.face([mm.v(p) for p in (a, b, tip)], AC, ref=(0, h, zc))
+    for x, h in ((-.485, 3.731), (.485, 3.731), (-.49, y(.49)-.014),
+                 (.49, y(.49)-.014), (0, y(0)-.014)):
+        RN.cyl(mm, AC, (x, h, end-sign*.001), (x, h, end+sign*.010), .009, seg=6,
+               caps=(False, True))
+
+
 def air_conditioner(part, zc, slots):
     mm = RN._Mesh(part)
     xs, y = D.barrel(AC_HW, AC_TOP-.006, .158)
@@ -79,13 +100,7 @@ def air_conditioner(part, zc, slots):
     D.fan(mm, (AC, METAL, DARK), y, xs, fan_z, .348, '30000')
     D.ribbon(mm, AC, y, mid, fan_z+mid[-1], z1, 0)
     for end in (z0, z1):
-        D.strip(mm, AC, [(x, y(x), end) for x in xs],
-                [(x, roof_y(x)+.025, end) for x in xs], (0, bottom, zc))
-        # Shallow stamped beads on the end plates, visible from the following car.
-        for h, w in ((3.823, .687), (3.921, .545)):
-            dz = math.copysign(.008, end-zc)
-            D.strip(mm, AC, [(-w, h+a, end+d) for a, d in ((-.012, 0), (0, dz), (.012, 0))],
-                    [(w, h+a, end+d) for a, d in ((-.012, 0), (0, dz), (.012, 0))], (0, h, zc))
+        _end_plate(mm, xs, y, zc, end)
 
     def z(u):
         return zc + slots*(u-AC_LEN/2)
@@ -124,16 +139,19 @@ def air_conditioner(part, zc, slots):
             rows = [(1.390+j*.066+(j//6)*.008, 1.438+(k-1)*.066+((k-1)//6)*.008)
                     for j, k in sections]
             columns.append((a, a+.045, rows))
-        D.perforated(mm, (AC, METAL, DARK), y, xs[-7:], s, columns, 0, AC_LEN, z, .017)
+        D.perforated(mm, (AC, METAL, DARK), y, xs[-7:], s, columns, 1.105, AC_LEN, z, .017)
+        # The two handles sit below the lid. Each bar bridges a narrow
+        # recess towards its inboard edge. Keep the space below the bar open.
+        D.perforated(mm, (AC, AC, METAL), y, xs[-7:], s,
+                     [(.530, .656, [(.473, .601)])], 0, 1.105, z, .028)
+        a, h = s*.568, y(.568)-.008
+        RN.beam(mm, AC, (a, h, z(.47)), (a, h, z(.604)), .009, .010, caps=False)
         # Upstand by the service flange. Three fasteners along each housing.
         xx = D.subspan(xs, *sorted((s*.714, s*.729)))
         D.ribbon(mm, METAL, y, xx, z0+.04, z1-.04, .003)
         for a in (.2, 1.105, 2.51):
             RN.cyl(mm, AC, (s*.739, y(.739), z(a)), (s*.739, y(.739)+.012, z(a)), .011,
                    seg=6, caps=(False, True))
-        D.ribbon(mm, METAL, y, D.subspan(xs, *sorted((s*.544, s*.645))), z(.47), z(.60), .004)
-        RN.box(mm, AC, *sorted((s*.573, s*.591)), y(.60)-.002, y(.56)+.011,
-               *sorted((z(.47), z(.60))), skip=('-y',))
     for u in (.026, 1.105, AC_LEN-.026):
         D.ribbon(mm, METAL, y, xs, z(u-.009), z(u+.009), .006)
     return mm.tris
