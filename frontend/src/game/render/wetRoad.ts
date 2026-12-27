@@ -217,7 +217,7 @@ export function isFilm(material: THREE.Material, model: { clearcoat?: boolean })
  * The lamps' images in the film: called from the lamp field's light while a film material's lighting is built
  * (a stack is open there), adds to the coat's highlight. Only while the road is wet.
  */
-export function filmImages(model: { clearcoatSpecularDirect: N }) {
+export function filmImages(model: { clearcoatSpecularDirect: N }, candidates: N) {
   const s = u();
   // (and only where the film covers anything: the playa's sheets, not the sand round them)
   If((wetness as N).greaterThan(0).and((clearcoat as N).greaterThan(0)), () => {
@@ -263,7 +263,7 @@ export function filmImages(model: { clearcoatSpecularDirect: N }) {
         // brilliant core cannot leak through the penumbra. Most lamp/pixel
         // pairs have no measurable lobe and need no ray/vehicle test.
         If(reflected.greaterThan(0.001), () => {
-          const shade: N = lampShade(P, r0.xyz);
+          const shade: N = lampShade(P, r0.xyz, candidates);
           reflected.mulAssign(mix(float(1), shade, smoothstep(0.001, 0.005, reflected)));
         });
       }
@@ -277,7 +277,6 @@ export function filmImages(model: { clearcoatSpecularDirect: N }) {
       sum.addAssign(r1.xyz.mul(reflected));
     };
     const each = (start: N, end: N, shine: (out: N, r2: N, r3: N) => N, kind: 'street' | 'tail' | 'head') => {
-      // The nested vehicle loop has its own index i.
       const range = { name: 'emitter', start: int(start), end: int(end), type: 'int', condition: '<' } as const;
       Loop(range, ({ emitter }: Record<string, N>) => image(emitter, shine, kind));
     };

@@ -5,7 +5,7 @@ import { BEAM_SHAPE, FIELD_LAMPS, LAMP_CUT, LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_RE
 import { CELLS_ROW, FIELD_SIZE, TABLE_ROW } from './lightAtlas';
 import { HALL_REACH } from './lampFacts';
 import { lampOcclusion } from './lampDepthNode';
-import { lampShade, takesVehicleShade, vehicleSky } from './vehicleShade';
+import { lampCandidates, lampShade, takesVehicleShade, vehicleSky } from './vehicleShade';
 import { filmImages, isFilm } from './wetRoad';
 import { rearIrradiance } from './rearGround';
 import { keptByShadow } from './coatGlint';
@@ -91,6 +91,11 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     const coat = (userData.lampImage === true || film) && model.clearcoat === true;
     // the vehicles' shade (`vehicleShade.ts`: a ground with the pool and the sky's shade as its `aoNode`)
     const shaded = pool > 0 && takesVehicleShade(material);
+    const candidates: N = shaded || film ? lampCandidates() : null;
+    // (the free mode's town: what its shops and signs throw on everything, `cityLight.ts`; not dimmed by the shade
+    // from the sky, as for a lamp's pool)
+    // (a vehicle on the ground stands in its way as in the sky's: without that every car in the town stood over a lit road)
+    context.irradiance.addAssign((takesVehicleShade(material) ? cityGlow().mul(vehicleSky()) : cityGlow()).div(ambientOcclusion));
     // the moon's shadow is whole where no lamp shines and gone from `MOON_GONE` times the moon's own light on
     const moon = keptByShadow(model), glow: N | null = moon ? float(0).toVar() : null;
     // (asked for before the `If` that uses it)
@@ -107,7 +112,7 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
       const fade: N = getDistanceAttenuation({ lightDistance: soft ? far.mul(far).add(soft * soft).sqrt() : far.max(this.near), cutoffDistance: float(LAMP_REACH), decayExponent: float(LAMP_DECAY) } as never);
       // (how far below the lamp's horizontal the pixel lies, as a sine)
       const cut: N = mix(this.spill, 1, smoothstep(0, LAMP_CUT.sine, to.y.div(far.max(1e-3))));
-      const through: N = shaded ? lampShade(P, fixture) : null;
+      const through: N = shaded ? lampShade(P, fixture, candidates) : null;
       if (glow) glow.addAssign(max(max(tint.x, tint.y), tint.z).mul(this.level).mul(fade).mul(cut).mul((normalWorld as N).dot(to).div(far.max(1e-3)).clamp()));
       if (coat) model.clearcoat = false;
       const lobes: N[] = glint ? [context.reflectedLight.directSpecular, ...(model.clearcoat ? [model.clearcoatSpecularDirect] : [])] : [], before = lobes.map((lobe) => lobe.toVar());
@@ -131,14 +136,10 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     });
     if (moon && glow) (context.reflectedLight as unknown as { directDiffuse: N }).directDiffuse.addAssign(moon.light.mul(smoothstep(0, 1, glow.div(moon.full.mul(MOON_GONE).max(1e-4)))));
     if (shaded || material.userData.contactShade) context.irradiance.addAssign(rearIrradiance);
-    // (the free mode's town: what its shops and signs throw on everything, `cityLight.ts`; not dimmed by the shade
-    // from the sky, as above)
-    // (a vehicle on the ground stands in its way as in the sky's: without that every car in the town stood over a lit road)
-    context.irradiance.addAssign((takesVehicleShade(material) ? cityGlow().mul(vehicleSky()) : cityGlow()).div(ambientOcclusion));
     // (… and near the player at quality ultra all that light from its real side and shape, `townLight.ts`)
     // (`userData.stands`: whoever stands on the ground is no floor. Shoulders look up as a pavement does, and were in the shade of the body under them)
     lightFromTown(builder, pool > 0 && !userData.stands);
-    if (film) filmImages(model as never);
+    if (film) filmImages(model as never, candidates);
   }
 }
 
