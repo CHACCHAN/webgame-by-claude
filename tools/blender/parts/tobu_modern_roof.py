@@ -193,7 +193,7 @@ def _banks_80000(mm, y, xs, side, length, fans):
             for j in range(19):
                 a = 1.212+j*.067
                 D.ribbon(mm, METAL, y, xx, end*a, end*(a+.043), .003)
-    D.ribbon(mm, METAL, y, [side*.734, side*.743], -length+.034, length-.034, .003)
+    D.longitudinal_joint(mm, AC, y, xs, side*.7385, -length+.034, length-.034)
     for z in (-2.32, -1.84, -1.32, -.67, 0., .67, 1.32, 1.84, 2.32):
         x = side*.766
         RN.cyl(mm, METAL, (x, y(x)-.002, z), (x, y(x)+.009, z), .008, seg=6, caps=(False, True))
@@ -251,11 +251,7 @@ def _central_ac(mm, style):
         seam = {'50000': .990, '80000': 1.10, '90000': .075}[style]
         for at in (length-.185, seam):
             ze = s*at
-            # The upstand shades the joint at low angles.
-            D.ribbon(mm, METAL, y, xs, ze-.010, ze+.010, .004)
-            D.strip(mm, METAL, [(x, y(x), ze+.010) for x in xs],
-                    [(x, y(x)+.009, ze+.010) for x in xs], (0, base, ze+.03))
-            D.ribbon(mm, AC, y, xs, ze+.010, ze+.033, .009)
+            D.cover_joint(mm, AC, y, xs, ze)
             for x in (-w+.085, -.42, .42, w-.085):
                 RN.cyl(mm, METAL, (x, y(x)-.002, ze+.021), (x, y(x)+.014, ze+.021),
                        .010, seg=8, caps=(False, True))

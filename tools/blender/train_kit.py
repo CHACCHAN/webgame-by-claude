@@ -144,6 +144,13 @@ class Part:
         self.bm.free()
         for m in self.slots:
             mesh.materials.append(mats[m])
+        if 'crease_ao' in mesh.attributes:
+            # A preview can render this Part before the full train bake.
+            # Use the same vertex layer for the pressed cover in either case.
+            _write_train_ao(mesh, np.ones((len(mesh.loops), 4), np.float32))
+            for mat in mesh.materials:
+                if mat.name.endswith('_ac'):
+                    _wire_train_ao(mat)
         obj = bpy.data.objects.new(self.name, mesh)
         bpy.context.scene.collection.objects.link(obj)
         obj.parent = parent
@@ -636,11 +643,25 @@ def finalize_train(roots, rays=14):
                 c = max(0.0, 1.0 - hit / rays)
                 c = cache[key] = low + (1.0 - low) * (c ** power)
             cols[li, :3] = c
-        attr = me.color_attributes.get('Col') or me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
-        attr.data.foreach_set('color', cols.ravel())
-        me.color_attributes.active_color = attr
-        me.color_attributes.render_color_index = me.color_attributes.find('Col')
-        me.update()
+        _write_train_ao(me, cols)
+
+
+def _write_train_ao(me, cols):
+    # The sky rays start 15 mm off the face. A 6-9 mm fold's own
+    # shadow is lost there. Only explicitly marked vertices carry
+    # that extra occlusion. It is folded into Col, no extra GLB map.
+    crease = me.attributes.get('crease_ao')
+    if crease is not None:
+        shade = np.empty(len(me.vertices), np.float32)
+        indices = np.empty(len(me.loops), np.int32)
+        crease.data.foreach_get('value', shade)
+        me.loops.foreach_get('vertex_index', indices)
+        cols[:, :3] *= 1-shade[indices, None]
+    attr = me.color_attributes.get('Col') or me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
+    attr.data.foreach_set('color', cols.ravel())
+    me.color_attributes.active_color = attr
+    me.color_attributes.render_color_index = me.color_attributes.find('Col')
+    me.update()
 
 
 def export_glb(path, roots):

@@ -151,13 +151,12 @@ def air_conditioner(part, zc, slots):
         a, h = s*.568, y(.568)-.008
         RN.beam(mm, AC, (a, h, z(.578)), (a, h, z(.712)), .009, .010, caps=False)
         # Upstand by the service flange. Three fasteners along each housing.
-        xx = D.subspan(xs, *sorted((s*.714, s*.729)))
-        D.ribbon(mm, METAL, y, xx, z0+.04, z1-.04, .003)
+        D.longitudinal_joint(mm, AC, y, xs, s*.7215, z0+.04, z1-.04)
         for a in (.2, seam, 2.51):
             RN.cyl(mm, AC, (s*.739, y(.739), z(a)), (s*.739, y(.739)+.012, z(a)), .011,
                    seg=6, caps=(False, True))
     for u in (.026, seam, AC_LEN-.026):
-        D.ribbon(mm, METAL, y, xs, z(u-.009), z(u+.009), .006)
+        D.cover_joint(mm, AC, y, xs, z(u), compact=True)
     return mm.tris
 
 

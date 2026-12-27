@@ -34,6 +34,58 @@ def ribbon(mm, mat, y, xs, z0, z1, lift):
           [(x, y(x)+lift, z1) for x in xs], (0, 0, z0))
 
 
+def _fold_row(mm, line, shade):
+    layers = mm.bm.verts.layers.float
+    occlusion = layers.get('crease_ao') or layers.new('crease_ao')
+    row = [mm.v(p) for p in line]
+    for v in row:
+        v[occlusion] = shade
+    return row
+
+
+def cover_joint(mm, ac, y, xs, z, compact=False):
+    """Rolled lip and a narrow shadow in the fold. A flat black line
+    alternates between the full contrast and none as the camera moves.
+    These estimates keep the cabinet height and the original screw line.
+    """
+    if compact:
+        # 30000: the last joint is only 26 mm in from the end.
+        profile = [(-.024, -.002, 0), (-.024, .004, 0), (-.004, .004, .80),
+                   (.004, .004, .80), (.018, .006, .05), (.024, .004, 0), (.024, -.002, 0)]
+    else:
+        profile = [(-.035, -.002, 0), (-.035, .004, 0), (-.006, .004, .78),
+                   (.003, .004, .84), (.017, .009, .08), (.031, .009, 0),
+                   (.044, .004, 0), (.044, -.002, 0)]
+    rows = [_fold_row(mm, [(x, y(x)+lift, z+dz) for x in xs], shade)
+            for dz, lift, shade in profile]
+    for i, (a, b) in enumerate(zip(rows, rows[1:])):
+        for j in range(1, len(xs)):
+            mm.face([a[j-1], a[j], b[j], b[j-1]], ac, smooth=0 < i < len(rows)-2, ref=(0, 3.5, z))
+    for end in (0, -1):
+        mm.face([row[end] for row in rows], ac, ref=(0, 3.5, z))
+
+
+def longitudinal_joint(mm, ac, y, xs, x, za, zb):
+    """Rolled edge of the cover alongside the openings. Interpolate
+    the shadow across the clear land and follow the barrel's chords.
+    """
+    span = .017
+    stops = sorted({*subspan(xs, x-span, x+span), x-.002, x+.002})
+    rows = []
+    for u in stops:
+        shade = .79*min(1., max(0., (span-abs(u-x))/(span-.002)))
+        rows.append(_fold_row(mm, [(u, y(u)+.002, t) for t in (za, zb)], shade))
+    # Put both edge returns slightly inside the lid. The transverse lip
+    # above this joint has another 2 mm of clearance at crossings.
+    rows.insert(0, [mm.v((stops[0], y(stops[0])-.002, t)) for t in (za, zb)])
+    rows.append([mm.v((stops[-1], y(stops[-1])-.002, t)) for t in (za, zb)])
+    ref = (x, y(x)-.05, (za+zb)/2)
+    for a, b in zip(rows, rows[1:]):
+        mm.face([a[0], a[1], b[1], b[0]], ac, ref=ref)
+    for end in (0, 1):
+        mm.face([row[end] for row in rows], ac, ref=ref)
+
+
 def slot(mm, mat, x, y, z, w, h):
     """A short punched slot on a vertical side. w along the car, h up."""
     r = min(h*.35, w*.20)
