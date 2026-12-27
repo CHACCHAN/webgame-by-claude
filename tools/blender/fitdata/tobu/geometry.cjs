@@ -84,7 +84,8 @@ function profile(series, car, id) {
     point(x, y, z, mat, shade) {
       if (mat.endsWith('_ac') && (Math.abs(x) < .003 || (Math.abs(x) > .7 && Math.abs(x) < .76)))
         lids.push([x,y,z,shade]);
-      if (series === '90000' && mat === 'tmr_metal' && Math.abs(z-centre) < .10)
+      // tobu90000.py folds the casing hardware into tg_dark on export.
+      if (series === '90000' && mat === 'tg_dark' && Math.abs(z-centre) < .10)
         bars.push([x,y,z]);
       if (series === '30000' && mat === 'tr_ac' && Math.abs(z) > 6.35) boxes.push([x,y,z]);
       if (series === '30000' && mat === 'tr_ac' && Math.abs(Math.abs(x)-.596) < .003)
