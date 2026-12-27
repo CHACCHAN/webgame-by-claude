@@ -64,6 +64,20 @@ def tris(part):
     return sum(len(f.verts) - 2 for f in part.bm.faces)
 
 
+def share_cab_finishes(gear):
+    """The two cabs used 35 finishes each. Let the dark equipment and the
+    coupler use the same five finishes. All original material names remain
+    on the train, with the trailer's independent palette untouched.
+    """
+    same = {'cp_rubber': 'bg_rubber', 'uf_dark': 'bg_rubber', 'cp_dark': 'rf_dark',
+            'uf_steel': 'bg_dark', 'uf_body': 'cp_grime'}
+    names = [same.get(key, key) for key in gear.slots]
+    gear.slots = list(dict.fromkeys(names))
+    indices = [gear.slots.index(key) for key in names]
+    for f in gear.bm.faces:
+        f.material_index = indices[f.material_index]
+
+
 def build_car(m, boxes, name, kind, z_offset, flip, number):
     """kind: 'cab' (cab at +z, motor car) or 'middle' (Tpu: pantograph trailer)"""
     cab = kind == 'cab'
@@ -109,6 +123,9 @@ def build_car(m, boxes, name, kind, z_offset, flip, number):
         CP.intercar_coupler(gear, -BD.END - 0.25)
     count['couplers'] = tris(gear) - n
 
+    if cab:
+        share_cab_finishes(gear)
+    assert len(set(body.slots + gear.slots)) <= 30
     body.build(root, m.mats)
     gear.build(root, m.mats)
     print(f'TRIS {name}: {sum(count.values())} ' + ' '.join(f'{k} {v}' for k, v in count.items()))

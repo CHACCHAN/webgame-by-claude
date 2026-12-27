@@ -5004,3 +5004,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 ## 2026-12-27　Astra　承認済みの運転手と尾灯
 
 - astra/cars d835dfee の車 9 台と制作・検査スクリプトを統合。9 点の GLB は確認時の枝とのバイナリ差分なし。街で使う派生モデルの再生成と統合テストは別途行う。
+
+## 2026-12-27　Astra　承認済みの先頭形状と屋上機器
+
+- astra/trains 2392f75e と統合後の 6 点の GLB にバイナリ差分なし。E5 と H5 は Blender 灯具中心 x=±0.08、±0.24、y=2.84 m、直径 0.104 m と TrainInfo.lamps の前灯が一致。奥行きは fitLamps が実形状から取得するため、車種表の補正は不要だった。
+- E5 の輪郭誤差平均 3.92 cm は目標 2 cm に未達。急曲線 2 箇所の連結部の隙間を実機で既報。統合後の街用派生と全体の再検査は次。
