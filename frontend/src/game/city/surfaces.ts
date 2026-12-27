@@ -51,7 +51,7 @@ export function groundMaterial(detail: number, planted: boolean, floors: { set: 
   // (a kerb's upright face leans back a little: so much of a lamp's light over it comes back up from the gutter at its foot.
   // An upright face's slope runs along it and up)
   const asNormal = (xy: N): N => (g.add(mix(vec3(g.z.mul(xy.x).negate(), xy.y.add(0.22), g.x.mul(xy.x)), vec3(xy.x, 0, xy.y), step(0.5, g.y))).normalize() as N).transformDirection(cameraViewMatrix);
-  mat.normalNode = asNormal(surface.element(1).xy);
+  mat.normalNode = asNormal(surface.element(1));
   beamBackPerPixel(mat, mix((groundBack(1) as N).mul(surface.element(2).x), lineBack, surface.element(2).y).mul(float(1).sub(surface.element(1).z.mul(0.7))));
   if (detail >= 1) waterFilm(mat, { puddle: surface.element(1).z, where: surface.element(1).w, tops: surface.element(2).z, bumps: surface.element(1).xy, rings: null, normal: asNormal });
   const dark: N = surface.element(3).x;

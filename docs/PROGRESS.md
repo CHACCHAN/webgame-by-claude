@@ -5059,3 +5059,9 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - GitHub Actions で開発用と同じ PostgreSQL・Bun・Prisma を使用。API と React の型・試験・ビルド、通信スモーク、Helm とシェルを検証し、リリースからも呼ぶ。配布イメージは runtime ターゲット。ホストで任意に使う Makefile とエディタ設定も更新。
 - actionlint 1.7.9（ShellCheck 含む）、シェルの構文、E2E 型検査、隔離ホストの make -n check を通過。GitHub 上の実行・push・公開はしていない。
+
+## 2026-12-27　Astra　新しい検証環境での新宿 WebGPU とエディタ起動
+
+- Dev Containers CLI 0.93.0 を別のホスト役コンテナから使い、実際の設定で隔離起動。Debian 13.8・vscode・Docker ソケットのホスト GID・Compose 全プロファイル・Buildx を確認。マウントはソケットと作業場所の bind のみ。Bun、Node、PHP、Python、Blender、DB クライアントなし。利用中の環境は再構築していない。
+- 修正前の E2E は20/31通過。Chromium 153 の標準 WebGPU で道路に続き、新宿の建物・地面・遠い車・車の灯具・電車の灯具で5件の Tint エラーを再現。TSL からベクトル各成分を直接読み、同じ座標と法線を渡す。ブラウザ設定とエラー検出条件は維持。
+- WGSL ビルダーで新設2件の修正前の失敗を確認、修正後は型検査・関連9件と Vite ビルド通過。RX 5700 XT で新宿へ入り低・高の両方でパイプライン失敗とコンソールエラー0、低の実画面も確認。全 E2E の再実行は次。

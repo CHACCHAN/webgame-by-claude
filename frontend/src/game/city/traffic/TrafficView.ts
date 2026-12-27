@@ -133,17 +133,17 @@ class WrapMaterial extends Shell {
     super({ side: THREE.DoubleSide });
     this.name = 'town-car-far';
     this.userData.lampGlint = LAMP_GLINT;
-    const place: N = data('wrapAt'), which: N = int(kind.add(0.5)), four = (k: number): N => textureLoad(shape, ivec2(int(place.x.add(0.5)), which.mul(2).add(k)) as N), row = (k: number): N => four(k).xyz;
+    const place: N = data('wrapAt'), which: N = int(kind.add(0.5)), four = (k: number): N => textureLoad(shape, ivec2(int(place.x.add(0.5)), which.mul(2).add(k)) as N);
     this.positionNode = Fn((builder: NodeBuilder) => {
-      const p: N = row(0).toVar();
-      normalLocal.assign(turned(row(1)));
+      const p: N = four(0).xyz.toVar();
+      normalLocal.assign(turned(four(1)));
       if (builder.renderer.getMRT()?.has('velocity')) positionPrevious.assign(before(p));
       return now(p);
     })();
     // What throws the shadow stands a hand's breadth inside what is seen: the wrap's few corners lie now over, now under the model's skin, and along
     // a side the sun just grazes that drew a comb of dark teeth from the shoulder to the sill.
     this.castShadowPositionNode = Fn(() => {
-      const p: N = row(0).toVar(), n: N = row(1);
+      const p: N = four(0).xyz.toVar(), n: N = four(1);
       return now(p.sub(vec3(n.x, max(n.y, 0), n.z).mul(INSIDE)));
     })();
     // (whose truck it is: by the same dice as from near)
@@ -163,7 +163,7 @@ class WrapMaterial extends Shell {
     this.image = mirrored(max(m.r, m.g), 2.5, false, { colour: skin.mul(metal), rough: float(0.4) });
     this.colorNode = skin.mul(mix(float(1), GLASS * TRAFFIC_LAMP_GAIN, m.b)) as never;
     this.metalnessNode = metal as never;
-    this.emissiveNode = skin.mul(fromBehind(row(1), row(0).y)) as never;
+    this.emissiveNode = skin.mul(fromBehind(four(1), four(0).y)) as never;
     // (paint with its clear coat in one lobe)
     this.roughnessNode = m.r.mul(0.26).add(m.g.mul(0.16)).add(rest.mul(0.72)).add(m.b.mul(0.2)) as never;
     this.aoNode = trafficSky() as never;
@@ -357,7 +357,7 @@ export class TrafficView {
     const isHead = is(0, 1), isTail = is(2, 3), isBlink = is(4, 7), forward: N = isHead.add(is(4, 5));
     // (0: left, 1: right; both for the hazard lights)
     const side: N = k.mod(2), on: N = select(blink.greaterThan(1.5), float(1), select(blink.greaterThan(0.5), side, select(blink.lessThan(-0.5), float(1).sub(side), float(0))));
-    const P: N = now(lamp.xyz).toVar(), to: N = P.sub(cameraPosition).toVar(), ray: N = normalize(to).toVar(), dist: N = (cameraViewMatrix as N).mul(vec4(P, 1)).z.negate().toVar();
+    const P: N = now(lamp).toVar(), to: N = P.sub(cameraPosition).toVar(), ray: N = normalize(to).toVar(), dist: N = (cameraViewMatrix as N).mul(vec4(P, 1)).z.negate().toVar();
     const facing: N = dot(fwd.xyz.mul(forward.mul(2).sub(1)), ray.negate());
     // A lamp shines where it faces, an indicator far to the side too. A dipped beam is a narrow thing: whoever stands in it is dazzled, ten degrees
     // beside it one sees a lens with a light in it (the same white ball from everywhere told each of them for a toy's).

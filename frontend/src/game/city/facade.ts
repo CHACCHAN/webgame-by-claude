@@ -206,7 +206,7 @@ export function facadeMaterial({ near, signs, rooms, inside, walls = plainWalls(
   if (near) {
     retroreflective(mat, 'sheet', max(surface.element(3).x, 0));
     const g: N = normalWorldGeometry, s: N = shape.xy;
-    mat.normalNode = (vec3(g.z, 0, g.x.negate()).mul(s.x).add(vec3(0, s.y, 0)).add(g.mul(sqrt(max(float(1).sub(s.dot(s)), 0.01)))).normalize() as N).transformDirection(cameraViewMatrix);
+    mat.normalNode = (vec3(g.z, 0, g.x.negate()).mul(shape.x).add(vec3(0, shape.y, 0)).add(g.mul(sqrt(max(float(1).sub(s.dot(s)), 0.01)))).normalize() as N).transformDirection(cameraViewMatrix);
     // the wall's own shape stands in the sun's way (by night the headlights' shadows go through here as well)
     if (detail >= 2) (mat as N).receivedShadowNode = (shadow: N): N => shadow.mul(mix(float(1), fract(shape.z), step(0.01, (FACADE.sun as N).y)));
   }
