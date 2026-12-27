@@ -1,3 +1,4 @@
+import { createApp } from '../src/app'
 import { expect, test } from 'bun:test'
 import { gunzipSync } from 'node:zlib'
 import { openCars, openTracks } from '../src/catalog'
@@ -11,6 +12,18 @@ const ghost = { format: 1, interval_ms: 50, frame_count: 2400, data: btoa('frame
 const lap = (time_ms: number, extra = {}) => ({
   track_id, car_id: 'hayate', mode: 'time_attack', time_ms,
   sector_ms: [1, 2, 3, 4].map(i => Math.floor(i * time_ms / 4)), ...extra,
+})
+
+test('liveness and readiness report different failures when the database is unavailable', async () => {
+  const { app, services } = harness(db)
+  const healthy = await app.request('http://game.test/api/health')
+  expect(await healthy.json()).toMatchObject({ status: 'ok', database: 'ok' })
+  // A separate app holds an unreachable adapter, leaving this suite's connection alone.
+  const offline = createApp({ ...services, db: { $queryRaw: async () => { throw Error('unavailable') } } as unknown as typeof db })
+  expect((await offline.request('http://game.test/up')).status).toBe(200)
+  const unavailable = await offline.request('http://game.test/api/health')
+  expect(unavailable.status).toBe(503)
+  expect(await unavailable.json()).toMatchObject({ status: 'degraded', database: 'unavailable' })
 })
 
 test('records, ghost payload, profile and rank reflect only the first fastest time per player', async () => {

@@ -16,9 +16,24 @@ async function migrate(...args: string[]) {
   return out
 }
 
+async function connect() {
+  const until = Date.now() + (Number(process.env.DB_WAIT_SECONDS) || 0) * 1000
+  const connectionString = databaseUrl()
+  for (;;) {
+    const client = new Client({ connectionString, connectionTimeoutMillis: 5000 })
+    try {
+      await client.connect()
+      return client
+    } catch (error) {
+      await client.end().catch(() => {})
+      if (Date.now() >= until) throw error
+      await Bun.sleep(1000)
+    }
+  }
+}
+
 export async function deploy() {
-  const client = new Client({ connectionString: databaseUrl(), connectionTimeoutMillis: 5000 })
-  await client.connect()
+  const client = await connect()
   try {
     // Serialize detection and resolve across overlapping starts. Prisma locks deploy independently.
     await client.query("SELECT pg_advisory_lock(hashtext('touge:bootstrap'))")

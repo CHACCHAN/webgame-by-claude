@@ -37,6 +37,8 @@ export function createApp(services: Services) {
   })
   app.use('*', bodyLimit({ maxSize: 3 * 1024 * 1024, onError: c => c.json({ message: 'Request too large.' }, 413) }))
 
+  // Liveness remains independent of PostgreSQL so a short DB outage keeps races connected.
+  app.get('/up', c => send(c, { status: 'ok' }))
   api.get('/health', async c => {
     try {
       await db.$queryRaw`SELECT 1`

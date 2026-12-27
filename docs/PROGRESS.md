@@ -5034,3 +5034,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - Bun で React 本番ビルド通過（チャンク容量・静的と動的の重複 import 警告あり）。Vitest 272 ファイル 2,111 件通過。バックエンド試験と実通信試験でランダム名の PostgreSQL DB を使い、毎回後始末するようにした。
 - 型と Bun 59 件 2,303 検査再通過。フリー走行は実 HTTP/WS で対戦・各回線の停止復帰を含む 44 確認と 24 人同時参加の 3 条件に通過。全員に他 23 人が見え、各条件で中継毎秒 4,000 未満。測定ツールの遅延を実タイマー差へ直して再確認、試験 DB の残り 0。ブラウザ・公開環境は未実施。
+
+## 2026-12-27　Astra　配布用 Dockerfile とヘルスチェック
+
+- PHP-FPM と旧中継を削除し nginx :8000 からローカルの Bun に HTTP と WebSocket を集約。React と PostgreSQL 用 Prisma Client を別段で構築。コピー元を限定し、最初の試作で混入した旧 vendor、storage、tests、環境ファイルと PHP 本体が配布物に入らないことを確認した。旧ソケット鍵の読み取り、窓口・音声・バックアップの場所、単一プロセスの中継を維持。
+- 型検査と 6 件 94 検査。外部接続のない Docker ネットワークで UID/GID 33、権限追加なし、PostgreSQL 16 に空から移行 2 件、ゴースト 31 件。nginx のトップ・/up・API・各モデル・街・ライセンス・WS 往復、停止コード 0、再起動時の鍵維持とシード変更 0、DB と模擬窓口のバックアップを確認。外部モデルの取得、実 DB 変更、公開・デプロイなし。
