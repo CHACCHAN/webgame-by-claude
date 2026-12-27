@@ -213,7 +213,7 @@ def fan(mm, mats, y, xs, z, radius, style):
         vs = [mm.v((radius*r*math.cos(angle+a), floor+h, z+radius*r*math.sin(angle+a)))
               for r, a, h in blade]
         for i in range(1, len(vs)-1):
-            mm.face([vs[0], vs[i], vs[i+1]], 'tu_light', ref=(0, floor-.5, z))
+            mm.face([vs[0], vs[i], vs[i+1]], AC if style == '90000' else 'tu_light', ref=(0, floor-.5, z))
     RN.lathe(mm, AC, (0, floor, z), (0, 1, 0),
              [(.094, 0), (.094, .091), (.074, .107), (0, .11)], seg=20, cap0=False)
     if punched:
@@ -240,7 +240,7 @@ def fan(mm, mats, y, xs, z, radius, style):
     for k in range(1-nx, nx):
         x = k*radius/nx
         half = math.sqrt(radius**2-x**2)
-        rib = style != '50000' and k % 7 == 0
+        rib = (style == '90000' and k == 0) or (style == '80000' and k % 7 == 0)
         h = y(x)+(.001 if rib else -.006)
         RN.beam(mm, AC if rib else 'tu_light', (x, h, z-half), (x, h, z+half),
                 .022 if rib else .006, .008 if rib else .005, caps=False)

@@ -46,13 +46,19 @@ if series in ('30000', '50000'):
     views.update(overhead=None, cooler=None)
 if series == '80000':
     views.update(canal=None)
+if series == '90000':
+    views.update(wide=None, narrow=None)
 for key in opts[1:] or views:
     path = str(dest / (key + '.png'))
     sc.camera.data.shift_x = sc.camera.data.shift_y = 0
     if views[key] is None:
         camera = cameras[series if key == 'reference' else series+'-'+key]
         # OpenCV camera +Y and +Z are down and ahead.
-        eye = camera['eye']
+        eye = list(camera['eye'])
+        if series == '90000' and key == 'reference' and Path(src).resolve() == kit:
+            # Slide 27 sees only the cooler. Match the local view of the AC.
+            # The wide and narrow trackside views stay in the carriage frame.
+            eye[2] -= .80
         r = Matrix(camera['axes'])
         cam = sc.camera
         cam.location = K.B(*eye)

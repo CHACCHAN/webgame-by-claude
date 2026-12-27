@@ -44,7 +44,7 @@ def _tris(part):
 # about 3.795 m and the centre near z=0. See fitdata/tobu/panel.py.
 CASES = {'50000': (.90, 2.56, 4.050, .166),
          '80000': (.865, 2.61, 4.065, .261),
-         '90000': (.98, 2.38, 4.1083, .195)}
+         '90000': (.94, 2.30, 4.1083, .238)}
 
 
 def _side(mm, style, s, w, length, top, base):
@@ -61,13 +61,19 @@ def _side(mm, style, s, w, length, top, base):
                     D.slot(mm, DARK, x+s*.003, top-.03-i*.029, end*(1.31-j*.073), .061, .016)
             RN.box(mm, AC, *sorted((x, x+s*.009)), base+.012, base+.116,
                    *sorted((end*.39, end*.60)), skip=('-x' if s > 0 else '+x',))
-        else:
-            rows, first, pitch = (4, .79, .080) if style == '80000' else (5, .59, .069)
-            for i in range(rows):
+        elif style == '80000':
+            for i in range(4):
                 for j in range(21-i%2):
-                    z = first + (j+.5*(i%2))*pitch
+                    z = .79 + (j+.5*(i%2))*.080
                     D.slot(mm, DARK, x+s*.003, top-.029-i*.028, end*z, .050, .017)
-        catch = .625 if style == '80000' else .425
+        elif end == 1:
+            # The folded side in the Tobu presentation has one punched
+            # bank below the louvres. The other half of the lid is closed.
+            for i in range(6):
+                for j in range(28-i%2):
+                    z = .208 + (j+.5*(i%2))*.071
+                    D.slot(mm, DARK, x+s*.003, top-.023-i*.0175, z, .048, .011)
+        catch = {'50000': .425, '80000': .625, '90000': .115}[style]
         for a in (catch, length-.071):
             z = end*a
             RN.box(mm, METAL, *sorted((x, x+s*.003)), base, top, z-.004, z+.004)
@@ -80,12 +86,38 @@ def _side(mm, style, s, w, length, top, base):
         RN.box(mm, AC, *sorted((x+s*.016, x+s*.024)), base+.017, base+.067, z-.02, z+.02)
 
 
+def _skirt_90000(mm, w, length, base):
+    """91003: the lower ledge projects beyond the folded service covers.
+    The two views put its outer edge about 1.05 m from the centre, 3.69 m up.
+    """
+    outer = 1.047
+    section = [(-outer, 3.692), (-1.024, 3.703), (-w, base+.003),
+               (w, base+.003), (1.024, 3.703), (outer, 3.692)]
+    half = length-.006
+    for s in (-1, 1):
+        z = s*half
+        D.strip(mm, AC, [(x, roof_y(x)-.004, z) for x, _ in section],
+                [(x, h, z) for x, h in section], (0, 3.65, 0))
+        D.strip(mm, AC, [(s*x, h, -half) for x, h in section[3:]],
+                [(s*x, h, half) for x, h in section[3:]], (0, 3.44, 0))
+        x = s*outer
+        RN.box(mm, METAL, *sorted((x-s*.019, x)), roof_y(x)-.007, 3.692, -half, half,
+               skip=('-y', '+y', '-z', '+z'))
+        RN.box(mm, AC, *sorted((x, x+s*.006)), 3.658, 3.669, -half+.01, half-.01)
+        for a in (-2.12, -1.18, 0, 1.18, 2.12):
+            RN.cyl(mm, AC, (x, 3.68, a), (x+s*.009, 3.68, a), .008, seg=6, caps=(False, True))
+
+
 def _central_ac(mm, style):
     w, length, top, drop = CASES[style]
     xs, y = D.barrel(w, top-.009, drop)  # allow for the standing seam
-    base = roof_y(w)+.02
-    # The plinth and lower edges follow the car's own roof radius.
-    D.shell(mm, METAL, lambda x: roof_y(x)+.045, xs[1:-1], -length+.04, length-.04, base-.05)
+    if style == '90000':
+        base = 3.716
+        _skirt_90000(mm, w, length, base)
+    else:
+        base = roof_y(w)+.02
+        # The plinth and lower edges follow the car's own roof radius.
+        D.shell(mm, METAL, lambda x: roof_y(x)+.045, xs[1:-1], -length+.04, length-.04, base-.05)
     for s in (-1, 1):
         x = s*w
         D.strip(mm, AC, [(x, h, -length) for h in (base, y(w))],
@@ -93,7 +125,7 @@ def _central_ac(mm, style):
         RN.box(mm, AC, *sorted((x-s*.028, x+s*.014)), base, base+.021, -length, length)
         _side(mm, style, s, w, length, y(w), base)
         z = s*length
-        D.strip(mm, AC, [(u, roof_y(u)+.02, z) for u in xs],
+        D.strip(mm, AC, [(u, base if style == '90000' else roof_y(u)+.02, z) for u in xs],
                 [(u, y(u), z) for u in xs], (0, base, 0))
         if style == '50000':
             # On both ends of 51001: three banks following the fall of
@@ -110,7 +142,7 @@ def _central_ac(mm, style):
                                 DARK, ref=(0, base, 0))
         bolts = (-.38, 0, .38) if style == '50000' else (-.78, -.38, 0, .38, .78)
         for u in bolts:
-            h = roof_y(u)+.066
+            h = base+.033 if style == '90000' else roof_y(u)+.066
             RN.cyl(mm, METAL, (u, h, z), (u, h, z+s*.008), .011, seg=8, caps=(False, True))
         # Flange at the end plate, plus the join of the two service panels.
         for at in (length-.185, .935 if style == '50000' else .075):
@@ -131,6 +163,11 @@ def _central_ac(mm, style):
             RN.cyl(mm, AC, (x, y(x)+.007, at-.028), (x, y(x)+.007, at+.028), .011, seg=8)
         RN.box(mm, AC, *sorted((s*(w-.005), s*(w+.012))), y(w)-.012, y(w)+.006,
                -length+.013, length-.013)
+        if style == '90000':
+            # Two recessed catches on the transverse seam.
+            xx = D.subspan(xs, *sorted((s*.700, s*.840)))
+            D.ribbon(mm, METAL, y, xx, -.058, .058, .004)
+            D.ribbon(mm, AC, y, xx, -.036, .016, .013)
         # Two continuous outer shoulders beside the centre strip.
         D.ribbon(mm, AC, y, xs[:5] if s < 0 else xs[-5:], -length, length, 0)
     # 90000: one visible opening, four banks of eight shoulder louvres beside it
@@ -141,7 +178,7 @@ def _central_ac(mm, style):
     span = middle[-1]
     fans, radius = {'50000': ((-1.416, 1.416), .355),
                     '80000': ((-1.13, 1.13), .455),
-                    '90000': ((1.13,), .626)}[style]
+                    '90000': ((1.16,), .604)}[style]
     start = -length
     for z in fans:
         D.ribbon(mm, AC, y, middle, start, z-span, 0)
@@ -161,18 +198,20 @@ def _central_ac(mm, style):
                         D.strip(mm, AC, [(a, y(a)+.003, t) for t in (za, zb)],
                                 [(b, y(b)+.016, t) for t in (za, zb)], (0, base, z))
             continue
-        inner, pitch = (.590, .034) if style == '80000' else (.680, .038)
+        inner, pitch = (.590, .034) if style == '80000' else (.630, .040)
+        bank, step = (.94, .477) if style == '80000' else (.84, .427)
         for side in (-1, 1):
             for i in range(8):
                 x = side*(inner+i*pitch)
                 xx = D.subspan(xs, x-.011, x+.011)
                 for j in range(4):
-                    za = z-.94+j*.477
-                    D.ribbon(mm, METAL, y, xx, za, za+.435, .004)
+                    za = z-bank+j*step
+                    zb = za+step-.042
+                    D.ribbon(mm, METAL, y, xx, za, zb, .004)
                     # Bright turned lip on the uphill edge.
                     u = x-side*.013
-                    D.strip(mm, AC, [(u, y(u)+.001, a) for a in (za, za+.435)],
-                            [(u+side*.005, y(u)+.009, a) for a in (za, za+.435)], (0, base, z))
+                    D.strip(mm, AC, [(u, y(u)+.001, a) for a in (za, zb)],
+                            [(u+side*.005, y(u)+.009, a) for a in (za, zb)], (0, base, z))
     D.ribbon(mm, AC, y, middle, start, length, 0)
 
 
@@ -217,12 +256,16 @@ def _end_cover(mm):
                    .023, seg=6, caps=(False, True))
 
 
-def _radio_80000(mm, z):
-    """81505: a pair of identical centreline posts about two metres apart.
-    Their turned-back heads, tops and spacing can be seen from both sides.
-    The mounting plates are below the sight line in both views.
+def _radio_post(mm, z, raised=False):
+    """Centreline posts on 81505 and 91003, see panel.py and aerials.py.
+    The 90000 has the black gasket and raised plinth visible on 90001.
+    The mounting plates of 81505 are below the sight line in both views.
     """
     h = roof_y(0)
+    if raised:
+        RN.box(mm, AC, -.094, .094, h-.009, h+.061, z-.105, z+.105, skip=('-y',))
+        RN.box(mm, DARK, -.098, .098, h+.061, h+.074, z-.109, z+.109, skip=('-y',))
+        h += .07
     RN.box(mm, METAL, -.092, .092, h-.01, h+.024, z-.098, z+.098, skip=('-y',))
     for s in (-1, 1):
         for d in (-.069, .069):
@@ -238,7 +281,20 @@ def _radio_80000(mm, z):
         D.strip(mm, METAL, lines[0][i:i+2], lines[1][i:i+2], ref)
 
 
-def roof(part, kind, style='50000'):
+def _white_cap(mm, x, z):
+    """Near-white housings outboard of the posts, 91003. Six bolts estimated."""
+    h = roof_y(x)
+    RN.lathe(mm, AC, (x, h-.008, z), (0, 1, 0),
+             [(.095, 0), (.095, .031), (.062, .031), (.057, .299),
+              (.054, .311), (.047, .317), (.023, .321), (0, .322)], seg=20, cap0=False)
+    for i in range(6):
+        a = i*math.pi/3
+        u, v = x+.078*math.sin(a), z+.078*math.cos(a)
+        RN.cyl(mm, METAL, (u, h+.023, v), (u, h+.038, v), .009, seg=6, caps=(False, True))
+    RN.cyl(mm, DARK, (x, h+.069, z+.057), (x, h+.069, z+.064), .008, seg=8, caps=(False, True))
+
+
+def roof(part, kind, style='50000', number=None):
     n0 = _tris(part)
     mm = RN._Mesh(part)
     join = {'50000': 9.36, '80000': 9.20, '90000': 9.16}[style]
@@ -248,7 +304,14 @@ def roof(part, kind, style='50000'):
         D.joints(mm, 't8_roof', METAL, -9.683, join if kind == 'cab' else 9.683, half_width=1.15)
     else:
         D.edges(mm, kind, 't'+style[0]+'_roof', AC, METAL, DARK, join, .010)
+    first = len(mm.bm.verts)
     _central_ac(mm, style)
+    if style == '90000' and kind == 'cab':
+        # Only the AC is offset. Its local frame has +z at the fan end,
+        # mapped to Blender -Y, so +0.80 on Y moves it towards the gangway.
+        mm.bm.verts.ensure_lookup_table()
+        for i in range(first, len(mm.bm.verts)):
+            mm.bm.verts[i].co.y += .80
     if style == '50000':
         D.end_flashing(mm, 't5_roof', kind, .083)
         D.shoulder(mm, kind, 't5_roof', AC, METAL, 1.21, join, full_brow=True)
@@ -257,16 +320,15 @@ def roof(part, kind, style='50000'):
             _end_cover(mm)
 
     if kind == 'cab':
-        # Train radio antenna & signal flare post matching real photos
         if style == '90000':
-            # Tobu 90000 (01.jpg / 02.jpg): centered white-grey cylindrical antenna + small dark mast + left white cap
-            ya = roof_y(0.0)
-            RN.cyl(mm, AC, (0.0, ya - 0.02, 8.20), (0.0, ya + 0.34, 8.20), 0.068, seg=14)
-            RN.cyl(mm, AC, (-0.72, roof_y(0.72) - 0.02, 8.55), (-0.72, roof_y(0.72) + 0.22, 8.55), 0.055, seg=12)
-            RN.cyl(mm, DARK, (0.35, roof_y(0.35) - 0.02, 7.65), (0.35, roof_y(0.35) + 0.28, 7.65), 0.032, seg=10)
+            for z in (6.80, 3.43):
+                _radio_post(mm, z, raised=True)
+            if number == '91003':
+                for x in (-.73, .73):
+                    _white_cap(mm, x, 5.10)
         elif style == '80000':
             for z in (7.40, 5.38):
-                _radio_80000(mm, z)
+                _radio_post(mm, z)
         else:
             D.radio(mm, AC, METAL, 9.06)
     else:

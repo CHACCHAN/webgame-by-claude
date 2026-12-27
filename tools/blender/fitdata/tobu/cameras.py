@@ -118,6 +118,8 @@ if __name__ == '__main__':
         '80000-canal': save('80000-canal', canal_80000(), (660, 264, 800-390, 600-200), (1320, 528)),
         '90000': save(90000, estimate(hood_camera.obj, hood_camera.uv, 207.5, 102, 150, 800),
                       (415, 204, 207.5, 102), (1245, 612)),
+        '90000-wide': save('90000-wide', front_90000(True), (520, 208, 564.5-404, 376.5-69), (1040, 416)),
+        '90000-narrow': save('90000-narrow', front_90000(False), (580, 232, 640-500, 480-65), (1160, 464)),
     }
     for series in ('30000', '50000'):
         for view, fit in [('overhead', overhead.front), ('cooler', overhead.close)]:

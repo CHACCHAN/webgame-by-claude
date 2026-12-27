@@ -21,11 +21,16 @@ TOP = {
     '50000': [('overhead', '51001　池袋方', '51001-28.jpg', (130, 0, 1010, 880)),
               ('cooler', '冷房装置の上面', '51001-45.jpg', (160, 293, 1200, 1333))],
 }
+SIDE = {
+    '80000': [('canal', '81505　利根運河橋梁', '80000-19.jpg', (1600, 1200), (390, 200, 1050, 464))],
+    '90000': [('wide', '91003　斜め前から', '90000-5.jpg', (1129, 753), (404, 69, 924, 277)),
+              ('narrow', '91003　前方から', '90000-9.jpg', (1280, 960), (500, 65, 1080, 297))],
+}
 UNCERTAIN = {
     '30000': '縦リブの本数・間隔・高さと、中間車の一部は推定です。',
     '50000': '51001 を参照しています。50050・50090 型の装置配置は推定です。',
     '80000': '側板の穴列と金具を実写で照合しました。上面のファンの数・形・配置は推定です。',
-    '90000': '資料に写る開口は 1 か所です。写らない側の構造、装置の幅と羽根の枚数は推定です。',
+    '90000': '資料に写る開口は 1 か所です。装置の寸法・羽根の枚数・90003 のアンテナ周りは推定です。',
 }
 PAPER, WHITE, MUTED, CYAN = '#101820', '#f4f6f7', '#b0c3d1', '#72ddd1'
 RESAMPLE = Image.Resampling.LANCZOS
@@ -51,7 +56,7 @@ def frame(series, state, key):
 
 
 def sheet(series):
-    extra = 400 if series == '80000' else 828*len(TOP.get(series, []))
+    extra = 400*len(SIDE.get(series, []))+828*len(TOP.get(series, []))
     page = Image.new('RGB', (2280, 2336+extra), PAPER)
     draw = ImageDraw.Draw(page)
 
@@ -70,18 +75,21 @@ def sheet(series):
         page.paste(fit, (x+(712-fit.width)//2, 171+(350-fit.height)//2))
     rms = CAMERAS[series]['rms']
     label(48, 546, f'写真から推定した視点。測点の再投影誤差は RMS {rms:.2f} px。実寸の誤差とは異なります。', 25, MUTED)
-    if series == '80000':
-        for i, (state, title) in enumerate([('before', 'v3.9.0'), ('after', '改修案'), ('photo', '実車  ｜  81505　利根運河橋梁')]):
+    for row, (key, source, filename, size, rect) in enumerate(SIDE.get(series, [])):
+        y = 612+row*400
+        for i, (state, title) in enumerate([('before', 'v3.9.0'), ('after', '改修案'), ('photo', '実車  ｜  '+source)]):
             x = 48+736*i
-            label(x, 612, title, 28, CYAN if i == 1 else MUTED)
-            path = ROOT / '80000-19.jpg' if state == 'photo' else ROOT / state / series / 'canal.png'
+            label(x, y, title, 28, CYAN if i == 1 else MUTED)
+            path = ROOT / filename if state == 'photo' else ROOT / state / series / (key+'.png')
             with Image.open(path) as im:
                 if state == 'photo':
-                    assert im.size == (1600, 1200), path
-                    im = im.crop((390, 200, 1050, 464))
-                page.paste(im.resize((712, 285), RESAMPLE), (x, 656))
-        rms = CAMERAS['80000-canal']['rms']
-        label(48, 961, f'反対側からの照合　 /　測点の再投影誤差 RMS {rms:.2f} px　 /　側板上端から幅 約1.73 m・長さ 約5.22 mと推定', 24, MUTED)
+                    im = im.resize(size, RESAMPLE).crop(rect)
+                page.paste(im.resize((712, 285), RESAMPLE), (x, y+44))
+        rms = CAMERAS[series+'-'+key]['rms']
+        detail = {'canal': '側板上端から幅 約1.73 m・長さ 約5.22 mと推定',
+                  'wide': '冷房装置の下端は幅 約2.1 m・長さ 約4.6 mと推定',
+                  'narrow': '中央の支柱 2 本と左右の白い機器を照合'}[key]
+        label(48, y+349, f'車体を基準に照合　 /　測点の再投影誤差 RMS {rms:.2f} px　 /　'+detail, 24, MUTED)
     for row, (key, source, filename, rect) in enumerate(TOP.get(series, [])):
         y = 612+row*828
         for i, (state, title) in enumerate([('before', 'v3.9.0'), ('after', '改修案'), ('photo', '実車  ｜  '+source)]):
