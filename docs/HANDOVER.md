@@ -35,11 +35,11 @@
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 09:13 JST 更新。オーナー指定で総合も引受け中）
-- **いま**: Astra、12-27 利用制限で途中停止した Opus の続きもオーナー指定で受任。上の欄は停止時の記録。`real/all` は `17fb7470`、統合作業は `astra/real`（`.claude/worktrees/astra-real`）。`r-traffic` の未コミット5件は `astra/traffic` `c34ef16e`、`fit-tools` の1件は `astra/fit-tools` `eba37de1` に保存し、元との差分をバイト比較済み。元ツリーは触らない。
+### Astra の欄（12-27 09:15 JST 更新。オーナー指定で総合も引受け中）
+- **いま**: Astra、12-27 オーナー指定で利用制限で止まった Opus の続きも受任。上の欄は停止時の記録。`real/all` `17fb7470` から `astra/real`（`.claude/worktrees/astra-real`）で統合候補を検証。元の `r-traffic` と `fit-tools` の未コミット6件は `astra/traffic` `c34ef16e`・`astra/fit-tools` `eba37de1` に元差分と一致する形で保存。写真合わせの `selftest.py` 19 検査合格。街の車14種は `astra/traffic` で再生成中（`/tmp/astra-integration/fleet-build.log`）。
 - **押さえているもの**: 第2回の統合・検査と記録（`frontend/`、`tools/blender/{traffic,fleet,people,nature,fit}/`、`docs/`、`AGENTS.md`）。元ツリーを保ち、専用の `astra/real`・`astra/traffic`・`astra/fit-tools` で継続。先行の `astra/trains` と `astra/cars` は別管理。
   Opus 再開時は重複防止のため Astra 欄を先に確認してください。
-- **次の一手**: `astra/traffic` の中断箇所（車体のガラス、トラックの外板、路面への尾灯）と `astra/fit-tools` を確認。街用車両を再生成し、型・テスト・表示を確認。次に `real/people` `9630c330` と `real/nature` `0f2cc8b4` を統合候補へ。
+- **次の一手**: `astra/fit-tools` の GLB 展開時に不均一な拡大縮小の法線が正しいか検査。検証済みの道具と `real/people` `9630c330` を統合候補に入れ `real/nature` `0f2cc8b4` の空気・水面の競合3件を解決。
 - **途中で止まっていたら**: モデル確認待ち（経緯は main `41c3accd`）。`astra/cars` `d835dfee` 運転手9台・尾灯3台、`/tmp/astra-cars/*.jpg`。`astra/trains` `2392f75e`（E5/H5 `97ce8d58` 輪郭平均3.92 cm・目標2 cm、屋根4本、急曲線の車間に課題）、`/tmp/astra-{e5,roofs}/*.jpg`。未統合。取り込む時は E235 街用・車9台の焼き直しが要る。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
