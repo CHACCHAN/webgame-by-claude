@@ -368,8 +368,11 @@ quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, t
 - **Late files.** The loading screen waits for the people a moment only. What comes later opens the view as soon as it is
   there: its shaders are built beside the drive (`People.open`), also the one for the shadow maps, although the people move
   their corners themselves (`userData.shadowAhead`, `render/shadowCompile.ts`).
-- **Making them**: `tools/blender/people/people.py` (bodies, clothes, clips, atlas; `--sheet`), then `node
-  tools/people-atlas.cjs <work folder>`. Looking at them: `tools/people-sheet.cjs` (rows, faces from 1.5 m and from
+- **Making them**: from the root run `python tools/blender/people/people.py --work <work folder> --out frontend/public/models/people --jobs 2`
+  with the packages in its `requirements.txt`. Then from `frontend` run `node tools/people-atlas.cjs <work folder>` using the same absolute path.
+  Each picture fits in 2048 × 2048. The linear channels of each part are filtered on their own, wrapping around a tube and stopping at a sheet's edge.
+  The faces keep 336 samples across. The two WebPs and the coordinates in `people.bin` go together. For a paired view of the same pose
+  set `INSTANT=1798100180` with `node tools/people-sheet.cjs <out folder>` (rows, faces from 1.5 m and from
   0.7 m, a walk, the levels) and `tools/city-look.cjs`; from above, with strips, links and doors: `tools/city/people-map.ts`.
   Tests: `figures.test.ts`, `ways.test.ts`, `people.test.ts` (nobody on a carriageway but on a crossing while its people
   may go, in no wall, through no pole, the same answer from any second), `crosswalks.test.ts` (the lights, over the whole

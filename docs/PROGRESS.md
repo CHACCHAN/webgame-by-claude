@@ -4848,3 +4848,10 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 - 歩行者は `real/people` の `9630c330` を `b49026eb` で取り込んだ。元枝と歩行者のソース・配布モデルに差分なし。服と顔に使う2枚が各4096×3600で、画素数を抑えた比較が必要。
 - 自然は `real/nature` の `0f2cc8b4` を `abb2519a` で取り込んだ。`render/atmosphere.ts` の空気の色を距離・日照から求め、地形の陰を日光に掛けたあとに雨の街明かりを足す。`farAir.ts` と `waterSurface.ts` からも同じ計算を使う。
 - 確認は `git diff --cached --check`、`frontend` で `tsc -b`、`vitest run --maxWorkers=4 src/game/render/{atmosphere,sky,skyPhoto,naturePhotos}.test.ts src/game/city/people`（13ファイル98件）。交通を含む全体と実機描画はこの時点では未確認。
+
+## 2026-12-27　Astra　歩行者の目元を保って画像を小さくする
+
+- `astra/people` は v3.9.0 の統合候補 `a7cae277` から。元の形状・服の計算結果を使って旧データを復元し、画像2枚は SHA-256 が、人物本体は展開後に全バイトが一致。服の型紙からの再計算は行っていない。
+- `tools/blender/people/people.py` で顔は幅336画素、髪は元の半分、上着・ボトムス・スカートは45%、手・靴・小物などは75%を目安にした。部位ごとに線形値を縮小し、腕などの筒の両端をつなぎ、平面の端はその色を延ばしてから詰める。新旧で `people.bin` の差は画像寸法と区画のみ。本体4,966,080 Bに差なし。各4096×3600から2048×2032へ。`cloth.webp` と `dye.webp` は合計6,814,340 Bから2,808,190 Bへ。
+- `frontend/tools/people-atlas.cjs` が座標と同じ寸法の画像を選ぶ。旧サイズの片方だけを新しい日付にした試験でも新しい2枚を再現。`figures.test.ts` の追加テストで変更前の超過を確認し、変更後に型検査と歩行者9ファイル79件が通った。
+- 自動撮影が塀越しや建物内になったため、見通しと支柱・閉じた外壁を調べるようにした。`INSTANT=1798100180 TOD=dawn,night,rain ONLY=face,close,hair,other,legs,shoes,street,walk,lens,near node tools/people-sheet.cjs <out>` で同じ歩道（-754.8,924.4）、各30枚。全場面で描画人数・距離別内訳・傘・三角数の記録が一致。朝の目元、夜の髪、雨の通りは[実機の比較](visuals/city/people-atlas.jpg)。時刻を固定するのは静止画の比較用。

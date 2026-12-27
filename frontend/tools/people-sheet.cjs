@@ -6,7 +6,7 @@
 // AT ('x,z': where they stand; the nearest open pavement; SUN=1: one the sun or the moon reaches), YAW (which way the camera looks there), FROM (first id),
 // HERE ('x,z,yaw;x,z,yaw…': on these very places instead, one after the other, the street cleared of its traffic),
 // FOV (degrees), SERIES (so many pictures of each, the camera going aside at the pace of a slow car; '8:street,lens' = of these sheets only), TUNE ('{"soft":0}': live numbers of the view),
-// PACE (60: frames a second of their walk, whatever the card manages here),
+// PACE (60: frames a second of their walk), INSTANT (hold the people at this second for a paired picture),
 // LIVE ('[["noao","g.occlusion.value=0","g.occlusion.value=1"],…]': the same picture again with this done, then undone; g = the game, t = the view's numbers; a fourth entry: only for these sheets).
 const { chromium, executablePath } = require('./browser.cjs');
 const fs = require('fs');
@@ -102,7 +102,39 @@ const SHEETS = {
     });
     // (and level: on steps or a terrace they would stand on different floors)
     const flat = (x, z, a, d) => Math.abs(P.surface(x + c * a + s * d, z - s * a + c * d, 1e4) - P.surface(x, z, 1e4)) < 0.12 + 0.02 * d;
-    const open = (x, z) => [[0, 0], [0, 4], [-3, 5], [3, 5], [0, 8], [-3, 9], [3, 9], [0, 12]].every(([a, d]) => [1, 13].includes(P.kindAt(x + c * a + s * d, z - s * a + c * d)) && flat(x, z, a, d)) && (!sun || lit(x, z));
+    // Pavement continues beneath many houses. Their closed chains of walls (houses.ts) can surround
+    // the whole group: lines between the camera and the figures alone would find no obstruction there.
+    const indoors = (t, x, z) => {
+      const w = t.data.stops;
+      let start = 0, inside = false;
+      for (let i = 0; i < w.length; i += 6) {
+        if (i && (w[i] !== w[i - 4] || w[i + 1] !== w[i - 3])) (start = i), (inside = false);
+        const ax = w[i], az = w[i + 1], bx = w[i + 2], bz = w[i + 3];
+        if (az > z !== bz > z && x < ax + (bx - ax) * ((z - az) / (bz - az))) inside = !inside;
+        if (bx === w[start] && bz === w[start + 1]) {
+          if (inside) return true;
+          start = i + 6;
+        }
+      }
+      return false;
+    };
+    const visible = (x, z) => {
+      const y = g.terrain.heightAt(x, z), eye = { x, y: y + 0.55, z };
+      for (const t of g.city.stream.near.values()) {
+        if (indoors(t, x - t.x, z - t.z)) return false;
+        if (x < t.x - 16 || z < t.z - 16 || x > t.x + 144 || z > t.z + 144) continue;
+        // Low garden walls, rails and hedges are lines of posts, outside the walls tested by CitySight.
+        const { posts, feet } = t.data;
+        for (let i = 0; i < posts.length; i += 4) {
+          const dx = t.x + posts[i] - x, dz = t.z + posts[i + 1] - z, d = s * dx + c * dz, r = posts[i + 2];
+          if (d < -r || d > 13 + r || Math.abs(c * dx - s * dz) > Math.min(3.5, 0.7 + 0.76 * d) + r) continue;
+          if (feet[i / 4] < y + 2 && feet[i / 4] + posts[i + 3] > y + 0.08) return false;
+        }
+      }
+      return [[0, 2], [-2, 4], [2, 4], [0, 6], [-3, 10], [3, 10], [0, 12]].every(([a, d]) =>
+        g.city.sight.clear(eye, { x: x + c * a + s * d, y: y + 0.12, z: z - s * a + c * d }) > 0.95);
+    };
+    const open = (x, z) => [[0, 0], [0, 4], [-3, 5], [3, 5], [0, 8], [-3, 9], [3, 9], [0, 12]].every(([a, d]) => [1, 13].includes(P.kindAt(x + c * a + s * d, z - s * a + c * d)) && flat(x, z, a, d)) && visible(x, z) && (!sun || lit(x, z));
     // (further and further round, a piece of the town at a time)
     for (const [i, j] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1], [2, 0], [0, 2], [-2, 0], [0, -2]]) {
       const X = x0 + 100 * i, Z = z0 + 100 * j;
@@ -125,11 +157,11 @@ const SHEETS = {
   if (HERE) await page.evaluate(() => void (window.__game.city.life.view.group.visible = false));
   // they walk on by so much a frame, however long a frame takes here: at five frames a second a foot is half a metre further in each, and no
   // anti-aliasing over time follows that (at the wheel one sees them at PACE = 60)
-  await page.evaluate((pace) => {
+  await page.evaluate(([pace, instant]) => {
     const p = window.__game.city.people, update = p.update.bind(p);
     let t = NaN;
-    p.update = (now, ...rest) => update(Number.isNaN(now) ? now : (t = (Number.isNaN(t) ? now : t) + 1 / pace), ...rest);
-  }, +(process.env.PACE || 60));
+    p.update = (now, ...rest) => update(Number.isNaN(now) ? now : instant ?? (t = (Number.isNaN(t) ? now : t) + 1 / pace), ...rest);
+  }, [+(process.env.PACE || 60), process.env.INSTANT == null ? null : +process.env.INSTANT]);
   const go = ([x, z, yaw]) => page.evaluate(async ([x, z, yaw]) => {
     const g = window.__game, V = g.camera.position.constructor;
     window.__lookOf = g.city.people.lookOf;
