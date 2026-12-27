@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { SLOTS, STRIDE, readFigures, type Sex, type Slot } from '../../src/game/city/people/figures';
 import { KIND } from '../../src/game/city/people/told';
-import { CLOTH, makeLook, wardrobe, type Look } from '../../src/game/city/people/looks';
+import { CLOTH, LAYER, LOOKS, makeLook, wardrobe, type Look } from '../../src/game/city/people/looks';
 
 const out = process.argv[2];
 if (!out) throw new Error('room-people.ts <dir>');
@@ -63,7 +63,7 @@ const drop = (...slots: Slot[]) => (l: Look) => void (slots.forEach((s) => delet
 /** a shop's own shirt: its colour, the collar's and what is under it */
 const dress = (l: Look, shape: string, a: string, b = a, c = a, cloth: number = CLOTH.plain) => ((l.wear.top = { shape: `${l.sex}:${shape}`, a, b, c, rough: 0.85, cloth }), l);
 /** the first outfit of a kind that is asked for */
-const find = (is: (l: Look) => boolean, skip = 0) => { for (let i = 0; i < 1024; i++) if (is(makeLook(i)) && skip-- <= 0) return i; throw new Error('nobody like that'); };
+const find = (is: (l: Look) => boolean, skip = 0) => { for (let i = 0; i < LOOKS; i++) if (is(makeLook(i)) && skip-- <= 0) return i; throw new Error('nobody like that'); };
 const trousers = (l: Look) => !l.wear.skirt, slim = (l: Look) => trousers(l) && !/coat|suit|parka|hoodie/.test(l.wear.top!.shape) && !l.wear.face;
 
 const clerk = (sex: Sex, skip: number, a: string, b: string, c = a) => like(find((l) => l.sex === sex && l.kind === KIND.office && trousers(l), skip), (l) => { drop('bag')(l), dress(l, sex === 'm' ? 'shirt' : 'blouse', a, b, c); });
@@ -113,7 +113,7 @@ const faces: number[] = [], people = WHO.map(({ name, look, pose }) => {
     const BOTTOM = SLOTS.indexOf('bottom'), SKIRT = SLOTS.indexOf('skirt');
     if (slot === BOTTOM || slot === SKIRT) {
       // (legs under a hem are drawn in: `PeopleView.ts` `vertex`)
-      const hem = four(3 * BOTTOM + 2), narrow = four(3 * SKIRT + 2), skirted = slot === SKIRT || narrow > 0, top = hem * 0.035 + 0.32, k = skirted ? 1 - narrow * 0.04 : hem * 0.035 + 0.34 > 0.62 ? 0.8 : 0.9, from = top - (skirted ? 0.36 : 0.08), t = Math.min(1, Math.max(0, (P[1] - from) / (top - from)));
+      const hem = four(3 * BOTTOM + 2), narrow = four(3 * SKIRT + 2), skirted = slot === SKIRT || narrow > 0, length = hem * LAYER.step + LAYER.low, top = length - 0.02, k = skirted ? 1 - narrow * LAYER.narrow : length <= 0.62 ? 0.8 : 0.9, from = top - (skirted ? 0.36 : 0.08), t = Math.min(1, Math.max(0, (P[1] - from) / (top - from)));
       if (hem) { const s = 1 + (k - 1) * t * t * (3 - 2 * t); (P[0] *= s), (P[2] *= s); }
     }
     const b = [bits % 32, Math.floor(bits / 32) % 32, Math.floor(bits / 1024)], w = [p[6], p[7], Math.max(0, 1 - p[6] - p[7])];
@@ -162,8 +162,10 @@ const faces: number[] = [], people = WHO.map(({ name, look, pose }) => {
     }
   }
   const n = faces.length / 32 - first;
+  if (n === 0) throw new Error(`${name}: no faces`);
   console.log(name, n, 'faces, texels', (lo * 100).toFixed(1), '%');
   return { name, first, count: n, sits: pose.seat ?? 0, squares: dyes };
 });
+if (!faces.every(Number.isFinite)) throw new Error('Non-finite positions, normals or UVs in the shop figures');
 writeFileSync(`${out}/people.json`, JSON.stringify({ side: SIDE, atlas: F.atlas, people }));
 writeFileSync(`${out}/people.f32`, new Float32Array(faces));

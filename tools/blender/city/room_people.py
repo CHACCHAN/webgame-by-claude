@@ -23,6 +23,8 @@ def paint(src, out):
         told = json.load(f)
     models = os.path.join(HERE, '../../../frontend/public/models/people')
     fold, ink = (Image.open(os.path.join(models, n + '.webp')) for n in ('cloth', 'dye'))
+    if fold.size != ink.size or fold.size != tuple(told['atlas']):
+        raise ValueError('Atlas mismatch. Run room-people.ts again with the current people.bin, cloth.webp and dye.webp.')
     side = told['side']
     for i, who in enumerate(told['people']):
         sheet = np.full((side, side, 3), .25, np.float32)
@@ -30,18 +32,20 @@ def paint(src, out):
             x, y, w, h = q['from']
             X, Y, U, V = q['to']
             box = (x, y, x + w, y + h)
-            F, D = (np.asarray(im.resize((U, V), Image.LANCZOS, box=tuple(v * im.width / told['atlas'][0] for v in box)).convert('RGB'), np.float32) / 255 for im in (fold, ink))
+            F, D = (np.asarray(im.resize((U, V), Image.LANCZOS, box=box).convert('RGB'), np.float32) / 255 for im in (fold, ink))
             a, b, c = (np.array(q[k], np.float32) / 255 for k in 'abc')
             a, b, c = a * a, b * b, c * c
             cloth, slot = q['cloth'], q['slot']
             hair, skin = cloth in (8, 10, 11), cloth == 7
             both = np.zeros(F.shape[:2]) if hair else np.clip((np.minimum(D[..., 0], D[..., 1]) - .55) / .35, 0, 1)
+            both = both * both * (3 - 2 * both)
             head = skin and slot == 'head'
             k0, k1 = D[..., 0:1], D[..., 1:2] * (1 - both[..., None])
             col = (a * (1 - k0) + b * k0) * (1 - k1) + c * k1
             col = col * D[..., 2:3] * 2
             if head:
                 t = np.clip((D[..., 2:3] - .22) / .25, 0, 1)
+                t = t * t * (3 - 2 * t)
                 iris = (np.array([.62, .36, .22]) * (1 - t) + np.array([.8, .76, .73]) * t) * D[..., 2:3]
                 col = col * (1 - both[..., None]) + iris * both[..., None]
             col = col * np.minimum(F[..., 2:3] * 1.1, 1)
