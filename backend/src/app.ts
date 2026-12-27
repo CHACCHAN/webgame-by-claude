@@ -8,6 +8,7 @@ import { registerAuth } from './auth'
 import { registerPlayers } from './players'
 import { registerRuns } from './runs'
 import { registerRooms } from './rooms'
+import { registerRivals } from './rival'
 import { registerRoam } from './roam'
 
 export function createApp(services: Services) {
@@ -62,5 +63,6 @@ export function createApp(services: Services) {
   registerRuns(api, services)
   registerRooms(api, services)
   registerRoam(api, services)
+  registerRivals(api, services)
   return app.route('/api', api)
 }
