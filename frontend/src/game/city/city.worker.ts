@@ -5,6 +5,7 @@ import { withStations } from './stations';
 import { tileOf } from './ground';
 import { tileShade } from './light';
 import { buffersOf } from './mesh';
+import { decodeParks, withParks, type Parks } from './parks';
 import type { Answer, Ask, Hello } from './protocol';
 
 let hello: Hello;
@@ -24,7 +25,7 @@ function sheet(name: string) {
   let s = sheets.get(name);
   if (s) sheets.delete(name);
   else {
-    s = fetch(`${hello.base}/${name}.bin?v=${hello.stamp}`).then(unpack).then(decodeSheet).then(withStations);
+    s = fetch(`${hello.base}/${name}.bin?v=${hello.stamp}`).then(unpack).then(async (b) => withStations(withParks(decodeSheet(b), await parks())));
     // (a failed download is asked for again the next time)
     s.catch(() => sheets.delete(name));
   }
@@ -41,6 +42,10 @@ const roofs = () => (tops ??= fetch(`${hello.base}/tops.bin?v=${hello.stamp}`).t
 /** the town's streets, for the ground's lanes; without them it has none */
 let streets: Promise<Roads | null> | null = null;
 const roads = () => (streets ??= fetch(`${hello.base}/roads.bin?v=${hello.stamp}`).then(unpack).then(decodeRoads).catch(() => (streets = null)));
+
+/** the ways through its parks; without them these are woods and lawns alone */
+let walks: Promise<Parks | null> | null = null;
+const parks = () => (walks ??= !hello.parks ? Promise.resolve(null) : fetch(`${hello.base}/parks.bin?v=${hello.parks}`).then(unpack).then(decodeParks).catch(() => (walks = null)));
 
 self.onmessage = async (e: MessageEvent<Hello | Ask>) => {
   const m = e.data;

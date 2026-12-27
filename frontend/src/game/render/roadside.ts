@@ -531,7 +531,7 @@ export function clearRoadbed(track: Track, grid: TerrainData['near'], geo: THREE
   // edgeDist starts 0.6 m outside the shoulder. Leave a small margin on bends.
   const plain = geo.hasAttribute('color'), batter = plain ? 0.35 : BATTER;
   const offset = WALL_FOOT - 0.6 + (plain ? 0.4 * batter + 0.03 : 0.08);
-  const distance = edgeDist.slice(), grade = new Float32Array(count);
+  const distance = edgeDist.slice(), grade = new Float32Array(count).fill(NaN);
   // Walk the road once. Evaluate the local plane at each nearby grid vertex from its closest sample.
   for (let k = 0; k < track.count; k++) {
     const o = k * 3, x = track.pos[o], z = track.pos[o + 2];
@@ -545,6 +545,20 @@ export function clearRoadbed(track: Track, grid: TerrainData['near'], geo: THREE
       grade[i] = track.pos[o + 1] - (dx * track.up[o] + dz * track.up[o + 2]) / track.up[o + 1];
       distance[i] = edgeDist[i] - (offset + batter * Math.max(0, heights[i] - grade[i]));
     }
+  }
+  // Beyond the course's ends the road goes on without walls or drains (`track/roadEnds.ts`): its banks keep their slope. (Cut like the others they stood
+  // as a striped paling across the road behind the garage's car.)
+  for (const [k, way] of [[0, -1], [track.count - 1, 1]]) {
+    const o = k * 3, x = track.pos[o], z = track.pos[o + 2], reach = Math.ceil((track.width[k] / 2 + 1.2) / cell + 3);
+    const cx = Math.round((x - x0) / cell), cz = Math.round((z - z0) / cell);
+    for (let j = Math.max(0, cz - reach); j <= Math.min(grid.nz - 1, cz + reach); j++) for (let i = Math.max(0, cx - reach); i <= Math.min(nx - 1, cx + reach); i++) {
+      const v = j * nx + i, out = way * ((pos.getX(v) - x) * track.fwd[o] + (pos.getZ(v) - z) * track.fwd[o + 2]);
+      if (out > 0 && !Number.isNaN(grade[v])) distance[v] = Math.max(cell, distance[v]);
+    }
+  }
+  for (let i = 0; i < count; i++) if (Number.isNaN(grade[i])) {
+    grade[i] = heights[i];
+    if (distance[i] > -2 * cell) distance[i] = Math.max(distance[i], cell);
   }
 
   // Both faces of a crossed edge must use exactly the same vertices, even where a cut runs out.

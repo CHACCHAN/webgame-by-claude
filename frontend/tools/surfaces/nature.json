@@ -17,6 +17,8 @@
   {"name": "farTurf", "from": "polyhaven:aerial_grass_rock", "flat": 0.3, "quality": [70, 50]},
   {"name": "farRocks", "from": "polyhaven:aerial_rocks_02", "flat": 0.2, "quality": [70, 50]},
   {"name": "farCrags", "from": "polyhaven:aerial_rocks_04", "flat": 0.2, "quality": [70, 50]},
+  {"name": "farCanopy", "from": "own:canopy/mixed", "metres": 90, "flat": 0.2, "quality": [74, 56]},
+  {"name": "farCedar", "from": "own:canopy/cedar", "metres": 90, "flat": 0.2, "quality": [74, 56]},
   {"name": "barkPine", "from": "polyhaven:pine_bark", "flat": 0.4, "quality": [70, 50]},
   {"name": "barkCedar", "from": "polyhaven:japanese_cedar_bark", "flat": 0.4, "quality": [70, 50]},
   {"name": "barkBeech", "from": "polyhaven:chinese_hackberry_bark", "flat": 0.3, "quality": [70, 50]},

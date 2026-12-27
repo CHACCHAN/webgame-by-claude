@@ -1,5 +1,6 @@
-import { cameraWorldMatrix, cos, dFdx, dFdy, exp2, float, floor, fract, mix, normalize, positionView, sign, sin, step, texture, vec2, vec3, vec4 } from 'three/tsl';
+import { cameraWorldMatrix, cos, cross, dFdx, dFdy, exp2, float, floor, fract, mix, normalize, positionView, sign, sin, step, texture, vec2, vec3, vec4 } from 'three/tsl';
 import type { CourseInfo } from '../track/courses';
+import { RIDGE } from '../track/landforms';
 import { gpuRoom } from './gpuRoom';
 import { grain } from './grain';
 import { numbers } from './litter';
@@ -22,16 +23,28 @@ import type { Float, Vec2, Vec3, Vec4 } from './tslNoise';
  */
 export type NatureLayer =
   | 'asphalt' | 'asphaltNew' | 'asphaltOld' | 'needles' | 'leaves' | 'mossFloor' | 'twigs' | 'bank' | 'stony' | 'gravel' | 'grass'
-  | 'rockMossy' | 'rock' | 'strata' | 'crag' | 'farTurf' | 'farRocks' | 'farCrags' | 'barkPine' | 'barkCedar' | 'barkBeech' | 'cast' | 'sprayed' | 'slab';
+  | 'rockMossy' | 'rock' | 'strata' | 'crag' | 'farTurf' | 'farRocks' | 'farCrags' | 'farCanopy' | 'farCedar' | 'barkPine' | 'barkCedar' | 'barkBeech' | 'cast' | 'sprayed' | 'slab';
 
 /** what a course lays out of them: an airfield wants three, the roads through the land all the others */
 const FIELD: readonly NatureLayer[] = ['asphalt', 'asphaltOld', 'slab'];
 const LAND: readonly NatureLayer[] = [
   'asphalt', 'asphaltNew', 'asphaltOld', 'needles', 'leaves', 'mossFloor', 'twigs', 'bank', 'stony', 'gravel', 'grass', 'rockMossy', 'rock', 'strata',
-  'crag', 'farTurf', 'farRocks', 'farCrags', 'barkPine', 'barkCedar', 'barkBeech', 'cast', 'sprayed',
+  'crag', 'farTurf', 'farRocks', 'farCrags', 'farCanopy', 'farCedar', 'barkPine', 'barkCedar', 'barkBeech', 'cast', 'sprayed',
 ];
 export const NATURE_LAYERS = { field: FIELD, land: LAND } as const;
 type Kit = keyof typeof NATURE_LAYERS;
+
+/** … of which one course shows these (`terrainMaterial.ts`): farmland has no cliffs and no wood of its own, only a ridge has bare crags. The others come with the course that wants them. */
+const NOT_ON: Record<'fields' | 'ridge' | 'hills', readonly NatureLayer[]> = {
+  fields: ['mossFloor', 'twigs', 'bank', 'rockMossy', 'rock', 'strata', 'crag', 'farTurf', 'farRocks', 'farCrags', 'farCanopy', 'farCedar', 'barkCedar', 'sprayed'],
+  ridge: ['farRocks'],
+  hills: ['strata', 'crag', 'farCrags'],
+};
+export function natureLayersOf(course: Pick<CourseInfo, 'style' | 'landform'>): readonly NatureLayer[] {
+  if (course.style === 'airbase') return FIELD;
+  const without = NOT_ON[course.style === 'autobahn' ? 'fields' : course.landform === RIDGE ? 'ridge' : 'hills'];
+  return LAND.filter((l) => !without.includes(l));
+}
 
 let photos: SurfaceArray | null = null, turn = 0;
 const kits = new Map<Kit, SurfaceArray>(), coming = new Map<Kit, Promise<void>>();
@@ -39,33 +52,35 @@ const kits = new Map<Kit, SurfaceArray>(), coming = new Map<Kit, Promise<void>>(
 const kitOf = (course: Pick<CourseInfo, 'style'>): Kit | null => (course.style === 'airbase' ? 'field' : course.style === 'touge' || course.style === 'autobahn' ? 'land' : null);
 
 /**
- * Those of a course, before its materials are made (`naturePhotos()` is then this course's). Fetched once a session; without
- * them (another quality, a card without the room, a failed load) the ground keeps its old layers.
+ * Those of a course, before its materials are made (`naturePhotos()` is then this course's). Each picture is fetched once a session;
+ * without them (another quality, a card without the room, a failed load) the ground keeps its old layers.
  */
 export function loadNaturePhotos(renderer: GameRenderer, course: CourseInfo, detail: number): Promise<void> | null {
   photos = null;
   const mine = ++turn;
   const kit = detail >= 3 && gpuRoom.textures > 16 ? kitOf(course) : null;
   if (!kit) return null;
-  const here = kits.get(kit);
-  if (here) {
+  const here = kits.get(kit), wanted = natureLayersOf(course);
+  if (here && wanted.every((l) => here.has(l))) {
     photos = here;
     return null;
   }
-  let load = coming.get(kit);
-  if (!load) {
-    load = SurfaceArray.load(renderer, 'nature', 1024, NATURE_LAYERS[kit])
-      .then((a) => {
-        a.upload();
-        kits.set(kit, a);
-      })
-      .catch((e: unknown) => console.warn('the photographed grounds did not come:', e))
-      .finally(() => coming.delete(kit));
-    coming.set(kit, load);
-  }
+  // (one after the other: what another course has asked for is on its way into the same array)
+  const load = (coming.get(kit) ?? Promise.resolve())
+    .then(async () => {
+      const there = kits.get(kit);
+      if (there) return there.more(wanted);
+      const made = await SurfaceArray.load(renderer, 'nature', 1024, NATURE_LAYERS[kit], undefined, wanted);
+      made.upload();
+      kits.set(kit, made);
+    })
+    .catch((e: unknown) => console.warn('the photographed grounds did not come:', e))
+    .finally(() => coming.get(kit) === load && coming.delete(kit));
+  coming.set(kit, load);
   return load.then(() => {
     // (another course may have been asked for meanwhile)
-    if (mine === turn) photos = kits.get(kit) ?? null;
+    const a = kits.get(kit);
+    if (mine === turn) photos = a && wanted.every((l) => a.has(l)) ? a : null;
   });
 }
 
@@ -87,15 +102,22 @@ export interface Photo {
 /** one of the array's pictures as TSL sees it: its number and how wide it is */
 export function layerOf(name: NatureLayer): { index: number; metres: number; mean: [number, number, number]; rough: number } {
   const a = photos!, index = a.at(name), l = a.layers[index];
+  if (!a.has(name)) console.warn(`${name} is shown but not among the pictures of this course (natureLayersOf)`);
   return { index, metres: l.metres, mean: l.mean, rough: l.rough };
+}
+/** … a rock where this course has its picture; elsewhere the one its own cliffs are of (`other`), brought to the first one's colour by `tint` */
+export function rockOf(name: NatureLayer, other: NatureLayer): { index: number; metres: number; tint: [number, number, number] } {
+  const a = photos!, wanted = a.layers[a.at(name)].mean, here = layerOf(a.has(name) ? name : other);
+  return { index: here.index, metres: here.metres, tint: [0, 1, 2].map((k) => wanted[k] / here.mean[k]) as [number, number, number] };
 }
 
 /**
  * The picture `layer` (its number; may differ from pixel to pixel) laid over the metres `at`, `metres` wide.
  * `turn`: how far the patches are turned, as a share of a whole turn (1: any way; rock with beds stays nearly upright);
- * `cells`: patches a picture's width; `along`, `down`: what `at` changes by from pixel to pixel, where it jumps.
+ * `cells`: patches a picture's width; `along`, `down`: what `at` changes by from pixel to pixel, where it jumps; `finer`: from
+ * how many mips finer than the picture asks for it is read (what stands far off, where the frames are gathered over time).
  */
-export function photo(at: Vec2, layer: Float, metres: Float, { turn = 1, cells = 1.35, along = dFdx(at) as Vec2, down = dFdy(at) as Vec2 }: { turn?: number; cells?: number; along?: Vec2; down?: Vec2 } = {}): Photo {
+export function photo(at: Vec2, layer: Float, metres: Float, { turn = 1, cells = 1.35, along = dFdx(at) as Vec2, down = dFdy(at) as Vec2, finer }: { turn?: number; cells?: number; along?: Vec2; down?: Vec2; finer?: Float } = {}): Photo {
   const a = photos!;
   const tile = at.div(metres).toVar();
   // the three corners of the triangle the place lies in, and how near it is to each
@@ -116,7 +138,7 @@ export function photo(at: Vec2, layer: Float, metres: Float, { turn = 1, cells =
   const go = (v: Vec2) => vec2(v.x.mul(c).sub(v.y.mul(s)), v.x.mul(s).add(v.y.mul(c))) as Vec2;
   const back = (v: Vec2) => vec2(v.x.mul(c).add(v.y.mul(s)), v.y.mul(c).sub(v.x.mul(s))) as Vec2;
   const place = go(tile as Vec2).add(n.xy).toVar();
-  const fine = exp2(sceneTextureBias).div(metres).toVar();
+  const fine = exp2(finer ? sceneTextureBias.sub(finer) : sceneTextureBias).div(metres).toVar();
   const dx = go(along.mul(fine) as Vec2).toVar(), dy = go(down.mul(fine) as Vec2).toVar();
   const read = (t: typeof a.colour) => (texture(t, place) as unknown as Sampled).depth(layer.add(0.5).floor().toInt()).grad(dx as Vec2, dy as Vec2).toVar() as unknown as Vec4;
   const colour = read(a.colour), shape = read(a.surface);
@@ -157,15 +179,20 @@ export const dice = (k: number): Float => fract(grain().mul(7.137 + k * 4.719).a
  * how soon), one of the three per pixel by chance where they meet, so that nothing is stretched and nothing read twice.
  * Gives the photo with the world's normal bent by it (`bend` × its slopes); `P`, `N`: the place and the land's own normal.
  */
-export function photoOnLand(P: Vec3, N: Vec3, layer: Float, metres: Float, options: { turn?: number; cells?: number; steep?: number; bend?: Float; k?: number }): Photo & { normal: Vec3 } {
+export function photoOnLand(P: Vec3, N: Vec3, layer: Float, metres: Float, options: { turn?: number; cells?: number; steep?: number; bend?: Float; k?: number; finer?: Float }): Photo & { normal: Vec3 } {
   const { steep = 1, bend = float(1), k = 0 } = options;
-  const w = vec3(N.x.abs().mul(steep), N.y.abs(), N.z.abs().mul(steep)).pow(6).toVar();
+  // (by the triangle's own lie: where a cliff meets the gentle land above it, the corners' normals say "gentle" half way down
+  // the face, and the picture laid from above ran down the ribs in streaks)
+  const along = worldStep(dFdx(positionView) as unknown as Vec3).toVar(), down = worldStep(dFdy(positionView) as unknown as Vec3).toVar();
+  const own = cross(along, down).toVar(), face = mix(N.abs(), own.abs().div(own.length().max(1e-12)), 0.75);
+  // (a narrow seam: where two views share a wide band by chance, their mean is neither, but a smear)
+  const w = vec3(face.x.mul(steep), face.y, face.z.mul(steep)).pow(14).toVar();
   const d = dice(k).mul(w.x.add(w.y).add(w.z)).toVar();
   const top = step(d, w.y).toVar(), sideX = float(1).sub(top).mul(step(d, w.y.add(w.x))).toVar(), sideZ = float(1).sub(top).sub(sideX).toVar();
   const sx = sign(N.x), sz = sign(N.z);
   // (a side view's u runs along the wall, mirrored with the side it faces, its v upwards)
   const flat = (v: Vec3) => v.xz.mul(top).add(vec2(v.z.mul(sx).negate(), v.y).mul(sideX)).add(vec2(v.x.mul(sz), v.y).mul(sideZ)) as Vec2;
-  const p = photo(flat(P).toVar() as Vec2, layer, metres, { ...options, along: flat(worldStep(dFdx(positionView) as unknown as Vec3).toVar()), down: flat(worldStep(dFdy(positionView) as unknown as Vec3).toVar()) });
+  const p = photo(flat(P).toVar() as Vec2, layer, metres, { ...options, along: flat(along), down: flat(down) });
   const n = p.slope.mul(bend).toVar();
   const out = vec3(n.x.mul(top.add(sideZ.mul(sz))), n.y.mul(sideX.add(sideZ)), n.y.mul(top).sub(n.x.mul(sx).mul(sideX)));
   return { ...p, normal: normalize(N.add(out)) as unknown as Vec3 };

@@ -125,7 +125,7 @@ const KINDS = {
     // (the small plants' sprites are seen from a few metres at most)
     sizes: { kusa: 512, susuki: 512, shida: 512, sasa: 512 },
     ids: [
-      'sugi', 'hinoki', 'buna', 'akamatsu', 'fichte', 'birke', 'yabu', 'sasa', 'shida', 'kusa', 'susuki', 'iwa', 'kuzu',
+      'sugi', 'hinoki', 'buna', 'akamatsu', 'fichte', 'birke', 'zoki', 'yabu', 'sasa', 'shida', 'kusa', 'susuki', 'iwa', 'kuzu',
       // the streets of Tokyo
       'icho', 'keyaki', 'suzukake', 'sakura', 'kusu', 'shirakashi', 'tsutsuji',
     ],

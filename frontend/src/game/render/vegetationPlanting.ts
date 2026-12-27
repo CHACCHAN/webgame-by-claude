@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { TerrainData } from '../track/terrain';
 import type { Track } from '../track/Track';
 import { SHOULDER } from '../track/roadGeometry';
+import { roadBeyond } from '../track/roadEnds';
 import { BAY, type Landform } from '../track/landforms';
 import type { CourseStyle } from '../track/courses';
 import { clamp, noise2, rng, smoothstep } from '../util/math';
@@ -36,7 +37,7 @@ export const SPECIES: Record<string, SpeciesDef> = {
   // 檜: planted too, on the drier slopes
   hinoki: { look: { tint: [1, 1, 1], translucency: 0.8, bark: { layer: 'barkCedar', low: [0.135, 0.1, 0.078], moss: 0.45, metres: 1.8 } }, scale: [0.75, 1.1], bare: 4.5, tall: 17.8 },
   // ブナ: the natural forest higher up, and the edges
-  buna: { look: { tint: [1, 1, 1], translucency: 1.3, bark: { layer: 'barkBeech', low: [0.2, 0.19, 0.165], moss: 0.55 } }, scale: [0.7, 1.15], bare: 4, tall: 19 },
+  buna: { look: { tint: [1, 1, 1], translucency: 1.3, outline: true, bark: { layer: 'barkBeech', low: [0.2, 0.19, 0.165], moss: 0.55 } }, scale: [0.7, 1.15], bare: 4, tall: 19 },
   // 赤松: ridges and rocky, dry places
   akamatsu: {
     look: { tint: [1, 1, 1], translucency: 0.7, sharedYaw: PINE_YAW, bark: { layer: 'barkPine', low: [0.115, 0.09, 0.074], high: [0.235, 0.125, 0.076], moss: 0.3 } },
@@ -46,6 +47,8 @@ export const SPECIES: Record<string, SpeciesDef> = {
   fichte: { look: { tint: [1, 1, 1], translucency: 0.6, bark: { layer: 'barkPine', low: [0.1, 0.082, 0.07], high: [0.135, 0.1, 0.08], round: 2, metres: 0.75, moss: 0.4 } }, scale: [0.75, 1.2], bare: 2, tall: 21 },
   // Birke: the edges of those forests and the copses in the fields
   birke: { look: { tint: [0.78, 0.84, 0.74], translucency: 1.1 }, scale: [0.7, 1.1], bare: 4, tall: 19 },
+  // 雑木: coppiced hornbeam, oak and maple, leaning out of the bank over the road (`plantOverhang`)
+  zoki: { look: { tint: [1, 1, 1], translucency: 1.35, outline: true, bark: { layer: 'barkBeech', low: [0.145, 0.132, 0.108], moss: 0.7, metres: 1.2 } }, scale: [0.78, 1.14], bare: 3.5, tall: 13 },
   // 藪: the bushes of the roadside
   // (its leaves are green three to one over red, an emerald nothing else in a picture had: two to one is a shrub's)
   yabu: { look: { tint: [0.8, 0.84, 0.8], hue: [1.12, 0.8, 0.9], translucency: 0.8, wind: 0.5 }, scale: [0.55, 1.25], bare: 0, tall: 2.7 },
@@ -53,7 +56,7 @@ export const SPECIES: Record<string, SpeciesDef> = {
   // (its leaves are pale: in a low sun a thicket shone out of the darker forest)
   sasa: { look: { tint: [0.6, 0.66, 0.62], translucency: 0.8, wind: 0.6, alike: true }, scale: [0.75, 1.4], bare: 0, tall: 1.3 },
   // 葛: the creepers that close over a cutting (beside a motorway bramble), lying along the slope
-  kuzu: { look: { tint: [0.86, 0.9, 0.84], translucency: 0.85, wind: 0.35, drape: 1, alike: true }, scale: [0.62, 0.95], bare: 0, tall: 0.6 },
+  kuzu: { look: { tint: [0.72, 0.72, 0.84], translucency: 0.85, wind: 0.35, drape: 1, alike: true }, scale: [0.62, 0.95], bare: 0, tall: 0.6 },
   // 岩: boulders and stones
   iwa: { look: { kind: 'rock', moss: 1 }, scale: [0.3, 1.25], bare: 0 },
   // 草: grass tufts
@@ -82,9 +85,15 @@ export const UNDER_SETS: Record<CourseStyle, string[]> = { touge: ['kusa', 'susu
 /** what grows on the banks besides (quality ultra, `CoverOptions.banks` / `hedges`): after `COVER_SETS`' own in the list */
 export const SCRUB_SETS: Record<CourseStyle, string[]> = { touge: ['kuzu'], autobahn: ['kuzu'], airbase: [], city: [] };
 
-/** the model files a course of this style needs (`undergrowth`: the quality has any; `scrub`: and overgrown banks) */
-export function vegetationFiles(style: CourseStyle, undergrowth = true, scrub = false) {
-  return [...new Set([...TREE_SETS[style], ...COVER_SETS[style], ...(undergrowth ? UNDER_SETS[style] : []), ...(scrub ? SCRUB_SETS[style] : [])])];
+/** the trees that lean out over the road (quality high and up, `plantOverhang`) */
+export const OVERHANG_SETS: Record<CourseStyle, string[]> = { touge: ['zoki'], autobahn: [], airbase: [], city: [] };
+
+/** how much of the scrub of its banks a course of this style gets: the hedges of a motorway only where there is all of it */
+export const scrubOn = (style: CourseStyle, { scrub = 0 }: { scrub?: number }) => (style === 'touge' || scrub === 1 ? scrub : 0);
+
+/** the model files a course of this style needs (`undergrowth`: the quality has any; `scrub`: and overgrown banks; `overhang`: and what leans over the road) */
+export function vegetationFiles(style: CourseStyle, undergrowth = true, scrub = false, overhang = scrub) {
+  return [...new Set([...TREE_SETS[style], ...COVER_SETS[style], ...(undergrowth ? UNDER_SETS[style] : []), ...(scrub ? SCRUB_SETS[style] : []), ...(overhang ? OVERHANG_SETS[style] : [])])];
 }
 
 /** the species of `ids` whose model is loaded */
@@ -243,11 +252,11 @@ export function roadViews(track: Track, terrain: TerrainData): ViewPoint[] {
  * line of sight of every point of the road that looks out past it. What stands beyond the thing seen (the forest on
  * the lake's far shore) is the view's backdrop, not in its way.
  */
-export function viewLimiter(track: Track, terrain: TerrainData): (x: number, z: number) => number {
+export function viewLimiter(track: Track, terrain: TerrainData, points = roadViews(track, terrain)): (x: number, z: number) => number {
   // Sort once by the lowest limit each viewpoint could impose, at the
   // far end of one of its rays. Use the stored Float32 slopes and reaches
   // here too (both zero for a closed sector).
-  const open = roadViews(track, terrain).filter(v => v.open).map(v => {
+  const open = points.filter(v => v.open).map(v => {
     const eye = v.y + VIEW_EYE;
     const far = Math.min(VIEW_REACH, Math.max(...v.reach));
     const fall = v.drop.reduce((m, slope, k) => Math.max(m, slope * Math.min(VIEW_REACH, v.reach[k])), 0);
@@ -321,6 +330,8 @@ export function viewLimiter(track: Track, terrain: TerrainData): (x: number, z: 
 const GROWN = 13;
 /** a tree further than this from the road (m) never comes within the mesh levels' reach: an impostor only */
 const FAR = 330;
+/** m beyond the near grid to which steep hillsides are filled up */
+const FILL = 1200;
 /** Only nearby trees use the live shadow map. On open slopes farther stands shade the ground in the bake. */
 const SHADE = 60;
 
@@ -394,11 +405,13 @@ export function plantTrees(terrain: TerrainData, density: number, style: CourseS
     // what stays low is what came by itself: broadleaves and pines, few of the planted conifers
     if (young && r() < 0.6) return [has('buna') && r() < 0.55 ? 'buna' : has('akamatsu') ? 'akamatsu' : ids[0], 1];
     // rock faces: pines hold on where nothing else does
-    if (slope > 1.25 && has('akamatsu') && (slope > 1.7 || r() < 0.5)) return ['akamatsu', 0.65 + r() * 0.3];
+    if (slope > 1.25 && has('akamatsu') && (d > 70 ? r() < 0.24 : slope > 1.7 || r() < 0.5)) return ['akamatsu', 0.65 + r() * 0.3];
+    // (on a steep hillside behind it the broadleaves close the canopy: round heads one over the other, few pines among them)
+    if (slope > 0.75 && d > 70 && has('buna') && r() < 0.62) return ['buna', (0.8 + r() * 0.3) * (1 - 0.45 * smoothstep(1.2, 2, slope))];
     // the mantle along the road: young broadleaves under the planted trees' edge
     if (edge && has('buna') && r() < 0.45) return ['buna', 0.5 + r() * 0.25];
     // red pines hold the dry, steep and rocky places
-    if (has('akamatsu') && (slope > 0.62 || dry > 0.52) && r() < 0.7) return ['akamatsu', 1];
+    if (has('akamatsu') && (slope > 0.62 || dry > 0.52) && r() < (d > 70 ? 0.4 : 0.7)) return ['akamatsu', 1];
     // higher up the planted forest gives way to the natural beech forest
     if (has('buna') && alt + stand * 0.18 > 0.66 && r() < 0.75) return ['buna', 1];
     if (stand > 0.02) return [has('buna') && r() < 0.07 ? 'buna' : 'sugi', 1];
@@ -627,8 +640,162 @@ export function plantTrees(terrain: TerrainData, density: number, style: CourseS
     add(x, z, 1.8 * (spacing / 22), 1e6);
   });
   opts.extra?.((x, z, scale) => add(x, z, scale, roadDist(x, z)));
+  // A steep hillside has as many trees to the metre of its own ground as a gentle one, not to the metre of the map: seen across a valley one looks at it
+  // straight on, and sown by the map its crowns stood apart like the spots of a leopard. (Last, so that no other tree moves.)
+  if (style === 'touge' && !ridge) {
+    const fill = (grid: typeof g, cell: number, from: number, to: number, size: number) => scatter(grid === g ? g.x0 : Math.max(g.x0 - FILL, f.x0 + f.cell), grid === g ? g.z0 : Math.max(g.z0 - FILL, f.z0 + f.cell), grid === g ? x1 : Math.min(x1 + FILL, f.x0 + (f.nx - 2) * f.cell), grid === g ? z1 : Math.min(z1 + FILL, f.z0 + (f.nz - 2) * f.cell), cell, (x, z) => {
+      const inside = x > g.x0 && x < x1 && z > g.z0 && z < z1;
+      if (inside !== (grid === g)) return;
+      const d = inside ? roadDist(x, z) : 1e6;
+      if (d < from || d >= to) return;
+      const sx = (terrain.heightAt(x + 4, z) - terrain.heightAt(x - 4, z)) / 8, sz = (terrain.heightAt(x, z + 4) - terrain.heightAt(x, z - 4)) / 8, steep = Math.hypot(sx, sz);
+      if (steep < 0.7 || steep > 2.6) return;
+      // (what grows low on the steepest stands closer)
+      for (let more = Math.min(1.6, Math.hypot(steep, 1) - 1) * (lakeside ? 1.15 + 1.5 * smoothstep(0.9, 1.7, steep) : 1.15) - r(); more > 0; more--) {
+        const px = x + (r() - 0.5) * cell * 0.8, pz = z + (r() - 0.5) * cell * 0.8;
+        add(px, pz, size, inside ? roadDist(px, pz) : 1e6);
+      }
+    });
+    fill(g, 7 * k, 70, 260, 1.05), fill(g, 8.5 * k, 260, 2e6, 1.2);
+    fill(f, spacing * k * 0.8, 0, 2e6, 1.7 * (spacing / 22));
+  }
+  // (the pine near a bend is turned so that no bough lies over the road: it keeps that)
+  unalike(out.filter((p) => ids[p.species] !== 'akamatsu'));
   // Clear after planting so opening a site cannot move the rest of the forest.
   return ridge ? out.filter((p) => !sites.some((s) => (p.x - s.x) ** 2 + (p.z - s.z) ** 2 < s.r ** 2)) : out;
+}
+
+/** shapes a tree species is modelled in */
+const SHAPES = 3;
+/**
+ * Beside the road no tree stands next to its twin. The dice gave a bend the same beech three times over, side by side: a tree near the road takes the
+ * shape its nearest fellows have least, and where one of its own shape stands within `NEAR` metres all the same it is turned another way. (No dice: it
+ * moves nothing.)
+ */
+export function unalike(trees: (Pick<Planted, 'species' | 'variant' | 'x' | 'z' | 'yaw' | 'seed'> & { order?: number })[], reach = 48, NEAR = 26) {
+  const cells = new Map<number, typeof trees>(), cell = (x: number, z: number) => Math.floor(x / NEAR) * 8192 + Math.floor(z / NEAR);
+  for (const t of trees) {
+    if ((t.order ?? 1e9) > reach) continue;
+    const near = new Array<number>(SHAPES).fill(0), twin: { d: number; yaw: number }[] = [];
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of cells.get(cell(t.x + i * NEAR, t.z + j * NEAR)) ?? []) {
+      const d = Math.hypot(o.x - t.x, o.z - t.z), k = o.variant % SHAPES;
+      if (o.species !== t.species || d > NEAR) continue;
+      near[k] += 1 / (d + 2);
+      if (!twin[k] || d < twin[k].d) twin[k] = { d, yaw: o.yaw };
+    }
+    const own = t.variant % SHAPES;
+    let best = own;
+    for (let k = 0; k < SHAPES; k++) if (near[k] < near[best] - 1e-6) best = k;
+    t.variant = best;
+    // (a third to two thirds of a turn away from its twin)
+    if (twin[best]) t.yaw = (twin[best].yaw + Math.PI * (0.62 + 0.76 * t.seed)) % (2 * Math.PI);
+    const at = cell(t.x, t.z), list = cells.get(at);
+    if (list) list.push(t);
+    else cells.set(at, [t]);
+  }
+}
+
+export interface OverhangOptions {
+  species: ForestSpecies;
+  /** the road's views (`viewLimiter`), where no stem stands, and what they are looked at from (`roadViews`) */
+  views: (x: number, z: number) => number;
+  sights: ViewPoint[];
+  /** does a stem at this foot (radius r) keep clear of the walls? */
+  clear: (p: { x: number; y: number; z: number }, r: number) => boolean;
+  /** what stands beside the road already: lamps, mirrors, signs, poles, lay-bys */
+  keepOut: { x: number; z: number; r: number }[];
+  /** the power line's (`PassPower.corridor`) */
+  corridor?: (x: number, z: number) => boolean;
+}
+
+/** how high the leaves stay over the road at least (m): a railway car, the tallest that drives here, is 4.1 m high */
+const OVER_LANE = 4.4;
+
+/**
+ * The trees that close over the road (quality ultra). On every photograph of a wooded pass thin stems lean out of the
+ * bank and their crowns meet over the lanes; the forest's own trees stand 10.5 m from the centre line and more, and
+ * the road was a cutting between two hedges under an open sky. One row of coppice along the closed stretches, dense
+ * where the woods are (over a hundred metres and more), here and there a single stool elsewhere, with random numbers
+ * of its own: no other plant moves. The model leans to its +Z side, which is turned to the road.
+ */
+export function plantOverhang(track: Track, terrain: TerrainData, opts: OverhangOptions): Planted[] {
+  const out: Planted[] = [];
+  const r = rng(4107), lf = terrain.landform, g = terrain.near, p = new THREE.Vector3();
+  const { model } = opts.species, def = SPECIES[model.id];
+  // how low each shape's leaves hang by how far they reach out to the front: bins of a metre from the stool
+  const REACH = 9;
+  const lowest = model.variants.map((v) => {
+    const low = new Float32Array(REACH).fill(1e3), pos = v.lods[0]?.getAttribute('position'), veg = v.lods[0]?.getAttribute('veg');
+    if (pos) for (let i = 0; i < pos.count; i++) {
+      const z = Math.floor(pos.getZ(i));
+      if (z >= 0 && z < REACH && (!veg || veg.getZ(i) > 0)) low[z] = Math.min(low[z], pos.getY(i));
+    }
+    return low;
+  });
+  const open = opts.sights.filter((v) => v.open);
+  /** a crown whose lowest leaves are at `low`: does whoever looks out there still see the horizon under it? */
+  const framed = (x: number, z: number, low: number) => open.every((v) => {
+    const vx = x - v.x, vz = z - v.z, d = Math.hypot(vx, vz);
+    if (d < 6 || d > 170 || low > v.y + VIEW_EYE + 0.02 * d) return true;
+    const turn = (Math.atan2(vz, vx) / (2 * Math.PI) + 1) * VIEW_SECTORS, wide = (4 / d) * (VIEW_SECTORS / (2 * Math.PI));
+    for (let q = Math.floor(turn - wide); q <= Math.floor(turn + wide); q++) {
+      const k = (q + VIEW_SECTORS) % VIEW_SECTORS;
+      if ((v.open >> k) & 1 && d < v.reach[k]) return false;
+    }
+    return true;
+  });
+  for (const side of [1, -1]) {
+    let s = track.startS + 50 + r() * 6;
+    while (s < track.finishS - 25) {
+      const wood = noise2(s / 150 + 3.1, 8.7) + 0.45 * noise2(s / 70 - 6, side * 5.3);
+      const dense = smoothstep(-0.4, 0, wood);
+      const at = s;
+      s += (30 - 24.5 * dense) * (0.65 + 0.7 * r());
+      const i = clamp(Math.round(at), 0, track.count - 1);
+      const u = r(), turn = (r() - 0.5) * 0.9, variant = Math.floor(r() * 4), age = r(), girth = 0.88 + r() * 0.28, tint = r(), seed = r(), more = r();
+      if (track.zone[i] === 'bridge' || track.zone[i] === 'rockshed') continue;
+      const edge = track.width[i] / 2 + SHOULDER;
+      const stand = noise2(at / 23, side * 9.1);
+      const scale = (def.scale[0] + (def.scale[1] - def.scale[0]) * clamp(0.5 + stand * 0.4 + (age - 0.5) * 0.8, 0, 1));
+      track.pointAt(i, 0, p);
+      const cx = p.x, cy = p.y, cz = p.z;
+      for (let away = 2 + 2.6 * u; away < 8.5; away += 0.9) {
+        track.pointAt(at, side * (edge + away), p);
+        const x = p.x, z = p.z;
+        // (a hairpin's other leg: its road is as near)
+        if (terrain.roadDistAt(x, z) < edge + away - 0.7) break;
+        const foot = rootingPoint(g, x, z);
+        const above = foot.y - cy;
+        if (above < -3.5) break;
+        if (above > 11) break;
+        if (foot.steep > 1.7 || (lf.waterLevel !== null && foot.y < lf.waterLevel + 1.5)) continue;
+        if (foot.y > lf.treeLine - 25 || townWeight(terrain, x, z) > 0.1 || lf.flats?.some((q) => q.distance(x, z, 4) <= 4)) break;
+        if (opts.keepOut.some((k) => (x - k.x) ** 2 + (z - k.z) ** 2 < (k.r + 1.2) ** 2) || opts.corridor?.(x, z)) continue;
+        if (!opts.clear({ x, y: foot.y + 0.3, z }, 0.55)) continue;
+        // no view is closed: none passes over its foot, and under the crown over the road one still looks out
+        const long = Math.hypot(cx - x, cz - z), dx = (cx - x) / long, dz = (cz - z) / long;
+        // (behind the face of a wall the stem would lean out through it: free for as far up as a wall reaches)
+        if ([1.2, 2.1, 3, 3.9, 4.8, 5.7].some((h) => !opts.clear({ x: x + dx * h * 0.24, y: foot.y + h, z: z + dz * h * 0.24 }, 0.6))) continue;
+        if (opts.views(x, z) !== Infinity || !framed(x + dx * 4, z + dz * 4, cy + OVER_LANE)) break;
+        // the leaves stay over whoever drives under them: grown taller, another shape, or no tree here
+        const passes = (v: number, k: number) => lowest[v % lowest.length].every((low, q) => (q + 1) * k < away - 0.4 || above + (low - 0.4) * k > OVER_LANE);
+        let fit: number | undefined, size = scale;
+        for (; size < 1.36 && fit === undefined; size += 0.08) fit = [0, 1, 2, 3].map((q) => variant + q).find((v) => passes(v, size));
+        if (fit === undefined) continue;
+        size = Math.max(scale, size - 0.08);
+        out.push({
+          species: 0, variant: fit % 4, x, y: foot.y - 0.42 * size - 0.12 * foot.steep, z,
+          yaw: Math.atan2(dx, dz) + turn, scale: size, girth,
+          tint: clamp(0.5 + noise2(x / 60, z / 60) * 0.6 + (tint - 0.5) * 0.7, 0, 1), nx: foot.nx, nz: foot.nz, seed,
+          small: clamp(GROWN / (def.tall! * size), 1, 3.1), casts: true, order: edge + away,
+        });
+        break;
+      }
+      // (where the wood is thick a second stool stands close by the first)
+      if (dense > 0.8 && more < 0.3) s = at + 2.2 + 1.4 * u;
+    }
+  }
+  return out;
 }
 
 export interface CoverOptions {
@@ -646,8 +813,10 @@ export interface CoverOptions {
   hedges?: boolean;
   /** with `hedges`: where along a motorway a wood comes up to it */
   wood?: (s: number) => boolean;
-  /** low scrub on the cuttings and the open banks (quality ultra): the crowns that cover the ground (`canopyCover`) */
+  /** low scrub on the cuttings and the open banks (quality high in part, ultra whole): the crowns that cover the ground (`canopyCover`) */
   banks?: Uint8Array;
+  /** with `banks`: how much of it (1 = all; less: only on open slopes and along the crests, in fewer stands of fewer plants, each a little wider) */
+  share?: number;
 }
 
 /** Moist swathes and dry breaks along the verge. The ground and its grass share this field. */
@@ -954,13 +1123,17 @@ export function plantCover(
     // high, in clumps, closed in the hollows and along the foot, single on the steep. Without it a bank over a wall was a
     // sheet of ground texture. (Numbers of its own and last in the list: nothing else moves for it.)
     const grid = terrain.near, own = rng(4093), step = 5, crowns = opts.banks;
+    const share = opts.share ?? 1, tries = Math.ceil(11 * share), wide = share < 1 ? 1.22 : 1;
     const proj = { index: 0, s: 0, lateral: 0, height: 0 } as ReturnType<Track['project']>;
     const gx1 = grid.x0 + (grid.nx - 1) * grid.cell, gz1 = grid.z0 + (grid.nz - 1) * grid.cell;
+    const ends = roadBeyond(track, lf.ends).flatMap((b) => Array.from({ length: Math.ceil(b.count / 6) }, (_, k) => [b.pos[k * 18], b.pos[k * 18 + 2]]));
     for (let z0 = grid.z0; z0 < gz1 - step; z0 += step) {
       for (let x0 = grid.x0; x0 < gx1 - step; x0 += step) {
         const near = terrain.roadDistAt(x0 + step / 2, z0 + step / 2);
         if (!(near < BANK_REACH)) continue;
-        for (let n = 0; n < 11; n++) {
+        // (beyond the course's ends no wall holds the cut the road goes on in: it is grown over from top to bottom)
+        const wild = near < 30 && ends.some(([x, z]) => (x0 + step / 2 - x) ** 2 + (z0 + step / 2 - z) ** 2 < 900);
+        for (let n = 0; n < tries; n++) {
           const x = x0 + own() * step, z = z0 + own() * step, dice = own();
           const d = terrain.roadDistAt(x, z);
           if (!(d > 6 && d < BANK_REACH)) continue;
@@ -971,17 +1144,23 @@ export function plantCover(
           const shade = crowns[Math.round((z - grid.z0) / grid.cell) * grid.nx + Math.round((x - grid.x0) / grid.cell)];
           // (on a steep cutting the crowns that cover a place on the map stand high over it)
           // (and beside the road the light comes in from the side: a wood's edge closes down to the ground, or its floor lies open)
-          const mantle = ridge ? 0 : smoothstep(19, 12, d);
-          if (shade > 70 + 215 * Math.max(smoothstep(0.85, 1.35, q.steep), mantle)) continue;
+          const mantle = ridge || share < 1 ? 0 : smoothstep(19, 12, d);
+          // (and a hillside that rises from the road is looked at straight on under its crowns, where the light comes in from the road's open side)
+          const bared = shade > 70 && !ridge && share === 1 && d < 95 && q.steep > 0.3;
+          const floor = bared ? smoothstep(1.2, 4, terrain.roadDistAt(x - q.nx / q.steep * 6, z - q.nz / q.steep * 6) - d) * smoothstep(0.3, 0.46, q.steep) * smoothstep(95, 70, d) : 0;
+          if (shade > 70 + 215 * Math.max(smoothstep(0.85, 1.35, q.steep), mantle, 0.87 * floor)) continue;
           // level ground is the thickets' (above), but what no tree shades and nobody mows is no lawn either: it closes too, in
           // lower and looser stands (not the grassland over the tree line). As far as the driver looks into it, it and the gentle
           // banks are fields of bamboo grass (笹原): single plants a step or two apart on smooth green were a park's lawn
-          const level = q.steep < 0.28, field = ridge ? 0 : smoothstep(48, 34, d) * smoothstep(0.95, 0.65, q.steep);
-          if (level && (ridge || shade > 24 + 231 * mantle)) continue;
+          const level = q.steep < 0.28, field = ridge || share < 1 ? 0 : smoothstep(48, 34, d) * smoothstep(0.95, 0.65, q.steep);
+          if (level && (ridge || share < 1 || shade > 24 + 231 * mantle)) continue;
           if (lf.waterLevel !== null && q.y < lf.waterLevel + 0.4) continue;
           // (the brow over a wall or a kerb gets the road's light and no mower: closed nearly everywhere, by what creeps)
-          const brow = ridge || level ? 0 : smoothstep(17, 11, d) * smoothstep(1.9, 1.3, q.steep);
-          const bare = smoothstep(0.3, 0.95, q.steep), grown = Math.max(stand(x, q.y, z, bare, smoothstep(1.05, 1.75, q.steep)), brow * (0.62 + 0.3 * noise2(x / 6 + 5, z / 6 - 23)));
+          const brow = ridge || level ? 0 : wild ? smoothstep(22, 13, d) * smoothstep(2.3, 1.75, q.steep) : smoothstep(17, 11, d) * smoothstep(1.9, 1.3, q.steep);
+          const bare = smoothstep(0.3, 0.95, q.steep);
+          let grown = Math.max(stand(x, q.y, z, bare, smoothstep(1.05, 1.75, q.steep)), brow * (0.62 + 0.3 * noise2(x / 6 + 5, z / 6 - 23)));
+          // (a part of it is fewer stands, not fewer plants in each: thinned one by one it was a slope of dots)
+          if (share < 1) grown *= smoothstep(0.32, 0.62, grown);
           if (dice > grown * (level ? 0.62 : 0.94 - 0.16 * bare + 0.3 * brow) + 0.34 * field || grown < 0.34 * bare) continue;
           if (lf.flats?.some((site) => site.distance(x, z, 0.5) <= 0.5)) continue;
           if (townWeight(terrain, x, z) > 0.2 || keepOut.some((k) => (x - k.x) ** 2 + (z - k.z) ** 2 < k.r * k.r)) continue;
@@ -989,17 +1168,20 @@ export function plantCover(
             track.project(x, q.y, z, -1, proj);
             const i = clamp(Math.round(proj.s), 0, track.count - 1);
             if (track.zone[i] === 'bridge' || track.zone[i] === 'rockshed') continue;
-            room = Math.abs(proj.lateral) - track.width[i] / 2 - SHOULDER - 1.55;
+            // (before the start and past the finish the road goes on round a bend, without walls: there the way to its middle counts)
+            const beyond = !!lf.ends && (proj.s <= 0 || proj.s >= track.length);
+            room = (beyond ? d : Math.abs(proj.lateral)) - track.width[i] / 2 - SHOULDER - 1.55;
             if (room < 0.15) continue;
-            if (proj.s < track.startS + 45 && Math.abs(proj.lateral) < 16) continue;
-            if (opts.accept && !opts.accept(proj.s, proj.lateral)) continue;
+            // (the start's apron is kept clear, the bank beside it is not: everybody stands before it in the garage and on the grid)
+            if (q.steep < 0.5 && proj.s < track.startS + 45 && Math.abs(proj.lateral) < 16) continue;
+            if (!beyond && opts.accept && !opts.accept(proj.s, proj.lateral)) continue;
           }
           // Creepers close over what is steep, bushes stand up out of them. (Bamboo grass stays at its own size, on gentler
           // ground: drawn half as large again on a cutting its leaves were half a metre long, a slope full of palms.)
           // (each in stands of its own, ten to twenty metres across: one mixture all over was a lawn)
           const kind = own(), vines = 0.12 + 0.5 * bare + 0.3 * brow + 0.62 * noise2(x / 15 + 61, z / 15 + q.y / 13 - 7), creeper = kind < vines, mat = !creeper && kind > 1 - 0.42 * (1 - 0.85 * bare) - 0.42 * field;
           if (creeper) {
-            const patch = put(cover, coverIds, 'kuzu', q, (0.62 + 0.52 * grown) * (0.86 + 0.28 * own()), 0.05, false, 1.05 + 0.25 * bare, own);
+            const patch = put(cover, coverIds, 'kuzu', q, (0.62 + 0.52 * grown) * (0.86 + 0.28 * own()), 0.05, false, (1.05 + 0.25 * bare) * wide, own);
             // (its runners reach the coping and hang over it by a hand, not through the wall and across the lane)
             const reach = patch ? CREEPER * patch.scale * patch.girth! : 0;
             if (patch && reach > room) patch.scale *= room / reach;
@@ -1007,12 +1189,17 @@ export function plantCover(
             continue;
           }
           const size = mat ? 0.5 + 0.2 * grown : (0.38 + (0.42 + 0.26 * bare) * grown * (0.7 + 0.6 * dice)) * (level ? 0.8 : 1);
-          const bush = put(cover, coverIds, mat ? 'sasa' : 'yabu', q, size, 0.05 + q.steep * 0.1, false, mat ? 1.15 : 1.3, own);
+          const bush = put(cover, coverIds, mat ? 'sasa' : 'yabu', q, size, 0.05 + q.steep * 0.1, false, (mat ? 1.15 : 1.3) * wide, own);
           if (bush) bush.lean = 0.7;
         }
       }
     }
   }
+  if (opts.banks && touge && !ridge) crestThickets(terrain, opts.banks, (g, size, own) => {
+    if (keepOut.some((k) => (g.x - k.x) ** 2 + (g.z - k.z) ** 2 < k.r * k.r)) return;
+    const bush = put(cover, coverIds, 'yabu', g, size, 0.1 + g.steep * 0.1, false, 1.25, own);
+    if (bush) bush.lean = 0.35;
+  });
   if (opts.hedges && divided) {
     // Between the mown strip and the fields a motorway's bank is left to itself: blackthorn, hazel and young ash in belts
     // as long as a train, man high in the middle and knee high along the edge. (Numbers of its own, last in the list.)
@@ -1052,6 +1239,31 @@ export function plantCover(
     }
   }
   return { cover, under };
+}
+
+/**
+ * Where a wood ends against the sky as the driver sees it, light comes in from behind and its young trees and bushes close the edge: on photographs no
+ * bright line shows under the crowns of a ridge. Ours, bare under its trees as a wood is inside, was a single row of stems along a crest. `crowns`: `canopyCover`.
+ * (Numbers of its own: nothing else moves for it.)
+ */
+export function crestThickets(terrain: TerrainData, crowns: Uint8Array, plant: (g: ReturnType<typeof rootingPoint>, size: number, own: () => number) => void) {
+  const grid = terrain.near, own = rng(9173), grow = rng(5521), step = 4, eye = 1.2;
+  for (let z0 = grid.z0 + 12; z0 < grid.z0 + (grid.nz - 1) * grid.cell - 16; z0 += step) {
+    for (let x0 = grid.x0 + 12; x0 < grid.x0 + (grid.nx - 1) * grid.cell - 16; x0 += step) {
+      const d = terrain.roadDistAt(x0, z0);
+      if (!(d > 16 && d < BANK_REACH) || crowns[Math.round((z0 - grid.z0) / grid.cell) * grid.nx + Math.round((x0 - grid.x0) / grid.cell)] < 40) continue;
+      const gx = terrain.roadDistAt(x0 + 4, z0) - terrain.roadDistAt(x0 - 4, z0), gz = terrain.roadDistAt(x0, z0 + 4) - terrain.roadDistAt(x0, z0 - 4), l = Math.hypot(gx, gz);
+      if (l < 4) continue;
+      const ux = gx / l, uz = gz / l, road = terrain.heightAt(x0 - ux * d, z0 - uz * d) + eye;
+      // how high over the road's horizon the ground stands here, a few steps before and behind
+      const up = (t: number) => (terrain.heightAt(x0 + ux * t, z0 + uz * t) - road) / (d + t), here = up(0);
+      if (here < 0.12 || up(-9) > here || up(5) > here || up(11) > here) continue;
+      for (let n = 0; n < 3; n++) {
+        const g = rootingPoint(grid, x0 + (own() - 0.5) * step, z0 + (own() - 0.5) * step), size = 0.8 + 0.7 * own() ** 1.5;
+        if (own() < 0.85 && g.steep < 1.6) plant(g, size, grow);
+      }
+    }
+  }
 }
 
 /**

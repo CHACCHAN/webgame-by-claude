@@ -64,7 +64,8 @@ export function reflectLandscape(origin: Vec3, dir: Vec3, blur: Float, ground: V
   return traceLandscape(origin, dir, blur, ground, taps, false).colour;
 }
 
-export function traceLandscape(origin: Vec3, dir: Vec3, blur: Float, ground: Vec3, taps: readonly number[], shore: boolean) {
+/** `sunlit` (shore only): how much of the sun's or moon's light reaches a place, and where that light comes from */
+export function traceLandscape(origin: Vec3, dir: Vec3, blur: Float, ground: Vec3, taps: readonly number[], shore: boolean, sunlit: { at: (p: Vec3) => Float; from: Vec3; overcast: Float } | null = null) {
   if (!map) return { colour: vec4(0), distance: float(1e4) };
   const start = origin.xz.sub(frame.xy).mul(frame.zw).toVar();
   const step = dir.xz.mul(frame.zw).toVar();
@@ -114,7 +115,19 @@ export function traceLandscape(origin: Vec3, dir: Vec3, blur: Float, ground: Vec
     crown = smoothstep(0.0, 0.58, nearby.mul(1 / 6));
   }
   const bare = shore ? vec3(0.73, 0.75, 0.74) : vec3(1.1, 1, 0.92);
-  const land = ground.mul(mix(bare, vec3(0.29, 0.42, 0.25), crown));
+  let land = ground.mul(mix(bare, vec3(0.29, 0.42, 0.25), crown)) as unknown as Vec3;
+  if (shore && sunlit) {
+    // Half of what level ground gets comes from the sun: a slope in its own shade has the sky's half only, one that faces
+    // the light twice the sun's. (All one colour, the image of the sunlit wood opposite was a flat grey sheet.)
+    const P = origin.add(dir.mul(d)).toVar() as unknown as Vec3;
+    const reach = 26, across = sunlit.from.xz, side = across.length().max(1e-3);
+    const near = start.add(step.mul(d)), ahead = near.add(across.div(side).mul(frame.zw).mul(reach));
+    const heightAt = (uv: Vec2) => dot(texture(map!, uv).level(float(0)).rg, vec2(256 / 257, 1 / 257)).mul(height.y);
+    const rise = heightAt(ahead as unknown as Vec2).sub(heightAt(near as unknown as Vec2)).div(reach);
+    const facing = sunlit.from.y.sub(rise.mul(side)).div(rise.mul(rise).add(1).sqrt()).clamp(0, 1);
+    const lit = sunlit.at(P).mul(facing.mul(1.9).add(0.12));
+    land = land.mul(mix(vec3(0.46, 0.5, 0.58).add(vec3(1.12, 1, 0.74).mul(lit)), vec3(1), sunlit.overcast)) as unknown as Vec3;
+  }
   const haze = throughAir(d, origin.y.add(dir.y.mul(d).mul(0.5)));
   const colour = mix(airLight(dir), land, haze);
   return { colour: vec4(colour.mul(hit.z), hit.z), distance: mix(1e4, d, smoothstep(0.5, 0.9, hit.z)) };

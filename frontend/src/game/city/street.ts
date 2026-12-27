@@ -283,12 +283,15 @@ export function addRun(o: StreetOut, r: Run, y: (x: number, z: number) => number
   } else if (r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2)) {
     // clipped azaleas: a body with a wavering top, not a ruled box. Where they stand as models (`planted`) it is what
     // one sees between them, and from further off instead of them
-    const low = r.t === RUN.hedge, strip = low && o.planted, wide = low ? Math.max(0.4, r.p / 10 - 0.1) : 0.5, w = strip ? wide * 0.75 : wide, H = strip ? 0.38 : low ? 0.55 : 1.2, k = Math.max(1, Math.round(total / 0.8)), d = new Dice(seed), green = paint(strip ? '#24340f' : '#31481f', STUFF.leaf);
+    const low = r.t === RUN.hedge, strip = o.planted, wide = low ? Math.max(0.4, r.p / 10 - 0.1) : 0.5, w = strip ? wide * 0.75 : wide, H = strip ? (low ? 0.38 : 0.95) : low ? 0.55 : 1.2, k = Math.max(1, Math.round(total / 0.8)), d = new Dice(seed), green = paint(strip ? '#24340f' : '#31481f', STUFF.leaf);
     const end = strip ? Math.min(0.3, total * 0.2) : 0;
     // (twice: the body, and a finger over it its outermost leaves, cut out one by one)
     const last: (V3[] | null)[] = [null, null];
+    // (the shears follow last year's line: a swell some metres long and a hand high. Drawn by lot at every step the top was a row of gables)
+    let swell = d.next();
+    const clip = (from: number, to: number) => (strip ? d.range(0.86, 1.1) : from + (to - from) * (swell += (d.next() - swell) * 0.3));
     for (let i = 0; i <= k; i++) {
-      const [x, z, dx, dz] = at(end + ((total - 2 * end) * i) / k), g = y(x, z), h0 = H * d.range(0.86, 1.1), v0 = w * 0.5 * d.range(0.88, 1.06), px = dz, pz = -dx;
+      const [x, z, dx, dz] = at(end + ((total - 2 * end) * i) / k), g = y(x, z), h0 = H * clip(0.9, 1.06), v0 = w * 0.5 * (strip ? d.range(0.88, 1.06) : 0.93 + 0.07 * swell), px = dz, pz = -dx;
       for (const shell of strip ? [0] : [0, 1]) {
         const h = h0 + shell * 0.035, v = v0 + shell * 0.035, e = i === 0 ? -shell * 0.035 : i === k ? shell * 0.035 : 0, X = x + dx * e, Z = z + dz * e, c = shell ? outer(green) : green, A = last[shell];
         const B: V3[] = [[X + px * v, g, Z + pz * v], [X + px * v * 0.96, g + h * 0.78, Z + pz * v * 0.96], [X + px * v * 0.5, g + h, Z + pz * v * 0.5], [X - px * v * 0.5, g + h, Z - pz * v * 0.5], [X - px * v * 0.96, g + h * 0.78, Z - pz * v * 0.96], [X - px * v, g, Z - pz * v]];

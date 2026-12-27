@@ -6,6 +6,7 @@ import { MeshBasicNodeMaterial, PMREMGenerator } from 'three/webgpu';
 import { Fn, cameraPosition, cameraProjectionMatrix, length, mix, modelViewMatrix, normalize, positionLocal, positionWorld, renderGroup, smoothstep, texture, uniform, vec2, vec4 } from 'three/tsl';
 import type { GameRenderer } from './RenderHost';
 import { cloudLayer, cloudMap } from './clouds';
+import { cloudSeaMaterial } from './cloudSea';
 import { showSkyPhoto, skyOnThings, type SkyPhotos } from './skyPhoto';
 import type { Vec3 } from './tslNoise';
 import { SKY, aimSky, photoAir, setSky, skyRadiance, type SkyPreset } from './sky';
@@ -309,6 +310,9 @@ export interface EnvironmentRig {
   holdParts(on: boolean): void;
 }
 
+/** the sea of clouds' highest heads over the layer's level (m) */
+const CLOUD_LIFT = 38;
+
 export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail: number, shading: ShadeScene | null, lakefront: FieldLamp[] = [], photos: SkyPhotos = { dawn: null, night: null }): EnvironmentRig {
   const group = new THREE.Group();
   group.name = 'environment';
@@ -329,7 +333,7 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail:
   const lf = terrain.landform;
   const relief = detail && shading ? surveyLandscape(shading) : null;
   const wdef = lf.water ?? { x: 0, z: 0, w: 1, d: 1 };
-  const surface = lf.waterLevel !== null ? waterSurface(detail, wdef.w > 20000, lf.cities.some((c) => c.built), lakefront) : null;
+  const surface = lf.waterLevel !== null ? waterSurface(detail, wdef.w > 20000, lf.cities.some((c) => c.built), lakefront, lights.farShade) : null;
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(wdef.w, wdef.d).rotateX(-Math.PI / 2), surface?.material ?? new THREE.MeshBasicMaterial());
   sea.position.set(wdef.x, (lf.waterLevel ?? -1000) + 0.2, wdef.z);
   sea.visible = lf.waterLevel !== null;
@@ -353,27 +357,31 @@ export function buildEnvironment(terrain: TerrainData, lights: LightRig, detail:
     uColor: uniform(new THREE.Color('#fff0e6')), uShade: uniform(new THREE.Color('#737f9a')),
     uHeightBox: uniform(new THREE.Vector3(hx0, hz0, hSpan)), uLayer: uniform(lf.cloudLevel),
   };
-  const cloudMat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: true });
-  // a wide soft layer: nothing in it for the upscaler to keep from the current frame (RenderHost `surfaceReactive`)
-  cloudMat.userData.reactive = 0;
-  // Keep both textures visible to the course cache and to disposeWorld.
-  cloudMat.map = heightTex;
-  cloudMat.colorNode = Fn(() => {
-    const wp = positionWorld;
-    const p = wp.xz.div(2950).add(vec2(SKY.time.mul(0.0008), SKY.time.mul(0.00036)));
-    const bank = cloudLayer(p.add(SKY.cloudOrigin), SKY.keyDir.xz, SKY.time);
-    const huv = wp.xz.sub(cloudU.uHeightBox.xy).div(cloudU.uHeightBox.z);
-    const ground = texture(heightTex, huv).r;
-    // Clear the rising land and thin the banks close to the viewer crossing their altitude.
-    const distance = length(cameraPosition.sub(wp));
-    const density = smoothstep(0.29, 0.56, bank.density)
-      .mul(smoothstep(-5, 46, cloudU.uLayer.sub(ground))).mul(smoothstep(28, 145, distance))
-      .mul(smoothstep(1900, 4700, distance).oneMinus());
-    const light = bank.exposed.mul(0.56).add(bank.top.mul(0.38));
-    return vec4(mix(cloudU.uShade, cloudU.uColor, light), density);
-  })();
+  const flatSheet = () => {
+    const cloudMat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: true });
+    // a wide soft layer: nothing in it for the upscaler to keep from the current frame (RenderHost `surfaceReactive`)
+    cloudMat.userData.reactive = 0;
+    // Keep both textures visible to the course cache and to disposeWorld.
+    cloudMat.map = heightTex;
+    cloudMat.colorNode = Fn(() => {
+      const wp = positionWorld;
+      const p = wp.xz.div(2950).add(vec2(SKY.time.mul(0.0008), SKY.time.mul(0.00036)));
+      const bank = cloudLayer(p.add(SKY.cloudOrigin), SKY.keyDir.xz, SKY.time);
+      const huv = wp.xz.sub(cloudU.uHeightBox.xy).div(cloudU.uHeightBox.z);
+      const ground = texture(heightTex, huv).r;
+      // Clear the rising land and thin the banks close to the viewer crossing their altitude.
+      const distance = length(cameraPosition.sub(wp));
+      const density = smoothstep(0.29, 0.56, bank.density)
+        .mul(smoothstep(-5, 46, cloudU.uLayer.sub(ground))).mul(smoothstep(28, 145, distance))
+        .mul(smoothstep(1900, 4700, distance).oneMinus());
+      const light = bank.exposed.mul(0.56).add(bank.top.mul(0.38));
+      return vec4(mix(cloudU.uShade, cloudU.uColor, light), density);
+    })();
+    return cloudMat;
+  };
+  const cloudMat = detail >= 2 ? cloudSeaMaterial(heightTex, cloudU.uHeightBox.value, lf.cloudLevel + CLOUD_LIFT, detail) : flatSheet();
   const cloudSea = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000, 1, 1).rotateX(-Math.PI / 2), cloudMat);
-  cloudSea.position.set(terrain.near.x0 + (terrain.near.nx * terrain.near.cell) / 2, lf.cloudLevel, terrain.near.z0 + (terrain.near.nz * terrain.near.cell) / 2);
+  cloudSea.position.set(terrain.near.x0 + (terrain.near.nx * terrain.near.cell) / 2, lf.cloudLevel + (detail >= 2 ? CLOUD_LIFT : 0), terrain.near.z0 + (terrain.near.nz * terrain.near.cell) / 2);
   cloudSea.renderOrder = 2;
   group.add(cloudSea);
 

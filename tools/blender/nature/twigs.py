@@ -210,3 +210,48 @@ def along(pts, t):
     i = int(np.clip(np.searchsorted(arc, s) - 1, 0, len(pts) - 2))
     f = (s - arc[i]) / max(seg[i], 1e-9)
     return pts[i] + (pts[i + 1] - pts[i]) * f, unit(pts[i + 1] - pts[i])
+
+
+def bunch(tw, rng, leaf, wood, length=0.95, shoots=12, width=0.62, depth=0.16, step=0.034, forks=2, stem=(0.0055, 0.0016)):
+    """
+    A handful of leafy shoots as they stand at the end of a bough, in all three dimensions: the shoots leave the main
+    one to every side of it, not in one plane, hang and rise a little each in its own way and end at different places,
+    so that the picture of it has no herringbone and no star of tips. `leaf(p, d, up, k)` draws one leaf at `p` on a
+    shoot that runs along `d`, its face about `up`, `k` = how bright it is (0.7…1.3: whole shoots differ, and leaves).
+    width / depth: the room the shoots fill to the sides / towards the eye and away from it (m); step: from one leaf
+    to the next; forks: how often a shoot divides at most.
+    """
+    main = curve(rng, (0, 0, 0), (rng.n(0.12), 1, 0), length * 0.8, 12, bend=(rng.n(0.3), 0, -0.1), wiggle=0.9)
+    tw.stem(main, *stem, wood)
+
+    def dress(pts, k, first=0.1):
+        long = float(np.linalg.norm(np.diff(pts, axis=0), axis=1).sum())
+        n = max(3, int(long / step))
+        for i in range(n):
+            t = 0.999 if i == n - 1 else first + (1 - first) * (i + rng.u(0.1, 0.9)) / n
+            p, d = along(pts, t)
+            side = unit(np.cross(d, unit(np.array([rng.n(0.4), rng.n(0.4), 1.0])))) * (1 if i % 2 else -1)
+            ang = math.radians(rng.u(8, 40) if i == n - 1 else 55 + rng.n(18))
+            way = unit(d * math.cos(ang) + side * math.sin(ang) + np.array([0, 0, rng.n(0.3)]))
+            leaf(p, way, np.array([rng.n(0.45), rng.n(0.45), 1.0]), k * (1 + rng.n(0.1)))
+
+    dress(main, 1 + rng.n(0.06), 0.12)
+    for i in range(shoots):
+        # each has its own place to reach in the bunch's outline, an egg with its blunt end at the foot
+        f = (i + rng.u(0.1, 0.9)) / shoots
+        y = length * (0.16 + 0.8 * f)
+        half = width / 2 * math.sin(math.pi * min(1, 0.2 + 0.72 * f)) ** 0.6
+        x = half * rng.u(0.45, 1.0) * (1 if i % 2 else -1)
+        end = np.array([x, y, depth * rng.u(-1, 1)])
+        p, d = along(main, max(0.02, min(0.92, (y - abs(x) * rng.u(0.9, 1.6)) / (length * 0.8))))
+        go = end - p
+        sh = curve(rng, p, unit(go) + d * 0.35, float(np.linalg.norm(go)), 7, bend=-d * 0.3 + np.array([0, 0, -0.2]), wiggle=0.7)
+        tw.stem(sh, stem[0] * 0.55, stem[1] * 0.8, wood)
+        k = 1 + rng.n(0.12) + 0.14 * end[2] / depth
+        dress(sh, k)
+        for _ in range(int(rng.u(0, forks + 0.999))):
+            q, e = along(sh, rng.u(0.2, 0.75))
+            s2 = unit(np.cross(e, [rng.n(0.5), rng.n(0.5), 1.0])) * (1 if rng.u() < 0.5 else -1)
+            sub = curve(rng, q, e * 0.6 + s2 * 0.8, float(np.linalg.norm(go)) * rng.u(0.35, 0.65), 5, bend=e * 0.3, wiggle=0.8)
+            tw.stem(sub, stem[0] * 0.4, stem[1] * 0.7, wood)
+            dress(sub, k * (1 + rng.n(0.06)))

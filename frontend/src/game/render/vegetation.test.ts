@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { Forest, loadVegetation, plantModel, type Planted, type PlantModel } from './vegetation';
+import { Forest, loadVegetation, plantModel, towardsLight, type Planted, type PlantModel } from './vegetation';
 import { SPECIES, TREE_SETS } from './vegetationPlanting';
 import { forestInstances, IMPOSTOR_STRIDE, STRIDE } from './forestInstances';
 
@@ -138,6 +138,14 @@ describe('foliage silhouettes', () => {
     }
   });
 
+  it('keeps a broadleaf\'s own outline from level to level where it is asked for, and one shape in the shadow map', () => {
+    const plants = [0, 1, 2].map((variant) => ({ ...tree(0), variant })), model = full.get('buna')!;
+    const names = (outlines: boolean) => new Forest([{ model, look: SPECIES.buna.look }], plants, { ranges: [24, 72, 180], shadows: 60, single: [false, true, true, true], outlines })
+      .group.children.map((m) => m.name).filter((n) => /-(lod[12]|shadow)$/.test(n)).sort();
+    expect(names(true)).toEqual(['v0-lod1', 'v0-lod2', 'v0-shadow', 'v1-lod1', 'v1-lod2', 'v2-lod1', 'v2-lod2'].map((n) => `buna-${n}`));
+    expect(names(false)).toEqual(['v0-lod1', 'v0-lod2', 'v0-shadow'].map((n) => `buna-${n}`));
+  });
+
   it('keeps the opaque bark band out of the opposite edge on shrinking cards', () => {
     for (const set of [full, lite]) for (const id of ids) {
       const model = set.get(id)!;
@@ -153,12 +161,15 @@ describe('foliage silhouettes', () => {
       const model = set.get(id)!;
       expect(model.imp, id).toBeTruthy();
       for (const v of model.variants) {
-        const { position, uv } = v.hull!.attributes;
+        const { position, atlas: uv } = v.hull!.attributes;
         const frame = v.impostor!;
         let error = 0;
         for (let i = 0; i < position.count; i++) {
-          const h = frame.base + (1 - (uv.getY(i) - frame.cell[1]) / frame.cell[3]) * frame.height;
-          error = Math.max(error, Math.abs(h - position.getY(i)), Math.abs(uv.getX(i) * frame.half - 0.5));
+          // (a metre in the picture across, a metre up, the ground's own v, the row's upper edge, for the shader to ask at any height)
+          const v = uv.getZ(i) - position.getY(i) * uv.getY(i), h = frame.base + (1 - (v - frame.cell[1]) / frame.cell[3]) * frame.height;
+          error = Math.max(error, Math.abs(h - position.getY(i)), Math.abs(uv.getX(i) * frame.half - 0.5), Math.abs(uv.getW(i) - frame.cell[1]));
+          // (from the ground to the top never another tree's row)
+          expect(uv.getZ(i), id).toBeLessThan(frame.cell[1] + frame.cell[3] + 1e-6);
         }
         expect(error, id).toBeLessThan(0.001);
       }
@@ -278,5 +289,17 @@ describe('forest frustum', () => {
     cam.rotateY(Math.PI);
     forest.update(cam.position, cam);
     expect(forest.stats().levels[0].instances).toBe(1);
+  });
+});
+
+describe('the trees in a shadow map', () => {
+  it('are drawn from the sun on, each with all of its numbers, and no other row is touched', () => {
+    const n = 40, rows = new Float32Array((n + 1) * STRIDE).map((_, i) => (i % STRIDE === 0 ? ((i / STRIDE) * 37) % 101 : i)), sun = new THREE.DirectionalLight();
+    sun.position.set(10, 3, 0), sun.target.position.set(4, 3, 0);
+    const before = Array.from({ length: n + 1 }, (_, i) => rows.slice(i * STRIDE, (i + 1) * STRIDE).join());
+    towardsLight(rows, n, sun);
+    const after = Array.from({ length: n + 1 }, (_, i) => rows.slice(i * STRIDE, (i + 1) * STRIDE).join()), x = after.slice(0, n).map((r) => +r.split(',')[0]);
+    expect(x).toEqual([...x].sort((a, b) => b - a)), expect(after[n]).toBe(before[n]);
+    expect([...after].sort()).toEqual([...before].sort());
   });
 });

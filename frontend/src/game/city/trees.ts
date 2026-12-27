@@ -18,25 +18,29 @@ import { STREET_TREES, THING } from './planting';
 
 /** how each is seen (its leaves' colour is painted into its model) */
 const LOOK: Record<(typeof STREET_TREES)[number]['id'], PlantLook> = {
-  icho: { translucency: 1.2, wind: 0.8 },
-  keyaki: { translucency: 1.1 },
-  suzukake: { translucency: 1.1, wind: 0.8 },
-  sakura: { translucency: 1 },
+  // (a crown in the sun is dark: a leaf throws back a twelfth of the light. The models' leaves are painted as a leaf looks by
+  // itself, and a street of them stood lime green before the houses)
+  icho: { hue: [0.6, 0.6, 0.72], translucency: 0.7, wind: 0.8 },
+  keyaki: { hue: [0.86, 0.82, 0.82], translucency: 0.65 },
+  suzukake: { hue: [0.64, 0.62, 0.76], translucency: 0.65, wind: 0.8 },
+  sakura: { hue: [0.96, 0.95, 0.9], translucency: 0.6 },
   // (evergreen leaves are thick)
-  kusu: { translucency: 0.8 },
-  shirakashi: { translucency: 0.6, wind: 0.7 },
-  tsutsuji: { translucency: 0.7, wind: 0.25 },
+  kusu: { hue: [0.6, 0.58, 0.72], translucency: 0.45 },
+  shirakashi: { translucency: 0.4, wind: 0.7 },
+  tsutsuji: { hue: [0.66, 0.62, 0.74], translucency: 0.4, wind: 0.25 },
 };
 /** how far a crown leans per step of its instance's `lean` (`forestInstances.ts`: 0 … 7) */
 const LEAN = 0.025;
+/** … and how steep the ground is a shrub is laid along (m a metre: `plantNodes` in `vegetation.ts` counts five times a crown's lean) */
+const LAID = 0.125;
 /** m the mesh levels end short of where tiles stand: a tile comes a moment later than it is asked for */
 const LATE = 30;
-/** most trees of a species as impostors: the sheets within reach of the farthest quality hold up to 1 500 (`cityTrees.test.ts` counts them) */
-export const FAR_POOL = 2048;
+/** most trees of a species as impostors: the sheets within reach of the farthest quality hold up to 7 000 where the woods of the big parks lie together (`cityTrees.test.ts` counts them) */
+export const FAR_POOL = 8192;
 /** most trees of a species and shape in lod0, of a species in lod1, lod2 and in the shadow map */
-export const NEAR_POOL: [number, number, number, number] = [48, 192, 320, 192];
+export const NEAR_POOL: [number, number, number, number] = [96, 336, 1280, 384];
 /** the same for the azaleas, those that hold a bank among them (`bankGreen.ts`) */
-export const LOW_POOL: [number, number, number, number] = [352, 1024, 2560, 1];
+export const LOW_POOL: [number, number, number, number] = [448, 1600, 5120, 1];
 
 /** the models of the street trees, for this quality */
 export const loadStreetTrees = (q: VegetationQuality) => loadVegetation(STREET_TREES.map((t) => t.id), q.tier);
@@ -48,7 +52,7 @@ export function plantsOf(things: Float32Array, X: number, Z: number, of: readonl
     const species = things[i] === PROP.tree ? of[things[i + 5] >> 3] : -1;
     if (species < 0) continue;
     const x = X + things[i + 1], z = Z + things[i + 3], a = Math.round(x * 100), b = Math.round(z * 100), lx = things[i + 8], lz = things[i + 9];
-    const lean = Math.min(7, Math.ceil(Math.hypot(lx, lz) / LEAN - 1e-3)), k = 1 / Math.max(1e-6, lean * LEAN);
+    const low = things[i + 5] >> 3 === TREE.shrub, far = Math.hypot(lx, lz), lean = Math.min(7, low ? Math.round(far / LAID) : Math.ceil(far / LEAN - 1e-3)), k = 1 / Math.max(1e-6, low ? far : lean * LEAN);
     out.push({
       species, variant: Math.floor(hash(a, b, 1) * 3), x, y: things[i + 2], z, yaw: things[i + 4], scale: things[i + 6], girth: things[i + 7],
       tint: 0.28 + 0.4 * hash(a, b, 2), seed: hash(a, b, 3), lean: lean / 7, nx: lx * k, nz: lz * k,
@@ -92,7 +96,8 @@ export class CityTrees {
   constructor(q: VegetationQuality, lights: LightRig, near: number) {
     const full = q.tier === 'full', compact = q.tier === 'compact', r = q.range, some = STREET_TREES.some((t) => plantModel(t.id));
     const setOf = (list: readonly (typeof STREET_TREES)[number][]): ForestSpecies[] => {
-      const there = list.map((t) => ({ model: plantModel(t.id), look: LOOK[t.id] }));
+      // (a tree keeps its own boughs where it changes level, or both rows of a street fall apart and grow together again 25 m before the car)
+      const there = list.map((t) => ({ model: plantModel(t.id), look: full && t.id !== 'tsutsuji' ? { ...LOOK[t.id], outline: true } : LOOK[t.id] }));
       // (one that did not arrive is drawn as one that did; with none at all they are plain shapes)
       const other = there.find((s) => s.model);
       return there.map((s, i) => (s.model ? (s as ForestSpecies) : ((other as ForestSpecies | undefined) ?? { model: plainTree(list[i]), look: s.look })));
@@ -100,7 +105,8 @@ export class CityTrees {
     const shapes = { compact, prepass: !compact, single: [false, true, true, true] as [boolean, boolean, boolean, boolean], town: true };
     this.trees = new Forest(setOf(STREET_TREES.slice(0, TREE.shrub)), [], {
       ...shapes, pool: FAR_POOL, capacity: NEAR_POOL, chunk: 64, impostors: some,
-      ranges: [full ? 28 * r : 0, (full ? 80 : 60) * r, Math.min((full ? 190 : 160) * r, near - LATE)],
+      // (the parks are woods, and a wood is paid for by the cards that lie over one another: below ultra a crown is a card from 120 m on)
+      ranges: q.soft || !full ? [full ? 28 * r : 0, (full ? 80 : 60) * r, Math.min((full ? 190 : 160) * r, near - LATE)] : [22 * r, 62 * r, Math.min(120 * r, near - LATE)],
       shadows: compact ? 0 : lights.keyMap.half * 1.33, shadowsAt: 'map',
     });
     // (a hedge's own body stands in the bushes, `street.ts`: beyond them it is seen by itself, and it throws the shade)

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { MeshLambertNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import { float, vec3 } from 'three/tsl';
 import { PRESETS } from './Environment';
 import { airDensity, airLight, airProfile, throughAir, transmission } from './atmosphere';
+import { airShadeFrom, distantAir, shadedBefore } from './farAir';
+import type { FarShade } from './farShade';
 
 describe('aerial perspective', () => {
   it('keeps the road ahead readable and separates ridges in the valley from higher ones', () => {
@@ -32,5 +36,18 @@ describe('aerial perspective', () => {
     }
     expect(new Set(groups)).toEqual(new Set(['render']));
     expect(groups.length).toBeGreaterThanOrEqual(5);
+  });
+});
+
+describe('the air before a hill in its own shadow (farAir.ts)', () => {
+  it('replaces the scene\'s fog where the land\'s shade is baked, and leaves it alone where none is', () => {
+    const plain = new MeshLambertNodeMaterial();
+    airShadeFrom(null), shadedBefore(plain);
+    expect(plain.fog).toBe(true), expect(plain.outputNode).toBeNull();
+    airShadeFrom({ frame: new THREE.Vector4(), scale: new THREE.Vector4(), roofStep: 1, atlas: { texture: new THREE.DataTexture() } } as unknown as FarShade);
+    const near = new MeshLambertNodeMaterial(), ridge = new MeshStandardNodeMaterial();
+    shadedBefore(near), distantAir(ridge);
+    airShadeFrom(null);
+    for (const m of [near, ridge]) expect(m.fog).toBe(false), expect(m.outputNode).toBeTruthy();
   });
 });

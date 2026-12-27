@@ -1,4 +1,5 @@
 import { rng } from '../util/math';
+import { cloudBillows } from './cloudBillows';
 
 /** Seeded periodic fields. This module has no renderer imports and also runs inside weather.worker. */
 export const SIDE = 256;
@@ -102,5 +103,5 @@ export function waveSlopes() {
   return new Uint8Array(out.buffer);
 }
 
-export const generators = { clouds: cloudNoise, beads: beadSlopes, waves: waveSlopes };
+export const generators = { clouds: cloudNoise, beads: beadSlopes, waves: waveSlopes, billows: cloudBillows };
 export type Field = keyof typeof generators;

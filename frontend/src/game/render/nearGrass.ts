@@ -47,7 +47,8 @@ export const BLADE_LOOK: PlantLook = { tint: [0.98, 1, 0.9], translucency: 1.05,
 
 /** the forest's options for it: where a level ends, and how many patches each may hold */
 export const BLADE_FOREST: ForestOptions = {
-  ranges: [9, 26, 64],
+  // (the second level, 500 triangles a patch, was the biggest item of a whole picture up to 26 m: half of them from 20 m on)
+  ranges: [9, 20, 64],
   shadows: 0,
   undergrowth: true,
   impostors: false,

@@ -6,6 +6,7 @@ import { bendAtlas, mirrorMaterial, type MirrorScene } from './convexMirror';
 import { DS, Track } from '../track/Track';
 import type { TerrainData, HeightGrid } from '../track/terrain';
 import { buildRoadGeometry, classifySides, SHOULDER } from '../track/roadGeometry';
+import { keepClear, roadBeyond, runOn } from '../track/roadEnds';
 import { clamp, fbm, lerp, noise2, rng, smoothstep } from '../util/math';
 import {
   makeAsphaltNormal,
@@ -31,11 +32,12 @@ import type { CourseId, CourseStyle } from '../track/courses';
 import { ChunkedLods } from './instancing';
 import { Forest, vegetationFrame, type VegetationQuality } from './vegetation';
 import { shadeScene, type ShadeCaster, type ShadeField, type ShadeScene } from './farShade';
-import { canopyCover, cityWeight, COVER_SETS, loadedSpecies, plantCover, plantTrees, rootingPoint, SCRUB_SETS, settleStones, townWeight, TREE_SETS, turbineClearings, UNDER_SETS, vergeGrowth, viewLimiter } from './vegetationPlanting';
+import { canopyCover, cityWeight, COVER_SETS, loadedSpecies, OVERHANG_SETS, plantCover, plantOverhang, plantTrees, roadViews, rootingPoint, SCRUB_SETS, scrubOn, settleStones, townWeight, TREE_SETS, turbineClearings, UNDER_SETS, vergeGrowth, viewLimiter } from './vegetationPlanting';
 import { plantBankGrass, type AutobahnBanks } from './vegetationPlantingBank';
 import type { Planted } from './vegetation';
 import { BLADE_FOREST, BLADE_LOOK, MOTORWAY_GRASS, bladeGrass, sowVerge, type VergeStrip } from './nearGrass';
 import { PassPower, POWERED } from './passPower';
+import type { OverhangOptions } from './vegetationPlanting';
 import { buildAutobahnScenery } from './autobahnScenery';
 import { GROUND_BACK } from './beamPattern';
 import { crossLines } from './crossLine';
@@ -45,7 +47,7 @@ import { LensShapes, lensMaterial, METAL } from './structureMaterials';
 import { buildAirbaseScenery } from './airbaseScenery';
 import { buildTougeStructures, vendingSite } from './tougeStructures';
 import { lakesideTown } from './lakesideTown';
-import { gardenGravel, gardens } from './townGardens';
+import { gardenGrass, gardenGravel, gardens, gardenTurf } from './townGardens';
 import { parkAtLake } from './parkedCars';
 import { KIRIFURI_TOWN, KIRIFURI_F1 } from '../track/kirifuriTown';
 import { CALDERA, RIDGE } from '../track/landforms';
@@ -128,13 +130,14 @@ export function buildScenery(track: Track, terrain: TerrainData, quality: Scener
   if (quality.style === 'autobahn') return buildAutobahnScenery(track, terrain, quality);
   if (quality.style === 'airbase') return buildAirbaseScenery(track, terrain, quality);
   // Build the callback outside the placement scope so the road view cache can go.
-  const { scenery, trees, clutter, turbines, tougeStruct, roadsideUpdate, contacts, line } = placePass(track, terrain, quality);
+  const { scenery, trees, arch, clutter, turbines, tougeStruct, roadsideUpdate, contacts, line } = placePass(track, terrain, quality);
   return {
     ...scenery,
     update(time, cameraPos, view) {
       contacts?.(cameraPos);
       vegetationFrame(time, cameraPos);
       updateTreeLods(trees, cameraPos, view);
+      if (arch) updateTreeLods(arch, cameraPos, view);
       updateTreeLods(clutter, cameraPos, view);
       turbines.update(time);
       tougeStruct.update(time);
@@ -173,7 +176,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
         entries: town < 0 ? undefined : [{ ...KIRIFURI_TOWN.access, street: true }, KIRIFURI_F1.access],
       }, detail) as unknown as THREE.MeshStandardMaterial)
     : plainRoadMaterial(surfaceImage, surfaceTexture);
-  const roadway = buildRoadGeometry(track);
+  const beyond = roadBeyond(track, terrain.landform.ends), roadway = runOn(buildRoadGeometry(track), track, beyond);
   if (draining) dampen(roadway, track, sides);
   const road = new THREE.Mesh(roadway, roadMaterial);
   road.receiveShadow = true;
@@ -185,7 +188,8 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
   const lf = terrain.landform;
   const sites = turbineClearings(terrain);
   // (the road's views: what the vegetation keeps open, and the ground under it there)
-  const views = quality.vegetation && quality.vegetation.tier !== 'legacy' ? viewLimiter(track, terrain) : undefined;
+  const sights = quality.vegetation && quality.vegetation.tier !== 'legacy' ? roadViews(track, terrain) : undefined;
+  const views = sights && viewLimiter(track, terrain, sights);
   const casters: ShadeCaster[] = [];
   const crowns = detail && views ? canopyCover(terrain.near) : undefined;
   // (before the trees, which leave its corridor free; built once everything beside the road has its place)
@@ -193,7 +197,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
   const trees = buildTrees(terrain, quality.treeDensity, quality.treeLod, {
     vegetation: quality.vegetation, views, shadowHalf: quality.shadowHalf, casters, crowns,
     keep: !views && sites.length ? (x, z) => !sites.some((s) => (x - s.x) ** 2 + (z - s.z) ** 2 < s.r ** 2) : undefined,
-    corridor: power?.corridor(), leaning: quality.vegetation?.scrub,
+    corridor: power?.corridor(), leaning: quality.vegetation?.overhang,
   });
   const canopy = casters.length ? crowns?.cover : undefined;
   const look: GroundLook = {
@@ -282,7 +286,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
     shadows: quality.shadows,
   });
   group.add(tougeStruct.group);
-  keepOut.push(...tougeStruct.keepOut, ...sites);
+  keepOut.push(...tougeStruct.keepOut, ...sites, ...keepClear(track, beyond));
   if (town >= 0) for (const { s, side } of [KIRIFURI_TOWN.access, KIRIFURI_F1.access]) {
     const { x, z } = track.pointAt(s, side * (track.widthAt(s) / 2 + SHOULDER + 1));
     keepOut.push({ x, z, r: 7.2 });
@@ -297,6 +301,11 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
   // ------------------------------------------------------------- trees
   group.add(trees);
   const clutter = buildClutter(track, terrain, quality.treeDensity, surfaceTexture, keepOut, { vegetation: quality.vegetation, views, keepRoot, walls, crowns: crowns?.cover, verge: verge && { strips: verge, bases } });
+  const arch = quality.vegetation?.overhang && views && sights ? buildOverhang(track, terrain, quality, casters, {
+    views, sights, clear: (at, r) => walls.clear(at, r), corridor: power?.corridor(),
+    keepOut: [...keepOut, ...lamps.map(({ position: { x, z } }) => ({ x, z, r: 4 })), ...mirrors.map(({ position: { x, z } }) => ({ x, z, r: 4.5 }))],
+  }) : undefined;
+  if (arch) group.add(arch);
   walls.release();
   group.add(clutter);
   const turbines = buildTurbines(terrain, nightEmissive, terrainMat);
@@ -316,7 +325,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
     barriers,
     roadMirrors,
   };
-  return { scenery, trees, clutter, turbines, tougeStruct, roadsideUpdate, contacts, line };
+  return { scenery, trees, arch, clutter, turbines, tougeStruct, roadsideUpdate, contacts, line };
 }
 
 /** the plain delineators' lens colours (as `roadside.ts`' lenses: `structureMaterials.ts` `lensMaterial`) */
@@ -1218,6 +1227,26 @@ function buildSigns(
   return false;
 }
 
+/** the coppice that leans over the road (`plantOverhang`): a forest of its own, since it is planted when all else beside the road stands */
+function buildOverhang(track: Track, terrain: TerrainData, quality: SceneryQuality, casters: ShadeCaster[], opts: Omit<OverhangOptions, 'species'>) {
+  const [species] = loadedSpecies(OVERHANG_SETS.touge).species, veg = quality.vegetation!;
+  if (!species) return undefined;
+  const plants = plantOverhang(track, terrain, { ...opts, species });
+  if (!plants.length) return undefined;
+  for (const p of plants) {
+    const frame = (species.model.variants[p.variant] ?? species.model.variants[0])?.impostor, tall = (frame?.height ?? 12) * p.scale;
+    casters.push({ x: p.x, z: p.z, r: (frame?.half ?? 4) * p.scale * p.girth * 0.55, top: p.y + tall * 0.92 });
+  }
+  const forest = new Forest([species], plants, {
+    soft: veg.soft, outlines: true, ranges: [42, 112, 240], shadows: (quality.shadowHalf ?? 60) * 1.33, shadowsAt: 'map', prepass: true, single: [false, true, true, true],
+  });
+  const group = new THREE.Group();
+  group.name = 'overhang';
+  group.add(forest.group);
+  group.userData.lods = forest;
+  return group;
+}
+
 /**
  * `opts` (the autobahn's): `clearance` from the centreline instead of the mountain road's 10.5 m, `keep` rejects a
  * spot, `extra` places more trees through `add` after the scattered ones.
@@ -1276,9 +1305,9 @@ export function buildTrees(
       opts.crowns?.add(p.x, p.z, r);
     }
     const forest = new Forest(set.species, plants, {
-      soft: veg.soft,
-      // (at ultra every twig is a card of its own to 58 m: the bough cards that follow are flat fans, plain to see at 40 m)
-      ranges: veg.soft ? [58, 130, 250] : [full ? 28 * veg.range : 0, (full ? 80 : 60) * veg.range, (full ? 190 : 160) * veg.range],
+      soft: veg.soft, outlines: full,
+      // (at ultra every twig is a card of its own to 42 m; the bough cards that follow are heaps of twigs, and hold from there on)
+      ranges: veg.soft ? [42, 112, 240] : [full ? 24 * veg.range : 0, (full ? 72 : 60) * veg.range, (full ? 180 : 160) * veg.range],
       // (the shadow map is a square around a point ahead of the camera: the trees in a circle that covers all of
       // it but the corners)
       shadows: compact ? 0 : (opts.shadowHalf ?? 60) * 1.33,
@@ -1513,7 +1542,8 @@ export function buildClutter(
   // the Blender-made bushes, rocks and undergrowth (medium quality and above); the lumps below are the low quality's
   const veg = opts.vegetation;
   const style = opts.style ?? 'touge';
-  const coverSet = veg && veg.tier !== 'legacy' ? loadedSpecies([...COVER_SETS[style], ...(veg.scrub ? SCRUB_SETS[style] : [])]) : null;
+  const scrub = veg ? scrubOn(style, veg) : 0, whole = scrub === 1;
+  const coverSet = veg && veg.tier !== 'legacy' ? loadedSpecies([...COVER_SETS[style], ...(scrub ? SCRUB_SETS[style] : [])]) : null;
   if (veg && coverSet?.ids.length) {
     const underSet = loadedSpecies(veg.undergrowth > 0 ? UNDER_SETS[style] : []);
     const planted = plantCover(track, terrain, density, keepOut, coverSet.ids, underSet.ids, {
@@ -1522,11 +1552,12 @@ export function buildClutter(
       undergrowth: veg.undergrowth,
       style,
       views: opts.views,
-      banks: veg.scrub ? opts.crowns : undefined,
-      hedges: veg.scrub,
+      banks: scrub ? opts.crowns : undefined,
+      share: scrub,
+      hedges: whole,
       wood: opts.wood,
     });
-    if (veg.scrub && style === 'touge') planted.cover = settleStones(planted.cover, coverSet.ids.indexOf('iwa'), terrain.near);
+    if (whole && style === 'touge') planted.cover = settleStones(planted.cover, coverSet.ids.indexOf('iwa'), terrain.near);
     if (opts.banks && veg.tier === 'full') {
       plantBankGrass(track, terrain, opts.banks, planted.under, underSet.ids.indexOf('kusa'), rootingPoint, vergeGrowth);
     }
@@ -1539,16 +1570,18 @@ export function buildClutter(
       planted.under = planted.under.filter(opts.walls.keep(underSet.species));
     }
     if (terrain.landform === CALDERA) planted.cover.push(...gardens(terrain, coverSet.ids, opts.views));
+    if (terrain.landform === CALDERA && veg.tier === 'full') planted.under.push(...gardenGrass(terrain, underSet.ids, opts.views));
     const full = veg.tier === 'full', compact = veg.tier === 'compact';
     const forests = [
       new Forest(coverSet.species, planted.cover, {
         // (scrub on every bank is seen across a valley too: from 50 m on a bush is two crossed cards. Where they end lies the
         // bare cut: at 228 m that was a line down the slope, half of it grown over and half of it striped earth)
         // (a bough card of a bush is a paper star the size of a hand's reach: only from where that is ten pixels)
-        ranges: veg.scrub ? [48, 100, 480] : [full ? 16 * veg.range : 0, 42 * veg.range, 120 * veg.range],
+        // (quality high: the second level no further than 42 m, or creepers under the trees glow in a sun that is not there)
+        ranges: scrub ? [whole ? 48 : 24, whole ? 100 : 42, 480] : [full ? 16 * veg.range : 0, 42 * veg.range, 120 * veg.range],
         shadows: compact ? 0 : 30,
         impostors: false,
-        capacity: veg.scrub ? [900, 2600, 14000, 800] : [200, 800, 3000, 800],
+        capacity: whole ? [900, 2600, 14000, 800] : scrub ? [400, 1000, 8000, 800] : [200, 800, 3000, 800],
         single: [false, true, true, true],
         // (a bush is cards over cards as a tree is: lit once, where it is seen)
         prepass: !compact, compact,
@@ -1574,6 +1607,7 @@ export function buildClutter(
     if (opts.turf?.length) forests.push(new Forest([{ model: bladeGrass(), look: BLADE_LOOK }], opts.turf, MOTORWAY_GRASS));
     if (veg.blades && opts.verge) {
       const grass = sowVerge(track, terrain, opts.verge.strips, { keepOut, bases: opts.verge.bases, keepRoot: opts.keepRoot });
+      if (terrain.landform === CALDERA) grass.push(...gardenTurf(terrain));
       if (grass.length) forests.push(new Forest([{ model: bladeGrass(), look: BLADE_LOOK }], grass, BLADE_FOREST));
     }
     for (const f of forests) group.add(f.group);

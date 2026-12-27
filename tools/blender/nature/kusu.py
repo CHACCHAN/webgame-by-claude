@@ -15,55 +15,41 @@ import numpy as np  # noqa: E402
 
 import nature_kit as K  # noqa: E402
 from barks import furrowed  # noqa: E402
-from twigs import Twig, along, curve, srgb, unit  # noqa: E402
+from twigs import Twig, bunch, curve, srgb, unit  # noqa: E402
 
-GREEN, LIGHT, WOOD, STALK = srgb('#476d25'), srgb('#83a541'), srgb('#6b6a3c'), srgb('#8d9a4c')
+GREEN, LIGHT, WOOD, STALK = srgb('#3d592a'), srgb('#627b3c'), srgb('#6b6a3c'), srgb('#8d9a4c')
 RED, OLD = srgb('#a8472c'), srgb('#b98f34')
 
 
-def leaf(tw, rng, p, d, size, young=0.0):
+def leaf(tw, rng, p, d, up, size, k):
     """a small stiff leaf on a long thin stalk; the light catches some of them full on"""
     stalk = curve(rng, p, d, size * rng.u(0.2, 0.32), 2, bend=(0, 0, 0.1))
     tw.stem(stalk, 0.0009, 0.0008, STALK, sides=3)
-    k = 1 + rng.n(0.14)
+    warm = rng.n(0.08)
+    k = k * np.array([1 + warm, 1, 1 - warm])
     a, b = GREEN * k, LIGHT * k
     # new leaves lighter, a glint here and there; an old leaf turns red before it falls, at any time of the year
-    f = min(1.0, max(0.0, young * rng.u(0.3, 1.0) + (0.45 if rng.u() < 0.14 else 0.0)))
-    a, b = a + (LIGHT * 1.1 - a) * f, b + (srgb('#a9c35c') - b) * f
+    f = 0.5 * rng.u() if rng.u() < 0.16 else 0.0
+    a, b = a + (LIGHT * 1.1 - a) * f, b + (srgb('#86a052') - b) * f
     if rng.u() < 0.012:
         a, b = (RED, OLD) if rng.u() < 0.6 else (OLD, OLD)
-    tw.blade(stalk[-1], unit(stalk[-1] - stalk[-2]), np.array([rng.n(0.34), rng.n(0.34), 1.0]), size, size * rng.u(0.44, 0.52), a, b, shape='oval', fold=rng.u(0.05, 0.3),
+    tw.blade(stalk[-1], unit(stalk[-1] - stalk[-2]), up, size, size * rng.u(0.44, 0.52), a, b, shape='oval', fold=rng.u(0.05, 0.3),
              curl=rng.u(-0.05, 0.25), segs=6, thickness=0.6)
 
 
-def tuft(tw, rng, pts, n, size):
-    """leaves close together towards the end of a shoot, all round it"""
-    for i in range(n):
-        t = 0.15 + 0.85 * ((i + rng.u(0.2, 0.8)) / n) ** 0.7
-        p, d = along(pts, min(t, 0.999))
-        side = np.array([d[1], -d[0], 0]) * (1 if i % 2 else -1)
-        ang = math.radians(76 - 50 * t ** 2 + rng.n(12))
-        leaf(tw, rng, p + np.array([0, 0, 0.005 * (i % 4)]), d * math.cos(ang) + side * math.sin(ang) + np.array([0, 0, rng.n(0.2)]), size * rng.u(0.75, 1.12), young=0.75 * t ** 3)
-    leaf(tw, rng, pts[-1], unit(pts[-1] - pts[-2]), size * 0.8, 0.8)
+def twig(shoots, width, depth, step):
+    """a bushy spray 0.8 m long, its many short shoots thick with leaves towards their ends: the skin of a puff"""
 
+    def make(rng):
+        tw = Twig()
 
-def twig(rng):
-    """a bushy spray 0.75 m long, its many short shoots ending level with each other: the skin of a puff"""
-    tw = Twig()
-    main = curve(rng, (0, 0, 0), (rng.n(0.05), 1, 0), 0.63, 9, bend=(rng.u(-0.15, 0.15), 0, 0), wiggle=0.3)
-    tw.stem(main, 0.0055, 0.002, WOOD)
-    tuft(tw, rng, main, 22, 0.079)
-    n = 15
-    for i in range(n):
-        t = 0.03 + 0.82 * (i + rng.u(0.2, 0.8)) / n
-        p, d = along(main, t)
-        side = np.array([d[1], -d[0], 0]) * (1 if i % 2 else -1)
-        ang = math.radians(50 + rng.n(8))
-        length = 0.31 * (1 - 0.5 * t) * rng.u(0.75, 1.1)
-        sh = curve(rng, p, d * math.cos(ang) + side * math.sin(ang), length, 5, bend=d * 0.45, wiggle=0.35)
-        tw.stem(sh, 0.0026, 0.0013, WOOD, sides=4)
-        tuft(tw, rng, sh, max(6, int(length / 0.021)), 0.074)
-    return tw.result(anchored=True)
+        def blade(p, d, up, k):
+            leaf(tw, rng, p, d, up, 0.07 * rng.u(0.7, 1.15), k)
+
+        bunch(tw, rng, blade, WOOD, length=0.8, shoots=shoots, width=width, depth=depth, step=step, forks=3, stem=(0.0055, 0.002))
+        return tw.result(anchored=True)
+
+    return make
 
 
 def cloud(p, d, length, H):
@@ -84,7 +70,7 @@ def cloud(p, d, length, H):
 
 
 RECIPE = {
-    'trunk': dict(height=6.4, vary=0.07, radius=0.225, segs=11, sides=12, rep=3.3, taper=0.42, tip=0.045, lean=0.035, wiggle=0.04, flare=0.42, flare_h=0.45, collar=0.4),
+    'trunk': dict(height=6.4, vary=0.07, radius=0.225, segs=11, sides=12, rep=3.3, taper=0.42, tip=0.045, lean=0.035, wiggle=0.04, flare=0.24, flare_h=0.3, collar=0.285, root_h=0.6),
     'levels': [
         # heavy limbs, the lower ones out and up, the last ones carrying the top
         dict(n=11, span=(0.5, 0.985), angle=lambda f, r: 64 - 44 * f + r.n(4), length=lambda f, p, r: (4.3 + 0.2 * f) * r.u(0.94, 1.08),
@@ -97,16 +83,16 @@ RECIPE = {
              droop=-0.1, upturn=0.1, wiggle=0.3, segs=3, radius_per_m=0.012, rmin=0.005, tip=0.003, flex=0.25),
     ],
     'envelope': cloud,
-    'leaf': dict(level=3, tips=[2], mode='radial', per_m=3.2, size=0.78, aspect=0.78, angle=46, rise=0.08, face_up=0.7, face_out=0.8, face_rand=0.45,
-                 bend=0.22, start=0.2, cells=['twig0', 'twig1'], tip_scale=1.0, flex=0.25, clear=2.9, lone=(0.15, 0.36), afloat=0.1),
+    'leaf': dict(level=3, tips=[2], mode='radial', per_m=3.2, size=0.8, aspect=0.84, angle=46, rise=0.08, face_up=0.7, face_out=0.8, face_rand=0.45,
+                 bend=0.24, fold=0.5, start=0.2, cells=['twig0', 'twig0', 'twig1'], tip_scale=1.0, flex=0.25, clear=2.9, lone=(0.15, 0.36), afloat=0.1),
     'clump1': 2, 'clump2': 2, 'lod1_twigs': 2, 'lod1_grow': 0.92, 'lod2_every': 1, 'lod2_grow': 1.05, 'lod1_branch_r': 0.036, 'lod2_branch_r': 0.07,
-    'clump_pick': 'full', 'clump_mirror': True, 'clump_trim': 14, 'limb_bark': True,
-    'canopy': dict(cell=0.22, soft=0.36, fill=0.5), 'inner_dark': 0.2, 'volume_normal': 0.75,
+    'clump_mass': dict(fill=2.3, ragged=0.3, holes=3), 'clump_trim': 8, 'limb_bark': True,
+    'canopy': dict(cell=0.22, soft=0.36, fill=0.5), 'inner_dark': 0.15, 'volume_normal': 0.75,
 }
 
 BARK = furrowed('#4c4136', '#7a6d5d', '#938775')
 
-SPECIES = dict(id='kusu', seed=91, variants=3, recipe=RECIPE, twigs={'twig0': twig, 'twig1': twig}, twig_ao=0.02, alpha_gain=1.25,
+SPECIES = dict(id='kusu', seed=91, variants=3, recipe=RECIPE, twigs={'twig0': twig(17, 0.6, 0.17, 0.026), 'twig1': twig(11, 0.56, 0.15, 0.028)}, twig_ao=0.06, alpha_gain=1.25,
                bark_height=BARK[0], bark_colour=BARK[1], bark_relief=1.7, veil=0.008, impostor=(192, 256))
 
 if __name__ == '__main__':

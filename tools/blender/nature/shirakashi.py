@@ -71,7 +71,7 @@ def column(p, d, length, H):
 
 
 RECIPE = {
-    'trunk': dict(height=7.0, vary=0.06, radius=0.078, segs=12, sides=9, rep=3.3, taper=0.75, tip=0.01, lean=0.02, wiggle=0.025, flare=0.4, flare_h=0.25, collar=0.4),
+    'trunk': dict(height=7.0, vary=0.06, radius=0.078, segs=12, sides=9, rep=3.3, taper=0.75, tip=0.01, lean=0.02, wiggle=0.025, flare=0.4, flare_h=0.25, collar=0.3, root_h=0.6),
     'levels': [
         # many short, thin boughs, steep: the tree has been cut back to them every year
         dict(n=72, span=(0.33, 0.985), angle=lambda f, r: 54 - 24 * f + r.n(6), length=lambda f, p, r: (1.3 - 0.45 * f) * r.u(0.85, 1.12),
@@ -83,7 +83,7 @@ RECIPE = {
     'leaf': dict(level=2, tips=[1], mode='radial', per_m=6.4, size=0.56, aspect=0.74, angle=42, rise=0.12, face_up=0.45, face_out=0.95, face_rand=0.5,
                  bend=0.12, start=0.25, cells=['twig0', 'twig1'], tip_scale=1.0, flex=0.25, clear=2.3, lone=(0.15, 0.24)),
     'clump1': 1, 'clump2': 1, 'lod1_twigs': 2, 'lod1_grow': 0.95, 'lod2_every': 1, 'lod2_grow': 1.0, 'lod1_branch_r': 0.035,
-    'clump_pick': 'full', 'clump_mirror': True, 'clump_trim': 14, 'limb_bark': True,
+    'clump_mass': dict(fill=2.3, ragged=0.3, holes=3), 'clump_trim': 8, 'limb_bark': True,
     'canopy': dict(cell=0.18, soft=0.3, fill=0.5), 'inner_dark': 0.2, 'volume_normal': 0.72,
 }
 

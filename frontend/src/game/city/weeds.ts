@@ -2,8 +2,9 @@
 // No photograph of a lane in Tokyo is without them, and none of a shopping street has many: the livelier a house's quarter, the
 // fewer. Leaves of a few triangles in the mesh of what matters only close by, so they cost no draw call and no texture. From the
 // place alone, so everybody has the same (DOM-free: the city's workers).
-import { KIND, TILE, fill, type Building } from './format';
+import { KIND, TILE, fill, type Building, type Tile } from './format';
 import { STUFF, hash, paint, type Paint, type Solids } from './mesh';
+import { GREENS, offWays } from './parks';
 import type { Spots } from './things/spots';
 
 /** m along a wall from one place for a tuft to the next; how far off it one stands */
@@ -159,3 +160,70 @@ export function weeds(o: WeedPlace, out: Solids): number {
   }
   return n;
 }
+
+/** six blades of one triangle, some fresh, some dry (as light as the mown lawn beside them: darker, they were specks on it), hanging mostly to where `a` looks; `high` (m), `h` = the place's own dice */
+function sprig(out: Solids, x: number, y: number, z: number, a: number, high: number, h: (k: number) => number) {
+  const own = GREEN[Math.floor(h(1) * 3)], ux = Math.cos(a), uz = -Math.sin(a);
+  for (let b = 0; b < 6; b++) {
+    const to = a + (h(10 + b) - 0.5) * 5, sx = Math.sin(to), cz = Math.cos(to), at = (h(20 + b) - 0.5) * 0.11, bx = x + ux * at, bz = z + uz * at;
+    const length = high * (0.6 + 0.8 * h(30 + b)), tilt = 0.15 + 0.8 * h(40 + b), w = 0.0045 + 0.03 * length, c = h(50 + b) < 0.12 ? DRY[b & 1] : own, q = 1.4 + 0.8 * h(60 + b), at0 = out.count;
+    const put = (px: number, py: number, pz: number, g: number) => out.vertex(px, py, pz, sx * 0.35, 0.92, cz * 0.35, [c[0] * q * g, c[1] * q * g, c[2] * q * g, c[3]]);
+    put(bx - cz * w, y, bz + sx * w, 0.55), put(bx + cz * w, y, bz - sx * w, 0.55), put(bx + sx * Math.sin(tilt) * length, y + Math.cos(tilt) * length, bz + cz * Math.sin(tilt) * length, 1.2);
+    out.index.push3(at0, at0 + 1, at0 + 2), out.index.push3(at0, at0 + 2, at0 + 1);
+  }
+}
+
+/** m along a park's way from one tuft of its fringe to the next, how far it hangs over the way and how far it reaches into the lawn */
+const FRINGE = 0.09, OVER = 0.05, INTO = 0.3;
+/** places for a tuft in a tile: where its ways are longer they stand further apart (Gyoen has 600 m in one) */
+const PLACES = 7000;
+/**
+ * The grass along the ways of a park. Nobody trims it: it leans over the edge in some places and has given way in others, and without
+ * it a way was a strip cut out with a razor. Blades of one triangle, in clumps, thinner towards the lawn. Says how many tufts there are.
+ */
+export function fringe(o: Pick<WeedPlace, 'kindAt' | 'y' | 'corner'> & { tile: Pick<Tile, 'ways'> }, out: Solids): number {
+  const [x0, z0] = o.corner;
+  let n = 0, long = 0;
+  for (const { pts } of o.tile.ways ?? []) for (let i = 2; i < pts.length; i += 2) long += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]) / 100;
+  const every = Math.max(FRINGE, (2 * long) / PLACES);
+  for (const { wide, pts } of o.tile.ways ?? []) for (let i = 2; i < pts.length; i += 2) {
+    const ax = pts[i - 2] / 100, az = pts[i - 1] / 100, dx = pts[i] / 100 - ax, dz = pts[i + 1] / 100 - az, L = Math.hypot(dx, dz);
+    if (L < 0.2) continue;
+    const ux = dx / L, uz = dz / L, r = wide / 200;
+    for (const s of [1, -1]) for (let u = every / 2; u < L; u += every) {
+      const ex = ax + ux * u - uz * s * r, ez = az + uz * u + ux * s * r, X = Math.round((x0 + ex) * 50), Z = Math.round((z0 + ez) * 50), h = (k: number) => hash(X + 7 * k, Z - 13 * k, 91);
+      const thick = clump(x0 + ex, z0 + ez, 2.7, 92) * 0.6 + clump(x0 + ex, z0 + ez, 0.6, 93) * 0.4, into = INTO * h(0) ** 1.6 - OVER;
+      if (thick - into * 0.4 < 0.34) continue;
+      const x = ex - uz * s * into, z = ez + ux * s * into, k = o.kindAt((ex - uz * s * 0.5) * 100, (ez + ux * s * 0.5) * 100);
+      if (x < 0.1 || z < 0.1 || x > TILE - 0.1 || z > TILE - 0.1 || k < 0 || !((GREENS >> k) & 1) || offWays(o.tile, x, z, 1) < -OVER - 0.01) continue;
+      sprig(out, x, o.y(x, z) - 0.004, z, Math.atan2(uz * s, -ux * s), 0.045 + 0.1 * thick * h(2), h);
+      n++;
+    }
+  }
+  return n;
+}
+
+/** m from a tree's middle to its roots' outer edge by its model (TREE's order), and how many tufts there are at most round a tile's trees */
+const ROOTS = [0.25, 0.41, 0.38, 0.37, 0.47, 0.17], ROUND = 4200;
+/**
+ * The long grass at the foot of a park's trees, where no mower comes: a trunk stood on the lawn like a chessman, its outline drawn with a pen.
+ * Thick against the roots (`ROOTS`, measured on the models), gone a hand's breadth further out, more on one side than on the other. Says how many tufts there are.
+ */
+export function atRoots(o: Pick<WeedPlace, 'kindAt' | 'y' | 'corner'>, trees: readonly { species: number; x: number; z: number; scale: number; girth: number }[], out: Solids): number {
+  const [x0, z0] = o.corner, there = trees.filter((t) => ROOTS[t.species] && ((k) => k >= 0 && ((GREENS >> k) & 1) === 1)(o.kindAt(t.x * 100, t.z * 100)));
+  const each = Math.min(1, ROUND / Math.max(1, there.reduce((m, t) => m + tufts(t), 0)));
+  let n = 0;
+  for (const t of there) {
+    const r = ROOTS[t.species] * t.scale * t.girth, X = Math.round((x0 + t.x) * 50), Z = Math.round((z0 + t.z) * 50), many = tufts(t) * each;
+    for (let q = 0; q < many; q++) {
+      const h = (k: number) => hash(X + 7 * k + 131 * q, Z - 13 * k, 94), a = h(3) * 6.2832, out_ = (0.78 + 0.3 * h(4)) * r + 0.03 + 0.24 * h(5) ** 4, x = t.x + Math.sin(a) * out_, z = t.z + Math.cos(a) * out_;
+      const thick = clump(x0 + x, z0 + z, 0.7, 95);
+      if (thick < 0.22 || x < 0.1 || z < 0.1 || x > TILE - 0.1 || z > TILE - 0.1) continue;
+      const k = o.kindAt(x * 100, z * 100);
+      if (k < 0 || !((GREENS >> k) & 1)) continue;
+      sprig(out, x, o.y(x, z) - 0.004, z, a, 0.07 + 0.13 * thick * h(2), h), n++;
+    }
+  }
+  return n;
+}
+const tufts = (t: { species: number; scale: number; girth: number }) => 14 + 110 * ROOTS[t.species] * t.scale * t.girth;

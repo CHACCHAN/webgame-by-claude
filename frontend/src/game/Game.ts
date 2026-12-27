@@ -17,9 +17,9 @@ import { CarVisual, TAIL_LAMP } from './render/CarVisual';
 import { jetLightSources } from './render/jetGround';
 import { REAR_LIGHT, rearLightSources } from './render/rearGround';
 import { clearing } from './render/instancing';
-import { canopyFace, crownDepth, crownFill, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, sunflecks, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
+import { canopyDay, canopyFace, crownDepth, crownFill, crownGlow, crownRelief, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, firmCrowns, leafCrisp, leafDepth, leafFine, leafLace, nearSky, boughGaps, sunflecks, turnedCards, vegetationHold, vegetationLights, vegetationWeather, windTold, type VegetationQuality } from './render/vegetation';
 import { WALLS } from './render/weatheredConcrete';
-import { HILLSIDE } from './render/terrainMaterial';
+import { DISTANT_WOOD, WOOD_RELIEF, HILLSIDE, TURF } from './render/terrainMaterial';
 import { LITTER } from './render/litter';
 import { BLOOM, LENS } from './render/lens';
 import { HELD, METER } from './render/meter';
@@ -29,13 +29,14 @@ import { WIDER } from './render/filmSurroundings';
 import { FOLLOW } from './render/temporalTargets';
 import { TONE } from './render/tone';
 import { occlusionStrength } from './render/ambientOcclusion';
-import { COVER_SETS, loadedSpecies, vegetationFiles } from './render/vegetationPlanting';
+import { COVER_SETS, loadedSpecies, scrubOn, vegetationFiles } from './render/vegetationPlanting';
 import { CASTER_LAYER, PICTURE_LAYER } from './render/viewLayers';
 import { orderScenery } from './render/drawOrder';
 import { VOLUME_SPOTS, volume, volumeSpot } from './render/volumetricLights';
 import { gpuBytes } from './render/gpuBytes';
 import { forgetShaders, freeBuffers } from './render/threeFixes';
 import { buildLampDepth } from './render/lampDepth';
+import { airShade, airShadeFrom } from './render/farAir';
 import { bakeShade, type ShadeScene } from './render/farShade';
 import { dawnSun } from './track/landforms';
 import { flakes } from './render/paintFlakes';
@@ -63,7 +64,7 @@ import { ATTRACT_CAR, ensureVehicleModels, onModelWait, releaseUnusedVehicleMode
 import { KIRIFURI_CARS, loadTrafficModels } from './render/trafficModels';
 import { loadParkedJets, parkedStats } from './render/parkedJets';
 import { loadServiceVehicles } from './render/airfieldService';
-import { loadNaturePhotos } from './render/naturePhotos';
+import { loadNaturePhotos, naturePhotos } from './render/naturePhotos';
 import { loadRockPhotos, loadSurfaceTextures } from './render/surfaceTextures';
 import { loadProps } from './render/props';
 import { loadRoadsideModels } from './render/roadsideModels';
@@ -372,15 +373,31 @@ export class Game {
   readonly skyUniforms = SKY;
   /** how far the far trees' light leans towards the side the viewer sees (`render/vegetation.ts` `canopyFace`): live, for a probe */
   readonly canopyFace = canopyFace;
+  readonly canopyDay = canopyDay;
+  readonly nearSky = nearSky;
+  readonly airShade = airShade;
+  readonly crownRelief = crownRelief;
+  readonly leafCrisp = leafCrisp;
+  readonly leafLace = leafLace;
+  readonly leafFine = leafFine;
+  readonly windTold = windTold;
+  readonly leafDepth = leafDepth;
+  readonly boughGaps = boughGaps;
   /** leaves cut out by chance where frames are gathered over time (`render/vegetation.ts`), and the weather on the walls (`render/weatheredConcrete.ts`): live, for a pair */
   readonly softLeaves = softLeaves;
+  readonly firmCrowns = firmCrowns;
+  readonly turnedCards = turnedCards;
+  readonly distantWood = DISTANT_WOOD;
+  readonly woodRelief = WOOD_RELIEF;
   readonly crownDepth = crownDepth;
   readonly crownFill = crownFill;
+  readonly crownGlow = crownGlow;
   /** the gaps between the leaves in a tree's shade: live, for a pair */
   readonly sunflecks = sunflecks;
   readonly walls = WALLS;
   /** the rills and clumps of an open hillside (`render/terrainMaterial.ts`): live, for a pair */
   readonly hillside = HILLSIDE;
+  readonly turf = TURF;
   /** fallen leaves on the road (`render/litter.ts`): live, for a pair */
   readonly litter = LITTER;
   /** how light the rocks are against their map, buried foot and free top: live, for a probe */
@@ -722,13 +739,14 @@ export class Game {
     // heights synchronously on this thread.
     const heights = () => buildTerrainParallel(courseId, track, course.landform);
     const terrain = typeof Worker === 'undefined' ? Promise.resolve().then(heights) : heights();
+    const scans = loadNaturePhotos(this.renderer, course, surfaceDetail);
     const assets = Promise.all([
       title,
-      loadSurfaceTextures(course, surfaceDetail, photoTextures),
-      loadNaturePhotos(this.renderer, course, surfaceDetail),
+      loadSurfaceTextures(course, surfaceDetail, photoTextures, scans || naturePhotos() ? Promise.resolve(scans).then(() => !!naturePhotos()) : null),
+      scans,
       loadProps(course, surfaceDetail >= 3),
       course.style === 'touge' && surfaceDetail ? loadRoadsideModels() : null,
-      loadVegetation(vegetationFiles(course.style, vegetation.undergrowth > 0, vegetation.scrub), vegetation.tier).then(() => {
+      loadVegetation(vegetationFiles(course.style, vegetation.undergrowth > 0, scrubOn(course.style, vegetation) > 0, vegetation.overhang), vegetation.tier).then(() => {
         if (course.style === 'touge' && photoTextures && (vegetation.tier === 'legacy' || !loadedSpecies(COVER_SETS.touge).ids.length)) return loadRockPhotos();
       }),
       // Both the moving and parked cars use the small pre-baked meshes, independent of the player's rig.
@@ -775,6 +793,7 @@ export class Game {
     // (the vehicles' shadow hulls: `render/shadowHull.ts`; the headlights' map sees them too, `LightRig`)
     this.lights.key.shadow.camera.layers.enable(CASTER_LAYER);
     vegetationLights(this.lights.key, this.lights.hemi, this.quality.shadows ? this.lights.farShade : null);
+    airShadeFrom(this.quality.shadows && (this.quality.surfaceDetail ?? 0) > 2 ? this.lights.farShade : null);
     this.root.add(this.lights.group);
     this.scene.fog = this.lights.fog;
     this.scene.add(this.root);
