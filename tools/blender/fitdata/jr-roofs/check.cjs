@@ -67,7 +67,7 @@ function profile(series, car, id) {
   const pitch = wide ? .081 : old ? .070 : .076;
   const centre = direction*(long ? .81 : old ? .40 : motor ? .44 : .46);
   const ends = [centre-unit.length/2, centre+unit.length/2];
-  const stations = [], aerials = [];
+  const stations = [], aerials = [], wall = new Map();
   const expected = motor ? [] : id === 'e233-saikyo' ? [8.70, 5.63, 4.96, 3.60, ...(car===2?[-6.26]:[])] :
     wide ? [8.70, 5.63] : old ? [8.77] : id === 'e231-kinkou' ? [7.96] : id === 'e231-tozai' ? [4.94] : [8.36];
   let scan;
@@ -77,6 +77,8 @@ function profile(series, car, id) {
       scan.add(positions, indices, mat);
     },
     point(x, y, z, mat) {
+      if (old && mat === 'er_ac' && Math.abs(x) > .990 && y > 3.66 && y < 3.78)
+        wall.set([x,y,z].join(), [x,y,z]);
       if (mat === 'er_ac' && Math.abs(x) < .003 && Math.abs(y-unit.top+.008) < .003)
         stations.push(z);
       if (!motor && mat === 'er_light' && y > 3.83 && Math.abs(z) > 3.33) aerials.push(z);
@@ -120,6 +122,35 @@ function profile(series, car, id) {
           let at = .067;
           while (at < gap+.090 && scan.heightAt(x, end+at*side) < bare+.005) at += scan.step;
           assert(Math.abs(at-gap-.036) < .017, label+' rib end '+[side,i]+' at '+at);
+        }
+      }
+      if (old) {
+        // AU720A: along each side, two columns on the curved sheet
+        // and three staggered rows in the vertical wall. Pick the inner
+        // corners of the 6 mm returns to avoid counting the flat edges.
+        for (const side of [-1,1]) {
+          for (const [a,b,n] of [[.884,.916,21],[.917,.949,20]])
+            assert.equal(openings(scan, centre, direction, unit, a, b, -1.605, 1.65, side),
+              n, label+' upper side slots '+[side,a]);
+          for (const [v, first, count] of [
+            [3.678, [-1.535,-.026,.343,1.112], [4,3,8,6]],
+            [3.706, [-1.4925,-.0685,.3855,1.0695], [4,3,7,6]],
+            [3.734, [-1.535,-.026,.343,1.112], [4,3,8,6]],
+          ]) {
+            const at = [...wall.values()].filter(([x,y]) =>
+              Math.abs(side*x-.994) < .0025 && Math.abs(Math.abs(y-v)-.01) < .003);
+            assert.equal(at.length, 4*count.reduce((sum,n) => sum+n), label+' side row '+[side,v]);
+            for (const [i,n] of count.entries()) for (let k=0; k<n; k++) {
+              const u = first[i]+k*.085;
+              assert.equal(at.filter(([,,z]) => Math.abs(Math.abs(direction*(z-centre)-u)-.033) < .003).length,
+                4, label+' lower side slot '+[side,v,u]);
+            }
+          }
+          for (const u of [-.93,-.379]) for (const dz of [-.008,.008]) {
+            assert([...wall.values()].some(([x,y,z]) => Math.abs(side*x-1.012) < .003 &&
+              Math.abs(y-3.764) < .003 && Math.abs(direction*(z-centre)-u-dz) < .003),
+            label+' side latch '+[side,u,dz]);
+          }
         }
       }
       const count = (x1, x2, sign) => openings(scan, centre, direction, unit, x1, x2, unit.low, unit.length/2-.048, sign);

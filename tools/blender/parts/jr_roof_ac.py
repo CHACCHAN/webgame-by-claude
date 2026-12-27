@@ -182,13 +182,23 @@ def side_slots(hood, lower, row=0):
                 start = .125+(i+(row%2)*.5)*step
                 yield start+.14*step, start+.86*step
         return
+    if hood == AU720:
+        # Naha 53 photo 6. 4/3/8/6 in the outer rows and 4/3/7/6 in
+        # between. The two upper files in 209-8 continue the stagger.
+        for i, (first, count) in enumerate([(-1.535,4), (-.026,3), (.343,8), (1.112,6)]):
+            if row % 2:
+                first += -.0425 if i % 2 else .0425
+                if i == 2:
+                    count -= 1
+            for k in range(count):
+                u = first + .085*k + (0. if lower else .042)
+                yield u-.033, u+.033
+        return
     # E231-0 near the hatch: four at the plain end, then three,
     # seven and five on the perforated half. See 231-1 and 231b-17.
     if len(hood.fields) == 2:
         groups = [(4, -.915, -.721), (3, .023, .137), (6, .230, .504),
                   (6, .575, .83), (3, .866, .968)]
-    elif hood == AU720:
-        groups = [(4, -.94, -.69), (3, -.215, -.016), (8, .145, .53), (7, .588, .945)]
     else:
         groups = [(4, -.94, -.7), (3, -.145, .014), (7, .124, .532), (5, .625, .937)]
     span = hood.length/2
@@ -357,9 +367,12 @@ def build(part, roof, hood, zc, direction):
     width = half-rim-.028
     for i in (() if hood.slotted else (0, 1)):
         # The nearest file clears the 22 mm latch even on the narrow cap.
-        x = rim+width*(.20+.44*i)
+        if hood == AU720:
+            x, dx = .893+.026*i, .021
+        else:
+            x, dx = rim+width*(.20+.44*i), width*.23
         assert x-rim >= .023
-        files.append((x, x+width*.23, list(side_slots(hood, False))))
+        files.append((x, x+dx, list(side_slots(hood, False, i))))
     edges = [rim, half-.025, half-.012, half-.005, half]
     if window:
         edges = [.302, .394] + edges
@@ -397,7 +410,13 @@ def build(part, roof, hood, zc, direction):
         count = 4 if hood.slotted else 3
         dy = (crown(half)-h0)/(count+1.1)
         assert dy >= .018
-        rows = [(h0+dy*(i+.7), h0+dy*(i+1.27), list(side_slots(hood, True, i))) for i in range(count)]
+        if hood == AU720:
+            # 209-2200 side view: ~5 px between rows over a 569 px casing.
+            middle = crown(half)-.084
+            rows = [(y-.010, y+.010, list(side_slots(hood, True, i)))
+                    for i, y in enumerate((middle-.028, middle, middle+.028))]
+        else:
+            rows = [(h0+dy*(i+.7), h0+dy*(i+1.27), list(side_slots(hood, True, i))) for i in range(count)]
         panel(wall, rows, [h0, crown(half)], lambda y: arch_material(half))
         x = d*(half-.020)
         za, zb = z(-length+.019), z(length-.019)
@@ -427,13 +446,16 @@ def build(part, roof, hood, zc, direction):
             uz = z(length*u)
             box(mm, STEEL, x-.022, x+.022, y-.012, y+.009, uz-.046, uz+.046)
             tube(mm, SHEET, [(x, y+.008, uz-.035), (x, y+.008, uz+.035)], .009, seg=7)
-        for u in (-.665, -.292):
-            uz = z(length*u)
+        # Naha 53: the catches are at x=255 and 349 of the 800 px view.
+        catches = (-.930, -.379) if hood == AU720 else (-.665*length, -.292*length)
+        for u in catches:
+            uz = z(u)
             x = d*half
             box(mm, STEEL, x-.008, x+.008, h0+.020, crown(x)-.018, uz-.016, uz+.016)
             box(mm, SHEET, x-.012, x+.012, h0+.038, crown(x)-.026, uz-.008, uz+.008)
-        for u in (-.706, -.232):
-            uz = z(length*u)
+        edges = (-1.034, -.311) if hood == AU720 else (-.706*length, -.232*length)
+        for u in edges:
+            uz = z(u)
             x = d*half
             box(mm, STEEL, x-.003, x+.003, h0, crown(x), uz-.003, uz+.003)
 
