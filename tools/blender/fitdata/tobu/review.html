@@ -51,7 +51,7 @@
 <main>
   <header>
     <h1>東武4系列の屋根</h1>
-    <a id="sheet" target="_blank" rel="noopener">実車写真と比較する ↗</a>
+    <a id="sheet" target="_blank" rel="noopener">比較シートを開く ↗</a>
   </header>
   <nav aria-label="系列">
     <button value="30000">30000系</button><button value="50000">50000系</button>
@@ -61,6 +61,7 @@
   <div class="controls">
     <select id="mode" aria-label="画像の種類">
       <option value="model">新旧のモデル</option>
+      <option value="photo">実車と照合</option>
       <option value="game">ゲーム内で比較</option>
       <option value="motion">走行と急曲線</option>
     </select>
@@ -83,7 +84,7 @@
     <p id="hint"></p>
   </div>
   <p id="status" role="status"></p>
-  <p>内部確認用です。実車写真を含む比較シートは公開・再配布を控えてください。</p>
+  <p>内部確認用です。実車写真と写真を含むシートは公開・再配布を控えてください。</p>
 </main>
 <script>
   const $ = id => document.getElementById(id);
@@ -100,6 +101,16 @@
     50000: { 50000: '50000型　東上線', '50000-isesaki': '50050型　伊勢崎線', '50000-tj': '50090型　TJライナー' },
   };
   const model = { detail: '冷房装置', chase: '追走', roof: '屋根と連結部' };
+  const matched = {
+    30000: { cooler: '冷房装置の上面', overhead: '31607　上から', reference: '31603　側面' },
+    50000: { cooler: '冷房装置の上面', overhead: '51001　上から', reference: '51001F　側面' },
+    80000: { deck: '83505　冷房装置', reference: '81505　運転台側', canal: '81505　反対側' },
+    90000: { reference: '冷房装置', wide: '91003　斜め前', narrow: '91003　前方' },
+  };
+  const credit = {
+    cooler: 'クーピー「東武鉄道 東上線」', overhead: 'クーピー「東武鉄道 東上線」',
+    deck: 'レールちゃんねる（Rail_Channel）・2nd-train',
+  };
   const game = { chase: '追走', offset: '左へ35 mm', detail: '冷房装置', joint: '連結部' };
   const motion = { road: '標準の追走視点' };
   for (let i = 0; i < 10; i++) motion['frame' + i] = '屋根 ' + (i+1) + ' / 10　+' + (i/15).toFixed(3) + ' 秒';
@@ -114,18 +125,21 @@
   }
   function show() {
     const live = mode.value === 'game', moving = mode.value === 'motion';
+    const photo = mode.value === 'photo';
     const offset = live && view.value === 'offset';
     line.hidden = !live || !(series in lines);
     const key = line.hidden ? series : line.value;
     const suffix = '/' + key + '/' + (live ? 'edwards-dawn-' + view.value + '.jpg' : view.value + '.png');
-    const prev = offset ? 'game-final/' + key + '/edwards-dawn-chase.jpg' : (live ? 'game-base' : 'before') + suffix;
-    const next = moving ? 'motion/tobu' + series + '-' + view.value.replace(/^frame/, '') + '.png'
+    const path = 'aligned/' + series + '/' + view.value;
+    const prev = photo ? path + '-photo.jpg' : offset ? 'game-final/' + key + '/edwards-dawn-chase.jpg'
+                        : (live ? 'game-base' : 'before') + suffix;
+    const next = photo ? path + '-model.png' : moving ? 'motion/tobu' + series + '-' + view.value.replace(/^frame/, '') + '.png'
                         : (live ? 'game-final' : 'after') + suffix;
-    const a = offset ? '追走' : 'v3.9.0', b = offset ? '左へ35 mm' : '改修案';
+    const a = photo ? '実車' : offset ? '追走' : 'v3.9.0', b = offset ? '左へ35 mm' : '改修案';
     $('status').textContent = '';
     $('note').textContent = notes[key] || notes[series];
     $('sheet').href = 'tobu' + series + '-review.jpg';
-    $('sheet').textContent = series + '系を実車写真と比較する ↗';
+    $('sheet').textContent = series + '系の比較シートを開く ↗';
     $('steps').hidden = !moving;
     $('prev').disabled = !view.selectedIndex;
     $('next').disabled = view.selectedIndex === view.options.length - 1;
@@ -133,7 +147,7 @@
     const label = series + '系 ' + (line.hidden ? '' : line.selectedOptions[0].text + ' ') + view.selectedOptions[0].text;
     $('baseline').hidden = moving;
     if (!moving) {
-      $('baseline').textContent = a + 'を原寸で開く ↗';
+      $('baseline').textContent = photo ? '照合用の実車写真を開く ↗' : a + 'を原寸で開く ↗';
       $('baseline').href = prev;
       $('before').alt = offset ? series + '系 追走' : label + ' ' + a;
       $('before').src = prev;
@@ -148,6 +162,11 @@
     $('after').alt = label + ' ' + b;
     $('after').src = next;
     let hint = '白い境界線をドラッグするか、左右キーで比較できます。';
+    if (photo) {
+      const reference = { 50000: 'koedo 東武50000系', 90000: '東武鉄道 資料27頁' };
+      const source = credit[view.value] || (view.value === 'reference' && reference[series]) || 'Wikimedia Commons';
+      hint = '写真から推定した視点です。境界線を動かして形を比べられます。写真　' + source + '　/　';
+    }
     if (offset) hint = '改修案のカメラを左へ35 mm移したときの見え方です。';
     if (moving) hint = view.value === 'road' ? '初速 18 m/s。ゲームの追走視点です。'
       : view.value === 'curve' ? '急曲線に置き直したときの車間です。走行区間とは別の地点です。'
@@ -158,7 +177,7 @@
     split();
   }
   function options() {
-    const old = view.value, views = { model, game, motion }[mode.value];
+    const old = view.value, views = { model, photo: matched[series], game, motion }[mode.value];
     view.replaceChildren(...Object.entries(views).map(([key, label]) => new Option(label, key)));
     if (old in views) view.value = old;
     show();
@@ -169,7 +188,7 @@
   function selectSeries(id) {
     series = id;
     line.replaceChildren(...Object.entries(lines[id] || {}).map(([key, text]) => new Option(text, key)));
-    show();
+    options();
   }
   for (const btn of buttons) btn.onclick = () => selectSeries(btn.value);
   $('prev').onclick = () => { view.selectedIndex--; show(); };
@@ -178,7 +197,6 @@
   line.onchange = show;
   mode.onchange = options;
   view.onchange = show;
-  options();
   selectSeries(series);
 </script>
 </html>

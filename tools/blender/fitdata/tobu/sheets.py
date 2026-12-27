@@ -56,6 +56,15 @@ def frame(series, state, key):
     return im
 
 
+def pair(series, key, photo, model):
+    """Save the same crop as the sheet with matched pixel dimensions for the local slider."""
+    path = ROOT / 'aligned' / series
+    path.mkdir(parents=True, exist_ok=True)
+    photo.convert('RGB').resize(model.size, RESAMPLE).save(path / f'{key}-photo.jpg',
+                                                          quality=97, subsampling=0)
+    model.save(path / f'{key}-model.png')
+
+
 def sheet(series):
     extra = 400*len(SIDE.get(series, []))+828*len(TOP.get(series, []))
     page = Image.new('RGB', (2280, 2336+extra), PAPER)
@@ -74,6 +83,8 @@ def sheet(series):
         im = frame(series, state, 'reference')
         fit = ImageOps.contain(im, (712, 350), RESAMPLE)
         page.paste(fit, (x+(712-fit.width)//2, 171+(350-fit.height)//2))
+        if state == 'photo':
+            pair(series, 'reference', im, frame(series, 'after', 'reference'))
     rms = CAMERAS[series]['rms']
     label(48, 546, f'写真から推定した視点。測点の再投影誤差は RMS {rms:.2f} px。実寸の誤差とは異なります。', 25, MUTED)
     for row, (key, source, filename, size, rect) in enumerate(SIDE.get(series, [])):
@@ -85,6 +96,8 @@ def sheet(series):
             with Image.open(path) as im:
                 if state == 'photo':
                     im = im.resize(size, RESAMPLE).crop(rect)
+                    with Image.open(ROOT / 'after' / series / (key+'.png')) as model:
+                        pair(series, key, im, model)
                 page.paste(im.resize((712, 285), RESAMPLE), (x, y+44))
         rms = CAMERAS[series+'-'+key]['rms']
         detail = {'canal': '側板上端から幅 約1.73 m。両側面も参照し、長さ 約5.24 mと推定',
@@ -100,6 +113,9 @@ def sheet(series):
             path = ROOT / filename if state == 'photo' else ROOT / state / series / (key+'.png')
             with Image.open(path) as im:
                 assert im.size == (1200, 1600), path
+                if state == 'photo':
+                    with Image.open(ROOT / 'after' / series / (key+'.png')) as model:
+                        pair(series, key, im.crop(rect), model.crop(rect))
                 page.paste(im.crop(rect).resize((712, 712), RESAMPLE), (x, y+44))
         rms = CAMERAS[series+'-'+key]['rms']
         label(48, y+775, f'上方からの照合　 /　測点の再投影誤差 RMS {rms:.2f} px　 /　実車写真  クーピー「東武鉄道 東上線」', 24, MUTED)
