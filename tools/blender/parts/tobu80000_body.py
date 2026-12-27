@@ -34,7 +34,7 @@ HW = 1.385
 BOTTOM = 0.96
 EAVE = 3.34
 SHOULDER = 0.30
-ROOF = 3.68
+ROOF = 3.620
 SILL = 1.13
 DOOR_TOP = 2.98
 DOOR_W = 1.30
@@ -70,7 +70,7 @@ SIGNS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def half_profile(amp=1.0):
-    return T50.KinkiBody.half_profile(amp)
+    return T50.Body80000And90000.half_profile(amp)
 
 
 def ring(amp=1.0):
@@ -80,7 +80,7 @@ def ring(amp=1.0):
 
 
 def roof_half():
-    return [(x, y) for x, y, _nx, _ny in half_profile(1.0)]
+    return [(x, T50.skin_height(y, ROOF)) for x, y, _nx, _ny in half_profile(1.0)]
 
 
 def face_z(x, y):
@@ -153,7 +153,7 @@ def _out(p, cz):
     return Vector(p) - Vector((0.0, 2.0, max(-9.0, min(9.0, cz))))
 
 
-class Body(T50.KinkiBody):
+class Body(T50.Body80000And90000):
     FACE_UV = (-2.35, 2.35, 0.94, 3.72)
 
     def __init__(self, kind):
@@ -554,6 +554,7 @@ def add_materials(m, tex_dir):
 
 def build(part, kind):
     Body(kind).build(part)
+    T50.form_roof(part, ROOF)
 
 
 def _on_face(x, y, lift):

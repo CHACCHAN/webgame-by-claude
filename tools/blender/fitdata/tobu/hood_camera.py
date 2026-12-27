@@ -14,5 +14,5 @@ marks = [
     (-.98, -.075, 64, 93), (-.98, -2.195, 14, 55),
     (0, -2.195, 90, 31), (.98, 2.38, 407, 119),
 ]
-obj = np.array([(x, 4.054-.195*(x/.98)**2, z) for x, z, _, _ in marks])
+obj = np.array([(x, 4.1083-.009-.195*(x/.98)**2, z) for x, z, _, _ in marks])
 uv = np.array([(u, v) for _, _, u, v in marks], float)

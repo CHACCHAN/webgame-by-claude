@@ -38,11 +38,12 @@ def _tris(part):
     return sum(len(f.verts) - 2 for f in part.bm.faces)
 
 
-# Half-width, half-length, crown elevation and fall to the shoulder. Width, panel
-# spacing and fan internals are estimates. 81505: lower the eave to follow the photographed side panel.
-CASES = {'50000': (.96, 2.32, 4.00, .159),
-         '80000': (.98, 2.38, 4.005, .196),
-         '90000': (.98, 2.38, 4.06, .195)}
+# Half-width, half-length, crown over rail and fall to the shoulder.
+# Only the crown comes from the series specifications (fitdata/tobu).
+# The 81505 side is low relative to the crown. Keep its measured top edge.
+CASES = {'50000': (.96, 2.32, 4.050, .194),
+         '80000': (.98, 2.38, 4.065, .256),
+         '90000': (.98, 2.38, 4.1083, .195)}
 
 
 def _fan(mm, y, xs, z, radius):
@@ -86,17 +87,23 @@ def _fan(mm, y, xs, z, radius):
             mm.face([vs[0], vs[i], vs[i+1]], METAL, ref=(0, floor-.5, z))
     RN.lathe(mm, METAL, (0, floor, z), (0, 1, 0),
              [(.094, 0), (.094, .091), (.074, .107), (0, .11)], seg=20, cap0=False)
-    # Orthogonal guard: broad supports follow the camber. The wires end on the rim.
+    # Pressed ribs carry a darker fine mesh. In chase, the wires are only
+    # a fraction of a pixel across. A bright wire against the black well
+    # flickers, so keep the bright finish on the supporting frame alone.
     for k in range(-19, 20):
         x = k*radius/20
         half = math.sqrt(radius**2-x**2)
-        RN.beam(mm, AC, (x, y(x)+.001, z-half), (x, y(x)+.001, z+half), .023 if k % 7 == 0 else .006, .006, caps=False)
+        rib = k % 7 == 0
+        h = y(x)+(.001 if rib else -.006)
+        RN.beam(mm, AC if rib else METAL, (x, h, z-half), (x, h, z+half),
+                .026 if rib else .006, .008 if rib else .005, caps=False)
     for k in range(-15, 16):
         u = k*radius/16
         half = math.sqrt(radius**2-u**2)
         xx = D.subspan(xs, -half, half)
-        width = .013 if k % 6 == 0 else .003
-        D.ribbon(mm, AC, y, xx, z+u-width, z+u+width, .005)
+        rib = k % 6 == 0
+        width = .017 if rib else .003
+        D.ribbon(mm, AC if rib else METAL, y, xx, z+u-width, z+u+width, .006 if rib else -.003)
 
 
 def _side(mm, style, s, w, length, top, base):
@@ -134,7 +141,7 @@ def _side(mm, style, s, w, length, top, base):
 
 def _central_ac(mm, style):
     w, length, top, drop = CASES[style]
-    xs, y = D.barrel(w, top-.006, drop)
+    xs, y = D.barrel(w, top-.009, drop)  # allow for the standing seam
     base = roof_y(w)+.02
     # The plinth and lower edges follow the car's own roof radius.
     D.shell(mm, METAL, lambda x: roof_y(x)+.045, xs[1:-1], -length+.04, length-.04, base-.05)
@@ -153,10 +160,13 @@ def _central_ac(mm, style):
         # Flange at the end plate, plus the join of the two service panels.
         for at in (length-.185, .075):
             ze = s*at
-            D.ribbon(mm, METAL, y, xs, ze-.008, ze+.008, .002)
-            D.ribbon(mm, AC, y, xs, ze+.008, ze+.031, .005)
+            # The upstand shades the joint at low angles.
+            D.ribbon(mm, METAL, y, xs, ze-.010, ze+.010, .004)
+            D.strip(mm, METAL, [(x, y(x), ze+.010) for x in xs],
+                    [(x, y(x)+.009, ze+.010) for x in xs], (0, base, ze+.03))
+            D.ribbon(mm, AC, y, xs, ze+.010, ze+.033, .009)
             for x in (-.88, -.51, .51, .88):
-                RN.cyl(mm, METAL, (x, y(x)-.002, ze+.019), (x, y(x)+.009, ze+.019),
+                RN.cyl(mm, METAL, (x, y(x)-.002, ze+.021), (x, y(x)+.014, ze+.021),
                        .010, seg=8, caps=(False, True))
         # Rolled lower edge on the service cover and its two catches.
         for at in (-.147, .147):
@@ -185,7 +195,7 @@ def _central_ac(mm, style):
                 xx = D.subspan(xs, x-.011, x+.011)
                 for j in range(4):
                     za = z-.94+j*.477
-                    D.ribbon(mm, DARK, y, xx, za, za+.435, .002)
+                    D.ribbon(mm, METAL, y, xx, za, za+.435, .004)
                     # Bright turned lip on the uphill edge.
                     u = x-side*.013
                     D.strip(mm, AC, [(u, y(u)+.001, a) for a in (za, za+.435)],
@@ -203,19 +213,20 @@ def _ventilator(mm):
         x = side*.61
         for dz in (-.186, .186):
             for i in range(6):
-                h = base+.075+i*.037
+                h = y(.61)-.045-(5-i)*.044
                 D.slot(mm, DARK, x+side*.003, h, z+dz, .32, .021)
                 RN.box(mm, AC, *sorted((x, x+side*.023)), h+.006, h+.014, z+dz-.16, z+dz+.16)
 
 
 def _end_cover(mm):
     """Tapered cover at the non-driving end of the 50000 cab car, cooler.jpg."""
-    profile = [(-9.00, 3.66), (-8.89, 3.789), (-8.84, 3.803),
-               (-7.61, 3.803), (-7.56, 3.79), (-7.44, 3.66)]
+    foot = roof_y(.40)-.01
+    profile = [(-9.00, foot), (-8.89, 3.789), (-8.84, 3.803),
+               (-7.61, 3.803), (-7.56, 3.79), (-7.44, foot)]
     for s in (-1, 1):
         mm.face([mm.v((s*.40, h, z)) for z, h in profile], AC, ref=(0, 3.71, -8.3))
         for z in (-8.82, -8.24, -7.6):
-            RN.box(mm, METAL, *sorted((s*.40, s*.42)), 3.675, 3.728, z-.016, z+.016)
+            RN.box(mm, METAL, *sorted((s*.40, s*.42)), foot, foot+.078, z-.016, z+.016)
     D.strip(mm, AC, [(-.4, h, z) for z, h in profile], [(.4, h, z) for z, h in profile],
             (0, 3.69, -8.27))
 
@@ -261,7 +272,9 @@ def roof(part, kind, style='50000'):
     else:
         # Middle M car: single-arm pantograph at rear end (-7.60, knee -1) + HV gear
         save = RN.P_SHAFT_Y, RN.P_LOWERED
-        RN.P_SHAFT_Y = roof_y(0.0) + 0.215
+        # Lengthen the bearing blocks to the original pivot. Keep the moving
+        # pantograph, its link angles and the 5 m contact strips in place.
+        RN.P_SHAFT_Y = 3.895
         RN.P_LOWERED = 4.080
         try:
             RN.pantograph(part, -7.60, height=5.0, knee=-1)

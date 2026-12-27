@@ -44,7 +44,8 @@ HW = 1.385              # 2,770 mm Hitachi A-train smooth aluminum body
 BOTTOM = 0.98
 EAVE = 3.34
 SHOULDER = 0.28
-ROOF = 3.68
+SECTION_CROWN = 3.68    # datum of the original shoulder arcs and the face UVs
+ROOF = 3.620            # rail to bare skin, see fitdata/tobu
 SILL = 1.13
 DOOR_TOP = 2.98
 DOOR_W = 1.30
@@ -83,9 +84,9 @@ SIGNS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def _roof_geometry(r):
     a = HW - r
-    b = EAVE - ROOF
+    b = EAVE - SECTION_CROWN
     rr = (r * r - a * a - b * b) / (2 * b + 2 * r)
-    theta = math.atan2(EAVE - (ROOF - rr), a)
+    theta = math.atan2(EAVE - (SECTION_CROWN - rr), a)
     return rr, theta
 
 
@@ -116,7 +117,7 @@ def half_profile(amp=1.0, *, shoulder=SHOULDER, breaks=TJ_STRIPE):
     for k in range(1, nr + 1):
         a = theta + (math.pi / 2 - theta) * k / nr
         x = rr * math.cos(a)
-        pts.append((0.0 if k == nr else x, ROOF - rr + rr * math.sin(a), math.cos(a), math.sin(a)))
+        pts.append((0.0 if k == nr else x, SECTION_CROWN - rr + rr * math.sin(a), math.cos(a), math.sin(a)))
     return pts
 
 
@@ -126,8 +127,32 @@ def ring(amp=1.0):
     return right + list(reversed(half[:-1]))
 
 
+def skin_height(y, crown):
+    """Retain the cantrail and lamp seats. Ease into the new rise over 80 mm,
+    then scale linearly to keep the curvature of the broad upper sheet.
+    """
+    start, blend = 3.42, .08
+    h = max(0., y-start)
+    rise = h*h/(2*blend) if h < blend else h-blend/2
+    return y + (crown-SECTION_CROWN)*rise/(SECTION_CROWN-start-blend/2)
+
+
+def form_roof(part, crown, cab=None):
+    """Form the skin before adding any fittings. This also takes the radiused
+    ends with it, preserving UVs and keeping the shoulder continuous at the joints.
+    """
+    for v in part.bm.verts:
+        if v.co.z <= 3.42:
+            continue
+        height = crown
+        if cab is not None:
+            join, front = cab
+            height += (front-crown)*K.smoothstep(join, join+.30, -v.co.y)
+        v.co.z = skin_height(v.co.z, height)
+
+
 def roof_half():
-    return [(x, y) for x, y, _nx, _ny in half_profile(1.0)]
+    return [(x, skin_height(y, ROOF)) for x, y, _nx, _ny in half_profile(1.0)]
 
 
 def face_z(x, y):
@@ -389,7 +414,7 @@ class Body:
                 part.face_uv(pts, self.side_mat, [self.side_uv(p[2], p[1]) for p in pts], smooth=False, out=(side, 0, 0))
 
 
-class KinkiBody(Body):
+class Body80000And90000(Body):
     """80000 and 90000 used the section and opening grid from 23b01d11.
     Preserve those cuts when the 50000 livery or its side panels change.
     These are mesh boundaries, distinct from the painted window outlines.
@@ -655,6 +680,7 @@ def add_materials(m, tex_dir, variant='tojo'):
 
 def build(part, kind):
     Body(kind).build(part)
+    form_roof(part, ROOF)
 
 
 def _on_face(x, y, lift):

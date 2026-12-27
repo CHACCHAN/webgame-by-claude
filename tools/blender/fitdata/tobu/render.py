@@ -18,7 +18,8 @@ sys.dont_write_bytecode = True
 kit = Path(__file__).resolve().parents[2]
 if series in ('80000', '90000') and Path(src).resolve() != kit:
     sys.path[:0] = [str(kit / 'parts'), str(kit)]
-    importlib.import_module(f'tobu{series}_body')
+    old_body = importlib.import_module(f'tobu{series}_body')
+    old_body.ROOF = old_body.CAB_ROOF = 3.68
 
 train = runpy.run_path(str(Path(src) / f'tobu{series}.py'))
 import showcase as S

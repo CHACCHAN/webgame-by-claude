@@ -40,9 +40,11 @@ function match(source, target) {
   return Math.sqrt(worst);
 }
 
-async function measure(path) {
+async function measure(path, series) {
   const nodes = (await io.read(path)).getRoot().listNodes();
   const peak = [-Infinity, -Infinity, -Infinity];
+  const skin = [-Infinity, -Infinity, -Infinity];
+  const cab = [-Infinity, -Infinity, -Infinity];
   let contact = -Infinity;
   const outside = new Map();
   for (const node of nodes) {
@@ -61,30 +63,46 @@ async function measure(path) {
         const up = m[1]*x + m[5]*y + m[9]*z + m[13];
         const station = m[2]*x + m[6]*y + m[10]*z + m[14];
         assert(Number.isFinite(side+up+station), path);
-        if (Math.abs(station+20*i) < 3.6) peak[i] = Math.max(peak[i], up);
+        const along = Math.abs(station+20*i);
+        if (along < 3.6) peak[i] = Math.max(peak[i], up);
+        if (material.endsWith('_roof') && along < 7 && Math.abs(side) < .01)
+          skin[i] = Math.max(skin[i], up);
+        if (along > 9.2 && Math.abs(side) < .2 && /_(roof|face)$/.test(material))
+          cab[i] = Math.max(cab[i], up);
         if (i === 1) contact = Math.max(contact, up);
-        if (up < 3.33 || up > 4.10 || name.endsWith('_em')) {
+        // Only the 90000 fan crown exceeds 4.10 m. Keep checking the arms
+        // and collector of the pantograph at the end of the middle car.
+        const fan = series === '90000' && along < 2.40 && Math.abs(side) < 1 && up < 4.112;
+        if (up < 3.33 || (up > 4.10 && !fan) || name.endsWith('_em')) {
           if (!outside.has(id)) outside.set(id, []);
           outside.get(id).push([side, up, station]);
         }
       }
     }
   }
-  return { peak, contact, outside };
+  return { peak, skin, cab, contact, outside };
 }
 
 (async () => {
   await MeshoptDecoder.ready;
-  const crowns = { 30000: 4.045, 50000: 4, 80000: 4.005, 90000: 4.06 };
+  const crowns = { 30000: 4.045, 50000: 4.050, 80000: 4.065, 90000: 4.1083 };
+  const roof = { 30000: 3.68, 50000: 3.620, 80000: 3.620, 90000: 3.635 };
+  const mm = x => Math.round(x*1000);
   const ids = ['30000', '30000-isesaki', '50000', '50000-isesaki', '50000-tj', '80000', '90000'];
   for (const id of process.argv.length > 3 ? process.argv.slice(3) : ids) {
     const file = 'tobu' + id + '.glb';
-    const old = await measure(resolve(process.argv[2], file));
-    const { peak, contact, outside } = await measure(resolve('public/models/trains', file));
-    console.log(file, 'mm', peak.map(h => Math.round(h*1000)), 'contact', Math.round(contact*1000));
+    const series = id.slice(0, 5);
+    const old = await measure(resolve(process.argv[2], file), series);
+    const { peak, skin, cab, contact, outside } = await measure(resolve('public/models/trains', file), series);
+    console.log(file, 'mm', skin.map(mm), 'AC', peak.map(mm), 'contact', mm(contact));
     const error = Math.max(match(old.outside, outside), match(outside, old.outside));
     console.log('outside roof max vertex distance (mm)', (error*1000).toFixed(3));
     assert(Math.abs(contact-old.contact) < .002, file + ' pantograph');
-    assert(peak.every(h => Math.abs(h-crowns[id.slice(0, 5)]) < .003), file + ' crown');
+    assert(peak.every(h => Math.abs(h-crowns[series]) < .003), file + ' crown');
+    assert(skin.every(h => Math.abs(h-roof[series]) < .003), file + ' roof');
+    if (series === '90000') {
+      console.log('cab brow (mm)', mm(cab[0]), mm(cab[2]));
+      assert([0,2].every(i => Math.abs(cab[i]-3.6542) < .003), file + ' cab');
+    }
   }
 })();
