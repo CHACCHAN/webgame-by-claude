@@ -518,8 +518,8 @@ def fan(mm, mats, y, xs, z, radius, style):
     # is uncertain. Compare fitdata/tobu/fans.py and guard-pixels.cjs.
     # On the 50000 keep the silver lip between the two bands. Below
     # it the same broad highlight as above ran over the darker blades.
-    lining_mat = {'30000': 'tu_body', '50000': 'tu_body',
-                  '80000': 't8_plate', '90000': 't9_plate'}[style]
+    # On 83505 the sheet behind the slots is light even in shadow.
+    lining_mat = 'tg_frame' if style == '80000' else 'tu_body'
     lining(prev, ring(well, 0, True), lining_mat)
     # 83505: light is visible through the long slots even on the side
     # facing away from the sky reflection. Continue the lining below
