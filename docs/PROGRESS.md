@@ -4813,3 +4813,9 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 - 踏切と、倒せる小物が倒れるところは、今回は見ていない（それぞれの節で確かめたときのまま）。`car-flicker.cjs` は直したあとブラウザで動かしていない。
 - 実機のスマホ、RX 9070 XT、本物のゲームパッド、耳での音。
 - 新しいモデルは、塗装と黒い部品が影を別々に投げる（描画が 1 回ずつ多い）。バイクは革とタイヤの絵を共有しなくなった分、GPU のメモリーが増える。
+
+## 2026-12-27　Astra　開発コンテナをDocker操作用に分離
+
+- `.devcontainer/` をDebian 13 slim、Docker CLI・Compose・Buildx、Gitとエディター用の基本パッケージに絞った。Dockerデーモンはホストのものを使い、ソケットのGIDに合わせて `vscode` をグループへ加える。起動時の設定を待ってからエディターを接続する。新しいコンテナはランタイムやモデルのツールを導入せず、DBも起動しない。
+- 別のコンテナでビルド、起動、ソケットへの接続を確認。Debian 13.8、一般ユーザーでDocker 29.10.2、Compose 5.8.1、Buildx 0.39.1。Bun・Node.js・npm・PHP・Composer・Python・psql・Blenderは無し。ビルド文脈から `.devcontainer/data` を除外。実際に使用中のdevcontainerの再構築は行っていない。
+- 新しいランタイムはルートのDockerfileとComposeから独立して運転する。以前のDB保存先を変えない。
