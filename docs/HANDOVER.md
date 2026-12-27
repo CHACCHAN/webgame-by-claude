@@ -67,12 +67,10 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 18:41 JST 更新。別PCへの引継ぎ完了。次の作業指示待ち）
-- **いま**: v3.9.0 を含む `7e7deddd` から別PCで再開できるよう、`astra/clone-guide` の開発手順と検査記録 `fe31b9d0` を `7039db98` で main に統合。冒頭に再開位置と移行前の注意を追記。今回の変更は文書3点だけ。push・公開なし。
-- **押さえているもの**: なし。旧PCの実 DB・窓口記録・確認画像は移送していない。旧ツリーには変更なし。Opus の上の欄は v3.9.0 統合前の記録。
-  Opus 再開時は重複防止のため Astra 欄を先に確認してください。
-- **次の一手**: 新PCで上の「別PCでの再開」を実施し、ホストでタイトル・ガレージと API を確認する。制作の再開指示があれば `docs/MODEL_ORDERS.md` 第2章2番の東武4種の屋根から。
-- **途中で止まっていたら**: 旧PCと同じマシン上の隔離クローンで初回起動・テスト用 DB の復元と再起動後の全行一致を確認。文書差分の Git bundle は `7e7deddd` からの適用で HEAD と3ファイルの一致、Bash 10ブロックとローカルリンク29件を検査。別PC実機は未検証。
+### Astra の欄（12-27 10:02 UTC 更新）
+- **いま**: Astra が main 3efc3496（v3.9.0）から引継ぎ。別ツリー・Opus 稼働なし。既存 devcontainer.json 差分は保持。
+- **押さえているもの**: astra/tobu-roofs（.claude/worktrees/tobu-roofs 予定）で tools/blender/ 東武4系式の屋根、docs/PROGRESS.md。
+- **次の一手**: Compose 起動と API・画面・Blender の確認後、指示書第2章2番を進める。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
