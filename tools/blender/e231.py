@@ -171,6 +171,8 @@ def build_car(m, boxes, name, kind, z_offset, flip):
 
     body = BD.UVPart(f'{name}_body')
     BD.build(body, kind)
+    if RF is not None:
+        RF.form_roof(body)
     if cab:
         BD.cab_fittings(body, boxes)
         BD.skirt(body)
@@ -228,7 +230,7 @@ def main():
     tex_dir = os.path.join(TEX, VARIANT) if TEX else tempfile.mkdtemp(prefix='e231-tex-')
     m, boxes = materials(tex_dir)
     if RF is not None and hasattr(RF, 'set_roof_profile'):
-        RF.set_roof_profile([(x, y) for x, y, _nx, _ny in BD.half_profile()])
+        RF.set_roof_profile(BD)
     cars = [build_car(m, boxes, *c) for c in CARS]
     print('MATERIALS', len({id(v) for v in _mats_view(m.mats).values()}))
     if OUT:

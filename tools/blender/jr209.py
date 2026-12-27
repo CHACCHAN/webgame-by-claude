@@ -137,7 +137,7 @@ def main():
     K.clear_scene()
     tex_dir = TEX or tempfile.mkdtemp(prefix='jr209-tex-')
     m, boxes = materials(tex_dir)
-    RF.set_roof_profile(BD.roof_half(), crown=3.670)
+    RF.set_roof_profile(BD, crown=3.670)
     cars = [build_car(m, boxes, *c) for c in CARS]
     used = set()
     for c in cars:

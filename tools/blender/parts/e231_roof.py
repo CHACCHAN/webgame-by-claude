@@ -1,6 +1,6 @@
 """Pressed roof sheets and fittings for E231, E233 and 209. Game coordinates
 in metres: +x to the left, +z towards the cab before the car2 turn, +y up from
-rail level. Feed the body's half profile to set_roof_profile, then use
+rail level. Pass the body module to set_roof_profile, then use
 roof_set once per car. See fitdata/jr-roofs/README.md for stations, camera
 fits, cooler types and uncertainties. The three pantographs still use our
 PS33B and the game's working height.
@@ -82,7 +82,9 @@ def add_materials(m):
 # ---------------------------------------------------------------- the roof surface
 _HW, _SH_R, _ROOF, _ROOF_R = 1.475, 0.36, 3.655, 12.2
 _PROFILE = None
-_SHIFT = 0.
+_ORIGINAL = None
+_JOIN = 3.42
+_RADIUS = 6.29  # ≈ 80 mm at |x| = 1 m, fitdata/jr-roofs/arch.py
 
 
 def _shoulder():
@@ -95,37 +97,65 @@ def _shoulder():
     return ye, (cx, ye), xt
 
 
-def _form(y):
-    # Blend into the shoulder above the top lamps and signs. A change of
-    # arc radius at the eave would also move the gutter and cab glazing.
-    t = max(0., min(1., (y-3.42)/.15))
-    return y + t*t*(3-2*t)*_SHIFT
+def set_roof_profile(section, crown=None):
+    """Fit two tangent arcs above the original shoulder. Keep the existing
+    section samples, including those shared with the cab and gangway.
+    """
+    global _PROFILE, _ORIGINAL
+    eave, shoulder = section.EAVE, section.SHOULDER
+    crown = section.ROOF if crown is None else crown
+    half = [(abs(x), y) for x, y, *_ in section.half_profile() if y >= eave]
+    _ORIGINAL = sorted(half)
+    width = next(x for x, y in half if y == eave)
+    # The new shoulder goes through the original point P at _JOIN
+    # with the same normal n. Solve |P-r*n-O| = R-r for its radius r,
+    # where O and R define the central arc through the measured crown.
+    ny = (_JOIN-eave)/shoulder
+    nx = math.sqrt(1-ny*ny)
+    x = width-shoulder*(1-nx)
+    dy = _JOIN-crown+_RADIUS
+    r = (_RADIUS**2-x*x-dy*dy)/(2*(_RADIUS-x*nx-dy*ny))
+    cx, cy = x-r*nx, _JOIN-r*ny
+    tangent = cx*_RADIUS/(_RADIUS-r)
+    assert 0 < r < shoulder and 1.1 < tangent < x
+
+    def form(u, y):
+        if y <= _JOIN:
+            return y
+        if u <= tangent:
+            return crown-_RADIUS+math.sqrt(_RADIUS**2-u*u)
+        return cy+math.sqrt(r*r-(u-cx)**2)
+
+    _PROFILE = [(u, form(u, y)) for u, y in _ORIGINAL]
 
 
-def set_roof_profile(half, crown=None):
-    """Use the body's half section in both the shell and its fittings."""
-    global _PROFILE, _SHIFT
-    _SHIFT = (crown-max(y for x, y in half)) if crown is not None else 0.
-    _PROFILE = sorted({(round(abs(x), 6), _form(y)) for x, y in half if y >= 3.0})
+def _height(points, x):
+    # Interpolate on the facets, not the underlying analytic arcs.
+    for (a, y), (b, h) in zip(points, points[1:]):
+        if x <= b:
+            return y + (h-y)*(x-a)/(b-a) if b > a else max(y, h)
+    return points[-1][1]
 
 
 def form_roof(body):
+    """Move only the upper skin. Carry its change down into the end caps
+    monotonically, stopping above the lamps, windows and gutters.
+    """
     for v in body.bm.verts:
-        if v.co.z > 3.42:
-            v.co.z = _form(v.co.z)
+        if v.co.z <= _JOIN:
+            continue
+        x = abs(v.co.x)
+        top = _height(_ORIGINAL, x)
+        if top > _JOIN:
+            share = min(1., (v.co.z-_JOIN)/(top-_JOIN))
+            v.co.z += (_height(_PROFILE, x)-top)*share
 
 
 def roof_profile_y(x):
     """the roof surface's height at x"""
     x = abs(x)
     if _PROFILE:
-        pts = _PROFILE
-        if x <= pts[0][0]:
-            return pts[0][1]
-        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
-            if x0 <= x <= x1:
-                return y0 + (y1 - y0) * (x - x0) / (x1 - x0) if x1 > x0 else max(y0, y1)
-        return pts[-1][1]
+        return _height(_PROFILE, x)
     ye, (cx, cy), xt = _shoulder()
     if x <= xt:
         return _ROOF - _ROOF_R + math.sqrt(_ROOF_R ** 2 - x * x)
@@ -353,6 +383,7 @@ def pantograph_gear(part, zc, knee=-1, side=-1, z_end=None):
     # --- HV cable from the arrester's foot to the conduit; the conduit along the side to the car end
     xc = sd * 1.02
     yc = roof_profile_y(1.02) + 0.035
+    outlet = (_height(_ORIGINAL, 1.02) if _ORIGINAL else roof_profile_y(1.02)) + .035 - .40
     u_end = (z_end - zc) * kz
     tube(mm, DARK, [P(xa + sd * 0.12, ya + 0.05, ua), P(sd * 0.55, roof_profile_y(0.55) + 0.05, ua + 0.06),
                     P(sd * 0.85, roof_profile_y(0.85) + 0.05, ua + 0.12), P(xc, yc, ua + 0.20)], 0.02, seg=6)
@@ -360,7 +391,7 @@ def pantograph_gear(part, zc, knee=-1, side=-1, z_end=None):
         skip=('-y',))
     nrm = Vector((sd * -_slope(1.02), 1.0, 0)).normalized()
     path = [P(xc, yc, ua + 0.30), P(xc, yc, u_end - 0.28), P(xc, yc - 0.01, u_end - 0.15), P(xc, yc - 0.06, u_end - 0.07),
-            P(xc, yc - 0.16, u_end - 0.035), P(xc, yc - _SHIFT - 0.40, u_end - 0.03)]
+            P(xc, max(yc - 0.16, 3.45), u_end - 0.035), P(xc, outlet, u_end - 0.03)]
     tube(mm, LIGHT, path, 0.026, seg=8, caps=(False, False))
     u = ua + 0.45
     while u < u_end - 0.35:
@@ -500,7 +531,7 @@ def roof_details(part, z0, z1, pitch=.076, gaps=None, end_boxes=(), pads=(), nar
     """
     mm = _Mesh(part)
     if gaps is None:
-        gaps = [(-1.78, 1.78)]
+        gaps = [(-1.93, 1.93)]
     for k in range(-13, 14):
         x = k*pitch
         cutouts = list(gaps)
@@ -541,7 +572,7 @@ def roof_set(part, cab, variant, end, cab_join, panto, flip=False):
             boxes = []
         else:
             aerials = [(.62, 8.70), (.62, 5.63)]
-            boxes = case(-7.85, -1.95)
+            boxes = [(-7.85 if cab else -1.95, -1)]
     elif variant in ('boso', 'nambu'):
         hood, pitch = COOL.AU720, .070
         zc = -.40 if cab else .40
@@ -571,7 +602,9 @@ def roof_set(part, cab, variant, end, cab_join, panto, flip=False):
     if variant == 'sobu' and not cab:
         hood = COOL.SLOTS_SHORT
     n = COOL.build(part, roof_profile_y, hood, zc, -1 if cab else 1)
-    gaps = [(zc-hood.length/2-.13, zc+hood.length/2+.13)]
+    setback = .15 if hood.length > 4. else .23 if hood == COOL.AU720 else .28
+    clear = hood.length/2+setback
+    gaps = [(zc-clear, zc+clear)]
     pads = []
     if cab:
         n += cab_roof_details(part, flare_pos, aerials, tall=e233)
@@ -646,7 +679,7 @@ def _main():
     if '--analytic' not in argv:
         try:                    # the body's real section, as the assembly passes it
             import e231_body as EB
-            set_roof_profile([(x, y) for x, y, _nx, _ny in EB.half_profile()])
+            set_roof_profile(EB)
         except Exception as e:  # noqa: BLE001
             print('WARNING: e231_body not usable, analytic roof', e)
     K.clear_scene()

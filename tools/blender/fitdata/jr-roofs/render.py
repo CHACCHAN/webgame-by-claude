@@ -62,10 +62,14 @@ for key in opts[1:] or views:
         close = key == 'hood'
         camera = cameras[series+'-hood' if close else series]
         if close:
-            anchor = {'e231': -.46, 'jr209': -.40, 'e233': -.81}[series] if moved else 0.
+            # 233-0 shows the motor car, with its low box and leads
+            # immediately in front of the blank end of the hood.
+            anchor = -20. if series == 'e233' else 0.
+            if moved:
+                anchor += {'e231': -.46, 'jr209': -.40, 'e233': .81}[series]
             if variant:
                 raise ValueError('the matched camera is for the base train')
-            flip = series != 'e233'
+            flip = True
         else:
             # E233 reference: car1 from behind. 209: cab facing away (car2).
             anchor = {'e231': 0., 'jr209': -40., 'e233': -20.}[series]

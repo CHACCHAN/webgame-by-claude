@@ -330,8 +330,10 @@ def build(part, roof, hood, zc, direction):
     files.extend(slots_around_vents(hood) if hood.slotted else shoulder(hood))
     width = half-rim-.028
     for i in (() if hood.slotted else (0, 1)):
-        x = rim+width*(.08+.49*i)
-        files.append((x, x+width*.31, list(side_slots(hood, False))))
+        # The nearest file clears the 22 mm latch even on the narrow cap.
+        x = rim+width*(.20+.44*i)
+        assert x-rim >= .023
+        files.append((x, x+width*.23, list(side_slots(hood, False))))
     edges = [rim, half-.025, half-.012, half-.005, half]
     if window:
         edges = [.302, .394] + edges
