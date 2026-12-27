@@ -6,6 +6,7 @@ import { openCars, openTracks, trackIds, version } from './catalog'
 import { ApiError, type Env, send, type Services } from './http'
 import { registerAuth } from './auth'
 import { registerPlayers } from './players'
+import { registerRuns } from './runs'
 
 export function createApp(services: Services) {
   const { db, config } = services
@@ -55,5 +56,6 @@ export function createApp(services: Services) {
   })
   registerAuth(api, services)
   registerPlayers(api, services)
+  registerRuns(api, services)
   return app.route('/api', api)
 }
