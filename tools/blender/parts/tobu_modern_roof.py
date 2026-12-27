@@ -1,5 +1,5 @@
 """Tobu central air conditioning. Photo index and assumptions in fitdata/tobu/.
-The 50000 ventilator, the punched sides of 81505 and the fan cover on 91003
+The 50000 ventilator, the punched sides of 81505 and the fan cover in the 90000 technical presentation
 use separate layouts. Keep the cab and single-arm equipment in the car frame.
 """
 import math
@@ -87,15 +87,15 @@ def _fan(mm, y, xs, z, radius):
     RN.lathe(mm, METAL, (0, floor, z), (0, 1, 0),
              [(.094, 0), (.094, .091), (.074, .107), (0, .11)], seg=20, cap0=False)
     # Orthogonal guard: broad supports follow the camber. The wires end on the rim.
-    for k in range(-13, 14):
-        x = k*radius/14
+    for k in range(-19, 20):
+        x = k*radius/20
         half = math.sqrt(radius**2-x**2)
-        RN.beam(mm, AC, (x, y(x)+.001, z-half), (x, y(x)+.001, z+half), .008, .006, caps=False)
-    for k in range(-10, 11):
-        u = k*radius/11
+        RN.beam(mm, AC, (x, y(x)+.001, z-half), (x, y(x)+.001, z+half), .023 if k % 7 == 0 else .006, .006, caps=False)
+    for k in range(-15, 16):
+        u = k*radius/16
         half = math.sqrt(radius**2-u**2)
         xx = D.subspan(xs, -half, half)
-        width = .012 if k % 4 == 0 else .004
+        width = .013 if k % 6 == 0 else .003
         D.ribbon(mm, AC, y, xx, z+u-width, z+u+width, .005)
 
 
@@ -119,7 +119,7 @@ def _side(mm, style, s, w, length, top, base):
                 for j in range(21-i%2):
                     z = .59 + (j+.5*(i%2))*.069
                     D.slot(mm, DARK, x+s*.003, top-.033-i*.029, end*z, .050, .017)
-        for a in (.425, length-.435, length-.071):
+        for a in (.425, length-.071):
             z = end*a
             RN.box(mm, METAL, *sorted((x, x+s*.003)), base, top, z-.004, z+.004)
             for h in (base+.037, top-.022):
@@ -154,6 +154,17 @@ def _central_ac(mm, style):
             ze = s*at
             D.ribbon(mm, METAL, y, xs, ze-.008, ze+.008, .002)
             D.ribbon(mm, AC, y, xs, ze+.008, ze+.031, .005)
+            for x in (-.88, -.51, .51, .88):
+                RN.cyl(mm, METAL, (x, y(x)-.002, ze+.019), (x, y(x)+.009, ze+.019),
+                       .010, seg=8, caps=(False, True))
+        # Rolled lower edge on the service cover and its two catches.
+        for at in (-.147, .147):
+            x = s*(w-.022)
+            xx = D.subspan(xs, *sorted((x-.022, x+.022)))
+            D.ribbon(mm, METAL, y, xx, at-.038, at+.038, .003)
+            RN.cyl(mm, AC, (x, y(x)+.007, at-.028), (x, y(x)+.007, at+.028), .011, seg=8)
+        RN.box(mm, AC, *sorted((s*(w-.005), s*(w+.012))), y(w)-.012, y(w)+.006,
+               -length+.013, length-.013)
         # Two continuous outer shoulders beside the centre strip.
         D.ribbon(mm, AC, y, xs[:5] if s < 0 else xs[-5:], -length, length, 0)
     # 90000: one visible opening, four banks of eight shoulder louvres beside it
@@ -165,7 +176,7 @@ def _central_ac(mm, style):
     start = -length
     for z in fans:
         D.ribbon(mm, AC, y, middle, start, z-span, 0)
-        _fan(mm, y, xs, z, .52 if style == '90000' else .455)
+        _fan(mm, y, xs, z, .626 if style == '90000' else .455)
         start = z+span
         for side in (-1, 1):
             for i in range(8):
@@ -183,7 +194,7 @@ def _central_ac(mm, style):
 
 def _ventilator(mm):
     """Twin-bank ventilator on the first 50000 set, cooler.jpg (estimate)."""
-    z = -3.43
+    z = -4.52
     xs, y = D.barrel(.61, 3.95, .072)
     base = roof_y(.61)-.01
     D.shell(mm, AC, y, xs, z-.415, z+.415, base)
@@ -196,14 +207,36 @@ def _ventilator(mm):
                 RN.box(mm, AC, *sorted((x, x+side*.023)), h+.006, h+.014, z+dz-.16, z+dz+.16)
 
 
+def _end_cover(mm):
+    """Tapered cover at the non-driving end of the 50000 cab car, cooler.jpg."""
+    profile = [(-9.10, 3.66), (-8.96, 3.877), (-8.89, 3.894),
+               (-7.61, 3.894), (-7.56, 3.88), (-7.44, 3.66)]
+    for s in (-1, 1):
+        mm.face([mm.v((s*.40, h, z)) for z, h in profile], AC, ref=(0, 3.71, -8.3))
+        for z in (-8.87, -8.24, -7.6):
+            RN.box(mm, METAL, *sorted((s*.40, s*.42)), 3.675, 3.728, z-.016, z+.016)
+    D.strip(mm, AC, [(-.4, h, z) for z, h in profile], [(.4, h, z) for z, h in profile],
+            (0, 3.69, -8.27))
+
+
 def roof(part, kind, style='50000'):
     n0 = _tris(part)
     mm = RN._Mesh(part)
     join = {'50000': 9.36, '80000': 9.20, '90000': 9.16}[style]
     D.edges(mm, kind, 't'+style[0]+'_roof', AC, METAL, DARK, join, .010)
+    first = len(mm.bm.verts)
     _central_ac(mm, style)
+    # Move only the complete unit, after its faces have been oriented locally.
+    # Blender Y points towards the tail. Ray estimates for the cab cars only.
+    if kind == 'cab' and style != '90000':
+        dz = -.78 if style == '50000' else .82
+        mm.bm.verts.ensure_lookup_table()
+        for i in range(first, len(mm.bm.verts)):
+            mm.bm.verts[i].co.y -= dz
     if style == '50000':
         _ventilator(mm)
+        if kind == 'cab':
+            _end_cover(mm)
 
     if kind == 'cab':
         # Train radio antenna & signal flare post matching real photos

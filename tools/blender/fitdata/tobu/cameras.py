@@ -1,0 +1,80 @@
+"""Rebuild cameras.json in models with OPENBLAS_NUM_THREADS=2 python3 cameras.py.
+Measurements are on reference photos, never on a render. Body positions are from
+the existing procedural shells. The fit measures registration, not manufacturing accuracy.
+"""
+import json
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+import hood_camera
+import measure
+
+
+def estimate(world, uv, cx, cy, low, high):
+    coords = np.array(world, float)
+    image = np.array(uv, float)
+
+    def solve(f):
+        k = np.array([[f, 0, cx], [0, f, cy], [0, 0, 1.]])
+        success, r, t = cv2.solvePnP(coords, image, k, None, flags=cv2.SOLVEPNP_SQPNP)
+        if not success:
+            return float('inf'), None, None
+        r, t = cv2.solvePnPRefineLM(coords, image, k, None, r, t)
+        rot = cv2.Rodrigues(r)[0]
+        eye = -rot.T @ t[:, 0]
+        projected = cv2.projectPoints(coords, r, t, k, None)[0][:, 0]
+        err = np.sqrt(np.mean(((projected-image)**2).sum(axis=1)))
+        return err, eye, rot
+
+    f = min(range(low, high), key=lambda f: solve(f)[0])
+    return f, *solve(f)
+
+
+def side_50000():
+    # cooler.jpg, side doors and window in a 700 x 448 picture. All points are
+    # on one side, so this pose has higher depth uncertainty than the 31603 view.
+    world, uv = [], []
+    for z, u, v, bottom in [(-7.90, 200, 165, 396), (-6.60, 324, 170, 376),
+                            (-3.07, 547, 185, 340), (-1.77, 604, 188, 330)]:
+        world.extend([(-1.385, y, z) for y in (2.98, 1.13)])
+        uv.extend([(u, v), (u, bottom)])
+    for z, u, v, bottom in [(-9.18, 28, 154, 303), (-8.55, 116, 159, 299),
+                            (-5.875, 383, 173, 282), (-3.795, 511, 180, 275)]:
+        world.extend([(-1.385, y, z) for y in (2.92, 1.90)])
+        uv.extend([(u, v), (u, bottom)])
+    return estimate(world, uv, 350, 224, 240, 2000)
+
+
+def front_80000():
+    # 81505, scaled to 905 x 603. Four sliding door openings, cab lamps, brow, coupler.
+    world, uv = [], []
+    for z, a, b, v, bottom in [(7.23, 453, 474, 215, 422), (2.41, 388, 404, 234, 415),
+                                (-2.41, 337, 349, 250, 411), (-7.23, 295, 306, 263, 407)]:
+        for dz, u in [(-.65, a), (.65, b)]:
+            world.extend([(-1.385, y, z+dz) for y in (2.98, 1.13)])
+            uv.extend([(u, v), (u, bottom)])
+    world.extend([(-.94, 3.235, 9.77), (.94, 3.235, 9.77), (0, 3.68, 9.78), (0, .84, 10.02)])
+    uv.extend([(549, 161), (792, 161), (666, 118), (676, 454)])
+    return estimate(world, uv, 452.5, 301.5, 550, 6000)
+
+
+def save(series, result, crop, size):
+    f, rms, eye, rot = result
+    width, height, cx, cy = crop
+    print(series, 'px RMS', round(rms, 2), 'f', f, 'eye', eye.round(2))
+    return dict(rms=rms, eye=eye.tolist(), axes=rot.tolist(), lens=f*36/width,
+                shift=[.5-cx/width, (cy-height/2)/width], size=size)
+
+
+if __name__ == '__main__':
+    focal = min(range(1400, 14000, 5), key=lambda f: measure.fit(f)[0])
+    data = {
+        '30000': save(30000, (focal, *measure.fit(focal)[:3]), (1320, 472, (2653-371)*1320/2865, 0), (1320, 472)),
+        '50000': save(50000, side_50000(), (700, 448, 350, 224), (1400, 896)),
+        '80000': save(80000, front_80000(), (300, 120, 452.5-249, 301.5-93), (1200, 480)),
+        '90000': save(90000, estimate(hood_camera.obj, hood_camera.uv, 207.5, 102, 150, 800),
+                      (415, 204, 207.5, 102), (1245, 612)),
+    }
+    Path(__file__).with_name('cameras.json').write_text(json.dumps(data, indent=2)+'\n')

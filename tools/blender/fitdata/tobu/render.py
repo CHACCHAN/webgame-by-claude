@@ -1,6 +1,7 @@
 """Blender -t 4 -b -P render.py -- BLENDER_SOURCE_DIR SERIES OUTPUT_DIR [samples] [view ...]
 Render the same cameras against either checkout, without writing a delivery file.
 """
+import json
 import runpy
 import sys
 from pathlib import Path
@@ -26,29 +27,22 @@ views = {
     'roof': train['VIEWS_T'].get('roof', S.VIEWS['roof']),
     'chase': ((0, 7.5, train['BOGIE_Z'] - 15), (0, 3.68, 1.), 30),
     'detail': ((4.2, 6.25, 4.9), (0, 3.77, 0), 44),
-    # Approximate directions for the inspection photos, except 31603 (see measure.py).
-    'reference': {
-        '30000': ((38.819, 5.455, 60.209), (0, 3.7, 0), 152.45),
-        '50000': ((-9.6, 2.5, -10.8), (0, 3.55, -4.56), 57),
-        '80000': ((18, 1.7, 40), (0, 3.78, 0), 370),
-        '90000': ((2.24, 5.28, 3.2), (0, 3.88, .77), 32),
-    }[series],
+    'reference': None,
 }
+camera = json.loads(Path(__file__).with_name('cameras.json').read_text())[series]
 for key in opts[1:] or views:
     path = str(dest / (key + '.png'))
     sc.camera.data.shift_x = sc.camera.data.shift_y = 0
-    if key == 'reference' and series == '30000':
-        # Rows of the camera from OpenCV in game axes. Its +Y and +Z are down and ahead.
-        eye = views[key][0]
-        r = Matrix(((.88146704, -.07934998, -.46553136), (-.07067164, -.99684623, .03609855),
-                    (-.46692760, .00108018, -.88429489)))
+    if key == 'reference':
+        # OpenCV camera +Y and +Z are down and ahead.
+        eye = camera['eye']
+        r = Matrix(camera['axes'])
         cam = sc.camera
         cam.location = K.B(*eye)
         cam.rotation_euler = Matrix([K.B(*v) for v in (r[0], -r[1], -r[2])]).transposed().to_euler()
-        cam.data.lens = 5590 * 36 / 1320
-        cam.data.shift_x = (660 - (2653-371)*1320/2865) / 1320
-        cam.data.shift_y = -236/1320
-        sc.render.resolution_x, sc.render.resolution_y = 1320, 472
+        cam.data.lens = camera['lens']
+        cam.data.shift_x, cam.data.shift_y = camera['shift']
+        sc.render.resolution_x, sc.render.resolution_y = camera['size']
         sc.render.filepath = path
         sc.cycles.samples = samples
         S.light_from(eye, (0, 3.7, 0), 35)
