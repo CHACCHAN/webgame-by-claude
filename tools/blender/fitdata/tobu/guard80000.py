@@ -6,6 +6,7 @@ curved deck, and do not establish the exact plate thickness or slot count.
 """
 from pathlib import Path
 import argparse
+import json
 
 import numpy as np
 from PIL import Image
@@ -47,12 +48,57 @@ def reader(path, camera, station, centre):
 
     def read(x, z):
         u, v = np.moveaxis(project(x*.001, z*.001)+delta, -1, 0)
-        i, j = u.astype(int), v.astype(int)
-        du, dv = u-i, v-j
-        return ((1-du)*((1-dv)*pixels[j, i]+dv*pixels[j+1, i]) +
-                du*((1-dv)*pixels[j, i+1]+dv*pixels[j+1, i+1]))
+        return sample(pixels, u, v)
 
     return read
+
+
+def tone(label, read, shift=0):
+    """Right of the shaft, clear of the crossbars. Compare with the sheet
+    immediately outside the guard at the same x. Lighting, response and
+    subpixel grids differ: these are appearance checks, not albedo values.
+    """
+    xs = np.arange(150, 321, 2)
+    for sign in (-1, 1):
+        panel = read(xs, sign*np.arange(475, 541, 2)[:, None]+shift)
+        grille = read(xs, sign*np.arange(70, 191, 2)[:, None]+shift)
+        print(label, sign, 'panel mean', round(float(panel.mean()), 1), 'grille mean',
+              round(float(grille.mean()), 1), 'ratio', round(float(grille.mean()/panel.mean()), 3),
+              'grille sd', round(float(grille.std()), 1))
+
+
+def game(root, view):
+    """Sample corresponding points on the guard in the actual chase views.
+    Aim at the surface of the punched sheet. Parts below it show parallax.
+    """
+    path = root/'80000'
+    data = json.loads((path/'edwards-dawn.json').read_text())
+    assert data['id'] == 'tobu80000'
+    camera = data['cameras'][view]
+    assert camera['fov'] == 66
+    matrix = np.array(camera['matrix']).reshape(4, 4).T
+    with Image.open(path/f'edwards-dawn-{view}.jpg') as image:
+        assert image.size == (1920, 1080)
+        pixels = np.array(image.convert('L'), dtype=float)
+
+    def read(x, z):
+        x, z = np.broadcast_arrays(x*.001, z*.001)
+        world = np.stack([x, 4.056-.261*(x/.865)**2, z-1.82, np.ones_like(x)], axis=-1)
+        clip = world @ matrix.T
+        assert (clip[..., 3] > 0).all()
+        uv = clip[..., :2]/clip[..., 3:]*[960, -540]+[959.5, 539.5]
+        return sample(pixels, *np.moveaxis(uv, -1, 0))
+
+    return read
+
+
+def sample(pixels, u, v):
+    i, j = u.astype(int), v.astype(int)
+    assert 0 <= i.min() and i.max()+1 < pixels.shape[1]
+    assert 0 <= j.min() and j.max()+1 < pixels.shape[0]
+    du, dv = u-i, v-j
+    return ((1-du)*((1-dv)*pixels[j, i]+dv*pixels[j+1, i]) +
+            du*((1-dv)*pixels[j, i+1]+dv*pixels[j+1, i+1]))
 
 
 def spacing(read):
@@ -122,11 +168,21 @@ def crossbars(read, shift=0):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('root', type=Path)
-    root = parser.parse_args().root
+    parser.add_argument('--game', type=Path, nargs='+', help='compare 1920 x 1080 inspection images')
+    args = parser.parse_args()
+    root = args.root
     image = reader(root/'80000-106976.jpg', near(), -1.82, (315., 565.))
     spacing(image)
     steps(image)
     crossbars(image)
     other = fit(estimate)
-    crossbars(reader(root/'80000-106975.jpg', other, 1.82, (770., 245.5)), -65)
-    crossbars(reader(root/'80000-106975.jpg', other, -1.82, (883., 150.)))
+    first = reader(root/'80000-106975.jpg', other, 1.82, (770., 245.5))
+    second = reader(root/'80000-106975.jpg', other, -1.82, (883., 150.))
+    crossbars(first, -65)
+    crossbars(second)
+    tone('106976', image)
+    tone('106975 near', first, -65)
+    tone('106975 far', second)
+    for path in args.game or []:
+        for view in ('chase', 'offset', 'detail'):
+            tone(str(path)+' '+view, game(path, view))
