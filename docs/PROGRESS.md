@@ -5233,3 +5233,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 ## 2026-12-28　Astra　配信用の断面と終端の検査を追加
 
 - astra/jr-roofs、fitdata/jr-roofs/check.cjsで屋根の左右4点ずつを前後2断面、装置両端のリブ27本を調べる。比較は谷の高さと、リブの足で5 mm立ち上がる位置。node --check、git diff --check通過。モデル生成後に実行する。
+
+## 2026-12-28　Astra　JRの冷房装置の開口と板の辺の分割を合わせる
+
+- astra/jr-roofs、parts/roof_sheet.py に東武と同じ join_rows。jr_roof_ac.py の上面と側面に使い、円孔の中間の頂点も合わせた。通風孔のない部分の奥の板は省略。
+- modelsのPythonで6種類の外板を生成し、同じ縦の線上で片方だけ分割された辺を数えて全て0。外板の座標だけの比較で、管や留め具を除く。配信用モデルと画面ではこれから確認。

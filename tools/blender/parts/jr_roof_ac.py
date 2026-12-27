@@ -7,6 +7,7 @@ import math
 from typing import NamedTuple
 
 from roof_n1000 import _Mesh, box, lathe, tube
+from roof_sheet import join_rows
 
 SHEET, CAP, BOTTOM, STEEL = 'er_ac', 'er_light', 'er_dark', 'er_metal'
 
@@ -224,15 +225,15 @@ def build(part, roof, hood, zc, direction):
 
     verts = {}
 
-    def quad(mat, points, ref, smooth=False):
-        vs = []
-        for p in points:
-            if p not in verts:
-                verts[p] = mm.v(p)
-            vs.append(verts[p])
-        mm.face(vs, mat, ref=ref, smooth=smooth)
+    def vertex(p):
+        if p not in verts:
+            verts[p] = mm.v(p)
+        return verts[p]
 
-    def file(point, a, b, slots, mat):
+    def quad(mat, points, ref, smooth=False):
+        mm.face([vertex(p) for p in points], mat, ref=ref, smooth=smooth)
+
+    def file(point, a, b, slots, mat, breaks):
         """Cut a column of rectangular holes in a ruled panel. Skin and
         inner faces of the cut meet at the same vertex. Leave a dark space
         below the lip, clear of the sheet even after vertex quantisation.
@@ -241,6 +242,12 @@ def build(part, roof, hood, zc, direction):
 
         def tile(lo, hi, h, material):
             assert hi > lo
+            if window and point is skin and h == 0:
+                # Follow the two mid-edge vertices of each round punch.
+                for x, xx in ((a, mid), (mid, b)):
+                    quad(material, [point(x, lo), point(x, hi), point(xx, hi), point(xx, lo)],
+                         point(mid, (lo+hi)/2, -.04))
+                return
             quad(material, [point(a, lo, h), point(a, hi, h), point(b, hi, h), point(b, lo, h)],
                  point(mid, (lo+hi)/2, h-.04), smooth=not slots and h == 0)
 
@@ -256,6 +263,16 @@ def build(part, roof, hood, zc, direction):
                      point(mid, sign*length, -.1))
             quad(BOTTOM, [(x, crown(0)-.167, z(limit(x, sign)))
                           for x, sign in ((a, -1), (b, -1), (b, 1), (a, 1))], point(mid, 0, -.3))
+            return
+
+        def row(x):
+            us = [-length, *breaks.get(round(x, 7), ()), length]
+            return [(u, vertex(point(x, u))) for u in us]
+
+        if not slots:
+            # Match the two columns of punches independently. A long
+            # unsplit edge here showed a row of dark pixels on a Tobu lid.
+            join_rows(mm, mat, row(a), row(b), point(mid, 0, -.04), smooth=True)
             return
 
         def oval(lo, hi):
@@ -306,6 +323,15 @@ def build(part, roof, hood, zc, direction):
         # Do not split a column of holes to insert a seam.
         for a in lines[1:]:
             assert not any(u < a < v for u, v, _ in columns)
+        # Endpoints for the unpunched webs. Round only the lookup key:
+        # a derived subdivision can be an ulp away from a column edge.
+        breaks = {}
+        for a, b, slots in columns:
+            stops = [u for lo, hi in slots for u in
+                     ((lo, (lo+hi)/2, hi) if window and point is skin else (lo, hi))]
+            breaks[round(a, 7)] = breaks[round(b, 7)] = stops
+        if window and point is skin:
+            breaks[-.394] = breaks[.394] = [hood.fields[0]+s*short_opening(.394) for s in (-1, 1)]
         columns.extend((a, a, []) for a in lines[1:])
         spans = []
         for a, b, holes in sorted(columns):
@@ -315,10 +341,10 @@ def build(part, roof, hood, zc, direction):
                 lo = edge + (a-edge)*k/n
                 hi = edge + (a-edge)*(k+1)/n
                 if hi-lo > .0001:
-                    file(point, lo, hi, [], material((lo+hi)/2))
+                    file(point, lo, hi, [], material((lo+hi)/2), breaks)
                     spans.append((lo, hi))
             if b > a:
-                file(point, a, b, holes, material((a+b)/2))
+                file(point, a, b, holes, material((a+b)/2), breaks)
                 spans.append((a, b))
             edge = b
         return spans
