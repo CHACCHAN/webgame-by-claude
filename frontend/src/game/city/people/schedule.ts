@@ -97,8 +97,9 @@ export class Cast {
       if (d > FAR || (d > NEAR && !also?.has(id))) continue;
       const p = before.crowd.row.get(id), q = after.crowd.row.get(id), s = ((p === undefined ? 0 : 1) + (q === undefined ? 0 : 1)) / TICKS;
       const vx = s ? ((q === undefined ? X : after.U[q]) - (p === undefined ? X : before.U[p])) / s : 0, vz = s ? ((q === undefined ? Z : after.V[q]) - (p === undefined ? Z : before.V[p])) / s : 0, v = Math.sqrt(vx * vx + vz * vz);
-      // (the way he goes; the less he walks the more the way he looks)
-      const f = Math.min(1, v / 0.6) * Math.max(0, 1 - 2 * c.still[i]), w = f * f * (3 - 2 * f), a = Math.atan2(c.fx[i], c.fz[i]);
+      // (the way he goes; the less he walks the more the way he looks. Who sets off within the next half second turns that way first, who has
+      // just come turns only then: nobody goes sideways while he turns)
+      const rest = Math.min(c.still[i], p === undefined ? 1 : before.crowd.still[p], q === undefined ? 1 : after.crowd.still[q]), f = Math.min(1, Math.max(0, v - 0.1) / 0.25) * Math.min(1, 4 * Math.max(0, 0.95 - rest)), w = f * f * (3 - 2 * f), a = Math.atan2(c.fx[i], c.fz[i]);
       let h = a;
       if (w > 0 && v > 0) {
         const e = Math.atan2(vx, vz) - a;

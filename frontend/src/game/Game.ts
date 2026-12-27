@@ -5,7 +5,7 @@ import type { TerrainData } from './track/terrain';
 import { buildTerrainParallel, terrainStats } from './track/terrainJob';
 import { PhysicsWorld, PHYSICS_DT, initRapier } from './vehicle/PhysicsWorld';
 import { VehicleSim, emptyInput, type AssistLevel, type VehicleInput } from './vehicle/VehicleSim';
-import { CAR_ORDER, CAR_SPECS, gearChoice, type CarId, type CarSpec } from './vehicle/carSpecs';
+import { CAR_SPECS, gearChoice, type CarId, type CarSpec } from './vehicle/carSpecs';
 import { RacingLine } from './ai/RacingLine';
 import { AIDriver, AI_PROFILES, type AILevel } from './ai/AIDriver';
 import type { VoiceId } from './audio/speech/text';
@@ -61,6 +61,7 @@ import { FOCUS, focusScene, focusState } from './render/depthOfField';
 import { LOOKS, setGrade } from './render/grade';
 import { FREE_GLINT, registerRigLights } from './render/coatGlint';
 import { ATTRACT_CAR, ensureVehicleModels, onModelWait, releaseUnusedVehicleModels, vehicleModelKey, vehicleModelReady, type VehicleModel } from './render/vehicleModels';
+import { loadMotorway } from './render/autobahnTraffic';
 import { KIRIFURI_CARS, loadTrafficModels } from './render/trafficModels';
 import { loadParkedJets, parkedStats } from './render/parkedJets';
 import { loadServiceVehicles } from './render/airfieldService';
@@ -750,7 +751,7 @@ export class Game {
         if (course.style === 'touge' && photoTextures && (vegetation.tier === 'legacy' || !loadedSpecies(COVER_SETS.touge).ids.length)) return loadRockPhotos();
       }),
       // Both the moving and parked cars use the small pre-baked meshes, independent of the player's rig.
-      course.style === 'autobahn' ? loadTrafficModels(CAR_ORDER) : null,
+      course.style === 'autobahn' ? loadMotorway(!!(this.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend) : null,
       course.id === 'kirifuri-lakeside' && surfaceDetail >= 2 ? loadTrafficModels(KIRIFURI_CARS) : null,
     ]);
     const apron = course.style === 'airbase' && surfaceDetail ? Promise.all([loadParkedJets(), loadServiceVehicles()]) : null;
@@ -1283,6 +1284,7 @@ export class Game {
     this.weatherGrip = lerp(1, WET_GRIP, wet);
     this.audio?.setRain(wet);
     this.lobby?.setLamps(lamps > 0.5 ? 1 : 0.5);
+    this.scenery.dress?.(this.env.preset);
     this.city?.dress(this.env.preset, this.env.preset.keyDir);
   }
 

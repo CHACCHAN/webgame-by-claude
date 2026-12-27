@@ -490,11 +490,11 @@ outside)
 
 | File | What | Made by |
 |---|---|---|
-| `<id>.glb` | the nine road cars, thinned out (also the autobahn's traffic) | `tools/traffic-models.ts` |
+| `<id>.glb` | the nine road cars, thinned out (the cars parked at 霧降, and the town's traffic when its switch `cityfleet` is off) | `tools/traffic-models.ts` |
 | `wrap.bin`, `wrap.webp` | the same cars for the distance: one box of squares for all, a picture each | `tools/traffic-wrap.ts` |
 | `trains.bin`, `trains.webp`, `trains-skin.webp` | the trains of 山手線, 埼京線, 中央線快速 and 総武線各駅停車, a few thousand triangles a car, one picture for all | `tools/traffic-trains.ts` |
-| `taxi`, `keivan`, `hatchback`, `minivan`, `truck`, `bus` `.glb` | the town's own vehicles, 6,500–7,100 triangles, one texture each; firms, routes and plates invented | `tools/blender/traffic/<id>.py` |
-| `town.bin`, `town.webp` | the same six for the distance | `tools/traffic-wrap.ts town` |
+| `fleet.bin`, `fleet.webp` | the town's own vehicles and the motorway's: a tall taxi, an older one, saloon, kei car, kei van, hatchback, small SUV, people carrier, delivery van, scooter with its rider, 2 t truck, refuse lorry, route bus, and an articulated lorry; two levels each, with a cabin, seats and people behind real panes; own designs, no maker's badge; firms, routes and plates invented. One picture for all: letters, displays, plates, the lamps' insides, drawn by script | `tools/blender/fleet/<id>.py` (kit `fleet_kit.py`, `fleet_parts.py`, `fleet_people.py`, `fleet_atlas.py`), packed by `tools/traffic-fleet.ts` |
+| `town.bin`, `town.webp` | the same fourteen for the distance | `tools/traffic-wrap.ts town` |
 | `commuter.bin`, `commuter.webp`, `commuter-skin.webp` | the private line's train: a leading car of 4,661 triangles and a middle car of 4,448, one texture; a plain steel body with one band after no maker's, 各停 on its displays | `tools/blender/traffic/commuter.py` |
 
 Each file knows the stamp of the models it was made from; a vitest fails when a model changed without it.

@@ -3,7 +3,7 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { COURSES } from '../track/courses';
 import { Track } from '../track/Track';
-import { CAR_ORDER } from '../vehicle/carSpecs';
+import { MOTORWAY } from '../city/traffic/fleet';
 import { AutobahnTraffic } from './autobahnTraffic';
 import { loadProps } from './props';
 
@@ -165,17 +165,28 @@ describe('course downloads', () => {
     expect(layersLoaded()).toBe(true);
   });
 
-  it('actually draws every CAR_ORDER kind even at the shorter traffic range', () => {
+  it('sends every kind of the motorway, lorries on the right lane only, none on the road near the player', () => {
     const track = new Track(autobahn.design);
     const traffic = new AutobahnTraffic(track, [-18, -22, -26], [-4, 0, 4], undefined, 500);
     const seen = new Set<string>();
-    for (let s = 0; s < track.finishS && seen.size < CAR_ORDER.length; s += 100) {
-      traffic.update(s / 40, track.pointAt(s));
-      for (const mesh of traffic.group.children) {
-        const id = /^traffic-(.+)-box$/.exec(mesh.name)?.[1];
-        if (id && mesh.visible && (mesh as THREE.InstancedMesh).count > 0) seen.add(id);
+    let slowInFast = 0, near = Infinity, low = 0, askew = 0;
+    for (let s = 0; s < track.finishS; s += 100) {
+      const eye = track.pointAt(s);
+      traffic.update(s / 40, eye);
+      for (const v of (traffic as unknown as { vehicles: { lat: number; dir: number; s: number; car: { y: number; heading: number; pitch: number; kind: { id: string; heavy?: unknown } } }[] }).vehicles) {
+        const { car } = v;
+        if (Number.isNaN(car.y)) continue;
+        seen.add(car.kind.id);
+        if (car.kind.heavy && v.lat !== -26 && v.lat !== 4) slowInFast++;
+        if (v.dir > 0) near = Math.min(near, v.s - s);
+        // (each looks along its own carriageway)
+        const at = track.pointAt(v.s, v.lat), ahead = track.pointAt(v.s + 2 * v.dir, v.lat);
+        if (Math.sin(car.heading) * (ahead.x - at.x) + Math.cos(car.heading) * (ahead.z - at.z) < 1.9) askew++;
+        if (Math.abs(car.y - at.y) > 0.01) low++;
       }
     }
-    expect(seen).toEqual(new Set(CAR_ORDER));
+    expect(seen).toEqual(new Set(MOTORWAY.map((k) => k.id)));
+    expect({ slowInFast, low, askew }).toEqual({ slowInFast: 0, low: 0, askew: 0 });
+    expect(near).toBeGreaterThan(380);
   });
 });

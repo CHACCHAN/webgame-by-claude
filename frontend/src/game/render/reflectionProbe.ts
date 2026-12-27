@@ -461,10 +461,11 @@ export const probeNear = (P: N, near: number, far: number): N => (centres.elemen
 
 /**
  * steps of `probeTrace`: from `FIRST` metres on, each `NEARER` times as far up to `CLOSE` metres and `WIDER` times beyond; a crossing is halved
- * `REFINE` times. (A ray that leaves the road at a flat angle is under the kerb and the pavement for a metre or two only: with steps of
- * 1.45 all the way one pixel in ten stepped over it and showed the lit window beyond, rows of bright dots along the gutter, 12-26.)
+ * `REFINE` times, one that turns out to be an outline `CLOSER` times more. (A ray that leaves the road at a flat angle is under the kerb and the
+ * pavement for a metre or two only: with steps of 1.45 all the way one pixel in ten stepped over it and showed the lit window beyond, rows of
+ * bright dots along the gutter, 12-26.)
  */
-const STEPS = 21, FIRST = 0.7, NEARER = 1.25, CLOSE = 10, WIDER = 1.55, REFINE = 4;
+const STEPS = 21, FIRST = 0.7, NEARER = 1.25, CLOSE = 10, WIDER = 1.55, REFINE = 4, CLOSER = 5;
 /** the cube's level for a ray whose end the cube cannot see: the light of a few degrees round its direction */
 const UNSEEN = 4.5;
 
@@ -493,7 +494,7 @@ export function probeTrace(P: N, D: N, first: N | null = null, lit = false): N {
   Loop(STEPS, () => {
     const now: N = look(t).toVar(), next: N = t.mul(select(t.lessThan(CLOSE), float(NEARER), float(WIDER))).toVar();
     If(now.x.greaterThan(0).and(off.lessThanEqual(0)), () => {
-      const lo: N = before.toVar(), hi: N = t.toVar(), gap: N = now.x.toVar();
+      const lo: N = before.toVar(), hi: N = t.toVar(), gap: N = now.x.toVar(), short: N = off.negate().toVar();
       // (an index of its own: the loop round it has `i`)
       const halving = { name: 'halving', start: int(0), end: int(REFINE), type: 'int', condition: '<' } as const;
       Loop(halving, () => {
@@ -503,22 +504,38 @@ export function probeTrace(P: N, D: N, first: N | null = null, lit = false): N {
           gap.assign(o);
         }).Else(() => {
           lo.assign(mid);
+          short.assign(o.negate());
         });
       });
       // (met, if a little farther in it is still about there. At an outline the picture's distances go from the near thing to the far
       // one within a texel, and one pixel in five or ten ended its halving just inside that slope, was told it had met something and showed
       // the lit window beside it: rows of bright dots on the wet road next to every bright image, 12-26)
       If(gap.lessThan(hi.mul(0.05).add(0.12)).and(look(hi.mul(1.03).add(0.05)).x.lessThan(hi.mul(0.11).add(0.28))), () => {
-        hit.assign(hi);
+        // (between the last two points on a straight line. Halved four times it ends up to a thirtieth of the way too far, by how much jumps
+        // with the ray, and what is mirrored twelve metres from the cube's middle leapt back forty times over a windscreen: one sign in as many
+        // rows, 12-26)
+        hit.assign(lo.add(hi.sub(lo).mul(short.div(max(short.add(gap), 1e-5)))));
         Break();
       });
+      // (behind something: the last place before its outline is where every such ray looks. Halved as coarsely as above it leapt to and fro by up
+      // to a degree: a strip of wall stood beside itself twenty-five times in a taxi's panes. In coats and panes only: elsewhere nobody sees it, and every road would carry the code)
+      const closer = { name: 'closer', start: int(0), end: int(CLOSER), type: 'int', condition: '<' } as const;
+      if (lit && !first)
+        Loop(closer, () => {
+          const mid: N = lo.add(hi).mul(0.5).toVar();
+          If(look(mid).x.greaterThan(0), () => {
+            hi.assign(mid);
+          }).Else(() => {
+            lo.assign(mid);
+          });
+        });
       outline.assign(lo);
     }).ElseIf(now.x.lessThanEqual(0).and(now.y.lessThan(next)), () => {
       // before something nearer than the next step: is it what the ray meets? (a sign far ahead is lower than a step
       // is long, and the next point would already be over it)
       const at: N = now.y.mul(1.012).add(0.02).toVar(), o: N = look(at).x.toVar();
       If(o.greaterThan(0).and(o.lessThan(at.mul(0.05).add(0.12))).and(look(at.mul(1.03).add(0.05)).x.lessThan(at.mul(0.11).add(0.28))), () => {
-        hit.assign(at);
+        hit.assign(t.add(at.sub(t).mul(now.x.negate().div(max(o.sub(now.x), 1e-5)))));
         Break();
       });
     });

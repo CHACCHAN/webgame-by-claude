@@ -289,8 +289,11 @@ railways wait for a model of theirs.
 How many vehicles a street holds goes by its class (`CROWD`), and within the third class by its width: up to 6 m between the
 kerbs it is a back street, from 8 m on (driven both ways, or one way in two lanes) as full as the next class; in the
 quarters that live by night (`NIGHT`) such streets are sought after four times as much.
-The streets are filled with the town's own taxis, kei vans, hatchbacks, minivans, 2 t trucks and route buses (switch
-`cityfleet`, on since v3.8.0; with it off by the game's cars). Trucks and buses keep to streets that are wide enough. Buses call at the
+The streets are filled with the town's own thirteen kinds: tall and older taxis, saloons, kei cars, kei vans, hatchbacks, small
+SUVs, minivans, delivery vans, scooters with their riders, 2 t trucks, a refuse lorry and route buses (switch `cityfleet`, on
+since v3.8.0; with it off by the game's cars). They are one file (`fleet.bin`: `tools/blender/fleet/<id>.py`, packed by
+`BLENDER=<bin> npx tsx tools/traffic-fleet.ts`, then `npx tsx tools/traffic-wrap.ts town` for the distance) and are drawn by
+`fleetView.ts`: one draw for all that are near, one for their panes, with a cabin and people behind them. Trucks and buses keep to streets that are wide enough. Buses call at the
 survey's stops beside their lane for 16–22 s, never with the tail in a junction. Free taxis wait at the kerbs of the wide
 through streets of the `NIGHT` quarters (`parking.ts` `RANK`), 空車 lit, and the lanes there lie 60 cm further out.
 

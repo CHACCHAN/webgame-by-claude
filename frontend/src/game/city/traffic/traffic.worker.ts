@@ -24,7 +24,7 @@ export interface Open {
   /** the level crossings that shut for their trains: those streets are driven (empty: they are not, `rails`) */
   crossings: Crossing[];
   /** quarters that live by night; whether taxis wait at their kerbs (`rank`) */
-  nights: { x: number; z: number; r: number }[];
+  nights: { x: number; z: number; r: number; avenues?: number }[];
   ranks: boolean;
   /** people walk in the town: whoever turns off at a signal lets them over first (`WebOptions.walkers`) */
   walkers: boolean;

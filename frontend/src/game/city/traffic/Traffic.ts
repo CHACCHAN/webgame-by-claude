@@ -77,6 +77,8 @@ const HIT = 0.9;
 const FREE = { ahead: 9, behind: 3, beside: 0.35 };
 /** rad: a vehicle that would stand parked more tilted than this is not there (`parking.ts` looks for level ground: `STEEP`) */
 const TILT = 0.1;
+/** the point of a vehicle that is on its line: so much of the wheelbase ahead of the rear axle (√½: the rear axle runs as far inside a bend as the front one outside) */
+const TOW = Math.SQRT1_2;
 /** s a parked vehicle that was hit has its hazard lights on */
 const ALARM = 25;
 /** m/s² of a locked wheel along and across */
@@ -104,6 +106,8 @@ export class Car {
   blink = 0;
   /** in a tunnel, where everybody has his lamps on by day too */
   indoors = false;
+  /** how much of its lamps is seen (the motorway's fade in and out far ahead) */
+  fade = 1;
   /** m from the camera */
   far = 0;
   /** how long it has been shown (s; the lamps come up over a moment) */
@@ -168,6 +172,15 @@ export class Car {
   /** nod and lean of the body on its springs (rad; the wheels stay on the road) */
   nod = 0;
   lean = 0;
+  /** the way its body points (rad) with the place `trail` puts on the line at this odometer reading (NaN: not worked out yet) */
+  yaw = 0;
+  /** … and the way its line goes there */
+  way = 0;
+  towO = NaN;
+  /** the odometer reading its place was last worked out for: whoever stands is left standing (NaN: anew) */
+  posed = NaN;
+  /** the place of its line it was last found behind: the next one is looked for from there */
+  near = 0;
   /** heights of the road `LAY` m ahead of its nose, a metre to the left and to the right of its way (NaN: not known) */
   readonly lay = new Float32Array(2 * LAY.length).fill(NaN);
 
@@ -179,9 +192,14 @@ export class Car {
 
   body: Body | null = null;
 
-  /** `home`: where it stands parked (it has no time then); `waits`: a taxi, its driver at the wheel */
-  constructor(readonly key: number, readonly epoch: number, readonly id: number, readonly type: number, readonly kind: Kind, readonly build: Build, readonly home: { x: number; z: number; heading: number; waits?: boolean } | null = null) {
+  /** `home`: where it stands parked (it has no time then); `waits`: a taxi, its driver at the wheel; `stops`: it has stopped at the kerb for a moment, its hazard lights on */
+  constructor(readonly key: number, readonly epoch: number, readonly id: number, readonly type: number, readonly kind: Kind, readonly build: Build, readonly home: { x: number; z: number; heading: number; waits?: boolean; stops?: boolean } | null = null) {
     if (home) (this.mode = MODE.parked), (this.shown = true), (this.x = home.x), (this.z = home.z), (this.heading = home.heading), (this.age = 9);
+  }
+  /** the ground under it is measured anew */
+  anew() {
+    this.hk.fill(-1);
+    this.posed = NaN;
   }
 }
 
@@ -337,8 +355,10 @@ export class Traffic {
   /** The place on a vehicle's line at an odometer reading: a curve through the places it is given, whose directions are known too. */
   private at(c: Car, o: number) {
     const a = c.line, n = c.n, size = a.length / L, oldest = Math.max(0, n - size);
-    let k = n - 1;
+    let k = Math.max(oldest, Math.min(n - 1, c.near));
+    while (k < n - 1 && a[((k + 1) % size) * L] <= o) k++;
     while (k > oldest && a[(k % size) * L] > o) k--;
+    c.near = k;
     const i = (k % size) * L, d = o - a[i];
     if (k === n - 1 || d < 0) {
       // before the first place or past the last one: straight on
@@ -440,7 +460,7 @@ export class Traffic {
     for (let i = 0; i < 3 && shown.length; i++) {
       const c = shown[this.turn++ % shown.length];
       if (c.home) this.wheels(c, 1);
-      else c.hk.fill(-1);
+      else c.anew();
     }
     for (const c of shown) {
       if (c.mode === MODE.parked) this.rest(c);
@@ -489,7 +509,7 @@ export class Traffic {
     }
     (c.shown = true), (c.mode = MODE.time), (c.o = c.so), (c.v = c.sv), (c.age = now > this.open ? 0 : 9);
     (c.q0 = c.q1 = c.turned = c.offX = c.offZ = c.wait = c.horns = c.force = c.stood = 0), (c.until = Infinity), (c.bx = c.bz = NaN);
-    c.hk.fill(-1), (c.hy = NaN);
+    c.anew(), (c.hy = NaN);
     this.shown.push(c);
   }
   /** Somebody is put down on the road: those that stand there, or could not stop before him, are gone until nobody looks. */
@@ -664,7 +684,7 @@ export class Traffic {
 
   /** beside its line: back again behind what it went round; and the way that has been driven is done with */
   private settle(c: Car) {
-    if (c.o > c.until) (c.until = Infinity), (c.bx = c.bz = NaN), (c.q0 = c.q1), (c.q1 = 0), (c.qo = c.o), (c.ql = Math.max(9, 4 * Math.abs(c.q0))), c.hk.fill(-1);
+    if (c.o > c.until) (c.until = Infinity), (c.bx = c.bz = NaN), (c.q0 = c.q1), (c.q1 = 0), (c.qo = c.o), (c.ql = Math.max(9, 4 * Math.abs(c.q0))), c.anew();
     else if (c.q1 === 0 && c.q0 !== 0 && c.o - c.kind.length - 1 > c.qo + c.ql) c.q0 = 0;
   }
 
@@ -689,7 +709,7 @@ export class Traffic {
       if (!this.room(c, side, long, players)) continue;
       // (the wheels hard over: its corner has to be past the other's before it is there)
       (c.q0 = Traffic.aside(c, c.o)), (c.q1 = side), (c.qo = c.o), (c.ql = Math.max(2.5, Math.min(this.gap - 0.3, 2.4 * Math.abs(side - c.q0)))), (c.until = c.o + long + c.kind.length);
-      (c.bx = who.x), (c.bz = who.z), (c.wait = 0), c.hk.fill(-1);
+      (c.bx = who.x), (c.bz = who.z), (c.wait = 0), c.anew();
       return;
     }
   }
@@ -749,39 +769,86 @@ export class Traffic {
     (this.yl = a + (c.hl[j] - a) * f), (this.yr = b + (c.hr[j] - b) * f);
   }
 
-  /** Puts a vehicle where its front is on its line: both axles on the line, the wheels on the ground. */
+  /**
+   * How it stands on its line: the rear wheels roll, they do not slip sideways. The point `TOW` of its wheelbase ahead of the rear axle is on
+   * the line, and the rest comes after it as a trailer does, so in a bend the rear axle runs a little inside the line and the front one as much
+   * outside. That depends on the way behind it only (a few wheelbases of it), so it is the same on every screen. (With both axles on the line
+   * a van went round a corner like a tram, its tail sliding out at half a metre a second.)
+   */
+  private trail(c: Car, o: number, a: number) {
+    if (!(Math.abs(o - c.towO) < 3)) {
+      c.towO = o - 5 * a;
+      c.yaw = c.way = this.wayAt(c, c.towO);
+    }
+    const from = c.towO, n = Math.max(1, Math.ceil(Math.abs(o - from) / 0.6)), h = (o - from) / n;
+    for (let i = 1; i <= n; i++) {
+      const was = c.way, next = (c.way = this.wayAt(c, i === n ? o : from + i * h)), half = c.yaw + (Math.sin(was - c.yaw) / a) * h * 0.5;
+      // (the way half-way there: between the two, over the seam of the angles too)
+      c.yaw += (Math.sin(was + Math.sin(next - was) / 2 - half) / a) * h;
+    }
+    c.towO = o;
+  }
+  /** the direction it drives in at an odometer reading (rad), a move into another lane included; leaves the place in px, pz */
+  private wayAt(c: Car, o: number) {
+    if (!c.q0 && !c.q1) {
+      this.at(c, o);
+      return Math.atan2(this.pdx, this.pdz);
+    }
+    this.onLine(c, o - 0.2);
+    const x = this.px, z = this.pz;
+    this.onLine(c, o + 0.2);
+    const dx = this.px - x, dz = this.pz - z;
+    (this.px = x + dx / 2), (this.pz = z + dz / 2);
+    return Math.atan2(dx, dz);
+  }
+  private yMid = 0;
+  private ySide = 0;
+  /** the ground under an axle whose middle is at x, z (its wheels along dz, −dx), measured beside the line at an odometer reading */
+  private axle(c: Car, o: number, x: number, z: number, dx: number, dz: number) {
+    const u = o / KNOT, k = Math.floor(u), f = u - k, i = this.knot(c, k), j = this.knot(c, k + 1), w = c.build.track;
+    const l = c.hl[i] + (c.hl[j] - c.hl[i]) * f, r = c.hr[i] + (c.hr[j] - c.hr[i]) * f;
+    if (Math.abs(c.way - c.yaw) < 0.008 && !c.q0 && !c.q1) {
+      // (straight on, as nearly always: the axle is on its line)
+      (this.yMid = (l + r) / 2), (this.ySide = (l - r) / 2);
+      return;
+    }
+    const across = (l - r) / (2 * w), along = (c.hl[j] + c.hr[j] - c.hl[i] - c.hr[i]) / (2 * KNOT);
+    this.onLine(c, o);
+    const { pdx, pdz } = this, ox = x - this.px, oz = z - this.pz;
+    this.yMid = (l + r) / 2 + (ox * pdx + oz * pdz) * along + (ox * pdz - oz * pdx) * across;
+    this.ySide = w * ((dz * pdx - dx * pdz) * along + (dz * pdz + dx * pdx) * across);
+  }
+
+  /** Puts a vehicle on its line, the wheels on the ground. */
   private pose(c: Car, dt: number) {
-    const { build: b } = c, of = c.o - b.nose + b.front, or = c.o - b.nose + b.rear, base = b.front - b.rear;
+    const { build: b } = c, of = c.o - b.nose + b.front, or = c.o - b.nose + b.rear, base = b.front - b.rear, a = TOW * base, ease = Math.min(1, dt * 5);
     if (c.mode === MODE.time) c.v = c.sv;
-    this.onLine(c, or);
-    const rx = this.px, rz = this.pz;
-    this.onLine(c, of);
-    const fx = this.px, fz = this.pz, fdx = this.pdx, fdz = this.pdz;
-    let dx = fx - rx, dz = fz - rz;
-    const m = Math.hypot(dx, dz) || 1;
-    (dx /= m), (dz /= m);
-    const f = -b.rear / base;
-    // what is left of a turn dies away as it drives on
-    if (c.turned) c.turned = Math.abs(c.turned) < 0.003 ? 0 : c.turned * Math.exp((-c.v * dt) / 3.5);
-    if (!c.body) c.offX = c.offZ = 0;
-    (c.x = rx + (fx - rx) * f + c.offX), (c.z = rz + (fz - rz) * f + c.offZ);
-    const heading = Math.atan2(dx, dz) + c.turned;
-    // the front wheels stand along the line, where the slip of the lane change is small
-    const turn = Math.atan2(fdx * dz - fdz * dx, fdx * dx + fdz * dz);
-    c.steer += (THREE.MathUtils.clamp(turn * 1.15, -0.62, 0.62) - c.steer) * Math.min(1, dt * 12);
-    const curve = m > 0.5 ? (2 * turn) / base : 0;
-    c.heading = heading;
-    c.spin = (c.o / b.radius) % (2 * Math.PI);
-    // the slope of the road and what the springs do
-    this.level(c, of);
-    const fl = this.yl, fr = this.yr;
-    this.level(c, or);
-    const y = (fl + fr) / 2 + ((this.yl + this.yr - fl - fr) / 2) * (1 - f), ease = Math.min(1, dt * 5);
     c.nod += (THREE.MathUtils.clamp(c.sa * 0.0045, -0.03, 0.02) - c.nod) * ease;
-    c.lean += (THREE.MathUtils.clamp(c.v * c.v * curve * 0.004, -0.035, 0.035) - c.lean) * ease;
-    c.y = y;
-    c.pitch = Math.atan2((fl + fr - this.yl - this.yr) / 2, base);
-    c.roll = Math.atan2((fl - fr + this.yl - this.yr) / 2, 2 * b.track);
+    // (whoever stands in a queue, and that is every second one, stands where he stood)
+    if (c.posed !== c.o || c.turned || c.body) {
+      if (c.towO !== or + a) this.trail(c, or + a, a);
+      else this.wayAt(c, or + a);
+      const dx = Math.sin(c.yaw), dz = Math.cos(c.yaw), off = c.way - c.yaw, slant = THREE.MathUtils.clamp(Math.atan2(Math.sin(off), Math.cos(off)), -1.2, 1.2);
+      const rx = this.px - dx * a, rz = this.pz - dz * a, f = -b.rear / base;
+      // what is left of a turn dies away as it drives on
+      if (c.turned) c.turned = Math.abs(c.turned) < 0.003 ? 0 : c.turned * Math.exp((-c.v * dt) / 3.5);
+      if (!c.body) c.offX = c.offZ = 0;
+      (c.x = rx - dx * b.rear + c.offX), (c.z = rz - dz * b.rear + c.offZ);
+      c.heading = Math.atan2(dx, dz) + c.turned;
+      // the front wheels point where the front axle goes
+      const tan = Math.tan(slant), turn = Math.atan(tan / TOW);
+      c.steer += (THREE.MathUtils.clamp(turn, -0.62, 0.62) - c.steer) * Math.min(1, dt * 12);
+      c.spin = (c.o / b.radius) % (2 * Math.PI);
+      // the slope of the road and what the springs do
+      this.axle(c, of, rx + dx * base, rz + dz * base, dx, dz);
+      const front = this.yMid, tilt = this.ySide;
+      this.axle(c, or, rx, rz, dx, dz);
+      c.lean += (THREE.MathUtils.clamp((c.v * c.v * tan * 0.004) / a, -0.035, 0.035) - c.lean) * ease;
+      c.y = front + (this.yMid - front) * (1 - f);
+      c.pitch = Math.atan2(front - this.yMid, base);
+      c.roll = Math.atan2(tilt + this.ySide, 2 * b.track);
+      c.posed = c.o;
+    } else c.lean -= c.lean * ease;
     // the road before it (as it drives on, these places are the ones under its wheels a moment later)
     if (c.far < LAID) for (let i = 0; i < LAY.length; i++) {
       this.level(c, c.o + LAY[i]);
@@ -848,7 +915,7 @@ export class Traffic {
     // nobody looks: back into its place
     if (c.home) {
       if (this.seen(c.x, c.y, c.z) || this.seen(c.home.x, c.y, c.home.z)) return;
-      (c.mode = MODE.parked), (c.x = c.home.x), (c.z = c.home.z), (c.heading = c.home.heading), (c.y = NaN), (c.blink = c.vx = c.vz = c.v = c.w = c.offX = c.offZ = c.force = 0);
+      (c.mode = MODE.parked), (c.x = c.home.x), (c.z = c.home.z), (c.heading = c.home.heading), (c.y = NaN), (c.vx = c.vz = c.v = c.w = c.offX = c.offZ = c.force = 0), (c.blink = c.home.stops ? 2 : 0);
       if (c.body) this.stand(c.body, c);
       return this.tame(c);
     }
@@ -862,7 +929,7 @@ export class Traffic {
   }
   private again(c: Car) {
     (c.mode = MODE.time), (c.o = c.so), (c.v = c.sv), (c.q0 = c.q1 = c.turned = c.offX = c.offZ = c.wait = c.horns = c.force = c.stood = 0), (c.until = Infinity), (c.bx = c.bz = NaN), (c.age = 0);
-    c.hk.fill(-1), (c.hy = NaN);
+    c.anew(), (c.hy = NaN);
     this.tame(c);
   }
   /** Its body goes where it drives again. */
@@ -885,7 +952,7 @@ export class Traffic {
     a -= 2 * Math.PI * Math.round(a / (2 * Math.PI));
     if (best > 2 || Math.abs(a) > 0.45 || o > c.so) return;
     (c.mode = MODE.late), (c.o = o), (c.v = 0), (c.q0 = q), (c.q1 = 0), (c.qo = o + 1), (c.ql = 8 + 4 * Math.abs(q)), (c.until = Infinity), (c.turned = a), (c.wait = c.horns = 0), (c.force = 0);
-    (c.offX = c.offZ = 0), c.hk.fill(-1);
+    (c.offX = c.offZ = 0), c.anew();
     this.tame(c);
   }
   /** locked wheels: what they take off its speed in `dt` */

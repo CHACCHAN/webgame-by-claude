@@ -34,7 +34,7 @@ const SEED = 20;
 /** the people on the pavements (`city/people`, release switch `citypeople`): while they are switched off the traffic drives as if there were none */
 const WALKERS = RELEASED.citypeople;
 /** the share of the vehicles there are that a machine shows, by the quality's detail (0 low … 3 ultra): fewer are some of the same */
-const SHARE = [0.4, 0.6, 0.85, 1];
+const SHARE = [0.24, 0.38, 0.6, 1];
 /** ms between two words to the worker; m the eye moves in a frame when it does not drive but jumps; s the loading screen waits */
 const ASK = 250, JUMP = 150, WAIT = 8;
 const NONE: readonly RAPIER.Collider[] = [];
@@ -133,7 +133,7 @@ export class TownLife {
     worker.postMessage(open);
     const models = await loadTownModels(FLEET);
     if (this.over) return;
-    const view = (this.view = new TrafficView(FLEET, models, quality, this.near));
+    const view = (this.view = new TrafficView(FLEET, models, { ...quality, several: !!files.webgpu }, this.near));
     view.dress(this.dressed);
     this.group.add(view.group);
     // (beyond the tiles that stand, the town's coarse ground)

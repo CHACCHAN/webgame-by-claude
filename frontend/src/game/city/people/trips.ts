@@ -33,7 +33,7 @@ const START = 1.3, STOP = 1.1;
 /** m between two points of somebody's way */
 const POINT = 0.8;
 /** s a party walks on the average (a first guess, see `flow`), people in it, m/s they walk */
-const MEAN = 100, HEADS = 1.35, PACE = 1.25;
+const MEAN = 100, HEADS = 1.55, PACE = 1.27;
 /** m: the cells in which `flow` counts people, and those whose doors it treats alike; rounds */
 const COUNT = 16, GROUP = 32, ROUNDS = 8;
 /** ways it tries for the doors of a cell together at least */
@@ -197,6 +197,11 @@ export class Party {
       const go = legs[k + 7] - T;
       if (go < 0.8) still = Math.min(still, soft((go + 1.3) / 2.1));
     }
+    // … and how far he is turned the way he stands: on the spot, once he has all but halted, and back again before he sets off (turning while he
+    // walked, everybody who set out slid sideways for a second)
+    let faced = 0;
+    if (stop) faced = soft((e - lasts + 0.35) / 1.05);
+    if (stop && k + 7 < k7) faced = Math.min(faced, soft((legs[k + 7] - T - 0.05) / 0.95));
     const at = i >= 0 ? this.stops[i] : null;
     for (let h = 0; h < heads; h++) {
       // beside each other (the third and fourth behind them), or in file
@@ -222,15 +227,15 @@ export class Party {
           (px = Math.sin(w) * R), (pz = Math.cos(w) * R), (fx = -px / R), (fz = -pz / R), (wide = R);
           head = 0.45 * Math.sin(t * (0.23 + 0.2 * r) + 30 * r2) * (heads > 2 ? 1 : 0.5);
         } else {
-          // in a row, all the same way, roughly
-          const w = (r - 0.5) * (at.mode === MODE.wait ? 0.5 : 0.8), c = 1 - (w * w) / 2, side = heads > 1 ? (h & 1 ? -0.33 : 0.33) : 0, behind = -(h >> 1) * 0.7;
+          // in a row, each a little askew: who waits by himself up to 40° off, the two of a pair half turned to each other
+          const u = 2 * r - 1, q = heads > 1 ? (h & 1 ? 1 : -1) * (0.12 + 0.6 * r) : u * (0.34 + 0.5 * Math.abs(u)), c = 1 / Math.sqrt(1 + q * q), w = q * c, side = heads > 1 ? (h & 1 ? -0.33 : 0.33) : 0, behind = -(h >> 1) * 0.7;
           (px = fz * side + fx * behind), (pz = -fx * side + fz * behind), (qx = fx * behind), (qz = fz * behind), (wide = heads > 1 ? 0.33 : 0);
           [fx, fz] = [fx * c + fz * w, fz * c - fx * w];
           head = (at.mode === MODE.wait ? 0.5 : 0.12) * Math.sin(t * (0.19 + 0.17 * r) + 30 * r2);
         }
         (X += (px - X) * still), (Z += (pz - Z) * still), (mx += (qx - mx) * still), (mz += (qz - mz) * still), (half += (wide - half) * still);
         // (he turns the shorter way round, evenly)
-        const c = tx * fx + tz * fz, side = Math.atan2(tz * fx - tx * fz, c) * still, sn = Math.sin(side), cs = Math.cos(side);
+        const c = tx * fx + tz * fz, side = Math.atan2(tz * fx - tx * fz, c) * faced, sn = Math.sin(side), cs = Math.cos(side);
         (fx = tx * cs + tz * sn), (fz = tz * cs - tx * sn);
       } else if (heads > 1 && !file) {
         // (who walks beside somebody looks at him at times)
@@ -638,8 +643,9 @@ export class Region {
   private who(p: Party, key: number, station: number, life: number) {
     const r = (c: number) => roll(key, 0x77, c), many = r(1);
     p.key = key;
-    p.heads = many < 0.74 - 0.08 * life ? 1 : many < 0.95 - 0.03 * life ? 2 : many < 0.99 - 0.01 * life ? 3 : 4;
-    let v = 0.85 + (0.9 * (r(2) + r(3) + r(4))) / 3;
+    p.heads = many < 0.64 - 0.1 * life ? 1 : many < 0.89 - 0.05 * life ? 2 : many < 0.97 - 0.02 * life ? 3 : 4;
+    // (0.9 to 1.6 m/s, most of them between 1.1 and 1.5: two throws of the dice; with three they all walked at one speed)
+    let v = 0.86 + (0.84 * (r(2) + r(3))) / 2;
     const sort = r(5);
     // (whoever is out together is of a sort)
     const kind = sort < 0.09 ? KIND.older : sort < 0.24 + 0.2 * station ? KIND.office : sort < 0.36 ? KIND.student : sort < 0.375 && p.heads === 1 ? KIND.rider : sort < 0.4 + 0.35 * life ? KIND.out : KIND.casual;

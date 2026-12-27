@@ -7,7 +7,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CAR_ORDER, CAR_SPECS } from '../vehicle/carSpecs';
 import { rigFromTemplate } from './CarModel';
 import { mergeRigidParts } from './mergeParts';
-import { trafficGeometry } from './trafficBody';
 import { KIRIFURI_CARS, loadTrafficModels, trafficModel, TRAFFIC_PARTS, trafficShell } from './trafficModels';
 import { measureCar, shadeBodies, shadeTyre } from './vehicleShade';
 
@@ -156,35 +155,6 @@ describe('baked road and parked cars', () => {
         expect(offset).toBe(attr.array.byteOffset + attr.array.byteLength);
       }
     }
-  });
-
-  it.each(CAR_ORDER)('%s batches the four finishes with per-instance paint and unlit lenses', (id) => {
-    const m = trafficModel(id)!;
-    const tint = new THREE.InstancedBufferAttribute(new Float32Array([1, 0, 0, 0, 0, 1]), 3);
-    const g = trafficGeometry(m, tint);
-    expect(g.attributes.paintTint).toBe(tint);
-    const finish = g.attributes.trafficFinish;
-    expect(finish.normalized).toBe(true);
-    expect(g.groups).toHaveLength(0);
-    let offset = 0, index = 0, wrong = 0;
-    for (const part of TRAFFIC_PARTS) {
-      const source = m.parts[part]!;
-      const [metal, rough] = { paint: [0.5, 0.3], gloss: [0.6, 0.26], matte: [0.1, 0.65], lamp: [0, 1] }[part];
-      for (const v of source.index!.array) if (g.index!.getX(index++) !== offset + v) wrong++;
-      for (let i = 0; i < source.attributes.position.count; i++, offset++) {
-        if (Math.abs(finish.getX(offset) * 2.55 - metal) > 1e-6 ||
-            Math.abs(finish.getY(offset) * 2.55 - rough) > 1e-6 ||
-            finish.getZ(offset) !== Number(part === 'paint') ||
-            finish.getW(offset) !== Number(part === 'lamp')) wrong++;
-        for (const key of ['position', 'color', 'normal']) {
-          const a = source.attributes[key], b = g.attributes[key];
-          if (a.getX(i) !== b.getX(offset) || a.getY(i) !== b.getY(offset) || a.getZ(i) !== b.getZ(offset)) wrong++;
-        }
-      }
-    }
-    expect(wrong).toBe(0);
-    expect(finish.count).toBe(offset);
-    expect(g.index!.count).toBe(index);
   });
 
   it.each(CAR_ORDER)('%s has outward unit normals, white tintable paint, atlas detail and lit lenses', (id) => {

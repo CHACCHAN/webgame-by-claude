@@ -4848,3 +4848,10 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 - 歩行者は `real/people` の `9630c330` を `b49026eb` で取り込んだ。元枝と歩行者のソース・配布モデルに差分なし。服と顔に使う2枚が各4096×3600で、画素数を抑えた比較が必要。
 - 自然は `real/nature` の `0f2cc8b4` を `abb2519a` で取り込んだ。`render/atmosphere.ts` の空気の色を距離・日照から求め、地形の陰を日光に掛けたあとに雨の街明かりを足す。`farAir.ts` と `waterSurface.ts` からも同じ計算を使う。
 - 確認は `git diff --cached --check`、`frontend` で `tsc -b`、`vitest run --maxWorkers=4 src/game/render/{atmosphere,sky,skyPhoto,naturePhotos}.test.ts src/game/city/people`（13ファイル98件）。交通を含む全体と実機描画はこの時点では未確認。
+
+## 2026-12-27　Astra　街と高速の車両14種の再生成
+
+- `real/traffic` の `cb48843a` に続く作業中の差分を `astra/traffic` の `c34ef16e` に保存。窓の法線、荷台のパネルと文字の材質、道路に落ちる赤い光を扱う。元の作業ツリーはそのまま。
+- 空の作業ディレクトリから `frontend` で `BLENDER=/opt/blender/blender npx tsx tools/traffic-fleet.ts --work <dir>`、続けて `npx tsx tools/traffic-wrap.ts town`。近景・中景と遠景が14種ずつ。配布データは `fleet.bin` 4,344,394 B、`fleet.webp` 457,862 B、`town.bin` 104,568 B、`town.webp` 85,512 B。
+- 途中の作業領域で `--pack` すると車種の欠けた配布用ファイルを上書きできていた。Blender のスクリプトエラーを終了コードで拾い、全車種の配列・諸元・IDを確かめ、絵を符号化してから配布物を書く。数種ずつ作り足す手順は維持。
+- 確認はタクシーしかない作業領域で `--pack` が失敗して配布物2点が不変、14種を再度 `--pack` して最初と同じ SHA-256。型検査、`vitest run --maxWorkers=2 src/game/city/traffic` 10ファイル114件合格。新しい歩行者・自然と同時に走らせる実機確認は統合側で続ける。
