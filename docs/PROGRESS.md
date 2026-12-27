@@ -5014,3 +5014,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - PHP と Composer、旧設定・試験を削除。既存の対戦記録の種と窓口の資料を維持し、Bun 用設定例へ変更した。旧ローカルの vendor・キャッシュ・保存済み報告は削除せず無視対象にしてある。
 - PHP 追跡 0、隔離 Compose の API を再起動して /api/health の DB 正常・版 3.9.0 を確認。稼働中の実 DB と既存の報告には触れていない。
+
+## 2026-12-27　Astra　街の車・電車も承認済みの車体へ
+
+- Bun コンテナで traffic-models、traffic-wrap wrap、traffic-trains を実行。車 9 台合計 1,421,668 B、再生成の --check 一致。電車の屋上・側面の画像と窓マスクを実見。
+- Vitest（Bun 上）で車両・街・列車 16 ファイル 194 件通過。統合ビルドの実描画は後で確認する。
