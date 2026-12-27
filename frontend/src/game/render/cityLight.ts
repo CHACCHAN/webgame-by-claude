@@ -168,10 +168,15 @@ export function cityLightFrom(atlas: LightAtlas) {
   atlasOf = atlas;
 }
 
+// Both the sky visibility in aoNode and the irradiance in LampFieldNode need the same
+// eight texels and the same surface normal. Share one call node per shader. Resolve
+// the atlas and the quality-dependent town light only while building that shader.
+const atSurface: N = Fn(() => streetLight(positionWorld, normalWorld, townShare(positionWorld)))();
+
 /** what the lamp field adds to a material's irradiance (`LampFieldNode`) */
-export const cityGlow = (): N => streetLight(positionWorld, normalWorld, townShare(positionWorld)).xyz;
+export const cityGlow = (): N => atSurface.xyz;
 /** a city material's `aoNode`: the sky between the houses */
-export const citySky = (): N => max(streetLight(positionWorld, normalWorld, townShare(positionWorld)).w, 0.02);
+export const citySky = (): N => max(atSurface.w, 0.02);
 /** both for level ground at a point: the light, the share of the sky */
 export const streetLightAt = (P: N): N => streetLight(P, vec3(0, 1, 0), float(0));
 /** 1 under the open sky, 0 in a tunnel: for what has the sky from the game's environment map whatever stands round it (the vehicles) */
