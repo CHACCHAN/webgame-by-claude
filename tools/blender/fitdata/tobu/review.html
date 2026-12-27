@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>東武4系列の屋根 | 朧峠</title>
+<style>
+  * { box-sizing: border-box }
+  :root { color-scheme: dark; --accent: #73dfce; --muted: #b6cad6 }
+  body { background: #101820; color: #f5f7fb; font: 15px/1.6 system-ui, sans-serif; margin: 0 }
+  main { width: min(1160px, 94%); margin: 20px auto 44px }
+  h1 { font-size: clamp(22px, 4vw, 32px); margin: 0 }
+  header, nav, .links, .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center }
+  header, .links { justify-content: space-between }
+  nav { margin: 18px 0 10px }
+  nav button { flex: 1; font-weight: 700; min-height: 44px; padding-inline: 2px }
+  button, select { color: inherit; font: inherit; padding: 7px 12px; border-radius: 6px;
+    background: #1d2b36; border: 1px solid #455d6d; cursor: pointer; max-width: 100% }
+  button:hover, select:hover { border-color: var(--accent) }
+  [aria-pressed=true] { background: var(--accent); color: #102226 }
+  a { color: var(--accent); text-underline-offset: 4px }
+  .controls { margin: 14px 0 }
+  .controls a { margin-left: auto }
+  p { margin: 8px 0; color: var(--muted) }
+  #stage { --split: 50%; position: relative; isolation: isolate; background: #0a1015; overflow: hidden }
+  #stage img { display: block; width: 100%; height: auto }
+  #stage img:first-child { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--split)) 0 0) }
+  #stage:not(.single)::after { content: ""; position: absolute; left: var(--split); top: 0; bottom: 0;
+    width: 2px; background: white; pointer-events: none; box-shadow: 0 0 5px #102226 }
+  #stage.single img:first-child, .single input, .single span { display: none }
+  #stage span { position: absolute; top: 9px; padding: 2px 9px; background: #101820ea; border-radius: 4px; font-size: 13px }
+  #stage span:first-of-type { left: 9px }
+  #stage span:last-of-type { right: 9px; color: var(--accent) }
+  input { appearance: none; position: absolute; inset: 0; margin: 0; width: 100%; height: 100%;
+    background: transparent; cursor: ew-resize; touch-action: pan-y }
+  input:focus-visible { outline: 3px solid var(--accent); outline-offset: -4px }
+  input::-webkit-slider-thumb { appearance: none; width: 24px; height: 44px; background: white;
+    border: 5px solid #233744; border-radius: 10px }
+  input::-moz-range-thumb { width: 18px; height: 34px; background: white; border: 4px solid #233744; border-radius: 10px }
+  .links { margin-top: 12px }
+  #status { color: #ffc6a8 }
+  [hidden] { display: none }
+  @media (max-width: 660px) {
+    body { font-size: 14px }
+    nav { gap: 5px }
+    .controls a { margin-left: 0 }
+    .controls { gap: 8px }
+  }
+</style>
+<main>
+  <header>
+    <h1>東武4系列の屋根</h1>
+    <a id="sheet" target="_blank" rel="noopener">実車写真と比較する ↗</a>
+  </header>
+  <nav aria-label="系列">
+    <button value="30000">30000系</button><button value="50000">50000系</button>
+    <button value="80000">80000系</button><button value="90000">90000系</button>
+  </nav>
+  <p id="note" aria-live="polite"></p>
+  <div class="controls">
+    <select id="mode" aria-label="画像の種類">
+      <option value="model">新旧のモデル</option>
+      <option value="game">ゲームの改修案</option>
+    </select>
+    <select id="view" aria-label="視点"></select>
+    <a id="original" target="_blank" rel="noopener">改修案を原寸で開く ↗</a>
+  </div>
+  <div id="stage">
+    <img alt="" id="before">
+    <img alt="" id="after">
+    <span>v3.9.0</span><span>改修案</span>
+    <input type="range" value="50" aria-label="左の画像が占める割合" min="0" max="100">
+  </div>
+  <div class="links">
+    <a id="baseline" target="_blank" rel="noopener">旧版を原寸で開く ↗</a>
+    <p id="hint"></p>
+  </div>
+  <p id="status" role="status"></p>
+  <p>内部確認用です。実車写真を含む比較シートは公開・再配布を控えてください。</p>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const notes = {
+    30000: '3台の冷房装置と縦リブ。アンテナ台座の周りでリブの長さが変わります。本数・間隔・高さは推定です。',
+    50000: '2基のファンと両端の通風孔。51001を参考に、冷房装置の後方に換気箱を置きました。派生型への適用は推定です。',
+    80000: '青い屋根肩と2本のアンテナ。冷房装置の上面は83505の俯瞰写真から推定しました。',
+    90000: '円形の保護網と4区画のルーバー。先頭の91003には左右一対の白い機器があります。後尾車の配置は推定です。',
+  };
+  const model = { detail: '冷房装置', chase: '追走', roof: '屋根と連結部' };
+  const game = { chase: '追走', offset: '左へ35 mm', detail: '冷房装置', joint: '連結部' };
+  const buttons = [...document.querySelectorAll('nav button')];
+  const slider = document.querySelector('input');
+  const mode = $('mode'), view = $('view'), stage = $('stage');
+  let series = buttons[0].value;
+  function split() {
+    stage.style.setProperty('--split', slider.value + '%');
+    slider.setAttribute('aria-valuetext', '左 ' + slider.value + '%、右 ' + (100-slider.value) + '%');
+  }
+  function show() {
+    const live = mode.value === 'game';
+    const pair = !live || view.value === 'offset';
+    const base = live ? 'game-final/' + series + '/edwards-dawn-' : '';
+    const prev = live ? base + 'chase.jpg' : 'before/' + series + '/' + view.value + '.png';
+    const next = live ? base + view.value + '.jpg' : 'after/' + series + '/' + view.value + '.png';
+    const a = live ? '追走' : 'v3.9.0', b = live && pair ? '左へ35 mm' : '改修案';
+    $('status').textContent = '';
+    $('note').textContent = notes[series];
+    $('sheet').href = 'tobu' + series + '-review.jpg';
+    $('sheet').textContent = series + '系を実車写真と比較する ↗';
+    stage.classList.toggle('single', !pair);
+    const label = series + '系 ' + view.selectedOptions[0].text;
+    $('baseline').hidden = !pair;
+    if (pair) {
+      $('baseline').textContent = a + 'を原寸で開く ↗';
+      $('baseline').href = prev;
+      $('before').alt = live ? series + '系 追走' : label + ' ' + a;
+      $('before').src = prev;
+      const tags = stage.querySelectorAll('span');
+      tags[0].textContent = a;
+      tags[1].textContent = b;
+    } else {
+      $('before').removeAttribute('src');
+    }
+    $('original').textContent = b + 'を原寸で開く ↗';
+    $('original').href = next;
+    $('after').alt = label + ' ' + b;
+    $('after').src = next;
+    $('hint').textContent = (pair ? '白い境界線をドラッグするか、左右キーで比較できます。' : '') +
+      (live ? '夜明け・中画質・WebGL 2（SwiftShader）' : 'Blender 5.2.3');
+    for (const btn of buttons) btn.setAttribute('aria-pressed', String(btn.value === series));
+    split();
+  }
+  function options() {
+    const old = view.value, views = mode.value === 'game' ? game : model;
+    view.replaceChildren(...Object.entries(views).map(([key, label]) => new Option(label, key)));
+    if (old in views) view.value = old;
+    show();
+  }
+  for (const img of stage.querySelectorAll('img')) img.onerror = () => {
+    $('status').textContent = '画像を読み込めません。出力先のフォルダーにこのファイルと画像を揃えてください。';
+  };
+  for (const btn of buttons) btn.onclick = () => { series = btn.value; show(); };
+  slider.oninput = split;
+  mode.onchange = options;
+  view.onchange = show;
+  options();
+</script>
+</html>

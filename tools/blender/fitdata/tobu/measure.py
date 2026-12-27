@@ -40,7 +40,8 @@ if __name__ == '__main__':
     uvw = (world-eye) @ rot.T @ k.T
     print(np.round(uvw[:, :2]/uvw[:, 2:] - pixels, 1))
     # Intersect rays with the plane of the near side, estimating width from the end.
-    for x in (.8, .9, 1.0):
+    # Include the initial side estimate and the width from 31607 above.
+    for x in (.78, .83, .90, 1.0):
         for a, b in [((337, 209), (466, 194)), ((552, 184), (668, 169)), ((769, 160), (870, 146))]:
             rays = rot.T @ np.linalg.inv(k) @ np.array([(*a, 1), (*b, 1)]).T
             p = eye[:, None] + rays * (x - eye[0]) / rays[0]

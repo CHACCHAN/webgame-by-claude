@@ -111,7 +111,12 @@ export QUERY='?webgl=1' VIEWS=@../tools/blender/fitdata/tobu/views.json
 for n in 30000 50000 80000 90000; do
   CAR=tobu$n node tools/look.cjs "$D/game-final/$n" || exit 1
 done
+cp ../tools/blender/fitdata/tobu/review.html "$D/"
 ```
+
+出力先で `review.html` をブラウザで開く。サーバーは不要。系列を選び、「新旧のモデル」で境界線を動かすと
+同じ角度で比較できる。「ゲームの改修案」の「左へ35 mm」では追走視点の微小な移動を比べられる。
+実車写真との比較はページ上部から開く。写真入りのファイルは外部へ公開しない。
 
 ### 80000・90000の旧版の扱い
 
