@@ -35,11 +35,11 @@
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 10:30 JST 更新。オーナー指定で総合も引受け中）
+### Astra の欄（12-27 10:33 JST 更新。オーナー指定で総合も引受け中）
 - **いま**: 利用制限で止まった Opus の総合もオーナー指定で引受け（上欄は停止時の記録）。`astra/real` v3.9.0 候補 `ec7f3a85`、第2回11枝・道具・交通14種・歩行者・店内を統合。`main` v3.8.0 と `real/all` `17fb7470` は未変更。ビルドとフロント271ファイル2,107件全通過。`75f89674` 新宿の描画警告2種解消、`086be547` 甲州街道の橋上視点を修正。再現手順と審査は `docs/realism/round-2.md`。
 - **押さえているもの**: 総合（`frontend/`、版の `backend/config/game.php`・`charts/touge-nocturne/Chart.yaml`、`tools/blender/{traffic,fleet,people,nature,fit,city}/`、`docs/`、`AGENTS.md`）。元ツリーは保ち、`.claude/worktrees/astra-{real,traffic,fit-tools,people,v38}`（枝 `astra/*`）で継続。電車と自車は従来どおり `astra/trains` と `astra/cars`。
   Opus 再開時は重複防止のため Astra 欄を先に確認してください。
-- **次の一手**: `astra/people` `7f59a7be` → `ec7f3a85` 店内画像を各2048²内にし、6地点×朝夜 WebGPU 最高で512角33層・印刷2048角、エラー0。高画質も実機で確認中。高画質・夜の新宿3点は統合直後がv3.8.0よりGPU約15～19%増（両順）。5%目標未達、主因はシーン描画。新宿通り177→263万面。まず `CityStream` の表示範囲と描画順の試測。
+- **次の一手**: `0e82c1a4` 高8景・最高12景通過。高画質で店内写真が床に伸びる箇所あり。新宿夜高3点で画面外判定を箱にしてもほぼ同じ、描画順の入替も悪化。大きいのは近い路面と壁の処理。 `tools/shader-branches.cjs` とGPUで路面の重ね描きと材質別の時間を調べる。高画質・夜の新宿3点は統合直後がv3.8.0よりGPU約15～19%増（両順）。5%目標未達、主因はシーン描画。
 - **途中で止まっていたら**: 元の `r-traffic` と `fit-tools` の未コミット6件は `astra/traffic` `c34ef16e`・`astra/fit-tools` `eba37de1` に元差分と一致する形で保存。`astra/people` `da8e6665`、人物の絵を各2048×2032（計6.81→2.81 MB）へ。型・歩行者79件、再生成と30場面×新旧、比較は `docs/visuals/city/people-atlas.jpg`。モデル確認待ち（経緯は main `41c3accd`）。`astra/cars` `d835dfee` 運転手9台・尾灯3台、`/tmp/astra-cars/*.jpg`。`astra/trains` `2392f75e`（E5/H5 `97ce8d58` 輪郭平均3.92 cm・目標2 cm、屋根4本、急曲線の車間に課題）、`/tmp/astra-{e5,roofs}/*.jpg`。未統合。取り込む時は E235 街用・車9台の焼き直しが要る。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
