@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 15:10 UTC 更新）
+### Astra の欄（12-27 15:14 UTC 更新）
 - **いま**: Astra、v3.9.0（3efc3496）から astra/tobu-roofs（.claude/worktrees/tobu-roofs、起点 fcba702b）。Opus 欄は統合前。main の既存 devcontainer.json 差分は保持。
 - **押さえているもの**: 枝の tools/blender/{tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/,fitdata/roofs/{game.cjs,README.md,surface.cjs,motion.py}}、frontend/public/models/trains/tobu*.glb、docs/{PROGRESS.md,visuals/trains/09-tobu-roofs.jpg}、main の .devcontainer/data/review/{tobu,jr-roofs}/。
 - **環境**: 空き約4.4 GiB。今回限定の了承で tools/gate/run.sh の一時コピーを 共通1枠に変更。CPU 1150 / GPU 1600 MiBから撮影実測後に CPU 3000 / GPU 3900 MiB、余白1300 に引き上げ（/tmp/tobu-gate.sh、原本は不変）。
@@ -79,11 +79,11 @@ docker compose ps -a
 - **比較**: 847cdb85に比較ページ、a4074668に編成の照合。走行画像の測定は東武e04831ac、JR7cda09b6で模擬データを確認（区画は仮）。
 - **撮影**: 5fdce6dcに写真なしのdocs/visuals/trains/09-tobu-roofs.jpg。Blender新旧各24枚、4シート目視済。内部専用の写真入りシートはmain .devcontainer/data/review/tobu/tobu{30000,50000,80000,90000}-review.jpg。
 - **80000の肩**: 4f0d25d1で内端を4.9 cm低く、出力での接線は写真の推定より約3.6 cm高い。81505のアンテナ軸2本の太さは正面と横で13・13から0cd4d846で10.5・8.7 px（写真11・8）。
-- **JRの続き**: 同じ第2章2番、E231・E233・209は別枝astra/jr-roofs（.claude/worktrees/jr-roofs、起点428e5313）。押さえるのは枝のtools/blender/{fitdata/{jr-roofs/,roofs/{surface.cjs,game.cjs,motion.py}},e231.py,e233.py,jr209.py,parts/{e231_roof,e231_kinkou_build,e233_body,jr209_body,jr_roof*}.py} とfrontend/public/models/trains/{e231*,e233*,jr209*}.glb、docs/{PROGRESS.md,visuals/trains/10-jr-roofs.jpg}。d8090e2bに27両の側面から位置の測定、実車の写真の出典。MU2等は旧稿より約80 cm短い。ca97ebeaで俯瞰6視点4.91〜9.23 px RMS。装置の上面の通風孔は1・2・1か所、リブは27本の推定。b36e2ccdは比較用の視点と共通検査。
+- **JRの続き**: 同じ第2章2番、E231・E233・209は別枝astra/jr-roofs（.claude/worktrees/jr-roofs、起点428e5313）。押さえるのは枝のtools/blender/{fitdata/{jr-roofs/,roofs/{surface.cjs,game.cjs,motion.py}},e231.py,e233.py,jr209.py,parts/{e231_roof,e231*body,e231_kinkou_build,e233_body,jr209_body,jr_roof*}.py} とfrontend/public/models/trains/{e231*,e233*,jr209*}.glb、docs/{PROGRESS.md,visuals/trains/10-jr-roofs.jpg}。d8090e2bに27両の側面から位置の測定、実車の写真の出典。MU2等は旧稿より約80 cm短い。ca97ebeaで俯瞰6視点4.91〜9.23 px RMS。装置の上面の通風孔は1・2・1か所、リブは27本の推定。b36e2ccdは比較用の視点と共通検査。
 - **実ゲーム**: ca4cc915で7編成の新旧56枚を確認、main .devcontainer/data/review/tobu/game-comparison.jpg。全編成で本体三角形数とLED一致。edwards夜明けWebGL 2中1920×1080・SwiftShader。WSL空き最小1714 MiB、最大4012 MiB使用、OOMなし。16ddcc91に35 mm横移動の9領域の計測。
 - **JR**: cdeef92fで旧版Blender18枚。E231の角グリル、浮いた信号炎管、モハの装置の向きに相違あり。a3149952に装置3種の外板と先頭の解。2ead0cf2に屋根高と11仕様の組立（生成前）、4f2f6fd5に上面の穴数・深さの照合、ff551e2eに6両の異なる外板、332851efに比較用の出力と派生の視点。**Opusへ** E233の街の電車は採用時に**要焼き直し**。T37先頭客扉のzは約6.09 m（モデル6.96）、209の台車間隔は0番台13.3 m（モデル13.8）。屋根外は変更せず。
-- **初回の差**: E231の外板下端が実写より最大11 px上、209はリブ終端が約30 px装置に近い。E233近景は手前の箱のあるモハへ視点を変更し、ケーブル向きを直す。リブの終端5点ずつから屋根x=1 mの推定落差0.10〜0.12 m、現状約0.04 m。別の測点でも検証予定。
-- **次の一手**: JR初回レンダーが完了したら、東武の候補0f739c84でfitdata/roofs/game.cjsを霧降湖、夜明けWebGL 2中1920×1080。各系列12枚、実車の相違と走行時の変化を点検。撮影中にJR3形式の実写とのずれを詰める。
+- **初回の差**: E231の外板下端が実写より最大11 px上、209はリブ終端が約30 px装置に近い。E233近景は手前の箱のあるモハへ視点を変更し、ケーブル向きを直す。リブの終端5点ずつから屋根x=1 mの推定落差0.10〜0.12 m、現状約0.04 m。独立な車端4断面で0.073〜0.089 m、差の検証中。
+- **次の一手**: 霧降湖30000で走行開始。WebGL 2中SwiftShaderでpage.screenshot既定の30秒を超えて未保存、OOMなし。撮影ツールのみ待ち時間を延長して再試行。JR18枚の初回レンダーは完了、走行中に車端の断面と肩を調整。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
