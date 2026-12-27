@@ -4,14 +4,13 @@ either side of the horizontal bar are picked in image coordinates. The
 assumed brightness of the metal and the shadow in each slot affect widths.
 """
 import argparse
-import json
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
 from cameras import estimate
-from guard80000 import sample
+from fans import FanView, sample
 from overhead import close, plane
 
 
@@ -166,28 +165,6 @@ def contrast(label, read):
                   'above panel %', round(100*(slots>plate.mean()).mean(), 1))
 
 
-def from_game(root, view):
-    path = root/'30000'
-    data = json.loads((path/'edwards-dawn.json').read_text())
-    assert data['id'] == 'tobu30000'
-    camera = data['cameras'][view]
-    assert camera['fov'] == 66
-    matrix = np.array(camera['matrix']).reshape(4, 4).T
-    with Image.open(path/f'edwards-dawn-{view}.jpg') as image:
-        assert image.size == (1920, 1080)
-        pixels = np.array(image.convert('L'), dtype=float)
-
-    def read(x, z):
-        x, z = np.broadcast_arrays(x*.001, z*.001)
-        world = np.stack([x, 4.039-.158*(x/.83)**2, z-4.16, np.ones_like(x)], axis=-1)
-        clip = world @ matrix.T
-        assert (clip[..., 3] > 0).all()
-        uv = clip[..., :2]/clip[..., 3:]*[960, -540]+[959.5, 539.5]
-        return sample(pixels, *np.moveaxis(uv, -1, 0))
-
-    return read
-
-
 def from_photo(photo):
     with Image.open(photo) as im:
         assert im.size == (1200, 1600)
@@ -215,4 +192,4 @@ if __name__ == '__main__':
     from_photo(args.photo)
     for path in args.game or []:
         for view in ('chase', 'offset'):
-            contrast(str(path)+' '+view, from_game(path, view))
+            contrast(str(path)+' '+view, FanView(path, '30000', view).read)

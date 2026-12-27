@@ -2,7 +2,6 @@
 image p45.jpg. Sample in the deck frame of lid90000.py, before rotation.
 The grid is close to the sampling limit. Estimate periods, not exact counts.
 """
-import json
 from argparse import ArgumentParser
 from pathlib import Path
 
@@ -10,44 +9,22 @@ import numpy as np
 from PIL import Image
 
 from cameras import estimate
+from fans import FanView, sample
 from hood_camera import obj, uv
 from lid90000 import location
 
 
-def light_ratio(label, sample):
+def light_ratio(label, read):
     # Fore and aft bands between two heavy bars. In the original, the
     # line of sight is different. The areas may show blades, not walls.
     x = np.arange(55, 192, 2)
-    x = np.r_[-x[::-1], x]*.001
+    x = np.r_[-x[::-1], x]
     for sign in (1, -1):
-        slot = sample(x, sign*np.arange(.33, .431, .002)[:, None])
-        panel = sample(x, sign*np.arange(.67, .771, .002)[:, None])
+        slot = read(x, sign*np.arange(330, 431, 2)[:, None])
+        panel = read(x, sign*np.arange(670, 771, 2)[:, None])
         print(label, 'far' if sign == 1 else 'near', 'grille', round(float(slot.mean()), 1),
               'panel', round(float(panel.mean()), 1), 'ratio', round(float(slot.mean()/panel.mean()), 3),
               'above panel %', round(float(100*(slot > panel.mean()).mean()), 1))
-
-
-def game(directory, name):
-    from guard80000 import sample
-    base = directory/'90000'
-    record = json.loads((base/'edwards-dawn.json').read_text())
-    assert record['id'] == 'tobu90000'
-    camera = record['cameras'][name]
-    assert camera['fov'] == 66
-    matrix = np.asarray(camera['matrix']).reshape(4, 4).T
-    with Image.open(base/f'edwards-dawn-{name}.jpg') as source:
-        assert source.size == (1920, 1080)
-        pixels = np.asarray(source.convert('L'), dtype=float)
-
-    def read(x, z):
-        x, z = np.broadcast_arrays(x, z)
-        frame = np.stack([x, 4.0993-.238*(x/.94)**2, z-2.28, np.ones_like(x)], axis=-1)
-        clip = frame @ matrix.T
-        assert (clip[..., 3] > 0).all()
-        xy = clip[..., :2]/clip[..., 3:]*[960, -540]+[959.5, 539.5]
-        return sample(pixels, *np.moveaxis(xy, -1, 0))
-
-    light_ratio(str(directory)+' '+name, read)
 
 
 def measure(photo):
@@ -72,9 +49,8 @@ def measure(photo):
         print('offset px', delta.round(2))
 
         def projected(x, z):
-            from guard80000 import sample
             # The hood is installed with a half turn in the game.
-            x, z = np.broadcast_arrays(-x, 1.30-z)
+            x, z = np.broadcast_arrays(-.001*x, 1.30-.001*z)
             frame = np.stack([x, 4.0993-.238*(x/.94)**2, z], axis=-1)
             rays = (frame-eye) @ rot.T
             xy = [207.5, 102]+f*rays[..., :2]/rays[..., 2:]-delta
@@ -115,4 +91,4 @@ if __name__ == '__main__':
     measure(args.photo)
     for path in args.game or []:
         for name in ('chase', 'offset'):
-            game(path, name)
+            light_ratio(str(path)+' '+name, FanView(path, '90000', name).read)

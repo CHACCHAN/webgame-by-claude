@@ -12,6 +12,7 @@ import numpy as np
 from PIL import Image
 
 from cameras import estimate
+from fans import FanView, sample
 from deck import fit
 
 
@@ -82,28 +83,7 @@ def tone(label, read, shift=0):
 
 
 def game(root, view):
-    """Sample corresponding points on the guard in the actual chase views.
-    Aim at the surface of the punched sheet. Parts below it show parallax.
-    """
-    path = root/'80000'
-    data = json.loads((path/'edwards-dawn.json').read_text())
-    assert data['id'] == 'tobu80000'
-    camera = data['cameras'][view]
-    assert camera['fov'] == 66
-    matrix = np.array(camera['matrix']).reshape(4, 4).T
-    with Image.open(path/f'edwards-dawn-{view}.jpg') as image:
-        assert image.size == (1920, 1080)
-        pixels = np.array(image.convert('L'), dtype=float)
-
-    def read(x, z):
-        x, z = np.broadcast_arrays(x*.001, z*.001)
-        world = np.stack([x, 4.056-.261*(x/.865)**2, z-1.82, np.ones_like(x)], axis=-1)
-        clip = world @ matrix.T
-        assert (clip[..., 3] > 0).all()
-        uv = clip[..., :2]/clip[..., 3:]*[960, -540]+[959.5, 539.5]
-        return sample(pixels, *np.moveaxis(uv, -1, 0))
-
-    return read
+    return FanView(root, '80000', view).read
 
 
 def compare_shift(root):
@@ -129,15 +109,6 @@ def compare_shift(root):
         metrics[name] = (rms, p95)
         print(root, name, '40 mm, centred RMS and absolute p95', round(rms, 2), round(p95, 2))
     return metrics
-
-
-def sample(pixels, u, v):
-    i, j = u.astype(int), v.astype(int)
-    assert 0 <= i.min() and i.max()+1 < pixels.shape[1]
-    assert 0 <= j.min() and j.max()+1 < pixels.shape[0]
-    du, dv = u-i, v-j
-    return ((1-du)*((1-dv)*pixels[j, i]+dv*pixels[j+1, i]) +
-            du*((1-dv)*pixels[j, i+1]+dv*pixels[j+1, i+1]))
 
 
 def spacing(read):
