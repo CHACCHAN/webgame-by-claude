@@ -254,3 +254,24 @@ python3 -B "$P/sheets.py" "$R" --overview ../docs/visuals/trains/10-jr-roofs.jpg
 
 `--keiyo` も同様に新旧で `e233-keiyo` を `keiyo` の視点で出力。復号後のモデルの両先頭の
 白い器具2個と3か所のリブの途切れ、全車の低い箱の位置は `check.cjs` でも検査する。
+
+### 写真9視点とゲーム11仕様の比較
+
+同じ `$R` に `--private --casings --keiyo` の内部用シートと照合画像を出力する。
+[撮影手順](../roofs/README.md) の `--stills` で旧版と改修案の全編成を `game-base` と `game-final` に保存する。
+走行は改修案の4編成を `motion` に保存。実車写真と写真を含むシートは外部に出さない。
+
+```bash
+python3 -B "$P/sheets.py" "$R" --game
+python3 -B "$P/../roofs/motion.py" "$R/motion" e231 e233 e233-keiyo jr209
+cp "$P/../roofs/review.html" "$P/review.js" "$R/"
+```
+
+出力先で `review.html` をブラウザで開く。線を左右に動かして写真と形を照合する。
+「新旧のモデル」は各系列4視点。「ゲーム内で比較」では編成を選び、旧版との比較や改修案を横へ35 mm動かしたときの見え方を確認する。
+「走行と急曲線」では撮影した10枚を順に送れる。急曲線は走行区間とは別の場所に置き直したもの。
+別の機械で確認する場合はHTML・JSと各画像のフォルダーをまとめて非公開で移す。
+
+操作の検査は隔離したローカル環境で `review.html` を開き、`playwright-cli run-code --filename=../tools/blender/fitdata/roofs/check-review.js`。
+幅1366と390で画像の読み込み、対応する2枚の個別のリンクと寸法、比較スライダー、編成とコマ送りを確認する。
+`views` は226、`errors` は空が合格条件。

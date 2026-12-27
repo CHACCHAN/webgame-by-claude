@@ -72,11 +72,42 @@ def overview(root, path):
     page.save(path, quality=94, subsampling=0)
 
 
-def private(root, series, subject):
-    cameras = json.loads(Path(__file__).with_name('cameras.json').read_text())
-    # Do not allow photos to reach a shareable sheet.
+def game(root):
+    """Four sets also used in the moving tests. All 11 in review.html."""
+    shots = [('e231', 'E231系　武蔵野線', '短い装置と1か所の開口'),
+             ('e233', 'E233系　中央線', '長い装置と2か所の開口'),
+             ('e233-keiyo', 'E233系　京葉線', '縦リブは5本ずつ3群'),
+             ('jr209', '209系　房総', '肩の押し出しと千鳥の孔')]
+    page = Image.new('RGB', (2280, 2336), PAPER)
+    label(page, 48, 42, 'JR 東日本　 /　ゲーム画面の比較', 46, bold=True)
+    label(page, 1325, 54, 'エドワーズ　夜明け　 /　1920 × 1080　 /　WebGL 2　中画質', 28, MUTED)
+    for i, (series, title, detail) in enumerate(shots):
+        y = 140+525*i
+        label(page, 48, y, title, 31, bold=True)
+        label(page, 442, y+4, detail, 26, MUTED)
+        for j, state in enumerate(('game-base', 'game-final')):
+            x = 48+1104*j
+            label(page, x if j else 1000, y, '改修案' if j else 'v3.9.0', 28, ACCENT if j else MUTED)
+            for key, box, left, w in [('chase', (715, 381, 1205, 1080), x, 311),
+                                      ('detail', (310, 235, 1414, 885), x+326, 754)]:
+                with Image.open(root/state/series/f'edwards-dawn-{key}.jpg') as image:
+                    assert image.size == (1920, 1080)
+                    insert(page, image.crop(box), left, y+52, w, 444)
+    label(page, 48, 2264, '左右とも先頭台車の後方15 m・高さ7.5 mからの追走と斜め上からの近接。SwiftShader で撮影。ほかの編成は比較ページに掲載。', 25, MUTED)
+    page.save(root/'game-comparison.jpg', quality=96, subsampling=0)
+
+
+def aligned(root, series, key, photo, image):
+    """Offline slider only. Do not include this directory in the repo."""
+    assert photo.size == image.size
     path = root/'aligned'/series
     path.mkdir(parents=True, exist_ok=True)
+    photo.convert('RGB').save(path/(key+'-photo.jpg'), quality=97, subsampling=0)
+    image.save(path/(key+'-model.png'))
+
+
+def private(root, series, subject):
+    cameras = json.loads(Path(__file__).with_name('cameras.json').read_text())
     h = 500 if series == 'e233' else 825
     page = Image.new('RGB', (2280, 2568+h), PAPER)
     label(page, 48, 38, subject.name+'　 /　'+subject.route, 48, bold=True)
@@ -88,14 +119,13 @@ def private(root, series, subject):
             photo = original.convert('RGB').resize(camera['size'], LANCZOS)
         if series == 'e233' and key == 'hood':
             photo = photo.crop((555, 80, 1455, 652))
-        photo.save(path/(key+'-photo.jpg'), quality=97, subsampling=0)
         for i, (state, name, colour) in enumerate([*VERSIONS, ('photo', '実車  ｜  '+title, MUTED)]):
             x = 48+736*i
             label(page, x, y, name, 28, colour, True)
             im = photo if state == 'photo' else render(root, state, series, key)
             assert im.size == photo.size
             if state == 'after':
-                im.save(path/(key+'-model.png'))
+                aligned(root, series, key, photo, im)
             insert(page, im, x, y+48, 712, height)
         note = '冷房装置の中心を基準に撮影' if key == 'hood' else '車体を基準に撮影'
         label(page, 48, y+height+68, f"{note}　 /　測点の再投影誤差 RMS {camera['rms']:.2f} px。実寸の誤差とは異なります。", 24, MUTED)
@@ -139,6 +169,8 @@ def casings(root):
             label(page, x, y+58, name, 26, colour, True)
             im = photo if state == 'photo' else render(root, state, series, 'casing')
             assert im.size == photo.size
+            if state == 'after':
+                aligned(root, series, 'casing', photo, im)
             insert(page, im, x, y+106, 712, h)
         orig = cams[series]
         size = '×'.join(str(d) for d in orig['size'])
@@ -173,6 +205,8 @@ def keiyo(root):
         label(page, x, 182, name, 27, colour, True)
         im = photo if state == 'photo' else render(root, state, 'e233-keiyo', 'keiyo')
         assert im.size == (w, h)
+        if state == 'after':
+            aligned(root, 'e233-keiyo', 'keiyo', photo, im)
         insert(page, im, x, 226, 712, 620)
         # The leading edge of the blank band is easier to count in a close crop.
         insert(page, im.crop((552, 471, 956, 721)), x, 878, 712, 438)
@@ -188,10 +222,13 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('root', type=Path)
     parser.add_argument('--overview', type=Path)
+    parser.add_argument('--game', action='store_true', help='compare the four sets driven at dawn')
     parser.add_argument('--private', action='store_true')
     parser.add_argument('--casings', action='store_true', help='write an additional private sheet')
     parser.add_argument('--keiyo', action='store_true', help='write the private Keiyo 514 sheet')
     args = parser.parse_args()
+    if args.game:
+        game(args.root)
     if args.overview:
         overview(args.root, args.overview)
     if args.casings:

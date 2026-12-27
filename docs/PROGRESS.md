@@ -5295,3 +5295,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - `fitdata/roofs/game.cjs` に `--stills` を追加。比較元の指定、東武と同じ4視点、派生の自動選択に対応。実際のモデル・描画処理は不変。
 - `loaded.cjs` は影を除いて3両別々に三角形数を照合し、表示器の発光画像と描画バッファの縦横も検査する。これまでの計測では編成単位の合計と最後のLEDを照合した。ここではNodeの構文確認と旧GLBの発光画像・ノード名を照合、実ブラウザでの新コマンドと走行の再検査は未実行。
+
+## 2026-12-28　Astra　JRの屋根比較を11仕様・写真9視点へ
+
+- `fitdata/roofs/{review.html,check-review.js}` は東武と同じ操作。JRの編成と実車の注記は `jr-roofs/review.js` に置いた。`sheets.py` で別の外板2視点と京葉線も写真に重ねられるようにし、ゲーム内の4編成の新旧比較を加えた。
+- 共通ファイルの一致、構文と2画面幅の選択肢計226通りを確認。シート生成・ブラウザでの実動は再撮影後。追加の写真入り比較はGit外専用。
