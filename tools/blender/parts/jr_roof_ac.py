@@ -449,7 +449,9 @@ def build(part, roof, hood, zc, direction):
     for x in xs:
         def ridge(t, u):
             return skin(x+t, u, .006 if abs(t) < .006 else 0.)
-        for a, b in ((-.008, -.003), (-.003, .003), (.003, .008)):
+        # The land is 18 mm wide. Leave 2.5 mm on each side so the
+        # foot cannot snap to the neighbouring cut after compression.
+        for a, b in ((-.0065, -.003), (-.003, .003), (.003, .0065)):
             quad(SHEET, [ridge(a, lo), ridge(a, hi), ridge(b, hi), ridge(b, lo)], skin(x, lo, -.05))
 
     return mm.tris

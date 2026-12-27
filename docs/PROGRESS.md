@@ -5243,3 +5243,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - fitdata/roofs/surface.cjs に材質内の縦辺検査を追加。形状の生成後に実行予定。
 - 両枝で同じスクリプト。node --check と git diff --check を確認。高さ3.78 mより下、斜めの辺、別材質間は対象外。
+
+## 2026-12-28　Astra　短い冷房装置の開口と桟の間隔
+
+- astra/jr-roofs、jr_roof_ac.py。AU720とAU725で、桟の脚が開口の1 mm横にあり、一様1.22 mm丸めの模擬で縦辺の分割ずれを各10か所検出。幅18 mmの平地に立つ脚を16→13 mmに変更。上面幅6 mmと高さ6 mmを維持。
+- 外板6種類で未圧縮と0.61〜1.28 mmの9通りの一様丸めに照らし、長い辺の分割ずれ0。管などの付属部品を除く。GLB・実画面は未確認。
