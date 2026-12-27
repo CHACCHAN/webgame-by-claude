@@ -8,6 +8,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+import deck
 import hood_camera
 import measure
 import overhead
@@ -116,6 +117,7 @@ if __name__ == '__main__':
         '50000': save(50000, side_50000(), (700, 448, 350, 224), (1400, 896)),
         '80000': save(80000, front_80000(), (300, 120, 452.5-249, 301.5-93), (1200, 480)),
         '80000-canal': save('80000-canal', canal_80000(), (660, 264, 800-390, 600-200), (1320, 528)),
+        '80000-deck': save('80000-deck', deck.fit(estimate), (625, 250, 660-470, 440-120), (1250, 500)),
         '90000': save(90000, estimate(hood_camera.obj, hood_camera.uv, 207.5, 102, 150, 800),
                       (415, 204, 207.5, 102), (1245, 612)),
         '90000-wide': save('90000-wide', front_90000(True), (520, 208, 564.5-404, 376.5-69), (1040, 416)),

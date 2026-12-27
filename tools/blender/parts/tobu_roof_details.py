@@ -160,9 +160,9 @@ def radio(mm, ac, metal, z):
         strip(mm, ac, faces[0][i:i+2], faces[1][i:i+2], centre)
 
 
-def end_flashing(mm, mat, kind, height):
+def end_flashing(mm, mat, kind, height, half_width=1.4):
     """Folded weather cap at a gangway end. The lower edge meets the body."""
-    xs = sorted({s*x for x, h in RN._PROFILE if h > 3.49 for s in (-1, 1)})
+    xs = sorted({s*x for x, h in RN._PROFILE if h > 3.49 and x <= half_width for s in (-1, 1)})
     y = RN.roof_profile_y
     for s in ((-1,) if kind == 'cab' else (-1, 1)):
         for z, ref in ((9.686, 9.705), (9.705, 9.686)):
@@ -178,7 +178,7 @@ def fan(mm, mats, y, xs, z, radius, style):
     """
     AC, METAL, DARK = mats
     punched = style == '30000'
-    margin = 6 if punched else 4
+    margin = 6 if style in ('30000', '80000') else 4
     right = xs[-margin-1]
     quarter = xs[margin:-margin-1]
     edge = [(x, -right) for x in quarter]
@@ -240,7 +240,7 @@ def fan(mm, mats, y, xs, z, radius, style):
     for k in range(1-nx, nx):
         x = k*radius/nx
         half = math.sqrt(radius**2-x**2)
-        rib = (style == '90000' and k == 0) or (style == '80000' and k % 7 == 0)
+        rib = style != '50000' and k == 0
         h = y(x)+(.001 if rib else -.006)
         RN.beam(mm, AC if rib else 'tu_light', (x, h, z-half), (x, h, z+half),
                 .022 if rib else .006, .008 if rib else .005, caps=False)
@@ -248,6 +248,6 @@ def fan(mm, mats, y, xs, z, radius, style):
         u = k*radius/nz
         half = math.sqrt(radius**2-u**2)
         xx = subspan(xs, -half, half)
-        rib = style != '50000' and k % 6 == 0
+        rib = style != '50000' and k % (8 if style == '80000' else 6) == 0
         width = .017 if rib else .003
         ribbon(mm, AC if rib else METAL, y, xx, z+u-width, z+u+width, .006 if rib else -.003)

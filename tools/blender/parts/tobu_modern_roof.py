@@ -66,6 +66,8 @@ def _side(mm, style, s, w, length, top, base):
                 for j in range(21-i%2):
                     z = .79 + (j+.5*(i%2))*.080
                     D.slot(mm, DARK, x+s*.003, top-.029-i*.028, end*z, .050, .017)
+            for i in range(6):
+                D.slot(mm, DARK, x+s*.003, top-.022-i*.022, end*2.481, .049, .012)
         elif end == 1:
             # The folded side in the Tobu presentation has one punched
             # bank below the louvres. The other half of the lid is closed.
@@ -108,6 +110,53 @@ def _skirt_90000(mm, w, length, base):
             RN.cyl(mm, AC, (x, 3.68, a), (x+s*.009, 3.68, a), .008, seg=6, caps=(False, True))
 
 
+def _banks_80000(mm, y, xs, half, side, length):
+    """83504 and 83505: four rows of six short openings on each shoulder,
+    with a wide unbroken centre panel. Cut these through the outer sheet.
+    The depth of the recess and bevels are estimates.
+    """
+    outer = xs[-1]
+    panel = [side*x for x in D.subspan(xs, half, outer)]
+    cols = [(.464+i*.041, .489+i*.041) for i in range(6)]
+    rows = [(1.306+i*.257, 1.506+i*.257) for i in range(4)]
+    D.ribbon(mm, AC, y, panel, -rows[0][0], rows[0][0], 0)
+    for end in (-1, 1):
+        for j, (a, b) in enumerate(rows):
+            z0, z1 = end*a, end*b
+            to = rows[j+1][0] if j+1 < len(rows) else length
+            D.ribbon(mm, AC, y, panel, z1, end*to, 0)
+            # Fill only the material between openings. Each hole tapers into
+            # a dark floor, with inward-facing sides below the radiused lid.
+            start = half
+            for left, right in cols:
+                xx = [side*x for x in D.subspan(xs, start, left)]
+                D.ribbon(mm, AC, y, xx, z0, z1, 0)
+                start = right
+                x0, x1 = side*left, side*right
+                corners = [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+                rim = [(x, y(x), z) for x, z in corners]
+                well = [(x, y(x)-.019, z) for x in (x0+side*.004, x1-side*.004)
+                        for z in (z0+end*.005, z1-end*.005)]
+                well = [well[0], well[2], well[3], well[1]]
+                mm.face([mm.v(p) for p in well], DARK, ref=(0, 2, 0))
+                for k in range(4):
+                    p, q = rim[k-1], rim[k]
+                    ref = (p[0]+q[0]-(x0+x1)/2, (p[1]+q[1])/2-.01, p[2]+q[2]-(z0+z1)/2)
+                    mm.face([mm.v(v) for v in (p, q, well[k], well[k-1])], METAL, ref=ref)
+            xx = [side*x for x in D.subspan(xs, start, outer)]
+            D.ribbon(mm, AC, y, xx, z0, z1, 0)
+        # Narrow rows round the fold beside the large punched holes.
+        for x in (.808, .840):
+            xx = [side*u for u in D.subspan(xs, x-.006, x+.006)]
+            for j in range(19):
+                a = 1.212+j*.067
+                D.ribbon(mm, METAL, y, xx, end*a, end*(a+.043), .003)
+    D.ribbon(mm, METAL, y, [side*.734, side*.743], -length+.034, length-.034, .003)
+    for z in (-2.32, -1.84, -1.32, -.67, 0., .67, 1.32, 1.84, 2.32):
+        x = side*.766
+        RN.cyl(mm, METAL, (x, y(x)-.002, z), (x, y(x)+.009, z), .008, seg=6, caps=(False, True))
+
+
 def _central_ac(mm, style):
     w, length, top, drop = CASES[style]
     xs, y = D.barrel(w, top-.009, drop)  # allow for the standing seam
@@ -145,7 +194,8 @@ def _central_ac(mm, style):
             h = base+.033 if style == '90000' else roof_y(u)+.066
             RN.cyl(mm, METAL, (u, h, z), (u, h, z+s*.008), .011, seg=8, caps=(False, True))
         # Flange at the end plate, plus the join of the two service panels.
-        for at in (length-.185, .935 if style == '50000' else .075):
+        seam = {'50000': .935, '80000': 1.10, '90000': .075}[style]
+        for at in (length-.185, seam):
             ze = s*at
             # The upstand shades the joint at low angles.
             D.ribbon(mm, METAL, y, xs, ze-.010, ze+.010, .004)
@@ -156,7 +206,8 @@ def _central_ac(mm, style):
                 RN.cyl(mm, METAL, (x, y(x)-.002, ze+.021), (x, y(x)+.014, ze+.021),
                        .010, seg=8, caps=(False, True))
         # Rolled lower edge on the service cover and its two catches.
-        for at in ((-.98, .98) if style == '50000' else (-.147, .147)):
+        catch = {'50000': .98, '80000': 1.16, '90000': .147}[style]
+        for at in (-catch, catch):
             x = s*(w-.022)
             xx = D.subspan(xs, *sorted((x-.022, x+.022)))
             D.ribbon(mm, METAL, y, xx, at-.038, at+.038, .003)
@@ -168,16 +219,17 @@ def _central_ac(mm, style):
             xx = D.subspan(xs, *sorted((s*.700, s*.840)))
             D.ribbon(mm, METAL, y, xx, -.058, .058, .004)
             D.ribbon(mm, AC, y, xx, -.036, .016, .013)
-        # Two continuous outer shoulders beside the centre strip.
-        D.ribbon(mm, AC, y, xs[:5] if s < 0 else xs[-5:], -length, length, 0)
+        if style == '80000':
+            _banks_80000(mm, y, xs, xs[-7], s, length)
+        else:
+            D.ribbon(mm, AC, y, xs[:5] if s < 0 else xs[-5:], -length, length, 0)
     # 90000: one visible opening, four banks of eight shoulder louvres beside it
     # and an unbroken cover on the other side of the centre seam (Tobu slide 27).
-    # 51001: two smaller fans separated by a broad plain hatch. The
-    # 80000 is still estimated above the perforated side of the casing.
-    middle = xs[4:-4]
+    # 51001 and 83505: two fans separated by a broad plain hatch.
+    middle = xs[6:-6] if style == '80000' else xs[4:-4]
     span = middle[-1]
     fans, radius = {'50000': ((-1.416, 1.416), .355),
-                    '80000': ((-1.13, 1.13), .455),
+                    '80000': ((-1.82, 1.82), .410),
                     '90000': ((1.16,), .604)}[style]
     start = -length
     for z in fans:
@@ -198,15 +250,15 @@ def _central_ac(mm, style):
                         D.strip(mm, AC, [(a, y(a)+.003, t) for t in (za, zb)],
                                 [(b, y(b)+.016, t) for t in (za, zb)], (0, base, z))
             continue
-        inner, pitch = (.590, .034) if style == '80000' else (.630, .040)
-        bank, step = (.94, .477) if style == '80000' else (.84, .427)
+        if style == '80000':
+            continue
         for side in (-1, 1):
             for i in range(8):
-                x = side*(inner+i*pitch)
+                x = side*(.630+i*.040)
                 xx = D.subspan(xs, x-.011, x+.011)
                 for j in range(4):
-                    za = z-bank+j*step
-                    zb = za+step-.042
+                    za = z-.84+j*.427
+                    zb = za+.385
                     D.ribbon(mm, METAL, y, xx, za, zb, .004)
                     # Bright turned lip on the uphill edge.
                     u = x-side*.013
@@ -301,7 +353,15 @@ def roof(part, kind, style='50000', number=None):
     if style == '80000':
         # Its painted cantrail already includes the folded rain lip. There
         # is no additional silver extrusion over the blue in either view.
-        D.joints(mm, 't8_roof', METAL, -9.683, join if kind == 'cab' else 9.683, half_width=1.15)
+        front = join if kind == 'cab' else 9.683
+        D.joints(mm, 't8_roof', METAL, -9.683, front, half_width=1.215)
+        D.end_flashing(mm, 't8_roof', kind, .022, half_width=1.215)
+        for s in (-1, 1):
+            # 83505: a bright strip between the AC and the blue shoulder.
+            span = [s*u for u in (.900, .916, .982, .995)]
+            line = [(x, roof_y(x)+h) for x, h in zip(span, (-.002, .009, .009, -.002))]
+            D.strip(mm, AC, [(x, h, -9.614) for x, h in line],
+                    [(x, h, front-.059) for x, h in line], (s*.947, 3.59, 0))
     else:
         D.edges(mm, kind, 't'+style[0]+'_roof', AC, METAL, DARK, join, .010)
     first = len(mm.bm.verts)

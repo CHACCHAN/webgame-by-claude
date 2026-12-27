@@ -45,7 +45,7 @@ cameras = json.loads(Path(__file__).with_name('cameras.json').read_text())
 if series in ('30000', '50000'):
     views.update(overhead=None, cooler=None)
 if series == '80000':
-    views.update(canal=None)
+    views.update(canal=None, deck=None)
 if series == '90000':
     views.update(wide=None, narrow=None)
 for key in opts[1:] or views:

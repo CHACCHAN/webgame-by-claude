@@ -157,7 +157,7 @@ class Body(T50.Body80000And90000):
     FACE_UV = (-2.35, 2.35, 0.94, 3.72)
     # 81505: Future Blue continues around the cantrail right up to the
     # break of slope. The inner edge above the visible tangent is estimated.
-    CANTRAIL = 1.15
+    CANTRAIL = 1.215
 
     def __init__(self, kind):
         self.kind = kind
