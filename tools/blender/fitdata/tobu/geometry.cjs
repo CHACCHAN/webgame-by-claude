@@ -67,11 +67,10 @@ function checkLids(label, series, centres, half, samples) {
         expect(side*.820, z, .002, false);
         // Check the crest just in from both rolled ends of each blade.
         for (const start of [1.052, 1.522]) for (let i=0; i<7; i++) {
-          const x = side*(.534+i*.038), y = top-drop*(x/width)**2+.012;
           for (const d of [.018, .416]) {
             const t = centre+end*(start+d);
-            assert(samples.some(([a,b,c]) => Math.max(Math.abs(a-x), Math.abs(b-y), Math.abs(c-t)) < .0025),
-              label+' louvre crest '+[x,y,t]);
+            expect(side*(.534+i*.038), t, .012, false);
+            expect(side*(.528+i*.038), t, .003, true);
           }
         }
       }

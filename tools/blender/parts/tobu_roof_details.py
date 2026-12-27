@@ -98,8 +98,8 @@ def louvre_50000(mm, ac, y, centre, side, a, b):
     Carry the shaded return into the same sheet. Roll both ends down
     into the deck, rather than leaving separate strips above it.
     """
-    section = [(-.019, -.002, 0), (-.016, .003, .76), (-.010, .003, .92),
-               (-.008, .010, .70), (-.004, .012, .06), (.008, .009, 0),
+    section = [(-.019, -.002, 0), (-.016, .003, .68), (-.010, .003, .85),
+               (-.008, .010, .60), (-.004, .012, .06), (.008, .009, 0),
                (.019, -.002, 0)]
     along = math.copysign(.018, b-a)
     rows = []
