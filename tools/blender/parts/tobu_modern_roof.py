@@ -184,8 +184,9 @@ def _banks_80000(mm, y, xs, side, length, fans):
     rows = [(1.306+i*.257, 1.506+i*.257) for i in range(4)]
     rows = [(-b, -a) for a, b in reversed(rows)] + rows
     cols = [(.464+i*.041, .489+i*.041, rows) for i in range(6)]
-    D.perforated(mm, (AC, METAL, DARK), y, xs[-7:], side, cols, -length, length, lambda z: z, .019,
-                 [0]+[z+u for z in fans for u in (xs[6], xs[-7])])
+    # The central edge lies between the two fan panels in car order.
+    stops = sorted([0.] + [z+u for z in fans for u in (xs[6], xs[-7])])
+    D.perforated(mm, (AC, METAL, DARK), y, xs[-7:], side, cols, -length, length, lambda z: z, .019, stops)
     for end in (-1, 1):
         # Narrow rows round the fold beside the large punched holes.
         for x in (.808, .840):

@@ -170,6 +170,9 @@ def perforated(mm, mats, y, xs, side, columns, low, high, z, depth, adjacent=())
     # Keep each intervening strip continuous with every mouth on either
     # side. A single long quad here left black pinholes halfway across
     # 81505's lid in the game, in line with the columns of holes.
+    # join_rows advances only towards increasing stations. A point out
+    # of order folds the strip back onto itself along the centre panel.
+    assert all(a < b for a, b in zip([low, *adjacent], [*adjacent, high]))
     breaks = {xs[0]: adjacent}
     for left, right, rows in columns:
         breaks[left] = breaks[right] = [u for row in rows for u in row]
