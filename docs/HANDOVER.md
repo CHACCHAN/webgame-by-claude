@@ -67,18 +67,18 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 16:09 UTC 更新）
+### Astra の欄（12-27 16:12 UTC 更新）
 - **いま**: Astra、v3.9.0（3efc3496）から astra/tobu-roofs（.claude/worktrees/tobu-roofs、起点 fcba702b）。Opus 欄は統合前。main の既存 devcontainer.json 差分は保持。
 - **押さえているもの**: 枝の tools/blender/{tobu*.py,parts/tobu*roof*.py,parts/roof_{n1000,sheet}.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/,fitdata/roofs/{game.cjs,README.md,surface.cjs,motion.py,keep_normals.py}}、frontend/public/models/trains/tobu*.glb、docs/{PROGRESS.md,visuals/trains/09-tobu-roofs.jpg}、main の .devcontainer/data/review/{tobu,jr-roofs}/。
 - **環境**: 空き約4.4 GiB。今回限定の了承で tools/gate/run.sh の一時コピーを 共通1枠に変更。CPU 1150 / GPU 1600 MiBから撮影実測後に CPU 3000 / GPU 3900 MiB、余白1300 に引き上げ（/tmp/tobu-gate.sh、原本は不変）。
 - **確認**: Compose prepare=0、db/api/web healthy。health直とプロキシ・タイトル HTML 200、DB ok、3.9.0。Blender 5.2.3、Playwrightタイトルと90000ガレージ目視、実GPU未確認。
 - **東武**: fitdata/tobu/{README.md,ref/list.json}。20両30面と俯瞰等12視点（写真はGit外）。30000の3基・縦リブ、50000の端板・50050の換気箱、80000の角穴、90000の通風孔の向き等を修正。
-- **Opusへ**: 90000連結部の淡い横縞は影の影響。94777cee、夜明けedwards中WebGL 2、views.jsonのjoint。main .devcontainer/data/review/tobu/probe/90000/ のPNGでx365〜799 y445〜505の輝度標準偏差（0〜255）通常1.88、game.keyShadow.map=0で0.59、屋根のnormalScale=0で1.79。実GPU未確認。描画側は未変更。
-- **東武再出力**: 378b8342の21両、check.py・geometry.cjs通過。各1.347倍未満、最大28材質、屋根外1.857 mm内。4 mm間隔6048万点、穴・裏面・不整合なし。電車5ファイル46件合格。
+- **Opusへ**: 90000連結部の横縞は影の影響。94777cee、夜明けedwards中WebGL 2、views.jsonのjoint。輝度標準偏差1.88、game.keyShadow.map=0で0.59、normalScale=0で1.79。実GPU未確認。
+- **東武再出力**: 378b8342・69b04e39、21両check.py・geometry.cjs合格。各1.352倍未満、最大28材質、屋根外1.857 mm内。4 mm間隔6048万点、穴・裏面・縦辺の不整合なし。電車5ファイル46件合格。
 - **80000**: 4f0d25d1で肩の内端を4.9 cm下げ、接線は写真からの推定より約3.6 cm高い。
 - **比較**: 847cdb85に比較ページ、11656d56にoverview.py --game。撮り直す前の画像はmainの.devcontainer/data/review/tobu/0f739c84/に保全済み。
 - **撮影**: 5fdce6dcに写真なしのdocs/visuals/trains/09-tobu-roofs.jpg。Blender新旧各24枚、4シート目視済。
-- **共通検査**: 東武9c616f97、JR3624a85fでsurface.cjsに冷房装置の縦辺の分割の照合を追加。修正前の東武先頭で2256・68・436・290か所の不整合を検出。
+- **検査**: 共通surface.cjs。初稿の東武先頭で冷房装置の縦辺の分割不整合2256・68・436・290か所を検出。
 - **JRの続き**: 同じ第2章2番、E231・E233・209は別枝astra/jr-roofs（.claude/worktrees/jr-roofs、起点428e5313）。押さえるのは枝のtools/blender/{fitdata/{jr-roofs/,roofs/{surface.cjs,game.cjs,motion.py,keep_normals.py}},e231.py,e233.py,jr209.py,parts/{e231_roof,e231*body,e231_kinkou_build,e233_body,jr209_body,roof_sheet,jr_roof*}.py} とfrontend/public/models/trains/{e231*,e233*,jr209*}.glb、docs/{PROGRESS.md,visuals/trains/10-jr-roofs.jpg}。d8090e2bで側面27両の位置、ca97ebeaで俯瞰6視点（RMS 4.91〜9.23 px）。出典はfitdata/jr-roofs/。
 - **実ゲーム初稿**: ca4cc915で7編成の新旧56枚を確認、edwards夜明けWebGL 2中1920×1080・SwiftShader。WSL空き最小1714 MiB、OOMなし。
 - **JR**: cdeef92fで旧版18枚。a3149952・2ead0cf2で装置3種と11仕様、ff551e2eで6両の別の外板、332851efに比較出力。**Opusへ** E233の街の電車は採用時に**要焼き直し**。T37先頭客扉のzは約6.09 m（モデル6.96）、209の台車間隔は0番台13.3 m（モデル13.8）。屋根外は変更せず。
@@ -86,8 +86,8 @@ docker compose ps -a
 - **走行**: 霧降湖WebGL 2、東武cf1dd7fa・JRdae6934bの共通motion.pyで測点を修正。初稿48枚保存済み（0f739c84/motion）。30000の縦筋は輝度差中央値2、95%点7（0〜255）。90000の網は2・9。急曲線s620.916で47.48°、内側車端が重なる（ゲーム担当へ）。
 - **黒点**: 東武ecb66488・bcb20483、JR72b7d1a7。初稿で80000の蓋に暗点29個、全てが孔の辺の延長から0.5 px以内。走行10枚で50000計69・80000計230。parts/roof_sheet.pyのjoin_rowsで外板の辺の分割をそろえ、模擬で不整合0。
 - **画像維持**: 東武378b8342・JRd67ebacf。keep_normals.pyでv3.9.0の正面・側面法線を保持し、JSON.stringifyで指数表記も保持。東武の配信復元合格。
-- **50000再照合**: a29ca0d1、51001写真45。留具は中央から25.8 cm、桟は天板に沿わせ、軸を蓋の8 cm下に。guard2/guard3で3視点ずつ。桟と内縁の材質を分けたguard3を採用。
-- **次の一手**: 東武・JR共通のsurface.cjsで下の桟を網の線と区別。geometry.cjsの桟・留具・軸検査を加え50000の3編成を再出力、全7本を再検査。
+- **50000**: 写真45で桟を天板に沿わせ留め具は左右25.8 cm、軸は蓋の8 cm下。69b04e39で18基の復号後の桟と54留具を検査、網の上面同士は4.589 mm以上。JR8cca8e52に検査を同期。
+- **次の一手**: 69b04e39をBlenderで4系列6視点ずつ撮り直し、写真を含めた私用比較と自作のみの公開可能なシートを更新。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
