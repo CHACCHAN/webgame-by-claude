@@ -1,11 +1,12 @@
 """The three JR East cooler lengths. See fitdata/jr-roofs for stations, photos,
 AU726A dimensions and uncertainties. All in metres. Local +u points towards the
 perforated end on either side of the car centre. The top is punched sheet over
-a recessed dark chamber. The unseen machinery and fan blades are omitted.
+a recessed dark chamber. A single fan is visible on the screened variant.
 """
+import math
 from typing import NamedTuple
 
-from roof_n1000 import _Mesh, box, tube
+from roof_n1000 import _Mesh, box, lathe, tube
 
 SHEET, CAP, BOTTOM, STEEL = 'er_ac', 'er_light', 'er_dark', 'er_metal'
 
@@ -19,6 +20,7 @@ class Hood(NamedTuple):
     fields: tuple
     shoulder: tuple
     foot: float
+    slotted: bool = False
 
 
 # Half width and depth of the arch, joint, centre(s) of the punched
@@ -28,6 +30,78 @@ AU725 = Hood(3.30, 1.04, 4.0515, .249, -.110, (.73,), (.466, .863, -.028, 1.546)
 AU726 = Hood(4.092, 1.07, 4.0165, .259, .082, (.57, 1.416), (.478, .859, .160, 1.974), .0269)
 # On the higher E231 roof, use the same rise over the roof sheet.
 AU726_HIGH = AU726._replace(top=4.0515)
+
+
+# The two narrow banks in the long cover and the round holes of the
+# short one are grouped by their visible housing, not the machinery inside.
+SLOTS_LONG = AU726._replace(length=4.10, joint=0., shoulder=(.482, .899, .053, 1.971), slotted=True)
+SLOTS_SHORT = AU725._replace(fields=(.779,), shoulder=(.457, .876, .071, 1.541), slotted=True)
+
+
+def slots_around_vents(hood):
+    """k15, k48, k114, s1034, h1100: two banks of fifteen columns.
+    B42's motor car: three, seven, seven, three. Their heights across
+    the arch and the thickness of the dividing lands are estimates.
+    """
+    left, right, first, last = hood.shoulder
+    short = len(hood.fields) == 1
+    counts = [3, 7, 7, 3] if short else [15, 15]
+    step = (last-first-(len(counts)-1)*.024)/sum(counts)
+    slots = []
+    a = first
+    for n in counts:
+        for i in range(n):
+            slots.append((a+.007, a+step-.007))
+            a += step
+        a += .024
+    columns = 8 if short else 10
+    width = (right-left)/columns
+    for j in range(columns):
+        x = left+width*j
+        yield x+.004, x+width-.004, slots
+
+
+def short_opening(x):
+    """Half width across +u of the clipped fan window in 231-4."""
+    return .404-max(0., abs(x)-.302)
+
+
+def screen(mm, hood, z, crown, quad):
+    """Single fan visible through the dark guard in 231-4. Blade shape,
+    pitch and the coarse wire spacing are estimates. Both sets of wires
+    follow the arch. Keep the cross wires clear after quantisation.
+    """
+    u = hood.fields[0]
+    y = crown(0)
+    for x in (-.394, .394):
+        lo, hi = u-short_opening(x), u+short_opening(x)
+        quad(STEEL, [(x, crown(x), z(lo)), (x, crown(x), z(hi)),
+                     (x, y-.167, z(hi)), (x, y-.167, z(lo))], (2*x, y-.08, z(u)))
+    def blade(a, radius, rise):
+        return radius*math.cos(a), y+rise, z(u+radius*math.sin(a))
+    for k in range(4):
+        a = math.pi*k/2
+        for i in range(4):
+            r0 = .074+i*.072
+            r1 = r0+.072
+            def path(r, side):
+                return blade(a+.38*(r/.36)**2+.36*side, r, -.084-side*.016)
+            quad(SHEET, [path(r0, -1), path(r1, -1), path(r1, 1), path(r0, 1)], (0, y-.34, z(u)), True)
+    lathe(mm, STEEL, (0, y-.17, z(u)), (0, 1, 0),
+          [(.091, 0), (.091, .096), (.07, .104), (.045, .104), (.037, .107), (0, .107)],
+          seg=16, cap0=False)
+    # The two bars across the opening sit beneath the wire guard.
+    for d in (-1, 1):
+        tube(mm, STEEL, [(x, crown(x)-.040, z(u+.173*d)) for x in (-.399, -.2, 0, .2, .399)],
+             .010, seg=6, caps=(False, False))
+    for i in range(-15, 16):
+        x = i*.025
+        du = short_opening(x)+.004
+        tube(mm, STEEL, [(x, crown(x)-.009, z(u+a*du)) for a in (-1, 1)],
+             .0029, seg=4, caps=(False, False))
+        b = .398-max(0., abs(x)-.312)
+        tube(mm, STEEL, [(a, crown(a)-.018, z(u+x)) for a in (-b, -.67*b, -.33*b, 0, .33*b, .67*b, b)],
+             .0029, seg=4, caps=(False, False))
 
 
 def stepped(hood):
@@ -97,7 +171,16 @@ def shoulder(hood):
         start = end
 
 
-def side_slots(hood, lower):
+def side_slots(hood, lower, row=0):
+    if hood.slotted:
+        if lower:
+            span = hood.length/2
+            count = 19 if len(hood.fields) == 2 else 14
+            step = (span-.21)/count
+            for i in range(count-(row%2)):
+                start = .125+(i+(row%2)*.5)*step
+                yield start+.14*step, start+.86*step
+        return
     # E231-0 near the hatch: four at the plain end, then three,
     # seven and five on the perforated half. See 231-1 and 231b-17.
     if len(hood.fields) == 2:
@@ -121,6 +204,7 @@ def build(part, roof, hood, zc, direction):
     mm = _Mesh(part)
     half, length = hood.half, hood.length/2
     rim = hood.shoulder[1]+.026
+    window = hood == SLOTS_SHORT
     assert direction in (-1, 1) and rim < half-.080
 
     def z(u):
@@ -160,9 +244,50 @@ def build(part, roof, hood, zc, direction):
             quad(material, [point(a, lo, h), point(a, hi, h), point(b, hi, h), point(b, lo, h)],
                  point(mid, (lo+hi)/2, h-.04), smooth=not slots and h == 0)
 
+        if point is skin and window and abs(mid) < .394:
+            def limit(x, sign):
+                return hood.fields[0] + sign*short_opening(x)
+            for sign in (-1, 1):
+                ua, ub = limit(a, sign), limit(b, sign)
+                # The external panels, the folded reveal and the inner tub.
+                ref = point(mid, sign*length, -.08)
+                quad(mat, [point(a, ua), point(b, ub), point(b, sign*length), point(a, sign*length)], ref, True)
+                quad(STEEL, [point(a, ua), point(b, ub), (b, crown(0)-.167, z(ub)), (a, crown(0)-.167, z(ua))],
+                     point(mid, sign*length, -.1))
+            quad(BOTTOM, [(x, crown(0)-.167, z(limit(x, sign)))
+                          for x, sign in ((a, -1), (b, -1), (b, 1), (a, 1))], point(mid, 0, -.3))
+            return
+
+        def oval(lo, hi):
+            # Round punches in 231-4. Join the corners of the surrounding
+            # cell to an octagonal lip with a 6 mm return inside.
+            span = (hi-lo)/2
+            centre = (hi+lo)/2
+            cuts, rim, inside = [], [], []
+            for i in range(8):
+                t = i*math.pi/4
+                c, s = math.cos(t), math.sin(t)
+                x, u = mid+(b-a)*.465*c, centre+span*.93*s
+                cuts.append(point(b if c>.1 else a if c<-.1 else mid,
+                                  hi if s>.1 else lo if s<-.1 else centre))
+                rim.append(point(x, u))
+                inside.append(point(x, u, -.006))
+            for i in range(8):
+                # Do not put a vertex on two identical edges when c or
+                # s is ±1. Keep a thin land even on the axes.
+                quad(mat, [cuts[i-1], cuts[i], rim[i], rim[i-1]], point(mid, centre, -.06))
+                rx, ry, rz = rim[i]
+                sx, sy, sz = rim[i-1]
+                cx, cy, cz = point(mid, centre, .003)
+                quad(mat, [rim[i-1], rim[i], inside[i], inside[i-1]], (rx+sx-cx, ry+sy-cy, rz+sz-cz))
+
         start = -length
         for lo, hi in slots:
             tile(start, lo, 0, mat)
+            if window and point is skin:
+                oval(lo, hi)
+                start = hi
+                continue
             for x, other in ((a, b), (b, a)):
                 quad(mat, [point(x, lo, 0), point(x, hi, 0), point(x, hi, -.006), point(x, lo, -.006)],
                      point(2*x-other, (lo+hi)/2, -.003))
@@ -199,14 +324,18 @@ def build(part, roof, hood, zc, direction):
         return spans
 
     def arch_material(x):
-        return CAP if abs(x) >= rim and hood != AU720 else SHEET
+        return CAP if abs(x) >= rim and hood != AU720 and not hood.slotted else SHEET
 
-    files = [*stepped(hood), *shoulder(hood)]
+    files = [] if window else list(stepped(hood))
+    files.extend(slots_around_vents(hood) if hood.slotted else shoulder(hood))
     width = half-rim-.028
-    for i in range(2):
+    for i in (() if hood.slotted else (0, 1)):
         x = rim+width*(.08+.49*i)
         files.append((x, x+width*.31, list(side_slots(hood, False))))
     edges = [rim, half-.025, half-.012, half-.005, half]
+    if window:
+        edges = [.302, .394] + edges
+        screen(mm, hood, z, crown, quad)
     spans = panel(skin, files+[(-b, -a, cuts) for a, b, cuts in files],
                   [-x for x in edges[::-1]]+[0]+edges, arch_material)
     # The centre seam and two turned ends. A folded hem stands clear of
@@ -237,9 +366,10 @@ def build(part, roof, hood, zc, direction):
             return ((half+h)*d, y, z(u))
 
         h0 = floor(half)
-        dy = (crown(half)-h0)/4.1
-        assert dy >= .020
-        rows = [(h0+dy*(i+.7), h0+dy*(i+1.27), list(side_slots(hood, True))) for i in range(3)]
+        count = 4 if hood.slotted else 3
+        dy = (crown(half)-h0)/(count+1.1)
+        assert dy >= .018
+        rows = [(h0+dy*(i+.7), h0+dy*(i+1.27), list(side_slots(hood, True, i))) for i in range(count)]
         panel(wall, rows, [h0, crown(half)], lambda y: arch_material(half))
         x = d*(half-.020)
         za, zb = z(-length+.019), z(length-.019)
@@ -250,7 +380,8 @@ def build(part, roof, hood, zc, direction):
                    wall(h0, -length, -.036)], wall(h0+.04, 0))
 
         # Three stamped transverse ribs in each end plate.
-        for y, span in [(.080, .794), (.169, .686), (.255, .506)]:
+        beads = [(.080, .794), (.169, .686), (.255, .506)]
+        for y, span in (beads[:2] if hood.slotted else beads):
             span *= half
             h = floor(0)+y
             assert h+.012 < crown(span)
@@ -280,6 +411,8 @@ def build(part, roof, hood, zc, direction):
 
     # The single-field cover has three beads. The outer two fit between
     # the seventh and eighth files. The double cover has one on centre.
+    if window:
+        return mm.tris
     xs = [0.]
     if len(hood.fields) == 1:
         gap = .199 if hood == AU720 else .2136

@@ -58,7 +58,12 @@ function profile(series, car, id) {
   const motor = car === 1, direction = motor ? 1 : -1;
   const old = series === 'jr209', wide = series === 'e233';
   const long = wide || /-(kinkou|tozai)$/.test(id);
-  const unit = long ? { ...coolers.long, top: wide ? 4.0165 : 4.0515 } : old ? coolers.old : coolers.short;
+  const window = id === 'e231-sobu' && motor;
+  const slots = (id === 'e231-kinkou' && !motor) || (motor && ['e231-tozai', 'e233-keihin'].includes(id)) ||
+    (id === 'e233-saikyo' && car === 0);
+  const unit = long ? { ...coolers.long, top: wide ? 4.0165 : 4.0515 } :
+    window ? { ...coolers.short, low: .037, shoulder: 160 } : old ? coolers.old : coolers.short;
+  if (slots) Object.assign(unit, { length: 4.10, low: .033, shoulder: 300 });
   const pitch = wide ? .081 : old ? .070 : .076;
   const centre = direction*(long ? .81 : old ? .40 : motor ? .44 : .46);
   const ends = [centre-unit.length/2, centre+unit.length/2];
@@ -94,11 +99,22 @@ function profile(series, car, id) {
         }
       }
       const count = (x1, x2, sign) => openings(scan, centre, direction, unit, x1, x2, unit.low, unit.length/2-.048, sign);
-      for (const sign of [-1,1]) {
-        assert.equal(count(0, .444, sign), unit.vents, label+' central slots '+sign);
-        assert.equal(count(.448, old ? .842 : .878, sign), unit.shoulder, label+' shoulder slots '+sign);
+      if (window) {
+        // Through the single screen check the blades and the open space
+        // behind them. The wire crossings are not individual sheet punches.
+        let open = 0, blades = 0;
+        for (let x=-70; x<=70; x++) for (let j=-70; j<=70; j++) {
+          const depth = unit.top-.008 - scan.heightAt(x*scan.step, centre+.779+j*scan.step);
+          if (depth>.14) open++;
+          if (depth>.06 && depth<.11) blades++;
+        }
+        assert(open > 800 && blades > 800, label+' screened fan '+[open,blades]);
       }
-      return 2*(unit.vents+unit.shoulder);
+      for (const sign of [-1,1]) {
+        if (!window) assert.equal(count(0, .444, sign), unit.vents, label+' central slots '+sign);
+        assert.equal(count(.448, slots ? .917 : old ? .842 : .878, sign), unit.shoulder, label+' shoulder slots '+sign);
+      }
+      return 2*((window ? 0 : unit.vents)+unit.shoulder);
     }
   };
 }

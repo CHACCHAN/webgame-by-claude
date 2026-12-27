@@ -563,6 +563,13 @@ def roof_set(part, cab, variant, end, cab_join, panto, flip=False):
         flare_pos, aerials = (.48, 8.36), [(-.57, 8.36)]
         boxes = case(-7.86, 7.85)
 
+    # See fitdata/jr-roofs for the six different perforated casings
+    # visible in the side views. The two cabs can also differ.
+    if (variant == 'kinkou' and cab) or (variant in ('tozai', 'keihin') and not cab) or (
+            variant == 'saikyo' and cab and not flip):
+        hood = COOL.SLOTS_LONG._replace(top=hood.top)
+    if variant == 'sobu' and not cab:
+        hood = COOL.SLOTS_SHORT
     n = COOL.build(part, roof_profile_y, hood, zc, -1 if cab else 1)
     gaps = [(zc-hood.length/2-.13, zc+hood.length/2+.13)]
     pads = []

@@ -5191,3 +5191,11 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
   深くなった通風孔を個別に数える。模擬面の4方向で深さ21 mmの2穴を識別、7 mmの浅い模様は数えず、
   40 mm下まで面がない場合は検出。実際のGLBの検査はこれから。
 - 東武の枝と同じ `fitdata/roofs/game.cjs` で走行も比較できるようにした。構文確認のみ。
+
+## 2026-12-27　Astra　JRの編成内で異なる外板の推定
+
+- 側面27枚を装置の位置で切り出して比較。B42中間のみ3・7・7・3列の丸穴と1か所の網、K-01両先頭・
+  K4中間・サイ103中間・ハエ110先頭に15列×2の縦穴と千鳥の裾を追加。幅1,200 pxでの測定位置を
+  `fitdata/jr-roofs/README.md` に残した。30列で約1.9 m。記号の断定は避けた。
+- `parts/jr_roof_ac.py` の形状計算を各仕様で実行し、検査用JavaScriptの構文を確認。実際のBlenderの
+  メッシュ、GLBの開口数、網の見え方、目方は未確認。
