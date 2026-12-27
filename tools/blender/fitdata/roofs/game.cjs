@@ -55,7 +55,8 @@ function capturePose(view) {
     g.camera.updateProjectionMatrix();
   }
   const { width, height } = g.renderer.domElement;
-  return { pos: pos.toArray(), turn, s: g.player.proj.s, backend: g.renderer.backend.constructor.name,
+  return { pos: pos.toArray(), turn, s: g.player.proj.s, backend: g.renderer.backend.isWebGLBackend ? 'WebGLBackend' :
+    g.renderer.backend.isWebGPUBackend ? 'WebGPUBackend' : g.renderer.backend.constructor.name,
     width, height, bogies: info.bogies, length: info.carLength };
 }
 
@@ -112,7 +113,8 @@ function inspectionCamera({ from, at, fov = 66, matrix: expected }) {
     throw Error('Inspection camera missed its target or changed lens');
   if (expected && matrix.some((x, i) => Math.abs(x - expected[i]) > 1e-6))
     throw Error('Inspection camera moved during capture');
-  return { fov: camera.fov, matrix, backend: g.renderer.backend.constructor.name };
+  return { fov: camera.fov, matrix, backend: g.renderer.backend.isWebGLBackend ? 'WebGLBackend' :
+    g.renderer.backend.isWebGPUBackend ? 'WebGPUBackend' : g.renderer.backend.constructor.name };
 }
 
 async function stills(page, out, id, software, settings) {
@@ -154,8 +156,14 @@ async function run(out, ids) {
   if (!ids.every(id => /^[a-z][a-z0-9]+(-[a-z0-9]+)?$/.test(id))) throw Error('Expected train ids');
   fs.mkdirSync(out, { recursive: true });
   process.env.API_PROXY = 'http://127.0.0.1:9';
-  const { createServer } = await import(lib.resolve('vite'));
-  const server = await createServer({
+  // A separate build keeps the module transformer out of the browser
+  // measurement. bundle.ts links to the same source models as the dev server.
+  const built = process.env.ROOF_BUNDLE;
+  const { createServer, preview } = await import(lib.resolve('vite'));
+  const server = built ? await preview({
+    root, configFile: false, logLevel: 'error', build: { outDir: path.resolve(built) },
+    preview: { host: '127.0.0.1', port: 0 },
+  }) : await createServer({
     root, cacheDir: path.resolve(out, 'vite-cache'), logLevel: 'error',
     server: { host: '127.0.0.1', port: 0, hmr: false, watch: null,
       fs: { allow: [root, fs.realpathSync(path.join(root, 'node_modules'))] } },
@@ -163,7 +171,7 @@ async function run(out, ids) {
   let browser;
   const fail = msg => { console.error(String(msg).slice(0, 400)); process.exitCode = 1; };
   try {
-    await server.listen();
+    if (!built) await server.listen();
     const args = software ? [
       '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage',
     ] : [
@@ -191,13 +199,13 @@ async function run(out, ids) {
     await page.waitForFunction(() => window.__game?.phase === 'attract', null, { timeout: 240000 });
     await page.addStyleTag({ content: '.overlay,.hud,.touch-controls,.grains,.fs-toggle{display:none!important}' });
     for (const id of ids) {
-      const request = await page.evaluate(async id => {
+      const request = await page.evaluate(async ({id, palette}) => {
         const [carId, variant] = id.split('-');
         const g = window.__game;
         let color;
         if (variant) {
           // Use the garage palette from this same Vite preview.
-          const { TRAIN_INFO } = await import('/src/game/vehicle/trains.ts');
+          const { TRAIN_INFO } = await import(palette);
           const line = TRAIN_INFO[carId].liveries.find(l => l.variant === variant);
           if (!line) throw Error('Unknown train livery: '+id);
           color = line.swatch || line.band;
@@ -208,7 +216,7 @@ async function run(out, ids) {
         g.setPaused(false);
         g.startRace({ mode: 'time_attack', carId, color });
         return {carId, color};
-      }, id);
+      }, { id, palette: built ? '/lines.js' : '/src/game/vehicle/trains.ts' });
       await page.waitForFunction(({carId, color}) => {
         const g = window.__game;
         if (g.player?.sim.spec.id !== carId || g.config?.color !== color) return false;
