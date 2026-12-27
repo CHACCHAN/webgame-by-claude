@@ -118,6 +118,40 @@ def comparison(old, new, output):
     page.save(output)
 
 
+# On the nearest transverse joint in chase, the vertical return on the
+# camera side can darken an isolated row by tens of grey levels. Look
+# 2..6 rows below the crease, between the fasteners, on both chase paths.
+# Mark only local dips below BOTH neighbours, not a dark slope.
+RETURNS = {'30000': -5.105, '50000': -2.685, '80000': -2.435, '90000': -3.185}
+
+
+def return_dips(image, series, view, cameras):
+    u, v = project(series, RETURNS[series], view, cameras)
+    order = np.argsort(u)
+    u, v = u[order], v[order]
+    cols = np.arange(int(np.ceil(u[0])), int(u[-1]))
+    y = np.interp(cols+.5, u, v).astype(int)
+    assert y.min() >= 0 and y.max()+7 < image.shape[0]
+    bands = image[y[:, None]+np.arange(1, 8), cols[:, None]]
+    contrast = np.minimum(bands[:, :-2], bands[:, 2:])-bands[:, 1:-1]
+    return np.maximum(0, contrast.max(1))
+
+
+def check_returns(path):
+    print(path, 'series view Z columns dips>15 P95 max')
+    for series, z in RETURNS.items():
+        data = json.loads((path/series/'edwards-dawn.json').read_text())
+        assert data['id'] == 'tobu'+series
+        for view in ('chase', 'offset'):
+            assert data['cameras'][view]['fov'] == 66
+            with Image.open(path/series/f'edwards-dawn-{view}.jpg') as source:
+                assert source.size == (1920, 1080)
+                image = np.asarray(source.convert('L'), dtype=np.float32)
+            dips = return_dips(image, series, view, data['cameras'])
+            print(series, view, z, dips.size, int((dips > 15).sum()),
+                  round(float(np.percentile(dips, 95)), 1), int(dips.max()))
+
+
 def measure(path, narrow=False, nominal=False):
     print(path, 'series view Z columns visible(%) longest_gap(px) median std')
     for series, (_, _, _, joints) in LIDS.items():
@@ -149,12 +183,18 @@ if __name__ == '__main__':
     parser.add_argument('path', nargs='+', type=Path)
     parser.add_argument('--narrow', action='store_true', help='90000 before 230 mm spacing (69b04e39)')
     parser.add_argument('--nominal', action='store_true', help='assume 66 degrees and zero roll')
+    parser.add_argument('--returns', action='store_true', help='check the camera-side return of each fold')
     parser.add_argument('--compare', type=Path, help='save a sheet for two paths, 69b04e39 then current')
     args = parser.parse_args()
     if args.compare:
-        if len(args.path) != 2 or args.narrow or args.nominal:
+        if len(args.path) != 2 or args.returns or args.narrow or args.nominal:
             parser.error('use --compare OUTPUT.png OLD_DIR NEW_DIR')
         comparison(*args.path, args.compare)
+    elif args.returns:
+        if args.narrow or args.nominal:
+            parser.error('use --returns with recorded 66 degree poses')
+        for path in args.path:
+            check_returns(path)
     else:
         for path in args.path:
             measure(path, args.narrow, args.nominal)

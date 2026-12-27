@@ -50,8 +50,10 @@ def cover_joint(mm, ac, y, xs, z, compact=False):
     """
     if compact:
         # 30000: the last joint is only 26 mm in from the end.
-        profile = [(-.024, -.002, 0), (-.024, .004, 0), (-.004, .004, .80),
-                   (.004, .004, .80), (.018, .006, .05), (.024, .004, 0), (.024, -.002, 0)]
+        # Roll back into the cover. A vertical 4 mm edge catches one
+        # pixel every few columns below the crease in the chase view.
+        profile = [(-.024, -.002, 0), (-.014, .004, 0), (-.004, .004, .80),
+                   (.004, .004, .80), (.018, .006, .05), (.024, -.002, 0)]
     else:
         profile = [(-.035, -.002, 0), (-.035, .004, 0), (-.006, .004, .78),
                    (.003, .004, .84), (.017, .009, .08), (.031, .009, 0),
@@ -60,7 +62,7 @@ def cover_joint(mm, ac, y, xs, z, compact=False):
             for dz, lift, shade in profile]
     for i, (a, b) in enumerate(zip(rows, rows[1:])):
         for j in range(1, len(xs)):
-            mm.face([a[j-1], a[j], b[j], b[j-1]], ac, smooth=0 < i < len(rows)-2, ref=(0, 3.5, z))
+            mm.face([a[j-1], a[j], b[j], b[j-1]], ac, smooth=compact or 0 < i < len(rows)-2, ref=(0, 3.5, z))
     for end in (0, -1):
         mm.face([row[end] for row in rows], ac, ref=(0, 3.5, z))
 
