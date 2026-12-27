@@ -516,7 +516,9 @@ def fan(mm, mats, y, xs, z, radius, style):
     # finish there caught the sky as a white arc. Keep it on the deck,
     # but use the existing brushed finishes inside. The actual finish
     # is uncertain. Compare fitdata/tobu/fans.py and guard-pixels.cjs.
-    lining_mat = {'30000': 'tu_body', '50000': 'tu_light',
+    # On the 50000 keep the silver lip between the two bands. Below
+    # it the same broad highlight as above ran over the darker blades.
+    lining_mat = {'30000': 'tu_body', '50000': 'tu_body',
                   '80000': 't8_plate', '90000': 't9_plate'}[style]
     lining(prev, ring(well, 0, True), lining_mat)
     # 83505: light is visible through the long slots even on the side

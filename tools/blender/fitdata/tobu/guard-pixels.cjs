@@ -91,7 +91,7 @@ async function inspect(base, camera, view, tris) {
 }
 
 // Sample actual pixel centres for each well. Include the dark pixels too.
-async function wall(base, camera, view, tris, region) {
+async function wall(base, camera, view, tris, region, band = view) {
   const { Matrix4, Ray, Vector3 } = await three;
   const {data, info} = await sharp(base+'-'+view+'.jpg').removeAlpha().raw().toBuffer({resolveWithObject:true});
   assert.deepEqual([info.width, info.height, info.channels], [1920, 1080, 3]);
@@ -122,7 +122,7 @@ async function wall(base, camera, view, tris, region) {
   }
   for (const [label, pixels] of groups) {
     const mean = pixels.reduce((a,b)=>a+b)/pixels.length;
-    console.log(view, label, 'pixels', pixels.length, 'mean', mean.toFixed(1));
+    console.log(band, label, 'pixels', pixels.length, 'mean', mean.toFixed(1));
   }
   assert(groups.size > 1 && !groups.has('none'));
 }
@@ -140,5 +140,14 @@ async function wall(base, camera, view, tris, region) {
   for (const view of ['chase','offset']) {
     if (key === 'tobu80000') await inspect(base, cameras[view], view, tris);
     await wall(base, cameras[view], view, tris, region);
+    if (key === 'tobu50000') {
+      // The bright flange separates two bands of liner on 51001.
+      // Keep the lower wall distinct from the guard and the silver lip.
+      for (const side of [-1, 1]) {
+        const tag = side > 0 ? 'far-inner' : 'near-inner';
+        const [lo, hi] = side > 0 ? [.060, .175] : [-.175, -.060];
+        await wall(base, cameras[view], view, tris, { ...region, lo, hi }, view+' '+tag);
+      }
+    }
   }
 })();
