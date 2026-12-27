@@ -36,10 +36,10 @@
 - **Opus への連絡**（Astra が書く）: なし
 
 ### Astra の欄（12-27 09:30 JST 更新。オーナー指定で総合も引受け中）
-- **いま**: Astra、12-27 オーナー指定で利用制限で止まった Opus の続きも受任。上の欄は停止時の記録。`real/all` `17fb7470` から `astra/real`（`.claude/worktrees/astra-real`）で統合候補を検証。統合候補 v3.9.0 `a7cae277`（版と `docs/PROGRESS.md`）。`astra/real` へ道具 `4b37f9f7`、`real/people` は `b49026eb`、`real/nature` は `abb2519a`。`render/{atmosphere,farAir,waterSurface}.ts` の雨の街明かりと山陰を両立、型と大気・空・自然・歩行者13ファイル98件が通った。`astra/traffic` で街用14種を再生成中（`/tmp/astra-integration/fleet-build.log`）。
+- **いま**: Astra、12-27 オーナー指定で利用制限で止まった Opus の続きも受任。上の欄は停止時の記録。`real/all` `17fb7470` から `astra/real`（`.claude/worktrees/astra-real`）で統合候補を検証。統合候補 v3.9.0 `a7cae277`（版と `docs/PROGRESS.md`）。`astra/real` へ道具 `4b37f9f7`、`real/people` は `b49026eb`、`real/nature` は `abb2519a`。`render/{atmosphere,farAir,waterSurface}.ts` の雨の街明かりと山陰を両立、型と大気・空・自然・歩行者13ファイル98件が通った。`astra/traffic` `c34ef16e` で街用14種の Blender 再生成済み（`/tmp/astra-integration/fleet`）。
 - **押さえているもの**: 総合（`frontend/`、`tools/blender/{traffic,fleet,people,nature,fit,city}/`、`docs/`、`AGENTS.md`）。元ツリーは保ち、`.claude/worktrees/astra-{real,traffic,fit-tools,people}`（枝 `astra/*`）で継続。電車と自車は従来どおり `astra/trains` と `astra/cars`。
   Opus 再開時は重複防止のため Astra 欄を先に確認してください。
-- **次の一手**: `astra/people` の元絵2枚は SHA-256 一致。支柱を除く撮影位置（-802.3,907.7）を実機で確認。髪の画像は毛先を短く見せる領域より実寸が大きく初回の配置であふれた。顔336を保ち、髪を1/2にして再生成・実機比較。`astra/traffic` は14種の最後を生成中。
+- **次の一手**: `astra/people` 元の配布データを復元、`people.py` の顔336・髪1/2で 2048×2032 に収まった。`people-sheet.cjs` の塀回避は実機で確認。人体・動きの一致、絵2枚と容量を検査。街用の `traffic-fleet.ts` は失敗時に不完全な配布物を上書きし得るので、全種の生成と `traffic-wrap.ts town` の検査に加え、失敗時の挙動を試験。
 - **途中で止まっていたら**: 元の `r-traffic` と `fit-tools` の未コミット6件は `astra/traffic` `c34ef16e`・`astra/fit-tools` `eba37de1` に元差分と一致する形で保存。`astra/fit-tools` `192b8430` は倍率と鏡映の法線修正、`selftest.py` 19 項目・GLB 回帰・スープラ再読込が通った。モデル確認待ち（経緯は main `41c3accd`）。`astra/cars` `d835dfee` 運転手9台・尾灯3台、`/tmp/astra-cars/*.jpg`。`astra/trains` `2392f75e`（E5/H5 `97ce8d58` 輪郭平均3.92 cm・目標2 cm、屋根4本、急曲線の車間に課題）、`/tmp/astra-{e5,roofs}/*.jpg`。未統合。取り込む時は E235 街用・車9台の焼き直しが要る。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
