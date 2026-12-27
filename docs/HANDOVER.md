@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 18:35 UTC 更新）
+### Astra の欄（12-27 18:38 UTC 更新）
 - **担当**: Astra、main v3.9.0（3efc3496）。Opus欄は統合前。既存devcontainer.json差分を保持。枝はastra/tobu-roofs（起点fcba702b）・astra/jr-roofs（428e5313）、各.claude/worktrees/の同名末尾。モデルは絵の承認待ち、mainには入れない。
 - **両枝**: tools/blender/parts/roof_sheet.py・fitdata/roofs/{game.cjs,loaded.cjs,README.md,views.json,motion.py,review.html,check-review.js,surface.cjs,keep_normals.py}、各枝のdocs/PROGRESS.md。写真とログはmainの.devcontainer/data/review/{tobu,jr-roofs}/（Git外）。
 - **東武**: tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}・frontend/public/models/trains/tobu*.glb・docs/visuals/trains/09-tobu-roofs.jpg。
@@ -81,8 +81,9 @@ docker compose ps -a
 - **JR**: cdeef92fで旧版18枚。a3149952・2ead0cf2で装置3種と11仕様、ff551e2eで6両の別の外板、332851efに比較出力。e81b2f38で車端断面を2円弧、3b431996で209の千鳥穴、1b7fa24dで京葉線のリブを5本3群とした。Blender・配信前。**Opusへ** E233の街の電車は採用時に**要焼き直し**。T37先頭客扉のzは約6.09 m（モデル6.96）、209の台車間隔は0番台13.3 m（モデル13.8）。屋根外は変更せず。
 - **共通**: 東武181cbf53・JR76c552acの10ファイル一致。game.cjs --stillsで上下66°固定・車体追従、投影と3両の三角形数・表示器をGLBと照合。keep_normals.pyで材質と画像も確認。各画像置場のreview-final.shは全画像確定後に実行。
 - **撮影手順**: tobu/fixed.sh finalは候補、middleは69b04e39/trainsの読取専用マウント、baseはmainのfrontend。game-*/各4視点とedwards-dawn.json、{final,middle,base}{番号}.log・*-stills-memory.csvを検査。
-- **進行中**: 18:32 UTCから東武7編成の最終候補28枚（tobu/cab-final.state）を撮影中。90000の4視点は投影・3両の三角形数・表示器・寸法とも一致。
-- **次の一手**: 撮影中にfitdata/tobu/の51001-45・28などで、初期50050型の非常換気装置と51xxxの低いカバーを再検討。実車側面で求めた前後位置と独立に外形を確認し、50050型の照合画像を追加する。
+- **進行中**: 18:32 UTCから東武7編成の最終候補28枚（tobu/cab-final.state）を撮影中。90000・80000の各4視点は投影・3両の三角形数・表示器・寸法とも一致。
+- **追加照合**: 51001-45・46・47の非常換気装置は下がすぼまり端板留め具4個、現候補の50050型は側板垂直・留め具5個。初期50050型の57054.jpg（The RW place、Wikimedia Commons）側面で2列の通風口を再確認。50052.jpgは低すぎて屋根が見えない。
+- **次の一手**: 東武fitdata/tobu/{ventilator.py,ref/list.json,README.md}で幅・高さと通風口を写真から推定、対応する額縁と側板だけ修正。現行の撮影は止めない。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
