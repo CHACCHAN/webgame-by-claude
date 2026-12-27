@@ -462,6 +462,7 @@ def fan(mm, mats, y, xs, z, radius, style):
     # the blades. Its actual finish is unknown (guard80000.py).
     backing = AC if style == '80000' else DARK
     RN.disc(mm, backing, (0, floor, z), (0, 1, 0), max(well, radius), seg=64)
+    blade_mat = {'50000': DARK, '80000': AC}.get(style, 'tu_light')
     for k in range(7):
         angle = 2*math.pi*k/7
         blade = [(.14, 0, .05), (.77, .23, .075), (.94, .14, .068),
@@ -469,7 +470,7 @@ def fan(mm, mats, y, xs, z, radius, style):
         vs = [mm.v((radius*r*math.cos(angle+a), floor+h, z+radius*r*math.sin(angle+a)))
               for r, a, h in blade]
         for i in range(1, len(vs)-1):
-            mm.face([vs[0], vs[i], vs[i+1]], DARK if style == '50000' else 'tu_light',
+            mm.face([vs[0], vs[i], vs[i+1]], blade_mat,
                     ref=(0, floor-.5, z))
     # On 51001 the cap is much narrower than the base of the impeller.
     profile = ([(.065, 0), (.065, .066), (.024, .085), (.022, .093), (0, .093)]
