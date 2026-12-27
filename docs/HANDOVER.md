@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 21:27 UTC 更新）
+### Astra の欄（12-27 21:29 UTC 更新）
 - **担当**: Astra、main v3.9.0（3efc3496）。Opus欄は統合前。既存devcontainer.json差分を保持。枝はastra/tobu-roofs（起点fcba702b）・astra/jr-roofs（428e5313）、各.claude/worktrees/の同名末尾。モデルは絵の承認待ち、mainには入れない。
 - **両枝**: tools/blender/parts/roof_sheet.py・fitdata/roofs/{game.cjs,bundle.ts,loaded.cjs,README.md,views.json,motion.py,review.html,check-review.js,check-stills.cjs,surface.cjs,keep_normals.py}、各枝のdocs/PROGRESS.md。写真とログはmainの.devcontainer/data/review/{tobu,jr-roofs}/（Git外）。
 - **東武**: tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}・frontend/public/models/trains/tobu*.glb・docs/visuals/trains/09-tobu-roofs.jpg。
@@ -85,8 +85,8 @@ docker compose ps -a
 - **最高画質**: ultra-test.stateで開発サーバー時は3600 MiB上限に達しタブ終了、以後oom_killは1が基準。JS事前ビルド＋同じ上限・論理4コア（measure-4cpu.yml）でultra-bundle.state成功。30000の1920×1080・WebGL 2、影4096、4枚照合、552 s・ピーク2712 MiB、WSL空き最小2375 MiB、OOM増分0。18df9e23/に保存。
 - **30000の内壁**: 18df9e23で追走時に手前ファンの奥の天板との輝度比が中画質0.346・最高画質1.515、写真51は0.423・0.442（3d0fff43）。壁242画素の平均輝度24.9→167.1。punches.py・guard-pixels.cjs。 574c232c・3dee98c3で中画質0.383。 7068dc37で内壁242画素は31.2・42.5。80000は奥104画素で内壁73、141.6・177.2。 f5cd1877で標準4編成に対応。
 - **静止画**: ultra-run.state成功。3dee98c3/に4標準編成16枚とGLB保存。1980秒・983点、ピーク2983 MiB、WSL空き最小2283 MiB、OOM増分0。最高画質・影4096・1920×1080・投影・GLB・LED一致。90000の109画素は75.1→173.7、50000の62画素は12.8→113.7。
-- **50000**: 863315e1で写真45の留め具31点と7断面を再測定、3b85eba8で留め具40個とルーバー56枚を仮組み。3d0fff43で8cc30314の影幅／ピッチは奥・手前0.254/0.255（写真0.215/0.306）。3dee98c3の通風部は奥の輝度比0.295/0.978（写真0.429/0.310）。50000、80000、90000は内壁だけ別の既存材質を試す。 c3476701で陰影込みの一体断面を試作。
-- **次の一手**: c3476701の一体型を32サンプルで比較（lid-roll.state）。写真の網と横桟を照合してから配信用を作る。
+- **50000**: 863315e1で写真45の留め具31点と7断面を再測定、3b85eba8で留め具40個とルーバー56枚を仮組み。3d0fff43で8cc30314の影幅／ピッチは奥・手前0.254/0.255（写真0.215/0.306）。3dee98c3の通風部は奥の輝度比0.295/0.978（写真0.429/0.310）。50000、80000、90000は内壁だけ別の既存材質を試す。 c3476701の一体断面で幅0.176/0.186、暗部の比0.445/0.330。feb727a5で網の間隔を再確認し縁と陰影を調整。
+- **次の一手**: feb727a5の最終候補とc3476701を32サンプルで比較（lid-finish.state）し、配信用を再生成する。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
