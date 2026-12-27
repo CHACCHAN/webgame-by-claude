@@ -88,7 +88,7 @@ docker compose ps -a
 - **80000**: 18df9e23で長穴936個。guard80000.pyで83505の通風部と天板の比。実写0.611〜0.648／0.733〜0.826に対し0.649・0.760。横移動35 mm、40 mm平均差のRMS14.01→4.79。切り口を板と同じ仕上げにして暗点63→21、72→26。cut-test.state、cfc59f8e/で照合。
 - **最高画質**: ultra-test.stateで開発サーバー時は3600 MiB上限に達しタブ終了、以後oom_killは1が基準。JS事前ビルド＋同じ上限・論理4コア（measure-4cpu.yml）でultra-bundle.state成功。30000の1920×1080・WebGL 2、影4096、4枚照合、552 s・ピーク2712 MiB、WSL空き最小2375 MiB、OOM増分0。18df9e23/に保存。
 - **30000の内壁**: 18df9e23で追走時に手前ファンの奥の天板との輝度比が中画質0.345・最高画質1.514、写真51は0.421・0.441。壁242画素の平均輝度24.9→167.1。punches.py・guard-pixels.cjs。
-- **次の一手**: 574c232cの30000はlining-bake.stateで全7編成と電車46件、屋根外1.857 mm以下合格。lining-test.stateで中画質の4視点を再撮影後、最高画質を4系列撮る。両枝の検査用11ファイルは一致。
+- **次の一手**: 574c232cの内壁はlining-bake.stateで合格、lining-test.state中画質を撮影中。両枝roofs/review.html・check-review.jsに同じ事前ビルド条件の中画質と最高画質を重ねる表示を用意、東武4標準編成で使用（tobu/review.js、240通り）。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
