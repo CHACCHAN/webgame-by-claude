@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 22:20 UTC 更新）
+### Astra の欄（12-27 22:21 UTC 更新）
 - **担当**: Astra、main v3.9.0（3efc3496）。Opus欄は統合前。既存devcontainer.json差分を保持。枝はastra/tobu-roofs（起点fcba702b）・astra/jr-roofs（428e5313）、各.claude/worktrees/の同名末尾。モデルは絵の承認待ち、mainには入れない。
 - **両枝**: tools/blender/{parts/roof_sheet.py,fitdata/roofs/}と各枝のdocs/PROGRESS.md。写真とログはmainの.devcontainer/data/review/{tobu,jr-roofs}/（Git外）。
 - **東武**: tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}・frontend/public/models/trains/tobu*.glb・docs/visuals/trains/09-tobu-roofs.jpg。
@@ -84,8 +84,8 @@ docker compose ps -a
 - **最高画質**: ultra-test.stateの開発サーバーは上限3600 MiBに達して停止。事前ビルド・4コア同上限は成功（3dee98c3/に4標準編成16枚、影4096、1920×1080、1980秒、ピーク2983 MiB、WSL空き最小2283 MiB、OOM増分0）。
 - **反射**: 内壁を比較（18df9e23/・3dee98c3/・31d56f0b/）。30000は追走、天板比が中0.346→0.384・最高1.515→0.518。31d56f0bの80000と90000は最高で1.419・1.119と白い。
 - **撮影**: 31d56f0b/に中と最高16枚ずつ。medium-run.stateとultra-lids.stateは画質・GLB・表示画像・投影合格。ピーク2291・2859 MiB、OOM増分0。30000の点検蓋の薄い輪（中0.07・最高1.47 RMS）は追走の照明検査待ち。
-- **50000**: 863315e1〜5bc2ddb4で縦継ぎ目、40個の留め具、ルーバー56枚の折返しを一体化。写真45との比較はfitdata/tobu/README.md。網目25.8 mmを確認。923882dcの照合で暗部／明部0.395・0.281（写真0.401・0.287）。31d56f0bの50000最高画質は内壁の上62画素が113.7→49.9。ただし銀の返しの下に91画素の白い弧（中43.5・最高157.0）。 77cc5be6で下側をtu_bodyへ（再生成前）。
-- **次の一手**: 50000下はtu_body、80000はtg_frame、90000はtu_bodyを試す。fitdata/tobu/に比較値を残し5編成再生成。
+- **50000**: 863315e1〜5bc2ddb4で縦継ぎ目、40個の留め具、ルーバー56枚の折返しを一体化。写真45との比較はfitdata/tobu/README.md。網目25.8 mmを確認。923882dcの照合で暗部／明部0.395・0.281（写真0.401・0.287）。31d56f0bの50000最高画質は内壁の上62画素が113.7→49.9。ただし銀の返しの下に91画素の白い弧（中43.5・最高157.0）。 77cc5be6・c78c9a71で50000の下側と90000をtu_body、80000をtg_frameに。
+- **次の一手**: c78c9a71 の5編成を生成して7編成の検査（brushed-bake.state）。続いて中画質と最高画質を照合。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
