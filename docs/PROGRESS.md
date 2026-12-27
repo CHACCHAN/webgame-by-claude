@@ -5238,3 +5238,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - astra/jr-roofs、parts/roof_sheet.py に東武と同じ join_rows。jr_roof_ac.py の上面と側面に使い、円孔の中間の頂点も合わせた。通風孔のない部分の奥の板は省略。
 - modelsのPythonで6種類の外板を生成し、同じ縦の線上で片方だけ分割された辺を数えて全て0。外板の座標だけの比較で、管や留め具を除く。配信用モデルと画面ではこれから確認。
+
+## 2026-12-28　Astra　JRの冷房装置で辺の分割を照合
+
+- fitdata/roofs/surface.cjs に材質内の縦辺検査を追加。形状の生成後に実行予定。
+- 両枝で同じスクリプト。node --check と git diff --check を確認。高さ3.78 mより下、斜めの辺、別材質間は対象外。

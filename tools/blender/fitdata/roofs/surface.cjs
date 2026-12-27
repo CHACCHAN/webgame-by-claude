@@ -5,7 +5,32 @@ const assert = require('node:assert/strict');
 const scale = 250, width = 600, height = 4800; // 4 mm, x ±1.2 m, z ±9.6 m
 const x0 = -1.2 + .53/scale, z0 = -9.6 + .43/scale; // avoid the seam axes
 
+// In the compressed model, two neighbouring panels must split a common
+// longitudinal edge at the same stations. Looking straight down on a grid
+// would miss subpixel cracks produced by the rasteriser at a T-junction.
+function unmatchedEdges(points, indices) {
+  const lines = new Map();
+  for (let i=0; i<indices.length; i+=3) for (let j=0; j<3; j++) {
+    const a = indices[i+j]*3, b = indices[i+(j+1)%3]*3;
+    const x = points[a], y = points[a+1];
+    if (y < 3.78 || Math.abs(x) > .965 || Math.abs(points[b]-x) > 1e-5 || Math.abs(points[b+1]-y) > 1e-5) continue;
+    const u = points[a+2], v = points[b+2];
+    if (Math.abs(u-v) < .002) continue;
+    const key = Math.round(x*1e5)*1000000+Math.round(y*1e5);
+    if (!lines.has(key)) lines.set(key, { x, y, stops: new Set(), edges: [] });
+    const line = lines.get(key);
+    line.stops.add(u).add(v);
+    if (Math.abs(u-v) > .050) line.edges.push([Math.min(u,v), Math.max(u,v)]);
+  }
+  const bad = [];
+  for (const { x, y, stops, edges } of lines.values()) {
+    for (const z of stops) if (edges.some(([a,b]) => a+.002 < z && z < b-.002)) bad.push([x,y,z]);
+  }
+  return bad;
+}
+
 function roofScan({ radius, centres = [], along, across } = {}) {
+  const joins = [];
   const top = new Float32Array(width*height);
   const facing = new Int8Array(top.length);
   // Check the two directions of mesh on the inside of the circular guard.
@@ -18,6 +43,8 @@ function roofScan({ radius, centres = [], along, across } = {}) {
   })) : [];
 
   function add(points, indices, material) {
+    if (material.endsWith('_ac') || material === 'er_light')
+      joins.push(...unmatchedEdges(points, indices));
     const wire = radius && material === along ? 'along' : radius && material === across ? 'across' : null;
     for (let i=0; i<indices.length; i+=3) {
       const a=indices[i]*3, b=indices[i+1]*3, c=indices[i+2]*3;
@@ -60,6 +87,7 @@ function roofScan({ radius, centres = [], along, across } = {}) {
     let reverse = 0;
     for (const dir of facing) if (dir<0) reverse++;
     const faults = [];
+    if (joins.length) faults.push(joins.length+' T-junctions, first at '+joins[0].map(v => v.toFixed(5)));
     let minimum = Infinity;
     function location(k) {
       return [k%width/scale+x0, Math.floor(k/width)/scale+z0].map(a => a.toFixed(5)).join(', ');
