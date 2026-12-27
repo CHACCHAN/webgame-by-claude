@@ -36,38 +36,39 @@ def plane(camera, points, y):
     return (eye + rays*((y-eye[1])/rays[:, 1:2]))[:, [0, 2]]
 
 
-def close(series, estimate):
-    """Fit the view of the covers independently of the whole-car camera.
-    Use the width from above and longitudinal positions from the side views. These images have no known
-    scale of their own. Each set of marks is in a 3:4 crop at 'width' px.
+def close(series, estimate, drop_delta=0):
+    """Cabinet edges in 750 x 1000 versions of 30000note-51 and 51001-45.
+    Withhold grilles, seams and handles. The height and barrel section are
+    estimated; openings.py checks sensitivity to a steeper shoulder.
     """
+    width = 750
     if series == '30000':
-        # 30000note-51. Surround of the first unit, access latch,
-        # fan cross, mid seam and the front of the second unit.
-        width = 650
-        marks = [
-            (-.83, 3.881, 6.315, 40, 756), (.83, 3.881, 6.315, 530, 736),
-            (-.83, 3.681, 6.315, 42, 811), (.83, 3.681, 6.315, 530, 792),
-            (0, 4.045, 6.315, 285, 685), (0, 4.045, 3.575, 392, 377),
-            (-.59, 3.96, 5.78, 143, 628), (.59, 3.96, 5.78, 476, 619),
-            (0, 4.04, 4.303, 362, 427), (0, 4.04, 5.21, 331, 523),
-            (-.83, 3.881, 1.665, 273, 284), (.83, 3.881, 1.665, 577, 274),
-            (0, 4.045, 1.665, 423, 239),
-        ]
+        marks = []
+        # Five end plates. Top corners and approximate centre of the arc.
+        for z, left, centre, right in [
+            (6.315, (44, 866), (323, 793), (609, 850)),
+            (3.575, (241, 479), (435, 435), (648, 478)),
+            (1.665, (315, 325), (487, 276), (666, 314)),
+            (-1.075, (396, 161), (541, 123), (685, 151)),
+            (-3.580, (443, 56), (573, 19), (696, 49)),
+        ]:
+            edge = 3.881-drop_delta
+            marks.extend([(-.83, edge, z, *left), (0, 4.039, z, *centre), (.83, edge, z, *right)])
+        for z, left, right in [
+            (6.315, (49, 932), (611, 914)),
+            (1.665, (319, 366), (666, 356)),
+            (-3.58, (449, 87), (694, 79)),
+        ]:
+            marks.extend([(-.83, 3.682, z, *left), (.83, 3.682, z, *right)])
     else:
-        # 51001-45. Casing, fan bearings and the two centre panel seams.
-        width = 660
+        edge = 3.875-drop_delta
         marks = [
-            (-.90, 3.875, 2.39, 182, 722), (.90, 3.875, 2.39, 645, 715),
-            (-.90, 3.609, 2.39, 182, 769), (.90, 3.609, 2.39, 637, 764),
-            (0, 4.05, 2.39, 414, 666), (0, 4.05, -2.87, 305, 178),
-            (-.90, 3.875, -2.87, 175, 207), (.90, 3.875, -2.87, 428, 202),
-            (0, 4.04, 1.23, 382, 500), (0, 4.04, -1.71, 323, 242),
-            (0, 4.05, .695, 368, 440), (0, 4.05, -1.175, 331, 274),
-            (-.82, 3.91, .695, 196, 480), (.82, 3.91, .695, 536, 477),
+            (-.90, edge, 2.39, 207, 820), (0, 4.041, 2.39, 469, 756), (.90, edge, 2.39, 733, 813),
+            (-.90, 3.609, 2.39, 207, 875), (0, 3.64, 2.39, 471, 855), (.90, 3.609, 2.39, 724, 866),
+            (-.90, edge, -2.87, 200, 235), (0, 4.041, -2.87, 345, 201), (.90, edge, -2.87, 485, 233),
         ]
     m = np.array(marks)
-    return width, estimate(m[:, :3], m[:, 3:], width/2, width*2/3, 240, 3600)
+    return width, estimate(m[:, :3], m[:, 3:], width/2, width*2/3, 380, 5400)
 
 
 if __name__ == '__main__':
