@@ -62,7 +62,7 @@ function profile(series, car, id) {
   const folds = [], latches = [];
   const rims = [];
   let scan;
-  let blue = false;
+  const shoulder = [[], []];
   return {
     centre,
     surface(positions, indices, mat) {
@@ -95,7 +95,8 @@ function profile(series, car, id) {
         if (Math.abs(Math.abs(dx)-.012) < .003 && Math.abs(y-height) < .003)
           crests.add(2*j + Number(dx > 0));
       }
-      if (mat === 't8_side' && y > 3.48 && Math.abs(x) > 1.15) blue = true;
+      if (series === '80000' && Math.abs(z) < 8.5 && (mat === 't8_side' || mat === 't8_roof'))
+        shoulder[Number(x > 0)].push([Math.abs(x),y,mat]);
       if (car === 1 || z < 3) return;
       if (Math.abs(Math.abs(x)-.048) < .003 && Math.abs(y-(series === '80000' ? 3.915 : 4.000)) < .003)
         tips.push(z);
@@ -180,7 +181,14 @@ function profile(series, car, id) {
         }
       }
       if (series === '80000') {
-        assert(blue, label + ' blue cantrail');
+        // Height of the tangent projected to the centre below the rear
+        // aerial. slope = 0.234 from the Tone Canal view (shoulder.py).
+        for (const points of shoulder) {
+          const tangent = points.reduce((h,[x,y]) => Math.max(h,y+.234*x), 0);
+          assert(Math.abs(tangent-3.806) < .003, label + ' tangent ' + tangent);
+          assert(points.some(([x,y,m]) => m === 't8_side' &&
+            Math.abs(x-1.215) < .003 && Math.abs(y-3.520) < .003), label + ' blue cantrail');
+        }
         // Check all four corners at the bottom of each 19 mm recess, against
         // the continuous arch (the mesh approximates it with 24 strips).
         for (const side of [-1, 1]) for (const end of [-1, 1]) {

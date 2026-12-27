@@ -79,8 +79,18 @@ def ring(amp=1.0):
     return right + list(reversed(half[:-1]))
 
 
+def skin_height(x, y):
+    """81505 at Tone Canal: the rear aerial clears the blue shoulder.
+    The 83505 end view fixes the break near |x| = 1.215. A quadratic
+    crossfall takes another 49 mm off this point (estimated), blending
+    out above the lamp seats and leaving the centre and drip edge fixed.
+    """
+    drop = (T50.SECTION_CROWN - ROOF) * (x / 1.215) ** 2
+    return T50.skin_height(y, ROOF) - drop * K.smoothstep(3.42, T50.SECTION_CROWN, y)
+
+
 def roof_half():
-    return [(x, T50.skin_height(y, ROOF)) for x, y, _nx, _ny in half_profile(1.0)]
+    return [(x, skin_height(x, y)) for x, y, _nx, _ny in half_profile(1.0)]
 
 
 def face_z(x, y):
@@ -563,7 +573,9 @@ def add_materials(m, tex_dir):
 
 def build(part, kind):
     Body(kind).build(part)
-    T50.form_roof(part, ROOF)
+    for v in part.bm.verts:
+        if v.co.z > 3.42:
+            v.co.z = skin_height(v.co.x, v.co.z)
 
 
 def _on_face(x, y, lift):
