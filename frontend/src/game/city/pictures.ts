@@ -1,26 +1,69 @@
 import * as THREE from 'three';
 import { RELEASED } from '../release';
 import { asset } from '../../files';
+import type { GameRenderer } from '../render/RenderHost';
+import { finePicture, roomFiles, type RoomFiles } from './rooms/files';
+import { ROOM_ROWS } from './rooms/fronts';
+import { SHEETS } from './signs';
 
 /**
- * The pictures the fronts need: everything written in the city (`tools/city/signs.cjs`: the signs, the tenants' names;
- * `boards.cjs`: guide signs, the junctions' names) and the rooms behind its glass (`tools/blender/city/interiors.py`);
+ * The pictures the fronts need: everything written in the city (`tools/city/signs.cjs`: the signs, the tenants' names …;
+ * `boards.cjs`: guide signs, the junctions' names), one sheet a layer and the rooms behind its glass (`tools/blender/city/interiors.py`);
  * and the leaves of its hedges (`leaves.cjs`). Decoded off the main thread, upside down, as the surfaces' photos are.
  */
 export interface CityPictures {
+  /** the sheets of `signs.ts`, one a layer of an array */
   signs: THREE.Texture;
-  names: THREE.Texture;
-  boards: THREE.Texture;
   rooms: THREE.Texture;
+  /** quality ultra on WebGPU: the shops' rooms as they stand behind the glass near the eye (`rooms/`) */
+  inside: RoomFiles | null;
   /** a tile of leaves: how bright, which way they are turned (two), whether one is there at the outside */
   leaves: THREE.Texture;
   /** what the great screens and the gates show (`visions.cjs`) */
   visions: THREE.Texture;
 }
 
+/**
+ * Pictures of one size as the layers of one texture (one binding, one sampler whatever a material picks): copied to the card as the
+ * browser has decoded them when three.js makes the texture, as `render/surfaceArray.ts` does it.
+ */
+async function pictureArray(renderer: GameRenderer, name: string, urls: readonly string[], anisotropy: number): Promise<THREE.DataArrayTexture> {
+  const layers = await Promise.all(urls.map(async (url) => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${url}: ${res.status}`);
+    return createImageBitmap(await res.blob(), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  }));
+  const [{ width, height }] = layers, t = new THREE.DataArrayTexture(null, width, height, layers.length);
+  t.name = name, t.colorSpace = THREE.SRGBColorSpace, t.anisotropy = anisotropy;
+  t.magFilter = THREE.LinearFilter, t.minFilter = THREE.LinearMipmapLinearFilter, t.generateMipmaps = true;
+  t.source.dataReady = false;
+  t.onUpdate = () => {
+    const backend = renderer.backend as unknown as Backend, made = backend.get(t);
+    if (backend.isWebGPUBackend) layers.forEach((source, z) => backend.device.queue.copyExternalImageToTexture({ source }, { texture: made.texture, origin: { x: 0, y: 0, z }, premultipliedAlpha: false }, [width, height]));
+    else {
+      const { gl, state } = backend;
+      state.bindTexture(gl.TEXTURE_2D_ARRAY, made.textureGPU);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false), gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false), gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      layers.forEach((p, z) => gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, z, width, height, 1, gl.RGBA, gl.UNSIGNED_BYTE, p));
+    }
+    // (three.js makes the smaller sizes before it calls here, of nothing)
+    backend.generateMipmaps(t);
+  };
+  t.needsUpdate = true;
+  return t;
+}
+interface Backend {
+  isWebGPUBackend?: boolean;
+  device: GPUDevice;
+  gl: WebGL2RenderingContext;
+  state: { bindTexture(target: number, texture: WebGLTexture): void };
+  get(t: THREE.Texture): { texture: GPUTexture; textureGPU: WebGLTexture };
+  generateMipmaps(t: THREE.Texture): void;
+}
+
 /** `numbers`: what its colours say holds where nothing covers them too (a browser's decoder makes them 0 where alpha is) */
-async function picture(url: string, anisotropy: number, numbers = false): Promise<THREE.Texture> {
-  const res = await fetch(asset(url));
+export async function picture(url: string, anisotropy: number, numbers = false): Promise<THREE.Texture> {
+  const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   const t = new THREE.Texture(await createImageBitmap(await res.blob(), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: numbers ? 'none' : 'default' }));
   t.flipY = false;
@@ -42,13 +85,14 @@ const tiled = (t: THREE.Texture) => {
 
 /** a plain lit room (ceiling, walls, floor), should the picture of the rooms not be there */
 function plainRooms(): THREE.Texture {
-  const n = 64, data = new Uint8Array(n * n * 4);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    // (eight rows of rooms; a ceiling with its lamp above, the back wall in the middle, the floor below)
+  const n = 64, rows = 8 * ROOM_ROWS, data = new Uint8Array(n * rows * 4);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < n; x++) {
+    // (a ceiling with its lamp above, the back wall in the middle, the floor below)
     const v = ((y % 8) + 0.5) / 8, u = ((x % 8) + 0.5) / 8, lamp = v > 0.8 && Math.abs(u - 0.5) < 0.2, k = lamp ? 255 : v > 0.75 ? 150 : v < 0.25 ? 90 : 120;
-    data.set([k, lamp ? 250 : k * 0.94, lamp ? 240 : k * 0.84, 255], (y * n + x) * 4);
+    // (nothing stands at their windows: the last two rows)
+    data.set([k, lamp ? 250 : k * 0.94, lamp ? 240 : k * 0.84, y < 16 ? 0 : 255], (y * n + x) * 4);
   }
-  const t = new THREE.DataTexture(data, n, n);
+  const t = new THREE.DataTexture(data, n, rows);
   t.colorSpace = THREE.SRGBColorSpace;
   t.magFilter = THREE.LinearFilter, t.minFilter = THREE.LinearMipmapLinearFilter, (t.generateMipmaps = true), (t.name = 'plain rooms'), (t.needsUpdate = true);
   return t;
@@ -62,15 +106,20 @@ function dark(): THREE.Texture {
 }
 
 let held: Promise<CityPictures> | null = null;
-let heldSmall = false;
+let heldAt = 0;
 
-/** kept for the page's life once loaded (`small`: half the size, quality medium) */
-export function cityPictures(small: boolean): Promise<CityPictures> {
-  if (held && heldSmall === small) return held;
-  heldSmall = small;
-  const k = small ? '-1k' : '';
-  held = Promise.all([picture(`/textures/city/signs${k}.webp`, 8), picture(`/textures/city/names${k}.webp`, 8), picture(`/textures/city/boards${k}.webp`, 8), picture(`/textures/city/rooms${k}.webp`, 1).catch(plainRooms), picture(`/textures/city/leaves${k}.webp`, 4, RELEASED.citytrees).then(tiled), picture(`/textures/city/visions${k}.webp`, 8).catch(dark)])
-    .then(([signs, names, boards, rooms, leaves, visions]) => ({ signs, names, boards, rooms, leaves, visions }));
+/** kept for the page's life once loaded. `detail` (`surfaceDetail`): 1: half the size; 3: the shops' rooms, too */
+export function cityPictures(renderer: GameRenderer, detail: number): Promise<CityPictures> {
+  const at = Math.min(3, Math.max(1, detail));
+  if (held && heldAt === at) return held;
+  heldAt = at;
+  const k = at < 2 ? '-1k' : '', url = (name: string) => asset(`/textures/city/${name}${k}.webp`);
+  // (33 MB on the card as they are, 8 packed; small it goes as it is)
+  const rooms = (at > 1 ? finePicture(renderer, url('rooms')) : Promise.resolve(null)).then((p) => p ?? picture(url('rooms'), 1, true)).catch(plainRooms);
+  held = Promise.all([
+    pictureArray(renderer, 'city-signs', SHEETS.map(url), 8), rooms, picture(url('leaves'), 4, RELEASED.citytrees).then(tiled), picture(url('visions'), 8).catch(dark),
+    at > 2 && (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? roomFiles(renderer) : null,
+  ]).then(([signs, rooms, leaves, visions, inside]) => ({ signs, rooms, leaves, visions, inside }));
   held.catch(() => (held = null));
   return held;
 }

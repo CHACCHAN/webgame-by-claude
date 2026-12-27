@@ -3,7 +3,7 @@ import { roadReflection } from './roadReflection';
 import { airDensity, transmission } from './atmosphere';
 import * as THREE from 'three';
 import type { Node, TextureNode } from 'three/webgpu';
-import { Fn, If, Loop, atan, dot, float, int, max, min, screenCoordinate, select, smoothstep, tan, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, Loop, atan, dot, float, int, max, min, mix, screenCoordinate, select, smoothstep, tan, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { scaledTexture, screenView, surfaceBlur, toScreenSpace } from './screenSpace';
 import { dipKinkNode, mainBeamNode, packDip } from './beamPattern';
 
@@ -54,6 +54,12 @@ const SPOT_REACH = 50;
 export const SPOT_GAIN = 0.04;
 /** the size of a headlamp for the light in the air (m): softens the cone's tip */
 const SPOT_SIZE = 1.6;
+/**
+ * … and of one close before the eye: the own car's lamps from the driver's seat, 1.5 m ahead and a little below. A sight line passes
+ * them at an arm's length, and from the lamps on two pale wedges with edges like cut paper stood over the road in rain. A driver sees
+ * the light of his lamps in the rain before him, wide and even, and nothing at the lamps themselves.
+ */
+const SPOT_NEAR = 7;
 /** the ray is not followed further than this (m): the sky has no depth */
 const FAR = 400;
 /** how much more the haze scatters forward than sideways (Henyey–Greenstein g; the lit rain and smoke take it too) */
@@ -91,6 +97,8 @@ export const volume = {
   spots: [] as VolumeSpot[],
   /** the cones' light in the air against their light on surfaces (a probe can change it) */
   spotGain: SPOT_GAIN,
+  /** a cone's size at the lamp when that is at the eye (`SPOT_NEAR`; `SPOT_SIZE` = as from afar, for a pair) */
+  spotNear: SPOT_NEAR,
   /** how a lamp's glow comes down near the camera (share 1 = it does not, for a pair) */
   lampNear: { ...LAMP_NEAR },
   /** where this pass does not run: the cars' beam cones are drawn (not in a photograph: from the side they are grey sheets) */
@@ -111,7 +119,7 @@ const lampAt = vec4s(LAMPS), lampColour = vec4s(LAMPS);
 const spotAt = vec4s(SPOTS), spotAxis = vec4s(SPOTS), spotColour = vec4s(SPOTS), spotLeft = vec4s(SPOTS), spotUp = vec4s(SPOTS);
 const down = new THREE.Vector3();
 const uDensity = uniform(0);
-const lampCount = uniform(0, 'int'), spotCount = uniform(0, 'int');
+const lampCount = uniform(0, 'int'), spotCount = uniform(0, 'int'), spotNear = uniform(SPOT_NEAR);
 
 const _v = new THREE.Vector3(), _left = new THREE.Vector3();
 const _near: { d: number; i: number }[] = [];
@@ -144,6 +152,7 @@ export function updateVolume(camera: THREE.PerspectiveCamera) {
     lampColour[k].set(lamp.color.r, lamp.color.g, lamp.color.b, 0);
   }
   spotCount.value = volume.density > 0 ? Math.min(volume.spots.length, SPOTS) : 0;
+  spotNear.value = volume.spotNear;
   for (let k = 0; k < spotCount.value; k++) {
     const s = volume.spots[k];
     if (!s || !(s.intensity > 0)) {
@@ -227,6 +236,7 @@ export function volumetricLights(depth: TextureNode, scene: TextureNode, camera:
         const left = (uSpotLeft.element(k) as unknown as Node<'vec4'>).toVar();
         const up = (uSpotUp.element(k) as unknown as Node<'vec4'>).toVar();
         const dipped = dipKinkNode(up.w);
+        const size = mix(spotNear, SPOT_SIZE, smoothstep(2.5, 9, S.xyz.length())).toVar();
         const b = dot(S.xyz, ray).toVar();
         const h = dot(S.xyz, S.xyz).sub(b.mul(b)).max(0.01).sqrt().toVar();
         // The part of the ray that is inside the cone (a quadratic in the distance along it), in front of the scene
@@ -266,7 +276,7 @@ export function volumetricLights(depth: TextureNode, scene: TextureNode, camera:
           }
           // (1/(d² + a²) instead of 1/d²: a lamp is not a point, and a view ray grazing it must not turn white —
           // the garage looks across a bike's beam from two metres)
-          glow.addAssign(colour.rgb.mul(lit.mul(span).div(h.mul(h).add(SPOT_SIZE * SPOT_SIZE).sqrt().mul(STEPS)).mul(S.w)));
+          glow.addAssign(colour.rgb.mul(lit.mul(span).div(h.mul(h).add(size.mul(size)).sqrt().mul(STEPS)).mul(S.w)));
         });
       });
     });

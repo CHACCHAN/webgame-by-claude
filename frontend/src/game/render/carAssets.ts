@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { registerCarTemplate } from './CarModel';
 import type { CarId } from '../vehicle/carSpecs';
+import { lensGlow, lightLenses } from './lampGlass';
 import { baked, mergeRigidParts } from './mergeParts';
 import { identifyOptics } from './rearOptics';
 import { asset } from '../../files';
@@ -11,6 +12,12 @@ const SAME = new THREE.Matrix4();
 
 /** what a loaded car's scene becomes before the rigs clone it */
 export function prepareCar(id: CarId, scene: THREE.Object3D) {
+  // (who drives rolls and pitches with the body he sits in)
+  const driver = scene.getObjectByName('driver'), body = scene.getObjectByName('body');
+  if (driver && body) {
+    scene.updateMatrixWorld(true);
+    body.attach(driver);
+  }
   mergeRigidParts(scene);
   // three.js 0.186 keys a pipeline by an attribute's name, item size and stride counted in elements, not by its type
   // (`RenderObject.getGeometryCacheKey`): sixteen-bit normals would be read through the layout of the first car drawn
@@ -38,8 +45,9 @@ export async function loadCarTemplates(ids: CarId[]) {
         const head = await fetch(url, { method: 'HEAD' });
         const type = head.headers.get('content-type') ?? '';
         if (!head.ok || type.includes('text/html')) return;
-        const gltf = await loader.loadAsync(url);
+        const [gltf, glow] = await Promise.all([loader.loadAsync(url), lensGlow(id)]);
         prepareCar(id, gltf.scene);
+        lightLenses(gltf.scene, glow);
         registerCarTemplate(id, gltf.scene);
         loaded.push(id);
       } catch (e) {

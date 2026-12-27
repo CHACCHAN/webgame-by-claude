@@ -3,7 +3,7 @@
 module.exports = function assetErrors(page, fail) {
   const asset = (url, status) => {
     const { protocol, pathname } = new URL(url);
-    if (protocol.startsWith('http') && /^\/(?:models|textures|assets)\//.test(pathname)) {
+    if (protocol.startsWith('http') && /^\/(?:models|textures|assets|city)\//.test(pathname)) {
       fail(`${status} ${pathname}`);
     }
   };

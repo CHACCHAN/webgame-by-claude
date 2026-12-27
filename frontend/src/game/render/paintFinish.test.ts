@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { CAR_SPECS, VEHICLE_ORDER } from '../vehicle/carSpecs';
 import { COLORS, paintFinishOf } from '../vehicle/paints';
-import { createCarMaterials, FINISH, paintFinish, paintParts, schemePartNames } from './CarModel';
+import { createCarMaterials, deep, FINISH, paintFinish, paintParts, pigment, schemePartNames } from './CarModel';
 
 /**
  * A material's part of a shader's key, by three.js' own `RenderObject.getMaterialCacheKey` (a number counts as zero
@@ -64,10 +64,14 @@ describe('paint finishes', () => {
       paintParts(root, CAR_SPECS.hayate, c);
       keys.add(key(accent));
       const part = paintFinishOf(CAR_SPECS.hayate, c).parts?.accent;
-      expect(accent.color.getHexString(), c).toBe(part ? new THREE.Color(typeof part === 'string' ? part : part.color).getHexString() : own);
+      expect(accent.color.getHexString(), c).toBe(part ? deep(new THREE.Color(typeof part === 'string' ? part : part.color)).getHexString() : own);
       expect(accent.metalness, c).toBe(part ? FINISH.metallic.metalness : FINISH.solid.metalness);
     }
     expect([...keys]).toHaveLength(1);
+    // (what lies under a coat is purer than the swatch: a blue's other channels fall behind, a silver stays as it is)
+    const blue = deep(new THREE.Color('#2f4fa6')), swatch = new THREE.Color('#2f4fa6'), silver = deep(new THREE.Color('#c9ccd0'));
+    expect(blue.r / blue.b).toBeLessThan((swatch.r / swatch.b) / 2);
+    expect(silver.r / new THREE.Color('#c9ccd0').r).toBeGreaterThan(0.9);
     // the NSR's graphics and wheels (the model's own materials, cloned per vehicle)
     const red = new THREE.MeshStandardMaterial({ name: 'livery_red', color: '#c8161d' });
     const rim = new THREE.MeshStandardMaterial({ name: 'rim', color: '#c8161d' });
@@ -80,6 +84,10 @@ describe('paint finishes', () => {
     expect(rim.color.getHexString(), 'the model\'s own red wheels').toBe(new THREE.Color('#c8161d').getHexString());
     // the blue scheme's body is white, its swatch the stripes' blue
     const body = createCarMaterials(CAR_SPECS.nsr250r, '#1c4fa0').paint;
-    expect(body.color.getHexString()).toBe(new THREE.Color('#e9eaec').getHexString());
+    expect(body.color.getHexString()).toBe(pigment(new THREE.Color('#e9eaec')).getHexString());
+    // a solid's layer under the coat gives back less than its swatch has: a red a third of the red light, a white four fifths
+    expect(pigment(new THREE.Color('#c8102e')).r).toBeCloseTo(0.34, 1);
+    expect(body.color.r).toBeGreaterThan(0.7);
+    expect(body.color.r).toBeLessThan(0.82);
   });
 });

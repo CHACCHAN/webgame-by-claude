@@ -1,17 +1,16 @@
 import * as THREE from 'three';
-import { generators, SIDE, type Field } from './weatherFields';
-import { CLOUD_DEPTH, CLOUD_SIDE } from './cloudVolume';
+import { generators, type Field } from './weatherFields';
 
-/** The four fields are the same for all courses. Prepare them alongside the terrain and downloads.
+/** The three fields are the same for all courses. Prepare them alongside the terrain and downloads.
  * No loading dependency: if a worker was blocked, slow or absent, build just the missing tile on demand.
  * A late reply must never replace an existing material binding, even on a cached course. */
-const maps = new Map<Field, THREE.DataTexture | THREE.Data3DTexture>();
+const maps = new Map<Field, THREE.DataTexture>();
 let started = false;
 export function prepareWeather(detail: number) {
   if (started || typeof Worker === 'undefined') return;
   started = true;
   const fields = (Object.keys(generators) as Field[]).filter((k) =>
-    !maps.has(k) && (detail > 0 || k !== 'beads') && (detail >= 2 || k !== 'sky'));
+    !maps.has(k) && (detail > 0 || k !== 'beads') && (detail > 1 || k !== 'billows'));
   if (!fields.length) return;
   let worker: Worker | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -32,16 +31,7 @@ export function prepareWeather(detail: number) {
 }
 
 function store(field: Field, bytes: Uint8Array) {
-  if (field === 'sky') {
-    const layer = new THREE.Data3DTexture(bytes, CLOUD_SIDE, CLOUD_SIDE, CLOUD_DEPTH);
-    layer.name = 'weather-sky';
-    layer.wrapS = layer.wrapT = THREE.RepeatWrapping;
-    layer.minFilter = layer.magFilter = THREE.LinearFilter;
-    layer.needsUpdate = true;
-    maps.set(field, layer);
-    return layer;
-  }
-  const tile = new THREE.DataTexture(bytes, SIDE, SIDE);
+  const side = Math.sqrt(bytes.length / 4), tile = new THREE.DataTexture(bytes, side, side);
   tile.name = 'weather-' + field;
   tile.wrapS = tile.wrapT = THREE.RepeatWrapping;
   tile.generateMipmaps = true;

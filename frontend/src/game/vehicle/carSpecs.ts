@@ -79,6 +79,11 @@ export interface CarSpec {
   /** tail lamp glow multiplier for models whose lens texture is dark (the lens glows through it) */
   tailLampGain?: number;
   /**
+   * The eye of the view over the bonnet where the common one (0.6 m ahead, 1.2 m high) would sit behind this body's windscreen or look down on it: how far ahead
+   * of the origin, how high over the ground (m)
+   */
+  eye?: { ahead: number; height: number };
+  /**
    * an unpainted metal body (the Cybertruck's brushed stainless): these swatches are the bare metal, drawn fully
    * metallic without the paint's clear coat; any other swatch is paint or a wrap (render/CarModel.ts `paintFinish`).
    * `clearcoat` keeps a coat over the metal (the Ninja H2's mirror-coated paint: a silver mirror under clear).
@@ -384,9 +389,11 @@ const CARS: Record<RoadCarId, CarSpec> = {
     stats: { power: 10, grip: 5, drift: 3, weight: 1 },
     colors: { body: '#b9bdc0', accent: '#1b1c1f' },
     // the body is bare brushed stainless (the other swatches are wraps)
-    bareMetal: { colors: ['#b9bdc0'], roughness: 0.45 },
-    // the light bar's lens texture is smoked dark, as on the unlit truck: the lamps glow through it
-    tailLampGain: 12,
+    bareMetal: { colors: ['#b9bdc0'], roughness: 0.52 },
+    // the light bar's lens is smoked: its light (`lens_glow.py`) is painted at less than half of the others'
+    tailLampGain: 2.3,
+    // (over the steel of the nose: further back the pane, which reaches to 1.9 m ahead, lies before it as a second road)
+    eye: { ahead: 1.45, height: 1.55 },
     lamp: 'led',
     model: { title: 'Cybertruck（Cyberbeast）', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },
@@ -434,6 +441,8 @@ const CARS: Record<RoadCarId, CarSpec> = {
     stats: { power: 10, grip: 9, drift: 4, weight: 4 },
     // (the first swatch, 赤霞丹朱: `COLORS`; the accent is the stand-in's dark carbon)
     colors: { body: '#9e1a2a', accent: '#1a1b1e' },
+    // (over the bonnet: the pane reaches so far forward that the common eye looked down on it and its wipers, a grey second road)
+    eye: { ahead: 1.08, height: 1.2 },
     lamp: 'led',
     model: { title: '仰望 U9 Xtreme', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },
@@ -486,6 +495,8 @@ const CARS: Record<RoadCarId, CarSpec> = {
     stats: { power: 10, grip: 8, drift: 4, weight: 3 },
     colors: { body: '#35b6cf', accent: '#e2b100' },
     // our own model (tools/blender/cars/su7*.py, fitted to photos)
+    // (over the bonnet, not over the foot of the windscreen)
+    eye: { ahead: 0.95, height: 1.22 },
     lamp: 'led',
     model: { title: 'Xiaomi SU7 Max', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },

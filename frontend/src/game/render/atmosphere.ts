@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { Fn, cameraPosition, cameraWorldMatrix, dot, exp, fog, length, max, mix, positionView, renderGroup, uniform, vec4 } from 'three/tsl';
+import { Fn, cameraPosition, cameraWorldMatrix, dot, exp, fog, length, max, mix, positionView, renderGroup, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import type { Preset } from './Environment';
+import { townsInRain } from './sky';
 import type { Float, Vec3 } from './tslNoise';
 
 /**
@@ -21,6 +22,8 @@ const key = uniform(new THREE.Vector3(0, 1, 0)).setGroup(renderGroup);
 const away = uniform(new THREE.Color()).setGroup(renderGroup);
 const toward = uniform(new THREE.Color()).setGroup(renderGroup);
 const glow = uniform(new THREE.Color()).setGroup(renderGroup);
+/** 1 where the air has the sun's own light in it, 0 by night and under cloud */
+const sunny = uniform(0).setGroup(renderGroup);
 const THIN = 0.6, THICK = 1.45;
 
 export function airProfile(p: Preset, level: number, out = new THREE.Vector4()) {
@@ -35,8 +38,21 @@ export function setAtmosphere(p: Preset, level: number) {
   // remain local to their emitters, with only the moon's much weaker forward lobe in the distance.
   away.value.set(p.night ? p.fog : p.horizonAway ?? p.fog);
   toward.value.set(p.night ? p.fog : p.horizon);
+  sunny.value = p.night ? 0 : 1 - p.overcast;
   glow.value.set(p.keyColor).multiplyScalar((p.night ? 0.006 : 0.55) * (1 - p.overcast));
 }
+
+/** the air's own light, away from the sun and towards it, where a photograph of the sky says it (`skyPhoto.ts`; after `setAtmosphere`) */
+export function setAirLight(from: THREE.Color, to: THREE.Color) {
+  away.value.copy(from);
+  toward.value.copy(to);
+}
+
+/**
+ * The air where a mountain keeps the sun off it: only the sky lights it there, bluer and about half as bright (`farAir.ts` asks how much of a ray lies in
+ * such air; `lit`: how much of it does not). By night and under cloud the air's light has no direction, and nothing keeps it off.
+ */
+export const shadedAir = (dir: Vec3, lit: Float): Vec3 => mix((away as unknown as Vec3).mul(vec3(0.43, 0.49, 0.58)), airLight(dir), mix(1, lit, sunny)) as unknown as Vec3;
 
 /** At a lamp or a headlight the scattered light scales with the same local density as the view through it. */
 export function airDensity(y: number, a = profile.value) {
@@ -61,7 +77,7 @@ export const aerialPerspective = Fn(() => {
   const ray = cameraWorldMatrix.mul(vec4(positionView, 0)).xyz.toVar();
   const d = max(length(ray), 0.001).toVar();
   const t = throughAir(d, cameraPosition.y.add(ray.y.mul(0.5)));
-  const colour = airLight(ray.div(d));
+  const colour = airAt(ray.div(d), d);
   return fog(colour, t.oneMinus());
 })();
 
@@ -70,4 +86,17 @@ export function airLight(dir: Vec3) {
   const mu = dot(dir, key).clamp(0, 1).toVar();
   const forward = mu.mul(mu);
   return mix(away, toward, forward).add(glow.mul(forward.pow(10)));
+}
+
+/**
+ * … over a way of `d` metres: in rain with what the towns light in it, as the sky behind has it (`skyRadiance`). Through rain nothing is
+ * left of the land at a kilometre, and what one sees there is that lit air alone: without it the land under a town's glow was a dark blue
+ * sheet with a ruler's edge against an orange sky, the woods on a far slope still that blue where the ground between them was not.
+ * The light grows with the way, for it is brightest where the town is: whole at one kilometre, sky, sea and shore below Oboro were one flat orange
+ * wall; like this the sky goes down softly into a dark valley with the town's lamps in it.
+ */
+export function airAt(dir: Vec3, d: Float, lit?: Float): Vec3 {
+  // The terrain shades sunlight. Light from a town in rain reaches both sides of a hill.
+  const air = lit === undefined ? airLight(dir) : shadedAir(dir, lit);
+  return air.add(townsInRain(dir, smoothstep(300, 4000, d)));
 }

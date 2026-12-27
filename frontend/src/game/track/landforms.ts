@@ -1,6 +1,7 @@
 import { fbm, lerp, noise2, ridged, smoothstep } from '../util/math';
 import { EDWARDS_FIELD, edwardsFrame, edwardsHeight } from './courseDesign';
 import { KIRIFURI_F1, KIRIFURI_TOWN } from './kirifuriTown';
+import type { RoadEnd } from './roadEnds';
 import type { Preset, TimeOfDay } from '../render/Environment';
 
 /** A cluster of town/city lights. */
@@ -98,6 +99,8 @@ export interface Landform {
   roadsideRelief?: number;
   /** bridges are viaducts over valleys of the landform (the ground follows the valley down, as wide as the bridge) */
   viaducts?: boolean;
+  /** how the road goes on before the start and past the finish (`roadEnds.ts`; without it the road ends there) */
+  ends?: readonly [RoadEnd, RoadEnd];
   features: {
     ferrisWheel?: [number, number];
     /** coastal highway with moving traffic along z = coast(x) - 40 */
@@ -133,6 +136,7 @@ export const BAY: Landform = {
   cities: [{ x: 900, z: 1650, rx: 2600, rz: 520, angle: 0.18, density: 1, downtown: 1 }],
   moonDir: [0.38, 0.5, 0.78],
   cloudLevel: 150,
+  ends: [{ turn: -1, r: 58, g: 0.03 }, { turn: 1, r: 58, g: -0.05 }],
   cloudOrigin: [0.25, 0.37],
   features: {
     ferrisWheel: [1350, bayCoast(1350) - 70],
@@ -184,6 +188,7 @@ export const CALDERA: Landform = {
   moonDir: [-0.45, 0.42, 0.79],
   dawnSun: KIRIFURI_SUN,
   cloudLevel: 320,
+  ends: [{ turn: -1, r: 62, g: 0.045 }, { turn: -1, r: 52, g: 0.02 }],
   cloudOrigin: [0.1, 0.7],
   features: { towers: [[1500, -1200], [-1300, 600]] },
 };
@@ -240,6 +245,7 @@ export const RIDGE: Landform = {
   cityGlow: 0.75,
   moonDir: [-0.3, 0.55, -0.78],
   cloudLevel: 430,
+  ends: [{ turn: -1, r: 66, g: -0.03 }, { turn: -1, r: 62, g: -0.085 }],
   cloudOrigin: [0.61, 0.9],
   features: {
     towers: [[-1600, 900], [2900, -1500]],
@@ -382,8 +388,12 @@ export const MOJAVE: Landform = {
       const wash = noise2(fx - 5.1, fz - 3.7);
       const channel = ridged(fx * 1.97 + 4.2 + v * wash, fz * 1.96 - 3.31 - u * wash, 2);
       const bankHeight = 48 + 84 * bank + 80 * wash + (channel - 0.46) * 69;
-      h += rise * (mass * 0.943 + (folds - 0.5) * 29)
-        + toe * smoothstep(4970, 5610, far) * Math.max(0, bankHeight);
+      // They stand for ranges five to ten times as far off, as high in the view as those are: the San Gabriels in the south
+      // some two degrees over the lake, the hills in the north and east hardly one (at their own height they ringed it in).
+      const [cx, cz] = ED.at(4520, 1510);
+      const tall = 0.24 + 0.27 * smoothstep(-0.15, 0.85, (z - cz) / Math.max(1, Math.hypot(x - cx, z - cz)));
+      h += rise * tall * (mass * 0.943 + (folds - 0.5) * 29)
+        + (0.14 + 0.5 * tall) * toe * smoothstep(4970, 5610, far) * Math.max(0, bankHeight);
     }
     return h;
   },

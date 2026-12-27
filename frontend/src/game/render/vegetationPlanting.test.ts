@@ -3,11 +3,12 @@ import { Mesh, MeshStandardMaterial, PlaneGeometry, Raycaster, Texture, Vector3 
 import { COURSES } from '../track/courses';
 import { inKirifuriTown, KIRIFURI_F1 } from '../track/kirifuriTown';
 import { Track } from '../track/Track';
+import { roadBeyond } from '../track/roadEnds';
 import { buildTerrain } from '../track/terrain';
 import { smoothstep } from '../util/math';
 import { buildTurbines } from './TrackScenery';
 import { Forest, type PlantModel } from './vegetation';
-import { canopyCover, cityWeight, COVER_SETS, plantCover, plantTrees, roadViews, rootingPoint, SPECIES, TREE_SETS, turbineClearings, UNDER_EYE, UNDER_SETS, vegetationFiles, vergeGrowth, viewLimiter } from './vegetationPlanting';
+import { canopyCover, cityWeight, COVER_SETS, crestThickets, plantCover, plantTrees, roadViews, rootingPoint, SCRUB_SETS, settleStones, SPECIES, TREE_SETS, turbineClearings, UNDER_EYE, UNDER_SETS, vegetationFiles, vergeGrowth, viewLimiter } from './vegetationPlanting';
 import { soilPocket } from './vegetationPlantingBank';
 
 describe('vegetation planting', () => {
@@ -119,15 +120,40 @@ describe('vegetation planting', () => {
       expect((view.open >> sector) & 1).toBe(1);
       const direction = (sector + 0.5) * Math.PI / 8;
       const limit = viewLimiter(track, terrain);
-      for (const [density, x, z] of [[0.45, 370.05, 97.40], [0.7, 372.51, 95.20]]) {
+      // The trees at the forest's edge: their trunks stand beside the view, or in the 4 m square outside it, their crowns reach into it.
+      let beside = 0;
+      for (const density of [0.45, 0.7]) {
         const plants = plantTrees(terrain, density, course.style, ids, { views: limit });
-        const tree = plants.find(p => Math.hypot(p.x - x, p.z - z) < 0.1)!;
-        expect(ids[tree.species]).toBe('akamatsu');
-        // The centre of the 4 m square that contains the trunk is outside the view.
-        expect(limit(tree.x, tree.z)).toBe(Infinity);
-        const along = (x - view.x) * Math.cos(direction) + (z - view.z) * Math.sin(direction);
-        expect(tree.y + tree.scale * SPECIES.akamatsu.tall!).toBeLessThan(view.y + 1.5 - along * view.drop[sector]);
+        const edge = plants.filter((p) => {
+          const along = (p.x - view.x) * Math.cos(direction) + (p.z - view.z) * Math.sin(direction), across = (p.z - view.z) * Math.cos(direction) - (p.x - view.x) * Math.sin(direction);
+          return along > 8 && along < 40 && Math.abs(across) < along * Math.tan(Math.PI / 16) + 3;
+        });
+        expect(edge.length).toBeGreaterThan(2);
+        for (const tree of edge) {
+          if (limit(tree.x, tree.z) === Infinity) beside++;
+          const along = (tree.x - view.x) * Math.cos(direction) + (tree.z - view.z) * Math.sin(direction);
+          expect(tree.y + tree.scale * SPECIES[ids[tree.species]].tall!).toBeLessThan(view.y + 1.5 - along * view.drop[sector]);
+        }
       }
+      expect(beside).toBeGreaterThan(0);
+    });
+
+    it(`${course.id}: no tree beside the road stands next to its twin`, () => {
+      const near = plantTrees(terrain, 0.7, course.style, ids, {}).filter((p) => p.order! < 45 && ids[p.species] !== 'akamatsu');
+      expect(near.length).toBeGreaterThan(600);
+      const angle = (a: number, b: number) => Math.abs(((a - b + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
+      let pairs = 0, twins = 0, alike = 0;
+      for (let i = 0; i < near.length; i++) for (let j = 0; j < i; j++) {
+        const a = near[i], b = near[j];
+        if (a.species !== b.species || Math.abs(a.x - b.x) > 9 || Math.hypot(a.x - b.x, a.z - b.z) > 9) continue;
+        pairs++;
+        if (a.variant % 3 !== b.variant % 3) continue;
+        twins++;
+        if (angle(a.yaw, b.yaw) < Math.PI / 5) alike++;
+      }
+      // (by the dice a third of all neighbours had one shape)
+      expect(twins / pairs).toBeLessThan(0.24);
+      expect(alike / pairs).toBeLessThan(0.05);
     });
 
     if (course.style === 'touge') it(`${course.id}: matches all sight lines exactly, including overlapping views`, () => {
@@ -258,18 +284,42 @@ describe('vegetation planting', () => {
       // quality ultra's scrub comes after them all, so that nothing else moves: on slopes, near the road, under the views
       const crowns = canopyCover(terrain.near);
       for (const p of plants) if (!p.far) crowns.add(p.x, p.z, 1.6 * p.scale * p.girth);
-      const banks = plantCover(track, terrain, 1, [], coverIds, [], { undergrowth: 0, style: course.style, views: limit, banks: crowns.cover }).cover;
+      const scrubIds = [...coverIds, ...SCRUB_SETS[course.style]];
+      const banks = plantCover(track, terrain, 1, [], scrubIds, [], { undergrowth: 0, style: course.style, views: limit, banks: crowns.cover }).cover;
       expect(banks.slice(0, c.cover.length)).toEqual(c.cover);
       const scrub = banks.slice(c.cover.length);
       expect(scrub.length).toBeGreaterThan(2000);
-      expect(scrub.length).toBeLessThan(40000);
+      expect(scrub.length).toBeLessThan(60000);
+      // (quality high: some of it, on the same ground)
+      if (course.id === 'oboro-downhill') {
+        const some = plantCover(track, terrain, 1, [], scrubIds, [], { undergrowth: 0, style: course.style, views: limit, banks: crowns.cover, share: 0.45 }).cover.length - c.cover.length;
+        if (process.env.COUNT) console.log('at high', some);
+        expect(some).toBeGreaterThan(scrub.length * 0.15);
+        expect(some).toBeLessThan(scrub.length * 0.5);
+      }
+      if (process.env.COUNT) console.log(course.id, 'scrub', scrub.length, 'level', scrub.filter((p) => rootingPoint(terrain.near, p.x, p.z).steep < 0.28).length);
+      // (a wood's edge against the sky closes too: young trees and bushes under the crowns of a crest, none beside the road)
+      const crest = new Set<string>();
+      if (!course.landform.features.turbines?.length) crestThickets(terrain, crowns.cover, (g) => crest.add(`${g.x},${g.z}`));
+      if (course.id === 'oboro-downhill') expect(scrub.filter((p) => crest.has(`${p.x},${p.z}`)).length).toBeGreaterThan(500);
       for (const p of scrub) {
-        expect(['sasa', 'yabu']).toContain(coverIds[p.species]);
+        expect(['sasa', 'yabu', 'kuzu']).toContain(scrubIds[p.species]);
         expect(terrain.roadDistAt(p.x, p.z)).toBeLessThan(150);
-        expect(rootingPoint(terrain.near, p.x, p.z).steep).toBeGreaterThan(0.27);
+        // (level ground only where no crown shades it, but for a wood's edge beside the road, which closes down to the ground)
+        const { steep } = rootingPoint(terrain.near, p.x, p.z), grid = terrain.near;
+        const over = crowns.cover[Math.round((p.z - grid.z0) / grid.cell) * grid.nx + Math.round((p.x - grid.x0) / grid.cell)];
+        if (steep < 0.27 && terrain.roadDistAt(p.x, p.z) > 19 && !crest.has(`${p.x},${p.z}`)) expect(over).toBeLessThan(25);
         // (what is lower than a driver's eye is in nobody's way)
         const root = rootingPoint(terrain.near, p.x, p.z).y;
-        expect(p.y + SPECIES[coverIds[p.species]].tall! * p.scale).toBeLessThanOrEqual(Math.max(limit(p.x, p.z) + 0.11, root + UNDER_EYE + 0.01));
+        expect(p.y + SPECIES[scrubIds[p.species]].tall! * p.scale).toBeLessThanOrEqual(Math.max(limit(p.x, p.z) + 0.11, root + UNDER_EYE + 0.01));
+        // (bamboo grass keeps its own size: a leaf is 25 cm long)
+        if (scrubIds[p.species] === 'sasa') expect(p.scale).toBeLessThan(1);
+      }
+      // a cutting is closed over by creepers; bamboo grass grows where it is gentler
+      const steepOnes = scrub.filter((p) => rootingPoint(terrain.near, p.x, p.z).steep > 0.95), of = (id: string) => steepOnes.filter((p) => scrubIds[p.species] === id).length;
+      if (steepOnes.length > 200) {
+        expect(of('kuzu')).toBeGreaterThan(steepOnes.length * 0.3);
+        expect(of('sasa')).toBeLessThan(steepOnes.length * 0.15);
       }
       if (course.id === 'oboro-downhill') {
         const brush = c.cover.filter(p => p.lean && coverIds[p.species] !== 'iwa');
@@ -372,10 +422,12 @@ describe('vegetation planting', () => {
     expect(c.cover.length).toBeLessThan(45000);
     // On the exposed faces, scrub follows the pockets in the rock. A
     // runner stands close to its parent on its own triangle, below the view.
+    // (the banks the road stands on beyond the course's ends are steep as well: counted for themselves)
     let bushes = 0, pairs = 0, pockets = 0;
+    const ends = roadBeyond(track, terrain.landform.ends).flatMap((b) => Array.from({ length: b.count / 10 }, (_, i) => [b.pos[i * 30], b.pos[i * 30 + 2]]));
     for (const [i, p] of c.cover.entries()) {
       const tall = SPECIES[coverIds[p.species]].tall;
-      if (!tall) continue;
+      if (!tall || ends.some(([x, z]) => Math.hypot(p.x - x, p.z - z) < 140)) continue;
       const root = rootingPoint(g, p.x, p.z);
       if (root.steep < 1.2) continue;
       bushes++;
@@ -393,7 +445,52 @@ describe('vegetation planting', () => {
     expect(pockets / bushes).toBeGreaterThan(0.58);
   });
 
+  it('a motorway at ultra: hedges and a wood\'s own floor come after everything else, never on the mown strip', () => {
+    const course = COURSES.autobahn, track = new Track(course.design), terrain = buildTerrain(track, course.landform);
+    const ids = [...COVER_SETS.autobahn, ...SCRUB_SETS.autobahn], opts = { undergrowth: 0, style: 'autobahn', rocks: false } as const;
+    const plain = plantCover(track, terrain, 0.6, [], ids, [], opts).cover;
+    const wood = (s: number) => s > 1000 && s < 1400;
+    const full = plantCover(track, terrain, 0.6, [], ids, [], { ...opts, hedges: true, wood }).cover;
+    expect(full.slice(0, plain.length)).toEqual(plain);
+    const belts = plantCover(track, terrain, 0.6, [], ids, [], { ...opts, hedges: true }).cover;
+    expect(belts.length).toBeGreaterThan(plain.length + 1500);
+    // (closed under the trees; elsewhere only what is too steep for the mower)
+    expect(full.length).toBeGreaterThan(belts.length + 400);
+    expect(full.length).toBeLessThan(45000);
+    const at = { index: 0, s: 0, lateral: 0, height: 0 } as ReturnType<Track['project']>;
+    for (const p of full.slice(plain.length)) {
+      track.project(p.x, p.y, p.z, -1, at);
+      const width = track.width[Math.min(track.count - 1, Math.max(0, Math.round(at.s)))] / 2;
+      expect(Math.abs(at.lateral)).toBeGreaterThan(width + 6);
+    }
+  });
+
+  it('stones on a cutting lie in its hollows, sunk to the shoulders, and no bush stands there alone; on level ground nothing moves', () => {
+    const course = COURSES['oboro-downhill'], track = new Track(course.design), terrain = buildTerrain(track, course.landform);
+    const ids = COVER_SETS.touge, stone = ids.indexOf('iwa');
+    const before = plantCover(track, terrain, 1, [], ids, [], { undergrowth: 0, style: 'touge' }).cover;
+    const was = new Map(before.map((p) => [p, { y: p.y, embed: p.embed }]));
+    const after = settleStones(before, stone, terrain.near);
+    const steep = (p: { x: number; z: number }) => rootingPoint(terrain.near, p.x, p.z).steep;
+    const faces = (l: typeof before) => l.filter((p) => p.species === stone && steep(p) > 0.95).length;
+    expect(faces(after)).toBeGreaterThan(20);
+    expect(faces(after)).toBeLessThan(faces(before) * 0.5);
+    // (what is taken out of the bushes stood on a steep face, and most of them stay)
+    const left = new Set(after), gone = before.filter((p) => p.species !== stone && !left.has(p));
+    for (const p of gone) expect(steep(p)).toBeGreaterThan(0.55);
+    expect(gone.length).toBeGreaterThan(0);
+    expect(gone.length).toBeLessThan(before.filter((p) => p.species !== stone).length * 0.1);
+    for (const p of after) {
+      const old = was.get(p)!;
+      if (p.species !== stone || steep(p) < 0.5) expect(p.y).toBe(old.y);
+      else {
+        expect(p.y).toBeLessThanOrEqual(old.y);
+        expect(p.y + p.embed! * p.scale).toBeCloseTo(old.y + old.embed! * p.scale, 6);
+      }
+    }
+  });
+
   it('every species a course asks for has its numbers', () => {
-    for (const style of ['touge', 'autobahn'] as const) for (const id of vegetationFiles(style)) expect(SPECIES[id]).toBeDefined();
+    for (const style of ['touge', 'autobahn'] as const) for (const id of vegetationFiles(style, true, true)) expect(SPECIES[id]).toBeDefined();
   });
 });

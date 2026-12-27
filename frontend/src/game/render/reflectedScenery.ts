@@ -16,7 +16,7 @@ import { REFLECTION_LAYER } from './viewLayers';
  * or a dot far away (wind turbines), the rails' near level (22 000 triangles a stretch). The land is left out here for
  * its stand-ins.
  */
-const LEAVE_OUT = /^(trees|clutter|street-lights|reflectors|delineators.*|fence.*|anti-glare|emergency-phones|curve-mirrors|turbines|beacons|service-wires|transformers|pass-power|windsock|operations-flag|airbase-flora|roadside-(reflector|net|steel-\d+)|town-handrail)$/;
+const LEAVE_OUT = /^(trees|overhang|clutter|street-lights|reflectors|delineators.*|fence.*|anti-glare|emergency-phones|curve-mirrors|turbines|beacons|service-wires|transformers|pass-power|windsock|operations-flag|airbase-flora|roadside-(reflector|tape|net|steel-\d+)|town-handrail)$/;
 
 /** the group of the stand-ins (also what the garage's camera never takes for an obstacle: `Game`'s `NOT_OCCLUDING`) */
 export const REFLECTED = 'reflected';

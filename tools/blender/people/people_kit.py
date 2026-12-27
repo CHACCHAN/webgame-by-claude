@@ -7,11 +7,14 @@ Axes are the game's: x to the figure's left, y up, z forward; metres; the ground
 import math
 import os
 
-import bpy
 import numpy as np
-import openvdb
-from mathutils import Vector
-from mathutils.bvhtree import BVHTree
+
+try:
+    import bpy
+    from mathutils import Vector
+except ImportError:
+    # (cutting, draping and sculpting need no Blender: `people.py` says what runs where)
+    bpy = None
 
 
 def smin(a, b, k):
@@ -115,26 +118,51 @@ class Field:
                     out = out + w * self.d[i[..., 0] + a, i[..., 1] + b, i[..., 2] + c]
         return out
 
-    def distances(self, reach=0.12):
-        """true distances instead of what the shapes said (near the surface they agree): by OpenVDB, from the surface's own mesh"""
-        v, q = self.mesh()
-        g = openvdb.FloatGrid.createLevelSetFromPolygons(v, quads=q, transform=openvdb.createLinearTransform(self.h), halfWidth=reach / self.h)
-        out = np.full(self.n, reach, np.float32)
-        a = np.round(self.lo / self.h).astype(int)
-        g.copyToArray(out, ijk=tuple(int(x) for x in a))
-        inside = self.d < 0
-        out = np.where(inside, -np.abs(out), np.abs(out))
-        f = self.copy()
-        f.d = out.astype(np.float32)
-        return f
-
     def mesh(self, iso=0.0):
-        g = openvdb.FloatGrid(0.5)
-        a = np.round(self.lo / self.h).astype(int)
-        g.copyFromArray(self.d, ijk=tuple(int(x) for x in a))
-        g.transform = openvdb.createLinearTransform(self.h)
-        v, q = g.convertToQuads(isovalue=iso)
-        return v.astype(np.float64), q.astype(np.int32)
+        """its surface as quads that look outwards: a point in every cell it crosses, in the middle of where it crosses the edges"""
+        d, n = self.d - iso, self.d.shape
+        into = d < 0
+        where = np.zeros([k - 1 for k in n])
+        count = np.zeros_like(where)
+        at = np.zeros(where.shape + (3,))
+        for axis in range(3):
+            u, v = [k for k in range(3) if k != axis]
+            lo = tuple(slice(0, -1) if k == axis else slice(None) for k in range(3))
+            hi = tuple(slice(1, None) if k == axis else slice(None) for k in range(3))
+            a, b = d[lo], d[hi]
+            e = np.argwhere(into[lo] != into[hi])
+            f = a[tuple(e.T)] / (a[tuple(e.T)] - b[tuple(e.T)])
+            p = e.astype(float)
+            p[:, axis] += f
+            for i in (0, 1):
+                for k in (0, 1):
+                    c = e.copy()
+                    c[:, u] -= i
+                    c[:, v] -= k
+                    ok = ((c >= 0) & (c < np.array(where.shape))).all(1)
+                    np.add.at(at, tuple(c[ok].T), p[ok])
+                    np.add.at(count, tuple(c[ok].T), 1)
+        cells = np.argwhere(count > 0)
+        number = np.full(where.shape, -1)
+        number[tuple(cells.T)] = np.arange(len(cells))
+        v_ = at[tuple(cells.T)] / count[tuple(cells.T)][:, None] * self.h + self.lo
+        faces = []
+        for axis in range(3):
+            u, v = (axis + 1) % 3, (axis + 2) % 3
+            lo = tuple(slice(0, -1) if k == axis else slice(None) for k in range(3))
+            hi = tuple(slice(1, None) if k == axis else slice(None) for k in range(3))
+            e = np.argwhere(into[lo] != into[hi])
+            e = e[(e[:, u] > 0) & (e[:, v] > 0) & (e[:, u] < where.shape[u]) & (e[:, v] < where.shape[v])]
+            out = into[lo][tuple(e.T)]
+            c = []
+            for i, k in ((1, 1), (0, 1), (0, 0), (1, 0)):
+                q = e.copy()
+                q[:, u] -= i
+                q[:, v] -= k
+                c.append(number[tuple(q.T)])
+            c = np.stack(c, -1)
+            faces.append(np.where(out[:, None], c, c[:, ::-1]))
+        return v_, np.vstack(faces).astype(np.int32)
 
 
 # ---- shapes: (function, lower corner, upper corner)
@@ -256,8 +284,30 @@ def limb(pts, rows, turn=None, n=2.0):
 
 # ---- meshes
 
-def tree(v, q):
-    return BVHTree.FromPolygons([tuple(p) for p in v], [tuple(int(i) for i in f) for f in q])
+class Rays:
+    """rays against a mesh (Embree, through trimesh; not in Blender)"""
+
+    def __init__(self, v, q):
+        import trimesh
+        from trimesh.ray.ray_pyembree import RayMeshIntersector
+        self.v = np.asarray(v, float)
+        self.t = np.vstack([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]) if q.shape[1] == 4 else np.asarray(q)
+        self.r = RayMeshIntersector(trimesh.Trimesh(self.v, self.t, process=False))
+
+    def first(self, o, d):
+        """per ray how far it goes (nan: it meets nothing) and the triangle it meets (−1)"""
+        t = self.r.intersects_first(o, d)
+        out, k = np.full(len(o), np.nan), t >= 0
+        a, b, c = (self.v[self.t[t[k], i]] for i in range(3))
+        n = np.cross(b - a, c - a)
+        w = np.sum(d[k] * n, -1)
+        out[k] = np.maximum(np.sum((a - o[k]) * n, -1) / np.where(np.abs(w) < 1e-15, 1e-15, w), 0)
+        return out, t
+
+    def normal(self, t):
+        a, b, c = self.v[self.t[t]]
+        n = np.cross(b - a, c - a)
+        return n / max(np.linalg.norm(n), 1e-15)
 
 
 def normals(v, q):

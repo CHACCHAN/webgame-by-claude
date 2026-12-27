@@ -8,7 +8,7 @@ import { asset } from '../../files';
 
 /**
  * The game's cars: textures, vertex shading, simplification and light positions are baked by tools/traffic-models.ts.
- * The town's own vehicles (tools/blender/traffic) come in the same four parts, with a texture each (`TrafficModel.skin`).
+ * (The town's own vehicles are in one file of another kind: city/traffic/fleetFile.ts.)
  */
 export type TrafficPart = 'paint' | 'gloss' | 'matte' | 'lamp';
 export const TRAFFIC_PARTS: TrafficPart[] = ['paint', 'gloss', 'matte', 'lamp'];
@@ -33,16 +33,6 @@ export interface TrafficModel {
   /** They are modelled raised. What folds with them (1 per vertex, in the order of `vertices`), and how: the axis across
    * the car, y and z in metres, and the angle about +X that closes them. */
   pods: { on: Uint8Array; y: number; z: number; closed: number } | null;
-  /**
-   * One of the town's own vehicles: its texture. The colours of all that is not painted metal, and in the alpha: on paint
-   * how much of the place is paint, on glass and matt parts 1 − how much of it glows, on a lamp how bright it burns there.
-   * The corners' colours then say when: `traffic_shape.py` (`PLAIN` … `UNLIT`).
-   */
-  skin: THREE.Texture | null;
-  /** … and what differs from one to the next: [u0, v0, u1, v1 of the texture, du, dv to the next picture, how many, 1 = the second one says that the taxi is taken] */
-  variants: number[][];
-  /** … and where its indicators are: left and right in front, left and right behind (else they are looked for beside the lamps) */
-  turns: THREE.Vector3[] | null;
 }
 
 const cache = new Map<string, TrafficModel>();
@@ -70,11 +60,10 @@ export async function loadTrafficModels(ids: readonly string[]) {
 }
 
 function readModel(id: string, scene: THREE.Group): TrafficModel {
-  const { headlights, taillights, popUps, fold, feet, glare, variants, turns } = scene.userData;
+  const { headlights, taillights, popUps, fold, feet, glare } = scene.userData;
   const tyres = (feet ?? []).map(([x, z, w]: number[]) => ({ foot: new THREE.Vector3(x, 0, z), halfWidth: w }));
   const lights = (pair: number[][]) => pair.map((xyz) => new THREE.Vector3().fromArray(xyz));
   const parts: TrafficModel['parts'] = {}, marks: Partial<Record<TrafficPart, ArrayLike<number>>> = {};
-  let skin: THREE.Texture | null = null;
   scene.updateMatrixWorld(true);
   scene.traverse((o) => {
     const mesh = o as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
@@ -83,8 +72,7 @@ function readModel(id: string, scene: THREE.Group): TrafficModel {
     if (!TRAFFIC_PARTS.includes(part) || parts[part]) throw new Error(`unexpected traffic part: ${part}`);
     // Unpack quantised positions in metres for the instance transforms, body measurements and shadows.
     const geo = baked(mesh.geometry, mesh.matrixWorld);
-    skin ??= (mesh.material as THREE.MeshStandardMaterial).map ?? null;
-    if (part === 'lamp' && !skin) {
+    if (part === 'lamp') {
       const color = geo.getAttribute('color').array;
       for (let i = 0; i < color.length; i++) color[i] *= TRAFFIC_LAMP_GAIN;
     }
@@ -111,7 +99,7 @@ function readModel(id: string, scene: THREE.Group): TrafficModel {
   }
   const pods = fold ? { on: Uint8Array.from(TRAFFIC_PARTS.flatMap((p) => Array.from(marks[p]!))), y: fold[0], z: fold[1], closed: fold[2] } : null;
   return {
-    id, parts, vertices, popUps, pods, tyres, skin, variants: variants ?? [], turns: turns ? lights(turns) : null,
+    id, parts, vertices, popUps, pods, tyres,
     headlights: lights(headlights), taillights: lights(taillights), glare: lights(glare ?? [...headlights, ...taillights]),
   };
 }

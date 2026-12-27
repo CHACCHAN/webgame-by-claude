@@ -19,6 +19,7 @@ import { TownSound } from './TownSound';
 import { railways, type Way } from './rails';
 import { Trains, loadTrainFiles } from './Trains';
 import { TrafficView, loadTownModels } from './TrafficView';
+import { WheelStops } from './WheelStops';
 import type { At, Open, Told } from './traffic.worker';
 
 /** a vehicle of the game in the town (`CarVisual`): the own one, another player's, the one in the garage */
@@ -33,7 +34,7 @@ const SEED = 20;
 /** the people on the pavements (`city/people`, release switch `citypeople`): while they are switched off the traffic drives as if there were none */
 const WALKERS = RELEASED.citypeople;
 /** the share of the vehicles there are that a machine shows, by the quality's detail (0 low … 3 ultra): fewer are some of the same */
-const SHARE = [0.4, 0.6, 0.85, 1];
+const SHARE = [0.24, 0.38, 0.6, 1];
 /** ms between two words to the worker; m the eye moves in a frame when it does not drive but jumps; s the loading screen waits */
 const ASK = 250, JUMP = 150, WAIT = 8;
 const NONE: readonly RAPIER.Collider[] = [];
@@ -48,6 +49,7 @@ export class TownLife {
   /** null until the vehicles' models are there (and for good when they cannot be had) */
   traffic: Traffic | null = null;
   parked: Parked | null = null;
+  private stops: WheelStops | null = null;
   view: TrafficView | null = null;
   trains: Trains | null = null;
   /**
@@ -131,7 +133,7 @@ export class TownLife {
     worker.postMessage(open);
     const models = await loadTownModels(FLEET);
     if (this.over) return;
-    const view = (this.view = new TrafficView(FLEET, models, quality, this.near));
+    const view = (this.view = new TrafficView(FLEET, models, { ...quality, several: !!files.webgpu }, this.near));
     view.dress(this.dressed);
     this.group.add(view.group);
     // (beyond the tiles that stand, the town's coarse ground)
@@ -140,6 +142,8 @@ export class TownLife {
     this.traffic.crossings = this.crossings;
     this.traffic.share = SHARE[Math.min(3, Math.max(0, quality.detail))];
     this.parked = new Parked(this.traffic, FLEET, view.builds, ground);
+    this.stops = new WheelStops(quality.shadows);
+    this.group.add(this.stops.mesh);
     for (const m of early) this.hear(m);
   }
 
@@ -204,6 +208,7 @@ export class TownLife {
       traffic.update(this.now, dt, eye, this.players, camera);
       view.update(traffic.shown, this.now, dt, camera);
       view.stripe(this.parked!);
+      this.stops?.lay(this.parked!);
     }
     this.trains?.shade.add(this.near);
     if (camera) this.sound.update(this.audio(), this.now, dt, eye, camera, traffic, this.trains, this.dressed, this.crossings);
@@ -289,6 +294,7 @@ export class TownLife {
     this.view?.dispose();
     this.trains?.dispose();
     this.gates?.dispose();
+    this.stops?.dispose();
     this.traffic = this.view = this.parked = this.trains = null;
   }
 }

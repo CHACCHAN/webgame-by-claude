@@ -2,7 +2,7 @@
 // the road. Each is cut out of the ground's own triangles, so it lies exactly on them whatever the slope, and carries
 // its own coordinates; the ground's material draws it (`ground.material.ts`): the pieces are part of the same mesh.
 // (DOM-free: the city's workers.)
-import { GLYPH_SIZE, KIND, LEVEL, TILE, type Border, type Tile } from './format';
+import { GLYPH_SIZE, KIND, LEVEL, TILE, type Border, type Glyph, type Tile } from './format';
 import { tilt, type Mesh2 } from './ground';
 import { Dice } from './mesh';
 
@@ -13,9 +13,21 @@ export const MARK = {
   joint: 13,
   /** a track, u across from its middle, v along: sleepers and rails in the ballast (shade ≥ 0.5), or the rails alone with their grooves in a road; + 0.25: the trams' wider gauge (`railway.ts`) */
   track: 14,
+  /** a coloured piece of the carriageway (`laneColours.ts`), only where the ground is laid from photographs */
+  colour: 15,
+  /** a crossing, all of its stripes in one piece (stripes thinner than a row of the picture would join into bands that swim): u across them from its middle; `shade`: over 0.5, a gap in the middle */
+  zebra: 16,
+  /** the row of narrow kerb blocks that lies flush where one paving ends and another begins (`bands.ts`) */
+  band: 17,
+  /** a stretch of the carriageway laid in one go (`roadJobs.ts`): u across from the street's line, v along it; `shade`: how old it is */
+  job: 18,
 } as const;
 /** what a tree's pit shows (its `shade`): bare soil, or an iron grate with a round opening in its middle (`planting.ts`) */
 export const PIT_SOIL = 0.25, PIT_GRATE = 0.75;
+/** what a coloured piece of the carriageway shows (its `shade`) */
+export const LANE_RED = 0.25, LANE_ARROW = 0.75;
+/** how a kerb is painted yellow (the `shade` of its top and of its face): a metre on, a metre off; all along */
+export const KERB_DASHED = 0.5, KERB_SOLID = 0.7;
 
 const CELL = 400, ACROSS = Math.ceil((TILE * 100) / CELL);
 
@@ -45,9 +57,9 @@ export class Layer {
   private turn = 0;
   /**
    * A convex piece `P` (x, z), with coordinates `uv` = o + A · (x, z): [u0, ux, uz, v0, vx, vz], on the ground of the
-   * `kinds` (bits). `lift` (cm) keeps it over what it lies on.
+   * `kinds` (bits). `lift` (cm) keeps it over what it lies on. `as`: the kind of ground it shows, where that is not what it lies on.
    */
-  lay(P: number[], uv: ArrayLike<number>, kinds: number, mark: number, shade: number, lift = 0.4) {
+  lay(P: number[], uv: ArrayLike<number>, kinds: number, mark: number, shade: number, lift = 0.4, as?: number) {
     const m = this.m;
     if (this.seen.length < m.kind.length) this.seen = new Int32Array(m.kind.length);
     const turn = ++this.turn;
@@ -66,6 +78,8 @@ export class Layer {
       if (Math.abs(D) < 1) continue;
       let poly = P;
       const s = D > 0 ? 1 : -1;
+      // (most of what a slanting strip's box holds lies beside the strip)
+      if (beyond(P, ax, az, bx, bz, s) || beyond(P, bx, bz, cx, cz, s) || beyond(P, cx, cz, ax, az, s)) continue;
       poly = cut(poly, ax, az, bx, bz, s);
       if (poly.length) poly = cut(poly, bx, bz, cx, cz, s);
       if (poly.length) poly = cut(poly, cx, cz, ax, az, s);
@@ -89,7 +103,7 @@ export class Layer {
         this.pos.push(x / 100, (ya + (yb - ya) * u + (yc - ya) * v + lift) / 100, z / 100);
         const w = own ?? this.normal(x, z);
         this.nor.push(w[0], w[1], w[2]);
-        this.area.push(k, mark, shade, 0);
+        this.area.push(as ?? k, mark, shade, 0);
         this.at.push(uv[0] + uv[1] * x + uv[2] * z, uv[3] + uv[4] * x + uv[5] * z);
       }
       for (let q = 1; q + 1 < n; q++) {
@@ -99,8 +113,16 @@ export class Layer {
     }
   }
 
-  /** a strip along a line, from `a` to `b` cm to its left; u (m) across from the line, v (m) along */
-  strip(pts: number[], closed: boolean, a: number, b: number, kinds: number, mark: number, shade: number, lift?: number, v0 = 0) {
+  /** a convex piece `P` on the ground as triangles of its own (m), `lift` cm over it: for what lies there and is no part of the ground's picture */
+  drape(P: number[], lift: number): { pos: number[]; nor: number[]; index: number[] } {
+    const n = this.pos.length / 3, i = this.index.length;
+    this.lay(P, [0, 0, 0, 0, 0, 0], ~0, 0, 0, lift);
+    (this.area.length = 4 * n), (this.at.length = 2 * n);
+    return { pos: this.pos.splice(3 * n), nor: this.nor.splice(3 * n), index: this.index.splice(i).map((v) => v - n) };
+  }
+
+  /** a strip along a line, from `a` to `b` cm to its left; u (m) across from the line, v (m) along. `shade`: one, or by the place, a stretch at a time. `ends`: it may go on past an end that lies on the tile's edge */
+  strip(pts: number[], closed: boolean, a: number, b: number, kinds: number, mark: number, shade: number | ((x: number, z: number) => number), lift?: number, v0 = 0, ends = true) {
     const n = pts.length / 2, m = closed ? n : n - 1;
     let v = v0;
     for (let i = 0; i < m; i++) {
@@ -111,10 +133,10 @@ export class Layer {
       // mitred at the joints
       const p = i > 0 || closed ? miter(pts, n, i, closed) : [nx, nz], q = j < n - 1 || closed ? miter(pts, n, j, closed) : [nx, nz];
       // (a way cut off at the tile's edge goes on beyond it: a strip ends square, and one of its corners would stay open)
-      const wide = Math.max(Math.abs(a), Math.abs(b)), e = !closed && i === 0 ? over(ax, az, tx, tz, wide) : 0, f = !closed && j === n - 1 ? over(bx, bz, tx, tz, wide) : 0;
+      const wide = Math.max(Math.abs(a), Math.abs(b)), e = ends && !closed && i === 0 ? over(ax, az, tx, tz, wide) : 0, f = ends && !closed && j === n - 1 ? over(bx, bz, tx, tz, wide) : 0;
       const sx = ax - tx * e, sz = az - tz * e, ex = bx + tx * f, ez = bz + tz * f;
       this.lay([sx + p[0] * a, sz + p[1] * a, ex + q[0] * a, ez + q[1] * a, ex + q[0] * b, ez + q[1] * b, sx + p[0] * b, sz + p[1] * b],
-        [(-(ax * nx + az * nz)) / 100, nx / 100, nz / 100, v - (ax * tx + az * tz) / 100, tx / 100, tz / 100], kinds, mark, shade, lift);
+        [(-(ax * nx + az * nz)) / 100, nx / 100, nz / 100, v - (ax * tx + az * tz) / 100, tx / 100, tz / 100], kinds, mark, typeof shade === 'number' ? shade : shade((ax + bx) / 2, (az + bz) / 2), lift);
       v += L / 100;
     }
     return v;
@@ -156,6 +178,12 @@ const miter = (pts: number[], n: number, i: number, closed: boolean): [number, n
   return [(nx / q) * s, (nz / q) * s];
 };
 
+/** whether all of it lies on the other side of the line a → b than side `s` */
+function beyond(P: number[], ax: number, az: number, bx: number, bz: number, s: number): boolean {
+  const ex = s * (bx - ax), ez = s * (bz - az);
+  for (let i = 0; i < P.length; i += 2) if (ex * (P[i + 1] - az) - ez * (P[i] - ax) >= 0) return false;
+  return true;
+}
 /** what of a convex polygon lies on side `s` of the line a → b */
 function cut(P: number[], ax: number, az: number, bx: number, bz: number, s: number): number[] {
   const out: number[] = [], n = P.length / 2;
@@ -176,8 +204,8 @@ function cut(P: number[], ax: number, az: number, bx: number, bz: number, s: num
 const bit = (...k: number[]) => k.reduce((s, v) => s | (1 << v), 0);
 const ROAD = bit(KIND.road), WALK = bit(KIND.pavement), EDGE = bit(KIND.pavement, KIND.island, KIND.lot, KIND.tarred, KIND.tiled, KIND.earth, KIND.green, KIND.wood, KIND.dirt, KIND.gravel, KIND.site);
 
-/** kerb stones, gutters and the rows of tactile paving, from the borders between road and what lies beside it */
-export function kerbs(l: Layer, borders: Border[], seed: number) {
+/** kerb stones and gutters, from the borders between road and what lies beside it; `paint`: what is painted on a kerb at a place (cm) */
+export function kerbs(l: Layer, borders: Border[], seed: number, paint?: (x: number, z: number) => number) {
   const d = new Dice(seed);
   /** where the strips laid so far end (cm), and in which layer they lie: two that meet at a corner cover one another there */
   const ends: number[][] = [];
@@ -192,9 +220,9 @@ export function kerbs(l: Layer, borders: Border[], seed: number) {
     let up = 0.35;
     while (up < 0.38 && met.some((e) => Math.abs(e[2] - up) < 0.005)) up += 0.01;
     for (const p of own) ends.push([p[0], p[1], up]);
-    const strip = (a: number, c: number, kinds: number, mark: number) => l.strip(b.pts, b.closed, to * Math.min(a, c), to * Math.max(a, c), kinds, mark, d.next(), up);
+    const strip = (a: number, c: number, kinds: number, mark: number, shade: Parameters<Layer['strip']>[6] = d.next()) => l.strip(b.pts, b.closed, to * Math.min(a, c), to * Math.max(a, c), kinds, mark, shade, up);
     if (pave || island) {
-      strip(0, -18, EDGE, MARK.kerb);
+      strip(0, -18, EDGE, MARK.kerb, paint ?? 0);
       strip(0, pave ? 45 : 30, ROAD, MARK.gutter);
     } else strip(0, 40, ROAD, MARK.gutter);
   }
@@ -278,7 +306,7 @@ export const cutWidth = (step: number) => (step < 15 ? 50 + 10 * step : 330);
  * Where the road has been dug up and closed again, as every street in Tokyo: trenches for pipes along the kerb with
  * their branches to the houses, single pits, a stretch of a lane laid anew. All of them follow the street.
  */
-export function digs(l: Layer, borders: Border[], seed: number) {
+export function digs(l: Layer, borders: Border[], seed: number, glyphs: readonly Glyph[] = []) {
   const d = new Dice(seed ^ 0x51f3);
   /** what is closed: the box round it, and how high it lies. No two over one another lie equally high (they would show through each other) */
   const laid: number[][] = [];
@@ -287,11 +315,13 @@ export function digs(l: Layer, borders: Border[], seed: number) {
     const tone = d.int(16), w = cutWidth(step), n = line.length;
     if (!whole(line, w)) return;
     const X = line.filter((_, i) => !(i & 1)), Z = line.filter((_, i) => i & 1), x0 = Math.min(...X) - w / 2, x1 = Math.max(...X) + w / 2, z0 = Math.min(...Z) - w / 2, z1 = Math.max(...Z) + w / 2;
+    // (what is written on the road brings the old asphalt along in its rectangle: none is cut under it)
+    if (glyphs.some((g) => g.level === LEVEL.ground && g.x > x0 - 200 && g.x < x1 + 200 && g.z > z0 - 200 && g.z < z1 + 200)) return;
     const under = laid.filter((q) => q[0] < x1 && q[1] > x0 && q[2] < z1 && q[3] > z0);
     while (lift < 0.27 && under.some((q) => Math.abs(q[4] - lift) < 0.01)) lift += 0.02;
     laid.push([x0, x1, z0, z1, lift]);
     l.strip(line, false, -w / 2, w / 2, ROAD, MARK.patch, (tone * 16 + step) / 255, lift);
-    for (const [i, j] of [[0, 2], [n - 2, n - 4]]) l.rect(line[i], line[i + 1], Math.atan2(line[j] - line[i], line[j + 1] - line[i + 1]) + Math.PI / 2, 8, w, ROAD, MARK.tar, 0.05, lift + 0.05);
+    for (const [i, j] of [[0, 2], [n - 2, n - 4]]) l.rect(line[i], line[i + 1], Math.atan2(line[j] - line[i], line[j + 1] - line[i + 1]) + Math.PI / 2, 8, w, ROAD, MARK.tar, ((tone / 15) * 7.3) % 1 > 0.6 ? 0.03 : 0.016, lift + 0.05);
   };
   for (const { b, to } of roadsides(borders)) {
     const len = lengthOf(b.pts);
@@ -322,6 +352,9 @@ export function digs(l: Layer, borders: Border[], seed: number) {
   }
 }
 
+/** a cover's `shade`: big or small, and which of four pictures */
+const coverOf = (big: boolean, picture: number) => (big ? 0.5 : 0) + (picture + 0.5) / 8;
+
 /** iron covers: the sewer's in a row along the carriageway, small ones by the kerb, a few on the pavements */
 export function covers(l: Layer, tile: Tile, seed: number) {
   const d = new Dice(seed ^ 0x3c1);
@@ -329,13 +362,13 @@ export function covers(l: Layer, tile: Tile, seed: number) {
     const len = lengthOf(b.pts), off = d.range(190, 330);
     for (let s = d.range(300, 3500); s < len; s += d.range(2200, 4200)) {
       const big = beside(b.pts, s, s + 10, to * off), small = d.chance(0.5) ? beside(b.pts, s + 600, s + 610, to * d.range(70, 110)) : null;
-      if (big && whole(big, 125)) l.rect(big[0], big[1], d.next() * 6.28, 88, 88, ROAD, MARK.cover, 0.75, 0.3);
-      if (small && whole(small, 85)) l.rect(small[0], small[1], d.next() * 6.28, 60, 60, ROAD, MARK.cover, 0.25, 0.3);
+      if (big && whole(big, 142)) l.rect(big[0], big[1], d.next() * 6.28, 100, 100, ROAD, MARK.cover, coverOf(true, d.int(3)), 0.3);
+      if (small && whole(small, 95)) l.rect(small[0], small[1], d.next() * 6.28, 66, 66, ROAD, MARK.cover, coverOf(false, d.int(4)), 0.3);
     }
   }
   for (let i = 0; i < 8; i++) {
-    const x = d.range(100, TILE * 100 - 100), z = d.range(100, TILE * 100 - 100), big = d.chance(0.6), r = big ? 88 : 60;
-    l.rect(x, z, d.next() * 6.28, r, r, WALK, MARK.cover, big ? 0.75 : 0.25, 0.3);
+    const x = d.range(100, TILE * 100 - 100), z = d.range(100, TILE * 100 - 100), big = d.chance(0.6), r = big ? 64 : 40;
+    l.rect(x, z, d.next() * 6.28, r, r, WALK, MARK.cover, coverOf(big, d.int(3)), 0.3);
   }
 }
 
@@ -358,12 +391,9 @@ export function paintRoad(l: Layer, t: Pick<Tile, 'lines' | 'bars' | 'glyphs'>, 
       l.rect(b.x, b.z, a + Math.PI / 2, b.l + 4, b.w, ROAD, MARK.stripe, b.l / 100);
       continue;
     }
-    // stripes 45 cm wide, 45 cm apart, along the way of the traffic
-    const n = Math.max(1, Math.floor((b.w + 45) / 90)), rx = -Math.cos(a), rz = Math.sin(a), first = -((n - 1) * 90) / 2;
-    for (let k = 0; k < n; k++) {
-      const u = first + k * 90;
-      l.rect(b.x + rx * u, b.z + rz * u, a, 49, b.l, ROAD, MARK.stripe, 0.45);
-    }
+    // stripes 45 cm wide, 45 cm apart, along the way of the traffic; over what the road was mended with, under its covers
+    const n = Math.max(1, Math.floor((b.w + 45) / 90));
+    l.rect(b.x, b.z, a, (n - 1) * 90 + 49, b.l, ROAD, MARK.zebra, n % 2 ? 0.25 : 0.75, 0.285);
   }
   for (const g of t.glyphs) {
     if (g.level !== level) continue;

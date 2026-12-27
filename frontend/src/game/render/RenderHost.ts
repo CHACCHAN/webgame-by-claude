@@ -1,19 +1,23 @@
 import * as THREE from 'three';
 import { RenderPipeline, RTTNode, TextureNode, WebGPURenderer, type Node, type NodeBuilder } from 'three/webgpu';
-import { Fn, convertToTexture, luminance, pass, renderOutput, rtt, screenUV, smoothstep, texture, uniform, vec4 } from 'three/tsl';
+import { Fn, convertToTexture, float, luminance, pass, rtt, screenUV, smoothstep, texture, uniform, vec4 } from 'three/tsl';
 import { temporalFormats, temporalTargets } from './temporalTargets';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fsr1 } from 'three/addons/tsl/display/FSR1Node.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 import { TAA, TemporalAA } from './temporalAA';
-import { ambientOcclusion, occlusionStrength } from './ambientOcclusion';
+import { ambientOcclusion, occlusionStrength, spared } from './ambientOcclusion';
 import { scaledTexture } from './screenSpace';
 import { BLOOM, finish, overThreshold, vignetted } from './lens';
+import { ExposureMeter } from './meter';
+import { nearLight, nextNear } from './nearLight';
+import { developed } from './tone';
 import { graded } from './grade';
 import { beamCones, updateVolume, volume, volumetricLights } from './volumetricLights';
 import { beforeDrawing, prepareBindings, compileAtPassDepth, compileHeldScene, countBuffers, fixInterleavedDispose, keepShaders, shareShadowShaders, steadyAsyncBuilds } from './threeFixes';
 import { shadowProxies, watchShadowPasses, type ShadowPass } from './shadowCompile';
-import { ErrorBurst, wholeWebGPU } from './backendChoice';
+import { ErrorBurst, wholeAdapter } from './backendChoice';
+import { gpuRoom, limitsFor, roomOf } from './gpuRoom';
 import { refreshOwn } from './ownRefresh';
 import { Upscaler } from '@pmndrs/upscaler';
 import { SceneUpscaler, biasSceneTextures, sceneTextureBias, steadyProjection } from './sceneUpscale';
@@ -21,6 +25,7 @@ import { DynamicResolution, scenePlan, type DrawingRule, type ScenePlan, type Sc
 import { motionBlur, motionFrame, type MotionBlurPasses } from './motionBlur';
 import { depthOfField, focusFrame, type FocusPasses } from './depthOfField';
 import { nextGrain } from './grain';
+import { runBeforeScene } from './beforeScene';
 import { captureProbe, probeOnWater, probePace, probing } from './reflectionProbe';
 import { REFLECTION_LAYER } from './viewLayers';
 import { RELEASED } from '../release';
@@ -148,6 +153,15 @@ export class RenderHost {
    * one frame, and kept those of before.
    */
   private targets: ReturnType<typeof temporalTargets> | null = null;
+  /** the camera's light meter (one for the renderer's life: what is drawn while nothing is measured keeps the last exposure) */
+  readonly meter = new ExposureMeter();
+  /** told of a cut (`motionFrame`): whatever goes by the frames before begins anew */
+  private readonly cuts = {
+    resetHistory: () => {
+      (this.upscaler?.upscaler ?? this.taa)?.resetHistory();
+      this.meter.cut();
+    },
+  };
   private plan: ScenePlan = { mode: 'frame', scale: 1, limit: 1 };
   /** the passes whose size goes with the plan's, each with its own share of it */
   private readonly scaledPasses: { node: { setResolutionScale(scale: number): unknown }; share: number; of: 'scale' | 'limit' }[] = [];
@@ -203,7 +217,10 @@ export class RenderHost {
   static async create(canvas: HTMLCanvasElement, options: RenderOptions, forceWebGL = false, onTrouble?: (kind: RenderTrouble, message: string) => void) {
     // (`?gputime`: the passes' GPU times, for tools/perf-pass.cjs)
     const timed = new URLSearchParams(location.search).has('gputime');
-    const renderer = new WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, forceWebGL: forceWebGL || !(await wholeWebGPU()), trackTimestamp: timed });
+    const adapter = forceWebGL ? null : await wholeAdapter();
+    // (before any material is made: what may bind more than the promised sixteen textures asks there)
+    Object.assign(gpuRoom, roomOf(adapter?.limits));
+    const renderer = new WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, forceWebGL: !adapter, requiredLimits: limitsFor(gpuRoom), trackTimestamp: timed });
     try {
       await renderer.init();
       fixInterleavedDispose(renderer);
@@ -362,6 +379,8 @@ export class RenderHost {
     const draw = scenePass.updateBefore.bind(scenePass);
     scenePass.updateBefore = (frame) => {
       nextGrain(temporal);
+      nextNear();
+      runBeforeScene(this.renderer, this.camera, scenePass.renderTarget);
       draw(frame);
       captureProbe(this.renderer, this.scene, scenePass);
     };
@@ -369,10 +388,11 @@ export class RenderHost {
     this.taa = null;
     // over time where the backend has compute passes and the motion vectors' own blending (WebGPU), else within the frame
     const temporal = plan.mode !== 'frame';
+    const near = o.ao && plan.mode === 'taa';
     const spatial = !temporal && plan.scale < 1;
     if (plan.scale < 1) scenePass.setResolutionScale(plan.scale);
     const colour = scenePass.getTextureNode('output');
-    // Negative scene alpha describes the local water film. Drop it before renderOutput,
+    // Negative scene alpha describes the local water film. Drop it before the film,
     // which treats alpha as coverage and unpremultiplies the colour for tone mapping.
     let hdr: Node<'vec4'> = vec4(colour.rgb, 1);
     if (temporal) {
@@ -380,9 +400,15 @@ export class RenderHost {
       temporalFormats(scenePass);
       biasSceneTextures();
       // jitters the camera, gathers the frames at the output's resolution and sharpens: everything after it works at full size
-      const inputs = [colour, scenePass.getTextureNode('depth'), scenePass.getTextureNode('velocity'), scenePass.getTextureNode('reactive'), this.camera] as const;
+      const inputs = [colour, scenePass.getTextureNode('depth'), scenePass.getTextureNode('velocity'), scenePass.getTextureNode('reactive'), this.camera] as [TextureNode & { renderTarget?: THREE.RenderTarget }, TextureNode, TextureNode, TextureNode, THREE.PerspectiveCamera];
       if (plan.mode === 'taa') {
         sceneTextureBias.value = TAA_TEXTURE_BIAS;
+        if (near) {
+          // (the near surroundings' shade and light, laid on each frame before the frames are gathered: `nearLight.ts`)
+          const lit = nearLight(colour, inputs[1], inputs[2], this.camera, RELEASED.citypeople ? spared : () => float(0), scaled);
+          inputs[0] = sizes(own(rtt(lit, null, null, { depthBuffer: false, resolutionScale: plan.scale }) as unknown as TextureNode), 1, 'scale');
+          if (inputs[0].renderTarget) inputs[0].renderTarget.texture.name = 'near.laid';
+        }
         this.taa = new TemporalAA(...inputs);
       } else {
         sceneTextureBias.value = Math.log2(plan.scale);
@@ -392,13 +418,14 @@ export class RenderHost {
       // (the scene's alpha is of no use after it)
       hdr = vec4(((this.taa ?? this.upscaler) as unknown as Node<'vec4'>).rgb, 1);
     }
+    const metered = this.meter.of(colour) as unknown as Node<'float'>;
     const depth = scenePass.getTextureNode('depth');
     // (the wet ground's images, `roadReflection.ts`: the cube's too where frames are gathered over time. A game that takes
     // the probe's faces goes on with them when the quality is changed under way)
     const probe = probeOnWater(this.backend === 'webgpu') && (o.probe === true || probing());
     probePace(o.probe === true ? 1 : 3);
     // (the occlusion goes in where the picture is put together, not in a pass of its own: a full-size pass less)
-    const shade = o.ao ? ambientOcclusion(depth, this.camera, { ...AO, marked: RELEASED.citypeople ? colour : null }, scaled) : null;
+    const shade = o.ao && !near ? ambientOcclusion(depth, this.camera, { ...AO, marked: RELEASED.citypeople ? colour : null }, scaled) : null;
     const glow = o.volumetric ? volumetricLights(depth, colour, this.camera, probe ? VOLUME_SCALE_FULL : VOLUME_SCALE, scaled, probe) : null;
     /** the scene's light seen at `at`: `colour` occluded, and the lights' glow in the haze over it, occluded or not */
     const litAt = (colour: Node<'vec4'>, at: Node<'vec2'>, ao = shade, volume = glow): Node<'vec4'> => {
@@ -440,14 +467,20 @@ export class RenderHost {
         bloomed = focus.over(bloomed, true);
       }
     }
+    // (the metered exposure before the lens: what glows is what is bright on this picture)
+    lit = vec4(this.meter.exposed(lit.rgb, metered), lit.a);
     if (o.bloom) {
-      const halo = own(sized(bloom(bloomed, BLOOM.strength, BLOOM.radius, BLOOM.threshold), () => this.plan.limit));
+      // (where the camera opens for a street in the shade by day the lamps, whose light is the night's, keep the halo they had)
+      // (and of a lit window's light what is held back for the picture glows no more either: it laid a white veil over whoever stood before it)
+      const bare = vec4(this.meter.exposed(bloomed.rgb, metered), 1), glows = lens && o.extraFx ? this.meter.held(bare, metered) : bare;
+      const halo = own(sized(bloom(vec4(glows.rgb.mul(float(1.15).div(metered).min(1)), 1), BLOOM.strength, BLOOM.radius, BLOOM.threshold), () => this.plan.limit));
       halo.smoothWidth = BLOOM.smooth;
       halo.highPassFn = overThreshold as unknown as typeof halo.highPassFn;
       lit = lit.add(halo);
     }
+    if (lens && o.extraFx) lit = this.meter.held(lit, metered);
     if (lens) lit = vignetted(lit);
-    let out: Node<'vec4'> = graded(renderOutput(lit));
+    let out: Node<'vec4'> = graded(developed(lit));
     // the finished picture as a texture, where one is made anyway: the lens's lateral colour reads it off the pixel
     let picture: TextureNode | null = null;
     // (the temporal upscaler is the anti-aliasing, and sharpens by itself; FSR 1 wants an anti-aliased picture)
@@ -818,7 +851,7 @@ export class RenderHost {
   private moved() {
     const size = this.renderer.getDrawingBufferSize(_size);
     const up = this.upscaler?.upscaler ?? null;
-    const on = motionFrame(this.camera, size.x, size.y, !!this.motion && (!this.upscaler || !!up?.isReady), up ?? this.taa);
+    const on = motionFrame(this.camera, size.x, size.y, !!this.motion && (!this.upscaler || !!up?.isReady), this.cuts);
     if (this.upscaled && up && this.upscaled.value !== up.outputTexture) this.upscaled.value = up.outputTexture;
     this.motion?.update(on);
     this.focus?.update(focusFrame(this.camera, size.x, size.y, !this.upscaler || !!up?.isReady));
@@ -832,6 +865,7 @@ export class RenderHost {
     this.pendingOptions = null;
     const finish = () => {
       this.releasePipeline();
+      this.meter.dispose();
       this.renderer.dispose();
     };
     if (this.compiling || this.uploading) void this.compileQueue.then(finish, finish);

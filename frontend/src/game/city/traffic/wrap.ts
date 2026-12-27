@@ -61,8 +61,8 @@ export interface Wrap {
   ids: string[];
   /** 6 × CORNERS a kind: x, y, z (mm), the normal (÷ 30000) */
   shape: Int16Array;
-  /** kinds of which several can be told apart from afar (whose truck it is): where the pictures of all but the first begin, and how many looks there are */
-  looks?: Record<string, [first: number, n: number]>;
+  /** kinds of which several can be told apart from afar (whose truck it is, by `HAULIER`): where the pictures of all but the first begin, and how many there are */
+  looks: Record<string, [first: number, n: number]>;
 }
 
 export function packWrap(w: Wrap, stamp: string): Uint8Array {
@@ -72,8 +72,8 @@ export function packWrap(w: Wrap, stamp: string): Uint8Array {
   return out;
 }
 export function readWrap(b: Uint8Array): Wrap & { stamp: string } {
-  const n = new DataView(b.buffer, b.byteOffset).getUint32(0, true), { ids, stamp, looks } = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + n))) as Pick<Wrap, 'ids' | 'looks'> & { stamp: string };
+  const n = new DataView(b.buffer, b.byteOffset).getUint32(0, true), { ids, stamp, looks } = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + n))) as Pick<Wrap, 'ids'> & { stamp: string; looks?: Wrap['looks'] };
   const shape = new Int16Array(b.slice(4 + ((n + 3) & ~3)).buffer);
   if (shape.length !== ids.length * CORNERS * 6) throw new Error('the wrapped vehicles are of another version: run tools/traffic-wrap.ts');
-  return { ids, stamp, shape, looks };
+  return { ids, stamp, shape, looks: looks ?? {} };
 }

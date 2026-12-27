@@ -17,7 +17,14 @@ import { RAIN_PER_LAMP, RainShafts, SHAFT_RADIUS, SHAFTS } from './rainShafts';
 const DROPS = 14000;
 const BOX = new THREE.Vector3(70, 22, 70);
 const BOX_LIFT = 4;
-const EXPOSURE = 1 / 60;
+/** s: the exposure a streak is as long as (a camera's by night at the wheel) */
+const EXPOSURE = 1 / 50;
+/**
+ * m: farther than this a drop is narrower than the line it is drawn with (one pixel: at 30 m three centimetres of the
+ * world), and covers less of it the farther it is. Drawn at one level all the way out, the rain round a street lamp 30 m
+ * off was a hundred thick bright dashes; on a photograph it is a fine even drizzle of light, more of them and fainter.
+ */
+const WHOLE = 8;
 const WIND = 1.1;
 
 /**
@@ -146,7 +153,10 @@ export class Rain {
     // An additive streak loses light to the air. Adding the fog colour to every
     // streak would paint bright vertical lines even outside the active boxes.
     const glint = speed.sub(4).mul(0.19).add(0.65);
-    const alpha = varying(seen.mul(end.mul(0.7).oneMinus()).mul(glint).mul(lightTransmission(at)));
+    const alpha = varying(seen.mul(glint).mul(lightTransmission(at)).mul(min(1, float(WHOLE).div(length(at.sub(uCam)).max(0.1)))));
+    // (the drop comes out of the dark and goes back into it as it turns and falls through the light: no hard ends)
+    const along = varying(end) as unknown as typeof end;
+    const ends = along.mul(along.oneMinus()).mul(4);
     // A streak shows what lights the drops where it is, as a photograph shows rain: next to nothing of the sky,
     // bright in a lamp's cone or looking into a car's lamps, faint along one's own beam (`particleLight.ts`). It
     // was '#9fb2cc' × 0.35 everywhere until 12-16, a light of its own: the brightest thing in an unlit rain frame.
@@ -162,11 +172,13 @@ export class Rain {
         return ambient.add(direct.mul(lit));
       })(),
     ) as unknown as Vec3;
-    mat.colorNode = vec4(light.mul(alpha).mul(this.uIntensity), 1);
+    mat.colorNode = vec4(light.mul(alpha).mul(ends).mul(this.uIntensity), 1);
     // (the upscaler's reactive mask, RenderHost `surfaceReactive`: a streak is somewhere else every frame, so even a
     // faint one is most of its pixel; by its light alone the far and the fading ones were averaged away, 0.6 of
-    // native's streak pixels; at 4 they stood bolder than native and left a copy behind, 1.4-1.6 of them; at 2: 0.9-1.2)
-    mat.userData.reactive = 2;
+    // native's streak pixels; at 4 they stood bolder than native and left a copy behind, 1.4-1.6 of them; at 2: 0.9-1.2.
+    // Since 12-26 the far ones are a third as bright and take three times the mark: with less the frames gathered over
+    // time bent them into little hooks)
+    mat.userData.reactive = 7;
     this.mesh = new THREE.LineSegments(geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 6;

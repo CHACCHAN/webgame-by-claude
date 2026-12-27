@@ -7,7 +7,7 @@
 //       and src/game/city/things/atlas.json: where each cell lies (x, y, w, h in px of 2048, y from the top)
 //   --png also writes what it painted as PNG files, for looking at.
 // The shops on the boards are the town's own invented ones (`signs.cjs`), the lit stands show its projecting signs (cut
-// from public/textures/city/signs.webp); what is not a name is the plain word for what is sold. FONTS as for `signs.cjs`.
+// from public/textures/city/signs.webp and more.webp: `src/game/city/things/stands.json` says which); what is not a name is the plain word for what is sold. FONTS as for `signs.cjs`.
 const fs = require('node:fs');
 const path = require('node:path');
 const sharp = require('sharp');
@@ -24,23 +24,32 @@ const FAMILIES = {
   'yuji-syuku': ['400'], 'mochiy-pop-one': ['400'], 'zen-antique': ['400'], 'm-plus-rounded-1c': ['800'], 'rocknroll-one': ['400'],
 };
 
+/** the projecting signs on the lit stands: region (`signs.ts`) and cell */
+const STANDS = require('../../src/game/city/things/stands.json');
 /** the cells: name, width, height (px) */
+// (what is one even colour needs no more than 64 px; a surface that is looked at from close by has 128)
+const SMALL = new Set(['chrome', 'alu', 'black', 'grey', 'white', 'steel', 'orange', 'lid', 'cap', 'bottle', 'red', 'lens', 'rope', 'brown', 'galva']);
 const SWATCHES = ['paint', 'chrome', 'alu', 'galva', 'black', 'grey', 'white', 'tyre', 'saddle', 'brown', 'wood', 'pine', 'terra', 'glaze', 'soil', 'stone', 'bottle', 'cap', 'red', 'lens', 'chain', 'vinyl', 'cloth', 'steel', 'orange', 'foam', 'lid', 'rope'];
 const CELLS = [
-  ...Array.from({ length: 16 }, (_, i) => [`board${i}`, 208, 312]),
-  ...Array.from({ length: 16 }, (_, i) => [`lit${i}`, 96, 288]),
-  ...Array.from({ length: 7 }, (_, i) => [`flag${i}`, 128, 384]),
+  ...Array.from({ length: 16 }, (_, i) => [`board${i}`, 168, 252]),
+  ...STANDS.map((_, i) => [`lit${i}`, 96, 288]),
+  ...Array.from({ length: 11 }, (_, i) => [`flag${i}`, 128, 384]),
   ...Array.from({ length: 8 }, (_, i) => [`leaf${i}`, 256, 256]),
-  ['spokes', 256, 256], ['mesh', 256, 256], ['bag0', 256, 256], ['bag1', 256, 256], ['net', 256, 256],
+  ['spokes', 256, 256], ['mesh', 128, 128], ['bag0', 256, 256], ['bag1', 256, 256], ['net', 256, 256],
   ['crate0', 256, 176], ['crate1', 256, 176], ['crate2', 256, 176], ['crateend', 208, 176], ['cratetop', 176, 144],
   ['cone', 64, 192], ['cone1', 64, 192], ['post', 64, 192], ['bar', 256, 48], ['bin', 128, 256], ['bin1', 128, 256], ['carton', 192, 128], ['cartontop', 192, 128], ['fish', 192, 80], ['chalkledge', 128, 32],
-  ...SWATCHES.map((n) => [n, 128, 128]),
+  // what is delivered, sold before a shop and cleaned with (`goods.py`), a scooter's plate and its box (`scooter.py`)
+  ...Array.from({ length: 4 }, (_, i) => [`case${i}`, 192, 128]), ['tray', 160, 96], ...Array.from({ length: 3 }, (_, i) => [`gacha${i}`, 112, 224]), ...Array.from({ length: 4 }, (_, i) => [`goods${i}`, 192, 128]), ['price', 96, 64],
+  ['wear', 256, 128], ['menu0', 144, 208], ['menu1', 144, 208], ['gas', 64, 96], ['plate', 64, 40], ['box0', 128, 96], ['box1', 128, 96],
+  ...SWATCHES.map((n) => [n, ...(SMALL.has(n) ? [64, 64] : [128, 128])]),
 ];
+// (what comes later finds its place after all the others: their places are in the model file, too, which then need not be built again)
+const LATER = [['board16', 168, 252], ['board17', 168, 252]];
 
 /** each cell its place: the tallest first, each where it wastes least */
-function pack(cells) {
-  const free = [[0, 0, S, S]], at = {};
-  for (const [name, w, h] of [...cells].sort((a, b) => b[2] - a[2] || b[1] - a[1] || (a[0] < b[0] ? -1 : 1))) {
+function pack(...lists) {
+  const free = [[0, 0, S, S]], at = {}, order = (a, b) => b[2] - a[2] || b[1] - a[1] || (a[0] < b[0] ? -1 : 1);
+  for (const [name, w, h] of lists.flatMap((l) => [...l].sort(order))) {
     let best = null, least = Infinity;
     for (const f of free) if (f[2] >= w && f[3] >= h) {
       const s = Math.min(f[2] - w, f[3] - h) * 4096 + f[1];
@@ -66,7 +75,7 @@ function pack(cells) {
 }
 
 /** what the page draws (runs in the browser) */
-async function draw(at, S, signs) {
+async function draw(at, S, sheets, stands) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = S;
   const g = canvas.getContext('2d', { willReadFrequently: true });
@@ -85,6 +94,12 @@ async function draw(at, S, signs) {
   const noise = (x, y, s = 0) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return (hash(i, j, s) * (1 - a) + hash(i + 1, j, s) * a) * (1 - b) + (hash(i, j + 1, s) * (1 - a) + hash(i + 1, j + 1, s) * a) * b; };
   const fbm = (x, y, n = 4, s = 0) => { let v = 0, a = 0.5, t = 0; for (let k = 0; k < n; k++, x *= 2.03, y *= 2.03, a *= 0.5) (v += a * noise(x, y, s + k)), (t += a); return v / t; };
   const ridge = (x, y, n = 3, s = 0) => { let v = 0, a = 0.5, t = 0; for (let k = 0; k < n; k++, x *= 2.1, y *= 2.1, a *= 0.5) (v += a * (1 - Math.abs(2 * noise(x, y, s + k) - 1))), (t += a); return v / t; };
+  /** heights between the points of a net of triangles, `n` of them round: flat facets with straight edges; every `step` px a point, each shoved aside */
+  const facet = (x, y, step, n, s) => {
+    const a = x / step, b = y / step, i = Math.floor(a), j = Math.floor(b), u = a - i, v = b - j, at = (p, q) => hash((((i + p) % n) + n) % n, j + q, s), h = (((i % 2) + 2) % 2) ^ (((j % 2) + 2) % 2);
+    if (h) return u + v < 1 ? at(0, 0) + (at(1, 0) - at(0, 0)) * u + (at(0, 1) - at(0, 0)) * v : at(1, 1) + (at(0, 1) - at(1, 1)) * (1 - u) + (at(1, 0) - at(1, 1)) * (1 - v);
+    return u > v ? at(0, 0) + (at(1, 0) - at(0, 0)) * u + (at(1, 1) - at(1, 0)) * v : at(0, 0) + (at(0, 1) - at(0, 0)) * v + (at(1, 1) - at(0, 1)) * u;
+  };
   const sat = (v) => Math.min(1, Math.max(0, v)), smooth = (a, b, v) => { const t = sat((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 
   /** text set to fill a box (stretched a little at most), one line or upright */
@@ -115,7 +130,11 @@ async function draw(at, S, signs) {
   /** a cell painted with the canvas */
   const cell = (name, body) => {
     const [x, y, w, h] = at[name];
-    g.save(), g.beginPath(), g.rect(x, y, w, h), g.clip(), g.translate(x, y), body(g, w, h), g.restore();
+    g.save(), g.beginPath(), g.rect(x, y, w, h), g.clip(), g.translate(x, y);
+    // (the boards are drawn on 208 × 312)
+    if (name.startsWith('board')) g.scale(w / 208, h / 312), body(g, 208, 312);
+    else body(g, w, h);
+    g.restore();
   };
   /** … worked over pixel by pixel: `f(u, v, r, g, b, i)` gives { c: [r, g, b] (0 … 255), a, h, r, m } or part of it */
   const each = (name, f) => {
@@ -135,7 +154,8 @@ async function draw(at, S, signs) {
     const [, , w, h] = at[name], c = document.createElement('canvas');
     (c.width = w), (c.height = h);
     const q = c.getContext('2d', { willReadFrequently: true });
-    body(q, w, h);
+    if (name.startsWith('board')) q.scale(w / 208, h / 312), body(q, 208, 312);
+    else body(q, w, h);
     return q.getImageData(0, 0, w, h).data;
   };
   const grey = (v) => [v, v, v], hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), mul = (c, k) => c.map((v) => v * k), mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -193,21 +213,26 @@ async function draw(at, S, signs) {
     // a half clear bag: what is in it shows as dull patches behind white film; the film runs together at the knot (v = 0)
     cell(`bag${k}`, (c, w, h) => {
       c.fillStyle = '#b9bbb6', c.fillRect(0, 0, w, h);
-      const tones = k ? ['#d8d6cc', '#8f8a7c', '#b7a58a', '#5f6a60', '#c9c4b4', '#7a6a58', '#a0522f', '#e4e2da'] : ['#e2e0d8', '#c7bfae', '#9aa5ac', '#6d7a86', '#b49a78', '#d9b7a0', '#7f8c70', '#4f5a68', '#c2402f', '#e8c23c'];
+      const tones = k ? ['#d8d6cc', '#8f8a7c', '#b7a58a', '#5f6a60', '#c9c4b4', '#7a6a58', '#8a5a44', '#e4e2da'] : ['#e2e0d8', '#c7bfae', '#9aa5ac', '#6d7a86', '#b49a78', '#d9b7a0', '#7f8c70', '#4f5a68', '#a05a50', '#cdb970'];
       for (let q = 0; q < 95; q++) { const x = range(-20, w), y = range(h * 0.24, h + 10), s = range(10, 46); c.save(), c.translate(x, y), c.rotate(range(0, 6.28)), (c.globalAlpha = range(0.35, 0.85)), (c.fillStyle = pick(tones)), c.beginPath(), c.roundRect(-s / 2, -s * range(0.2, 0.5), s, s * range(0.35, 0.8), s * 0.12), c.fill(), c.restore(); }
-      (c.filter = 'blur(5px)'), c.drawImage(canvas, at[`bag${k}`][0], at[`bag${k}`][1], w, h, 0, 0, w, h), (c.filter = 'none');
+      (c.filter = 'blur(2px)'), c.drawImage(canvas, at[`bag${k}`][0], at[`bag${k}`][1], w, h, 0, 0, w, h), (c.filter = 'none');
     });
     each(`bag${k}`, (u, v, r, gg, b, i, j) => {
-      // creases fan out from the knot and get lost in the bulge
-      const top = smooth(0.62, 0.0, v), fan = ridge(u * 26, v * 1.7 + 3, 3, 151 + k), lump = ridge(u * 6 + 0.6 * fbm(u * 3, v * 3, 2, 157), v * 6, 3, 153 + k), crease = Math.max(top * smooth(0.55, 0.95, fan), 0.55 * smooth(0.74, 0.96, lump));
-      const film = 0.52 + 0.34 * top + 0.2 * crease;
-      return { c: mix([r, gg, b], [226, 229, 228], sat(film)).map((q) => q * (0.84 + 0.2 * crease + 0.08 * fbm(u * 8, v * 8, 2, 159))), a: 1, h: 9 * (top * fan * 0.7 + 0.8 * lump + 0.6 * fbm(u * 4, v * 4, 2, 161)), r: 0.2 + 0.16 * fbm(u * 7, v * 7, 2, 163), m: 0 };
+      // the film: thin and stiff, it lies in flat facets with straight creases between them, larger ones and smaller ones in those; towards
+      // the knot it is gathered into pleats. Where it is folded it is white, elsewhere one sees what is in the bag
+      // (u goes round the bag: every number here comes round with it)
+      const x = u * 256, y = v * 256, top = smooth(0.42, 0.02, v), warp = 10 * (fbm(u * 4, v * 4, 2, 157 + k) - 0.5);
+      const big = facet(x + warp, y - warp, 32, 8, 153 + k), mid = facet(x - warp, y + x * 0.5, 16, 16, 155 + k), small = facet(x + y * 0.5, y, 8, 32, 158 + k);
+      const pleat = Math.abs(((u * 17 + 2.6 * noise(u * 9, v * 2, 165 + k) + 0.8 * big) % 1) - 0.5) * 2 * (0.35 + 0.65 * noise(u * 40, 0.5, 167 + k)), folds = sat(Math.abs(big - mid) * 1.1 - 0.1), crease = Math.max(top * smooth(0.55, 1, pleat), 0.85 * smooth(0.4, 0.8, folds) * (1 - top), 0.6 * smooth(0.72, 0.95, small));
+      const film = 0.16 + 0.44 * top + 0.4 * crease;
+      return { c: mix([r, gg, b], [214, 217, 215], sat(film)).map((q) => q * (0.8 + 0.24 * crease)), a: 1, h: 27 * (1 - 0.7 * top) * big + 11 * (1 - 0.6 * top) * mid + 3.6 * small + 11 * top * pleat, r: 0.17 + 0.16 * fbm(u * 7, v * 7, 2, 163), m: 0 };
     });
   }
   each('net', (u, v, r, gg, b, i, j) => {
-    // the ward's net against crows: a fine square mesh, a thicker thread every so often
-    const a = Math.abs((((u + v) * 28) % 1) - 0.5) * 2, c = Math.abs((((u - v + 2) * 28) % 1) - 0.5) * 2, on = Math.max(smooth(0.5, 0.72, a), smooth(0.5, 0.72, c));
-    return { c: grey(215 * (0.75 + 0.3 * fbm(u * 9, v * 9, 3, 171))), a: Math.max(0.02, 0.92 * on), h: 1.5 * on, r: 0.7, m: 0 };
+    // the ward's net against crows: cords in a mesh of 2.4 cm, knotted where they cross. One sees the bags through it from anywhere: what
+    // it covers is a fifth. (Until 12-26 two thirds of it were thread, and a heap under it one lump of blue foam)
+    const N = 11, p = (u + v) * N + 0.05 * Math.sin(u * 31), q = (u - v + 2) * N + 0.05 * Math.sin(v * 27), a = Math.abs((p % 1) - 0.5) * 2, c = Math.abs((q % 1) - 0.5) * 2, on = Math.max(smooth(0.8, 0.93, a), smooth(0.8, 0.93, c), smooth(1.62, 1.8, a + c));
+    return { c: grey(225 * (0.72 + 0.3 * fbm(u * 9, v * 9, 3, 171))), a: Math.max(0.02, 0.94 * on), h: 1.5 * on, r: 0.7, m: 0 };
   });
 
   // ------------------------------------------------------------------ crates, boxes
@@ -399,8 +424,80 @@ async function draw(at, S, signs) {
   flag(0, 'らーめん', '#b8140f', ['#ffffff', '#5a0604'], 'potta', waves('rgba(255,208,70,0.5)')), flag(1, '処方せん', '#0f7a45', ['#ffffff', '#084a28'], 'kaku', (c, w) => { flat(c, '#ffffff', 0, 0, w, 30), flat(c, '#0f7a45', 58, 4, 12, 22), flat(c, '#0f7a45', 53, 9, 22, 12); }), flag(2, '営業中', '#1c2f5e', ['#ffffff', '#0c1734'], 'brush', waves('rgba(255,255,255,0.35)'));
   flag(3, '高価買取', '#ffd21c', ['#c4141c', '#ffffff'], 'dela', (c, w, h) => flat(c, '#c4141c', 0, h - 40, w, 40)), flag(4, '新台入替', '#d81e10', ['#ffe94a', '#5a0604'], 'dela', (c, w, h) => { const q = c.createLinearGradient(0, 0, 0, h); q.addColorStop(0, '#ff5a1c'), q.addColorStop(1, '#a80a12'), flat(c, q, 0, 0, w, h); }), flag(5, '景品入荷', '#e4418c', ['#ffffff', '#7a0f4a'], 'pop', waves('rgba(120,220,255,0.6)')), flag(6, 'おでん', '#e8641b', ['#ffffff', '#7a2a04'], 'pop', waves('rgba(255,240,190,0.5)'));
 
+  flag(7, '生ビール', '#f3b61f', ['#ffffff', '#7a3a04'], 'potta', (c, w, h) => { flat(c, '#f8efd6', 0, 0, w, 54), flat(c, '#a8260f', 0, h - 46, w, 46); for (let k = 0; k < 26; k++) (c.fillStyle = 'rgba(255,255,255,0.8)'), c.beginPath(), c.arc(range(0, w), 50 + range(-6, 14), range(5, 13), 0, 7), c.fill(); }), flag(8, 'ランチ', '#1f6b3a', ['#fff6c8', '#0a2c16'], 'round', (c, w, h) => { flat(c, '#fff6c8', 0, 0, w, 10), flat(c, '#fff6c8', 0, h - 76, w, 76), text(c, '八五〇円', 10, h - 62, w - 20, 34, 'dela', '#b3201a'); });
+  flag(9, 'お弁当', '#ffffff', ['#c01a1a', '#ffe9b0'], 'pop', (c, w, h) => { flat(c, '#c01a1a', 0, 0, w, 34), flat(c, '#c01a1a', 0, h - 34, w, 34), (c.strokeStyle = '#e8a01c'), (c.lineWidth = 5), c.strokeRect(6, 42, w - 12, h - 84); }), flag(10, '入居者募集', '#1c57a8', ['#ffffff', '#0a2450'], 'kaku', (c, w, h) => { flat(c, '#ffe11a', 0, h - 60, w, 60), text(c, '管理 杉森', 12, h - 48, w - 24, 30, 'kaku', '#1c2a5e'); });
+
+  // ------------------------------------------------------------------ what is delivered: boxes of cardboard with their prints, a folding crate
+  const kraft = (i, tone, body) => {
+    cell(`case${i}`, (c, w, h) => { flat(c, tone, 0, 0, w, h), body(c, w, h); });
+    each(`case${i}`, (u, v, r, gg, b) => { const crush = smooth(0.72, 0.92, fbm(u * 9, v * 6, 3, 361 + i)) * 0.16, edge = 0.1 * (1 - smooth(0, 0.05, Math.min(u, 1 - u, v, 1 - v))); return { c: mul([r, gg, b], 0.86 + 0.14 * fbm(u * 3, v * 3, 3, 351 + i) + 0.03 * Math.sin(u * 260) - crush - edge), a: 1, h: 0.4 * Math.sin(u * 260) - 6 * crush, r: 0.86, m: 0 }; });
+  };
+  const arrows = (c, x, y, s, t) => { c.fillStyle = t; for (const k of [0, 1]) { const X = x + k * s * 1.1; c.beginPath(), c.moveTo(X, y), c.lineTo(X + s * 0.45, y + s * 0.5), c.lineTo(X + s * 0.18, y + s * 0.5), c.lineTo(X + s * 0.18, y + s), c.lineTo(X - s * 0.18, y + s), c.lineTo(X - s * 0.18, y + s * 0.5), c.lineTo(X - s * 0.45, y + s * 0.5), c.fill(); } };
+  const label = (c, x, y, w, h) => { flat(c, '#f2f1ec', x, y, w, h); for (let k = 0; k < 4; k++) flat(c, 'rgba(40,40,46,0.55)', x + 3, y + 4 + k * (h - 8) / 4, (w - 6) * range(0.4, 0.95), 1.6); for (let k = 0; k < 16; k++) flat(c, '#222', x + w * 0.5 + k * w * 0.028, y + h * 0.68, w * 0.012, h * 0.24); };
+  kraft(0, '#b9915f', (c, w, h) => { flat(c, 'rgba(206,178,130,0.9)', 0, h * 0.4, w, 0), text(c, '国産野菜', 14, 20, 104, 36, 'kakub', '#2a6b3a', { stretch: 1.4 }), arrows(c, 142, 18, 26, '#2a6b3a'), text(c, 'キャベツ', 16, 74, 82, 24, 'kakub', '#2a6b3a', { stretch: 1.4 }), label(c, 122, 74, 58, 40); });
+  kraft(1, '#c3a072', (c, w, h) => { text(c, '業務用', 14, 16, 50, 18, 'kakub', '#3a2c20'), text(c, 'サラダ油', 14, 42, 112, 34, 'kaku', '#c23a1e', { stretch: 1.4 }), text(c, '10kg', 138, 44, 42, 30, 'kaku', '#3a2c20'), arrows(c, 26, 88, 24, '#3a2c20'), label(c, 88, 84, 62, 36); });
+  kraft(2, '#a77f52', (c, w, h) => { flat(c, 'rgba(196,166,116,0.85)', 0, 52, w, 24), label(c, 20, 24, 78, 58), text(c, 'われもの注意', 108, 24, 74, 18, 'kaku', '#c21d1d', { stretch: 1.6 }), (c.strokeStyle = '#c21d1d'), (c.lineWidth = 2), c.strokeRect(105, 20, 80, 26), arrows(c, 126, 84, 26, '#3a2c20'); });
+  kraft(3, '#e6e4dc', (c, w, h) => { flat(c, '#1c4f9c', 0, 0, w, 30), text(c, '冷凍食品', 12, 6, 90, 18, 'kaku', '#ffffff', { stretch: 1.4 }), text(c, '−18℃以下', 116, 7, 66, 16, 'kaku', '#ffffff', { stretch: 1.4 }), text(c, '鶏もも肉', 16, 46, 120, 34, 'kaku', '#1c4f9c', { stretch: 1.4 }), label(c, 124, 84, 56, 36), arrows(c, 28, 90, 22, '#1c4f9c'); });
+  each('tray', (u, v, r, gg, b, i, j) => {
+    // a folding crate's long side: a frame, a lattice of slots, the grip in the middle
+    const x = u * 5.3, y = v * 3, rim = v < 0.1 || v > 0.93 || u < 0.035 || u > 0.965, grip = Math.abs(u - 0.5) < 0.13 && v > 0.14 && v < 0.3, slot = !rim && v > 0.36 && v < 0.9 && Math.abs(((x * 2.4) % 1) - 0.5) < 0.31 && Math.abs(((y * 3.2 + 0.2) % 1) - 0.5) < 0.33, plate_ = Math.abs(u - 0.5) < 0.17 && v > 0.45 && v < 0.75;
+    const dirt = smooth(0.5, 0.95, fbm(u * 7, v * 5, 4, 371));
+    if (grip || (slot && !plate_)) return { c: [16, 16, 17], a: own(0), h: -5, r: 0.8, m: 0 };
+    return { c: mix(grey(235 * (0.88 + 0.12 * fbm(x * 4, y * 4, 2, 373))), [74, 66, 56], 0.45 * dirt), a: own(1 - 0.5 * dirt), h: rim ? 3 : plate_ ? 2 : 0, r: 0.45 + 0.25 * dirt, m: 0 };
+  });
+
+  // ------------------------------------------------------------------ what is sold before a shop
+  const capsule = (i, coat, card, title, tones) => {
+    cell(`gacha${i}`, (c, w, h) => {
+      // two machines, one on the other: the card, the capsules behind their pane, coin slot, crank, tray
+      flat(c, coat, 0, 0, w, h);
+      for (const y0 of [0, h / 2]) {
+        flat(c, card, 8, y0 + 6, w - 16, 44), text(c, title, 12, y0 + 11, w - 24, 20, 'pop', '#ffffff', { line: '#22222a', thick: 3, stretch: 1.5 }), flat(c, 'rgba(255,255,255,0.75)', 12, y0 + 36, 38, 9), text(c, '300円', 60, y0 + 34, 36, 13, 'kaku', '#ffe640');
+        flat(c, '#20242a', 8, y0 + 52, w - 16, 24);
+        for (let k = 0; k < 34; k++) { const x = range(12, w - 12), y = y0 + range(56, 74), t = pick(tones); (c.fillStyle = t), c.beginPath(), c.arc(x, y, 5.2, 0, 7), c.fill(), (c.fillStyle = 'rgba(255,255,255,0.75)'), c.beginPath(), c.arc(x, y, 5.2, 3.1, 6.3), c.fill(), (c.fillStyle = 'rgba(255,255,255,0.9)'), c.beginPath(), c.arc(x - 1.8, y - 2, 1, 0, 7), c.fill(); }
+        (c.fillStyle = '#d9dcde'), c.beginPath(), c.arc(38, y0 + 92, 11, 0, 7), c.fill(), (c.fillStyle = '#8b9094'), c.save(), c.translate(38, y0 + 92), c.rotate(0.6), c.fillRect(-10, -3, 20, 6), c.restore(), flat(c, '#2a2d31', 60, y0 + 84, 5, 12), flat(c, '#c8ccce', 58, y0 + 82, 1.5, 16), (c.fillStyle = '#111316'), c.beginPath(), c.roundRect(72, y0 + 82, 28, 22, 4), c.fill();
+      }
+      flat(c, 'rgba(0,0,0,0.5)', 0, h / 2 - 2, w, 3);
+    });
+    each(`gacha${i}`, (u, v, r, gg, b) => ({ c: mul([r, gg, b], 0.88 + 0.14 * fbm(u * 5, v * 9, 3, 381 + i)), a: 1, h: 0.3 * fbm(u * 9, v * 16, 2, 383), r: 0.24, m: 0 }));
+  };
+  capsule(0, '#e8e6e0', '#d6382c', '昭和の動物', ['#e8453a', '#3a8fe0', '#f0c430', '#46b060']), capsule(1, '#c22a22', '#1c57a8', '小さな峠道', ['#f08ab0', '#8ad0f0', '#f4f0e4', '#b48ae0']), capsule(2, '#2b6fb8', '#e8962a', '寝る猫', ['#f0c430', '#f4f0e4', '#e8453a', '#6ac0a0']);
+  /** a table of goods from above: rows of packets, each its own print, prices between them */
+  const goods = (i, nx, ny, tones, round_, tray_) => {
+    cell(`goods${i}`, (c, w, h) => {
+      flat(c, tray_, 0, 0, w, h);
+      for (let q = 0; q < ny; q++) for (let p = 0; p < nx; p++) {
+        const t = tones[(q * 3 + Math.floor(p / 2)) % tones.length], W0 = w / nx, H0 = h / ny, x = (p + 0.5) * W0 + range(-1.5, 1.5), y = (q + 0.5) * H0 + range(-1.5, 1.5);
+        c.save(), c.translate(x, y), c.rotate(range(-0.12, 0.12)), (c.fillStyle = 'rgba(0,0,0,0.4)'), c.beginPath(), c.roundRect(-W0 * 0.45 + 1.5, -H0 * 0.45 + 2, W0 * 0.94, H0 * 0.94, round_), c.fill(), (c.fillStyle = t[0]), c.beginPath(), c.roundRect(-W0 * 0.46, -H0 * 0.46, W0 * 0.92, H0 * 0.92, round_), c.fill();
+        flat(c, t[1], -W0 * 0.34, -H0 * 0.3, W0 * 0.68, H0 * 0.22), flat(c, t[2], -W0 * 0.2, -H0 * 0.02, W0 * 0.4, H0 * 0.3), (c.fillStyle = 'rgba(255,255,255,0.35)'), c.fillRect(-W0 * 0.4, -H0 * 0.42, W0 * 0.12, H0 * 0.8), c.restore();
+      }
+    });
+    each(`goods${i}`, (u, v, r, gg, b) => ({ c: mul([r, gg, b], 0.92 + 0.1 * fbm(u * 6, v * 6, 2, 391 + i)), a: 1, h: 1.2 * fbm(u * nx, v * ny, 2, 393), r: 0.35, m: 0 }));
+  };
+  goods(0, 8, 5, [['#e8e6e0', '#d6382c', '#2b6fb8'], ['#2b6fb8', '#ffffff', '#f0c430'], ['#f0c430', '#c22a22', '#ffffff'], ['#46a060', '#ffffff', '#f4f0e4'], ['#d6382c', '#ffe640', '#ffffff']], 3, '#c8ccce');
+  goods(1, 6, 4, [['#6a4a2e', '#e8d8b0', '#c9a24a'], ['#e9dcc0', '#8a3a20', '#d8b060'], ['#c9803a', '#fff2d0', '#7a3a14'], ['#f2e6cc', '#4a7a3a', '#b8481e']], 9, '#7a5634');
+  goods(2, 7, 4, [['#c02a1c', '#5f9a3c', '#d84a34'], ['#e8962a', '#c9661a', '#f0b04a'], ['#7fae3c', '#4a7a24', '#a8c860'], ['#e8c23c', '#b8901c', '#f0d870'], ['#6a2a4a', '#8a4a6a', '#4a1a34']], 12, '#2f6a45');
+  goods(3, 9, 3, [['#f4f0e4', '#22222a', '#c22a22'], ['#1c2f5e', '#f4f0e4', '#e8962a'], ['#8a1f2a', '#f0e0b8', '#f0e0b8'], ['#2f5a44', '#f4f0e4', '#f0c430'], ['#d8cfb8', '#3a2c20', '#8a6a4a'], ['#3a3a42', '#e8e6e0', '#6ab0d8']], 1, '#5a3a22');
+  cell('price', (c, w, h) => { flat(c, '#ffe81a', 0, 0, w, h), flat(c, '#d61a1a', 0, 0, w, 18), text(c, '本日特価', 12, 3, w - 24, 12, 'kaku', '#ffffff', { stretch: 1.6 }), text(c, '298', 8, 22, 58, 36, 'dela', '#d61a1a'), text(c, '円', 70, 38, 18, 18, 'kaku', '#1a1a1a'); }), each('price', () => ({ a: 1, h: 0, r: 0.6, m: 0 }));
+  cell('wear', (c, w, h) => { ['#23262c', '#6a4a34', '#e6e0d2', '#30476a', '#8a2a2e', '#8c8f94', '#c9b48a', '#44513c'].forEach((t, k) => { flat(c, t, k * 32, 0, 32, h); if (k === 3) for (let y = 0; y < h; y += 9) flat(c, 'rgba(230,226,214,0.75)', k * 32, y, 32, 2.5); if (k === 4) for (let y = 0; y < h; y += 14) flat(c, 'rgba(20,14,16,0.5)', k * 32, y, 32, 5), flat(c, 'rgba(230,200,120,0.4)', k * 32, y + 8, 32, 1.4); }); });
+  each('wear', (u, v, r, gg, b, i, j) => { const x = (u * 8) % 1, f = ridge(x * 1.6 + Math.floor(u * 8), v * 0.8, 3, 397); return { c: mul([r, gg, b], 0.5 + 0.62 * f + 0.05 * hash(i, j, 398)), a: 1, h: 4 * f + 0.4 * ((i + j) & 1), r: 0.84, m: 0 }; });
+  // two menus under glass, lit from behind: dishes with their names and prices
+  const plates = (i, bg, ink, title, dishes) => { cell(`menu${i}`, (c, w, h) => { flat(c, bg, 0, 0, w, h), text(c, title, 10, 8, w - 20, 24, i ? 'antique' : 'potta', ink), dishes.forEach(([n, y, a, b], k) => { const X = 8 + (k & 1) * 67, Y = 40 + (k >> 1) * 55; flat(c, '#1a120c', X, Y, 61, 34), (c.fillStyle = '#f2ede0'), c.beginPath(), c.ellipse(X + 30, Y + 18, 23, 13.5, 0, 0, 7), c.fill(); for (let m = 0; m < 22; m++) (c.fillStyle = pick([a, b, a])), c.beginPath(), c.ellipse(X + 30 + range(-15, 15), Y + 17 + range(-7, 6), range(2.5, 6), range(2, 4), range(0, 3), 0, 7), c.fill(); text(c, n, X, Y + 37, 38, 11, 'kakub', ink, { align: 'left', stretch: 1.5 }), text(c, y, X + 40, Y + 37, 21, 11, 'kaku', i ? '#b3341c' : '#ffd23a', { align: 'right', stretch: 1.5 }); }); }), each(`menu${i}`, () => ({ a: 1, h: 0, r: 0.2, m: 0 })); };
+  plates(0, '#3a0d0a', '#fff2d8', 'お品書き', [['唐揚げ', '480', '#b8702c', '#d89a48'], ['餃子', '390', '#e0b870', '#a8642c'], ['炒飯', '680', '#e8c050', '#6aa040'], ['麻婆', '780', '#a82a14', '#e8dcc8'], ['焼鳥', '520', '#8a4a20', '#c07a3a'], ['刺身', '980', '#d8503c', '#f0e0d0']]);
+  plates(1, '#f4ecd8', '#3a2a1c', '本日の献立', [['カレー', '850', '#8a4a14', '#e8d8b0'], ['ハンバーグ', '980', '#5a2a14', '#6aa040'], ['パスタ', '920', '#d84a24', '#f0d080'], ['オムライス', '890', '#f0c030', '#c02a1c'], ['サラダ', '520', '#6aa840', '#d84a34'], ['ケーキ', '480', '#f4ecd8', '#c02a3c']]);
+  // ------------------------------------------------------------------ a gas bottle's words, a scooter's plate, what is on a delivery box
+  cell('gas', (c, w, h) => { flat(c, '#c9cbc8', 0, 0, w, h), text(c, 'LPガス', 4, 12, w - 8, 24, 'kaku', '#c21d1d', { stretch: 1.5 }), text(c, '燃', 18, 46, 28, 28, 'kaku', '#c21d1d'), (c.strokeStyle = '#c21d1d'), (c.lineWidth = 2.5), c.beginPath(), c.arc(32, 60, 19, 0, 7), c.stroke(); });
+  each('gas', (u, v, r, gg, b) => { const d = smooth(0.5, 0.9, fbm(u * 6, v * 8, 4, 401)); return { c: mix([r, gg, b], [98, 74, 54], 0.45 * d), a: own(1 - 0.4 * d), h: 0, r: 0.46 + 0.2 * d, m: 0 }; });
+  cell('plate', (c, w, h) => { flat(c, '#f2f2ee', 0, 0, w, h), text(c, '新宿区', 12, 4, 40, 9, 'kakub', '#1c3f8c'), text(c, 'あ 48-16', 5, 16, 54, 18, 'round', '#1c3f8c', { stretch: 1.4 }); }), each('plate', () => ({ a: 1, h: 0, r: 0.35, m: 0 }));
+  const carried = (i, bg, fg, t, sub) => { cell(`box${i}`, (c, w, h) => { flat(c, bg, 0, 0, w, h), text(c, t, 10, 20, w - 20, 38, i ? 'round' : 'potta', fg), text(c, sub, 24, 66, w - 48, 13, 'kakub', fg); }), each(`box${i}`, (u, v, r, gg, b) => ({ c: mul([r, gg, b], 0.9 + 0.1 * fbm(u * 4, v * 4, 3, 405 + i) - 0.25 * smooth(0.6, 0.95, fbm(u * 7, v * 7, 3, 407)) * v), a: 1, h: 0, r: 0.34, m: 0 })); };
+  carried(0, '#b81c14', '#ffffff', '出前一番町', '0000-31-7788'), carried(1, '#e9e8e2', '#1f7a4a', 'はこぶね', '配達中');
+
+  // … two more boards, before bars and taverns: whoever walks down a lane of them meets four kinds
+  chalk(16, (c, w, h) => { text(c, 'BAR', 34, 14, w - 68, 50, 'decol', W, { stretch: 1.5 }), rule(c, 76, w, Y), menu(c, w, 92, [['ハイボール', '五〇〇'], ['生ビール', '六〇〇'], ['焼酎 各種', '五〇〇'], ['おとおし', '三〇〇', G]], 32), rule(c, 228, w), text(c, 'お一人さま歓迎', 16, 242, w - 32, 26, 'yusei', P), text(c, '朝四時まで', 52, 276, w - 104, 20, 'yusei', W); });
+  chalk(17, (c, w, h) => { text(c, '日本酒', 14, 14, w - 28, 52, 'antique', W, { stretch: 1.3 }), text(c, '新酒 入りました', 28, 74, w - 56, 24, 'yusei', P), rule(c, 108, w); menu(c, w, 122, [['純米 朧', '七〇〇'], ['吟醸 山彦', '八五〇'], ['にごり', '六五〇']], 32); (c.strokeStyle = W), (c.lineWidth = 3), c.beginPath(), c.moveTo(70, 296), c.quadraticCurveTo(56, 262, 78, 248), c.lineTo(76, 232), c.lineTo(96, 232), c.lineTo(94, 248), c.quadraticCurveTo(116, 262, 102, 296), c.closePath(), c.stroke(), c.beginPath(), c.moveTo(128, 274), c.lineTo(158, 274), c.lineTo(152, 296), c.lineTo(134, 296), c.closePath(), c.stroke(); });
+
   // ------------------------------------------------------------------ the lit stands: the town's own projecting signs
-  for (let i = 0; i < 16; i++) { cell(`lit${i}`, (c, w, h) => { (c.imageSmoothingQuality = 'high'), c.drawImage(signs, i * 128, 1024, 128, 384, 0, 0, w, h); }), each(`lit${i}`, () => ({ a: 1, h: 0, r: 0.25, m: 0 })); }
+  stands.forEach(([r, k], i) => { cell(`lit${i}`, (c, w, h) => { (c.imageSmoothingQuality = 'high'), c.drawImage(sheets[r], (k % 16) * 128, (r === 'V' ? 1024 : 1280) + Math.floor(k / 16) * 384, 128, 384, 0, 0, w, h); }), each(`lit${i}`, () => ({ a: 1, h: 0, r: 0.25, m: 0 })); });
 
   // ------------------------------------------------------------------ out: colour + alpha; normals from the heights at half the size, roughness, metal
   const img = g.getImageData(0, 0, S, S).data, colour = new Uint8Array(S * S * 4), N = S / 2, surface = new Uint8Array(N * N * 4), who = new Uint16Array(S * S);
@@ -420,7 +517,7 @@ async function draw(at, S, signs) {
 }
 
 (async () => {
-  const at = pack(CELLS), css = Object.entries(FAMILIES).flatMap(([f, weights]) => {
+  const at = pack(CELLS, LATER), css = Object.entries(FAMILIES).flatMap(([f, weights]) => {
     const dir = fs.readdirSync(FONTS).find((d) => d.startsWith(`fontsource-${f}-`)) ?? f, root = path.resolve(FONTS, dir, fs.existsSync(path.join(FONTS, dir, 'package')) ? 'package' : '.');
     return weights.map((w) => `<link rel="stylesheet" href="file://${root}/${w}.css">`);
   });
@@ -431,15 +528,14 @@ async function draw(at, S, signs) {
   page.on('pageerror', (e) => (console.error(e.stack), (process.exitCode = 1)));
   await page.goto(`file://${page0}`);
   const all = [...new Set(draw.toString().match(/[^\x00-\x7f]/g))].join('');
-  const signs = `data:image/webp;base64,${fs.readFileSync(path.join(__dirname, '../../public/textures/city/signs.webp')).toString('base64')}`;
-  const out = await page.evaluate(async ([code, cells, size, chars, url]) => {
+  const sheets = Object.fromEntries([['V', 'signs'], ['U', 'more']].map(([r, n]) => [r, `data:image/webp;base64,${fs.readFileSync(path.join(__dirname, `../../public/textures/city/${n}.webp`)).toString('base64')}`]));
+  const out = await page.evaluate(async ([code, cells, size, chars, urls, stands]) => {
     for (const f of ['900 40px "Zen Kaku Gothic New"', '700 40px "Zen Kaku Gothic New"', '800 40px "Shippori Mincho"', '400 40px "Dela Gothic One"', '400 40px "Reggae One"', '400 40px "Potta One"', '400 40px "Yusei Magic"', '700 40px "Kaisei Decol"', '400 40px "Yuji Syuku"', '400 40px "Mochiy Pop One"', '400 40px "Zen Antique"', '800 40px "M PLUS Rounded 1c"', '400 40px "RocknRoll One"'])
       if (!(await document.fonts.load(f, chars)).length) throw new Error(`no font for ${f}`);
-    const picture = new Image();
-    picture.src = url;
-    await picture.decode();
-    return (0, eval)(`(${code})`)(cells, size, picture);
-  }, [draw.toString(), at, S, all, signs]);
+    const pictures = {};
+    for (const [r, url] of Object.entries(urls)) (pictures[r] = new Image()), (pictures[r].src = url), await pictures[r].decode();
+    return (0, eval)(`(${code})`)(cells, size, pictures, stands);
+  }, [draw.toString(), at, S, all, sheets, STANDS]);
   await browser.close();
   fs.rmSync(path.dirname(page0), { recursive: true });
   fs.mkdirSync(OUT, { recursive: true });
@@ -450,5 +546,5 @@ async function draw(at, S, signs) {
     sizes.push(`${name}.webp ${(fs.statSync(path.join(OUT, `${name}.webp`)).size / 1e3).toFixed(0)} kB`);
   }
   fs.writeFileSync(path.join(__dirname, '../../src/game/city/things/atlas.json'), `{\n${Object.entries(at).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n}\n`);
-  console.log(`${CELLS.length} cells, ${((100 * CELLS.reduce((s, c) => s + c[1] * c[2], 0)) / S / S).toFixed(0)} % of the picture; ${sizes.join(', ')}`);
+  console.log(`${CELLS.length + LATER.length} cells, ${((100 * [...CELLS, ...LATER].reduce((s, c) => s + c[1] * c[2], 0)) / S / S).toFixed(0)} % of the picture; ${sizes.join(', ')}`);
 })();

@@ -84,7 +84,7 @@ def lamps():
 PARTS = {**P.PARTS, **F.PARTS, **supra_running.PARTS, **supra_cabin.PARTS}       # (the panels with openings are made by supra_fittings)
 
 CAR = NK.Car('supra', '#eeeeee', {'fl': (0.760, 1.275), 'fr': (-0.760, 1.275), 'rl': (0.7625, -1.275), 'rr': (-0.7625, -1.275)}, 0.3180, P.lines, PARTS, lamps, supra_running.looks,
-             plate=NK.PLATE, lift=S.LIFT, pitch=S.PITCH, looks=LOOKS, pictures=pictures, own=('lens_clear',))
+             lift=S.LIFT, pitch=S.PITCH, looks=LOOKS, pictures=pictures, own=('lens_clear',))
 
 if __name__ == '__main__':
     NK.main(CAR)

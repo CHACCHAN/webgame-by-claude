@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Material } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { output, Fn, If, Loop, abs, float, int, max, min, mix, positionWorld, renderGroup, smoothstep, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { output, Fn, If, Loop, abs, float, int, max, min, mix, positionWorld, renderGroup, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { renderTable } from './renderTable';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -59,6 +60,12 @@ const LAMP_REACH = 12, LAMP_THROW = 7;
 const SKY_REACH = 3.5, SKY_BELOW = 1.5;
 /** the least the sky's shade leaves (the light a lit road around throws under a car) */
 export const SKY_LEAST = 0.03;
+/**
+ * A vehicle's side is no hole in the sky: it sends light down to the ground itself, about this share of what it hides, from
+ * a hand beside it on; and under a belly or a wing that hangs high the lit ground and the underside light each other.
+ * (Without it the sun's light alone was left beside a train and round a fighter: a brown stain on grey concrete.)
+ */
+const SIDE_BACK = 0.45, HIGH_BACK = 0.5;
 
 /** a box a vehicle's shade is worked out from: in the frame of `node`, its middle and half its sides (m) */
 export interface ShadeBox {
@@ -93,8 +100,8 @@ const TYRE_BASE = SHADE_BODIES * 4;
 const rows = Array.from({ length: TYRE_BASE * 2 }, () => new THREE.Vector4(0, 0, 0, 0));
 const colours = Array.from({ length: SHADE_BODIES }, () => new THREE.Vector4());
 const bulbs = Array.from({ length: 4 * SHADE_BODIES }, () => new THREE.Vector4(0, 0, 0, 0));
-const paints = uniformArray(colours).setGroup(renderGroup);
-const lights = uniformArray(bulbs).setGroup(renderGroup);
+const paints = renderTable(colours);
+const lights = renderTable(bulbs);
 let used = 0;
 
 const _m = new THREE.Matrix4(), _c = new THREE.Vector3(), _a = new THREE.Vector3();
@@ -253,14 +260,15 @@ export function skyShade(o: THREE.Vector3, h: THREE.Vector3, round = VEHICLE_SHA
   const qx = Math.abs(o.x) - (h.x - r), qz = Math.abs(o.z) - (h.z - r);
   const sd = Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r;
   const gap = Math.max(0, -h.y - o.y);
-  const fade = 1 - smooth(0.8, 1, Math.max(sd / SKY_REACH, gap / SKY_BELOW));
-  if (sd <= 0) return (0.5 + 0.45 * smooth(0, 0.35 + 2 * gap, -sd)) * fade;
+  const fade = (1 - smooth(0.8, 1, Math.max(sd / SKY_REACH, gap / SKY_BELOW))) * (1 - HIGH_BACK * smooth(0.4, 1.2, gap));
+  // (a bumper hangs a quarter of a metre up, whatever the box says: nearer to the road its shade ended in a hard edge. A floor `gap` over the road that begins `sd` metres away is what a long slot leaves of the sky; one sees through a motorcycle)
+  if (sd <= 0) return Math.min(0.5 + (0.5 * -sd) / Math.hypot(sd, Math.max(gap, 0.24)), 0.6 + (0.4 - SKY_LEAST) * smooth(0.45, 0.7, h.x)) * fade;
   const wall = 0.5 * (1 - sd / Math.hypot(sd, top));
   const x = Math.max(qx, 0), z = Math.max(qz, 0);
   const end = z / Math.max(x + z, 1e-6);
   const span = 1.28 * (h.z + (h.x - h.z) * end);
   const corner = 2 * Math.min(end, 1 - end) * smooth(0, Math.max(r, 0.01), sd);
-  return wall * (span / Math.hypot(span, sd)) * (1 - 0.5 * corner) * fade;
+  return wall * (span / Math.hypot(span, sd)) * (1 - 0.5 * corner) * (1 - SIDE_BACK * smooth(0, 0.6, sd)) * fade;
 }
 const smooth = (a: number, b: number, x: number) => THREE.MathUtils.smoothstep(x, a, b);
 
@@ -271,7 +279,7 @@ function skyShadeNode(o: N, h: N, round: N): N {
   const q: N = abs(o.xz).sub(vec2(h.x, h.z).sub(r));
   const sd: N = max(q, 0).length().add(min(max(q.x, q.y), 0)).sub(r);
   const gap: N = max(h.y.negate().sub(o.y), 0);
-  const under: N = smoothstep(0, gap.mul(2).add(0.35), sd.negate()).mul(0.45).add(0.5);
+  const under: N = min(sd.min(0).negate().div(vec2(sd, gap.max(0.24)).length()).mul(0.5).add(0.5), smoothstep(0.45, 0.7, h.x).mul(0.4 - SKY_LEAST).add(0.6));
   const out: N = max(sd, 0);
   const wall: N = out.div(vec2(out, top).length().max(1e-6)).oneMinus().mul(0.5);
   // Blend the two faces around a corner. At the footprint the outside must meet the inside at ½,
@@ -280,9 +288,9 @@ function skyShadeNode(o: N, h: N, round: N): N {
   const end: N = qq.y.div(qq.x.add(qq.y).max(1e-6));
   const span: N = mix(h.z, h.x, end).mul(1.28);
   const corner: N = min(end, end.oneMinus()).mul(smoothstep(0, r.max(0.01), sd));
-  const beside: N = wall.mul(span.div(span.mul(span).add(out.mul(out)).sqrt())).mul(corner.oneMinus());
+  const beside: N = wall.mul(span.div(span.mul(span).add(out.mul(out)).sqrt())).mul(corner.oneMinus()).mul(smoothstep(0, 0.6, out).mul(SIDE_BACK).oneMinus());
   // The reach tests in vehicleSky should only skip pixels whose occlusion has fallen to zero.
-  const fade: N = smoothstep(0.8, 1, max(sd.mul(1 / SKY_REACH), gap.mul(1 / SKY_BELOW))).oneMinus();
+  const fade: N = smoothstep(0.8, 1, max(sd.mul(1 / SKY_REACH), gap.mul(1 / SKY_BELOW))).oneMinus().mul(smoothstep(0.4, 1.2, gap).mul(HIGH_BACK).oneMinus());
   return sd.greaterThan(0).select(beside, under).mul(fade);
 }
 
@@ -303,7 +311,7 @@ function u(): Shared {
   if (!shared) {
     const value = (read: () => number): N => (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(read);
     shared = {
-      rows: (uniformArray(rows) as N).setGroup(renderGroup),
+      rows: renderTable(rows),
       count: value(() => used),
       lamp: value(() => VEHICLE_SHADE.lamp),
       beam: value(() => VEHICLE_SHADE.beam),
@@ -591,6 +599,32 @@ export function measureBox(frame: THREE.Object3D, of: THREE.Object3D = frame, op
   if (box.isEmpty()) return null;
   if (opts.top !== undefined) box.max.y = Math.max(box.min.y + 0.1, Math.min(box.max.y, opts.top));
   return { node: frame, center: box.getCenter(new THREE.Vector3()), half: box.getSize(new THREE.Vector3()).multiplyScalar(0.5) };
+}
+
+/**
+ * A box (`measureBox` of `frame` itself) drawn in at its ends to where the body stands half its height: a Shinkansen's nose is
+ * a wedge fifteen metres long, and a box to its tip lay as a brown patch on the sunlit road before it.
+ */
+export function drawIn(box: ShadeBox | null): ShadeBox | null {
+  if (!box) return null;
+  const { node: frame, center, half } = box, over = center.y, v = new THREE.Vector3();
+  let from = Infinity, to = -Infinity;
+  _inv.copy(frame.matrixWorld).invert();
+  const walk = (o: THREE.Object3D) => {
+    if (shadeless(o)) return;
+    const at = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).geometry.getAttribute('position') : null;
+    if (at) {
+      _pm.multiplyMatrices(_inv, o.matrixWorld);
+      for (let i = 0; i < at.count; i += 5) {
+        v.fromBufferAttribute(at as THREE.BufferAttribute, i).applyMatrix4(_pm);
+        if (v.y > over) (from = Math.min(from, v.z)), (to = Math.max(to, v.z));
+      }
+    }
+    for (const c of o.children) walk(c);
+  };
+  walk(frame);
+  if (to - from > half.z) (center.z = (from + to) / 2), (half.z = (to - from) / 2);
+  return box;
 }
 
 /**

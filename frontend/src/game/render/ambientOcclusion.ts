@@ -34,6 +34,9 @@ const SPARED = 8, SPARES = 0.8;
  */
 export const spare = (share: Node<'float'>): Node<'float'> => share.mul(SPARED - 1).add(1);
 
+/** … read back from the scene's alpha: how far the occlusion leaves a pixel alone */
+export const spared = (alpha: Node<'float'>): Node<'float'> => alpha.sub(SPARED * 0.4).div(SPARED * 0.5).saturate().mul(SPARES);
+
 /** how dark the game's full occlusion is (`RenderHost`'s; live: `game.occlusion`) */
 export const occlusionStrength = uniform(1.6);
 
@@ -89,7 +92,7 @@ export function ambientOcclusion(depth: TextureNode, camera: THREE.PerspectiveCa
       dir.assign(next.mul(dir));
     }
     let shade: Node<'float'> = closed.mul(o.strength).mul(1 / o.samples).oneMinus().saturate();
-    if (o.marked) shade = mix(shade, 1, o.marked.sample(at).a.sub(SPARED * 0.4).div(SPARED * 0.5).saturate().mul(SPARES));
+    if (o.marked) shade = mix(shade, 1, spared(o.marked.sample(at).a));
     // (the sky is open)
     return select(depth.sample(at).r.greaterThanEqual(1), 1, shade);
   })();

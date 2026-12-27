@@ -47,7 +47,7 @@ function casters(root: THREE.Object3D) {
   return meshes;
 }
 
-/** every triangle drawn into a shadow map, in world space, each turned to start at its smallest corner (winding kept), sorted */
+/** every triangle of the parts drawn into a shadow map (not what closes a car's one-sided shell, the last ones of its hull), in world space, each turned to start at its smallest corner (winding kept), sorted */
 function shadowTriangles(root: THREE.Object3D, side: THREE.Side) {
   root.updateMatrixWorld(true);
   const out: string[] = [];
@@ -57,7 +57,7 @@ function shadowTriangles(root: THREE.Object3D, side: THREE.Side) {
     if (!m.isMesh || !m.castShadow || (m.material as THREE.Material).side !== side) return;
     const pos = m.geometry.attributes.position;
     const index = m.geometry.index;
-    const n = index ? index.count : pos.count;
+    const n = (index ? index.count : pos.count) - ((m.geometry.userData.lid as number | undefined) ?? 0);
     const flip = m.matrixWorld.determinant() < 0;
     for (let i = 0; i < n; i += 3) {
       for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(pos, index ? index.getX(i + k) : i + k).applyMatrix4(m.matrixWorld);
@@ -171,8 +171,9 @@ describe('shadow hulls', () => {
     addShadowHulls({ template, clone, moved: CAR_MOVED });
     const hulls: THREE.Mesh[] = [];
     clone.traverse((o) => void (o.userData.shadowHull && hulls.push(o as THREE.Mesh)));
-    // (the body: paint alone is one-sided now, trim two-sided: no pair, no hull; the glass throws its own)
-    expect(hulls.map((h) => h.parent!.name)).toEqual(['spin_fl']);
+    // (the body: paint alone is one-sided now and throws its own, trim two-sided: its hull is there for what closes the paint to the sun; the glass
+    // throws its own)
+    expect(hulls.map((h) => [h.parent!.name, h.geometry.userData.lid / 3])).toEqual([['body', 12], ['spin_fl', 0]]);
     for (const side of [THREE.FrontSide, THREE.DoubleSide]) expect(shadowTriangles(clone, side)).toEqual(shadowTriangles(before, side));
     // (and a clone that keeps the model's materials gets hulls of its own, not this one's)
     const plain = template.clone(true);

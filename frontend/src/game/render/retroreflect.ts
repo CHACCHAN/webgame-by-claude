@@ -54,7 +54,7 @@ export const RETRO = {
 /**
  * The return by day. The game's day is a few hundred times dimmer against its lamps than a real one (the sun 9° up
  * gives 5–10 klx; a running light puts a tenth of a lux on a sign 100 m ahead), and the lamps' daytime level
- * (`setHeadlights` 0.6 × `DAY_BEAM` 0.2) takes back only an eighth of that: at the full return the cap that holds the night's return was reached by day too, a
+ * (`setHeadlights` 0.6 × `DAY_BEAM`) takes back only a part of that: at the full return the cap that holds the night's return was reached by day too, a
  * blue gantry sign 100 m ahead went from dark blue to light blue and every delineator was a point with a halo. A
  * real reflector in running lights by day is a few per cent of its daylit face. Measured at dawn against the return
  * switched off, on the same frame (8×8 blocks, luma of 255): the gantry sign (autobahn 0.3) 112 at the full return,

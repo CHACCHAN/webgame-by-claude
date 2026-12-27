@@ -10,7 +10,7 @@ import { vnoise, type Float, type Vec2, type Vec3 } from './tslNoise';
  * what makes a desert look hard and dry instead of soft and out of focus.
  *
  * **The ground** reads one tile of ours (tools/desert-ground.ts: r = cracked clay, g = stones on sand, b = the soil's
- * unevenness) at 6 m, 37 m and 260 m. The noises of before were faded by the longer side of a pixel's footprint, which
+ * unevenness) at 3.8 m, 37 m and 260 m. The noises of before were faded by the longer side of a pixel's footprint, which
  * across a plain is a hundred times the shorter: everything beyond 15 m went soft. A texture is filtered along that
  * side by the card, so cracks and stones stay sharp across the view. Underfoot (a pixel under `NEAR_PIXEL`) the same
  * tile gives the surface's normal: a sun 9° up throws a light and a dark side on every stone.
@@ -18,7 +18,8 @@ import { vnoise, type Float, type Vec2, type Vec3 } from './tslNoise';
  * **The ranges** (`rangeRock`) take their ravines, spurs and beds from a worn-down copy of their own heights
  * (tools/edwards-ranges.ts): the mesh's cell is 48 m, the picture's 10 m. Outline and mesh are those of every quality.
  */
-const TILE = 6;
+// (the clay of the lake breaks into plates a hand to a forearm wide)
+const TILE = 3.8;
 /** what the tile's channels are on the whole (printed by its tool): where it is averaged away the colour must not move */
 const MEAN = { clay: 0.634, stone: 0.362, soil: 0.46 };
 const NEAR_PIXEL = 0.07;
@@ -54,7 +55,7 @@ export function groundSlope(tile: Tile, lake: Float, pixel: Float) {
   return V2(Fn(() => {
     const slope = vec2(0).toVar();
     If(pixel.lessThan(NEAR_PIXEL), () => {
-      const d = 1.3 / 1024, metres = V2(vec2(0.009, 0.013)), share = V2(vec2(lake, lake.oneMinus()).mul(metres));
+      const d = 1.3 / 1024, metres = V2(vec2(0.006, 0.0095)), share = V2(vec2(lake, lake.oneMinus()).mul(metres));
       const height = (du: number, dv: number) => F(dot((texture(map, tile.uv.add(vec2(du, dv))) as unknown as { grad(x: Vec2, y: Vec2): Vec3 }).grad(along, down).xy, share));
       const here = height(0, 0);
       const s = vec2(height(d, 0).sub(here), height(0, d).sub(here)).div(d * TILE).toVar();
@@ -110,7 +111,7 @@ export function lakeClay(tile: Tile, big: { n1: Float; n2: Float }, wet: Float) 
   const bare = smoothstep(0.72, 1.16, mid.z.mul(0.6).add(big.n2.mul(0.5)).add(near.z.mul(0.12)));
   const base = V3(mix(vec3(0.455, 0.4, 0.312), vec3(0.555, 0.5, 0.405), big.n1.mul(1.1)));
   const sheets = wide.z.sub(1).mul(0.15).add(mid.z.sub(1).mul(0.1)).add(near.z.sub(1).mul(0.05));
-  return V3(base.mul(mix(float(1), near.x, bare.mul(0.62).add(0.14))).mul(mix(float(1), mid.x, 0.24)).mul(mix(float(1), wide.x, 0.13)).mul(sheets.mul(wet.oneMinus()).add(1)));
+  return V3(base.mul(mix(float(1), near.x, bare.mul(0.62).add(0.14))).mul(mix(float(1), mid.x, 0.15)).mul(mix(float(1), wide.x, 0.13)).mul(sheets.mul(wet.oneMinus()).add(1)));
 }
 
 /**

@@ -29,8 +29,10 @@ export const FIELD = {
   there: 6,
   /** how far the head is turned to the left of the body (rad): to whom one talks, a shop's window */
   head: 7,
+  /** m he is under the ground: on the stairs of the underground, whose steps are only drawn */
+  sunk: 8,
 } as const;
-export const FIELDS = 8;
+export const FIELDS = 9;
 
 /** what somebody does */
 export const MODE = { walk: 0, wait: 1, phone: 2, talk: 3, look: 4 } as const;

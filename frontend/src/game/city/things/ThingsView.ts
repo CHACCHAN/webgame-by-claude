@@ -17,7 +17,7 @@ import { byNight } from '../../render/vegetation';
 import { CASTER_LAYER } from '../../render/viewLayers';
 import { wetness } from '../../render/weather';
 import { FACADE } from '../facade';
-import { ACROSS, FLAG, PIECE, type ThingFiles } from './shapes';
+import { ACROSS, FLAG, MOST_PIECES, PIECE, type ThingFiles } from './shapes';
 
 /**
  * Draws the small loose things of the streets. A thing is a record of `ROOM` numbers in a texture; a frame's picture is a
@@ -34,7 +34,7 @@ import { ACROSS, FLAG, PIECE, type ThingFiles } from './shapes';
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** things there can be at once (records), pieces a list can hold, things on the move at once */
-export const MOST_THINGS = 4096, MOST_DRAWN = 12288, MOST_CAST = 4096, BODIES = 64;
+export const MOST_THINGS = 12288, MOST_DRAWN = 16384, MOST_CAST = 6144, BODIES = 64;
 /** texels a record; records side by side in the texture */
 const TEXELS = 4, SIDE = 64;
 /** numbers a record: where it is + its size; its turn (a quaternion); its colour, which cells its pictures are, m to where it is not drawn any more, 1 + its place among those on the move; half its width and length on the ground, how dark it is under it (`darkness`), its own beat (below 0: a vehicle had it, its plug is pulled and its cloth hangs) */
@@ -62,17 +62,17 @@ const levelsOf = (l: LampField) => ({ candela: live(() => l.intensity), beam: li
 /** v turned by a quaternion */
 const spin = (q: N, v: N): N => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
 
-/** one list of (thing, piece): a number each, thing · 4096 + piece */
+/** one list of (thing, piece): a whole number each, thing · `MOST_PIECES` + piece (32-bit floats end at 2^24, which three thousand things were near) */
 export class List {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry>;
-  readonly picks: Float32Array;
+  readonly picks: Uint32Array;
   n = 0;
   private readonly buffer: THREE.InstancedBufferAttribute;
   constructor(name: string, base: THREE.BufferGeometry, material: THREE.Material, readonly most: number) {
     const g = new THREE.InstancedBufferGeometry();
     g.index = base.index;
     for (const [k, a] of Object.entries(base.attributes)) g.setAttribute(k, a);
-    this.picks = new Float32Array(most);
+    this.picks = new Uint32Array(most);
     g.setAttribute('pick', (this.buffer = new THREE.InstancedBufferAttribute(this.picks, 1)));
     g.instanceCount = 1;
     this.mesh = new THREE.Mesh(g, material);
@@ -82,7 +82,7 @@ export class List {
   }
   /** the pieces of a thing, as many as there is room for */
   add(thing: number, pieces: Uint16Array) {
-    const base = thing * 4096, { picks } = this;
+    const base = thing * MOST_PIECES, { picks } = this;
     let { n } = this;
     for (let i = 0, k = Math.min(pieces.length, this.most - n); i < k; i++) picks[n++] = base + pieces[i];
     this.n = n;
@@ -161,8 +161,7 @@ export class ThingsView {
   /** the vertex stage: a corner of a piece of a thing, in the world */
   private place(table: THREE.Texture): N {
     return Fn((builder: NodeBuilder) => {
-      // (as it is: near 2^24 a half added to it makes an odd number the next one)
-      const n: N = int(attribute('pick', 'float') as N).toVar(), thing: N = n.div(4096).toVar(), piece: N = n.mod(4096).toVar(), k: N = int(positionGeometry.x.add(0.5));
+      const n: N = int(attribute('pick', 'uint') as N).toVar(), thing: N = n.div(MOST_PIECES).toVar(), piece: N = n.mod(MOST_PIECES).toVar(), k: N = int(positionGeometry.x.add(0.5));
       const c: N = ivec2(piece.mod(ACROSS).mul(6 * PIECE).add(k.mul(2)), piece.div(ACROSS)).toVar();
       const a: N = (textureLoad(table, c) as N).toVar(), b: N = (textureLoad(table, c.add(ivec2(1, 0))) as N).toVar();
       const rec = this.record(thing), at = rec(0), turn = rec(1), look = rec(2), more = rec(3);
@@ -208,7 +207,7 @@ export class ThingsView {
     mat.userData.reactive = 0;
     const SOFT = 0.22, LUMA: N = vec3(0.2126, 0.7152, 0.0722);
     mat.positionNode = Fn(() => {
-      const rec = this.record(int((attribute('pick', 'float') as N).div(4096).add(0.5)).toVar()), at = rec(0), turn = rec(1), look = rec(2), more = rec(3);
+      const rec = this.record(int(attribute('pick', 'uint') as N).div(MOST_PIECES).toVar()), at = rec(0), turn = rec(1), look = rec(2), more = rec(3);
       const half: N = more.xy.mul(at.w).toVar(), foot: N = vec3(at.xyz).add(vec3(0, 0.06, 0)).toVar(), dense: N = floor(more.z.div(128)).toVar(), high: N = floor(more.z.sub(dense.mul(128))).div(50).mul(at.w).toVar();
       const cast: N = vec2(0).toVar(), share: N = float(0).toVar();
       if (lamps) {

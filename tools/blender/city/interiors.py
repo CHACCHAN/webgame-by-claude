@@ -6,7 +6,7 @@ which the houses' shader paints onto a box behind every pane (interior mapping).
 
 <dir> gets the painted textures (tex/), the renders (exr/), the finished cells (cells/), the atlas and two sheets to look
 at. --only renders these rooms and packs them with the cells that are already there, --develop takes the renders that
-are there and only exposes and packs them anew, --install also copies the results to their places in the repository.
+are there and only exposes and packs them anew, --cards does too but takes the pictures of what stands at the shops' windows (--fresh name,name: and these rooms' own), --install also copies the results to their places in the repository.
 A full run takes eight to ten minutes on eight threads. The same scripts give the same pictures.
 
 A cell is what a pinhole camera sees that stands on the axis of the opening (w x h, plane z = 0), as far before it as the
@@ -32,8 +32,12 @@ import room_kit as kit                                                          
 import rooms_shops                                                                                              # noqa: E402,F401
 import rooms_offices                                                                                            # noqa: E402,F401
 import rooms_homes                                                                                              # noqa: E402,F401
+import rooms_lobbies                                                                                            # noqa: E402,F401
+import rooms_fronts                                                                                             # noqa: E402
+import rooms_people                                                                                             # noqa: E402
 
-CELL = {'shop': (512, 256), 'office': (512, 256), 'home': (256, 256)}
+CELL = {'shop': (512, 256), 'hall': (512, 256), 'office': (512, 256), 'home': (256, 256)}
+CARDS = (256, 128)  # (rooms_fronts.CARD)
 OVER = 2            # rendered this many times larger: the denoiser then keeps what the final pixel averages
 SAMPLES = 10
 PRINT = 1.3         # no brighter than this, for a surface that would show 1 as white, is the paper of a lit print
@@ -107,11 +111,49 @@ def develop(layers, mean):
     return picture(*layers, k).astype(np.float32), k
 
 
+STREET = 8                  # cd/m2: how bright a shopping street is by night, all it shows a window taken together (`rooms/fronts.ts`)
+
+
+def card(make, k, folder, path, samples, q):
+    """
+    what the set `q` of a shop shows the street, seen straight on without any perspective: colour and how much of a pixel it covers (h, w, 4). The
+    room is there and lights it, but is not to be seen. k: the exposure the room's picture has
+    """
+    import bpy
+    kit.clear()
+    room = make()
+    pieces = rooms_fronts.display(room, q, folder)
+    room.build()
+    here = bpy.data.objects[room.name]
+    here.visible_camera = False
+    whole = kit.Room(room.name + ' set', room.kind, room.w, room.h, room.d, room.tex)
+    whole.slots = room.slots
+    for _, piece, _ in pieces:
+        whole.parts += piece.parts
+    whole.build()
+    # (what stands before the lamps shows its dark side: the street throws a little on it)
+    world = bpy.context.scene.world.node_tree
+    sky, end = world.nodes.new('ShaderNodeBackground'), world.nodes.new('ShaderNodeOutputWorld')
+    sky.inputs[0].default_value, sky.inputs[1].default_value = (1, .95, .88, 1), STREET * kit.UNIT
+    world.links.new(sky.outputs[0], end.inputs[0])
+    room.camera()
+    cam, (w, h) = bpy.context.scene.camera, rooms_fronts.CARD
+    cam.location, cam.data.type, cam.data.ortho_scale = (0, -4, h / 2), 'ORTHO', w
+    cam.data.clip_start, cam.data.clip_end = .1, 5.2
+    whole.w, whole.h = w, h
+    kit.render(whole, [CARDS[0] * OVER, CARDS[1] * OVER], samples, path, bare=True)
+    *shown, there = kit.layers(path, bare=True)
+    out = picture(*(x / np.maximum(there, 1e-2) for x in shown), k, .5)
+    small = lambda x: x.reshape(CARDS[1], OVER, CARDS[0], OVER, -1).mean(axis=(1, 3))
+    there = there.clip(0, 1)
+    return np.concatenate([small(out * there) / np.maximum(small(there), 1e-3), small(there)], axis=2).astype(np.float32)
+
+
 # ------------------------------------------------------------------------------------------------ all of them
 
 def arguments():
     a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-    out = {'out': None, 'only': None, 'samples': SAMPLES, 'install': False, 'develop': False}
+    out = {'out': None, 'only': None, 'samples': SAMPLES, 'install': False, 'develop': False, 'cards': False, 'fresh': ''}
     while a:
         k = a.pop(0).lstrip('-')
         if k not in out:
@@ -139,16 +181,25 @@ def main():
             continue
         t = time.time()
         path, made, faces = os.path.join(out, 'exr', name + '.exr'), 0.0, 0
-        if not opt['develop']:
+        if not (opt['develop'] or opt['cards']) or name in opt['fresh'].split(','):
             kit.clear()
             room = kit.Room(name, kind, w, h, d, tex)
             build(room)
+            if os.path.exists(os.path.join(out, 'people')):
+                rooms_people.stand(room, os.path.join(out, 'people'), rooms_people.groups(name, rooms_people.STILL))
             faces = room.build()
             room.camera()
             made = time.time() - t
             kit.render(room, [c * OVER for c in CELL[kind]], int(opt['samples']), path)
         cell, k = develop(kit.layers(path), mean)
         np.save(os.path.join(out, 'cells', name + '.npy'), cell)
+        for q in range(2 if name in rooms_fronts.FRONTS and not opt['develop'] else 0):
+            def make():
+                r = kit.Room(name, kind, w, h, d, tex)
+                build(r)
+                return r
+            crew = os.path.join(out, 'people')
+            np.save(os.path.join(out, 'cells', '%s.%d.npy' % (name, q)), card(make, k, crew if os.path.exists(crew) else None, os.path.join(out, 'exr', '%s.%d.exr' % (name, q)), int(opt['samples']) * 2, q))
         print('ROOM %-14s %4dk faces, built %4.1f s, rendered %4.1f s, white is %.0f cd/m2'
               % (name, faces // 1000, made, time.time() - t - made, 1 / (k * kit.UNIT)), flush=True)
     with open(os.path.join(out, 'plan.json'), 'w') as f:

@@ -85,8 +85,8 @@ describe.skipIf(!existsSync(MODEL))('the shapes of the streets\' loose things (p
   });
 
   it('are told apart by the shader, however many there are', () => {
-    // (a number of a list is thing · 4096 + piece: from 2^23 on 32 bits hold no halves, and the half added to it before it
-    // was cut to a whole number made every odd one the next)
+    // (a number of a list is thing · `MOST_PIECES` + piece: as a float it held no halves from 2^23 on, and the half added to it before
+    // it was cut to a whole number made every odd one the next; it is a whole number all the way now)
     cityLightFrom(new LightAtlas());
     const { mesh } = new ThingsView({ shapes, colour: picture(), surface: picture() }, { shadows: false }).solid, renderer = new WebGPURenderer({ canvas: { addEventListener() {}, style: {} } as never });
     renderer.hasFeature = () => false;
@@ -94,8 +94,11 @@ describe.skipIf(!existsSync(MODEL))('the shapes of the streets\' loose things (p
     Object.assign(builder, { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), lightsNode: lights([]) });
     builder.context.material = mesh.material as THREE.Material;
     builder.build();
-    const asked = /i32\( (.*\bpick\b.*) \);/.exec(builder.vertexShader)![1], read = new Function('pick', `return Math.trunc(Math.fround(${asked}))`) as (pick: number) => number;
-    for (const n of [0, 1, 2048 * 4096 - 1, 2048 * 4096 + 1, MOST_THINGS * 4096 - 1]) expect(read(n)).toBe(n);
+    const asked = /i32\( (.*\bpick\b.*) \);/.exec(builder.vertexShader)![1], read = new Function('pick', `return Math.trunc(${asked})`) as (pick: number) => number;
+    expect(mesh.geometry.getAttribute('pick').array).toBeInstanceOf(Uint32Array);
+    expect(builder.vertexShader).toMatch(/pick : u32/);
+    for (const n of [0, 1, 2048 * MOST_PIECES - 1, 2048 * MOST_PIECES + 1, MOST_THINGS * MOST_PIECES - 1]) expect(read(n)).toBe(n);
+    expect(MOST_THINGS * MOST_PIECES).toBeLessThan(2 ** 31);
   });
 
   describe.skipIf(!existsSync(PACK))('drawn round the player', () => {
@@ -175,7 +178,7 @@ describe.skipIf(!existsSync(MODEL))('the shapes of the streets\' loose things (p
         return { at: found.map((s) => things.item[s] / PUT).sort((a, b) => a - b), shown: things.count.shown };
       };
       const early = there(true), late = there(false), free = there(false, false), gone = free.at.filter((i) => !early.at.includes(i));
-      expect(free.at).toHaveLength(Array.from({ length: loose.length / PUT }, (_, i) => at(i, AT.when) & WHEN.night).filter(Boolean).length);
+      expect(free.at).toHaveLength(Array.from({ length: loose.length / PUT }, (_, i) => at(i, AT.when) & WHEN.night && !KINDS[at(i, AT.kind)].flat).filter(Boolean).length);
       expect(gone).toContain(n);
       expect(late).toEqual(early), expect(free.shown - early.shown).toBe(gone.length);
       // and what was knocked over before the car was told does not come back into it

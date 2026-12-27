@@ -59,6 +59,13 @@ export class Covers {
   deckAt(x: number, z: number) {
     return Covers.of(this.deck, x, z);
   }
+  /** does a deck lie over a place between these (m, as `deckAt`)? */
+  deckIn(x0: number, z0: number, x1: number, z1: number) {
+    if (!this.deck) return false;
+    const cell = (v: number) => Math.min(N - 1, Math.max(0, Math.floor(v / CELL))), i0 = cell(x0), i1 = cell(x1);
+    for (let j = cell(z0); j <= cell(z1); j++) for (let i = i0; i <= i1; i++) if (this.deck[j * N + i]) return true;
+    return false;
+  }
   /** the road of an open cut there, 0: the ground is whole */
   cutAt(x: number, z: number) {
     return Covers.of(this.cut, x, z);
@@ -81,7 +88,8 @@ const known = new WeakMap<Sheet, Covers>();
 export const coversOf = (sheet: Sheet): Covers => known.get(sheet) ?? known.set(sheet, new Covers(sheet)).get(sheet)!;
 
 /** the middles of the steps between the distances at which a place looks round itself */
-const steps = (dist: readonly number[]) => [0, ...dist.slice(1).map((d, i) => (d + dist[i]) / 2), dist[dist.length - 1] * 1.2];
+const steps = (dist: readonly number[]) => (dist === last.dist ? last.at : ((last = { dist, at: [0, ...dist.slice(1).map((d, i) => (d + dist[i]) / 2), dist[dist.length - 1] * 1.2] }), last.at));
+let last: { dist: readonly number[]; at: number[] } = { dist: [], at: [] };
 /**
  * How much of the sky in one direction the decks over a place hide (a share of the whole, as level ground gets it):
  * `over(d)` = how high a deck lies over the place `d` m that way (0: none); `houses`: the tangent up to which the houses hide it.

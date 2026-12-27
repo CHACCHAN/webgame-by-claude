@@ -89,7 +89,17 @@ function span(out: Solids, { p, pts }: Part) {
   } else if (p[0] === 2) {
     // the arm of a single mast, held from above and stiffened from below
     bar(out, at(0, 0), at(L, 0), 0.045, 0.038, 7, STEEL), bar(out, at(0, 0.45), at(L * 0.78, 0.03), 0.014, 0.014, 4, STEEL), bar(out, at(0, -0.8), at(L * 0.45, -0.03), 0.03, 0.03, 6, STEEL);
-  } else bar(out, at(-0.1, 0), at(L + 0.1, 0), 0.1, 0.1, 8, STEEL);
+  } else {
+    // (where there was room for a mast on one side only the pack's beam ends 1.3 m past the last wire: that one is held by its mast alone, a truss that tapers to its tip)
+    const us = p.filter((_, i) => i % 3 === 1).map((v) => (v / 255) * L), a = Math.min(...us) < 1.45, b = L - Math.max(...us) < 1.45;
+    if (a === b || L < 4) bar(out, at(-0.1, 0), at(L + 0.1, 0), 0.1, 0.1, 8, STEEL);
+    else {
+      const n = Math.max(3, Math.round(L / 1.15)), on = (t: number, h: number) => at(a ? L * (1 - t) : L * t, h), deep = (t: number) => -1 + 0.88 * t;
+      bar(out, on(0, 0), on(1, 0), 0.055, 0.05, 6, STEEL), bar(out, on(0, deep(0)), on(1, deep(1)), 0.05, 0.045, 6, STEEL);
+      for (let k = 0; k < n; k++) bar(out, on(k / n, deep(k / n)), on((k + 1) / n, 0), 0.026, 0.026, 4, STEEL), bar(out, on((k + 1) / n, 0), on((k + 1) / n, deep((k + 1) / n)), 0.022, 0.022, 4, STEEL);
+      bar(out, on(0, 0.42), on(0.62, 0.02), 0.013, 0.013, 4, STEEL);
+    }
+  }
   for (let i = 1; i + 2 < p.length; i += 3) {
     const u = (p[i] / 255) * L, low = -p[i + 1] / 20, over = p[i + 2] / 100, e = u > L / 2 ? -1 : 1;
     if (over) {
@@ -182,7 +192,7 @@ function platform(o: RailwayOut, { p, pts }: Part, far: boolean) {
   // (their light on the platform and the tracks beside it)
   for (let v = from + 80; v <= to; v += 160) {
     const [a, b] = row(v), m = mix(a, b, 0.5), dx = b[0] - a[0], dz = b[2] - a[2], W = Math.hypot(dx, dz) || 1;
-    for (const e of [-1, 1]) o.glows.push(m[0], m[2], (e * dx) / W, (e * dz) / W, 8, VALLEY, LIT * 0.94, LIT * 0.98, LIT);
+    for (const e of [-1, 1]) o.glows.push(m[0], m[2], (e * dx) / W, (e * dz) / W, 8, VALLEY, LIT * 0.94, LIT * 0.98, LIT, m[1] + VALLEY, 0.15, LIT * 0.2, LIT * 0.205, LIT * 0.21, 2);
   }
   for (let v = from + 12; v + 13 <= to; v += 36) for (const t of [0.24, 0.76]) {
     const [a, b] = row(v), [a1, b1] = row(v + 12), h = VALLEY + (EAVES - VALLEY) * Math.abs(t - 0.5) * 2 - 0.13, q = up(mix(a, b, t), h), q1 = up(mix(a1, b1, t), h), dx = b[0] - a[0], dz = b[2] - a[2], W = Math.hypot(dx, dz) || 1, k = 0.08, off = (c: V3, u: number): V3 => [c[0] + (dx / W) * u, c[1], c[2] + (dz / W) * u];

@@ -10,7 +10,7 @@
  * The five of Shinjuku, open since 12-25 (v3.8.0, the owner's word 「全部」 after their sheets in docs/visuals):
  * `citytrees`: the street trees and the azaleas along the kerbs (city/trees.ts, city/planting.ts; tools/blender/nature).
  * Without them its streets have no tree, pit or trunk, and the hedges are plain bodies.
- * `cityfleet`: the town's own traffic (taxi, minivan, kei van, truck, bus, hatchback; tools/blender/traffic). Without it
+ * `cityfleet`: the town's own traffic (thirteen kinds, from the taxi to the bus; tools/blender/fleet). Without it
  * the game's own cars drive there.
  * `citypeople`: the people in its streets (city/people/, tools/blender/people). Without it nothing of them is loaded,
  * worked out or drawn.

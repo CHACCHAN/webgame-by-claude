@@ -82,6 +82,8 @@ export class ExhaustFX {
   readonly flames = new Backfires();
   readonly look = particleLook();
   density = 1;
+  /** how much of the gas is seen (`Game.lightPuffs`): by day next to nothing of a warm engine's */
+  seen = 1;
 
   constructor() {
     const { material, nodes, object } = this.puffs;
@@ -129,7 +131,7 @@ export class ExhaustFX {
         const pipe = pipes[s.pipe++ % pipes.length];
         tip.copy(pipe.position).applyMatrix4(body);
         back.copy(pipe.axis).transformDirection(body);
-        this.spawn(carVel, 2.4 + 2.6 * throttle, (0.055 + 0.24 * throttle * rpm) * seen, pipe.radius);
+        this.spawn(carVel, 2.4 + 2.6 * throttle, (0.055 + 0.24 * throttle * rpm) * seen * this.seen, pipe.radius);
       }
     } else s.carry = 0;
 

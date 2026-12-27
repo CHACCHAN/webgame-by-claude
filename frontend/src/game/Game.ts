@@ -5,7 +5,7 @@ import type { TerrainData } from './track/terrain';
 import { buildTerrainParallel, terrainStats } from './track/terrainJob';
 import { PhysicsWorld, PHYSICS_DT, initRapier } from './vehicle/PhysicsWorld';
 import { VehicleSim, emptyInput, type AssistLevel, type VehicleInput } from './vehicle/VehicleSim';
-import { CAR_ORDER, CAR_SPECS, gearChoice, type CarId, type CarSpec } from './vehicle/carSpecs';
+import { CAR_SPECS, gearChoice, type CarId, type CarSpec } from './vehicle/carSpecs';
 import { RacingLine } from './ai/RacingLine';
 import { AIDriver, AI_PROFILES, type AILevel } from './ai/AIDriver';
 import type { VoiceId } from './audio/speech/text';
@@ -17,19 +17,26 @@ import { CarVisual, TAIL_LAMP } from './render/CarVisual';
 import { jetLightSources } from './render/jetGround';
 import { REAR_LIGHT, rearLightSources } from './render/rearGround';
 import { clearing } from './render/instancing';
-import { canopyFace, crownDepth, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, vegetationHold, vegetationLights, vegetationWeather, type VegetationQuality } from './render/vegetation';
+import { canopyDay, canopyFace, crownDepth, crownFill, crownGlow, crownRelief, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, firmCrowns, leafCrisp, leafDepth, leafFine, leafLace, nearSky, boughGaps, sunflecks, turnedCards, vegetationHold, vegetationLights, vegetationWeather, windTold, type VegetationQuality } from './render/vegetation';
 import { WALLS } from './render/weatheredConcrete';
-import { HILLSIDE } from './render/terrainMaterial';
+import { DISTANT_WOOD, WOOD_RELIEF, HILLSIDE, TURF } from './render/terrainMaterial';
 import { LITTER } from './render/litter';
 import { BLOOM, LENS } from './render/lens';
+import { HELD, METER } from './render/meter';
+import { NEAR } from './render/nearLight';
+import { SKY_PHOTO, loadSkyPhotos } from './render/skyPhoto';
+import { WIDER } from './render/filmSurroundings';
+import { FOLLOW } from './render/temporalTargets';
+import { TONE } from './render/tone';
 import { occlusionStrength } from './render/ambientOcclusion';
-import { COVER_SETS, loadedSpecies, vegetationFiles } from './render/vegetationPlanting';
+import { COVER_SETS, loadedSpecies, scrubOn, vegetationFiles } from './render/vegetationPlanting';
 import { CASTER_LAYER, PICTURE_LAYER } from './render/viewLayers';
 import { orderScenery } from './render/drawOrder';
 import { VOLUME_SPOTS, volume, volumeSpot } from './render/volumetricLights';
 import { gpuBytes } from './render/gpuBytes';
 import { forgetShaders, freeBuffers } from './render/threeFixes';
 import { buildLampDepth } from './render/lampDepth';
+import { airShade, airShadeFrom } from './render/farAir';
 import { bakeShade, type ShadeScene } from './render/farShade';
 import { dawnSun } from './track/landforms';
 import { flakes } from './render/paintFlakes';
@@ -38,9 +45,10 @@ import { LAMP_BEAM, LAMP_CANDELA } from './render/lampField';
 import { registerLampField } from './render/lampFieldNode';
 import { LightAtlas } from './render/lightAtlas';
 import { HEADLIGHT, LightRig } from './render/LightRig';
-import { BEAM } from './render/beamPattern';
+import { shareLamps } from './render/lampShare';
+import { BEAM, beamDetail } from './render/beamPattern';
 import { RETRO, retroLevel } from './render/retroreflect';
-import { barriersAround, lampStreak, lampsAround, mirrorLamps, showSurroundings } from './render/carSurface';
+import { barriersAround, lampStreak, lampsAround, mirrorLamps, showSurroundings, steel } from './render/carSurface';
 import { PROBE, followProbe, makeProbe, probeCut } from './render/reflectionProbe';
 import { REFLECTED, reflectScenery, reflectVehicles } from './render/reflectedScenery';
 import { VEHICLE_SHADE, shadeBodies, shownBody, type ShadeBody } from './render/vehicleShade';
@@ -53,9 +61,11 @@ import { FOCUS, focusScene, focusState } from './render/depthOfField';
 import { LOOKS, setGrade } from './render/grade';
 import { FREE_GLINT, registerRigLights } from './render/coatGlint';
 import { ATTRACT_CAR, ensureVehicleModels, onModelWait, releaseUnusedVehicleModels, vehicleModelKey, vehicleModelReady, type VehicleModel } from './render/vehicleModels';
+import { loadMotorway } from './render/autobahnTraffic';
 import { KIRIFURI_CARS, loadTrafficModels } from './render/trafficModels';
 import { loadParkedJets, parkedStats } from './render/parkedJets';
 import { loadServiceVehicles } from './render/airfieldService';
+import { loadNaturePhotos, naturePhotos } from './render/naturePhotos';
 import { loadRockPhotos, loadSurfaceTextures } from './render/surfaceTextures';
 import { loadProps } from './render/props';
 import { loadRoadsideModels } from './render/roadsideModels';
@@ -105,6 +115,7 @@ import { RoamDrive, type RoamStage } from './roam/RoamDrive';
 import { RoamMemory, type Spot } from './roam/roamHud';
 import { RoamTown } from './roam/RoamTown';
 import { CITY_BASE } from './city/shinjuku';
+import { loadRelief } from './city/relief/files';
 import { loadThings } from './city/things/shapes';
 import { loadStreetTrees } from './city/trees';
 import { RELEASED } from './release';
@@ -312,7 +323,9 @@ const _beamFwd = new THREE.Vector3(), _beamTo = new THREE.Vector3();
  */
 const PUFFS = {
   smoke: { albedo: 0.75, day: '#d9d4cf' },
-  exhaust: { albedo: 0.3, day: '#c4c1bd' },
+  // (by day a third of it: what a warm engine lets out is not seen in the sun, and in the shade of the houses, in the sun's own colour
+  // ('#c4c1bd'), it hung as a brown stain over the road)
+  exhaust: { albedo: 0.3, day: '#b2b6bc' },
   gun: { albedo: 0.5, day: '#cfc9c2' },
 };
 /**
@@ -342,6 +355,7 @@ export class Game {
   readonly root = new THREE.Group();
   /** how the street lamps' highlights in the cars' clear coats are drawn (render/carSurface.ts; uniforms: probes may try values) */
   readonly lampStreak = lampStreak;
+  readonly steel = steel;
   /** the headlights' level, reach and cone, their distribution, their glow in the haze: live, for a probe */
   readonly headlight = HEADLIGHT;
   readonly beam = BEAM;
@@ -360,12 +374,31 @@ export class Game {
   readonly skyUniforms = SKY;
   /** how far the far trees' light leans towards the side the viewer sees (`render/vegetation.ts` `canopyFace`): live, for a probe */
   readonly canopyFace = canopyFace;
+  readonly canopyDay = canopyDay;
+  readonly nearSky = nearSky;
+  readonly airShade = airShade;
+  readonly crownRelief = crownRelief;
+  readonly leafCrisp = leafCrisp;
+  readonly leafLace = leafLace;
+  readonly leafFine = leafFine;
+  readonly windTold = windTold;
+  readonly leafDepth = leafDepth;
+  readonly boughGaps = boughGaps;
   /** leaves cut out by chance where frames are gathered over time (`render/vegetation.ts`), and the weather on the walls (`render/weatheredConcrete.ts`): live, for a pair */
   readonly softLeaves = softLeaves;
+  readonly firmCrowns = firmCrowns;
+  readonly turnedCards = turnedCards;
+  readonly distantWood = DISTANT_WOOD;
+  readonly woodRelief = WOOD_RELIEF;
   readonly crownDepth = crownDepth;
+  readonly crownFill = crownFill;
+  readonly crownGlow = crownGlow;
+  /** the gaps between the leaves in a tree's shade: live, for a pair */
+  readonly sunflecks = sunflecks;
   readonly walls = WALLS;
   /** the rills and clumps of an open hillside (`render/terrainMaterial.ts`): live, for a pair */
   readonly hillside = HILLSIDE;
+  readonly turf = TURF;
   /** fallen leaves on the road (`render/litter.ts`): live, for a pair */
   readonly litter = LITTER;
   /** how light the rocks are against their map, buried foot and free top: live, for a probe */
@@ -374,6 +407,19 @@ export class Game {
   readonly lens = LENS;
   /** the bloom's uniforms (`render/lens.ts` `BLOOM`): live, for a probe */
   readonly bloom = BLOOM;
+  /** how the scene's light becomes the picture's (`tone.ts`), live for a probe */
+  readonly tone = TONE;
+  /** the photographed sky of the dawn and the night (`skyPhoto.ts`), live for a probe */
+  readonly skyPhoto = SKY_PHOTO;
+  /** how rough a wet road is for what is wide; from which share on an image's motion counts (live) */
+  readonly filmWider = WIDER;
+  readonly follow = FOLLOW;
+  /** what things take from and give to the light of those beside them (`nearLight.ts`), live for a probe */
+  readonly near = NEAR;
+  /** the camera's light meter (`meter.ts`), live for a probe */
+  readonly meter = METER;
+  /** how much of what is bright is held back where it stands (`meter.ts`), live for a probe */
+  readonly held = HELD;
   /** the title's and the replay's motion blur (`render/motionBlur.ts` `MOTION`: shutter, longest streak, hold): live, for a probe */
   readonly motionBlur = MOTION;
   /** the garage's, the title's and the replay's lens (`render/depthOfField.ts` `FOCUS`: f-numbers, widest blur) and what it does now: live, for a probe */
@@ -684,24 +730,28 @@ export class Game {
     const course = COURSES[courseId];
     const { surfaceDetail = 0, photoTextures, vegetation } = this.quality;
     const track = new Track(course.design);
+    // (waited for before the sky is made)
+    void loadSkyPhotos(courseId, surfaceDetail);
     if (course.style === 'city') {
-      const city = openCity(CITY_BASE, surfaceDetail < 2, off);
-      return { track, city, terrain: Promise.resolve(null), assets: Promise.all([title, loadSurfaceTextures(course, Math.max(1, surfaceDetail), photoTextures), RELEASED.citytrees && loadStreetTrees(vegetation), RELEASED.citythings && surfaceDetail && loadThings()]), apron: null };
+      const city = openCity(this.renderer, CITY_BASE, surfaceDetail, off);
+      return { track, city, terrain: Promise.resolve(null), assets: Promise.all([title, loadSurfaceTextures(course, Math.max(1, surfaceDetail), photoTextures), RELEASED.citytrees && loadStreetTrees(vegetation), RELEASED.citythings && surfaceDetail && loadThings(), this.relieved && loadRelief()]), apron: null };
     }
     // Queue the worker script before the large pictures. Without workers, start the requests before doing the
     // heights synchronously on this thread.
     const heights = () => buildTerrainParallel(courseId, track, course.landform);
     const terrain = typeof Worker === 'undefined' ? Promise.resolve().then(heights) : heights();
+    const scans = loadNaturePhotos(this.renderer, course, surfaceDetail);
     const assets = Promise.all([
       title,
-      loadSurfaceTextures(course, surfaceDetail, photoTextures),
+      loadSurfaceTextures(course, surfaceDetail, photoTextures, scans || naturePhotos() ? Promise.resolve(scans).then(() => !!naturePhotos()) : null),
+      scans,
       loadProps(course, surfaceDetail >= 3),
       course.style === 'touge' && surfaceDetail ? loadRoadsideModels() : null,
-      loadVegetation(vegetationFiles(course.style, vegetation.undergrowth > 0), vegetation.tier).then(() => {
+      loadVegetation(vegetationFiles(course.style, vegetation.undergrowth > 0, scrubOn(course.style, vegetation) > 0, vegetation.overhang), vegetation.tier).then(() => {
         if (course.style === 'touge' && photoTextures && (vegetation.tier === 'legacy' || !loadedSpecies(COVER_SETS.touge).ids.length)) return loadRockPhotos();
       }),
       // Both the moving and parked cars use the small pre-baked meshes, independent of the player's rig.
-      course.style === 'autobahn' ? loadTrafficModels(CAR_ORDER) : null,
+      course.style === 'autobahn' ? loadMotorway(!!(this.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend) : null,
       course.id === 'kirifuri-lakeside' && surfaceDetail >= 2 ? loadTrafficModels(KIRIFURI_CARS) : null,
     ]);
     const apron = course.style === 'airbase' && surfaceDetail ? Promise.all([loadParkedJets(), loadServiceVehicles()]) : null;
@@ -725,6 +775,7 @@ export class Game {
     this.exhaust.density = this.quality.treeDensity < 0.6 ? 0.6 : 1;
     this.rain.setShare(this.quality.surfaceDetail ? 1 : 0.5, (this.quality.surfaceDetail ?? 0) >= 2);
     this.remotes = new RemoteRacers(this.root, (id) => this.rideHeightOf(id), false, this.net);
+    beamDetail.sides = (this.quality.surfaceDetail ?? 0) >= 3;
     // the lights: all of them now, none later (the street lamps are one of them, whatever the course)
     registerLampField(this.renderer);
     LightAtlas.renderer = () => this.renderer;
@@ -743,6 +794,7 @@ export class Game {
     // (the vehicles' shadow hulls: `render/shadowHull.ts`; the headlights' map sees them too, `LightRig`)
     this.lights.key.shadow.camera.layers.enable(CASTER_LAYER);
     vegetationLights(this.lights.key, this.lights.hemi, this.quality.shadows ? this.lights.farShade : null);
+    airShadeFrom(this.quality.shadows && (this.quality.surfaceDetail ?? 0) > 2 ? this.lights.farShade : null);
     this.root.add(this.lights.group);
     this.scene.fog = this.lights.fog;
     this.scene.add(this.root);
@@ -798,7 +850,7 @@ export class Game {
     const racer = (carId: CarId, color?: string) => {
       if ([...standing, ...copies].some((v) => v && v.spec.id === carId && v.color === color)) return;
       const spec = jetForLivery(specForLivery(CAR_SPECS[carId], color), color);
-      const copy = new CarVisual(spec, { headlights: true, shadows: this.quality.shadows, rideHeight: 0, bodyColor: color });
+      const copy = new CarVisual(spec, { driven: true, headlights: true, shadows: this.quality.shadows, rideHeight: 0, bodyColor: color });
       // (its lamps as `createRacer` lights them: a lamp's material at 0 or not is another shader)
       copy.setHeadlights(this.env.preset.lampsOn > 0.5 ? 1 : 0.6);
       // (a car's shade boxes, measured at rest, kept for the race's frames: `CarVisual.shade`)
@@ -939,7 +991,8 @@ export class Game {
     else await this.buildCourse(course, ahead);
     await this.yieldFrame(0.75, '夜景を灯しています');
     off?.throwIfAborted();
-    this.env = buildEnvironment(this.terrain, this.lights, this.quality.surfaceDetail ?? 0, this.shading, this.scenery.lamps.filter((l) => l.lakefront));
+    this.env = buildEnvironment(this.terrain, this.lights, this.quality.surfaceDetail ?? 0, this.shading, this.scenery.lamps.filter((l) => l.lakefront), await loadSkyPhotos(courseId, this.quality.surfaceDetail ?? 0));
+    off?.throwIfAborted();
     this.leftEnv = undefined;
     this.shading = null;
     if (this.quality.probe) reflectScenery(this.scenery.group, this.env.group, this.terrain);
@@ -950,13 +1003,18 @@ export class Game {
     // (no frame between the world going into the scene and the compile that holds the picture: a frame there built
     // every shader of the new world at once, on the main thread, and the compile then built them a second time)
     this.emit({ type: 'loading', progress: 0.92, label: 'シェーダーを準備中' });
-    await this.precompile(true);
+    await Promise.all([this.precompile(true), (this.city as City | null)?.lit()]);
     vegetationHold(false);
     await this.yieldFrame(1, '準備完了');
   }
 
   /** what shades the course just built, on its way to its environment */
   private shading: ShadeScene | null = null;
+
+  /** the town's houses have what sticks out of them as parts of their own: at quality ultra, where the graphics card can choose them (`ReliefView`) */
+  private get relieved() {
+    return !!this.quality.probe && !!(this.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend;
+  }
 
   /** The free mode's town: only what lies round the start is made here, the rest while driving (`city/City.ts`). */
   private async buildCity(files: CityFiles, assets: Promise<unknown>, off?: AbortSignal) {
@@ -967,7 +1025,8 @@ export class Game {
     vegetationHold(RELEASED.citytrees);
     vendingSpot.on = false;
     const things = RELEASED.citythings && surfaceDetail ? await orOff(loadThings(), off) : null;
-    const city = (this.city = new City(files, this.track, this.course.landform, this.lights, { detail: surfaceDetail, shadows, reach: { near, far }, vegetation, things }));
+    const parts = this.relieved ? await orOff(loadRelief(), off) : null, relief = parts && { files: parts, run: (passes: Parameters<typeof this.renderer.compute>[0]) => void this.renderer.compute(passes) };
+    const city = (this.city = new City(files, this.track, this.course.landform, this.lights, { detail: surfaceDetail, shadows, reach: { near, far }, vegetation, things, relief }));
     this.physics = city.physics;
     this.terrain = city.terrain;
     this.scenery = city.scenery;
@@ -1171,14 +1230,17 @@ export class Game {
     // (the moon's light was far brighter than the moon up to v3.4.1 and its highlight in a clear coat next to nothing,
     // 0.04 of it: the highlight stays what it was, whatever the night's level)
     this.lights.key.coat.gain = tod === 'dawn' ? 1 : Math.min(1, 0.04 / Math.max(NIGHT.level, 0.04));
+    // (and the sheen of a metallic's flakes in that light)
+    this.lights.key.coat.flakes = tod === 'dawn' ? 0.75 : 0.22;
     // (the sun's image in it: as bright as its disc in the sky at most)
     this.lights.key.coat.most = tod === 'dawn' ? SKY.disc.value.r / this.lights.key.intensity : FREE_GLINT;
     this.scene.background = null;
-    // the lamps' light (by day they are off: what is left of them is their glass and the pools under them, faint),
-    // and their glow in the haze, as bright
-    this.lights.lamps.intensity = this.env.preset.lampsOn < 0.2 ? 0 : LAMP_CANDELA * this.env.preset.lampsOn;
+    // the lamps' light and their glow in the haze, as bright. By day they are off, their pools and their glow with them: until
+    // 12-26 a share of 0.15 stayed, orange patches on the road and orange balls round the heads in broad daylight.
+    const lamps = this.env.preset.lampsOn, burning = lamps < 0.2 ? 0 : lamps;
+    this.lights.lamps.intensity = LAMP_CANDELA * burning;
     volume.lamps = this.scenery.lamps;
-    volume.lampIntensity = LAMP_CANDELA * this.env.preset.lampsOn;
+    volume.lampIntensity = LAMP_CANDELA * burning;
     illuminateMist(this.lights.key, this.scenery.shades?.sun ?? null);
     this.lights.farShade.show(this.scenery.shades?.[tod === 'dawn' ? 'sun' : 'moon'] ?? null);
     // Under closed cloud, and where a town's light leaves nothing of the moon's (Shinjuku), nothing throws a sharp
@@ -1190,16 +1252,16 @@ export class Game {
     if (clear > 0 && !keyMap.autoUpdate) keyMap.needsUpdate = true;
     keyMap.autoUpdate = clear > 0;
     volume.density = this.env.preset.haze;
-    const lamps = this.env.preset.lampsOn;
     town.lamps = this.env.preset.night;
     town.share = this.env.preset.rain ? 0.5 : 0.45;
     // by day the vehicles' lamps are running lights (`setHeadlights` below 0.75): a reflector's return in them is
     // a few per cent of its daylit face, not the night's
     RETRO.level = retroLevel(lamps);
-    this.lights.lamps.beam = LAMP_BEAM * lamps;
+    (this.lights.lamps.beam = LAMP_BEAM * burning), (this.lights.lamps.round = 1);
     for (const m of this.scenery.nightEmissive) {
       m.userData.baseIntensity ??= m.emissiveIntensity;
-      m.emissiveIntensity = (m.userData.baseIntensity as number) * lamps;
+      // (never quite 0: three.js keys a shader by whether it is)
+      m.emissiveIntensity = (m.userData.baseIntensity as number) * (burning || 0.004);
     }
     // Tyre smoke, spray, exhaust, a gun's smoke and the rain take the light of where they are (the time of day's,
     // the street lamps', the headlights': `fx/particleLight.ts`). Until 12-16 they were drawn in a colour of their
@@ -1222,6 +1284,7 @@ export class Game {
     this.weatherGrip = lerp(1, WET_GRIP, wet);
     this.audio?.setRain(wet);
     this.lobby?.setLamps(lamps > 0.5 ? 1 : 0.5);
+    this.scenery.dress?.(this.env.preset);
     this.city?.dress(this.env.preset, this.env.preset.keyDir);
   }
 
@@ -1255,6 +1318,7 @@ export class Game {
     sim.assist = this.assist;
     sim.gripScale = this.roadGrip;
     const visual = new CarVisual(spec, {
+      driven: true,
       headlights: opts.headlights,
       shadows: this.quality.shadows,
       rideHeight: sim.rideHeight,
@@ -1575,7 +1639,8 @@ export class Game {
     light.color.set('#fff1e0');
     light.position.copy(p).add(new THREE.Vector3(0, view.lightHeight, 0));
     light.target.position.copy(p);
-    light.intensity = view.light;
+    // (a street in the town has light of its own)
+    light.intensity = view.light * (this.city ? 0.4 : 1);
     light.angle = 0.55;
     light.penumbra = 0.8;
     light.distance = 30;
@@ -1743,7 +1808,10 @@ export class Game {
     // model's: `trainFaceZ`; the leading bogie, where the sim is, stands half the bogie spacing ahead of the car's origin)
     const face = t ? trainFaceZ(carId, TRAIN_CAMERA.front.up, vehicleModelKey(carId, this.player!.visual.color)) : null;
     const cab = t ? Math.max(trainNose(t) - 0.35, face === null ? -Infinity : face - trainCars(t)[0].bogies / 2 + 0.1) : 0;
-    this.chase.profile = t ? { ...TRAIN_CAMERA, front: { ...TRAIN_CAMERA.front, ahead: cab } } : CAR_SPECS[carId].bike ? BIKE_CAMERA : CAR_SPECS[carId].jet ? JET_CAMERA : CAR_SPECS[carId].tank ? TANK_CAMERA : CAR_CAMERA;
+    // a fighter: the eye of the pilot who sits in it (one place for all of them was behind the F-15's own helmet, 12-26)
+    const pilot = CAR_SPECS[carId].jet?.eye;
+    const own = CAR_SPECS[carId].eye, seat = (eye: { ahead: number; height: number }) => ({ ahead: eye.ahead, up: eye.height - this.player!.visual.rideHeight });
+    this.chase.profile = t ? { ...TRAIN_CAMERA, front: { ...TRAIN_CAMERA.front, ahead: cab } } : CAR_SPECS[carId].bike ? BIKE_CAMERA : pilot ? { ...JET_CAMERA, front: seat(pilot) } : CAR_SPECS[carId].tank ? TANK_CAMERA : own ? { ...CAR_CAMERA, front: seat(own) } : CAR_CAMERA;
     if (train !== this.cameraForTrain) this.chase.mode = train ? 'bumper' : 'chase';
     this.cameraForTrain = train;
   }
@@ -1964,6 +2032,7 @@ export class Game {
     const p = this.env.preset;
     puffLook(this.smoke.look, p, PUFFS.smoke.albedo, PUFFS.smoke.day);
     puffLook(this.exhaust.look, p, PUFFS.exhaust.albedo, PUFFS.exhaust.day);
+    this.exhaust.seen = p.night ? 0.35 : 0.05;
     if (this.gunFx) puffLook(this.gunFx.look, p, PUFFS.gun.albedo, PUFFS.gun.day);
     rainLook(this.rain.look, p);
   }
@@ -2245,7 +2314,7 @@ export class Game {
     this.player?.visual.bare(this.camera.position);
     this.rain.update(this.time, this.camera.position, _f);
     this.scenery.update(this.time, this.camera.position, this.camera);
-    if (this.city || photo) this.renderer.toneMappingExposure = this.env.preset.exposure * (this.city?.adapt(this.camera, frame) ?? 1) * 2 ** (photo?.ev ?? 0);
+    if (photo) this.renderer.toneMappingExposure = this.env.preset.exposure * 2 ** photo.ev;
     this.updateShade(frame);
     this.updateMotion(dt);
     this.updateBeams(dt);
@@ -2385,6 +2454,8 @@ export class Game {
       }
       a.dip(on, dt);
     }
+    // (what a vehicle's lamps count beside the street's: `render/lampShare.ts`)
+    shareLamps(this.city && this.env.preset.lampsOn > 0.5 ? this.city.lampShare : null);
     this.lights.beams(cars);
     // (by day neither a lens nor a flame adds anything on the road: some ten lux against the sky's thousands)
     const dark = this.phase !== 'garage' && this.env.preset.lampsOn > 0.5;
@@ -3246,6 +3317,7 @@ export class Game {
       const color = offeredPaint(carId, raced);
       const spec = jetForLivery(specForLivery(CAR_SPECS[carId], color), color);
       const visual = new CarVisual(spec, {
+        driven: true,
         headlights: true,
         shadows: this.quality.shadows,
         rideHeight: (spec.clearance ?? 0.16) + spec.size.height / 2,

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Fn, exp, float, max, min, mix, renderGroup, smoothstep, step, uniform } from 'three/tsl';
+import { Fn, exp, float, max, min, mix, renderGroup, smoothstep, step, uniform, vec2 } from 'three/tsl';
 import type { Material } from 'three';
 import { wetness } from './weather';
 
@@ -59,13 +59,23 @@ export const BEAM = {
   /** the hot spot: where it has fallen to 1/e, across and up / down (tangents): 13 % at ±10° × ±4° */
   hotAcross: deg(7),
   hotHigh: deg(2.8),
-  /** the flood: its share of the hot spot, where it has fallen to 1/e across (at ±20° 40 % of its middle, its last at ±30°) */
-  flood: 0.25,
-  floodAcross: deg(21),
-  /** the flood ends between these two above the axis */
-  floodTop: [deg(0.5), deg(8)] as [number, number],
+  /**
+   * the flood: its share of the hot spot, where it has fallen to 1/e across. (Until 12-26 0.25 and 21°, ending with the
+   * light's cone at 41°: beside the car nothing was lit, and on an unlit road the lamps' light began 10 m ahead, a patch with
+   * edges on a black road. On photographs taken at the wheel the road is lit from the bumper on, brightest 5 to 8 m ahead,
+   * the verges on both sides with it, and nowhere does one see where the light ends.)
+   */
+  flood: 0.36,
+  floodAcross: deg(32),
+  /** the flood ends between these two above the axis: posts, the grass, the lowest branches */
+  floodTop: [deg(-0.5), deg(11.5)] as [number, number],
   /** and fades downwards, to 1/e every this much (the road at 5 m is 7° down from a car's lamps) */
-  floodDown: deg(7),
+  floodDown: deg(13),
+  /**
+   * m: how near its light still grows (as `BeamLight.near` for the hot spot, whose two beams run into one 10 m and more
+   * ahead): a flood 60° wide is one light from a few metres on.
+   */
+  floodNear: 7,
   /** stray light in every direction of the cone */
   stray: 0.015,
   /** dipped: the pattern is lowered by this (tangent; the hot spot then meets a level road 19 m ahead of a car) */
@@ -100,6 +110,19 @@ export const BEAM = {
    * of 0.75. With the concrete's share (0.7) a threshold bar in the hot spot burnt out. Its own, like the lines'.
    */
   paint: 0.3,
+  /**
+   * What gets out of the lamps past the pattern (a share of the hot spot): the glass, the housing and the lit road before
+   * the car send some light everywhere ahead, far beyond the cone. A real pair gives some 100–300 cd at 60° to the side,
+   * a five-hundredth of its hot spot: next to a street lamp nothing, on an unlit pass the trunks and the bank beside one.
+   * (Five times that here, as the pictures of such roads are exposed for the verge and not for the hot spot, which burns out.)
+   */
+  spill: 0.024,
+  /**
+   * Foliage in a vehicle's lamps against the same leaves in every other light. A card's colour is a crown's by the sky's
+   * light: half of it is the shade the leaves throw on each other. A lamp beside the eye lights just the leaves one sees,
+   * without their shade, and a verge in the headlights is lighter than the road.
+   */
+  leaf: 5,
 };
 
 /**
@@ -133,7 +156,12 @@ const uKink: N = uniform(kinked).setGroup(renderGroup).onRenderUpdate(() => kink
  * the vehicle's left), not normalised (only the ratios count); `dip`: 0 = the main beam … 1 = dipped; `kink`: the
  * lamps' share of the kerb side's rise (`KindTraits.kink`).
  */
-export const mainBeamNode: (across: N, up: N, along: N, dip: N, kink: N) => N = Fn(([across, up, along, dip, kink]: N[]) => {
+export const mainBeamNode: (across: N, up: N, along: N, dip: N, kink: N) => N = (...at) => {
+  const p: N = beamPartsNode(...at);
+  return p.x.add(p.y);
+};
+/** its two parts, which grow differently towards the lamps (`BEAM.floodNear`): the hot spot, and the flood with the stray light */
+export const beamPartsNode: (across: N, up: N, along: N, dip: N, kink: N) => N = Fn(([across, up, along, dip, kink]: N[]) => {
   // (behind the lamps there is no tangent: the cone has ended long before)
   const inv: N = float(1).div(along.max(0.05));
   const x: N = across.mul(inv), y: N = up.mul(inv);
@@ -146,8 +174,9 @@ export const mainBeamNode: (across: N, up: N, along: N, dip: N, kink: N) => N = 
   const flood: N = exp(min(low, 0).mul(uShape.w).sub(fx.mul(fx))).mul(top).mul(uSkirt.x);
   const rise: N = min(max(kerb.mul(x), 0).mul(uKink.y), kerb.abs().mul(uKink.z));
   const cut: N = smoothstep(uDip.y, uDip.z, y.sub(rise)).mul(uDip.w).mul(dip).oneMinus();
-  return hot.add(flood).mul(cut).add(uSkirt.w);
+  return vec2(hot.mul(cut), flood.mul(cut).add(uSkirt.w));
 }) as N;
+export const floodNear: N = (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(() => BEAM.floodNear);
 
 /**
  * A light's dip and kink as one number, where a light's row has one slot for both (the haze's cones, a wet road's
@@ -182,6 +211,16 @@ export const groundBack = (share: number): N => float(share).mul(uBack.x).mul(mi
 export const lineBack: N = uBack.x.mul(uBack.z).mul(mix(float(1), uBack.w, wetness));
 /** an airfield's paint's share: a ground's, at `BEAM.paint` */
 export const paintBack: N = uPaint.mul(uBack.x).mul(mix(float(1), uBack.y, wetness));
+
+/** quality ultra: the lamps' light past their pattern, and foliage's own answer to them (set before any shader is built: `Game.load`) */
+export const beamDetail = { sides: false };
+
+const sides = new THREE.Vector2();
+const uSides: N = uniform(sides).setGroup(renderGroup).onRenderUpdate(() => sides.set(BEAM.spill, BEAM.leaf));
+/** the lamps' light outside their pattern, as a share of the hot spot (`along`: the cosine off their axis) */
+export const spillNode = (along: N): N => smoothstep(-0.25, 0.75, along).mul(uSides.x);
+/** `userData.foliage`: leaves in a vehicle's lamps (`BEAM.leaf`) */
+export const leafGain: N = uSides.y;
 
 const perPixel = new WeakMap<Material, N>();
 /**
@@ -222,6 +261,7 @@ export function beamBackOf(material: Material): N | null {
 export const beamBackNode: (n: N, towards: N, share: N) => N = Fn(([n, towards, share]: N[]) => {
   const cos: N = n.clamp();
   const seen: N = towards.clamp();
-  // (under 0.1° nothing is added: no light on a surface edge-on)
-  return cos.oneMinus().mul(seen.mul(seen)).mul(share).mul(smoothstep(0, 0.002, cos));
+  // (stones stand up from the ground: behind a crest their tips stay in the light, fewer and fewer, until it has turned five degrees
+  // away. Cut off at the horizon itself, as until 12-26, every crest and every seam of a street's slope had a jagged black band behind it)
+  return cos.oneMinus().mul(seen.mul(seen)).mul(share).mul(smoothstep(-0.09, 0.012, n));
 }) as N;

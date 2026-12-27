@@ -145,6 +145,15 @@ export class WallClearance {
     }
   }
 
+  /** the face between the foot and the top of a swept wall (`Roadside.sweep`'s points, row after row) */
+  addFace(rows: THREE.Vector3[][]) {
+    for (let r = 1; r < rows.length; r++) {
+      const [a, b] = rows[r - 1], [c, d] = rows[r];
+      index(this.cells, new THREE.Triangle(a, b, c));
+      index(this.cells, new THREE.Triangle(b, d, c));
+    }
+  }
+
   /** Inner and outer floor points in two successive rows, and the depths at those lips. */
   addGutter(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, inner: number, outer: number) {
     // Match the diagonal in Roadside.sweep. In each triangle a and c follow one lip.
@@ -201,10 +210,11 @@ export class WallClearance {
   /** Keep the rest of the forest in exactly the same places. Filtering
    * before drawing the random scale and yaw changes the rest of a run. */
   keep(species: readonly ForestSpecies[]) {
-    const radius = species.map(({ model }) => {
+    const radius = species.map(({ model, look }) => {
       let r = 0;
       for (const v of model.variants) for (const geo of v.lods) if (geo) r = Math.max(r, radiusOf(geo));
-      return r;
+      // (creepers root behind the coping and hang over it by a hand)
+      return look.drape ? r * 0.85 : r;
     });
     const clear = (p: Planted) => this.clear(p, radius[p.species] * p.scale * Math.max(1, p.girth));
     if (!this.gutters.size || !species.some(sp => sp.look.kind === 'rock')) return clear;

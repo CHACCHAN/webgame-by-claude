@@ -4,7 +4,7 @@
 import type * as THREE from 'three';
 import { SHEET } from '../format';
 import type { Kind } from './fleet';
-import { STAND, STRIPE } from './parking';
+import { BAY, BUS, HOW, STAND, STRIPE } from './parking';
 import { wanted } from './schedule';
 import { Car, MODE, type Build, type Ground, type Traffic } from './Traffic';
 
@@ -33,16 +33,23 @@ export class Parked {
   private readonly sheets = new Map<string, Told>();
   /** which kinds there are, by the dice */
   private readonly pick: { type: number; upTo: number }[] = [];
-  /** the kind that waits at the kerbs, −1 = none */
-  private readonly taxi: number;
+  /** … and of those that stop at a kerb for a moment */
+  private readonly drops: { type: number; upTo: number }[] = [];
+  /** … and of those that wait at the kerbs for a fare */
+  private readonly taxis: { type: number; upTo: number }[] = [];
+  /** what stands at its terminal, −1 = none */
+  private readonly bus: number;
   private last = -1e9;
   private x = NaN;
   private z = NaN;
 
   constructor(private readonly traffic: Traffic, private readonly fleet: readonly Kind[], private readonly builds: readonly Build[], private readonly ground: Ground) {
     const fit = fleet.map((k) => (k.heavy || k.length > LONG ? 0 : (k.parks ?? k.share))), sum = fit.reduce((a, b) => a + b, 0) || 1;
-    this.taxi = fleet.findIndex((k) => k.waits);
-    let upTo = 0;
+    const calls = fleet.reduce((a, k) => a + (k.drops ?? 0), 0) || 1, cabs = fleet.reduce((a, k) => a + (k.waits ? k.share : 0), 0) || 1;
+    let upTo = 0, till = 0, rank = 0;
+    fleet.forEach((k, type) => k.waits && this.taxis.push({ type, upTo: (rank += k.share / cabs) }));
+    fleet.forEach((k, type) => k.drops && this.drops.push({ type, upTo: (till += k.drops / calls) }));
+    this.bus = fleet.findIndex((k) => k.heavy?.calls);
     fit.forEach((s, type) => s && this.pick.push({ type, upTo: (upTo += s / sum) }));
   }
 
@@ -74,11 +81,14 @@ export class Parked {
           continue;
         }
         if (d > NEAR) continue;
-        const dice = s.stands[i + 3], id = Math.floor(dice * 8192), waits = dice >= 1, type = waits ? this.taxi : (this.pick.find((p) => dice < p.upTo) ?? this.pick[this.pick.length - 1]).type;
+        const dice = s.stands[i + 3], id = Math.floor(dice * 8192), how = Math.floor(dice), bus = dice >= BUS, waits = bus || how === HOW.waits, stops = how === HOW.stops, list = waits ? this.taxis : stops ? this.drops : this.pick, type = bus ? this.bus : ((list.find((p) => dice % 1 < p.upTo) ?? list[list.length - 1])?.type ?? -1);
         if (type < 0) continue;
         // (nobody sees it come: a sheet may be told late)
         if (!wanted(id, traffic.share) || (d < NEAR - 2 * STEP && !traffic.fresh && traffic.seen(x, NaN, z))) continue;
-        const car = new Car(-1, -1, id, type, this.fleet[type], this.builds[type], { x, z, heading: s.stands[i + 2], waits });
+        // (in a bay it has come back, or up, to the stops: its tyres touch them, or nearly)
+        const b = this.builds[type], heading = s.stands[i + 2], bay = how === 0 || how === HOW.ahead, axle = BAY.stop + 0.05 + Math.sqrt(Math.max(0, b.radius ** 2 - (b.radius - 0.125) ** 2)) + 0.05 * (((id * 7) % 8) / 8), on = !bay ? 0 : how ? BAY.middle - axle - b.front : axle - b.rear - BAY.middle;
+        const car = new Car(-1, -1, id, type, this.fleet[type], b, { x: x + Math.sin(heading) * on, z: z + Math.cos(heading) * on, heading, waits, stops });
+        if (stops) car.blink = 2;
         (s.cars[k] = car), traffic.parked.add(car);
       }
       for (let i = 0; i < s.stripes.length && this.count < MOST; i += STRIPE) {

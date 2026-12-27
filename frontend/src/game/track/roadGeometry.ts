@@ -2,8 +2,8 @@ import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
 import { Track } from './Track';
 import type { TerrainData } from './terrain';
 
-/** Spacing (in samples) between road cross-sections. */
-const STEP = 2;
+/** Spacing (in samples, a metre each) between road cross-sections. */
+export const STEP = 2;
 /** Shoulder beyond the drivable edge where the barriers stand. */
 export const SHOULDER = 0.6;
 /** Height of the invisible collision walls. */
@@ -62,10 +62,9 @@ export function buildRoadGeometry(track: Track): BufferGeometry {
   const pos = new Float32Array(rows * cols * 3);
   const nor = new Float32Array(rows * cols * 3);
   const uv = new Float32Array(rows * cols * 2);
-  // lightmap coordinates: x across the full cross-section, y along the road (row)
-  const uv1 = new Float32Array(rows * cols * 2);
-  // (metres from the centreline, half width up to the barriers): what render/roadMaterial.ts paints by
-  const road = new Float32Array(rows * cols * 2);
+  // (metres from the centreline, half width up to the barriers, how sharply the road bends to the right there, 1/m): what
+  // render/roadMaterial.ts paints by
+  const road = new Float32Array(rows * cols * 3);
   const p = new Vector3(), up = new Vector3();
   for (let r = 0; r < rows; r++) {
     const i = Math.min(r * STEP, track.count - 1);
@@ -96,10 +95,7 @@ export function buildRoadGeometry(track: Track): BufferGeometry {
       nor[o + 1] = up.y;
       nor[o + 2] = up.z;
       uv[(r * cols + c) * 2] = u;
-      road[(r * cols + c) * 2] = lat;
-      road[(r * cols + c) * 2 + 1] = hw;
-      uv1[(r * cols + c) * 2] = (lat + hw + 0.6) / (2 * (hw + 0.6));
-      uv1[(r * cols + c) * 2 + 1] = (r + 0.5) / rows;
+      road.set([lat, hw, -track.curvature[i]], (r * cols + c) * 3);
       uv[(r * cols + c) * 2 + 1] = i;
     }
   }
@@ -114,8 +110,7 @@ export function buildRoadGeometry(track: Track): BufferGeometry {
   g.setAttribute('position', new BufferAttribute(pos, 3));
   g.setAttribute('normal', new BufferAttribute(nor, 3));
   g.setAttribute('uv', new BufferAttribute(uv, 2));
-  g.setAttribute('uv1', new BufferAttribute(uv1, 2));
-  g.setAttribute('road', new BufferAttribute(road, 2));
+  g.setAttribute('road', new BufferAttribute(road, 3));
   g.userData.lightmapRows = rows;
   g.userData.lightmapStep = STEP;
   g.setIndex(idx);

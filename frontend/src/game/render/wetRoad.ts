@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import type { MeshPhysicalNodeMaterial } from 'three/webgpu';
-import { BRDF_GGX, F_Schlick, If, Loop, cameraViewMatrix, clearcoat, clearcoatNormalView, clearcoatRoughness, cross, float, int, max, mix, positionViewDirection, positionWorld, renderGroup, smoothstep, uniform, uniformArray, vec3, vec4 } from 'three/tsl';
+import { BRDF_GGX, D_GGX_Anisotropic, F_Schlick, If, Loop, V_GGX_SmithCorrelated, cameraViewMatrix, clearcoat, clearcoatNormalView, clearcoatRoughness, cross, float, int, max, mix, positionViewDirection, positionWorld, renderGroup, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
+import { LAMP_SHARE } from './lampShare';
+import { groundNoise } from './tslNoise';
+import { renderTable } from './renderTable';
 import { BEAM, dipKinkNode, mainBeamNode, packDip } from './beamPattern';
 import { LAMP_CANDELA, LAMP_CUT, type FieldLamp } from './lampField';
 import { filmOutput } from './roadReflection';
@@ -47,8 +50,13 @@ export const WET_ROAD = {
   /** the share of the asphalt the film covers where it is thin, and how much of that the stones' tops take away */
   cover: 0.85,
   tops: 0.55,
-  /** how much of the stones' shape the thin film's surface follows */
+  /**
+   * how much of the stones' shape the thin film's surface follows; `glitter`: with a reflection probe and frames gathered over time (`waterProbing`). On a
+   * photograph of a wet street every image is broken up by the stones into bright grains with black between them, near by and far off; at 0.3 the
+   * road mirrored like oiled paper. (At 2 it is cracked leather.) Without the gathering such grains would sparkle at speed.
+   */
   follow: 0.3,
+  glitter: 0.85,
   /**
    * the film's roughness where it is thin and in a puddle. (0.2 spread a street lamp's image into a short dull smear;
    * at 0.12 it is the long streak towards the viewer that a rainy night's photograph shows.)
@@ -83,9 +91,20 @@ export const WET_ROAD = {
    * over a lit wet road's ~1; their light is not. Brake lamps: by their drawn level.)
    */
   tailLight: 0.5,
+  /**
+   * A tail lamp's image is a streak that begins under the bumper and runs towards the viewer: how far the film's slopes
+   * along that way (GGX α) draw it out, and how wide it stays across it. (With the film's one roughness for both, a lamp
+   * seen from a few metres behind and above had a round red blob at the mirror's own place, a car's length behind the bumper
+   * and loose on the road: the review of 12-26. On photographs of wet streets the red is a narrow broken band that hangs
+   * under the lamp, paler than it.)
+   */
+  tailAlong: 0.17,
+  tailAcross: 0.034,
+  /** how much the water's unevenness breaks that streak into flecks (0 none, 1 down to nothing between them) */
+  tailBreak: 0.8,
   /** half the size (m) of what shines: a street lamp's bowl, a tail lamp, a headlamp */
   lampFace: 0.3,
-  tailFace: 0.08,
+  tailFace: 0.05,
   headFace: 0.1,
   /** a headlamp's face as it is drawn (its material's emissive level by night) */
   headLum: 4,
@@ -129,13 +148,16 @@ interface Shared {
   pool: N;
   under: N;
   ripple: N;
+  tailAlong: N;
+  tailAcross: N;
+  tailBreak: N;
 }
 let shared: Shared | null = null;
 function u(): Shared {
   if (!shared) {
     const value = (read: () => number): N => (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(read);
     shared = {
-      rows: (uniformArray(rows) as N).setGroup(renderGroup),
+      rows: renderTable(rows),
       lamps: value(() => ends.lamps),
       tails: value(() => ends.tails),
       heads: value(() => ends.heads),
@@ -143,11 +165,14 @@ function u(): Shared {
       spill: value(() => LAMP_CUT.spill),
       cover: value(() => WET_ROAD.cover),
       tops: value(() => WET_ROAD.tops),
-      follow: value(() => WET_ROAD.follow),
+      follow: value(() => (waterProbing() ? WET_ROAD.glitter : WET_ROAD.follow)),
       thin: value(() => WET_ROAD.thin),
       pool: value(() => WET_ROAD.pool),
       under: value(() => WET_ROAD.under),
       ripple: value(() => WET_ROAD.ripple),
+      tailAlong: value(() => WET_ROAD.tailAlong),
+      tailAcross: value(() => WET_ROAD.tailAcross),
+      tailBreak: value(() => WET_ROAD.tailBreak),
     };
   }
   return shared;
@@ -179,7 +204,7 @@ export function waterFilm(mat: MeshPhysicalNodeMaterial, film: { puddle: N; wher
     if (rings) xy = xy ? xy.add(rings.mul(s.ripple)) : rings.mul(s.ripple);
     mat.clearcoatNormalNode = film.normal(xy);
   }
-  if (waterProbing()) (mat as { envNode?: unknown }).envNode = filmSurroundings();
+  if (waterProbing()) (mat as { envNode?: unknown }).envNode = filmSurroundings(), (mat.userData.mirrors = 'ground');
   mat.userData.film = true;
 }
 
@@ -206,7 +231,9 @@ export function filmImages(model: { clearcoatSpecularDirect: N }) {
     const r: N = clearcoatRoughness;
     const alpha0: N = r.mul(r).toVar();
     const sum: N = vec3(0).toVar();
-    const image = (i: N, shine: (out: N, r2: N, r3: N) => N, street: boolean) => {
+    // (the way towards the viewer along the film, and across it)
+    const V: N = vec3(positionViewDirection as N).toVar(), T: N = V.sub(nV.mul(dotNV)).add(vec3(1e-5, 0, 0)).normalize().toVar(), B: N = cross(nV, T).toVar();
+    const image = (i: N, shine: (out: N, r2: N, r3: N) => N, kind: 'street' | 'tail' | 'head') => {
       const b: N = i.mul(4);
       const r0: N = s.rows.element(b).toVar(), r1: N = s.rows.element(b.add(1)).toVar();
       const r2: N = s.rows.element(b.add(2)).toVar(), r3: N = s.rows.element(b.add(3)).toVar();
@@ -217,13 +244,20 @@ export function filmImages(model: { clearcoatSpecularDirect: N }) {
       const l: N = to.div(d).toVar();
       const lV: N = (cameraViewMatrix as N).mul(vec4(l, 0)).xyz;
       // the lamp's size: a wider lobe with the same sum
-      const alpha: N = alpha0.add(r0.w.div(d.mul(2))).min(1);
-      const lobe: N = (BRDF_GGX as N)({ lightDirection: lV, f0: float(WATER_F0), f90: float(1), roughness: alpha.sqrt(), normalView: nV });
+      const size: N = r0.w.div(d.mul(2));
+      let lobe: N;
+      if (kind === 'tail') {
+        const h: N = lV.add(V).normalize().toVar(), dotNL: N = nV.dot(lV).clamp(1e-3, 1);
+        const along: N = s.tailAlong.add(size), across: N = s.tailAcross.add(size), even: N = along.mul(across).sqrt();
+        const D: N = (D_GGX_Anisotropic as N)({ alphaT: along, alphaB: across, dotNH: nV.dot(h), dotTH: T.dot(h), dotBH: B.dot(h) });
+        const G: N = (V_GGX_SmithCorrelated as N)({ alpha: even, dotNL, dotNV: dotNV.max(1e-3) });
+        lobe = D.mul(G).mul((F_Schlick as N)({ f0: float(WATER_F0), f90: float(1), dotVH: V.dot(h).clamp() }));
+      } else lobe = (BRDF_GGX as N)({ lightDirection: lV, f0: float(WATER_F0), f90: float(1), roughness: alpha0.add(size).min(1).sqrt(), normalView: nV });
       const x: N = lobe.mul(nV.dot(lV).clamp()).mul(r1.w).mul(shine(l.negate(), r2, r3)).div(d2);
       // never brighter than the lamp's face (`lampLum`, a vehicle's lamp as drawn) in water
       const cap: N = r3.w.mul(fresnel).max(1e-5);
       const reflected: N = cap.mul(x.div(cap).negate().exp().oneMinus()).toVar();
-      if (street) {
+      if (kind === 'street') {
         // A lamp seen in the water is shadowed by the very same vehicle as
         // the direct light. Apply visibility after the radiance limit so a
         // brilliant core cannot leak through the penumbra. Most lamp/pixel
@@ -233,24 +267,31 @@ export function filmImages(model: { clearcoatSpecularDirect: N }) {
           reflected.mulAssign(mix(float(1), shade, smoothstep(0.001, 0.005, reflected)));
         });
       }
+      if (kind === 'tail') {
+        // (the water lies thicker and thinner by the hand's breadth: seen at this flat angle those are short level flecks)
+        If(reflected.greaterThan(0.001), () => {
+          const fine: N = (groundNoise as N)(P.xz.mul(19)), broad: N = (groundNoise as N)(P.xz.mul(4.3).add(7.7));
+          reflected.mulAssign(mix(float(1), smoothstep(0.3, 0.72, fine.mul(0.62).add(broad.mul(0.38))).mul(1.9), s.tailBreak));
+        });
+      }
       sum.addAssign(r1.xyz.mul(reflected));
     };
-    const each = (start: N, end: N, shine: (out: N, r2: N, r3: N) => N, street = false) => {
+    const each = (start: N, end: N, shine: (out: N, r2: N, r3: N) => N, kind: 'street' | 'tail' | 'head') => {
       // The nested vehicle loop has its own index i.
       const range = { name: 'emitter', start: int(start), end: int(end), type: 'int', condition: '<' } as const;
-      Loop(range, ({ emitter }: Record<string, N>) => image(emitter, shine, street));
+      Loop(range, ({ emitter }: Record<string, N>) => image(emitter, shine, kind));
     };
     // a street lamp: its cut-off (as the lamp field's), never under what its head shows from below
-    each(int(0), s.lamps, (out) => max(mix(s.spill, float(1), smoothstep(0, LAMP_CUT.sine, out.y.negate())), s.least), true);
+    each(int(0), s.lamps, (out) => max(mix(s.spill, float(1), smoothstep(0, LAMP_CUT.sine, out.y.negate())), s.least), 'street');
     // a tail lamp: backwards and wide
-    each(s.lamps, s.tails, (out, r2) => smoothstep(-0.1, 0.5, out.dot(r2.xyz)));
+    each(s.lamps, s.tails, (out, r2) => smoothstep(-0.1, 0.5, out.dot(r2.xyz)), 'tail');
     // a headlamp: its beam's pattern (`beamPattern.ts`) inside the cone
     each(s.tails, s.heads, (out, r2, r3) => {
       const along: N = out.dot(r2.xyz);
       const left: N = cross(r3.xyz, r2.xyz);
       const { dip, kink } = dipKinkNode(r2.w);
       return mainBeamNode(out.dot(left), out.dot(r3.xyz), along, dip, kink).mul(smoothstep(0.72, 0.86, along));
-    });
+    }, 'head');
     model.clearcoatSpecularDirect.addAssign(sum);
   });
 }
@@ -445,7 +486,7 @@ export function filmEmitters(view: FilmView, wet: number, lamps: readonly FieldL
     c.lum = lum;
     // An exhaust is a broad luminous aperture. The lamp's candela
     // correction only applies to deliberately dimmed rear lenses.
-    c.light = radius === undefined ? (WET_ROAD.tailLight * lum * WET_ROAD.tails) / TAIL_DRAWN
+    c.light = radius === undefined ? (WET_ROAD.tailLight * LAMP_SHARE.image * lum * WET_ROAD.tails) / TAIL_DRAWN
       : Math.PI * radius * radius * lum;
     c.dip = -1;
   };
@@ -476,12 +517,12 @@ export function filmEmitters(view: FilmView, wet: number, lamps: readonly FieldL
       // oncoming traffic: dipped lamps, a pair's half each
       c.up.set(0, 1, 0);
       c.face = WET_ROAD.headFace;
-      c.light = 0.5 * HEADLIGHT.intensity * BEAM.dipLevel * gain * WET_ROAD.heads;
+      c.light = 0.5 * HEADLIGHT.intensity * LAMP_SHARE.beam * BEAM.dipLevel * gain * WET_ROAD.heads;
       // (the traffic is cars: their kind's cut-off, `KindTraits.kink`)
       c.dip = packDip(1, KIND_TRAITS.car.kink);
     } else {
       c.face = WET_ROAD.tailFace;
-      c.light = (WET_ROAD.tailLight * c.lum * WET_ROAD.tails) / TAIL_DRAWN;
+      c.light = (WET_ROAD.tailLight * LAMP_SHARE.image * c.lum * WET_ROAD.tails) / TAIL_DRAWN;
       c.dip = -1;
     }
   });

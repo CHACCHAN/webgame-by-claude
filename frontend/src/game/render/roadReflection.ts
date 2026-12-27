@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import type { Node, TextureNode } from 'three/webgpu';
-import { Break, Fn, If, Loop, cross, dot, float, int, max, min, normalize, output, reflect, select, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Break, Fn, If, Loop, cross, dot, float, int, max, min, mix, normalize, output, reflect, screenCoordinate, select, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { probeLight, probeOn, probeTrace, waterProbing } from './reflectionProbe';
 import type { ScreenView } from './screenSpace';
 import type { Float, Vec2, Vec3 } from './tslNoise';
@@ -31,7 +31,10 @@ export function filmOutput(cover: Float, puddle: Float) {
   return vec4(output.rgb, select(cover.greaterThan(0.04), mark.negate(), float(1)));
 }
 
-export const reflection = { gain: 1.85 };
+/** with a probe: the slopes of the water's face (GGX's alpha), where it is a film over the stones and where it stands in a puddle */
+const ROUGH = { thin: uniform(0.05), pool: uniform(0.015) };
+/** live: `game.reflection` */
+export const reflection = { gain: 1.85, rough: ROUGH };
 const gain = uniform(1).onRenderUpdate(() => reflection.gain);
 /** how a ray is walked: steps, how much wider each is than the last, halvings at the end; the road's distance where the images fade (m) */
 const PLAIN = { steps: 15, wider: 1.405, refine: 4, from: 38, to: 65 };
@@ -67,6 +70,15 @@ export function roadReflection(view: ScreenView, scene: TextureNode, surrounding
         const dy = tangent(view, p, pos, vec2(0, scale.y));
         const n = normalize(cross(dy, dx)).toVar();
         const eye = normalize(pos).toVar();
+        // A wet road is no mirror: its film follows the stones, and what stands on it is drawn out towards the viewer into a soft
+        // streak. Each pixel of a square of five takes a slope of its own (GGX, `ROUGH`, without its last tenth: one steep ray in 25 that
+        // meets a lamp is a small square on the road); the haze pass' blur averages just these.
+        if (surroundings) {
+          const c = screenCoordinate.floor().mod(5), k = c.x.add(c.y.mul(5)), u = k.mul(7).add(3).mod(25).add(0.5).mul(0.9 / 25), turn = k.mul(0.381966).fract().mul(Math.PI * 2);
+          const steep = mix(ROUGH.thin, ROUGH.pool, smoothstep(0.85, 1, mark)).mul(u.div(u.oneMinus()).sqrt()).min(0.35).toVar();
+          const side = normalize(cross(n, eye)).toVar(), ahead = cross(side, n);
+          n.assign(normalize(n.add(side.mul(turn.cos().mul(steep))).add(ahead.mul(turn.sin().mul(steep)))));
+        }
         const cosine = dot(n, eye).abs().clamp(0, 1);
         const ray = reflect(eye, n).toVar();
         const hit = vec3(pos).toVar();
@@ -106,6 +118,19 @@ export function roadReflection(view: ScreenView, scene: TextureNode, surrounding
           const edge = float(0.5).sub(max(uv.x.sub(0.5).abs(), uv.y.sub(0.5).abs()));
           const weight = smoothstep(0, 0.06, edge).mul(smoothstep(way.from, way.to, d).oneMinus()).mul(valid);
           const image = scene.sample(uv).toVar();
+          if (surroundings) {
+            // Each ray stands for a cell of the lobe: four places in it, the brightest left out. (A rain drop before the camera, a thin line
+            // that is in the picture and in no depth, was met by one ray in twenty-five and stood on the road as a grey square, 12-26.)
+            const cell = hi.div(d.add(hi)).mul(mix(ROUGH.thin, ROUGH.pool, smoothstep(0.85, 1, mark))).mul(0.3).div(view.half.y).toVar();
+            const sum = vec3(0).toVar(), top = vec3(0).toVar(), least = image.a.toVar();
+            for (const [x, y] of [[-3.5, -1], [-1.2, 0.35], [1.2, -0.35], [3.5, 1]]) {
+              const c = scene.sample(uv.add(vec2(float(x).div(size.x), cell.mul(y)))).toVar();
+              sum.addAssign(c.rgb.max(0));
+              top.assign(max(top, c.rgb));
+              least.assign(min(least, c.a));
+            }
+            image.assign(vec4(sum.sub(top).div(3), least));
+          }
           const lit = max(image.rgb.sub(0.003), vec3(0));
           const bright = max(max(lit.x, lit.y), lit.z).toVar();
           if (surroundings) {

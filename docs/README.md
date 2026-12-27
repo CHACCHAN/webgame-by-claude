@@ -15,6 +15,8 @@
 | **設計** | 車両ごとのメーターと操作画面を知る | [メーター](./METERS.md) |
 | **設計** | 画の品質の計画と結果を見る | [品質計画](./QUALITY_PLAN.md) |
 | **制作・検証** | 車・バイクのモデルの作り方と、直したモデルを入れる手順 | [車の作り直し](./CAR_REMODEL.md) |
+| **制作・検証** | 写真からカメラ・線・面を求めてモデルを作り、写真と比べる道具（どの乗り物・人物にも） | [tools/blender/fit](../tools/blender/fit/README.md) |
+| **制作・検証** | 画を見比べる実写の一覧（写真そのものは入れない） | [実写の一覧](./realism/reference-photos.md) |
 | **開発** | DevContainer で開発を始める・ホスト IP で直接遊ぶ | [開発環境（DevContainer・GPU・ホスト IP プレイ）](./wiki/devcontainer.md) |
 | **制作・検証** | Blender で 3D モデルを作る・実 GPU で描画検証する | [3D モデル制作（Blender）と実 GPU 検証](./wiki/blender-and-gpu.md) |
 | **本番導入** | Helm チャートの設定・Ansible 記述例・values 雛形を見る | [charts/touge-nocturne/README.md](../charts/touge-nocturne/README.md) / [charts/touge-nocturne/values.example.yaml](../charts/touge-nocturne/values.example.yaml) |

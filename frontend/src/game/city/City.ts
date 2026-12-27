@@ -1,4 +1,6 @@
+import { BOARDS } from './boardLook';
 import * as THREE from 'three';
+import type { ComputeNode } from 'three/webgpu';
 import { RELEASED } from '../release';
 import type { LightRig } from '../render/LightRig';
 import type { SceneryResult } from '../render/TrackScenery';
@@ -6,8 +8,14 @@ import type { Landform } from '../track/landforms';
 import type { TerrainData } from '../track/terrain';
 import type { Track } from '../track/Track';
 import { FRONTS, cityLight } from '../render/cityLight';
-import { FIELD_LAMPS, LAMP_BEAM, LAMP_CANDELA, TOWN_LAMPS, lampOnGround, type FieldLamp } from '../render/lampField';
+import { NEAR } from '../render/nearLight';
+import { METERING } from '../render/Environment';
+import { FIELD_LAMPS, LAMP_BEAM, LAMP_CANDELA, TOWN_LAMPS } from '../render/lampField';
+import { setMetering } from '../render/meter';
 import { probing, reflects } from '../render/reflectionProbe';
+import type { GameRenderer } from '../render/RenderHost';
+import { townLight, townReading } from '../render/townLight';
+import { SurfaceArray } from '../render/surfaceArray';
 import { vegetationFrame, type VegetationQuality } from '../render/vegetation';
 import { volume } from '../render/volumetricLights';
 import { wireMaterial } from '../render/wireMaterial';
@@ -20,17 +28,25 @@ import { decodeRoads, FORMAT, OTHER_FORMAT, type CityIndex, type Roads } from '.
 import { A_FRAME, CityLamps } from './lamps';
 import { WIRE } from './mesh';
 import { People } from './people/People';
+import { NearnessMap } from './NearnessMap';
 import { cityPictures, type CityPictures } from './pictures';
 import { CitySight, imageAt } from './sight';
 import { SignalLamps } from './SignalLamps';
+import { FLOORS } from './streetFloor';
+import { RoomsView } from './rooms/RoomsView';
+import { ReliefView } from './relief/ReliefView';
+import type { ReliefFiles } from './relief/files';
 import { SHEEN, farGroundMaterial, groundMaterial, solidMaterial } from './surfaces';
 import { Things } from './things/Things';
 import type { ThingFiles } from './things/shapes';
 import { lifeOf } from './towns';
+import { TownLight } from './TownLight';
 import { TownLife } from './traffic/TownLife';
 import { CityTrees } from './trees';
+import { RedLamps } from './RedLampsView';
 import { Visions } from './Visions';
 import { landmarksOf } from './landmarks';
+import { loadWalls, type WallSet, WALL_SIZE } from './wallSet';
 
 /** what is loaded once for the whole city */
 export interface CityFiles {
@@ -40,6 +56,12 @@ export interface CityFiles {
   /** null for a pack made without its streets */
   roads: Roads | null;
   pictures: CityPictures;
+  /** what its walls are clad with (`wallSet.ts`): its own, given back with it; none: paint */
+  walls?: WallSet;
+  /** the photographed floors (`streetFloor.ts`); none: the ground is laid plainly */
+  floors?: SurfaceArray | null;
+  /** drawn by WebGPU, where one call draws many pieces of one shape's list */
+  webgpu?: boolean;
 }
 
 async function unzip(res: Response): Promise<Uint8Array> {
@@ -52,9 +74,12 @@ async function unzip(res: Response): Promise<Uint8Array> {
 /** `p`, or an end at once when it is called off, however long `p` itself still takes */
 export const orOff = <T>(p: Promise<T>, off?: AbortSignal): Promise<T> => (off ? Promise.race([p, new Promise<never>((_, no) => (off.aborted ? no(off.reason) : off.addEventListener('abort', () => no(off.reason), { once: true })))]) : p);
 
-/** `small`: the pictures of signs and rooms at half their size; `off` calls the downloads off */
-export async function openCity(base: string, small = false, off?: AbortSignal): Promise<CityFiles> {
-  const drawn = cityPictures(small);
+/** `detail` (`surfaceDetail`): how fine the pictures of signs and rooms and the photographed surfaces of houses and ground are; `off` calls the downloads off */
+export async function openCity(renderer: GameRenderer, base: string, detail = 2, off?: AbortSignal): Promise<CityFiles> {
+  const drawn = cityPictures(renderer, detail), clad = loadWalls(renderer, WALL_SIZE[detail], off);
+  clad.catch(() => {});
+  // (without the photographs the ground is laid plainly)
+  const pictured = detail > 1 ? SurfaceArray.load(renderer, 'floors', detail > 2 ? 1024 : 512, FLOORS, off).catch((e) => (off?.aborted || console.warn(`the town's floors: ${e}`), null)) : null;
   const res = await fetch(`${base}/index.json`, { cache: 'no-cache', signal: off });
   if (!res.ok) throw new Error(`${res.url}: ${res.status}`);
   const index = (await res.json()) as CityFiles['index'], v = `?v=${index.stamp}`;
@@ -66,7 +91,7 @@ export async function openCity(base: string, small = false, off?: AbortSignal): 
     // map, no way to anywhere, no signals, traffic or battles, and nobody would say so)
     fetch(`${base}/roads.bin${v}`, { signal: off }).then((r) => (r.status === 404 || (r.ok && r.headers.get('content-type')?.includes('text/html')) ? null : unzip(r).then(decodeRoads))),
   ]);
-  return { base, index, far, roads, pictures };
+  return { base, index, far, roads, pictures, walls: await clad, floors: await pictured, webgpu: (renderer.backend as { isWebGPUBackend?: boolean } | undefined)?.isWebGPUBackend === true };
 }
 
 export interface CityQuality {
@@ -77,20 +102,32 @@ export interface CityQuality {
   vegetation: VegetationQuality;
   /** the small loose things of the streets (`things/`); none: the streets stay bare */
   things?: ThingFiles | null;
+  /** what sticks out of the houses as parts of their own (`relief/`), and who runs the passes that choose them; none: plain boxes in the walls' meshes */
+  relief?: { files: ReliefFiles; run: (passes: ComputeNode[]) => void } | null;
 }
 
+/** a street lamp's light at full level beside one of a course (`street.ts` `POWER`, the middle of them) */
+const STREET_LAMP = 0.2;
 /**
- * The eye in the streets (`City.adapt`): where it looks (tangents, m); by day and by night, the light it is at rest in,
- * how far it follows, its bounds. (By night it is at rest in a street of shops: in a lane with one lamp every thirty
- * metres a camera, and an eye, opens. The headlights are left out: they are the same everywhere.)
+ * the tunnels' lamps by day, beside their light by night: an eye or a film set for a street in the sun sees next to nothing of
+ * them. (0.6 until 12-26: the walls inside were brighter than the street outside, where every photograph shows a dim hall and
+ * a white hole at its end.)
  */
-const ADAPT = {
-  sides: [-0.4, 0, 0.4], along: [3, 8, 15, 25, 40, 60],
-  day: { even: 2.2, share: 0.5, least: 0.92, most: 1.8 }, night: { even: 1.5, share: 0.3, least: 0.92, most: 1.6 },
-};
-/** the tunnels' lamps by day, beside their light by night; and what the eye takes a place in there for (as `CityLight.day` counts) */
-const INDOOR = { lamps: 0.6, light: 1.2 };
-const luma = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const INDOOR = { lamps: 0.1 };
+/**
+ * By night with the finer light (quality ultra), where a pavement gets just what the fronts before it send: a shop's room and
+ * a lit sign burn as bright beside the street lamps as they do. (A street lamp gives the road 10 to 20 lx, a shop its
+ * pavement 100 to 300, and its lit room is a hundred times as bright as that road: on a photograph taken for the street the
+ * fronts are over the top. Beside lamps as bright as the coarser light has them the road looked evenly lit; a street without
+ * shops has them as they are: `lampLevel.ts`. `lamps`: what the lamps' field shines with, and so the most one of them can have
+ * (its table has 255 steps). `round`: how much of it goes to all sides; the rest only down, in the pool under it: with all of it a
+ * road was one even grey from kerb to kerb, where a photograph has pools and nearly black between them. `sends`: a pane is drawn less bright than it is, so that one sees into the shop,
+ * and the pavement before it gets what the lamps in there really send: half as bright as the asphalt in a lamp's pool it had been, on photographs it is twice as bright.
+ * `sign`, `signs`: a sign as it is drawn, and what it sends.
+ * `sky`: how much of the night sky's light, as it is drawn, reaches the streets: a town's sky gives
+ * them a hundredth of what its lamps do, and the dark corners are dark.)
+ */
+const TRUER = { shop: 2.4, sends: 1.7, sign: 2, signs: 1.35, lamps: 0.38, round: 0.4, sky: 0.2 };
 
 /**
  * The city as the game's world: the ground under everything (`terrain`), what is drawn (`scenery`), what is driven on
@@ -105,11 +142,21 @@ export class City {
   readonly lamps: CityLamps;
   readonly signals: SignalLamps;
   readonly light: CityLight;
+  /** the finer light round the player (quality ultra on WebGPU) */
+  readonly finer: TownLight | null;
+  /** what each place of the ground is near to; null where the ground is laid plainly */
+  readonly nearness: NearnessMap | null;
   /** null without the release switch `citytrees` */
   readonly trees: CityTrees | null;
   /** null at quality low, and without the release switch `citythings` */
   readonly things: Things | null;
+  /** what sticks out of the houses, chosen and drawn by the graphics card; null below quality ultra and on WebGL 2 */
+  readonly relief: ReliefView | null;
+  /** the rooms behind the shop windows near the eye; null below quality ultra and on WebGL 2 */
+  readonly rooms: RoomsView | null;
   readonly visions: Visions;
+  /** on the high houses */
+  readonly reds: RedLamps;
   /** the traffic */
   readonly life: TownLife;
   /** who walks there; null without the release switch `citypeople` */
@@ -121,43 +168,40 @@ export class City {
   private since = 0;
   /** the time of day the signals go by (ms since 1970): the free mode's players share the server's */
   clock: () => number = Date.now;
-  /** what a place gets by day from the sun, the whole sky and walls in the sun; null by night */
-  private day: { sun: number; sky: number; walls: number } | null = null;
-  private readonly seen = new THREE.Vector3(NaN, 0, 0);
-  private readonly look = new THREE.Vector3();
-  private open = 1;
-  /** where it is on its way to, and how long until it is asked again (s) */
-  private aim = 1;
-  private wait = 0;
-  /** the light the eye sees (`adapt`): for a probe */
-  mean = 0;
   /** live numbers for a probe */
-  readonly tune = { light: cityLight, fronts: FRONTS, sheen: SHEEN, facade: FACADE, adapt: ADAPT, indoor: INDOOR };
+  readonly tune = { light: cityLight, fronts: FRONTS, sheen: SHEEN, facade: FACADE, indoor: INDOOR, town: townLight, truer: TRUER, boards: BOARDS };
   /** told what keeps the rain off (the ceilings of the tunnels that are here) and which lamps it falls past, whenever that changes */
   onCovers: (covers: Float32Array, lamps: SceneryResult['lamps']) => void = () => {};
   private covered = '';
 
   constructor(readonly files: CityFiles, track: Track, landform: Landform, private readonly lights: LightRig, readonly quality: CityQuality) {
-    const { index, far } = files, detail = Math.max(1, quality.detail), planted = RELEASED.citytrees, leaves = files.pictures.leaves;
+    const { index, far } = files, detail = Math.max(1, quality.detail), fine = detail >= 3, planted = RELEASED.citytrees, leaves = files.pictures.leaves;
     this.signals = new SignalLamps(files.roads?.controllers ?? []);
+    files.walls?.upload();
+    this.nearness = files.floors ? new NearnessMap() : null;
+    files.floors?.upload();
+    const { inside, ...drawn } = files.pictures;
+    this.rooms = inside && fine ? new RoomsView(inside, drawn.rooms) : null;
     const M = {
-      ground: groundMaterial(detail, planted), walls: facadeMaterial({ near: true, ...files.pictures }), solids: solidMaterial({ leaves, planted }),
-      street: solidMaterial({ leaves, planted, signals: this.signals.texture }), low: solidMaterial({ leaves, planted, signals: this.signals.texture, cut: true }),
-      wires: wireMaterial({ unit: WIRE, near: [2.5, 7], far: [LOW * 0.75, LOW] }),
-      farGround: farGroundMaterial(), farWalls: facadeMaterial({ near: false }), farSolids: solidMaterial(),
+      ground: groundMaterial(detail, planted, files.floors && this.nearness && { set: files.floors, near: this.nearness.texture }), walls: facadeMaterial({ near: true, ...drawn, inside: this.rooms, walls: files.walls, detail }), solids: solidMaterial({ leaves, planted, fine }),
+      street: solidMaterial({ leaves, planted, fine, signals: this.signals.texture }), low: solidMaterial({ leaves, planted, signals: this.signals.texture, cut: true }),
+      wires: wireMaterial({ unit: WIRE, near: [2.5, 7], far: [LOW * 0.75, LOW], twist: !!quality.relief }),
+      farGround: farGroundMaterial(!!files.floors), farWalls: facadeMaterial({ near: false, walls: files.walls, detail }), farSolids: solidMaterial(),
     };
     this.materials = Object.values(M);
-    this.stream = new CityStream(index, new URL(files.base, location.href).href, index.towns.map((t) => lifeOf(t.name)), M, quality.reach, quality.shadows, planted, !!quality.things);
+    this.stream = new CityStream(index, new URL(files.base, location.href).href, index.towns.map((t) => lifeOf(t.name)), M, quality.reach, quality.shadows, planted, !!quality.things, townReading(), !!files.floors, !!quality.relief);
     this.physics = new CityPhysics(track, this.stream);
     this.lamps = new CityLamps(this.stream, detail > 1 ? TOWN_LAMPS : FIELD_LAMPS);
     lights.farShade.leave();
     this.light = new CityLight(lights.atlas);
+    this.finer = townReading() ? new TownLight((key) => this.stream.expected(key)) : null;
     this.lamps.reset();
     this.trees = planted ? new CityTrees(quality.vegetation, lights, quality.reach.near) : null;
+    this.relief = quality.relief ? new ReliefView(quality.relief.files, { shadows: quality.shadows, run: quality.relief.run }) : null;
     this.things = quality.things ? new Things(quality.things, { ...quality, lamps: lights.lamps }) : null;
-    this.stream.onNear = (t) => (this.physics.add(t), this.sight.add(t), this.trees?.add(t), this.things?.add(t), this.life.gates?.add(t.key, t.x, t.z, t.data.gates), this.lamps.changed(), this.roofed());
-    this.stream.onDrop = (t) => (this.physics.remove(t), this.sight.remove(t), this.trees?.remove(t), this.things?.remove(t), this.life.gates?.remove(t.key), this.lamps.changed(), this.light.drop(t), this.roofed());
-    this.stream.onShade = (t) => this.light.ground(t);
+    this.stream.onNear = (t) => (this.physics.add(t), this.finer?.add(t), this.sight.add(t), this.trees?.add(t), this.things?.add(t), this.relief?.add(t), this.rooms?.add(t), this.life.gates?.add(t.key, t.x, t.z, t.data.gates), this.lamps.changed(), this.roofed());
+    this.stream.onDrop = (t) => (this.physics.remove(t), this.finer?.drop(t), this.sight.remove(t), this.trees?.remove(t), this.things?.remove(t), this.relief?.remove(t.key), this.rooms?.remove(t.key), this.life.gates?.remove(t.key), this.lamps.changed(), this.light.drop(t), this.nearness?.drop(t), this.roofed());
+    this.stream.onShade = (t) => (this.light.ground(t), this.finer?.shade(t));
     this.stream.onFar = (name, x, z, things) => this.trees?.addFar(name, x, z, things);
     this.stream.onFarDrop = (name) => this.trees?.removeFar(name);
     this.far = new FarView(far);
@@ -177,8 +221,11 @@ export class City {
     if (this.trees) group.add(this.trees.group);
     if (this.people) group.add(this.people.group);
     if (this.things) group.add(this.things.group);
+    if (this.relief) group.add(this.relief.group);
     this.visions = new Visions(landmarksOf(files.base), files.pictures.visions);
     if (this.visions.mesh) group.add(this.visions.mesh);
+    this.reds = new RedLamps(far);
+    group.add(this.reds.sprite);
     // (in the reflections of the shown car the tiles come and go with the distance, `CityStream`; the skyline and the
     // great screens are one draw call each)
     group.userData.mirrorsItself = true;
@@ -192,6 +239,8 @@ export class City {
     };
   }
 
+  /** the land, whatever is built over or under it */
+  private readonly landAt = (x: number, z: number) => this.stream.heightAt(x, z);
   /**
    * The ground at a place, as whoever looks sees it: on a bridge the bridge, in an underpass its road, and under the
    * earth beside one nothing that would lift a camera through the roof.
@@ -236,6 +285,9 @@ export class City {
   /** the eye is in a cut or a tunnel; in a tunnel */
   private under = false;
   private inside = false;
+  /** a street lamp's light where the eye is, beside one of a course: what the vehicles' lamps are weighed by (`render/lampShare.ts`) */
+  lampShare = STREET_LAMP;
+  private share = STREET_LAMP;
 
   /** the ceilings of the tunnels that are here now */
   private roofed() {
@@ -282,13 +334,20 @@ export class City {
     await orOff(life, off);
     // (their files may have come while the houses were still on their way)
     if (this.people) await orOff(this.people.gather(x, z, now, hour, true), off);
+    this.start = eye;
     this.settle(eye);
+  }
+  private start = new THREE.Vector3();
+  /** ends when the light round the place that was gathered is there (it wants the time of day: `dress`) */
+  lit() {
+    return this.finer?.first(this.start);
   }
 
   /** `lamps`: how many of them may be looked at in this frame (none said: all) */
   private settle(eye: THREE.Vector3, lamps?: number) {
-    this.far.hide(this.stream.far.values());
+    this.far.hide(this.stream.far.values()), this.reds.show(this.stream.far);
     this.light.update(eye, this.stream.near.values());
+    this.nearness?.update(eye, this.stream.near.values());
     if (this.lamps.update(eye, this.lights.lamps, lamps)) this.shining();
   }
   /** shows, while a loading screen's compile looks, what may only turn up on the way */
@@ -308,6 +367,9 @@ export class City {
     this.under = ground !== null && eye.y < ground - 1 && this.physics.floorUnder(eye.x, eye.z, eye.y) !== null;
     const inside = this.under && this.physics.indoors(eye.x, eye.z, eye.y);
     if (inside !== this.inside) (this.inside = inside), this.shining();
+    // (looked at now and then, followed slowly: from one street to the next the lamps' level changes over some ten metres)
+    if (this.frame % 15 === 1) this.share = STREET_LAMP * (inside ? 1 : this.lamps.levelAt(eye.x, eye.z));
+    this.lampShare += (this.share - this.lampShare) * (Math.abs(time - this.since) > 1 ? 1 : 0.04);
     const moved = this.ahead.subVectors(eye, this.last), dt = time - this.since;
     // (a jump is no direction of travel; `drift`: m/s, whatever the frame rate)
     if (moved.lengthSq() >= 400) this.drift.set(0, 0, 0);
@@ -318,96 +380,86 @@ export class City {
     this.stream.update(eye, this.ahead);
     const now = this.clock() / 1000;
     this.signals.update(now);
-    this.visions.update(now);
+    this.visions.update(now), this.reds.update(now);
     this.settle(eye, A_FRAME);
+    this.finer?.update(eye, time);
     this.life.update(time, eye, camera);
     this.people?.update(this.life.now, eye, camera, this.life);
+    this.finer?.stood(eye, this.landAt, this.people ? (this.people.posed.length ? this.people.posed : this.people.walkers.shown) : [], this.life.traffic?.shown ?? [], this.life.players, this.things);
     this.things?.update(time, eye, camera);
+    this.relief?.update(time, eye, camera, this.quality.shadows);
+    this.rooms?.update(time, eye);
     if (this.trees) {
       vegetationFrame(time, eye);
       this.trees.update(eye, camera);
     }
   }
 
-  /**
-   * The eye gets used to the light of a street: how much brighter the picture is shown in the shade between the houses
-   * than out in the sun (1), and by night in a lane than among shops, from the light on the ground ahead. It follows in
-   * about a second.
-   */
-  adapt(camera: THREE.Camera, dt: number): number {
-    // (somewhere else at once: no time to get used to)
-    const e = camera.position, jump = !(this.seen.distanceToSquared(e) < 400);
-    this.seen.copy(e);
-    // (an eye takes its time: it need not be asked every frame)
-    if (jump || (this.wait -= dt) <= 0) (this.wait = 0.12), (this.aim = this.wanted(e, camera.getWorldDirection(this.look)));
-    return (this.open = jump ? this.aim : this.open + (this.aim - this.open) * (1 - Math.exp(-dt / (this.aim > this.open ? 0.8 : 0.5))));
-  }
-  /** how far the eye wants to open for what lies before it */
-  private wanted(e: THREE.Vector3, f: THREE.Vector3): number {
-    const h = Math.hypot(f.x, f.z) || 1, day = this.day, eye = day ? ADAPT.day : ADAPT.night;
-    const lit = day ? null : this.lamps.list.filter((l) => Math.abs(l.position.x - e.x) < 90 && Math.abs(l.position.z - e.z) < 90);
-    let sum = 0;
-    for (const side of ADAPT.sides) for (const d of ADAPT.along) {
-      const x = e.x + ((f.x - side * f.z) / h) * d, z = e.z + ((f.z + side * f.x) / h) * d;
-      if (!day) sum += this.byNight(x, z, e.y, lit!);
-      else sum += this.physics.indoors(x, z, e.y) ? INDOOR.light : this.light.day(x, z, day.sun, day.sky, day.walls);
-    }
-    this.mean = sum / (ADAPT.sides.length * ADAPT.along.length);
-    return Math.min(eye.most, Math.max(eye.least, (eye.even / Math.max(0.02, this.mean)) ** eye.share));
-  }
-  /** the light on the ground at a place by night: the shops', and that of the street lamps near the eye */
-  private byNight(x: number, z: number, y: number, lamps: readonly FieldLamp[]): number {
-    if (this.physics.indoors(x, z, y)) return ADAPT.night.even;
-    let light = this.light.night(x, z);
-    for (const { position: p, color: c } of lamps) {
-      const d2 = (p.x - x) ** 2 + (p.z - z) ** 2;
-      if (d2 < 900) light += lampOnGround(Math.sqrt(d2), Math.max(2.5, p.y - this.light.groundAt(x, z))) * Math.max(c.r, c.g, c.b);
-    }
-    return light;
-  }
-
   /** the lights of the town at a time of day */
   dress(p: { lampsOn: number; night: number; rain: number; keyColor: string; keyIntensity: number }, key: THREE.Vector3) {
     const on = p.lampsOn, F = FACADE;
-    this.stream.key([key.x, key.y, key.z]);
+    const turned = this.stream.key([key.x, key.y, key.z]);
     this.life.dress(p);
     this.people?.dress(p);
     this.things?.dress(p);
+    // (after the time of day's own: `Game.applyTimeOfDay`)
+    if (p.night) setMetering(METERING.town);
     cityLight.on = 1;
-    cityLight.glow = p.night ? 3.2 : 0.5;
+    // (by day a lit room is two stops darker than the street, even one in the shade: on photographs shop windows are dim then, the
+    // offices over them dark, and the picture's exposure opens for the street, not for them)
+    cityLight.glow = p.night ? 3.2 : 0.12;
     // (walls send back four tenths of the sun, a little warmer; the moon's would not be seen)
     const c = new THREE.Color(p.keyColor);
     cityLight.bounce.set(c.r * 0.42, c.g * 0.39, c.b * 0.35).multiplyScalar(p.night ? 0 : p.keyIntensity);
     cityLight.from.set(-key.x, -key.z).normalize();
-    this.day = p.night ? null : { sun: luma(c.r, c.g, c.b) * p.keyIntensity * key.y, sky: 1.5, walls: luma(...cityLight.bounce.toArray()) };
-    F.lit.value = p.night ? 1 : 0.35;
-    F.room.value = p.night ? 0.55 : 0.4;
-    F.sign.value = p.night ? 2.2 : 0.4;
+    F.lit.value = p.night ? 1 : 0.1;
+    F.room.value = p.night ? 0.55 : 0.06;
+    // (who stands before a shop throws his shade in the finer light itself, `Bystanders.ts`: not a second time out of the picture)
+    NEAR.cast.value = this.finer ? 0 : 1;
+    const truer = p.night && this.finer ? TRUER : { shop: 1, sends: 1, sign: 1, signs: 1, lamps: 1, round: 1, sky: 1 };
+    cityLight.dim = truer.sky;
+    F.sign.value = p.night ? 2.2 * truer.sign : 0.16;
     F.vision.value = p.night ? 2.4 : 1.6;
-    F.shop.value = p.night ? 1 : 0.6;
+    F.shop.value = p.night ? truer.shop : 0.12, (F.day.value = p.night ? 0 : 1);
     F.lens.value = 22 * on;
-    F.street.value = 0.05 * on;
-    F.signal.value = p.night ? 6 : 3;
+    this.reds.dress(on);
+    F.street.value = 0.05 * on * (truer === TRUER ? 0.6 : 1);
+    (this.lights.lamps.intensity *= truer.lamps), (this.lights.lamps.beam *= truer.lamps), (this.lights.lamps.round = truer.round);
+    F.glow.value = p.night ? 0.02 * on : 0;
+    // (a lamp four times as bright as white has no colour left on a picture: at 6 and 3 green was white and red was salmon)
+    F.signal.value = p.night ? 2 : 0.8;
     // (a tunnel's lights burn day and night)
     const day = on < 0.2;
     F.bounced.value = 0.2 * (day ? INDOOR.lamps : 1);
     F.tube.value = 7;
-    if (day !== this.lamps.day) (this.lamps.day = day), this.lamps.changed();
+    const finer = truer === TRUER && !day;
+    if (day !== this.lamps.day || finer !== this.lamps.finer) (this.lamps.day = day), (this.lamps.finer = finer), (this.lamps.scale = finer ? truer.lamps : 1), this.lamps.changed();
     this.shining();
+    F.key.value.copy(key);
+    F.sun.value.copy(c).multiplyScalar(p.night ? 0 : p.keyIntensity);
+    const sun = !p.night ? [c.r, c.g, c.b].map((v) => v * p.keyIntensity) : [0, 0, 0];
+    // (what `shops.ts` says of a sign is what is drawn by night)
+    void this.finer?.dress(this.lights.hemi, key, sun, { glass: F.shop.value * truer.sends, sign: p.night ? truer.signs : F.sign.value / 2.2, rooms: F.lit.value, lamps: day ? 0 : on }, truer.sky, turned);
     if (p.night) F.sky.value.setRGB(0, 0, 0);
     else F.sky.value.setRGB(0.32, 0.4, 0.52);
   }
 
   dispose() {
     cityLight.on = 0;
+    this.finer?.dispose();
     this.life.dispose();
     this.people?.dispose();
     this.things?.dispose();
+    this.relief?.dispose();
+    this.rooms?.dispose();
     this.stream.dispose();
     this.far.dispose();
-    this.visions.dispose();
+    this.visions.dispose(), this.reds.dispose();
     for (const m of this.materials) m.dispose();
     this.signals.texture.dispose();
+    this.files.walls?.dispose();
+    this.nearness?.dispose();
+    this.files.floors?.dispose();
     // (whatever still holds one of its parts, a kept shader or a list, no longer holds all the others through it)
     this.scenery.group.clear();
   }

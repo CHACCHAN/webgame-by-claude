@@ -7,10 +7,11 @@ import type { Near } from '../city/CityStream';
 import { buildFar, buildNear } from '../city/build';
 import { KIND, LEVEL, PER, POINTS, PROP, RUN, SHEET, TILE, TREE, decodeSheet, emptyTile, type Sheet, type Tile } from '../city/format';
 import { MARK } from '../city/paving';
+import { groundAt } from '../city/parkGreen';
 import { STREET_TREES, THING, azaleas, treesOf } from '../city/planting';
 import { CityTrees, FAR_POOL, LOW_POOL, NEAR_POOL, loadStreetTrees } from '../city/trees';
 import type { LightRig } from '../render/LightRig';
-import { plantModel, type VegetationQuality } from '../render/vegetation';
+import { plantModel, stemOf, type VegetationQuality } from '../render/vegetation';
 
 /** level ground, 30 m up; `tile` is the sixth of its sheet, so that a tile's corner is not the sheet's */
 const K = 5;
@@ -205,6 +206,21 @@ describe('the trees as they are drawn (city/trees.ts)', () => {
         const reach = out.sort((a, b) => a - b)[Math.floor(out.length * 0.95)];
         expect(Math.abs(reach / S.reach - 1), `${S.id}: ${reach.toFixed(2)} m out`).toBeLessThan(0.2);
         if (stem) expect(stem / S.stem, `${S.id}: stem ${stem.toFixed(2)} m`).toBeGreaterThan(0.75), expect(stem / S.stem).toBeLessThan(1.45);
+        // what throws its shade stands on the ground as thick as the stem, foot and all, and has a crown of its size above
+        if (S.tall > 2) {
+          const h = v.hull!.getAttribute('position'), veg = v.hull!.getAttribute('veg'), rings = stemOf(v.lods[0]!, 1.4);
+          const foot: number[] = [], crown: number[] = [];
+          for (let i = 0; i < h.count; i++) {
+            if (veg.getW(i) === 0) foot.push(h.getY(i));
+            if (veg.getW(i) === 0 && h.getY(i) < 1.2) {
+              const y = h.getY(i), near = rings.reduce((a, b) => (Math.abs(b.y - y) < Math.abs(a.y - y) ? b : a)), r = Math.hypot(h.getX(i) - near.x, h.getZ(i) - near.z) / near.r;
+              expect(r, `${S.id}: the shade's stem at ${y.toFixed(2)} m`).toBeGreaterThan(0.8), expect(r).toBeLessThan(1.3);
+            } else if (veg.getW(i) === 1) crown.push(Math.hypot(h.getX(i), h.getZ(i)));
+          }
+          expect(Math.min(...foot), S.id).toBeLessThan(-0.3);
+          expect(Math.max(...crown), S.id).toBeGreaterThan(S.reach * 0.9);
+          expect(v.hull!.index!.count / 3, S.id).toBeLessThan(200);
+        }
         // no branch in a lorry's way over the lane
         let low = Infinity;
         for (let i = 0; i < p.count; i++) if (Math.hypot(p.getX(i), p.getZ(i)) > 1) low = Math.min(low, p.getY(i));
@@ -236,7 +252,9 @@ describe('the trees as they are drawn (city/trees.ts)', () => {
     };
     const start = all();
     // (six trees and the azalea, their levels, passes, shadows and cards: what the town adds to the scene at most)
-    expect(start.length).toBe(6 * 12 + 10);
+    expect(start.length).toBe(6 * 16 + 10);
+    // (the first two levels of a tree in all its shapes: it does not take on another's boughs where it changes level)
+    for (const l of [0, 1]) expect(start.filter((m) => m.startsWith(`keyaki-v`) && m.includes(`-lod${l} `)).length).toBe(3);
     t.update(c.position, c);
     expect(drawn()).toEqual([0, 0]);
     const a = tile('a', 0, 0, TREE.zelkova), b = tile('b', TILE, 0, TREE.ginkgo);
@@ -300,5 +318,35 @@ describe('the trees as they are drawn (city/trees.ts)', () => {
       far = Math.max(far, ...n.slice(0, TREE.shrub));
     }
     expect(far).toBeLessThanOrEqual(FAR_POOL);
+  });
+});
+
+describe('the trees of parks (city/parkGreen.ts)', () => {
+  /** a lawn in the west, a wood in the east, a path between them, a road along the north side */
+  const park = () => {
+    const t = emptyTile(KIND.green);
+    t.borders.push(
+      { left: KIND.road, right: KIND.green, closed: false, pts: [0, 1000, 12800, 1000] },
+      { left: KIND.pavement, right: KIND.green, closed: false, pts: [6000, 1000, 6000, 12800] },
+      { left: KIND.wood, right: KIND.pavement, closed: false, pts: [6300, 1000, 6300, 12800] },
+    );
+    return t;
+  };
+  it('know the ground by its nearest border', () => {
+    const t = park();
+    expect([groundAt(t, 3000, 500).kind, groundAt(t, 3000, 5000).kind, groundAt(t, 6150, 5000).kind, groundAt(t, 9000, 5000).kind]).toEqual([KIND.road, KIND.green, KIND.pavement, KIND.wood]);
+    expect(groundAt(t, 5000, 5000).far).toBeCloseTo(1000, 5);
+  });
+  it('stand on the planted ground only, clear of its ways, thicker in the wood', () => {
+    const s = sheetOf(park()), trees = treesOf(s, K), wood = trees.filter((t) => t.x > 63), lawn = trees.filter((t) => t.x < 60);
+    expect(trees.length).toBe(wood.length + lawn.length);
+    expect(wood.length).toBeGreaterThan(50);
+    expect(lawn.length).toBeLessThan(wood.length);
+    for (const t of trees) {
+      expect(t.z).toBeGreaterThan(11.6);
+      expect(Math.min(Math.abs(t.x - 60), Math.abs(t.x - 63))).toBeGreaterThan(1);
+      expect(t.p >> 3).toBe(t.species);
+    }
+    expect(treesOf(s, K)).toEqual(trees);
   });
 });

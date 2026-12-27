@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { DirectionalLightNode, PhysicalLightingModel, SpotLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
-import { BRDF_GGX, BRDF_Lambert, clearcoatNormalView, clearcoatRoughness, diffuseContribution, float, lightPosition, lightTargetDirection, max, min, mix, normalView, positionView, positionViewDirection, positionWorld, renderGroup, uniform, vec3 } from 'three/tsl';
-import { beamBackNode, beamBackOf, mainBeamNode } from './beamPattern';
+import { DirectionalLightNode, PhongLightingModel, PhysicalLightingModel, SpotLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
+import { BRDF_GGX, BRDF_Lambert, clearcoatNormalView, clearcoatRoughness, diffuseColor, diffuseContribution, float, lightPosition, lightTargetDirection, luminance, max, min, mix, normalView, positionView, positionViewDirection, positionWorld, renderGroup, smoothstep, uniform, vec3 } from 'three/tsl';
+import { beamBackNode, beamBackOf, beamDetail, beamPartsNode, floodNear, leafGain, spillNode } from './beamPattern';
 import { retroCap, retroFactor, retroOf, type RetroKind } from './retroreflect';
 import { beamShade, takesVehicleShade } from './vehicleShade';
 import type { FarShade } from './farShade';
@@ -30,6 +30,9 @@ export interface CoatGlint {
   size: number;
   gain: number;
   most: number;
+  /** of the light's sheen in the layer under a car's coat, its flakes' (unset: all). The moon's: the game's moon lights the land as a film's
+   * does, and a blue bonnet towards it was the brightest thing before the driver, forty times its road */
+  flakes?: number;
 }
 /** no bound: a lamp's image, which its distance and `gain` keep in its place */
 export const FREE_GLINT = 1e5;
@@ -87,13 +90,13 @@ interface Model {
   clearcoatSpecularDirect: N;
 }
 
-const uniforms = new WeakMap<object, { size: N; gain: N; most: N }>();
+const uniforms = new WeakMap<object, { size: N; gain: N; most: N; flakes: N }>();
 
 /**
  * the light without its highlight in the coat (`plain`: three.js' own set-up, which leaves its direction and colour in `seen`), then ours.
  * `film`: on a wet ground's film (`wetRoad.ts`) the highlight as three.js draws it, times what this gives (read after `plain`); without it the light's highlight there is three.js' own.
  */
-function softGlint(builder: NodeBuilder, light: { coat: CoatGlint }, plain: () => void, seen: () => Direct | null, film?: () => N) {
+function softGlint(builder: NodeBuilder, light: { coat: CoatGlint }, plain: () => void, seen: () => Direct | null, film?: () => N, unshaded?: () => N | null) {
   const model = (builder.context as unknown as { lightingModel: Model }).lightingModel;
   if (film && isFilm(builder.material, model)) {
     model.clearcoat = false;
@@ -109,23 +112,38 @@ function softGlint(builder: NodeBuilder, light: { coat: CoatGlint }, plain: () =
   }
   const { lampImage, lampGlint } = builder.material.userData as { lampImage?: boolean; lampGlint?: number };
   if ((lampImage !== true && !lampGlint) || model.clearcoat !== true) return plain();
+  let u = uniforms.get(light);
+  if (!u) {
+    const value = (key: keyof CoatGlint) => uniform(0).setGroup(renderGroup).onRenderUpdate(() => light.coat[key] ?? 1);
+    uniforms.set(light, (u = { size: value('size'), gain: value('gain'), most: value('most'), flakes: value('flakes') }));
+  }
+  const { size, gain, most, flakes } = u;
+  const paint = (builder.material as { type: string }).type === 'CarPaintMaterial', sheen: N = (builder.context as unknown as { reflectedLight: { directSpecular: N } }).reflectedLight.directSpecular;
+  const before: N = paint ? sheen.toVar() : null;
   // (the lighting model reads the flag while the light's nodes are made: off for this light only)
   model.clearcoat = false;
   plain();
   model.clearcoat = true;
+  if (paint) sheen.assign(mix(before, sheen, flakes));
   const direct = seen();
   if (!direct) return;
-  let u = uniforms.get(light);
-  if (!u) {
-    const value = (key: keyof CoatGlint) => uniform(0).setGroup(renderGroup).onRenderUpdate(() => light.coat[key]);
-    uniforms.set(light, (u = { size: value('size'), gain: value('gain'), most: value('most') }));
-  }
-  const { size, gain, most } = u;
   const { lightDirection, lightColor } = direct;
   const facing: N = (clearcoatNormalView as N).dot(lightDirection).clamp();
   const lobe: N = (BRDF_GGX as N)({ lightDirection, f0: vec3(0.04), f90: float(1), roughness: max(clearcoatRoughness, size), normalView: clearcoatNormalView });
-  model.clearcoatSpecularDirect.addAssign(lightColor.mul(min(lobe.mul(facing), most)).mul(gain));
+  // (an image of the sun is there or it is covered: where the soft edge of a shade leaves a tenth of its light, a tenth of its disc is seen, a point beside the
+  // panel's shade, and no grey veil of forty times white)
+  const whole: N | null = unshaded?.() ?? null;
+  const source: N = whole ? whole.mul(smoothstep(0.3, 0.8, luminance(lightColor).div(max(luminance(whole), 1e-4)))) : lightColor;
+  model.clearcoatSpecularDirect.addAssign(source.mul(min(lobe.mul(facing), most)).mul(gain));
 }
+
+const kept = new WeakMap<object, { light: N; full: N }>();
+/**
+ * What the sun's or moon's shadow keeps from a surface (its matt light), and how much of that light an open place there gets:
+ * for the lamps, which come after it (`LightRig`: the key is the first of the set). Under a lamp nobody sees the moon's
+ * shadow: the light in it is a hundredth of the lamp's, where the game's moon has a tenth and more of it.
+ */
+export const keptByShadow = (model: object) => kept.get(model) ?? null;
 
 class KeyLightNode extends DirectionalLightNode {
   static get type() {
@@ -139,7 +157,13 @@ class KeyLightNode extends DirectionalLightNode {
     return (this.seen = direct) as never;
   }
   override setup(builder: NodeBuilder) {
-    softGlint(builder, this.light as unknown as KeyLight, () => super.setup(builder), () => this.seen);
+    softGlint(builder, this.light as unknown as KeyLight, () => super.setup(builder), () => this.seen, undefined, () => (this as unknown as { baseColorNode: N | null }).baseColorNode);
+    // (what a shadow keeps from here: `keptByShadow`)
+    const { baseColorNode: open, colorNode: got } = this as unknown as { baseColorNode: N | null; colorNode: N }, model = (builder.context as unknown as { lightingModel: object }).lightingModel;
+    if (open && open !== got && this.seen && model instanceof PhysicalLightingModel) {
+      const facing: N = (normalView as N).dot(this.seen.lightDirection).clamp();
+      kept.set(model, { light: open.sub(got).max(0).mul(facing).mul((BRDF_Lambert as N)({ diffuseColor: diffuseContribution })).toVar(), full: max(max(open.x, open.y), open.z).mul(facing).toVar() });
+    }
     return undefined as never;
   }
 }
@@ -175,6 +199,8 @@ class BeamLightNode extends SpotLightNode {
   private back: N | null = null;
   /** what a retroreflector sends back towards the eye (`retroreflect.ts`): its kind, and the light it is worked out from (unshadowed, × gain × lobe × entrance); null = none */
   private retro: { kind: RetroKind; light: N } | null = null;
+  /** the lamps' light past their pattern (`BEAM.spill`), × the surface's cosine */
+  private spill: N | null = null;
   /**
    * three.js' spot light (cone × fall-off with the distance), and inside the cone the headlamps' distribution
    * (`mainBeamNode`) by as much as the light says (`BeamLight.pattern`, `dip`, `kink`): per light only uniforms. A rough
@@ -196,13 +222,25 @@ class BeamLightNode extends SpotLightNode {
     const axis: N = lightTargetDirection(light);
     const along: N = lightDirection.dot(axis);
     const cone: N = self.getSpotAttenuation(builder, along);
-    const beam: N = mix(float(1), mainBeamNode(lightDirection.dot(u.across).negate(), lightDirection.dot(u.up).negate(), along, u.dip, u.kink), u.pattern);
-    // three.js' fall-off and cut-off (`getDistanceAttenuation`), with the lamps' own size in it
+    const parts: N = beamPartsNode(lightDirection.dot(u.across).negate(), lightDirection.dot(u.up).negate(), along, u.dip, u.kink);
+    // three.js' fall-off and cut-off (`getDistanceAttenuation`), with the lamps' own size in it: the pair's hot spots are two
+    // beams side by side until far ahead, its flood is one light from close by
     const d: N = toLight.length();
-    const fall: N = d.pow(self.decayExponentNode).add(u.near.mul(u.near)).max(0.01).reciprocal();
+    const out: N = d.pow(self.decayExponentNode), fall: N = out.add(u.near.mul(u.near)).max(0.01).reciprocal(), wide: N = out.add(min(u.near, floodNear).pow2()).max(0.01).reciprocal();
+    const beam: N = mix(fall, parts.x.mul(fall).add(parts.y.mul(wide)), u.pattern);
     const window: N = self.cutoffDistanceNode.greaterThan(0).select(d.div(self.cutoffDistanceNode.max(1e-3)).pow4().oneMinus().clamp().pow2(), float(1));
-    const reach: N = cone.mul(beam).mul(fall).mul(window);
+    const reach: N = cone.mul(beam).mul(window);
     let lightColor: N = self.colorNode.mul(reach);
+    if (beamDetail.sides) {
+      const foliage = (builder.material.userData as { foliage?: boolean }).foliage === true;
+      if (foliage) lightColor = lightColor.mul(mix(float(1), leafGain, u.pattern));
+      // (what gets out past the pattern, on every side ahead: no shadow, it comes from the whole nose of the car)
+      const bare: N = (self as unknown as { baseColorNode: N | null }).baseColorNode ?? self.colorNode;
+      const lit: N = (normalView as N).dot(lightDirection).mul(foliage ? 0.5 : 0.85).add(foliage ? 0.5 : 0.15).clamp();
+      // (the verge and the first trees; beyond a field's edge it is less than the night's own light: a hillside that faces the
+      // car stood there like snow, so open ground and stone take it only from near by)
+      this.spill = bare.mul(wide).mul(foliage ? smoothstep(78, 20, d) : smoothstep(44, 10, d)).mul(spillNode(along)).mul(u.pattern).mul(foliage ? lit.mul(leafGain) : lit);
+    }
     // a ground in the light of another vehicle's lamps: the vehicles between them throw their shadow (`vehicleShade.ts`)
     if (!light.castShadow && takesVehicleShade(builder.material)) lightColor = lightColor.mul(beamShade(positionWorld, lightPosition(light), u.own, cone.mul(window)));
     const share = beamBackOf(builder.material);
@@ -224,12 +262,15 @@ class BeamLightNode extends SpotLightNode {
   override setup(builder: NodeBuilder) {
     this.back = null;
     this.retro = null;
+    this.spill = null;
     // (in a wet road's film a vehicle's lamps are images of their own, `wetRoad.ts`: only the garage's plain cone keeps its highlight there)
     const light = this.light as unknown as BeamLight;
     softGlint(builder, light, () => super.setup(builder), () => this.seen, () => float(1).sub(beams.get(light)!.pattern));
     // the grain's return: matt light on top of what the surface's own cosine gave (the gloss lobe is not raised)
     const context = builder.context as unknown as { lightingModel: unknown; reflectedLight: { directDiffuse: N } };
-    if (!this.seen || !(context.lightingModel instanceof PhysicalLightingModel)) return undefined as never;
+    const physical = context.lightingModel instanceof PhysicalLightingModel, spill = this.spill as N | null;
+    if (spill && (physical || context.lightingModel instanceof PhongLightingModel)) context.reflectedLight.directDiffuse.addAssign(spill.mul((BRDF_Lambert as N)({ diffuseColor: physical ? diffuseContribution : (diffuseColor as N).rgb })));
+    if (!this.seen || !physical) return undefined as never;
     const matt: N = this.seen.lightColor.mul((BRDF_Lambert as N)({ diffuseColor: diffuseContribution }));
     if (this.back) context.reflectedLight.directDiffuse.addAssign(matt.mul(this.back));
     // a retroreflector's return: the light it is worked out from held under its cap, so that the black on a sign stays black

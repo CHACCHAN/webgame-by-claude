@@ -118,7 +118,7 @@ const root = (v: number) => Math.round(255 * Math.sqrt(Math.min(1, Math.max(0, v
 /**
  * Solid parts in one colour each: position, normal, colour, and what they are made of (`STUFF`): 20 bytes a vertex,
  * for there are half a million of them round the player. The colour is kept as the square root of its linear value
- * (`surfaces.ts` squares it again); a signal's lamp keeps its three numbers there instead (`signalPaint`).
+ * (`surfaces.ts` squares it again); a signal's lamp and a pole's shaft keep three numbers there instead (`furniture.ts`).
  */
 export class Solids {
   readonly pos = new Floats();
@@ -126,24 +126,35 @@ export class Solids {
   /** √r, √g, √b, stuff */
   private readonly look = new Fours(Uint8Array);
   readonly index = new Ints();
+  /** `plain`: below quality ultra what is round has two thirds of its sides (a third of what stands in the streets are such triangles) */
+  constructor(private readonly plain = false) {}
+  sides(n: number) {
+    return this.plain && n > 5 ? Math.max(5, Math.ceil(n * 0.65)) : n;
+  }
   get count() {
     return this.pos.n / 3;
   }
   vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number, c: Paint) {
     this.pos.push3(x, y, z);
     this.nor.push(Math.round(127 * nx), Math.round(127 * ny), Math.round(127 * nz), 0);
-    if (c[3] === STUFF.signal) this.look.push(c[0] & 255, c[1] + 2 * (c[0] >> 8), c[2], c[3]);
+    if (c[3] === STUFF.signal || c[3] === STUFF.pole) this.look.push(c[0], c[1], c[2], c[3]);
     else this.look.push(root(c[0]), root(c[1]), root(c[2]), c[3]);
     return this.count - 1;
   }
   /** a flat face, its corners counter-clockwise seen from the front */
   quad(a: V3, b: V3, c: V3, d: V3, paint: Paint) {
-    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+    this.face(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2], paint);
+  }
+  /** the same from plain numbers: nearly everything in a tile is made here, so no arrays, and what the corners have in common is worked out once */
+  private face(ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, paint: Paint) {
+    const ux = bx - ax, uy = by - ay, uz = bz - az, vx = dx - ax, vy = dy - ay, vz = dz - az;
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const l = Math.hypot(nx, ny, nz) || 1;
-    (nx /= l), (ny /= l), (nz /= l);
-    const o = this.count;
-    for (const p of [a, b, c, d]) this.vertex(p[0], p[1], p[2], nx, ny, nz, paint);
+    (nx = Math.round((127 * nx) / l)), (ny = Math.round((127 * ny) / l)), (nz = Math.round((127 * nz) / l));
+    const { pos, nor, look } = this, o = this.count, s = paint[3], own = s === STUFF.signal || s === STUFF.pole;
+    const r = own ? paint[0] : root(paint[0]), g = own ? paint[1] : root(paint[1]), b = own ? paint[2] : root(paint[2]);
+    pos.push3(ax, ay, az), pos.push3(bx, by, bz), pos.push3(cx, cy, cz), pos.push3(dx, dy, dz);
+    for (let k = 0; k < 4; k++) nor.push(nx, ny, nz, 0), look.push(r, g, b, s);
     this.index.push3(o, o + 1, o + 2);
     this.index.push3(o, o + 2, o + 3);
   }
@@ -163,16 +174,17 @@ export class Solids {
   box(x: number, z: number, y0: number, y1: number, w: number, d: number, dx: number, dz: number, paint: Paint, faces = 0b011111) {
     const ax = (dx * w) / 2, az = (dz * w) / 2, bx = (-dz * d) / 2, bz = (dx * d) / 2;
     // corners: a −along −across, b +along −across, c +along +across, d −along +across
-    const p = (s: number, t: number, y: number): V3 => [x + ax * s + bx * t, y, z + az * s + bz * t];
-    if (faces & 1) this.quad(p(1, 1, y0), p(1, -1, y0), p(1, -1, y1), p(1, 1, y1), paint);
-    if (faces & 2) this.quad(p(-1, -1, y0), p(-1, 1, y0), p(-1, 1, y1), p(-1, -1, y1), paint);
-    if (faces & 4) this.quad(p(1, -1, y0), p(-1, -1, y0), p(-1, -1, y1), p(1, -1, y1), paint);
-    if (faces & 8) this.quad(p(-1, 1, y0), p(1, 1, y0), p(1, 1, y1), p(-1, 1, y1), paint);
-    if (faces & 16) this.quad(p(-1, 1, y1), p(1, 1, y1), p(1, -1, y1), p(-1, -1, y1), paint);
-    if (faces & 32) this.quad(p(-1, -1, y0), p(1, -1, y0), p(1, 1, y0), p(-1, 1, y0), paint);
+    const xa = x - ax - bx, za = z - az - bz, xb = x + ax - bx, zb = z + az - bz, xc = x + ax + bx, zc = z + az + bz, xd = x - ax + bx, zd = z - az + bz;
+    if (faces & 1) this.face(xc, y0, zc, xb, y0, zb, xb, y1, zb, xc, y1, zc, paint);
+    if (faces & 2) this.face(xa, y0, za, xd, y0, zd, xd, y1, zd, xa, y1, za, paint);
+    if (faces & 4) this.face(xb, y0, zb, xa, y0, za, xa, y1, za, xb, y1, zb, paint);
+    if (faces & 8) this.face(xd, y0, zd, xc, y0, zc, xc, y1, zc, xd, y1, zd, paint);
+    if (faces & 16) this.face(xd, y1, zd, xc, y1, zc, xb, y1, zb, xa, y1, za, paint);
+    if (faces & 32) this.face(xa, y0, za, xb, y0, zb, xc, y0, zc, xd, y0, zd, paint);
   }
   /** an upright round thing of `n` sides */
   tube(x: number, z: number, y0: number, y1: number, r0: number, r1: number, n: number, paint: Paint, cap = true) {
+    n = this.sides(n);
     const o = this.count, s = (r0 - r1) / Math.max(0.01, y1 - y0), l = Math.hypot(1, s);
     for (let i = 0; i <= n; i++) {
       const a = (i / n) * Math.PI * 2, c = Math.cos(a), q = Math.sin(a);
@@ -228,7 +240,7 @@ export const STUFF = {
   concrete: 0, tile: 1, siding: 2, metal: 3, plaster: 4, roofTile: 5, membrane: 6, wood: 7, glass: 8, stone: 9, brick: 10, rust: 11,
   /** glossy paint on steel; leaves; a block wall; a wire net (cut out) */
   paint: 12, leaf: 13, block: 14, net: 15,
-  /** what shines: a street lamp's lens, a lit board, a signal's lamp (colour: controller, phase, which lamp) */
+  /** what shines: a street lamp's lens, a lit board, a signal's lamp (colour: controller, phase, which lamp and the place on it: `furniture.ts`) */
   lamp: 16, board: 17, signal: 18,
   /** the outermost leaves of a hedge or a plant, a finger's width over it: cut out leaf by leaf (`outer`) */
   sprig: 19,
@@ -236,6 +248,12 @@ export const STUFF = {
   fan: 20,
   /** a tunnel's lining (what stands in place of its colour: `tunnels.ts`); the pane of a light in there */
   lining: 21, tube: 22,
+  /** roofs of cement slates, of coated steel sheets with ribs (`roofing.ts`) */
+  slate: 23, seam: 24,
+  /** in the street (`furnitureLook.ts`): a concrete pole (colour: height, a number, `SHAFT`), zinc on steel, paint on steel that has seen some years */
+  pole: 25, galv: 26, worn: 27,
+  /** a thin wooden bar before a window: gone where it is thinner than a pixel or so (`glazing.ts` `BARS`) */
+  bars: 28,
 } as const;
 /** the paint of a plant's outermost leaves */
 export const outer = (c: Paint): Paint => [c[0], c[1], c[2], STUFF.sprig];

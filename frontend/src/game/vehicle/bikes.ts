@@ -99,6 +99,8 @@ function bikeSpec(d: BikeDef): CarSpec {
     stats: d.stats,
     colors: { body: d.bike.liveries[0].swatch, accent: '#16181c' },
     model: d.model,
+    // (a screen is clear acrylic with a breath of smoke, drawn with both its faces: at a car's 0.62 each it was black by night)
+    glassOpacity: 0.16,
     ...(d.bareMetal ? { bareMetal: d.bareMetal } : {}),
     ...(d.lamp ? { lamp: d.lamp } : {}),
     bike: d.bike,
