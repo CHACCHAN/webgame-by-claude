@@ -5229,3 +5229,7 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - astra/jr-roofs、e231_roof.py と組立4本で中央の半径6.29 mから高さ3.42 mの肩まで接する円弧で接続。中央の高さはE231・E233・209で3.655・3.620・3.670 m。リブ終端を装置から離し、長さ別に隙間を調整。側面の小窓を留め金より外へ、E233の近景を中間車に向けて箱の配線の側も変更。
 - modelsで各断面の関数を読み出して5種類の頂点を照合、側方1 mで80.08〜80.29 mmの落差。生成・撮影・GLBの頂点照合はこの変更後にはまだ。
+
+## 2026-12-28　Astra　配信用の断面と終端の検査を追加
+
+- astra/jr-roofs、fitdata/jr-roofs/check.cjsで屋根の左右4点ずつを前後2断面、装置両端のリブ27本を調べる。比較は谷の高さと、リブの足で5 mm立ち上がる位置。node --check、git diff --check通過。モデル生成後に実行する。

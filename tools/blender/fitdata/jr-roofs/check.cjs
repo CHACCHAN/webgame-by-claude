@@ -98,6 +98,30 @@ function profile(series, car, id) {
           assert(h > .007 && h < .014, label+' rib '+[i,z]+' height '+h);
         }
       }
+      for (const z of [-4.31, 4.31]) {
+        // Compare four bare valleys on each side with a 6.29 m arc.
+        // The samples are on facets, then quantised on both axes.
+        const crown = old ? 3.67 : wide ? 3.62 : 3.655;
+        for (const side of [-1, 1]) for (const i of [.5, 4.5, 8.5, 12.5]) {
+          const x = i*pitch*side;
+          const target = crown-6.29+Math.sqrt(6.29**2-x*x);
+          const error = scan.heightAt(x, z)-target;
+          assert(Math.abs(error) < .0025, label+' arch '+[x,z]+' error '+error);
+        }
+      }
+      // Pick the half-height of the ramp, independently of the vertex order
+      // or the material assigned to a small sliver of the foot.
+      const gap = long ? .15 : old ? .23 : .28;
+      for (const side of [-1,1]) {
+        const end = ends[side === 1 ? 1 : 0];
+        for (let i=-13; i<=13; i++) {
+          const x = i*pitch;
+          const bare = scan.heightAt(x, end+.067*side);
+          let at = .067;
+          while (at < gap+.090 && scan.heightAt(x, end+at*side) < bare+.005) at += scan.step;
+          assert(Math.abs(at-gap-.036) < .017, label+' rib end '+[side,i]+' at '+at);
+        }
+      }
       const count = (x1, x2, sign) => openings(scan, centre, direction, unit, x1, x2, unit.low, unit.length/2-.048, sign);
       if (window) {
         // Through the single screen check the blades and the open space
