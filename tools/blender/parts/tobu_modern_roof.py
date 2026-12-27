@@ -406,6 +406,32 @@ def _white_cap(mm, x, z):
     RN.cyl(mm, DARK, (x, h+.069, z+.057), (x, h+.069, z+.064), .008, seg=8, caps=(False, True))
 
 
+def _end_flashing_80000(mm, kind):
+    """83505 has a silver return over both blue shoulders. Its arch
+    is shallower than the sheet beneath it. See shoulder.py, 106975.
+    End the flange within the existing drip lip, above the side bands.
+    """
+    skin = 't8_roof'
+    half = [(x, 3.642-.060*(x/1.215)**2) for x, _ in RN._PROFILE if x < 1.20]
+    half.extend([(1.215, 3.582), (1.313, 3.511), (1.355, 3.485), (1.377, 3.459),
+                 (1.389, 3.420), (1.393, 3.360)])
+    top = [(-x, h) for x, h in half[:0:-1]] + half
+    bottom = [(x*.985, 3.350) for x, _ in top]
+    for end in ((-1,) if kind == 'cab' else (-1, 1)):
+        ref = (0, 3.355, end*9.695)
+        sections = []
+        for z in (end*9.686, end*9.705):
+            upper = [(x, h, z) for x, h in top]
+            lower = [(x, h, z) for x, h in bottom]
+            D.strip(mm, skin, lower, upper, ref)
+            sections.append((lower, upper))
+        (lo, hi), (back, edge) = sections
+        D.strip(mm, skin, hi, edge, ref)
+        D.strip(mm, skin, lo, back, ref)
+        for i in (0, -1):
+            D.strip(mm, skin, [lo[i], hi[i]], [back[i], edge[i]], ref)
+
+
 def roof(part, kind, style='50000', number=None):
     n0 = _tris(part)
     mm = RN._Mesh(part)
@@ -415,7 +441,7 @@ def roof(part, kind, style='50000', number=None):
         # is no additional silver extrusion over the blue in either view.
         front = join if kind == 'cab' else 9.683
         D.joints(mm, 't8_roof', METAL, -9.683, front, half_width=1.215)
-        D.end_flashing(mm, 't8_roof', kind, .022, half_width=1.215)
+        _end_flashing_80000(mm, kind)
         for s in (-1, 1):
             # 83505: a bright strip between the AC and the blue shoulder.
             span = [s*u for u in (.900, .916, .982, .995)]

@@ -69,7 +69,7 @@ function profile(series, car, id) {
   const folds = [], latches = [];
   const rims = [], brace = [], lids = [], bars = [];
   let scan;
-  const shoulder = [[], []];
+  const shoulder = [[], []], returns = [];
   return {
     centre,
     surface(positions, indices, mat) {
@@ -113,6 +113,8 @@ function profile(series, car, id) {
         if (Math.abs(Math.abs(dx)-.012) < .003 && Math.abs(y-height) < .003)
           crests.add(2*j + Number(dx > 0));
       }
+      if (series === '80000' && Math.abs(z) > 9.68 && mat === 't8_roof')
+        returns.push([x,y,z]);
       if (series === '80000' && Math.abs(z) < 8.5 && (mat === 't8_side' || mat === 't8_roof'))
         shoulder[Number(x > 0)].push([Math.abs(x),y,mat]);
       if (car === 1 || z < 3) return;
@@ -225,6 +227,16 @@ function profile(series, car, id) {
           assert(points.some(([x,y,m]) => m === 't8_side' &&
             Math.abs(x-1.215) < .003 && Math.abs(y-3.520) < .003), label + ' blue cantrail');
         }
+        // End cap over the blue cantrail. Both ends of the middle car,
+        // only the gangway end of either cab. The last point lies below
+        // the main shoulder sample, just above the paint line.
+        for (const end of car === 1 ? [-1,1] : [-1]) for (const plane of [9.686,9.705]) {
+          for (const [width,h] of [[0,3.642],[1.215,3.582],[1.313,3.511],[1.389,3.420],[1.393,3.360]]) {
+            for (const side of [-1,1])
+              assert(returns.some(([x,y,z]) => Math.max(Math.abs(x-side*width), Math.abs(y-h),
+                Math.abs(z-end*plane)) < .003), label + ' silver return ' + [side*width,h,end*plane]);
+          }
+        }
         // Check all four corners at the bottom of each 19 mm recess, against
         // the continuous arch (the mesh approximates it with 24 strips).
         for (const side of [-1, 1]) for (const end of [-1, 1]) {
@@ -293,8 +305,8 @@ async function measure(path, id, candidate = false) {
           localPoints[j*3+1] = up;
           localPoints[j*3+2] = local;
         }
-        if (candidate && up > 3.42) profiles[i].point(side, up, local, material,
-          colour?.getElement(j, rgba)[0]);
+        if (candidate && (up > 3.42 || (material === 't8_roof' && up > 3.34)))
+          profiles[i].point(side, up, local, material, colour?.getElement(j, rgba)[0]);
         if (along < 3.6) peak[i] = Math.max(peak[i], up);
         if (material.endsWith('_roof') && along < 7 && Math.abs(side) < .01)
           skin[i] = Math.max(skin[i], up);
