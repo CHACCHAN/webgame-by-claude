@@ -44,7 +44,23 @@ def read(path):
         assert any(s.endswith('_roof') for s in names)
         assert any(s.endswith('_ac') for s in names)
         per_car.append(len(names))
-    return nodes, sorted(mats), counts, len(raw), per_car, images
+    # Same pixels can still be bound to the wrong material, or left
+    # unused. Include the normal scales and the image lookup chain.
+    # glTF-Transform may reorder textures and images independently.
+    def resolve(value):
+        if not isinstance(value, dict):
+            return value
+        info = {k: resolve(v) for k, v in value.items()}
+        if 'index' in info:  # textureInfo on these train materials
+            texture = gltf['textures'][info.pop('index')]
+            image = texture['extensions']['EXT_texture_webp']['source']
+            info['image'] = gltf['images'][image]['name']
+            info['sampler'] = gltf['samplers'][texture['sampler']]
+        return info
+
+    surface = {m['name']: resolve(m) for m in gltf['materials']}
+    assert len(surface) == len(mats), path
+    return nodes, surface, counts, len(raw), per_car, images
 
 
 def compare(old, new):
@@ -53,7 +69,8 @@ def compare(old, new):
         file = 'tobu'+name+'.glb'
         nodes, mats, tri, size, _, pictures = read(old/file)
         new_nodes, new_mats, new_tri, new_size, slots, images = read(new/file)
-        assert nodes.keys() == new_nodes.keys() and mats == new_mats, file
+        assert nodes.keys() == new_nodes.keys(), file
+        assert mats == new_mats, (file, 'materials or texture references changed')
         assert images.keys() == pictures.keys(), file
         # Run ../roofs/keep_normals.py after a fresh bake (see README).
         changed = {key for key in images if images[key] != pictures[key]}

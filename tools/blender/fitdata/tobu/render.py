@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import bpy
+import numpy as np
 from mathutils import Matrix
 
 src, series, out, *opts = sys.argv[sys.argv.index('--') + 1:]
@@ -26,6 +27,16 @@ if series in ('80000', '90000') and Path(src).resolve() != kit:
 train = runpy.run_path(str(Path(src) / f'tobu{series}.py'))
 import showcase as S
 import train_kit as K
+
+# The comparison skips the exporter's full occlusion bake. Supply
+# just the self-shadow of the small folded seams in this preview.
+# Pre-wiring the production materials would skip their normal maps.
+for mesh in bpy.data.meshes:
+    if 'crease_ao' in mesh.attributes:
+        K._write_train_ao(mesh, np.ones((len(mesh.loops), 4), np.float32))
+        for material in mesh.materials:
+            if material.name.endswith('_ac'):
+                K._wire_train_ao(material)
 
 S.scene()
 sc = bpy.context.scene

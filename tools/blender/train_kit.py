@@ -144,13 +144,6 @@ class Part:
         self.bm.free()
         for m in self.slots:
             mesh.materials.append(mats[m])
-        if 'crease_ao' in mesh.attributes:
-            # A preview can render this Part before the full train bake.
-            # Use the same vertex layer for the pressed cover in either case.
-            _write_train_ao(mesh, np.ones((len(mesh.loops), 4), np.float32))
-            for mat in mesh.materials:
-                if mat.name.endswith('_ac'):
-                    _wire_train_ao(mat)
         obj = bpy.data.objects.new(self.name, mesh)
         bpy.context.scene.collection.objects.link(obj)
         obj.parent = parent
@@ -542,6 +535,9 @@ def finalize_train(roots, rays=14):
         em_bm, ao_bm, src = bmesh.new(), bmesh.new(), bmesh.new()
         src.from_mesh(me)
         suv = src.loops.layers.uv.active
+        crease = src.verts.layers.float.get('crease_ao')
+        if crease is not None:
+            shadow = ao_bm.verts.layers.float.new('crease_ao')
         for dst, want_em in ((em_bm, True), (ao_bm, False)):
             duv = dst.loops.layers.uv.new('UVMap')
             vmap = {}
@@ -553,6 +549,8 @@ def finalize_train(roots, rays=14):
                 for v in f.verts:
                     if v not in vmap:
                         vmap[v] = dst.verts.new(v.co)
+                        if crease is not None and not want_em:
+                            vmap[v][shadow] = v[crease]
                     vs.append(vmap[v])
                 try:
                     nf = dst.faces.new(vs)
