@@ -67,25 +67,19 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 17:44 UTC 更新）
+### Astra の欄（12-27 17:48 UTC 更新）
 - **いま**: Astra、v3.9.0（3efc3496）から astra/tobu-roofs（.claude/worktrees/tobu-roofs、起点 fcba702b）。Opus 欄は統合前。main の既存 devcontainer.json 差分は保持。
 - **押さえているもの**: 枝の tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_{n1000,sheet}.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/,fitdata/roofs/{game.cjs,loaded.cjs,review.html,check-review.js,views.json,README.md,surface.cjs,motion.py,keep_normals.py}}、frontend/public/models/trains/tobu*.glb、docs/{PROGRESS.md,visuals/trains/09-tobu-roofs.jpg}、main の .devcontainer/data/review/{tobu,jr-roofs}/。
-- **環境**: 空き約4.4 GiB。今回限定の了承で tools/gate/run.sh の一時コピーを 共通1枠に変更。CPU 1150 / GPU 1600 MiBから撮影実測後に CPU 3000 / GPU 3900 MiB、余白1300に引き上げ。後に開始前の空きが5160前後で安定し、GPUの余白のみ1200へ。折返し出力後は空き5050前後のためGPU予約3750＋余白1200（実測の匿名メモリ最大3237 MiB）。/tmp/tobu-gate.shのみ、原本は不変。
+- **環境**: WSL 7895 MiB、起動前の空き約4.4 GiB。今回限定の了承で /tmp/tobu-gate.sh（tools/gate/run.sh の一時コピー）共通1枠。いま CPU 3000＋余白1300、GPU 3750＋余白1200 MiB。原本不変。
 - **確認**: Compose prepare=0、db/api/web healthy。health直とプロキシ・タイトル HTML 200、DB ok、3.9.0。Blender 5.2.3、Playwrightタイトルと90000ガレージ目視、実GPU未確認。
-- **東武**: 69b04e39、屋根上の板・機器。根拠はfitdata/tobu/README.md、写真はGit外。80000の肩は推定より3.6 cm高い。21両の復号検査、電車46件合格。各1.352倍未満、屋根外1.857 mm内。cf30799fに自作比較、実写入りはmainの.devcontainer/data/review/tobu/tobu{番号}-review.jpg。
-- **実ゲーム**: deb5b7beで東武最終7編成の新旧56枚、読込・三角形合計と表示器を照合。edwards夜明けWebGL 2中1920×1080・SwiftShader。WSL空き最小1687 MiB、撮影ピーク4083 MiB、OOMなし。9afca95dで標準4編成を横に35 mm移動、遠方の細線は途切れる。
-- **暗点**: 東武ecb66488・bcb20483、JR72b7d1a7で外板の縦辺を接続。29376951のpinholes.py --compareで初稿0f739c84対69b04e39を比較、80000の近接29→0、走行10枚ずつで50000計69→0・80000計230→0。mainの画像置場のpinholes.pngを目視。
+- **東武**: fitdata/tobu/README.mdに写真・寸法、実写画素はGit外。69b04e39の屋根上の板と機器、80000肩の推定差+3.6 cm。70b235b1・1ec6130fで90000の蓋2本の間隔23 cmと短い棒、48070c01・a6677771で80000の車端を全幅2.786 m・落差60 mmに。a6f769bcで6・9 mmの折返しと頂点色。baad15f3で棒の検査の材質名を修正。46031fdaで7編成を再出力、折返し156本・棒12本・妻4枚・屋根外1.857 mm以内・材質と全画像・電車46件合格。総計1,130,253三角形・21,488,240 B。fold-bakeとfold-restのピーク最大2266 MiB、OOMなし。ae60f920のseams.py --compareで採否を決める。
+- **比較元**: 69b04e39のシート・静止画・走行・ログは上のtobu/69b04e39/、初稿は0f739c84/。deb5b7beで新旧56枚を照合、edwards夜明けWebGL 2中1920×1080 SwiftShader（空き最小1687・コンテナピーク4083 MiB、OOMなし）。04993887の霧降湖48枚で11.98 m走行。29376951のpinholes.pyで初稿の点状の抜け（80000近接29個、走行10枚の計230個）は消えた。0e198058のseams.pyで90000追走の線が36・37%しか見えず折返しを試作。
 - **Opusへ**: 90000連結部の横縞は影の影響。94777cee、夜明けedwards中WebGL 2、views.jsonのjoint。輝度標準偏差1.88、game.keyShadow.map=0で0.59、normalScale=0で1.79。霧降湖s620.916で47.48°、内側車端の重なりあり（ゲーム担当へ）。
-- **比較**: 東武c542a15e・JR5d8bb82aに共通fitdata/roofs/{review.html,check-review.js}・各review.js（2画面幅で東武202通りとJR226通り、構文と選択肢のみ確認）。画像確定後に実行。各画像置場のstills.shとreview-final.shを準備。 東武373c46bb・JRe98ada41に80000妻の照合視点を追加。
 - **JRの続き**: 同じ第2章2番、E231・E233・209は別枝astra/jr-roofs（.claude/worktrees/jr-roofs、起点428e5313）。押さえるのは枝のtools/blender/{fitdata/{jr-roofs/,roofs/{surface.cjs,review.html,check-review.js,game.cjs,loaded.cjs,views.json,README.md,motion.py,keep_normals.py}},e231.py,e233.py,jr209.py,parts/{e231_roof,e231*body,e231_kinkou_build,e233_body,jr209_body,roof_sheet,jr_roof*}.py} とfrontend/public/models/trains/{e231*,e233*,jr209*}.glb、docs/{PROGRESS.md,visuals/trains/10-jr-roofs.jpg}。d8090e2bで側面27両の位置、ca97ebeaで俯瞰6視点（RMS 4.91〜9.23 px）。出典はfitdata/jr-roofs/。
 - **JR**: cdeef92fで旧版18枚。a3149952・2ead0cf2で装置3種と11仕様、ff551e2eで6両の別の外板、332851efに比較出力。e81b2f38で車端断面を2円弧、3b431996で209の千鳥穴、1b7fa24dで京葉線のリブを5本3群とした。Blender・配信前。**Opusへ** E233の街の電車は採用時に**要焼き直し**。T37先頭客扉のzは約6.09 m（モデル6.96）、209の台車間隔は0番台13.3 m（モデル13.8）。屋根外は変更せず。
-- **比較検査**: 東武316bf6d9・JR177b1f48でfitdata/roofs/game.cjs --stills に撮影4視点、loaded.cjsで車両別の三角形数と全表示画像照合。v3.9.0の18仕様すべてで発光画像名ledと各材質名を照合。東武61ff95ae・JR96cf8183で撮影時の視点を検査、実画角と行列を保存。仮の車体で投影確認、ブラウザ実行前。
-- **走行**: 04993887、69b04e39の霧降湖走行4系列48枚。各11.98 m、別の曲線47.48°、30000の縦筋の輝度差の95%点7。空き最小2201 MiB・コンテナピーク3212 MiB、OOMなし。静止画と走行・シート・ログをmain画像置場69b04e39/に保管、初稿は0f739c84/。
-- **横の継ぎ目**: 0e198058のseams.pyで中央68 cmを3視点ずつ計測。69b04e39の90000は追走で36・37%、最長22 px途切れる。50000・80000は追走100%、斜め近接の奥26・30%。 a6f769bcで高さ6・9 mmの折返しを試作。train_kit.pyにcrease_aoのある面だけ補正、頂点色演算と形を単体確認。配信と撮影は69b04e39。 7d1799c0で比較用の色をrender.pyに分離し、材質の画像参照も検査。69b04e39の7編成合格、法線すり替え・欠落で失敗。
-- **資料27頁**: 70b235b1、90000の装置。通風孔と右端を基準にすると中央の線の間隔7点の中央値22.7 cm（現15 cm）、短い棒が2本、開口半径59.5 cm。奥を含めると間隔30.7 cm、輪郭3点で曲面に当たらず。 1ec6130fで23 cmに合わせ、横55・83 cmに棒2本を設けた。座標単体のみ確認。 b599b7cbに折返し156本の位置・色と棒を確認する検査。仮の111点で異常を検出、GLBはこれから。
-- **80000車端**: 48070c01に106975の車端の折返し12点。内外面z=9.686・9.705 mの仮定で、上辺を中央3.642 m・落差60 mmとすると8点でRMS 3.62→1.72／4.89→1.15 px、縦の最大差11.8・7.2 mm。位置は推定。 a6677771で全幅2.786 mとし、260三角形相当の板4枚を単体で確認。
-- **試作**: baad15f3で棒の検査の材質名を修正。46031fdaで7編成を再出力、折返し156本・棒12本・妻4枚・屋根外1.857 mm以内・材質と全画像・電車46件合格。総計1,130,253三角形・21,488,240 B。fold-bakeとfold-restのピーク最大2266 MiB、OOMなし。ae60f920のseams.py --compareで採否を決める。
-- **次の一手**: 一時ゲートのGPU予約を上記に合わせ、46031fdaの7編成の4視点を90000から撮影。mainの画像置場fold-stills.state、final{番号}.log、final-stills-memory.csv、game-final/。69b04e39/と画像・数値を比較。
+- **比較道具**: 東武373c46bb・JRe98ada41にfitdata/roofs/{review.html,check-review.js}・各review.js、各画像置場のreview-final.shは画像完成待ち。61ff95ae・96cf8183でgame.cjs --stillsに3両の別々の三角形数・全LED・実画角と視点の検査。
+- **静止画**: 東武46031fdaを7編成×4枚撮影中（tobu/fold-stills.state・final{番号}.log・final-stills-memory.csv・game-final/）。90000の4枚とGLB合致、追走で継ぎ目の点線解消を目視。ただし停止中も追走の画角が63.89→66.10°に変化。画角を固定して比較し直す。
+- **次の一手**: 撮影中に、両枝のfitdata/roofs/keep_normals.pyと東武check.pyで材質・法線画像の参照照合を共通化、京葉線の走行画像を測定に追加（motion.py）。実写の入らない合成データと既存GLBで検査。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
