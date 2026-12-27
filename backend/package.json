@@ -1,0 +1,30 @@
+{
+  "name": "touge-api",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "scripts": {
+    "dev": "bun --watch src/server.ts",
+    "start": "bun src/server.ts",
+    "generate": "bun --bun prisma generate",
+    "migrate": "bun src/migrate.ts",
+    "seed": "bun src/seed.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test --timeout 20000",
+    "desk:reports": "bun src/commands/reports.ts",
+    "llm:check": "bun src/commands/llm.ts"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "hono": "5.0.6",
+    "pg": "8.23.1",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "@types/pg": "^8.16.0",
+    "prisma": "7.10.1",
+    "typescript": "^7.0.2"
+  }
+}

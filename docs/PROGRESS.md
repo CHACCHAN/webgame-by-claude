@@ -4819,3 +4819,9 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 - `.devcontainer/` をDebian 13 slim、Docker CLI・Compose・Buildx、Gitとエディター用の基本パッケージに絞った。Dockerデーモンはホストのものを使い、ソケットのGIDに合わせて `vscode` をグループへ加える。起動時の設定を待ってからエディターを接続する。新しいコンテナはランタイムやモデルのツールを導入せず、DBも起動しない。
 - 別のコンテナでビルド、起動、ソケットへの接続を確認。Debian 13.8、一般ユーザーでDocker 29.10.2、Compose 5.8.1、Buildx 0.39.1。Bun・Node.js・npm・PHP・Composer・Python・psql・Blenderは無し。ビルド文脈から `.devcontainer/data` を除外。実際に使用中のdevcontainerの再構築は行っていない。
 - 新しいランタイムはルートのDockerfileとComposeから独立して運転する。以前のDB保存先を変えない。
+
+## 2026-12-27　Astra　開発用のDBと依存関係
+
+- ルートのDockerfileに `development` ステージを設置。Composeの `prepare` は初回だけ秘密値を作り、旧開発DBのときは従来の開発用ロールに合わせる。データ・依存・キャッシュは `.devcontainer/data/` 下に置く。ホストからのマウント元はエディターの `TOUGE_WORKSPACE_HOST` が指定する。
+- CLIだけの検証用コンテナから専用プロジェクトを起動し、PostgreSQL 16.15のhealthcheck、マウントの種別、Bun 1.4.5、3つのロックファイル、Prisma CLI 7.10.1を確認。元のDBを開かず、旧マイグレーション11本を空の別DBに適用した構造だけを検証用PostgreSQLに復元した。旧Laravelの自動テストは124件3,169検証通過。
+- 移行の土台のみ。API・サーバー・本番イメージの置換、ゲーム起動とすべてのテストは続きで行う。

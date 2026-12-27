@@ -1,0 +1,88 @@
+name: touge-nocturne
+
+# Paths are interpreted by the daemon on the host. The editor supplies the
+# outside path, while a host shell can use the folder containing this file.
+x-dev: &dev
+  build: { context: ., target: development }
+  image: ${COMPOSE_PROJECT_NAME:-touge-nocturne}-dev
+  user: "${DEV_UID:-1000}:${DEV_GID:-1000}"
+  init: true
+  volumes:
+    - ${TOUGE_WORKSPACE_HOST:-.}:/webgame-by-claude
+    - ${TOUGE_WORKSPACE_HOST:-.}/.devcontainer/data/bun-cache:/var/cache/bun
+    - ${TOUGE_WORKSPACE_HOST:-.}/.devcontainer/data/api-modules:/webgame-by-claude/backend/node_modules
+    - ${TOUGE_WORKSPACE_HOST:-.}/.devcontainer/data/generated:/webgame-by-claude/backend/generated
+    - ${TOUGE_WORKSPACE_HOST:-.}/.devcontainer/data/web-modules:/webgame-by-claude/frontend/node_modules
+    - ${TOUGE_WORKSPACE_HOST:-.}/.devcontainer/data/dist:/webgame-by-claude/frontend/dist
+    - ${TOUGE_WORKSPACE_HOST:-.}/.devcontainer/data/e2e-modules:/webgame-by-claude/e2e/node_modules
+x-database: &database
+  DB_HOST: db
+  DB_PORT: "5432"
+  DB_DATABASE: touge
+  DB_USERNAME: touge
+  DB_PASSWORD_FILE: /webgame-by-claude/.devcontainer/data/secrets/db-password
+
+services:
+  prepare:
+    <<: *dev
+    user: "0:0"
+    command: ["/usr/local/bin/prepare-data"]
+    volumes:
+      - ${TOUGE_WORKSPACE_HOST:-.}/.devcontainer/data:/data
+    environment:
+      DEV_UID: "${DEV_UID:-1000}"
+      DEV_GID: "${DEV_GID:-1000}"
+      DB_USERNAME: touge
+  db:
+    image: postgres:16-alpine
+    depends_on:
+      prepare: { condition: service_completed_successfully }
+    environment:
+      POSTGRES_DB: touge
+      POSTGRES_USER: touge
+      POSTGRES_PASSWORD_FILE: /run/touge/db-password
+    volumes:
+      - ${TOUGE_WORKSPACE_HOST:-.}/.devcontainer/data/postgres:/var/lib/postgresql/data
+      - ${TOUGE_WORKSPACE_HOST:-.}/.devcontainer/data/secrets:/run/touge:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U touge -d touge"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  api:
+    <<: *dev
+    working_dir: /webgame-by-claude/backend
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      <<: *database
+      APP_ENV: local
+      HOST: 0.0.0.0
+      PORT: "8000"
+      TOUGE_SECRETS: /webgame-by-claude/.devcontainer/data/secrets
+      DESK_REPORT_DIR: /webgame-by-claude/.devcontainer/data/desk
+    command: ["sh", "-ec", "bun install --frozen-lockfile --ignore-scripts && bun run generate && bun run migrate && bun run seed && exec bun --watch src/server.ts"]
+    ports:
+      - "127.0.0.1:${DEV_API_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "bun", "-e", "if (!(await fetch('http://127.0.0.1:8000/api/health')).ok) process.exit(1)"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+      start_period: 12s
+  web:
+    <<: *dev
+    working_dir: /webgame-by-claude/frontend
+    depends_on:
+      api: { condition: service_healthy }
+    environment:
+      API_PROXY: http://api:8000
+    command: ["sh", "-ec", "bun install --frozen-lockfile --ignore-scripts && exec bun --bun run dev --host 0.0.0.0 --strictPort"]
+    ports:
+      - "${DEV_VITE_PORT:-5174}:5173"
+      - "127.0.0.1:${DEV_PREVIEW_PORT:-4173}:4173"
+    healthcheck:
+      test: ["CMD", "bun", "-e", "if (!(await fetch('http://127.0.0.1:5173/')).ok) process.exit(1)"]
+      interval: 5s
+      timeout: 4s
+      retries: 30

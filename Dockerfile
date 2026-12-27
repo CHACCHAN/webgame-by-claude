@@ -1,3 +1,18 @@
+# syntax=docker/dockerfile:1
+# Dev and production share this Bun version. No application tools in the editor container.
+FROM oven/bun:1.4.5-debian AS bun
+ENV CHECKPOINT_DISABLE=1 PRISMA_HIDE_UPDATE_MESSAGE=true
+COPY docker/certs/ /certs/
+RUN if ls /certs/*.crt >/dev/null 2>&1; then cp /certs/*.crt /usr/local/share/ca-certificates/ && update-ca-certificates; fi
+ENTRYPOINT []
+
+FROM bun AS development
+WORKDIR /webgame-by-claude
+COPY --chmod=755 docker/dev/prepare-data.sh /usr/local/bin/prepare-data
+ENV BUN_INSTALL_CACHE_DIR=/var/cache/bun
+USER bun
+CMD ["bun", "--version"]
+
 # Unified modular-monolith production image for TOUGE NOCTURNE (朧峠)
 # Single non-root container (www-data, UID/GID 33) for k3s:
 #   nginx (:8000, Vite SPA + /models/ + /audio/ + /textures/ + /img/ + /tts/ + /video/)
