@@ -55,11 +55,14 @@ for key in opts[1:] or views:
         camera = cameras[series if key == 'reference' else series+'-'+key]
         # OpenCV camera +Y and +Z are down and ahead.
         eye = list(camera['eye'])
-        if series == '90000' and key == 'reference' and Path(src).resolve() == kit:
-            # Slide 27 sees only the cooler. Match the local view of the AC.
-            # The wide and narrow trackside views stay in the carriage frame.
-            eye[2] -= .80
         r = Matrix(camera['axes'])
+        anchor = 0.
+        if series == '90000' and key == 'reference':
+            # Slide 27 sees only the cooler. Its fan is at the rear, so
+            # both views look towards the cab. Keep the same local framing.
+            anchor = -.98 if Path(src).resolve() == kit else 0.
+            eye = [-eye[0], eye[1], anchor-eye[2]]
+            r = r @ Matrix.Diagonal((-1., 1., -1.))
         cam = sc.camera
         cam.location = K.B(*eye)
         cam.rotation_euler = Matrix([K.B(*v) for v in (r[0], -r[1], -r[2])]).transposed().to_euler()
@@ -68,7 +71,7 @@ for key in opts[1:] or views:
         sc.render.resolution_x, sc.render.resolution_y = camera['size']
         sc.render.filepath = path
         sc.cycles.samples = samples
-        S.light_from(eye, (0, 3.7, 0), 35)
+        S.light_from(eye, (0, 3.7, anchor), 35)
         bpy.ops.render.render(write_still=True)
     else:
         S.render(views[key], path, size=(1920, 1080) if key == 'chase' else (1280, 720), samples=samples)

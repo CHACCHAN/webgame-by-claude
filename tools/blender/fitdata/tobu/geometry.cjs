@@ -42,16 +42,18 @@ function match(source, target) {
 
 // In the local car frame the trailing cab faces forwards as well. Check
 // both ends of each unit after compression, independent of vertex order.
-function profile(series, car) {
-  const centre = series === '90000' && car !== 1 ? -.80 : 0;
+function profile(series, car, id) {
+  const tj = id === '50000-tj';
+  const centre = series === '90000' ? -.98 :
+    series === '50000' && car !== 1 ? (tj ? -.125 : -.24) : 0;
   const centres = series === '30000' ? [-4.95, .295, 4.945] : [centre];
-  const half = { 30000: 1.370, 50000: 2.56, 80000: 2.61, 90000: 2.30 }[series];
+  const half = { 30000: 1.370, 50000: 2.63, 80000: 2.62, 90000: 2.39 }[series];
   const ends = centres.flatMap(z => [z-half, z+half]);
-  const posts = car === 1 ? [] : series === '80000' ? [7.40, 5.38] : series === '90000' ? [6.80, 3.43] : [];
+  const posts = car === 1 ? [] : series === '80000' ? [7.38, 5.37] : series === '90000' ? [6.92, 3.62] : [];
   const fans = series === '30000' ? centres.map((z, i) => z + (i === 2 ? -.642 : .642)) : {
-    50000: [-1.416, 1.416],
+    50000: [centre-1.47, centre+1.47],
     80000: [-1.820, 1.820],
-    90000: [centre+1.16],
+    90000: [centre-1.30],
   }[series];
   const hubHeight = { 30000: 3.994, 50000: 3.978, 80000: 3.993, 90000: 4.0363 }[series];
   const caps = new Set(), crests = new Set(), stations = [], tips = [], hubs = [], wells = new Map();
@@ -61,6 +63,7 @@ function profile(series, car) {
     centre,
     point(x, y, z, mat) {
       if (series === '30000' && mat === 'tr_ac' && Math.abs(z) > 6.35) boxes.push([x,y,z]);
+      if (series === '50000' && mat === 'tmr_ac' && z < -3.8 && Math.abs(x) < .003) boxes.push([x,y,z]);
       if (mat.endsWith('_ac') && Math.abs(x) < .015 && y > 4.01 && Math.abs(z) < 6.45)
         stations.push(z);
       if (mat.endsWith('_ac') && Math.abs(x) < .003 && Math.abs(y-hubHeight) < .003)
@@ -80,7 +83,7 @@ function profile(series, car) {
       if (car === 1 || z < 3) return;
       if (Math.abs(Math.abs(x)-.048) < .003 && Math.abs(y-(series === '80000' ? 3.915 : 4.000)) < .003)
         tips.push(z);
-      if (series === '90000' && Math.abs(z-5.10) < .03 && Math.abs(Math.abs(x)-.73) < .03 && y > 3.91)
+      if (series === '90000' && Math.abs(z-5.27) < .03 && Math.abs(Math.abs(x)-.73) < .03 && y > 3.91)
         caps.add(Math.sign(x));
     },
     check(file) {
@@ -120,12 +123,22 @@ function profile(series, car) {
           bank(s, z, -1.26, 1.26, .4685, .060, [18,18,12,12], x => 4.039-.158*(x/.83)**2-.017);
       }
       if (series === '50000') {
+        const vent = car === 1 ? -4.48 : -4.73;
+        for (const [y, ends, present] of [
+          [3.991, [vent-.415, vent+.415], id === '50000-isesaki'],
+          [3.797, [-9.20, -7.73], car === (tj ? 2 : 0)],
+        ]) {
+          const found = boxes.filter(([,h]) => Math.abs(y-h) < .003);
+          if (present) for (const end of ends)
+            assert(found.some(([,,z]) => Math.abs(z-end) < .003), label + ' cover at ' + end);
+          else assert.equal(found.length, 0, label + ' unexpected roof box at height ' + y);
+        }
         // The vertical end plates have chamfered slots, 13 mm back from
         // either face. Each polygon has eight vertices on its dark floor.
         for (const side of [-1, 1]) for (const end of [-1, 1]) {
           for (const [i, n] of [9,8,7].entries()) {
             const corners = dark.filter(([x,,z]) => Math.abs(side*x-(.645+i*.089)) < .036 &&
-              Math.abs(end*z-2.547) < .003);
+              Math.abs(end*(z-centre)-2.617) < .003);
             assert.equal(corners.length, 8*n, label + ' end corners ' + [side,end,i]);
           }
         }
@@ -148,20 +161,21 @@ function profile(series, car) {
       if (series === '90000') {
         assert.equal(caps.size, car === 0 ? 2 : 0, label + ' white caps');
         for (const s of [-1, 1])
-          bank(s, centre, .30, 2, .647, .0385, Array(8).fill(4), x => 4.0993-.238*(x/.94)**2-.015);
+          bank(s, centre, -2.14, -.45, .647, .0385, Array(8).fill(4), x => 4.0993-.238*(x/.94)**2-.015);
       }
     },
   };
 }
 
-async function measure(path, series, candidate = false) {
+async function measure(path, id, candidate = false) {
+  const series = id.slice(0, 5);
   const nodes = (await io.read(path)).getRoot().listNodes();
   const peak = [-Infinity, -Infinity, -Infinity];
   const skin = [-Infinity, -Infinity, -Infinity];
   const cab = [-Infinity, -Infinity, -Infinity];
   let contact = -Infinity;
   const outside = new Map();
-  const profiles = [0, 1, 2].map(i => profile(series, i));
+  const profiles = [0, 1, 2].map(i => profile(series, i, id));
   for (const node of nodes) {
     const mesh = node.getMesh();
     if (!mesh) continue;
@@ -189,7 +203,7 @@ async function measure(path, series, candidate = false) {
         if (i === 1) contact = Math.max(contact, up);
         // Only the 90000 fan crown exceeds 4.10 m. Keep checking the arms
         // and collector of the pantograph at the end of the middle car.
-        const fan = series === '90000' && Math.abs(local-profiles[i].centre) < 2.31 &&
+        const fan = series === '90000' && Math.abs(local-profiles[i].centre) < 2.40 &&
           Math.abs(side) < 1 && up < 4.112;
         // Both t9_head and t9_tail start exactly on the 3.33 m cut.
         // Quantisation can round that edge to either side. Check the entire
@@ -215,8 +229,8 @@ async function measure(path, series, candidate = false) {
   for (const id of process.argv.length > 3 ? process.argv.slice(3) : ids) {
     const file = 'tobu' + id + '.glb';
     const series = id.slice(0, 5);
-    const old = await measure(resolve(process.argv[2], file), series);
-    const { peak, skin, cab, contact, outside } = await measure(resolve('public/models/trains', file), series, true);
+    const old = await measure(resolve(process.argv[2], file), id);
+    const { peak, skin, cab, contact, outside } = await measure(resolve('public/models/trains', file), id, true);
     console.log(file, 'mm', skin.map(mm), 'AC', peak.map(mm), 'contact', mm(contact));
     const error = Math.max(match(old.outside, outside), match(outside, old.outside));
     console.log('outside roof max vertex distance (mm)', (error*1000).toFixed(3));

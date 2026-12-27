@@ -41,10 +41,11 @@ def _tris(part):
 # Half-width, half-length, crown over rail and fall to the shoulder.
 # Only the crown comes from the series specifications (fitdata/tobu).
 # The reflected rays from the two photographs of 81505 put the eaves at
-# about 3.795 m and the centre near z=0. See fitdata/tobu/panel.py.
-CASES = {'50000': (.90, 2.56, 4.050, .166),
-         '80000': (.865, 2.61, 4.065, .261),
-         '90000': (.94, 2.30, 4.1083, .238)}
+# about 3.795 m and the centre near z=0. The longitudinal dimensions
+# also use the axle centres on the side views (fitdata/tobu/stations.py).
+CASES = {'50000': (.90, 2.63, 4.050, .166),
+         '80000': (.865, 2.62, 4.065, .261),
+         '90000': (.94, 2.39, 4.1083, .238)}
 
 
 def _side(mm, style, s, w, length, top, base):
@@ -53,12 +54,12 @@ def _side(mm, style, s, w, length, top, base):
         if style == '50000':
             # 51003, and the close side view of car 3: tall bank at the end,
             # then three shorter rows and a small rectangular inspection plate.
-            for j in range(3):
+            for j in range(2):
                 for i in range(6):
-                    D.slot(mm, DARK, x+s*.003, top-.027-i*.029, end*(length-.11-.133*j), .105, .015)
-            for j in range(9):
+                    D.slot(mm, DARK, x+s*.003, top-.027-i*.029, end*(length-.058-.085*j), .067, .015)
+            for j in range(10):
                 for i in range(3):
-                    D.slot(mm, DARK, x+s*.003, top-.03-i*.029, end*(1.31-j*.073), .061, .016)
+                    D.slot(mm, DARK, x+s*.003, top-.03-i*.029, end*(1.92-j*.100), .070, .016)
             RN.box(mm, AC, *sorted((x, x+s*.009)), base+.012, base+.116,
                    *sorted((end*.39, end*.60)), skip=('-x' if s > 0 else '+x',))
         elif style == '80000':
@@ -73,10 +74,10 @@ def _side(mm, style, s, w, length, top, base):
             # bank below the louvres. The other half of the lid is closed.
             for i in range(6):
                 for j in range(28-i%2):
-                    z = .208 + (j+.5*(i%2))*.071
+                    z = .34 + (j+.5*(i%2))*.071
                     D.slot(mm, DARK, x+s*.003, top-.023-i*.0175, z, .048, .011)
         catch = {'50000': .425, '80000': .625, '90000': .115}[style]
-        for a in (catch, length-.071):
+        for a in (catch, length-(.215 if style == '50000' else .071)):
             z = end*a
             RN.box(mm, METAL, *sorted((x, x+s*.003)), base, top, z-.004, z+.004)
             for h in (base+.037, top-.022):
@@ -155,7 +156,7 @@ def _louvers_50000(mm, y, side, end):
     for i in range(7):
         x = side*(.503+i*.043)
         for bank in range(2):
-            a = end*(1.002+bank*.473)
+            a = end*(1.056+bank*.473)
             b = a+end*.434
             xx = [x+side*u for u in (-.018, .002)]
             D.ribbon(mm, METAL, y, xx, a+end*.010, b-end*.010, .003)
@@ -217,9 +218,9 @@ def _central_ac(mm, style):
     w, length, top, drop = CASES[style]
     # 51001 and 83505: two fans separated by a broad hatch. The 90000
     # presentation shows one opening and a solid cover on the other side.
-    fans, radius = {'50000': ((-1.416, 1.416), .355),
+    fans, radius = {'50000': ((-1.47, 1.47), .355),
                     '80000': ((-1.82, 1.82), .410),
-                    '90000': ((1.16,), .604)}[style]
+                    '90000': ((1.30,), .604)}[style]
     xs, y = D.barrel(w, top-.009, drop)  # allow for the standing seam
     if style == '90000':
         base = 3.716
@@ -289,9 +290,8 @@ def _central_ac(mm, style):
     D.ribbon(mm, AC, y, middle, start, length, 0)
 
 
-def _ventilator(mm):
-    """Twin-bank ventilator on the first 50000 set, cooler.jpg (estimate)."""
-    z = -4.16
+def _ventilator(mm, z):
+    """Twin-bank ventilator on the early 50050 cars, as on 51001."""
     xs, y = D.barrel(.61, 3.991, .045)
     base = roof_y(.61)-.01
     D.shell(mm, AC, y, xs, z-.415, z+.415, base)
@@ -315,17 +315,17 @@ def _ventilator(mm):
 def _end_cover(mm):
     """Low cover and mounting flange on 51001, viewed from the gangway."""
     foot = roof_y(.48)+.015
-    z0, z1 = -9.37, -7.78
+    z0, z1 = -9.20, -7.73
     profile = [(-.44, foot), (-.338, 3.775), (-.316, 3.784), (0, 3.797),
                (.316, 3.784), (.338, 3.775), (.44, foot)]
     lines = [[(x, h, z) for x, h in profile] for z in (z0, z1)]
-    D.strip(mm, AC, *lines, (0, 3.68, -8.52))
+    D.strip(mm, AC, *lines, (0, 3.68, -8.46))
     for line in lines:
-        mm.face([mm.v(p) for p in line], AC, ref=(0, 3.68, -8.52))
+        mm.face([mm.v(p) for p in line], AC, ref=(0, 3.68, -8.46))
     RN.box(mm, METAL, -.42, .42, foot-.043, foot, z0+.024, z1-.024)
     RN.box(mm, AC, -.51, .51, foot-.009, foot+.005, z0, z1)
     for s in (-1, 1):
-        for z in (-9.26, -8.57, -7.89):
+        for z in (-9.09, -8.46, -7.84):
             RN.cyl(mm, METAL, (s*.47, foot, z), (s*.47, foot+.030, z),
                    .023, seg=6, caps=(False, True))
 
@@ -388,28 +388,36 @@ def roof(part, kind, style='50000', number=None):
         D.edges(mm, kind, 't'+style[0]+'_roof', AC, METAL, DARK, join, .010)
     first = len(mm.bm.verts)
     _central_ac(mm, style)
-    if style == '90000' and kind == 'cab':
-        # Only the AC is offset. Its local frame has +z at the fan end,
-        # mapped to Blender -Y, so +0.80 on Y moves it towards the gangway.
+    # Seen from both sides, the four vent fields on 91003, 92003 and
+    # 90003 are aft of the centre of the casing. Turn the *whole* unit
+    # around its vertical axis, then place it. Local +z is Blender -Y.
+    if style == '90000' or (style == '50000' and kind == 'cab'):
         mm.bm.verts.ensure_lookup_table()
+        station = -.98 if style == '90000' else (-.125 if number in ('50092', '51092') else -.24)
         for i in range(first, len(mm.bm.verts)):
-            mm.bm.verts[i].co.y += .80
+            co = mm.bm.verts[i].co
+            if style == '90000':
+                co.x, co.y = -co.x, -co.y
+            co.y -= station
     if style == '50000':
         D.end_flashing(mm, 't5_roof', kind, .083)
         D.shoulder(mm, kind, 't5_roof', AC, METAL, 1.21, join, full_brow=True)
-        _ventilator(mm)
-        if kind == 'cab':
+        # The 51007 and 51092 sets have no roof ventilator. Only the
+        # 51xxx cab carries the low end cover, even when it trails (TJ).
+        if number in ('51051', '52051', '50051'):
+            _ventilator(mm, -4.73 if kind == 'cab' else -4.48)
+        if number in ('51007', '51051', '51092'):
             _end_cover(mm)
 
     if kind == 'cab':
         if style == '90000':
-            for z in (6.80, 3.43):
+            for z in (6.92, 3.62):
                 _radio_post(mm, z, raised=True)
             if number == '91003':
                 for x in (-.73, .73):
-                    _white_cap(mm, x, 5.10)
+                    _white_cap(mm, x, 5.27)
         elif style == '80000':
-            for z in (7.40, 5.38):
+            for z in (7.38, 5.37):
                 _radio_post(mm, z)
         else:
             D.radio(mm, AC, METAL, 9.06)
