@@ -3,43 +3,12 @@
 const { createRequire } = require('node:module');
 const { resolve } = require('node:path');
 const assert = require('node:assert/strict');
-const roofScan = require('./roofScan.cjs');
+const { match, roofScan } = require('../roofs/surface.cjs');
 const fromClient = createRequire(resolve('package.json'));
 const { NodeIO } = fromClient('@gltf-transform/core');
 const { ALL_EXTENSIONS } = fromClient('@gltf-transform/extensions');
 const { MeshoptDecoder } = fromClient('meshoptimizer');
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
-
-// compare each material on each carriage in world coordinates. The optimizer
-// can weld or split vertices, so require bidirectional coverage instead of
-// identical indices. Only the roof work band is allowed to change.
-function match(source, target) {
-  let worst = 0;
-  const key = (x, y, z) => (x*2048+y)*32768+z;
-  for (const [name, points] of source) {
-    assert(target.has(name), name);
-    const cells = new Map();
-    for (const p of target.get(name)) {
-      const k = key(...p.map(x => Math.floor(x*200)));
-      if (!cells.has(k)) cells.set(k, []);
-      cells.get(k).push(p);
-    }
-    for (const [x,y,z] of points) {
-      const a = Math.floor(x*200), b = Math.floor(y*200), c = Math.floor(z*200);
-      let best = Infinity;
-      for (let i = a-1; i <= a+1; i++) for (let j = b-1; j <= b+1; j++) {
-        for (let k = c-1; k <= c+1; k++) {
-          const bucket = cells.get(key(i,j,k));
-          if (!bucket) continue;
-          for (const [u,v,w] of bucket) best = Math.min(best, (x-u)**2+(y-v)**2+(z-w)**2);
-        }
-      }
-      assert(best < .003**2, name + ' near ' + [x,y,z] + ' error ' + Math.sqrt(best));
-      worst = Math.max(best, worst);
-    }
-  }
-  return Math.sqrt(worst);
-}
 
 // In the local car frame the trailing cab faces forwards as well. Check
 // both ends of each unit after compression, independent of vertex order.
@@ -66,7 +35,10 @@ function profile(series, car, id) {
   return {
     centre,
     surface(positions, indices, mat) {
-      scan ??= roofScan(series, fans);
+      scan ??= roofScan({
+        radius: { 50000: .387, 80000: .410, 90000: .604 }[series],
+        centres: fans, along: 'tu_body', across: 'tg_dark',
+      });
       scan.add(positions, indices, mat);
     },
     point(x, y, z, mat) {
