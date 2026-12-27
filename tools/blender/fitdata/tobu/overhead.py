@@ -36,6 +36,40 @@ def plane(camera, points, y):
     return (eye + rays*((y-eye[1])/rays[:, 1:2]))[:, [0, 2]]
 
 
+def close(series, estimate):
+    """Fit the view of the covers independently of the whole-car camera.
+    Use the width estimated on the whole car. These images have no known
+    scale of their own. Each set of marks is in a 3:4 crop at 'width' px.
+    """
+    if series == '30000':
+        # 30000note-51. Surround of the first unit, access latch,
+        # fan cross, mid seam and the front of the second unit.
+        width = 650
+        marks = [
+            (-.83, 3.881, 6.415, 40, 756), (.83, 3.881, 6.415, 530, 736),
+            (-.83, 3.681, 6.415, 42, 811), (.83, 3.681, 6.415, 530, 792),
+            (0, 4.045, 6.415, 285, 685), (0, 4.045, 3.705, 392, 377),
+            (-.59, 3.96, 5.88, 143, 628), (.59, 3.96, 5.88, 476, 619),
+            (0, 4.04, 4.418, 362, 427), (0, 4.04, 5.31, 331, 523),
+            (-.83, 3.881, 1.785, 273, 284), (.83, 3.881, 1.785, 577, 274),
+            (0, 4.045, 1.785, 423, 239),
+        ]
+    else:
+        # 51001-45. Casing, fan bearings and the two centre panel seams.
+        width = 660
+        marks = [
+            (-.90, 3.875, 2.56, 182, 722), (.90, 3.875, 2.56, 645, 715),
+            (-.90, 3.609, 2.56, 182, 769), (.90, 3.609, 2.56, 637, 764),
+            (0, 4.05, 2.56, 414, 666), (0, 4.05, -2.56, 305, 178),
+            (-.90, 3.875, -2.56, 175, 207), (.90, 3.875, -2.56, 428, 202),
+            (0, 4.04, 1.416, 382, 500), (0, 4.04, -1.416, 323, 242),
+            (0, 4.05, .935, 368, 440), (0, 4.05, -.935, 331, 274),
+            (-.82, 3.91, .935, 196, 480), (.82, 3.91, .935, 536, 477),
+        ]
+    m = np.array(marks)
+    return width, estimate(m[:, :3], m[:, 3:], width/2, width*2/3, 240, 3600)
+
+
 if __name__ == '__main__':
     from cameras import estimate
     for series in ('30000', '50000'):

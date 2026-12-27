@@ -10,10 +10,22 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 ROOT = Path(sys.argv[1]).resolve()
 CAMERAS = json.loads(Path(__file__).with_name('cameras.json').read_text())
 NOTES = {
-    '30000': ('集約分散式 3台 ｜ 垂直な端板・通風孔・点検蓋', '31603　武蔵嵐山付近', '30000-34.jpg'),
-    '50000': ('集中式 ｜ 端の縦長の通風口・別置きの換気箱', '51001F　屋根上機器', '50000.jpg'),
+    '30000': ('集約分散式 3台 ｜ 縦リブ・円形の通風部・点検蓋', '31603　武蔵嵐山付近', '30000-34.jpg'),
+    '50000': ('集中式 ｜ 2基のファン・端板の孔・別置きの換気箱', '51001F　屋根上機器', '50000.jpg'),
     '80000': ('集中式 ｜ 側面の穴列・留め金・カバーの高さ', '81505　運転台側から', '80000-7.jpg'),
     '90000': ('集中式 ｜ 円形の保護網・肩のルーバー 4区画', '東武鉄道　90000系資料 27頁', 'p45.jpg'),
+}
+TOP = {
+    '30000': [('overhead', '31607　池袋方', '30000note-31.jpg', (158, 0, 998, 840)),
+              ('cooler', '冷房装置の上面', '30000note-51.jpg', (0, 400, 1200, 1600))],
+    '50000': [('overhead', '51001　池袋方', '51001-28.jpg', (130, 0, 1010, 880)),
+              ('cooler', '冷房装置の上面', '51001-45.jpg', (160, 293, 1200, 1333))],
+}
+UNCERTAIN = {
+    '30000': '縦リブの本数・間隔・高さと、中間車の一部は推定です。',
+    '50000': '51001 を参照しています。50050・50090 型の装置配置は推定です。',
+    '80000': '側板の穴列と金具を実写で照合しました。上面のファンの数・形・配置は推定です。',
+    '90000': '資料に写る開口は 1 か所です。写らない側の構造、装置の幅と羽根の枚数は推定です。',
 }
 PAPER, WHITE, MUTED, CYAN = '#101820', '#f4f6f7', '#b0c3d1', '#72ddd1'
 RESAMPLE = Image.Resampling.LANCZOS
@@ -39,7 +51,8 @@ def frame(series, state, key):
 
 
 def sheet(series):
-    page = Image.new('RGB', (2280, 2280), PAPER)
+    extra = 828*len(TOP.get(series, []))
+    page = Image.new('RGB', (2280, 2336+extra), PAPER)
     draw = ImageDraw.Draw(page)
 
     def label(x, y, txt, size=28, colour=WHITE, weight='Medium'):
@@ -56,9 +69,21 @@ def sheet(series):
         fit = ImageOps.contain(im, (712, 350), RESAMPLE)
         page.paste(fit, (x+(712-fit.width)//2, 171+(350-fit.height)//2))
     rms = CAMERAS[series]['rms']
-    label(48, 546, f'上段は写真から推定したカメラで撮影。測点の再投影誤差は RMS {rms:.2f} px。実寸の精度を表す値ではありません。', 25, MUTED)
+    label(48, 546, f'写真から推定した視点。測点の再投影誤差は RMS {rms:.2f} px。実寸の誤差とは異なります。', 25, MUTED)
+    for row, (key, source, filename, rect) in enumerate(TOP.get(series, [])):
+        y = 612+row*828
+        for i, (state, title) in enumerate([('before', 'v3.9.0'), ('after', '改修案'), ('photo', '実車  ｜  '+source)]):
+            x = 48+736*i
+            label(x, y, title, 28, CYAN if i == 1 else MUTED)
+            path = ROOT / filename if state == 'photo' else ROOT / state / series / (key+'.png')
+            with Image.open(path) as im:
+                assert im.size == (1200, 1600), path
+                page.paste(im.crop(rect).resize((712, 712), RESAMPLE), (x, y+44))
+        rms = CAMERAS[series+'-'+key]['rms']
+        label(48, y+775, f'上方からの照合　 /　測点の再投影誤差 RMS {rms:.2f} px　 /　実車写真  クーピー「東武鉄道 東上線」', 24, MUTED)
     for key, title, y, h in [('chase', '追走  ｜  先頭台車の後方 15 m・高さ 7.5 m', 612, 491),
                              ('detail', '冷房装置の近接', 1182, 467), ('roof', '屋根と連結部', 1728, 445)]:
+        y += extra
         for i, state in enumerate(('before', 'after')):
             x = 48 + 1104*i
             label(x, y, ('v3.9.0' if i == 0 else '改修案')+'    /    '+title, 26, MUTED if i == 0 else CYAN)
@@ -76,7 +101,8 @@ def sheet(series):
                 label(x+513, y+68, '1 : 1', 22, WHITE)
             else:
                 page.paste(ImageOps.fit(im, (1080, h), RESAMPLE), (x, y+48))
-    label(48, 2244, '内部確認用   /   写真の出典は tools/blender/fitdata/tobu/ref/list.json   /   写真の画素はモデルに不使用', 21, MUTED)
+    label(48, 2242+extra, UNCERTAIN[series], 25, CYAN)
+    label(48, 2291+extra, '内部確認用   /   写真の出典は tools/blender/fitdata/tobu/ref/list.json   /   写真の画素はモデルに不使用', 21, MUTED)
     page.save(ROOT / f'tobu{series}-review.jpg', quality=95, subsampling=0)
 
 

@@ -10,6 +10,7 @@ import numpy as np
 
 import hood_camera
 import measure
+import overhead
 
 
 def estimate(world, uv, cx, cy, low, high):
@@ -77,4 +78,11 @@ if __name__ == '__main__':
         '90000': save(90000, estimate(hood_camera.obj, hood_camera.uv, 207.5, 102, 150, 800),
                       (415, 204, 207.5, 102), (1245, 612)),
     }
+    for series in ('30000', '50000'):
+        for view, fit in [('overhead', overhead.front), ('cooler', overhead.close)]:
+            w, result = fit(series, estimate)
+            name = series+'-'+view
+            # Blender's automatic sensor fit uses the long side of the portrait.
+            h = w*4/3
+            data[name] = save(name, result, (h, w, h/2, w/2), (1200, 1600))
     Path(__file__).with_name('cameras.json').write_text(json.dumps(data, indent=2)+'\n')
