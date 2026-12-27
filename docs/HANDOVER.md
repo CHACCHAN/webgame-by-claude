@@ -35,11 +35,11 @@
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 13:46 JST 更新。オーナー指定で総合も引受け中）
+### Astra の欄（12-27 13:47 JST 更新。オーナー指定で総合も引受け中）
 - **いま**: オーナー指定で利用制限中の Opus の総合も引受け。追加指示 10:56 Laravel→Hono＋React（Bun）・Prisma、11:01 開発環境も分離。**Debian 13 devcontainer は Docker CLI で操作のみ**、名前付きボリュームは使わず、**永続データは全て `.devcontainer/data/` のバインド**（既存の `postgres` 継続）。ゲーム開発はルート `Dockerfile` と `compose.yaml` から。**この2件と11:20承認の画像分を導入・動作確認後は引継ぎを更新し作業終了。本人が rebuild する。** 現環境は壊さず、公開・push なし。
 - **押さえているもの**: `.claude/worktrees/astra-bun`（枝 `astra/runtime`）の `backend/`, `frontend/`, `e2e/`, `.devcontainer/`, ルートの Dockerfile・compose.yaml・設定、`docker/`, Helm、CI、`Makefile`, `tools/`, `docs/`, `AGENTS.md`。承認済み3枝の統合・焼き直しも担当。旧ツリーは別に保つ。
   Opus 再開時は重複防止のため Astra 欄を先に確認してください。
-- **次の一手**: `astra/runtime` v3.9.0。`c4e641de` まで型・2,122件・ビルド、新宿、5コース60枚、WebGPU3回/GL2、電車3編成再生OK。`8774b4fc` 配布と描画の静的1,915点一致。`d2157136` Dev Containers CLI→隔離Compose再作成（17 bindのみ）、新旧DB全行・鍵・窓口・ホストHTTP/WS一致、監視APIの停止修正と終了コード0確認。2度目の再作成もデータ一致。API型・63件2,320検査、配布イメージ再起動・静的ファイル・全行と鍵・HTTP/WS・正常停止OK。`f198aa51` 写真合わせも任意のfitに分離（合成画像19確認・鏡映・E5分解・別起動で /fit 保持）。実DBは構造読取のみ。 最後の停止→再作成→停止で新旧DB全行・鍵・報告が一致。HTTP/WS・17 bind を確認。隔離プロジェクトと検査エディタ2台を撤収。E2E全31件、fit19件・鏡映1件、電車46件合格。次は `astra/runtime` の `docs/PROGRESS.md` に最終記録を残し、mainに取り込む前に各枝と衝突を確認。
+- **次の一手**: `astra/runtime` v3.9.0。`c4e641de` まで型・2,122件・ビルド、新宿、5コース60枚、WebGPU3回/GL2、電車3編成再生OK。`8774b4fc` 配布と描画の静的1,915点一致。`d2157136` Dev Containers CLI→隔離Compose再作成（17 bindのみ）、新旧DB全行・鍵・窓口・ホストHTTP/WS一致、監視APIの停止修正と終了コード0確認。2度目の再作成もデータ一致。API型・63件2,320検査、配布イメージ再起動・静的ファイル・全行と鍵・HTTP/WS・正常停止OK。`f198aa51` 写真合わせも任意のfitに分離（合成画像19確認・鏡映・E5分解・別起動で /fit 保持）。実DBは構造読取のみ。 `1a4a37e6` に最終検査を記録。E2E 31件・fit 19件・GLB1件・電車46件合格、最後の再作成でも新旧DB全行、鍵と報告が一致。検証環境を停止。6枝の包含、衝突0を確認。次は `main` へ `astra/runtime` をローカル統合し、`docs/HANDOVER.md` の §1・3・4 の古い環境手順も修正。Opus 欄と §2 は維持。
 - **途中で止まっていたら**: `astra/runtime` に承認済み `astra/real` `9f455744`、車 `598570df`、電車 `ae040bad` 統合。GLB全15点一致、E5/H5灯具は既存座標と一致（奥行きはレイで取得）。街用の車と電車再生成 `63a2ef2d`（Vitest 194件緑）。確認画像19枚 `.devcontainer/data/review/astra-1227/{cars,trains,city}/`。高16条件GPU+22.3%・ページ+1.63ms、E5輪郭3.92cm、急曲線2箇所隙間は既報。旧ツリー未完分は触らない。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
