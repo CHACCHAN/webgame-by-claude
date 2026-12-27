@@ -37,13 +37,46 @@ def unpack(raw):
     return doc, images, data[end:]
 
 
-def restore(old, candidate):
-    _, source, _ = unpack(old)
+def surfaces(doc):
+    """Compare material definitions by name, including texture bindings.
+
+    The transform can independently reorder images, textures, samplers
+    and materials. Resolve indices before comparing the exported JSON.
+    """
+    def resolve(value):
+        if isinstance(value, list):
+            return [resolve(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        info = {k: resolve(v) for k, v in value.items()}
+        if 'index' in info:  # textureInfo on these train materials
+            texture = doc['textures'][info.pop('index')]
+            image = texture['extensions']['EXT_texture_webp']['source']
+            info['image'] = doc['images'][image]['name']
+            info['sampler'] = doc['samplers'][texture['sampler']]
+        return info
+
+    result = {m['name']: resolve(m) for m in doc['materials']}
+    assert len(result) == len(doc['materials']), 'duplicate material name'
+    return result
+
+
+def compare_surfaces(old, candidate, check=False):
+    original, source, _ = unpack(old)
     doc, pictures, meshes = unpack(candidate)
+    left, right = surfaces(original), surfaces(doc)
+    changed = sorted(k for k in left.keys() | right.keys() if left.get(k) != right.get(k))
+    if changed:
+        raise ValueError(f'materials or texture references changed: {changed}')
     assert pictures.keys() == source.keys()
     changed = {name for name, value in pictures.items() if source[name] != value}
-    if not all(name.endswith(('_side_nrm', '_face_nrm')) for name in changed):
+    if changed and (check or not all(name.endswith(('_side_nrm', '_face_nrm')) for name in changed)):
         raise ValueError(f'unexpected texture differences: {sorted(changed)}')
+    return source, doc, pictures, meshes
+
+
+def restore(old, candidate):
+    source, doc, pictures, meshes = compare_surfaces(old, candidate)
 
     prefix = bytearray()
     views = doc['bufferViews']
@@ -79,6 +112,7 @@ def restore(old, candidate):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--check', action='store_true', help='verify all images and materials without writing')
     parser.add_argument('baseline', type=Path)
     parser.add_argument('models', nargs='+', type=Path)
     args = parser.parse_args()
@@ -86,6 +120,10 @@ if __name__ == '__main__':
         base = args.baseline/path.name
         assert not path.samefile(base) and path.stem.startswith(('tobu', 'jr209', 'e231', 'e233'))
         before = path.read_bytes()
+        if args.check:
+            compare_surfaces(base.read_bytes(), before, check=True)
+            print(path.name, 'materials, texture bindings and images match baseline')
+            continue
         after = restore(base.read_bytes(), before)
         if before != after:
             temp = path.with_suffix('.glb.tmp')

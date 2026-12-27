@@ -19,6 +19,7 @@ REGIONS = {
     'tobu90000': {'fan': (870, 935, 1050, 1014), 'bank': (708, 926, 760, 990)},
     'e231': {'ribs': (830, 489, 1090, 555), 'cover': (890, 800, 1030, 852), 'bank': (751, 773, 816, 887)},
     'e233': {'ribs': (830, 495, 1090, 556), 'cover': (890, 838, 1030, 879), 'bank': (741, 817, 813, 908)},
+    'e233-keiyo': {'ribs': (830, 495, 1090, 556), 'cover': (890, 838, 1030, 879), 'bank': (741, 817, 813, 908)},
     'jr209': {'ribs': (830, 490, 1090, 554), 'cover': (892, 811, 1028, 858), 'bank': (753, 807, 810, 884)},
 }
 RESAMPLE = Image.Resampling.LANCZOS
@@ -40,7 +41,8 @@ def compare(root, name):
     page = Image.new('RGB', (1968, 2048), '#101820')
     draw = ImageDraw.Draw(page)
     title = name.replace('tobu', '東武 ').replace('jr209', '209').replace('e2', 'E2')
-    label(36, 26, title+' 系　/　霧降湖　夜明け', 40, '#ffffff')
+    title = 'E233 系　京葉線' if name == 'e233-keiyo' else title+' 系'
+    label(36, 26, title+'　/　霧降湖　夜明け', 40, '#ffffff')
     label(1010, 41, '1920 × 1080   /   初速 18 m/s   /   ゲーム時間を 4 フレームずつ進めて撮影', 22)
     page.paste(source('road').resize((940, 529), RESAMPLE), (36, 103))
     page.paste(source('curve').crop((250, 40, 1670, 840)).resize((940, 529), RESAMPLE), (992, 103))
