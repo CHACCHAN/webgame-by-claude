@@ -1,26 +1,17 @@
 """Compare the seven delivered Tobu GLBs to a separate baseline train directory.
 python3 check.py BASELINE_DIR [CANDIDATE_DIR]. No image or mesh decoding needed.
 """
-import json
 from pathlib import Path
-import struct
 import sys
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'roofs'))
+from keep_normals import surfaces, unpack
 
 
 def read(path):
     raw = path.read_bytes()
-    magic, version, length, n, kind = struct.unpack_from('<4sIII4s', raw)
-    assert (magic, version, length, kind) == (b'glTF', 2, len(raw), b'JSON'), path
-    gltf = json.loads(raw[20:20+n])
-    bin_size, bin_type = struct.unpack_from('<I4s', raw, 20+n)
-    assert bin_type == b'BIN\0' and bin_size == len(raw)-28-n, path
-    images = {}
-    for image in gltf['images']:
-        view = gltf['bufferViews'][image['bufferView']]
-        assert view['buffer'] == 0 and image['mimeType'] == 'image/webp', path
-        offset = 28+n+view.get('byteOffset', 0)
-        images[image['name']] = raw[offset:offset+view['byteLength']]
-    assert len(images) == len(gltf['images'])
+    gltf, images, _ = unpack(raw)
     nodes = {node['name']: node for node in gltf['nodes']}
     assert len(nodes) == len(gltf['nodes'])
     mats = [m['name'] for m in gltf['materials']]
@@ -44,23 +35,7 @@ def read(path):
         assert any(s.endswith('_roof') for s in names)
         assert any(s.endswith('_ac') for s in names)
         per_car.append(len(names))
-    # Same pixels can still be bound to the wrong material, or left
-    # unused. Include the normal scales and the image lookup chain.
-    # glTF-Transform may reorder textures and images independently.
-    def resolve(value):
-        if not isinstance(value, dict):
-            return value
-        info = {k: resolve(v) for k, v in value.items()}
-        if 'index' in info:  # textureInfo on these train materials
-            texture = gltf['textures'][info.pop('index')]
-            image = texture['extensions']['EXT_texture_webp']['source']
-            info['image'] = gltf['images'][image]['name']
-            info['sampler'] = gltf['samplers'][texture['sampler']]
-        return info
-
-    surface = {m['name']: resolve(m) for m in gltf['materials']}
-    assert len(surface) == len(mats), path
-    return nodes, surface, counts, len(raw), per_car, images
+    return nodes, surfaces(gltf), counts, len(raw), per_car, images
 
 
 def compare(old, new):
