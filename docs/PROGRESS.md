@@ -4868,3 +4868,9 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 - `frontend/tools/city/room-people.ts` の服装の探索が先頭1024通りで止まり、店員を求めたところで `nobody like that` になっていた。`LOOKS`（現在4096）を読み、裾は `PeopleView.ts` の境界と `LAYER` を使う。顔が空・数値が非有限の時は出力前に止まる。
 - `room_people.py` の目と色の切り替えを画面と同じ曲線にし、配置と画像の寸法が合わない場合は止める。前の店内データ（4096×2928）と新しい歩行者の絵を組み合わせると想定どおり検出した。
 - `frontend` で `npx tsx tools/city/room-people.ts <dir>/people`、ルートで `python3 tools/blender/city/room_people.py <dir>/people <dir>/tex`（両フォルダを作っておく）。型検査、2回の形状出力の一致、店員・客12人で四角形27,941枚の座標・法線・UVが有限で絵の範囲内、12人分の着色を確認。店内の近景と遠景の焼き直し・画面確認は別工程。
+
+## 2026-12-27　Astra　v3.9.0 候補の交通・人物合流と最初の全体検査
+
+- `astra/real` で交通 `4bbf444e` を `c2366879`、歩行者と店員の生成修正 `f0029d2f` を `2b12abc7` で統合。両方とも競合は作業ログへの追記のみで、全件を残した。第2回の11分野と写真合わせの道具がこの枝にそろった。新しい店員を使った室内画像と形状の配布データは計算中。
+- `frontend` で `npx tsx tools/city/car-parks.ts`。新しい駐車の決め方で2,652列（1列増）、看板1,110、精算機682。型とビルドが通った。最初の `vitest run --maxWorkers=3` は271ファイル2,103件中2,101件通過。パッケージの版を上げた時に既定値を更新し忘れた2件が失敗したため、サーバーとチャートをそろえ、`php -l backend/config/game.php` と `src/api/__tests__/version.test.ts` 3件を再実行して通過。修正後の全件は別に再実行する。
+- `gpu-errors.cjs` を高画質1280×720、`WEBGPU=1` と `QUERY='?webgl=1'` 各1回。各バックエンドで報告0件、朧峠のレースとアウトバーンの対戦でカメラの位置と描画を画像で確認。街の走行・負荷と最後の版での再検査はこの時点では未確認。
