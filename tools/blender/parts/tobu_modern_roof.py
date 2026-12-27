@@ -163,14 +163,14 @@ def _lid_50000(mm, y, xs, side, length):
 def _louvers_50000(mm, y, side, end):
     """The pressings of 51001 open inwards. A shallow fold runs the length
     of each blade. Pitch from 7 traces in image 45. Depth and the
-    5 mm dark return at the inner edge are estimated.
+    8.5 mm dark return at the inner edge are estimated.
     """
     for i in range(7):
         x = side*(.538+i*.038)
         for bank in range(2):
             a = end*(1.052+bank*.470)
             b = a+end*.434
-            xx = [x+side*u for u in (-.014, .002)]
+            xx = [x+side*u for u in (-.0175, .002)]
             D.ribbon(mm, METAL, y, xx, a+end*.010, b-end*.010, .003)
 
             def line(z, scale):

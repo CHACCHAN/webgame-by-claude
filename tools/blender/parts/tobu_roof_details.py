@@ -485,14 +485,16 @@ def fan(mm, mats, y, xs, z, radius, style):
         # Silver shoulder inside the cylindrical throat below the mesh.
         # Its drop and the width of the returned lip are estimates.
         outer = [(x, y(0)-.059, t) for x, _, t in prev]
-        lining(prev, outer, DARK)
+        lining(prev, outer, METAL)
         well -= .016
         prev = [(x, y(0)-.069, t) for x, _, t in ring(well, 0)]
         strip(mm, AC, outer, prev, (0, 0, z))
-    # On the 30000 the perforated panel exposes part of this inner
-    # wall. A mirror finish there turned it white in the chase view.
-    # The exact lining on 31607 is unknown. See fitdata/tobu/punches.py.
-    lining_mat = {'30000': 'tu_body', '50000': 'tu_light'}.get(style, AC)
+    # The guard leaves the far inside wall visible in chase. A polished
+    # finish there caught the sky as a white arc. Keep it on the deck,
+    # but use the existing brushed finishes inside. The actual finish
+    # is uncertain. Compare fitdata/tobu/fans.py and guard-pixels.cjs.
+    lining_mat = {'30000': 'tu_body', '50000': 'tu_light',
+                  '80000': 't8_plate', '90000': 't9_plate'}[style]
     lining(prev, ring(well, 0, True), lining_mat)
     # 83505: light is visible through the long slots even on the side
     # facing away from the sky reflection. Continue the lining below
