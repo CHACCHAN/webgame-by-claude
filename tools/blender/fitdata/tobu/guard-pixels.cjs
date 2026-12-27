@@ -2,13 +2,13 @@
 // Which surface is beneath each isolated dark pixel? Geometry and camera
 // only. Grain, JPEG and postprocessing can move apparent edges.
 const { readFileSync } = require('node:fs');
-const { resolve, basename } = require('node:path');
+const { resolve, basename, dirname } = require('node:path');
 const assert = require('node:assert/strict');
 const client = require('node:module').createRequire(resolve('package.json'));
 const { NodeIO } = client('@gltf-transform/core');
 const { ALL_EXTENSIONS } = client('@gltf-transform/extensions');
 const { MeshoptDecoder } = client('meshoptimizer');
-const three = import(resolve('node_modules/three/build/three.module.js'));
+const three = import(resolve(dirname(client.resolve('three')), 'three.module.js'));
 const sharp = client('sharp');
 
 async function guard(path, compact) {
@@ -32,6 +32,12 @@ async function guard(path, compact) {
         const range = k => Math.max(...pts.map(v => v[k]))-Math.min(...pts.map(v => v[k]));
         let label = part.getMaterial().getName();
         if (compact && range('y')>.1 && pts.every(v => Math.abs(Math.hypot(v.x,v.z-centre)-.394)<.003)) {
+          label += '/wall';
+        }
+        // The 80000 well has a squarer top opening and a round foot.
+        if (!compact && range('y') > .09 && pts.every(v => v.y > 3.97
+          ? Math.abs((v.x**4+(v.z-centre)**4)**.25-.428) < .003
+          : Math.abs(v.y-3.883) < .003 && Math.abs(Math.hypot(v.x,v.z-centre)-.424) < .003)) {
           label += '/wall';
         }
         if (!compact && pts.every(v => Math.abs(v.y-4.056+.261*(v.x/.865)**2)<.006)) {
@@ -76,26 +82,29 @@ async function inspect(base, camera, view, tris) {
   console.log(view, 'isolated, projected on fan', isolated, counts);
 }
 
-// The same region as punches.py's "far outer" sample, at actual
-// pixel centres. Include all points, not just the lighter ones.
-async function wall(base, camera, view, tris) {
+// The same regions as punches.py's "far outer" and guard80000.py's
+// "outer both", at actual pixel centres. Include the dark pixels too.
+async function wall(base, camera, view, tris, compact) {
   const { Matrix4, Ray, Vector3 } = await three;
   const {data, info} = await sharp(base+'-'+view+'.jpg').removeAlpha().raw().toBuffer({resolveWithObject:true});
   assert.deepEqual([info.width, info.height, info.channels], [1920, 1080, 3]);
   const inv = new Matrix4().fromArray(camera.matrix).invert();
   const ray = new Ray(), hit = new Vector3(), deck = new Vector3();
   const groups = new Map();
-  for (let y = 755; y < 850; y++) for (let x = 900; x < 1020; x++) {
+  const [top, drop, width, centre, lo, hi, first] = compact
+    ? [4.039, .158, .83, -4.16, .235, .305, 755]
+    : [4.056, .261, .865, -1.82, .310, .380, 580];
+  for (let y = first; y < first+95; y++) for (let x = 900; x < 1020; x++) {
     const u = (x+.5)/960-1, v = 1-(y+.5)/540;
     ray.origin.set(u,v,-1).applyMatrix4(inv);
     ray.direction.set(u,v,0).applyMatrix4(inv).sub(ray.origin).normalize();
-    let h = 4.039;
+    let h = top;
     for (let k = 0; k < 5; k++) {
       ray.at((h-ray.origin.y)/ray.direction.y, deck);
-      h = 4.039-.158*(deck.x/.83)**2;
+      h = top-drop*(deck.x/width)**2;
     }
     if (Math.abs(deck.x)<.055 || Math.abs(deck.x)>.192 ||
-        deck.z+4.16 < .235 || deck.z+4.16 > .305) continue;
+        deck.z-centre < lo || deck.z-centre > hi) continue;
     let nearest = Infinity, label = 'none';
     for (const tri of tris) {
       if (!ray.intersectTriangle(...tri.pts, true, hit)) continue;
@@ -123,5 +132,8 @@ async function wall(base, camera, view, tris) {
   assert.equal(id, key);
   const tris = await guard(model, compact);
   assert(tris.length > 2000);
-  for (const view of ['chase','offset']) await (compact ? wall : inspect)(base, cameras[view], view, tris);
+  for (const view of ['chase','offset']) {
+    if (!compact) await inspect(base, cameras[view], view, tris);
+    await wall(base, cameras[view], view, tris, compact);
+  }
 })();

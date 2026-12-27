@@ -67,6 +67,17 @@ def tone(label, read, shift=0):
         print(label, sign, 'panel mean', round(float(panel.mean()), 1), 'grille mean',
               round(float(grille.mean()), 1), 'ratio', round(ratios[-1], 3),
               'grille sd', round(float(grille.std()), 1))
+    # Look separately under the far ends of the long slots. The other
+    # samples above are centred on the impeller. The real camera can
+    # see a different part of the inner wall, particularly at grazing
+    # angles. Keep both the bilateral and less reflective side figures.
+    for name, side in [('right', [1]), ('both', [-1, 1])]:
+        xs = np.concatenate([s*np.arange(55, 192, 2) for s in side])
+        bars = read(xs, np.arange(310, 381, 2)[:, None]+shift)
+        cover = read(xs, np.arange(475, 541, 2)[:, None]+shift)
+        print(label, 'outer', name, 'panel', round(float(cover.mean()), 1),
+              'grille', round(float(bars.mean()), 1), 'ratio', round(float(bars.mean()/cover.mean()), 3),
+              'above panel %', round(float(100*(bars > cover.mean()).mean()), 1))
     return ratios
 
 
