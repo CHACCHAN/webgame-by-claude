@@ -5262,3 +5262,7 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 ## 2026-12-28　Astra　共通の走行画像の測定箇所を同期
 
 - fitdata/roofs/motion.py の東武4系列の測点を東武枝の実画面に合わせた。30000・50000・80000の各10コマで集計、90000は初コマで位置を確認。JRの測点はこの枝の再出力と走行撮影後に照合する。
+
+## 2026-12-28　Astra　GLBの配信復元用のJSONを同期
+
+- 東武の実出力で指数表記の1文字の相違が分かり、fitdata/roofs/keep_normals.py の出力をGLB作成側と同じJSON.stringifyに変更。東武では修正後に配信復元を含む46件合格。JRの新しい11編成の検査はこれから。
