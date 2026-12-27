@@ -48,30 +48,61 @@ function checkLids(label, series, centres, half, samples) {
   }
 }
 
-// Each of the four sectors on 31607 has fifteen distinct openings.
-// The centres are separated from all edges by more than one grid cell.
-// Check both ends of each hole and the skin immediately outside it.
-function punchedCover(scan, fans, label) {
-  const spans = [370,370,370,370,345,345,345,325,325,300,280,255,230,180,100];
+// Each cover has a pair of symmetrical banks of through slots. Check
+// the interior, both ends of each aperture and the skin outside it.
+function punchedCover(scan, fans, label, modern) {
+  const spans = modern
+    ? [422,422,422,422,422,422,422,422,422,394,394,394,355,355,330,330,252,252,252,236,202,170,144]
+    : [370,370,370,370,345,345,345,325,325,300,280,255,230,180,100];
+  const pitch = modern ? .3845/23 : .0233;
+  const crown = modern ? 4.056 : 4.039;
+  let holes = 0;
   for (const z of fans) for (const sign of [-1,1]) for (const side of [-1,1]) {
     for (let i=0; i<spans.length; i++) {
-      const x = side*(.02465+i*.0233);
-      const h = 4.039-.158*(x/.83)**2;
+      const x = side*((modern ? .0115 : .0155)+(i+.5)*pitch-.0025);
+      const h = crown-(modern ? .261*(x/.865)**2 : .158*(x/.83)**2);
       const at = mm => scan.heightAt(x, z+sign*mm/1000);
       const name = label+' punched cover '+[z,sign,side,i];
-      const d = spans[i];
-      assert(at(8)>h-.004 && at(d+7)>h-.004, name+' cross or tip');
-      for (const station of [20, d/2, d-7])
-        assert(at(station)<h-.025, name+' blocked at '+station);
-      // The strip between neighbouring slots is 5 mm wide. Accept
-      // either of the two closest 4 mm rays after mesh quantisation.
-      if (i > 0) {
-        const web = x-side*.01165, t = z+sign*.05;
-        const solid = [-.001, .001].some(offset => scan.heightAt(web+offset,t)>h-.004);
-        assert(solid, name+' missing web');
+      const sectors = modern && spans[i]>252 ? [[17,252],[284,spans[i]]] : [[modern ? 17 : 13.5, spans[i]]];
+      if (sectors.length===2)
+        for (let t=256;t<=280;t+=4) assert(at(t)>h-.004, name+' outer bar at '+t);
+      for (const [a,b] of sectors) {
+        assert(at(a-6)>h-.004 && at(b+7)>h-.004, name+' cross or tip '+a);
+        for (const station of [a+7, (a+b)/2, b-7])
+          assert(at(station)<h-.025, name+' blocked at '+station);
+        if (i > 0) {
+          // The strip between neighbouring slots is 5 mm wide. Accept
+          // either of the two closest 4 mm rays after mesh quantisation.
+          const web = x-side*pitch/2, t = z+sign*(a+b)/2000;
+          const solid = [-.001, .001].some(offset => scan.heightAt(web+offset,t)>h-.004);
+          assert(solid, name+' missing web at '+t);
+        }
+        holes++;
       }
     }
-    assert(scan.heightAt(side*.010,z+sign*.06)>4.035, label+' centre bar');
+    assert(scan.heightAt(side*.007,z+sign*.06)>crown-.004, label+' centre bar');
+  }
+  assert.equal(holes,(modern ? 156 : 60)*fans.length, label);
+  console.log(label, 'open slots', holes);
+}
+
+function checkMesh90000(z, samples, label) {
+  function point(x, y, u, material) {
+    assert(samples.some(([a,b,c,m]) => m===material && Math.max(
+      Math.abs(a-x),Math.abs(b-y),Math.abs(c-z-u)) < .002),
+    label+' guard '+[x,y,u,material]);
+  }
+  for (let k=-29; k<=29; k++) {
+    const x = k*.604/30;
+    const y = 4.0993-.238*(x/.94)**2+(k ? -.0075 : .002);
+    const half = Math.sqrt(.604**2-x*x);
+    for (const dx of [-1,1]) for (const end of [-1,1])
+      point(x+dx*(k ? .0025 : .011), y, end*half, k ? 'tu_light' : 'tmr_ac');
+  }
+  for (let k=-17; k<=17; k++) {
+    const rib = k%7===0;
+    for (const sign of [-1,1]) point(0,4.0993+(rib ? .006 : -.003),
+      k*.604/17.5+sign*(rib ? .014 : .0025), rib ? 'tmr_ac' : 'tu_body');
   }
 }
 
@@ -101,16 +132,19 @@ function profile(series, car, id) {
     centre,
     surface(positions, indices, mat) {
       scan ??= roofScan({
-        radius: { 50000: .387, 80000: .410, 90000: .604 }[series],
-        centres: fans, along: series === '50000' ? 'tu_light' : 'tu_body', across: 'tg_dark',
+        radius: { 50000: .387, 90000: .604 }[series],
+        centres: fans, along: 'tu_light', across: series === '90000' ? 'tu_body' : 'tg_dark',
         // Ignore the curved brace below the fine wires of the 50000.
-        wireFloor: series === '50000' ? x => 4.041 - .166*(x/.9)**2 - .015 : undefined,
+        wireFloor: series === '50000' ? x => 4.041 - .166*(x/.9)**2 - .015
+          : x => 4.0993 - .238*(x/.94)**2 - .015,
       });
       scan.add(positions, indices, mat);
     },
     point(x, y, z, mat, shade) {
       if (mat.endsWith('_ac') && (Math.abs(x) < .003 || (Math.abs(x) > .7 && Math.abs(x) < .76)))
         lids.push([x,y,z,shade]);
+      if (series === '90000' && Math.abs(z-fans[0]) < .61 && Math.abs(x) < .61 && y > 3.97)
+        brace.push([x,y,z,mat]);
       // tobu90000.py folds the casing hardware into tg_dark on export.
       if (series === '90000' && mat === 'tg_dark' && Math.abs(z-centre) < .10)
         bars.push([x,y,z]);
@@ -194,7 +228,7 @@ function profile(series, car, id) {
       for (const z of posts) for (const offset of cap)
         assert(tips.some(u => Math.abs(u-z-offset) < .003), label + ' post at ' + z);
       if (series === '30000') {
-        punchedCover(scan, fans, label);
+        punchedCover(scan, fans, label, false);
         const cover = boxes.filter(([x,y,z]) => Math.abs(Math.abs(x)-.42) < .003 &&
           Math.abs(y-3.865) < .003 && z < -6.4);
         if (car === 0) {
@@ -248,6 +282,7 @@ function profile(series, car, id) {
         }
       }
       if (series === '80000') {
+        punchedCover(scan, fans, label, true);
         // Height of the tangent projected to the centre below the rear
         // aerial. slope = 0.234 from the Tone Canal view (shoulder.py).
         for (const points of shoulder) {
@@ -280,6 +315,7 @@ function profile(series, car, id) {
         }
       }
       if (series === '90000') {
+        checkMesh90000(fans[0], brace, label);
         assert.equal(caps.size, car === 0 ? 2 : 0, label + ' white caps');
         // Two rises per bar. At each bend, vertices on the transverse
         // diameter of the tube remain at the centreline height.
