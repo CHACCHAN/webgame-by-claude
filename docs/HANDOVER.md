@@ -35,11 +35,11 @@
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 11:05 JST 更新。オーナー指定で総合も引受け中）
+### Astra の欄（12-27 11:10 JST 更新。オーナー指定で総合も引受け中）
 - **いま**: オーナー指定で利用制限中の Opus の総合も引受け。追加指示 10:56 Laravel→Hono＋React（Bun）・Prisma、11:01 開発環境も分離。**Debian 13 devcontainer は Docker CLI で操作のみ**、名前付きボリュームは使わず、**永続データは全て `.devcontainer/data/` のバインド**（既存の `postgres` 継続）。ゲーム開発はルート `Dockerfile` と `compose.yaml` から。**この2件を確認後は引継ぎを更新し作業終了。本人が rebuild する。** 現環境は壊さず、公開・push なし。
 - **押さえているもの**: `.claude/worktrees/astra-bun`（枝 `astra/runtime`）の `backend/`, `frontend/`, `e2e/`, `.devcontainer/`, ルートの Dockerfile・compose.yaml・設定、`docker/`, Helm、CI、`Makefile`, `tools/`, `docs/`, `AGENTS.md`。旧ツリーと未採用の描画・モデル枝は別に保つ。
   Opus 再開時は重複防止のため Astra 欄を先に確認してください。
-- **次の一手**: `astra/runtime` で Docker CLI だけの操作用コンテナ・ルートの開発用コンテナ・PostgreSQL 16の準備。`.devcontainer/data/` に明示したbindのみ、旧DBの保存場所を継続。移行前のLaravel124件通過、旧11本を隔離DBで検証し停止済。
+- **次の一手**: `astra/runtime` `a3208780` Debian 13の操作用コンテナを別名でビルド・起動。vscodeからDocker/Compose/Buildx接続、アプリランタイムなし。 Bunコンテナ内で依存を解決、3つのbun.lock作成済。ルート `compose.yaml`、`Dockerfile` 開発ステージ・初期化を用意。テスト専用のDBで旧スキーマ取込とPrismaを検証。
 - **途中で止まっていたら**: 確認用の画像19枚を `/webgame-by-claude/.devcontainer/data/review/astra-1227/{cars,trains,city}/` に保管、原本照合・Git対象外。画質は `astra/real` `998c918a` v3.9.0候補に11枝・道具・交通14種・歩行者・店内を統合し保留。フロント2,107件等通過。実機高16条件はGPU+22.3%、ページ+1.63ms、手順は同枝 `docs/realism/round-2.md`。未コミット6件の保全は `astra/traffic` `c34ef16e`・`astra/fit-tools` `eba37de1`。自車・電車はオーナー確認待ち、`astra/cars` `d835dfee` 運転手9台と尾灯3台、`astra/trains` `2392f75e` E5/H5・屋根4本（課題は main `41c3accd`）。この作業に混ぜない。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
