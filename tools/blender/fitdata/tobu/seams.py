@@ -145,13 +145,15 @@ def comparison(old, new, output, vertical=None):
                 dips = return_dips(image, series, 'chase', pair[j])
                 label(x, y, f'{series}系　 /　{name}　 /　暗い点　{int((dips > 15).sum())} 列（全 {dips.size} 列）',
                       26, colour)
-        label(48, 3265, '中央 68 cm で、継ぎ目の 2〜6 px 下に上下両隣より15階調を超えて暗い点がある列の数です。', 26, muted)
+        label(48, 3248, '中央 68 cm で、継ぎ目の 2〜6 px 下に上下両隣より15階調を超えて暗い点がある列の数です。', 26, muted)
+        label(48, 3292, '30000系の改修案は、中央の留め具の縁も測定範囲に入ります。', 26, muted)
     page.save(output)
 
 
 # On the nearest transverse joint in chase, the vertical return on the
 # camera side can darken an isolated row by tens of grey levels. Look
-# 2..6 rows below the crease, between the fasteners, on both chase paths.
+# 2..6 rows below the crease on both chase paths. This area also
+# includes the centre fastener on the 30000.
 # Mark only local dips below BOTH neighbours, not a dark slope.
 RETURNS = {name: zs[1 if name == '30000' else 0] for name, zs in JOINTS.items()}
 
