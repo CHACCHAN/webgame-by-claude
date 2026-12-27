@@ -15,6 +15,7 @@ export type Ctx = Context<Env>
 export type Middleware = MiddlewareHandler<Env>
 export interface Services {
   db: Database
+  now?: () => number
   relay: Relay
   config: Config
   request: (url: string, init: RequestInit) => Promise<Response>

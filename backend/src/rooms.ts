@@ -55,6 +55,11 @@ async function locked(tx: Transaction, code: string) {
   return room
 }
 
+export async function expireRooms(tx: Transaction, now: number) {
+  const cutoff = new Date(now - room_ttl_minutes * 60_000)
+  return tx.$queryRaw<{ code: string }[]>`DELETE FROM rooms WHERE updated_at < ${cutoff} RETURNING code`
+}
+
 export async function openRoom(tx: Transaction, host: bigint, options: z.infer<typeof create>) {
   const { track_id, time_of_day, car_id, color } = options
   offered(car_id, track_id)
@@ -168,9 +173,7 @@ export function registerRooms(api: Api, services: Services) {
   api.post('/rooms', ...guarded, async c => {
     const data = await body(c, create)
     const state = await mutate(async changes => {
-      const cutoff = new Date(Date.now() - room_ttl_minutes * 60_000)
-      const stale = await changes.tx.$queryRaw<{code: string}[]>`DELETE FROM rooms WHERE updated_at < ${cutoff} RETURNING code`
-      changes.removed.push(...stale)
+      changes.removed.push(...await expireRooms(changes.tx, Date.now()))
       await changes.leaveOthers(c.var.player.id)
       return (await openRoom(changes.tx, c.var.player.id, data)).code
     }, true)
