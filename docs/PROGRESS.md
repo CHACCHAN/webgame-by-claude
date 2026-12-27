@@ -5054,3 +5054,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - 単一レプリカ・Recreate、保存用 PVC の場所、DB の起動条件を維持。新設定を realtimeEnabled、realtimeKey、realtimeSecret に統一。既存 Secret、旧 values の鍵と明示された無効化を引き継ぐ。
 - 隔離コンテナの Helm 3.19.0 で既定・サンプルの lint と template、模擬の新旧キーと false、/up と API health を確認し 3.9.0 をパッケージ化。実クラスターの lookup とロールアウトは未実施。
+
+## 2026-12-27　Astra　CI とリリースの検証を Compose に統一
+
+- GitHub Actions で開発用と同じ PostgreSQL・Bun・Prisma を使用。API と React の型・試験・ビルド、通信スモーク、Helm とシェルを検証し、リリースからも呼ぶ。配布イメージは runtime ターゲット。ホストで任意に使う Makefile とエディタ設定も更新。
+- actionlint 1.7.9（ShellCheck 含む）、シェルの構文、E2E 型検査、隔離ホストの make -n check を通過。GitHub 上の実行・push・公開はしていない。

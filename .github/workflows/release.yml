@@ -13,53 +13,12 @@ permissions:
   contents: read
 
 jobs:
-  test-frontend:
-    name: Frontend typecheck & tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - working-directory: frontend
-        run: |
-          npm ci --no-audit --no-fund
-          npx tsc -b
-          npx vitest run
-
-  test-backend:
-    name: Backend PHPUnit tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v5
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: "8.3"
-          extensions: pdo_sqlite, sqlite3, pdo_pgsql, mbstring, xml, curl, zip, intl, bcmath
-      - name: Cache Composer downloads
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/composer
-          key: composer-${{ runner.os }}-${{ hashFiles('backend/composer.lock') }}
-          restore-keys: |
-            composer-${{ runner.os }}-
-      - working-directory: backend
-        env:
-          APP_ENV: testing
-          APP_KEY: base64:dGVzdGluZ2tleXRlc3RpbmdrZXl0ZXN0aW5na2V5MTI=
-          DB_CONNECTION: sqlite
-          DB_DATABASE: ":memory:"
-        run: |
-          composer install --no-interaction --prefer-dist -q
-          php artisan test
+  checks:
+    uses: ./.github/workflows/ci.yml
 
   publish:
     name: Publish image & Helm chart to GHCR (version from frontend/package.json)
-    needs: [test-frontend, test-backend]
+    needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -70,9 +29,11 @@ jobs:
 
       - name: Resolve and validate version from frontend/package.json
         id: pkg
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-          VERSION=$(node -p "require('./frontend/package.json').version")
+          OWNER=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          VERSION=$(jq -er '.version' frontend/package.json)
           if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$'; then
             echo "Invalid SemVer version in frontend/package.json: $VERSION" >&2
             exit 1
@@ -82,18 +43,19 @@ jobs:
             IS_LATEST="false"
           fi
           if [ "${{ github.event_name }}" = "release" ]; then
-            TAG_VER="${{ github.event.release.tag_name }}"
-            TAG_VER="${TAG_VER#v}"
+            TAG_VER="${RELEASE_TAG#v}"
             if [ "$TAG_VER" != "$VERSION" ]; then
-              echo "::error::Release tag (${{ github.event.release.tag_name }}) does not match frontend/package.json (${VERSION}). Refusing to publish to avoid overwriting an existing GHCR tag."
+              echo "::error::Release tag ($RELEASE_TAG) does not match frontend/package.json (${VERSION}). Refusing to publish to avoid overwriting an existing GHCR tag."
               exit 1
             fi
           fi
-          echo "owner=${OWNER}" >> "$GITHUB_OUTPUT"
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "is_latest=${IS_LATEST}" >> "$GITHUB_OUTPUT"
-          echo "image=ghcr.io/${OWNER}/touge-nocturne" >> "$GITHUB_OUTPUT"
-          echo "chart_oci=oci://ghcr.io/${OWNER}/charts" >> "$GITHUB_OUTPUT"
+          {
+            echo "owner=${OWNER}"
+            echo "version=${VERSION}"
+            echo "is_latest=${IS_LATEST}"
+            echo "image=ghcr.io/${OWNER}/touge-nocturne"
+            echo "chart_oci=oci://ghcr.io/${OWNER}/charts"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Install Helm
         uses: azure/setup-helm@v4
@@ -147,11 +109,12 @@ jobs:
           labels: |
             org.opencontainers.image.version=${{ steps.pkg.outputs.version }}
 
-      - name: Build and push modular-monolith image
+      - name: Build and push the Bun game image
         uses: docker/build-push-action@v6
         with:
           context: .
           file: Dockerfile
+          target: runtime
           platforms: linux/amd64
           push: true
           tags: ${{ steps.meta.outputs.tags }}

@@ -6,77 +6,62 @@ on:
   pull_request:
     branches: ["main"]
   workflow_dispatch:
+  workflow_call:
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
 permissions:
   contents: read
 
 jobs:
-  frontend:
-    name: Frontend (typecheck, vitest, build)
+  game:
+    name: Bun, Hono, Prisma and React on PostgreSQL 16
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: |
-            frontend/package-lock.json
-            e2e/package-lock.json
-      - working-directory: frontend
+      - name: Match file ownership to the checkout
         run: |
-          npm ci --no-audit --no-fund
-          npx tsc -b
-          npx vitest run
-          npm run build
-      - name: E2E typecheck
+          echo "DEV_UID=$(id -u)" >> "$GITHUB_ENV"
+          echo "DEV_GID=$(id -g)" >> "$GITHUB_ENV"
+      - name: Check the profiles and start the development services
         run: |
-          npm --prefix e2e ci --no-audit --no-fund
-          ./frontend/node_modules/.bin/tsc -p e2e/tsconfig.json --noEmit
-
-  backend:
-    name: Backend (PHPUnit)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v5
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: "8.3"
-          extensions: pdo_sqlite, sqlite3, pdo_pgsql, mbstring, xml, curl, zip, intl, bcmath
-      - name: Cache Composer downloads
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/composer
-          key: composer-${{ runner.os }}-${{ hashFiles('backend/composer.lock') }}
-          restore-keys: |
-            composer-${{ runner.os }}-
-      - working-directory: backend
-        env:
-          APP_ENV: testing
-          APP_KEY: base64:dGVzdGluZ2tleXRlc3RpbmdrZXl0ZXN0aW5na2V5MTI=
-          DB_CONNECTION: sqlite
-          DB_DATABASE: ":memory:"
+          docker compose --profile '*' config --quiet
+          docker compose up -d --wait --build --wait-timeout 300
+      - name: Check API, transactions, socket relay and free driving
         run: |
-          composer install --no-interaction --prefer-dist -q
-          php artisan test
+          docker compose exec -T api bun run typecheck
+          docker compose exec -T api bun run test ./tests
+          docker compose exec -T -w /webgame-by-claude/frontend api bun tools/roam-smoke.ts
+      - name: Check the React build and simulations
+        run: |
+          docker compose exec -T web bun run build
+          docker compose exec -T web bun run test --maxWorkers=4
+      - name: Check browser test types
+        run: |
+          docker compose exec -T -w /webgame-by-claude/e2e web sh -ec '
+            bun install --frozen-lockfile --ignore-scripts
+            ../frontend/node_modules/.bin/tsc -p tsconfig.json --noEmit'
+      - name: Stop the test services
+        if: always()
+        run: docker compose down
 
   helm:
-    name: Helm chart & container scripts lint
+    name: Helm chart and container scripts
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - name: Syntax-check container shell scripts
+      - name: Check container shell scripts
         run: |
           bash -n docker/rootfs/usr/local/bin/entrypoint.sh
           bash -n docker/rootfs/usr/local/bin/backup-once.sh
-          bash -n .devcontainer/postCreateCommand.sh
+          bash -n docker/dev/check-game.sh
+          sh -n .devcontainer/connect-docker.sh
+          sh -n docker/dev/prepare-data.sh
+          sh -n docker/dev/import-reports.sh
           sh -n docker/rootfs/usr/local/bin/tts-fetch.sh
       - uses: azure/setup-helm@v4
       - run: |
