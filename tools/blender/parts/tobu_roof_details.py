@@ -89,6 +89,52 @@ def subspan(xs, a, b):
     return [a] + [x for x in xs if a+1e-6 < x < b-1e-6] + [b]
 
 
+def shoulder(mm, kind, skin, ac, metal, x, join, *, full_brow):
+    """Raised lip inset from the eave. 31607 has short curved corners.
+    The bright extrusion on 51001 turns right across the cab. Neither is
+    the narrow drip edge above the passenger doors. Section heights estimated.
+    """
+    y = RN.roof_profile_y
+    back = -9.68
+    front = join-.063 if kind == 'cab' else 9.68
+    radius = .23
+    for side in (-1, 1):
+        if full_brow:
+            # Stepped border of the central sheet and the flat beside it.
+            # A narrow seam runs against the outer lip.
+            strip(mm, skin, [(side*.955, y(.955)+.013, z) for z in (back, front)],
+                  [(side*1.018, y(1.018)+.002, z) for z in (back, front)], (0, 0, 0))
+            strip(mm, skin, [(side*.955, y(.955), z) for z in (back, front)],
+                  [(side*.955, y(.955)+.013, z) for z in (back, front)], (side, 3.4, 0))
+        end = front-radius if kind == 'cab' else front
+        ribbon(mm, metal, y, [side*(x-.032), side*(x-.012)], back, end, .003)
+        # Sweep a folded section around the forward corner, maintaining
+        # the local height of the skin on the receding side of the arc.
+        path = [(x, back, 1, 0), (x, end, 1, 0)]
+        if kind == 'cab':
+            for i in range(1, 9):
+                a = i*math.pi/16
+                u, v = math.cos(a), math.sin(a)
+                path.append((x-radius+radius*u, end+radius*v, u, v))
+            if full_brow:
+                path.extend((a, front, 0, 1) for a, h in reversed(RN._PROFILE) if a < x-radius)
+        sections = []
+        for u, z, dx, dz in path:
+            sections.append([(side*(u+d*dx), y(u+d*dx)+h, z+d*dz)
+                             for d, h in ((-.014, -.002), (-.010, .031), (.010, .031), (.023, -.002))])
+        for a, b in zip(sections, sections[1:]):
+            ref = tuple((a[0][j]+a[-1][j]+b[0][j]+b[-1][j])*.25 for j in range(3))
+            strip(mm, ac, a, b, ref)
+        if kind == 'cab' and not full_brow:
+            mm.face([mm.v(p) for p in sections[-1]], ac, ref=(side*x, 3.5, front))
+        if full_brow:
+            # Dark outlet and short seams across the trough at both ends.
+            for z, sign in ((back, 1), (front, -1)):
+                span = [side*1.068, side*1.166]
+                ribbon(mm, metal, y, span, z+sign*.092, z+sign*.193, .004)
+                ribbon(mm, metal, y, [side*1.035, side*1.198], z+sign*1.19, z+sign*1.20, .003)
+
+
 def radio(mm, ac, metal, z):
     """Short train radio on a round mounting, 31607 and 51001 viewed from above."""
     h = RN.roof_profile_y(0)
@@ -179,15 +225,23 @@ def fan(mm, mats, y, xs, z, radius, style):
     # Pressed ribs carry a darker fine mesh. In chase, the wires are only
     # a fraction of a pixel across. A bright wire against the black well
     # flickers, so keep the bright finish on the supporting frame alone.
-    for k in range(-19, 20):
-        x = k*radius/20
+    # 51001, image 45: about 30 spaces across the opening. One crossbar
+    # sits under the finer grille with a plate in the middle and two fixings.
+    if style == '50000':
+        h = y(0)-.042
+        RN.box(mm, METAL, -radius, radius, h-.02, h, z-.014, z+.014)
+        for x in (-.225, 0., .225):
+            RN.box(mm, AC, x-.014, x+.014, h, h+.007, z-.018, z+.018, skip=('-y',))
+    nx, nz = (15, 15) if style == '50000' else (20, 16)
+    for k in range(1-nx, nx):
+        x = k*radius/nx
         half = math.sqrt(radius**2-x**2)
         rib = style != '50000' and k % 7 == 0
         h = y(x)+(.001 if rib else -.006)
         RN.beam(mm, AC if rib else 'tu_light', (x, h, z-half), (x, h, z+half),
                 .022 if rib else .006, .008 if rib else .005, caps=False)
-    for k in range(-15, 16):
-        u = k*radius/16
+    for k in range(1-nz, nz):
+        u = k*radius/nz
         half = math.sqrt(radius**2-u**2)
         xx = subspan(xs, -half, half)
         rib = style != '50000' and k % 6 == 0

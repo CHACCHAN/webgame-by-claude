@@ -1,6 +1,6 @@
 """
 Roof equipment of the Tobu 30000 series (Tojo Line sets): three air conditioners per car, the cab roof's train-radio
-antenna and signal-flare post, the pantographs of the M1 car (モハ32600) and their gear. A part module for the Blender
+antenna, the pantographs of the M1 car (モハ32600) and their gear. A part module for the Blender
 model (train_kit.Part, the game's car frame, material prefix `tr_`).
 
   add_materials(m), set_roof_profile(half)
@@ -153,8 +153,8 @@ def _ribs(mm, kind, positions):
         if kind == 'cab':
             if abs(x) < .43:
                 stops.append(cut[3])
-            if abs(j) <= 4:
-                stops.append((8.35, 9.5))
+            if abs(j) <= 5:
+                stops.append((8.54, 9.5))
         elif abs(x) < .84:
             stops.extend([(-8.95, -6.22), (6.22, 8.95)])
         for a, b in stops:
@@ -181,7 +181,7 @@ def cab_roof(part):
         mm.face([mm.v((side*.42, y, z)) for z, y in profile], AC, ref=(0, 3.7, -7.7))
         for z in (-8.56, -7.66, -6.77):
             RN.box(mm, METAL, *sorted((side*.417, side*.43)), 3.68, 3.745, z-.013, z+.013)
-    D.radio(mm, AC, METAL, 9.12)
+    D.radio(mm, AC, METAL, 9.195)
     return mm.tris
 
 
@@ -194,6 +194,7 @@ def roof(part, kind, nose=1):
     else:
         positions = ((4.85, -nose), (0, nose), (-4.85, nose))
     D.end_flashing(mm, 'tb_roof', kind, .066)
+    D.shoulder(mm, kind, 'tb_roof', AC, METAL, 1.258, 9.4, full_brow=False)
     _ribs(mm, kind, positions)
     for zc, slots in positions:
         air_conditioner(part, zc, slots)

@@ -225,6 +225,7 @@ def roof(part, kind, style='50000'):
     _central_ac(mm, style)
     if style == '50000':
         D.end_flashing(mm, 't5_roof', kind, .083)
+        D.shoulder(mm, kind, 't5_roof', AC, METAL, 1.21, join, full_brow=True)
         _ventilator(mm)
         if kind == 'cab':
             _end_cover(mm)
