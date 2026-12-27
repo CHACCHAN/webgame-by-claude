@@ -44,7 +44,11 @@ python3 sheet.py "$out"
 
 ## ゲームでの確認
 
-同じディレクトリで上の `gate` と `out` を使う。配信版の山手線と京急を読み込む。
+同じディレクトリで上の `gate` と `out` を使う。既定は配信版の山手線と京急、Ultra。
+出力先の後に系列の ID を空白区切りで指定できる（例 `tobu30000 tobu50000`）。
+`SWIFTSHADER=1 QUALITY=medium` なら実GPUのない環境で Chromium の WebGL 2 を使う。
+撮影時は描画バッファが1920×1080であること、指定した配信用 GLB の応答と、走行距離・急曲線での車体の角度を確認する。
+ソフト描画での検証例は[東武の記録](../tobu/README.md)を参照。以下の `road_sheet.py` は既定の2系列専用。
 
 ```bash
 "$gate" gpu node game.cjs "$out/road"

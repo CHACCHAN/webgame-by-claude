@@ -1,5 +1,6 @@
 // In-game inspection of the delivery roofs at 1920x1080. Run with tools/gate/run.sh gpu.
 // Fixed physics steps between samples, as in frontend/tools/train-poses.cjs.
+// node game.cjs <output directory> [train id ...]. SWIFTSHADER=1 selects WebGL 2 in software.
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '../../../../frontend');
@@ -52,10 +53,16 @@ function capturePose(view) {
     g.camera.fov = 360 / Math.PI * Math.atan(36 * 9 / 16 / (2 * (joint ? 26 : 37)));
     g.camera.updateProjectionMatrix();
   }
-  return { pos: pos.toArray(), turn, s: g.player.proj.s, backend: g.renderer.backend.constructor.name };
+  const { width, height } = g.renderer.domElement;
+  return { pos: pos.toArray(), turn, s: g.player.proj.s, backend: g.renderer.backend.constructor.name, width, height };
 }
 
-async function run(out) {
+async function run(out, ids) {
+  const software = process.env.SWIFTSHADER === '1';
+  const quality = process.env.QUALITY || 'ultra';
+  if (!out) throw Error('Usage: node game.cjs <output directory> [train id ...]');
+  if (!ids.length) ids = ['e235', 'keikyu1000'];
+  if (!ids.every(id => /^[a-z][a-z0-9]+$/.test(id))) throw Error('Expected train ids');
   fs.mkdirSync(out, { recursive: true });
   process.env.API_PROXY = 'http://127.0.0.1:9';
   const { createServer } = await import(lib.resolve('vite'));
@@ -68,25 +75,33 @@ async function run(out) {
   const fail = msg => { console.error(String(msg).slice(0, 400)); process.exitCode = 1; };
   try {
     await server.listen();
-    browser = await chromium.launch({ executablePath, headless: true, args: [
+    const args = software ? [
+      '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage',
+    ] : [
       '--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU',
-    ] });
+    ];
+    browser = await chromium.launch({
+      executablePath: software ? chromium.executablePath() : executablePath, headless: true, args,
+    });
     const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
     const loaded = new Set();
+    require(path.join(root, 'tools/asset-errors.cjs'))(page, fail);
     page.on('response', r => { if (r.ok()) loaded.add(new URL(r.url()).pathname); });
     await page.route(u => /^\/(api|app|tts)\//.test(u.pathname), r => r.abort());
     page.on('pageerror', fail);
     page.on('console', m => {
-      if (/validation error|invalid (shader|pipeline)|pipeline creation failed|THREE\.(TSL|WebGPU)/i.test(m.text())) fail(m.text());
+      if (/net::ERR_FAILED|Failed to load resource/.test(m.text())) return; // blocked API
+      if (m.type() === 'error' || /validation error|invalid (shader|pipeline)|pipeline creation failed|THREE\.(TSL|WebGPU)/i.test(m.text())) fail(m.text());
     });
-    await page.addInitScript(() => localStorage.setItem('touge-settings', JSON.stringify({ state: {
-      quality: 'ultra', resolutionScale: 1, timeOfDay: 'dawn', masterVolume: 0, musicVolume: 0,
+    await page.addInitScript(quality => localStorage.setItem('touge-settings', JSON.stringify({ state: {
+      quality, resolutionScale: 1, timeOfDay: 'dawn', masterVolume: 0, musicVolume: 0,
       sfxVolume: 0, courseId: 'kirifuri-lakeside', controlsGuide: false, cornerGuide: false, showFps: false,
-    }, version: 1 })));
-    await page.goto('http://127.0.0.1:' + server.httpServer.address().port);
+    }, version: 1 })), quality);
+    console.log('Roof inspection', quality, software ? 'SwiftShader' : 'GPU', ids.join(', '));
+    await page.goto('http://127.0.0.1:' + server.httpServer.address().port + (software ? '/?webgl=1' : '/'));
     await page.waitForFunction(() => window.__game?.phase === 'attract', null, { timeout: 240000 });
     await page.addStyleTag({ content: '.overlay,.hud,.touch-controls,.grains,.fs-toggle{display:none!important}' });
-    for (const id of ['e235', 'keikyu1000']) {
+    for (const id of ids) {
       await page.evaluate(carId => {
         const g = window.__game;
         delete g.update;
@@ -107,10 +122,11 @@ async function run(out) {
         const state = await page.evaluate(capturePose, view);
         if (view === 'road') start = state.pos;
         const moved = Math.hypot(...state.pos.map((v, i) => v - start[i]));
-        console.log(id, view, state.backend, 's', state.s, 'angle', state.turn, 'moved', moved);
+        console.log(id, view, state.backend, state.width, state.height, 's', state.s, 'angle', state.turn, 'moved', moved);
+        if (state.width !== 1920 || state.height !== 1080) fail('Unexpected drawing buffer size');
         if (view === '9' && !(moved > 8)) fail('Train did not move far enough');
         if (view === 'curve' && !(state.turn > 5)) fail('Consist did not bend');
-        await page.evaluate(async () => { for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame); });
+        await page.evaluate(async n => { for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame); }, software ? 3 : 6);
         await page.screenshot({ path: path.join(out, id + '-' + view + '.png') });
       }
     }
@@ -119,4 +135,4 @@ async function run(out) {
     await server.close();
   }
 }
-run(process.argv[2]).catch(e => { console.error(e); process.exitCode = 1; });
+run(process.argv[2], process.argv.slice(3)).catch(e => { console.error(e); process.exitCode = 1; });
