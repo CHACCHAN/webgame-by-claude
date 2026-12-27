@@ -498,7 +498,8 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
 
   // ---- the surface's small shape: the aggregate, flattened by paint and tar (the water's own shape is the film's)
   const bump = float(1).sub(max(max(paint.mul(0.6), tar.mul(0.8)), heap ? leaf.sub(heap).max(0).mul(0.8) : leaf.mul(0.8))).mul(mix(float(1), float(0.7), fresh)) as Float;
-  const nt = (laid ? vec3(0, 0, 1) : (texture(layerTexture(detail ? 'asphalt_normal' : 'asphalt_n'), tile) as unknown as Vec4).xyz) as unknown as Vec3;
+  // Read xy and z from the sample itself. Tint in Chromium 153 rejects the nested WGSL swizzle .xyz.xy.
+  const nt = (laid ? vec4(0, 0, 1, 1) : texture(layerTexture(detail ? 'asphalt_normal' : 'asphalt_n'), tile)) as unknown as Vec4;
   const slope = laid ? laid.slope : nt.xy.mul(2).sub(1);
   const rock = (scan ? scan.slope(slope) : slope).mul(bump).mul(laid ? float(1.17) : wear.mul(0.46).add(0.94));
   const grain = (rim ? rock.add(rim) : rock) as Vec2;

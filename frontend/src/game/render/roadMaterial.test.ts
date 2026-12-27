@@ -32,10 +32,16 @@ function build(look: RoadLook, gl: boolean, detail: 0 | 3 = 3) {
   const reads = [...builder.fragmentShader.matchAll(/\b(?:textureSample|texture)\(\s*(\w+),/g)]
     .map(([, name]) => builder.uniforms.fragment.find(u => u.name === name)?.node.value);
   const samples = Array.from(builder.nodes).filter((n): n is TextureNode => n instanceof TextureNode);
-  return { reads, samples, material, nodes: builder.nodes };
+  return { reads, samples, material, nodes: builder.nodes, shader: builder.fragmentShader };
 }
 
 describe('asphalt sampling', () => {
+  it('reads normal components directly in WGSL, including the packed low setting', () => {
+    for (const detail of [0, 3] as const) {
+      const { shader } = build({ markings: 'touge' }, false, detail);
+      expect(shader.match(/\.[xyzw]{2,4}\.[xyzw]{1,4}\b/g)).toBeNull();
+    }
+  });
   for (const gl of [false, true]) {
     it(`uses the packed scan without another water layer on low in ${gl ? 'GLSL' : 'WGSL'}`, () => {
       const { reads, material } = build({ markings: 'touge', roofs: [[2250, 2350]] }, gl, 0);

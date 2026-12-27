@@ -5044,3 +5044,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - Compose の e2e、gpu、models は通常の up から除外。ブラウザ試験はループバックだけの Bun API と毎回異なる PostgreSQL DB を使う。成果物は .devcontainer/data/browser。Playwright 専用イメージに Node と Chromium、models に従来の Blender 5.2.3 と Python 画像処理・ffmpeg を配置。通常の開発にこれらは不要。
 - イメージをビルド。GPU のみ /dev/dri を渡し、RX 5700 XT の WebGL 2 と WebGPU を UID 1000 で確認。公式チェックサム一致、Blender の Python、PIL、NumPy、OpenCV、ffmpeg、glTF-Transform を起動した。初回の 31 件の E2E は進行中で、Chromium 153 で道路の WGSL エラーを発見。修正・再試験は別記。
+
+## 2026-12-27　Astra　Chromium 153 の舗装を復旧
+
+- 新しい GPU コンテナの低画質で道路が Tint IR のコンパイルエラー。実 WGSL で同じ変数の .xyz.xy と .xyz.z を採取、三次元への切り詰めを省き元のテクスチャから直接 xy と z を参照。色、照明、テクスチャ読み取り回数は維持。
+- 生成ソースの回帰テストで修正前に両式を検出、修正後に GLSL/WGSL の 5 件・型とビルド緑。実機 RX 5700 XT の低画質 WebGPU で車・E235・E5 のガレージ、レース、再開、別コース、ライバル、タイトルまで gpu-errors 0 件。夜のレース画像も実見した。修正前の E2E は継続中、全件再検査はこの後。
