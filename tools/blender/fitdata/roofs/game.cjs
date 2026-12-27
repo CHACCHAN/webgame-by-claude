@@ -58,16 +58,37 @@ function capturePose(view) {
   return { pos: pos.toArray(), turn, s: g.player.proj.s, backend: g.renderer.backend.constructor.name, width, height };
 }
 
-function stillCamera(expected) {
+async function followCab({ from, at }) {
+  const g = window.__game, camera = g.camera, V = camera.position.constructor;
+  const cars = g.player.visual.rig.train.cars;
+  function point([kind, car, x, y, z]) {
+    if (kind !== 't') throw Error('Expected a carriage-local point');
+    return cars[car].localToWorld(new V(x, y, z));
+  }
+  // The visual can move a few mm just after pausing. Re-evaluate both
+  // points after that update, immediately before Game applies its spy.
+  g.chase.update = () => {
+    g.spy = { from: point(from), at: point(at) };
+    camera.up.set(0, 1, 0).transformDirection(cars[0].matrixWorld);
+  };
+  g.chase.update();
+  for (let i=0; i<4; i++) await new Promise(requestAnimationFrame);
+}
+
+function stillCamera({ from, at, matrix: expected }) {
   const g = window.__game, camera = g.camera, cab = g.player.visual.rig.train.cars[0];
   camera.updateMatrixWorld();
+  // Check the requested local points, independent of the world-space spy.
+  const local = cab.worldToLocal(camera.position.clone());
+  const target = cab.worldToLocal(g.spy.at.clone());
+  const up = camera.up.clone().set(0, 1, 0).transformDirection(cab.matrixWorld);
   const aim = g.spy.at.clone().project(camera);
-  // Camera position and up are measured in the car's frame, so all four
-  // views use the same lens even if the train is tilted on its springs.
   const matrix = camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse)
     .multiply(cab.matrixWorld).toArray();
-  if (!matrix.every(Number.isFinite) || !(camera.position.distanceTo(g.spy.from) < .001) ||
-      !(Math.hypot(aim.x, aim.y) < .001) || camera.fov !== 66)
+  if (!matrix.every(Number.isFinite) || camera.fov !== 66 ||
+      from[1] !== 0 || at[1] !== 0 || !(local.distanceTo(local.clone().fromArray(from, 2)) < 1e-6) ||
+      !(target.distanceTo(target.clone().fromArray(at, 2)) < 1e-6) ||
+      !(camera.up.distanceTo(up) < 1e-6) || !(Math.hypot(aim.x, aim.y) < 1e-6))
     throw Error('Inspection camera missed its target or changed lens');
   if (expected && matrix.some((x, i) => Math.abs(x - expected[i]) > 1e-6))
     throw Error('Inspection camera moved during capture');
@@ -92,21 +113,11 @@ async function stills(page, out, id, software) {
   if (!audit.ok) throw Error('Wrong train, sign or drawing buffer: '+id);
   const cameras = {};
   for (const [name, from, at] of require('./views.json')) {
-    await page.evaluate(async ([from, at]) => {
-      const g = window.__game, V = g.camera.position.constructor;
-      const cars = g.player.visual.rig.train.cars;
-      function point([kind, car, x, y, z]) {
-        if (kind !== 't') throw Error('Expected a carriage-local point');
-        return cars[car].localToWorld(new V(x, y, z));
-      }
-      g.spy = { from: point(from), at: point(at) };
-      g.camera.up.set(0, 1, 0).transformDirection(cars[0].matrixWorld);
-      for (let i=0; i<4; i++) await new Promise(requestAnimationFrame);
-    }, [from, at]);
-    cameras[name] = await page.evaluate(stillCamera);
+    await page.evaluate(followCab, { from, at });
+    cameras[name] = await page.evaluate(stillCamera, { from, at });
     const file = path.join(dir, 'edwards-dawn-'+name+'.jpg');
     await page.screenshot({ path:file, type:'jpeg', quality:95, timeout:software ? 180000 : 30000 });
-    await page.evaluate(stillCamera, cameras[name].matrix);
+    await page.evaluate(stillCamera, { from, at, matrix:cameras[name].matrix });
     console.log(file);
   }
   fs.writeFileSync(path.join(dir, 'edwards-dawn.json'), JSON.stringify({ id, cameras }, null, 2)+'\n');
