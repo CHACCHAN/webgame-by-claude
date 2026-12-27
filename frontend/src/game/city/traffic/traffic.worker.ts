@@ -2,6 +2,7 @@
 // (`schedule.ts`) and fetches the sheets whose painted lines say where the lanes lie. What it says about a place is the
 // same on every machine; `TownLife.ts` only tells it where the player is and what time it is.
 import { SHEET, decodeRoads, decodeSheet, type Roads, type Sheet } from '../format';
+import { withStations } from '../stations';
 import stops from './busStops.json';
 import { LevelCrossings, cut, type Crossing } from './crossings';
 import { park, rank, strips, type Strip } from './parking';
@@ -23,7 +24,7 @@ export interface Open {
   /** the level crossings that shut for their trains: those streets are driven (empty: they are not, `rails`) */
   crossings: Crossing[];
   /** quarters that live by night; whether taxis wait at their kerbs (`rank`) */
-  nights: { x: number; z: number; r: number }[];
+  nights: { x: number; z: number; r: number; avenues?: number }[];
   ranks: boolean;
   /** people walk in the town: whoever turns off at a signal lets them over first (`WebOptions.walkers`) */
   walkers: boolean;
@@ -91,7 +92,7 @@ function load() {
     wants.sort((a, b) => away(b) - away(a));
     const name = wants.pop()!;
     loads++;
-    bytes(`${name}.bin`).then(decodeSheet).then((s) => {
+    bytes(`${name}.bin`).then(decodeSheet).then(withStations).then((s) => {
       marks.add(name, s);
       if (!laid.has(name)) bare.set(name, s);
       // (the furthest goes)

@@ -6,7 +6,7 @@ import { AT, KINDS, PUT, THING, WHEN, type ThingName } from './kinds';
 import type { AudioEngine } from '../../audio/AudioEngine';
 import { Knocks } from './knocks';
 import { CELL, LOOKS_OF } from './looks';
-import { REACH, type Pieces, type ThingFiles } from './shapes';
+import { MOST_PIECES, REACH, type Pieces, type ThingFiles } from './shapes';
 import { Shoves, type Around } from './Shoves';
 import type { LampField } from '../../render/lampField';
 import { LOOK, MOST_THINGS, MOVE, REC, ROOM, ThingsView, darkness } from './ThingsView';
@@ -28,6 +28,8 @@ const UNDER: Record<ThingName, readonly [number, number, number, number, number]
   bicycle: [0.05, 0.76, 0.6, 0.85, 0.4], mama: [0.08, 0.78, 0.7, 0.95, 0.55], board: [0.2, 0.22, 0.45, 0.85, 0.85], poster: [0.29, 0.26, 0.4, 1.1, 0.85], lit: [0.2, 0.14, 0.7, 1.35, 0.6], flag: [0.18, 0.18, 0.95, 0.26, 0.95],
   pot: [0.12, 0.12, 0.95, 0.5, 0.75], tall: [0.15, 0.15, 1, 1.25, 0.6], planter: [0.31, 0.11, 0.95, 0.38, 0.9], crate: [0.22, 0.18, 1, 0.31, 1], keg: [0.115, 0.115, 1, 0.46, 1], bucket: [0.2, 0.2, 0.95, 0.62, 1], sack: [0.19, 0.16, 1, 0.34, 0.95],
   net: [0.95, 0.44, 0.95, 0.45, 0.95], box: [0.27, 0.17, 0.95, 0.2, 1], cone: [0.18, 0.18, 0.95, 0.55, 0.65], bar: [0, 0, 0, 0, 0], post: [0.09, 0.09, 0.9, 0.75, 0.7], umbrellas: [0.25, 0.17, 0.5, 0.75, 0.5], bin: [0.18, 0.18, 1, 1, 1], carton: [0.3, 0.22, 0.95, 0.2, 1],
+  scooter: [0.17, 0.74, 0.85, 0.75, 0.8], case: [0.2, 0.16, 1, 0.3, 1], tray: [0.26, 0.18, 1, 0.32, 0.95], dolly: [0.22, 0.36, 0.75, 0.2, 0.9], cage: [0.38, 0.53, 0.85, 1.4, 0.75], mop: [0.26, 0.12, 0.4, 0.5, 0.25], pail: [0.11, 0.11, 0.95, 0.25, 1], hose: [0.24, 0.2, 0.8, 0.06, 0.8],
+  stool: [0.13, 0.13, 0.55, 0.45, 0.6], table: [0.19, 0.19, 0.8, 0.7, 0.55], gas: [0.17, 0.17, 1, 1.2, 1], gacha: [0.14, 0.17, 1, 1.12, 1], wagon: [0.43, 0.28, 0.6, 0.85, 0.8], rail: [0.56, 0.2, 0.4, 1.35, 0.7], menu: [0.18, 0.18, 0.85, 1.25, 0.5], ash: [0.115, 0.115, 1, 0.66, 1], horse: [0.52, 0.2, 0.35, 0.7, 0.4], litter: [0, 0, 0, 0, 0],
 };
 const DARK = (Object.keys(THING) as ThingName[]).map((k) => UNDER[k]);
 
@@ -141,6 +143,8 @@ export class Things {
         break;
       }
       (this.home[s] = tile), (this.item[s] = i), this.stand(s), mine.push(s);
+      // (what lies flat is in nobody's way: `near` does not know it)
+      if (KINDS[list[i + AT.kind]].flat) continue;
       const c = Math.min(CELLS - 1, Math.floor(list[i + AT.z] / SQUARE)) * CELLS + Math.min(CELLS - 1, Math.floor(list[i + AT.x] / SQUARE));
       (this.next[s] = tile.heads[c]), (tile.heads[c] = s);
     }
@@ -161,7 +165,7 @@ export class Things {
     for (const tile of this.tiles.values()) if (tile.mine && here.has(square(tile.t.x, tile.t.z))) this.giveWay(tile);
   }
   private giveWay({ t, mine }: Strewn) {
-    if (this.cars.has(square(t.x, t.z))) for (const s of mine!) if (!this.off[s] && this.inCar(s)) this.off[s] = OFF.gone;
+    if (this.cars.has(square(t.x, t.z))) for (const s of mine!) if (!this.off[s] && !KINDS[this.kind[s]].flat && this.inCar(s)) this.off[s] = OFF.gone;
   }
   /** where the town puts it stands one of the town's own cars */
   private inCar(s: number) {
@@ -347,7 +351,7 @@ export class Things {
         if (!now) close++;
         solid.add(s, of[now].solid);
         if (of[now].thin.length) thin.add(s, of[now].thin);
-        if (this.dark[s] && d < end * 0.62 && under.n < under.most) under.picks[under.n++] = (patch[s] || s) * 4096;
+        if (this.dark[s] && d < end * 0.62 && under.n < under.most) under.picks[under.n++] = (patch[s] || s) * MOST_PIECES;
       }
     }
     (count.tiles = tiles), (count.there = there), (count.shown = shown), (count.near = close), (count.solid = solid.n), (count.thin = thin.n), (count.cast = casters?.n ?? 0);

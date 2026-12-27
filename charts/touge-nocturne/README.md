@@ -12,13 +12,13 @@ TOUGE NOCTURNE（朧峠）を k3s クラスタへ **モジュラモノリス（1
 
 | リソース | 用途 | 切替フラグ |
 |---|---|---|
-| `Deployment` (`touge-nocturne`) | アプリ本体（nginx `:8000` + PHP-FPM 8.3 + Laravel Reverb、非 root UID 33、`replicas: 1` / `Recreate`、`livenessProbe: /up`）＋初回のみ `tts-fetch` initContainer | 常時作成 |
+| `Deployment` (`touge-nocturne`) | アプリ本体（nginx `:8000` + Bun 上の Hono API と WebSocket、非 root UID 33、`replicas: 1` / `Recreate`、`livenessProbe: /up`）＋初回のみ `tts-fetch` initContainer | 常時作成 |
 | `Service` (`touge-nocturne`) | ClusterIP `:80` → `targetPort: http (8000)`（クラスタ内 `cloudflared` の転送先） | 常時作成 |
 | `StatefulSet` + `Service` (`*-db`) | PostgreSQL 16（非 root UID 70）+ PVC (`pgdata`) | `postgresql.enabled`（既定 `true`） |
 | `CronJob` (`*-backup`) | 日次 `pg_dump` + AI 窓口レポート退避（31 日ローテーション、非 root UID 33） | `backup.enabled`（既定 `true`） |
 | `PersistentVolumeClaim` | `tts` / `desk` / `keys` / `backups`（`desk`/`keys`/`backups` は既定 `helm.sh/resource-policy: keep`） | 各 `enabled` |
 | `NetworkPolicy` | PostgreSQL `:5432` を app / backup Pod のみに制限、backup Ingress 遮断、app 通信制御 | `networkPolicy.enabled`（既定 `true`） |
-| `Secret` (`*-secret`) | アプリ・DB・Reverb・LLM・Authentik 秘密情報（`dbPassword` 空時は既存値維持またはランダム生成） | `secrets.existingSecret` 指定時は作成しない |
+| `Secret` (`*-secret`) | DB・リアルタイム通信・LLM・Authentik 秘密情報（`dbPassword` 空時は既存値維持またはランダム生成） | `secrets.existingSecret` 指定時は作成しない |
 | `Ingress` | 任意の Ingress | `ingress.enabled`（既定 `false`） |
 
 ---
@@ -47,10 +47,9 @@ metadata:
 type: Opaque
 stringData:
   DB_PASSWORD: "<strong-db-password>"
-  # 以下 3 つを固定しておくと再デプロイ後もオンライン部屋やセッションが途切れません
-  APP_KEY: "base64:<openssl rand -base64 32>"
-  REVERB_APP_KEY: "<openssl rand -hex 16>"
-  REVERB_APP_SECRET: "<openssl rand -hex 32>"
+  # ソケット接続の公開識別子と署名用の秘密鍵。再起動時には再接続が必要です。
+  REALTIME_KEY: "<openssl rand -hex 16>"
+  REALTIME_SECRET: "<openssl rand -hex 32>"
   # 任意: ライバル LLM / AI 窓口（空なら内蔵セリフ・レポート送信のみで動作）
   LLM_API_URL: ""
   LLM_API_KEY: ""
@@ -112,6 +111,12 @@ http://touge-nocturne.touge.svc.cluster.local:80
 
 ---
 
+### 3.9 への更新
+
+実行中の WebSocket は Pod の切り替え時に切断されます。接続先はこれまで通り `/app/`、API は `/api/`。DB と窓口・鍵・音声の PVC は同じ場所です。PostgreSQL が空なら初期化します。旧版の全移行が済んだ DB はスキーマを照合し、合致した場合に限り既存テーブルを初回移行済みとして扱います。差異があれば自動修正せず停止します。
+
+既存 Secret の `REVERB_APP_KEY`、`REVERB_APP_SECRET` を読み取れます。チャート管理なら旧 `secrets.reverbAppKey`、`secrets.reverbAppSecret` も有効です。旧 `app.startReverb` は明示されていれば優先します。値を移す際は `app.realtimeEnabled` に統一してください。ログイン先を固定する場合は `AUTHENTIK_REDIRECT_URI` を設定し、未設定なら元のリクエストの origin を使います。
+
 ## 4. デプロイ後の確認＆ロールバック
 
 ```bash
@@ -123,11 +128,11 @@ kubectl -n touge exec deploy/touge-nocturne -- curl -sf http://127.0.0.1:8000/ap
 kubectl -n touge exec deploy/touge-nocturne -- curl -sf http://127.0.0.1:8000/api/content | head -c 300
 kubectl -n touge exec deploy/touge-nocturne -- curl -sf -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/api/tracks/oboro-downhill/leaderboard
 
-# LLM ゲートウェイ確認（設定している場合）
-kubectl -n touge exec deploy/touge-nocturne -- php /var/www/backend/artisan llm:check
+# LLM ゲートウェイ確認（任意。実際に外部へ送信・課金される場合あり）
+kubectl -n touge exec deploy/touge-nocturne -- bun run llm:check
 ```
 
-問題が出た場合は即座に直前のリビジョンへ戻せます：
+Helm のロールバックは DB を復元しません。移行前にバックアップを確保し、必要な場合は復元手順も確認してください。
 
 ```bash
 helm -n touge history touge-nocturne
@@ -146,8 +151,8 @@ helm -n touge rollback touge-nocturne <REVISION>
 | `service.type` / `service.port` | `ClusterIP` / `80` | アプリ Service 設定（コンテナ `:8000` へ転送） |
 | `ingress.enabled` | `false` | Ingress を使う場合のみ `true` |
 | `realIpFrom` | `"10.42.0.0/16"` | `CF-Connecting-IP` を信頼する CIDR |
-| `app.url` | `"http://localhost"` | 公開 URL（`https://...`） |
-| `app.startReverb` | `true` | オンライン対戦 WebSocket サーバー起動 |
+| `app.runMigrations` | `true` | 起動時に Prisma の移行とシード |
+| `app.realtimeEnabled` | `true` | オンライン対戦 WebSocket サーバー起動 |
 | `app.deskEnabled` | `true` | About → AI 窓口の有効化 |
 | `secrets.existingSecret` | `""` | 既存 Secret 名（指定時はチャート側 Secret 未作成） |
 | `podSecurityContext` / `securityContext` | UID/GID `33` / 非 root | `fsGroup: 33` + `OnRootMismatch`、全 Capability 剥奪 |

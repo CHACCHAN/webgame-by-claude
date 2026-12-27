@@ -37,8 +37,12 @@ const HURRY = 6;
 const PATIENT = 0.45, TOES = 1, REACH = 9;
 /** m/s²: what a bus brakes with for a stop, and what it would have to for one it lets pass; s more that it stands there at most */
 const SOFT = 1.3, HARD = 2.2, MORE = 7;
-/** vehicles a kilometre of lane, by ROAD (`like`: a wide street of the third class is as full as one of the next): how a big evening looks */
-const CROWD = [0, 0, 1, 3.5, 7, 10, 10, 9];
+/**
+ * vehicles a kilometre of lane, by ROAD (`like`: a wide street of the third class is as full as one of the next). A count at the big crossings by day
+ * finds one every fifty metres of a lane, those at the lights included, and some 15 km/h on average, day and evening alike; half as many (until
+ * 12-26) left the avenues empty between two greens.
+ */
+const CROWD = [0, 0, 1.6, 6.5, 13, 18, 19, 13];
 
 /** what a truck or a bus keeps to */
 export interface Heavy {

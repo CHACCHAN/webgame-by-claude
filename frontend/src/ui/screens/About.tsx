@@ -217,7 +217,7 @@ const TECH: [string, string, ReactNode][] = [
   ['PHYSICS', '物理', `Rapier の剛体と衝突判定の上に、自前の車両シミュレーションを載せています。毎秒 ${PHYSICS_HZ} 回の固定ステップで計算し、描画はその間を補間します。タイムの計測も同じ刻みです。`],
   ['MODELS', '3D モデル', '車・バイク・電車・沿道の構造物・草木は、すべて Blender の Python スクリプトから作った自作モデルです。地形と道路はコースの設計から計算で作っています。'],
   ['SOUND', 'サウンド', 'エンジン、タイヤ、風、電車の走行音は WebAudio による合成で、録音は使っていません。電車のインバータ音は VVVF Simulator の計算を移植したものです。'],
-  ['NETWORK', 'サーバー・通信', 'Laravel 13 の JSON API と、Laravel Reverb（WebSocket）。オンライン対戦では車両の状態を毎秒 30 回送り合い、相手の車を「いま居る位置」に描きます。'],
+  ['NETWORK', 'サーバー・通信', 'Bun で動く Hono の JSON API と WebSocket。データは Prisma を介して PostgreSQL に保存します。オンライン対戦では車両の状態を毎秒 30 回送り合い、相手の車を「いま居る位置」に描きます。'],
   ['AI', '言語モデルと音声', 'ライバルのセリフと駆け引き（進路をふさぐ・クラクション）、そしてこの窓口は、ゲームのサーバーを通して言語モデルに尋ねています。運転そのものは任せていません。ライバルの声は音声合成モデル Supertonic 3 を、ブラウザの WebGPU の上で動かしています。'],
   ['INTERFACE', '画面', 'React 19 と zustand。レース中の表示は、毎フレーム、ゲームの状態を直接読んで描いています。'],
 ];
@@ -317,7 +317,7 @@ function CreditsSection() {
         </div>
         <div>
           <dt><small>LIBRARIES</small>ライブラリ</dt>
-          <dd>three.js、React、zustand、meshoptimizer、pusher-js、@pmndrs/upscaler（AMD FidelityFX を元にしたもの）、ONNX Runtime、Laravel、Laravel Reverb（MIT）、Rapier（Apache-2.0）。フォントは Saira、Zen Kaku Gothic New、しっぽり明朝（OFL）。<Out href="/licenses.txt">ライセンスの全文</Out></dd>
+          <dd>three.js、React、zustand、meshoptimizer、pusher-js、@pmndrs/upscaler（AMD FidelityFX を元にしたもの）、ONNX Runtime（MIT）、Rapier（Apache-2.0）。フォントは Saira、Zen Kaku Gothic New、しっぽり明朝（OFL）。<Out href="/licenses.txt">ライセンスの全文</Out></dd>
         </div>
         <div>
           <dt><small>NAMES</small>名称について</dt>

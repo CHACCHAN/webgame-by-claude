@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { Fn, attribute, float, fwidth, length, materialColor, materialEmissive, max, min, mix, smoothstep, uniform, uv, vec2, vec3 } from 'three/tsl';
+import { Fn, attribute, exp, float, fract, fwidth, length, materialColor, materialEmissive, max, min, mix, modelScale, positionLocal, smoothstep, uniform, uv, vec2, vec3 } from 'three/tsl';
+import { blankLike, sameSurroundings } from './carSurface';
+import { diodes, redGlow } from './lampGlass';
 import { retroreflective } from './retroreflect';
 import { plainValue } from './ownRefresh';
 
@@ -129,7 +130,14 @@ const dark = new THREE.Vector3();
 const switches = plainValue(uniform(dark)).onObjectUpdate(({ object }) => (object?.userData.rearLights as THREE.Vector3 | undefined) ?? dark);
 const functions = attribute('optics', 'vec4');
 const redReturn = functions.g.mul(0.38);
-const highStop = vec3(5.5, 0.047, 0.018).mul(switches.y);
+/** The stop lamp behind the rear window: a row of diodes 11 mm apart in a red channel; from afar one even bar. */
+const highStop = Fn(() => {
+  const x = positionLocal.x.mul(modelScale.x).div(0.011), wide = fwidth(x);
+  // (a square is a product: `pow` of a negative number is not a number)
+  const off = fract(x).sub(0.5).div(0.2), diode = exp(off.mul(off).negate()).div(0.354);
+  const light = mix(diode.mul(0.75).add(0.25), 1, smoothstep(0.3, 0.8, wide));
+  return diodes(light).mul(switches.y);
+})();
 const lensLight = Fn(() => {
   const clear = materialColor.rgb.mul(0.87).add(0.13);
   // The fourth channel is unused on trim with real plates. Reserve 0
@@ -160,7 +168,7 @@ const combined = Fn(() => {
   const white = smoothstep(0.006, 0.023, near).oneMinus().mul(switches.x);
   const color = materialColor.rgb;
   const red = smoothstep(0.03, 0.13, color.r.sub(max(color.g, color.b)));
-  return materialEmissive.mul(red).add(vec3(7.5, 7, 5.8).mul(white));
+  return redGlow(materialEmissive.mul(red)).add(vec3(7.5, 7, 5.8).mul(white));
 })();
 
 // The centre of the SU7 light guide stays at the position-light level. Only
@@ -168,15 +176,15 @@ const combined = Fn(() => {
 const arcs = Fn(() => {
   const lobe = smoothstep(0.241, 0.258, uv().x.sub(0.5).abs());
   const level = mix(float(TAIL_LEVEL.day), TAIL_LEVEL.night, switches.z).div(TAIL_LEVEL.brake);
-  return materialEmissive.mul(mix(float(1), level, switches.y.mul(lobe.oneMinus())));
+  return redGlow(materialEmissive.mul(mix(float(1), level, switches.y.mul(lobe.oneMinus()))), true);
 })();
 
 // The Cybertruck's lens (cybertruck.py `lamps`) has a smoked, darker band on either side
-// of the central stop light. Equalise the bar when lit. Under braking the
+// of the central stop light. Lit, the bar is even (`lens_glow.py`). Under braking the
 // two corner units (u > 0.5) and the central third light remain on.
 const truckBar = Fn(() => {
   const band = smoothstep(0.101, 0.105, uv().x.sub(0.25).abs()).mul(smoothstep(0.496, 0.5, uv().x).oneMinus());
-  return materialEmissive.mul(mix(float(1), switches.y.oneMinus().mul(2.92), band));
+  return redGlow(materialEmissive.mul(mix(float(1), switches.y.oneMinus(), band)), true);
 })();
 
 export function wireOptics(mesh: THREE.Mesh, id: string, state: THREE.Vector3) {
@@ -187,8 +195,9 @@ export function wireOptics(mesh: THREE.Mesh, id: string, state: THREE.Vector3) {
     : source.name === 'lightstrip' && id === 'u9' ? highStop : null;
   if (source.name === 'plate' && !mesh.geometry.hasAttribute('optics')) retroreflective(source, 'sheet');
   if (!mesh.geometry.hasAttribute('optics') && !lamp) return;
-  const mat = new MeshStandardNodeMaterial();
+  const mat = blankLike(source);
   THREE.MeshStandardMaterial.prototype.copy.call(mat, source);
+  sameSurroundings(mat, source);
   mesh.userData.rearLights = state;
   if (lamp) mat.emissiveNode = lamp;
   else if (source.name === 'plate') {

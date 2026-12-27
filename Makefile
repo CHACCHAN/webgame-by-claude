@@ -1,34 +1,41 @@
-.PHONY: help check test test-frontend test-backend typecheck build dev-backend dev-reverb dev-frontend
+.PHONY: help up down check test test-frontend test-backend typecheck build dev-backend dev-frontend e2e
+.NOTPARALLEL:
 
-BACKEND_TEST_ENV := APP_ENV=testing \
-	APP_KEY=base64:dGVzdGluZ2tleXRlc3RpbmdrZXl0ZXN0aW5na2V5MTI= \
-	DB_CONNECTION=sqlite \
-	DB_DATABASE=:memory:
+# Optional shortcuts on a host with make. The devcontainer uses these Docker commands directly.
+COMPOSE := docker compose
+CPU := tools/gate/run.sh cpu
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-check: typecheck test build ## Run typecheck, all unit/feature tests, and frontend build
+up: ## Start the database, Bun API, sockets and React with HMR
+	$(CPU) $(COMPOSE) up -d --build --wait
 
-test: test-frontend test-backend ## Run frontend and backend test suites
+down: ## Stop the services and keep the bind-mounted data
+	$(COMPOSE) down
 
-typecheck: ## Run TypeScript typecheck (frontend)
-	cd frontend && npx tsc -b
+check: typecheck test build ## Run both type checks, suites and the production frontend build
 
-build: ## Build frontend production bundle
-	cd frontend && npm run build
+test: test-frontend test-backend ## Run Vitest and the Bun API tests
 
-test-frontend: ## Run Vitest unit tests (frontend)
-	cd frontend && npx vitest run
+typecheck: up ## Typecheck the application
+	$(CPU) $(COMPOSE) exec -T api bun run typecheck
+	$(CPU) $(COMPOSE) exec -T web bun run typecheck
 
-test-backend: ## Run PHPUnit feature tests (backend, SQLite in-memory)
-	cd backend && $(BACKEND_TEST_ENV) php artisan test
+build: up ## Build the React bundle
+	$(CPU) $(COMPOSE) exec -T web bun run build
 
-dev-backend: ## Start Laravel API dev server on 127.0.0.1:8000
-	cd backend && php artisan serve --host=127.0.0.1 --port=8000
+test-frontend: up ## Run simulations and client tests on Bun
+	$(CPU) $(COMPOSE) exec -T web bun run test --maxWorkers=4
 
-dev-reverb: ## Start Laravel Reverb WebSocket server on 127.0.0.1:8080
-	cd backend && php artisan reverb:start --host=127.0.0.1 --port=8080
+test-backend: up ## Test Hono and Prisma on temporary PostgreSQL databases
+	$(CPU) $(COMPOSE) exec -T api bun run test ./tests
 
-dev-frontend: ## Start Vite dev server with HMR (:5173)
-	cd frontend && npm run dev
+dev-backend: ## Start Hono and WebSocket with PostgreSQL
+	$(CPU) $(COMPOSE) up -d --build --wait api
+
+dev-frontend: up ## Start the full stack and follow Vite output
+	$(COMPOSE) logs -f web
+
+e2e: ## Run the isolated Playwright suite with the software renderer
+	$(CPU) $(COMPOSE) run --rm --build e2e

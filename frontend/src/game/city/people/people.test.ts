@@ -34,7 +34,7 @@ const off = (a: Float32Array, b: Float32Array) => Math.max(Math.hypot(a[FIELD.x]
 const say = (f: Found[]) => f.slice(0, 5).map((q) => `${q.rule} ${q.note} at ${q.x.toFixed(1)}, ${q.z.toFixed(1)}, tick ${q.t}`).join('; ');
 
 /** what must never happen (once in ten thousand steps something of it is seen where the survey is crooked), and what must be rare */
-const HARD = ['inside', 'wall', 'post', 'rail', 'hedge', 'fence', 'step', 'stairs', 'car', 'red', 'road'], SOFT = ['touch', 'fast', 'speed', 'spin', 'sharp', 'kerb'];
+const HARD = ['inside', 'wall', 'post', 'rail', 'hedge', 'fence', 'step', 'stairs', 'sunk', 'car', 'red', 'road'], SOFT = ['touch', 'fast', 'speed', 'spin', 'sharp', 'kerb'];
 function hold(survey: Survey, cast: Cast, ticks: Tick[], hard: number, soft: number) {
   const { found, count } = rules(survey, cast, ticks), of = (list: string[]) => found.filter((f) => list.some((r) => f.rule === r) || (list === HARD && f.rule.startsWith('kind')));
   expect(of(HARD).length, say(of(HARD))).toBeLessThanOrEqual(hard * count.people);
@@ -99,17 +99,19 @@ describe('the people of a small town', () => {
     }
   });
 
-  it('are fewer in the rain and hardly any at dawn, and none who is not there by night', () => {
+  it('are fewer in the rain and in the morning, and none who is not there by night', () => {
     const [night, rain, dawn] = ['night', 'rain', 'dawn'].map((h) => {
       const c = make();
       c.region(0, 0)!.think(START, 60, h, M, M, 400);
       return new Set(c.region(0, 0)!.parties.map((p) => p.id));
     });
     for (const s of [rain, dawn]) for (const id of s) expect(night.has(id)).toBe(true);
-    for (const id of dawn) expect(rain.has(id)).toBe(true);
+    for (const id of rain) expect(dawn.has(id)).toBe(true);
     expect(rain.size / night.size).toBeGreaterThan(0.35);
     expect(rain.size / night.size).toBeLessThan(0.65);
-    expect(dawn.size / night.size).toBeLessThan(0.15);
+    // (every shop is open then)
+    expect(dawn.size / night.size).toBeGreaterThan(0.4);
+    expect(dawn.size / night.size).toBeLessThan(0.9);
   });
 
   it('wait at the red light with their faces to the road, and all of them get over in one green', () => {

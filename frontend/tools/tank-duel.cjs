@@ -3,9 +3,9 @@
 // A lays its sight on B's vehicle as it is drawn on A's screen and fires; then B must be put back on the road by
 // its OWN game (the hit is A's word, B checks it and respawns itself), and A must see it happen.
 //   node tools/tank-duel.cjs <outDir>          exit code 1 when a step did not happen or a page reported an error
-// The server must offer the tanks (`'tanks' => true` in backend/config/game.php of the tree the stack was built
-// from) and the build too (`VITE_TANKS=1 npm run build`), served with the API proxied to that stack:
-//   API_PROXY=http://127.0.0.1:<stack's port> npx vite preview --port <p> --strictPort --host 127.0.0.1
+// The server must offer the tanks (`tanks: true` in backend/config/game.ts of the tree the stack was built
+// from) and the build too (`VITE_TANKS=1 bun run build`), served with the API proxied to that stack:
+//   API_PROXY=http://127.0.0.1:<stack's port> bun run preview --port <p> --strictPort --host 127.0.0.1
 // Env: URL (required: the preview), TANK (type10), CAR (hayate), QUALITY (medium), SOFT=1 (software renderer:
 // use QUALITY=low), CHROME, PW_MODULE.
 const { chromium, executablePath } = require('./browser.cjs');

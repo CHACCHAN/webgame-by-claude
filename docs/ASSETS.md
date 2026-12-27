@@ -5,15 +5,16 @@ Every asset in the game is listed here with its source, licence and modification
 ## Environment constraint
 At the start the cloud network policy blocked the free asset hosts, so the first assets were generated
 procedurally in code (original work of this project, same licence as the code). The owner later allowed some
-domains: `ambientcg.com` downloads work, `api.polyhaven.com` works but `dl.polyhaven.org` (the file host) is
-still blocked, so Poly Haven files cannot be fetched. Every photo texture has a procedural fallback.
+domains: `ambientcg.com` downloads work, and since 12-25 Poly Haven's too (`api.polyhaven.com`, files from
+`dl.polyhaven.org`; before that the file host was blocked). Both are CC0. Photo textures have a procedural fallback.
 
 | Asset | Where | Source / method | Licence | Notes |
 |---|---|---|---|---|
 | Car bodies, procedural fallback | `src/game/render/CarModel.ts` | Procedural lofted cross-sections | Project | Used only when a model file below is missing |
 | Wheels, tyres, brakes | `CarModel.ts` | Lathe/extrude geometry | Project | |
 | Number plates | `CarModel.ts` | Canvas-drawn, fictional "朧" region | Project | |
-| Number plate of the Japanese cars (hayate, r34, s15, supra, raijin) | `tools/blender/textures/plate_japan.png`, drawn by `tools/blender/cars/plate_picture.py` | Own drawing: the figures as strokes, place, class number and kana in Noto Sans CJK (OFL), fictional "朧" region; figures 80 × 40 mm on the 330 × 165 mm plate, as published (<https://kuruma-news.jp/post/524317>) | Project | |
+| Number plates of the cars and motorcycles, one each | `tools/blender/textures/plates/<id>.png`, drawn by `tools/blender/cars/plate_picture.py` | Own drawings: the figures as strokes, place, class number and kana in Noto Sans CJK (OFL), fictional "朧" region, invented numbers; a car's figures 80 × 40 mm on 330 × 165 mm, as published (<https://kuruma-news.jp/post/524317>), a motorcycle's 60 × 30 mm on 230 × 125 mm with a green line round it over 250 cm³ | Project | |
+| Light inside the tail lenses (`textures/lamps/<id>.webp`: ten cars and bikes, 129 KB) | `tools/blender/cars/lens_glow.py` | Own drawing: what shines through each part of a lens (the bulb's image in every rib, diodes, reflector cups), painted on the lenses' own texture places | Project | |
 | Terrain heightfields | `src/game/track/terrain.ts` | Noise + road-driven interpolation | Project | |
 | Road, guardrails, walls, rock shed, bridge | `TrackScenery.ts`, `roadGeometry.ts` | Swept profiles along the centerline | Project | |
 | Asphalt, concrete, lattice, ground textures (fallback) | `src/game/render/textures.ts` | Canvas noise generators | Project | Used when a photo texture below is missing |
@@ -23,7 +24,7 @@ still blocked, so Poly Haven files cannot be fetched. Every photo texture has a 
 | City lights, traffic, ferris wheel | `Environment.ts` | Instanced sprites (`fx/SpritePool.ts`) | Project | |
 | Engine / tyre / wind / UI sounds, menu pad | `src/game/audio/AudioEngine.ts` | WebAudio synthesis | Project | No samples |
 | Fonts: Saira (variable), Zen Kaku Gothic New, Shippori Mincho | npm `@fontsource/*` | Google Fonts via Fontsource | SIL OFL 1.1 | Bundled, unmodified |
-| Libraries | `frontend/package.json`, `backend/composer.json` | three.js (MIT), React (MIT), Rapier (Apache-2.0), zustand (MIT), pusher-js (MIT), Laravel (MIT), Laravel Reverb (MIT) | See packages | The texts of everything a browser gets go with the build as `/licenses.txt` (`frontend/build/licenses.ts` takes them from the packages; linked from the About screen) |
+| Libraries | `frontend/package.json`, `backend/package.json` | three.js (MIT), React (MIT), Rapier (Apache-2.0), zustand (MIT), pusher-js (MIT), Hono (MIT), Prisma (Apache-2.0) | See packages | The texts of everything a browser gets go with the build as `/licenses.txt` (`frontend/build/licenses.ts` takes them from the packages; linked from the About screen) |
 | Upscaler (WebGPU): FSR 3's upscaling | npm `@pmndrs/upscaler` 0.5.0 (exact version in `frontend/package.json`), used by `frontend/src/game/render/sceneUpscale.ts` | https://github.com/pmndrs/upscaler, by Dennis Smolek (Poimandres): the FSR 2 / 3 temporal upscaling pass graph and FSR 1's EASU / RCAS as raw WGSL compute passes for three.js' `WebGPURenderer`. No frame generation (the package leaves it out: browsers give no frame pacing). An independent implementation, not AMD's SDK: its EASU / RCAS shaders are ports of AMD's `ffx_fsr1.h`, the temporal path follows FidelityFX Super Resolution 2 / 3's architecture | MIT: © 2026 Dennis Smolek; the shaders derived from FidelityFX Super Resolution © 2021-2023 Advanced Micro Devices, Inc., MIT (both notices in `frontend/node_modules/@pmndrs/upscaler/LICENSE`) | Code dependency, unmodified; added 2026-11-12 at the owner's request. "FSR" and "FidelityFX" are AMD's names |
 | Upscaler (WebGL 2 backend): FSR 1 | three.js `examples/jsm/tsl/display/FSR1Node.js` (`fsr1()`), unmodified | Part of three.js (EASU + RCAS after AMD's FidelityFX FSR 1) | MIT (three.js authors; AMD's FSR 1 is MIT) | |
 
@@ -74,6 +75,25 @@ Color with the Displacement map in alpha (from 96 to 255), `<layer>_n.webp` = No
 | `shotcrete` | Concrete035 (Color and Displacement only) | sprayed slopes |
 | `concrete` | Concrete034 | kerbs, gutters, copings, slope frames, rock shed, bridge, the autobahn's structures |
 
+### The town's ground (2026-12-25)
+For `city/streetFloor.ts` (Shinjuku at quality high and up, 512 px at high, 1024 px at ultra): one array of fifteen layers
+in `frontend/public/textures/floors/{1024,512}/`, `<layer>_c.webp` = colour with the height in alpha, `<layer>_s.avif` = normal x and y,
+roughness, occlusion; packed by `node tools/surface-arrays.cjs floors` from `tools/surfaces/floors.json` (which source, how
+wide, brought to which mean colour). All sources CC0 1.0.
+
+| Layer | Source | Used for |
+|---|---|---|
+| `worn`, `closed`, `fresh`, `tired` | ambientCG Asphalt031, Asphalt023L, Asphalt015, Asphalt022 | carriageways and car parks of four ages, closed cuts, rings round covers |
+| `granite` | ambientCG Granite002A | kerb stones, slabs, forecourts |
+| `cast`, `floated` | ambientCG Concrete047A, Concrete034 | gutters, kerbs, walls; yards round the houses |
+| `paver` | Poly Haven [Granular Concrete](https://polyhaven.com/a/granular_concrete), Dario Barresi, Michael Jenkins | concrete paving blocks, tactile paving |
+| `pebble` | Poly Haven [Gravel Concrete](https://polyhaven.com/a/gravel_concrete), Charlotte Baglioni, Dario Barresi | slabs with washed pebbles |
+| `soil` | Poly Haven [Park Dirt](https://polyhaven.com/a/park_dirt), Christopher Melani | bare soil, trees' pits |
+| `gravel` | Poly Haven [Gravel Ground 01](https://polyhaven.com/a/gravel_ground_01), Rob Tuytel | gravel, ballast |
+| `lawn` | Poly Haven [Grass Ground](https://polyhaven.com/a/grass_ground), Charlotte Baglioni | grass |
+| `creeper` | Poly Haven [Brown Mud Leaves 01](https://polyhaven.com/a/brown_mud_leaves_01), Rob Tuytel | planted ground, banks |
+| `covers`, `masks` | own, drawn by `node tools/surfaces/floors-own.cjs` (no source images) | iron covers with invented patterns, gutter grates; cracks, chewing gum, stains, wear, fallen leaves |
+
 Our own, drawn in code by the same tool (no source images): `blockwall_c/n` (32 split-faced concrete blocks laid on the
 diagonal; the weather on the walls, their weep holes and joints are drawn by `render/weatheredConcrete.ts`, before and
 after in [the courses' sheet](visuals/courses/look-1.jpg)), `shotcrete_n` (the sprayed concrete's lumps), `cracks` (fatigue cracks, their pieces, grit for the road's wear),
@@ -84,6 +104,53 @@ only): `terrain/desert_ground.webp` (1024 px, 168 kB: cracked clay, desert pavem
 and `terrain/desert_ranges.webp` (2048 px, 329 kB: the far ranges' normals and washes after running water has worn the
 course's own land down; `frontend/tools/edwards-ranges.ts`, three to four minutes, to be run again after a change of that
 land: a vitest compares the stamp); before and after in [the courses' sheet](visuals/courses/look-5.jpg).
+
+### Photographed skies of the dawn and the night (2026-12-25)
+Quality high and ultra lay a photograph of a sky over the courses and the town at dawn and by night (`render/skyPhoto.ts`; the rain's
+is drawn). From Poly Haven (https://polyhaven.com, CC0 1.0, no attribution required), the "pure sky" 8k `.hdr` files, brought into
+`frontend/public/textures/sky/` by `python3 frontend/tools/sky-photo.py` (upper half, 4096 x 1024, the sun in the middle column).
+
+| File | Poly Haven asset | Author | Where |
+|---|---|---|---|
+| `cumulus.webp` (275 kB) | Kloppenheim 06 (Pure Sky) | Greg Zaal | Oboro, Tenrou, the autobahn, Shinjuku |
+| `fleece.webp` (337 kB) | Evening Road 01 (Pure Sky) | Sergej Majboroda | Kirifuri |
+| `cirrus.webp` (175 kB) | Rocky Ridge (Pure Sky) | Greg Zaal | Edwards |
+| `moonlit-cumulus.webp` (365 kB) | Sunflowers (Pure Sky) | Sergej Majboroda, sky edits Jarod Guest | by night (a day's sky, darkened and tinted by the game): Oboro, Tenrou, the autobahn, Shinjuku |
+| `moonlit-fleece.webp` (316 kB) | Kloofendal 38d Partly Cloudy (Pure Sky) | Greg Zaal, sky edits Jarod Guest | by night: Kirifuri, Edwards |
+### Photographed grounds, bark and concrete of the courses (quality ultra, 2026-12-25)
+
+One array of 26 pictures, `frontend/public/textures/nature/1024/<layer>_c.webp` (colour, height in alpha) and `_s.avif` (normal,
+roughness, occlusion), built by `SIZES=1024 node tools/surface-arrays.cjs nature` from `tools/surfaces/nature.json`: scaled to
+1,024 px, the slow stains divided out, some brought to a measured mean colour. 18 MB, fetched at quality ultra only
+(`render/naturePhotos.ts`; an airfield fetches three of them). All sources are CC0 1.0; credited here all the same.
+
+| Layer | Source | Wide | Used for |
+|---|---|---|---|
+| `asphalt` | ambientCG [Asphalt031](https://ambientcg.com/view?id=Asphalt031) | 1.7 m | the passes', the motorway's and the towns' common asphalt |
+| `asphaltNew` | Poly Haven [asphalt_pit_lane](https://polyhaven.com/a/asphalt_pit_lane) (Dimitrios Savva) | 2 m | newer sections and repair patches |
+| `asphaltOld` | Poly Haven [asphalt_02](https://polyhaven.com/a/asphalt_02) (Rob Tuytel) | 3 m | old sections with long cracks; Edwards' taxiways |
+| `needles` | Poly Haven [forest_leaves_04](https://polyhaven.com/a/forest_leaves_04) (Rob Tuytel) | 1.5 m | woods' floors, the heap along the road's edge |
+| `leaves` | Poly Haven [forest_leaves_03](https://polyhaven.com/a/forest_leaves_03) (Rob Tuytel, Dimitrios Savva) | 2.3 m | woods' floors, the heap along the road's edge |
+| `mossFloor` | Poly Haven [forest_leaves_02](https://polyhaven.com/a/forest_leaves_02) (Rob Tuytel) | 3.001 m | damp woods |
+| `twigs` | Poly Haven [forrest_ground_01](https://polyhaven.com/a/forrest_ground_01) (Rob Tuytel) | 2 m | open ground between shrubs |
+| `bank` | Poly Haven [brown_mud_leaves_01](https://polyhaven.com/a/brown_mud_leaves_01) (Rob Tuytel) | 1.3 m | bare banks and cuts |
+| `stony` | Poly Haven [rocks_ground_02](https://polyhaven.com/a/rocks_ground_02) (Rob Tuytel) | 2 m | the foot of slopes |
+| `gravel` | Poly Haven [rocky_trail](https://polyhaven.com/a/rocky_trail) (Amal Kumar) | 2 m | shoulders, grit in the gutter |
+| `grass` | ambientCG [Grass004](https://ambientcg.com/view?id=Grass004) | 2 m | turf |
+| `rockMossy` | Poly Haven [mossy_rock](https://polyhaven.com/a/mossy_rock) (Rob Tuytel) | 3 m | mossy boulders and faces |
+| `rock` | Poly Haven [rock_wall_02](https://polyhaven.com/a/rock_wall_02) (Rob Tuytel) | 2 m | boulders and faces |
+| `strata` | Poly Haven [lichen_rock](https://polyhaven.com/a/lichen_rock) (Rico Cilliers) | 2 m | the caldera's beds |
+| `crag` | Poly Haven [rock_face_03](https://polyhaven.com/a/rock_face_03) (Dario Barresi, Rico Cilliers) | 2.7 m | the caldera's crags |
+| `farTurf` | Poly Haven [aerial_grass_rock](https://polyhaven.com/a/aerial_grass_rock) (Rob Tuytel) | 15 m | hillsides from 16–62 m on (light and dark only) |
+| `farRocks` | Poly Haven [aerial_rocks_02](https://polyhaven.com/a/aerial_rocks_02) (Rob Tuytel) | 50 m | rock faces from there on (light and dark only) |
+| `farCrags` | Poly Haven [aerial_rocks_04](https://polyhaven.com/a/aerial_rocks_04) (Rob Tuytel) | 80 m | the caldera's faces from there on (light and dark only) |
+| `farCanopy`, `farCedar` | own: our own broadleaves and cedars seen from above (`tools/blender/nature/canopy.py`, Cycles; 2026-12-26) | see `tools/surfaces/nature.json` | wooded mountains where no single tree is drawn any more |
+| `barkPine` | Poly Haven [pine_bark](https://polyhaven.com/a/pine_bark) (Dimitrios Savva) | 2 m | akamatsu, Fichte |
+| `barkCedar` | Poly Haven [japanese_cedar_bark](https://polyhaven.com/a/japanese_cedar_bark) (Charlotte Baglioni) | 1 m | sugi, hinoki |
+| `barkBeech` | Poly Haven [chinese_hackberry_bark](https://polyhaven.com/a/chinese_hackberry_bark) (Charlotte Baglioni) | 1.8 m | buna |
+| `cast` | Poly Haven [concrete_wall_006](https://polyhaven.com/a/concrete_wall_006) (Dario Barresi, Charlotte Baglioni) | 2 m | beams, copings, kerbs, channels, structures |
+| `sprayed` | Poly Haven [rough_concrete](https://polyhaven.com/a/rough_concrete) (Dimitrios Savva) | 1.23 m | sprayed walls (吹付) |
+| `slab` | Poly Haven [granular_concrete](https://polyhaven.com/a/granular_concrete) (Michael Jenkins, Dario Barresi) | 2.4 m | Edwards' runway and apron |
 
 ## Car models (all our own since 2026-11-10; Sketchfab models before)
 Since 2026-11-10 every car is our own Blender model (table below); no third-party car model is left in the game.
@@ -101,7 +168,7 @@ owner puts the zips into `~/Downloads` (2026-11-02).
 | `raijin` | Subaru Impreza WRX STI (GDB-C, model year 2003, high rear wing) | **own** (Blender, `tools/blender/cars/raijin.py` and its parts, `docs/CAR_REMODEL.md`) | — | own | **in game** since 2026-12-25 (v3.8.0; made 2026-12-25; 191 k triangles, 2.7 MB). Dimensions: the maker's figures (4,415 × 1,740 × 1,425 mm, wheelbase 2,525, tracks 1,485 / 1,480). Shape measured on ten photos (`r03`, `r09`, `r10`, `n043`, `n163`, `n305`, `n350`, `n355` from Commons, public domain, CC BY 2.0, CC BY-SA 2.0 / 4.0; `o130`, `o131` from Flickr, CC BY-ND 2.0; all in `fitdata/raijin/ref/list.json`) through cameras solved for them; no photo is in the repository, tyre and caliper lettering is invented |
 | `r34` | Nissan Skyline GT-R (BNR34, V-Spec II look) | **own** (Blender, `tools/blender/cars/r34.py` and its parts, `docs/CAR_REMODEL.md`) | — | own | **in game** since 2026-12-25 (v3.8.0; made 2026-12-24; 182 k triangles, 2.6 MB). Dimensions: Nissan Heritage Collection (4,600 × 1,785 × 1,360 mm, wheelbase 2,665, tracks 1,480 / 1,490). Shape measured on the Commons photos of `fitdata/r34/ref/list.json` through cameras solved for them; no photo is in the repository, tyre and caliper lettering is invented |
 | `cybertruck` | Tesla Cybertruck (Foundation Series, 2024) | **own** (Blender, `tools/blender/cars/cybertruck.py` and its parts `cybertruck_surface.py`, `cybertruck_panels.py`, `cybertruck_fittings.py`, `cybertruck_running.py`, `cybertruck_cabin.py`; `docs/CAR_REMODEL.md`) | — | own | **in game** since 2026-12-25 (v3.8.0; made 2026-12-25; 80 k triangles, 1.4 MB; sheet `docs/visuals/cars/remodel-cybertruck.jpg`). Dimensions: the maker's figures (5,683 × 2,027 × 1,791 mm, the width over the black flares; wheelbase 3,635). Shape: planes, their corners solved from eight photographs at once, each with its own lens, crop and ride height: 2024 Tesla Cybertruck Foundation Series IMG 0629 (Alexander-93, CC BY-SA 4.0), Tesla Cybertruck 005 (Kidfly182, CC BY 4.0), front left and rear left at Greenwich (Mr.choppers, CC BY-SA 3.0), Tesla Cybertruck - 03 (Oleg Yunakov, CC BY-SA 4.0), No gassy - November 2024 (Missvain, CC0), Tesla Cybertruck (53639053419) (rulenumberone2, CC BY 2.0), a side view at AUTO ATHINA 2024 (Mpelas199, CC0); joints, lamps, wheels and tail measured on these and on IMG 0576, 0620, 0622, 0634–0642 (Alexander-93, CC BY-SA 4.0), 2024 Tesla Cybertruck (21314) (Calreyn88, CC BY-SA 4.0); details looked at on Tesla Store Athens and AUTO ATHINA 2024, front, tyre and interior views (Mpelas199, CC0), StockholmCyber… (Ulkl, public domain), Tesla Cybertruck Wheel With Goodyear Tire (TaurusEmerald, CC BY-SA 4.0), Cyberbeast Satin Stealth Black front and rear (Ethan Llamas, CC BY-SA 4.0). No photo is in the repository; the number plate is invented, no maker's words are on the car or its tyres |
-| `u9` | Yangwang U9 (carbon rear wing) | **own** (Blender, `tools/blender/cars/u9.py` and its parts `u9_surface.py`, `u9_panels.py`, `u9_fittings.py`, `u9_tail.py`, `u9_running.py`, `u9_cabin.py`, `meshkit.py`; `docs/CAR_REMODEL.md`) | — | own | **in game** since 2026-12-25 (v3.8.0; made 2026-12-25; 173 k triangles, 2.5 MB; sheet `docs/visuals/cars/remodel-u9.jpg`). Dimensions: the maker's figures (4,966 × 2,029 × 1,295 mm, wheelbase 2,900). Shape: the lines of eleven Commons photographs solved at once with their cameras into `fitdata/u9/skin.npz` and `lines.json`: Yangwang U9 003 and 004 (JustAnotherCarDesigner, CC0), 007 (Zoerides, CC0), JMS 2025 front and rear (TTTNIS, CC0), 2024 Yangwang U9 (30643), (94012), (36660) (Calreyn88, CC BY-SA 4.0), front view 02 and side view (Andra Febrian, CC BY 3.0), EMS 2024 P1032027 (MB-one, CC BY-SA 4.0); details looked at in twelve more of the same Commons category. No photo is in the repository; the plate and the name panel at the tail are blank |
+| `u9` | Yangwang U9 (carbon rear wing) | **own** (Blender, `tools/blender/cars/u9.py` and its parts `u9_surface.py`, `u9_panels.py`, `u9_fittings.py`, `u9_tail.py`, `u9_running.py`, `u9_cabin.py`, `meshkit.py`; `docs/CAR_REMODEL.md`) | — | own | **in game** since 2026-12-25 (v3.8.0; made 2026-12-25; 173 k triangles, 2.5 MB; sheet `docs/visuals/cars/remodel-u9.jpg`). Dimensions: the maker's figures (4,966 × 2,029 × 1,295 mm, wheelbase 2,900). Shape: the lines of eleven Commons photographs solved at once with their cameras into `fitdata/u9/skin.npz` and `lines.json`: Yangwang U9 003 and 004 (JustAnotherCarDesigner, CC0), 007 (Zoerides, CC0), JMS 2025 front and rear (TTTNIS, CC0), 2024 Yangwang U9 (30643), (94012), (36660) (Calreyn88, CC BY-SA 4.0), front view 02 and side view (Andra Febrian, CC BY 3.0), EMS 2024 P1032027 (MB-one, CC BY-SA 4.0); details looked at in twelve more of the same Commons category. No photo is in the repository; the number plate is invented |
 | `su7` | Xiaomi SU7 Max (2024) | **own** (Blender, `tools/blender/cars/su7.py` and its parts `su7_surface.py`, `su7_panels.py`, `su7_fittings.py`, `su7_tail.py`, `su7_running.py`, `su7_cabin.py`, `meshkit.py`; `docs/CAR_REMODEL.md`) | — | own | **in game** since 2026-12-25 (v3.8.0; made 2026-12-25; 128 k triangles, 2.0 MB; sheet `docs/visuals/cars/remodel-su7.jpg`). Dimensions: the maker's figures (4,997 × 1,963 × 1,440 mm, wheelbase 3,000). Shape: the lines of the Commons photographs Moscow, Xiaomi SU7 max, Aug 2025 01, 05, 06, 08 and 15 (Retired electrician, CC0) solved at once with their cameras into `fitdata/su7/skin.npz` and `lines.json`; details looked at on Xiaomi SU7 Max 001–006 (JustAnotherCarDesigner, CC0), 007 (Wikisympathisant, CC0), Xiaomi Su7 in three colours (Liuxingy, CC BY-SA 4.0), Interior of Xiaomi SU7 Max and rear (Shwangtianyuan, CC BY-SA 4.0). No photo is in the repository; the number plate is invented |
 | `supra` | Toyota Supra RZ (JZA80, late, factory wing) | **own** (Blender, `tools/blender/cars/supra.py` and its parts, `docs/CAR_REMODEL.md`) | — | own | **in game** since 2026-12-25 (v3.8.0; made 2026-12-25; 185 k triangles, 2.5 MB). Dimensions: the maker's figures (4,520 × 1,810 × 1,275 mm, wheelbase 2,550, rear track 1,525, tyres 235/45 R 17 in front). Shape measured on eight Commons photos (`n01`, `n05`, `n06`, `n07`, `n14`, `n15` of `fitdata/supra/photos.json`, `r11`, `r12` of `fitdata/supra/ref/list.json`) through cameras solved for them; no photo is in the repository, tyre lettering is invented |
 | `hayate` | Toyota Sprinter Trueno 3-door GT-APEX (AE86, the late version of 1985–87) | **own** (Blender, `tools/blender/cars/hayate.py` and its parts, `docs/CAR_REMODEL.md`) | — | own | **in game** since 2026-12-25 (v3.8.0; made 2026-12-25; 142 k triangles, 2.1 MB). Dimensions: the maker's figures (4,205 × 1,625 × 1,335 mm, wheelbase 2,400: https://www.toyota-global.com/company/history_of_toyota/75years/vehicle_lineage/car/id60009032/). Shape measured on twelve Commons photos (`03`, `04`, `09`, `10` of `fitdata/hayate/ref/list.json`, `05`–`08`, `10`, `11`, `13`, `18` of `fitdata/hayate/cand/list.json`: CC0, CC BY 4.0, CC BY-SA 4.0) through cameras solved for them; no photo is in the repository, tyre lettering is invented |
@@ -191,6 +258,9 @@ channel encodes room IDs. The hotel reflection texture is projected from the geo
 spans and house connections are generated in `townWires.ts`. Both pole types use the same attachment points. If
 both files fail, their wires are left out too. The four files are requested only for Kirifuri (the plain pole for Oboro too, at quality ultra).
 
+What stands in the village's yards and beside its hotel (2026-12-26: sheds, oil tanks, fences, washing poles, roofs for cars, kitchen gardens, the hotel's
+water and gas tanks, duct and outdoor units) is generated in `render/villageYards.ts`, without a texture.
+
 The roadside's modules (2026-11-11; `tools/blender/roadside/<id>.py` → `node tools/blender-models.cjs roadside`
 → `frontend/public/models/roadside/*.glb`, laid along the road by `render/roadside.ts`): guardrail span (W-beam, splice,
 post), its end terminal, delineator, gutter grating, rockfall fence bay. Own geometry, no textures; dimensions from the
@@ -246,6 +316,9 @@ nozzles. The markings are invented (a white chevron and "01"; no national insign
 ### Tank models (own, Blender; open since 2026-11-20 v2.8.0, rebuilt 2026-11-26 v3.0.0 for PC ultra-detail)
 
 Rebuilt 2026-11-26 across all 5 vehicles with 2048×2048 armor atlases (4096 px until 2026-12-03), 1024 px track PBR (chamfered pads, sipes, grousers, hex bolts, mud/dust), TIG/MIG rippled weld beads, 6-sided hex bolts, RHA micro-grain + anti-slip CARC deck grit, convex edge-wear chipping, exhaust/muzzle soot, 28-ray sky AO, and higher-segment wheels/sprockets/barrels (`type10.glb` 49 k tris / 2.4 MB, `type16.glb` 59 k / 1.3 MB, `leopard2a5.glb` 63 k / 2.4 MB, `m1a2.glb` 65 k / 2.7 MB, `t14.glb` 54 k / 2.4 MB).
+
+The tanks' numbers and unit marks are pictures of our own (`tools/blender/textures/tanks/*.png`, drawn by `tools/blender/tanks/mark_pictures.py`:
+invented numbers, no real unit's badge); faded paint, rain runs, dust and mud are painted into the atlas by `tank_atlas.py` (`weather`).
 
 The **10式戦車** (`models/tanks/type10.glb`, 2026-11-19) is our own model on the shared tank kit: `tools/blender/tanks/tank_kit.py`
 (running gear: road wheels, sprocket, idler, return rollers, the track as one band along its path with UV V = distance;
@@ -333,11 +406,13 @@ the species' proportions are from botanical descriptions and photographs used fo
 | `birke` | silver birch | autobahn |
 | `yabu` | an evergreen thicket shrub | all courses |
 | `sasa` | bamboo grass (笹) | the three passes (thickets and undergrowth) |
+| `kuzu` | creepers: kudzu (葛) over the passes' cuttings, as bramble under the motorway's trees (quality ultra) | all but Edwards |
+| `zoki` | a coppice of hornbeam, oak and maple (雑木) that leans out of the bank over the road (quality high and ultra; 2026-12-26) | the three passes |
 | `shida` | fern | the three passes |
 | `kusa` | grass tufts | all courses |
 | `susuki` | pampas grass / tall weeds | all courses |
 | `iwa` | four boulders (`iwa.py`: the shape, its three levels and its octahedral colour / normal map all come from one function; no bake) | the three passes |
-| `icho`, `keyaki`, `suzukake`, `sakura`, `kusu`, `shirakashi` | the street trees of Tokyo in summer leaf, pruned as beside a road: ginkgo (イチョウ), zelkova (ケヤキ), plane (プラタナス), cherry (ソメイヨシノ), camphor (クスノキ), evergreen oak (シラカシ); sheets: `docs/visuals/city-trees/` | Shinjuku |
+| `icho`, `keyaki`, `suzukake`, `sakura`, `kusu`, `shirakashi` | the street trees of Tokyo in summer leaf, pruned as beside a road: ginkgo (イチョウ), zelkova (ケヤキ), plane (プラタナス), cherry (ソメイヨシノ), camphor (クスノキ), evergreen oak (シラカシ); sheets: `docs/visuals/city-trees/` | Shinjuku: its streets, and since 2026-12-26 its parks, groves and yards (`city/parkGreen.ts`) |
 | `tsutsuji` | clipped azalea (ツツジ) of the planting strips | Shinjuku |
 
 The old procedural cedar (`treeGeometry`, `makeFoliageTexture`) and the bush / rock lumps (with the ambientCG
@@ -363,39 +438,76 @@ and junctions. No model, texture or photograph of any survey is in the game.
 | File | Shows | Made by |
 |---|---|---|
 | `signs.webp` | shop fronts', projecting and roof signs; the traffic signs after 道路標識令 | `tools/city/signs.cjs` (drawn in a browser's canvas) |
-| `names.webp` | 128 tenants' plates | same |
+| `names.webp` | 128 tenants' plates; 49 more fascias (`tools/city/signs/again.js`); what the three station squares have to read: names, exits, bus and taxi boards, a map without any map's data (`station.js`) | same |
+| `more.webp` | 40 more fascias (letting agents, clinics, blank ones among them), 32 more projecting signs | same |
+| `print.webp` | what is stuck and hung on a front: posters, menus and wax dishes in their cases, a door's cloths, stickers, notices, film; the plates on poles; the faces of the drink machines | same, with 12 dishes of our own (Blender, Cycles: `tools/blender/city/dishes.py`) and the shelves of bottles and cans behind a machine's window (`tools/blender/city/drinks.py`) |
+| `side.webp` | small square signs, panels that cover a storey, paper lanterns, the cloths on lamp posts | same, same dishes |
+| `glass.webp` | what the businesses upstairs have on their windows: printed film, cut letters, frosted bands, sheets of flats to let; the alpha says how much of the pane is covered | same (`tools/city/signs/glass.js`), same dishes |
+| `public/city/shops/*` | 16 shops and 8 halls with baked lighting, customers, staff and two window displays per shop, on WebGPU ultra. `rooms.bin.gz` describes the faces. `goods.webp` and `prints.webp` are 2048². The surface layers are in `surfaces.webp`, `surfaces-2.webp` and `people.webp` in that order (16 + 5 + 12 layers of 512²). | Own Blender models lit in Cycles by `tools/blender/city/shop_models.py` and packed by `shop_pack.py`. The people come from the town. `tools/city/room-people.ts` poses them and `room_people.py` paints them. |
+| `big.webp` | the avenues' big boards: 16 for roofs, 8 as tall as two storeys, 2 bands along a front, 8 square ones; every firm and drink invented | same (`tools/city/signs/big.js`), same dishes, two with the game's own course pictures (`public/img/courses`) |
 | `boards.webp` | the blue guide signs and the junctions' names, from the data's own index | `tools/city/boards.cjs` |
-| `rooms.webp` | the rooms behind the windows: 16 shops, 8 offices, 16 homes | own Blender models, Cycles: `tools/blender/city/interiors.py` (sheet: `docs/visuals/city/rooms.jpg`) |
+| `rooms.webp`, `rooms-1k.webp` | 16 shops, 8 offices, 16 homes, 8 halls and 32 window displays with alpha. Rows of 208 or 128 pixels, respectively. | Own Blender models rendered in Cycles by `tools/blender/city/interiors.py`, with the people above. [Contact sheet](visuals/city/rooms.jpg) and [views through windows](visuals/city/rooms-oblique.jpg). |
+| `rooms-upper.webp` | 8 offices and 16 homes for ultra, in four rows of 352 pixels. | The same interiors at 28 samples. `rooms_pack.py` uses the full renders and skips this sheet if any source is too small. |
 | `leaves.webp` | the hedges' leaves | `tools/city/leaves.cjs` |
-| `visions.webp` | the great screens' six films (two with a picture of our own courses) and the words on 歌舞伎町's gates | `tools/city/visions.cjs` |
+| `visions.webp` | the great screens' six films (two with a picture of our own courses, one of our own town, one with a dish of `dishes.py`) and the words on 歌舞伎町's gates | `tools/city/visions.cjs` |
 | `../terrain/{512,1024}/street_c.webp` | the town's asphalt | `tools/city/street-texture.cjs` from `asphalt_albedo.webp` (ambientCG Asphalt025C, CC0) with its slow stains divided out |
+
+**What its houses are clad with** (`frontend/public/textures/walls/{1024,512,256}/<name>_c.webp`, `_s.avif` and `walls.json`; ultra /
+high / medium and low; packed by `frontend/tools/surface-arrays.cjs walls` from the list `frontend/tools/surfaces/walls.json`; slow
+stains taken out, colours laid over by the game). Photographs from Poly Haven (https://polyhaven.com, CC0 1.0), fetched 2026-12-25:
+
+| Layer | Poly Haven asset | Used for |
+|---|---|---|
+| `brick` | `exterior_wall_cladding_02` | brick siding |
+| `border` | `rectangular_facade_tiles` | slim tiles on end |
+| `lap` | `exterior_wall_cladding_03` | lap siding |
+| `wave` | `corrugated_iron_03` | corrugated iron |
+| `cast` | `concrete_wall_008` | fair-faced concrete |
+| `plain` | `concrete_wall_009` | painted concrete, a house's footing |
+| `wood` | `japanese_wooden_wall` | dark boards |
+| `granite` | `granite_tile_03` | stone on ground floors |
+| `slab` | `concrete_tile_facade` | combed slabs |
+
+Own work, drawn by `frontend/tools/surfaces/walls.py` (numpy; the pictures it writes are not in the repository): `mosaic` (glazed
+tiles 45 × 95 mm), `longs` (60 × 227 mm), `spray` and `stucco` (sprayed mortar), `rib` (folded steel sheet), `grime` (not a picture
+but numbers: where rain has run, cracks, clouds, spots).
 
 **Its picture** `frontend/public/img/courses/shinjuku.webp` (About, the list of courses): an in-game picture of our own
 build of 2026-12-24, the R34 on 靖国通り before セントラルロード's gate in the rain (quality ultra, WebGPU, 1920×1080 →
 1600×900 WebP q84). To take it again: `game.spy` from (−766.6, 713.6), 0.55 m above the ground, to (−763.9, 690), 4.3 m;
 the car at (−763.7, 706.8), heading 3.42; the shared clock held at 1798100180 for the traffic.
 
+**What sticks out of the town's houses** (`frontend/public/models/city/`, quality ultra on WebGPU only)
+
+| File | What | Made by |
+|---|---|---|
+| `relief.bin` | 80 parts in two or three levels, 4 to 900 triangles each: air conditioners' units and their pipes, balconies' rails and boards, downpipes, gutters, hoods, meters, stairs, tanks, tiles, laundry, kitchens' ducts, gas bottles, hoses, cable bundles and their coils and sleeves ... No maker's name on anything | own shapes by script: `tools/blender/city/relief.py` (kit `relief_kit.py`) |
+| `relief.webp`, `relief-n.webp` | their colour, and their normals / roughness / metal / openness to the sky: baked from the same scripts' fine models and own procedural materials | same, then `tools/city/relief-pictures.cjs` |
+| `stains.webp` | what rain, rust and soot leave on the walls, and what years do to them (cracks, mended places, algae, the glue of bills): 4 x 3 cells | `tools/city/relief-pictures.cjs`: the runs of water and rust from ambientCG `Leaking001`, `Leaking003`, `Leaking005` (opacity masks of the 1K-PNG sets, https://ambientcg.com, CC0 1.0, downloaded 2026-12-25), tinted and faded by own numbers; the other cells own noise |
+
 **The town's traffic and trains** (`frontend/public/models/traffic/`; baked from the game's own models, nothing from
 outside)
 
 | File | What | Made by |
 |---|---|---|
-| `<id>.glb` | the nine road cars, thinned out (also the autobahn's traffic) | `tools/traffic-models.ts` |
+| `<id>.glb` | the nine road cars, thinned out (the cars parked at 霧降, and the town's traffic when its switch `cityfleet` is off) | `tools/traffic-models.ts` |
 | `wrap.bin`, `wrap.webp` | the same cars for the distance: one box of squares for all, a picture each | `tools/traffic-wrap.ts` |
 | `trains.bin`, `trains.webp`, `trains-skin.webp` | the trains of 山手線, 埼京線, 中央線快速 and 総武線各駅停車, a few thousand triangles a car, one picture for all | `tools/traffic-trains.ts` |
-| `taxi`, `keivan`, `hatchback`, `minivan`, `truck`, `bus` `.glb` | the town's own vehicles, 6,500–7,100 triangles, one texture each; firms, routes and plates invented | `tools/blender/traffic/<id>.py` |
-| `town.bin`, `town.webp` | the same six for the distance | `tools/traffic-wrap.ts town` |
+| `fleet.bin`, `fleet.webp` | the town's own vehicles and the motorway's: a tall taxi, an older one, saloon, kei car, kei van, hatchback, small SUV, people carrier, delivery van, scooter with its rider, 2 t truck, refuse lorry, route bus, and an articulated lorry; two levels each, with a cabin, seats and people behind real panes; own designs, no maker's badge; firms, routes and plates invented. One picture for all: letters, displays, plates, the lamps' insides, drawn by script | `tools/blender/fleet/<id>.py` (kit `fleet_kit.py`, `fleet_parts.py`, `fleet_people.py`, `fleet_atlas.py`), packed by `tools/traffic-fleet.ts` |
+| `town.bin`, `town.webp` | the same fourteen for the distance | `tools/traffic-wrap.ts town` |
 | `commuter.bin`, `commuter.webp`, `commuter-skin.webp` | the private line's train: a leading car of 4,661 triangles and a middle car of 4,448, one texture; a plain steel body with one band after no maker's, 各停 on its displays | `tools/blender/traffic/commuter.py` |
 
 Each file knows the stamp of the models it was made from; a vitest fails when a model changed without it.
 
-**The town's people** (`frontend/public/models/people/`; own work: no scan, no photograph, no
-recorded movement, nobody's likeness, no brand and nothing written on their clothes)
+**The town's people** (`frontend/public/models/people/`; own work: no scan, no recorded movement, no body or face of
+anybody else's, no brand and nothing written on their clothes; made in Python without Blender:
+`tools/blender/people/requirements.txt`; the threads of the cloth are the one thing from photographs)
 
-| File | What | Made by |
-|---|---|---|
-| `people.bin` | the shapes (heads, hair, clothes, shoes, bags, glasses, masks, telephones) at four levels, the bones' matrices of the gaits and poses, where each shape's square lies in the pictures | `tools/blender/people/people.py`: bodies built after the published means of Japanese adults (AIST body dimensions 1991-92, size survey 2004-06: heights of the joints, breadths, girths), clothes draped on them by Blender's cloth, a gait worked out from the textbooks' joint angles of normal walking (Winter; Perry) with the standing foot held to the ground |
-| `cloth.webp`, `dye.webp` | folds and hollows; where the second and third colour go, light and dark of the cloth, where hair ends | same, then `tools/people-atlas.cjs` |
+| File | What | Built by |
+| --- | --- | --- |
+| `people.bin` | the shapes (eighteen heads, hair, clothes, shoes, bags, glasses, masks, telephones) at four levels, the bones' matrices of the gaits and poses, where each shape's square lies in the pictures | `tools/blender/people/people.py`: bodies and heads built after the published means of Japanese adults (AIST body dimensions 1991-92, head dimensions 2001, size survey 2004-06), clothes cut from flat patterns, sewn and settled on them by a cloth solver of our own (`people_cut.py`, `people_solve.py`), heads modelled as soft solids from proportions (`people_head.py`; nobody's face), hair laid as four hundred strips a cut (`people_groom.py`, `people_hair.py`), a gait worked out from the textbooks' joint angles of normal walking (Winter; Perry) with the standing foot held to the ground |
+| `cloth.webp`, `dye.webp` (2048 × 2032 each) | folds, seams and hollows; where the second and third colour go, light and dark of the cloth and the skin, where hair ends | same, then `tools/people-atlas.cjs` |
+| `weave.avif` | threads of cotton, knitwear, denim, wool, the grain of leather (slopes and light and dark), pores | `tools/people-weave.cjs` from ambientCG (CC0 1.0, https://ambientcg.com) Fabric036, Fabric018, Fabric069, Fabric030, Leather037 (1K-JPG, downloaded 2026-12-26); the pores are worked out in the script |
 
 Umbrellas are drawn in code (`src/game/city/people/PeopleView.ts`). Sheets: `docs/visuals/city/people-*.jpg`.
 
@@ -406,7 +518,7 @@ The town's sound is synthesised while it plays (`src/game/audio/city.ts`): no re
 
 | File | What | Made by |
 |---|---|---|
-| `things.glb` | 21 kinds (bicycles, boards, banners, plants, crates, refuse, cones, poles, umbrella stands …), three levels of detail each, 0.78 MB | own Blender models: `tools/blender/things/`, built by `tools/blender-models.cjs things` |
+| `things.glb` | 39 kinds (bicycles, scooters, boards, banners, plants, crates, goods before the shops, roll cages, stools and tables, refuse, cones, poles, umbrella stands …), three levels of detail each, 1.18 MB | own Blender models: `tools/blender/things/`, built by `tools/blender-models.cjs things` |
 | `things.webp`, `things-n.webp` | the one picture all of them share: colour (2048²); slopes, roughness and metal (1024²) | `tools/city/things-atlas.cjs` (drawn in a browser's canvas; the lit stands show the signs of `signs.webp`) |
 
 Their knocks are worked out by the game (`src/game/city/things/knocks.ts`): no recording, no file. How such streets look
@@ -432,7 +544,8 @@ Sizes and weights come from standards and dealers' tables, named kind by kind in
 The fonts these pictures were drawn with, all SIL OFL 1.1, from npm `@fontsource/*`, used for drawing only (no font
 file of these is shipped beyond the two the interface has anyway): Zen Kaku Gothic New, Shippori Mincho, Dela Gothic
 One, Reggae One, Potta One, Yusei Magic, Kaisei Decol, Yuji Syuku, Mochiy Pop One, Zen Antique, M PLUS Rounded 1c,
-RocknRoll One.
+RocknRoll One; for the signs, the plates and the print since 12-26 also BIZ UDPGothic, Noto Sans JP, Noto Serif JP, Yuji Boku,
+Zen Maru Gothic, Kaisei Tokumin, DotGothic16, Oswald, Barlow Condensed.
 
 ## Instruments and touch controls (own drawings, 2026-12-24)
 
@@ -579,7 +692,7 @@ ommatidia eye normal relief.
 Honda NSR250R (MC21), Kawasaki Ninja H2 and Suzuki GSX1300R 隼 (first generation), each with its rider: method `docs/CAR_REMODEL.md`,
 the section on motorcycles; sheets `docs/visuals/bikes/remodel-<id>.jpg`; contract in `render/BikeModel.ts`. All own: bodywork, frame, running gear
 and the rider are Blender scripts (`tools/blender/bikes/<id>.py` on `bikenext.py`, and their parts); lamp, instrument, disc and tyre pictures are
-drawn by them, the number plates by `plate_pictures.py`. Built by `node tools/blender-models.cjs bikes` → `frontend/public/models/bikes/<id>.glb`. The
+drawn by them, the number plates by `cars/plate_picture.py`. Built by `node tools/blender-models.cjs bikes` → `frontend/public/models/bikes/<id>.glb`. The
 photographs (Wikimedia Commons, credits with licences and pages in `tools/blender/bikes/fitdata/<id>/ref/list.json`) were only looked at and
 measured; neither they nor anything that holds their pixels is in the repository. Tyre lettering is invented; the makers' marks and the Hayabusa kanji
 are our own strokes (owner's choice on logos). The models of November are in git's history.

@@ -1,10 +1,10 @@
-// The free mode end to end, without a browser: two games on a real Laravel and a real Reverb (a throwaway stack of
+// The free mode end to end, without a browser: two games on the Bun API and WebSocket relay (a throwaway stack of
 // their own, tools/roam-stack.ts: ports, database, keys). They come in, see each other, drive up to each other and
 // send as often as the distance asks for; one asks for a battle, the other accepts, both start on the same green
-// light, drive the route and read the same result; then the refusals, a phrase, a change of vehicle, Reverb and the
+// light, drive the route and read the same result; then the refusals, a phrase, a change of vehicle, WebSocket and the
 // API falling over, and the way out. About a minute; exit code 1 when something is not as it should be.
 //
-//   npx tsx tools/roam-smoke.ts            DB=pgsql:<name with "test" in it>  LOG=1 prints what the server said
+//   bun tools/roam-smoke.ts            LOG=1 prints what the server said
 import type { StoredPlayer } from '../src/api/client';
 import type { RoamBattle } from '../src/api/roam';
 import { roamApi } from '../src/api/roam';
@@ -198,13 +198,13 @@ try {
     && room.players.map((p) => p.id).join() === [a.id, b.id].join(), `${rooms[0].code} ${room.track_id} ${room.time_of_day} ${room.players.map((p) => p.car_id).join(', ')}`);
   await a.session.update({ car_id: 'u9' });
 
-  // ---- Reverb falls over and comes back
+  // ---- WebSocket falls over and comes back
   const world = a.view.code;
-  await stack.kill('reverb');
-  check('Reverb is gone: both say so and drive on', await until(() => games.every((g) => g.view.status === 'reconnecting'), 3000));
+  await stack.kill('ws');
+  check('WebSocket is gone: both say so and drive on', await until(() => games.every((g) => g.view.status === 'reconnecting'), 3000));
   check('requests still go through', await a.session.update({ time_of_day: 'dawn' }));
   await sleep(1000);
-  await stack.start('reverb');
+  await stack.start('ws');
   const back = now();
   check('back on the same channel by itself', await until(() => games.every((g) => g.view.status === 'online'), 25_000), `after ${f((now() - back) / 1000)} s, world ${a.view.code === world ? 'the same' : 'ANOTHER'}`);
   check('and they see each other again', await until(() => games.every((g, k) => (g.net.peer(games[1 - k].id)?.silent ?? 1e9) < 300), 3000));
@@ -234,8 +234,7 @@ try {
   clearInterval(loop);
   for (const g of games) g.leave();
   await sleep(100);
-  // (that Reverb was not there for a moment is told: the news came with the answers meanwhile)
-  const errors = stack.log().split('\n').filter((l) => /\bERROR\b|Exception/.test(l) && !/Pusher error: cURL error 7/.test(l));
+  const errors = stack.log().split('\n').filter((l) => /\bERROR\b|Exception/i.test(l));
   check('no errors on the server', !errors.length, errors.slice(0, 5).join('\n'));
   if (process.env.LOG) console.log(stack.log());
   await stack.stop();

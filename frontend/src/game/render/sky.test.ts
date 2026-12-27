@@ -12,6 +12,11 @@ const city = (x: number, z: number, r: number, density: number): CityDef => ({ x
 const moon = (p: typeof PRESETS.night) => ({ ...p, keyDir: new THREE.Vector3(0.38, 0.5, 0.78).normalize() });
 
 describe('the sky', () => {
+  it('tells every material what lights the rain: a plain one at rest keeps whatever is not the renderer\'s own', () => {
+    // (`townsInRain` in the one fog node; three.js does not look at the haze when it leaves a sign alone, and yesterday's rain hung over it)
+    for (const u of [SKY.glow, SKY.overcast]) expect((u as unknown as { groupNode: { shared: boolean; name: string } }).groupNode).toMatchObject({ shared: true, name: 'render' });
+  });
+
   it('stands a town\'s glow over that town only, fading with its distance', () => {
     setSky(moon(PRESETS.night), false, [city(3000, 0, 1200, 1), city(0, -8000, 1200, 1)], 1, flat);
     aimSky(new THREE.Vector3(0, 50, 0));

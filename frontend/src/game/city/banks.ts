@@ -35,6 +35,8 @@ const none = new Set<number>([KIND.water, KIND.void, KIND.air, KIND.ballast]);
 const street = (k: number) => k <= KIND.island, below = (k: number) => !street(k) && k !== KIND.water && k !== KIND.void && k !== KIND.air && k !== KIND.wall;
 /** no railings where a house stands so near beyond the edge (m); cells of that along a tile's side (m each) */
 const HOUSE = 1.1, CELL = 0.5, CELLS = TILE / CELL;
+/** railings shorter than this are none (m): over a river; along a street, where a front that stands a metre off let them through only here and there */
+const LEAST = 0.6, STUB = 2.6;
 
 /** the railings along the banks of a tile's rivers and along its streets over walls; `floors`: what passes over them */
 export function addBanks(o: BankOut, m: Mesh2, floors: Floors, houses: readonly Pick<Building, 'ring' | 'build'>[] = []) {
@@ -46,12 +48,13 @@ export function addBanks(o: BankOut, m: Mesh2, floors: Floors, houses: readonly 
     }
     return taken[Math.min(CELLS - 1, Math.max(0, Math.floor(z / CELL))) * CELLS + Math.min(CELLS - 1, Math.max(0, Math.floor(x / CELL)))] === 1;
   };
-  if (m.kind.includes(KIND.water)) along(o, rims(m, (k) => !none.has(k), (k) => k === KIND.water), floors, () => false);
+  if (m.kind.includes(KIND.water)) along(o, rims(m, (k) => !none.has(k), (k) => k === KIND.water), floors, () => false, LEAST);
   // (half a metre and a metre behind the edge: a wall that stands on the lower ground holds whoever comes)
-  along(o, rims(m, street, below), floors, (x, z, nx, nz) => built(x + nx * HOUSE * 0.5, z + nz * HOUSE * 0.5) || built(x + nx * HOUSE, z + nz * HOUSE));
+  along(o, rims(m, street, below), floors, (x, z, nx, nz) => built(x + nx * HOUSE * 0.5, z + nz * HOUSE * 0.5) || built(x + nx * HOUSE, z + nz * HOUSE), STUB);
 }
 
-function along(o: BankOut, edges: readonly Rim[], floors: Floors, closed: (x: number, z: number, nx: number, nz: number) => boolean) {
+function along(o: BankOut, edges: readonly Rim[], floors: Floors, closed: (x: number, z: number, nx: number, nz: number) => boolean, least: number) {
+  const inner = (v: number) => v > 0.02 && v < TILE - 0.02;
   for (const rim of edges) {
     if (!rim.low!.some((v, i) => rim.y[i] - v >= DROP)) continue;
     const r = dense(rim), n = r.x.length, low = r.low!;
@@ -65,7 +68,9 @@ function along(o: BankOut, edges: readonly Rim[], floors: Floors, closed: (x: nu
     };
     for (const { what, from, to } of runs(r, free)) if (what) {
       const line = thinned(r, from, to);
-      if (Math.hypot(line.x[line.x.length - 1] - line.x[0], line.z[line.x.length - 1] - line.z[0]) > 0.6 || line.x.length > 4) bank(o, line);
+      // (at the tile's side they go on in the next one)
+      const end = line.x.length - 1, short = [0, end].every((i) => inner(line.x[i]) && inner(line.z[i])) ? least : LEAST;
+      if (Math.hypot(line.x[end] - line.x[0], line.z[end] - line.z[0]) > short || line.x.length > 4 + 4 * +(short > LEAST)) bank(o, line);
     }
   }
 }

@@ -4,12 +4,18 @@ import { buildBike, type BikeRig } from './BikeModel';
 import { buildTank, type TankRig } from './TankModel';
 import { buildJet, type JetRig } from './JetModel';
 import * as THREE from 'three';
+import { max, mix as blend, normalWorld } from 'three/tsl';
 import { useVehicleTemplate, VehicleTemplates } from './vehicleCache';
 import type { CarId, CarSpec, RoadCarId } from '../vehicle/carSpecs';
-import { glassMaterial, onCarsGround, paintMaterial } from './carSurface';
+import { glassMaterial, onCarsGround, paintMaterial, trimMaterial } from './carSurface';
+import { citySky } from './cityLight';
+import { probing } from './reflectionProbe';
+import { wornBlack } from './roadFilm';
+import { hangWipers } from './wipers';
 import { hasExhaust, type Finish } from '../vehicle/kinds';
 import { outlet, type Outlet, tailpipes } from './tailpipes';
 import { COLORS, paintFinishOf } from '../vehicle/paints';
+import { headLens, ownGlow, tailLens } from './lampGlass';
 import { CAR_MOVED, type HullSource } from './shadowHull';
 
 /**
@@ -126,7 +132,7 @@ export interface CarMaterials {
 }
 
 /** how much of the cabin a car's glass hides, head-on, unless its spec says otherwise (`CarSpec.glassOpacity`) */
-export const GLASS_OPACITY = 0.62;
+export const GLASS_OPACITY = 0.34;
 
 /** what a paint's finish sets on the paint material (all values non-zero: a number enters a shader's key as zero or not) */
 interface Recipe {
@@ -159,8 +165,9 @@ export const NO_COAT = 1e-3;
  * A clear coat's mirror image is the same over all three coated finishes (`carSurface.ts`).
  */
 export const FINISH: Record<Finish, Recipe> = {
-  solid: { metalness: 0.02, roughness: 0.5, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.5, specularIntensity: 0.5 },
-  metallic: { metalness: 0.75, roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.5, specularIntensity: 1 },
+  // (what lies under a coat has no surface of its own to the air, only the coat has: hardly any white shine from the layer itself)
+  solid: { metalness: 0.02, roughness: 0.5, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.5, specularIntensity: 0.12 },
+  metallic: { metalness: 0.75, roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.5, specularIntensity: 0.12 },
   pearl: { metalness: 0.1, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.03, ior: 2.2, specularIntensity: 1 },
   // (satin, 12-17: roughness 0.45 and specular 1 until then. A satin film's surface is rough and a share of what it
   // reflects is scattered into the film, where a black pigment takes it: satin black sends back 4–5 % in all, not
@@ -172,6 +179,9 @@ export const FINISH: Record<Finish, Recipe> = {
 
 /** how much of a finish's colour comes from flakes one can see singly, close by (`paintFlakes.ts`; the material's `userData.flakes`) */
 const FLAKES: Partial<Record<Finish, number>> = { metallic: 1, pearl: 0.7 };
+
+/** … and what it says of a steel sheet with the mill's grain in it (`carSurface.ts` `brushed`) */
+const BRUSHED = -1;
 
 const WHITE = new THREE.Color(1, 1, 1);
 
@@ -189,6 +199,34 @@ function flakeRoughness(base: number, color: THREE.Color) {
   const l = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
   return base + (LIGHT_FLAKES.roughness - base) * THREE.MathUtils.smoothstep(l, LIGHT_FLAKES.from, LIGHT_FLAKES.to);
 }
+
+/**
+ * A swatch is the colour a panel has in a photograph: by daylight, with the sky's white in its clear coat. What the coat shows is
+ * drawn here by itself, so the layer under it is purer than that: its strongest channel stays, the others fall behind it (the
+ * ratio to the power of 1.4), and a pure colour gives a little less in all (a third less was too much: beside its road a blue car in a photograph by night is brighter). With the swatch itself as the layer a blue car by night was a
+ * pale one, as if of plastic. A silver, a grey and a black have nothing to purify and stay. For finishes of flakes only: a solid's
+ * pigment is what one sees.
+ */
+const PURER = 1.4;
+/** … the middle channel less, where it stands clear of the lowest: it is the hue (a blue without its green went to violet: Bayside Blue is a sea's colour by day) */
+const HUE = 0.28;
+export function deep(color: THREE.Color) {
+  const { r, g, b } = color, top = Math.max(r, g, b, 1e-4), low = Math.min(r, g, b), mid = r + g + b - top - low;
+  const k = top * (1 - 0.12 * (1 - low / top)), hue = HUE * THREE.MathUtils.smoothstep((mid - low) / Math.max(mid, 1e-4), 0, 0.5);
+  const purer = (x: number) => (x / top) ** (x === mid ? PURER - hue : PURER) * k;
+  return color.setRGB(purer(r), purer(g), purer(b));
+}
+
+/**
+ * A solid's swatch is what a photograph shows too: the pigment and the sky's sheen on it. The pigment by itself gives back less, a pure colour
+ * the least (a red car's layer under its coat sends back a third of the red that falls on it, a white one's four fifths). With the swatch
+ * itself as the pigment a red bonnet in the sun was the brightest thing before the driver, went to salmon in the grade and hid what its coat mirrors.
+ */
+export function pigment(color: THREE.Color) {
+  const { r, g, b } = color, top = Math.max(r, g, b, 1e-4), low = Math.min(r, g, b), mid = r + g + b - top - low;
+  return color.multiplyScalar(0.92 - (1 - low / top) * (0.36 - 0.2 * (mid / top)));
+}
+const LAYERED: ReadonlySet<Finish> = new Set<Finish>(['metallic', 'pearl']);
 
 function applyRecipe(mat: THREE.MeshPhysicalMaterial, r: Recipe, sheen: THREE.Color | string = WHITE, flakes = 0) {
   mat.userData.flakes = flakes;
@@ -210,12 +248,14 @@ export function paintFinish(mat: THREE.MeshPhysicalMaterial, spec: CarSpec, colo
   mat.color.set(color);
   const bare = spec.bareMetal?.colors.includes(color.toLowerCase()) ? spec.bareMetal : null;
   if (bare) {
-    applyRecipe(mat, { metalness: 1, roughness: bare.roughness, clearcoat: bare.clearcoat || NO_COAT, clearcoatRoughness: 0.03, ior: 1.5, specularIntensity: 1 });
+    applyRecipe(mat, { metalness: 1, roughness: bare.roughness, clearcoat: bare.clearcoat || NO_COAT, clearcoatRoughness: 0.03, ior: 1.5, specularIntensity: 1 }, WHITE, bare.clearcoat ? 0 : BRUSHED);
     return;
   }
   const f = paintFinishOf(spec, color);
   // (a livery's swatch can be the colour of its stripes, not of the body: `PaintFinish.base`)
   if (f.base) mat.color.set(f.base);
+  if (LAYERED.has(f.finish)) deep(mat.color);
+  else if (f.finish === 'solid') pigment(mat.color);
   applyRecipe(mat, FINISH[f.finish], f.pearl, FLAKES[f.finish]);
   if (f.finish === 'metallic') mat.roughness = flakeRoughness(mat.roughness, mat.color);
 }
@@ -277,6 +317,8 @@ export function paintParts(root: THREE.Object3D, spec: CarSpec, color: string) {
     for (const mat of p.mats) {
       if (w) mat.color.set(typeof w === 'string' ? w : w.color);
       else mat.color.copy(p.color);
+      if (finish && LAYERED.has(finish)) deep(mat.color);
+      else if (finish === 'solid') pigment(mat.color);
       const phys = mat as THREE.MeshPhysicalMaterial;
       if (!phys.isMeshPhysicalMaterial || !p.recipe) continue;
       if (finish) applyRecipe(phys, FINISH[finish], WHITE, FLAKES[finish]);
@@ -304,8 +346,9 @@ export function createCarMaterials(spec: CarSpec, bodyColor = spec.colors.body):
     }),
     trim: new THREE.MeshStandardMaterial({ color: '#0d0e10', metalness: 0.2, roughness: 0.6 }),
     chrome: new THREE.MeshStandardMaterial({ color: '#d8dade', metalness: 1, roughness: 0.12 }),
-    headlight: new THREE.MeshStandardMaterial({ color: '#dfe6ee', emissive: '#fff4e0', emissiveIntensity: 0, roughness: 0.1, metalness: 0.4 }),
-    taillight: new THREE.MeshStandardMaterial({ color: '#4a0505', emissive: '#ff1a10', emissiveIntensity: 1.2, roughness: 0.25 }),
+    headlight: headLens(),
+    // (three cars' lenses are wired lamp by lamp: `rearOptics.ts` makes their material of this one)
+    taillight: WIRED.has(spec.id) ? new THREE.MeshStandardMaterial({ color: '#4a0505', emissive: '#ff1a10', emissiveIntensity: 1.2, roughness: 0.07 }) : tailLens(DIODES.has(spec.id)),
     tire: new THREE.MeshStandardMaterial({ color: '#151515', roughness: 0.92, metalness: 0 }),
     rim: new THREE.MeshStandardMaterial({ color: '#b9bcc2', metalness: 0.95, roughness: 0.22 }),
     brake: new THREE.MeshStandardMaterial({ color: '#c41d14', roughness: 0.4, metalness: 0.3 }),
@@ -317,6 +360,9 @@ export function createCarMaterials(spec: CarSpec, bodyColor = spec.colors.body):
   return mats;
 }
 
+const WIRED = new Set(['raijin', 'su7', 'cybertruck']);
+/** … and of the others these have diodes behind their lenses, not bulbs */
+const DIODES = new Set(['u9', 'ninjah2']);
 const WHEEL_NAMES = ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'];
 const LIVE_MATERIALS = new Set(['paint', 'accent', 'glass', 'headlight', 'taillight']);
 
@@ -346,6 +392,34 @@ function withoutTransmission(mat: THREE.Material) {
 }
 
 /**
+ * Our models' tyres are painted as new rubber is, 1.4 % of the light: by night the four wheels were holes. One that has been driven on is
+ * a little lighter and greyer. (3 %, as it was until 12-26, is a truck's off a gravel road: in a low sun every car stood on brown suede.
+ * Tyres of cars on tarmac in photographs, sun on their flank: a fifth to a third of the road's light.)
+ */
+const DRIVEN = { car: [1.3, 1.29, 1.27], bike: [1.25, 1.24, 1.22] } as const;
+/** … its black parts and the rider's leathers have seen the road (`wornBlack`), */
+const WORN_PARTS = new Set(['trim', 'rider_suit']);
+/** … and the leathers shine as finished cowhide does: broad lights along the shoulders and folds, where the model's were cloth */
+const LEATHER = 0.78;
+/**
+ * the sky what is not painted has over it: in the town what the houses leave (one node for all, or every car had shaders of its own). An
+ * upright face looks at the horizon, the brightest and warmest of a dawn's sky and the first the houses hide: it gets the less of it, the closer they stand
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const betweenHouses = ((open: any) => open.mul(blend(1, open.mul(open), max(normalWorld.y, 0).oneMinus())))(citySky());
+/** the parts of a car that carry their shade in the model's colours, cabin and driver among them */
+const ownSheen = (mat: THREE.Material) => ((mat.name === 'trim' || mat.name === 'driver') && (mat as THREE.MeshStandardMaterial).vertexColors ? trimMaterial(mat as THREE.MeshStandardMaterial) : mat);
+function inUse(mat: THREE.Material, spec: CarSpec) {
+  const m = mat as THREE.MeshStandardMaterial & { colorNode?: unknown; aoNode?: unknown }, { color } = m, k = spec.bike ? DRIVEN.bike : DRIVEN.car;
+  if (mat.name === 'tire' && color) color.setRGB(color.r * k[0], color.g * k[1], color.b * k[2]);
+  if (mat.name === 'rider_suit') m.roughness *= LEATHER;
+  if (WORN_PARTS.has(mat.name) && probing()) m.colorNode = wornBlack;
+  // (without a picture of the surroundings tyres, rims and trim had the whole sky of the dawn round them, in a street too: brown rubber)
+  if (!probing() && !mat.transparent) m.aoNode = betweenHouses;
+  return mat;
+}
+
+/**
  * Build a rig from a GLB template. Contract: metres, +Z forward, ground at y = 0,
  * a node "body", wheel pivots "wheel_fl|fr|rl|rr" (each with a child "spin_*"),
  * optional empties "anchor_headlight_*", "anchor_taillight_*",
@@ -363,12 +437,15 @@ export function rigFromTemplate(template: THREE.Object3D, spec: CarSpec, opts: {
     return { pivot, spin };
   });
   const anchors = modelAnchors(root, fresh, spec);
+  // (the seat is empty until `CarVisual` puts somebody into it: a car in the garage has nobody at the wheel)
+  const driver = root.getObjectByName('driver');
+  if (driver) driver.visible = false;
   const target = root.getObjectByName('headlight_target') ?? new THREE.Object3D();
   if (!target.parent) {
     target.position.set(0, 0.3, 30);
     root.add(target);
   }
-  return { root, body, wheels, materials: fresh, headlightTargets: [target], anchors, fromModel: true, popUps: modelPopUps(root), hullSources: [{ template, clone: root, moved: CAR_MOVED }] };
+  return { root, body, wheels, materials: fresh, headlightTargets: [target], anchors, fromModel: true, popUps: modelPopUps(root), driver, hullSources: [{ template, clone: root, moved: CAR_MOVED }] };
 }
 
 /** Lamps from the model, exhaust bores from the fitted meshes in tailpipes.ts. */
@@ -413,13 +490,13 @@ export function adoptMaterials(root: THREE.Object3D, spec: CarSpec, bodyColor?: 
           }
           // lamp lenses glow through their own texture (the bright parts of the lens light up)
           if (mat.name === 'taillight' || mat.name === 'headlight') {
-            target.emissiveMap = src.map;
+            target.emissiveMap = src.emissiveMap ?? (mat.name === 'taillight' ? ownGlow(src.map) : src.map);
             target.color.set('#ffffff');
           }
         }
         return target;
       }
-      if (!cloned.has(mat)) cloned.set(mat, mat.name === 'lamp_cover' ? lampCover() : withoutTransmission(mat.clone()));
+      if (!cloned.has(mat)) cloned.set(mat, mat.name === 'lamp_cover' ? lampCover() : inUse(ownSheen(withoutTransmission(mat.clone())), spec));
       return cloned.get(mat)!;
     };
     m.material = Array.isArray(m.material) ? m.material.map(swap) : swap(m.material);
@@ -437,14 +514,20 @@ function modelPopUps(root: THREE.Object3D): CarRig['popUps'] {
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
       if (m?.name === 'popup_lens' && !lenses.includes(m)) lenses.push(m);
     });
-  // one lens material per rig (both sides share it after the optimiser's de-duplication)
-  for (const m of lenses) {
-    m.emissive.set('#fff4e0');
-    m.emissiveMap = m.map;
-    m.emissiveIntensity = 0;
+  // one lens material per rig (both sides share it after the optimiser's de-duplication), which burns as the other headlamps do
+  let lens: THREE.MeshStandardMaterial | null = null;
+  if (lenses.length) {
+    const from = lenses[0];
+    lens = headLens();
+    lens.name = from.name;
+    lens.color.copy(from.color);
+    for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap'] as const) lens[k] = from[k];
+    lens.roughness = from.roughness;
+    lens.metalness = from.metalness;
+    lens.emissiveMap = from.map;
+    for (const h of hinges) h.traverse((o) => (lenses.includes((o as THREE.Mesh).material as THREE.MeshStandardMaterial) ? ((o as THREE.Mesh).material = lens!) : null));
   }
-  for (const m of lenses.slice(1)) for (const h of hinges) h.traverse((o) => ((o as THREE.Mesh).material === m ? ((o as THREE.Mesh).material = lenses[0]) : null));
-  return { hinges, lens: lenses[0] ?? null, closed: (hinges[0].userData.popupClosed as number | undefined) ?? 1.2 };
+  return { hinges, lens, closed: (hinges[0].userData.popupClosed as number | undefined) ?? 1.2 };
 }
 
 /**
@@ -613,6 +696,8 @@ export interface CarRig {
   fromModel?: boolean;
   /** pop-up lamps of the model itself, modelled raised: hinges, their lens and the folding angle (rad) */
   popUps?: { hinges: THREE.Object3D[]; lens: THREE.MeshStandardMaterial | null; closed: number };
+  /** who sits at the wheel (a car's model has him, `tools/blender/cars/driver.py`); hidden unless the visual is driven */
+  driver?: THREE.Object3D;
   /** a train: its cars follow the leading bogie (render/TrainModel.ts) */
   train?: TrainRig;
   /** where the headlights hang (a train's leading car; anchors.headlights are then in its frame), else root */
@@ -629,10 +714,12 @@ export interface CarRig {
   hullSources?: HullSource[];
 }
 
+const DRIVER_LEFT = new Set(['su7', 'u9', 'cybertruck']);
 export function buildCar(spec: CarSpec, opts: { bodyColor?: string; procedural?: boolean } = {}): CarRig {
   const rig = buildVehicle(spec, opts);
   // (what its paint and glass mirror of the road lies under this root)
   onCarsGround(rig.root);
+  if (probing() && !spec.bike && !spec.train) hangWipers(rig.root, DRIVER_LEFT.has(spec.id));
   // the scheme's other parts: a two-tone's lower body, a livery's stripes and wheels
   if (!spec.train && !spec.creature) paintParts(rig.root, spec, opts.bodyColor ?? spec.colors.body);
   return rig;

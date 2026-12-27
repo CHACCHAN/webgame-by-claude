@@ -1,146 +1,123 @@
-# 開発環境（DevContainer・GPU・ホスト IP プレイ）
+# 開発環境
 
-[← Wiki ホームへ戻る](../README.md)
+[目次](../README.md) · [構成図](./architecture.md) · [Blender と GPU](./blender-and-gpu.md)
 
----
+## 1. Rebuild 後に起動する
 
-## 1. DevContainer の構成
-
-開発作業は `.devcontainer/` の VS Code DevContainer 内で完結します。名前付き Docker ボリュームは使用せず、永続データはすべて `.devcontainer/data/` へバインドします（`.gitignore` 除外済み）。
-
-| 項目 | 設定値 | 定義箇所 |
-|---|---|---|
-| ベースイメージ | `mcr.microsoft.com/devcontainers/base:2-trixie`（Debian 13 / trixie） | [.devcontainer/Dockerfile](../../.devcontainer/Dockerfile) |
-| DevContainer Features | `agents` (`v2.0.0`) / `my-assets` (`v1.0.8`)（SHA-256 を `devcontainer-lock.json` で固定） | [.devcontainer/devcontainer.json](../../.devcontainer/devcontainer.json) |
-| コンテナ内ユーザー | `vscode`（UID/GID `1000`、`video` (44) / `render` (`990`) 所属） | [.devcontainer/Dockerfile](../../.devcontainer/Dockerfile) |
-| ワークスペースパス | `/webgame-by-claude`（ホストのプロジェクトディレクトリ名と一致） | [.devcontainer/devcontainer.json](../../.devcontainer/devcontainer.json) |
-| 開発用 DB | `postgres:16-alpine`（`.devcontainer/data/postgres` バインド） | [.devcontainer/compose.yaml](../../.devcontainer/compose.yaml) |
-| ホスト公開ポート | `${DEV_VITE_PORT:-5174}:5173`（ホスト IP 直接プレイ用） | [.devcontainer/compose.yaml](../../.devcontainer/compose.yaml) |
-
-### プリインストール済みツール一覧
-
-| ツール | バージョン／内容 | 用途 |
-|---|---|---|
-| Node.js / npm | `26.x`（`agents` feature v2.0.0、`/opt/node/bin/node`） | Vite / Vitest / TypeScript / `tsx` / `glTF-Transform` |
-| PHP / Composer | PHP `8.4`（Laravel 13 用全拡張）/ Composer 2 | Laravel API・Reverb・PHPUnit テスト |
-| Blender | `5.2.3 LTS`（`agents` feature、`BLENDER=/opt/blender/blender`） | 自作 3D モデル生成・Cycles PBR ベイク・GLB 出力 |
-| AMD GPU ドライバ | Mesa（`mesa-vulkan-drivers` RADV / OpenGL / `vulkan-tools`） | 実 GPU での WebGPU / WebGL 2 描画・計測 |
-| Playwright + Chromium | `agents` feature の `@playwright/cli` 同梱 `playwright-core`（`PW_MODULE=/opt/node/lib/node_modules/@playwright/cli/node_modules/playwright-core`）+ Chromium（`postCreateCommand.sh` が `/opt/chrome/chrome` へ動的シンボリックリンクを作成、`CHROME=/opt/chrome/chrome`） | `gpu-errors.cjs` / `shots.cjs` / `perf-frame.cjs` 等 |
-| Python 3 + フォント | システム `/usr/bin/python3` に apt 導入の `python3-pil` / `python3-numpy` / `python3-opencv`（`python3 -I` 隔離モード対応）+ Noto Sans CJK / DejaVu / Liberation（`agents` feature の uv `python3` も併存） | 鉄道 LED・車体デカール・看板テクスチャ生成・写真合わせ（`tools/blender/**/fitdata`） |
-| その他 | `postgresql-client`, `ffmpeg`, `jq`, `ripgrep`, `git` | DB 操作・コース動画エンコード・日常開発 |
-
-> **ランタイム版の差異（開発 vs 本番/CI）**: DevContainer は Debian 13 + `agents` feature v2.0.0 のため **PHP 8.4 / Node 26** で動作します。一方、本番コンテナ（Ubuntu 24.04 + `node:24-bookworm-slim`）と GitHub Actions CI は **PHP 8.3 / Node 24** です。PHP 8.4 専用構文や Node 26 専用 API は使わず、CI（PHP 8.3 / Node 24）での通過を正としてください。
-> **ロックファイル注意**: `devcontainer.json` の feature 参照（`:latest`）は [.devcontainer/devcontainer-lock.json](../../.devcontainer/devcontainer-lock.json) のキーと一致させる必要があります（feature を更新するときは Dev Containers CLI でロックファイルを再生成してください）。
-
----
-
-### 撮影・性能計測のブラウザー
-
-`frontend/tools/browser.cjs` を撮影、性能計測、音の収録で共用する。通常は Compose の `PW_MODULE` と `CHROME` を使う。
-別のシェルで環境変数が渡らない場合はフロントエンドの Playwright、実行中の Node に入っている
-`@playwright/cli` の `playwright-core`、E2E 用の Playwright の順に探す。`/opt/chrome/chrome` のリンクがない場合も
-既存の Google Chrome または Playwright の Chromium が使える。ブラウザーを追加インストールする処理はない。
-使う実行ファイルは次のコマンドで確認できる。
-
-```sh
-cd frontend
-node -p "require('./tools/browser.cjs').executablePath"
-```
-
-パスの解決と実 GPU の利用は別に確認する。`WEBGPU=1` を付けて `tools/shots.cjs` を実行し、ログか出力先の
-`index.json` で描画方式とアダプター名を見る。`QUERY='?webgl=1'` で同じ場面の WebGL 2 も確認できる。
-
-## 2. GPU パススルー（`/dev/dri`・`/dev/kfd`）
-
-[.devcontainer/compose.yaml](../../.devcontainer/compose.yaml) でホスト GPU デバイスをバインドしています：
-
-```yaml
-devices:
-  - /dev/dri:/dev/dri   # Vulkan (RADV) / WebGPU / OpenGL / Blender EEVEE
-  - /dev/kfd:/dev/kfd   # AMD ROCm / KFD コンピュート
-group_add:
-  - video
-  - "${RENDER_GID:-990}"
-shm_size: "2gb"
-security_opt:
-  - seccomp:unconfined
-  - apparmor:unconfined
-```
-
-- **グループ権限**: `ubuntu-dev` ホストでは `/dev/dri/renderD*` と `/dev/kfd` が `render` グループ（GID `990`）のため、`RENDER_GID` の既定を `990` にしています。別マシンで GID が異なる場合は `getent group render` で確認し、環境変数 `RENDER_GID=<gid>` で上書きしてください。
-- **`/dev/shm` とサンドボックス**: ヘッドレス Chrome（WebGPU / Playwright）がデフォルト 64 MB の `/dev/shm` でクラッシュしないよう `shm_size: "2gb"` を割り当て、コンテナ内での Chrome サンドボックス用に `seccomp:unconfined` / `apparmor:unconfined` を指定しています。
-
-### トラブルシューティング: `ubuntu-dev` で `/dev/dri` が不在の場合
-
-`ubuntu-dev`（Proxmox VM 上の RX 5700 XT / Navi 10 パススルー）は、VM の通常 `reboot`（またはシャットダウンから約 30 秒以内の再起動）後に `amdgpu` の初期化に失敗し `/dev/dri` が消える既知現象があります（詳細は [AGENTS.md](../../AGENTS.md)）。
-
-1. **実 GPU を復帰させる（推奨）**: Proxmox 側から VM を **完全にシャットダウンして 3 分以上待機** してから起動すると `/dev/dri` が復帰します。
-2. **復帰前に一時的に DevContainer を開く場合**: [.devcontainer/compose.yaml](../../.devcontainer/compose.yaml) の `- /dev/dri:/dev/dri` を一時コメントアウトしてください（コンテナは起動し、ソフト描画フォールバックで動作します）。
-
----
-
-## 3. DevContainer の起動とホスト IP 直接プレイ
-
-1. VS Code でリポジトリを開き、`Dev Containers: Reopen in Container` を実行します。
-2. 初回起動時に [.devcontainer/postCreateCommand.sh](../../.devcontainer/postCreateCommand.sh) が自動で以下を行います：
-   - `git safe.directory` に `/webgame-by-claude` を登録（`compose.yaml` の `GIT_CONFIG_*` 環境変数でも設定済み）
-   - Playwright の Chromium 実行ファイルパスを動的解決し、固定パス `/opt/chrome/chrome` へシンボリックリンクを作成（Playwright 更新時のリビジョン番号変更に自動追従）
-   - 未導入なら `frontend/node_modules`（`npm ci`）および `backend/vendor`（`composer install`）を並列インストール
-   - 各ツールバージョン・`/usr/bin/python3 -I`（PIL/numpy/cv2）チェックおよび `/dev/dri`・`/dev/kfd` の状態を表示
-3. コンテナ内でバックエンド・Reverb・フロントエンドを起動します：
+VS Code でリポジトリのルートを開き、既存環境は `Dev Containers: Rebuild Container`、初回は `Dev Containers: Reopen in Container` を実行する。Linux ホストの Docker Engine、Compose、Buildx と `/var/run/docker.sock` を使う。ホストのシェルからもリポジトリ直下で同じ Compose コマンドを実行できる。
 
 ```bash
-# ターミナル 1: Laravel API（開発用 DB `db:5432` を使用）
-cd /webgame-by-claude/backend
-php artisan migrate --force && php artisan db:seed --force
-php artisan serve --host=127.0.0.1 --port=8000
-
-# ターミナル 2: Laravel Reverb（オンライン対戦を使う場合）
-cd /webgame-by-claude/backend
-php artisan reverb:start --host=127.0.0.1 --port=8080
-
-# ターミナル 3: Vite 開発サーバー（HMR）
-cd /webgame-by-claude/frontend
-npm run dev
+cd /webgame-by-claude
+docker version
+docker compose --profile '*' config -q
+tools/gate/run.sh cpu docker compose up -d --build --wait
+docker compose ps -a
 ```
 
-4. ブラウザから **`http://<ホストIP>:5174`** を開いてプレイできます。
-   - Vite が `/api` → `API_PROXY`（`127.0.0.1:8000`）、`/app` → `REVERB_PROXY`（`127.0.0.1:8080`）へ自動プロキシするため、**公開ポートはこの 1 つだけ**で API・オンライン対戦まで完結します。
-   - 既定のホストポート `5174` は、ホスト上の他コンテナの `:5173` との衝突を避けるためのものです。`:5173` が空いていれば `DEV_VITE_PORT=5173` で変更できます。
-
-> **WebGPU の注意点（Secure Context）**:
-> ブラウザ仕様上、`navigator.gpu`（WebGPU）は `https://` または `http://localhost` でのみ有効です。`http://<ホストIP>:5174` の平文 HTTP では自動的に **WebGL 2** へフォールバックして動作します。ホスト IP 経由でも WebGPU を有効にしたい場合は、Chrome の `chrome://flags/#unsafely-treat-insecure-origin-as-secure` に `http://<ホストIP>:5174` を追加するか、VS Code ポートフォワード経由の `http://localhost:5173` を利用してください。
-
----
-
-## 4. よく使う開発コマンド（コンテナ内）
-
-リポジトリルートの `Makefile`（`make help` で一覧表示：`make check` / `make test` / `make build` / `make dev-backend` / `make dev-reverb` / `make dev-frontend`）からも実行できます。
+- ホストのブラウザで [http://localhost:5174](http://localhost:5174) を開く。LAN からは `http://<ホストIP>:5174`。既定はホストの全インターフェースで Vite を公開する。手元だけで使う場合はルートの無視対象 `.env` に `DEV_VITE_PORT=127.0.0.1:5174` を設定する。
+- API の確認はホストの [http://127.0.0.1:8000/api/health](http://127.0.0.1:8000/api/health)。エディタ内の `localhost` はエディタ自身なので、内側では下の `docker compose exec` を使う。
+- 編集後は Vite と Bun が変更を検知する。依存や設定を変えたときは起動コマンドを再実行し、必要に応じて対象のサービスを `docker compose restart api web` で再起動する。エディタを開くだけではゲームは起動しない。
 
 ```bash
-# フロントエンド: 型チェック・単体テスト・本番ビルド
-cd /webgame-by-claude/frontend
-npx tsc -b
-npx vitest run
-npm run build
-
-# ビルド結果のオフライン確認（必ずダミー API_PROXY を付けて本番送信を防ぐ）
-API_PROXY=http://127.0.0.1:9 npx vite preview --host 127.0.0.1 --port 4173
-
-# バックエンド: 単体テスト（SQLite in-memory）
-cd /webgame-by-claude/backend
-APP_ENV=testing APP_KEY=base64:dGVzdGluZ2tleXRlc3RpbmdrZXl0ZXN0aW5na2V5MTI= DB_CONNECTION=sqlite DB_DATABASE=:memory: php artisan test
-
-# ヘッドレス走行シミュレーション（Node 上で Rapier 物理を実行）
-cd /webgame-by-claude/frontend
-npx tsx tools/sim-run.ts
-npx tsx tools/handling-feel.ts
+docker compose exec -T web bun -e 'console.log(await (await fetch("http://127.0.0.1:5173/api/health")).json())'
+docker compose logs --tail=60 api web
+docker compose down
 ```
 
----
+`docker compose down` は開発プロセス・コンテナ・ネットワークを片付ける。データはホスト上に残る。一時停止には `docker compose stop`、再開には `docker compose up -d --wait` が使える。
+
+## 2. エディタとゲームの境界
+
+[.devcontainer/Dockerfile](../../.devcontainer/Dockerfile) は Debian 13 slim に Docker CLI、Compose、Buildx、Git、証明書、プロセス確認に必要な基本コマンドを置く。エディタのユーザーは `vscode`。起動スクリプトがソケットのグループ ID に合わせる。アプリのランタイム、DB、ブラウザ、Blender をエディタに導入する処理はない。
+
+[devcontainer.json](../../.devcontainer/devcontainer.json) はワークスペースと Docker ソケットを bind マウントする。ホストの実パスを `TOUGE_WORKSPACE_HOST` で Compose に渡す。パスの解決は [Docker デーモン側](https://docs.docker.com/engine/storage/bind-mounts/) で行うため、エディタ内の `/webgame-by-claude` をホストパスとして固定しない。ソケットは [ホストを管理できる権限](https://docs.docker.com/engine/install/linux-postinstall/) を持つ。信頼する作業場所でのみ使い、ソケットの権限を緩めない。
+
+[ルートの Dockerfile](../../Dockerfile) と [compose.yaml](../../compose.yaml) がゲームとツールを提供する。開発用ネットワーク上でサービス名を解決する。
+
+| サービス | 用途 | ポートと状態 |
+|---|---|---|
+| `prepare` | データのディレクトリ作成、所有者と開発鍵の初期化 | 正常時も `Exited (0)` |
+| `db` | PostgreSQL 16、データベース `touge` | 内部 5432 のみ |
+| `api` | Bun、Hono、Prisma、Pusher 互換の WebSocket | 内部 8000、ホストのループバック `DEV_API_PORT` 既定 8000 |
+| `web` | React 19 と Vite、`/api` と `/app/` のプロキシ | 内部 5173、ホスト `DEV_VITE_PORT` 既定 5174。任意の preview はループバック `DEV_PREVIEW_PORT` 既定 4173 |
+| `e2e` / `gpu` | 任意の Chromium 検証環境、`checks` プロファイル | 検証用 API と preview はコンテナ内限定 |
+| `models` | 任意の Blender、Python、ffmpeg とモデル作成ツール | `models` プロファイル。x86-64 用 |
+| `fit` | 写真に合わせるための独立した Python 3.12 環境 | `models` プロファイル。[制作手順](./blender-and-gpu.md) |
+
+通常の起動に GPU は不要。ツールは `docker compose run --rm --build <サービス> …` で必要なときに作る。ホスト UID/GID が 1000 以外なら `id -u` と `id -g` を確認し、ルートの `.env` に `DEV_UID` と `DEV_GID` を設定する。開発サービスはこの ID で書き込む。環境変数の変更後は `up` を実行する。
+
+## 3. データと旧環境からの移行
+
+永続化先は **`.devcontainer/data/`**。すべてホストの bind マウントで、Compose の名前付きボリュームは使わない。Git と両 Docker イメージのビルド対象から除外する。
+
+| 相対パス | 内容 |
+|---|---|
+| `postgres/` | 従来の PostgreSQL 16 のクラスタ。内部の所有者を手で変更しない |
+| `secrets/` | `db-password`、`realtime-key`、`realtime-secret`。値は出力・コミットしない |
+| `desk/` | 窓口の報告・対応記録。旧 `backend/storage/app/desk/` の対象 JSONL を初回のみコピーし、既存の同名ファイルを保持する |
+| `bun-cache/`、`api-modules/`、`web-modules/`、`e2e-modules/` | 依存キャッシュと各サービスの `node_modules` |
+| `generated/`、`dist/` | Prisma Client と React のビルド成果物 |
+| `browser/`、`tts/` | 検証画像、Playwright のレポートと失敗時の記録、音声データ用の場所 |
+| `fit/` | 写真合わせの資料・作業中の数値・比較画像。`fit` の中では `/fit` を使う。写真は Git に入れない |
+
+**既存クラスタがある場合は先に復元可能なバックアップを確認する。** 旧 DB が稼働中なら、そのプロジェクトで `pg_dump` を使える。下の例は既定の開発ロール・DB を使う。作成したダンプと窓口記録は非公開で保管する。稼働中の `postgres/` の単純コピーは避ける。
+
+```bash
+umask 077
+mkdir -p .devcontainer/data/backups
+backup=".devcontainer/data/backups/touge-$(date +%Y%m%d-%H%M%S).dump"
+docker compose exec -T db pg_dump -U touge -d touge -Fc > "$backup" &&
+  docker compose exec -T db pg_restore --list < "$backup" >/dev/null
+```
+
+旧構成のプロジェクト名 `touge-nocturne-dev`、サービス名 `db`、データの場所を維持している。同じクラスタを異なるプロジェクトや別の PostgreSQL から同時に開かない。旧エディタが 5174 を使用中なら、旧エディタを閉じてから開発サービスを起動する。独立した作業ツリーを同時に起動するときは、別の `COMPOSE_PROJECT_NAME`、各ポート、独立した `.devcontainer/data/` と正しいホストパスを用意する。
+
+1. 新規クラスタのパスワードは `prepare` が無作為に作成する。既存の標準開発 DB は従来の設定を再利用する。パスワードを変更していた場合は既存の値を `secrets/db-password` に格納する。このファイルの書き換えだけで DB 側のパスワードは変更されない。
+2. `api` が凍結した `bun.lock` で依存をインストールし、`bun run generate`、`bun run migrate`、`bun run seed` の順に実行する。
+3. 空の DB は初期マイグレーションから作る。旧版では最終の街のマイグレーションと実際のゲームテーブルの構造を照合する。一致する場合だけ [既存スキーマを適用済みとして登録](https://www.prisma.io/docs/orm/prisma-migrate/workflows/baselining) し、以降の移行を実行する。比較結果の SQL は実行しない。旧管理テーブルも残す。中途半端な場合は自動処理を止めるので、`api` のログ、旧移行の完了状況、バックアップを確認する。`migrate reset` や `db push` での上書きは行わない。
+4. 既定のゴーストはタイムが変わった分だけ更新する。外部認証とモデル接続は任意。設定名は [backend/.env.example](../../backend/.env.example) に記載。既存の `backend/.env` を引き継ぐときは意図しない外部接続がないか確認する。
+
+### エディタ内の別ワークツリーを動かす場合
+
+親のエディタでは `TOUGE_WORKSPACE_HOST` が親を指す。子の作業ツリーに移ったら、その端末のサブシェルで対象のホストパスとプロジェクト名を分ける。親の DB とポートは共有しない。次は `.claude/worktrees/example` が存在する場合の例。別ツリー自体を Dev Containers で開いた場合、ホストパスへの追記は不要。
+
+```bash
+(
+  set -e
+  cd /webgame-by-claude/.claude/worktrees/example
+  export TOUGE_WORKSPACE_HOST="$TOUGE_WORKSPACE_HOST/.claude/worktrees/example"
+  export COMPOSE_PROJECT_NAME=touge-example
+  export DEV_VITE_PORT=45174 DEV_API_PORT=48011 DEV_PREVIEW_PORT=44175
+  tools/gate/run.sh cpu docker compose up -d --build --wait
+  docker compose ps
+  # このサブシェルの中で検証し、終了時は同じ設定で止める
+  docker compose down
+)
+```
+
+## 4. 検証
+
+ルートから実行する。Bun と Prisma は [Bun 用の CLI](https://www.prisma.io/docs/guides/runtimes/bun) を含めゲームのイメージ内で動かす。`tools/gate/run.sh` は同時に走る重い処理を制限する。
+
+```bash
+tools/gate/run.sh cpu docker compose exec -T api bun run typecheck
+tools/gate/run.sh cpu docker compose exec -T api bun run test ./tests
+tools/gate/run.sh cpu docker compose exec -T web bun run build
+tools/gate/run.sh cpu docker compose exec -T web bun run test --maxWorkers=4
+tools/gate/run.sh cpu docker compose exec -T -w /webgame-by-claude/frontend api bun tools/roam-smoke.ts
+tools/gate/run.sh cpu docker compose run --rm --build e2e check-game
+tools/gate/run.sh gpu docker compose run --rm --build gpu check-game
+tools/gate/run.sh gpu docker compose run --rm gpu check-game --gpu-errors
+```
+
+API テストと E2E はテストごとの一時 PostgreSQL データベースを使用し、終了時に破棄する。`check-game` はテスト用の API と WebSocket を同じコンテナ内で立ち上げる。`--gpu-errors` は API を無効にしたオフライン描画検査。検証結果は `.devcontainer/data/browser/` に出る。`e2e` と `gpu` は出力先を共有するので同時に実行しない。
+
+実 GPU はホストの `/dev/dri` を `gpu` に渡す。ホストで `stat -c '%n %g' /dev/dri/card* /dev/dri/renderD*` を確認し、必要なら `VIDEO_GID`（既定 44）と `RENDER_GID`（既定 990）を合わせる。LAN の平文 HTTP は WebGPU が使えない場合がある。WebGPU の確認にはホストの localhost または HTTPS を使う。
+
+`ubuntu-dev` で再起動後に RX 5700 XT が認識されない場合は [AGENTS.md](../../AGENTS.md) の GPU 復旧手順を参照。デバイス復帰前も通常の開発と `e2e` のソフト描画は使える。
 
 ## 5. 関連ページ
 
-- [3D モデル制作（Blender）と実 GPU 検証](./blender-and-gpu.md)
-- [システム構成・モジュラモノリス設計](./architecture.md)
-- [本番デプロイ・運用ガイド（k3s / Helm / Ansible）](./deploy-k3s-helm.md)
+- [3D モデル制作と実 GPU 検証](./blender-and-gpu.md)
+- [API と本番構成](./architecture.md)
+- [デプロイとバックアップ](./operations-runbook.md)

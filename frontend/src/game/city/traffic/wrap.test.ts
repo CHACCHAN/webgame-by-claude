@@ -1,27 +1,40 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { CARS, TOWN } from './fleet';
+import sharp from 'sharp';
+import { gunzipSync } from 'node:zlib';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { kindStamp } from '../../../../tools/traffic-fleet-stamp';
+import { CARS, MOTORWAY, TOWN } from './fleet';
+import { readFleet } from './fleetFile';
 import { CORNERS, FACES, corner, onBox, readWrap, size, triangles } from './wrap';
 
 const DIR = path.join(__dirname, '../../../../public/models/traffic');
 
-describe.each([['wrap', CARS], ['town', TOWN]] as const)('the traffic from afar (%s)', (name, fleet) => {
+describe.each([['wrap', CARS], ['town', [...TOWN, ...MOTORWAY]]] as const)('the traffic from afar (%s)', (name, fleet) => {
   const wrap = readWrap(new Uint8Array(fs.readFileSync(path.join(DIR, `${name}.bin`))));
 
+  beforeAll(() => MeshoptDecoder.ready);
+
   it('is made from the models that are there now, and has every kind that drives', () => {
-    const stamp = createHash('sha256');
-    for (const id of wrap.ids) stamp.update(id).update(fs.readFileSync(path.join(DIR, `${id}.glb`)));
+    const stamp = createHash('sha256'), whole = fleet.some((k) => k.town) ? readFleet(new Uint8Array(gunzipSync(fs.readFileSync(path.join(DIR, 'fleet.bin')))), MeshoptDecoder) : null, atlas = whole && fs.readFileSync(path.join(DIR, 'fleet.webp')), own = (id: string) => (fleet.find((k) => k.id === id)?.town ? whole!.head.kinds.findIndex((k) => k.id === id) : -1);
+    for (const id of wrap.ids) stamp.update(id).update(own(id) >= 0 ? kindStamp(whole!, own(id), atlas!) : fs.readFileSync(path.join(DIR, `${id}.glb`)));
     expect(wrap.stamp, `run npx tsx tools/traffic-wrap.ts ${name}`).toBe(stamp.digest('hex'));
     for (const k of fleet) expect(wrap.ids, k.id).toContain(k.id);
-    // (and a picture of each that can be told from the others of its kind)
-    let next = wrap.ids.length;
-    for (const id of wrap.ids) {
-      const b = fs.readFileSync(path.join(DIR, `${id}.glb`)), n = (JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()).scenes[0].extras?.looks as number | undefined) ?? 1;
-      expect(wrap.looks?.[id], id).toEqual(n > 1 ? [next, n] : undefined);
-      next += n - 1;
+    // (whose truck it is one can tell from afar)
+    expect(Object.keys(wrap.looks)).toEqual(name === 'town' ? ['truck', 'lorry'] : []);
+  });
+
+  it('leaves paint to the game: where there is some, the picture is black', async () => {
+    const { data, info } = await sharp(path.join(DIR, `${name}.webp`)).raw().toBuffer({ resolveWithObject: true }), { width: w, height: h, channels: n } = info;
+    let painted = 0, light = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w / 2; x++) {
+      const o = n * (y * w + x);
+      if (data[o + n * (w / 2)] > 250) painted++, (light += Math.max(data[o], data[o + 1], data[o + 2]) > 40 ? 1 : 0);
     }
+    expect(painted).toBeGreaterThan(20_000);
+    expect(light / painted).toBeLessThan(0.02);
   });
 
   it('is as big as the vehicles are', () => {
@@ -29,7 +42,7 @@ describe.each([['wrap', CARS], ['town', TOWN]] as const)('the traffic from afar 
       const i = wrap.ids.indexOf(k.id), at = (c: number, q: number) => wrap.shape[6 * (i * CORNERS + c) + q] / 1000, all = Array.from({ length: CORNERS }, (_, c) => c);
       const long = Math.max(...all.map((c) => at(c, 2))) - Math.min(...all.map((c) => at(c, 2))), wide = Math.max(...all.map((c) => at(c, 0))) - Math.min(...all.map((c) => at(c, 0)));
       expect(Math.abs(long - k.length), `${k.id} is ${long} m long`).toBeLessThan(0.35);
-      expect(Math.abs(wide - k.width), `${k.id} is ${wide} m wide`).toBeLessThan(0.45);
+      expect(Math.abs(wide - k.width), `${k.id} is ${wide} m wide`).toBeLessThan(k.heavy ? 0.5 : 0.45); // (with its mirrors)
     }
   });
 });

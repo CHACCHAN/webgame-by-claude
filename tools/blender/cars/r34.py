@@ -23,6 +23,7 @@ import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 
 import car_common as CC  # noqa: E402
+import driver  # noqa: E402
 import fitkit as fk  # noqa: E402
 import hayate_kit as HK  # noqa: E402
 import panelkit as pk  # noqa: E402
@@ -55,10 +56,10 @@ def pictures(trim):
     trim.region('mesh_round', *fk.mesh_look(k, 0.056 / 232, 0.0012))
     trim.region('lens_front', *fk.ribbed(320, 192, 26, 5, '#8e948f', amber=(0.93, 1.05)))
     trim.region('lens_clear', *fk.ribbed(256, 144, 22, 3, '#c6cac9'))
-    trim.region('lens_red', *fk.ribbed(256, 96, 24, 2, '#52050a', metal=0.0))
-    trim.region('lens_reflex', *fk.ribbed(256, 96, 24, 2, '#52050a', metal=0.0))
+    trim.region('lens_red', *fk.ribbed(256, 96, 24, 2, '#c60912', metal=0.0))
+    trim.region('lens_reflex', *fk.ribbed(256, 96, 24, 2, '#c60912', metal=0.0))
     trim.region('lens_side', *fk.ribbed(128, 64, 10, 3, '#c25a08', metal=0.0))
-    trim.region('lens_turn', *fk.ringed(256, 128, 5, '#ff8a10'))
+    trim.region('lens_turn', *fk.ringed(256, 128, 7, '#ff6705'))
     trim.region('lens_stipple', *fk.stippled(192, 15))
 
 
@@ -73,18 +74,20 @@ def lamp_images():
     U, V = fk.grid_uv(512, 512)
     ring = V < 0.545
     v = np.clip(V / 0.48, 0, 1.2)                                               # the ring from its rim (0) to the well (1)
-    prism = 0.5 + 0.5 * np.cos(2 * math.pi * U * 72)
-    step = fk.smooth(0.80, 1.0, (v * 6) % 1.0)
-    glow = np.exp(-((v - 0.52) / 0.34) ** 2)                                    # the reflector behind it lights the ring's middle most
-    a = (0.52 + 0.48 * glow) * (1.0 + 0.16 * (prism - 0.5) * fk.smooth(0.10, 0.30, v) + 0.18 * step)
-    a = a * (0.30 + 0.70 * fk.smooth(0.0, 0.06, v))                             # the rim's shadow
-    a = np.where(v > 1.0, 0.40, a)                                              # the well's wall
-    # the inner lens: small square prisms, the bulb behind them as a soft spot
-    d = np.clip((V - 0.56) / 0.42, 0, 1)
-    cell = lambda t: np.abs(((t * 8) % 1) - 0.5) * 2
-    grid = np.maximum(cell(d * np.cos(U * 2 * math.pi)), cell(d * np.sin(U * 2 * math.pi)))
-    b = (0.36 + 0.64 * np.exp(-(d / 0.46) ** 2)) * (1.10 - 0.42 * fk.smooth(0.55, 1.0, grid))
-    ringed, inner = np.array([0.700, 0.040, 0.070]), np.array([0.640, 0.036, 0.060])
+    # Two paths through the tinted outer lens. Leave the day reflector
+    # rich at grazing angles, with shadows under the rim and between ribs.
+    theta = 2 * math.pi * U
+    facet = .5 + .5 * np.cos(theta * 72 + 1.3*np.sin(7*v))
+    rings = .5 + .5 * np.cos(2 * math.pi * (6*v + .06*np.sin(theta*3)))
+    a = (.57 + .43*np.exp(-((v - .56) / .34)**2)) * (.68 + .24*facet + .08*rings)
+    a *= .26 + .74 * fk.smooth(0., .12, v)
+    a = np.where(v > 1, .28, a)
+    # The domed centre actually runs rim to centre as v increases.
+    d = np.clip((.97 - V) / .40, 0, 1)
+    cell = lambda t: np.abs(((t * 8) % 1) - .5) * 2
+    grid = np.maximum(cell(d * np.cos(theta)), cell(d * np.sin(theta)))
+    b = (.43 + .57 * np.exp(-(d / .58)**2)) * (1 - .26 * fk.smooth(.60, 1, grid))
+    ringed, inner = np.array([.915, .011, .024]), np.array([.95, .027, .027])
     tail = np.clip(np.where(ring[..., None], ringed * a[..., None], inner * b[..., None]), 0, 1)
     return head, tail
 
@@ -118,7 +121,7 @@ def materials():
     m['lamp_cover'].surface_render_method = 'BLENDED'
     make('headlight', '#dfe6ee', 0.12, 0.4, CC.new_image('headlight_map', head), emissive='#fff4e0')
     make('taillight', '#7a0a08', 0.22, 0.0, CC.new_image('taillight_map', tail), emissive='#ff1a10')
-    make('plate', '#f2f2ee', 0.4, image=bpy.data.images.load(os.path.join(os.path.dirname(TEX), 'plate_japan.png')))
+    make('plate', '#f2f2ee', 0.4, image=bpy.data.images.load(os.path.join(os.path.dirname(TEX), 'plates', 'r34.png')))
     return m
 
 
@@ -175,7 +178,7 @@ def build(cached=None, shade=True):
         r34_running.looks(rim, mats)
     except ModuleNotFoundError:
         pass
-    known = {**CC.SWATCHES, **LOOKS}
+    known = {**CC.SWATCHES, **LOOKS, **driver.looks(NAME)}
     root = HK.empty(NAME)
     nodes = {'body': HK.empty('body', parent=root)}
     at = {'body': trim}
@@ -183,6 +186,8 @@ def build(cached=None, shade=True):
         nodes[f'wheel_{w}'] = HK.empty(f'wheel_{w}', parent=root, loc=(x, 0.330, z))
         nodes[f'spin_{w}'] = HK.empty(f'spin_{w}', parent=nodes[f'wheel_{w}'])
         at[f'wheel_{w}'] = at[f'spin_{w}'] = rim
+    nodes['driver'] = HK.empty('driver', parent=root)
+    at['driver'] = trim
     for it in soup.items:
         a = at[it['node']]
         if it['mat'] not in LIVE and it['mat'] not in a.where:
@@ -198,10 +203,13 @@ def build(cached=None, shade=True):
 def shade_all(made):
     """the share of the sky every point sees: into the paint's texture coordinate and the other parts' vertex colour"""
     body = [o for (n, k, g), o in made.items() if n == 'body']
-    wheels = [o for (n, k, g), o in made.items() if n != 'body']
-    bvh = pk.tree([o for (n, k, g), o in made.items() if k not in ('lamp_cover',)], skip=('glass', 'lamp_cover'))
+    wheels = [o for (n, k, g), o in made.items() if n not in ('body', 'driver')]
+    bvh = pk.tree([o for (n, k, g), o in made.items() if k not in ('lamp_cover',) and n != 'driver'], skip=('glass', 'lamp_cover'))
     pk.shade_paint([o for (n, k, g), o in made.items() if k == 'paint'], bvh)
-    pk.shade_parts([o for (n, k, g), o in made.items() if n == 'body' and k not in ('paint', 'glass', 'lamp_cover', 'plate', 'headlight', 'taillight')], lambda o: (bvh, 0.16))
+    parts = [(g, o) for (n, k, g), o in made.items() if n == 'body' and k not in ('paint', 'glass', 'lamp_cover', 'plate', 'headlight', 'taillight')]
+    pk.shade_parts([o for g, o in parts if g != 'cabin'], lambda o: (bvh, 0.16))
+    pk.shade_parts([o for g, o in parts if g == 'cabin'], lambda o: (bvh, 0.22), power=0.85, inside=True)
+    pk.shade_parts([o for (n, k, g), o in made.items() if n == 'driver'], lambda o: (pk.tree([o for (n, k, g), o in made.items() if k not in ('glass', 'lamp_cover')]), 0.26), power=0.85, inside=True)
     # a wheel is shaded by itself and the arch over it, evenly round (it turns)
     for o in wheels:
         pk.shade_parts([o], lambda o: (bvh, 0.38))

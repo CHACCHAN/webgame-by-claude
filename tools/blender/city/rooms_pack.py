@@ -2,8 +2,11 @@
 """
 Packs the finished rooms (host python3 + PIL + numpy; run by interiors.py):
     python3 rooms_pack.py <dir> [--install] [--view name,name]
-rooms.webp          2048 x 2048: rows of 256 px from the top; 0-3 shops, 4-5 offices (512 px wide), 6-7 homes (256 px)
-rooms-1k.webp       the same at half size
+rooms.webp          1664 x 2496: rows of 208 px from the top; 0-3 shops, 4-5 offices, 6-7 homes, 8-9 halls,
+                    10-11 window displays (rooms_fronts.py): cards of 208 x 104 px, two per shop, with alpha
+rooms-1k.webp       1024 x 1536: the same layout in rows of 128 px
+rooms-upper.webp    2816 x 1408: offices and homes only (rows of 352 px: offices 704 px wide, homes 352).
+                    Written only from cells at least this fine. Small cached cells cannot overwrite the large picture.
 rooms.json          name, kind, size in metres and mean linear colour of every cell, in the order of the cells
 rooms.jpg           every cell in its room's proportions, with its name
 rooms-oblique.jpg   some rooms as the game's shader shows them, from the front and from the side
@@ -21,10 +24,11 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
-SIZE = 2048
-CELL = {'shop': (512, 256), 'office': (512, 256), 'home': (256, 256)}
-ROW = {'shop': 0, 'office': 1024, 'home': 1536}
-PLACE = {'rooms.webp': 'frontend/public/textures/city', 'rooms-1k.webp': 'frontend/public/textures/city',
+# Each file fits in 2048² pixels. Whole cells at both sizes, including the half-height display cards.
+TILE, SMALL, UPPER = 208, 128, 352
+ROW = {'shop': 0, 'hall': 8, 'office': 4, 'home': 6}
+CARDS = 10
+PLACE = {'rooms.webp': 'frontend/public/textures/city', 'rooms-upper.webp': 'frontend/public/textures/city', 'rooms-1k.webp': 'frontend/public/textures/city',
          'rooms.json': 'frontend/src/game/city', 'rooms.jpg': 'docs/visuals/city', 'rooms-oblique.jpg': 'docs/visuals/city'}
 OBLIQUE = ('konbini', 'ramen', 'clothes', 'arcade', 'office-dense', 'studio', 'living-sofa', 'tatami')
 GROUND, INK, FAINT = (24, 26, 30), (236, 236, 232), (150, 154, 160)
@@ -45,18 +49,43 @@ def image(x):
 
 def resized(px, w, h, how=Image.Resampling.BICUBIC):
     """in linear light"""
-    return np.stack([np.asarray(Image.fromarray(px[..., c].astype('float32'), mode='F').resize((w, h), how)) for c in range(3)], axis=2)
+    return np.stack([np.asarray(Image.fromarray(px[..., c].astype('float32'), mode='F').resize((w, h), how)) for c in range(px.shape[2])], axis=2)
 
 
-def places(plan):
+def shrunk(px, w, h):
+    """The colour of a display counts in proportion to its coverage, before the transparent area is filled."""
+    covered = np.concatenate([px[..., :3] * px[..., 3:], px[..., 3:]], axis=2)
+    if px.shape[:2] == (2 * h, 2 * w):
+        small = covered.reshape(h, 2, w, 2, 4).mean(axis=(1, 3))
+    else:
+        small = resized(covered, w, h)
+    a = small[..., 3:].clip(0, 1)
+    return np.concatenate([(small[..., :3] / np.maximum(a, 1e-3)).clip(0, 1), a], axis=2)
+
+
+def spread(px):
+    """the colour (h, w, 3), carried on to where nothing is: the smaller sizes and the filter ask for it there"""
+    colour, a = px[..., :3] * px[..., 3:], px[..., 3:].copy()
+    out, known = colour.copy(), a.copy()
+    for r in (1, 2, 4, 8, 16, 32, 64):
+        c, k = colour, a
+        for axis in (0, 1):
+            pad = [(r, r) if i == axis else (0, 0) for i in range(3)]
+            n = 2 * r + 1
+            c, k = (np.apply_along_axis(lambda v: np.convolve(v, np.ones(n) / n, 'valid'), axis, np.pad(x, pad)) for x in (c, k))
+        out, known = np.where(known > .02, out, c), np.where(known > .02, known, k)
+    return out / np.maximum(known, 1e-4)
+
+
+def places(plan, tile=TILE):
     """(room, x, y, w, h) of every cell"""
     seen = {}
     for r in plan:
-        w, h = CELL[r['kind']]
+        w, h = (tile if r['kind'] == 'home' else 2 * tile), tile
         k = seen.get(r['kind'], 0)
         seen[r['kind']] = k + 1
-        n = SIZE // w
-        yield r, k % n * w, ROW[r['kind']] + k // n * h, w, h
+        n = 8 * tile // w
+        yield r, k % n * w, (ROW[r['kind']] + k // n) * h, w, h
 
 
 def font(size):
@@ -72,10 +101,10 @@ def font(size):
 def contact_sheet(plan, atlas):
     """what is in the atlas, a line of text under every room"""
     gap, text, left = 12, 26, 16
-    wide = {'shop': 608, 'office': 608, 'home': 298}
-    per = {'shop': 4, 'office': 4, 'home': 8}
+    wide = {'shop': 608, 'hall': 608, 'office': 608, 'home': 298}
+    per = {'shop': 4, 'hall': 4, 'office': 4, 'home': 8}
     rows, y = [], 60
-    for kind in ('shop', 'office', 'home'):
+    for kind in ('shop', 'office', 'home', 'hall'):
         rooms = [c for c in places(plan) if c[0]['kind'] == kind]
         for k in range(0, len(rooms), per[kind]):
             line = rooms[k:k + per[kind]]
@@ -85,7 +114,7 @@ def contact_sheet(plan, atlas):
         y += 14
     sheet = Image.new('RGB', (left * 2 + 4 * 608 + 3 * gap, y), GROUND)
     pen, small, big = ImageDraw.Draw(sheet), font(17), font(24)
-    pen.text((left, 18), 'rooms.webp: 16 shops, 8 offices, 16 homes, cut from the atlas and drawn in their rooms\' proportions', INK, big)
+    pen.text((left, 18), 'rooms.webp: 16 shops, 8 offices, 16 homes, 8 halls, cut from the atlas and drawn in their rooms\' proportions', INK, big)
     for y, high, line in rows:
         for i, (r, x0, y0, w, h) in enumerate(line):
             wd = wide[r['kind']]
@@ -164,6 +193,52 @@ def oblique_sheet(plan, atlas):
 
 # ------------------------------------------------------------------------------------------------ all of it
 
+def pack_picture(plan, cells, out, name, tile):
+    """Reduce each source separately in linear light, so adjacent rooms never bleed into one another."""
+    atlas = np.zeros((12 * tile, 8 * tile, 3), 'float32')
+    there = np.ones(atlas.shape[:2], 'float32')
+    there[CARDS * tile:] = 0
+    lines = []
+    for r, x, y, w, h in places(plan, tile):
+        if r['name'] not in cells:
+            continue
+        cell = np.clip(resized(cells[r['name']], w, h), 0, 1)
+        atlas[y:y + h, x:x + w] = cell
+        lines.append(json.dumps({**r, 'mean': [round(float(c), 3) for c in cell.reshape(-1, 3).mean(axis=0)]}))
+    for i, r in enumerate(r for r in plan if r['kind'] == 'shop'):
+        for q in (0, 1):
+            card = '%s.%d' % (r['name'], q)
+            if card not in cells:
+                continue
+            w, h = tile, tile // 2
+            x, y = (2 * i + q) % 8 * w, CARDS * tile + (2 * i + q) // 8 * h
+            p = shrunk(cells[card], w, h)
+            atlas[y:y + h, x:x + w], there[y:y + h, x:x + w] = spread(p), p[..., 3]
+    p = image(atlas)
+    p.putalpha(Image.fromarray(np.rint(there * 255).astype('uint8')))
+    p.save(os.path.join(out, name + '.webp'), quality=90, method=6, exact=True)
+    return lines
+
+
+def pack_upper(plan, cells, out):
+    fine = [r for kind in ('office', 'home') for r in plan if r['kind'] == kind]
+    if [r['kind'] for r in fine] != ['office'] * 8 + ['home'] * 16:
+        raise ValueError('expected 8 offices and 16 homes')
+    upper = np.zeros((4 * UPPER, 8 * UPPER, 3), 'float32')
+    for k, r in enumerate(fine):
+        px = cells.get(r['name'])
+        w = 2 * UPPER if r['kind'] == 'office' else UPPER
+        if px is None or px.shape[0] < UPPER or px.shape[1] < w:
+            print('keeping rooms-upper.webp: render the offices and homes at full size first')
+            return False
+        i, top = (k, 0) if r['kind'] == 'office' else (k - 8, 2 * UPPER)
+        per = 8 * UPPER // w
+        y, x = top + i // per * UPPER, i % per * w
+        upper[y:y + UPPER, x:x + w] = resized(px, w, UPPER)
+    image(upper).save(os.path.join(out, 'rooms-upper.webp'), quality=88, method=6)
+    return True
+
+
 def main():
     out = sys.argv[1]
     with open(os.path.join(out, 'plan.json')) as f:
@@ -175,31 +250,29 @@ def main():
             px = np.load(os.path.join(out, 'cells', name + '.npy'))
             h = px.shape[0]
             image(resized(px, round(h * r['w'] / r['h']), h)).save(os.path.join(out, 'view', name + '.png'))
-    atlas = np.zeros((SIZE, SIZE, 3), 'float32')
-    half = np.zeros((SIZE // 2, SIZE // 2, 3), 'float32')
-    lines, missing = [], []
-    for r, x, y, w, h in places(plan):
-        path = os.path.join(out, 'cells', r['name'] + '.npy')
-        if not os.path.exists(path):
-            missing.append(r['name'])
-            continue
-        px = np.load(path)
-        cell = np.clip(resized(px, w, h), 0, 1)
-        atlas[y:y + h, x:x + w] = cell
-        half[y // 2:(y + h) // 2, x // 2:(x + w) // 2] = resized(px, w // 2, h // 2)
-        lines.append(json.dumps({**r, 'mean': [round(float(c), 3) for c in cell.reshape(-1, 3).mean(axis=0)]}))
-    for name, px in (('rooms', atlas), ('rooms-1k', half)):
-        image(px).save(os.path.join(out, name + '.webp'), quality=90, method=6)
+    names = [r['name'] for r in plan] + ['%s.%d' % (r['name'], q) for r in plan if r['kind'] == 'shop' for q in (0, 1)]
+    cells, missing = {}, []
+    for name in names:
+        path = os.path.join(out, 'cells', name + '.npy')
+        if os.path.isfile(path):
+            cells[name] = np.load(path, mmap_mode='r')
+        else:
+            missing.append(name)
+    lines = pack_picture(plan, cells, out, 'rooms', TILE)
+    pack_picture(plan, cells, out, 'rooms-1k', SMALL)
+    upper = pack_upper(plan, cells, out)
     if missing:
         print('no sheets yet, rooms without a render: ' + ' '.join(missing))
         return
     with open(os.path.join(out, 'rooms.json'), 'w') as f:
         f.write('[\n  ' + ',\n  '.join(lines) + '\n]\n')
-    packed = Image.open(os.path.join(out, 'rooms.webp')).convert('RGB')
+    packed = Image.open(os.path.join(out, 'rooms.webp')).convert('RGB')         # (the cards' alpha dropped)
     contact_sheet(plan, packed).save(os.path.join(out, 'rooms.jpg'), quality=90)
     oblique_sheet(plan, packed).save(os.path.join(out, 'rooms-oblique.jpg'), quality=90)
     if '--install' in sys.argv:
         for name, folder in PLACE.items():
+            if name == 'rooms-upper.webp' and not upper:
+                continue
             os.makedirs(os.path.join(REPO, folder), exist_ok=True)
             shutil.copy(os.path.join(out, name), os.path.join(REPO, folder, name))
 

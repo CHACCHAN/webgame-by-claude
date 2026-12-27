@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Fn, If, Loop, diffuseColor, dot, int, positionWorld, renderGroup, smoothstep, uniform, uniformArray, vec3 } from 'three/tsl';
+import { Fn, If, Loop, diffuseColor, dot, int, positionWorld, renderGroup, smoothstep, uniform, vec3 } from 'three/tsl';
+import { renderTable } from './renderTable';
 import type { CarVisual } from './CarVisual';
 import type { Float, Vec4 } from './tslNoise';
 
@@ -7,7 +8,7 @@ import type { Float, Vec4 } from './tslNoise';
 // the nozzle, including when the aircraft pitches up to leave the field.
 const LIMIT = 6;
 const entries = Array.from({ length: LIMIT * 2 }, () => new THREE.Vector4());
-const data = uniformArray(entries).setGroup(renderGroup);
+const data = renderTable(entries);
 const count = uniform(0, 'int').setGroup(renderGroup);
 const origin = new THREE.Vector3(), axis = new THREE.Vector3();
 
@@ -45,14 +46,14 @@ export const jetWash = Fn(() => {
     const d2 = dot(to, to).toVar();
     If(d2.lessThan(225), () => {
       const line = (data.element(k.add(1)) as unknown as Vec4).toVar();
-      const axis = line.xyz, length = line.w;
+      const length = line.w;
       // Integrate cos(theta) / distance² over a finite line source.
       // The perpendicular distance includes the finite width of the jet.
-      const start = dot(to, axis).toVar();
+      const start = dot(to, line.xyz).toVar();
       const end = start.add(length).toVar();
       const h2 = d2.sub(start.mul(start)).max(0).add(0.18).toVar();
       const cosine = (t: Float) => t.div(t.mul(t).add(h2).sqrt());
-      const height = to.y.add(axis.y.mul(length).mul(0.5)).max(0);
+      const height = to.y.add(line.y.mul(length).mul(0.5)).max(0);
       const integral = cosine(end).sub(cosine(start)).max(0).mul(height).div(h2);
       const fade = smoothstep(49, 225, d2).oneMinus();
       sum.addAssign(vec3(1, 0.45, 0.23).mul(integral).mul(fade).mul(a.w));

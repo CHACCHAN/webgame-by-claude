@@ -73,6 +73,8 @@ export interface Building {
   walls: Wall[];
   /** a surveyed roof: pieces of it (cm), each with its height above `base` (dm): one if it lies level, else one per point */
   roofs: { ring: number[]; y: number[] }[];
+  /** one of the small houses on a lane of bars, and how many of these have a closed door instead of a window (0 … 1; `stations.ts` `LANES`; not in the pack) */
+  lane?: number;
 }
 export const USE = { office: 0, shop: 1, hotel: 2, house: 3, flats: 4, mixed: 5, works: 6, public: 7, school: 8, transport: 9, factory: 10, other: 11 } as const;
 
@@ -307,6 +309,8 @@ export interface Tile {
   runs: Run[];
   floors: Floor[];
   parts: Part[];
+  /** the ways through its parks (cm; not in the sheet's file: `parks.ts` puts them in) */
+  ways?: { kind: number; wide: number; pts: number[] }[];
 }
 export const emptyTile = (mid = KIND.lot as number): Tile => ({ mid, borders: [], buildings: [], lines: [], bars: [], glyphs: [], props: [], runs: [], floors: [], parts: [] });
 
@@ -494,6 +498,25 @@ const guess = (y: Int16Array, k: number, n: number) => {
   const l = k % n ? y[k - 1] : NONE, u = k >= n ? y[k - n] : NONE, c = k % n && k >= n ? y[k - n - 1] : NONE;
   return l !== NONE && u !== NONE && c !== NONE ? l + u - c : l !== NONE ? l : u !== NONE ? u : 0;
 };
+/**
+ * A wall the survey calls shut (`gap` 0, 1: its rays started in the house's own cells) though it stands on a street: where no other house lies within 1.5 m of it, it looks as far as that street is
+ * wide. (Some forty-five walls in the whole town; one of them was nine metres of plaster along the lane of the small bars.)
+ */
+function openToStreet(all: Building[]) {
+  for (const b of all) for (const [i, w] of b.walls.entries()) {
+    if (!w.street || w.gap > 1 || w.set) continue;
+    const q = b.ring, j = (2 * i + 2) % q.length, dx = q[j] - q[2 * i], dz = q[j + 1] - q[2 * i + 1], L = Math.hypot(dx, dz);
+    if (L < 160) continue;
+    let free = 0;
+    for (const t of [0.1, 0.3, 0.5, 0.7, 0.9]) if ([50, 100, 150].every((o) => !all.some((h) => inRing(h.ring, q[2 * i] + dx * t + (dz / L) * o, q[2 * i + 1] + dz * t - (dx / L) * o)))) free++;
+    if (free > 3) w.gap = Math.min(6, w.street + 2);
+  }
+}
+function inRing(q: number[], x: number, z: number) {
+  let odd = false;
+  for (let i = 0, j = q.length - 2; i < q.length; j = i, i += 2) if (q[i + 1] > z !== q[j + 1] > z && x < ((q[j] - q[i]) * (z - q[i + 1])) / (q[j + 1] - q[i + 1]) + q[i]) odd = !odd;
+  return odd;
+}
 function readTile(r: Reader): Tile {
   const mid = r.u8();
   const borders = many(r, () => readBorder(r));
@@ -510,6 +533,7 @@ function readTile(r: Reader): Tile {
     }) : [];
     return { ring, base, height, storeys, use: k >> 4, build: (k >> 1) & 3, town, walls, roofs };
   });
+  openToStreet(buildings);
   const lines = readLines(r);
   const bars = many(r, () => {
     const k = r.u8();
@@ -790,4 +814,6 @@ export interface CityIndex {
   crossings: Record<string, number[]>;
   /** stations, parks, shrines, public buildings, streets: names for the map and for finding (m; a long street has more than one) */
   places: { name: string; kind: 'station' | 'park' | 'sight' | 'public' | 'street'; x: number; z: number }[];
+  /** the stamp of the parks' ways (`parks.bin`, written by `tools/city/parks.ts` after the pack); none: the parks have none */
+  parks?: string;
 }

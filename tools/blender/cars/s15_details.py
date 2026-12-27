@@ -211,11 +211,31 @@ def tail_lamps(soup, L):
     seen = [K.ring(K.eased(q, 0.0065, 0.003), SH, 'z', -1, step=0.003) for q in (AMBER, RED, CLEAR)]
     plate = pk.panel(SH, TAIL_CHART, fk.loop_of(fk.inset(SH, C, 0.0025), HOLE), [fk.loop_of(q, HOLE) for q in seen[:2]], h=0.06, tol=0.0004, bend=4.0, turn=26)
     put(soup, 'lamp_frit', fk.lifted(plate, SH, -0.0030))
-    for q, o, mat, d in ((AMBER, seen[0], 'lens_amber', 0.0046), (RED, seen[1], 'taillight', 0.0046), (CLEAR, seen[2], 'lens_clear', 0.0036)):
-        p = pk.panel(SH, TAIL_CHART, fk.loop_of(fk.inset(SH, o, -0.0015) if mat != 'lens_clear' else o, PANE), h=0.05, tol=0.0003, bend=2.5, turn=22)
+    # In r14 the dark divider spans about five pixels at x = 266 to 304.
+    # With f = 3594.6 px and depth about 9.8 m this is ~14 mm. Retain the
+    # divider and curve both reflectors below it. The depths are estimates.
+    for q, o, mat, d in ((AMBER, seen[0], 'lens_amber', .010), (RED, seen[1], 'taillight', .011), (CLEAR, seen[2], 'lens_clear', .0036)):
+        p = pk.panel(SH, TAIL_CHART, fk.loop_of(fk.inset(SH, o, -0.0015) if mat != 'lens_clear' else o, PANE), h=.02, tol=.0003, bend=2.5, turn=22, lmax=.016)
         q = np.array(q)
         lo, hi = RED_BOX if mat == 'taillight' else (q.min(0) - 0.002, q.max(0) + 0.002)
-        put(soup, mat, fk.lifted(p, SH, -d), uv=boxed(p.P, lo, hi))
+        uv = boxed(p.P, lo, hi)
+        if mat == 'lens_clear':
+            put(soup, mat, fk.lifted(p, SH, -d), uv=uv)
+            continue
+        # A shallow bowl. Keep the bulb and the black divider in registration
+        # with their UVs and close the reveal between the surround and the lens.
+        w = np.sin(np.pi * np.clip(uv[:, 1], 0, 1))
+        depth = .006 + (d - .006) * w
+        n = SH.normal(p.P)
+        tilt = (d - .006) * math.pi * np.cos(np.pi * uv[:, 1]) / (hi[1] - lo[1])
+        put(soup, mat, (p.P - depth[:, None] * n, unit(p.N + tilt[:, None]*[0, 1, 0]), p.T), uv=uv)
+        wall = pk.loft([o - SH.normal(o)*r for r in (.0030, d + .001)])
+        outer = fk.inward(SH, o)
+        pts, norms, faces = wall
+        nearest = np.argmin(((pts[:, None] - o)**2).sum(2), axis=1)
+        if np.sum(outer[nearest] * norms) < 0:
+            wall = fk.turned_in(wall)
+        put(soup, 'lamp_frit', wall)
 
 
 def rear_bumper(soup, L):

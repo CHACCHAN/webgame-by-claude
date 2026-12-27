@@ -1,8 +1,8 @@
 /**
  * What is built but not shown to players yet. Each entry is switched on here, in the code, at its release; until
- * then a build can be made with it for checks (`VITE_TANKS=1 npm run build`, `TANKS=1 npx tsx tools/…`,
- * `TANKS=1 npx vitest run`): never by anything a player can set. The server has the same switch
- * (backend/config/game.php `$release`; a vitest compares the two).
+ * then a build can be made with it for checks (`VITE_TANKS=1 bun run build`, `TANKS=1 bun tools/…`,
+ * `TANKS=1 bun run test`): never by anything a player can set. The server has the same switch
+ * (backend/config/game.ts, checked by Vitest).
  *
  * `edwards`: the Edwards AFB course and the three fighters that run only there (open since 11-13).
  * `tanks`: the five tanks with their guns (vehicle/tanks.ts, weapons/); own models, figures checked against sources
@@ -10,7 +10,7 @@
  * The five of Shinjuku, open since 12-25 (v3.8.0, the owner's word 「全部」 after their sheets in docs/visuals):
  * `citytrees`: the street trees and the azaleas along the kerbs (city/trees.ts, city/planting.ts; tools/blender/nature).
  * Without them its streets have no tree, pit or trunk, and the hedges are plain bodies.
- * `cityfleet`: the town's own traffic (taxi, minivan, kei van, truck, bus, hatchback; tools/blender/traffic). Without it
+ * `cityfleet`: the town's own traffic (thirteen kinds, from the taxi to the bus; tools/blender/fleet). Without it
  * the game's own cars drive there.
  * `citypeople`: the people in its streets (city/people/, tools/blender/people). Without it nothing of them is loaded,
  * worked out or drawn.

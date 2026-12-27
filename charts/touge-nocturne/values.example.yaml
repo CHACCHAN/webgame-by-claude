@@ -11,12 +11,8 @@ realIpFrom: "10.42.0.0/16"
 
 app:
   env: production
-  debug: false
-  # Public URL served through cluster cloudflared (used for Authentik callbacks & links)
-  url: "https://touge.example.com"
   runMigrations: true
-  startReverb: true
-  reverbAppId: "touge"
+  realtimeEnabled: true
   llmTauntModels: "sarashina3-mini,deepseek-v4.1-flash@low"
   llmDecideModels: "sarashina3-mini,deepseek-v4.1-flash@low"
   llmDeskModels: "deepseek-v4.1-flash,gemini-3.8-flash"

@@ -18,8 +18,8 @@ import type { Ask, Told } from './told';
 
 /** the share of the people there are that a machine shows, by the quality's detail (0 low … 3 ultra): fewer are some of the same */
 const SHARE = [0.2, 0.5, 0.8, 1];
-/** × the distances from which people are drawn with fewer triangles, by the same */
-const REACH = [0.6, 0.75, 0.9, 1];
+/** × the distances from which people are drawn with fewer triangles, by the same; × the first of them once more */
+const REACH = [0.6, 0.75, 0.9, 1], NEAR = [0.6, 0.6, 0.6, 1];
 /** ms between two words to the worker; m the eye moves in a frame when it does not drive but jumps; s the loading screen waits */
 const ASK = 250, JUMP = 150, WAIT = 5;
 /** s it waits once more when their files came while it was busy with the houses */
@@ -77,12 +77,13 @@ export class People {
     worker.onmessage = (e: MessageEvent<Told>) => this.hear(e.data);
     worker.onerror = (e) => (this.stats.error = e.message || 'worker failed');
     worker.postMessage({ type: 'open', base: new URL(files.base, location.href).href, stamp: files.index.stamp, crossings: [...(this.crossings?.list ?? [])] } satisfies Ask);
-    this.made = await loadPeopleFiles(detail < 2);
+    // (whole, and with their threads, they are 90 MB more on the card: who sees threads has `ultra`)
+    this.made = await loadPeopleFiles(detail < 3);
     if (!this.behind) await this.late();
   }
   private make() {
     if (this.view || !this.made || this.over) return null;
-    const detail = Math.min(3, Math.max(0, this.quality.detail)), view = new PeopleView(this.made, { shadows: this.quality.shadows, reach: REACH[detail] });
+    const detail = Math.min(3, Math.max(0, this.quality.detail)), view = new PeopleView(this.made, { shadows: this.quality.shadows, reach: REACH[detail], near: NEAR[detail] });
     this.made = null;
     view.dress(this.dressed);
     return view;

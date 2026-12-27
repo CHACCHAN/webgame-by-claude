@@ -1,43 +1,21 @@
 {
-  "name": "TOUGE NOCTURNE Dev",
-  "dockerComposeFile": "compose.yaml",
-  "service": "workspace",
-  "runServices": ["workspace", "db"],
+  "name": "TOUGE NOCTURNE · Docker CLI",
+  "build": { "dockerfile": "Dockerfile", "context": "." },
   "workspaceFolder": "/webgame-by-claude",
-  "shutdownAction": "stopCompose",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/webgame-by-claude,type=bind",
+  "mounts": ["source=/var/run/docker.sock,target=/var/run/docker.sock,type=bind"],
+  "containerEnv": { "TOUGE_WORKSPACE_HOST": "${localWorkspaceFolder}" },
+  "overrideCommand": false,
+  "postStartCommand": ["sh", "-ec", "for i in 1 2 3 4 5 6 7 8 9 10; do test ! -e /run/docker-cli-ready || exit 0; sleep 1; done; exit 1"],
+  "waitFor": "postStartCommand",
   "remoteUser": "vscode",
   "updateRemoteUserUID": true,
-  "features": {
-    "ghcr.io/chacchan/devcontainer-features/my-assets:latest": {},
-    "ghcr.io/chacchan/devcontainer-features/agents:latest": {
-      "blender": true,
-      "blenderVersion": "5.2.3"
-    }
-  },
-  "forwardPorts": [5173, 4173, 8000, 8080],
-  "portsAttributes": {
-    "5173": { "label": "Frontend (Vite dev)" },
-    "4173": { "label": "Frontend (Vite preview)" },
-    "8000": { "label": "Backend API (Laravel)" },
-    "8080": { "label": "Reverb WebSocket" }
-  },
-  "postCreateCommand": "bash .devcontainer/postCreateCommand.sh",
   "customizations": {
     "vscode": {
-      "extensions": [
-        "bmewburn.vscode-intelephense-client",
-        "ms-python.python",
-        "eamodio.gitlens",
-        "usernamehw.errorlens",
-        "editorconfig.editorconfig",
-        "yzhang.markdown-all-in-one",
-        "bierner.markdown-mermaid",
-        "anthropic.claude-code"
-      ],
+      "extensions": ["editorconfig.editorconfig", "yzhang.markdown-all-in-one", "bierner.markdown-mermaid", "anthropic.claude-code"],
       "settings": {
         "files.watcherExclude": {
           "**/node_modules/**": true,
-          "**/vendor/**": true,
           "**/.claude/**": true,
           "**/.devcontainer/data/**": true,
           "**/frontend/public/models/**": true

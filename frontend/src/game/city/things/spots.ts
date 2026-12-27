@@ -21,7 +21,7 @@ export interface ShopSpot {
   door: number;
   life: number;
 }
-/** a lit stand that a shop puts out: which of the projecting signs' pictures is on it (V) */
+/** a lit stand that a shop puts out: which picture is on it (`stands.json`) */
 export interface LitSpot {
   f: Plane;
   u: number;

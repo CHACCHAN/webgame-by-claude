@@ -16,8 +16,8 @@ import type { Game } from '../game/Game';
 import type { TimeOfDay } from '../game/render/Environment';
 
 /**
- * Online battle session (UI side). Lobby actions go through the Laravel API; while racing, car
- * states travel as client events on the room's presence channel (Laravel Reverb, Pusher protocol).
+ * Online battle session (UI side). Lobby actions go through the Hono API; while racing, car
+ * states travel as client events on the room's presence channel (Bun WebSocket, Pusher protocol).
  * If the socket is unavailable the room state is still kept up to date by polling.
  *
  * The room's course and its time & weather are the host's to change while the room waits (`changeRoom`, or with

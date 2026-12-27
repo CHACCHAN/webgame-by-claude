@@ -9,13 +9,14 @@ import { RidePose } from '../vehicle/ride';
 import { poseShell } from './rideClearance';
 import { reverseSockets, TAIL_LEVEL, wireOptics } from './rearOptics';
 import type { RearLamp } from './rearGround';
-import { insideGlass } from './carSurface';
+import { insideGlass, sameSurroundings } from './carSurface';
 import { buildCar, paintFinish, paintParts, type CarRig } from './CarModel';
 import { clamp, damp } from '../util/math';
 import { beamCones, type VolumeSpot } from './volumetricLights';
 import { HEADLIGHT, type BeamLamps } from './LightRig';
+import { LAMP_SHARE } from './lampShare';
 import { BEAM } from './beamPattern';
-import { measureBox, measureCar, measuringCar, type ShadeBody, type ShadeBox } from './vehicleShade';
+import { drawIn, measureBox, measureCar, measuringCar, type ShadeBody, type ShadeBox } from './vehicleShade';
 import { ROACH_BODY } from './RoachModel';
 import { motionBox, type MotionBody, type MotionBox } from './motionBlur';
 import { addShadowHulls, namedModel, throwsShadow } from './shadowHull';
@@ -47,9 +48,11 @@ const NEAR_FIELD = 15;
 const DIP_RATE = 8;
 /**
  * The share of the beam that lamps under `LIGHTS_ON` throw (daytime: running lights). The game's light levels are a
- * night's: next to the dawn's sun a full beam lit the road before the car brighter than the sun did.
+ * night's: next to the dawn's sun a full beam lit the road before the car brighter than the sun did. Running lights give
+ * a road in the sun some 5 lx beside its 20 000 and more: nothing of them may be seen on it (0.2 until 12-26: a warm pool
+ * went before the car in broad daylight). Not 0: the light stays in the set.
  */
-const DAY_BEAM = 0.2;
+const DAY_BEAM = 0.002;
 /**
  * A pair of tail lamps' light on what is behind the vehicle (spray, smoke, rain: `fx/particleLight.ts`) in the street
  * lamps' units, which are about real candela (`lampField.ts`: the road under a lamp gets about the 20 lx a real one
@@ -280,7 +283,8 @@ export class CarVisual implements ShadeBody, MotionBody {
   shadeSlot = -1;
   shadeSlots = 0;
 
-  constructor(spec: CarSpec, opts: { headlights: boolean; shadows: boolean; ghost?: boolean; bodyColor?: string; rideHeight: number }) {
+  /** `driven`: somebody sits at the wheel (on the road; not in the garage, the waiting room or a ghost) */
+  constructor(spec: CarSpec, opts: { headlights: boolean; shadows: boolean; ghost?: boolean; driven?: boolean; bodyColor?: string; rideHeight: number }) {
     this.spec = spec;
     this.color = opts.bodyColor;
     this.rideHeight = opts.rideHeight;
@@ -290,6 +294,7 @@ export class CarVisual implements ShadeBody, MotionBody {
     this.root = new THREE.Group();
     this.root.add(this.rig.root);
     this.rig.root.position.y = -opts.rideHeight;
+    if (this.rig.driver && opts.driven && !opts.ghost) this.rig.driver.visible = true;
     this.shell = kindOf(spec) === 'car' ? this.rig.body : this.rig.bike?.chassis ?? this.rig.root;
     this.hubs = this.rig.wheels.map(w => w.pivot.position.y);
     this.tail = spec.train ? trainCars(spec.train).reduce((sum, c) => sum + c.length, 0) - trainNoseZ(spec.train) : 2;
@@ -459,7 +464,7 @@ export class CarVisual implements ShadeBody, MotionBody {
    * from `at` on, as many as fit. Returns how many (0 when the car has no lamps or they are off).
    */
   beamsInto(pool: VolumeSpot[], at: number): number {
-    const intensity = this.beamNow();
+    const intensity = this.beamNow() * LAMP_SHARE.beam;
     if (!this.lampOrigin || !this.lampParent || !(intensity > 0) || !this.root.visible) return 0;
     // (this also brings the lamps' parent up to date)
     this.lampOrigin.getWorldPosition(_p);
@@ -500,13 +505,13 @@ export class CarVisual implements ShadeBody, MotionBody {
     this.shell.updateWorldMatrix(true, false);
     position.divideScalar(tails.length).applyMatrix4(this.shell.matrixWorld);
     back.set(0, 0, -1).transformDirection(this.shell.matrixWorld);
-    // (not `tailLampGain`: that makes up for a dark lens texture in the glow, up to 12×; the lamps behind it are alike)
+    // (not `tailLampGain`: that makes up for a dark lens texture in the glow, up to 2.3×; the lamps behind it are alike)
     return level;
   }
 
   /** The headlights as a real light, for one of the game's pooled spots (`LightRig.beams`): 0 when dark or absent. */
   headlight(position: THREE.Vector3, target: THREE.Vector3, lamps: BeamLamps): number {
-    const intensity = this.beamNow();
+    const intensity = this.beamNow() * LAMP_SHARE.beam;
     if (!this.lampOrigin || !this.lampParent || !(intensity > 0) || !this.root.visible) return 0;
     this.lampOrigin.getWorldPosition(position);
     this.lampAim!.getWorldPosition(target);
@@ -634,7 +639,7 @@ export class CarVisual implements ShadeBody, MotionBody {
     });
     const from = part as THREE.Mesh | null;
     if (!from) return [];
-    const lit = lens.clone();
+    const lit = sameSurroundings(lens.clone(), lens);
     lit.emissiveIntensity = 1;
     const standIn = new THREE.Mesh(from.geometry, lit);
     standIn.castShadow = from.castShadow;
@@ -845,12 +850,12 @@ export class CarVisual implements ShadeBody, MotionBody {
  * The boxes a vehicle's shade on the ground is worked out from (`render/vehicleShade.ts`), in the frames that move
  * with it: a car as its body and its roof (`measureCar`); a tank as its hull and its turret; a creature its body (from
  * its eyes back, `ROACH_BODY`) in the root's frame; a motorcycle with its rider in the frame that leans; a train one per car, under its
- * pantographs; a fighter its fuselage (the collision box's section on the model's length) and its wings as a slab of
+ * pantographs and as long as it is half its height; a fighter its fuselage (the collision box's section on the model's length) and its wings as a slab of
  * their area round the main gear, a little under the fuselage's top.
  */
 function shadeBoxes(root: THREE.Object3D, rig: CarRig, spec: CarSpec, rideHeight: number, hubs: readonly number[]): ShadeBox[] {
   const out: (ShadeBox | null)[] = [];
-  if (rig.train) for (const car of rig.train.cars) out.push(measureBox(car, car, { top: 4 }));
+  if (rig.train) for (const car of rig.train.cars) out.push(drawIn(measureBox(car, car, { top: 4 })));
   else if (rig.bike) out.push(measureBox(rig.bike.chassis));
   else if (spec.jet) {
     const all = measureBox(root);
@@ -864,7 +869,10 @@ function shadeBoxes(root: THREE.Object3D, rig: CarRig, spec: CarSpec, rideHeight
     const d = spec.tank.dims, turret = rig.tank.turret;
     // the hull up to the turret ring; the turret in its own frame (it turns) up to a hand over its roof: hatches and
     // sights, not its masts and aerials; the gun left out (a box round a barrel 5 m ahead throws a hull's shadow there)
-    out.push(measureBox(root, root, { skip: (o) => o === turret, top: -rideHeight + d.ringY }));
+    // (its nose and tail overhang the tracks, a metre over the road: with them the black under it began a metre before it)
+    const hull = measureBox(root, root, { skip: (o) => o === turret, top: -rideHeight + d.ringY });
+    if (hull) hull.half.z = Math.max(1, hull.half.z - 0.5);
+    out.push(hull);
     out.push(measureBox(turret, turret, { skip: (o) => o.name === 'gun', top: d.turret[2] + 0.25 }));
   } else if (kindOf(spec) === 'car') {
     // (a car's every vertex is read: once per model, not for every car shown, ~150 000 for the R34; kept as at ride

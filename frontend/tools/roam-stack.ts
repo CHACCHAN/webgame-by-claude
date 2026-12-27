@@ -1,16 +1,12 @@
 // What the free mode's checks share (tools/roam-smoke.ts, tools/roam-load.ts): a throwaway server and games without a
 // browser that play on it.
 //
-// `startStack` runs this repository's Laravel and Reverb on ports of their own with a database, a cache and keys made
-// for the occasion, and removes all of it at the end. Nothing of `backend/.env` is used and no other database is
-// touched: every setting that matters is given in the environment, which goes before that file.
-//   DB=sqlite            (default) a file in the temporary directory; one PHP worker (sqlite takes one writer)
-//   DB=pgsql:<name>      a PostgreSQL database of that name on the server of DB_HOST / DB_USERNAME / DB_PASSWORD, as in
-//                        production; it has to exist and its name has to contain "test"
-//   API_PORT=8011 WS_PORT=8091 WORKERS=8
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+// Run with the API container's development database settings. The Bun child creates its own PostgreSQL database,
+// serves the actual game on two local listeners for the outage checks, then drops only that temporary database.
+//   API_PORT=8011 WS_PORT=8091 bun tools/roam-smoke.ts
+import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
@@ -44,10 +40,11 @@ export async function until(ok: () => boolean, ms: number) {
 export const requester = (base: string, address?: string): Request => <T>(path: string, init: RequestInit = {}, token?: string) =>
   new Promise<T>((resolve, reject) => {
     const headers: Record<string, string> = { Accept: 'application/json', 'X-Touge-Client': '1' };
+    if (address) headers['X-Real-IP'] = address;
     if (init.body) headers['Content-Type'] = 'application/json';
     if (token) headers.Authorization = `Bearer ${token}`;
     const failed = (message: string, status: number) => reject(Object.assign(new Error(message), { status }));
-    const req = http.request(`${base}/api${path}`, { method: init.method ?? 'GET', headers, localAddress: address, agent: false }, (res) => {
+    const req = http.request(`${base}/api${path}`, { method: init.method ?? 'GET', headers, agent: false }, (res) => {
       let text = '';
       res.setEncoding('utf8');
       res.on('data', (d: string) => (text += d));
@@ -74,14 +71,14 @@ export interface Stack {
   api: string;
   ws: SocketAt;
   key: string;
-  /** seconds of CPU Reverb has used so far */
-  reverbCpu(): number;
+  /** seconds of CPU the game server has used so far */
+  serverCpu(): number;
   /** MB of memory it has */
-  reverbMemory(): number;
-  kill(which: 'api' | 'reverb'): Promise<void>;
-  start(which: 'api' | 'reverb'): Promise<void>;
+  serverMemory(): number;
+  kill(which: 'api' | 'ws'): Promise<void>;
+  start(which: 'api' | 'ws'): Promise<void>;
   stop(): Promise<void>;
-  /** what the two have printed */
+  /** server log */
   log(): string;
 }
 
@@ -96,74 +93,53 @@ export async function startStack(): Promise<Stack> {
   const apiPort = Number(process.env.API_PORT ?? 8011), wsPort = Number(process.env.WS_PORT ?? 8091);
   for (const p of [apiPort, wsPort]) if (await listening(p)) throw new Error(`port ${p} is taken: API_PORT / WS_PORT name others`);
 
-  const [kind, name] = (process.env.DB ?? 'sqlite').split(':');
-  if (kind === 'pgsql' ? !name?.includes('test') : kind !== 'sqlite') throw new Error('DB=sqlite or DB=pgsql:<a name with "test" in it>');
+  if (apiPort === wsPort) throw Error('Use separate ports for the outage tests.');
   const dir = mkdtempSync(join(tmpdir(), 'roam-'));
-  const secret = () => randomBytes(16).toString('hex');
-  const key = secret(), logFile = join(dir, 'log');
-  if (kind === 'sqlite') writeFileSync(join(dir, 'db.sqlite'), '');
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    APP_ENV: 'local', APP_DEBUG: 'false', APP_KEY: `base64:${randomBytes(32).toString('base64')}`, APP_CONFIG_CACHE: join(dir, 'config.php'), APP_ROUTES_CACHE: join(dir, 'routes.php'),
-    LOG_CHANNEL: 'stderr', CACHE_STORE: 'database', SESSION_DRIVER: 'array', QUEUE_CONNECTION: 'sync', BROADCAST_CONNECTION: 'reverb', DB_URL: '',
-    ...(kind === 'sqlite' ? { DB_CONNECTION: 'sqlite', DB_DATABASE: join(dir, 'db.sqlite') } : { DB_CONNECTION: 'pgsql', DB_DATABASE: name }),
-    REVERB_APP_ID: 'roam-test', REVERB_APP_KEY: key, REVERB_APP_SECRET: secret(), REVERB_HOST: '127.0.0.1', REVERB_PORT: String(wsPort), REVERB_SCHEME: 'http',
-    REVERB_SERVER_HOST: '127.0.0.1', REVERB_SERVER_PORT: String(wsPort), REVERB_APP_RATE_LIMITING_ENABLED: 'false', REVERB_SCALING_ENABLED: 'false',
-    LLM_API_URL: '', LLM_API_KEY: '', AUTHENTIK_BASE_URL: '', AUTHENTIK_CLIENT_ID: '', AUTHENTIK_CLIENT_SECRET: '',
-    PHP_CLI_SERVER_WORKERS: kind === 'sqlite' ? '1' : process.env.WORKERS ?? '8',
-  };
-  execFileSync('php', ['artisan', 'migrate', '--force'], { cwd: BACKEND, env, stdio: ['ignore', 'ignore', 'inherit'] });
-
-  const running = new Map<'api' | 'reverb', ChildProcess>();
-  const commands = {
-    // (what `artisan serve` runs, without the parent in between that would have to be stopped too)
-    api: { port: apiPort, cwd: join(BACKEND, 'public'), args: ['-S', `127.0.0.1:${apiPort}`, join(BACKEND, 'vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php')] },
-    reverb: { port: wsPort, cwd: BACKEND, args: ['artisan', 'reverb:start', '--host=127.0.0.1', `--port=${wsPort}`] },
-  };
-  const start = async (which: 'api' | 'reverb') => {
-    const { port, cwd, args } = commands[which], out = openSync(logFile, 'a');
-    // (a group of its own: PHP's workers are its children and go with it)
-    const child = spawn('php', args, { cwd, env, detached: true, stdio: ['ignore', out, out] });
-    closeSync(out);
-    running.set(which, child);
-    for (const end = now() + 20_000; !(await listening(port)); await sleep(50)) {
-      if (now() > end || child.exitCode !== null) throw new Error(`${which} does not start:\n${readFileSync(logFile, 'utf8').slice(-2000)}`);
-    }
-  };
-  const kill = async (which: 'api' | 'reverb') => {
-    const child = running.get(which);
-    running.delete(which);
-    if (!child?.pid || child.exitCode !== null) return;
-    const gone = new Promise<void>((r) => child.once('exit', () => r()));
-    process.kill(-child.pid, 'SIGKILL');
-    await gone;
-  };
-  const end = () => {
-    for (const child of running.values()) {
-      try {
-        if (child.pid) process.kill(-child.pid, 'SIGKILL');
-      } catch {
-        /* (gone already) */
-      }
-    }
-    running.clear();
+  const key = randomBytes(16).toString('hex'), logFile = join(dir, 'log');
+  const out = openSync(logFile, 'a');
+  const child = spawn('bun', ['--no-env-file', 'tests/stack.ts'], {
+    cwd: BACKEND,
+    env: { ...process.env, TEST_API_PORT: String(apiPort), TEST_WS_PORT: String(wsPort), TEST_KEY: key },
+    stdio: ['ignore', out, out, 'ipc'],
+  });
+  closeSync(out);
+  const gone = new Promise<number | null>((resolve) => child.once('exit', resolve));
+  const log = () => readFileSync(logFile, 'utf8');
+  const stop = async () => {
+    if (child.exitCode === null) child.kill('SIGTERM');
+    const code = await gone;
     rmSync(dir, { recursive: true, force: true });
+    if (code) throw Error(`Test server exited with code ${code}`);
   };
-  process.once('exit', end);
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => process.exit(130));
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => void stop().finally(() => process.exit(130)));
 
-  await Promise.all([start('api'), start('reverb')]);
-  const stat = () => readFileSync(`/proc/${running.get('reverb')!.pid}/stat`, 'utf8').replace(/^.*\) /, '').split(' ');
+  type Link = 'api' | 'ws';
+  const waitFor = async (which: Link, open: boolean) => {
+    const port = which === 'ws' ? wsPort : apiPort;
+    for (const end = now() + 20_000; (await listening(port)) !== open; await sleep(50)) {
+      if (now() > end || child.exitCode !== null) throw Error(`${which} listener failed:\n${log().slice(-1000)}`);
+    }
+  };
+  try {
+    await Promise.all([waitFor('api', true), waitFor('ws', true)]);
+  } catch (error) {
+    await stop().catch(() => {});
+    throw error;
+  }
+  const stat = () => readFileSync(`/proc/${child.pid}/stat`, 'utf8').replace(/^.*\) /, '').split(' ');
   return {
     api: `http://127.0.0.1:${apiPort}`, ws: { host: '127.0.0.1', port: wsPort, tls: false }, key,
-    reverbCpu: () => (Number(stat()[11]) + Number(stat()[12])) / TICKS,
-    reverbMemory: () => (Number(stat()[21]) * 4096) / 1e6,
-    kill, start,
-    stop: async () => {
-      await Promise.all([kill('api'), kill('reverb')]);
-      end();
+    serverCpu: () => (Number(stat()[11]) + Number(stat()[12])) / TICKS,
+    serverMemory: () => (Number(stat()[21]) * 4096) / 1e6,
+    async kill(which) {
+      child.send(`stop-${which}`);
+      await waitFor(which, false);
     },
-    log: () => readFileSync(logFile, 'utf8'),
+    async start(which) {
+      child.send(`start-${which}`);
+      await waitFor(which, true);
+    },
+    stop, log,
   };
 }
 

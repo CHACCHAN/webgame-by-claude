@@ -9,6 +9,7 @@ import math
 import numpy as np
 
 import car_common as CC
+import driver
 import fitkit as fk
 import hayate_kit as HK
 import panelkit as pk
@@ -119,6 +120,7 @@ def furniture(soup, L):
         CC.arm_rest(m, s * 0.745, 0.575, -0.60, -0.08, s)
     fk.add_mesh(soup, m, group='cabin', deg=45)
     K.belts(soup, [(0.600, 1.020, -0.735), (0.600, 0.930, -0.735), (0.545, 0.830, -0.745), (0.430, 0.780, -0.750)])
+    driver.sit(soup, (-0.370, 0.230, -0.720, 0.165, 20.0), ((-0.370, 0.765, 0.000), 25.0, 0.186), HO)
 
 
 PARTS = {f.__name__: f for f in (lining, cards, dash, tub, furniture)}

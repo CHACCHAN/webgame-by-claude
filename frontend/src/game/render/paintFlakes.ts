@@ -28,7 +28,7 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 export const flakes = {
   /** the smallest cell (m), and the widest that still shows a flake's whole tilt */
   finest: 0.0006,
-  single: 0.0005,
+  single: 0.0003,
   /** a flake's own lobe (α) */
   alpha: 0.05,
   /** 1 = as described, 0 = none (for a pair of pictures) */
@@ -37,10 +37,11 @@ export const flakes = {
 
 const live = (read: () => number): N => (uniform(0) as N).setGroup(renderGroup).onRenderUpdate(read);
 const level: N = live(() => flakes.level), alpha: N = live(() => flakes.alpha), single: N = live(() => flakes.single);
-const of: N = plainValue(uniform(0) as N).onObjectUpdate(({ material }: { material: THREE.Material | null }) => (material?.userData.flakes as number | undefined) ?? 0);
+/** how much of the paint drawn is flakes (its finish's; 0 for a solid and a satin; under 0: bare metal with a brushed grain, `carSurface.ts` `brushed`) */
+export const flakeShare: N = plainValue(uniform(0) as N).onObjectUpdate(({ material }: { material: THREE.Material | null }) => (material?.userData.flakes as number | undefined) ?? 0);
 
 /** metres of the panel in one pixel, seen square on */
-const pixel = (): N => (positionView as N).z.negate().max(0.05).mul(2).div((cameraProjectionMatrix as N).element(1).y.mul(screenSize.y));
+export const panelPixel = (): N => (positionView as N).z.negate().max(0.05).mul(2).div((cameraProjectionMatrix as N).element(1).y.mul(screenSize.y));
 
 /**
  * How far the flakes show singly: whole near by, less and less as more of them share a cell or the panel turns away
@@ -48,7 +49,7 @@ const pixel = (): N => (positionView as N).z.negate().max(0.05).mul(2).div((came
  */
 const share = (px: N): N => {
   const facing: N = dot(normalViewGeometry, positionViewDirection);
-  return min(single.div(px.mul(CELL)), 1).mul(smoothstep(0.25, 0.8, facing)).mul(of).mul(level);
+  return min(single.div(px.mul(CELL)), 1).mul(smoothstep(0.25, 0.8, facing)).mul(flakeShare.max(0)).mul(level);
 };
 /** a cell's width in pixels */
 const CELL = 1.4;
@@ -79,7 +80,7 @@ export function paintNodes() {
   };
   const normal = Fn(() => {
     const n: N = (materialNormal as N).toVar(), out: N = vec3(n).toVar();
-    const px: N = pixel().toVar(), s: N = share(px).toVar();
+    const px: N = panelPixel().toVar(), s: N = share(px).toVar();
     If(s.greaterThan(0.04), () => {
       const p: N = positionLocal.mul(modelScale).toVar(), side: N = abs(normalLocal).toVar();
       const onX = side.x.greaterThan(max(side.y, side.z)), onY = side.y.greaterThan(side.z);
@@ -102,7 +103,7 @@ export function paintNodes() {
   })();
   const roughness = Fn(() => {
     const a: N = materialRoughness.mul(materialRoughness);
-    return sqrt(sqrt(a.mul(a).sub(spread(share(pixel())))));
+    return sqrt(sqrt(a.mul(a).sub(spread(share(panelPixel())))));
   })();
   return (nodes = { normal, roughness });
 }

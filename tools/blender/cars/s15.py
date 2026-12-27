@@ -34,11 +34,13 @@ def amber():
     """the turn signal's field: fine prisms, a round reflector glowing through its middle"""
     U, V = grid_uv(320, 80)
     a, b = (U * 60) % 1.0 - 0.5, (V * 13) % 1.0 - 0.5
-    glow = 0.62 + 0.38 * np.exp(-((U - 0.55) / 0.30) ** 2 - ((V - 0.5) / 0.60) ** 2)
+    r = np.hypot((U - .58) * 3.5, V - .48)
+    glow = .85 + .20 * np.exp(-(r / .42)**2) + .12 * np.exp(-((r - .36) / .08)**2)
+    glow *= .70 + .30 * smooth(0, .095, np.minimum(V, 1 - V))
     line = 0.16 * np.maximum(smooth(0.30, 0.5, np.abs(a)), smooth(0.30, 0.5, np.abs(b)))
-    col = rgb('#c4640e') * (glow * (1 - line))[..., None]
+    col = rgb('#ff5906') * (glow * (1 - line))[..., None]
     orm = np.stack([np.ones_like(U), np.full_like(U, 0.14), np.zeros_like(U)], -1).astype(np.float32)
-    return np.clip(col, 0, 1).astype(np.float32), 0.14, 0.0, orm, fk._normal((0.5 - a * a - b * b) * 0.0009, 0.280 / 320)
+    return np.clip(col, 0, 1).astype(np.float32), 0.14, 0.0, orm, fk._normal((0.5 - a * a - b * b) * 0.00052, 0.280 / 320)
 
 
 def pictures(trim):
@@ -67,15 +69,17 @@ def lamps():
             field = np.maximum(field, (1 - smooth(0.0085, 0.0125, np.abs(x - cx))) * (1 - smooth(0.0060, 0.0095, np.abs(y - cy))))
     glow = np.exp(-((x - 0.672) / 0.055) ** 2 - ((y - 0.752) / 0.045) ** 2)
     mesh = np.cos(2 * math.pi * x / 0.0040) * np.cos(2 * math.pi * y / 0.0040)
-    a = np.clip((0.50 + 0.42 * field + 0.40 * glow) * (1 + 0.05 * mesh), 0, 1)
-    tail = np.clip(np.array([0.560, 0.026, 0.052]) * a[..., None] + np.array([0.10, 0.03, 0.02]) * (field * a)[..., None], 0, 1)
+    # The twelve facets sit in one red chamber, above a rolled bottom edge.
+    rim = .72 + .28 * smooth(0., .11, np.minimum(V, 1 - V))
+    a = np.clip((.69 + .19 * field + .27 * glow) * (1 + .095 * mesh) * rim, 0, 1)
+    tail = np.clip(np.array([.885, .018, .039]) * a[..., None] + np.array([.065, .008, .004]) * (field * a)[..., None], 0, 1)
     return lens.astype(np.float32), tail.astype(np.float32)
 
 
 PARTS = {**P.PARTS, **D.PARTS, **s15_running.PARTS, **s15_cabin.PARTS}           # (the panels with openings are made by s15_details)
 
 CAR = NK.Car('s15', '#f5cf30', {'fl': (0.740, 1.2625), 'fr': (-0.740, 1.2625), 'rl': (0.735, -1.2625), 'rr': (-0.735, -1.2625)}, 0.3100, P.lines, PARTS, lamps, s15_running.looks,
-             plate=NK.PLATE, looks=LOOKS, pictures=pictures, lettering=lambda: NK.lettered(D.LETTERING))
+             looks=LOOKS, pictures=pictures, lettering=lambda: NK.lettered(D.LETTERING))
 
 if __name__ == '__main__':
     NK.main(CAR)

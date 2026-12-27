@@ -20,7 +20,7 @@ cards), colour = (ambient occlusion, sway weight of the branch, flutter weight o
 
 Fields a species may leave out (the forest's trees do; the street trees need them), each explained where it is read:
   recipe: `canopy` (light and shade by the crown's own leaf masses), `clump_pick` / `clump_mirror` / `clump_trim` (the
-  bough sprites), `lod2_branch_r` / `lod2_up` (the far level), `limb_bark` (the limbs' bark to the scale of their
+  bough sprites), `clump_mass` (a heap of leaves in place of a bough's picture: every broadleaf), `lod2_branch_r` / `lod2_up` (the far level), `limb_bark` (the limbs' bark to the scale of their
   thickness), a level's `knob` (limbs cut back every winter);
   recipe['leaf']: `clear` (no leaves below this height), `lone` (no leaves that hang free of the crown), `afloat` (nor
   any that look so from the street), `way` / `shears` / `tip_angle` (a clipped shrub);
@@ -122,14 +122,26 @@ class Geo:
         return sum(len(t) for t in self.T)
 
 
-def tube(geo, pts, rad, sides, rep, ao, sway, phase, collar=0, rings=False):
+def tube(geo, pts, rad, sides, rep, ao, sway, phase, collar=0, rings=False, foot=None, root_h=1.65):
     """
     A branch: rings of `sides` around the path. Bark: u runs along the branch and turns back every `rep` metres
     (mirrored repeat: the texture needs no wrap and the mesh no seam rings), v once around inside the bark band.
-    `rings`: it turns at rings only, as it does on a trunk with a `collar`.
+    `rings`: it turns at rings only, as it does on a trunk with a `collar`. `foot` = (flare, its height): the spans at the ground
+    get rings of their own, and the roots run out into it (a trunk of half-metre spans stood on a lawn like a cut-off cone).
+    `root_h`: how high the roots' ridges climb the stem (m; a planted tree's in a street or a park: to the knee, or it wears a skirt).
     """
     pts = np.asarray(pts, float)
     n = len(pts)
+    at = np.arange(n, dtype=float)
+    if foot:
+        y0, whole = pts[:, 1], n
+        fine = [i + k / 5 for i in range(n - 1) if y0[i] < 0.75 for k in range(1, 5)]
+        t = np.sort(np.concatenate([at, fine]))
+        bare = rad / (1 + foot[0] * np.exp(-np.maximum(y0, 0) / foot[1]))
+        pts = np.stack([np.interp(t, at, pts[:, k]) for k in range(3)], axis=1)
+        rad = np.interp(t, at, bare) * (1 + foot[0] * np.exp(-np.maximum(pts[:, 1], 0) / foot[1]))
+        ao, sway = np.interp(t, at, ao), np.interp(t, at, sway)
+        at, n = t, len(t)
     tang = np.gradient(pts, axis=0)
     tang /= np.linalg.norm(tang, axis=1, keepdims=True) + 1e-12
     side = perp(tang[0])
@@ -138,13 +150,13 @@ def tube(geo, pts, rad, sides, rep, ao, sway, phase, collar=0, rings=False):
     if rings:
         # Turn the mirrored bark at rings. Folding a repeat midway through a span
         # could map both rings to the same texel, stretching it over metres of trunk.
-        steps = max(1, round(rep * (n - 1) / arc[-1]))
+        steps = max(1, round(rep * (at[-1]) / arc[-1]))
     P, N, UV, C = [], [], [], []
     for i in range(n):
         # carry the frame along (no twist)
         side = unit(side - tang[i] * np.dot(side, tang[i]))
         bi = np.cross(tang[i], side)
-        x = i / steps if rings else arc[i] / rep
+        x = at[i] / steps if rings else arc[i] / rep
         u = 1 - abs((x % 2) - 1)
         for k in range(sides + 1):
             a = 2 * math.pi * k / sides
@@ -164,8 +176,14 @@ def tube(geo, pts, rad, sides, rep, ao, sway, phase, collar=0, rings=False):
         around = np.reshape(P, (n, sides + 1, 3))
         angles = np.arange(sides + 1) * (2 * math.pi / sides)
         flutes = (0.5 + 0.5 * np.cos(4 * angles + 0.65 * np.sin(3 * angles))) ** 2
-        foot = np.clip(1 - np.maximum(pts[:, 1], 0) / 1.65, 0, 1) ** 2
-        scale = 1 + collar * foot[:, None] * (flutes - 0.2)
+        height = np.maximum(pts[:, 1], 0)
+        root = np.clip(1 - height / root_h, 0, 1) ** 2
+        scale = 1 + collar * root[:, None] * (flutes - 0.2)
+        if foot:
+            # (the roots themselves, each its own size: they leave the stem a hand above the ground. Rounded and more than the flutes:
+            # four pointed ones stood on a lawn like the corners of a tent)
+            more = 0.5 + 0.5 * np.cos(6 * angles + 1.1 * np.sin(2 * angles) + 2)
+            scale = scale + collar * np.exp(-height / 0.17)[:, None] * (np.sqrt(flutes) * 0.55 + more * (0.42 + 0.2 * np.sin(angles + 1)) - 0.2)
         P = pts[:, None] + (around - pts[:, None]) * scale[:, :, None]
         along = np.gradient(P[:, :-1], axis=0)
         across = np.roll(P[:, :-1], -1, 1) - np.roll(P[:, :-1], 1, 1)
@@ -173,13 +191,31 @@ def tube(geo, pts, rad, sides, rep, ao, sway, phase, collar=0, rings=False):
         N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-9)
         N = np.concatenate([N, N[:, :1]], axis=1)
         C = np.reshape(C, (n, sides + 1, 4))
-        C[:, :, 0] *= 1 - foot[:, None] * (0.5 - 0.25 * flutes)
+        C[:, :, 0] *= 1 - root[:, None] * (0.5 - 0.25 * flutes)
     geo.add(P, N, UV, C, T, False)
 
 
-def card(geo, base, axis, side, nrm, length, width, cell, ao, sway, phase, bend=0.0, segs=2, flutter=(0.15, 1.0), mirror=False):
-    """a twig card: a strip from `base` along `axis`, `width` across, sagging by `bend` × length at its tip"""
+def card(geo, base, axis, side, nrm, length, width, cell, ao, sway, phase, bend=0.0, segs=2, flutter=(0.15, 1.0), mirror=False, fold=0.0):
+    """
+    a twig card: a strip from `base` along `axis`, `width` across, sagging by `bend` × length at its tip. `fold`: its two
+    halves hang down from the middle like a roof by this angle (rad), or a crown seen from under it is a pile of sheets
+    """
     P, N, UV, C, T = [], [], [], [], []
+    if fold:
+        hang, reach = math.sin(fold), math.cos(fold)
+        for j in range(segs + 1):
+            t = j / segs
+            c = base + axis * (length * t) - nrm * (bend * length * t * t)
+            for e in (0, 0.5, 1):
+                P.append(c + side * (width * (e - 0.5) * reach) - nrm * (width * abs(e - 0.5) * hang))
+                N.append(unit(nrm * reach + side * ((e - 0.5) * 2 * hang)))
+                UV.append(cell.uv((1 - e) if mirror else e, t))
+                C.append((ao, sway[0] + (sway[1] - sway[0]) * t, flutter[0] + (flutter[1] - flutter[0]) * t, phase))
+        for j in range(segs):
+            for a in (j * 3, j * 3 + 1):
+                T += [(a, a + 1, a + 4), (a, a + 4, a + 3)]
+        geo.add(P, N, UV, C, T, True)
+        return
     for j in range(segs + 1):
         t = j / segs
         c = base + axis * (length * t) - nrm * (bend * length * t * t)
@@ -326,6 +362,9 @@ def _spawn(spec, rng, parent, H):
             b = np.cross(tang, a)
             radial = math.cos(turn) * a + math.sin(turn) * b
             d = math.cos(ang) * tang + math.sin(ang) * radial
+            if 'pull' in L:
+                # (`pull`: a way all branches of this level lean to, on top of their own)
+                d = unit(d + np.asarray(L['pull'](f, rng), float))
             plane = None
         length = L['length'](f, parent, rng)
         env = spec.get('envelope')
@@ -366,12 +405,16 @@ def foliage(spec, rng, trunk):
             continue
         start = lf.get('start', 0.1)
         # (`tips`: branches of those levels carry one card at their end)
-        n = 0 if tip_only else max(1, int(round(lf['per_m'] * br.length * (1 - start))))
+        # (`more_by`: closer together towards the top, where few boughs carry them and the stem stood bare like a pole)
+        close = lf['more_by'](br.pts[0][1] / trunk.height) if 'more_by' in lf else 1.0
+        n = 0 if tip_only else max(1, int(round(lf['per_m'] * close * br.length * (1 - start))))
         for i in range(n + 1):
             tip = i == n
             t = 1.0 if tip else start + (1 - start) * (i + rng.u(0.1, 0.9)) / n
             p, tang, r, sw = br.at(min(t, 0.999))
             length = lf['size'] * rng.u(0.75, 1.2) * (lf.get('tip_scale', 1.0) if tip else 1.0)
+            # (`size_by`: smaller sprays towards the top, or a spire ends as a broom)
+            length *= lf['size_by'](p[1] / trunk.height) if 'size_by' in lf else 1.0
             width = length * lf.get('aspect', 0.66)
             if lf.get('mode', 'fan') == 'fan':
                 plane = UP if lf.get('face') == 'up' else br.plane
@@ -799,7 +842,9 @@ class Tree:
         tk = self.spec['trunk']
         t = self.trunk
         if not tk.get('hidden'):
-            tube(g, t.pts, t.rad, tk.get('sides', 12), tk.get('rep', 2.0), np.ones(len(t.pts)), np.zeros(len(t.pts)), 0.0, tk.get('collar', 0))
+            roots = tk.get('collar', 0)
+            tube(g, t.pts, t.rad, 28 if roots else tk.get('sides', 12), tk.get('rep', 2.0), np.ones(len(t.pts)), np.zeros(len(t.pts)), 0.0, roots, root_h=tk.get('root_h', 1.65),
+                 foot=(tk.get('flare', 0.45), tk.get('flare_h', 0.5)) if roots else None)
         for b in t.walk():
             if b.level == 0:
                 continue
@@ -809,7 +854,7 @@ class Tree:
             rep, rings = self.limb(b, 1.0 if b.rad[0] > 0.04 else 0.5)
             tube(g, b.pts, b.rad, sides, rep, np.ones(len(b.pts)), b.sway(), b.phase, rings=rings)
         for s in self.sites:
-            card(g, s.base, s.axis, s.side, s.nrm, s.length, s.width, CELLS[s.cell], 1.0, s.sway, s.phase, s.bend, self.spec['leaf'].get('card_segs', 2), mirror=s.phase > 0.5)
+            card(g, s.base, s.axis, s.side, s.nrm, s.length, s.width, CELLS[s.cell], 1.0, s.sway, s.phase, s.bend, self.spec['leaf'].get('card_segs', 2), mirror=s.phase > 0.5, fold=self.spec['leaf'].get('fold', 0.0))
         # (from near a tuft is seen to hang on its own twig)
         return self.finish(g, gap=0.2)
 
@@ -841,7 +886,25 @@ class Tree:
         return a, s, n, mid - half, mid + half
 
     def clump_cards(self, g, branch, sites, grow_by=1.0, side_card=True):
-        a, s, n, lo, hi = self.box(branch, sites, grow_by)
+        mass = self.spec.get('clump_mass')
+        a, s, n, lo, hi = self.box(branch, sites, grow_by * (mass.get('grow', 1.0) if mass else 1.0))
+        if mass:
+            # (`clump_mass`: the picture has no foot and no tip, so it may lie any way round in the bough's box, and two boughs
+            # side by side are not two sheets side by side: each is rolled about itself)
+            q = [int(branch.phase * 997 * k) % 1000 / 1000 for k in (1, 7, 13)]
+            c, z = (lo + hi) / 2, (hi - lo) / 2
+            roll = (q[2] - 0.5) * 2 * math.radians(mass.get('roll', 40))
+            mid = a * c[0] + s * c[1] + n * c[2]
+            s1, n1 = math.cos(roll) * s + math.sin(roll) * n, math.cos(roll) * n - math.sin(roll) * s
+            sw = (min(1.0, branch.sway0 + 0.1), min(1.0, branch.sway0 + branch.flex))
+            for k, (cell, across, half, thin) in enumerate((('top', s1, z[1], n1), ('side', n1, max(z[2], z[1] * 0.62), s1))):
+                if k and not side_card:
+                    break
+                up = a * z[0] * (1 if q[k] < 0.5 else -1)
+                off = thin * (half * 0.25 * (q[1 - k] - 0.5))
+                quad(g, [mid + off - up - across * half, mid + off - up + across * half, mid + off + up + across * half, mid + off + up - across * half], CELLS[cell], 1.0,
+                     sw, branch.phase, mirror=q[k] * 2 % 1 < 0.5, trim=self.spec.get('clump_trim', 0))
+            return
         P = lambda u, v, w: a * u + s * v + n * w
         sw = (min(1.0, branch.sway0 + 0.1), min(1.0, branch.sway0 + branch.flex))
         if branch.level == 0:
@@ -854,6 +917,14 @@ class Tree:
         quad(g, [P(lo[0], lo[1], mid[2]), P(lo[0], hi[1], mid[2]), P(hi[0], hi[1], mid[2]), P(hi[0], lo[1], mid[2])], CELLS['top'], 1.0, sw, branch.phase, mirror=turned, trim=trim)
         if side_card:
             quad(g, [P(lo[0], mid[1], lo[2]), P(lo[0], mid[1], hi[2]), P(hi[0], mid[1], hi[2]), P(hi[0], mid[1], lo[2])], CELLS['side'], 1.0, sw, branch.phase, mirror=turned, trim=trim)
+        # (`clump_end`: a bough that comes towards the eye shows neither of those two but its hanging end, or one sees the
+        # bare trunk through the middle of the crown: the same picture hung up by its foot, this share of the bough long)
+        end = self.spec.get('clump_end', 0)
+        if end:
+            long, wide = (hi[0] - lo[0]) * end, s * ((hi[1] - lo[1]) * 0.42)
+            foot = P(lo[0] + (hi[0] - lo[0]) * 0.6, mid[1], mid[2]) + UP * (long * 0.45)
+            tip = foot + unit(a * np.array([1, 0, 1]) * 0.35 - UP) * long
+            quad(g, [foot - wide, foot + wide, tip + wide, tip - wide], CELLS['top'], 1.0, sw, branch.phase, mirror=branch.phase > 0.5, trim=trim)
 
     def lod1(self):
         g = Geo()
@@ -861,7 +932,7 @@ class Tree:
         tk = sp['trunk']
         idx = sorted(set(list(range(0, len(t.pts), 2)) + [len(t.pts) - 1]))
         if not tk.get('hidden'):
-            tube(g, t.pts[idx], t.rad[idx], 7, tk.get('rep', 2.0), np.ones(len(idx)), np.zeros(len(idx)), 0.0, tk.get('collar', 0))
+            tube(g, t.pts[idx], t.rad[idx], 7, tk.get('rep', 2.0), np.ones(len(idx)), np.zeros(len(idx)), 0.0, tk.get('collar', 0), root_h=tk.get('root_h', 1.65))
         for b in t.walk():
             if b.level == 0 or b.rad[0] < sp.get('lod1_branch_r', 0.035):
                 continue
@@ -883,7 +954,7 @@ class Tree:
         sp, t = self.spec, self.trunk
         idx = np.linspace(0, len(t.pts) - 1, 5).round().astype(int)
         if not sp['trunk'].get('hidden'):
-            tube(g, t.pts[idx], t.rad[idx] * 1.1, 5, sp['trunk'].get('rep', 2.0), np.ones(5), np.zeros(5), 0.0, sp['trunk'].get('collar', 0))
+            tube(g, t.pts[idx], t.rad[idx] * 1.1, 5, sp['trunk'].get('rep', 2.0), np.ones(5), np.zeros(5), 0.0, sp['trunk'].get('collar', 0), root_h=sp['trunk'].get('root_h', 1.65))
         # (`lod2_branch_r`: a tree that parts into limbs low down keeps them, or its crown hangs in the air over a stump)
         for b in t.walk():
             if b.level and b.rad[0] >= sp.get('lod2_branch_r', math.inf):
@@ -991,12 +1062,13 @@ def _nodes(name):
     return m, nt, nt.nodes.new('ShaderNodeOutputMaterial')
 
 
-def bake_material(kind, image=None, frame='top', ao_dist=0.0, alpha_image=None):
+def bake_material(kind, image=None, frame='top', ao_dist=0.0, alpha_image=None, relief=None):
     """
     Emission-only materials for the bakes. kind: 'albedo' (the colour attribute, or `image` × the attribute's
     occlusion), 'normal' (the shading normal in the picture's frame: 'top' = camera looking down −Z and normals
     turned to face it, 'front' = camera looking along +Y, normals as they are), 'mask' (thickness: the attribute's
-    alpha, or the image's). `alpha_image` (default `image`) cuts the cards out.
+    alpha, or the image's). `alpha_image` (default `image`) cuts the cards out. `relief`: the normal map the cards wear:
+    a bough's picture has the turn of each leaf in it, or from twenty metres on its cards are lit as sheets of paper.
     """
     m, nt, out = _nodes(f'bake_{kind}')
     N, Lk = nt.nodes.new, nt.links.new
@@ -1027,7 +1099,15 @@ def bake_material(kind, image=None, frame='top', ao_dist=0.0, alpha_image=None):
     elif kind == 'normal':
         geo = N('ShaderNodeNewGeometry')
         sep = N('ShaderNodeSeparateXYZ')
-        Lk(geo.outputs['Normal'], sep.inputs[0])
+        turned = geo.outputs['Normal']
+        if relief is not None:
+            rtex = N('ShaderNodeTexImage')
+            rtex.image = relief
+            nmap = N('ShaderNodeNormalMap')
+            nmap.uv_map = 'UVMap'
+            Lk(rtex.outputs['Color'], nmap.inputs['Color'])
+            turned = nmap.outputs['Normal']
+        Lk(turned, sep.inputs[0])
         comb = N('ShaderNodeCombineXYZ')
         if frame == 'top':
             # (Cycles hands out the normal already turned towards the viewer on a back face: what a sprite wants)
@@ -1298,10 +1378,61 @@ def fullest(tree, clumps):
     return clumps[pick]
 
 
+def mass_local(tree, clumps, cell, seed, size):
+    """
+    `clump_mass`: a bough's picture that is a mass of leaves instead of a bough. The picture of one bough, worn by all of them, has a
+    foot, a stem and a tip, and a crown of two hundred stood full of upright feathers from thirty metres on; in a photograph
+    a broadleaf at that distance is a fine grain of leaves in soft heaps, with holes and a ragged rim, and no twig is made
+    out. So the same twig cards, at their own size, are thrown together: each points away from the heap's middle and faces
+    its own way, those behind stand in the shade of those in front.
+      fill: how much of the picture's area the cards would cover side by side; holes: how many gaps; ragged: how far the rim comes in
+    """
+    m, rng = tree.spec['clump_mass'], Rng(seed)
+    w, h = size
+    cards = [s for _, st in clumps for s in st]
+    long = float(np.median([s.length for s in cards]))
+    wide = long * float(np.median([s.width / s.length for s in cards]))
+    k = [(rng.u(0, 6.28), rng.u(0.5, 1)) for _ in range(5)]
+    rim = lambda t: 1 - m.get('ragged', 0.3) * (0.5 + 0.5 * sum(b * math.sin((i + 2) * t + a) for i, (a, b) in enumerate(k)) / 2.4)
+    holes = [(rng.u(-0.6, 0.6), rng.u(-0.65, 0.65), rng.u(0.13, 0.24)) for _ in range(m.get('holes', 4))]
+    g, n, tries = Geo(), 0, 0
+    want = int(m.get('fill', 1.9) * w * h * 0.7 / (long * wide * 0.45))
+    while n < want and tries < want * 40:
+        tries += 1
+        u, v = rng.u(-1, 1), rng.u(-1, 1)
+        r = math.hypot(u, v)
+        if r > rim(math.atan2(v, u)) or any(math.hypot(u - x, v - y) < q for x, y, q in holes):
+            continue
+        deep = rng.u(-1, 1)
+        at = np.array([u * max(0.05, w / 2 - long * 0.3), h / 2 + v * max(0.05, h / 2 - long * 0.3), deep * min(w, h) * 0.3])
+        axis = unit(np.array([u + rng.n(0.55), v + rng.n(0.55) + 0.12, rng.n(0.35)]))
+        nrm = unit(np.array([rng.n(0.55), rng.n(0.55), 1.0]))
+        nrm = unit(nrm - axis * np.dot(nrm, axis))
+        s = unit(np.cross(nrm, axis))
+        size_ = long * rng.u(0.75, 1.15)
+        cellname = 'twig0' if rng.u() < 0.6 else 'twig1'
+        shade = (0.5 + 0.5 * (deep * 0.5 + 0.5)) * (0.82 + 0.18 * min(1, r * 1.2)) * (1 + rng.n(0.06))
+        card(g, at - axis * size_ * 0.5, axis, s, nrm, size_, size_ * wide / long, CELLS[cellname], shade, (0, 0), rng.u(), 0.15, 2, mirror=rng.u() < 0.5, fold=0.4)
+        n += 1
+    P, N, UV, C, T, _ = g.arrays()
+    C[:, 0] /= C[:, 0].mean()
+    print(f'MASS {cell}: {n} cards of {long:.2f} m on {w:.2f} x {h:.2f} m')
+    return P, N, UV, C, T
+
+
 def bake_boughs(species, tree, leaf_png, leaf_n_png, tmp):
     """stage 2: one bough of the tree, with the twig sprites on its cards, into the two bough cells"""
     clear_scene()
     cl = tree.clumps(species['recipe']['clump1'])
+    if species['recipe'].get('clump_mass'):
+        ext = np.median(np.array([hi - lo for *_, lo, hi in (tree.box(b, st) for b, st in cl)]), axis=0)
+        for i, (name, w) in enumerate((('top', ext[1]), ('side', max(ext[2], ext[1] * 0.62)))):
+            c = CELLS[name]
+            ob = to_object(name, mass_local(tree, cl, name, species['seed'] * 7 + i, (float(w), float(ext[0]))), frame='raw')
+            kx, ky = c.w * PX / w, c.h * PX / ext[0]
+            ob.scale = (kx, ky, min(kx, ky))
+            ob.location = ((c.x + c.w / 2) * PX, (SPR_H - (c.y + c.h)) * PX, 0)
+        return shoot_boughs([o for o in bpy.context.scene.objects if o.type == 'MESH'], leaf_png, leaf_n_png, tmp)
     # a bough of middling size, well furnished
     cl.sort(key=lambda c: len(c[1]))
     br, sites = fullest(tree, cl) if species['recipe'].get('clump_pick') == 'full' else cl[int(len(cl) * 0.7)]
@@ -1313,12 +1444,17 @@ def bake_boughs(species, tree, leaf_png, leaf_n_png, tmp):
         kx, ky = cell.w * PX / w, cell.h * PX / ext[0]
         ob.scale = (kx, ky, min(kx, ky))
         ob.location = ((cell.x + cell.w / 2) * PX, (SPR_H - (cell.y + cell.h)) * PX, 0)
+    return shoot_boughs([o1, o2], leaf_png, leaf_n_png, tmp)
+
+
+def shoot_boughs(objs, leaf_png, leaf_n_png, tmp):
+    """the passes of the two bough pictures"""
     sprite_camera()
     img = bpy.data.images.load(leaf_png)
     imgn = bpy.data.images.load(leaf_n_png)
     imgn.colorspace_settings.name = 'Non-Color'
-    mats = {'albedo': bake_material('albedo', image=img), 'normal': bake_material('normal', image=img), 'mask': bake_material('mask', image=imgn, alpha_image=img)}
-    return render_passes([o1, o2], ['albedo', 'normal', 'mask'], mats, os.path.join(tmp, 's2'), TEX, SPR_H, 16)
+    mats = {'albedo': bake_material('albedo', image=img), 'normal': bake_material('normal', image=img, relief=imgn), 'mask': bake_material('mask', image=imgn, alpha_image=img)}
+    return render_passes(objs, ['albedo', 'normal', 'mask'], mats, os.path.join(tmp, 's2'), TEX, SPR_H, 16)
 
 
 def bake_impostor(lod0, tree, cw, ch, leaf_png, tmp, tag):

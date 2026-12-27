@@ -13,6 +13,7 @@ import bpy
 import numpy as np
 
 import car_common as CC
+import driver
 import fitkit as fk
 import hayate_kit as HK
 import panelkit as pk
@@ -21,7 +22,13 @@ from fitkit import grid_uv, rgb, smooth
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIVE = {'paint', 'glass', 'lamp_cover', 'headlight', 'taillight', 'tire', 'plate'}
-PLATE = os.path.join(os.path.dirname(HERE), 'textures', 'plate_japan.png')  # the Japanese cars' (plate_picture.py)
+
+
+def picture_of_plate(name):
+    """a vehicle's own number plate (`plate_picture.py`)"""
+    return os.path.join(os.path.dirname(HERE), 'textures', 'plates', name + '.png')
+
+
 # plain materials beside car_common's: colour, roughness, metalness
 LOOKS = {
     'rubber_seal': ('#0a0a0b', 0.62, 0.0), 'satin_black': ('#0d0e0f', 0.42, 0.0), 'trim_plastic': ('#111214', 0.66, 0.0), 'frit': ('#030304', 0.12, 0.0),
@@ -48,7 +55,7 @@ class Car:
     def __init__(self, name, paint, wheels, y, lines, parts, lamps, rim, lift=0.0, looks=None, pictures=None, disc=None, plate=None, live=(), materials=None, lettering=None, pivots=None, own=(), pitch=0.0, extras=None, bend=None):
         self.name, self.paint, self.wheels, self.y, self.lines, self.parts, self.lamps, self.rim, self.lift = name, paint, wheels, y, lines, parts, lamps, rim, lift
         self.looks, self.pictures, self.disc = looks or {}, pictures, disc or dict(drilled=False, slotted=False)
-        self.plate = plate or os.path.join(os.path.dirname(HERE), 'textures', name, 'plate.png')
+        self.plate = plate or picture_of_plate(name)
         self.live, self.materials, self.lettering, self.pivots, self.own, self.pitch, self.extras, self.bend = set(live), materials, lettering, pivots or {}, set(own), pitch, extras or {}, bend
 
 
@@ -211,7 +218,7 @@ def build(car, cached=None, shade=True):
     disc = CC.disc_maps(**car.disc)
     disc[1][..., 1] = disc[1][..., 1].clip(0.40, 1.0)
     rim.region('disc', disc[0], 0.34, 0.92, orm=disc[1], normal=disc[2])
-    known = {**CC.SWATCHES, **LOOKS, **car.looks}
+    known = {**CC.SWATCHES, **LOOKS, **driver.looks(car.name), **car.looks}
     car.rim(rim, mats)
     root = HK.empty(car.name)
     nodes = {'body': HK.empty('body', parent=root)}
@@ -222,7 +229,7 @@ def build(car, cached=None, shade=True):
         at[f'wheel_{w}'] = at[f'spin_{w}'] = rim
     for it in soup.items:
         if it['node'] not in nodes:                                        # (a pop-up lamp's node: pivots are the car's business)
-            nodes[it['node']] = HK.empty(it['node'], parent=root, loc=car.pivots[it['node']])
+            nodes[it['node']] = HK.empty(it['node'], parent=root, loc=car.pivots.get(it['node'], (0, 0, 0)))
             at[it['node']] = trim
         a = at[it['node']]
         if it['mat'] not in live and it['mat'] not in a.where:
@@ -247,9 +254,17 @@ def shade_all(made, closed=None):
     """
     closed = closed or {}
     dark = pk.PAINTS + ('glass', 'lamp_cover', 'plate', 'headlight', 'taillight', 'popup_lens')
-    bvh = pk.tree([o for (n, k, g), o in made.items() if k != 'lamp_cover'], skip=('glass', 'lamp_cover'))
+    # (the driver takes no light from his seat: the garage shows it empty)
+    solid = lambda *off: pk.tree([o for (n, k, g), o in made.items() if k != 'lamp_cover' and n not in off], skip=('glass', 'lamp_cover'))
+    bvh = solid('driver')
     share = pk.shade_paint([o for (n, k, g), o in made.items() if k in pk.PAINTS and n not in closed], bvh)
-    pk.shade_parts([o for (n, k, g), o in made.items() if not n.startswith(('wheel', 'spin')) and k not in dark], lambda o: (bvh, 0.16))
+    parts = [(g, o) for (n, k, g), o in made.items() if not n.startswith(('wheel', 'spin', 'driver')) and k not in dark]
+    pk.shade_parts([o for g, o in parts if g != 'cabin'], lambda o: (bvh, 0.16))
+    pk.shade_parts([o for g, o in parts if g == 'cabin'], lambda o: (bvh, 0.22), power=0.85, inside=True)
+    him = [o for (n, k, g), o in made.items() if n == 'driver']
+    if him:
+        full = solid()
+        pk.shade_parts(him, lambda o: (full, 0.26), power=0.85, inside=True)
     # a wheel is shaded by itself and the arch over it, evenly round (it turns)
     for (n, k, g), o in made.items():
         if n.startswith(('wheel', 'spin')):

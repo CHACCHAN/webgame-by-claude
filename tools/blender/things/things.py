@@ -13,6 +13,7 @@ one picture for all, `frontend/tools/city/things-atlas.cjs`, which is not in the
   thing_kit.py   tubes, turned shapes, boxes, sheets; the light that reaches a corner; Blender's side
   cycle.py       bicycles       shopfront.py   boards, posters, lit stands, banners, umbrellas
   yard.py        crates, barrels, tubs, refuse, cones, poles       plants.py   pots and what grows in them
+  goods.py       what is delivered, sold, sat on, cleaned with     scooter.py  a scooter and its box
 """
 import math
 import os
@@ -25,7 +26,9 @@ import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 
 import cycle  # noqa: E402
+import goods  # noqa: E402
 import plants  # noqa: E402
+import scooter  # noqa: E402
 import shopfront  # noqa: E402
 import yard  # noqa: E402
 from thing_kit import CELLS, CUT, FRONTEND, SHIFT, SIZE, Geo, clear_scene, export_glb, openness, to_object  # noqa: E402
@@ -89,6 +92,28 @@ PARTS = {
     'cone': (yard.cone, None, (), True),
     'bar': (yard.bar, None, (), False),
     'post': (yard.post, None, (), True),
+    'scooter': (scooter.scooter, None, (), True),
+    'chest': (scooter.chest, None, ('scooter',), True),
+    'case': (goods.case, None, (), True),
+    'tray': (goods.tray, None, (), True),
+    'greens': (goods.greens, None, ('tray',), True),
+    'dolly': (goods.dolly, None, (), True),
+    'cage': (goods.cage, None, ('load',), True),
+    'load': (goods.load, None, ('cage',), True),
+    'mop': (goods.mop, None, (), True),
+    'pail': (goods.pail, None, (), True),
+    'hose': (goods.hose, None, (), True),
+    'stool': (goods.stool, None, (), True),
+    'table': (goods.table, None, (), True),
+    'gas': (goods.gas, None, (), True),
+    'gacha': (goods.gacha, None, (), True),
+    'wagon': (goods.wagon, None, (), True),
+    'rail': (goods.rail, None, (), True),
+    'menu': (goods.menu, None, (), True),
+    'ash': (goods.ash, None, (), True),
+    'horse': (goods.horse, None, (), True),
+    'litter0': (lambda g, L: goods.litter(g, L, 0), None, (), True),
+    'litter1': (lambda g, L: goods.litter(g, L, 1), None, (), True),
 }
 
 
@@ -151,6 +176,11 @@ SHOWN = [
     ('crate', ('crate', 'bottles'), (0.85, 0.52, 0.02), None), ('crate', ('crate', 'bottles'), (0.6, 0.03, 0.02), ('crate0', 'crate1')), ('crate', ('crate',), (0.72, 0.62, 0.42), ('crate0', 'crate2')), ('keg', ('keg',), (1, 1, 1), None), ('bucket', ('bucket',), (0.05, 0.2, 0.62), None), ('bin', ('bin',), (0.5, 0.62, 0.75), None),
     ('sack', ('sack0',), (1, 1, 1), None), ('sack', ('sack1',), (1, 1, 1), ('bag0', 'bag1')), ('net', ('net', 'heap'), (0.05, 0.25, 0.7), None), ('fallen', ('fallen',), (0.05, 0.25, 0.7), None), ('foam', ('foam',), (1, 1, 1), None), ('carton', ('carton',), (1, 1, 1), None),
     ('cone', ('cone',), (1, 1, 1), None), ('cone', ('cone',), (0.62, 0.02, 0.01), ('cone', 'cone1')), ('bar', ('bar',), (1, 1, 1), None), ('post', ('post',), (1, 1, 1), None),
+    ('scooter', ('scooter', 'chest'), (0.62, 0.02, 0.015), None), ('scooter', ('scooter',), (0.55, 0.57, 0.6), None), ('cage', ('cage', 'load'), (1, 1, 1), None), ('dolly', ('dolly',), (0.03, 0.12, 0.40), None),
+    ('case', ('case',), (1, 1, 1), None), ('case', ('case',), (1, 1, 1), ('case0', 'case3')), ('tray', ('tray',), (0.02, 0.20, 0.45), None), ('tray', ('tray', 'greens'), (0.75, 0.32, 0.02), None),
+    ('wagon', ('wagon',), (0.6, 0.02, 0.02), None), ('wagon', ('wagon',), (0.03, 0.16, 0.05), ('goods0', 'goods2')), ('rail', ('rail',), (1, 1, 1), None), ('gacha', ('gacha',), (1, 1, 1), None), ('gacha', ('gacha',), (1, 1, 1), ('gacha0', 'gacha1')), ('menu', ('menu',), (1, 1, 1), None),
+    ('stool', ('stool',), (0.45, 0.02, 0.015), None), ('table', ('table',), (0.6, 0.5, 0.4), None), ('stool', ('stool',), (0.02, 0.02, 0.02), None), ('ash', ('ash',), (1, 1, 1), None), ('gas', ('gas',), (0.62, 0.64, 0.62), None), ('mop', ('mop',), (0.03, 0.25, 0.12), None), ('pail', ('pail',), (0.05, 0.2, 0.62), None), ('hose', ('hose',), (0.05, 0.35, 0.10), None),
+    ('horse', ('horse',), (1, 1, 1), None), ('litter', ('litter0',), (1, 1, 1), None), ('litter', ('litter1',), (1, 1, 1), None),
 ]
 
 

@@ -20,6 +20,7 @@ import {
   buildLampMeshes,
   buildTrees,
   buildTurbines,
+  behindNear,
   gridGeometry,
   surfaceDetailOf,
   updateTreeLods,
@@ -1286,9 +1287,7 @@ function placeAutobahn(track: Track, terrain: TerrainData, quality: SceneryQuali
     ? (groundMaterial(look, detail, true) as unknown as THREE.MeshStandardMaterial)
     : terrainMat.clone());
   if (!detail) farMat.normalMap = null;
-  farMat.polygonOffset = true;
-  farMat.polygonOffsetFactor = 2;
-  farMat.polygonOffsetUnits = 4;
+  behindNear(farMat);
   const far = fields.dress(gridGeometry(terrain.far, terrain, false, gridMode), terrain.far);
   group.add(tiles(far, terrain.far.nx, terrain.far.nz, 8, 4, farMat, 'terrain-far'));
 
@@ -1358,6 +1357,7 @@ function placeAutobahn(track: Track, terrain: TerrainData, quality: SceneryQuali
           track, from: E + 3.3, to: E + 8.4, free: (s) => !inRanges(s, bridges, 8) && !inRanges(s, forests, 2) && (s < e0 - 6 || s > gore + 480) })
       : undefined,
     rocks: false,
+    wood: inForest,
     vegetation: quality.vegetation,
     style: 'autobahn',
   });
@@ -1371,8 +1371,10 @@ function placeAutobahn(track: Track, terrain: TerrainData, quality: SceneryQuali
     track,
     lanes.map((u) => -(E + MEDIAN) - u),
     lanes.map((u) => -E + u),
-    undefined,
+    // (a German motorway in the evening: a vehicle on every forty metres of the other carriageway)
+    { oncoming: detail >= 2 ? 92 : 64, ahead: 24 },
     low ? 500 : 1000,
+    { detail, shadows: quality.shadows },
   );
   group.add(traffic.group);
 
@@ -1398,7 +1400,8 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
   const { scenery, trees, clutter, turbines, abStruct, barrier, traffic, contacts } = placeAutobahn(track, terrain, quality);
   return {
     ...scenery,
-    movingLamps: (eye, reach, add) => traffic.lampsNear(eye, reach, add),
+    movingLamps: traffic.movingLamps,
+    dress: (p) => traffic.dress(p),
     update(time, cameraPos, view) {
       contacts?.(cameraPos);
       vegetationFrame(time, cameraPos);
@@ -1407,7 +1410,7 @@ export function buildAutobahnScenery(track: Track, terrain: TerrainData, quality
       turbines.update(time);
       abStruct.update(time);
       barrier.update(cameraPos);
-      traffic.update(time, cameraPos);
+      traffic.update(time, cameraPos, view);
     },
   };
 }

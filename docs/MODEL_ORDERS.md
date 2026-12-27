@@ -52,26 +52,31 @@
 - 屋根と冷房装置の材質名は `…_roof`・`…_ac`・`er_rib`・`er_light` のどれかの形にする（すすの汚れを付けるシェーダーが名前で探す）。1 両の材質は 30 まで。
 - ゴキブリ: 複眼の場所（`EYE_UV`）、`roach_anatomy.py` の `FLIGHT` / `HIND` の角度、骨の名前は変えない（AGENTS.md「The cockroach」。vitest が比べる）。
 
-### 作る・見る・確かめる（ツリーの `frontend/` で）
-```
-BLENDER=/opt/blender/blender /webgame-by-claude/tools/gate/run.sh cpu node tools/blender-models.cjs trains e5            # e5 と派生 h5
-/webgame-by-claude/tools/gate/run.sh cpu /opt/blender/blender -t 4 -b --factory-startup --python ../tools/blender/e5.py -- --out <一時.glb> --render <出力先> --views hero,head
-node_modules/.bin/vitest run src/game/__tests__/train.test.ts src/game/render/trainDelivery.test.ts src/game/render/TrainPath.test.ts src/game/camera/garageTrain.test.ts src/game/render/trainInterior.test.ts
+### 作る・見る・確かめる（開発サービス起動後、対象ツリーのルートで）
+
+[別ツリーのホストパス設定](wiki/devcontainer.md) と [写真合わせの環境](wiki/blender-and-gpu.md) を先に確認する。エディタにはランタイムを入れない。
+
+```bash
+tools/gate/run.sh cpu docker compose run --rm --build models node tools/blender-models.cjs trains e5  # e5 と派生 h5
+tools/gate/run.sh cpu docker compose run --rm models blender -t 4 -b --factory-startup --python ../tools/blender/e5.py -- \
+  --out /tmp/e5.glb --render ../.devcontainer/data/review/e5 --views hero,head
+tools/gate/run.sh cpu docker compose exec -T web bun run test --maxWorkers=4 \
+  src/game/__tests__/train.test.ts src/game/render/trainDelivery.test.ts src/game/render/TrainPath.test.ts src/game/camera/garageTrain.test.ts src/game/render/trainInterior.test.ts
 ```
 - 見比べた絵は、前｜後｜写真 を並べて 1 モデル 1 枚。**写真の画素が入った絵はコミットしない**。置き場所を §0 に書く。前と後だけのシートは `docs/visuals/trains/` に入れてよい。
-- E235 と E233 を変えたら、街を走る電車の焼き直しが要る（`npx tsx tools/traffic-trains.ts`。vitest が古さを見つける）。取り込みのときに Opus がやるので、§0 に「要焼き直し」と書けばよい。
+- E235 と E233 を変えたら、街を走る電車の焼き直しが要る（ルートで `tools/gate/run.sh cpu docker compose exec -T web bun tools/traffic-trains.ts`。vitest が古さを見つける）。取り込みのときに Opus がやるので、§0 に「要焼き直し」と書けばよい。
 - 1 モデルが終わったら: 上のテスト、`git commit`、§0 の自分の欄、`docs/PROGRESS.md` ではなく枝のコミット文に「何を何に合わせ、ずれが何 cm か、確かめていないことは何か」を書く。
 
 ## 3. そのほかの家族
 
-表の「渡した」のものは始めてよい（起点は **`real/all`**。`main` の古いモデルから始めない）。「まだ」は Opus の担当が形を触っている途中で、終わったら表と §0 を書き換える。1 家族 1 枝（`astra/cars` など）、ツリーも別に作る。
+表の「渡した」のものは始めてよい。12-27 の交代後は第2回の統合候補 **`astra/real` の `2b12abc7` 以降** に歩行者と街の車まで入っている。元の `real/all` の `17fb7470` にはこの2家族の最終分は入っていない。先行した車と電車の枝は維持する。1 家族 1 枝、ツリーも別にする。採用前のシート確認は §1 のとおり。
 
 | 家族 | 指示 | 先にやるもの | 状態 |
 | --- | --- | --- | --- |
 | 自分の車・バイク | `docs/orders/cars.md` | 尾灯を本物のガラスに（R34・S15・インプレッサ）、S15・R34・サイバートラックの車輪 | **渡した**（12-27、`real/all` 6b098901 以降） |
 | 戦車・戦闘機 | `docs/orders/machines.md` | F-15 の操縦席から見えるもの、戦車の足まわり、Su-47 の写真合わせ | **渡した**（同上） |
-| 歩行者・運転手 | `docs/orders/people.md` | 顔、髪、首と襟、指のある手、肩としわ | まだ（`real/people` を取り込んだあと） |
-| 街の車 | `docs/orders/traffic.md` | 車体の面と折れ線、背の高いタクシー、古いタクシー（専用の車体） | まだ（`real/traffic` を取り込んだあと） |
+| 歩行者・運転手 | `docs/orders/people.md` | 顔、髪、首と襟、指のある手、肩としわ | **渡した**（歩行者は `astra/people`、自車の運転手は `astra/cars`） |
+| 街の車 | `docs/orders/traffic.md` | 車体の面と折れ線、背の高いタクシー、古いタクシー（専用の車体） | **渡した**（`astra/traffic` の14種を `c2366879` で統合候補へ） |
 
 - `docs/orders/scenery.md`（ガードレール、街路樹、石積み、自販機、信号機ほか）は数を並べるものなので **Opus が自分でやる**。Astra の手が空いて、オーナーか Opus が渡すと書いたときだけ。
 - 車のメーカーのマークと車名（指示 `emblems-and-names`）は**オーナーの返事待ち**。返事が §0 に書かれるまで触らない。
@@ -79,5 +84,5 @@ node_modules/.bin/vitest run src/game/__tests__/train.test.ts src/game/render/tr
 ## 4. 作り方（写真から完成まで）
 
 - 手順は `docs/orders/method.md`（12 段。段ごとに、使う命令、届くべき数字、気をつけること）。11 月の道具（`tools/blender/tanks/fitdata/tools` ほか）と、それより良い 12 月の道具（カメラと線を同時に解く）がある。
-- 12 月の道具はいま枝 `real/fit-tools`（ツリー `.claude/worktrees/fit-tools`、`tools/blender/fit/`）へ移している途中。できたら §0 に書く。
+- 12 月の道具は [tools/blender/fit](../tools/blender/fit/README.md) にある。倍率・鏡映時の法線まで直した `astra/fit-tools` の `192b8430` を統合候補へ取り込み済み。参照先は [写真の台帳](realism/reference-photos.md)。
 - 数値計算は `OPENBLAS_NUM_THREADS=2` を付ける（付けないと 1 本で機械を占める）。

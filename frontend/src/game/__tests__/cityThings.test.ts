@@ -2,11 +2,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildNear } from '../city/build';
-import { KIND, LEVEL, PER, PROP, STAIRS, TILE, decodeSheet, type Sheet } from '../city/format';
+import { KIND, LEVEL, PER, PROP, RUN, STAIRS, TILE, decodeSheet, type Sheet } from '../city/format';
+import { straightened } from '../city/kerbLines';
 import { MARK } from '../city/paving';
 import { AT, KINDS, PUT, THING, WHEN, whenOf } from '../city/things/kinds';
 import { Spots, type ShopSpot } from '../city/things/spots';
-import { FRONT, HEAP, KERB, LANE, MOST, STEEP } from '../city/things/strew';
+import { BEHIND, FRONT, HEAP, KERB, LANE, MOST, STEEP } from '../city/things/strew';
 import { lifeOf } from '../city/towns';
 
 const PACK = new URL('../../../public/city/shinjuku/', import.meta.url);
@@ -85,14 +86,14 @@ describe.skipIf(!existsSync(PACK))('what stands loosely in Shinjuku\'s streets (
     // ---- what lies on the ground, and the ground as a wheel meets it: corners and kind of each triangle, by cells of 4 m
     const { position, area } = t.ground.attributes, cells = () => Array.from({ length: 32 * 32 }, (): number[][] => []), marks = cells(), ground = cells(), at4 = (v: number) => Math.min(31, Math.max(0, Math.floor(v / 4)));
     for (let i = 0; i < t.ground.index.length; i += 3) {
-      const a = t.ground.index[i], m = area.array[4 * a + 1], laid = i >= t.solid;
-      if (laid && m !== MARK.guide && m !== MARK.warn && m !== MARK.stripe) continue;
+      const a = t.ground.index[i], m = area.array[4 * a + 1], laid = i < t.ground.index.length - t.solid;
+      if (laid && m !== MARK.guide && m !== MARK.warn && m !== MARK.zebra && m !== MARK.stripe) continue;
       const q = [0, 1, 2].flatMap((k) => Array.from(position.array.subarray(3 * t.ground.index[i + k], 3 * t.ground.index[i + k] + 3)));
       q.push(area.array[4 * a]);
       for (let j = at4(Math.min(q[2], q[5], q[8])); j <= at4(Math.max(q[2], q[5], q[8])); j++) for (let k = at4(Math.min(q[0], q[3], q[6])); k <= at4(Math.max(q[0], q[3], q[6])); k++) (laid ? marks : ground)[j * 32 + k].push(q);
     }
     const kerbs: number[][] = [], walls = Array.from({ length: t.stops.length / 6 }, (_, i) => Array.from(t.stops.subarray(6 * i, 6 * i + 4)));
-    for (const b of tile.borders) if ((b.left === KIND.road) !== (b.right === KIND.road)) for (let i = 0; i < b.pts.length - (b.closed ? 0 : 2); i += 2) kerbs.push([b.pts[i], b.pts[i + 1], b.pts[(i + 2) % b.pts.length], b.pts[(i + 3) % b.pts.length]].map((v) => v / 100));
+    for (const b of straightened(tile.borders)) if ((b.left === KIND.road) !== (b.right === KIND.road)) for (let i = 0; i < b.pts.length - (b.closed ? 0 : 2); i += 2) kerbs.push([b.pts[i], b.pts[i + 1], b.pts[(i + 2) % b.pts.length], b.pts[(i + 3) % b.pts.length]].map((v) => v / 100));
     const doors = shops.mock.results.map((r) => r.value as ShopSpot).filter((s) => !s.shut), to = (of: number[][], px: number, pz: number) => of.reduce((d, w) => Math.min(d, away(px, pz, w[0], w[1], w[2], w[3])), Infinity);
 
     for (const p of all) {
@@ -127,7 +128,13 @@ describe.skipIf(!existsSync(PACK))('what stands loosely in Shinjuku\'s streets (
       // on a pavement: near a house or in the strip along the kerb, the way between is free (`WALK`, asked for every quarter of a metre)
       if (paved > 40) {
         const kerb = kerbs.filter((k) => away(p.x, p.z, k[0], k[1], k[2], k[3]) < 4), away_ = at.map(([px, pz]) => to(kerb, px, pz)), out = Math.max(...at.map(([px, pz]) => to(near, px, pz))), least = Math.min(...away_), most = Math.max(...away_);
-        must((out <= FRONT + 0.05 && least > 1) || most <= KERB + 0.12, `${out.toFixed(2)} m out of the wall, ${least.toFixed(2)} … ${most.toFixed(2)} m from the kerb`);
+        // (or right behind the planting strip or the rail that stands along the kerb)
+        const behind = tile.runs.some((r) => r.level === LEVEL.ground && r.t !== RUN.wires && r.pts.some((_, i) => {
+          if (i < 2 || i % 2) return false;
+          const half = r.t === RUN.hedge ? Math.max(0.3, r.p / 20) : 0.05, [ax, az, bx, bz] = [r.pts[i - 2] / 100, r.pts[i - 1] / 100, r.pts[i] / 100, r.pts[i + 1] / 100], off = at.map(([px, pz]) => away(px, pz, ax, az, bx, bz) - half);
+          return Math.min(...off) > 0 && Math.max(...off) <= BEHIND + 0.12 && to(kerb, (ax + bx) / 2, (az + bz) / 2) < 1.75;
+        }));
+        must((out <= FRONT + 0.05 && least > 1) || most <= KERB + 0.12 || behind, `${out.toFixed(2)} m out of the wall, ${least.toFixed(2)} … ${most.toFixed(2)} m from the kerb`);
       }
       // on a carriageway only at the edge of a lane, close to a wall
       if (road) must(wall < FRONT + LANE, `on the road, ${wall.toFixed(2)} m from the next wall`);

@@ -1,6 +1,6 @@
 /**
  * What carries car states between the players of a room. The engine only knows this much of it, so the relay
- * through Reverb (`store/online.ts`) and, later, a direct WebRTC DataChannel are interchangeable. A transport
+ * over WebSocket (`store/online.ts`) and, later, a direct WebRTC DataChannel are interchangeable. A transport
  * need not be reliable or keep the order: every packet is a whole state with a sequence number.
  */
 export interface NetTransport {

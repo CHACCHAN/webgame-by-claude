@@ -3,11 +3,9 @@
 *.sh text eol=lf
 Makefile text eol=lf
 
-*.blade.php diff=html
 *.css diff=css
 *.html diff=html
 *.md diff=markdown
-*.php diff=php
 *.py diff=python
 
 *.glb binary

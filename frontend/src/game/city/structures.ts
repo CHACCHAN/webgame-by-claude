@@ -1,12 +1,13 @@
 // What closes and holds a tile's floors (`floors.ts`): the sides and undersides of bridges and viaducts with the parapets
 // on them, the walls of cuts, tunnels with their roofs, the abutments where a bridge comes down to the ground (DOM-free:
 // the city's workers). Everything hangs on the rims of the meshes: the edges where a floor, or the ground, ends.
-import { SCREEN_FOOT, edgeOf, netting, rail, railings } from './bridges';
+import { SCREEN_FOOT, along as every, edgeOf, netting, rail, railings } from './bridges';
 import { EDGE, FLOOR, KIND, PART, TILE, type Part } from './format';
 import { Floors, isDeck, type Storey } from './floors';
 import type { Mesh2 } from './ground';
 import { STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
 import { rims, runs, sweep, type Rim, type Section } from './rims';
+import { bar } from './street';
 import { CLEAR, COVER, lined, lining, roofUnder, waysOf } from './tunnels';
 
 export interface StructureOut {
@@ -15,6 +16,8 @@ export interface StructureOut {
   low: Solids;
   /** x0, z0, x1, z1, y0, y1 per wall a vehicle can run into (`NearTile.stops`) */
   stops: number[];
+  /** what throws light on the ground (`light.ts`) */
+  glows?: number[];
 }
 /** the ground a tile's floors are over and under */
 export interface Land {
@@ -31,6 +34,12 @@ const LEVEL = 0.35, STEP = 0.03;
 const BROAD = 0.25;
 
 const POST = paint('#8f9a94', STUFF.paint), SIDE = paint('#97948c', STUFF.concrete), UNDER = paint('#85827b', STUFF.concrete), WALL = paint('#a19e95', STUFF.concrete), JOINT = paint('#6b6963', STUFF.concrete), DARK = paint('#33312d', STUFF.concrete);
+
+/** a railway over a street lies between girders of steel plate: how far they reach under and over the rails' bed (m), the paints they wear by the girders' look (`GIRDER_PAINT`) */
+const PLATE = { under: 1.22, over: 0.62, lip: 0.17 }, PLATES: Record<number, Paint> = { 2: paint('#47806c', STUFF.paint), 3: paint('#827b68', STUFF.paint), 4: paint('#688392', STUFF.paint) }, CABLE = paint('#8b8e8c', STUFF.paint);
+const TUBE = paint('#eef4ff', STUFF.tube), CASE = paint('#c9cbc6', STUFF.paint);
+/** the light of a lamp under a bridge */
+const UNDER_LAMP = 15;
 
 const solid = (k: number) => k !== KIND.air && k !== KIND.void, air = (k: number) => k === KIND.air, open = (k: number) => k === KIND.void;
 
@@ -119,6 +128,31 @@ function told(r: Rim, from: number, to: number, of: (i: number) => number | null
 /** Where a floor goes on level into another one, or into the ground, the two meshes need not have the same corners: what stands right behind the hairline between them, or one sees through it (a black dashed line across the road). */
 const joint = (out: Solids, r: Rim, from: number, to: number) => sweep(out, r, from, to, (i) => [[0, r.y[i] - 0.25], [0, r.y[i]]], JOINT);
 
+/**
+ * The side of a railway bridge over a street: a girder of steel plate with its flanges and stiffeners, the cables along it, a rail for those who walk beside the tracks,
+ * and under the deck behind it the lamps that light the street there, by day too.
+ */
+function plated(o: StructureOut, r: Rim, from: number, to: number, c: Paint, far: boolean) {
+  const { under, over, lip } = PLATE, out = o.solids;
+  if (far) return sweep(out, r, from, to, (i) => [[-0.2, r.y[i] - under], [0.02, r.y[i] - under], [0.02, r.y[i] + over], [-BROAD, r.y[i] + over], [-BROAD, r.y[i]]], c);
+  sweep(out, r, from, to, (i) => [[-0.2, r.y[i] - under - 0.03], [lip, r.y[i] - under - 0.03], [lip, r.y[i] - under], [0.012, r.y[i] - under], [0.012, r.y[i] + over], [lip, r.y[i] + over], [lip, r.y[i] + over + 0.03], [-BROAD, r.y[i] + over + 0.03], [-BROAD, r.y[i] - 0.05]], c);
+  sweep(out, r, from, to, (i) => [[-0.2, r.y[i] - DECK[FLOOR.rail].thick], [-0.2, r.y[i] - under - 0.03]], c);
+  const n = r.x.length, y = (i: number) => r.y[i];
+  for (const [x, z, b, dx, dz] of every(r, from, to, y, 1.45)) o.low.box(x - dz * 0.085, z + dx * 0.085, b - under, b + over, 0.024, 0.15, dx, dz, c, 0b001111);
+  for (let i = from; i <= to; i++) for (const [h, w] of [[-0.12, 0.05], [0.06, 0.032]]) {
+    const at = (k: number): V3 => [r.x[k % n] + r.nx[k % n] * (0.17 + w), r.y[k % n] + h, r.z[k % n] + r.nz[k % n] * (0.17 + w)];
+    bar(o.low, at(i), at(i + 1), w, w, 6, CABLE);
+  }
+  rail(o.low, r, from, to, (i) => r.y[i] + over, 0.62, -BROAD / 2);
+  // (dx, dz) runs along the edge with the outside at (−dz, dx): the lamps hang on its other side
+  for (const [x, z, b, dx, dz] of every(r, from, to, y, 7.5)) {
+    const X = x + dz * 1.5, Z = z - dx * 1.5, Y = b - DECK[FLOOR.rail].thick;
+    o.low.box(X, Z, Y - 0.1, Y + 0.02, 1.3, 0.16, dx, dz, CASE, 0b101111), o.low.box(X, Z, Y - 0.145, Y - 0.1, 1.2, 0.1, dx, dz, TUBE, 0b101111);
+    const l = UNDER_LAMP;
+    for (const e of [1, -1]) o.glows?.push(X, Z, -dz * e, dx * e, 0.6, 4.4, l * 0.93, l * 0.98, l * 1.05, Y - 0.12, 0.04, 3, 3.15, 3.3, 2);
+  }
+}
+
 /** `parts`: what the city's data says of these floors' edges; `light`: how much daylight gets to a place in a tunnel; `far`: seen from afar only, without the inner sides */
 export function addStructures(o: StructureOut, land: Land, list: readonly Storey[], parts: readonly Part[] = [], light: (x: number, z: number) => number = () => 0, far = false) {
   const all = new Floors(list), out = o.solids, roof = roofUnder((x, z) => land.at(x, z)), way = waysOf(parts);
@@ -142,7 +176,12 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
       sweep(out, r, from, to, (i) => parapet(r.y[i], 1.05), SIDE, true);
       for (let i = from; i <= to; i++) stop(o, r, i % r.x.length, -BROAD, r.y[i % r.x.length] - 0.4, r.y[i % r.x.length] + 1.45);
     }
-    const banks = t === FLOOR.viaduct ? banksOf(parts, id) : [], style = edgeOf(parts, id);
+    const banks = t === FLOOR.viaduct ? banksOf(parts, id) : [], style = edgeOf(parts, id), plate = PLATES[parts.find((q) => q.t === PART.girder && q.p[0] === 1)?.p[3] ?? 2] ?? PLATES[2];
+    /** does a street pass under a railway's edge? */
+    const spans = (r: Rim, i: number) => {
+      const e = mid(r, i), y = land.at(e.x + e.nx * 0.6, e.z + e.nz * 0.6);
+      return t === FLOOR.rail && y !== null && e.y - y > 3;
+    };
     for (const b of banks) {
       // the wall across a ramp's foot, towards the open side
       if (!b.closed || b.x[0] < 0 || b.z[0] < 0 || b.x[0] >= TILE || b.z[0] >= TILE) continue;
@@ -161,7 +200,7 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
         const e = mid(r, i), w = t === FLOOR.tunnel ? way(e.x, e.z) : null;
         return w !== null && Math.abs(e.nz * w.dx - e.nx * w.dz) > 0.7;
       };
-      for (const { what, from, to } of runs(r, (i) => (along(i) ? 'edge' : lies(i) === 'level' ? 'level' : held(i) ? 'bank' : 'edge'))) {
+      for (const { what, from, to } of runs(r, (i) => (along(i) ? 'edge' : lies(i) === 'level' ? 'level' : held(i) ? 'bank' : spans(r, i) ? 'plate' : 'edge'))) {
         if (what === 'level') {
           if (!far) joint(out, r, from, to);
           continue;
@@ -175,6 +214,11 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
         if (t === FLOOR.open) {
           // (the ground's own rim draws the wall where the ground is open there: this one is for where it is not)
           for (let i = from; i <= to; i++) stop(o, r, i % r.x.length, 0, r.y[i % r.x.length] - 0.4, r.y[i % r.x.length] + 1.2);
+          continue;
+        }
+        if (what === 'plate') {
+          plated(o, r, from, to, plate, far);
+          for (let i = from; i <= to; i++) stop(o, r, i % r.x.length, -BROAD, r.y[i % r.x.length] - 0.4, r.y[i % r.x.length] + PLATE.over + 0.5);
           continue;
         }
         const { thick, wall } = DECK[t], n = r.x.length, foot = (i: number) => (what === 'bank' ? Math.min(r.y[i] - 0.1, (land.at(r.x[i] + r.nx[i] * 0.4, r.z[i] + r.nz[i] * 0.4) ?? r.y[i] - thick) - 0.3) : r.y[i] - thick);

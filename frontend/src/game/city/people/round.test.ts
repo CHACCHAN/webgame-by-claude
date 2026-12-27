@@ -20,7 +20,7 @@ function walk(way: (m: number) => [number, number, number], things: readonly Thi
     const now = START + f / 30;
     for (; fed < (now - START + 5) * TICKS; fed++) {
       const [x, z, h] = way((v * fed) / TICKS);
-      w.feed({ t: START * TICKS + fed, ids: Uint32Array.of(7), data: Float32Array.of(x, z, h, v, 0, 0, 1, 0).subarray(0, FIELDS) } satisfies Tick);
+      w.feed({ t: START * TICKS + fed, ids: Uint32Array.of(7), data: Float32Array.of(x, z, h, v, 0, 0, 1, 0, 0).subarray(0, FIELDS) } satisfies Tick);
     }
     w.update(now, 1 / 30, { x: 2, y: 1.5, z: 12 });
     const p = w.shown[0];

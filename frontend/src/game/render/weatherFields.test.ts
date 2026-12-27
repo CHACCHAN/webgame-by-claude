@@ -2,8 +2,6 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { generators, SIDE, type Field } from './weatherFields';
 import { weatherTexture } from './weatherTextures';
-import { CLOUD_SIDE, CLOUD_DEPTH } from './cloudVolume';
-import { gpuBytes } from './gpuBytes';
 import { WATER_F0 } from './waterSurface';
 import { surveyLandscape } from './landscape';
 import { SHADE_SIZE, shadeScene } from './farShade';
@@ -11,43 +9,6 @@ import { SHADE_SIZE, shadeScene } from './farShade';
 const fields: Field[] = ['clouds', 'waves', 'beads'];
 
 describe('the atmosphere and water tiles', () => {
-  it('keeps one repeating 3D bank, with open top and bottom and more direct light under the higher sun', () => {
-    const bank = weatherTexture('sky');
-    expect(bank).toBeInstanceOf(THREE.Data3DTexture);
-    expect(weatherTexture('sky')).toBe(bank);
-    expect(bank.wrapS).toBe(THREE.RepeatWrapping);
-    expect(bank.wrapT).toBe(THREE.RepeatWrapping);
-    expect(bank.minFilter).toBe(THREE.LinearFilter);
-    expect(bank.generateMipmaps).toBe(false);
-    const n = CLOUD_SIDE, area = n * n, size = area * CLOUD_DEPTH;
-    const data = generators.sky();
-    expect(data.length).toBe(size * 4);
-    expect(data.every((v, i) => v === bank.image.data![i])).toBe(true);
-    const material = Object.assign(new THREE.MeshBasicMaterial(), { bank });
-    const dome = new THREE.Mesh(new THREE.BufferGeometry(), material);
-    expect(gpuBytes(dome, dome.clone())).toBe(data.byteLength);
-    let cover = 0, low = 0, high = 0, boundary = 0, wall = 0, next = 0;
-    for (let k = 0; k < size; k++) {
-      const i = k * 4;
-      if (k < area && data[i + 3] < 160) cover++;
-      if (k < area || k >= size - area) boundary += data[i];
-      low += data[i] * data[i + 1];
-      high += data[i] * data[i + 2];
-      // Both the density and its light must wrap even for grazing sunlight.
-      for (let c = 0; c < 4; c++) {
-        const j = i + c;
-        if (k % n === 0) wall += Math.abs(data[j] - data[j + 4 * (n - 1)]);
-        else next += Math.abs(data[j] - data[j - 4]);
-        if (k % area < n) wall += Math.abs(data[j] - data[j + 4 * (area - n)]);
-        else next += Math.abs(data[j] - data[j - n * 4]);
-      }
-    }
-    expect(boundary).toBe(0);
-    expect(cover / area).toBeGreaterThan(0.30);
-    expect(cover / area).toBeLessThan(0.60);
-    expect(high).toBeGreaterThan(low);
-    expect(wall).toBeLessThan(next / (n - 1) * 1.8);
-  });
   it.each(fields)('keeps one %s texture and reproduces the worker data on the main thread', (field) => {
     const map = weatherTexture(field);
     expect(weatherTexture(field)).toBe(map);

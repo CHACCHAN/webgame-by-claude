@@ -1,6 +1,6 @@
 /**
  * How often a vehicle's state is sent in the free mode. In a race everybody sends 30 times a second to four others;
- * in a city with 24 players on one channel every message goes out 23 times, whoever needs it (Reverb passes a client
+ * in a city with 24 players on one channel every message goes out 23 times, whoever needs it (the relay passes a client
  * event to the whole channel), so 30 a second from everyone would be 16 500 relayed messages a second. So a vehicle
  * sends as often as the closest of the others needs it, and a crowd shares what the channel can carry.
  *

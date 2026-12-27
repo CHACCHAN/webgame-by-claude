@@ -46,6 +46,12 @@ def gtr(soup, place, k=1.0):
 def front_bumper(soup, L):
     b = P.front_bumper(L)
     soup.add('paint', b, both=True, group='front_bumper')
+    # the brow over the grille from behind: the driver's eye looks over the bonnet at its crest, and past a skin of one side only he saw
+    # the road, with the crest as a thin line hovering before the bonnet. (He sees its rolled top edge: lit from the sky like the bonnet's own,
+    # not from inside the grille.)
+    T = b.T[((b.P[b.T][:, :, 1] > 0.650) & (b.P[b.T][:, :, 0] < 0.60)).all(1)]
+    ids, T = np.unique(T, return_inverse=True)
+    soup.add('paint', (b.P[ids] - b.N[ids] * 0.0025, np.tile((0.0, 0.94, -0.34), (len(ids), 1)), T.reshape(-1, 3)[:, ::-1]), both=True, group='front_bumper')
     ring = b.rings[0]
     # the grille: a painted box with the mesh at its end, two small fins on its floor, the badge
     zg = lambda x: 2.185 - 0.10 * x * x
@@ -271,15 +277,32 @@ def tail_lamps(soup, L):
         ring = fk.draped(SH, f, [(r + 0.0030, -0.0050), (r + 0.0008, 0.0002), (r - 0.0034, 0.0006), (r - 0.0040, -0.0030)], n, 60)
         put('rubber_seal', (ring[0], SH.normal(ring[0]), ring[2]))
         put('lamp_cover', fk.draped(SH, f, [(r - 0.0036, -0.0010), (r - 0.0042, 0.0012), (r - 0.0062, 0.0024), (r * 0.80, 0.0042), (r * 0.55, 0.0056), (r * 0.28, 0.0063), (0.0, 0.0065)], n, 60), 'lamp_cover')
-        # the ring: a shallow dish of prisms (drawn), a bright lip, the well in the middle
-        q = 0.490 if k == 0 else 0.530
-        a, b = r - 0.0044, r * (q + 0.040)
-        g = np.array([a, a - 0.12 * (a - b), a - 0.45 * (a - b), a - 0.8 * (a - b), b])
-        put('taillight', fk.draped(SH, f, [(v, -0.0042 - 0.0050 * ((a - v) / (a - b)) ** 0.8) for v in g], n, 40, vs=0.02 + 0.45 * (a - g) / (a - b)))
-        put('taillight', fk.draped(SH, f, [(b, -0.0092), (b - 0.0010, -0.0080), (r * q + 0.0006, -0.0080), (r * q - 0.0006, -0.0092), (r * q - 0.0022, -0.0150)], n, 40, vs=[0.50, 0.53, 0.53, 0.50, 0.50]))
-        c = r * q - 0.0022
-        dome = [(c * math.cos(t), -0.0150 + 0.0075 * math.sin(t)) for t in np.linspace(0, math.pi / 2, 7)]
-        put('taillight' if k == 0 else 'lens_turn', fk.draped(SH, f, dome, n // 2, 80, vs=np.linspace(0.57, 0.97, 7) if k == 0 else np.linspace(0.02, 0.98, 7)))
+        # R34 V Spec II rear (r34 fit photographs). Keep the measured
+        # apertures. Depths below the common curved cover are estimates.
+        # The red rim steps down to a reflector, then back up to a fine
+        # raised bead around the central lens. The six UV intervals still
+        # meet lens_glow.r34 at the same boundaries.
+        q = .412 if k == 0 else .456
+        a, b = r - .0044, r * (q + .045)
+        t = np.array([0, .045, .088, .14, .45, .78, 1])
+        heights = [-.0034, -.0039, -.0074, -.0079, -.0126, -.0152, -.0159]
+        dish = fk.draped(SH, f, list(zip(a + t * (b - a), heights)), 2*n, 38, vs=.02 + .45*t)
+        # Alternate the depth of the radial facets inside the rolled rim.
+        pts, _, faces, uv = dish
+        w = np.sin(np.pi * (uv[:, 1] - .02) / .45) ** 2
+        phase = 2 * math.pi * n * uv[:, 0]
+        pts = pts + (.00065 * w * np.cos(phase))[:, None] * f[-1]
+        # Rebuild the normals on the fluted shape so highlights rotate
+        # with the facets as the viewpoint changes.
+        put('taillight', pk.facet(pts, faces, 36, uv=uv[faces]))
+        lip = [(b, -.0159), (b - .0010, -.0133), (r*q + .0006, -.0133),
+               (r*q - .0006, -.0149), (r*q - .0022, -.0210)]
+        put('taillight', fk.draped(SH, f, lip, n, 38, vs=[.50, .53, .53, .50, .50]))
+        radius = r*q - .0022
+        dome = [(radius * math.cos(theta), -.021 + .014 * math.sin(theta))
+                for theta in np.linspace(0, math.pi / 2, 7)]
+        put('taillight' if k == 0 else 'lens_turn',
+            fk.draped(SH, f, dome, n, 80, vs=np.linspace(.57, .97, 7) if k == 0 else np.linspace(.02, .98, 7)))
 
 
 def rear_bumper(soup, L):
@@ -361,8 +384,8 @@ def pane(soup, body, chart, line, frit, rim=0.004, name='glass', low=0.0016, mou
     broke into dashes between two surfaces that mirror the sky.
     """
     out = fk.inset(body, line, rim)
-    p = pk.panel(body, chart, fk.loop_of(out, PANE), **{**dict(h=0.11, tol=0.0004, bend=2.0, turn=22, lmax=0.07), **k})
-    soup.add('glass', fk.lifted(p, body, -low), group=name)
+    p = pk.panel(body, chart, fk.loop_of(out, PANE), **{**dict(h=0.07, tol=0.0002, bend=0.8, turn=22, lmax=0.07), **k})
+    soup.add('glass', K.settled(fk.lifted(p, body, -low)), group=name)
     a = fk.inset(body, line, rim + 0.001)
     b = fk.inset(body, line, (lambda Q: frit(Q) + rim) if callable(frit) else frit + rim)
     soup.add('frit', fk.band(body, chart, a, b, -low - thick), group='seals')
@@ -405,7 +428,7 @@ def side_glass(soup, L):
     """door glass and quarter window in one black surround, the pillar's cover between them"""
     inn = fk.sunk(HO, 0.0055)
     line = lambda pts, body, r=None: body.seen(*fk.dense(pts if r is None else sk.rounded(pts, r, 5), 0.004).T, 'x', 1, far=1.3)
-    put = lambda mat, part, group='seals': soup.add(mat, fk.arrays(part), both=True, group=group)
+    put = lambda mat, part, group='seals': soup.add(mat, K.settled(fk.arrays(part)) if mat == 'glass' else fk.arrays(part), both=True, group=group)
     X = sk.Flat('x')
     dg = line(DOOR_GLASS, inn)
     qg = line(QUARTER_GLASS, inn)
@@ -529,19 +552,23 @@ DUCT = [(0.3510, 1.5510), (0.3300, 1.4800), (0.3130, 1.4280), (0.2990, 1.3900), 
 def bonnet(soup, L):
     o = np.array(sk.rounded(DUCT, [0.004, 0.05, 0.03, 0.003, 0.003, 0.003, 0.003, 0.03, 0.05], 5))
     ln = P.top_line(np.vstack([o, o[:1]]), BO, smooth=False)[:-1]
-    e = raw(0.0020)
+    e = raw(0.0042)
     b = P.bonnet(L, [fk.loop_of(ln, e)])
     soup.add('paint', b, group='bonnet')
     soup.add('paint', P.bonnet(L), mirror=True, group='bonnet')
-    down = lambda Q: np.stack([Q[:, 0], Q[:, 1] - 0.0015 - 0.0340 * ramp(1.545, 1.384, Q[:, 2]) ** 1.2, np.minimum(Q[:, 2], 1.5495)], 1)
-    w, far = pk.walls(b.rings[1], e, down, rows=2, deg=40)
-    soup.add('satin_black', w, group='front')
-    soup.add('satin_black', fk.facing(pk.polygon(far), (0, 1, 0)), group='front')
-    soup.add('satin_black', fk.band(BO, sk.Flat('y'), fk.inset(BO, ln, -0.0100), fk.inset(BO, ln, 0.0028), 0.0010), group='front')
+    # the duct is pressed into the bonnet and painted with it: a rounded lip, a ramp falling to the back, the dark throat under its rear lip
+    down = lambda Q: np.stack([Q[:, 0], Q[:, 1] - 0.0016 - 0.0320 * ramp(1.535, 1.384, Q[:, 2]) ** 1.2, np.minimum(Q[:, 2], 1.5465)], 1)
+    w, far = pk.walls(b.rings[1], e, down, rows=3, deg=40)
+    back = w[0][w[2]][..., 2].mean(1) < 1.3915
+    for mat, keep, group in (('paint', ~back, 'bonnet'), ('u_seal', back, 'front')):
+        u, t = np.unique(w[2][keep], return_inverse=True)
+        soup.add(mat, (w[0][u], w[1][u], t.reshape(-1, 3)), group=group)
+    soup.add('paint', fk.facing(pk.polygon(far), (0, 1, 0)), group='bonnet')
     for s in (1, -1):
         c = BO.seen(np.array([0.2760]), np.array([1.0650]), 'y', 1, far=1.6)[0]
         n = BO.normal(c[None])[0]
         c[0] *= s; n[0] *= s
+        soup.add('u_seal', fk.turn([(0.0112, -0.001), (0.0111, 0.0007), (0.0095, 0.0010)], c, n, 24, up=(0, 0, 1), deg=70, sx=1.0, sy=1.45)[:3], group='front')
         soup.add('paint', fk.turn([(0.0100, -0.001), (0.0098, 0.0028), (0.0080, 0.0058), (0.0040, 0.0074), (0.0, 0.0078)], c, n, 24, up=(0, 0, 1), deg=70, sx=1.0, sy=1.45)[:3], group='bonnet')
         box(soup, 'satin_black', c + np.array([0, 0.0050, -0.0110]), (0.0060, 0.0024, 0.0030), 0.0006, group='front')
 

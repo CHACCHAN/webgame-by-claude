@@ -141,6 +141,7 @@ def build_car(m, boxes, name, kind, z_offset, flip):
 
     gear = K.Part(f'{name}_gear')
     n = tris(gear)
+    RF.roof_sheet(gear, cab, AC_Z[kind], EB.END, EB.CAB_JOIN)
     RF.air_conditioner(gear, AC_Z[kind])
     if cab:
         RF.cab_roof_details(gear)

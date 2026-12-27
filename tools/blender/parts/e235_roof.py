@@ -35,6 +35,7 @@ except ImportError:
     import train_kit as K
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import roof_n1000 as RF  # noqa: E402
+import roof_sheet as S  # noqa: E402
 
 AC = 'er_ac'
 GRILLE = 'er_grille'
@@ -50,7 +51,7 @@ MATS = {
 PANTO_DROP = 0.10       # roof_n1000's pantograph folds to 4.05; the E235's to 3.95
 AC_LEN = 4.10
 AC_HW = 1.10
-AC_SIDE = 3.79          # the hood's vertical side ends here
+AC_SIDE = 3.714          # the hood's vertical side ends here
 AC_TOP = 3.93
 
 
@@ -82,70 +83,116 @@ def _moved(part, build, dy=0.0):
 
 
 # ---------------------------------------------------------------- air conditioner
-def _dome(x, hw):
-    """the hood's height above AC_SIDE at x: a low superellipse"""
-    t = min(1.0, abs(x) / hw)
-    return (AC_TOP - AC_SIDE) * (1 - t ** 3.2) ** 0.45
+def _arch(x):
+    # Barrel roof with a tighter turn down to the side at the last fold.
+    t = abs(x) / AC_HW
+    return AC_TOP - (AC_TOP - AC_SIDE) * (.79 * t**2 + .21 * t**6)
+
+
+def _screen(mm, xs, za, zb):
+    """Condenser screen let into the top, behind raised longitudinals and cross ties."""
+    for a, b in zip(xs, xs[1:]):
+        for z in (za, zb):
+            mm.face([mm.v((x, _arch(x) - d, z)) for x, d in
+                     ((a, 0), (b, 0), (b, .032), (a, .032))], AC, ref=(a, 3.6, z + (.1 if z == zb else -.1)))
+        mm.face([mm.v((x, _arch(x) - .032, z)) for x, z in
+                 ((a, za), (b, za), (b, zb), (a, zb))], GRILLE, ref=(a, 3.4, za))
+    for x in (xs[0], xs[-1]):
+        mm.face([mm.v((x, _arch(x) - d, z)) for z, d in
+                 ((za, 0), (zb, 0), (zb, .032), (za, .032))], AC,
+                ref=(x + (.1 if x == xs[-1] else -.1), 3.6, za))
+    for j in range(13):
+        x = xs[0] + (xs[-1] - xs[0]) * (j + .5) / 13
+        h = _arch(x)
+        S.strip(mm, AC, [(x - .005, h - .020), (x - .005, h), (x + .005, h),
+                         (x + .005, h - .020)], za, zb, (x, h - .01))
+    for j in range(1, 7):
+        z = za + (zb - za) * j / 7
+        for a, b in zip(xs, xs[1:]):
+            RF.beam(mm, AC, (a, _arch(a) - .013, z), (b, _arch(b) - .013, z), .012, .010, caps=False)
 
 
 def air_conditioner(part, zc):
     mm = RF._Mesh(part)
     hz = AC_LEN / 2
-    ybot = RF.roof_profile_y(AC_HW) - 0.05
-    nx = 16
-    xs = [-AC_HW * math.cos(math.pi * k / nx) for k in range(nx + 1)]
-    # stations along z: the ends drop and round in plan over 0.45 m
-    zs = []
-    for k in range(6):
-        t = k / 5
-        zs.append((-hz + 0.45 * (1 - math.cos(t * math.pi / 2)), math.sin(t * math.pi / 2)))
-    for k in range(1, 6):
-        zs.append((-hz + 0.45 + (AC_LEN - 0.9) * k / 6, 1.0))
-    for k in range(6):
-        t = 1 - k / 5
-        zs.append((hz - 0.45 * (1 - math.cos(t * math.pi / 2)), math.sin(t * math.pi / 2)))
-    rows = []
-    for z, f in zs:
-        f = max(f, 0.12)
-        hw = AC_HW * (0.82 + 0.18 * f)
-        row = [mm.v((-hw, ybot, zc + z))]
-        for x in xs:
-            xx = x * hw / AC_HW
-            row.append(mm.v((xx, AC_SIDE - 0.10 * (1 - f) + _dome(x, AC_HW) * f, zc + z)))
-        row.append(mm.v((hw, ybot, zc + z)))
-        rows.append(row)
-    ref_y = ybot + 0.05
-    for i in range(len(rows) - 1):
-        a, b = rows[i], rows[i + 1]
-        zm = zc + (zs[i][0] + zs[i + 1][0]) / 2
-        for k in range(len(a) - 1):
-            side = k == 0 or k == len(a) - 2
-            mm.face([a[k], a[k + 1], b[k + 1], b[k]], AC, smooth=not side, ref=(0.0, ref_y, zm))
-    for row, z in ((rows[0], zc - hz - 1), (rows[-1], zc + hz + 1)):
-        mm.face(list(row), AC, ref=(0.0, ref_y, zc + (0.5 if z < zc else -0.5)))
-    # dark slots on the top, in two fields either side of the middle (the photo's grille rows)
-    ytop = AC_SIDE + _dome(0.0, AC_HW)
-    for z0 in (-1.35, 0.15):
-        for j in range(7):
-            z = zc + z0 + j * 0.17
-            for sx in (-1, 1):
-                xa, xb = sorted((sx * 0.08, sx * 0.62))
-                y = AC_SIDE + _dome(0.62, AC_HW) + 0.004
-                RF.beam(mm, GRILLE, (xa, (ytop + y) / 2 + 0.003, z), (xb, y + 0.003, z), 0.07, 0.006, caps=False)
-    # transverse lid seams
-    for z in (-1.45, -0.05, 1.45):
-        pts = [(x * 0.97, AC_SIDE + _dome(x, AC_HW) + 0.003, zc + z) for x in xs[2:-2]]
-        RF.tube(mm, AC, pts, 0.006, seg=4, caps=(False, False))
-    # louvres along the foot of both sides
-    for sx in (-1, 1):
-        for z0, z1 in ((-1.55, -0.35), (0.35, 1.55)):
-            x = sx * (AC_HW + 0.003)
-            y0, y1 = ybot + 0.09, AC_SIDE - 0.05
-            vs = [mm.v((x, y0, zc + z0)), mm.v((x, y0, zc + z1)), mm.v((x, y1, zc + z1)), mm.v((x, y1, zc + z0))]
-            mm.face(vs, GRILLE, ref=(0.0, (y0 + y1) / 2, zc))
-            for j in range(4):
-                y = y0 + (y1 - y0) * (j + 0.5) / 4
-                RF.beam(mm, AC, (sx * (AC_HW + 0.012), y, zc + z0 + 0.01), (sx * (AC_HW + 0.012), y, zc + z1 - 0.01), 0.02, 0.012)
+    # Four recesses in the sheet. No top polygon underneath any grille.
+    xs = [i * .08 for i in range(-13, 14)]
+    xs = [-AC_HW] + xs + [AC_HW]
+    zs = [-hz, -1.45, -.52, .52, 1.45, hz]
+    for a, b in zip(zs, zs[1:]):
+        grille = .52 <= abs((a + b) / 2) <= 1.45
+        for x, xx in zip(xs, xs[1:]):
+            if grille and .48 < abs((x + xx) / 2) < .96:
+                continue
+            mm.face([mm.v((u, _arch(u), zc + v)) for u, v in
+                     ((x, a), (xx, a), (xx, b), (x, b))], AC, smooth=True, ref=(x, 3.4, zc))
+        if grille:
+            for s in (-1, 1):
+                _screen(mm, sorted(s * x for x in xs if .48 <= x <= .96), zc + a, zc + b)
+
+    for s in (-1, 1):
+        # A dark reveal between the body seal and the vertical pressed end panel.
+        ze = zc + s * hz
+        for a, b in zip(xs, xs[1:]):
+            for mat, lo, hi in ((GRILLE, RF.roof_profile_y, lambda x: RF.roof_profile_y(x) + .028),
+                                (AC, lambda x: RF.roof_profile_y(x) + .028, _arch)):
+                mm.face([mm.v((x, h(x), ze)) for x, h in
+                         ((a, lo), (a, hi), (b, hi), (b, lo))], mat, ref=(0, 3.7, zc))
+        S.end_beads(mm, AC, ze, s, [(3.695, .94), (3.765, .81), (3.835, .56)])
+        for x in (-.91, -.33, .33, .91):
+            RF.cyl(mm, AC, (x, 3.666, ze), (x, 3.666, ze + s * .009), .011, seg=6, caps=(False, True))
+        for z in (s * 1.50, s * .47):
+            S.band(mm, AC, 1.095, _arch, [(zc + z + d, h) for d, h in
+                   ((-.014, -.002), (-.009, .006), (.009, .006), (.014, -.002))])
+        x = s * AC_HW
+        y = RF.roof_profile_y(x)
+        RF.box(mm, AC, *sorted((x, x - s * .026)), y - .004, AC_SIDE, zc - hz, zc + hz,
+               skip=('-y', '+y', '-z', '+z'))
+        for i in range(4):
+            start = zc - 1.88 + i * .98
+            for k in range(7):
+                z = start + k * .113
+                mm.face([mm.v((x + s * .003, y + h, z + d)) for h, d in
+                         ((.061, 0), (.061, .078), (.114, .078), (.114, 0))], GRILLE, ref=(0, y, zc))
+                RF.box(mm, AC, *sorted((x, x + s * .018)), y + .107, y + .119, z - .006, z + .084)
+        # Shoulder walkways, folded down to the skin at their exposed edges.
+        S.strip(mm, AC, [(s * u, v) for u, v in
+                ((1.116, 3.55), (1.116, 3.637), (1.288, 3.613), (1.324, 3.521))],
+                zc - 2.26, zc + 2.26, (s * 1.22, 3.576), caps=True)
+    return mm.tris
+
+
+def roof_sheet(part, cab, zc, end, cab_join):
+    """43260227044, rows 642 and 650. Broad ridges ~8–9 px apart vs a
+    ~143 px hood nearer the camera at row 606. Pitch ~12 cm, height and
+    fold width estimated. The two short plate fittings are not radio masts.
+    """
+    mm = RF._Mesh(part)
+    left = -end + .12
+    right = cab_join - .02 if cab else end - .12
+    for i in range(-9, 10):
+        x = .12 * i
+        sec = [(x + d, RF.roof_profile_y(x + d) + h) for d, h in
+               ((-.032, -.002), (-.019, .008), (.019, .008), (.032, -.002))]
+        for a, b in ((left, zc - 2.05), (zc + 2.05, right)):
+            S.strip(mm, 'e_roof', sec, a, b, (x, RF.roof_profile_y(x) - .004))
+    for s in (-1, 1):
+        S.gutter(mm, 'e_roof', s, 1.323, RF.roof_profile_y(1.323), left, right)
+        if s > 0 and cab:
+            continue
+        # Each half follows its own car in bends. Stop at the coupler plane.
+        for mat, folds in (
+            ('e_roof', [(-.163, -.005), (-.147, .015), (-.063, .015), (-.040, -.007)]),
+            ('e_bellows', [(-.055, -.04), (.008, -.026), (.056, -.031), (.111, -.051),
+                           (.160, -.033), (.206, -.054), (.250, -.040)]),
+        ):
+            S.band(mm, mat, 1.322, RF.roof_profile_y, [(s * (end + d), h) for d, h in folds], steps=36)
+    for x, z in ((.33, zc - 2.80), (-.34, zc - 4.19)):
+        base = RF.roof_profile_y(x)
+        RF.lathe(mm, GRILLE, (x, base, z), (0, 1, 0),
+                 [(.110, -.004), (.110, .029), (.074, .035), (.074, .095), (.093, .103),
+                  (.093, .121), (.0, .121)], seg=14, cap0=False)
+        RF.box(mm, 'e_roof', x - .216, x + .216, base + .065, base + .081, z - .109, z + .109)
     return mm.tris
 
 

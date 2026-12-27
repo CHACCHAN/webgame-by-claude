@@ -1,9 +1,9 @@
-// What a full street scene of the free mode costs: 24 games without a browser on a real Laravel and a real Reverb (the
+// What a full street scene of the free mode costs: 24 games without a browser on the Bun API and WebSocket relay (the
 // throwaway stack of tools/roam-stack.ts). They all come in at the same moment (one world, 24 different seats), then
 // drive in three ways, and for each the relay is measured: messages a second, the time from one game to another, the
-// CPU Reverb takes. About a minute.
+// CPU the server uses. About a minute.
 //
-//   npx tsx tools/roam-load.ts [key=value …]      DB=pgsql:<name with "test" in it> for the database of production
+//   bun tools/roam-load.ts [key=value …]
 //     clients=24 seconds=10    a 25th and further ones open another world
 //     budget=3600              messages a second the rates are shared out from (net/roamRate.ts RELAY_BUDGET)
 //     procs=4                  processes the games are spread over (one would be busy enough to blur the times)
@@ -12,11 +12,10 @@
 //   streets   groups of four, a few hundred metres from each other
 //   battles   the same places, every group racing (30 states a second each): the most that can be asked of it
 //
-//   in / out  states handed to Reverb, and passed on by it, per second (all worlds)
+//   in / out  states handed to WebSocket, and passed on by it, per second (all worlds)
 //   delay     ms from a game's send to another game's receive: median / 95 % / 99 % / worst
-//   cpu       of one core, Reverb's process; `loop` = how late this tool's own timers were (99 %): what it adds to `delay`
+//   cpu       of one core, the Bun server; `loop` = how late this tool's own timers were (99 %): what it adds to `delay`
 import { fork } from 'node:child_process';
-import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { RELAY_BUDGET } from '../src/game/net/roamRate';
 import type { NetTransport } from '../src/game/net/transport';
@@ -81,8 +80,6 @@ async function games(stack: Stack, mine: number[], budget: number) {
     turn = 1 - turn;
     for (let k = turn; k < all.length; k += 2) if (all[k].view.status === 'online') all[k].frame();
   }, 1000 / 60);
-  const loop = monitorEventLoopDelay({ resolution: 1 });
-  loop.enable();
 
   process.on('message', async (ask: Ask) => {
     const report: Report = {};
@@ -101,7 +98,14 @@ async function games(stack: Stack, mine: number[], budget: number) {
     } else if (ask.do === 'measure') {
       sent = got = bytes = 0;
       delays = [];
-      loop.reset();
+      // Sample lateness directly. Bun and Node account for the histogram resolution differently.
+      const lateness: number[] = [];
+      let tick = now();
+      const loop = setInterval(() => {
+        const at = now();
+        lateness.push(Math.max(0, at - tick - 5));
+        tick = at;
+      }, 5);
       const beats: number[] = [], from = now();
       // (the requests that go on meanwhile: every game's beat, one after another)
       while (now() - from < ask.ms) {
@@ -110,8 +114,9 @@ async function games(stack: Stack, mine: number[], budget: number) {
         beats.push(now() - t);
         await sleep(Math.max(0, Math.min(1000, ask.ms - (now() - from))));
       }
+      clearInterval(loop);
       const s = all[0].net.stats();
-      report.measured = { sent, got, bytes, delays, loop: loop.percentile(99) / 1e6 - 1, beats, seen: Math.min(...all.map((g) => g.net.peers().length)), rate: s.rate };
+      report.measured = { sent, got, bytes, delays, loop: quantile(lateness, 0.99), beats, seen: Math.min(...all.map((g) => g.net.peers().length)), rate: s.rate };
     } else {
       for (const g of all) g.leave();
       await sleep(500);
@@ -153,17 +158,17 @@ async function main() {
     for (const scene of ['crowd', 'streets', 'battles'] as const) {
       await ask({ do: 'scene', scene });
       await sleep(2500);
-      const cpu = stack.reverbCpu(), at = now();
+      const cpu = stack.serverCpu(), at = now();
       const m = (await ask({ do: 'measure', ms: SECONDS * 1000 })).map((r) => r.measured!);
       const s = (now() - at) / 1000, sum = (f: (x: (typeof m)[number]) => number) => m.reduce((a, x) => a + f(x), 0);
       const delays = m.flatMap((x) => x.delays), out = sum((x) => x.got) / s, size = sum((x) => x.bytes) / Math.max(1, sum((x) => x.sent));
       // (what goes over the wire for one: the event's name, the channel, the sender and the data as a string in JSON)
       const mb = (out * (size + 95)) / 1e6;
-      console.log(`${scene.padEnd(9)} ${(sum((x) => x.sent) / s).toFixed(0).padStart(7)} ${out.toFixed(0).padStart(8)} ${mb.toFixed(2).padStart(9)} ${quantile(delays, 0.5).toFixed(1).padStart(14)} ${quantile(delays, 0.95).toFixed(1).padStart(6)} ${quantile(delays, 0.99).toFixed(1).padStart(6)} ${quantile(delays, 1).toFixed(1).padStart(6)} ${`${(((stack.reverbCpu() - cpu) / s) * 100).toFixed(0)} %`.padStart(6)} ${stack.reverbMemory().toFixed(0).padStart(7)} ${quantile(m.flatMap((x) => x.beats), 0.5).toFixed(0).padStart(8)} ${Math.max(...m.map((x) => x.loop)).toFixed(1).padStart(8)} ${String(Math.min(...m.map((x) => x.seen))).padStart(5)}`);
+      console.log(`${scene.padEnd(9)} ${(sum((x) => x.sent) / s).toFixed(0).padStart(7)} ${out.toFixed(0).padStart(8)} ${mb.toFixed(2).padStart(9)} ${quantile(delays, 0.5).toFixed(1).padStart(14)} ${quantile(delays, 0.95).toFixed(1).padStart(6)} ${quantile(delays, 0.99).toFixed(1).padStart(6)} ${quantile(delays, 1).toFixed(1).padStart(6)} ${`${(((stack.serverCpu() - cpu) / s) * 100).toFixed(0)} %`.padStart(6)} ${stack.serverMemory().toFixed(0).padStart(7)} ${quantile(m.flatMap((x) => x.beats), 0.5).toFixed(0).padStart(8)} ${Math.max(...m.map((x) => x.loop)).toFixed(1).padStart(8)} ${String(Math.min(...m.map((x) => x.seen))).padStart(5)}`);
       if (CLIENTS <= 24) check(`${scene}: under ${Math.round(BUDGET / 0.9)} a second, everybody seen`, out < BUDGET / 0.9 && m.every((x) => x.seen === Math.min(24, CLIENTS) - 1));
     }
     await ask({ do: 'leave' });
-    const errors = stack.log().split('\n').filter((l) => /\bERROR\b|Exception/.test(l));
+    const errors = stack.log().split('\n').filter((l) => /\bERROR\b|Exception/i.test(l));
     check('no errors on the server', !errors.length, errors.slice(0, 3).join('\n'));
   } catch (e) {
     check('to the end', false, (e as Error).stack);

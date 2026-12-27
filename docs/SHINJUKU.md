@@ -6,7 +6,7 @@ streams, how it is built and drawn on the player's machine, and what a new part 
 
 - Tools (Node, run by hand): `frontend/tools/city/`. Result: `frontend/public/city/shinjuku/` (about 14 MB, committed).
 - Runtime: `frontend/src/game/city/` (no React), started by `Game.buildCity` / `Game.startRoam`.
-- Free mode's server and networking: `backend/app/Services/RoamStreet.php`, `src/game/roam/`, `src/game/net/RoamNet.ts`,
+- Free mode's server and networking: `backend/src/roam.ts`, `backend/src/street.ts`, `backend/src/street-state.ts`, `src/game/roam/`, `src/game/net/RoamNet.ts`,
   `src/store/roam.ts` (their file headers say how they work).
 
 ## 1. The sources and what their licences ask for
@@ -71,6 +71,9 @@ The pictures are made by scripts of ours, run by hand (`FONTS=<dir of the OFL fo
 The traffic's cars for the distance (`npx tsx tools/traffic-wrap.ts`) and the four lines' trains
 (`npx tsx tools/traffic-trains.ts`) are baked from the game's own models → `public/models/traffic/`. The private line's
 train is a model of the town's own: `tools/blender/traffic/commuter.py` writes its three files itself (the call: its header).
+The parks' ways, lamps and benches: `CITY_SRC=… npx tsx tools/city/parks.ts` (half a minute, **after every new pack**, which writes the index anew without them):
+the map's footways over wood and lawn → `parks.bin` and its stamp in `index.json`; `src/game/city/parks.ts` lays them. 新宿御苑 and the graveyards are locked by night: no lamps.
+
 **After every new pack** `npx tsx tools/traffic-stops.ts`: the bus stops' poles for the traffic → `src/game/city/traffic/busStops.json`,
 and `npx tsx tools/city/crosswalks.ts` (a minute): the crossings with a light, for the traffic, and those nobody uses →
 `src/game/city/people/crosswalks.json`, `shut.json`; the latter also after a change of how the lanes are woven
@@ -124,6 +127,13 @@ are `tools/blender/nature/{icho,keyaki,suzukake,sakura,kusu,shirakashi,tsutsuji}
 `docs/visuals/city-trees/`. **Their release switch is `citytrees`** (`release.ts`; on since v3.8.0, 2026-12-25): with it off nothing of them is
 loaded, built or drawn, the hedges are whole bodies and `things` is empty. The workers are told with their greeting
 (`Hello.planted`), `buildNear` and `buildFar` take it as their last argument.
+
+**The rooms behind the shop windows** (`city/rooms/`, `shopFront.ts`). Everywhere a room is one straight picture laid on a box (`rooms.webp`, eight kinds of
+row: `ROOM_ROWS`), before it a card with what the shop has standing at its window. Near the eye (22 to 27 m; quality ultra on WebGPU with packed textures) it
+stands there: `RoomsView` draws the nearest rooms in one call, from faces with their light baked into the corners (`tools/blender/city/shop_models.py`), into a
+picture of its own before the scene is drawn, and the pane reads it at its own pixel. The front's number throws all dice (`rooms/fronts.ts`): how strong and how warm
+its lamps are, how its walls and floor are painted, who is there, which of two sets of things stands at the window, none of them where the door is. The pane tells the
+frames' gathering how far behind it lies what one sees (`paneSeen`). `npx tsx tools/city/rooms.ts` counts how often the same room comes again within 60 m.
 
 **What is only once in the city** (`landmarks.ts`): the great screens at 新宿駅東口, 大ガード西, 高田馬場 and the four gates
 of 歌舞伎町, a list of places by hand. Their steel and the light they throw on the street are made in the tile they stand
@@ -279,8 +289,11 @@ railways wait for a model of theirs.
 How many vehicles a street holds goes by its class (`CROWD`), and within the third class by its width: up to 6 m between the
 kerbs it is a back street, from 8 m on (driven both ways, or one way in two lanes) as full as the next class; in the
 quarters that live by night (`NIGHT`) such streets are sought after four times as much.
-The streets are filled with the town's own taxis, kei vans, hatchbacks, minivans, 2 t trucks and route buses (switch
-`cityfleet`, on since v3.8.0; with it off by the game's cars). Trucks and buses keep to streets that are wide enough. Buses call at the
+The streets are filled with the town's own thirteen kinds: tall and older taxis, saloons, kei cars, kei vans, hatchbacks, small
+SUVs, minivans, delivery vans, scooters with their riders, 2 t trucks, a refuse lorry and route buses (switch `cityfleet`, on
+since v3.8.0; with it off by the game's cars). They are one file (`fleet.bin`: `tools/blender/fleet/<id>.py`, packed by
+`BLENDER=<bin> npx tsx tools/traffic-fleet.ts`, then `npx tsx tools/traffic-wrap.ts town` for the distance) and are drawn by
+`fleetView.ts`: one draw for all that are near, one for their panes, with a cabin and people behind them. Trucks and buses keep to streets that are wide enough. Buses call at the
 survey's stops beside their lane for 16–22 s, never with the tail in a junction. Free taxis wait at the kerbs of the wide
 through streets of the `NIGHT` quarters (`parking.ts` `RANK`), 空車 lit, and the lanes there lie 60 cm further out.
 
@@ -342,22 +355,27 @@ quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, t
   their heads, and who stands before that vehicle clears the way. That is each machine's own; people have no collider.
 - **The body** (`gait.ts`, `PeopleView.ts`). Everybody is the same tubes (head, hair, trunk, sleeves, hands, legs, skirt,
   shoes, bag …) in one list of triangles a level; which shape lies in each and in what colours is a row of a texture
-  (`looks.ts`: 1024 outfits by who is about there), the bones' matrices of the gaits and poses are another. The cycle goes
+  (`looks.ts`: 4096 outfits by who is about there; `lookOf` keeps two of a party from wearing the same), the bones' matrices of the gaits and poses are another. How somebody holds himself (lean, round back, the lower
+  shoulder, the head) comes from his outfit's number (`carriage`). Skirts and coats hang on eight hinges round the waist: `Figure.wrap` (`people_walk.py`) turns each as far as the legs under it ask, `falls` / `loose` (`people_ink.py`) say
+  how much of that the cloth follows. The record's numbers 12 and 22 carry two things each: the head's turn and the share of the second pose, and by how much they changed in this frame (× 4096), or a turning face is wiped sideways. The cycle goes
   on as fast as the ground goes by, so feet do not slide; who slows down takes shorter steps. Four levels, changed over
   pixel by pixel; the nearest throw a shadow into the maps, everybody has the dark under his feet. A person is one record
   in one to three draws: no mesh, material, texture or light of his own, nothing made while driving.
-- **Hair** ends where the second share of its square in the atlas says so (cut out, tips and single hairs); the scalp
-  under it is painted in its colour. Ears are pieces of their own; under a cut that covers them goes a head without
-  (`…-under`). In the rain umbrellas: clear foil, dark, a few coloured.
-- **Faces** are painted for a look from 0.7 m (`head()` in `people_shapes.py`, a square of its own size, `HEAD_SQUARE`), the
-  hair's border too. Skin painted brighter than 1.24 is the white of an eye, nearly black skin the wet of its iris
-  (`PeopleView.ts`). Masks and glasses are laid over the skull: after a change of the head build `--only head,face`. Straps
+- **Hair** is a dark shell close to the head and over it four hundred strips a cut (`people_groom.py`; every cut has as many, all
+  share one list of triangles), with a picture of locks that ends in tips (cut out); the scalp under it is painted in its colour. Ears are pieces of their own; under a cut that covers them goes a head without
+  (`…-under`). Hair that hangs gets wider further down (`flare`) and ends in a hem: `blunt` = how much of the picture's length is on a strip. In the rain umbrellas: clear foil, dark, a few coloured.
+- **Faces** (`people_head.py`: `Face`, `skull` the shape, `paint` the colours, a square of its own size, `HEAD_SQUARE`) are modelled for
+  a look from 0.7 m; lips, brows and the red round the eyes are as strong as photographs have them at 4 m, or a face is a mask there. Skin painted brighter than 1.24 is the white of an eye, nearly black skin the wet of its iris
+  (`PeopleView.ts`). Where a joint is bent its crook gets creases (`pressed`, `CREASE`). Masks and glasses are laid over the skull: after a change of the head build `--only head,face`. Straps
   lie on the thickest top there is, found by rays (`lie`): after a change of a top build `--only top,bag`.
 - **Late files.** The loading screen waits for the people a moment only. What comes later opens the view as soon as it is
   there: its shaders are built beside the drive (`People.open`), also the one for the shadow maps, although the people move
   their corners themselves (`userData.shadowAhead`, `render/shadowCompile.ts`).
-- **Making them**: `tools/blender/people/people.py` (bodies, clothes, clips, atlas; `--sheet`), then `node
-  tools/people-atlas.cjs <work folder>`. Looking at them: `tools/people-sheet.cjs` (rows, faces from 1.5 m and from
+- **Making them**: from the root run `python tools/blender/people/people.py --work <work folder> --out frontend/public/models/people --jobs 2`
+  with the packages in its `requirements.txt`. Then from `frontend` run `node tools/people-atlas.cjs <work folder>` using the same absolute path.
+  Each picture fits in 2048 × 2048. The linear channels of each part are filtered on their own, wrapping around a tube and stopping at a sheet's edge.
+  The faces keep 336 samples across. The two WebPs and the coordinates in `people.bin` go together. For a paired view of the same pose
+  set `INSTANT=1798100180` with `node tools/people-sheet.cjs <out folder>` (rows, faces from 1.5 m and from
   0.7 m, a walk, the levels) and `tools/city-look.cjs`; from above, with strips, links and doors: `tools/city/people-map.ts`.
   Tests: `figures.test.ts`, `ways.test.ts`, `people.test.ts` (nobody on a carriageway but on a crossing while its people
   may go, in no wall, through no pole, the same answer from any second), `crosswalks.test.ts` (the lights, over the whole
@@ -383,7 +401,7 @@ quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, t
 
 Bicycles, boards before shops, lit stands, banners, plants, beer crates, barrels, refuse under its net, cones, rubber
 poles, umbrella stands: 21 kinds that stand about and can be knocked over (`src/game/city/things/`). **Their
-release switch is `citythings`** (`release.ts`, `config/game.php`; on since v3.8.0; pictures `docs/visuals/city/things-sheet.jpg`,
+release switch is `citythings`** (`release.ts`, `backend/config/game.ts`; on since v3.8.0; pictures `docs/visuals/city/things-sheet.jpg`,
 `things-streets.jpg`): with it off a tile holds not a byte of them and nothing is loaded, built or drawn. The workers are
 told with their greeting (`Hello.strewn`), `buildNear` takes it as its last argument. At quality low there are none.
 

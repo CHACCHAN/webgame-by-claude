@@ -45,6 +45,8 @@ export class Crowd {
   room = new Float32Array(0);
   /** 0 in a door … 1 away from it: how much walls and posts are kept off */
   off = new Float32Array(0);
+  /** m under the ground */
+  sunk = new Float32Array(0);
   party: Party[] = [];
   /** how far he steps to the left of his line for the others */
   aside = new Float32Array(0);
@@ -54,11 +56,11 @@ export class Crowd {
   clear() {
     (this.n = 0), (this.party.length = 0), this.row.clear();
   }
-  add(id: number, x: number, z: number, tx: number, tz: number, v: number, left: number, right: number, side: number, mx: number, mz: number, half: number, still: number, fx: number, fz: number, mode: number, kind: number, there: number, head: number, on: number, room: number, off: number, party: Party) {
+  add(id: number, x: number, z: number, tx: number, tz: number, v: number, left: number, right: number, side: number, mx: number, mz: number, half: number, still: number, fx: number, fz: number, mode: number, kind: number, there: number, head: number, on: number, room: number, sunk: number, off: number, party: Party) {
     if (this.n === this.id.length) this.grow();
     const i = this.n++;
     (this.id[i] = id), (this.x[i] = x), (this.z[i] = z), (this.tx[i] = tx), (this.tz[i] = tz), (this.v[i] = v), (this.left[i] = left), (this.right[i] = right), (this.side[i] = side), (this.mx[i] = mx), (this.mz[i] = mz), (this.half[i] = half), (this.still[i] = still), (this.fx[i] = fx), (this.fz[i] = fz);
-    (this.mode[i] = mode), (this.kind[i] = kind), (this.there[i] = there), (this.head[i] = head), (this.on[i] = on), (this.room[i] = room), (this.off[i] = off), (this.party[i] = party);
+    (this.mode[i] = mode), (this.kind[i] = kind), (this.there[i] = there), (this.head[i] = head), (this.on[i] = on), (this.room[i] = room), (this.off[i] = off), (this.sunk[i] = sunk), (this.party[i] = party);
     this.row.set(id, i);
   }
   private grow() {
@@ -68,7 +70,7 @@ export class Crowd {
       return b;
     };
     (this.id = more(this.id)), (this.x = more(this.x)), (this.z = more(this.z)), (this.tx = more(this.tx)), (this.tz = more(this.tz)), (this.v = more(this.v)), (this.left = more(this.left)), (this.right = more(this.right)), (this.side = more(this.side)), (this.mx = more(this.mx)), (this.mz = more(this.mz)), (this.half = more(this.half)), (this.still = more(this.still)), (this.fx = more(this.fx)), (this.fz = more(this.fz));
-    (this.mode = more(this.mode)), (this.kind = more(this.kind)), (this.there = more(this.there)), (this.head = more(this.head)), (this.on = more(this.on)), (this.room = more(this.room)), (this.off = more(this.off)), (this.aside = more(this.aside));
+    (this.mode = more(this.mode)), (this.kind = more(this.kind)), (this.there = more(this.there)), (this.head = more(this.head)), (this.on = more(this.on)), (this.room = more(this.room)), (this.off = more(this.off)), (this.sunk = more(this.sunk)), (this.aside = more(this.aside));
   }
 
   /** Everybody's pairs within `r` m of each other (two numbers a pair, in `list`): how many numbers. */

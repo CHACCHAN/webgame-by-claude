@@ -1,79 +1,108 @@
-# Unified modular-monolith production image for TOUGE NOCTURNE (朧峠)
-# Single non-root container (www-data, UID/GID 33) for k3s:
-#   nginx (:8000, Vite SPA + /models/ + /audio/ + /textures/ + /img/ + /tts/ + /video/)
-#   + PHP-FPM 8.3 (:9000, Laravel 13) + Laravel Reverb (:8080).
-# Also ships /usr/local/bin/tts-fetch.sh (initContainer) and /usr/local/bin/backup-once.sh (CronJob).
-
-# Stage 1: build the game client (Vite + React + Three.js)
-FROM node:24-bookworm-slim AS frontend-build
-WORKDIR /app
+# syntax=docker/dockerfile:1
+# Dev and production share this Bun version. No application tools in the editor container.
+FROM oven/bun:1.4.5-debian AS bun
+ENV CHECKPOINT_DISABLE=1 PRISMA_HIDE_UPDATE_MESSAGE=true
 COPY docker/certs/ /certs/
-COPY frontend/package.json frontend/package-lock.json ./
-RUN (cat /certs/*.crt > /tmp/extra-ca.crt 2>/dev/null || true) \
- && NODE_EXTRA_CA_CERTS=/tmp/extra-ca.crt npm ci --no-audit --no-fund
-COPY frontend/ ./
-RUN npx tsc -p tsconfig.app.json --noEmit \
- && npx vite build \
- && node -p "require('./package.json').version" > /app/.app-version
+RUN if ls /certs/*.crt >/dev/null 2>&1; then cp /certs/*.crt /usr/local/share/ca-certificates/ && update-ca-certificates; fi
+ENTRYPOINT []
 
-# Stage 2: install production PHP dependencies (keeps git/unzip/composer out of runtime)
-FROM composer:2 AS backend-deps
-WORKDIR /app
-ENV COMPOSER_ALLOW_SUPERUSER=1 \
-    COMPOSER_NO_INTERACTION=1
-COPY docker/certs/ /certs/
-RUN if ls /certs/*.crt >/dev/null 2>&1; then \
-      cp /certs/*.crt /usr/local/share/ca-certificates/ && update-ca-certificates; \
-    fi
-COPY backend/composer.json backend/composer.lock ./
-RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist --ignore-platform-reqs
-COPY backend/ ./
-RUN composer dump-autoload --optimize --no-dev --no-scripts
+FROM bun AS development
+WORKDIR /webgame-by-claude
+COPY --chmod=755 docker/dev/prepare-data.sh /usr/local/bin/prepare-data
+ENV BUN_INSTALL_CACHE_DIR=/var/cache/bun
+USER bun
+CMD ["bun", "--version"]
 
-# Stage 3: non-root modular monolith runtime (nginx + PHP-FPM 8.3 + Laravel 13 + Reverb)
-FROM ubuntu:24.04 AS runtime
-
-ENV DEBIAN_FRONTEND=noninteractive
-
-# Optional extra CA certificates (for TLS-intercepting proxies): docker/certs/*.crt
+# Optional tooling. Playwright supplies Node and its matching Chromium only here.
+FROM mcr.microsoft.com/playwright:v1.63.0-noble AS browser
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 COPY docker/certs/ /usr/local/share/ca-certificates/extra/
+RUN update-ca-certificates && apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      fonts-noto-cjk mesa-vulkan-drivers libvulkan1 libgl1-mesa-dri curl python3-pil \
+ && rm -rf /var/lib/apt/lists/*
+COPY --chmod=755 docker/dev/check-game.sh /usr/local/bin/check-game
+WORKDIR /webgame-by-claude
+ENV HOME=/tmp BUN_INSTALL_CACHE_DIR=/var/cache/bun CHECKPOINT_DISABLE=1 PRISMA_HIDE_UPDATE_MESSAGE=true
+CMD ["check-game"]
 
+# Optional authoring toolchain for the existing x86-64 modelling workstation.
+FROM browser AS models
 RUN apt-get update \
- && apt-get install -y --no-install-recommends \
-      ca-certificates curl wget gettext-base \
-      nginx \
-      php8.3-fpm php8.3-cli php8.3-pgsql php8.3-sqlite3 php8.3-mbstring \
-      php8.3-xml php8.3-curl php8.3-zip php8.3-intl php8.3-bcmath php8.3-opcache \
-      postgresql-client \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      xz-utils python3 python3-numpy python3-opencv ffmpeg git \
+      libglu1-mesa libegl-mesa0 libxkbcommon0 libsm6 libice6 libgomp1 fonts-noto-cjk-extra \
+ && rm -rf /var/lib/apt/lists/*
+# Check the published release digest before unpacking Blender.
+RUN curl --retry 3 -fsSL https://download.blender.org/release/Blender5.2/blender-5.2.3-linux-x64.tar.xz -o /tmp/blender.tar.xz \
+ && echo "78486c018b4443efe5e75ab54c290ed8c15abafd249b862c2c9ce2530a918eec  /tmp/blender.tar.xz" | sha256sum -c - \
+ && mkdir /opt/blender && tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /opt/blender \
+ && rm /tmp/blender.tar.xz && ln -s /opt/blender/blender /usr/local/bin/blender
+ENV BLENDER=/opt/blender/blender OPENBLAS_NUM_THREADS=2 OMP_NUM_THREADS=2
+CMD ["blender", "--version"]
+
+# The photo fitting tools use a separate Python ABI and package set from Blender.
+# Only an explicit "docker compose run --build fit" needs these wheels.
+FROM models AS fit
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3-venv \
+ && rm -rf /var/lib/apt/lists/* \
+ && python3 -m venv /opt/fit
+COPY tools/blender/fit/requirements.txt /opt/fit/requirements.txt
+RUN /opt/fit/bin/python -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: -r /opt/fit/requirements.txt
+ENV FIT_HOME=/fit PY=/opt/fit/bin/python F=tools/blender/fit PYTHONDONTWRITEBYTECODE=1 NUMBA_NUM_THREADS=4
+CMD ["/opt/fit/bin/python", "tools/blender/fit/selftest.py"]
+
+FROM bun AS frontend-build
+WORKDIR /build/frontend
+COPY frontend/package.json frontend/bun.lock ./
+RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile --ignore-scripts
+COPY frontend/index.html frontend/tsconfig.app.json frontend/vite.config.ts ./
+COPY frontend/build/ ./build/
+COPY frontend/src/ ./src/
+COPY frontend/public/ ./public/
+RUN bun --bun tsc -p tsconfig.app.json --noEmit && bun --bun vite build
+
+# Generate the PostgreSQL client and preload Prisma's native migration engine.
+# The final container can start without outbound network access.
+FROM bun AS api-build
+WORKDIR /var/www/backend
+COPY backend/package.json backend/bun.lock ./
+RUN --mount=type=cache,target=/root/.bun/install/cache bun install --production --omit=peer --frozen-lockfile --ignore-scripts
+COPY backend/prisma.config.ts ./
+COPY backend/prisma/ ./prisma/
+COPY backend/src/database-url.ts ./src/
+RUN bun run generate \
+ && bun --bun prisma migrate diff --from-empty --to-schema prisma --script > /dev/null \
+ && find node_modules -type f -name '*.map' -delete \
+ && find node_modules/@prisma/client/runtime -name 'query_compiler_*' ! -name '*.postgresql.*' -delete
+COPY backend/config/game.ts ./config/
+COPY backend/src/ ./src/
+COPY backend/resources/desk/ ./resources/desk/
+COPY backend/database/seeders/data/bot_runs.json ./database/seeders/data/
+
+# One non-root game container. The backup uses the same major client as PostgreSQL 16.
+FROM ubuntu:24.04 AS runtime
+ENV NODE_ENV=production CHECKPOINT_DISABLE=1 PRISMA_HIDE_UPDATE_MESSAGE=true HOME=/tmp
+COPY docker/certs/ /usr/local/share/ca-certificates/extra/
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      ca-certificates curl wget gettext-base nginx postgresql-client-16 libstdc++6 \
  && update-ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
- && rm -f /etc/nginx/sites-enabled/default /etc/nginx/conf.d/default.conf /etc/php/8.3/fpm/pool.d/www.conf \
- && sed -i '/^}$/i \    model/gltf-binary                                glb;' /etc/nginx/mime.types \
+ && rm -f /etc/nginx/sites-enabled/default /etc/nginx/conf.d/default.conf \
  && ln -sf /dev/stdout /var/log/nginx/access.log \
  && ln -sf /dev/stderr /var/log/nginx/error.log \
- && mkdir -p /var/lib/touge /usr/share/nginx/html/tts /var/www/backend \
- && chown -R www-data:www-data /var/log/nginx /var/lib/nginx
-
-# Overlay container runtime configs & scripts (mirroring target filesystem layout)
+ && mkdir -p /var/lib/touge /usr/share/nginx/html/tts /var/www/backend/storage/app/desk \
+ && chown -R www-data:www-data /var/log/nginx /var/lib/nginx /var/lib/touge /var/www/backend/storage
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 COPY docker/rootfs/etc/ /etc/
-COPY --chmod=0755 docker/rootfs/usr/local/bin/ /usr/local/bin/
-RUN ln -sf /etc/php/8.3/fpm/conf.d/99-touge.ini /etc/php/8.3/cli/conf.d/99-touge.ini
-
-# Backend (Laravel 13 + Reverb)
+COPY --chmod=755 docker/rootfs/usr/local/bin/ /usr/local/bin/
 WORKDIR /var/www/backend
-COPY backend/ ./
-COPY --from=backend-deps /app/vendor ./vendor
-
-# Built frontend static assets + version marker (single source of truth from frontend/package.json)
-COPY --from=frontend-build /app/dist /usr/share/nginx/html
-COPY --from=frontend-build /app/.app-version /var/www/backend/.app-version
-
-RUN rm -f .env && touch .env \
- && mkdir -p storage/framework/cache storage/framework/views storage/framework/sessions storage/logs storage/app/desk bootstrap/cache \
- && php artisan package:discover --ansi \
- && chown -R www-data:www-data /var/www/backend/storage /var/www/backend/bootstrap/cache /var/lib/touge \
- && chown www-data:www-data /var/www/backend/.env
-
-USER www-data
+COPY --from=api-build /var/www/backend/ ./
+COPY frontend/package.json /var/www/frontend/package.json
+COPY --from=frontend-build /build/frontend/dist/ /usr/share/nginx/html/
+USER 33:33
 EXPOSE 8000
+HEALTHCHECK --interval=15s --timeout=4s --start-period=60s CMD curl -fsS http://127.0.0.1:8000/api/health >/dev/null || exit 1
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

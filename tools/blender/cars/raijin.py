@@ -29,7 +29,7 @@ import surfkit as sk  # noqa: E402
 from fitkit import grid_uv, rgb, smooth  # noqa: E402
 
 LOOKS = {
-    'lamp_dark': ('#26282b', 0.28, 0.5), 'lamp_window': ('#cfd2cf', 0.30, 0.0), 'lens_ball_clear': ('#dfe5e8', 0.08, 0.2), 'lens_ball_amber': ('#c06a14', 0.14, 0.0),
+    'lamp_dark': ('#26282b', 0.28, 0.5), 'lamp_window': ('#cfd2cf', 0.30, 0.0), 'lens_ball_clear': ('#dfe5e8', 0.08, 0.2), 'lens_ball_amber': ('#f38018', 0.14, 0.0),
     'lamp_clear': ('#5a0a0e', 0.16, 0.0),                                  # the high stop lamp (rearOptics.ts reads this name on this car as a stop lamp)
     'badge_blue': ('#14306f', 0.18, 0.1),
     'c_panel': ('#85878a', 0.42, 0.50), 'c_cloth': ('#1b1c1f', 0.96, 0.0), 'c_cloth2': ('#27478c', 0.96, 0.0), 'c_lining': ('#7b7c79', 0.98, 0.0),
@@ -82,22 +82,25 @@ def lamps():
     clear = 1 - smooth(-0.0012, 0.0006, d)
     # the red field: small prisms, brighter in front of its bulb, dark lines where its chambers part
     a, b = (s / 0.0036) % 1.0 - 0.5, (h / 0.0036) % 1.0 - 0.5
-    line = 0.24 * np.maximum(smooth(0.28, 0.5, np.abs(a)), smooth(0.28, 0.5, np.abs(b)))
-    glow = 0.56 + 0.30 * np.exp(-((s - 0.020) / 0.085) ** 2 - ((h + 0.020) / 0.040) ** 2) + 0.16 * np.exp(-((s - 0.170) / 0.060) ** 2 - ((h + 0.010) / 0.060) ** 2)
+    line = 0.17 * np.maximum(smooth(0.28, 0.5, np.abs(a)), smooth(0.28, 0.5, np.abs(b)))
+    glow = 0.76 + 0.20 * np.exp(-((s - 0.020) / 0.085) ** 2 - ((h + 0.020) / 0.040) ** 2) + 0.16 * np.exp(-((s - 0.170) / 0.060) ** 2 - ((h + 0.010) / 0.060) ** 2)
     red = glow * (1 - line)
     (cx, cy), rb = F.BRAKE
     q = np.hypot(s - along(cx), h - (cy - 0.7720)) / rb                    # the round lens: rings, a bright middle, a dark rim
     ring = 0.5 + 0.5 * np.cos(q * 2 * math.pi * 11)
-    lens = (0.55 + 0.42 * np.exp(-(q / 0.42) ** 2)) * (0.80 + 0.20 * ring)
-    red = np.where(q < 1, lens, red) * (1 - 0.72 * np.exp(-((q - 1.0) / 0.028) ** 2))
-    tail = np.stack([0.60 * red, 0.024 * red + 0.012 * red ** 3, 0.045 * red], -1)
+    lens = (.69 + .31 * np.exp(-(q / .48) ** 2)) * (.87 + .13 * ring)
+    red = np.where(q < 1, lens, red) * (1 - 0.39 * np.exp(-((q - 1.0) / 0.035) ** 2))
+    tail = np.stack([0.98 * red, 0.018 * red + 0.012 * red ** 3, 0.044 * red], -1)
     # the clear chamber: two mirrors round their bulbs, faint upright facets
     m = np.zeros_like(s)
     for (bx, by), _ in F.BULBS:
         e = np.hypot((s - along(bx)) * 0.9, (h - (by - 0.7720)) * 1.1)
         m = np.maximum(m, 0.34 * np.exp(-(e / 0.016) ** 2) + 0.30 * np.exp(-((e - 0.030) / 0.010) ** 2))
     g = np.random.default_rng(12).uniform(0.86, 1.0, 64)[np.clip((s / 0.0085 + 26).astype(int), 0, 63)]
-    white = (0.50 + m) * g * (1 - 0.35 * smooth(-0.007, 0.0, d))
+    # Bright silver floor under the two clear windows. The side facing a
+    # filament shows an extra, narrower reflection in each vertical flute.
+    ribs = (.5 + .5 * np.cos(s * (2 * math.pi / .0065)))**4
+    white = (.70 + m + .15*ribs) * g * (1 - .48 * smooth(-.005, 0., d))
     tail = tail * (1 - clear[..., None]) + np.stack([white, white, white * 0.99], -1) * clear[..., None]
     return np.clip(head, 0, 1).astype(np.float32), np.clip(tail, 0, 1).astype(np.float32)
 
@@ -105,7 +108,7 @@ def lamps():
 PARTS = {**P.PARTS, **F.PARTS, **raijin_running.PARTS, **raijin_cabin.PARTS}    # (the panels with openings are made by raijin_fittings)
 
 CAR = NK.Car('raijin', '#1d4fa8', {'fl': (0.7425, 1.2625), 'fr': (-0.7425, 1.2625), 'rl': (0.7400, -1.2625), 'rr': (-0.7400, -1.2625)}, 0.3200, P.lines, PARTS, lamps, raijin_running.looks,
-             plate=NK.PLATE, lift=S.LIFT, looks=LOOKS, pictures=pictures)
+             lift=S.LIFT, looks=LOOKS, pictures=pictures)
 
 if __name__ == '__main__':
     NK.main(CAR)

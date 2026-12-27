@@ -29,7 +29,7 @@ TIP = (0.4000, 0.3150, -2.3020)                # the tail pipe's mouth in that f
 
 
 def looks(rim, mats):
-    rim.swatch('rim', '#8f8f8d', 0.30, 0.92)
+    rim.swatch('rim', '#96989a', 0.42, 0.60)  # (grey metallic paint, as photographs have it: no bare metal, which was as dark as the road it mirrors)
     rim.swatch('rim_barrel', '#5a5a59', 0.46, 0.85)
     rim.swatch('rim_metal', '#b9babb', 0.22, 1.0)
     rim.swatch('rim_black', '#0b0b0c', 0.30, 0.0)

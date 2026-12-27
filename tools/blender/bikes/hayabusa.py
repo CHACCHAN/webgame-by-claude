@@ -30,7 +30,6 @@ def pictures(trim):
     import nextkit as NK
     trim.region('disc', *R.disc_picture(0.1245, 0.160))
     trim.region('core', *NK.core())
-    trim.region('dial_face', *FA.dial_picture())
 
 
 def materials(m, material):
@@ -47,7 +46,7 @@ PARTS = {'nose': BP.nose, 'flank': BP.flank, 'tank': BP.tank, 'seat': BP.seat, '
 # 1.74 m of him, bent over the tank: hips over the seat's middle, the hands on the clip-ons, the balls of his feet on the pegs
 POSE = Pose(hip=(0.905, -0.400), lean=(44, 17), head=(38, 2), grip=(0.275, 0.9015, 0.3625), bar=(0.847, -0.376, -0.371), peg=(0.255, 0.354, -0.298), knee=0.262, elbow=0.375, toe=12.0, out=12.0)
 RIDER = RN.Rider(POSE, G.BAR, ('#1b1f2c', '#cfd2d8', '#1e2f6b'), ('#ecece8', '#1e2f6b', '#14161c'))
-BIKE = B.Bike('hayabusa', {'paint': '#b9845f', 'livery_silver': '#c8c3ba'}, G.F, G.REAR, PARTS, lambda: (FA.lamp_pictures(), FA.tail_picture()), SIZES, looks=LOOKS, pictures=pictures, live=('logo2',), materials=materials, rider=RIDER)
+BIKE = B.Bike('hayabusa', {'paint': '#b9845f', 'livery_silver': '#c8c3ba'}, G.F, G.REAR, PARTS, lambda: (FA.lamp_pictures(), FA.tail_picture()), SIZES, looks=LOOKS, pictures=pictures, live=('logo2',), materials=materials, rider=RIDER, dials=lambda: FA.dial_picture()[0])
 
 if __name__ == '__main__':
     B.main(BIKE)

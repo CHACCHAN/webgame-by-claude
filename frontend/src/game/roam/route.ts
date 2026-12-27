@@ -3,7 +3,7 @@ import type { RoamLimits, RoamRoute } from '../../api/roam';
 type XZ = readonly [number, number];
 const same = (a: XZ, b: XZ) => a[0] === b[0] && a[1] === b[1];
 
-/** What the server takes for a route (config/game.php `roam.route`; `RoamLimits.route` brings the real ones). */
+/** What the server takes for a route (config/game.ts `roam.route`; `RoamLimits.route` brings the real ones). */
 export const ROUTE_LIMITS: RoamLimits['route'] = { min_m: 400, max_m: 8000, max_points: 200, max_checkpoints: 24 };
 
 /** A place on a line: the point nearest to where somebody is. */

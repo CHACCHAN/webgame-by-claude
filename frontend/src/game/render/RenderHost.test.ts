@@ -41,8 +41,9 @@ it('releases every r186 pass target once, including the implicit FSR input and i
   host.configure({ ...low, renderScale: 0.5 }); // inactive
   expect(dispose).toHaveBeenCalledTimes(1 + 4 + 24);
   host.dispose();
-  expect(dispose).toHaveBeenCalledTimes(1 + 4 + 24 + 1);
-  expect(new Set(dispose.mock.instances).size).toBe(1 + 4 + 24 + 1);
+  // the last scene target, and the light meter's four (tiles, blocks, this exposure and the last), kept for the renderer's life
+  expect(dispose).toHaveBeenCalledTimes(1 + 4 + 24 + 1 + 4);
+  expect(new Set(dispose.mock.instances).size).toBe(1 + 4 + 24 + 1 + 4);
 });
 
 it.each([false, true])('finishes the current compile before replacing its target (reject = %s)', async (fail) => {

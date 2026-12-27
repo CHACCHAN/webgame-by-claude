@@ -1,0 +1,193 @@
+// Baseline for both existing installations and empty databases. See src/migrate.ts.
+generator client {
+  provider     = "prisma-client"
+  output       = "../generated/prisma"
+  runtime      = "bun"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Player {
+  id               BigInt          @id @default(autoincrement())
+  name             String          @db.VarChar(16)
+  token_hash       String?         @unique(map: "players_token_hash_unique") @db.VarChar(64)
+  is_bot           Boolean         @default(false)
+  created_at       DateTime?       @db.Timestamp(0)
+  updated_at       DateTime?       @updatedAt @db.Timestamp(0)
+  oidc_sub         String?         @unique(map: "players_oidc_sub_unique") @db.VarChar(191)
+  token_expires_at DateTime?       @db.Timestamp(0)
+  save             String?
+  save_rev         Int             @default(0)
+  battle_wins      Int             @default(0)
+  battle_losses    Int             @default(0)
+  sessions         PlayerSession[]
+  membership       RoamMember?
+  seats            RoomPlayer[]
+  rooms            Room[]
+  runs             Run[]
+
+  @@map("players")
+}
+
+model PlayerSession {
+  id         BigInt    @id @default(autoincrement())
+  player_id  BigInt
+  token_hash String    @unique(map: "player_sessions_token_hash_unique") @db.VarChar(64)
+  expires_at DateTime  @db.Timestamp(0)
+  created_at DateTime? @db.Timestamp(0)
+  updated_at DateTime? @updatedAt @db.Timestamp(0)
+  player     Player    @relation(fields: [player_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "player_sessions_player_id_foreign")
+
+  @@index([expires_at], map: "player_sessions_expires_at_index")
+  @@map("player_sessions")
+}
+
+model Run {
+  id             BigInt    @id @default(autoincrement())
+  player_id      BigInt
+  track_id       String    @db.VarChar(40)
+  car_id         String    @db.VarChar(40)
+  mode           String    @db.VarChar(20)
+  time_ms        Int
+  sector_ms      Json      @db.Json
+  rival_level    String?   @db.VarChar(20)
+  rival_won      Boolean?
+  client_version String?   @db.VarChar(20)
+  created_at     DateTime? @db.Timestamp(0)
+  updated_at     DateTime? @updatedAt @db.Timestamp(0)
+  ghost          Ghost?
+  player         Player    @relation(fields: [player_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "runs_player_id_foreign")
+
+  @@index([player_id, track_id], map: "runs_player_id_track_id_index")
+  @@index([track_id, time_ms], map: "runs_track_id_time_ms_index")
+  @@map("runs")
+}
+
+model Ghost {
+  id          BigInt    @id @default(autoincrement())
+  run_id      BigInt    @unique(map: "ghosts_run_id_unique")
+  format      Int       @db.SmallInt
+  interval_ms Int       @db.SmallInt
+  frame_count Int
+  data        String
+  created_at  DateTime? @db.Timestamp(0)
+  updated_at  DateTime? @updatedAt @db.Timestamp(0)
+  run         Run       @relation(fields: [run_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "ghosts_run_id_foreign")
+
+  @@map("ghosts")
+}
+
+model Room {
+  id             BigInt       @id @default(autoincrement())
+  code           String       @unique(map: "rooms_code_unique") @db.VarChar(8)
+  host_player_id BigInt
+  track_id       String       @db.VarChar(40)
+  status         String       @default("waiting") @db.VarChar(16)
+  race_no        Int          @default(0)
+  start_at_ms    BigInt?
+  created_at     DateTime?    @db.Timestamp(0)
+  updated_at     DateTime?    @updatedAt @db.Timestamp(0)
+  time_of_day    String       @default("night") @db.VarChar(8)
+  seats          RoomPlayer[]
+  host           Player       @relation(fields: [host_player_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "rooms_host_player_id_foreign")
+
+  @@map("rooms")
+}
+
+model RoomPlayer {
+  id         BigInt    @id @default(autoincrement())
+  room_id    BigInt
+  player_id  BigInt
+  car_id     String    @db.VarChar(20)
+  slot       Int       @db.SmallInt
+  finish_ms  Int?
+  created_at DateTime? @db.Timestamp(0)
+  updated_at DateTime? @updatedAt @db.Timestamp(0)
+  ready      Boolean   @default(false)
+  loaded     Boolean   @default(false)
+  color      String?   @db.VarChar(7)
+  player     Player    @relation(fields: [player_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "room_players_player_id_foreign")
+  room       Room      @relation(fields: [room_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "room_players_room_id_foreign")
+
+  @@unique([room_id, player_id], map: "room_players_room_id_player_id_unique")
+  @@unique([room_id, slot], map: "room_players_room_id_slot_unique")
+  @@map("room_players")
+}
+
+model RoamMember {
+  id            BigInt    @id @default(autoincrement())
+  roam_world_id BigInt
+  player_id     BigInt    @unique(map: "roam_members_player_id_unique")
+  slot          Int       @db.SmallInt
+  car_id        String    @db.VarChar(20)
+  color         String?   @db.VarChar(7)
+  time_of_day   String    @default("night") @db.VarChar(16)
+  accepts       Boolean   @default(true)
+  x             Int?
+  z             Int?
+  since_ms      BigInt
+  seen_at       DateTime  @db.Timestamp(0)
+  created_at    DateTime? @db.Timestamp(0)
+  updated_at    DateTime? @updatedAt @db.Timestamp(0)
+  player        Player    @relation(fields: [player_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "roam_members_player_id_foreign")
+  world         RoamWorld @relation(fields: [roam_world_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "roam_members_roam_world_id_foreign")
+
+  @@unique([roam_world_id, slot], map: "roam_members_roam_world_id_slot_unique")
+  @@index([seen_at], map: "roam_members_seen_at_index")
+  @@map("roam_members")
+}
+
+model RoamWorld {
+  id         BigInt          @id @default(autoincrement())
+  code       String          @unique(map: "roam_worlds_code_unique") @db.VarChar(8)
+  city       String          @db.VarChar(40)
+  rev        BigInt          @default(0)
+  created_at DateTime?       @db.Timestamp(0)
+  updated_at DateTime?       @updatedAt @db.Timestamp(0)
+  battles    RoamBattle[]
+  challenges RoamChallenge[]
+  members    RoamMember[]
+
+  @@index([city], map: "roam_worlds_city_index")
+  @@map("roam_worlds")
+}
+
+model RoamBattle {
+  id            BigInt    @id @default(autoincrement())
+  roam_world_id BigInt
+  status        String    @default("racing") @db.VarChar(16)
+  seed          Int
+  time_of_day   String    @db.VarChar(16)
+  route         Json      @db.Json
+  racers        Json      @db.Json
+  start_at_ms   BigInt
+  ends_at_ms    BigInt
+  created_at    DateTime? @db.Timestamp(0)
+  updated_at    DateTime? @updatedAt @db.Timestamp(0)
+  world         RoamWorld @relation(fields: [roam_world_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "roam_battles_roam_world_id_foreign")
+
+  @@map("roam_battles")
+}
+
+model RoamChallenge {
+  id             BigInt    @id @default(autoincrement())
+  roam_world_id  BigInt
+  from_player_id BigInt
+  kind           String    @db.VarChar(16)
+  status         String    @default("open") @db.VarChar(16)
+  asked          Json      @db.Json
+  time_of_day    String    @db.VarChar(16)
+  route          Json?     @db.Json
+  track_id       String?   @db.VarChar(40)
+  expires_at_ms  BigInt
+  room_code      String?   @db.VarChar(8)
+  battle_id      BigInt?
+  created_at     DateTime? @db.Timestamp(0)
+  updated_at     DateTime? @updatedAt @db.Timestamp(0)
+  world          RoamWorld @relation(fields: [roam_world_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "roam_challenges_roam_world_id_foreign")
+
+  @@map("roam_challenges")
+}

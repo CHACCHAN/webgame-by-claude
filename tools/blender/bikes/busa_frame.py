@@ -394,8 +394,8 @@ def plate(soup):
         uv = np.stack([0.5 + (Q[0] - at) @ -X / w, 0.5 + (Q[0] - at) @ up / h], 1)
         soup.add(look, Q, uv, group='plate')
     soup.add('plastic', pk.bevel_box(at - out * 0.0080, (0.120, 0.100, 0.010), 0.003, 2, np.stack([X, up, out]).T), group='tray')
-    for x in (-0.055, 0.055):
-        soup.add('bolt', R.hexagon(at + X * x + up * 0.0430 + out * 0.0012, out, 0.0062, 0.0040, 0.003), group='plate')
+    for x in (-0.065, 0.065):
+        soup.add('bolt', R.hexagon(at + X * x + up * 0.0480 + out * 0.0012, out, 0.0062, 0.0040, 0.003), group='plate')
 
 
 def indicators(soup):

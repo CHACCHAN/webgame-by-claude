@@ -13,6 +13,7 @@ import { BLOWN, blownSand } from './mojave';
 import { waterFilm } from './wetRoad';
 import { jetWash } from './jetGround';
 import { GROUND_BACK, beamBackPerPixel, groundBack, paintBack } from './beamPattern';
+import { levelSteps, naturePhotos, photoOf } from './naturePhotos';
 
 /**
  * The pavements of an airfield in one material and one mesh: the taxiways (asphalt, a strip along the course), the
@@ -296,12 +297,21 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film 
   // Oil and hydraulic fluid mostly where aircraft park, a softer stain on the working apron.
   const parked = smoothstep(15, 3, spot).mul(smoothstep(21, 8, abs(dl.add(78))));
   const stain = smoothstep(0.61, 0.85, dirt).mul(isApron.mul(parked.mul(0.2).add(0.14)).add(0.075));
-  const aggregate = fine.mul(0.15).add(grain.mul(0.35));
+  // (quality ultra: the broomed face of the slabs and the asphalt's stones from photographs: the grain of the noise is soft
+  // from two metres on)
+  const shot = blown && naturePhotos() ? { slab: photoOf('slab', at, { cells: 1.1, ...levelSteps() }), tar: photoOf('asphaltOld', at, levelSteps()) } : null;
+  const aggregate = fine.mul(0.15).add(grain.mul(0.35)).mul(shot ? 0.3 : 1);
   const resolved = smoothstep(1.2, 5, pixel).oneMinus();
-  const tone = mix(float(0.5), age, resolved).mul(0.17).add(n1.mul(0.2)).add(n2.mul(0.095)).add(0.77);
-  let concrete = V3(vec3(0.33, 0.325, 0.31).mul(max(0.18, tone.add(aggregate).sub(stain).sub(lip.mul(0.29)))));
+  // (poured one after another, each slab has a tone of its own and is even in itself; now and then one was poured anew)
+  const tone = shot
+    ? mix(float(0.5), age, resolved).mul(0.23).add(smoothstep(0.93, 0.95, fract(age.mul(37.1))).mul(resolved).mul(0.2)).add(n1.mul(0.13)).add(n2.mul(0.05)).add(0.79)
+    : mix(float(0.5), age, resolved).mul(0.17).add(n1.mul(0.2)).add(n2.mul(0.095)).add(0.77);
+  let concrete = V3((shot ? vec3(0.36, 0.33, 0.278) : vec3(0.33, 0.325, 0.31)).mul(max(0.18, tone.add(aggregate).sub(stain).sub(lip.mul(0.29)))));
   concrete = V3(mix(concrete, vec3(0.053, 0.048, 0.042), max(joint.mul(0.72), crack.mul(0.58))));
-  const asphalt = V3(vec3(0.068, 0.069, 0.075).mul(n1.mul(0.3).add(0.85).add(aggregate.mul(1.6))));
+  if (shot) concrete = V3(concrete.mul(mix(vec3(1), shot.slab.colour.div(shot.slab.mean), resolved.mul(0.7))));
+  const asphalt = shot
+    ? V3(mix(vec3(0.114, 0.104, 0.088), shot.tar.colour.div(shot.tar.mean).mul(vec3(0.114, 0.104, 0.088)), resolved).mul(n1.mul(0.3).add(0.85)))
+    : V3(vec3(0.068, 0.069, 0.075).mul(n1.mul(0.3).add(0.85).add(aggregate.mul(1.6))));
   let col = V3(mix(concrete, asphalt, blacktop));
   let rough = F(mix(float(0.9), float(0.85), blacktop).add(aggregate.mul(0.43)).sub(stain.mul(0.2)));
 
@@ -455,11 +465,12 @@ export function pavementMaterial(marks: PaveMarks, numbers: THREE.Texture, film 
     // horizontal plane. The film flattens out as water fills the hollows.
     const grit = vec2(grain.mul(0.14).add(fine.mul(0.085)), fine.mul(0.18).sub(grain.mul(0.063)))
       .mul(float(1).sub(paint.mul(0.57)));
+    const relief = shot ? grit.mul(0.3).add(mix(shot.slab.slope, shot.tar.slope, blacktop).mul(0.7).mul(float(1).sub(paint.mul(0.5)))) : grit;
     const normal = (xy: Vec2) => {
       const n = normalWorldGeometry.add(vec3(xy.x, 0, xy.y));
       return normalize((cameraViewMatrix.mul(vec4(n, 0)) as unknown as Vec4).xyz);
     };
-    waterFilm(mat as MeshPhysicalNodeMaterial, { puddle, where: contact.mul(exposed), bumps: grit, normal });
+    waterFilm(mat as MeshPhysicalNodeMaterial, { puddle, where: contact.mul(exposed), bumps: relief as Vec2, normal });
   } else mat.roughnessNode = clamp(mix(mix(rough, rough.mul(0.35), wet), float(0.04), puddle), 0.04, 1);
   // what comes back towards a vehicle's own lamps (`beamPattern.ts`): the slabs' grain, the paint's own share
   // (`BEAM.paint`), a third of it from standing water

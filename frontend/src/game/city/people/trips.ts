@@ -33,7 +33,7 @@ const START = 1.3, STOP = 1.1;
 /** m between two points of somebody's way */
 const POINT = 0.8;
 /** s a party walks on the average (a first guess, see `flow`), people in it, m/s they walk */
-const MEAN = 100, HEADS = 1.35, PACE = 1.25;
+const MEAN = 100, HEADS = 1.55, PACE = 1.27;
 /** m: the cells in which `flow` counts people, and those whose doors it treats alike; rounds */
 const COUNT = 16, GROUP = 32, ROUNDS = 8;
 /** ways it tries for the doors of a cell together at least */
@@ -58,12 +58,16 @@ const STANDING = 0.1, SPOT = 5, ROUND = 0.6, ALONE = 3.6;
 const OPEN = 2.4, ASIDE = 2.2, OUT = 30, STAND = 0.32;
 /** m inside the wall where the way out of a door begins (so far in that the half second before he is seen can be told); m between two who come through it (one after the other); m from door to door at least */
 const INSIDE = 1.3, FILE_OF = 0.85, APART = 2.6;
+/** m further that way goes down the stairs of the underground, how steep they are, and m into them that the first step is: who goes down is gone when his head is under the ground */
+const WELL = 0.9, STEEP = 0.62, FIRST_STEP = 0.15;
 /**
  * How much of somebody is there `s` m before a door's face: all of him from a hand's breadth behind it on (the wall hides
- * him), out of the open stairs of the underground bit by bit. It goes on beyond 0 and 1, so that between two half seconds
+ * him), on the open stairs of the underground until he is under the ground (`sunkAt`). It goes on beyond 0 and 1, so that between two half seconds
  * it can be read off a straight line.
  */
-const atDoor = (s: number, stairs: boolean) => Math.min(9, stairs ? (s + 0.1) / 0.7 : (s + 0.35) / 0.25);
+const atDoor = (s: number, stairs: boolean) => Math.min(9, stairs ? (s + INSIDE + WELL - 0.1) / 0.1 : (s + 0.35) / 0.25);
+/** m under the ground, by the same (the stairs have no steps, only a floor on which one sees their edges: what is under it is hidden) */
+const sunkAt = (s: number, stairs: boolean) => (stairs ? Math.max(0, DOWN - 0.3 - FIRST_STEP - s) * STEEP : 0);
 
 /** by LINK: how likely somebody takes one he comes by; how many samples before it and behind it are cut off, so that he turns in time */
 const DRAW = [0.55, 0.75, 0.03, 0.07, 0.25], CUT = [[4, 4], [0, 0], [2, 3], [2, 2], [0, 4]];
@@ -193,6 +197,11 @@ export class Party {
       const go = legs[k + 7] - T;
       if (go < 0.8) still = Math.min(still, soft((go + 1.3) / 2.1));
     }
+    // … and how far he is turned the way he stands: on the spot, once he has all but halted, and back again before he sets off (turning while he
+    // walked, everybody who set out slid sideways for a second)
+    let faced = 0;
+    if (stop) faced = soft((e - lasts + 0.35) / 1.05);
+    if (stop && k + 7 < k7) faced = Math.min(faced, soft((legs[k + 7] - T - 0.05) / 0.95));
     const at = i >= 0 ? this.stops[i] : null;
     for (let h = 0; h < heads; h++) {
       // beside each other (the third and fourth behind them), or in file
@@ -200,11 +209,12 @@ export class Party {
       let o = 0, l = 0;
       if (heads > 1) (o = (h & 1 ? -0.35 : 0.35) * (heads === 3 && h === 2 ? 0.2 : 1) * (1 - file)), (l = -(h >> 1) * 0.95 + (r - 0.5) * 0.24), (l += (-FILE_OF * h - l) * file);
       o += sway * (1 - still);
-      // (out of the wall, into the wall)
-      const s0 = d + l - this.deep, s1 = this.s[n - 1] - this.deep - d - l, s = Math.min(s0, s1);
-      if (s <= -INSIDE) continue;
+      // (out of the wall, into the wall; who stands with others does so where they stand, not behind them on the way: near the stairs he sank into the pavement)
+      const along = d + l * (1 - still), s0 = along - this.deep, s1 = this.s[n - 1] - this.deep - along, s = Math.min(s0, s1);
+      const stairs = (this.stairs & (s0 < s1 ? 1 : 2)) > 0;
+      if (s <= (stairs ? -INSIDE - WELL : -INSIDE)) continue;
       // (who walks behind walks on the way too: round the corner, not across it)
-      if (heads > 1) this.where(d + l * (1 - still), spot);
+      if (heads > 1) this.where(along, spot);
       const { x, z, tx, tz, left, right } = spot;
       // (to others the two beside each other are one, and so are those who stand together: its middle and half its breadth)
       let X = tz * o, Z = -tx * o, head = 0, fx = tx, fz = tz, mx = 0, mz = 0, half = heads > 1 && (heads !== 3 || h < 2) ? 0.35 * (1 - file) : 0;
@@ -217,22 +227,22 @@ export class Party {
           (px = Math.sin(w) * R), (pz = Math.cos(w) * R), (fx = -px / R), (fz = -pz / R), (wide = R);
           head = 0.45 * Math.sin(t * (0.23 + 0.2 * r) + 30 * r2) * (heads > 2 ? 1 : 0.5);
         } else {
-          // in a row, all the same way, roughly
-          const w = (r - 0.5) * (at.mode === MODE.wait ? 0.5 : 0.8), c = 1 - (w * w) / 2, side = heads > 1 ? (h & 1 ? -0.33 : 0.33) : 0, behind = -(h >> 1) * 0.7;
+          // in a row, each a little askew: who waits by himself up to 40° off, the two of a pair half turned to each other
+          const u = 2 * r - 1, q = heads > 1 ? (h & 1 ? 1 : -1) * (0.12 + 0.6 * r) : u * (0.34 + 0.5 * Math.abs(u)), c = 1 / Math.sqrt(1 + q * q), w = q * c, side = heads > 1 ? (h & 1 ? -0.33 : 0.33) : 0, behind = -(h >> 1) * 0.7;
           (px = fz * side + fx * behind), (pz = -fx * side + fz * behind), (qx = fx * behind), (qz = fz * behind), (wide = heads > 1 ? 0.33 : 0);
           [fx, fz] = [fx * c + fz * w, fz * c - fx * w];
           head = (at.mode === MODE.wait ? 0.5 : 0.12) * Math.sin(t * (0.19 + 0.17 * r) + 30 * r2);
         }
         (X += (px - X) * still), (Z += (pz - Z) * still), (mx += (qx - mx) * still), (mz += (qz - mz) * still), (half += (wide - half) * still);
         // (he turns the shorter way round, evenly)
-        const c = tx * fx + tz * fz, side = Math.atan2(tz * fx - tx * fz, c) * still, sn = Math.sin(side), cs = Math.cos(side);
+        const c = tx * fx + tz * fz, side = Math.atan2(tz * fx - tx * fz, c) * faced, sn = Math.sin(side), cs = Math.cos(side);
         (fx = tx * cs + tz * sn), (fz = tz * cs - tx * sn);
       } else if (heads > 1 && !file) {
         // (who walks beside somebody looks at him at times)
         const w = Math.sin(t * (0.11 + 0.05 * r) + 50 * r2);
         head = w > 0.4 ? (o > 0 ? -1 : 1) * 0.7 * soft((w - 0.4) / 0.4) : 0;
       }
-      out.add(this.id + h, x + X + this.x0, z + Z + this.z0, tx, tz, v, Math.max(0, left - half), Math.max(0, right - half), o, x + mx + this.x0, z + mz + this.z0, half, still, fx, fz, still > 0.5 && at ? at.mode : MODE.walk, this.kinds[h], atDoor(s, (this.stairs & (s0 < s1 ? 1 : 2)) > 0), head * (at ? still : 1), on ? 1 : 0, at ? at.room : 9, Math.min(1, Math.max(0, (s - 0.3) / 0.6)), this);
+      out.add(this.id + h, x + X + this.x0, z + Z + this.z0, tx, tz, v, Math.max(0, left - half), Math.max(0, right - half), o, x + mx + this.x0, z + mz + this.z0, half, still, fx, fz, still > 0.5 && at ? at.mode : MODE.walk, this.kinds[h], atDoor(s, stairs), head * (at ? still : 1), on ? 1 : 0, at ? at.room : 9, sunkAt(s, stairs), Math.min(1, Math.max(0, (s - 0.3) / 0.6)), this);
     }
   }
 }
@@ -633,8 +643,9 @@ export class Region {
   private who(p: Party, key: number, station: number, life: number) {
     const r = (c: number) => roll(key, 0x77, c), many = r(1);
     p.key = key;
-    p.heads = many < 0.74 - 0.08 * life ? 1 : many < 0.95 - 0.03 * life ? 2 : many < 0.99 - 0.01 * life ? 3 : 4;
-    let v = 0.85 + (0.9 * (r(2) + r(3) + r(4))) / 3;
+    p.heads = many < 0.64 - 0.1 * life ? 1 : many < 0.89 - 0.05 * life ? 2 : many < 0.97 - 0.02 * life ? 3 : 4;
+    // (0.9 to 1.6 m/s, most of them between 1.1 and 1.5: two throws of the dice; with three they all walked at one speed)
+    let v = 0.86 + (0.84 * (r(2) + r(3))) / 2;
     const sort = r(5);
     // (whoever is out together is of a sort)
     const kind = sort < 0.09 ? KIND.older : sort < 0.24 + 0.2 * station ? KIND.office : sort < 0.36 ? KIND.student : sort < 0.375 && p.heads === 1 ? KIND.rider : sort < 0.4 + 0.35 * life ? KIND.out : KIND.casual;
@@ -909,7 +920,7 @@ export class Region {
     const r = (c: number) => roll(key, 0x7a, c), left = r(1) < 0.7 ? 0.42 + 0.58 * r(2) : r(2), half = heads > 1 ? 0.36 : 0;
     raw.n = 0;
     const holds: Hold[] = [], cut = (samples: number) => (tight ? Math.min(1, samples) : samples);
-    const deep = (p.deep = INSIDE + FILE_OF * (heads - 1)), out = (d: Door) => (d.stairs ? DOWN + 0.6 : 0.7);
+    const deep = (p.deep = INSIDE + FILE_OF * (heads - 1) + (from.stairs || to.stairs ? WELL : 0)), out = (d: Door) => (d.stairs ? DOWN + 0.6 : 0.7);
     p.stairs = (from.stairs ? 1 : 0) | (to.stairs ? 2 : 0);
     // (up the stairs and clear of the walls beside them)
     put(from.x - from.ux * deep, from.z - from.uz * deep, 0, 0, 1), put(from.x, from.z, 0, 0, 1), put(from.x + from.ux * out(from), from.z + from.uz * out(from), 0, 0, 1);
@@ -994,7 +1005,10 @@ export class Region {
       }
     });
     put(to.x + to.ux * out(to), to.z + to.uz * out(to), 0, 0, 1), put(to.x, to.z, 0, 0, 1), put(to.x - to.ux * deep, to.z - to.uz * deep, 0, 0, 1);
-    return this.draw(p, holds, tight) ? holds : null;
+    if (!this.draw(p, holds, tight)) return null;
+    // (where the way turns back beside the stairs the short cut through their side wall was taken: nobody comes up there)
+    const by = (d: Door) => p.x.some((x, i) => far(x - d.x - d.ux * (DOWN - 0.3), p.z[i] - d.z - d.uz * (DOWN - 0.3)) < 0.8);
+    return (from.stairs && !by(from)) || (to.stairs && !by(to)) ? null : holds;
   }
 
   /**

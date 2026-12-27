@@ -1,7 +1,9 @@
 import * as THREE from 'three';
-import { cloudLayer, sunlitBank } from './clouds';
-import { throughAir } from './atmosphere';
-import { If, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, length, luminance, max, mix, normalize, pow, renderGroup, sin, smoothstep, step, uniform, uniformArray, vec2, vec3 } from 'three/tsl';
+import { cloudLayer } from './clouds';
+import { photoLight, photographed } from './skyPhoto';
+import { setAirLight, throughAir } from './atmosphere';
+import { Fn, If, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, length, luminance, max, mix, normalize, pow, renderGroup, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
+import { renderTable } from './renderTable';
 import { fbm, hash3 } from './tslNoise';
 import type { CityDef } from '../track/landforms';
 
@@ -88,17 +90,20 @@ export const SKY = {
    * peak) and (1 / its height, the depth it starts at, the cloud base's height over the eye); on the cloud base per
    * town (x, z from the eye in metres, the town's radius, peak), fading over `reach` metres of air; `deck`: the cloud
    * base's light over a town against the air's at that town's horizon (live for a probe: `game.skyUniforms.deck`).
+   * (`glow` and `overcast` are the renderer's: every material's haze reads them (`townsInRain`), also the plain ones three.js leaves at rest)
    */
-  glow: uniform(new THREE.Color(0, 0, 0)),
-  towns: uniformArray(towns).setGroup(renderGroup),
-  townsUp: uniformArray(townsUp).setGroup(renderGroup),
-  townsDeck: uniformArray(townsDeck).setGroup(renderGroup),
+  glow: uniform(new THREE.Color(0, 0, 0)).setGroup(renderGroup),
+  towns: renderTable(towns),
+  townsUp: renderTable(townsUp),
+  townsDeck: renderTable(townsDeck),
   reach: uniform(20000),
   deck: uniform(0.5),
+  /** 1: the horizon's colours are a photographed sky's (`photoAir`) */
+  airy: uniform(0),
   /** the clouds: how much of the sky (0 … 1), how closed (0 wisps … 1 a closed deck), their own colour, the key's light on them */
   clouds: uniform(0),
   cloudOrigin: uniform(new THREE.Vector2()),
-  overcast: uniform(0),
+  overcast: uniform(0).setGroup(renderGroup),
   /** Base of the closed deck over the eye (m). */
   deckUp: uniform(DECK_HEIGHT),
   cloudColor: uniform(new THREE.Color(0, 0, 0)),
@@ -182,6 +187,16 @@ export function setSky(p: SkyPreset, sun: boolean, cities: readonly CityDef[], l
   SKY.reach.value = p.glowReach;
 }
 
+/** The air at the horizon and the haze over the land in the light of the photographed sky (null: the preset's own). After `setSky` and `setAtmosphere`. */
+export function photoAir(air: { away: readonly [number, number, number]; toward: readonly [number, number, number] } | null | undefined) {
+  SKY.airy.value = air ? 1 : 0;
+  if (!air) return;
+  SKY.horizonAway.value.setRGB(...air.away);
+  SKY.horizon.value.setRGB(...air.toward);
+  SKY.ground.value.lerpColors(SKY.horizonAway.value, SKY.horizon.value, 0.4);
+  setAirLight(SKY.horizonAway.value, SKY.horizon.value);
+}
+
 /**
  * Per frame, from where the camera is (`eye`): each town's glow stands over that town, as wide as the town is seen
  * from here (plus `TOWN_SPREAD`) and as high as the air above it (`glowHeight`, less over a small town: `TOWN_FULL`)
@@ -233,6 +248,22 @@ function townGlow(flat: N, h: N): N {
 }
 
 /**
+ * The towns' light in the rain in the direction `d`, `share` of it: nothing in other weather (then the haze over the land is clear of it, and
+ * only the sky has it) and not worked out where the share is 0 (all that is near).
+ */
+export function townsInRain(d: N, share: N): N {
+  return Fn(() => {
+    const lit: N = vec3(0).toVar();
+    const much: N = SKY.overcast.mul(share).toVar();
+    If(much.greaterThan(0), () => {
+      const way: N = vec3(d).toVar();
+      lit.assign(SKY.glow.mul(townGlow(normalize(vec3(way.x, 0, way.z).add(vec3(1e-5, 0, 0))), way.y)).mul(smoothstep(-0.58, -0.02, way.y)).mul(much));
+    });
+    return lit;
+  })();
+}
+
+/**
  * The luminance of the towns' light on the cloud base in the direction `d`: where the ray meets the base over each
  * town (`townsUp.z` over the eye), full over the town and falling off beyond its edge as a lamp's light does on a
  * ceiling `DECK_HEIGHT` up, dimmed by the air on the way (`reach`). (Up to 12-16 the deck took the air's dome
@@ -253,6 +284,52 @@ function townDeck(d: N): N {
   return sum;
 }
 
+/** the clear sky `col` in the direction `d` with the drawn clouds over it (`kd`, `off`: how near the sun or the moon that is, as a cosine and as a distance) */
+function clouded(d: N, col: N, kd: N, off: N, detail: number): N {
+  const h: N = d.y, key: N = SKY.keyDir;
+  const lit: N = SKY.cloudLit.mul(pow(kd, 4).mul(1.5).add(0.5));
+  // (a town lights the cloud over it from below)
+  const fromBelow: N = SKY.glow.mul(townDeck(d)).mul(SKY.deck);
+  // (wisps under a clear sky thin out towards the horizon; a closed deck comes down to it)
+  const low: N = mix(smoothstep(0, 0.18, h), 1, SKY.overcast);
+  // (A closed deck is seen through the rain under it: the base `deckUp` over the eye is as far off along the ray as
+  // land at that distance, through the same air. Overhead it is the deck; towards the horizon it is
+  // the fog's colour, as the far land under it is. Up to 12-16 the deck was drawn unfogged down to the horizon: a
+  // grey lid over the blue fogged ridges, and the town's patch on it ended in a hard edge a few degrees up.)
+  const far: N = SKY.deckUp.div(max(h, 0.002));
+  const through: N = mix(1, throughAir(far, cameraPosition.y.add(SKY.deckUp.mul(0.5))), SKY.overcast);
+  if (detail < 0) {
+    const cover: N = SKY.clouds.mul(SKY.overcast.mul(0.6).add(0.3));
+    const deck: N = SKY.cloudColor.mul(0.75).add(lit.mul(0.5)).add(fromBelow);
+    return mix(col, mix(SKY.ground, deck, through), cover.mul(low));
+  }
+  // Project the moving layers on a gently curved deck. The soft horizon limit keeps its
+  // finite thickness at grazing incidence. The higher, sheared layer catches light at dawn.
+  const dir = d.xz.div(max(h, 0).add(0.115));
+  const wind = vec2(SKY.time.mul(0.00034), SKY.time.mul(-0.00017));
+  const { density, exposed, top, veil: cirrus } =
+    cloudLayer(dir.mul(0.154).add(wind).add(SKY.cloudOrigin), key.xz, SKY.time);
+  const cover = smoothstep(0.462, 0.63, density);
+  const closed = SKY.overcast;
+  const veil = smoothstep(0.51, 0.73, density.add(top.mul(0.05)));
+  const alpha = mix(cover.mul(1.25).add(veil.mul(0.33)).mul(SKY.clouds), 1, closed);
+  const shade = mix(top.mul(-0.47).add(0.91), density.mul(1.3).add(0.35), closed);
+  // Sunlit edges are amber at low sun, most strongly on the sunward side. The underside
+  // of a rain deck takes light only from below. Keep the thin cloud round the disc translucent.
+  const light = lit.mul(exposed.mul(1.55).add(0.05)).mul(mix(vec3(1), vec3(1.2, 0.85, 0.66), SKY.isSun));
+  const deck = SKY.cloudColor.add(fromBelow).mul(shade).add(light);
+  const behind = mix(1, smoothstep(0.018, 0.17, off).mul(0.59).add(0.41), SKY.isSun);
+  const thin = smoothstep(0.475, 0.7, cirrus).mul(0.34);
+  const high = mix(col, SKY.cloudColor.add(lit), thin.mul(SKY.isSun).mul(low));
+  return mix(high, mix(SKY.ground, deck, through), alpha.mul(low).mul(behind));
+}
+
+/**
+ * How much of the light in the air before a thing `distance` metres off is that of the horizon behind it (the towns' glow with it), not the air's own.
+ * (Nearer by in rain for a while, for the towns' light: every material's haze has that now by itself, `townsInRain`)
+ */
+export const farShare = (distance: N): N => smoothstep(1350, 6150, distance);
+
 /**
  * The sky's light in world direction d. The dome gets the disc, stars and clouds
  * at the selected level of detail. Mirror images use mean cloud cover.
@@ -265,7 +342,8 @@ export function skyRadiance(d: N, view: number | 'mirror' | 'sea'): N {
   const keyFlat: N = normalize(vec3(key.x, 0, key.z).add(vec3(1e-5, 0, 0)));
   // ---- the clear sky: by height, and at the horizon by the bearing from the sun
   const toward: N = dot(flat, keyFlat).toVar();
-  const horizon: N = mix(SKY.horizonAway, SKY.horizon, smoothstep(-0.6, 1, toward));
+  // (under a photographed sky as its own air is, and as the haze over the land is: `airLight`)
+  const horizon: N = mix(SKY.horizonAway, SKY.horizon, mix(smoothstep(-0.6, 1, toward), toward.max(0).pow2(), SKY.airy));
   const col: N = mix(horizon, SKY.zenith, pow(clamp(h, 0, 1), SKY.curve)).toVar();
   col.assign(mix(horizon.mul(0.55), col, smoothstep(-0.25, 0, h)));
   // the band above the earth's shadow, opposite a low sun
@@ -278,18 +356,24 @@ export function skyRadiance(d: N, view: number | 'mirror' | 'sea'): N {
   const glare: N = pow(kd, 6).mul(0.3).add(pow(kd, 48).mul(0.6)).add(core.mul(core).div(off.mul(off).add(core.mul(core))).mul(1.4));
   col.addAssign(SKY.glare.mul(glare));
   // ---- the towns' light on the air (added after the clouds: it is in front of them)
-  const towns: N = townGlow(flat, h).mul(smoothstep(-0.16, -0.02, h)).toVar();
+  // (In rain the drops under the horizon are lit as well: the glow goes down over the sea and fades there. Ending at the
+  // horizon as in clear air, it stood as an orange band on a blue sea.)
+  const under: N = mix(0, -0.42, SKY.overcast).toVar();
+  const towns: N = townGlow(flat, h).mul(smoothstep(under.sub(0.16), -0.02, h)).toVar();
   // Looking down from the pass, the far edge of the sea is several degrees
   // below horizontal. The eye-to-water path passes through the same lit air
   // as the dome. Use exactly the dome's below-horizon limit on both sides of
   // that edge. A closed cloud deck is fully fogged at this angle.
-  const horizonAir: N = smoothstep(-0.18, -0.006, h);
+  const horizonAir: N = max(smoothstep(-0.18, -0.006, h), SKY.overcast);
   if (view === 'sea') return mix(SKY.ground, mix(col, SKY.ground, SKY.overcast).add(SKY.glow.mul(towns)), horizonAir);
   const above: N = step(0, h);
+  let orb: N = float(0);
+  const stars: N = vec3(0).toVar();
   if (detail >= 0) {
     // ---- the disc: its size from `discR`, its edge one pixel wide
     const edge: N = max(fwidth(off), 1e-5);
     const disc: N = smoothstep(SKY.discR.sub(edge.mul(0.5)), SKY.discR.add(edge.mul(0.5)), off).oneMinus().mul(above).toVar();
+    orb = disc;
     If(disc.greaterThan(0), () => {
       // the moon's maria, in the disc's own frame (they keep their place on it whatever its size)
       const q: N = vec2(dot(d.sub(key), SKY.discU), dot(d.sub(key), SKY.discV)).div(SKY.discR);
@@ -308,63 +392,23 @@ export function skyRadiance(d: N, view: number | 'mirror' | 'sea'): N {
     const dotR: N = max(px.mul(0.7), 0.16);
     const star: N = smoothstep(dotR, dotR.mul(0.25), length(fract(sp).sub(0.5)));
     const tw: N = sin(SKY.time.mul(r.mul(5).add(2)).add(r.mul(90))).mul(float(0.12).mul(float(1).sub(smoothstep(0.05, 0.4, h)))).add(1);
-    col.addAssign(vec3(r.mul(60).fract().mul(0.25).add(0.75), 0.88, 1).mul(seen).mul(star).mul(tw).mul(2.2).mul(SKY.stars).mul(above));
+    stars.assign(vec3(r.mul(60).fract().mul(0.25).add(0.75), 0.88, 1).mul(seen).mul(star).mul(tw).mul(2.2).mul(SKY.stars).mul(above));
+    col.addAssign(stars);
   }
   // ---- clouds: their own colour, the key's light on them (bright near it), and the towns' from below
-  const lit: N = SKY.cloudLit.mul(pow(kd, 4).mul(1.5).add(0.5));
-  // (a town lights the cloud over it from below)
-  const fromBelow: N = SKY.glow.mul(townDeck(d)).mul(SKY.deck);
-  // (wisps under a clear sky thin out towards the horizon; a closed deck comes down to it)
-  const low: N = mix(smoothstep(0, 0.18, h), 1, SKY.overcast);
-  // (A closed deck is seen through the rain under it: the base `deckUp` over the eye is as far off along the ray as
-  // land at that distance, through the same air. Overhead it is the deck; towards the horizon it is
-  // the fog's colour, as the far land under it is. Up to 12-16 the deck was drawn unfogged down to the horizon: a
-  // grey lid over the blue fogged ridges, and the town's patch on it ended in a hard edge a few degrees up.)
-  const far: N = SKY.deckUp.div(max(h, 0.002));
-  const through: N = mix(1, throughAir(far, cameraPosition.y.add(SKY.deckUp.mul(0.5))), SKY.overcast);
-  if (detail >= 0) {
-    // Project the moving layers on a gently curved deck. The soft horizon limit keeps its
-    // finite thickness at grazing incidence. The higher, sheared layer catches light at dawn.
-    const dir = d.xz.div(max(h, 0).add(0.115));
-    const wind = vec2(SKY.time.mul(0.00034), SKY.time.mul(-0.00017));
-    const { density, exposed, top, veil: cirrus, warp, billow } =
-      cloudLayer(dir.mul(0.154).add(wind).add(SKY.cloudOrigin), key.xz, SKY.time);
-    const cover = smoothstep(0.462, 0.63, density);
-    const closed = SKY.overcast;
-    const veil = smoothstep(0.51, 0.73, density.add(top.mul(0.05)));
-    const alpha = mix(cover.mul(1.25).add(veil.mul(0.33)).mul(SKY.clouds), 1, closed);
-    const shade = mix(top.mul(-0.47).add(0.91), density.mul(1.3).add(0.35), closed);
-    // Sunlit edges are amber at low sun, most strongly on the sunward side. The underside
-    // of a rain deck takes light only from below. Keep the thin cloud round the disc translucent.
-    const light = lit.mul(exposed.mul(1.55).add(0.05)).mul(mix(vec3(1), vec3(1.2, 0.85, 0.66), SKY.isSun));
-    const deck = SKY.cloudColor.add(fromBelow).mul(shade).add(light);
-    const behind = mix(1, smoothstep(0.018, 0.17, off).mul(0.59).add(0.41), SKY.isSun);
-    const thin = smoothstep(0.475, 0.7, cirrus).mul(0.34);
-    if (detail >= 2) {
-      // The medium and low paths never allocate the 3D texture. On the two
-      // upper settings this branch is uniform across a frame.
-      If(SKY.isSun.greaterThan(0), () => {
-        const along = cameraPosition.xz.add(wind.mul(17500));
-        const travel = vec2(dot(along, keyFlat.xz), dot(along, vec2(keyFlat.z.negate(), keyFlat.x))).div(9600);
-        const origin = SKY.cloudOrigin.add(travel);
-        // Used by both the march and the high layer behind it.
-        const sun = lit.mul(vec3(1.18, 0.89, 0.73)).toVar();
-        const bank = sunlitBank(d, keyFlat.xz, key.y, sun, origin, warp, billow, detail);
-        const high = mix(col, SKY.cloudColor.add(sun), thin);
-        const layer = high.mul(bank.through).add(bank.radiance);
-        col.assign(mix(col, layer, low.mul(behind).mul(0.89)));
-      }).Else(() => {
-        col.assign(mix(col, mix(SKY.ground, deck, through), alpha.mul(low)));
-      });
-    } else {
-      const high = mix(col, SKY.cloudColor.add(lit), thin.mul(SKY.isSun).mul(low));
-      col.assign(mix(high, mix(SKY.ground, deck, through), alpha.mul(low).mul(behind)));
-    }
-  } else {
-    const cover: N = SKY.clouds.mul(SKY.overcast.mul(0.6).add(0.3));
-    const deck: N = SKY.cloudColor.mul(0.75).add(lit.mul(0.5)).add(fromBelow);
-    col.assign(mix(col, mix(SKY.ground, deck, through), cover.mul(low)));
-  }
+  if (detail >= 2) {
+    // A photograph of a dawn or a night where there is one (`skyPhoto.ts`). The haze at the horizon stays the drawn sky's, which
+    // the far land fades into; the glare close to the sun or the moon and the disc lie over the picture's own.
+    If(photographed.greaterThan(0), () => {
+      const near: N = core.mul(core).div(off.mul(off).add(core.mul(core))).mul(0.9).add(pow(kd, 48).mul(0.15));
+      const photo: N = photoLight(d, key).toVar();
+      // (the towns' light on the clouds: as the air's over them. The closed deck's patch lay under these clouds as a disc)
+      const all: N = photo.rgb.add(SKY.glare.mul(near)).add(stars.mul(photo.w.oneMinus())).add(SKY.glow.mul(towns).mul(photo.w));
+      col.assign(mix(col, all, smoothstep(0.0, mix(0.2, 0.12, SKY.isSun), h).mul(orb.oneMinus())));
+    }).Else(() => {
+      col.assign(clouded(d, col, kd, off, detail));
+    });
+  } else col.assign(clouded(d, col, kd, off, detail));
   // ---- the towns' light on the air between the eye and the clouds: brightest towards the horizon over a town, under
   // a deck as under a clear sky (up to 12-16 the deck was laid over it: in rain a dark band stood over the town's
   // horizon, under a lit ceiling)

@@ -1,27 +1,49 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import type { Plugin } from 'vite';
 
 // The libraries and fonts in the build ask that their licence goes with every copy, and a browser gets a copy.
 // `/licenses.txt` holds the texts, taken from the packages themselves at every build (linked from the About screen):
-// everything `package-lock.json` calls no development tool.
+// walk the installed production dependencies, including nested versions from the frozen Bun install.
 
 /** what is there for the compiler only and never reaches a browser */
 const TYPES = /^(@types\/|csstype$|undici-types$)/;
 
-interface Locked {
+interface Manifest {
   version: string;
   license?: string;
-  dev?: boolean;
+  dependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
 }
 
-/** the packages that go into the game, as the lock file has them */
+const manifest = (dir: string): Manifest => JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+
+/** Follow package directories even when a library's exports hide its own package.json. */
 export function shipped(root: string) {
-  const { packages } = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')) as { packages: Record<string, Locked> };
-  return Object.entries(packages).flatMap(([path, p]) => {
-    const name = path.split('node_modules/').pop()!;
-    return !name || p.dev || TYPES.test(name) ? [] : [{ name, path, version: p.version, license: p.license ?? '' }];
-  });
+  const base = resolve(root);
+  const shipped = new Map<string, { name: string; path: string; version: string; license: string }>();
+  function visit(parent: string) {
+    const pkg = manifest(parent);
+    for (const name of Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies, ...pkg.peerDependencies })) {
+      if (TYPES.test(name)) continue;
+      let dir = parent;
+      while (!existsSync(join(dir, 'node_modules', name, 'package.json'))) {
+        if (dir === base) {
+          if (pkg.dependencies?.[name] && !pkg.optionalDependencies?.[name]) throw Error(`Missing dependency ${name}`);
+          break;
+        }
+        dir = dirname(dir);
+      }
+      const path = join(dir, 'node_modules', name);
+      if (shipped.has(path) || !existsSync(join(path, 'package.json'))) continue;
+      const { version, license } = manifest(path);
+      shipped.set(path, { name, path: relative(base, path), version, license: license ?? '' });
+      visit(path);
+    }
+  }
+  visit(base);
+  return [...shipped.values()].sort((a, b) => a.path.localeCompare(b.path));
 }
 
 export function licenseText(root: string) {

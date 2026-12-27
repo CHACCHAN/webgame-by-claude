@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAMP_LIGHT_DROP, LAMP_REACH } from './lampFacts';
+import { LAMP_CUT, LAMP_LIGHT_DROP, LAMP_REACH } from './lampFacts';
 import { LAMP_ROW, LAMP_ACROSS, LAMP_TILE, CELLS_ROW, FIELD_SIZE, FIELD_TABLE, TABLE_ROW, type LightAtlas } from './lightAtlas';
 
 /**
@@ -19,34 +19,7 @@ import { LAMP_ROW, LAMP_ACROSS, LAMP_TILE, CELLS_ROW, FIELD_SIZE, FIELD_TABLE, T
 
 /** a lamp's light to all sides, as a point light: how far it reaches (m) and how far under the fixture it hangs (`lampFacts.ts`), how it falls off, how bright (cd, × the preset's `lampsOn`) */
 export { LAMP_REACH, LAMP_LIGHT_DROP };
-export const LAMP_DECAY = 1.7, LAMP_CANDELA = 170;
-/**
- * The pool under a lamp: what its reflector throws down, ∝ cos² of the angle from straight down, as light on a
- * surface (the old light map's numbers: 17 × 55 cos³ / (d² + 4) on level ground, capped where it would saturate).
- * A material takes `userData.lampBeam` of it (the road 1, verges less, anything else none unless it says so).
- */
-export const LAMP_BEAM = 17, BEAM_SHAPE = 55;
-/**
- * A street lamp is a cut-off luminaire: its reflector throws the light down and to the sides, and next to nothing
- * above its own horizontal. `sine`: the light is whole from this far below the horizontal (the sine of the angle:
- * 0.25 = 14.5°, a cut-off head's 75° from straight down) and falls to `spill` at the horizontal and above it. `spill` is
- * not the fixture's own stray light but what the lit road under it sends back up (a tenth to a fifth of the pool,
- * seen from a ceiling over it under a third of the half-space): a rock shed's ceiling is dim, not black. As a bare
- * bulb (`spill` 1, until v3.4.1) the lamps lit crowns to their tops, shed ceilings and pole tops as brightly as the road.
- * `LampField.spill` is live for a probe.
- */
-export const LAMP_CUT = { sine: 0.25, spill: 0.04 };
-/** the share of a lamp's light that goes where `below` is the sine of the angle under its horizontal (what the shader works out: for tests) */
-export function lampCut(below: number, spill = LAMP_CUT.spill) {
-  const t = Math.min(1, Math.max(0, below / LAMP_CUT.sine));
-  return spill + (1 - spill) * t * t * (3 - 2 * t);
-}
-/** What a lamp of full output gives level ground `d` m from its foot, `high` m under it: the shader's sum, in its units. */
-export function lampOnGround(d: number, high: number) {
-  const up = high - LAMP_LIGHT_DROP, far = Math.hypot(d, up), r2 = d * d + high * high;
-  const edge = Math.max(0, 1 - (far / LAMP_REACH) ** 4), sine = up / far;
-  return LAMP_CANDELA * far ** -LAMP_DECAY * edge * edge * lampCut(sine) * sine + LAMP_BEAM * Math.min(1, (BEAM_SHAPE * (high / Math.sqrt(r2)) ** 3) / (r2 + 4));
-}
+export { LAMP_BEAM, LAMP_CANDELA, LAMP_CUT, LAMP_DECAY, BEAM_SHAPE, lampCut, lampOnGround } from './lampFacts';
 /** lamps a cell can list */
 export const FIELD_LAMPS = 4;
 /**
@@ -192,6 +165,8 @@ export class LampField extends THREE.Light {
   readonly isLampField = true;
   override readonly type = 'LampField';
   beam = 0;
+  /** how much of `intensity` falls on what stands about, in a street (a tunnel's lamps: all of it): a town's lamp throws nearly all its light down (`City.ts` TRUER) */
+  round = 1;
   hasDepth = false;
   /** Leave some bounced light on the far side of a building or hedge. */
   shade = LAMP_SHADE;

@@ -4,7 +4,7 @@ import { runs } from '../../../tools/city/edges';
 import { LEVEL, PROP, RUN, SIGN, type CityIndex } from '../city/format';
 import { Walls } from '../city/houses';
 import { Solids, WIRE, Wires } from '../city/mesh';
-import { SHOP, SIGNS, THIRD, boardsOf, guideUv, plateUv } from '../city/signs';
+import { HALL, SHOP, SIGNS, THIRD, boardsOf, guideUv, plateUv } from '../city/signs';
 import { addRun, addThing, type StreetOut } from '../city/street';
 import ROOMS from '../city/rooms.json';
 
@@ -45,10 +45,11 @@ describe('a street\'s edge from the survey\'s outline (tools/city/edges.ts)', ()
 });
 
 describe('the rooms behind the city\'s glass', () => {
-  it('lie in their picture in the order the shader takes them: sixteen shops, eight offices, sixteen homes', () => {
-    expect(ROOMS.map((r) => r.kind)).toEqual([...Array(16).fill('shop'), ...Array(8).fill('office'), ...Array(16).fill('home')]);
-    const called: Record<string, string> = { store: 'konbini', drugs: 'drugstore', bank: 'atm', electronics: 'phones' };
-    expect(Object.entries(SHOP).sort((a, b) => a[1] - b[1]).slice(0, 16).map(([k]) => called[k] ?? k)).toEqual(ROOMS.slice(0, 16).map((r) => r.name));
+  it('lie in their picture in the order the shader takes them: sixteen shops, eight offices, sixteen homes, eight more halls', () => {
+    expect(ROOMS.map((r) => r.kind)).toEqual([...Array(16).fill('shop'), ...Array(8).fill('office'), ...Array(16).fill('home'), ...Array(8).fill('hall')]);
+    const called: Record<string, string> = { store: 'konbini', drugs: 'drugstore', bank: 'atm', electronics: 'phones', clinic: 'doctor' }, inOrder = (kinds: Record<string, number>) => Object.entries(kinds).sort((a, b) => a[1] - b[1]).map(([k]) => called[k] ?? k);
+    expect(inOrder(SHOP).slice(0, 16)).toEqual(ROOMS.slice(0, 16).map((r) => r.name));
+    expect(inOrder(HALL)).toEqual(ROOMS.slice(40).map((r) => r.name));
     for (const r of ROOMS) expect(Math.min(...r.mean), r.name).toBeGreaterThan(0.02);
   });
 });
@@ -133,8 +134,12 @@ describe('what stands along the streets', () => {
   it('hangs its wires from pole to pole, two points a place with the line\'s way and ± its radius', () => {
     const o = street();
     addRun(o, { t: RUN.wires, level: LEVEL.ground, p: 3, pts: [0, 0, 3000, 0, 6000, 0] }, () => 2, 5);
-    // (the bars were in the mesh of the small parts, solid: dashes from a few metres on)
-    expect(o.low.count).toBe(0);
+    // (the bars were in the mesh of the small parts, solid: dashes from a few metres on; solid are only the sleeves over the telephone's splices, near a pole)
+    const solid = o.low.count ? o.low.buffers().attributes.position.array : [];
+    for (let i = 0; i < solid.length; i += 3) {
+      expect(Math.min(solid[i] % 30, 30 - (solid[i] % 30)), 'from a pole').toBeLessThan(1.7);
+      expect(Math.abs(solid[i + 2])).toBeLessThan(0.3), expect(solid[i + 1]).toBeGreaterThan(2 + 5.4), expect(solid[i + 1]).toBeLessThan(2 + 6.2);
+    }
     const { attributes: { position: { array: P }, wire: { array: W } }, index } = o.wires.buffers(), n = P.length / 3;
     expect([n % 2, W.length, index.length % 6]).toEqual([0, 4 * n, 0]);
     let lines = 0;

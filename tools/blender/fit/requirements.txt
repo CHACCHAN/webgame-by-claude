@@ -1,0 +1,8 @@
+# Python 3.12 in the optional fit service. From the repository root after starting the development services
+#   tools/gate/run.sh cpu docker compose run --rm --build fit
+llvmlite==0.50.0
+numba==0.68.1
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+pillow==13.0.0
+scipy==1.18.1

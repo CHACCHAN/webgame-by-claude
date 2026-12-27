@@ -57,7 +57,7 @@ def lamps():
 
 PARTS = {**P.PARTS, **F.PARTS, **cybertruck_running.PARTS, **cybertruck_cabin.PARTS}
 
-CAR = NK.Car('cybertruck', '#b9bdc0', cybertruck_running.WHEELS, cybertruck_running.WHEEL_Y, P.lines, PARTS, lamps, cybertruck_running.looks, looks=LOOKS, lift=S.LIFT, bend=S.true, disc=dict(drilled=False, slotted=False), plate=NK.PLATE)
+CAR = NK.Car('cybertruck', '#b9bdc0', cybertruck_running.WHEELS, cybertruck_running.WHEEL_Y, P.lines, PARTS, lamps, cybertruck_running.looks, looks=LOOKS, lift=S.LIFT, bend=S.true, disc=dict(drilled=False, slotted=False))
 
 if __name__ == '__main__':
     NK.main(CAR)

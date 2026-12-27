@@ -1,5 +1,12 @@
-# Open sockets (/app/ below), all together and by visitor. Reverb watches them with select(), which knows file numbers up to
-# 1023 only: with one more it ends, and everybody's battle with it. Its own limit counts only those who have joined a channel.
+# Trust protocol and address headers only from the configured ingress.
+geo $realip_remote_addr $is_ingress {
+    default 0;
+    ${REAL_IP_FROM} 1;
+}
+map "$is_ingress:$http_x_forwarded_proto" $public_scheme {
+    default $scheme;
+    "1:https" https;
+}
 limit_conn_zone $server_name zone=sockets:1m;
 limit_conn_zone $binary_remote_addr zone=sockets_of_one:10m;
 
@@ -19,17 +26,17 @@ server {
     real_ip_header CF-Connecting-IP;
     real_ip_recursive on;
 
-    # Laravel API via local PHP-FPM (modular monolith: loopback)
+    # Bun serves the HTTP and WebSocket handlers on one loopback port.
     location /api/ {
-        fastcgi_pass 127.0.0.1:9000;
-        include fastcgi_params;
-        fastcgi_param SCRIPT_FILENAME /var/www/backend/public/index.php;
-        fastcgi_param SCRIPT_NAME /index.php;
-        fastcgi_param DOCUMENT_ROOT /var/www/backend/public;
-        fastcgi_read_timeout 30s;
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto $public_scheme;
+        proxy_read_timeout 60s;
     }
 
-    # Pusher-protocol WebSocket endpoint of local Laravel Reverb (online battles)
     location /app/ {
         # (a page has one socket; a whole street scene behind one router 24. Who is refused plays alone and tries again)
         limit_conn sockets 900;
@@ -41,19 +48,16 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+        proxy_set_header X-Forwarded-Proto $public_scheme;
         proxy_buffering off;
         proxy_read_timeout 120s;
         proxy_send_timeout 120s;
     }
 
-    # Laravel built-in health check (DB-independent; used by Kubernetes livenessProbe)
+    # Liveness checks Bun even while PostgreSQL is unavailable.
     location = /up {
-        fastcgi_pass 127.0.0.1:9000;
-        include fastcgi_params;
-        fastcgi_param SCRIPT_FILENAME /var/www/backend/public/index.php;
-        fastcgi_param SCRIPT_NAME /index.php;
-        fastcgi_param DOCUMENT_ROOT /var/www/backend/public;
+        proxy_pass http://127.0.0.1:8080;
+        proxy_read_timeout 3s;
     }
 
     # Hashed build assets can be cached forever

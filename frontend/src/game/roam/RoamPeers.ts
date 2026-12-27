@@ -168,7 +168,7 @@ export class RoamPeers {
       this.warm.add(key);
     }
     const t0 = performance.now();
-    const visual = new CarVisual(spec, { headlights: true, shadows: stage.shadows, rideHeight: stage.rideHeight(d.peer.car), bodyColor: paint });
+    const visual = new CarVisual(spec, { driven: true, headlights: true, shadows: stage.shadows, rideHeight: stage.rideHeight(d.peer.car), bodyColor: paint });
     warmed?.();
     d.visual = visual;
     // (compiled as it will look, where it will stand)

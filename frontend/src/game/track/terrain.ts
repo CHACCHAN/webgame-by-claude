@@ -1,5 +1,6 @@
 import { clamp, fbm, lerp, ridged, smoothstep } from '../util/math';
 import { DS, Track } from './Track';
+import { roadBeyond } from './roadEnds';
 import type { LandFlat, Landform } from './landforms';
 
 export interface HeightGrid {
@@ -114,11 +115,28 @@ const SLOPE: Partial<Record<string, number>> = {
   motorway: 0.5, overpass: 0.5, village: 0.4, interchange: 0.3,
 };
 
-function roadSamples(track: Track, lf: Landform, spacing: number): RoadSample[] {
+/** The road's line as the land sees it: the course's own, and what goes on beyond its ends (`roadEnds.ts`). The course's sample `i` is number `lead + i` here. */
+interface RoadLine extends Pick<Track, 'pos' | 'right' | 'bank' | 'count'> { lead: number }
+
+function roadLine(track: Track, lf: Landform): RoadLine {
+  const [before, past] = roadBeyond(track, lf.ends);
+  if (!before) return { pos: track.pos, right: track.right, bank: track.bank, count: track.count, lead: 0 };
+  const count = before.count + track.count + past.count;
+  const line = { pos: new Float32Array(count * 3), right: new Float32Array(count * 3), bank: new Float32Array(count), count, lead: before.count };
+  for (const [name, size] of [['pos', 3], ['right', 3], ['bank', 1]] as const) {
+    // (before the start the points are counted on the way out)
+    for (let k = 0; k < before.count; k++) line[name].set(before[name].subarray(k * size, (k + 1) * size), (before.count - 1 - k) * size);
+    line[name].set(track[name], before.count * size);
+    line[name].set(past[name], (before.count + track.count) * size);
+  }
+  return line;
+}
+
+function roadSamples(track: Track, lf: Landform, spacing: number, line: RoadLine): RoadSample[] {
   const baseHeight = (x: number, z: number) => lf.base(x, z);
   const out: RoadSample[] = [];
-  for (let i = 0; i < track.count; i += spacing) {
-    const x = track.pos[i * 3], z = track.pos[i * 3 + 2];
+  for (let k = line.lead % spacing; k < line.count; k += spacing) {
+    const i = clamp(k - line.lead, 0, track.count - 1), x = line.pos[k * 3], z = line.pos[k * 3 + 2];
     // fall line of the large-scale landform around the sample
     const e = 40;
     let gx = (baseHeight(x + e, z) - baseHeight(x - e, z)) / (2 * e);
@@ -128,7 +146,7 @@ function roadSamples(track: Track, lf: Landform, spacing: number): RoadSample[] 
     gx = (gx / len) * steep;
     gz = (gz / len) * steep;
     const ridge = track.zone[i] === 'crest' ? 1 : track.zone[i] === 'start' && lf.treeLine < 1000 ? 0.7 : 0;
-    out.push({ x, y: track.pos[i * 3 + 1], z, slope: 0, bridge: track.zone[i] === 'bridge', index: i, gx, gz, ridge });
+    out.push({ x, y: line.pos[k * 3 + 1], z, slope: 0, bridge: track.zone[i] === 'bridge', index: k, gx, gz, ridge });
   }
   // smooth the gradients along the road so the hillside doesn't twist abruptly
   for (let pass = 0; pass < 3; pass++) {
@@ -157,6 +175,9 @@ export interface TerrainOptions {
   farCell?: number;
 }
 
+/** the road's nearest point to a place: how far, how high, the course's sample there, its bank, and the place's own side of it */
+interface Nearest { dist: number; roadY: number; idx: number; bank: number; lat: number }
+
 export function planTerrain(track: Track, lf: Landform, opts: TerrainOptions = {}): TerrainPlan {
   const nearCell = opts.nearCell ?? lf.grid?.near ?? 4;
   const farCell = opts.farCell ?? lf.grid?.far ?? 24;
@@ -165,6 +186,7 @@ export function planTerrain(track: Track, lf: Landform, opts: TerrainOptions = {
   // how far the ground lies under the road's surface
   const BED = track.design.bed ?? 0.45;
   const baseHeight = (x: number, z: number) => lf.base(x, z);
+  const line = roadLine(track, lf);
 
   // gorge under the bridge: a valley line through the bridge midpoint
   const bridgeRanges = track.zoneRanges('bridge');
@@ -183,7 +205,7 @@ export function planTerrain(track: Track, lf: Landform, opts: TerrainOptions = {
   const nearby = new Map<number, RoadSample[][]>();
   const indexRoad = () => {
     const buckets = new Map<number, RoadSample[]>();
-    for (const s of roadSamples(track, lf, 8)) {
+    for (const s of roadSamples(track, lf, 8, line)) {
       const k = key(Math.floor(s.x / CELL), Math.floor(s.z / CELL));
       let l = buckets.get(k);
       if (!l) buckets.set(k, (l = []));
@@ -222,7 +244,7 @@ export function planTerrain(track: Track, lf: Landform, opts: TerrainOptions = {
     return d;
   };
 
-  function fieldHeight(x: number, z: number, out: { dist: number; roadY: number; idx: number; lat: number }) {
+  function fieldHeight(x: number, z: number, out: Nearest) {
     const base = baseHeight(x, z);
     const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
     let wSum = 0, hSum = 0;
@@ -250,13 +272,14 @@ export function planTerrain(track: Track, lf: Landform, opts: TerrainOptions = {
     out.dist = Infinity;
     out.roadY = 0;
     out.idx = -1;
+    out.bank = 0;
     out.lat = 0;
     if (!bestS) return base + detailHeight(lf, x, z);
 
     // refine distance against the dense centerline around the nearest coarse sample
     let bestD = Infinity, bestI = bestS.index;
-    for (let i = Math.max(0, bestS.index - 10); i <= Math.min(track.count - 1, bestS.index + 10); i++) {
-      const dx = x - track.pos[i * 3], dz = z - track.pos[i * 3 + 2];
+    for (let i = Math.max(0, bestS.index - 10); i <= Math.min(line.count - 1, bestS.index + 10); i++) {
+      const dx = x - line.pos[i * 3], dz = z - line.pos[i * 3 + 2];
       const d = dx * dx + dz * dz;
       if (d < bestD) {
         bestD = d;
@@ -265,14 +288,17 @@ export function planTerrain(track: Track, lf: Landform, opts: TerrainOptions = {
     }
     const dist = Math.sqrt(bestD);
     out.dist = dist;
-    out.roadY = track.pos[bestI * 3 + 1];
-    out.idx = bestI;
+    out.roadY = line.pos[bestI * 3 + 1];
+    out.idx = clamp(bestI - line.lead, 0, track.count - 1);
+    out.bank = line.bank[bestI];
     // signed: + = right of the centreline
-    out.lat = (x - track.pos[bestI * 3]) * track.right[bestI * 3] + (z - track.pos[bestI * 3 + 2]) * track.right[bestI * 3 + 2];
+    out.lat = (x - line.pos[bestI * 3]) * line.right[bestI * 3] + (z - line.pos[bestI * 3 + 2]) * line.right[bestI * 3 + 2];
 
     // Interpolated road surface field, fading into the natural landform.
     const roadField = wSum > 0 ? hSum / wSum : base;
-    const influence = smoothstep(ROAD_INFLUENCE * 0.85, 120, dist) * (lf.follow ?? 1);
+    // (beyond the course's ends its reach shrinks with the way out: the near grid's border must stay the land's own)
+    const past = Math.max(0, line.lead - bestI, bestI - line.lead - track.count + 1);
+    const influence = smoothstep(ROAD_INFLUENCE * 0.85, 120, dist + past * 0.25) * (lf.follow ?? 1);
     const noiseAtten = smoothstep(14, 90, dist);
     let h = base + detailHeight(lf, x, z) * noiseAtten;
     if (influence !== 0) {
@@ -284,13 +310,13 @@ export function planTerrain(track: Track, lf: Landform, opts: TerrainOptions = {
     return h;
   }
 
-  function finalHeight(x: number, z: number, info: { dist: number; roadY: number; idx: number; lat: number }) {
+  function finalHeight(x: number, z: number, info: Nearest) {
     const h = fieldHeight(x, z, info);
     if (info.idx < 0) return h;
     const halfW = track.width[info.idx] / 2;
     const edge = halfW + 1.2 + (info.lat < 0 ? formation.left : formation.right);
     // banked corners drop the inner edge below the centreline: keep the bed under the lowest edge
-    const bed = info.roadY - BED - Math.abs(track.bank[info.idx]) * edge;
+    const bed = info.roadY - BED - Math.abs(info.bank) * edge;
     const isBridge = track.zone[info.idx] === 'bridge';
     if (info.dist < edge) {
       if (isBridge) return Math.min(h, bed - 9);
@@ -309,6 +335,7 @@ export function planTerrain(track: Track, lf: Landform, opts: TerrainOptions = {
 
   // ---- near grid
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  // (round the course alone: what goes on beyond its ends stays inside the margin)
   for (let i = 0; i < track.count; i += 4) {
     minX = Math.min(minX, track.pos[i * 3]);
     maxX = Math.max(maxX, track.pos[i * 3]);
@@ -320,7 +347,7 @@ export function planTerrain(track: Track, lf: Landform, opts: TerrainOptions = {
   const nz0 = Math.floor((minZ - margin) / nearCell) * nearCell;
   const nnx = Math.ceil((maxX + margin - nx0) / nearCell) + 1;
   const nnz = Math.ceil((maxZ + margin - nz0) / nearCell) + 1;
-  const info = { dist: 0, roadY: 0, idx: -1, lat: 0 };
+  const info: Nearest = { dist: 0, roadY: 0, idx: -1, bank: 0, lat: 0 };
   /** one row of the near grid into the arrays, from index `at` on */
   const nearRow = (j: number, at: number, H: Float32Array, D: Float32Array, E: Float32Array, I: Int32Array) => {
     const z = nz0 + j * nearCell;

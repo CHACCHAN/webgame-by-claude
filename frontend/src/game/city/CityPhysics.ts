@@ -69,7 +69,7 @@ export class CityPhysics extends PhysicsWorld {
     const { data, x, z } = g.t, ground = data.ground;
     const put = (d: RAPIER.ColliderDesc) => g.bodies.push(this.world.createCollider(d.setTranslation(x, 0, z)));
     const n = data.solid, v = ground.attributes.position.array as Float32Array;
-    put(RAPIER.ColliderDesc.trimesh(v.slice(0, data.points * 3), Uint32Array.from(ground.index.subarray(0, n))).setCollisionGroups(GROUND).setFriction(0.9));
+    put(RAPIER.ColliderDesc.trimesh(v.slice(0, data.points * 3), Uint32Array.from(ground.index.subarray(ground.index.length - n))).setCollisionGroups(GROUND).setFriction(0.9));
     const s = data.stops, walls = s.length / 6;
     if (walls) {
       const p = new Float32Array(walls * 12), q = new Uint32Array(walls * 6);

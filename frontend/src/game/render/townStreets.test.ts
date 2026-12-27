@@ -9,10 +9,10 @@ import { buildTerrain, type TerrainData } from '../track/terrain';
 import { gpuBytes } from './gpuBytes';
 import { buildTownStreets, townParkingSpaces } from './townStreets';
 import { lakesideTown } from './lakesideTown';
-import { gardenGravel, gardens } from './townGardens';
+import { gardenGrass, gardenGravel, gardens } from './townGardens';
 import { townCables, townPoles } from './townWires';
 import type { Lamp } from './TrackScenery';
-import { COVER_SETS, rootingPoint, SPECIES, TREE_SETS, UNDER_EYE, viewLimiter } from './vegetationPlanting';
+import { COVER_SETS, rootingPoint, SPECIES, TREE_SETS, UNDER_EYE, UNDER_SETS, viewLimiter } from './vegetationPlanting';
 
 const track = new Track(KIRIFURI_LAKESIDE);
 let terrain: TerrainData, streets: THREE.Group;
@@ -64,6 +64,12 @@ describe('Kirifuri streets', () => {
       }
     }
     expect(hits).toEqual([]);
+  });
+
+  it('lets the corner by the road grow, but not through the paving', () => {
+    const grass = gardenGrass(terrain, UNDER_SETS.touge, viewLimiter(track, terrain));
+    expect(grass.length).toBeGreaterThan(120);
+    expect(grass.filter(({ x, z }) => surface(x, z)).map(({ x, z }) => `${x.toFixed(1)}, ${z.toFixed(1)}`)).toEqual([]);
   });
 
   it('seats every post on a real kerb or pavement, clear of the dipped drives', () => {
