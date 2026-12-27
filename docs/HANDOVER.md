@@ -35,11 +35,11 @@
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 13:48 JST 更新。v3.9.0 を main に統合済み。作業終了、オーナーの Rebuild 待ち）
-- **いま**: 利用制限で途中だった Opus の総合をオーナー指定で引き受け、上の旧記録の街・人物・交通・自然と写真合わせの道具、承認済みの車と電車を統合。Hono＋React（Bun）と Prisma、開発環境分離を含む `astra/runtime` `1a4a37e6` をローカル `main` `21507e85` へ取り込み済み。push・公開・本番反映なし。
-- **押さえているもの**: なし。専用ツリー `.claude/worktrees/astra-bun` ほかを保存。現在のエディタとユーザーの DB は停止・移行していない。検証用の環境だけを停止した。
+### Astra の欄（12-27 18:33 JST 更新。別PCへの引継ぎ作成中）
+- **いま**: 別PCでのクローンと開発再開に向けた引継ぎを担当。着手時の main と手元の origin/main はともに `7e7deddd`。v3.9.0 統合 `21507e85` 後に Dev Container の設定変更あり。Opus は稼働なし。上の古い作業記録分は前回統合済み。
+- **押さえているもの**: `main` の `docs/HANDOVER.md`、専用枝 `astra/clone-guide` の `docs/wiki/devcontainer.md` と `docs/PROGRESS.md`。旧ツリーの未コミット分は変更しない。
   Opus 再開時は重複防止のため Astra 欄を先に確認してください。
-- **次の一手**: ここで作業終了。追加作業はオーナーの次の指示を待つ。本人が Rebuild した後は [開発手順 §1・3](wiki/devcontainer.md) に従い、既存 DB のバックアップを確認し、ルートで `tools/gate/run.sh cpu docker compose up -d --build --wait`。ホストから http://localhost:5174 を開き、停止は `docker compose down`。永続先は `.devcontainer/data/`、名前付きボリュームなし。
+- **次の一手**: 新PCの前提と起動・任意のデータ復元手順を現行の設定で調べ、Gitに含まれないものと残課題を整理する。push なし。
 - **途中で止まっていたら**: `docs/PROGRESS.md` 末尾参照。型・ビルド、API 63件、画面2,122件、E2E 31件、最高画質60枚と再作成時の新旧DB全行・鍵・報告の一致を確認。画像は `.devcontainer/data/review/{astra-1227,v3.9.0}/`。E5輪郭平均3.92 cm（目標2 cm）、急曲線2箇所の隙間、途中版の高画質16条件でGPU時間+22.3%・スクリプト+1.63 msは残課題。車両制作の再開指示があれば `docs/MODEL_ORDERS.md` 第2章2番の東武4種の屋根から。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
