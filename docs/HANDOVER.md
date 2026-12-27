@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 14:08 UTC 更新）
+### Astra の欄（12-27 14:17 UTC 更新）
 - **いま**: Astra、v3.9.0（3efc3496）から astra/tobu-roofs（.claude/worktrees/tobu-roofs、起点 fcba702b）。Opus 欄は統合前。main の既存 devcontainer.json 差分は保持。
 - **押さえているもの**: 枝の tools/blender/{tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/,fitdata/roofs/{game.cjs,README.md}}、frontend/public/models/trains/tobu*.glb、docs/{PROGRESS.md,visuals/trains/09-tobu-roofs.jpg}、main の .devcontainer/data/review/{tobu,jr-roofs}/。
 - **環境**: 空き約4.4 GiB。今回限定の了承で tools/gate/run.sh の一時コピーを 共通1枠に変更。CPU 1150 / GPU 1600 MiBから撮影実測後に CPU 3000 / GPU 3900 MiB、余白1300 に引き上げ（/tmp/tobu-gate.sh、原本は不変）。
@@ -79,9 +79,9 @@ docker compose ps -a
 - **比較**: 旧稿cd372ccdのゲーム画面16枚・旧比較ページ56通りを確認。撮影時コンテナ最大3909 MiB、WSL空き最小1967 MiB、swap空き0、OOM 0。847cdb85に写真・モデル・ゲーム・走行を比べるページ、a4074668に編成の照合用コード。
 - **撮影**: 5fdce6dcに写真なしのdocs/visuals/trains/09-tobu-roofs.jpg。Blender新旧各24枚、4シート目視済。内部専用の写真入りシートはmain .devcontainer/data/review/tobu/tobu{30000,50000,80000,90000}-review.jpg。
 - **80000の肩**: 4f0d25d1で81505のアンテナの手前を走る接線と83505の妻端に合わせ内端を4.9 cm下げた。出力での接線は写真の推定より約3.6 cm高い。 修正後は2本の軸が見える。左右2枚から軸幅は正面約11 px・横約8 px、初稿13・13 pxから0cd4d846の曲面で10.5・8.7 px。
-- **JRの続き**: 同じ第2章2番、E231・E233・209は別枝astra/jr-roofs（.claude/worktrees/jr-roofs、起点428e5313）。押さえるのは枝のtools/blender/fitdata/jr-roofs/とdocs/PROGRESS.md。d8090e2bに27両の側面から位置の測定、実車の写真の出典。MU2等は旧稿より約80 cm短い。
-- **実ゲーム**: 東武候補0f739c84を隔離Viteで直列撮影中（13:47 UTC〜、7編成×4視点、edwards夜明けWebGL2中1920×1080・SwiftShader）。54caf1daで影専用の複製を別集計。50000・80000・90000で本体とLED一致。現在派生3編成。残りと再撮影の30000、旧版、走行を確認予定。 16ddcc91に35 mmずらした静止画の9領域の計測。
-- **次の一手**: 東武の走行では30000の縦リブ・十字の開口と90000の肩を重点確認。派生の撮影中にJRは車体と装置の写真合わせと開口を測定。
+- **JRの続き**: 同じ第2章2番、E231・E233・209は別枝astra/jr-roofs（.claude/worktrees/jr-roofs、起点428e5313）。押さえるのは枝のtools/blender/fitdata/jr-roofs/とdocs/PROGRESS.md。d8090e2bに27両の側面から位置の測定、実車の写真の出典。MU2等は旧稿より約80 cm短い。ca97ebeaで俯瞰6視点4.91〜9.23 px RMS。装置の中央の通風孔は1・2・1か所、リブは27本の推定。
+- **実ゲーム**: 東武候補0f739c84を隔離Viteで直列撮影中（13:47 UTC〜、7編成×4視点、edwards夜明けWebGL2中1920×1080・SwiftShader）。54caf1daで影専用の複製を別集計。50000全3編成・80000・90000で本体とLED一致。現在30000伊勢崎線。残りと再撮影の30000、旧版、走行を確認予定。 16ddcc91に35 mmずらした静止画の9領域の計測。
+- **次の一手**: 東武7編成の新旧撮影と走行。30000の本体をまず再照合、続けてv3.9.0同一視点を撮影。その間にJRで現行GLB（改修前）の写真比較用の視点を用意。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
