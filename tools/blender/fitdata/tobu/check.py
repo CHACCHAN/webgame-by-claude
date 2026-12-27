@@ -12,6 +12,15 @@ def read(path):
     magic, version, length, n, kind = struct.unpack_from('<4sIII4s', raw)
     assert (magic, version, length, kind) == (b'glTF', 2, len(raw), b'JSON'), path
     gltf = json.loads(raw[20:20+n])
+    bin_size, bin_type = struct.unpack_from('<I4s', raw, 20+n)
+    assert bin_type == b'BIN\0' and bin_size == len(raw)-28-n, path
+    images = {}
+    for image in gltf['images']:
+        view = gltf['bufferViews'][image['bufferView']]
+        assert view['buffer'] == 0 and image['mimeType'] == 'image/webp', path
+        offset = 28+n+view.get('byteOffset', 0)
+        images[image['name']] = raw[offset:offset+view['byteLength']]
+    assert len(images) == len(gltf['images'])
     nodes = {node['name']: node for node in gltf['nodes']}
     assert len(nodes) == len(gltf['nodes'])
     mats = [m['name'] for m in gltf['materials']]
@@ -35,16 +44,22 @@ def read(path):
         assert any(s.endswith('_roof') for s in names)
         assert any(s.endswith('_ac') for s in names)
         per_car.append(len(names))
-    return nodes, sorted(mats), counts, len(raw), per_car
+    return nodes, sorted(mats), counts, len(raw), per_car, images
 
 
 def compare(old, new):
     ids = ('30000', '30000-isesaki', '50000', '50000-isesaki', '50000-tj', '80000', '90000')
     for name in ids:
         file = 'tobu'+name+'.glb'
-        nodes, mats, tri, size, _ = read(old/file)
-        new_nodes, new_mats, new_tri, new_size, slots = read(new/file)
+        nodes, mats, tri, size, _, pictures = read(old/file)
+        new_nodes, new_mats, new_tri, new_size, slots, images = read(new/file)
         assert nodes.keys() == new_nodes.keys() and mats == new_mats, file
+        assert images.keys() == pictures.keys(), file
+        # body_n1000 gives the fine grain on the side and face normal maps
+        # a per-process seed. All other embedded images must be byte-identical.
+        changed = {key for key in images if images[key] != pictures[key]}
+        prefix = {'30000': 'tb', '50000': 't5', '80000': 't8', '90000': 't9'}[name[:5]]
+        assert changed <= {prefix+'_side_nrm', prefix+'_face_nrm'}, (file, changed)
         for car in ('car0', 'car1', 'car2'):
             # The compressor joins shared paint into the body, e.g. the punched
             # slots use tb_black. Its triangle count and quantisation origin
@@ -56,7 +71,7 @@ def compare(old, new):
                     assert nodes[key].get(prop) == new_nodes[key].get(prop), (key, prop)
         assert tri != new_tri and new_size <= size*1.5, file
         assert sum(new_tri.values()) <= sum(tri.values())*1.5, file
-        print(file, sum(tri.values()), sum(new_tri.values()), size, new_size, slots)
+        print(file, sum(tri.values()), sum(new_tri.values()), size, new_size, slots, sorted(changed))
 
 
 if __name__ == '__main__':
