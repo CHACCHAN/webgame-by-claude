@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 17:50 UTC 更新）
+### Astra の欄（12-27 17:52 UTC 更新）
 - **いま**: Astra、v3.9.0（3efc3496）から astra/tobu-roofs（.claude/worktrees/tobu-roofs、起点 fcba702b）。Opus 欄は統合前。main の既存 devcontainer.json 差分は保持。
 - **押さえているもの**: 枝の tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_{n1000,sheet}.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/,fitdata/roofs/{game.cjs,loaded.cjs,review.html,check-review.js,views.json,README.md,surface.cjs,motion.py,keep_normals.py}}、frontend/public/models/trains/tobu*.glb、docs/{PROGRESS.md,visuals/trains/09-tobu-roofs.jpg}、main の .devcontainer/data/review/{tobu,jr-roofs}/。
 - **環境**: WSL 7895 MiB、起動前の空き約4.4 GiB。今回限定の了承で /tmp/tobu-gate.sh（tools/gate/run.sh の一時コピー）共通1枠。いま CPU 3000＋余白1300、GPU 3750＋余白1200 MiB。原本不変。
@@ -80,7 +80,8 @@ docker compose ps -a
 - **比較道具**: 東武373c46bb・JRe98ada41にfitdata/roofs/{review.html,check-review.js}・各review.js、各画像置場のreview-final.shは画像完成待ち。61ff95ae・96cf8183でgame.cjs --stillsに3両の別々の三角形数・全LED・実画角と視点の検査。
 - **静止画**: 東武46031fdaを7編成×4枚撮影中（tobu/fold-stills.state・final{番号}.log・final-stills-memory.csv・game-final/）。90000の4枚とGLB合致、追走で継ぎ目の点線解消を目視。ただし停止中も追走の画角が63.89→66.10°に変化。画角を固定して比較し直す。
 - **共通**: 東武f1f90401・JR2b9b513bでkeep_normals.py --checkに材質・画像参照を照合、東武7＋JR旧版11編成と改変検出を確認。motion.pyの京葉線の領域は走行画面を見て再検討。
-- **次の一手**: 東武80000の斜め近接でも折返しを目視。両枝のfitdata/roofs/game.cjsの静止画で追走カメラの画角変化を止め、同じ視点を撮影後にも検査。いまの撮影は変更前のまま終える。東武の中間版（69b04e39）は独立の画像置場から読んで再撮影できるようにする。
+- **画角**: JR7144a778で撮影時だけ上下66度、車体上方に固定・前後の投影を照合。4視点×傾き3通り、画角・位置・行列の誤り検出をthreeで確認。tobu/69b04e39/trains/に中間版25ファイルを展開・Git照合済。
+- **次の一手**: 東武撮影中、fitdata/tobu/seams.pyで66度固定と行列一致を確認して新旧比較するよう変更、両枝のfitdata/roofs/check-review.jsと東武review.jsにも拡大を追加。ゲーム撮影コードの東武への反映はfold-stills後。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
