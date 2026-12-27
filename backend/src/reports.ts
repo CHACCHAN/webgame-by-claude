@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { cut, type Config } from './config'
 
 export const kinds = ['bug', 'request', 'other'] as const
@@ -35,8 +35,11 @@ export function fileReport(desk: Config['desk'], report: object, now: number) {
   if (existsSync(path) && statSync(path).size + Buffer.byteLength(line) > desk.maxBytes) {
     const date = stamp(now).replace(/[-:Z]/g, '').replace('T', '-')
     const name = join(desk.dir, 'reports-' + date)
-    let archive = name + '.jsonl'
-    for (let i = 1; existsSync(archive); i++) archive = name + '-' + i + '.jsonl'
+    // Reusing a number freed by rotation makes the newest file sort as the oldest.
+    const last = archives(desk.dir).at(-1)
+    const next = last?.startsWith(name) ? sequence(basename(last)) + 1 : 0
+    const archive = name + (next ? '-' + next : '') + '.jsonl'
+    if (existsSync(archive)) throw Error('Desk archive already exists')
     renameSync(path, archive)
     for (const old of archives(desk.dir).slice(0, -desk.keepFiles)) unlinkSync(old)
   }
