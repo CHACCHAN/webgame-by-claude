@@ -130,3 +130,26 @@ C438の写真だけこの値を仮定した。ゲームと同じ13.8 mを仮定�
 v3.9.0 との比較は三角形数・容量各1.5倍まで、材質数は1両30まで。ノード名、車両ごとの材質名と
 画像のバイト列を照合。屋根帯（3.415〜4.10 m）外と灯具等は、旧版で同一ノード・同一材質に3 mm以内の
 頂点があることを双方から確認。再圧縮による座標の丸めを含む。試験に通っただけでは採用しない。
+
+## 比較用の出力
+
+`models` の作業ツリー側の `frontend` を起点にする。R はGit外の確認用ディレクトリ。
+`$BASE` は変更前の `tools/blender`。サンプル数・カメラ位置・光源は新旧でそろえる。
+
+```bash
+P=../tools/blender/fitdata/jr-roofs
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=4
+for s in e231 jr209 e233
+do
+  "$BLENDER" -t 4 -b --factory-startup --python-exit-code 1 -P "$P/render.py" -- "$BASE" "$s" "$R/before" 8
+  "$BLENDER" -t 4 -b --factory-startup --python-exit-code 1 -P "$P/render.py" -- ../tools/blender "$s" "$R/after" 8
+done
+python3 -B "$P/sheets.py" "$R" --overview ../docs/visuals/trains/10-jr-roofs.jpg
+```
+
+`hood` は装置の中心を基準にした近接、`reference` は車体に固定した俯瞰。特にE231は現行の0番台と
+比較写真の3000番台とで装置の長さが違う。`chase` は先頭台車の後方15 m、高さ7.5 m。
+`roof` と連結部の `joint`、斜め横からの `detail` と合わせて6視点。派生は例えば
+`e231-sobu "$R/after" 8 motor`、`e233-saikyo "$R/after" 8 detail cab rear` のように視点を明示。
+`sheets.py "$R" --private` はR直下に `ref/list.json` のファイル名で写真がある場合だけ。
+出力に実写が含まれるので公開・コミットはしない。

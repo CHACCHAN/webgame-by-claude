@@ -10,10 +10,18 @@ from pathlib import Path
 import bpy
 from mathutils import Matrix
 
-src, series, out, *opts = sys.argv[sys.argv.index('--') + 1:]
-sys.argv = ['blender', '--']
+src, name, out, *opts = sys.argv[sys.argv.index('--') + 1:]
+series, _, variant = name.partition('-')
+sys.argv = ['blender', '--'] + (['--variant', variant] if variant else [])
 sys.dont_write_bytecode = True
-train = runpy.run_path(str(Path(src) / (series+'.py')))
+if name == 'e231-kinkou':
+    # e231.py exits the interpreter after dispatching this one body.
+    sys.path[:0] = [src, str(Path(src) / 'parts')]
+    import e231_kinkou_build as kb
+    kb.build([])
+    train = vars(kb)
+else:
+    train = runpy.run_path(str(Path(src) / (series+'.py')))
 import showcase as S
 import train_kit as K
 
@@ -24,7 +32,7 @@ sc.render.threads = 4
 sc.cycles.max_bounces = 3
 sc.cycles.use_adaptive_sampling = False
 samples = int(opts[0]) if opts else 8
-dest = Path(out) / series
+dest = Path(out) / name
 dest.mkdir(parents=True, exist_ok=True)
 views = {
     'hood': None,
@@ -36,6 +44,16 @@ views = {
 }
 cameras = json.loads(Path(__file__).with_name('cameras.json').read_text())
 moved = hasattr(train['RF'], 'roof_set')
+# These inspection views are opt-in. Keep the same six primary frames.
+extra = {
+    'cab': ((2.1, 5.25, 12.65), (0, 3.66, 7.3), 38),
+    'motor': ((2.72, 6.74, -16.1), (0, 3.75, -19.23), 43),
+    'rear': ((-2.1, 5.25, -52.65), (0, 3.66, -47.3), 38),
+    'access': ((2.55, 6.55, -24.1), (0, 3.76, -20.42), 39),
+}
+for key in opts[1:]:
+    if key in extra:
+        views[key] = extra[key]
 for key in opts[1:] or views:
     path = str(dest / (key+'.png'))
     cam = sc.camera
@@ -45,6 +63,8 @@ for key in opts[1:] or views:
         camera = cameras[series+'-hood' if close else series]
         if close:
             anchor = {'e231': -.46, 'jr209': -.40, 'e233': -.81}[series] if moved else 0.
+            if variant:
+                raise ValueError('the matched camera is for the base train')
             flip = series != 'e233'
         else:
             # E233 reference: car1 from behind. 209: cab facing away (car2).

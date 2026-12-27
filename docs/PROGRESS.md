@@ -5199,3 +5199,9 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
   `fitdata/jr-roofs/README.md` に残した。30列で約1.9 m。記号の断定は避けた。
 - `parts/jr_roof_ac.py` の形状計算を各仕様で実行し、検査用JavaScriptの構文を確認。実際のBlenderの
   メッシュ、GLBの開口数、網の見え方、目方は未確認。
+
+## 2026-12-28　Astra　JR3系列の比較用シートと派生用の視点
+
+- `tools/blender/fitdata/jr-roofs/{render.py,sheets.py,README.md}`。派生の先頭車・中間車を個別に確認できる
+  ようにし、公開用はBlender画像だけ、内部の照合用は実車写真を含める処理に分けた。
+- 今の段階では旧版の画角と各写真のサイズ、出典ファイル名とスクリプトの構文を確認。新版との出力、見比べは次。
