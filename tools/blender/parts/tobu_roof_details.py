@@ -294,6 +294,26 @@ def _punched_cover(mm, ac, metal, y, xs, z, radius):
         ribbon(mm, ac, y, [side*x for x in subspan(xs, radius, half)], z-half, z+half, 0)
 
 
+def _brace_50000(mm, ac, y, xs, z, radius):
+    """51001-45: the fasteners rise with the crown, not a straight chord.
+    The distance to the cover includes space for both layers of wire.
+    """
+    def arc(material, lo, hi, half, depth, bottom, caps):
+        xx = subspan(xs, lo, hi)
+        ribbon(mm, material, y, xx, z-half, z+half, -depth)
+        for edge in (z-half, z+half):
+            strip(mm, material, [(x, y(x)-bottom, edge) for x in xx],
+                  [(x, y(x)-depth, edge) for x in xx], (0, y(0), z))
+        if caps:
+            for x in (lo, hi):
+                strip(mm, material, [(x, y(x)-bottom, u) for u in (z-half, z+half)],
+                      [(x, y(x)-depth, u) for u in (z-half, z+half)], ((lo+hi)/2, y(0), z))
+
+    arc('tu_light', -radius, radius, .013, .023, .037, False)
+    for x in (-.258, 0., .258):
+        arc(ac, x-.016, x+.016, .016, .016, .024, True)
+
+
 def fan(mm, mats, y, xs, z, radius, style):
     """Guard and impeller in a round well cut through the curved deck.
     The matching outer rectangle replaces a piece of the barrel on each side of the centre line.
@@ -331,21 +351,21 @@ def fan(mm, mats, y, xs, z, radius, style):
             # Use a point below that plane to keep the bevel facing up.
             strip(mm, mat, prev, cur, (0, 0, z))
             prev = cur
-    def lining(upper, lower):
+    def lining(upper, lower, material=AC):
         # The inside faces point to the shaft.
         for i, (a, b) in enumerate(zip(upper, upper[1:])):
-            mm.face([mm.v(v) for v in (a, b, lower[i+1], lower[i])], AC,
+            mm.face([mm.v(v) for v in (a, b, lower[i+1], lower[i])], material,
                     ref=(2*a[0], floor, z+2*(a[2]-z)))
 
     if style == '50000':
         # Silver shoulder inside the cylindrical throat below the mesh.
         # Its drop and the width of the returned lip are estimates.
         outer = [(x, y(0)-.059, t) for x, _, t in prev]
-        lining(prev, outer)
+        lining(prev, outer, DARK)
         well -= .016
         prev = [(x, y(0)-.069, t) for x, _, t in ring(well, 0)]
         strip(mm, AC, outer, prev, (0, 0, z))
-    lining(prev, ring(well, 0, True))
+    lining(prev, ring(well, 0, True), 'tu_light' if style == '50000' else AC)
     RN.disc(mm, DARK, (0, floor, z), (0, 1, 0), max(well, radius), seg=64)
     for k in range(7):
         angle = 2*math.pi*k/7
@@ -354,22 +374,24 @@ def fan(mm, mats, y, xs, z, radius, style):
         vs = [mm.v((radius*r*math.cos(angle+a), floor+h, z+radius*r*math.sin(angle+a)))
               for r, a, h in blade]
         for i in range(1, len(vs)-1):
-            mm.face([vs[0], vs[i], vs[i+1]], 'tu_light', ref=(0, floor-.5, z))
-    RN.lathe(mm, AC, (0, floor, z), (0, 1, 0),
-             [(.094, 0), (.094, .091), (.074, .107), (0, .11)], seg=20, cap0=False)
+            mm.face([vs[0], vs[i], vs[i+1]], DARK if style == '50000' else 'tu_light',
+                    ref=(0, floor-.5, z))
+    # On 51001 the cap is much narrower than the base of the impeller.
+    profile = ([(.065, 0), (.065, .066), (.024, .085), (.022, .093), (0, .093)]
+               if style == '50000' else [(.094, 0), (.094, .091), (.074, .107), (0, .11)])
+    finish = [DARK, DARK, 'tu_light', AC] if style == '50000' else None
+    RN.lathe(mm, AC, (0, floor, z), (0, 1, 0), profile, seg=20, cap0=False, mats=finish)
     if punched:
         return
     # Pressed ribs carry a darker fine mesh. In chase, the wires are only
-    # a fraction of a pixel across. A bright wire against the black well
-    # flickers. Use two subdued steel finishes for the wire directions,
-    # the brighter finish for the vanes below and AC on the support alone.
+    # a fraction of a pixel across. Use subdued finishes; the two
+    # directions in the photo of 51001 differ in width and brightness.
     # 51001, image 45: about 30 spaces across the opening. One crossbar
     # sits under the finer grille with a plate in the middle and two fixings.
     if style == '50000':
-        h = y(0)-.042
-        RN.box(mm, 'tu_light', -radius, radius, h-.02, h, z-.014, z+.014)
-        for x in (-.225, 0., .225):
-            RN.box(mm, AC, x-.014, x+.014, h, h+.007, z-.018, z+.018, skip=('-y',))
+        _brace_50000(mm, AC, y, xs, z, radius)
+    wire = 'tu_light' if style == '50000' else 'tu_body'
+    wire_size = (.0038, .0035) if style == '50000' else (.006, .005)
     nx, nz = (15, 15) if style == '50000' else (20, 16)
     for k in range(1-nx, nx):
         x = k*radius/nx
@@ -379,12 +401,12 @@ def fan(mm, mats, y, xs, z, radius, style):
         # even at the steepest point of the grille. A 0.5 mm offset left
         # the two metals on the same plane in the delivered mesh.
         h = y(x)-(.002 if rib else .010)
-        RN.beam(mm, AC if rib else 'tu_body', (x, h, z-half), (x, h, z+half),
-                .022 if rib else .006, .008 if rib else .005, caps=False)
+        width, thickness = (.022, .008) if rib else wire_size
+        RN.beam(mm, AC if rib else wire, (x, h, z-half), (x, h, z+half), width, thickness, caps=False)
     for k in range(1-nz, nz):
         u = k*radius/nz
         half = math.sqrt(radius**2-u**2)
         xx = subspan(xs, -half, half)
         rib = style != '50000' and k % (8 if style == '80000' else 6) == 0
-        width = .017 if rib else .003
+        width = .0015 if style == '50000' else (.017 if rib else .003)
         ribbon(mm, AC if rib else METAL, y, xx, z+u-width, z+u+width, .006 if rib else -.003)

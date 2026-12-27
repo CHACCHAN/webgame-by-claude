@@ -25,11 +25,11 @@ function profile(series, car, id) {
     80000: [-1.820, 1.820],
     90000: [centre-1.30],
   }[series];
-  const hubHeight = { 30000: 3.994, 50000: 3.978, 80000: 3.993, 90000: 4.0363 }[series];
+  const hubHeight = { 30000: 3.994, 50000: 3.961, 80000: 3.993, 90000: 4.0363 }[series];
   const caps = new Set(), crests = new Set(), stations = [], tips = [], hubs = [], wells = new Map();
   const boxes = [];
   const folds = [], latches = [];
-  const rims = [];
+  const rims = [], brace = [];
   let scan;
   const shoulder = [[], []];
   return {
@@ -37,7 +37,9 @@ function profile(series, car, id) {
     surface(positions, indices, mat) {
       scan ??= roofScan({
         radius: { 50000: .387, 80000: .410, 90000: .604 }[series],
-        centres: fans, along: 'tu_body', across: 'tg_dark',
+        centres: fans, along: series === '50000' ? 'tu_light' : 'tu_body', across: 'tg_dark',
+        // Ignore the curved brace below the fine wires of the 50000.
+        wireFloor: series === '50000' ? x => 4.041 - .166*(x/.9)**2 - .015 : undefined,
       });
       scan.add(positions, indices, mat);
     },
@@ -49,6 +51,8 @@ function profile(series, car, id) {
         latches.push([x,y,z]);
       if (series === '30000' && mat === 'tr_ac' && Math.abs(Math.abs(x)-.380) < .002 && y > 4.0)
         rims.push([x,y,z]);
+      if (series === '50000' && (mat === 'tmr_ac' || mat === 'tu_light') && y > 3.98 &&
+          Math.abs(x) < .4 && fans.some(t => Math.abs(t-z) < .022)) brace.push([x,y,z,mat]);
       if (series === '50000' && mat === 'tg_dark' && Math.abs(x) < .003 && Math.abs(y-4.047) < .003)
         rims.push([x,y,z]);
       if (series === '50000' && mat === 'tmr_ac' && z < -3.8 && Math.abs(x) < .003) boxes.push([x,y,z]);
@@ -97,6 +101,21 @@ function profile(series, car, id) {
           label + ' punched cover at ' + z);
         if (series === '50000') assert(rims.some(([,,t]) => Math.abs(t-z-s*.387) < .003),
           label + ' aperture at ' + z);
+      }
+      if (series === '50000') {
+        // Compare the crest, both shoulders and all twelve corners of the
+        // three fixing plates, independently of the vanes and wire layers.
+        function point(x, z, depth, material) {
+          const y = 4.041 - .166*(x/.9)**2 - depth;
+          assert(brace.some(([a,b,c,m]) => m === material && Math.max(
+            Math.abs(a-x), Math.abs(b-y), Math.abs(c-z)) < .003),
+          label + ' fan crossbar ' + [x,y,z]);
+        }
+        for (const z of fans) for (const side of [-1,1]) {
+          for (const x of [-.3, 0, .3]) point(x, z+side*.013, .023, 'tu_light');
+          for (const x of [-.258, 0, .258]) for (const dx of [-.016,.016])
+            point(x+dx, z+side*.016, .016, 'tmr_ac');
+        }
       }
       const cap = series === '80000' ? [-.247, .031] : [-.274, .041];
       for (const z of posts) for (const offset of cap)
