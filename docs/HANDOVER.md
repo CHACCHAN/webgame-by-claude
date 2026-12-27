@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 19:00 UTC 更新）
+### Astra の欄（12-27 19:02 UTC 更新）
 - **担当**: Astra、main v3.9.0（3efc3496）。Opus欄は統合前。既存devcontainer.json差分を保持。枝はastra/tobu-roofs（起点fcba702b）・astra/jr-roofs（428e5313）、各.claude/worktrees/の同名末尾。モデルは絵の承認待ち、mainには入れない。
 - **両枝**: tools/blender/parts/roof_sheet.py・fitdata/roofs/{game.cjs,loaded.cjs,README.md,views.json,motion.py,review.html,check-review.js,surface.cjs,keep_normals.py}、各枝のdocs/PROGRESS.md。写真とログはmainの.devcontainer/data/review/{tobu,jr-roofs}/（Git外）。
 - **東武**: tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}・frontend/public/models/trains/tobu*.glb・docs/visuals/trains/09-tobu-roofs.jpg。
@@ -80,10 +80,10 @@ docker compose ps -a
 - **JR**: tools/blender/{fitdata/jr-roofs/,e231.py,e233.py,jr209.py,parts/{e231_roof,e231*body,e231_kinkou_build,e233_body,jr209_body,jr_roof*}.py}・frontend/public/models/trains/{e231*,e233*,jr209*}.glb・docs/visuals/trains/10-jr-roofs.jpg。側面27両d8090e2b、6視点ca97ebea。
 - **JR**: cdeef92fで旧版18枚。a3149952・2ead0cf2で装置3種と11仕様、ff551e2eで6両の別の外板、332851efに比較出力。e81b2f38で車端断面を2円弧、3b431996で209の千鳥穴、1b7fa24dで京葉線のリブを5本3群とした。Blender・配信前。**Opusへ** E233の街の電車は採用時に**要焼き直し**。T37先頭客扉のzは約6.09 m（モデル6.96）、209の台車間隔は0番台13.3 m（モデル13.8）。屋根外は変更せず。
 - **共通**: 東武44fee267・JR97712713の10ファイル一致。game.cjs --stillsで上下66°固定・車体追従、投影と3両の三角形数・表示器をGLBと照合。keep_normals.pyで材質と画像も確認。東武208通り・JR226通り、各画像置場のreview-final.shは全画像確定後に実行。
-- **撮影**: 東武b3e5ca43の28枚は投影全一致、3両と表示器をGLBと照合。空き最小1891・使用ピーク3383 MiB。50000系12枚のみtobu/b3e5ca43/に保管、ほか16枚はgame-final/に維持。次にfixed.sh final 50000 50000-isesaki 50000-tjの後、middle（69b04e39/trains読取専用）、base（main frontend）。
+- **撮影**: 5c681bd0の7編成28枚、上下66°・行列4組一致、3両と表示器をGLBと照合。画像・検査ログはtobu/5c681bd0/にも保管。vent-final.stateの3編成は空き最小2472・使用ピーク2818 MiB。比較用middleは69b04e39/trains、baseはmain frontend。
 - **50000の続き**: 8680a0c3、fitdata/tobu/ventilator.py。写真46・47計37点、換気装置の上幅1176／下1012 mm、独立した45で位置ずれを除いたRMS 7.68→3.17 px。57054の側面で2区画各5段、冷房装置側板は1列と8列。 4eb7cfccでparts/tobu50000_roof.py、共通側板は片側78個の実開口、50050の傾斜と羽根、51xxxの金具と低いカバー。単体で開口・羽根・裾の欠落を検出。44fee267で換気装置・カバー・側面の照合を追加。 5c681bd0で9両1404穴と3両60枚の羽根が圧縮後合格。
 - **蓋の縁**: 9fc43110、fitdata/tobu/seams.py --returns。5c681bd0追走で主線の下に並ぶ暗点の列数は30000・50000・80000・90000順67/136・9/88・6/86・24/96、35 mm移動で68・13・5・25列。単体の模擬点検出OK。parts/tobu_roof_details.pyで30000の縁だけに傾斜を試す。
-- **次の一手**: tobu/vent-final.stateで50050・50000の8枚照合済、50090撮影中。終了を確認後に28枚を5c681bd0/へ保存し、lip-bake.stateで30000系2編成を生成・検査、lip-test.stateで30000を試写。
+- **次の一手**: 30000系2編成をlip-bake.stateで再生成、圧縮後の検査と電車5ファイル。合格後lip-test.stateで30000の試写、5c681bd0の追走・35mm移動と比較。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
