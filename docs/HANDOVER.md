@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 11:39 UTC 更新）
+### Astra の欄（12-27 11:42 UTC 更新）
 - **いま**: Astra、v3.9.0（3efc3496）から astra/tobu-roofs（.claude/worktrees/tobu-roofs、起点 fcba702b）。Opus 欄は統合前。main の既存 devcontainer.json 差分は保持。
 - **押さえているもの**: 枝の tools/blender/{tobu*.py,parts/tobu*roof*.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}、frontend/public/models/trains/tobu*.glb、docs/PROGRESS.md、main の .devcontainer/data/review/tobu/。
 - **環境**: 空き約4.4 GiB。今回限定の了承で tools/gate/run.sh の一時コピーを CPU 1150 / GPU 1600 MiB、余白1300、共通ロック1枠に変更（/tmp/tobu-gate.sh、原本は不変）。
@@ -75,7 +75,8 @@ docker compose ps -a
 - **済み**: 13b5d17c〜0e0f4fee 東武4系7本初稿。灯具と屋根帯外の頂点差 最大1.857 mm、電車46件合格、隔離Vite WebGL2で追走・近接。5731a705・aa030ea3・0279ce1f で31607の縦リブ・丸い開口、51001の2基のファン・網・ルーバー・換気箱、両形式の肩を俯瞰写真で修正。
 - **照合**: 6cbf51ae・7f79a2cb・7eecc1e9 で81505の左右から冷房器（幅1.73 m、長さ5.22 mと推定）を中央へ、青い肩とアンテナ2本。3系列の改稿シート目視。90bd8c4c で91003を2枚から測定、装置下端は約幅2.1 m 長さ4.6 m、中心−0.8 m、上の濃色2本と白い機器2本。
 - **調整**: 8990393c で91003の台座幅2.094 m・長さ4.60 m、中心−0.80 m、濃色2本と白い機器2本。90003は90001から白い2本なしと推定。資料写真16点の再投影RMS 4.30 px。
-- **次の一手**: d490db43 で geometry.cjs に装置の全端・リブ・アンテナを追加。90000の比較生成後、同じロックで東武7本を直列再出力し check.py、geometry.cjs、電車5ファイルを再検査。main の .devcontainer/data/review/tobu/ に各ログとシート。ゲーム内は初稿のみ。
+- **新資料**: 2nd-train 106973（83504・レールちゃんねる撮影。main .devcontainer/data/review/tobu/check8-0.jpg）に冷房器上面。丸い開口2つだが、肩に長いルーバーはなく短い孔。車両固有の検測機器は編成外。
+- **次の一手**: 90000の3視点はシートで目視済。d490db43 の検査とGLB7本の直列出力中、制作コードは完了まで保持。並行して83504・83505の上方写真を採寸し、80000の孔・保護網・屋根肩を改稿、再検査とゲーム確認へ。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
