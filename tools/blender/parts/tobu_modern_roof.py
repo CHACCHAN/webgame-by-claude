@@ -185,7 +185,7 @@ def _banks_80000(mm, y, xs, side, length, fans):
     rows = [(-b, -a) for a, b in reversed(rows)] + rows
     cols = [(.464+i*.041, .489+i*.041, rows) for i in range(6)]
     D.perforated(mm, (AC, METAL, DARK), y, xs[-7:], side, cols, -length, length, lambda z: z, .019,
-                 [z+u for z in fans for u in xs[6:-6]])
+                 [0]+[z+u for z in fans for u in (xs[6], xs[-7])])
     for end in (-1, 1):
         # Narrow rows round the fold beside the large punched holes.
         for x in (.808, .840):
@@ -290,13 +290,18 @@ def _central_ac(mm, style):
     span = middle[-1]
     start = -length
     for z in fans:
-        D.ribbon(mm, AC, y, middle, start, z-span, 0)
+        if style == '80000':
+            a, b = (-length, 0.) if z < 0 else (0., length)
+            D.punched_panel(mm, AC, y, middle, z, radius, a, None, b, style)
+        else:
+            D.ribbon(mm, AC, y, middle, start, z-span, 0)
         D.fan(mm, (AC, METAL, DARK), y, xs, z, radius, style)
         start = z+span
         if style == '50000':
             for side in (-1, 1):
                 _louvers_50000(mm, y, side, math.copysign(1, z))
-    D.ribbon(mm, AC, y, middle, start, length, 0)
+    if style != '80000':
+        D.ribbon(mm, AC, y, middle, start, length, 0)
 
 
 def _ventilator(mm, z):

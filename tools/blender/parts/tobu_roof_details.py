@@ -287,27 +287,46 @@ def end_flashing(mm, mat, kind, height, half_width=1.4):
         ribbon(mm, mat, y, xs, s*9.686, s*9.705, height)
 
 
-# The transverse bar on 31607 spans all 30 pairs of holes. See
-# fitdata/tobu/punches.py. The inner ends line up in groups of 4, 3, 2.
-_CROSS_HALF = .0135
+def _slots(style):
+    """Half a guard, inner to outer. Each band runs either way from
+    the centre of the fan. Measurements in fitdata/tobu/punches.py and
+    guard80000.py. The ends form steps, without a raised circular rim.
+    """
+    if style == '30000':
+        spans = [370]*4+[345]*3+[325]*2+[300, 280, 255, 230, 180, 100]
+        for i, span in enumerate(spans):
+            a = .0155+i*.0233
+            yield a, a+.0183, [(.0135, span*.001)]
+    else:
+        assert style == '80000'
+        # Two outer transverse bars centred at +/-268 mm. The seven
+        # shortest slots on each side end before the outer bars.
+        spans = [422]*9+[394]*3+[355]*2+[330]*2+[252]*3+[236, 202, 170, 144]
+        pitch = .3845/23
+        for i, span in enumerate(spans):
+            a = .0115+i*pitch
+            bands = [(.017, min(span, 252)*.001)]
+            if span > 252:
+                bands.append((.284, span*.001))
+            yield a, a+pitch-.005, bands
 
 
-def _punches():
-    spans = [370]*4+[345]*3+[325]*2+[300, 280, 255, 230, 180, 100]
-    for i, span in enumerate(spans):
-        a = .0155+i*.0233
-        yield a, a+.0183, span*.001
-
-
-def punched_panel(mm, ac, y, xs, z, radius, start, seam, end):
-    """Join the flat parts of 31607's lid to the stepped ends of its slots.
-    Share the cross-cut at the access panel seam with both shoulders.
+def punched_panel(mm, ac, y, xs, z, radius, start, seam, end, style='30000'):
+    """Match the slot edges to the rest of the lid. On 31607 share the
+    cross-cut at the access panel seam with both shoulders.
     """
     half = xs[-1]
-    stops = [radius]+[x for a, b, _ in _punches() for x in (a, b)]
+    stops = [radius]+[x for a, b, _ in _slots(style) for x in (a, b)]
     cuts = sorted(side*x for side in (-1, 1) for x in stops)
     for lo, hi in [(start, z-half), (z+half, end)]:
         near, far = (hi, lo) if hi < z else (lo, hi)
+        if style == '80000':
+            # Dense strips already sample the arch. Inserting extra
+            # stations here can leave slivers on the quantisation grid.
+            full = [(x, mm.v((x, y(x), near))) for x in [-half, *cuts, half]]
+            ends = [(x, mm.v((x, y(x), far))) for x in xs]
+            join_rows(mm, ac, full, ends, (0, 0, z))
+            continue
         if lo < seam < hi:
             ribbon(mm, ac, y, xs, seam, far, 0)
             far = seam
@@ -317,34 +336,35 @@ def punched_panel(mm, ac, y, xs, z, radius, start, seam, end):
             join_rows(mm, ac, full, ends, (0, 0, z))
 
 
-def _punched_cover(mm, ac, metal, y, xs, z, radius):
-    """31607, photo 51. The circle is the outline of two banks of stamped
-    slots in a single sheet. The ends of the slots form steps, with no rim.
-    """
+def _punched_cover(mm, ac, metal, y, xs, z, radius, style):
     half = xs[-1]
     for side in (-1, 1):
-        def web_edge(x, span=None):
-            ends = [-half, half] if span is None else [-half, -span, -_CROSS_HALF, _CROSS_HALF, span, half]
+        def web_edge(x, bands=()):
+            cuts = [t for row in bands for t in row]+[half]
+            ends = [-t for t in reversed(cuts)]+cuts
             return [(u, mm.v((side*x, y(x), z+u))) for u in ends]
 
         prior = web_edge(0)
-        for a, b, span in _punches():
-            join_rows(mm, ac, prior, web_edge(a, span), (0, 0, z))
-            prior = web_edge(b, span)
-            xx = [side*x for x in subspan(xs, a, b)]
-            ribbon(mm, ac, y, xx, z-_CROSS_HALF, z+_CROSS_HALF, 0)
+        for a, b, bands in _slots(style):
+            join_rows(mm, ac, prior, web_edge(a, bands), (0, 0, z))
+            prior = web_edge(b, bands)
+            xx = [side*x for x in subspan(xs if style == '30000' else [], a, b)]
+            cross = bands[0][0]
+            ribbon(mm, ac, y, xx, z-cross, z+cross, 0)
             for end in (-1, 1):
-                t0, t1 = z+end*_CROSS_HALF, z+end*span
-                ribbon(mm, ac, y, xx, t1, z+end*half, 0)
-                # Thin exposed edges of the punched skin. The well below is open.
-                for x in (xx[0], xx[-1]):
-                    strip(mm, metal, [(x, y(x), t) for t in (t0, t1)],
-                          [(x, y(x)-.004, t) for t in (t0, t1)],
-                          (2*x-side*(a+b)/2, y(x), z))
-                for t in (t0, t1):
-                    strip(mm, metal, [(x, y(x), t) for x in xx],
-                          [(x, y(x)-.004, t) for x in xx],
-                          (0, y(0), 2*t-(t0+t1)/2))
+                for i, (start, stop) in enumerate(bands):
+                    t0, t1 = z+end*start, z+end*stop
+                    next_edge = bands[i+1][0] if i+1 < len(bands) else half
+                    ribbon(mm, ac, y, xx, t1, z+end*next_edge, 0)
+                    # Thin exposed edges of the punched skin above the open well.
+                    for x in (xx[0], xx[-1]):
+                        strip(mm, metal, [(x, y(x), t) for t in (t0, t1)],
+                              [(x, y(x)-.004, t) for t in (t0, t1)],
+                              (2*x-side*(a+b)/2, y(x), z))
+                    for t in (t0, t1):
+                        strip(mm, metal, [(x, y(x), t) for x in xx],
+                              [(x, y(x)-.004, t) for x in xx],
+                              (0, y(0), 2*t-(t0+t1)/2))
         join_rows(mm, ac, prior, web_edge(radius), (0, 0, z))
         ribbon(mm, ac, y, [side*x for x in subspan(xs, radius, half)], z-half, z+half, 0)
 
@@ -375,26 +395,31 @@ def fan(mm, mats, y, xs, z, radius, style):
     Each radial segment starts at a vertex of the surrounding deck.
     """
     AC, METAL, DARK = mats
-    punched = style == '30000'
-    margin = 6 if style in ('30000', '80000') else 4
+    punched = style in ('30000', '80000')
+    margin = 6 if punched else 4
     right = xs[-margin-1]
     quarter = xs[margin:-margin-1]
     edge = [(x, -right) for x in quarter]
     edge += [(right, x) for x in quarter]
     edge += [(-x, right) for x in quarter]
     edge += [(-right, -x) for x in quarter]
-    floor = y(0)-(.155 if punched else .173)
+    floor = y(0)-(.155 if style == '30000' else .173)
 
     def ring(r, lift, base=False):
         line = []
         for x, u in edge:
-            k = r/math.hypot(x, u)
+            # 83505: the ends of the long slots form a flattened arc.
+            # Widen the top of the throat only. The impeller stays round.
+            if not base and style == '80000':
+                k = .428/(x**4+u**4)**.25
+            else:
+                k = r/math.hypot(x, u)
             line.append((x*k, floor if base else y(x*k)+lift, z+u*k))
         return line+[line[0]]
 
     well = radius+.014 if punched else radius-.005
     if punched:
-        _punched_cover(mm, AC, METAL, y, xs[margin:-margin], z, radius)
+        _punched_cover(mm, AC, METAL, y, xs[margin:-margin], z, radius, style)
         prev = ring(well, -.004)
     else:
         prev = [(x, y(x), z+u) for x, u in edge+[edge[0]]]
@@ -445,9 +470,9 @@ def fan(mm, mats, y, xs, z, radius, style):
     # sits under the finer grille with a plate in the middle and two fixings.
     if style == '50000':
         _brace_50000(mm, AC, y, xs, z, radius)
-    wire = 'tu_light' if style == '50000' else 'tu_body'
-    wire_size = (.0038, .0035) if style == '50000' else (.006, .005)
-    nx, nz = (15, 15) if style == '50000' else (20, 16)
+    # 90000, page 27: roughly 20 x 34 mm, seven rows per heavy bar.
+    wire_size = (.0038, .0035) if style == '50000' else (.005, .005)
+    nx, nz = (15, 15) if style == '50000' else (30, 17.5)
     for k in range(1-nx, nx):
         x = k*radius/nx
         half = math.sqrt(radius**2-x**2)
@@ -457,11 +482,13 @@ def fan(mm, mats, y, xs, z, radius, style):
         # the two metals on the same plane in the delivered mesh.
         h = y(x)-(.002 if rib else .010)
         width, thickness = (.022, .008) if rib else wire_size
-        RN.beam(mm, AC if rib else wire, (x, h, z-half), (x, h, z+half), width, thickness, caps=False)
-    for k in range(1-nz, nz):
+        RN.beam(mm, AC if rib else 'tu_light', (x, h, z-half), (x, h, z+half), width, thickness, caps=False)
+    last = math.ceil(nz)-1
+    for k in range(-last, last+1):
         u = k*radius/nz
         half = math.sqrt(radius**2-u**2)
         xx = subspan(xs, -half, half)
-        rib = style != '50000' and k % (8 if style == '80000' else 6) == 0
-        width = .0015 if style == '50000' else (.017 if rib else .003)
-        ribbon(mm, AC if rib else METAL, y, xx, z+u-width, z+u+width, .006 if rib else -.003)
+        rib = style != '50000' and k % 7 == 0
+        width = .0015 if style == '50000' else (.014 if rib else .0025)
+        metal = METAL if style == '50000' else 'tu_body'
+        ribbon(mm, AC if rib else metal, y, xx, z+u-width, z+u+width, .006 if rib else -.003)
