@@ -5153,3 +5153,9 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 - `docs/wiki/devcontainer.md` にクローン時の前提、旧PCのGPU指定を使えない場合の起動方法、Git外のファイル、旧PCでのダンプと新PCでの復元を追記。最初に Docker が保存先を作ると `data/` 直下が root 所有になったため、利用者が先に `backups/` まで作る手順にした。Bash 9ブロックの構文とローカルリンク15件を確認した。
 - 現PCの Dev Container から `7e7deddd` のローカルクローンを別の Compose プロジェクト・ポート・保存先で起動。新規 DB とテスト用ダンプからの復元後の両方で prepare が0、db・api・web が healthy、Vite 経由の API は HTTP 200、版3.9.0、DB ok。既定のプレイヤー24件、走行31件、ゴースト31件を含む public の12表全行が復元直後と再起動後に元と一致。復元を繰り返すと既存保存先で中止することを確認。検証用コンテナと模擬 DB を片付けた。
 - 別PC実機、リモートからのダウンロード、GPUなしの実機、VS Code の初回セットアップは未検証。実データの移送・実DBへの書き込み・外部への push はしていない。文書のみのため、ゲームの版は v3.9.0 のまま。前回の全テストは今回再実行していない。
+
+## 2026-12-27　Astra　別PCの起動と東武屋根の計測準備
+
+- v3.9.0 で Compose の設定と新規起動を確認。prepare は0、db・api・web は healthy。web 内から API 直通と Vite 経由で /api/health が HTTP 200、DB ok、3.9.0。Playwright 1.63.0 でタイトルとガレージの東武90000系を確認（WebGL 2 SwiftShader、900×506、低画質）。ホスト側ブラウザ・実 GPU・全 E2E は未確認。models は Blender 5.2.3 LTS。
+- 物理メモリ約8 GiB。今回だけ了承を得てゲートの一時コピーを共通1枠にし、開始時の予約量と余白を調整。リポジトリの実行ゲートは変更なし。
+- tools/blender/fitdata/tobu に参照元、30000系の測点、変更前後用の固定カメラを保存。写真入り資料は main の .devcontainer/data/review/tobu/ に限定。変更前画像は作成中。
