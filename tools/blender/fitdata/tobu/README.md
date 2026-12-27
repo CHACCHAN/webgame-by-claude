@@ -3,6 +3,7 @@
 写真は採寸と見比べにだけ使う。出典は [ref/list.json](ref/list.json)。
 閲覧のみの側面写真は保存しない。ほかの参照写真、写真を含むシート、Blender 出力は main の `.devcontainer/data/review/tobu/` に置き、Git に入れない。
 制作スクリプトと GLB は写真が無くても作成できる。
+旧版と候補だけの[4系列の比較](../../../../docs/visuals/trains/09-tobu-roofs.jpg)は、Blender で両方のモデルを同じ条件で描画したもの。
 
 ## 車号別の配置
 
@@ -135,6 +136,7 @@ for n in 30000 50000 80000 90000; do
   blender -t 4 -b --factory-startup --python-exit-code 1 -P "$P/render.py" -- "$OLD" "$n" "$D/before" 8
   blender -t 4 -b --factory-startup --python-exit-code 1 -P "$P/render.py" -- ../tools/blender "$n" "$D/after" 8
 done
+python3 -B "$P/overview.py" "$D" "$D/09-tobu-roofs.jpg"
 python3 -B "$P/sheets.py" "$D"
 node tools/blender-models.cjs trains tobu30000 tobu50000 tobu80000 tobu90000
 python3 "$P/check.py" "$BASE"
@@ -142,6 +144,7 @@ node "$P/geometry.cjs" "$BASE"
 ```
 
 シートに必要な写真は上の出典表のファイル名で用意する。
+`overview.py` の入力は新旧の `chase.png` と `detail.png` だけで、写真が必要なのは `sheets.py` の方。
 `p45.jpg` は PDF の27頁の装置写真（415×204）。`render.py` は既存の roof、先頭台車から後方15 m・高さ7.5 m の1920×1080、近接、実写合わせの4視点。30000・50000ではさらに車体と装置の俯瞰2視点、80000では81505の反対側と83505の上面の2視点、90000では91003の2視点を追加した。
 `check.py` は7本のノード・名前・材質数・三角形数・容量、車両ルートと発光部の変換、埋め込み画像を検査する。
 既存の `parts/body_n1000.py` が面の細かい粒子を `hash(name)` を種にして生成するため、再出力のたびに
@@ -193,6 +196,24 @@ cp ../tools/blender/fitdata/tobu/review.html "$D/"
 「ゲーム内で比較」では30000系と50000系の編成を切り替えられる。「左へ35 mm」は候補の追走視点の微小な移動を比べる。
 「走行と急曲線」では霧降湖での実ゲームの追走、車体基準の固定視点での10枚、急曲線へ再配置したときの連結部を表示する。
 新旧・写真を並べたシートはページ上部から開く。写真入りのファイルは外部へ公開しない。
+
+### 実ゲームでの編成の確認
+
+開発用の Vite サーバーでは各編成のファイルが単独の GLB になっている。
+Playwright でレースを開始して一時停止させた後、視点を切り替える前に次のように照合する。
+例では `tools/look.cjs` の撮影用コピーで `SERIES=50000-isesaki` を指定した場合を示す。
+
+```js
+const check = require(path.resolve('../tools/blender/fitdata/tobu/loaded.cjs'));
+const result = await page.evaluate(check, process.env.SERIES);
+if (!result.ok) throw Error(JSON.stringify(result));
+```
+
+実行時のディレクトリは候補の frontend。旧版でも検査には候補の `loaded.cjs` を絶対パスで指定する。
+画面上の3両のモデル部分の三角形数と行先表示の発光用テクスチャを、指定したファイルと照合する。
+30000系は路線で三角形数が同じでも行先表示は異なる。描画バッファも1920×1080であることを確認する。
+確認のための再取得と混同しないよう、通常の読み込みによる当該 GLB の応答もこの照合の前に記録する。
+配信用にファイルを分割した場合の復元は別途 `trainDelivery.test.ts` が検査する。
 
 同じコース・同じ解像度の画像を比べるには、models で `python3 -B "$P/offset.py" "$D/game-final"` を実行する。
 出力先を複数指定すれば同じ切り出しで比較できる。35 mm 移動前後の輝度差（0〜255）から領域の平均差を引き、
