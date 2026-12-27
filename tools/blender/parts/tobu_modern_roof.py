@@ -217,11 +217,37 @@ def _end_cover(mm):
                    .023, seg=6, caps=(False, True))
 
 
+def _radio_80000(mm, z):
+    """81505: a pair of identical centreline posts about two metres apart.
+    Their turned-back heads, tops and spacing can be seen from both sides.
+    The mounting plates are below the sight line in both views.
+    """
+    h = roof_y(0)
+    RN.box(mm, METAL, -.092, .092, h-.01, h+.024, z-.098, z+.098, skip=('-y',))
+    for s in (-1, 1):
+        for d in (-.069, .069):
+            RN.cyl(mm, AC, (s*.068, h+.024, z+d), (s*.068, h+.034, z+d), .010, seg=6, caps=(False, True))
+    # Taper and bevel of the cap are part of its silhouette in the head-on view.
+    section = [(.064, .018), (.055, .277), (.041, .295), (-.274, .295),
+               (-.295, .286), (-.295, .244), (-.073, .233), (-.057, .219), (-.063, .018)]
+    lines = [[(x, h+y, z+d) for d, y in section] for x in (-.048, .048)]
+    for line in lines:
+        mm.face([mm.v(p) for p in line], METAL, ref=(0, h+.15, z))
+    for i in range(len(section)-1):
+        ref = (0, h+.267, z-.151) if 2 <= i <= 5 else (0, h+.15, z)
+        D.strip(mm, METAL, lines[0][i:i+2], lines[1][i:i+2], ref)
+
+
 def roof(part, kind, style='50000'):
     n0 = _tris(part)
     mm = RN._Mesh(part)
     join = {'50000': 9.36, '80000': 9.20, '90000': 9.16}[style]
-    D.edges(mm, kind, 't'+style[0]+'_roof', AC, METAL, DARK, join, .010)
+    if style == '80000':
+        # Its painted cantrail already includes the folded rain lip. There
+        # is no additional silver extrusion over the blue in either view.
+        D.joints(mm, 't8_roof', METAL, -9.683, join if kind == 'cab' else 9.683, half_width=1.15)
+    else:
+        D.edges(mm, kind, 't'+style[0]+'_roof', AC, METAL, DARK, join, .010)
     _central_ac(mm, style)
     if style == '50000':
         D.end_flashing(mm, 't5_roof', kind, .083)
@@ -239,10 +265,8 @@ def roof(part, kind, style='50000'):
             RN.cyl(mm, AC, (-0.72, roof_y(0.72) - 0.02, 8.55), (-0.72, roof_y(0.72) + 0.22, 8.55), 0.055, seg=12)
             RN.cyl(mm, DARK, (0.35, roof_y(0.35) - 0.02, 7.65), (0.35, roof_y(0.35) + 0.28, 7.65), 0.032, seg=10)
         elif style == '80000':
-            # Tobu 80000 (02.jpg / 03.jpg): sleek low-profile antenna pod + signal flare
-            ya = roof_y(0.0)
-            RN.cyl(mm, AC, (0.0, ya - 0.02, 8.15), (0.0, ya + 0.26, 8.15), 0.065, seg=14)
-            RN.cyl(mm, DARK, (-0.52, roof_y(0.52) - 0.02, 7.80), (-0.52, roof_y(0.52) + 0.24, 7.80), 0.030, seg=10)
+            for z in (7.40, 5.38):
+                _radio_80000(mm, z)
         else:
             D.radio(mm, AC, METAL, 9.06)
     else:

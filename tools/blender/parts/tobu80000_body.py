@@ -155,6 +155,9 @@ def _out(p, cz):
 
 class Body(T50.Body80000And90000):
     FACE_UV = (-2.35, 2.35, 0.94, 3.72)
+    # 81505: Future Blue continues around the cantrail right up to the
+    # break of slope. The inner edge above the visible tangent is estimated.
+    CANTRAIL = 1.15
 
     def __init__(self, kind):
         self.kind = kind
@@ -201,6 +204,10 @@ class Body(T50.Body80000And90000):
                 out = _out((cx, cy, 0.5 * (za + zb)), 0.5 * (za + zb))
                 if self.textured(cx, cy):
                     part.face_uv(pts, self.side_mat, [self.side_uv(p[2], p[1]) for p in pts], out=out, smooth=True)
+                elif cy >= EAVE and abs(cx) > self.CANTRAIL:
+                    # Use the existing solid blue of the side atlas. This
+                    # leaves the window UVs, central roof and all names intact.
+                    part.face_uv(pts, self.side_mat, [self.side_uv(0, 3.22)] * 4, out=out, smooth=True)
                 else:
                     part.face_uv(pts, self.zone(cx, cy), [(0, 0)] * 4, out=out, smooth=True)
         part.face_uv([(-HW + 0.03, BOTTOM, zs[0]), (HW - 0.03, BOTTOM, zs[0]), (HW - 0.03, BOTTOM, zs[-1]), (-HW + 0.03, BOTTOM, zs[-1])],
@@ -233,6 +240,8 @@ class Body(T50.Body80000And90000):
                 out = c - Vector((0.0, 2.0, z_end - sign * 1.0))
                 if self.textured(cx, cy) and k == 0:
                     part.face_uv(pts, self.side_mat, [self.side_uv(p[2], p[1]) for p in pts], out=out)
+                elif cy >= EAVE and abs(cx) > self.CANTRAIL and k == 0:
+                    part.face_uv(pts, self.side_mat, [self.side_uv(0, 3.22)] * 4, out=out)
                 else:
                     part.face_uv(pts, self.zone(cx, cy), [(0, 0)] * 4, out=out)
         for i in range(self.half - 1):
@@ -272,7 +281,7 @@ class Body(T50.Body80000And90000):
                 pts = [ca[k], cb[k], cb[k + 1], ca[k + 1]]
                 cy = sum(p[1] for p in pts) / 4
                 c = Vector([sum(p[j] for p in pts) / 4 for j in range(3)])
-                if k == 0 and cy > EAVE + 0.08:
+                if k == 0 and cy > EAVE + 0.08 and abs(c.x) <= self.CANTRAIL:
                     part.face_uv(pts, 't8_roof', [(0, 0)] * 4, out=c - out_c)
                     continue
                 uvs = [(u_col[i][k], pts[0][1]), (u_col[i + 1][k], pts[1][1]), (u_col[i + 1][k + 1], pts[2][1]), (u_col[i][k + 1], pts[3][1])]

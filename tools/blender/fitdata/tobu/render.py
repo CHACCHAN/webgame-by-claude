@@ -20,6 +20,8 @@ if series in ('80000', '90000') and Path(src).resolve() != kit:
     sys.path[:0] = [str(kit / 'parts'), str(kit)]
     old_body = importlib.import_module(f'tobu{series}_body')
     old_body.ROOF = old_body.CAB_ROOF = 3.68
+    if series == '80000':
+        old_body.Body.CANTRAIL = float('inf')
 
 train = runpy.run_path(str(Path(src) / f'tobu{series}.py'))
 import showcase as S

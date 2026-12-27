@@ -59,9 +59,13 @@ def edges(mm, kind, skin, ac, metal, dark, cab_join, lip):
         # Cap the folded return at the two ends.
         for z in (z0, z1):
             mm.face([mm.v((side*u, v, z)) for u, v in profile], skin, ref=(x, 3.36, 0))
+    joints(mm, skin, metal, z0, z1)
+
+
+def joints(mm, skin, metal, z0, z1, half_width=1.4):
     # Use the actual body vertices across the shoulder. A chord between widely
     # spaced samples would disappear into the round sheet.
-    xs = sorted({s*x for x, y in RN._PROFILE if y > 3.379 for s in (-1, 1)})
+    xs = sorted({s*x for x, y in RN._PROFILE if y > 3.379 and x <= half_width for s in (-1, 1)})
     y = RN.roof_profile_y
     for z, sign in ((z0, 1), (z1, -1)):
         ribbon(mm, metal, y, xs, z, z+sign*.014, .003)
