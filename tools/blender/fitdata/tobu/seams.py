@@ -74,14 +74,24 @@ def summary(diff):
     return round(100*visible.mean()), np.diff(marked).max()-1
 
 
-def comparison(old, new, output):
+def matched_poses(old, new, series, view):
+    pair = []
+    for path in (old, new):
+        data = json.loads((path/series/'edwards-dawn.json').read_text())
+        assert data['id'] == 'tobu'+series and data['cameras'][view]['fov'] == 66
+        pair.append(data['cameras'])
+    np.testing.assert_allclose(pair[0][view]['matrix'], pair[1][view]['matrix'], atol=1e-6, rtol=0)
+    return pair
+
+
+def comparison(old, new, output, vertical=None):
     """The same unfiltered crops at the same zoom. In the 90000 views
     measure both seams at their original and revised locations. Require
     a matched, locked lens on both sets. Use measure() for legacy views.
     """
     from overview import accent, labels, muted
 
-    page = Image.new('RGB', (2120, 2140), '#101820')
+    page = Image.new('RGB', (2120, 3350 if vertical else 2140), '#101820')
     label = labels(page)
     label(48, 34, '東武4系列　 /　点検蓋の継ぎ目', 43, bold=True)
     label(1200, 46, 'エドワーズ　夜明け　 /　WebGL 2　中画質　 /　4倍', 27, muted)
@@ -93,12 +103,7 @@ def comparison(old, new, output):
             '追走　中央の装置' if series == '30000' else '追走　2本の間隔を15 cmから23 cmに変更')
         label(48, y, series+'系　 /　'+title, 28, bold=True)
         joints = LIDS[series][-1] if series == '90000' else LIDS[series][-1][:1]
-        pair = []
-        for path in (old, new):
-            data = json.loads((path/series/'edwards-dawn.json').read_text())
-            assert data['id'] == 'tobu'+series and data['cameras'][view]['fov'] == 66
-            pair.append(data['cameras'])
-        np.testing.assert_allclose(pair[0][view]['matrix'], pair[1][view]['matrix'], atol=1e-6, rtol=0)
+        pair = matched_poses(old, new, series, view)
         projected = [project(series, z, view, pair[1]) for z in joints]
         u, v = np.mean(projected, axis=(0, 2)).round().astype(int)
         box = (u-124, v-43, u+124, v+43)
@@ -115,6 +120,25 @@ def comparison(old, new, output):
             label(x, y+44, name+'　 /　'+text, 26, colour)
     label(48, 2000, '1920 × 1080 の画面で、各継ぎ目の中央 68 cm に沿って明暗差が15を超える列の割合と、15以下の区間が最長何画素続くかを比較。', 25, muted)
     label(48, 2056, '上下画角66°に固定し、撮影時の行列で投影。画像は同じ範囲を4倍に拡大。照り返しや粒状感、JPEGの影響も含みます。', 25, muted)
+    if vertical:
+        label(48, 2160, '手前の点検蓋　 /　継ぎ目の下に並ぶ点', 39, bold=True)
+        label(1540, 2171, '追走　 /　同じ視点と倍率', 27, muted)
+        for i, (series, z) in enumerate(RETURNS.items()):
+            pair = matched_poses(vertical, new, series, 'chase')
+            u, v = project(series, z, 'chase', pair[1]).mean(axis=1).round().astype(int)
+            y = 2256+i*247
+            box = (u-124, v-21, u+124, v+21)
+            for j, (path, name, colour) in enumerate([(vertical, '垂直な縁', muted), (new, '傾斜を付けた縁', accent)]):
+                x = 48+j*1028
+                with Image.open(path/series/'edwards-dawn-chase.jpg') as source:
+                    assert source.size == (1920, 1080)
+                    image = np.asarray(source.convert('L'), dtype=np.float32)
+                    crop = source.crop(box).resize((992, 168), Image.Resampling.NEAREST)
+                    page.paste(crop, (x, y+47))
+                dips = return_dips(image, series, 'chase', pair[j])
+                label(x, y, f'{series}系　 /　{name}　 /　暗い点　{int((dips > 15).sum())} 列（全 {dips.size} 列）',
+                      26, colour)
+        label(48, 3265, '中央 68 cm で、継ぎ目の 2〜6 px 下に上下両隣より15階調を超えて暗い点がある列の数です。', 26, muted)
     page.save(output)
 
 
@@ -185,11 +209,14 @@ if __name__ == '__main__':
     parser.add_argument('--nominal', action='store_true', help='assume 66 degrees and zero roll')
     parser.add_argument('--returns', action='store_true', help='check the camera-side return of each fold')
     parser.add_argument('--compare', type=Path, help='save a sheet for two paths, 69b04e39 then current')
+    parser.add_argument('--vertical', type=Path, help='include the same view with vertical folds (5c681bd0)')
     args = parser.parse_args()
+    if args.vertical and not args.compare:
+        parser.error('--vertical needs --compare')
     if args.compare:
         if len(args.path) != 2 or args.returns or args.narrow or args.nominal:
             parser.error('use --compare OUTPUT.png OLD_DIR NEW_DIR')
-        comparison(*args.path, args.compare)
+        comparison(*args.path, args.compare, args.vertical)
     elif args.returns:
         if args.narrow or args.nominal:
             parser.error('use --returns with recorded 66 degree poses')
