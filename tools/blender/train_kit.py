@@ -538,6 +538,9 @@ def finalize_train(roots, rays=14):
         crease = src.verts.layers.float.get('crease_ao')
         if crease is not None:
             shadow = ao_bm.verts.layers.float.new('crease_ao')
+        panel = src.faces.layers.float.get('panel_ao')
+        if panel is not None:
+            finish = ao_bm.faces.layers.float.new('panel_ao')
         for dst, want_em in ((em_bm, True), (ao_bm, False)):
             duv = dst.loops.layers.uv.new('UVMap')
             vmap = {}
@@ -558,6 +561,8 @@ def finalize_train(roots, rays=14):
                     continue
                 nf.material_index = f.material_index
                 nf.smooth = f.smooth
+                if panel is not None and not want_em:
+                    nf[finish] = f[panel]
                 if suv is not None:
                     for l0, l1 in zip(f.loops, nf.loops):
                         l1[duv].uv = l0[suv].uv
@@ -655,6 +660,15 @@ def _write_train_ao(me, cols):
         crease.data.foreach_get('value', shade)
         me.loops.foreach_get('vertex_index', indices)
         cols[:, :3] *= 1-shade[indices, None]
+    # The two sides of a finish boundary can share all their vertices.
+    # Apply the panel finish to face corners before exporting Col.
+    panel = me.attributes.get('panel_ao')
+    if panel is not None:
+        shade = np.empty(len(me.polygons), np.float32)
+        counts = np.empty(len(me.polygons), np.int32)
+        panel.data.foreach_get('value', shade)
+        me.polygons.foreach_get('loop_total', counts)
+        cols[:, :3] *= 1-np.repeat(shade, counts)[:, None]
     attr = me.color_attributes.get('Col') or me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
     attr.data.foreach_set('color', cols.ravel())
     me.color_attributes.active_color = attr

@@ -105,6 +105,42 @@ function punchedCover(scan, fans, label, modern) {
   console.log(label, 'open slots', holes);
 }
 
+// Welded vertices join the 5 mm strips to the solid plate. The finish
+// must change at the edge, even at exactly coincident vertices. Check
+// every triangle of the thin strips, and the plate between and beyond.
+function punchedFinish(xyz, faces, colour, fans) {
+  const rgba = [];
+  for (const z of fans) {
+    let webs = 0, plate = 0, missing = 0, bleed = 0;
+    for (let i = 0; i < faces.length; i += 3) {
+      const k = 3*faces[i];
+      if (Math.abs(xyz[k]) > .40 || Math.abs(xyz[k+2]-z) > .50) continue;
+      const ids = [faces[i], faces[i+1], faces[i+2]];
+      if (ids.some(j => Math.abs(xyz[3*j]) > .40 ||
+          Math.abs(xyz[3*j+1]-(4.056-.261*(xyz[3*j]/.865)**2)) > .0018)) continue;
+      const xx = ids.map(j => xyz[3*j]), tt = ids.map(j => Math.abs(xyz[3*j+2]-z));
+      if (Math.max(...tt) > .50) continue;
+      const width = Math.max(...xx)-Math.min(...xx);
+      const start = Math.min(...tt), length = Math.max(...tt)-start;
+      const thin = Math.abs(width-.005)<.002 && length > .04 &&
+        (Math.abs(start-.017)<.002 || Math.abs(start-.284)<.002);
+      const values = ids.map(j => colour.getElement(j, rgba)[0]);
+      if (thin) {
+        webs++;
+        if (Math.max(...values) > .65) missing++;
+      } else {
+        plate++;
+        if (Math.min(...values) < .70) bleed++;
+      }
+    }
+    console.log('guard finish', z, 'webs', webs, 'missing', missing, 'plate', plate, 'bleed', bleed);
+    assert.equal(webs, 2*4*(22+15), 'thin strip triangles');
+    assert(plate > webs, 'guard plate triangles');
+    assert.equal(missing, 0, 'unshaded strip');
+    assert.equal(bleed, 0, 'strip finish on solid plate');
+  }
+}
+
 function check50000(label, centre, boxes, dark, vent, hasHatch) {
   function expect(x, y, z) {
     assert(boxes.some(([a,b,c]) =>
@@ -198,7 +234,8 @@ function profile(series, car, id) {
   const shoulder = [[], []], returns = [];
   return {
     centre,
-    surface(positions, indices, mat) {
+    surface(positions, indices, mat, colour) {
+      if (series === '80000' && mat === 'tmr_ac') punchedFinish(positions, indices, colour, fans);
       scan ??= roofScan({
         radius: { 50000: .387, 90000: .604 }[series],
         centres: fans, along: 'tu_light', across: series === '90000' ? 'tu_body' : 'tg_dark',
@@ -452,7 +489,7 @@ async function measure(path, id, candidate = false) {
           outside.get(id).push([side, up, station]);
         }
       }
-      if (candidate) profiles[i].surface(localPoints, part.getIndices().getArray(), material);
+      if (candidate) profiles[i].surface(localPoints, part.getIndices().getArray(), material, colour);
     }
   }
   if (candidate) for (const p of profiles) p.check(path);

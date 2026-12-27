@@ -368,6 +368,10 @@ def _punched_cover(mm, ac, metal, y, xs, z, radius, style):
             if not count:
                 join_rows(mm, ac, edge(x0, left), edge(x1, right), (0, 0, z))
                 return
+            # The mesh builder welds coincident vertices. A per-vertex
+            # crease here would also shade the adjacent solid panels.
+            layers = mm.bm.faces.layers.float
+            finish = layers.get('panel_ao') or layers.new('panel_ao')
             xx = [side*x0, side*x1]
             cross = right[0][0]
             ribbon(mm, ac, y, xx, z-cross, z+cross, 0)
@@ -377,7 +381,8 @@ def _punched_cover(mm, ac, metal, y, xs, z, radius, style):
                         ribbon(mm, ac, y, xx, z+end*right[i-1][1], z+end*v[0], 0)
                     points = [(xx[0], y(x0), z+end*t) for t in u]
                     points += [(xx[1], y(x1), z+end*t) for t in reversed(v)]
-                    mm.face(_fold_row(mm, points, .45), ac, ref=(0, 0, z))
+                    face = mm.face([mm.v(p) for p in points], ac, ref=(0, 0, z))
+                    face[finish] = .45
                 join_rows(mm, ac, edge(x0, left, end), edge(x1, right, end), (0, 0, z))
 
         last, previous = 0, ()
