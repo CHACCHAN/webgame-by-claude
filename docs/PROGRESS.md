@@ -5305,3 +5305,7 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - `fitdata/roofs/game.cjs --stills` で各視点の実際の上下画角、先頭車からクリップ座標までの行列、描画方式を保存するようにした。カメラが指定位置と向きに来たことを撮影前に検査。
 - three.jsの仮の車体で4視点を確認。10 cmカメラをずらすと失敗した。東武4系列の蓋の中央68 cmで、ロール0°・上下画角66°での従来の投影との差は0.00001 px未満。仮にロールを3°とすると最大23.97 px。実走の角度の値ではない。ブラウザでの照合はこれから。
+
+## 2026-12-28　Astra　屋根の比較検査の同期
+
+- `fitdata/roofs/check-review.js` を東武の車端の照合用と共通化した。JRは従来どおり2幅合計226通り。構文確認、実行前。
