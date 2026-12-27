@@ -88,3 +88,28 @@ mkdir -p "$d/people" "$d/tex" "$d/packed"
 完成した `packed/` を `frontend/public/city/shops/` と、遠景の `rooms*.webp` と `rooms.json` を `rooms_pack.py` の `PLACE` にある対応ファイルと比較する。`rooms_pack.py` は事務所8室と住宅16室の全てに十分な大きさの素材がある時だけ上階用を作る。古い作業ディレクトリに残った `rooms-upper.webp` の日付に注意する。地上店の素材だけを更新したときは `rooms_pack.py "$d" --install` の判定に従う。上階を更新しないときは以前の上階画像をそのまま使う。
 
 近景の壁・床・服は `surfaces.webp`、`surfaces-2.webp`、`people.webp` をこの順に積む。合計33層。ゲームに入れるときは3枚と `rooms.bin.gz` の組み合わせを崩さない。`src/game/city/rooms/` と `src/game/city/people/` のテストで画素数と各縮小段の層順も確かめる。[全48室](../visuals/city/rooms.jpg)・[窓越しの角度](../visuals/city/rooms-oblique.jpg)に続いて、[同じ店をゲーム内](../visuals/city/shop-people.jpg)で確かめる。正面・斜めと上階を、画質「高」と「最高」の両方で見る。最高でも圧縮形式が使えない機器では店を近くから見ても遠景画像を使う。
+
+## 第2回の実機比較を繰り返す
+
+新旧のビルドを別のループバックのポートに置き、`frontend/` で以下を実行する。ページは両方開いたまま交互に描き、通行人・車を共通の時刻から動かす。写真のために時計を固定すると、登場する途中の人が見えなくなることがある。都市の視点は `town-chase.json` の設定を使う。
+
+```sh
+URL='v38@http://127.0.0.1:4342/,candidate@http://127.0.0.1:4340/' \
+VIEWS=@../docs/realism/views/town-chase.json ONLY=kabuki,shinjukudori,tocho,kagura \
+COURSES='[["oboro-downhill",[300,1500]],["tenrou-skyline",[600]],["autobahn",[900]]]' \
+TOD=night,dawn QUALITY=high RUNNING=1 ROUNDS=8 FRAMES=14 \
+REPORT=/tmp/compare.json SNAPS=/tmp/comparison \
+../tools/gate/run.sh gpu node tools/perf-pair.cjs
+```
+
+GPUはパスごとに下位10%点と描画頻度を掛けて合計。スクリプトは各地点の全標本の中央値。両方とも地点ごとの値を平均する。JSONの `walkers` は周辺で把握している人数なので、画面内の人数と混同しない。朝は駅から離れた場所で夜の4%→55%、駅付近で30%→100%に人出の設定が変わっている。
+
+12月27日、RX 5700 XT、WebGPU、1920×1080。最初に v3.8.0 `10b71425`、次に候補 `f22bd98f` をロードしたときの初回結果。
+
+| 場所 | v3.8.0 GPU (ms) | 候補 GPU (ms) | v3.8.0 スクリプト (ms) | 候補 スクリプト (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 新宿8条件 | 5.30 | 6.59 | 6.79 | 8.48 |
+| コース8条件 | 3.46 | 4.11 | 5.94 | 7.51 |
+| 全16条件 | 4.38 | 5.35 | 6.36 | 7.99 |
+
+GPU +22.3%、スクリプト +1.63 msで、予算を超えている。32枚で車両位置や街の変化を確認した。採否には新旧の順を変えた結果も用いる。
