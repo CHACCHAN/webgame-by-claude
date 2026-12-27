@@ -44,9 +44,8 @@ function match(source, target) {
 // both ends of each unit after compression, independent of vertex order.
 function profile(series, car) {
   const centre = series === '90000' && car !== 1 ? -.80 : 0;
-  const centres = series !== '30000' ? [centre] :
-    car === 1 ? [-4.85, 0, 4.85] : [-4.86, .43, 5.06];
-  const half = { 30000: 1.355, 50000: 2.56, 80000: 2.61, 90000: 2.30 }[series];
+  const centres = series === '30000' ? [-4.95, .295, 4.945] : [centre];
+  const half = { 30000: 1.370, 50000: 2.56, 80000: 2.61, 90000: 2.30 }[series];
   const ends = centres.flatMap(z => [z-half, z+half]);
   const posts = car === 1 ? [] : series === '80000' ? [7.40, 5.38] : series === '90000' ? [6.80, 3.43] : [];
   const fans = series === '30000' ? centres.map((z, i) => z + (i === 2 ? -.642 : .642)) : {
@@ -56,10 +55,12 @@ function profile(series, car) {
   }[series];
   const hubHeight = { 30000: 3.994, 50000: 3.978, 80000: 3.993, 90000: 4.0363 }[series];
   const caps = new Set(), crests = new Set(), stations = [], tips = [], hubs = [], wells = new Map();
+  const boxes = [];
   let blue = false;
   return {
     centre,
     point(x, y, z, mat) {
+      if (series === '30000' && mat === 'tr_ac' && Math.abs(z) > 6.35) boxes.push([x,y,z]);
       if (mat.endsWith('_ac') && Math.abs(x) < .015 && y > 4.01 && Math.abs(z) < 6.45)
         stations.push(z);
       if (mat.endsWith('_ac') && Math.abs(x) < .003 && Math.abs(y-hubHeight) < .003)
@@ -101,6 +102,18 @@ function profile(series, car) {
       for (const z of posts) for (const end of [z-.274, z+.041])
         assert(tips.some(u => Math.abs(u-end) < .003), label + ' post at ' + z);
       if (series === '30000') {
+        const cover = boxes.filter(([x,y,z]) => Math.abs(Math.abs(x)-.42) < .003 &&
+          Math.abs(y-3.865) < .003 && z < -6.4);
+        if (car === 0) {
+          for (const end of [-8.64, -7.52])
+            assert(cover.some(([,,z]) => Math.abs(z-end) < .003), label + ' short box');
+        } else assert.equal(cover.length, 0, label + ' unexpected short box');
+        if (car === 1) for (const sign of [-1, 1]) {
+          // The two 60 cm junction boxes must clear the adjacent ACs.
+          for (const edge of [6.39, 6.99]) for (const x of [-.62, -.28])
+            assert(boxes.some(([a,h,z]) => Math.hypot(a-x,h-3.803,z-sign*edge) < .003),
+              label + ' junction edge ' + [x,sign*edge]);
+        }
         for (let k = -26; k <= 27; k++) assert(crests.has(k), label + ' missing rib edge ' + k);
         assert.equal(crests.size, 54, label + ' rib edges');
         for (const z of centres) for (const s of [-1, 1])

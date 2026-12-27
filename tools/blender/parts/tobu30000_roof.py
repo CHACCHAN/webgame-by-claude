@@ -4,7 +4,7 @@ antenna, the pantographs of the M1 car (モハ32600) and their gear. A part modu
 model (train_kit.Part, the game's car frame, material prefix `tr_`).
 
   add_materials(m), set_roof_profile(half)
-  roof(part, kind)            kind 'cab' (Tc: antennas) or 'middle' (M1: two pantographs); -> triangles added
+  roof(part, kind, number)    kind 'cab' (Tc: antennas) or 'middle' (M1: two pantographs); -> triangles added
   air_conditioner(part, zc, slots)   slots = direction of the perforated end
 
 Figures and sources:
@@ -13,7 +13,9 @@ Figures and sources:
 - Commons, Tobu-30000 Tojo-Line Musashi-Ranzan.jpg and Tobu-Series30000 join.jpg:
   three short independent barrels, two upright ends, three rows of staggered openings,
   a small field of holes, one grille panel and one access lid. See fitdata/tobu/measure.py.
-  Length measured on 31603. The additional overhead views of 31607 and 34415
+  Initial length measured on 31603. Both sides of 31612, 32612 and 34412
+  give the final length, stations and short end box (fitdata/tobu/stations.py).
+  The additional overhead views of 31607 and 34415
   give a half-width of about .83 m, a continuous field of longitudinal ribs,
   punched fan covers and side banks. See fitdata/tobu/overhead.py.
 - Pantograph: type not published on ja.wikipedia; the single-arm builder of roof_n1000 (Toyo Denki PT7117-A layout)
@@ -37,7 +39,7 @@ MATERIALS = [
     (METAL, '#4d5156', 0.6, 0.45),
 ]
 
-AC_LEN = 2.71
+AC_LEN = 2.74
 AC_HW = .83
 AC_TOP = 4.045
 PANTO_Z = 8.05
@@ -137,22 +139,20 @@ def air_conditioner(part, zc, slots):
     return mm.tris
 
 
-def _ribs(mm, kind, positions):
+def _ribs(mm, kind, positions, short_box):
     """Rib pitch estimated from 31607 and 34415. End the flutes at the
     hoods, radio base and HV beds. The outboard runs continue alongside them.
     """
     cut = [(zc-AC_LEN/2+.016, zc+AC_LEN/2-.016) for zc, _ in positions]
-    if kind == 'cab':
-        cut.append((-8.932, -6.47))
     for j in range(-13, 14):
         x = .078*j
         spans = [(-9.61, 9.34 if kind == 'cab' else 9.61)]
         stops = []
         if abs(x) < AC_HW:
-            stops.extend(cut[:3])
+            stops.extend(cut)
         if kind == 'cab':
-            if abs(x) < .43:
-                stops.append(cut[3])
+            if short_box and abs(x) < .43:
+                stops.append((-8.82, -7.33))
             if abs(j) <= 5:
                 stops.append((8.54, 9.5))
         elif abs(x) < .84:
@@ -171,35 +171,35 @@ def _ribs(mm, kind, positions):
                         [(u, roof_y(u)-.002, z+d) for u, _ in line], (x, 3.5, (a+b)/2))
 
 
-def cab_roof(part):
+def _short_box(part):
     mm = RN._Mesh(part)
-    # Low equipment cover behind the third AC on 31603. The far end is chamfered.
-    profile = [(-8.90, 3.665), (-8.71, 3.855), (-8.65, 3.865), (-6.52, 3.865), (-6.48, 3.665)]
+    # 31612: 1.44 m at the foot. 31603 has the long box, 34412 none.
+    profile = [(-8.80, 3.665), (-8.68, 3.855), (-8.64, 3.865),
+               (-7.52, 3.865), (-7.48, 3.855), (-7.36, 3.665)]
     D.strip(mm, AC, [(-.42, y, z) for z, y in profile], [(.42, y, z) for z, y in profile],
-            (0, 3.70, -7.7))
+            (0, 3.70, -8.08))
     for side in (-1, 1):
-        mm.face([mm.v((side*.42, y, z)) for z, y in profile], AC, ref=(0, 3.7, -7.7))
-        for z in (-8.56, -7.66, -6.77):
+        mm.face([mm.v((side*.42, y, z)) for z, y in profile], AC, ref=(0, 3.7, -8.08))
+        for z in (-8.64, -8.08, -7.52):
             RN.box(mm, METAL, *sorted((side*.417, side*.43)), 3.68, 3.745, z-.013, z+.013)
-    D.radio(mm, AC, METAL, 9.195)
-    return mm.tris
 
 
-def roof(part, kind, nose=1):
+def roof(part, kind, number):
     n = _tris(part)
     mm = RN._Mesh(part)
     D.edges(mm, kind, 'tb_roof', AC, METAL, DARK, 9.4, .012)
-    if kind == 'cab':
-        positions = ((5.06, -1), (.43, 1), (-4.86, 1))
-    else:
-        positions = ((4.85, -nose), (0, nose), (-4.85, nose))
+    # Measured in each cab's own frame. The middle car has the same
+    # off-centre unit and fan directions as 31612, even between two pantographs.
+    positions = ((4.945, -1), (.295, 1), (-4.95, 1))
     D.end_flashing(mm, 'tb_roof', kind, .066)
     D.shoulder(mm, kind, 'tb_roof', AC, METAL, 1.258, 9.4, full_brow=False)
-    _ribs(mm, kind, positions)
+    _ribs(mm, kind, positions, number == '31612')
     for zc, slots in positions:
         air_conditioner(part, zc, slots)
     if kind == 'cab':
-        cab_roof(part)
+        D.radio(mm, AC, METAL, 9.195)
+        if number == '31612':
+            _short_box(part)
     else:
         save = RN.P_SHAFT_Y, RN.P_LOWERED
         RN.P_SHAFT_Y = roof_y(0.0) + 0.215
@@ -207,7 +207,10 @@ def roof(part, kind, nose=1):
         try:
             for zc, knee in ((PANTO_Z, 1), (-PANTO_Z, -1)):
                 RN.pantograph(part, zc, height=5.0, knee=knee)
-                RN.pantograph_gear(part, zc, knee=knee, side=-1, z_end=knee * 9.75, z_mid=0.0)
+                # The standard box would be inside the outer AC. Leave the
+                # existing conduit free on its outboard side. Station estimated.
+                RN.pantograph_gear(part, zc, knee=knee, side=-1, z_end=knee * 9.75,
+                                   junction=(-1.36, .45))
         finally:
             RN.P_SHAFT_Y, RN.P_LOWERED = save
     return _tris(part) - n

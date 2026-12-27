@@ -113,7 +113,7 @@ def build_car(m, boxes, name, kind, z_offset, flip, number):
 
     gear = K.Part(f'{name}_gear')
     n = tris(gear)
-    RF.roof(gear, kind, nose=-1 if flip else 1)   # orientation of the middle car's perforated covers
+    RF.roof(gear, kind, number)
     count['roof'] = tris(gear) - n
     n = tris(gear)
     UF.underfloor(gear, kind)

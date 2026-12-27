@@ -38,7 +38,7 @@ def plane(camera, points, y):
 
 def close(series, estimate):
     """Fit the view of the covers independently of the whole-car camera.
-    Use the width estimated on the whole car. These images have no known
+    Use the width from above and longitudinal positions from the side views. These images have no known
     scale of their own. Each set of marks is in a 3:4 crop at 'width' px.
     """
     if series == '30000':
@@ -46,13 +46,13 @@ def close(series, estimate):
         # fan cross, mid seam and the front of the second unit.
         width = 650
         marks = [
-            (-.83, 3.881, 6.415, 40, 756), (.83, 3.881, 6.415, 530, 736),
-            (-.83, 3.681, 6.415, 42, 811), (.83, 3.681, 6.415, 530, 792),
-            (0, 4.045, 6.415, 285, 685), (0, 4.045, 3.705, 392, 377),
-            (-.59, 3.96, 5.88, 143, 628), (.59, 3.96, 5.88, 476, 619),
-            (0, 4.04, 4.418, 362, 427), (0, 4.04, 5.31, 331, 523),
-            (-.83, 3.881, 1.785, 273, 284), (.83, 3.881, 1.785, 577, 274),
-            (0, 4.045, 1.785, 423, 239),
+            (-.83, 3.881, 6.315, 40, 756), (.83, 3.881, 6.315, 530, 736),
+            (-.83, 3.681, 6.315, 42, 811), (.83, 3.681, 6.315, 530, 792),
+            (0, 4.045, 6.315, 285, 685), (0, 4.045, 3.575, 392, 377),
+            (-.59, 3.96, 5.78, 143, 628), (.59, 3.96, 5.78, 476, 619),
+            (0, 4.04, 4.303, 362, 427), (0, 4.04, 5.21, 331, 523),
+            (-.83, 3.881, 1.665, 273, 284), (.83, 3.881, 1.665, 577, 274),
+            (0, 4.045, 1.665, 423, 239),
         ]
     else:
         # 51001-45. Casing, fan bearings and the two centre panel seams.

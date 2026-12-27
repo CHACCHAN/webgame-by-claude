@@ -611,12 +611,13 @@ def pantograph(part, zc, height=5.0, knee=1, lowered=False):
 
 # ---------------------------------------------------------------- the gear round a pantograph
 
-def pantograph_gear(part, zc, knee=None, side=-1, z_end=None, z_mid=0.0):
+def pantograph_gear(part, zc, knee=None, side=-1, z_end=None, z_mid=0.0, *, junction=(-2.30, 0.62)):
     """
     round the pantograph at zc (same zc / knee as `pantograph`): the lightning arrester (horizontal, exposed porcelain
     on the 1st batch) beside the base, the cables from the frame, the high-voltage conduit along the roof's `side`
     (−1: −x) towards the car centre (`z_mid`, where the other pantograph's run meets it) and down into the end wall at
-    the car end, a junction box on that run.
+    the car end, a junction box on that run. The box's centre is (u from the shaft
+    towards the knee, distance from the centre line on the conduit side).
     """
     mm = _Mesh(part)
     kz = (1 if zc >= 0 else -1) if knee is None else (1 if knee >= 0 else -1)
@@ -665,9 +666,9 @@ def pantograph_gear(part, zc, knee=None, side=-1, z_end=None, z_mid=0.0):
         obox(mm, METAL, (xe, ye - 0.005, z), nrm.cross(Vector((0, 0, 1))), nrm, (0, 0, 1), 0.04, 0.03, 0.02)
         u -= 1.2
     # junction box on the run between the AC and the pantograph
-    ub = -2.30
-    xj = sd * 0.62
-    yj = roof_profile_y(0.62)
+    ub, offset = junction
+    xj = sd * offset
+    yj = roof_profile_y(offset)
     box(mm, AC, min(xj - sd * 0.17, xj + sd * 0.17), max(xj - sd * 0.17, xj + sd * 0.17), yj - 0.01, yj + 0.13,
         *sorted((zc + kz * (ub - 0.30), zc + kz * (ub + 0.30))), skip=('-y',))
     tube(mm, DARK, [P(xj + sd * 0.17, yj + 0.07, ub), P(sd * 0.95, yj + 0.05, ub - 0.05), P(xe, ye + 0.02, ub - 0.25)], 0.011, seg=6)
