@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 23:23 UTC 更新）
+### Astra の欄（12-27 23:37 UTC 更新）
 - **担当**: Astra、main v3.9.0（3efc3496）。Opus欄は統合前。既存devcontainer.json差分を保持。枝はastra/tobu-roofs（起点fcba702b）・astra/jr-roofs（428e5313）、各.claude/worktrees/の同名末尾。モデルは絵の承認待ち、mainには入れない。
 - **両枝**: tools/blender/{parts/roof_sheet.py,fitdata/roofs/}と各枝のdocs/PROGRESS.md。写真とログはmainの.devcontainer/data/review/{tobu,jr-roofs}/（Git外）。
 - **東武**: tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}・frontend/public/models/trains/tobu*.glb・docs/visuals/trains/09-tobu-roofs.jpg。
@@ -82,10 +82,10 @@ docker compose ps -a
 - **共通**: 東武ed1b40c8・JR7241ea15の12ファイル一致。game.cjsが画質・投影・読込GLBを記録、--chase-light追加（復元11件模擬確認）。比較ページの同時拡大は幅1366・390で合格。全画像確定後review-final.sh（東武240・JR226通り）。
 - **生成**: 各検証フォルダのreadonly.ymlをComposeに追加。モデルの変換はmainをro、作業枝・そのnode_modulesと検証フォルダをrw。変換前にtest ! -wで比較元を確認。
 - **最高画質**: ultra-test.stateの開発サーバーは上限3600 MiBに達して停止。事前ビルド・4コア同上限は成功（3dee98c3/に4標準編成16枚、影4096、1920×1080、1980秒、ピーク2983 MiB、WSL空き最小2283 MiB、OOM増分0）。
-- **反射**: 試作18df9e23/・3dee98c3/とc5e6b087/。追走の最高画質で天板比1.515→0.518、0.978→0.578、1.431→0.812、1.221→0.540。
-- **撮影**: c5e6b087/に中と最高16枚ずつ。brushed-medium・brushed-ultraとも画質・GLB・表示画像・投影合格。3編成のピーク2167・2844 MiB、OOM増分0。77bd0dd2に通風部の天板比。中の80000前0.571（写真0.733〜0.826）。244957deで中央右の内壁60画素は深さ84〜142 mm、奥側73画素は21〜58 mm。2a0cbd8aで下部を裏板仕上げにし6基×48点の境界を確認。
+- **反射**: 試作18df9e23/・3dee98c3/と2a0cbd8a/。追走の最高画質で天板比1.515→0.518、0.978→0.578、1.431→0.805、1.221→0.540。
+- **撮影**: 2a0cbd8a/の中・最高4系列計32枚、GLB・表示・投影・画質照合。80000は上・下の仕上げを分け、中央右の天板比が中0.571→0.721、最高0.617→0.854（写真0.733〜0.826）。暗点は中11/11→19/22。taper-stills.state。
 - **50000**: 863315e1〜5bc2ddb4で縦継ぎ目、留め具40個、ルーバー56枚。影の比は奥0.395・手前0.281（写真45は0.401・0.287）。77cc5be6〜8f75c8abで最高画質の内壁の白い反射（上113.7→49.0・下157.0→33.4）を抑えた。
-- **次の一手**: 2a0cbd8aの80000を中→最高の順に4枚ずつ撮影（taper-stills.state）、c5e6b087との見え方の比較。
+- **次の一手**: 30000天板の薄い輪を6条件で検査（chase-check.state）。80000の白い反射が下部に残るため明るさの分布も比較する。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
