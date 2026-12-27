@@ -1,6 +1,7 @@
 """Blender -t 4 -b -P render.py -- BLENDER_SOURCE_DIR SERIES OUTPUT_DIR [samples] [view ...]
 Render the same cameras against either checkout, without writing a delivery file.
 """
+import importlib
 import json
 import runpy
 import sys
@@ -11,6 +12,14 @@ from mathutils import Matrix
 
 src, series, out, *opts = sys.argv[sys.argv.index('--') + 1:]
 sys.argv = ['blender', '--']
+sys.dont_write_bytecode = True
+# The v3.9.0 files shipped the pre-d83b6a53 section for these two trains.
+# Keep that same section for both pictures even when loading the old roof script.
+kit = Path(__file__).resolve().parents[2]
+if series in ('80000', '90000') and Path(src).resolve() != kit:
+    sys.path[:0] = [str(kit / 'parts'), str(kit)]
+    importlib.import_module(f'tobu{series}_body')
+
 train = runpy.run_path(str(Path(src) / f'tobu{series}.py'))
 import showcase as S
 import train_kit as K

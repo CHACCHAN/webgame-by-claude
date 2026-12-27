@@ -70,7 +70,7 @@ SIGNS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def half_profile(amp=1.0):
-    return T50.half_profile(amp)
+    return T50.KinkiBody.half_profile(amp)
 
 
 def ring(amp=1.0):
@@ -153,7 +153,7 @@ def _out(p, cz):
     return Vector(p) - Vector((0.0, 2.0, max(-9.0, min(9.0, cz))))
 
 
-class Body(T50.Body):
+class Body(T50.KinkiBody):
     FACE_UV = (-2.35, 2.35, 0.94, 3.72)
 
     def __init__(self, kind):

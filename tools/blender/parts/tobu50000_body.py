@@ -81,8 +81,7 @@ SASH = (0.11, 0.12, 0.135)
 SIGNS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'textures', 'tobu50000')
 
 
-def _roof_geometry():
-    r = SHOULDER
+def _roof_geometry(r):
     a = HW - r
     b = EAVE - ROOF
     rr = (r * r - a * a - b * b) / (2 * b + 2 * r)
@@ -90,11 +89,11 @@ def _roof_geometry():
     return rr, theta
 
 
-def half_profile(amp=1.0):
+def half_profile(amp=1.0, *, shoulder=SHOULDER, breaks=TJ_STRIPE):
     pts = []
     for x, y in ((HW - 0.028, BOTTOM), (HW - 0.010, 1.005), (HW - 0.002, 1.035), (HW, 1.07)):
         pts.append((x, y, 1.0, 0.0))
-    ys = {SILL, DOOR_TOP, WIN[0], WIN[1], TJ_STRIPE[0], TJ_STRIPE[1], EAVE}
+    ys = {SILL, DOOR_TOP, WIN[0], WIN[1], *breaks, EAVE}
     for y in np.arange(1.12, EAVE - 0.02, 0.12):
         if all(abs(y - k) > 0.03 for k in ys):
             ys.add(float(y))
@@ -103,8 +102,8 @@ def half_profile(amp=1.0):
     g = GUTTER * amp
     for dx, dy in ((g, 0.004), (g, 0.020), (0.3 * g, 0.026)):
         pts.append((HW + dx, EAVE + dy, 1.0, 0.0))
-    r = SHOULDER
-    rr, theta = _roof_geometry()
+    r = shoulder
+    rr, theta = _roof_geometry(r)
     ns = 8
     y0 = EAVE + 0.026
     for k in range(1, ns + 1):
@@ -202,15 +201,18 @@ class Body:
         self.nose = Nose() if self.cab else None
         self.side_mat = 't5_side'
 
+    opening_layout = DOORS, BAYS, BAY_W, END_WIN
+
     def openings(self):
+        doors, bays, width, end = self.opening_layout
         out = []
-        for zd in DOORS:
+        for zd in doors:
             out.append((zd - DOOR_W / 2, zd + DOOR_W / 2, SILL, DOOR_TOP, DOOR_DEPTH, 'door'))
-        for zb in BAYS:
-            out.append((zb - BAY_W / 2, zb + BAY_W / 2, WIN[0], WIN[1], WIN_DEPTH, 'win'))
-        out.append((-END_WIN[1], -END_WIN[0], WIN[0], WIN[1], WIN_DEPTH, 'win'))
+        for zb in bays:
+            out.append((zb - width / 2, zb + width / 2, WIN[0], WIN[1], WIN_DEPTH, 'win'))
+        out.append((-end[1], -end[0], WIN[0], WIN[1], WIN_DEPTH, 'win'))
         if not self.cab:
-            out.append((END_WIN[0], END_WIN[1], WIN[0], WIN[1], WIN_DEPTH, 'win'))
+            out.append((end[0], end[1], WIN[0], WIN[1], WIN_DEPTH, 'win'))
         return out
 
     def side_uv(self, z, y):
@@ -385,6 +387,18 @@ class Body:
             for za, zb in zip(zl[:-1], zl[1:]):
                 pts = [(x1, ya, za), (x1, yb, za), (x1, yb, zb), (x1, ya, zb)]
                 part.face_uv(pts, self.side_mat, [self.side_uv(p[2], p[1]) for p in pts], smooth=False, out=(side, 0, 0))
+
+
+class KinkiBody(Body):
+    """80000 and 90000 used the section and opening grid from 23b01d11.
+    Preserve those cuts when the 50000 livery or its side panels change.
+    These are mesh boundaries, distinct from the painted window outlines.
+    """
+    opening_layout = ((-7.23, -2.41, 2.41, 7.23), (-4.82, 0., 4.82), 2.04, (8.55, 9.15))
+
+    @staticmethod
+    def half_profile(amp):
+        return half_profile(amp, shoulder=.30, breaks=(1.54, 1.66))
 
 
 def paint_side(kind, variant='tojo', w=4096, h=512):
