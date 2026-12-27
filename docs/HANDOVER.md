@@ -67,9 +67,9 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 13:23 UTC 更新）
+### Astra の欄（12-27 13:25 UTC 更新）
 - **いま**: Astra、v3.9.0（3efc3496）から astra/tobu-roofs（.claude/worktrees/tobu-roofs、起点 fcba702b）。Opus 欄は統合前。main の既存 devcontainer.json 差分は保持。
-- **押さえているもの**: 枝の tools/blender/{tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/,fitdata/roofs/{game.cjs,README.md}}、frontend/public/models/trains/tobu*.glb、docs/PROGRESS.md、main の .devcontainer/data/review/tobu/。
+- **押さえているもの**: 枝の tools/blender/{tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/,fitdata/roofs/{game.cjs,README.md}}、frontend/public/models/trains/tobu*.glb、docs/{PROGRESS.md,visuals/trains/09-tobu-roofs.jpg}、main の .devcontainer/data/review/tobu/。
 - **環境**: 空き約4.4 GiB。今回限定の了承で tools/gate/run.sh の一時コピーを 共通1枠に変更。CPU 1150 / GPU 1600 MiBから撮影実測後に CPU 3000 / GPU 3900 MiB、余白1300 に引き上げ（/tmp/tobu-gate.sh、原本は不変）。
 - **確認**: Compose 新規起動 prepare=0、db/api/web healthy、web から api:8000 と localhost:5173 の /api/health とタイトル HTML 200、DB ok、3.9.0。 Blender 5.2.3 LTS、Playwright WebGL2 SwiftShader でタイトルと東武90000系ガレージを目視（main .devcontainer/data/review/tobu/）。実GPU未確認。
 - **制作**: 元の形と写真は fitdata/tobu/README.md と ref/list.json。30000の縦リブ・十字の長穴、50000端板9/8/7段、80000の角穴、90000の4区画各8列を立体化。旧稿cd372ccdで実ゲーム16視点と比較ページ56通りを確認。撮影用コンテナ最大3909 MiB、WSL空き最小1967 MiB、swap空き0、OOM 0。
@@ -78,8 +78,8 @@ docker compose ps -a
 - **配信用**: 枝bdae02abの7編成21両。30000の端板下の切り欠き・留め具、点検蓋の桟とくぼみを追加。50000には開口の内側の返し。check.py・geometry.cjsと電車5ファイル46件合格。三角形1.345倍未満、容量1.288倍未満、1両最大28材質。灯具等の屋根帯外は最大1.857 mmの差、前面と側面の法線粒子以外の既存画像は維持。
 - **上面**: 8d3ef01c・754c5701で50000・80000・90000系の保護網の縁の裏面と格子の重なりを修正。bdae02abでroofScan.cjs、4 mm間隔で全21両6048万点の開口・裏面なし、格子の上面の差が最小3.192 mm。
 - **開口**: d64673a8・ffbe5ba1。外形で視点を求め、30000・50000の開口をそこから採寸。半径38・38.7 cm、中心まで79・148 cmを採用。奥行きは推定、詳細と出典は枝fitdata/tobu/README.md。847cdb85に写真と候補・旧版と候補の比較ページ。
-- **進行中**: 1ce41502に制作・上面の検査を記録。枝bdae02abのBlender画像を各6視点×4系列で撮影中（8サンプル）。
-- **次の一手**: 比較用のゲーム内撮影で派生の代わりに基本形が出る事故も拾えるよう、main .devcontainer/data/review/tobu/ でPlaywrightから選択中の編成のデータを照合する準備。撮影はBlenderで旧版を確認した後。
+- **撮影中**: 枝1ce41502に上面までの記録。bdae02abのBlender、各6視点×4系列を8サンプルで作成中。30000の近接・追走、50000の近接を確認。ゲーム内の編成をポリゴン数と行先表示で照合する検査を準備（未実施）。
+- **次の一手**: チェック用のコードを枝fitdata/tobu/に残す。撮影後にv3.9.0のBlenderを同条件で再撮影、写真なしの新旧比較を枝docs/visuals/trains/09-tobu-roofs.jpgに出す。ゲーム内の新旧・走行はその後。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
