@@ -1,3 +1,4 @@
+import { Relay } from '../src/realtime'
 import { afterAll, beforeEach, expect } from 'bun:test'
 import { readdir } from 'node:fs/promises'
 import { Client } from 'pg'
@@ -46,7 +47,7 @@ type Headers = Record<string, string>
 export function harness(db: Database, env: Record<string, string> = {}, request?: Services['request']) {
   const config = settings(env)
   const services: Services = {
-    db, config, request: request ?? (async () => { throw new Error('Unexpected outbound request') }),
+    db, config, relay: new Relay(config.realtime), request: request ?? (async () => { throw new Error('Unexpected outbound request') }),
   }
   const app = createApp(services)
   async function call(method: string, path: string, body?: unknown, auth: string | Headers = {}, ip = '192.0.2.1') {

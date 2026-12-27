@@ -1,3 +1,4 @@
+import type { Relay } from './realtime'
 import { createHash } from 'node:crypto'
 import type { Context, Hono, MiddlewareHandler } from 'hono'
 import type { z } from 'zod'
@@ -14,6 +15,7 @@ export type Ctx = Context<Env>
 export type Middleware = MiddlewareHandler<Env>
 export interface Services {
   db: Database
+  relay: Relay
   config: Config
   request: (url: string, init: RequestInit) => Promise<Response>
 }

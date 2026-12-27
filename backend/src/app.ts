@@ -7,6 +7,7 @@ import { ApiError, type Env, send, type Services } from './http'
 import { registerAuth } from './auth'
 import { registerPlayers } from './players'
 import { registerRuns } from './runs'
+import { registerPresence } from './presence'
 
 export function createApp(services: Services) {
   const { db, config } = services
@@ -57,5 +58,6 @@ export function createApp(services: Services) {
   registerAuth(api, services)
   registerPlayers(api, services)
   registerRuns(api, services)
+  registerPresence(api, services)
   return app.route('/api', api)
 }
