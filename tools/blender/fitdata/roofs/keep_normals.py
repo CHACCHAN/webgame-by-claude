@@ -1,0 +1,90 @@
+"""Keep v3.9.0 body normal maps on a roof-only rebuild of our trains.
+
+Run after blender-models.cjs with a baseline directory and explicit output
+GLBs. The side and face maps in body_n1000.py use a per-process noise seed.
+Read the original WebPs as-is, without decoding or recompressing the mesh.
+This is specific to the image-first, meshopt layout of our train exporter.
+"""
+import argparse
+import json
+import struct
+from pathlib import Path
+
+
+def align(n, block=8):
+    # This version of glTF-Transform pads images to 8 bytes, JSON to 4.
+    return n+(-n) % block
+
+
+def unpack(raw):
+    magic, version, size, n, kind = struct.unpack_from('<4sIII4s', raw)
+    assert (magic, version, size, kind) == (b'glTF', 2, len(raw), b'JSON')
+    doc = json.loads(raw[20:20+n])
+    data = raw[28+n:]
+    assert struct.unpack_from('<I4s', raw, 20+n) == (len(data), b'BIN\0')
+    assert doc['buffers'][0]['byteLength'] == len(data)
+    views = doc['bufferViews']
+    images = {}
+    end = 0
+    for i, image in enumerate(sorted(doc['images'], key=lambda im: im['bufferView'])):
+        assert image['bufferView'] == i and image['mimeType'] == 'image/webp'
+        view = views[i]
+        assert view['buffer'] == 0 and view.get('byteOffset', 0) == end
+        assert image['name'] not in images
+        images[image['name']] = data[end:end+view['byteLength']]
+        end += align(view['byteLength'])
+    return doc, images, data[end:]
+
+
+def restore(old, candidate):
+    _, source, _ = unpack(old)
+    doc, pictures, meshes = unpack(candidate)
+    assert pictures.keys() == source.keys()
+    changed = {name for name, value in pictures.items() if source[name] != value}
+    if not changed:
+        return candidate
+    if not all(name.endswith(('_side_nrm', '_face_nrm')) for name in changed):
+        raise ValueError(f'unexpected texture differences: {sorted(changed)}')
+
+    prefix = bytearray()
+    views = doc['bufferViews']
+    for i, name in enumerate(pictures):
+        image = source[name]
+        views[i].update(byteOffset=len(prefix), byteLength=len(image))
+        prefix.extend(image)
+        prefix.extend(bytes(align(len(image))-len(image)))
+
+    # Meshopt's fallback views address a separate, uncompressed buffer.
+    # Only the encoded payload in the first buffer moves with the images.
+    prior = doc['buffers'][0]['byteLength']-len(meshes)
+    for view in views[len(pictures):]:
+        part = view if view['buffer'] == 0 else view['extensions']['EXT_meshopt_compression']
+        assert part['buffer'] == 0 and part['byteOffset'] >= prior
+        part['byteOffset'] += len(prefix)-prior
+    n = len(prefix)+len(meshes)
+    doc['buffers'][0]['byteLength'] = n
+    desc = json.dumps(doc, separators=(',', ':'), ensure_ascii=False).encode()
+    desc = desc.ljust(align(len(desc), 4), b' ')
+    header = struct.pack('<4sIII4s', b'glTF', 2, 28+len(desc)+n, len(desc), b'JSON')
+    result = header+desc+struct.pack('<I4s', n, b'BIN\0')+prefix+meshes
+    _, final, payload = unpack(result)
+    assert source == final and payload == meshes
+    return result
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('baseline', type=Path)
+    parser.add_argument('models', nargs='+', type=Path)
+    args = parser.parse_args()
+    for path in args.models:
+        base = args.baseline/path.name
+        assert not path.samefile(base) and path.stem.startswith(('tobu', 'jr209', 'e231', 'e233'))
+        before = path.read_bytes()
+        after = restore(base.read_bytes(), before)
+        if before != after:
+            temp = path.with_suffix('.glb.tmp')
+            with temp.open('xb') as out:
+                out.write(after)
+            temp.replace(path)
+        print(path.name, 'images match baseline, geometry bytes unchanged')

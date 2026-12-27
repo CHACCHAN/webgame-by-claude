@@ -55,11 +55,9 @@ def compare(old, new):
         new_nodes, new_mats, new_tri, new_size, slots, images = read(new/file)
         assert nodes.keys() == new_nodes.keys() and mats == new_mats, file
         assert images.keys() == pictures.keys(), file
-        # body_n1000 gives the fine grain on the side and face normal maps
-        # a per-process seed. All other embedded images must be byte-identical.
+        # Run ../roofs/keep_normals.py after a fresh bake (see README).
         changed = {key for key in images if images[key] != pictures[key]}
-        prefix = {'30000': 'tb', '50000': 't5', '80000': 't8', '90000': 't9'}[name[:5]]
-        assert changed <= {prefix+'_side_nrm', prefix+'_face_nrm'}, (file, changed)
+        assert not changed, (file, changed)
         for car in ('car0', 'car1', 'car2'):
             # The compressor joins shared paint into the body, e.g. the punched
             # slots use tb_black. Its triangle count and quantisation origin
@@ -71,7 +69,7 @@ def compare(old, new):
                     assert nodes[key].get(prop) == new_nodes[key].get(prop), (key, prop)
         assert tri != new_tri and new_size <= size*1.5, file
         assert sum(new_tri.values()) <= sum(tri.values())*1.5, file
-        print(file, sum(tri.values()), sum(new_tri.values()), size, new_size, slots, sorted(changed))
+        print(file, sum(tri.values()), sum(new_tri.values()), size, new_size, slots, len(images))
 
 
 if __name__ == '__main__':

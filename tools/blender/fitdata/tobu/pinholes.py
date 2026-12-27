@@ -58,16 +58,18 @@ def lid(points):
 if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('--game', type=Path, help='Edwards shots, folder containing 80000/')
-    parser.add_argument('--motion', type=Path, help='Kirifuri shots, folder containing tobu50000-0.png')
+    parser.add_argument('--motion', type=Path, help='Kirifuri shots, folder for tobu50000 and tobu80000')
     opt = parser.parse_args()
     if opt.game:
         # |x| 0.39..0.71 m, longitudinal station ±1 m. No bolt or seam here.
         lid(spots(opt.game/'80000'/'edwards-dawn-detail.jpg',
                   [(912, 554), (953, 585), (1111, 502), (1075, 479)]))
     if opt.motion:
-        for i in range(10):
-            path = opt.motion/f'tobu50000-{i}.png'
-            if path.exists():
-                spots(path, [(821, 684), (1100, 684), (1118, 816), (802, 816)])
+        for car, mask in [
+            (50000, [(821, 684), (1100, 684), (1118, 816), (802, 816)]),
+            (80000, [(821, 662), (1099, 662), (1119, 795), (801, 795)]),
+        ]:
+            for i in range(10):
+                spots(opt.motion/f'tobu{car}-{i}.png', mask)
     if not opt.game and not opt.motion:
         parser.error('specify --motion and/or --game')
