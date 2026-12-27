@@ -8,7 +8,7 @@ import { finePicture } from './rooms/files';
 
 /** what the walls are read from (`cladding.ts`): the photographed set, or plain colour where its files are not to be had */
 export interface WallSet extends Pick<SurfaceArray, 'colour' | 'surface' | 'layers' | 'at' | 'upload' | 'dispose'> {
-  /** quality ultra: the offices and homes of the rooms' picture at twice its size (`rooms-upper.webp`: offices in the upper half, four a row, homes in the lower, eight) */
+  /** quality ultra: the offices and homes of the rooms' picture at higher resolution (`rooms-upper.webp`: offices in the upper half, four a row, homes in the lower, eight) */
   upper?: THREE.Texture | null;
 }
 

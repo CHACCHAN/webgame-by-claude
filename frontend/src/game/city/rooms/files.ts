@@ -13,6 +13,9 @@ export interface RoomFiles extends RoomFaces {
   readonly surfaces: THREE.Texture;
 }
 
+// Packed by shop_pack.py. The layer numbers in the face buffer span these sheets in order.
+export const SURFACE_SHEETS = ['surfaces', 'surfaces-2', 'people'] as const;
+
 let held: Promise<RoomFiles | null> | null = null;
 /** kept for the page's life; null where they cannot be had: the fronts then show the rooms' pictures from near, too */
 export const roomFiles = (renderer: GameRenderer): Promise<RoomFiles | null> => (held ??= load(renderer).catch((e) => (console.warn('the rooms behind the shop windows:', e), null)));
@@ -38,8 +41,10 @@ async function ask(asked: Asked): Promise<Exclude<Told, { error: string }>> {
 async function load(renderer: GameRenderer): Promise<RoomFiles | null> {
   if (!reads(renderer)) return null;
   const of = (name: string) => url(asset(`/city/shops/${name}`));
-  const { rooms, pictures: [goods, prints, surfaces] } = await ask({ rooms: of('rooms.bin.gz'), pictures: [{ urls: [of('goods.webp')], sheet: false }, { urls: [of('prints.webp')], sheet: false }, { urls: [of('surfaces.webp'), of('people.webp')], sheet: true }] });
+  const { rooms, pictures: [goods, prints, surfaces] } = await ask({ rooms: of('rooms.bin.gz'), pictures: [{ urls: [of('goods.webp')], sheet: false }, { urls: [of('prints.webp')], sheet: false }, { urls: SURFACE_SHEETS.map((name) => of(`${name}.webp`)), sheet: true }] });
   if (!rooms) return null;
+  const first = surfaces[0];
+  if (first.data.length !== first.width * first.height * rooms.surfaces.length / 2) throw new Error('the rooms: missing surface layers');
   return { rooms: rooms.rooms, faces: rooms.faces, goods: packed('goods', goods, 1, 8), prints: packed('prints', prints, 1, 8), surfaces: packed('surfaces', surfaces, rooms.surfaces.length, 4) };
 }
 
