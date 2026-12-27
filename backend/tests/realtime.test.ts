@@ -112,3 +112,36 @@ test('real sockets send presence and client packets only to peers with the verif
     await server.stop(true)
   }
 })
+
+test('the relay counts messages per socket and starts a fresh interval after a second', () => {
+  const { relay } = harness(db, env).services
+  const { websocket } = relay
+  const receive = websocket.message!
+  expect(websocket.maxPayloadLength).toBe(10_000)
+  expect(websocket.backpressureLimit).toBe(256 * 1024)
+  expect(websocket.closeOnBackpressureLimit).toBe(true)
+
+  // Test the two sides of the boundary with local peers and no network traffic.
+  const peer = () => {
+    const data = relay.connect()
+    const replies: string[] = []
+    const socket = {
+      data,
+      sendText: (text: string) => replies.push(JSON.parse(text).event),
+      close: (code: number, reason: string) => replies.push(`${code} ${reason}`),
+    } as unknown as Parameters<typeof receive>[0]
+    return { data, replies, ping: () => receive(socket, '{"event":"pusher:ping"}') }
+  }
+  const first = peer(), second = peer()
+  first.data.count = 179
+  first.ping()
+  first.ping()
+  second.ping()
+  expect(first.replies).toEqual(['pusher:pong', '1008 Message limit'])
+  expect(second.replies).toEqual(['pusher:pong'])
+  second.data.count = 180
+  second.data.window -= 1000
+  second.ping()
+  expect(second.data.count).toBe(1)
+  expect(second.replies).toEqual(['pusher:pong', 'pusher:pong'])
+})

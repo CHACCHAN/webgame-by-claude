@@ -127,7 +127,7 @@ kubectl -n touge exec deploy/touge-nocturne -- curl -fsS http://127.0.0.1:8000/a
 kubectl -n touge exec deploy/touge-nocturne -- bun -e 'const {realtime}=await (await fetch("http://127.0.0.1:8000/api/content")).json(); console.log(realtime.enabled)'
 ```
 
-公開画面でブラウザの WebSocket 接続の成立、別の参加者の入退室を確認する。`/app/` の Upgrade、Ingress とトンネルの経路、接続上限、`app.realtimeEnabled` と旧値の混在を調べる。中継と API は同じ Bun プロセスで動く。再起動は全員の接続を切る。
+公開画面でブラウザの WebSocket 接続の成立、別の参加者の入退室を確認する。`/app/` の Upgrade、Ingress とトンネルの経路、接続上限、`app.realtimeEnabled` と旧値の混在を調べる。切断コード `1008` と理由 `Message limit` が出たら、同じ接続で1秒あたり180通を超えていないか調べる。新しい [中継](../../backend/src/realtime.ts) では旧 Reverb の件数設定を参照しない。中継と API は同じ Bun プロセスで動く。再起動は全員の接続を切る。
 
 ### ケース E: バックアップ PVC から DB・AI 窓口データを復元する
 

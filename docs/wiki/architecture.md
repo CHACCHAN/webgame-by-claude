@@ -79,6 +79,7 @@ flowchart LR
 
 ### バックエンド（`backend/`）
 - [server.ts](../../backend/src/server.ts) が `Bun.serve` でリクエストを振り分ける。HTTP のルートは [app.ts](../../backend/src/app.ts)、在室通知とクライアント間の中継は [realtime.ts](../../backend/src/realtime.ts)。`rooms.ts` と `roam.ts` は PostgreSQL のトランザクションで参加や進行状態を同期する。
+- 中継は接続ごとに1秒単位で受信数を数え、同じ1秒間の181通目でその接続を閉じる。1通の上限は10,000バイト、送信待ちの上限は256 KiB。上の表にある nginx の接続数制限とは別に働く。
 - Prisma は [ゲームのスキーマ](../../backend/prisma/schema.prisma) と [実行時データ](../../backend/prisma/runtime.prisma) を使う。既存 DB は [migrate.ts](../../backend/src/migrate.ts) で構造を照合する。テストでは一時 PostgreSQL データベースを用意する。
 - バージョンは [frontend/package.json](../../frontend/package.json)、車種・コース・公開範囲は [game.ts](../../backend/config/game.ts)。画面とサーバーの一覧は Vitest で照合する。
 
