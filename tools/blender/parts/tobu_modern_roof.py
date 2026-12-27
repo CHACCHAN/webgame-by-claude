@@ -163,29 +163,14 @@ def _lid_50000(mm, y, xs, side, length):
 def _louvers_50000(mm, y, side, end):
     """The pressings of 51001 open inwards. A shallow fold runs the length
     of each blade. Pitch from 7 traces in image 45. Depth and the
-    8.5 mm dark return at the inner edge are estimated.
+    dark return at the inner edge are estimated.
     """
     for i in range(7):
         x = side*(.538+i*.038)
         for bank in range(2):
             a = end*(1.052+bank*.470)
             b = a+end*.434
-            xx = [x+side*u for u in (-.0175, .002)]
-            D.ribbon(mm, METAL, y, xx, a+end*.010, b-end*.010, .003)
-
-            def line(z, scale):
-                profile = [(-.009, .010), (-.004, .012), (.008, .009), (.019, .002)]
-                return [(x+side*u, y(x+side*u)+lift*scale, z) for u, lift in profile]
-
-            # A dark return just inside the curled lip leaves the shadow visible from above.
-            u = x-side*.009
-            D.strip(mm, METAL, [(u, y(u)+.003, t) for t in (a, b)],
-                    [(u, y(u)+.010, t) for t in (a+end*.018, b-end*.018)], (x, y(x), a))
-            ra, rb = line(a+end*.018, 1), line(b-end*.018, 1)
-            ref = (x, y(x)-.04, (a+b)/2)
-            D.strip(mm, AC, ra, rb, ref)
-            D.strip(mm, AC, line(a, .12), ra, ref)
-            D.strip(mm, AC, rb, line(b, .12), ref)
+            D.louvre_50000(mm, AC, y, x, side, a, b)
 
 
 def _banks_80000(mm, y, xs, side, length, fans):

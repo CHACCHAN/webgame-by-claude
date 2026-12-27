@@ -93,6 +93,29 @@ def longitudinal_joint(mm, ac, y, xs, x, za, zb, span=.017):
         mm.face([row[end] for row in rows], ac, ref=ref)
 
 
+def louvre_50000(mm, ac, y, centre, side, a, b):
+    """Cross-section of one inward-facing pressed louvre, 51001 image 45.
+    Carry the shaded return into the same sheet. Roll both ends down
+    into the deck, rather than leaving separate strips above it.
+    """
+    section = [(-.019, -.002, 0), (-.016, .003, .44), (-.010, .003, .90),
+               (-.009, .010, .55), (-.004, .012, .06), (.008, .009, 0),
+               (.019, -.002, 0)]
+    along = math.copysign(.018, b-a)
+    rows = []
+    for offset, h, shade in section:
+        x = centre+side*offset
+        rows.append(_fold_row(mm, [(x, y(x)+lift, z) for lift, z in
+            [(-.002, a), (h, a+along), (h, b-along), (-.002, b)]], shade))
+    for i, (r, s) in enumerate(zip(rows, rows[1:])):
+        for j in range(3):
+            # The ends of the press roll outwards. Keep the inner
+            # fold sharp where the edge turns down into the slot.
+            z = a if j == 0 else (b if j == 2 else (a+b)/2)
+            mm.face([r[j], r[j+1], s[j+1], s[j]], ac, smooth=i >= 3,
+                    ref=(centre, y(centre)-.080, z))
+
+
 def slot(mm, mat, x, y, z, w, h):
     """A short punched slot on a vertical side. w along the car, h up."""
     r = min(h*.35, w*.20)
