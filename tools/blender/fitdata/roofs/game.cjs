@@ -1,6 +1,7 @@
 // In-game inspection of the delivery roofs at 1920x1080. Run with tools/gate/run.sh gpu.
 // Fixed physics steps between samples, as in frontend/tools/train-poses.cjs.
 // node game.cjs <output directory> [--stills] [train id ...]. SWIFTSHADER=1 for software WebGL 2.
+// --reflections checks the detail view twice with the normal reflections and once without the local probe.
 // --stills uses the same four train-local camera positions as look.cjs with views.json.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -117,7 +118,33 @@ function inspectionCamera({ from, at, fov = 66, matrix: expected }) {
     g.renderer.backend.isWebGPUBackend ? 'WebGPUBackend' : g.renderer.backend.constructor.name };
 }
 
-async function stills(page, out, id, software, settings) {
+// A/B/A control at one camera. Use the exposed live control for this
+// preview only. No rendered frame can advance the race while it is paused.
+async function reflections(page, dir, software) {
+  const [, from, at] = require('./views.json').find(([name]) => name === 'detail');
+  const settings = await page.evaluate(() => window.__game.reflections.share);
+  if (settings !== 1) throw Error('Expected the normal reflection probe share');
+  const camera = {};
+  try {
+    for (const [label, share] of [['normal', 1], ['without', 0], ['restored', 1]]) {
+      await page.evaluate(value => { window.__game.reflections.share = value; }, share);
+      await page.evaluate(followCab, { from, at });
+      const pose = { from, at, matrix: camera.normal?.matrix };
+      camera[label] = await page.evaluate(inspectionCamera, pose);
+      const file = path.join(dir, 'edwards-dawn-detail-'+label+'.png');
+      await page.screenshot({ path: file, timeout: software ? 180000 : 30000 });
+      await page.evaluate(inspectionCamera, { from, at, matrix: camera[label].matrix });
+      if (await page.evaluate(() => window.__game.reflections.share) !== share)
+        throw Error('Reflection probe share changed');
+      console.log(file, 'share', share);
+    }
+  } finally {
+    await page.evaluate(value => { window.__game.reflections.share = value; }, settings);
+  }
+  return camera;
+}
+
+async function stills(page, out, id, software, settings, compare) {
   const key = id.replace(/^tobu/, '');
   const dir = path.join(out, key);
   fs.mkdirSync(dir, { recursive: true });
@@ -133,6 +160,12 @@ async function stills(page, out, id, software, settings) {
   const audit = await page.evaluate(require('./loaded.cjs'), id);
   console.log('MODEL_AUDIT', JSON.stringify(audit));
   if (!audit.ok) throw Error('Wrong train, sign or drawing buffer: '+id);
+  if (compare) {
+    const cameras = await reflections(page, dir, software);
+    fs.writeFileSync(path.join(dir, 'reflections.json'), JSON.stringify({ id, settings, cameras }, null, 2)+'\n');
+    await page.evaluate(() => { delete window.__game.chase.update; });
+    return;
+  }
   const cameras = {};
   for (const [name, from, at] of require('./views.json')) {
     await page.evaluate(followCab, { from, at });
@@ -147,11 +180,13 @@ async function stills(page, out, id, software, settings) {
 }
 
 async function run(out, ids) {
-  const freeze = ids[0] === '--stills';
+  const compare = ids[0] === '--reflections';
+  const freeze = compare || ids[0] === '--stills';
   if (freeze) ids.shift();
   const software = process.env.SWIFTSHADER === '1';
   const quality = process.env.QUALITY || 'ultra';
-  if (!out) throw Error('Usage: node game.cjs <output directory> [--stills] [train id ...]');
+  if (compare && quality !== 'ultra') throw Error('--reflections requires ultra quality');
+  if (!out) throw Error('Usage: node game.cjs <output directory> [--stills|--reflections] [train id ...]');
   if (!ids.length) ids = ['e235', 'keikyu1000'];
   if (!ids.every(id => /^[a-z][a-z0-9]+(-[a-z0-9]+)?$/.test(id))) throw Error('Expected train ids');
   fs.mkdirSync(out, { recursive: true });
@@ -227,7 +262,7 @@ async function run(out, ids) {
       const settings = await page.evaluate(inspectSettings, { quality, course: freeze ? 'edwards' : 'kirifuri-lakeside' });
       console.log('INSPECTION_SETTINGS', JSON.stringify(settings));
       if (freeze) {
-        await stills(page, out, id, software, settings);
+        await stills(page, out, id, software, settings, compare);
         continue;
       }
       const cameras = {};

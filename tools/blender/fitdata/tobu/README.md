@@ -542,6 +542,31 @@ v3.9.0と `69b04e39` を別々のViteで試した結果。7編成×4視点×新�
 30000・50000・80000・90000の順に暗点のある列は67→1、9→0、6→0、24→0。
 30000の1列は追加した中央の留め具の縁に重なる。
 
+### 30000系の近接視点での反射
+
+画角の違いと明るさの違いを分けるため、同じJSを使い、`models` だけ旧版を指したビルド用のリンク一式を用意する。
+`$D/bundle` を作った後に実行する。`$BASE` は上記と同じ旧版の `frontend/public/models/trains`。
+照合のためフロントエンド本体は両方で同じ版を使う。
+
+```bash
+mkdir "$D/stock-bundle"
+for f in "$D"/bundle/*; do
+  if [ "$(basename "$f")" != models ]; then
+    ln -s "$(realpath "$f")" "$D/stock-bundle/"
+  fi
+done
+ln -s "$(realpath "$BASE/..")" "$D/stock-bundle/models"
+for build in stock-bundle bundle; do
+  ROOF_BUNDLE="$D/$build" SWIFTSHADER=1 QUALITY=ultra \
+    node "$P/../roofs/game.cjs" "$D/probe-$build" --reflections tobu30000
+done
+python3 -B "$P/reflections.py" "$D/probe-stock-bundle" "$D/probe-bundle"
+```
+
+`reflections.py` は、先頭車の左側面で窓上の板、窓、赤帯、腰板と中央の冷房装置の側面を投影する。
+装置の側面は新旧で形が違うので、ここだけは同じ面である保証がない。輝度はPillowの8ビットグレースケール。
+平均輝度・240以上の画素の割合と、通常の設定に戻したときの最初の画像との平均絶対差を出す。
+
 ### 90000系の連結部に見える横縞
 
 上記の `joint` で中画質・夜明けの画面をPNGで記録し、固定したまま一度に一つの条件だけを変えた。
