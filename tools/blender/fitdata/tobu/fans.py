@@ -32,6 +32,22 @@ def sample(pixels, u, v):
             du*((1-dv)*pixels[j, i+1]+dv*pixels[j+1, i+1]))
 
 
+def contrast(label, read):
+    """30000 and 50000. Mean opening brightness as a fraction of adjacent lid brightness.
+    Positive z is away from the viewer. The rectangular windows avoid
+    the shaft. Only the far outer band is used by the comparison sheet.
+    """
+    for side, tag in ((1, 'far'), (-1, 'near')):
+        x = np.arange(55, 193, 2)
+        x = np.r_[-x[::-1], x]
+        plate = read(x, side*np.arange(420, 473, 2)[:, None])
+        for r, low, high in (('inner', 60, 175), ('outer', 235, 306)):
+            slots = read(x, side*np.arange(low, high, 2)[:, None])
+            print(label, tag, r, 'panel', round(plate.mean(), 1), 'grille', round(slots.mean(), 1),
+                  'ratio', round(slots.mean()/plate.mean(), 3), 'sd', round(slots.std(), 1),
+                  'above panel %', round(100*(slots>plate.mean()).mean(), 1))
+
+
 class FanView:
     """One image. Sample the curved top in mm relative to the nearest fan."""
     def __init__(self, root, series, view):

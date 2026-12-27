@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image
 
 from cameras import estimate
-from fans import FanView, sample
+from fans import FanView, contrast, sample
 from overhead import close, plane
 
 
@@ -147,22 +147,6 @@ def measure(photo):
             delta = sum(a[loc+i]-a[loc-i] for i in range(2, 10))/8
             ends.append(round(1000*z[loc[np.argmax(delta)]]))
         print('centre', u, v, 'upper left slot ends (mm)', ends)
-
-
-def contrast(label, read):
-    """Mean slot brightness as a fraction of adjacent lid brightness.
-    Positive z is away from the viewer. The rectangular windows do not
-    cross the shaft or either horizontal edge of the cover.
-    """
-    for side, tag in ((1, 'far'), (-1, 'near')):
-        x = np.arange(55, 193, 2)
-        x = np.r_[-x[::-1], x]
-        plate = read(x, side*np.arange(420, 473, 2)[:, None])
-        for r, low, high in (('inner', 60, 175), ('outer', 235, 305)):
-            slots = read(x, side*np.arange(low, high, 2)[:, None])
-            print(label, tag, r, 'panel', round(plate.mean(), 1), 'grille', round(slots.mean(), 1),
-                  'ratio', round(slots.mean()/plate.mean(), 3), 'sd', round(slots.std(), 1),
-                  'above panel %', round(100*(slots>plate.mean()).mean(), 1))
 
 
 def from_photo(photo):

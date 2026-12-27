@@ -105,11 +105,57 @@ def appearance(path):
               'median half-contrast width/pitch', round(median(widths), 3))
 
 
+def grille(photo, folders):
+    """Register the position of each grille using only the rim points.
+    Sample from the curved sheet, as in the chase view. The angles of
+    view differ, so this compares regions and not individual wires.
+    """
+    import numpy as np
+    from PIL import Image
+    from cameras import estimate
+    from fans import FanView, contrast, sample
+    from openings import EDGES
+    from overhead import close, plane
+
+    with Image.open(photo) as im:
+        assert im.size == (1200, 1600)
+        pixels = np.array(im.convert('L'), dtype=float)
+    cam = close('50000', estimate)
+    f, _, eye, axes = cam[1]
+
+    def height(x):
+        return 4.041-.166*(x/.90)**2
+
+    for index, points in enumerate(EDGES['50000']):
+        rim = plane(cam, points, height(0.))
+        for _ in range(12):
+            rim = plane(cam, points, height(rim[:, :1]))
+        x, z = rim.T
+        cx, cz, _ = np.linalg.lstsq(np.c_[2*x, 2*z, np.ones_like(x)], x*x+z*z, rcond=None)[0]
+
+        def read(x, z):
+            x, z = np.broadcast_arrays(cx+x*.001, cz-z*.001)
+            rays = (np.stack([x, height(x), z], axis=-1)-eye) @ axes.T
+            uv = [600, 800]+1.6*f*rays[..., :2]/rays[..., 2:]
+            return sample(pixels, *np.moveaxis(uv, -1, 0))
+
+        contrast('51001 fan '+str(index+1), read)
+    for path in folders:
+        for view in ('chase', 'offset'):
+            contrast(str(path)+' '+view, FanView(path, '50000', view).read)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('images', nargs='*', type=Path)
     parser.add_argument('--sensitivity', action='store_true')
+    parser.add_argument('--fan', type=Path, help='compare the two grilles in 51001-45.jpg')
+    parser.add_argument('--game', type=Path, nargs='+', help='game directories to compare with --fan')
     args = parser.parse_args()
+    if args.game and not args.fan:
+        parser.error('--game requires --fan')
+    if args.fan:
+        grille(args.fan, args.game or [])
     positions(json.loads(Path(__file__).with_name('cameras.json').read_text())['50000-cooler'])
     if args.sensitivity:
         from cameras import estimate
