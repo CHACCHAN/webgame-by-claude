@@ -42,29 +42,30 @@
 
 ## 同じ場所を再現する
 
-`frontend` で実行。プレビューは1つずつ別の端末で起動し、実際のAPIに送信しない。比較時は同じ時刻、解像度、車、天候でそろえる。経路は [追走12地点](views/town-chase.json)、[目の高さ12地点](views/town-seat.json)、[店と駅前14地点](views/street-round.json)。車の指定があるものはその場所に停車させる。
+[開発サービス](../wiki/devcontainer.md) の起動後、エディタから下の `gpu` シェルに入る。Vite とブラウザを同じコンテナで動かし、実際の API に送信しない。比較時は同じ時刻、画質、カメラ、車両で撮る。
 
 [甲州街道の追走写真](../visuals/city/koshu-views.jpg)（`koshu`）は橋上を通る。追走・目の高さとも、カメラと注視点の高さは文字列で海抜を指定した。追走用の車の4番目の値は路面の海抜（m、ここでは44.33）。指定を省くと橋下の地面（36.45 m）に車が置かれ、線路脇の壁を見上げる。旧記録のこの視点は橋上の明るさの比較には使わない。
 
 ```bash
-gate=/webgame-by-claude/tools/gate/run.sh
-"$gate" cpu npm run build
-API_PROXY=http://127.0.0.1:9 npx vite preview --host 127.0.0.1 --port 4340 --strictPort
-```
+tools/gate/run.sh cpu docker compose exec -T web bun run build
+tools/gate/run.sh gpu docker compose run --rm --build gpu bash
 
-```bash
-gate=/webgame-by-claude/tools/gate/run.sh
-export URL=http://127.0.0.1:4340/
+# gpu 内。以降はシェルを閉じるまで同じコンテナで実行
+(cd e2e && bun install --frozen-lockfile --ignore-scripts)
+cd frontend
+export API_PROXY=http://127.0.0.1:9 URL=http://127.0.0.1:4340/
+export OUT=/webgame-by-claude/.devcontainer/data/browser/round-2
+mkdir -p "$OUT"
+bun run preview --host 127.0.0.1 --port 4340 --strictPort &
+# preview の起動を確認してから実行
 export VIEWS=@../docs/realism/views/town-chase.json
-TOD=night,rain,dawn "$gate" gpu node tools/city-look.cjs /tmp/town-views
-mkdir -p /tmp/race-check
-WEBGPU=1 OUT=/tmp/race-check "$gate" gpu node tools/gpu-errors.cjs
-QUERY='?webgl=1' "$gate" gpu node tools/gpu-errors.cjs
-PLACES=garage,oboro-downhill,shinjuku TOD=night,rain,dawn "$gate" gpu node tools/shader-branches.cjs
-"$gate" gpu node tools/refresh-check.cjs
-QUALITY=high "$gate" gpu node tools/refresh-check.cjs
-QUERY='?webgl=1' QUALITY=high "$gate" gpu node tools/refresh-check.cjs
-URL=before@http://127.0.0.1:4342/,after@http://127.0.0.1:4340/ TOD=night QUALITY=high "$gate" gpu node tools/perf-pair.cjs
+TOD=night,rain,dawn node tools/city-look.cjs "$OUT/town-views"
+WEBGPU=1 node tools/gpu-errors.cjs
+QUERY='?webgl=1' node tools/gpu-errors.cjs
+PLACES=garage,oboro-downhill,shinjuku TOD=night,rain,dawn node tools/shader-branches.cjs
+node tools/refresh-check.cjs
+QUALITY=high node tools/refresh-check.cjs
+QUERY='?webgl=1' QUALITY=high node tools/refresh-check.cjs
 ```
 
 `gpu-errors.cjs` はガレージからコースへの往復を調べる。街は別に `city-look.cjs` で撮り、コースはレース中の画像を目で見る。走行中の揺れ、再入場時のリソース解放、最高画質で使えるテクスチャ数にも注意する。夜の明るさ0.5、夜のコントラスト1.15、晴れた夜の霞0.002、太陽と月の倍率2.5、塗装に映る街灯の強さ2・上限2はオーナー指定。
@@ -74,15 +75,17 @@ URL=before@http://127.0.0.1:4342/,after@http://127.0.0.1:4340/ TOD=night QUALITY
 歩行者と店舗用人物の形・服装・画像の座標は一組で扱う。作業ディレクトリには絶対パスを使う。新しいディレクトリから始める場合は全室を計算する。既存の計算結果がある時に限り、変更した室だけを `--only` で指定できる。服装だけが変わった時も `tools/blender/city/rooms_people.py` の `WHERE` にある部屋は近景用・遠景用の双方を作る。
 
 ```bash
+tools/gate/run.sh cpu docker compose run --rm --build models bash
+# models 内
 set -e
-gate=/webgame-by-claude/tools/gate/run.sh
-d=$(mktemp -d)
+cd /webgame-by-claude
+d=$(mktemp -d "$PWD/.devcontainer/data/browser/rooms-XXXXXXXX")
 mkdir -p "$d/people" "$d/tex" "$d/packed"
-(cd frontend && "$gate" cpu npx tsx tools/city/room-people.ts "$d/people")
-"$gate" cpu python3 tools/blender/city/room_people.py "$d/people" "$d/tex"
-"$gate" cpu /opt/blender/blender -b -t 3 --python-exit-code 1 -P tools/blender/city/shop_models.py -- --out "$d" --samples 128
-"$gate" cpu python3 tools/blender/city/shop_pack.py "$d" "$d/packed"
-"$gate" cpu /opt/blender/blender -b -t 3 --python-exit-code 1 -P tools/blender/city/interiors.py -- --out "$d" --samples 28
+(cd frontend && bun tools/city/room-people.ts "$d/people")
+python3 tools/blender/city/room_people.py "$d/people" "$d/tex"
+/opt/blender/blender -b -t 3 --python-exit-code 1 -P tools/blender/city/shop_models.py -- --out "$d" --samples 128
+python3 tools/blender/city/shop_pack.py "$d" "$d/packed"
+/opt/blender/blender -b -t 3 --python-exit-code 1 -P tools/blender/city/interiors.py -- --out "$d" --samples 28
 ```
 
 完成した `packed/` を `frontend/public/city/shops/` と、遠景の `rooms*.webp` と `rooms.json` を `rooms_pack.py` の `PLACE` にある対応ファイルと比較する。`rooms_pack.py` は事務所8室と住宅16室の全てに十分な大きさの素材がある時だけ上階用を作る。古い作業ディレクトリに残った `rooms-upper.webp` の日付に注意する。地上店の素材だけを更新したときは `rooms_pack.py "$d" --install` の判定に従う。上階を更新しないときは以前の上階画像をそのまま使う。
@@ -91,15 +94,15 @@ mkdir -p "$d/people" "$d/tex" "$d/packed"
 
 ## 第2回の実機比較を繰り返す
 
-新旧のビルドを別のループバックのポートに置き、`frontend/` で以下を実行する。ページは両方開いたまま交互に描き、通行人・車を共通の時刻から動かす。写真のために時計を固定すると、登場する途中の人が見えなくなることがある。都市の視点は `town-chase.json` の設定を使う。
+前述の `gpu` シェルで候補の preview を起動する。旧ビルドも同じコンテナから見えるディレクトリに用意し、例えば `bun run preview --outDir ../.devcontainer/data/browser/before --host 127.0.0.1 --port 4342 --strictPort &` で別ポートに置く。`frontend/` で以下を実行する。ページは両方開いたまま交互に描き、通行人・車を共通の時刻から動かす。写真のために時計を固定すると、登場する途中の人が見えなくなることがある。都市の視点は `town-chase.json` の設定を使う。
 
 ```sh
 URL='v38@http://127.0.0.1:4342/,candidate@http://127.0.0.1:4340/' \
 VIEWS=@../docs/realism/views/town-chase.json ONLY=kabuki,shinjukudori,tocho,kagura \
 COURSES='[["oboro-downhill",[300,1500]],["tenrou-skyline",[600]],["autobahn",[900]]]' \
 TOD=night,dawn QUALITY=high RUNNING=1 ROUNDS=8 FRAMES=14 \
-REPORT=/tmp/compare.json SNAPS=/tmp/comparison \
-../tools/gate/run.sh gpu node tools/perf-pair.cjs
+REPORT="$OUT/compare.json" SNAPS="$OUT/comparison" \
+node tools/perf-pair.cjs
 ```
 
 GPUはパスごとに下位10%点と描画頻度を掛けて合計。スクリプトは各地点の全標本の中央値。両方とも地点ごとの値を平均する。JSONの `walkers` は周辺で把握している人数なので、画面内の人数と混同しない。朝は駅から離れた場所で夜の4%→55%、駅付近で30%→100%に人出の設定が変わっている。

@@ -5086,3 +5086,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - 実 GPU 用コンテナの Python に Pillow がなく、既存の shots.cjs が最後の一覧生成まで走れないことを確認。Dockerfile の任意の browser 段に python3-pil を移し、models でもそのまま使う。エディタ、開発用ゲーム、本番には追加しない。
 - 新しい browser ターゲットを Compose からビルドして Image と ImageDraw の読み込み成功。全プロファイルのマウントが bind と確認。実行中の db・api・web・gpu と prepare も docker inspect で bind だけ。全5コースの実行は次。
+
+## 2026-12-27　Astra　作業ツリーの分離と最高画質の再検査
+
+- 親のエディタから別ツリーを動かす場合のホスト側 bind パス・プロジェクト名・公開ポートの分離と、実機比較や店舗用人物の生成を専用コンテナで行う手順を記載。関連 Markdown のローカルリンク128件で参照先を確認。
+- 高速道修正後は全 Vitest 273ファイル2,117件合格。WebGPU 高のガレージ→レース→別コース往復はエラー・警告0。最高画質の固定撮影では画面処理 RTT の2本で別の Tint 失敗を検出したため調査を続ける。

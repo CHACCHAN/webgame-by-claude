@@ -75,6 +75,24 @@ docker compose exec -T db pg_dump -U touge -d touge -Fc > "$backup" &&
 3. 空の DB は初期マイグレーションから作る。旧版では最終の街のマイグレーションと実際のゲームテーブルの構造を照合する。一致する場合だけ [既存スキーマを適用済みとして登録](https://www.prisma.io/docs/orm/prisma-migrate/workflows/baselining) し、以降の移行を実行する。比較結果の SQL は実行しない。旧管理テーブルも残す。中途半端な場合は自動処理を止めるので、`api` のログ、旧移行の完了状況、バックアップを確認する。`migrate reset` や `db push` での上書きは行わない。
 4. 既定のゴーストはタイムが変わった分だけ更新する。外部認証とモデル接続は任意。設定名は [backend/.env.example](../../backend/.env.example) に記載。既存の `backend/.env` を引き継ぐときは意図しない外部接続がないか確認する。
 
+### エディタ内の別ワークツリーを動かす場合
+
+親のエディタでは `TOUGE_WORKSPACE_HOST` が親を指す。子の作業ツリーに移ったら、その端末のサブシェルで対象のホストパスとプロジェクト名を分ける。親の DB とポートは共有しない。次は `.claude/worktrees/example` が存在する場合の例。別ツリー自体を Dev Containers で開いた場合、ホストパスへの追記は不要。
+
+```bash
+(
+  set -e
+  cd /webgame-by-claude/.claude/worktrees/example
+  export TOUGE_WORKSPACE_HOST="$TOUGE_WORKSPACE_HOST/.claude/worktrees/example"
+  export COMPOSE_PROJECT_NAME=touge-example
+  export DEV_VITE_PORT=45174 DEV_API_PORT=48011 DEV_PREVIEW_PORT=44175
+  tools/gate/run.sh cpu docker compose up -d --build --wait
+  docker compose ps
+  # このサブシェルの中で検証し、終了時は同じ設定で止める
+  docker compose down
+)
+```
+
 ## 4. 検証
 
 ルートから実行する。Bun と Prisma は [Bun 用の CLI](https://www.prisma.io/docs/guides/runtimes/bun) を含めゲームのイメージ内で動かす。`tools/gate/run.sh` は同時に走る重い処理を制限する。
