@@ -5220,3 +5220,10 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
   制作物の形状は通常のもの、今回の環境では重い処理を直列化した。
 - 派生3編成の追走と標準4編成の連結部も新旧で目視。横縞は旧版にもあった。走行中の明暗差と急曲線は別途確認。
   実GPU・実時間の性能は未計測。
+
+## 2026-12-28　Astra　走行画像の保存待ちを調整
+
+- 東武30000系を霧降湖の夜明け、中画質・WebGL 2、SwiftShaderで 1,920×1,080 の走行開始まで確認。
+  最初の `page.screenshot` がフォント読込後に既定の30秒でタイムアウト。OOM kill は0件。
+- `fitdata/roofs/game.cjs` でソフトウェア描画の保存待ちを180秒に延長。構文は確認、再試行中。
+  解像度、画質、実GPU用の時間制限を維持した。
