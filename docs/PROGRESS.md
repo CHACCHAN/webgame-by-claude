@@ -5081,3 +5081,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - 一つ前の版では全 Vitest 273ファイル2,114件と 31 E2E が通ったが、高画質の `gpu-errors.cjs` で別コースへ移るときに `road` の Tint 失敗が1件。ヘッドライトの再帰反射で使うアトラスの `.xyz.y` をブラウザの生成 WGSL から確認した。
 - 太陽光だけの検査にゲームの BeamLight を加え、峠と高速道を画質4段階で検査。修正前は高速道で4件失敗、緑の成分を同じサンプルから直接読む変更後はアトラスを1回だけ読むことも含め合格。型検査・関連12件・Vite 成功。Chromium 153 の標準 WebGPU で高速道を再走しパイプライン・コンソールエラー0。全体検査は次。
+
+## 2026-12-27　Astra　検証画像を検証コンテナだけでまとめる
+
+- 実 GPU 用コンテナの Python に Pillow がなく、既存の shots.cjs が最後の一覧生成まで走れないことを確認。Dockerfile の任意の browser 段に python3-pil を移し、models でもそのまま使う。エディタ、開発用ゲーム、本番には追加しない。
+- 新しい browser ターゲットを Compose からビルドして Image と ImageDraw の読み込み成功。全プロファイルのマウントが bind と確認。実行中の db・api・web・gpu と prepare も docker inspect で bind だけ。全5コースの実行は次。

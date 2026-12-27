@@ -264,7 +264,7 @@ for course, runs in by.items():
     sheet.save(os.path.join(out, 'sheets', course + '.webp'), quality=82)
     print('sheet', course, sheet.size)
 `;
-  // the first Python that has PIL (the devcontainer's python3 on the PATH has none; /usr/bin/python3 has)
+  // Use the browser container's Pillow, or an explicit Python with PIL for standalone use.
   const python = process.env.PYTHON || ['python3', '/usr/bin/python3'].find((p) => { try { execFileSync(p, ['-c', 'import PIL']); return true; } catch { return false; } }) || 'python3';
   console.log(execFileSync(python, ['-c', py, OUT], { encoding: 'utf8' }));
   console.log(`saved to ${OUT}`);

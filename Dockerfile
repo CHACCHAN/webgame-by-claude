@@ -19,7 +19,7 @@ COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 COPY docker/certs/ /usr/local/share/ca-certificates/extra/
 RUN update-ca-certificates && apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      fonts-noto-cjk mesa-vulkan-drivers libvulkan1 libgl1-mesa-dri curl \
+      fonts-noto-cjk mesa-vulkan-drivers libvulkan1 libgl1-mesa-dri curl python3-pil \
  && rm -rf /var/lib/apt/lists/*
 COPY --chmod=755 docker/dev/check-game.sh /usr/local/bin/check-game
 WORKDIR /webgame-by-claude
@@ -30,7 +30,7 @@ CMD ["check-game"]
 FROM browser AS models
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      xz-utils python3 python3-pil python3-numpy python3-opencv ffmpeg git \
+      xz-utils python3 python3-numpy python3-opencv ffmpeg git \
       libglu1-mesa libegl-mesa0 libxkbcommon0 libsm6 libice6 libgomp1 fonts-noto-cjk-extra \
  && rm -rf /var/lib/apt/lists/*
 # Check the published release digest before unpacking Blender.
