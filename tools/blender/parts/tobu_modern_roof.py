@@ -6,6 +6,7 @@ import math
 
 import roof_n1000 as RN
 import tobu_roof_details as D
+import tobu50000_roof as V
 
 AC = 'tmr_ac'
 DARK = 'tmr_dark'
@@ -51,18 +52,7 @@ CASES = {'50000': (.90, 2.63, 4.050, .166),
 def _side(mm, style, s, w, length, top, base):
     x = s*w
     for end in (-1, 1):
-        if style == '50000':
-            # 51003, and the close side view of car 3: tall bank at the end,
-            # then three shorter rows and a small rectangular inspection plate.
-            for j in range(2):
-                for i in range(6):
-                    D.slot(mm, DARK, x+s*.003, top-.027-i*.029, end*(length-.058-.085*j), .067, .015)
-            for j in range(10):
-                for i in range(3):
-                    D.slot(mm, DARK, x+s*.003, top-.03-i*.029, end*(1.92-j*.100), .070, .016)
-            RN.box(mm, AC, *sorted((x, x+s*.009)), base+.012, base+.116,
-                   *sorted((end*.39, end*.60)), skip=('-x' if s > 0 else '+x',))
-        elif style == '80000':
+        if style == '80000':
             for i in range(4):
                 for j in range(21-i%2):
                     z = .79 + (j+.5*(i%2))*.080
@@ -76,8 +66,8 @@ def _side(mm, style, s, w, length, top, base):
                 for j in range(28-i%2):
                     z = .34 + (j+.5*(i%2))*.071
                     D.slot(mm, DARK, x+s*.003, top-.023-i*.0175, z, .048, .011)
-        catch = {'50000': .425, '80000': .625, '90000': .115}[style]
-        for a in (catch, length-(.215 if style == '50000' else .071)):
+        catch = {'80000': .625, '90000': .115}[style]
+        for a in (catch, length-.071):
             z = end*a
             RN.box(mm, METAL, *sorted((x, x+s*.003)), base, top, z-.004, z+.004)
             for h in (base+.037, top-.022):
@@ -246,10 +236,14 @@ def _central_ac(mm, style):
         D.shell(mm, METAL, lambda x: roof_y(x)+.045, xs[1:-1], -length+.04, length-.04, base-.05)
     for s in (-1, 1):
         x = s*w
-        D.strip(mm, AC, [(x, h, -length) for h in (base, y(w))],
-                [(x, h, length) for h in (base, y(w))], (0, base, 0))
+        if style == '50000':
+            V.casing(mm, (AC, METAL, DARK), s, w, length, base, y(w))
+        else:
+            D.strip(mm, AC, [(x, h, -length) for h in (base, y(w))],
+                    [(x, h, length) for h in (base, y(w))], (0, base, 0))
         RN.box(mm, AC, *sorted((x-s*.028, x+s*.014)), base, base+.021, -length, length)
-        _side(mm, style, s, w, length, y(w), base)
+        if style != '50000':
+            _side(mm, style, s, w, length, y(w), base)
         z = s*length
         if style == '50000':
             _end_50000(mm, xs, y, z)
@@ -303,46 +297,6 @@ def _central_ac(mm, style):
                 _louvers_50000(mm, y, side, math.copysign(1, z))
     if style != '80000':
         D.ribbon(mm, AC, y, middle, start, length, 0)
-
-
-def _ventilator(mm, z):
-    """Twin-bank ventilator on the early 50050 cars, as on 51001."""
-    xs, y = D.barrel(.61, 3.991, .045)
-    base = roof_y(.61)-.01
-    D.shell(mm, AC, y, xs, z-.415, z+.415, base)
-    for end in (-1, 1):
-        a = z+end*.425
-        for x in (-.46, -.23, 0, .23, .46):
-            RN.cyl(mm, METAL, (x, base+.048, a-end*.012), (x, base+.048, a),
-                   .012, seg=8, caps=(False, True))
-        for x in (-.27, 0, .27):
-            RN.box(mm, METAL, x-.013, x+.013, 3.914, 3.952, *sorted((a-end*.015, a+end*.028)))
-        RN.cyl(mm, AC, (-.27, 3.938, a+end*.024), (.27, 3.938, a+end*.024), .009, seg=8)
-    for side in (-1, 1):
-        x = side*.61
-        for dz in (-.186, .186):
-            for i in range(6):
-                h = y(.61)-.045-(5-i)*.044
-                D.slot(mm, DARK, x+side*.003, h, z+dz, .32, .021)
-                RN.box(mm, AC, *sorted((x, x+side*.023)), h+.006, h+.014, z+dz-.16, z+dz+.16)
-
-
-def _end_cover(mm):
-    """Low cover and mounting flange on 51001, viewed from the gangway."""
-    foot = roof_y(.48)+.015
-    z0, z1 = -9.20, -7.73
-    profile = [(-.44, foot), (-.338, 3.775), (-.316, 3.784), (0, 3.797),
-               (.316, 3.784), (.338, 3.775), (.44, foot)]
-    lines = [[(x, h, z) for x, h in profile] for z in (z0, z1)]
-    D.strip(mm, AC, *lines, (0, 3.68, -8.46))
-    for line in lines:
-        mm.face([mm.v(p) for p in line], AC, ref=(0, 3.68, -8.46))
-    RN.box(mm, METAL, -.42, .42, foot-.043, foot, z0+.024, z1-.024)
-    RN.box(mm, AC, -.51, .51, foot-.009, foot+.005, z0, z1)
-    for s in (-1, 1):
-        for z in (-9.09, -8.46, -7.84):
-            RN.cyl(mm, METAL, (s*.47, foot, z), (s*.47, foot+.030, z),
-                   .023, seg=6, caps=(False, True))
 
 
 def _aerial_80000(mm, h, z):
@@ -476,9 +430,9 @@ def roof(part, kind, style='50000', number=None):
         # The 51007 and 51092 sets have no roof ventilator. Only the
         # 51xxx cab carries the low end cover, even when it trails (TJ).
         if number in ('51051', '52051', '50051'):
-            _ventilator(mm, -4.73 if kind == 'cab' else -4.48)
+            V.ventilator(mm, (AC, METAL, DARK), -4.73 if kind == 'cab' else -4.48)
         if number in ('51007', '51051', '51092'):
-            _end_cover(mm)
+            V.end_cover(mm, (AC, METAL, DARK))
 
     if kind == 'cab':
         if style == '90000':

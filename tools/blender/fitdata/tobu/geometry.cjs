@@ -86,6 +86,55 @@ function punchedCover(scan, fans, label, modern) {
   console.log(label, 'open slots', holes);
 }
 
+function check50000(label, centre, boxes, dark, vent, hasHatch) {
+  function expect(x, y, z) {
+    assert(boxes.some(([a,b,c]) =>
+      Math.max(Math.abs(a-x), Math.abs(b-y), Math.abs(c-z)) < .0025),
+    label+' ventilator or hatch at '+[x,y,z]);
+  }
+  // Identify the enclosure by its slope, the ten pressed blades per
+  // side and both ends of its crown. No such crown on the two later sets.
+  const peaks = boxes.filter(([x,y,z]) => Math.abs(x)<.003 && Math.abs(y-4.04)<.003 && z > -5.3);
+  assert.equal(peaks.length !== 0, !!vent, label+' emergency ventilator');
+  const covers = boxes.filter(([,y,z]) => Math.abs(y-3.865)<.003 && z < -7.7);
+  assert.equal(covers.length !== 0, hasHatch, label+' end hatch');
+  for (const side of [-1,1]) {
+    if (vent) {
+      for (const end of [-1,1]) {
+        const z = vent+end*.415;
+        expect(0, 4.040, z);
+        expect(side*.590, 3.930, z);
+        expect(side*.505, 3.620, z);
+        for (let j=0; j<5; j++) {
+          const h = 3.686+.048*j;
+          const w = .505+.085*(h-3.620)/.310+.009;
+          for (const edge of [.022,.362]) expect(side*w, h, vent+end*edge);
+        }
+      }
+    }
+    if (hasHatch) for (const end of [-1,1]) {
+      expect(side*.500, 3.631, -8.465+end*.735);
+      expect(side*.335, 3.865, -8.465+end*.548);
+      expect(side*.313, 3.865, -8.465+end*.570);
+    }
+
+    // The casing is 900 mm from the centreline. All the dark floors
+    // must be 12 mm inside it, with separate groups of one and eight.
+    const panel = dark.filter(([x,,z]) => Math.abs(side*x-.888)<.0025 && Math.abs(z-centre)<2.61);
+    assert.equal(panel.length, 78*4, label+' side apertures on '+side);
+    const positions = [1.065, ...Array.from({ length:8 }, (_,i) => 1.230+.090*i), 2.487, 2.572];
+    for (const end of [-1,1]) for (const p of positions) {
+      const levels = p>2 ? 6 : 3;
+      for (let j=0; j<levels; j++) {
+        const h = 3.875-(levels===3 ? .052 : .031)-.029*j;
+        const corners = panel.filter(([,y,z]) => Math.abs(Math.abs(y-h)-.005)<.0025 &&
+          Math.abs(Math.abs(z-centre-end*p)-.030)<.0025);
+        assert.equal(corners.length, 4, label+' side recess '+[side,end,p,h]);
+      }
+    }
+  }
+}
+
 function checkMesh90000(z, samples, label) {
   function point(x, y, u, material) {
     assert(samples.some(([a,b,c,m]) => m===material && Math.max(
@@ -159,7 +208,7 @@ function profile(series, car, id) {
           Math.abs(x) < .4 && fans.some(t => Math.abs(t-z) < .022)) brace.push([x,y,z,mat]);
       if (series === '50000' && mat === 'tg_dark' && Math.abs(x) < .003 && Math.abs(y-4.047) < .003)
         rims.push([x,y,z]);
-      if (series === '50000' && mat === 'tmr_ac' && z < -3.8 && Math.abs(x) < .003) boxes.push([x,y,z]);
+      if (series === '50000' && mat === 'tmr_ac' && z < -3.8 && Math.abs(x) < .65) boxes.push([x,y,z]);
       if (mat.endsWith('_ac') && Math.abs(x) < .015 && y > 4.01 && Math.abs(z) < 6.45)
         stations.push(z);
       if (mat.endsWith('_ac') && Math.abs(x) < .003 && Math.abs(y-hubHeight) < .003)
@@ -261,16 +310,8 @@ function profile(series, car, id) {
           bank(s, z, -1.31, 1.31, .4685, .060, [18,18,12,12], x => 4.039-.158*(x/.83)**2-.017);
       }
       if (series === '50000') {
-        const vent = car === 1 ? -4.48 : -4.73;
-        for (const [y, ends, present] of [
-          [3.991, [vent-.415, vent+.415], id === '50000-isesaki'],
-          [3.797, [-9.20, -7.73], car === (tj ? 2 : 0)],
-        ]) {
-          const found = boxes.filter(([,h]) => Math.abs(y-h) < .003);
-          if (present) for (const end of ends)
-            assert(found.some(([,,z]) => Math.abs(z-end) < .003), label + ' cover at ' + end);
-          else assert.equal(found.length, 0, label + ' unexpected roof box at height ' + y);
-        }
+        const vent = id === '50000-isesaki' ? (car === 1 ? -4.48 : -4.73) : null;
+        check50000(label, centre, boxes, dark, vent, car === (tj ? 2 : 0));
         // The vertical end plates have chamfered slots, 13 mm back from
         // either face. Each polygon has eight vertices on its dark floor.
         for (const side of [-1, 1]) for (const end of [-1, 1]) {
