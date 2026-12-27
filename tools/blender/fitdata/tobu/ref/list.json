@@ -11,6 +11,18 @@
   },
   {
     "series": 50000,
+    "file": "57054.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Tobu57054-Side.jpg",
+    "credit": "The RW place, 57054の側面。非常換気装置の位置・開口の測定のみ。"
+  },
+  {
+    "series": 50000,
+    "file": "50052.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Tobu-Series50050-50052.jpg",
+    "credit": "MaedaAkihiko, 2021-07-25. 低い視点で屋根上が見えず、照合に使わず。"
+  },
+  {
+    "series": 50000,
     "file": "50000-24.jpg",
     "source": "https://commons.wikimedia.org/wiki/File:Tobu-50000-Car3.jpg"
   },
