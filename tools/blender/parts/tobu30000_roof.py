@@ -98,9 +98,8 @@ def air_conditioner(part, zc, slots):
     seam = 1.215
     fan_z = zc + slots*.790
     mid = xs[6:-6]
-    D.ribbon(mm, AC, y, mid, z0, fan_z-mid[-1], 0)
+    D.punched_panel(mm, AC, y, mid, fan_z, .380, z0, zc+slots*(seam-AC_LEN/2), z1)
     D.fan(mm, (AC, METAL, DARK), y, xs, fan_z, .380, '30000')
-    D.ribbon(mm, AC, y, mid, fan_z+mid[-1], z1, 0)
     for end in (z0, z1):
         _end_plate(mm, xs, y, zc, end)
 
@@ -141,7 +140,8 @@ def air_conditioner(part, zc, slots):
             rows = [(1.514+j*.064+(j//6)*.008, 1.560+(k-1)*.064+((k-1)//6)*.008)
                     for j, k in sections]
             columns.append((a, a+.045, rows))
-        D.perforated(mm, (AC, METAL, DARK), y, xs[-7:], s, columns, seam, AC_LEN, z, .017)
+        D.perforated(mm, (AC, METAL, DARK), y, xs[-7:], s, columns, seam, AC_LEN, z, .017,
+                     [AC_LEN/2+.790+u for u in (-mid[-1], mid[-1])])
         # The two handles sit below the lid. Each bar bridges a narrow
         # recess towards its inboard edge. Keep the space below the bar open.
         D.perforated(mm, (AC, AC, METAL), y, xs[-7:], s,

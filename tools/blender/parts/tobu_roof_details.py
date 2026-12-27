@@ -5,6 +5,7 @@ aluminium shoulders. Their body models already include the drip lip at 3.34 m.
 import math
 
 import roof_n1000 as RN
+from roof_sheet import join_rows
 
 
 def strip(mm, mat, lo, hi, ref):
@@ -104,7 +105,7 @@ def recess(mm, edge, dark, rim, bottom, back):
         mm.face([mm.v(p) for p in quad], edge, ref=ref)
 
 
-def perforated(mm, mats, y, xs, side, columns, low, high, z, depth):
+def perforated(mm, mats, y, xs, side, columns, low, high, z, depth, adjacent=()):
     """Skin and through-cuts over one shoulder. Each column may have a different
     sequence of openings. z maps increasing panel distances to the car frame.
     """
@@ -114,10 +115,26 @@ def perforated(mm, mats, y, xs, side, columns, low, high, z, depth):
         xx = [side*x for x in subspan(xs, a, b)]
         ribbon(mm, cover, y, xx, z(start), z(end), 0)
 
+    # Keep each intervening strip continuous with every mouth on either
+    # side. A single long quad here left black pinholes halfway across
+    # 81505's lid in the game, in line with the columns of holes.
+    breaks = {xs[0]: adjacent}
+    for left, right, rows in columns:
+        breaks[left] = breaks[right] = [u for row in rows for u in row]
+
+    def between(a, b):
+        previous = None
+        for x in subspan(xs, a, b):
+            u = side*x
+            row = [(t, mm.v((u, y(u), z(t)))) for t in [low, *breaks.get(x, ()), high]]
+            if previous:
+                join_rows(mm, cover, previous, row, (0, 0, z(low)))
+            previous = row
+
     prev = xs[0]
     for left, right, rows in columns:
         assert prev < left < right < xs[-1]
-        sheet(prev, left, low, high)
+        between(prev, left)
         prev = right
         last = low
         for start, end in rows:
@@ -134,7 +151,7 @@ def perforated(mm, mats, y, xs, side, columns, low, high, z, depth):
             bottom = [(x, y(x)-depth, t) for x, t in inside]
             recess(mm, edge, dark, rim, bottom, (0, 2, 0))
         sheet(left, right, last, high)
-    sheet(prev, xs[-1], low, high)
+    between(prev, xs[-1])
 
 
 def shoulder(mm, kind, skin, ac, metal, x, join, *, full_brow):
@@ -215,18 +232,47 @@ def end_flashing(mm, mat, kind, height, half_width=1.4):
         ribbon(mm, mat, y, xs, s*9.686, s*9.705, height)
 
 
+def _punches(radius):
+    cross, web = .013, .004
+    pitch = (radius-cross)/16
+    for i in range(16):
+        a = cross+i*pitch
+        b = a+pitch-web
+        yield a, b, math.sqrt(radius*radius-((a+b)/2)**2)
+
+
+def punched_panel(mm, ac, y, xs, z, radius, start, seam, end):
+    """Join the flat parts of 31607's lid to the stepped ends of its slots.
+    Share the cross-cut at the access panel seam with both shoulders.
+    """
+    half = xs[-1]
+    stops = [radius]+[x for a, b, _ in _punches(radius) for x in (a, b)]
+    cuts = sorted(side*x for side in (-1, 1) for x in stops)
+    for lo, hi in [(start, z-half), (z+half, end)]:
+        near, far = (hi, lo) if hi < z else (lo, hi)
+        if lo < seam < hi:
+            ribbon(mm, ac, y, xs, seam, far, 0)
+            far = seam
+        for a, b in zip(xs, xs[1:]):
+            full = [(x, mm.v((x, y(x), near))) for x in subspan(cuts, a, b)]
+            ends = [(x, mm.v((x, y(x), far))) for x in (a, b)]
+            join_rows(mm, ac, full, ends, (0, 0, z))
+
+
 def _punched_cover(mm, ac, metal, y, xs, z, radius):
     """31607, photo 51. The circle is the outline of two banks of stamped
     slots in a single sheet. The ends of the slots form steps, with no rim.
     """
-    half, cross = xs[-1], .013
-    pitch, web = (radius-cross)/16, .004
-    ribbon(mm, ac, y, [-cross, 0, cross], z-half, z+half, 0)
+    half = xs[-1]
     for side in (-1, 1):
-        for i in range(16):
-            a = cross+i*pitch
-            b = a+pitch-web
-            span = math.sqrt(radius*radius-((a+b)/2)**2)
+        def web_edge(x, span=None):
+            ends = [-half, half] if span is None else [-half, -span, -.011, .011, span, half]
+            return [(u, mm.v((side*x, y(x), z+u))) for u in ends]
+
+        prior = web_edge(0)
+        for a, b, span in _punches(radius):
+            join_rows(mm, ac, prior, web_edge(a, span), (0, 0, z))
+            prior = web_edge(b, span)
             xx = [side*x for x in subspan(xs, a, b)]
             ribbon(mm, ac, y, xx, z-.011, z+.011, 0)
             for end in (-1, 1):
@@ -241,7 +287,7 @@ def _punched_cover(mm, ac, metal, y, xs, z, radius):
                     strip(mm, metal, [(x, y(x), t) for x in xx],
                           [(x, y(x)-.004, t) for x in xx],
                           (0, y(0), 2*t-(t0+t1)/2))
-            ribbon(mm, ac, y, [side*b, side*(a+pitch)], z-half, z+half, 0)
+        join_rows(mm, ac, prior, web_edge(radius), (0, 0, z))
         ribbon(mm, ac, y, [side*x for x in subspan(xs, radius, half)], z-half, z+half, 0)
 
 

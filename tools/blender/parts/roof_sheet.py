@@ -47,3 +47,25 @@ def gutter(mm, mat, sx, x, y, z0, z1):
                ((-.023, -.004), (-.012, .014), (.009, .006), (.012, .021),
                 (.021, .022), (.024, -.013), (.009, -.025))]
     strip(mm, mat, section, z0, z1, (sx * (x + .011), y - .008), caps=True)
+
+
+def join_rows(mm, mat, a, b, inside, smooth=False):
+    """Bridge two ordered rows of (station, vertex) on a ruled sheet.
+
+    A long edge beside several short ones can show pinholes when endpoints
+    snap to the pixel grid. Keep every station on its own side of the strip,
+    including the two ends of each punch. Advance the side with the nearer
+    interval midpoint so neither end of a long span gets the whole fan.
+    """
+    i = j = 0
+    while i+1 < len(a) or j+1 < len(b):
+        u = a[i][0]+a[i+1][0] if i+1 < len(a) else float('inf')
+        v = b[j][0]+b[j+1][0] if j+1 < len(b) else float('inf')
+        face = [b[j][1], a[i][1]]
+        if u <= v+1e-7:
+            i += 1
+            face.append(a[i][1])
+        if v <= u+1e-7:
+            j += 1
+            face.append(b[j][1])
+        mm.face(face, mat, ref=inside, smooth=smooth)

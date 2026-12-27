@@ -176,7 +176,7 @@ def _louvers_50000(mm, y, side, end):
             D.strip(mm, AC, rb, line(b, .12), ref)
 
 
-def _banks_80000(mm, y, xs, side, length):
+def _banks_80000(mm, y, xs, side, length, fans):
     """83504 and 83505: four rows of six short openings on each shoulder,
     with a wide unbroken centre panel. Cut these through the outer sheet.
     The depth of the recess and bevels are estimates.
@@ -184,7 +184,8 @@ def _banks_80000(mm, y, xs, side, length):
     rows = [(1.306+i*.257, 1.506+i*.257) for i in range(4)]
     rows = [(-b, -a) for a, b in reversed(rows)] + rows
     cols = [(.464+i*.041, .489+i*.041, rows) for i in range(6)]
-    D.perforated(mm, (AC, METAL, DARK), y, xs[-7:], side, cols, -length, length, lambda z: z, .019)
+    D.perforated(mm, (AC, METAL, DARK), y, xs[-7:], side, cols, -length, length, lambda z: z, .019,
+                 [z+u for z in fans for u in xs[6:-6]])
     for end in (-1, 1):
         # Narrow rows round the fold beside the large punched holes.
         for x in (.808, .840):
@@ -205,7 +206,8 @@ def _banks_90000(mm, y, xs, side, length, fan):
     for i in range(8):
         x = .647+i*.0385
         cols.append((x-.011, x+.011, rows))
-    D.perforated(mm, (AC, METAL, DARK), y, xs[-5:], side, cols, -length, length, lambda z: z, .015)
+    D.perforated(mm, (AC, METAL, DARK), y, xs[-5:], side, cols, -length, length, lambda z: z, .015,
+                 [fan+u for u in xs[4:-4]])
     for left, _, _ in cols:
         x = side*(left-.004)
         for a, b in rows:
@@ -272,11 +274,13 @@ def _central_ac(mm, style):
             D.ribbon(mm, METAL, y, xx, -.058, .058, .004)
             D.ribbon(mm, AC, y, xx, -.036, .016, .013)
         if style == '80000':
-            _banks_80000(mm, y, xs, s, length)
+            _banks_80000(mm, y, xs, s, length, fans)
         elif style == '90000':
             _banks_90000(mm, y, xs, s, length, fans[0])
         else:
-            D.ribbon(mm, AC, y, xs[:5] if s < 0 else xs[-5:], -length, length, 0)
+            # Match the two well perimeters at the inner edge.
+            D.perforated(mm, (AC, METAL, DARK), y, xs[-5:], s, [], -length, length, lambda z: z, 0,
+                         [z+u for z in fans for u in xs[4:-4]])
     middle = xs[6:-6] if style == '80000' else xs[4:-4]
     span = middle[-1]
     start = -length
