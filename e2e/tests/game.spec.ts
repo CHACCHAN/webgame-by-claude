@@ -145,7 +145,7 @@ test('a click during a screen wipe acts at once', async ({ page }) => {
   await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 });
 });
 
-test('ranking shows the seeded CPU drivers from the Laravel API', async ({ page }) => {
+test('ranking shows the seeded CPU drivers from the Hono API', async ({ page }) => {
   await prepare(page);
   await page.goto('/');
   await waitForTitle(page);

@@ -5039,3 +5039,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - PHP-FPM と旧中継を削除し nginx :8000 からローカルの Bun に HTTP と WebSocket を集約。React と PostgreSQL 用 Prisma Client を別段で構築。コピー元を限定し、最初の試作で混入した旧 vendor、storage、tests、環境ファイルと PHP 本体が配布物に入らないことを確認した。旧ソケット鍵の読み取り、窓口・音声・バックアップの場所、単一プロセスの中継を維持。
 - 型検査と 6 件 94 検査。外部接続のない Docker ネットワークで UID/GID 33、権限追加なし、PostgreSQL 16 に空から移行 2 件、ゴースト 31 件。nginx のトップ・/up・API・各モデル・街・ライセンス・WS 往復、停止コード 0、再起動時の鍵維持とシード変更 0、DB と模擬窓口のバックアップを確認。外部モデルの取得、実 DB 変更、公開・デプロイなし。
+
+## 2026-12-27　Astra　必要時だけ使う開発ツール
+
+- Compose の e2e、gpu、models は通常の up から除外。ブラウザ試験はループバックだけの Bun API と毎回異なる PostgreSQL DB を使う。成果物は .devcontainer/data/browser。Playwright 専用イメージに Node と Chromium、models に従来の Blender 5.2.3 と Python 画像処理・ffmpeg を配置。通常の開発にこれらは不要。
+- イメージをビルド。GPU のみ /dev/dri を渡し、RX 5700 XT の WebGL 2 と WebGPU を UID 1000 で確認。公式チェックサム一致、Blender の Python、PIL、NumPy、OpenCV、ffmpeg、glTF-Transform を起動した。初回の 31 件の E2E は進行中で、Chromium 153 で道路の WGSL エラーを発見。修正・再試験は別記。

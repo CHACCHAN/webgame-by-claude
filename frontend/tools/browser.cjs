@@ -1,6 +1,5 @@
-// Shared by the local capture and measurement tools. A feature image can
-// have the CLI and its matched browser before the devcontainer's postCreate
-// symlink exists. Resolve the installed revision without downloading one.
+// The browser and modelling images supply Chromium. PW_MODULE points at the matching frozen E2E install.
+// The fallbacks also support a Playwright install outside Compose, without downloading anything.
 const { existsSync } = require('node:fs');
 const path = require('node:path');
 

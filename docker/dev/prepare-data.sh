@@ -9,7 +9,7 @@ if [ -s postgres/PG_VERSION ] && [ "$(cat postgres/PG_VERSION)" != 16 ]; then
     echo 'Expected PostgreSQL 16. Back up and upgrade the cluster before using this stack.' >&2
     exit 1
 fi
-for dir in secrets api-modules web-modules e2e-modules bun-cache generated dist desk tts; do
+for dir in secrets api-modules web-modules e2e-modules bun-cache generated dist desk tts browser; do
     if [ -L "$dir" ]; then echo "Unexpected symlink in data directory: $dir" >&2; exit 1; fi
     mkdir -p "$dir"
     chown "$DEV_UID:$DEV_GID" "$dir"

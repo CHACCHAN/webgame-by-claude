@@ -23,6 +23,20 @@ x-database: &database
   DB_USERNAME: touge
   DB_PASSWORD_FILE: /webgame-by-claude/.devcontainer/data/secrets/db-password
 
+x-browser: &browser
+  <<: *dev
+  profiles: ["checks"]
+  build: { context: ., target: browser }
+  image: ${COMPOSE_PROJECT_NAME:-touge-nocturne}-browser
+  working_dir: /webgame-by-claude
+  shm_size: 2gb
+  depends_on:
+    db: { condition: service_healthy }
+  environment: &browser-env
+    <<: *database
+    APP_ENV: testing
+    PW_MODULE: /webgame-by-claude/e2e/node_modules/playwright
+
 services:
   prepare:
     <<: *dev
@@ -87,3 +101,26 @@ services:
       interval: 5s
       timeout: 4s
       retries: 30
+
+  # Invoked explicitly with docker compose run. The normal dev stack needs no GPU or browser.
+  e2e:
+    <<: *browser
+  gpu:
+    <<: *browser
+    devices:
+      - /dev/dri:/dev/dri
+    group_add: ["${VIDEO_GID:-44}", "${RENDER_GID:-990}"]
+    environment:
+      <<: *browser-env
+      E2E_GPU: "1"
+  models:
+    <<: *dev
+    profiles: ["models"]
+    build: { context: ., target: models }
+    image: ${COMPOSE_PROJECT_NAME:-touge-nocturne}-models
+    working_dir: /webgame-by-claude/frontend
+    depends_on:
+      prepare: { condition: service_completed_successfully }
+    shm_size: 2gb
+    environment:
+      PW_MODULE: /webgame-by-claude/e2e/node_modules/playwright

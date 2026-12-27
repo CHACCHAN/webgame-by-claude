@@ -13,6 +13,34 @@ ENV BUN_INSTALL_CACHE_DIR=/var/cache/bun
 USER bun
 CMD ["bun", "--version"]
 
+# Optional tooling. Playwright supplies Node and its matching Chromium only here.
+FROM mcr.microsoft.com/playwright:v1.63.0-noble AS browser
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
+COPY docker/certs/ /usr/local/share/ca-certificates/extra/
+RUN update-ca-certificates && apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      fonts-noto-cjk mesa-vulkan-drivers libvulkan1 libgl1-mesa-dri curl \
+ && rm -rf /var/lib/apt/lists/*
+COPY --chmod=755 docker/dev/check-game.sh /usr/local/bin/check-game
+WORKDIR /webgame-by-claude
+ENV HOME=/tmp BUN_INSTALL_CACHE_DIR=/var/cache/bun CHECKPOINT_DISABLE=1 PRISMA_HIDE_UPDATE_MESSAGE=true
+CMD ["check-game"]
+
+# Optional authoring toolchain for the existing x86-64 modelling workstation.
+FROM browser AS models
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      xz-utils python3 python3-pil python3-numpy python3-opencv ffmpeg git \
+      libglu1-mesa libegl-mesa0 libxkbcommon0 libsm6 libice6 libgomp1 fonts-noto-cjk-extra \
+ && rm -rf /var/lib/apt/lists/*
+# Check the published release digest before unpacking Blender.
+RUN curl --retry 3 -fsSL https://download.blender.org/release/Blender5.2/blender-5.2.3-linux-x64.tar.xz -o /tmp/blender.tar.xz \
+ && echo "78486c018b4443efe5e75ab54c290ed8c15abafd249b862c2c9ce2530a918eec  /tmp/blender.tar.xz" | sha256sum -c - \
+ && mkdir /opt/blender && tar -xJf /tmp/blender.tar.xz --strip-components=1 -C /opt/blender \
+ && rm /tmp/blender.tar.xz && ln -s /opt/blender/blender /usr/local/bin/blender
+ENV BLENDER=/opt/blender/blender OPENBLAS_NUM_THREADS=2 OMP_NUM_THREADS=2
+CMD ["blender", "--version"]
+
 FROM bun AS frontend-build
 WORKDIR /build/frontend
 COPY frontend/package.json frontend/bun.lock ./
