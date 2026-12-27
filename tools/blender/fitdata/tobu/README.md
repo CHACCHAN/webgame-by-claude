@@ -198,6 +198,9 @@ for n in 30000 50000 80000 90000; do
   SWIFTSHADER=1 node ../tools/blender/fitdata/roofs/game.cjs "$D/motion" "tobu$n" || exit 1
 done
 cp ../tools/blender/fitdata/tobu/review.html "$D/"
+# models でゲーム画面だけの比較一覧と各形式の走行シートを生成
+python3 -B ../tools/blender/fitdata/tobu/overview.py "$D" "$D/game-comparison.jpg" --game
+python3 -B ../tools/blender/fitdata/roofs/motion.py "$D/motion" tobu30000 tobu50000 tobu80000 tobu90000
 ```
 
 出力先で `review.html` をブラウザで開く。サーバーは不要。系列を選び、「新旧のモデル」で境界線を動かすと
