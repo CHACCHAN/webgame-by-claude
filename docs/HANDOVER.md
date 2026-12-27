@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 19:46 UTC 更新）
+### Astra の欄（12-27 19:50 UTC 更新）
 - **担当**: Astra、main v3.9.0（3efc3496）。Opus欄は統合前。既存devcontainer.json差分を保持。枝はastra/tobu-roofs（起点fcba702b）・astra/jr-roofs（428e5313）、各.claude/worktrees/の同名末尾。モデルは絵の承認待ち、mainには入れない。
 - **両枝**: tools/blender/parts/roof_sheet.py・fitdata/roofs/{game.cjs,loaded.cjs,README.md,views.json,motion.py,review.html,check-review.js,surface.cjs,keep_normals.py}、各枝のdocs/PROGRESS.md。写真とログはmainの.devcontainer/data/review/{tobu,jr-roofs}/（Git外）。
 - **東武**: tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}・frontend/public/models/trains/tobu*.glb・docs/visuals/trains/09-tobu-roofs.jpg。
@@ -84,7 +84,8 @@ docker compose ps -a
 - **50000の続き**: 8680a0c3、fitdata/tobu/ventilator.py。写真46・47計37点、換気装置の上幅1176／下1012 mm、独立した45で位置ずれを除いたRMS 7.68→3.17 px。57054の側面で2区画各5段、冷房装置側板は1列と8列。 4eb7cfccでparts/tobu50000_roof.py、共通側板は片側78個の実開口、50050の傾斜と羽根、51xxxの金具と低いカバー。単体で開口・羽根・裾の欠落を検出。44fee267で換気装置・カバー・側面の照合を追加。 5c681bd0で9両1404穴と3両60枚の羽根が圧縮後合格。
 - **蓋の縁**: 4e9b51afで追走と横35 mmは先頭車20本ずつ全列確認。副線の暗点は30000の留め具1列のみ。近接で30000・80000の各1本は端の照合に背景も入る。
 - **30000実写**: f6cea560、punches.pyで31607の写真51。留め具3個×2列は横間隔483.4〜487.5 mm。34断面で陰の半値幅26.9 mm、10断面で端からの距離46.6 mm（高さ4 mmと仮定）。 f2f73ef5で留め具と幅を合わせ、最高点と曲面を計算、90000は陰を稜線まで延長。
-- **次の一手**: fixed-middle.stateで読み取り専用の69b04e39/trainsを標準4編成で撮影。80000のファンに移動で太い縞が見えた。offset.pyで比較し、guard80000.pyとtobu_roof_details.pyで実写の明暗と5 mm幅の桟を検討。
+- **80000**: 8c6c7ca8、guard80000.pyで83505の通風部と天板の輝度比。後側の実写0.611〜0.648、網の69b04e39は0.432、4e9b51afの長穴で0.516。横35 mmの差の5×5平均RMSは12.36。
+- **次の一手**: fixed-middle.stateで中間版を撮影中。80000完。parts/tobu_roof_details.pyで奥の板だけを試しに内壁と同仕上げにし、80000を単独出力して画素を比較する。開口と桟の寸法は維持。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
