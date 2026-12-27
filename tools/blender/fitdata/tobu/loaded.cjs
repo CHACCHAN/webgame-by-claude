@@ -6,13 +6,20 @@ module.exports = async function loaded(key) {
   if (!/^(30000(-isesaki)?|50000(-isesaki|-tj)?|80000|90000)$/.test(key)) throw Error('Unexpected train id');
   const g = window.__game;
   const cars = g.player.visual.rig.train.cars;
-  let drawn = 0, sign;
+  let drawn = 0, shadow = 0, sign;
   for (const [i, car] of cars.entries()) {
     const piece = car.getObjectByName('car' + i);
     if (!piece) throw Error('car' + i + ' missing');
     piece.traverse(o => {
       if (!o.isMesh) return;
-      drawn += (o.geometry.index || o.geometry.attributes.position).count / 3;
+      const triangles = (o.geometry.index || o.geometry.attributes.position).count / 3;
+      // addShadowHulls attaches a shadow-only mesh to the same car. Its
+      // geometry can duplicate every triangle in the visible GLB.
+      if (o.userData.shadowHull) {
+        shadow += triangles;
+        return;
+      }
+      drawn += triangles;
       if (o.material.name.endsWith('_led')) sign = o.material.emissiveMap.image;
     });
   }
@@ -47,5 +54,5 @@ module.exports = async function loaded(key) {
   const car = g.player.sim.spec.id;
   const ok = cars.length===3 && car==='tobu'+key.split('-')[0] && expected===drawn &&
     sign.width===w && sign.height===h && diff===0 && width===1920 && height===1080;
-  return { key, car, expected, drawn, led:[w,h], differentChannels:diff, width, height, ok };
+  return { key, car, expected, drawn, shadow, led:[w,h], differentChannels:diff, width, height, ok };
 };
