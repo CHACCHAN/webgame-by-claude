@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { WebGPURenderer, WGSLNodeBuilder } from 'three/webgpu';
+import { describe, expect, it, vi } from 'vitest';
 import { runBeforeScene } from '../../render/beforeScene';
 import type { GameRenderer } from '../../render/RenderHost';
 import { RoomsView } from './RoomsView';
@@ -34,5 +35,30 @@ describe('the rooms near the eye', () => {
     expect(held.size).toBe(0);
     runBeforeScene(renderer, camera, scene);
     expect(drawn.length).toBe(1);
+  });
+
+  it('projects vertices from the face buffer without asking for a missing position attribute', () => {
+    const t = new THREE.Texture(), surfaces = new THREE.DataArrayTexture(), { renderer, drawn } = stub();
+    const view = new RoomsView({ faces: new Uint32Array(WORDS), rooms: new Map(), goods: t, prints: new THREE.Texture(), surfaces }, new THREE.Texture());
+    const camera = new THREE.PerspectiveCamera(), target = new THREE.RenderTarget(32, 16);
+    const warnings = vi.spyOn(console, 'warn');
+    try {
+      runBeforeScene(renderer, camera, target);
+      const mesh = drawn[0].children[0] as THREE.Mesh;
+      expect(mesh.geometry.getAttribute('position')).toBeUndefined();
+      const gpu = new WebGPURenderer({ canvas: { width: 1, height: 1 } as HTMLCanvasElement });
+      gpu.hasFeature = () => false;
+      gpu.getRenderTarget = () => target as never;
+      const builder = new WGSLNodeBuilder(mesh, gpu) as WGSLNodeBuilder & { context: { material: THREE.Material }; build(): void; vertexShader: string };
+      Object.assign(builder, { scene: drawn[0], camera, getUniformBufferLimit: () => 65536 });
+      builder.context.material = mesh.material as THREE.Material;
+      builder.build();
+      expect(builder.vertexShader).toMatch(/@builtin\(\s*vertex_index\s*\)/);
+      expect(warnings.mock.calls.flat().join(' ')).not.toContain('not found on geometry');
+    } finally {
+      warnings.mockRestore();
+      view.dispose();
+      target.dispose();
+    }
   });
 });

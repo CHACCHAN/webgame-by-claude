@@ -38,11 +38,12 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
     if (seen.has(k)) return;
     seen.add(k), console.error(kind, t.slice(0, 1500)), (process.exitCode = 1);
   };
+  require('./asset-errors.cjs')(page, (t) => say('ASSET', t));
   page.on('pageerror', (e) => say('PAGE ERROR', e.stack || e.message));
   page.on('console', (m) => {
     const t = m.text();
     if (/net::ERR_FAILED|Failed to load resource/.test(t)) return;
-    if (m.type() === 'error' || /validation|invalid|pipeline creation failed|THREE\.(TSL|WebGPU)/i.test(t)) say(m.type(), t);
+    if (m.type() === 'error' || /validation|invalid|pipeline creation failed|THREE\.(TSL|WebGPU|AttributeNode)|draw with an index count of 0/i.test(t)) say(m.type(), t);
     else if (m.type() === 'warning') console.warn(t.slice(0, 300));
   });
   const tods = (process.env.TOD || 'night').split(',');
@@ -98,6 +99,7 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
       const file = path.join(OUT, `${tod}-${label}.jpg`);
       await page.screenshot({ path: file, type: 'jpeg', quality: 88 });
       console.log(tod, label, JSON.stringify(info));
+      if (info.errors) say('CITY STREAM', info.errors);
       if (PASSES) await passes(page);
       for (const [x, y] of PICK) console.log(`  at ${x},${y}:`, (await page.evaluate(pick, [(x / W) * 2 - 1, 1 - (y / H) * 2])).map((h) => `\n    ${h}`).join(''));
       for (const [name, js] of TRY) {

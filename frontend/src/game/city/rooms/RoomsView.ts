@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial, StorageBufferAttribute } from 'three/webgpu';
 import {
-  Discard, Fn, If, Loop, abs, clamp, dFdx, dFdy, dot, exp, exp2, float, floor, int, ivec2, max, min, mix, modelViewMatrix, pow, reflect, renderGroup, screenCoordinate, select, sin, smoothstep, step, storage, texture, textureLoad, uint, uniform, uniformArray,
+  Discard, Fn, If, Loop, abs, cameraProjectionMatrix, clamp, dFdx, dFdy, dot, exp, exp2, float, floor, int, ivec2, max, min, mix, modelViewMatrix, pow, reflect, renderGroup, screenCoordinate, select, sin, smoothstep, step, storage, texture, textureLoad, uint, uniform, uniformArray,
   varyingProperty, vec2, vec3, vec4, vertexIndex,
 } from 'three/tsl';
 import { beforeScene } from '../../render/beforeScene';
@@ -261,7 +261,9 @@ function roomMaterial(faces: StorageBufferAttribute, files: RoomFiles, pictures:
   const mat = new MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false });
   mat.name = 'rooms';
   const words: N = (storage(faces, 'uint', faces.count) as N).toReadOnly();
-  mat.positionNode = Fn(() => {
+  // The face buffer supplies every vertex. The default vertex stage would read a
+  // position attribute before applying positionNode, but this geometry has none.
+  mat.vertexNode = Fn(() => {
     const face: N = uint(vertexIndex).div(uint(6)).toVar(), i: N = int(uint(vertexIndex).mod(uint(6))).toVar(), c: N = uint(select(i.lessThan(int(3)), i, select(i.equal(int(3)), int(0), i.sub(int(2))))).toVar();
     // which room: the last whose faces begin before this one
     const s: N = uint(0).toVar(), from: N = float(0).toVar(), f: N = float(face).add(0.5).toVar();
@@ -303,8 +305,9 @@ function roomMaterial(faces: StorageBufferAttribute, files: RoomFiles, pictures:
     const W: N = A.xyz.add(vec3(B.x, 0, B.y).mul(Q.x)).add(vec3(0, Q.y, 0)).add(vec3(B.y, 0, B.x.negate()).mul(Q.z)).toVar();
     // (whom and what the shop's dice do not have there is no larger than a point)
     If(group.greaterThan(uint(0)).and(E.shiftRight(group.add(uint(4))).bitAnd(uint(1)).equal(uint(0))), () => void W.assign(A.xyz));
-    atV.assign(vec4(Q, (modelViewMatrix as N).mul(vec4(W, 1)).z.negate()));
-    return W;
+    const view: N = (modelViewMatrix as N).mul(vec4(W, 1)).toVar();
+    atV.assign(vec4(Q, view.z.negate()));
+    return (cameraProjectionMatrix as N).mul(view);
   })() as never;
   mat.fragmentNode = Fn(() => {
     const uv: N = uvV.xy.toVar(), dx: N = vec2(0, 0).toVar(), dy: N = vec2(0, 0).toVar();
