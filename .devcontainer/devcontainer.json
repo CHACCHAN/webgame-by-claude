@@ -8,8 +8,20 @@
     "ghcr.io/chacchan/devcontainer-features/agents:latest": {
       "blender": true,
       "blenderVersion": "5.2.3"
+    },
+    "ghcr.io/devcontainers-extra/features/apt-packages:1": {
+      "packages": "mesa-vulkan-drivers,vulkan-tools,mesa-utils"
     }
   },
+  "runArgs": [
+    "--device=/dev/dri:/dev/dri",
+    "--device=/dev/kfd:/dev/kfd",
+    "--group-add=video",
+    "--group-add=990",
+    "--shm-size=2gb",
+    "--security-opt=seccomp=unconfined",
+    "--security-opt=apparmor=unconfined"
+  ],
   "workspaceFolder": "/${localWorkspaceFolderBasename}",
   "workspaceMount": "source=${localWorkspaceFolder},target=/${localWorkspaceFolderBasename},type=bind,consistency=cached",
   "containerEnv": {
