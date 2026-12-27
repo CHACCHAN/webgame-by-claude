@@ -1,6 +1,6 @@
 # TOUGE NOCTURNE ― 朧峠
 
-ブラウザ向け 3D ダウンヒルレースゲーム（Three.js WebGPU / WebGL 2 + Rapier 物理 + Laravel 13 + Reverb オンライン対戦）。
+ブラウザ向け 3D ダウンヒルレースゲーム（Three.js WebGPU / WebGL 2 + Rapier 物理 + React 19 + Hono / Bun + Prisma / PostgreSQL）。
 
 - **5 コース**: 朧峠・霧降湖・天狼スカイライン・アウトバーン・エドワーズ空軍基地
 - **32 車種（すべて Blender 自作モデル）**: 峠スポーツカー・EV・バイク・鉄道（VVVF 合成音付き）・戦闘機・戦車（主砲照準／砲撃対応）・ゴキブリ
@@ -24,30 +24,21 @@
 
 ---
 
-## 開発の始め方（DevContainer ＋ ホスト IP プレイ）
+## 開発の始め方
 
-`.devcontainer/` に Debian 13 ベースの開発環境（Node 26 / PHP 8.4 / Blender 5.2.3 LTS / AMD GPU パススルー / Playwright Chromium / PostgreSQL 16）を用意しています（本番・CI は Node 24 / PHP 8.3）。ルート `Makefile` からテスト・ビルド・開発起動をまとめて実行できます（`make help`）。
-
-1. VS Code でリポジトリを開き、`Dev Containers: Reopen in Container` を実行します。
-2. コンテナ内で API・Reverb・Vite を起動します：
+Linux ホストの Docker Engine と Compose を使います。VS Code で開き、既存環境なら `Dev Containers: Rebuild Container`、初回は `Dev Containers: Reopen in Container` を実行します。Debian 13 のエディタから、リポジトリのルートで次を実行してください。
 
 ```bash
-# Laravel API
-cd /webgame-by-claude/backend
-php artisan migrate --force && php artisan db:seed --force
-php artisan serve --host=127.0.0.1 --port=8000
-
-# Laravel Reverb（オンライン対戦を使う場合・別ターミナル）
-cd /webgame-by-claude/backend
-php artisan reverb:start --host=127.0.0.1 --port=8080
-
-# Vite 開発サーバー（別ターミナル）
-cd /webgame-by-claude/frontend
-npm run dev
+cd /webgame-by-claude
+tools/gate/run.sh cpu docker compose up -d --build --wait
+docker compose ps
 ```
 
-3. ブラウザから `http://<ホストIP>:5174`（`DEV_VITE_PORT` で変更可）を開いてプレイできます。
-   - GPU パススルーや WebGPU（Secure Context）の注意点は [docs/wiki/devcontainer.md](./docs/wiki/devcontainer.md) を参照してください。
+**[http://localhost:5174](http://localhost:5174)** を開きます。別端末からは `http://<ホストIP>:5174` で遊べます。開発用 Vite の公開範囲はホストのネットワーク設定を確認してください。停止するときは `docker compose down` を実行します。
+
+[compose.yaml](./compose.yaml) が PostgreSQL 16、Bun の Hono API と WebSocket、React の開発サーバーを起動します。依存関係の導入、Prisma Client の生成、移行、既定のゴースト登録も自動です。DB、鍵、窓口の報告、依存関係は **`.devcontainer/data/` に bind マウント**し、再構築後も残ります。
+
+既存の `.devcontainer/data/postgres` は同じ場所で使います。旧構成のサーバーを同じディレクトリで同時起動しないでください。移行の判定、バックアップ、ポート変更、任意の検証コンテナは [開発環境](./docs/wiki/devcontainer.md) を参照してください。
 
 ---
 
@@ -76,7 +67,7 @@ helm upgrade --install touge-nocturne oci://ghcr.io/<owner>/charts/touge-nocturn
 4. ゴール後は「もう一度走る」または「コースを変えて走る」で連続対戦できます。
 
 - 車同士には当たり判定があり、接触時は衝撃音とカメラ揺れが発生します（コース復帰直後・ワープ時は 1.5 秒間半透明すり抜け）。
-- 通信は Laravel Reverb（WebSocket / `/app/` 経由）。WebSocket が使えない環境でもロビーと結果はポーリングで同期します。
+- 通信は Bun の WebSocket（`/app/` 経由）。WebSocket が使えない環境でもロビーと結果はポーリングで同期します。
 
 ---
 
@@ -98,11 +89,11 @@ helm upgrade --install touge-nocturne oci://ghcr.io/<owner>/charts/touge-nocturn
 ## 構成
 
 - `frontend/` — Vite 8 + React 19 + TypeScript 7（`tsconfig.{app,node}.json` 分離）+ Three.js 0.186（`WebGPURenderer` / TSL / WebGL 2 自動フォールバック）+ Rapier 物理 + WebAudio / VVVF 合成（TS/JS 開発スクリプトは `frontend/tools/`）
-- `backend/` — PHP 8.3+ / Laravel 13 API（プレイヤー・記録・ランキング・ゴースト・対戦ルーム・Authentik OIDC・LLM 中継・AI 窓口）+ Laravel Reverb
+- `backend/` — Hono / Bun API（プレイヤー・記録・ランキング・ゴースト・対戦ルーム・Authentik OIDC・LLM 中継・AI 窓口）+ WebSocket + Prisma
 - `tools/` — オフライン素材生成パイプライン（`tools/blender/` 自作 3D モデル、`tools/vvvf/`・`tools/vvvf-ref/` VVVF 定義・参照実装）
-- `Dockerfile` & `docker/rootfs/` — 本番モジュラモノリス統合イメージ（nginx + Vite ビルド + PHP-FPM 8.3 + Reverb + TTS 取得 + 日次バックアップ、非 root `www-data`）＋ `docker/certs/`
+- `Dockerfile` & `docker/rootfs/` — 開発・検証・制作・本番用のマルチステージビルド（本番は nginx + React ビルド + Bun、TTS 取得・バックアップ用コマンド、非 root `www-data`）＋ `docker/certs/`
 - `charts/touge-nocturne/` — k3s 本番用 Helm チャート＆説明書（`NetworkPolicy`・非 root `securityContext` 対応）
-- `.devcontainer/` — Debian 13 DevContainer（GPU パススルー・Blender 5.2・Playwright Chromium・PostgreSQL）
+- `.devcontainer/` — Debian 13 と Docker CLI・Compose・Buildx。ルートの `compose.yaml` でアプリを操作
 - `.github/workflows/` — CI および Release 連動 GHCR イメージ & Helm OCI 自動公開 CI/CD
 - `e2e/` — Playwright E2E テスト（`e2e/tsconfig.json`）
 - `docs/` — プロジェクト Wiki・設計・素材台帳
@@ -110,17 +101,21 @@ helm upgrade --install touge-nocturne oci://ghcr.io/<owner>/charts/touge-nocturn
 
 ---
 
-## 開発者向けコマンド（`frontend/` で実行）
+## 開発者向けコマンド
+
+起動済みのサービスに対し、リポジトリのルートで実行します。
 
 | コマンド | 内容 |
 |---|---|
-| `npm run typecheck` / `npm test` | TypeScript 型チェック・Vitest 単体テスト |
-| `npm run sim` | AI ドライバーで全車種・全難易度をヘッドレス走行させて計測 |
-| `npx tsx tools/sim-duel.ts [車:難易度] [車:難易度]` | AI 2 台の当たり判定付き対戦検証（`COURSE=` でコース指定） |
-| `npx tsx tools/handling-feel.ts [車種]` | 加速・制動・ドリフト・壁接触の操縦性計測 |
-| `npm run seed:bots` | CPU ライバルの記録とゴーストを再生成 |
+| `docker compose logs -f api web` | API と画面のログ |
+| `tools/gate/run.sh cpu docker compose exec -T api bun run test ./tests` | Hono、Prisma、WebSocket のテスト |
+| `tools/gate/run.sh cpu docker compose exec -T web bun run build` | 型チェックと本番向け画面ビルド |
+| `tools/gate/run.sh cpu docker compose exec -T web bun run test --maxWorkers=4` | Vitest の全テスト |
+| `tools/gate/run.sh cpu docker compose exec -T web bun run sim` | AI ドライバーの走行計測 |
+| `tools/gate/run.sh cpu docker compose exec -T web bun run handling` | 加速・制動・ドリフト・壁接触の計測 |
+| `tools/gate/run.sh gpu docker compose run --rm --build gpu check-game` | 実 GPU で E2E を実行。ソフト描画は [検証手順](./docs/wiki/devcontainer.md) を参照 |
 
-デバッグ用 URL パラメータ: `?autodrive=1`（AI 自動運転）、`?timescale=4`（時間加速）、`?webgl=1`（WebGL 2 強制）。
+デバッグ用 URL パラメータは `?autodrive=1`（AI 自動運転）、`?timescale=4`（時間加速）、`?webgl=1`（WebGL 2 強制）。
 
 ---
 

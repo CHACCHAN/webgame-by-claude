@@ -6,7 +6,7 @@ streams, how it is built and drawn on the player's machine, and what a new part 
 
 - Tools (Node, run by hand): `frontend/tools/city/`. Result: `frontend/public/city/shinjuku/` (about 14 MB, committed).
 - Runtime: `frontend/src/game/city/` (no React), started by `Game.buildCity` / `Game.startRoam`.
-- Free mode's server and networking: `backend/app/Services/RoamStreet.php`, `src/game/roam/`, `src/game/net/RoamNet.ts`,
+- Free mode's server and networking: `backend/src/roam.ts`, `backend/src/street.ts`, `backend/src/street-state.ts`, `src/game/roam/`, `src/game/net/RoamNet.ts`,
   `src/store/roam.ts` (their file headers say how they work).
 
 ## 1. The sources and what their licences ask for
@@ -401,7 +401,7 @@ quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, t
 
 Bicycles, boards before shops, lit stands, banners, plants, beer crates, barrels, refuse under its net, cones, rubber
 poles, umbrella stands: 21 kinds that stand about and can be knocked over (`src/game/city/things/`). **Their
-release switch is `citythings`** (`release.ts`, `config/game.php`; on since v3.8.0; pictures `docs/visuals/city/things-sheet.jpg`,
+release switch is `citythings`** (`release.ts`, `backend/config/game.ts`; on since v3.8.0; pictures `docs/visuals/city/things-sheet.jpg`,
 `things-streets.jpg`): with it off a tile holds not a byte of them and nothing is loaded, built or drawn. The workers are
 told with their greeting (`Hello.strewn`), `buildNear` takes it as its last argument. At quality low there are none.
 

@@ -2,7 +2,7 @@
 
 ブラウザ向け 3D ダウンヒルレースゲーム **TOUGE NOCTURNE（朧峠）** の開発・3D モデル制作・テスト・リリース・k3s 本番運用をまとめた Wiki です。
 
-> **現行バージョン**: `v3.8.0`（正は `frontend/package.json`。コース 5 種・車両 32 種・最大 5 人のオンライン対戦・東京都新宿区のフリーモード）
+> **開発版** `v3.9.0`（正は `frontend/package.json`。コース 5 種・車両 32 種・最大 5 人のオンライン対戦・東京都新宿区のフリーモード）
 
 ---
 
@@ -45,19 +45,20 @@
 
 ```text
 .
-├── .devcontainer/          # Debian 13 DevContainer (GPU パススルー・Blender 5.2・Playwright Chromium・PostgreSQL)
+├── .devcontainer/          # Debian 13 + Docker CLI、永続データは data/ に集約
 ├── .github/workflows/      # GitHub Actions (CI / Release 連動 GHCR イメージ & Helm OCI 自動公開)
-├── Dockerfile              # 本番用モジュラモノリス統合イメージ (非 root www-data: nginx :8000 + Vite SPA + PHP-FPM 8.3 + Reverb)
+├── Dockerfile              # 開発、検証、制作、本番用のビルド（本番は nginx + Bun、UID 33）
+├── compose.yaml            # db + api + web、検証用 e2e / gpu、制作用 models
 ├── docker/
-│   ├── rootfs/             # 統合イメージへ配置する設定・スクリプト群 (nginx / php / entrypoint / backup-once / tts-fetch)
+│   ├── rootfs/             # 統合イメージへ配置する設定・スクリプト群 (nginx / entrypoint / backup-once / tts-fetch)
 │   └── certs/              # 任意のプロキシ CA 証明書 (*.crt は gitignore)
 ├── charts/touge-nocturne/  # k3s 本番用 Helm チャート・説明書 (README.md / values.example.yaml)
 ├── tools/                  # オフライン素材生成パイプライン (blender / vvvf / vvvf-ref)
 ├── frontend/               # Vite + React 19 + Three.js 0.186 (WebGPU/WebGL2・TSL) + Rapier + WebAudio
-│   ├── src/game/           # 物理・コース・描画・AI・通信・音 (Node ヘッドレス実行対応)
+│   ├── src/game/           # 物理・コース・描画・AI・通信・音 (Bun ヘッドレス実行対応)
 │   ├── src/ui/             # React 画面・HUD・ガレージ・オンラインロビー
 │   └── tools/              # Node/TS 開発・GPU 検証・物理シム・ビルド呼び出しスクリプト群
-├── backend/                # Laravel 13 JSON API + Reverb WebSocket + Authentik OIDC + LLM 中継
+├── backend/                # Hono + Bun WebSocket + Prisma / PostgreSQL 16 + Authentik OIDC + LLM 中継
 ├── e2e/                    # Playwright E2E テスト
 ├── docs/                   # 本 Wiki および設計・素材・履歴ドキュメント
 └── Makefile                # 共通タスク (.editorconfig / .gitattributes もルートに配置)

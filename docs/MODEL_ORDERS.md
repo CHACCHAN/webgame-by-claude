@@ -59,7 +59,7 @@ BLENDER=/opt/blender/blender /webgame-by-claude/tools/gate/run.sh cpu node tools
 node_modules/.bin/vitest run src/game/__tests__/train.test.ts src/game/render/trainDelivery.test.ts src/game/render/TrainPath.test.ts src/game/camera/garageTrain.test.ts src/game/render/trainInterior.test.ts
 ```
 - 見比べた絵は、前｜後｜写真 を並べて 1 モデル 1 枚。**写真の画素が入った絵はコミットしない**。置き場所を §0 に書く。前と後だけのシートは `docs/visuals/trains/` に入れてよい。
-- E235 と E233 を変えたら、街を走る電車の焼き直しが要る（`npx tsx tools/traffic-trains.ts`。vitest が古さを見つける）。取り込みのときに Opus がやるので、§0 に「要焼き直し」と書けばよい。
+- E235 と E233 を変えたら、街を走る電車の焼き直しが要る（ルートで `tools/gate/run.sh cpu docker compose exec -T web bun tools/traffic-trains.ts`。vitest が古さを見つける）。取り込みのときに Opus がやるので、§0 に「要焼き直し」と書けばよい。
 - 1 モデルが終わったら: 上のテスト、`git commit`、§0 の自分の欄、`docs/PROGRESS.md` ではなく枝のコミット文に「何を何に合わせ、ずれが何 cm か、確かめていないことは何か」を書く。
 
 ## 3. そのほかの家族

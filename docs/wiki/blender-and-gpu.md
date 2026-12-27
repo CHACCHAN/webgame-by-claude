@@ -14,21 +14,22 @@
 
 ## 2. Blender モデルのビルド手順
 
-DevContainer 内では `BLENDER=/opt/blender/blender`（Blender 5.2.3 LTS、`agents` feature 提供）・システム `/usr/bin/python3`（apt 導入の `python3-pil` / `python3-numpy` / `python3-opencv`）・Noto Sans CJK / DejaVu / Liberation フォントがすべて揃っています。
-Blender スクリプト本体はリポジトリ直下の `tools/blender/` に配置され、ビルド呼び出しスクリプト `frontend/tools/blender-models.cjs` から実行します。
+[開発サービスを起動](./devcontainer.md)してから、ルートで次を実行する。`models` の作業ディレクトリは `frontend/`。Blender 5.2.3 LTS、システムの Python と PIL・NumPy・OpenCV、Noto CJK、ffmpeg を含む。スクリプトは `tools/blender/` にあり、`frontend/tools/blender-models.cjs` が Blender と glTF-Transform を呼ぶ。
 
 ```bash
-cd /webgame-by-claude/frontend
-
-# 汎用ビルダー（GLB 生成 → glTF-Transform 最適化まで自動実行）
+tools/gate/run.sh cpu docker compose run --rm --build models blender --version
+tools/gate/run.sh cpu docker compose run --rm models bash
+# 以下は models のシェルで実行する。種類と ID は対象に置き換える
 node tools/blender-models.cjs <kind> [id1,id2,...] [--render [出力先ディレクトリ]]
 ```
+
+生成した GLB はワークスペースに残る。比較画像は `../.devcontainer/data/review/` 以下へ出力する。`/tmp` はコンテナ終了時に消える。
 
 複数のIDはカンマ、空白、両方の混在に対応する。たとえば `node tools/blender-models.cjs jets f15c f15j` で
 単座・複座の計4機を作る。IDはすべて `--render` より前に指定し、省略するとその種類の全モデルを作る。
 Pythonの例外は生成時に停止して表示する。途中の種類で失敗した場合は、完了済みのファイルも `git status` で確認する。
-F-15Cの更新後は `npx tsx tools/parked-jets.ts` で駐機用も再生成する。書き込まずに両者の整合を確かめるときは
-`npx tsx tools/parked-jets.ts --check` を使う。GLBのバイト列を比較するため、ツールや圧縮ライブラリの版も揃える。
+F-15Cの更新後は `bun tools/parked-jets.ts` で駐機用も再生成する。書き込まずに両者の整合を確かめるときは
+`bun tools/parked-jets.ts --check` を使う。GLBのバイト列を比較するため、ツールや圧縮ライブラリの版も揃える。
 
 | `kind` | スクリプト配置先（リポジトリルート基準） | 出力先（`frontend/` 基準） |
 |---|---|---|
@@ -44,43 +45,44 @@ F-15Cの更新後は `npx tsx tools/parked-jets.ts` で駐機用も再生成す�
 
 ### 車両を追加・改修したときの必須ステップ
 
-1. **モデル生成**: `node tools/blender-models.cjs <kind> <id> --render /tmp/<id>-render`
-2. **走行諸元の計測更新**（未更新だと `vitest` が失敗します）:
-   ```bash
-   npx tsx tools/vehicle-stats.ts <id>
-   ```
-3. **ガレージ用サムネイル再生成**（`vite preview` 起動中に実 GPU で撮影）:
-   ```bash
-   node tools/thumbs.cjs <id>
-   ```
-4. **塗装反映チェック**（全ペイント切替＋レース画面でのエラー確認）:
-   ```bash
-   node tools/paint-drawn.cjs <id>
-   ```
+1. `models` で `node tools/blender-models.cjs <kind> <id> --render ../.devcontainer/data/review/<id>` を実行する。
+2. `bun tools/vehicle-stats.ts <id>` で諸元を測り直し、`exit` で制作シェルを抜ける。
+3. 次節の `gpu` シェルで `node tools/thumbs.cjs <id>` を実行し、ガレージのサムネイルを更新する。
+4. `node tools/paint-drawn.cjs <id>` で塗装の切り替えとレース中の描画を確認する。
 
-> **テクスチャスクリプトの注意点**: `tools/blender/props/prop_kit.py` などは `/usr/bin/python3 -I`（ユーザー site-packages を無視する隔離モード）でシステム側の `PIL` と `/usr/share/fonts/opentype/noto/NotoSansCJK-*.ttc` を呼び出します。DevContainer では `.devcontainer/Dockerfile` で `python3-pil` / `python3-numpy` / `python3-opencv` をシステムパッケージとして導入済みです。
+`tools/blender/props/prop_kit.py` などの `/usr/bin/python3 -I` は `models` イメージのシステムパッケージを使う。
 
 ---
 
 ## 3. 実 GPU 検証コマンド一覧
 
-DevContainer には Playwright Chromium（`postCreateCommand.sh` が作成する動的シンボリックリンク `CHROME=/opt/chrome/chrome`）と `playwright-core`（`PW_MODULE=/opt/node/lib/node_modules/@playwright/cli/node_modules/playwright-core`）が事前設定されています。
-
-### 事前準備（オフラインプレビューの起動）
+`gpu` はホストの `/dev/dri` と、検証用イメージの Chromium を使う。`e2e/bun.lock` と [Dockerfile](../../Dockerfile) の Playwright の版を揃える。次の一行でビルド、オフライン preview、ガレージとレースの検査を行える。
 
 ```bash
-cd /webgame-by-claude/frontend
-npm run build
-API_PROXY=http://127.0.0.1:9 npx vite preview --host 127.0.0.1 --port 4173 --strictPort
+tools/gate/run.sh gpu docker compose run --rm --build gpu check-game --gpu-errors
 ```
 
-> **重要**: `API_PROXY=http://127.0.0.1:9` を必ず付け、検証中のリクエストが本番 API に届かないようにします。
+画像は `.devcontainer/data/browser/gpu/` に残る。下の個別検査は同じコンテナ内で preview を起動してから実行する。`PW_MODULE` は Compose が設定する。`API_PROXY` を到達しないポートに固定し、走行検査が記録を送らないようにする。
+
+```bash
+tools/gate/run.sh gpu docker compose run --rm --build gpu bash
+# 以下は gpu のシェル内
+(cd e2e && bun install --frozen-lockfile --ignore-scripts)
+cd frontend
+bun run build
+export API_PROXY=http://127.0.0.1:9 URL=http://127.0.0.1:4173/
+export OUT=/webgame-by-claude/.devcontainer/data/browser/manual
+mkdir -p "$OUT"
+bun run preview --host 127.0.0.1 --port 4173 --strictPort &
+```
+
+起動を確認してから下表のコマンドを実行し、完了後は `exit` する。
 
 ### 検証スクリプト
 
 | 目的 | コマンド（`frontend/` にて実行） |
 |---|---|
-| **GPU エラー＆レースカメラ追従チェック（必須）** | `OUT=/tmp/gpu-shots node tools/gpu-errors.cjs` |
+| **GPU エラー＆レースカメラ追従チェック（必須）** | `node tools/gpu-errors.cjs` |
 | **WebGL 2 バックエンド検証** | `QUERY='?webgl=1' node tools/gpu-errors.cjs` |
 | **スマホ画質「低」（DPR 3）検証** | `PHONE=1 SET='{"quality":"low"}' node tools/gpu-errors.cjs` |
 | **エドワーズ＆戦闘機検証** | `COURSE=edwards VEHICLES=hayate,f15j,su47,f15j node tools/gpu-errors.cjs` |
@@ -88,7 +90,7 @@ API_PROXY=http://127.0.0.1:9 npx vite preview --host 127.0.0.1 --port 4173 --str
 | **WebGPU → WebGL 2 自動フォールバック検証** | `node tools/backend-fallback.cjs` |
 | **フレーム時間比較（対比較）** | `node tools/perf-frame.cjs` |
 | **描画パスごとの GPU 時間（WebGPU）** | `node tools/perf-pass.cjs` |
-| **全コース × 時刻の定点スクリーンショット** | `node tools/shots.cjs <label>` |
+| **全コース × 時刻の定点スクリーンショット** | `node tools/shots.cjs <label> $OUT` |
 
 - 描画・シェーダー・モデルに触れた場合は、`gpu-errors.cjs` を **WebGPU で 3 回＋`QUERY='?webgl=1'` でも実行** し、レース中の画像を最低 1 枚は目視確認します（テストだけでは「カメラがガレージに置き去りになる」等の視覚的不具合を見逃すため）。
 
@@ -96,9 +98,8 @@ API_PROXY=http://127.0.0.1:9 npx vite preview --host 127.0.0.1 --port 4173 --str
 
 ## 4. リソース・並行実行ルール
 
-- **Blender と GPU Chrome を同時に実行しない**（VRAM・RAM 枯渇や OOM によるハング防止）。
-- 重い Blender ベイクや GPU 検証の前には `free -m` で **空きメモリ 2.5 GB 以上** を確認する。
-- DevContainer 内で `/dev/dri` が有効か確認するには `ls -la /dev/dri` および `vulkaninfo --summary | grep deviceName` を実行します（`Radeon RX 5700 XT` 等が出れば実 GPU が有効、`llvmpipe` のみならソフト描画）。
+- Blender と GPU ブラウザを同時に走らせない。重い処理はエディタ側の `tools/gate/run.sh cpu|gpu` を経由し、Blender は最大 4 スレッドとする。
+- GPU の確認はホストまたは `docker compose run --rm --no-deps gpu ls -la /dev/dri` で行う。GPU のないホストでは `e2e` を使う。ソフト描画の値を実 GPU の測定値に混ぜない。
 
 ---
 

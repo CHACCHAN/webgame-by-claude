@@ -5065,3 +5065,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 - Dev Containers CLI 0.93.0 を別のホスト役コンテナから使い、実際の設定で隔離起動。Debian 13.8・vscode・Docker ソケットのホスト GID・Compose 全プロファイル・Buildx を確認。マウントはソケットと作業場所の bind のみ。Bun、Node、PHP、Python、Blender、DB クライアントなし。利用中の環境は再構築していない。
 - 修正前の E2E は20/31通過。Chromium 153 の標準 WebGPU で道路に続き、新宿の建物・地面・遠い車・車の灯具・電車の灯具で5件の Tint エラーを再現。TSL からベクトル各成分を直接読み、同じ座標と法線を渡す。ブラウザ設定とエラー検出条件は維持。
 - WGSL ビルダーで新設2件の修正前の失敗を確認、修正後は型検査・関連9件と Vite ビルド通過。RX 5700 XT で新宿へ入り低・高の両方でパイプライン失敗とコンソールエラー0、低の実画面も確認。全 E2E の再実行は次。
+
+## 2026-12-27　Astra　開発環境と検証コマンドの引き継ぎ
+
+- README・Wiki・AGENTS・素材台帳・制作指示から、ルート Compose の起動・停止、開発 DB と報告の引継ぎ、実行先ごとの役割、Prisma の移行、検証の手順を辿れるようにした。既存の担当境界・承認・非公開ルールは維持。
+- 開発用 CLI の実起動、Compose 全プロファイルの解決、実際のコンテナ内での依存ライセンス・コマンドを照合。差分の空白検査とローカルリンク検査を実施。残った参照切れ2件は次の release-cicd.md。利用者環境での Rebuild は行わない。
