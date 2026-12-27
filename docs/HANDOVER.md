@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 17:29 UTC 更新）
+### Astra の欄（12-27 17:31 UTC 更新）
 - **いま**: Astra、v3.9.0（3efc3496）から astra/tobu-roofs（.claude/worktrees/tobu-roofs、起点 fcba702b）。Opus 欄は統合前。main の既存 devcontainer.json 差分は保持。
 - **押さえているもの**: 枝の tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_{n1000,sheet}.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/,fitdata/roofs/{game.cjs,loaded.cjs,review.html,check-review.js,views.json,README.md,surface.cjs,motion.py,keep_normals.py}}、frontend/public/models/trains/tobu*.glb、docs/{PROGRESS.md,visuals/trains/09-tobu-roofs.jpg}、main の .devcontainer/data/review/{tobu,jr-roofs}/。
 - **環境**: 空き約4.4 GiB。今回限定の了承で tools/gate/run.sh の一時コピーを 共通1枠に変更。CPU 1150 / GPU 1600 MiBから撮影実測後に CPU 3000 / GPU 3900 MiB、余白1300に引き上げ。後に開始前の空きが5160前後で安定し、GPUの余白のみ1200へ（/tmp/tobu-gate.sh、原本は不変）。
@@ -83,8 +83,8 @@ docker compose ps -a
 - **走行**: 16:55 UTCから東武の霧降湖走行を再撮影。main .devcontainer/data/review/tobu/のmotion.stateに終了状況、motion{番号}.logとmotion-memory.csv、画像はmotion/（初稿48枚を順に更新）。初稿の保管先は0f739c84/motion。 30000完了、12枚・11.98 m、縦筋の輝度差の中央値2・95%点7。50000も12枚確認、ファンと通風孔の95%点8・6。80000も12枚確認、95%点10・7、記録3aa4d9d9。90000撮影中。
 - **横の継ぎ目**: 0e198058のseams.pyで中央68 cmを3視点ずつ計測。69b04e39の90000は追走で36・37%、最長22 px途切れる。50000・80000は追走100%、斜め近接の奥26・30%。 a6f769bcで高さ6・9 mmの折返しを試作。train_kit.pyにcrease_aoのある面だけ補正、頂点色演算と形を単体確認。配信と撮影は69b04e39。 7d1799c0で比較用の色をrender.pyに分離し、材質の画像参照も検査。69b04e39の7編成合格、法線すり替え・欠落で失敗。
 - **資料27頁**: 70b235b1、90000の装置。通風孔と右端を基準にすると中央の線の間隔7点の中央値22.7 cm（現15 cm）、短い棒が2本、開口半径59.5 cm。奥を含めると間隔30.7 cm、輪郭3点で曲面に当たらず。 1ec6130fで23 cmに合わせ、横55・83 cmに棒2本を設けた。座標単体のみ確認。 b599b7cbに折返し156本の位置・色と棒を確認する検査。仮の111点で異常を検出、GLBはこれから。
-- **80000車端**: 106974〜76で銀色の板が青い肩の外まで回る。現在の外板は幅1.215 mで止まる。83505をz=9.705 mとして逆投影すると中央約3.64 m、内端3.579 m（蓋3.542）、81505の側面からの接線はむしろ3.6 cm低い。
-- **次の一手**: fitdata/tobu/{shoulder.py,README.md}に車端の折返しの見付けの残差を追加。高さと肩の巻き込みの根拠を検証し、parts/tobu_modern_roof.py、geometry.cjsで80000車端4か所の修正を検討。90000走行監視中。
+- **80000車端**: 48070c01に106975の車端の折返し12点。内外面z=9.686・9.705 mの仮定で、上辺を中央3.642 m・落差60 mmとすると8点でRMS 3.62→1.72／4.89→1.15 px、縦の最大差11.8・7.2 mm。位置は推定。
+- **次の一手**: parts/tobu_modern_roof.pyで80000の妻の板だけ肩の外側まで回す。fitdata/tobu/geometry.cjsで4か所の回り込みと高さを復号検査。90000走行中。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
