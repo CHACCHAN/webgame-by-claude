@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 11:24 UTC 更新）
+### Astra の欄（12-27 11:27 UTC 更新）
 - **いま**: Astra、v3.9.0（3efc3496）から astra/tobu-roofs（.claude/worktrees/tobu-roofs、起点 fcba702b）。Opus 欄は統合前。main の既存 devcontainer.json 差分は保持。
 - **押さえているもの**: 枝の tools/blender/{tobu*.py,parts/tobu*roof*.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}、frontend/public/models/trains/tobu*.glb、docs/PROGRESS.md、main の .devcontainer/data/review/tobu/。
 - **環境**: 空き約4.4 GiB。今回限定の了承で tools/gate/run.sh の一時コピーを CPU 1150 / GPU 1600 MiB、余白1300、共通ロック1枠に変更（/tmp/tobu-gate.sh、原本は不変）。
@@ -75,8 +75,8 @@ docker compose ps -a
 - **済み**: 13b5d17c〜cac61924 東武4系列7本初稿。19c62666・0e0f4fee で50000・80000・90000の屋根板/空調頂を3620/4050、3620/4065、3635/4108.3 mmに修正（90000は二次資料）、保護網の細線を暗くした。check.py、geometry.cjs で灯具全体と屋根帯外の差最大1.857 mm、46件合格。初稿は隔離Vite WebGL2で追走・近接8枚を撮影。
 - **進行**: 5731a705 で30000に縦リブ（写真から27本・78 mm間隔と推定）、円形送風口と肩の孔、50000に2基のファンと点検蓋、端板・換気箱・覆い、両形式に丸いアンテナ台。網と羽根の見分けを改善。まだGLBは0e0f4fee。
 - **照合**: aa030ea3 で31607・51001に俯瞰各2視点を追加、シートを目視。6cbf51ae で81505の左右2枚のカメラを解き、冷房器を幅1.73 m・長さ5.22 m、車体中央に修正（側板上端の視線間隔 前23・後57 mm、上面は推定）。
-- **精査**: 0279ce1f で31607・51001の屋根肩に内側の縁、アンテナ周り、保護網の支持を追加。81505を左右で照合し、冷房器位置は改善。アンテナ2本は中心線上 z=7.40・5.38 m 高さ約3.915 m、屋根肩も青い。
-- **次の一手**: 30000・50000を再描画し、80000のアンテナと青い屋根肩を修正。90000も含め main の .devcontainer/data/review/tobu/tobu{番号}-review.jpg で精査。7本再出力、検査、ゲーム内確認。
+- **精査**: 0279ce1f で31607・51001の肩の縁と網の支持、7f79a2cb で81505の肩の青帯とアンテナ2本（左右から z=7.40・5.38 m、高さ約3.915 mと推定）。再描画中。90000は 27頁との比較で保護網と側面の穴の範囲に差。
+- **次の一手**: 81505の比較視点を広げ再生成。90000の保護網と側面を調整し main の .devcontainer/data/review/tobu/tobu{番号}-review.jpg に反映する。7本再出力、検査、ゲーム内確認。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
