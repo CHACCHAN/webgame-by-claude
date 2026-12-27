@@ -1,4 +1,4 @@
-# 引き継ぎ書（2026-12-03 全面改訂、12-26 更新）
+# 引き継ぎ書（2026-12-03 全面改訂、12-27 更新）
 
 次のセッションはこのファイル、`AGENTS.md`（構成・コマンド・落とし穴）、`docs/PROGRESS.md` の末尾（作業ログ。新しいものが下）の順に読むこと。
 環境・リリース・運用の手順は `docs/wiki/`（索引は `docs/README.md`）、素材の出典とライセンスは `docs/ASSETS.md`。
@@ -35,29 +35,31 @@
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 13:47 JST 更新。オーナー指定で総合も引受け中）
-- **いま**: オーナー指定で利用制限中の Opus の総合も引受け。追加指示 10:56 Laravel→Hono＋React（Bun）・Prisma、11:01 開発環境も分離。**Debian 13 devcontainer は Docker CLI で操作のみ**、名前付きボリュームは使わず、**永続データは全て `.devcontainer/data/` のバインド**（既存の `postgres` 継続）。ゲーム開発はルート `Dockerfile` と `compose.yaml` から。**この2件と11:20承認の画像分を導入・動作確認後は引継ぎを更新し作業終了。本人が rebuild する。** 現環境は壊さず、公開・push なし。
-- **押さえているもの**: `.claude/worktrees/astra-bun`（枝 `astra/runtime`）の `backend/`, `frontend/`, `e2e/`, `.devcontainer/`, ルートの Dockerfile・compose.yaml・設定、`docker/`, Helm、CI、`Makefile`, `tools/`, `docs/`, `AGENTS.md`。承認済み3枝の統合・焼き直しも担当。旧ツリーは別に保つ。
+### Astra の欄（12-27 13:48 JST 更新。v3.9.0 を main に統合済み。作業終了、オーナーの Rebuild 待ち）
+- **いま**: 利用制限で途中だった Opus の総合をオーナー指定で引き受け、上の旧記録の街・人物・交通・自然と写真合わせの道具、承認済みの車と電車を統合。Hono＋React（Bun）と Prisma、開発環境分離を含む `astra/runtime` `1a4a37e6` をローカル `main` `21507e85` へ取り込み済み。push・公開・本番反映なし。
+- **押さえているもの**: なし。専用ツリー `.claude/worktrees/astra-bun` ほかを保存。現在のエディタとユーザーの DB は停止・移行していない。検証用の環境だけを停止した。
   Opus 再開時は重複防止のため Astra 欄を先に確認してください。
-- **次の一手**: `astra/runtime` v3.9.0。`c4e641de` まで型・2,122件・ビルド、新宿、5コース60枚、WebGPU3回/GL2、電車3編成再生OK。`8774b4fc` 配布と描画の静的1,915点一致。`d2157136` Dev Containers CLI→隔離Compose再作成（17 bindのみ）、新旧DB全行・鍵・窓口・ホストHTTP/WS一致、監視APIの停止修正と終了コード0確認。2度目の再作成もデータ一致。API型・63件2,320検査、配布イメージ再起動・静的ファイル・全行と鍵・HTTP/WS・正常停止OK。`f198aa51` 写真合わせも任意のfitに分離（合成画像19確認・鏡映・E5分解・別起動で /fit 保持）。実DBは構造読取のみ。 `astra/runtime` `1a4a37e6` を `main` `21507e85` にローカル統合。差分は引継書だけ。次は引継書 §1・3・4 の環境案内と Astra 欄を更新し、main のCompose設定・リンク・枝との差分を照合して終了。オーナーがRebuildする。
-- **途中で止まっていたら**: `astra/runtime` に承認済み `astra/real` `9f455744`、車 `598570df`、電車 `ae040bad` 統合。GLB全15点一致、E5/H5灯具は既存座標と一致（奥行きはレイで取得）。街用の車と電車再生成 `63a2ef2d`（Vitest 194件緑）。確認画像19枚 `.devcontainer/data/review/astra-1227/{cars,trains,city}/`。高16条件GPU+22.3%・ページ+1.63ms、E5輪郭3.92cm、急曲線2箇所隙間は既報。旧ツリー未完分は触らない。
+- **次の一手**: ここで作業終了。追加作業はオーナーの次の指示を待つ。本人が Rebuild した後は [開発手順 §1・3](wiki/devcontainer.md) に従い、既存 DB のバックアップを確認し、ルートで `tools/gate/run.sh cpu docker compose up -d --build --wait`。ホストから http://localhost:5174 を開き、停止は `docker compose down`。永続先は `.devcontainer/data/`、名前付きボリュームなし。
+- **途中で止まっていたら**: `docs/PROGRESS.md` 末尾参照。型・ビルド、API 63件、画面2,122件、E2E 31件、最高画質60枚と再作成時の新旧DB全行・鍵・報告の一致を確認。画像は `.devcontainer/data/review/{astra-1227,v3.9.0}/`。E5輪郭平均3.92 cm（目標2 cm）、急曲線2箇所の隙間、途中版の高画質16条件でGPU時間+22.3%・スクリプト+1.63 msは残課題。車両制作の再開指示があれば `docs/MODEL_ORDERS.md` 第2章2番の東武4種の屋根から。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
-## 1. 現在の状態（v3.8.0、2026-12-25）
+## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
 
 - コース 5（朧峠・霧降湖・天狼スカイライン・アウトバーン・エドワーズ空軍基地）と、フリーモードの街 1（東京都新宿区の全域）。
   乗り物 32（車・EV・バイク・電車・新幹線・リニア・戦闘機・戦車・ゴキブリ。すべて自作 Blender モデル）。
 - モード: タイムアタック、ライバル戦（台詞と走りの判断は LLM ゲートウェイ経由、声は Supertonic 3 をプレイヤーの GPU で）、
-  ゴースト、オンライン（最大 5 人、Reverb）、**フリーモード**（1 つの街に最大 24 人、見つけた相手に対戦を申し込む。戦闘機以外の全部の乗り物）。
+  ゴースト、オンライン（最大 5 人、Bun WebSocket）、**フリーモード**（1 つの街に最大 24 人、見つけた相手に対戦を申し込む。戦闘機以外の全部の乗り物）。
 - **フォトモード**: 街では K かメニュー、峠では 1 人用のレースのポーズから（リプレイ中は K）。全部を止めて撮り、JPEG で保存する。
 - アカウント: メンバーは Authentik でログイン、それ以外はゲスト（ブラウザに何も残さない）。
-- 開発: `.devcontainer/`（Debian 13、オーナーの PC `ubuntu-dev` 上、RX 5700 XT を `/dev/dri` で使用）。手順は `docs/wiki/devcontainer.md`。
+- 開発用エディタは Debian 13 と Docker CLI。ゲームはルートの `Dockerfile` と `compose.yaml` から別コンテナで動く。起動・停止と検査は [開発手順](wiki/devcontainer.md)。GPU は任意の `gpu` サービスが使う。
+- 開発データは `.devcontainer/data/` 以下に bind し、既存の PostgreSQL 16 は `postgres/` を継続使用する。開発用の DB パスワードと通信の鍵は同じ配下の `secrets/` に置く。外部連携の任意設定は従来どおり `backend/.env`。値は出力しない。
 - 12-24 のオーナーの依頼「大幅改造」（現実に近い品質、1080p まで、最高画質は RX 9070 XT ＋ RAM 32 GB を想定、車両別のメーター、
   発進前のギアの不具合、新宿区のフリーモード）を v3.7.0 としてまとめた。項目ごとの記録は PROGRESS の 12-24 の各節。
   作り方は街が `docs/SHINJUKU.md`、メーターが `docs/METERS.md`、品質の計画が `docs/QUALITY_PLAN.md`。
 - 12-25 のオーナーのひとこと「全部」（`docs/visuals/waiting.jpg` の 17 点すべて）を v3.8.0 で入れた: 作り直した車・EV 9 台と
   バイク 3 台（ライダーごと）がふつうの車・バイクになり、新宿のスイッチ 5 つ（街路樹・街の車・小物・歩行者・私鉄線）を開けた。
-- 本番: k3s。`Dockerfile`（nginx＋PHP-FPM＋Reverb の 1 イメージ、非 root `www-data`・`docker/rootfs/`）と `charts/touge-nocturne/` のチャート。GitHub Release → GHCR（イメージとチャート）→ オーナーが Ansible で `helm upgrade`。手順は `docs/wiki/release-cicd.md`・`deploy-k3s-helm.md`・`operations-runbook.md`。
+- 12-27 承認分を v3.9.0 に統合。E5・H5の先頭形状、E235系と京急1000形の屋上、9台の運転手、3車種の尾灯、街の車・歩行者・店内と沿道。画質と負荷の記録は [第2回](realism/round-2.md)。API は Hono、HTTP と WebSocket の実行は Bun、DB は Prisma と PostgreSQL 16、画面は React。
+- 本番: k3s。`Dockerfile`（nginx＋Bun の 1 イメージ、非 root `www-data`・`docker/rootfs/`）と `charts/touge-nocturne/` のチャート。GitHub Release → GHCR（イメージとチャート）→ オーナーが Ansible で `helm upgrade`。手順は `docs/wiki/release-cicd.md`・`deploy-k3s-helm.md`・`operations-runbook.md`。
 
 ## 2. オーナーの決まりごと（必ず守る）
 
@@ -83,8 +85,8 @@
 
 ## 3. オーナーの確認待ち・決めてほしいこと
 
-- シートの確認待ちのモデルはない（12-25 「全部」。上の §1）。新しいモデルは、これからもシートを見てもらってから入れる。
-  - 1 つだけ、オーナーが見たシートと少し違う: **U9**。シートのファイルは古い部品で組まれていて、作り直したらスクリプトどおりにノーズのエンブレム、
+- 12-27 に確認画像19枚の導入許可あり。対象は §1 の v3.9.0 分。承認時と導入後の画像は `.devcontainer/data/review/` の `astra-1227/` と `v3.9.0/`。新規モデルには引き続きシート確認が要る。
+  - 前回の v3.8.0 の **U9** には当時の確認シートからの差がある。シートのファイルは古い部品で組まれていて、作り直したらスクリプトどおりにノーズのエンブレム、
     駐車センサーの丸、けん引フックのふた、前の角の吸気口の中の羽根が出た。次に見てもらうときに伝える。
 - **撮り直しがまだのもの**（見た目をまとめて変える作業が続いているので、最後に 1 度で撮る）: 乗り物の小さい写真
   （`node tools/thumbs.cjs`。車・バイク 12 台は前のモデルのまま）、コース選択の動画（走っている車が前の AE86）、コースの絵。
@@ -92,11 +94,7 @@
 - **決めてほしいこと**:
   - 街の中の対戦でも、街の交通（車・信号・電車）をそのまま走らせてよいか（今はそのまま）。
   - フリーモードの曲 4 つ（`docs/ASSET_REQUESTS.md` 第 5 弾）。届くまでは、街の音とカーラジオ、対戦中は `bgm_rival`。
-  - 中継（Reverb）のメッセージ数の上限を入れるか。悪意のある 1 人が大量に送り続けると、中継が数秒で落ち、約 1 秒で戻る（部屋と街は
-    つながり直す）。Reverb 自身の上限で止められる: `REVERB_APP_RATE_LIMITING_ENABLED=true`、`REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS=1500`、
-    `REVERB_APP_RATE_LIMIT_DECAY_SECONDS=10`、`REVERB_APP_RATE_LIMIT_TERMINATE=true`（試験環境で、送り続けた側が 2.2 秒で切られ、ほかの人は
-    約 3 秒で戻った）。標準の上限（1 分に 60 通）では対戦が止まるので、今までは切る決まりだった。
-    入れる場所は、本番の既存 Secret に足すキー（`docs/wiki/deploy-k3s-helm.md`「秘密情報」）。
+  - 旧 Reverb の上限設定は適用されない。Bun の中継は暫定で1接続あたり1秒180通、1通10,000バイト。180通を超えた接続を閉じる。オーナー指定の数値ではない。検査と調整箇所は `backend/src/realtime.ts` と `backend/tests/realtime.test.ts`。
   - E2E を CI で回すか（12-04: 「もうちょっとまって」）。今は手で回す手順だけある（AGENTS.md「Commands」）。
 - **実機でしか確かめられないもの**: RX 9070 XT での負荷（RX 5700 XT では 1080p「最高」・夜の新宿で 52〜60 fps。PROGRESS「v3.7.0 の最終確認」）、本物のスマートフォンとゲームパッド、フルスクリーン中に Esc を押しても
   全画面が解除されないこと（Chrome 系）、耳での音（街の音・カーラジオの釣り合い、戦車、`bgm_race_edwards` と
@@ -108,8 +106,9 @@
 
 ## 4. 確かめ方（変更の種類ごと）
 
-- いつも: `cd frontend && npx tsc -b && npx vitest run && npm run build`。バックエンドを触ったら `php artisan test`（コマンドは AGENTS.md）。
+- 通常の検査は [AGENTS.md](../AGENTS.md) の Commands と [開発手順 §4](wiki/devcontainer.md)。起動後に `web` で `bun run build` と `bun run test --maxWorkers=4`、`api` で `bun run typecheck` と `bun run test ./tests`。重い処理はルートの `tools/gate/run.sh` を通す。
+- 以下の撮影と描画のコマンドは [GPU 検証手順](wiki/blender-and-gpu.md) の `gpu` 内、走行シミュレーションは `web` 内で実行。
 - 見た目: `node tools/shots.cjs <label> <out dir>`（全コース × 時間帯の定点。GPU で撮る）。変更前と変更後を並べて見る。
 - 描画: `node tools/gpu-errors.cjs` を 3 回（WebGPU）と `QUERY='?webgl=1'` で 1 回。レースの画を 1 枚は目で見る。
-- 走り: `npx tsx tools/sim-run.ts`、`npx tsx tools/handling-feel.ts`。コースを変えたらボットのゴースト（`npm run seed:bots`）とメダルも見直す。
+- 走り: `bun tools/sim-run.ts`、`bun tools/handling-feel.ts`。コースを変えたらボットのゴースト（`bun run seed:bots`）とメダルも見直す。
 - コースや見た目を変えたら、コース選択の動画を撮り直す（`tools/course-clip.cjs` → `tools/course-clip-encode.sh`）。
