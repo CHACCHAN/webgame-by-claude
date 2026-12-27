@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 19:08 UTC 更新）
+### Astra の欄（12-27 19:09 UTC 更新）
 - **担当**: Astra、main v3.9.0（3efc3496）。Opus欄は統合前。既存devcontainer.json差分を保持。枝はastra/tobu-roofs（起点fcba702b）・astra/jr-roofs（428e5313）、各.claude/worktrees/の同名末尾。モデルは絵の承認待ち、mainには入れない。
 - **両枝**: tools/blender/parts/roof_sheet.py・fitdata/roofs/{game.cjs,loaded.cjs,README.md,views.json,motion.py,review.html,check-review.js,surface.cjs,keep_normals.py}、各枝のdocs/PROGRESS.md。写真とログはmainの.devcontainer/data/review/{tobu,jr-roofs}/（Git外）。
 - **東武**: tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}・frontend/public/models/trains/tobu*.glb・docs/visuals/trains/09-tobu-roofs.jpg。
@@ -82,8 +82,8 @@ docker compose ps -a
 - **共通**: 東武44fee267・JR97712713の10ファイル一致。game.cjs --stillsで上下66°固定・車体追従、投影と3両の三角形数・表示器をGLBと照合。keep_normals.pyで材質と画像も確認。東武208通り・JR226通り、各画像置場のreview-final.shは全画像確定後に実行。
 - **撮影**: 5c681bd0の7編成28枚、上下66°・行列4組一致、3両と表示器をGLBと照合。画像・検査ログはtobu/5c681bd0/にも保管。vent-final.stateの3編成は空き最小2472・使用ピーク2818 MiB。比較用middleは69b04e39/trains、baseはmain frontend。
 - **50000の続き**: 8680a0c3、fitdata/tobu/ventilator.py。写真46・47計37点、換気装置の上幅1176／下1012 mm、独立した45で位置ずれを除いたRMS 7.68→3.17 px。57054の側面で2区画各5段、冷房装置側板は1列と8列。 4eb7cfccでparts/tobu50000_roof.py、共通側板は片側78個の実開口、50050の傾斜と羽根、51xxxの金具と低いカバー。単体で開口・羽根・裾の欠落を検出。44fee267で換気装置・カバー・側面の照合を追加。 5c681bd0で9両1404穴と3両60枚の羽根が圧縮後合格。
-- **蓋の縁**: 9fc43110、seams.py --returns。lip-bake.stateで30000の2編成各195642三角形、4044〜4045 mm、電車46件合格。lip-test.state追走の暗点列数は67/136から0、横35 mmで68から0、主線100%。斜め近接の奥側で2列だけ差15以下（54列中）。
-- **次の一手**: b317ddabで30000試作GLB保存、画像はtobu/9fc43110/。parts/tobu_roof_details.pyで谷からの陰を補間、現代3系列は12／18 mmの傾斜。geometry.cjsで114本の折返しの肩を追加照合。旧形で不合格になることを確認後、roll-bake.stateで4系列を圧縮・検査。
+- **蓋の縁**: 9fc43110・b317ddabで30000の暗点列数67/136→0、横35 mmで68→0。追走主線100%だが近接奥に2列だけ残る。556748e0で陰を補間、ほか3系列も縁に傾斜、geometry.cjsで旧50000の垂直部を検出。
+- **次の一手**: roll-bake.stateで30000から全7編成を圧縮・検査。成功後roll-final.stateで4視点を再撮影し、5c681bd0とseams.py --returns＋主線・近接画像を照合。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
