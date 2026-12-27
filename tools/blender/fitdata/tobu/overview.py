@@ -29,7 +29,9 @@ def overview(root, path):
     for i, (series, (car, text)) in enumerate(INFO.items()):
         y = 130+i*496
         label(48, y, series+' 系　 /　'+car, 32, bold=True)
-        label(423, y+5, text, 27, muted)
+        label(1005, y+4, 'v3.9.0', 28, muted, True)
+        label(1152, y, '改修案', 30, accent, True)
+        label(1280, y+4, text, 26, muted)
         for j, state in enumerate(('before', 'after')):
             x = 48+j*1104
             with Image.open(root/state/series/'chase.png') as image:
@@ -39,8 +41,6 @@ def overview(root, path):
             with Image.open(root/state/series/'detail.png') as image:
                 assert image.size == (1280, 720)
                 sheet.paste(image.resize((740, 416), Image.Resampling.LANCZOS), (x+340, y+52))
-            draw.rectangle((x+12, y+64, x+152, y+113), fill='#101820')
-            label(x+29, y+76, '改修案' if j else 'v3.9.0', 26, accent if j else paper, True)
     label(48, 2140, '両列とも先頭台車の後方 15 m・高さ 7.5 m の追走視点と、斜め上からの近接。表示範囲と光源は新旧共通です。', 26, muted)
     sheet.save(path, quality=93, subsampling=0)
 
