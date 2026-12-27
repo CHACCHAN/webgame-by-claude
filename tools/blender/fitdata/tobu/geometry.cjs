@@ -223,6 +223,28 @@ function check50000(label, centre, boxes, dark, vent, hasHatch) {
   }
 }
 
+function checkWell80000(station, points, label) {
+  // There are twelve intervals on each side. At the junction of
+  // the two finishes both sets of faces must reach the same ring.
+  function point(x, h, dz, material) {
+    const z = station+dz;
+    assert(points.some(([a,b,c,m]) => material===m &&
+      Math.max(Math.abs(x-a), Math.abs(h-b), Math.abs(z-c)) < .0025),
+    label+' fan lining '+[x,h,z,material]);
+  }
+  for (let i=-6; i<6; i++) {
+    const u = i/6;
+    for (const [x,z] of [[u,-1], [1,u], [-u,1], [-1,-u]]) {
+      const top = .428/(1+u**4)**.25;
+      const floor = .424/Math.hypot(x,z), mid = (top+floor)/2;
+      const h = 4.052-.261*(x*top/.865)**2;
+      point(x*top, h, z*top, 'tg_frame');
+      point(x*floor, 3.883, z*floor, 'tmr_ac');
+      for (const mat of ['tg_frame','tmr_ac']) point(x*mid, (h+3.883)/2, z*mid, mat);
+    }
+  }
+}
+
 function checkMesh90000(z, samples, label) {
   function point(x, y, u, material) {
     assert(samples.some(([a,b,c,m]) => m===material && Math.max(
@@ -262,7 +284,7 @@ function profile(series, car, id) {
   const caps = new Set(), crests = new Set(), stations = [], tips = [], hubs = [], wells = new Map();
   const boxes = [];
   const folds = [], latches = [];
-  const rims = [], brace = [], lids = [], bars = [];
+  const rims = [], brace = [], lids = [], bars = [], lining = [];
   let scan;
   const shoulder = [[], []], returns = [];
   return {
@@ -315,6 +337,8 @@ function profile(series, car, id) {
         if (Math.abs(Math.abs(dx)-.012) < .003 && Math.abs(y-height) < .003)
           crests.add(2*j + Number(dx > 0));
       }
+      if (series === '80000' && y > 3.87 && Math.abs(x)<.44 && Math.abs(Math.abs(z)-1.82)<.44 &&
+          (mat==='tg_frame' || mat==='tmr_ac')) lining.push([x,y,z,mat]);
       if (series === '80000' && Math.abs(z) > 9.68 && mat === 't8_roof')
         returns.push([x,y,z]);
       if (series === '80000' && Math.abs(z) < 8.5 && (mat === 't8_side' || mat === 't8_roof'))
@@ -415,6 +439,7 @@ function profile(series, car, id) {
       }
       if (series === '80000') {
         punchedCover(scan, fans, label, true);
+        for (const z of fans) checkWell80000(z, lining, label);
         // Height of the tangent projected to the centre below the rear
         // aerial. slope = 0.234 from the Tone Canal view (shoulder.py).
         for (const points of shoulder) {

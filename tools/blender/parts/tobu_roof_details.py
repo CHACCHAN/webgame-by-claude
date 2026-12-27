@@ -518,12 +518,18 @@ def fan(mm, mats, y, xs, z, radius, style):
     # is uncertain. Compare fitdata/tobu/fans.py and guard-pixels.cjs.
     # On the 50000 keep the silver lip between the two bands. Below
     # it the same broad highlight as above ran over the darker blades.
-    # On 83505 the sheet behind the slots is light even in shadow.
-    lining_mat = 'tg_frame' if style == '80000' else 'tu_body'
-    lining(prev, ring(well, 0, True), lining_mat)
-    # 83505: light is visible through the long slots even on the side
-    # facing away from the sky reflection. Continue the lining below
-    # the blades. Its actual finish is unknown (guard80000.py).
+    bottom = ring(well, 0, True)
+    if style == '80000':
+        # The centre of 83505's guard is lighter than an all-matte well.
+        # Carry the light backing up to meet the dull collar halfway
+        # down the taper. The boundary and both finishes are estimates.
+        middle = [tuple((p+q)*.5 for p, q in zip(a, b)) for a, b in zip(prev, bottom)]
+        lining(prev, middle, 'tg_frame')
+        lining(middle, bottom, AC)
+    else:
+        lining(prev, bottom, 'tu_body')
+    # 83505: light is visible through the long slots on both sides,
+    # including below the blades. See guard80000.py.
     backing = AC if style == '80000' else DARK
     RN.disc(mm, backing, (0, floor, z), (0, 1, 0), max(well, radius), seg=64)
     blade_mat = {'50000': DARK, '80000': AC}.get(style, 'tu_light')

@@ -43,10 +43,18 @@ async function guard(path, {centre, radius}) {
         if (radius && range('y') > .04 && cylinder(radius)) label += '/wall';
         if (radius === .382 && range('y') > .09 && cylinder(.366)) label += '/lower';
         // The 80000 well has a squarer top opening and a round foot.
-        if (!radius && range('y') > .09 && pts.every(v => v.y > 3.97
-          ? Math.abs((v.x**4+(v.z-centre)**4)**.25-.428) < .003
-          : Math.abs(v.y-3.883) < .003 && Math.abs(Math.hypot(v.x,v.z-centre)-.424) < .003)) {
-          label += '/wall';
+        if (!radius && range('y') > .04) {
+          // A linear taper between the two contours. Include previous
+          // one-piece wells to compare the same projected pixel centres.
+          const levels = pts.map(v => {
+            const dz = v.z-centre, r = Math.hypot(v.x, dz);
+            const top = .428*r/(v.x**4+dz**4)**.25;
+            const h = 4.052-.261*(v.x*top/r/.865)**2;
+            return [0, .5, 1].findIndex(k =>
+              Math.abs(r-top*(1-k)-.424*k) < .003 && Math.abs(v.y-h*(1-k)-3.883*k) < .003);
+          });
+          if (!levels.includes(-1))
+            label += levels.includes(0) ? '/wall' : '/lower';
         }
         if (!radius && pts.every(v => Math.abs(v.y-4.056+.261*(v.x/.865)**2)<.006)) {
           if (range('z') < .001 && range('x') < .015) label += '/end';
@@ -97,7 +105,7 @@ async function wall(base, camera, view, tris, region, band = view) {
   assert.deepEqual([info.width, info.height, info.channels], [1920, 1080, 3]);
   const inv = new Matrix4().fromArray(camera.matrix).invert();
   const ray = new Ray(), hit = new Vector3(), deck = new Vector3();
-  const groups = new Map();
+  const groups = new Map(), depths = [];
   const {top, drop, width, centre, lo, hi, first} = region;
   for (let y = first; y < first+95; y++) for (let x = 900; x < 1020; x++) {
     const u = (x+.5)/960-1, v = 1-(y+.5)/540;
@@ -108,14 +116,19 @@ async function wall(base, camera, view, tris, region, band = view) {
       ray.at((h-ray.origin.y)/ray.direction.y, deck);
       h = top-drop*(deck.x/width)**2;
     }
-    if (Math.abs(deck.x)<.055 || Math.abs(deck.x)>.192 ||
+    if ((region.inner ? deck.x<.150 || deck.x>.320 : Math.abs(deck.x)<.055 || Math.abs(deck.x)>.192) ||
         deck.z-centre < lo || deck.z-centre > hi) continue;
-    let nearest = Infinity, label = 'none';
+    let nearest = Infinity, label = 'none', depth;
     for (const tri of tris) {
       if (!ray.intersectTriangle(...tri.pts, true, hit)) continue;
       const d = hit.distanceToSquared(ray.origin);
-      if (d < nearest) { nearest = d; label = tri.label; }
+      if (d < nearest) {
+        nearest = d;
+        label = tri.label;
+        depth = top-drop*(hit.x/width)**2-hit.y;
+      }
     }
+    if (label.endsWith('/wall') || label.endsWith('/lower')) depths.push(depth*1000);
     if (!groups.has(label)) groups.set(label, []);
     const i = 3*(y*1920+x);
     groups.get(label).push(.299*data[i]+.587*data[i+1]+.114*data[i+2]);
@@ -124,6 +137,8 @@ async function wall(base, camera, view, tris, region, band = view) {
     const mean = pixels.reduce((a,b)=>a+b)/pixels.length;
     console.log(band, label, 'pixels', pixels.length, 'mean', mean.toFixed(1));
   }
+  if (depths.length)
+    console.log(band, 'depths mm', depths.length, Math.min(...depths).toFixed(1), Math.max(...depths).toFixed(1));
   assert(groups.size > 1 && !groups.has('none'));
 }
 
@@ -140,6 +155,9 @@ async function wall(base, camera, view, tris, region, band = view) {
   for (const view of ['chase','offset']) {
     if (key === 'tobu80000') await inspect(base, cameras[view], view, tris);
     await wall(base, cameras[view], view, tris, region);
+    if (key === 'tobu80000')
+      await wall(base, cameras[view], view, tris, { ...region, inner: true, lo: .070, hi: .190 },
+        view+' centre-right');
     if (key === 'tobu50000') {
       // The bright flange separates two bands of liner on 51001.
       // Keep the lower wall distinct from the guard and the silver lip.
