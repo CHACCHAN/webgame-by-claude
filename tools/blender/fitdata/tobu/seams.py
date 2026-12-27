@@ -76,8 +76,8 @@ def summary(diff):
 
 def comparison(old, new, output):
     """The same unfiltered crops at the same zoom. In the 90000 views
-    measure both seams at their original and revised locations. Use the
-    nominal projection on both sides since the old frames lack matrices.
+    measure both seams at their original and revised locations. Require
+    a matched, locked lens on both sets. Use measure() for legacy views.
     """
     from overview import accent, labels, muted
 
@@ -93,7 +93,14 @@ def comparison(old, new, output):
             '追走　中央の装置' if series == '30000' else '追走　2本の間隔を15 cmから23 cmに変更')
         label(48, y, series+'系　 /　'+title, 28, bold=True)
         joints = LIDS[series][-1] if series == '90000' else LIDS[series][-1][:1]
-        u, v = np.mean([project(series, z, view) for z in joints], axis=(0, 2)).round().astype(int)
+        pair = []
+        for path in (old, new):
+            data = json.loads((path/series/'edwards-dawn.json').read_text())
+            assert data['id'] == 'tobu'+series and data['cameras'][view]['fov'] == 66
+            pair.append(data['cameras'])
+        np.testing.assert_allclose(pair[0][view]['matrix'], pair[1][view]['matrix'], atol=1e-6, rtol=0)
+        projected = [project(series, z, view, pair[1]) for z in joints]
+        u, v = np.mean(projected, axis=(0, 2)).round().astype(int)
         box = (u-124, v-43, u+124, v+43)
         for j, (path, name, colour) in enumerate([(old, '折返しを付ける前', muted), (new, '折返しを付けた後', accent)]):
             xs = NARROW if not j and series == '90000' else joints
@@ -103,11 +110,11 @@ def comparison(old, new, output):
                 image = np.asarray(source.convert('L'), dtype=np.float32)
                 crop = source.crop(box).resize((992, 344), Image.Resampling.NEAREST)
                 page.paste(crop, (x, y+87))
-            stats = [summary(contrast(image, series, z, view, None)) for z in xs]
+            stats = [summary(contrast(image, series, z, view, pair[j])) for z in xs]
             text = '　・　'.join(f'{pct}%　最長 {gap} px' for pct, gap in stats)
             label(x, y+44, name+'　 /　'+text, 26, colour)
     label(48, 2000, '1920 × 1080 の画面で、各継ぎ目の中央 68 cm に沿って明暗差が15を超える列の割合と、15以下の区間が最長何画素続くかを比較。', 25, muted)
-    label(48, 2056, 'どちらも上下画角66°で近似。画像は同じ範囲を4倍に拡大。照り返しや粒状感、JPEGの影響も含みます。', 25, muted)
+    label(48, 2056, '上下画角66°に固定し、撮影時の行列で投影。画像は同じ範囲を4倍に拡大。照り返しや粒状感、JPEGの影響も含みます。', 25, muted)
     page.save(output)
 
 
