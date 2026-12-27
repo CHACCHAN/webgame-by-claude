@@ -79,6 +79,21 @@ def tone(label, read, shift=0):
         print(label, 'outer', name, 'panel', round(float(cover.mean()), 1),
               'grille', round(float(bars.mean()), 1), 'ratio', round(float(bars.mean()/cover.mean()), 3),
               'above panel %', round(float(100*(bars > cover.mean()).mean()), 1))
+    # Check for a bright crescent between the crossbar and the shaft.
+    # Average over 40 mm (more than two slots) before taking the upper
+    # percentile. Never average across the rib or between the two halves.
+    for name, sides in [('right', [1]), ('both', [-1, 1])]:
+        regions = []
+        for side in sides:
+            x = side*np.arange(45, 152, 2)
+            vent = read(x, np.arange(70, 231, 2)[:, None]+shift)
+            plate = read(x, np.arange(475, 541, 2)[:, None]+shift)
+            regions.append(np.lib.stride_tricks.sliding_window_view(vent, (20, 20))
+                           .mean(axis=(-1, -2))/plate.mean())
+        area = np.asarray(regions)
+        print(label, 'inner', name, '40 mm mean', round(float(area.mean()), 3),
+              'p95', round(float(np.percentile(area, 95)), 3),
+              'above panel %', round(float(100*(area > 1).mean()), 1))
     return ratios
 
 

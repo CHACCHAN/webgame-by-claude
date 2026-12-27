@@ -223,6 +223,47 @@ function check50000(label, centre, boxes, dark, vent, hasHatch) {
   }
 }
 
+// The old disc and the wall were tessellated separately. At grazing
+// angles a gap along just one chord was visible through the perforations.
+// Every wall edge must now have its exact opposite on the floor in the
+// decoded mesh, including when the two faces use different materials.
+function wellFloor(series, centre) {
+  const [height, radius, count] = {
+    30000: [3.884,.394,48], 50000: [3.868,.366,64],
+    80000: [3.883,.424,48], 90000: [3.9263,.599,64],
+  }[series];
+  const sides = [], floor = new Set();
+  let faces = 0;
+  return {
+    add(p, indices) {
+      const ends = new Map();
+      for (let i = 0; i < p.length; i += 3) {
+        if (Math.abs(p[i+1]-height) < .0025 && Math.abs(Math.hypot(p[i], p[i+2]-centre)-radius) < .0025)
+          ends.set(i/3, [p[i], p[i+1], p[i+2]].join());
+      }
+      if (ends.size < 2) return;
+      for (let i = 0; i < indices.length; i += 3) {
+        const a = ends.get(indices[i]), b = ends.get(indices[i+1]), c = ends.get(indices[i+2]);
+        if (a && b && c) {
+          faces++;
+          for (const [u,v] of [[a,b],[b,c],[c,a]]) {
+            if (!floor.delete(v+'/'+u)) floor.add(u+'/'+v);
+          }
+        } else if (a && b) sides.push(b+'/'+a);
+        else if (b && c) sides.push(c+'/'+b);
+        else if (c && a) sides.push(a+'/'+c);
+      }
+    },
+    check(label) {
+      const at = label+' fan floor at '+centre;
+      assert.equal(sides.length, count, at+' wall');
+      assert.equal(faces, count-2, at+' triangles');
+      assert.equal(floor.size, count, at+' rim');
+      for (const edge of sides) assert(floor.delete(edge), at+' missing '+edge);
+    },
+  };
+}
+
 function checkWell80000(station, points, label) {
   // There are twelve intervals on each side. At the junction of
   // the two finishes both sets of faces must reach the same ring.
@@ -280,6 +321,7 @@ function profile(series, car, id) {
     80000: [-1.820, 1.820],
     90000: [centre-1.30],
   }[series];
+  const floors = fans.map(z => wellFloor(series, z));
   const hubHeight = { 30000: 3.994, 50000: 3.961, 80000: 3.993, 90000: 4.0363 }[series];
   const caps = new Set(), crests = new Set(), stations = [], tips = [], hubs = [], wells = new Map();
   const boxes = [];
@@ -299,6 +341,7 @@ function profile(series, car, id) {
           : x => 4.0993 - .238*(x/.94)**2 - .015,
       });
       scan.add(positions, indices, mat);
+      for (const floor of floors) floor.add(positions, indices);
     },
     point(x, y, z, mat, shade) {
       if (mat.endsWith('_ac') && (Math.abs(x) < .012 || (series === '30000' && Math.abs(Math.abs(x)-.486) < .012) ||
@@ -353,6 +396,7 @@ function profile(series, car, id) {
     check(file) {
       const label = file + ' car' + car;
       checkLids(label, series, centres, half, lids);
+      for (const floor of floors) floor.check(label);
       const dark = [...wells.values()];
       // Distinguish a recessed panel from black marks on the surface. Count
       // each column independently on both shoulders, including the far cab.

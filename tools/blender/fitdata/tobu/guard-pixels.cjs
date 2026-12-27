@@ -116,7 +116,8 @@ async function wall(base, camera, view, tris, region, band = view) {
       ray.at((h-ray.origin.y)/ray.direction.y, deck);
       h = top-drop*(deck.x/width)**2;
     }
-    if ((region.inner ? deck.x<.150 || deck.x>.320 : Math.abs(deck.x)<.055 || Math.abs(deck.x)>.192) ||
+    const across = region.inner ? deck.x : Math.abs(deck.x);
+    if (across < (region.minX ?? .055) || across > (region.maxX ?? .192) ||
         deck.z-centre < lo || deck.z-centre > hi) continue;
     let nearest = Infinity, label = 'none', depth;
     for (const tri of tris) {
@@ -155,9 +156,14 @@ async function wall(base, camera, view, tris, region, band = view) {
   for (const view of ['chase','offset']) {
     if (key === 'tobu80000') await inspect(base, cameras[view], view, tris);
     await wall(base, cameras[view], view, tris, region);
-    if (key === 'tobu80000')
-      await wall(base, cameras[view], view, tris, { ...region, inner: true, lo: .070, hi: .190 },
-        view+' centre-right');
+    if (key === 'tobu80000') {
+      await wall(base, cameras[view], view, tris, {
+        ...region, inner: true, minX: .150, maxX: .320, lo: .070, hi: .190,
+      }, view+' centre-right');
+      await wall(base, cameras[view], view, tris, {
+        ...region, minX: .045, maxX: .151, lo: .070, hi: .230,
+      }, view+' inner');
+    }
     if (key === 'tobu50000') {
       // The bright flange separates two bands of liner on 51001.
       // Keep the lower wall distinct from the guard and the silver lip.
