@@ -16,7 +16,8 @@
   nav button { flex: 1; font-weight: 700; min-height: 44px; padding-inline: 2px }
   button, select { color: inherit; font: inherit; padding: 7px 12px; border-radius: 6px;
     background: #1d2b36; border: 1px solid #455d6d; cursor: pointer; max-width: 100% }
-  button:hover, select:hover { border-color: var(--accent) }
+  button:enabled:hover, select:hover { border-color: var(--accent) }
+  button:disabled { opacity: .5; cursor: default }
   [aria-pressed=true] { background: var(--accent); color: #102226 }
   a { color: var(--accent); text-underline-offset: 4px }
   .controls { margin: 14px 0 }
@@ -60,9 +61,14 @@
   <div class="controls">
     <select id="mode" aria-label="画像の種類">
       <option value="model">新旧のモデル</option>
-      <option value="game">ゲームの改修案</option>
+      <option value="game">ゲーム内で比較</option>
+      <option value="motion">走行と急曲線</option>
     </select>
     <select id="view" aria-label="視点"></select>
+    <div id="steps" hidden>
+      <button id="prev" aria-label="前の画像">← 前へ</button>
+      <button id="next" aria-label="次の画像">次へ →</button>
+    </div>
     <a id="original" target="_blank" rel="noopener">改修案を原寸で開く ↗</a>
   </div>
   <div id="stage">
@@ -88,6 +94,9 @@
   };
   const model = { detail: '冷房装置', chase: '追走', roof: '屋根と連結部' };
   const game = { chase: '追走', offset: '左へ35 mm', detail: '冷房装置', joint: '連結部' };
+  const motion = { road: '標準の追走視点' };
+  for (let i = 0; i < 10; i++) motion['frame' + i] = '屋根 ' + (i+1) + ' / 10　+' + (i/15).toFixed(3) + ' 秒';
+  motion.curve = '急曲線の車間';
   const buttons = [...document.querySelectorAll('nav button')];
   const slider = document.querySelector('input');
   const mode = $('mode'), view = $('view'), stage = $('stage');
@@ -97,23 +106,27 @@
     slider.setAttribute('aria-valuetext', '左 ' + slider.value + '%、右 ' + (100-slider.value) + '%');
   }
   function show() {
-    const live = mode.value === 'game';
-    const pair = !live || view.value === 'offset';
-    const base = live ? 'game-final/' + series + '/edwards-dawn-' : '';
-    const prev = live ? base + 'chase.jpg' : 'before/' + series + '/' + view.value + '.png';
-    const next = live ? base + view.value + '.jpg' : 'after/' + series + '/' + view.value + '.png';
-    const a = live ? '追走' : 'v3.9.0', b = live && pair ? '左へ35 mm' : '改修案';
+    const live = mode.value === 'game', moving = mode.value === 'motion';
+    const offset = live && view.value === 'offset';
+    const suffix = '/' + series + '/' + (live ? 'edwards-dawn-' + view.value + '.jpg' : view.value + '.png');
+    const prev = offset ? 'game-final/' + series + '/edwards-dawn-chase.jpg' : (live ? 'game-base' : 'before') + suffix;
+    const next = moving ? 'motion/tobu' + series + '-' + view.value.replace(/^frame/, '') + '.png'
+                        : (live ? 'game-final' : 'after') + suffix;
+    const a = offset ? '追走' : 'v3.9.0', b = offset ? '左へ35 mm' : '改修案';
     $('status').textContent = '';
     $('note').textContent = notes[series];
     $('sheet').href = 'tobu' + series + '-review.jpg';
     $('sheet').textContent = series + '系を実車写真と比較する ↗';
-    stage.classList.toggle('single', !pair);
+    $('steps').hidden = !moving;
+    $('prev').disabled = !view.selectedIndex;
+    $('next').disabled = view.selectedIndex === view.options.length - 1;
+    stage.classList.toggle('single', moving);
     const label = series + '系 ' + view.selectedOptions[0].text;
-    $('baseline').hidden = !pair;
-    if (pair) {
+    $('baseline').hidden = moving;
+    if (!moving) {
       $('baseline').textContent = a + 'を原寸で開く ↗';
       $('baseline').href = prev;
-      $('before').alt = live ? series + '系 追走' : label + ' ' + a;
+      $('before').alt = offset ? series + '系 追走' : label + ' ' + a;
       $('before').src = prev;
       const tags = stage.querySelectorAll('span');
       tags[0].textContent = a;
@@ -125,13 +138,18 @@
     $('original').href = next;
     $('after').alt = label + ' ' + b;
     $('after').src = next;
-    $('hint').textContent = (pair ? '白い境界線をドラッグするか、左右キーで比較できます。' : '') +
-      (live ? '夜明け・中画質・WebGL 2（SwiftShader）' : 'Blender 5.2.3');
+    let hint = '白い境界線をドラッグするか、左右キーで比較できます。';
+    if (offset) hint = '改修案のカメラを左へ35 mm移したときの見え方です。';
+    if (moving) hint = view.value === 'road' ? '初速 18 m/s。ゲームの追走視点です。'
+      : view.value === 'curve' ? '急曲線に置き直したときの車間です。走行区間とは別の地点です。'
+      : '先頭台車の後方15 m、高さ7.5 m。最初の画像からのゲーム内の経過時間です。';
+    $('hint').textContent = hint + (moving ? '霧降湖' : live ? 'エドワーズ' : 'Blender 5.2.3') +
+      (moving || live ? '・夜明け・中画質・WebGL 2（SwiftShader）' : '');
     for (const btn of buttons) btn.setAttribute('aria-pressed', String(btn.value === series));
     split();
   }
   function options() {
-    const old = view.value, views = mode.value === 'game' ? game : model;
+    const old = view.value, views = { model, game, motion }[mode.value];
     view.replaceChildren(...Object.entries(views).map(([key, label]) => new Option(label, key)));
     if (old in views) view.value = old;
     show();
@@ -140,6 +158,8 @@
     $('status').textContent = '画像を読み込めません。出力先のフォルダーにこのファイルと画像を揃えてください。';
   };
   for (const btn of buttons) btn.onclick = () => { series = btn.value; show(); };
+  $('prev').onclick = () => { view.selectedIndex--; show(); };
+  $('next').onclick = () => { view.selectedIndex++; show(); };
   slider.oninput = split;
   mode.onchange = options;
   view.onchange = show;

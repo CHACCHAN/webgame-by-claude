@@ -87,7 +87,7 @@ python3 -B "$P/deck.py"
 python3 -B "$P/aerials.py"
 python3 -B "$P/cameras.py"
 for n in 30000 50000 80000 90000; do
-  blender -t 4 -b --factory-startup --python-exit-code 1 -P "$P/render.py" -- "$OLD" "$n" "$D/before" 4
+  blender -t 4 -b --factory-startup --python-exit-code 1 -P "$P/render.py" -- "$OLD" "$n" "$D/before" 8
   blender -t 4 -b --factory-startup --python-exit-code 1 -P "$P/render.py" -- ../tools/blender "$n" "$D/after" 8
 done
 python3 -B "$P/sheets.py" "$D"
@@ -112,21 +112,28 @@ node "$P/geometry.cjs" "$BASE"
 ### ゲームの表示
 
 [オフラインのプレビュー手順](../../../../docs/wiki/blender-and-gpu.md)に従い、`API_PROXY=http://127.0.0.1:9` で
-候補の frontend を起動する。ブラウザのコンテナでゲートを通して、同じ frontend から実行する。
+比較元（v3.9.0）と候補の frontend を順に起動する。いずれもブラウザのコンテナでゲートを通し、候補の frontend で次を実行する。
 `URL` はプレビューのアドレス、`D` は画像の保存先。ゲームを一時停止し、1920×1080で追走、視点と注視点を車体左へ35 mm平行移動した画像、
 冷房装置近接、1両目と2両目の連結部を順番に撮る。シェーダーやページのエラーは `look.cjs` が失敗として扱う。
 
 ```bash
 export W=1920 H=1080 DPR=1 QUALITY=medium COURSE=edwards TOD=dawn FRAMES=4
 export QUERY='?webgl=1' VIEWS=@../tools/blender/fitdata/tobu/views.json
+# URL が比較元のときは state=game-base、候補のときは state=game-final
 for n in 30000 50000 80000 90000; do
-  CAR=tobu$n node tools/look.cjs "$D/game-final/$n" || exit 1
+  CAR=tobu$n node tools/look.cjs "$D/$state/$n" || exit 1
+done
+
+# 候補の走行と急曲線。スクリプトが隔離した開発サーバーを起動する
+for n in 30000 50000 80000 90000; do
+  SWIFTSHADER=1 node ../tools/blender/fitdata/roofs/game.cjs "$D/motion" "tobu$n" || exit 1
 done
 cp ../tools/blender/fitdata/tobu/review.html "$D/"
 ```
 
 出力先で `review.html` をブラウザで開く。サーバーは不要。系列を選び、「新旧のモデル」で境界線を動かすと
-同じ角度で比較できる。「ゲームの改修案」の「左へ35 mm」では追走視点の微小な移動を比べられる。
+同じ角度で比較できる。「ゲーム内で比較」も同じ操作。「左へ35 mm」は候補の追走視点の微小な移動を比べる。
+「走行と急曲線」では霧降湖での実ゲームの追走、車体基準の固定視点での10枚、急曲線へ再配置したときの連結部を表示する。
 実車写真との比較はページ上部から開く。写真入りのファイルは外部へ公開しない。
 
 同じコース・同じ解像度の画像を比べるには、models で `python3 -B "$P/offset.py" "$D/game-final"` を実行する。
