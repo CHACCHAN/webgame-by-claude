@@ -17,16 +17,10 @@
    ```bash
    kubectl create namespace touge
    ```
-2. **秘密鍵の生成（初回のみ）**
-   ```bash
-   echo "APP_KEY=base64:$(openssl rand -base64 32)"
-   echo "REVERB_APP_KEY=$(openssl rand -hex 16)"
-   echo "REVERB_APP_SECRET=$(openssl rand -hex 32)"
-   echo "DB_PASSWORD=$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 24)"
-   ```
-3. **Kubernetes Secret の作成**（Ansible Vault 等で管理し、チャート側では `secrets.existingSecret: touge-nocturne-secrets` を指定）
-   - 必須キー: `DB_PASSWORD`, `APP_KEY`, `REVERB_APP_KEY`, `REVERB_APP_SECRET`
-   - 任意キー: `LLM_API_URL`, `LLM_API_KEY`, `AUTHENTIK_BASE_URL`, `AUTHENTIK_CLIENT_ID`, `AUTHENTIK_CLIENT_SECRET`, `AUTHENTIK_REDIRECT_URI`
+2. 秘密情報はオーナーが管理する Secret 管理環境で用意する。値はコマンド履歴・端末の出力・Git に残さない。
+3. 既存 Secret を使うなら `secrets.existingSecret` で参照する。`DB_PASSWORD` は既存 PostgreSQL に合わせる。WebSocket には `REALTIME_KEY` と `REALTIME_SECRET` を対で設定できる。省略時は `keys` PVC で継続する。旧名の読込みは [移行手順](./deploy-k3s-helm.md) を参照。
+   - 任意で `LLM_API_URL`、`LLM_API_KEY`、`AUTHENTIK_BASE_URL`、`AUTHENTIK_CLIENT_ID`、`AUTHENTIK_CLIENT_SECRET`、`AUTHENTIK_REDIRECT_URI` を設定する。
+
 4. **GHCR プル用 Secret（private パッケージの場合のみ）**
    - `ghcr-pull-secret` を作成し、`values-prod.yaml` の `imagePullSecrets` へ登録。
 5. **Ansible で `helm upgrade --install` を実行**
@@ -39,7 +33,7 @@
    - [ ] `/api/health` が `{"status":"ok","database":"ok","version":"<ver>"}` を返す
    - [ ] `/api/content` の `version` と車種数（現在 32）が正しい
    - [ ] `/api/tracks/oboro-downhill/leaderboard` が HTTP 200 を返す
-   - [ ] `kubectl -n touge exec deploy/touge-nocturne -- php /var/www/backend/artisan llm:check` が通る（LLM 有効時）
+   - [ ] `kubectl -n touge exec deploy/touge-nocturne -- bun run llm:check` が通る（LLM 有効時）
    - [ ] 公開 URL でブラウザ表示・コース走行・オンライン部屋作成ができる
 
 ---
@@ -48,14 +42,19 @@
 
 ### アップデート（新バージョン反映）
 
-1. GitHub Release（例: `v3.5.0`）を公開し、GitHub Actions（`Release (GHCR Image & Helm OCI Chart)`）の完了を確認。
-2. DB スキーマ変更が含まれるリリースの場合は、反映前に念のため手動バックアップを 1 回走らせます：
+1. GitHub Release（例: `vX.Y.Z`）を公開し、GitHub Actions（`Release (GHCR Image & Helm OCI Chart)`）の完了を確認。
+2. DB 移行を伴う場合は旧 DB と窓口の退避が完了したことを確認し、別 DB で復元を試す。次はバックアップ CronJob を有効にしている構成の例。
+
    ```bash
-   kubectl -n touge create job --from=cronjob/touge-nocturne-backup pre-upgrade-$(date +%Y%m%d%H%M)
+   job=pre-upgrade-$(date +%Y%m%d%H%M%S)
+   kubectl -n touge create job --from=cronjob/touge-nocturne-backup "$job"
+   kubectl -n touge wait --for=condition=complete "job/$job" --timeout=15m
    ```
+
+   日次スロットは同じ日に再実行すると上書きされる。更新前の世代を別の安全な保管先にも残す。
+
 3. インフラリポジトリの Ansible で `touge_version` を上げて `helm upgrade --install` を実行。
-   - `strategy: Recreate` のため、旧 Pod 停止 → 新 Pod 起動（マイグレーション適用・Reverb 起動）の間に約 5〜15 秒の瞬断が発生します。
-   - `REVERB_APP_KEY` / `REVERB_APP_SECRET` を Secret で固定していれば、開いているクライアントは自動で再接続します。
+   - `Recreate` により旧 Pod の停止から新 Pod の準備完了まで接続が切れる。移行や TTS の初回取得時間に依存する。鍵を保持すると接続を再確立できる。
    - **非 root 化（`www-data` UID/GID 33・コンテナ `:8000`）への初回アップグレード時**:
      - Service `:80` → コンテナ `:8000` へ自動転送されるため `cloudflared` の設定変更は不要です。
      - `fsGroup: 33` + `fsGroupChangePolicy: OnRootMismatch` が既存 PVC（`tts` / `desk` / `keys` / `backups`）の権限を初回マウント時に自動調整します（PostgreSQL は UID/GID `70`）。
@@ -63,7 +62,9 @@
      - `livenessProbe` は `/up` に分離済み、`networkPolicy.enabled`（既定 `true`）が有効になります。Authentik や LLM ゲートウェイが特殊ポートにある場合は `networkPolicy` 設定を確認してください。
 4. 前節の **公開後 5 点確認** を実施。
 
-### ロールバック（問題発生時の即時切り戻し）
+### ロールバック
+
+Helm が戻すのは Kubernetes リソースで、DB の内容はそのまま残る。戻し先と DB の互換性、旧版の Secret、更新以降の書き込みを先に確認する。不一致ならサービスを止め、復元計画を確定してから進める。
 
 ```bash
 # リビジョン一覧を確認
@@ -89,8 +90,8 @@ kubectl -n touge rollout status deploy/touge-nocturne
 | TTS 取得 initContainer のログ確認 | `kubectl -n touge logs deploy/touge-nocturne -c tts-fetch` |
 | DB ログ確認（同梱 PostgreSQL） | `kubectl -n touge logs -f sts/touge-nocturne-db` |
 | PostgreSQL へ `psql` で接続 | `kubectl -n touge exec -it sts/touge-nocturne-db -- psql -U touge -d touge` |
-| AI 窓口のレポート一覧を閲覧 | `kubectl -n touge exec deploy/touge-nocturne -- php /var/www/backend/artisan desk:reports` |
-| LLM 接続チェック | `kubectl -n touge exec deploy/touge-nocturne -- php /var/www/backend/artisan llm:check` |
+| AI 窓口のレポート一覧を閲覧 | `kubectl -n touge exec deploy/touge-nocturne -- bun run desk:reports` |
+| LLM 接続チェック | `kubectl -n touge exec deploy/touge-nocturne -- bun run llm:check` |
 | 手動バックアップ即時実行 | `kubectl -n touge create job --from=cronjob/touge-nocturne-backup manual-$(date +%Y%m%d%H%M)` |
 | TTS モデル配置確認 | `kubectl -n touge exec deploy/touge-nocturne -- ls -lh /usr/share/nginx/html/tts/supertonic-3/onnx/` |
 | アプリ Pod の安全な再起動 | `kubectl -n touge rollout restart deploy/touge-nocturne` |
@@ -100,7 +101,7 @@ kubectl -n touge rollout status deploy/touge-nocturne
 ## 4. 障害シナリオ別リカバリ手順
 
 ### ケース A: Pod が `ImagePullBackOff` で起動しない
-- **原因候補**: GHCR パッケージが private なのに `imagePullSecrets` 未設定、または PAT 期限切れ、あるいはタグ名間違い（`v3.5.0` ではなく `3.5.0`）。
+- **原因候補**: GHCR パッケージが private なのに `imagePullSecrets` 未設定、または PAT 期限切れ、あるいはタグ名間違い（`vX.Y.Z` ではなく `3.5.0`）。
 - **確認**: `kubectl -n touge describe pod -l app.kubernetes.io/component=app` の `Events` を確認。
 - **対処**: `ghcr-pull-secret` を更新するか、GHCR 側でパッケージ可視性／権限を確認。
 
@@ -114,16 +115,19 @@ kubectl -n touge rollout status deploy/touge-nocturne
 - **よくある原因**:
   1. `DB_PASSWORD` が Secret と既存 PostgreSQL PVC で食い違っている
   2. 外部 DB（`postgresql.enabled: false`）のホスト名・ポート・ファイアウォール誤り
-  3. PHP-FPM または nginx 設定エラー（`realIpFrom` の書式ミス等）
+  3. Bun または nginx の起動エラー、旧テーブルの移行漏れ、Prisma のエラーコード。`/up` は正常で `/api/health` が 503 なら DB 側の接続を確認する。差分がある場合はデータ保護のため移行が停止する。
 
-### ケース D: オンライン対戦の部屋に入れない／リアルタイム同期が止まる
-- **確認**:
-  ```bash
-  kubectl -n touge exec deploy/touge-nocturne -- curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/
-  kubectl -n touge exec deploy/touge-nocturne -- curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/app/
-  ```
-  （正常時はどちらも Reverb のルート応答として `404` が返ります。接続拒否や `502` なら Reverb が停止中）
-- **対処**: エントリポイントの watchdog が 30 秒以内に自動再起動します。改善しなければ `kubectl -n touge rollout restart deploy/touge-nocturne` を実行し、Cloudflare 側で WebSockets が有効かも確認してください。
+### ケース D　部屋に入れない、同期が止まる
+
+まず HTTP と DB を別々に確認し、次に中継の有効・無効を確認する。キーや会員情報は表示しない。
+
+```bash
+kubectl -n touge exec deploy/touge-nocturne -- curl -fsS http://127.0.0.1:8000/up
+kubectl -n touge exec deploy/touge-nocturne -- curl -fsS http://127.0.0.1:8000/api/health
+kubectl -n touge exec deploy/touge-nocturne -- bun -e 'const {realtime}=await (await fetch("http://127.0.0.1:8000/api/content")).json(); console.log(realtime.enabled)'
+```
+
+公開画面でブラウザの WebSocket 接続の成立、別の参加者の入退室を確認する。`/app/` の Upgrade、Ingress とトンネルの経路、接続上限、`app.realtimeEnabled` と旧値の混在を調べる。中継と API は同じ Bun プロセスで動く。再起動は全員の接続を切る。
 
 ### ケース E: バックアップ PVC から DB・AI 窓口データを復元する
 
@@ -151,11 +155,18 @@ kubectl -n touge run backup-restore --rm -it --restart=Never \
     }
   }'
 
-# 一時 Pod 内で実行:
-#   ls -lh /backups/
-#   gzip -dc /backups/touge-dayNN.sql.gz | PGPASSWORD='<DB_PASSWORD>' psql -h touge-nocturne-db -U touge -d touge -v ON_ERROR_STOP=1 -q
-#   exit
+# 一時 Pod で日付と内容を確認し、対象の NN を選ぶ
+ls -lh /backups/
+gzip -t /backups/touge-dayNN.sql.gz
+if [ -f /backups/desk-dayNN.tar.gz ]; then tar -tzf /backups/desk-dayNN.tar.gz >/dev/null; fi
+# 別途作成した空の検証 DB に復元する。パスワードは対話入力
+gzip -dc /backups/touge-dayNN.sql.gz | psql -h touge-nocturne-db -U touge -d touge_restore -W -v ON_ERROR_STOP=1 --single-transaction -f -
+exit
+```
 
+SQL は削除命令も含む。検証 DB は本番 DB と必ず分ける。`players`、`runs`、`ghosts` と移行履歴、サンプル走行を検証し、移行中の書き込みを扱う方針を決めてから復元先へ切り替える。窓口アーカイブは `backup.includeDesk` 有効で記録がある場合に作られる。必要なら別の作業場所に展開し、現在の報告を退避してから `desk` PVC で UID 33 に読み書きを許可する。署名鍵は `keys` PVC または Secret で別途保持する。
+
+```bash
 # 3. アプリを再開
 kubectl -n touge scale deploy/touge-nocturne --replicas=1
 kubectl -n touge rollout status deploy/touge-nocturne
@@ -169,9 +180,8 @@ kubectl -n touge rollout status deploy/touge-nocturne
 |---|---|
 | `LLM_API_KEY` | 反映には `kubectl -n touge rollout restart deploy/touge-nocturne` が要る（起動時に読み込むため。数秒〜十数秒の瞬断で、開催中の部屋は自動でつながり直す）。再起動までは古い鍵のままで、ライバルはゲーム内蔵の台詞、案内係はフォームだけになる。 |
 | `AUTHENTIK_CLIENT_SECRET` | Authentik 側と同時に更新し、上と同じ再起動をする（それまで新しいログインは失敗する）。既存ログイン中セッションは影響なし。 |
-| `REVERB_APP_KEY` / `REVERB_APP_SECRET` | 変更時点で開催中のオンライン部屋は再読み込みが必要（通常は固定のまま運用）。 |
-| `APP_KEY` | 暗号化済みデータの復号鍵。変更すると既存ログインセッション等が再ログインになる。 |
-| `DB_PASSWORD` | PostgreSQL 側の `ALTER USER touge WITH PASSWORD '...';` と Secret 更新を同時に実施。 |
+| `REALTIME_KEY` / `REALTIME_SECRET` | 旧名を使っている場合も一対で切り替え、クライアントを再読み込みする。 |
+| `DB_PASSWORD` | PostgreSQL 側のパスワードと Secret を揃える。バックアップジョブからの接続も確認する。 |
 
 ---
 
