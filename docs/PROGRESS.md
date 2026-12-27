@@ -5279,3 +5279,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - fitdata/tobu/review.html の上部から、実車と比べたシート、霧降湖の走行と急曲線のシート、エドワーズのゲーム画像一覧を開けるようにした。
 - check-review.js にブラウザーでの画像・切替・キー操作の検査を置いた。構文と git diff --check を確認。69b04e39のBlender出力中。実ゲームを再撮影した後で幅1366・390 pxの全検査を実行する。
+
+## 2026-12-28　Astra　東武4系列の改修案を同じ6視点で再比較
+
+- 69b04e39 を Blender 5.2.3 LTS・4スレッド・8サンプルで各6視点、24枚を撮り直した。v3.9.0の24枚とともに overview.py と sheets.py で出力。4枚の実写入りシートと写真なしの一覧を目視。50000型は追走と近接で横桟・軸・内縁の試作3と比較、RGBの絶対差は最大8/255。
+- Gitには自作の比較画像 docs/visuals/trains/09-tobu-roofs.jpg のみ。内部確認用は main の .devcontainer/data/review/tobu/tobu{30000,50000,80000,90000}-review.jpg。ゲーム内の描画、暗点の再検査とオーナーの確認はこれから。
