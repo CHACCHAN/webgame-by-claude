@@ -11,4 +11,5 @@ NetworkPolicy is enabled (PostgreSQL :5432 is isolated to app/backup pods; priva
 Verify after rollout:
   kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "touge.fullname" . }}
   kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "touge.fullname" . }} -- curl -sf http://127.0.0.1:8000/api/health
-  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "touge.fullname" . }} -- php /var/www/backend/artisan llm:check
+  # Optional provider check. This makes external model requests when configured.
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "touge.fullname" . }} -- bun run llm:check

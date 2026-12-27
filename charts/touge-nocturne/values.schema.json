@@ -29,21 +29,20 @@
       "type": "object",
       "properties": {
         "env": { "type": "string", "enum": ["production", "staging", "local"] },
-        "debug": { "type": "boolean" },
-        "url": { "type": "string", "pattern": "^https?://" },
         "runMigrations": { "type": "boolean" },
-        "startReverb": { "type": "boolean" },
-        "reverbAppId": { "type": "string", "minLength": 1 },
+        "realtimeEnabled": { "type": "boolean" },
+        "startReverb": { "type": "boolean", "description": "Pre-3.9 switch" },
         "deskEnabled": { "type": "boolean" },
         "deskReportsPerHour": { "type": "integer", "minimum": 0 }
       },
-      "required": ["env", "debug", "url"]
+      "required": ["env"]
     },
     "secrets": {
       "type": "object",
       "properties": {
         "existingSecret": { "type": "string" },
-        "appKey": { "type": "string" },
+        "realtimeKey": { "type": "string" },
+        "realtimeSecret": { "type": "string" },
         "reverbAppKey": { "type": "string" },
         "reverbAppSecret": { "type": "string" },
         "dbPassword": { "type": "string" },

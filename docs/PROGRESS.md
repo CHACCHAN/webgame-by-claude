@@ -5049,3 +5049,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - 新しい GPU コンテナの低画質で道路が Tint IR のコンパイルエラー。実 WGSL で同じ変数の .xyz.xy と .xyz.z を採取、三次元への切り詰めを省き元のテクスチャから直接 xy と z を参照。色、照明、テクスチャ読み取り回数は維持。
 - 生成ソースの回帰テストで修正前に両式を検出、修正後に GLSL/WGSL の 5 件・型とビルド緑。実機 RX 5700 XT の低画質 WebGPU で車・E235・E5 のガレージ、レース、再開、別コース、ライバル、タイトルまで gpu-errors 0 件。夜のレース画像も実見した。修正前の E2E は継続中、全件再検査はこの後。
+
+## 2026-12-27　Astra　Helm と既存設定
+
+- 単一レプリカ・Recreate、保存用 PVC の場所、DB の起動条件を維持。新設定を realtimeEnabled、realtimeKey、realtimeSecret に統一。既存 Secret、旧 values の鍵と明示された無効化を引き継ぐ。
+- 隔離コンテナの Helm 3.19.0 で既定・サンプルの lint と template、模擬の新旧キーと false、/up と API health を確認し 3.9.0 をパッケージ化。実クラスターの lookup とロールアウトは未実施。

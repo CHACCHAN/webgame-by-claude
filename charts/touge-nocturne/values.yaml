@@ -33,11 +33,8 @@ realIpFrom: "10.42.0.0/16"
 
 app:
   env: production
-  debug: false
-  url: "http://localhost"
   runMigrations: true
-  startReverb: true
-  reverbAppId: "touge"
+  realtimeEnabled: true
   llmTauntModels: "sarashina3-mini,deepseek-v4.1-flash@low"
   llmDecideModels: "sarashina3-mini,deepseek-v4.1-flash@low"
   llmDeskModels: "deepseek-v4.1-flash,gemini-3.8-flash"
@@ -54,9 +51,8 @@ app:
 # DB_PASSWORD on upgrade or generates a random 24-char password on initial install.
 secrets:
   existingSecret: ""
-  appKey: ""
-  reverbAppKey: ""
-  reverbAppSecret: ""
+  realtimeKey: ""
+  realtimeSecret: ""
   dbPassword: ""
   llmApiUrl: ""
   llmApiKey: ""
