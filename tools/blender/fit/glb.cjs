@@ -20,25 +20,30 @@ function packages() {
   if (!out) { console.error('glb.cjs <model.glb> <out dir>'); process.exit(2); }
   const load = packages();
   const { NodeIO } = load('@gltf-transform/core'), { ALL_EXTENSIONS } = load('@gltf-transform/extensions'), { MeshoptDecoder } = load('meshoptimizer');
+  const { Matrix3, Matrix4, Vector3 } = load('three/build/three.core.js');
   await MeshoptDecoder.ready;
   const doc = await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).read(file);
   fs.mkdirSync(out, { recursive: true });
-  const at = (m, p, w) => [0, 1, 2].map((r) => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r] * w);
+  const v = new Vector3();
   const list = [];
   for (const node of doc.getRoot().listNodes()) {
     const mesh = node.getMesh();
     if (!mesh) continue;
-    const M = node.getWorldMatrix(), chain = [];
+    const M = new Matrix4().fromArray(node.getWorldMatrix()), chain = [];
+    // Tangents follow M, normals follow its inverse transpose. A reflected
+    // instance needs the opposite winding when the transform is baked in.
+    const normal = new Matrix3().getNormalMatrix(M), reflected = M.determinant() < 0;
     for (let p = node; p && p.getName; p = p.getParentNode ? p.getParentNode() : null) chain.push(p.getName());
     for (const prim of mesh.listPrimitives()) {
       const pos = prim.getAttribute('POSITION'), nor = prim.getAttribute('NORMAL'), tex = prim.getAttribute('TEXCOORD_0'), ix = prim.getIndices();
       const c = pos.getCount(), P = new Float32Array(3 * c), N = new Float32Array(3 * c), U = new Float32Array(2 * c), e = [0, 0, 0], f = [0, 0];
       for (let i = 0; i < c; i++) {
-        P.set(at(M, pos.getElement(i, e), 1), 3 * i);
-        if (nor) { const q = at(M, nor.getElement(i, e), 0), l = Math.hypot(...q) || 1; N.set(q.map((v) => v / l), 3 * i); }
+        v.fromArray(pos.getElement(i, e)).applyMatrix4(M).toArray(P, 3 * i);
+        if (nor) v.fromArray(nor.getElement(i, e)).applyNormalMatrix(normal).toArray(N, 3 * i);
         if (tex) U.set(tex.getElement(i, f), 2 * i);
       }
       const n = list.length, T = ix ? Uint32Array.from(ix.getArray()) : Uint32Array.from({ length: c }, (_, i) => i);
+      if (reflected) for (let i = 0; i < T.length; i += 3) [T[i + 1], T[i + 2]] = [T[i + 2], T[i + 1]];
       const write = (name, A) => fs.writeFileSync(path.join(out, `${n}_${name}`), Buffer.from(A.buffer, A.byteOffset, A.byteLength));
       write('P.f32', P); write('N.f32', N); write('T.u32', T);
       if (tex) write('U.f32', U);

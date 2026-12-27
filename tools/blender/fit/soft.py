@@ -61,7 +61,7 @@ def rolls(item):
 def from_glb(s, path):
     path = Path(path).resolve()
     st = path.stat()
-    d = s.work / 'glb' / (path.stem + '-' + hashlib.sha1(f'{path}{st.st_size}{st.st_mtime_ns}'.encode()).hexdigest()[:10])
+    d = s.work / 'glb' / (path.stem + '-' + hashlib.sha1(f'v2:{path}:{st.st_size}:{st.st_mtime_ns}'.encode()).hexdigest()[:10])
     if not (d / 'index.json').exists():
         subprocess.run(['node', str(HERE / 'glb.cjs'), str(path), str(d)], check=True)
     out = []

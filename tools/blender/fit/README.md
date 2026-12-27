@@ -30,6 +30,7 @@ $PY $F/selftest.py                                     # 25-40 s; the last line 
 ```
 
 `glb.cjs` (a packed model taken apart) needs the packages of `frontend/` (`npm ci` there, in this tree or the main checkout).
+For the GLB check, install them in this tree and run `node --test tools/blender/fit/glb.test.cjs`. It checks a sloping face under a scaled or mirrored parent.
 
 - **The working folder** is `$FIT_HOME/<id>/`, `FIT_HOME` being `~/fit` unless set: photographs in `ref/`, the solution being worked on in `solved/`,
   pictures in `looks/` and `gate/`, single parts in `parts/`. It may be deleted at any time: everything that counts is in git.
