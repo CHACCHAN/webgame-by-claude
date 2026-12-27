@@ -56,7 +56,11 @@ cameras = json.loads(Path(__file__).with_name('cameras.json').read_text())
 if series in ('30000', '50000'):
     views.update(overhead=None, cooler=None)
 if series == '80000':
-    views.update(canal=None, deck=None)
+    views.update(canal=None, deck=None, end=None)
+    # Second 625 x 250 crop of 106975, from (150,620) in the
+    # 1320 x 880 frame. Same solved intrinsics and viewing direction.
+    camera = cameras['80000-deck']
+    cameras['80000-end'] = dict(camera, shift=[.5-(660-150)/625, (440-620-125)/625])
 if series == '90000':
     views.update(wide=None, narrow=None)
 for key in opts[1:] or views:
@@ -68,6 +72,11 @@ for key in opts[1:] or views:
         eye = list(camera['eye'])
         r = Matrix(camera['axes'])
         anchor = 0.
+        if key == 'end':
+            # The cab has no gangway at +Z. Frame the leading end of
+            # the motor car, whose roof is clear at this end.
+            anchor = train['CARS'][1][2]
+            eye[2] += anchor
         if series == '90000' and key == 'reference':
             # Slide 27 sees only the cooler. Its fan is at the rear, so
             # both views look towards the cab. Keep the same local framing.

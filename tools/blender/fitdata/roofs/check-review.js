@@ -12,7 +12,7 @@ async page => {
   } : {
     30000: ['reference', 'cooler', 'overhead'],
     50000: ['reference', 'cooler', 'overhead'],
-    80000: ['reference', 'deck', 'canal'],
+    80000: ['reference', 'deck', 'canal', 'end'],
     90000: ['reference', 'wide', 'narrow'],
   };
   const variants = {
@@ -137,7 +137,7 @@ async page => {
       }
     }
   }
-  if (views !== (jr ? 226 : 200)) throw Error('Unexpected count '+views);
+  if (views !== (jr ? 226 : 202)) throw Error('Unexpected count '+views);
   if (errors.length) throw Error(errors.join(' '));
   return {views, errors};
 }
