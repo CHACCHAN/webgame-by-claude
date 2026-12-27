@@ -44,6 +44,8 @@
 
 `frontend` で実行。プレビューは1つずつ別の端末で起動し、実際のAPIに送信しない。比較時は同じ時刻、解像度、車、天候でそろえる。経路は [追走12地点](views/town-chase.json)、[目の高さ12地点](views/town-seat.json)、[店と駅前14地点](views/street-round.json)。車の指定があるものはその場所に停車させる。
 
+[甲州街道の追走写真](../visuals/city/koshu-views.jpg)（`koshu`）は橋上を通る。追走・目の高さとも、カメラと注視点の高さは文字列で海抜を指定した。追走用の車の4番目の値は路面の海抜（m、ここでは44.33）。指定を省くと橋下の地面（36.45 m）に車が置かれ、線路脇の壁を見上げる。旧記録のこの視点は橋上の明るさの比較には使わない。
+
 ```bash
 gate=/webgame-by-claude/tools/gate/run.sh
 "$gate" cpu npm run build

@@ -4,7 +4,7 @@
 // other with perf-pass.cjs the same build came out up to 1.8× apart, because the card picks its clock by what else runs on
 // it; taken as the least mean of a round, a build with less to do came out 0.6 ms dearer (12-25, load 25). WebGPU only.
 //   URL=before@http://127.0.0.1:4174/,after@http://127.0.0.1:4173/ VIEWS=<JSON or @file> node tools/perf-pair.cjs
-// Env: VIEWS (the town's, as city-look.cjs has them: [label, [x, up, z], [x, up, z]], with `{car: [x, z, heading]}` the
+// Env: VIEWS (the town's, as city-look.cjs has them: [label, [x, up, z], [x, up, z]], with `{car: [x, z, heading, optional road elevation in metres]}` the
 // vehicle put there and the game's own camera) or COURSE with AT=<s,s,…> (metres along the road, the camera 1.3 m over
 // it), ONLY (labels), VARIANTS (JSON, name → settings: each build with each), TOD (night), QUALITY (ultra), CAR (r34),
 // CLOCK (the second of the shared clock the town's life is held at), ROUNDS (14), FRAMES (12), W / H (1920×1080),
@@ -97,7 +97,7 @@ async function round(n) {
         await frames(3);
         await g.city.gather(f[0], f[2], g.city.quality.reach.near);
         g.spy = o.car ? null : { from: up(f), at: up(a) };
-        if (o.car) g.startRoam({ carId: g.player.sim.spec.id, color: g.player.visual.color, at: { x: o.car[0], z: o.car[1], heading: o.car[2] } });
+        if (o.car) g.startRoam({ carId: g.player.sim.spec.id, color: g.player.visual.color, at: { x: o.car[0], z: o.car[1], heading: o.car[2], y: o.car[3] } });
         L.jump(o.car ? o.car[0] : f[0], o.car ? o.car[1] : f[2]);
       }
       await frames(60);

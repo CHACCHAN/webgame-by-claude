@@ -1,6 +1,6 @@
 // Pictures of the free mode's town from where you say, on the GPU, and what it costs there.
 //   URL=http://127.0.0.1:4173/ TOD=night,dawn VIEWS=<JSON or @file> node tools/city-look.cjs <out dir>
-// A view is [label, [x, up, z], [x, up, z], optional {car: [x, z, heading], on: 'road' | 'walk'}]: from, at, metres from
+// A view is [label, [x, up, z], [x, up, z], optional {car: [x, z, heading, optional road elevation in metres], on: 'road' | 'walk'}]: from, at, metres from
 // the town's origin (+x east, +z south), `up` over the ground there, in quotes ("32.5") over the sea: on a bridge, in a
 // tunnel. With `on` the eye goes to the nearest open place of
 // that kind of ground; with `tod` (['night']) it is taken at those times of day only. With `car` the vehicle is put there first (else it stands where it was). Env: QUALITY (ultra), W / H (1600×900), CAR (r34), COLOR, SET (JSON merged into the settings), QUERY
@@ -81,7 +81,7 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
         }
         g.spy = { from: up(f), at: up(a) };
         if (o.car) {
-          g.startRoam({ carId: g.player.sim.spec.id, color: g.player.visual.color, at: { x: o.car[0], z: o.car[1], heading: o.car[2] } });
+          g.startRoam({ carId: g.player.sim.spec.id, color: g.player.visual.color, at: { x: o.car[0], z: o.car[1], heading: o.car[2], y: o.car[3] } });
           g.city.physics.round([{ x: o.car[0], z: o.car[1] }]);
         }
         await frames(70);
@@ -89,6 +89,7 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
         for (const end = performance.now() + 15000; g.city.finer && !g.city.finer.lit(f[0], f[2], 150) && performance.now() < end; ) await frames(5);
         await frames(50);
         const out = { at: [Math.round(f[0]), Math.round(f[2])], near: g.city.stream.near.size, far: g.city.stream.far.size, lamps: g.city.lamps.list.length, reach: Math.round(g.city.lamps.reach), draws: g.renderer.info.render.drawCalls, triangles: g.renderer.info.render.triangles, errors: g.city.stream.stats.errors, worst: Math.round(g.city.stream.stats.worst) };
+        if (o.car?.[3] !== undefined) out.vehicleY = +g.player.sim.position.y.toFixed(2);
         if (cost) {
           const t = performance.now();
           await frames(120);
