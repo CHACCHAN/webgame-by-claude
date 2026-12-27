@@ -110,41 +110,81 @@ def _skirt_90000(mm, w, length, base):
             RN.cyl(mm, AC, (x, 3.68, a), (x+s*.009, 3.68, a), .008, seg=6, caps=(False, True))
 
 
-def _banks_80000(mm, y, xs, half, side, length):
+def _end_50000(mm, xs, y, z):
+    """51001, photo 45. Nine, eight and seven slots per column. The ends
+    follow the curve of the lid. Leave metal between the punched banks.
+    """
+    ref = (0, 3.7, 0)
+    depth = math.copysign(.013, z)
+
+    def fill(xx, lo=None, hi=None):
+        bottom = [(x, roof_y(x)+.020 if lo is None else lo, z) for x in xx]
+        top = [(x, y(x) if hi is None else hi, z) for x in xx]
+        D.strip(mm, AC, bottom, top, ref)
+
+    for side in (-1, 1):
+        last = 0.
+        for centre, rows in ((.645, 9), (.734, 8), (.823, 7)):
+            left, right = centre-.035, centre+.035
+            fill([side*u for u in D.subspan(xs, last, left)])
+            last = right
+            xx = [side*u for u in D.subspan(xs, left, right)]
+            prev = None
+            for row in range(rows):
+                h = roof_y(centre)+.082+row*.028
+                fill(xx, prev, h-.0085)
+                prev = h+.0085
+                outline = ((-.031,-.0085),(.031,-.0085),(.035,-.0045),(.035,.0045),
+                           (.031,.0085),(-.031,.0085),(-.035,.0045),(-.035,-.0045))
+                rim = [(side*(centre+u), h+v, z) for u, v in outline]
+                floor = [(side*(centre+.92*u), h+.71*v, z-depth) for u, v in outline]
+                D.recess(mm, METAL, DARK, rim, floor, ref)
+                # Fill the four clipped corners so the return never opens into the casing.
+                for k, x, dh in ((0, left, -.0085), (2, right, -.0085),
+                                 (4, right, .0085), (6, left, .0085)):
+                    corner = (side*x, h+dh, z)
+                    mm.face([mm.v(p) for p in (rim[k-1], corner, rim[k])], AC, ref=ref)
+            fill(xx, prev)
+        fill([side*u for u in D.subspan(xs, last, xs[-1])])
+
+
+def _louvers_50000(mm, y, side, end):
+    """The pressings of 51001 open inwards. A shallow fold runs the length
+    of each blade. The ends roll down into the sheet beside the opening.
+    """
+    for i in range(7):
+        x = side*(.503+i*.043)
+        for bank in range(2):
+            a = end*(1.002+bank*.473)
+            b = a+end*.434
+            xx = [x+side*u for u in (-.018, .002)]
+            D.ribbon(mm, METAL, y, xx, a+end*.010, b-end*.010, .003)
+
+            def line(z, scale):
+                profile = [(-.009, .016), (-.004, .018), (.008, .013), (.019, .002)]
+                return [(x+side*u, y(x+side*u)+lift*scale, z) for u, lift in profile]
+
+            # A dark return just inside the curled lip leaves the shadow visible from above.
+            u = x-side*.009
+            D.strip(mm, METAL, [(u, y(u)+.003, t) for t in (a, b)],
+                    [(u, y(u)+.016, t) for t in (a+end*.018, b-end*.018)], (x, y(x), a))
+            ra, rb = line(a+end*.018, 1), line(b-end*.018, 1)
+            ref = (x, y(x)-.04, (a+b)/2)
+            D.strip(mm, AC, ra, rb, ref)
+            D.strip(mm, AC, line(a, .12), ra, ref)
+            D.strip(mm, AC, rb, line(b, .12), ref)
+
+
+def _banks_80000(mm, y, xs, side, length):
     """83504 and 83505: four rows of six short openings on each shoulder,
     with a wide unbroken centre panel. Cut these through the outer sheet.
     The depth of the recess and bevels are estimates.
     """
-    outer = xs[-1]
-    panel = [side*x for x in D.subspan(xs, half, outer)]
-    cols = [(.464+i*.041, .489+i*.041) for i in range(6)]
     rows = [(1.306+i*.257, 1.506+i*.257) for i in range(4)]
-    D.ribbon(mm, AC, y, panel, -rows[0][0], rows[0][0], 0)
+    rows = [(-b, -a) for a, b in reversed(rows)] + rows
+    cols = [(.464+i*.041, .489+i*.041, rows) for i in range(6)]
+    D.perforated(mm, (AC, METAL, DARK), y, xs[-7:], side, cols, -length, length, lambda z: z, .019)
     for end in (-1, 1):
-        for j, (a, b) in enumerate(rows):
-            z0, z1 = end*a, end*b
-            to = rows[j+1][0] if j+1 < len(rows) else length
-            D.ribbon(mm, AC, y, panel, z1, end*to, 0)
-            # Fill only the material between openings. Each hole tapers into
-            # a dark floor, with inward-facing sides below the radiused lid.
-            start = half
-            for left, right in cols:
-                xx = [side*x for x in D.subspan(xs, start, left)]
-                D.ribbon(mm, AC, y, xx, z0, z1, 0)
-                start = right
-                x0, x1 = side*left, side*right
-                corners = [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
-                rim = [(x, y(x), z) for x, z in corners]
-                u0, u1 = x0+side*.004, x1-side*.004
-                v0, v1 = z0+end*.005, z1-end*.005
-                well = [(x, y(x)-.019, z) for x, z in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
-                mm.face([mm.v(p) for p in well], DARK, ref=(0, 2, 0))
-                for k in range(4):
-                    p, q = rim[k-1], rim[k]
-                    ref = (p[0]+q[0]-(x0+x1)/2, (p[1]+q[1])/2-.01, p[2]+q[2]-(z0+z1)/2)
-                    mm.face([mm.v(v) for v in (p, q, well[k], well[k-1])], METAL, ref=ref)
-            xx = [side*x for x in D.subspan(xs, start, outer)]
-            D.ribbon(mm, AC, y, xx, z0, z1, 0)
         # Narrow rows round the fold beside the large punched holes.
         for x in (.808, .840):
             xx = [side*u for u in D.subspan(xs, x-.006, x+.006)]
@@ -157,8 +197,29 @@ def _banks_80000(mm, y, xs, half, side, length):
         RN.cyl(mm, METAL, (x, y(x)-.002, z), (x, y(x)+.009, z), .008, seg=6, caps=(False, True))
 
 
+def _banks_90000(mm, y, xs, side, length, fan):
+    """Slide 27: four transverse groups with eight lengthwise slits each."""
+    rows = [(fan-.840+j*.427, fan-.455+j*.427) for j in range(4)]
+    cols = []
+    for i in range(8):
+        x = .647+i*.0385
+        cols.append((x-.011, x+.011, rows))
+    D.perforated(mm, (AC, METAL, DARK), y, xs[-5:], side, cols, -length, length, lambda z: z, .015)
+    for left, _, _ in cols:
+        x = side*(left-.004)
+        for a, b in rows:
+            # Roll the lip up on the inboard side of each opening.
+            D.strip(mm, AC, [(x, y(x), t) for t in (a, b)],
+                    [(x+side*.004, y(x+side*.004)+.006, t) for t in (a, b)], (x, 3.4, fan))
+
+
 def _central_ac(mm, style):
     w, length, top, drop = CASES[style]
+    # 51001 and 83505: two fans separated by a broad hatch. The 90000
+    # presentation shows one opening and a solid cover on the other side.
+    fans, radius = {'50000': ((-1.416, 1.416), .355),
+                    '80000': ((-1.82, 1.82), .410),
+                    '90000': ((1.16,), .604)}[style]
     xs, y = D.barrel(w, top-.009, drop)  # allow for the standing seam
     if style == '90000':
         base = 3.716
@@ -174,21 +235,11 @@ def _central_ac(mm, style):
         RN.box(mm, AC, *sorted((x-s*.028, x+s*.014)), base, base+.021, -length, length)
         _side(mm, style, s, w, length, y(w), base)
         z = s*length
-        D.strip(mm, AC, [(u, base if style == '90000' else roof_y(u)+.02, z) for u in xs],
-                [(u, y(u), z) for u in xs], (0, base, 0))
         if style == '50000':
-            # On both ends of 51001: three banks following the fall of
-            # the sheet. The outside stack is the shortest.
-            for side in (-1, 1):
-                for u, rows in ((.645, 11), (.734, 10), (.823, 8)):
-                    low = roof_y(u)+.063
-                    pitch = (y(u)-.046-low)/(rows-1)
-                    for i in range(rows):
-                        h = low+i*pitch
-                        mm.face([mm.v((side*u+dx, h+dy, z+s*.004))
-                                 for dx, dy in ((-.030,-.009),(.030,-.009),(.035,-.004),(.035,.004),
-                                                (.030,.009),(-.030,.009),(-.035,.004),(-.035,-.004))],
-                                DARK, ref=(0, base, 0))
+            _end_50000(mm, xs, y, z)
+        else:
+            D.strip(mm, AC, [(u, base if style == '90000' else roof_y(u)+.02, z) for u in xs],
+                    [(u, y(u), z) for u in xs], (0, base, 0))
         bolts = (-.38, 0, .38) if style == '50000' else (-.78, -.38, 0, .38, .78)
         for u in bolts:
             h = base+.033 if style == '90000' else roof_y(u)+.066
@@ -220,50 +271,21 @@ def _central_ac(mm, style):
             D.ribbon(mm, METAL, y, xx, -.058, .058, .004)
             D.ribbon(mm, AC, y, xx, -.036, .016, .013)
         if style == '80000':
-            _banks_80000(mm, y, xs, xs[-7], s, length)
+            _banks_80000(mm, y, xs, s, length)
+        elif style == '90000':
+            _banks_90000(mm, y, xs, s, length, fans[0])
         else:
             D.ribbon(mm, AC, y, xs[:5] if s < 0 else xs[-5:], -length, length, 0)
-    # 90000: one visible opening, four banks of eight shoulder louvres beside it
-    # and an unbroken cover on the other side of the centre seam (Tobu slide 27).
-    # 51001 and 83505: two fans separated by a broad plain hatch.
     middle = xs[6:-6] if style == '80000' else xs[4:-4]
     span = middle[-1]
-    fans, radius = {'50000': ((-1.416, 1.416), .355),
-                    '80000': ((-1.82, 1.82), .410),
-                    '90000': ((1.16,), .604)}[style]
     start = -length
     for z in fans:
         D.ribbon(mm, AC, y, middle, start, z-span, 0)
         D.fan(mm, (AC, METAL, DARK), y, xs, z, radius, style)
         start = z+span
         if style == '50000':
-            # Two banks of seven pressed louvres to each side of a fan.
             for side in (-1, 1):
-                for i in range(7):
-                    x = side*(.504+i*.043)
-                    xx = D.subspan(xs, x-.016, x+.016)
-                    for j in range(2):
-                        za = math.copysign(1.002+j*.473, z)
-                        zb = za+math.copysign(.434, z)
-                        D.ribbon(mm, METAL, y, xx, za, zb, .003)
-                        a, b = x-side*.016, x+side*.009
-                        D.strip(mm, AC, [(a, y(a)+.003, t) for t in (za, zb)],
-                                [(b, y(b)+.016, t) for t in (za, zb)], (0, base, z))
-            continue
-        if style == '80000':
-            continue
-        for side in (-1, 1):
-            for i in range(8):
-                x = side*(.630+i*.040)
-                xx = D.subspan(xs, x-.011, x+.011)
-                for j in range(4):
-                    za = z-.84+j*.427
-                    zb = za+.385
-                    D.ribbon(mm, METAL, y, xx, za, zb, .004)
-                    # Bright turned lip on the uphill edge.
-                    u = x-side*.013
-                    D.strip(mm, AC, [(u, y(u)+.001, a) for a in (za, zb)],
-                            [(u+side*.005, y(u)+.009, a) for a in (za, zb)], (0, base, z))
+                _louvers_50000(mm, y, side, math.copysign(1, z))
     D.ribbon(mm, AC, y, middle, start, length, 0)
 
 

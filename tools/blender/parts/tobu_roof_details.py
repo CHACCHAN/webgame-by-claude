@@ -292,14 +292,15 @@ def fan(mm, mats, y, xs, z, radius, style):
         vs = [mm.v((radius*r*math.cos(angle+a), floor+h, z+radius*r*math.sin(angle+a)))
               for r, a, h in blade]
         for i in range(1, len(vs)-1):
-            mm.face([vs[0], vs[i], vs[i+1]], AC if style == '90000' else 'tu_light', ref=(0, floor-.5, z))
+            mm.face([vs[0], vs[i], vs[i+1]], 'tu_light', ref=(0, floor-.5, z))
     RN.lathe(mm, AC, (0, floor, z), (0, 1, 0),
              [(.094, 0), (.094, .091), (.074, .107), (0, .11)], seg=20, cap0=False)
     if punched:
         return
     # Pressed ribs carry a darker fine mesh. In chase, the wires are only
     # a fraction of a pixel across. A bright wire against the black well
-    # flickers, so keep the bright finish on the supporting frame alone.
+    # flickers. Use two subdued steel finishes for the wire directions,
+    # the brighter finish for the vanes below and AC on the support alone.
     # 51001, image 45: about 30 spaces across the opening. One crossbar
     # sits under the finer grille with a plate in the middle and two fixings.
     if style == '50000':
@@ -313,7 +314,7 @@ def fan(mm, mats, y, xs, z, radius, style):
         half = math.sqrt(radius**2-x**2)
         rib = style != '50000' and k == 0
         h = y(x)+(.001 if rib else -.006)
-        RN.beam(mm, AC if rib else 'tu_light', (x, h, z-half), (x, h, z+half),
+        RN.beam(mm, AC if rib else 'tu_body', (x, h, z-half), (x, h, z+half),
                 .022 if rib else .006, .008 if rib else .005, caps=False)
     for k in range(1-nz, nz):
         u = k*radius/nz
