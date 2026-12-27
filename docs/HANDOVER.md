@@ -1,9 +1,41 @@
 # 引き継ぎ書（2026-12-03 全面改訂、12-27 更新）
 
+**別PCで開く人へ**　開発の起点は **`main` の v3.9.0**。まず [別PCでの起動とデータの移行](wiki/devcontainer.md) と下の「別PCでの再開」を読む。§0 の Opus 欄は統合前の記録。そこで挙がる旧ツリーの取り込み作業は完了している。
+
 次のセッションはこのファイル、`AGENTS.md`（構成・コマンド・落とし穴）、`docs/PROGRESS.md` の末尾（作業ログ。新しいものが下）の順に読むこと。
 環境・リリース・運用の手順は `docs/wiki/`（索引は `docs/README.md`）、素材の出典とライセンスは `docs/ASSETS.md`。
 
 11-20 までの作業メモ（RESUME / FABLE_PLAN / PLAN と旧版のこのファイル）は 12-03 に削除した。中身は git の履歴と PROGRESS に残っている。
+
+## 別PCでの再開（2026-12-27）
+
+### 旧PCを離れる前に
+
+- 引継ぎ作成前の `main` と手元の `origin/main` は `7e7deddd`。ゲームの統合は `21507e85`、その後の Dev Container 更新は `964fd926` と `a8fc341c`。**今回の文書はローカルにコミットした。** リモート経由で移すときは新旧PCの `git rev-parse HEAD` を比較する。未送信の文書は旧PCの `.devcontainer/data/transfer/handover-7e7deddd.bundle` からも取り込める。これは `7e7deddd` までの履歴を持つクローンに適用する差分。
+- 旧PCで確認した開発用 `touge` DB の `public` は **0表**。コードからの再開は新規 DB で進められる。移動までに走行記録などが増えた場合は、[記録の移行手順](wiki/devcontainer.md#restore-pc) を先に読む。
+- **Git に入らないもの**のうち、旧形式の窓口記録は `backend/storage/app/desk/` に JSONL 1ファイル、確認画像は `.devcontainer/data/review/` に承認時の `astra-1227/` 19枚と導入後の `v3.9.0/` 13枚。必要なら個別に非公開で移す。個人設定・鍵・写真・DB は文書の差分に含めない。
+
+### 新PCで最初にすること
+
+1. クローン先のフォルダー名は `webgame-by-claude` を推奨する。現行の Dev Container は AMD 用の `/dev/dri`、`/dev/kfd` と GID 990 を指定している。合わない場合は Linux ホストのクローン直下から同じ Compose を操作できる。[開発手順](wiki/devcontainer.md) で UID・GID、ポート、保存先を確認する。
+2. 以下は**新規 DB** 用。旧PCのダンプを使う場合は [空の DB への復元](wiki/devcontainer.md#restore-pc) を済ませてから全サービスを起動する。コマンドはリポジトリ直下で実行する。
+
+```bash
+git status -sb
+mkdir -p .devcontainer/data/backups
+docker compose --profile '*' config -q
+tools/gate/run.sh cpu docker compose up -d --build --wait
+docker compose ps -a
+```
+
+3. 正常時は `prepare` が終了コード 0、`db`・`api`・`web` が `healthy`。ホストで [ゲーム](http://localhost:5174) と [API](http://127.0.0.1:8000/api/health) を確認する。停止は `docker compose down`。データは `.devcontainer/data/` に残る。
+
+### 次の担当者へ
+
+- 旧PCの `real/all` や `astra/trains` を探し直す必要はない。旧ツリーに残る差分も `c34ef16e`（交通）と `eba37de1`（写真合わせ）で保全済み。次の作業は最新の `main` を起点に専用の枝とツリーで始める。`.claude/worktrees/` を使う場合は、新しいクローンでも `/.claude/worktrees/` を `.git/info/exclude` に追加する。別ツリーでの起動方法は [開発手順 §3](wiki/devcontainer.md) を参照。
+- **車両制作の再開指示があれば** [指示書 第2章2番](MODEL_ORDERS.md) と [詳細の train-roofs](orders/machines.md#train-roofs) を読み、東武30000・50000・80000・90000系の屋根から。E231・E233・209の屋根の確認、L0先頭が続く。導入前の画像確認は新規分にも必要。
+- **残課題**は E5 の輪郭誤差平均 3.92 cm（目標 2 cm）と急曲線2箇所での連結部の隙間。描画は [途中版の高画質16条件](realism/round-2.md) で v3.8.0 比 GPU 時間 +22.3%、スクリプト +1.63 ms。最終版と新PCの負荷は改めて測る。写真・動画の撮り直しとオーナー判断待ちは §3 にまとめた。
+- 前回の v3.9.0 検査は API 63件、フロント 2,122件、E2E 31件合格。今回の旧PC上の隔離クローンでは初回起動と検査用 DB の復元・再起動を確認した。新PC実機での確認はこれから。詳細は [作業ログ末尾](PROGRESS.md)。
 
 ## 0. いまのバトン（Opus ⇄ Astra。常にこの節を最新にする）
 
@@ -35,12 +67,12 @@
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 18:40 JST 更新。別PCへの引継ぎ作成中）
-- **いま**: 別PCでのクローンと開発再開に向けた引継ぎを担当。着手時の main と手元の origin/main はともに `7e7deddd`。v3.9.0 統合 `21507e85` 後に Dev Container の設定変更あり。Opus は稼働なし。上の古い作業記録分は前回統合済み。
+### Astra の欄（12-27 18:41 JST 更新。別PCへの引継ぎ作成中）
+- **いま**: v3.9.0 統合 `21507e85` とエディタ更新を含む `7e7deddd` から別PCへ移るための引継ぎを担当。Opus の上の欄は中断時の旧記録で、統合作業は完了済み。
 - **押さえているもの**: `main` の `docs/HANDOVER.md`、`astra/clone-guide` の `docs/wiki/devcontainer.md`・`docs/PROGRESS.md`。検証は `.devcontainer/data/clone-check-7e7deddd/` と専用 Compose に限定。引継ぎ差分は `.devcontainer/data/transfer/` に格納予定。
   Opus 再開時は重複防止のため Astra 欄を先に確認してください。
-- **次の一手**: `astra/clone-guide` `fe31b9d0` の案内を main `7039db98` に統合。次はこの引継書の冒頭に別PC向けの最短手順と再開位置をまとめ、文書だけの差分を隔離クローンで照合する。
-- **途中で止まっていたら**: `docs/PROGRESS.md` 末尾参照。型・ビルド、API 63件、画面2,122件、E2E 31件、最高画質60枚と再作成時の新旧DB全行・鍵・報告の一致を確認。画像は `.devcontainer/data/review/{astra-1227,v3.9.0}/`。E5輪郭平均3.92 cm（目標2 cm）、急曲線2箇所の隙間、途中版の高画質16条件でGPU時間+22.3%・スクリプト+1.63 msは残課題。車両制作の再開指示があれば `docs/MODEL_ORDERS.md` 第2章2番の東武4種の屋根から。
+- **次の一手**: `7039db98` の移行手順と引継書の「別PCでの再開」を確認。続いて差分バンドルを `7e7deddd` の隔離クローンに反映し、新旧の HEAD と作業ツリーが一致することを検査する。
+- **途中で止まっていたら**: 文書のみ。アプリと旧ツリー・実 DB は変更なし。新PCへは既存の main と文書差分を渡す。進行状況の正本はこのファイル。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
