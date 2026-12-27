@@ -61,6 +61,19 @@ def front_80000():
     return estimate(world, uv, 452.5, 301.5, 550, 6000)
 
 
+def canal_80000():
+    # Same 81505 from the opposite side at Tone Canal. Original 1600 x 1200.
+    world, uv = [], []
+    for z, a, b, v, bottom in [(7.23, 528, 591, 370, 558), (2.41, 740, 783, 404, 560),
+                                (-2.41, 887, 918, 430, 561), (-7.23, 997, 1021, 447, 563)]:
+        for dz, u in [(.65, a), (-.65, b)]:
+            world.extend([(1.385, y, z+dz) for y in (2.98, 1.13)])
+            uv.extend([(u, v), (u, bottom)])
+    world.extend([(-.94, 3.235, 9.77), (.94, 3.235, 9.77), (0, 3.62, 9.78), (0, .84, 10.02)])
+    uv.extend([(184, 318), (379, 306), (300, 274), (280, 584)])
+    return estimate(world, uv, 800, 600, 330, 4200)
+
+
 def save(series, result, crop, size):
     f, rms, eye, rot = result
     width, height, cx, cy = crop
@@ -75,6 +88,7 @@ if __name__ == '__main__':
         '30000': save(30000, (focal, *measure.fit(focal)[:3]), (1320, 472, (2653-371)*1320/2865, 0), (1320, 472)),
         '50000': save(50000, side_50000(), (700, 448, 350, 224), (1400, 896)),
         '80000': save(80000, front_80000(), (300, 120, 452.5-249, 301.5-93), (1200, 480)),
+        '80000-canal': save('80000-canal', canal_80000(), (550, 220, 800-470, 600-239), (1100, 440)),
         '90000': save(90000, estimate(hood_camera.obj, hood_camera.uv, 207.5, 102, 150, 800),
                       (415, 204, 207.5, 102), (1245, 612)),
     }

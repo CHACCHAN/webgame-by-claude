@@ -40,9 +40,10 @@ def _tris(part):
 
 # Half-width, half-length, crown over rail and fall to the shoulder.
 # Only the crown comes from the series specifications (fitdata/tobu).
-# The 81505 side is low relative to the crown. Keep its measured top edge.
+# The reflected rays from the two photographs of 81505 put the eaves at
+# about 3.795 m and the centre near z=0. See fitdata/tobu/panel.py.
 CASES = {'50000': (.90, 2.56, 4.050, .166),
-         '80000': (.98, 2.38, 4.065, .256),
+         '80000': (.865, 2.61, 4.065, .261),
          '90000': (.98, 2.38, 4.1083, .195)}
 
 
@@ -61,10 +62,10 @@ def _side(mm, style, s, w, length, top, base):
             RN.box(mm, AC, *sorted((x, x+s*.009)), base+.012, base+.116,
                    *sorted((end*.39, end*.60)), skip=('-x' if s > 0 else '+x',))
         else:
-            rows = 4 if style == '80000' else 5
+            rows, first, pitch = (4, .79, .080) if style == '80000' else (5, .59, .069)
             for i in range(rows):
                 for j in range(21-i%2):
-                    z = (.76 if style == '80000' else .59) + (j+.5*(i%2))*.069
+                    z = first + (j+.5*(i%2))*pitch
                     D.slot(mm, DARK, x+s*.003, top-.029-i*.028, end*z, .050, .017)
         catch = .625 if style == '80000' else .425
         for a in (catch, length-.071):
@@ -160,9 +161,10 @@ def _central_ac(mm, style):
                         D.strip(mm, AC, [(a, y(a)+.003, t) for t in (za, zb)],
                                 [(b, y(b)+.016, t) for t in (za, zb)], (0, base, z))
             continue
+        inner, pitch = (.590, .034) if style == '80000' else (.680, .038)
         for side in (-1, 1):
             for i in range(8):
-                x = side*(.68+i*.038)
+                x = side*(inner+i*pitch)
                 xx = D.subspan(xs, x-.011, x+.011)
                 for j in range(4):
                     za = z-.94+j*.477
@@ -220,15 +222,7 @@ def roof(part, kind, style='50000'):
     mm = RN._Mesh(part)
     join = {'50000': 9.36, '80000': 9.20, '90000': 9.16}[style]
     D.edges(mm, kind, 't'+style[0]+'_roof', AC, METAL, DARK, join, .010)
-    first = len(mm.bm.verts)
     _central_ac(mm, style)
-    # Move only the complete unit, after its faces have been oriented locally.
-    # Blender Y points towards the tail. Ray estimates for the cab cars only.
-    if kind == 'cab' and style == '80000':
-        dz = .82
-        mm.bm.verts.ensure_lookup_table()
-        for i in range(first, len(mm.bm.verts)):
-            mm.bm.verts[i].co.y -= dz
     if style == '50000':
         D.end_flashing(mm, 't5_roof', kind, .083)
         _ventilator(mm)

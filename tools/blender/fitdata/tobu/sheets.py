@@ -51,7 +51,7 @@ def frame(series, state, key):
 
 
 def sheet(series):
-    extra = 828*len(TOP.get(series, []))
+    extra = 400 if series == '80000' else 828*len(TOP.get(series, []))
     page = Image.new('RGB', (2280, 2336+extra), PAPER)
     draw = ImageDraw.Draw(page)
 
@@ -70,6 +70,18 @@ def sheet(series):
         page.paste(fit, (x+(712-fit.width)//2, 171+(350-fit.height)//2))
     rms = CAMERAS[series]['rms']
     label(48, 546, f'写真から推定した視点。測点の再投影誤差は RMS {rms:.2f} px。実寸の誤差とは異なります。', 25, MUTED)
+    if series == '80000':
+        for i, (state, title) in enumerate([('before', 'v3.9.0'), ('after', '改修案'), ('photo', '実車  ｜  81505　利根運河橋梁')]):
+            x = 48+736*i
+            label(x, 612, title, 28, CYAN if i == 1 else MUTED)
+            path = ROOT / '80000-19.jpg' if state == 'photo' else ROOT / state / series / 'canal.png'
+            with Image.open(path) as im:
+                if state == 'photo':
+                    assert im.size == (1600, 1200), path
+                    im = im.crop((470, 239, 1020, 459))
+                page.paste(im.resize((712, 285), RESAMPLE), (x, 656))
+        rms = CAMERAS['80000-canal']['rms']
+        label(48, 961, f'反対側からの照合　 /　測点の再投影誤差 RMS {rms:.2f} px　 /　側板上端から幅 約1.73 m・長さ 約5.22 mと推定', 24, MUTED)
     for row, (key, source, filename, rect) in enumerate(TOP.get(series, [])):
         y = 612+row*828
         for i, (state, title) in enumerate([('before', 'v3.9.0'), ('after', '改修案'), ('photo', '実車  ｜  '+source)]):
