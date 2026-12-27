@@ -14,7 +14,7 @@ from people_fit import Cover, Skin, blur, unit
 from people_hair import HAIR, hair
 from people_head import FACES, UP, fine, head, head_middle, level, skull
 from people_ink import BONE, CLASS, HAND, HANG, HEAD, Ink, arm_weights, line, noise, rigid, shares, sexof, shoe_weights, step, within
-from people_tops import TOPS, top
+from people_tops import COLLARS, TOPS, collar, settled, sheet_mesh, top
 from people_way import along
 
 SOLE = B.SOLE
@@ -269,13 +269,17 @@ def worn(sex, folder, _kept={}):
     if sex not in _kept:
         _kept[sex] = {'': K.Rays(*skull(sex))}
         for kind in dict.fromkeys(c for n, (c, _) in TOPS.items() if sexof(n) == sex):
-            d = np.load(f'{folder}/{sex}-{kind}.npz')
-            arms = np.zeros(len(d['v']), bool)
-            for k in d.files:
-                if k.startswith('part_sleeve'):
-                    arms[d[k].ravel()] = True
-            q = d['q']
-            _kept[sex][kind] = K.Rays(d['v'], q[~arms[q].any(1)])
+            # (as it is drawn, not as the solver left it)
+            g = settled(f'{sex}:{kind}', folder)
+            arms = np.zeros(len(g.v), bool)
+            for k in 'lr':
+                arms[g.parts['sleeve_' + k].ravel()] = True
+            v, q = g.v, g.q[~arms[g.q].any(1)]
+            if COLLARS.get('wcoat' if g.name == 'w:coat' else kind, ('',))[0] == 'lapel':
+                # (and over its lapels, not through them)
+                v_, q_ = sheet_mesh(collar(g))
+                v, q = np.vstack([v, v_]), np.vstack([q, q_ + len(v)])
+            _kept[sex][kind] = K.Rays(v, q)
     return _kept[sex]
 
 
@@ -303,27 +307,51 @@ def hip_bag(sex, folder):
     return y, near, {k: v - near for k, v in far.items() if k}
 
 
-def lie(sex, folder, o, d, off=.005, thin=None):
+def lie(sex, folder, o, d, off=.005, thin=None, among=None):
     """
     Where a strap lies on whoever wears it: a ray from outside at `o` the way `d` meets the thickest top there is there (they
     differ by a centimetre), `off` m before it; and the way outwards. (Laid over the bare body with room for a coat it stood
     three centimetres off everybody.) `thin`: how far it is the thinnest one instead, as a share of the place (where the game
-    moves a strap out itself, by what is worn: `LAYER.out`).
+    moves a strap out itself, by what is worn: `LAYER.out`). `among`: as far out as this share of the tops reach.
     """
     d = unit(np.asarray(d, float))
-    o, best, n, least = np.asarray(o, float), 1.5, None, 0
+    o, best, n, least, all_ = np.asarray(o, float), 1.5, None, 0, []
     for kind, rays in worn(sex, folder).items():
         far, tri = rays.first(o[None], d[None])
         if far[0] < best:
             best, n = float(far[0]), rays.normal(int(tri[0]))
         if kind and np.isfinite(far[0]) and far[0] < 1.5:
             least = max(least, float(far[0]))
-    if thin is not None and least > best:
+            all_.append(float(far[0]))
+    if among is not None and all_:
+        best = float(np.quantile(all_, 1 - among))
+    elif thin is not None and least > best:
         best += (least - best) * float(thin(o + d * best))
     if n is None:
         raise SystemExit(f'nothing for a strap to lie on at {o}')
     n = n * -np.sign(np.dot(n, d))
     return o + d * best + n * off, n
+
+
+def pack_ways(sex):
+    """the rays that find where a pack's left strap lies: over the shoulder, down the chest, round the ribs under the arm"""
+    s_, k_ = (1, 1) if sex == 'm' else (.9, .928)
+    y1 = B.JOINTS[sex]['shoulder'][1] + .035
+    ways = [((.104 * s_, y1 + .5, z - turn * .5), (0, -1, turn)) for z, turn in ((-.060, .5), (-.015, .1), (.030, -.4))]
+    ways += [((x * s_, yy * k_ + SOLE, .6), (0, 0, -1)) for x, yy in ((.108, 1.390), (.112, 1.330), (.120, 1.270), (.134, 1.215))]
+    for a, yy in ((57, 1.168), (76, 1.128), (97, 1.090), (118, 1.052)):
+        q = np.radians(a)
+        ways.append(((.6 * math.sin(q), yy * k_ + SOLE, .6 * math.cos(q)), (-math.sin(q), 0, -math.cos(q))))
+    return ways
+
+
+def pack_out(sex, folder):
+    """per top how much further out than on the thinnest one a pack's straps lie on shoulder and chest, with its lapels (under the arm they draw the cloth in)"""
+    o, d = (np.array([w[i] for w in pack_ways(sex)[:7]], float) for i in (0, 1))
+    d /= np.linalg.norm(d, axis=1)[:, None]
+    far = {k: r.first(o, d)[0] for k, r in worn(sex, folder).items() if k}
+    thin = np.nanmax(np.stack(list(far.values())), 0)
+    return {k: float(np.nanpercentile(thin - v, 80)) for k, v in far.items()}
 
 
 def grip(sex):
@@ -386,7 +414,7 @@ def bag(name, folder):
             ink.plate(within(-(y_ + .030 - .25 * np.maximum(np.abs(z) - .09, 0)), .002) * (x < .0), .0030, .35)
             ink.seam(np.where(x < 0, y_ + .024 - .25 * np.maximum(np.abs(z) - .09, 0), 9), .0010, .18)
             ink.c = within(np.maximum(np.abs(z) - .014, np.abs(y_ + .026) - .009), .0015) * (x < 0)
-        case = box_skin('case', (128, 96), mid, (.036, .088, .122), 4, rigid('body', BONE['pelvis']), marks, bow=.12, dome=.022, turn=-math.pi / 2 - HIP_BAG)
+        case = box_skin('case', (128, 96), mid, (.036, .088, .122), 4, rigid('body', BONE['pelvis']), marks, bow=.12, dome=.022, turn=math.pi / 2 + HIP_BAG)
         # the strap lies in the plane through the shoulder and the bag, taut over what is hollow there
         ends = [mid + (0, .066, 0) + along_ * s_ * .100 for s_ in (1, -1)]
         over = .106 if sex == 'm' else .094
@@ -416,14 +444,30 @@ def bag(name, folder):
         keep = (ang > first + .02) & (ang < last - .02)
         path = np.vstack([flat[0 if at[0] < at[1] else 1], rad[keep], flat[1 if at[0] < at[1] else 0]])
         far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+        # (its corners are few: between two of them the taut strap is straight, not an arc round the middle)
+        taut = np.stack([np.interp(np.linspace(0, far[-1], 700), far, path[:, k]) for k in (0, 1)], -1)
         path = np.stack([np.interp(np.linspace(0, far[-1], 34), far, path[:, k]) for k in (0, 1)], -1)
         for _ in range(3):
             path[1:-1] = (path[:-2] + 2 * path[1:-1] + path[2:]) / 4
+        # (rounding cut the bend over the shoulder short, and the strap went through every jacket there: out again)
+        round_ = np.arctan2(taut[:, 1], taut[:, 0]) % (2 * np.pi)
+        far = np.argsort(round_)
+        need = np.interp(np.arctan2(path[:, 1], path[:, 0]) % (2 * np.pi), round_[far], np.linalg.norm(taut, axis=1)[far])
+        path *= np.maximum(1, (need + .002) / np.linalg.norm(path, axis=1))[:, None]
         way_ = np.gradient(path, axis=0)
         side = np.stack([way_[:, 1], -way_[:, 0]], -1)
         side *= np.sign((side * path).sum(1))[:, None]
         pts = [c_ + a_ * p[0] + t_ * p[1] for p in path]
-        strap = ribbon(pts, np.array([unit(a_ * n_[0] + t_ * n_[1]) for n_ in side]), .015, .0035, both_)
+        # (flat on whoever wears it: on the slope from the neck to the shoulder it leans with it, or its inner edge is in the cloth)
+        lies = np.array([unit(a_ * n_[0] + t_ * n_[1]) for n_ in side])
+        for k in range(2, len(pts) - 2):
+            e = unit(a_ * path[k, 0] + t_ * path[k, 1])
+            n_ = lie(sex, folder, c_ + e * .9, -e, 0)[1]
+            lies[k] = unit(lies[k] * .25 + n_ - unit(way_[k, 0] * a_ + way_[k, 1] * t_) * np.dot(n_, unit(way_[k, 0] * a_ + way_[k, 1] * t_)))
+        for _ in range(4):
+            lies[1:-1] = lies[:-2] + 2 * lies[1:-1] + lies[2:]
+            lies /= np.linalg.norm(lies, axis=1)[:, None]
+        strap = ribbon(pts, lies, .015, .0035, both_)
     else:
         big = kind == 'cube'
         h = (.150, .225, .078) if not big else (.200, .215, .150)
@@ -447,16 +491,31 @@ def bag(name, folder):
                 ink.c = within(np.where(rear, np.maximum(np.abs(x - .095) - .004, np.abs(y - .0) - .016), 9), .0012)
         case = box_skin('case', (128, 96), mid, h, 3.4 if not big else 9, rigid('body', BONE['chest']), marks, taper=.12 if not big else 0, dome=0 if big else .085)
         pts, out = [], []
-        s_, k_ = (1, 1) if sex == 'm' else (.9, .928)
+        s_ = 1 if sex == 'm' else .9
         # up from the pack over the left shoulder, down the chest, round the ribs under the arm to the pack's lower corner, behind
         # the back, and the same on the right
         left = [((.085 * s_, y1 - .040, back - .010), (0, .5, -1))]
-        left += [lie(sex, folder, (.104 * s_, y1 + .5, z - turn * .5), (0, -1, turn)) for z, turn in ((-.060, .5), (-.015, .1), (.030, -.4))]
-        left += [lie(sex, folder, (x * s_, yy * k_ + SOLE, .6), (0, 0, -1)) for x, yy in ((.108, 1.390), (.112, 1.330), (.120, 1.270), (.134, 1.215))]
-        for a, yy in ((57, 1.168), (76, 1.128), (97, 1.090), (118, 1.052)):
-            q = np.radians(a)
-            left.append(lie(sex, folder, (.6 * math.sin(q), yy * k_ + SOLE, .6 * math.cos(q)), (-math.sin(q), 0, -math.cos(q))))
+        # (on the thinnest top there is: over a thicker one the game moves it out, `pack_out`)
+        # (under the arm nothing moves it, and there a knit stands three centimetres further out than a shirt: laid on the shirt the strap went
+        # into every thicker top and ended in the middle of the chest. There it lies as most tops reach; the arm hides the gap over a thin one)
+        left += [lie(sex, folder, o, d, thin=lambda p: 1.0) if k < 7 else lie(sex, folder, o, d, among=.72) for k, (o, d) in enumerate(pack_ways(sex))]
         left.append((np.array([.120 * s_, y1 - .375, back - .004]), np.array([0, 0, -1.0])))
+        # (one long curve: from ray to ray it had a corner at each)
+        path, face = (np.array([w[k] for w in left], float) for k in (0, 1))
+        far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+        at = np.linspace(0, far[-1], 34)
+        path, face = (np.stack([np.interp(at, far, m[:, k]) for k in range(3)], -1) for m in (path, face))
+        for _ in range(7):
+            path[1:-1], face[1:-1] = (path[:-2] + 2 * path[1:-1] + path[2:]) / 4, (face[:-2] + 2 * face[1:-1] + face[2:]) / 4
+        # (rounded so often it cut the bend over the shoulder short and lay a centimetre deep in every top: out again, on the thinnest one there is)
+        for turn in range(3):
+            for k in range(3, 31):
+                n_ = unit(face[k])
+                if path[k, 2] > -.075 and path[k, 1] > y1 - .27:
+                    path[k] += n_ * max(0, np.dot(lie(sex, folder, path[k] + n_ * .25, -n_, 0, lambda p: 1.0)[0] - path[k], n_) + .003)
+            if turn < 2:
+                path[1:-1] = (path[:-2] + 2 * path[1:-1] + path[2:]) / 4
+        left = [(p_ + unit(n_) * .0035 * min(1, 4 * min(k, 33 - k) / 33), unit(n_)) for k, (p_, n_) in enumerate(zip(path, face))]
         for p, n_ in left:
             pts.append(np.asarray(p, float)), out.append(np.asarray(n_, float))
         flip = np.array([-1, 1, 1])
@@ -480,10 +539,11 @@ def mask(name):
         mid = j[1] + S * (.002 + .010 * step(1.0, 1.35, np.abs(th)))
         y = mid + (y - mid) * (1 - .22 * end) * (1 - .92 * ear)
         return np.stack([0 * y, y, 0 * y + h0[2]], -1), level(th)
-    # (one mask for young and old, over whichever nose stands out further; it is stretched from the tip of the nose to the
-    # cheeks and the chin, and shows nothing of what lies between)
-    c, aged = (Cover('mask', (96, 64), way, .22).meet(fine(f'{sex}:{q}')) for q in ('a', 'old'))
-    face = np.maximum(c.r, aged.r)
+    # (one mask for all of them, over whichever face stands out furthest at each place: over the first and the old one alone the
+    # broader cheeks came through it; it is stretched from the tip of the nose to the cheeks and the chin, and shows nothing of
+    # what lies between)
+    c, *others = (Cover('mask', (96, 64), way, .22).meet(fine(q)) for q in FACES if sexof(q) == sex)
+    face = np.max([c.r, *(o.r for o in others)], 0)
     out = face
     for axis, n in ((0, 9), (1, 4)):
         out = np.max([np.take(out, np.clip(np.arange(out.shape[axis]) + i, 0, out.shape[axis] - 1), axis) for i in range(-n, n + 1)], 0)
@@ -540,14 +600,22 @@ def telephone(name):
     mid = g + d * -.012 - out * .004 + ahead * .012
     half = (.0368, .0045, .0745)
 
+    # (its eight columns: two at each of its corners)
+    c0 = math.atan2(half[0], half[2])
+    near, far = .067, .034
+    at = np.array([c0 - math.pi - near, c0 - math.pi + far, -c0 - far, -c0 + near, c0 - near, c0 + far, math.pi - c0 - far, math.pi - c0 + near, c0 + math.pi - near])
+
+    def round_(u):
+        return np.interp(np.asarray(u) * 8, np.arange(9), at)
+
     def way(v, u):
-        th = u * 2 * np.pi - np.pi
+        th = round_(u)
         y = np.interp(v, [0, .24, .26, .74, .76, 1], [-1, -1, -.9, .9, 1, 1]) * half[1]
         return mid - out * y[..., None], d * np.sin(th)[..., None] + ahead * np.cos(th)[..., None]
 
     def r(v, u):
-        th = u * 2 * np.pi - np.pi
-        s = (np.abs(np.sin(th) / half[0]) ** 9 + np.abs(np.cos(th) / half[2]) ** 9) ** (-1 / 9)
+        th = round_(u)
+        s = (np.abs(np.sin(th) / half[0]) ** 24 + np.abs(np.cos(th) / half[2]) ** 24) ** (-1 / 24)
         return s * np.interp(v, [0, .24, .76, 1], [0, 1, 1, 0])
     c = Cover('thing', (64, 64), way).lay(r)
     ink = Ink(c.r.shape)

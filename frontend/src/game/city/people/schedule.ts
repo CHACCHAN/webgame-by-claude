@@ -105,7 +105,7 @@ export class Cast {
         h = a + (e - 2 * Math.PI * Math.round(e / (2 * Math.PI))) * w;
         h -= 2 * Math.PI * Math.round(h / (2 * Math.PI));
       }
-      ids.push(id), data.push(X, Z, h, v, c.mode[i], c.kind[i], c.there[i], c.head[i]);
+      ids.push(id), data.push(X, Z, h, v, c.mode[i], c.kind[i], c.there[i], c.head[i], c.sunk[i]);
     }
     return { t, ids: Uint32Array.from(ids), data: Float32Array.from(data) };
   }

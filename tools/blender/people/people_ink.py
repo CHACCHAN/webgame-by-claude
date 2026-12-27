@@ -45,17 +45,36 @@ def panels(p, long):
     return first + i, first + (i + 1) % 8, a - np.floor(a)
 
 
+def falls(sex):
+    """by height: how much of what hangs from the waist goes with the hinges (at the hips it still lies on the body, or every hem over them stood out)"""
+    j = B.JOINTS[sex]
+    return lambda y: step(j['spine'][1] - .03, j['hip'][1] - (.16 if sex == 'm' else .24), y)
+
+
+_WALKER = {}
+
+
+def loose(sex, p, long=False):
+    """how much of the hinges' turns a garment of these places takes (eight bearings)"""
+    if sex not in _WALKER:
+        _WALKER[sex] = W.clips(B.JOINTS[sex], sex)['figure']
+    out = _WALKER[sex].loose(p, falls(sex), .21 if long else .48)
+    print('takes', sex, 'long' if long else '', np.round(out, 2))
+    return out
+
+
 def body_weights(sex, swing=.6, long=False):
-    """a top's trunk, a skirt: chest, spine, pelvis; below the waist the hinges take over (a woman's top as a skirt under it does)"""
+    """a top's trunk, a skirt: chest, spine, pelvis; below the waist the hinges take over (a woman's top as a skirt under it does); `swing`: how much, a number or `loose`"""
     j = B.JOINTS[sex]
     ys, yc, hip, sh = j['spine'][1], j['chest'][1], j['hip'][1], j['shoulder']
-    low = hip - (.07 if sex == 'm' else .13)
+    down = falls(sex)
 
     def f(p):
         y = p[:, 1]
         chest, pelvis = step(ys + .05, yc + .03, y), 1 - step(ys - .08, ys + .05, y)
-        fall = swing * step(ys - .03, low, y)
         a, b, t = panels(p, long)
+        first = BONE['long_0' if long else 'skirt_0']
+        fall = np.minimum((swing if np.ndim(swing) == 0 else np.take(swing, a - first) * (1 - t) + np.take(swing, b - first) * t) * down(y), 1)
         spine = np.clip(1 - chest - pelvis, 0, 1)
         cls, bones, w = shares(CLASS['body'], (BONE['chest'], chest), (BONE['spine'], spine), (BONE['pelvis'], pelvis * (1 - fall)), (a, pelvis * fall * (1 - t)), (b, pelvis * fall * t))
         # round the armhole it goes with the arm
@@ -78,13 +97,14 @@ def along_arm(sex, p):
     return s[d.argmin(1)]
 
 
-def arm_weights(sex):
+def arm_weights(sex, short=False):
+    """`short`: a sleeve that ends over the elbow hangs from the upper arm alone, whatever the forearm does"""
     def f(p):
         s = along_arm(sex, p)
         hand = step(1.88, 2.06, s)
         # (a corner outside, where the elbow is, and a wider bend in its crook)
         out = step(.020, -.030, p[:, 2] - np.interp(s, [0, 1, 2], [B.JOINTS[sex][k][2] for k in ('shoulder', 'elbow', 'wrist')]))
-        fore = step(.80 + .10 * out, 1.18 - .08 * out, s) * (1 - hand)
+        fore = step(.80 + .10 * out, 1.18 - .08 * out, s) * (1 - hand) * (not short)
         inner = (1 - step(-.18, .26, s)) * .9 + .55 * step(.0, -.045, p[:, 0] - B.JOINTS[sex]['shoulder'][0]) * (1 - step(.15, .45, s))
         chest = np.clip(inner, 0, 1)
         return shares(CLASS['arm'], (CHEST, chest), (UPPER, np.clip(1 - chest - fore - hand, 0, 1)), (FORE, fore), (HAND, hand))
@@ -100,7 +120,9 @@ def leg_weights(sex, shoe_on=.45):
         shin = 1 - step(j['knee'][1] - .075, j['knee'][1] + .075, y)
         foot = shoe_on * (1 - step(j['ankle'][1] - .01, j['ankle'][1] + .10, y))
         thigh = (1 - pelvis) * (1 - shin)
-        left = step(-.022, .022, x)
+        # (at the fork the cloth is common to both legs; a hand's breadth further down each thigh has its own, and they pass each other)
+        near = .0028 + .0272 * step(j['hip'][1] - .175, j['hip'][1] - .085, y)
+        left = step(-near, near, x)
         return shares(CLASS['body'], (BONE['pelvis'], pelvis), (BONE['thigh_l'], thigh * left), (BONE['thigh_r'], thigh * (1 - left)), (BONE['shin_l'], shin * (1 - foot) * left), (BONE['foot_l'], shin * foot * left))
     return f
 

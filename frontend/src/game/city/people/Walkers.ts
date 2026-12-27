@@ -53,6 +53,8 @@ class Walker implements Person, Body {
   mode = 0;
   head = 0;
   there = 0;
+  /** m he is under the ground at most in this half second */
+  sunk = 0;
   far = 1e9;
   drawn: object | null = null;
   drawnAt: number | undefined = undefined;
@@ -264,7 +266,7 @@ export class Walkers {
     const s0 = Math.sin(h0) * v0, c0 = Math.cos(h0) * v0, s1 = Math.sin(h0 + turn) * v1, c1 = Math.cos(h0 + turn) * v1;
     (c[o + X] = x0), (c[o + X + 1] = s0), (c[o + X + 2] = 3 * (x1 - x0) - 2 * s0 - s1), (c[o + X + 3] = 2 * (x0 - x1) + s0 + s1);
     (c[o + Z] = z0), (c[o + Z + 1] = c0), (c[o + Z + 2] = 3 * (z1 - z0) - 2 * c0 - c1), (c[o + Z + 3] = 2 * (z0 - z1) + c0 + c1);
-    (c[o + Y] = d[p + HEIGHT]), (c[o + Y + 1] = d[q + HEIGHT] - d[p + HEIGHT]), (c[o + HEAD] = h0), (c[o + HEAD + 1] = turn);
+    (c[o + Y] = d[p + HEIGHT] - d[p + FIELD.sunk]), (c[o + Y + 1] = d[q + HEIGHT] - d[q + FIELD.sunk] - c[o + Y]), (w.sunk = Math.max(d[p + FIELD.sunk], d[q + FIELD.sunk])), (c[o + HEAD] = h0), (c[o + HEAD + 1] = turn);
     (c[o + FACE] = d[p + FIELD.head]), (c[o + FACE + 1] = d[q + FIELD.head] - d[p + FIELD.head]);
     (c[o + THERE] = a && b ? d[p + FIELD.there] : 0), (c[o + THERE + 1] = a && b ? d[q + FIELD.there] - d[p + FIELD.there] : 0);
     (c[o + DOES] = d[p + FIELD.mode] % DECK), (c[o + DOES + 1] = d[q + FIELD.mode] % DECK);
@@ -293,7 +295,7 @@ export class Walkers {
     const { ground } = this;
     if (mode >= DECK) return ground.surface(x, z, OVER);
     // (where nothing is known of him yet: under a bridge he walks on the land, not on the bridge)
-    return ground.surface(x, z, Number.isNaN(w.y) ? (ground.land?.(x, z) ?? 1e4) + LAND : w.y + CLIMB);
+    return ground.surface(x, z, Number.isNaN(w.y) ? (ground.land?.(x, z) ?? 1e4) + LAND : w.y + w.sunk + CLIMB);
   }
   private drop(i: number) {
     const { shown } = this, w = shown[i], end = shown.pop()!;

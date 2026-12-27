@@ -52,6 +52,15 @@ describe('the people\'s figures', () => {
       expect(l).toBeLessThan(LOOKS);
     }
   });
+  it('do not walk beside their own double', () => {
+    let pairs = 0, twins = 0;
+    for (const kind of [KIND.casual, KIND.office, KIND.student, KIND.older]) for (let id = 4; id < 4000; id += 4) {
+      const [a, b] = [0, 1].map((h) => makeLook(lookOf(id + h, kind))), same = (s: (typeof SLOTS)[number]) => a.wear[s]?.shape === b.wear[s]?.shape && a.wear[s]?.a === b.wear[s]?.a;
+      pairs++;
+      if (a.sex === b.sex && same('top') && same('bottom')) twins++;
+    }
+    expect(twins / pairs).toBeLessThan(0.002);
+  });
   it('get coarser from level to level', () => {
     const n = f.levels.map((l) => l.index.length / 3);
     for (let l = 1; l < n.length; l++) expect(n[l]).toBeLessThan(n[l - 1] * 0.62);
@@ -109,5 +118,25 @@ describe('the people\'s walk', () => {
         expect(g.da || g.db).toBeCloseTo((who.speed * dt) / long, 5);
       }
     }
+  });
+  it('has people wait each in his own way, and none of them in the same way for long', () => {
+    const all = repertoire(f), looks = Array.from({ length: LOOKS }, (_, i) => makeLook(i)), dt = 1 / 30;
+    const crowd = Array.from({ length: 240 }, (_, i) => {
+      const id = 4 * (7000 + 13 * i), look = lookOf(id, KIND.casual), who = { id, kind: KIND.casual, look, x: 0, y: 0, z: 0, heading: 0, speed: 0, mode: MODE.wait, head: 0, there: 1, far: 5, drawn: null } as Person;
+      return new Gait(who, looks[look], all);
+    });
+    const how = (g: Gait) => `${g.a} ${g.left} ${g.right} ${g.head}`;
+    for (let now = 5000; now < 5004; now += dt) for (const g of crowd) g.update(dt, now, 0);
+    const first = crowd.map(how), legs = new Map<number, number>(), poses = new Map<string, number>();
+    crowd.forEach((g, i) => (legs.set(g.a, (legs.get(g.a) ?? 0) + 1), poses.set(first[i], (poses.get(first[i]) ?? 0) + 1)));
+    // a man's and a woman's six ways to stand, no pose in more than one of eight, some a little turned
+    expect(legs.size).toBeGreaterThanOrEqual(10);
+    expect(Math.max(...poses.values())).toBeLessThan(crowd.length / 8);
+    expect(crowd.filter((g) => Math.abs(g.turn) > 0.1).length).toBeGreaterThan(40);
+    const last = crowd.map((g) => g.turn);
+    for (let now = 5004; now < 5044; now += dt) for (const g of crowd) g.update(dt, now, 0);
+    expect(crowd.filter((g, i) => how(g) !== first[i]).length).toBeGreaterThan(crowd.length / 2);
+    // (nobody turns on the spot while he only waits)
+    crowd.forEach((g, i) => expect(g.turn).toBeCloseTo(last[i], 5));
   });
 });

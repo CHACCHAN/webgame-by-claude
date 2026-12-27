@@ -34,11 +34,12 @@ interface Header {
   blocks: { name: string; type: string; at: number; count: number; of: number }[];
 }
 
-/** what a top does to what lies under it: the height of its hem (m; 0: tucked in), by how much each skirt is narrower under it, m a shoulder bag is held further out */
+/** what a top does to what lies under it: the height of its hem (m; 0: tucked in), by how much each skirt is narrower under it, m a shoulder bag and a pack's straps are held further out */
 export interface Over {
   hem: number;
   skirts: Record<string, number>;
   hip: number;
+  pack: number;
 }
 
 export interface Clip {
@@ -54,7 +55,7 @@ export interface Figures {
   /** every shape's vertices (two texels each), then the squares of the atlas: RGBA, `WIDE` a row */
   places: Float32Array;
   rows: number;
-  /** per level the vertices (`STRIDE` numbers each) and the triangles */
+  /** per level the vertices (`STRIDE` numbers each, the last: 1 = the inner side of a strip of hair) and the triangles */
   levels: { vertices: Float32Array; index: Uint32Array }[];
   /** half floats, RGBA: a column a row of a bone's matrix, a row a frame (the first once more at the end) */
   clips: Uint16Array;
@@ -132,6 +133,16 @@ export function readFigures(bytes: Uint8Array): Figures {
           for (let r = 0; r < rows; r++) for (let c = 0; c < columns; c++) vertices.push(start[l][name] + inside + r * columns + c, many[l][name], slotNo, side, t.u[l][c], t.v[l][r], squareAt[t.name], 0);
           for (let r = 0; r + 1 < rows; r++) for (let c = 0; c + 1 < columns; c += t.pairs ? 2 : 1) {
             const a = first + r * columns + c, b = a + 1, d = a + columns, e = d + 1;
+            if (t.flip * side > 0) index.push(a, b, e, a, e, d);
+            else index.push(a, e, b, a, d, e);
+          }
+          // Hair that hangs is seen from inside as well, or one looks past a woman's neck through the back of her hair: the lower part of the
+          // strips once more, turned over (points of their own: they look the other way, and lie behind the outer side for the shadow maps)
+          const low = Math.floor(rows * 0.4);
+          if (t.pairs && l < 2) for (let c = 0; c + 1 < columns; c += 2) for (let r = low; r < rows; r++) {
+            const a = vertices.length / STRIDE, b = a + 1, d = a - 2, e = a - 1;
+            for (const k of [c, c + 1]) vertices.push(start[l][name] + inside + r * columns + k, many[l][name], slotNo, side, t.u[l][k], t.v[l][r], squareAt[t.name], 1);
+            if (r === low) continue;
             if (t.flip * side > 0) index.push(a, b, e, a, e, d);
             else index.push(a, e, b, a, d, e);
           }

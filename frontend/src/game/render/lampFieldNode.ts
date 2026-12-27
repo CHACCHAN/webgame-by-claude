@@ -67,7 +67,7 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     const P: N = positionWorld;
     const colour: N = (this as unknown as { colorNode: N }).colorNode;
     const material = builder.material;
-    const userData = material.userData as { lampBeam?: number; lampBack?: number; lampImage?: boolean; lampSoft?: number; lampGlint?: number };
+    const userData = material.userData as { lampBeam?: number; lampBack?: number; lampImage?: boolean; lampSoft?: number; lampGlint?: number; stands?: boolean };
     const pool = Number(userData.lampBeam ?? 0);
     // An upright face with its back to the lamps still sees the lit street at its foot (`userData.lampBack`: the share of
     // the pool on level ground that comes back from there). Without it a kerb seen against the lamps is black.
@@ -136,7 +136,8 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     // (a vehicle on the ground stands in its way as in the sky's: without that every car in the town stood over a lit road)
     context.irradiance.addAssign((takesVehicleShade(material) ? cityGlow().mul(vehicleSky()) : cityGlow()).div(ambientOcclusion));
     // (… and near the player at quality ultra all that light from its real side and shape, `townLight.ts`)
-    lightFromTown(builder, pool > 0);
+    // (`userData.stands`: whoever stands on the ground is no floor. Shoulders look up as a pavement does, and were in the shade of the body under them)
+    lightFromTown(builder, pool > 0 && !userData.stands);
     if (film) filmImages(model as never);
   }
 }

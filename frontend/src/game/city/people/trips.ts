@@ -58,12 +58,16 @@ const STANDING = 0.1, SPOT = 5, ROUND = 0.6, ALONE = 3.6;
 const OPEN = 2.4, ASIDE = 2.2, OUT = 30, STAND = 0.32;
 /** m inside the wall where the way out of a door begins (so far in that the half second before he is seen can be told); m between two who come through it (one after the other); m from door to door at least */
 const INSIDE = 1.3, FILE_OF = 0.85, APART = 2.6;
+/** m further that way goes down the stairs of the underground, how steep they are, and m into them that the first step is: who goes down is gone when his head is under the ground */
+const WELL = 0.9, STEEP = 0.62, FIRST_STEP = 0.15;
 /**
  * How much of somebody is there `s` m before a door's face: all of him from a hand's breadth behind it on (the wall hides
- * him), out of the open stairs of the underground bit by bit. It goes on beyond 0 and 1, so that between two half seconds
+ * him), on the open stairs of the underground until he is under the ground (`sunkAt`). It goes on beyond 0 and 1, so that between two half seconds
  * it can be read off a straight line.
  */
-const atDoor = (s: number, stairs: boolean) => Math.min(9, stairs ? (s + 0.1) / 0.7 : (s + 0.35) / 0.25);
+const atDoor = (s: number, stairs: boolean) => Math.min(9, stairs ? (s + INSIDE + WELL - 0.1) / 0.1 : (s + 0.35) / 0.25);
+/** m under the ground, by the same (the stairs have no steps, only a floor on which one sees their edges: what is under it is hidden) */
+const sunkAt = (s: number, stairs: boolean) => (stairs ? Math.max(0, DOWN - 0.3 - FIRST_STEP - s) * STEEP : 0);
 
 /** by LINK: how likely somebody takes one he comes by; how many samples before it and behind it are cut off, so that he turns in time */
 const DRAW = [0.55, 0.75, 0.03, 0.07, 0.25], CUT = [[4, 4], [0, 0], [2, 3], [2, 2], [0, 4]];
@@ -200,11 +204,12 @@ export class Party {
       let o = 0, l = 0;
       if (heads > 1) (o = (h & 1 ? -0.35 : 0.35) * (heads === 3 && h === 2 ? 0.2 : 1) * (1 - file)), (l = -(h >> 1) * 0.95 + (r - 0.5) * 0.24), (l += (-FILE_OF * h - l) * file);
       o += sway * (1 - still);
-      // (out of the wall, into the wall)
-      const s0 = d + l - this.deep, s1 = this.s[n - 1] - this.deep - d - l, s = Math.min(s0, s1);
-      if (s <= -INSIDE) continue;
+      // (out of the wall, into the wall; who stands with others does so where they stand, not behind them on the way: near the stairs he sank into the pavement)
+      const along = d + l * (1 - still), s0 = along - this.deep, s1 = this.s[n - 1] - this.deep - along, s = Math.min(s0, s1);
+      const stairs = (this.stairs & (s0 < s1 ? 1 : 2)) > 0;
+      if (s <= (stairs ? -INSIDE - WELL : -INSIDE)) continue;
       // (who walks behind walks on the way too: round the corner, not across it)
-      if (heads > 1) this.where(d + l * (1 - still), spot);
+      if (heads > 1) this.where(along, spot);
       const { x, z, tx, tz, left, right } = spot;
       // (to others the two beside each other are one, and so are those who stand together: its middle and half its breadth)
       let X = tz * o, Z = -tx * o, head = 0, fx = tx, fz = tz, mx = 0, mz = 0, half = heads > 1 && (heads !== 3 || h < 2) ? 0.35 * (1 - file) : 0;
@@ -232,7 +237,7 @@ export class Party {
         const w = Math.sin(t * (0.11 + 0.05 * r) + 50 * r2);
         head = w > 0.4 ? (o > 0 ? -1 : 1) * 0.7 * soft((w - 0.4) / 0.4) : 0;
       }
-      out.add(this.id + h, x + X + this.x0, z + Z + this.z0, tx, tz, v, Math.max(0, left - half), Math.max(0, right - half), o, x + mx + this.x0, z + mz + this.z0, half, still, fx, fz, still > 0.5 && at ? at.mode : MODE.walk, this.kinds[h], atDoor(s, (this.stairs & (s0 < s1 ? 1 : 2)) > 0), head * (at ? still : 1), on ? 1 : 0, at ? at.room : 9, Math.min(1, Math.max(0, (s - 0.3) / 0.6)), this);
+      out.add(this.id + h, x + X + this.x0, z + Z + this.z0, tx, tz, v, Math.max(0, left - half), Math.max(0, right - half), o, x + mx + this.x0, z + mz + this.z0, half, still, fx, fz, still > 0.5 && at ? at.mode : MODE.walk, this.kinds[h], atDoor(s, stairs), head * (at ? still : 1), on ? 1 : 0, at ? at.room : 9, sunkAt(s, stairs), Math.min(1, Math.max(0, (s - 0.3) / 0.6)), this);
     }
   }
 }
@@ -909,7 +914,7 @@ export class Region {
     const r = (c: number) => roll(key, 0x7a, c), left = r(1) < 0.7 ? 0.42 + 0.58 * r(2) : r(2), half = heads > 1 ? 0.36 : 0;
     raw.n = 0;
     const holds: Hold[] = [], cut = (samples: number) => (tight ? Math.min(1, samples) : samples);
-    const deep = (p.deep = INSIDE + FILE_OF * (heads - 1)), out = (d: Door) => (d.stairs ? DOWN + 0.6 : 0.7);
+    const deep = (p.deep = INSIDE + FILE_OF * (heads - 1) + (from.stairs || to.stairs ? WELL : 0)), out = (d: Door) => (d.stairs ? DOWN + 0.6 : 0.7);
     p.stairs = (from.stairs ? 1 : 0) | (to.stairs ? 2 : 0);
     // (up the stairs and clear of the walls beside them)
     put(from.x - from.ux * deep, from.z - from.uz * deep, 0, 0, 1), put(from.x, from.z, 0, 0, 1), put(from.x + from.ux * out(from), from.z + from.uz * out(from), 0, 0, 1);
@@ -994,7 +999,10 @@ export class Region {
       }
     });
     put(to.x + to.ux * out(to), to.z + to.uz * out(to), 0, 0, 1), put(to.x, to.z, 0, 0, 1), put(to.x - to.ux * deep, to.z - to.uz * deep, 0, 0, 1);
-    return this.draw(p, holds, tight) ? holds : null;
+    if (!this.draw(p, holds, tight)) return null;
+    // (where the way turns back beside the stairs the short cut through their side wall was taken: nobody comes up there)
+    const by = (d: Door) => p.x.some((x, i) => far(x - d.x - d.ux * (DOWN - 0.3), p.z[i] - d.z - d.uz * (DOWN - 0.3)) < 0.8);
+    return (from.stairs && !by(from)) || (to.stairs && !by(to)) ? null : holds;
   }
 
   /**

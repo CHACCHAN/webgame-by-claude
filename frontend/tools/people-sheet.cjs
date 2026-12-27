@@ -73,6 +73,8 @@ const SHEETS = {
   const ctx = await browser.newContext({ viewport: { width: W, height: H } });
   await ctx.route((url) => url.pathname.startsWith('/api/'), (r) => r.abort());
   const page = await ctx.newPage(), seen = new Set(), tods = (process.env.TOD || 'dawn,night').split(',');
+  // (a picture can take more than half a minute while others use the card)
+  page.setDefaultTimeout(180000);
   const say = (t) => !seen.has(t.slice(0, 160)) && (seen.add(t.slice(0, 160)), console.error(t.slice(0, 2000)), (process.exitCode = 1));
   page.on('pageerror', (e) => say(`PAGE ERROR ${e.stack || e.message}`));
   page.on('console', (m) => /net::ERR_FAILED|Failed to load resource/.test(m.text()) || ((m.type() === 'error' || /validation|invalid|pipeline creation failed|THREE\.(TSL|WebGPU)|no people/i.test(m.text())) && say(`${m.type()} ${m.text()}`)));
@@ -145,7 +147,10 @@ const SHEETS = {
       if (HERE && place !== last) (last = place), await go(place);
       await page.evaluate((v) => ((window.__fov = v), window.__game.camera.updateProjectionMatrix()), fov || +(process.env.FOV || 0));
       await page.evaluate(pose, [rows, place, YAW, up]);
+      // (as many frames as the anti-aliasing over time needs to forget who stood there before, however slow the machine is just now)
+      const since = await page.evaluate(() => window.__game.city.people.view.frame);
       await page.waitForTimeout(1500);
+      await page.waitForFunction((n) => window.__game.city.people.view.frame > n + 48, since, { timeout: 15000 }).catch(() => {});
       const [times, moved] = (process.env.SERIES || '0').split(':'), many = !moved || moved.split(',').includes(name) ? +times : 0;
       if (many) await page.evaluate(([c, s]) => {
         const g = window.__game, spy = g.spy, go = () => g.spy === spy && ((spy.from.x += c / 40), (spy.from.z -= s / 40), (spy.at.x += c / 40), (spy.at.z -= s / 40), requestAnimationFrame(go));
