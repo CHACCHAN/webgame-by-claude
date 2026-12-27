@@ -54,6 +54,8 @@ extra = {
 for key in opts[1:]:
     if key in extra:
         views[key] = extra[key]
+    if key == 'casing' and name in ('e231-sobu', 'e233-saikyo'):
+        views[key] = None
 for key in opts[1:] or views:
     path = str(dest / (key+'.png'))
     cam = sc.camera
@@ -61,7 +63,11 @@ for key in opts[1:] or views:
     if views[key] is None:
         close = key == 'hood'
         camera = cameras[series+'-hood' if close else series]
-        if close:
+        if key == 'casing':
+            camera = json.loads(Path(__file__).with_name('casings.json').read_text())[name]
+            anchor = (-20.+(.44 if moved else 0.)) if name == 'e231-sobu' else 0.
+            flip = False
+        elif close:
             # 233-0 shows the motor car, with its low box and leads
             # immediately in front of the blank end of the hood.
             anchor = -20. if series == 'e233' else 0.
@@ -85,11 +91,19 @@ for key in opts[1:] or views:
         cam.data.sensor_fit = 'HORIZONTAL'
         cam.data.lens = camera['f']*cam.data.sensor_width/camera['size'][0]
         sc.render.resolution_x, sc.render.resolution_y = camera['size']
+        crop = None
         if close and series == 'e233':
-            # Use the native pixels of the 900 x 572 crop, centred at (1005,366).
-            sc.render.resolution_x, sc.render.resolution_y = 900, 572
-            cam.data.lens *= 3000/900
-            cam.data.shift_x, cam.data.shift_y = -495/900, 634/900
+            crop = (555, 80, 900, 572)
+        if key == 'casing' and name == 'e233-saikyo':
+            crop = (2044, 801, 1240, 406)
+        if crop:
+            # Keep the native pixels of the specified crop.
+            x, y, w, h = crop
+            width, height = camera['size']
+            sc.render.resolution_x, sc.render.resolution_y = w, h
+            cam.data.lens *= width/w
+            cam.data.shift_x = (x+w/2-width/2)/w
+            cam.data.shift_y = (height/2-y-h/2)/w
         sc.render.filepath = path
         sc.cycles.samples = samples
         S.light_from(eye, (0, 3.7, anchor), 35)

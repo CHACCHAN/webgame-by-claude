@@ -116,14 +116,59 @@ def private(root, series, subject):
     page.save(root/(series+'-review.jpg'), quality=95, subsampling=0)
 
 
+def casings(root):
+    """Private comparison of the two covers absent on the default cars."""
+    page = Image.new('RGB', (2280, 2324), PAPER)
+    cams = json.loads(Path(__file__).with_name('casings.json').read_text())
+    label(page, 48, 36, 'JR 東日本　 /　通風孔の異なる冷房装置', 44, bold=True)
+    cases = [
+        ('e231-sobu', 'E231系　中央・総武線の中間車', '231b-16.png', 'AU725B の上面', 132, 534,
+         '中央の開口 1 か所と保護網。両肩に丸穴 8 段、3・7・7・3 列。装置の中心を基準に撮影。'),
+        ('e233-saikyo', 'E233系　埼京線の先頭車', 't22.jpg', '中央線 T22 の肩と側面', 922, 236,
+         '肩に 15 列ずつ 2 群。外板の型の参照に別路線の装置を使用。上面の奥は反射が強く、孔の細部は推定。'),
+    ]
+    for series, title, file, ref, y, h, note in cases:
+        label(page, 48, y, title, 32, bold=True)
+        with Image.open(root/file) as source:
+            if series == 'e231-sobu':
+                photo = source.resize((960, 720), LANCZOS)
+            else:
+                photo = source.crop((2044, 801, 3284, 1207))
+        for i, (state, name, colour) in enumerate([*VERSIONS, ('photo', '実車　 /　'+ref, WHITE)]):
+            x = 48+i*736
+            label(page, x, y+58, name, 26, colour, True)
+            im = photo if state == 'photo' else render(root, state, series, 'casing')
+            assert im.size == photo.size
+            insert(page, im, x, y+106, 712, h)
+        orig = cams[series]
+        size = '×'.join(str(d) for d in orig['size'])
+        label(page, 48, y+h+128, note, 25, ACCENT)
+        label(page, 48, y+h+176, f"元の座標 {size}　 /　再投影誤差 RMS {orig['rms']:.2f} px。写真とは編成や撮影条件が異なります。", 23, MUTED)
+    label(page, 48, 1402, '近郊型の先頭車と中間車・ほかの長穴の例　 /　改修案', 32, bold=True)
+    for i, (series, view, title) in enumerate([
+        ('e231-kinkou', 'detail', 'E231系　近郊型の先頭車'),
+        ('e231-kinkou', 'access', 'E231系　近郊型の中間車は別の外板'),
+        ('e231-tozai', 'motor', 'E231系　東西線直通の中間車'),
+        ('e233-keihin', 'motor', 'E233系　京浜東北線の中間車'),
+    ]):
+        x, y = 48+1104*(i%2), 1475+391*(i//2)
+        label(page, x, y, title, 25, ACCENT if i != 1 else MUTED)
+        insert(page, render(root, 'after', series, view), x, y+40, 1080, 313, crop=True)
+    label(page, 48, 2270, '内部確認用　 /　実車写真の出典は tools/blender/fitdata/jr-roofs/ref/list.json　 /　写真の画素はモデルに不使用', 22, MUTED)
+    page.save(root/'casings-review.jpg', quality=95, subsampling=0)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('root', type=Path)
     parser.add_argument('--overview', type=Path)
     parser.add_argument('--private', action='store_true')
+    parser.add_argument('--casings', action='store_true', help='write an additional private sheet')
     args = parser.parse_args()
     if args.overview:
         overview(args.root, args.overview)
+    if args.casings:
+        casings(args.root)
     if args.private:
         for train, info in INFO.items():
             private(args.root, train, info)

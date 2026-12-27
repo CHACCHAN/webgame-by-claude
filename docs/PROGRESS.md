@@ -5248,3 +5248,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - astra/jr-roofs、jr_roof_ac.py。AU720とAU725で、桟の脚が開口の1 mm横にあり、一様1.22 mm丸めの模擬で縦辺の分割ずれを各10か所検出。幅18 mmの平地に立つ脚を16→13 mmに変更。上面幅6 mmと高さ6 mmを維持。
 - 外板6種類で未圧縮と0.61〜1.28 mmの9通りの一様丸めに照らし、長い辺の分割ずれ0。管などの付属部品を除く。GLB・実画面は未確認。
+
+## 2026-12-28　Astra　JRの異なる外板2種類の視点を追加
+
+- astra/jr-roofs、casings.py で231b-16の8点からRMS 10.61 px。窓の幅約0.78 m、上面の反りの仮定で位置が約3 cm変化。T22は車体の視点を原画に戻してRMS 16.38 px。別個体の形を参照。
+- render.py の casing と sheets.py の --casings を追加。読み込みと寸法を仮画像で確認、実際のレンダーはこれから。内部専用。側面写真は採寸用の一時27枚と一覧2枚を削除。出典と数値は保持。
