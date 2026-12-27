@@ -5000,3 +5000,7 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - astra/real 998c918a を取り込み、版を 3.9.0 に揃えた。進捗記録は両方の追記を残した。単独の計測値と残課題は docs/realism/round-2.md を参照。
 - 統合直前の Hono では旧 HTTP 40 経路のメソッドとパスが一致。隔離した PostgreSQL 16 を使って型検査・Bun 59 件 2,303 検査に通り、Compose の API で DB 正常・5 コース 32 車種・リアルタイム有効を確認。統合後のクライアントと描画は未検査。
+
+## 2026-12-27　Astra　承認済みの運転手と尾灯
+
+- astra/cars d835dfee の車 9 台と制作・検査スクリプトを統合。9 点の GLB は確認時の枝とのバイナリ差分なし。街で使う派生モデルの再生成と統合テストは別途行う。
