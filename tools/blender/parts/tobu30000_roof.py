@@ -98,7 +98,8 @@ def air_conditioner(part, zc, slots):
     seam = 1.215
     fan_z = zc + slots*.790
     mid = xs[6:-6]
-    D.punched_panel(mm, AC, y, mid, fan_z, .380, z0, zc+slots*(seam-AC_LEN/2), z1)
+    joint = zc+slots*(seam-AC_LEN/2)
+    D.punched_panel(mm, AC, y, mid, fan_z, .380, z0, joint, z1)
     D.fan(mm, (AC, METAL, DARK), y, xs, fan_z, .380, '30000')
     for end in (z0, z1):
         _end_plate(mm, xs, y, zc, end)
@@ -108,8 +109,9 @@ def air_conditioner(part, zc, slots):
 
     for s in (-1, 1):
         x = s*AC_HW
-        D.strip(mm, AC, [(x, bottom, z0), (x, y(x), z0)],
-                [(x, bottom, z1), (x, y(x), z1)], (0, bottom, zc))
+        for a, b in ((z0, joint), (joint, z1)):
+            D.strip(mm, AC, [(x, bottom, a), (x, y(x), a)],
+                    [(x, bottom, b), (x, y(x), b)], (0, bottom, zc))
         for row, count in enumerate((12, 11, 12)):
             for i in range(count):
                 u = 2.072 + (i-(count-1)/2)*.093

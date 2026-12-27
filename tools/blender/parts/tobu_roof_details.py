@@ -123,8 +123,11 @@ def perforated(mm, mats, y, xs, side, columns, low, high, z, depth, adjacent=())
         breaks[left] = breaks[right] = [u for row in rows for u in row]
 
     def between(a, b):
+        # Omit redundant section points closer than the delivery grid.
+        # At x=0.505 m on 81505 a 0.42 mm sliver otherwise collapses.
+        stations = [a]+[x for x in xs if a+.002 < x < b-.002]+[b]
         previous = None
-        for x in subspan(xs, a, b):
+        for x in stations:
             u = side*x
             row = [(t, mm.v((u, y(u), z(t)))) for t in [low, *breaks.get(x, ()), high]]
             if previous:
