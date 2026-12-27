@@ -21,6 +21,13 @@ LIDS = {
     '80000': (.865, 4.056, .261, (-1.10, 1.10)),
     '90000': (.94, 4.0993, .238, (-1.095, -.865)),
 }
+# All transverse joints in the cab frame, ordered from rear to front.
+JOINTS = {
+    '30000': (-6.294, -5.105, -3.606, -1.049, .14, 1.639, 3.601, 5.10, 6.289),
+    '50000': (-2.685, -1.23, .75, 2.205),
+    '80000': (-2.435, -1.10, 1.10, 2.435),
+    '90000': (-3.185, -1.095, -.865, 1.225),
+}
 NARROW = (-1.055, -.905)
 CAMERAS = {
     'chase': ([0., 7.5, -8.1], [0., 3.68, 1.]),
@@ -146,7 +153,7 @@ def comparison(old, new, output, vertical=None):
 # camera side can darken an isolated row by tens of grey levels. Look
 # 2..6 rows below the crease, between the fasteners, on both chase paths.
 # Mark only local dips below BOTH neighbours, not a dark slope.
-RETURNS = {'30000': -5.105, '50000': -2.685, '80000': -2.435, '90000': -3.185}
+RETURNS = {name: zs[1 if name == '30000' else 0] for name, zs in JOINTS.items()}
 
 
 def return_dips(image, series, view, cameras):
@@ -176,7 +183,7 @@ def check_returns(path):
                   round(float(np.percentile(dips, 95)), 1), int(dips.max()))
 
 
-def measure(path, narrow=False, nominal=False):
+def measure(path, narrow=False, nominal=False, all_joints=False):
     print(path, 'series view Z columns visible(%) longest_gap(px) median std')
     for series, (_, _, _, joints) in LIDS.items():
         poses = path/series/'edwards-dawn.json'
@@ -185,8 +192,10 @@ def measure(path, narrow=False, nominal=False):
             data = json.loads(poses.read_text())
             assert data['id'] == 'tobu'+series
             cameras = data['cameras']
+        if all_joints:
+            joints = JOINTS[series]
         if narrow and series == '90000':
-            joints = NARROW
+            joints = (joints[0], *NARROW, joints[-1]) if all_joints else NARROW
         for view in CAMERAS:
             if cameras is not None:
                 diff = [project(series, z, view, cameras)-project(series, z, view) for z in joints]
@@ -196,6 +205,11 @@ def measure(path, narrow=False, nominal=False):
                 assert source.size == (1920, 1080)
                 image = np.asarray(source.convert('L'), dtype=np.float32)
             for z in joints:
+                if all_joints:
+                    u, v = project(series, z, view, cameras)
+                    if u.min() < 0 or u.max() >= 1920 or v.min() < 5 or v.max() >= 1075:
+                        print(series, view, z, 'out of frame')
+                        continue
                 diff = contrast(image, series, z, view, cameras)
                 share, longest = summary(diff)
                 print(series, view, z, diff.size, share, longest,
@@ -209,8 +223,11 @@ if __name__ == '__main__':
     parser.add_argument('--nominal', action='store_true', help='assume 66 degrees and zero roll')
     parser.add_argument('--returns', action='store_true', help='check the camera-side return of each fold')
     parser.add_argument('--compare', type=Path, help='save a sheet for two paths, 69b04e39 then current')
+    parser.add_argument('--all-joints', action='store_true', help='include the more distant transverse joints')
     parser.add_argument('--vertical', type=Path, help='include the same view with vertical folds (5c681bd0)')
     args = parser.parse_args()
+    if args.all_joints and (args.compare or args.returns):
+        parser.error('--all-joints applies to the seam measurements')
     if args.vertical and not args.compare:
         parser.error('--vertical needs --compare')
     if args.compare:
@@ -224,4 +241,4 @@ if __name__ == '__main__':
             check_returns(path)
     else:
         for path in args.path:
-            measure(path, args.narrow, args.nominal)
+            measure(path, args.narrow, args.nominal, args.all_joints)
