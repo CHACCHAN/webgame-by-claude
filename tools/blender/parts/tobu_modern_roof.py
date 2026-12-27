@@ -135,9 +135,9 @@ def _banks_80000(mm, y, xs, half, side, length):
                 x0, x1 = side*left, side*right
                 corners = [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
                 rim = [(x, y(x), z) for x, z in corners]
-                well = [(x, y(x)-.019, z) for x in (x0+side*.004, x1-side*.004)
-                        for z in (z0+end*.005, z1-end*.005)]
-                well = [well[0], well[2], well[3], well[1]]
+                u0, u1 = x0+side*.004, x1-side*.004
+                v0, v1 = z0+end*.005, z1-end*.005
+                well = [(x, y(x)-.019, z) for x, z in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
                 mm.face([mm.v(p) for p in well], DARK, ref=(0, 2, 0))
                 for k in range(4):
                     p, q = rim[k-1], rim[k]

@@ -49,13 +49,23 @@ function profile(series, car) {
   const half = { 30000: 1.355, 50000: 2.56, 80000: 2.61, 90000: 2.30 }[series];
   const ends = centres.flatMap(z => [z-half, z+half]);
   const posts = car === 1 ? [] : series === '80000' ? [7.40, 5.38] : series === '90000' ? [6.80, 3.43] : [];
-  const caps = new Set(), crests = new Set(), stations = [], tips = [];
+  const fans = series === '30000' ? centres.map((z, i) => z + (i === 2 ? -.642 : .642)) : {
+    50000: [-1.416, 1.416],
+    80000: [-1.820, 1.820],
+    90000: [centre+1.16],
+  }[series];
+  const hubHeight = { 30000: 3.994, 50000: 3.978, 80000: 3.993, 90000: 4.0363 }[series];
+  const caps = new Set(), crests = new Set(), stations = [], tips = [], hubs = [], wells = [];
   let blue = false;
   return {
     centre,
     point(x, y, z, mat) {
       if (mat.endsWith('_ac') && Math.abs(x) < .015 && y > 4.01 && Math.abs(z) < 6.45)
         stations.push(z);
+      if (mat.endsWith('_ac') && Math.abs(x) < .003 && Math.abs(y-hubHeight) < .003)
+        hubs.push(z);
+      if (mat === 't8_black' && Math.abs(x) > .45 && Math.abs(x) < .71 && y > 3.85)
+        wells.push([x,y,z]);
       if (series === '30000' && mat === 'tb_roof') {
         // Two top edges per crest. Compare with the semicircular sheet of
         // the 30000 (r = 15.035 m), including the 16 mm raised section.
@@ -76,13 +86,29 @@ function profile(series, car) {
       const label = file + ' car' + car;
       for (const z of ends)
         assert(stations.some(u => Math.abs(u-z) < .003), label + ' AC end at ' + z);
+      for (const z of fans)
+        assert(hubs.some(u => Math.abs(u-z) < .003), label + ' fan hub at ' + z);
       for (const z of posts) for (const end of [z-.274, z+.041])
         assert(tips.some(u => Math.abs(u-end) < .003), label + ' post at ' + z);
       if (series === '30000') {
         for (let k = -26; k <= 27; k++) assert(crests.has(k), label + ' missing rib edge ' + k);
         assert.equal(crests.size, 54, label + ' rib edges');
       }
-      if (series === '80000') assert(blue, label + ' blue cantrail');
+      if (series === '80000') {
+        assert(blue, label + ' blue cantrail');
+        // Check all four corners at the bottom of each 19 mm recess, against
+        // the continuous arch (the mesh approximates it with 24 strips).
+        for (const side of [-1, 1]) for (const end of [-1, 1]) {
+          for (let col = 0; col < 6; col++) for (let row = 0; row < 4; row++) {
+            for (const dx of [.468, .485]) for (const dz of [1.311, 1.501]) {
+              const x = side * (dx + col*.041), z = end * (dz + row*.257);
+              const y = 4.056 - .261*(x/.865)**2 - .019;
+              assert(wells.some(([a,b,c]) => Math.hypot(a-x,b-y,c-z) < .003),
+                label + ' missing recessed corner near ' + [x,y,z]);
+            }
+          }
+        }
+      }
       if (series === '90000') assert.equal(caps.size, car === 0 ? 2 : 0, label + ' white caps');
     },
   };
