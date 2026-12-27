@@ -128,7 +128,7 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
   const photographed = detail >= 3 && !!naturePhotos();
   const scan = touge && !photographed ? asphaltScan(at) : null;
   const tile = scan?.tile ?? at.div(2.7);
-  let col: Vec3, rough: Float, atlasCol: Vec3 | null = null, laid: Photo | null = null, heap: Float | null = null;
+  let col: Vec3, rough: Float, atlasGreen: Float | null = null, laid: Photo | null = null, heap: Float | null = null;
   if (photographed && touge) {
     col = vec3(0.11);
     rough = float(0.86);
@@ -149,7 +149,9 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
     const m = look.markings as { atlas: THREE.Texture; scale: [number, number] };
     // Visible to gpuBytes and disposeWorld. The prefix keeps this out of r186's material cache key.
     Object.assign(mat, { _roadAtlas: m.atlas });
-    col = atlasCol = (texture(m.atlas, (uv() as unknown as Vec2).mul(vec2(m.scale[0], m.scale[1]))) as unknown as Vec4).rgb as unknown as Vec3;
+    const atlas = texture(m.atlas, st.mul(vec2(m.scale[0], m.scale[1]))) as unknown as Vec4;
+    col = atlas.rgb as unknown as Vec3;
+    atlasGreen = atlas.g;
     rough = float(0.8);
   }
   /** the asphalt as scanned: its lighter grains are the stones */
@@ -276,11 +278,11 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
     if (heap) rough = mix(rough, 0.95, heap) as Float;
     // (a motorway's lines come from its atlas: whatever is as light as paint there. Its colour is the paint's own: thick
     // plastic that keeps the road's grain, greyed where the tyres cross it, gone from the highest stones where it is old)
-    if (atlasCol) {
+    if (atlasGreen) {
       const over = laid.height.mul(0.45).add(marks2.b.mul(0.3)).add(mA.g.mul(0.25));
       // (over a lane that was laid anew they were painted anew, or not yet)
       const redone = cut && cutBy ? (cut.mul(step(0.5, fract(cutBy.x))) as Float) : float(0);
-      const lines = smoothstep(0.17, 0.32, atlasCol.g).mul(smoothstep(0.6, 0.72, over).mul(0.72).mul(redone.oneMinus()).oneMinus()) as Float;
+      const lines = smoothstep(0.17, 0.32, atlasGreen).mul(smoothstep(0.6, 0.72, over).mul(0.72).mul(redone.oneMinus()).oneMinus()) as Float;
       const grime = smoothstep(0.42, 0.72, mB.a.mul(0.5).add(marks.b.mul(0.28)).add(mA.r.mul(0.22))).mul(0.3).oneMinus();
       const plastic = vec3(0.62, 0.61, 0.565).mul(grime).mul(laid.colour.g.div(plain.mean[1]).mul(0.22).add(0.78));
       col = mix(col.mul(0.96), plastic, lines) as unknown as Vec3;
@@ -493,7 +495,7 @@ export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysica
   // ---- what comes back towards a vehicle's own lamps (`render/beamPattern.ts`): the asphalt's grain, far more from
   // the painted lines (the beads in the paint), a third of it from standing water. (The autobahn's lines are in its atlas:
   // whatever is as light as paint there.)
-  const beads = touge ? paint : (smoothstep(0.2, 0.42, (atlasCol as Vec3).g).mul(float(1).sub(grit)) as Float);
+  const beads = atlasGreen ? (smoothstep(0.2, 0.42, atlasGreen).mul(float(1).sub(grit)) as Float) : paint;
   beamBackPerPixel(mat, mix(groundBack(GROUND_BACK.asphalt), lineBack, beads).mul(float(1).sub(puddle.mul(0.7))));
 
   // ---- the surface's small shape: the aggregate, flattened by paint and tar (the water's own shape is the film's)

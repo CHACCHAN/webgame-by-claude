@@ -2,14 +2,17 @@ import * as THREE from 'three';
 import { GLSLNodeBuilder, MathNode, TextureNode, WGSLNodeBuilder, WebGPURenderer, type Node } from 'three/webgpu';
 import { lights } from 'three/tsl';
 import { describe, expect, it } from 'vitest';
+import { BeamLight, registerRigLights } from './coatGlint';
 import { beamBackOf } from './beamPattern';
 import { roadMaterial, type RoadLook } from './roadMaterial';
 import { layerTexture } from './surfaceTextures';
 
 // Use three's real shader generators in Node. No context, adapter or renderer init.
-function build(look: RoadLook, gl: boolean, detail: 0 | 3 = 3) {
+function build(look: RoadLook, gl: boolean, detail: 0 | 1 | 2 | 3 = 3) {
   const renderer = new WebGPURenderer({ forceWebGL: gl, canvas: { width: 1, height: 1 } as HTMLCanvasElement });
   renderer.hasFeature = () => false;
+  // The motorway reads the atlas's green channel again for retroreflection in headlights.
+  registerRigLights(renderer);
   const geometry = new THREE.PlaneGeometry(6, 12);
   if (look.localPaving) {
     geometry.setAttribute('paving', new THREE.Uint8BufferAttribute([
@@ -26,7 +29,7 @@ function build(look: RoadLook, gl: boolean, detail: 0 | 3 = 3) {
     uniforms: { fragment: { name: string; node: { value?: unknown } }[] };
     fragmentShader: string;
   };
-  Object.assign(builder, { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), lightsNode: lights([new THREE.DirectionalLight()]) });
+  Object.assign(builder, { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), lightsNode: lights([new THREE.DirectionalLight(), new BeamLight()]) });
   builder.context.material = material;
   builder.build();
   const reads = [...builder.fragmentShader.matchAll(/\b(?:textureSample|texture)\(\s*(\w+),/g)]
@@ -36,10 +39,13 @@ function build(look: RoadLook, gl: boolean, detail: 0 | 3 = 3) {
 }
 
 describe('asphalt sampling', () => {
-  it('reads normal components directly in WGSL, including the packed low setting', () => {
-    for (const detail of [0, 3] as const) {
-      const { shader } = build({ markings: 'touge' }, false, detail);
-      expect(shader.match(/\.[xyzw]{2,4}\.[xyzw]{1,4}\b/g)).toBeNull();
+  it.each([0, 1, 2, 3] as const)('avoids nested WGSL swizzles on both kinds of road at detail %i', (detail) => {
+    const atlas = new THREE.Texture();
+    const motorway: RoadLook = { markings: { atlas, scale: [1, 1 / 64] }, lanes: [-3.5, 0, 3.5] };
+    for (const look of [{ markings: 'touge' } as const, motorway]) {
+      const { shader, reads } = build(look, false, detail);
+      expect.soft(shader.match(/\.[xyzw]{2,4}\.[xyzw]{1,4}\b/g)).toBeNull();
+      if (look === motorway) expect(reads.filter(t => t === atlas)).toHaveLength(1);
     }
   });
   for (const gl of [false, true]) {
