@@ -5,29 +5,26 @@ model (train_kit.Part, the game's car frame, material prefix `tr_`).
 
   add_materials(m), set_roof_profile(half)
   roof(part, kind)            kind 'cab' (Tc: antennas) or 'middle' (M1: two pantographs); -> triangles added
-  air_conditioner(part, zc, nose)   one unit centred at zc, its rounded end towards +z (nose=1) or −z (−1)
+  air_conditioner(part, zc, slots)   slots = direction of the perforated end
 
 Figures and sources:
-- ja.wikipedia 東武30000系電車: Toshiba microcomputer-controlled semi-centralised (集約分散式) air conditioners, three per
-  car, 16,000 kcal/h each; height 4,045 mm with the AC (so the units' top is at 4.045), 4,080 mm with a lowered
-  pantograph; single-arm pantographs, M1 drawn "＜　＞" in the formation table (one at each end, knee towards the
-  car end, as the Keikyu model reads the same notation; the 31612 / 31604 photos show one close behind car 0).
-- Shape of the AC units (Commons "Tobu-Series30000 join.jpg", "Tobu-30000 Tojo-Line Musashi-Ranzan.jpg"): stainless
-  boxes with vertical riveted side panels and a barrel top; one end (towards Ikebukuro on every car) rounds down to
-  the roof in a long quarter curve, the other is square; on the sides an oval-slot louvre near the square end and a
-  square patch of round holes in the middle, vertical panel joints; grilles on the top; the three units stand close
-  together along the roof. Length 4.55 m each with 0.15 m gaps, the rounded end 1.75 m (38 %), width 1.80 m, side
-  0.27 m high: estimates (Ranzan photo: three units of ~4.6-4.9 m nearly touching, from ~1.5 m behind the cab face on
-  Tc1, so the cab cars' units sit 0.5 m towards the cab; the join photo for the proportions and side details).
+- Three Toshiba units per car, 4,045 mm over the AC, 4,080 mm over a lowered pantograph
+  (ja.wikipedia 東武30000系電車, as in the original model).
+- Commons, Tobu-30000 Tojo-Line Musashi-Ranzan.jpg and Tobu-Series30000 join.jpg:
+  three short independent barrels, two upright ends, three rows of staggered openings,
+  a small field of holes, one grille panel and one access lid. See fitdata/tobu/measure.py.
+  Positions and length estimated from 31603. End width from 113 px across the first
+  hood versus ~200 px across the 2.77 m cab. Middle and trailing cars are estimates.
 - Pantograph: type not published on ja.wikipedia; the single-arm builder of roof_n1000 (Toyo Denki PT7117-A layout)
   is used with this roof's height (main shaft 0.215 m over the roof as there; lowered height 4.080).
 - Cab roof (photos 31612, 31604, Ikebukuro 31613): a "1"-shaped train-radio antenna just right of the centre line seen
   from ahead (x −0.15) and a dark cylindrical post further left and back (signal flare, x −0.45).
 """
+
 import math
 
-import train_kit as K  # noqa: F401
 import roof_n1000 as RN
+import tobu_roof_details as D
 
 AC = 'tr_ac'
 DARK = 'tr_dark'
@@ -39,13 +36,9 @@ MATERIALS = [
     (METAL, '#4d5156', 0.6, 0.45),
 ]
 
-AC_LEN = 4.55
-AC_HW = 0.90
-AC_SIDE = 0.27           # side panel height above the roof at its edge
+AC_LEN = 2.71
+AC_HW = .78
 AC_TOP = 4.045
-AC_NOSE = 1.75           # length of the rounded end (38 % of the unit, join photo)
-AC_PITCH = 4.70          # units 0.15 m apart
-CAB_SHIFT = 0.50         # the cab cars' units sit this much towards the cab (Ranzan photo; estimate)
 PANTO_Z = 8.05
 
 
@@ -69,97 +62,72 @@ def _tris(part):
     return sum(len(f.verts) - 2 for f in part.bm.faces)
 
 
-def _plate(mm, mat, x, sx, y0, y1, z0, z1):
-    """one quad on the AC's side wall (x, facing sx), raised 2 mm"""
-    xx = x + sx * 0.002
-    vs = [mm.v((xx, y0, z0)), mm.v((xx, y1, z0)), mm.v((xx, y1, z1)), mm.v((xx, y0, z1))]
-    mm.face(vs, mat, ref=(xx - sx, (y0 + y1) / 2, (z0 + z1) / 2))
-
-
-def air_conditioner(part, zc, nose=1):
-    """one unit: barrel-topped box, its rounded end towards +z·nose; louvres, grilles, joints, rivets"""
+def air_conditioner(part, zc, slots):
     mm = RN._Mesh(part)
-    yb = roof_y(AC_HW)
-    ys = yb + AC_SIDE                                  # top of the side panels
-    rise = AC_TOP - ys
+    xs, y = D.barrel(AC_HW, AC_TOP, .158)
+    z0, z1 = zc-AC_LEN/2, zc+AC_LEN/2
+    bottom = roof_y(AC_HW) + .025
+    # The shadow line is an inset plinth. End sheets follow the car roof at their foot.
+    D.shell(mm, METAL, lambda x: roof_y(x)+.046, xs[1:-1], z0+.035, z1-.035, roof_y(AC_HW)-.01)
+    D.strip(mm, AC, [(x, y(x), z0) for x in xs], [(x, y(x), z1) for x in xs], (0, bottom, zc))
+    for end in (z0, z1):
+        D.strip(mm, AC, [(x, y(x), end) for x in xs],
+                [(x, roof_y(x)+.025, end) for x in xs], (0, bottom, zc))
+        # Shallow stamped beads on the end plates, visible from the following car.
+        for h, w in ((3.823, .687), (3.921, .545)):
+            dz = math.copysign(.008, end-zc)
+            D.strip(mm, AC, [(-w, h+a, end+d) for a, d in ((-.012, 0), (0, dz), (.012, 0))],
+                    [(w, h+a, end+d) for a, d in ((-.012, 0), (0, dz), (.012, 0))], (0, h, zc))
 
-    def top_y(x):
-        t = min(1.0, abs(x) / AC_HW)
-        return ys + rise * (1 - t ** 2.2) ** 0.5
+    def z(u):
+        return zc + slots*(u-AC_LEN/2)
 
-    def section(h):
-        """cross-section from −x over the top to +x; h scales its height over the roof (the rounded end)"""
-        pts = [(-AC_HW, yb - 0.02)]
-        n = 12
-        for k in range(n + 1):
-            x = -AC_HW + 2 * AC_HW * k / n
-            y0 = roof_y(x) - 0.02
-            pts.append((x, y0 + (top_y(x) - y0) * h))
-        pts.append((AC_HW, yb - 0.02))
-        return pts
-
-    z_sq = zc - nose * AC_LEN / 2                      # square end
-    z_n0 = zc + nose * (AC_LEN / 2 - AC_NOSE)          # where the rounded end starts
-    st = [(z_sq, 1.0), (z_n0, 1.0)]
-    m = 10
-    for k in range(1, m + 1):
-        a = (math.pi / 2) * k / m
-        st.append((z_n0 + nose * AC_NOSE * math.sin(a), max(math.cos(a) ** 0.85, 0.05)))
-    rings = [[mm.v((x, y, z)) for x, y in section(h)] for z, h in st]
-    ref_c = (0.0, yb - 0.5, zc)
-    last = len(rings[0]) - 2
-    for ra, rb in zip(rings[:-1], rings[1:]):
-        for k in range(len(ra) - 1):
-            mm.face([ra[k], ra[k + 1], rb[k + 1], rb[k]], AC, ref=ref_c, smooth=1 < k < last)
-    for r, z, d in ((rings[0], z_sq, -nose), (rings[-1], st[-1][0], nose)):
-        c = mm.v((0.0, yb - 0.02, z))
-        for k in range(1, len(r) - 2):
-            mm.face([c, r[k], r[k + 1]], AC, ref=(0.0, yb + 0.05, z - d * 1.0))
-    L = AC_LEN
-
-    def zz(u):           # distance u from the square end -> z
-        return z_sq + nose * u
-    for sx in (-1, 1):
-        x = sx * AC_HW
-        # louvre: two staggered rows of oval slots over the first quarter
-        for yy, off, n in ((ys - 0.065, 0.0, 11), (ys - 0.115, 0.05, 10)):
-            for k in range(n):
-                u = 0.10 + off + k * 0.100
-                _plate(mm, DARK, x, sx, yy - 0.012, yy + 0.012, *sorted((zz(u - 0.037), zz(u + 0.037))))
-        # the round-hole patch
-        uh = 0.42 * L
-        for i in range(6):
-            for j in range(6):
-                u = uh + (i - 2.5) * 0.024
-                y = ys - 0.075 - j * 0.024
-                _plate(mm, DARK, x, sx, y - 0.007, y + 0.007, *sorted((zz(u - 0.007), zz(u + 0.007))))
-        # panel joints and rivets
-        for u in (0.35 * L, AC_LEN - AC_NOSE):
-            _plate(mm, DARK, x, sx, yb + 0.01, ys - 0.012, *sorted((zz(u - 0.004), zz(u + 0.004))))
-        for u in (0.04, 0.35 * L - 0.05, 0.35 * L + 0.05, 0.50 * L, AC_LEN - AC_NOSE - 0.05):
-            for y in (yb + 0.06, ys - 0.05):
-                RN.box(mm, METAL, *sorted((x, x + sx * 0.007)), y - 0.007, y + 0.007,
-                       *sorted((zz(u - 0.007), zz(u + 0.007))), skip=(('-x',) if sx > 0 else ('+x',)))
-    # the top: two grille fields with bars over the square half, a seam strip along each side's top edge
-    for u0, u1 in ((0.15, 1.20), (1.40, 2.55)):
-        for sx in (-1, 1):
-            x0, x1 = sorted((sx * 0.14, sx * 0.60))
-            y = top_y(0.37) + 0.004
-            RN.box(mm, DARK, x0, x1, y - 0.01, y, *sorted((zz(u0), zz(u1))), skip=('-y',))
-            nb = int((u1 - u0) / 0.06)
-            for k in range(nb):
-                u = u0 + (u1 - u0) * (k + 0.5) / nb
-                RN.box(mm, AC, x0, x1, y, y + 0.006, *sorted((zz(u - 0.012), zz(u + 0.012))), skip=('-y',))
-    for sx in (-1, 1):
-        x = sx * (AC_HW - 0.01)
-        RN.box(mm, METAL, *sorted((x, x - sx * 0.04)), ys - 0.004, ys + 0.008, *sorted((zz(0.02), zz(AC_LEN - AC_NOSE))),
-               skip=('-y',))
+    for s in (-1, 1):
+        x = s*AC_HW
+        D.strip(mm, AC, [(x, bottom, z0), (x, y(x), z0)],
+                [(x, bottom, z1), (x, y(x), z1)], (0, bottom, zc))
+        for row, count in enumerate((12, 11, 12)):
+            for i in range(count):
+                u = 2.072 + (i-(count-1)/2)*.093
+                D.slot(mm, DARK, x+s*.002, y(x)-.036-row*.029, z(u), .068, .017)
+        for row in range(7):
+            for col in range(5):
+                u = .88 + .022*(col-2)
+                h = y(x)-.042-row*.019
+                D.strip(mm, DARK, [(x+s*.002, h+d, z(u-.007)) for d in (-.006, .006)],
+                        [(x+s*.002, h+d, z(u+.007)) for d in (-.006, .006)], (0, h, zc))
+        for u in (.053, 1.073, 1.137, 2.655):
+            for h in (bottom+.045, y(x)-.023):
+                RN.cyl(mm, METAL, (x, h, z(u)), (x+s*.005, h, z(u)), .009, seg=6, caps=(False, True))
+        u = 1.105
+        D.strip(mm, METAL, [(x+s*.002, bottom, z(u+d)) for d in (-.005, .005)],
+                    [(x+s*.002, y(x), z(u+d)) for d in (-.005, .005)], (0, bottom, zc))
+        # Four long slits on each half of the perforated panel. No flat bars
+        # bridging the camber. Use the vertices of the barrel between the edges.
+        for i in range(4):
+            a = .185 + i*.118
+            xx = D.subspan(xs, *sorted((s*a, s*(a+.056))))
+            for lo, hi in ((1.24, 1.57), (1.595, 2.24), (2.265, 2.59)):
+                D.ribbon(mm, DARK, y, xx, z(lo), z(hi), .002)
+        D.ribbon(mm, METAL, y, D.subspan(xs, *sorted((s*.35, s*.46))), z(.49), z(.56), .002)
+        RN.box(mm, AC, *sorted((s*.36, s*.45)), y(.45)-.002, y(.36)+.006,
+               *sorted((z(.512), z(.534))), skip=('-y',))
+    for u in (.026, 1.105, AC_LEN-.026):
+        D.ribbon(mm, METAL, y, xs, z(u-.006), z(u+.006), .002)
     return mm.tris
 
 
 def cab_roof(part, z_face=9.80):
     """the cab roof: a "1"-shaped train-radio antenna and the signal-flare post"""
     mm = RN._Mesh(part)
+    # Low equipment cover behind the third AC on 31603. The far end is chamfered.
+    profile = [(-8.90, 3.665), (-8.71, 3.855), (-8.65, 3.865), (-6.52, 3.865), (-6.48, 3.665)]
+    D.strip(mm, AC, [(-.42, y, z) for z, y in profile], [(.42, y, z) for z, y in profile],
+            (0, 3.70, -7.7))
+    for side in (-1, 1):
+        mm.face([mm.v((side*.42, y, z)) for z, y in profile], AC, ref=(0, 3.7, -7.7))
+        for z in (-8.56, -7.66, -6.77):
+            RN.box(mm, METAL, *sorted((side*.417, side*.43)), 3.68, 3.745, z-.013, z+.013)
     z = z_face - 0.55
     x = -0.15
     y = roof_y(x)
@@ -174,11 +142,15 @@ def cab_roof(part, z_face=9.80):
 
 
 def roof(part, kind, nose=1):
-    """all the roof equipment of one car; `nose`: which way the AC units' rounded ends point (towards Ikebukuro)"""
     n = _tris(part)
-    shift = CAB_SHIFT if kind == 'cab' else 0.0
-    for k in (-1, 0, 1):
-        air_conditioner(part, shift + k * AC_PITCH, nose)
+    mm = RN._Mesh(part)
+    D.edges(mm, kind, 'tb_roof', AC, METAL, DARK, 9.4, .012)
+    if kind == 'cab':
+        positions = ((5.06, -1), (.43, 1), (-4.86, 1))
+    else:
+        positions = ((4.85, -nose), (0, nose), (-4.85, nose))
+    for zc, slots in positions:
+        air_conditioner(part, zc, slots)
     if kind == 'cab':
         cab_roof(part)
     else:
