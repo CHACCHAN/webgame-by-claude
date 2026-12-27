@@ -5401,3 +5401,7 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - `seams.py --compare` は `game-middle` と `game-final` の上下66°と撮影行列の一致を検査し、両側の実投影で測る。東武の比較ページと共通のブラウザ検査に拡大画像を追加した。
 - 4系列・各2本・3視点の人工の投影で近似式との差は1e-8 px以内。仮の画像で2120×2140のシートを生成し、片方の画角0.1°と行列の1要素2e-6の差でそれぞれ棄却するのを確認。実画面は再撮影待ち。
+
+## 2026-12-28　Astra　東武のゲーム撮影の再現手順
+
+- `fitdata/tobu/README.md` を比較元・候補・中間版で同じ `game.cjs --stills` を使う手順に統一。派生色も撮影する版から読む。コマンドを `bash -n` で確認。中間版の配信25ファイルを別の場所に展開し、全てGitの内容と一致。実行は先行のブラウザ検査の後。

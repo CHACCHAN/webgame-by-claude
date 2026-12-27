@@ -213,23 +213,22 @@ node "$P/geometry.cjs" "$BASE"
 
 ### ゲームの表示
 
-[オフラインのプレビュー手順](../../../../docs/wiki/blender-and-gpu.md)に従い、`API_PROXY=http://127.0.0.1:9` で
-比較元（v3.9.0）と候補の frontend を順に起動する。いずれもブラウザのコンテナでゲートを通し、候補の frontend で次を実行する。
-`URL` はプレビューのアドレス、`D` は画像の保存先。ゲームを一時停止し、1920×1080で追走、視点と注視点を車体左へ35 mm平行移動した画像、
-冷房装置近接、1両目と2両目の連結部を順番に撮る。シェーダーやページのエラーは `look.cjs` が失敗として扱う。
+[共通の撮影コマンド](../roofs/README.md)を使う。`tools/gate/run.sh gpu` を通し、候補の frontend で実行する。
+ブラウザが使える models に、旧版と候補の両方の frontend と依存パッケージを用意する。D は画像の保存先、OLD は旧版の tools/blender。
+Vite、APIの無効化、既定の設定、時刻と路線色の選択、エラー検査は `game.cjs` が行う。1920×1080のWebGL 2で直接GLBを読み込む。
+エドワーズでゲームを一時停止し、先頭台車から後方15 m・高さ7.5 mの追走、視点と注視点を車体左へ35 mm平行移動、
+冷房装置近接、1両目と2両目の連結部を撮る。停止中も画角が変化していたので、測定用に上下66°に固定し、撮影前後で投影を照合する。
 
 ```bash
-export W=1920 H=1080 DPR=1 QUALITY=medium COURSE=edwards TOD=dawn FRAMES=4
-export QUERY='?webgl=1' VIEWS=@../tools/blender/fitdata/roofs/views.json
-# URL が比較元のときは state=game-base、候補のときは state=game-final
-for n in 30000 50000 80000 90000 30000-isesaki 50000-isesaki 50000-tj; do
-  unset COLOR
-  case "$n" in
-    30000-isesaki) export COLOR='#b9184a' ;;
-    50000-isesaki) export COLOR='#e85a1c' ;;
-    50000-tj) export COLOR='#1c47a3' ;;
-  esac
-  CAR=tobu${n%%-*} node tools/look.cjs "$D/$state/$n" || exit 1
+export SWIFTSHADER=1 QUALITY=medium
+for state in game-base game-final; do
+  unset ROOF_FRONTEND
+  if [ "$state" = game-base ]; then
+    export ROOF_FRONTEND="$(realpath "$OLD/../../frontend")"
+  fi
+  for n in 30000 50000 80000 90000 30000-isesaki 50000-isesaki 50000-tj; do
+    node ../tools/blender/fitdata/roofs/game.cjs "$D/$state" --stills "tobu$n" || exit 1
+  done
 done
 
 # 候補の走行と急曲線。スクリプトが隔離した開発サーバーを起動する
@@ -242,7 +241,7 @@ python3 -B ../tools/blender/fitdata/tobu/overview.py "$D" "$D/game-comparison.jp
 python3 -B ../tools/blender/fitdata/roofs/motion.py "$D/motion" tobu30000 tobu50000 tobu80000 tobu90000
 ```
 
-下の手順で `pinholes.png` も作った後、出力先で `review.html` をブラウザで開く。サーバーは不要。系列を選び、「新旧のモデル」で境界線を動かすと
+下の手順で `pinholes.png` と `seams.png` も作った後、出力先で `review.html` をブラウザで開く。サーバーは不要。系列を選び、「新旧のモデル」で境界線を動かすと
 同じ角度で比較できる。「実車と照合」では80000は4視点、その他は各3視点を写真と重ねる。左に実車、右に改修案を表示する。
 照合用の画像はシートと同時に `$D/aligned` に保存する。画角に合わせて切り出し、表示寸法をそろえた。写真とモデルは車号や撮影条件が異なる。
 「ゲーム内で比較」では30000系と50000系の編成を切り替えられる。「左へ35 mm」は候補の追走視点の微小な移動を比べる。
@@ -256,20 +255,8 @@ python3 -B ../tools/blender/fitdata/roofs/motion.py "$D/motion" tobu30000 tobu50
 
 ### 実ゲームでの編成の確認
 
-現在は[共通の撮影コマンド](../roofs/README.md)でこの照合と同じカメラの出力をまとめて行える。
-`SWIFTSHADER=1 QUALITY=medium node ../tools/blender/fitdata/roofs/game.cjs "$D/game-final" --stills tobu50000-isesaki` など。
-
 開発用の Vite サーバーでは各編成のファイルが単独の GLB になっている。
-Playwright でレースを開始して一時停止させた後、視点を切り替える前に次のように照合する。
-例では `tools/look.cjs` の撮影用コピーで `SERIES=50000-isesaki` を指定した場合を示す。
-
-```js
-const check = require(path.resolve('../tools/blender/fitdata/roofs/loaded.cjs'));
-const result = await page.evaluate(check, 'tobu'+process.env.SERIES);
-if (!result.ok) throw Error(JSON.stringify(result));
-```
-
-実行時のディレクトリは候補の frontend。旧版でも検査には候補の `loaded.cjs` を絶対パスで指定する。
+Playwright でレースを開始して一時停止させた後、視点を切り替える前に候補の `loaded.cjs` を使う。
 画面上の3両のモデル部分の三角形数と行先表示の発光用テクスチャを、指定したファイルと照合する。
 `shadowHull.ts` が同じ車両に付ける影専用の複製（`userData.shadowHull`）は別に数える。
 30000系は路線で三角形数が同じでも行先表示は異なる。描画バッファも1920×1080であることを確認する。
@@ -349,7 +336,9 @@ v3.9.0と `69b04e39` を別々のViteで試した結果。7編成×4視点×新�
 90000は2本が36%・37%、最長22・18 pxの途切れ。50000と80000は追走の2本とも100%だが、
 斜めの近接では奥側が26%・30%。この点線は留め具や点検蓋の中の暗点とは別。
 
-中間版を同じ固定画角で撮影してから、
+中間版の `frontend/public/models/trains` を `git archive 69b04e39 frontend/public/models/trains` で別の場所に展開し、
+候補の同じディレクトリに読取専用でマウントしたコンテナで上の `game-final` の静止画撮影を標準4編成についてだけ繰り返す。
+保存先は `$D/game-middle`。中間版と候補がそろったら
 `python3 -B "$P/seams.py" --compare "$D/seams.png" "$D/game-middle" "$D/game-final"`。
 同じ座標を4倍に拡大する。30000は中央の装置、50000と80000は近接で奥の継ぎ目、
 90000は2本それぞれを手前から並べる。上下66°と撮影行列の一致を検査し、各撮影時の行列で投影する。
