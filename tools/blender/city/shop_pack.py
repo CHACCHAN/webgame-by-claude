@@ -2,9 +2,10 @@
 Packs the shops' models (`shop_models.py`) and the painted pictures they share for the game (`frontend/src/game/city/rooms/files.ts`
 reads them). Plain numpy, no Blender:
 
-    python3 tools/blender/city/shop_pack.py <dir of shop_models.py> frontend/public/city/shops [name …]
+    python3 tools/blender/city/shop_pack.py <dir of shop_models.py> frontend/public/city/shops
+    python3 tools/blender/city/shop_pack.py <dir of shop_models.py> <scratch output> [name …]
 
-`rooms.bin.gz`: one line of JSON (each room's name, size, first face and how many; what the layers of `surfaces.webp` and,
+`rooms.bin.gz`: one line of JSON (each room's name, size, first face and how many; what the layers of `surfaces.webp`, `surfaces-2.webp` and,
 after them, `people.webp` are), then the faces of all rooms, column by column, a byte of all faces after the other (`rooms/unpack.ts`
 puts them together again; `change` = as the change from the corner before it, the first from the first of the face before):
   24  corners 0 … 3: x to the right, y into the room, z up as (m + 2) · 8192 (x: + 4), low and high byte of the change
@@ -35,6 +36,7 @@ REPEAT = 32
 FINISH = ['matte', 'satin', 'semi', 'gloss', 'polish', 'steel', 'chrome', 'cloth', 'leaf', 'skin', 'mirror', 'lamp']
 BARE = {'cloth': 'weave'}
 SIDE = 512
+PAGE = 2048 ** 2 // SIDE ** 2
 PRINT = 1.3              # (`interiors.PRINT`)
 
 
@@ -165,10 +167,19 @@ def columns(parts):
 def surfaces(tex, src, out):
     """every surface divided by its own mean, half as bright (so that a spot can be twice as light as the mean), one under the other; the people's in a file of their own"""
     from PIL import Image
-    for file, names in (('surfaces', [n for n in tex['surfaces'] if not n.startswith('person')]), ('people', [n for n in tex['surfaces'] if n.startswith('person')])):
-        Image.fromarray(sheet_of(tex, src, names)).save(os.path.join(out, file + '.webp'), quality=86, method=6)
-    for name, q in (('goods', 88), ('prints', 86)):
-        Image.open(os.path.join(src, name + '.png')).convert('RGB').save(os.path.join(out, name + '.webp'), quality=q, method=6)
+    names = [n for n in tex['surfaces'] if not n.startswith('person')]
+    people = [n for n in tex['surfaces'] if n.startswith('person')]
+    # Same indices as before, in SURFACE_SHEETS order (files.ts). One 512 px square per array layer.
+    if list(tex['surfaces']) != names + people or not PAGE < len(names) <= 2 * PAGE or not 0 < len(people) <= PAGE:
+        raise ValueError('expected two pages of surfaces followed by one page of clothing')
+    for file, layers in [('surfaces', names[:PAGE]), ('surfaces-2', names[PAGE:]), ('people', people)]:
+        Image.fromarray(sheet_of(tex, src, layers)).save(os.path.join(out, file + '.webp'), quality=86, method=6)
+    for name, q in (('goods', 88), ('prints', 91)):
+        paint = Image.open(os.path.join(src, name + '.png')).convert('RGB')
+        # Print coordinates are fractions of the sheet. Keep the oversampled type until this last reduction.
+        if name == 'prints':
+            paint.thumbnail((2048, 2048), Image.Resampling.LANCZOS)
+        paint.save(os.path.join(out, name + '.webp'), quality=q, method=6)
 
 
 def sheet_of(tex, src, names):
@@ -197,7 +208,11 @@ def main():
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../frontend/src/game/city/rooms.json')) as f:
         told = json.load(f)
         order = [r['name'] for kind in ('shop', 'hall') for r in told if r['kind'] == kind]
-    for name in names or [n for n in order if os.path.exists(os.path.join(src, 'models', n + '.npz'))]:
+    target = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../frontend/public/city/shops')
+    chosen = names or [n for n in order if os.path.isfile(os.path.join(src, 'models', n + '.npz'))]
+    if os.path.realpath(out) == os.path.realpath(target) and sorted(chosen) != sorted(order):
+        raise SystemExit('the game needs all shops and halls; use a scratch directory for a partial bake')
+    for name in chosen:
         m = np.load(os.path.join(src, 'models', name + '.npz'))
         faces = packed(m, tex)
         group = m['G'] if 'G' in m else np.zeros(len(faces[0]), np.int64)
@@ -217,10 +232,10 @@ def main():
     head = json.dumps({'rooms': rooms, 'surfaces': list(tex['surfaces'])}, separators=(',', ':')).encode()
     head += b'\n'
     data = head + columns(parts).T.astype(np.uint8).tobytes()
+    # A new outfit can change the clothing even when the room paint and tex.json are unchanged.
+    surfaces(tex, os.path.join(src, 'tex'), out)
     with open(os.path.join(out, 'rooms.bin.gz'), 'wb') as f:
         f.write(gzip.compress(data, 9, mtime=0))
-    if not os.path.exists(os.path.join(out, 'people.webp')) or os.path.getmtime(os.path.join(out, 'people.webp')) < os.path.getmtime(os.path.join(src, 'tex', 'tex.json')):
-        surfaces(tex, os.path.join(src, 'tex'), out)
     print(len(data) >> 10, 'kB,', os.path.getsize(os.path.join(out, 'rooms.bin.gz')) >> 10, 'packed')
 
 

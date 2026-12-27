@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { KIND, USE } from '../format';
 import { PANE, glaze } from '../glazing';
@@ -10,7 +11,8 @@ import { Layer } from '../paving';
 import ROOMS from '../rooms.json';
 import { Plane, apart, depthAt, hallOf, roomBehind, roomOf } from '../shops';
 import { HALL, SHOP } from '../signs';
-import { blocks, fineBlocks, levels, upsideDown } from './blocks';
+import { blocks, fineBlocks, joinSheets, levels, upsideDown } from './blocks';
+import { SURFACE_SHEETS } from './files';
 import { ALWAYS, DISPLAY, FRONT_NUMBERS, LEVEL, OUT, OVER, ROOM, ROOM_ROWS, STAFF, coatOf, crowdOf, lightOf, outOf, pieceIs, rowOf, setOf, strengthOf } from './fronts';
 import { WORDS, unpackRooms } from './unpack';
 
@@ -74,6 +76,13 @@ describe('the pictures of the shops\' rooms, packed for the card', () => {
     expect(sizes.map((l) => [l.width, l.height, l.data.length])).toEqual([[32, 32, 1536], [16, 16, 384], [8, 8, 96], [4, 4, 24]]);
     const last = unblocked(sizes[3].data, 4, 12);
     for (let k = 0; k < 3; k++) expect(Math.abs(last[k * 4 * 4 * 3] - k * 80)).toBeLessThan(5);
+  });
+  it('joins pages in file order with exactly the blocks of a single tall sheet at every level', () => {
+    const pixels = picture(32, 128, (x, y) => [x * 7, y * 2, 50 + (x + y) % 147]);
+    const page = (from: number, n: number) => levels(pixels.slice(from * 4096, (from + n) * 4096), 32, 32 * n, 32);
+    const joined = joinSheets([page(0, 2), page(2, 1), page(3, 1)]);
+    expect(joined).toEqual(page(0, 4));
+    expect(() => joinSheets([page(0, 1), levels(pixels.slice(0, 1024), 16, 16)])).toThrow('different surface sizes');
   });
 });
 
@@ -237,6 +246,33 @@ describe('rooms of one kind near each other', () => {
 
 describe('the shops\' rooms as they are packed (tools/blender/city/shop_pack.py)', () => {
   const told = unpackRooms(gunzipSync(readFileSync(new URL('../../../../public/city/shops/rooms.bin.gz', import.meta.url))));
+  it('fits the picture budget and keeps complete rooms, window displays and surface layers', async () => {
+    const read = async (path: string) => {
+      const m = await sharp(readFileSync(new URL(`../../../../public/${path}.webp`, import.meta.url))).metadata();
+      expect.soft(m.width * m.height, path).toBeLessThanOrEqual(2048 * 2048);
+      expect([m.width % 4, m.height % 4], path).toEqual([0, 0]);
+      return m;
+    };
+    for (const name of ['rooms', 'rooms-1k']) {
+      const { width, height, hasAlpha } = await read(`textures/city/${name}`);
+      expect([width % 16, height, hasAlpha], name).toEqual([0, ROOM_ROWS * width / 8, true]);
+    }
+    const upper = await read('textures/city/rooms-upper');
+    expect(upper.width).toBe(2 * upper.height);
+    for (const name of ['goods', 'prints']) {
+      const { width, height } = await read(`city/shops/${name}`);
+      expect(width, name).toBe(height);
+    }
+    const people = told.surfaces.findIndex((s) => s.startsWith('person'));
+    let count = 0;
+    for (const name of SURFACE_SHEETS) {
+      const { width, height } = await read(`city/shops/${name}`);
+      expect([width, height % width], name).toEqual([512, 0]);
+      if (name === 'people') expect(count).toBe(people);
+      count += height / width;
+    }
+    expect(told.surfaces.slice(people)).toEqual(Array.from({ length: count - people }, (_, i) => `person${i}`));
+  });
   it('has every shop and every hall, in its place, with somebody in it who works there', () => {
     expect([...told.rooms.keys()].sort((a, b) => a - b)).toEqual([...Object.values(SHOP).filter((n) => n < 16), ...Object.values(HALL)].sort((a, b) => a - b));
     // (in the picture two rows of homes, eight to a row, lie between the offices and the halls)

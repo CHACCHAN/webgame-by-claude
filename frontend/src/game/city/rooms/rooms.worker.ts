@@ -1,5 +1,5 @@
 // Fetches the shops' rooms and painted pictures beside the page and makes of them what the card reads: `files.ts` asks, `shop_pack.py` wrote the rooms.
-import { levels, type Level } from './blocks';
+import { joinSheets, levels, type Level } from './blocks';
 import { unpackRooms } from './unpack';
 
 export interface Asked {
@@ -19,11 +19,21 @@ const got = async (url: string) => {
 
 async function make({ rooms, pictures }: Asked): Promise<Told> {
   const [raw, ...painted] = await Promise.all([rooms ? got(rooms).then((r) => r.arrayBuffer()) : null, ...pictures.map(async ({ urls, sheet, fine }) => {
-    const from = await Promise.all(urls.map(async (url) => createImageBitmap(await (await got(url)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }))), { width } = from[0], height = from.reduce((h, p) => h + p.height, 0);
-    const pen = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!;
-    let y = 0;
-    for (const p of from) pen.drawImage(p, 0, y), (y += p.height), p.close();
-    return levels(pen.getImageData(0, 0, width, height).data, width, height, sheet ? width : height, fine);
+    const blobs = await Promise.all(urls.map(async (url) => (await got(url)).blob()));
+    const pages: Level[][] = [];
+    for (const blob of blobs) {
+      const p = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+      try {
+        const { width, height } = p;
+        if (width % 4 || height % 4 || (sheet && height % width)) throw new Error('the rooms: incomplete blocks or layers');
+        const pen = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!;
+        pen.drawImage(p, 0, 0);
+        pages.push(levels(pen.getImageData(0, 0, width, height).data, width, height, sheet ? width : height, fine));
+      } finally {
+        p.close();
+      }
+    }
+    return joinSheets(pages);
   })]);
   if (!raw) return { rooms: null, pictures: painted };
   let bytes = new Uint8Array(raw);

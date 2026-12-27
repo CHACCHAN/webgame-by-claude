@@ -148,3 +148,21 @@ export function levels(px: Uint8ClampedArray, w: number, h: number, side = h, fi
     if (w % 8 || (h / n) % 8) return out;
   }
 }
+
+/** One texture array from several sheets, in the same layer order at every mip level.
+ * Packing each page first keeps the canvas smaller than the 33 layers (16,896 px tall). */
+export function joinSheets(sheets: Level[][]): Level[] {
+  if (sheets.length === 1) return sheets[0];
+  return sheets[0].map(({ width, height }, i) => {
+    if (sheets.some((s) => s.length !== sheets[0].length || s[i].width !== width || s[i].height !== height)) {
+      throw new Error('the rooms: different surface sizes');
+    }
+    const data = new Uint8Array(sheets.reduce((n, s) => n + s[i].data.length, 0));
+    let at = 0;
+    for (const s of sheets) {
+      data.set(s[i].data, at);
+      at += s[i].data.length;
+    }
+    return { data, width, height };
+  });
+}
