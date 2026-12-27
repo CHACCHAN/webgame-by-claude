@@ -140,7 +140,7 @@ async page => {
   for (const width of [1366, 390]) {
     await page.setViewportSize({width, height: width === 390 ? 844 : 960});
     await checkZoom();
-    for (const file of jr ? ['casings-review.jpg','keiyo-review.jpg'] : ['pinholes.png','seams.png','guard.png']) {
+    for (const file of jr ? ['casings-review.jpg','keiyo-review.jpg'] : ['pinholes.png','seams.png','guard.png','fans.png']) {
       await checkLink(page.locator('a[href="'+file+'"]'), file);
     }
     for (const [id, photoKeys] of Object.entries(photos)) {
