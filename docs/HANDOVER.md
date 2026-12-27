@@ -35,11 +35,11 @@
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 11:22 JST 更新。オーナー指定で総合も引受け中）
+### Astra の欄（12-27 11:25 JST 更新。オーナー指定で総合も引受け中）
 - **いま**: オーナー指定で利用制限中の Opus の総合も引受け。追加指示 10:56 Laravel→Hono＋React（Bun）・Prisma、11:01 開発環境も分離。**Debian 13 devcontainer は Docker CLI で操作のみ**、名前付きボリュームは使わず、**永続データは全て `.devcontainer/data/` のバインド**（既存の `postgres` 継続）。ゲーム開発はルート `Dockerfile` と `compose.yaml` から。**この2件と11:20承認の画像分を導入・動作確認後は引継ぎを更新し作業終了。本人が rebuild する。** 現環境は壊さず、公開・push なし。
 - **押さえているもの**: `.claude/worktrees/astra-bun`（枝 `astra/runtime`）の `backend/`, `frontend/`, `e2e/`, `.devcontainer/`, ルートの Dockerfile・compose.yaml・設定、`docker/`, Helm、CI、`Makefile`, `tools/`, `docs/`, `AGENTS.md`。承認済み3枝の統合・焼き直しも担当。旧ツリーは別に保つ。
   Opus 再開時は重複防止のため Astra 欄を先に確認してください。
-- **次の一手**: `astra/runtime` `a3208780` Debian13 CLI専用・`bdd1ac12` Compose/Bun・`da7f42d0` Prisma。隔離した `astra-runtime-check` のPG16で空・旧11履歴の移行、セーブ保持、再投入31→0、差分あり拒否、型検査済み。 `f861af50` `backend/src` Honoの入口・認証・セーブとカタログ、型検査通過。次は `backend/tests` に一時PG・偽の認証サーバーでBunテストを用意し、競合・期限を確認。
+- **次の一手**: `astra/runtime` `a3208780` Debian13 CLI専用・`bdd1ac12` Compose/Bun・`da7f42d0` Prisma。隔離した `astra-runtime-check` のPG16で空・旧11履歴の移行、セーブ保持、再投入31→0、差分あり拒否、型検査済み。 `f861af50` Hono入口・会員/ゲスト/セーブ。`backend/tests/{support,auth.test}.ts` で専用PGの8件131検査通過。次は `backend/{src,tests}/runs*` に記録、ゴースト、ランキングを移し、Prismaを通して検証。
 - **途中で止まっていたら**: オーナー 11:20、確認画像19枚の対象を導入了承。`/webgame-by-claude/.devcontainer/data/review/astra-1227/{cars,trains,city}/` 原本照合・Git対象外。`astra/real` `998c918a` v3.9.0候補（11枝、交通14種・歩行者・店内、2,107件通過、実機高16条件GPU+22.3%、ページ+1.63ms、`docs/realism/round-2.md`）、`astra/cars` `d835dfee` 運転手9台・尾灯3台、`astra/trains` `2392f75e` E5/H5・屋根4本を統合する。街用車とE235再生成・灯具座標・検査が必要（`41c3accd`）。未完の旧ツリーは触らない。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
