@@ -74,6 +74,33 @@ def canal_80000():
     return estimate(world, uv, 800, 600, 330, 4200)
 
 
+def front_90000(wide):
+    """91003 in both views. Fit the same four doorways and front outline.
+    Withhold all four aerials and the AC from the pose estimate.
+    """
+    if wide:
+        cx, cy = 564.5, 376.5  # 90000-5 at 1129 x 753
+        doors = [(604, 631, 277, 270, 516), (517, 538, 307, 301, 513),
+                 (451, 467, 329, 325, 511), (398, 412, 348, 345, 510)]
+        front = [(748, 196), (852, 196), (910, 196), (1007, 197),
+                 (872, 161), (883, 567)]
+    else:
+        cx, cy = 640, 480  # 90000-9 at 1280 x 960
+        doors = [(631, 650, 318, 315, 641), (569, 585, 330, 327, 625),
+                 (515, 529, 340, 338, 614), (470, 482, 350, 348, 605)]
+        front = [(766, 240), (900, 241), (976, 241), (1106, 242),
+                 (922, 192), (939, 738)]
+    world, uv = [], []
+    for z, (a, b, va, vb, bottom) in zip((7.23, 2.41, -2.41, -7.23), doors):
+        for dz, u, v in [(-.65, a, va), (.65, b, vb)]:
+            world.extend([(-1.385, y, z+dz) for y in (2.98, 1.13)])
+            uv.extend([(u, v), (u, bottom)])
+    for x in (-.89, -.19, .19, .89):
+        world.append((x, 3.3575, 9.952-.085*(abs(x)/1.385)**1.9))
+    world.extend([(0, 3.6542, 9.68), (0, .84, 10.02)])
+    return estimate(world, uv+front, cx, cy, 1000, 15000)
+
+
 def save(series, result, crop, size):
     f, rms, eye, rot = result
     width, height, cx, cy = crop
