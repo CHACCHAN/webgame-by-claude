@@ -496,14 +496,15 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   change `npx tsx tools/city-wav.ts <dir>`. Switch `cityfleet`: the town's own vehicles (`TOWN` in `fleet.ts`). Live:
   `game.city.life.stats`, `.traffic.count`, `.view.count`, `.trains.count`. A probe that holds the clock must call
   `life.jump(x, z)` after setting it.
-- The town's own vehicles (switch `cityfleet`; six: taxi, kei van, hatchback, minivan, 2 t truck, route bus):
-  `tools/blender/traffic/<id>.py` on a shared kit (`traffic_shape` a body from numbers, `traffic_kit` mesh and GLB,
-  `traffic_paint` the texture, `traffic_scenes` wheels, lamps, cabin; `traffic_studio` only takes check pictures). Build:
-  `BLENDER=<bin> node tools/blender-models.cjs traffic [ids]`, then `npx tsx tools/traffic-wrap.ts town` (a vitest compares the
-  stamps; after a change of one of the first four kit files all six again). Contract: parts paint / gloss / matte / lamp, one
-  texture. The corner's colour says what glows only by night, always, or folds; the texture's alpha how much is paint, or how
-  bright it burns. Plates, 空車 / 賃走, firms and routes are pictures one step apart in the texture; `looks` = how many the
-  distance tells apart. `heavy` in `fleet.ts` (streets, tightest bend, pull) keeps trucks and buses on ways that fit (`routes` /
+- The town has thirteen kinds of vehicle (`cityfleet`, `TOWN` in `fleet.ts`). One more, a long lorry, runs on the motorway.
+  The fourteen share `fleet.bin` and `fleet.webp`. After changes in `tools/blender/fleet/`, run in `frontend` through the CPU gate
+  `BLENDER=/opt/blender/blender npx tsx tools/traffic-fleet.ts --work <dir>`, then `npx tsx tools/traffic-wrap.ts town`.
+  A complete work folder lets you rebuild only the named vehicles. A change in a shared body or glass routine needs all
+  the shapes that use it. `--pack` reuses the stored arrays and the material table. Keep them from the same set of scripts.
+  `fleetFile.test.ts` and `wrap.test.ts` check the stamps. The near and middle levels are in `fleetView.ts`, the far ones
+  and lights in `TrafficView.ts`. `record.ts` reads the vehicle's share of light from `lampShare.ts`. For a printed panel on
+  a body use `laid` in `fleet_parts.py` to keep the lettering facing out on both sides.
+  `heavy` in `fleet.ts` (streets, tightest bend, pull) keeps trucks and buses on ways that fit (`routes` /
   `astray` in `timetable.ts`); with the switch off none of them is in the timetable. Sound: `ENGINES` in
   `audio/city.ts`. In a tunnel everybody has the lamps on by day too (`Ground.indoors`). A probe that looks for crosswalks leaves
   out lanes with `level` ≠ 0.
@@ -534,7 +535,10 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   (`PeopleView.ts`): one record a person in shared draws, four levels from one list of tubes (`people.bin`). Outfits come from `looks.ts` by dice in a
   fixed order: add at the end, or everybody changes clothes. A haircut over the ears takes a `…-under` head. Skin marks itself in the scene's alpha for
   the occlusion (`spare` in `ambientOcclusion.ts`). Models: `tools/blender/people/people.py`, then `tools/people-atlas.cjs`. Look:
-  `tools/people-sheet.cjs` (`close` = faces from 1.5 m, `face` from 0.7 m); from above `tools/city/people-map.ts`.
+  `tools/people-sheet.cjs` (`close` = faces from 1.5 m, `face` from 0.7 m, `INSTANT=1798100180` for a still comparison).
+  Each picture must match the packed coordinates and fit the pixel budget of 2048 squared. A change to the shapes,
+  their colours or `looks.ts` also affects the people behind shop windows. Rebuild them with `tools/city/room-people.ts`
+  and `tools/blender/city/room_people.py`, then both the near and distant room views. See `docs/realism/round-2.md`.
   After a new pack or a change of `traffic/paths.ts` or `people/ways.ts`: `npx tsx tools/city/crosswalks.ts` (a minute: which crossings have a light,
   which nobody uses), then `crosswalks.test.ts`. A caster with a `positionNode` of its own that enters the scene during a drive needs
   `userData.shadowAhead = true`, or its shadow shader is built in a frame somebody sees. After a change of a head build `--only head,face`, of a top

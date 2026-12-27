@@ -64,14 +64,14 @@ node_modules/.bin/vitest run src/game/__tests__/train.test.ts src/game/render/tr
 
 ## 3. そのほかの家族
 
-表の「渡した」のものは始めてよい（起点は **`real/all`**。`main` の古いモデルから始めない）。「まだ」は Opus の担当が形を触っている途中で、終わったら表と §0 を書き換える。1 家族 1 枝（`astra/cars` など）、ツリーも別に作る。
+表の「渡した」のものは始めてよい。12-27 の交代後は第2回の統合候補 **`astra/real` の `2b12abc7` 以降** に歩行者と街の車まで入っている。元の `real/all` の `17fb7470` にはこの2家族の最終分は入っていない。先行した車と電車の枝は維持する。1 家族 1 枝、ツリーも別にする。採用前のシート確認は §1 のとおり。
 
 | 家族 | 指示 | 先にやるもの | 状態 |
 | --- | --- | --- | --- |
 | 自分の車・バイク | `docs/orders/cars.md` | 尾灯を本物のガラスに（R34・S15・インプレッサ）、S15・R34・サイバートラックの車輪 | **渡した**（12-27、`real/all` 6b098901 以降） |
 | 戦車・戦闘機 | `docs/orders/machines.md` | F-15 の操縦席から見えるもの、戦車の足まわり、Su-47 の写真合わせ | **渡した**（同上） |
-| 歩行者・運転手 | `docs/orders/people.md` | 顔、髪、首と襟、指のある手、肩としわ | まだ（`real/people` を取り込んだあと） |
-| 街の車 | `docs/orders/traffic.md` | 車体の面と折れ線、背の高いタクシー、古いタクシー（専用の車体） | まだ（`real/traffic` を取り込んだあと） |
+| 歩行者・運転手 | `docs/orders/people.md` | 顔、髪、首と襟、指のある手、肩としわ | **渡した**（歩行者は `astra/people`、自車の運転手は `astra/cars`） |
+| 街の車 | `docs/orders/traffic.md` | 車体の面と折れ線、背の高いタクシー、古いタクシー（専用の車体） | **渡した**（`astra/traffic` の14種を `c2366879` で統合候補へ） |
 
 - `docs/orders/scenery.md`（ガードレール、街路樹、石積み、自販機、信号機ほか）は数を並べるものなので **Opus が自分でやる**。Astra の手が空いて、オーナーか Opus が渡すと書いたときだけ。
 - 車のメーカーのマークと車名（指示 `emblems-and-names`）は**オーナーの返事待ち**。返事が §0 に書かれるまで触らない。
@@ -79,5 +79,5 @@ node_modules/.bin/vitest run src/game/__tests__/train.test.ts src/game/render/tr
 ## 4. 作り方（写真から完成まで）
 
 - 手順は `docs/orders/method.md`（12 段。段ごとに、使う命令、届くべき数字、気をつけること）。11 月の道具（`tools/blender/tanks/fitdata/tools` ほか）と、それより良い 12 月の道具（カメラと線を同時に解く）がある。
-- 12 月の道具はいま枝 `real/fit-tools`（ツリー `.claude/worktrees/fit-tools`、`tools/blender/fit/`）へ移している途中。できたら §0 に書く。
+- 12 月の道具は [tools/blender/fit](../tools/blender/fit/README.md) にある。倍率・鏡映時の法線まで直した `astra/fit-tools` の `192b8430` を統合候補へ取り込み済み。参照先は [写真の台帳](realism/reference-photos.md)。
 - 数値計算は `OPENBLAS_NUM_THREADS=2` を付ける（付けないと 1 本で機械を占める）。
