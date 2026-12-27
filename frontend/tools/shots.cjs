@@ -129,7 +129,7 @@ async function main() {
       await page.waitForFunction(() => window.__game && window.__game.phase === 'attract', null, { timeout: 180000 });
       await page.addStyleTag({ content: '.overlay, .hud, .touch-controls { display: none !important; }' });
       const info = await page.evaluate(
-        ([car, cam, lap]) => {
+        ([car, lap]) => {
           const g = window.__game;
           if (lap) {
             // Fix the countdown step and prevent the live animation loop advancing past the grid.
@@ -140,7 +140,6 @@ async function main() {
           }
           g.startRace({ mode: 'time_attack', carId: car });
           g.countdownT = 0.01;
-          g.chase.mode = cam;
           const r = g.renderer;
           let renderer = 'unknown';
           if (r.backend?.isWebGPUBackend) {
@@ -156,10 +155,17 @@ async function main() {
           const hair = [...g.corners].sort((a, b) => a.minRadius - b.minRadius)[0];
           return { renderer, backend, startS: g.track.startS, finishS: g.track.finishS, hairpin: hair ? hair.apex - 12 : null };
         },
-        [CAR, CAMERA, LAP],
+        [CAR, LAP],
       );
       // (a loaded machine took longer than 30 s to the green light)
-      await page.waitForFunction(() => window.__game.phase === 'racing', null, { timeout: 180000 });
+      await page.waitForFunction(id => window.__game.phase === 'racing' && window.__game.player?.sim.spec.id === id,
+        CAR, { timeout: 180000 });
+      // A deferred start applies the vehicle's camera defaults once its model has arrived.
+      await page.evaluate(mode => {
+        const { chase } = window.__game;
+        chase.mode = mode;
+        chase.reset();
+      }, CAMERA);
       const points = STATIONS ? STATIONS.map(s => [`s${s}`, s]) :
         FRACTIONS.map(([name, f]) => [name, info.startS + f * (info.finishS - info.startS)]);
       if (!STATIONS && info.hairpin !== null) points.splice(2, 0, ['hairpin', info.hairpin]);
