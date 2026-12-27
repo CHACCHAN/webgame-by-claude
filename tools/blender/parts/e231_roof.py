@@ -1,47 +1,15 @@
-"""
-Roof equipment of the JR East E231 series 0番台 as converted for the Musashino Line (MU sets): the AU725 centralised
-air conditioner, the PS33B single-arm pantograph, the gear round it (lightning arrester, high-voltage cable and conduit
-down the car end, junction box), the cab roof's radio antenna and signal flare tube, and the roof's corrugations and
-the low boxes at the car ends. A part module for the Blender model (train_kit.Part, the game's car frame, material prefix `er_`).
+"""Pressed roof sheets and fittings for E231, E233 and 209. Game coordinates
+in metres: +x to the left, +z towards the cab before the car2 turn, +y up from
+rail level. Feed the body's half profile to set_roof_profile, then use
+roof_set once per car. See fitdata/jr-roofs/README.md for stations, camera
+fits, cooler types and uncertainties. The three pantographs still use our
+PS33B and the game's working height.
 
-Frame: the game's car frame of train_kit (metres; +x = the car's left, +y up from the rail top, +z forward).
-Every function adds faces to a K.Part and returns the number of triangles it added.
-
-API
-  add_materials(m)
-  set_roof_profile(half)            the body's half section [(x, y)] from the roof centre outwards (replaces the stand-in)
-  roof_profile_y(x)                 roof surface height at x
-  air_conditioner(part, zc, louvre_end=-1)
-  pantograph(part, zc, knee=-1, lowered=False, height=5.0)
-  pantograph_gear(part, zc, knee=-1, side=-1, z_end=None)
-  cab_roof_details(part, z_front, dz=ANT_DZ)
-  roof_details(part, z0, z1, ribs=True, end_boxes=(), gaps=None)
-
-Figures and where they come from
-- ja.wikipedia JR東日本E231系電車 (read 2026-11-03): roof 3,655 mm at the centre line; height over the air conditioner
-  4,051.5 mm (AU725A); with the pantograph folded 3,980 mm (all cars, for the narrow tunnels west of Takao);
-  pantograph PS33B single arm with a magnetic hook release (電磁鉤外し) instead of an air cylinder; AU725-series
-  centralised AC (48.84 kW) on every car; Musashino formation table: モハE231 drawn "＞" at its right (car-3) end =
-  one PS33B at the end towards モハE230, knee towards that end. In the game set: car1 (モハE231), −z end, knee −z.
-- AU726B data sheet (JR East Transportec, 2011, via the Wayback Machine; the AU725's successor on the same mounting):
-  4,100 L × 2,140 W × 376 H; plan: the evaporator half (heat exchangers along both sides, blower in the middle) under
-  the arched stainless hood, the condenser half with two fans side by side along the length, coils behind louvres
-  along both long sides, a mesh over the fans; photo of the unit on the roof: the hood's outer end rounded down to the
-  roof, the condenser half lower with a perforated top.
-- Commons photos (measured / looked at, never copied into the model):
-  - Saha E231-25･230-9 & Kumoya 143-11 in Omiya (side view of an E231-0 trailer): the hood and the lower condenser
-    half about equally long, two seam lines along the hood's top, the hood's end slope; JRE Series-E231-0 MU7 / MU10
-    (MaedaAkihiko, CC BY-SA 4.0), Series E231 MU2 in Shin-Urayasu (Wikimizuki, CC BY-SA 4.0), Series-E231-0-MU4F
-    (MaedaAkihiko, CC BY-SA 4.0): on the クハE231 and on the モハE231 the condenser half lies at the −z end (towards
-    the train's rear), the hood towards the cab.
-  - Treinstel E231 MU3 ... Higashi-Tokorozawa (トトト, CC BY-SA 2.1 jp; from above): the hood's end face with
-    horizontal ribs, light caps at its corners, a louvre grille on the condenser top; the roof is corrugated stainless
-    (ribs ≈ 0.10 m apart over the flat middle); a low dark box on two feet with a cable at the クハ's rear end and on
-    the モハ just inboard of the pantograph (what it is: not identified).
-  - JR East E231-1000 Antenna (labelled on the car: 車両用信号炎管, 列車無線アンテナ) and the Musashino head-on
-    photos (MU19, 20171127, Mu2; scale from the 2.95 m body width): radio antenna at x ≈ −0.72 (grey cylinder ∅ 0.12,
-    0.31 tall, bolted flange ∅ 0.20, domed top), signal flare tube at x ≈ +0.40 (thin dark post, white finned spool,
-    black cap, 0.25 tall), both just behind the cab top's rounded edge (0.40 m, est.).
+Pantograph references from the first model:
+- JR東日本E231系電車 (ja.wikipedia, 2026-11-03): PS33B single arm with a magnetic
+  hook release, folded height 3,980 mm. Musashino formation: モハE231, knee at
+  the end towards モハE230. In the game set this is car1, −z end.
+- Commons photos (inspected, never copied into the model):
   - E231 panta.JPG (toshonori baba, public domain), JR East E231-500 pantograph PS33B M584 / M648 (SEMISAYAMASHI,
     CC BY-SA 4.0), JREast-E231-1000-Pantograph (side view): low frame; squat porcelain insulators at the inboard end,
     taller three-shed ones at the knee end; lower arm a tapered box beam, upper arm a box tube; thin push rod from the
@@ -51,18 +19,13 @@ Figures and where they come from
     (≈ ∅ 0.24 × 0.22) on the roof under the knee, to one side; thick black cables from the frame to it and on to a grey
     conduit along the roof edge that runs to the car end. Arm angles at working height ≈ 29° and 34°; lower : upper
     arm ≈ 0.55 : 1 (side view).
-- Estimates (no published figure found): AU725 hood half 2.1 m with a 0.5 m rounded end, condenser top 3.95;
-  PS33B arms 0.72 (lower) and 1.28 m (upper) (scale from the strips' spacing 0.25 m, est.), main shaft 3.83 m, frame
+- Estimates for the PS33B arms 0.72 (lower) and 1.28 m (upper) (scale from the strips' spacing 0.25 m, est.), main shaft 3.83 m, frame
   1.38 × 0.56 m, insulators 0.80 m apart across at u = −0.75 / +0.42, strips 1.25 m long, horns to |x| ≈ 0.96 m,
   tips 0.33 below the strips' top (so that folded at 3.98 they clear the roof);
   head pivot 0.50 m inboard of the shaft when raised, so with the shaft at z = −7.40 the head is over the bogie centre
   (−6.9); arrester at u = +0.92; conduit ∅ 0.052 at |x| = 1.02.
 - The roof surface (`roof_profile_y`): the body's section once the assembly calls `set_roof_profile`; the stand-in:
   vertical side at x = ±1.475 to the eave 3.24, shoulder r 0.36 tangent to a roof arc r 12.2 through 3.655.
-
-Use on the game set: car1 (モハE231): air_conditioner(part, 0.0); pantograph(part, PANTO_Z, knee=-1);
-pantograph_gear(part, PANTO_Z, knee=-1); roof_details(part, -9.75, 9.75). Cab cars: air_conditioner(part, 0.0);
-cab_roof_details(part, z_front); roof_details(part, -9.75, z_front - 0.3, end_boxes=(-9.35,)).
 
 Run directly for the test renders (placeholder body):
   blender -t 4 --background --factory-startup --python parts/e231_roof.py -- <outdir> [--scene car|panto|ac|cab|low] [--clay]
@@ -80,9 +43,10 @@ if __name__ == '__main__':
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import train_kit as K  # noqa: E402
+import jr_roof_ac as COOL  # noqa: E402
 import roof_n1000 as RN  # noqa: E402  (generic mesh helpers only)
 
-_Mesh, box, obox, beam, tube, cyl, lathe, disc = RN._Mesh, RN.box, RN.obox, RN.beam, RN.tube, RN.cyl, RN.lathe, RN.disc
+_Mesh, box, obox, beam, tube, cyl, lathe = RN._Mesh, RN.box, RN.obox, RN.beam, RN.tube, RN.cyl, RN.lathe
 
 # ---------------------------------------------------------------- materials
 AC = 'er_ac'          # AC hood: bare stainless / aluminium sheet
@@ -98,12 +62,18 @@ MATERIALS = [
     (METAL, '#3d4044', 0.45, 0.5),
     (DARK, '#1d1e20', 0.0, 0.75),
     (INSUL, '#e9e7e0', 0.0, 0.28),
-    (RIB, '#8f8e8a', 0.8, 0.45),
+    (RIB, '#9a9a96', 0.0, 0.80),
 ]
 
 
 def add_materials(m):
     for name, colour, metallic, roughness in MATERIALS:
+        if name == RIB:
+            # Keep narrow ribs very close to their own sheet in distant views.
+            if 'e3_roof' in m.mats:
+                colour, metallic, roughness = '#848688', .45, .62
+            elif 'j9_roof' in m.mats:
+                colour, metallic, roughness = '#848682', .45, .64
         if name not in m.mats:
             m.add(name, colour, metallic=metallic, roughness=roughness)
     return 0
@@ -112,6 +82,7 @@ def add_materials(m):
 # ---------------------------------------------------------------- the roof surface
 _HW, _SH_R, _ROOF, _ROOF_R = 1.475, 0.36, 3.655, 12.2
 _PROFILE = None
+_SHIFT = 0.
 
 
 def _shoulder():
@@ -124,10 +95,24 @@ def _shoulder():
     return ye, (cx, ye), xt
 
 
-def set_roof_profile(half):
-    """use a body section's half profile [(x, y), ...] (x ≥ 0, any order) for `roof_profile_y`"""
-    global _PROFILE
-    _PROFILE = sorted({(round(abs(p[0]), 6), p[1]) for p in half if p[1] >= 3.0})
+def _form(y):
+    # Blend into the shoulder above the top lamps and signs. A change of
+    # arc radius at the eave would also move the gutter and cab glazing.
+    t = max(0., min(1., (y-3.42)/.15))
+    return y + t*t*(3-2*t)*_SHIFT
+
+
+def set_roof_profile(half, crown=None):
+    """Use the body's half section in both the shell and its fittings."""
+    global _PROFILE, _SHIFT
+    _SHIFT = (crown-max(y for x, y in half)) if crown is not None else 0.
+    _PROFILE = sorted({(round(abs(x), 6), _form(y)) for x, y in half if y >= 3.0})
+
+
+def form_roof(body):
+    for v in body.bm.verts:
+        if v.co.z > 3.42:
+            v.co.z = _form(v.co.z)
 
 
 def roof_profile_y(x):
@@ -154,27 +139,6 @@ def _slope(x):
     return (roof_profile_y(x + 0.002) - roof_profile_y(x - 0.002)) / 0.004
 
 
-def _flat_half():
-    """half width of the roof's flat-ish middle (slope under ~14°): where the corrugations run"""
-    x = 0.0
-    while x < _HW and abs(_slope(x)) < 0.25:
-        x += 0.01
-    return x - 0.04
-
-
-# ---------------------------------------------------------------- small helpers
-
-def _quad_strip(mm, mat, rows, ref=None, smooth=False, closed=False, smooth_fn=None):
-    """faces between consecutive rows of verts (same length)"""
-    for i in range(len(rows) - 1):
-        a, b = rows[i], rows[i + 1]
-        n = len(a)
-        for k in range(n if closed else n - 1):
-            k1 = (k + 1) % n
-            sm = smooth_fn(i, k) if smooth_fn else smooth
-            mm.face([a[k], a[k1], b[k1], b[k]], mat, smooth=sm, ref=ref(i, k) if callable(ref) else ref)
-
-
 def _ubolt(mm, mat, x, y, z, w, h, r, along_z=False, seg=6):
     """an upright U-bar (hook) with legs `w` apart, `h` tall"""
     pts = []
@@ -188,171 +152,10 @@ def _ubolt(mm, mat, x, y, z, w, h, r, along_z=False, seg=6):
 
 
 # ---------------------------------------------------------------- air conditioner (AU725)
-AC_LEN = 4.10             # AU726B data sheet (JR East Transportec): 4,100 L × 2,140 W × 376 H; AU725 the same frame
-AC_HW = 1.07
-AC_TOP = 4.0515           # the car's height over the AC (ja.wikipedia, AU725A)
-AC_Y0 = 3.74              # the hood's arch is scaled down towards this height at its ends
-AC_SIDE = 3.90            # hood side wall top: the arch starts here
-CD_TOP = 3.95             # condenser section's top (est., lower than the hood on the photos)
-U_J = -0.05               # hood / condenser joint (local u: −L/2 condenser end … +L/2 hood nose)
-NOSE = 0.50               # the hood's outer end rounds down over this length
-
-
-def _arch(hw, ys, ytop, n=14, flat=0.30):
-    """across the hood: (x, y) from (−hw, ys) over the top to (hw, ys); a broad flat arch with rounded shoulders"""
-    pts = []
-    for k in range(n + 1):
-        t = -1 + 2 * k / n
-        u = max(0.0, (abs(t) - (1 - flat)) / flat)
-        crown = 1 - 0.10 * t * t
-        h = (ytop - ys) * crown * math.sqrt(max(0.0, 1 - u * u)) if abs(t) < 1 else 0.0
-        pts.append((hw * t, ys + h))
-    return pts
-
-
-def _interp(pts, x):
-    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
-        if min(x0, x1) <= x <= max(x0, x1):
-            return y0 + (y1 - y0) * (x - x0) / (x1 - x0) if x1 != x0 else max(y0, y1)
-    return pts[0][1]
-
-
-def _louvre(mm, p0, du, dv, n, nrm, slat=0.016):
-    """a dark louvre opening (corner p0, edge vectors du (along the slats) and dv) with n light slats, facing nrm"""
-    p0, du, dv, nrm = Vector(p0), Vector(du), Vector(dv), Vector(nrm).normalized()
-    c = p0 + du / 2 + dv / 2
-    vs = [mm.v(tuple(p)) for p in (p0, p0 + du, p0 + du + dv, p0 + dv)]
-    mm.face(vs, DARK, ref=tuple(c - nrm * 0.05))
-    for j in range(n):
-        q = p0 + dv * ((j + 0.5) / n) + nrm * 0.008
-        beam(mm, LIGHT, tuple(q + du.normalized() * 0.008), tuple(q + du - du.normalized() * 0.008), slat, 0.010,
-             up=tuple(nrm))
-
 
 def air_conditioner(part, zc, louvre_end=-1):
-    """
-    the AU725 on the roof centre line at zc: the stainless evaporator hood (broad flat arch, two seam lines, its outer
-    end rounded down to the roof with horizontal ribs, light corner caps) over one half and the lower condenser section
-    (a coil grille at the outer part of each side, louvred end, two fan grilles on top) over the `louvre_end` half (−1: towards −z).
-    """
-    mm = _Mesh(part)
-    s = 1 if louvre_end < 0 else -1
-
-    def Z(u):
-        return zc + s * u
-
-    def P(x, y, u):
-        return (x, y, Z(u))
-
-    hz = AC_LEN / 2
-    hw = AC_HW
-    ybot = lambda x: roof_profile_y(x) - 0.025  # noqa: E731
-    sec = _arch(hw, AC_SIDE, AC_TOP)
-    n = len(sec)
-    fj = (CD_TOP + 0.02 - AC_Y0) / (AC_TOP - AC_Y0)
-    # --- hood stations (u, height factor, plan taper)
-    st = []
-    for k in range(5):
-        t = k / 4
-        st.append((U_J + 0.20 * (1 - math.cos(t * math.pi / 2)), fj + (1 - fj) * math.sin(t * math.pi / 2), 1.0))
-    for k in range(1, 4):
-        st.append((U_J + 0.20 + (hz - NOSE - U_J - 0.20) * k / 3, 1.0, 1.0))
-    for k in range(1, 8):
-        t = k / 7
-        a = t * math.pi / 2
-        st.append((hz - NOSE + NOSE * math.sin(a), math.cos(a) ** 0.9, 1.0 - 0.05 * (1 - math.cos(a))))
-    rows = []
-    for u, f, tp in st:
-        rows.append([mm.v((x * tp, AC_Y0 + (y - AC_Y0) * f, Z(u))) for x, y in sec])
-    for i in range(len(rows) - 1):
-        um = (st[i][0] + st[i + 1][0]) / 2
-        for k in range(n - 1):
-            mm.face([rows[i][k], rows[i][k + 1], rows[i + 1][k + 1], rows[i + 1][k]], AC, smooth=True,
-                    ref=(0.0, 3.5, Z(um)))
-    # side walls under the arch's feet, down to the roof
-    for k in (0, n - 1):
-        x0 = sec[k][0]
-        top = [rows[i][k] for i in range(len(rows))]
-        bot = [mm.v((x0 * tp, ybot(x0 * tp), Z(u))) for u, f, tp in st]
-        for i in range(len(top) - 1):
-            mm.face([top[i], top[i + 1], bot[i + 1], bot[i]], AC, ref=(0.0, 3.6, Z((st[i][0] + st[i + 1][0]) / 2)))
-    # the nose's foot: a low vertical panel from the last row down to the roof
-    last, tp = rows[-1], st[-1][2]
-    lb = [mm.v((x * tp, ybot(x * tp), Z(hz))) for x, _ in sec]
-    for k in range(n - 1):
-        mm.face([last[k], last[k + 1], lb[k + 1], lb[k]], AC, ref=(0.0, 3.6, Z(hz - 0.3)))
-    # seams along the top and ribs across the nose
-    for xr in (-0.36, 0.36):
-        yr = _interp(sec, xr)
-        beam(mm, AC, P(xr, yr + 0.003, U_J + 0.22), P(xr, yr + 0.003, hz - NOSE - 0.02), 0.014, 0.008)
-    for t in (0.28, 0.52, 0.76):
-        a = t * math.pi / 2
-        u = hz - NOSE + NOSE * math.sin(a)
-        f, tq = math.cos(a) ** 0.9, 1.0 - 0.05 * (1 - math.cos(a))
-        nrm = Vector((0.0, math.sin(a) * 0.5 + 0.5, math.cos(a) * 0.5)).normalized()
-        pts = [(x * tq, AC_Y0 + (y - AC_Y0) * f + 0.006, Z(u) + s * 0.006 * nrm.z) for x, y in sec[1:-1]]
-        tube(mm, AC, pts, 0.006, seg=4, smooth=False)
-    # light corner caps at the nose (the white end pieces on the photos)
-    for sx in (-1, 1):
-        x0 = sx * hw * st[-1][2]
-        box(mm, LIGHT, *sorted((x0 + sx * 0.005, x0 - sx * 0.20)), ybot(abs(x0)) + 0.01, AC_Y0 + 0.08,
-            *sorted((Z(hz + 0.005), Z(hz - 0.40))), skip=('-y',))
-    # mounting brackets along the foot
-    for sx in (-1, 1):
-        for u in (-1.55, -0.30, 0.95):
-            x0 = sx * (hw + 0.035)
-            box(mm, LIGHT, x0 - 0.035, x0 + 0.035, ybot(hw) + 0.01, ybot(hw) + 0.085, *sorted((Z(u - 0.07), Z(u + 0.07))),
-                skip=('-y',))
-    # --- condenser section: a lower box with rounded corners at its end
-    cw = hw - 0.02
-    r = 0.14
-    u0, u1 = -hz, U_J + 0.12
-    ring = [(cw, u1)]
-    for k in range(4):
-        a = math.radians(0 - 90 * k / 3)
-        ring.append((cw - r + r * math.cos(a), u0 + r + r * math.sin(a)))
-    for k in range(4):
-        a = math.radians(-90 - 90 * k / 3)
-        ring.append((-cw + r + r * math.cos(a), u0 + r + r * math.sin(a)))
-    ring.append((-cw, u1))
-    top = [mm.v((x, CD_TOP, Z(u))) for x, u in ring]
-    chamf = [mm.v((x * (1 - 0.02 / cw), CD_TOP + 0.015, Z(u + (0.02 if u < u0 + r else 0)))) for x, u in ring]
-    bot = [mm.v((x, ybot(x), Z(u))) for x, u in ring]
-    cref = (0.0, 3.7, Z((u0 + u1) / 2))
-    for k in range(len(ring) - 1):
-        mm.face([bot[k], bot[k + 1], top[k + 1], top[k]], LIGHT, ref=cref)
-        mm.face([top[k], top[k + 1], chamf[k + 1], chamf[k]], LIGHT, ref=cref)
-    mm.face(chamf, LIGHT, ref=(0.0, CD_TOP - 0.1, Z((u0 + u1) / 2)))
-    # louvres on both sides and the end, fan grilles on top
-    for sx in (-1, 1):
-        xg = sx * (cw + 0.003)
-        yb, yt = ybot(cw) + 0.07, CD_TOP - 0.05
-        # the outer part of each side is the perforated coil grille (fine slats here); towards the hood a plain panel
-        _louvre(mm, (xg, yb, Z(u0 + r + 0.04)), (0, 0, Z(-1.10) - Z(u0 + r + 0.04)), (0, yt - yb, 0), 8, (sx, 0, 0),
-                slat=0.010)
-        for ua in (-0.72, -0.36):                 # panel seams
-            beam(mm, DARK, (xg + sx * 0.002, yb - 0.04, Z(ua)), (xg + sx * 0.002, yt + 0.03, Z(ua)), 0.006, 0.004,
-                 up=(sx, 0, 0))
-    ze = Z(u0) - s * 0.003
-    yb, yt = roof_profile_y(0.5) + 0.04, CD_TOP - 0.05
-    for xa, xb in ((-cw + r + 0.03, -0.05), (0.05, cw - r - 0.03)):
-        _louvre(mm, (xa, yb, ze), (xb - xa, 0, 0), (0, yt - yb, 0), 4, (0, 0, -s))
-    for uc in (-1.48, -0.62):
-        c = (0.0, CD_TOP + 0.016, Z(uc))
-        g = 0.36
-        vs = [mm.v((-g, c[1], Z(uc - g))), mm.v((g, c[1], Z(uc - g))), mm.v((g, c[1], Z(uc + g))), mm.v((-g, c[1], Z(uc + g)))]
-        mm.face(vs, DARK, ref=(0.0, c[1] - 0.1, Z(uc)))
-        for j in range(7):
-            w = -g + 2 * g * (j + 0.5) / 7
-            beam(mm, LIGHT, (w, c[1] + 0.008, Z(uc - g)), (w, c[1] + 0.008, Z(uc + g)), 0.012, 0.010, caps=False)
-            beam(mm, LIGHT, (-g, c[1] + 0.016, Z(uc + w)), (g, c[1] + 0.016, Z(uc + w)), 0.012, 0.010, caps=False)
-        cyl(mm, LIGHT, (0.0, c[1] - 0.01, Z(uc)), (0.0, c[1] + 0.02, Z(uc)), 0.07, seg=10, caps=(False, True))
-    # strips of small louvres along both long edges of the top (the hatched blocks on the data sheet's plan)
-    for sx in (-1, 1):
-        for ua, ub in ((u0 + 0.20, -1.06), (-1.02, U_J - 0.05)):
-            x0 = sx * (cw - 0.10)
-            _louvre(mm, (x0 - 0.06, CD_TOP + 0.016, Z(ua)), (0.12, 0, 0), (0, 0, Z(ub) - Z(ua)), 6, (0, 1, 0), slat=0.02)
-    return mm.tris
+    """Single-field AU725 for the stand-alone test scenes below."""
+    return COOL.build(part, roof_profile_y, COOL.AU725, zc, louvre_end)
 
 
 # ---------------------------------------------------------------- pantograph (PS33B)
@@ -415,7 +218,7 @@ def pantograph(part, zc, knee=-1, lowered=False, height=5.0):
     for u, tall in INS_U:
         for x in (-INS_X, INS_X):
             yf0 = max(yf0, _insulator(mm, x, zc + kz * u, tall))
-    yf0 = max(yf0, 3.76)
+    yf0 = min(max(yf0, 3.76), P_SHAFT_Y-.025)
     yf1 = yf0 + 0.05
     ym = (yf0 + yf1) / 2
     for x in (-0.28, 0.28):
@@ -521,8 +324,7 @@ def pantograph_gear(part, zc, knee=-1, side=-1, z_end=None):
     """
     round the PS33B at zc (same zc / knee as `pantograph`): the lightning arrester (a large grey cylinder on a low
     pedestal under the knee, on the `side`), the black HV cables from the frame to it and on to the conduit, the
-    conduit along the roof's `side` (−1: −x) to the car end and down into the end wall, the low junction box on two feet
-    inboard of the pantograph.
+    conduit along the roof's `side` (−1: −x) to the car end and down into the end wall, its flexible connection.
     """
     mm = _Mesh(part)
     kz = 1 if knee >= 0 else -1
@@ -558,111 +360,224 @@ def pantograph_gear(part, zc, knee=-1, side=-1, z_end=None):
         skip=('-y',))
     nrm = Vector((sd * -_slope(1.02), 1.0, 0)).normalized()
     path = [P(xc, yc, ua + 0.30), P(xc, yc, u_end - 0.28), P(xc, yc - 0.01, u_end - 0.15), P(xc, yc - 0.06, u_end - 0.07),
-            P(xc, yc - 0.16, u_end - 0.035), P(xc, yc - 0.40, u_end - 0.03)]
+            P(xc, yc - 0.16, u_end - 0.035), P(xc, yc - _SHIFT - 0.40, u_end - 0.03)]
     tube(mm, LIGHT, path, 0.026, seg=8, caps=(False, False))
     u = ua + 0.45
     while u < u_end - 0.35:
         obox(mm, METAL, (xc, yc - 0.012, zc + kz * u), nrm.cross(Vector((0, 0, 1))), nrm, (0, 0, 1), 0.045, 0.03, 0.02)
         u += 0.40
-    # a second cable from the frame's inboard end along the roof to the other side's equipment (photo: from the base
-    # out to the side) is left out; the junction box on two feet inboard of the pantograph, its cable to the frame
-    end_box(mm, zc + kz * -1.25)
-    tube(mm, DARK, [P(0.20, roof_profile_y(0.2) + 0.12, -1.16), P(0.22, 3.80, -1.02), P(0.25, 3.80, -0.88)], 0.010, seg=5)
     return mm.tris
 
 
-def end_box(mm, z):
-    """a low dark box (≈ 0.56 × 0.10 × 0.22 m) on two feet across the roof centre line, a cable out of one side"""
-    y = roof_profile_y(0.28)
-    for x in (-0.22, 0.22):
-        box(mm, METAL, x - 0.025, x + 0.025, y - 0.01, y + 0.07, z - 0.10, z + 0.10, skip=('-y',))
-    box(mm, DARK, -0.28, 0.28, y + 0.07, y + 0.15, z - 0.11, z + 0.11)
-    box(mm, METAL, -0.24, 0.24, y + 0.15, y + 0.16, z - 0.08, z + 0.08, skip=('-y',))
-    tube(mm, DARK, [(0.28, y + 0.10, z), (0.36, y + 0.09, z + 0.02), (0.42, y + 0.02, z + 0.08), (0.45, y - 0.01, z + 0.14)],
-         0.008, seg=5, caps=(True, False))
-
-
-# ---------------------------------------------------------------- cab roof
-ANT_DZ = 0.40
-ANT_X = (-0.72, 0.40)
-
-
-def cab_roof_details(part, z_front, dz=ANT_DZ):
+def end_box(mm, z, side=-1):
+    """Low two-footed case and the looped pair on its flank (209-5).
+    The rounded lid, screws and feet are visible. Function unknown.
     """
-    `dz` behind the cab top's edge (z_front): at −x the train radio antenna (列車無線アンテナ: a grey cylinder on a
-    bolted flange, domed top), at +x the signal flare tube (車両用信号炎管: a thin dark post, a white finned spool, a
-    black cap)
-    """
-    mm = _Mesh(part)
-    z = z_front - dz
-    x = ANT_X[0]
-    y = roof_profile_y(x) - 0.004
-    lathe(mm, LIGHT, (x, y, z), (0, 1, 0),
-          [(0.10, 0.0), (0.10, 0.016), (0.075, 0.020), (0.068, 0.030), (0.064, 0.05), (0.058, 0.27), (0.052, 0.29),
-           (0.036, 0.305), (0.0, 0.312)], seg=16, cap0=False)
-    for k in range(6):
-        a = 2 * math.pi * (k + 0.5) / 6
-        cyl(mm, METAL, (x + 0.085 * math.cos(a), y + 0.016, z + 0.085 * math.sin(a)),
-            (x + 0.085 * math.cos(a), y + 0.027, z + 0.085 * math.sin(a)), 0.009, seg=6, caps=(False, True))
-    x = ANT_X[1]
-    y = roof_profile_y(x) - 0.004
+    y = roof_profile_y(0)
+    for s in (-1, 1):
+        x = .220*s
+        box(mm, METAL, x-.055, x+.055, y-.009, y+.030, z-.132, z+.132, skip=('-y',))
+        box(mm, METAL, x-.029, x+.029, y+.028, y+.11, z-.115, z+.115)
+    box(mm, METAL, -.245, .245, y+.09, y+.121, z-.117, z+.117)
+    # Five profiles of a pressed shell with a local lip at the joint.
+    prev = None
+    for h, w, l, r, mat in ((.115, .246, .134, .041, METAL), (.133, .275, .159, .049, METAL),
+                            (.154, .277, .160, .049, DARK), (.167, .251, .136, .047, METAL),
+                            (.194, .242, .131, .051, RIB), (.228, .176, .089, .048, RIB)):
+        row = []
+        for i in range(4):
+            for j in range(4):
+                a = math.pi*(i+j/3)*.5
+                x = (w-r)*(1 if i in (0, 3) else -1) + r*math.cos(a)
+                u = (l-r)*(1 if i < 2 else -1) + r*math.sin(a)
+                row.append(mm.v((x, y+h, z+u)))
+        if prev:
+            for j in range(len(row)):
+                mm.face([prev[j-1], prev[j], row[j], row[j-1]], mat, ref=(0, y+(h+ph)/2, z), smooth=True)
+        else:
+            mm.face(row, METAL, ref=(0, y+h+.04, z))
+        prev, ph = row, h
+    mm.face(row, RIB, ref=(0, y, z))
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            x, u = .224*sx, z+.130*sz
+            cyl(mm, METAL, (x, y+.15, u), (x, y+.17, u), .009, seg=6, caps=(False, True))
+    for d in (-1, 1):
+        # Gland -> slack loop -> socket. Stagger the two cables.
+        def p(x, h, u):
+            return x*side, y+h, z+u+d*.042
+        cyl(mm, DARK, p(.24, .155, 0), p(.297, .155, 0), .014, seg=8, caps=(False, True))
+        tube(mm, DARK, [p(x, h, u) for x, h, u in [
+            (.29, .155, 0), (.345, .15, .003), (.382, .135, .027), (.392, .103, .055),
+            (.368, .077, .089), (.36, .054, .111), (.386, .050, .135), (.485, .076, .142),
+            (.556, .070, .144), (.587, .036, .146), (.594, -.027, .146)]], .009, seg=6, caps=(False, False))
+
+
+def radio(mm, x, z, elevated):
+    """Pale dome on a dark collar over a flanged base."""
+    y = roof_profile_y(x)
+    h = .068 if elevated else .048
+    if elevated:
+        # The longer rectangular plinths on the E233.
+        box(mm, METAL, x-.106, x+.106, y-.014, y+.026, z-.186, z+.186, skip=('-y',))
+        box(mm, LIGHT, x-.110, x+.110, y+.026, y+.037, z-.189, z+.189)
     lathe(mm, METAL, (x, y, z), (0, 1, 0),
-          [(0.06, 0.0), (0.06, 0.014), (0.03, 0.018), (0.02, 0.03), (0.018, 0.14), (0.0, 0.14)], seg=12, cap0=False)
-    prof = [(0.018, 0.14), (0.036, 0.145), (0.036, 0.155), (0.022, 0.16), (0.036, 0.165), (0.036, 0.175), (0.022, 0.18),
-            (0.036, 0.185), (0.036, 0.195), (0.024, 0.20), (0.0, 0.20)]
-    lathe(mm, INSUL, (x, y, z), (0, 1, 0), [(r, t - 0.14) for r, t in prof], seg=12, cap0=False)
-    lathe(mm, DARK, (x, y + 0.20, z), (0, 1, 0), [(0.012, 0.0), (0.012, 0.025), (0.016, 0.03), (0.016, 0.045), (0.0, 0.05)],
-          seg=10, cap0=False)
-    # coax cable from each into the roof behind it
-    for xx, h in ((ANT_X[0], 0.04), (ANT_X[1], 0.03)):
-        yy = roof_profile_y(xx)
-        tube(mm, DARK, [(xx, yy + h, z - 0.06), (xx, yy + h * 0.6, z - 0.14), (xx, yy + 0.005, z - 0.22)], 0.007, seg=5,
-             caps=(True, False))
+          [(.080, -.014), (.080, h), (.106, h+.004), (.106, h+.019), (0, h+.019)], seg=16, cap0=False)
+    lathe(mm, LIGHT, (x, y+h, z), (0, 1, 0),
+          [(.070, .018), (.066, .045), (.061, .247), (.055, .256), (.038, .265), (0, .268)],
+          seg=16, cap0=False)
+    for k in range(6):
+        a = 2*math.pi*(k+.5)/6
+        xx, zz = x+.086*math.cos(a), z+.086*math.sin(a)
+        cyl(mm, METAL, (xx, y+h+.018, zz), (xx, y+h+.034, zz), .009, seg=6, caps=(False, True))
+
+
+def flare(mm, x, z):
+    """The porcelain band and the cap share the *same* axial origin as
+    the post. A separate origin had left a gap above the metal stem.
+    """
+    y = roof_profile_y(x)
+    profile = [(.065, -.012), (.065, .014), (.042, .021), (.036, .040), (.035, .180),
+               (.066, .187), (.066, .202), (.041, .212), (.066, .222), (.066, .235),
+               (.041, .243), (.037, .253), (.026, .259), (.026, .281), (.032, .286),
+               (.032, .296), (0, .302)]
+    lathe(mm, None, (x, y, z), (0, 1, 0), profile, seg=16, cap0=False,
+          mats=[METAL]*4+[INSUL]*7+[DARK]*5)
+
+
+def cab_roof_details(part, flare_pos, aerials, tall=False):
+    mm = _Mesh(part)
+    flare(mm, *flare_pos)
+    for x, z in aerials:
+        radio(mm, x, z, tall)
     return mm.tris
 
 
-# ---------------------------------------------------------------- along the roof
-RIB_PITCH = 0.10
+def corrugation(mm, x, start, stop, pitch):
+    """One low bead. Return the crest into the sheet at both ends."""
+    if stop-start < .17:
+        return
+    # All legs end a little inside the skin. The roof may have a fold
+    # in this width, so each foot samples the actual local section.
+    prev = None
+    for z, top in ((start, -.003), (start+.058, .0105), (stop-.058, .0105), (stop, -.003)):
+        row = []
+        for f in (-.21, -.075, .075, .21):
+            xx = x+pitch*f
+            y = roof_profile_y(xx) + (top if abs(f) < .1 else -.003)
+            row.append(mm.v((xx, y, z)))
+        if prev:
+            for j in range(3):
+                mm.face([prev[j], prev[j+1], row[j+1], row[j]], RIB, ref=(x, roof_profile_y(x)-.1, (z+last)/2))
+        prev, last = row, z
 
 
-def roof_details(part, z0, z1, ribs=True, end_boxes=(), gaps=None):
+def ledge(mm, side, inner, outer, za, zb):
+    """Folded walkway seen beside the ribs. Keep the outer return open
+    to the shoulder's gutter. The existing shell supplies that gutter.
     """
-    the corrugations of the stainless roof (low ridges ≈ 0.10 m apart over the flat middle, `ribs`), stopped in the
-    `gaps` [(za, zb)] (under the AC, round the pantograph), and the low boxes at `end_boxes` (z on the centre line)
+    def p(x, h, z):
+        return mm.v((side*x, roof_profile_y(x)+h, z))
+    # The projecting outer fold casts a narrow line on the shoulder.
+    xs = [inner, inner+.014, inner+.047, (inner+outer)/2, outer-.022, outer]
+    profile = [(inner, -.005)] + [(x, .008+(x-inner)*.15) for x in xs] + [(outer, -.006)]
+    a = [p(x, h, za) for x, h in profile]
+    b = [p(x, h, zb) for x, h in profile]
+    m = (inner+outer)/2
+    ref = (m*side, roof_profile_y(m)-.015, (za+zb)/2)
+    for i in range(len(profile)-1):
+        mm.face([a[i], a[i+1], b[i+1], b[i]], RIB, smooth=1 <= i < len(xs), ref=ref)
+    # Close the ends in strips, so a curved base never leaves a crack.
+    for z, row in ((za, a), (zb, b)):
+        feet = [row[0]] + [p(x, -.005, z) for x in xs[1:-1]] + [row[-1]]
+        for i in range(len(xs)-1):
+            mm.face([feet[i], row[i+1], row[i+2], feet[i+1]], RIB, ref=ref)
+
+
+def roof_details(part, z0, z1, pitch=.076, gaps=None, end_boxes=(), pads=(), narrow=False):
+    """The width between the outside crests, rather than a common pitch,
+    is inferred separately on each family. See fitdata/jr-roofs/openings.py.
     """
     mm = _Mesh(part)
     if gaps is None:
-        gaps = [(-AC_LEN / 2 + 0.06, AC_LEN / 2 - 0.06)]     # under the AC (at z = 0)
-    if ribs:
-        xh = _flat_half()
-        nr = int(xh * 2 / RIB_PITCH)
-        spans = []
-        za = z0
-        for g0, g1 in sorted(gaps):
-            if g0 > za:
-                spans.append((za, min(g0, z1)))
-            za = max(za, g1)
-        if za < z1:
-            spans.append((za, z1))
-        for k in range(nr + 1):
-            x = -nr * RIB_PITCH / 2 + k * RIB_PITCH
-            y = roof_profile_y(x)
-            nx = -_slope(x)
-            n = Vector((nx, 1.0)).normalized()
-            t = Vector((n.y, -n.x))
-            a = Vector((x, y)) - t * 0.022 - n * 0.002
-            b = Vector((x, y)) - t * 0.010 + n * 0.012
-            c = Vector((x, y)) + t * 0.010 + n * 0.012
-            d = Vector((x, y)) + t * 0.022 - n * 0.002
-            for sa, sb in spans:
-                ra = [mm.v((p.x, p.y, sa)) for p in (a, b, c, d)]
-                rb = [mm.v((p.x, p.y, sb)) for p in (a, b, c, d)]
-                ref = (x - n.x * 0.05, y - n.y * 0.05, (sa + sb) / 2)
-                for j in range(3):
-                    mm.face([ra[j], ra[j + 1], rb[j + 1], rb[j]], RIB, ref=ref)
-    for z in end_boxes:
-        end_box(mm, z)
+        gaps = [(-1.78, 1.78)]
+    for k in range(-13, 14):
+        x = k*pitch
+        cutouts = list(gaps)
+        for px, pz in pads:
+            if abs(px-x) < .184:
+                cutouts.append((pz-.31, z1 if pz > 7.5 else pz+.31))
+        start = z0
+        for lo, hi in sorted(cutouts):
+            corrugation(mm, x, start, min(lo, z1), pitch)
+            start = max(start, hi)
+        corrugation(mm, x, start, z1, pitch)
+
+    for side in (-1, 1):
+        ledge(mm, side, 13*pitch+.045, 1.195 if narrow else 1.27, z0, z1)
+    for z, side in end_boxes:
+        end_box(mm, z, side)
     return mm.tris
+
+
+def roof_set(part, cab, variant, end, cab_join, panto, flip=False):
+    """Positions in the local frame of each car, before turning car2.
+    Different compressor ends, cases and antenna counts are visible even
+    in the line scans. Gear out of sight is not inferred from train length.
+    """
+    def case(cab_z, motor_z):
+        return [(cab_z, -1)] if cab else [(motor_z, 1)]
+
+    e233 = variant in ('chuo', 'keihin', 'keiyo', 'saikyo')
+    narrow = variant in ('tozai', 'boso', 'nambu')
+    if e233:
+        hood, pitch = COOL.AU726, .081
+        zc = -.81 if cab else .81
+        flare_pos = (-.58, 8.96)
+        if variant == 'saikyo':
+            aerials = [(.45, 8.70), (-.22, 5.63), (.44, 4.96), (.52, 3.60)]
+            if cab and flip:
+                aerials.append((-.22, -6.26))
+            boxes = []
+        else:
+            aerials = [(.62, 8.70), (.62, 5.63)]
+            boxes = case(-7.85, -1.95)
+    elif variant in ('boso', 'nambu'):
+        hood, pitch = COOL.AU720, .070
+        zc = -.40 if cab else .40
+        flare_pos, aerials = (.48, 8.77), [(-.57, 8.77)]
+        boxes = case(-7.54, 7.49)
+    elif variant in ('kinkou', 'tozai'):
+        hood, pitch = COOL.AU726_HIGH, .076
+        zc = -.81 if cab else .81
+        if variant == 'tozai':
+            flare_pos, aerials = (.48, 8.35), [(-.57, 4.94)]
+            boxes = []
+        else:
+            flare_pos, aerials = (.48, 7.96), [(-.57, 7.96)]
+            boxes = case(-7.83, 7.81)
+    else:
+        assert variant in ('musashino', 'sobu', 'joban')
+        hood, pitch = COOL.AU725, .076
+        zc = -.46 if cab else .44
+        flare_pos, aerials = (.48, 8.36), [(-.57, 8.36)]
+        boxes = case(-7.86, 7.85)
+
+    n = COOL.build(part, roof_profile_y, hood, zc, -1 if cab else 1)
+    gaps = [(zc-hood.length/2-.13, zc+hood.length/2+.13)]
+    pads = []
+    if cab:
+        n += cab_roof_details(part, flare_pos, aerials, tall=e233)
+        pads = [flare_pos, *aerials]
+    else:
+        z, knee = panto
+        n += pantograph(part, z, knee=knee)
+        n += pantograph_gear(part, z, knee=knee)
+        gaps.append((-end if hood == COOL.AU720 else z-1.02, z+1.09))
+        if e233:
+            gaps.append((-3.70, -3.12))
+    return n + roof_details(part, -end+.17, cab_join-.055 if cab else end-.17,
+                            pitch, gaps, boxes, pads, narrow)
 
 
 # ================================================================ test harness
@@ -756,8 +671,8 @@ def _main():
     elif scene_name == 'cab':
         ph = _placeholder(-9.75, 9.6)
         counts['air_conditioner'] = air_conditioner(gear, 0.0)
-        counts['cab_roof_details'] = cab_roof_details(gear, 9.6)
-        counts['roof_details'] = roof_details(gear, -9.75, 9.3, end_boxes=(-9.35,))
+        counts['cab_roof_details'] = cab_roof_details(gear, (.48, 8.36), [(-.57, 8.36)])
+        counts['roof_details'] = roof_details(gear, -9.75, 9.3, end_boxes=((-7.86, -1),))
     else:
         ph = _placeholder(-9.75, 9.75)
         counts['air_conditioner'] = air_conditioner(gear, 0.0)

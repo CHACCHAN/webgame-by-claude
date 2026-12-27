@@ -139,15 +139,7 @@ def build_car(m, boxes, name, kind, z_offset, flip):
 
     gear = K.Part(f'{name}_gear')
     n = _tris(gear)
-    RF.air_conditioner(gear, 0.0)
-    if cab:
-        RF.cab_roof_details(gear, KB.CAB_JOIN + 0.3)
-        RF.roof_details(gear, -KB.END, KB.CAB_JOIN, end_boxes=(-9.35,))
-    else:
-        zc, knee = PANTOGRAPH
-        RF.pantograph(gear, zc, knee=knee)
-        RF.pantograph_gear(gear, zc, knee=knee)
-        RF.roof_details(gear, -KB.END, KB.END)
+    RF.roof_set(gear, cab, 'kinkou', KB.END, KB.CAB_JOIN, PANTOGRAPH, flip)
     count['roof'] = _tris(gear) - n
     n = _tris(gear)
     if cab:

@@ -87,6 +87,7 @@ def build_car(m, boxes, name, kind, z_offset, flip):
     count = {}
     body = BD.UVPart(f'{name}_body')
     BD.build(body, kind)
+    RF.form_roof(body)
     if cab:
         BD.cab_fittings(body, boxes, VARIANT)
     BD.side_fittings(body, boxes, kind)
@@ -94,15 +95,7 @@ def build_car(m, boxes, name, kind, z_offset, flip):
 
     gear = K.Part(f'{name}_gear')
     n = tris(gear)
-    RF.air_conditioner(gear, 0.0)
-    if cab:
-        RF.cab_roof_details(gear, BD.CAB_JOIN + 0.3)
-        RF.roof_details(gear, -BD.END, BD.CAB_JOIN, end_boxes=(-9.35,))
-    else:
-        zc, knee = PANTOGRAPH
-        RF.pantograph(gear, zc, knee=knee)
-        RF.pantograph_gear(gear, zc, knee=knee)
-        RF.roof_details(gear, -BD.END, BD.END)
+    RF.roof_set(gear, cab, VARIANT, BD.END, BD.CAB_JOIN, PANTOGRAPH, flip)
     count['roof'] = tris(gear) - n
     n = tris(gear)
     if cab:
@@ -144,7 +137,7 @@ def main():
     K.clear_scene()
     tex_dir = TEX or tempfile.mkdtemp(prefix='e233-tex-')
     m, boxes = materials(tex_dir)
-    RF.set_roof_profile(BD.roof_half())
+    RF.set_roof_profile(BD.roof_half(), crown=3.620)
     cars = [build_car(m, boxes, *c) for c in CARS]
     used = set()
     for c in cars:
