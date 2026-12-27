@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 20:45 UTC 更新）
+### Astra の欄（12-27 20:46 UTC 更新）
 - **担当**: Astra、main v3.9.0（3efc3496）。Opus欄は統合前。既存devcontainer.json差分を保持。枝はastra/tobu-roofs（起点fcba702b）・astra/jr-roofs（428e5313）、各.claude/worktrees/の同名末尾。モデルは絵の承認待ち、mainには入れない。
 - **両枝**: tools/blender/parts/roof_sheet.py・fitdata/roofs/{game.cjs,bundle.ts,loaded.cjs,README.md,views.json,motion.py,review.html,check-review.js,surface.cjs,keep_normals.py}、各枝のdocs/PROGRESS.md。写真とログはmainの.devcontainer/data/review/{tobu,jr-roofs}/（Git外）。
 - **東武**: tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}・frontend/public/models/trains/tobu*.glb・docs/visuals/trains/09-tobu-roofs.jpg。
@@ -78,8 +78,8 @@ docker compose ps -a
 - **検証履歴**: tobu/0f739c84/の暗点が69b04e39/で解消（80000近接29個・走行10枚計230個→0）。90000の継ぎ目が追走で36・37%しか見えず46031fdaで折返し追加。視点修正前はauto-fov/と985d9a3d/。
 - **Opusへ**: 90000連結部の横縞は影の影響。94777cee、夜明けedwards中WebGL 2、views.jsonのjoint。輝度標準偏差1.88、game.keyShadow.map=0で0.59、normalScale=0で1.79。霧降湖s620.916で47.48°、内側車端の重なりあり（ゲーム担当へ）。 30000のultraで斜め視点は側面も過度に白い（18df9e23/game-ultra/30000）。
 - **JR**: tools/blender/{fitdata/jr-roofs/,e231.py,e233.py,jr209.py,parts/{e231_roof,e231*body,e231_kinkou_build,e233_body,jr209_body,jr_roof*}.py}・frontend/public/models/trains/{e231*,e233*,jr209*}.glb・docs/visuals/trains/10-jr-roofs.jpg。側面27両d8090e2b、6視点ca97ebea。
-- **JR**: cdeef92fで旧版18枚。a3149952・2ead0cf2で装置3種と11仕様、ff551e2eで6両の別の外板、332851efに比較出力。e81b2f38で車端断面を2円弧、3b431996で209の千鳥穴、1b7fa24dで京葉線のリブを5本3群とした。Blender・配信前。**Opusへ** E233の街の電車は採用時に**要焼き直し**。T37先頭客扉のzは約6.09 m（モデル6.96）、209の台車間隔は0番台13.3 m（モデル13.8）。屋根外は変更せず。
-- **共通**: 東武dc518135・JR8498dce4の11ファイル一致。game.cjsで実画質・投影・3両の三角形数と表示をGLBと照合。120姿勢模擬試験済。東武208通り・JR226通り、各画像置場のreview-final.shは全画像確定後に実行。
+- **JR**: cdeef92fで旧版18枚。a3149952・2ead0cf2で装置3種と11仕様、ff551e2eで6両の別の外板、332851efに比較出力。e81b2f38で車端断面を2円弧、3b431996で209の千鳥穴、1b7fa24dで京葉線のリブを5本3群とした。Blender・配信前。**Opusへ** E233は採用時に街の電車も**要焼き直し**（E235はv3.9.0のまま）。T37先頭客扉のzは約6.09 m（モデル6.96）、209の台車間隔は0番台13.3 m（モデル13.8）。屋根外は変更せず。
+- **共通**: 東武ec475abf・JRe9750e96で11ファイル一致。game.cjsで実画質・投影・3両の三角形数と表示をGLBと照合。120姿勢模擬試験。中と最高の比較も含め東武240通り、JR226通り。review-final.shは画像確定後。
 - **静止画**: 5c681bd0/・c8051787/・4e9b51af/に各28枚とログ、上下66°・各行列完全一致。4e9b51afはheads-final.stateで30000・90000・30000-isesaki、ほかはroll-final.state。中間版69b04e39も16枚照合済。上限4 GiBの試験は空き4950 MiBに届かず開始なし。
 - **生成**: 各検証フォルダのreadonly.ymlをComposeに追加。モデルの変換はmainをro、作業枝・そのnode_modulesと検証フォルダをrw。変換前にtest ! -wで比較元を確認。
 - **50000の続き**: 8680a0c3・4eb7cfcc・44fee267。51001写真46・47計37点。50050の換気装置は上1176／下1012 mm、写真45で位置のずれを除いたRMS 7.68→3.17 px。57054の側面で2区画各5段、共通側板は片側78穴。5c681bd0で9両1404穴と3両60枚の羽根を検査。
@@ -88,7 +88,7 @@ docker compose ps -a
 - **80000**: 18df9e23で長穴936個。guard80000.pyで83505の通風部と天板の比。実写0.611〜0.648／0.733〜0.826に対し0.649・0.760。横移動35 mm、40 mm平均差のRMS14.01→4.79。切り口を板と同じ仕上げにして暗点63→21、72→26。cut-test.state、cfc59f8e/で照合。
 - **最高画質**: ultra-test.stateで開発サーバー時は3600 MiB上限に達しタブ終了、以後oom_killは1が基準。JS事前ビルド＋同じ上限・論理4コア（measure-4cpu.yml）でultra-bundle.state成功。30000の1920×1080・WebGL 2、影4096、4枚照合、552 s・ピーク2712 MiB、WSL空き最小2375 MiB、OOM増分0。18df9e23/に保存。
 - **30000の内壁**: 18df9e23で追走時に手前ファンの奥の天板との輝度比が中画質0.345・最高画質1.514、写真51は0.421・0.441。壁242画素の平均輝度24.9→167.1。punches.py・guard-pixels.cjs。 574c232c・3dee98c3で中画質0.382。
-- **次の一手**: 3dee98c3をultra-run.stateで東武4標準編成16枚撮影。中画質とも比較。両枝roofs/review.html・check-review.jsとtobu/review.jsの対応を進める。
+- **次の一手**: 東武4標準編成のultra-run.state進行中。撮影の画質・投影・表示の照合を自動化し、最高画質での反射と内壁を確認する。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
