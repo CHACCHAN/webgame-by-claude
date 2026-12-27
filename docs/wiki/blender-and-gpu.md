@@ -43,6 +43,21 @@ F-15Cの更新後は `bun tools/parked-jets.ts` で駐機用も再生成する�
 | `roadside` | `tools/blender/roadside/<id>.py` | `public/models/roadside/<id>.glb` |
 | `nature` | `tools/blender/nature/<id>.py` | `public/models/nature/<id>{,.lite}.glb` |
 
+### 写真に形を合わせる
+
+開発サービス起動後、必要なときだけ `fit` を使う。Blender 用の Python とは独立した環境で [計測ツール](../../tools/blender/fit/README.md) を実行する。通常の開発と配布にはこのイメージを使わない。
+
+```bash
+# リポジトリのルートで実行。初回は依存を取得し、既知の形で計測誤差を検査する
+tools/gate/run.sh cpu docker compose run --rm --build fit
+tools/gate/run.sh cpu docker compose run --rm fit node --test tools/blender/fit/glb.test.cjs
+tools/gate/run.sh cpu docker compose run --rm fit bash
+# 以降は fit のシェル内。作業ディレクトリはリポジトリのルート
+"$PY" "$F/subject.py" e5
+```
+
+作業場所 `$FIT_HOME` はコンテナ内の `/fit`。ホストでは `.devcontainer/data/fit/` に残る。参照写真は `/fit/<id>/ref/` に置き、Git には数値や自作のスクリプトだけを保存する。
+
 ### 車両を追加・改修したときの必須ステップ
 
 1. `models` で `node tools/blender-models.cjs <kind> <id> --render ../.devcontainer/data/review/<id>` を実行する。

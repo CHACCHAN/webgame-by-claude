@@ -21,18 +21,22 @@ a source is written "estimated". 4. Heavy jobs (Blender, `ba.py`, `icp.py`, a bu
 
 ## 1. A subject, and the Python that runs the tools
 
-Once per machine, from the repository's root (560 MB, no Blender, no graphics card, no browser needed):
+Start the normal [development stack](../../../docs/wiki/devcontainer.md) to install the frontend packages.
+Run the optional fitting environment from the root of this checkout. The first command builds the image and tests
+the solver with synthetic data. The last line of the test should read “all right”.
 
+```bash
+tools/gate/run.sh cpu docker compose run --rm --build fit
+tools/gate/run.sh cpu docker compose run --rm fit node --test tools/blender/fit/glb.test.cjs
+tools/gate/run.sh cpu docker compose run --rm fit bash
 ```
-uv venv --python 3.12 ~/fit/.venv && uv pip install --python ~/fit/.venv/bin/python -r tools/blender/fit/requirements.txt
-PY=~/fit/.venv/bin/python F=tools/blender/fit          # as in every command below
-$PY $F/selftest.py                                     # 25-40 s; the last line must say "all right"
-```
 
-`glb.cjs` (a packed model taken apart) needs the packages of `frontend/` (`npm ci` there, in this tree or the main checkout).
-For the GLB check, install them in this tree and run `node --test tools/blender/fit/glb.test.cjs`. It checks a sloping face under a scaled or mirrored parent.
+In that shell `$PY` points to the Python 3.12 environment built from `requirements.txt` and `$F` is `tools/blender/fit`.
+Run the following examples there. The GLB test above checks a sloping face under a scaled or mirrored parent.
+The photo folder `/fit` maps to `.devcontainer/data/fit/` in this checkout. It survives `docker compose down`.
+Keep photographs and reports out of the source tree.
 
-- **The working folder** is `$FIT_HOME/<id>/`, `FIT_HOME` being `~/fit` unless set: photographs in `ref/`, the solution being worked on in `solved/`,
+- **The working folder** is `$FIT_HOME/<id>/`, `FIT_HOME` being `/fit` inside this service: photographs in `ref/`, the solution being worked on in `solved/`,
   pictures in `looks/` and `gate/`, single parts in `parts/`. It may be deleted at any time: everything that counts is in git.
 - **The subject's folder in git** is `tools/blender/<family>/fitdata/<id>/`; begin with `mkdir -p …/<id>/ref`, then `clicks.py` (§4). A trial outside the
   repository: `FITDATA=<folder of subject folders>`. Two families with one name: `cars/supra`.
@@ -159,7 +163,7 @@ Good: two drawings differ by at most 2 px at 1920 wide (p95).
 - Unjudged is only what stands before the subject, and the line where dark tyres meet their shadow.
 - Masks that cut hulls, took in a bush, a driver or a lamp post passed for months because nobody laid them over the photographs. The November masks of the cars and of the Type 10 are partly of that kind.
 
-Where a full polygon is too much, `../tanks/fitdata/tools/handmask.py` makes masks by GrabCut from hints drawn by hand: `PHOTOS=~/fit/<id>/ref $PY tools/blender/tanks/fitdata/tools/handmask.py <copy of the fit folder>`. Work on a copy: its `*_chk.jpg` hold the photograph's pixels. Look at each result.
+Where a full polygon is too much, `../tanks/fitdata/tools/handmask.py` makes masks by GrabCut from hints drawn by hand: `PHOTOS=$FIT_HOME/<id>/ref $PY tools/blender/tanks/fitdata/tools/handmask.py <copy of the fit folder>`. Work on a copy: its `*_chk.jpg` hold the photograph's pixels. Look at each result.
 
 ## 6. The surface
 
@@ -277,7 +281,7 @@ The F-15C has no masks in git, the other cars, motorcycles and trains have no ca
 ## 11. Pack and test
 
 ```
-cp frontend/public/models/cars/<id>.glb ~/fit/<id>/before.glb          # the packer writes over the game's file
+cp frontend/public/models/cars/<id>.glb $FIT_HOME/<id>/before.glb          # the packer writes over the game's file
 cd frontend && BLENDER=/opt/blender/blender ../tools/gate/run.sh cpu node tools/blender-models.cjs <trains|cars|bikes|tanks|jets|traffic|props|creatures|nature> <id>
 ```
 
@@ -288,8 +292,8 @@ $PY $F/gate.py <id>;  $PY $F/soft.py <id> packed.jpg front34 rear34 side high --
 $PY $F/arch.py <id>                                                    # room over the wheels → ARCH in render/rideClearance.ts
 cd frontend
 node tools/crumples.cjs public/models/cars/<id>.glb                    # creases in the paint, with their places
-npx tsx tools/car-mirrors.ts <out folder> <id>                         # the world as stripes in paint and glass (branch real/all until merged)
-npx vitest run src/game/render/{carModels,tailpipes,paintFinish,rideClearance,rearOptics}.test.ts
+bun tools/car-mirrors.ts <out folder> <id>                         # the world as stripes in paint and glass
+bun run test --maxWorkers=4 src/game/render/{carModels,tailpipes,paintFinish,rideClearance,rearOptics}.test.ts
 ```
 
 (motorcycles `bikeModels`; tanks `TankModel`; jets `JetModel`, `F15Model`, `parkedJets`; trains `trainInterior`, `trainDelivery`; the town's traffic `trafficModels`)

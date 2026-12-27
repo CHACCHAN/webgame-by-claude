@@ -1,17 +1,22 @@
 // glb.cjs <model.glb> <out dir>: a packed model taken apart, in the model's frame (metres, every node's place applied):
 //   <n>_P.f32 places, <n>_N.f32 normals, <n>_T.u32 triangles, <n>_U.f32 texture places, and index.json [{n, node, chain, material, tris, uv}]
-// soft.py calls it by itself (source "glb"). It needs the packages of frontend/ (npm ci), of this tree or of the main checkout, or NODE_PATH.
+// soft.py calls it by itself (source "glb"). It needs the packages of frontend/ (bun install --frozen-lockfile), of this tree or of the main checkout, or NODE_PATH.
 const path = require('path'), fs = require('fs'), { execFileSync } = require('child_process');
 
 function packages() {
   const repo = path.resolve(__dirname, '../../..');
   const places = [...(process.env.NODE_PATH || '').split(path.delimiter).filter(Boolean), path.join(repo, 'frontend/node_modules')];
-  try {                                                        // a worktree has no packages of its own: those of the main checkout
-    const git = execFileSync('git', ['-C', repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim();
-    places.push(path.join(path.dirname(git), 'frontend/node_modules'));
-  } catch { /* not a git checkout */ }
-  const found = places.find((p) => fs.existsSync(path.join(p, '@gltf-transform/core')));
-  if (!found) { console.error('no @gltf-transform/core: run npm ci in frontend/, or set NODE_PATH'); process.exit(1); }
+  const hasCore = (dir) => fs.existsSync(path.join(dir, '@gltf-transform/core'));
+  let found = places.find(hasCore);
+  // A container may only see this checkout. Look for another checkout only if its modules are needed.
+  if (!found) {
+    try {
+      const git = execFileSync('git', ['-C', repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+      const main = path.join(path.dirname(git), 'frontend/node_modules');
+      if (hasCore(main)) found = main;
+    } catch { /* not a git checkout */ }
+  }
+  if (!found) { console.error('no @gltf-transform/core: start the Compose web service to install frontend dependencies, or set NODE_PATH'); process.exit(1); }
   return (name) => require(path.join(found, name));
 }
 

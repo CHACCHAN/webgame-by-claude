@@ -52,11 +52,16 @@
 - 屋根と冷房装置の材質名は `…_roof`・`…_ac`・`er_rib`・`er_light` のどれかの形にする（すすの汚れを付けるシェーダーが名前で探す）。1 両の材質は 30 まで。
 - ゴキブリ: 複眼の場所（`EYE_UV`）、`roach_anatomy.py` の `FLIGHT` / `HIND` の角度、骨の名前は変えない（AGENTS.md「The cockroach」。vitest が比べる）。
 
-### 作る・見る・確かめる（ツリーの `frontend/` で）
-```
-BLENDER=/opt/blender/blender /webgame-by-claude/tools/gate/run.sh cpu node tools/blender-models.cjs trains e5            # e5 と派生 h5
-/webgame-by-claude/tools/gate/run.sh cpu /opt/blender/blender -t 4 -b --factory-startup --python ../tools/blender/e5.py -- --out <一時.glb> --render <出力先> --views hero,head
-node_modules/.bin/vitest run src/game/__tests__/train.test.ts src/game/render/trainDelivery.test.ts src/game/render/TrainPath.test.ts src/game/camera/garageTrain.test.ts src/game/render/trainInterior.test.ts
+### 作る・見る・確かめる（開発サービス起動後、対象ツリーのルートで）
+
+[別ツリーのホストパス設定](wiki/devcontainer.md) と [写真合わせの環境](wiki/blender-and-gpu.md) を先に確認する。エディタにはランタイムを入れない。
+
+```bash
+tools/gate/run.sh cpu docker compose run --rm --build models node tools/blender-models.cjs trains e5  # e5 と派生 h5
+tools/gate/run.sh cpu docker compose run --rm models blender -t 4 -b --factory-startup --python ../tools/blender/e5.py -- \
+  --out /tmp/e5.glb --render ../.devcontainer/data/review/e5 --views hero,head
+tools/gate/run.sh cpu docker compose exec -T web bun run test --maxWorkers=4 \
+  src/game/__tests__/train.test.ts src/game/render/trainDelivery.test.ts src/game/render/TrainPath.test.ts src/game/camera/garageTrain.test.ts src/game/render/trainInterior.test.ts
 ```
 - 見比べた絵は、前｜後｜写真 を並べて 1 モデル 1 枚。**写真の画素が入った絵はコミットしない**。置き場所を §0 に書く。前と後だけのシートは `docs/visuals/trains/` に入れてよい。
 - E235 と E233 を変えたら、街を走る電車の焼き直しが要る（ルートで `tools/gate/run.sh cpu docker compose exec -T web bun tools/traffic-trains.ts`。vitest が古さを見つける）。取り込みのときに Opus がやるので、§0 に「要焼き直し」と書けばよい。

@@ -42,6 +42,7 @@ docker compose down
 | `web` | React 19 と Vite、`/api` と `/app/` のプロキシ | 内部 5173、ホスト `DEV_VITE_PORT` 既定 5174。任意の preview はループバック `DEV_PREVIEW_PORT` 既定 4173 |
 | `e2e` / `gpu` | 任意の Chromium 検証環境、`checks` プロファイル | 検証用 API と preview はコンテナ内限定 |
 | `models` | 任意の Blender、Python、ffmpeg とモデル作成ツール | `models` プロファイル。x86-64 用 |
+| `fit` | 写真に合わせるための独立した Python 3.12 環境 | `models` プロファイル。[制作手順](./blender-and-gpu.md) |
 
 通常の起動に GPU は不要。ツールは `docker compose run --rm --build <サービス> …` で必要なときに作る。ホスト UID/GID が 1000 以外なら `id -u` と `id -g` を確認し、ルートの `.env` に `DEV_UID` と `DEV_GID` を設定する。開発サービスはこの ID で書き込む。環境変数の変更後は `up` を実行する。
 
@@ -57,6 +58,7 @@ docker compose down
 | `bun-cache/`、`api-modules/`、`web-modules/`、`e2e-modules/` | 依存キャッシュと各サービスの `node_modules` |
 | `generated/`、`dist/` | Prisma Client と React のビルド成果物 |
 | `browser/`、`tts/` | 検証画像、Playwright のレポートと失敗時の記録、音声データ用の場所 |
+| `fit/` | 写真合わせの資料・作業中の数値・比較画像。`fit` の中では `/fit` を使う。写真は Git に入れない |
 
 **既存クラスタがある場合は先に復元可能なバックアップを確認する。** 旧 DB が稼働中なら、そのプロジェクトで `pg_dump` を使える。下の例は既定の開発ロール・DB を使う。作成したダンプと窓口記録は非公開で保管する。稼働中の `postgres/` の単純コピーは避ける。
 

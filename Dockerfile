@@ -41,6 +41,18 @@ RUN curl --retry 3 -fsSL https://download.blender.org/release/Blender5.2/blender
 ENV BLENDER=/opt/blender/blender OPENBLAS_NUM_THREADS=2 OMP_NUM_THREADS=2
 CMD ["blender", "--version"]
 
+# The photo fitting tools use a separate Python ABI and package set from Blender.
+# Only an explicit "docker compose run --build fit" needs these wheels.
+FROM models AS fit
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3-venv \
+ && rm -rf /var/lib/apt/lists/* \
+ && python3 -m venv /opt/fit
+COPY tools/blender/fit/requirements.txt /opt/fit/requirements.txt
+RUN /opt/fit/bin/python -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: -r /opt/fit/requirements.txt
+ENV FIT_HOME=/fit PY=/opt/fit/bin/python F=tools/blender/fit PYTHONDONTWRITEBYTECODE=1 NUMBA_NUM_THREADS=4
+CMD ["/opt/fit/bin/python", "tools/blender/fit/selftest.py"]
+
 FROM bun AS frontend-build
 WORKDIR /build/frontend
 COPY frontend/package.json frontend/bun.lock ./

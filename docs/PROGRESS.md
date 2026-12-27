@@ -5128,3 +5128,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - 実際に Dev Containers CLI で起動した Debian 13 の `vscode` から、検証専用の `astra-runtime-check` だけを `down` 後に `up -d --build --wait`。17マウントすべて bind、名前付き0。新規と旧版から移した DB の全行、鍵、既存の窓口記録が一致。旧形式の模擬記録は未登録のファイルだけ取り込まれ、元のファイルと新しい同名記録は維持、権限600。ホストの公開ポートで HTTP と WebSocket を再確認した。
 - 初回は監視中の Bun だけが SIGTERM の25秒後に強制終了した（137）。新規のプロセス試験で単独起動は成功、監視起動は失敗を再現。HTTP と Prisma の切断を待って終了する処理にし、型検査と両試験が成功。ソース変更での再読込も確認。実際の `docker compose down` は約3秒、Docker イベントで API と DB が 0、Vite は SIGTERM で終了した。現在のエディタとユーザーの DB には停止操作を行っていない。
+
+## 2026-12-27　Astra　写真合わせの作業環境もコンテナへ
+
+- 旧 Python 3.12 環境を前提にした手順を、ルート Dockerfile の任意の `fit` ステージと Compose の `models` プロファイルへ移行。既存の固定6依存を Blender とは別の仮想環境に導入。通常起動は引き続き prepare・db・api・web の4サービス。エディタと配布イメージは写真合わせツールに依存しない。参照写真と作業中の解は `.devcontainer/data/fit` を別パス `/fit` に bind し、写真をソース配下に置けない既存の制約を維持。
+- GLB 用パッケージがローカルにある場合は Git の親ツリーを探さない。制作 Wiki、指示書とツールの利用手順を更新。実ビルド後、Python 3.12.3 と依存整合、合成画像の計測自己検査19項目（53秒）、GLB の鏡映と法線試験、E5 の実ファイルの分解を確認。コンテナ再作成後も /fit の試験ファイルとキャッシュが残った。写真の新規取得なし。手順コメント更新後の標準コマンドは再検査予定。

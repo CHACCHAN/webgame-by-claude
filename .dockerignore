@@ -4,6 +4,7 @@
 !docker/certs/*.crt
 !docker/certs/.gitkeep
 !docker/dev/*.sh
+!tools/blender/fit/requirements.txt
 !docker/rootfs/**
 !backend/package.json
 !backend/bun.lock

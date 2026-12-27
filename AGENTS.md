@@ -69,7 +69,9 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   Both run an isolated API and PostgreSQL test database, with external services disabled.
   Results go under `.devcontainer/data/browser/`. Run one at a time.
 - The Node browser commands below run in `gpu` and modelling in `models`. See `docs/wiki/blender-and-gpu.md`
-  for an offline preview and the optional tool shells.
+  for an offline preview and the optional tool shells. Photo fitting uses `tools/gate/run.sh cpu docker compose run --rm --build fit`
+  for its self-test. Start a shell with `tools/gate/run.sh cpu docker compose run --rm fit bash`. It includes
+  the pinned `$PY` interpreter and keeps `$FIT_HOME` at `/fit`, backed by `.devcontainer/data/fit/`.
 
 - Real-GPU performance (Google Chrome on the GPU; `vite preview` on :4173): `cd frontend && node tools/perf-frame.cjs`
   (frame cost, any backend; compare builds with `URL=before@http://…:4174/,after@http://…:4173/`, settings with
@@ -654,7 +656,7 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   the side photos by hand before trusting a camera (the SU7's tail band tip was 13-20 cm off). A gate that keeps its
   own copy of each mask must be cleared after a mask has changed. The cars' and bikes' own fit tools and
   `tools/carfit` were removed on 12-04 (git history has them); the measured data the builds read stays in `fitdata/`, and a new fit, of
-  anything, starts from `tools/blender/fit/README.md` (photographs → cameras and lines → surface → gate; photos under `$FIT_HOME`, default `~/fit`). Check that cabin parts hung from the header are under the glass (the SU7's mirror stalk
+  anything, starts from `tools/blender/fit/README.md` (photographs → cameras and lines → surface → gate; photos under `$FIT_HOME`, mounted at `/fit` in Compose). Check that cabin parts hung from the header are under the glass (the SU7's mirror stalk
   stood 6 cm through the windscreen; only the picture saw it).
   Bare metal on flat panels needs a roughness of 0.45 at least, or the low sun blooms into a ball (`bareMetal`). One `tire` mesh per wheel
   (`joinWheels` expects twelve parts). A shut line on a fold: `FOLD`. A flat panel needs rows of points beside whatever shades it.

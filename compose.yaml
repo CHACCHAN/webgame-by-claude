@@ -9,11 +9,11 @@ x-dev: &dev
   user: "${DEV_UID:-1000}:${DEV_GID:-1000}"
   init: true
   volumes:
-    - ${TOUGE_WORKSPACE_HOST:-.}:/webgame-by-claude
+    - &workspace ${TOUGE_WORKSPACE_HOST:-.}:/webgame-by-claude
     - ${TOUGE_WORKSPACE_HOST:-.}/.devcontainer/data/bun-cache:/var/cache/bun
     - ${TOUGE_WORKSPACE_HOST:-.}/.devcontainer/data/api-modules:/webgame-by-claude/backend/node_modules
     - ${TOUGE_WORKSPACE_HOST:-.}/.devcontainer/data/generated:/webgame-by-claude/backend/generated
-    - ${TOUGE_WORKSPACE_HOST:-.}/.devcontainer/data/web-modules:/webgame-by-claude/frontend/node_modules
+    - &web-modules ${TOUGE_WORKSPACE_HOST:-.}/.devcontainer/data/web-modules:/webgame-by-claude/frontend/node_modules
     - ${TOUGE_WORKSPACE_HOST:-.}/.devcontainer/data/dist:/webgame-by-claude/frontend/dist
     - ${TOUGE_WORKSPACE_HOST:-.}/.devcontainer/data/e2e-modules:/webgame-by-claude/e2e/node_modules
 x-database: &database
@@ -124,3 +124,16 @@ services:
     shm_size: 2gb
     environment:
       PW_MODULE: /webgame-by-claude/e2e/node_modules/playwright
+  fit:
+    <<: *dev
+    profiles: ["models"]
+    build: { context: ., target: fit }
+    image: ${COMPOSE_PROJECT_NAME:-touge-nocturne}-fit
+    working_dir: /webgame-by-claude
+    depends_on:
+      prepare: { condition: service_completed_successfully }
+    volumes:
+      - *workspace
+      - *web-modules
+      # Fit's photograph and output paths must resolve outside the source tree.
+      - ${TOUGE_WORKSPACE_HOST:-.}/.devcontainer/data/fit:/fit
