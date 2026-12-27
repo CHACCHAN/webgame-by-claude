@@ -35,12 +35,12 @@
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 11:18 JST 更新。オーナー指定で総合も引受け中）
-- **いま**: オーナー指定で利用制限中の Opus の総合も引受け。追加指示 10:56 Laravel→Hono＋React（Bun）・Prisma、11:01 開発環境も分離。**Debian 13 devcontainer は Docker CLI で操作のみ**、名前付きボリュームは使わず、**永続データは全て `.devcontainer/data/` のバインド**（既存の `postgres` 継続）。ゲーム開発はルート `Dockerfile` と `compose.yaml` から。**この2件を確認後は引継ぎを更新し作業終了。本人が rebuild する。** 現環境は壊さず、公開・push なし。
-- **押さえているもの**: `.claude/worktrees/astra-bun`（枝 `astra/runtime`）の `backend/`, `frontend/`, `e2e/`, `.devcontainer/`, ルートの Dockerfile・compose.yaml・設定、`docker/`, Helm、CI、`Makefile`, `tools/`, `docs/`, `AGENTS.md`。旧ツリーと未採用の描画・モデル枝は別に保つ。
+### Astra の欄（12-27 11:20 JST 更新。オーナー指定で総合も引受け中）
+- **いま**: オーナー指定で利用制限中の Opus の総合も引受け。追加指示 10:56 Laravel→Hono＋React（Bun）・Prisma、11:01 開発環境も分離。**Debian 13 devcontainer は Docker CLI で操作のみ**、名前付きボリュームは使わず、**永続データは全て `.devcontainer/data/` のバインド**（既存の `postgres` 継続）。ゲーム開発はルート `Dockerfile` と `compose.yaml` から。**この2件と11:20承認の画像分を導入・動作確認後は引継ぎを更新し作業終了。本人が rebuild する。** 現環境は壊さず、公開・push なし。
+- **押さえているもの**: `.claude/worktrees/astra-bun`（枝 `astra/runtime`）の `backend/`, `frontend/`, `e2e/`, `.devcontainer/`, ルートの Dockerfile・compose.yaml・設定、`docker/`, Helm、CI、`Makefile`, `tools/`, `docs/`, `AGENTS.md`。承認済み3枝の統合・焼き直しも担当。旧ツリーは別に保つ。
   Opus 再開時は重複防止のため Astra 欄を先に確認してください。
-- **次の一手**: `astra/runtime` `a3208780` Debian13 CLI専用・`bdd1ac12` Compose/Bun・`da7f42d0` Prisma。隔離した `astra-runtime-check` のPG16で空・旧11履歴の移行、セーブ保持、再投入31→0、差分あり拒否、型検査済み。 `backend/{src,config,tests}` にHonoの起点、カタログ、ゲスト・会員認証、セーブと利用制限を移し、専用DBでBunテスト。旧実装は照合が済むまで残す。
-- **途中で止まっていたら**: 確認用の画像19枚を `/webgame-by-claude/.devcontainer/data/review/astra-1227/{cars,trains,city}/` に保管、原本照合・Git対象外。画質は `astra/real` `998c918a` v3.9.0候補に11枝・道具・交通14種・歩行者・店内を統合し保留。フロント2,107件等通過。実機高16条件はGPU+22.3%、ページ+1.63ms、手順は同枝 `docs/realism/round-2.md`。未コミット6件の保全は `astra/traffic` `c34ef16e`・`astra/fit-tools` `eba37de1`。自車・電車はオーナー確認待ち、`astra/cars` `d835dfee` 運転手9台と尾灯3台、`astra/trains` `2392f75e` E5/H5・屋根4本（課題は main `41c3accd`）。この作業に混ぜない。
+- **次の一手**: `astra/runtime` `a3208780` Debian13 CLI専用・`bdd1ac12` Compose/Bun・`da7f42d0` Prisma。隔離した `astra-runtime-check` のPG16で空・旧11履歴の移行、セーブ保持、再投入31→0、差分あり拒否、型検査済み。 `backend/{src,config,tests}` でHono・認証・セーブを移植中。旧実装は照合まで残す。後続の統合時に承認分の差も取り込んで実機確認する。
+- **途中で止まっていたら**: オーナー 11:20、確認画像19枚の対象を導入了承。`/webgame-by-claude/.devcontainer/data/review/astra-1227/{cars,trains,city}/` 原本照合・Git対象外。`astra/real` `998c918a` v3.9.0候補（11枝、交通14種・歩行者・店内、2,107件通過、実機高16条件GPU+22.3%、ページ+1.63ms、`docs/realism/round-2.md`）、`astra/cars` `d835dfee` 運転手9台・尾灯3台、`astra/trains` `2392f75e` E5/H5・屋根4本を統合する。街用車とE235再生成・灯具座標・検査が必要（`41c3accd`）。未完の旧ツリーは触らない。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.8.0、2026-12-25）
