@@ -55,7 +55,7 @@ function profile(series, car) {
     90000: [centre+1.16],
   }[series];
   const hubHeight = { 30000: 3.994, 50000: 3.978, 80000: 3.993, 90000: 4.0363 }[series];
-  const caps = new Set(), crests = new Set(), stations = [], tips = [], hubs = [], wells = [];
+  const caps = new Set(), crests = new Set(), stations = [], tips = [], hubs = [], wells = new Map();
   let blue = false;
   return {
     centre,
@@ -64,8 +64,8 @@ function profile(series, car) {
         stations.push(z);
       if (mat.endsWith('_ac') && Math.abs(x) < .003 && Math.abs(y-hubHeight) < .003)
         hubs.push(z);
-      if (mat === 't8_black' && Math.abs(x) > .45 && Math.abs(x) < .71 && y > 3.85)
-        wells.push([x,y,z]);
+      if (mat.endsWith('_black') && Math.abs(x) > .43 && y > 3.60)
+        wells.set([x,y,z].join(), [x,y,z]);
       if (series === '30000' && mat === 'tb_roof') {
         // Two top edges per crest. Compare with the semicircular sheet of
         // the 30000 (r = 15.035 m), including the 16 mm raised section.
@@ -84,6 +84,16 @@ function profile(series, car) {
     },
     check(file) {
       const label = file + ' car' + car;
+      const dark = [...wells.values()];
+      // Distinguish a recessed panel from black marks on the surface. Count
+      // each column independently on both shoulders, including the far cab.
+      function bank(side, z, low, high, width, pitch, columns, arch) {
+        for (const [i, n] of columns.entries()) {
+          const corners = dark.filter(([x,y,u]) => Math.abs(side*x-(width+i*pitch)) < .023 &&
+            u-z > low && u-z < high && Math.abs(y-arch(x)) < .003);
+          assert.equal(corners.length, 4*n, label + ' vent corners ' + [side,z,i]);
+        }
+      }
       for (const z of ends)
         assert(stations.some(u => Math.abs(u-z) < .003), label + ' AC end at ' + z);
       for (const z of fans)
@@ -93,6 +103,19 @@ function profile(series, car) {
       if (series === '30000') {
         for (let k = -26; k <= 27; k++) assert(crests.has(k), label + ' missing rib edge ' + k);
         assert.equal(crests.size, 54, label + ' rib edges');
+        for (const z of centres) for (const s of [-1, 1])
+          bank(s, z, -1.26, 1.26, .4685, .060, [18,18,12,12], x => 4.039-.158*(x/.83)**2-.017);
+      }
+      if (series === '50000') {
+        // The vertical end plates have chamfered slots, 13 mm back from
+        // either face. Each polygon has eight vertices on its dark floor.
+        for (const side of [-1, 1]) for (const end of [-1, 1]) {
+          for (const [i, n] of [9,8,7].entries()) {
+            const corners = dark.filter(([x,,z]) => Math.abs(side*x-(.645+i*.089)) < .036 &&
+              Math.abs(end*z-2.547) < .003);
+            assert.equal(corners.length, 8*n, label + ' end corners ' + [side,end,i]);
+          }
+        }
       }
       if (series === '80000') {
         assert(blue, label + ' blue cantrail');
@@ -103,13 +126,17 @@ function profile(series, car) {
             for (const dx of [.468, .485]) for (const dz of [1.311, 1.501]) {
               const x = side * (dx + col*.041), z = end * (dz + row*.257);
               const y = 4.056 - .261*(x/.865)**2 - .019;
-              assert(wells.some(([a,b,c]) => Math.hypot(a-x,b-y,c-z) < .003),
+              assert(dark.some(([a,b,c]) => Math.hypot(a-x,b-y,c-z) < .003),
                 label + ' missing recessed corner near ' + [x,y,z]);
             }
           }
         }
       }
-      if (series === '90000') assert.equal(caps.size, car === 0 ? 2 : 0, label + ' white caps');
+      if (series === '90000') {
+        assert.equal(caps.size, car === 0 ? 2 : 0, label + ' white caps');
+        for (const s of [-1, 1])
+          bank(s, centre, .30, 2, .647, .0385, Array(8).fill(4), x => 4.0993-.238*(x/.94)**2-.015);
+      }
     },
   };
 }
