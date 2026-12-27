@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 17:39 UTC 更新）
+### Astra の欄（12-27 17:41 UTC 更新）
 - **いま**: Astra、v3.9.0（3efc3496）から astra/tobu-roofs（.claude/worktrees/tobu-roofs、起点 fcba702b）。Opus 欄は統合前。main の既存 devcontainer.json 差分は保持。
 - **押さえているもの**: 枝の tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_{n1000,sheet}.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/,fitdata/roofs/{game.cjs,loaded.cjs,review.html,check-review.js,views.json,README.md,surface.cjs,motion.py,keep_normals.py}}、frontend/public/models/trains/tobu*.glb、docs/{PROGRESS.md,visuals/trains/09-tobu-roofs.jpg}、main の .devcontainer/data/review/{tobu,jr-roofs}/。
 - **環境**: 空き約4.4 GiB。今回限定の了承で tools/gate/run.sh の一時コピーを 共通1枠に変更。CPU 1150 / GPU 1600 MiBから撮影実測後に CPU 3000 / GPU 3900 MiB、余白1300に引き上げ。後に開始前の空きが5160前後で安定し、GPUの余白のみ1200へ（/tmp/tobu-gate.sh、原本は不変）。
@@ -84,8 +84,8 @@ docker compose ps -a
 - **横の継ぎ目**: 0e198058のseams.pyで中央68 cmを3視点ずつ計測。69b04e39の90000は追走で36・37%、最長22 px途切れる。50000・80000は追走100%、斜め近接の奥26・30%。 a6f769bcで高さ6・9 mmの折返しを試作。train_kit.pyにcrease_aoのある面だけ補正、頂点色演算と形を単体確認。配信と撮影は69b04e39。 7d1799c0で比較用の色をrender.pyに分離し、材質の画像参照も検査。69b04e39の7編成合格、法線すり替え・欠落で失敗。
 - **資料27頁**: 70b235b1、90000の装置。通風孔と右端を基準にすると中央の線の間隔7点の中央値22.7 cm（現15 cm）、短い棒が2本、開口半径59.5 cm。奥を含めると間隔30.7 cm、輪郭3点で曲面に当たらず。 1ec6130fで23 cmに合わせ、横55・83 cmに棒2本を設けた。座標単体のみ確認。 b599b7cbに折返し156本の位置・色と棒を確認する検査。仮の111点で異常を検出、GLBはこれから。
 - **80000車端**: 48070c01に106975の車端の折返し12点。内外面z=9.686・9.705 mの仮定で、上辺を中央3.642 m・落差60 mmとすると8点でRMS 3.62→1.72／4.89→1.15 px、縦の最大差11.8・7.2 mm。位置は推定。 a6677771で全幅2.786 mとし、260三角形相当の板4枚を単体で確認。
-- **試作の出力**: 17:38 UTC 90000のみ出力（法線保持前）。初回検査の停止は棒の材質が出力時にtg_darkに集約されるため。baad15f3で検査を直し同じGLBの3両が合格。
-- **次の一手**: 80000→50000→30000を出力し、90000を含む7編成の法線保持・契約・復号と電車5テストファイル。mainの画像置場にfold-rest.stateとfold-rest-memory.csv、build{番号}.log。配信確定前、安定版69b04e39。
+- **試作の出力**: 17:38 UTC 90000を先行出力（法線保持前）。初回検査の停止は棒の材質が出力時にtg_darkに集約されるため。baad15f3で検査を直し同じGLBの3両が合格。 17:39から残り6編成と全7編成の検査（fold-rest.state、fold-rest-memory.csv）。80000と90000の法線倍率を出力後に確認。
+- **次の一手**: 残りの出力を監視し、fitdata/tobu/{seams.py,README.md}に旧案と試作の横の継ぎ目を等倍率で並べる比較を追加。安定版は69b04e39。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
