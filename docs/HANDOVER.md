@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 13:36 UTC 更新）
+### Astra の欄（12-27 13:37 UTC 更新）
 - **いま**: Astra、v3.9.0（3efc3496）から astra/tobu-roofs（.claude/worktrees/tobu-roofs、起点 fcba702b）。Opus 欄は統合前。main の既存 devcontainer.json 差分は保持。
 - **押さえているもの**: 枝の tools/blender/{tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/,fitdata/roofs/{game.cjs,README.md}}、frontend/public/models/trains/tobu*.glb、docs/{PROGRESS.md,visuals/trains/09-tobu-roofs.jpg}、main の .devcontainer/data/review/tobu/。
 - **環境**: 空き約4.4 GiB。今回限定の了承で tools/gate/run.sh の一時コピーを 共通1枠に変更。CPU 1150 / GPU 1600 MiBから撮影実測後に CPU 3000 / GPU 3900 MiB、余白1300 に引き上げ（/tmp/tobu-gate.sh、原本は不変）。
@@ -78,9 +78,9 @@ docker compose ps -a
 - **配信用**: 枝bdae02abの7編成21両。30000の端板下の切り欠き・留め具、点検蓋の桟とくぼみを追加。50000には開口の内側の返し。check.py・geometry.cjsと電車5ファイル46件合格。三角形1.345倍未満、容量1.288倍未満、1両最大28材質。灯具等の屋根帯外は最大1.857 mmの差、前面と側面の法線粒子以外の既存画像は維持。
 - **上面**: 8d3ef01c・754c5701で50000・80000・90000系の保護網の縁の裏面と格子の重なりを修正。bdae02abでroofScan.cjs、4 mm間隔で全21両6048万点の開口・裏面なし、格子の上面の差が最小3.192 mm。
 - **開口**: d64673a8・ffbe5ba1。外形で視点を求め、30000・50000の開口をそこから採寸。半径38・38.7 cm、中心まで79・148 cmを採用。奥行きは推定、詳細と出典は枝fitdata/tobu/README.md。847cdb85に写真と候補・旧版と候補の比較ページ。
-- **撮影**: 1ce41502に制作・上面検査の記録。bdae02abのBlender各6視点×4系列8サンプルを完了。90000資料角度・30000・50000近接を目視。旧版も3形式済、90000撮影中。a4074668に比較とゲーム内の編成照合の補助を追加。
-- **80000の肩**: 利根運河の81505でアンテナの軸が肩に隠れる。後ろの軸の下で接線を中央に延ばすと高さ3.77 m、bdae02abの断面は3.86 m。83505の妻端では青と灰の境界が幅1.215 m、高さ3.58 m（縁を含む）と推定。
-- **次の一手**: 枝のparts/tobu80000_body.pyで肩の断面を丸め直し、旧版の高さとアンテナの座標は維持。fitdata/tobu/に測線と検査を残して再出力・撮影し、効果を判定。
+- **撮影**: 1ce41502に制作・上面検査の記録。bdae02abのBlender各6視点×4系列8サンプルを完了。90000資料角度・30000・50000近接を目視。旧版も全24枚完了。a4074668に比較とゲーム内の編成照合の補助を追加。
+- **80000の肩**: 利根運河の81505でアンテナの軸が肩に隠れる。後ろの軸の下で接線を中央に延ばすと高さ3.77 m、bdae02abの断面は3.86 m。83505の妻端では青と灰の境界が幅1.215 m、高さ3.58 m（縁を含む）と推定。 4f0d25d1に断面と照合を保存。
+- **次の一手**: 80000のGLB再出力と全7本の検査・電車5ファイルを再実行。合格後に80000を6視点再撮影して、肩とアンテナを旧稿（main .devcontainer/data/review/tobu/bdae02ab/）と比較。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
