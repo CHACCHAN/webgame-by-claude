@@ -10,6 +10,44 @@ const { ALL_EXTENSIONS } = fromClient('@gltf-transform/extensions');
 const { MeshoptDecoder } = fromClient('meshoptimizer');
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 
+// Check the actual colour accessor and relief together. The darkest
+// unmodified sky-occlusion vertex is 0.28. The additional self-shadow
+// on the fold takes its centre below 0.23 even under an open sky.
+function checkLids(label, series, centres, half, samples) {
+  const compact = series === '30000';
+  const [width, top, drop, spacing] = {
+    30000: [.83, 4.039, .158, 0], 50000: [.90, 4.041, .166, .990],
+    80000: [.865, 4.056, .261, 1.10], 90000: [.94, 4.0993, .238, .115],
+  }[series];
+  function expect(x, z, lift, shadow) {
+    const y = top - drop*(x/width)**2 + lift;
+    const found = samples.some(([a,b,c,v]) => Math.max(
+      Math.abs(a-x), Math.abs(b-y), Math.abs(c-z)) < .0025 &&
+      (shadow ? v > .02 && v < .24 : v > .25 && v <= 1));
+    assert(found, label + (shadow ? ' seam shade ' : ' seam lip ') + [x,y,z]);
+  }
+  const facing = series === '90000' ? -1 : 1;
+  for (const centre of centres) {
+    const offsets = compact ? [-1.344, centre > 4 ? .155 : -.155, 1.344]
+      : [half-.185, spacing, -spacing, .185-half];
+    for (const dz of offsets) {
+      const z = centre+dz;
+      expect(0, z-facing*(compact ? .004 : .006), .004, true);
+      expect(0, z+facing*(compact ? .004 : .003), .004, true);
+      expect(0, z+facing*(compact ? .018 : .017), compact ? .006 : .009, false);
+    }
+    if (compact || series === '80000') {
+      for (const side of [-1, 1]) for (const end of [-1, 1]) {
+        const z = centre+end*(half-(compact ? .040 : .034));
+        const x = compact ? .7215 : .7385;
+        expect(side*(x-.002), z, .002, true);
+        expect(side*(x+.002), z, .002, true);
+        expect(side*(x+.017), z, .002, false);
+      }
+    }
+  }
+}
+
 // In the local car frame the trailing cab faces forwards as well. Check
 // both ends of each unit after compression, independent of vertex order.
 function profile(series, car, id) {
@@ -29,7 +67,7 @@ function profile(series, car, id) {
   const caps = new Set(), crests = new Set(), stations = [], tips = [], hubs = [], wells = new Map();
   const boxes = [];
   const folds = [], latches = [];
-  const rims = [], brace = [];
+  const rims = [], brace = [], lids = [], bars = [];
   let scan;
   const shoulder = [[], []];
   return {
@@ -43,7 +81,11 @@ function profile(series, car, id) {
       });
       scan.add(positions, indices, mat);
     },
-    point(x, y, z, mat) {
+    point(x, y, z, mat, shade) {
+      if (mat.endsWith('_ac') && (Math.abs(x) < .003 || (Math.abs(x) > .7 && Math.abs(x) < .76)))
+        lids.push([x,y,z,shade]);
+      if (series === '90000' && mat === 'tmr_metal' && Math.abs(z-centre) < .10)
+        bars.push([x,y,z]);
       if (series === '30000' && mat === 'tr_ac' && Math.abs(z) > 6.35) boxes.push([x,y,z]);
       if (series === '30000' && mat === 'tr_ac' && Math.abs(Math.abs(x)-.596) < .003)
         folds.push([x,y,z]);
@@ -82,6 +124,7 @@ function profile(series, car, id) {
     },
     check(file) {
       const label = file + ' car' + car;
+      checkLids(label, series, centres, half, lids);
       const dark = [...wells.values()];
       // Distinguish a recessed panel from black marks on the surface. Count
       // each column independently on both shoulders, including the far cab.
@@ -197,6 +240,15 @@ function profile(series, car, id) {
       }
       if (series === '90000') {
         assert.equal(caps.size, car === 0 ? 2 : 0, label + ' white caps');
+        // Two rises per bar. At each bend, vertices on the transverse
+        // diameter of the tube remain at the centreline height.
+        for (const x of [-.83, -.55, .55, .83]) for (const end of [-1, 1]) {
+          const y = 4.0993-.238*(x/.94)**2;
+          for (const [z,h] of [[.087,.018],[.074,.031]]) {
+            assert(bars.some(([a,b,c]) => Math.max(Math.abs(a-x-.009), Math.abs(b-y-h),
+              Math.abs(c-centre-end*z)) < .003), label + ' bar at ' + [x,end*z,h]);
+          }
+        }
         for (const s of [-1, 1])
           bank(s, centre, -2.14, -.45, .647, .0385, Array(8).fill(4), x => 4.0993-.238*(x/.94)**2-.015);
       }
@@ -226,7 +278,8 @@ async function measure(path, id, candidate = false) {
       const id = name + '/' + material;
       const pos = part.getAttribute('POSITION');
       const localPoints = candidate ? new Float32Array(pos.getCount()*3) : null;
-      const point = [];
+      const colour = candidate && material.endsWith('_ac') ? part.getAttribute('COLOR_0') : null;
+      const point = [], rgba = [];
       for (let j = 0; j < pos.getCount(); j++) {
         const [x, y, z] = pos.getElement(j, point);
         const side = m[0]*x + m[4]*y + m[8]*z + m[12];
@@ -240,7 +293,8 @@ async function measure(path, id, candidate = false) {
           localPoints[j*3+1] = up;
           localPoints[j*3+2] = local;
         }
-        if (candidate && up > 3.42) profiles[i].point(side, up, local, material);
+        if (candidate && up > 3.42) profiles[i].point(side, up, local, material,
+          colour?.getElement(j, rgba)[0]);
         if (along < 3.6) peak[i] = Math.max(peak[i], up);
         if (material.endsWith('_roof') && along < 7 && Math.abs(side) < .01)
           skin[i] = Math.max(skin[i], up);
