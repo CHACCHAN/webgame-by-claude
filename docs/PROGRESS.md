@@ -5284,3 +5284,7 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - 69b04e39 を Blender 5.2.3 LTS・4スレッド・8サンプルで各6視点、24枚を撮り直した。v3.9.0の24枚とともに overview.py と sheets.py で出力。4枚の実写入りシートと写真なしの一覧を目視。50000型は追走と近接で横桟・軸・内縁の試作3と比較、RGBの絶対差は最大8/255。
 - Gitには自作の比較画像 docs/visuals/trains/09-tobu-roofs.jpg のみ。内部確認用は main の .devcontainer/data/review/tobu/tobu{30000,50000,80000,90000}-review.jpg。ゲーム内の描画、暗点の再検査とオーナーの確認はこれから。
+
+## 2026-12-28　Astra　東武80000系の蓋に出ていた暗点の再検査
+
+- 69b04e39のゲーム内表示をエドワーズ・夜明け・中・1920×1080・WebGL 2（SwiftShader）で再撮影。3両で141,831三角形、影専用の複製も同数、LEDの差0。fitdata/tobu/pinholes.py の判定で同じ7,482画素が0f739c84で29個、今回は0個。蓋を拡大して比較、線の外の暗点が消えている。別の画角・実GPU・走行中はこの検査に含まない。
