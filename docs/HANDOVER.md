@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 20:22 UTC 更新）
+### Astra の欄（12-27 20:23 UTC 更新）
 - **担当**: Astra、main v3.9.0（3efc3496）。Opus欄は統合前。既存devcontainer.json差分を保持。枝はastra/tobu-roofs（起点fcba702b）・astra/jr-roofs（428e5313）、各.claude/worktrees/の同名末尾。モデルは絵の承認待ち、mainには入れない。
 - **両枝**: tools/blender/parts/roof_sheet.py・fitdata/roofs/{game.cjs,loaded.cjs,README.md,views.json,motion.py,review.html,check-review.js,surface.cjs,keep_normals.py}、各枝のdocs/PROGRESS.md。写真とログはmainの.devcontainer/data/review/{tobu,jr-roofs}/（Git外）。
 - **東武**: tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}・frontend/public/models/trains/tobu*.glb・docs/visuals/trains/09-tobu-roofs.jpg。
@@ -86,7 +86,8 @@ docker compose ps -a
 - **蓋の縁**: 4e9b51afで追走と横35 mmは先頭車20本ずつ全列確認。副線の暗点は30000の留め具1列のみ。近接で30000・80000の各1本は端の照合に背景も入る。
 - **30000実写**: f6cea560、punches.pyで31607の写真51。留め具3個×2列は横間隔483.4〜487.5 mm。34断面で陰の半値幅26.9 mm、10断面で端からの距離46.6 mm（高さ4 mmと仮定）。 f2f73ef5で留め具と幅を合わせ、最高点と曲面を計算、90000は陰を稜線まで延長。
 - **80000**: 2e03aa37の長穴936個。guard80000.pyで83505の通風部と天板の比。実写0.611〜0.648／0.733〜0.826に対し0.645・0.757。視点移動35 mmでの40 mm平均の差はRMS14.01→5.30。panel-test.state、guard.png。9a1a5f7dの天板に漏れた陰を面単位で保持し6基6672三角形合格。切り口の点は残る。
-- **次の一手**: ultra-test.stateは3600 MiBで開始48秒にブラウザのみ上限到達・終了（WSL空き最少1544 MiB、db/api/web正常）。最高画質はJS事前ビルドと並列数削減を試す。先に80000の切り口の試作を配信。guard-pixels.cjsは63点中54、72点中52が切断面。geometry.cjsで1基1248三角形を検査。
+- **最高画質**: ultra-test.stateは3600 MiBの制限に達し48秒付近にタブ終了。WSL空き最少1544 MiB、db/api/web正常。ここから先のoom_killは開始1が基準。
+- **次の一手**: cfc59f8eの80000は切り口だけ天板と同仕上げ。旧GLBはcut-fail.logで0/624、guard-pixels.cjsで切り口と重なる暗点54/63と52/72。cut-bake.stateで変換・検査。両枝roofs/game.cjsに最高画質用のJS事前ビルド経路を用意。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
