@@ -10,7 +10,7 @@ const clientHeader = 'X-Touge-Client'
 const loginSeconds = 600
 const unauthenticated = 'Unauthenticated player.'
 
-function session(c: Ctx, db: Database) {
+export function session(c: Ctx, db: Database) {
   const token = getCookie(c, sessionCookie)
   if (!token) return null
   return db.playerSession.findFirst({

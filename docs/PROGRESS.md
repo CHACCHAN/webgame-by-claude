@@ -4870,3 +4870,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - サーバー側で事実から質問を組み立て、失敗時は別の候補を使う。後続車はクラクションのみ、先行車も進路をふさぐ時間を制限。`bun run llm:check` では設定名の存在だけを報告する。
 - 型検査と偽の応答による `tests/rival.test.ts` 5件48検査通過。未設定と不正入力は送信なし。実ゲートウェイは呼んでいない。
+
+## 2026-12-27　Astra　窓口と記録ファイルの読み書きを移植
+
+- 窓口用の指示を同梱の `resources/desk/rules.md` に分離。機器情報は許可した項目・範囲に限定し、報告には会員IDだけを記録。受付制限とチャットの課金上限はPostgreSQLに保持。書き込みは排他し、従来のJSONLと対応済み追記を使う。CLIは `bun run desk:reports`。
+- 型検査、空ディレクトリに対するCLIのJSON出力を確認。窓口のAPI、ローテーション、障害時の受付表示は次にテスト。
