@@ -1,4 +1,4 @@
-// Run from frontend: node ../tools/blender/fitdata/tobu/guard-pixels.cjs GAME_DIR [tobu80000.glb | tobu30000.glb]
+// Run from frontend: node ../tools/blender/fitdata/tobu/guard-pixels.cjs GAME_DIR [standard Tobu train GLB]
 // Which surface is beneath each isolated dark pixel? Geometry and camera
 // only. Grain, JPEG and postprocessing can move apparent edges.
 const { readFileSync } = require('node:fs');
@@ -11,8 +11,16 @@ const { MeshoptDecoder } = client('meshoptimizer');
 const three = import(resolve(dirname(client.resolve('three')), 'three.module.js'));
 const sharp = client('sharp');
 
-async function guard(path, compact) {
-  const centre = compact ? -4.16 : -1.82;
+// The leading cab, standard livery. Vertical coordinates are in metres.
+// lo and hi select the outer part of the opening away from the viewer.
+const wells = {
+  tobu30000: {top:4.039, drop:.158, width:.83, centre:-4.16, lo:.235, hi:.305, first:755, radius:.394},
+  tobu50000: {top:4.041, drop:.166, width:.90, centre:-1.72, lo:.235, hi:.305, first:570, radius:.382},
+  tobu80000: {top:4.056, drop:.261, width:.865, centre:-1.82, lo:.310, hi:.380, first:580},
+  tobu90000: {top:4.0993, drop:.238, width:.94, centre:-2.28, lo:.330, hi:.430, first:590, radius:.599},
+};
+
+async function guard(path, {centre, radius}) {
   const { Matrix4, Vector3 } = await three;
   await MeshoptDecoder.ready;
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.decoder': MeshoptDecoder});
@@ -31,16 +39,16 @@ async function guard(path, compact) {
         if (!pts.some(v => v.y > 3.80 && Math.abs(v.x)<.65 && Math.abs(v.z-centre)<.85)) continue;
         const range = k => Math.max(...pts.map(v => v[k]))-Math.min(...pts.map(v => v[k]));
         let label = part.getMaterial().getName();
-        if (compact && range('y')>.1 && pts.every(v => Math.abs(Math.hypot(v.x,v.z-centre)-.394)<.003)) {
-          label += '/wall';
-        }
+        const cylinder = r => pts.every(v => Math.abs(Math.hypot(v.x,v.z-centre)-r)<.003);
+        if (radius && range('y') > .04 && cylinder(radius)) label += '/wall';
+        if (radius === .382 && range('y') > .09 && cylinder(.366)) label += '/lower';
         // The 80000 well has a squarer top opening and a round foot.
-        if (!compact && range('y') > .09 && pts.every(v => v.y > 3.97
+        if (!radius && range('y') > .09 && pts.every(v => v.y > 3.97
           ? Math.abs((v.x**4+(v.z-centre)**4)**.25-.428) < .003
           : Math.abs(v.y-3.883) < .003 && Math.abs(Math.hypot(v.x,v.z-centre)-.424) < .003)) {
           label += '/wall';
         }
-        if (!compact && pts.every(v => Math.abs(v.y-4.056+.261*(v.x/.865)**2)<.006)) {
+        if (!radius && pts.every(v => Math.abs(v.y-4.056+.261*(v.x/.865)**2)<.006)) {
           if (range('z') < .001 && range('x') < .015) label += '/end';
           if (range('x') < .001 && range('z') > .04) label += '/side';
         }
@@ -82,18 +90,15 @@ async function inspect(base, camera, view, tris) {
   console.log(view, 'isolated, projected on fan', isolated, counts);
 }
 
-// The same regions as punches.py's "far outer" and guard80000.py's
-// "outer both", at actual pixel centres. Include the dark pixels too.
-async function wall(base, camera, view, tris, compact) {
+// Sample actual pixel centres for each well. Include the dark pixels too.
+async function wall(base, camera, view, tris, region) {
   const { Matrix4, Ray, Vector3 } = await three;
   const {data, info} = await sharp(base+'-'+view+'.jpg').removeAlpha().raw().toBuffer({resolveWithObject:true});
   assert.deepEqual([info.width, info.height, info.channels], [1920, 1080, 3]);
   const inv = new Matrix4().fromArray(camera.matrix).invert();
   const ray = new Ray(), hit = new Vector3(), deck = new Vector3();
   const groups = new Map();
-  const [top, drop, width, centre, lo, hi, first] = compact
-    ? [4.039, .158, .83, -4.16, .235, .305, 755]
-    : [4.056, .261, .865, -1.82, .310, .380, 580];
+  const {top, drop, width, centre, lo, hi, first} = region;
   for (let y = first; y < first+95; y++) for (let x = 900; x < 1020; x++) {
     const u = (x+.5)/960-1, v = 1-(y+.5)/540;
     ray.origin.set(u,v,-1).applyMatrix4(inv);
@@ -125,15 +130,15 @@ async function wall(base, camera, view, tris, compact) {
 (async () => {
   const model = process.argv[3] || 'public/models/trains/tobu80000.glb';
   const key = basename(model, '.glb');
-  assert(['tobu80000','tobu30000'].includes(key));
-  const compact = key === 'tobu30000';
+  const region = wells[key];
+  assert(region, 'Use the standard livery for a calibrated fan centre');
   const base = resolve(process.argv[2], key.slice(4), 'edwards-dawn');
   const {id, cameras} = JSON.parse(readFileSync(base+'.json'));
   assert.equal(id, key);
-  const tris = await guard(model, compact);
+  const tris = await guard(model, region);
   assert(tris.length > 2000);
   for (const view of ['chase','offset']) {
-    if (!compact) await inspect(base, cameras[view], view, tris);
-    await wall(base, cameras[view], view, tris, compact);
+    if (key === 'tobu80000') await inspect(base, cameras[view], view, tris);
+    await wall(base, cameras[view], view, tris, region);
   }
 })();
