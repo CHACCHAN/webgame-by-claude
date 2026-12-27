@@ -67,18 +67,17 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 13:08 UTC 更新）
+### Astra の欄（12-27 13:11 UTC 更新）
 - **いま**: Astra、v3.9.0（3efc3496）から astra/tobu-roofs（.claude/worktrees/tobu-roofs、起点 fcba702b）。Opus 欄は統合前。main の既存 devcontainer.json 差分は保持。
 - **押さえているもの**: 枝の tools/blender/{tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/,fitdata/roofs/{game.cjs,README.md}}、frontend/public/models/trains/tobu*.glb、docs/PROGRESS.md、main の .devcontainer/data/review/tobu/。
 - **環境**: 空き約4.4 GiB。今回限定の了承で tools/gate/run.sh の一時コピーを 共通1枠に変更。CPU 1150 / GPU 1600 MiBから撮影実測後に CPU 3000 / GPU 3900 MiB、余白1300 に引き上げ（/tmp/tobu-gate.sh、原本は不変）。
 - **確認**: Compose 新規起動 prepare=0、db/api/web healthy、web から api:8000 と localhost:5173 の /api/health とタイトル HTML 200、DB ok、3.9.0。 Blender 5.2.3 LTS、Playwright WebGL2 SwiftShader でタイトルと東武90000系ガレージを目視（main .devcontainer/data/review/tobu/）。実GPU未確認。
-- **改稿**: 94777cee・8ea2c080・abbdf40a〜cd372ccdで30000の縦リブ・十字と長穴、50000端板9/8/7段、80000の角穴、90000の4区画各8列を立体化。旧稿のゲーム夜明け16視点と比較ページ56通り、エラー0。保存先 main .devcontainer/data/review/tobu/cd372ccd/。撮影時コンテナ最大3909 MiB、WSL空き最小1967 MiB、swap空き0、OOM 0。
-- **再照合**: 82639f35、RailFile.jp の20両30面。写真は保存せず軸箱を基準に読み取り、台車間13.8 mを仮定。1〜2 pxで2〜4 cm変わる。c837bae2で30000全車の3基を+4.945/+0.295/−4.95 m。小箱は31612だけ、32612の接続箱を冷房器の外へ（位置は推定）。c2e44c2dで50050型だけ換気箱、51xxxだけ妻のカバー。80000系5.24 m、90000系の通風側を後ろへ、中心−0.98 m・長さ4.78 m。
-- **検査**: 55efcef1。12視点の再計算と20両の再現手順（fitdata/tobu/README.md）。90000系資料で測点RMS 4.44 px。旧稿全4系列で想定通りに装置の位置の違いを検出。Python24ファイル・Node構文確認。
+- **制作**: 元の形と写真は fitdata/tobu/README.md と ref/list.json。30000の縦リブ・十字の長穴、50000端板9/8/7段、80000の角穴、90000の4区画各8列を立体化。旧稿cd372ccdで実ゲーム16視点と比較ページ56通りを確認。撮影用コンテナ最大3909 MiB、WSL空き最小1967 MiB、swap空き0、OOM 0。
+- **再照合**: 82639f35〜55efcef1でRailFile.jpの20両30面（台車間13.8 mを仮定）、俯瞰等12視点。30000は3基と31612だけ小箱、32612の接続箱を冷房器の外へ。50050型だけ換気箱、51xxxだけ妻のカバー。80000は中央、90000は−0.98 m・通風側を後ろへ。
 - **Opusへ**: 90000連結部の淡い横縞は影の影響。94777cee、夜明けedwards中WebGL 2、views.jsonのjoint。main .devcontainer/data/review/tobu/probe/90000/ のPNGでx365〜799 y445〜505の輝度標準偏差（0〜255）通常1.88、game.keyShadow.map=0で0.59、屋根のnormalScale=0で1.79。実GPU未確認。描画側は未変更。
-- **再出力**: 57f910a9の7編成21両。check.py・geometry.cjsと電車5ファイル46件合格。旧版比で各編成の三角形最大約1.328倍、容量1.274倍未満、1両最大28材質。車体・灯具など屋根帯外で最大1.857 mmの差。前面・側面の既存法線の粒子は再生成。
+- **再出力**: 57f910a9→754c5701→8a85285aの7編成21両。a6ff0036で30000の端板の切欠き・留め具と点検蓋のくぼみを追加。check.py・geometry.cjsと電車5ファイル46件合格。各編成は旧版比最大で三角形約1.328倍・容量1.274倍未満。1両最大28材質。灯具等の屋根帯外は最大1.857 mmの差。既存法線の粒子は再生成。
 - **上面**: 101cec84・8d3ef01c・754c5701。50000・80000・90000系の保護網の内周に裏面、格子の縦横の高さが最大0.47 mm逆転。裏面を直し縦線を4 mm下げて5編成を再出力。geometry.cjsのroofScan.cjsで全車4 mm間隔（6048万点）の開口・裏面なし、格子の上面の差は最小3.498 mm。電車46件合格。
-- **次の一手**: 写真51で30000系の端板下の切欠きと点検蓋の取っ手を照合し、形・測定・検査に追加。未出力の2編成について旧稿を検出後に再生成して7編成全体を検査。
+- **次の一手**: 寄りの写真で30000の十字の中心と50000のファン径がまだ違う。fitdata/tobu/で機器の端を基準に装置内の形を再計算。独立に照合してから新旧の撮影、走行検査へ。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
