@@ -154,9 +154,9 @@ def _louvers_50000(mm, y, side, end):
     of each blade. The ends roll down into the sheet beside the opening.
     """
     for i in range(7):
-        x = side*(.503+i*.043)
+        x = side*(.538+i*.040)
         for bank in range(2):
-            a = end*(1.056+bank*.473)
+            a = end*(1.052+bank*.470)
             b = a+end*.434
             xx = [x+side*u for u in (-.018, .002)]
             D.ribbon(mm, METAL, y, xx, a+end*.010, b-end*.010, .003)
@@ -218,7 +218,7 @@ def _central_ac(mm, style):
     w, length, top, drop = CASES[style]
     # 51001 and 83505: two fans separated by a broad hatch. The 90000
     # presentation shows one opening and a solid cover on the other side.
-    fans, radius = {'50000': ((-1.47, 1.47), .355),
+    fans, radius = {'50000': ((-1.48, 1.48), .387),
                     '80000': ((-1.82, 1.82), .410),
                     '90000': ((1.30,), .604)}[style]
     xs, y = D.barrel(w, top-.009, drop)  # allow for the standing seam
@@ -246,7 +246,7 @@ def _central_ac(mm, style):
             h = base+.033 if style == '90000' else roof_y(u)+.066
             RN.cyl(mm, METAL, (u, h, z), (u, h, z+s*.008), .011, seg=8, caps=(False, True))
         # Flange at the end plate, plus the join of the two service panels.
-        seam = {'50000': .935, '80000': 1.10, '90000': .075}[style]
+        seam = {'50000': .990, '80000': 1.10, '90000': .075}[style]
         for at in (length-.185, seam):
             ze = s*at
             # The upstand shades the joint at low angles.
@@ -258,7 +258,7 @@ def _central_ac(mm, style):
                 RN.cyl(mm, METAL, (x, y(x)-.002, ze+.021), (x, y(x)+.014, ze+.021),
                        .010, seg=8, caps=(False, True))
         # Rolled lower edge on the service cover and its two catches.
-        catch = {'50000': .98, '80000': 1.16, '90000': .147}[style]
+        catch = {'50000': 1.035, '80000': 1.16, '90000': .147}[style]
         for at in (-catch, catch):
             x = s*(w-.022)
             xx = D.subspan(xs, *sorted((x-.022, x+.022)))

@@ -94,10 +94,12 @@ def air_conditioner(part, zc, slots):
     # The shadow line is an inset plinth. End sheets follow the car roof at their foot.
     D.shell(mm, METAL, lambda x: roof_y(x)+.046, xs[1:-1], z0+.035, z1-.035, roof_y(AC_HW)-.01)
     # One grille panel and one sealed access lid. Form the fan well in the skin.
-    fan_z = zc + slots*.642
+    # Opposing units in 30000note-51. See fitdata/tobu/openings.py.
+    seam = 1.215
+    fan_z = zc + slots*.790
     mid = xs[6:-6]
     D.ribbon(mm, AC, y, mid, z0, fan_z-mid[-1], 0)
-    D.fan(mm, (AC, METAL, DARK), y, xs, fan_z, .348, '30000')
+    D.fan(mm, (AC, METAL, DARK), y, xs, fan_z, .380, '30000')
     D.ribbon(mm, AC, y, mid, fan_z+mid[-1], z1, 0)
     for end in (z0, z1):
         _end_plate(mm, xs, y, zc, end)
@@ -119,10 +121,10 @@ def air_conditioner(part, zc, slots):
                 h = y(x)-.042-row*.019
                 D.strip(mm, DARK, [(x+s*.002, h+d, z(u-.007)) for d in (-.006, .006)],
                         [(x+s*.002, h+d, z(u+.007)) for d in (-.006, .006)], (0, h, zc))
-        for u in (.053, 1.073, 1.137, 2.655):
+        for u in (.053, seam-.032, seam+.032, 2.655):
             for h in (bottom+.045, y(x)-.023):
                 RN.cyl(mm, METAL, (x, h, z(u)), (x+s*.005, h, z(u)), .009, seg=6, caps=(False, True))
-        u = 1.105
+        u = seam
         D.strip(mm, METAL, [(x+s*.002, bottom, z(u+d)) for d in (-.005, .005)],
                 [(x+s*.002, y(x), z(u+d)) for d in (-.005, .005)], (0, bottom, zc))
         # The cover turns down over the cheek. The side has a thin highlight
@@ -136,23 +138,23 @@ def air_conditioner(part, zc, slots):
             a = .446+i*.060
             sections = [(j, j+1) for j in range(18)] if i < 2 else (
                 [(0, 4)] + [(j, j+1) for j in range(4, 13)] + [(13, 17), (17, 18)])
-            rows = [(1.390+j*.066+(j//6)*.008, 1.438+(k-1)*.066+((k-1)//6)*.008)
+            rows = [(1.514+j*.064+(j//6)*.008, 1.560+(k-1)*.064+((k-1)//6)*.008)
                     for j, k in sections]
             columns.append((a, a+.045, rows))
-        D.perforated(mm, (AC, METAL, DARK), y, xs[-7:], s, columns, 1.105, AC_LEN, z, .017)
+        D.perforated(mm, (AC, METAL, DARK), y, xs[-7:], s, columns, seam, AC_LEN, z, .017)
         # The two handles sit below the lid. Each bar bridges a narrow
         # recess towards its inboard edge. Keep the space below the bar open.
         D.perforated(mm, (AC, AC, METAL), y, xs[-7:], s,
-                     [(.530, .656, [(.473, .601)])], 0, 1.105, z, .028)
+                     [(.530, .656, [(.581, .709)])], 0, seam, z, .028)
         a, h = s*.568, y(.568)-.008
-        RN.beam(mm, AC, (a, h, z(.47)), (a, h, z(.604)), .009, .010, caps=False)
+        RN.beam(mm, AC, (a, h, z(.578)), (a, h, z(.712)), .009, .010, caps=False)
         # Upstand by the service flange. Three fasteners along each housing.
         xx = D.subspan(xs, *sorted((s*.714, s*.729)))
         D.ribbon(mm, METAL, y, xx, z0+.04, z1-.04, .003)
-        for a in (.2, 1.105, 2.51):
+        for a in (.2, seam, 2.51):
             RN.cyl(mm, AC, (s*.739, y(.739), z(a)), (s*.739, y(.739)+.012, z(a)), .011,
                    seg=6, caps=(False, True))
-    for u in (.026, 1.105, AC_LEN-.026):
+    for u in (.026, seam, AC_LEN-.026):
         D.ribbon(mm, METAL, y, xs, z(u-.009), z(u+.009), .006)
     return mm.tris
 

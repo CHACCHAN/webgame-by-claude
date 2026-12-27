@@ -11,7 +11,7 @@ module.exports = function roofScan(series, centres) {
   // Check the two directions of mesh on the inside of the circular guard.
   // At the rim the ends are supposed to bed into the metal. The 30000 has
   // a punched sheet instead of wires.
-  const radius = { 50000: .355, 80000: .410, 90000: .604 }[series];
+  const radius = { 50000: .387, 80000: .410, 90000: .604 }[series];
   const half = radius ? Math.floor(.60*radius*scale) : 0;
   const fans = radius ? centres.map(z => ({
     middle: Math.round((z-z0)*scale),
@@ -46,8 +46,6 @@ module.exports = function roofScan(series, centres) {
           }
           if (!wire || d > 0 || h < 3.90) continue;
           for (const fan of fans) {
-            // 51001 has a separate carrier below the centre wire.
-            if (series === '50000' && Math.abs(row - fan.middle) <= 4) continue;
             const j = row - fan.middle + half, offset = col - width/2 + half;
             if (j<0 || j>=2*half || offset<0 || offset>=2*half) continue;
             const index = j*2*half + offset;

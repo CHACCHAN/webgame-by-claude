@@ -51,8 +51,8 @@ function profile(series, car, id) {
   const half = { 30000: 1.370, 50000: 2.63, 80000: 2.62, 90000: 2.39 }[series];
   const ends = centres.flatMap(z => [z-half, z+half]);
   const posts = car === 1 ? [] : series === '80000' ? [7.38, 5.37] : series === '90000' ? [6.92, 3.62] : [];
-  const fans = series === '30000' ? centres.map((z, i) => z + (i === 2 ? -.642 : .642)) : {
-    50000: [centre-1.47, centre+1.47],
+  const fans = series === '30000' ? centres.map((z, i) => z + (i === 2 ? -.790 : .790)) : {
+    50000: [centre-1.48, centre+1.48],
     80000: [-1.820, 1.820],
     90000: [centre-1.30],
   }[series];
@@ -60,6 +60,7 @@ function profile(series, car, id) {
   const caps = new Set(), crests = new Set(), stations = [], tips = [], hubs = [], wells = new Map();
   const boxes = [];
   const folds = [], latches = [];
+  const rims = [];
   let scan;
   let blue = false;
   return {
@@ -74,6 +75,10 @@ function profile(series, car, id) {
         folds.push([x,y,z]);
       if (series === '30000' && mat === 'tg_dark' && y > 3.90)
         latches.push([x,y,z]);
+      if (series === '30000' && mat === 'tr_ac' && Math.abs(Math.abs(x)-.380) < .002 && y > 4.0)
+        rims.push([x,y,z]);
+      if (series === '50000' && mat === 'tg_dark' && Math.abs(x) < .003 && Math.abs(y-4.047) < .003)
+        rims.push([x,y,z]);
       if (series === '50000' && mat === 'tmr_ac' && z < -3.8 && Math.abs(x) < .003) boxes.push([x,y,z]);
       if (mat.endsWith('_ac') && Math.abs(x) < .015 && y > 4.01 && Math.abs(z) < 6.45)
         stations.push(z);
@@ -99,9 +104,6 @@ function profile(series, car, id) {
     },
     check(file) {
       const label = file + ' car' + car;
-      const gap = scan.check(label);
-      if (Number.isFinite(gap))
-        console.log(id, 'car' + car, 'guard top separation min (mm)', (gap*1000).toFixed(3));
       const dark = [...wells.values()];
       // Distinguish a recessed panel from black marks on the surface. Count
       // each column independently on both shoulders, including the far cab.
@@ -116,6 +118,12 @@ function profile(series, car, id) {
         assert(stations.some(u => Math.abs(u-z) < .003), label + ' AC end at ' + z);
       for (const z of fans)
         assert(hubs.some(u => Math.abs(u-z) < .003), label + ' fan hub at ' + z);
+      for (const z of fans) for (const s of [-1, 1]) {
+        if (series === '30000') assert(rims.some(([x,,t]) => s*x > 0 && Math.abs(t-z-.415) < .003),
+          label + ' punched cover at ' + z);
+        if (series === '50000') assert(rims.some(([,,t]) => Math.abs(t-z-s*.387) < .003),
+          label + ' aperture at ' + z);
+      }
       for (const z of posts) for (const end of [z-.274, z+.041])
         assert(tips.some(u => Math.abs(u-end) < .003), label + ' post at ' + z);
       if (series === '30000') {
@@ -140,7 +148,7 @@ function profile(series, car, id) {
           }
           for (const centre of centres) {
             const sign = centre > 4 ? -1 : 1;
-            for (const x of [.534,.652]) for (const u of [.478,.596]) {
+            for (const x of [.534,.652]) for (const u of [.586,.704]) {
               const y = 4.039-.158*(x/.83)**2-.028, z = centre+sign*(u-half);
               assert(latches.some(([a,b,c]) => Math.hypot(a-side*x, b-y, c-z) < .003),
                 label + ' service handle recess at ' + [side*x,z]);
@@ -148,7 +156,7 @@ function profile(series, car, id) {
           }
         }
         for (const z of centres) for (const s of [-1, 1])
-          bank(s, z, -1.26, 1.26, .4685, .060, [18,18,12,12], x => 4.039-.158*(x/.83)**2-.017);
+          bank(s, z, -1.31, 1.31, .4685, .060, [18,18,12,12], x => 4.039-.158*(x/.83)**2-.017);
       }
       if (series === '50000') {
         const vent = car === 1 ? -4.48 : -4.73;
@@ -191,6 +199,9 @@ function profile(series, car, id) {
         for (const s of [-1, 1])
           bank(s, centre, -2.14, -.45, .647, .0385, Array(8).fill(4), x => 4.0993-.238*(x/.94)**2-.015);
       }
+      const gap = scan.check(label);
+      if (Number.isFinite(gap))
+        console.log(id, 'car' + car, 'guard top separation min (mm)', (gap*1000).toFixed(3));
     },
   };
 }

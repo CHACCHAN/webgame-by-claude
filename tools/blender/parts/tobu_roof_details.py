@@ -282,11 +282,21 @@ def fan(mm, mats, y, xs, z, radius, style):
             # Use a point below that plane to keep the bevel facing up.
             strip(mm, mat, prev, cur, (0, 0, z))
             prev = cur
-    bottom = ring(well, 0, True)
-    # A well's inside faces point to the shaft, not out of the cabinet.
-    for i, (a, b) in enumerate(zip(prev, prev[1:])):
-        mm.face([mm.v(v) for v in (a, b, bottom[i+1], bottom[i])], AC,
-                ref=(2*a[0], floor, z+2*(a[2]-z)))
+    def lining(upper, lower):
+        # The inside faces point to the shaft.
+        for i, (a, b) in enumerate(zip(upper, upper[1:])):
+            mm.face([mm.v(v) for v in (a, b, lower[i+1], lower[i])], AC,
+                    ref=(2*a[0], floor, z+2*(a[2]-z)))
+
+    if style == '50000':
+        # Silver shoulder inside the cylindrical throat below the mesh.
+        # Its drop and the width of the returned lip are estimates.
+        outer = [(x, y(0)-.059, t) for x, _, t in prev]
+        lining(prev, outer)
+        well -= .016
+        prev = [(x, y(0)-.069, t) for x, _, t in ring(well, 0)]
+        strip(mm, AC, outer, prev, (0, 0, z))
+    lining(prev, ring(well, 0, True))
     RN.disc(mm, DARK, (0, floor, z), (0, 1, 0), max(well, radius), seg=64)
     for k in range(7):
         angle = 2*math.pi*k/7
@@ -308,7 +318,7 @@ def fan(mm, mats, y, xs, z, radius, style):
     # sits under the finer grille with a plate in the middle and two fixings.
     if style == '50000':
         h = y(0)-.042
-        RN.box(mm, METAL, -radius, radius, h-.02, h, z-.014, z+.014)
+        RN.box(mm, 'tu_light', -radius, radius, h-.02, h, z-.014, z+.014)
         for x in (-.225, 0., .225):
             RN.box(mm, AC, x-.014, x+.014, h, h+.007, z-.018, z+.018, skip=('-y',))
     nx, nz = (15, 15) if style == '50000' else (20, 16)
