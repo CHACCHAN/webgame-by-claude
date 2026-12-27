@@ -5158,3 +5158,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - `tools/blender/fitdata/jr-roofs/` の `cameras.py` と `openings.py`。写真6視点の基準点のずれは4.91〜9.23 px。E231系0番台・209系に1つ、E233系に2つの打抜きの位置と径を推定した。写真はGit外。
 - 肩の高さの仮定を±25 mm動かしたときの開口の中心差は3 cm以内。リブは各27本と数えた。E233系は車体と装置を基準にした間隔が約9 mm異なる。E231系3000番台の引きの写真は装置の位置が0番台側面と約60 cm合わない。別編成の一致や高さの実測は未確認。GLBは未変更。
+
+## 2026-12-27　Astra　JRの撮影と上面検査の準備
+
+- `fitdata/jr-roofs/render.py` に先頭台車の後方15 m・高さ7.5 m、装置近接、妻面、既存のroof、写真の2視点を用意。手前に写る車端に合わせてカメラの方向を変えた。比較画像は作成前。
+- `fitdata/roofs/surface.cjs` は東武の枝と同じファイル。4 mm間隔の真上からの検査で平らな板は合格、欠落と反転は検出。双方向に使う頂点比較は2 mm差を許容し3.6 mm差を検出。JR屋根の実ファイル検査はこれから。

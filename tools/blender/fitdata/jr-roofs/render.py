@@ -1,0 +1,75 @@
+"""Blender -t 4 -b -P render.py -- BLENDER_SOURCE_DIR SERIES OUTPUT_DIR [samples] [view ...]
+Camera sign and translation follow the side photographs. The close-up uses
+the hood's own frame in each revision, the other views are fixed on the car.
+"""
+import json
+import runpy
+import sys
+from pathlib import Path
+
+import bpy
+from mathutils import Matrix
+
+src, series, out, *opts = sys.argv[sys.argv.index('--') + 1:]
+sys.argv = ['blender', '--']
+sys.dont_write_bytecode = True
+train = runpy.run_path(str(Path(src) / (series+'.py')))
+import showcase as S
+import train_kit as K
+
+S.scene()
+sc = bpy.context.scene
+sc.render.threads_mode = 'FIXED'
+sc.render.threads = 4
+sc.cycles.max_bounces = 3
+sc.cycles.use_adaptive_sampling = False
+samples = int(opts[0]) if opts else 8
+dest = Path(out) / series
+dest.mkdir(parents=True, exist_ok=True)
+views = {
+    'hood': None,
+    'reference': None,
+    'roof': train.get('VIEWS_E231', {}).get('roof', S.VIEWS['roof']),
+    'chase': ((0, 7.5, train['BOGIE_Z']-15), (0, 3.68, 1.), 30),
+    'detail': ((3.3, 6.35, 3.7), (0, 3.77, -.34), 42),
+    'joint': ((3.2, 6.2, -10.9), (0, 3.6, -10), 43),
+}
+cameras = json.loads(Path(__file__).with_name('cameras.json').read_text())
+moved = hasattr(train['RF'], 'roof_set')
+for key in opts[1:] or views:
+    path = str(dest / (key+'.png'))
+    cam = sc.camera
+    cam.data.shift_x = cam.data.shift_y = 0
+    if views[key] is None:
+        close = key == 'hood'
+        camera = cameras[series+'-hood' if close else series]
+        if close:
+            anchor = {'e231': -.46, 'jr209': -.40, 'e233': -.81}[series] if moved else 0.
+            flip = series != 'e233'
+        else:
+            # E233 reference: car1 from behind. 209: cab facing away (car2).
+            anchor = {'e231': 0., 'jr209': -40., 'e233': -20.}[series]
+            flip = series == 'e233'
+        eye = camera['eye'].copy()
+        r = Matrix(camera['axes'])
+        if flip:
+            eye[0], eye[2] = -eye[0], -eye[2]
+            r = r @ Matrix.Diagonal((-1., 1., -1.))
+        eye[2] += anchor
+        cam.location = K.B(*eye)
+        cam.rotation_euler = Matrix([K.B(*v) for v in (r[0], -r[1], -r[2])]).transposed().to_euler()
+        cam.data.sensor_fit = 'HORIZONTAL'
+        cam.data.lens = camera['f']*cam.data.sensor_width/camera['size'][0]
+        sc.render.resolution_x, sc.render.resolution_y = camera['size']
+        if close and series == 'e233':
+            # Use the native pixels of the 900 x 572 crop, centred at (1005,366).
+            sc.render.resolution_x, sc.render.resolution_y = 900, 572
+            cam.data.lens *= 3000/900
+            cam.data.shift_x, cam.data.shift_y = -495/900, 634/900
+        sc.render.filepath = path
+        sc.cycles.samples = samples
+        S.light_from(eye, (0, 3.7, anchor), 35)
+        bpy.ops.render.render(write_still=True)
+    else:
+        cam.data.sensor_fit = 'AUTO'
+        S.render(views[key], path, size=(1920, 1080) if key == 'chase' else (1280, 720), samples=samples)
