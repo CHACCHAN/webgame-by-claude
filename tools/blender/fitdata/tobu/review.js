@@ -2,6 +2,7 @@
 const gallery = {
   title: '東武4系列の屋根',
   prefix: 'tobu',
+  quality: true,
   labels: { 30000: '30000系', 50000: '50000系', 80000: '80000系', 90000: '90000系' },
   extras: { 'pinholes.png': '点検蓋の暗点', 'seams.png': '継ぎ目の拡大', 'guard.png': '80000系の通風部' },
   notes: {

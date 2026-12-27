@@ -152,6 +152,23 @@ RMSも5.23→8.26 pxと逆に広がる。外に回り込む4点のRMSは3.00・3
 中心からの距離370・345・325・300・280・255・230・180・100 mmの段付きに変更する。
 この推定と同じ測定30点との差はRMS 10.5 mm、最大22 mm。ほかの区画、車号は同じと仮定。
 
+### 30000系のファン内壁
+
+標準編成の追走時に手前のファンを調べる。時間帯・カメラ・描画バッファは上記写真の撮影条件と異なる。
+画面上の面積を直接比べると角度の影響を受けるので、中央から左右55〜191 mm、奥235〜305 mmの範囲を
+2 mm間隔で画像に投影し、同じ横位置で奥420〜472 mmの天板との平均輝度比を取る。
+31607の写真51の2か所では0.421・0.441。照明や処理の違いがあるため、比率は色や材質を確定する値ではない。
+
+```bash
+python3 -B "$P/punches.py" "$D/30000note-51.jpg" --game "$D/game-medium" "$D/game-ultra"
+for q in medium ultra; do
+  node "$P/guard-pixels.cjs" "$D/game-$q" public/models/trains/tobu30000.glb
+done
+```
+
+`guard-pixels.cjs` は手前のファンの同じ領域に投影される圧縮後の三角形を調べる。
+穴の内周面だけを `/wall` として分ける。JPEG圧縮や画面効果を含むため、各面の輝度は近似値。
+
 ### 30000系の点検蓋の留め具と折返し
 
 同じ写真51の手前の装置には、中央寄りと端部の継ぎ目にそれぞれ明るい3点が並んでいる。
@@ -379,7 +396,16 @@ for state in game-base game-final; do
   done
 done
 
-# 候補の走行と急曲線。スクリプトが隔離した開発サーバーを起動する
+# 同じ候補の画質を比較。どちらも同じ事前ビルドで、ゲーム用と同じモデルを使う
+bun ../tools/blender/fitdata/roofs/bundle.ts "$D/bundle"
+export ROOF_BUNDLE="$D/bundle"
+for q in medium ultra; do
+  for n in 30000 50000 80000 90000; do
+    QUALITY="$q" node ../tools/blender/fitdata/roofs/game.cjs "$D/game-$q" --stills "tobu$n" || exit 1
+  done
+done
+
+# 候補の走行と急曲線。画質は中、同じ事前ビルドで撮る
 for n in 30000 50000 80000 90000; do
   SWIFTSHADER=1 node ../tools/blender/fitdata/roofs/game.cjs "$D/motion" "tobu$n" || exit 1
 done
@@ -393,13 +419,14 @@ python3 -B ../tools/blender/fitdata/roofs/motion.py "$D/motion" tobu30000 tobu50
 同じ角度で比較できる。「実車と照合」では50000は50050型を含む6視点、80000は4視点、その他は各3視点を写真と重ねる。左に実車、右に改修案を表示する。
 照合用の画像はシートと同時に `$D/aligned` に保存する。画角に合わせて切り出し、表示寸法をそろえた。写真とモデルは車号や撮影条件が異なる。
 「ゲーム内で比較」では30000系と50000系の編成を切り替えられる。「左へ35 mm」は候補の追走視点の微小な移動を比べる。
+「中画質と最高画質」は各系列の標準編成だけを使う。どの視点でも左右を同じ位置に固定する。「左へ35 mm」では左右とも移動後。
 「走行と急曲線」では霧降湖での実ゲームの追走、車体基準の固定視点での10枚、急曲線へ再配置したときの連結部を表示する。
 ページ上部から実車写真との比較シート、ゲーム内の4系列の一覧、各系列の走行シートを開く。写真入りのファイルは外部へ公開しない。
 
 ブラウザ検査には、隔離したローカル環境で出力先の `review.html` を開き、
 `playwright-cli run-code --filename=../tools/blender/fitdata/roofs/check-review.js` を実行する。
 横幅1366 pxと390 pxで、形式ごとの画像寸法・編成・比較スライダー・走行のコマ送り・各シートへのリンクを検査する。
-成功時は `views` が208、`errors` が空になる。
+成功時は `views` が240、`errors` が空になる。
 
 ### 実ゲームでの編成の確認
 

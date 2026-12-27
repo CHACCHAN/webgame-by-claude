@@ -26,6 +26,7 @@ async page => {
     game: ['chase', 'offset', 'detail', 'joint'],
     motion: ['road', ...Array.from({length: 10}, (_,i) => 'frame'+i), 'curve'],
   };
+  if (!jr) modes.quality = modes.game;
   const el = id => page.locator('#'+id);
   let views = 0;
 
@@ -130,6 +131,13 @@ async page => {
               const base = view === 'offset' ? 'game-final'+frame+'chase.jpg' : 'game-base'+frame+view+'.jpg';
               if (name !== 'game-final'+frame+view+'.jpg' || prev !== base) throw Error('Livery '+name);
             }
+            if (mode === 'quality') {
+              const frame = '/'+line+'/edwards-dawn-'+view+'.jpg';
+              if (name !== 'game-ultra'+frame || prev !== 'game-medium'+frame)
+                throw Error('Quality '+name);
+              const tags = await el('stage').locator('span').allTextContents();
+              if (tags.join('/') !== '中画質/最高画質') throw Error('Quality labels '+tags);
+            }
             if (mode === 'motion' && name !== 'motion/'+prefix+line+'-'+view.replace(/^frame/,'')+'.png')
               throw Error('Motion '+name);
             views++;
@@ -138,7 +146,7 @@ async page => {
       }
     }
   }
-  if (views !== (jr ? 226 : 208)) throw Error('Unexpected count '+views);
+  if (views !== (jr ? 226 : 240)) throw Error('Unexpected count '+views);
   if (errors.length) throw Error(errors.join(' '));
   return {views, errors};
 }
