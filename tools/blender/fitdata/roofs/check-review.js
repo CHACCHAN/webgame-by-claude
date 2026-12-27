@@ -65,6 +65,52 @@ async page => {
       throw Error('Slider position');
   }
 
+  async function checkZoom() {
+    const stage = el('stage'), slider = page.getByRole('slider');
+    await select('mode', 'model');
+    await select('view', 'chase');
+    await slider.fill('50');
+    const layer = async factor => {
+      const box = await stage.evaluate(stage => {
+        const [a,b] = [...stage.querySelectorAll('img')].map(i => i.getBoundingClientRect());
+        const outer = stage.getBoundingClientRect();
+        const difference = Math.max(...['x','y','width','height'].map(k => Math.abs(a[k]-b[k])));
+        return {width:b.width, fit:outer.width, difference,
+          dx:b.x+b.width/2-outer.x-outer.width/2, dy:b.y+b.height/2-outer.y-outer.height/2};
+      });
+      if (box.difference > .05 || Math.abs(box.width - (factor ? factor*1920 : box.fit)) > .1)
+        throw Error('Zoom mismatch '+JSON.stringify(box));
+      return box;
+    };
+    await select('zoom', '1');
+    await layer(1);
+    await select('zoom', '2');
+    await layer(2);
+    await stage.scrollIntoViewIfNeeded();
+    const {x, y, width, height} = await stage.boundingBox();
+    const drag = async (x0, dx, dy) => {
+      await page.mouse.move(x0, y+height/2);
+      await page.mouse.down();
+      await page.mouse.move(x0+dx, y+height/2+dy, {steps: 6});
+      await page.mouse.up();
+    };
+    await drag(x+width*.23, 42, -23);
+    const moved = await layer(2);
+    if (Math.abs(moved.dx-42)>1 || Math.abs(moved.dy+23)>1 || await slider.inputValue() !== '50')
+      throw Error('Pan '+JSON.stringify(moved));
+    await drag(x+width/2, 65, 0);
+    if (Number(await slider.inputValue()) <= 50 || Math.abs((await layer(2)).dx-42)>1)
+      throw Error('Divider drag after zoom');
+    await stage.focus();
+    await stage.press('Home');
+    await stage.press('ArrowRight');
+    if (Math.abs((await layer(2)).dx+48)>1) throw Error('Pan keys');
+    await slider.fill('50');
+    await select('zoom', '0');
+    const reset = await layer(0);
+    if (Math.abs(reset.dx)+Math.abs(reset.dy)>.1) throw Error('Fit after zoom');
+  }
+
   async function checkStep(view) {
     const prev = el('prev'), next = el('next');
     if (!await prev.isVisible() || !await next.isVisible()) throw Error('Missing step button');
@@ -93,6 +139,7 @@ async page => {
 
   for (const width of [1366, 390]) {
     await page.setViewportSize({width, height: width === 390 ? 844 : 960});
+    await checkZoom();
     for (const file of jr ? ['casings-review.jpg','keiyo-review.jpg'] : ['pinholes.png','seams.png','guard.png']) {
       await checkLink(page.locator('a[href="'+file+'"]'), file);
     }
