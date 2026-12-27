@@ -3,14 +3,24 @@ async page => {
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   page.on('requestfailed', r => errors.push(r.url()));
-  const photos = {
+  const jr = (await page.title()).startsWith('JR');
+  const prefix = jr ? '' : 'tobu';
+  const photos = jr ? {
+    e231: ['hood', 'reference', 'e231-sobu/casing'],
+    e233: ['hood', 'reference', 'e233-saikyo/casing', 'e233-keiyo/keiyo'],
+    jr209: ['hood', 'reference'],
+  } : {
     30000: ['reference', 'cooler', 'overhead'],
     50000: ['reference', 'cooler', 'overhead'],
     80000: ['reference', 'deck', 'canal'],
     90000: ['reference', 'wide', 'narrow'],
   };
+  const variants = {
+    30000: ['isesaki'], 50000: ['isesaki','tj'],
+    e231: ['joban','sobu','tozai','kinkou'], e233: ['keihin','keiyo','saikyo'], jr209: ['nambu'],
+  };
   const modes = {
-    model: ['detail', 'roof', 'chase'],
+    model: jr ? ['detail', 'roof', 'chase', 'joint'] : ['detail', 'roof', 'chase'],
     photo: null,
     game: ['chase', 'offset', 'detail', 'joint'],
     motion: ['road', ...Array.from({length: 10}, (_,i) => 'frame'+i), 'curve'],
@@ -67,29 +77,38 @@ async page => {
     }
   }
 
+  const decoded = new Set();
+  async function checkLink(link, file) {
+    if (await link.getAttribute('href') !== file) throw Error('Expected '+file);
+    if (decoded.has(file)) return;
+    await link.evaluate(async a => {
+      const img = new Image();
+      img.src = a.href;
+      await img.decode();
+    });
+    decoded.add(file);
+  }
+
   for (const width of [1366, 390]) {
     await page.setViewportSize({width, height: width === 390 ? 844 : 960});
+    for (const file of jr ? ['casings-review.jpg','keiyo-review.jpg'] : ['pinholes.png']) {
+      await checkLink(page.locator('a[href="'+file+'"]'), file);
+    }
     for (const [id, photoKeys] of Object.entries(photos)) {
-      await page.getByRole('button', {name: id+'系', exact: true}).click();
+      const series = id.replace(/^jr/,'').toUpperCase()+'系';
+      await page.getByRole('button', {name: series, exact: true}).click();
       await ready();
-      const links = {'sheet': 'tobu'+id+'-review.jpg', 'motionSheet': 'tobu'+id+'-motion.jpg',
-                     'gameIndex': 'game-comparison.jpg'};
-      for (const [name, file] of Object.entries(links)) {
-        if (await el(name).getAttribute('href') !== file) throw Error('Expected '+file);
-        await el(name).evaluate(async a => {
-          const img = new Image();
-          img.src = a.href;
-          await img.decode();
-        });
-      }
+      await checkLink(el('sheet'), prefix+id+'-review.jpg');
+      await checkLink(el('gameIndex'), 'game-comparison.jpg');
       for (const [mode, keys] of Object.entries(modes)) {
         await select('mode', mode);
         const lines = [id];
-        if (mode === 'game' && ['30000','50000'].includes(id)) lines.push(id+'-isesaki');
-        if (mode === 'game' && id === '50000') lines.push(id+'-tj');
+        if (mode === 'game') for (const code of variants[id] || []) lines.push(id+'-'+code);
+        if (mode === 'motion' && id === 'e233') lines.push('e233-keiyo');
         if ((await el('line').isVisible()) !== (lines.length > 1)) throw Error('Livery selector');
         for (const line of lines) {
           if (lines.length > 1) await select('line', line);
+          if (mode === 'motion') await checkLink(el('motionSheet'), prefix+line+'-motion.jpg');
           for (const view of keys || photoKeys) {
             const {pair, w, h} = await select('view', view);
             const size = mode === 'model' && view !== 'chase' ? 1280 : 1920;
@@ -99,17 +118,26 @@ async page => {
             if (pair) await checkSplit();
             else await checkStep(view);
             const name = await el('after').getAttribute('src');
-            if (mode === 'photo' && (name !== 'aligned/'+id+'/'+view+'-model.png' ||
-                await el('before').getAttribute('src') !== 'aligned/'+id+'/'+view+'-photo.jpg'))
-              throw Error('Photo layers '+name);
-            if (mode === 'game' && !name.startsWith('game-final/'+line+'/')) throw Error('Livery '+name);
+            const path = view.includes('/') ? view : id+'/'+view;
+            const prev = await el('before').getAttribute('src');
+            if (mode === 'photo' && (name !== 'aligned/'+path+'-model.png' ||
+                prev !== 'aligned/'+path+'-photo.jpg')) throw Error('Photo layers '+name);
+            if (mode === 'model' && (name !== 'after/'+path+'.png' || prev !== 'before/'+path+'.png'))
+              throw Error('Model '+name);
+            if (mode === 'game') {
+              const frame = '/'+line+'/edwards-dawn-';
+              const base = view === 'offset' ? 'game-final'+frame+'chase.jpg' : 'game-base'+frame+view+'.jpg';
+              if (name !== 'game-final'+frame+view+'.jpg' || prev !== base) throw Error('Livery '+name);
+            }
+            if (mode === 'motion' && name !== 'motion/'+prefix+line+'-'+view.replace(/^frame/,'')+'.png')
+              throw Error('Motion '+name);
             views++;
           }
         }
       }
     }
   }
-  if (views !== 200) throw Error('Expected 200 views');
+  if (views !== (jr ? 226 : 200)) throw Error('Unexpected count '+views);
   if (errors.length) throw Error(errors.join(' '));
   return {views, errors};
 }

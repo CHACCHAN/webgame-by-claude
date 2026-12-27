@@ -228,13 +228,13 @@ done
 for n in 30000 50000 80000 90000; do
   SWIFTSHADER=1 node ../tools/blender/fitdata/roofs/game.cjs "$D/motion" "tobu$n" || exit 1
 done
-cp ../tools/blender/fitdata/tobu/review.html "$D/"
+cp ../tools/blender/fitdata/{roofs/review.html,tobu/review.js} "$D/"
 # models でゲーム画面だけの比較一覧と各形式の走行シートを生成
 python3 -B ../tools/blender/fitdata/tobu/overview.py "$D" "$D/game-comparison.jpg" --game
 python3 -B ../tools/blender/fitdata/roofs/motion.py "$D/motion" tobu30000 tobu50000 tobu80000 tobu90000
 ```
 
-出力先で `review.html` をブラウザで開く。サーバーは不要。系列を選び、「新旧のモデル」で境界線を動かすと
+下の手順で `pinholes.png` も作った後、出力先で `review.html` をブラウザで開く。サーバーは不要。系列を選び、「新旧のモデル」で境界線を動かすと
 同じ角度で比較できる。「実車と照合」では各系列3視点ずつを写真と重ねる。左に実車、右に改修案を表示する。
 照合用の画像はシートと同時に `$D/aligned` に保存する。画角に合わせて切り出し、表示寸法をそろえた。写真とモデルは車号や撮影条件が異なる。
 「ゲーム内で比較」では30000系と50000系の編成を切り替えられる。「左へ35 mm」は候補の追走視点の微小な移動を比べる。
@@ -242,7 +242,7 @@ python3 -B ../tools/blender/fitdata/roofs/motion.py "$D/motion" tobu30000 tobu50
 ページ上部から実車写真との比較シート、ゲーム内の4系列の一覧、各系列の走行シートを開く。写真入りのファイルは外部へ公開しない。
 
 ブラウザ検査には、隔離したローカル環境で出力先の `review.html` を開き、
-`playwright-cli run-code --filename=../tools/blender/fitdata/tobu/check-review.js` を実行する。
+`playwright-cli run-code --filename=../tools/blender/fitdata/roofs/check-review.js` を実行する。
 横幅1366 pxと390 pxで、形式ごとの画像寸法・編成・比較スライダー・走行のコマ送り・各シートへのリンクを検査する。
 成功時は `views` が200、`errors` が空になる。
 
