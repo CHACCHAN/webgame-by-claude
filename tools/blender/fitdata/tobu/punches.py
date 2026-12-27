@@ -19,12 +19,60 @@ def measure(photo):
         light = np.asarray(im.convert('L'), dtype=float)
     cam = close('30000', estimate)
 
-    def mm(x, y):
+    def mm(x, y, lift=0.):
         pts = np.array([x, y]).T*.625  # camera solved at 750 x 1000
         p = plane(cam, pts, 4.039)
         for _ in range(12):
-            p = plane(cam, pts, 4.039-.158*(p[:, 0:1]/.83)**2)
+            p = plane(cam, pts, 4.039+lift-.158*(p[:, 0:1]/.83)**2)
         return p*1000
+
+    # Nearest joint on the intact lid and the rolled end plate. The
+    # bright spots lie on the metal just beside the seam, not in its
+    # shadow. Take the lateral pitch relative to each middle fastener.
+    for row in [[(384, 1006), (612, 970), (845, 992)],
+                [(251, 1315), (515, 1270), (785, 1293)]]:
+        loc = mm(*np.array(row).T)
+        print('fasteners lateral pitch (mm)', np.diff(loc[:, 0]).round(2))
+
+    # Estimate apparent full width at half depth across the nearest
+    # crease. Stay between the specular highlights of the fasteners.
+    # Interpolate the 50% crossings on each side of the trough.
+    widths = []
+    for u in [*range(520, 581, 5), *range(640, 741, 5)]:
+        rows = np.arange(947, 997)
+        a = light[rows, u-1:u+2].mean(1)
+        m = int(a.argmin())
+        if m < 12 or m > len(a)-13:
+            raise ValueError('crease outside search range')
+        cuts = []
+        for s in (-1, 1):
+            side = a[m+s*np.arange(13)]
+            level = (a[m]+np.median(side[9:]))/2
+            j = int(np.flatnonzero(side > level)[0])
+            t = (level-side[j-1])/(side[j]-side[j-1])
+            cuts.append(rows[m]+s*(j-1+t))
+        ends = mm(np.array([u, u]), np.array(cuts))
+        widths.append(ends[1, 1]-ends[0, 1])
+    print('seam shadow (mm), n, p10 / p50 / p90', len(widths), np.quantile(widths, [.1, .5, .9]).round(2))
+
+    # Nearest end plate. On each of the left-hand sunlit strips
+    # locate the trough, then the greatest sustained drop to the end.
+    gaps = []
+    raised = []
+    for u, y in [(230, 1314), (268, 1300), (296, 1294), (324, 1288),
+                 (352, 1282), (394, 1275), (420, 1271), (449, 1267),
+                 (480, 1264), (498, 1263)]:
+        rows = np.arange(y-8, y+31)
+        a = light[rows, u-2:u+3].mean(1)
+        centre = int(np.argmin(a[:16]))
+        sample = np.arange(centre+10, centre+21)
+        edge = sample[np.argmax(a[sample-2]-a[sample+2])]
+        recent = mm(np.array([u, u]), rows[[centre, edge]])
+        gaps.append(recent[1, 1]-recent[0, 1])
+        high = mm(np.array([u]), rows[[centre]], .004)
+        raised.append(recent[1, 1]-high[0, 1])
+    print('end return (mm)', np.round(gaps, 1), 'median', round(float(np.median(gaps)), 1))
+    print('return with +4 mm crease (mm)', np.round(raised, 1), 'median', round(float(np.median(raised)), 1))
 
     # Parallel to the centre bar. On the left, count the peaks above
     # their neighbours 3 px away. The last slot is bounded by the skin.
