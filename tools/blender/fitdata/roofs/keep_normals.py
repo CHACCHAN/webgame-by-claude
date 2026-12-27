@@ -8,6 +8,7 @@ This is specific to the image-first, meshopt layout of our train exporter.
 import argparse
 import json
 import struct
+import subprocess
 from pathlib import Path
 
 
@@ -41,8 +42,6 @@ def restore(old, candidate):
     doc, pictures, meshes = unpack(candidate)
     assert pictures.keys() == source.keys()
     changed = {name for name, value in pictures.items() if source[name] != value}
-    if not changed:
-        return candidate
     if not all(name.endswith(('_side_nrm', '_face_nrm')) for name in changed):
         raise ValueError(f'unexpected texture differences: {sorted(changed)}')
 
@@ -63,7 +62,13 @@ def restore(old, candidate):
         part['byteOffset'] += len(prefix)-prior
     n = len(prefix)+len(meshes)
     doc['buffers'][0]['byteLength'] = n
-    desc = json.dumps(doc, separators=(',', ':'), ensure_ascii=False).encode()
+    # train-files.ts recreates the entire GLB byte for byte, JSON included.
+    # Use the same serialiser as glTF-Transform: e.g. Python's e-08 and
+    # JavaScript's e-8 have equal values but different byte lengths.
+    desc = subprocess.check_output([
+        'node', '-e', "process.stdout.write(JSON.stringify(JSON.parse(require('node:fs').readFileSync(0,'utf8'))))",
+    ], input=json.dumps(doc, allow_nan=False).encode())
+    assert json.loads(desc) == doc
     desc = desc.ljust(align(len(desc), 4), b' ')
     header = struct.pack('<4sIII4s', b'glTF', 2, 28+len(desc)+n, len(desc), b'JSON')
     result = header+desc+struct.pack('<I4s', n, b'BIN\0')+prefix+meshes
