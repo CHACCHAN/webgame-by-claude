@@ -460,7 +460,11 @@ def fan(mm, mats, y, xs, z, radius, style):
 
     well = radius+.014 if punched else radius-.005
     if punched:
-        _punched_cover(mm, AC, METAL, y, xs[margin:-margin], z, radius, style)
+        # On the 80000 continue the light sheet down the 4 mm cuts.
+        # The other hardware finish gets folded into dark running gear
+        # and left isolated black pixels on the bright guard in chase.
+        edge_finish = AC if style == '80000' else METAL
+        _punched_cover(mm, AC, edge_finish, y, xs[margin:-margin], z, radius, style)
         prev = ring(well, -.004)
     else:
         prev = [(x, y(x), z+u) for x, u in edge+[edge[0]]]

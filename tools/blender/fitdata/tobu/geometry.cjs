@@ -111,17 +111,27 @@ function punchedCover(scan, fans, label, modern) {
 function punchedFinish(xyz, faces, colour, fans) {
   const rgba = [];
   for (const z of fans) {
-    let webs = 0, plate = 0, missing = 0, bleed = 0;
+    let webs = 0, plate = 0, missing = 0, bleed = 0, ends = 0, sides = 0;
     for (let i = 0; i < faces.length; i += 3) {
       const k = 3*faces[i];
       if (Math.abs(xyz[k]) > .40 || Math.abs(xyz[k+2]-z) > .50) continue;
       const ids = [faces[i], faces[i+1], faces[i+2]];
-      if (ids.some(j => Math.abs(xyz[3*j]) > .40 ||
-          Math.abs(xyz[3*j+1]-(4.056-.261*(xyz[3*j]/.865)**2)) > .0018)) continue;
+      if (ids.some(j => Math.abs(xyz[3*j]) > .40)) continue;
+      const relief = ids.map(j => xyz[3*j+1]-(4.056-.261*(xyz[3*j]/.865)**2));
+      if (relief.some(h => Math.abs(h) > .006)) continue;
       const xx = ids.map(j => xyz[3*j]), tt = ids.map(j => Math.abs(xyz[3*j+2]-z));
       if (Math.max(...tt) > .50) continue;
       const width = Math.max(...xx)-Math.min(...xx);
       const start = Math.min(...tt), length = Math.max(...tt)-start;
+      if (relief.some(h => Math.abs(h) > .0018)) {
+        // One lip is on the deck, one 4 mm below. Each of the 156 slots
+        // has two long sides and two short ends in the sheet finish.
+        if (Math.abs(Math.min(...relief)+.004)<.002 && Math.abs(Math.max(...relief))<.002) {
+          if (width < .001 && length > .04) sides++;
+          if (length < .001 && Math.abs(width-.01172)<.002) ends++;
+        }
+        continue;
+      }
       const thin = Math.abs(width-.005)<.002 && length > .04 &&
         (Math.abs(start-.017)<.002 || Math.abs(start-.284)<.002);
       const values = ids.map(j => colour.getElement(j, rgba)[0]);
@@ -133,9 +143,12 @@ function punchedFinish(xyz, faces, colour, fans) {
         if (Math.min(...values) < .70) bleed++;
       }
     }
-    console.log('guard finish', z, 'webs', webs, 'missing', missing, 'plate', plate, 'bleed', bleed);
+    console.log('guard finish', z, 'webs', webs, 'missing', missing, 'plate', plate, 'bleed', bleed,
+      'ends', ends, 'sides', sides);
     assert.equal(webs, 2*4*(22+15), 'thin strip triangles');
-    assert(plate > webs, 'guard plate triangles');
+    assert.equal(plate, 816, 'guard plate triangles');
+    assert.equal(ends, 156*4, 'punched slot ends');
+    assert.equal(sides, 156*4, 'punched slot sides');
     assert.equal(missing, 0, 'unshaded strip');
     assert.equal(bleed, 0, 'strip finish on solid plate');
   }
