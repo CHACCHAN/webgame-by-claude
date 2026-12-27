@@ -5280,3 +5280,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - parts/jr_roof_ac.py のAU720Aで上面外側の2列と側壁の3段を写真の千鳥に合わせた。上面の孔の位置を側面から42 mm寄せた。ナハ53の側面の留め具を外板中心から−930、−379 mmに配置。fitdata/jr-roofs/check.cjs に復号後の検査を追加。
 - modelsで座標を取り出す仮のメッシュを使い、両方向・両側の62個の内周4点、留め具2個の両端、肩21・20個を確認。Nodeで検査の構文確認。書き出し後は未実行。
+
+## 2026-12-28　Astra　京葉線514編成の計測
+
+- `tools/blender/fitdata/jr-roofs/keiyo.py` と `keiyo.json`。先頭車の3断面でそれぞれ5本3群。実車写真とその切出しは管理外。出典7点を `ref/list.json` に記録。
+- models の Python で焦点距離を自由・固定の2条件で解いた。誤差9.60・12.06 px RMS、組の中の間隔は約120〜130 mm。短い器具2個と箱の位置も同じ条件で推定。F54そのものの機器構成と中間車の寸法は未確定。モデル反映と出力は次。
