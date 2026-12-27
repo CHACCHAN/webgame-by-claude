@@ -164,6 +164,7 @@ export class FleetView {
   readonly group = new THREE.Group();
   /** how many it draws */
   n = 0;
+  private glazed = 0;
   private readonly trash: { dispose(): void }[] = [];
   private readonly data = new Float32Array(ROOM * MOST);
   private readonly records: THREE.InstancedInterleavedBuffer;
@@ -208,6 +209,7 @@ export class FleetView {
         this.whole.push({ mesh: o, starts, counts });
       }
       this.n = 1;
+      this.glazed = Number(this.ranges[0].panes > 0);
       this.lists();
     } else this.ranges.forEach((r, range) => {
       const data = this.data.slice(0, ROOM * 24), buffer = new THREE.InstancedInterleavedBuffer(data, ROOM, 1);
@@ -221,13 +223,23 @@ export class FleetView {
   }
 
   begin() {
-    this.n = 0;
+    this.n = this.glazed = 0;
   }
   /** kind and level: as in the file */
   add(kind: number, lod: number, record: Float32Array) {
     if (this.n >= MOST) return false;
-    this.which[this.n] = this.offset[kind] + lod;
-    this.data.set(record, ROOM * this.n++);
+    const range = this.offset[kind] + lod;
+    // The draw index selects the vehicle record for both batches. Keep all glazed vehicles in order
+    // at the front by moving the displaced roof lamp to the free slot. The pane batch stops at the
+    // last glazed vehicle, so it never needs zero-count draws to keep the two lists in sync.
+    const row = this.whole.length && this.ranges[range].panes ? this.glazed++ : this.n;
+    if (row !== this.n) {
+      this.which[this.n] = this.which[row];
+      this.data.copyWithin(ROOM * this.n, ROOM * row, ROOM * (row + 1));
+    }
+    this.which[row] = range;
+    this.data.set(record, ROOM * row);
+    this.n++;
     return true;
   }
   /** of one that is wrapped only the lamp on its roof: the third level of a kind that has one */
@@ -236,9 +248,9 @@ export class FleetView {
   }
   commit() {
     const { n } = this;
-    for (const w of this.whole) w.mesh.visible = n > 0;
     if (this.whole.length) {
-      if (n) this.lists(), markChanged(this.records as unknown as THREE.BufferAttribute, 0, n * ROOM);
+      this.lists();
+      if (n) markChanged(this.records as unknown as THREE.BufferAttribute, 0, n * ROOM);
       return;
     }
     for (const s of this.single) {
@@ -249,8 +261,10 @@ export class FleetView {
     }
   }
   private lists() {
-    const { which, ranges, n } = this;
+    const { which, ranges } = this;
     this.whole.forEach(({ mesh, starts, counts }, pane) => {
+      const n = pane ? this.glazed : this.n;
+      mesh.visible = n > 0;
       for (let i = 0; i < n; i++) {
         const r = ranges[which[i]], solid = r.count - r.panes;
         (starts[i] = 4 * (pane ? r.first + solid : r.first)), (counts[i] = pane ? r.panes : solid);

@@ -4820,3 +4820,9 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 - 空の作業ディレクトリから `frontend` で `BLENDER=/opt/blender/blender npx tsx tools/traffic-fleet.ts --work <dir>`、続けて `npx tsx tools/traffic-wrap.ts town`。近景・中景と遠景が14種ずつ。配布データは `fleet.bin` 4,344,394 B、`fleet.webp` 457,862 B、`town.bin` 104,568 B、`town.webp` 85,512 B。
 - 途中の作業領域で `--pack` すると車種の欠けた配布用ファイルを上書きできていた。Blender のスクリプトエラーを終了コードで拾い、全車種の配列・諸元・IDを確かめ、絵を符号化してから配布物を書く。数種ずつ作り足す手順は維持。
 - 確認はタクシーしかない作業領域で `--pack` が失敗して配布物2点が不変、14種を再度 `--pack` して最初と同じ SHA-256。型検査、`vitest run --maxWorkers=2 src/game/city/traffic` 10ファイル114件合格。新しい歩行者・自然と同時に走らせる実機確認は統合側で続ける。
+
+## 2026-12-27　Astra　遠いタクシーの屋根灯と他車の窓
+
+- 新宿で WebGPU の描画を追うと、近い車の窓の組 `traffic-near-town-panes` で6件すべてが0要素のフレームがあった。遠くで屋根灯だけを残すタクシーには窓の面がない。窓を一件ずつ単に飛ばすと、描画番号で選ぶ姿勢や車色が後続車とずれる。
+- `FleetView` は窓がある車を受け取った順で共通の表の先頭に詰め、そこにあった屋根灯を新しい末尾へ送る。車体は表全体、窓は先頭の窓あり分だけ描く。WebGL 2 の車種別の表は従来のまま。
+- 実車ファイルを読む `handedOn.test.ts` で修正前の0件を再現し、修正後は2件通過。新しい試験は単独でも通る。2種のタクシーの間と後ろにSUVとバスを置き、車体と窓の区間と車の対応、屋根灯だけのフレームと空のフレームを確認。統合後の実機と型検査は次。
