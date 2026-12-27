@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 ROOT = Path(sys.argv[1]).resolve()
 CAMERAS = json.loads(Path(__file__).with_name('cameras.json').read_text())
+CAMERAS.update(json.loads(Path(__file__).with_name('ventilator.json').read_text()))
 NOTES = {
     '30000': ('集約分散式 3台 ｜ 縦リブ・円形の通風部・点検蓋', '31603　武蔵嵐山付近', '30000-34.jpg'),
     '50000': ('集中式 ｜ ファン2基・端板の孔・形式別の換気装置', '51001F　初期車のみ換気箱あり', '50000.jpg'),
@@ -19,7 +20,9 @@ TOP = {
     '30000': [('overhead', '31607　池袋方', '30000note-31.jpg', (158, 0, 998, 840)),
               ('cooler', '冷房装置の上面', '30000note-51.jpg', (0, 400, 1200, 1600))],
     '50000': [('overhead', '51001　池袋方', '51001-28.jpg', (130, 0, 1010, 880)),
-              ('cooler', '冷房装置の上面', '51001-45.jpg', (160, 293, 1200, 1333))],
+              ('cooler', '冷房装置の上面', '51001-45.jpg', (160, 293, 1200, 1333)),
+              ('vent', '非常換気装置', '51001-46.jpg', (57, 739, 864, 1546)),
+              ('hatch', '妻側の低いカバー', '51001-47.jpg', (285, 685, 1050, 1450))],
 }
 SIDE = {
     '80000': [('canal', '81505　利根運河橋梁', '80000-19.jpg', (1600, 1200), (390, 200, 1050, 464)),
@@ -30,7 +33,7 @@ SIDE = {
 }
 UNCERTAIN = {
     '30000': '31612 に短い箱、34412 にはなし。肩の孔は内側 18 段・外側 12 か所。リブ 27 本、間隔 78 mm、高さ 16 mm は推定です。',
-    '50000': '模型は後期の 51007。実車写真の 51001 にある換気装置は伊勢崎線の 51051 編成にだけ付けました。孔の深さは推定です。',
+    '50000': '通常は後期の 51007、換気装置と妻側の比較は 51051。実車写真の 51001 にある換気装置は伊勢崎線の 51051 編成にだけ付けました。孔の深さは推定です。',
     '80000': '81501 ほか 2 両の側面で位置を確認。上面は検測機器を除く 83505 を参考にしました。孔の深さと羽根の枚数は推定です。',
     '90000': '91003・92003・90003 の側面から通風孔の向きを確認。資料で確認できる円形開口は 1 か所。孔の深さと羽根の枚数は推定です。',
 }
@@ -107,19 +110,28 @@ def sheet(series):
                   'wide': '冷房装置の下端は幅 約2.1 m。両側面も参照し、長さ 約4.78 mと推定',
                   'narrow': '中央の支柱 2 本と左右の白い機器を照合'}[key]
         label(48, y+349, f'測点の再投影誤差 RMS {rms:.2f} px　 /　'+detail, 24, MUTED)
+    if series == '50000':
+        # The oblique photo shows the early ventilated enclosure. Include
+        # the corresponding 50050 view on the interactive comparison as well.
+        with Image.open(ROOT/'after'/'50000-isesaki'/'reference.png') as variant:
+            pair('50000-isesaki', 'reference', frame(series, 'photo', 'reference'),
+                 variant.crop((0, 0, variant.width, round(.70*variant.height))))
     for row, (key, source, filename, rect) in enumerate(TOP.get(series, [])):
+        target = '50000-isesaki' if key in ('vent', 'hatch') else series
         y = 612+row*828
         for i, (state, title) in enumerate([('before', 'v3.9.0'), ('after', '改修案'), ('photo', '実車  ｜  '+source)]):
             x = 48+736*i
+            if target != series and state != 'photo':
+                title += '　 ｜　50050型  51051'
             label(x, y, title, 28, CYAN if i == 1 else MUTED)
-            path = ROOT / filename if state == 'photo' else ROOT / state / series / (key+'.png')
+            path = ROOT / filename if state == 'photo' else ROOT / state / target / (key+'.png')
             with Image.open(path) as im:
                 assert im.size == (1200, 1600), path
                 if state == 'photo':
-                    with Image.open(ROOT / 'after' / series / (key+'.png')) as model:
-                        pair(series, key, im.crop(rect), model.crop(rect))
+                    with Image.open(ROOT / 'after' / target / (key+'.png')) as model:
+                        pair(target, key, im.crop(rect), model.crop(rect))
                 page.paste(im.crop(rect).resize((712, 712), RESAMPLE), (x, y+44))
-        rms = CAMERAS[series+'-'+key]['rms']
+        rms = CAMERAS[target+'-'+key]['rms']
         label(48, y+775, f'上方からの照合　 /　測点の再投影誤差 RMS {rms:.2f} px　 /　実車写真  クーピー「東武鉄道 東上線」', 24, MUTED)
     for key, title, y, h in [('chase', '追走  ｜  先頭台車の後方 15 m・高さ 7.5 m', 612, 491),
                              ('detail', '冷房装置の近接', 1182, 467), ('roof', '屋根と連結部', 1728, 445)]:

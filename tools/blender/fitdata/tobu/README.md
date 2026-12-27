@@ -247,7 +247,8 @@ python3 -B "$P/guard80000.py" "$D"
 python3 -B "$P/shoulder.py"
 python3 -B "$P/aerials.py"
 python3 -B "$P/cameras.py"
-for n in 30000 50000 80000 90000; do
+python3 -B "$P/ventilator.py" --side "$D/57054.jpg" --save
+for n in 30000 50000 80000 90000 50000-isesaki; do
   blender -t 4 -b --factory-startup --python-exit-code 1 -P "$P/render.py" -- "$OLD" "$n" "$D/before" 8
   blender -t 4 -b --factory-startup --python-exit-code 1 -P "$P/render.py" -- ../tools/blender "$n" "$D/after" 8
 done
@@ -262,6 +263,7 @@ node "$P/geometry.cjs" "$BASE"
 シートに必要な写真は上の出典表のファイル名で用意する。
 `overview.py` の入力は新旧の `chase.png` と `detail.png` だけで、写真が必要なのは `sheets.py` の方。
 `p45.jpg` は PDF の27頁の装置写真（415×204）。`render.py` は既存の roof、先頭台車から後方15 m・高さ7.5 m の1920×1080、近接、実写合わせの4視点。30000・50000ではさらに車体と装置の俯瞰2視点、80000では81505の反対側と83505の上面・妻面の3視点、90000では91003の2視点を追加した。
+`50000-isesaki` は追加で換気装置、低いカバー、51001の側面に合わせた3視点（新旧合計56枚）。
 `check.py` は7本のノード・名前・材質数・三角形数・容量、車両ルートと発光部の変換、埋め込み画像を検査する。
 既存の `parts/body_n1000.py` が面の細かい粒子を `hash(name)` を種にして生成するため、再出力のたびに
 側面と前面の法線マップの粒子が変わり得る。そこで、再生成の直後に `keep_normals.py` で同一編成のこの2枚をv3.9.0のものに戻す。
@@ -322,7 +324,7 @@ python3 -B ../tools/blender/fitdata/roofs/motion.py "$D/motion" tobu30000 tobu50
 ```
 
 下の手順で `pinholes.png` と `seams.png` も作った後、出力先で `review.html` をブラウザで開く。サーバーは不要。系列を選び、「新旧のモデル」で境界線を動かすと
-同じ角度で比較できる。「実車と照合」では80000は4視点、その他は各3視点を写真と重ねる。左に実車、右に改修案を表示する。
+同じ角度で比較できる。「実車と照合」では50000は50050型を含む6視点、80000は4視点、その他は各3視点を写真と重ねる。左に実車、右に改修案を表示する。
 照合用の画像はシートと同時に `$D/aligned` に保存する。画角に合わせて切り出し、表示寸法をそろえた。写真とモデルは車号や撮影条件が異なる。
 「ゲーム内で比較」では30000系と50000系の編成を切り替えられる。「左へ35 mm」は候補の追走視点の微小な移動を比べる。
 「走行と急曲線」では霧降湖での実ゲームの追走、車体基準の固定視点での10枚、急曲線へ再配置したときの連結部を表示する。
@@ -331,7 +333,7 @@ python3 -B ../tools/blender/fitdata/roofs/motion.py "$D/motion" tobu30000 tobu50
 ブラウザ検査には、隔離したローカル環境で出力先の `review.html` を開き、
 `playwright-cli run-code --filename=../tools/blender/fitdata/roofs/check-review.js` を実行する。
 横幅1366 pxと390 pxで、形式ごとの画像寸法・編成・比較スライダー・走行のコマ送り・各シートへのリンクを検査する。
-成功時は `views` が202、`errors` が空になる。
+成功時は `views` が208、`errors` が空になる。
 
 ### 実ゲームでの編成の確認
 

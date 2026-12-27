@@ -13,6 +13,9 @@ from mathutils import Matrix
 
 src, series, out, *opts = sys.argv[sys.argv.index('--') + 1:]
 sys.argv = ['blender', '--']
+ventilation = series == '50000-isesaki'
+if ventilation:
+    sys.argv.extend(['--variant', 'isesaki'])
 sys.dont_write_bytecode = True
 # The v3.9.0 files shipped the pre-d83b6a53 section for these two trains.
 # Keep that same section for both pictures even when loading the old roof script.
@@ -24,7 +27,8 @@ if series in ('80000', '90000') and Path(src).resolve() != kit:
     if series == '80000':
         old_body.Body.CANTRAIL = float('inf')
 
-train = runpy.run_path(str(Path(src) / f'tobu{series}.py'))
+source = '50000' if ventilation else series
+train = runpy.run_path(str(Path(src) / f'tobu{source}.py'))
 import showcase as S
 import train_kit as K
 
@@ -53,7 +57,11 @@ views = {
     'reference': None,
 }
 cameras = json.loads(Path(__file__).with_name('cameras.json').read_text())
-if series in ('30000', '50000'):
+if ventilation:
+    cameras.update(json.loads(Path(__file__).with_name('ventilator.json').read_text()))
+    cameras[series] = cameras[source]
+    views = dict(vent=None, hatch=None, reference=None)
+elif series in ('30000', '50000'):
     views.update(overhead=None, cooler=None)
 if series == '80000':
     views.update(canal=None, deck=None, end=None)
@@ -71,7 +79,7 @@ for key in opts[1:] or views:
         # OpenCV camera +Y and +Z are down and ahead.
         eye = list(camera['eye'])
         r = Matrix(camera['axes'])
-        anchor = 0.
+        anchor = -6.6 if ventilation and key != 'reference' else 0.
         if key == 'end':
             # The cab has no gangway at +Z. Frame the leading end of
             # the motor car, whose roof is clear at this end.

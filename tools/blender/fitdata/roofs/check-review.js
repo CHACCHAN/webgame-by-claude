@@ -11,7 +11,8 @@ async page => {
     jr209: ['hood', 'reference'],
   } : {
     30000: ['reference', 'cooler', 'overhead'],
-    50000: ['reference', 'cooler', 'overhead'],
+    50000: ['reference', 'cooler', 'overhead', '50000-isesaki/vent',
+            '50000-isesaki/hatch', '50000-isesaki/reference'],
     80000: ['reference', 'deck', 'canal', 'end'],
     90000: ['reference', 'wide', 'narrow'],
   };
@@ -137,7 +138,7 @@ async page => {
       }
     }
   }
-  if (views !== (jr ? 226 : 202)) throw Error('Unexpected count '+views);
+  if (views !== (jr ? 226 : 208)) throw Error('Unexpected count '+views);
   if (errors.length) throw Error(errors.join(' '));
   return {views, errors};
 }
