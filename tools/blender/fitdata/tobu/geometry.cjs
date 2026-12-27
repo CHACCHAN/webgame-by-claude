@@ -98,7 +98,8 @@ function profile(series, car, id) {
       if (series === '80000' && Math.abs(z) < 8.5 && (mat === 't8_side' || mat === 't8_roof'))
         shoulder[Number(x > 0)].push([Math.abs(x),y,mat]);
       if (car === 1 || z < 3) return;
-      if (Math.abs(Math.abs(x)-.048) < .003 && Math.abs(y-(series === '80000' ? 3.915 : 4.000)) < .003)
+      const tip = series === '80000' ? Math.abs(x) < .003 : Math.abs(Math.abs(x)-.048) < .003;
+      if (tip && Math.abs(y-(series === '80000' ? 3.915 : 4.000)) < .003)
         tips.push(z);
       if (series === '90000' && Math.abs(z-5.27) < .03 && Math.abs(Math.abs(x)-.73) < .03 && y > 3.91)
         caps.add(Math.sign(x));
@@ -125,8 +126,9 @@ function profile(series, car, id) {
         if (series === '50000') assert(rims.some(([,,t]) => Math.abs(t-z-s*.387) < .003),
           label + ' aperture at ' + z);
       }
-      for (const z of posts) for (const end of [z-.274, z+.041])
-        assert(tips.some(u => Math.abs(u-end) < .003), label + ' post at ' + z);
+      const cap = series === '80000' ? [-.247, .031] : [-.274, .041];
+      for (const z of posts) for (const offset of cap)
+        assert(tips.some(u => Math.abs(u-z-offset) < .003), label + ' post at ' + z);
       if (series === '30000') {
         const cover = boxes.filter(([x,y,z]) => Math.abs(Math.abs(x)-.42) < .003 &&
           Math.abs(y-3.865) < .003 && z < -6.4);

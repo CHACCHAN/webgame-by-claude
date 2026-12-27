@@ -330,6 +330,32 @@ def _end_cover(mm):
                    .023, seg=6, caps=(False, True))
 
 
+def _aerial_80000(mm, h, z):
+    """Rounded stem and a swept cap, seen from both sides of 81505.
+    The two silhouettes constrain the width of the stem much better than
+    the plan of the tip. Estimated taper and roll at the edges.
+    """
+    prior = None
+    for y, w, r, length in [
+        (.018, .052, .050, 0), (.214, .047, .044, 0), (.230, .047, .044, .059),
+        (.243, .047, .044, .243), (.250, .047, .044, .260),
+        (.282, .047, .044, .260), (.295, .036, .031, .247),
+    ]:
+        # Clockwise in the x,z plane from the front. Carry the forward
+        # semicircle up from the shaft and stretch only the rear half.
+        outline = [(w*math.sin(i*math.pi/6), r*math.cos(i*math.pi/6)) for i in range(12)]
+        if length:
+            b = w * (.90 if length < .1 else .53)
+            outline[4:9] = [(b, .019-length), (b*.72, .005-length), (0, -length),
+                            (-b*.72, .005-length), (-b, .019-length)]
+        row = [mm.v((x, h+y, z+u)) for x, u in outline]
+        if prior:
+            for i in range(len(row)):
+                mm.face([prior[i-1], prior[i], row[i], row[i-1]], METAL, smooth=True)
+        prior = row
+    mm.face(prior, METAL)
+
+
 def _radio_post(mm, z, raised=False):
     """Centreline posts on 81505 and 91003, see panel.py and aerials.py.
     The 90000 has the black gasket and raised plinth visible on 90001.
@@ -344,7 +370,10 @@ def _radio_post(mm, z, raised=False):
     for s in (-1, 1):
         for d in (-.069, .069):
             RN.cyl(mm, AC, (s*.068, h+.024, z+d), (s*.068, h+.034, z+d), .010, seg=6, caps=(False, True))
-    # Taper and bevel of the cap are part of its silhouette in the head-on view.
+    if not raised:
+        _aerial_80000(mm, h, z)
+        return
+    # Taper and bevel of the 90000 cap are visible in the head-on view.
     section = [(.064, .018), (.055, .277), (.041, .295), (-.274, .295),
                (-.295, .286), (-.295, .244), (-.073, .233), (-.057, .219), (-.063, .018)]
     lines = [[(x, h+y, z+d) for d, y in section] for x in (-.048, .048)]

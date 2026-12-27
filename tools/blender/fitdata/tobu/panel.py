@@ -13,6 +13,15 @@ def line(solution, cx, cy, u, v, side):
     return eye*mirror, d*mirror/np.linalg.norm(d)
 
 
+def width(sol, z, offsets):
+    """Horizontal span at the base of the cap in the original pixel grid."""
+    f, _, eye, rot = sol
+    def project(x, dz):
+        v = rot @ (np.array([x, 3.84, z+dz])-eye)
+        return f*v[0]/v[2]
+    return round(np.ptp([project(*pt) for pt in offsets]), 1)
+
+
 if __name__ == '__main__':
     original, canal = front_80000(), canal_80000()
     for name, sol in [('81505', original), ('Tone Canal', canal)]:
@@ -30,3 +39,10 @@ if __name__ == '__main__':
         t, s = np.linalg.lstsq(np.stack([d, -e], axis=1), b-a, rcond=None)[0]
         left, right = a+d*t, b+e*s
         print(label, ((left+right)/2).round(3), 'ray separation mm', round(np.linalg.norm(left-right)*1000))
+
+    rectangle = [(x, u) for x in (-.048, .048) for u in (-.057, .055)]
+    shaft = [(.047*np.sin(i*np.pi/6), .044*np.cos(i*np.pi/6)) for i in range(12)]
+    print('Stem widths px, rectangular and rounded. Image widths 905 and 1600 px.')
+    for name, sol in [('81505', original), ('Tone Canal', canal)]:
+        for z in (7.38, 5.37):
+            print(name, z, width(sol, z, rectangle), width(sol, z, shaft))
