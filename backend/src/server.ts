@@ -32,6 +32,8 @@ if (import.meta.main) {
   const stop = async () => {
     await server.stop(true)
     await db.$disconnect()
+    // Bun --watch keeps the event loop alive even after HTTP and the database have closed.
+    process.exit(0)
   }
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
