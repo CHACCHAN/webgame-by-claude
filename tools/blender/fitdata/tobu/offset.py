@@ -10,15 +10,16 @@ import sys
 import numpy as np
 from PIL import Image
 
-# Small crops within the nearest complete fan and adjacent ventilation bank.
-# Last column: horizontal displacement in pixels after a 35 mm camera move,
-# chosen once on the 94777cee captures by least squared error over 0..12 px.
+# Candidate 0f739c84, 1920 x 1080. Hold the same integer displacement
+# for the fan and its adjacent grille: one 90000 slot pitch nearly matches
+# the camera motion, so minimising on that bank alone gives a false zero.
+# Final field = pixel offset, estimated from the aperture at that depth.
 REGIONS = {
-    '30000': {'fan': (915, 812, 1005, 846, 6), 'bank': (844, 810, 884, 877, 6),
-              'ribs': (880, 654, 1040, 723, 4)},
-    '50000': {'fan': (929, 600, 991, 619, 4), 'bank': (1014, 601, 1046, 638, 4)},
-    '80000': {'fan': (922, 617, 998, 644, 4), 'bank': (878, 624, 900, 654, 4)},
-    '90000': {'fan': (916, 517, 1004, 542, 3), 'bank': (882, 521, 898, 560, 3)},
+    '30000': {'fan': (915, 803, 1005, 841, 6), 'bank': (847, 802, 883, 872, 6),
+              'ribs': (884, 642, 1039, 727, 4)},
+    '50000': {'fan': (927, 616, 992, 635, 4), 'bank': (1018, 613, 1044, 657, 4)},
+    '80000': {'fan': (927, 615, 992, 640, 4), 'bank': (878, 617, 900, 654, 4)},
+    '90000': {'fan': (909, 633, 1011, 668, 4), 'bank': (854, 643, 877, 704, 4)},
 }
 
 
@@ -29,14 +30,16 @@ def read(path):
 
 
 def measure(root):
-    print(root.name, 'series / crop / RMS after mean removal / contrast (standard deviation)')
+    print(root.name, 'series / crop / RMS of difference after mean removal (native, 5x5 mean) / original contrast')
     for series, regions in REGIONS.items():
         base = read(root / series / 'edwards-dawn-chase.jpg')
         moved = read(root / series / 'edwards-dawn-offset.jpg')
         for key, (left, top, right, bottom, shift) in regions.items():
             a = base[top:bottom, left:right]
             b = moved[top:bottom, left+shift:right+shift]
-            print(f'{series} {key:5} {(a-b).std():6.2f} {a.std():6.2f}')
+            delta = a-b
+            local = np.lib.stride_tricks.sliding_window_view(delta, (5, 5)).mean(axis=(-1, -2))
+            print(f'{series} {key:5} {delta.std():6.2f} {local.std():6.2f} {a.std():6.2f}')
 
 
 if __name__ == '__main__':
