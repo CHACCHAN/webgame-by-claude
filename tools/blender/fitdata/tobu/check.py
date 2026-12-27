@@ -46,7 +46,10 @@ def compare(old, new):
         new_nodes, new_mats, new_tri, new_size, slots = read(new/file)
         assert nodes.keys() == new_nodes.keys() and mats == new_mats, file
         for car in ('car0', 'car1', 'car2'):
-            for suffix in ('', '_body', '_body_em'):
+            # The compressor joins shared paint into the body, e.g. the punched
+            # slots use tb_black. Its triangle count and quantisation origin
+            # change. geometry.cjs compares the decoded points below the roof.
+            for suffix in ('', '_body_em'):
                 key = car+suffix
                 assert tri.get(key) == new_tri.get(key), key
                 for prop in ('translation', 'rotation', 'scale'):
