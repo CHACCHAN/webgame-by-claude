@@ -105,7 +105,36 @@ def appearance(path):
               'median half-contrast width/pitch', round(median(widths), 3))
 
 
-def grille(photo, folders):
+def pitch(label, read):
+    """Spacing of the wires, in mm. Average spectra of traces normal
+    to each set. Report peak amplitude and check the two halves separately.
+    """
+    import numpy as np
+
+    t = np.arange(-240., 241.)
+    steps = np.arange(16., 38.01, .05)
+    weight = np.hanning(len(t))
+    basis = np.exp(2j*np.pi*t[:, None]/steps)*weight[:, None]
+    for horizontal in (True, False):
+        for sign in (1, -1):
+            offset = sign*np.arange(66, 231, 6)[:, None]
+            levels = read(t, offset, 10) if horizontal else read(offset, t, 3)
+            # Suppress the slow variation on the sides of the well and
+            # ignore the brace at z=0 on a lengthwise trace.
+            filt = np.hanning(37)
+            smooth = np.array([np.convolve(row, filt/filt.sum(), 'same') for row in levels])
+            window = np.ones_like(t) if horizontal else np.clip((abs(t)-35)/20, 0, 1)
+            signal = (levels-smooth)*window
+            amplitudes = abs(signal@basis)*2/(weight@window)
+            avg = np.median(amplitudes, axis=0)
+            j = np.argmax(avg)
+            peaks = steps[np.argmax(amplitudes, axis=1)]
+            print(label, 'across' if horizontal else 'along', sign,
+                  'peak mm', round(float(steps[j]), 2), 'amplitude', round(float(avg[j]), 2),
+                  'within 1 mm', int(np.sum(abs(peaks-steps[j]) < 1)), '/', len(offset))
+
+
+def grille(photo, folders, model=False, delta=0.):
     """Register the position of each grille using only the rim points.
     Sample from the curved sheet, as in the chase view. The angles of
     view differ, so this compares regions and not individual wires.
@@ -120,26 +149,35 @@ def grille(photo, folders):
     with Image.open(photo) as im:
         assert im.size == (1200, 1600)
         pixels = np.array(im.convert('L'), dtype=float)
-    cam = close('50000', estimate)
+    cam = close('50000', estimate, delta)
     f, _, eye, axes = cam[1]
 
     def height(x):
-        return 4.041-.166*(x/.90)**2
+        return 4.041-(.166+delta)*(x/.90)**2
 
     for index, points in enumerate(EDGES['50000']):
-        rim = plane(cam, points, height(0.))
-        for _ in range(12):
-            rim = plane(cam, points, height(rim[:, :1]))
-        x, z = rim.T
-        cx, cz, _ = np.linalg.lstsq(np.c_[2*x, 2*z, np.ones_like(x)], x*x+z*z, rcond=None)[0]
+        if model:
+            # The native cooler view uses this same camera. No fit to
+            # the photograph's marks for the two known model centres.
+            cx, cz = 0., (1.24, -1.72)[index]
+        else:
+            rim = plane(cam, points, height(0.))
+            for _ in range(12):
+                rim = plane(cam, points, height(rim[:, :1]))
+            x, z = rim.T
+            cx, cz, _ = np.linalg.lstsq(
+                np.c_[2*x, 2*z, np.ones_like(x)], x*x+z*z, rcond=None)[0]
 
-        def read(x, z):
+        def read(x, z, depth=0):
             x, z = np.broadcast_arrays(cx+x*.001, cz-z*.001)
-            rays = (np.stack([x, height(x), z], axis=-1)-eye) @ axes.T
+            rays = (np.stack([x, height(x)-depth*.001, z], axis=-1)-eye) @ axes.T
             uv = [600, 800]+1.6*f*rays[..., :2]/rays[..., 2:]
             return sample(pixels, *np.moveaxis(uv, -1, 0))
 
-        contrast('51001 fan '+str(index+1), read)
+        label = ('50000 model' if model else '51001')+' fan '+str(index+1)
+        pitch(label, read)
+        if not delta:
+            contrast(label, read)
     for path in folders:
         for view in ('chase', 'offset'):
             contrast(str(path)+' '+view, FanView(path, '50000', view).read)
@@ -150,12 +188,19 @@ if __name__ == '__main__':
     parser.add_argument('images', nargs='*', type=Path)
     parser.add_argument('--sensitivity', action='store_true')
     parser.add_argument('--fan', type=Path, help='compare the two grilles in 51001-45.jpg')
+    parser.add_argument('--model', type=Path, help='check pitch against a 50000 cooler render')
     parser.add_argument('--game', type=Path, nargs='+', help='game directories to compare with --fan')
     args = parser.parse_args()
     if args.game and not args.fan:
         parser.error('--game requires --fan')
     if args.fan:
         grille(args.fan, args.game or [])
+        if args.sensitivity:
+            for change in (-.04, .04):
+                print('extra drop', change)
+                grille(args.fan, [], delta=change)
+    if args.model:
+        grille(args.model, [], model=True)
     positions(json.loads(Path(__file__).with_name('cameras.json').read_text())['50000-cooler'])
     if args.sensitivity:
         from cameras import estimate
