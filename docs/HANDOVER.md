@@ -82,9 +82,9 @@ docker compose ps -a
 - **JRの続き**: 同じ第2章2番、E231・E233・209は別枝astra/jr-roofs（.claude/worktrees/jr-roofs、起点428e5313）。押さえるのは枝のtools/blender/{fitdata/{jr-roofs/,roofs/{surface.cjs,game.cjs,motion.py}},e231.py,e233.py,jr209.py,parts/{e231_roof,e231*body,e231_kinkou_build,e233_body,jr209_body,jr_roof*}.py} とfrontend/public/models/trains/{e231*,e233*,jr209*}.glb、docs/{PROGRESS.md,visuals/trains/10-jr-roofs.jpg}。d8090e2bに27両の側面から位置の測定、実車の写真の出典。MU2等は旧稿より約80 cm短い。ca97ebeaで俯瞰6視点4.91〜9.23 px RMS。装置の上面の通風孔は1・2・1か所、リブは27本の推定。b36e2ccdは比較用の視点と共通検査。
 - **実ゲーム**: ca4cc915で7編成の新旧56枚を確認、main .devcontainer/data/review/tobu/game-comparison.jpg。全編成で本体三角形数とLED一致。edwards夜明けWebGL 2中1920×1080・SwiftShader。WSL空き最小1714 MiB、最大4012 MiB使用、OOMなし。16ddcc91に35 mm横移動の9領域の計測。
 - **JR**: cdeef92fで旧版Blender18枚。E231の角グリル、浮いた信号炎管、モハの装置の向きに相違あり。a3149952に装置3種の外板と先頭の解。2ead0cf2に屋根高と11仕様の組立（生成前）、4f2f6fd5に上面の穴数・深さの照合、ff551e2eに6両の異なる外板、332851efに比較用の出力と派生の視点。**Opusへ** E233の街の電車は採用時に**要焼き直し**。T37先頭客扉のzは約6.09 m（モデル6.96）、209の台車間隔は0番台13.3 m（モデル13.8）。屋根外は変更せず。
-- **JRの再調整**: 18枚初稿。5808f440のarch.pyで車端4断面から1 m横の落差を73〜89 mmと推定、e81b2f38で屋根上部を2円弧につないだ。modelsで断面関数5種、落差80.08〜80.29 mm。リブの終端、E233モハの低い箱の配線の向き・視点も変更。再出力前。
+- **JRの再調整**: 18枚初稿。5808f440のarch.pyで車端4断面から1 m横の落差を73〜89 mmと推定、e81b2f38で屋根上部を2円弧につないだ。modelsで断面関数5種、落差80.08〜80.29 mm。リブの終端、E233モハの低い箱の配線の向き・視点も変更。f2a631cfに復号後の谷16点とリブ端54か所の検査。再出力前。
 - **走行**: 霧降湖の撮影でSwiftShaderのみ待ち時間を30→180秒に変更（東武922870cf、JR94f2876e）。30000の先頭画像を確認。
-- **次の一手**: 東武4系式の走行撮影中。JRのfitdata/jr-roofs/check.cjsに落差とリブ端の検査を加える。
+- **次の一手**: 東武の走行撮影に合わせて拡大位置と視点を調べる。30000の10枚と急曲線から開始。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
