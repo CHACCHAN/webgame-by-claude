@@ -1,12 +1,14 @@
 // Inspect the paused player in a development preview. No modifications to game state.
-// Call await page.evaluate(require('./loaded.cjs'), '50000-isesaki') after startRace.
+// Call await page.evaluate(require('./loaded.cjs'), 'tobu50000-isesaki') after startRace.
 // Count the GLB meshes alone: the game adds lights on siblings of the named pieces.
 // The 30000 has the same triangle count in both liveries, but distinct LED artwork.
 module.exports = async function loaded(key) {
-  if (!/^(30000(-isesaki)?|50000(-isesaki|-tj)?|80000|90000)$/.test(key)) throw Error('Unexpected train id');
+  if (!/^[a-z][a-z0-9]+(-[a-z0-9]+)?$/.test(key)) throw Error('Unexpected train id');
   const g = window.__game;
   const cars = g.player.visual.rig.train.cars;
-  let drawn = 0, shadow = 0, sign;
+  let drawn = 0, shadow = 0;
+  const counts = cars.map(() => 0);
+  const signs = new Set();
   for (const [i, car] of cars.entries()) {
     const piece = car.getObjectByName('car' + i);
     if (!piece) throw Error('car' + i + ' missing');
@@ -20,23 +22,32 @@ module.exports = async function loaded(key) {
         return;
       }
       drawn += triangles;
-      if (o.material.name.endsWith('_led')) sign = o.material.emissiveMap.image;
+      counts[i] += triangles;
+      if (o.material.name.endsWith('_led')) signs.add(o.material.emissiveMap.image);
     });
   }
-  if (!sign) throw Error('Train LED texture missing');
+  if (!signs.size) throw Error('Train LED texture missing');
   // Use the standalone GLB from the development server. A production build
   // separates livery files from a common body; trainDelivery.test covers that.
-  const response = await fetch('/models/trains/tobu' + key + '.glb');
+  const response = await fetch('/models/trains/' + key + '.glb');
   if (!response.ok) throw Error('Missing ' + key + ' GLB');
   const raw = await response.arrayBuffer();
   const length = new DataView(raw).getUint32(12, true);
   const gltf = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 20, length)));
   let expected = 0;
-  for (const mesh of gltf.meshes) {
-    for (const p of mesh.primitives) expected += gltf.accessors[p.indices].count / 3;
+  const originals = [0, 0, 0];
+  for (const node of gltf.nodes) {
+    if (node.mesh == null) continue;
+    if (!/^car[012]_/.test(node.name)) throw Error('Unexpected train node '+node.name);
+    for (const p of gltf.meshes[node.mesh].primitives) {
+      const triangles = gltf.accessors[p.indices].count / 3;
+      originals[Number(node.name[3])] += triangles;
+      expected += triangles;
+    }
   }
-  const view = gltf.bufferViews[gltf.images.find(m => m.name === 'led').bufferView];
-  const blob = new Blob([new Uint8Array(raw, 28+length+(view.byteOffset||0), view.byteLength)], {type:'image/webp'});
+  const led = gltf.images.find(m => m.name === 'led');
+  const view = gltf.bufferViews[led.bufferView];
+  const blob = new Blob([new Uint8Array(raw, 28+length+(view.byteOffset||0), view.byteLength)], {type:led.mimeType});
   const image = await createImageBitmap(blob, {colorSpaceConversion:'none'});
   const {width:w, height:h} = image;
   const ctx = new OffscreenCanvas(w, h).getContext('2d', {willReadFrequently:true});
@@ -47,12 +58,15 @@ module.exports = async function loaded(key) {
   }
   const reference = decode(image);
   image.close();
-  const actual = decode(sign);
   let diff = 0;
-  for (let i=0; i<actual.length; i++) if (actual[i] !== reference[i]) diff++;
+  for (const sign of signs) {
+    if (sign.width !== w || sign.height !== h) throw Error('Wrong LED dimensions');
+    const actual = decode(sign);
+    for (let i=0; i<actual.length; i++) if (actual[i] !== reference[i]) diff++;
+  }
   const { width, height } = g.renderer.domElement;
   const car = g.player.sim.spec.id;
-  const ok = cars.length===3 && car==='tobu'+key.split('-')[0] && expected===drawn &&
-    sign.width===w && sign.height===h && diff===0 && width===1920 && height===1080;
-  return { key, car, expected, drawn, shadow, led:[w,h], differentChannels:diff, width, height, ok };
+  const ok = cars.length===3 && car===key.split('-')[0] && expected===drawn &&
+    counts.every((n,i) => n>0 && n===originals[i]) && diff===0 && width===1920 && height===1080;
+  return { key, car, expected, drawn, originals, counts, shadow, led:[w,h], differentChannels:diff, width, height, ok };
 };

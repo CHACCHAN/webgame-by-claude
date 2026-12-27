@@ -193,7 +193,7 @@ node "$P/geometry.cjs" "$BASE"
 
 ```bash
 export W=1920 H=1080 DPR=1 QUALITY=medium COURSE=edwards TOD=dawn FRAMES=4
-export QUERY='?webgl=1' VIEWS=@../tools/blender/fitdata/tobu/views.json
+export QUERY='?webgl=1' VIEWS=@../tools/blender/fitdata/roofs/views.json
 # URL が比較元のときは state=game-base、候補のときは state=game-final
 for n in 30000 50000 80000 90000 30000-isesaki 50000-isesaki 50000-tj; do
   unset COLOR
@@ -229,13 +229,16 @@ python3 -B ../tools/blender/fitdata/roofs/motion.py "$D/motion" tobu30000 tobu50
 
 ### 実ゲームでの編成の確認
 
+現在は[共通の撮影コマンド](../roofs/README.md)でこの照合と同じカメラの出力をまとめて行える。
+`SWIFTSHADER=1 QUALITY=medium node ../tools/blender/fitdata/roofs/game.cjs "$D/game-final" --stills tobu50000-isesaki` など。
+
 開発用の Vite サーバーでは各編成のファイルが単独の GLB になっている。
 Playwright でレースを開始して一時停止させた後、視点を切り替える前に次のように照合する。
 例では `tools/look.cjs` の撮影用コピーで `SERIES=50000-isesaki` を指定した場合を示す。
 
 ```js
-const check = require(path.resolve('../tools/blender/fitdata/tobu/loaded.cjs'));
-const result = await page.evaluate(check, process.env.SERIES);
+const check = require(path.resolve('../tools/blender/fitdata/roofs/loaded.cjs'));
+const result = await page.evaluate(check, 'tobu'+process.env.SERIES);
 if (!result.ok) throw Error(JSON.stringify(result));
 ```
 

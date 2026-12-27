@@ -1,9 +1,10 @@
 // In-game inspection of the delivery roofs at 1920x1080. Run with tools/gate/run.sh gpu.
 // Fixed physics steps between samples, as in frontend/tools/train-poses.cjs.
-// node game.cjs <output directory> [train id ...]. SWIFTSHADER=1 selects WebGL 2 in software.
+// node game.cjs <output directory> [--stills] [train id ...]. SWIFTSHADER=1 for software WebGL 2.
+// --stills uses the same four train-local camera positions as look.cjs with views.json.
 const fs = require('node:fs');
 const path = require('node:path');
-const root = path.resolve(__dirname, '../../../../frontend');
+const root = path.resolve(process.env.ROOF_FRONTEND || path.join(__dirname, '../../../../frontend'));
 const lib = require('node:module').createRequire(path.join(root, 'package.json'));
 const { chromium, executablePath } = require(path.join(root, 'tools/browser.cjs'));
 
@@ -57,12 +58,38 @@ function capturePose(view) {
   return { pos: pos.toArray(), turn, s: g.player.proj.s, backend: g.renderer.backend.constructor.name, width, height };
 }
 
+async function stills(page, out, id, software) {
+  const key = id.replace(/^tobu/, '');
+  const dir = path.join(out, key);
+  fs.mkdirSync(dir, { recursive: true });
+  await page.evaluate(() => window.__game.setPaused(true));
+  const audit = await page.evaluate(require('./loaded.cjs'), id);
+  console.log('MODEL_AUDIT', JSON.stringify(audit));
+  if (!audit.ok) throw Error('Wrong train, sign or drawing buffer: '+id);
+  for (const [name, from, at] of require('./views.json')) {
+    await page.evaluate(async ([from, at]) => {
+      const g = window.__game, V = g.camera.position.constructor;
+      function point([kind, car, x, y, z]) {
+        if (kind !== 't') throw Error('Expected a carriage-local point');
+        return g.player.visual.rig.train.cars[car].localToWorld(new V(x, y, z));
+      }
+      g.spy = { from: point(from), at: point(at) };
+      for (let i=0; i<4; i++) await new Promise(requestAnimationFrame);
+    }, [from, at]);
+    const file = path.join(dir, 'edwards-dawn-'+name+'.jpg');
+    await page.screenshot({ path:file, type:'jpeg', quality:95, timeout:software ? 180000 : 30000 });
+    console.log(file);
+  }
+}
+
 async function run(out, ids) {
+  const freeze = ids[0] === '--stills';
+  if (freeze) ids.shift();
   const software = process.env.SWIFTSHADER === '1';
   const quality = process.env.QUALITY || 'ultra';
-  if (!out) throw Error('Usage: node game.cjs <output directory> [train id ...]');
+  if (!out) throw Error('Usage: node game.cjs <output directory> [--stills] [train id ...]');
   if (!ids.length) ids = ['e235', 'keikyu1000'];
-  if (!ids.every(id => /^[a-z][a-z0-9]+$/.test(id))) throw Error('Expected train ids');
+  if (!ids.every(id => /^[a-z][a-z0-9]+(-[a-z0-9]+)?$/.test(id))) throw Error('Expected train ids');
   fs.mkdirSync(out, { recursive: true });
   process.env.API_PROXY = 'http://127.0.0.1:9';
   const { createServer } = await import(lib.resolve('vite'));
@@ -93,30 +120,44 @@ async function run(out, ids) {
       if (/net::ERR_FAILED|Failed to load resource/.test(m.text())) return; // blocked API
       if (m.type() === 'error' || /validation error|invalid (shader|pipeline)|pipeline creation failed|THREE\.(TSL|WebGPU)/i.test(m.text())) fail(m.text());
     });
-    await page.addInitScript(quality => localStorage.setItem('touge-settings', JSON.stringify({ state: {
+    await page.addInitScript(([quality, courseId]) => localStorage.setItem('touge-settings', JSON.stringify({ state: {
       quality, resolutionScale: 1, timeOfDay: 'dawn', masterVolume: 0, musicVolume: 0,
-      sfxVolume: 0, courseId: 'kirifuri-lakeside', controlsGuide: false, cornerGuide: false, showFps: false,
-    }, version: 1 })), quality);
+      sfxVolume: 0, courseId, controlsGuide: false, cornerGuide: false, showFps: false,
+    }, version: 1 })), [quality, freeze ? 'edwards' : 'kirifuri-lakeside']);
     console.log('Roof inspection', quality, software ? 'SwiftShader' : 'GPU', ids.join(', '));
     await page.goto('http://127.0.0.1:' + server.httpServer.address().port + (software ? '/?webgl=1' : '/'));
     await page.waitForFunction(() => window.__game?.phase === 'attract', null, { timeout: 240000 });
     await page.addStyleTag({ content: '.overlay,.hud,.touch-controls,.grains,.fs-toggle{display:none!important}' });
     for (const id of ids) {
-      await page.evaluate(carId => {
+      const request = await page.evaluate(async id => {
+        const [carId, variant] = id.split('-');
         const g = window.__game;
+        let color;
+        if (variant) {
+          // Use the garage palette from this same Vite preview.
+          const { TRAIN_INFO } = await import('/src/game/vehicle/trains.ts');
+          const line = TRAIN_INFO[carId].liveries.find(l => l.variant === variant);
+          if (!line) throw Error('Unknown train livery: '+id);
+          color = line.swatch || line.band;
+        }
         delete g.update;
         g.spy = null;
         g.camera.up.set(0, 1, 0);
         g.setPaused(false);
-        g.startRace({ mode: 'time_attack', carId });
+        g.startRace({ mode: 'time_attack', carId, color });
+        return {carId, color};
       }, id);
-      await page.waitForFunction(id => {
+      await page.waitForFunction(({carId, color}) => {
         const g = window.__game;
-        if (g.player?.sim.spec.id !== id) return false;
+        if (g.player?.sim.spec.id !== carId || g.config?.color !== color) return false;
         g.countdownT = Math.min(g.countdownT, .01);
         return g.phase === 'racing';
-      }, id, { timeout: 180000 });
+      }, request, { timeout: 180000 });
       if (!loaded.has('/models/trains/' + id + '.glb')) throw Error('No delivery GLB for ' + id);
+      if (freeze) {
+        await stills(page, out, id, software);
+        continue;
+      }
       let start;
       for (const view of ['road', ...Array.from({ length: 10 }, (_, i) => String(i)), 'curve']) {
         const state = await page.evaluate(capturePose, view);
