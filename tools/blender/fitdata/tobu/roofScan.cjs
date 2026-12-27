@@ -62,8 +62,11 @@ module.exports = function roofScan(series, centres) {
     for (const dir of facing) if (dir<0) reverse++;
     const faults = [];
     let minimum = Infinity;
-    if (missing >= 0) faults.push('open roof at ' + [missing%width/scale+x0, Math.floor(missing/width)/scale+z0]);
-    if (reverse) faults.push(reverse + ' rays hit a back face');
+    function location(k) {
+      return [k%width/scale+x0, Math.floor(k/width)/scale+z0].map(a => a.toFixed(5)).join(', ');
+    }
+    if (missing >= 0) faults.push('open roof at ' + location(missing));
+    if (reverse) faults.push(reverse + ' rays hit a back face, first at ' + location(facing.indexOf(-1)));
     for (const [i, { along, across }] of fans.entries()) {
       let gap = Infinity, count = 0;
       for (let j=0; j<along.length; j++) if (along[j] && across[j]) {

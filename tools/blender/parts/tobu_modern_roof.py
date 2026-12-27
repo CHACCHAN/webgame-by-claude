@@ -382,8 +382,9 @@ def roof(part, kind, style='50000', number=None):
             # 83505: a bright strip between the AC and the blue shoulder.
             span = [s*u for u in (.900, .916, .982, .995)]
             line = [(x, roof_y(x)+h) for x, h in zip(span, (-.002, .009, .009, -.002))]
+            # The interior point for winding must follow the lowered skin.
             D.strip(mm, AC, [(x, h, -9.614) for x, h in line],
-                    [(x, h, front-.059) for x, h in line], (s*.947, 3.59, 0))
+                    [(x, h, front-.059) for x, h in line], (s*.947, roof_y(.947)-.005, 0))
     else:
         D.edges(mm, kind, 't'+style[0]+'_roof', AC, METAL, DARK, join, .010)
     first = len(mm.bm.verts)
