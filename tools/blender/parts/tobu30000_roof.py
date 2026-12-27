@@ -64,7 +64,7 @@ def _tris(part):
 
 def air_conditioner(part, zc, slots):
     mm = RN._Mesh(part)
-    xs, y = D.barrel(AC_HW, AC_TOP, .158)
+    xs, y = D.barrel(AC_HW, AC_TOP-.002, .158)
     z0, z1 = zc-AC_LEN/2, zc+AC_LEN/2
     bottom = roof_y(AC_HW) + .025
     # The shadow line is an inset plinth. End sheets follow the car roof at their foot.
@@ -101,7 +101,11 @@ def air_conditioner(part, zc, slots):
                 RN.cyl(mm, METAL, (x, h, z(u)), (x+s*.005, h, z(u)), .009, seg=6, caps=(False, True))
         u = 1.105
         D.strip(mm, METAL, [(x+s*.002, bottom, z(u+d)) for d in (-.005, .005)],
-                    [(x+s*.002, y(x), z(u+d)) for d in (-.005, .005)], (0, bottom, zc))
+                [(x+s*.002, y(x), z(u+d)) for d in (-.005, .005)], (0, bottom, zc))
+        # The cover turns down over the cheek. The side has a thin highlight
+        # and a shadow line along this return on the close view of the coupled cabs.
+        RN.box(mm, AC, *sorted((x, x+s*.009)), y(x)-.019, y(x)+.002, z0+.008, z1-.008)
+        RN.box(mm, METAL, *sorted((x, x+s*.003)), y(x)-.025, y(x)-.019, z0+.008, z1-.008)
         # Four long slits on each half of the perforated panel. No flat bars
         # bridging the camber. Use the vertices of the barrel between the edges.
         for i in range(4):
@@ -109,6 +113,11 @@ def air_conditioner(part, zc, slots):
             xx = D.subspan(xs, *sorted((s*a, s*(a+.056))))
             for lo, hi in ((1.24, 1.57), (1.595, 2.24), (2.265, 2.59)):
                 D.ribbon(mm, DARK, y, xx, z(lo), z(hi), .002)
+                # Raised inner edge, with a small turn at each end.
+                u = s*a
+                D.strip(mm, AC, [(u, y(u), z(t)) for t in (lo, hi)],
+                        [(u+s*.007, y(u)+.005, z(t)) for t in (lo+.012, hi-.012)],
+                        (0, bottom, zc))
         D.ribbon(mm, METAL, y, D.subspan(xs, *sorted((s*.35, s*.46))), z(.49), z(.56), .002)
         RN.box(mm, AC, *sorted((s*.36, s*.45)), y(.45)-.002, y(.36)+.006,
                *sorted((z(.512), z(.534))), skip=('-y',))

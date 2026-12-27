@@ -39,9 +39,9 @@ def _tris(part):
 
 
 # Half-width, half-length, crown elevation and fall to the shoulder. Width, panel
-# spacing and fan internals are estimates. Retain existing nominal crown heights.
+# spacing and fan internals are estimates. 81505: lower the eave to follow the photographed side panel.
 CASES = {'50000': (.96, 2.32, 4.00, .159),
-         '80000': (.98, 2.38, 4.06, .178),
+         '80000': (.98, 2.38, 4.005, .196),
          '90000': (.98, 2.38, 4.06, .195)}
 
 
@@ -117,17 +117,18 @@ def _side(mm, style, s, w, length, top, base):
             rows = 4 if style == '80000' else 5
             for i in range(rows):
                 for j in range(21-i%2):
-                    z = .59 + (j+.5*(i%2))*.069
-                    D.slot(mm, DARK, x+s*.003, top-.033-i*.029, end*z, .050, .017)
-        for a in (.425, length-.071):
+                    z = (.76 if style == '80000' else .59) + (j+.5*(i%2))*.069
+                    D.slot(mm, DARK, x+s*.003, top-.029-i*.028, end*z, .050, .017)
+        catch = .625 if style == '80000' else .425
+        for a in (catch, length-.071):
             z = end*a
             RN.box(mm, METAL, *sorted((x, x+s*.003)), base, top, z-.004, z+.004)
             for h in (base+.037, top-.022):
                 RN.cyl(mm, AC, (x, h, z-.025), (x+s*.008, h, z-.025), .01,
                        seg=6, caps=(False, True))
         # Catch folded down over the bottom flange.
-        z = end*.465
-        RN.box(mm, METAL, *sorted((x, x+s*.016)), base+.012, base+.085, z-.026, z+.026)
+        z = end*(catch+.04)
+        RN.box(mm, METAL, *sorted((x, x+s*.016)), base+.012, base+.079, z-.026, z+.026)
         RN.box(mm, AC, *sorted((x+s*.016, x+s*.024)), base+.017, base+.067, z-.02, z+.02)
 
 
@@ -195,25 +196,25 @@ def _central_ac(mm, style):
 def _ventilator(mm):
     """Twin-bank ventilator on the first 50000 set, cooler.jpg (estimate)."""
     z = -4.52
-    xs, y = D.barrel(.61, 3.95, .072)
+    xs, y = D.barrel(.61, 3.991, .045)
     base = roof_y(.61)-.01
     D.shell(mm, AC, y, xs, z-.415, z+.415, base)
     for side in (-1, 1):
         x = side*.61
         for dz in (-.186, .186):
             for i in range(6):
-                h = base+.045+i*.032
+                h = base+.075+i*.037
                 D.slot(mm, DARK, x+side*.003, h, z+dz, .32, .021)
                 RN.box(mm, AC, *sorted((x, x+side*.023)), h+.006, h+.014, z+dz-.16, z+dz+.16)
 
 
 def _end_cover(mm):
     """Tapered cover at the non-driving end of the 50000 cab car, cooler.jpg."""
-    profile = [(-9.10, 3.66), (-8.96, 3.877), (-8.89, 3.894),
-               (-7.61, 3.894), (-7.56, 3.88), (-7.44, 3.66)]
+    profile = [(-9.00, 3.66), (-8.89, 3.789), (-8.84, 3.803),
+               (-7.61, 3.803), (-7.56, 3.79), (-7.44, 3.66)]
     for s in (-1, 1):
         mm.face([mm.v((s*.40, h, z)) for z, h in profile], AC, ref=(0, 3.71, -8.3))
-        for z in (-8.87, -8.24, -7.6):
+        for z in (-8.82, -8.24, -7.6):
             RN.box(mm, METAL, *sorted((s*.40, s*.42)), 3.675, 3.728, z-.016, z+.016)
     D.strip(mm, AC, [(-.4, h, z) for z, h in profile], [(.4, h, z) for z, h in profile],
             (0, 3.69, -8.27))
