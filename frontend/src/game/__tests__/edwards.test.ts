@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { cars, release } from '../../../../backend/config/game';
+import { vehiclesFor as serverVehicles } from '../../../../backend/src/catalog';
 import { Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { AIDriver, AI_PROFILES } from '../ai/AIDriver';
@@ -30,39 +31,21 @@ beforeAll(async () => {
 
 describe('the release switch', () => {
   it('is the same on both sides: the client\'s lists and the server\'s', () => {
-    const client = readFileSync(new URL('../release.ts', import.meta.url), 'utf8');
-    const server = readFileSync(new URL('../../../../backend/config/game.php', import.meta.url), 'utf8');
-    for (const name of Object.keys(RELEASED)) {
-      const c = new RegExp(`\\b${name}: (true|false|asked\\('${name.toUpperCase()}'\\))`).exec(client), s = new RegExp(`'${name}' => (true|false)`).exec(server);
-      expect(c && s, name).toBeTruthy();
-      // (what is there only in a build that asks for it is closed)
-      expect(c![1] === 'true', name).toBe(s![1] === 'true');
-    }
+    expect(RELEASED).toEqual(release);
   });
 
-  it('the server offers the vehicles on every course that the game does (config/game.php `courses`, `vehiclesFor`)', () => {
-    const php = readFileSync(new URL('../../../../backend/config/game.php', import.meta.url), 'utf8');
-    // the `$cars` list: one entry a line, 'id' => ['name' => …, 'courses' => ['a', 'b'], 'release' => 'x']
-    const block = /\$cars = \[\n([\s\S]*?)\n\];/.exec(php)![1];
-    const server: { id: string; courses?: string[]; release?: string }[] = [];
-    for (const line of block.split('\n')) {
-      const m = /^\s*'([a-z0-9]+)' => \[(.*)\],\s*$/.exec(line);
-      if (!m) continue;
-      const courses = /'courses' => \[([^\]]*)\]/.exec(m[2]);
-      server.push({ id: m[1], courses: courses ? [...courses[1].matchAll(/'([^']+)'/g)].map((c) => c[1]) : undefined, release: /'release' => '([a-z]+)'/.exec(m[2])?.[1] });
-    }
-    expect(server.length).toBeGreaterThan(20);
-    // (App\Support\Vehicles::on, with the switch as this run has it)
-    const open = server.filter((c) => !c.release || RELEASED[c.release as keyof typeof RELEASED]);
-    const on = (course: string) => open.filter((c) => !c.courses || c.courses.includes(course)).map((c) => c.id);
+  it('offers the same vehicles and default seat on every course', () => {
     for (const course of ALL_COURSES) {
-      expect([...on(course)].sort(), course).toEqual([...vehiclesFor(course)].sort());
+      expect([...serverVehicles(course)].sort(), course).toEqual([...vehiclesFor(course)].sort());
       // the vehicle a member is seated in when theirs does not run there: the first on both sides
-      expect(on(course)[0], course).toBe(vehiclesFor(course)[0]);
+      expect(serverVehicles(course)[0], course).toBe(vehiclesFor(course)[0]);
     }
     // whatever the server binds to courses is bound to the same ones in the game, released or not
-    for (const c of server.filter((x) => x.courses)) expect(CAR_SPECS[c.id as CarId].jet?.courses, c.id).toEqual(c.courses);
-    for (const id of JET_ORDER) expect(server.find((c) => c.id === id)?.courses, id).toEqual(CAR_SPECS[id].jet!.courses);
+    const server: Record<string, { name: string; courses?: string[] }> = cars;
+    for (const [id, c] of Object.entries(server)) {
+      if (c.courses) expect(CAR_SPECS[id as CarId].jet?.courses, id).toEqual(c.courses);
+    }
+    for (const id of JET_ORDER) expect(server[id]?.courses, id).toEqual(CAR_SPECS[id].jet!.courses);
   });
 
   it('keeps the course and the fighters out of every list until then, and the fighters at Edwards afterwards', () => {

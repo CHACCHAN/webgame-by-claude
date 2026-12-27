@@ -1,7 +1,7 @@
 /**
  * What an online room waits for before its host can start, and who is loading its course. The room's `loaded` and
  * `ready` flags are the server's (`room.updated`); how far a member's game has come with the course travels as a
- * client event on the room's presence channel (`client-load`: one whole number, the percent; relayed by Reverb,
+ * client event on the room's presence channel (`client-load`: one whole number, the percent; forwarded by the server,
  * never stored), so that a course being built on a slower machine does not look like a member who is gone. This
  * file is the bookkeeping of both, free of sockets and timers so it can be tested.
  */

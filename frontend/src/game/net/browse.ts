@@ -4,7 +4,7 @@ import { offeredPaint } from '../vehicle/paints';
 /**
  * Vehicles being browsed in an online waiting room. A member's confirmed vehicle is the room's (`room.updated`, from
  * the server); what they are looking at in the vehicle picker meanwhile travels as a client event on the room's
- * presence channel (`client-browse`: relayed by Reverb, never stored, never seen by the server's ready rules). This
+ * presence channel (`client-browse`: forwarded by the server, never stored, never seen by the server's ready rules). This
  * file is the bookkeeping of both ends, free of sockets and timers so it can be tested: what to send and when
  * (`BrowseThrottle`), what the others are looking at (`BrowseBook`), and the line-up that follows from the room and
  * the two (`lobbyEntries`).

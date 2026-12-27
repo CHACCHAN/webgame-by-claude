@@ -78,7 +78,7 @@ services:
       api: { condition: service_healthy }
     environment:
       API_PROXY: http://api:8000
-    command: ["sh", "-ec", "bun install --frozen-lockfile --ignore-scripts && exec bun --bun run dev --host 0.0.0.0 --strictPort"]
+    command: ["sh", "-ec", "bun install --frozen-lockfile --ignore-scripts && exec bun run dev --host 0.0.0.0 --strictPort"]
     ports:
       - "${DEV_VITE_PORT:-5174}:5173"
       - "127.0.0.1:${DEV_PREVIEW_PORT:-4173}:4173"

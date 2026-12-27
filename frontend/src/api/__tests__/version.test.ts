@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { version as serverVersion } from '../../../../backend/src/catalog';
 import { APP_VERSION, versionLabel } from '../../version';
 
 describe('the game\'s version', () => {
@@ -7,8 +8,7 @@ describe('the game\'s version', () => {
     const pkg = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as { version: string };
     expect(APP_VERSION).toBe(pkg.version);
     expect(APP_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
-    const server = readFileSync(new URL('../../../../backend/config/game.php', import.meta.url), 'utf8');
-    expect(server).toContain(`env('GAME_VERSION', '${pkg.version}')`);
+    expect(APP_VERSION).toBe(serverVersion);
   });
   it('is the chart\'s in the repository too (the release packages it with package.json\'s anyway)', () => {
     const pkg = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as { version: string };

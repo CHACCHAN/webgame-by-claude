@@ -66,7 +66,7 @@ describe('state codec', () => {
     const s = state({ fin: 61234, echo: { id: 42, t: 99887.6, hold: 12.3 } });
     const wire = encodeState(s);
     expect(wire.every(Number.isInteger)).toBe(true);
-    // (what Reverb does to it on the way: PHP decodes and encodes the JSON again)
+    // (the relay parses and serialises the JSON)
     const back = decodeState(JSON.parse(JSON.stringify(wire)))!;
     expect(back.seq).toBe(7);
     expect(back.t).toBeCloseTo(s.t, 1);
@@ -81,7 +81,7 @@ describe('state codec', () => {
     expect(Math.hypot(...back.q)).toBeCloseTo(1, 9);
     expect([back.st, back.s, back.br, back.ep, back.th, back.rp, back.fin]).toEqual([-0.213, 1873.4, 1, 2, 0.37, 0.81, 61234]);
     expect(back.echo).toEqual({ id: 42, t: 99887.6, hold: 12.3 });
-    // well under Reverb's 10 000 bytes per message, with the Pusher envelope around it
+    // well under the relay's 10 000 bytes per message, with the Pusher envelope around it
     expect(JSON.stringify(wire).length).toBeLessThan(260);
   });
 

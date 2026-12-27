@@ -6,7 +6,7 @@ import type { GunInfo } from '../vehicle/tanks';
 /**
  * A tank's shots and hits between the players of an online race: client events on the room's presence channel
  * (`client-gun`; `store/online.ts` picks the event's name by an array's first number), whole numbers only as the
- * car states (`codec.ts`: Reverb re-encodes JSON in PHP), relayed by the server with the sender's player id and
+ * car states (`codec.ts`), relayed by the server with the sender's player id and
  * nothing else: **the server judges nothing, every receiver does** (`GunReferee`).
  *
  * Who decides a hit: **the firer's game**. Its shell is simulated there against the other vehicles as that

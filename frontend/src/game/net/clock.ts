@@ -1,7 +1,7 @@
 /**
  * The other player's clock against ours, the NTP way: four timestamps of one exchange (ours out, theirs in,
  * theirs out, ours in) give the round trip and, if both directions take equally long, the offset. The exchange
- * rides on the car states themselves (`NetState.echo`), peer to peer over whatever carries them: Reverb has no
+ * rides on the car states themselves (`NetState.echo`), peer to peer over whatever carries them: the relay has no
  * time source of its own (its `pusher:ping` answers without a timestamp), a server clock would describe the HTTP
  * path instead of the one the states take, and the same exchange keeps working over a direct connection.
  *

@@ -1,8 +1,7 @@
 /**
  * What a client sends about its car while racing (~25 times a second), and its wire form: one flat array of
- * integers. Reverb takes a client event's `data` only as a JSON array or object and re-encodes it in PHP on the
- * way through, so whole numbers are the one form that arrives exactly as sent; a WebRTC DataChannel can carry the
- * same array.
+ * integers. The Bun WebSocket relay validates this array and forwards it with the authenticated sender ID.
+ * Keeping the quantised values as integers also works on a WebRTC DataChannel.
  */
 export interface NetState {
   /** counts up by one per packet (16 bit, wraps): the receiver sees losses as gaps */

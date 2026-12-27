@@ -4,7 +4,7 @@ import type { NetTransport } from '../game/net/transport';
 import type { RoamHears, RoamSocket } from '../game/roam/RoamSession';
 
 /**
- * The connection to the socket server (Laravel Reverb, Pusher protocol) for the rooms (`store/online.ts`) and the free
+ * The connection to the socket server (Bun WebSocket, Pusher protocol) for the rooms (`store/online.ts`) and the free
  * mode (`store/roam.ts`). Nothing of the page in it but what `pageSocket` says, so the tools use it from Node.
  */
 
@@ -14,7 +14,7 @@ export interface SocketAt {
   tls: boolean;
 }
 
-/** The game's own origin: nginx (and vite in development) passes `/app/` on to Reverb. */
+/** The game's own origin: nginx (and vite in development) passes `/app/` on to the relay. */
 export const pageSocket = (): SocketAt => {
   const tls = location.protocol === 'https:';
   return { host: location.hostname, port: Number(location.port || (tls ? 443 : 80)), tls };
@@ -59,7 +59,7 @@ const GUN_WIRE = 'client-gun';
 type From = { user_id?: string };
 
 /**
- * Car states as client events on a presence channel: Reverb passes each on to the other members with the sender's
+ * Car states as client events on a presence channel: the relay passes each on to the other members with the sender's
  * player id (`user_id`, set by the server from the channel auth, so nobody can speak for another). This object is all
  * the engine sees of the socket (`NetTransport`): a direct connection would be another one.
  */

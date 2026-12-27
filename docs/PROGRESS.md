@@ -5024,3 +5024,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - 従来と同じプロジェクト名 touge-nocturne-dev と db サービスにして PostgreSQL 16 の保存先を継続。初回だけ一般ユーザーで旧 backend/storage/app/desk の報告・処理済み記録をコピー。元ファイルの削除、既存の同名ファイルの上書きはしない。
 - 実開発 DB は読み取り専用のメタデータ照会で public テーブル 0 を確認。再起動や書き込みはしていない。隔離 Compose の再ビルド・DB と API の正常性、全マウントが bind、模擬記録のコピー・権限・上書き防止・リンク除外・再実行を確認。
+
+## 2026-12-27　Astra　React と Bun
+
+- フロント・E2E の依存を Bun のロックへ一本化。React の版・公開範囲・車種・街の試験は Hono の実データと照合。画面の技術説明と Vite のプロキシを変更し、WebSocket も同じ API に接続する。
+- 型検査、関連 Vitest 5 ファイル 70 件が通過。Bun から作る配布ライセンスは旧構成の全 32 件と一致。隔離コンテナで Vite 経由のトップ・API・ライセンス・WebSocket 接続と ping/pong、データや環境設定の取得拒否を確認。全体ビルド、実ブラウザはこれから。

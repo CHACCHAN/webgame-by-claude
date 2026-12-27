@@ -1,4 +1,4 @@
-// Thin client for the Laravel API (served under /api by nginx).
+// Thin client for the Hono API (served under /api by nginx).
 import type { CarId } from '../game/vehicle/carSpecs';
 import type { EncodedGhost } from '../game/race/Ghost';
 import type { TimeOfDay } from '../game/render/Environment';
@@ -349,7 +349,7 @@ export const api = {
   /** The free mode: street scenes of a city, and the battles players ask each other for there. */
   roam: roamApi(request),
 
-  /** Signed authorization for a presence channel, a room's or a street scene's (Pusher protocol, served by Laravel). */
+  /** Signed authorization for a presence channel, a room's or a street scene's (Pusher protocol, served by Hono). */
   channelAuth: (p: StoredPlayer, socketId: string, channelName: string) =>
     request<{ auth: string; channel_data: string }>('/broadcasting/auth', { method: 'POST', body: JSON.stringify({ socket_id: socketId, channel_name: channelName }) }, p.token),
 
