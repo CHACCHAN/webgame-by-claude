@@ -13,12 +13,13 @@ Figures and sources:
 - Commons, Tobu-30000 Tojo-Line Musashi-Ranzan.jpg and Tobu-Series30000 join.jpg:
   three short independent barrels, two upright ends, three rows of staggered openings,
   a small field of holes, one grille panel and one access lid. See fitdata/tobu/measure.py.
-  Positions and length estimated from 31603. End width from 113 px across the first
-  hood versus ~200 px across the 2.77 m cab. Middle and trailing cars are estimates.
+  Length measured on 31603. The additional overhead views of 31607 and 34415
+  give a half-width of about .83 m, a continuous field of longitudinal ribs,
+  punched fan covers and side banks. See fitdata/tobu/overhead.py.
 - Pantograph: type not published on ja.wikipedia; the single-arm builder of roof_n1000 (Toyo Denki PT7117-A layout)
   is used with this roof's height (main shaft 0.215 m over the roof as there; lowered height 4.080).
-- Cab roof (photos 31612, 31604, Ikebukuro 31613): a "1"-shaped train-radio antenna just right of the centre line seen
-  from ahead (x −0.15) and a dark cylindrical post further left and back (signal flare, x −0.45).
+- Cab roof: central train radio and an interruption of the ribs around its base
+  on the overhead views of 31607 and 34407. See fitdata/tobu/ref/list.json.
 """
 
 import math
@@ -37,7 +38,7 @@ MATERIALS = [
 ]
 
 AC_LEN = 2.71
-AC_HW = .78
+AC_HW = .83
 AC_TOP = 4.045
 PANTO_Z = 8.05
 
@@ -64,12 +65,19 @@ def _tris(part):
 
 def air_conditioner(part, zc, slots):
     mm = RN._Mesh(part)
-    xs, y = D.barrel(AC_HW, AC_TOP-.002, .158)
+    xs, y = D.barrel(AC_HW, AC_TOP-.006, .158)
     z0, z1 = zc-AC_LEN/2, zc+AC_LEN/2
     bottom = roof_y(AC_HW) + .025
     # The shadow line is an inset plinth. End sheets follow the car roof at their foot.
     D.shell(mm, METAL, lambda x: roof_y(x)+.046, xs[1:-1], z0+.035, z1-.035, roof_y(AC_HW)-.01)
-    D.strip(mm, AC, [(x, y(x), z0) for x in xs], [(x, y(x), z1) for x in xs], (0, bottom, zc))
+    # One grille panel and one sealed access lid. Form the fan well in the skin.
+    fan_z = zc + slots*.642
+    mid = xs[6:-6]
+    for side in (xs[:7], xs[-7:]):
+        D.ribbon(mm, AC, y, side, z0, z1, 0)
+    D.ribbon(mm, AC, y, mid, z0, fan_z-mid[-1], 0)
+    D.fan(mm, (AC, METAL, DARK), y, xs, fan_z, .348, '30000')
+    D.ribbon(mm, AC, y, mid, fan_z+mid[-1], z1, 0)
     for end in (z0, z1):
         D.strip(mm, AC, [(x, y(x), end) for x in xs],
                 [(x, roof_y(x)+.025, end) for x in xs], (0, bottom, zc))
@@ -106,28 +114,64 @@ def air_conditioner(part, zc, slots):
         # and a shadow line along this return on the close view of the coupled cabs.
         RN.box(mm, AC, *sorted((x, x+s*.009)), y(x)-.019, y(x)+.002, z0+.008, z1-.008)
         RN.box(mm, METAL, *sorted((x, x+s*.003)), y(x)-.025, y(x)-.019, z0+.008, z1-.008)
-        # Four long slits on each half of the perforated panel. No flat bars
-        # bridging the camber. Use the vertices of the barrel between the edges.
+        # 31607, overhead: four columns per shoulder. Two outer columns
+        # have longer openings at each end of the bank.
         for i in range(4):
-            a = .185 + i*.118
-            xx = D.subspan(xs, *sorted((s*a, s*(a+.056))))
-            for lo, hi in ((1.24, 1.57), (1.595, 2.24), (2.265, 2.59)):
-                D.ribbon(mm, DARK, y, xx, z(lo), z(hi), .002)
-                # Raised inner edge, with a small turn at each end.
-                u = s*a
-                D.strip(mm, AC, [(u, y(u), z(t)) for t in (lo, hi)],
-                        [(u+s*.007, y(u)+.005, z(t)) for t in (lo+.012, hi-.012)],
-                        (0, bottom, zc))
-        D.ribbon(mm, METAL, y, D.subspan(xs, *sorted((s*.35, s*.46))), z(.49), z(.56), .002)
-        RN.box(mm, AC, *sorted((s*.36, s*.45)), y(.45)-.002, y(.36)+.006,
-               *sorted((z(.512), z(.534))), skip=('-y',))
+            a = .445+i*.064
+            xx = D.subspan(xs, *sorted((s*a, s*(a+.048))))
+            sections = [(j, j+1) for j in range(20)] if i < 2 else (
+                [(0, 4)] + [(j, j+1) for j in range(4, 16)] + [(16, 20)])
+            for j, k in sections:
+                D.ribbon(mm, METAL, y, xx, z(1.248+j*.068), z(1.229+k*.068), .004)
+        # Upstand by the service flange. Three fasteners along each housing.
+        xx = D.subspan(xs, *sorted((s*.714, s*.729)))
+        D.ribbon(mm, METAL, y, xx, z0+.04, z1-.04, .003)
+        for a in (.2, 1.105, 2.51):
+            RN.cyl(mm, AC, (s*.739, y(.739), z(a)), (s*.739, y(.739)+.012, z(a)), .011,
+                   seg=6, caps=(False, True))
+        D.ribbon(mm, METAL, y, D.subspan(xs, *sorted((s*.544, s*.645))), z(.47), z(.60), .004)
+        RN.box(mm, AC, *sorted((s*.573, s*.591)), y(.60)-.002, y(.56)+.011,
+               *sorted((z(.47), z(.60))), skip=('-y',))
     for u in (.026, 1.105, AC_LEN-.026):
-        D.ribbon(mm, METAL, y, xs, z(u-.006), z(u+.006), .002)
+        D.ribbon(mm, METAL, y, xs, z(u-.009), z(u+.009), .004)
     return mm.tris
 
 
-def cab_roof(part, z_face=9.80):
-    """the cab roof: a "1"-shaped train-radio antenna and the signal-flare post"""
+def _ribs(mm, kind, positions):
+    """Rib pitch estimated from 31607 and 34415. End the flutes at the
+    hoods, radio base and HV beds. The outboard runs continue alongside them.
+    """
+    cut = [(zc-AC_LEN/2+.016, zc+AC_LEN/2-.016) for zc, _ in positions]
+    if kind == 'cab':
+        cut.append((-8.932, -6.47))
+    for j in range(-13, 14):
+        x = .078*j
+        spans = [(-9.61, 9.34 if kind == 'cab' else 9.61)]
+        stops = []
+        if abs(x) < AC_HW:
+            stops.extend(cut[:3])
+        if kind == 'cab':
+            if abs(x) < .43:
+                stops.append(cut[3])
+            if abs(j) <= 4:
+                stops.append((8.35, 9.5))
+        elif abs(x) < .84:
+            stops.extend([(-8.95, -6.22), (6.22, 8.95)])
+        for a, b in stops:
+            spans = [(u, v) for left, right in spans
+                     for u, v in ((left, min(a, right)), (max(b, left), right)) if v-u > .075]
+        for a, b in spans:
+            # Rounded press-out at both ends. The feet enter the base skin.
+            line = [(x+dx, roof_y(x+dx)+h) for dx, h in (
+                (-.026, -.002), (-.012, .016), (.012, .016), (.026, -.002))]
+            D.strip(mm, 'tb_roof', [(u, h, a) for u, h in line],
+                    [(u, h, b) for u, h in line], (x, roof_y(x), (a+b)/2))
+            for z, d in ((a, -.024), (b, .024)):
+                D.strip(mm, 'tb_roof', [(u, h, z) for u, h in line],
+                        [(u, roof_y(u)-.002, z+d) for u, _ in line], (x, 3.5, (a+b)/2))
+
+
+def cab_roof(part):
     mm = RN._Mesh(part)
     # Low equipment cover behind the third AC on 31603. The far end is chamfered.
     profile = [(-8.90, 3.665), (-8.71, 3.855), (-8.65, 3.865), (-6.52, 3.865), (-6.48, 3.665)]
@@ -137,16 +181,7 @@ def cab_roof(part, z_face=9.80):
         mm.face([mm.v((side*.42, y, z)) for z, y in profile], AC, ref=(0, 3.7, -7.7))
         for z in (-8.56, -7.66, -6.77):
             RN.box(mm, METAL, *sorted((side*.417, side*.43)), 3.68, 3.745, z-.013, z+.013)
-    z = z_face - 0.55
-    x = -0.15
-    y = roof_y(x)
-    RN.box(mm, METAL, x - 0.07, x + 0.07, y - 0.01, y + 0.02, z - 0.10, z + 0.10)
-    RN.box(mm, METAL, x - 0.025, x + 0.025, y + 0.02, y + 0.40, z - 0.03, z + 0.03)
-    RN.box(mm, METAL, x - 0.025, x + 0.025, y + 0.34, y + 0.40, z - 0.03, z + 0.17)    # the flag of the "1"
-    xp, zp = -0.45, z_face - 0.95
-    yp = roof_y(xp)
-    RN.lathe(mm, DARK, (xp, yp - 0.01, zp), (0, 1, 0),
-             [(0.09, 0.0), (0.09, 0.02), (0.055, 0.02), (0.055, 0.24), (0.045, 0.26), (0.0, 0.27)], seg=14, cap0=False)
+    D.radio(mm, AC, METAL, 9.12)
     return mm.tris
 
 
@@ -158,6 +193,8 @@ def roof(part, kind, nose=1):
         positions = ((5.06, -1), (.43, 1), (-4.86, 1))
     else:
         positions = ((4.85, -nose), (0, nose), (-4.85, nose))
+    D.end_flashing(mm, 'tb_roof', kind, .066)
+    _ribs(mm, kind, positions)
     for zc, slots in positions:
         air_conditioner(part, zc, slots)
     if kind == 'cab':
