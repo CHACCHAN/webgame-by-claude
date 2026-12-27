@@ -287,13 +287,16 @@ def end_flashing(mm, mat, kind, height, half_width=1.4):
         ribbon(mm, mat, y, xs, s*9.686, s*9.705, height)
 
 
-def _punches(radius):
-    cross, web = .013, .004
-    pitch = (radius-cross)/16
-    for i in range(16):
-        a = cross+i*pitch
-        b = a+pitch-web
-        yield a, b, math.sqrt(radius*radius-((a+b)/2)**2)
+# The transverse bar on 31607 spans all 30 pairs of holes. See
+# fitdata/tobu/punches.py. The inner ends line up in groups of 4, 3, 2.
+_CROSS_HALF = .0135
+
+
+def _punches():
+    spans = [370]*4+[345]*3+[325]*2+[300, 280, 255, 230, 180, 100]
+    for i, span in enumerate(spans):
+        a = .0155+i*.0233
+        yield a, a+.0183, span*.001
 
 
 def punched_panel(mm, ac, y, xs, z, radius, start, seam, end):
@@ -301,7 +304,7 @@ def punched_panel(mm, ac, y, xs, z, radius, start, seam, end):
     Share the cross-cut at the access panel seam with both shoulders.
     """
     half = xs[-1]
-    stops = [radius]+[x for a, b, _ in _punches(radius) for x in (a, b)]
+    stops = [radius]+[x for a, b, _ in _punches() for x in (a, b)]
     cuts = sorted(side*x for side in (-1, 1) for x in stops)
     for lo, hi in [(start, z-half), (z+half, end)]:
         near, far = (hi, lo) if hi < z else (lo, hi)
@@ -321,17 +324,17 @@ def _punched_cover(mm, ac, metal, y, xs, z, radius):
     half = xs[-1]
     for side in (-1, 1):
         def web_edge(x, span=None):
-            ends = [-half, half] if span is None else [-half, -span, -.011, .011, span, half]
+            ends = [-half, half] if span is None else [-half, -span, -_CROSS_HALF, _CROSS_HALF, span, half]
             return [(u, mm.v((side*x, y(x), z+u))) for u in ends]
 
         prior = web_edge(0)
-        for a, b, span in _punches(radius):
+        for a, b, span in _punches():
             join_rows(mm, ac, prior, web_edge(a, span), (0, 0, z))
             prior = web_edge(b, span)
             xx = [side*x for x in subspan(xs, a, b)]
-            ribbon(mm, ac, y, xx, z-.011, z+.011, 0)
+            ribbon(mm, ac, y, xx, z-_CROSS_HALF, z+_CROSS_HALF, 0)
             for end in (-1, 1):
-                t0, t1 = z+end*.011, z+end*span
+                t0, t1 = z+end*_CROSS_HALF, z+end*span
                 ribbon(mm, ac, y, xx, t1, z+end*half, 0)
                 # Thin exposed edges of the punched skin. The well below is open.
                 for x in (xx[0], xx[-1]):

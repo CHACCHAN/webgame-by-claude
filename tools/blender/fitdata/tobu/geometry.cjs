@@ -48,6 +48,33 @@ function checkLids(label, series, centres, half, samples) {
   }
 }
 
+// Each of the four sectors on 31607 has fifteen distinct openings.
+// The centres are separated from all edges by more than one grid cell.
+// Check both ends of each hole and the skin immediately outside it.
+function punchedCover(scan, fans, label) {
+  const spans = [370,370,370,370,345,345,345,325,325,300,280,255,230,180,100];
+  for (const z of fans) for (const sign of [-1,1]) for (const side of [-1,1]) {
+    for (let i=0; i<spans.length; i++) {
+      const x = side*(.02465+i*.0233);
+      const h = 4.039-.158*(x/.83)**2;
+      const at = mm => scan.heightAt(x, z+sign*mm/1000);
+      const name = label+' punched cover '+[z,sign,side,i];
+      const d = spans[i];
+      assert(at(8)>h-.004 && at(d+7)>h-.004, name+' cross or tip');
+      for (const station of [20, d/2, d-7])
+        assert(at(station)<h-.025, name+' blocked at '+station);
+      // The strip between neighbouring slots is 5 mm wide. Accept
+      // either of the two closest 4 mm rays after mesh quantisation.
+      if (i > 0) {
+        const web = x-side*.01165, t = z+sign*.05;
+        const solid = [-.001, .001].some(offset => scan.heightAt(web+offset,t)>h-.004);
+        assert(solid, name+' missing web');
+      }
+    }
+    assert(scan.heightAt(side*.010,z+sign*.06)>4.035, label+' centre bar');
+  }
+}
+
 // In the local car frame the trailing cab faces forwards as well. Check
 // both ends of each unit after compression, independent of vertex order.
 function profile(series, car, id) {
@@ -167,6 +194,7 @@ function profile(series, car, id) {
       for (const z of posts) for (const offset of cap)
         assert(tips.some(u => Math.abs(u-z-offset) < .003), label + ' post at ' + z);
       if (series === '30000') {
+        punchedCover(scan, fans, label);
         const cover = boxes.filter(([x,y,z]) => Math.abs(Math.abs(x)-.42) < .003 &&
           Math.abs(y-3.865) < .003 && z < -6.4);
         if (car === 0) {
