@@ -67,18 +67,18 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 12:45 UTC 更新）
+### Astra の欄（12-27 12:46 UTC 更新）
 - **いま**: Astra、v3.9.0（3efc3496）から astra/tobu-roofs（.claude/worktrees/tobu-roofs、起点 fcba702b）。Opus 欄は統合前。main の既存 devcontainer.json 差分は保持。
-- **押さえているもの**: 枝の tools/blender/{tobu*.py,parts/tobu*roof*.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/,fitdata/roofs/{game.cjs,README.md}}、frontend/public/models/trains/tobu*.glb、docs/PROGRESS.md、main の .devcontainer/data/review/tobu/。
+- **押さえているもの**: 枝の tools/blender/{tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/,fitdata/roofs/{game.cjs,README.md}}、frontend/public/models/trains/tobu*.glb、docs/PROGRESS.md、main の .devcontainer/data/review/tobu/。
 - **環境**: 空き約4.4 GiB。今回限定の了承で tools/gate/run.sh の一時コピーを CPU 1150 / GPU 1600 MiB、余白1300、共通ロック1枠に変更（/tmp/tobu-gate.sh、原本は不変）。
 - **確認**: Compose 新規起動 prepare=0、db/api/web healthy、web から api:8000 と localhost:5173 の /api/health とタイトル HTML 200、DB ok、3.9.0。 Blender 5.2.3 LTS、Playwright WebGL2 SwiftShader でタイトルと東武90000系ガレージを目視（main .devcontainer/data/review/tobu/）。実GPU未確認。
 - **制作**: 13b5d17c〜94777cee。31603・31607は27本の縦リブと冷房3基、51001は送風機2基・ルーバー・換気箱。81505の両面で装置幅1.73 m・長さ5.22 m、83505の俯瞰からファン中心±1.82 m、16点RMS 5.42 px。91003の装置幅2.094 m・長さ4.60 m・中心−0.80 m、16点4.30 px。奥行き・別車号への適用は推定。写真・条件は枝 fitdata/tobu/README.md。
 - **改稿**: 8ea2c080・abbdf40aで30000の肩内各18・外各12と十字の周囲、50000端板9/8/7段と上面の羽根、90000上面4区画8列を立体化。80000の角穴と共通化。保護網の細線の反射を抑えた。31595ddc、旧稿で3系の平らな孔を検出。
 - **現在のGLB**: cd372ccd、全7本。check.py・geometry.cjsで21両の孔数・深さ・高さ・灯具・屋根帯外の最大差1.857 mm、最大28材質・三角形1.332倍未満・容量1.237倍未満、電車46件合格。前面・側面の法線粒子以外の既存画像は維持。d60bada0に旧稿のゲーム実測（main .devcontainer/data/review/tobu/94777cee/）。
 - **Opusへ**: 90000連結部の淡い横縞は影の影響。94777cee、夜明けedwards中WebGL 2、views.jsonのjoint。main .devcontainer/data/review/tobu/probe/90000/ のPNGでx365〜799 y445〜505の輝度標準偏差（0〜255）通常1.88、game.keyShadow.map=0で0.59、屋根のnormalScale=0で1.79。実GPU未確認。描画側は未変更。
-- **画像**: 51cec094 の撮影スクリプト・373660bd の比較ページは構文確認。cd372ccd の東武4系列各6視点を再描画し比較4枚を目視。main .devcontainer/data/review/tobu/ に保存、実写入りの比較シートは非公開。
 - **再照合**: 82639f35、RailFile.jpの20両30面。画像は閲覧だけで側面の測点をstations.pyに記録。台車間13.8 mと仮定。30000は3両の冷房器が揃い短い箱は31612のみ。51008と51092に換気箱はなく51052にはある。80000は中央。90000は全3両で中心約−0.98 m、通風孔は車端側。cd372ccd の撮影続行中。
-- **次の一手**: 30000系の前後位置・機器箱、50000系の派生別換気箱、80000系の長さ、90000系の装置前後を修正。fitdata/tobuの写真合わせとGLB実測検査を変更、旧稿で差を確認後に再出力。ゲーム内新旧・連続走行・急曲線はその後。
+- **配線の確認**: 共通のパンタ脇の接続箱が32612の冷房器内部に入っていた（中心±5.75 m）。parts/roof_n1000.py の既定位置は残し、この車だけ冷房器端と端子の間に移動。上昇位置は保つ。
+- **次の一手**: 30000系の前後位置・機器箱と32612の接続箱を修正中。続いて50000系の派生別換気箱、80000系の長さ、90000系の装置前後。fitdata/tobuの写真合わせと検査を変更、旧稿で差を確認後に再出力。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
