@@ -1,0 +1,10 @@
+// One-time login flows and persistent quotas are private to the server.
+model RuntimeEntry {
+  key        String   @id @db.VarChar(128)
+  count      Int      @default(0)
+  payload    Json?
+  expires_at DateTime @db.Timestamptz(3)
+
+  @@index([expires_at])
+  @@map("runtime_entries")
+}

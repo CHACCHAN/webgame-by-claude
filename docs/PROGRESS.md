@@ -4825,3 +4825,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 - ルートのDockerfileに `development` ステージを設置。Composeの `prepare` は初回だけ秘密値を作り、旧開発DBのときは従来の開発用ロールに合わせる。データ・依存・キャッシュは `.devcontainer/data/` 下に置く。ホストからのマウント元はエディターの `TOUGE_WORKSPACE_HOST` が指定する。
 - CLIだけの検証用コンテナから専用プロジェクトを起動し、PostgreSQL 16.15のhealthcheck、マウントの種別、Bun 1.4.5、3つのロックファイル、Prisma CLI 7.10.1を確認。元のDBを開かず、旧マイグレーション11本を空の別DBに適用した構造だけを検証用PostgreSQLに復元した。旧Laravelの自動テストは124件3,169検証通過。
 - 移行の土台のみ。API・サーバー・本番イメージの置換、ゲーム起動とすべてのテストは続きで行う。
+
+## 2026-12-27　Astra　PostgreSQL の既存データを維持して Prisma に移行
+
+- `backend/prisma/` にゲーム10表を旧DBから定義。旧版の管理表は削除しない。セッション開始と利用制限用に runtime_entries を追加。移行前に履歴とゲーム表の差分を確認し、適合時だけ 0001_game を適用済みにして Prisma migrate deploy。移行とCPU記録の投入は各々DBで排他。
+- 別の Compose プロジェクトの PostgreSQL 16 で Bun の型検査、空DB・旧11件分の移行を終えたDBの双方で移行を再実行。仮の保存内容と版3、履歴11件、記録とゴースト31件を確認。再投入の変更は0件。余分な列を足した検証用DBでは Prisma 管理表の作成前に拒否。実データ・本番は未操作。API接続は次の段階。
