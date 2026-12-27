@@ -64,11 +64,14 @@ function profile(series, car, id) {
   const unit = long ? { ...coolers.long, top: wide ? 4.0165 : 4.0515 } :
     window ? { ...coolers.short, low: .037, shoulder: 160 } : old ? coolers.old : coolers.short;
   if (slots) Object.assign(unit, { length: 4.10, low: .033, shoulder: 300 });
-  const pitch = wide ? .081 : old ? .070 : .076;
+  const keiyo = id === 'e233-keiyo';
+  const pitch = keiyo ? .125 : wide ? .081 : old ? .070 : .076;
+  const crests = keiyo ? [-7.5,-6.5,-5.5,-4.5,-3.5,-2,-1,0,1,2,3.5,4.5,5.5,6.5,7.5] :
+    Array.from({length:27}, (_,i) => i-13);
   const centre = direction*(long ? .81 : old ? .40 : motor ? .44 : .46);
   const ends = [centre-unit.length/2, centre+unit.length/2];
   const stations = [], aerials = [], wall = new Map();
-  const expected = motor ? [] : id === 'e233-saikyo' ? [8.70, 5.63, 4.96, 3.60, ...(car===2?[-6.26]:[])] :
+  const expected = motor ? [] : keiyo ? [8.86, 5.70] : id === 'e233-saikyo' ? [8.70, 5.63, 4.96, 3.60, ...(car===2?[-6.26]:[])] :
     wide ? [8.70, 5.63] : old ? [8.77] : id === 'e231-kinkou' ? [7.96] : id === 'e231-tozai' ? [4.94] : [8.36];
   let scan;
   return {
@@ -92,7 +95,25 @@ function profile(series, car, id) {
       for (const u of aerials)
         assert(expected.some(z => Math.abs(u-z)<.077), label+' unexpected aerial '+u);
       scan.check(label);
-      for (let i=-13; i<=13; i++) {
+      if (keiyo) {
+        const box = scan.heightAt(0, motor ? 7.85 : -8.55);
+        assert(Math.abs(box-3.848)<.003, label+' low case '+box);
+        if (!motor) {
+          for (const x of [-.60,.60]) {
+            const tip = scan.heightAt(x,-6.41);
+            assert(Math.abs(tip-3.805)<.004, label+' short fitting '+[x,tip]);
+          }
+          for (const z of [-6.41,5.70,8.74]) {
+            for (const i of crests) {
+              const x = i*pitch;
+              if (z < 0 ? Math.abs(Math.abs(x)-.60) < .12 : x > .29 && x < .76) continue;
+              const error = scan.heightAt(x,z) - (3.62-6.29+Math.sqrt(6.29**2-x*x));
+              assert(Math.abs(error)<.0025, label+' interrupted bead '+[x,z,error]);
+            }
+          }
+        }
+      }
+      for (const i of crests) {
         // Count all ribs at two cross sections outside the equipment pads.
         for (const z of [-4.31, 4.31]) {
           const x = i*pitch;
@@ -104,7 +125,7 @@ function profile(series, car, id) {
         // Compare four bare valleys on each side with a 6.29 m arc.
         // The samples are on facets, then quantised on both axes.
         const crown = old ? 3.67 : wide ? 3.62 : 3.655;
-        for (const side of [-1, 1]) for (const i of [.5, 4.5, 8.5, 12.5]) {
+        for (const side of [-1, 1]) for (const i of keiyo ? [.5, 2.75, 5, 7] : [.5, 4.5, 8.5, 12.5]) {
           const x = i*pitch*side;
           const target = crown-6.29+Math.sqrt(6.29**2-x*x);
           const error = scan.heightAt(x, z)-target;
@@ -116,7 +137,7 @@ function profile(series, car, id) {
       const gap = long ? .15 : old ? .23 : .28;
       for (const side of [-1,1]) {
         const end = ends[side === 1 ? 1 : 0];
-        for (let i=-13; i<=13; i++) {
+        for (const i of crests) {
           const x = i*pitch;
           const bare = scan.heightAt(x, end+.067*side);
           let at = .067;

@@ -444,11 +444,14 @@ def end_box(mm, z, side=-1):
             (.556, .070, .144), (.587, .036, .146), (.594, -.027, .146)]], .009, seg=6, caps=(False, False))
 
 
-def radio(mm, x, z, elevated):
+def radio(mm, x, z, elevated, wide=False):
     """Pale dome on a dark collar over a flanged base."""
     y = roof_profile_y(x)
     h = .068 if elevated else .048
-    if elevated:
+    if wide:
+        # On Keiyo 514 there is daylight under the projecting corners.
+        box(mm, RIB, x-.183, x+.183, y+.044, y+.059, z-.194, z+.194)
+    elif elevated:
         # The longer rectangular plinths on the E233.
         box(mm, METAL, x-.106, x+.106, y-.014, y+.026, z-.186, z+.186, skip=('-y',))
         box(mm, LIGHT, x-.110, x+.110, y+.026, y+.037, z-.189, z+.189)
@@ -476,11 +479,31 @@ def flare(mm, x, z):
           mats=[METAL]*4+[INSUL]*7+[DARK]*5)
 
 
-def cab_roof_details(part, flare_pos, aerials, tall=False):
+def keiyo_pair(mm):
+    """Two shorter pale fittings on circular flanges. The photo shows
+    them on the bare band between the cooler and the coupling end.
+    """
+    for x in (-.60, .60):
+        y, z = roof_profile_y(x), -6.41
+        lathe(mm, METAL, (x, y, z), (0, 1, 0),
+              [(.054, -.011), (.054, .036), (.099, .046), (.099, .058), (0, .058)],
+              seg=16, cap0=False)
+        lathe(mm, LIGHT, (x, y, z), (0, 1, 0),
+              [(.059, .057), (.054, .073), (.045, .205), (.038, .211), (0, .214)],
+              seg=16, cap0=False)
+        for i in range(4):
+            a = math.pi*(i+.5)/2
+            u, v = x+.078*math.cos(a), z+.078*math.sin(a)
+            cyl(mm, LIGHT, (u, y+.057, v), (u, y+.072, v), .008, seg=6, caps=(False, True))
+
+
+def cab_roof_details(part, flare_pos, aerials, tall=False, keiyo=False):
     mm = _Mesh(part)
     flare(mm, *flare_pos)
     for x, z in aerials:
-        radio(mm, x, z, tall)
+        radio(mm, x, z, tall, wide=keiyo)
+    if keiyo:
+        keiyo_pair(mm)
     return mm.tris
 
 
@@ -525,15 +548,20 @@ def ledge(mm, side, inner, outer, za, zb):
             mm.face([feet[i], row[i+1], row[i+2], feet[i+1]], RIB, ref=ref)
 
 
-def roof_details(part, z0, z1, pitch=.076, gaps=None, end_boxes=(), pads=(), narrow=False):
+def roof_details(part, z0, z1, pitch=.076, gaps=None, end_boxes=(), pads=(), narrow=False, keiyo=False):
     """The width between the outside crests, rather than a common pitch,
     is inferred separately on each family. See fitdata/jr-roofs/openings.py.
     """
     mm = _Mesh(part)
     if gaps is None:
         gaps = [(-1.93, 1.93)]
-    for k in range(-13, 14):
-        x = k*pitch
+    # The 5000 series has three groups of five. Each group boundary
+    # is one and a half regular intervals wide (see keiyo.py).
+    if keiyo:
+        centres = [pitch*(group*5.5+k) for group in (-1, 0, 1) for k in range(-2, 3)]
+    else:
+        centres = [pitch*k for k in range(-13, 14)]
+    for x in centres:
         cutouts = list(gaps)
         for px, pz in pads:
             if abs(px-x) < .184:
@@ -545,7 +573,7 @@ def roof_details(part, z0, z1, pitch=.076, gaps=None, end_boxes=(), pads=(), nar
         corrugation(mm, x, start, z1, pitch)
 
     for side in (-1, 1):
-        ledge(mm, side, 13*pitch+.045, 1.195 if narrow else 1.27, z0, z1)
+        ledge(mm, side, centres[-1]+.045, 1.195 if narrow else 1.27, z0, z1)
     for z, side in end_boxes:
         end_box(mm, z, side)
     return mm.tris
@@ -560,6 +588,7 @@ def roof_set(part, cab, variant, end, cab_join, panto, flip=False):
         return [(cab_z, -1)] if cab else [(motor_z, 1)]
 
     e233 = variant in ('chuo', 'keihin', 'keiyo', 'saikyo')
+    keiyo = variant == 'keiyo'
     narrow = variant in ('tozai', 'boso', 'nambu')
     if e233:
         hood, pitch = COOL.AU726, .081
@@ -570,6 +599,11 @@ def roof_set(part, cab, variant, end, cab_join, panto, flip=False):
             if cab and flip:
                 aerials.append((-.22, -6.26))
             boxes = []
+        elif keiyo:
+            pitch = .125
+            flare_pos = (-.58, 9.13)
+            aerials = [(.50, 8.86), (.54, 5.70)]
+            boxes = case(-8.55, 7.85)
         else:
             aerials = [(.62, 8.70), (.62, 5.63)]
             boxes = [(-7.85 if cab else -1.95, -1)]
@@ -606,9 +640,16 @@ def roof_set(part, cab, variant, end, cab_join, panto, flip=False):
     clear = hood.length/2+setback
     gaps = [(zc-clear, zc+clear)]
     pads = []
+    z1 = cab_join-.055 if cab else end-.17
     if cab:
-        n += cab_roof_details(part, flare_pos, aerials, tall=e233)
-        pads = [flare_pos, *aerials]
+        n += cab_roof_details(part, flare_pos, aerials, tall=e233, keiyo=keiyo)
+        if keiyo:
+            # The breaks continue across all fifteen beads, not just
+            # under the bases. End the folded ledges at the cab sheet.
+            gaps.extend([(-6.64, -6.18), (5.42, 5.99)])
+            z1 = 8.60
+        else:
+            pads = [flare_pos, *aerials]
     else:
         z, knee = panto
         n += pantograph(part, z, knee=knee)
@@ -616,8 +657,7 @@ def roof_set(part, cab, variant, end, cab_join, panto, flip=False):
         gaps.append((-end if hood == COOL.AU720 else z-1.02, z+1.09))
         if e233:
             gaps.append((-3.70, -3.12))
-    return n + roof_details(part, -end+.17, cab_join-.055 if cab else end-.17,
-                            pitch, gaps, boxes, pads, narrow)
+    return n + roof_details(part, -end+.17, z1, pitch, gaps, boxes, pads, narrow, keiyo)
 
 
 # ================================================================ test harness

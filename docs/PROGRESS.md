@@ -5285,3 +5285,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - `tools/blender/fitdata/jr-roofs/keiyo.py` と `keiyo.json`。先頭車の3断面でそれぞれ5本3群。実車写真とその切出しは管理外。出典7点を `ref/list.json` に記録。
 - models の Python で焦点距離を自由・固定の2条件で解いた。誤差9.60・12.06 px RMS、組の中の間隔は約120〜130 mm。短い器具2個と箱の位置も同じ条件で推定。F54そのものの機器構成と中間車の寸法は未確定。モデル反映と出力は次。
+
+## 2026-12-28　Astra　E233系京葉線の屋根
+
+- `parts/e231_roof.py` の京葉線で5本ずつ3群、ピッチ125 mm、群間187.5 mm。アンテナの幅広の台、後部の短い器具と台座を追加。先頭車のリブを横切る2区間と前の終端を合わせ、箱は先頭車−8.55 m・モハ+7.85 m。
+- `fitdata/jr-roofs` に実車と合わせる比較視点・内部のシート・配信後の配置検査を追加。部品生成呼出しを記録して先頭とモハの2断面で15本の位置、先頭の空白3か所と両車の箱を照合。Pythonの構文とNodeの構文を確認。Blenderの実出力と復号後の検査は未実行。

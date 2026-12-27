@@ -158,17 +158,46 @@ def casings(root):
     page.save(root/'casings-review.jpg', quality=95, subsampling=0)
 
 
+def keiyo(root):
+    """A private comparison only. Photo attribution stays on the page."""
+    page = Image.new('RGB', (2280, 1640), PAPER)
+    camera = json.loads(Path(__file__).with_name('keiyo.json').read_text())
+    x0, y0, w, h = camera['crop']
+    label(page, 48, 36, 'E233系　京葉線　 /　先頭車の縦リブと屋上機器', 43, bold=True)
+    label(page, 48, 114, '縦リブは 5 本ずつ 3 群。群内の間隔 約 125 mm　 /　群の間 約 188 mm　 /　後部の白い器具 2 個の種類は不明', 26, ACCENT)
+    with Image.open(root/'keiyo-0-detail.jpg') as original:
+        assert original.size == (4000, 6000)
+        photo = original.resize(camera['size'], LANCZOS).crop((x0, y0, x0+w, y0+h))
+    for i, (state, name, colour) in enumerate([*VERSIONS, ('photo', '実車　 /　514編成', WHITE)]):
+        x = 48+i*736
+        label(page, x, 182, name, 27, colour, True)
+        im = photo if state == 'photo' else render(root, state, 'e233-keiyo', 'keiyo')
+        assert im.size == (w, h)
+        insert(page, im, x, 226, 712, 620)
+        # The leading edge of the blank band is easier to count in a close crop.
+        insert(page, im.crop((552, 471, 956, 721)), x, 878, 712, 438)
+    note = f"カメラの再投影誤差 RMS {camera['rms']:.2f} px。写真と車体の表記は別の編成です。"
+    label(page, 48, 1350, note+'  先頭の客室扉に約 87 cm の差があります。', 26, MUTED)
+    label(page, 48, 1412, '内部確認用　 /　右列は実写の縮小・切り出し。撮影 663highland　2015 年 9 月 14 日　/　CC BY-SA 3.0', 25, MUTED)
+    label(page, 48, 1466, 'https://commons.wikimedia.org/wiki/File:150914_Keiyo_Line_at_Koto-ku_Tokyo_Japan01s3.jpg', 24, MUTED)
+    label(page, 48, 1518, 'https://creativecommons.org/licenses/by-sa/3.0/　 /　右列の加工画像にも同条件を適用。左 2 列は自作の車両モデル。', 24, MUTED)
+    page.save(root/'keiyo-review.jpg', quality=95, subsampling=0)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('root', type=Path)
     parser.add_argument('--overview', type=Path)
     parser.add_argument('--private', action='store_true')
     parser.add_argument('--casings', action='store_true', help='write an additional private sheet')
+    parser.add_argument('--keiyo', action='store_true', help='write the private Keiyo 514 sheet')
     args = parser.parse_args()
     if args.overview:
         overview(args.root, args.overview)
     if args.casings:
         casings(args.root)
+    if args.keiyo:
+        keiyo(args.root)
     if args.private:
         for train, info in INFO.items():
             private(args.root, train, info)

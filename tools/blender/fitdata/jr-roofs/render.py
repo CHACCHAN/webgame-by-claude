@@ -54,6 +54,8 @@ extra = {
 for key in opts[1:]:
     if key in extra:
         views[key] = extra[key]
+    if key == 'keiyo' and name == 'e233-keiyo':
+        views[key] = None
     if key == 'casing' and name in ('e231-sobu', 'e233-saikyo'):
         views[key] = None
 for key in opts[1:] or views:
@@ -67,6 +69,9 @@ for key in opts[1:] or views:
             camera = json.loads(Path(__file__).with_name('casings.json').read_text())[name]
             anchor = (-20.+(.44 if moved else 0.)) if name == 'e231-sobu' else 0.
             flip = False
+        elif key == 'keiyo':
+            camera = json.loads(Path(__file__).with_name('keiyo.json').read_text())
+            anchor, flip = 0., False
         elif close:
             # 233-0 shows the motor car, with its low box and leads
             # immediately in front of the blank end of the hood.
@@ -91,7 +96,7 @@ for key in opts[1:] or views:
         cam.data.sensor_fit = 'HORIZONTAL'
         cam.data.lens = camera['f']*cam.data.sensor_width/camera['size'][0]
         sc.render.resolution_x, sc.render.resolution_y = camera['size']
-        crop = None
+        crop = camera.get('crop')
         if close and series == 'e233':
             crop = (555, 80, 900, 572)
         if key == 'casing' and name == 'e233-saikyo':
