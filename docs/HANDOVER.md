@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-27 12:13 UTC 更新）
+### Astra の欄（12-27 12:15 UTC 更新）
 - **いま**: Astra、v3.9.0（3efc3496）から astra/tobu-roofs（.claude/worktrees/tobu-roofs、起点 fcba702b）。Opus 欄は統合前。main の既存 devcontainer.json 差分は保持。
 - **押さえているもの**: 枝の tools/blender/{tobu*.py,parts/tobu*roof*.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}、frontend/public/models/trains/tobu*.glb、docs/PROGRESS.md、main の .devcontainer/data/review/tobu/。
 - **環境**: 空き約4.4 GiB。今回限定の了承で tools/gate/run.sh の一時コピーを CPU 1150 / GPU 1600 MiB、余白1300、共通ロック1枠に変更（/tmp/tobu-gate.sh、原本は不変）。
@@ -78,7 +78,8 @@ docker compose ps -a
 - **初回検査**: 94777cee、94b62e08・038721c5 のcheck.py・geometry.cjsで全21両。灯具と屋根帯外の差最大1.857 mm、最大28材質・三角形1.265倍・容量1.173倍以内。前面・側面の法線粒子以外の画像は維持、電車46件合格。比較4枚はmain .devcontainer/data/review/tobu/tobu<系列>-review.jpg（写真入り、非公開）。
 - **仕上げ中**: 3e076cba に比較ページ（fitdata/tobu/review.html を main .devcontainer/data/review/tobu/ にコピー）と記録。SwiftShaderで94777ceeを撮影中（game-final/,final*.log,memory.csv）。90000と80000で保護網に点状の差、屋根に横断方向の淡い明暗。後で影と表面の法線を個別に外した診断を行う（probe.sh、ゲームソース不変）。
 - **再調整**: 8ea2c080・abbdf40a。30000は写真51で肩の内側各18・長穴を含む外側各12、十字の周囲は段のあるスリット。50000端板9/8/7段、上面の羽根、90000上面4区画8列を立体化。80000の角穴処理と共通化。保護網は細線のみ抑えた鋼色へ。構文のみ確認、GLBは94777cee。
-- **次の一手**: fitdata/tobu/geometry.cjs を他3系のくぼみにも拡張。94777ceeの撮影終了後、同時実行なしで再生成とテスト、比較ページ検査、横断方向の明暗の診断、改稿の再描画と微移動時の網を比較する。
+- **検査準備**: 31595ddcで角穴の底の検査を全系に拡張（まだ実行前）。94777ceeの16枚を撮り終えてから比較ページのPC・携帯幅と、90000の同じ連結部で通常／影なし／表面凹凸なしを比較。
+- **次の一手**: main .devcontainer/data/review/tobu/ の review-check.sh と probe.sh を一時ゲートと同じ直列ロックで実施。撮影は実GPUでなくSwiftShader。続けて新形状の再生成と検査、再描画。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
