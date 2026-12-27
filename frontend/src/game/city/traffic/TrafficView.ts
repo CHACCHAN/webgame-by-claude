@@ -17,7 +17,7 @@ import { CAR_SPECS, type CarId } from '../../vehicle/carSpecs';
 import { paintFinishOf, trafficPaints } from '../../vehicle/paints';
 import { Batch } from './batch';
 import type { Kind } from './fleet';
-import { AMBER, GLASS, HEAD_COOL, HEAD_WARM, LAMPS, RECORD, ROOM, Shell, TAIL, TAKEN, aglow, at, before, blink, burning, data, fromBehind, fwd, heads, kind, left, level, mirrored, more, now, paint, shining, tails, taken, turned, vary } from './record';
+import { AMBER, GLASS, HEAD_COOL, HEAD_WARM, LAMPS, RECORD, ROOM, Shell, TAIL, TAKEN, aglow, at, before, blink, burning, data, fromBehind, fwd, heads, kind, left, level, mirrored, more, now, paint, redOnRoad, shining, tails, taken, turned, vary } from './record';
 import { roll } from './timetable';
 import type { Parked } from './Parked';
 import { LAY, MODE, type Build, type Car } from './Traffic';
@@ -408,7 +408,7 @@ export class TrafficView {
     const t: N = max(q.y.sub(size.x), 0), wide: N = t.mul(0.2).add(0.72), side2: N = q.x.div(wide).toVar(), beam: N = exp(side2.mul(side2).negate()).mul(smoothstep(0.4, 3.2, t)).mul(smoothstep(15, 8, t)).mul(smoothstep(size.w.add(0.1), size.w.sub(0.9), t)).div(t.mul(t).mul(0.02).add(1));
     const b: N = max(size.y.sub(q.y), 0), spread: N = q.x.div(b.mul(0.22).add(0.85)), red: N = exp(spread.mul(spread).negate()).mul(smoothstep(0.02, 0.5, b)).mul(smoothstep(BEHIND, 1.2, b)).div(b.mul(b).mul(0.09).add(1));
     const wet: N = wetness;
-    const light: N = vec3(1, 0.95, 0.88).mul(beam.mul(lv.x).mul(level('pool'))).add(vec3(1, 0.06, 0.03).mul(red.mul(lv.y).mul(level('red')))).mul(float(1).sub(wet.mul(0.6)));
+    const light: N = vec3(1, 0.95, 0.88).mul(beam.mul(lv.x).mul(level('pool'))).add(vec3(1, 0.06, 0.03).mul(red.mul(lv.y).mul(redOnRoad))).mul(float(1).sub(wet.mul(0.6)));
     // (and what lies in the light shines by its own colour: a stop line four times as much as the asphalt round it. Less than nothing taken away is so much
     // of what the picture holds there put on it; its numbers are floats)
     const gain: N = beam.mul(lv.x).mul(level('stripes')).mul(float(1).sub(wet.mul(0.75)));

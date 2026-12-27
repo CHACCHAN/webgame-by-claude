@@ -5,6 +5,7 @@ import { Fn, If, abs, attribute, cameraPosition, cross, dot, float, fract, fwidt
 import { cityFronts } from '../../render/cityLight';
 import { footprint, imageShift, noImage } from '../../render/mirrorMotion';
 import { probeLevel, probeLight, probeMirror, probeNear, probeTrace, probing, reachAgain } from '../../render/reflectionProbe';
+import { LAMP_SHARE } from '../../render/lampShare';
 import { wetness } from '../../render/weather';
 import { IN_CUBE, OUT_OF_CUBE, trafficSurroundings } from './surroundings';
 
@@ -28,6 +29,8 @@ export const data = (name: string): N => attribute(name, 'vec4');
 export const vary = (node: N): N => varying(node);
 /** a live number (`LAMPS`) */
 export const level = (key: keyof typeof LAMPS): N => (uniform(0) as N).onRenderUpdate(() => LAMPS[key]);
+/** what the tail lamps throw on the road, beside the street lamps' level here (`lampShare.ts`): among shops hardly anything, on a dark motorway all of it */
+export const redOnRoad: N = (uniform(0) as N).onRenderUpdate(() => LAMPS.red * Math.sqrt(LAMP_SHARE.rear));
 export const at = data('carAt'), fwd = data('carFwd'), left = data('carLeft'), at0 = data('carAt0'), fwd0 = data('carFwd0'), left0 = data('carLeft0'), paint = data('carPaint'), more = data('carMore');
 /** a place in the vehicle's frame (+x left, +y up, +z forward), in the world; and where it was a frame ago */
 export const now = (p: N): N => at.xyz.add(left.xyz.mul(p.x)).add(cross(fwd.xyz, left.xyz).mul(p.y)).add(fwd.xyz.mul(p.z));

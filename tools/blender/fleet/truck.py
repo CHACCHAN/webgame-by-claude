@@ -138,15 +138,26 @@ def cargo(v, x, y0, y1, z0, z1, writing=('haul', 2.10, 0.72)):
     """a box of smooth white panels in a frame of aluminium; writing: what stands on its sides, how wide and high"""
     m = 0.045
     # sides, front, roof, floor: panels a little inside their frame; the joints between the sheets
-    def sheet(c, right, up, w, h, joints=()):
+    def sheet(c, right, up, w, h, joints=(), mat='panel', part=None, uv=None, pick=0):
+        """part: the piece of it a picture is stuck on, (middle to the right, up; wide, high)"""
         c, right, up = np.array(c, float), np.array(right, float), np.array(up, float)
         # (a row of corners seven centimetres in: those at the edge lie under the frame, where no light comes, and a panel shaded from its edges only is black)
         cuts = sorted({-w / 2, 0.07 - w / 2, w / 2 - 0.07, w / 2, *[q for j in joints for q in (j - 0.018, j, j + 0.018)]})
         ups = (-h / 2, 0.07 - h / 2, 0.0, h / 2 - 0.07, h / 2)
+        if part:
+            a, b, pw, ph = part
+            cuts, ups = [a - pw / 2, *[q for q in cuts if abs(q - a) < pw / 2 - 1e-3], a + pw / 2], [b - ph / 2, b + ph / 2]
         P = np.array([c + right * a + up * b for a in cuts for b in ups])
         n = np.cross(right, up)
         d = np.array([min([abs(a - j) for j in joints] + [0.02]) for a in cuts for _ in ups])
-        v.add('paint', X.facing((P, np.broadcast_to(n, P.shape).copy(), pk.grid_tris(len(cuts), len(ups))), n), d=d)
+        # (each sheet bulges between its rivets by a millimetre or two: what it mirrors ends at the joint and begins anew behind it)
+        ends = [-w / 2, *joints, w / 2]
+        lean = lambda a: next(((a - (p + q) / 2) / (q - p) * 2 for p, q in zip(ends, ends[1:]) if p < a < q), 0.0)
+        tilt = np.array([right * lean(a) * 0.008 + up * (b / h) * 0.012 for a in cuts for b in ups])
+        if part:
+            A = np.array([((q - part[0]) / pw + 0.5, (b - part[1]) / ph + 0.5) for q in cuts for b in ups])
+            uv = X.on(uv, A[:, 0], A[:, 1])
+        v.add(mat, X.facing((P, pk.unit(n + tilt), pk.grid_tris(len(cuts), len(ups))), n), d=d, uv=uv, pick=pick)
     zc, yc, L, H = (z0 + z1) / 2, (y0 + y1) / 2, z1 - z0, y1 - y0
     joints = [-L / 2 + L * k / 4 for k in (1, 2, 3)]
     sheet((x - 0.006, yc, zc), (0, 0, -1), (0, 1, 0), L - 0.06, H - 0.06, joints)
@@ -174,12 +185,10 @@ def cargo(v, x, y0, y1, z0, z1, writing=('haul', 2.10, 0.72)):
     for z in (z1 - 0.30, zc, z0 + 0.35):
         X.box(v, 'reflex', (x + 0.004, y0 + 0.035, z), (0.010, 0.030, 0.075), 0.003, both=True)
     name, w, h = writing
+    stuck = lambda a, b, w, h: dict(mat='panel_letter', part=(a, b, w, h), uv=name, pick=PICKS[name])
     for k in (1, -1):
-        part, uv = X.quad((k * (x - 0.0045), yc + 0.10 * H, zc + 0.05 * L), (0, 0, -k), (0, 1, 0), w, h)
-        v.add('letter', part, uv=X.on(name, uv[:, 0], uv[:, 1]), pick=PICKS[name])
-    part, uv = X.quad((0.0, yc + 0.25 * H, z0 + 0.0105), (-1, 0, 0), (0, 1, 0), 1.16 * x, 1.16 * x * h / w)
-    v.add('letter', part, uv=X.on(name, uv[:, 0], uv[:, 1]), pick=PICKS[name])
-
+        sheet((k * (x - 0.0045), yc, zc), (0, 0, -k), (0, 1, 0), L - 0.06, H - 0.06, joints, **stuck(-k * 0.05 * L, 0.10 * H, w, h))
+    sheet((0, yc, z0 + 0.0105), (-1, 0, 0), (0, 1, 0), 2 * x - 2 * m, H - 0.10, (0.0,), **stuck(0.0, 0.25 * H, 1.16 * x, 1.16 * x * h / w))
 
 def build():
     v = cab('truck')

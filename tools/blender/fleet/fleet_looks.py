@@ -106,6 +106,10 @@ look('marker', (0.60, 0.215, 0.016), 0.2, g=0.4, glow=(2.0, 0, 0))    # a lorry'
 for _n in ('skin', 'hair', 'hair_grey', 'cloth0', 'cloth1', 'cloth2', 'cloth3', 'cloth4', 'cloth5', 'uniform', 'glove', 'mask', 'cabin', 'cabin_grey', 'lining', 'seat_blue', 'trim', 'pole', 'floor_grey', 'satin', 'lip'):
     L[_n + '_lit'] = {**L[_n], 'glow': (0.30, 0, 0)}
 
+# a lorry's box: sheets of painted aluminium, duller than a car's coat (a car's clear one on a white wall five metres long: a cinema screen by night)
+look('panel', 0.0, 0.5, g=0.38, paint=1)
+look('panel_letter', 0.0, 0.5, g=0.38, paint=2)
+
 NAMES = list(L)
 # which dice choose the picture of a corner: 0 none; the digits of a plate; the clothes of those inside …
 PICKS = dict(none=0, d1=1, d2=2, d3=3, d4=4, area=5, kana=6, cls=7, dress=8, dress2=9, dress3=10, board=11, fare=12, firm=13, trade=14, haul=15, line=16, line2=17, sped=18)

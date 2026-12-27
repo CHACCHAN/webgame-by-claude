@@ -268,6 +268,8 @@ class Vehicle:
             A = np.concatenate([np.asarray(l)[:-1] for l in seams])
             B = np.concatenate([np.asarray(l)[1:] for l in seams])
             p.d = np.minimum(p.d, sk.to_segments(p.P, A, B))
+        if str(mat).startswith('glass') and mat not in ('glass_lamp', 'glass_red'):
+            p.N = still(p.P, p.N, p.T)
         if sunk:
             moved(p, sunk)
             for ring in p.rings:
@@ -612,6 +614,20 @@ class Cab(Car):
         zc = self.s.arches[0][0]
         out = [(L['cant'], SAME), (L['joint_r'][::-1], SAME), (self.under[::-1], HEM), (self.quarter[::-1], ARCH), (self.low_part(zf, zc)[::-1], HEM), (L['joint_f'], SAME), (L['pillar'], REST)]
         return sk.chain(*out, near=0.05)
+
+
+def still(P, N, T):
+    """
+    A pane's normals, as those of the one smooth sheet it is (`skinkit.settled`): the body's own formula turns into pillars and roof at the panes'
+    edges, and a hair of that folded a shop front across the street into a basket of strips in a taxi's window. Half a screen is settled whole.
+    """
+    P, N, T = np.asarray(P, float), np.asarray(N, float), np.asarray(T, int)
+    if abs(N[:, 0].mean()) > 0.6:
+        return K.settled((P, N, T))[1]
+    n = len(P)
+    if P[:, 0].min() > -0.01:
+        P, N, T = np.concatenate([P, sk.mirrored(P)]), np.concatenate([N, sk.mirrored(N)]), np.concatenate([T, T[:, ::-1] + n])
+    return K.settled((P, N, T))[1][:n]
 
 
 def poly(pts, r, step=0.006):
