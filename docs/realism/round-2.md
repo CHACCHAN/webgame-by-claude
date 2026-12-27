@@ -85,4 +85,6 @@ mkdir -p "$d/people" "$d/tex" "$d/packed"
 "$gate" cpu /opt/blender/blender -b -t 3 --python-exit-code 1 -P tools/blender/city/interiors.py -- --out "$d" --samples 28
 ```
 
-出来た `packed/` を `frontend/public/city/shops/` と、遠景の `rooms*.webp` と `rooms.json` を `rooms_pack.py` の `PLACE` にある対応ファイルと比較する。店だけの変更では、上階に使う大きなセルを小さなセルから作り直さない。テストは `src/game/city/rooms/` と `src/game/city/people/`。同じ店を斜めと正面、画質「高」と「最高」で確認する。
+完成した `packed/` を `frontend/public/city/shops/` と、遠景の `rooms*.webp` と `rooms.json` を `rooms_pack.py` の `PLACE` にある対応ファイルと比較する。`rooms_pack.py` は事務所8室と住宅16室の全てに十分な大きさの素材がある時だけ上階用を作る。古い作業ディレクトリに残った `rooms-upper.webp` の日付に注意する。地上店の素材だけを更新したときは `rooms_pack.py "$d" --install` の判定に従う。上階を更新しないときは以前の上階画像をそのまま使う。
+
+近景の壁・床・服は `surfaces.webp`、`surfaces-2.webp`、`people.webp` をこの順に積む。合計33層。ゲームに入れるときは3枚と `rooms.bin.gz` の組み合わせを崩さない。`src/game/city/rooms/` と `src/game/city/people/` のテストで画素数と各縮小段の層順も確かめる。[全48室](../visuals/city/rooms.jpg)・[窓越しの角度](../visuals/city/rooms-oblique.jpg)に続いて、[同じ店をゲーム内](../visuals/city/shop-people.jpg)で確かめる。正面・斜めと上階を、画質「高」と「最高」の両方で見る。最高でも圧縮形式が使えない機器では店を近くから見ても遠景画像を使う。
