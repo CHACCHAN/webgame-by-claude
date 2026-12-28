@@ -4,6 +4,7 @@
 import { FLOOR, KIND, LATTICE, LEVEL, NONE, SIDE_POINTS, TILE, type Floor, type Tile } from './format';
 import { groundMesh, overCells, standing, triangulate, upAt, type GroundMesh, type GroundOptions, type Mesh2, type Relief } from './ground';
 import { Layer, kerbs, paintRoad, tactile } from './paving';
+import { busLanes, southDeck } from './southPaving';
 
 const CM = LATTICE * 100, N = SIDE_POINTS - 1;
 /** cells of a floor's raster along a tile's side: the ground's (`RASTER`) */
@@ -118,6 +119,7 @@ export function storeys(tile: Tile, corner: [number, number], seed: number, far?
       const kinds = new Uint8Array(FINE * FINE).fill(KIND.air);
       for (let t = 0; t < m.kind.length; t++) if (m.kind[t] !== KIND.air) overCells(m, t, FINE, (q) => (kinds[q] = m.kind[t]));
       const kindAt = (x: number, z: number) => (x < 0 || z < 0 || x >= TILE * 100 || z >= TILE * 100 ? -1 : kinds[Math.floor(z / STEP / 100) * FINE + Math.floor(x / STEP / 100)]);
+      if (southDeck(corner, floor.t, floor.id)) busLanes(layer, tile.lines);
       kerbs(layer, floor.borders, seed ^ floor.id);
       tactile(layer, { borders: floor.borders, bars: tile.bars }, kindAt, level);
     }

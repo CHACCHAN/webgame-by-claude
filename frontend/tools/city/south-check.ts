@@ -19,6 +19,7 @@ const index: CityIndex = JSON.parse(readFileSync(dir + '/index.json', 'utf8'));
 const read = (name: string) => gunzipSync(readFileSync(dir + '/' + name + '.bin'));
 const life = index.towns.map((t) => lifeOf(t.name)), boards = { ...boardsOf(index), marks: landmarksOf(dir) };
 const sheet = withStations(decodeSheet(read('-2_2'))), roads = decodeRoads(read('roads'));
+interface Inputs { k: number; finer: boolean; signature: string }
 const records = [];
 for (const [k, building, wall] of [[1, 1, 2], [5, 0, 4]]) {
   const source = sheet.tiles[k]!, b = source.buildings[building], P = b.ring.map((v) => v / 100);
@@ -35,7 +36,10 @@ for (const [k, building, wall] of [[1, 1, 2], [5, 0, 4]]) {
       const v = tile[name];
       if (v) hash.update(v);
     }
-    hash.update(tile.ground.attributes.position.array).update(tile.ground.index);
+    // The first points and last indices belong to the driving surface.
+    // Decorative paint is cut out of it and may add more vertices.
+    hash.update(tile.ground.attributes.position.array.subarray(0, tile.points * 3));
+    hash.update(tile.ground.index.subarray(tile.ground.index.length - tile.solid));
     hash.update(JSON.stringify([tile.points, tile.solid, tile.floors, tile.roofs]));
     const components = ['ground', 'walls', 'solids', 'tall', 'little', 'wires'] as const;
     const meshes = components.map((name) => {
@@ -53,7 +57,7 @@ for (const [k, building, wall] of [[1, 1, 2], [5, 0, 4]]) {
 console.log(JSON.stringify(records, null, 2));
 const file = process.argv[2];
 if (file) {
-  const before = JSON.parse(readFileSync(file, 'utf8')) as typeof records;
-  const inputs = (r: typeof records[number]) => [r.k, r.finer, r.signature];
+  const before = JSON.parse(readFileSync(file, 'utf8')) as Inputs[];
+  const inputs = (r: Inputs) => [r.k, r.finer, r.signature];
   deepStrictEqual(records.map(inputs), before.map(inputs));
 }

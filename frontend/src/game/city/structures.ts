@@ -8,6 +8,7 @@ import type { Mesh2 } from './ground';
 import { STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
 import { rims, runs, sweep, type Rim, type Section } from './rims';
 import { bar } from './street';
+import { southDeck } from './southPaving';
 import { CLEAR, COVER, lined, lining, roofUnder, waysOf } from './tunnels';
 
 export interface StructureOut {
@@ -233,8 +234,8 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
         // Keep the wheel stops at the surveyed deck boundary. The open
         // three-bar rail lets one see the gates beyond it. Leave returns
         // and the exposed bridge over the tracks as surveyed.
-        const frontage = t === FLOOR.street && id === 38 && style === EDGE.net &&
-          o.corner?.[0] === -896 && o.corner[1] === 1152 && Math.abs(r.x[from % n] - r.x[(to + 1) % n]) > 36;
+        const frontage = style === EDGE.net && southDeck(o.corner, t, id) &&
+          Math.abs(r.x[from % n] - r.x[(to + 1) % n]) > 36;
         const trim = frontage ? EDGE.railings : style;
         const solidly = t === FLOOR.rail ? wall : trim === EDGE.railings ? 0.3 : trim === EDGE.net ? 1.05 : SCREEN_FOOT;
         sweep(out, r, from, to, (i) => parapet(r.y[i], solidly), SIDE, true);

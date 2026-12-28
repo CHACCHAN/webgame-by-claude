@@ -29,14 +29,16 @@ for (let k = 0; k < sheet.tiles.length; k++) {
   }
   const here = (a: number, b: number) => inside(x + a / 100, z + b / 100);
   const pos = <T extends { x: number; z: number }>(p: T) => ({ ...p, x: round(x + p.x / 100), z: round(z + p.z / 100) });
-  fixtures.push({ k, x, z, bars: tile.bars.filter((b) => here(b.x, b.z)).map(pos), props: tile.props.filter((b) => here(b.x, b.z)).map(pos),
-    floors: tile.floors.map(({ id, t, borders }) => ({ id, t, edges: borders.map((b) => ring(b.pts)) })) });
+  fixtures.push({ k, x, z, lines: tile.lines.filter((p) => p.level).map((p) => ({ ...p, pts: ring(p.pts) })),
+    bars: tile.bars.filter((b) => here(b.x, b.z)).map(pos), props: tile.props.filter((b) => here(b.x, b.z)).map(pos),
+    floors: tile.floors.map(({ id, t, borders, lines }) => ({ id, t, edges: borders.map((b) => ring(b.pts)),
+      kinds: borders.map((b) => [b.left, b.right]), lines: lines.map((p) => ({ ...p, pts: ring(p.pts) })) })) });
 }
 const streets = roads.streets.flatMap((s, i) => {
   if (roads.names[s.name] !== '甲州街道') return [];
   const line = Array.from({ length: s.line.length / 2 }, (_, j) => [s.line[2 * j] / 10, s.line[2 * j + 1] / 10]);
   if (!line.some(([x, z]) => inside(x, z))) return [];
-  return [{ i, level: s.level, lanes: [s.fwd, s.back], widths: [s.l, s.r, s.pl, s.pr].map((v) => v / 10), heights: s.y.map((v) => v / 100),
+  return [{ i, level: s.level, holds: s.holds, lanes: [s.fwd, s.back], widths: [s.l, s.r, s.pl, s.pr].map((v) => v / 10), heights: s.y.map((v) => v / 100),
     line: line.map(([x, z]) => [x, z, round(latticeAt(sheet.y, x - sheet.i * SHEET, z - sheet.j * SHEET))]) }];
 });
 console.log(JSON.stringify({ buildings, fixtures, streets }));
