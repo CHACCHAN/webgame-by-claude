@@ -126,6 +126,13 @@ async function sheets() {
       ['west-rotary', '西口広場　吹き抜けと仮設桁', ['dawn-west-photo', 'night-west-night', 'dawn-west-balcony', 'dawn-west-rim']],
       ['west-b1', '西口地下　中央通りと車寄せ', ['night-west-north', 'dawn-west-south', 'dawn-west-concourse', 'rain-west-loop']],
     ]) {
+      // The slider opens ordinary local image links. The canvas gets only
+      // the selected game frames as bytes, since local files have opaque origins.
+      const list = keys.map(key => {
+        const frame = side => 'data:image/jpeg;base64,' + fs.readFileSync(path.join(output, side, key + '.jpg')).toString('base64');
+        const { title, hour, fov } = rows.find(row => row.key === key);
+        return { title, hour, fov, before: frame('before'), after: frame('after') };
+      });
       const data = await page.evaluate(async ({ title, list }) => {
         const c = document.createElement('canvas'), g = c.getContext('2d');
         const w = 816, h = 459, margin = 24, gap = 16, head = 98, step = h + 55;
@@ -149,7 +156,7 @@ async function sheets() {
           g.fillRect(margin, top, c.width - margin * 2, 1);
           for (const [i, side] of ['before', 'after'].entries()) {
             const image = new Image();
-            image.src = side + '/' + row.key + '.jpg';
+            image.src = row[side];
             await image.decode();
             const x = margin + i * (w + gap);
             type(19, 700);
@@ -161,7 +168,7 @@ async function sheets() {
           }
         }
         return c.toDataURL('image/jpeg', 0.94).split(',')[1];
-      }, { title, list: keys.map(key => rows.find(row => row.key === key)) });
+      }, { title, list });
       fs.writeFileSync(path.join(out, name + '.jpg'), Buffer.from(data, 'base64'));
     }
     assert.deepEqual(errors, []);
