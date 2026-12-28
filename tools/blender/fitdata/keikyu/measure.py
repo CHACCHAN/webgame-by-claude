@@ -114,6 +114,11 @@ def main(file):
     for i, data in zip((0, 2), json.loads(Path(file).read_text())):
         print('car', i)
         p = Cab(data['after']).place()
+        old = {k: np.array(v) for k, v in data['before'].items()}
+        assert len(old) == 25
+        for label, pts in [('before', old), ('after', p)]:
+            err = [np.linalg.norm(Q.bias(k, n, pts[n])) for k in Q.CHECK for n in old if n in Q.OBS[k]]
+            print('common', label, len(err), 'RMS cm', round(rms(err), 2))
         if i == 0:
             details(p, Q.CHECK)
         for keys in (Q.TRAIN, Q.CHECK):

@@ -326,6 +326,45 @@ function frontEnd(car) {
   if (holes) process.exitCode=1;
 }
 
+// Old painted fiducials in body_n1000.paint_face and LEDS at 3efc3496.
+// Their depth is read from the decoded triangles, never from the new car.
+function original(car) {
+  const skin=probe(car.faces.filter(f=>f.mat==='kb_face'),'z',1,-1.42,1.42,.95,3.60);
+  const rolls=car.faces.filter(f=>f.mat==='kb_led').flatMap(f=>[f.p,f.q,f.r]).filter(v=>v.z>8);
+  const out={};
+  function at(key,x,y) {
+    const h=skin(x,y === .985 ? .986 : y);
+    assert(h.depth>8,'old fiducial '+key);
+    out[key]=[x,y,h.depth];
+  }
+  at('brow',0,3.44);
+  at('edge',0,3.41);
+  at('leafMid',-.455,2.05);
+  at('leafMark',-.455,1.67);
+  at('leafFoot',-.455,1.20);
+  at('hingeTop',-1.285,2.05);
+  at('hingeFoot',-1.285,1.20);
+  for (const [name,x] of [['glass',-.500],['pane',-.405]]) {
+    at(name+'Top',x,3.41);
+    at(name+'Bottom',x,2.075);
+  }
+  for (const s of [-1,1]) {
+    const k=s===-1?'R':'L';
+    at('bandBase'+k,s*1.32,1.67);
+    at('outside'+k,s*1.13,1.39);
+    at('notchTop'+k,s*.34,1.165);
+    at('notchEnd'+k,s*.34,.985);
+  }
+  for (const [name,x,w,h] of [['duty',-.725,.35,.205],['type',-.185,.29,.205],['route',.505,.67,.21]]) {
+    for (const i of [-1,1]) {
+      const sample=rolls.find(v=>Math.hypot(x+i*w/2-v.x,3.20-i*h/2-v.y)<.001);
+      assert(sample,'old roller '+name);
+      out[name+(i===-1?'A':'B')]=sample.toArray();
+    }
+  }
+  return out;
+}
+
 function positions(car) {
   const result={};
   for (const f of car.faces) for (const v of [f.p,f.q,f.r]) {
@@ -354,7 +393,7 @@ async function compare(a,b,stock,out) {
     const repeat=d=>Object.keys(d.uv).filter(k=>d.uv[k][0]<-.00001 || d.uv[k][1]>1.00001);
     console.log('tiled before',repeat(before),'after',repeat(after));
     if (out) fs.writeFileSync(path.join(out,file+'.json'),
-      JSON.stringify([0,2].map(i=>({before:positions(before.cars[i]),after:positions(cars[i])}))));
+      JSON.stringify([0,2].map(i=>({before:original(before.cars[i]),after:positions(cars[i])}))));
     for (const [k,v] of Object.entries(after.uv)) {
       console.log(k,v);
       if (/_(side_cab|side_middle|led)$/.test(k)) assert(v[0]>=-.0001 && v[1]<=1.0001, 'atlas wrap '+k+' '+v);
@@ -375,9 +414,7 @@ async function compare(a,b,stock,out) {
     assert.deepEqual(Object.keys(before.layout).sort(),Object.keys(after.layout).sort());
     for (const [id,[w,h]] of Object.entries(sizes)) {
       if (id.includes('side')) assert(w<=4096 && h<=1100);
-      else if (id.includes('led')) {
-        assert(w<=4096 && w*h<=2048**2);
-      } else assert(w<=2048 && h<=2048);
+      else assert(w<=2048 && h<=2048);
     }
     assert(bytes<=first.bytes*1.5 && tris<=first.tris*1.5);
     assert(bytes<=before.bytes*1.5 && tris<=before.tris*1.5);

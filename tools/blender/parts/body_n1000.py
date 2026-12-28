@@ -673,20 +673,25 @@ def _load(name):
     return bpy.data.images.load(path) if os.path.exists(path) else None
 
 
-def _atlas(name, pieces, path):
-    """pack images side by side into one texture; returns the image and {key: (u0, v0, u1, v1)}"""
-    arrs = [(k, _pixels(img) if not isinstance(img, np.ndarray) else img) for k, img in pieces]
-    w = sum(a.shape[1] for _, a in arrs) + 8 * len(arrs)
-    h = max(a.shape[0] for _, a in arrs)
+def _atlas(name, pieces, path, *, wrap=None):
+    """Pack signs in a single row unless the caller gives a maximum width."""
+    slots = []
+    w = h = x = y = 0
+    for key, img in pieces:
+        a = _pixels(img) if not isinstance(img, np.ndarray) else img
+        ah, aw = a.shape[:2]
+        if wrap and x and x + aw + 8 > wrap:
+            x, y = 0, h + 8
+        slots.append((key, a, x, y))
+        x += aw + 8
+        w, h = max(w, x), max(h, y + ah)
     out = np.zeros((h, w, 4), np.float32)
     out[..., 3] = 1
     boxes = {}
-    x = 0
-    for k, a in arrs:
+    for k, a, x, y in slots:
         ah, aw = a.shape[:2]
-        out[:ah, x:x + aw, :] = a
-        boxes[k] = ((x + 0.5) / w, 0.5 / h, (x + aw - 0.5) / w, (ah - 0.5) / h)
-        x += aw + 8
+        out[y:y + ah, x:x + aw, :] = a
+        boxes[k] = ((x + .5) / w, (y + .5) / h, (x + aw - .5) / w, (y + ah - .5) / h)
     img = bpy.data.images.new(name, w, h, alpha=False)
     img.pixels.foreach_set(out.ravel())
     img.filepath_raw = path
@@ -727,7 +732,7 @@ def add_materials(m, tex_dir, kinds=('cab', 'middle')):
     pieces = [(k, _load('roll_'+k[4:]+'.png')) for k, *_ in (*LEDS, (side,))]
     if not all(img for _, img in pieces):
         raise ValueError('missing first-lot rolls: run keikyu1000_textures.py --rolls')
-    img, boxes = _atlas('kb_led', pieces, os.path.join(tex_dir, 'led.png'))
+    img, boxes = _atlas('kb_led', pieces, os.path.join(tex_dir, 'led.png'), wrap=2048)
     mat = textured_material('kb_led', img, img)
     p = mat.node_tree.nodes.get('Principled BSDF')
     tex = [n for n in mat.node_tree.nodes if n.type == 'TEX_IMAGE'][0]
