@@ -10,6 +10,7 @@ import { floorAt, storeys } from '../city/floors';
 import { Walls } from '../city/houses';
 import { Solids, STUFF } from '../city/mesh';
 import { addOmeGuard } from '../city/omeGuard';
+import { omeWalks } from '../city/omePlan';
 import { omePlateUv, type OmePlate } from '../city/signs';
 import type { StreetOut } from '../city/street';
 import { Ground, Streets } from '../city/people/ground';
@@ -129,6 +130,43 @@ describe.runIf(existsSync(PACK + '/index.json'))('the three spans of 青梅街�
     expect(longest).toBeLessThan(3.25);
     expect(gap).toBeLessThan(0.001);
   }, 30000);
+
+  it('shows all twenty small prints and four panoramas on the pavement side of the enamel', () => {
+    const sheet = packed(), mat = new THREE.MeshBasicMaterial();
+    const seen = new Set<string>();
+    for (const k of [PER, PER + 1]) {
+      const x = x0 + (k - PER) * TILE, tile = sheet.tiles[k]!;
+      const { low } = build(false, tile, x);
+      const mesh = new THREE.Mesh(geometryOf(low.buffers(), new THREE.Vector3()), mat);
+      for (const { side, from, to } of omeWalks(x, z0, tile)!) {
+        const right = new THREE.Vector3(from[0] - to[0], 0, from[1] - to[1]), span = right.length();
+        right.normalize();
+        const inward = new THREE.Vector3(right.z, 0, -right.x);
+        const frame = (d: number, h: number) => {
+          const eye = new THREE.Vector3(to[0] - x, h, to[1] - z0).addScaledVector(right, d).addScaledVector(inward, -0.5);
+          const hit = new THREE.Raycaster(eye, inward, 0, 0.55).intersectObject(mesh)[0];
+          expect(Math.abs((hit?.distance ?? Infinity) - 0.451)).toBeLessThan(0.0001);
+        };
+        if (side === 'north') {
+          for (let j = 0; j < 20; j++) {
+            const u = span * (j + 0.5) / 20;
+            for (const v of [-0.39, 0.12, 0.41]) for (const h of [32.18, 32.87, 33.54]) {
+              frame(u + v, h + 0.65 * (1 - u / span) ** 2);
+            }
+            seen.add('N' + j);
+          }
+        } else {
+          for (const u of k === PER ? [7, 23, 35] : [2]) {
+            for (const h of [32.91, 33.44, 34.26]) frame(u, h);
+            seen.add('S' + u);
+          }
+        }
+      }
+      mesh.geometry.dispose();
+    }
+    mat.dispose();
+    expect(seen.size).toBe(24);
+  });
 
   it('keeps the underside across the tile edge and mounts its lights on the wall face', () => {
     const sheet = packed(), here = sheet.tiles[PER]!, east = sheet.tiles[PER + 1]!;

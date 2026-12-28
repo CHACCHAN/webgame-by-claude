@@ -161,6 +161,16 @@ The drawing uses two adjacent cells per design, 193–202 in the bottom row of `
 subway plate at 203. Keep these cells free when updating the crossings. The arrow and name of each plate are
 checked from the road against both tiles' meshes. One bracket is longer to clear the broad foot of a catenary mast.
 
+Between the rail bed and the pavements, `omePlan.ts` contains the two abutments. The geometry and the
+pedestrian survey use the same positions. The seven columns and crossbeam previously at the north walk
+were replaced in both levels of detail. The [north](https://shinjuku.mypl.net/article/scf_shinjuku/6771)
+and [south](https://shinjuku.mypl.net/article/scf_shinjuku/6772) walks carry different exhibitions.
+The [twenty prints](https://shinjuku.mypl.net/article/scf_shinjuku) in vertical enamel frames and the four
+broad panels in this version all have original designs (`omePrints.ts`). Each is drawn into the local street
+mesh with a shared edge between colours. The survey and pictures informed the setting and proportions.
+Check the [additional close views](realism/views/ome-walks.json) as well as the approaches. Use heights
+above sea level beneath the tracks when a relative camera would stand on the railway.
+
 **Draw calls**: about five a tile, 35–40 near tiles, 30 sheets: ~200. A part that would add one per tile has to be worth
 it; one that would add one per object is out. **Triangles**: 1.0–1.9 M at ultra now.
 
