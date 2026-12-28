@@ -86,8 +86,8 @@ docker compose ps -a
 - **新宿の検査**: f8529c76の時計固定とSwiftShader、186e4272のentrances.json東口と歌舞伎町16視点、カメラ照合と比較ページは模擬32組と不一致9件を検査。9a034337でweigh.ts --street --auditを追加。資料はreview/shinjuku/{ichi,sakura,central,higashi,azn}.jpg（画素は使用しない）。
 - **新宿の造形**: frontend/src/game/{city/{landmarks.ts,Visions.ts,entrances.ts,entranceSigns.ts},__tests__/cityLandmarks.test.ts}・frontend/tools/city/{drive,view-rays,weigh}.ts・frontend/tools/city/entrance-review.{cjs,html}・docs/SHINJUKU.md・docs/visuals/city/。追加はcity/{houses,eastStation}.tsと__tests__/citySquares.test.ts。
 - **新宿初稿**: 53e8b550・188f695a。stock-pilot中WebGL 2で夜明けと夜の一番街は正面。最大3116、WSL空き最小1758 MiB。東口(-809,881)は1.4m先の壁、x=-817へ。precheck.stateで新宿21件（鋼材と名板を光線確認）とtsc合格。drive.tsにも門柱反映、走行未。
-- **東口**: review/shinjuku/east-wall.log、-2/1/13の正面36.48×32.3 m、-2/1/9の小屋5.94×6.46 m。east23.jpgから正面のルーバー間隔約0.48m、額縁約10m角と推定。 a9e758b9に初稿と測り方、東口の2試験（まだ実行前）。
-- **次の一手**: 新宿east-testで門と駅前の試験、16視点の光線、tsc。以後、区画5か所と走行の新旧比較をして事前ビルド。
+- **東口**: review/shinjuku/east-wall.log、-2/1/13の正面36.48×32.3 m、-2/1/9の小屋5.94×6.46 m。east23.jpgから正面のルーバー間隔約0.48m、額縁約10m角と推定。a9e758b9で初稿、east-test.state 23試験と型合格。16視点のうちoverは7mで壁。
+- **次の一手**: 新宿のoverを壁の外側に調整、区画5か所で旧版と近景の面数と境界、同一路線の走行を照合し、city全試験と事前ビルドへ。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
