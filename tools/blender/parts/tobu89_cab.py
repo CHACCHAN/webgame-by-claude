@@ -1,0 +1,424 @@
+"""Bent cab sheets and real apertures for the two current Tobu families.
+
+The same parting lines describe the glass edge and its rubber bead. All
+front panels are in car (x, y), conformed to the series' own developed
+surface. The fairing runs from the outer edge of that surface back to
+the actual roof and sides. See fitdata/tobu-face for image measurements.
+"""
+import math
+
+import roof_n1000 as RN
+import tobu30000_body as T30
+import tobu89_paint as paint
+import tobu89_side as side
+
+FWD = (0., 0., 1.)
+UP = (0., 1., 0.)
+DOWN = (0., -1., 0.)
+
+
+def between(a, b, t):
+    return tuple(x+(y-x)*t for x, y in zip(a, b))
+
+
+def across(a, b, n):
+    return [a+(b-a)*i/n for i in range(n+1)]
+
+
+class Cab:
+    def __init__(self, part, src):
+        self.part, self.src, self.art = part, src, src.ART
+        self.p, self.mm = src.P, RN._Mesh(part)
+        self.edge = src.edge
+        self.foot, self.waist = (1.12, 1.656) if self.art else (.918, 2.07)
+        self.brow = 3.37 if self.art else 3.356
+
+    def point(self, x, y, lift=0.):
+        return x, y, self.src.front(x, y) + lift
+
+    def sheet(self, pts, mat, out=FWD, smooth=True, uv=None):
+        poly = []
+        for q in pts:
+            if not poly or math.dist(q, poly[-1]) > .00001:
+                poly.append(q)
+        if len(poly) > 2 and math.dist(poly[0], poly[-1]) < .00001:
+            poly.pop()
+        if len(poly) < 3:
+            return
+        if uv:
+            tex = [uv(x, y, z) for x, y, z in poly]
+        elif mat in paint.COATS:
+            tex = [paint.solid(mat)] * len(poly)
+            mat = 'face'
+        else:
+            tex = [(0., 0.)] * len(poly)
+        self.part.face_uv(poly, self.p+mat, tex, smooth=smooth, out=out)
+
+    def strip(self, a, b, mat, out=FWD, smooth=True, uv=None):
+        assert len(a) == len(b)
+        for i in range(1, len(a)):
+            self.sheet([a[i-1], a[i], b[i], b[i-1]], mat, out, smooth, uv)
+
+    def panel(self, x0, x1, y0, y1, mat, lift=0., uv=None, n=6):
+        xs = across(x0, x1, n)
+        self.strip([self.point(x, y0, lift) for x in xs], [self.point(x, y1, lift) for x in xs],
+                   mat, uv=uv)
+
+    def wrap(self, rect, mat, tex, lift, n=8):
+        x0, x1, y0, y1 = rect
+        u0, v0, u1, v1 = tex
+
+        def uv(x, y, z):
+            return (u0+(x-x0)*(u1-u0)/(x1-x0), v0+(y-y0)*(v1-v0)/(y1-y0))
+        self.panel(*rect, mat, lift, uv, n)
+
+    def columns(self, y):
+        w = self.edge(y)
+        if self.art:
+            return (-w, -w+.032, -.582, -.476, w-.046, w)
+        return (-w, -w+.042, -.764, -.654, -.052, .052, w-.038, w)
+
+    def grid(self):
+        # Every window is one column wide, with the same edges as the
+        # adjoining mask. The 80000 has an offset escape door. The
+        # 90000 has an additional pane on the other side of that door.
+        if self.art:
+            ys = (1.656, 1.785, 2.021, 2.438, 2.82, 3.099, 3.154, 3.37)
+            panes = {1: (1.785, 3.099), 3: (2.021, 3.099)}
+            divisions = (1, 6, 3, 14, 1)
+        else:
+            ys = (2.07, 2.49, 2.906, 2.944, 3.066, 3.164, 3.356)
+            panes = {1: (2.07, 2.906), 3: (2.07, 2.944), 5: (2.07, 2.906)}
+            divisions = (1, 5, 2, 6, 2, 11, 1)
+
+        def edge(i, y, depth=0.):
+            a, b = self.columns(y)[i:i+2]
+            return [self.point(x, y, depth) for x in across(a, b, divisions[i])]
+
+        for i in range(len(divisions)):
+            limits = panes.get(i)
+            perimeter = []
+            for lo, hi in zip(ys, ys[1:]):
+                if limits and lo >= limits[0] and hi <= limits[1]:
+                    if not perimeter:
+                        perimeter += edge(i, lo)
+                    a, b = edge(i, lo), edge(i, hi)
+                    perimeter.append(b[-1])
+                    for d, out in ((-.010, FWD), (-.023, (0., 0., -1.))):
+                        self.strip(edge(i, lo, d), edge(i, hi, d), 'cab_glass', out)
+                else:
+                    self.strip(edge(i, lo), edge(i, hi), 'enamel')
+            if not limits:
+                continue
+            lo, hi = limits
+            perimeter.extend(edge(i, hi)[-2::-1])
+            perimeter.extend(edge(i, y)[0] for y in reversed(ys) if lo < y < hi)
+            self.gasket(perimeter)
+
+        # A small metal rail over the break between the glazing and the
+        # coloured sheet, including the bottom edge of the gangway pane.
+        if not self.art:
+            self.panel(-1.28, 1.28, 2.067, 2.083, 'frame', .006, n=24)
+        return ys
+
+    def gasket(self, rim):
+        # Step back from the rolled lip to the recessed pane. The inside
+        # of the reveal hides the edge also at oblique viewing angles.
+        a, b = min(p[0] for p in rim), max(p[0] for p in rim)
+        lo, hi = min(p[1] for p in rim), max(p[1] for p in rim)
+        centre = ((a+b)/2, (lo+hi)/2)
+
+        def offset(delta, depth):
+            return [(x + (centre[0]-x)*2*delta/(b-a), y + (centre[1]-y)*2*delta/(hi-lo), z+depth)
+                    for x, y, z in rim]
+
+        inner = offset(.012, -.010)
+        lip = offset(.004, .005)
+        back = offset(0., -.023)
+        glass = offset(0., -.010)
+        for j, pt in enumerate(rim):
+            sideway = (centre[0]-pt[0], centre[1]-pt[1], .15)
+            for before, after, mat, out in ((rim, lip, 'frame', FWD), (lip, inner, 'rubber', sideway),
+                                             (glass, back, 'cab_glass', (-sideway[0], -sideway[1], 0.)),
+                                             (inner, back, 'rubber', sideway)):
+                self.sheet([before[j-1], before[j], after[j], after[j-1]], mat, out, False)
+
+    def chin(self):
+        if self.art:
+            # The two colours intersect just above the bottom corners.
+            # Form the folds as separate paint panels, including the
+            # change in the slope of the metal where the escape door ends.
+            xs = [-1.088, -.98, -.87, -.76, -.65, -.532, -.40, -.20, 0.,
+                  .20, .40, .532, .65, .76, .87, .98, 1.088]
+            for x0, x1 in zip(xs, xs[1:]):
+                def line(x):
+                    return [self.point(x, y) for y in (
+                        self.foot,
+                        1.392 + .264*max(0., (abs(x)-.532)/.556),
+                        1.486 + .170*abs(x)/1.088,
+                        self.waist)]
+                a, b = line(x0), line(x1)
+                self.sheet([a[0], b[0], b[1], a[1]], 'silver')
+                self.sheet([a[2], b[2], b[3], a[3]], 'enamel')
+                if 0. <= x0 < .532:
+                    q, r = [self.point(x, 1.486-.094*x/.532) for x in (x0, x1)]
+                    self.sheet([a[1], b[1], r, q], 'blue')
+                    self.sheet([q, r, b[2], a[2]], 'lime')
+                else:
+                    self.sheet([a[1], b[1], b[2], a[2]], 'blue' if x1 <= 0. else 'lime')
+            return (self.foot, 1.392, self.waist)
+        ys = (.918, .954, 1.016, 1.081, 1.114, 1.194, 1.348, 1.60, 1.821, 2.07)
+        for lo, hi in zip(ys, ys[1:]):
+            # Lower fillet of the blue overlaps the ends of the grey beam.
+            def row(y):
+                w = self.edge(y)
+                opening = 1.075 + .248*(1-math.sqrt(max(0., 1-min(1., (1.096-y)/.178)**2)))
+                if y >= 1.096:
+                    opening = 1.075
+                return [-w, -opening, *across(-1.07, 1.07, 20), opening, w]
+            a, b = row(lo), row(hi)
+            for i in range(1, len(a)):
+                metal = hi <= 1.081 and i not in (1, len(a)-1)
+                self.sheet([self.point(a[i-1], lo), self.point(a[i], lo), self.point(b[i], hi),
+                            self.point(b[i-1], hi)], 'skirt_bar' if metal else 'navy')
+        return ys
+
+    def cheek(self, sign, y):
+        # Fold the silver strip away from the black glass. At the foot
+        # of the 80000 it flares out into the two triangular cheeks.
+        x = self.edge(max(self.waist, y)) if self.art else self.edge(y)
+        a = self.point(sign*x, y)
+        if self.art:
+            t = min(1., max(0., (1.656-y)/.536))
+            b = self.point(sign*(x+.067+.093*t), y, -.017*t)
+            c = self.point(sign*(x+.077+.133*t), y, -.029*t-.004)
+            d = (sign*1.354, y, c[2]-.070)
+        else:
+            b = self.point(sign*(x+.011), y, -.002)
+            c = (sign*(x+.028), y, b[2]-.014)
+            d = (sign*(1.353+.017*max(0., (1.16-y)/.242)), y, c[2]-.046)
+        outer = side.HW if y >= .992 else (1.367 if y <= .918 else 1.38)
+        q = (sign*outer, min(y, side.EAVE), side.JOIN)
+        e = (sign*(outer-.005), y, min(d[2]-.061, side.JOIN+.14))
+        f = (sign*outer, y, min(e[2]-.012, side.JOIN+.056))
+        return [a, b, c, d, e, f, q]
+
+    def fairing(self, ys):
+        for sign in (-1, 1):
+            rows = [self.cheek(sign, y) for y in ys]
+            for j, (a, b) in enumerate(zip(rows, rows[1:])):
+                for k in range(len(a)-1):
+                    if self.art:
+                        mat = ('white' if ys[j] >= self.waist else 'silver') if k < 2 else 'blue'
+                    else:
+                        mat = 'white'
+                    self.sheet([a[k], a[k+1], b[k+1], b[k]], mat, (sign*.82, .06, 1.), not self.art or k != 1)
+
+            edge = rows[-1]
+            # The roof path and the upper arc share one column at the
+            # side. Match the exact profile supplied to the roof maker.
+            profile = [(sign*x, y, side.JOIN) for x, y, nx, ny in side.section(self.src, side.JOIN, 0.)
+                       if y >= side.EAVE]
+            prev = edge
+            leading = [edge[0]]
+            for i in range(1, len(profile)):
+                t = i/(len(profile)-1)
+                if self.art:
+                    x = 1.258 - .141*min(1., t*5.) - 1.117*max(0., (t-.2)/.8)
+                    y = 3.37+.104*min(1., t*5.)+.071*(1-(min(x, 1.117)/1.117)**2)
+                else:
+                    x = self.edge(self.brow) * (1.-t**1.49)
+                    y = self.brow+.084*min(1., t*5.)**.72+.074*(1.-(x/self.edge(self.brow))**2)
+                a = self.point(sign*x, y)
+                end = profile[i]
+                # Use the same convex return through the crown and the
+                # flank; fade the strip over the first part of the arch.
+                leading.append(a)
+                def arc(u):
+                    q = between(a, end, u)
+                    return (q[0], q[1]+max(0., end[1]-a[1])*(1.-u)*min(1., u*8.), q[2])
+                row = [a, arc(.015), arc(.046), arc(.094), arc(.174), arc(.48), end]
+                blend = min(1., t*5)
+                for k in range(1, 6):
+                    prior = between(edge[k], a, min(1., t*3))
+                    row[k] = between(prior, row[k], blend)
+                for k in range(6):
+                    if self.art:
+                        mat = 'roof' if k == 5 and abs(end[0]) < 1.215 else 'blue'
+                        if k < 2 and i <= 4:
+                            mat = 'white'
+                    else:
+                        mat = 'white'
+                    self.sheet([prev[k], row[k], row[k+1], prev[k+1]], mat, (sign*.53, 1., .70))
+                prev = row
+            self.strip([self.point(q[0], self.brow) for q in leading], leading, 'enamel')
+
+    def line(self, mat, start, end, width, lift=.004, count=6):
+        x, y = start
+        u, v = end
+        length = math.hypot(u-x, v-y)
+        dx, dy = (v-y)*width/(2*length), (x-u)*width/(2*length)
+        left, right = [], []
+        for i in range(count+1):
+            a, b = between(start, end, i/count)
+            left.append(self.point(a-dx, b-dy, lift))
+            right.append(self.point(a+dx, b+dy, lift))
+        self.strip(left, right, mat, smooth=False)
+
+    def hatch(self):
+        if self.art:
+            # b04: the outer jamb continues down the side of the silver
+            # facet. The right jamb has one hinge at each end.
+            self.line('rubber', (-.523, 1.122), (-.523, 3.114), .012, .009, 12)
+            self.line('rubber', (-1.307, 3.114), (-.523, 3.114), .010, .009, 10)
+            self.line('rubber', (-1.281, 1.125), (-.523, 1.125), .009, .006, 12)
+            for y in (1.282, 2.931):
+                z = self.src.front(-.533, y)
+                RN.cyl(self.mm, self.p+'frame', (-.534, y-.085, z+.011), (-.534, y+.085, z+.011), .012, seg=8)
+                RN.cyl(self.mm, self.p+'sill', (-.534, y-.071, z+.014), (-.534, y+.071, z+.014), .010, seg=8)
+            self.line('frame', (-1.217, 3.164), (1.217, 3.164), .012, .006, 28)
+            for s in (-1, 1):
+                self.line('frame', (s*.646, 3.164), (s*.646, 3.523), .016, .007)
+            return
+        # A slim bead of light on the stepped metal frame and a separate
+        # dark seal outside it. The top of the door takes a bank of LEDs.
+        for x in (-.728, .0):
+            self.line('rubber', (x, 1.117), (x, 3.472), .018, .007, 22)
+            self.line('frame', (x-.011, 2.071), (x-.011, 3.468), .012, .008, 9)
+        self.line('rubber', (-.728, 1.117), (.0, 1.117), .014, .009, 12)
+        self.panel(-.719, -.011, 3.062, 3.086, 'frame', .006, n=8)
+        self.panel(-.711, -.008, 3.071, 3.081, 'jamb', .008, n=8)
+
+    def optic(self, x, y, rx, ry, mat, segments=10):
+        # Spun cup, bevel, recessed lens. Each row follows the cab rake.
+        outline = [(rx*math.cos(i*math.tau/segments), ry*math.sin(i*math.tau/segments))
+                   for i in range(segments+1)]
+        last = None
+        for scale, depth, surface in ((1.20, .004, ''), (1.06, .019, 'frame'),
+                                      (.84, .021, 'chrome'), (.78, .015, 'black')):
+            row = [self.point(x+u*scale, y+v*scale, depth) for u, v in outline]
+            if last:
+                self.strip(last, row, surface, smooth=False)
+            last = row
+        self.sheet(last[:-1], mat, smooth=False)
+
+    def lamps(self, boxes):
+        if self.art:
+            for sign in (-1, 1):
+                self.optic(sign*1.035, 3.321, .057, .060, 'head', 16)
+                x = sign*.83
+                self.panel(x-.094, x+.094, 3.273, 3.365, 'black', .006, n=3)
+                for i in range(7):
+                    for j in range(3):
+                        u = x+(i-3)*.024
+                        y = 3.321+(j-1)*.023
+                        self.panel(u-.008, u+.008, y-.008, y+.008, 'tail', .011, n=1)
+            self.wrap((-.573, .573, 3.205, 3.425), 'led', boxes['led_front'], .010, 14)
+        else:
+            for sign in (-1, 1):
+                for first, count, step, r in ((.122, 10, .055, .024), (.852, 4, .056, .024)):
+                    mid = sign*(first+.5*(count-1)*step)
+                    a, b = mid-count*.5*step-.008, mid+count*.5*step+.008
+                    self.panel(a, b, 3.309, 3.397, 'black', .005, n=count)
+                    for i in range(count):
+                        mat = ('head' if i < 4 else 'sill') if first < .5 else 'tail'
+                        self.optic(sign*(first+i*step), 3.353, r, r, mat, 8)
+            self.wrap((.121, 1.081, 2.964, 3.15), 'led', boxes['led_front'], .011, 12)
+            self.panel(-1.17, -.819, 2.955, 3.15, 'screen', .008, n=5)
+
+    def lettering(self, boxes, number):
+        if self.art:
+            self.wrap((-.986, .066, 1.691, 1.748), 'face', boxes['brand'], .006, 20)
+            left, bottom, width, height = .716, 1.684, .354, .102
+        else:
+            left, bottom, width, height = -1.128, 1.945, .302, .081
+        tris, size = T30.number_tris(boxes, number)
+        for tri in tris:
+            self.sheet([self.point(left+x*width/size[0], bottom+y*height/size[1], .006) for x, y in tri],
+                       'letter', smooth=False)
+
+    def rod(self, mat, a, b, w=.017, h=.014, depth=.053, n=4):
+        prev = self.point(*a, depth)
+        for i in range(1, n+1):
+            pt = self.point(*between(a, b, i/n), depth)
+            RN.beam(self.mm, self.p+mat, prev, pt, w, h, up=(0, 0, 1))
+            prev = pt
+
+    def wiper(self, a, b, blade, *, small=False):
+        # Follower link alongside the driven arm and a separate blade,
+        # parked on the outboard edge (80000) or across the sill (90000).
+        x, y = a
+        r = .021 if small else .035
+        RN.cyl(self.mm, self.p+'rubber', self.point(x, y, -.007), self.point(x, y, .051), r, seg=10)
+        RN.cyl(self.mm, self.p+'frame', self.point(x, y, .05), self.point(x, y, .071), r*.62, seg=8)
+        self.rod('black', a, b, .015 if small else .023, .014, .051)
+        if not small:
+            end = (b[0]+.026, b[1]+.007)
+            self.rod('frame', (x+.046, y+.005), end, .011, .012, .049)
+            self.rod('black', a, (x+.051, y+.004), .025, .018, .047, 1)
+            self.rod('rubber', b, end, .026, .024, .045, 1)
+        RN.cyl(self.mm, self.p+'frame', self.point(*b, .024), self.point(*b, .064), .016, seg=8)
+        self.rod('black', *blade, .024 if not small else .015, .010, .027, 5)
+        self.rod('rubber', *blade, .013, .021, .011, 5)
+        for fraction in (.29, .72):
+            self.rod('frame', between(*blade, fraction), b, .009, .012, .038, 2)
+
+    def hardware(self):
+        if self.art:
+            self.wiper((.511, 1.832), (1.048, 2.392), ((1.055, 2.082), (1.085, 2.811)))
+            grips = ((-.174, .209), (.727, 1.036))
+            y = 1.835
+        else:
+            self.wiper((.907, 1.901), (.464, 2.221), ((.106, 2.225), (.862, 2.216)))
+            self.wiper((-1.185, 2.126), (-1.036, 2.312), ((-1.054, 2.097), (-1.026, 2.594)), small=True)
+            grips = ((-1.101, -.767), (.072, .688), (1.015, 1.257))
+            y = 1.886
+        for a, b in grips:
+            for x in (a+.04, b-.04):
+                RN.cyl(self.mm, self.p+'frame', self.point(x, y, -.006), self.point(x, y, .051), .011, seg=6)
+            for s in (-1, 1):
+                self.panel(a, b, y+s*.014-.003, y+s*.014+.003, 'black' if self.art else 'navy', .060)
+            self.panel(a, b, y-.015, y+.015, 'black' if self.art else 'navy', .059)
+            for lo, hi in ((y-.017, y-.014), (y+.014, y+.017)):
+                eye = UP if lo > y else DOWN
+                self.strip([self.point(x, lo, .042) for x in across(a, b, 5)],
+                           [self.point(x, hi, .059) for x in across(a, b, 5)],
+                           'rubber' if self.art else 'navy', eye, False)
+
+    def desk(self):
+        # b09: large instrument binnacle and a smaller canted monitor.
+        # Internal equipment of 91003 is an estimate. Avoid an unshaded
+        # duplicate of the bright aluminium skin inside the windscreen.
+        def box(mat, x0, x1, y0, y1, z0, z1):
+            RN.box(self.mm, self.p+mat, x0, x1, y0, y1, z0, z1)
+        box('under', -1.368, 1.368, 1.11, 3.348, 7.968, 8.004)
+        box('under', -1.367, 1.367, 3.285, 3.329, 8., 9.80)
+        box('frame', -1.346, 1.346, 1.096, 1.124, 7.985, 9.827)
+        for s in (-1, 1):
+            box('under', *sorted((s*1.339, s*1.353)), 1.112, 3.328, 7.984, 8.589)
+            box('under', *sorted((s*1.329, s*1.355)), 1.123, 3.311, 9.219, 9.57)
+            box('frame', *sorted((s*.506, s*1.221)), 1.922, 2.798, 8., 8.026)
+            box('black', *sorted((s*.543, s*1.185)), 1.958, 2.753, 8.023, 8.035)
+        box('frame', -.394, .414, 1.148, 3.104, 8., 8.02)
+        box('under', -.361, .378, 1.183, 3.067, 8.017, 8.034)
+        box('black', -.296, .313, 1.991, 2.896, 8.031, 8.039)
+        box('frame', -.18, 1.297, 1.12, 1.995, 9.33, 9.74)
+        box('black', -.21, 1.294, 1.962, 2.031, 9.14, 9.701)
+        self.part.box(self.p+'frame', -.166, .941, 1.986, 2.256, 9.24, 9.683, bevel=.057, segments=2)
+        self.part.box(self.p+'under', .937, 1.249, 2.001, 2.189, 9.27, 9.58, bevel=.036, segments=1)
+        box('black', -.017, .796, 2.006, 2.185, 9.669, 9.697)
+        for x in (.001, .199, .397, .595):
+            for h in (2.052, 2.124):
+                box('frame', x, x+.157, h, h+.034, 9.695, 9.705)
+        box('under', .138, .801, 1.454, 1.597, 8.39, 8.976)
+        self.part.box(self.p+'under', .17, .772, 1.54, 2.34, 8.355, 8.534, bevel=.064, segments=2)
+        box('black', -.41 if self.art else .05, 1.20, 2.978 if self.art else 2.80, 3.246, 9.41, 9.57)
+
+    def build(self, boxes, number):
+        lower, upper = self.chin(), self.grid()
+        self.fairing((*lower, *upper[1:]))
+        self.hatch()
+        self.lamps(boxes)
+        self.lettering(boxes, number)
+        self.desk()
+        self.hardware()
