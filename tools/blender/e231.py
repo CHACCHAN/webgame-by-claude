@@ -15,11 +15,12 @@ Variants (the line's name on the displays):
   tozai   E231-800 (Tōzai Line through service, set K5): its own narrower body and asymmetric cab, parts/e231_800_*.py
   kinkou  the suburban type 1000番台 in Shōnan colours (上野東京ライン / Ueno-Tokyo Line): its own body, high cab and
           gear, built by parts/e231_kinkou_build.py (textures: e231_kinkou_textures.py)
-The first three share the meshes, nodes and material names; they differ in paint and sign textures (and joban's
-electric coupler).
+The first three share the body section and node and material names. Paint, signs, set numbers,
+parked wipers and Jōban's electric connector are specific to each line.
 
 The parts live in tools/blender/parts/ (each module's docstring lists its figures and where they come from):
-  e231_body        body shell, cab face, doors, windows, painted side / face textures, LED displays, skirt
+  e231_body        shell, doors, windows, painted side and face textures, LED displays
+  jr_cab, jr_pilot, jr_cab_side   glazed cab fronts and interiors, pilot, thresholds and connections
   e231_roof        AU725 air conditioners, PS33B pantograph and its gear, antennas
   e231_underfloor  the Tc and M cars' underfloor equipment, under frame
   e231_bogie       DT61G / TR246 / TR246M bogies

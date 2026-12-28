@@ -51,7 +51,7 @@ async function read(io, file) {
           tip = Math.max(tip, p.z);
           points.push(p);
         }
-        if (/^(er|eb|eu)_/.test(mat) || mat.endsWith('_roof')) {
+        if (/^(er|eb|eu)_/.test(mat)) {
           const k = name + '/' + mat;
           if (!equipment.has(k)) equipment.set(k,[]);
           for (const p of points) equipment.get(k).push(p.toArray());
@@ -311,6 +311,38 @@ function outline(car) {
     .map(f=>xyz(f).map(v=>v.toArray()))]));
 }
 
+// Eaves and the crown share longitudinal subdivisions with the door
+// edges. Moving the doors therefore changes the roof's vertex stations.
+// Check the distance to the actual triangles in both directions.
+function roofDistance(source, target, joint) {
+  const shell = car => car.faces.filter(f=>f.mat.endsWith('_roof'));
+  const stations = new Map();
+  const section = z => Math.floor(z*20);
+  for (const { p, q, r } of shell(target)) {
+    const tri = new Triangle(p,q,r);
+    const lo = section(Math.min(p.z,q.z,r.z)-.003);
+    const hi = section(Math.max(p.z,q.z,r.z)+.003);
+    for (let i=lo; i<=hi; i++) {
+      if (!stations.has(i)) stations.set(i,[]);
+      stations.get(i).push(tri);
+    }
+  }
+  let worst = 0;
+  const foot = new Vector3();
+  const pts = new Set(shell(source).flatMap(xyz).filter(p=>p.z<joint+.001));
+  assert(pts.size>100);
+  for (const p of pts) {
+    let best = Infinity;
+    for (const tri of stations.get(section(p.z)) ?? []) {
+      const d = tri.closestPointToPoint(p,foot).distanceToSquared(p);
+      if (d<best) best=d;
+    }
+    assert(best<.003**2,'roof at '+p.toArray()+' shifted '+Math.sqrt(best));
+    worst = Math.max(worst,best);
+  }
+  return Math.sqrt(worst);
+}
+
 async function compare(a,b,out,filter) {
   const three = path.join(path.dirname(lib.resolve('three')), 'three.module.js');
   ({ Vector3, Matrix4, Triangle, Ray } = await import(pathToFileURL(three).href));
@@ -336,10 +368,13 @@ async function compare(a,b,out,filter) {
     for (const [i,car] of cars.entries()) {
       const key = 'car'+i, prev = before.cars[i];
       assert.deepEqual(before.layout[key],after.layout[key]);
-      // Roof skin, bogies, rooftop and underfloor equipment retain
-      // their own deployed vertices. Compare both directions in metres.
+      // The other rooftop, bogie and underfloor parts retain their own vertices.
       const delta = Math.max(match(prev.equipment,car.equipment), match(car.equipment,prev.equipment));
       console.log('equipment mm',round(delta*1000));
+      // The cab moulding ahead of CAB_JOIN was intentionally reshaped.
+      const joint = i===1 ? Infinity : type==='209' ? 9.47 : 9.30;
+      const skin = Math.max(roofDistance(prev,car,joint),roofDistance(car,prev,joint));
+      console.log('roof mm',round(skin*1000));
       assert(car.slots<=30);
       if (car.width>(type==='209'||type==='tozai'?1.48:1.54)) {
         console.log('oversize', id, i, car.width);
