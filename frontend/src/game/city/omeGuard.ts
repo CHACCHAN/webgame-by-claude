@@ -5,26 +5,18 @@
 import type { BridgeOut } from './bridges';
 import type { Storey } from './floors';
 import type { Walls } from './houses';
-import { FLOOR, TILE, type Tile } from './format';
+import { FLOOR, PART, type Tile } from './format';
 import { omePlates } from './omePlates';
+import { DIVIDERS, FOOT, SEAT, X, Z, omeWalks, type End, type Point } from './omePlan';
+import { addOmeWalk } from './omeWalk';
 import { omeGirders } from './omeSteel';
 import { paint, STUFF, type Paint, type Solids, type V3 } from './mesh';
-
-const X = -8 * TILE, Z = 5 * TILE;
-type Point = [x: number, z: number];
-type End = [x: number, z: number, radius: number];
-// Centres and radii in metres. The lanes converge at the western crossing.
-// The north wall starts further inside so the tail of a bus clears it.
-const WALLS: [End, End][] = [
-  [[-934.65, 699.45, 0.665], [-901.42, 699.56, 1.16]],
-  [[-935.00, 715.89, 0.84], [-897.86, 721.61, 1.25]],
-];
 
 const CAP = paint('#a7a49a', STUFF.concrete), LEDGE = paint('#71716a', STUFF.concrete);
 const PANEL = paint('#c4c4b9', STUFF.concrete), DADO = paint('#838f83', STUFF.concrete);
 const JOINT = paint('#52554f', STUFF.paint), IRON = paint('#39413c', STUFF.paint);
 const AMBER = paint('#ebb424', STUFF.paint), BLACK = paint('#191c1a', STUFF.paint);
-const FOOT = 31.10, TOP = 35.32, SEAT = 36.94;
+const TOP = 35.32;
 
 // Cut a diagonal band by the top and bottom of the jacket. Work on its
 // unfolded face, so the stripes meet exactly round the bend, including
@@ -131,13 +123,20 @@ function wall(o: GuardOut, west: End, east: End, far: boolean) {
   }
 }
 
-/** Same order as the other bridge parts, also for the seed of each lamp. */
+/** Replace the seven square props and their crossbeam under the northern
+ * walk. That tile has no PART.lamp whose seed depends on the order. */
 export function addOmeGuard(o: GuardOut, x0: number, z0: number, tile: Tile, floors: readonly Storey[], far = false) {
-  const main = x0 === X;
-  if (z0 !== Z || (!main && x0 !== X + TILE)) return tile.parts;
+  const walks = omeWalks(x0, z0, tile), main = x0 === X;
+  if (!walks) return tile.parts;
   const deck = floors.find(({ floor: f }) => f.t === FLOOR.rail && f.id === 149);
   if (!deck) return tile.parts;
   omePlates(o, deck, z0, far);
-  if (main) for (const [west, east] of WALLS) wall(o, west, east, far);
-  return far ? tile.parts : omeGirders(o.low, tile.parts, main);
+  if (main) for (const [west, east] of DIVIDERS) wall(o, west, east, far);
+  for (const w of walks) addOmeWalk(o, x0, w, far);
+  const parts = !main ? tile.parts : tile.parts.filter(({ t, pts, p }) => {
+    if (pts[1] < 3900 || pts[1] > 4700 || pts[0] < 8200 || pts[0] > 11600) return true;
+    return !(t === PART.pier && p[0] === 135 && p[1] === 1 && p[2] === 8 && p[3] === 8)
+      && !(t === PART.beam && p[0] === 10 && p[1] === 9);
+  });
+  return far ? parts : omeGirders(o.low, parts, main);
 }

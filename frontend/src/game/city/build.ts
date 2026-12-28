@@ -400,8 +400,9 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
     const kind = (x: number, z: number) => (kinds ? kinds[cell(z) * RASTER + cell(x)] & 127 : -1);
     if (floors.length) {
       const above = (x: number, z: number) => (kind(x, z) === KIND.void ? null : h.at(x * 100, z * 100) / 100);
-      addStructures(out, { m, at: above }, floors, tile.parts, undefined, true), addPartsFar(out.solids, tile.parts), addPortals(out, frontsOf(tile.parts), roofUnder(above), true);
-      addOmeGuard(out, sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE, tile, floors, true);
+      addStructures(out, { m, at: above }, floors, tile.parts, undefined, true);
+      const parts = addOmeGuard(out, sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE, tile, floors, true);
+      addPartsFar(out.solids, parts), addPortals(out, frontsOf(tile.parts), roofUnder(above), true);
     }
     addRailwayFar(out.solids, tile.parts);
     parts.push({ ground: groundMesh(m, h, true), out, k });

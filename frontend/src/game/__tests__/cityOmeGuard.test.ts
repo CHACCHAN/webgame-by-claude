@@ -5,13 +5,14 @@ import { describe, expect, it } from 'vitest';
 import { addParts } from '../city/bridges';
 import { buildNear, latticeAt } from '../city/build';
 import { geometryOf } from '../city/CityStream';
-import { decodeRoads, decodeSheet, PART, PER, SHEET, TILE, type Part } from '../city/format';
+import { decodeRoads, decodeSheet, KIND, PART, PER, SHEET, TILE, type Part } from '../city/format';
 import { floorAt, storeys } from '../city/floors';
 import { Walls } from '../city/houses';
 import { Solids, STUFF } from '../city/mesh';
 import { addOmeGuard } from '../city/omeGuard';
 import { omePlateUv, type OmePlate } from '../city/signs';
 import type { StreetOut } from '../city/street';
+import { Ground, Streets } from '../city/people/ground';
 import { TOWN } from '../city/traffic/fleet';
 import { weave } from '../city/traffic/paths';
 import { Marks, Tracks } from '../city/traffic/tracks';
@@ -76,6 +77,58 @@ describe.runIf(existsSync(PACK + '/index.json'))('the three spans of 青梅街�
     expect(far.solids.count).toBeLessThan(solids.count / 4);
     expect(far.stops).toEqual([]);
   });
+
+  it('closes both walks without taking the pavement, also in the distant mesh', () => {
+    const sheet = packed(), material = new THREE.MeshBasicMaterial();
+    const street = new Streets(decodeRoads(bytes('roads')));
+    const people = new Ground(-2, 1, (i, j) => i === -2 && j === 1 ? sheet : null, street);
+    let rays = 0, shortest = Infinity, longest = 0, misses = 0, gap = -Infinity;
+    for (const k of [PER, PER + 1]) {
+      const x = x0 + (k - PER) * TILE, tile = sheet.tiles[k]!;
+      const { solids, stops, parts } = build(false, tile, x), far = build(true, tile, x);
+      for (let i = 0; i < stops.length; i += 6) {
+        for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+          const a = x + stops[i] + t * (stops[i + 2] - stops[i]), b = z0 + stops[i + 1] + t * (stops[i + 3] - stops[i + 1]);
+          gap = Math.max(gap, people.clear(a - people.x0, b - people.z0));
+        }
+      }
+      for (const mesh of [solids, far.solids]) {
+        const wall = new THREE.Mesh(geometryOf(mesh.buffers(), new THREE.Vector3()), material);
+        for (const { left, right, pts } of tile.borders) {
+          if (left !== KIND.road || right !== KIND.pavement) continue;
+          for (let i = 2; i < pts.length; i += 2) {
+            const n = Math.ceil(Math.abs(pts[i] - pts[i - 2]) / 20);
+            for (let j = 0; j < n; j++) {
+              const mx = (pts[i - 2] + (pts[i] - pts[i - 2]) * (j + 0.5) / n) / 100;
+              const mz = (pts[i - 1] + (pts[i + 1] - pts[i - 1]) * (j + 0.5) / n) / 100;
+              const north = z0 + mz < 690;
+              if (x + mx < (north ? -941.8 : -933.5) || x + mx > (north ? -903.3 : -891.55)
+                || z0 + mz < 683 || z0 + mz > 738.1 || (!north && z0 + mz < 728)) continue;
+              for (const h of [32.65, 33.6, 34.45, 35.95]) {
+                const ray = new THREE.Raycaster(new THREE.Vector3(mx, h, mz), new THREE.Vector3(0, 0, north ? -1 : 1));
+                const hit = ray.intersectObject(wall)[0];
+                rays++;
+                if (!hit) misses++;
+                else {
+                  shortest = Math.min(shortest, hit.distance);
+                  longest = Math.max(longest, hit.distance);
+                }
+              }
+            }
+          }
+        }
+        wall.geometry.dispose();
+      }
+      expect(far.parts.filter((q) => q.t === PART.pier || q.t === PART.beam)).toEqual([]);
+      expect(parts.filter((q) => q.t === PART.pier || q.t === PART.beam)).toEqual([]);
+    }
+    material.dispose();
+    expect(rays).toBeGreaterThan(3150);
+    expect(misses).toBe(0);
+    expect(shortest).toBeGreaterThan(1.35);
+    expect(longest).toBeLessThan(3.25);
+    expect(gap).toBeLessThan(0.001);
+  }, 30000);
 
   it('keeps the underside across the tile edge and mounts its lights on the wall face', () => {
     const sheet = packed(), here = sheet.tiles[PER]!, east = sheet.tiles[PER + 1]!;

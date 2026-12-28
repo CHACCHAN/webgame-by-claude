@@ -9,6 +9,7 @@ import { CLOSED } from '../traffic/fleet';
 import { along, courseOf, sq, type Spot } from '../traffic/paths';
 import { STEEP } from '../traffic/parking';
 import { roll } from '../traffic/timetable';
+import { omeBodies } from '../omePlan';
 import { stationBodies } from '../stations';
 
 /** the raster's cells (m); tiles round the sheet; the window's side in m and in cells */
@@ -299,6 +300,9 @@ export class Ground {
   }
   /** What stands on a tile. */
   private stand(t: Tile, X: number, Z: number, signs: number[], stops: number[], bars: number[]) {
+    omeBodies(this.x0 + X, this.z0 + Z, t, (ax, az, bx, bz, r) => {
+      this.put(BODY.step, ax - this.x0, az - this.z0, bx - this.x0, bz - this.z0, r);
+    });
     for (const r of t.runs) {
       if (r.level !== LEVEL.ground || r.t === RUN.wires) continue;
       const hedge = r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2), wide = r.t === RUN.hedge ? Math.max(0.4, r.p / 10 - 0.1) / 2 + 0.05 : hedge ? 0.3 : r.t === RUN.guard ? 0.06 : 0.09;
