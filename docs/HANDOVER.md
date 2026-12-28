@@ -67,10 +67,10 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 16:26 UTC 更新、作業中）
-- **いま／次の一手**: 4枠並列。親astra/keikyu-face 2fb53a11。京急専用の寸法に分離、check-shared.pyで起点3efc3496とJR・東武の27個72,302面一致、京急再圧縮はf80a5b70とcmp一致。次は近接11画角のbg03と実写からparts/{bogie_th2100,underfloor_n1000}.pyとfitdata/keikyu/check-gear.pyで台車下部の制動機構・塗分けを詰め、再生成・計測・撮影。
+### Astra の欄（12-28 16:35 UTC 更新、作業中）
+- **いま／次の一手**: 4枠並列。親astra/keikyu-face e926fe57。TH-2100の制動24組を加え圧縮軸位置差0.64mm以内、27部品一致・干渉400合格。JR担当が撮影時の夜切替で車両だけ昼のままと発見。次は京急の格子・点検蓋修正と、京急・E235・E233・東武新型・L0の撮影用game.cjs等で走行灯・客室灯を検査し実機を撮り直す。以前の顔比較の夜は要再確認。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
-- **押さえているもの** : .claude/worktrees/keikyu-face。tools/blender/{keikyu1000*,parts/{*n1000*,bogie_th2100.py},fitdata/keikyu/}、frontend/public/models/trains/keikyu1000.glb、枝のdocs/PROGRESS.mdと確認シート。mainは引継書のみ。fit-tools・r-trafficは触らない。未統合・未公開。
+- **押さえているもの** : .claude/worktrees/keikyu-face の tools/blender/{keikyu1000*,parts/{*n1000*,bogie_th2100.py},fitdata/keikyu/}、frontend/public/models/trains/keikyu1000.glb。各枝{keikyu-face,e235-face,e233-face,tobu-face,l0-nose}のfitdata内の各比較ツール・docs/PROGRESS.mdと確認シート。mainは引継書だけ。未統合・未公開。
 - **Astra・JR顔** 16:33 UTC astra/jr-face 244ea4e9｜tools/blender/{e231*,jr209,parts/{e231*,jr209_body,jr_cab*,jr_pilot},textures/e231/*/set_plate,fitdata/jr-face}・7GLB・16-jr-face.jpg・進捗。電車46件・ビルド。中画質は各224枚で行列一致だが夜の室内灯が暗い。次は共通視点の旧版残29枚をBlenderで試写しつつ game.cjs に車両の夜間設定と発光検査を追加。新旧実機を再撮影。
 - **Astra・東武旧型顔** 16:32 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。12794ff5。仕切り板に開口を作り、重ねた着色を縁と奥の板へ。次は昆虫GPU後に同じCPUコンテナで5編成を再圧縮（packed35）、仕切りの面間と干渉を修正前後で検査。
 - **Astra・昆虫** 16:34 UTC astra/roach f05bdae7。tools/blender/creatures/、frontend/public/models/roach/、確認シートと枝のdocs/PROGRESS.md。実写台帳・自作旧新各19画角、147件・配信一致、実機両方式5対ずつカメラ差0、WebGL2飛翔0→1→0。歩行交差115/193→0、後翅と脚は各114/256→102/256、飛行中の脚格納はOpusへ。次はJRの後にWebGPU飛翔・両方式4色・gpu-errors 4回（allfinal.log）とシート。実写は枝の.devcontainer/data/review/roach-reference.jpg。
