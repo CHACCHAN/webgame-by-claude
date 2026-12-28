@@ -67,8 +67,8 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 07:49 UTC 更新、作業中）
-- **いま／次の一手**: 25案を計測して新宿の塔のみ幅・色を修正。Visions.ts、cityLandmarks.test.tsの56列を含む街の試験とビルド・走行をCPUゲートで開始。JRのgpu-errors初回WebGPUは警告0、各枝で継続。L0先頭の元写真3方向から基準点を記録。
+### Astra の欄（12-28 07:52 UTC 更新、作業中）
+- **いま／次の一手**: L0先頭のリベット・ふた・青帯・台車上の段を3方向から読み、fitdata/l0/marks.jsonとtoolsで形への投影を再現する。4枚目c09は追加照合用にカメラを求めている。新宿の型・灯列の10試験通過、city-final.logのコンテナはCLI終了143後も走行中、ログで追う。JR実機2回・東武1回警告0。
 - **押さえているもの**: .claude/worktrees/{tobu-roofs,jr-roofs,shinjuku,l0-nose}の4枝。下記3件とastra/l0-noseのtools/blender/{l0.py,parts/l0*,fitdata/l0/}・frontend/public/models/trains/l0.glb、各枝のdocs/PROGRESS.md・確認シート。mainは引継書だけ。旧fit-tools・r-trafficは触らない。未統合・未公開。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
 - **旧PC環境**: prepare=0、db/api/web healthy、直接・プロキシ・タイトル・DB確認。Blender 5.2.3。WSL 7895 MiBで共通1枠、WebGL 2 SwiftShader。実GPU未確認。東武最高の4編成は1920×1080、影4096、ピーク2943 MiB、空き最小1750 MiB、OOM増分0。
