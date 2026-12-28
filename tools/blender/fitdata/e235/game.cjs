@@ -1,17 +1,19 @@
 // Offline production preview. Compare the actual delivered E235 on the
 // runway, keeping the game, weather, speed and cameras fixed. Use the
 // gpu gate, API_PROXY=http://127.0.0.1:9, URL=http://127.0.0.1:4173/.
-// node game.cjs out [old-dir]   QUERY=?webgl=1 to force WebGL 2.
+// node game.cjs out [models-dir]   QUERY=?webgl=1 to force WebGL 2.
+// Preview each build separately. Use the matching public/models/trains directory.
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '../../../../frontend');
 const { chromium, executablePath } = require(path.join(root, 'tools/browser.cjs'));
+const { restoreTrainGlb } = require(path.join(root, 'build/train-files.ts'));
 const { createHash } = require('node:crypto');
 const hash = buf => createHash('sha256').update(buf).digest('hex');
 const quality = process.env.QUALITY || 'medium';
 const gl = process.env.QUERY === '?webgl=1';
-const [folder, reference] = process.argv.slice(2);
+const [folder, dir = path.join(root, 'public/models/trains')] = process.argv.slice(2);
 const paints = [
   ['yamanote', 'e235', '#9acd32'],
   ['sobu', 'e235-sobu', '#0067c0'],
@@ -117,18 +119,33 @@ async function shoot() {
       if (m.type() === 'error' || /validation error|invalid (shader|pipeline)|pipeline creation failed|THREE\.(TSL|WebGPU)/i.test(t)) fail(t);
     });
     await page.route(u => /^\/(api|app|tts)\//.test(u.pathname), r => r.abort());
+    // Production sends each line with one shared buffer. Keep the actual HTTP
+    // bodies and reconstruct the standalone export before comparing its digest.
+    const network = new Map();
+    function receive(name) {
+      if (!network.has(name)) {
+        const request = page.waitForResponse(r => new URL(r.url()).pathname === '/models/trains/'+name && r.ok(),
+          { timeout:420000 }).then(r => r.body());
+        network.set(name, request);
+      }
+      return network.get(name);
+    }
     for (const [label, id, color] of paints) {
-      const source = fs.readFileSync(path.join(reference || path.join(root, 'public/models/trains'), id+'.glb'));
+      const source = fs.readFileSync(path.join(dir, id+'.glb'));
       const gltf = JSON.parse(source.subarray(20, 20+source.readUInt32LE(12)));
       const tris = [0, 0, 0];
       for (const n of gltf.nodes) {
         if (n.mesh == null) continue;
         for (const p of gltf.meshes[n.mesh].primitives) tris[Number(n.name[3])] += gltf.accessors[p.indices].count/3;
       }
-      const asset = u => u.pathname === '/models/trains/'+id+'.glb';
-      if (reference) await page.route(asset, r => r.fulfill({ body:source, contentType:'model/gltf-binary' }));
-      const delivery = page.waitForResponse(r => asset(new URL(r.url())) && r.ok(), {timeout:420000})
-        .then(r=>r.body()).then(hash).catch(()=> 'missing');
+      const line = fs.readFileSync(path.resolve(dir, '../../../dist/models/trains', id+'.glb'));
+      const uri = JSON.parse(line.subarray(20, 20+line.readUInt32LE(12))).buffers[2]?.uri;
+      if (uri) assert(/^e235\.common-[a-f0-9]{8}\.glb$/.test(uri), uri);
+      const delivery = Promise.all([receive(id+'.glb'), uri && receive(uri)])
+        .then(([actual, common]) => {
+          assert(actual.equals(line), 'wrong preview for '+id);
+          return hash(common ? restoreTrainGlb(actual, common) : actual);
+        }).catch(err => 'unavailable '+err.message);
       files.push({ label, color, source, tris, delivery });
     }
     await page.addInitScript(q => localStorage.setItem('touge-settings', JSON.stringify({ state:{
