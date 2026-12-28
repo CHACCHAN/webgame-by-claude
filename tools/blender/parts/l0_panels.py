@@ -309,9 +309,27 @@ class Panels:
                 n = Vector((sign*(p.y-q.y), sign*(q.x-p.x), 0.))
                 self.face([p, q, v, u], mat, n)
 
-        def crosscut(d, forward):
-            p = rib(d)
-            self.face(p, 'end', (0., 0., 1. if forward else -1.), False)
+        # The leading edge is a pressed transition from the curved
+        # shoulder, rather than an exposed slab the full depth of the bay.
+        first = rib(start)
+        def run_in(t):
+            w = t*t*(3.-2.*t)
+            row = []
+            for q in first:
+                d = start - (1.-t)*(.264+.121*(q.y-1.25))
+                p = self.side(sign, d, q.y)[0] - .004*side
+                row.append(p.lerp(Vector((q.x, q.y, p.z)), w))
+            return row
+
+        last = run_in(0.)
+        for i in range(1, 7):
+            row = run_in(i/6)
+            join(last, row, 'body')
+            last = row
+        for t in (.5, .78):
+            section = run_in(t)
+            for a, b in ((2, 3), (10, 11)):
+                self.fastener((section[a].lerp(section[b], .5), side), .007)
 
         borders = [start, *S.BAY_JOINTS, stop]
         for a, b in zip(borders, borders[1:]):
@@ -326,20 +344,29 @@ class Panels:
                 z = S.NOSE_TIP-d
                 for x, y in ((1.428, S.BAY_TOP(d)), (1.411, S.BAY_LOW(d))):
                     self.fastener((Vector((sign*x, y, z)), side), .010)
-        crosscut(start, True)
-        crosscut(stop, False)
+        self.face(rib(stop), 'end', (0., 0., -1.), False)
         for d in S.BAY_JOINTS:
             # A narrow recessed-looking seal over the fold.
             x, y = rib(d-.003), rib(d+.003)
             join([p+.003*side for p in x[2:-2]], [p+.003*side for p in y[2:-2]], 'end')
 
         # Continuation from the back corner of the hatch.
-        edge = self.side(sign, start, float(S.BAY_TOP(start)))[0]
+        edge = self.side(sign, start-.243, float(S.BAY_TOP(start)))[0]
         self.flank_line(sign, hatch, edge, 30, width=.0042)
-        for t in steps(10):
+        for t in steps(9):
             p = hatch.lerp(edge, .08+.84*t)
             for y in (p.y-.060, 1.162+.114*t):
                 self.fastener(self.side(sign, S.NOSE_TIP-p.z, y), .0055)
+        lower = self.side(sign, 4.429, 1.100)[0]
+        self.flank_line(sign, lower, self.side(sign, start-.211, 1.237)[0], 28, width=.0035)
+        # The little bolted cover just below the shoulder in c07 is
+        # partly behind the guideway. Its lower limit is estimated.
+        plate = [(4.376, .862), (4.376, 1.078), (4.537, 1.089), (4.537, .862)]
+        self.seam((self.side(sign, d, y) for d, y in outline(plate, bend=.012)),
+                  .0032, mat='reflector', closed=True)
+        for d in (4.394, 4.519):
+            for y in (1.050, .979, .889):
+                self.fastener(self.side(sign, d, y), .008)
         self.covers(sign)
 
     def covers(self, sign):
@@ -355,7 +382,7 @@ class Panels:
         def panel(a, b):
             # Fold the sides back to the cab. The same flat is also the
             # bearing surface for the exposed heads of the cover screws.
-            args = (0., .14, .82, 1.)
+            args = (0., .058, .82, 1.)
             p, q = [[outer(d, v) for v in args] for d in (a, b)]
             n = Vector((sign, -.20, 0.)).normalized()
             for i, (u, v, x, y) in enumerate(zip(p, p[1:], q, q[1:])):
@@ -374,7 +401,7 @@ class Panels:
                 self.face([u, v, v-.119*side, u-.119*side], 'hood', (0., out, 0.), False)
             if b-a > .11:
                 for t in steps(max(2, round((b-a-.106)/.238))):
-                    self.fastener((outer(a+.053+t*(b-a-.106), .14), n), .0095)
+                    self.fastener((outer(a+.053+t*(b-a-.106), .21), n), .010)
             else:
                 self.fastener((outer((a+b)/2, .14), n), .0095)
 
@@ -401,11 +428,65 @@ class Panels:
                 p, q = outer(a, z), outer(b, z)
                 self.face([p, q, q-.132*side, p-.132*side], 'hood', (0., 2*z-1, 0.), False)
 
+        # The sheet below the taper rolls over onto the first dark
+        # cover. Use the same side profile as the panel, including the
+        # lean towards the belly. Its two exposed corners catch the sun.
+        last = None
+        for t in steps(7):
+            d = 5.688+(6.19-5.688)*t
+            row = []
+            for v in (0., .3, .7, 1.):
+                q = outer(d, v)
+                p = self.side(sign, d, q.y)[0]-.005*side
+                row.append(p.lerp(q, t*t*(3.-2.*t)))
+            if last:
+                for a, b, u, v in zip(last, last[1:], row, row[1:]):
+                    self.face([a, b, v, u], 'body', side)
+                for i, y in ((0, 1.), (-1, -1.)):
+                    a, b = last[i], row[i]
+                    self.face([a, b, b-.100*side, a-.100*side], 'end', (0., y, 0.), False)
+            last = row
+        self.seam(((outer(6.19, t), side) for t in steps(6)), .016, lift=.004)
+        for v in (.12, .77):
+            self.fastener((outer(6.19, v)+.005*side, side), .016, True)
+
+        # A local doubler with a scalloped edge and two larger sockets
+        # at the front of the opening. Keep the bolt heads on the lip.
+        def pad(t, bottom):
+            d = 6.263+.831*t
+            v = -.106 if not bottom else .086+.118*math.sin(math.pi*t)**2
+            return outer(d, v)+side*(.014+.012*math.sin(math.pi*t)**2)
+
+        p, q = pad(0., False), pad(0., True)
+        for i in range(1, 11):
+            u, v = pad(i/10, False), pad(i/10, True)
+            self.face([p, q, v, u], 'body', side)
+            self.face([p, u, u-.045*side, p-.045*side], 'body', (0., 1., 0.))
+            self.face([q, v, v-.046*side, q-.046*side], 'reflector', (0., -1., 0.))
+            p, q = u, v
+        for t in (0., 1.):
+            p, q = pad(t, False), pad(t, True)
+            self.face([p, q, q-.046*side, p-.045*side], 'body', (0., 0., 1.-2*t))
+        for t in (.081, .919):
+            self.fastener((pad(t, True).lerp(pad(t, False), .40), side), .021, True)
         for a, b in ((6.19, 7.15), (7.80, 8.75), (8.76, 9.60), (9.61, 10.54),
                      (10.55, 11.44), (11.45, 12.135), (12.442, 12.54)):
             panel(a, b)
         opening(7.15, 7.80)
         opening(12.135, 12.442)
+        # Short, pale elbow visible in the first opening in c07.
+        # Its unseen end returns into the dark backing plate.
+        last = None
+        for t in steps(9):
+            a = t*.64*math.pi
+            cen = outer(7.12+.412*math.sin(a), .52-.094*math.sin(a)) - side*(.025+.052*(1.-math.cos(a)))
+            normal = Vector((sign*.412*math.cos(a), 0., -.052*math.sin(a))).normalized()
+            row = [cen+.022*(math.cos(q)*normal+Vector((0., math.sin(q), 0.)))
+                   for q in (i*math.tau/7 for i in range(7))]
+            if last:
+                for i, p in enumerate(row):
+                    self.face([last[i-1], last[i], p, row[i-1]], 'body', p-cen)
+            last = row
 
     def grille(self, sign):
         """Four slots, seen nearly edge-on in c07. The top and bottom

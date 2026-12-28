@@ -150,6 +150,36 @@ function slots(car) {
   return dark === count;
 }
 
+function openings(car) {
+  // Probe inside the two turned edges, away from the folded top and
+  // bottom. The forward bay has a pale return bent into the black well.
+  // Any white body outside its silhouette indicates a gap in the liner.
+  let leaks = 0, total = 0;
+  const elbows = [];
+  for (const sign of [-1, 1]) {
+    const hit = probe(car.faces, 'x', sign, 8.0, 13.5, .80, 1.19);
+    let elbow = 0;
+    for (const [a, b, bottom, top] of [[7.17, 7.78, .930, 1.156], [12.155, 12.422, .819, 1.047]]) {
+      for (let i = 0; i <= 150; ++i) {
+        const d = a+(b-a)*i/150;
+        for (let j = 0; j <= 64; ++j) {
+          const y = bottom+(top-bottom)*j/64;
+          const { face, depth } = hit(TIP-d, y);
+          total++;
+          if (face?.mat === 'l0_body' && d < 7.57 && y > 1.007 && y < 1.093) {
+            elbow++;
+          } else if (face?.mat !== 'l0_camera' || depth > 1.333) {
+            if (leaks++ < 3) console.warn('backing', { sign, d, y, mat:face?.mat, depth });
+          }
+        }
+      }
+    }
+    elbows.push(elbow);
+  }
+  console.log('bay liner leaks', leaks, '/', total, 'pale elbow', elbows);
+  return leaks === 0 && elbows.every(n => n > 750 && n < 1800);
+}
+
 async function compare(a, b) {
   const three = path.join(path.dirname(lib.resolve('three')), 'three.module.js');
   ({ Vector3, Matrix4, Triangle, Ray } = await import(pathToFileURL(three).href));
@@ -178,6 +208,7 @@ async function compare(a, b) {
     if (Math.abs(shellTip-TIP) > .001 || tip-shellTip > .013 || tip > 20.75) errors.push('tip ' + idx);
     if (!lamps(car)) errors.push('lamps ' + idx);
     if (!slots(car)) errors.push('vents ' + idx);
+    if (!openings(car)) errors.push('openings ' + idx);
   }
   if (bytes > before.bytes*1.5 || tris > before.tris*1.5) errors.push('delivery budget');
   assert.deepEqual(errors, []);
