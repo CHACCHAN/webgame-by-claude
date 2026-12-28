@@ -98,6 +98,7 @@ def lower_lip(cab):
     y = 1.131 if cab.shape == 'tozai' else 1.107
     width = 1.322 if cab.shape == 'tozai' else 1.269
     x0 = .326
+    part = cab.part
     # Use the cab finish taken from a clear piece of the same moulding,
     # between the front mask and the lower nose.
     a, b, c, d = cab.bd.Body.FACE_UV
