@@ -5862,3 +5862,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - `final7-hi.state`。4形式×4視点は全て1920×1080、描画倍率1、最高・影4096。中画質と最高画質で三角形数・表示・視点・画角を照合し、カメラ行列差は最大9.1×10⁻¹³。全4形式の追走を目視。上限3000 MiB、4コア、swapなし。2071秒、ピーク2943 MiB、空き最小1750 MiB、OOM増分0。実GPUは未確認。
 - `final7-guard.state`、`fan-wall-check.log`。追走と横35 mmで50,422本の光線がすべて網・羽根・壁・底などに命中。各画質で同じ位置の輝度を比較し、`fans.png`・`seams.png`・READMEの表を更新。中の80000は写真より孔が暗く、最高の50000は明るいまま。走行確認待ち。
+
+## 2026-12-28　Astra　機材移行時の東武屋根の状態
+
+- `astra/tobu-roofs`。配信候補0c15d913、比較シート9d058970、検査結果7ae52fa7。7編成出力済み、電車46件、Blender新旧各28枚、ゲーム内中画質新旧各28枚と最高16枚で確認。WebGL 2のSwiftShader。オーナーの画像確認前で、未統合。
+- 未確認は最終形での連続走行と急曲線、全画像を揃えた比較ページ、実GPU。別PCでは検証ディレクトリの画像・実写・ログは引き継がれない。`tools/blender/fitdata/tobu/README.md` と `ref/list.json` に出典・再現手順。比較元はv3.9.0の3efc3496。最初に見られる画像は `docs/visuals/trains/09-tobu-roofs.jpg`。
