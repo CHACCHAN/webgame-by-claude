@@ -97,3 +97,77 @@ p07 は影と窓枠の境が不鮮明で、斜めのアーム先端の読みは�
 排障器の黒い部分の最下端は輪郭までの距離で比較する。折れ筋の底での後退量は未知。
 直前の104 mmで、先の6枚の端点のずれはRMS4.89 cm相当。曲げを残したまま49 mmなら
 3.31 cm相当。残る6枚の端点では1.84→2.02 cm相当。裾の奥行きの推定にはこれだけの幅がある。
+
+## 圧縮後の測定と試写
+
+比較元は屋根を改修した 7afa63de。容量と三角形数は屋根改修前の 3efc3496 に対しても検査する。
+この枝では各 Compose サービスをプロジェクトの [別ツリーの手順](../../../../docs/wiki/devcontainer.md)
+で起動し、重い処理を `tools/gate/run.sh` の cpu（Blender・測定・ビルド）か gpu（実機ブラウザ）に通す。
+GPU ブラウザと Blender は時間を分ける。
+
+```sh
+# ツリーのルート
+mkdir -p .devcontainer/data/base .devcontainer/data/stock .devcontainer/data/review
+git archive 7afa63de -- frontend tools/blender | tar -xf - -C .devcontainer/data/base
+git archive 3efc3496 -- 'frontend/public/models/trains/e233*.glb' | tar -xf - -C .devcontainer/data/stock
+# 各サービスの中
+cd /webgame-by-claude/frontend
+D=/webgame-by-claude/.devcontainer/data
+R=$D/review
+BASE=$D/base
+Q=../tools/blender/fitdata/e233
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=4 RAYON_NUM_THREADS=4
+# models
+node tools/blender-models.cjs trains e233
+node "$Q/check.cjs" "$BASE/frontend/public/models/trains" public/models/trains \
+  "$D/stock/frontend/public/models/trains" "$R/measured"
+node "$Q/lettering.cjs" public/models/trains
+# fit
+"$PY" "$Q/measure.py" "$R/measured"
+```
+
+`check.cjs` は実際に配信するGLBを展開し、8面でガラスと枠、灯具、両側面、裾と排障器の穴を検査。
+画面に見える範囲を光線で確認したもので、モデルすべての面の水密性を保証するものではない。
+`measure.py` はその頂点や輪郭の投影を評価する。画像の誤差は各写真の顔付近の cm 相当。
+
+|共通の輪郭|点数|7afa63de RMS|改修案 RMS|改修案 最大|比較用6枚の RMS 旧→新|
+|---|---:|---:|---:|---:|---:|
+|連結器を囲む裾|48|7.99|1.63|7.62|7.96→1.00|
+|排障器の上端|48|7.99|1.63|6.33|8.36→1.16|
+|排障器の下端|23|5.93|2.14|7.74|4.09→1.53|
+
+重なり合う部品の外縁までを測る。面上の対応点間のずれは、推定用215点RMS3.27、最大19.06（p07 右のアーム先端）。
+別の201点はRMS2.64、最大10.03（p03 左上の窓）。うち風防3.48、帯と裾2.09、排障器2.37、
+横穴と機器2.25、支点1.71、刃とアーム3.57、赤灯0.65。
+縦のゴムの端点を別に測ると推定に使った8点のRMS3.26、残る6点は4.08。金属に隠れるゴムの範囲は推定。
+追加調整では比較用写真も眺めており、最終値は未知の写真での精度とは異なる。
+
+正面・斜めのガラスと枠等19,519,688本、側面11,179,680本で抜けは検出されず。
+ガラスの1,092,280点で z 方向に12.32〜13.57 mm。排障器の穴の内側99,216点、板81,696点を確認。
+発光位置の試験は現行と下記の提案で各76,832点、最小すき間15.19、14.17 mm。
+圧縮された前面の印字は4編成とも有効幅760 mm、高さ37 mm。いずれもゲーム内換算。
+
+ゲーム側の位置は未変更。採用時は `trainInterior.ts` とテストの先頭客扉を z=6.09、仕切りを7.16付近、
+`trains.ts` の前照灯を x=.94, y=3.32, w=h=.13, round=true、赤灯を x=.697, y=3.325, w=.10, h=.138 とする案。
+街を走る E233 の `tools/traffic-trains.ts` も要焼き直し。
+
+## 同一視点での見比べ
+
+models。先に `after`、次に `before` で同じ4コマンドを実行。写真は Blender に読み込まない。
+
+```sh
+render_e233() {
+  local variant=$1 shots=$2
+  local extra=()
+  if test "$folder" = before; then extra=(--src "$BASE/tools/blender"); fi
+  blender -t 4 -b --factory-startup --python-exit-code 1 -P "$Q/render.py" -- \
+    --variant "$variant" --size 1440x810 --samples 16 --dir "$R/$folder/$variant" \
+    --shots "$shots" "${extra[@]}"
+}
+for folder in after before; do
+  render_e233 chuo p00,p06,p08,s06,head,front34,screen,blade,lamp,lower,rear,slots,crew,cab,gap,step,windows,jumper,corner,roof
+  render_e233 keihin p01,p05,p09,p10,s09,head,front34,lower,rear,slots
+  render_e233 keiyo p02,p07,s02,head,front34,crew,corner,roof
+  render_e233 saikyo p03,p04,p11,s04,head,front34,lamp,gap
+done
+```

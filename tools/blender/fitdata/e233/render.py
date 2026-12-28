@@ -55,8 +55,12 @@ def lights(active):
 
 
 def photo(key, path, samples, width):
-    x, y, w, _ = clicks.CROP[key]
-    h = clicks.HEIGHT[key]
+    if key in clicks.SIDE_FRAME:
+        x, y, w, h = clicks.SIDE_FRAME[key]
+        key = 'p'+key[1:]
+    else:
+        x, y, w, _ = clicks.CROP[key]
+        h = clicks.HEIGHT[key]
     a, b, z, yaw, pitch, roll, f, (W, H) = solved[key]
     rear = key in ('p01', 'p03', 'p04', 'p06', 'p07', 'p11')
     if rear:
@@ -102,7 +106,9 @@ out = Path(arg('--dir'))
 out.mkdir(parents=True, exist_ok=True)
 for name in arg('--shots', 'head').split(','):
     path = str(out / (name + '.png'))
-    if name in solved:
+    if name in clicks.SIDE_FRAME:
+        photo(name, path, E.SAMPLES, E.SIZE[0])
+    elif name in solved:
         photo(name, path, E.SAMPLES, E.SIZE[1])
     else:
         sc.camera.data.sensor_fit = 'AUTO'

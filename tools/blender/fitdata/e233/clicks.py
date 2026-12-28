@@ -68,6 +68,14 @@ SIDE = {
     'p11': ((3340, 336, 1460, 481), 'L', dict(d0=(72, 213), d1=(92, 219), d2=(116, 226), d3=(135, 231),
                                       s0=(60, 592), s1=(81, 566), s2=(101, 546), s3=(122, 525), end=(145, 186), split=(54, 154))),
 }
+# Extra framings in the same cameras. Native (left, top, width, height)
+# around the measured side openings only. They do not enter the fit.
+SIDE_FRAME = {
+    's06': (1475, 1030, 1930, 990),
+    's02': (1250, 825, 1360, 1320),
+    's04': (1940, 1360, 1430, 1090),
+    's09': (1480, 975, 1220, 1010),
+}
 LANDMARKS = ('beam_R', 'beam_L', 'band_R', 'band_L', 'cap_C', 'high_C', 'low_C')
 FACE = {
     'p00': [(208, 135), (665, 133), (155, 504), (725, 503), (439, 58), (442, 700), (442, 762)],
