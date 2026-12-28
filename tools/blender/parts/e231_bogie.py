@@ -148,9 +148,9 @@ def _cross_beams(acc, compact=False):
     acc.put(_box(0.10, 0.30, 0.50, 0.58, -0.30, -0.16, bevel=0 if compact else 0.006), 'frame', sharp=40)
 
 
-def _centre_pin(acc, compact=False):
+def _centre_pin(acc):
     """the body's centre pin (bolsterless), the traction link and the lateral damper"""
-    acc.put(_box(-0.14, 0.14, 0.50, 0.99, -0.10, 0.10, bevel=0 if compact else 0.01), 'dark', sharp=40)
+    acc.put(_box(-0.14, 0.14, 0.50, 0.99, -0.10, 0.10, bevel=0.01), 'dark', sharp=40)
     acc.put(_box(-0.22, 0.22, 0.95, 0.99, -0.16, 0.16), 'dark', sharp=40)
     # traction link with rubber-bushed eyes: from the pin's bottom to the bracket on the −z cross beam
     acc.put(_tube((0.20, 0.54, -0.05), (0.20, 0.54, -0.24), 0.026, segs=8), 'dark', sharp=50)

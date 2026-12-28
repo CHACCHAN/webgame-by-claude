@@ -112,7 +112,7 @@ function aim({ eye, at, focal, tod, steps, speed, end }) {
     return [...glow][0];
   });
   return { phase:g.phase, tod:g.timeOfDay, s:car.proj.s, speed:sim.speed*3.6, fov:g.camera.fov,
-    lamps:[visual.lightLevel, ...cabins],
+    lamps:[visual.lightLevel, ...cabins], projection:g.camera.projectionMatrix.toArray(),
     camera:g.camera.matrixWorld.toArray(), cars:train.cars.map(c=>c.matrixWorld.toArray()), width, height };
 }
 
@@ -252,6 +252,12 @@ async function shoot() {
       const out = path.join(folder, line), photos = [];
       fs.mkdirSync(out, { recursive:true });
       async function shot(label, state) {
+        // Matrix zoom and optical axis matter even with the same world
+        // transform. Depth coordinates differ between WebGPU and WebGL.
+        const focal = 1 / Math.tan(state.fov*Math.PI/360);
+        assert(Math.abs(state.projection[5]-focal)<1e-10, 'vertical angle '+label);
+        assert(Math.abs(state.projection[0]-focal*9/16)<1e-10, 'horizontal angle '+label);
+        assert(Math.abs(state.projection[8])+Math.abs(state.projection[9])<1e-10);
         const file = label+'.jpg';
         await frame(page);
         const data = await page.screenshot({ path:path.join(out, file), timeout:120000, type:'jpeg', quality:97 });
@@ -282,11 +288,13 @@ async function shoot() {
         g.garageOrbit = { ...g.orbitFromSwing(), moved:true };
         g.garageFitFor.car = null;
         g.camera.fov = 38;
+        g.camera.updateProjectionMatrix();
         g.update(0);
         g.update = () => {};
         g.garageCar.root.updateMatrixWorld(true);
         g.camera.updateMatrixWorld();
         return { phase:g.phase, tod:g.timeOfDay, fov:g.camera.fov, camera:g.camera.matrixWorld.toArray(),
+          projection:g.camera.projectionMatrix.toArray(),
           cars:g.garageCar.rig.train.cars.map(c=>c.matrixWorld.toArray()) };
       });
       await shot('garage', garage);

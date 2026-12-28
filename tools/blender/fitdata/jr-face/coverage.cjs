@@ -90,3 +90,12 @@ function coverage(before, after) {
   return [bogies,oblique];
 }
 module.exports = { coverage };
+
+if (require.main === module) {
+  const pair = JSON.parse(require('node:fs').readFileSync(process.argv[2], 'utf8'));
+  const car = meshes => ({ faces:meshes.flatMap(({vertices,triangles})=>{
+    const v = vertices.map(([x,y,z])=>({x,y,z}));
+    return triangles.map(([a,b,c,mat])=>({p:v[a],q:v[b],r:v[c],mat}));
+  }) });
+  for (const k of [0,1,2]) coverage(car(pair[0][k]),car(pair[1][k]));
+}

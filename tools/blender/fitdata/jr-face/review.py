@@ -87,7 +87,7 @@ def door_light(im, frame, route, former=False, corners=False):
     view = np.linalg.solve(camera, car)
     focal = im.height / (2*np.tan(np.radians(frame['fov']/2)))
 
-    def crop(x, a, b, low, high):
+    def crop(x, a, b, low, high, box=False):
         corners = np.array([[-x,y,z,1.] for y in (low, high) for z in (a,b)])
         points = (view @ corners.T).T
         assert np.all(points[:,2] < 0)
@@ -95,6 +95,8 @@ def door_light(im, frame, route, former=False, corners=False):
         lo, top = np.floor(pixels.min(axis=0)).astype(int)
         hi, bottom = np.ceil(pixels.max(axis=0)).astype(int)
         assert 0 <= lo < hi <= im.width and 0 <= top < bottom <= im.height
+        if box:
+            return lo,top,hi,bottom
         return im.crop((lo,top,hi,bottom)).convert('L')
 
     def count(*args):
@@ -104,20 +106,37 @@ def door_light(im, frame, route, former=False, corners=False):
     x = 1.40 if narrow else 1.387 if route=='tozai' else 1.475
     z = (7.20 if former else 7.41) if narrow else (6.00 if former else 6.08) if route=='kinkou' else 6.96
     if corners:
-        # A dark painted gasket extending past the faceted rolled steel
-        # can light up in short arcs just outside the window. Detect the
-        # main connected pane and count isolated lit pixels around it.
+        # A painted arc can protrude beyond a chord of the steel rim.
+        # Separate those spots from bright metal and from the saloon
+        # inside the glass. Unproject the pixels onto the door plane.
         import cv2
         cv2.setNumThreads(1)
-        specks = []
+        low, high = (1.99, 2.90) if route=='kinkou' else (1.98, 2.84) if narrow else (1.97, 2.86)
+        def seat(y):
+            wall = 1.4 - .020*(y-1.12)/2.19 if route=='tozai' else x
+            return -wall + (.028 if narrow else .032)
+
+        exposed = []
         for c in (z-.325,z+.325):
-            pane = crop(x-.025, c-.24, c+.24, 1.912, 2.958)
-            bits = (np.array(pane) >= 90).astype(np.uint8)
-            _, _, regions, _ = cv2.connectedComponentsWithStats(bits, connectivity=8)
-            areas = sorted(regions[1:,cv2.CC_STAT_AREA])
-            assert areas and areas[-1] > 10000
-            specks.append(int(sum(areas[:-1])))
-        return specks
+            lo,top,hi,bottom = crop(x-.025,c-.24,c+.24,1.912,2.958,box=True)
+            pane = np.asarray(im.crop((lo,top,hi,bottom)).convert('L'))
+            iy, ix = np.nonzero(pane >= 90)
+            assert len(ix) > 10000
+            surface = np.float32([[b,y] for y in (low,high) for b in (c-.19,c+.19)])
+            points = (view @ np.array([[seat(y),y,b,1.] for b,y in surface]).T).T
+            screen = points[:,:2]*[-focal,focal]/points[:,2:3] + [im.width/2,im.height/2]
+            inverse = cv2.getPerspectiveTransform(screen.astype(np.float32),surface)
+            local = (inverse @ np.array([lo+ix+.5,top+iy+.5,np.ones_like(ix)])).T
+            b,y = (local[:,:2]/local[:,2:3]).T
+            # The outer contour has straight sides and two chords per
+            # quarter circle, each at 22.5 degrees to the nearer axis.
+            u = np.maximum(0,abs(b-c)-.19+.065)
+            v = np.maximum(0,abs(y-(low+high)/2)-(high-low)/2+.065)
+            extra = np.maximum(u,v) + np.minimum(u,v)*np.tan(np.pi/8) - .065
+            # Report the whole discrepancy as well as the points more
+            # than 2 mm (roughly 0.6 px here) beyond the edge.
+            exposed.append([int((extra>0).sum()), int((extra>.002).sum())])
+        return exposed
     mask = [count(x-.025, c-.054, c+.054, 2.077, 2.754) for c in (z-.65,z,z+.65)]
     if route == 'kinkou':
         # The door button's small label sits inside the window band.
@@ -208,11 +227,14 @@ def verify(root):
                             if folder != 'game-before':
                                 assert not any(leaks), (file, leaks)
                                 specks = door_light(im, p, route, corners=True)
-                                print(folder, route, 'isolated bright pixels by door pane', specks)
+                                print(folder, route, 'outside rim and beyond 2 mm', specks)
+                                assert not any(n for _,n in specks), (file, specks)
                 if name != 'garage.jpg':
                     expected = [1,1.5,1.5,1.5] if name.startswith('night-') else [.6,0,0,0]
                     assert p.get('lamps') == expected, (file, p.get('lamps'))
-                assert len(p['camera']) == 16 and len(p['cars']) == 3
+                assert len(p['camera']) == len(p['projection']) == 16 and len(p['cars']) == 3
+                for i in (0,5,8,9):
+                    assert abs(p['projection'][i] - gold[name]['projection'][i]) < 1e-12, file
                 assert all(len(m) == 16 for m in p['cars'])
                 # Stationary or moving, each pair must use the same world-space camera.
                 assert max(abs(a - b) for a, b in zip(p['camera'], gold[name]['camera'])) < 1e-12, file
