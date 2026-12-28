@@ -16,6 +16,8 @@ import type { Relief } from './relief/parts';
 import { coping, guardrail, eaves, rooftop, type Pitch } from './relief/roofs';
 import { buried, dress, homely, machineAt, planHome, vending, type Land, type Side } from './homes';
 import { addMasts } from './redlamps';
+import { isCocoon } from './cocoonShape';
+import { addCocoon } from './cocoon';
 import { crown, glassStrip, seenFrom, sideBoard } from './bigBoards';
 import { eastFacade, eastStair } from './eastStation';
 import { cinemaFront, displayTower, hasDisplay, RECESS } from './cinema';
@@ -81,6 +83,12 @@ export class Walls {
       this.wall.push4(along[i] - from, y[i] - zero, L, H), this.face.push4(f.front, f.seed, bays, storeys), this.grid.push4(f.ground, f.storey, f.has, f.colour);
     }
     for (let q = 0; q < t.length; q += 3) this.index.push3(o + t[q], o + t[q + 2], o + t[q + 1]);
+  }
+  /** A panel on a curved wall. Keep the bays and the storeys of the
+   * whole wall across changes of normal between adjoining panels. */
+  panel(p: readonly V3[], u0: number, v0: number, u1: number, v1: number, L: number, H: number, f: Face) {
+    const [bays, storeys] = packed(f);
+    this.plate(p, [[u0, v0, L, H], [u1, v0, L, H], [u1, v1, L, H], [u0, v1, L, H]], [f.front, f.seed, bays, storeys], [f.ground, f.storey, f.has, f.colour]);
   }
   /** a cell (u0, v0, u1, v1) of the signs' pictures, lit by `lit`, built as `s` says (`boardLook.ts` draws it) */
   board(a: V3, b: V3, c: V3, d: V3, [u0, v0, u1, v1]: readonly [number, number, number, number], lit: number, s: Board = {}) {
@@ -368,6 +376,7 @@ export interface HouseOut {
  */
 export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number, near: Land | null) {
   const n = b.ring.length / 2, P = b.ring.map((v) => v / 100), A = Math.abs(area2(P)) / 2, posts = openRoof(b, P, A);
+  if (isCocoon(b)) return addCocoon(out, b, P, near !== null, pack565);
   if (near && eastStair(out, P, b.base / 10, b.height / 10, near.y)) return;
   if (posts) return addRoof(out, b, posts, b.base / 10, near !== null);
   const seed = seedOf(b), l = lookOf(b, seed, life, A);

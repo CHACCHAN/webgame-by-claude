@@ -8,6 +8,7 @@ import { PER, SHEET, TILE, TOP_STEP, fill, type Sheet, type Tops } from './forma
 import type { Heights } from './ground';
 import { GLOW } from './shops';
 import { isOpenRoof } from './roofPlan';
+import { COCOON, cocoonTops, isCocoon } from './cocoonShape';
 import { LAMP } from './street';
 
 /** m a cell of the glow and the sky's share; of the shade, the ground's height and the houses' */
@@ -48,6 +49,11 @@ export function rasterOf(sheet: Sheet, bare = false): Float32Array {
     for (const b of t.buildings) {
       if (b.build === 3 || (bare && isOpenRoof(b))) continue;
       const put = (h: number) => (i: number, j: number) => (r![j * N + i] = Math.max(r![j * N + i], (b.base + h) / 10));
+      if (isCocoon(b)) {
+        fill(b.ring, FINE, N, N, put(COCOON.deck * 10), 0.01, ox, oz);
+        cocoonTops((ring, h) => fill(ring, FINE, N, N, put(h * 10), 0.01, ox, oz));
+        continue;
+      }
       fill(b.ring, FINE, N, N, put(b.roofs.length ? 25 : b.height), 0.01, ox, oz);
       for (const p of b.roofs) fill(p.ring, FINE, N, N, put(p.y.reduce((s, v) => s + v, 0) / p.y.length), 0.01, ox, oz);
     }

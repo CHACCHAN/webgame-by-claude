@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { CLAD, TOWER, TOWERS, cladOf, towerKey } from './cladding';
 import { USE, decodeSheet, type Building } from './format';
 import { FRONT } from './fronts';
+import { COCOON, isCocoon } from './cocoonShape';
 import { lookOf } from './houses';
 import { area2 } from './mesh';
 import { MOST } from './RedLampsView';
@@ -43,7 +44,8 @@ describe.skipIf(!existsSync(PACK))('the towers of the town', () => {
   });
   it('puts red lamps on every house over 60 m, at its corners, up to its top, and they all fit', () => {
     let n = 0;
-    for (const { b, H } of all) {
+    for (const { b, H: survey } of all) {
+      const H = isCocoon(b) ? COCOON.top : survey;
       const out: number[] = [];
       redLamps(b, out);
       if (b.build === 3) continue;
