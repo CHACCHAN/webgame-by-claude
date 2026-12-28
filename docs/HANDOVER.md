@@ -71,7 +71,7 @@ docker compose ps -a
 - **いま／次の一手**: 4枠並列。親はastra/keikyu-face 336aca19。ガラス3mmのみ込みで配信後の3両13,954,090本に抜け0。現行尾灯位置では縁に最大0.246 mm干渉。外枠を合わせ配信と再検査、開口と板厚、371点検証へ。
 - **京急採用時** trains.ts head x1.100 y3.201 wh.100 丸、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。片方8388点で現行24点干渉、推奨0。橙の外側は通過標識灯。
 - **押さえているもの** : .claude/worktrees/keikyu-face。tools/blender/{keikyu1000*,parts/*n1000*,fitdata/keikyu/}、frontend/public/models/trains/keikyu1000.glb、枝のdocs/PROGRESS.mdと確認シート。mainは引継書のみ。fit-tools・r-trafficは触らない。未統合・未公開。
-- **Astra・JR顔** 14:45 UTC astra/jr-face 6e8765c1。E231・209専用本体・部品・テクスチャ・GLB・fitdata/jr-face・シートと枝のPROGRESS。窓枠と車端8枚試写後209の扉地色・窓の上下桟・印字を修正。4形態実写の各13点RMS1.77～4.40 cm相当。次は資料追加、parts/jr_cab.pyで前面窓の開口と運転台を立体化。採用時Opusは209のtrainInterior.tsのピッチ4.94、近郊先頭6.08に変更。
+- **Astra・JR顔** 14:51 UTC astra/jr-face 7d543165 WIP。E231・209専用本体・部品・テクスチャ・GLB・fitdata/jr-face・シートと枝のPROGRESS。parts/jr_cab.pyで車体に窓を抜き曲面複層、仕切り・表示札・運転台を実体化。次は4形態のBlender試写とカメラ追加、ワイパー・非常扉・灯具・排障器。採用時Opusは209のtrainInterior.tsのピッチ4.94、近郊先頭6.08に変更。
 - **Astra・東武旧型顔** 14:47 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。0384a44d。50000各派生の後部車番を自作。両系列の客扉・車間込みの側面は試算7292/5424三角形（先頭片車）、旧版30000を両派生25枚描画。次は前面・ガラスと灯具、連結器まで実装して新旧比較。
 - **Astra・昆虫** 14:49 UTC astra/roach 455f95de。tools/blender/creatures/、frontend/public/models/roach/、確認シートと枝のdocs/PROGRESS.md。試作7視点と配信GLB（未確定）を確認、翅幅14断面の実写誤差 RMS 1.74→0.087 mm、足・61骨は良好。眼の重心差24 mmで独自15 mm検査外。次は眼の丸み・前胸前縁・翅の薄い重なりを調整。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
