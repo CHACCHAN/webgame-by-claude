@@ -67,3 +67,19 @@ python3 -B "$Q/tools/sil.py" overlay "$D/c09.json" c09 "$D" "$D/c09-overlay.png"
   d = 5.61 m、y = 1.76 m で RMS は2.96から7.46 px へ増える。撮影車、姿勢や曲線の読み違いも含む。
 - 側面が大きく写る c04 を入れると、外側の帯の先が既存断面の内側に25 cm以上入る解もある。
   これらは別角度で見え方を確認する目安とし、上面の輪郭を外すような解をそのまま採らない。
+
+## 塗装のメモリと変更前の照合
+
+4096角で1両分の半面を一度に塗ると、中間配列ごとに約839万要素になる。
+列を128画素ずつに区切り、窓・ドア・通風口は区間をまたぐ場合に両方の区間で描く。
+下絵の解像度と原点は維持し、配信用の圧縮時に2048角にする。
+形や塗り分けに手を入れる前の分割処理だけを確かめる場合、`OLD` と `NEW` を
+旧版と分割直後の `tools/blender` の場所にして次を実行する。
+
+```sh
+for side in OLD NEW; do
+  blender -t 4 -b --factory-startup --python-exit-code 1 -P "${!side}/l0.py" -- --tex "$D/$side"
+done
+cmp "$D/OLD/l0_body.png" "$D/NEW/l0_body.png"
+cmp "$D/OLD/l0_body_mr.png" "$D/NEW/l0_body_mr.png"
+```

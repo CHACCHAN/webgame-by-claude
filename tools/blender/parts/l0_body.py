@@ -183,15 +183,18 @@ class Shell:
 class Paint:
     """texel → shell point lookup for one strip (rows: v, columns: u), and painting helpers"""
 
-    def __init__(self, shell, w=ATLAS, h=ATLAS // 2):
+    def __init__(self, shell, columns=slice(None)):
         self.shell = shell
-        self.w, self.h = w, h
+        # A texel is evaluated independently. Sample in the full atlas'
+        # coordinates even for the last, possibly narrower block.
+        cols = np.arange(ATLAS)[columns]
+        self.w, self.h = w, h = len(cols), ATLAS // 2
         R = shell.R
         zs = np.array([z for z, _ in R])
         G = np.array([pts for _, pts in R], np.float32)            # (ns, HALF_N, 2)
         Nr = np.array([S._normals2d(pts) for _, pts in R], np.float32)
         u0, u1 = U_RANGE[shell.kind]
-        Z = u0 + (np.arange(w) + 0.5) / w * (u1 - u0)
+        Z = u0 + (cols + 0.5) / ATLAS * (u1 - u0)
         v = (np.arange(h) + 0.5) / h
         vl = np.clip((v - 0.004) / 0.992, 0, 1)
         jf = np.interp(vl, VK, np.arange(S.HALF_N))
@@ -211,13 +214,17 @@ class Paint:
         self.Y = np.ascontiguousarray(P2[..., 1].T)
         self.NY = np.ascontiguousarray(N2[..., 1].T)               # how much the surface faces up
         self.NX = np.ascontiguousarray(N2[..., 0].T)
-        self.Z = np.broadcast_to(Z[None, :], (h, w)).copy()
+        self.Z = np.broadcast_to(Z[None, :], (h, w))
         # the livery's distances are measured from the published tip (REF_TIP; the fitted face is 0.16 m behind it)
         self.D = (S.REF_TIP - self.Z) if shell.kind == 'end' else np.full((h, w), 99.0, np.float32)
-        self.px = (u1 - u0) / w
+        self.px = (u1 - u0) / ATLAS
         self.rgb = np.zeros((h, w, 3), np.float32)
         self.rough = np.full((h, w), 0.2, np.float32)
         self.metal = np.zeros((h, w), np.float32)
+
+    def intersects(self, lo, hi):
+        # Include the raised seal and antialiasing outside the nominal box.
+        return self.Z[0, 0] <= hi + 0.03 and self.Z[0, -1] >= lo - 0.03
 
     def cover(self, sd, aa=None):
         return np.clip(0.5 - sd / (aa if aa is not None else self.px * 1.2), 0.0, 1.0)
@@ -250,7 +257,7 @@ _LINE_BOT = _curve([(SWOOSH_TIP[0], SWOOSH_TIP[1]), (13.4, 2.17), (14.1, 2.205),
 
 
 def _side_lines(pt, side):
-    X, Y, D = pt.X, pt.Y, pt.D
+    Y, D = pt.Y, pt.D[0]
     aa = 0.006
     if pt.shell.kind == 'end':
         Dc = np.clip(D, SWOOSH_TIP[0], 40.0)
@@ -291,6 +298,8 @@ def _nose_top(pt):
 
 
 def _window(pt, zc, side):
+    if not pt.intersects(zc - WIN_W / 2, zc + WIN_W / 2):
+        return
     sd = _sd_box(pt.Z, pt.Y, zc, (WIN_Y[0] + WIN_Y[1]) / 2, WIN_W, WIN_Y[1] - WIN_Y[0], WIN_R)
     pt.paint(pt.cover(sd - 0.014, 0.006) * side, GASKET, 0.5)
     pt.paint(pt.cover(sd, 0.006) * side, DARK_GLASS, 0.05)
@@ -298,6 +307,8 @@ def _window(pt, zc, side):
 
 def _door(pt, zc, w, side):
     """a plug door: its outline (a fine dark gap), a rounded head"""
+    if not pt.intersects(zc - w / 2, zc + w / 2):
+        return
     yc = (DOOR_TOP + DOOR_BOTTOM) / 2
     sd = _sd_box(pt.Z, pt.Y, zc, yc, w, DOOR_TOP - DOOR_BOTTOM, 0.16)
     pt.paint(pt.cover(np.abs(sd) - 0.006, 0.005) * side, GASKET, 0.5)
@@ -308,6 +319,9 @@ def _door(pt, zc, w, side):
 
 def _louvre(pt, z0, z1, side):
     """a louvred grille: two columns of slats, each a dark slot with a light slat"""
+    # z runs backwards at the front of the middle car.
+    if not pt.intersects(min(z0, z1), max(z0, z1)):
+        return
     y0, y1 = LOUVRE[2], LOUVRE[3]
     zc = (z0 + z1) / 2
     w = abs(z1 - z0)
@@ -348,8 +362,8 @@ def _snout_seams(pt):
     pt.paint(pt.cover(sd, 0.004) * up * (D < 3.0), SEAM, 0.4)
 
 
-def paint_car(shell):
-    pt = Paint(shell)
+def paint_car(shell, columns=slice(None)):
+    pt = Paint(shell, columns)
     side = (pt.X > 0.6) & (np.abs(pt.NX) > 0.5)
     side = side.astype(np.float32)
     pt.rgb[:] = WHITE
@@ -398,12 +412,17 @@ def add_materials(m, tex_dir, shells):
     mr = np.zeros((ATLAS, ATLAS, 4), np.float32)
     mr[..., 3] = 1
     mr[..., 0] = 1
+    # Limit temporary storage even when supersampling at 4096. An entire
+    # car is eight million samples per intermediate array at this size.
     for kind in KINDS:
-        pt = paint_car(shells[kind])
         r0 = STRIP[kind] * (ATLAS // 2)
-        rgb[r0:r0 + pt.h] = pt.rgb
-        mr[r0:r0 + pt.h, :, 1] = pt.rough
-        mr[r0:r0 + pt.h, :, 2] = pt.metal
+        for start in range(0, ATLAS, 128):
+            columns = slice(start, start + 128)
+            pt = paint_car(shells[kind], columns)
+            rows = slice(r0, r0 + pt.h)
+            rgb[rows, columns] = pt.rgb
+            mr[rows, columns, 1] = pt.rough
+            mr[rows, columns, 2] = pt.metal
     img = _save_image(P + 'atlas', rgb, os.path.join(tex_dir, 'l0_body.png'))
     img2 = _save_image(P + 'atlas_mr', mr, os.path.join(tex_dir, 'l0_body_mr.png'), data=True)
     mat = BD.textured_material(P + 'body', img, img2)
