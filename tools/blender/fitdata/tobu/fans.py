@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from overview import INFO, accent, labels, muted
+from overview import INFO, accent, backend, labels, muted
 from seams import matched_poses
 
 
@@ -84,15 +84,12 @@ class FanView:
         return brightness(outer)/brightness(cover)
 
 
-def read(root, series, quality, legacy):
+def read(root, series, quality):
     view = FanView(root, series, 'chase')
     config = view.record['settings']
     assert config == dict(quality=quality, surfaceDetail=1 if quality == 'medium' else 3,
                           shadowMapSize=1024 if quality == 'medium' else 4096, pixelRatio=1,
                           course='edwards', timeOfDay='dawn')
-    # Legacy 30000: the minified constructor was checked in the JS bundle.
-    backend = view.cam['backend']
-    assert backend == 'WebGLBackend' or (legacy and series == '30000' and backend == 'JP')
     return view.crop, view.ratio()
 
 
@@ -100,17 +97,21 @@ def sheet(root, output):
     page = Image.new('RGB', (2304, 2070), '#101820')
     label = labels(page)
     label(48, 34, '東武 4 系列　 /　通風部の奥の明るさ', 48, bold=True)
-    label(1200, 52, 'エドワーズ　夜明け　 /　1920 × 1080　 /　WebGL 2　SwiftShader', 29, muted)
+    def folders(series):
+        first = '18df9e23' if series == '30000' else '3dee98c3'
+        return root/first/'game-ultra', root/'game-ultra', root/'game-medium'
+
+    renderer = backend(folder/series/'edwards-dawn.json' for series in INFO for folder in folders(series))
+    label(1200, 52, f'エドワーズ　夜明け　 /　1920 × 1080　 /　{renderer}', 29, muted)
     for i, title in enumerate(['試作時の最高画質', '改修案の最高画質', '改修案の中画質']):
         label(48+i*744, 123, title, 34, accent if i == 1 else muted, True)
     for row, (series, (car, desc)) in enumerate(INFO.items()):
         top = 202+425*row
-        first = ('18df9e23' if series == '30000' else '3dee98c3')
         label(48, top, series+' 系　 /　'+car, 30, bold=True)
         label(436, top+3, desc, 26, muted)
-        for i, folder in enumerate((root/first/'game-ultra', root/'game-ultra', root/'game-medium')):
+        for i, folder in enumerate(folders(series)):
             matched_poses(root/'game-ultra', folder, series, 'chase')
-            crop, ratio = read(folder, series, 'medium' if i == 2 else 'ultra', i == 0)
+            crop, ratio = read(folder, series, 'medium' if i == 2 else 'ultra')
             x = 48+i*744
             page.paste(crop.resize((720, 318), Image.Resampling.NEAREST), (x, top+47))
             label(x, top+376, f'天板に対する明るさ　{ratio:.3f} 倍', 25, accent if i == 1 else muted)

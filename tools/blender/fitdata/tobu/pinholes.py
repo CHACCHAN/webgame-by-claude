@@ -1,6 +1,6 @@
 """Isolated dark pixels on otherwise uninterrupted portions of the hoods.
 
-Use the 1920 x 1080 WebGL 2 shots in README.md, including the original JPEG
+Use the 1920 x 1080 shots in README.md, including the original JPEG
 encoding on Edwards. A count is specific to a viewpoint, backend and light.
 It is a comparison of pictures, not proof of holes in the underlying surface.
 """
@@ -79,7 +79,11 @@ def comparison(old, new):
         draw.text((x, y), msg, fill=colour, font=font, anchor='lt')
 
     label(48, 34, '東武 50000系・80000系　 /　点検蓋の暗点', 42)
-    label(1220, 49, '1920 × 1080　 /　WebGL 2　中画質　 /　夜明け', 26, muted)
+    from overview import backend
+    renderer = backend(root/path for root in (old, new)
+                       for path in ['game-final/80000/edwards-dawn.json',
+                                    *(f'motion/tobu{n}.json' for n in ROLLING)])
+    label(1220, 49, f'1920 × 1080　 /　{renderer}　中画質　 /　夜明け', 26, muted)
     examples = [
         ('80000系　エドワーズの近接', ['game-final/80000/edwards-dawn-detail.jpg'], STILL, 4),
         *[(f'{n}系　霧降湖の走行', [f'motion/tobu{n}-{i}.png' for i in range(10)], mask, 3)
@@ -109,7 +113,7 @@ def comparison(old, new):
             total = f'　 /　10 枚合計 {sum(counts[i])} 点' if len(files) > 1 else ''
             label(x, y+34, f'{name}　{counts[i][k]} 点{total}', 28, colour)
     label(48, 1750, '測定領域の外を暗く表示。走行は初稿で暗点が最も多いコマを選び、修正後の同じコマと比較。各組で倍率は同じです。', 24, muted)
-    label(48, 1803, '上下左右の最も暗い画素より 12 超、平均より 52 超暗い画素を計数（輝度 0 〜 255）。SwiftShader での結果です。', 24, muted)
+    label(48, 1803, '上下左右の最も暗い画素より 12 超、平均より 52 超暗い画素を計数（輝度 0 〜 255）。', 24, muted)
     page.save(new/'pinholes.png')
 
 

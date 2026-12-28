@@ -10,6 +10,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from captures import backend
+
 # Coordinates in the output frame. Keep away from the silhouette. The normal
 # chase camera and the separate acute curve pose are not consecutive samples.
 REGIONS = {
@@ -42,28 +44,34 @@ def compare(root, name):
     draw = ImageDraw.Draw(page)
     title = name.replace('tobu', '東武 ').replace('jr209', '209').replace('e2', 'E2')
     title = 'E233 系　京葉線' if name == 'e233-keiyo' else title+' 系'
-    label(36, 26, title+'　/　霧降湖　夜明け', 40, '#ffffff')
+    renderer = backend([root/(name+'.json')])
+    label(36, 26, title+'　/　霧降湖　夜明け　'+renderer, 40, '#ffffff')
     label(1010, 41, '1920 × 1080   /   初速 18 m/s   /   ゲーム時間を 4 フレームずつ進めて撮影', 22)
     page.paste(source('road').resize((940, 529), RESAMPLE), (36, 103))
     page.paste(source('curve').crop((250, 40, 1670, 840)).resize((940, 529), RESAMPLE), (992, 103))
     label(36, 650, '標準の追走視点')
     label(992, 650, '別の急曲線に置き直したときの車間')
     label(36, 723, '先頭台車の後方 15 m・高さ 7.5 m　/　中央を等倍で表示', 25, ACCENT)
-    label(992, 723, '同じ範囲を 10 回撮影　/　左から右へ約 0.067 秒ずつ進む', 25, ACCENT)
+    label(992, 723, '通風部の等倍表示　/　左から右へ約 0.067 秒ずつ進む', 25, ACCENT)
     first = source(0)
     page.paste(first.crop((490, 300, 1430, 1080)), (36, 775))
     regions = REGIONS[name]
     crops = {k: [] for k in regions}
-    y0 = min(q[1] for q in regions.values())
-    y1 = max(q[3] for q in regions.values())
+    # Frame the vents. Including the distant roof ribs in the centre
+    # calculation put all ten crops on a blank lid on the JR sets.
+    vents = [q for k, q in regions.items() if k != 'ribs']
+    x0 = min(744, min(q[0] for q in vents)-10)
+    y0 = min(q[1] for q in vents)
+    y1 = max(q[3] for q in vents)
     y0 = min(932, (y0+y1-148)//2)
+    assert all(x0 <= a < c <= x0+432 and y0 <= b < d <= y0+148 for a,b,c,d in vents)
     for i in range(10):
         frame = source(i)
         for key, region in regions.items():
             crops[key].append(np.asarray(frame.crop(region).convert('L'), dtype=np.float32))
         x, y = 992+474*(i%2), 775+158*(i//2)
         label(x, y+9, f'{i+1:02d}', 19)
-        page.paste(frame.crop((744, y0, 1176, y0+148)), (x+34, y))
+        page.paste(frame.crop((x0, y0, x0+432, y0+148)), (x+34, y))
     label(36, 1616, '隣り合う 9 組の明るさの差　/　0〜255 の絶対差', 30, ACCENT)
     label(36, 1695, '部位')
     label(376, 1695, '左上と右下の座標')

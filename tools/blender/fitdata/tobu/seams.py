@@ -96,12 +96,13 @@ def comparison(old, new, output, vertical=None):
     measure both seams at their original and revised locations. Require
     a matched, locked lens on both sets. Use measure() for legacy views.
     """
-    from overview import accent, labels, muted
+    from overview import accent, labels, muted, still_backend
 
     page = Image.new('RGB', (2120, 3350 if vertical else 2140), '#101820')
     label = labels(page)
     label(48, 34, '東武4系列　 /　点検蓋の継ぎ目', 43, bold=True)
-    label(1200, 46, 'エドワーズ　夜明け　 /　WebGL 2　中画質　 /　4倍', 27, muted)
+    renderer = still_backend([old, new, vertical] if vertical else [old, new], LIDS)
+    label(1200, 46, f'エドワーズ　夜明け　 /　{renderer}　中画質　 /　4倍', 27, muted)
     for i, series in enumerate(LIDS):
         near = series in ('50000', '80000')
         view = 'detail' if near else 'chase'

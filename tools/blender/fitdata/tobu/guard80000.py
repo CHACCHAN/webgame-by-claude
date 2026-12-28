@@ -192,13 +192,14 @@ def crossbars(read, shift=0):
 
 def comparison(out, results):
     """Matched medium-quality previews. No reference pixels on this sheet."""
-    from overview import accent, labels, muted
+    from overview import accent, labels, muted, still_backend
     from seams import matched_poses
 
     page = Image.new('RGB', (1960, 1650), '#101820')
     label = labels(page)
     label(48, 35, '東武 80000系　 /　通風部に出る縞', 43, bold=True)
-    label(1074, 47, 'エドワーズ　夜明け　 /　WebGL 2　中画質　 /　4倍', 27, muted)
+    renderer = still_backend([root for root, *_ in results], ['80000'])
+    label(1074, 47, f'エドワーズ　夜明け　 /　{renderer}　中画質　 /　4倍', 27, muted)
     label(48, 116, '追走', 30, bold=True)
     label(996, 116, '視点を左へ 35 mm 移動', 30, bold=True)
     stages = ['試作　網と横桟', '試作　長穴と明るい羽根', '改修案　縦桟と切り口を調整']
@@ -209,7 +210,6 @@ def comparison(out, results):
         label(1300, y, f'差の RMS {rms:5.2f}　95百分位 {p95:5.2f}', 26)
         data = json.loads((root/'80000'/'edwards-dawn.json').read_text())
         assert data['settings']['quality'] == 'medium'
-        assert data['cameras']['chase']['backend'] == data['cameras']['offset']['backend'] == 'WebGLBackend'
         for j, view in enumerate(('chase', 'offset')):
             matched_poses(results[0][0], root, '80000', view)
             # At the guard centre the move is four pixels to the right.
