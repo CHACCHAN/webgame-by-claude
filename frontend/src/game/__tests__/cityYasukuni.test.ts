@@ -3,9 +3,10 @@ import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { geometryOf } from '../city/CityStream';
+import { buildFar } from '../city/build';
 import { decodeSheet, type Building } from '../city/format';
 import { Walls, type HouseOut } from '../city/houses';
-import { Solids, Wires } from '../city/mesh';
+import { STUFF, Solids, Wires } from '../city/mesh';
 import { GLOW, Plane } from '../city/shops';
 import { addYasukuni, arcadeDeck, yasukuniLot } from '../city/yasukuni';
 
@@ -78,6 +79,21 @@ describe.skipIf(!existsSync(pack))('靖国通り north of the station screens', 
         expect(glows[i + 10]).toBeGreaterThan(0);
       }
     }
+  });
+
+  it('keeps a lit silhouette at the change from the far sheet to the near tiles', () => {
+    const sheet = decodeSheet(gunzipSync(readFileSync(pack)));
+    const far = buildFar(sheet, () => .3, false);
+    const { look, tile, position } = far.solids.attributes;
+    const signs = new Map<number, number>();
+    for (let i = 0; i < look.array.length; i += 4) {
+      if (look.array[i + 3] !== STUFF.board) continue;
+      const k = tile.array[i];
+      signs.set(k, Math.max(signs.get(k) ?? 0, position.array[(i / 4) * 3 + 1]));
+    }
+    expect([...signs.keys()].sort()).toEqual([5, 6]);
+    expect(signs.get(5)).toBeCloseTo(85.4, 3);
+    expect(signs.get(6)).toBeCloseTo(78.83, 3);
   });
 
   it('opens the sky between posts below the arcade and shields the occupied floors', () => {

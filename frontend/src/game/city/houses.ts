@@ -19,7 +19,7 @@ import { addMasts } from './redlamps';
 import { crown, glassStrip, seenFrom, sideBoard } from './bigBoards';
 import { eastFacade, eastStair } from './eastStation';
 import { cinemaFront, displayTower, hasDisplay, RECESS } from './cinema';
-import { addYasukuni, arcadeDeck, yasukuniLot } from './yasukuni';
+import { addYasukuni, arcadeDeck, distantSigns, yasukuniLot } from './yasukuni';
 import { addHut, hutOf } from './huts';
 import { boxOf, openRoof, roofPlan, type RoofPart } from './roofPlan';
 import { CASE, MAKE } from './signs';
@@ -400,7 +400,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   if (station >= 0) for (let i = 0; i < n; i++) if (i === station || (b.walls[i].street >= 1 && b.walls[i].set <= 2 && b.walls[i].gap >= 2 && len[i] > 6)) faces[i].has = (faces[i].has & ~(HAS.home | HAS.shutter | HAS.lobby)) | HAS.shop;
   // near the player the ground floors along the streets are built, not drawn: the wall starts over them
   const starts: number[] = Array(n).fill(foot), planes: Plane[] = [], shops: boolean[] = Array(n).fill(false), tops = near ? wallTops(b, P, len, zero, top) : [], masts: Side['mast'][] = [], signs: Side['signs'][] = [];
-  const lot = near && yasukuniLot(out.corner, b);
+  const lot = yasukuniLot(out.corner, b);
   if (near) for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, f = new Plane(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero, Math.max(0.01, len[i]));
     planes.push(f);
@@ -449,7 +449,10 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   const plan = near && homely(b, l) ? planHome(b, l, planes, faces, near) : null, sides: Side[] = [];
   const relief = near ? out.relief : undefined, age = ageOf(b, l);
   const pitches: Pitch[] = [];
-  if (lot) addYasukuni(out, lot.front, planes);
+  if (lot) {
+    if (near) addYasukuni(out, lot.front, planes);
+    else distantSigns(out, lot.front, P);
+  }
   if (b.roofs.length) pieces(out, lot?.front === 'arcade' ? arcadeDeck(b) : b, P, faces, len, zero, starts, near !== null, l, shops, sides, masts);
   else {
     for (let i = 0; i < n; i++) {
