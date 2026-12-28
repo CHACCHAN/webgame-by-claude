@@ -5,7 +5,7 @@ import type { HouseOut } from './houses';
 import { PANE } from './glazing';
 import { paint, STUFF } from './mesh';
 import { glow, type Plane } from './shops';
-import { HALL, plateUv, signCell, squareUv, SUBWAY } from './signs';
+import { HALL, plateUv, signCell, signUv, squareUv, SUBWAY } from './signs';
 import { openWell } from './eastSquare';
 import { frame, hanging } from './squares';
 import { bar } from './shapes';
@@ -213,18 +213,24 @@ export function eastStair(out: HouseOut, outline: readonly number[], zero: numbe
   const liner = paint('#c8c4ba', STUFF.tile), stripe = paint('#5b6a79', STUFF.tile);
   const lit = out.street?.tall ?? solids;
   out.well = (ground) => openWell(ground, x, z, zero, EAST.dx, EAST.dz, 2 * a, back, first + 0.12);
-  // Two sides, a smaller ceiling below the landing at the foot and
-  // the same station maps that stand on the square.
+  // Side walls and the return beneath the panel at the foot.
   for (const s of [-1, 1]) {
     f.box(solids, s * (a - 0.026), 0, lower - 0.11, 0.52, 0.105, 2 * d - 0.09, liner);
     f.box(low, s * (a - 0.085), -0.54, -0.39, -0.28, 0.018, 5.23, stripe, 3);
   }
   f.box(solids, 0, back, lower - 0.18, bottom, 2 * a, 0.14, enamel);
-  f.box(solids, 0, back + 0.09, 0.47, 0.59, 2 * a, 0.05, stripe, 8);
-  f.box(solids, 0, back + 0.12, 0.63, 2.04, 3.01, 0.08, MULLION);
-  hang(f.at(-1.45, 0.69, back + 0.181), f.at(1.45, 0.69, back + 0.181), 1.29, squareUv('map'), 0.42, 636);
-  f.box(low, 0, 1.58, 2.04, bottom, 2.04, 0.13, MULLION);
-  hang(f.at(-0.88, 2.067, 1.66), f.at(0.88, 2.067, 1.66), 0.411, plateUv(SUBWAY), 0.87, 637);
+  // A pink directory seen down the stairs. Use the town's invented
+  // tenants, four columns, one storey to a row, in descending order.
+  // Separate metal rim, enamel and faces, like the boxes outside.
+  const tenants = [[96, 88, 103, 84], [98, 105, 102, 108], [101, 97, 107, 104], [112, 115, 109, 125]];
+  f.box(solids, 0, back + 0.116, -0.12, 2.21, 4.95, 0.09, MULLION);
+  f.box(solids, 0, back + 0.174, -0.082, 2.172, 4.88, 0.054, paint('#c05d86', STUFF.paint));
+  for (const [i, row] of tenants.entries()) for (const [j, cell] of row.entries()) {
+    const u = (j - 1.5) * 1.165, y = 1.57 - i * 0.523;
+    hang(f.at(u - 0.545, y, back + 0.216), f.at(u + 0.545, y, back + 0.216), 0.466, signUv('N', cell), 0.16, 641 + 4 * i + j, 0.08);
+  }
+  f.box(solids, 0, back + 0.092, -0.71, -0.126, 2 * a, 0.065, stripe, 8);
+  hang(f.at(-0.84, -0.63, back + 0.14), f.at(0.84, -0.63, back + 0.14), 0.416, plateUv(SUBWAY), 0.61, 637);
   // Granite treads and contrasting nosings. The landing's warning
   // strip stops at the newels, with small ribs at the steps' edges.
   f.box(solids, 0, (d + first) / 2, lip - 0.38, lip, 2 * a, d - first, step, 31);
