@@ -101,6 +101,16 @@ describe('the two sides of 甲州街道', () => {
     const { out, f, tall } = make(walls[1]);
     southFacade(out, f, walls[1].roof);
     expect(marks(tall.buffers(), f, 139, 147, 51.55, 53.13, 0.93)).toBeGreaterThan(120);
+    // Eight pools of ceiling light on the wall under the stair, in
+    // the same batch as the lights. Each has a gradient across it.
+    const m = tall.buffers(), p = m.attributes.position.array, red = m.attributes.look.array;
+    const samples = [];
+    for (let i = 0; i < p.length; i += 3) {
+      const d = (p[i] - f.bx) * f.nx + (p[i + 2] - f.bz) * f.nz;
+      if (Math.abs(d - 0.176) < 0.002 && Math.abs(p[i + 1] - 48.04) < 0.002) samples.push(red[i / 3 * 4]);
+    }
+    expect(samples.filter((v) => v > 125)).toHaveLength(8);
+    expect(Math.min(...samples)).toBeLessThan(85);
     expect(marks(tall.buffers(), f, 37, 129, 48.88, 58.1, 0.43)).toBe(2 * 56 * 4);
     expect(marks(out.low.buffers(), f, 141, 149, 44.39, 49.01, 0.316)).toBe(4 * 23);
     expect(marks(out.low.buffers(), f, 135, 147, 51.19, 57.81, 0.416)).toBe(4 * 33);

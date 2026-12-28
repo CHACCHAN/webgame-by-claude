@@ -315,9 +315,9 @@ function station(out: HouseOut, f: Plane) {
   for (let i = 1; i < 34; i++) {
     const u = west + (east - west) * i / 34;
     f.box(solids, u - 0.043, u + 0.043, 53.27, 54.17, 0.53, 0.73, FRAME, 11);
-    front(low, f, u - 0.013, u + 0.013, 54.17, 55.88, 0.804, REVEAL);
-    front(low, f, u - 0.013, u + 0.013, 48.58, 49.64, 0.49, REVEAL);
-    front(low, f, u - 0.013, u + 0.013, 49.92, 53.27, 0.49, REVEAL);
+    front(low, f, u - 0.026, u + 0.026, 54.17, 55.88, 0.804, STONE);
+    front(low, f, u - 0.026, u + 0.026, 48.58, 49.64, 0.49, STONE);
+    front(low, f, u - 0.026, u + 0.026, 49.92, 53.27, 0.49, STONE);
   }
 
   // Station name in front of its own steel gantry. Each channel falls
@@ -352,8 +352,9 @@ function station(out: HouseOut, f: Plane) {
   }
   const uplight = paint('#ebd075', STUFF.board);
   for (const x of [11.86, 15.7, 19.91, 23.96, 28.61, 33.06, 37.71, 41.79, 46.12, 50.28, 54.85, 59.55, 63.84, 71.8, 76.38]) {
-    f.box(solids, x - 0.16, x + 0.16, 50.13, 50.36, 0.46, 0.88, REVEAL, 59);
-    f.box(lamps, x - 0.125, x + 0.125, 50.36, 50.45, 0.73, 0.88, uplight, 27);
+    const top = (x > 19 && x < 32) || (x > 36 && x < 48) ? 48.98 : 50.45;
+    f.box(solids, x - 0.16, x + 0.16, top - 0.32, top - 0.09, 0.46, 0.88, REVEAL, 59);
+    f.box(lamps, x - 0.125, x + 0.125, top - 0.09, top, 0.73, 0.88, uplight, 27);
   }
   for (const x of [20.44, 23.78, 27.12, 30.45, 37.29, 40.34, 43.39, 46.44]) {
     bar(solids, f.p(x, 56.02, 0.74), f.p(x, 54.47, 2.28), 0.058, 0.058, 5, FRAME);
@@ -430,22 +431,50 @@ function flight(out: HouseOut, f: Plane, a: number, b: number, y: number, end: n
   }
 }
 
+// The same 2.74 m spacing sets the ceiling lights and the pattern on
+// the wall under the escalator. Each pool widens towards the floor.
+// Interpolate on the existing sign material so the lamps switch off
+// with the night, without any overlaid films or separate draw calls.
+const FIRST = 38.4, INTERVAL = 2.74;
+function tiledWall(s: Solids, f: Plane, a: number, b: number) {
+  const colours = [
+    ['#534f48', '#575147', '#595349'],
+    ['#574f47', '#786f64', '#867a6a'],
+    ['#403a34', '#61574b', '#a9987a'],
+    ['#37312b', '#443c34', '#b1a084'],
+    ['#36302c', '#39332f', '#665848'],
+  ].map((row) => row.map((c) => paint(c, STUFF.board)));
+  const heights = [44.31, 46.03, 47.35, 48.04, 48.52], rows = heights.length;
+  let last = -1;
+  const line = (x: number, k: number) => {
+    const start = s.count;
+    for (let i = 0; i < rows; i++) {
+      s.vertex(f.x(x, 0.176), heights[i], f.z(x, 0.176), f.nx, 0, f.nz, colours[i][k]);
+      if (last < 0 || !i) continue;
+      s.index.push3(last + i - 1, start + i - 1, start + i);
+      s.index.push3(start + i, last + i, last + i - 1);
+    }
+    last = start;
+  };
+  line(a, 1);
+  for (let n = 33; n <= 40; n++) {
+    const x = FIRST + n * INTERVAL;
+    for (const j of [-1, 0, 1, 2]) {
+      const u = x + j * INTERVAL / 4;
+      if (u > a && u < b) line(u, 2 - Math.abs(j));
+    }
+  }
+  line(b, 0);
+}
+
 function stair(out: HouseOut, f: Plane) {
   const { solids, low, walls } = out, lamps = lit(out);
   const a = 128.68, b = 157.84, d = (b - a) / 13;
   f.box(solids, a, b, 43.34, 48.8, 0.02, 0.15, PORCELAIN);
   // Washer lights fall on square tiles behind the map and the two
   // ticket machines. The same wall continues under the lower flight.
-  const hang = hanging({ walls }), base = paint('#5c514a', STUFF.board), pool = paint('#a69887', STUFF.board);
-  frit(lamps, f, a, 150.26, 44.31, 48.52, 0.176, base, pool);
-  for (let j = 1; j < 18; j++) {
-    const u = a + j * 1.15;
-    front(low, f, u - 0.012, u + 0.012, 44.31, 48.5, 0.191, REVEAL);
-  }
-  for (let j = 1; j < 4; j++) {
-    const h = 44.31 + j * 1.11;
-    front(low, f, a, 150.25, h, h + 0.018, 0.192, REVEAL);
-  }
+  const hang = hanging({ walls });
+  tiledWall(lamps, f, a, 150.26);
   for (let i = 0; i < 3; i++) {
     const x = a + 1.44 + i * 3.11;
     if (i < 2) {
@@ -532,7 +561,7 @@ function terminal(out: HouseOut, f: Plane) {
   f.box(solids, 37.06, 157.88, 48.53, 48.85, 0.11, 1.85, SHADE);
   f.box(solids, 37.06, 157.88, 48.85, 48.96, 0.67, 1.91, FRAME);
   for (let i = 0; i < 44; i++) {
-    const x = 38.4 + i * 2.74;
+    const x = FIRST + i * INTERVAL;
     f.box(low, x - 0.41, x + 0.41, 48.47, 48.53, 0.41, 1.72, REVEAL, 43);
     f.box(lamps, x - 0.18, x + 0.18, 48.441, 48.47, 0.58, 1.62, WARM, 40);
   }
