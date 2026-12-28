@@ -395,6 +395,90 @@ function positions(car) {
   return Object.fromEntries(Object.entries(result).map(([m,pts])=>[m,[...pts].map(p=>JSON.parse(p))]));
 }
 
+// Keep the vehicle-frame checks from silently passing with the rear
+// car's electrical apparatus reversed. Stations are measured looking at
+// the sea side in gear.py, with the centre pivot as zero on each car.
+function runningGear(car, i) {
+  const motor=i!==1, sign=i===2?-1:1;
+  const candidates=car.faces.filter(f=>/^(uf_|bg_|cp_|rf_)/.test(f.mat));
+  function extent(name, test, expected, tolerance=.0012, axis='z') {
+    let lo=Infinity,hi=-Infinity;
+    for (const f of candidates) for (const v of [f.p,f.q,f.r]) if (test(f.mat,v)) {
+      lo=Math.min(lo,v[axis]);
+      hi=Math.max(hi,v[axis]);
+    }
+    console.log('extent',name,lo,hi);
+    assert(Math.max(Math.abs(lo-expected[0]),Math.abs(hi-expected[1]))<tolerance,name+' '+[lo,hi]);
+  }
+  extent('cooler',(m,v)=>m==='rf_ac' && v.y>3.83 && Math.abs(v.z)<2.60 && Math.abs(v.x)<.20,
+    [-2.45,1.05],.002);
+  if (motor) {
+    extent('long loop',(m,v)=>m==='rf_insul' && v.y>3.91 && v.z>5.5,[5.719,7.201]);
+    extent('short loop',(m,v)=>m==='rf_insul' && v.y>3.91 && v.z<4.5,[2.751,3.375]);
+  } else {
+    for (const d of [-1,1]) {
+      extent('shoes '+d,(m,v)=>m==='rf_dark' && v.y>4.998 && v.z*d>5.5,
+        [5.97*d-.132,5.97*d+.132],.002);
+      extent('shoe height '+d,(m,v)=>m==='rf_dark' && v.y>4.98 && v.z*d>5.5 && Math.abs(v.x)<.56,
+        [4.986,5.000],.001,'y');
+    }
+  }
+  // Four axles per car. The flanges run below the rail head, the outer
+  // portion clears it. Test local radii and both sides separately.
+  let treadVertices=0, maxOffset=0;
+  for (const x of [-1,1]) for (const z of [-7.05,-4.95,4.95,7.05]) {
+    let root=Infinity,top=-Infinity,maxR=0,n=0;
+    for (const f of candidates) {
+      if (f.mat!=='bg_tread') continue;
+      for (const v of [f.p,f.q,f.r]) {
+        if (v.x*x<.65 || Math.abs(v.z-z)>.5) continue;
+        const r=Math.hypot(v.z-z,v.y-.43);
+        assert(r>.422 && r<.461);
+        root=Math.min(root,v.y);
+        top=Math.max(top,v.y);
+        maxR=Math.max(maxR,r);
+        n++;
+      }
+    }
+    assert(n>50, 'wheel missing');
+    maxOffset=Math.max(maxOffset,Math.abs(.459-maxR),Math.abs(.43-(top+root)/2));
+    treadVertices+=n;
+  }
+  assert(maxOffset<.001,'wheel radius/height '+maxOffset);
+  console.log('treads',{treadVertices,maxOffset});
+  // Detect the outside face of each case halfway up the box. Exclude
+  // small leads, apparatus further inboard and all roof and side parts.
+  const side=probe(candidates,'x',sign,-4.4,4.4,.5,.7);
+  const runs=[];
+  let inside=false;
+  for (let k=-4380; k<=4380; ++k) {
+    const z=(k+.23)/1000;
+    const hit=side(sign*z,.5623).depth>1.085;
+    if (inside!==hit) {
+      runs.push(z-.0005);
+      inside=hit;
+    }
+  }
+  const edges=motor ? [871,830,818,774,762,712,701,686,651,434,417,390,377,340,334,321]
+                    : [864,831,821,779,748,731,655,520,514,477,466,421,347,334];
+  const actual=runs.map(t=>+t.toFixed(4));
+  console.log('sea side',actual);
+  assert.equal(runs.length,edges.length,'wrong number of case edges');
+  const deviations=edges.map((px,j)=>Math.abs((600-px)*12/778-runs[j]));
+  const rms=Math.sqrt(deviations.reduce((s,v)=>s+v*v,0)/edges.length);
+  console.log('case edges',edges.length,'RMS mm',rms*1000,'max mm',Math.max(...deviations)*1000);
+  assert(Math.max(...deviations)<.012,'case position');
+  const other=probe(candidates,'x',-sign,-4.4,4.4,.5,.7);
+  if (motor) {
+    for (const z of [-3.097,-2.705,-2.265,-1.927]) {
+      assert.equal(other(sign*z,.581).face?.mat,'bg_frame','missing SL-22');
+    }
+  } else {
+    for (const z of [.573,1.373]) assert(other(z,.587).depth>1.2,'SIV');
+    assert.equal(side(-.395,.518).face?.mat,'uf_light','missing battery box');
+  }
+}
+
 async function compare(a,b,stock,out) {
   const three=path.join(path.dirname(lib.resolve('three')),'three.module.js');
   ({ Vector3,Matrix4,Triangle,Ray }=await import(pathToFileURL(three).href));
@@ -453,6 +537,7 @@ async function compare(a,b,stock,out) {
         assert(tip>9 && tip<=9.2);
         frontEnd(car);
       }
+      runningGear(car,i);
       sides+=sideCheck(car,i!==1);
     }
   }

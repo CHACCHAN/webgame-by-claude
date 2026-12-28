@@ -105,7 +105,15 @@ def native(p, pt, sd=1, crops=CROP):
     return (x + (pt[0]+.5)*a-.5, y + (pt[1]+.5)*a-.5, sd*a*1280 / (SIZE[p][0]*.6))
 
 
+# Use the hardware edges, keeping enough of the surrounding body to
+# assess the vertical relationship. Original images remain local.
+HARDWARE = {'bg00': (0, 860, 4000, 1360), 'bg01': (0, 0, 1024, 512),
+            'bg02': (0, 0, 1024, 585), 'bg03': (0, 0, 3360, 1303)}
+
+
 def frame(k):
+    if k in HARDWARE:
+        return HARDWARE[k]
     return SIDE[k[1:]][:4] if k.startswith('s') else CROP[k][:4]
 
 

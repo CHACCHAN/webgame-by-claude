@@ -71,6 +71,27 @@ def lights(active):
         p.inputs['Emission Strength'].default_value = 12 if active == 'tail' else 0
 
 
+def equipment(key, path, samples):
+    """Separate views of the mountain side. Approximate scale at the
+    equipment face, not a camera fit to the cab or the whole car.
+    For the bogie the two journal centres are the scale reference.
+    """
+    distance, centre_y, z, scale, x = {
+        # distance to plane, height, longitudinal centre, pixels/m, plane
+        'bg00': (5.7, .629, .846, (1310-119)/3.347*(4000/1400), -1.233),
+        'bg01': (4.8, .638, -18+1.254, (967-26)/2.9, -1.255),
+        'bg02': (3.1, .456, -2.304, (711-132)/1.45, -1.234),
+        'bg03': (2.5, .484, -6., (1285-285)/2.1*(3360/1570), -1.182)
+    }[key]
+    _,_,w,h = clicks.frame(key)
+    size = min(1600, w)
+    lights('')
+    lens = distance * scale / w * 36
+    sc.camera.data.sensor_fit = 'HORIZONTAL'
+    S.render(((x-distance, centre_y, z), (x, centre_y, z), lens), path,
+             size=(size, round(size*h/w)), samples=samples, sun_offset=21.)
+
+
 def profile(key, path, samples):
     """Approximate the side scans by orthographic elevation. Reproduce
     axle pitch and step height separately. 'a' is the same side of the
@@ -146,7 +167,9 @@ out.mkdir(parents=True, exist_ok=True)
 for name in arg('--shots', 'head').split(','):
     path = str(out / (name + '.png'))
     sc.camera.data.shift_x = sc.camera.data.shift_y = 0
-    if name in sides.CARS:
+    if name in clicks.HARDWARE:
+        equipment(name, path, E.SAMPLES)
+    elif name in sides.CARS:
         profile(name, path, E.SAMPLES)
     elif name.startswith('s') and name[1:] in solved:
         # A narrow side crop can exceed 3,000 px in height. Keep the

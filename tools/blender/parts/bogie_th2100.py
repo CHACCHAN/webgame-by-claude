@@ -26,7 +26,7 @@ Commons "File:TH-2100AM on 1009.JPG", Hahifuheho, CC0, a low side view without t
     drops (fish-belly) to y 0.37 between z ±0.44 (seen under the bolster arm), the dip starting just inside the inner
     spring; its top drops to y 0.62 in the middle, where the bolster rests (est.: hidden in the photos);
     0.20 m wide (est.), centred on the axle box (x ±1.00, est. for 1,435 mm gauge, journal centres ≈ 2.0 m);
-  - coil springs: ∅ 0.26 m outside, wire ∅ 0.048, 0.29 m high (y 0.31–0.60), centres 0.27 m either side of the axle,
+  - coil springs: ∅ 0.26 m outside, wire ∅ 0.042, 0.29 m high (y 0.31–0.60), centres 0.27 m either side of the axle,
     5.3 turns with closed ends (tight coils as in the photo);
   - axle box cap ∅ 0.236 m with a square 4-bolt flange, a U loop on top (y 0.56–0.68), the spring-seat wings reach
     0.41 m either side of the axle and their bottom is at y 0.24;
@@ -81,11 +81,13 @@ FRAME_TOP = 0.756
 FRAME_BOT = 0.60
 BELLY = 0.37
 SPRING_DZ = 0.27
-SPRING_R = 0.108     # coil centre radius (outside ∅ 0.264 with the wire)
-WIRE_R = 0.024
+SPRING_R = 0.108     # coil centre radius (outside ∅ 0.258 with the wire)
+WIRE_R = 0.021
 SPRING_Y = (0.31, 0.60)
 AIR_Y = (0.81, 0.98)
 SEGS_WHEEL = 32
+COIL_SEGMENTS = 9
+COIL_SIDES = 5
 
 
 # ---------------------------------------------------------------- mesh helpers (all in Blender coords via B)
@@ -225,25 +227,30 @@ def _helix(cx, cz, y0, y1, R, wr, turns, per_turn=10, sides=4):
     """a coil spring standing on y0 with closed (flat) end turns"""
     bm = bmesh.new()
     n = int(turns * per_turn)
-    pitch = (y1 - y0 - 2 * wr) / (turns - 1.1)
+    # Pitch is tight at the ends and opens smoothly in the middle.
+    # Keep successive centrelines apart by at least one wire diameter.
+    # Grind the wire itself flat on the seats. Clamping the *centre*
+    # to the seat height used to fold both end coils over the live turn.
+    land = .55*wr
+    pitch = (y1 - y0 - 2 * land) / turns
+    extra = pitch - (2*wr + .001)
+    assert extra >= 0
+    rate = math.tau/turns
     rings = []
     for i in range(n + 1):
         u = turns * i / n
-        th = 2 * math.pi * u
-        y = min(max(y0 + wr + pitch * (u - 0.55), y0 + wr), y1 - wr)
+        th = math.tau*u
+        y = y0 + land + pitch*u - extra*math.sin(rate*u)/rate
+        dy = pitch - extra*math.cos(rate*u)
         c = Vector((cx + R * math.cos(th), y, cz + R * math.sin(th)))
-        # tangent by finite difference
-        u2 = u + 0.01
-        th2 = 2 * math.pi * u2
-        y2 = min(max(y0 + wr + pitch * (u2 - 0.55), y0 + wr), y1 - wr)
-        t = (Vector((cx + R * math.cos(th2), y2, cz + R * math.sin(th2))) - c).normalized()
-        rad = Vector((math.cos(th), 0, math.sin(th)))
-        nrm = (rad - t * rad.dot(t)).normalized()
+        t = Vector((-R*math.tau*math.sin(th), dy, R*math.tau*math.cos(th))).normalized()
+        nrm = Vector((math.cos(th), 0, math.sin(th)))
         bin_ = t.cross(nrm)
         ring = []
         for k in range(sides):
             ph = 2 * math.pi * k / sides
             p = c + (nrm * math.cos(ph) + bin_ * math.sin(ph)) * wr
+            p.y = min(y1,max(y0,p.y))
             ring.append(bm.verts.new(B(*p)))
         rings.append(ring)
     for i in range(n):
@@ -321,33 +328,44 @@ def _side_frame(acc):
     acc.put(_slab(poly, x0, x1, chamfer=0.016, seg=1), 'frame', sharp=40, copies='both')
 
 
+def _pin(acc, x, y, z, r, h, sides=6, mat='frame'):
+    """A projecting nut on a flat face. Keep the base inside the casting."""
+    acc.put(_revolve([(x-.001,r),(x+h,r),(x+h,0)], (0,y,z), 'x',
+                     segs=sides, phase=math.pi/sides), mat, sharp=38, copies='both')
+
+
 def _axle_box(acc, za):
     """axle box at axle z = za on the +x side, with its two springs and the damper seats; side = outward sign"""
     out = 1 if za > 0 else -1
     x0, x1 = JOURNAL_X - 0.13, JOURNAL_X + 0.13
-    poly = [(-0.13, 0.585), (0.13, 0.585), (0.13, 0.31), (0.41, 0.31), (0.41, 0.272), (0.37, 0.24), (-0.37, 0.24),
-            (-0.41, 0.272), (-0.41, 0.31), (-0.13, 0.31)]
+    poly = [(-.088,.559),(.088,.559),(.119,.544),(.134,.518),(.134,.363),
+            (.153,.327),(.19,.31),(.410,.31),(.410,.272),(.37,.24),(-.37,.24),
+            (-.410,.272),(-.410,.31),(-.19,.31),(-.153,.327),(-.134,.363),
+            (-.134,.518),(-.119,.544)]
     acc.put(_slab([(za + z, y) for z, y in poly], x0, x1, chamfer=0.012, seg=1), 'frame', sharp=40, copies='both')
     # sloped gussets on the outer face, from the box down to the wings (the trapezoid seen in the photos)
     for s in (-1, 1):
-        g = [(za + s * 0.12, 0.40), (za + s * 0.12, 0.31), (za + s * 0.30, 0.31)]
+        g = [(za+s*z,y) for z,y in ((.10,.422),(.10,.284),(.285,.301),
+                                     (.171,.332),(.138,.364),(.116,.405))]
         acc.put(_slab(g if s < 0 else list(reversed(g)), x1 - 0.03, x1 + 0.012), 'frame', sharp=40, copies='both')
     # the cap: square flange with 4 bolts and the domed cover
     flange = [(za + z, AXLE_Y + y) for z, y in ((-0.135, -0.10), (-0.10, -0.135), (0.10, -0.135), (0.135, -0.10),
                                                 (0.135, 0.10), (0.10, 0.135), (-0.10, 0.135), (-0.135, 0.10))]
     acc.put(_slab(flange, x1, x1 + 0.016), 'frame', sharp=40, copies='both')
     prof = [(x1 + 0.016, 0.118), (x1 + 0.036, 0.116), (x1 + 0.048, 0.085), (x1 + 0.052, 0.0)]
-    acc.put(_revolve(prof, (0, AXLE_Y, za), 'x', segs=14), 'frame', sharp=50, copies='both')
-    for dy in (-0.105, 0.105):
-        for dz in (-0.105, 0.105):
-            acc.put(_box(x1 + 0.016, x1 + 0.032, AXLE_Y + dy - 0.013, AXLE_Y + dy + 0.013, za + dz - 0.013,
-                         za + dz + 0.013), 'frame', sharp=40, copies='both')
+    acc.put(_revolve(prof, (0, AXLE_Y, za), 'x', segs=18), 'frame', sharp=52, copies='both')
+    for dy in (-.094, .094):
+        for dz in (-.088, .088):
+            _pin(acc, x1+.016, AXLE_Y+dy, za+dz, .018, .018)
     # U loop on top of the box (hooks into the frame)
-    loop = [(-0.065, 0.555), (-0.04, 0.555), (-0.04, 0.68), (0.04, 0.68), (0.04, 0.555), (0.065, 0.555), (0.065, 0.69),
-            (0.05, 0.705), (-0.05, 0.705), (-0.065, 0.69)]
-    acc.put(_slab([(za + z, y) for z, y in loop], x1 - 0.045, x1 - 0.005), 'frame', sharp=40, copies='both')
+    loop = [(-.079,.548),(-.048,.548),(-.048,.619),(-.037,.638),(.037,.638),
+            (.048,.619),(.048,.548),(.079,.548),(.079,.642),(.068,.661),
+            (.044,.673),(-.044,.673),(-.068,.661),(-.079,.642)]
+    acc.put(_slab([(za+z,y) for z,y in loop], x1-.035, x1+.012), 'frame', sharp=42, copies='both')
+    for dz in (-.064,.064):
+        _pin(acc,x1+.012,.557,za+dz,.019,.010)
     # axle damper lower seat: two blocks at the outer end of the wing
-    for dz in (0.30, 0.355):
+    for dz in (0.166, 0.25):
         acc.put(_box(x1 - 0.01, x1 + 0.035, 0.235, 0.275, za + out * dz - 0.02, za + out * dz + 0.02),
                 'frame', sharp=40, copies='both')
     # axle damper upper seat: a wedge bracket on the frame's outer face above the outer spring
@@ -357,7 +375,7 @@ def _axle_box(acc, za):
             copies='both')
     # coil springs
     for dz in (-SPRING_DZ, SPRING_DZ):
-        acc.put(_helix(JOURNAL_X, za + dz, SPRING_Y[0], SPRING_Y[1], SPRING_R, WIRE_R, 5.3, per_turn=8, sides=4),
+        acc.put(_helix(JOURNAL_X, za + dz, SPRING_Y[0], SPRING_Y[1], SPRING_R, WIRE_R, 5.3, per_turn=COIL_SEGMENTS, sides=COIL_SIDES),
                 'frame', sharp=95, copies='both')
 
 
@@ -381,7 +399,8 @@ def _brake_unit(acc, za):
     acc.put(_box(0.63, 0.88, 0.40, 0.57, min(z_in, z_out), max(z_in, z_out)), 'dark', sharp=40,
             copies='both')
     # cylinder (diaphragm) on the inner end
-    acc.put(_tube((0.55, 0.485, zw + s * 0.59), (0.63, 0.485, zw + s * 0.59), 0.07, segs=8), 'dark', sharp=50,
+    # A clear 12 mm between the axle-side casting and the reducer face at x=.580.
+    acc.put(_tube((0.592, 0.485, zw + s * 0.59), (0.63, 0.485, zw + s * 0.59), 0.07, segs=8), 'dark', sharp=50,
             copies='both')
     # brake head and shoe on the tread
     acc.put(_box(0.73, 0.80, 0.45, 0.52, min(zw + s * 0.50, zw + s * 0.47), max(zw + s * 0.50, zw + s * 0.47)),
@@ -441,13 +460,20 @@ def _body_brackets(acc):
     ya, xa = 0.462, 1.315
     za, zb = -0.29, 0.44
     acc.put(_tube((xa, ya, za + 0.05), (xa, ya, zb - 0.05), 0.026, segs=8), 'frame', sharp=50, copies='both')
-    for z in (za, zb):
-        acc.put(_revolve([(1.255, 0.052), (1.375, 0.052), (1.375, 0.0)], (0, ya, z), 'x', segs=10),
+    for direction,z in ((1,za),(-1,zb)):
+        acc.put(_revolve([(1.252,.055),(1.367,.055),(1.371,.049),(1.371,0)], (0,ya,z), 'x', segs=12),
                 'frame', sharp=50, copies='both')
+        _pin(acc,1.371,ya,z,.041,.005,sides=10,mat='rubber')
+        _pin(acc,1.376,ya,z,.028,.016)
+        web = [(z+direction*w,ya+h) for w,h in ((.019,-.046),(.019,.046),(.123,.028),(.123,-.028))]
+        acc.put(_slab(web,1.284,1.346),'frame',sharp=40,copies='both')
     # levelling valve rod beside the narrow leg
     acc.put(_tube((1.32, 0.55, 0.45), (1.32, 0.94, 0.45), 0.009, segs=6), 'frame', sharp=50, copies='both')
     acc.put(_box(1.30, 1.34, 0.915, 0.94, 0.40, 0.47), 'frame', sharp=40, copies='both')
     acc.put(_tube((1.32, 0.567, 0.46), (1.32, 0.567, 0.29), 0.012, segs=6), 'frame', sharp=50, copies='both')
+    for y in (.567,.925):
+        _pin(acc,1.334,y,.45,.018,.018)
+    acc.put(_tube((1.32,.60,.45),(1.32,.67,.45),.014,segs=6),'dark',sharp=50,copies='both')
     # lateral stops on the legs' inner edges, beside the seat box
     acc.put(_box(1.27, 1.33, 0.66, 0.705, 0.255, 0.30), 'frame', sharp=40, copies='both')
     acc.put(_box(1.27, 1.33, 0.66, 0.705, -0.38, -0.335), 'frame', sharp=40, copies='both')

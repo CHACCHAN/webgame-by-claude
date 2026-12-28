@@ -14,7 +14,7 @@ TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parents[3]
 sys.path.insert(0, str(TOOLS))
 sys.dont_write_bytecode = True
-from clicks import frame
+from clicks import frame, HARDWARE
 from sides import CARS
 
 FONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc'
@@ -33,6 +33,8 @@ CAMS.update({'c1017a': 'デハ1017 海側　先頭の車号', 'c1018a': 'サハ1
              'c1401a': 'デハ1401 海側　戸口と窓', 'c1401b': 'デハ1401 山側　車椅子表示',
              'c1404a': 'デハ1404 海側　後尾の車号', 'c1404b': 'デハ1404 山側　乗務員室'})
 CAMS.update({'c1023a': 'サハ1023 海側　集電装置と配管', 'c1024a': 'デハ1024 海側　車体と床下の向き'})
+CAMS.update({'bg00': '1009　主制御装置の山側', 'bg01': '補助電源装置　8両用',
+             'bg02': 'SL-22　電動空気圧縮機', 'bg03': '1009　TH-2100AM台車'})
 GEAR = {
         'radio': '乗務員室の上', 'vent': '屋根の排気装置',
         'cu': '冷房装置と取付座', 'guide': '整流板とファン',
@@ -148,6 +150,11 @@ def game_sheet(root):
             ('乗務員扉と窓の形', 'dawn-crew'),
             ('固定窓と中央の桟', 'dawn-window'),
             ('転落防止板と渡り線', 'dawn-gap'),
+            ('屋根上の枠と排気装置', 'dawn-radio'),
+            ('冷房装置の金網と取付座', 'dawn-cu'),
+            ('碍子と集電舟', 'dawn-pan'),
+            ('軸箱とコイルばね', 'dawn-springs'),
+            ('制御装置と配線', 'dawn-power'),
             ('夜の後尾　ゲームの現行発光位置', 'night-tail')]:
         rows.append((title, [(root/d/'k'/(stem+'.jpg'), None) for d in ('game-before', 'game-after')]))
     sheet(root/'game.jpg', '新1000形 1次車　／　ゲーム内比較', ['変更前　屋根改修済み', '改修案'], rows, 896, 504,
@@ -156,7 +163,7 @@ def game_sheet(root):
 
 def references(root):
     sources = {}
-    rows, sides, profiles = [], [], []
+    rows, sides, profiles, hardware = [], [], [], []
     for key, text in CAMS.items():
         meta = LEDGER[key.lstrip('s')]
         x, y, w, h = (0, 0, *meta['size']) if key in CARS else frame(key)
@@ -169,7 +176,7 @@ def references(root):
             assert x+w <= image.width and y+h <= image.height
             image.crop((x,y,x+w,y+h)).convert('RGB').resize(target, RESAMPLE).save(photo)
         credit = meta['author']+'　'+meta['licence']
-        target_rows = profiles if key in CARS else sides if key.startswith('s') else rows
+        target_rows = hardware if key in HARDWARE else profiles if key in CARS else sides if key.startswith('s') else rows
         target_rows.append((f'{text}　　　撮影　{credit}', [(f, None) for f in [*files, photo]]))
         sources[key] = {**meta, 'image':'ref/'+meta['file']}
     sheet(root/'private.jpg', '前面の照合　／　1 次車 14 方向',
@@ -181,6 +188,9 @@ def references(root):
     sheet(root/'profiles.jpg', '両側の側板　／　車軸と扉を基準にした比較',
           ['変更前　屋根改修済み', '改修案', '実車　計測専用'], profiles, 1120, 371,
           '車軸間隔と扉の高さから縦横の縮尺を別々に推定。先頭・中間・後尾を1001・1002・1008で代表しています。')
+    sheet(root/'hardware.jpg', '台車と床下の機器　／　山側からの比較',
+          ['変更前　屋根改修済み', '改修案', '実車　計測専用'], hardware, 930, 491,
+          '箱の幅と軸間距離から推定した画角。撮影の高さ、反対側の路盤、装置の取付位置は推定です。')
     return sources
 
 
@@ -209,15 +219,15 @@ def pages(root, photos):
     refs = CAMS
     group('photo', '実車', '実車', '改修案',
           [(k, name, 'fit-'+k+'.png', f'after/{line(k)}/{k}.png') for k,name in refs.items()],
-          '14 枚の写真からカメラを推定。真横の 8 枚は車軸間隔と戸口の高さを基にした平行投影です。行先表示は路線名。前面と幕は更新前を基準にしました。')
+          '14 枚の写真からカメラを推定。真横の 8 枚は車軸間隔と戸口の高さを基にした平行投影です。床下の4枚は外形から推定した画角。行先表示は路線名。前面と幕は更新前を基準にしました。')
     fits = [('photo_'+k, name, f'before/{line(k)}/{k}.png', f'after/{line(k)}/{k}.png') for k,name in refs.items()]
     for route, (name, _) in LINES.items():
         for key,title in DETAIL.items():
             file = f'{route}/{key}.png'
             if (root/'before'/file).is_file():
                 fits.append((file, name+'　'+title, 'before/'+file, 'after/'+file))
-    assert len(fits) == 57
-    group('model', '造形', '旧版', '改修案', fits, 'Blender 5.2.3 ／ 写真 14 枚に合わせた正面と側面の 19 視野、真横 8 枚と乗務員室、灯具など計 57 組。')
+    assert len(fits) == 61
+    group('model', '造形', '旧版', '改修案', fits, 'Blender 5.2.3 ／ 写真 14 枚に合わせた正面と側面の 19 視野、真横 8 枚、床下 4 枚と乗務員室、灯具など計 61 組。')
     group('ultra', '画質', '中', '最高', real('game-after','ultra'),
           'どちらも改修案。WebGPU で描画し、影や映り込みの違いを比較。')
     group('api', '描画方式', 'WebGPU', 'WebGL 2', real('game-after','webgl2'),

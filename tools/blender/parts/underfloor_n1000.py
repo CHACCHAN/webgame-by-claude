@@ -8,7 +8,7 @@ Keikyu New 1000 series, 1st batch: the underfloor equipment of the motor car (Mu
   add_materials(m)
 
 Each returns the number of triangles it added. The two car functions call `underframe` for the whole car themselves
-(`with_frame=False` leaves it out); the frame stays at y ≥ 0.90 and the boxes hang below it, 0.34 ≤ y ≤ 0.90.
+(`with_frame=False` leaves it out); the boxes hang below the mounting rails, 0.324 ≤ y ≤ 0.90 incl. bottom stiffeners.
 `cab_at_plus_z=False` turns the car round (180° about the vertical axis, x → −x and z → −z), for the in-file test.
 In the three-car build only car2 sets trailing=True. Its equipment is built facing the other way
 because the game turns its root round and the actual cabinets face the same way in both motors.
@@ -29,7 +29,7 @@ Figures and where they come from (reference photos of the contract's folder; "es
 - 8-car set: SL-22 compressor on both end motors, 150 kVA NC-EAT150A SIV on the second car.
   Cases on the far side of the car estimated from component photographs, space available and
   1001 and 1002 after renewal. Not a survey of the wiring or the as-built mountain side.
-- Handles: lever latches (round base ∅ 34 mm, bar 70 mm), hinge brackets and recessed pocket handles after photos
+- Handles: lever latches (tapered catch 64 mm), hinge brackets and recessed pocket handles after photos
   05 and 16; plates are blank (no lettering or logos).
 - Tanks: ∅ 0.30–0.40 m, domed ends, 2 straps each; the air tanks lie along z, the main reservoir across the car (est.).
 - Frame: cross members every 1.2 m, 2 brake / air pipes (∅ 40 mm at x = ±0.55), 2 conduits (∅ 30 mm at x = ±0.646):
@@ -44,6 +44,8 @@ import bpy
 from mathutils import Vector
 
 sys.dont_write_bytecode = True
+if __name__ == '__main__':
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 try:
     import train_kit as K
 except ImportError:
@@ -160,23 +162,41 @@ def _pipe(p, mat, axis, centre, r, length, n=8):
 
 # ---------------------------------------------------------------- small hardware on a side face
 # a face has its outward direction s (+1: x > 0, the left side) and sits at x = xf; "xo" is the surface of a panel on it
+def _press(p, s, x, z, y, sections, cap):
+    """Nested drawn rectangular sections against a solid backing.
+    Each section gives the outward offset, width, height and material
+    of the fold leading up to this section. No hidden backs or partitions.
+    """
+    prev = None
+    for offset,w,h,mat in sections:
+        row = [(x+s*offset, y+v*h, z+u*w*s)
+               for u,v in ((.5,-.5),(-.5,-.5),(-.5,.5),(.5,.5))]
+        if prev:
+            for i in range(4):
+                p.face([prev[i-1],prev[i],row[i],row[i-1]],mat)
+        prev = row
+    if cap:
+        p.face(prev,cap)
+
+
 def _lever(p, s, xo, zc, yc, vertical=False):
-    """lever latch: round base and a bar"""
-    _extrude(p, 'uf_hw', 'x', _ngon(zc, yc, 0.021, 6), xo, xo + s * 0.007)
-    # Tapered pressed tongue. Avoid the cost of a chamfered cube per lever.
-    tongue = [(-.041,-.004),(-.030,-.010),(.017,-.008),(.024,0),
-              (.017,.008),(-.030,.010),(-.041,.004)]
-    poly = [(zc+v,yc+u) if vertical else (zc+u,yc+v) for u,v in tongue]
-    _extrude(p,'uf_hw','x',poly,xo+s*.006,xo+s*.018)
+    """Lever catch with a wider socket at the short end of a tapered tongue."""
+    # A stepped, forged outline. Socket sits on a solid sheet on the back.
+    tongue = [(-.043,-.005),(-.032,-.011),(.007,-.015),(.021,-.009),
+              (.021,.009),(.007,.015),(-.032,.011),(-.043,.005)]
+    if vertical:
+        tongue = [(-v,u) for u,v in tongue]
+    def edge(t):
+        return [(xo+s*t,yc+y,zc-s*z) for z,y in tongue]
+    base, top = edge(-.001), edge(.015)
+    for i in range(len(tongue)):
+        p.face([base[i-1],base[i],top[i],top[i-1]],'uf_hw')
+    p.face(top,'uf_hw')
 
 
-def _pocket(p, s, xo, zc, yc, w=0.07, h=0.09):
-    """recessed pocket handle: dark opening in a frame"""
-    _box(p, 'uf_dark', xo, xo + s * 0.002, yc - h / 2, yc + h / 2, zc - w / 2, zc + w / 2)
-    b = 0.010
-    for z0, z1, y0, y1 in ((zc - w / 2 - b, zc - w / 2, yc - h / 2 - b, yc + h / 2 + b), (zc + w / 2, zc + w / 2 + b, yc - h / 2 - b, yc + h / 2 + b),
-                           (zc - w / 2, zc + w / 2, yc + h / 2, yc + h / 2 + b), (zc - w / 2, zc + w / 2, yc - h / 2 - b, yc - h / 2)):
-        _box(p, 'uf_steel', xo, xo + s * 0.010, y0, y1, z0, z1)
+def _pocket(p, s, xo, zc, yc, w=.07, h=.09):
+    _press(p,s,xo,zc,yc,[(-.001,w+.021,h+.021,None),(.013,w+.018,h+.018,'uf_steel'),
+                          (.013,w,h,'uf_steel'),(.002,w-.006,h-.006,'uf_steel')],'uf_dark')
 
 
 def _plate(p, s, xo, zc, yc, w=0.15, h=0.035, dark=False):
@@ -188,8 +208,9 @@ def _lid(p, s, xf, z0, z1, y0, y1, mat='uf_lid', plates=0, pockets=None, levers=
     """a raised lid panel with hinges on top, lever latches and optional pocket handles / plates"""
     w, h = z1 - z0, y1 - y0
     xo = xf + s * t
-    _box(p, 'uf_dark', xf, xf + s * 0.004, y0 - 0.007, y1 + 0.007, z0 - 0.007, z1 + 0.007)      # the gap round the lid
-    _box(p, mat, xf, xo, y0, y1, z0, z1, c=0.004)
+    _press(p,s,xf,(z0+z1)/2,(y0+y1)/2,
+           [(-.001,w+.014,h+.014,None),(.004,w+.014,h+.014,'uf_dark'),
+            (.004,w,h,'uf_dark'),(t-.004,w,h,mat),(t,w-.008,h-.008,mat)],mat)
     if levers is None:
         levers = 4 if w >= 0.5 else 2
     zc, yc = (z0 + z1) / 2, (y0 + y1) / 2
@@ -215,9 +236,11 @@ def _lid(p, s, xf, z0, z1, y0, y1, mat='uf_lid', plates=0, pockets=None, levers=
 def _grille(p, s, xf, z0, z1, y0, y1, pitch=0.042, depth=0.05, bar=0.032, divider=False):
     """a mesh-covered intake in a proud frame: frame bars, dark depth, real wire bars at the front"""
     xo = xf + s * depth
-    _box(p, 'uf_dark', xf, xf + s * 0.004, y0, y1, z0, z1)
-    for a0, a1, b0, b1 in ((z0, z0 + bar, y0, y1), (z1 - bar, z1, y0, y1), (z0 + bar, z1 - bar, y1 - bar, y1), (z0 + bar, z1 - bar, y0, y0 + bar)):
-        _box(p, 'uf_lid', xf, xo, b0, b1, a0, a1, c=0.004)
+    w,h = z1-z0,y1-y0
+    inner = w-2*bar, h-2*bar
+    _press(p,s,xf,(z0+z1)/2,(y0+y1)/2,
+           [(-.002,w,h,None),(depth-.004,w,h,'uf_lid'),(depth,w-.008,h-.008,'uf_lid'),
+            (depth,*inner,'uf_lid'),(.003,*inner,'uf_steel')],'uf_dark')
     iz0, iz1, iy0, iy1 = z0 + bar, z1 - bar, y0 + bar, y1 - bar
     nz, ny = int((iz1 - iz0) / pitch), int((iy1 - iy0) / pitch)
     wire = 0.004
@@ -230,20 +253,6 @@ def _grille(p, s, xf, z0, z1, y0, y1, pitch=0.042, depth=0.05, bar=0.032, divide
     if divider:       # photo 07: a fatter vertical bar in the middle of each grille
         zc = (z0 + z1) / 2
         _box(p, 'uf_lid', xf, xo, iy0, iy1, zc - 0.012, zc + 0.012, c=0.003)
-
-
-def _louvre(p, s, xf, z0, z1, y0, y1, n=12):
-    """a louvred intake: frame and slanted slats (outer edge lower)"""
-    xo = xf + s * 0.05
-    _box(p, 'uf_dark', xf, xf + s * 0.004, y0, y1, z0, z1)
-    b = 0.03
-    for a0, a1, b0, b1 in ((z0, z0 + b, y0, y1), (z1 - b, z1, y0, y1), (z0 + b, z1 - b, y1 - b, y1), (z0 + b, z1 - b, y0, y0 + b)):
-        _box(p, 'uf_lid', xf, xo, b0, b1, a0, a1, c=0.004)
-    pitch = (y1 - y0 - 2 * b) / n
-    for k in range(n):
-        yk = y0 + b + pitch * (k + 0.5)
-        poly = [(xf + s * 0.012, yk + 0.021), (xf + s * 0.012, yk + 0.015), (xf + s * 0.046, yk - 0.015), (xf + s * 0.046, yk - 0.009)]
-        _extrude(p, 'uf_body', 'z', poly, z0 + b, z1 - b)
 
 
 def _hangers(p, s, xf, z0, z1, zs):
@@ -263,19 +272,6 @@ def _bars(p, s, xf, zs, y0, y1, mat='uf_body'):
 def _flange(p, x0, x1, z0, z1, mat='uf_steel'):
     """the bottom flange of a big box (darker, brake dust)"""
     _box(p, mat, x0 - 0.01, x1 + 0.01, BOT - 0.004, BOT + 0.05, z0 - 0.01, z1 + 0.01, c=0.004)
-
-
-def _run(p, mat, start, moves, r, n=8):
-    """an axis-aligned pipe run: start (x, y, z), moves [(axis, delta)]; the segments overlap at the elbows"""
-    cur = list(start)
-    for axis, d in moves:
-        i = 'xyz'.index(axis)
-        end = list(cur)
-        end[i] += d
-        centre = tuple((a + b) / 2 for a, b in zip(cur, end))
-        _pipe(p, mat, axis, centre, r, abs(d) + 2 * r, n)
-        cur = end
-    return cur
 
 
 def _tank(p, centre, r, length, axis, straps=(-0.3, 0.3), n=14, mat='uf_body'):
@@ -696,7 +692,7 @@ def _main():
     bodyobj = body.build(None, m.mats)
     cars = {}
     for name, fn in (('muc', lambda t: underfloor_motor_car(t, True)), ('tpu', underfloor_trailer_pantograph),
-                     ('msc', lambda t: underfloor_motor_car(t, False))):
+                     ('msc', lambda t: underfloor_motor_car(t, False, trailing=True))):
         if only and name not in only:
             continue
         part = K.Part('uf_' + name)

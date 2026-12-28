@@ -43,6 +43,7 @@ def floor():
     an illustrative ±6 degrees. Keep body brackets with the car and check
     against the floor. The game does not animate these joints.
     """
+    total = 0
     for i in range(3):
         motor = i != 1
         part = K.Part('floor')
@@ -53,6 +54,7 @@ def floor():
         v = [K.G(p.co) for p in part.bm.verts]
         print('floor', i, 'tris', UF._tris(part), 'min Y', min(p[1] for p in v), 'lateral', max(abs(p[0]) for p in v))
         assert min(p[1] for p in v) > .30 and max(abs(p[0]) for p in v) <= 1.301
+        total += UF._tris(part)
         body = tree(part.bm)
         part.bm.free()
         coupler = K.Part('coupler')
@@ -67,6 +69,8 @@ def floor():
             truck = K.Part('bogie')
             origin = K.B(0,0,6.*end)
             BG.bogie(truck, 6.*end, motor=motor, facing=end, ceramic_jet=motor and end>0)
+            total += UF._tris(truck)
+            print('bogie',i,end,UF._tris(truck))
             straight = tree(truck.bm)
             test('bogie/floor', straight, body, (i,end))
             test('bogie/coupler', straight, ends, (i,end))
@@ -88,6 +92,7 @@ def floor():
                 test('swing/coupler', bent, ends, (i,end,deg))
             moving.bm.free()
             truck.bm.free()
+    print('floor+bogie triangles',total)
 
 
 def wheel():
@@ -123,7 +128,42 @@ def wheel():
         p.bm.free()
 
 
+def spring():
+    # A hard clamp at the end coils can turn the last wire back into
+    # the previous one. Ignore only neighbours sharing a vertex.
+    mesh = BG._helix(BG.JOURNAL_X,BG.AXLE_Z+BG.SPRING_DZ,*BG.SPRING_Y,BG.SPRING_R,BG.WIRE_R,5.3,
+                     per_turn=BG.COIL_SEGMENTS, sides=BG.COIL_SIDES)
+    mesh.verts.index_update()
+    indices = [set(v.index for v in f.verts) for f in mesh.faces]
+    bvh = tree(mesh)
+    hits = [(a,b) for a,b in bvh.overlap(bvh) if a < b and indices[a].isdisjoint(indices[b])]
+    print('spring self-intersections',len(hits),hits[:3])
+    pairs['coil/coil'] += 1
+    if hits:
+        errors['coil/coil'] += 1
+    ys = [v.co.z for v in mesh.verts]
+    for y in BG.SPRING_Y:
+        assert sum(abs(a-y)<.00001 for a in ys)>=2, 'spring off seat'
+    assert min(ys) > BG.SPRING_Y[0]-.0001 and max(ys) < BG.SPRING_Y[1]+.0001
+    mesh.free()
+
+
+def covers():
+    # Game materials can cull the back face. Check both sides, including
+    # the dark recessed part, independently of the mirror of car 2.
+    for s in (-1,1):
+        part = K.Part('side')
+        UF._lid(part,s,1.1*s,-.4,.4,.38,.82,pockets=True)
+        body = tree(part.bm)
+        for y,z,d in [(0.6,0,.013),(.574,.224,.015),(.574,-.224,.015),(.377,.0,.004)]:
+            p,n,_,_ = body.ray_cast(K.B(1.4*s,y,z),K.B(-s,0,0))
+            assert p and abs(s*p.x-1.1-d)<.001 and s*n.x>.999,(p,n,s,y,z,d)
+        part.bm.free()
+
+
 floor()
 wheel()
+spring()
+covers()
 print('tests',dict(pairs),'checked',sum(pairs.values()),'failed',sum(errors.values()))
 assert not errors, errors
