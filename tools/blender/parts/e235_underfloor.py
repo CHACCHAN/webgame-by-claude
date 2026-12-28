@@ -87,7 +87,10 @@ def _frame(mm, cab):
     # continuous members above the trucks are flush with the floor.
     for side in (-1, 1):
         x = 1.145*side
-        R.box(mm,'uf_steel',x-.062,x+.062,1.002,1.024,-9.36,8.887 if cab else 9.36,skip=('+y',))
+        # The outside return is beyond the yaw-damper plates even at
+        # six degrees. The deeper inboard rail stops before the trucks.
+        u = 1.367*side
+        R.box(mm,'uf_steel',u-.027,u+.027,1.002,1.024,-9.36,8.887 if cab else 9.36,skip=('+y',))
         R.box(mm,'uf_steel',x-.042,x+.042,.912,1.005,-5.23,5.23,skip=('+y',))
         # Cable conduits on cleats along the inboard face.
         for u,r in ((.435,.024),(.505,.016)):

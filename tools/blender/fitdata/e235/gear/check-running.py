@@ -98,6 +98,25 @@ def floor(rapid):
                      **({} if OLD else {'rapid':rapid}))
             total += UF._tris(truck)
             print('bogie',label,end,UF._tris(truck))
+            # Look down at the pin, both seats, levelling valves and
+            # the optional cable and yaw damper anchors. The rail must
+            # not mask a missing mount, so sample the truck mesh alone.
+            contact = tree(truck.bm)
+            anchors = [(0.,0.)]
+            for side in (-1,1):
+                anchors.extend([(side*.93,0.),(side*.995,-side*.535)])
+                if not motor and end>0:
+                    anchors.append((side*.981,side*1.452))
+                if rapid:
+                    anchors.append((side*1.17,-.716))
+            gaps = []
+            for x,z in anchors:
+                hit = contact.ray_cast(K.B(x,1.15,(6.9+z)*end),K.B(0,-1,0))[0]
+                assert hit is not None
+                gaps.append(1000*(B.BOTTOM-hit.z))
+            print('mounts', label, end, 'floor gaps mm', [round(v,2) for v in gaps])
+            if not OLD:
+                assert min(gaps)>=-2.2 and max(gaps)<=0
             for deg in range(-6,7):
                 rot = Matrix.Rotation(radians(deg), 3, 'Z')
                 bent = tree(truck.bm, transform=lambda p:origin+rot@(p-origin))
