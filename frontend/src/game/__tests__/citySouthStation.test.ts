@@ -136,6 +136,27 @@ describe.skipIf(!existsSync(file))('the delivered south bridge', () => {
     expect(southDeck([-768, 1152], FLOOR.street, 38)).toBe(false);
     expect(southDeck([-896, 1152], FLOOR.street, 39)).toBe(false);
   });
+  it('leaves plain ground, adjacent decks and the opposite pavement uncoloured', () => {
+    const s = sheet();
+    const red = (k: number) => {
+      // The medium worker passes no roads to buildNear. Its plain floor
+      // sees only this deck's lane markings in the colour channel.
+      const tile = buildNear(s, k, () => 0.68)!;
+      const attrs = tile.ground.attributes, area = attrs.area.array;
+      let n = 0;
+      for (let i = 0; i < area.length; i += 4) {
+        if (area[i + 1] !== MARK.colour) continue;
+        n++;
+        const y = attrs.position.array[i * 3 / 4 + 1];
+        if (area[i] !== KIND.road || y < 44.1 || y > 45.36) throw Error('escaped the carriageway at ' + y);
+      }
+      return n;
+    };
+    expect(red(1)).toBe(0);
+    expect(red(4)).toBe(0);
+    expect(red(6)).toBe(0);
+    expect(red(5)).toBeGreaterThan(100);
+  });
   it('attaches both fronts and replaces high mesh by open rails without changing the wheel stops', () => {
     const s = sheet(), t = s.tiles[5]!, gate = buildNear(s, 1, () => 0.68)!;
     const terminal = buildNear(s, 5, () => 0.68)!;
