@@ -41,6 +41,7 @@ assert set(CAMS) == set(VIEWS) | set(CROPS)
 DETAIL = {'head': '正面', 'corner': '前方斜め', 'skirt': '排障器と胴受', 'rear': '後尾の開口',
           'coupler': '電気連結器', 'upper': '上部前照灯', 'cab': '先頭車の側面',
           'screen': 'ガラスと仕切り', 'blade': 'ワイパー', 'lamp': '灯具', 'crew': '乗務員室',
+          'roofbox': '冷房装置の開口', 'bogie': '前台車とばね',
           'step': '敷居', 'gap': 'ほろと配線', 'jumper': 'ジャンパ線', 'windows': '窓枠と桟'}
 TRACK = {'head': '前面', 'screen': '運転台', 'lamp': '前照灯', 'beam': '正面', 'coupler': '連結器',
          'corner': '側面と正面', 'gap': '車間', 'door': '客扉', 'tail': '後尾の全景', 'rear': '後尾の連結器',

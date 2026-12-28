@@ -222,12 +222,12 @@ row() {
   blender -t 4 -b --factory-startup --python-exit-code 1 -P "$Q/render.py" -- \
     --dir "$R/after/$1" --variant "$1" --shots "$2" --samples 8 --size 1088x680
 }
-row musashino head,corner,screen,skirt,gap,step,lamp,blade,jumper,windows,j00,j01,s00
+row musashino head,corner,roofbox,bogie,screen,skirt,gap,step,lamp,blade,jumper,windows,j00,j01,s00
 row sobu head,corner,crew,gap,j04
 row joban head,corner,screen,skirt,rear,coupler,j06,j05
 row tozai head,corner,screen,skirt,cab,blade,step,j08,j09,j11,j12,s11
 row kinkou head,corner,screen,skirt,upper,lamp,windows,crew,j16,j17,j19,j21,s18
-row boso head,corner,screen,skirt,gap,crew,lamp,blade,step,jumper,j28,j30
+row boso head,corner,roofbox,bogie,screen,skirt,gap,crew,lamp,blade,step,jumper,j28,j30
 row nambu head,corner,screen,skirt,rear,cab,j24,j25,s25
 python3 -I "$Q/review.py" "$R" --photos
 ```
