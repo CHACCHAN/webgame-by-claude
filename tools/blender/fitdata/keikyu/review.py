@@ -57,6 +57,10 @@ TRACK.update(GEAR)
 GAME = {'garage': '車庫', **{'dawn-'+k: '朝　'+v for k, v in TRACK.items()},
         **{'night-'+k: '夜　'+TRACK[k] for k in ('head', 'screen', 'lamp', 'tail', 'door', 'gap', 'crew', 'chase', 'low', 'slots', 'window')},
         **{'motion-'+str(i): '走行　'+str(i+1)+'/9' for i in range(9)}}
+TEST_LAMPS = dict(head='前面', lamp='左前照灯', tail='最後尾', window='客室の窓', crew='乗務員扉')
+TEST_LAMPS.update({'nose-lamp':'右前照灯の奥行き','red-lamp':'尾灯と通過標識灯'})
+LAMP_VIEWS = {time+'-'+k:label+'　'+name for time,label in (('dawn','朝'),('night','夜'))
+              for k,name in TEST_LAMPS.items()}
 POSES = {'race': '後退', 'replay': '録画の再生', 'loop': 'ループ'}
 LEDGER = {p['file'].split('.')[0]:p for p in json.loads((TOOLS/'ref/list.json').read_text())}
 
@@ -79,14 +83,24 @@ def verify(root):
     for route, (_, asset) in LINES.items():
         gold = None
         for folder, api, quality in [('game-before', 'webgpu', 'medium'), ('game-after', 'webgpu', 'medium'),
-                                     ('ultra', 'webgpu', 'ultra'), ('webgl2', 'webgl2', 'medium')]:
+                                     ('ultra', 'webgpu', 'ultra'), ('webgl2', 'webgl2', 'medium'),
+                                     ('current', 'webgpu','medium'), ('proposal','webgpu','medium')]:
             base = root.parent/'base' if folder == 'game-before' else ROOT
             shots = json.loads((root/folder/route/'shots.json').read_text())
             assert (shots['api'], shots['quality']) == (api, quality)
             assert shots['sha256'] == digest(base/f'frontend/public/models/trains/{asset}.glb')
             frames = {p['file']: p for p in shots['photos']}
-            assert set(frames) == {k+'.jpg' for k in GAME}
-            gold = gold or frames
+            if folder in ('current','proposal'):
+                assert shots['check'] == folder and len(shots['lenses']['bands'])==3
+                assert set(frames) == {k+'.jpg' for k in LAMP_VIEWS} | {'garage.jpg','dawn-chase.jpg','night-chase.jpg'}
+                if folder=='current':
+                    for name in frames.keys() & gold.keys():
+                        for k in ('camera','fov','cars','s','speed','tod'):
+                            assert frames[name].get(k)==gold[name].get(k), (folder,name,k)
+                    gold=frames
+            else:
+                assert set(frames) == {k+'.jpg' for k in GAME}
+                gold = gold or frames
             for name, p in frames.items():
                 file = root/folder/route/name
                 assert digest(file) == p['sha256'], file
@@ -232,6 +246,10 @@ def pages(root, photos):
           'どちらも改修案。WebGPU で描画し、影や映り込みの違いを比較。')
     group('api', '描画方式', 'WebGPU', 'WebGL 2', real('game-after','webgl2'),
           'どちらも改修案の中画質。描画方式による反射や影の違いを確認できます。')
+    group('lamp', '灯火案', '現行設定', '計測位置',
+          [(asset+'/'+k, name+'　'+text, f'current/{route}/{k}.jpg', f'proposal/{route}/{k}.jpg')
+           for route,(name,asset) in LINES.items() for k,text in LAMP_VIEWS.items()],
+          '同一の改修案の車両、WebGPU 中画質。右だけ検査中のページ内で灯火位置・寸法と窓の発光範囲を変更。ゲームの設定は変更していません。')
     group('pose', '後退', 'WebGPU', 'WebGL 2',
           [(asset+'-'+k, name+'　'+v, f'poses-webgpu/{asset}-{k}.jpg', f'poses-webgl2/{asset}-{k}.jpg')
            for name,asset in LINES.values() for k,v in POSES.items()],

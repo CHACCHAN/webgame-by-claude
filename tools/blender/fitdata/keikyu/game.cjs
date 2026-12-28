@@ -13,6 +13,16 @@ const hash = buf => createHash('sha256').update(buf).digest('hex');
 const quality = process.env.QUALITY || 'medium';
 const gl = process.env.QUERY === '?webgl=1';
 const [folder, dir = path.join(root, 'public/models/trains')] = process.argv.slice(2);
+// Additional comparison. This setting lives in one discarded page only.
+// No edit to vehicles, sim, renderer, application bundle or saved settings.
+const check = process.env.K_LIGHTS || '';
+assert(['','proposal','current'].includes(check));
+const suggested = {
+  head: { x:1.100, y:3.201, w:.166, h:.113 },
+  tail: { x:.833, y:1.354, w:.170, h:.120 },
+  windows: [1.944,2.860], windowLum:.06,
+};
+const targeted = new Set(['head','lamp','tail','window','crew','nose-lamp','red-lamp']);
 const paints = [['k', 'keikyu1000', '#d2192b']];
 const frame = (page, count=8) => page.evaluate(async n => {
   for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame);
@@ -113,6 +123,47 @@ const views = [
   ['equipment', [-6.84, 1.08, 1.47], [-1.17, 0.59, -0.51], 22, 2],
 ];
 
+if (check) views.push(
+  ['nose-lamp', [1.44,3.108,9.429], [1.10,3.196,8.238], 47, 0],
+  ['red-lamp', [-1.165,1.267,-9.759], [-.858,1.36,-8.66], 53, 2],
+);
+
+function liveLenses() {
+  const v=window.__game.player.visual;
+  const {cars}=v.rig.train;
+  const hit=c=>c.children.filter(o=>o.isMesh && !o.userData.shadowHull &&
+      ['PlaneGeometry','CircleGeometry'].includes(o.geometry.type)).map(o=>({
+    local:o.position.toArray(), normal:o.position.clone().set(0,0,1).applyQuaternion(o.quaternion).toArray(),
+    kind:o.geometry.type, width:o.geometry.parameters.width, height:o.geometry.parameters.height,
+  }));
+  const bands=new Map();
+  for (const [i,car] of cars.entries()) {
+    car.traverse(o=>{
+      const side=o.userData.trainWindows;
+      if (side) bands.set(i, side.train.band.toArray());
+    });
+  }
+  return {head:hit(cars[0]), tail:hit(cars[2]), bands:[...bands.values()], config:v.spec.train.lamps};
+}
+
+function verifyLenses(data) {
+  if (check==='proposal') assert.deepEqual(data.config,suggested);
+  for (const id of ['head','tail']) {
+    const lens=data.config[id];
+    assert.equal(data[id].length,2);
+    for (const item of data[id]) {
+      const d=id==='head'?1:-1;
+      const [x,y,z]=item.local.map((v,i)=>v-.015*item.normal[i]);
+      assert(Math.abs(Math.abs(x)-lens.x)<1.e-6 && Math.abs(y-lens.y)<1.e-6);
+      assert(d*z>8.1 && d*item.normal[2]>.5);
+      assert.equal(item.kind,lens.round?'CircleGeometry':'PlaneGeometry');
+      if (!lens.round) assert.deepEqual([item.width,item.height],[lens.w,lens.h]);
+    }
+  }
+  assert.equal(data.bands.length,3);
+  for (const row of data.bands) assert.deepEqual(row,[...data.config.windows,data.config.windowLum]);
+}
+
 async function shoot() {
   const url = new URL((process.env.URL || 'http://127.0.0.1:4173/') + (process.env.QUERY || ''));
   assert(['localhost', '127.0.0.1'].includes(url.hostname));
@@ -122,6 +173,7 @@ async function shoot() {
   ] });
   try {
     const page = await browser.newPage({ viewport:{ width:1920, height:1080 } });
+    page.setDefaultTimeout(120000);
     const errors = new Set(), files = [];
     const fail = message => errors.add(String(message).slice(0, 220));
     require(path.join(root, 'tools/asset-errors.cjs'))(page, fail);
@@ -205,6 +257,13 @@ async function shoot() {
           cars:g.garageCar.rig.train.cars.map(c=>c.matrixWorld.toArray()) };
       });
       await shot('garage', garage);
+      if (check==='proposal') {
+        await page.evaluate(configuration=>{
+          const spec=window.__game.garageCar.spec;
+          if (spec.id!=='keikyu1000') throw Error('unexpected consist');
+          spec.train.lamps=configuration;
+        },suggested);
+      }
       await page.evaluate(({ id,color }) => {
         delete window.__game.update;
         window.__game.startRace({ mode:'time_attack', carId:id, color });
@@ -217,6 +276,11 @@ async function shoot() {
       }, id, { timeout:180000 });
       assert.equal(await page.evaluate(()=>window.__game.player.visual.color), color);
       assert.deepEqual(await page.evaluate(geometry, { garage:false, id }), tris);
+      const lenses=check ? await page.evaluate(liveLenses) : undefined;
+      if (lenses) {
+        console.log('runtime',JSON.stringify(lenses));
+        verifyLenses(lenses);
+      }
       const take = async (label, options) => {
         const state = await page.evaluate(aim, options);
         assert.equal(state.phase, 'racing');
@@ -228,20 +292,21 @@ async function shoot() {
       for (const tod of ['dawn', 'night']) {
         await take(tod+'-chase', { tod, steps:12, speed:0 });
         for (const [name, eye, at, focal, end=0] of views) {
-          if (tod === 'night' && !['head','screen','tail','door','gap','crew','lamp','window','low','slots'].includes(name)) continue;
+          if (check && !targeted.has(name)) continue;
+          if (!check && tod === 'night' && !['head','screen','tail','door','gap','crew','lamp','window','low','slots'].includes(name)) continue;
           await take(tod+'-'+name, { eye, at, focal, end, tod, steps:0 });
         }
       }
       let start, last;
-      for (let i=0; i<9; i++) {
+      for (let i=0; !check && i<9; i++) {
         const state = await take('motion-'+i, { tod:'dawn', steps:i?15:12, speed:i?undefined:116,
           ...(i === 8 ? {} : { eye:[4.2, 2.97, 16.56], at:[0, 1.85, 7.84], focal:40, end:0 }) });
         if (!i) start = state.s;
         last = state.s;
       }
-      assert(last-start > 44, 'moving train');
+      if (!check) assert(last-start > 44, 'moving train');
       assert.deepEqual([...errors], []);
-      const result = { api, quality, sha256:hash(source), tris, photos };
+      const result = { api, quality, sha256:hash(source), tris, photos, check, lenses };
       fs.writeFileSync(path.join(out, 'shots.json'), JSON.stringify(result, null, 2)+'\n');
       console.log(api, quality, line, tris, photos.length, 'views checked');
     }

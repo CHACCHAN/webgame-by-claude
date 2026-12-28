@@ -42,7 +42,7 @@ async function main() {
       })), links);
       await page.screenshot({ path:path.join(dir, 'review-'+width+'.png'), fullPage:true });
       let count = 0;
-      for (const [name, n] of [['実機',51], ['実車',31], ['造形',61], ['画質',51], ['描画方式',51], ['後退',3]]) {
+      for (const [name, n] of [['実機',51], ['実車',31], ['造形',61], ['画質',51], ['描画方式',51], ['灯火案',14], ['後退',3]]) {
         await button(name).click();
         await ready();
         assert.equal(await pick.locator('option').count(), n);
