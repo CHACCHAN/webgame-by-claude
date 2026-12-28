@@ -52,4 +52,55 @@ bun tools/city/yasukuni-check.ts > "$R/y-before.json"
 bun tools/city/yasukuni-check.ts "$R/y-before.json" > "$R/y-after.json"
 ```
 
-`y-before.json` は旧版の `frontend` へ [検査ツール](../../../frontend/tools/city/yasukuni-check.ts) だけを持ってきて実行する。同じ配信パックとスクリプトを使ってから版を比較する。
+`y-before.json` は旧版の `frontend` へ [検査ツール](../../../frontend/tools/city/yasukuni-check.ts) だけを持ってきて実行する。遠景も同じ手順。旧版撮影時は [16視点のJSON](../views/yasukuni.json) も配置する。同じ配信パックとスクリプトを使ってから版を比較する。
+
+## 造形
+
+- 赤の上部はもとの屋根面のうち標高85.4 m、1辺約18.5 mの部分。そこまで事務所の窓が続いていた。屋根を描くときだけここの天板を64 mに下げ、67.12 mから元の高さまでを赤い広告塔とした。下は柱と筋交いで空が抜ける。南西の面取りと南の縦長の欄で字幅を変えた。広告内容はゲーム内にある架空店名を使い、面の手前に出る文字は線分の列と小口から組み立てた。
+- 東隣の2棟は写真のガラスの割り方に合わせた。昇降路の上の鉄骨越しに空と奥のビルが透ける。一番街の東は緑の塔の西面10.24 m、上端75.84 m。赤紫は75.48 m。セントラルロード横の黄色い箱は上端79.08 m、西面7.24 m。通りから見た広告の高さと前後を優先し、写真にない背面と支柱の割り付け、店ごとの内容、照明器具は想定で補った。
+- 一番街の入口や歩行者の経路、向かいの3画面には手を加えず、壁は既存のガラス、広告、金属、ライトの描画に混ぜた。屋上の細かい外照灯は器具とその発光面を表現し、看板面自体を発光させた。街灯や点光源、専用テクスチャは追加していない。
+- 東行きの最初の視点からは、緑の塔が近景にあって黄が遠景に残ることがある。最初の試写ではその瞬間だけ黄の箱がなくなった。低密度の遠景には同じ屋上位置で光る色面と大きな字を用意した。遠景に写真や広告アトラスを割り当てず、印刷された小さな絵や線は省略している。
+
+## 確認手順
+
+[配信検査](../../../frontend/tools/city/yasukuni-check.ts) は区画5・6と隣接する比較用の4・13を、街路の詳細の有無を変えて計8件調べる。地面・通行・障害物、灯具の位置、建物の衝突壁、歩道に立つ物の配置をハッシュで比較する。4と13は6本の描画バッファも含める。入口の舗装と街灯すべてのバイトが同じことも別に照合した。
+
+[遠景検査](../../../frontend/tools/city/yasukuni-far.ts) は公園と駅の加工を含め全シートを順に作る。屋上の箱と点灯する面は区画5・6でのみ変わる。ここを含むシートでは後続の区画の頂点番号がずれるので、壁と立体物の属性を実際の描画順にほどいて比較する。比較時には両版で同じツールを使う。
+
+```sh
+# web / frontend
+bun tools/city/yasukuni-far.ts > "$R/y-far-before.json"
+bun tools/city/yasukuni-far.ts "$R/y-far-before.json" > "$R/y-far.json"
+bun run test --maxWorkers=2 src/game/__tests__/{cityYasukuni,cityPlanes,cityLots,cityLandmarks,cityVisionScreens}.test.ts
+bun run build
+
+# gpu / frontend。旧版、新版、新版のWebGL 2をビルドごとに個別起動。
+# API_PROXY=http://127.0.0.1:9 bun run preview --host 127.0.0.1 --port 4173 --strictPort
+export URL=http://127.0.0.1:4173/ W=1280 H=720 QUALITY=medium
+export VIEWS=@../docs/realism/views/yasukuni.json CLOCK=1798099792 TOD=night,dawn
+side=before   # d79a8dd9はbefore、今回のWebGPUはafter、WebGL 2はgl2を指定
+if [ "$side" = gl2 ]; then export QUERY='?webgl=1'; else unset QUERY; fi
+mkdir -p "$R/y-pairs/$side"
+node tools/city-look.cjs "$R/y-pairs/$side" | tee "$R/y-pairs/$side/capture.log"
+cp "$R/y-pairs/$side/capture.log" "$R/y-pairs/$side.log"
+
+# models / frontend
+python3 -I tools/city/yasukuni-light.py "$R/y-pairs" before after gl2
+
+# ブラウザ用コンテナ / frontend
+unset TOD
+node tools/city/entrance-review.cjs "$R/y-pairs" --sheets --set=../docs/realism/views/yasukuni.review.json
+```
+
+## 実機での確認
+
+WebGPU・中画質、1280×720。旧版 `d79a8dd9` と改訂版 `f9624340` の16視点を夜明けと夜に撮った。32組は画角・カメラ行列・表示領域・時刻・近景と遠景の読込数・描画回数が一致。車の台数は最初の夜の `bridgefit` で新版が1台多い。歩行者数は全組一致。描画時の三角形数の差は＋5,212〜11,838。描画性能の比較ではない。初稿では塔の細い縦目地が夜景の黒い点列になり、前面のネオン文字が白く潰れた。目地を面の赤に近い輝度に、正面のネオンを初稿の約4割にして同じカメラで再確認した。
+
+表の数値は [配信検査](../../../frontend/tools/city/yasukuni-check.ts) で得た6本のメッシュの描画三角形数と頂点属性・インデックスの合計容量差。圧縮ファイルの容量やGPU全体の消費量とは異なる。
+
+| 区画 | 詳細 | 以前 | 今回 | 増分 | 容量の増分 |
+|---|---|---:|---:|---:|---:|
+| 5 | 無 | 130,425 | 134,903 | 4,478 | 180,528 B |
+| 5 | 有 | 148,668 | 153,552 | 4,884 | 198,736 B |
+| 6 | 無 | 153,423 | 154,597 | 1,174 | 34,972 B |
+| 6 | 有 | 152,597 | 153,771 | 1,174 | 34,972 B |
