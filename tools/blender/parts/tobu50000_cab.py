@@ -5,6 +5,8 @@ See fitdata/tobu-early-face for photographs and dimensional choices.
 """
 import math
 
+import train_kit as K
+from tobu35_paint import coat
 from tobu35_form import Skin, mix, outline
 from tobu35_cab import interior, lamps, return_sheet, text, window, wiper
 
@@ -73,7 +75,7 @@ def upper(c, s, door, xs):
 
 def fascia(c, s, boxes):
     # The destination board and service indicator have separate sockets.
-    # On the 50050 a short third unit sits at the right.
+    # On b26 and e51 a shorter third unit sits at the right.
     for key, lo, hi in (('led_type', -.492, -.081), ('led_dest', -.077, .448)):
         c.slab('grille', (lo-.007, hi+.007, 3.119, 3.347), -.121, -.057)
         c.label('led', boxes[key], (lo, hi, 3.133, 3.333), -.053, steps=4)
@@ -118,6 +120,7 @@ def apron(c, s, door):
     top = loop(base)
     for key, at, d in (('silver', .47, .005), ('silver', .79, .005), ('metal', 1., .0)):
         nxt = loop([mix(u, v, at) for u, v in zip(base, inner)], d)
+        nxt[-1] = (*nxt[-1][:2], 0.)
         c.link(key, top, nxt, True, False)
         top = nxt
     # Skin the centre and the wing independently. The same x stations
@@ -160,5 +163,34 @@ def build(part, s, boxes, number, rear):
     interior(part, s)
     vertical = [(s.top_edge(s.edge), 3.34, 'silver'),
                 (WAIST, WAIST, 'silver'), (1.16, 1.16, 'silver')]
-    corner = [(x, y, y, 'silver') for x, y in base[-2:-9:-1]]
+    corner = [(x, y, y, 'metal') for x, y in base[-2:-9:-1]]
     return_sheet(part, s, xs, vertical, base[:-7], corner)
+
+
+def polish(obj, s):
+    # The large colour fields meet narrow returns. A normal averaged
+    # with those of the returns produces rays of light emanating from
+    # each corner. On the uninterrupted sheet use its exact tangent.
+    mesh = obj.data
+    uv = mesh.uv_layers.active.data
+    colours = {coat(key) for key in ('orange', 'ink', 'label', 'indigo')}
+    normals = [(0., 0., 0.)]*len(mesh.loops)
+    for face in mesh.polygons:
+        mat = mesh.materials[face.material_index].name
+        if mat == s.p+'face':
+            if tuple(uv[face.loop_start].uv) not in colours:
+                continue
+            lower, upper = -.0001, .0042
+        elif mat == s.p+'cab_glass':
+            lower, upper = -.024, .005
+        else:
+            continue
+        pts = [K.G(mesh.vertices[i].co) for i in face.vertices]
+        if any(not lower <= z-s.front(x, y) <= upper for x, y, z in pts):
+            continue
+        for i, (x, y, z) in zip(face.loop_indices, pts):
+            dx = 500*(s.front(x-.001, y)-s.front(x+.001, y))
+            dy = 500*(s.front(x, y-.001)-s.front(x, y+.001))
+            v = K.B(dx, dy, 1.).normalized()
+            normals[i] = -v if v.dot(face.normal) < 0 else v
+    mesh.normals_split_custom_set(normals)

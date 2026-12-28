@@ -120,7 +120,9 @@ def build_car(m, boxes, name, kind, z_offset, flip, number):
     count['couplers+skirt'] = tris(gear) - n
 
     merge_slots(gear, GEAR_MERGE)
-    body.build(root, m.mats)
+    shell = body.build(root, m.mats)
+    if cab:
+        cab_front.polish(shell, SHAPE)
     gear.build(root, m.mats)
     mats = {s.material.name for o in root.children for s in o.material_slots if s.material}
     print(f'TRIS {name}: {sum(count.values())} ' + ' '.join(f'{k} {v}' for k, v in count.items()) + f' (materials {len(mats)})')
