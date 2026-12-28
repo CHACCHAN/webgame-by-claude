@@ -230,8 +230,8 @@ def paint_hindwing(U, V):
     b = l * L                                           # mm from the hinge along the leading edge's line
     a = U * A.hind_across() * k                         # mm behind that line
     inset = H['tip_inset'] * np.clip((l - 0.75) / 0.25, 0, None) ** 2
-    t4 = np.clip(l / 0.4, 0, 1)
-    f = np.where(l < 0.4, 0.14 + 0.86 * t4 * t4 * (3 - 2 * t4),
+    t = np.clip(l / A.HIND_FULL_CHORD, 0, 1)
+    f = np.where(l < A.HIND_FULL_CHORD, 0.14 + 0.86 * t * t * (3 - 2 * t),
                  np.where(l < 0.7, 1.0, np.sqrt(np.clip(1 - ((l - 0.7) / 0.3) ** 2, 0, 1))))
     a_le = inset * k
     a_te = a_le + H['chord'] * f * k

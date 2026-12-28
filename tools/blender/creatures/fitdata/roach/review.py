@@ -98,7 +98,8 @@ def sheet(before, after, references=False):
         rows.insert(7, ('oblique', 'Hind leg in profile', 'oblique'))
         headings = ['BEFORE    /    3efc3496', 'AFTER    /    MODEL', 'PHOTO    /    LOCAL REVIEW ONLY']
     else:
-        rows.extend([('webgpu/back', 'On the road     /     WebGPU', ''),
+        rows.extend([('webgpu/head', 'Foreleg clearance and eye lamps     /     WebGPU', ''),
+                     ('webgpu/back', 'On the road     /     WebGPU', ''),
                      ('webgl2/road', 'Chase camera     /     WebGL 2', '')])
         headings = ['BEFORE    /    3efc3496', 'AFTER    /    MODEL']
     w, h = 1280, 720

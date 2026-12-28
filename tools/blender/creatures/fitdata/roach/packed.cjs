@@ -76,16 +76,16 @@ function widths(mesh, THREE) {
 
 // Save rigid triangles and sampled transforms for posture.py. Local files only.
 // The transform here is inverted once, then each pose is evaluated by Blender's BVH checker.
-function writePoses(directory, meshes, bones, track, THREE) {
+function writePoses(directory, meshes, bones, track, restWings, THREE) {
   const parts = {};
   const inv = Object.fromEntries(bones.map(b => [b.name, b.matrixWorld.clone().invert()]));
   const pos = new THREE.Vector3();
-  for (const mesh of [meshes.roach_legs, meshes.roach_shell]) {
+  for (const mesh of [meshes.roach_legs, meshes.roach_shell, meshes.roach_body]) {
     const { attributes: a, index: ix } = mesh.geometry;
     const names = [], indices = [];
     for (let i = 0; i < a.position.count; i++) {
       const name = mesh.skeleton.bones[a.skinIndex.getX(i)].name;
-      if (!/^(leg_.+|wing_[LR]|thorax|head)$/.test(name)) continue;
+      if (mesh === meshes.roach_body ? !/^hind_[LR]$/.test(name) : !/^(leg_.+|wing_[LR]|thorax|head)$/.test(name)) continue;
       assert.equal(a.skinWeight.getX(i), 1, name + ' must be rigid');
       mesh.getVertexPosition(i, pos).applyMatrix4(mesh.matrixWorld).applyMatrix4(inv[name]);
       const part = (parts[name] ??= { xyz: [], faces: [] });
@@ -101,7 +101,7 @@ function writePoses(directory, meshes, bones, track, THREE) {
     }
   }
   fs.mkdirSync(directory, { recursive: true });
-  fs.writeFileSync(path.join(directory, 'rig.json'), JSON.stringify({ names: bones.map(b => b.name), parts, track }));
+  fs.writeFileSync(path.join(directory, 'rig.json'), JSON.stringify({ names: bones.map(b => b.name), parts, track, restWings }));
 }
 
 // The game advances 1.6 m per cycle. Measure the pad end of each tarsus
@@ -195,6 +195,8 @@ async function load(file, tag, raw = false) {
     return { names, track };
   }
   scene.updateMatrixWorld(true);
+  const restWings = Object.fromEntries(bones.filter(b => /^(hind|wing)_[LR]$/.test(b.name))
+    .map(b => [b.name, b.matrixWorld.toArray()]));
   const shell = widths(meshes.roach_shell, THREE);
   console.log('shell widths in mm', JSON.stringify(shell));
   pose(0);
@@ -262,7 +264,7 @@ async function load(file, tag, raw = false) {
   }
   assert.equal(lifted.size, 6);
   if (process.env.ROACH_POSES)
-    writePoses(path.join(process.env.ROACH_POSES, tag), meshes, bones, track, THREE);
+    writePoses(path.join(process.env.ROACH_POSES, tag), meshes, bones, track, restWings, THREE);
   const bytes = data.length;
   const stats = { file: path.basename(file), tris, bytes, bones: names.length, seconds: animations[0].duration,
     scale, plantedDrift: stride(names, track, scale), body: body.getSize(pos).multiplyScalar(scale).toArray(), eyes: eyes.map(e => e.toArray()),

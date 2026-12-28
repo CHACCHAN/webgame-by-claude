@@ -143,11 +143,11 @@ LEGS = {
             ankle=28, femur_spines=(9, 3), tibia_rows=3, tibia_spines=3, spine_len=(0.9, 1.25)),
     2: dict(hip=(2.0, 3.75, -8.6), coxa_dir=(0.55, -0.35, -0.76), coxa=4.3, coxa_w=(1.35, 0.7), coxa_t=0.48,
             femur=6.9, femur_r=(0.47, 0.76), tibia=7.8, tibia_r=(0.31, 0.397), tarsi=[2.4, 1.05, 0.8, 0.6, 1.15],
-            tarsus_r=0.22, foot=(17.8, -20.0), heading=(0.62, -0.78), pole=(1.0, 0.35, 0.0), swing=0.42, lift=2.0,
+            tarsus_r=0.22, foot=(17.8, -20.0), heading=(0.62, -0.78), pole=(1.0, 0.26, 0.25), swing=0.42, lift=2.0,
             ankle=26, femur_spines=(4, 3), tibia_rows=4, tibia_spines=5, spine_len=(1.1, 1.6)),
     3: dict(hip=(2.3, 3.6, -12.2), coxa_dir=(0.45, -0.25, -0.86), coxa=5.3, coxa_w=(1.6, 0.75), coxa_t=0.52,
             femur=8.9, femur_r=(0.52, 0.86), tibia=11.6, tibia_r=(0.35, 0.46), tarsi=[3.9, 1.55, 1.1, 0.8, 1.75],
-            tarsus_r=0.24, foot=(12.2, -38.6), heading=(0.45, -0.9), pole=(1.0, 0.54, -1.02), swing=0.4, lift=2.2,
+            tarsus_r=0.24, foot=(12.2, -38.6), heading=(0.45, -0.9), pole=(1.0, 0.445, -1.24), swing=0.4, lift=2.2,
             ankle=24, femur_spines=(4, 3), tibia_rows=4, tibia_spines=7, spine_len=(1.31, 1.98)),
 }
 
@@ -207,13 +207,19 @@ def env_slope(x, z):
     return -math.copysign(drop * ENV_P * abs(x) ** (ENV_P - 1) / ENV_A ** ENV_P, x)
 
 
+# Start the full-width part of the fan halfway out, leaving more room
+# above the knees during the downstroke. The flight angles, hinge and
+# fully opened chord stay the same. This taper is an estimate.
+HIND_FULL_CHORD = 0.50
+
+
 def hind_planform(l):
     """a folded hind wing at l (0 base .. 1 tip): how far its leading edge has come in, and its chord (mm)"""
     H = HIND
     inset = H['tip_inset'] * max(0.0, (l - 0.75) / 0.25) ** 2
-    if l < 0.4:
+    if l < HIND_FULL_CHORD:
         # (a narrow stalk at the hinge: the wing's root, then the fan's lobe)
-        t = l / 0.4
+        t = l / HIND_FULL_CHORD
         f = 0.14 + 0.86 * t * t * (3 - 2 * t)
     elif l < 0.7:
         f = 1.0
