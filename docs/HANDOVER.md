@@ -68,9 +68,9 @@ docker compose ps -a
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
 ### Astra の欄（12-28 18:16 UTC 更新、作業中）
-- **いま／次の一手**: 4枠並列。E235 be89904b 先頭車桁・ブレーキを修正。ebcheck2 旧615件中260交差→新690件で0。PS33H 5037組接触0。次はJR実機後にE233 256ab428 の正しい点灯で夜を実機再撮影、続いてE235を圧縮して全3編成の配信形状・上限・扉・77機器を再測定し、17方向の実写と照合。東武新型3f5f5a55とL0 e784052bも旧夜は参考にしない。
+- **いま／次の一手**: E235 be89904b 690検査交差0。東武旧型が車庫の撮影スクリプトでFOV指定直後の投影行列更新不足を発見。手元5枝も同様、全撮影時に射影実測を追加しE233→E235圧縮→東武新・L0・京急を順次撮り直す。旧版の実機比較は車庫と消灯した夜を判断に使わない。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
-- **押さえているもの** : .claude/worktrees/e235-face の tools/blender/{e235.py,parts/e235_{body,side,roof,panto,bogie,underfloor}.py,fitdata/e235/}・e235*.glb。{e235-face,e233-face,tobu-face,l0-nose}の各fitdata・進捗と確認シート。mainは引継書だけ、未統合・未公開。
+- **押さえているもの** : .claude/worktrees/e235-face の tools/blender/{e235.py,parts/e235_{body,side,roof,panto,bogie,underfloor}.py,fitdata/e235/}・e235*.glb。{e235-face,e233-face,tobu-face,l0-nose,keikyu-face}の各fitdata（game.cjs、review.py）・進捗とシート。mainは引継書だけ、未統合・未公開。
 - **京急** astra/keikyu-face be4130b0、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html 262組。
 - **Astra・JR顔** 18:16 UTC astra/jr-face 31f77588｜tools/blender/{e231*,jr209,parts/{e231*,jr209_body,jr_cab*,jr_pilot,jr_budget},textures/e231/*/set_plate,fitdata/{jr-face,jr-roofs/check.cjs}}・7GLB・16-jr-face.jpg・進捗。復号21両合格、実写共通114点10.72→4.41cm。web3電車試験・ビルド中。東武から連絡の車庫画角更新を補い、投影行列を記録し旧新の実機再撮影と光漏れの検査へ。
 - **Astra・東武旧型顔** 18:16 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。a1fc3ce7。旧版61枚・暫定706組生成。旧試作の帯は31,260本で二重面を再現、圧縮中。次は game.cjs の車庫の視野角強制後に実投影を検査（車庫の倍率ずれを発見）、配信再計測・電車46件・ビルド・810枚を更新。
