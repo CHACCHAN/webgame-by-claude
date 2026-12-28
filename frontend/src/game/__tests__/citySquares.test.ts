@@ -138,6 +138,33 @@ describe.skipIf(!packed)('the squares before the stations', () => {
     expect(span(1)).toBeCloseTo(10, 1);
   });
 
+  it('shows the six lit panes through the fins, with the painted letters further out', () => {
+    const s = STATIONS.find((s) => s.name === 'east')!, { solids, tall } = tileAt(s.x, s.z);
+    const corner = new Vector3(Math.floor(s.x / TILE) * TILE, 0, Math.floor(s.z / TILE) * TILE);
+    const material = new MeshBasicMaterial();
+    const metal = new Mesh(geometryOf(solids, new Vector3()), material);
+    const room = new Mesh(geometryOf(tall, new Vector3()), material);
+    const ray = (u: number, y: number) => {
+      const [x, z] = placeOf(s, u - 13.47, 1.2);
+      const origin = new Vector3(x, 37.3 + y, z).sub(corner);
+      return new Raycaster(origin, new Vector3(s.dz, 0, -s.dx).normalize(), 0, 2)
+        .intersectObjects([room, metal], false)[0];
+    };
+    for (let i = 0; i < 6; i++) {
+      const u = 10.33 + 1.64 * i, gap = ray(u, 25.40), blade = ray(u, 25.64);
+      expect(gap.object).toBe(room);
+      expect(tall.attributes.look.array[gap.face!.a * 4 + 3]).toBe(STUFF.board);
+      expect(blade.object).toBe(metal);
+      expect(gap.distance - blade.distance).toBeCloseTo(0.436, 2);
+    }
+    const first = ray(3.17, 27.8);
+    expect(first.object).toBe(metal);
+    expect(first.distance).toBeLessThan(0.32);
+    metal.geometry.dispose();
+    room.geometry.dispose();
+    material.dispose();
+  });
+
   it('puts the green strokes of all three station letters in the lit street batch', () => {
     const s = STATIONS.find((s) => s.name === 'east')!;
     const x = Math.floor(s.x / TILE) * TILE, z = Math.floor(s.z / TILE) * TILE;

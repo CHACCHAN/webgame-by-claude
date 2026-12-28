@@ -5249,3 +5249,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - `eastStation.ts`。掲示面と開口部の脇5か所の縦材を前に出して37段分の切り口を覆い、窓3面にも上下枠を通した。建物の外端から見える面は残し、覆った面を省略。駅舎の区画の中画質は変更前比で静的三角形+4.59%、メッシュ+4.80%。6区画計は三角形621,808→630,483（中+1.40%）、717,084→725,815（最高+1.22%）。
 - `fascia-test.state`。4ファイル42試験、型、18視点の視線合格。衝突用地形・壁の辺・柱脚は一致、門の高さは2区画で差あり。街全体の速度・実GPU・新規画像は未検査。
+
+## 2026-12-28　Astra　東口の夜に見える横格子の奥の室内灯
+
+- `50d2c904` の標準ビルド成功。v3.9.0と `dist/city`、`dist/models` の内容は同一。新しい夜の入口・駅舎・中央通り・塔をゲーム内で確認。通りから照明の間隔の違いが見える。東口は上端に汎用の窓が残る。
+- [昼](https://commons.wikimedia.org/wiki/File:Shinjuku-STA_East-entrance_2023.jpg)と[夜](https://commons.wikimedia.org/wiki/File:ShinjyukuSt_EastGate_at_night_in_2008.jpg)で共通の大判広告を使い、青い文字と室内灯の範囲を推定。`eastStation.ts` に自作看板「EAST HALL」と窓6枚、`citySquares.test.ts` に室内灯と格子が前後に重なることの試験を追加。写真はGit外。上階の追加分の試験と実機画像はこれから。

@@ -43,28 +43,56 @@ const NAME = [
   ],
 ];
 
+const BLUE = paint('#34559e', STUFF.paint), BLUE_EDGE = paint('#1b2c56', STUFF.metal);
+
+// Upper sign. A word of our own in narrow blue channel letters, mounted
+// to two rails on the fins. Coordinates in the same top-down grid as NAME.
+const E = [[0, 0, 0, 96], [0, 0, 59, 0], [0, 46, 49, 46], [0, 96, 59, 96]];
+const A = [[0, 96, 32, 0], [32, 0, 64, 96], [12, 61, 52, 61]];
+const S = [
+  [60, 10, 46, 0], [46, 0, 17, 0], [17, 0, 2, 13], [2, 13, 2, 30], [2, 30, 14, 41],
+  [14, 41, 49, 52], [49, 52, 61, 64], [61, 64, 61, 82], [61, 82, 47, 96], [47, 96, 15, 96], [15, 96, 0, 85],
+];
+const T = [[0, 0, 64, 0], [32, 0, 32, 96]];
+const H = [[0, 0, 0, 96], [0, 46, 60, 46], [60, 0, 60, 96]];
+const L = [[0, 0, 0, 96], [0, 96, 58, 96]];
+const UPPER = [E, A, S, T, H, A, L, L];
+
+/** Raised strokes, with a different paint on the sides of each letter.
+ * Only the green face belongs with the lamps. The upper sign is unlit. */
 function stationName({ solids, street }: HouseOut, f: Plane) {
-  // The street batch lights STUFF.board. The body of the building does
-  // not, so only the green face of each stroke belongs with the lamps.
-  const letters = street?.tall ?? solids;
-  const scale = 1.56 / 100;
-  NAME.forEach((letter, i) => {
-    for (const [ax, ay, bx, by, w = 9.1] of letter) {
+  const write = (letter: number[][], x: number, y: number, upper: boolean) => {
+    const scale = upper ? 0.0196 : 0.0156, front = upper ? solids : street?.tall ?? solids;
+    const p = (u: number, v: number, d: number) => f.p(x + u * scale, y - v * scale, d);
+    for (const [ax, ay, bx, by, w = upper ? 7.2 : 9.1] of letter) {
       const l = Math.hypot(bx - ax, by - ay);
       const dx = w * (bx - ax) / (2 * l), dy = w * (by - ay) / (2 * l);
-      const p = (x: number, y: number, d: number) => f.p(15.68 + (i - 1) * 1.96 + (x - 50) * scale, 8.58 + (50 - y) * scale, d);
       const points = (d: number) => [
         p(ax - dx - dy, ay - dy + dx, d), p(bx + dx - dy, by + dy + dx, d),
         p(bx + dx + dy, by + dy - dx, d), p(ax - dx + dy, ay - dy - dx, d),
       ];
-      const a = points(0.26), b = points(0.49);
-      letters.quad(b[0], b[1], b[2], b[3], GREEN);
+      const a = points(upper ? 0.78 : 0.26), b = points(upper ? 0.945 : 0.49);
+      front.quad(b[0], b[1], b[2], b[3], upper ? BLUE : GREEN);
       for (let j = 0; j < 4; j++) {
         const k = (j + 1) % 4;
-        solids.quad(a[j], a[k], b[k], b[j], EDGE);
+        solids.quad(a[j], a[k], b[k], b[j], upper ? BLUE_EDGE : EDGE);
       }
     }
-  });
+  };
+  NAME.forEach((letter, i) => write(letter, 14.9 + (i - 1) * 1.96, 9.36, false));
+  for (const y of [27.065, 28.49]) f.box(solids, 2.99, 16.9, y - 0.04, y + 0.04, 0.64, 0.78, MULLION);
+  UPPER.forEach((letter, i) => write(letter, 3.17 + 0.0196 * (84 * i + (i >= 4 ? 37 : 0)), 28.82, true));
+}
+
+// One room behind the continuous slats. Its brightest strip is visible only through the gaps in the metal.
+function upperWindows({ solids, street }: HouseOut, f: Plane) {
+  const panes = street?.tall ?? solids;
+  const tints = ['#cbcdca', '#efe9da', '#fff9ef', '#adbcbd', '#7f898f', '#828e96'];
+  for (let i = 0; i < tints.length; i++) {
+    const u = 9.51 + 1.64 * i;
+    f.box(solids, u, u + 1.64, 24.2, 26.63, 0.18, 0.214, GLASS, 8);
+    f.box(panes, u + 0.046, u + 1.594, 25.11, 26.36, 0.215, 0.225, paint(tints[i], STUFF.board), 8);
+  }
 }
 
 /** Test the length, height, bearing and position on the measured wall,
@@ -98,6 +126,7 @@ export function eastFacade(out: HouseOut, f: Plane, h: number): boolean {
     const y = 10.70 + k * 3.35;
     f.box(solids, 0.13, right - 0.14, y, y + 1.75, 0.145, 0.18, RECESS, 8);
   }
+  upperWindows(out, f);
   band(24.37, 24.18, 8.03, 2.56, 6);
   band(27.35, 28.12, 5.05, 1.83, 4);
   // At either end of the building the blades have exposed ends. On

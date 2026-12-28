@@ -438,6 +438,19 @@ also checks the ground data used by the wheels and the ground triangles
 used by the body. The station lettering and stair lights must go in the
 street batch, which draws a luminous `STUFF.board` at night.
 
+The painted upper sign and the light behind the slats are separate. In the
+daylight photo the letters span roughly 3.1 to 16.8 m from the left and
+26.8 to 28.9 m in height. The game spells EAST HALL in original raised
+letters held by a pair of rails. In the [night view from 2008](https://commons.wikimedia.org/wiki/File:ShinjyukuSt_EastGate_at_night_in_2008.jpg)
+there is a bright room behind the fins. On a 640 px wide crop from 40%
+to 97% across that frame the poster corners (198,178), (381,164),
+(386,352), (200,362) give a second mapping. If the poster is the same size,
+the visible light around (179,89) to (355,98) falls between heights
+25 and 26.4 m. The six panes and their different brightnesses are
+estimates for this effect, with the visible portion set by the actual
+openings between the blades. The name 新宿駅 below the poster is green
+in both photographs.
+
 The photograph also shows a pink directory in four columns behind the stair.
 The numbers and names on ours come from sixteen of the game's tenant cards,
 sorted by the floor printed on each. In the forecourt the colour changes
