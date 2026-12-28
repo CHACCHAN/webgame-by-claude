@@ -380,11 +380,31 @@ function profile(series, car, id) {
   const folds = [], latches = [];
   const rims = [], brace = [], lids = [], bars = [], lining = [];
   let scan;
-  const shoulder = [[], []], returns = [];
+  const shoulder = [[], []], returns = [], mounts = [], body = [], aerials = [];
   return {
     centre,
     surface(positions, indices, mat, colour) {
       if (series === '80000' && mat === 'tmr_ac') punchedFinish(positions, indices, colour, fans);
+      if (series === '90000' && car !== 1) {
+        if (mat === 't9_roof') body.push([positions, indices]);
+        if (mat === 'tmr_ac') {
+          // Inspect the encoded colour *after* occlusion and compression.
+          // The same aluminium material is neutral on the white caps.
+          for (let i=0; i<positions.length; i+=3) {
+            const x=positions[i], y=positions[i+1], z=positions[i+2];
+            if (Math.abs(x) < .056 && y > 3.86 && z > 3) {
+              const [r,g,b] = colour.getElement(i/3, []);
+              assert(r < g*.26 && g < b*.68 && b > .10, id+' blue aerial');
+              aerials.push([x,y,z]);
+            }
+            if (Math.abs(z-5.27) < .10 && Math.abs(Math.abs(x)-.73) < .10 && y > 3.55 && y < 3.61) {
+              const [r,g,b] = colour.getElement(i/3, []);
+              assert(Math.max(r,g,b)-Math.min(r,g,b) < .012, id+' mounting ring tint');
+              mounts.push([x,y,z]);
+            }
+          }
+        }
+      }
       scan ??= roofScan({
         radius: { 50000: .387, 90000: .604 }[series],
         centres: fans, along: 'tu_light', across: series === '90000' ? 'tu_body' : 'tg_dark',
@@ -439,8 +459,8 @@ function profile(series, car, id) {
       if (series === '80000' && Math.abs(z) < 8.5 && (mat === 't8_side' || mat === 't8_roof'))
         shoulder[Number(x > 0)].push([Math.abs(x),y,mat]);
       if (car === 1 || z < 3) return;
-      const tip = series === '80000' ? Math.abs(x) < .003 : Math.abs(Math.abs(x)-.048) < .003;
-      if (tip && Math.abs(y-(series === '80000' ? 3.915 : 4.000)) < .003)
+      // Rounded tips have their foremost and aftmost points at x=0.
+      if (Math.abs(x) < .003 && Math.abs(y-(series === '80000' ? 3.915 : 4.000)) < .003)
         tips.push(z);
       if (series === '90000' && Math.abs(z-5.27) < .03 && Math.abs(Math.abs(x)-.73) < .03 && y > 3.91)
         caps.add(Math.sign(x));
@@ -570,6 +590,31 @@ function profile(series, car, id) {
       if (series === '90000') {
         checkMesh90000(fans[0], brace, label);
         assert.equal(caps.size, car === 0 ? 2 : 0, label + ' white caps');
+        for (const post of posts) for (const side of [-1, 1]) {
+          assert(aerials.some(([x,y,z]) => Math.hypot(x-side*.048,y-3.917,z-post) < .003),
+            label+' tapered post '+[post,side]);
+        }
+        if (car === 0) {
+          // Bed each entire flange into the actual roof mesh. A constant
+          // depth from its centre can leave the outboard edge in the air.
+          const ring = new Set();
+          for (const [x,y,z] of mounts) {
+            assert(Math.abs(Math.hypot(Math.abs(x)-.73,z-5.27)-.095) < .002, label+' mounting radius');
+            let top = -Infinity;
+            for (const [pts,ix] of body) for (let i=0; i<ix.length; i+=3) {
+              const a=3*ix[i], b=3*ix[i+1], c=3*ix[i+2];
+              const dx=pts[b]-pts[a], dz=pts[b+2]-pts[a+2], ex=pts[c]-pts[a], ez=pts[c+2]-pts[a+2];
+              const det=dx*ez-dz*ex;
+              if (Math.abs(det)<1e-9) continue;
+              const u=((x-pts[a])*ez-(z-pts[a+2])*ex)/det, v=((z-pts[a+2])*dx-(x-pts[a])*dz)/det;
+              if (u>=-1e-5 && v>=-1e-5 && u+v<=1.00001)
+                top=Math.max(top,(1-u-v)*pts[a+1]+u*pts[b+1]+v*pts[c+1]);
+            }
+            assert(top-y>.003 && top-y<.037, label+' flange depth '+[x,top-y,z]);
+            ring.add([x,z].join(','));
+          }
+          assert.equal(ring.size,40,label+' mounting points');
+        }
         // Two rises per bar. At each bend, vertices on the transverse
         // diameter of the tube remain at the centreline height.
         for (const x of [-.83, -.55, .55, .83]) for (const end of [-1, 1]) {

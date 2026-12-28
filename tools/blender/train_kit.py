@@ -541,6 +541,9 @@ def finalize_train(roots, rays=14):
         panel = src.faces.layers.float.get('panel_ao')
         if panel is not None:
             finish = ao_bm.faces.layers.float.new('panel_ao')
+        paint = src.faces.layers.int.get('panel_rgb')
+        if paint is not None:
+            tint = ao_bm.faces.layers.int.new('panel_rgb')
         for dst, want_em in ((em_bm, True), (ao_bm, False)):
             duv = dst.loops.layers.uv.new('UVMap')
             vmap = {}
@@ -563,6 +566,8 @@ def finalize_train(roots, rays=14):
                 nf.smooth = f.smooth
                 if panel is not None and not want_em:
                     nf[finish] = f[panel]
+                if paint is not None and not want_em:
+                    nf[tint] = f[paint]
                 if suv is not None:
                     for l0, l1 in zip(f.loops, nf.loops):
                         l1[duv].uv = l0[suv].uv
@@ -669,6 +674,17 @@ def _write_train_ao(me, cols):
         panel.data.foreach_get('value', shade)
         me.polygons.foreach_get('loop_total', counts)
         cols[:, :3] *= 1-np.repeat(shade, counts)[:, None]
+    # Small painted fittings share the surrounding material. Three
+    # linear factors, 8 bits each. Zero leaves the face untouched.
+    paint = me.attributes.get('panel_rgb')
+    if paint is not None:
+        rgb = np.empty(len(me.polygons), np.int32)
+        counts = np.empty(len(me.polygons), np.int32)
+        paint.data.foreach_get('value', rgb)
+        me.polygons.foreach_get('loop_total', counts)
+        rgb[rgb == 0] = 0xffffff
+        factor = ((rgb[:, None] >> [16, 8, 0]) & 255).astype(np.float32) / 255
+        cols[:, :3] *= np.repeat(factor, counts, axis=0)
     attr = me.color_attributes.get('Col') or me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
     attr.data.foreach_set('color', cols.ravel())
     me.color_attributes.active_color = attr

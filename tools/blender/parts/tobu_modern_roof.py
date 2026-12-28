@@ -309,17 +309,31 @@ def _central_ac(mm, style):
         D.ribbon(mm, AC, y, middle, start, length, 0)
 
 
-def _aerial_80000(mm, h, z):
-    """Rounded stem and a swept cap, seen from both sides of 81505.
-    The two silhouettes constrain the width of the stem much better than
-    the plan of the tip. Estimated taper and roll at the edges.
+def _aerial(mm, h, z, raised):
+    """Rounded stem and swept cap. 81505 has a shorter arm. 91003 and
+    90001 show blue stems with a raised mount and rounded shoulders.
+    Taper, tip section and the colour in neutral light are estimates.
     """
-    prior = None
-    for y, w, r, length in [
+    if raised:
+        layers = mm.bm.faces.layers.int
+        tint = layers.get('panel_rgb') or layers.new('panel_rgb')
+
+    def surface(points, smooth):
+        face = mm.face(points, AC if raised else METAL, smooth=smooth)
+        if raised:
+            face[tint] = 0x11538a
+
+    sections = [
+        (.018, .051, .064, 0), (.212, .048, .056, 0), (.230, .048, .055, .074),
+        (.244, .048, .055, .279), (.251, .048, .055, .295),
+        (.285, .047, .053, .295), (.295, .037, .041, .274),
+    ] if raised else [
         (.018, .052, .050, 0), (.214, .047, .044, 0), (.230, .047, .044, .059),
         (.243, .047, .044, .243), (.250, .047, .044, .260),
         (.282, .047, .044, .260), (.295, .036, .031, .247),
-    ]:
+    ]
+    prior = None
+    for y, w, r, length in sections:
         # Clockwise in the x,z plane from the front. Carry the forward
         # semicircle up from the shaft and stretch only the rear half.
         outline = [(w*math.sin(i*math.pi/6), r*math.cos(i*math.pi/6)) for i in range(12)]
@@ -330,9 +344,9 @@ def _aerial_80000(mm, h, z):
         row = [mm.v((x, h+y, z+u)) for x, u in outline]
         if prior:
             for i in range(len(row)):
-                mm.face([prior[i-1], prior[i], row[i], row[i-1]], METAL, smooth=True)
+                surface([prior[i-1], prior[i], row[i], row[i-1]], True)
         prior = row
-    mm.face(prior, METAL)
+    surface(prior, False)
 
 
 def _radio_post(mm, z, raised=False):
@@ -349,26 +363,19 @@ def _radio_post(mm, z, raised=False):
     for s in (-1, 1):
         for d in (-.069, .069):
             RN.cyl(mm, AC, (s*.068, h+.024, z+d), (s*.068, h+.034, z+d), .010, seg=6, caps=(False, True))
-    if not raised:
-        _aerial_80000(mm, h, z)
-        return
-    # Taper and bevel of the 90000 cap are visible in the head-on view.
-    section = [(.064, .018), (.055, .277), (.041, .295), (-.274, .295),
-               (-.295, .286), (-.295, .244), (-.073, .233), (-.057, .219), (-.063, .018)]
-    lines = [[(x, h+y, z+d) for d, y in section] for x in (-.048, .048)]
-    for line in lines:
-        mm.face([mm.v(p) for p in line], METAL, ref=(0, h+.15, z))
-    for i in range(len(section)-1):
-        ref = (0, h+.267, z-.151) if 2 <= i <= 5 else (0, h+.15, z)
-        D.strip(mm, METAL, lines[0][i:i+2], lines[1][i:i+2], ref)
+    _aerial(mm, h, z, raised)
 
 
 def _white_cap(mm, x, z):
     """Near-white housings outboard of the posts, 91003. Six bolts estimated."""
     h = roof_y(x)
-    RN.lathe(mm, AC, (x, h-.008, z), (0, 1, 0),
-             [(.095, 0), (.095, .031), (.062, .031), (.057, .299),
-              (.054, .311), (.047, .317), (.023, .321), (0, .322)], seg=20, cap0=False)
+    # The two sightings constrain the tip separately from the mounting
+    # surface. Extend the base past the lower side of the curved skin.
+    bottom = min(roof_y(x-.095), roof_y(x+.095)) - .006
+    top = 3.934
+    RN.lathe(mm, AC, (x, 0, z), (0, 1, 0),
+             [(.095, bottom), (.095, h+.023), (.062, h+.023), (.057, top-.023),
+              (.054, top-.011), (.047, top-.005), (.023, top-.001), (0, top)], seg=20, cap0=False)
     for i in range(6):
         a = i*math.pi/3
         u, v = x+.078*math.sin(a), z+.078*math.cos(a)

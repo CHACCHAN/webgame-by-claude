@@ -33,10 +33,10 @@ import showcase as S
 import train_kit as K
 
 # The comparison skips the exporter's full occlusion bake. Supply
-# the shadow of the folded seams and the finish of the 80000 webs.
+# the folded seams, the finish of the 80000 webs and the 90000 aerial paint.
 # Pre-wiring the production materials would skip their normal maps.
 for mesh in bpy.data.meshes:
-    if 'crease_ao' in mesh.attributes or 'panel_ao' in mesh.attributes:
+    if any(key in mesh.attributes for key in ('crease_ao', 'panel_ao', 'panel_rgb')):
         K._write_train_ao(mesh, np.ones((len(mesh.loops), 4), np.float32))
         for material in mesh.materials:
             if material.name.endswith('_ac'):

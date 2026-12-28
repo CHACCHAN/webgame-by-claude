@@ -82,8 +82,16 @@ def ring(amp=1.0):
     return right + list(reversed(half[:-1]))
 
 
+def crossfall(x, y):
+    """91003, the line hiding the aerial bases. See tangent90000.cjs.
+    The independent fits give .053 and .057. Leave the crown, rain
+    gutter and all the light seats stationary. y is after form_roof.
+    """
+    return y - .055 * (x / 1.215) ** 2 * K.smoothstep(3.42, ROOF, y)
+
+
 def roof_half():
-    return [(x, T50.skin_height(y, ROOF)) for x, y, _nx, _ny in half_profile(1.0)]
+    return [(x, crossfall(x, T50.skin_height(y, ROOF))) for x, y, _nx, _ny in half_profile(1.0)]
 
 
 def face_z(x, y):
@@ -528,6 +536,9 @@ def add_materials(m, tex_dir):
 def build(part, kind):
     Body(kind).build(part)
     T50.form_roof(part, ROOF, (CAB_JOIN, CAB_ROOF) if kind == 'cab' else None)
+    for v in part.bm.verts:
+        if v.co.z > 3.42:
+            v.co.z = crossfall(v.co.x, v.co.z)
 
 
 def _on_face(x, y, lift):
