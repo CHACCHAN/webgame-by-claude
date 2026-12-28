@@ -67,12 +67,12 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 01:25 UTC 更新）
+### Astra の欄（12-28 01:29 UTC 更新）
 - **担当**: Astra、main v3.9.0（3efc3496）。Opus欄は統合前。既存devcontainer.json差分を保持。枝はastra/tobu-roofs（起点fcba702b）・astra/jr-roofs（428e5313）、各.claude/worktrees/の同名末尾。モデルは絵の承認待ち、mainには入れない。
 - **両枝**: tools/blender/{parts/roof_sheet.py,fitdata/roofs/}と各枝のdocs/PROGRESS.md。写真とログはmainの.devcontainer/data/review/{tobu,jr-roofs}/（Git外）。
 - **東武**: tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}・frontend/public/models/trains/tobu*.glb・docs/visuals/trains/09-tobu-roofs.jpg。
 - **環境**: prepare=0、db/api/web healthy、health直・プロキシ・タイトル200・DB ok・3.9.0。Blender5.2.3、Playwrightで90000。SwiftShader WebGL 2、実GPU未確認。
-- **今回のみ**: WSL 7895 MiBで/tmp/tobu-gate.sh（tools/gate/run.sh一時コピー）共通1枠。CPU 3000＋余白1300 MiB。事前ビルドの撮影はTOBU_STILL=3、上限3400＋余白1200、4コア・swapなし（tobu/measure-3400.yml）。空き4546では中画質静止画を4（上限3200＋余白1200、measure-3200.yml）にする。各検証用readonly.ymlをComposeに追加、mainをro、作業枝・検証フォルダをrw。
+- **今回のみ**: WSL 7895 MiBで/tmp/tobu-gate.sh（tools/gate/run.sh一時コピー）共通1枠。CPU 3000＋余白1300 MiB。事前ビルドの撮影はTOBU_STILL=3、上限3400＋余白1200、4コア・swapなし（tobu/measure-3400.yml）。空き4546では撮影を4（上限3200＋余白1200、measure-3200.yml）にする。各検証用readonly.ymlをComposeに追加、mainをro、作業枝・検証フォルダをrw。
 - **最高画質**: ultra-test.stateの開発サーバーは上限3600 MiBに達して停止。事前ビルド・4コア同上限は成功（3dee98c3/に4標準編成16枚、影4096、1920×1080、1980秒、ピーク2983 MiB、WSL空き最小2283 MiB、OOM増分0）。
 - **造形**: 31607の肩・リブ、51001の開口・横桟・換気、83505の端幅2786 mmと936長穴、90000の資料27頁の23 cmの蓋・格子20×35 mm。装置中心は写真推定との差3.1／2.1／1.3／1.2 cm以内。80000の肩は片方の資料より約3.6 cm高い。
 - **東武の検査**: 97a582cc、7編成21両計1,178,787三角形・22,344,760 B（各1.478／1.410倍未満）。屋根外差1.857 mm以下、継ぎ目114本、留め具522個、ルーバー504枚。電車46件合格。floor-bake.stateピーク2608 MiB。80000の切り口はhalf-bake.state。
@@ -85,8 +85,8 @@ docker compose ps -a
 - **新宿**: オーナー12-28追加、v3.9.0（9da1f9f1）からastra/shinjuku、.claude/worktrees/shinjuku。frontend/tools/city-look.cjs、docs/realism/views/・docs/PROGRESS.md、検証は.devcontainer/data/review/shinjuku/。
 - **新宿の検査**: f8529c76でclock固定とSwiftShaderを試作。entrances.jsonに東口広場と歌舞伎町の13視点。資料はreview/shinjuku/{ichi,sakura,central,higashi,azn}.jpg（画素は使用しない）。
 - **新宿の造形**: frontend/src/game/{city/{landmarks.ts,Visions.ts,entrances.ts,entranceSigns.ts},__tests__/cityLandmarks.test.ts}・frontend/tools/city/{drive,view-rays}.ts・docs/SHINJUKU.md・docs/visuals/city/。一番街・さくら通り・セントラルロード・東通りの4箇所。柱間と衝突を保ち現行atlasから文字を取る。
-- **新宿初稿**: 53e8b550。stock-pilot中WebGL 2で夜の一番街は正面に映る。東口(-809,881)は遮蔽、構造物・車両を判別して移動。
-- **次の一手**: cityLandmarks.testで鋼材と文字を光線で検査。drive.tsは現行でmarksなし、手配置の柱も走行対象に加える。view-rays.tsで東口の遮蔽を確認。
+- **新宿初稿**: 53e8b550・188f695a。stock-pilot中WebGL 2で夜明けと夜の一番街は正面。最大3116、WSL空き最小1758 MiB。東口(-809,881)は1.4m先の壁、x=-817へ。precheck.stateで新宿21件（鋼材と名板を光線確認）とtsc合格。drive.tsにも門柱反映、走行未。
+- **次の一手**: 97a582ccの30000・50000・90000最高画質tobu-high（上限3200、4コア）。新宿は東口の壁と現状の見え方の調査。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
