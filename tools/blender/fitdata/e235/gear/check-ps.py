@@ -104,5 +104,31 @@ def clearance():
     assert not failed, failed
 
 
+def compare_prior(path):
+    """Require exact equality across the extraction of the common arms.
+    Use e0cc94e0:tools/blender/parts/e235_panto.py as the input.
+    """
+    from importlib.util import module_from_spec, spec_from_file_location
+    spec = spec_from_file_location('old_ps33h',path)
+    old = module_from_spec(spec)
+    spec.loader.exec_module(old)
+
+    def signature(module,y):
+        part, groups = K.Part('trial'), {}
+        n = module.pantograph(part,*RF.PANTOGRAPH,height=y,groups=groups)
+        part.bm.verts.index_update()
+        xyz = [tuple(v.co) for v in part.bm.verts]
+        faces = [(part.slots[f.material_index],f.smooth,tuple(v.index for v in f.verts)) for f in part.bm.faces]
+        part.bm.free()
+        return n,groups,xyz,faces
+
+    for y in (P.FOLDED,4.5117,4.91,P.WORK,5.65):
+        trial = signature(P,y)
+        assert signature(old,y) == trial
+        print('PS33H identical',y,len(trial[2]),'vertices',len(trial[3]),'faces')
+
+
+if '--prior' in sys.argv:
+    compare_prior(sys.argv[sys.argv.index('--prior')+1])
 linkage()
 clearance()

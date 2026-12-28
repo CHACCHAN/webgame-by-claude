@@ -5,9 +5,8 @@ The two tubular frames nest side by side on an offset knee pin.
 In service only the 5.00 m setting is exported. Other settings are a
 construction check. The auxiliary linkage is inferred from g03/g05.
 """
-import math
-
 import roof_n1000 as R
+from jr_single_arm import Assembly, linkage, solve
 
 FRAME, BRIGHT = R.METAL, R.AC
 PORCELAIN, CARBON = R.INSUL, R.DARK
@@ -23,43 +22,15 @@ PITCH = .2416
 def pivots(height):
     """Circle intersection on the car-end side. The shoe moves ~9 mm
     longitudinally from the inferred stowage stop to its working line."""
-    if not FOLDED <= height <= 5.65:
-        raise ValueError(height)
-    dx = .25865 + .00885 * min(1., (height-FOLDED)/.70)
-    dy = height - HEAD - SHAFT
-    d = math.hypot(dx, dy)
-    along = .5*(d*d + LOWER**2 - UPPER**2)/d
-    rise = math.sqrt(LOWER**2-along**2)
-    return (dx*along-dy*rise)/d, SHAFT+(dy*along+dx*rise)/d, dx, height-HEAD
+    return solve(height, SHAFT, LOWER, UPPER, HEAD, FOLDED, .25865, .00885, .70)
 
 
 def pantograph(part, zc, knee=-1, height=WORK, groups=None):
     """Append the complete assembly to a train_kit.Part in car coordinates."""
-    # The photo looks across the train with the car centre to the
-    # right. For this -z end, the near side of g05 is the -x side.
-    # Build using positive offsets towards the viewer, then orient only
-    # this assembly without disturbing the roof already in this Part.
-    if knee not in (-1, 1):
-        raise ValueError(knee)
-    mm = R._Mesh(part)
-    v0, f0 = len(mm.bm.verts), len(mm.bm.faces)
-    ku, ky, hu, hy = pivots(height)
-
-    def group(name):
-        if groups is not None:
-            groups[name] = len(mm.bm.faces)
-
-    def z(u):
-        return zc-knee*u
-
-    def plate(mat, x, y, u, w, h, d):
-        R.box(mm, mat, x-w/2, x+w/2, y-h/2, y+h/2, z(u)-d/2, z(u)+d/2)
-
-    def pin(mat, x0, x1, y, u, r, seg=10):
-        R.cyl(mm, mat, (x0, y, z(u)), (x1, y, z(u)), r, seg=seg)
-
-    def rod(mat, x, y, u, y1, u1, r, seg=8):
-        R.cyl(mm, mat, (x, y, z(u)), (x, y1, z(u1)), r, seg=seg, caps=(False, False))
+    assembly = Assembly(part, zc, knee, groups)
+    mm, group, z, plate = assembly.mm, assembly.group, assembly.z, assembly.plate
+    joints = pivots(height)
+    hu, pin = joints[2], assembly.pin
 
     group('plinths')
     for side in (-1, 1):
@@ -126,57 +97,7 @@ def pantograph(part, zc, knee=-1, height=WORK, groups=None):
            .010, seg=6)
     plate(BRIGHT, .465, 3.643, -1.519, .041, .076, .061)
 
-    group('shaft')
-    pin(FRAME, -.362, .362, SHAFT, 0, .031)
-    pin(BRIGHT, .009, .098, SHAFT, 0, .047)
-    pin(FRAME, .129, .191, SHAFT, 0, .042)
-    for side in (-1,1):
-        pin(FRAME, side*.351, side*.367, SHAFT, 0, .036, seg=6)
-
-    group('lower')
-    rod(FRAME, .052, SHAFT, 0, ky, ku, .0255, 12)
-    rod(BRIGHT, .052, SHAFT, 0, SHAFT+.15*(ky-SHAFT), .15*ku, .031, 10)
-
-    group('knee')
-    pin(FRAME, -.125, .178, ky, ku, .032)
-    pin(BRIGHT, .004, .096, ky, ku, .041)
-    pin(BRIGHT, -.092, -.014, ky, ku, .038)
-    for side in (-1, 1):
-        x = .190 if side == 1 else -.134
-        pin(FRAME, x, x+.016*side, ky, ku, .021, seg=6)
-    pin(BRIGHT, .165, .199, ky, ku, .029)
-
-    group('upper')
-    rod(BRIGHT, -.052, ky, ku, hy, hu, .0195, 12)
-    rod(FRAME, -.052, ky, ku, ky+.068*(hy-ky), ku+.068*(hu-ku), .024, 10)
-
-    group('knee cranks')
-    # The two lower pivots sit on the near side of the knee. They stay
-    # displaced by the same vector from their matching ends at the frame
-    # and head, which keeps each tie-rod at its original length.
-    for x, offset, drop in ((.180, -.093, .083), (.225, .054, .009)):
-        R.beam(mm, FRAME, (x,ky,z(ku)), (x,ky-drop,z(ku+offset)), .021, .021)
-        pin(FRAME, x-.016, x+.016, ky-drop, ku+offset, .018)
-    pin(FRAME, .175, .238, ky, ku, .022)
-    pin(FRAME, .164, .203, SHAFT-.083, -.093, .018)
-    R.beam(mm, FRAME, (.18,SHAFT,z(0)), (.18,SHAFT-.083,z(-.093)), .021, .023)
-
-    group('drawbar')
-    rod(FRAME, .180, SHAFT-.083, -.093, ky-.083, ku-.093, .0095)
-    group('balance')
-    rod(BRIGHT, .225, ky-.009, ku+.054, hy-.009, hu+.054, .007)
-
-    group('carrier')
-    pin(FRAME, -.414, .414, hy, hu, .024)
-    pin(BRIGHT, -.103, .002, hy, hu, .035)
-    R.beam(mm, FRAME, (.225,hy,z(hu)), (.225,hy-.009,z(hu+.054)), .018, .019)
-    pin(FRAME, .204, .246, hy-.009, hu+.054, .016)
-    for x in (-.394,.394):
-        pin(BRIGHT, x-.018, x+.018, hy, hu, .031)
-        plate(FRAME, x, hy+.009, hu, .049, .024, .30)
-        for s in (-1,1):
-            plate(FRAME, x, hy+.032, hu+s*.5*PITCH, .061, .039, .080)
-            plate(CARBON, x, hy+.052, hu+s*.5*PITCH, .078, .013, .072)
+    linkage(assembly, joints, SHAFT, PITCH, FRAME, BRIGHT, CARBON, BRIGHT)
 
     group('shoes')
     for s in (-1,1):
@@ -200,9 +121,4 @@ def pantograph(part, zc, knee=-1, height=WORK, groups=None):
             R.tube(mm, FRAME, [(side*x,height-y,z(u)) for x,y in
                 ((.738,.042),(.806,.052),(.896,.069),(.954,.091),(.992,.132),
                  (1.023,.205),(1.073,.338))], .0115, seg=7)
-    if knee < 0:
-        for v in list(mm.bm.verts)[v0:]:
-            v.co.x = -v.co.x
-        for face in list(mm.bm.faces)[f0:]:
-            face.normal_flip()
-    return mm.tris
+    return assembly.finish()
