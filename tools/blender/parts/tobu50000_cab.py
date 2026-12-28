@@ -178,7 +178,8 @@ def polish(obj, s):
     for face in mesh.polygons:
         mat = mesh.materials[face.material_index].name
         if mat == s.p+'face':
-            if tuple(uv[face.loop_start].uv) not in colours:
+            u, v = uv[face.loop_start].uv
+            if (u, v*.5) not in colours:
                 continue
             lower, upper = -.0001, .0042
         elif mat == s.p+'cab_glass':

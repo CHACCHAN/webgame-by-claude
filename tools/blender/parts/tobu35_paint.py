@@ -71,7 +71,8 @@ def label(x0, y0, x1, y1):
 
 def side_uv(z, y, cab):
     a, b, lo, hi = EXTENT
-    return ((z-a)/(b-a), ((y-lo)/(hi-lo)+(0. if cab else 1.))*.5)
+    v = (y-lo)/(hi-lo)
+    return ((z-a)/(b-a), v if cab is None else (v+(0. if cab else 1.))*.5)
 
 
 def panel(shape, cab):
@@ -131,15 +132,17 @@ def maps(m, shape, directory):
     glass.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .385 if shape.old else .59
     glass.surface_render_method = 'BLENDED'
     glass.use_backface_culling = True
-    cab, mid = panel(shape, True), panel(shape, False)
-    for field in ('rgb', 'metal', 'rough'):
-        setattr(cab, field, np.concatenate([getattr(side, field) for side in (cab, mid)]))
-    cab.h *= 2
-    del mid
+    cab = panel(shape, True)
+    if shape.old:
+        mid = panel(shape, False)
+        for field in ('rgb', 'metal', 'rough'):
+            setattr(cab, field, np.concatenate([getattr(side, field) for side in (cab, mid)]))
+        cab.h *= 2
+        del mid
     img, mr = cab.image(p+'side', os.path.join(directory, 'side.png'))
     del cab
     m.mats[p+'side'] = BD.textured_material(p+'side', img, mr)
-    cv = T30.Canvas((0., 1., 0., 1.), 1024, 1024)
+    cv = T30.Canvas((0., 1., 0., 1.), 1024, 1024 if shape.old else 512)
     for i, (colour, rough, metal) in enumerate(COATS.values()):
         x, y = i % 8*64, i//8*64
         sl = np.s_[y:y+64, x:x+64]
@@ -151,7 +154,7 @@ def maps(m, shape, directory):
     cv.metal[256:512, :512] = .25
     # Uneven silver above the coupler. Short mottling close to the rails,
     # narrower streaks where rain crosses the cab and its service hatch.
-    for key, width, start, amp in [('pilot', 512, 0, .096 if shape.old else .068), ('enamel', 1024, 512, .033 if shape.old else .0)]:
+    for key, width, start, amp in [('pilot', 512, 0, .096 if shape.old else .048), ('enamel', 1024, 512, .033 if shape.old else .0)]:
         if not amp:
             continue
         colour, rough, metal = COATS[key]

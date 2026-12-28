@@ -100,3 +100,59 @@ node "$Q/check.cjs" "$BASE/$P" public/models/trains "$STOCK/$P" "$R/decoded"
   各編成両側8,944,288本の範囲で奥抜け0。風防と貫通扉のガラスは13.93〜15.52 mm。
   形を求めた186点のRMSは2.62 cm、別視点94点は1.54 cm。前照灯と尾灯は計24点で4.06→1.27 cm。
   最大はa21の向かって左端の排障器下端11.94 cm。広角写真で、実車の形とレンズ収差の寄与は未分離。
+
+## 写真と同じカメラでの比較
+
+`R` はこの作業用ツリーの `.devcontainer/data/review` の絶対パス。写真・撮影元のHTML・
+それらを含むシートや確認ページはここだけに保存する。画像のない別環境では
+`ref/list.json` の各Commonsページで出典と条件を確認してから、元画像を
+`$R/ref/<記号>.jpg` として用意する。元写真は機器の位置・形・仕上げを読むために使用。
+車体や表示の画素、法線、部品の形は自作コードから生成した。
+
+`models` サービスの `frontend` から、1回に1編成ずつ描画。時間がかかる場合は
+`--shots` の列を分割できる。旧版を作るときは `--src "$BASE/tools/blender"` を足し、
+出力先を `$R/before/3` などとする。カメラ・解像度・照明は新旧共通。
+写っているのが編成の反対側のときはカメラを後尾へ回す。車両のどちら側が
+先頭かはモデルの既存車号に合わせた。a21 は停車中の尾灯を点灯している。
+
+```sh
+blender -t 4 -b --factory-startup --python-exit-code 1 -P "$Q/render.py" -- \
+  --series 3 --variant tojo --size 1280x720 --samples 12 --dir "$R/after/3" \
+  --shots head,a47,a46,a21,a35,sa35,screen,hatch,blade,lamp,lower,crew,step,windows,jumper,gap,rear,front34
+```
+
+|出力先末尾|series|variant|shots|
+|---|---|---|---|
+|3|3|tojo|`head,a47,a46,a21,a35,sa35,screen,hatch,blade,lamp,lower,crew,step,windows,jumper,gap,rear,front34`|
+|3i|3|isesaki|`a18,a08,lower,lamp,rear,front34,head`|
+|5|5|tojo|`head,b26,b32,b21,sb26,screen,hatch,blade,lamp,lower,crew,step,windows,jumper,gap,rear,front34`|
+|5i|5|isesaki|`e51,e52,e42,se52,lower,lamp,rear,head,front34`|
+|5t|5|tj|`t35,t25,t33,st35,head,windows,lower,lamp,front34,rear`|
+
+## 実機比較の再現
+
+起点と現行の各 `frontend` で `bun run build`。DBやAPIを起動せず、各ビルドの場所で
+`API_PROXY=http://127.0.0.1:9 bun run preview --host 127.0.0.1 --port 4173 --strictPort`
+を一度に一つだけ用意する。ゲートを通し `gpu` サービスで各ブラウザーを1回ずつ実行する。
+作業ツリーの `frontend` から、旧版のプレビューでは最初の行だけ、新版ではそれ以降を実行する。
+比較するグループは `LINES=3,3i` や `LINES=5,5i,5t` で分割できる。
+
+```sh
+node "$Q/game.cjs" "$R/game-before" "$BASE/frontend/public/models/trains"
+LAMPS=1 node "$Q/game.cjs" "$R/game-after"
+QUALITY=ultra node "$Q/game.cjs" "$R/ultra"
+QUERY='?webgl=1' node "$Q/game.cjs" "$R/webgl2"
+TRAINS=tobu30000,tobu50000 node tools/train-poses.cjs "$R/poses-webgpu"
+QUERY='?webgl=1' TRAINS=tobu30000,tobu50000 node tools/train-poses.cjs "$R/poses-webgl2"
+```
+
+`game.cjs` は配信されたファイルと分離された共通部分をブラウザーから取得して復元する。
+元のGLBとハッシュを照合し、車庫と走行中に3両の三角形数を検査する。
+`LAMPS=1` は現行設定で全画面を撮影した後、検査ページのメモリ上だけで
+発光面の座標と寸法を合わせて近景を追加する。改修案の形状はどちらでも同じ。
+ゲーム本体の設定ファイルは変更しない。
+
+`models` で `python3 -I "$Q/review.py" "$R"` とすると `review.html` と3枚の一覧を生成する。
+左右のカメラ行列と車両行列、時刻、速度を照合。後退と録画再生は別試験で、左右に時間差があり得る。
+オフラインでの操作検査はブラウザー環境で `node "$Q/check-review.cjs" "$R"`。
+写真元へのリンクを開くことは検査に含まない。公開候補はゲームだけを撮影した `game.jpg`。

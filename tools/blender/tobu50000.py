@@ -120,6 +120,12 @@ def build_car(m, boxes, name, kind, z_offset, flip, number):
     count['couplers+skirt'] = tris(gear) - n
 
     merge_slots(gear, GEAR_MERGE)
+    # This fascia uses the lower half of the shared atlas layout.
+    # The upper (silver 30000 paint) half is omitted from the texture.
+    for face in body.bm.faces:
+        if body.slots[face.material_index] == 't5_face':
+            for loop in face.loops:
+                loop[body.uv].uv.y *= 2.
     shell = body.build(root, m.mats)
     if cab:
         cab_front.polish(shell, SHAPE)

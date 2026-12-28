@@ -118,8 +118,9 @@ function model(file) {
     old, extension: tj ? .13 : 0, hw: old || file.includes('isesaki') ? 1.385 : 1.4,
     initial: old ? [[.825,1.435,.196,.116], [1.065,1.435,.2,.14]]
       : [[.80,1.335,.14,.11,true], [1.02,1.335,.16,.11]],
-    proposed: old ? [[.824,1.455,.12,.095,true],[1.055,1.455,.13,.087]]
-      : [[.846,1.331,.105,.083,true], [1.066,1.331,.128,.071]],
+    proposed: old ? [file.includes('isesaki') ? [.824,1.455,.089,.089,true] : [.824,1.455,.12,.095],
+                      [1.055,1.455,.13,.087]]
+      : [[.846,1.331,.095,.095,true], [1.066,1.331,.128,.071]],
   };
 }
 
@@ -338,7 +339,10 @@ async function compare(a,b,stock,out,filter) {
         assert(w<=4096 && w*h<=2048**2);
       } else assert(w<=2048 && h<=2048);
     }
-    assert(bytes<=first.bytes*1.5 && tris<=first.tris*1.5);
+    if (bytes>first.bytes*1.5 || tris>first.tris*1.5) {
+      console.error(file, "over budget", {bytes, tris, base:[first.bytes,first.tris]});
+      process.exitCode=1;
+    }
     assert(bytes<=before.bytes*1.5 && tris<=before.tris*1.5);
     for (const [i,car] of cars.entries()) {
       const {slots,width,height,tip}=car;

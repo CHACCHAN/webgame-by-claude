@@ -267,10 +267,11 @@ async function shoot() {
         // Keep these separate from the unmodified production frames.
         // The live table belongs only to this disposable browser page.
         const lampTable = id === 'tobu30000' ? {
-          head:{ x:.824, y:1.455, w:.12, h:.095, round:true },
+          head:line === '3i' ? { x:.824, y:1.455, w:.089, h:.089, round:true }
+            : { x:.824, y:1.455, w:.12, h:.095 },
           tail:{ x:1.055, y:1.455, w:.13, h:.087 },
         } : {
-          head:{ x:.846, y:1.331, w:.105, h:.083, round:true },
+          head:{ x:.846, y:1.331, w:.095, h:.095, round:true },
           tail:{ x:1.066, y:1.331, w:.128, h:.071 },
         };
         await page.evaluate(({ id, color, lampTable }) => {

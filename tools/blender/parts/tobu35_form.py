@@ -56,7 +56,14 @@ class Skin:
         if key in P.COATS:
             return self.p+'face', P.panel_uv(key, [self.point(*xyz) for xyz in pts])
         if key == 'side':
-            return self.p+key, [P.side_uv(x, y, self.side) for x, y, _ in pts]
+            # The 50000 middle car repeats the cab car's saloon end at
+            # both ends. Reuse the full-density negative-z strip only
+            # beyond the last door. Never span the fold with a polygon.
+            if self.shape.old:
+                return self.p+key, [P.side_uv(x, y, self.side) for x, y, _ in pts]
+            fold = self.shape.doors[-1]+.65
+            reflect = not self.side and min(x for x, _, _ in pts) >= fold-1e-6
+            return self.p+key, [P.side_uv(-x if reflect else x, y, None) for x, y, _ in pts]
         return self.p+key, [(0, 0)]*len(pts)
 
     def face(self, key, coords, smooth=False, flip=False, uvs=None):

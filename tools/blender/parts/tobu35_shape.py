@@ -74,7 +74,9 @@ class Shape:
             for s in (-1, 1):
                 w, d = .34, .69
                 if abs(z) > 7:
-                    if (s < 0 and z > 0) or (cab and s > 0 and z < 0):
+                    # At the opposite pillar the opaque TOBU plate
+                    # supplies the wider orange field on cab cars.
+                    if s < 0 and z > 0:
                         w = .66
                     if cab and s > 0 and z > 0:
                         w = .58
