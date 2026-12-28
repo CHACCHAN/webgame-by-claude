@@ -299,9 +299,11 @@ def _louvre(p, s, xf, z0, z1, y0, y1, n=12):
         _extrude(p, 'uf_body', 'z', poly, z0 + b, z1 - b)
 
 
-def _hangers(p, s, xf, z0, z1, zs):
+def _hangers(p, s, xf, z0, z1, zs, *, pressed=False):
     """mounting rail along the top edge of a face and hanger plates up to the frame"""
-    _box(p, 'uf_steel', xf, xf - s * 0.09, TOP, TOP + 0.04, z0 - 0.02, z1 + 0.02, c=0.004)
+    # Plain rectangular stock on the small junction boxes.
+    _box(p, 'uf_steel', xf, xf - s * 0.09, TOP, TOP + 0.04, z0 - 0.02, z1 + 0.02,
+         c=0.0 if pressed else 0.004)
     for z in zs:
         _extrude(p, 'uf_steel', 'x', [(z - 0.055, TOP), (z + 0.055, TOP), (z + 0.03, TOP + 0.075), (z - 0.03, TOP + 0.075)],
                  xf - s * 0.014, xf)
@@ -366,7 +368,7 @@ def _cable_box(p, s, x0, x1, y0, y1, z0, z1, lids=2, mat='uf_body', lidmat='uf_l
     for k in range(n):
         a = z0 + 0.02 + k * zw
         _lid(p, s, xf, a + 0.01, a + zw - 0.01, y0 + 0.04, y1 - 0.04, mat=lidmat, levers=2, pockets=False, pressed=pressed)
-    _hangers(p, s, xf, z0, z1, (z0 + 0.06, z1 - 0.06))
+    _hangers(p, s, xf, z0, z1, (z0 + 0.06, z1 - 0.06), pressed=pressed)
 
 
 # ---------------------------------------------------------------- the frame between the boxes
@@ -424,7 +426,7 @@ def _emit(part, tmp, rotate):
 def _lead(p, path, r=0.017, mat='uf_dark'):
     """Swept hose with both ends inside the fittings."""
     from roof_n1000 import _Mesh, tube
-    tube(_Mesh(p), mat, path, r, seg=6, caps=(False, False))
+    tube(_Mesh(p), mat, path, r, seg=5, caps=(False, False))
 
 
 def _junctions(p):

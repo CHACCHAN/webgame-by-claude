@@ -40,12 +40,15 @@ Commons "File:TH-2100AM on 1009.JPG", Hahifuheho, CC0, a low side view without t
     small lateral stops on both legs beside the seat box; bolster anchor (link with bushed eyes) at y 0.46 from
     z −0.29 (bracket) to +0.44 (bolster arm); the levelling valve rod (z +0.46, y 0.57–0.94) with its lever beside the
     narrow leg; bracket faces x 1.23–1.36 (est.: inside the body side, outside the air spring). The arrangement is point-symmetric between the two sides (est.: the photos show one side only).
-- Frame colour: light grey paint (photos 12, 13 in sunlight; the 1009 photo is dusty brown at a works open day).
+- Frame colour: grey paint (photos 12, 13). Use a darker, dusted finish for the moving frame, journals and
+  anchors below the bolster as on 1009 (bg03), and the cleaner grey for the body brackets, bolster and seat tips.
 - Motor bogie (est., hidden in the photos except low views): the motors hang between the cross beams and the axles,
   centre 0.40 m from the axle (gear ratio 83:14 → centre distance ≈ 0.4 m), ∅ 0.46 m; the gear unit sits inside the
   wheel, the TD coupling between it and the motor; point-symmetric (gear units on opposite sides). Trailer: the same
   frame without motor mounts.
-- Brake: a tread brake unit inside each wheel (dark units low between the wheels in the 1009 photo).
+- Brake: on 1009 (bg03) the axle centres are about 2,140 pixels apart. The two low actuators are centred
+  about 234 px either side of the truck centre, the boots span about 86 px. Casting outline, depth, hanger
+  attachment and inner adjuster estimated. This is an exterior model of the visible fittings.
 - Wheel profile: back-to-back 1,360 mm, width 125 mm, flange 27 mm (standard-gauge practice).
 """
 import math
@@ -64,9 +67,9 @@ from train_kit import B  # noqa: E402
 P = 'bg_'
 MATERIALS = {
     # name: colour, metallic, roughness
-    'frame': ('#9a9ea3', 0.0, 0.58),   # light grey paint: frame, springs, bolster, body brackets
+    'frame': ('#9a9ea3', 0.0, 0.58),   # cleaner paint: bolster, body brackets, damper tips
     'dark': ('#3c3f43', 0.2, 0.6),     # motors, gear units, brake units, plates
-    'wheel': ('#4f4d4b', 0.5, 0.55),   # wheel web and axle
+    'wheel': ('#4f4d4b', 0.5, 0.55),   # wheel web, axle, dirty moving frame and springs
     'tread': ('#a9a6a0', 1.0, 0.32),   # polished tread and flange
     'rubber': ('#1c1c1e', 0.0, 0.8),   # air spring bellows, bushes
 }
@@ -86,8 +89,8 @@ WIRE_R = 0.021
 SPRING_Y = (0.31, 0.60)
 AIR_Y = (0.81, 0.98)
 SEGS_WHEEL = 32
-COIL_SEGMENTS = 9
-COIL_SIDES = 5
+COIL_SEGMENTS = 10
+COIL_SIDES = 4
 
 
 # ---------------------------------------------------------------- mesh helpers (all in Blender coords via B)
@@ -227,6 +230,7 @@ def _helix(cx, cz, y0, y1, R, wr, turns, per_turn=10, sides=4):
     """Closed-end approximation used by JR bogies. Retain their proportions and tangent frame."""
     n = int(turns * per_turn)
     pitch = (y1 - y0 - 2 * wr) / (turns - 1.1)
+
     def stations():
         for i in range(n + 1):
             u = turns * i / n
@@ -255,7 +259,8 @@ def _ground_coil(cx, cz, y0, y1, R, wr, turns, per_turn=10, sides=4):
     pitch = (y1 - y0 - 2 * land) / turns
     extra = pitch - (2*wr + .001)
     assert extra >= 0
-    rate = math.tau/turns
+    rate = math.tau / turns
+
     def stations():
         for i in range(n + 1):
             u = turns * i / n
@@ -354,7 +359,7 @@ def _side_frame(acc):
     bot += [(-z, y) for z, y in reversed(end)]
     poly = top + bot
     # top front end corner: the end of the frame is cut square, its top edge chamfered by the bevel
-    acc.put(_slab(poly, x0, x1, chamfer=0.016, seg=1), 'frame', sharp=40, copies='both')
+    acc.put(_slab(poly, x0, x1, chamfer=0.016, seg=1), 'wheel', sharp=40, copies='both')
 
 
 def _pin(acc, x, y, z, r, h, sides=6, mat='frame'):
@@ -368,44 +373,44 @@ def _axle_box(acc, za):
     out = 1 if za > 0 else -1
     x0, x1 = JOURNAL_X - 0.13, JOURNAL_X + 0.13
     poly = [(-.088,.559),(.088,.559),(.119,.544),(.134,.518),(.134,.363),
-            (.153,.327),(.19,.31),(.410,.31),(.410,.272),(.37,.24),(-.37,.24),
-            (-.410,.272),(-.410,.31),(-.19,.31),(-.153,.327),(-.134,.363),
+            (.153,.327),(.19,.31),(.410,.31),(.410,.244),(.37,.202),(-.37,.202),
+            (-.410,.244),(-.410,.31),(-.19,.31),(-.153,.327),(-.134,.363),
             (-.134,.518),(-.119,.544)]
-    acc.put(_slab([(za + z, y) for z, y in poly], x0, x1, chamfer=0.012, seg=1), 'frame', sharp=40, copies='both')
+    acc.put(_slab([(za + z, y) for z, y in poly], x0, x1, chamfer=0.012, seg=1), 'wheel', sharp=40, copies='both')
     # sloped gussets on the outer face, from the box down to the wings (the trapezoid seen in the photos)
     for s in (-1, 1):
         g = [(za+s*z,y) for z,y in ((.10,.422),(.10,.284),(.285,.301),
                                      (.171,.332),(.138,.364),(.116,.405))]
-        acc.put(_slab(g if s < 0 else list(reversed(g)), x1 - 0.03, x1 + 0.012), 'frame', sharp=40, copies='both')
+        acc.put(_slab(g if s < 0 else list(reversed(g)), x1 - 0.03, x1 + 0.012), 'wheel', sharp=40, copies='both')
     # the cap: square flange with 4 bolts and the domed cover
     flange = [(za + z, AXLE_Y + y) for z, y in ((-0.135, -0.10), (-0.10, -0.135), (0.10, -0.135), (0.135, -0.10),
                                                 (0.135, 0.10), (0.10, 0.135), (-0.10, 0.135), (-0.135, 0.10))]
-    acc.put(_slab(flange, x1, x1 + 0.016), 'frame', sharp=40, copies='both')
+    acc.put(_slab(flange, x1, x1 + 0.016), 'wheel', sharp=40, copies='both')
     prof = [(x1 + 0.016, 0.118), (x1 + 0.036, 0.116), (x1 + 0.048, 0.085), (x1 + 0.052, 0.0)]
-    acc.put(_revolve(prof, (0, AXLE_Y, za), 'x', segs=18), 'frame', sharp=52, copies='both')
+    acc.put(_revolve(prof, (0, AXLE_Y, za), 'x', segs=18), 'wheel', sharp=52, copies='both')
     for dy in (-.094, .094):
         for dz in (-.088, .088):
-            _pin(acc, x1+.016, AXLE_Y+dy, za+dz, .018, .018)
+            _pin(acc, x1+.016, AXLE_Y+dy, za+dz, .018, .018, mat='wheel')
     # U loop on top of the box (hooks into the frame)
     loop = [(-.079,.548),(-.048,.548),(-.048,.619),(-.037,.638),(.037,.638),
             (.048,.619),(.048,.548),(.079,.548),(.079,.642),(.068,.661),
             (.044,.673),(-.044,.673),(-.068,.661),(-.079,.642)]
-    acc.put(_slab([(za+z,y) for z,y in loop], x1-.035, x1+.012), 'frame', sharp=42, copies='both')
+    acc.put(_slab([(za+z,y) for z,y in loop], x1-.035, x1+.012), 'wheel', sharp=42, copies='both')
     for dz in (-.064,.064):
-        _pin(acc,x1+.012,.557,za+dz,.019,.010)
+        _pin(acc,x1+.012,.557,za+dz,.019,.010,mat='wheel')
     # axle damper lower seat: two blocks at the outer end of the wing
-    for dz in (0.166, 0.25):
-        acc.put(_box(x1 - 0.01, x1 + 0.035, 0.235, 0.275, za + out * dz - 0.02, za + out * dz + 0.02),
+    for dz in (0.166, 0.257):
+        acc.put(_box(x1 - 0.01, x1 + 0.035, 0.218, 0.264, za + out * dz - 0.02, za + out * dz + 0.02),
                 'frame', sharp=40, copies='both')
     # axle damper upper seat: a wedge bracket on the frame's outer face above the outer spring
     fx = JOURNAL_X + FRAME_W / 2
     w = [(za + out * 0.18, 0.745), (za + out * 0.36, 0.745), (za + out * 0.36, 0.70), (za + out * 0.22, 0.665)]
-    acc.put(_slab(w, fx - 0.01, fx + 0.06), 'frame', sharp=40,
+    acc.put(_slab(w, fx - 0.01, fx + 0.06), 'wheel', sharp=40,
             copies='both')
     # coil springs
     for dz in (-SPRING_DZ, SPRING_DZ):
         acc.put(_ground_coil(JOURNAL_X, za + dz, SPRING_Y[0], SPRING_Y[1], SPRING_R, WIRE_R, 5.3, per_turn=COIL_SEGMENTS, sides=COIL_SIDES),
-                'frame', sharp=95, copies='both')
+                'wheel', sharp=108, copies='both')
 
 
 def _wheelset(acc, za):
@@ -424,13 +429,26 @@ def _brake_unit(acc, za):
     """tread brake unit on the inner side of the +x wheel at axle za"""
     s = -1 if za > 0 else 1        # towards the bogie centre
     zw = za
-    z_in, z_out = zw + s * 0.68, zw + s * 0.50
-    acc.put(_box(0.63, 0.88, 0.40, 0.57, min(z_in, z_out), max(z_in, z_out)), 'dark', sharp=40,
-            copies='both')
-    # cylinder (diaphragm) on the inner end
-    # A clear 12 mm between the axle-side casting and the reducer face at x=.580.
-    acc.put(_tube((0.592, 0.485, zw + s * 0.59), (0.63, 0.485, zw + s * 0.59), 0.07, segs=8), 'dark', sharp=50,
-            copies='both')
+    # Hanger from the cross-beam. Keep the inboard face outside the
+    # reducer case (x=.580), and the outboard face inside the pedestal.
+    side = -s
+    casting = [(.173,.214), (.188,.197), (.279,.197), (.299,.218),
+               (.299,.321), (.391,.377), (.55,.393), (.55,.552),
+               (.319,.552), (.181,.404), (.173,.342)]
+    acc.put(_slab([(side*z,y) for z,y in casting], .67, .843), 'dark', sharp=40, copies='both')
+    # The threaded adjuster and its hexagonal end, then the three ribs
+    # of the dust boot and its link to the back of the tread shoe.
+    def spindle(profile, mat):
+        acc.put(_revolve([(side*z,r) for z,r in profile], (.761,.258,0), 'z',
+                         segs=6, phase=math.pi/6), mat, sharp=64, copies='both')
+
+    spindle([(.038,0),(.038,.033),(.071,.033),(.075,.023),(.18,.023)], 'wheel')
+    spindle([(.291,.049),(.302,.046),(.317,.062),(.332,.043),(.347,.058),
+             (.362,.039),(.376,.052),(.394,.028),(.499,.028)], 'rubber')
+    arm = [(.451,.217),(.505,.195),(.570,.241),(.616,.332),(.590,.386),
+           (.525,.344),(.488,.30),(.451,.296)]
+    acc.put(_slab([(side*z,y) for z,y in arm], .718,.808), 'dark', sharp=43, copies='both')
+    _pin(acc, .808, .258, side*.493, .021, .014, mat='wheel')
     # brake head and shoe on the tread
     acc.put(_box(0.73, 0.80, 0.45, 0.52, min(zw + s * 0.50, zw + s * 0.47), max(zw + s * 0.50, zw + s * 0.47)),
             'dark', sharp=40, copies='both')
@@ -488,7 +506,7 @@ def _body_brackets(acc):
     # bolster anchor: rod with rubber-bushed eyes, bracket pin at z −0.30, bolster pin at +0.43
     ya, xa = 0.462, 1.315
     za, zb = -0.29, 0.44
-    acc.put(_tube((xa, ya, za + 0.05), (xa, ya, zb - 0.05), 0.026, segs=8), 'frame', sharp=50, copies='both')
+    acc.put(_tube((xa, ya, za + 0.05), (xa, ya, zb - 0.05), 0.026, segs=8, caps=False), 'wheel', sharp=50, copies='both')
     for direction,z in ((1,za),(-1,zb)):
         acc.put(_revolve([(1.252,.055),(1.367,.055),(1.371,.049),(1.371,0)], (0,ya,z), 'x', segs=12),
                 'frame', sharp=50, copies='both')
@@ -510,7 +528,7 @@ def _body_brackets(acc):
 
 def _nameplate(acc):
     fx = JOURNAL_X + FRAME_W / 2
-    acc.put(_box(fx - 0.004, fx + 0.006, 0.675, 0.725, -0.62, -0.45), 'dark', sharp=40, copies='both')
+    acc.put(_box(fx - 0.004, fx + 0.006, 0.663, 0.721, -0.901, -0.719), 'dark', sharp=40, copies='both')
 
 
 def _drive(acc, za):

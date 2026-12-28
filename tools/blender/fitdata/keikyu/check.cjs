@@ -446,6 +446,40 @@ function runningGear(car, i) {
   }
   assert(maxOffset<.001,'wheel radius/height '+maxOffset);
   console.log('treads',{treadVertices,maxOffset});
+  // The ribbed boots, the spindle heads, the lower pivot and the
+  // narrow gap between adjusters should survive packing on all 24 units.
+  let brakes=0, relief=Infinity, maxBrakeError=0;
+  for (const x of [-1,1]) for (const pivot of [-6,6]) {
+    const side=probe(candidates.filter(f=>f.mat.startsWith('bg_')), 'x',x,pivot-.52,pivot+.52,.25,.27);
+    for (const d of [-1,1]) {
+      const at=t=>side(pivot+d*t,.2583);
+      // The 76 mm gap at the centre keeps an opening up to the drive.
+      assert(at(.032).depth<.55,'brake centre occluded');
+      for (const [t,outside,mat] of [
+        [.052,.761+.033*Math.cos(Math.PI/6),'bg_wheel'], [.115,.761+.023*Math.cos(Math.PI/6),'bg_wheel'],
+        [.219,.843,'bg_dark'], [.493,.822,'bg_wheel']
+      ]) {
+        const hit=at(t);
+        assert.equal(hit.face?.mat,mat,'brake detail at '+[i,pivot,x,d,t]);
+        assert(x*normal(hit.face).x>.99,'inverted actuator');
+        maxBrakeError=Math.max(maxBrakeError,Math.abs(hit.depth-outside));
+      }
+      const ribs=[.317,.332,.347,.362,.376].map(t=>{
+        const hit=at(t);
+        assert.equal(hit.face?.mat,'bg_rubber','missing dust boot');
+        assert(x*normal(hit.face).x>0,'backwards rib');
+        return hit.depth;
+      });
+      for (let k=1; k<ribs.length; ++k) {
+        const step=(ribs[k-1]-ribs[k])*(k%2?1:-1);
+        relief=Math.min(relief,step);
+      }
+      ++brakes;
+    }
+  }
+  console.log('brake gear',{brakes,relief,maxBrakeError});
+  assert.equal(brakes,8);
+  assert(relief>.006 && maxBrakeError<.0018);
   // Detect the outside face of each case halfway up the box. Exclude
   // small leads, apparatus further inboard and all roof and side parts.
   const side=probe(candidates,'x',sign,-4.4,4.4,.5,.7);
