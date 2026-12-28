@@ -199,7 +199,12 @@ def interior(part, s):
     z0 = s.crew[0]-.068
     z1 = s.front(0., 2.)
     wall = Skin(part, s, lambda x, y, d: (x, y, z0+d))
-    wall.tile('wall', (-s.hw, s.hw, s.sill, 3.34))
+    # The straight floor, side linings and ceiling must end inside
+    # the rolled cheek, even where the turn is shallow at the floor.
+    # Follow the inset wall up to the brow and chamfer the last 6 cm.
+    wall_x, wide_x = s.hw-.072, s.hw-.015
+    post = s.front(wall_x, 3.34)-.039
+    wall.tile('wall', (-wide_x, wide_x, s.sill, 3.34))
     wall.slab('grille', (-.389, .389, s.sill, 3.065), 0., .019)
     wall.slab('door', (-.36, .36, s.sill, 3.033), .019, .037)
     wall.tile('desk', (-.255, .255, 2.004, 2.873), .038)
@@ -234,15 +239,17 @@ def interior(part, s):
             for y in (2.044, 2.057):
                 desk.slab('door', (.554, .89, y, y+.009), -.298, -.174, True)
         # Side lining and the inner frame around the crew's window.
-        side = Skin(part, s, lambda a, b, d: (sign*(s.hw-.072+d), b, a), sign > 0)
+        side = Skin(part, s, lambda a, b, d: (sign*(wall_x+d), b, a), sign > 0)
         a, b = s.crew
-        side.tile('door', (z0, z1-.112, s.sill, 1.997))
-        side.tile('wall', (z0, z1-.112, 2.812, 3.34))
+        side.tile('door', (z0, post, s.sill, 1.997))
+        side.tile('wall', (z0, post, 2.812, 3.34))
         side.tile('door', (z0, a+.141, 1.997, 2.812))
-        side.tile('door', (b-.141, z1-.112, 1.997, 2.812))
+        side.tile('door', (b-.141, post, 1.997, 2.812))
         for zz in (a+.141, b-.141):
             part.cylinder(s.p+'chrome', (sign*(s.hw-.105), 2.355, zz), .013, .93, axis='y', segments=6)
-    patch(part, s, 'wall', [(-s.hw, 3.327, z0), (s.hw, 3.327, z0),
-                              (s.hw, 3.327, z1-.114), (-s.hw, 3.327, z1-.114)], (0, -1, 0))
-    patch(part, s, 'desk', [(-s.hw, s.sill, z0), (s.hw, s.sill, z0),
-                              (s.hw, s.sill, z1-.081), (-s.hw, s.sill, z1-.081)], (0, 1, 0))
+    for key, y, up in (('wall', 3.327, -1), ('desk', s.sill, 1)):
+        back = s.front(s.edge, y)-(.107 if s.old else .081)-.015
+        side = [(wide_x, y, z0), (wide_x, y, back), (wall_x, y, post)]
+        lip = [(0., y, s.front(0., y)-.071)]
+        turn = side+lip+[(-x, h, z) for x, h, z in reversed(side)]
+        patch(part, s, key, turn, (0, up, 0))
