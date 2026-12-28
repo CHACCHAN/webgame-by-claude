@@ -5332,3 +5332,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - `aft11a`～`aft11d` 最終版61枚を確認。最後の13枚は端末の終了状態が143で、ログの全13回の保存記録とBlender終了、全組の再読込で確認した。手元の `.devcontainer/data/review/review.html` は実機新旧51組、実車31組、造形61組、画質51組、描画方式51組、灯火14組、後退3組。`kpage1.log`、1366×980と390×844で計262組ずつ、出典リンク、拡大と移動まで通過。最大2,083,303,424 B。
 - 正面14方向、乗務員室と側面5方向、真横8枚、機器4枚、PCと携帯の比較画面を縮小して目視。正面の紺のガラスが写真より暗く、強い斜光で側面の窓が明るく見える。最大ずれの例は k04 の排障器角19.27 cm（44点中）。車番ごとの更新や部分広告は未再現。ゲーム内の2表は枝の画像とバイト単位で一致。走行カメラの繰返し検査は次。
+
+## 2026-12-29　Astra　京急新1000形の再表示とレースの繰り返し検査
+
+- `gpu-check.log` と `.devcontainer/data/review/gpu-{1,2,3,gl}/`。配信9a20fe7fのビルドをネット送信を止めたプレビューで検査。1280×720で京急とハヤテの間を往復し、WebGPU 3回・WebGL 2 1回とも描画エラー・警告とカメラ逸脱は0件。4枚のrace.jpgで街灯の列と前方の走路を目視。計測中のVRAM最大1,669 MiB、空きメモリ最小5,584 MiB。
+- [車体](visuals/trains/15-keikyu-face.jpg)と[灯火位置案](visuals/trains/15-keikyu-lamps.jpg)に加え、写真を含む比較はこの枝の手元の `.devcontainer/data/review/review.html`。採用判断、光源設定と走行諸元の再検討は別途。ゲームコード、本番、版は変更していない。
