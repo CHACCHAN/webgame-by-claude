@@ -16,7 +16,7 @@ No photo of it on Commons yet: the layout is the Yamanote one recoloured (estima
 
 The parts live in tools/blender/parts/ (each module's docstring lists its figures and where they come from):
   e235_body        body shell, cab face, doors, windows, painted side / door / face textures, LED displays, fittings
-  e235_roof        AU737 air conditioner, the pantograph (roof_n1000's single arm, lowered) and its gear, antennas
+  e235_roof        AU737 air conditioner, the PS33H single arm and its gear, antennas
   e235_underfloor  SIV, battery, brake control, main converter, tanks, under frame (underfloor_n1000's helpers)
   e235_bogie       DT80 (motor) / TR264 (trailer) bolsterless bogies on 1,067 mm gauge
   e235_coupler     the skirt, the tight-lock coupler and vent boxes (coupler_n1000's pieces), the bar couplers, F-35 electrical coupler
@@ -64,8 +64,8 @@ VARIANT = opt('--variant', 'yamanote')
 BOGIE_Z = 6.9
 COUPLER_FACE = 10.0
 CAR_GAP = 20.0
-PANTOGRAPH = (-7.4, -1)        # モハE235: main shaft z, knee towards −z (the car end)
-AC_Z = {'cab': -0.8, 'middle': 1.0}
+PANTOGRAPH = RF.PANTOGRAPH
+AC_Z = RF.AC_Z
 CARS = (('car0', 'cab', 0.0, False), ('car1', 'middle', -CAR_GAP, False), ('car2', 'cab', -2 * CAR_GAP, True))
 
 # game frame: eye, target, lens (mm, 36 mm sensor)
