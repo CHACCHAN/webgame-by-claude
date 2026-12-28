@@ -171,6 +171,77 @@ def double_deck(body, s):
                 c.boss('case', x, y+h*.068, .008, -.043, -.037, n=6)
 
 
+def modern_frame(body, gear, s, rear):
+    # e51 and t35 show the diagonal step at each side of the centre
+    # panel. The outer panels return behind the front of the coupler.
+    z = s.end
+    c = Skin(body, s, lambda a, b, d: (a, b, z+d))
+    c.slab('inner', (-.554, .554, .646, .721), -.542, -.258, True)
+    c.slab('primer', (-.559, .559, .647, .712), -.26, -.242, True)
+    equipment = -1 if rear else 1
+    for h in (-1, 1):
+        def anchor(x, y, d):
+            bend = max(0., x-.47)/.726
+            return (h*x, y, z-.113-.034*x*x-.298*bend**2+d)
+        p = Skin(body, s, anchor, h > 0)
+        stations = [(0., .15, .45), (.434, .15, .45), (.44, .15, .45),
+                    (.491, .15, .45), (.505, .15, .447), (.517, .15, .439),
+                    (.59, .15, .364), (.603, .15, .358), (.619, .15, .355),
+                    (.858, .15, .355), (1.011, .149, .354),
+                    (1.127, .149, .353), (1.161, .149, .356), (1.175, .153, .374)]
+        for (x, l, a), (u, m, b) in zip(stations, stations[1:]):
+            edge = [(x, l, 0.), (u, m, 0.), (u, b, 0.), (x, a, 0.)]
+            inner = [(t, y, -.022) for t, y, _ in edge]
+            p.face('rub' if x == .434 else 'pilot', edge, smooth=True)
+            p.face('inner', inner, True, True)
+            p.face('pilot', [edge[3], edge[2], inner[2], inner[3]])
+            p.face('inner', [inner[0], inner[1], edge[1], edge[0]])
+        # Swept corner turned up into the sloping thin stanchion.
+        strips = [
+            [(1.175, .153, .0), (1.19, .204, .003), (1.2, .342, .017),
+             (1.234, .606, .014), (1.284, .92, .014)],
+            [(1.175, .374, .0), (1.171, .386, .0), (1.172, .416, .0),
+             (1.203, .606, .0), (1.248, .92, .0)]]
+        for a, b in zip(tuple(zip(*strips)), tuple(zip(*strips))[1:]):
+            rim = [a[1], a[0], b[0], b[1]]
+            cut = [(x, y, d-.035) for x, y, d in rim]
+            p.face('pilot', rim, True)
+            p.face('inner', cut, True, True)
+            p.face('pilot', [cut[0], rim[0], rim[3], cut[3]])
+            p.face('inner', [rim[1], cut[1], cut[2], rim[2]])
+        p.slab('grille', (.411, .437, .447, .937), -.209, -.177)
+        # Silver footsteps and a bent wire grab under each cheek.
+        side = Skin(body, s, lambda a, b, d: (a*h, b, z+d), h > 0)
+        side.slab('case', (.695, 1.204, .84, .864), -.381, -.154, True)
+        side.slab('silver', (.695, 1.204, .859, .869), -.369, -.152, True)
+        for x in (.743, 1.149):
+            side.slab('inner', (x, x+.018, .84, .934), -.437, -.337)
+        side.rail('jamb', [(.621, .935, -.238), (.621, .883, -.211),
+                           (.633, .876, -.201), (.691, .876, -.201),
+                           (.702, .883, -.211), (.702, .935, -.238)], .006)
+        if h != equipment:
+            # Box door, hinges, rain lip and the marking on the lid.
+            side.slab('case', (.621, 1.082, .36, .743), -.624, -.427, True)
+            side.slab('primer', (.629, 1.073, .373, .735), -.429, -.418)
+            for x in (.72, .976):
+                side.slab('lock', (x-.029, x+.029, .363, .383), -.423, -.406)
+                side.slab('metal', (x-.018, x+.018, .705, .763), -.424, -.402)
+            x = h*.85
+            c.label('face', label(4, 4, 393, 84), (x-.12, x+.12, .525, .574), -.416)
+        else:
+            # Pipes turn across the opening and up behind the step.
+            side.slab('saddle', (.635, .888, .336, .674), -.819, -.614)
+            for y in (.604, .715):
+                side.rail('sill', [(.705, y+.125, -.468), (.705, y+.032, -.471),
+                                  (.725, y, -.469), (1.074, y, -.468),
+                                  (1.1, y+.021, -.468), (1.1, y+.093, -.468)], .014)
+                for a in (.748, 1.02):
+                    side.slab('case', (a, a+.031, y-.021, y+.022), -.492, -.445, True)
+            side.slab('lock', (.829, .886, .548, .659), -.487, -.441)
+            side.boss('sill', .858, .615, .032, -.443, -.398)
+        gear.beam('cp_grime', (h*.172, .668, z-.303), (h*.387, .886, z-.611), .038, .042)
+
+
 def build(body, gear, shape, rear):
     CN._head(gear, shape.end, .88, .10)
     CN._draft_gear(gear, shape.end, .88)
@@ -180,3 +251,5 @@ def build(body, gear, shape, rear):
         steel_work(body, gear, shape, rear)
         if shape.connect:
             double_deck(body, shape)
+    else:
+        modern_frame(body, gear, shape, rear)

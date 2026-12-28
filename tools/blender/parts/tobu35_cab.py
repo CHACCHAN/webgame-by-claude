@@ -29,7 +29,7 @@ def patch(part, s, mat, pts, out, smooth=False):
     part.face_uv(pts, s.p+(mat if mat in ('under', 'roof') else 'face'), tex, smooth=smooth, out=out)
 
 
-def return_sheet(part, s, xs, side, base):
+def return_sheet(part, s, xs, side, base, corner=()):
     """Use the measured roof section at the join and the new silhouette
     at the face. The return follows a quarter ellipse between them. The
     paint changes course on the short straight extension behind the turn.
@@ -45,9 +45,9 @@ def return_sheet(part, s, xs, side, base):
     stations = [(front_at(k), rear_at(k), 'enamel' if s.old else 'silver')
                 for k in sorted(set(kr+kf))]
     stations.pop()
-    for h, y, colour in side:
+    for x, h, y, colour in [(s.edge, *v) for v in side]+list(corner):
         inset = .019*max(0., (s.lo+.045-y)/.045)
-        stations.append(((s.edge, h), (s.hw-inset, y), colour))
+        stations.append(((x, h), (s.hw-inset, y), colour))
 
     for hand in (-1, 1):
         prev = None
@@ -134,10 +134,10 @@ def lamps(skin, bounds, rim, edge, kind):
     """
     shape = skin.shape
     old = shape.old
-    r = .041 if old else .067
-    count = 5 if old else 3
-    trim = 'chrome' if old else 'metal'
-    skirt = .034 if old else .022
+    r = .041 if old else (.017, .128, .017, .128)
+    count = 5 if old else 6
+    trim = 'chrome' if old else 'lampblack'
+    skirt = .034 if old else .032
     hole = skin.moulding(bounds, r, (
         (edge, 0., 0.), ('seal', .005, .002), (trim, .009, .012), (trim, skirt, .012),
         ('seal', skirt+.007, .003), ('grille', skirt+.014, -.065)), rim, n=count, spans=(3, 1))
@@ -159,7 +159,7 @@ def lamps(skin, bounds, rim, edge, kind):
                 skin.boss('bowl', a0, b0, .012, -.034, -.021, 7)
                 skin.boss('head', a0, b0, .009, -.022, -.019, 7)
     else:
-        radius = .056 if old else .065
+        radius = .056 if old else .066
         n = 16
         prev = circle(x, y, radius, -.066, n)
         for colour, scale, depth in [('ink', 1., -.025), ('bowl', .89, -.021),
@@ -171,7 +171,7 @@ def lamps(skin, bounds, rim, edge, kind):
         skin.boss('head', x, y, .018, -.057, -.038, n=10, r1=.012)
     x, y = shape.tail
     w = .081 if old else .077
-    h = .057 if old else .046
+    h = .057 if old else .047
     lens = skin.moulding((x-w, x+w, y-h, y+h), .014, (
         ('grille', 0., -.066), ('seal', .002, -.037), ('dim', .009, -.038)), n=2)
     skin.cap('tail', lens)
