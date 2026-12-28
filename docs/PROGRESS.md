@@ -5785,3 +5785,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 - `97a582cc` の標準4編成で各画質4視点、合計32枚。事前ビルドした同一のJSで撮影し、`check-stills.cjs` で全車・GLB画像・画角を確認。行列の差は最大9.10e-13未満。30000・50000・90000最高はtobu-high.stateで1,526秒、ピーク2,931 MiB、空き最小2,059 MiB、OOM増分0。
 - `fitdata/tobu/README.md` に通風部の再測定結果を記録。試作の白い弧は弱くなった。50000上側の最高は写真より明るく、80000の中は暗め。手前の開口2視点分は `guard-pixels.cjs --coverage` で全50,422本が命中。
 - WebGL 2のSwiftShaderによる。実GPU、別塗装3編成と旧版、走行、Blenderの最終比較は未確認。
+
+## 2026-12-28　Astra　東武の別塗装3編成を撮影し、全7編成の静止画を照合
+
+- `97a582cc` の30000伊勢崎・50000伊勢崎・50000TJを夜明けのエドワーズ、中、1920×1080、影1024で各4視点。`tobu-final.state` は825秒、上限3,200 MiB、ピーク2,588 MiB、WSL空き最小2,714 MiB、OOM増分0。描画三角形は順に199,980・163,547・161,929。GLBと両ごとの三角形・行先表示の一致を確認。
+- 標準4編成を含め全7編成28枚の画質設定、視点行列、JPEGの寸法と重複、配信モデルを照合。`review/tobu/97a582cc/game-final/` に保存。静止画の旧版7編成、Blenderの新旧比較と走行は未確認。
