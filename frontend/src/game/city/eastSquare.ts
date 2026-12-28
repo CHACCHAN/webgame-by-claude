@@ -1,7 +1,40 @@
-// The opening inside the walls of the covered stair in front of 新宿駅.
+// The forecourt and the opening inside the walls of the covered stair
+// before 新宿駅. Work in metres from the station, across and outwards.
+import { KIND, TILE } from './format';
+import { small, type Buffers } from './mesh';
+import { MARK, type Layer } from './paving';
+import { placeOf, STATIONS } from './stations';
+
+export const EAST = STATIONS.find((s) => s.name === 'east')!;
+
+/** Dark paving with a lattice of pale stone. The grid continues over
+ * the tile edge and the boundary between the survey's two hard surfaces.
+ * Lay each strip on the actual slope and leave the road and planting
+ * uncovered. The layer belongs to the picture, never the contact mesh. */
+export function eastPaving(layer: Layer, [x, z]: readonly [number, number]) {
+  if (x > EAST.x + 19 || x + TILE < EAST.x - 19 || z > EAST.z + 2 || z + TILE < EAST.z - 39) return;
+  const pitch = 3.6, half = 0.15, left = -17.65, right = left + 8 * pitch, end = 38.35;
+  const mask = (1 << KIND.tarred) | (1 << KIND.tiled), angle = Math.atan2(EAST.dz, EAST.dx);
+  const p = (u: number, v: number) => {
+    const [a, b] = placeOf(EAST, u, v);
+    return [(a - x) * 100, (b - z) * 100];
+  };
+  const lay = (u: number, v: number, w: number, h: number, pale: boolean) => {
+    // Styles 4 and 0 in the existing forecourt palette (2 and 0
+    // in the plain material). Both directions of the inlay match.
+    const uv = [angle, 0, 0, (pale ? 0.5 : 4.5) / 8, 0, 0];
+    layer.lay([...p(u, v), ...p(w, v), ...p(w, h), ...p(u, h)], uv, mask, MARK.none, 0, pale ? 0.44 : 0.18, KIND.tiled);
+  };
+  lay(left - half, 0, right + half, end, false);
+  for (let i = 0; i <= 8; i++) {
+    const u = left + i * pitch;
+    lay(u - half, 0, u + half, end, true);
+  }
+  for (let v = 2.2; v < end; v += pitch) lay(left - half, v - half, right + half, v + half, true);
+}
+
 // Clip just the visible triangles. A body's ground is the original
 // index array and its first 'points' vertices, in the original order.
-import { small, type Buffers } from './mesh';
 
 interface Vertex {
   u: number;

@@ -220,6 +220,40 @@ describe.skipIf(!packed)('the squares before the stations', () => {
     material.dispose();
     for (const m of [paving, terrain, stairs]) m.geometry.dispose();
   });
+  it('carries the east forecourt across the tile boundary and stops at the kerb and planters', () => {
+    const s = STATIONS.find((s) => s.name === 'east')!, angle = Math.atan2(s.dz, s.dx);
+    const material = new MeshBasicMaterial({ side: DoubleSide });
+    const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0), 0, 5);
+    const check = (u: number, v: number, style?: number) => {
+      const [x, z] = placeOf(s, u, v), { ground, points } = tileAt(x, z);
+      const at = new Vector3(x - Math.floor(x / TILE) * TILE, 39.6, z - Math.floor(z / TILE) * TILE);
+      const mesh = new Mesh(geometryOf(ground, at), material);
+      ray.ray.origin.copy(at);
+      const hits = ray.intersectObject(mesh), { area, at: uv } = ground.attributes;
+      const laid = hits.filter((p) => {
+        const i = p.face!.a;
+        return i >= points && area.array[4 * i] === KIND.tiled && Math.abs(uv.array[2 * i] - angle) < 1e-5;
+      });
+      if (style === undefined) {
+        expect(laid).toHaveLength(0);
+      } else {
+        expect(laid[0]).toBe(hits[0]);
+        const top = laid[0], under = hits.find((p) => p.face!.a < points)!;
+        expect(uv.array[top.face!.a * 2 + 1]).toBe((style + 0.5) / 8);
+        expect(top.point.y - under.point.y).toBeCloseTo(style ? 0.0018 : 0.0044, 4);
+      }
+      mesh.geometry.dispose();
+    };
+    for (const side of [-0.08, 0.08]) for (const u of [-6.85, -6.35]) {
+      const boundary = (Math.floor(s.z / TILE) * TILE - s.z - u * s.dz) / s.dx;
+      check(u, boundary + side, u < -6.5 ? 0 : 4);
+    }
+    check(-6.35, 27.4, 0);
+    check(-6.35, 28.3, 4);
+    check(-16.1, 3);
+    check(-15.6, 38.2);
+    material.dispose();
+  });
   it('have nothing on a carriageway or in a wall', () => {
     const wrong: string[] = [];
     for (const s of STATIONS) {

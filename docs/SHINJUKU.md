@@ -438,6 +438,16 @@ also checks the ground data used by the wheels and the ground triangles
 used by the body. The station lettering and stair lights must go in the
 street batch, which draws a luminous `STUFF.board` at night.
 
+The photograph also shows a pink directory in four columns behind the stair.
+The numbers and names on ours come from sixteen of the game's tenant cards,
+sorted by the floor printed on each. In the forecourt the colour changes
+across the survey's hard surfaces. Two existing paving styles run across
+that boundary and the tile edge. From the relative widths of the rows in the
+photograph we estimate a 30 cm pale strip about every 3.6 m. The extent across
+the square, the number of bays and their depth are estimates. Each piece
+follows the ground beneath, clipped to tiled or tarred ground only. The
+road, planters and building site have their own surfaces.
+
 Both additions to the station depend on the measured positions and outlines,
 checked by `citySquares.test.ts`. If a new pack changes them, align them with the
 survey again. `cityLandmarks.test.ts` checks the entrance steel, clearance, and

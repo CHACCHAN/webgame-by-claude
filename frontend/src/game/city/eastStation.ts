@@ -6,12 +6,11 @@ import { PANE } from './glazing';
 import { paint, STUFF } from './mesh';
 import { glow, type Plane } from './shops';
 import { HALL, plateUv, signCell, signUv, squareUv, SUBWAY } from './signs';
-import { openWell } from './eastSquare';
+import { EAST, openWell } from './eastSquare';
 import { frame, hanging } from './squares';
 import { bar } from './shapes';
-import { STATIONS, placeOf } from './stations';
+import { placeOf } from './stations';
 
-const EAST = STATIONS.find((s) => s.name === 'east')!;
 const TILE = paint('#dcd9d0', STUFF.tile), PANEL = paint('#d8d9de', STUFF.paint), GRILLE = paint('#727982', STUFF.metal);
 const MULLION = paint('#464e55', STUFF.metal), RECESS = paint('#2e353b', STUFF.paint), GLASS = paint('#516773', STUFF.glass);
 const BRIGHT = paint('#a9b3b8', STUFF.metal);
