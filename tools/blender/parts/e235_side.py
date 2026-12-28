@@ -68,28 +68,44 @@ def crew(part, side, sx, door, window, cab):
     za, zb, y0, y1 = door
     x, z = sx(2.), (za+zb)*.5
     threshold(part, side, sx, z, (zb-za)*.5+.045, y0, True)
-    for w, r, dark in ((window, .033, False), (cab, .064, True)):
+    for w, r, dark in ((window, .033, False), (cab, .096, True)):
         a, b, low, high = w
         moulding(part, side, x, (a+b)*.5, b-a, low, high, r, dark)
         if dark:
-            upright(part, side, x, a+(b-a)*(.42 if side < 0 else .58), low, high)
+            upright(part, side, x, a+(b-a)*(.47 if side < 0 else .53), low, high)
+            # The opening pane slides over the fixed pane, the second frame
+            # showing as a line of rubber inside the aft radii.
+            left = a+.043 if side > 0 else a+.47*(b-a)
+            right = b-.47*(b-a) if side > 0 else b-.043
+            moulding(part, side, x+.003, (left+right)*.5, right-left,
+                     low+.023, high-.024, .089, True)
     pc = CP._Piece(angle=40)
-    for dz in (za-.035, zb+.035):
+    for dz in (za+.011, zb-.011):
+        jamb = [(side*(sx(h)+.016), h) for h in (y0, 1.30, 1.52, 1.75, y1)]
+        jamb += [(side*(x-.003), y1), (side*(sx(y0)-.011), y0)]
+        pc.prism('e_sill', 'z', jamb, dz-.034, dz+.034)
+    pc.box('e_sill', *sorted((side*(x-.002), side*(x+.022))), y1-.006, y1+.032, za-.048, zb+.048)
+    for dz in (za+.026, zb-.026):
         # Each rail has a return into the tucked-in sheet and a washer at both feet.
-        path = [(side*sx(1.31),1.31,dz),(side*(sx(1.31)+.029),1.31,dz),
+        path = [(side*(sx(1.31)+.011),1.31,dz),(side*(sx(1.31)+.034),1.31,dz),
                 (side*(sx(1.31)+.042),1.322,dz),(side*(x+.041),1.77,dz),
                 (side*(x+.041),2.496,dz),(side*(x+.030),2.51,dz),(side*x,2.51,dz)]
         pc.tube('e_chrome', path, .0115, n=9)
         for h in (1.31, 2.51):
-            pc.cyl('e_sill', (side*(sx(h)-.006),h,dz), (side*(sx(h)+.013),h,dz), .019, n=10)
+            pc.cyl('e_sill', (side*(sx(h)-.006),h,dz), (side*(sx(h)+.022),h,dz), .019, n=10)
     # Handle, lock, kick ventilator and two suspended steps with folded return legs.
-    hand = za+.105 if side < 0 else zb-.105
+    hand = za+.097 if side > 0 else zb-.097
     pc.box('e_frame', *sorted((side*(x-.002), side*(x+.008))), 1.784, 1.932, hand-.021, hand+.021, ch=.005)
     pc.cyl('e_chrome', (side*x,1.89,hand), (side*(x+.041),1.89,hand), .019, n=10)
-    pc.cyl('e_chrome', (side*(x+.038),1.89,hand), (side*(x+.038),1.89,hand-side*.098), .011, n=8)
+    pc.cyl('e_chrome', (side*(x+.038),1.89,hand), (side*(x+.038),1.89,hand+side*.098), .011, n=8)
     pc.cyl('e_sill', (side*x,1.807,hand), (side*(x+.013),1.807,hand), .011, n=10)
-    for h in (1.26, 1.30, 1.34):
-        pc.box('e_sill', *sorted((side*(sx(h)-.006), side*(sx(h)+.012))), h, h+.012, z-.107, z+.107)
+    for h, r in ((1.417, .022), (1.864, .012)):
+        pc.cyl('e_sill', (side*(sx(h)-.009),h,hand), (side*(sx(h)+.013),h,hand), r, n=10)
+        pc.cyl('e_dark', (side*(sx(h)+.012),h,hand), (side*(sx(h)+.015),h,hand), r*.38, n=8)
+    for h in (1.19, 1.24, 1.29):
+        pc.box('e_sill', *sorted((side*(sx(h)-.006), side*(sx(h)+.012))), h, h+.012, z-.124, z+.124)
+    for dz in (z-.122, z+.122):
+        pc.beam('e_sill', (side*(sx(1.19)+.004), 1.19, dz), (side*(sx(1.3)+.004), 1.3, dz), .015, .012)
     for h in (.803, .474):
         pc.box('e_frame', *sorted((side*(x-.185), side*(x-.044))), h, h+.018, z-.168, z+.168)
         pc.box('e_sill', *sorted((side*(x-.052), side*(x-.042))), h, h+.013, z-.166, z+.166)

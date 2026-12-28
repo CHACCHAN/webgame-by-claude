@@ -553,9 +553,9 @@ DOORS_CAB = (-7.39, -2.46, 2.47, 6.08)
 DOORS_MID = (-7.395, -2.465, 2.465, 7.395)
 WIN_Y = (1.915, 2.865)          # glass of the side windows (the bright frame round it adds 0.025)
 WIN_R = 0.15
-CAB_WINDOW = (8.565, 9.375, 2.36, 2.95)   # z0, z1, y0, y1 (two panes)
-CREW_DOOR = (7.737, 8.374, 1.18, 2.96)
-CREW_WINDOW = (7.884, 8.23, 2.10, 2.88)
+CAB_WINDOW = (8.58, 9.375, 2.39, 2.98)   # z0, z1, y0, y1 (two panes)
+CREW_DOOR = (7.759, 8.396, 1.16, 2.991)
+CREW_WINDOW = (7.896, 8.259, 2.116, 2.88)
 SOBU_TOP_END = 8.22                        # E235-1000: the top band ends over the crew door (d689b5)
 WAIST = 1.83                    # the panel joint along the side at the windows' foot
 SIDE_SIGN = (0.0, 3.085, 0.54, 0.13)      # side destination display: z, y, width, height (centre of the car)
@@ -725,23 +725,26 @@ def paint_side(kind, side, number_path=None, w=4096, h=560):
         window(zc, ww, mul)
     if cab:
         z0, z1, y0, y1 = CAB_WINDOW
-        sd = _sd_rr(U, V, (z0 + z1) / 2, (y0 + y1) / 2, z1 - z0 + 0.03, y1 - y0 + 0.03, 0.06)
+        sd = _sd_rr(U, V, (z0 + z1) / 2, (y0 + y1) / 2, z1 - z0 + 0.03, y1 - y0 + 0.03, 0.106)
         cv.paint(cv.cover(sd), (0.03, 0.03, 0.035), 0.5, 0.0)
-        sd = _sd_rr(U, V, (z0 + z1) / 2, (y0 + y1) / 2, z1 - z0, y1 - y0, 0.05)
+        sd = _sd_rr(U, V, (z0 + z1) / 2, (y0 + y1) / 2, z1 - z0, y1 - y0, 0.096)
         cv.paint(cv.cover(sd), GLASS, 0.05, 0.0)
-        zm = z0 + 0.42 * (z1 - z0) if side < 0 else z1 - 0.42 * (z1 - z0)
+        zm = z0 + 0.47 * (z1 - z0) if side < 0 else z1 - 0.47 * (z1 - z0)
         cv.paint(cv.cover(np.maximum(np.abs(U - zm) - 0.012, sd)), (0.03, 0.03, 0.035), 0.5, 0.0)
         # crew door: its outline, the window, the step plate at the foot
         z0, z1, y0, y1 = CREW_DOOR
-        sd = _sd_rr(U, V, (z0 + z1) / 2, (y0 + y1) / 2, z1 - z0, y1 - y0, 0.04)
-        cv.paint(cv.cover(np.abs(sd) - 0.005), (0.10, 0.10, 0.11), 0.5, 0.3)
+        # The dark return under the projecting stainless jambs. Seam at the
+        # lower edge of the glazing band stops short of the swinging leaf.
+        sd = _sd_rr(U, V, (z0 + z1) / 2, (y0 + y1) / 2, z1 - z0 - .118, y1 - y0, .018)
+        cv.paint(cv.cover(sd), (.52, .534, .55), .36, .82)
+        cv.paint(cv.cover(np.abs(sd) - .011), (.075, .08, .09), .46, .30)
+        cv.paint(cv.cover(np.maximum(sd, V-1.368)), (.24, .254, .269), .45, .76)
         z0, z1, y0, y1 = CREW_WINDOW
         sd = _sd_rr(U, V, (z0 + z1) / 2, (y0 + y1) / 2, z1 - z0, y1 - y0, 0.03)
-        cv.paint(cv.cover(sd + 0.012), (0.05, 0.05, 0.055), 0.5, 0.0)
+        cv.paint(cv.cover(sd - 0.012), (0.05, 0.05, 0.055), 0.5, 0.0)
         cv.paint(cv.cover(sd), GLASS, 0.05, 0.0)
         cz = (CREW_DOOR[0] + CREW_DOOR[1]) / 2
-        for yy in (1.27, 1.30, 1.33):
-            cv.paint(cv.cover(np.maximum(np.abs(U - cz) - 0.10, np.abs(V - yy) - 0.006)), (0.25, 0.25, 0.26), 0.5, 1.0)
+        cv.paint(cv.cover(_sd_rr(U, V, cz, 1.244, .241, .104, .006)), (.065, .069, .077), .55, .42)
         # the line colour wraps round the cab corner onto the side
         cv.paint(cv.cover(GREEN_Z - U), LINE, 0.32, 0.0)
     if VARIANT == 'sobu':

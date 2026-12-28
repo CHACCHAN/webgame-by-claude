@@ -79,7 +79,7 @@ def _moved(part, build, dz=0.0, dy=0.0):
 SK_FRONT = 9.856
 SK_X = 1.225
 SK_R = .112
-SK_REAR = 8.95
+SK_REAR = 8.91
 SK_TOP = .657
 SK_TOP_REAR = .695
 SK_LOW = .161
@@ -90,7 +90,11 @@ def _plan(electric):
     """the skirt's plan path from the left rear (−x) round the front to the right rear: [(x, z, lean factor, top)]"""
     x0, x1, low = (.435, .655, .222) if electric else (.514, .691, .479)
     pts = []
-    for z in (SK_REAR, 9.25, 9.50, SK_FRONT - SK_R):
+    # U-shaped notch in both side returns, measured in the line scan.
+    recess = {9.264: .683, 9.267: .58, 9.274: .564, 9.294: .556,
+              9.455: .556, 9.473: .563, 9.481: .58, 9.484: .674}
+    flank = (SK_REAR, 9.221, *recess, 9.623, SK_FRONT - SK_R)
+    for z in flank:
         pts.append((-SK_X, z))
     for k in range(1, 4):
         a = math.pi - k * math.pi / 2 / 4
@@ -102,7 +106,7 @@ def _plan(electric):
     for k in range(1, 4):
         a = math.pi / 2 - k * math.pi / 2 / 4
         pts.append(((SK_X - SK_R) + SK_R * math.cos(a), SK_FRONT - SK_R + SK_R * math.sin(a)))
-    for z in (SK_FRONT - SK_R, 9.50, 9.25, SK_REAR):
+    for z in reversed(flank):
         pts.append((SK_X, z))
     out = []
     for x, z in pts:
@@ -117,6 +121,8 @@ def _plan(electric):
                 top -= .003
         elif front:
             top = SK_TOP
+        elif z in recess:
+            top = recess[z]
         else:
             top = SK_TOP + (SK_TOP_REAR - SK_TOP) * max(0.0, (SK_FRONT - SK_R - z) / (SK_FRONT - SK_R - SK_REAR))
         # A shallow two-panel V seen at the centre line on the unpainted, lit plate.
@@ -149,7 +155,10 @@ def skirt(part, electric=False):
         normals.append((-tz / ln, tx / ln))       # outward
     rings = []
     for (x, z, lean, top), (nx, nz) in zip(path, normals):
-        ring = [(x - nx * d, y, z - nz * d) for y, d in _section(top, lean)]
+        # Sheared return. The lower corner stops roughly 280 mm ahead of
+        # the top lip and no longer hangs vertically across the brackets.
+        shear = .28 * max(0., (9.221 - z)/(9.221 - SK_REAR))
+        ring = [(x - nx*d, y, z - nz*d + shear*(top-y)/(top-SK_LOW)) for y, d in _section(top, lean)]
         rings.append(ring)
     # loft: ring k (outer bottom → top, inner top → bottom); the faces run from left rear to right rear
     pc.loft(rings, 'ec_skirt', cap0=True, cap1=True)
@@ -167,7 +176,7 @@ def skirt(part, electric=False):
                 CP._bolt(part, cx+sign*.043, .895, 9.632, r=.009, h=.007)
         x = side*(SK_X-.075)
         pc.box('ec_back', x-.028, x+.028, .582, 1.021, SK_REAR+.05, SK_REAR+.2)
-        pc.box('cp_grime', x-.041, x+.041, .617, .654, 9.09, 9.592)
+        pc.box('cp_grime', x-.041, x+.041, .498, .537, 9.11, 9.592)
         pc.tube('cp_rubber', [(side*.7, .96, 9.52), (side*.701, .881, 9.54), (side*.71, .69, 9.54),
                                (side*.73, .65, 9.50), (side*.729, .62, 9.29)], .022, n=8)
         for j in range(2):
