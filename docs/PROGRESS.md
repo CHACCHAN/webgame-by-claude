@@ -5847,3 +5847,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - `plates-render.state` で90000の6視点を更新。旧28・新28枚ともBlender 5.2.3、32サンプル、先頭台車から15 m後方・高さ7.5 mの追走は1920×1080。新旧を `overview.py` から `docs/visuals/trains/09-tobu-roofs.jpg` へ出力し目視確認。
 - 91003の正面では白い台の端、前の黒い帯と奥の脚が見える。広角では白い機器の板は写真の方が少し見える。80000の妻の青い塗り残しも解消した。実写と同じ形とは言えない箇所は `fitdata/tobu/README.md` に記載。実写入り4枚はGit外の `tobu*-review.jpg`。最新GLBのブラウザーでの確認はこれから。
+
+## 2026-12-28　Astra　配信版0c15d913の標準4編成をゲームで確認
+
+- `final7-mid.state`。WebGL 2・SwiftShader、1920×1080、中画質、夜明けのエドワーズ、4形式で4視点ずつ。実際の三角形数と表示画像で配信GLBと照合し、撮影16枚と新旧16組のカメラ行列差0を確認。追走4枚で通風部と30000の縦筋、91003の取付板を目視。
+- 同時1件、上限3000 MiB、4コア、ジョブのswapなし。1063秒、ピーク2465 MiB、空き最小2609 MiB、OOM増分0。中画質の別仕様3、最高画質と走行が未確認。
