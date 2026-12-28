@@ -382,11 +382,46 @@ function sections(car) {
     .map(({p,q,r}) => [p.toArray(),q.toArray(),r.toArray()])]));
 }
 
-async function compare(a, b, stock, out, filter) {
+// Compare the highest point of each mounting to the underside of
+// the car in the packed file. Swap the x and y axes for the side probe.
+function mounts(car, motor) {
+  const heights = mat => {
+    const turn = ({x,y,z})=>new Vector3(y,x,z);
+    const faces = car.faces.filter(f=>f.mat===mat && Math.min(f.p.y,f.q.y,f.r.y)<1.04);
+    return probe(faces.map(f=>({p:turn(f.p),q:turn(f.q),r:turn(f.r)})),
+                 'x',1,-8.55,8.55,-1.28,1.28);
+  };
+  // The height-control valves retain bogie paint. The central pin, air
+  // spring seats, cable anchors use the dark frame material.
+  const support = heights('e3_frame'), valve = heights('eb_frame'), underside = heights('e3_under');
+  const gaps = [];
+  for (const end of [-1,1]) {
+    const points = [[0,0]];
+    for (const sign of [-1,1]) {
+      points.push([sign*.93,0],[sign*.995,-sign*.535,valve]);
+      if (!motor) points.push([sign*.981,sign*1.452]);
+    }
+    for (const [x,u,seat=support] of points) {
+      const z = end*(6.9+u);
+      const low = seat(z,x).depth, high = underside(z,x).depth;
+      assert(Math.abs(high-.99)<.002);
+      const d = (high-low)*1000;
+      assert(d<0 && d>-4, 'truck mount gap '+[end,x,z,high,low,d]);
+      gaps.push(d);
+    }
+  }
+  console.log('mounted',gaps.length,'min/max gap mm',Math.min(...gaps),Math.max(...gaps));
+}
+
+async function decoder() {
   const three = path.join(path.dirname(lib.resolve('three')), 'three.module.js');
   ({ Vector3, Matrix4, Triangle, Ray } = await import(pathToFileURL(three).href));
   await MeshoptDecoder.ready;
-  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+  return new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+}
+
+async function compare(a, b, stock, out, filter) {
+  const io = await decoder();
   let bytesSum = 0, trisSum = 0, sides = 0;
   const files = ['e233.glb', 'e233-keihin.glb', 'e233-keiyo.glb', 'e233-saikyo.glb'];
   if (filter) assert(files.includes(filter));
@@ -424,9 +459,12 @@ async function compare(a, b, stock, out, filter) {
       console.log(i, slots, 'materials', car.faces.length, 'triangles', {width,height,tip});
       assert(slots <= 30 && width <= before.cars[i].width+.002);
       if (i !== 1) assert(Math.abs(width-1.515) < .002); // ends of the crew handles
-      assert(Math.abs(height-before.cars[i].height) < .002);
+      // PS33D rubs at the specified 5 m. The old PS33B model put
+      // the top of the shoe 10 mm above the requested height.
+      assert(Math.abs(height-(i===1 ? 5 : before.cars[i].height)) < .002);
       assert(Math.abs(tip-before.cars[i].tip) < .002);
       doors(car, i===1);
+      mounts(car, i===1);
       sides += sideCheck(car, i !== 1);
       if (i === 1) continue;
       oblique(car);
@@ -436,4 +474,5 @@ async function compare(a, b, stock, out, filter) {
   }
   console.log('total', {bytesSum,trisSum,sides});
 }
-compare(...process.argv.slice(2)).catch(e => { console.error(e); process.exitCode = 1; });
+module.exports = { decoder, read, probe };
+if (require.main === module) compare(...process.argv.slice(2)).catch(e => { console.error(e); process.exitCode = 1; });

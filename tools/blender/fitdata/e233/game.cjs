@@ -109,6 +109,16 @@ const views = [
   ['tail', [-2.85, 2.2, -19.67], [0, 1.86, -9.74], 50, 2],
   ['rear', [-1.2, .82, -13.29], [0, .714, -9.74], 42, 2],
   ['upper', [1.65, 4.33, 14.36], [0, 2.82, 9.68], 42],
+  ['dt71', [5.78, .78, 7.4], [1., .57, 6.9], 46, 1],
+  ['truck', [5.8, .80, 6.23], [1., .55, 6.90], 46],
+  ['sensor', [3.53, .76, 9.02], [1.12, .56, 8.145], 54],
+  ['return', [4.14, .94, -8.89], [1.12, .57, -8.07], 47],
+  ['boxes', [9.25, .80, 1.23], [1., .58, 0.], 25],
+  ['motor', [6.05, .89, .77], [1.08, .54, -.39], 46, 1],
+  ['tank', [-8.31, 1.07, .54], [-1., .51, 1.26], 33, 1],
+  ['pickup', [-5.25, 6.44, -8.50], [0, 4.22, -7.44], 55, 1],
+  ['line', [4.45, 4.09, -7.52], [0, 4.28, -7.17], 45, 1],
+  ['band', [5.08, 1.93, -4.25], [1.34, 1.97, -4.95], 38],
 ];
 
 async function shoot() {
@@ -240,7 +250,7 @@ async function shoot() {
       for (const tod of ['dawn', 'night']) {
         await take(tod+'-chase', { tod, steps:12, speed:0 });
         for (const [name, eye, at, focal, end=0] of views) {
-          if (tod === 'night' && !['head','screen','tail','door','gap','crew'].includes(name)) continue;
+          if (tod === 'night' && !['head','screen','tail','door','gap','crew','truck','pickup'].includes(name)) continue;
           await take(tod+'-'+name, { eye, at, focal, end, tod, steps:0 });
         }
       }

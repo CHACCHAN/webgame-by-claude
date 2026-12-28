@@ -23,7 +23,9 @@ def arg(flag, default=None):
 
 
 sys.path.insert(0, arg('--src', str(here.parents[1])))
-import e233 as E  # constructs the consist with --variant, optionally writes --out
+import e233 as E
+if hasattr(E, 'car_meshes'):
+    E.main()  # The archived builder instead runs on import.
 import showcase as S
 import train_kit as K
 

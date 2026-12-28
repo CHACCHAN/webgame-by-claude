@@ -36,9 +36,12 @@ DETAIL = {'head': '正面', 'front34': '前方斜め', 'lower': '排障器と胴
           'step': '敷居', 'gap': 'ほろと転落防止板', 'jumper': 'ジャンパ線', 'windows': '窓枠と桟'}
 TRACK = {'head': '前面', 'screen': '運転台', 'lamp': '前照灯', 'beam': '正面', 'coupler': '連結器',
          'corner': '側面と正面', 'gap': '車間', 'door': '客扉', 'tail': '後尾の全景', 'rear': '後尾の連結器',
-         'crew': '乗務員扉', 'slots': '排障器の抜き', 'blade': 'ワイパー', 'upper': '屋根の手前', 'chase': '追走'}
+         'crew': '乗務員扉', 'slots': '排障器の抜き', 'blade': 'ワイパー', 'upper': '屋根の手前', 'chase': '追走',
+         'dt71': '電動車の台車', 'truck': '先頭台車', 'sensor': '検出器と乗務員ステップ',
+         'return': '後位台車の検出器', 'boxes': '制御車の床下', 'motor': '変換装置の放熱口',
+         'tank': '空気タンクと冷却器', 'pickup': '台枠と碍子', 'line': '集電装置', 'band': '腰帯の文字'}
 GAME = {'garage': '車庫', **{'dawn-'+k: '朝　'+v for k, v in TRACK.items()},
-        **{'night-'+k: '夜　'+TRACK[k] for k in ('head', 'screen', 'tail', 'door', 'gap', 'crew', 'chase')},
+        **{'night-'+k: '夜　'+TRACK[k] for k in ('head', 'screen', 'tail', 'door', 'gap', 'crew', 'chase', 'truck', 'pickup')},
         **{'motion-'+str(i): '走行　'+str(i+1)+'/9' for i in range(9)}}
 POSES = {'race': '後退', 'replay': '録画の再生', 'loop': 'ループ'}
 LEDGER = {p['file'].split('.')[0]:p for p in json.loads((TOOLS/'ref/list.json').read_text())}
@@ -171,6 +174,21 @@ def game_sheet(root):
         rows.append((title, [(root/d/name/(stem+'.jpg'), None) for d in ('game-before', 'game-after')]))
     sheet(root/'game.jpg', '先頭部と車間　／　ゲーム内比較', ['変更前　屋根改修済み', '改修案'], rows, 896, 504,
           'WebGPU　中画質　／　1920 × 1080　／　エドワーズ　　各組は同じカメラ、時刻、車両位置で撮影。')
+
+    rows = []
+    for name,title,stem in [
+            ('chuo','中央線　DT71A の側ばりと軸箱','dawn-dt71'),
+            ('keiyo','京葉線　TR255 と乗務員ステップ','dawn-truck'),
+            ('keihin','京浜東北線　ブレーキと配線','dawn-sensor'),
+            ('saikyo','埼京線　TR255A の検出器とケーブル','dawn-return'),
+            ('chuo','中央線　運転台のある車の空気タンクと機器箱','dawn-boxes'),
+            ('saikyo','埼京線　機器箱の並びの違い','dawn-boxes'),
+            ('keiyo','京葉線　変換装置の格子','dawn-motor'),
+            ('keihin','京浜東北線　PS33D のひじと舟体','dawn-line'),
+            ('chuo','中央線　配線と左右の碍子','dawn-pickup')]:
+        rows.append((title, [(root/d/name/(stem+'.jpg'), None) for d in ('game-before','game-after')]))
+    sheet(root/'game-gear.jpg','走り装置と集電装置　／　ゲーム内比較', ['変更前　屋根改修済み','改修案'], rows, 896, 504,
+          'WebGPU　中画質　／　1920 × 1080　／　エドワーズ　　配信モデルのすり面高さは 5.00 m。')
 
 
 def references(root):

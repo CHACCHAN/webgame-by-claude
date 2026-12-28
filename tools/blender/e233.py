@@ -21,7 +21,7 @@ import e233_side as SD  # noqa: E402
 import e233_bogie as BG  # noqa: E402
 import e231_coupler as CP  # noqa: E402
 import e231_roof as RF  # noqa: E402
-import e231_underfloor as UF  # noqa: E402
+import e233_underfloor as UF  # noqa: E402
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 
@@ -84,31 +84,26 @@ def tris(part):
     return sum(len(f.verts) - 2 for f in part.bm.faces)
 
 
-def build_car(m, boxes, name, kind, z_offset, flip):
+def car_meshes(boxes, name, kind, flip, variant):
+    """Construct the same two meshes for preview, measurement or delivery."""
     cab = kind == 'cab'
-    root = K.car_empty(name, z_offset)
-    if flip:
-        root.rotation_euler = (0, 0, math.pi)
     count = {}
     body = BD.UVPart(f'{name}_body')
     BD.build(body, kind)
     RF.form_roof(body)
     if cab:
-        CB.outer(body, BD, VARIANT)
-        CB.fittings(body, boxes, VARIANT, BD.LIVERIES[VARIANT]['setcard'])
+        CB.outer(body, BD, variant)
+        CB.fittings(body, boxes, variant, BD.LIVERIES[variant]['setcard'])
         SK.build(body, flip)
     BD.side_fittings(body, boxes, kind)
     count['body'] = tris(body)
 
     gear = K.Part(f'{name}_gear')
     n = tris(gear)
-    RF.roof_set(gear, cab, VARIANT, BD.END, BD.RIB_END, PANTOGRAPH, flip, collector=PS.pantograph)
+    RF.roof_set(gear, cab, variant, BD.END, BD.RIB_END, PANTOGRAPH, flip, collector=PS.pantograph)
     count['roof'] = tris(gear) - n
     n = tris(gear)
-    if cab:
-        UF.underfloor_tc(gear, car='E230' if flip else 'E231')
-    else:
-        UF.underfloor_m(gear)
+    UF.underfloor(gear, variant, not cab, flip)
     count['underfloor'] = tris(gear) - n
     n = tris(gear)
     for zc, facing in ((BOGIE_Z, 1), (-BOGIE_Z, -1)):
@@ -126,6 +121,14 @@ def build_car(m, boxes, name, kind, z_offset, flip):
     count['couplers'] = tris(gear) - n
 
     merge_slots(gear, GEAR_MERGE)
+    return body, gear, count
+
+
+def build_car(m, boxes, name, kind, z_offset, flip):
+    root = K.car_empty(name, z_offset)
+    if flip:
+        root.rotation_euler = (0, 0, math.pi)
+    body, gear, count = car_meshes(boxes, name, kind, flip, VARIANT)
     body.build(root, m.mats)
     gear.build(root, m.mats)
     mats = {s.material.name for o in root.children for s in o.material_slots if s.material}
@@ -168,4 +171,5 @@ def main():
             S.render(VIEWS_T.get(v, v), os.path.join(RENDER, f'{v}.png'), size=SIZE, samples=SAMPLES)
 
 
-main()
+if __name__ == '__main__':
+    main()
