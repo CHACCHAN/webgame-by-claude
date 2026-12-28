@@ -8,7 +8,7 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parents[3]
@@ -161,6 +161,9 @@ def verify(root):
             base = root.parent/'base' if folder == 'game-before' else ROOT
             shots = json.loads((root/folder/route/'shots.json').read_text())
             assert (shots['api'], shots['quality']) == (api, quality)
+            if folder != 'game-before':
+                info = shots['adapter'].lower()
+                assert info and not any(s in info for s in ('llvmpipe','swiftshader','software'))
             assert shots.get('plan',False) == (folder in PLANS)
             assert shots['sha256'] == digest(base/f'frontend/public/models/trains/{asset}.glb')
             frames = {p['file']: p for p in shots['photos']}
@@ -230,6 +233,25 @@ def sheet(path, title, columns, rows, width, height, footer):
         y += height+79
     label(canvas, (margin, y-12), footer, 21, '#b6c6d8')
     canvas.save(path, quality=94, subsampling=0)
+
+
+def detail_difference(root):
+    # Same camera, tone map, samples and output size, in the two versions.
+    # Compare small patches as well as individual pixels. This includes
+    # stochastic lighting, altered reflections and edge antialiasing.
+    for route in ('musashino', 'boso'):
+        for stem in ('roofbox', 'bogie'):
+            frames = [rgb(root/k/route/(stem+'.png')).convert('L') for k in ('before','after')]
+            assert frames[0].size == frames[1].size == (1088,680)
+            if stem == 'bogie':
+                # The upper part of this view includes the changed body.
+                frames = [f.crop((0, 232, 1088, 532)) for f in frames]
+            for block in (1,4):
+                a,b = (f.reduce(block) for f in frames)
+                diff = ImageChops.difference(a,b).histogram()
+                mae = sum(n*v for v,n in enumerate(diff)) / sum(diff)
+                print('camera', route, stem, block, 'mean /255', round(mae,3),
+                      'over 24 /255', sum(diff[25:]), 'of', sum(diff))
 
 
 def game_sheet(root):
@@ -317,7 +339,7 @@ def pages(root, photos):
             file = f'{route}/{key}.png'
             if (root/'before'/file).is_file():
                 fits.append((file, name+'　'+title, 'before/'+file, 'after/'+file))
-    assert len(fits) == len(CAMS) + 51
+    assert len(fits) == len(CAMS) + 55
     group('model', '造形', '旧版', '改修案', fits, f'Blender 5.2.3 ／ 写真照合に使った {len(CAMS)} 方向に車間、乗務員室、灯具などを加えた {len(fits)} 組。')
     group('ultra', '画質', '中', '最高', real('game-after','ultra'),
           'どちらも改修案。WebGPU で描画し、影や映り込みの違いを比較。')
@@ -346,6 +368,7 @@ if __name__ == '__main__':
     if not work.is_relative_to(ROOT/'.devcontainer/data'):
         raise ValueError('Private sheets must stay in the ignored .devcontainer/data directory')
     real = references(work)
+    detail_difference(work)
     if '--photos' not in sys.argv:
         verify(work)
         inspect_signals(work)

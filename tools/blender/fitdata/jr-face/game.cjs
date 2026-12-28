@@ -231,6 +231,19 @@ async function shoot() {
     await page.waitForFunction(() => window.__game?.phase === 'attract', null, { timeout:240000 });
     const api = await page.evaluate(()=>window.__game.renderer.backend.isWebGPUBackend ? 'webgpu':'webgl2');
     assert.equal(api, gl ? 'webgl2' : 'webgpu');
+    const adapter = await page.evaluate(() => {
+      const render = window.__game.renderer;
+      if (render.backend.isWebGPUBackend) {
+        const card = render.backend.device?.adapterInfo;
+        if (card?.isFallbackAdapter) throw Error('fallback WebGPU adapter');
+        return [card?.vendor, card?.architecture, card?.description].filter(Boolean).join(' ');
+      }
+      const context = render.domElement.getContext('webgl2');
+      const code = context.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL;
+      return context.getParameter(code ?? context.RENDERER);
+    });
+    console.log(api, quality, 'adapter', adapter);
+    assert(!/llvmpipe|swiftshader|software/i.test(adapter), adapter);
     await page.addStyleTag({ content:'.overlay,.hud,.touch-controls,.grains,.fs-toggle {display:none!important}' });
     for (const { label:line, carId, color, source, tris, delivery } of files) {
       const out = path.join(folder, line), photos = [];
@@ -323,7 +336,7 @@ async function shoot() {
       }
       assert(last-start > 44, 'moving train');
       assert.deepEqual([...errors], []);
-      const result = { api, quality, plan, sha256:hash(source), tris, photos };
+      const result = { api, adapter, quality, plan, sha256:hash(source), tris, photos };
       fs.writeFileSync(path.join(out, 'shots.json'), JSON.stringify(result, null, 2)+'\n');
       console.log(api, quality, line, tris, photos.length, 'views checked');
     }

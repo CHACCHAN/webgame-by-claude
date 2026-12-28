@@ -32,7 +32,7 @@ function picture(faces, side, yaw, rise, y0, y1, limit) {
 }
 
 function compare(before, after, views, y0, y1, limit) {
-  let covered=0, miss=0, depth=0;
+  let covered=0, miss=0, depth=0, over20=0, over60=0;
   for (const side of [-1,1]) for (const [yaw,rise] of views) {
     const args = [side, yaw, rise, y0, y1, limit];
     const a = picture(before.faces,...args), b = picture(after.faces,...args);
@@ -40,10 +40,15 @@ function compare(before, after, views, y0, y1, limit) {
       if (a[i]===-20 && b[i]===-20) continue;
       covered++;
       if (a[i]===-20 || b[i]===-20) miss++;
-      else if (Math.abs(a[i]-b[i]) > .004) depth++;
+      else {
+        const delta = Math.abs(a[i]-b[i]);
+        if (delta > .004) depth++;
+        if (delta > .020) over20++;
+        if (delta > .060) over60++;
+      }
     }
   }
-  return { covered, miss, depth, loss:miss/covered, changed:depth/covered };
+  return { covered, miss, depth, over20, over60, loss:miss/covered, changed:depth/covered };
 }
 
 function coverage(before, after) {
@@ -54,6 +59,8 @@ function coverage(before, after) {
   for (const st of [bogies,oblique]) {
     assert(st.covered > 1e6);
     console.log('undercarriage',JSON.stringify(st));
+    assert(st.loss < .001, 'undercarriage silhouette drift');
+    assert(st.changed < .04, 'undercarriage depth drift');
   }
   return [bogies,oblique];
 }
