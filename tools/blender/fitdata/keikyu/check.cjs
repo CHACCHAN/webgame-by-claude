@@ -1,0 +1,357 @@
+// Run from frontend with node ../tools/blender/fitdata/keikyu/check.cjs before-dir after-dir stock-dir [measurements-dir].
+// Exercise packed, meshopt-decoded triangles. All measurements are in the
+// local frame of the car, including the backward-facing cab.
+const path = require('node:path');
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const lib = require('node:module').createRequire(path.resolve(__dirname, '../../../../frontend/package.json'));
+const { NodeIO } = lib('@gltf-transform/core');
+const { ALL_EXTENSIONS } = lib('@gltf-transform/extensions');
+const { MeshoptDecoder } = lib('meshoptimizer');
+const { dequantize } = lib('@gltf-transform/functions');
+const { pathToFileURL } = require('node:url');
+let Vector3, Matrix4, Triangle, Ray;
+
+
+async function read(io, file) {
+  const doc = await io.read(file);
+  await doc.transform(dequantize());
+  const root = doc.getRoot(), layout = {}, shapes = new Set(), cars = [];
+  const sizes = {}, uv = {};
+  for (const t of root.listTextures()) sizes[t.getName()] = t.getSize();
+  for (const parent of root.listNodes().filter(n => /^car[012]$/.test(n.getName()))) {
+    const tag = parent.getName(), mats = new Set(), faces = [];
+    layout[tag] = parent.getWorldMatrix();
+    let width = 0, height = 0, tip = 0;
+    for (const node of parent.listChildren()) {
+      const name = node.getName(), mesh = node.getMesh();
+      assert(name.startsWith(tag + '_') && mesh && !shapes.has(mesh), 'unique car mesh ' + name);
+      shapes.add(mesh);
+      const matrix = new Matrix4().fromArray(node.getMatrix());
+      const names = [];
+      for (const prim of mesh.listPrimitives()) {
+        const mat = prim.getMaterial().getName(), pos = prim.getAttribute('POSITION');
+        const ix = prim.getIndices(), points = [];
+        if (mat.endsWith('_cab_glass')) {
+          assert.equal(prim.getMaterial().getAlphaMode(), 'BLEND');
+          assert.equal(prim.getMaterial().getDoubleSided(), false);
+          assert(Math.abs(prim.getMaterial().getBaseColorFactor()[3]-.369) < .001);
+        }
+        const tex=prim.getAttribute('TEXCOORD_0');
+        if (tex) {
+          const range=uv[mat]??=[Infinity,-Infinity];
+          // Adjacent primitives can share a single accessor containing tiled UVs.
+          for (let j=0; j<ix.getCount();++j) {
+            const [u,v]=tex.getElement(ix.getScalar(j),[]);
+            range[0]=Math.min(range[0],u,v);
+            range[1]=Math.max(range[1],u,v);
+          }
+        }
+        names.push(mat);
+        mats.add(mat);
+        assert.equal(prim.getMode(), 4);
+        for (let j = 0; j < pos.getCount(); ++j) {
+          const p = new Vector3().fromArray(pos.getElement(j, [])).applyMatrix4(matrix);
+          assert(Number.isFinite(p.x + p.y + p.z));
+          width = Math.max(width, Math.abs(p.x));
+          height = Math.max(height, p.y);
+          tip = Math.max(tip, p.z);
+          points.push(p);
+        }
+        for (let i = 0; i < ix.getCount(); i += 3) {
+          const [p, q, r] = [0, 1, 2].map(k => points[ix.getScalar(i+k)]);
+          faces.push({ p, q, r, mat });
+        }
+      }
+      layout[name] = { parent: tag, materials: names.sort() };
+    }
+    cars[Number(tag[3])] = { faces, slots: mats.size, width, height, tip };
+  }
+  assert.equal(cars.length, 3);
+  assert.equal(root.listNodes().length, Object.keys(layout).length);
+  return { layout, cars, sizes, uv, tris: cars.reduce((n, c) => n + c.faces.length, 0), bytes: fs.statSync(file).size };
+}
+
+// Index just the region being probed in the plane perpendicular to the
+// ray. Cast along both sides. The optional predicate excludes a layer.
+function probe(faces, axis, sign, u0, u1, v0, v1) {
+  const dim = axis === 'z' ? 'x' : 'z';
+  const bins = new Map(), index = x => Math.floor(x/.04), key = (i, j) => i*4096+j;
+  for (const f of faces) {
+    const { p, q, r } = f;
+    if (Math.max(sign*p[axis], sign*q[axis], sign*r[axis]) < 0) continue;
+    const a = Math.max(u0, Math.min(p[dim], q[dim], r[dim])), b = Math.min(u1, Math.max(p[dim], q[dim], r[dim]));
+    const c = Math.max(v0, Math.min(p.y, q.y, r.y)), d = Math.min(v1, Math.max(p.y, q.y, r.y));
+    if (a > b || c > d) continue;
+    for (let i = index(a); i <= index(b); ++i) for (let j = index(c); j <= index(d); ++j) {
+      const k = key(i, j);
+      if (!bins.has(k)) bins.set(k, []);
+      bins.get(k).push(f);
+    }
+  }
+  const ray = new Ray(), hit = new Vector3();
+  ray.direction.set(0, 0, 0)[axis] = -sign;
+  ray.origin[axis] = 30*sign;
+  return (u, v, skip) => {
+    assert(u >= u0 && u <= u1 && v >= v0 && v <= v1);
+    ray.origin[dim] = u;
+    ray.origin.y = v;
+    let dist = Infinity, best;
+    for (const f of bins.get(key(index(u), index(v))) ?? []) {
+      if (skip && skip(f)) continue;
+      if (!ray.intersectTriangle(f.p, f.q, f.r, false, hit)) continue;
+      const t = 30 - sign*hit[axis];
+      if (t < dist) {
+        best = f;
+        dist = t;
+      }
+    }
+    return { face: best, depth: 30-dist };
+  };
+}
+
+const normal = f => Triangle.getNormal(f.p, f.q, f.r, new Vector3());
+function lamps(front, revised) {
+  // Same 15 mm offset and basis as TrainModel.measureLenses / Object3D.lookAt.
+  // Sweep the real disc where round, not a horizontal screen-space rectangle.
+  const pairs = revised
+    ? [[1.100, 3.201, .10, .10, true], [.833,1.354,.170,.120]]
+    : [[1.085, 3.16, .10, .10, true], [.844,1.39,.17,.12]];
+  let rays = 0, clearance = Infinity, clipped = 0;
+  for (const s of [-1, 1]) for (const [lamp, [x,y,w,h,round,count=1,gap=0]] of pairs.entries()) {
+    for (let i=0; i<count; ++i) {
+      const u = s*(x+i*gap);
+      const { face, depth } = front(u,y);
+      assert(depth > 8.15);
+      assert(face.mat.endsWith('_cab_glass'),'exposed lamp at '+[u,y,face.mat]);
+      if (revised) {
+        for (const dy of lamp ? [-.028,.028] : [0]) {
+          const o = front(u,y+dy), h = front(u,y+dy,f=>f.mat.endsWith('_cab_glass'));
+          assert.equal(h.face.mat,lamp ? 'kb_tail' : 'kb_lamp');
+          assert(o.depth-h.depth>.014 && o.depth-h.depth<.033,'lamp well depth '+(o.depth-h.depth));
+        }
+      }
+      const n = normal(face);
+      if (n.z < 0) n.negate();
+      const c = new Vector3(u,y,depth).addScaledVector(n,.015);
+      const a = new Vector3(n.z,0,-n.x).normalize();
+      const b = new Vector3().crossVectors(n,a);
+      for (let j=-24; j<=24; ++j) for (let k=-24; k<=24; ++k) {
+        if (round && j*j+k*k>24*24) continue;
+        const p = c.clone().addScaledVector(a,j*w/48).addScaledVector(b,k*h/48);
+        const d = p.z-front(p.x,p.y).depth;
+        if (d<=0) clipped++;
+        clearance = Math.min(clearance,d);
+        rays++;
+      }
+    }
+  }
+  const report = {rays,clipped,mm:+(clearance*1000).toFixed(3)};
+  if (revised && clearance <= 0) process.exitCode=1;
+  return report;
+}
+
+
+function panes(car) {
+  const glass=car.faces.filter(f=>f.mat==='kb_cab_glass');
+  const depth=probe(glass,'z',1,-1.4,1.4,1.20,3.57);
+  const exterior=f=>normal(f).z>0;
+  for (const [lo,hi,l,r,mm] of [
+    [2.075,3.30,-1.156,-.544,13],[2.064,3.30,-.414,1.232,13],
+    [1.304,1.404,.738,1.076,6],[1.304,1.404,-1.076,-.738,6]
+  ]) {
+    let nearest=Infinity,farthest=0,samples=0;
+    for (let j=0; j<149; ++j) {
+      const y=lo+.006+(hi-lo-.012)*(j+.55)/149;
+      for (let i=0; i<193; ++i) {
+        const x=l+.006+(r-l-.012)*(i+.37)/193;
+        const a=depth(x,y), b=depth(x,y,exterior), thickness=1000*(a.depth-b.depth);
+        assert(a.face && exterior(a.face) && b.face && !exterior(b.face), 'glass winding '+[x,y]);
+        assert(thickness>0,'inside-out pane at '+[x,y]);
+        samples++;
+        nearest=Math.min(nearest,thickness);
+        farthest=Math.max(farthest,thickness);
+      }
+    }
+    console.log('glazing',{l,samples,mm,nearest,farthest});
+    if (nearest<mm-.7 || farthest>mm+.7) process.exitCode=1;
+  }
+}
+
+// Test directly across the decoded glass rim, plus two steep slopes
+// and from above and below. Glass edge faces are identified by their
+// mixed front/back orientation (same x,y but on the two sheets).
+function edgeCheck(car) {
+  const skin=car.faces.filter(f=>
+    /^kb_(cab_glass|letter|bellows|under|red|face|frame)$/.test(f.mat) &&
+    Math.min(f.p.z,f.q.z,f.r.z)>8.03 && Math.max(f.p.y,f.q.y,f.r.y)>1.15);
+  const exterior=new Map(), xy=v=>v.x+','+v.y;
+  for (const f of skin) if (f.mat==='kb_cab_glass') {
+    for (const v of [f.p,f.q,f.r]) {
+      const k=xy(v);
+      if (!exterior.has(k) || exterior.get(k).z<v.z) exterior.set(k,v);
+    }
+  }
+  const edges=[];
+  for (const f of skin) {
+    if (f.mat!=='kb_cab_glass') continue;
+    const v=[f.p,f.q,f.r];
+    for (let i=0;i<3;++i) {
+      const a=v[i],b=v[(i+1)%3],c=v[(i+2)%3];
+      if (a.x===b.x && a.y===b.y && Math.abs(a.z-b.z)>.003 && Math.max(a.z,b.z)>8.1) {
+        const p=a.z>b.z?a:b;
+        // The two triangles of a wall have opposite edges. Keep
+        // just the one which brings the other front vertex.
+        if (exterior.get(xy(c)).z===c.z) edges.push([p,c]);
+        break;
+      }
+    }
+  }
+  assert(edges.length>100,'missing rim strips '+edges.length);
+  let rays=0,holes=0;
+  for (const [sx,sy] of [[0,0],[1.1,0],[-1.1,0],[0,.7],[0,-.7]]) {
+    const shift=v=>new Vector3(v.x-sx*(v.z-8.5),v.y-sy*(v.z-8.5),v.z);
+    const test=probe(skin.map(f=>({p:shift(f.p),q:shift(f.q),r:shift(f.r),mat:f.mat})),
+      'z',1,-2.,2.,.9,3.99);
+    for (const [a,b] of edges) {
+      const p=shift(a),q=shift(b),dx=q.y-p.y, dy=p.x-q.x, span=Math.hypot(dx,dy);
+      if (span<.0001) continue;
+      const n=Math.ceil(span/.0037);
+      for (let i=0;i<n;++i) {
+        const t=(i+.21)/n,x=p.x-dy*t,y=p.y+dx*t,z=p.z+(q.z-p.z)*t;
+        for (let j=-42;j<=42;++j) {
+          const w=(j+.18)*.00029/span;
+          const r=test(x+dx*w,y+dy*w);
+          if (r.depth<z-.063) {
+            if (holes<4) console.log('seal gap',{sx,sy,x,y,w,hit:r.face?.mat,depth:r.depth,z});
+            holes++;
+          }
+          rays++;
+        }
+      }
+    }
+  }
+  console.log('seals',{rims:edges.length,rays,holes});
+  if (holes) process.exitCode=1;
+}
+
+function sideCheck(car, driving) {
+  let total=0, holes=0;
+  for (const s of [-1,1]) {
+    const side=probe(car.faces,'x',s,-8.7,8.7,.99,3.38);
+    const limit=driving?8.118:8.672;
+    for (let z=-8.672117;z<limit;z+=.00483) for (let y=1.01523;y<3.335;y+=.00617) {
+      const h=side(z,y);
+      if (h.depth<1.332) {
+        if (holes<3) console.log('side gap',[s,z,y,h.depth,h.face?.mat]);
+        holes++;
+      }
+      total++;
+    }
+    for (const z of [-5.405,0,5.405]) for (const k of [-1,1]) {
+      assert(Math.abs(side(z+k*.335,2.58).depth-1.380)<.002);
+      assert(Math.abs(side(z+k*.708,2.58).depth-1.415)<.002);
+    }
+    if (driving) {
+      for (const [z,x] of [[7.711,1.374],[6.945,1.405]]) {
+        const crew=side(z,2.53);
+        assert(crew.face.mat==='kb_cab_glass' && Math.abs(crew.depth-x)<.002);
+      }
+    }
+  }
+  console.log('sides',{total,holes});
+  if (holes) process.exitCode=1;
+  return total;
+}
+
+function frontEnd(car) {
+  const test=probe(car.faces,'z',1,-1.44,1.44,.16,3.644);
+  console.log('current lenses',lamps(test,false),'aligned lenses',lamps(test,true));
+  let rays=0, holes=0;
+  for (let x=-1.3347;x<1.335;x+=.0021) for (let y=1.09349;y<3.335;y+=.00183) {
+    const h=test(x,y);
+    if (h.depth < 8.12) {
+      if (holes<4) console.log('front gap',{x,y,depth:h.depth,material:h.face?.mat});
+      holes++;
+    }
+    rays++;
+  }
+  console.log('front',{rays,holes});
+  panes(car);
+  edgeCheck(car);
+  if (holes) process.exitCode=1;
+}
+
+function positions(car) {
+  const result={};
+  for (const f of car.faces) for (const v of [f.p,f.q,f.r]) {
+    if (v.z<7.981 || v.y<.1 || v.y>3.8) continue;
+    const bucket=result[f.mat]??=new Set();
+    bucket.add(JSON.stringify(v.toArray()));
+  }
+  return Object.fromEntries(Object.entries(result).map(([m,pts])=>[m,[...pts].map(p=>JSON.parse(p))]));
+}
+
+async function compare(a,b,stock,out) {
+  const three=path.join(path.dirname(lib.resolve('three')),'three.module.js');
+  ({ Vector3,Matrix4,Triangle,Ray }=await import(pathToFileURL(three).href));
+  await MeshoptDecoder.ready;
+  const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+  let bytesSum=0,trisSum=0,sides=0;
+  if (out) fs.mkdirSync(out,{ recursive:true });
+  const file='keikyu1000.glb';
+  {
+    const before=await read(io,path.join(a,file)),after=await read(io,path.join(b,file));
+    const { bytes,tris,cars,sizes }=after;
+    const first=await read(io,path.join(stock,file));
+    console.log(file, 'bytes',bytes,'ratios',bytes/before.bytes,bytes/first.bytes,
+      'triangles',tris,'ratios',tris/before.tris,tris/first.tris);
+    console.log('textures',sizes);
+    const repeat=d=>Object.keys(d.uv).filter(k=>d.uv[k][0]<-.00001 || d.uv[k][1]>1.00001);
+    console.log('tiled before',repeat(before),'after',repeat(after));
+    if (out) fs.writeFileSync(path.join(out,file+'.json'),
+      JSON.stringify([0,2].map(i=>({before:positions(before.cars[i]),after:positions(cars[i])}))));
+    for (const [k,v] of Object.entries(after.uv)) {
+      console.log(k,v);
+      if (/_(side_cab|side_middle|led)$/.test(k)) assert(v[0]>=-.0001 && v[1]<=1.0001, 'atlas wrap '+k+' '+v);
+    }
+    bytesSum+=bytes;
+    trisSum+=tris;
+    const all=d=>new Set(Object.values(d.layout).flatMap(x=>x.materials??[]));
+    const mats=all(after);
+    for (const m of all(before)) if (!mats.has(m)) {
+      console.error(file+' lost '+m);
+      process.exitCode=1;
+    }
+    for (const [name,previous] of Object.entries(before.layout)) {
+      const actual=after.layout[name];
+      if (Array.isArray(previous)) assert.deepEqual(actual,previous);
+      else assert.equal(actual.parent,previous.parent);
+    }
+    assert.deepEqual(Object.keys(before.layout).sort(),Object.keys(after.layout).sort());
+    for (const [id,[w,h]] of Object.entries(sizes)) {
+      if (id.includes('side')) assert(w<=4096 && h<=1100);
+      else if (id.includes('led')) {
+        assert(w<=4096 && w*h<=2048**2);
+      } else assert(w<=2048 && h<=2048);
+    }
+    assert(bytes<=first.bytes*1.5 && tris<=first.tris*1.5);
+    assert(bytes<=before.bytes*1.5 && tris<=before.tris*1.5);
+    for (const [i,car] of cars.entries()) {
+      const {slots,width,height,tip}=car;
+      console.log(i,slots,'materials',car.faces.length,'triangles',{width,height,tip});
+      const widest=car.faces.find(f=>[f.p,f.q,f.r].some(v=>Math.abs(v.x)===width));
+      console.log('outermost',widest.mat,widest.p.toArray(),'before',before.cars[i].width);
+      assert(slots<=30 && width<1.46); // body 1.415 plus grab rails
+      assert(Math.abs(height-before.cars[i].height)<.002);
+      if (i!==1) {
+        assert(tip>9 && tip<=9.2);
+        frontEnd(car);
+      }
+      sides+=sideCheck(car,i!==1);
+    }
+  }
+  console.log('total',{bytesSum,trisSum,sides});
+}
+
+compare(...process.argv.slice(2)).catch(e=>{ console.error(e); process.exitCode=1; });

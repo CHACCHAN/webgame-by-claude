@@ -259,8 +259,8 @@ def _quad_out(p, centre_z):
 class Body:
     """one car's shell; kind 'cab' (cab at +z) or 'middle'"""
 
-    # texture windows: what the side and face images cover (u0, u1, v0, v1 in metres)
-    SIDE_UV = (-8.85, 8.85, 0.95, 3.34)
+    # Include the top edge of the last mapped shoulder strip (3.355 m).
+    SIDE_UV = (-8.85, 8.85, .95, 3.38)
 
     def __init__(self, kind):
         self.kind = kind
@@ -283,8 +283,7 @@ class Body:
 
     def textured(self, y, nx):
         """faces carrying the side texture: the vertical side and its bottom tuck"""
-        u0, u1, v0, v1 = self.SIDE_UV
-        return abs(nx) > 0.6 and y < v1 - 0.02
+        return abs(nx) > 0.6 and y < 3.32
 
     def stations(self):
         zs = {-(END - END_R), (END - END_R) if not self.cab else CAB_JOIN}
@@ -663,7 +662,7 @@ def textured_material(name, img, mr, *, min_seam_roughness=0.):
 
 SIGNS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'textures', 'keikyu1000')
 
-# front LED displays (behind the windscreen, measured on photo 02): name, centre x, width, height
+# Front rolls behind the glass. Keep the old display keys for the atlas.
 LEDS = S.SIGNS
 HEADLAMP = S.LAMP
 NUMBER_SHIFT = -.069
