@@ -100,11 +100,23 @@
   const controls = {};
   const clamp = (x, size) => Math.min(size, Math.max(-size, x));
 
+  function divide() {
+    const fraction = Number(split.value)/100;
+    stage.style.setProperty('--cut', split.value+'%');
+    split.setAttribute('aria-valuetext', active.left+' '+split.value+'%、'+active.right+' '+(100-Number(split.value))+'%');
+    for (const [id,share] of [['aName', fraction],['bName', 1-fraction]]) {
+      const badge = el(id);
+      badge.style.visibility = badge.offsetWidth+14 <= stage.clientWidth*share ? 'visible' : 'hidden';
+    }
+  }
+
   function resize() {
-    const mag = Math.max(1, Number(zoom.value) * frame.w / stage.clientWidth);
+    const {width, height} = stage.getBoundingClientRect();
+    const mag = Math.max(1, Number(zoom.value) * frame.w / width);
     stage.style.setProperty('--mag', mag);
-    dx = clamp(dx, stage.clientWidth*(mag-1)/2);
-    dy = clamp(dy, stage.clientHeight*(mag-1)/2);
+    dx = clamp(dx, width*(mag-1)/2);
+    dy = clamp(dy, height*(mag-1)/2);
+    divide();
     stage.style.setProperty('--x', dx+'px');
     stage.style.setProperty('--y', dy+'px');
     stage.classList.toggle('magnified', mag > 1);
@@ -120,7 +132,7 @@
     el('status').textContent = '';
     el('count').textContent = (index+1)+' / '+active.frames.length;
     stage.style.aspectRatio = frame.w+'/'+frame.h;
-    stage.style.maxWidth = 'min(100%, '+Math.max(54, 70*frame.w/frame.h)+'vh)';
+    stage.style.maxWidth = 'min(100%, '+frame.w+'px, '+Math.max(54, 70*frame.w/frame.h)+'vh)';
     for (const [id, link, label] of [['a','first',active.left],['b','second',active.right]]) {
       el(id).alt = frame.title+'　'+label;
       el(id).src = frame[id];
@@ -166,7 +178,7 @@
     show();
   };
   zoom.onchange = () => { dx = dy = 0; resize() };
-  split.oninput = () => stage.style.setProperty('--cut', split.value+'%');
+  split.oninput = divide;
   stage.onpointerdown = e => {
     if (e.target === split || stage.tabIndex < 0 || !e.isPrimary) return;
     stage.setPointerCapture(e.pointerId);

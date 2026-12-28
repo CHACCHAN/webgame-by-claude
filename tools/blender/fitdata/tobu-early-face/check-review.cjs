@@ -90,9 +90,18 @@ async function main() {
         await split.press(key);
         assert.equal(await split.inputValue(), value);
         assert.equal(await page.locator('#stage').evaluate(s=>s.style.getPropertyValue('--cut')), value+'%');
+        assert.equal(await page.locator('#aName').isVisible(), value==='100');
+        assert.equal(await page.locator('#bName').isVisible(), value==='0');
       }
       const stage = page.locator('#stage');
-      await page.locator('#zoom').selectOption('2');
+      for (const mag of [1,2]) {
+        await page.locator('#zoom').selectOption(String(mag));
+        for (const id of ['#a','#b']) {
+          const error = await page.locator(id).evaluate((img, m) =>
+            Math.abs(img.getBoundingClientRect().width - m*img.naturalWidth), mag);
+          assert(error < .1, 'zoom width '+error);
+        }
+      }
       await stage.press('ArrowRight');
       assert.equal(await stage.evaluate(s=>s.style.getPropertyValue('--x')), '-48px');
       await stage.scrollIntoViewIfNeeded();
