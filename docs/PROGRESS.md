@@ -5153,3 +5153,9 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 - `docs/wiki/devcontainer.md` にクローン時の前提、旧PCのGPU指定を使えない場合の起動方法、Git外のファイル、旧PCでのダンプと新PCでの復元を追記。最初に Docker が保存先を作ると `data/` 直下が root 所有になったため、利用者が先に `backups/` まで作る手順にした。Bash 9ブロックの構文とローカルリンク15件を確認した。
 - 現PCの Dev Container から `7e7deddd` のローカルクローンを別の Compose プロジェクト・ポート・保存先で起動。新規 DB とテスト用ダンプからの復元後の両方で prepare が0、db・api・web が healthy、Vite 経由の API は HTTP 200、版3.9.0、DB ok。既定のプレイヤー24件、走行31件、ゴースト31件を含む public の12表全行が復元直後と再起動後に元と一致。復元を繰り返すと既存保存先で中止することを確認。検証用コンテナと模擬 DB を片付けた。
 - 別PC実機、リモートからのダウンロード、GPUなしの実機、VS Code の初回セットアップは未検証。実データの移送・実DBへの書き込み・外部への push はしていない。文書のみのため、ゲームの版は v3.9.0 のまま。前回の全テストは今回再実行していない。
+
+## 2026-12-28　Astra　新宿の入口を同じ位置で見る準備
+
+- オーナーの追加依頼で v3.9.0 起点の `astra/shinjuku`。まず東口広場と歌舞伎町の4本の通り。写真は形と比を読むためだけに使う。外部の画素はゲームにも資料画像にも入れない。
+- `docs/realism/views/entrances.json` に13視点。既存の `city-look.cjs` に任意の `CLOCK`（秒、街の時計）と `SWIFTSHADER=1` を加えた。後者は新宿から読み、近景と遠景が揃ってから撮る。実機のコストを名乗れないので `COST` と `PASSES` はこのモードで拒む。実際のブラウザと視点の確認は次。
+- 比較は API を止めた preview で `CLOCK=1798099792 VIEWS=@../docs/realism/views/entrances.json W=1280 H=720 QUALITY=medium TOD=night,dawn SWIFTSHADER=1 node tools/city-look.cjs <記録先>`。撮り始めは `ONLY=east,ichiban`。実 GPU で確認する場合は `SWIFTSHADER` を外す。

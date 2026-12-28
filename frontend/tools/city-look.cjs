@@ -7,6 +7,8 @@
 // ('?webgl=1'), ONLY (labels), COST=1 (frame time per view), PASSES=<seconds> (GPU time per pass and view, WebGPU), TRY (JSON [[name, js], …]: another picture of each view
 // after each piece of code, with `g` the game and `t` = `g.city.tune`; what it returns is printed), PICK='x,y x,y' (what stands at these pixels: the
 // nearest faces with their mesh, distance, place, and a wall's `face` and `grid`).
+// CLOCK=1798099792 fixes the street traffic clock, as in perf-pair.cjs. SWIFTSHADER=1 uses bundled
+// Chromium via WebGL 2 and waits for all requested tiles instead of idling for 120 frames. No GPU timings.
 // Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`; /api is also aborted in the browser.
 const { chromium, executablePath } = require('./browser.cjs');
 const { instrument } = require('./perf-pass.cjs');
@@ -18,7 +20,9 @@ if (!OUT || !process.env.VIEWS) {
   console.error('usage: VIEWS=<JSON or @file> [TOD=night,dawn] node tools/city-look.cjs <out dir>');
   process.exit(1);
 }
-const PASSES = +(process.env.PASSES || 0), QUERY = process.env.QUERY || '';
+const software = process.env.SWIFTSHADER === '1', clock = process.env.CLOCK === undefined ? null : Number(process.env.CLOCK);
+if (clock !== null && !Number.isFinite(clock)) throw Error('CLOCK must specify seconds');
+const PASSES = +(process.env.PASSES || 0), QUERY = process.env.QUERY || (software ? '?webgl=1' : '');
 const URL_ = (process.env.URL || 'http://127.0.0.1:4173/') + QUERY + (PASSES ? `${QUERY ? '&' : '?'}gputime=1` : '');
 const W = +(process.env.W || 1600), H = +(process.env.H || 900), SET = process.env.SET ? JSON.parse(process.env.SET) : {};
 const PICK = (process.env.PICK || '').split(' ').filter(Boolean).map((p) => p.split(',').map(Number));
@@ -28,11 +32,15 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
-  const args = ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU', ...(PASSES ? ['--enable-webgpu-developer-features', '--disable-gpu-vsync', '--disable-frame-rate-limit'] : [])];
-  const browser = await chromium.launch({ executablePath, headless: true, args });
+  if (software && (PASSES || COST)) throw Error('Use a hardware browser to time the town');
+  const args = software ? [
+    '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-dev-shm-usage',
+  ] : ['--ignore-gpu-blocklist', '--use-angle=vulkan', '--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU', ...(PASSES ? ['--enable-webgpu-developer-features', '--disable-gpu-vsync', '--disable-frame-rate-limit'] : [])];
+  const browser = await chromium.launch({ executablePath: software ? chromium.executablePath() : executablePath, headless: true, args });
   const ctx = await browser.newContext({ viewport: { width: W, height: H } });
-  await ctx.route((url) => url.pathname.startsWith('/api/'), (r) => r.abort());
+  await ctx.route((url) => /^\/(?:api|app|tts)(?:\/|$)/.test(url.pathname), (r) => r.abort());
   const page = await ctx.newPage(), seen = new Set();
+  if (software) page.setDefaultTimeout(180000);
   const say = (kind, t) => {
     const k = t.slice(0, 160);
     if (seen.has(k)) return;
@@ -47,30 +55,39 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
     else if (m.type() === 'warning') console.warn(t.slice(0, 300));
   });
   const tods = (process.env.TOD || 'night').split(',');
-  const settings = { quality: process.env.QUALITY || 'ultra', resolutionScale: 1, timeOfDay: tods[0], masterVolume: 0, sfxVolume: 0, musicVolume: 0, courseId: 'oboro-downhill', controlsGuide: false, cornerGuide: false, showFps: false, ...SET };
+  const settings = { quality: process.env.QUALITY || 'ultra', resolutionScale: 1, timeOfDay: tods[0], masterVolume: 0, sfxVolume: 0, musicVolume: 0, courseId: software ? 'shinjuku' : 'oboro-downhill', controlsGuide: false, cornerGuide: false, showFps: false, ...SET };
   await page.addInitScript((s) => localStorage.setItem('touge-settings', JSON.stringify({ state: s, version: 1 })), settings);
   await page.goto(URL_);
-  await page.waitForFunction(() => window.__game && window.__game.phase === 'attract', null, { timeout: 240000 });
+  if (software) console.log('SwiftShader', W, H, settings.quality, 'clock', clock);
+  await page.waitForFunction(() => window.__game && window.__game.phase === 'attract', null, { timeout: software ? 600000 : 240000 });
   await page.addStyleTag({ content: '.overlay, .hud, .touch-controls, .grains { display: none !important; }' });
   const t0 = Date.now();
-  await page.evaluate(async ([car, color]) => {
+  await page.evaluate(async ([car, color, tick]) => {
     const g = window.__game;
     await g.switchCourse('shinjuku');
+    if (tick !== null) {
+      Object.defineProperty(g.city.life, 'now', { get: () => tick, set() {}, configurable: true });
+      g.city.clock = () => tick * 1000;
+    }
     g.startRoam({ carId: car, color });
-  }, [process.env.CAR || 'r34', process.env.COLOR]);
+  }, [process.env.CAR || 'r34', process.env.COLOR, clock]);
   await page.waitForFunction(() => window.__game.phase === 'roam', null, { timeout: 180000 });
   console.log(`the town stands after ${((Date.now() - t0) / 1000).toFixed(1)} s`, await page.evaluate(() => (window.__game.renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2')));
   for (const tod of tods) {
     await page.evaluate((t) => window.__game.applyTimeOfDay(t), tod);
     for (const [label, from, at, opt = {}] of VIEWS) {
       if ((ONLY && !ONLY.includes(label)) || (opt.tod && !opt.tod.includes(tod))) continue;
-      const info = await page.evaluate(async ([f, a, o, cost]) => {
+      const info = await page.evaluate(async ([f, a, o, cost, swift, hold]) => {
         const g = window.__game, V = g.camera.position.constructor, up = (p) => new V(p[0], typeof p[1] === 'string' ? +p[1] : g.terrain.heightAt(p[0], p[2]) + p[1], p[2]);
         const frames = (n) => new Promise((r) => { const go = () => (n-- > 0 ? requestAnimationFrame(go) : r()); go(); });
         g.setPaused(false);
         g.spy = { from: up(f), at: up(a) };
         await frames(3);
-        await g.city.gather(f[0], f[2], g.city.quality.reach.near);
+        const { near, far } = g.city.quality.reach;
+        if (hold) g.city.life.jump(f[0], f[2]);
+        // CityStream.progress counts up to r near and 2r far, each clamped to the preset.
+        const radius = swift ? Math.max(near, far / 2) : near;
+        await g.city.gather(f[0], f[2], radius);
         if (o.on) {
           const kind = { road: 0, walk: 1 }[o.on], clear = o.on === 'road' ? 1.5 : 0.5, P = g.city.physics;
           const open = (x, z) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => P.kindAt(x + a * clear, z + b * clear) === kind);
@@ -84,11 +101,13 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
           g.startRoam({ carId: g.player.sim.spec.id, color: g.player.visual.color, at: { x: o.car[0], z: o.car[1], heading: o.car[2], y: o.car[3] } });
           g.city.physics.round([{ x: o.car[0], z: o.car[1] }]);
         }
-        await frames(70);
+        await frames(swift ? 6 : 70);
         // (the finer light of quality ultra comes from its own workers, tile by tile)
         for (const end = performance.now() + 15000; g.city.finer && !g.city.finer.lit(f[0], f[2], 150) && performance.now() < end; ) await frames(5);
-        await frames(50);
+        await frames(swift ? 4 : 50);
+        if (swift && g.city.stream.progress(f[0], f[2], radius)[0]) throw Error('Missing tiles at the camera');
         const out = { at: [Math.round(f[0]), Math.round(f[2])], near: g.city.stream.near.size, far: g.city.stream.far.size, lamps: g.city.lamps.list.length, reach: Math.round(g.city.lamps.reach), draws: g.renderer.info.render.drawCalls, triangles: g.renderer.info.render.triangles, errors: g.city.stream.stats.errors, worst: Math.round(g.city.stream.stats.worst) };
+        if (swift) Object.assign(out, { detail: g.quality.surfaceDetail, size: [g.renderer.domElement.width, g.renderer.domElement.height] });
         if (o.car?.[3] !== undefined) out.vehicleY = +g.player.sim.position.y.toFixed(2);
         if (cost) {
           const t = performance.now();
@@ -96,7 +115,7 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
           out.ms = +((performance.now() - t) / 120).toFixed(2);
         }
         return out;
-      }, [from, at, opt, COST]);
+      }, [from, at, opt, COST, software, clock !== null]);
       const file = path.join(OUT, `${tod}-${label}.jpg`);
       await page.screenshot({ path: file, type: 'jpeg', quality: 88 });
       console.log(tod, label, JSON.stringify(info));
