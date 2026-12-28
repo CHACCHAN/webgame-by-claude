@@ -5867,3 +5867,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - `astra/tobu-roofs`。配信候補0c15d913、比較シート9d058970、検査結果7ae52fa7。7編成出力済み、電車46件、Blender新旧各28枚、ゲーム内中画質新旧各28枚と最高16枚で確認。WebGL 2のSwiftShader。オーナーの画像確認前で、未統合。
 - 未確認は最終形での連続走行と急曲線、全画像を揃えた比較ページ、実GPU。別PCでは検証ディレクトリの画像・実写・ログは引き継がれない。`tools/blender/fitdata/tobu/README.md` と `ref/list.json` に出典・再現手順。比較元はv3.9.0の3efc3496。最初に見られる画像は `docs/visuals/trains/09-tobu-roofs.jpg`。
+
+## 2026-12-28　Astra　移行先で東武の最終7編成と途中版の比較準備を確認
+
+- 3efc3496と0c15d913のGLBで geometry.cjs、check.py、tangent90000.cjs、keep_normals.py --check、電車5ファイル46試験を再実行。全件通過。屋根外最大1.857 mm、91003は2視点で輪郭の相対RMS 2.63・1.93 px、位置差を含め7.06・7.67 px。旧版と画像・材質の対応は全7編成で一致。
+- 写真15枚を台帳から非公開の比較先に復元。bundle.tsのゲームと比較元を用意。途中版の80000系 f64d3310 はその時点のスクリプトから分離した場所に再出力し旧版と埋込画像を照合した。候補のGLBは変更なし。実機撮影、実写真の位置合わせの再確認と比較ページの検査はこれから。
