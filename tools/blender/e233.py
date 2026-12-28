@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.join(HERE, 'parts'))
 import train_kit as K  # noqa: E402
 import e233_body as BD  # noqa: E402
 import e233_cab as CB  # noqa: E402
+import e233_skirt as SK  # noqa: E402
 import e233_side as SD  # noqa: E402
 import e231_bogie as BG  # noqa: E402
 import e231_coupler as CP  # noqa: E402
@@ -94,6 +95,7 @@ def build_car(m, boxes, name, kind, z_offset, flip):
     if cab:
         CB.outer(body, BD, VARIANT)
         CB.fittings(body, boxes, VARIANT, BD.LIVERIES[VARIANT]['setcard'])
+        SK.build(body, flip)
     BD.side_fittings(body, boxes, kind)
     count['body'] = tris(body)
 
@@ -116,7 +118,7 @@ def build_car(m, boxes, name, kind, z_offset, flip):
     count['bogies'] = tris(gear) - n
     n = tris(gear)
     if cab:
-        CP.front_coupler(gear, COUPLER_FACE, pocket=False, corner_boxes=False, electric=False)
+        SK.coupler(gear, COUPLER_FACE)
     if name != 'car2':
         CP.intercar_coupler(gear, -CAR_LENGTH / 2)
         SD.leads(gear, -CAR_LENGTH / 2)
