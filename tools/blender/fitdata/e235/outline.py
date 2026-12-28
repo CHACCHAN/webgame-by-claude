@@ -71,8 +71,33 @@ def envelope(uv, floor):
     return np.stack(((i+start)*step, sign*ys[i]), axis=1)
 
 
+def flank(geometry):
+    # strip_crew, 833 x 1100. x measures elapsed time during the scan.
+    # Two separate outlines on the steel plate, including the side relief
+    # (folded shadow inside) and the free edge sheared above the bogie.
+    top = [(170,940), (198,942), (211,947), (218,977), (234,979),
+           (256,979), (270,976), (274,951), (293,939), (328,938), (367,938)]
+    rear = [(378,950), (363,972), (348,995), (331,1021), (312,1048), (293,1076)]
+    x, y, w, h = clicks.STRIP['crew']
+    for i, points in enumerate((top, rear)):
+        u = np.array(points)+.5
+        zz = (clicks.SCAN_X - x - u[:, 0]*w/833)/clicks.SCAN_PPZ
+        yy = 1.155+(clicks.SCAN_Y - y - u[:, 1]*h/1100)/clicks.SCAN_PPY
+        obs = np.stack([zz, -yy] if i == 0 else [yy, zz], axis=1)
+        errors = []
+        for edition in ('before', 'after'):
+            mesh = np.array(geometry[edition]['ec_skirt'])
+            yc, zc = mesh[:, :, 1], mesh[:, :, 2]
+            uv = np.stack([zc, -yc] if i == 0 else [yc, zc], axis=2)
+            curve = envelope(uv*250, False)/250
+            errors.append(100*np.linalg.norm(obs[:, None, :]-curve[None, :, :], axis=2).min(axis=1))
+        print(('side notch', 'trailing edge')[i], len(points), 'RMS cm', np.round(rms(errors), 2),
+              'max', np.round(np.max(errors, axis=1), 2))
+
+
 def compare(directory):
     geom = {k: json.loads((directory / ('e235'+k+'.glb.json')).read_text()) for k in ('', '-sobu')}
+    flank(geom[''])
     total = [[], [], []]
     for key, marks in EDGES.items():
         poses = geom['-sobu' if key in ('p13', 'p19') else '']
