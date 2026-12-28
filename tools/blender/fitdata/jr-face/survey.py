@@ -36,6 +36,7 @@ def camera(key):
     src, view = SOURCES[key], VIEWS[key]
     size = src['size']
     points, pixels, weights = observations(view)
+    pixels = pixels * size[0]/view.get('width', size[0])
     f0 = math.hypot(*size) * src['equivalent_mm']/43.27 if src['equivalent_mm'] else view['f0']
     focal_spread = .21 if src['equivalent_mm'] else .46
     origin = np.array([0., 2., 9.74])

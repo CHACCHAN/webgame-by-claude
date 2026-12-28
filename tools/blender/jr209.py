@@ -12,7 +12,8 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, 'parts'))
-import train_kit as K  # noqa: E402
+import train_kit as K
+import jr_cab_side  # noqa: E402
 import jr209_body as BD  # noqa: E402
 import e231_bogie as BG  # noqa: E402
 import e231_coupler as CP  # noqa: E402
@@ -115,6 +116,7 @@ def build_car(m, boxes, name, kind, z_offset, flip):
         CP.front_coupler(gear, COUPLER_FACE, pocket=False, corner_boxes=False, electric=False)
     if name != 'car2':
         CP.intercar_coupler(gear, -CAR_LENGTH / 2)
+        jr_cab_side.jumpers(gear, 'j9_')
     count['couplers'] = tris(gear) - n
 
     merge_slots(gear, GEAR_MERGE)

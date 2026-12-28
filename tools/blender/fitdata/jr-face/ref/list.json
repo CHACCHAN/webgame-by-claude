@@ -13,5 +13,20 @@
     "focal_mm": 18.2,
     "equivalent_mm": 102,
     "use": "MU2 前面と表示、灯具、ワイパー、スカート"
+  },
+  {
+    "file": "j08.jpg",
+    "title": "File:JRE-Series-E231-800 K5.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:JRE-Series-E231-800_K5.jpg",
+    "author": "MaedaAkihiko",
+    "licence": "CC BY-SA 4.0",
+    "size": [
+      3840,
+      2561
+    ],
+    "date": "2022-05-11",
+    "focal_mm": 98.25,
+    "equivalent_mm": 269,
+    "use": "東西線 K5 正面の非常扉、刃、運行番号、灯具"
   }
 ]

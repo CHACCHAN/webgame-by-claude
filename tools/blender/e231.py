@@ -38,7 +38,8 @@ sys.dont_write_bytecode = True  # no __pycache__ in the repo
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, 'parts'))
-import train_kit as K  # noqa: E402
+import train_kit as K
+import jr_cab_side  # noqa: E402
 
 _A = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 if '--variant' in _A and _A[_A.index('--variant') + 1] == 'kinkou':
@@ -215,6 +216,7 @@ def build_car(m, boxes, name, kind, z_offset, flip):
                              electric=lv.get('electric_coupler', False))
         if name != 'car2':      # one bar coupler per gap, carried by the car ahead
             CP.intercar_coupler(gear, -L / 2)
+            jr_cab_side.jumpers(gear, BD.P)
     count['couplers'] = tris(gear) - n
 
     mats = _mats_view(m.mats)

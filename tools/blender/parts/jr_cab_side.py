@@ -96,13 +96,13 @@ def openings(part, body, prefix, edge, doors, windows, win, door_light, depth, s
     """209 already opens the side panels in its shell sweep. E231 receives
     that recess here, using an offset of the outer plane including its lean.
     """
-    old = prefix == 'j9_'
+    punched = prefix == 'j9_'
     for side in (-1, 1):
         def box(mat, x0, x1, y0, y1, z0, z1, bevel=0):
             part.box(prefix+mat, *sorted((side*x0, side*x1)), y0, y1, z0, z1, bevel=bevel, segments=1)
 
         for a, b, divider in windows:
-            if not old:
+            if not punched:
                 recess(part, body, prefix, edge, side, a, b, win, depth)
             rolled(part, prefix, side, edge, (a, b, *win), .095, 0., depth)
             if divider is None:
@@ -140,3 +140,43 @@ def openings(part, body, prefix, edge, doors, windows, win, door_light, depth, s
                 x = edge(y)
                 box('frame', x-.004, x+.008, y-.009, y+.009, a+.134, b-.134)
                 box('sill', x+.004, x+.014, y+.003, y+.011, a+.134, b-.134)
+
+    for end in ((-1,) if crew else (-1, 1)):
+        gangway(part, prefix, end, edge(2.))
+
+
+def gangway(part, prefix, sign, hw):
+    """Finger guards outside the fabric bellows. Full height on the 209,
+    two shorter buffers at the whistle and waist bands on the wide car.
+    """
+    def box(mat, x0, x1, y0, y1, z0, z1, bevel=0):
+        a, b = sorted((sign*(9.75+z0), sign*(9.75+z1)))
+        part.box(prefix+mat, *sorted((x0, x1)), y0, y1, a, b, bevel=bevel, segments=1)
+
+    for side in (-1, 1):
+        wall = hw-.131
+        box('frame', side*.584, side*.62, 1.13, 3.10, .012, .048)
+        box('sill', side*.572, side*.592, 1.15, 3.10, .039, .061)
+        box('frame', side*(wall-.081), side*(wall+.026), 1.24, 3.06, -.008, .039)
+        segments = ((1.31, 2.97),) if prefix == 'j9_' else ((1.31, 1.99), (2.22, 2.99))
+        for a, b in segments:
+            box('bellows', side*(wall-.036), side*(wall+.019), a, b, .020, .224, .018)
+            box('black', side*(wall-.027), side*(wall+.015), a+.026, b-.026, .19, .241, .014)
+        for height in (1.36, 1.90, 2.32, 2.93):
+            box('steel', side*(wall-.069), side*(wall-.004), height-.016, height+.016, .024, .076)
+    box('jamb', -.55, .55, 1.108, 1.156, .011, .23)
+
+
+def jumpers(part, prefix):
+    """One set per joint, hung beside the existing MR and BP hoses."""
+    cables = _Piece(angle=46)
+    for side in (-1, 1):
+        for i, x in enumerate((.812, .901, .99)):
+            r = .016 + .002*i
+            arc = [(side*(x+.049*math.sin(t)), .872-(.392+.043*i)*math.sin(t),
+                    -10+.352*math.cos(t)) for t in (math.pi*j/12 for j in range(13))]
+            cables.tube(prefix+'under', arc, r, n=7, cap=False)
+            for z in (-10.35, -9.65):
+                part.box(prefix+'frame', side*x-.041, side*x+.041, .851, 1.025, z-.047, z+.047)
+                part.cylinder(prefix+'steel', (side*x, .848, z), .032, .053, 'y', 8, cap=False)
+    _emit(part, cables)
