@@ -293,24 +293,33 @@ class Body:
         sweep = [y for x, y, _, _ in ring(1.0)[self.half - 1:] if abs(x - side_x(y)) < 0.01 and y0 - 1e-6 <= y <= y1 + 1e-6]
         ys = sorted({y0, y1, *(y for y in sweep if y <= TUMBLE_Y)})
         jamb = 'e3_jamb'
+        seat = depth - .006 if kind == 'door' else depth
         for zj, facing in ((z0, 1), (z1, -1)):
             for ya, yb in zip(ys[:-1], ys[1:]):
                 xa0, xb0 = side * side_x(ya), side * side_x(yb)
-                xa1, xb1 = side * (side_x(ya) - depth), side * (side_x(yb) - depth)
+                xa1, xb1 = side * (side_x(ya) - seat), side * (side_x(yb) - seat)
                 part.face_uv([(xa0, ya, zj), (xb0, yb, zj), (xb1, yb, zj), (xa1, ya, zj)], jamb, [(0, 0)] * 4, smooth=False, out=(0, 0, facing))
         xt0, xt1 = side * side_x(y1), side * (side_x(y1) - depth)
         xb0, xb1 = side * side_x(y0), side * (side_x(y0) - depth)
         part.face_uv([(xt0, y1, z0), (xt0, y1, z1), (xt1, y1, z1), (xt1, y1, z0)], jamb, [(0, 0)] * 4, smooth=False, out=(0, -1, 0))
         part.face_uv([(xb0, y0, z0), (xb0, y0, z1), (xb1, y0, z1), (xb1, y0, z0)], 'e3_sill' if kind == 'door' else jamb, [(0, 0)] * 4,
                      smooth=False, out=(0, 1, 0))
-        # The lower door leaf follows the folded belly, including its sill.
-        yl = ys
-        zl = [z0, (z0 + z1) / 2, z1] if kind == 'door' else [z0, z1]
-        for ya, yb in zip(yl[:-1], yl[1:]):
-            xa1, xb1 = side * (side_x(ya) - depth), side * (side_x(yb) - depth)
-            for za, zb in zip(zl[:-1], zl[1:]):
-                pts = [(xa1, ya, za), (xb1, yb, za), (xb1, yb, zb), (xa1, ya, zb)]
-                part.face_uv(pts, self.side_mat, [self.side_uv(p[2], p[1]) for p in pts], smooth=True, out=(side, 0, 0))
+        if kind == 'cab':
+            # A through opening. The lining, rubber and actual pane are
+            # installed together in e233_side.apertures.
+            return
+        if kind == 'door':
+            SD.leaves(part, side, z0, z1, ys, side_x, depth, self.side_uv)
+            return
+        for ya, yb in zip(ys, ys[1:]):
+            xa, xb = side * (side_x(ya)-depth), side * (side_x(yb)-depth)
+            if kind == 'crew' and ya >= TUMBLE_Y:
+                # Keep the route stripe here. Cut the window through
+                # the unpainted section above it.
+                SD.crew_sheet(part, side, z0, z1, abs(xa), yb)
+                yb = 1.853
+            pts = [(xa, ya, z0), (xb, yb, z0), (xb, yb, z1), (xa, ya, z1)]
+            part.face_uv(pts, self.side_mat, [self.side_uv(p[2], p[1]) for p in pts], smooth=True, out=(side, 0, 0))
 
 
 def paint_side(kind, variant='chuo', w=4096, h=512):
@@ -333,35 +342,24 @@ def paint_side(kind, variant='chuo', w=4096, h=512):
         cv.paint(cv.cover(outer), DOOR_STEEL, 0.22, 0.90)
     # Waist line band continuous across body and passenger doors
     cv.paint(cv.cover(np.maximum(np.maximum(WAIST_BAND[0] - V, V - WAIST_BAND[1]), U - z_end)), liv['band'], 0.28, 0.04)
-    # Door windows and dark rubber door seams (cut crisply through the continuous waist band!)
+    # The rubber is on non-emissive faces. Keep the dark part of
+    # the glass map beneath the rolled rim even at its rounded corners.
     for zd in doors:
-        z0, z1 = zd - DOOR_W / 2, zd + DOOR_W / 2
         for s in (-1, 1):
             zc = zd + s * DOOR_W / 4
             sd = _rr(U, V, zc - 0.19, zc + 0.19, 1.98, 2.86, 0.048)
-            cv.paint(cv.cover(sd), RUBBER, 0.45, 0.0)
-            T30._window_glass(cv, sd + 0.015, U, V, SIDE_GLASS)
-        inside = np.maximum(np.maximum(z0 - U, U - z1), np.maximum(SILL - V, V - DOOR_TOP))
-        for zl, wl in ((zd, 0.014), (z0 + 0.006, 0.010), (z1 - 0.006, 0.010)):
-            cv.paint(cv.cover(np.maximum(np.abs(U - zl) - wl / 2, inside)), RUBBER, 0.55, 0.0)
+            T30._window_glass(cv, sd + 0.010, U, V, SIDE_GLASS)
     # The offset sliding bars are physical parts and change handedness.
     for z0, z1 in windows(cab):
         sd = _rr(U, V, z0, z1, *WIN, .108)
-        cv.paint(cv.cover(sd), DARK_FRAME, .34, .25)
-        T30._window_glass(cv, sd + .023, U, V, SIDE_GLASS)
+        T30._window_glass(cv, sd + .016, U, V, SIDE_GLASS)
     if cab:
         cz0, cz1, cy0, cy1 = CREW_DOOR
         sd = _rr(U, V, cz0, cz1, cy0, cy1, .014)
         cv.paint(cv.cover(sd), (0.125, 0.135, 0.145), .42, .30)
         cv.paint(cv.cover(sd + .023), (0.685, 0.695, 0.70), .28, .86)
-        pane = _rr(U, V, cz0+.108, cz1-.108, 2.055, 2.89, .04)
-        cv.paint(cv.cover(pane), RUBBER, .48, .0)
-        T30._window_glass(cv, pane + .013, U, V, SIDE_GLASS)
         stop = np.maximum(sd+.023, np.maximum(WAIST_BAND[0] - V, V - WAIST_BAND[1]))
         cv.paint(cv.cover(stop), liv['band'], .30, .04)
-        win = _rr(U, V, *CAB_SIDE_WIN, .095)
-        cv.paint(cv.cover(win), RUBBER, .45, .0)
-        T30._window_glass(cv, win + .014, U, V, SIDE_GLASS)
     cv.paint((np.clip((1.08 - V) / 0.10, 0, 1) ** 2 * 0.26).astype(np.float32), (0.36, 0.36, 0.38), 0.6)
     return cv
 

@@ -286,6 +286,67 @@ function oblique(car) {
   if (holes) process.exitCode = 1;
 }
 
+// Test the delivered strips. At night a dark line on e3_side is a window.
+// The first visible face across all 72 seals must be non-emissive and
+// outward facing. The middle of each pane must remain on e3_side.
+function doors(car, motor) {
+  let n = 0, lights = 0, skin = 0, rise = Infinity;
+  const positions = motor ? [-7.41,-2.47,2.47,7.41] : [-7.41,-2.47,2.47,6.09];
+  for (const side of [-1,1]) {
+    const ray = probe(car.faces,'x',side,-8.1,8.1,1.205,2.844);
+    for (const z of positions) {
+      for (let j = 0; j <= 163; ++j) {
+        const y = 1.20913+.01*j;
+        for (const [mid,width] of [[-.641,.0017],[0,.003],[.641,.0017]]) {
+          for (const d of [-width,.00017,width]) {
+            const {face,depth} = ray(z+mid+d,y);
+            assert(face?.mat === 'e3_black' && side*normal(face).x > .62,
+                   'lit seam '+[side,z,y,mid,d,face?.mat]);
+            if (y>1.8 && mid===0) rise = Math.min(rise,depth-1.453);
+            ++n;
+          }
+        }
+        if (y>2.03 && y<2.80) for (const d of [-.325,.325]) {
+          assert.equal(ray(z+d,y).face?.mat,'e3_side');
+          ++lights;
+        }
+      }
+      // Sweep both sides of the joints between the strips, leaf and jamb.
+      for (const pos of [-.65,-.638,-.008,.008,.638,.65]) {
+        for (let j=0; j<80; ++j) for (let i=-15; i<=15; ++i) {
+          const {face,depth} = ray(z+pos+i*.00021+.0000061, 1.2193+j*.0203);
+          assert(face && depth>1.38, 'door opening '+[side,z,pos,i,j,depth]);
+          ++skin;
+        }
+      }
+    }
+  }
+  console.log('door seals, panes, joins',n,lights,skin,'minimum stile projection mm',rise*1000);
+  assert(rise>.0045 && rise<.009);
+}
+
+// Check that the cab and crew openings carry two faces of glass and
+// are clear all the way to the interior. A dark door texture would
+// light up through the saloon shader, especially at its rearmost edge.
+function sideGlass(side,s) {
+  let count = 0, minDepth = Infinity, maxDepth = -Infinity;
+  for (const [a,b,lo,hi] of [[7.898,8.312,2.055,2.890],[8.56,9.275,2.40,2.973]]) {
+    for (let i=0; i<64; ++i) for (let j=0; j<80; ++j) {
+      const z = a+.055+(b-a-.11)*(i+.43)/64, y = lo+.055+(hi-lo-.11)*(j+.53)/80;
+      const outside = side(z,y), inside = side(z,y,f=>f.mat!==GLASS || s*normal(f).x>0);
+      assert.equal(outside.face?.mat,GLASS,'crew window obstructed '+[s,z,y,outside.face?.mat]);
+      assert(s*normal(outside.face).x>.995 && s*normal(inside.face).x<-.995);
+      const mm = 1000*(outside.depth-inside.depth);
+      minDepth = Math.min(minDepth,mm);
+      maxDepth = Math.max(maxDepth,mm);
+      assert(mm>7 && mm<11);
+      assert(side(z,y,f=>f.mat===GLASS).depth<1.39,'crew window closed off at '+[s,z,y]);
+      ++count;
+    }
+  }
+  console.log('side glass',s,count,'mm',minDepth,maxDepth);
+}
+
 function sideCheck(car, driving) {
   // The cab divider is close to the body. In the first trial it broke
   // through the curved sheet under the stripe at both sides.
@@ -293,6 +354,7 @@ function sideCheck(car, driving) {
   for (const s of [-1, 1]) {
     const side = probe(car.faces, 'x', s, -9.69, 9.69, .99, 3.25);
     if (driving) {
+      sideGlass(side,s);
       for (let i=0; i<102; ++i) for (let j=0; j<400; ++j) {
         const h = side(7.09+i*.0012,1.193+j*.005);
         assert.equal(h.face?.mat,'e3_side','cab partition breaks through skin');
@@ -364,6 +426,7 @@ async function compare(a, b, stock, out, filter) {
       if (i !== 1) assert(Math.abs(width-1.515) < .002); // ends of the crew handles
       assert(Math.abs(height-before.cars[i].height) < .002);
       assert(Math.abs(tip-before.cars[i].tip) < .002);
+      doors(car, i===1);
       sides += sideCheck(car, i !== 1);
       if (i === 1) continue;
       oblique(car);

@@ -38,6 +38,87 @@ def rim(part, side, rect, radius, outer, depth, steps=3, corners=True):
         prev = row
 
 
+def leaves(part, side, a, b, rows, side_x, depth, uv):
+    """Join two leaves, their 16 mm centre lip and both 12 mm pocket
+    seals along the folds. No saloon-lit texture behind the rubbers.
+    """
+    c = (a+b)/2
+    section = [(a,.006), (a+.012,0), (c-.008,0), (c-.005,.007),
+               (c+.005,.007), (c+.008,0), (b-.012,0), (b,.006)]
+    prev = None
+    for y in rows:
+        row = [(side*(side_x(y)-depth+h),y,z) for z,h in section]
+        if prev:
+            for i in range(7):
+                pts = [prev[i],row[i],row[i+1],prev[i+1]]
+                if i in (1,5):
+                    part.face_uv(pts,'e3_side',[uv(p[2],p[1]) for p in pts],out=(side,0,0))
+                else:
+                    part.face_uv(pts,'e3_black',[(0,0)]*4,smooth=False,out=(side,0,0))
+        prev = row
+
+
+def _liner(part, side, x, bounds, hole, mat):
+    a,b,low,high = bounds
+    u,v,s,t = hole
+    assert a < u < v < b and low < s < t < high
+    for z0,z1,y0,y1 in ((a,b,low,s),(a,u,s,t),(v,b,s,t),(a,b,t,high)):
+        part.face_uv([(x,y,z) for z,y in ((z0,y0),(z1,y0),(z1,y1),(z0,y1))],
+                     mat,[(0,0)]*4,smooth=False,out=(side,0,0))
+
+
+def crew_sheet(part, side, a, b, face, high):
+    _liner(part,side,side*face,(a,b,1.853,high),(a+.108,b-.108,2.055,2.89),'e3_steel')
+
+
+def _pane(part, side, rect, radius, face, depth, rear):
+    """Separate sealed side lights. The 9 mm pane sits 3 mm behind
+    the black rolled edge. Close the tunnel down to the lining.
+    """
+    a,b,lo,hi = rect
+    cz,cy = (a+b)/2, (lo+hi)/2
+
+    def ring(inset, x):
+        return [(side*x,y,z) for z,y in
+                _rr_outline(a+inset,b-inset,lo+inset,hi-inset,radius-inset,seg=3)]
+
+    def emit(pts,mat,out):
+        part.face_uv(pts,mat,[(0,0)]*len(pts),out=out,smooth=False)
+
+    front = ring(.021,face-depth-.002)
+    back = ring(.021,face-depth-.011)
+    emit(front,'e3_cab_glass',(side,0,0))
+    emit(back,'e3_cab_glass',(-side,0,0))
+    lip = ring(.025,face-depth+.001)
+    lining = ring(.025,rear)
+    for i,p in enumerate(lip):
+        out = (0,p[1]-cy,p[2]-cz)
+        emit([front[i-1],front[i],back[i],back[i-1]],'e3_cab_glass',out)
+        emit([lip[i-1],lip[i],lining[i],lining[i-1]],'e3_frame',(0,-out[1],-out[2]))
+    # Inner return to the rectangular opening in the cab lining.
+    prev = ring(0,rear)
+    for j,(z,y) in enumerate(((b,hi),(a,hi),(a,lo),(b,lo))):
+        for i in range(j*4,j*4+3):
+            emit([(side*rear,y,z),prev[i],prev[i+1]],'e3_frame',(-side,0,0))
+    for i in range(len(prev)):
+        emit([prev[i-1],prev[i],lining[i],lining[i-1]],'e3_frame',(-side,0,0))
+
+
+def cab_side(part,side,hw,crew,cab):
+    a,b,low,high = crew
+    door = (a+.108,b-.108,2.055,2.89)
+    for bounds,rect,rad,x,d in (
+            ((7.182,8.490,1.68,3.18),door,.04,hw-.019,.013),
+            ((8.490,9.301,1.68,3.18),cab,.095,hw,.016)):
+        rim(part,side,rect,rad,x,d)
+        _pane(part,side,rect,rad,x,d,1.418)
+        _liner(part,-side,side*1.418,bounds,rect,'e3_frame')
+    for z in (a,b):
+        part.box('e3_under',*sorted((side*1.411,side*1.419)),1.68,high,z-.012,z+.012)
+    part.box('e3_frame',*sorted((side*1.362,side*1.418)),1.21,1.681,7.182,9.297)
+    part.box('e3_sill',*sorted((side*1.395,side*1.419)),2.025,2.055,a+.085,b-.085)
+
+
 def apertures(part, side, doors, windows, side_x, sill, width, depth, top, win, recess, crew, cab):
     def box(mat, t0, t1, y0, y1, z0, z1, bevel=0):
         part.box('e3_'+mat, *sorted((side*t0, side*t1)), y0, y1, z0, z1, bevel=bevel, segments=1)
@@ -88,8 +169,6 @@ def apertures(part, side, doors, windows, side_x, sill, width, depth, top, win, 
         for centre in (z-width/4, z+width/4):
             rim(part, side, (centre-.19, centre+.19, 1.98, 2.86), .048,
                 hw-depth, 0, steps=2, corners=False)
-        # Two meeting lips follow the bend below the stripe.
-        stile(z, sill+.012, top-.012, .015, .010, 'e3_black', depth-.002)
         x = side_x(sill)
         sill_section(a, b, sill)
         for offset in (.002, .013):
@@ -104,8 +183,7 @@ def apertures(part, side, doors, windows, side_x, sill, width, depth, top, win, 
     if not crew:
         return
     a, b, low, high = crew
-    rim(part, side, cab, .095, hw, .016)
-    rim(part, side, (a+.108, b-.108, 2.055, 2.89), .04, hw-.019, 0, corners=False)
+    cab_side(part,side,hw,crew,cab)
     # The grip is near the rear edge on both sides. The
     # horizontal bar turns down into the mounting pads at both ends.
     grip = (a+b)/2 - .146
