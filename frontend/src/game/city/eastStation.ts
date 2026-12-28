@@ -3,7 +3,7 @@
 // are documented in SHINJUKU.md. The existing canopy and gates stay put.
 import type { HouseOut } from './houses';
 import { PANE } from './glazing';
-import { paint, STUFF, type V3 } from './mesh';
+import { paint, STUFF } from './mesh';
 import { glow, type Plane } from './shops';
 import { HALL, plateUv, signCell, squareUv, SUBWAY } from './signs';
 import { openWell } from './eastSquare';

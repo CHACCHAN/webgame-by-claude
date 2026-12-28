@@ -52,6 +52,13 @@ class Frame {
   }
 
   dot([u, y]: XY, r: number, d: number, c: Paint) {
+    // The pin lights along the wires are only a couple of pixels wide.
+    // A single diamond per face gives them the same area as the six-sided bulbs.
+    if (r < 0.03) {
+      const h = r * Math.sqrt(3 * Math.sqrt(3) / 4);
+      this.faces([u, y - h], [u + h, y], [u, y + h], [u - h, y], d, c);
+      return;
+    }
     const w = r * Math.sqrt(3) * 0.5, h = r * 0.5;
     this.faces([u, y - r], [u + w, y - h], [u + w, y + h], [u, y + r], d, c);
     this.faces([u, y + r], [u - w, y + h], [u - w, y - h], [u, y - r], d, c);
@@ -164,18 +171,24 @@ function sakura(f: Frame) {
     f.box(u, 0.30, 5.24, 0.42, 0.42, frame);
     for (const dx of [-0.19, 0.19]) f.box(u + dx, 0.57, 4.85, 0.049, 0.47, BRIGHT);
     for (const v of [0.48, 4.59, 4.97]) f.box(u, v, v + 0.12, 0.54, 0.54, IRON);
-    // Splayed capital and two silver ribs rising to a point at either end.
+    // Splayed capital and three silver ribs rising to a point at either end.
     f.band([[[u - 0.27, 4.68], [u - 0.52, 5.23]], [[u + 0.27, 4.68], [u + 0.52, 5.23]]], 0.28, frame, IRON);
     f.box(u, 5.17, 5.28, 1.12, 0.62, BRIGHT);
     const tip: XY = [s * 1.82, 9.22];
     for (const bend of [0, 0.25, 0.50]) {
-      let last: XY = [u + s * 0.32, 5.24];
+      const line = Array.from({ length: 11 }, (_, k): XY => {
+        const t = k * 0.1;
+        return [tip[0] + s * (half + 0.32 - 1.82) * (1 - t ** (2.3 - bend)), 5.24 + 3.98 * (1 - (1 - t) ** (1.6 - bend))];
+      });
+      // One continuous sweep, with the end caps only at its ends.
+      f.band(line.map(([u, y], k) => {
+        const a = line[Math.max(0, k - 1)], b = line[Math.min(10, k + 1)];
+        const x = b[0] - a[0], h = b[1] - a[1], scale = 0.033 / Math.hypot(x, h);
+        return rib(u, y, -h * scale, x * scale);
+      }), 0.096, frame, IRON);
+      const lights = bend === 0.25 ? [0.12, 0.38, 0.65, 0.87] : [0.05, 0.28, 0.52, 0.76];
       for (let k = 1; k <= 10; k++) {
-        const t = k * 0.1, next: XY = [tip[0] + s * (half + 0.32 - 1.82) * (1 - t ** (2.3 - bend)), 5.24 + 3.98 * (1 - (1 - t) ** (1.6 - bend))];
-        f.band(along(last, next, 0.033), 0.096, frame, IRON);
-        const lights = bend === 0.25 ? [0.12, 0.38, 0.65, 0.87] : [0.05, 0.28, 0.52, 0.76];
-        for (const t of lights) f.dot(pointOn([last, next], t), 0.028, 0.107, cold);
-        last = next;
+        for (const t of lights) f.dot(pointOn([line[k - 1], line[k]], t), 0.028, 0.107, cold);
       }
     }
     for (const t of [0.17, 0.31, 0.43]) {
