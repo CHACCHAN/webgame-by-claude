@@ -71,7 +71,7 @@ docker compose ps -a
 - **いま／次の一手**: 4枠並列。親astra/keikyu-face 838cfa90。4377b926で46試験ビルド合格、6枚の側面カメラと車号・車椅子表示、復号検査を追加（未実行）。次はfitdata/keikyu/review.{py,html}とcheck-review.cjs、昆虫実機の後に再変換と試写43×前後。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙の外側は通過標識灯。
 - **押さえているもの** : .claude/worktrees/keikyu-face。tools/blender/{keikyu1000*,parts/*n1000*,fitdata/keikyu/}、frontend/public/models/trains/keikyu1000.glb、枝のdocs/PROGRESS.mdと確認シート。mainは引継書のみ。fit-tools・r-trafficは触らない。未統合・未公開。
-- **Astra・JR顔** 15:07 UTC astra/jr-face 77b76d95 WIP。E231・209専用本体・部品・テクスチャ・GLB・fitdata/jr-face・シートと枝のPROGRESS。武蔵野・房総の灯具と開口を確認、東西失敗の引数修正、排障器6仕様・電連を作成。次はカメラ拡充・実配信検査作成と昆虫GPU後に再試写。Opus採用時は209のピッチ4.94・前照灯x.67y1.45、近郊先頭6.08。
+- **Astra・JR顔** 15:08 UTC astra/jr-face 77b76d95 WIP。E231・209専用本体・部品・テクスチャ・GLB・fitdata/jr-face・シートと枝のPROGRESS。武蔵野・房総の灯具確認、東西失敗の引数修正、排障器6仕様・電連を作成。次は東西・房総・近郊のBlender再試写、検査作成続行。Opus採用時は209のピッチ4.94・前照灯x.67y1.45、近郊先頭6.08。
 - **Astra・東武旧型顔** 15:07 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。9066c7cf。50000の初期6視点と配信GLBの検査を準備。次は50090の写真追加とfit、30000の尾灯・2段電連と各部試写。昆虫GPU終了後にメモリ・I/Oを見て再開。
 - **Astra・昆虫** 15:06 UTC astra/roach 0655efb2。tools/blender/creatures/、frontend/public/models/roach/、確認シートと枝のdocs/PROGRESS.md。固定14視点の前後・実写4枚（枝の.devcontainer/data/review/roach-reference.jpg）、配信実測、13ファイル147件、ビルドと配信GLB一致を確認。次は実機GPUで新旧5視点を両描画方式で比較。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
