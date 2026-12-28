@@ -100,6 +100,16 @@ for name in ('rails', 'railheads'):
 scene = bpy.context.scene
 scene.render.threads_mode = 'FIXED'
 scene.render.threads = 4
+# Match the outward/inward faces of the glass as drawn by the game.
+if (glass := bpy.data.materials.get(prefix+'cab_glass')) and glass.use_backface_culling:
+    nt = glass.node_tree
+    alpha = nt.nodes['Principled BSDF'].inputs['Alpha']
+    mask = nt.nodes.new('ShaderNodeMath')
+    mask.operation = 'SUBTRACT'
+    mask.inputs[0].default_value = alpha.default_value
+    nt.links.new(nt.nodes.new('ShaderNodeNewGeometry').outputs['Backfacing'], mask.inputs[1])
+    mask.use_clamp = True
+    nt.links.new(mask.outputs[0], alpha)
 size = tuple(int(t) for t in args.size.split('x'))
 for name in args.shots.split(','):
     path = str(args.dir / (name + '.png'))

@@ -47,6 +47,8 @@ import numpy as np
 from mathutils import Vector
 
 import train_kit as K
+import sys
+import jr_cab
 import jr_cab_side as side_trim
 import body_n1000 as BD
 
@@ -320,7 +322,7 @@ class Body:
         self.gangway_end(part, -END, -1)
         bellows(part, -END, -1)
         if self.cab:
-            self.cab_end(part)
+            self.cab_end(jr_cab.Apertures(part, 'tozai'))
         else:
             self.gangway_end(part, END, 1)
             bellows(part, END, 1)
@@ -669,42 +671,12 @@ def paint_side(kind, number_img=None, w=4096, h=512):
     return cv
 
 
-def _cab_interior(V, X):
-    """the cab behind the windscreen (as on photos taken head-on): light grey partition with the door to the saloon on
-    the right (−x) and a window into the saloon in the middle, the dark ceiling and the low desk across"""
-    top = np.array((0.05, 0.052, 0.056), np.float32)
-    wall = np.array((0.50, 0.51, 0.52), np.float32)
-    desk = np.array((0.07, 0.072, 0.078), np.float32)
-
-    def ss(e0, e1, v=V):
-        t = np.clip((v - e0) / (e1 - e0), 0, 1)
-        return (t * t * (3 - 2 * t))[..., None]
-    a = ss(2.36, 2.42)
-    b = ss(2.95, 3.03)
-    lift = (1.0 - 0.25 * np.clip((V - 2.5) / 0.5, 0, 1))[..., None]
-    col = wall * lift
-    # partition door (−x): a frame and its window, the saloon behind (darker)
-    door = np.maximum(np.abs(X + 0.62) - 0.30, np.abs(V - 2.66) - 0.30)
-    col = np.where((np.abs(door) < 0.012)[..., None], col * 0.55, col)
-    win = np.maximum(np.abs(X + 0.62) - 0.19, np.abs(V - 2.78) - 0.14)
-    col = np.where((win < 0)[..., None], np.array((0.40, 0.41, 0.42), np.float32), col)
-    # the window into the saloon in the middle
-    mid = np.maximum(np.abs(X - 0.20) - 0.30, np.abs(V - 2.74) - 0.17)
-    col = np.where((mid < 0)[..., None], np.array((0.38, 0.39, 0.40), np.float32), col)
-    return (desk * (1 - a) + col * a) * (1 - b) + top * b
-
-
-# head-on figures of the face (x, y), measured on the photos (see the docstring); −x = the viewer's left
-GLASS_AREA = (1.33, 1.74, 3.53, 0.09, 0.22)      # half width, y0, y1, bottom corner r, top corner r
-DOOR = (-1.31, -0.565, 1.155, 3.57)              # the emergency door's outline: x0, x1, y0, y1
-DOOR_WIN = (-1.24, -0.592, 2.20, 2.97, 0.05)     # its window: x0, x1, y0, y1, r
-SCREEN = (-0.47, 1.29, 2.18, 2.99, 0.06)         # the windscreen's clear part: x0, x1, y0, y1, r
 FRONT_BAND_X = 1.325                             # the bands' half width (the corner pillars stay silver)
 LAMP_UNIT = (0.93, 1.439, 0.62, 0.254, 0.035)    # centre |x|, y, w, h, r (black bezel)
 HEAD = (0.800, 1.439, 0.205, 0.175)              # |x|, y, w, h (lens window)
 TAIL = (1.085, 1.439, 0.205, 0.175)
 LEDS = (('led_runno', -0.86, 3.255, 0.46, 0.17), ('led_dest', 0.02, 3.325, 0.80, 0.19))   # key, x, y, w, h
-SET_PLATE = (-1.10, 2.275, 0.26, 0.12)           # "K 5" behind the door window: centre x, y, w, h
+SET_PLATE = (-1.106, 2.289, .181, .098)           # "K 5" behind the door window: centre x, y, w, h
 JR_FRONT = (1.11, 1.847, 0.125, (0.93, 0.93, 0.93))   # centre x, y, height, colour
 LIP = 1.15                                       # the FRP's lower edge, a lip over the bumper strip
 COUPLER_GAP = 0.32                               # the bumper strip's gap round the coupler (half width)
@@ -739,43 +711,9 @@ def paint_face(body, plate_img=None, w=2048, h=1600):
     for by0, by1, bcol in LIVERY['front_bands']:
         sd = np.maximum(np.maximum(by0 - V, V - by1), np.abs(X) - FRONT_BAND_X)
         cv.paint(cv.cover(sd, aa), bcol, 0.38, 0.0)
-    # black glass area: rounded corners, larger at the top
-    hw, y0, y1, rb, rt = GLASS_AREA
-    sd_b = SRR(X, V, 0.0, (y0 + y1) / 2, 2 * hw, y1 - y0, rb)
-    sd_t = SRR(X, V, 0.0, (y0 + y1) / 2, 2 * hw, y1 - y0, rt)
-    sd = np.where(V > (y0 + y1) / 2, sd_t, sd_b)
-    cv.paint(cv.cover(sd, aa), (0.10, 0.10, 0.105), 0.4, 0.0)                 # the rubber edge
-    cv.paint(cv.cover(sd + 0.010, aa), GLASS, 0.06, 0.0)
-    # the emergency door's outline: a dark seam round it, through the silver and the bands down to the lip
-    dx0, dx1, dy0, dy1 = DOOR
-    sdd = SRR(X, V, (dx0 + dx1) / 2, (dy0 + dy1) / 2, dx1 - dx0, dy1 - dy0, 0.05)
-    cv.paint(cv.cover(np.abs(sdd) - 0.004, aa), (0.05, 0.05, 0.055), 0.5, 0.0)
-    cv.paint(cv.cover(np.abs(sdd + 0.010) - 0.002, aa) * 0.5 * (V < y0 - 0.01), (0.88, 0.88, 0.88), 0.25, 0.6)
-    # the pillar between the door and the windscreen, and the door window's frame: a glossier black
-    sdp = np.maximum(np.abs(X - (dx1 + SCREEN[0]) / 2) - (SCREEN[0] - dx1) / 2, np.maximum(y0 + 0.03 - V, V - y1 + 0.03))
-    cv.paint(cv.cover(sdp, aa), (0.022, 0.022, 0.025), 0.15, 0.0)
-    cab = _cab_interior(V, X)
-    for (x0, x1, wy0, wy1, r), frame in ((DOOR_WIN, 0.03), (SCREEN, 0.025)):
-        sdw = SRR(X, V, (x0 + x1) / 2, (wy0 + wy1) / 2, x1 - x0, wy1 - wy0, r)
-        cv.paint(cv.cover(sdw - frame, aa), (0.075, 0.075, 0.08), 0.25, 0.2)     # the window frame
-        a = cv.cover(sdw, aa)[..., None]
-        cv.rgb = cv.rgb * (1 - a) + cab * a * 0.88 + np.array(GLASS, np.float32) * a * 0.12
-        cv.rough = cv.rough * (1 - a[..., 0]) + 0.04 * a[..., 0]
-        cv.metal = cv.metal * (1 - a[..., 0])
-    # the door window's top frame under the run-number box
-    sdl = np.maximum(np.abs(V - 3.065) - 0.035, np.maximum(dx0 + 0.04 - X, X - dx1 + 0.02))
-    cv.paint(cv.cover(sdl, aa), (0.07, 0.07, 0.075), 0.3, 0.2)
-    # thin bright fittings across the lower black part (handles / defroster strips)
-    for lx0, lx1 in ((-1.20, -0.66), (-0.40, 0.05)):
-        sdl = np.maximum(np.abs(V - 2.01) - 0.005, np.maximum(lx0 - X, X - lx1))
-        cv.paint(cv.cover(sdl, aa) * 0.8, (0.42, 0.42, 0.43), 0.3, 0.6)
-    # the set number behind the door window, lower left
-    if plate_img is not None:
-        px_, py_, pw_, ph_ = SET_PLATE
-        samp, inside = BD._sample(plate_img, X, V, px_ - pw_ / 2, px_ + pw_ / 2, py_ - ph_ / 2, py_ + ph_ / 2)
-        lum = samp[..., :3].mean(-1)
-        a = (inside * np.clip((lum - 0.15) * 1.6, 0, 1))[..., None]         # the letters only, no plate
-        cv.rgb = cv.rgb * (1 - a) + samp[..., :3] * 0.85 * a
+    jr_cab.mask(cv, X, V, aa, 'tozai')
+    jr_cab.visor(cv)
+    jr_cab.plate(cv, plate_img, BD._sample)
     # the JR mark, white, at the black area's lower right
     jr = BD._pixels(bpy.data.images.load(os.path.join(_TEXTURES, 'jr_mark.png')))
     jx, jy, jh, jcol = JR_FRONT
@@ -825,6 +763,7 @@ def _load(name):
 
 def add_materials(m, tex_dir, kinds=('cab', 'middle')):
     os.makedirs(tex_dir, exist_ok=True)
+    jr_cab.materials(m, P)
     m.add(P + 'steel', '#b4b5b3', metallic=1.0, roughness=0.34)
     m.add(P + 'roof', ROOF_GREY, roughness=0.8)
     m.add(P + 'under', '#2a2a2c', roughness=0.85)
@@ -1026,6 +965,7 @@ def _lens(part, mat, cx, cy, w, h, r, depth, lift_rim):
 
 def cab_fittings(part, boxes):
     """front displays behind the glass, the lamp units' bezels and lenses, wipers"""
+    jr_cab.Cab(part, sys.modules[__name__], 'tozai').front()
     for key, cx, cy, w, h in LEDS:
         if key in boxes:
             _quad_on_face(part, P + 'led', cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2, boxes[key], 0.002)

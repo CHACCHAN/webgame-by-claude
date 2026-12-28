@@ -17,14 +17,15 @@ SIDE = {
     '209': (1.40, 3.670, 2.98, 1.14, [7.41, 2.47, -2.47, -7.41]),
 }
 
-# Initial reference points for camera calibration. Lights and roof depth
-# from the previous photographic estimates. The two circular ports of
+# Provisional control points for camera calibration. Lights and roof depth
+# from the previous photographic estimates, except 209 lamp centres re-read
+# with a scale of 0.183 px/mm in the reduced view j28. The two circular ports of
 # the tight lock are independent of the body shell and its trim.
 HEADS = {
     'low': (.790, 1.367, 9.790),
     'tozai': (.800, 1.439, 9.795),
     'kinkou': (.920, 3.325, 9.755),
-    '209': (.695, 1.37, 9.815),
+    '209': (.670, 1.450, 9.815),
 }
 
 VIEWS = {
@@ -42,7 +43,7 @@ VIEWS = {
     'j08': dict(variant='tozai', shape='tozai', lamps='head', crop=[1772, 192, 1920, 2260],
                 width=1350, cap=(965, 147), ports=[(976, 668), (976, 713)],
                 heads=[(814, 577), (1123, 578)], sign=-1,
-                doors=[(665, 272, 666, 618), (568, 281, 568, 593),
+                doors=[(650, 270, 647, 618), (568, 281, 568, 593),
                        (488, 290, 487, 569), (426, 295, 425, 550)],
                 check=dict(
                     top=(971, 163), bottom=(974, 516), door=(866, 628), doorbar=(868, 252),
@@ -71,4 +72,26 @@ VIEWS = {
                     run=(1017, 236), dest=(1128, 229), visor=(1128, 262), desk=(1132, 405),
                     notch1=(1000, 707), notch2=(1227, 681), tip1=(989, 741), tip2=(1244, 714),
                     fold=(1149, 727), band=(1130, 455), foot=(1159, 581), tag=(1007, 283))),
+    'j28': dict(variant='boso', shape='209', lamps='head', crop=[2775, 383, 2960, 3130],
+                width=1350, cap=(1026, 134), ports=[(1040, 621), (1041, 666)],
+                heads=[(907, 537), (1150, 537)], sign=-1,
+                doors=[(728, 266, 728, 598), (593, 333, 594, 620),
+                       (503, 379, 502, 632), (428, 417, 428, 646)],
+                check=dict(
+                    top=(1030, 149), bottom=(1031, 566), pivot1=(1100, 423), pivot2=(1231, 423),
+                    arm1=(977, 387), arm2=(1113, 388), blade1=(918, 380), blade2=(1050, 378),
+                    run=(880, 204), dest=(1019, 194), visor=(1029, 233), desk=(1032, 397),
+                    notch1=(961, 747), notch2=(1106, 747), tip1=(838, 773), tip2=(1228, 770),
+                    fold=(1036, 774), band=(1031, 455), foot=(1035, 600), tag=(866, 258))),
+    'j04': dict(variant='sobu', shape='low', lamps='head', crop=[1596, 319, 1812, 1970],
+                width=1350, cap=(972, 185), ports=[(974, 676), (974, 719)],
+                heads=[(827, 613), (1114, 615)], sign=-1,
+                doors=[(665, 295, 666, 634), (595, 299, 598, 606),
+                       (536, 301, 537, 584), (486, 300, 486, 568)],
+                check=dict(
+                    top=(971, 205), bottom=(974, 508), pivot1=(1017, 469), pivot2=(1149, 471),
+                    arm1=(920, 446), arm2=(1047, 438), blade1=(858, 444), blade2=(990, 426),
+                    run=(817, 249), dest=(978, 249), visor=(971, 285), desk=(970, 453),
+                    notch1=(872, 767), notch2=(1073, 767), tip1=(775, 828), tip2=(1166, 830),
+                    fold=(975, 831), band=(971, 524), foot=(974, 657), tag=(801, 310))),
 }

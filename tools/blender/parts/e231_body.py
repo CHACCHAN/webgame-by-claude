@@ -42,6 +42,8 @@ import numpy as np
 from mathutils import Vector
 
 import train_kit as K
+import sys
+import jr_cab
 import jr_cab_side as side_trim
 import body_n1000 as BD
 
@@ -78,7 +80,7 @@ SIDE_LAMP = (0.73, 3.145, 0.035)
 CAB_PROFILE = [(1.00, 9.785), (1.20, 9.800), (1.50, 9.802), (1.90, 9.795), (2.30, 9.770), (2.90, 9.715), (3.40, 9.660), (3.70, 9.630)]
 CAB_BULGE = 0.07
 CAB_R_SIDE = 0.34
-CAB_R_TOP = 0.28
+CAB_R_TOP = 0.125
 CAB_JOIN = 9.30
 END_R = 0.05
 
@@ -328,7 +330,7 @@ class Body:
         self.gangway_end(part, -END, -1)
         bellows(part, -END, -1)
         if self.cab:
-            self.cab_end(part)
+            self.cab_end(jr_cab.Apertures(part, 'low'))
         else:
             self.gangway_end(part, END, 1)
             bellows(part, END, 1)
@@ -691,43 +693,13 @@ def paint_side(kind, number_img=None, w=4096, h=512):
     return cv
 
 
-def _cab_interior(V, X):
-    """the cab behind the windscreen (as on photos taken head-on): light grey partition with the door to the saloon on
-    the right (−x) and a window into the saloon in the middle, the dark ceiling and the low desk across"""
-    top = np.array((0.05, 0.052, 0.056), np.float32)
-    wall = np.array((0.50, 0.51, 0.52), np.float32)
-    desk = np.array((0.07, 0.072, 0.078), np.float32)
-
-    def ss(e0, e1, v=V):
-        t = np.clip((v - e0) / (e1 - e0), 0, 1)
-        return (t * t * (3 - 2 * t))[..., None]
-    a = ss(2.36, 2.42)
-    b = ss(2.95, 3.03)
-    lift = (1.0 - 0.25 * np.clip((V - 2.5) / 0.5, 0, 1))[..., None]
-    col = wall * lift
-    # partition door (−x): a frame and its window, the saloon behind (darker)
-    door = np.maximum(np.abs(X + 0.62) - 0.30, np.abs(V - 2.66) - 0.30)
-    col = np.where((np.abs(door) < 0.012)[..., None], col * 0.55, col)
-    win = np.maximum(np.abs(X + 0.62) - 0.19, np.abs(V - 2.78) - 0.14)
-    col = np.where((win < 0)[..., None], np.array((0.40, 0.41, 0.42), np.float32), col)
-    # the window into the saloon in the middle
-    mid = np.maximum(np.abs(X - 0.20) - 0.30, np.abs(V - 2.74) - 0.17)
-    col = np.where((mid < 0)[..., None], np.array((0.38, 0.39, 0.40), np.float32), col)
-    return (desk * (1 - a) + col * a) * (1 - b) + top * b
-
-
-# head-on figures of the face (x, y), measured on the photos (see the docstring)
-GLASS_AREA = (1.33, 1.916, 3.36, 0.22, 0.30)     # half width, y0, y1, bottom corner r, top corner r (silver frame round it;
-#   owner 2026-11-04: the black ran out into the top corners. The face turns into the roof from y ≈ 3.29, so the black
-#   ends just over the displays (top 3.35) with round corners (p19: r ≈ 0.3), the frame following the shoulders)
-SCREEN = (1.29, 2.22, 3.07, 0.10)               # the clear windscreen inside it (half width, y0, y1, r)
 FRONT_BAND = (1.557, 1.881)
 LAMP_PANEL = (1.38, 1.212, 1.521, 0.10)          # half width, y0, y1, r
 LAMP_UNIT = (0.63, 1.24, 1.245, 1.49)       # |x| from, to; y0, y1
 HEAD = (0.790, 1.367, 0.200, 0.160)            # |x|, y, w, h (lens)
 TAIL = (1.050, 1.367, 0.190, 0.150)
 LEDS = (('led_runno', -0.87, 0.42, 0.17), ('led_dest', 0.0, 0.78, 0.20))
-LED_Y = 3.25
+LED_Y = 3.326
 SET_PLATE = (-0.93, 2.97, 0.26, 0.12)           # behind the glass: centre x, y, w, h
 
 
@@ -768,33 +740,9 @@ def paint_face(body, plate_img=None, w=2048, h=1600):
     jw = jh * jr.shape[1] / jr.shape[0]
     samp, inside = BD._sample(jr, X, V, jx - jw / 2, jx + jw / 2, jy - jh / 2, jy + jh / 2)
     cv.paint(samp[..., 3] * inside, jcol, 0.35, 0.0)
-    # black glass area: square-ish with rounded corners (larger at the top)
-    hw, y0, y1, rb, rt = GLASS_AREA
-    sd_b = SRR(X, V, 0.0, (y0 + y1) / 2, 2 * hw, y1 - y0, rb)
-    sd_t = SRR(X, V, 0.0, (y0 + y1) / 2, 2 * hw, y1 - y0, rt)
-    sd = np.where(V > (y0 + y1) / 2, sd_t, sd_b)
-    # near the top a row of the face ends short of HW (its corners turn into the roof's shoulders): keep the frame
-    # as wide as at the sides there, measured from the row's own end (with x alone the black ran out to the corners)
-    edge = np.max(np.abs(X), axis=1, keepdims=True)
-    sd = np.maximum(sd, np.abs(X) - (edge - (HW - hw)))
-    cv.paint(cv.cover(sd + 0.010, aa), (0.10, 0.10, 0.105), 0.4, 0.0)        # the rubber gasket
-    cv.paint(cv.cover(sd + 0.022, aa), GLASS, 0.06, 0.0)
-    # the clear windscreen with the cab behind it
-    sw, sy0, sy1, sr = SCREEN
-    sds = SRR(X, V, 0.0, (sy0 + sy1) / 2, 2 * sw, sy1 - sy0, sr)
-    cab = _cab_interior(V, X)
-    a = cv.cover(sds, aa)[..., None]
-    cv.rgb = cv.rgb * (1 - a) + cab * a * 0.88 + np.array(GLASS, np.float32) * a * 0.12
-    cv.rough = cv.rough * (1 - a[..., 0]) + 0.04 * a[..., 0]
-    # the defroster ledge across the lower black part
-    sdl = np.maximum(np.abs(V - 2.06) - 0.008, np.abs(X) - 1.18)
-    cv.paint(cv.cover(sdl, aa), (0.16, 0.16, 0.17), 0.3, 0.3)
-    # the set number plate behind the glass, top left of the clear windscreen
-    if plate_img is not None:
-        px_, py_, pw_, ph_ = SET_PLATE
-        samp, inside = BD._sample(plate_img, X, V, px_ - pw_ / 2, px_ + pw_ / 2, py_ - ph_ / 2, py_ + ph_ / 2)
-        a = (inside * 0.92)[..., None]
-        cv.rgb = cv.rgb * (1 - a) + samp[..., :3] * 0.8 * a
+    jr_cab.mask(cv, X, V, aa, 'low')
+    jr_cab.visor(cv)
+    jr_cab.plate(cv, plate_img, BD._sample)
     # the lamp panel: black, rounded, slightly glossy, the two lamp units at its ends
     lw, ly0, ly1, lr = LAMP_PANEL
     sd = SRR(X, V, 0.0, (ly0 + ly1) / 2, 2 * lw, ly1 - ly0, lr)
@@ -836,6 +784,7 @@ def _load(name):
 
 def add_materials(m, tex_dir, kinds=('cab', 'middle')):
     os.makedirs(tex_dir, exist_ok=True)
+    jr_cab.materials(m, P)
     m.add(P + 'steel', '#b4b5b3', metallic=1.0, roughness=0.34)
     m.add(P + 'roof', ROOF_GREY, roughness=0.8)
     m.add(P + 'under', '#2a2a2c', roughness=0.85)
@@ -1038,6 +987,7 @@ def _lens(part, mat, cx, cy, w, h, r, depth, lift_rim):
 
 def cab_fittings(part, boxes):
     """front displays behind the glass, head and tail lamp lenses, wipers, the small boxes at the lower corners"""
+    jr_cab.Cab(part, sys.modules[__name__], 'low').front()
     for key, cx, w, h in LEDS:
         if key in boxes:
             _quad_on_face(part, P + 'led', cx - w / 2, cx + w / 2, LED_Y - h / 2, LED_Y + h / 2, boxes[key], 0.002)

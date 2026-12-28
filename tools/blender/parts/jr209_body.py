@@ -21,6 +21,8 @@ import numpy as np
 from mathutils import Vector
 
 import train_kit as K
+import sys
+import jr_cab
 import jr_cab_side as side_trim
 import body_n1000 as BD
 import tobu30000_body as T30
@@ -54,7 +56,7 @@ END_R = 0.05
 FACE_Z = 9.82
 CAB_JOIN = 9.47
 CAB_BULGE = 0.035
-R_SIDE, R_TOP = 0.14, 0.24
+R_SIDE, R_TOP = 0.14, 0.12
 CREW_DOOR = (8.87, 9.45, 1.14, 2.98)
 SIDE_SIGN = (0., 3.12, 0.64, 0.14)
 SIDE_LAMP = (-.70, 3.12, 0.032)
@@ -77,17 +79,18 @@ LIVERIES = {
     'boso': dict(
         top=((3.12, 3.21, BOSO_BLUE), (3.04, 3.12, YELLOW)),
         waist=((1.62, 1.82, YELLOW), (1.48, 1.62, BOSO_BLUE)),
-        front=((1.70, 1.84, YELLOW), (1.56, 1.70, BOSO_BLUE)),
+        front=((1.758, 1.890, YELLOW), (1.598, 1.758, BOSO_BLUE)),
         skirt_mat='j9_skirt_white',
     ),
     'nambu': dict(
         top=((3.04, 3.20, YELLOW),),
         waist=((1.63, 1.81, YELLOW), (1.55, 1.63, NAMBU_ORANGE), (1.48, 1.55, NAMBU_BROWN)),
-        front=((1.70, 1.84, YELLOW), (1.62, 1.70, NAMBU_ORANGE), (1.56, 1.62, NAMBU_BROWN)),
+        front=((1.726, 1.890, YELLOW), (1.645, 1.726, NAMBU_ORANGE), (1.598, 1.645, NAMBU_BROWN)),
         skirt_mat='j9_skirt_dark',
     ),
 }
 
+SET_PLATE = (-.936, 2.946, .215, .112)
 SIGNS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'textures', 'jr209')
 
 SIDE_ATLAS = {}   # kind -> (v_off, v_scale) in side.png
@@ -306,7 +309,7 @@ class Body:
                      'j9_under', [(0, 0)] * 4, smooth=False, out=(0, -1, 0))
         self.gangway_end(part, -END, -1)
         if self.cab:
-            self.cab_end(part)
+            self.cab_end(jr_cab.Apertures(part, '209'))
         else:
             self.gangway_end(part, END, 1)
         for z0, z1, y0, y1, depth, kind in self.openings():
@@ -526,29 +529,16 @@ def paint_face(body, variant='boso', w=2048, h=1440):
     steel = (Z < z_col - 0.02) & on_side
     cv.paint(steel.astype(np.float32), STEEL, 0.32, 0.90)
 
-    # ONE SINGLE CONTINUOUS GLOSSY BLACK MASK inside crisp white FRP outer perimeter!
-    sd_mask = _rr(X, V, -1.16, 1.16, 1.23, 3.35, 0.14)
-    cv.paint(cv.cover(sd_mask, aa), BLACK, 0.12, 0.05)
-    cv.paint(cv.cover(np.abs(sd_mask) - 0.007, aa), (0.14, 0.15, 0.16), 0.38, 0.1)
-
-    sd_win = _rr(X, V, -1.09, 1.09, 2.02, 3.00, 0.06)
-    a_win = cv.cover(sd_win, aa)
-    cv.paint(a_win, (0, 0, 0), 0.04, 0.0)
-    cv.rgb = cv.rgb + T30._cab_interior(V) * a_win[..., None]
-    visor = np.maximum(np.maximum(2.84 - V, V - 2.98), np.abs(X) - 1.07)
-    cv.paint(cv.cover(visor, aa) * 0.42, (0.14, 0.22, 0.30), 0.06, 0.0)
-    card = _rr(X, V, -1.02, -0.82, 2.78, 2.92, 0.010)
-    cv.paint(cv.cover(card, aa), (0.86, 0.90, 0.94), 0.35, 0.0)
-    for dx in (-0.97, -0.92, -0.87):
-        mark = np.maximum(np.abs(X - dx) - 0.012, np.abs(V - 2.85) - 0.030)
-        cv.paint(cv.cover(mark, aa), (0.12, 0.14, 0.18), 0.45, 0.0)
+    jr_cab.mask(cv, X, V, aa, '209')
+    jr_cab.visor(cv)
+    jr_cab.number(cv, variant == 'nambu')
 
     # Line colour band INSIDE the black mask (y = 1.56..1.84, |x| <= 1.12)
-    in_band = np.abs(X) - 1.12
+    in_band = np.abs(X) - 1.210
     for y0, y1, col in liv['front']:
         cv.paint(cv.cover(np.maximum(np.maximum(y0 - V, V - y1), in_band), aa), col, 0.28, 0.04)
     # Official-proportion white JR mark on right side of the colour band
-    _paint_jr_mark(cv, X, V, 0.78, 1.63, 0.140, (0.95, 0.96, 0.97), aa)
+    _paint_jr_mark(cv, X, V, .846, 1.655, .127, (0.95, 0.96, 0.97), aa)
 
     # Recessed metallic-rimmed lamp pockets (x = ±(0.55..1.03), y = 1.27..1.47)
     for s in (-1, 1):
@@ -566,6 +556,7 @@ def _load(name):
 
 def add_materials(m, tex_dir, variant='boso'):
     os.makedirs(tex_dir, exist_ok=True)
+    jr_cab.materials(m, 'j9_')
     m.add('j9_steel', '#adb3b8', metallic=0.90, roughness=0.32)
     m.add('j9_jamb', '#a0a6ac', metallic=0.88, roughness=0.30)
     m.add('j9_roof', '#848682', metallic=0.45, roughness=0.64)
@@ -658,10 +649,11 @@ def _fan_on_face(part, mat, outline, lift):
 
 def cab_fittings(part, boxes, variant='boso'):
     liv = LIVERIES[variant]
+    jr_cab.Cab(part, sys.modules[__name__], '209').front()
     if 'led_type' in boxes:
-        _quad_on_face(part, 'j9_led', -1.00, -0.64, 3.08, 3.24, boxes['led_type'], 0.005)
+        _quad_on_face(part, 'j9_led', -1.037, -.657, 3.154, 3.314, boxes['led_type'], 0.005)
     if 'led_dest' in boxes:
-        _quad_on_face(part, 'j9_led', -0.42, 0.44, 3.06, 3.27, boxes['led_dest'], 0.005)
+        _quad_on_face(part, 'j9_led', -.482, .378, 3.181, 3.391, boxes['led_dest'], 0.005)
     for s in (-1, 1):
         hx0, hx1 = sorted((s * 0.60, s * 0.79))
         tx0, tx1 = sorted((s * 0.83, s * 0.99))

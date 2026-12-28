@@ -71,6 +71,8 @@ import numpy as np
 from mathutils import Vector
 
 import train_kit as K
+import sys
+import jr_cab
 import jr_cab_side as side_trim
 import body_n1000 as BD
 
@@ -333,7 +335,7 @@ class Body:
         self.gangway_end(part, -END, -1)
         bellows(part, -END, -1)
         if self.cab:
-            self.cab_end(part)
+            self.cab_end(jr_cab.Apertures(part, 'kinkou'))
         else:
             self.gangway_end(part, END, 1)
             bellows(part, END, 1)
@@ -694,39 +696,6 @@ def paint_side(kind, w=4096, h=512):
     return cv
 
 
-def _cab_interior(V, X):
-    """the cab behind the windscreen as photo S-13 shows it head-on: the console very dark below 2.43, the partition
-    behind in a dim blue-grey with its big window (lighter) left of the centre (−x), the light grey monitor box on the
-    console in front of it, the driver's side (+x) darker, the dark ceiling and sun blind at the top"""
-    top = np.array((0.08, 0.13, 0.28), np.float32)
-    wall = np.array((0.22, 0.24, 0.29), np.float32)
-    desk = np.array((0.035, 0.037, 0.042), np.float32)
-
-    def ss(e0, e1, v=V):
-        t = np.clip((v - e0) / (e1 - e0), 0, 1)
-        return (t * t * (3 - 2 * t))[..., None]
-    a = ss(2.40, 2.46)
-    b = ss(2.98, 3.06)
-    col = wall * (1.0 - 0.35 * np.clip((X - 0.1) / 0.8, 0, 1))[..., None]
-    win = np.maximum(np.abs(X + 0.43) - 0.39, np.abs(V - 2.75) - 0.13)
-    col = np.where((win < 0)[..., None], np.array((0.44, 0.46, 0.49), np.float32), col)
-    col = np.where((np.abs(win) < 0.012)[..., None], col * 0.5, col)
-    door = np.maximum(np.abs(X + 1.02) - 0.22, np.abs(V - 2.72) - 0.30)
-    col = np.where((np.abs(door) < 0.012)[..., None], col * 0.55, col)
-    out = (desk * (1 - a) + col * a) * (1 - b) + top * b
-    box = np.maximum(np.abs(X + 0.30) - 0.20, np.abs(V - 2.545) - 0.095)
-    out = np.where((box < 0)[..., None], np.array((0.52, 0.54, 0.54), np.float32) * (0.85 + 0.15 * ss(2.45, 2.64)), out)
-    seat = np.maximum(np.abs(X - 0.72) - 0.20, np.abs(V - 2.58) - 0.14)
-    out = np.where((seat < 0)[..., None], np.array((0.05, 0.06, 0.10), np.float32), out)
-    return out
-
-
-# head-on figures of the face (x, y), measured on photo S-13 at 218 px/m (anchored at the orange band's top, 1.83; the
-# face's top then lands on the roof's 3.65) and checked on U514 / K-04 (see the docstring)
-GLASS_AREA = (1.33, 1.94, 3.51, 0.22, 0.20)     # half width, y0, y1, bottom corner r, top corner r
-FRIT = 3.16                                    # the black frit over the glass's top part starts here
-TINT = 3.06                                    # a blue tinted strip under it (sky in the glass's top edge)
-CONSOLE = 2.43                                 # the console's top behind the glass (dark below)
 LAMP_PANEL = (1.295, 1.205, 1.48, 0.06)        # half width, y0, y1, r
 LAMP_UNIT = (0.61, 1.215, 1.225, 1.46)         # |x| from, to; y0, y1
 HEAD = (0.92, 3.325, 0.080)                    # |x|, y, lens diameter (round; dark housing 0.13)
@@ -819,29 +788,9 @@ def paint_face(body, plate_img=None, w=2048, h=1600):
     jy = sum(FRONT_BANDS[1][:2]) / 2
     samp, inside = BD._sample(jr, X, V, jx - jw / 2, jx + jw / 2, jy - jh / 2, jy + jh / 2)
     cv.paint(samp[..., 3] * inside, jcol, 0.35, 0.0)
-    # the black glass: a rounded rectangle (larger corners at the top) in a rubber gasket
-    hw, y0, y1, rb, rt = GLASS_AREA
-    sd_b = SRR(X, V, 0.0, (y0 + y1) / 2, 2 * hw, y1 - y0, rb)
-    sd_t = SRR(X, V, 0.0, (y0 + y1) / 2, 2 * hw, y1 - y0, rt)
-    sd = np.where(V > (y0 + y1) / 2, sd_t, sd_b)
-    cv.paint(cv.cover(sd + 0.002, aa), (0.42, 0.42, 0.43), 0.3, 0.6)       # the frame's inner lip
-    cv.paint(cv.cover(sd + 0.010, aa), (0.07, 0.07, 0.075), 0.4, 0.0)      # the rubber gasket
-    cv.paint(cv.cover(sd + 0.020, aa), GLASS, 0.06, 0.0)
-    # below the frit: the cab seen through the glass, a blue tinted strip at the top
-    sds = np.maximum(sd + 0.03, V - FRIT)
-    cab = _cab_interior(V, X)
-    a = cv.cover(sds, aa)[..., None]
-    cv.rgb = cv.rgb * (1 - a) + cab * a * 0.85 + np.array((0.03, 0.04, 0.06), np.float32) * a * 0.15
-    cv.rough = cv.rough * (1 - a[..., 0]) + 0.04 * a[..., 0]
-    tint = np.clip((V - TINT) / (FRIT - TINT), 0, 1) * (V < FRIT)
-    cv.paint((cv.cover(sds, aa) * tint * 0.9).astype(np.float32), (0.08, 0.17, 0.46), 0.04)
-    _line(cv, X, V, y=FRIT + 0.003, w=0.006, lo=-hw + 0.04, hi=hw - 0.04, colour=(0.12, 0.13, 0.16), alpha=0.8, rough=0.05, aa=aa)
-    # the set number plate behind the glass, lower left of the windscreen
-    if plate_img is not None:
-        px_, py_, pw_, ph_ = SET_PLATE
-        samp, inside = BD._sample(plate_img, X, V, px_ - pw_ / 2, px_ + pw_ / 2, py_ - ph_ / 2, py_ + ph_ / 2)
-        a = (inside * 0.92)[..., None]
-        cv.rgb = cv.rgb * (1 - a) + samp[..., :3] * 0.78 * a
+    jr_cab.mask(cv, X, V, aa, 'kinkou')
+    jr_cab.visor(cv)
+    jr_cab.plate(cv, plate_img, BD._sample)
     # the line display's dark surround and the headlamp housings in the frit
     bx, by, bw, bh = LED_BOX
     cv.paint(cv.cover(SRR(X, V, bx, by, bw, bh, 0.02), aa), (0.10, 0.11, 0.11), 0.2, 0.0)
@@ -883,6 +832,7 @@ def _load(name):
 
 def add_materials(m, tex_dir, kinds=('cab', 'middle')):
     os.makedirs(tex_dir, exist_ok=True)
+    jr_cab.materials(m, P)
     m.add(P + 'steel', '#b4b5b3', metallic=1.0, roughness=0.34)
     m.add(P + 'roof', ROOF_GREY, roughness=0.8)
     m.add(P + 'under', '#2a2a2c', roughness=0.85)
@@ -1092,6 +1042,7 @@ def _ledge(part):
 
 def cab_fittings(part, boxes):
     """front displays behind the glass, head and tail lamp lenses, wipers, the bottom ledge"""
+    jr_cab.Cab(part, sys.modules[__name__], 'kinkou').front()
     for key, cx, cy, w, h in LEDS:
         if key in boxes:
             _quad_on_face(part, P + 'led', cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2, boxes[key], 0.002)
