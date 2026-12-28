@@ -35,7 +35,7 @@ async function main() {
       await ready();
       await page.screenshot({ path:path.join(dir, 'review-'+width+'.png'), fullPage:true });
       let count = 0;
-      for (const [name, n] of [['実機',84], ['実車',8], ['造形',35], ['画質',84], ['描画方式',84], ['後退',3]]) {
+      for (const [name, n] of [['実機',84], ['実車',14], ['造形',41], ['画質',84], ['描画方式',84], ['後退',3]]) {
         await button(name).click();
         await ready();
         assert.equal(await pick.locator('option').count(), n);

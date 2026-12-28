@@ -5179,3 +5179,7 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - `0a14e52e` から 3 編成の配信物を再生成し、正面 p11 の表示上にあったテクスチャの筋が消えたことを同じカメラで確認。山手線 3,741,744 B、F-35 3,649,084 B、B31 3,727,416 B。合計 524,376 三角形、11,118,244 B、各編成最大で元の 1.3141 / 1.2808 倍。
 - メッシュを復号し、名前・材質の維持、最大 29 材質、両端 6 面の検査で抜け 0 / 5,404,992、ガラス 703,080 点で厚さ 11.57–12.52 mm、灯具と仮想発光板 57,624 点で余裕 14.37 mm 以上。専用 cgroup 最大約 2.06 GiB、OOM なし。テストと実機はこれから。街の E235 は採用時に Opus が再生成。
+
+## 2026-12-28　Astra　E235　電車の検査とビルド
+
+- 専用の固定環境で `train.test.ts`、`trainDelivery.test.ts`、`TrainPath.test.ts`、`garageTrain.test.ts`、`trainInterior.test.ts` 全 46 件と `bun run build` が完了。game.cjs と check-review.cjs の構文を確認。cgroup ピーク 2,625,343,488 B、OOM 0。全ゲームと街の簡略電車は対象外。`review.py` ほか比較用ツールは実画像による確認前。
