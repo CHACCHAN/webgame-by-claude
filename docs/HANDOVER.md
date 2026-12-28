@@ -70,7 +70,7 @@ docker compose ps -a
 ### Astra の欄（12-28 14:37 UTC 更新、作業中）
 - **いま／次の一手**: 4枠並列。親はastra/keikyu-face e5cc6c7d。4c8e8db5の前面試写7枚後、肩との干渉・通風口と2002年の行先幕を修正。次はparts/side_n1000.pyで乗務員扉の透過窓、客室窓枠、敷居、車間を作り、試写と圧縮前予算確認。共通/tmp/astra-draw.lockで実機1枠、Blenderと排他。
 - **押さえているもの** : .claude/worktrees/keikyu-face。tools/blender/{keikyu1000*,parts/*n1000*,fitdata/keikyu/}、frontend/public/models/trains/keikyu1000.glb、各枝のdocs/PROGRESS.mdと確認シート。mainは引継書のみ。fit-tools・r-trafficは触らない。未統合・未公開。
-- **Astra・JR顔** 14:35 UTC astra/jr-face b393e66c。E231・209専用本体・部品・テクスチャ・GLB・fitdata/jr-face・シートと枝のPROGRESS。旧4断面20枚試写と正面確認、試写端末143は同排他で接続済み・終了0。側面6枚から全断面の客窓・扉を調整中。次はfitで実写の投影、車端と先頭の立体化。採用時Opusは209のtrainInterior.tsのピッチ4.94、近郊先頭6.08に変更。
+- **Astra・JR顔** 14:39 UTC astra/jr-face 79c471fe。E231・209専用本体・部品・テクスチャ・GLB・fitdata/jr-face・シートと枝のPROGRESS。旧20枚試写・側面6枚採寸とMU2実写の13点RMS1.77 cm相当。次は4断面の窓枠・車端試写、非常扉などの写真と投影・運転台の立体化。採用時Opusは209のtrainInterior.tsのピッチ4.94、近郊先頭6.08に変更。
 - **Astra・東武旧型顔** 14:37 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。ef267086。30000の6視点をfit、別測点の保留2枚でRMS 1.41 cm相当。次は旧版30000の同一カメラ描画と側面・顔・連結器の実装。50000の写真も3分に1枚。
 - **Astra・昆虫** 14:33 UTC astra/roach 75d76799。tools/blender/creatures/、frontend/public/models/roach/、確認シートと枝のdocs/PROGRESS.md。旧版14枚と配信46,138三角形・3,678,020 B・61骨を確認。脚・棘・爪を作成、未焼成。次は写真の採寸と前胸・翅・触角・複眼の修正。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
