@@ -8,6 +8,43 @@ const sharp = lib('sharp');
 sharp.cache(false);
 sharp.concurrency(1);
 
+// Cross-sections through the delivered shell, in the source's real millimetres.
+// Use all triangle edges to interpolate the silhouette between the mesh's own stations.
+function widths(mesh, THREE) {
+  const ref = require('./observations.json');
+  const pixels = (ref.apexY - ref.headY) / ref.bodyMM;
+  const { attributes: a, index: ix } = mesh.geometry;
+  const vertices = Array.from({length: a.position.count}, (_, j) => {
+    const pos = mesh.getVertexPosition(j, new THREE.Vector3()).applyMatrix4(mesh.matrixWorld);
+    return { p: pos.multiplyScalar(38 / 3.4), name: mesh.skeleton.bones[a.skinIndex.getX(j)].name };
+  });
+  const result = {};
+  for (const [part, group] of [['pronotum', /^thorax$/], ['tegmina', /^wing_[LR]$/]]) {
+    const points = vertices.filter(v => group.test(v.name));
+    const limits = new THREE.Box3().setFromPoints(points.map(v => v.p));
+    const errors = ref[part].map(([row, start, end]) => {
+      const z = -(row - ref.headY) / pixels, target = (end - start) / pixels;
+      let lo = Infinity, hi = -Infinity;
+      for (let i = 0; i < ix.count; i += 3) {
+        if (!group.test(vertices[ix.getX(i)].name)) continue;
+        for (let j = 0; j < 3; j++) {
+          const u = vertices[ix.getX(i + j)].p, v = vertices[ix.getX(i + (j+1)%3)].p;
+          if ((u.z > z) === (v.z > z)) continue;
+          const x = u.x + (v.x - u.x) * ((z - u.z) / (v.z - u.z));
+          lo = Math.min(lo, x);
+          hi = Math.max(hi, x);
+        }
+      }
+      assert(hi > lo, part + ' missing cross-section at ' + z);
+      return hi - lo - target;
+    });
+    result[part] = { z: [limits.max.z, limits.min.z], diameter: limits.max.x - limits.min.x,
+      errors: errors.map(e => +e.toFixed(3)), rms: Math.sqrt(errors.reduce((s,d) => s + d*d, 0)/errors.length),
+      peak: Math.max(...errors.map(Math.abs)) };
+  }
+  return result;
+}
+
 async function load(file) {
   const THREE = await import(lib.resolve('three').replace(/three\.cjs$/, 'three.module.js'));
   const data = fs.readFileSync(file);
@@ -46,6 +83,8 @@ async function load(file) {
     mixer.setTime(phase * animations[0].duration);
     scene.updateMatrixWorld(true);
   };
+  scene.updateMatrixWorld(true);
+  console.log('shell widths in mm', JSON.stringify(widths(meshes.roach_shell, THREE)));
   pose(0);
   const extent = new THREE.Box3().setFromObject(scene, true);
   const scale = 6.76 / (extent.max.z - extent.min.z);
