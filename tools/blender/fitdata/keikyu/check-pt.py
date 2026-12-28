@@ -12,8 +12,11 @@ import sys
 from mathutils.bvhtree import BVHTree
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from keikyu1000 import BD, K, RF
+BASE = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(BASE/'parts'), str(BASE)]
+import train_kit as K
+import roof_n1000 as RF
+import body_n1000 as BD
 
 RF.set_roof_profile([(x, y) for x, y, *_ in BD.half_profile()])
 # Exclude only the intended assemblies, such as the carrier pinned to

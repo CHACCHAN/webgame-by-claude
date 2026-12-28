@@ -472,7 +472,7 @@ P_SHAFT_Y = 3.861
 P_HEAD = 0.16                   # strip top above the head pivot
 P_LOWERED = 4.050
 P_LUG = .060                    # pivot on the head carrier
-P_ARM = -.115                   # upper arm offset alongside the lower arm
+P_ARM = -.123                   # upper arm offset alongside the lower arm
 
 
 def _insulator(mm, x, z, rotate=False):
@@ -600,7 +600,7 @@ def pantograph(part, zc, height=5.0, knee=1, lowered=False, groups=None):
     # upper arm: round tube to the head
     tube(mm, METAL, [G3(kn, P_ARM), G3(hd, P_ARM)], [.028, .024], seg=10)
     group('headPin')
-    for side in (-1,1):
+    for side in (-1, 1):
         x = P_ARM+side*.036
         box(mm, METAL, x-.008, x+.008, hy-.007, hy+P_LUG+.012,
             zc+kz*hu-.024, zc+kz*hu+.024)
@@ -616,8 +616,8 @@ def pantograph(part, zc, height=5.0, knee=1, lowered=False, groups=None):
     # balance rod: lower arm near the knee to the underside of the head
     b0 = kn + Vector((0,-.013,-.012))
     b1 = hd + Vector((0,-.033,-.037))
-    tube(mm, METAL, [G3(b0, -.066), G3(b1, -.066)], .009, seg=6)
-    beam(mm, METAL, G3(b1, -.066), P(-.066, hy, hu), .018, .015, up=(1,0,0))
+    tube(mm, METAL, [G3(b0, -.064), G3(b1, -.064)], .009, seg=6)
+    beam(mm, METAL, G3(b1, -.064), P(-.064, hy, hu), .018, .015, up=(1,0,0))
     group('damper')
     # damper: frame to the lower arm
     d0 = Vector((0, yf1 + 0.02, .097))
