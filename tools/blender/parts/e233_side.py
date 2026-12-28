@@ -1,0 +1,130 @@
+"""E233 fittings on the outer sheet, door leaves and gangway.
+See fitdata/e233/side.py for the stations. Profiles, fasteners, wire
+routes and recess depths are estimates. Local axes are those of train_kit.
+"""
+import math
+
+from coupler_n1000 import _Piece, _emit
+from tobu30000_body import _rr_outline
+
+
+def rim(part, side, rect, radius, outer, depth, steps=4, corners=True):
+    """Roll the polished return down to the gasket. Cover the four square
+    corners of the underlying rectangular aperture with the surrounding sheet.
+    For a door window the trim sits entirely on the recessed door leaf.
+    """
+    a, b, lo, hi = rect
+    face = (side, 0, 0)
+
+    def loop(inset, lift):
+        return [(side * (outer + lift), y, z) for z, y in
+                _rr_outline(a+inset, b-inset, lo+inset, hi-inset, radius-inset, seg=steps)]
+
+    prev = loop(0, 0)
+    if corners:
+        for j, (z, y) in enumerate(((b, hi), (a, hi), (a, lo), (b, lo))):
+            for i in range(j*(steps+1), j*(steps+1)+steps):
+                part.face_uv([(side * outer, y, z), prev[i], prev[i+1]], 'e3_steel',
+                             [(0, 0)]*3, smooth=False, out=face)
+        profile = [(.005, .004, 'e3_sill'), (.010, .003, 'e3_chrome'),
+                   (.014, -.006, 'e3_jamb'), (.025, -depth+.001, 'e3_black')]
+    else:
+        profile = [(.006, .0045, 'e3_sill'), (.015, .001, 'e3_black')]
+    for width, lift, mat in profile:
+        row = loop(width, lift)
+        for j in range(len(row)):
+            part.face_uv([prev[j-1], prev[j], row[j], row[j-1]], mat, [(0, 0)]*4,
+                         smooth=mat != 'e3_chrome', out=face)
+        prev = row
+
+
+def apertures(part, side, doors, windows, side_x, sill, width, depth, top, win, recess, crew, cab):
+    def box(mat, t0, t1, y0, y1, z0, z1, bevel=0):
+        part.box('e3_'+mat, *sorted((side*t0, side*t1)), y0, y1, z0, z1, bevel=bevel, segments=1)
+
+    def stile(edge, low, hi, width, thickness, mat, setback):
+        heights = [low, 1.25, 1.42, 1.54, 1.68, hi]
+        for a, b in zip(heights, heights[1:]):
+            part.beam(mat, (side*(side_x(a)-setback), a, edge), (side*(side_x(b)-setback), b, edge),
+                      thickness, width)
+
+    hw = side_x(2.0)
+    for a, b in windows:
+        rim(part, side, (a, b, *win), .108, hw, recess)
+        if b-a > 1.5:
+            # The opening sash is narrower than the fixed pane.
+            z = (a+b)/2 + side*.323
+            box('frame', hw-recess-.003, hw-.006, win[0]+.017, win[1]-.017, z-.017, z+.017)
+            box('sill', hw-.007, hw-.003, win[0]+.019, win[1]-.019, z-.016, z-.011)
+            box('black', hw-recess-.003, hw-.008, win[0]+.029, win[0]+.056, z-.081, z+.081)
+    for z in doors:
+        a, b = z - width/2, z + width/2
+        for centre in (z-width/4, z+width/4):
+            rim(part, side, (centre-.19, centre+.19, 1.98, 2.86), .048,
+                hw-depth, 0, steps=3, corners=False)
+        # Two meeting lips follow the bend below the stripe.
+        stile(z, sill+.012, top-.012, .015, .010, 'e3_black', depth-.002)
+        x = side_x(sill)
+        box('jamb', x-.047, x+.008, sill-.067, sill-.003, a-.014, b+.014, .004)
+        box('sill', x-.029, x+.022, sill-.020, sill+.006, a-.006, b+.006, .003)
+        for offset in (.002, .013):
+            box('frame', x+offset, x+offset+.004, sill+.004, sill+.008, a+.011, b-.011)
+        for edge in (a, b):
+            stile(edge, sill+.005, top-.012, .008, .006, 'e3_chrome', 0)
+    if not crew:
+        return
+    a, b, low, high = crew
+    rim(part, side, cab, .095, hw, .016)
+    rim(part, side, (a+.108, b-.108, 2.055, 2.89), .04, hw-.019, 0, corners=False)
+    # The grip is near the rear edge on both sides. The
+    # horizontal bar turns down into the mounting pads at both ends.
+    grip = (a+b)/2 - .146
+    for edge in (a, b):
+        stile(edge, low, high, .028, .018, 'e3_frame', .007)
+        stile(edge, low, high, .010, .006, 'e3_sill', -.003)
+    box('steel', hw-.024, hw-.002, 2.03, 2.056, a+.084, b-.084, .002)
+    for dz in (-.079, .079):
+        part.cylinder('e3_chrome', (side*hw, 1.83, grip+dz), .016, .050, axis='x', segments=10)
+    box('chrome', hw+.018, hw+.040, 1.818, 1.842, grip-.096, grip+.096, .006)
+    part.cylinder('e3_chrome', (side*(hw-.016), 1.965, (a+b)/2), .021, .013, segments=12)
+    part.cylinder('e3_black', (side*(hw-.010), 1.965, (a+b)/2), .010, .004, segments=8)
+    x = side_x(low)
+    box('sill', x-.03, x+.042, low-.026, low+.007, a-.039, b+.039, .004)
+    for y in (1.192, 1.228, 1.264):
+        x = side_x(y) - .019
+        box('frame', x-.005, x+.014, y-.012, y+.012, a+.19, b-.19)
+        box('sill', x+.012, x+.021, y+.006, y+.015, a+.19, b-.19)
+
+
+def end_fittings(part, end, sign):
+    """Rounded finger guards outboard of the continuous folded gangway."""
+    def box(mat, x0, x1, y0, y1, z0, z1, bevel=0):
+        start, stop = sorted((end+sign*z0, end+sign*z1))
+        part.box(mat, *sorted((x0, x1)), y0, y1, start, stop, bevel=bevel, segments=1)
+
+    for side in (-1, 1):
+        box('e3_frame', side*1.228, side*1.363, 1.27, 2.99, -.009, .041, .005)
+        for a, b in ((1.28, 1.80), (2.38, 2.97)):
+            box('e3_bellows', side*1.282, side*1.352, a, b, .025, .221, .022)
+            box('e3_black', side*1.286, side*1.348, a+.018, b-.018, .202, .24, .012)
+        for height in (1.34, 1.725, 2.45, 2.91):
+            box('e3_steel', side*1.228, side*1.305, height-.017, height+.017, .027, .077)
+        box('e3_frame', side*.57, side*.637, 1.106, 3.097, .005, .049)
+        box('e3_steel', side*.57, side*.587, 1.106, 3.097, .04, .06)
+    box('e3_sill', -.58, .58, 1.123, 1.147, 0, .229)
+
+
+def leads(part, middle):
+    """Add one set to each joint, alongside the existing MR and BP hoses."""
+    bundle = _Piece(angle=48)
+    for s in (-1, 1):
+        for i in range(3):
+            x = s*(.90 + i*.087)
+            sag = .358 + .060*i
+            pts = [(x+s*.042*math.sin(math.pi*t/14), .86-sag*math.sin(math.pi*t/14),
+                    middle-.377*math.cos(math.pi*t/14)) for t in range(15)]
+            bundle.tube('e3_under', pts, .020, n=7)
+            for z in (middle-.375, middle+.375):
+                part.box('e3_frame', x-.041, x+.041, .84, 1.0, z-.052, z+.052)
+                part.cylinder('e3_steel', (x, .853, z), .033, .051, 'y', 8)
+    _emit(part, bundle)

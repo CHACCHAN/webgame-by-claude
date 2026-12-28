@@ -2,27 +2,14 @@
 Body shell of the JR East E233 series (JR東日本 E233系: 0番台 中央線快速 / 1000番台 京浜東北線 /
 5000番台 京葉線 / 7000番台 埼京線).
 
-Forensically photo-matched against real Wikimedia Commons photographs of E233-0 (T35), E233-1000 (113),
-E233-5000 (F54), E233-7000 (Hae119), and E231/E233 side comparison:
-- Wide 2,950 mm (HW = 1.475) curved-belly stainless body matching JR East E231/E233 wide cross-section.
-- Pure white FRP outer cab pillars tapering gently inward toward bottom, framing the iconic GLOSSY BLACK /
-  DARK-CHARCOAL CURVED ROOF BROW & panoramic V-tapered black windscreen!
-- HIGH-MOUNTED HID/LED white headlamps (outer ±0.94, y=3.32) & red LED taillamps (inner ±0.74, y=3.32) flanking
-  the centered full-colour destination LED (ZERO lower bumper lamps!).
-- Glossy black lower windscreen strip with seamless 'EAST JAPAN RAILWAY COMPANY' + official white JR emblem,
-  twin parallel wipers, blue upper sun visor, and left run-number LED inside the glass.
-- Authentic per-sub-series lower front colour band (y = 1.40..1.80) over satin metallic silver lower bumper:
-  * 0番台 中央線快速 (chuo): PURE WHITE across center, Orange-Vermilion ONLY on left & right FRP cheeks!
-  * 1000番台 京浜東北線 (keihin) / 5000番台 京葉線 (keiyo) / 7000番台 埼京線 (saikyo): solid line colour across center!
-- Signature E233 WHITE-BLACK-WHITE sculpted strengthened V-skirt (left/right bright silver-white trapezoidal
-  cheek plates flanking dark-charcoal center cross-bar below the Shibata tight-lock coupler).
-- Properly oriented side JR mark decals (reading left-to-right on BOTH sides of every car!).
+See ../fitdata/e233/README.md for the measured T37 side stations, the cameras
+of twelve three-quarter and frontal views and the limitations of combining sets.
+The roof profile above 3.42 m is formed in e231_roof after building the body.
 Material prefix `e3_`.
 """
 import math
 import os
 
-import bmesh  # noqa: F401
 import bpy
 import numpy as np
 from mathutils import Vector
@@ -31,6 +18,7 @@ import train_kit as K
 import body_n1000 as BD
 import tobu30000_body as T30
 import e235_body as E235
+import e233_side as SD
 
 UVPart = BD.UVPart
 Canvas = T30.Canvas
@@ -39,34 +27,36 @@ _rr_outline = T30._rr_outline
 
 HW = 1.475              # 2,950 mm wide-body JR East E233 stainless commuter car
 BOTTOM = 0.99
-TUMBLE_Y = 1.56         # wide-body curved lower belly tumblehome (matching e231_body.py)
-TUMBLE_IN = 0.048
+TUMBLE_Y = 1.68
+TUMBLE_IN = 0.078
 EAVE = 3.28
 SHOULDER = 0.34
 ROOF = 3.665
-SILL = 1.14
-DOOR_TOP = 2.98
+SILL = 1.13
+DOOR_TOP = 2.99
 DOOR_W = 1.30
-DOOR_DEPTH = 0.028
+DOOR_DEPTH = 0.022
 DOORS_MID = (-7.41, -2.47, 2.47, 7.41)
-DOORS_CAB = (-7.41, -2.47, 2.47, 6.96)
+DOORS_CAB = (-7.41, -2.47, 2.47, 6.09)
 WIN = (1.93, 2.86)
 WIN_DEPTH = 0.022
 BAYS_MID = (-4.94, 0.0, 4.94)
-BAYS_CAB = (-4.94, 0.0, 4.715)
+BAYS_CAB = (-4.94, 0.0, 4.30)
 BAY_W = 2.08
-END_WIN = (8.62, 9.20)
+END_WIN = (8.85, 9.585)
+SMALL_W = 0.735
 TOP_BAND = (3.05, 3.24)
 WAIST_BAND = (1.42, 1.80)
 GUTTER = 0.012
 END = 9.75
 END_R = 0.05
 FACE_Z = 9.88
-CAB_JOIN = 9.24
+CAB_JOIN = 9.30
+RIB_END = 9.24  # retain the previous roof sheet and equipment stations
 CAB_BULGE = 0.055
 R_SIDE, R_TOP = 0.16, 0.26
-CREW_DOOR = (8.18, 8.76, 1.08, 2.92)
-CAB_SIDE_WIN = (8.82, 9.18, 2.04, 2.74)
+CREW_DOOR = (7.79, 8.42, 1.11, 2.977)
+CAB_SIDE_WIN = (8.56, 9.275, 2.40, 2.973)
 SIDE_SIGN = (0.0, 3.14, 0.76, 0.15)
 SIDE_LAMP = (-3.60, 3.14, 0.032)
 
@@ -128,12 +118,11 @@ def _roof_geometry():
 
 def half_profile(amp=1.0):
     pts = []
-    # Curved lower belly tumblehome from BOTTOM up to TUMBLE_Y
-    for k in range(6):
-        y = BOTTOM + (TUMBLE_Y - BOTTOM) * k / 5
-        x = side_x(y)
-        pts.append((x, y, 1.0, 0.0))
-    ys = {SILL, DOOR_TOP, WIN[0], WIN[1], WAIST_BAND[0], WAIST_BAND[1], TOP_BAND[0], TOP_BAND[1], EAVE}
+    # Include the actual sill and both edges of every opening. Otherwise
+    # a step runs through a whole row of the body sheet instead of a hole.
+    for y in (BOTTOM, CREW_DOOR[2], SILL, 1.25, WAIST_BAND[0], 1.54, TUMBLE_Y):
+        pts.append((side_x(y), y, 1.0, 0.0))
+    ys = {DOOR_TOP, *WIN, WAIST_BAND[1], *TOP_BAND, EAVE, CREW_DOOR[3], *CAB_SIDE_WIN[2:]}
     for y in np.arange(TUMBLE_Y + 0.08, EAVE - 0.02, 0.12):
         if all(abs(y - k) > 0.03 for k in ys):
             ys.add(float(y))
@@ -236,6 +225,15 @@ def _out(p, cz):
     return Vector(p) - Vector((0.0, 2.0, max(-9.0, min(9.0, cz))))
 
 
+def windows(cab):
+    for k, z in enumerate(BAYS_CAB if cab else BAYS_MID):
+        width = SMALL_W if cab and k == 2 else BAY_W
+        yield z - width / 2, z + width / 2
+    yield -END_WIN[1], -END_WIN[0]
+    if not cab:
+        yield END_WIN
+
+
 class Body:
     SIDE_UV = (-9.90, 9.90, 0.95, 3.35)
     FACE_UV = (-2.35, 2.35, 0.95, 3.72)
@@ -248,18 +246,14 @@ class Body:
         self.nose = Nose() if self.cab else None
         self.side_mat = 'e3_side'
         self.doors = DOORS_CAB if self.cab else DOORS_MID
-        self.bays = BAYS_CAB if self.cab else BAYS_MID
 
     def openings(self):
         out = []
         for zd in self.doors:
             out.append((zd - DOOR_W / 2, zd + DOOR_W / 2, SILL, DOOR_TOP, DOOR_DEPTH, 'door'))
-        for k, zb in enumerate(self.bays):
-            bw = 1.94 if (self.cab and k == 2) else BAY_W
-            out.append((zb - bw / 2, zb + bw / 2, WIN[0], WIN[1], WIN_DEPTH, 'win'))
-        out.append((-END_WIN[1], -END_WIN[0], WIN[0], WIN[1], WIN_DEPTH, 'win'))
-        if not self.cab:
-            out.append((END_WIN[0], END_WIN[1], WIN[0], WIN[1], WIN_DEPTH, 'win'))
+        out.extend((a, b, *WIN, WIN_DEPTH, 'win') for a, b in windows(self.cab))
+        if self.cab:
+            out.extend([(*CREW_DOOR, .019, 'crew'), (*CAB_SIDE_WIN, .016, 'cab')])
         return out
 
     def side_uv(self, z, y):
@@ -287,8 +281,6 @@ class Body:
         for a, b, *_ in self.openings():
             zs.add(a)
             zs.add(b)
-        if self.cab:
-            zs.update((CREW_DOOR[0], CREW_DOOR[1]))
         out = sorted(zs)
         fine = []
         for a, b in zip(out[:-1], out[1:]):
@@ -364,7 +356,8 @@ class Body:
         b0, b1 = cols[0], cols[self.n - 1]
         for k in range(steps):
             part.face_uv([b0[k], b1[k], b1[k + 1], b0[k + 1]], 'e3_under', [(0, 0)] * 4, smooth=False, out=(0, -1, 0))
-        BD.bellows(part, z_end, sign, half_gap=0.25, w=1.10, y0=1.15, y1=3.02)
+        BD.bellows(part, z_end, sign, half_gap=.25, w=1.10, y0=1.15, y1=3.02, folds=5)
+        SD.end_fittings(part, z_end, sign)
 
     def cab_end(self, part):
         nose = self.nose
@@ -430,13 +423,14 @@ class Body:
         part.face_uv([(xt0, y1, z0), (xt0, y1, z1), (xt1, y1, z1), (xt1, y1, z0)], jamb, [(0, 0)] * 4, smooth=False, out=(0, -1, 0))
         part.face_uv([(xb0, y0, z0), (xb0, y0, z1), (xb1, y0, z1), (xb1, y0, z0)], 'e3_sill' if kind == 'door' else jamb, [(0, 0)] * 4,
                      smooth=False, out=(0, 1, 0))
-        yl = sorted(set([y0, y1] + [y for y in (TUMBLE_Y, WAIST_BAND[0], WAIST_BAND[1], 2.0, 2.84) if y0 < y < y1]))
+        # The lower door leaf follows the folded belly, including its sill.
+        yl = sorted({y0, y1, *(y for y in sweep if y < TUMBLE_Y + .001)})
         zl = [z0, (z0 + z1) / 2, z1] if kind == 'door' else [z0, z1]
         for ya, yb in zip(yl[:-1], yl[1:]):
             xa1, xb1 = side * (side_x(ya) - depth), side * (side_x(yb) - depth)
             for za, zb in zip(zl[:-1], zl[1:]):
                 pts = [(xa1, ya, za), (xb1, yb, za), (xb1, yb, zb), (xa1, ya, zb)]
-                part.face_uv(pts, self.side_mat, [self.side_uv(p[2], p[1]) for p in pts], smooth=False, out=(side, 0, 0))
+                part.face_uv(pts, self.side_mat, [self.side_uv(p[2], p[1]) for p in pts], smooth=True, out=(side, 0, 0))
 
 
 def paint_side(kind, variant='chuo', w=4096, h=512):
@@ -445,7 +439,6 @@ def paint_side(kind, variant='chuo', w=4096, h=512):
     U, V = cv.U, cv.V
     cab = kind == 'cab'
     doors = DOORS_CAB if cab else DOORS_MID
-    bays = BAYS_CAB if cab else BAYS_MID
     cv.fill(STEEL, 0.30)
     cv.paint(((V > WIN[1]) & (V < EAVE)).astype(np.float32) * 0.40, (0.78, 0.79, 0.80), 0.26)
     grain = 0.5 + 0.5 * np.sin(V * 400.0) * np.sin(V * 150.0 + 0.9)
@@ -471,33 +464,24 @@ def paint_side(kind, variant='chuo', w=4096, h=512):
         inside = np.maximum(np.maximum(z0 - U, U - z1), np.maximum(SILL - V, V - DOOR_TOP))
         for zl, wl in ((zd, 0.014), (z0 + 0.006, 0.010), (z1 - 0.006, 0.010)):
             cv.paint(cv.cover(np.maximum(np.abs(U - zl) - wl / 2, inside)), RUBBER, 0.55, 0.0)
-    wins = [(zb - (1.94 if (cab and k == 2) else BAY_W) / 2, zb + (1.94 if (cab and k == 2) else BAY_W) / 2, 2) for k, zb in enumerate(bays)]
-    wins.append((-END_WIN[1], -END_WIN[0], 1))
-    if not cab:
-        wins.append((END_WIN[0], END_WIN[1], 1))
-    for z0, z1, panes in wins:
-        y0, y1 = WIN
-        sd_open = _rr(U, V, z0, z1, y0, y1, 0.048)
-        cv.paint(cv.cover(sd_open), DARK_FRAME, 0.34, 0.25)
-        pane = [(z0 + 0.016, (z0 + z1) / 2 - 0.020), ((z0 + z1) / 2 + 0.020, z1 - 0.016)] if panes == 2 else [(z0 + 0.016, z1 - 0.016)]
-        for a, b in pane:
-            sd = _rr(U, V, a, b, y0 + 0.016, y1 - 0.016, 0.038)
-            T30._window_glass(cv, sd + 0.018, U, V, SIDE_GLASS)
-            cv.paint(cv.cover(np.abs(sd + 0.018) - 0.003), RUBBER, 0.52, 0.0)
-            bar = np.maximum(np.abs(V - 2.60) - 0.011, sd + 0.018)
-            cv.paint(cv.cover(bar), DARK_FRAME, 0.34, 0.28)
+    # The offset sliding bars are physical parts and change handedness.
+    for z0, z1 in windows(cab):
+        sd = _rr(U, V, z0, z1, *WIN, .108)
+        cv.paint(cv.cover(sd), DARK_FRAME, .34, .25)
+        T30._window_glass(cv, sd + .023, U, V, SIDE_GLASS)
     if cab:
-        # Crew door + cab side window (matching e233_side/02.jpg!)
         cz0, cz1, cy0, cy1 = CREW_DOOR
-        sd = _rr(U, V, cz0, cz1, cy0, cy1, 0.028)
-        cv.paint(cv.cover(np.abs(sd) - 0.005), (0.14, 0.14, 0.15), 0.52, 0.2)
-        sdw = _rr(U, V, cz0 + 0.09, cz1 - 0.09, 1.98, 2.74, 0.038)
-        cv.paint(cv.cover(sdw), RUBBER, 0.45, 0.0)
-        T30._window_glass(cv, sdw + 0.014, U, V, SIDE_GLASS)
-        wz0, wz1, wy0, wy1 = CAB_SIDE_WIN
-        sd_cw = _rr(U, V, wz0, wz1, wy0, wy1, 0.045)
-        cv.paint(cv.cover(sd_cw), RUBBER, 0.45, 0.0)
-        T30._window_glass(cv, sd_cw + 0.015, U, V, SIDE_GLASS)
+        sd = _rr(U, V, cz0, cz1, cy0, cy1, .014)
+        cv.paint(cv.cover(sd), (0.125, 0.135, 0.145), .42, .30)
+        cv.paint(cv.cover(sd + .023), (0.685, 0.695, 0.70), .28, .86)
+        pane = _rr(U, V, cz0+.108, cz1-.108, 2.055, 2.89, .04)
+        cv.paint(cv.cover(pane), RUBBER, .48, .0)
+        T30._window_glass(cv, pane + .013, U, V, SIDE_GLASS)
+        stop = np.maximum(sd+.023, np.maximum(WAIST_BAND[0] - V, V - WAIST_BAND[1]))
+        cv.paint(cv.cover(stop), liv['band'], .30, .04)
+        win = _rr(U, V, *CAB_SIDE_WIN, .095)
+        cv.paint(cv.cover(win), RUBBER, .45, .0)
+        T30._window_glass(cv, win + .014, U, V, SIDE_GLASS)
     cv.paint((np.clip((1.08 - V) / 0.10, 0, 1) ** 2 * 0.26).astype(np.float32), (0.36, 0.36, 0.38), 0.6)
     return cv
 
@@ -824,13 +808,5 @@ def side_fittings(part, boxes, kind):
         lz *= -side
         part.box('e3_steel', *sorted((x, x + side * 0.012)), ly - lr - 0.010, ly + lr + 0.010, lz - lr - 0.010, lz + lr + 0.010, bevel=0.005, segments=1)
         part.cylinder('e3_sidelamp', (x + side * 0.017, ly, lz), lr, 0.012, axis='x', segments=14)
-        xsill = side * side_x(SILL)
-        for zd in doors:
-            part.box('e3_sill', *sorted((xsill - side * 0.025, xsill + side * 0.010)), BOTTOM - 0.02, SILL + 0.003, zd - DOOR_W / 2 - 0.025, zd + DOOR_W / 2 + 0.025)
-    if cab:
-        cz0, cz1, cy0, cy1 = CREW_DOOR
-        for side in (-1, 1):
-            x = side * HW
-            part.cylinder('e3_chrome', (x + side * 0.042, 1.90, cz0 - 0.06), 0.011, 1.25, axis='y', segments=10)
-            part.cylinder('e3_chrome', (x + side * 0.042, 1.90, cz1 + 0.05), 0.011, 1.25, axis='y', segments=10)
-            part.box('e3_sill', *sorted((side * side_x(0.72) - side * 0.09, side * side_x(0.72) + side * 0.025)), 0.70, 0.74, cz0 + 0.06, cz1 - 0.06, bevel=0.005, segments=1)
+        SD.apertures(part, side, doors, list(windows(cab)), side_x, SILL, DOOR_W, DOOR_DEPTH,
+                     DOOR_TOP, WIN, WIN_DEPTH, CREW_DOOR if cab else None, CAB_SIDE_WIN)
