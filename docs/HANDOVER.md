@@ -67,10 +67,10 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 20:23 UTC 更新、作業中）
-- **いま／次の一手**: astra/shinjuku 5ac3fd75＋進行中。st-guard2 の朝、青梅街道北側の矢印を隠しているのは架線柱の台座（mast 12741,7324）。夜は桁下灯の点灯確認。次はこの一枚だけ脚を延ばして台座前へ出し、全10枚の左右も通して遮蔽検査。
+### Astra の欄（12-28 20:26 UTC 更新、作業中）
+- **いま／次の一手**: astra/shinjuku 612fe10d。案内板を調整、10車線のずれ最大4.5cm未満、60視線・36試験・ビルド通過。初回の第三者確認で北歩道の縦の穴、緑桁の縦材の少なさ、南端の電車の床と壁・白線の食い込みを指摘。次は歩道と桁、壁際を測り、修正済み標識も実機確認。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
-- **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/city/{structures,ome*,signs,bridges,build} の鉄道149跨道橋・街路、同試験、frontend/{tools/city*,public/textures/city/boards*}・docs。西口・南口・大型映像は分担。車両はe235-face, e233-face, tobu-face, l0-nose保留。mainは引継書のみ、未統合・未公開。
+- **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/city/{structures,ome*,signs,bridges,build,banks}の鉄道149・歩道、同試験、frontend/{tools/city*,public/textures/city/boards*}・docs。西口・南口・大型映像は分担。車両はe235-face, e233-face, tobu-face, l0-nose保留。mainは引継書のみ、未統合・未公開。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
 - **Astra・新宿西口** 20:21 UTC astra/shinjuku-west db5ddf7f｜frontend/src/game/city/{west*,build,squares,tunnels,banks}、専用試験・tools/city/west*、docs/{realism,visuals/city,PROGRESS}。西口45壁・両坑口・B1白線・雨の新設5試験とビルド済。次に実機45枚WebGPU/WebGL2、関連試験、写真照合と比較図。 保留JR顔09a49f22、46件・型・ビルド済、新75枚・実機は次、照明案はjr-face/README。
 - **Astra・新宿映像** 20:25 UTC astra/shinjuku-signs (491a1d0eから) 東口と西武新宿駅前の大型画面。frontend/src/game/city/{landmarks,Visions,visionScreen*}・試験(cityLandmarks/Planes/VisionScreens)・撮影ツール・docs/{realism,visuals/city,PROGRESS}。2f15fb0cの外壁最終確認と旧6枚追撮を予約。東口の朝の角で鏡面に段差を確認。次 Visionsの法線を円弧に合わせて連続させ、同じ17視点×2を両方式で再検査。 保留 astra/tobu-early-face 078efe3a（実機810枚、46件、GPU4回、tobu-early-face/.devcontainer/data/review/review.html）。Opusへ灯具変更案は同枝PROGRESS末尾。台車・屋根高・側灯は未着手。
@@ -86,7 +86,7 @@ docker compose ps -a
 - **L0** astra/l0-nose（7c735aba、形a8918953）。777,012 B（1.483倍）、118,820三角形、15材質。電車46試験・ビルド・実機25組×4条件・後退・再生・gpu-errors 3+1合格。docs/visuals/trains/11-l0-nose.jpg と私用 .devcontainer/data/review/review.html 95組。配信の輪郭RMS相当はc07下端0.67・肩0.40、c12下端6.61・c09頬4.38 cm。旧マスクIoU悪化、c12暗い角最大16.37 cm相当、c04帯先端30 px残る。
 - **E235** astra/e235-face（f4dac9f6、配信d476ba19）。3編成530,280三角形・11,233,560 B、最大1.329・1.296倍。写真8枚の上角1.56、裾1.58、スカート1.11、側面後縁2.72cm相当。電車46試験・ビルド、実機84組×4条件・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/12-e235-face.jpg と私用 .devcontainer/data/review/review.html 310組。B31の機器は推定。
 - **E233** astra/e233-face（41f39270、配信fbe44c8e）。4編成730,182三角形、15,232,164 B、30材質以内。電車46試験とビルド、前面19,519,688・側面11,179,680本で抜け0。検証201点RMS2.64、p07アーム19.06cm相当。実機128組×4条件・後退・再生・gpu-errors 3+1全0。docs/visuals/trains/13-e233-face.jpg と手元 .devcontainer/data/review/review.html 449組。朝の運転室が明るい。
-- **新宿** astra/shinjuku（491a1d0e → 20e34555）。一番街など4門の描画面の引数の誤りで12〜47mずれた看板枠・吊り材・照明・台座を直した。旧で再現、10件＋ビルド、WebGPU実機24枚（10組の新旧）、衝突6区画×2一致、94三角形減。docs/visuals/city/ichiban-crossing.jpg。
+- **新宿** astra/shinjuku 20e34555（4門の浮いた金具）→979f0e79,5ac3fd75,612fe10d（青梅街道の橋脚・鉄骨・灯具・案内板）。中実機 st-guard2 34枚、両端の物理8経路×新旧で接触なし。正面に入れた後のWebGL2・負荷と三枝の統合はこれから。
 - **次の一手・新宿** 前回実機比較（491a1d0e）の画像は門のずれを含む。大ガードと3枝の後で、WebGPU・WebGL 2・旧版・走行・負荷・実写との比較を撮り直す。版・採否と公開は保留。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
