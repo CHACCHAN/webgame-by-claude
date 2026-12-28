@@ -149,18 +149,20 @@ function mounts(car, motor, rapid) {
     return probe(faces.map(f=>({p:turn(f.p),q:turn(f.q),r:turn(f.r)})),
                  'x',1,-8.55,8.55,-1.28,1.28);
   };
-  const support = heights('e_frame'), underside = heights('e_under');
+  // The height-control valves retain bogie paint. The central pin, air
+  // spring seats, cable and yaw anchors use the dark frame material.
+  const support = heights('e_frame'), valve = heights('eb_frame'), underside = heights('e_under');
   const gaps = [];
   for (const end of [-1,1]) {
     const points = [[0,0]];
     for (const sign of [-1,1]) {
-      points.push([sign*.93,0],[sign*.995,-sign*.535]);
+      points.push([sign*.93,0],[sign*.995,-sign*.535,valve]);
       if (end>0 && !motor) points.push([sign*.981,sign*1.452]);
       if (rapid) points.push([sign*1.17,-.716]);
     }
-    for (const [x,u] of points) {
+    for (const [x,u,seat=support] of points) {
       const z = end*(6.9+u);
-      const low = support(z,x).depth, high = underside(z,x).depth;
+      const low = seat(z,x).depth, high = underside(z,x).depth;
       assert(Math.abs(high-1.02)<.002);
       const d = (high-low)*1000;
       assert(d<0 && d>-4, 'truck mount gap '+[end,x,z,high,low,d]);
