@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>新宿　駅から歌舞伎町へ ｜ 朧峠</title>
+<style>
+  :root { color-scheme:dark; font:15px/1.6 system-ui,sans-serif; color:#edf0f4; background:#12171d; --mint:#91ead6 }
+  * { box-sizing:border-box }
+  body { max-width:1336px; margin:auto; padding:20px clamp(12px,2.5vw,28px) 28px }
+  header,nav,footer,.bar,.options,.choices { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+  header,nav,footer,.bar { justify-content:space-between }
+  h1 { font-size:clamp(21px,2vw,30px); font-weight:600; margin:0 }
+  header small { font-variant-numeric:tabular-nums; color:#bcc9d0; letter-spacing:.06em }
+  nav { padding:15px 0 }
+  button,select { border:1px solid #48606c; background:#1a2630; color:inherit; border-radius:6px; padding:7px 13px; font:inherit; min-height:40px }
+  button,select,input { cursor:pointer; touch-action:manipulation }
+  button:hover,select:hover { border-color:var(--mint) }
+  button[aria-pressed=true] { background:var(--mint); color:#16201e; border-color:transparent; font-weight:600 }
+  button:focus-visible,select:focus-visible,input:focus-visible { outline:2px solid var(--mint); outline-offset:2px }
+  select { width:min(53vw,255px) }
+  #frame { overflow:auto; border-radius:7px; background:#080b0e }
+  #stage { position:relative; width:100%; aspect-ratio:16/9; cursor:ew-resize; touch-action:pan-y; user-select:none }
+  #frame.zoom #stage { width:1280px; cursor:crosshair; touch-action:auto }
+  #stage img { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; display:block }
+  #rule { position:absolute; top:0; bottom:0; width:2px; background:var(--mint); pointer-events:none; box-shadow:0 0 5px #0009 }
+  .bar { padding:10px 0; font-variant-numeric:tabular-nums }
+  #split { flex:auto; margin:0 8px; accent-color:var(--mint); min-width:40px; height:34px; width:20px }
+  a { color:#bdd2df; text-underline-offset:4px }
+  #new { color:var(--mint) }
+  footer { border-top:1px solid #31414c; padding:13px 0; color:#afc1cc; font-size:.92rem }
+  #refs { display:flex; gap:14px }
+  @media(max-width:640px) {
+    body { padding-top:12px }
+    header { gap:0 }
+    .choices,.options { flex:1 0 100% }
+    #place { flex:auto }
+    #zoom { margin-left:auto }
+    button,select { font-size:14px; padding:7px 10px }
+    .bar { font-size:14px }
+  }
+</style>
+<header>
+  <h1>新宿　駅から歌舞伎町へ</h1>
+  <small>WEBGL 2　中画質　1280 × 720</small>
+</header>
+<nav aria-label="場所と時間">
+  <div class="choices">
+    <button id="previous" aria-label="前の場所">←</button>
+    <select id="place" aria-label="場所"></select>
+    <button id="next" aria-label="次の場所">→</button>
+  </div>
+  <div class="options" id="times"><button id="zoom" aria-pressed="false">原寸</button></div>
+</nav>
+<div id="frame">
+  <div id="stage">
+    <img id="after" alt="変更後の新宿">
+    <img id="before" alt="v3.9.0 の新宿">
+    <div id="rule"></div>
+  </div>
+</div>
+<div class="bar">
+  <a id="old" target="_blank" rel="noopener">v3.9.0 ↗</a>
+  <input id="split" type="range" min="0" max="100" value="50" aria-label="旧版を表示する割合">
+  <a id="new" target="_blank" rel="noopener">変更後 ↗</a>
+</div>
+<footer>
+  <span id="info" aria-live="polite"></span>
+  <div id="refs"></div>
+</footer>
+<script type="application/json" id="images"><!--manifest--></script>
+<script>
+  const el = (id) => document.getElementById(id);
+  const rows = JSON.parse(el('images').textContent);
+  const place = el('place'), split = el('split'), stage = el('stage');
+  const places = new Map(rows.map((r) => [r.label, r.title]));
+  const times = new Map(rows.map((r) => [r.time, r.hour]));
+  let time = rows[0].time;
+  for (const [id, name] of places) place.add(new Option(name, id));
+  for (const [id, name] of times) {
+    const button = document.createElement('button');
+    button.textContent = name;
+    button.id = id;
+    button.onclick = () => { time = id; show(); };
+    el('times').insertBefore(button, el('zoom'));
+  }
+  function show() {
+    const row = rows.find((r) => place.value === r.label && time === r.time);
+    for (const id of times.keys()) el(id).setAttribute('aria-pressed', String(id === time));
+    for (const [side, link] of [['before', 'old'], ['after', 'new']]) {
+      el(side).src = side + '/' + row.key + '.jpg';
+      el(link).href = el(side).src;
+      el(side).alt = row.title + '　' + row.hour + '　' + (side === 'before' ? 'v3.9.0' : '変更後');
+    }
+    el('refs').replaceChildren(...row.refs.map((url, i) => {
+      const a = document.createElement('a');
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = '参考写真' + (row.refs.length > 1 ? i + 1 : '') + ' ↗';
+      return a;
+    }));
+    el('info').textContent = (place.selectedIndex + 1) + ' / ' + places.size + '　' + row.title + '　' + row.hour + '　縦画角 ' + row.fov + '°';
+  }
+  function move(step) {
+    place.selectedIndex = (place.selectedIndex + places.size + step) % places.size;
+    show();
+  }
+  function divide() {
+    el('before').style.clipPath = 'inset(0 ' + (100 - split.value) + '% 0 0)';
+    el('rule').style.left = 'calc(' + split.value + '% - 1px)';
+    el('rule').hidden = +split.value === 0 || +split.value === 100;
+  }
+  function point(event) {
+    const r = stage.getBoundingClientRect();
+    split.value = 100 * (event.clientX - r.left) / r.width;
+    divide();
+  }
+  stage.onpointerdown = (event) => {
+    if (event.pointerType === 'touch' && el('frame').classList.contains('zoom')) return;
+    stage.setPointerCapture(event.pointerId);
+    point(event);
+  };
+  stage.onpointermove = (event) => { if (stage.hasPointerCapture(event.pointerId)) point(event); };
+  el('zoom').onclick = () => {
+    const frame = el('frame'), active = frame.classList.toggle('zoom');
+    el('zoom').setAttribute('aria-pressed', String(active));
+    frame.scrollLeft = active ? (frame.scrollWidth - frame.clientWidth) / 2 : 0;
+  };
+  el('previous').onclick = () => move(-1);
+  el('next').onclick = () => move(1);
+  place.onchange = show;
+  split.oninput = divide;
+  divide();
+  show();
+</script>
+</html>

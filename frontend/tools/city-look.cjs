@@ -2,7 +2,7 @@
 //   URL=http://127.0.0.1:4173/ TOD=night,dawn VIEWS=<JSON or @file> node tools/city-look.cjs <out dir>
 // A view is [label, [x, up, z], [x, up, z], optional {car: [x, z, heading, optional road elevation in metres], on: 'road' | 'walk'}]: from, at, metres from
 // the town's origin (+x east, +z south), `up` over the ground there, in quotes ("32.5") over the sea: on a bridge, in a
-// tunnel. With `on` the eye goes to the nearest open place of
+// tunnel. With `fov` (degrees, vertical) the spy keeps the same projection even if a car rolls. With `on` the eye goes to the nearest open place of
 // that kind of ground; with `tod` (['night']) it is taken at those times of day only. With `car` the vehicle is put there first (else it stands where it was). Env: QUALITY (ultra), W / H (1600×900), CAR (r34), COLOR, SET (JSON merged into the settings), QUERY
 // ('?webgl=1'), ONLY (labels), COST=1 (frame time per view), PASSES=<seconds> (GPU time per pass and view, WebGPU), TRY (JSON [[name, js], …]: another picture of each view
 // after each piece of code, with `g` the game and `t` = `g.city.tune`; what it returns is printed), PICK='x,y x,y' (what stands at these pixels: the
@@ -81,6 +81,22 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
         const g = window.__game, V = g.camera.position.constructor, up = (p) => new V(p[0], typeof p[1] === 'string' ? +p[1] : g.terrain.heightAt(p[0], p[2]) + p[1], p[2]);
         const frames = (n) => new Promise((r) => { const go = () => (n-- > 0 ? requestAnimationFrame(go) : r()); go(); });
         g.setPaused(false);
+        if (window.__cityChase) {
+          g.chase.update = window.__cityChase;
+          delete window.__cityChase;
+        }
+        if (o.fov !== undefined) {
+          if (!(o.fov >= 10 && o.fov <= 110)) throw Error('Invalid vertical field of view');
+          window.__cityChase = g.chase.update;
+          g.chase.update = () => {
+            g.camera.up.set(0, 1, 0);
+            if (g.camera.fov !== o.fov) {
+              g.camera.fov = o.fov;
+              g.camera.updateProjectionMatrix();
+            }
+          };
+          g.chase.update();
+        }
         g.spy = { from: up(f), at: up(a) };
         await frames(3);
         const { near, far } = g.city.quality.reach;
@@ -108,8 +124,12 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
         await frames(swift ? 4 : 50);
         if (swift && g.city.stream.progress(f[0], f[2], radius)[0]) throw Error('Missing tiles at the camera');
         const out = { at: [Math.round(f[0]), Math.round(f[2])], near: g.city.stream.near.size, far: g.city.stream.far.size, lamps: g.city.lamps.list.length, reach: Math.round(g.city.lamps.reach), draws: g.renderer.info.render.drawCalls, triangles: g.renderer.info.render.triangles, errors: g.city.stream.stats.errors, worst: Math.round(g.city.stream.stats.worst) };
-        if (swift || hold) {
+        if (swift || hold || o.fov !== undefined) {
           if (g.camera.position.distanceTo(g.spy.from) > 0.005 || g.phase !== 'roam') throw Error('Camera missed the requested view');
+          g.camera.updateMatrixWorld();
+          const target = g.spy.at.clone().project(g.camera);
+          if (o.fov !== undefined && (g.camera.fov !== o.fov || Math.hypot(target.x, target.y) > 0.0001))
+            throw Error('Camera registration failed');
           Object.assign(out, {
             detail: g.quality.surfaceDetail, size: [g.renderer.domElement.width, g.renderer.domElement.height],
             hour: g.timeOfDay, view: g.camera.matrixWorld.elements.map((n) => +n.toFixed(6)), fov: g.camera.fov,
@@ -126,7 +146,11 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
       if (software && (info.hour !== tod || info.detail !== ['low', 'medium', 'high', 'ultra'].indexOf(settings.quality)))
         throw Error('Incorrect town preset or hour');
       const file = path.join(OUT, `${tod}-${label}.jpg`);
-      await page.screenshot({ path: file, type: 'jpeg', quality: 88 });
+      const jpeg = await page.screenshot({ path: file, type: 'jpeg', quality: 88 });
+      if (opt.fov !== undefined) {
+        info.clock = clock;
+        info.sha256 = require('node:crypto').createHash('sha256').update(jpeg).digest('hex');
+      }
       console.log(tod, label, JSON.stringify(info));
       if (info.errors) say('CITY STREAM', info.errors);
       if (PASSES) await passes(page);

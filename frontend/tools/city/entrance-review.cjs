@@ -1,0 +1,153 @@
+// Offline A/B of the two game builds, from city-look.cjs. See docs/SHINJUKU.md.
+//   node tools/city/entrance-review.cjs <private directory> [--check] [--sheets]
+// Only the game contact sheets leave the private directory. Optional reference pictures stay there.
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { createHash } = require('node:crypto');
+const assert = require('node:assert/strict');
+const views = require('../../../docs/realism/views/entrances.json');
+const names = {
+  ichiban: ['一番街', 'ichi'], ichiclose: ['一番街の電球', 'ichi'], ichiback: ['一番街の裏から', 'ichi'],
+  sakura: ['さくら通り', 'sakura'], sakuback: ['さくら通りの裏から', 'sakura'],
+  central: ['セントラルロード', 'central'], azuma: ['東通り', 'azn', 'higashi'],
+  over: ['靖国通りの上空'], ride: ['セントラルロードを北へ'], turn: ['一番街を南へ', 'ichi'],
+  station: ['新宿駅の正面', 'east23'], east: ['駅名と出入口', 'east23'], canopy: ['庇の下', 'east23'],
+  esquare: ['広場の上空', 'east23'], passage: ['地下への階段', 'east23'], plaza: ['広場から', 'east23'],
+};
+const hours = { night: '夜', dawn: '夜明け', rain: '雨' };
+if (!process.argv[2]) throw Error('Pass the directory with before/ and after/ and the corresponding logs');
+const root = path.resolve(process.argv[2]), html = path.join(root, 'review.html');
+const sheets = process.argv.includes('--sheets'), check = sheets || process.argv.includes('--check');
+const only = process.env.ONLY?.split(',') ?? Object.keys(names);
+const times = (process.env.TOD || 'night,dawn').split(',');
+const rows = [];
+assert.deepEqual(views.map(([label]) => label).sort(), Object.keys(names).sort());
+assert.ok(!sheets || (!process.env.ONLY && !process.env.TOD), 'The full set is required for the sheets');
+
+function index(side) {
+  const found = new Map();
+  for (const log of fs.readdirSync(root)) {
+    if (!log.startsWith(side) || !log.endsWith('.log')) continue;
+    for (const line of fs.readFileSync(path.join(root, log), 'utf8').split('\n')) {
+      const match = /^(night|dawn|rain) (\w+) (\{.*\})$/.exec(line);
+      if (!match) continue;
+      const m = JSON.parse(match[3]);
+      if (m.sha256) found.set(match[1] + '-' + match[2] + '-' + m.sha256, m);
+    }
+  }
+  return (key) => {
+    const file = path.join(root, side, key + '.jpg');
+    const digest = createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+    const meta = found.get(key + '-' + digest);
+    assert.ok(meta && !meta.errors && meta.near > 0 && meta.far > 0, 'Missing record, tile error or changed image at ' + file);
+    return meta;
+  };
+}
+
+const before = index('before'), after = index('after');
+for (const label of only) {
+  const [title, ...refs] = names[label], opt = views.find(([id]) => id === label)[3];
+  for (const time of times) {
+    const key = time + '-' + label, a = before(key), b = after(key);
+    assert.ok(hours[time] && a.hour === time && a.detail === 1 && a.fov === opt.fov && a.clock === 1798099792, key);
+    assert.deepEqual(a.size, [1280, 720], key);
+    assert.equal(a.view.length, 16, key);
+    for (const field of ['hour', 'detail', 'size', 'at', 'view', 'fov', 'clock'])
+      assert.deepEqual(a[field], b[field], key + ' ' + field);
+    rows.push({
+      key, title, label, time, hour: hours[time], fov: a.fov, at: a.at,
+      refs: refs.map((id) => id + '.jpg').filter((f) => fs.existsSync(path.join(root, f))),
+    });
+  }
+}
+const template = fs.readFileSync(path.join(__dirname, 'entrance-review.html'), 'utf8');
+fs.writeFileSync(html, template.replace('<!--manifest-->', JSON.stringify(rows)));
+console.log(html, rows.length, 'matched pairs');
+
+async function verify() {
+  const { chromium } = require('../browser.cjs');
+  const browser = await chromium.launch({ executablePath: chromium.executablePath(), headless: true });
+  try {
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('requestfailed', (r) => errors.push(r.url()));
+    for (const width of [1366, 390]) {
+      await page.setViewportSize({ width, height: width > 400 ? 900 : 844 });
+      await page.goto(pathToFileURL(html).href);
+      const count = await page.evaluate(async (rows) => {
+        const find = (id) => document.getElementById(id);
+        const check = (ok) => { if (!ok) throw Error('Registration or layout failure at ' + find('place').value); };
+        const change = (select, value) => {
+          select.value = value;
+          select.dispatchEvent(new Event('change'));
+        };
+        for (const row of rows) {
+          change(find('place'), row.label);
+          find(row.time).click();
+          for (const side of ['before', 'after']) {
+            const img = find(side);
+            await img.decode();
+            check(img.src.endsWith('/' + side + '/' + row.key + '.jpg'));
+            check(img.naturalWidth === 1280 && img.naturalHeight === 720);
+          }
+          check(document.documentElement.scrollWidth <= innerWidth);
+          check(find('before').width === find('after').width);
+        }
+        for (const [value, hide] of [[0, 100], [50, 50], [100, 0]]) {
+          find('split').value = value;
+          find('split').dispatchEvent(new Event('input'));
+          check(find('before').style.clipPath.includes(hide + '%'));
+        }
+        find('zoom').click();
+        check(find('frame').scrollWidth >= 1280 && document.documentElement.scrollWidth <= innerWidth);
+        find('zoom').click();
+        return rows.length;
+      }, rows);
+      console.log(width, count, 'PC/mobile comparisons checked');
+      await page.reload();
+      await page.locator('#after').evaluate((img) => img.decode());
+      await page.screenshot({ path: path.join(root, 'review-' + width + '.png'), fullPage: true });
+    }
+    assert.deepEqual(errors, []);
+    if (!sheets) return;
+    const out = path.resolve(__dirname, '../../../docs/visuals/city');
+    for (const [name, ids] of Object.entries({
+      entrances: ['night-ichiban', 'night-sakura', 'night-central', 'dawn-azuma', 'dawn-ichiclose'],
+      'east-station': ['dawn-station', 'night-east', 'dawn-passage', 'night-esquare'],
+    })) {
+      const w = 840, h = w * 9 / 16, head = 44;
+      await page.setViewportSize({ width: 2 * w, height: Math.ceil((head + h) * ids.length) });
+      // Have Chromium draw the game's frames at file: URLs. Reference images never enter the sheet.
+      await page.evaluate(async ({ rows, ids, w, h, head }) => {
+        const c = document.createElement('canvas');
+        c.width = 2 * w;
+        c.height = Math.ceil((head + h) * ids.length);
+        const g = c.getContext('2d');
+        g.fillStyle = '#10171f';
+        g.fillRect(0, 0, c.width, c.height);
+        g.font = 'bold 20px sans-serif';
+        g.imageSmoothingQuality = 'high';
+        for (const [n, id] of ids.entries()) {
+          const row = rows.find(({ key }) => key === id), top = Math.round(n * (h + head));
+          for (const [i, side] of ['before', 'after'].entries()) {
+            const img = new Image();
+            img.src = side + '/' + id + '.jpg';
+            await img.decode();
+            g.fillStyle = i ? '#baf3e1' : '#c1cbd6';
+            g.fillText((i ? 'AFTER' : 'v3.9.0') + '   /   ' + row.label.toUpperCase() + '    ·    ' + row.time, i * w + 18, top + 29);
+            g.drawImage(img, i * w, top + head, w, Math.round(h));
+          }
+        }
+        document.body.replaceChildren(c);
+        document.body.style = 'margin:0;padding:0;max-width:none;display:block';
+      }, { rows, ids, w, h, head });
+      await page.locator('canvas').screenshot({ path: path.join(out, name + '.jpg'), type: 'jpeg', quality: 93 });
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+}
+if (check) verify().catch((e) => { console.error(e); process.exitCode = 1; });
