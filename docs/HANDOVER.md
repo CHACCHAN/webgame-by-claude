@@ -72,7 +72,7 @@ docker compose ps -a
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙の外側は通過標識灯。
 - **押さえているもの** : .claude/worktrees/keikyu-face。tools/blender/{keikyu1000*,parts/{*n1000*,bogie_th2100.py},fitdata/keikyu/}、frontend/public/models/trains/keikyu1000.glb、枝のdocs/PROGRESS.mdと確認シート。mainは引継書のみ。fit-tools・r-trafficは触らない。未統合・未公開。
 - **Astra・JR顔** 15:18 UTC astra/jr-face 1ec58601｜tools/blender/{e231,jr209,parts/{e231*,jr209_body,jr_cab*,jr_pilot},fitdata/jr-face}・7GLB・16-jr-face.jpg・進捗。14実写182基準点RMS1.77～6.02cm相当、4断面試作。次は7編成配信（pack1.log）、GLB実測。Opusへ 209 灯中心変更予定。
-- **Astra・東武旧型顔** 15:16 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。62f23aa0。写真計15視点、別測点の三角測量RMS 30000＝2.32cm・50000＝1.61cm、別視点1.41cm・2.49cm。次は50000正面とスカートを作りつつ旧版試写、雑誌用17-tobu-early-face.jpg予約。
+- **Astra・東武旧型顔** 15:21 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。cf04434f。50000系の貫通扉・前灯・裾を作成し、旧版試写8枚。次は50000の試写・形状調整とGLBの測定準備。確認用17-tobu-early-face.jpgを予約。
 - **Astra・昆虫** 15:20 UTC astra/roach baa1b634。tools/blender/creatures/、frontend/public/models/roach/、確認シートと枝のdocs/PROGRESS.md。前膝と前胸、後脚と中脚の脛の衝突を解消。193位相で残る中腿と後脚基節の接触を調査中。次は基節の調整後に再出力。実写は枝の.devcontainer/data/review/roach-reference.jpg。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
 - **旧PC環境**: prepare=0、db/api/web healthy、直接・プロキシ・タイトル・DB確認。Blender 5.2.3。WSL 7895 MiBで共通1枠、WebGL 2 SwiftShader。実GPU未確認。東武最高の4編成は1920×1080、影4096、ピーク2943 MiB、空き最小1750 MiB、OOM増分0。
