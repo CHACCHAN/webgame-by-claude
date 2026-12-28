@@ -34,7 +34,12 @@ export class Visions {
         paper.push(...ground, low), ink.push(...dye, 1 / (high - low));
         if (cut) {
           const a = cut.turn ? 1 - v : u, b = cut.turn ? u : v;
-          at.push((cut.left + a * cut.widthPx) / 682, (cut.bottom + b * cut.heightPx) / 128);
+          // Resolve the atlas cell before interpolation. E.g. a cell number
+          // of 3 interpolated to 2.999999 puts a letter on a different row
+          // and a discontinuity in the coordinates spoils the mip level.
+          const s = THREE.MathUtils.clamp((cut.left + a * cut.widthPx) / 682, 0.004, 0.996);
+          const t = THREE.MathUtils.clamp((cut.bottom + b * cut.heightPx) / 128, 0.02, 0.98);
+          at.push((cut.cell % 3 + s) * SIGN_CELL.w, 1 - SIGN_CELL.top - (Math.floor(cut.cell / 3) + 1 - t) * SIGN_CELL.h);
         } else at.push(u, v);
       }
       index.push(o, o + 1, o + 2, o, o + 2, o + 3);
@@ -56,7 +61,8 @@ export class Visions {
     geometry.setAttribute('ink', new THREE.Float32BufferAttribute(ink, 4));
     geometry.setIndex(index);
 
-    const c: N = attribute('cell', 'vec4'), q: N = uv(), sign: N = c.x, turn: N = this.clock.div(EACH).add(sign.oneMinus().mul(c.y.mul(0.31))).toVar(), k: N = floor(turn).add(c.y), f: N = fract(turn).toVar();
+    const c: N = attribute('cell', 'vec4'), q: N = uv(), sign: N = step(0.5, c.x), id: N = floor(c.y.add(0.5)).toVar();
+    const turn: N = this.clock.div(EACH).add(sign.oneMinus().mul(id.mul(0.31))).toVar(), k: N = floor(turn).add(id), f: N = fract(turn).toVar();
     // (a film keeps its shape: what of it does not fit the screen is cut off on both sides)
     const fit = (cw: number, ch: number): N => {
       const own = (cw * 2048) / (ch * 1024), shape: N = c.z.div(c.w).div(own);
@@ -69,7 +75,7 @@ export class Visions {
     // A sign uses a specific piece of lettering. Its UVs are already fitted
     // to the light box. In daylight its face also reflects ambient light.
     const base: N = attribute('paper', 'vec4'), type: N = attribute('ink', 'vec4');
-    const mask: N = texture(map, vec2(mod(c.y, 3).add(clamp(q.x, 0.004, 0.996)).mul(SIGN_CELL.w), float(1 - SIGN_CELL.top).sub(floor(c.y.div(3)).add(float(1).sub(clamp(q.y, 0.02, 0.98))).mul(SIGN_CELL.h)))).g;
+    const mask: N = texture(map, q).g;
     const name: N = mix(base.rgb, type.rgb, clamp(mask.sub(base.a).mul(type.a), 0, 1));
     const wipe: N = smoothstep(0, 0.12, float(f).sub(0.9).mul(11.2).sub(q.x)), shown: N = mix(film(k, f), film(k.add(1), float(0)), clamp(wipe, 0, 1));
     // the screen's cabinets, a metre each: no two are equally bright; between them a hair of black

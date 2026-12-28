@@ -52,7 +52,9 @@ class Frame {
   }
 
   dot([u, y]: XY, r: number, d: number, c: Paint) {
-    this.faces([u - r, y - r], [u + r, y - r], [u + r, y + r], [u - r, y + r], d, c);
+    const w = r * Math.sqrt(3) * 0.5, h = r * 0.5;
+    this.faces([u, y - r], [u + w, y - h], [u + w, y + h], [u, y + r], d, c);
+    this.faces([u, y + r], [u - w, y + h], [u - w, y - h], [u, y - r], d, c);
   }
 }
 
@@ -67,7 +69,8 @@ const along = (a: XY, b: XY, half: number): Rib[] => {
 // rows of bulbs spaced by distance along the centreline.
 function ichiban(f: Frame) {
   const radius = 2.64, half = f.g.half, straight = half - radius;
-  const ruby = bulb('#c10c13'), rim = paint('#640e14', STUFF.paint), red = paint('#a90e15', STUFF.paint);
+  const ruby = bulb('#950510'), rim = paint('#640e14', STUFF.paint), red = paint('#a90e15', STUFF.paint);
+  const incandescent = bulb('#ffa447');
   for (const s of [-1, 1]) {
     const u = s * half;
     f.box(u, 0.33, 3.23, 0.48, 0.50, BRIGHT);
@@ -101,7 +104,7 @@ function ichiban(f: Frame) {
     const count = Math.round(end / 0.303);
     for (let k = -count; k <= count; k++) {
       const row = slice((end - 0.115) * k / count, 0.143);
-      for (const t of [0, 0.5, 1]) f.dot(pointOn(row, t), 0.043, d + 0.023, AMBER);
+      for (const t of [0, 0.5, 1]) f.dot(pointOn(row, t), 0.034, d + 0.023, incandescent);
     }
   }
   for (let i = -3; i <= 3; i++) f.box(i * 0.81, 5.254, 5.295, 0.18, 0.19, PEARL, 47);
@@ -114,7 +117,9 @@ function sakura(f: Frame) {
   const half = f.g.half, crown = 7.94, rise = 2.72;
   const r = (half * half + rise * rise) / (2 * rise), turn = Math.asin(half / r);
   const frame = paint('#586177', STUFF.metal), gold = bulb('#f9df68'), azure = bulb('#124575');
-  const orange = bulb('#da7130'), green = bulb('#387741'), ruby = bulb('#eb1025');
+  const orange = bulb('#b05816'), green = bulb('#205434'), ruby = bulb('#c50720');
+  const cold = paint('#8390fb', STUFF.lamp), heart = paint('#fdbf44', STUFF.lamp);
+  const honey = bulb('#cdaa25'), lead = paint('#322f38', STUFF.metal);
   const arch = (t: number, width: number): Rib => {
     const a = t * turn, sin = Math.sin(a), cos = Math.cos(a);
     return rib(r * sin, crown - r * (1 - cos), width * sin, width * cos);
@@ -126,12 +131,18 @@ function sakura(f: Frame) {
     const [a, e] = left, [b, c] = right, center = pointOn(arch(angle, 0), 0);
     const jewel = Math.abs(i - 7) === 2 || Math.abs(i - 7) === 5;
     f.faces(a, b, c, e, 0.274, jewel ? ruby : green);
-    if (!jewel) {
-      f.faces(pointOn(left, 0.5), pointOn([a, b], 0.5), pointOn(right, 0.5), pointOn([e, c], 0.5), 0.281, orange);
-      f.dot(center, 0.083, 0.292, AMBER);
+    if (jewel) continue;
+    // A small rosette of four pieces of glass around each globe.
+    const tips: [XY, XY, XY, XY] = [pointOn(left, 0.5), pointOn([a, b], 0.5), pointOn(right, 0.5), pointOn([e, c], 0.5)];
+    f.faces(...tips, 0.281, lead);
+    for (let k = 0; k < 4; k++) {
+      const m = tips[k], near = (j: number) => pointOn([m, tips[(k + j) % 4]], 0.48);
+      const cut = (p: XY, t: number) => pointOn([center, p], t);
+      f.faces(cut(m, 0.91), cut(near(1), 0.91), cut(m, 0.27), cut(near(3), 0.91), 0.287, k % 2 ? orange : honey);
     }
+    f.dot(center, 0.067, 0.298, heart);
   }
-  for (let i = -38; i <= 38; i++) for (const p of arch(i / 38, 0.315)) f.dot(p, 0.024, 0.274, PEARL);
+  for (let i = -38; i <= 38; i++) for (const p of arch(i / 38, 0.315)) f.dot(p, 0.024, 0.274, cold);
 
   const fan: Rib[] = [], panel: Rib[] = [];
   for (let k = -12; k <= 12; k++) {
@@ -143,7 +154,7 @@ function sakura(f: Frame) {
   f.band(fan, 0.156, azure, IRON);
   f.band(panel, 0.186, gold, IRON);
   f.box(0, 5.27, 5.35, 4.21, 0.42, frame);
-  for (let i = -13; i <= 13; i++) f.dot([i * 0.15, 5.31], 0.022, 0.221, PEARL);
+  for (let i = -13; i <= 13; i++) f.dot([i * 0.15, 5.31], 0.022, 0.221, cold);
   for (const p of panelsOf(f.g)) {
     // A return behind each letter on the fan, also under the lower name.
     f.box(p.u, p.y - p.h / 2, p.y + p.h / 2, p.w, (p.d - 0.009) * 2, p.label === 'sakura' ? gold : azure);
@@ -157,19 +168,20 @@ function sakura(f: Frame) {
     f.band([[[u - 0.27, 4.68], [u - 0.52, 5.23]], [[u + 0.27, 4.68], [u + 0.52, 5.23]]], 0.28, frame, IRON);
     f.box(u, 5.17, 5.28, 1.12, 0.62, BRIGHT);
     const tip: XY = [s * 1.82, 9.22];
-    for (const bend of [0, 0.42]) {
+    for (const bend of [0, 0.25, 0.50]) {
       let last: XY = [u + s * 0.32, 5.24];
       for (let k = 1; k <= 10; k++) {
         const t = k * 0.1, next: XY = [tip[0] + s * (half + 0.32 - 1.82) * (1 - t ** (2.3 - bend)), 5.24 + 3.98 * (1 - (1 - t) ** (1.6 - bend))];
         f.band(along(last, next, 0.033), 0.096, frame, IRON);
-        for (const t of [0.1, 0.42, 0.74]) f.dot(pointOn([last, next], t), 0.029, 0.107, PEARL);
+        const lights = bend === 0.25 ? [0.12, 0.38, 0.65, 0.87] : [0.05, 0.28, 0.52, 0.76];
+        for (const t of lights) f.dot(pointOn([last, next], t), 0.028, 0.107, cold);
         last = next;
       }
     }
     for (const t of [0.17, 0.31, 0.43]) {
       const base = arch(s * t, 0.35)[1];
       f.band(along(base, tip, 0.03), 0.092, frame, IRON);
-      for (let i = 1; i < 8; i++) f.dot(pointOn([base, tip], i / 8), 0.025, 0.106, PEARL);
+      for (let i = 1; i < 10; i++) f.dot(pointOn([base, tip], i / 10), 0.025, 0.106, cold);
     }
   }
 }

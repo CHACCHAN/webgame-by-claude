@@ -66,8 +66,9 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
     const g = window.__game;
     await g.switchCourse('shinjuku');
     if (tick !== null) {
-      Object.defineProperty(g.city.life, 'now', { get: () => tick, set() {}, configurable: true });
-      g.city.clock = () => tick * 1000;
+      window.__streetSecond = tick;
+      Object.defineProperty(g.city.life, 'now', { get: () => window.__streetSecond, set() {}, configurable: true });
+      g.city.clock = () => window.__streetSecond * 1000;
     }
     g.startRoam({ carId: car, color });
   }, [process.env.CAR || 'r34', process.env.COLOR, clock]);
@@ -77,7 +78,9 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
     await page.evaluate((t) => window.__game.applyTimeOfDay(t), tod);
     for (const [label, from, at, opt = {}] of VIEWS) {
       if ((ONLY && !ONLY.includes(label)) || (opt.tod && !opt.tod.includes(tod))) continue;
-      const info = await page.evaluate(async ([f, a, o, cost, swift, hold]) => {
+      const started = Date.now();
+      const info = await page.evaluate(async ([f, a, o, cost, swift, tick]) => {
+        const hold = tick !== null;
         const g = window.__game, V = g.camera.position.constructor, up = (p) => new V(p[0], typeof p[1] === 'string' ? +p[1] : g.terrain.heightAt(p[0], p[2]) + p[1], p[2]);
         const frames = (n) => new Promise((r) => { const go = () => (n-- > 0 ? requestAnimationFrame(go) : r()); go(); });
         g.setPaused(false);
@@ -100,7 +103,13 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
         g.spy = { from: up(f), at: up(a) };
         await frames(3);
         const { near, far } = g.city.quality.reach;
-        if (hold) g.city.life.jump(f[0], f[2]);
+        if (hold) {
+          // A walker reported after the initial gather fades in over 0.625 s.
+          // Starting at the final time would leave those people invisible.
+          window.__streetSecond = tick - 0.8;
+          g.city.life.jump(f[0], f[2]);
+          g.city.people?.jump(f[0], f[2], window.__streetSecond);
+        }
         // CityStream.progress counts up to r near and 2r far, each clamped to the preset.
         const radius = swift ? Math.max(near, far / 2) : near;
         await g.city.gather(f[0], f[2], radius);
@@ -118,10 +127,14 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
           g.startRoam({ carId: g.player.sim.spec.id, color: g.player.visual.color, at: { x: o.car[0], z: o.car[1], heading: o.car[2], y: o.car[3] } });
           g.city.physics.round([{ x: o.car[0], z: o.car[1] }]);
         }
-        await frames(swift ? 6 : 70);
+        if (hold) for (let k = 7; k >= 0; k--) {
+          window.__streetSecond = tick - k / 10;
+          await frames(1);
+        }
+        await frames(swift ? (hold ? 1 : 6) : 70);
         // (the finer light of quality ultra comes from its own workers, tile by tile)
         for (const end = performance.now() + 15000; g.city.finer && !g.city.finer.lit(f[0], f[2], 150) && performance.now() < end; ) await frames(5);
-        await frames(swift ? 4 : 50);
+        await frames(swift ? (hold ? 1 : 4) : 50);
         if (swift && g.city.stream.progress(f[0], f[2], radius)[0]) throw Error('Missing tiles at the camera');
         const out = { at: [Math.round(f[0]), Math.round(f[2])], near: g.city.stream.near.size, far: g.city.stream.far.size, lamps: g.city.lamps.list.length, reach: Math.round(g.city.lamps.reach), draws: g.renderer.info.render.drawCalls, triangles: g.renderer.info.render.triangles, errors: g.city.stream.stats.errors, worst: Math.round(g.city.stream.stats.worst) };
         if (swift || hold || o.fov !== undefined) {
@@ -135,6 +148,15 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
             hour: g.timeOfDay, view: g.camera.matrixWorld.elements.map((n) => +n.toFixed(6)), fov: g.camera.fov,
           });
         }
+        if (hold) {
+          const { life, people } = g.city;
+          out.clock = life.now;
+          out.cars = life.traffic?.shown.length ?? 0;
+          out.walkers = people?.walkers.shown.filter((w) => w.there > 0.5).length ?? 0;
+          out.streetErrors = [life.stats.error, life.stats.noTrains, people?.stats.error].filter(Boolean);
+          if (out.clock !== tick || g.city.clock() !== tick * 1000) throw Error('Missed the traffic clock');
+          if (out.streetErrors.length) throw Error(out.streetErrors.join(', '));
+        }
         if (o.car?.[3] !== undefined) out.vehicleY = +g.player.sim.position.y.toFixed(2);
         if (cost) {
           const t = performance.now();
@@ -142,13 +164,13 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
           out.ms = +((performance.now() - t) / 120).toFixed(2);
         }
         return out;
-      }, [from, at, opt, COST, software, clock !== null]);
+      }, [from, at, opt, COST, software, clock]);
       if (software && (info.hour !== tod || info.detail !== ['low', 'medium', 'high', 'ultra'].indexOf(settings.quality)))
         throw Error('Incorrect town preset or hour');
       const file = path.join(OUT, `${tod}-${label}.jpg`);
       const jpeg = await page.screenshot({ path: file, type: 'jpeg', quality: 88 });
       if (opt.fov !== undefined) {
-        info.clock = clock;
+        info.elapsed = Math.round((Date.now() - started) / 1000);
         info.sha256 = require('node:crypto').createHash('sha256').update(jpeg).digest('hex');
       }
       console.log(tod, label, JSON.stringify(info));

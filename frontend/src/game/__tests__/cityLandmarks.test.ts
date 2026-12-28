@@ -103,6 +103,10 @@ describe('the great signs of the town', () => {
         expect(depth, g.name).toBeLessThan(0.632);
         for (let j = i; j < i + 4; j++) {
           expect(cell.getX(j)).toBe(1);
+          // The final UV stays in this sign's 682 × 128 atlas rectangle,
+          // including cell 3 on the boundary between the two rows.
+          expect(Math.floor(uv.getX(j) * 2048 / 682)).toBe(cell.getY(j) % 3);
+          expect(Math.floor(((1 - uv.getY(j)) * 1024 - 768) / 128)).toBe(Math.floor(cell.getY(j) / 3));
           for (const q of [uv.getX(j), uv.getY(j)]) {
             expect(q, g.name).toBeGreaterThanOrEqual(0);
             expect(q, g.name).toBeLessThanOrEqual(1);

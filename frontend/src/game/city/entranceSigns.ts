@@ -47,7 +47,7 @@ type Paper = readonly [background: string, letters: string, min: number, max: nu
 const RED: Paper = ['#fff5e3', '#a00910', 0.008, 0.97];
 const GOLD: Paper = ['#124575', '#ffeb62', 0.015, 0.93];
 const BLUE: Paper = ['#f9df68', '#122f64', 0.27, 0.91];
-const CYAN: Paper = ['#19a8e5', '#101825', 0.16, 0.85];
+const CYAN: Paper = ['#19a8e5', '#091624', 0.15, 0.59];
 const WHITE: Paper = ['#851d28', '#ffeccc', 0.14, 0.84];
 
 /** A cut from tools/city/visions.cjs's own 682 × 128 artwork, in pixels
@@ -76,7 +76,8 @@ export function lettering(panel: Panel, side: number, draw: (word: Lettering) =>
       place(4, GOLD, 98 + 162 * k - 64, 128, 0, 128, true);
       break;
     }
-    case 'sakura': place(1, BLUE, 117, 448, 15, 98); break;
+    // The flowers reach x=125 on the left and start at 557 on the right.
+    case 'sakura': place(1, BLUE, 129, 418, 15, 98); break;
     case 'azuma': place(2, WHITE); break;
     case 'centralArm': place(0, CYAN, 27, 357, 13, 102); break;
     case 'central': {
