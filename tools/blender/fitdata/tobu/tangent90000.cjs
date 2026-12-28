@@ -53,17 +53,33 @@ async function skin(file) {
     }
   }
   assert(edges.length > 100);
-  return {points,edges};
+  const gear = model.getRoot().listNodes().find(n => n.getName() === 'car0_gear');
+  const transform = gear.getWorldMatrix(), feet = [];
+  for (const part of gear.getMesh().listPrimitives()) {
+    const mat = part.getMaterial().getName();
+    if (!['tmr_ac','tg_dark'].includes(mat)) continue;
+    const position = part.getAttribute('POSITION');
+    for (let i=0; i<position.getCount(); i++) {
+      const [x,y,z] = position.getElement(i, []);
+      const p = [0,1,2].map(k => x*transform[k]+y*transform[k+4]+z*transform[k+8]+transform[k+12]);
+      if (p[2]>3 && p[1]>3.6) feet.push([...p,mat]);
+    }
+  }
+  return {points,edges,feet};
 }
 
 const rms = series => Math.sqrt(series.reduce((s,x) => s+x*x,0)/series.length);
-function errors({points,edges}, {name,samples,datum}, mm) {
+function camera(name) {
   const {size:[w,h],lens,axes,shift,eye} = cameras['90000-'+name];
   const f = lens*w/36, cx = w*(.5-shift[0]), cy = h/2+w*shift[1];
-  const projected = points.map(([x,y,z,a]) => {
-    const [u,v,d] = axes.map(([i,j,k]) => i*(x-eye[0])+j*(y-eye[1]-.001*mm*a)+k*(z-eye[2]));
+  return (x,y,z) => {
+    const [u,v,d] = axes.map(([i,j,k]) => i*(x-eye[0])+j*(y-eye[1])+k*(z-eye[2]));
     return [cx+f*u/d,cy+f*v/d];
-  });
+  };
+}
+function errors({points,edges}, {name,samples,datum}, mm) {
+  const project = camera(name);
+  const projected = points.map(([x,y,z,a]) => project(x,y-.001*mm*a,z));
   // Perspective maps each straight edge to a straight segment. Whichever
   // is highest at this column is what blocks the foot of the antenna.
   const diff = samples.map(([u,v]) => {
@@ -80,6 +96,36 @@ function errors({points,edges}, {name,samples,datum}, mm) {
 }
 
 const fmt = x => x.toFixed(2);
+function plates(mesh) {
+  // Read the upper edges, not the antenna tips. The darker rear plate
+  // is visible only at its left edge. In the wide view a bolt is just
+  // visible above the roof and much of the white ring is hidden.
+  for (const [name, target, mat, x, y, z, least] of [
+    ['narrow',230,'tg_dark',-.092,3.790,7.018, 19],
+    ['narrow',257,'tg_dark',-.092,3.805,3.718, 1],
+    ['narrow',275,'tmr_ac',-.730,3.708,5.362, 3],
+    ['wide',257,'tmr_ac',-.822,3.708,5.270, -3],
+  ]) {
+    const pt = mesh.feet.find(([a,b,c,m]) => mat === m && Math.hypot(a-x,b-y,c-z)<.002);
+    assert(pt, name+' missing plate at '+[x,y,z]);
+    const project = camera(name);
+    const [u,v] = project(...pt);
+    const gap = errors(mesh,{name,samples:[[u,v]],datum:0},0).offset;
+    const datum = errors(mesh,views.find(view => view.name === name),0).offset;
+    const height = correction => {
+      let lo = 3.5, hi = 4;
+      for (let i=0; i<20; i++) {
+        const mid = (lo+hi)/2;
+        if (project(x,mid,z)[1] > target+correction) lo=mid;
+        else hi=mid;
+      }
+      return Math.round(lo*1000);
+    };
+    console.log(name,'plate',z,'height raw/adjusted (mm)',height(0),height(datum),
+      'offset/visible (px)',fmt(v-target),fmt(gap));
+    assert(gap>least && Math.abs(v-target)<8.5, name+' visibility at '+z);
+  }
+}
 function report({name,mm,offset,raw,shape,diff}) {
   console.log(name,mm,'mm, offset / RMS / relative RMS (px):',fmt(offset),fmt(raw),fmt(shape),'residuals',diff.map(fmt).join(' '));
 }
@@ -97,4 +143,5 @@ function report({name,mm,offset,raw,shape,diff}) {
     report(results.sort((a,b) => a.shape-b.shape)[0]);
     report(errors(mesh,view,55));
   }
+  if (!sweep) plates(mesh);
 })().catch(e => {console.error(e);process.exitCode=1;});

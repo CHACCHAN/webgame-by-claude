@@ -323,10 +323,11 @@ def _aerial(mm, h, z, raised):
         if raised:
             face[tint] = 0x11538a
 
+    # The 90000 caps share an elevation even when the plinths differ.
     sections = [
-        (.018, .051, .064, 0), (.212, .048, .056, 0), (.230, .048, .055, .074),
-        (.244, .048, .055, .279), (.251, .048, .055, .295),
-        (.285, .047, .053, .295), (.295, .037, .041, .274),
+        (h+.018, .044, .056, 0), (3.917, .040, .051, 0), (3.935, .040, .051, .074),
+        (3.949, .040, .051, .279), (3.956, .040, .051, .295),
+        (3.990, .039, .049, .295), (4.000, .032, .041, .274),
     ] if raised else [
         (.018, .052, .050, 0), (.214, .047, .044, 0), (.230, .047, .044, .059),
         (.243, .047, .044, .243), (.250, .047, .044, .260),
@@ -341,7 +342,7 @@ def _aerial(mm, h, z, raised):
             b = w * (.90 if length < .1 else .53)
             outline[4:9] = [(b, .019-length), (b*.72, .005-length), (0, -length),
                             (-b*.72, .005-length), (-b, .019-length)]
-        row = [mm.v((x, h+y, z+u)) for x, u in outline]
+        row = [mm.v((x, y if raised else h+y, z+u)) for x, u in outline]
         if prior:
             for i in range(len(row)):
                 surface([prior[i-1], prior[i], row[i], row[i-1]], True)
@@ -349,17 +350,21 @@ def _aerial(mm, h, z, raised):
     surface(prior, False)
 
 
-def _radio_post(mm, z, raised=False):
+def _radio_post(mm, z, seat=None):
     """Centreline posts on 81505 and 91003, see panel.py and aerials.py.
     The 90000 has the black gasket and raised plinth visible on 90001.
     The mounting plates of 81505 are below the sight line in both views.
     """
     h = roof_y(0)
+    raised = seat is not None
     if raised:
-        RN.box(mm, AC, -.094, .094, h-.009, h+.061, z-.105, z+.105, skip=('-y',))
-        RN.box(mm, DARK, -.098, .098, h+.061, h+.074, z-.109, z+.109, skip=('-y',))
-        h += .07
-    RN.box(mm, METAL, -.092, .092, h-.01, h+.024, z-.098, z+.098, skip=('-y',))
+        # Two dark bands on the front plate of 90001.
+        RN.box(mm, AC, -.088, .088, h-.009, seat-.040, z-.095, z+.095, skip=('-y', '+y'))
+        for y in (seat-.040, seat-.025):
+            RN.box(mm, DARK, -.094, .094, y, y+.011, z-.101, z+.101)
+        RN.box(mm, METAL, -.092, .092, seat-.029, seat-.025, z-.098, z+.098, skip=('-y', '+y'))
+        h = seat-.024
+    RN.box(mm, METAL, -.092, .092, h+(.010 if raised else -.010), h+.024, z-.098, z+.098, skip=('-y',))
     for s in (-1, 1):
         for d in (-.069, .069):
             RN.cyl(mm, AC, (s*.068, h+.024, z+d), (s*.068, h+.034, z+d), .010, seg=6, caps=(False, True))
@@ -368,19 +373,20 @@ def _radio_post(mm, z, raised=False):
 
 def _white_cap(mm, x, z):
     """Near-white housings outboard of the posts, 91003. Six bolts estimated."""
-    h = roof_y(x)
-    # The two sightings constrain the tip separately from the mounting
-    # surface. Extend the base past the lower side of the curved skin.
+    # Both top and flange have sightings, separately from the mounting
+    # surface. Extend the plinth past the lower side of the curved skin.
     bottom = min(roof_y(x-.095), roof_y(x+.095)) - .006
-    top = 3.934
+    seat, top = 3.708, 3.934
     RN.lathe(mm, AC, (x, 0, z), (0, 1, 0),
-             [(.095, bottom), (.095, h+.023), (.062, h+.023), (.057, top-.023),
+             [(.095, bottom), (.095, seat-.070), (.086, seat-.064),
+              (.086, seat-.022), (.095, seat-.022), (.095, seat-.003),
+              (.092, seat), (.062, seat), (.057, top-.023),
               (.054, top-.011), (.047, top-.005), (.023, top-.001), (0, top)], seg=20, cap0=False)
     for i in range(6):
         a = i*math.pi/3
         u, v = x+.078*math.sin(a), z+.078*math.cos(a)
-        RN.cyl(mm, METAL, (u, h+.023, v), (u, h+.038, v), .009, seg=6, caps=(False, True))
-    RN.cyl(mm, DARK, (x, h+.069, z+.057), (x, h+.069, z+.064), .008, seg=8, caps=(False, True))
+        RN.cyl(mm, METAL, (u, seat, v), (u, seat+.015, v), .009, seg=6, caps=(False, True))
+    RN.cyl(mm, DARK, (x, seat+.033, z+.057), (x, seat+.033, z+.064), .008, seg=8, caps=(False, True))
 
 
 def _end_flashing_80000(mm, kind):
@@ -453,8 +459,8 @@ def roof(part, kind, style='50000', number=None):
 
     if kind == 'cab':
         if style == '90000':
-            for z in (6.92, 3.62):
-                _radio_post(mm, z, raised=True)
+            for z, seat in ((6.92, 3.790), (3.62, 3.805)):
+                _radio_post(mm, z, seat)
             if number == '91003':
                 for x in (-.73, .73):
                     _white_cap(mm, x, 5.27)

@@ -602,7 +602,7 @@ function profile(series, car, id) {
         checkMesh90000(fans[0], brace, label);
         assert.equal(caps.size, car === 0 ? 2 : 0, label + ' white caps');
         for (const post of posts) for (const side of [-1, 1]) {
-          assert(aerials.some(([x,y,z]) => Math.hypot(x-side*.048,y-3.917,z-post) < .003),
+          assert(aerials.some(([x,y,z]) => Math.hypot(x-side*.040,y-3.917,z-post) < .003),
             label+' tapered post '+[post,side]);
         }
         if (car === 0) {
