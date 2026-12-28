@@ -217,3 +217,52 @@ cm はこの深さで画像に平行な面へ換算した値。立体形状の�
 
 c12 の暗い角にずれが集中する。c07 で隠れる床下側の回り込みには不確かさが残る。
 台車上の側板と頂部を含む全車のマスク、青帯の先端は別途照合している。
+
+## 実機の比較と確認シート
+
+各処理はツリーごとに開発手順のゲートを通す。以下はそれぞれのコンテナの `frontend/` で実行。
+比較用の切り出しは `$D/base` に起点の `frontend/public/models/trains/l0.glb` と
+`tools/blender` がある前提。`$D` は `../.devcontainer/data`、`$R` はその直下の
+`review`。台帳の4枚は `$R/ref/` に元の解像度で置く。写真は配布対象に含めない。
+
+### Blender
+
+`models` で旧版と改修案を描く。写真のカメラと反射縞の照明はどちらも改修側のものを共用。
+
+```sh
+export NUMPY_MADVISE_HUGEPAGE=0 OPENBLAS_NUM_THREADS=1
+for side in before after; do
+  src=../tools/blender
+  if [ "$side" = before ]; then src="$D/base/tools/blender"; fi
+  mkdir -p "$R/$side" "$R/zebra/$side"
+  blender -t 4 -b --factory-startup --python-exit-code 1 -P "$Q/tools/zebra.py" -- "$src" "$R/zebra/$side"
+  blender -t 4 -b --factory-startup --python-exit-code 1 -P "$src/l0.py" -- \
+    --render "$R/$side" --samples 12 --size 1280x720 \
+    --views "photo:$Q/cams.json:c07:1,photo:$Q/cams.json:c04:1,photo:$Q/cams.json:c12:1,photo:$Q/c09.json:c09:1,lamps,front34,sidenose,top,low"
+done
+```
+
+### 実機
+
+ビルド完了後に `gpu` で `API_PROXY=http://127.0.0.1:9 bun run preview --host 127.0.0.1 --port 4173 --strictPort`
+を起動し、同じコンテナで次を実行。`game.cjs` は比較元を渡したときだけ、当該GLBの応答を差し替える。
+撮影前に応答のハッシュと実際の3両の三角形数を確かめる。
+
+```sh
+export URL=http://127.0.0.1:4173/ QUERY="" QUALITY=medium TRAINS=l0 W=1600 H=900
+node "$Q/tools/game.cjs" "$R/game-before" "$D/base/frontend/public/models/trains/l0.glb"
+node "$Q/tools/game.cjs" "$R/game-after"
+node tools/train-poses.cjs "$R/poses-webgpu"
+QUERY='?webgl=1' node tools/train-poses.cjs "$R/poses-webgl2"
+QUERY='?webgl=1' node "$Q/tools/game.cjs" "$R/webgl2"
+QUALITY=ultra node "$Q/tools/game.cjs" "$R/ultra"
+```
+
+### 照合
+
+`models` で `python3 -B "$Q/tools/review.py" "$R"`、ブラウザのサービスで
+`node "$Q/tools/check-review.cjs" "$R"`。実機の4組・各25枚の画像ハッシュと
+姿勢やカメラ行列を検査。後退・再生・ループは別の実時間試験なので行列の一致は要求しない。
+作業場の `review.html` では実車と改修案、旧版と改修案を同じ箇所で切り替えられる。
+`private.jpg` に写真を含む6組がある。リポジトリに残すのは実機画像だけの
+[`game.jpg` の写し](../../../../docs/visuals/trains/11-l0-nose.jpg)。
