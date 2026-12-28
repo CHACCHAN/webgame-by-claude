@@ -165,7 +165,7 @@ function windows(old) {
   return old ? [
     [-1.218,-.546,2.077,3.245],[-.166,.166,2.078,2.862],[.546,1.218,2.077,3.245],
   ] : [
-    [-1.174,-.706,2.144,3.246],[-.487,1.158,2.144,3.246],
+    [-1.174,-.722,2.144,3.246],[-.487,1.158,2.144,3.246],
   ];
 }
 
@@ -205,7 +205,7 @@ function oblique(car, config) {
     const test=probe(skin.map(f=>({p:shift(f.p),q:shift(f.q),r:shift(f.r),mat:f.mat})),
       'z',1,-2.,2.,1.50,3.95);
     function across(x,y,dx,dy) {
-      const z=old ? 9.789-.029*x*x : 9.742-.029*x*x-.016*(y-2)+extension;
+      const z=old ? 9.789-.029*x*x : 9.789-.059*x*x-.014*Math.max(y-2,0)+extension;
       const p=shift({x,y,z});
       for (let j=-62;j<=62;++j) {
         const w=j*.00083+.000037;
