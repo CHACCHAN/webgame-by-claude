@@ -22,8 +22,8 @@ class Frame {
     return [this.x + nz * u + nx * d, y + h, this.z - nx * u + nz * d];
   }
 
-  box(u: number, bottom: number, top: number, width: number, depth: number, color: Paint, d = 0, faces = 63) {
-    const [x, y, z] = this.at([u, bottom], d);
+  box(u: number, bottom: number, top: number, width: number, depth: number, color: Paint, faces = 63) {
+    const [x, y, z] = this.at([u, bottom], 0);
     this.out.tall.box(x, z, y, y + top - bottom, width, depth, this.g.nz, -this.g.nx, color, faces);
   }
 

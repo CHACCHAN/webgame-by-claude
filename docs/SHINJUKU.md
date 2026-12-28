@@ -469,6 +469,16 @@ the square, the number of bays and their depth are estimates. Each piece
 follows the ground beneath, clipped to tiled or tarred ground only. The
 road, planters and building site have their own surfaces.
 
+Check the approaches as well as the sign faces. Use
+`VIEWS=@../docs/realism/views/ichiban-crossing.json` for the
+[view along 靖国通り](visuals/city/ichiban-crossing.jpg). Left is the first
+version of the four entrances at `491a1d0e`. Right is the correction. A box
+in a gate is centred in its frame. Its last argument selects the faces to
+draw. Treating that bit mask as a distance put a footing 31 m out in the
+road while the post's collision shape stayed on the pavement.
+`cityLandmarks.test.ts` checks depth from the gate plane and a buried foot
+at each collision post as well as clearance and width.
+
 ### The end of the tower on セントラルロード
 
 The survey uses a middle height of 65 m for this 4,045 m² building. Its

@@ -64,6 +64,20 @@ describe('the great signs of the town', () => {
         expect(out.posts[i + 1]).toBeCloseTo(68 - g.nx * s * g.half);
         expect(out.posts[i + 2]).toBe(0.36);
       }
+      // Test depth as well as lateral clearance. A misplaced face mask
+      // once sent a sign, its brackets and the footings 12–47 m down the road.
+      let depth = 0;
+      const feet = [Infinity, Infinity];
+      for (let i = 0; i < p.length; i += 3) {
+        const x = p[i] - 40, z = p[i + 2] - 68;
+        depth = Math.max(depth, Math.abs(x * g.nx + z * g.nz));
+        for (const j of [0, 1]) {
+          if (Math.hypot(p[i] - out.posts[4 * j], p[i + 2] - out.posts[4 * j + 1]) < 0.42)
+            feet[j] = Math.min(feet[j], p[i + 1] - g.y);
+        }
+      }
+      expect(depth, g.name).toBeLessThan(0.40);
+      for (const y of feet) expect(y, g.name).toBeCloseTo(-0.30, 3);
       let low = Infinity, gap = Infinity, area = Infinity;
       for (let t = 0; t < index.length; t += 3) {
         const a = index[t] * 3, b = index[t + 1] * 3, c = index[t + 2] * 3;
