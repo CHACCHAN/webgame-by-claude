@@ -67,8 +67,8 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 08:56 UTC 更新、作業中）
-- **いま／次の一手**: 新宿駅の部材を手前から組む変更ee220708。最終版の型・街全試験・18視線・面/当たり判定・新旧走行・ビルドをCPUで確認。並列でL0上面2案の輪郭・反射を検査、終了後GPUで撮影と再計測。
+### Astra の欄（12-28 09:03 UTC 更新、作業中）
+- **いま／次の一手**: 新宿の最終順ee220708で型・街586試験・18視線・6区画・新旧8走・ビルド済。実機撮影後はgpu-errors 3+1と計測。並列でL0上面の3案目と青帯を実装・確認する。
 - **押さえているもの**: .claude/worktrees/{tobu-roofs,jr-roofs,shinjuku,l0-nose}の4枝。下記3件とastra/l0-noseのtools/blender/{l0.py,parts/l0*,fitdata/l0/}・frontend/public/models/trains/l0.glb、各枝のdocs/PROGRESS.md・確認シート。mainは引継書だけ。旧fit-tools・r-trafficは触らない。未統合・未公開。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
 - **旧PC環境**: prepare=0、db/api/web healthy、直接・プロキシ・タイトル・DB確認。Blender 5.2.3。WSL 7895 MiBで共通1枠、WebGL 2 SwiftShader。実GPU未確認。東武最高の4編成は1920×1080、影4096、ピーク2943 MiB、空き最小1750 MiB、OOM増分0。
@@ -79,7 +79,7 @@ docker compose ps -a
 - **JR** astra/jr-roofs（7afa63de）。tools/blender/parts/{e231_roof,jr_roof_ac}.py、fitdata/{jr-roofs,roofs}、frontend/public/models/trains/{e231,e233,jr209}*.glb。11編成の46試験・ビルド、真上9504万本・斜め12148002本で抜け0。屋根外1.937 mm以内。実機走行48枚、新旧44組、私用 .devcontainer/data/review/review.html 226通り。docs/visuals/trains/10-jr-roofs.jpg。採用時は街のE233も**要焼き直し**。
 - **L0** astra/l0-nose（6f4338c5）。4視点147点と先端55点。c07下端1.40・肩0.79 px、c12暗い角最大16.85 px。旧マスクIoUはc07/c12悪化、壁と紛れる。前面のふた、縦横の継ぎ目、留め具・灯具の曲面窓。Blenderとlampscore.py --glass 7輪郭p95 0.55〜3.80 px。GLBはまだ旧。
 - **新宿** オーナー追加、astra/shinjuku（ee220708）。frontend/src/game/city/、同__tests__、frontend/tools/city-look.cjs・tools/city/、docs/{SHINJUKU.md,realism/views/entrances.json}。東口・歌舞伎町4街路の門・映画館の塔と照明。順序変更前17dfa1e8でビルド・街586件・18視線・新旧8走、6区画の当たり判定一致。
-- **次の一手・新宿** 旧順の夜・夜明け36組＋WebGL 2の36枚。実写7枚との .devcontainer/data/review/review.html とdocs/visuals/city/ の3枚。駅は試作で夜の東口3地点が両順で0.13〜0.29 ms短縮。最終版の検査を続ける。
+- **次の一手・新宿** WebGPU 36枚を取得、WebGL 2は端末終了後も実行中のコンテナをゲートに戻して採取。実写7枚との .devcontainer/data/review/ordered/review.html とdocs/visuals/city/ の3枚を確認。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
