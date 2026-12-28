@@ -70,7 +70,10 @@
 <script type="application/json" id="images"><!--manifest--></script>
 <script>
   const el = (id) => document.getElementById(id);
-  const rows = JSON.parse(el('images').textContent);
+  const { title, previous, rows } = JSON.parse(el('images').textContent);
+  document.title = title + ' ｜ 朧峠';
+  document.querySelector('h1').textContent = title;
+  el('old').textContent = previous + ' ↗';
   const place = el('place'), split = el('split'), stage = el('stage');
   const places = new Map(rows.map((r) => [r.label, r.title]));
   const times = new Map(rows.map((r) => [r.time, r.hour]));
@@ -90,7 +93,7 @@
     for (const [side, link] of [['before', 'old'], ['after', 'new']]) {
       el(side).src = side + '/' + row.key + '.jpg';
       el(link).href = el(side).src;
-      el(side).alt = row.title + '　' + row.hour + '　' + (side === 'before' ? 'v3.9.0' : '変更後');
+      el(side).alt = row.title + '　' + row.hour + '　' + (side === 'before' ? previous : '変更後');
     }
     el('refs').replaceChildren(...row.refs.map((url, i) => {
       const a = document.createElement('a');

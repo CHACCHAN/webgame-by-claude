@@ -1,13 +1,16 @@
 // Offline A/B of the two game builds, from city-look.cjs. See docs/SHINJUKU.md.
-//   node tools/city/entrance-review.cjs <private directory> [--check] [--sheets]
+//   node tools/city/entrance-review.cjs <private directory> [--check] [--sheets] [--set=../docs/realism/views/<name>.review.json]
 // Only the game contact sheets leave the private directory. Optional reference pictures stay there.
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { createHash } = require('node:crypto');
 const assert = require('node:assert/strict');
-const views = require('../../../docs/realism/views/entrances.json');
-const names = {
+const arg = process.argv.find((a) => a.startsWith('--set='))?.slice(6);
+const read = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+const config = arg ? read(arg) : null;
+const views = config ? read(path.resolve(path.dirname(arg), config.views)) : require('../../../docs/realism/views/entrances.json');
+const names = config ? config.names : {
   ichiban: ['一番街', 'ichi'], ichiclose: ['一番街の電球', 'ichi'], ichiback: ['一番街の裏から', 'ichi'],
   sakura: ['さくら通り', 'sakura'], sakuback: ['さくら通りの裏から', 'sakura'],
   central: ['セントラルロード', 'central'], azuma: ['東通り', 'azn', 'higashi'],
@@ -16,6 +19,7 @@ const names = {
   station: ['新宿駅の正面', 'east23'], east: ['駅名と出入口', 'east23'], canopy: ['庇の下', 'east23'],
   esquare: ['広場の上空', 'east23'], passage: ['地下への階段', 'east23'], plaza: ['広場から', 'east23'],
 };
+const title = config?.title ?? '新宿　駅から歌舞伎町へ', previous = config?.before ?? 'v3.9.0';
 const hours = { night: '夜', dawn: '夜明け', rain: '雨' };
 if (!process.argv[2]) throw Error('Pass the directory with before/ and after/ and the corresponding logs');
 const root = path.resolve(process.argv[2]), html = path.join(root, 'review.html');
@@ -53,6 +57,7 @@ const before = index('before'), after = index('after');
 for (const label of only) {
   const [title, ...refs] = names[label], [, from, aim, opt] = views.find(([id]) => id === label);
   for (const time of times) {
+    assert.ok(/^\w+$/.test(label) && refs.every((id) => /^[a-z0-9_-]+$/i.test(id)), 'Invalid view or reference name');
     const key = time + '-' + label, a = before(key), b = after(key);
     assert.ok(hours[time] && a.hour === time && a.detail === 1 && a.fov === opt.fov && a.clock === 1798099792, key);
     assert.deepEqual(a.size, [1280, 720], key);
@@ -78,7 +83,7 @@ for (const label of only) {
   }
 }
 const template = fs.readFileSync(path.join(__dirname, 'entrance-review.html'), 'utf8');
-fs.writeFileSync(html, template.replace('<!--manifest-->', JSON.stringify(rows)));
+fs.writeFileSync(html, template.replace('<!--manifest-->', () => JSON.stringify({ title, previous, rows }).replaceAll('<', '\\u003c')));
 console.log(html, rows.length, 'matched pairs');
 
 async function verify() {
@@ -148,15 +153,16 @@ async function verify() {
     assert.deepEqual(errors, []);
     if (!sheets) return;
     const out = path.resolve(__dirname, '../../../docs/visuals/city');
-    for (const [name, ids] of Object.entries({
+    for (const [name, ids] of Object.entries(config ? config.sheets : {
       entrances: ['night-ichiban', 'night-sakura', 'night-central', 'dawn-azuma', 'dawn-ichiclose'],
       'central-road': ['night-tower', 'dawn-tower', 'night-cinema', 'dawn-ride'],
       'east-station': ['dawn-station', 'night-east', 'dawn-passage', 'night-esquare'],
     })) {
+      assert.ok(/^[a-z0-9_-]+$/i.test(name) && ids?.length && ids.every((key) => rows.some((r) => r.key === key)), 'Invalid contact sheet ' + name);
       const w = 848, h = w * 9 / 16, head = 44;
       await page.setViewportSize({ width: 2 * w, height: Math.ceil((head + h) * ids.length) });
       // Have Chromium draw the game's frames at file: URLs. Reference images never enter the sheet.
-      await page.evaluate(async ({ rows, ids, w, h, head }) => {
+      await page.evaluate(async ({ rows, ids, w, h, head, previous }) => {
         const c = document.createElement('canvas');
         c.width = 2 * w;
         c.height = Math.ceil((head + h) * ids.length);
@@ -172,13 +178,13 @@ async function verify() {
             img.src = side + '/' + id + '.jpg';
             await img.decode();
             g.fillStyle = i ? '#baf3e1' : '#c1cbd6';
-            g.fillText((i ? 'AFTER' : 'v3.9.0') + '   /   ' + row.label.toUpperCase() + '    ·    ' + row.time, i * w + 18, top + 29);
+            g.fillText((i ? 'AFTER' : previous) + '   /   ' + row.label.toUpperCase() + '    ·    ' + row.time, i * w + 18, top + 29);
             g.drawImage(img, i * w, top + head, w, Math.round(h));
           }
         }
         document.body.replaceChildren(c);
         document.body.style = 'margin:0;padding:0;max-width:none;display:block';
-      }, { rows, ids, w, h, head });
+      }, { rows, ids, w, h, head, previous });
       await page.locator('canvas').screenshot({ path: path.join(out, name + '.jpg'), type: 'jpeg', quality: 93 });
     }
     assert.deepEqual(errors, []);
