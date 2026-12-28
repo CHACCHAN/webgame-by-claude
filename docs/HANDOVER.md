@@ -67,14 +67,15 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 14:05 UTC 更新、作業中）
-- **いま／次の一手**: astra/tobu-face 89f6744e、配信30bec4be。実機296枚一致、手元UI306組2幅、コース切替はWebGPU 2回エラー0・残り2回続行。astra/keikyu-face a834ded0。6枚で側面、乗務員扉幅.51・小窓.35・先端8.74m。次は14方向のclicks.py・カメラと独立測定、旧版実機とBlender比較。
-- **押さえているもの** : .claude/worktrees/{tobu-face,keikyu-face}。tools/blender/{tobu[89]*,keikyu1000*,parts/{tobu[89]*,*n1000*},fitdata/{tobu-face,keikyu}}、frontend/public/models/trains/{tobu[89]*,keikyu1000}.glb、各枝docs/PROGRESS.mdと確認シート。mainは引継書のみ。fit-tools・r-trafficは触らない。未統合・未公開。
+### Astra の欄（12-28 14:08 UTC 更新、作業中）
+- **いま／次の一手**: astra/keikyu-face a834ded0。クリック14方向194点でカメラ仮解、game.cjsで旧版39視点。次は手前2枚の客扉と連結器測点の再読、独立測点・render.pyと旧版撮影。専用fitで計算からkeepまでは同一コンテナ、FIT_HOME=/tmp/fit。
+- **押さえているもの** : .claude/worktrees/keikyu-face。tools/blender/{keikyu1000*,parts/*n1000*,fitdata/keikyu/}、frontend/public/models/trains/keikyu1000.glb、同枝docs/PROGRESS.mdと確認シート。mainは引継書のみ。fit-tools・r-trafficは触らない。未統合・未公開。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
 - **旧PC環境**: prepare=0、db/api/web healthy、直接・プロキシ・タイトル・DB確認。Blender 5.2.3。WSL 7895 MiBで共通1枠、WebGL 2 SwiftShader。実GPU未確認。東武最高の4編成は1920×1080、影4096、ピーク2943 MiB、空き最小1750 MiB、OOM増分0。
 - **東武** astra/tobu-roofs（ccfc99f6）。tools/blender/の東武屋根一式・fitdata/{tobu,roofs}、frontend/public/models/trains/tobu*.glb。4形式7編成21両の最終形0c15d913で実機中画質新旧28組・最高16枚・走行48枚。比較は同枝docs/visuals/trains/09-tobu-roofs.jpg。両社ともオーナーの画像確認前。取り込みと版はOpus。
 - **東武の確認** 7ae52fa7まで。1,182,161三角形・22,406,740 B、旧比で各編成最大1.481・1.413倍。屋根外差1.857 mm以内、電車46試験、取付部・配線652点、通風部の抜け0/50,422。Blender新旧56枚、中画質新旧56枚・最高16枚を照合。91003の屋根の相対RMSは2方向で2.63・1.93 px、絶対7.06・7.67 px。
-- **次の一手・東武** astra/tobu-face、16方向192点と別640点。仮座標の比較側RMS1.48・4.02cm相当。採用時trains.tsのconsistは両系とも length=20.47/20/20.47 front=3.57/3.10/3.10。80000 head x1.035 y3.321 wh.09丸、tail x.83 y3.321 w.163 h.064。90000 head x.122 gap.055 wh.038、tail x.852 gap.056 wh.037、共にy3.353 丸4灯、窓1.716〜2.944。
+- **次の一手・東武** astra/tobu-face 596f9957、配信30bec4be。317,897三角形、6,438,112 B。電車46試験・ビルド・実機74組×4条件・後退と再生・gpu-errors 3+1全0。16方向640点のRMS1.71・3.71cm相当、p78交点4.12。docs/visuals/trains/14-tobu-face.jpg と私用 .devcontainer/data/review/review.html 306組。
+- **東武採用時** trains.ts consistは80000と90000とも length=20.47/20/20.47 front=3.57/3.10/3.10。80000 head x1.035 y3.321 wh.09丸、tail x.83 y3.321 w.163 h.064。90000 head x.122 gap.055 wh.038、tail x.852 gap.056 wh.037、共にy3.353 丸4灯、窓1.716〜2.944。
 - **Opusへ** E233顔採用時は trainInterior.ts の saloonEnds と同テストの E233先頭客扉zを6.96→6.09、仕切り7.94→7.16付近。trains.ts E233.lamps は head x.94 y3.32 w=h.13 round:true、tail x.697 y3.325 w.10 h.138 推奨。街E233・E235も**要焼き直し**。霧降湖s620.916内側車端重なり。90000連結部・30000輪は影（94777cee・dc31c64a）。30000最高の側面白飛びは旧版も同じ、reflections.share=0で解消。
 - **JR** astra/jr-roofs（7afa63de）。tools/blender/parts/{e231_roof,jr_roof_ac}.py、fitdata/{jr-roofs,roofs}、frontend/public/models/trains/{e231,e233,jr209}*.glb。11編成の46試験・ビルド、真上9504万本・斜め12148002本で抜け0。屋根外1.937 mm以内。実機走行48枚、新旧44組、私用 .devcontainer/data/review/review.html 226通り。docs/visuals/trains/10-jr-roofs.jpg。採用時は街のE233も**要焼き直し**。
 - **L0** astra/l0-nose（7c735aba、形a8918953）。777,012 B（1.483倍）、118,820三角形、15材質。電車46試験・ビルド・実機25組×4条件・後退・再生・gpu-errors 3+1合格。docs/visuals/trains/11-l0-nose.jpg と私用 .devcontainer/data/review/review.html 95組。配信の輪郭RMS相当はc07下端0.67・肩0.40、c12下端6.61・c09頬4.38 cm。旧マスクIoU悪化、c12暗い角最大16.37 cm相当、c04帯先端30 px残る。
