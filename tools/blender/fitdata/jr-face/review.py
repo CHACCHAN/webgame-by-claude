@@ -147,6 +147,7 @@ def game_sheet(root):
 
 def references(root):
     sources = {}
+    per_route = {r: [] for r in LINES}
     rows, sides = [], []
     for key, text in CAMS.items():
         x, y, w, h = CAMLUT[key]['crop']
@@ -162,7 +163,13 @@ def references(root):
         credit = meta['author']+'　'+meta['licence']
         target_rows = sides if key in CROPS else rows
         target_rows.append((f'{text}　　　撮影　{credit}', [(f, None) for f in [*files, photo]]))
-        sources[key] = {**meta, 'image':'ref/'+meta['file']}
+        per_route[line(key)].append(target_rows[-1])
+        sources[key] = {**meta, 'image':'ref/'+meta['file'], 'sheet':'match-'+line(key)+'.jpg'}
+    for route, pictures in per_route.items():
+        assert pictures
+        sheet(root/('match-'+route+'.jpg'), LINES[route][0]+'　／　実車との照合',
+              ['変更前　屋根改修済み', '改修案', '実車　比較専用'], pictures, 700, 708,
+              '写真の撮影位置から画角を推定。光、時刻、表示と編成番号は異なります。原画の出典は比較画面の撮影者名から開けます。')
     sheet(root/'private.jpg', f'前面の照合　／　7 仕様 {len(rows)} 方向',
           ['変更前　屋根改修済み', '改修案', '実車　比較専用'], rows, 520, 600,
           '写真から推定した画角で描画。撮影時の編成、表示、照明や背景は異なります。')

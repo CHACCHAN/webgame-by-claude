@@ -85,11 +85,12 @@
   <footer>
     <a id="first" target="_blank" rel="noopener"></a>
     <a id="second" target="_blank" rel="noopener"></a>
+    <a id="sheet" target="_blank" rel="noopener" hidden>この路線の新旧と実車 ↗</a>
     <a id="source" target="_blank" rel="noopener" hidden></a>
   </footer>
   <p id="how"></p>
   <p id="status" role="alert"></p>
-  <p>京葉線は短縮した編成の外向きの先頭車です。先頭の客扉の位置と尾灯の中心は新しい測定によるものです。実機の夜景では旧位置に室内灯と尾灯の発光が重なります。実写とのずれには、カメラや奥行きの推定誤差も含まれます。</p>
+  <p>209 系は実車の灯具に合わせ、前照灯と尾灯を 8 cm 上げました。実機では発光がまだ旧位置にあります。209 系の客扉と E231 系近郊形の先頭客扉も移動し、室内照明は調整前です。写真とのずれには撮影位置と奥行きの推定誤差も含まれます。</p>
 </main>
 <script>
   const groups = /*DATA*/;
@@ -128,8 +129,9 @@
       el(id+'Name').textContent = label;
     }
     const source = el('source');
-    source.hidden = !frame.source;
+    el('sheet').hidden = source.hidden = !frame.source;
     if (frame.source) {
+      el('sheet').href = frame.source.sheet;
       source.href = frame.source.url;
       source.textContent = '撮影　'+frame.source.author+'　'+frame.source.licence+' ↗';
     }

@@ -33,6 +33,12 @@ MASK = {
 WIPERS = {
     'low': (((.255, 2.126), (-.295, 2.306), (-.605, 2.356)),
             ((.989, 2.126), (.438, 2.315), (.115, 2.355))),
+    # The position is set for each photographed unit, not a universal
+    # parking angle for the line. B11 and both Matsudo cars sit lower.
+    'sobu': (((.255, 2.126), (-.296, 2.252), (-.632, 2.260)),
+             ((.989, 2.126), (.418, 2.306), (.094, 2.365))),
+    'joban': (((.255, 2.126), (-.303, 2.234), (-.603, 2.269)),
+              ((.989, 2.126), (.437, 2.218), (.128, 2.251))),
     'tozai': (((.426, 2.116), (-.137, 2.233), (-.448, 2.271)),
               ((1.093, 2.116), (.566, 2.236), (.224, 2.282))),
     'kinkou': (((.296, 2.086), (-.354, 2.298), (-.697, 2.309)),
@@ -42,11 +48,11 @@ WIPERS = {
 }
 
 
-def _split(poly, axis, edge, sign):
+def _split(poly, distance):
     inner, outer = [], []
     a = poly[-1]
     for b in poly:
-        da, db = sign*(a[axis]-edge), sign*(b[axis]-edge)
+        da, db = distance(a), distance(b)
         if da*db < 0.:
             t = da/(da-db)
             p = tuple(x+t*(y-x) for x, y in zip(a, b))
@@ -60,18 +66,23 @@ def _split(poly, axis, edge, sign):
     return outer, inner
 
 
-def _subtract(poly, rect):
+def _subtract(poly, rect, taper=0.):
     x0, x1, y0, y1 = rect
-    for axis, edge, sign in ((0, x0, 1), (0, x1, -1), (1, y0, 1), (1, y1, -1)):
-        if all((p[axis]-edge)*sign <= 0 for p in poly):
+    planes = (lambda p: p[1]-y0, lambda p: y1-p[1],
+              lambda p: p[0]-x0+taper*(y1-p[1]), lambda p: x1-p[0]+taper*(y1-p[1]))
+    for distance in planes:
+        if all(distance(p) <= 0 for p in poly):
             yield poly
             return
-    for axis, edge, sign in ((0, x0, 1), (0, x1, -1), (1, y0, 1), (1, y1, -1)):
-        outer, poly = _split(poly, axis, edge, sign)
+    for distance in planes:
+        outer, poly = _split(poly, distance)
         if len(outer) >= 3:
             yield outer
         if len(poly) < 3:
             break
+
+
+POCKET_TAPER = .78  # widening per metre of depth below the 209 moulding, j28
 
 
 class Apertures:
@@ -79,13 +90,15 @@ class Apertures:
         self.part = part
         self.pocket = (-.326, .326, .936, 1.131 if shape == 'tozai' else 1.107)
         self.rects = (*LIGHTS[shape], self.pocket)
+        self.taper = POCKET_TAPER if shape == '209' else 0.
 
     def face_uv(self, pts, mat, uvs, **kwargs):
         if not mat.endswith(('_face', '_under')):
             return self.part.face_uv(pts, mat, uvs, **kwargs)
         polys = [[(*p, *uv) for p, uv in zip(pts, uvs)]]
         for rect in self.rects:
-            polys = [result for poly in polys for result in _subtract(poly, rect)]
+            slope = self.taper if rect is self.pocket else 0.
+            polys = [result for poly in polys for result in _subtract(poly, rect, slope)]
         for poly in polys:
             self.part.face_uv([p[:3] for p in poly], mat, [p[3:] for p in poly], **kwargs)
 
@@ -237,6 +250,7 @@ class Cab:
     def __init__(self, part, bd, shape):
         self.part, self.bd, self.shape = part, bd, shape
         self.p = bd.P if shape != '209' else 'j9_'
+        self.livery = bd.LIVERY['signs'] if shape == 'low' else None
 
     def point(self, x, y, d):
         bd = self.bd
@@ -492,9 +506,10 @@ class Cab:
         shape, p, part, point = self.shape, self.p, self.part, self.point
         # Driving cab is on the observer's right. The small third shaft is
         # a washer jet, set a little away from the arm attachment.
-        for spec in WIPERS[shape]:
+        arms = WIPERS[self.livery or shape]
+        for spec in arms:
             self.wiper(*spec)
-        (px, py), *_ = WIPERS[shape][0]
+        (px, py), *_ = arms[0]
         off = .120 if shape == 'tozai' else .198
         for r, d, h, mat in ((.017, .010, .022, 'black'), (.009, .022, .008, 'sill')):
             part.cylinder(p+mat, point(px+off, py, d), r, h, axis='z', segments=10)

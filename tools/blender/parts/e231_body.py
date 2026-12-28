@@ -104,7 +104,7 @@ UGUISU = (0.40, 0.78, 0.26)          # the yellow-green line under it (sampled f
 _TEXTURES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'textures', 'e231')
 SIGNS = _TEXTURES
 
-# Liveries: only paint and signs differ, the geometry is the same for every variant.
+# Liveries share the body shell. Couplings, skirt and parked wipers differ between sets.
 #   top: the film band under the gutter (y0, y1, colour); waist: [(y0, y1, colour, roughness)] from the top down;
 #   front: the band across the cab face (FRONT_BAND); crew_door: the hinged crew door wrapped in the band colour.
 # Musashino (MU sets): orange #f15a22 over a white line and a maroon band (photos p04, p14, crop14: side heights

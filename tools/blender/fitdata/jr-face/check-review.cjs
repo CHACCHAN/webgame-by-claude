@@ -51,6 +51,11 @@ async function main() {
           await pick.selectOption({ index:i });
           await ready();
           assert.equal(await page.locator('#source').isVisible(), name === '実車');
+          if (name === '実車') {
+            const link = await page.locator('#sheet').getAttribute('href');
+            assert(/^match-[a-z]+\.jpg$/.test(link));
+            assert(require('node:fs').existsSync(path.join(dir,link)));
+          } else assert.equal(await page.locator('#sheet').isVisible(), false);
           count++;
         }
         await button('次の画像').click();

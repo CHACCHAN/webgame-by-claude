@@ -4,7 +4,7 @@ returns, gauge of the plate and brackets behind the beams are estimated.
 """
 import math
 
-from jr_cab import sheet, seq
+from jr_cab import sheet, seq, POCKET_TAPER
 
 # Top edges, outwards from the V. Different openings at the head of a
 # suburban set, a Boso car with an electric coupler and a Nambu end.
@@ -14,7 +14,7 @@ CUTS = {
     'tozai': ((.559, .559), (.650, .697)),
     'kinkou': ((.351, .312), (.694, .661)),
     'boso': ((.394, .318), (.703, .596), (.816, .596), (.820, .759)),
-    'nambu': ((1.027, .369),),
+    'nambu': ((.892, .399),),
 }
 
 
@@ -26,15 +26,17 @@ def outline(kind, side):
     """(x, z, bottom, top) in m, looking along the bend from the nose."""
     cuts = CUTS[kind]
     edge = cuts[-1][1]
-    bottom = .163 if kind == 'nambu' else .172
+    bottom = .204 if kind == 'nambu' else .172
     yield 0., fold(0.), bottom, cuts[0][1]
     for x, top in cuts:
         yield side*x, fold(x), bottom, top
     if kind == 'nambu':
         # Older open anti-climber, dark and much lower in section.
-        for x, z, y0, y1 in ((1.062, 9.814, .175, .369), (1.124, 9.793, .222, .369),
-                             (1.232, 9.695, .285, .369), (1.256, 9.656, .294, .369),
-                             (1.271, 9.588, .302, .369), (1.271, 9.343, .328, .395)):
+        # j24: junction with the outer pair of stays at -973 and +805
+        # on a plane 9.80 m forward, estimated 892 mm from centre.
+        for x, z, y0, y1 in ((1.054, 9.798, .214, .399), (1.124, 9.764, .246, .399),
+                             (1.232, 9.695, .285, .399), (1.256, 9.656, .294, .399),
+                             (1.271, 9.588, .302, .399), (1.271, 9.343, .328, .424)):
             yield side*x, z, y0, y1
         return
     start = 1.059 if kind != 'tozai' else 1.076
@@ -115,7 +117,20 @@ def lower_lip(cab):
                           lambda *args: (u, v), smooth=j <= 3)
             old = row
         sheet(part, old, mat, (sign, 0, 0), lambda *args: (u, v), smooth=False)
-        cab.box('under', *sorted((sign*(x0-.004), sign*(x0+.016))), .995, y, 9.480, 9.797)
+        if cab.shape == '209':
+            # Revolved moulding returns into the flared coupler pocket.
+            # The small front flange on both sides takes the same paint.
+            old = None
+            for h in (cab.bd.BOTTOM, y):
+                x = sign*(x0+POCKET_TAPER*(y-h))
+                row = [(x, h, 9.462), cab.point(x, h, .002), cab.point(x+sign*.012, h, .002)]
+                if old:
+                    sheet(part, [old[0], old[1], row[1], row[0]], cab.p+'under', (-sign, -.3, 0), smooth=False)
+                    sheet(part, [old[1], old[2], row[2], row[1]], mat, (0, 0, 1),
+                          lambda *args: (u, v), smooth=False)
+                old = row
+        else:
+            cab.box('under', *sorted((sign*(x0-.004), sign*(x0+.016))), .995, y, 9.480, 9.797)
     cab.box('under', -x0, x0, y-.005, y+.009, 9.471, 9.796)
     cab.box('under', -x0, x0, .976, y, 9.46, 9.48)
     cab.panel('black', (-.082, .082, y+.008, y+.030), .052)
@@ -138,6 +153,11 @@ def electrical(gear, zf):
         gear.cylinder(gr, (x, .681, z-.043), .019, .060, axis='x', segments=10)
         gear.cylinder('ec_silver', (x, .684, z-.057), .009, .058, axis='y', segments=8)
         gear.beam(dg, (.122*sign, .651, z-.177), (.153*sign, .789, z-.285), .036, .059)
+        gear.beam(dg, (.239*sign, .423, z-.136), (.451*sign, .717, z-.332), .047, .052)
+        gear.cylinder(gr, (.236*sign, .435, z-.152), .020, .076, axis='x', segments=10)
+        for dx in (.085, .116):
+            gear.cylinder('ec_rubber', (sign*dx, .486, z-.303), .014, .324, axis='z', segments=10)
+            gear.cylinder(gr, (sign*dx, .486, z-.201), .019, .022, axis='z', segments=10)
     gear.beam(dg, (-.025, .56, z+.158), (-.143, .589, z+.166), .019, .014)
     gear.cylinder(gr, (-.025, .56, z+.160), .014, .011, axis='z', segments=10)
     gear.cylinder('ec_rubber', (.109, .429, z-.212), .034, .214, axis='z', segments=10)
@@ -150,10 +170,11 @@ def sockets(gear, kind):
     for sign in (-1, 1):
         x = 1.012*sign
         if kind == 'nambu':
-            gear.box(dg, x-.031, x+.031, .316, .755, 9.618, 9.688, bevel=.004, segments=1)
-            gear.box(gr, x-.054, x+.054, .298, .336, 9.599, 9.821)
-            gear.beam(gr, (x, .361, 9.707), (x-.154*sign, .696, 9.683), .024, .027)
-            gear.beam(gr, (sign*.353, .350, 9.811), (sign*.345, .610, 9.646), .026, .041)
+            x = .892*sign
+            gear.box(dg, x-.031, x+.031, .316, .756, 9.608, 9.688, bevel=.004, segments=1)
+            gear.box(gr, x-.054, x+.054, .311, .345, 9.598, 9.843)
+            gear.beam(gr, (x, .365, 9.810), (x-.037*sign, .778, 9.722), .035, .042)
+            gear.beam(gr, (sign*.353, .358, 9.811), (sign*.345, .611, 9.646), .026, .041)
             continue
         if kind in ('boso', 'kinkou', 'joban') and sign < 0:
             x = -.979

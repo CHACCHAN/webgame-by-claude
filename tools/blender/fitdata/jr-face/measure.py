@@ -87,7 +87,7 @@ def evaluate(folder, name):
                           (plate[:, :, 2].min(axis=1) > 9.25)]
             assert len(plate)
             pts = project(cam, plate).reshape(-1,3,2)
-            for label, bottom, prefixes in [('upper', False, ('notch',)), ('lower', True, ('tip', 'fold'))]:
+            for label, bottom, prefixes in [('upper', False, ('notch','shoulder')), ('lower', True, ('tip', 'fold'))]:
                 edge = envelope(pts, bottom)
                 for n, uv in marks.items():
                     if n.startswith(prefixes):
@@ -100,9 +100,10 @@ def evaluate(folder, name):
     for label, starts in (
             ('trim', ('top','bottom','band','door','foot')),
             ('lights', ('tail',)),
-            ('cab', ('visor','desk','tag','run','dest')),
+            ('cab', ('visor','desk','run','dest')),
+            ('set plate', ('tag',)),
             ('wipers', ('pivot','blade','arm')),
-            ('skirt', ('notch','fold','tip'))):
+            ('skirt', ('notch','shoulder','fold','tip'))):
         sample = {n:e for n,e in details.items() if n.split('/')[1].startswith(starts)}
         if sample:
             summary(label, sample)

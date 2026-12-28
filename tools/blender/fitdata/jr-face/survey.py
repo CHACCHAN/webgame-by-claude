@@ -83,7 +83,7 @@ def on_plane(key, frame):
     scale = w / view.get('width', w)
     for name, (u, v) in view['check'].items():
         ray = d + right*((u*scale-w/2)/cam[6]) - up*((v*scale-h/2)/cam[6])
-        surface = 9.8 if name.startswith(('notch', 'tip')) else 9.95 if name == 'fold' else HEADS[view['shape']][2]
+        surface = 9.8 if name.startswith(('notch', 'shoulder', 'tip')) else 9.95 if name == 'fold' else HEADS[view['shape']][2]
         x, y, _ = np.asarray(cam[:3]) + ray*((surface-cam[2])/ray[2])
         print(key, name, '%.3f %.3f @ %.3f' % (x, y, surface))
 

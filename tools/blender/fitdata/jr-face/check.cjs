@@ -3,6 +3,7 @@
 // Exercise packed, meshopt-decoded triangles. All measurements are in the
 // local frame of the car, including the backward-facing cab.
 const path = require('node:path');
+const { match } = require('../roofs/surface.cjs');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const lib = require('node:module').createRequire(path.resolve(__dirname, '../../../../frontend/package.json'));
@@ -23,6 +24,7 @@ async function read(io, file) {
   for (const parent of root.listNodes().filter(n => /^car[012]$/.test(n.getName()))) {
     const tag = parent.getName(), mats = new Set(), faces = [];
     layout[tag] = parent.getWorldMatrix();
+    const equipment = new Map();
     let width = 0, height = 0, tip = 0;
     for (const node of parent.listChildren()) {
       const name = node.getName(), mesh = node.getMesh();
@@ -49,6 +51,11 @@ async function read(io, file) {
           tip = Math.max(tip, p.z);
           points.push(p);
         }
+        if (/^(er|eb|eu)_/.test(mat) || mat.endsWith('_roof')) {
+          const k = name + '/' + mat;
+          if (!equipment.has(k)) equipment.set(k,[]);
+          for (const p of points) equipment.get(k).push(p.toArray());
+        }
         for (let i = 0; i < ix.getCount(); i += 3) {
           const [p, q, r] = [0, 1, 2].map(k => points[ix.getScalar(i+k)]);
           faces.push({ p, q, r, mat });
@@ -56,7 +63,7 @@ async function read(io, file) {
       }
       layout[name] = { parent: tag, materials: names.sort() };
     }
-    cars[Number(tag[3])] = { faces, slots: mats.size, width, height, tip };
+    cars[Number(tag[3])] = { faces, slots: mats.size, equipment, width, height, tip };
   }
   assert.equal(cars.length, 3);
   assert.equal(root.listNodes().length, Object.keys(layout).length);
@@ -276,7 +283,7 @@ function exam(car, type, variant, rear, data) {
   points.band=[0,lineTop,cover(0,lineTop).depth];
 
   const sk = variant==='nambu' ? 'skirt_dark' : variant==='boso' ? 'skirt_white' : 'skirt';
-  const cut = variant==='nambu' ? [1.027,.369,.175] :
+  const cut = variant==='nambu' ? [.892,.399,.204] :
     variant==='boso' ? [.394,.318,.172] :
     variant==='kinkou' ? [.351,.312,.172] :
     variant==='tozai' ? [.559,.559,.172] :
@@ -285,8 +292,9 @@ function exam(car, type, variant, rear, data) {
   for (const s of [-1,1]) {
     const i=s<0?1:2;
     find('notch'+i,sk,s*cut[0],cut[1]);
-    find('tip'+i,sk,s*(type==='tozai'?1.076:1.059),cut[2],.051);
-    const [pivot,link,tip] = data.wipers[type][i-1];
+    if (type==='kinkou') find('shoulder'+i,sk,s*.694,.661);
+    find('tip'+i,sk,s*(variant==='nambu' ? .892 : type==='tozai' ? 1.076 : 1.059),cut[2],.051);
+    const [pivot,link,tip] = (data.wipers[variant] ?? data.wipers[type])[i-1];
     const near = (anchor, radius) => a=>Math.hypot(a.x-anchor[0],a.y-anchor[1])<radius;
     group('pivot'+i,'sill',near(pivot,.015));
     group('arm'+i,type==='209'?'jamb':'end',near(link,.008));
@@ -328,6 +336,10 @@ async function compare(a,b,out,filter) {
     for (const [i,car] of cars.entries()) {
       const key = 'car'+i, prev = before.cars[i];
       assert.deepEqual(before.layout[key],after.layout[key]);
+      // Roof skin, bogies, rooftop and underfloor equipment retain
+      // their own deployed vertices. Compare both directions in metres.
+      const delta = Math.max(match(prev.equipment,car.equipment), match(car.equipment,prev.equipment));
+      console.log('equipment mm',round(delta*1000));
       assert(car.slots<=30);
       if (car.width>(type==='209'||type==='tozai'?1.48:1.54)) {
         console.log('oversize', id, i, car.width);
