@@ -250,9 +250,10 @@ class Body(T50.Body80000And90000):
                 out = c - Vector((0.0, 2.0, z_end - sign * 1.0))
                 if self.textured(cx, cy) and k == 0:
                     part.face_uv(pts, self.side_mat, [self.side_uv(p[2], p[1]) for p in pts], out=out)
-                elif cy >= EAVE and abs(cx) > self.CANTRAIL and k == 0:
-                    part.face_uv(pts, self.side_mat, [self.side_uv(0, 3.22)] * 4, out=out)
                 else:
+                    # 83505, 106975. The blue stops at the silver flashing
+                    # (9.686 to 9.705 m). Its outer face leaves the last
+                    # 15 mm of the first fillet exposed at the gangway.
                     part.face_uv(pts, self.zone(cx, cy), [(0, 0)] * 4, out=out)
         for i in range(self.half - 1):
             a, b = cols[i][-1], cols[self.n - 1 - i][-1]

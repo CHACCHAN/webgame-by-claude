@@ -454,6 +454,10 @@ function profile(series, car, id) {
       }
       if (series === '80000' && y > 3.87 && Math.abs(x)<.44 && Math.abs(Math.abs(z)-1.82)<.44 &&
           (mat==='tg_frame' || mat==='tmr_ac')) lining.push([x,y,z,mat]);
+      // On the gangway ends, the blue shoulder stops inside the silver
+      // flashing. A painted first fillet leaves 15 mm of blue beyond it.
+      if (series === '80000' && mat === 't8_side' && (car === 1 || z < 0))
+        assert(Math.abs(z) < 9.693, id+' car'+car+' blue beyond flashing '+[x,y,z]);
       if (series === '80000' && Math.abs(z) > 9.68 && mat === 't8_roof')
         returns.push([x,y,z]);
       if (series === '80000' && Math.abs(z) < 8.5 && (mat === 't8_side' || mat === 't8_roof'))
@@ -574,6 +578,9 @@ function profile(series, car, id) {
                 Math.abs(z-end*plane)) < .003), label + ' silver return ' + [side*width,h,end*plane]);
           }
         }
+        for (const end of car === 1 ? [-1,1] : [-1]) for (const sign of [-1,1])
+          assert(returns.some(([x,y,z]) => sign*x > 1.23 && y > 3.42 && Math.abs(z-end*9.720) < .003),
+            label + ' silver fillet ' + [end, sign]);
         // Check all four corners at the bottom of each 19 mm recess, against
         // the continuous arch (the mesh approximates it with 24 strips).
         for (const side of [-1, 1]) for (const end of [-1, 1]) {
