@@ -67,10 +67,10 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 19:36 UTC 更新、作業中）
-- **いま／次の一手**: オーナー「新宿の方メイン」。astra/shinjuku 20e34555 で交差点に浮く部材を修正済。次は靖国通り新宿大ガードの配信橋・東西の実写寸法と通行面の調査、旧版のカメラ合わせ。駅・映像は3枝並行。車両保留（E235 60f95e0e・E233 cc3caf5e）。
+### Astra の欄（12-28 19:41 UTC 更新、作業中）
+- **いま／次の一手**: astra/shinjuku 20e34555。大ガードはFLOOR.rail 149、[-8,5]と[-7,5]、3+2+2+3車線。実写の筋交い、東西各5枚の方面案内、北側歩道、分離壁を既存桁・走行位置と比較。旧版14視点でWebGPU撮影と実データ上の間隔確認へ。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
-- **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/city/（街路・道路沿いの建物と看板）、同テスト、frontend/tools/city*・docs。西口・南口の駅関連と大型映像は各担当。車両の続きはe235-face, e233-face, tobu-face, l0-nose（旧車庫と消灯した夜の撮り直しを含む）。mainは引継書だけ、未統合・未公開。
+- **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/city/{structures,omeBridge*,signs,bridges,build} の鉄道149跨道橋・街路、同テスト、frontend/tools/city*・docs。西口・南口・大型映像は分担。車両はe235-face, e233-face, tobu-face, l0-nose保留。mainは引継書のみ、未統合・未公開。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
 - **Astra・新宿西口** 19:41 UTC astra/shinjuku-west 54c22d8b｜frontend/src/game/city/{west*,build,squares,tunnels,banks}、専用試験・tools/city/west*、docs/{realism,visuals/city,PROGRESS}。旧版のWebGPU昼夜30枚と5区画の地物量・衝突を取得、上端の柵なしを確認。次は実写の寸法、吹抜と灯柱の干渉、既存擁壁と2坑口へ天蓋・防護柵を試作。 保留JR顔09a49f22、46件・型・ビルド済、新75枚・実機は次、照明案はjr-face/README。
 - **Astra・新宿映像** 19:37 UTC astra/shinjuku-signs (491a1d0eから) 東口と西武新宿駅前の大型画面。frontend/src/game/city/{landmarks,Visions,visionScreen*}・専用試験・撮影ツール・docs/{realism,visuals/city,PROGRESS}。4b0df53d。旧版ビルド・壁の測量・視線12通・比較ツール既存36組照合と型検査済み。次は旧版24枚と比較ツール検査、現地の曲面寸法との照合。 保留 astra/tobu-early-face 078efe3a（実機810枚、46件、GPU4回、tobu-early-face/.devcontainer/data/review/review.html）。Opusへ灯具変更案は同枝PROGRESS末尾。台車・屋根高・側灯は未着手。
