@@ -31,6 +31,16 @@
   [USGS の接写](https://commons.wikimedia.org/wiki/File:Periplaneta_americana%2C_face%2C_top_of_head%2C_MD%2C_prince_georges_county_2014-02-27-16.34.28_ZS_PMax_%2812835687255%29.jpg)
   に合わせた。ゲーム内で複眼を前照灯として扱う UV 区画は従来どおり。
 
+## 歩行時に脚と殻が重なる問題
+
+実機で前脚の膝が前胸背板の上に出たので、足の着地点と歩幅 1.6 m を保って膝の曲がる方向を変えた。
+前脚の膝は前方で折れ、後脚の膝は中脚の脛の上を通る。後脚の基節の前縁には深さ 0.58 mm のくぼみを付け、
+中脚の腿の通り道を作った。この寸法は模型の可動範囲から決めた。
+
+配信 GLB で下記の 193 回のうち、少なくともひとつ交差があった回数は 115 → 0。
+旧版で左前脚と前胸背板が重なるのは 40 回、左後脚の腿と左中脚の脛が 40 回、
+左後脚の基節と左中脚の腿が 39 回だった。上から見て脚が交差する場所でも、改訂版では上下に隙間がある。
+
 ## 確認の再現
 
 各コマンドは `frontend/` から。[実行環境](../../../../../docs/wiki/blender-and-gpu.md)のとおり
@@ -45,7 +55,7 @@ BASE="$D/base"
 R="$D/review"
 BODY=../tools/blender/creatures
 SRC="$BODY/fitdata/roach"
-views=leg,head,plan,face,cover,shield,top,knee,feet,lateral,chase,side,front34,below
+views=leg,head,plan,face,cover,shield,top,knee,feet,lateral,chase,side,front34,below,anterior,oblique
 for tag in before after
 do
   script="$BODY/roach.py"
@@ -59,12 +69,20 @@ do
     --views "$views" --size 1280x720 --samples 8
 done
 RAW="$R/after/roach.glb" node tools/blender-models.cjs creatures roach
-node "$SRC/packed.cjs" "$BASE/frontend/public/models/roach/roach.glb" public/models/roach/roach.glb
+ROACH_POSES="$R" node "$SRC/packed.cjs" "$BASE/frontend/public/models/roach/roach.glb" public/models/roach/roach.glb
+"$BLENDER" -t 4 -b --factory-startup --python-exit-code 1 --python "$SRC/posture.py" -- \
+  "$R/before/rig.json" "$R/after/rig.json"
 python3 -I "$SRC/survey.py" "$D"
 python3 -I "$SRC/review.py" --references
 ```
 
 `packed.cjs` は配信 GLB の三角形・容量、三材質、画像 9 枚、骨、複眼、193 位相の各足の最低点を検査する。
+`ROACH_POSES` を指定すると、同じ GLB の脚と殻の各三角形を支配する骨の座標系に戻し、
+193 回分のワールド行列とともに各版の `rig.json` に保存する。48 キーを 4 分割し、最終キーは先頭と同じ。
+`posture.py` はこの位置で左右それぞれ前脚と中脚、中脚と後脚の全節の組み合わせを調べる。
+腿と脛は頭の殻、前胸背板、左右の前翅とも突き合わせる。棘と鉤爪も判定に含む。
+連続時刻でのすべての接触、触角、口器、胴と基節のつなぎ目は検査の対象外。
+
 左右の閉じた前翅については両翼が重なる範囲を 0.05 mm 刻みの格子で調べ、上側の下面と下側の上面の間隔を測る。
 開閉途中の全接触を判定する検査は行っていない。
 眼の光源重心は 15 mm、脚の最低位置の差は 2 mm を今回の目安とした。どちらもゲーム内の寸法。

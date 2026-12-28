@@ -253,7 +253,9 @@ async function load(file, tag) {
         const delta = Math.hypot(diff(12), diff(13), diff(14));
         if (phase % 4 === 0) footKeys = Math.max(footKeys, delta);
         else footInterp = Math.max(footInterp, delta);
-        if (a.track[base+13] <= .047) footPlanted = Math.max(footPlanted, delta);
+        // Alternating tripod from roach_anatomy, phase 0 through DUTY.
+        const offset = /^leg_(L1|R2|L3)_/.test(name) ? 0 : .5;
+        if ((phase / 192 + offset) % 1 < .52) footPlanted = Math.max(footPlanted, delta);
       }
     }
   }
