@@ -13,7 +13,7 @@ Mesh helpers (`_Acc`, `_slab`, `_revolve`, `_helix`, `_box`, `_tube`, `_hull`) a
 (bogie_th2100), imported.
 
 Figures and where they come from
-- fitdata/e235/gear, running.py: g00, g01, g02 and both sides of the F-01 cars. Estimate widths and concealed parts.
+- fitdata/e235/gear, running.py: g00 (DT80), g01, g02 and both sides of the F-01 cars. Estimate widths and concealed parts.
 - ja.wikipedia JR東日本E235系電車 (read 2026-11-03): bolsterless bogies with axle-beam (軸はり式) axle-box
   suspension, DT80 (motor) / TR264, TR264A, TR264B (trailer); anisotropic air springs; motor bogies: tread unit
   brakes; trailer bogies: tread unit brakes and axle-mounted disc brakes; the front bogie of a cab car (TR264) has a
@@ -31,7 +31,7 @@ Figures and where they come from
     cap (only its lowest turns show, y 0.56…0.60);
   - air spring: bellows ∅ 0.70, y 0.79…0.93, upper plate 0.93…0.97, on a laminated rubber stack ∅ 0.36 (y 0.72…0.79);
   - a link bar hangs at each frame end (z ±1.27…1.37, y 0.33…0.83; two bolts at the top, a pin at the bottom);
-    the levelling valve rod (z +0.59) and a bracket plate with a cranked foot (z 0.50…0.67, y 0.33…0.67) on one side.
+    the levelling valve rod (0.55 m right) and a bracket plate with a cranked foot (y 0.33…0.67) on one side.
   - colour: mid grey paint (#707377 on the fresh frame; ours a little darker for service dust).
 - Published / standard figures: wheel ∅ 860 mm; wheelbase 2,100 mm (JR East's bolsterless bogies DT71 / DT80 family);
   1,067 mm gauge, back-to-back 990 mm, wheel width 125 mm.
@@ -51,6 +51,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import train_kit as K  # noqa: E402
 from train_kit import B  # noqa: E402
 import bogie_th2100 as BG  # noqa: E402
+import roof_n1000 as R  # noqa: E402
 
 _Acc, _slab, _revolve, _helix, _box, _tube, _hull, _copy, _arc = (BG._Acc, BG._slab, BG._revolve, BG._helix, BG._box,
                                                                   BG._tube, BG._hull, BG._copy, BG._arc)
@@ -111,7 +112,7 @@ def _side_frame(acc):
     # bracket from the body above the plate (two bolts on its foot)
     acc.put(_box(x1 + 0.03, x1 + 0.05, 0.665, 0.80, -0.022, 0.022), 'dark', sharp=40, copies='both')
     # name plate on the beam
-    acc.put(_box(x1, x1 + 0.006, 0.64, 0.73, -0.52, -0.38), 'plate', sharp=40, copies='both')
+    acc.put(_box(x1, x1 + 0.006, 0.653, 0.733, 0.416, 0.543), 'plate', sharp=40, copies='both')
 
 
 def _cross_beams(acc):
@@ -263,8 +264,9 @@ def _speed_pickup(acc):
     loop = [(1.132,.409,1.18),(1.133,.353,1.208),(1.142,.271,1.264),
             (1.153,.231,1.326),(1.161,.219,1.392),(1.160,.235,1.462),
             (1.155,.293,1.508),(1.138,.418,1.523),(1.087,.736,1.490),(.981,.993,1.452)]
-    for a,b in zip(loop,loop[1:]):
-        acc.put(_tube(a,b,.013,segs=6,caps=False),'rubber',sharp=65,copies='both')
+    # Sweep the continuous sheath with shared sections across all bends.
+    for sign in (-1,1):
+        R.tube(R._Mesh(acc), 'rubber', [(x*sign,y,z*sign) for x,y,z in loop], .013, seg=6)
 
 
 def _yaw(acc):
@@ -312,8 +314,8 @@ def _drive(acc, za):
     prof = [(a0, 0.0), (a0, 0.17), (a0 + 0.05, 0.23), (a1 - 0.05, 0.23), (a1, 0.18), (a1, 0.0)]
     acc.put(_revolve(prof, (0, ym, zm), 'x', segs=16), 'dark', sharp=40)
     # the motor's external fan cover (外扇) on the far end and its mounting lugs to the cross beam
-    xf = a1 if sx > 0 else a0
-    acc.put(_revolve([(0, 0.0), (0, 0.20), (0.06, 0.20), (0.06, 0.0)], (xf - (0.06 if sx < 0 else 0), ym, zm), 'x',
+    xf = a0 if sx > 0 else a1
+    acc.put(_revolve([(0, 0.0), (0, 0.20), (0.06, 0.20), (0.06, 0.0)], (xf - (0.06 if sx > 0 else 0), ym, zm), 'x',
                      segs=16), 'dark', sharp=40)
     zb = 0.255 if za > 0 else -0.255
     acc.put(_box(-0.25, 0.20, 0.55, 0.63, min(zb, zm), max(zb, zm)), 'dark', sharp=40)
@@ -345,12 +347,17 @@ def _air_spring(acc):
 
 
 def _levelling(acc):
-    """levelling valve rod and the bracket plate with the cranked foot (+x side, +z half)"""
-    xo = JX + FW / 2 + 0.06
-    acc.put(_tube((xo, 0.50, 0.59), (xo, 0.98, 0.59), 0.008, segs=6), 'dark', sharp=50, copies='both')
-    acc.put(_box(xo - 0.02, xo + 0.02, 0.48, 0.52, 0.55, 0.63), 'dark', sharp=40, copies='both')
-    plate = [(0.50, 0.67), (0.60, 0.67), (0.60, 0.40), (0.67, 0.36), (0.67, 0.33), (0.60, 0.33), (0.50, 0.40)]
-    acc.put(_slab(plate, xo - 0.03, xo - 0.012, chamfer=0.004), 'frame', sharp=40, copies='both')
+    """On the right of the frame as seen in g00. At the +x side that
+    means negative z. The far side is rotated with the name plate.
+    """
+    x = JX + FW / 2 + .060
+    acc.put(_tube((x,.329,-.557),(x,.980,-.535),.008,segs=6),
+            'plate',sharp=50,copies='both')
+    acc.put(_box(x-.024,x+.018,.315,.350,-.575,-.539),'frame',sharp=40,copies='both')
+    plate = [(-.485,.67),(-.590,.67),(-.590,.40),(-.655,.36),(-.655,.32),
+             (-.590,.32),(-.485,.40)]
+    acc.put(_slab(plate,x-.058,x-.032,chamfer=.004),'frame',sharp=40,copies='both')
+    acc.put(_box(x-.05,x-.012,.32,.35,-.616,-.55),'frame',sharp=40,copies='both')
 
 
 def bogie(part, zc, motor, facing=1, parking=False, rapid=False):

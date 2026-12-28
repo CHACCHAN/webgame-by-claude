@@ -23,6 +23,14 @@ def arg(flag, default=None):
 
 
 sys.path.insert(0, arg('--src', str(here.parents[1])))
+# An optional second rendering of g05 uses the interpolated wire height.
+# It is never saved to the GLB and never used for the ordinary comparison.
+if arg('--at-contact'):
+    assert arg('--shots') == 'g05' and not arg('--standard') and not arg('--out') and not arg('--src')
+    sys.path.insert(0,str(here.parents[1]/'parts'))
+    import e235_roof
+    from functools import partial
+    e235_roof.pantograph = partial(e235_roof.pantograph, height=float(arg('--at-contact')))
 import e235 as E  # constructs the consist with --variant, optionally writes --out
 import showcase as S
 import train_kit as K
@@ -83,6 +91,7 @@ if (glass := bpy.data.materials.get('e_cab_glass')) and glass.use_backface_culli
     mask.use_clamp = True
     nt.links.new(mask.outputs[0], alpha)
 solved = json.loads((here / 'solved/cams.json').read_text())['cams']
+gear_data = json.loads((here/'gear/cams.json').read_text())
 out = Path(arg('--dir'))
 out.mkdir(parents=True, exist_ok=True)
 stock = set(arg('--standard', '').split(',')) - {''}
@@ -110,6 +119,16 @@ for name in list(filter(None, arg('--shots', 'p11').split(','))) + sorted(stock)
         bpy.ops.render.render(write_still=True)
         cam.data.type = 'PERSP'
         sc.render.pixel_aspect_x = 1
+    elif name in gear_data:
+        from gear.views import set_camera
+        eye, at = set_camera(K, sc, gear_data[name], name, max(E.SIZE))
+        S.light_from(eye, at, 35)
+        E.lamps(name)
+        sc.cycles.samples = E.SAMPLES
+        sc.render.filepath = path
+        bpy.ops.render.render(write_still=True)
+        sc.camera.data.type = 'PERSP'
+        sc.render.pixel_aspect_x = sc.render.pixel_aspect_y = 1.
     elif name in solved:
         photo(name, path, E.SAMPLES, E.SIZE[1])
     else:

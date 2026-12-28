@@ -19,6 +19,9 @@ import train_kit as K
 import e235_bogie as BG
 import e235_underfloor as UF
 import e235_coupler as CP
+import e235_body as B
+import e235_roof as RF
+import roof_n1000 as R
 
 errors, pairs = Counter(), Counter()
 
@@ -38,6 +41,22 @@ def test(name, a, b, where):
         if errors[name] == 0:
             print('first hit', name, where, 'faces', len(hits), hits[:3])
         errors[name] += 1
+
+
+def parts():
+    # The two changes outside the floor. For a quick estimate of
+    # triangle cost before the full GLB build, compare this count with
+    # --old d476ba19/tools/blender. The packed counts are definitive.
+    R.set_roof_profile([(x,y) for x,y,*_ in B.half_profile()])
+    collector = K.Part('collector')
+    RF.pantograph(collector,*((-7.4,-1) if OLD else RF.PANTOGRAPH))
+    door, shell = B.UVPart('door'), B.Body('middle')
+    shell.door(door,2.465,1)
+    B.trim.doorway(door,1,B.side_x,2.465,.65,B.SILL,B.DOOR_TOP,B.DOOR_DEPTH)
+    n,m = UF._tris(collector), UF._tris(door)
+    print('collector',n,'one door',m,'all',n+24*m)
+    collector.bm.free()
+    door.bm.free()
 
 
 def floor(rapid):
@@ -111,6 +130,8 @@ def rotate():
         BG._parking(parts['parking'])
         parts['yaw'] = BG._Acc()
         BG._yaw(parts['yaw'])
+        parts['pickup'] = BG._Acc()
+        BG._speed_pickup(parts['pickup'])
     groups = {k:tree(p.bm) for k,p in parts.items()}
     for i in range(32):
         r = Matrix.Rotation(radians(360*i/(BG.SEGS_WHEEL*32)), 3, 'X')
@@ -124,8 +145,10 @@ def rotate():
                 ('parking','boxes'),('parking','links'),('spring','level'),('boxes','spring')]:
         test(a+'/'+b, groups[a], groups[b], 'fixed')
     if not OLD:
-        for b in ['spring','boxes','brake','level','links','parking']:
+        for b in ['spring','boxes','brake','level','links','parking','pickup']:
             test('yaw/'+b, groups['yaw'], groups[b], '1000')
+        for b in ['links','level','spring','parking']:
+            test('pickup/'+b, groups['pickup'], groups[b], 'cab')
     for p in list(parts.values())+[wheels]:
         p.bm.free()
 
@@ -144,6 +167,7 @@ def coil():
     mesh.free()
 
 
+parts()
 floor(False)
 floor(True)
 rotate()

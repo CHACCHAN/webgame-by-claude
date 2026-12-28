@@ -240,11 +240,15 @@ function sections(car) {
     .map(({p,q,r}) => [p.toArray(),q.toArray(),r.toArray()])]));
 }
 
-async function compare(a, b, out, contours) {
+async function decoder() {
   const three = path.join(path.dirname(lib.resolve('three')), 'three.module.js');
   ({ Vector3, Matrix4, Triangle, Ray } = await import(pathToFileURL(three).href));
   await MeshoptDecoder.ready;
-  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+  return new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+}
+
+async function compare(a, b, out, contours) {
+  const io = await decoder();
   const points = {};
   for (const file of ['e235.glb', 'e235-sobu.glb', 'e235-chuosobu.glb']) {
     const before = await read(io, path.join(a, file)), after = await read(io, path.join(b, file));
@@ -281,4 +285,5 @@ async function compare(a, b, out, contours) {
   if (out) fs.writeFileSync(out, JSON.stringify(points));
 }
 
-compare(...process.argv.slice(2)).catch(e => { console.error(e); process.exitCode = 1; });
+module.exports = { decoder, read, probe, normal };
+if (require.main === module) compare(...process.argv.slice(2)).catch(e => { console.error(e); process.exitCode = 1; });
