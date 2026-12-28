@@ -24,7 +24,8 @@ class Envelope:
 
     def sigma(self, x, z):
         xs = self.xs
-        sl = np.array([A.env_slope(v, z) for v in xs])
+        # Magnitude of env_slope at all non-negative x for this one z.
+        sl = A.smooth_interp(A.ENV_DROP, z) * A.ENV_P / A.ENV_A ** A.ENV_P * xs ** (A.ENV_P - 1)
         ds = np.sqrt(1 + sl ** 2)
         cum = np.concatenate([[0.0], np.cumsum((ds[1:] + ds[:-1]) / 2 * np.diff(xs))])
         return math.copysign(float(np.interp(abs(x), xs, cum)), x), (xs, cum)
@@ -49,43 +50,17 @@ class WingShape:
 
     def __init__(self, side):
         self.side = side                                  # +1 left (on top), -1 right (under)
-        self.inner0 = -A.OVERLAP_LEFT if side > 0 else A.OVERLAP_RIGHT    # projected x of the inner margin
-        self.apex = (0.4, A.WING_TIP) if side > 0 else (-1.3, A.WING_TIP + 0.55)
+        self.apex = A.wing_apex(side)
         self.z0 = A.WING_BASE
-        self.z_round_out = -32.5
-        self.z_round_in = -34.3
-
-    def margins_x(self, z):
-        """projected x of the inner and outer margins at z (inner, outer)"""
-        s = self.side
-        ax, az = self.apex
-        w = A.smooth_interp(A.WING_OUTLINE, max(z, self.z_round_out))
-        if z < self.z_round_out:
-            t = min(1.0, (self.z_round_out - z) / (self.z_round_out - az))
-            w0 = s * A.smooth_interp(A.WING_OUTLINE, self.z_round_out)
-            xo = ax + (w0 - ax) * math.sqrt(max(0.0, 1 - t ** 2.3))
-        else:
-            xo = s * w
-        if z < self.z_round_in:
-            t = min(1.0, (self.z_round_in - z) / (self.z_round_in - az))
-            xi = ax + (self.inner0 - ax) * math.sqrt(max(0.0, 1 - t ** 2.0))
-        else:
-            xi = self.inner0
-        return xi, xo
 
     def margins(self, z):
-        xi, xo = self.margins_x(z)
+        xi, xo = A.wing_margins(self.side, z)
         return ENV.sigma(xi, z)[0], ENV.sigma(xo, z)[0]
 
     def zs(self, n):
         """rows from the base to the apex, denser at the rounded apex"""
         az = self.apex[1]
-        out = []
-        for k in range(n):
-            a = k / (n - 1)
-            # uniform over the body, cosine-packed over the last 6 mm
-            out.append(a)
-        z_mid = self.z_round_out - 0.5
+        z_mid = A.WING_ROUND + 1.25
         n1 = int(n * 0.72)
         zs = [self.z0 + (z_mid - self.z0) * k / n1 for k in range(n1)]
         n2 = n - n1
@@ -108,7 +83,7 @@ def build_tegmen(side):
     region = LAYOUT[name]
     part = Part(name, 'roach_shell')
     zs = shape.zs(52)
-    nc = 14
+    nc = 17
     # σ range of the whole wing (for the UV rectangle)
     sig = [shape.margins(z) for z in zs]
     smin = min(min(a, b) for a, b in sig)
@@ -275,13 +250,15 @@ def pronotum_y(x, z):
     """height of the pronotum's upper surface"""
     P = A.PRONOTUM
     # midline profile: the hood's front edge low, crest, rear margin over the wing bases
-    prof = [(P['front'] + 0.3, P['front_y']), (-3.0, 6.75), (-4.6, 7.45), (-6.2, P['top']), (-7.8, P['top'] - 0.05),
+    prof = [(P['front'] + 0.3, P['front_y']), (-3.0, 6.49), (-4.6, 7.36), (-6.2, P['top']), (-7.8, P['top'] - 0.05),
             (P['rear'] - 0.4, P['rear_y'])]
     ym = A.smooth_interp(prof, z)
     hw = P['half_w']
     drop = A.smooth_interp([(P['front'], 1.7), (-4.5, 2.4), (-6.5, 2.2), (P['rear'], 1.25)], z)
     u = min(1.2, abs(x) / hw)
-    return ym - drop * u ** 2.6
+    # Shallow paired impressions where the dark lobes meet the lighter posterior band.
+    hollow = math.exp(-((abs(x) - 2.09) / .82) ** 2 - ((z + 6.21) / .49) ** 2)
+    return ym - drop * u ** 2.6 - .109 * hollow
 
 
 def build_pronotum():
@@ -290,46 +267,27 @@ def build_pronotum():
     u0, v0, u1, v1 = LAYOUT['pronotum']
     X0, X1, Z0, Z1 = -5.3, 5.3, P['rear'] - 0.5, P['front'] + 0.5
 
-    def uv(x, z):
+    def uv(point):
+        x, _, z = point
         return (u0 + (u1 - u0) * (x - X0) / (X1 - X0), v0 + (v1 - v0) * (z - Z0) / (Z1 - Z0))
 
-    n_th, n_r = 60, 9
-    ths = [2 * math.pi * k / n_th for k in range(n_th)]
-    rhos = [1 - (1 - k / n_r) ** 1.6 for k in range(1, n_r + 1)]
-    w = {'thorax': 1.0}
-    top, bot, uvs = [], [], []
-    for r in rhos:
-        rt, rb, ru = [], [], []
-        for th in ths:
-            ox, oz = pronotum_outline(th)
+    outline = [pronotum_outline(math.pi * k / 36) for k in range(72)]
+    # One small outward roll around the edge, so the light turns continuously from the
+    # top to the cuticle underneath. Project UVs over the lip as well as over the dome.
+    rings = []
+    for r in (.13, .27, .41, .54, .66, .75, .84, .91, .955, .985, 1, .985, .944, .852, .714, .54, .34, .14):
+        ring = []
+        bottom = len(rings) > 10
+        for ox, oz in outline:
             x, z = ox * r, P['zc'] + (oz - P['zc']) * r
-            y = pronotum_y(x, z)
-            # the explanate margin turns up a little at the very edge
-            y += 0.12 * float(smoothstep(0.86, 1.0, r))
-            rt.append((x, y, z))
-            rb.append((x, y - P['thick'] * (0.55 + 0.45 * (1 - r)) - 0.15 * (1 - r), z))
-            ru.append(uv(x, z))
-        top.append(rt)
-        bot.append(rb)
-        uvs.append(ru)
-    c = (0.0, pronotum_y(0.0, P['zc']), P['zc'])
-    T = [[part.vert(p, w) for p in row] for row in top]
-    Bt = [[part.vert(p, w) for p in row] for row in bot]
-    ct = part.vert(c, w)
-    cb = part.vert((c[0], c[1] - P['thick'] - 0.1, c[2]), w)
-    cuv = uv(0.0, P['zc'])
-    n = n_th
-    for j in range(n):
-        j2 = (j + 1) % n
-        part.face((ct, T[0][j2], T[0][j]), (cuv, uvs[0][j2], uvs[0][j]))
-        part.face((cb, Bt[0][j], Bt[0][j2]), (cuv, uvs[0][j], uvs[0][j2]))
-        for i in range(len(rhos) - 1):
-            q = (uvs[i][j], uvs[i][j2], uvs[i + 1][j2], uvs[i + 1][j])
-            part.face((T[i][j], T[i][j2], T[i + 1][j2], T[i + 1][j]), q)
-            part.face((Bt[i][j], Bt[i + 1][j], Bt[i + 1][j2], Bt[i][j2]), (q[0], q[3], q[2], q[1]))
-        i = len(rhos) - 1
-        # rounded rim: a middle ring pushed out
-        part.face((T[i][j], Bt[i][j], Bt[i][j2], T[i][j2]), (uvs[i][j], uvs[i][j], uvs[i][j2], uvs[i][j2]))
+            y = pronotum_y(x, z) + .092 * float(smoothstep(.85, .992, r))
+            if r == 1:
+                y -= .063
+            elif bottom:
+                y -= P['thick'] * (.53 + .47 * (1 - r)) + .15 * (1 - r)
+            ring.append((x, y, z))
+        rings.append(ring)
+    part.plate(rings, uv, {'thorax': 1.0})
     return part
 
 

@@ -15,13 +15,16 @@ HEAD_FRONT = 0.0
 WING_TIP = -38.0
 
 # ---- pronotum: outline (projected), centre of the outline, dome
-PRONOTUM = dict(front=-1.9, rear=-9.0, zc=-6.2, half_w=4.85, rear_sq=2.6,
-                top=7.7, front_y=5.7, rear_y=7.55, side_drop=2.0, thick=0.22)
+PRONOTUM = dict(front=-1.9, rear=-9.28, zc=-6.08, half_w=4.8, rear_sq=2.18,
+                top=7.7, front_y=5.37, rear_y=7.55, side_drop=2.0, thick=0.22)
 
 # ---- tegmina: projected half-width of the pair by z (mm) and the dorsal envelope
 WING_BASE = -6.6
-WING_OUTLINE = [(-6.6, 3.2), (-8.0, 4.5), (-9.0, 4.9), (-12.0, 5.75), (-16.0, 6.4), (-20.0, 6.55), (-25.0, 6.45),
-                (-29.0, 5.95), (-32.5, 5.0), (-35.2, 3.9), (-37.0, 2.6), (-38.0, 0.0)]
+# Projected half-width after removing the small outward offset of the rim, from Wild's
+# dorsal view (fitdata/roach/survey.py). The two distal ends round off separately.
+WING_OUTLINE = [(-6.6, 3.14), (-8.0, 4.39), (-9.7, 5.38), (-11.1, 5.84), (-14.8, 6.33),
+                (-18.4, 6.427), (-22.2, 6.19), (-26.0, 5.53), (-29.0, 4.88), (-31.9, 4.27), (-34.3, 3.67)]
+WING_ROUND = WING_OUTLINE[-1][0]
 # envelope: crest height and how far the sides fall at |x| = ENV_A
 ENV_TOP = [(-5.0, 5.9), (-7.0, 6.3), (-9.0, 6.8), (-11.5, 7.25), (-14.0, 7.45), (-17.0, 7.5), (-22.0, 7.2), (-27.0, 6.55),
            (-31.0, 5.7), (-34.0, 4.85), (-36.5, 4.05), (-39.0, 3.3)]
@@ -30,7 +33,7 @@ ENV_A = 7.2
 ENV_P = 3.2
 WING_THICK = 0.2
 # how far each tegmen's inner (anal) margin crosses the midline: the left one lies over the right one
-OVERLAP_LEFT = 2.1            # the left tegmen's inner margin, mm right of the midline (visible)
+OVERLAP_LEFT = [(-6.6, .18), (-9.5, .59), (-13.1, 1.67), (-16.5, 2.12), (-22, 2.57), (-29, 2.42), (-34.3, 2.31)]
 OVERLAP_RIGHT = 1.0           # the right tegmen's inner margin, under the left one
 
 # ---- flight (players asked for wings that beat when the cockroach is thrown into the air). The tegmina turn on a
@@ -221,12 +224,18 @@ def hind_across():
     return max(sum(hind_planform(k / 200)) for k in range(201)) + 0.02
 
 
-def wing_half_width(z):
-    return smooth_interp(WING_OUTLINE, z) if z > -32.5 else _tip_half(z)
+def wing_apex(side):
+    return (.35, WING_TIP) if side > 0 else (-.63, WING_TIP + .27)
 
 
-def _tip_half(z):
-    # rounded apex: an ellipse from z = -32.5 (half width 5.0) to the tip
-    z0, w0 = -32.5, 5.0
-    t = (z0 - z) / (z0 - WING_TIP)
-    return w0 * math.sqrt(max(0.0, 1 - t ** 2.2))
+def wing_margins(side, z):
+    """Projected x (inner and outer). The seam wanders across the back and narrows near
+    the shoulder. Both edges meet the rounded tip with a common tangent at the apex."""
+    inner = -smooth_interp(OVERLAP_LEFT, z) if side > 0 else OVERLAP_RIGHT
+    outer = side * smooth_interp(WING_OUTLINE, z)
+    if z >= WING_ROUND:
+        return inner, outer
+    x, tip = wing_apex(side)
+    u = min(1, (WING_ROUND - z) / (WING_ROUND - tip))
+    return (x + (inner - x) * math.sqrt(1 - u * u),
+            x + (outer - x) * math.sqrt((1 - u) * (1 + .32 * u)))
