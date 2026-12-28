@@ -113,12 +113,17 @@ class Side(Skin):
         self.moulding(bounds, .102, (
             ('side', 0., 0.), ('jamb', .012, .006), ('sill', .023, -.019),
             ('black', .031, -.023)), rim=outline(bounds, 0., n=n), n=n, fill='side')
-        if pair:
+        # e52: the early 50050 has a fixed centre bay. The bays on
+        # either side have an opening light with an extra cross rail.
+        if pair and (not s.narrow or abs(a+b)>1.):
             mid = (a+b)*.5
             self.slab('black', (mid-.026, mid+.026, lo+.028, hi-.028), -.027, -.015)
             self.slab('jamb' if s.old else 'frame', (mid-.021, mid+.021, lo+.023, hi-.023), -.0149, -.004)
             if s.old:
                 self.slab('jamb', (mid+.021, b-.027, hi-.149, hi-.124), -.026, -.009)
+            elif s.narrow:
+                self.slab('frame', (mid+.021, b-.028, 2.371, 2.408), -.026, -.008)
+                self.slab('black', (mid+.021, b-.028, 2.408, 2.416), -.025, -.014)
 
     def leaf(self, bounds, depth, opening, crew=False):
         s = self.shape
@@ -168,11 +173,12 @@ class Side(Skin):
             # The black vertical bead on a48 stops short of the top
             # and of the threshold.
             edge = mid+hand*.616
-            self.slab('rubber', (edge-.006, edge+.006, 1.87, 2.628), d-.001, d+.009)
-        self.slab('sill', (a-.019, b+.019, s.lo+.013, lo+.026), -.033, .014)
+            if s.old:
+                self.slab('rubber', (edge-.006, edge+.006, 1.87, 2.628), d-.001, d+.009)
+        self.slab('sill', (a-.019, b+.019, lo-.010, lo+.026), -.033, .014)
         self.slab('jamb', (a+.061, b-.061, lo+.021, lo+.036), -.031, .022)
-        self.slab('jamb', (a-.018, b+.018, hi+.016, hi+.035), -.001, .023)
         if s.old:
+            self.slab('jamb', (a-.018, b+.018, hi+.016, hi+.035), -.001, .023)
             for y in (lo+.046, lo+.06):
                 self.slab('chrome', (a+.06, b-.06, y, y+.007), d, d+.017)
 
@@ -181,7 +187,8 @@ class Side(Skin):
         a, b, lo, hi = bounds
         field, d = self.reveal(bounds, True)
         self.leaf(field, d, (a+.105, b-.105, 1.951, hi-.145, .05), True)
-        for z in (a-.048, b+.044):
+        rails = (a-.048, b+.044) if s.old else (a+.066,)
+        for z in rails:
             self.rail('chrome', [(z, 1.267, 0.), (z, 1.271, .025), (z, 1.293, .043),
                                  (z, 2.506, .043), (z, 2.521, .025), (z, 2.522, 0.)], .012, n=7)
             for y in (1.267, 2.522):
@@ -197,8 +204,9 @@ class Side(Skin):
             self.slab('under', (z-.013, z+.013, .73, s.lo+.008), -.117, -.056, True)
         for y in (.708, .72):
             self.tile('rub', (a+.112, b-.111, y, y+.004), .0278)
-        self.slab('sill', (a, b, s.lo+.018, lo+.031), -.039, .009)
-        self.slab('jamb', (a-.02, b+.02, hi+.014, hi+.037), 0., .026)
+        self.slab('sill', (a, b, lo-.016, lo+.031), -.039, .009)
+        if s.old:
+            self.slab('jamb', (a-.02, b+.02, hi+.014, hi+.037), 0., .026)
 
     def bead(self, a, b, y):
         # The weld bead ends on the jamb instead of passing over a door.

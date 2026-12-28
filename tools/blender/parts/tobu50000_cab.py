@@ -26,11 +26,16 @@ def upper(c, s, door, xs):
     # Rectangular envelope of the silver and black fascia on one half.
     # Keep the x stations identical to those of the rolled metal return.
     stations = xs[N:] if door else [-v for v in xs[N:0:-1]]+xs
+    foot = [JAMB+(b-JAMB)*j/3 for j in range(4)]
+    if not door:
+        foot = [-JAMB+JAMB*j/3 for j in range(6)]+foot
     rim = []
     for x, y, d in outline((a, s.edge, WAIST, 3.61), n=6, spans=(n, 1)):
         if y > 3.5:
             x = stations[round(n*(x-a)/(s.edge-a))]
             y = s.top_edge(x)
+        elif x < s.edge-1e-5:
+            x = foot[round(n*(x-a)/(s.edge-a))//2]
         rim.append((x, y, d))
 
     def ring(bounds, arc, d, inset=0., slope=.077):
@@ -39,9 +44,12 @@ def upper(c, s, door, xs):
 
     # Outer polished lip with a black return. At the foot the black
     # surrounds line up with the top of the orange (or indigo) vinyl.
-    outer = (a, b, WAIST, 3.551)
     for colour, off, depth in (('silver', .0, .0), ('metal', .004, .006), ('ink', .009, .004)):
         band = ring((a-off, b, WAIST-off, 3.551), (.209, .0, .0, .0), depth, off)
+        # Follow the same bottom knots as the colour fields below.
+        # Consecutive rings meet in a single narrow edge there.
+        band = [(foot[round(n*(x-a)/(b-off-a))//2], WAIST, .0) if y <= WAIST+.0001
+                else (x, y, z) for x, y, z in band]
         c.link(colour, rim, band, True)
         rim = band
 
@@ -52,7 +60,7 @@ def upper(c, s, door, xs):
     for colour, off, depth in (('ink', .0, .004), ('grille', .008, .008),
                                 ('ink', .016, .002), ('seal', .023, -.006 if door else -.003)):
         band = ring(pane, (.184, .023, .021, .027), depth, off)
-        c.link(colour, rim, band, True)
+        c.link(colour, rim, band, off != .008)
         rim = band
     window(c, rim)
     c.slab('dash', (a+.02, b-.044, 3.013, 3.394), -.238, -.104, True)
@@ -69,7 +77,7 @@ def fascia(c, s, boxes):
     for key, lo, hi in (('led_type', -.492, -.081), ('led_dest', -.077, .448)):
         c.slab('grille', (lo-.007, hi+.007, 3.119, 3.347), -.121, -.057)
         c.label('led', boxes[key], (lo, hi, 3.133, 3.333), -.053, steps=4)
-    if s.narrow:
+    if not s.tj:
         c.slab('grille', (.663, .968, 3.122, 3.347), -.107, -.066)
         c.tile('dash', (.675, .956, 3.136, 3.335), -.062)
     # Pantograph arms mounted above the rubbing strip. The blades slope
@@ -112,29 +120,32 @@ def apron(c, s, door):
         nxt = loop([mix(u, v, at) for u, v in zip(base, inner)], d)
         c.link(key, top, nxt, True, False)
         top = nxt
-    # Uniform-height strip at pod bottom and along the gangway door.
-    for (x0, y0), (x1, y1) in zip(inner, inner[1:]):
-        if abs(x0-x1) < 1e-6:
-            continue
-        c.face('orange', [(x0, y0, .0), (x1, y1, .0), (x1, 1.16, .0), (x0, 1.16, .0)], True)
-    # The removable hatch in the lower left quarter has two black edges.
-    # Its bottom edge meets the lower fascia between the lamp and rim.
+    # Skin the centre and the wing independently. The same x stations
+    # run through both sides of each join, including the foot of the
+    # recessed lamp panel and the vertical edge of the hatch.
+    def fill(boundary, centre):
+        pivot = (*centre, 0.)
+        for j, p in enumerate(boundary):
+            c.face('orange', [(*boundary[j-1], 0.), (*p, 0.), pivot], True)
+    middle = inner[:9]+[(JAMB, 1.16)]+[(JAMB*j/3, POD_TOP) for j in range(3, -1, -1)]
+    wing = inner[8:]+[(JAMB+(b-JAMB)*j/3, 1.16) for j in (2, 1, 0)]
+    fill(middle, (.545, 1.303))
+    fill(wing, (.934, 1.047))
     if door:
-        c.slab('ink', (JAMB, b-.005, FOOT, FOOT+.007), -.008, .002)
-    c.tile('orange', (0., JAMB, 1.16, POD_TOP), smooth=True)
+        for j in range(6):
+            x, w = JAMB+j*(b-.015-JAMB)/6, (b-.015-JAMB)/6
+            c.tile('ink', (x, x+w, FOOT, FOOT+.008), .005)
     # Separate chrome-plated parabolic reflector and rectangular LED
     # tail behind the diagonal corners of each dark pod.
     rim = outline((JAMB, b, 1.16, POD_TOP), n=6, spans=(3, 1))
     lamps(c, (.681, b-.035, 1.161, 1.504), rim, 'orange', s.variant)
     bands = ((POD_TOP, 1.649, 'orange'), (1.649, 1.745, 'label'),
              (1.745, WAIST, 'indigo')) if s.tj else ((POD_TOP, WAIST, 'orange'),)
-    last = 1.16
     for lower, upper, coat in bands:
         for a, w in ((0., JAMB/3), (JAMB, (b-JAMB)/3)):
             for j in range(3):
                 c.tile(coat, (a+w*j, a+w*(j+1), lower, upper), smooth=True)
-        c.tile('silver', (b, s.edge, last, upper), smooth=True)
-        last = upper
+    c.tile('silver', (b, s.edge, 1.16, WAIST), smooth=True)
     return base
 
 

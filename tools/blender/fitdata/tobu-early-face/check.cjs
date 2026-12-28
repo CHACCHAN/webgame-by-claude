@@ -13,7 +13,7 @@ const { pathToFileURL } = require('node:url');
 let Vector3, Matrix4, Triangle, Ray;
 
 
-async function read(io, file) {
+async function read(io, file, current=false) {
   const doc = await io.read(file);
   await doc.transform(dequantize());
   const root = doc.getRoot(), layout = {}, shapes = new Set(), cars = [];
@@ -32,7 +32,7 @@ async function read(io, file) {
       for (const prim of mesh.listPrimitives()) {
         const mat = prim.getMaterial().getName(), pos = prim.getAttribute('POSITION');
         const ix = prim.getIndices(), points = [];
-        if (mat.endsWith('_cab_glass')) {
+        if (current && mat.endsWith('_cab_glass')) {
           assert.equal(prim.getMaterial().getAlphaMode(), 'BLEND');
           assert.equal(prim.getMaterial().getDoubleSided(), false);
           assert(Math.abs(prim.getMaterial().getBaseColorFactor()[3]-(mat.startsWith('tb_') ? .385 : .59)) < .001);
@@ -119,7 +119,7 @@ function model(file) {
     initial: old ? [[.825,1.435,.196,.116], [1.065,1.435,.2,.14]]
       : [[.80,1.335,.14,.11,true], [1.02,1.335,.16,.11]],
     proposed: old ? [[.824,1.455,.12,.095,true],[1.055,1.455,.13,.087]]
-      : [[.834,1.342,.105,.083,true], [1.07,1.342,.128,.083]],
+      : [[.846,1.331,.105,.083,true], [1.066,1.331,.128,.071]],
   };
 }
 
@@ -301,7 +301,7 @@ async function compare(a,b,stock,out,filter) {
   for (const file of files) {
     if (filter && file!==filter) continue;
     const config=model(file);
-    const before=await read(io,path.join(a,file)),after=await read(io,path.join(b,file));
+    const before=await read(io,path.join(a,file)),after=await read(io,path.join(b,file),true);
     const { bytes,tris,cars,sizes }=after;
     const first=await read(io,path.join(stock,file));
     console.log(file, 'bytes',bytes,'ratios',bytes/before.bytes,bytes/first.bytes,

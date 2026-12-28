@@ -151,7 +151,9 @@ def maps(m, shape, directory):
     cv.metal[256:512, :512] = .25
     # Uneven silver above the coupler. Short mottling close to the rails,
     # narrower streaks where rain crosses the cab and its service hatch.
-    for key, width, start, amp in [('pilot', 512, 0, .165), ('enamel', 1024, 512, .044)]:
+    for key, width, start, amp in [('pilot', 512, 0, .096 if shape.old else .068), ('enamel', 1024, 512, .033 if shape.old else .0)]:
+        if not amp:
+            continue
         colour, rough, metal = COATS[key]
         mask = np.s_[start:start+512, -width:]
         fine = K._tile_noise(512, width, 296, 179, 5)

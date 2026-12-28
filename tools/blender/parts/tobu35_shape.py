@@ -61,7 +61,7 @@ class Shape:
         for z in self.doors:
             yield z-.65, z+.65, self.sill, self.top, 'door'
         for z in (-self.pitch, 0., self.pitch):
-            w = .962 if self.old else 1.00
+            w = .962 if self.old else .958
             yield z-w, z+w, *self.windows, 'bay'
         yield -9.37, -8.704, *self.windows, 'end'
         if cab:
