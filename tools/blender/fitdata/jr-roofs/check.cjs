@@ -252,7 +252,7 @@ async function measure(path, id, candidate = false) {
   const peak = [-Infinity, -Infinity, -Infinity];
   const skin = [-Infinity, -Infinity, -Infinity];
   let contact = -Infinity;
-  const outside = new Map();
+  const outside = new Map(), neighbours = new Map();
   const profiles = [0, 1, 2].map(i => profile(series, i, id));
   for (const node of nodes) {
     const mesh = node.getMesh();
@@ -287,9 +287,17 @@ async function measure(path, id, candidate = false) {
         if (i === 1) contact = Math.max(contact, up);
         // Include the whole lamp and the exposed collector in the comparison.
         const light = name.endsWith('_em') || /_(head|tail|lamp|sidelamp|led)$/.test(material);
-        if (up < 3.415 || up > 4.10 || light) {
-          if (!outside.has(id)) outside.set(id, []);
-          outside.get(id).push([side, up, station]);
+        // Test every point outside the work band. Quantisation can place
+        // its counterpart just inside that band. Include up to 3 mm on
+        // the search side only, retaining match()'s strict distance test.
+        if (up < 3.418 || up > 4.097 || light) {
+          if (!neighbours.has(id)) neighbours.set(id, []);
+          const vertex = [side, up, station];
+          neighbours.get(id).push(vertex);
+          if (up < 3.415 || up > 4.10 || light) {
+            if (!outside.has(id)) outside.set(id, []);
+            outside.get(id).push(vertex);
+          }
         }
       }
       if (candidate) profiles[i].surface(localPoints, part.getIndices().getArray(), material);
@@ -297,7 +305,7 @@ async function measure(path, id, candidate = false) {
   }
   const holes = candidate ? profiles.map(p => p.check(path)) : [];
   const textures = root.listTextures().map(t => Buffer.from(t.getImage())).sort(Buffer.compare);
-  return { peak, skin, contact, outside, triangles, textures, holes,
+  return { peak, skin, contact, outside, neighbours, triangles, textures, holes,
     nodes: nodes.map(n => n.getName()).sort(),
     materials: materials.map(names => [...names].sort()),
     bytes: statSync(path).size,
@@ -324,7 +332,7 @@ async function measure(path, id, candidate = false) {
     assert(textures.every((data,i) => data.equals(old.textures[i])), file+' texture contents');
     assert(materials.every(m => m.length <= 30), file+' materials');
     assert(triangles <= old.triangles*1.5 && bytes <= old.bytes*1.5, file+' budget');
-    const error = Math.max(match(old.outside, outside), match(outside, old.outside));
+    const error = Math.max(match(old.outside, next.neighbours), match(outside, old.neighbours));
     assert(Math.abs(contact-old.contact) < .002, file+' pantograph');
     assert(peak.every(h => Math.abs(h-crowns[series]) < .003), file+' crown');
     assert(skin.every(h => Math.abs(h-roof[series]) < .003), file+' roof');

@@ -322,9 +322,6 @@ def build(part, roof, hood, zc, direction):
                 quad(mat, [point(a, u, 0), point(b, u, 0), point(b, u, -.006), point(a, u, -.006)],
                      point(mid, 2*u-other, -.003))
             start = hi
-        # A continuous dark liner catches oblique lines of sight as well
-        # as vertical ones, including the clearances between adjacent cuts.
-        tile(-length+.012, length-.012, -.021, BOTTOM)
         tile(start, length, 0, mat)
 
     def panel(point, cuts, lines, material):
@@ -379,6 +376,26 @@ def build(part, roof, hood, zc, direction):
         screen(mm, hood, z, crown, quad)
     spans = panel(skin, files+[(-b, -a, cuts) for a, b, cuts in files],
                   [-x for x in edges[::-1]]+[0]+edges, arch_material)
+    # One liner under the whole field of holes. A liner only as wide
+    # as each file leaves a view of the roof beneath the webs between
+    # files. Keep the screened fan and its deeper tub open in the middle.
+    # The same end vertices meet the liners of the two vertical walls.
+    u0, u1 = -length+.012, length-.012
+    start = .394 if window else 0.
+    edge = half-.021
+    count = math.ceil((edge-start)/.055)
+    for side in (-1, 1):
+        def across(x):
+            return [skin(x*side, u, -.021) for u in (u0, u1)]
+        pair = across(start)
+        for i in range(1, count+1):
+            x = start+(edge-start)*i/count
+            last, pair = pair, across(x)
+            quad(BOTTOM, [*last, *reversed(pair)], (side*x, floor(x)-.1, zc))
+        x = side*edge
+        quad(BOTTOM, [*pair, (x, floor(half), z(u1)), (x, floor(half), z(u0))],
+             (0, floor(half), zc))
+
     # The centre seam and two turned ends. A folded hem stands clear of
     # the returned edge, running only across the width of the access cover.
     for a, b in spans:

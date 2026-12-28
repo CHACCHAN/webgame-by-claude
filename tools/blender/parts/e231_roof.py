@@ -62,18 +62,14 @@ MATERIALS = [
     (METAL, '#3d4044', 0.45, 0.5),
     (DARK, '#1d1e20', 0.0, 0.75),
     (INSUL, '#e9e7e0', 0.0, 0.28),
-    (RIB, '#9a9a96', 0.0, 0.80),
+    # Keep the original finish. An exact match to the roof sheet makes
+    # the exporter weld these materials and drop one of their names.
+    (RIB, '#8f8e8a', 0.8, 0.45),
 ]
 
 
 def add_materials(m):
     for name, colour, metallic, roughness in MATERIALS:
-        if name == RIB:
-            # Keep narrow ribs very close to their own sheet in distant views.
-            if 'e3_roof' in m.mats:
-                colour, metallic, roughness = '#848688', .45, .62
-            elif 'j9_roof' in m.mats:
-                colour, metallic, roughness = '#848682', .45, .64
         if name not in m.mats:
             m.add(name, colour, metallic=metallic, roughness=roughness)
     return 0
@@ -200,6 +196,22 @@ STRIP_X = 0.625              # strip half length
 PANTO_Z = -7.40              # モハE231: main shaft z with knee=-1 (head centre over the bogie centre -6.9)
 
 
+def _porcelain(mm, origin, profile, start, end, cap, segments):
+    """Seat the porcelain between two closed metal fittings. Adjacent
+    materials have independent quantisation grids in the delivery file.
+    Give the narrow ends a 4 mm spigot inside the adjoining part so
+    rounding cannot open a slit all round a shared ring.
+    """
+    def stem(i):
+        r, h = profile[i]
+        return r-.004, h-.004
+
+    for mat, points in ((METAL, profile[:start+1]),
+                        (INSUL, [stem(start), *profile[start:end+1]]),
+                        (cap, [stem(end), *profile[end:]])):
+        lathe(mm, mat, origin, (0, 1, 0), points, seg=segments, cap0=False)
+
+
 def _insulator(mm, x, z, tall=False):
     """a squat post insulator on a pad on the roof (or the taller three-shed one); returns its top height"""
     y = roof_profile_y(x) - 0.006
@@ -209,12 +221,10 @@ def _insulator(mm, x, z, tall=False):
         prof = [(0.045, 0.0), (0.045, 0.018), (0.036, 0.022), (0.062, 0.034), (0.062, 0.042), (0.038, 0.054),
                 (0.038, 0.062), (0.062, 0.074), (0.062, 0.082), (0.038, 0.094), (0.038, 0.102), (0.062, 0.114),
                 (0.062, 0.122), (0.036, 0.132), (0.042, 0.134), (0.042, 0.158), (0.0, 0.162)]
-        mats = [METAL, METAL] + [INSUL] * 12 + [METAL, METAL]
     else:
         prof = [(0.05, 0.0), (0.05, 0.018), (0.040, 0.022), (0.068, 0.034), (0.068, 0.044), (0.042, 0.056),
                 (0.042, 0.064), (0.052, 0.066), (0.052, 0.090), (0.0, 0.090)]
-        mats = [METAL, METAL] + [INSUL] * 5 + [METAL, METAL]
-    lathe(mm, None, (x, yb, z), (0, 1, 0), prof, seg=12, cap0=False, mats=mats)
+    _porcelain(mm, (x, yb, z), prof, 2, 13 if tall else 6, METAL, 12)
     return yb + prof[-1][1]
 
 
@@ -475,8 +485,7 @@ def flare(mm, x, z):
                (.066, .187), (.066, .202), (.041, .212), (.066, .222), (.066, .235),
                (.041, .243), (.037, .253), (.026, .259), (.026, .281), (.032, .286),
                (.032, .296), (0, .302)]
-    lathe(mm, None, (x, y, z), (0, 1, 0), profile, seg=16, cap0=False,
-          mats=[METAL]*4+[INSUL]*7+[DARK]*5)
+    _porcelain(mm, (x, y, z), profile, 4, 11, DARK, 16)
 
 
 def keiyo_pair(mm):
