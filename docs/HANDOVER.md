@@ -67,8 +67,8 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 17:07 UTC 更新、作業中）
-- **いま／次の一手**: 4枠並列。京急a024319e（配信9a20fe7f）実機238枚のモデル・画角・灯火と約24m後退、再生、ループを両方式で確認。客扉帯の輝度90以上は消灯0→旧11.47・新12.14%。灯火案で前後のずれが減るが尾灯2粒はゲームでは1枚の板。次は灯火比較シート、Blender aft11b以降、gpu-errors 3+1。E235 adf0d73d、E233 256ab428、東武新型 3f5f5a55、L0 e784052b は両版の夜を撮り直すまで従前の夜は参考にしない。並行してE235系トウ30・F-01各3両×2面とDT80を fitdata/e235/gear に採寸。
+### Astra の欄（12-28 17:10 UTC 更新、作業中）
+- **いま／次の一手**: 4枠並列。京急a024319e（配信9a20fe7f）実機238枚照合、後退・再生両方式合格。Blender aft11a,b各12成功。計35/61。次は fitdata/keikyu/review.py と check-review.cjs に灯火案のシートを追加、JR旧版後にaft11c 13枚、残13とgpu-errors 3+1へ。E235 adf0d73d、E233 256ab428、東武新型 3f5f5a55、L0 e784052b は旧新夜を撮り直すまで従前の夜は参考にしない。E235両側12枚と台車2枚は各実寸確認、屋根前から残5709〜6285三角形。次に fitdata/e235/gear/ で集電部と機器位置を測定。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
 - **押さえているもの** : .claude/worktrees/keikyu-face の tools/blender/{keikyu1000*,parts/{*n1000*,bogie_th2100.py},fitdata/keikyu/}・配信GLB。{keikyu-face,e235-face,e233-face,tobu-face,l0-nose}の各fitdata・進捗と確認シート。E235部品は読み取り・採寸から。mainは引継書だけ、未統合・未公開。
 - **Astra・JR顔** 17:10 UTC astra/jr-face 8351a9a5｜tools/blender/{e231*,jr209,parts/{e231*,jr209_body,jr_cab*,jr_pilot,jr_budget},textures/e231/*/set_plate,fitdata/{jr-face,jr-roofs/check.cjs}}・7GLB・16-jr-face.jpg・進捗。武蔵野pr0は中心・隅寄りから85方向の遮蔽候補17,102、厚み6mmの面を含む冷房板に追加の余地。次は屋根開口・底板と車輪輪郭を保ち、車内側の面、扉の余剰分割、細い面取りを間引く。東武に続き旧実機残5種。
