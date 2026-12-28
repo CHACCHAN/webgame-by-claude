@@ -131,7 +131,7 @@ function punchedCover(scan, fans, label, modern) {
 function punchedFinish(xyz, faces, colour, fans) {
   const rgba = [];
   for (const z of fans) {
-    let webs = 0, plate = 0, missing = 0, bleed = 0, ends = 0, sides = 0;
+    let webs = 0, plate = 0, missing = 0, bleed = 0, ends = 0, sides = 0, nearPlate = 0;
     for (let i = 0; i < faces.length; i += 3) {
       const k = 3*faces[i];
       if (Math.abs(xyz[k]) > .40 || Math.abs(xyz[k+2]-z) > .50) continue;
@@ -158,7 +158,18 @@ function punchedFinish(xyz, faces, colour, fans) {
               '80000 bevel '+[z, top, lower]);
             sides++;
           }
-          if (length < .001 && Math.abs(width-.01172)<.002) ends++;
+          if (length < .001) {
+            // Each short end is now a trapezoid. One triangle spans
+            // the top opening, the other the narrower lower opening.
+            const top = xx.filter((_,j) => relief[j] > -.002);
+            const bottom = xx.filter((_,j) => relief[j] <= -.002);
+            assert(top.length === 1 || top.length === 2, '80000 tip depth '+relief);
+            const [a,b] = top.length === 2 ? top : bottom;
+            const expected = top.length === 2 ? .01172 : .00912;
+            assert(Math.abs(Math.abs(a-b)-expected)<.0014, '80000 tip '+[z,a,b,expected]);
+            if (top.length === 2) nearPlate++;
+            ends++;
+          }
         }
         continue;
       }
@@ -178,6 +189,7 @@ function punchedFinish(xyz, faces, colour, fans) {
     assert.equal(webs, 2*4*(22+15), 'thin strip triangles');
     assert.equal(plate, 816, 'guard plate triangles');
     assert.equal(ends, 156*4, 'punched slot ends');
+    assert.equal(nearPlate, 156*2, 'punched slot ends at top');
     assert.equal(sides, 156*4, 'punched slot sides');
     assert.equal(missing, 0, 'unshaded strip');
     assert.equal(bleed, 0, 'strip finish on solid plate');
