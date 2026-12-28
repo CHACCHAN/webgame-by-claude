@@ -19,6 +19,7 @@ import { addMasts } from './redlamps';
 import { crown, glassStrip, seenFrom, sideBoard } from './bigBoards';
 import { eastFacade, eastStair } from './eastStation';
 import { cinemaFront, displayTower, hasDisplay, RECESS } from './cinema';
+import { addYasukuni, arcadeDeck, yasukuniLot } from './yasukuni';
 import { addHut, hutOf } from './huts';
 import { boxOf, openRoof, roofPlan, type RoofPart } from './roofPlan';
 import { CASE, MAKE } from './signs';
@@ -399,6 +400,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   if (station >= 0) for (let i = 0; i < n; i++) if (i === station || (b.walls[i].street >= 1 && b.walls[i].set <= 2 && b.walls[i].gap >= 2 && len[i] > 6)) faces[i].has = (faces[i].has & ~(HAS.home | HAS.shutter | HAS.lobby)) | HAS.shop;
   // near the player the ground floors along the streets are built, not drawn: the wall starts over them
   const starts: number[] = Array(n).fill(foot), planes: Plane[] = [], shops: boolean[] = Array(n).fill(false), tops = near ? wallTops(b, P, len, zero, top) : [], masts: Side['mast'][] = [], signs: Side['signs'][] = [];
+  const lot = near && yasukuniLot(out.corner, b);
   if (near) for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, f = new Plane(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero, Math.max(0.01, len[i]));
     planes.push(f);
@@ -414,7 +416,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     shops[i] = true;
     streetFront(out, f, b, l, b.walls[i], faces[i], foot - zero, (x, z) => h.at(x * 100, z * 100) / 100 + 0.15, near.y);
     const o = out.walls.count;
-    if (!signed && b.walls[i].street && b.walls[i].set <= 2 && !out.taken?.(f)) frontSigns(out, f, l, b.walls[i], tops[i] - zero, A);
+    if (!signed && !lot?.faces.includes(i) && b.walls[i].street && b.walls[i].set <= 2 && !out.taken?.(f)) frontSigns(out, f, l, b.walls[i], tops[i] - zero, A);
     if (out.relief) (masts[i] = standsOut(out.walls, o, f)), (signs[i] = hangs(out.walls, o, f));
     // (roof pieces do not quite follow the outline: a ledge closes the slit between the two)
     // (its part inside the house ends before the flanks: it lay in their plane, a black bar seventy centimetres long on every side wall)
@@ -427,6 +429,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   if (near) buried(planes, faces, near);
   // (what a side wall shows over the neighbour's roof, seen along the avenue)
   if (near && !over && !pitched && out.roof) for (let i = 0; i < n; i++) {
+    if (lot?.faces.includes(i)) continue;
     const w = b.walls[i];
     if (!shops[i] && w.gap >= 5 && (faces[i].front === FRONT.blank || faces[i].front === FRONT.store)) {
       const o = out.walls.count;
@@ -446,7 +449,8 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   const plan = near && homely(b, l) ? planHome(b, l, planes, faces, near) : null, sides: Side[] = [];
   const relief = near ? out.relief : undefined, age = ageOf(b, l);
   const pitches: Pitch[] = [];
-  if (b.roofs.length) pieces(out, b, P, faces, len, zero, starts, near !== null, l, shops, sides, masts);
+  if (lot) addYasukuni(out, lot.front, planes);
+  if (b.roofs.length) pieces(out, lot?.front === 'arcade' ? arcadeDeck(b) : b, P, faces, len, zero, starts, near !== null, l, shops, sides, masts);
   else {
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
@@ -475,6 +479,11 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   if (!b.roofs.length) for (let i = 0; i < n; i++) sides.push({ f: planes[i], w: b.walls[i], face: faces[i], shop: shops[i], top: top - zero, mast: masts[i], signs: signs[i] });
   // (nothing loose before the doors of the ground floor's flats, at any quality)
   for (const { f, face } of sides) if (face.front === FRONT.gallery && face.has & HAS.home) for (let k = 0; k < face.bays; k++) out.spots?.keep(f, (k * f.L) / face.bays + GALLERY.door - 0.55, (k * f.L) / face.bays + GALLERY.door + 0.55, 1.2);
+  // Do not pass generic balconies, signs or air-conditioning pipes
+  // through the added glass and advertising panels.
+  if (lot && !plan) for (let i = sides.length - 1; i >= 0; i--) {
+    if (lot.faces.some((j) => sides[i].w === b.walls[j])) sides.splice(i, 1);
+  }
   if (!over && relief) {
     relieve({ ...out, relief, hooks: out.hooks ?? [], ties: out.ties ?? [] }, b, l, sides, plan, near, pitches.length ? { eave: -0.15, long: (f) => pitches.some((g) => {
       const v = -(f.x(f.L / 2) - g.x) * g.dz + (f.z(f.L / 2) - g.z) * g.dx, u = (f.x(f.L / 2) - g.x) * g.dx + (f.z(f.L / 2) - g.z) * g.dz, k = Math.abs(-f.nx * g.dz + f.nz * g.dx);
