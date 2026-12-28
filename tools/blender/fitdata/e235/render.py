@@ -88,7 +88,29 @@ out.mkdir(parents=True, exist_ok=True)
 stock = set(arg('--standard', '').split(',')) - {''}
 for name in list(filter(None, arg('--shots', 'p11').split(','))) + sorted(stock):
     path = str(out / (name + '.png'))
-    if name in solved:
+    if name.startswith('strip_'):
+        x, y, w, h = clicks.STRIP[name[6:]]
+        z = (clicks.SCAN_X-x-w/2)/clicks.SCAN_PPZ
+        height = 1.155 + (clicks.SCAN_Y-y-h/2)/clicks.SCAN_PPY
+        cam = sc.camera
+        cam.data.type = 'ORTHO'
+        cam.data.sensor_fit = 'HORIZONTAL'
+        cam.data.ortho_scale = w/clicks.SCAN_PPZ
+        cam.data.shift_x = cam.data.shift_y = 0
+        sc.render.pixel_aspect_x = clicks.SCAN_PPY/clicks.SCAN_PPZ
+        eye, at = (16., height, z), (0., height, z)
+        cam.location = K.B(*eye)
+        cam.rotation_euler = (K.B(*at)-K.B(*eye)).to_track_quat('-Z', 'Y').to_euler()
+        S.light_from(eye, at, 35)
+        sc.cycles.samples = E.SAMPLES
+        scale = max(E.SIZE)/max(w,h)
+        sc.render.resolution_x = round(w*scale)
+        sc.render.resolution_y = round(h*scale)
+        sc.render.filepath = path
+        bpy.ops.render.render(write_still=True)
+        cam.data.type = 'PERSP'
+        sc.render.pixel_aspect_x = 1
+    elif name in solved:
         photo(name, path, E.SAMPLES, E.SIZE[1])
     else:
         sc.camera.data.sensor_fit = 'AUTO'

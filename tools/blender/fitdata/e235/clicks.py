@@ -77,3 +77,18 @@ for key, pts in FACE.items():
     OBS[key] = {n: native(key, pt, sd) for n, pt, sd in zip(LANDMARKS, pts, (1.2, 1.2, 2, 2, 5, 2, 2, 5, 5))}
 for key, (c, side, pts) in SIDE.items():
     OBS[key].update({n + '_' + side: native(key, pt, {'end': 6, 'split': 3.5}.get(n, 2.3), c) for n, pt in pts.items()})
+
+# Dllu's side scan. Four measured door seams in a 1340 px wide detail, native x=1340..14340.
+# z from DOORS_CAB, y calibration independent of its time scale, from the door height.
+SCAN_X = 7741.202
+SCAN_Y = 2907.
+SCAN_PPZ = 612.156
+SCAN_PPY = 650.
+STRIP = {
+    'crew': (1480, 1200, 1780, 2350),
+    'sill': (3340, 1350, 2080, 1780),
+    'window': (6730, 1340, 1970, 1780),
+    'end': (11670, 1240, 1730, 2040),
+    'joint': (13130, 1150, 1450, 2480),
+    'arch': (1310, 1165, 4660, 2420),
+}
