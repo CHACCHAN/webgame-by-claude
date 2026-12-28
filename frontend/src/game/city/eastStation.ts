@@ -79,11 +79,13 @@ export function eastFacade(out: HouseOut, f: Plane, h: number): boolean {
   const band = (x: number, y: number, w: number, height: number, n: number) => {
     f.box(solids, x - 0.09, x + w + 0.09, y - 0.086, y + height + 0.086, 0.10, 0.17, MULLION);
     f.box(solids, x, x + w, y, y + height, 0.17, 0.20, GLASS, 8);
+    // Window bars run into both rails, so only their three long faces show.
     for (let i = 1; i < n; i++) {
       const u = x + w * i / n;
-      f.box(solids, u - 0.026, u + 0.026, y, y + height, 0.20, 0.26, GRILLE);
+      f.box(solids, u - 0.026, u + 0.026, y, y + height, 0.20, 0.26, GRILLE, 11);
     }
-    f.box(solids, x - 0.12, x + w + 0.12, y - 0.10, y - 0.03, 0.18, 0.375, PANEL);
+    f.box(solids, x - 0.1, x + w + 0.1, y + height, y + height + 0.065, 0.18, 0.28, MULLION);
+    f.box(solids, x - 0.12, x + w + 0.12, y - 0.10, y, 0.18, 0.375, PANEL);
   };
   band(5.82, 4.72, 26.8, 2.63, 16);
   for (let k = 0; k < 4; k++) {
@@ -98,19 +100,23 @@ export function eastFacade(out: HouseOut, f: Plane, h: number): boolean {
   }
   band(24.37, 24.18, 8.03, 2.56, 6);
   band(27.35, 28.12, 5.05, 1.83, 4);
-  // Blade ends, top and bottom are visible when passing under the building.
-  // Leave the openings clear: do not let a fin show across a window or the poster.
+  // At either end of the building the blades have exposed ends. On
+  // either side of a window or the poster they slot into deep channels.
+  const openings = [9.24, 22.12, 24.17, 27.18, 32.58];
   for (let k = 0; k < 45; k++) {
     const y = 9.49 + 0.475 * k;
-    const slat = (a: number, b: number) => f.box(solids, a, b, y - 0.053, y + 0.053, 0.345, 0.661, GRILLE);
-    if (y < 21.41) slat(0, 9.26), slat(22.07, right);
-    else if (y > 24 && y < 26.95) slat(0, 24.18), slat(32.56, right);
-    else if (y > 27.91 && y < 30.13) slat(0, 27.18), slat(32.56, right);
+    const slat = (a: number, b: number) => {
+      const faces = 56 | (a === 0 ? 2 : 0) | (b === right ? 1 : 0);
+      f.box(solids, a, b, y - 0.053, y + 0.053, 0.345, 0.661, GRILLE, faces);
+    };
+    if (y < 21.41) slat(0, openings[0]), slat(openings[1], right);
+    else if (y > 24 && y < 26.95) slat(0, openings[2]), slat(openings[4], right);
+    else if (y > 27.91 && y < 30.13) slat(0, openings[3]), slat(openings[4], right);
     else slat(0, right);
   }
-  for (const u of [0.27, 3.44, 6.41, 9.24, 12.44, 15.67, 18.82, 22.12, 24.17, 27.18, 32.58, 35.98]) {
+  for (const u of [0.27, 3.44, 6.41, 12.44, 15.67, 18.82, 35.98, ...openings]) {
     const y = u > 9.3 && u < 22.07 ? 21.43 : 9.34;
-    f.box(solids, u - 0.049, u + 0.049, y, 30.51, 0.19, 0.348, MULLION);
+    f.box(solids, u - 0.049, u + 0.049, y, 30.51, 0.19, openings.includes(u) ? 0.68 : 0.348, MULLION);
     if (u === 9.24 || u === 22.12 || u >= 32) f.box(solids, u - 0.043, u + 0.043, y - 0.25, 30.54, 0.653, 0.74, PANEL);
   }
 
