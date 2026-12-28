@@ -179,6 +179,10 @@ async function shoot() {
         const file = label+'.jpg';
         await frame(page);
         state.lights = await trainLights(page, label);
+        state.projection = await page.evaluate(() => window.__game.camera.projectionMatrix.toArray());
+        const focal = 1 / Math.tan(state.fov*Math.PI/360);
+        assert(Math.abs(state.projection[5]-focal) < 1e-9 && Math.abs(state.projection[0]-focal*9/16) < 1e-9,
+               'stale projection '+label+' '+state.fov+' '+state.projection);
         const data = await page.screenshot({ path:path.join(out, file), type:'jpeg', quality:97, timeout:120000 });
         console.log(label, state?.s?.toFixed(3) ?? 'garage', state?.speed?.toFixed(2) ?? '');
         photos.push({ file, sha256:hash(data), ...state });
@@ -207,6 +211,8 @@ async function shoot() {
         g.garageOrbit = { ...g.orbitFromSwing(), moved:true };
         g.garageFitFor.car = null;
         g.camera.fov = 38;
+        // This is already the garage target, so the normal easing can skip a refresh.
+        g.camera.updateProjectionMatrix();
         g.update(0);
         g.update = () => {};
         g.garageCar.root.updateMatrixWorld(true);
