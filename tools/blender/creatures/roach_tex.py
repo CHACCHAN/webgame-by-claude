@@ -27,7 +27,8 @@ LAYOUT = {
     # the back under the wings (roach_dorsum), flat projections: the two nota, and the tergites
     'nota': (0.0, 0.26, 0.25, 0.44),
     'tergites': (0.68, 0.6, 1.0, 1.0),
-    'root': (0.25, 0.26, 0.5, 0.35),
+    'root': (0.25, 0.26, 0.40, 0.35),
+    'socket': (0.40, 0.26, 0.50, 0.35),
     'seta': (0.25, 0.35, 0.5, 0.44),
     'thorax': (0.5, 0.0, 0.75, 0.3),
     'eye': (0.75, 0.0, 1.0, 0.15),
@@ -51,7 +52,7 @@ def inset(rect, d=9/2048):
     return (a + d, b + d, c - d, e - d)
 
 
-for key in ('spine', 'claw', 'pad', 'antenna', 'palp', 'lpalp', 'mouth', 'tegmen_L', 'tegmen_R'):
+for key in ('spine', 'claw', 'pad', 'antenna', 'palp', 'lpalp', 'mouth', 'root', 'socket', 'tegmen_L', 'tegmen_R'):
     LAYOUT[key] = inset(LAYOUT[key])
 
 
@@ -59,7 +60,7 @@ LEG_V = {'coxa': (0.0, 0.15), 'femur': (0.15, 0.42), 'tibia': (0.42, 0.74), 'tar
          'tarsus2': (0.85, 1.0)}
 ATLAS_OF = {'roach_shell': ('tegmen_L', 'tegmen_R', 'pronotum', 'head'),
             'roach_body': ('abdomen', 'thorax', 'eye', 'cercus', 'antenna', 'palp', 'lpalp', 'mouth', 'hindwing', 'nota',
-                           'tergites', 'root', 'seta'),
+                           'tergites', 'root', 'seta', 'socket'),
             'roach_legs': ('spine', 'claw', 'pad')}
 
 
@@ -350,31 +351,32 @@ def paint_pronotum(U, V):
 # ---------------------------------------------------------------- head and eyes
 
 def paint_head(U, V):
-    th = U * 2 * math.pi                     # 0 back, π face, π/2 left side
+    # th = 0 on the back, pi at the centre of the forehead.
+    th = U * 2 * math.pi
+    x = np.abs(th - math.pi)
     t = V
-    face = np.cos(th - math.pi)              # 1 on the face
+    face = ss(1.63, .70, x)
     n1 = fbm(U * 18, V * 10, 51)
     n2 = fbm(U * 70, V * 40, 53)
-    dark = (0.07, 0.04, 0.03)
-    red = (0.36, 0.14, 0.06)
-    clyp = (0.58, 0.31, 0.13)
-    lab = (0.68, 0.42, 0.2)
-    col = mix(dark, red, ss(0.42, 0.7, t) * ss(-0.2, 0.5, face))
-    col = mix(col, clyp, ss(0.72, 0.78, t) * ss(0.2, 0.6, face))
-    col = mix(col, lab, ss(0.88, 0.93, t) * ss(0.0, 0.5, face))
-    # a dark band between the eyes, the face lighter beneath it
-    col = mix(col, (0.08, 0.04, 0.03), ss(0.18, 0.3, t) * ss(0.45, 0.25, t) * ss(0.4, 0.8, face) * 0.7)
-    # fenestrae (the ocellar spots) beside the antennal sockets
-    for sgn in (1, -1):
-        d = np.hypot((th - (math.pi - sgn * 0.5)) * 2.0, (t - 0.25) * 5.4)
-        col = mix(col, (0.7, 0.55, 0.36), ss(0.22, 0.12, d) * 0.8)
-    col = col * (0.92 + 0.14 * n1)[..., None]
-    # frontoclypeal suture and the epicranial suture (Y on the vertex)
-    suture = np.exp(-((t - 0.74) / 0.007) ** 2) * ss(0.0, 0.5, face)
-    ep = np.exp(-((th - math.pi) / 0.026) ** 2) * ss(0.25, 0.1, t)
-    pits = ss(0.60, 0.80, n2)
-    h = -0.028 * suture - 0.022 * ep - 0.009 * pits + 0.008 * (n1 - 0.5)
-    rough = 0.24 + 0.055 * (n1 - 0.5) + 0.06 * ss(0.85, 0.95, t) + 0.06 * pits
+    # A dark vertex, two ochre patches that reach down onto the cheeks and a lighter clypeus.
+    y = t + .044 * (n1 - .5) - .043 * x * face
+    col = mix((.076, .039, .031), (.43, .17, .068), ss(.36, .62, y))
+    cheek = np.hypot((x - .67) / .49, (y - .57) / .114) + 1.18 * (n1 - .5)
+    col = mix(col, (.73, .392, .135), ss(1.23, .41, cheek))
+    col = mix(col, (.67, .36, .135), ss(.724, .789, y) * face)
+    col = mix(col, (.83, .58, .305), ss(.89, .96, y) * face)
+    # Pale fenestrae between the notches of the compound eyes and the scapes.
+    d = np.hypot((x - .29 + .45 * (t - .38)) * 2.44, (t - .365) * 3.67)
+    spot = ss(.213, .166, d)
+    col = mix(col, (.98, .82, .577), spot)
+    # Frontoclypeal and epicranial sutures. Shallow striae catch the light between the eyes.
+    suture = np.exp(-((t - .726 + .035 * x) / .009) ** 2) * face
+    ep = np.exp(-((x - 2.6 * np.maximum(0, t - .141)) / .020) ** 2) * ss(.287, .171, t)
+    pits = ss(.62, .81, n2)
+    striae = ridge((t - .12 * x * x) * 4.9, .087, .023) * ss(.341, .275, t) * ss(.012, .126, x) * face
+    col *= (.891 + .206 * n1 - .24 * suture - .109 * ep)[..., None]
+    h = .018 * spot - .016 * suture - .008 * ep - .003 * pits + .006 * (n1 - .5) - .004 * striae
+    rough = .256 + .065 * (n1 - .5) + .078 * ss(.53, .89, t) + .045 * pits
     return col, h, rough
 
 
@@ -399,7 +401,7 @@ def paint_eye(U, V, size_mm):
     n1 = fbm(U * 6, V * 6, 61)
     col = full(U.shape, (0.068, 0.040, 0.028))
     col = col * (0.85 + 0.30 * n1)[..., None] * (0.86 + 0.18 * dome - 0.25 * groove)[..., None]
-    h = 0.011 * (dome ** 0.85) - 0.0025 * groove
+    h = .0039 * (dome ** .85) - .0009 * groove
     rough = (0.11 + 0.16 * groove + 0.03 * (n1 - 0.5)).astype(np.float32)
     return col, h, rough
 
@@ -577,30 +579,34 @@ def paint_seta(U, V):
 def _annuli(s):
     """count of antennal annuli along the flagellum at arc length s (mm)"""
     a = A.ANTENNA
-    base = a['scape'][0] + a['pedicel'][0]
-    sp = np.maximum(s - base, 0.0)
-    l0, l1 = 0.22, 0.5
-    L = a['length'] - base
-    k = (l1 - l0) / L
-    return np.log1p(k * sp / l0) / k
+    u = np.maximum(s - A.FLAG_START, 0) / (a['length'] - A.FLAG_START)
+    return a['annuli'] * np.log1p((a['pitch_ratio'] - 1) * u) / math.log(a['pitch_ratio'])
+
+
+def paint_socket(U, V):
+    n = fbm(U * 24, V * 6, 88) - .5
+    rim = np.exp(-((V - .54) / .071) ** 2)
+    col = mix((.265, .097, .046), (.803, .555, .319), ss(.575, .743, V))
+    col *= (1 + .183 * n - .184 * rim - .51 * ss(.85, 1, V))[..., None]
+    return col, .005 * n + .013 * rim, .366 - .108 * rim + .076 * n
 
 
 def paint_antenna(U, V):
     a = A.ANTENNA
     s = V * a['length']
-    base = a['scape'][0] + a['pedicel'][0]
-    n = _annuli(s)
-    f = n - np.floor(n)
-    joint = np.exp(-(np.minimum(f, 1 - f) / 0.06) ** 2) * (s > base)
-    n1 = fbm(U * 4, V * 300, 91)
-    col = mix((0.55, 0.27, 0.12), (0.36, 0.15, 0.07), ss(0.8, base + 0.2, s))
-    col = mix(col, (0.28, 0.12, 0.06), ss(5.0, 46.0, s) * 0.5)
-    col = col * (1 - 0.35 * joint)[..., None] * (0.92 + 0.14 * n1)[..., None]
-    # scape / pedicel joint
-    jb = np.exp(-((s - a['scape'][0]) / 0.05) ** 2) + np.exp(-((s - base) / 0.04) ** 2)
-    col = col * (1 - 0.4 * jb)[..., None]
-    h = 0.006 * np.sin(np.pi * f) * (s > base) - 0.01 * jb + 0.002 * (n1 - 0.5)
-    rough = 0.42 + 0.05 * joint
+    scape, base = a['scape'][0], A.FLAG_START
+    f = _annuli(s) % 1
+    flag = (s > base)
+    joint = np.exp(-(np.minimum(f, 1 - f) / .106) ** 2) * flag
+    lip = np.exp(-((f - .84) / .112) ** 2) * flag
+    n = fbm(U * 6, V * 270, 91) - .5
+    col = mix((.595, .215, .077), (.327, .134, .065), ss(scape, base + .51, s))
+    col = mix(col, (.225, .115, .048), ss(5.0, 46.0, s))
+    jb = np.exp(-((s - scape) / .058) ** 2) + np.exp(-((s - base) / .037) ** 2)
+    col = mix(col, (.882, .619, .332), .77 * jb + .43 * lip)
+    col *= (1 + .176 * n - .385 * joint)[..., None]
+    h = .003 * lip - .004 * joint - .007 * jb + .002 * n
+    rough = .235 + .132 * ss(scape, base, s) + .075 * joint + .052 * n
     return col, h, rough
 
 
@@ -802,9 +808,9 @@ class Atlas:
 
 # Waxy epicuticular chitin clearcoat presets (glTF KHR_materials_clearcoat)
 CHITIN_COAT = {
-    'roach_shell': (0.95, 0.05, 1.56, 0.62),  # pronotum & tegmina wings: oily glassy-wax carapace
+    'roach_shell': (0.42, 0.18, 1.50, 0.45),  # waxy pronotum and tegmina
     'roach_legs':  (0.29, 0.20, 1.49, 0.41),  # glossy sclerotised femur, tibia, spines & claws
-    'roach_body':  (0.55, 0.08, 1.52, 0.55),  # sternites, tergites, hindwings & appendages
+    'roach_body':  (0.28, 0.20, 1.49, 0.44),  # sternites, tergites, hindwings & appendages
 }
 
 
@@ -862,6 +868,7 @@ def build_materials(out_dir, wings, sizes):
     for key, painter, box in (('nota', paint_nota, RD.NOTA_BOX), ('tergites', paint_tergites, RD.TERG_BOX)):
         at.region(LAYOUT[key], painter, (box[1] - box[0], box[3] - box[2]))
     at.region(LAYOUT['root'], paint_root, (3.6, 0.9))
+    at.region(LAYOUT['socket'], paint_socket, (3.2, 1.0))
     at.region(LAYOUT['seta'], paint_seta, (0.3, 0.7))
     at.region(LAYOUT['thorax'], paint_thorax, (20.0, 11.0))
     at.region(LAYOUT['eye'], lambda U, V: paint_eye(U, V, (3.6, 2.8)), (3.6, 2.8))

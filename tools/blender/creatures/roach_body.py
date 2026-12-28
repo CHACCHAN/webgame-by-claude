@@ -517,37 +517,35 @@ def eye_frame(side):
 def build_eye(side):
     E = A.EYE
     part = Part('eye_' + ('L' if side > 0 else 'R'), 'roach_body')
-    c, L, W, n, half_l = eye_frame(side)
-    # W points towards the face for the left eye; the kidney's notch (round the antenna socket) faces forward
-    to_face = 1.0 if np.dot(W, HF.Z) > 0 else -1.0
+    # Follow the capsule round to the front of the vertex. A short lower lobe turns back
+    # down the cheek behind the scape, with the pale fenestra on the other side of the notch.
     rows = []
-    ts = cap_ts(10, 0.18, 0.18, n_cap=3)
-    na = 12
-    for t in ts:
-        e = end_profile(t, 0.18, 0.18)
-        l = (t - 0.5) * 2                    # -1..1 along the eye
-        bend = -0.35 * (1 - l * l) * to_face  # concave towards the socket
-        hw = E['half_w'] * (1 - 0.15 * l)    # broader at the top
-        row = []
-        for k in range(na):
-            a = 2 * math.pi * k / na
-            p = c + L * (l * half_l) + W * (bend + hw * math.cos(a) * e) + n * (E['depth'] * math.sin(a) * e - 0.18)
-            row.append(p)
-        rows.append(np.array(row))
-    part.loft(rows, LAYOUT['eye'], {'head': 1.0}, pole0=c - L * half_l - n * 0.18, pole1=c + L * half_l - n * 0.18,
-              v_of=ts)
+    ts = cap_ts(12, .15, .12, n_cap=3)
+
+    def eye_point(u, angle):
+        t = E['t0'] + u * (E['t1'] - E['t0'])
+        az0, az1 = A.interp(A.EYE_ANGLES, u)
+        az = math.radians((az1 + az0) / 2 + math.cos(angle) * (az1 - az0) / 2) * side
+        rise = E['depth'] * math.sin(angle) * end_profile(u, .17, .18) * (1 - .42 * u)
+        return HF.surface(t, az, rise - .042)
+
+    for u in ts:
+        rows.append(np.array([eye_point(u, math.pi * j / 9) for j in range(18)]))
+    part.loft(rows, LAYOUT['eye'], {'head': 1.0}, pole0=eye_point(0, math.pi / 2),
+              pole1=eye_point(1, math.pi / 2), v_of=ts)
     return part
 
 
-def socket(side):
+def socket(side, x=None, t=None):
     """the antenna's socket on the face (point, outward normal)"""
-    t = A.ANTENNA['t']
-    # the angle round the capsule whose lateral offset is about ANTENNA x
+    t = A.ANTENNA['t'] if t is None else t
+    x = A.ANTENNA['x'] if x is None else x
+    # the angle round the capsule whose lateral offset is about x
     best = None
     for k in range(200):
         th = math.pi * 0.5 + math.pi * 0.5 * k / 199
         p = HF.surface_raw(t, side * th)
-        d = abs(abs(np.dot(p - HF.centre(t), HF.X)) - A.ANTENNA['x'])
+        d = abs(abs(np.dot(p - HF.centre(t), HF.X)) - x)
         if best is None or d < best[0]:
             best = (d, side * th)
     th = best[1]
@@ -583,11 +581,12 @@ def antenna_radius(s):
     l_sc, r_sc = a['scape']
     l_pd, r_pd = a['pedicel']
     if s < l_sc:
-        return r_sc * (0.85 + 0.15 * math.sin(math.pi * s / l_sc))
-    if s < l_sc + l_pd:
-        return r_pd * (0.9 + 0.1 * math.sin(math.pi * (s - l_sc) / l_pd))
-    u = (s - l_sc - l_pd) / (a['length'] - l_sc - l_pd)
-    return a['r0'] + (a['r1'] - a['r0']) * u ** 0.8
+        u = s / l_sc
+        return r_sc * (.74 + .30 * math.sin(math.pi * u) + .10 * math.sin(3 * math.pi * u))
+    if s < A.FLAG_START:
+        return r_pd * (.84 + .19 * math.sin(math.pi * (s - l_sc) / l_pd))
+    u = (s - A.FLAG_START) / (a['length'] - A.FLAG_START)
+    return a['r0'] + (a['r1'] - a['r0']) * u ** .68
 
 
 def chain_weight(s, bounds, names, blend=0.5):
@@ -615,18 +614,31 @@ def build_antenna(side):
     part = Part('antenna_' + ('L' if side > 0 else 'R'), 'roach_body')
     pts, tans, s = antenna_curve(side)
     names = ant_names(side)
-    # rings: dense at the base, then every ~0.6 mm
-    ss = [0.0]
-    while ss[-1] < s[-1] - 0.05:
-        cur = ss[-1]
-        ss.append(cur + (0.18 if cur < 2.0 else 0.35 if cur < 6 else 0.75))
-    ss[-1] = s[-1] - 0.05
+    # The flexible membrane of the socket is fixed to the head. Its rim flares above
+    # the face and rolls in round the scape. The shaft bends back to its animated axis.
+    origin, normal = socket(side, 1.48, .39)
+    U, _, V = frame(normal, HF.Y)
+    th = np.arange(18) * (math.pi / 9)
+    rim = np.outer(.95 * np.cos(th), U) + np.outer(np.sin(th), V)
+    profile = ((.41, -.24), (.52, -.05), (.53, .04), (.48, .10), (.42, .075), (.32, .025))
+    socket_rows = [origin + normal * h + rim * r for r, h in profile]
+    part.loft(socket_rows, LAYOUT['socket'], {'head': 1.0}, pole0=origin - normal * .28, pole1=origin,
+              v_of=[0, .23, .42, .54, .68, .87])
+    bend = np.array((.17 * side, -.16, 0))
+    pts += np.outer(1 - smoothstep(0, 3.0, s), origin - .13 * normal - pts[0])
+    pts += np.outer(np.sin(np.clip(s / 1.28, 0, 1) * math.pi) ** 2, bend)
+    tans = np.gradient(pts, axis=0)
+    # Three sections per flagellomere, including a waist at its proximal joint.
+    ss = [(v, 1.0) for v in (0, .14, .28, .52, .76, .97, 1.16, 1.22, 1.25, 1.31, 1.46, 1.65, 1.72)]
+    for i in range(A.ANTENNA['annuli']):
+        for f, r in ((0, .88), (.22, 1.0), (.77, 1.04)):
+            ss.append((A.flag_distance(i + f), r))
     n = 7
     rows, vv, ws = [], [], []
     # parallel-transported frame
     ref = np.array((0.0, 1.0, 0.0))
     prevN = None
-    for sv in ss:
+    for sv, width in ss:
         c = np.array([np.interp(sv, s, pts[:, k]) for k in range(3)])
         t = unit([np.interp(sv, s, tans[:, k]) for k in range(3)])
         if prevN is None:
@@ -635,7 +647,7 @@ def build_antenna(side):
             N = unit(prevN - np.dot(prevN, t) * t)
         prevN = N
         Bn = np.cross(t, N)
-        r = antenna_radius(sv)
+        r = antenna_radius(sv) * width
         th = np.arange(n) / n * 2 * math.pi
         rows.append(c + np.outer(r * np.cos(th), N) + np.outer(r * np.sin(th), Bn))
         vv.append(sv / s[-1])
@@ -704,7 +716,7 @@ def segmented_tube(part, joints, radii, region, weight_of, n=7, rings=5, club_la
         t = d / L
         r0, r1 = radii[k], radii[k + 1]
         for i in range(rings):
-            u = (i + 0.5) / rings if False else i / rings
+            u = i / rings
             if k == 0 and i == 0:
                 u = 0.04
             c = a + d * u
@@ -734,7 +746,7 @@ def build_palps(side):
     p = Part('maxpalp_' + sd, 'roach_body')
     j = max_palp_joints(side)
     segmented_tube(p, j, [0.16, 0.15, 0.14, 0.13, 0.12, 0.1], LAYOUT['palp'],
-                   lambda k, u: {f'palp_{sd}_0': 1.0} if k < 2 else {f'palp_{sd}_1': 1.0}, n=7, rings=4, club_last=1.25)
+                   lambda k, u: {f'palp_{sd}_0': 1.0} if k < 2 else {f'palp_{sd}_1': 1.0}, n=8, rings=6, club_last=1.68)
     parts.append(p)
     p = Part('labpalp_' + sd, 'roach_body')
     j = lab_palp_joints(side)

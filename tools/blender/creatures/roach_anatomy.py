@@ -99,9 +99,27 @@ HEAD = dict(vertex=(0.0, 5.2, -2.6), axis=(0.0, -1.0, 0.62), length=4.9,
             front=[(0.0, 0.5), (0.15, 0.9), (0.35, 1.45), (0.55, 1.45), (0.75, 1.15), (0.9, 0.75), (1.0, 0.4)],
             back=[(0.0, 1.3), (0.15, 1.6), (0.35, 1.55), (0.55, 1.2), (0.75, 0.8), (0.9, 0.5), (1.0, 0.3)])
 # compound eyes (kidney shaped) on the head's upper sides: t range along the head axis, lateral position
-EYE = dict(t0=0.08, t1=0.56, half_w=0.62, depth=0.45)
+EYE = dict(t0=0.08, t1=0.56, depth=0.28)
+# Angular limits on the capsule from vertex to lower lobe, estimated from the USGS frontal view.
+EYE_ANGLES = [(0, 124, 136), (.08, 97, 151), (.20, 80, 157), (.36, 74, 159),
+              (.43, 72, 156), (.48, 72, 148), (.53, 73, 130), (.62, 74, 120),
+              (.75, 80, 115), (.87, 86, 114), (.96, 94, 110), (1, 102, 102)]
 # antenna: socket in the eye's notch (t along the head, x), length, segment count
-ANTENNA = dict(t=0.33, x=1.15, length=46.0, annuli=110, scape=(1.25, 0.32), pedicel=(0.5, 0.24), r0=0.17, r1=0.05)
+# Okada, Cockroach antennae (doi:10.4249/scholarpedia.6842) gives ~140 segments including
+# the scape and pedicel. The taper and increasing pitch are estimates from Wild's dorsal and
+# anterior views (fitdata/roach/ref/list.json). The animated centreline and its length stay put.
+ANTENNA = dict(t=0.33, x=1.15, length=46.0, annuli=138, scape=(1.25, 0.28), pedicel=(0.5, 0.213),
+               r0=0.166, r1=0.036, pitch_ratio=3.5)
+FLAG_START = ANTENNA['scape'][0] + ANTENNA['pedicel'][0]
+
+
+def flag_distance(i):
+    """Arc length in mm at flagellar joint i. Inverse in roach_tex._annuli."""
+    a = ANTENNA
+    u = math.expm1(math.log(a['pitch_ratio']) * i / a['annuli']) / (a['pitch_ratio'] - 1)
+    return FLAG_START + (a['length'] - FLAG_START) * u
+
+
 # maxillary palp: 5 segments (mm); labial palp: 3
 MAX_PALP = [0.55, 0.5, 1.45, 1.25, 1.35]
 LAB_PALP = [0.5, 0.55, 0.9]
