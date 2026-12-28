@@ -7,10 +7,18 @@ const { decoder, read, probe } = require('../check.cjs');
 
 const span = pts => [Math.min(...pts),Math.max(...pts)];
 const rms = xs => Math.sqrt(xs.reduce((n,x) => n+x*x,0)/xs.length);
-const hardware = ({mat}) => /^uf_|^eu_/.test(mat);
+// In both deliveries the lid, box and beam materials can share names
+// with the car and trucks. Count their triangles only between the bogies
+// or behind them at the non-driving ends. Keep one mask for both models.
+function hardware({mat,p,q,r}, motor) {
+  if (/^uf_|^eu_/.test(mat)) return true;
+  if (mat!=='e_dark' && mat!=='e_frame') return false;
+  return [p,q,r].every(v=> Math.abs(v.z)<5.25 ||
+    (Math.abs(v.z)>8.42 && Math.abs(v.z)<9.55 && (v.z<0 || motor)));
+}
 
 function equipment(faces,side,reference) {
-  const sample = probe(faces.filter(hardware),'x',side,-9.7,9.7,.12,.89);
+  const sample = probe(faces.filter(f=>hardware(f,reference.motor)),'x',side,-9.7,9.7,.12,.89);
   // At 10 mm in plan and 20 mm in height. Use exactly the same region
   // and depth cutoff on both models, including old cars with missing
   // cabinets. Fraction of overlap with the bounding panels, not IoU of
@@ -34,7 +42,7 @@ function measure(faces,side,reference) {
   // faces and the support rail of the open trays.
   const pts = [];
   for (const f of faces) {
-    if (!hardware(f)) continue;
+    if (!hardware(f,reference.motor)) continue;
     const vertices = [f.p,f.q,f.r].filter(p => p.y < .585 && p.x*side > .62);
     if (!vertices.length) continue;
     const [a,b] = span(vertices.map(v=>v.z));
@@ -67,7 +75,7 @@ async function main(oldDir,newDir,gear) {
     for (const [i,car] of after.cars.entries()) {
       const prefix = ['tc','m','td'][i]+(rapid?'1':i===1?'88':'30');
       for (const s of ['a','b']) {
-        const name = prefix+s, scan = scans[name];
+        const name = prefix+s, scan = {...scans[name],motor:i===1};
         const results = [before.cars[i],car].map((m,j)=>{
           const {both,union} = equipment(m.faces,scan.side,scan);
           totals[j].both += both;
@@ -78,7 +86,12 @@ async function main(oldDir,newDir,gear) {
         const deltas = measure(car.faces,scan.side,scan);
         console.log(name,'edges & bottom, mm',deltas.map(v=>v.map(Math.round).join('/')).join(' '));
         errors.push(...deltas);
-        const hood = car.faces.filter(f=>f.mat==='er_ac').flatMap(f=>[f.p.z,f.q.z,f.r.z]);
+        // The silver material also covers the shoulder walkways,
+        // antennas and collector fittings. The central upper crown
+        // of the unit alone reaches this height between the trucks.
+        const hood = car.faces.filter(f=>f.mat==='er_ac').flatMap(f=>[f.p,f.q,f.r])
+          .filter(p=>p.y>3.89 && Math.abs(p.z)<5).map(p=>p.z);
+        assert(hood.length>10);
         const ends = span(hood);
         ac.push(...ends.map((z,k)=>1000*(z-scan.cooler[k])));
       }
@@ -90,6 +103,7 @@ async function main(oldDir,newDir,gear) {
                              ['bottom',errors.map(row=>row[2])], ['cooler',ac]]) {
     console.log(label, vs.length, 'mm, RMS',rms(vs),'range',span(vs));
   }
+  assert(ac.every(x=>Math.abs(x)<45));
   assert(totals[1].both/totals[1].union>.915);
   assert(errors.every(row=>Math.max(...row.map(Math.abs))<55));
 }
