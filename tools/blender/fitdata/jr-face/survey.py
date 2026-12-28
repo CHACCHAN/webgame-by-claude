@@ -12,7 +12,7 @@ from scipy.optimize import least_squares
 from clicks import HERE, SOURCES, VIEWS, SIDE, HEADS
 
 sys.path.insert(0, str(HERE.parents[1]/'fit'))
-from camera import pinhole
+from camera import basis, pinhole
 
 
 def observations(view):
@@ -70,7 +70,24 @@ def camera(key):
                 rear=view.get('rear', False), camera=[*cam, size])
 
 
+def on_plane(key, frame):
+    """Read landmarks in a plane near the local skin. Used to estimate
+    the model, never treated as measured depth."""
+    view, cam = VIEWS[key], frame['camera']
+    d, right, up = basis(*cam[3:6])
+    w, h = cam[-1]
+    scale = w / view.get('width', w)
+    for name, (u, v) in view['check'].items():
+        ray = d + right*((u*scale-w/2)/cam[6]) - up*((v*scale-h/2)/cam[6])
+        surface = 9.8 if name.startswith(('notch', 'tip')) else 9.95 if name == 'fold' else HEADS[view['shape']][2]
+        x, y, _ = np.asarray(cam[:3]) + ray*((surface-cam[2])/ray[2])
+        print(key, name, '%.3f %.3f @ %.3f' % (x, y, surface))
+
+
 if __name__ == '__main__':
     result = {key: camera(key) for key in VIEWS}
+    if '--plane' in sys.argv:
+        for key, frame in result.items():
+            on_plane(key, frame)
     if '--keep' in sys.argv:
         (HERE / 'cameras.json').write_text(json.dumps(result, indent=2)+'\n')

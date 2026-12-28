@@ -112,6 +112,10 @@ def openings(part, body, prefix, edge, doors, windows, win, door_light, depth, s
             stile(part, prefix+'sill', side, edge, divider-.021, divider-.014, lo, hi, -.012, -.004)
             x = edge(lo)
             box('black', x-depth-.003, x-.008, lo+.003, lo+.034, divider-.080, divider+.080)
+            if punched:
+                p, q = (a+.015, divider-.018) if divider-a > 1 else (divider+.018, b-.015)
+                box('frame', x-depth-.003, x-.009, 2.356, 2.404, p, q)
+                box('jamb', x-.010, x-.003, 2.387, 2.398, p, q)
 
         for z in doors:
             a, b = z-width/2, z+width/2

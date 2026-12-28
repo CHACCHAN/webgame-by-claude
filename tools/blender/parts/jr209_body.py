@@ -56,8 +56,8 @@ CAB_JOIN = 9.47
 CAB_BULGE = 0.035
 R_SIDE, R_TOP = 0.14, 0.24
 CREW_DOOR = (8.87, 9.45, 1.14, 2.98)
-SIDE_SIGN = (0.25, 3.12, 0.64, 0.14)
-SIDE_LAMP = (-3.60, 3.12, 0.032)
+SIDE_SIGN = (0., 3.12, 0.64, 0.14)
+SIDE_LAMP = (-.70, 3.12, 0.032)
 
 # Photo-matched colours (sRGB floats)
 STEEL = (0.68, 0.695, 0.705)            # clean realistic brushed stainless steel
@@ -213,6 +213,11 @@ def _out(p, cz):
     return Vector(p) - Vector((0.0, 2.0, max(-9.0, min(9.0, cz))))
 
 
+def divider(left, right):
+    """Fixed third and movable two thirds. The sash is split horizontally."""
+    return left+(right-left)*(2/3 if left > 2 else 1/3) if right-left > 1.6 else None
+
+
 class Body:
     SIDE_UV = (-9.90, 9.90, 0.95, 3.35)
     FACE_UV = (-2.15, 2.15, 0.95, 3.72)
@@ -307,7 +312,7 @@ class Body:
         for z0, z1, y0, y1, depth, kind in self.openings():
             for s in (1, -1):
                 self.opening(part, z0, z1, y0, y1, depth, kind, s)
-        windows = [(a, b, (a+b)/2 if b-a > 1.6 else None)
+        windows = [(a, b, divider(a, b))
                    for a, b, _, _, _, k in self.openings() if k == 'win']
         side_trim.openings(part, self, 'j9_', lambda y: HW, DOORS, windows, WIN, (1.98, 2.84),
                            WIN_DEPTH, SILL, DOOR_W, DOOR_TOP, DOOR_DEPTH, CREW_DOOR if self.cab else None)
@@ -415,7 +420,7 @@ class Body:
 
 def paint_side(kind, variant='boso', w=4096, h=512):
     """Side texture WITHOUT directional text (the JR mark is applied via per-side oriented decal quads so it
-    reads left-to-right on BOTH sides of every car!)."""
+    reads left-to-right on both sides of cab cars.)."""
     liv = LIVERIES[variant]
     cv = Canvas(Body.SIDE_UV, w, h, metal=0.90)
     U, V = cv.U, cv.V
@@ -449,16 +454,19 @@ def paint_side(kind, variant='boso', w=4096, h=512):
         y0, y1 = WIN
         sd_open = _rr(U, V, z0, z1, y0, y1, 0.045)
         cv.paint(cv.cover(sd_open), DARK_FRAME, 0.36, 0.25)
-        pane = [(z0 + 0.018, (z0 + z1) / 2 - 0.024), ((z0 + z1) / 2 + 0.024, z1 - 0.018)] if panes == 2 else [(z0 + 0.018, z1 - 0.018)]
+        c = divider(z0, z1)
+        pane = [(z0+.018, c-.024), (c+.024, z1-.018)] if panes == 2 else [(z0+.018, z1-.018)]
         for a, b in pane:
             sd = _rr(U, V, a, b, y0 + 0.018, y1 - 0.018, 0.036)
             T30._window_glass(cv, sd + 0.018, U, V, SIDE_GLASS)
             cv.paint(cv.cover(np.abs(sd + 0.018) - 0.004), RUBBER, 0.52, 0.0)
-            bar = np.maximum(np.abs(V - 2.58) - 0.012, sd + 0.018)
-            cv.paint(cv.cover(bar), DARK_FRAME, 0.35, 0.3)
+            if b-a > 1:
+                bar = np.maximum(np.abs(V - 2.38) - 0.023, sd+.018)
+                cv.paint(cv.cover(bar), DARK_FRAME, .35, .3)
     if cab:
         cz0, cz1, cy0, cy1 = CREW_DOOR
         sd = _rr(U, V, cz0, cz1, cy0, cy1, 0.030)
+        cv.paint(cv.cover(sd-.050), DOOR_STEEL, .28, .84)
         cv.paint(cv.cover(np.abs(sd) - 0.005), (0.14, 0.14, 0.15), 0.55, 0.2)
         sdw = _rr(U, V, cz0 + 0.09, cz1 - 0.09, 1.96, 2.74, 0.038)
         cv.paint(cv.cover(sdw), RUBBER, 0.45, 0.0)
@@ -579,8 +587,7 @@ def add_materials(m, tex_dir, variant='boso'):
     sides = {k: paint_side(k, variant) for k in ('cab', 'middle')}
     W, hs = sides['cab'].w, sides['cab'].h
     blocks = {
-        'cab': _jr_decal_block(sides['cab'], 6.18, 2.20, 0.28),
-        'middle': _jr_decal_block(sides['middle'], -6.18, 2.20, 0.28),
+        'cab': _jr_decal_block(sides['cab'], 6.36, 2.38, .30),
     }
     sh = max(96, max(b[0].shape[0] for b in blocks.values()) + 8)
     H = 2 * hs + sh
@@ -589,8 +596,7 @@ def add_materials(m, tex_dir, variant='boso'):
     strip_metal = np.full((sh, W), 0.90, np.float32)
     JR_DECAL.clear()
     c0 = 16
-    for kind in ('cab', 'middle'):
-        rgb, rough, metal, ext = blocks[kind]
+    for kind, (rgb, rough, metal, ext) in blocks.items():
         rh, rw = rgb.shape[:2]
         strip_rgb[:rh, c0:c0 + rw] = rgb
         strip_rough[:rh, c0:c0 + rw] = rough
@@ -737,5 +743,10 @@ def side_fittings(part, boxes, kind):
         cz0, cz1, cy0, cy1 = CREW_DOOR
         for side in (-1, 1):
             x = side * HW
-            part.cylinder('j9_chrome', (x + side * 0.042, 1.90, cz0 - 0.07), 0.011, 1.25, axis='y', segments=10)
+            for z in (cz0-.058, cz1+.046):
+                part.cylinder('j9_chrome', (x+side*.039, 1.91, z), .011, 1.25, axis='y', segments=10)
+                for y in (1.285, 2.535):
+                    part.box('j9_sill', *sorted((x, x+side*.051)), y-.02, y+.02, z-.016, z+.016)
+            part.cylinder('j9_chrome', (x+side*.04, 1.825, cz0+.077), .022, .060, axis='x', segments=10)
+            part.cylinder('j9_chrome', (x+side*.07, 1.825, cz0+.13), .012, .14, axis='z', segments=10)
             part.box('j9_sill', *sorted((x - side * 0.09, x + side * 0.025)), 0.70, 0.74, cz0 + 0.06, cz1 - 0.06, bevel=0.005, segments=1)

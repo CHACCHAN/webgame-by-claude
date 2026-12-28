@@ -28,5 +28,35 @@
     "focal_mm": 98.25,
     "equivalent_mm": 269,
     "use": "東西線 K5 正面の非常扉、刃、運行番号、灯具"
+  },
+  {
+    "file": "j16.jpg",
+    "title": "File:JRE Series-E231-1000 S-13.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:JRE_Series-E231-1000_S-13.jpg",
+    "author": "MaedaAkihiko",
+    "licence": "CC BY-SA 4.0",
+    "size": [
+      2736,
+      1824
+    ],
+    "date": "2023-01-10",
+    "focal_mm": 82.28,
+    "equivalent_mm": 226,
+    "use": "近郊 S-13 高運転台、ワイパー、排障器"
+  },
+  {
+    "file": "j24.jpg",
+    "title": "File:209-2200 Naha52 inShitte20100920.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:209-2200_Naha52_inShitte20100920.jpg",
+    "author": "Rsa",
+    "licence": "CC BY-SA 3.0",
+    "size": [
+      2844,
+      1804
+    ],
+    "date": "2010-09-20",
+    "focal_mm": 8.5,
+    "equivalent_mm": 41,
+    "use": "209系2200番台 南武線ナハ52 前面・乗務員ドア・帯"
   }
 ]
