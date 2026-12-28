@@ -3,7 +3,7 @@
 import { RELEASED } from '../release';
 import { bands, looksBy } from './bands';
 import { addBanks } from './banks';
-import { addWestRotary } from './westRotary';
+import { addWestRotary, westPaving } from './westRotary';
 import { FLOOR, KIND, LATTICE, LEVEL, PER, POINTS, PROP, RUN, SHEET, TILE, TREE, type Border, type Prop, type Roads, type Run, type Sheet, type Tile, type Tops } from './format';
 import { addParts, addPartsFar, joints } from './bridges';
 import { feetOf } from './covers';
@@ -170,6 +170,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   put(over);
   joints(tile.parts, layer, floors), trackBeds(tile.parts, layer, floors);
   eastPaving(layer, corner);
+  westPaving(layer, corner);
   // (all that is laid on the ground lies on it now)
   const ground = joined([{ g, layer }, ...floors.map(({ g: own, layer: laid, floor }) => ({ g: own, layer: laid, aloft: true, dark: floor.t === FLOOR.tunnel ? (x: number, z: number) => 1 - daylight(x, z) : undefined }))]);
 

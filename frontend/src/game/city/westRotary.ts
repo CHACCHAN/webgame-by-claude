@@ -1,9 +1,10 @@
 // The opening of the west square seen from 中央通り. The survey knows the edge of
-// the drop (tools/city/pit.ts) and the ramps that still carry traffic. The edge
+// the drop (tools/city/pit.ts) and the streets that still carry traffic. The edge
 // of the *opening in the ceiling* lies well inside it. See docs/realism/west-rotary.md.
-import { KIND, PROP, type Border, type Prop } from './format';
+import { KIND, PROP, TILE, type Border, type Prop } from './format';
 import { RAISE } from './ground';
 import { paint, STUFF, type Solids, type V3, type Paint } from './mesh';
+import { MARK, type Layer } from './paving';
 import { CLEAR, type Front } from './tunnels';
 
 type Out = { solids: Solids; low: Solids; stops: number[] };
@@ -51,7 +52,7 @@ function rim(borders: readonly Border[], x: number, z: number) {
 // Inside edge of the concrete shell. The camera in the concourse sees its
 // underside curve into the sky. The cap, drip groove and soffit share vertices
 // at every section. Angles on the map increase clockwise.
-const CX = -1034, CZ = 970, RX = 17.4, RZ = 24, CEILING = 37.94;
+const CX = -1034, CZ = 972, RX = 21, RZ = 14.25, CEILING = 37.94;
 type Section = { nose: V3[]; nx: number; nz: number };
 function section(p: Pick<End, 'x' | 'z' | 'high'>, X: number, Z: number): Section {
   const dx = X + p.x - CX, dz = Z + p.z - CZ, f = 1 / Math.hypot(dx / RX, dz / RZ);
@@ -85,15 +86,15 @@ function roof(s: Solids, a: End, b: End, x: number, z: number) {
   }
 }
 
-// Thin, temporary metal fence on an orange plinth, a dull lapped sheet on
-// the work side. Its supports sit on the survey's kerb, not in a traffic lane.
-const FENCE = 1.08, NET = paint('#899999', STUFF.net);
+// Thin, temporary metal fence on an orange plinth, as on the public work road.
+// Its supports sit on the survey's kerb, not in a traffic lane.
+const FENCE = 1.08, NET = paint('#60859a', STUFF.net);
 function rail({ solids: s, low }: Out, a: End, b: End, X: number, Z: number) {
   const at = (p: End, off: number, h: number): V3 => {
     const u = X + p.x - CX, v = Z + p.z - CZ, k = off / Math.hypot(u, v);
     return [p.x - k * u, p.high + h, p.z - k * v];
   };
-  const wall = (f: number, g: number, h: number, k: number, c: Paint) => s.quad(at(a, f, h), at(b, f, h), at(b, g, k), at(a, g, k), c);
+  const wall = (f: number, g: number, h: number, k: number, c: Paint) => (c === NET ? low : s).quad(at(a, f, h), at(b, f, h), at(b, g, k), at(a, g, k), c);
   wall(-0.13, -0.13, 0.23, -0.06, ORANGE);
   wall(-0.13, 0.1, 0.23, 0.23, STEEL);
   wall(0.1, 0.1, -0.15, 0.23, EDGE);
@@ -105,7 +106,7 @@ function rail({ solids: s, low }: Out, a: End, b: End, X: number, Z: number) {
   const d = length(a, b), n = Math.ceil(d / 2.3);
   for (let j = 0; j < n; j++) {
     const p = point(a, b, j / n);
-    low.box(p.x, p.z, p.high + 0.22, p.high + FENCE - 0.008, 0.043, 0.086, (b.x - a.x) / d, (b.z - a.z) / d, STEEL, 15);
+    low.box(p.x, p.z, p.high + 0.22, p.high + FENCE - 0.055, 0.043, 0.086, (b.x - a.x) / d, (b.z - a.z) / d, STEEL, 15);
   }
 }
 
@@ -118,7 +119,7 @@ function bays(o: Out, a: End, b: End, side: boolean) {
     o.solids.quad(at(u, bottom, f), at(w, bottom, f), at(w, top, f), at(u, top, f), c);
   const box = (u: number, y: number, f: number, w: number, h: number, depth: number, c: Paint) => {
     const [x, , z] = at(u, y, f);
-    o.low.box(x, z, y, y + h, w, depth, tx, tz, c, 63);
+    o.low.box(x, z, y, y + h, w, depth, tx, tz, c, 59);
   };
   const foot = (a.low + b.low) * 0.5, eave = foot + 3.14;
   face(0, d, foot - 0.24, foot + 0.41, 0.035, DARK);
@@ -127,7 +128,7 @@ function bays(o: Out, a: End, b: End, side: boolean) {
   const count = Math.max(1, Math.round(d / 1.62));
   for (let j = 1; j < count; j++) {
     const x = (d * j) / count;
-    face(x - 0.021, x + 0.021, foot + 0.41, eave, 0.081, DARK);
+    face(x - 0.021, x + 0.021, foot + 0.57, eave - 0.08, 0.081, DARK);
   }
   face(0, d, foot + 0.41, foot + 0.57, 0.083, side ? EDGE : GREEN);
   face(0, d, eave - 0.08, eave + 0.08, 0.085, STEEL);
@@ -164,19 +165,19 @@ function collars({ low }: Out, props: readonly Prop[], X: number, Z: number) {
 function mouth({ solids: s, low }: Out, { x, y, z, dx, dz, open }: Front) {
   const { from, to } = open[0], width = to - from, mid = (from + to) / 2, head = y + CLEAR;
   const at = (u: number, h: number, f: number): V3 => [x - dz * u - dx * f, h, z + dx * u - dz * f];
-  const block = (u: number, h: number, f: number, w: number, H: number, D: number, c: Paint) => {
+  const block = (u: number, h: number, f: number, w: number, H: number, D: number, c: Paint, faces = 63) => {
     const [a, , b] = at(u, h, f);
-    s.box(a, b, h, h + H, w, D, -dz, dx, c, 63);
+    s.box(a, b, h, h + H, w, D, -dz, dx, c, faces);
   };
   block(mid, head - 0.06, 0.53, width + 1.26, 0.63, 0.65, CAST);
   block(mid, head - 0.10, 0.83, width + 1.31, 0.12, 0.18, DARK);
   block(mid, head + 0.105, 0.89, width + 1.32, 0.32, 0.14, CONCRETE);
   // A narrow return hides the join with the tunnel ceiling from an oblique eye.
-  block(mid, head - 0.018, -0.27, width + 0.3, 0.12, 1.07, SOFFIT);
+  block(mid, head + 0.062, -1.42, width + 0.24, 0.15, 2.86, SOFFIT, 32);
   for (const u of [from - 0.3, to + 0.3]) {
-    block(u, y - 0.12, 0.414, 0.56, CLEAR, 0.081, EDGE);
-    block(u, y - 0.16, 0.434, 0.59, 0.75, 0.117, DARK);
-    block(u, head - 0.54, 0.47, 0.52, 0.46, 0.20, CAST);
+    block(u, y + 0.52, 0.417, 0.54, CLEAR - 0.87, 0.081, EDGE, 11);
+    block(u, y - 0.16, 0.434, 0.56, 0.75, 0.117, DARK, 27);
+    block(u, head - 0.54, 0.47, 0.46, 0.46, 0.20, CAST, 43);
     // Hazard paint is a set of adjacent bands. None lies on top of another.
     const l = u - 0.194, r = u + 0.194;
     for (let j = 0; j < 7; j++) {
@@ -187,8 +188,8 @@ function mouth({ solids: s, low }: Out, { x, y, z, dx, dz, open }: Front) {
 }
 
 /** Apply after walled in the near worker. The upper guard has the very
- * same footprint as that wall. Only at the two portals, where the wall
- * stops, does the guard itself need a stop, wholly above the lintel. */
+ * same footprint as that wall. Over each tunnel the headwalls and their
+ * guards already stand in addStructures. Keep those untouched. */
 export function addWestRotary(o: Out, [x, z]: [number, number], borders: readonly Border[], fronts: readonly Front[], props: readonly Prop[]) {
   if (z !== 896 || (x !== -1152 && x !== -1024)) return;
   const { loop, joins } = rim(borders, x, z);
@@ -206,12 +207,41 @@ export function addWestRotary(o: Out, [x, z]: [number, number], borders: readonl
           break;
         }
       }
-    } else stops.push(a.x, a.z, b.x, b.z, CEILING, cap);
+      rail(o, a, b, x, z);
+    }
     roof(o.solids, a, b, x, z);
-    rail(o, a, b, x, z);
   }
   collars(o, props, x, z);
   for (const f of fronts) {
-    if (f.open.length === 1 && x + f.x > -1060 && x + f.x < -1050 && z + f.z > 947 && z + f.z < 997) mouth(o, f);
+    if (f.x >= 0 && f.x < TILE && f.open.length === 1 && x + f.x > -1060 && x + f.x < -1050 && z + f.z > 947 && z + f.z < 997) mouth(o, f);
   }
+}
+
+// B1 after the 2025 shortening. Draw on the existing asphalt only.
+// u follows the ground-level street's 52.46 m straight (southbound), v
+// points to the station. All outlines stay clear of its two through lanes.
+export function westPaving(layer: Layer, [x, z]: [number, number]) {
+  if (x !== -1152 || z !== 896) return;
+  const theta = Math.atan2(4.1, 52.3), dx = Math.sin(theta), dz = Math.cos(theta);
+  const at = (u: number, v: number) => [100 * (-1037.55 - x + dx * u + dz * v), 100 * (971.25 - z + dz * u - dx * v)];
+  const width = 0.12, r = width * 0.5 + 0.02;
+  const line = (path: number[], close = false) => layer.strip(path, close, -100 * r, 100 * r, 1 << KIND.tarred, MARK.white, width, 0.4, 0, false);
+  // Three rectangular grids. Stop the internal lines at the edges of the
+  // other strips, so that two pieces of the mark never share a triangle.
+  const bays = (a: number, b: number, angle: number, w: number, h: number, two: boolean, across: boolean) => {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const p = (u: number, v: number) => at(a + u * c - v * s, b + v * c + u * s);
+    line([...p(-w, -h), ...p(w, -h), ...p(w, h), ...p(-w, h)], true);
+    if (two) line([...p(0, -h + r), ...p(0, h - r)]);
+    if (across) {
+      if (two) for (const k of [-1, 1]) line([...p(k * r, 0), ...p(k * (w - r), 0)]);
+      else line([...p(-w + r, 0), ...p(w - r, 0)]);
+    }
+  };
+  // Two banks of four with a pair between, 18 degrees off that pair.
+  bays(0, -9.3, 0, 2.25, 2.36, false, true);
+  for (const side of [-1, 1]) bays(side * 7.85, -10.85, -side * Math.PI / 10, 4.5, 2.36, true, true);
+  // The long pair and the tapered approach on the station side.
+  bays(4.5, 8.65, 0, 9.9, 1.35, true, false);
+  line([...at(-5.5, 7.3), ...at(-13.7, 7.3), ...at(-5.5, 9.97)]);
 }
