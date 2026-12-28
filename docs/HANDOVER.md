@@ -67,15 +67,15 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 10:03 UTC 更新、作業中）
-- **いま／次の一手**: E235系3編成の変更前を描画（afdb5a28起点）。正面ガラス・ワイパー・段と連結器、側窓と車間を確認中。総武快速F-35はクハE234側だけ2段電連。写真台帳・寸法・測点とカメラをfitdata/e235にまとめる。
+### Astra の欄（12-28 10:10 UTC 更新、作業中）
+- **いま／次の一手**: astra/e235-face 4358b50d。fitdata/e235 に11枚の台帳・寸法・編成差、起点14枚描画。次は正面・斜めの測点、カメラと部品の位置合わせ。専用環境のビルドと並行する。
 - **押さえているもの** : .claude/worktrees/{tobu-roofs,jr-roofs,shinjuku,l0-nose,e235-face}。astra/e235-face はtools/blender/{e235.py,parts/e235*,fitdata/e235/}・frontend/public/models/trains/e235*.glb、各枝のdocs/PROGRESS.md・確認シート。mainは引継書だけ。旧fit-tools・r-trafficは触らない。未統合・未公開。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
 - **旧PC環境**: prepare=0、db/api/web healthy、直接・プロキシ・タイトル・DB確認。Blender 5.2.3。WSL 7895 MiBで共通1枠、WebGL 2 SwiftShader。実GPU未確認。東武最高の4編成は1920×1080、影4096、ピーク2943 MiB、空き最小1750 MiB、OOM増分0。
 - **東武** astra/tobu-roofs（ccfc99f6）。tools/blender/の東武屋根一式・fitdata/{tobu,roofs}、frontend/public/models/trains/tobu*.glb。4形式7編成21両の最終形0c15d913で実機中画質新旧28組・最高16枚・走行48枚。比較は同枝docs/visuals/trains/09-tobu-roofs.jpg。両社ともオーナーの画像確認前。取り込みと版はOpus。
 - **東武の確認** 7ae52fa7まで。1,182,161三角形・22,406,740 B、旧比で各編成最大1.481・1.413倍。屋根外差1.857 mm以内、電車46試験、取付部・配線652点、通風部の抜け0/50,422。Blender新旧56枚、中画質新旧56枚・最高16枚を照合。91003の屋根の相対RMSは2方向で2.63・1.93 px、絶対7.06・7.67 px。
 - **次の一手・東武** Blender新旧56枚と実写15枚を4表で確認、私用 .devcontainer/data/review/review.html 240通りに抜けなし。80000の孔は追走で実写より手前やや明、奥暗。90000の桟の濃さは視点で変わる。
-- **Opusへ** 霧降湖s620.916で内側車端が重なる（実機JR・東武で確認）。90000連結部・30000の輪は影由来（94777cee・dc31c64a）。30000最高の側面白飛びは旧版も同じ、reflections.share=0で解消。
+- **Opusへ** 街のE233・E235は採用時に**要焼き直し**。霧降湖s620.916で内側車端が重なる（実機JR・東武で確認）。90000連結部・30000の輪は影由来（94777cee・dc31c64a）。30000最高の側面白飛びは旧版も同じ、reflections.share=0で解消。
 - **JR** astra/jr-roofs（7afa63de）。tools/blender/parts/{e231_roof,jr_roof_ac}.py、fitdata/{jr-roofs,roofs}、frontend/public/models/trains/{e231,e233,jr209}*.glb。11編成の46試験・ビルド、真上9504万本・斜め12148002本で抜け0。屋根外1.937 mm以内。実機走行48枚、新旧44組、私用 .devcontainer/data/review/review.html 226通り。docs/visuals/trains/10-jr-roofs.jpg。採用時は街のE233も**要焼き直し**。
 - **L0** astra/l0-nose（7c735aba、形a8918953）。777,012 B（1.483倍）、118,820三角形、15材質。電車46試験・ビルド・実機25組×4条件・後退・再生・gpu-errors 3+1合格。docs/visuals/trains/11-l0-nose.jpg と私用 .devcontainer/data/review/review.html 95組。配信の輪郭RMS相当はc07下端0.67・肩0.40、c12下端6.61・c09頬4.38 cm。旧マスクIoU悪化、c12暗い角最大16.37 cm相当、c04帯先端30 px残る。
 - **新宿** オーナー追加、astra/shinjuku（491a1d0e、形ee220708）。frontend/src/game/city/・同テスト・frontend/tools/city*・docs。東口・歌舞伎町4街路の門・映画館の塔と照明。型・ビルド・街586件・18視線・6区画・新旧8走、gpu-errors 3+1全0、走行画像確認。
