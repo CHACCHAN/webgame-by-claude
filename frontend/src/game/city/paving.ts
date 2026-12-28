@@ -13,7 +13,7 @@ export const MARK = {
   joint: 13,
   /** a track, u across from its middle, v along: sleepers and rails in the ballast (shade ≥ 0.5), or the rails alone with their grooves in a road; + 0.25: the trams' wider gauge (`railway.ts`) */
   track: 14,
-  /** a coloured piece of the carriageway (`laneColours.ts`), only where the ground is laid from photographs */
+  /** a coloured piece of the carriageway (`laneColours.ts` on photographed floors, `southPaving.ts` also on plain floors) */
   colour: 15,
   /** a crossing, all of its stripes in one piece (stripes thinner than a row of the picture would join into bands that swim): u across them from its middle; `shade`: over 0.5, a gap in the middle */
   zebra: 16,

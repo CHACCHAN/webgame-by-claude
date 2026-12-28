@@ -66,6 +66,24 @@ def compare(root, tag, photo=False, backend='webgpu', rain=False):
     return sample
 
 
+def check_colour(root, tag):
+    # On the footbridge, one patch well inside each outer lane, plus
+    # two inner lanes and both pavements as controls. R-G is measured
+    # on the final JPEG, in code values, never recovered as albedo.
+    centres = [(199, 805), (1159, 723), (604, 746), (906, 719), (111, 668), (1161, 587)]
+    for hour in ('night', 'dawn'):
+        samples = []
+        for folder in ('photo-old', 'photo-'+tag):
+            with Image.open(root/folder/f'{hour}-overpass.jpg') as im:
+                red = np.asarray(im, dtype=np.int16)
+                shift = red[:, :, 0] - red[:, :, 1]
+                samples.append(np.array([np.median(shift[y-10:y+10, x-15:x+15]) for x, y in centres]))
+        change = samples[1] - samples[0]
+        print('overpass', hour, 'median R-G, old / new, sides then controls', *samples)
+        assert np.min(change[:2]) > 12, change
+        assert np.max(abs(change[2:])) < 9, change
+
+
 def plate(root, tag, number, title, views, dest, total):
     # No reference pictures. Keep the two frames at the same scale and
     # include the credit on each exported plate.
@@ -110,6 +128,7 @@ def main():
     routes = compare(root, tag, False, args.backend)
     photos = compare(root, tag, True, args.backend)
     assert len(routes) + len(photos) == 40
+    check_colour(root, tag)
     if args.rain:
         assert args.backend == 'webgpu'
         rain = compare(root, tag, rain=True)

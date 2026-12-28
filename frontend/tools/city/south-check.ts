@@ -19,7 +19,26 @@ const index: CityIndex = JSON.parse(readFileSync(dir + '/index.json', 'utf8'));
 const read = (name: string) => gunzipSync(readFileSync(dir + '/' + name + '.bin'));
 const life = index.towns.map((t) => lifeOf(t.name)), boards = { ...boardsOf(index), marks: landmarksOf(dir) };
 const sheet = withStations(decodeSheet(read('-2_2'))), roads = decodeRoads(read('roads'));
-interface Inputs { k: number; finer: boolean; signature: string }
+// The east entrance shares the drawn strokes. Tiles 4 and 6 see
+// the same bridge, outside the two matching white edge lines. Check
+// all six render batches, including decorative marks, on these controls.
+const east = withStations(decodeSheet(read('-2_1')));
+const components = ['ground', 'walls', 'solids', 'tall', 'little', 'wires'] as const;
+function controlSignature(zone: typeof sheet, k: number, finer: boolean) {
+  const tile = buildNear(zone, k, (i) => life[i] ?? 0.28,
+    { tops: null, key: [0, 1, 0], depths: false, finer }, boards, true, true, finer, finer ? { roads } : undefined)!;
+  const hash = createHash('sha256');
+  for (const key of components) {
+    const mesh = tile[key];
+    hash.update(key).update(mesh.index);
+    if (mesh.drawIndex) hash.update(mesh.drawIndex);
+    for (const a of Object.keys(mesh.attributes).sort()) hash.update(a).update(mesh.attributes[a].array);
+  }
+  if (tile.fronts) hash.update(tile.fronts);
+  return hash.digest('hex');
+}
+
+interface Inputs { k: number; finer: boolean; signature: string; controls: Record<string, string> }
 const records = [];
 for (const [k, building, wall] of [[1, 1, 2], [5, 0, 4]]) {
   const source = sheet.tiles[k]!, b = source.buildings[building], P = b.ring.map((v) => v / 100);
@@ -41,15 +60,17 @@ for (const [k, building, wall] of [[1, 1, 2], [5, 0, 4]]) {
     hash.update(tile.ground.attributes.position.array.subarray(0, tile.points * 3));
     hash.update(tile.ground.index.subarray(tile.ground.index.length - tile.solid));
     hash.update(JSON.stringify([tile.points, tile.solid, tile.floors, tile.roofs]));
-    const components = ['ground', 'walls', 'solids', 'tall', 'little', 'wires'] as const;
     const meshes = components.map((name) => {
       const p = tile[name], triangles = (p.drawIndex ?? p.index).length / 3;
       const bytes = p.index.byteLength + Object.values(p.attributes).reduce((n, a) => n + a.array.byteLength, 0);
       return { name, triangles, bytes };
     });
+    const controls: Record<string, string> = k === 1
+      ? { east: controlSignature(east, 13, finer) }
+      : { westApproach: controlSignature(sheet, 4, finer), eastApproach: controlSignature(sheet, 6, finer) };
     records.push({
       k, finer, roof: +top.toFixed(2), length: +len[wall].toFixed(2), edge: edgeOf(source.parts, 38),
-      stops: tile.stops.length / 6, signature: hash.digest('hex'), meshes,
+      stops: tile.stops.length / 6, signature: hash.digest('hex'), controls, meshes,
       bytes: meshes.reduce((n, a) => n + a.bytes, 0), triangles: meshes.reduce((n, a) => n + a.triangles, 0),
     });
   }
@@ -58,6 +79,6 @@ console.log(JSON.stringify(records, null, 2));
 const file = process.argv[2];
 if (file) {
   const before = JSON.parse(readFileSync(file, 'utf8')) as Inputs[];
-  const inputs = (r: Inputs) => [r.k, r.finer, r.signature];
+  const inputs = (r: Inputs) => [r.k, r.finer, r.signature, r.controls];
   deepStrictEqual(records.map(inputs), before.map(inputs));
 }
