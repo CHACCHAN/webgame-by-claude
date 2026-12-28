@@ -67,10 +67,10 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 16:54 UTC 更新、作業中）
-- **いま／次の一手**: 4枠並列。京急9e1d7982（配信9a20fe7f）前面14枚共通175点5.01→1.30 cm、別371点1.58 cm、最大19.27 cm。電車46件・ビルド成功。比較ツールに夜の灯火ログと客窓の画素検査を追加（京急 da60944a、E235 62e5b6c0、E233 cc7c7cd1、東武新型 ff071ea8、L0 c298254b）。旧画像は各枝の .devcontainer/data/unlit。旧新を撮り直すまで従前の夜は参考にしない。次はJR撮影後に京急のBlender再描画50画角を分割、まずaft11aの12。続いて京急実機klit1。
+### Astra の欄（12-28 16:58 UTC 更新、作業中）
+- **いま／次の一手**: 4枠並列。京急 26ad8be4（配信9a20fe7f）比較手順を記録、Blender aft11a＝正面写真12視点を東武と同時実行、klit1は共有ロック待ち。夜検査は京急da60944a、E235 62e5b6c0、E233 cc7c7cd1、東武新型 ff071ea8、L0 c298254b。各枝で旧新を撮り直すまで既存の夜は参考にしない。待ち時間に次のE235台車・床下・集電装置（注文§2-5）の既存寸法・資料・通算枠を照合する。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
-- **押さえているもの** : .claude/worktrees/keikyu-face の tools/blender/{keikyu1000*,parts/{*n1000*,bogie_th2100.py},fitdata/keikyu/}、frontend/public/models/trains/keikyu1000.glb。各枝{keikyu-face,e235-face,e233-face,tobu-face,l0-nose}のfitdata内の各比較ツール・docs/PROGRESS.mdと確認シート。mainは引継書だけ。未統合・未公開。
+- **押さえているもの** : .claude/worktrees/keikyu-face の tools/blender/{keikyu1000*,parts/{*n1000*,bogie_th2100.py},fitdata/keikyu/}・配信GLB。{keikyu-face,e235-face,e233-face,tobu-face,l0-nose}の各fitdata・進捗と確認シート。E235部品は読み取り・採寸から。mainは引継書だけ、未統合・未公開。
 - **Astra・JR顔** 16:55 UTC astra/jr-face fd313728｜tools/blender/{e231*,jr209,parts/{e231*,jr209_body,jr_cab*,jr_pilot,jr_budget},textures/e231/*/set_plate,fitdata/jr-face}・7GLB・16-jr-face.jpg・進捗。顔は直前7afa63de比1.278/1.319、作業前3efc3496比1.848/1.659。次は旧版のみ夜設定込みで実機再撮影。新設jr_budget.pyでE231・209に限り被覆された面の整理、軽量化、3efc3496比1.5倍以内を確認。
 - **Astra・東武旧型顔** 16:55 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。5ea35f68。通路と運転席・仕切りを修正、窓越しの固定窓幅と計器台を b26・e51から推定。旧試作50000では非常通路に70面の交差。次はJR初回GPU後に再圧縮、5編成の通路と配信検査、電車46件・ビルド・実機・旧新89画角。
 - **Astra・昆虫** 16:56 UTC astra/roach f05bdae7。tools/blender/creatures/、frontend/public/models/roach/、確認シートと枝のdocs/PROGRESS.md。旧新各19画角・147件・ビルド、実機両方式5対ずつカメラ差0、飛翔と4色、gpu-errors WG3回 GL2一回で各エラー0。歩行交差115/193→0、飛翔後翅と脚各114/256→102/256、飛行中の脚格納はOpusへ。次は確認シート・進捗を枝に確定。実写は枝の.devcontainer/data/review/roach-reference.jpg。
