@@ -2,14 +2,17 @@
 // Close the gaps between the pack's irregular embankment and the slab.
 import type { BridgeOut } from './bridges';
 import { paint, STUFF, type Paint, type Solids, type V3 } from './mesh';
+import { Plane } from './shops';
+import type { Spots } from './things/spots';
+import { litRail } from './omeRail';
 import { frieze, portrait } from './omePrints';
-import { FOOT, SEAT, X, Z, type Point, type Walk } from './omePlan';
+import { FOOT, SEAT, Z, type Point, type Walk } from './omePlan';
 
 const WHITE = paint('#d4d2c7', STUFF.paint), SOLE = paint('#948672', STUFF.concrete);
 const GREEN = paint('#39816a', STUFF.paint), CAST = paint('#a29c8e', STUFF.concrete);
 const LEDGE = paint('#616862', STUFF.concrete);
 
-export function addOmeWalk(o: BridgeOut, x0: number, { side, start, from, to, end }: Walk, far: boolean) {
+export function addOmeWalk(o: BridgeOut & { glows: number[]; spots?: Spots }, x0: number, { side, start, from, to, end, rails }: Walk, far: boolean) {
   const at = (p: Point, h: number): V3 => [p[0] - x0, h, p[1] - Z];
   const face = (a: Point, b: Point, lo: number, hi: number, c: Paint) =>
     o.solids.quad(at(a, lo), at(a, hi), at(b, hi), at(b, lo), c);
@@ -28,7 +31,12 @@ export function addOmeWalk(o: BridgeOut, x0: number, { side, start, from, to, en
   face(from, to, top, 34.87, WHITE);
   face(from, to, 34.87, 35.08, LEDGE);
   face(from, to, 35.08, SEAT, CAST);
-  exhibition(o.low, x0, to, from, north);
+  const f = new Plane(from[0] - x0, from[1] - Z, to[0] - x0, to[1] - Z, 0, Math.hypot(from[0] - to[0], from[1] - to[1]));
+  // The narrow pavement is the only way past the pictures. A delivery
+  // trolley in front of them could take the entire strip.
+  o.spots?.keep(f, -0.25, f.L + 0.25, north ? 1.61 : 3.14, -0.08);
+  exhibition(o.low, f, north);
+  for (const row of rails) litRail(o, x0, row, north);
 }
 
 // Measured along the plane looking at it, left to right. A positive d
@@ -37,13 +45,10 @@ const RAIL = paint('#675e53', STUFF.metal), EDGE = paint('#dbdace', STUFF.metal)
 const ENAMEL = paint('#c1c2bd', STUFF.paint), RUST = paint('#9a6947', STUFF.rust);
 const DARK = paint('#564f46', STUFF.paint);
 
-function exhibition(out: Solids, x0: number, a: Point, b: Point, north: boolean) {
-  const length = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / length, dz = (b[1] - a[1]) / length;
-  const at = (u: number, y: number, d: number): V3 => [a[0] - x0 + dx * u - dz * d, y, a[1] - Z + dz * u + dx * d];
-  const box = (u: number, w: number, lo: number, hi: number, d: number, thick: number, c: Paint, faces = 59) => {
-    const [x, , z] = at(u, 0, d);
-    out.box(x, z, lo, hi, w, thick, dx, dz, c, faces);
-  };
+function exhibition(out: Solids, f: Plane, north: boolean) {
+  const length = f.L;
+  const box = (u: number, w: number, lo: number, hi: number, d: number, thick: number, c: Paint, faces = 59) =>
+    f.box(out, u - w / 2, u + w / 2, lo, hi, d - thick / 2, d + thick / 2, c, faces);
   // The feeder conduits turn in under the beam at the return walls.
   for (let i = 0; i < 3; i++) {
     const y = 34.685 + i * 0.068;
@@ -59,7 +64,7 @@ function exhibition(out: Solids, x0: number, a: Point, b: Point, north: boolean)
     const mid = x + w / 2;
     box(mid, w + 0.083, y - 0.04, y + h + 0.04, 0.008, 0.033, RAIL);
     box(mid, w + 0.062, y - 0.029, y + h + 0.029, 0.028, 0.019, EDGE);
-    return (u: number, v: number) => at(x + w * u, y + v, 0.049);
+    return (u: number, v: number) => f.p(x + w * u, y + v, 0.049);
   };
   if (north) {
     // Twenty vertical prints. Allow for the rise towards the western
@@ -83,7 +88,7 @@ function exhibition(out: Solids, x0: number, a: Point, b: Point, north: boolean)
   } else {
     // Wide panels on the other wall. No frame spans a seam between
     // tiles, so arrivals from either end see complete pictures.
-    const main = x0 === X;
+    const main = length > 30;
     const mural = (left: number, width: number, id: number) => {
       const plate = frame(left, 32.83, width, 1.5);
       frieze(out, (u, v) => plate(u, 1.5 * v), id, width);

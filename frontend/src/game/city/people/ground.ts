@@ -9,7 +9,7 @@ import { CLOSED } from '../traffic/fleet';
 import { along, courseOf, sq, type Spot } from '../traffic/paths';
 import { STEEP } from '../traffic/parking';
 import { roll } from '../traffic/timetable';
-import { omeBodies } from '../omePlan';
+import { omeBodies, omePavement } from '../omePlan';
 import { stationBodies } from '../stations';
 
 /** the raster's cells (m); tiles round the sheet; the window's side in m and in cells */
@@ -166,7 +166,7 @@ export class Ground {
     const tiles: { t: Tile; X: number; Z: number }[] = [], n = SIDE / TILE;
     for (let q = 0; q < n; q++) for (let p = 0; p < n; p++) {
       const ti = i * PER - RIM + p, tj = j * PER - RIM + q, s = sheet(Math.floor(ti / PER), Math.floor(tj / PER)), t = s?.tiles[mod(tj, PER) * PER + mod(ti, PER)];
-      if (t) tiles.push({ t, X: p * TILE, Z: q * TILE });
+      if (t) tiles.push({ t: omePavement(t, ti * TILE, tj * TILE), X: p * TILE, Z: q * TILE });
     }
     for (const { t, X, Z } of tiles) this.paint(t, X / CELL, Z / CELL);
     // (houses reach over the border of the tile they are filed in, some by a tile's length: those round the window count too)
@@ -300,8 +300,8 @@ export class Ground {
   }
   /** What stands on a tile. */
   private stand(t: Tile, X: number, Z: number, signs: number[], stops: number[], bars: number[]) {
-    omeBodies(this.x0 + X, this.z0 + Z, t, (ax, az, bx, bz, r) => {
-      this.put(BODY.step, ax - this.x0, az - this.z0, bx - this.x0, bz - this.z0, r);
+    omeBodies(this.x0 + X, this.z0 + Z, t, (ax, az, bx, bz, r, rail) => {
+      this.put(rail ? BODY.rail : BODY.step, ax - this.x0, az - this.z0, bx - this.x0, bz - this.z0, r);
     });
     for (const r of t.runs) {
       if (r.level !== LEVEL.ground || r.t === RUN.wires) continue;

@@ -1,6 +1,6 @@
 // Footprints of the walls of 青梅街道ガード. Shared by the tile builder
 // and the pedestrian survey. Use town metres here, tile metres in the mesh.
-import { FLOOR, TILE, type Tile } from './format';
+import { FLOOR, PROP, SIGN, TILE, type Tile } from './format';
 
 export const FOOT = 31.10, SEAT = 36.94;
 export const X = -8 * TILE, Z = 5 * TILE;
@@ -16,14 +16,23 @@ export const DIVIDERS: [End, End][] = [
 
 // Each face has its outward normal on the left. Turn back under the
 // track bed at the two mouths. The southern walk crosses the tile seam.
-export type Walk = { side: 'north' | 'south'; from: Point; to: Point; start?: Point; end?: Point };
+// Kerb rails. South: continue the existing short rail at the western
+// mouth, then leave a gap for the control cabinet. At a joint carry
+// the grade and the column through once.
+export type Foot = [x: number, z: number, y: number];
+export type Fence = Foot[];
+export type Walk = { rails: Fence[]; side: 'north' | 'south'; from: Point; to: Point; start?: Point; end?: Point };
 const seam: Point = [X + TILE, 739.91];
+const joint: Foot = [X + TILE, 737.22, 31.81];
 const west: Walk[] = [
-  { side: 'north', start: [-904.44, 675.48], from: [-903.26, 682.22], to: [-941.85, 684.96], end: [-943.07, 678.99] },
-  { side: 'south', start: [-933.23, 732.68], from: [-933.55, 730.79], to: seam },
+  { side: 'north', start: [-904.44, 675.48], from: [-903.26, 682.22], to: [-941.85, 684.96], end: [-943.07, 678.99],
+    rails: [[[-941.63, 686.2, 32.23], [-931.18, 685.49, 31.86], [-917, 684.52, 31.59], [-903.51, 683.57, 31.54]]] },
+  { side: 'south', start: [-933.23, 732.68], from: [-933.55, 730.79], to: seam,
+    rails: [[[-926.65, 730.25, 31.79], [-909.12, 734.64, 31.67], [-900.29, 736.37, 31.74]], [[-897.77, 736.88, 31.78], joint]] },
 ];
 const east: Walk[] = [
-  { side: 'south', from: seam, to: [-891.50, 741.00], end: [-890.98, 744.28] },
+  { side: 'south', from: seam, to: [-891.50, 741.00], end: [-890.98, 744.28],
+    rails: [[joint, [-891.65, 738.08, 31.92]]] },
 ];
 
 export function omeWalks(x: number, z: number, tile: Tile) {
@@ -32,16 +41,27 @@ export function omeWalks(x: number, z: number, tile: Tile) {
   return x === X ? west : east;
 }
 
+/** The 60 post moves beside a fence bay (39 cm west, 32 cm towards the kerb) to leave the walk open.
+ * Keep the unadjusted survey intact, including each prop's seed. */
+export function omePavement(tile: Tile, x: number, z: number): Tile {
+  if (x !== X || !omeWalks(x, z, tile)) return tile;
+  const props = tile.props.map((p) =>
+    p.t === PROP.sign && p.p === SIGN.limit60 && p.x === 9559 && p.z === 4487 ? { ...p, x: 9520, z: 4519 } : p);
+  return { ...tile, props };
+}
+
 /** For the walker's survey. The tapered divider is a row of overlapping
  * capsules. Each radius covers the larger end. Like people/ground.ts,
  * this must give the same result without trigonometry in every browser. */
-export function omeBodies(x: number, z: number, tile: Tile, put: (ax: number, az: number, bx: number, bz: number, r: number) => void) {
+export function omeBodies(x: number, z: number, tile: Tile, put: (ax: number, az: number, bx: number, bz: number, r: number, rail?: boolean) => void) {
   const paths = omeWalks(x, z, tile);
   if (!paths) return;
-  for (const { start, from, to, end } of paths) {
+  for (const { start, from, to, end, rails } of paths) {
     if (start) put(...start, ...from, 0.06);
     put(...from, ...to, 0.06);
     if (end) put(...to, ...end, 0.06);
+    for (const row of rails) for (let k = 1; k < row.length; k++)
+      put(row[k - 1][0], row[k - 1][1], row[k][0], row[k][1], 0.085, true);
   }
   if (x === X) for (const [[ax, az, a], [bx, bz, b]] of DIVIDERS) {
     const n = 10, dx = (bx - ax) / n, dz = (bz - az) / n;

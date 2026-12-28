@@ -14,6 +14,8 @@ import { omeWalks } from '../city/omePlan';
 import { omePlateUv, type OmePlate } from '../city/signs';
 import type { StreetOut } from '../city/street';
 import { Ground, Streets } from '../city/people/ground';
+import { Ways } from '../city/people/ways';
+import { AT, PUT } from '../city/things/kinds';
 import { TOWN } from '../city/traffic/fleet';
 import { weave } from '../city/traffic/paths';
 import { Marks, Tracks } from '../city/traffic/tracks';
@@ -26,6 +28,22 @@ const build = (far = false, tile = packed().tiles[PER]!, x = x0) => {
   const parts = addOmeGuard(out, x, z0, tile, storeys(tile, [x, z0], 0), far);
   return { ...out, parts };
 };
+
+// Retain whole triangles intersecting the rays' bounding box. Casting
+// hundreds of rays into every window of the surrounding blocks can
+// otherwise take longer than building the street.
+function within(mesh: THREE.Mesh, x: number, box: [number, number, number, number, number, number]) {
+  const g = mesh.geometry, p = g.getAttribute('position').array, index = g.index!.array, kept: number[] = [];
+  const [x1, x2, y1, y2, z1, z2] = box;
+  for (let i = 0; i < index.length; i += 3) {
+    const a = index[i] * 3, b = index[i + 1] * 3, c = index[i + 2] * 3;
+    if (Math.max(p[a], p[b], p[c]) + x < x1 || Math.min(p[a], p[b], p[c]) + x > x2
+      || Math.max(p[a + 1], p[b + 1], p[c + 1]) < y1 || Math.min(p[a + 1], p[b + 1], p[c + 1]) > y2
+      || Math.max(p[a + 2], p[b + 2], p[c + 2]) + z0 < z1 || Math.min(p[a + 2], p[b + 2], p[c + 2]) + z0 > z2) continue;
+    kept.push(index[i], index[i + 1], index[i + 2]);
+  }
+  g.setIndex(kept);
+}
 
 function approaches() {
   const roads = decodeRoads(bytes('roads')), web = weave(roads), marks = new Marks();
@@ -55,6 +73,7 @@ describe.runIf(existsSync(PACK + '/index.json'))('the three spans of 青梅街�
     for (let i = 0; i < stops.length; i += 6) {
       const [x, z, a, b, bottom, top] = stops.slice(i, i + 6);
       expect(sides.has(Float32Array.from(stops.slice(i, i + 6)).join())).toBe(true);
+      if (top < 34) continue; // low kerb fence
       const inward = new THREE.Vector3(z - b, 0, a - x).normalize();
       for (const t of [0.1, 0.5, 0.9]) {
         const p = new THREE.Vector3(x + (a - x) * t, 33.45, z + (b - z) * t);
@@ -79,6 +98,35 @@ describe.runIf(existsSync(PACK + '/index.json'))('the three spans of 青梅街�
     expect(far.stops).toEqual([]);
   });
 
+  it('keeps a continuous strip on both walks with or without the surrounding sheets', () => {
+    // The sample grid starts at the beginning of a ring. Loading the
+    // adjacent sheets shifts its metre samples by part of a stride.
+    const street = new Streets(decodeRoads(bytes('roads')));
+    const map = new Map([['-2_1', packed()]]);
+    for (const rim of [false, true]) {
+      const people = new Ground(-2, 1, (i, j) => {
+        const name = i + '_' + j;
+        if (rim && !map.has(name) && existsSync(PACK + '/' + name + '.bin')) map.set(name, decodeSheet(bytes(name)));
+        return map.get(name) ?? null;
+      }, street);
+      const ways = new Ways(people, street);
+      let clear = Infinity, northCount = 0, southCount = 0;
+      for (let j = 0; j < ways.n; j++) {
+        const x = people.x0 + ways.x[j], z = people.z0 + ways.z[j];
+        if (x >= -942 && x <= -903 && z > 683 && z < 687) northCount++;
+        else if (x >= -933 && x <= -891 && Math.abs(z - 728.4 - (x + 933) * 0.237) < 1) southCount++;
+        else continue;
+        expect(ways.gap(j)).toBe(false);
+        for (const d of [ways.a[j], ways.b[j], ways.lo[j], ways.hi[j]]) {
+          clear = Math.min(clear, people.clear(ways.x[j] + d * ways.nx[j], ways.z[j] + d * ways.nz[j]));
+        }
+      }
+      expect(northCount).toBeGreaterThan(36);
+      expect(southCount).toBeGreaterThan(40);
+      expect(clear).toBeGreaterThan(0.3);
+    }
+  }, 30000);
+
   it('closes both walks without taking the pavement, also in the distant mesh', () => {
     const sheet = packed(), material = new THREE.MeshBasicMaterial();
     const street = new Streets(decodeRoads(bytes('roads')));
@@ -87,6 +135,17 @@ describe.runIf(existsSync(PACK + '/index.json'))('the three spans of 青梅街�
     for (const k of [PER, PER + 1]) {
       const x = x0 + (k - PER) * TILE, tile = sheet.tiles[k]!;
       const { solids, stops, parts } = build(false, tile, x), far = build(true, tile, x);
+      // A pair of loaded trolleys used to cover several prints.
+      const loose = buildNear(sheet, k, () => 0.3, undefined, undefined, true, true)!.loose!;
+      expect(loose.length).toBeGreaterThan(0);
+      for (const { side, from, to } of omeWalks(x, z0, tile)!) {
+        const l = Math.hypot(from[0] - to[0], from[1] - to[1]), r = (from[0] - to[0]) / l, s = (from[1] - to[1]) / l;
+        for (let i = 0; i < loose.length; i += PUT) {
+          const a = x + loose[i + AT.x] - to[0], b = z0 + loose[i + AT.z] - to[1];
+          const u = a * r + b * s, d = b * r - a * s;
+          if (u > 0 && u < l && d > 0) expect(d).toBeGreaterThan(side === 'north' ? 1.6 : 3.13);
+        }
+      }
       for (let i = 0; i < stops.length; i += 6) {
         for (const t of [0, 0.25, 0.5, 0.75, 1]) {
           const a = x + stops[i] + t * (stops[i + 2] - stops[i]), b = z0 + stops[i + 1] + t * (stops[i + 3] - stops[i + 1]);
@@ -120,6 +179,7 @@ describe.runIf(existsSync(PACK + '/index.json'))('the three spans of 青梅街�
         }
         wall.geometry.dispose();
       }
+      expect(tile.parts.filter((q) => q.t === PART.lamp)).toEqual([]);
       expect(far.parts.filter((q) => q.t === PART.pier || q.t === PART.beam)).toEqual([]);
       expect(parts.filter((q) => q.t === PART.pier || q.t === PART.beam)).toEqual([]);
     }
@@ -189,7 +249,10 @@ describe.runIf(existsSync(PACK + '/index.json'))('the three spans of 青梅街�
 
     // Only the street meshes have an emissive shader (City.ts).
     const mesh = new THREE.Mesh(geometryOf(low.buffers(), new THREE.Vector3()), new THREE.MeshBasicMaterial());
-    expect(glows.length).toBe(18 * 15);
+    // The square lanterns on the pavement have their own inward panes.
+    const road = glows.filter((_, k) => glows[k - k % 15 + 9] === 35.95);
+    expect(road.length).toBe(18 * 15);
+    expect(glows.length).toBeGreaterThan(45 * 15);
     let error = 0;
     for (let i = 0; i < glows.length; i += 15) {
       const [x, z, dx, dz] = glows.slice(i, i + 4);
@@ -213,6 +276,7 @@ describe.runIf(existsSync(PACK + '/index.json'))('the three spans of 青梅街�
       const t = buildNear(sheet, k, () => 0.3)!;
       for (const b of [t.walls, t.solids, t.tall, t.little]) {
         const mesh = new THREE.Mesh(geometryOf(b, new THREE.Vector3()), material);
+        within(mesh, x, [-957, -875, 32, 40, 680, 744]);
         mesh.position.setX(x);
         mesh.updateMatrixWorld();
         city.push(mesh);
@@ -281,6 +345,7 @@ describe.runIf(existsSync(PACK + '/index.json'))('the three spans of 青梅街�
     addParts(out, {} as StreetOut, parts.filter((q) => q.t === PART.girder), () => 0, 0, () => {});
     const meshes = [out.solids, out.low].map((s) =>
       new THREE.Mesh(geometryOf(s.buffers(), new THREE.Vector3()), new THREE.MeshBasicMaterial()));
+    for (const mesh of meshes) within(mesh, x0, [-946, -896, 30, 40, 682, 743]);
     let gap = Infinity, samples = 0, headroom = Infinity, overhead = 0;
     for (const id of paths) {
       const length = web.length[id], steps = Math.max(1, Math.ceil(length / 0.2));

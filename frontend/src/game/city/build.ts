@@ -36,6 +36,7 @@ import { addNotices } from './notices';
 import { addHoardings, addNoses, addStations, hoarded } from './squares';
 import { LAMP, addRun, addThing, type StreetOut } from './street';
 import { addStructures } from './structures';
+import { omePavement } from './omePlan';
 import { addOmeGuard } from './omeGuard';
 import { Spots } from './things/spots';
 import { strew } from './things/strew';
@@ -133,9 +134,10 @@ function outlines(sheet: Sheet, k: number): number[][] {
 export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = { tops: null, key: [0, 1, 0], depths: false }, boards: Boards = { guides: [], plates: [] }, planted = RELEASED.citytrees, strewn = RELEASED.citythings, relieved = false, near?: { roads: Roads | null }): NearTile | null {
   const { tile: told, h } = tileOf(sheet, k);
   if (!told) return null;
-  const tile: Tile = { ...told, borders: straightened(told.borders) };
   const seed = Math.imul(sheet.i * 4096 + sheet.j * 64 + k, 0x9e3779b1);
   const corner: [number, number] = [sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE];
+  const surveyed = omePavement(told, corner[0], corner[1]);
+  const tile: Tile = { ...surveyed, borders: straightened(surveyed.borders) };
   const laid = letDown(tile), m = triangulate(tile, h, laid), yellow = near?.roads ? kerbPaint(near.roads, corner[0], corner[1]) : undefined;
   // (where the kerb is let down for those who cross it bears no paint)
   const paint = yellow && ((x: number, z: number) => (laid.drops && laid.drops.at(x, z) > 0.15 ? 0 : yellow(x, z)));
