@@ -178,6 +178,13 @@ class Panels:
         for x in (-.072, -.024, .024, .072):
             self.fastener(self.front(x, .496), .0042)
 
+    def flank_line(self, sign, a, b, n, **kwargs):
+        def along(t):
+            p = a.lerp(b, t)
+            return self.side(sign, S.NOSE_TIP-p.z, p.y)
+
+        self.seam((along(t) for t in steps(n)), **kwargs)
+
     def bonnet(self):
         """A joint wraps across the back of the lid, with a pair of
         lengthwise joints meeting the left and right ends of its lip."""
@@ -192,6 +199,8 @@ class Panels:
             a = -.025
             b = math.pi/2
             self.seam((transverse(a+(b-a)*t) for t in steps(58)), width=.0056)
+
+            self.shoulder(s, transverse(a)[0])
 
             # The radial chart is inside the lid. Casting up from above
             # the nose would skip its steeply descending last 30 cm.
@@ -220,9 +229,62 @@ class Panels:
             self.fastener(self.top(s*.524, 1.251), .014, True)
         self.fastener(self.top(0., 1.224), .014, True)
 
+    def shoulder(self, sign, bonnet):
+        """Access hatch wrapped over the shoulder. A rectangle in a side
+        elevation would fold, since one edge is almost on the crown."""
+        start, stop = 2.655, 4.43
+
+        def skin(d, w):
+            t = (d-start)/(stop-start)
+            a = self.top(sign*(1.107 + .035*t), d)[0]
+            b = self.side(sign, d, 1.110 + .250*t)[0]
+            # Cast normal to the chord. The width shrinks towards the
+            # back but both ends of the arc follow the measured curves.
+            return self.cast(a.lerp(b, w/.365), (sign*(a.y-b.y), abs(b.x-a.x), 0.))
+
+        edge = [(start, 0.), (stop, 0.), (stop, .365), (start, .365)]
+        self.seam((skin(*v) for v in outline(edge, bend=.052, step=.032)),
+                  .0043, mat='end', closed=True)
+        for w in (.023, .342):
+            for t in steps(16):
+                self.fastener(skin(start+.044 + (stop-start-.088)*t, w), .0056)
+        for d in (start+.026, stop-.026):
+            for t in steps(3):
+                self.fastener(skin(d, .081 + .203*t), .0056)
+        # A narrow flush lifting point just inboard of the joint.
+        edge = [(.931, 3.04), (.955, 3.04), (.955, 3.123), (.931, 3.123)]
+        self.seam((self.top(x*sign, d) for x, d in outline(edge, bend=.010)),
+                  .0038, mat='reflector', closed=True)
+        # Connect at t=1/2 of the quadratic bends, on the actual
+        # rounded corner, to avoid short breaks in the longitudinal joint.
+        self.flank_line(sign, bonnet, skin(start+.013, .352)[0], 26, width=.0035)
+
+    def ridge(self):
+        """Transverse row across the blue stripes and a pair of
+        longitudinal joints. Pitch and diameter estimated on c07."""
+        d = 13.313
+        edge = [(-.619, d-.043), (.619, d-.043), (.619, d+.043), (-.619, d+.043)]
+        self.seam((self.top(*v) for v in outline(edge, bend=.025)), .004, closed=True)
+        for t in steps(16):
+            hit = self.top(.584*(2*t-1), d)
+            p, n = hit
+            u = Vector((0., 0., 1.)).cross(n).normalized()
+            v = n.cross(u)
+            rim = [math.cos(a)*u + math.sin(a)*v for a in (i*math.tau/8 for i in range(8))]
+            lip = [p + .0025*n + e*.019 for e in rim]
+            head = [p + .009*n + e*.015 for e in rim]
+            for i in range(len(rim)):
+                self.face([lip[i-1], lip[i], head[i], head[i-1]], 'end', n)
+            self.face(head, 'hood', n, False)
+        for s in (1, -1):
+            self.seam((self.top(s*.695, d-.52+1.88*t) for t in steps(38)), .0035)
+            for t in steps(17):
+                self.fastener(self.top(s*.655, d-.465+1.77*t), .0075)
+
 
 def build(part, shell):
     surface = Panels(part, shell)
     surface.lamps()
     surface.faceplate()
     surface.bonnet()
+    surface.ridge()
