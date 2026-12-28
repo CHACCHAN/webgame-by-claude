@@ -158,8 +158,8 @@ function punchedFinish(xyz, faces, colour, fans) {
               '80000 flare '+[z, top, lower]);
             const end = Math.sign(xyz[k+2]-z), side = Math.sign(xx[0]);
             const key = [side,end,start < .1 ? 'inner' : 'outer'].join();
-            if (!cuts.has(key)) cuts.set(key, new Set());
-            cuts.get(key).add(lower);
+            if (!cuts.has(key)) cuts.set(key, []);
+            cuts.get(key).push(lower);
             sides++;
           }
           if (length < .001) {
@@ -195,16 +195,25 @@ function punchedFinish(xyz, faces, colour, fans) {
     assert.equal(ends, 156*4, 'punched slot ends');
     assert.equal(nearPlate, 156*2, 'punched slot ends at top');
     assert.equal(cuts.size, 8, 'all bands on the underside');
+    let minWidth = Infinity, maxWidth = 0;
     for (const [band, edges] of cuts) {
-      const row = Array.from(edges).sort((a,b) => a-b);
-      assert.equal(row.length, band.endsWith('inner') ? 46 : 32, '80000 slot sides '+band);
-      for (let j = 2; j < row.length; j += 2) {
+      // Two triangles per side. The trailing cab is rotated. The two
+      // ends of a straight edge can differ by 2e-8 m in car coordinates.
+      edges.sort((a,b) => a-b);
+      assert.equal(edges.length, band.endsWith('inner') ? 92 : 64, '80000 slot sides '+band);
+      for (let j = 0; j < edges.length; j += 2) {
+        assert(edges[j+1]-edges[j] < 1e-6, '80000 slot pair '+[band,j]);
+      }
+      for (let j = 4; j < edges.length; j += 4) {
         // Consecutive openings leave a 2.4 mm web. Keep at least
         // one position between their lower corners after export.
-        const width = row[j]-row[j-1];
+        const width = edges[j]-edges[j-1];
+        minWidth = Math.min(minWidth,width);
+        maxWidth = Math.max(maxWidth,width);
         assert(width > .001 && width < .004, '80000 lower web '+[band, j, width]);
       }
     }
+    console.log('lower web mm', (minWidth*1000).toFixed(3), (maxWidth*1000).toFixed(3));
     assert.equal(sides, 156*4, 'punched slot sides');
     assert.equal(missing, 0, 'unshaded strip');
     assert.equal(bleed, 0, 'strip finish on solid plate');
