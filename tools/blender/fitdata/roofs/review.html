@@ -248,8 +248,8 @@
       : view.value === 'curve' ? '急曲線に置き直したときの車間です。走行区間とは別の地点です。'
       : '先頭台車の後方15 m、高さ7.5 m。最初の画像からのゲーム内の経過時間です。';
     $('hint').textContent = hint + (moving ? '霧降湖' : live ? 'エドワーズ' : 'Blender 5.2.3') +
-      (quality ? '・夜明け・1920 × 1080・WebGL 2（SwiftShader）' :
-       moving || live ? '・夜明け・中画質・WebGL 2（SwiftShader）' : '');
+      (quality ? '・夜明け・1920 × 1080' :
+       moving || live ? '・夜明け・中画質・1920 × 1080' : '');
     for (const btn of buttons) btn.setAttribute('aria-pressed', String(btn.value === series));
     split();
   }

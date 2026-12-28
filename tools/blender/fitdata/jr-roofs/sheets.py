@@ -3,10 +3,14 @@ The overview uses only our renders. Keep all --private results outside Git.
 """
 import argparse
 import json
+import sys
 from pathlib import Path
 from typing import NamedTuple
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'roofs'))
+from captures import still_backend
 
 
 class Subject(NamedTuple):
@@ -80,7 +84,8 @@ def game(root):
              ('jr209', '209系　房総', '肩の押し出しと千鳥の孔')]
     page = Image.new('RGB', (2280, 2336), PAPER)
     label(page, 48, 42, 'JR 東日本　 /　ゲーム画面の比較', 46, bold=True)
-    label(page, 1325, 54, 'エドワーズ　夜明け　 /　1920 × 1080　 /　WebGL 2　中画質', 28, MUTED)
+    renderer = still_backend((root/'game-base', root/'game-final'), [name for name, *_ in shots])
+    label(page, 1325, 54, f'エドワーズ　夜明け　 /　1920 × 1080　 /　{renderer}　中画質', 28, MUTED)
     for i, (series, title, detail) in enumerate(shots):
         y = 140+525*i
         label(page, 48, y, title, 31, bold=True)
@@ -93,7 +98,7 @@ def game(root):
                 with Image.open(root/state/series/f'edwards-dawn-{key}.jpg') as image:
                     assert image.size == (1920, 1080)
                     insert(page, image.crop(box), left, y+52, w, 444)
-    label(page, 48, 2264, '左右とも先頭台車の後方15 m・高さ7.5 mからの追走と斜め上からの近接。SwiftShader で撮影。ほかの編成は比較ページに掲載。', 25, MUTED)
+    label(page, 48, 2264, '左右とも先頭台車の後方15 m・高さ7.5 mからの追走と斜め上からの近接。ほかの編成は比較ページに掲載。', 25, MUTED)
     page.save(root/'game-comparison.jpg', quality=96, subsampling=0)
 
 
