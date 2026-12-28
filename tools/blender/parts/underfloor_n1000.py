@@ -2,15 +2,16 @@
 Keikyu New 1000 series, 1st batch: the underfloor equipment of the motor car (Muc / Msc) and the pantograph trailer
 (Tpu). A part module for the Blender model (train_kit.Part, the game's car frame, material prefix `uf_`).
 
-  underfloor_motor_car(part, cab_at_plus_z=True)  car0 / car2: the traction container, HB, BCU, air tanks, cable boxes
-  underfloor_trailer_pantograph(part)             car1: SIV, CP, battery box, air tanks, BCU
+  underfloor_motor_car(part, cab_at_plus_z=True)  car0 / car2: the traction container, CP and auxiliary cabinets
+  underfloor_trailer_pantograph(part)             car1: SIV, battery box, air tanks, BCU
   underframe(part, z0, z1)                        cross members, pipes and conduits between the boxes
   add_materials(m)
 
 Each returns the number of triangles it added. The two car functions call `underframe` for the whole car themselves
 (`with_frame=False` leaves it out); the frame stays at y ≥ 0.90 and the boxes hang below it, 0.34 ≤ y ≤ 0.90.
-`cab_at_plus_z=False` turns the car round (180° about the vertical axis, x → −x and z → −z), as car2 is car0 turned
-round: the equipment that was on the right side ends up on the left.
+`cab_at_plus_z=False` turns the car round (180° about the vertical axis, x → −x and z → −z), for the in-file test.
+In the three-car build only car2 sets trailing=True. Its equipment is built facing the other way
+because the game turns its root round and the actual cabinets face the same way in both motors.
 
 Run directly with Blender it renders test images:
   blender -t 4 --background --factory-startup --python parts/underfloor_n1000.py -- <outdir> [--clay]
@@ -22,20 +23,16 @@ Figures and where they come from (reference photos of the contract's folder; "es
 - Boxes are 2.56 m wide at most (x = ±1.28; the body is 2.83 m, the bogie zone is limited to ±1.30 by the brief); a
   box that only has lids on one side is 1.25 m deep (x from the side to the centre line); the opposite side holds
   other equipment: est., the photos only show one side each.
-- Traction container (Box-A, photo 16 and c09 / 18 crops): 4.8 m long (est. from the lid sizes: big lid 1.5, two
-  0.75 lids, 0.32 narrow lid, grille end 0.7). The lids are the proportions of photo 16 (600 : 290 : 290 : 125 : 245
-  pixels). The grille end sits towards the cab on the right side (c09 crop: mesh grille between the cab-end bogie and
-  the container). Photo 16 is taken to show the RIGHT side (x < 0, the side seen in 09 / 18); the left side (louvre
-  cooling intake and lids) is our own arrangement, no photo shows it.
-- Traction container colour: olive-brown paint (photo 16 / 07), cleaned a little.
-- SIV (75 kVA; photo 07): 3.4 m long: plain lid 0.7, two mesh grilles 0.8 each, lid with plates and 4 latches 1.0
-  (ratios of 200 : 230 : 230 : 285 px). Placed on the RIGHT side (assumption).
-- CP (photo 05, "空気圧縮装置" = air compressor unit): 2.1 m × 0.68 m, four lids on two rows; light stainless-like
-  grey. Placed on the LEFT side (assumption, photo 05 and 07 are not known to show the same side).
+- Longitudinal positions: 1017 and 1024 (motors), 1018 and 1023 (trailers) on the sea side (+x, in
+  train coordinates). See fitdata/keikyu/gear.py. Box A ≈ 3.35 m, dark olive-brown, grille at −z on both
+  sides. On the opposite face the door split follows the 1009 close-up. Estimated height and depth.
+- 8-car set: SL-22 compressor on both end motors, 150 kVA NC-EAT150A SIV on the second car.
+  Cases on the far side of the car estimated from component photographs, space available and
+  1001 and 1002 after renewal. Not a survey of the wiring or the as-built mountain side.
 - Handles: lever latches (round base ∅ 34 mm, bar 70 mm), hinge brackets and recessed pocket handles after photos
   05 and 16; plates are blank (no lettering or logos).
 - Tanks: ∅ 0.30–0.40 m, domed ends, 2 straps each; the air tanks lie along z, the main reservoir across the car (est.).
-- Frame: cross members every 1.2 m, 2 brake / air pipes (∅ 40 mm at x = ±0.55), 2 conduits (∅ 30 mm at x = ±1.22):
+- Frame: cross members every 1.2 m, 2 brake / air pipes (∅ 40 mm at x = ±0.55), 2 conduits (∅ 30 mm at x = ±0.646):
   est., photo 16 shows hangers, pipes and a conduit above the container (right end).
 """
 import math
@@ -165,11 +162,12 @@ def _pipe(p, mat, axis, centre, r, length, n=8):
 # a face has its outward direction s (+1: x > 0, the left side) and sits at x = xf; "xo" is the surface of a panel on it
 def _lever(p, s, xo, zc, yc, vertical=False):
     """lever latch: round base and a bar"""
-    _extrude(p, 'uf_hw', 'x', [(z, y) for z, y in _ngon(zc, yc, 0.021, 6)], xo, xo + s * 0.007)
-    if vertical:
-        _box(p, 'uf_hw', xo + s * 0.007, xo + s * 0.024, yc - 0.045, yc + 0.030, zc - 0.009, zc + 0.009, c=0.003)
-    else:
-        _box(p, 'uf_hw', xo + s * 0.007, xo + s * 0.024, yc - 0.009, yc + 0.009, zc - 0.045, zc + 0.030, c=0.003)
+    _extrude(p, 'uf_hw', 'x', _ngon(zc, yc, 0.021, 6), xo, xo + s * 0.007)
+    # Tapered pressed tongue. Avoid the cost of a chamfered cube per lever.
+    tongue = [(-.041,-.004),(-.030,-.010),(.017,-.008),(.024,0),
+              (.017,.008),(-.030,.010),(-.041,.004)]
+    poly = [(zc+v,yc+u) if vertical else (zc+u,yc+v) for u,v in tongue]
+    _extrude(p,'uf_hw','x',poly,xo+s*.006,xo+s*.018)
 
 
 def _pocket(p, s, xo, zc, yc, w=0.07, h=0.09):
@@ -195,15 +193,15 @@ def _lid(p, s, xf, z0, z1, y0, y1, mat='uf_lid', plates=0, pockets=None, levers=
     if levers is None:
         levers = 4 if w >= 0.5 else 2
     zc, yc = (z0 + z1) / 2, (y0 + y1) / 2
-    lz = 0.07 if w >= 0.5 else 0.0
+    lz = min(0.07, w * 0.21)
     top, bot = y1 - 0.07, y0 + 0.07
     if levers >= 4:
         for zz, yy in ((z0 + lz, top), (z1 - lz, top), (z0 + lz, bot), (z1 - lz, bot)):
             _lever(p, s, xo, zz, yy)
-    else:
+    elif levers:
         _lever(p, s, xo, zc, top)
         _lever(p, s, xo, zc, bot)
-    for zz in (z0 + 0.12 * w + 0.04, z1 - 0.12 * w - 0.04):      # two hinge brackets on the top edge
+    for zz in (z0 + 0.21 * w, z1 - 0.21 * w):      # two hinge brackets on the top edge
         _box(p, 'uf_steel', xf, xo + s * 0.006, y1 - 0.030, y1 + 0.012, zz - 0.025, zz + 0.025)
     if pockets is None:
         pockets = w >= 0.7
@@ -323,19 +321,21 @@ def _frame(p, z0, z1):
     # cross members (I section), every 1.2 m
     k0, k1 = math.ceil(z0 / 1.2 - 1e-9), math.floor(z1 / 1.2 + 1e-9)
     for k in range(k0, k1 + 1):
+        if abs(k) == 5:  # two air springs bear directly against the body
+            continue
         z = k * 1.2
         _box(p, 'uf_steel', -X, X, 0.915, 0.955, z - 0.004, z + 0.004)
         _box(p, 'uf_steel', -X, X, 0.955, 0.972, z - 0.05, z + 0.05)
         _box(p, 'uf_steel', -X, X, 0.898, 0.915, z - 0.05, z + 0.05)
         for x in (-0.55, 0.55):         # pipe clamps
             _box(p, 'uf_steel', x - 0.028, x + 0.028, 0.894, 0.936, z - 0.012, z + 0.012)
-        for x in (-1.22, 1.22):         # conduit clamps
+        for x in (-0.646, 0.646):         # conduit clamps
             _box(p, 'uf_steel', x - 0.022, x + 0.022, 0.912, 0.948, z - 0.012, z + 0.012)
     L = z1 - z0
     zc = (z0 + z1) / 2
     for x in (-0.55, 0.55):
         _pipe(p, 'uf_steel', 'z', (x, 0.915, zc), 0.020, L, n=8)
-    for x in (-1.22, 1.22):
+    for x in (-0.646, 0.646):
         _pipe(p, 'uf_dark', 'z', (x, 0.93, zc), 0.015, L, n=8)
     # a cable tray along the centre line
     _box(p, 'uf_dark', -0.10, 0.10, 0.905, 0.95, z0, z1)
@@ -365,135 +365,219 @@ def _emit(part, tmp, rotate):
     return n
 
 
-# ---------------------------------------------------------------- the motor car
-def _muc(p):
-    # --- traction container "Box-A": VVVF inverter + filter reactor in one box, lids on both sides
-    z0, z1 = -2.9, 1.9
-    _box(p, 'uf_body', -X, X, BOT, TOP, z0, z1, c=0.012)
-    _flange(p, -X, X, z0, z1)
-    for z in (-2.2, -0.9, 0.5):                         # stiffening ribs under the box (lowest point 0.328)
-        _box(p, 'uf_steel', -X + 0.1, X - 0.1, BOT - 0.012, BOT, z - 0.03, z + 0.03)
-    # right side (photo 16): big lid, two lids, narrow lid, a plain strip, then the grille end towards the cab
-    s, xf = -1, -X
-    _lid(p, s, xf, -2.85, -1.35, 0.40, 0.84, plates=2)
-    _lid(p, s, xf, -1.30, -0.55, 0.40, 0.84, plates=1)
-    _lid(p, s, xf, -0.50, 0.25, 0.40, 0.84)
-    _lid(p, s, xf, 0.30, 0.62, 0.40, 0.84)
-    _cable_box(p, s, xf - 0.045, xf, 0.50, 0.74, 0.76, 1.04, lids=1)
-    _grille(p, s, xf, 1.15, 1.85, 0.40, 0.84)
-    _bars(p, s, xf, (-1.325, -0.525, 0.275, 1.10), 0.40, 0.84)
-    _hangers(p, s, xf, z0, z1, (-2.75, -1.33, -0.52, 0.28, 1.1, 1.8))
-    # left side: lids, the cooling louvres in the middle
-    s, xf = 1, X
-    _lid(p, s, xf, -2.85, -1.65, 0.40, 0.84, plates=1)
-    _lid(p, s, xf, -1.58, -0.55, 0.40, 0.84, plates=1)
-    _louvre(p, s, xf, -0.40, 0.90, 0.40, 0.84, n=12)
-    _lid(p, s, xf, 1.00, 1.85, 0.40, 0.84)
-    _bars(p, s, xf, (-1.615, -0.475, 0.95), 0.40, 0.84)
-    _hangers(p, s, xf, z0, z1, (-2.75, -1.6, -0.5, 0.95, 1.8))
-    # the end towards the cab: two cable conduits into the HB box, and a pipe run beside them
-    for x in (-0.55, 0.55):
-        _pipe(p, 'uf_dark', 'z', (x, 0.76, 2.03), 0.028, 0.28, n=8)
-    _run(p, 'uf_steel', (-0.20, 0.915, 2.02), [('y', -0.30), ('x', -0.18)], 0.016)
-    _run(p, 'uf_steel', (0.20, 0.915, 2.02), [('y', -0.22), ('x', 0.18)], 0.016)
-    # --- high-speed circuit breaker box (right) and brake control unit (left)
-    _box(p, 'uf_body', -X, -0.03, 0.50, TOP, 2.15, 3.15, c=0.010)
-    _lid(p, -1, -X, 2.20, 2.65, 0.55, 0.85, levers=4)
-    _lid(p, -1, -X, 2.70, 3.10, 0.55, 0.85, levers=2, pockets=False)
-    _hangers(p, -1, -X, 2.15, 3.15, (2.25, 3.05))
-    _box(p, 'uf_body', 0.03, X, 0.48, TOP, 2.15, 3.55, c=0.010)
-    _lid(p, 1, X, 2.20, 3.00, 0.53, 0.85, plates=1)
-    _lid(p, 1, X, 3.05, 3.50, 0.53, 0.85)
-    _hangers(p, 1, X, 2.15, 3.55, (2.25, 3.45))
-    # HB's left face and BCU's right face, seen through the gaps from the other side
-    _lid(p, 1, -0.03, 2.25, 3.10, 0.55, 0.85, levers=2, pockets=False)
-    _lid(p, -1, 0.03, 2.25, 3.45, 0.53, 0.85, levers=2, pockets=False)
-    # --- main air reservoir across the car, just before the bogie, with its pipe to the BCU
-    _tank(p, (0.0, 0.62, 3.88), 0.21, 2.24, 'x', straps=(-0.33, 0.0, 0.33), n=16)
-    _run(p, 'uf_steel', (0.45, 0.66, 3.50), [('z', 0.12)], 0.016)
-    # --- the other end (towards the gangway): a junction box (right) and two air tanks (left)
-    _cable_box(p, -1, -X, -0.35, 0.52, TOP, -4.20, -3.20, lids=2)
-    _tank(p, (1.00, 0.58, -3.72), 0.15, 1.02, 'z', straps=(-0.28, 0.28))
-    _tank(p, (0.60, 0.58, -3.72), 0.15, 1.02, 'z', straps=(-0.28, 0.28))
-    _run(p, 'uf_steel', (0.80, 0.78, -3.2), [('z', 0.35), ('y', -0.12)], 0.013)       # air pipe from the tanks to the container
-    _run(p, 'uf_steel', (0.0, 0.915, -3.05), [('y', -0.25), ('x', 0.35)], 0.016)
-    # --- small items beyond the bogies: cab end z 7.7–8.2 (the skirt starts at 8.3), gangway end −8.2…−7.7
-    _cable_box(p, -1, -1.00, -0.50, 0.62, 0.86, 7.72, 8.12, lids=1)
-    _cable_box(p, 1, 0.55, 1.00, 0.62, 0.86, 7.78, 8.10, lids=1)
-    _cable_box(p, -1, -1.00, -0.50, 0.62, 0.86, -8.15, -7.75, lids=1)
-    _cable_box(p, 1, 0.55, 1.00, 0.62, 0.86, -8.12, -7.78, lids=1)
+# ---------------------------------------------------------------- 1st-series underfloor layout
+def _lead(p, path, r=0.017, mat='uf_dark'):
+    """Swept hose with both ends inside the fittings."""
+    from roof_n1000 import _Mesh, tube
+    tube(_Mesh(p), mat, path, r, seg=6, caps=(False, False))
 
 
-def underfloor_motor_car(part, cab_at_plus_z=True, with_frame=True):
+def _junctions(p):
+    # Both end plates carry junction boxes behind the couplers' hoses.
+    for z in (-7.97, 7.97):
+        for s in (-1, 1):
+            _cable_box(p, s, min(s*.55, s*.98), max(s*.55, s*.98), .655, TOP, z-.157, z+.157, lids=1)
+            _lead(p, [(s*.55,.76,z),(s*.46,.756,z),(s*.41,.77,z),(s*.37,.82,z),
+                      (s*.35,.88,z),(s*.35,.954,z)], .018)
+
+
+def _blade(p, z, bottom, w=.2):
+    """A narrow case whose cover wraps around the ends."""
+    a, b = z-w/2, z+w/2
+    _box(p, 'uf_body', .48, 1.214, bottom, TOP, a, b, c=.009)
+    _box(p, 'uf_lid', 1.21, 1.232, bottom+.015, TOP-.013, a+.003, b-.003, c=.004)
+    _hangers(p, 1, 1.214, a, b, (z,))
+    for y in (bottom+.083, TOP-.065):
+        _box(p, 'uf_steel', 1.112, 1.241, y-.014, y+.014, a-.009, b+.009)
+
+
+def _traction(p):
+    """Grilles at the same end of the box in the *train* frame, different
+    doors on the two sides. 1017 and 1024 for +x, close-up of 1009 for −x.
+    """
+    a, b, xf = -.787, 2.560, 1.219
+    _box(p, 'uf_body', -xf, xf, BOT, .825, a, b, c=.012)
+    _flange(p, -xf, xf, a, b)
+    for z in (-.262, 1.05, 2.35):
+        _box(p, 'uf_steel', -1.06, 1.06, BOT-.016, BOT-.002, z-.03, z+.03)
+        _box(p, 'uf_steel', -1.075, 1.075, .812, .958, z-.055, z+.055)
+    for s in (-1, 1):
+        x = s * xf
+        # Mesh over dark vanes. Short plinth, visible strip of light above the box.
+        _grille(p, s, x, -.776, -.279, .392, .816, pitch=.034, depth=.043, bar=.023)
+        _box(p, 'uf_lid', x, x+s*.044, .354, .392, -.776, -.279)
+        for z in (-.265, 1.048, 2.349):
+            _extrude(p, 'uf_steel', 'z', [(x,.798),(x-s*.118,.815),(x-s*.20,.951),(x,.951)], z-.023,z+.023)
+        for z in (-.750, -.326):
+            _box(p, 'uf_steel', x-.014, x+.014, .80, .959, z-.017,z+.017)
+        _bars(p, s, x, (-.261,1.05,2.345), .353, .81)
+        _lid(p, s, x, -.231, 1.020, .376, .790, plates=1 if s>0 else 2)
+        for z in (-.187, .975):
+            _lever(p, s, x+s*.013, z, .566, vertical=True)
+        if s > 0:
+            _lid(p, s, x, 1.08, 2.314, .376, .790, plates=2)
+            for z in (1.126, 2.268):
+                _lever(p, s, x+s*.013, z, .566, vertical=True)
+        else:
+            _lid(p, s, x, 1.08, 1.685, .376, .790, pockets=True, plates=1)
+            _lid(p, s, x, 1.701, 2.314, .376, .790, pockets=True)
+            _lid(p, s, x, 2.372, 2.527, .376, .790, levers=2)
+    # Service leads behind both ends, including the low loop on 1009.
+    for x in (-1.083, -.96, .585, .737):
+        _lead(p, [(x,.521,2.54),(x,.519,2.627),(x,.487,2.68),(x,.441,2.708),
+                  (x,.423,2.742),(x,.44,2.779),(x,.493,2.789),(x,.576,2.745),
+                  (x,.716,2.675),(x,.814,2.651),(x,.962,2.652)], .018)
+        _lead(p, [(x,.603,-.77),(x,.605,-.90),(x,.63,-.98),
+                  (x,.7,-1.025),(x,.83,-1.05),(x,.959,-1.05)], .022)
+    _lead(p, [(-1.22,.952,-.37),(-1.22,.87,-.37),(-1.237,.843,-.398),
+              (-1.245,.84,-.446),(-1.245,.84,-.734),(-1.23,.83,-.809),
+              (-1.17,.79,-.855),(-1.06,.785,-.855),(-1.06,.785,-.771)], .011, 'uf_steel')
+
+
+def _handle(p, x, z, y):
+    """Pull handle attached at both ends, with daylight behind the grip."""
+    _lead(p, [(x+.005,y-.064,z),(x-.023,y-.064,z),(x-.037,y-.051,z),
+              (x-.037,y+.051,z),(x-.023,y+.064,z),(x+.005,y+.064,z)], .012)
+
+
+def _compressor(p):
+    # SL-22 on the mountain side, with a hinged door and a bolted panel.
+    # Proportions and fittings from bg02, extent estimated from 1001b.
+    x, a, b = -1.221, -3.253, -1.804
+    _box(p, 'uf_light', x, -.137, .367, TOP, a, b, c=.012)
+    _flange(p, x, -.137, a, b)
+    _lid(p,-1,x,a+.021,-2.548,.396,.868,mat='uf_light',levers=0,pockets=False)
+    for z in (-3.145,-2.63):
+        _handle(p,x-.013,z,.652)
+    for z in (-3.08,-2.679):
+        _lever(p,-1,x-.013,z,.442)
+    _box(p,'uf_light',x-.012,x,.396,.868,-2.531,b-.017,c=.003)
+    for z in (-2.487,-2.18,-1.873):
+        for y in (.425,.852):
+            _extrude(p,'uf_steel','x',_ngon(z,y,.011,6),x-.018,x-.012)
+    for z in (-2.899,-2.173):
+        _plate(p,-1,x-.013,z,.654,w=.09,h=.069,dark=True)
+    # Air slots on the end, not on the access door.
+    for i in range(13):
+        y = .436 + i*.032
+        _extrude(p, 'uf_body', 'x', [(b,y+.009),(b,y+.014),(b+.018,y+.003),(b+.018,y-.002)],
+                 -1.15,-.626)
+    _hangers(p,-1,x,a,b,(-3.155,-1.907))
+    _cable_box(p,-1,-1.137,-.419,.428,TOP,-4.067,-3.562,lids=1)
+    _cable_box(p,-1,-1.107,-.358,.492,TOP,-1.601,-.997,lids=1)
+    for x in (-.712,-.815,-.921):
+        _lead(p, [(x,.72,-3.231),(x,.714,-3.309),(x,.684,-3.366),(x,.603,-3.422),
+                  (x,.56,-3.488),(x,.596,-3.55),(x,.635,-3.604)], .021)
+    _lead(p, [(-.55,.555,-1.857),(-.55,.555,-1.741),(-.55,.587,-1.702),
+              (-.55,.645,-1.676),(-.55,.923,-1.676)], .019, 'uf_steel')
+    _pipe(p, 'uf_hw', 'y', (-.55,.745,-1.676), .032, .074)
+
+
+
+def _muc(p, trailing):
+    _traction(p)
+    _compressor(p)
+    # Seven cases at the stations measured on 1017 and 1024.
+    _blade(p, 4.203, .367)
+    _cable_box(p, 1, .253, 1.231,.402, TOP, 3.44,4.010,lids=1)
+    _cable_box(p, 1, .492, 1.184,.504, TOP, 2.823,3.239,lids=1)
+    _blade(p, -1.442,.354,.232)
+    _cable_box(p, 1, .242,1.256,.393, TOP, -2.499,-1.728,lids=1)
+    _box(p, 'uf_body', .285,1.219,.356,TOP,-3.362,-2.684,c=.011)
+    _lid(p, 1, 1.219,-3.323,-2.723,.404,.845,levers=4)
+    _hangers(p, 1, 1.219,-3.362,-2.684,(-3.27,-2.78))
+    if not trailing:
+        # Pressed vents across the lid of the forward cabinet.
+        for i in range(7):
+            z = -3.195 + i*.057
+            _box(p,'uf_dark',1.231,1.237,.558,.696,z-.014,z+.014)
+            _box(p,'uf_lid',1.231,1.249,.686,.704,z-.023,z+.023)
+    _cable_box(p, 1, .185,1.219,.354,TOP,-4.180,-3.548,lids=1)
+    _cable_box(p, -1, -1.19,-.047,.492,TOP,2.867,3.39,lids=1)
+    for x in (-.926,-.435):
+        _tank(p, (x,.656,3.843), .184,.756,'z',straps=(-.24,.24),n=12)
+        _lead(p, [(x,.675,3.29),(x,.678,3.395),(x,.656,3.439),(x,.656,3.536)], .014,'uf_steel')
+        _lead(p, [(x,.809,3.847),(x,.863,3.847),(.5*x-.275,.896,3.847),
+                  (-.55,.916,3.847)],.013,'uf_steel')
+    _tank(p, (.188,.734,-1.064), .145,.703,'x',n=12)
+    _lead(p, [(.292,.698,-1.057),(.306,.660,-1.169),(.324,.645,-1.231),
+              (.339,.643,-1.298),(.339,.643,-1.767)], .014,'uf_steel')
+
+
+def underfloor_motor_car(part, cab_at_plus_z=True, with_frame=True, *, trailing=False):
     tmp = K.Part('uf_tmp')
-    _muc(tmp)
+    _muc(tmp, trailing)
+    n = _emit(part, tmp, (not cab_at_plus_z) != trailing)
+    ends = K.Part('uf_ends')
+    _junctions(ends)
     if with_frame:
-        _frame(tmp, -8.3, 8.2)
-    return _emit(part, tmp, not cab_at_plus_z)
+        _frame(ends, -8.3, 8.2)
+    return n + _emit(part, ends, not cab_at_plus_z)
 
 
 # ---------------------------------------------------------------- the pantograph trailer
 def _tpu(p):
-    # --- SIV (75 kVA, photo 07) on the right: plain lid, two mesh grilles, lid with plates
-    z0, z1 = -4.25, -0.85
-    _box(p, 'uf_body', -X, -0.03, BOT, TOP, z0, z1, c=0.012)
-    _flange(p, -X, -0.03, z0, z1)
-    for z in (-3.6, -2.2, -1.3):
-        _box(p, 'uf_steel', -X + 0.1, -0.1, BOT - 0.012, BOT, z - 0.03, z + 0.03)
-    s, xf = -1, -X
-    _lid(p, s, xf, -4.20, -3.50, 0.40, 0.84, mat='uf_body', levers=2, pockets=False)
-    _grille(p, s, xf, -3.45, -2.65, 0.42, 0.86, divider=True)
-    _grille(p, s, xf, -2.60, -1.80, 0.42, 0.86, divider=True)
-    _lid(p, s, xf, -1.75, -0.90, 0.40, 0.84, plates=3, pockets=False)
-    _bars(p, s, xf, (-3.475, -2.625, -1.775), 0.40, 0.86)
-    _hangers(p, s, xf, z0, z1, (-4.1, -3.47, -2.62, -1.78, -0.95))
-    # SIV's left face (seen from the left side through the gap): two lids
-    _lid(p, 1, -0.03, -1.55, -0.95, 0.42, 0.84, levers=2, pockets=False)
-    _lid(p, 1, -0.03, -4.20, -3.85, 0.42, 0.84, levers=2, pockets=False)
-    # --- CP (photo 05) on the left: light grey, four lids on two rows
-    z0, z1 = -4.20, -2.15
-    _box(p, 'uf_light', 0.03, X, 0.36, TOP, z0, z1, c=0.012)
-    _flange(p, 0.03, X, z0, z1, mat='uf_steel')
-    s, xf = 1, X
-    _lid(p, s, xf, -4.15, -3.35, 0.42, 0.84, mat='uf_light', plates=0, pockets=False, levers=4)           # left lid
-    _lid(p, s, xf, -3.30, -2.20, 0.64, 0.84, mat='uf_light', levers=4, pockets=False, plates=1)           # upper middle (label)
-    _lid(p, s, xf, -3.30, -2.75, 0.42, 0.60, mat='uf_light', levers=2, pockets=False)                    # lower middle ×2
-    _lid(p, s, xf, -2.70, -2.20, 0.42, 0.60, mat='uf_light', levers=2, pockets=False)
-    _hangers(p, s, xf, z0, z1, (-4.1, -3.33, -2.7, -2.25))
-    _run(p, 'uf_steel', (X - 0.05, 0.86, -4.18), [('y', 0.0), ('z', -0.18)], 0.02)           # the air pipe on the CP's top (photo 05)
-    # --- BCU on the left
-    _box(p, 'uf_body', 0.03, X, 0.48, TOP, -1.95, -0.55, c=0.010)
-    _lid(p, 1, X, -1.90, -1.15, 0.53, 0.85, plates=1)
-    _lid(p, 1, X, -1.10, -0.60, 0.53, 0.85)
-    _hangers(p, 1, X, -1.95, -0.55, (-1.85, -0.65))
-    # --- battery box on the right (lids on both sides)
-    _box(p, 'uf_light', -X, -0.03, 0.44, TOP, -0.60, 0.60, c=0.010)
-    _lid(p, -1, -X, -0.55, -0.02, 0.49, 0.85, mat='uf_light', levers=2, pockets=False)
-    _lid(p, -1, -X, 0.02, 0.55, 0.49, 0.85, mat='uf_light', levers=2, pockets=False)
-    _lid(p, 1, -0.03, -0.55, 0.55, 0.49, 0.85, mat='uf_light', levers=4, pockets=False)
-    _hangers(p, -1, -X, -0.60, 0.60, (-0.5, 0.5))
-    # --- air tanks along the car: right one tank, left two
-    _tank(p, (-1.02, 0.58, 1.65), 0.18, 1.55, 'z', straps=(-0.28, 0.28))
-    _tank(p, (1.00, 0.58, 0.95), 0.18, 1.5, 'z', straps=(-0.28, 0.28))
-    _tank(p, (1.00, 0.58, 2.65), 0.18, 1.5, 'z', straps=(-0.28, 0.28))
-    _run(p, 'uf_steel', (0.85, 0.58, 1.70), [('y', 0.2)], 0.014)                      # connecting pipe of the two left tanks
-    _run(p, 'uf_steel', (0.55, 0.915, 1.7), [('y', -0.18), ('x', 0.30)], 0.016)
-    _run(p, 'uf_steel', (-0.55, 0.915, 0.8), [('y', -0.22), ('x', -0.40)], 0.016)
-    # --- filter / cable boxes near the bogies
-    _cable_box(p, -1, -X, -0.30, 0.52, TOP, 2.85, 3.85, lids=2)
-    _cable_box(p, 1, 0.25, X, 0.58, TOP, 3.70, 4.20, lids=1)
-    # --- small items beyond the bogies
-    _cable_box(p, -1, -1.00, -0.50, 0.62, 0.86, 7.75, 8.15, lids=1)
-    _cable_box(p, 1, 0.55, 1.00, 0.62, 0.86, 7.78, 8.10, lids=1)
-    _cable_box(p, -1, -1.00, -0.50, 0.62, 0.86, -8.15, -7.75, lids=1)
-    _cable_box(p, 1, 0.55, 1.00, 0.62, 0.86, -8.12, -7.78, lids=1)
+    # Mountain side. NC-EAT150A with two heat exchanger screens, based
+    # on the older close-up. The refitted 1002 gives approximate stations.
+    x = -1.218
+    _box(p,'uf_body',x,-.055,.376,TOP,-.247,2.654,c=.012)
+    _box(p,'uf_steel',x-.012,-.04,.365,.392,-.257,2.662,c=.005)
+    _box(p,'uf_light',x-.016,x,.403,.88,-.236,.322,c=.006)
+    for z in (-.211,.296):
+        for y in (.451,.562,.685,.818):
+            _extrude(p,'uf_steel','x',_ngon(z,y,.012,6),x-.022,x-.016)
+    for a in (.373,1.087):
+        _grille(p,-1,x,a,a+.678,.482,.870,pitch=.032,divider=True,bar=.024)
+    for z in (.381,1.066,1.76):
+        _box(p,'uf_steel',x-.008,-.17,.38,.487,z-.010,z+.010)
+    _lid(p,-1,x,1.813,2.624,.401,.878,plates=3,pockets=False)
+    for z in (1.943,2.503):
+        _handle(p,x-.013,z,.638)
+    _bars(p,-1,x,(.350,1.788),.422,.86)
+    _hangers(p,-1,x,-.247,2.654,(-.179,.359,1.067,1.789,2.557))
+    _box(p,'uf_body',-1.166,-.109,.422,TOP,-1.831,-.355,c=.009)
+    _lid(p,-1,-1.166,-1.798,-.387,.456,.86,pockets=False,plates=1)
+    _hangers(p,-1,-1.166,-1.83,-.355,(-1.699,-.481))
+    # Battery cases visible from the sea side of 1018.
+    x = 1.238
+    _box(p,'uf_light',.078,x,.355,TOP,-.848,1.234,c=.010)
+    _flange(p,.083,x,-.848,1.234)
+    _hangers(p,1,x,-.848,1.234,(-.807,-.247,.478,1.152))
+    for z in (-.247,.478):
+        _box(p,'uf_steel',x-.022,x+.012,.368,.885,z-.010,z+.010)
+        for y in (.481,.781):
+            _lever(p,1,x+.012,z,y)
+    for a,b in ((-.823,-.268),(-.225,.457)):
+        _lid(p,1,x,a,b,.402,.853,mat='uf_light',levers=0,pockets=False)
+    _lid(p,1,x,.509,1.201,.415,.856,mat='uf_light',plates=1,pockets=True)
+    _cable_box(p,1,.192,1.223,.398,TOP,1.326,1.897,lids=1,mat='uf_light',lidmat='uf_light')
+    _cable_box(p,1,.246,1.228,.367,TOP,2.067,2.761,lids=1)
+    _blade(p,4.003,.429)
+    _blade(p,-2.152,.377,.262)
+    _cable_box(p,1,.166,1.246,.366,TOP,-3.409,-2.761,lids=1)
+    _cable_box(p,1,.282,1.112,.451,TOP,-4.072,-3.563,lids=1)
+    # Air reservoirs and stowage at both ends. Supply lines to the cabinets.
+    for s in (-1,1):
+        _cable_box(p,-1,-1.216,-.759,.411,TOP,s*3.755-.119,s*3.755+.119,lids=1)
+        _cable_box(p,-1,-1.15,-.81,.480,TOP,s*3.218-.173,s*3.218+.173,lids=1)
+        _tank(p,(-.411,.675,s*3.434),.164,1.165,'z',n=12)
+        _lead(p,[(-.41,.685,s*2.951),(-.41,.703,s*2.803),(-.453,.734,s*2.767),
+                 (-.528,.776,s*2.753),(-.55,.828,s*2.754),(-.55,.918,s*2.754)],.017,'uf_steel')
+    _tank(p,(.518,.726,-1.405),.137,.986,'z',n=12)
+    _lead(p,[(.546,.74,-1.81),(.546,.747,-1.944),(.55,.778,-1.968),(.55,.91,-1.981)],.014,'uf_steel')
+    _tank(p,(.634,.769,3.312),.113,1.026,'z',n=12)
+    for x in (.856,1.044):
+        for a,b in ((1.226,1.34),(1.878,2.092),(-2.036,-2.822),(-3.388,-3.628),(2.749,3.923)):
+            _lead(p,[(x,.738,a),(x,.721,.75*a+.25*b),(x,.71,.5*(a+b)),
+                     (x,.721,.25*a+.75*b),(x,.739,b)],.018)
 
 
 def underfloor_trailer_pantograph(part, with_frame=True):
     tmp = K.Part('uf_tmp')
     _tpu(tmp)
+    _junctions(tmp)
     if with_frame:
-        _frame(tmp, -8.3, 8.2)
+        _frame(tmp, -8.3, 8.3)
     return _emit(part, tmp, False)
 
 

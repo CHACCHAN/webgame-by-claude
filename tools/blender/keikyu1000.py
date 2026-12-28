@@ -72,7 +72,7 @@ def share_cab_finishes(gear):
     on the train, with the trailer's independent palette untouched.
     """
     same = {'cp_rubber': 'bg_rubber', 'uf_dark': 'bg_rubber', 'cp_dark': 'bg_rubber',
-            'uf_steel': 'bg_dark', 'uf_body': 'cp_grime', 'uf_lid': 'cp_grime', 'rf_dark': 'bg_rubber'}
+            'uf_light': 'bg_frame', 'uf_steel': 'bg_dark', 'uf_body': 'cp_grime', 'uf_lid': 'cp_grime', 'rf_dark': 'bg_rubber'}
     names = [same.get(key, key) for key in gear.slots]
     gear.slots = list(dict.fromkeys(names))
     indices = [gear.slots.index(key) for key in names]
@@ -110,7 +110,7 @@ def build_car(m, boxes, name, kind, z_offset, flip, number):
     count['roof'] = tris(gear) - n
     n = tris(gear)
     if cab:
-        UF.underfloor_motor_car(gear)
+        UF.underfloor_motor_car(gear, trailing=flip)
     else:
         UF.underfloor_trailer_pantograph(gear)
     count['underfloor'] = tris(gear) - n
