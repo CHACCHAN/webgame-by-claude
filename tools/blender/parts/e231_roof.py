@@ -601,10 +601,12 @@ def roof_details(part, z0, z1, pitch=.076, gaps=None, end_boxes=(), pads=(), nar
     return mm.tris
 
 
-def roof_set(part, cab, variant, end, cab_join, panto, flip=False):
+def roof_set(part, cab, variant, end, cab_join, panto, flip=False, collector=None):
     """Positions in the local frame of each car, before turning car2.
     Different compressor ends, cases and antenna counts are visible even
     in the line scans. Gear out of sight is not inferred from train length.
+    An optional collector builds both the arm and its deck fittings and
+    returns their triangle count, using the same local z and knee sign.
     """
     def case(cab_z, motor_z):
         return [(cab_z, -1)] if cab else [(motor_z, 1)]
@@ -674,8 +676,11 @@ def roof_set(part, cab, variant, end, cab_join, panto, flip=False):
             pads = [flare_pos, *aerials]
     else:
         z, knee = panto
-        n += pantograph(part, z, knee=knee)
-        n += pantograph_gear(part, z, knee=knee)
+        if collector is None:
+            n += pantograph(part, z, knee=knee)
+            n += pantograph_gear(part, z, knee=knee)
+        else:
+            n += collector(part, z, knee=knee)
         gaps.append((-end if hood == COOL.AU720 else z-1.02, z+1.09))
         if e233:
             gaps.append((-3.70, -3.12))
