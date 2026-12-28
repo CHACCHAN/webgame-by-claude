@@ -67,10 +67,10 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 20:36 UTC 更新、作業中）
-- **いま／次の一手**: astra/shinjuku 71c3104b。実機WGで中16枚同視点、矢印から台座が外れ緑の側板と補剛が見える。次に青梅街道の歩道で既設柱と地形の隙間を測り、omeWalkと試験に着手。南北の漏れ、壁面掲示・照明と白線の重なり、南端の線路を順に検証。
+### Astra の欄（12-28 20:40 UTC 更新、作業中）
+- **いま／次の一手**: astra/shinjuku 71c3104b。両区画と地面・橋を実測、既設柱7本が北側の連続した壁と重なる。次に試験を先行して omePlan で車と人に同じ側壁と中央の隔壁を渡し、桁端を納めて実機を見る。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
-- **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/city/{structures,ome*,signs,bridges,build,banks}の鉄道149・歩道、同試験、frontend/{tools/city*,public/textures/city/boards*}・docs。西口・南口・大型映像は分担。車両はe235-face, e233-face, tobu-face, l0-nose保留。mainは引継書のみ、未統合・未公開。
+- **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/city/{structures,ome*,signs,bridges,build,banks,people/ground}の鉄道149・歩道、同試験、frontend/{tools/city*,public/textures/city/boards*}・docs。西口・南口・大型映像は分担。e235-face,e233-face,tobu-face,l0-nose保留。mainは引継書のみ、未統合・未公開。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
 - **Astra・新宿西口** 20:34 UTC astra/shinjuku-west fc84c869｜frontend/src/game/city/{west*,build}、専用試験・tools/city/west*、docs/{realism,visuals/city,PROGRESS}。西口WG45枚の旧新は同じカメラ、写真の縁RMS10.95／12.02px。次は周辺試験とGL2同視点、図と資料、繭＋ドームの写真照合。 保留JR顔09a49f22、46件・型・ビルド済、新75枚・実機は次、照明案はjr-face/README。
 - **Astra・新宿映像** 20:37 UTC astra/shinjuku-signs (491a1d0eから) 東口と西武新宿駅前の大型画面。frontend/src/game/city/{landmarks,Visions,visionScreen*}・試験(cityLandmarks/Planes/VisionScreens)・撮影ツール・docs/{realism,visuals/city,PROGRESS}。5cea1a54。WebGPU実写照合を含む夜と朝34組、RMS 0.75〜2.60px、22試験とbuild済。WebGL 2の同34視点、比較ページと図を再検査。その後、枝先からastra/shinjuku-guardwestで大ガード西側へ。 保留 astra/tobu-early-face 078efe3a（実機810枚、46件、GPU4回、tobu-early-face/.devcontainer/data/review/review.html）。Opusへ灯具変更案は同枝PROGRESS末尾。台車・屋根高・側灯は未着手。
