@@ -72,7 +72,7 @@ docker compose ps -a
 - **押さえているもの** : .claude/worktrees/keikyu-face。tools/blender/{keikyu1000*,parts/*n1000*,fitdata/keikyu/}、frontend/public/models/trains/keikyu1000.glb、各枝のdocs/PROGRESS.mdと確認シート。mainは引継書のみ。fit-tools・r-trafficは触らない。未統合・未公開。
 - **Astra・JR顔** 14:24 UTC astra/jr-face 7afa63de。専用Blender 5.2.3と比較先7編成のViteビルド確認（OOM増分0）。E231（0/800/近郊）・209の本体・部品・テクスチャ・配信GLBとfitdata/jr-face、確認シート、枝のPROGRESS。次は写真の出典記録、旧前面7編成の試写とカメラ推定。
 - **Astra・東武旧型顔** 14:26 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。e07b85c0。専用依存・旧Vite成功、旧版と屋根改修前の圧縮GLB確認。写真7枚の出典原寸確認。次は30000の照合点計測と解、遅延取得した50000各派生も同条件で。50090のみ先頭20.13、50000・50090は幅2.8（東武公式）。
-- **Astra・昆虫** 14:26 UTC astra/roach 51d958ba。tools/blender/creatures/（撮影と台帳）、frontend/public/models/roach/、確認シートと枝のdocs/PROGRESS.md。旧3efc3496配信ビルド、CC0三枚取得済み。次は旧版を同一カメラでBlender撮影し実写と寸法を比較。
+- **Astra・昆虫** 14:29 UTC astra/roach 51d958ba。tools/blender/creatures/、frontend/public/models/roach/、確認シートと枝のdocs/PROGRESS.md。旧版で四角の棘・節なし触角・前胸後縁の太い黒帯を実見。固定14視点を撮影中。次は足の棘と爪、脚の節境と付け根を実写に合わせ、配信検査を加える。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
 - **旧PC環境**: prepare=0、db/api/web healthy、直接・プロキシ・タイトル・DB確認。Blender 5.2.3。WSL 7895 MiBで共通1枠、WebGL 2 SwiftShader。実GPU未確認。東武最高の4編成は1920×1080、影4096、ピーク2943 MiB、空き最小1750 MiB、OOM増分0。
 - **東武** astra/tobu-roofs（ccfc99f6）。tools/blender/の東武屋根一式・fitdata/{tobu,roofs}、frontend/public/models/trains/tobu*.glb。4形式7編成21両の最終形0c15d913で実機中画質新旧28組・最高16枚・走行48枚。比較は同枝docs/visuals/trains/09-tobu-roofs.jpg。両社ともオーナーの画像確認前。取り込みと版はOpus。
