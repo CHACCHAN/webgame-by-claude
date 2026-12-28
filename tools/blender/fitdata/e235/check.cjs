@@ -140,6 +140,36 @@ function doors(car, motor) {
   assert(rise>.0045 && rise<.009);
 }
 
+// Compare the highest point of each mounting to the underside of
+// the car in the packed file. Swap the x and y axes for the side probe.
+function mounts(car, motor, rapid) {
+  const heights = mat => {
+    const turn = ({x,y,z})=>new Vector3(y,x,z);
+    const faces = car.faces.filter(f=>f.mat===mat && Math.min(f.p.y,f.q.y,f.r.y)<1.04);
+    return probe(faces.map(f=>({p:turn(f.p),q:turn(f.q),r:turn(f.r)})),
+                 'x',1,-8.55,8.55,-1.28,1.28);
+  };
+  const support = heights('e_frame'), underside = heights('e_under');
+  const gaps = [];
+  for (const end of [-1,1]) {
+    const points = [[0,0]];
+    for (const sign of [-1,1]) {
+      points.push([sign*.93,0],[sign*.995,-sign*.535]);
+      if (end>0 && !motor) points.push([sign*.981,sign*1.452]);
+      if (rapid) points.push([sign*1.17,-.716]);
+    }
+    for (const [x,u] of points) {
+      const z = end*(6.9+u);
+      const low = support(z,x).depth, high = underside(z,x).depth;
+      assert(Math.abs(high-1.02)<.002);
+      const d = (high-low)*1000;
+      assert(d<0 && d>-4, 'truck mount gap '+[end,x,z,high,low,d]);
+      gaps.push(d);
+    }
+  }
+  console.log('mounted',gaps.length,'min/max gap mm',Math.min(...gaps),Math.max(...gaps));
+}
+
 const GLASS = 'e_cab_glass';
 const normal = f => Triangle.getNormal(f.p, f.q, f.r, new Vector3());
 const min = a => a.reduce((x, y) => Math.min(x,y), Infinity);
@@ -276,6 +306,7 @@ async function compare(a, b, out, contours) {
       assert(Math.abs(height-before.cars[i].height) < .002);
       assert(Math.abs(tip-before.cars[i].tip) < .002);
       doors(car, i === 1);
+      mounts(car,i===1,file==='e235-sobu.glb');
       if (i === 1) continue;
       const electric = file === 'e235-sobu.glb' && i === 2;
       points[file+'/'+i] = cab(car, electric);

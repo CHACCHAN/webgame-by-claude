@@ -7,8 +7,40 @@ import math
 from pathlib import Path
 import sys
 
+import cv2
 import numpy as np
 from PIL import Image
+
+
+def beyond_seal(frame, image):
+    # The rounded metal opening has two segments per corner. Test
+    # pixels within 25 cm of each pane centre over the full glass height,
+    # leaving one pixel for AA and image compression.
+    world = np.array(frame['cars'][0]).reshape(4,4).T
+    camera = np.array(frame['camera']).reshape(4,4).T
+    lens = np.array(frame['projection']).reshape(4,4).T
+    mapping = lens @ np.linalg.inv(camera) @ world
+    w,h = image.size
+    light = (np.asarray(image.convert('L'))>=90).astype(np.uint8)
+    def pixel(z,y):
+        p = mapping @ [-1.44,y,z,1.]
+        return p[:2]/p[3]*[w/2,-h/2]+[w/2,h/2]
+    counts = []
+    for z in (2.47-.325,2.47+.325):
+        pts = []
+        for s,t,first in ((1,1,0),(-1,1,90),(-1,-1,180),(1,-1,270)):
+            for a in np.deg2rad([first,first+45,first+90]):
+                pts.append(pixel(z+s*.155+.040*np.cos(a),2.395+t*.415+.040*np.sin(a)))
+        box = np.array([pixel(z+d,y) for d in (-.25,.25) for y in (1.89,2.90)])
+        x0,y0 = np.floor(box.min(axis=0)).astype(int)
+        x1,y1 = np.ceil(box.max(axis=0)).astype(int)
+        assert 0<x0<x1<w and 0<y0<y1<h
+        bright = light[y0:y1,x0:x1]
+        outline = np.round(np.array(pts)-[x0,y0]).astype(np.int32)
+        mask = cv2.fillConvexPoly(np.zeros_like(bright),outline,1)
+        mask = cv2.dilate(mask,np.ones((3,3),np.uint8))
+        counts.append(int(bright[mask==0].sum()))
+    return counts
 
 
 def seals(frame, image):

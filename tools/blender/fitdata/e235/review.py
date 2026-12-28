@@ -16,7 +16,7 @@ ROOT = TOOLS.parents[3]
 sys.path.insert(0, str(TOOLS))
 sys.dont_write_bytecode = True
 from clicks import CROP, STRIP
-from doors import seals
+from doors import beyond_seal, seals
 
 FONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc'
 RESAMPLE = Image.Resampling.LANCZOS
@@ -92,9 +92,10 @@ def verify(root):
                     assert share > .01, file
                     with Image.open(file) as door:
                         bars, glass = seals(p, door)
-                    print(folder, route, 'bright at seals', bars, 'lit panes', glass)
+                        leaks = beyond_seal(p,door)
+                    print(folder, route, 'bright at seals', bars, 'lit panes', glass, 'outside', leaks)
                     if folder != 'game-before':
-                        assert not any(bars), (file,bars)
+                        assert not any(bars+leaks), (file,bars,leaks)
                 night = name.startswith('night-')
                 assert p['tod'] == ('night' if night else 'dawn'), file
                 assert p['lights'] == {
