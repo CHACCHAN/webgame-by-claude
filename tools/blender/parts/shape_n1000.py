@@ -3,8 +3,8 @@
 Use the photographs identified in fitdata/keikyu, especially k05–k08.
 The model fixes the belt and lamp heights from the common camera solve,
 the vertical joints, glazing and the skirt from separate measurements.
-The inferred crown wanders with the horizon. Keep the existing roof arc
-(it also fits the equipment) and adjust the reveal at the top instead.
+Use Keikyu's published roof height for the aluminium batch. The
+apparent crown in the photographs also depends on camera elevation.
 """
 import math
 
@@ -14,9 +14,11 @@ LEAF = -.479
 HINGE = -1.286
 BASE = .961
 GLASS = .013
-LAMP = (1.100, 3.201, .050)
+ROOF = 3.645
+COVER_RADIUS = .076
+LAMP = (1.100, 3.201, .174, .121)
 MARKER = (1.028, 1.353)
-TAIL = (.833, 1.355)
+TAIL = (.833, 1.354)
 OVAL = (.907, 1.354, .451, .178)
 TOP = .952
 PILOT = .208
@@ -106,13 +108,13 @@ def vents():
 
     def pair(cx, y, side, inner):
         a = (.032, .117, 2.5) if inner else (.111, .139, 2.45)
-        return cx + .45*y + side*radius(y, *a), 1.873+y
+        return cx + .40*y + side*radius(y, *a), 1.873+y
 
     for cy in (.117, .0385, -.0385, -.115):
         h = .022 if cy > -.08 else .024
         a, b = cy-h, cy+h
         yield [(x+.45*y, 1.873+y) for x, y in ((.230, a), (.302, a), (.302, b), (.230, b))]
-        for cx in (.505, .778, 1.051):
+        for cx in (.501, .765, 1.0295):
             if abs(cy) < .08:
                 for s in (-1, 1):
                     yield [pair(cx, t, s, inner) for inner, row in

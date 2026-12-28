@@ -39,7 +39,7 @@ class Cab:
 
     def place(self):
         a, p = self.nearest, self.pts
-        p['crown'] = a('red', *S.at(0., 3.62, -.158))
+        p['crown'] = a('red', *S.at(0., S.ROOF, -.158))
         p['brow'] = a('under', *S.at(0., 3.531))
         p['edge'] = a('letter', *S.at(0., 3.466, .004))
         p['leafTop'] = self.strip('letter', S.LEAF, 3.514, .012, .004)
@@ -61,10 +61,10 @@ class Cab:
         # First digit's left tips and the highest and lowest point
         # on the final 0 (the cover itself has no texture).
         for k, dy in [('oneTip', .139), ('oneBase', -.139), ('endTop', .139), ('endBase', -.139)]:
-            x = (.230 if k.startswith('one') else 1.051)+.45*dy
+            x = .230+.45*dy if k.startswith('one') else 1.0295+.40*dy
             p[k] = a('face', *S.at(x, 1.873+dy, .025))
         for i, k in [(-1, 'R'), (1, 'L')]:
-            p['bandBase'+k] = a('face', *S.at(i*1.320, S.FOOT, .025))
+            p['bandBase'+k] = a('face', *S.at(i*(1.372-S.COVER_RADIUS), S.FOOT, .025))
             p['outside'+k] = np.mean([a('red', *S.at(i*1.1325, 1.354+t, .004)) for t in (-.008, .008)], axis=0)
             p['marker'+k] = self.box('sidelamp', i*S.MARKER[0], 1.354, .04, .07)
             p['red'+k] = self.box('tail', i*S.TAIL[0], 1.354, .03, .06)
@@ -84,7 +84,7 @@ class Cab:
             p['mouthBase'+k] = np.array([tangent[0], y, tangent[2]-(.452-y)*slope])
             p['bottom'+k] = skirt(.433, S.PILOT)
             p['fold'+k] = skirt(1.054, S.PILOT)
-            p['slash'+k] = skirt(1.25, S.skirt_floor(1.25))
+            p['slash'+k] = skirt(1.243, S.skirt_floor(1.243))
             p['latch'+k] = self.box('sill', i*1.139, .836, .045, .026, 8.39)
             p['bolt'+k] = self.box('sill', i*1.139, .386, .045, .026, 8.39)
             p['vent'+k] = self.box('cp_steel', i*.5104, .848, .063, .102, 8.642)

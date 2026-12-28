@@ -30,7 +30,7 @@ HW = 1.415              # half the body width
 BOTTOM = S.BASE          # lower edge of the body side
 EAVE = 3.12             # top of the vertical side, start of the shoulder
 SHOULDER = 0.45         # shoulder radius (head-on outline of photo 02)
-ROOF = 3.62             # roof at the centre line
+ROOF = S.ROOF           # aluminium, Keikyu's published dimension (see fitdata/keikyu)
 GUTTER = 3.30           # red below, grey roof above (on the sides)
 END = 8.75              # gangway ends
 SILL = 1.14             # door sill
@@ -664,7 +664,7 @@ SIGNS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Front rolls behind the glass. Keep the old display keys for the atlas.
 LEDS = S.SIGNS
-HEADLAMP = S.LAMP
+HEADLAMP = S.LAMP  # centre and dimensions of the rectangular pre-refit reflector
 NUMBER_SHIFT = -.069
 
 

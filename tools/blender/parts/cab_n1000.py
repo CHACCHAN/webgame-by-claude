@@ -127,7 +127,9 @@ class Cab:
         def section(p):
             x, y, nx, ny = p
             h = S.nose_edge(y) if y <= B.EAVE else x
-            a = .043 if y <= B.EAVE else .043 + .046*ny
+            # The additional height of the aluminium car forms a red lip
+            # above the measured brow. It thins towards the roof corners.
+            a = .043 + ny*(.046 + .025*max(0., 1-(x/1.04)**2))
             u = math.copysign(h, x) if y <= B.EAVE else x - nx*a
             v = y - ny*a
             reach = .211-.053*ny
@@ -231,19 +233,20 @@ class Cab:
         for side in (-1, 1):
             x0, x1 = sorted((side*1.253, side*1.372))
             self.rectangle(x0, x1, S.FOOT, S.SILL, .0, 'red', 4)
+        r = S.COVER_RADIUS
         for x0, x1 in ((-1.372, S.LEAF-.004), (S.LEAF+.004, 1.372)):
-            plate = rect((x0+x1)/2, (S.FOOT+S.SILL)/2, x1-x0, S.SILL-S.FOOT, .052, 5,
+            plate = rect((x0+x1)/2, (S.FOOT+S.SILL)/2, x1-x0, S.SILL-S.FOOT, r, 6,
                          math.ceil((x1-x0)/.054), 4)
             # Only the two outer bottom corners are round.
             for i, (x, y) in enumerate(plate):
-                if not (abs(x) > 1.31 and y < 1.72):
-                    if x < x0+.05201:
+                if not (abs(x) > 1.372-r-.00001 and y < S.FOOT+r+.00001):
+                    if x < x0+r+.00001:
                         x = x0
-                    if x > x1-.05201:
+                    if x > x1-r-.00001:
                         x = x1
-                    if y < S.FOOT+.05201:
+                    if y < S.FOOT+r+.00001:
                         y = S.FOOT
-                    if y > S.SILL-.05201:
+                    if y > S.SILL-r-.00001:
                         y = S.SILL
                     plate[i] = (x, y)
             plate = list(dict.fromkeys((round(x, 7), round(y, 7)) for x, y in plate))
@@ -253,8 +256,8 @@ class Cab:
             for outline in slots:
                 self.rim(outline, .025, .011, 'frame', True)
             # Recessed return below the lower edge.
-            x0 = max(x0, -1.315)
-            x1 = min(x1, 1.315)
+            x0 = max(x0, -1.372+r)
+            x1 = min(x1, 1.372-r)
             row = [at(x, S.FOOT, .011) for x in steps(x0, x1, 28)]
             self.strip(row, [at(x, S.FOOT, 0.) for x, *_ in row], 'frame', DOWN, False)
         # The extra stroke on the upper left of the 1 is paint.
@@ -368,26 +371,35 @@ class Cab:
             self.rim(rim, -.061, -.195, 'frame')
             self.shell(rim, 'under', -.062, spacing=.08)
             self.rectangle(x0, x0+w, y0, y0+h, -.053, 'led', 9, uv)
-        cx, y, r = S.LAMP
+        cx, y, w, h = S.LAMP
         for side in (-1, 1):
             x = cx*side
-            # A rectangular case, reflector bowl, retaining rings,
-            # bright centre and domed lamp face behind the windshield.
-            a = rect(x, y, .21, .144, .020, 4, 4)
+            # The lit rectangle on k06 and k07 is the original reflector.
+            # The small round unit on k00 belongs to a later refit.
+            a = rect(x, y, .220, .154, .021, 4, 4)
             self.rim(a, -.055, -.187, 'frame')
             self.face(a, 'hinge', -.056)
-            for dx in (-.086, .086):
-                self.optic(x+dx, y, .007, .007, 'sill', -.055, .004, 8)
-            def ring(radius, d):
-                return [(x+radius*math.cos(t), y+radius*math.sin(t), d)
-                        for t in steps(0, math.tau, 20)[:-1]]
-            row = ring(.066, -.058)
-            for radius, d, mat in ((.063, -.047, 'frame'), (.058, -.042, 'sill'),
-                                   (.051, -.042, 'chrome'), (.046, -.050, 'chrome')):
-                rim = ring(radius, d)
+            for dx in (-.102, .102):
+                self.optic(x+dx, y, .0045, .0045, 'sill', -.055, .004, 8)
+
+            def ring(add, lift):
+                return [(u, v, lift) for u, v in rect(x, y, w+2*add, h+2*add, .022+add, 5, 4, 3)]
+
+            row = ring(.012, -.055)
+            for margin, d, mat in ((.009, -.046, 'frame'), (.005, -.042, 'sill'),
+                                   (0., -.040, 'chrome'), (-.004, -.045, 'chrome')):
+                rim = ring(margin, d)
                 self.wrap(row, rim, mat)
                 row = rim
-            self.optic(x, y, r, r, 'lamp', -.047, .010, 20)
+            # Convex lens in front of the silvered return. Use the same
+            # lamp material on the ribs and the face for showcase lighting.
+            for margin, lift in ((-.011, -.040), (-.018, -.037)):
+                inner = ring(margin, lift)
+                self.wrap(row, inner, 'lamp')
+                row = inner
+            self.face([(u, v) for u, v, _ in row], 'lamp', -.037)
+            for dx in steps(-.059, .059, 11):
+                self.part.beam('kb_lamp', at(x+dx, y-.038, -.036), at(x+dx, y+.038, -.036), .0024, .004)
         # The shelf shields the driver's eyes from the light.
         self.part.box('kb_under', -1.31, 1.31, 3.028, 3.063, 7.50, 8.22)
         self.rectangle(-1.263, 1.263, 3.029, 3.378, -.207, 'bellows', 25)
@@ -484,7 +496,7 @@ class Cab:
         centre = [0., .11, .22, .33, .433, .51, .55]+[
             .55+.09*math.sin(a) for a in steps(0, math.pi/2, 8)[1:]]
         outer = [.660, .690, .72, .79, .86, .93, .974, 1.0, 1.028, 1.054,
-                 1.079, 1.107, 1.13, 1.16, 1.18, 1.205, 1.23, 1.25, 1.27, 1.285]
+                 1.079, 1.107, 1.13, 1.16, 1.18, 1.205, 1.23, 1.243, 1.27, 1.285]
         positive = centre + outer
         xs = [-x for x in positive[:0:-1]] + positive
         for a, b in zip(xs, xs[1:]):

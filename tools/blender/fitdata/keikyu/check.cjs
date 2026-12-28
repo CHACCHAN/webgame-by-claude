@@ -115,7 +115,7 @@ function lamps(front, revised) {
   // Same 15 mm offset and basis as TrainModel.measureLenses / Object3D.lookAt.
   // Sweep the real disc where round, not a horizontal screen-space rectangle.
   const pairs = revised
-    ? [[1.100, 3.201, .10, .10, true], [.833,1.354,.170,.120]]
+    ? [[1.100, 3.201, .166, .113], [.833,1.354,.170,.120]]
     : [[1.085, 3.16, .10, .10, true], [.844,1.39,.17,.12]];
   let rays = 0, clearance = Infinity, clipped = 0;
   for (const s of [-1, 1]) for (const [lamp, [x,y,w,h,round,count=1,gap=0]] of pairs.entries()) {
@@ -388,6 +388,10 @@ async function compare(a,b,stock,out) {
       console.log('outermost',widest.mat,widest.p.toArray(),'before',before.cars[i].width);
       assert(slots<=30 && width<1.46); // body 1.415 plus grab rails
       assert(Math.abs(height-before.cars[i].height)<.002);
+      const skin=car.faces.filter(f=>f.mat==='kb_roof');
+      const top=skin.reduce((v,f)=>Math.max(v,f.p.y,f.q.y,f.r.y),0);
+      console.log('roof skin',top);
+      assert(Math.abs(top-3.645)<.001);
       if (i!==1) {
         assert(tip>9 && tip<=9.2);
         frontEnd(car);
