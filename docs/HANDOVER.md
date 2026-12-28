@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 02:48 UTC 更新）
+### Astra の欄（12-28 02:51 UTC 更新）
 - **担当**: Astra、main v3.9.0（3efc3496）。Opus欄は統合前。既存devcontainer.json差分を保持。枝はastra/tobu-roofs・astra/jr-roofs、各.claude/worktrees/の同名末尾。モデルは絵の承認待ち、mainには入れない。
 - **両枝**: tools/blender/{parts/roof_sheet.py,fitdata/roofs/}と各枝のdocs/PROGRESS.md。写真とログはmainの.devcontainer/data/review/{tobu,jr-roofs}/（Git外）。
 - **東武**: tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}・frontend/public/models/trains/tobu*.glb・docs/visuals/trains/09-tobu-roofs.jpg。
@@ -83,10 +83,10 @@ docker compose ps -a
 - **新宿の造形**: frontend/src/game/{city/{landmarks.ts,Visions.ts,entrances.ts,entranceSigns.ts},__tests__/cityLandmarks.test.ts}・frontend/tools/city/{drive,view-rays,weigh}.ts・frontend/tools/city/entrance-review.{cjs,html}・docs/SHINJUKU.md・docs/visuals/city/。追加はcity/{houses,eastStation,eastSquare,mesh,build,CityStream}.tsと__tests__/citySquares.test.ts。
 - **新宿の検査**: c0acd74fの街578件、r34・e231の2経路8走合格。a2937dabの型・35試験、stairs-auditで5区画の衝突地形一致、静的三角形+1.60%・最高+1.43%。標準ビルド済み、実GPU未計測。
 - **夜景**: a2937dab/after/6視点撮影、after2.stateで1227秒ピーク3128 MiB、空き最小1699、OOM増分0。4門の文字・通行人を確認。
-- **東口・歌舞伎町**: a9e758b9〜a2937dabで駅舎、階段、門4件。557ce657で階段奥の案内4列、a7692755でさくらの柱頭電球追加（3,968三角形）。square-testで型・35試験合格。square-map.logで駅前の舗装の境11〜12m、木(-812.54,866.61)。
+- **東口・歌舞伎町**: a9e758b9〜a2937dabで駅舎、階段、門4件。557ce657で階段奥の案内4列、a7692755でさくらの柱頭電球追加（3,968三角形）。square-testで型・35試験合格。square-map.logで駅前の舗装の境11〜12m、木(-812.54,866.61)。c663cef0で舗装・カメラ変更、未試験。
 - **通りの奥**: tower-map.log -6/4、4,045㎡のb.height=65m、屋根37面最高130m。正面上部はy=130m、(-713.84,560.09)→(-725.26,556.65)。city/{houses,cladding,cinema}.ts・__tests__/cityLandmarks.test.ts。central.jpgの昼57帯・toho_Nacasa_7909.jpgの夜56本、下端の一致RMS0.803px。
 - **比較**: 3efe773aで撮影位置・時計・歩行者等の照合、32組模擬合格・不一致14件検出。さくら通りの文字を確認。
-- **次の一手**: 東武97a582ccの別塗装3編成を中画質で12枚撮影（tobu-final.state、TOBU_STILL=4）。並行する編集は新宿の駅前舗装・視点・タワー。
+- **次の一手**: 東武tobu-final撮影中。新宿は通りの奥の高層棟正面を昼夜の測定値に合わせ、正面2視点を追加。舗装と一緒に確認。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
