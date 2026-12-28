@@ -91,6 +91,7 @@ for family in 'bet':
         P[f'{family}s{i}'] = ((1.4-dw, 1.125, z), (.003, .011, .017))
     width = 1.303-dw
     for name, (x, y, z), spread in (
+            ('brow', (0., 3.55, 9.72), (.0002, .025, .074)),
             ('beam', (.834, 1.342, 9.743), (.035, .035, .059)),
             ('band', (width, 1.873, 9.729), (.019, .034, .051)),
             ('outer', (width-.059, 2.07, 9.723), (.024, .033, .052)),
@@ -135,10 +136,8 @@ FACE.update({
 DOORS.update({
     't35': ('R', [(605, 131), (458, 179), (334, 222), (229, 258)],
                  [(594, 779), (444, 762), (322, 748), (221, 732)]),
-    'e51': ('R', [(470, 190), (269, 217), (123, 238), (23, 253)],
-                 [(476, 700), (271, 644), (125, 598), (24, 566)]),
-    't33': ('R', [(542, 234), (410, 277), (293, 313), (191, 344)],
-                 [(546, 630), (415, 612), (296, 602), (195, 596)]),
+    'e51': ('R', [(566, 178), (501, 184), (442, 191), (390, 196)],
+                 [(566, 736), (502, 713), (442, 695), (388, 676)]),
     'b21': ('R', [(405, 81), (296, 97), (222, 112), (161, 117)],
                  [(402, 517), (291, 440), (216, 389), (159, 350)]),
     'b26': ('R', [(766, 144), (563, 216), (419, 272), (305, 316)],
@@ -166,6 +165,15 @@ for key, pts in FACE.items():
     sigmas = (2., 2., 1.7, 1.7, 3.6, 3.6, 6, 5)
     OBS[key] = {key[0]+n: native(key, pt, sd) for n, pt, sd in zip(names, pts, sigmas) if pt}
     if key[0] != 'a':
+        # Top of the black trim at the estimated centreline. No flank
+        # constraint for t33. On this curve its first car occludes its
+        # doors, the door jambs seen there belong to more distant cars.
+        trim = {
+            'b26': (380, 76), 'b32': (371, 54), 'b21': (429, 92),
+            'e51': (367, 64), 'e42': (383, 83), 'e52': (389, 88),
+            't25': (376, 76), 't33': (356, 76), 't35': (370, 73),
+        }
+        OBS[key][key[0]+'brow_C'] = native(key, trim[key], 6.)
         continue
     # Extra height constraint for a21, whose open door jambs hardly
     # separate in projection. These two points stay out of the survey.
