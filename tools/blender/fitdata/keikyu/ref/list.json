@@ -310,5 +310,31 @@
       1200,
       387
     ]
+  },
+  {
+    "file": "c1023a.jpg",
+    "title": "京急 新1000形（1次車）サハ1023 海側",
+    "url": "https://railfile.jp/keikyu/car/2002/05/1023.html",
+    "author": "RailFile.jp",
+    "licence": "測定のみ・再配布しない",
+    "size": [
+      1200,
+      396
+    ],
+    "date": "2019-05-11",
+    "formation": "https://railfile.jp/keikyu/formation/2019/05/1017f.html"
+  },
+  {
+    "file": "c1024a.jpg",
+    "title": "京急 新1000形（1次車）デハ1024 海側",
+    "url": "https://railfile.jp/keikyu/car/2002/05/1024.html",
+    "author": "RailFile.jp",
+    "licence": "測定のみ・再配布しない",
+    "size": [
+      1200,
+      396
+    ],
+    "date": "2019-05-11",
+    "formation": "https://railfile.jp/keikyu/formation/2019/05/1017f.html"
   }
 ]

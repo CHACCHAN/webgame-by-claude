@@ -32,6 +32,15 @@ CAMS = {'k00': '1001編成　前面の分割', 'k01': '上の表示器と灯具'
 CAMS.update({'c1017a': 'デハ1017 海側　先頭の車号', 'c1018a': 'サハ1018 海側　中間の窓割り',
              'c1401a': 'デハ1401 海側　戸口と窓', 'c1401b': 'デハ1401 山側　車椅子表示',
              'c1404a': 'デハ1404 海側　後尾の車号', 'c1404b': 'デハ1404 山側　乗務員室'})
+CAMS.update({'c1023a': 'サハ1023 海側　集電装置と配管', 'c1024a': 'デハ1024 海側　車体と床下の向き'})
+GEAR = {
+        'radio': '乗務員室の上', 'vent': '屋根の排気装置',
+        'cu': '冷房装置と取付座', 'guide': '整流板とファン',
+        'pan': 'パンタグラフの腕と集電舟', 'wire': '高圧配管と端部の引き回し',
+        'motor': '動力台車と排障器', 'springs': '軸箱とコイルばね',
+        'bracket': '空気ばねとボルスタアンカー', 'power': '制御機器と配線',
+        'battery': '蓄電池と補助電源', 'equipment': '最後尾の床下機器',
+}
 DETAIL = {'head': '正面', 'front34': '前方斜め', 'screen': 'ガラスと仕切り', 'driver': '運転台と計器覆い',
           'pilot': '排障器と胴受', 'cover': 'ワイパーカバー', 'number': '車両番号と貫通扉', 'under': '連結器の裏',
           'tail': '後尾のカバー', 'lamp': '前照灯', 'step': '敷居', 'windows': '窓枠と桟',
@@ -41,6 +50,8 @@ TRACK = {'head': '前面', 'screen': '運転台', 'lamp': '前照灯', 'beam': '
          'corner': '側面と正面', 'gap': '車間', 'door': '客扉', 'tail': '後尾の全景', 'rear': '後尾の連結器',
          'crew': '乗務員扉', 'slots': 'カバーの開口', 'low': '尾灯と通過標識灯', 'upper': '屋根と上の丸み',
          'chase': '追走', 'joint': '連結面', 'gangway': '渡り線', 'window': '固定窓と車号'}
+DETAIL.update(GEAR)
+TRACK.update(GEAR)
 GAME = {'garage': '車庫', **{'dawn-'+k: '朝　'+v for k, v in TRACK.items()},
         **{'night-'+k: '夜　'+TRACK[k] for k in ('head', 'screen', 'lamp', 'tail', 'door', 'gap', 'crew', 'chase', 'low', 'slots', 'window')},
         **{'motion-'+str(i): '走行　'+str(i+1)+'/9' for i in range(9)}}
@@ -198,15 +209,15 @@ def pages(root, photos):
     refs = CAMS
     group('photo', '実車', '実車', '改修案',
           [(k, name, 'fit-'+k+'.png', f'after/{line(k)}/{k}.png') for k,name in refs.items()],
-          '14 枚の写真からカメラを推定。真横の 6 枚は車軸間隔と戸口の高さを基にした平行投影です。行先表示は路線名。前面と幕は更新前を基準にしました。')
+          '14 枚の写真からカメラを推定。真横の 8 枚は車軸間隔と戸口の高さを基にした平行投影です。行先表示は路線名。前面と幕は更新前を基準にしました。')
     fits = [('photo_'+k, name, f'before/{line(k)}/{k}.png', f'after/{line(k)}/{k}.png') for k,name in refs.items()]
     for route, (name, _) in LINES.items():
         for key,title in DETAIL.items():
             file = f'{route}/{key}.png'
             if (root/'before'/file).is_file():
                 fits.append((file, name+'　'+title, 'before/'+file, 'after/'+file))
-    assert len(fits) == 43
-    group('model', '造形', '旧版', '改修案', fits, 'Blender 5.2.3 ／ 写真 14 枚に合わせた正面と側面の 19 視野、真横 6 枚と乗務員室、灯具など計 43 組。')
+    assert len(fits) == 57
+    group('model', '造形', '旧版', '改修案', fits, 'Blender 5.2.3 ／ 写真 14 枚に合わせた正面と側面の 19 視野、真横 8 枚と乗務員室、灯具など計 57 組。')
     group('ultra', '画質', '中', '最高', real('game-after','ultra'),
           'どちらも改修案。WebGPU で描画し、影や映り込みの違いを比較。')
     group('api', '描画方式', 'WebGPU', 'WebGL 2', real('game-after','webgl2'),
