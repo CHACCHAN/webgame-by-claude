@@ -386,7 +386,7 @@ class Cab:
             self.optic(x, y, r, r, 'lamp', -.047, .010, 20)
         # The shelf shields the driver's eyes from the light.
         self.part.box('kb_under', -1.31, 1.31, 3.028, 3.063, 7.50, 8.22)
-        self.rectangle(-1.28, 1.28, 3.029, 3.357, -.207, 'bellows', 25)
+        self.rectangle(-1.263, 1.263, 3.029, 3.378, -.207, 'bellows', 25)
 
     def wipers(self):
         # Usually parked below the cover (k00–08). k15 catches the
@@ -420,21 +420,24 @@ class Cab:
         # In the driver's left-hand driving position, the one-handle
         # control and instrument binnacle from k10. No occupant.
         box, beam, cyl = self.part.box, self.part.beam, self.part.cylinder
-        box('kb_bellows', -1.399, 1.399, 1.12, 3.191, 6.64, 6.72)
+        box('kb_hinge', -1.387, 1.387, 1.12, 3.191, 6.64, 6.72)
         box('kb_under', -1.39, 1.39, 1.13, 1.18, 6.69, 8.32)
         box('kb_under', -1.38, 1.38, 1.54, 1.66, 7.96, 8.42)
         for side in (-1, 1):
-            a, b = sorted((1.326*side, 1.397*side))
-            box('kb_hinge', a, b, 1.17, 3.236, 6.73, 8.17)
-            for z in (7.20, 7.81):
+            a, b = sorted((1.314*side, 1.381*side))
+            box('kb_hinge', a, b, 1.17, 1.87, 6.73, 8.06)
+            box('kb_hinge', a, b, 2.85, 3.205, 6.73, 8.06)
+            box('kb_hinge', a, b, 1.87, 2.85, 6.73, 7.412)
+            box('kb_hinge', a, b, 1.87, 2.85, 7.936, 8.06)
+            for z in (7.238, 7.414):
                 u = side*1.310
                 box('kb_frame', u-.016, u+.016, 1.79, 3.10, z-.038, z+.038)
-            for h in (1.96, 2.89):
+            for h in (1.836, 2.89):
                 box('kb_frame', a-.004, b+.004, h, h+.05, 6.78, 7.82)
         box('kb_bellows', -1.245, 1.245, 3.19, 3.45, 6.64, 6.72)
         # Centre access door and partition frame.
-        box('kb_frame', -.605, .10, 1.19, 3.14, 6.72, 6.77)
-        box('kb_hinge', -.563, .058, 1.24, 3.09, 6.77, 6.80)
+        box('kb_sill', -.605, .10, 1.19, 3.14, 6.72, 6.77)
+        box('kb_skirt', -.563, .058, 1.24, 3.09, 6.77, 6.80)
         box('kb_under', -.508, .003, 1.95, 2.93, 6.8, 6.81)
         box('kb_letter', -.487, -.017, 1.97, 2.91, 6.81, 6.815)
         box('kb_sill', -.567, -.53, 1.87, 1.904, 6.80, 6.837)
@@ -443,7 +446,7 @@ class Cab:
         box('kb_under', .558, 1.059, 1.653, 1.796, 7.04, 7.55, .062)
         box('kb_under', .598, 1.018, 1.69, 2.278, 6.99, 7.126, .057)
         box('kb_frame', .006, 1.312, 1.184, 2.032, 7.704, 8.196)
-        box('kb_hinge', -.035, 1.318, 1.98, 2.061, 7.586, 8.225, .021)
+        box('kb_hinge', -.035, 1.307, 1.98, 2.061, 7.586, 8.225, .021)
         box('kb_under', .23, 1.20, 2.055, 2.186, 7.91, 8.189, .029)
         box('kb_frame', .037, .305, 2.055, 2.217, 7.912, 8.199, .022)
         for x in (.78, .96):

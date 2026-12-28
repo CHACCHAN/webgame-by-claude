@@ -723,27 +723,28 @@ def add_materials(m, tex_dir, kinds=('cab', 'middle')):
     m.add('kb_face', '#ede4cf', roughness=.29)
     m.add('kb_skirt', '#bdbdbb', roughness=.49)
     m.add('kb_tail', '#881515', roughness=.24)
-    glass = m.add('kb_cab_glass', '#173738', roughness=.086)
-    glass.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .43
+    glass = m.add('kb_cab_glass', '#243337', roughness=.102)
+    glass.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .369
     glass.surface_render_method = 'BLENDED'
     glass.use_backface_culling = True
     # Shared emissive atlas. Retain the original material name.
-    side = 'led_side_wide' if os.path.exists(os.path.join(SIGNS, 'led_side_wide.png')) else 'led_side'
-    pieces = [(k, _load(k + '.png')) for k, *_ in LEDS] + [(side, _load(side + '.png'))]
+    side = 'led_side_wide'
+    pieces = [(k, _load('roll_'+k[4:]+'.png')) for k in [name for name, *_ in LEDS]+[side]]
+    if not all(img for _, img in pieces):
+        raise ValueError('missing first-lot rolls: run keikyu1000_textures.py --rolls')
     boxes = {}
-    if all(img is not None for _, img in pieces):
-        img, b = _atlas('kb_led', pieces, os.path.join(tex_dir, 'led.png'))
-        mat = textured_material('kb_led', img, img)
-        p = mat.node_tree.nodes.get('Principled BSDF')
-        tex = [n for n in mat.node_tree.nodes if n.type == 'TEX_IMAGE'][0]
-        mat.node_tree.links.new(tex.outputs['Color'], p.inputs['Emission Color'])
-        p.inputs['Emission Strength'].default_value = 1.0
-        for n in [n for n in mat.node_tree.nodes if n.type == 'SEPARATE_COLOR']:
-            mat.node_tree.nodes.remove(n)
-        p.inputs['Roughness'].default_value = 0.2
-        p.inputs['Metallic'].default_value = 0.0
-        m.mats['kb_led'] = mat
-        boxes.update(b)
+    img, b = _atlas('kb_led', pieces, os.path.join(tex_dir, 'led.png'))
+    mat = textured_material('kb_led', img, img)
+    p = mat.node_tree.nodes.get('Principled BSDF')
+    tex = [n for n in mat.node_tree.nodes if n.type == 'TEX_IMAGE'][0]
+    mat.node_tree.links.new(tex.outputs['Color'], p.inputs['Emission Color'])
+    p.inputs['Emission Strength'].default_value = .82
+    for n in [n for n in mat.node_tree.nodes if n.type == 'SEPARATE_COLOR']:
+        mat.node_tree.nodes.remove(n)
+    p.inputs['Roughness'].default_value = .46
+    p.inputs['Metallic'].default_value = 0.0
+    m.mats['kb_led'] = mat
+    boxes.update(b)
     m.add('kb_letter', '#141416', roughness=0.35)
     return boxes
 

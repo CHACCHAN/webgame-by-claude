@@ -13,7 +13,7 @@ The parts live in tools/blender/parts/ (each module's docstring lists its figure
   underfloor_n1000  traction container, SIV, CP, tanks, under frame
   bogie_th2100    TH-2100AM / AT bogies
   coupler_n1000   the tight-lock coupler in the skirt, the bar couplers between the cars
-Signs (LED displays, car numbers, lamp units): tools/blender/textures/keikyu1000/ (keikyu1000_textures.py, Noto Sans
+Signs (printed blinds and car numbers): tools/blender/textures/keikyu1000/ (keikyu1000_textures.py, Noto Sans
 CJK JP, OFL). --render renders the train on a trackside (showcase.py) for checking and for the owner.
 """
 import math
@@ -66,7 +66,7 @@ def tris(part):
 
 
 def share_cab_finishes(gear):
-    """The two cabs used 35 finishes each. Let the dark equipment and the
+    """The two cabs originally used 35 finishes each. Let the dark equipment and the
     coupler use the same seven finishes. All original material names remain
     on the train, with the trailer's independent palette untouched.
     """
