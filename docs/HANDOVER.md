@@ -67,8 +67,8 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 07:13 UTC 更新、作業中）
-- **いま／次の一手**: JR 1fed457fの診断で車端機器箱のふたと金属の接合部にすき間（209先頭3／中間105／後尾1点）。parts/e231_roof.pyのend_boxを異材間で重ねる。E231・209を再出力し全11編成再検査。E233の開始前に修正を反映できたか確認。東武は準備をゲート待ち。
+### Astra の欄（12-28 07:15 UTC 更新、作業中）
+- **いま／次の一手**: JR aa3b34fcで機器箱を分割。E233は同変更後、E231と209は全数をこの後再生成・新旧検査・撮影し直す。東武93523ab6は写真15枚を手元に復元、3efc3496と比較5段階・f64d3310再生成を各枝.devcontainer/dataで準備。検査とブラウザ用事前ビルド、新宿の塔の型検査をCPUゲートで順次並行。
 - **押さえているもの**: .claude/worktrees/{tobu-roofs,jr-roofs,shinjuku}の下記3枝と記載のファイル、各枝のdocs/PROGRESS.md・確認シート。mainは引継書だけ。旧fit-tools・r-trafficは触らない。未統合・未公開。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
 - **旧PC環境**: prepare=0、db/api/web healthy、直接・プロキシ・タイトル・DB確認。Blender 5.2.3。WSL 7895 MiBで共通1枠、WebGL 2 SwiftShader。実GPU未確認。東武最高の4編成は1920×1080、影4096、ピーク2943 MiB、空き最小1750 MiB、OOM増分0。
