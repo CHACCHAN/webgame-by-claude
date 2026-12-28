@@ -65,12 +65,20 @@ export class Visions {
       for (const [i, [, bottom]] of COURSES.entries()) {
         if (i === 5) continue;
         const o = pos.length / 3, t = i / (COURSES.length - 1);
+        // Linear emission, fitted at street scale (SHINJUKU.md). The blue
+        // spreads further over the lower panels. Stop short of the next
+        // course even at the closest pair, 55 cm apart.
+        const up = i ? COURSES[i - 1][1] - bottom : Infinity;
+        const down = i + 1 < COURSES.length ? bottom - COURSES[i + 1][1] : Infinity;
+        const half = Math.min(0.27 + 0.4 * t ** 4, 0.483 * Math.min(up, down));
+        const edge = [0.004 + 0.025 * t * t, 0.016 + 0.02 * t * t, 0.037 + 0.05 * t * t];
+        const core = [0.005 + 0.035 * t * t, 0.104 - 0.1 * t + 0.04 * t * t, 0.345 - 0.565 * t + 0.42 * t * t];
         for (const v of [-1, 0, 1]) for (const u of [-0.5, 0.5]) {
-          const color = v ? [0.008, 0.014, 0.025] : [0.005 + t * t * 0.24, 0.46 - t * 0.11, 0.93 - t * 0.19];
-          pos.push(x + nz * u * w, base + bottom + v * 0.246, z - nx * u * w);
+          const color = v ? edge : core;
+          pos.push(x + nz * u * w, base + bottom + v * half, z - nx * u * w);
           nor.push(nx, 0, nz);
           at.push(0.5, 0.5);
-          cell.push(2, i, w, 0.492);
+          cell.push(2, i, w, 2 * half);
           paper.push(...color, 0);
           ink.push(...color, 1);
         }

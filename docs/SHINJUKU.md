@@ -486,11 +486,33 @@ course around y = 487 appears dark. We estimate the panel heights from
 the span between the upper corners and the terrace, rows 291 to 2211.
 The metal returns, colours and mounting depth are estimates too.
 
-Each lit row is a tapered strip, with the colour changing from ice blue
-to pale blue down the wall. The 56 strips add 224 triangles at night to
+Each lit row is a tapered strip. The blue changes towards violet lower
+down the tower. The 56 strips add 224 triangles at night to
 the existing sign mesh. Its daytime draw range ends before them. Tests
 check the backing at three points on each strip on both the tile and the
 far model. The game shows one lighting state. We do not animate the show.
+
+The strip centres follow the measured rows. Their widths describe the
+light scattered over the metal near each source. We increase the half
+width from 0.27 m towards 0.67 m near the base, leaving at least 3.4%
+of the space between two adjacent centres clear. Each strip has a
+central colour and two dimmer edges. Matching ink and paper colours
+keep the light independent of the text in the shared sign atlas.
+
+To compare the three thirds of the display in the same projection, run
+the following after capturing the night view. Keep the original 1280 ×
+1920 supplier photograph outside Git. The tool checks the JPEG digest,
+camera, tile errors and street data. It also accepts the corresponding
+trial records from `city-look.cjs` with `TRY`.
+
+```sh
+bun tools/city/tower-light.ts "$D/after/night-tower.jpg" "$D/after1.log" "$D/toho_Nacasa_7909.jpg"
+```
+
+The comparison uses the middle two thirds across the face and the
+covered fraction of each photograph row at the game's pixel scale.
+These are display values in the finished JPEG. Exposure, foreground
+trees and the treatment of bright points differ between views.
 
 Both additions to the station depend on the measured positions and outlines,
 checked by `citySquares.test.ts`. If a new pack changes them, align them with the

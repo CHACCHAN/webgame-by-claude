@@ -154,6 +154,31 @@ describe('the great signs of the town', () => {
     }
   });
 
+  it('keeps the blue gradients separate and independent of the sign texture', () => {
+    const map = new THREE.Texture(), lights = new Visions({ screens: [], gates: [], cinema: true }, map);
+    const { position, cell, ink, paper } = lights.mesh!.geometry.attributes;
+    try {
+      expect(position.count).toBe(56 * 6);
+      for (let i = 0; i < position.count; i += 6) {
+        const low = position.getY(i), high = position.getY(i + 4);
+        expect(high - low).toBeCloseTo(cell.getW(i), 4);
+        expect(position.getY(i + 2)).toBeCloseTo((low + high) / 2, 4);
+        if (i) expect(high).toBeLessThan(position.getY(i - 6));
+        for (let j = i; j < i + 6; j++) {
+          const dye = new THREE.Vector3().fromBufferAttribute(ink, j);
+          expect(dye).toEqual(new THREE.Vector3().fromBufferAttribute(paper, j));
+          expect(dye.z).toBeGreaterThan(dye.y);
+          expect(dye.y).toBeGreaterThan(dye.x);
+        }
+        expect(ink.getZ(i + 2)).toBeGreaterThan(ink.getZ(i));
+        expect(ink.getZ(i + 2)).toBeGreaterThan(ink.getZ(i + 4));
+      }
+    } finally {
+      lights.dispose();
+      map.dispose();
+    }
+  });
+
   it.runIf(there)('backs the light strips with the surveyed upper wall at both distances', () => {
     const { sheet, k } = place(DISPLAY.x, DISPLAY.z), { tile, h } = tileOf(sheet, k);
     const found = tile!.buildings.filter((b) => hasDisplay(b, Math.abs(area2(b.ring)) / 20000));
