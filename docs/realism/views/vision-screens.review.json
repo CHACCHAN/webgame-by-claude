@@ -1,0 +1,63 @@
+{
+  "title": "新宿　東口と西武新宿駅前の大型画面",
+  "before": "491a1d0e",
+  "views": "vision-screens.json",
+  "names": {
+    "eastwide": [
+      "東口広場から北へ",
+      "wall01",
+      "wall02"
+    ],
+    "eastfront": [
+      "広場の正面",
+      "wall02"
+    ],
+    "eastangle": [
+      "新宿通りから広場を見て",
+      "wall02"
+    ],
+    "roofcurve": [
+      "東口の曲面",
+      "wall01"
+    ],
+    "rooftop": [
+      "少し高い位置から",
+      "wall01"
+    ],
+    "easttracks": [
+      "東口の線路側"
+    ],
+    "seibu": [
+      "西武新宿駅前",
+      "wall00"
+    ],
+    "seibunorth": [
+      "西武新宿駅前の北から",
+      "wall00"
+    ],
+    "seibuturn": [
+      "靖国通りの角",
+      "wall00"
+    ],
+    "seibucorner": [
+      "隅の拡大",
+      "wall00"
+    ],
+    "avenue": [
+      "靖国通りを西へ",
+      "wall00"
+    ],
+    "guard": [
+      "大ガード西"
+    ]
+  },
+  "sheets": {
+    "vision-screens": [
+      "night-eastwide",
+      "dawn-eastfront",
+      "night-roofcurve",
+      "night-seibuturn",
+      "dawn-seibucorner"
+    ]
+  }
+}
