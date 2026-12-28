@@ -42,7 +42,8 @@ async function main() {
       })), links);
       await page.screenshot({ path:path.join(dir, 'review-'+width+'.png'), fullPage:true });
       let count = 0;
-      for (const [name, n] of [['実機',190], ['実車',19], ['造形',61], ['画質',190], ['描画方式',190], ['灯火',40], ['後退',6]]) {
+      const sheets = new Set();
+      for (const [name, n] of [['実機',190], ['実車',19], ['造形',61], ['画質',190], ['描画方式',190], ['灯火',50], ['後退',6]]) {
         await button(name).click();
         await ready();
         assert.equal(await pick.locator('option').count(), n);
@@ -50,6 +51,19 @@ async function main() {
           await pick.selectOption({ index:i });
           await ready();
           assert.equal(await page.locator('#source').isVisible(), name === '実車');
+          const sheet = page.locator('#sheet');
+          assert.equal(await sheet.isVisible(), name === '実車');
+          if (name === '実車') {
+            const href = await sheet.getAttribute('href');
+            if (!sheets.has(href)) {
+              await sheet.evaluate(link => {
+                const image = new Image();
+                image.src = link.href;
+                return image.decode();
+              });
+              sheets.add(href);
+            }
+          }
           count++;
         }
         await button('次の画像').click();
@@ -59,6 +73,8 @@ async function main() {
         assert.equal(await pick.evaluate(s => s.selectedIndex), n-1);
         await ready();
       }
+      assert.deepEqual([...sheets], ['tobu30000.jpg', 'tobu30000-isesaki.jpg', 'tobu50000.jpg',
+        'tobu50000-isesaki.jpg', 'tobu50000-tj.jpg']);
       await button('実車').click();
       await ready();
       await pick.selectOption('b26');

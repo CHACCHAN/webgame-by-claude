@@ -247,6 +247,25 @@ function sideCheck(car, driving, config) {
       total++;
     }
     const pitch=old?4.82:4.835;
+    // Use the painted glass on the exposed face. The frame's dimensions
+    // include polished metal and rubber, which do not light the saloon.
+    function aperture(z, inset, limits) {
+      const heights = [];
+      for (let k=0; k<=2320; ++k) {
+        const y=1.85+k*.0005;
+        const hit=side(z,y);
+        if (hit.face?.mat.endsWith('_side') && Math.abs(hit.depth-hw+inset)<.0015) heights.push(y);
+      }
+      assert(heights.length > 1250, 'saloon glass '+z);
+      const measured = [heights[0],heights.at(-1)];
+      for (let i=0; i<2; ++i) assert(Math.abs(measured[i]-limits[i])<.0015,
+        'aperture '+[s,z,...measured]);
+      return measured;
+    }
+    const bay = [-pitch,0,pitch].map(z=>aperture(z-.35,.023,old?[1.949,2.94]:[1.931,2.889]));
+    const leaves = [-1.5,-.5,.5,1.5].map(k=>aperture(k*pitch-.335,.042,old?[1.978,2.842]:[1.951,2.842]));
+    if (s===1) console.log('glass mm', [bay,leaves].map(values=>
+      [Math.round(1000*Math.min(...values.flat())), Math.round(1000*Math.max(...values.flat()))]));
     for (const z of [-1.5,-.5,.5,1.5].map(i=>i*pitch)) for (const k of [-1,1]) {
       assert(Math.abs(side(z+k*.335,2.633).depth-hw+.042)<.002);
       assert(Math.abs(side(z+k*.708,2.58).depth-hw)<.003);

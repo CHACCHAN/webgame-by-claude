@@ -85,6 +85,7 @@
   <footer>
     <a id="first" target="_blank" rel="noopener"></a>
     <a id="second" target="_blank" rel="noopener"></a>
+    <a id="sheet" target="_blank" rel="noopener" hidden>この編成の新旧と実車 ↗</a>
     <a id="source" target="_blank" rel="noopener" hidden></a>
   </footer>
   <p id="how"></p>
@@ -128,8 +129,10 @@
       el(id+'Name').textContent = label;
     }
     const source = el('source');
-    source.hidden = !frame.source;
+    const sheet = el('sheet');
+    source.hidden = sheet.hidden = !frame.source;
     if (frame.source) {
+      sheet.href = frame.source.sheet;
       source.href = frame.source.source;
       source.textContent = '撮影　'+frame.source.author+'　'+frame.source.license+' ↗';
     }

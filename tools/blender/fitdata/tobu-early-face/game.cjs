@@ -160,7 +160,10 @@ async function shoot() {
       const delivery = Promise.all([receive(variant+'.glb'), uri && receive(uri)])
         .then(([actual, common]) => {
           assert(actual.equals(line), 'wrong preview for '+variant);
-          return hash(common ? restoreTrainGlb(actual, common) : actual);
+          return {
+            hash:hash(common ? restoreTrainGlb(actual, common) : actual),
+            line:actual.length, common:common?.length ?? 0, uri,
+          };
         }).catch(err => 'unavailable '+err.message);
       files.push({ label, id, color, source, tris, delivery });
     }
@@ -209,7 +212,9 @@ async function shoot() {
         const g = window.__game;
         return g.phase === 'garage' && !g.garageLoading && g.garageCar?.spec.id === id;
       }, id, { timeout:180000 });
-      assert.equal(await delivery, hash(source));
+      const bytes = await delivery;
+      assert.equal(bytes.hash, hash(source), typeof bytes === 'string' ? bytes : line);
+      console.log('delivery', line, bytes.line, '+', bytes.common, 'bytes', bytes.uri || 'direct');
       assert.equal(await page.evaluate(()=>window.__game.garageCar.color), color);
       assert.deepEqual(await page.evaluate(geometry, { garage:true, id }), tris);
       const garage = await page.evaluate(() => {
@@ -269,10 +274,10 @@ async function shoot() {
         const lampTable = id === 'tobu30000' ? {
           head:line === '3i' ? { x:.824, y:1.455, w:.089, h:.089, round:true }
             : { x:.824, y:1.455, w:.12, h:.095 },
-          tail:{ x:1.055, y:1.455, w:.13, h:.087 },
+          tail:{ x:1.055, y:1.455, w:.13, h:.087 }, windows:[1.949,2.94],
         } : {
           head:{ x:.846, y:1.331, w:.095, h:.095, round:true },
-          tail:{ x:1.066, y:1.331, w:.128, h:.071 },
+          tail:{ x:1.066, y:1.331, w:.128, h:.071 }, windows:[1.931,2.889],
         };
         await page.evaluate(({ id, color, lampTable }) => {
           const g = window.__game;
@@ -298,14 +303,24 @@ async function shoot() {
           return g.phase === 'racing';
         }, id, {timeout:180000});
         assert.deepEqual(await page.evaluate(geometry, { garage:false, id }), tris);
-        const lenses = await page.evaluate(() => {
+        const { lenses, bands } = await page.evaluate(() => {
           const g = window.__game;
           const cars = g.player.visual.rig.train.cars;
           g.trainInfo.lamps = g.priorLayout;
-          return [0,2].map(i => cars[i].children.filter(o =>
+          const bands = cars.map(car => {
+            const values = new Set();
+            car.traverse(o => {
+              const windows = o.userData.trainWindows;
+              if (windows) values.add(windows.train.band.toArray().join(','));
+            });
+            return [...values];
+          });
+          const lenses = [0,2].map(i => cars[i].children.filter(o =>
             o.isMesh && ['CircleGeometry','PlaneGeometry'].includes(o.geometry.type) &&
             Math.abs(o.position.z) > 9.5).map(o => o.position.toArray()));
+          return { lenses, bands };
         });
+        assert.deepEqual(bands, Array(3).fill([[...lampTable.windows,.06].join(',')]));
         for (const [i, l] of lenses.entries()) {
           const part = i ? lampTable.tail : lampTable.head;
           assert.equal(l.filter(([x,y]) => Math.abs(Math.abs(x)-part.x)<.005 &&
@@ -315,13 +330,13 @@ async function shoot() {
         for (const tod of ['dawn','night']) {
           await page.evaluate(aim, { tod, steps:12, speed:0 });
           for (const [name, eye, at, focal, end=0] of views) {
-            if (['head','lamp','red','tail'].includes(name))
+            if (['head','lamp','red','tail'].includes(name) || (tod === 'night' && ['door','gap'].includes(name)))
               await take('aligned-'+tod+'-'+name, { eye, at, focal, end, tod, steps:0 });
           }
         }
       }
       assert.deepEqual([...errors], []);
-      const result = { api, gpu, quality, sha256:hash(source), tris, photos };
+      const result = { api, gpu, quality, sha256:hash(source), delivery:bytes, tris, photos };
       fs.writeFileSync(path.join(out, 'shots.json'), JSON.stringify(result, null, 2)+'\n');
       console.log(api, quality, line, tris, photos.length, 'views checked');
     }

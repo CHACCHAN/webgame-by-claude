@@ -49,6 +49,7 @@ GAME = {'garage': '車庫', **{'dawn-'+k: '朝　'+v for k, v in TRACK.items()},
         **{'motion-'+str(i): '走行　'+str(i+1)+'/9' for i in range(9)}}
 ALIGNED = {t+'-'+k: ('朝　' if t=='dawn' else '夜　')+TRACK[k]
            for t in ('dawn', 'night') for k in ('head', 'lamp', 'red', 'tail')}
+ALIGNED.update({k: GAME[k] for k in ('night-door','night-gap')})
 POSES = {'race': '後退', 'replay': '録画の再生', 'loop': 'ループ'}
 LEDGER = {p['file'].split('.')[0]:p for p in json.loads((TOOLS/'ref/list.json').read_text())}
 
@@ -67,6 +68,7 @@ def rgb(path):
 
 
 def verify(root):
+    downloads = {}
     for route, (_, asset) in LINES.items():
         gold = None
         for folder, api, quality in [('game-before', 'webgpu', 'medium'), ('game-after', 'webgpu', 'medium'),
@@ -75,6 +77,14 @@ def verify(root):
             shots = json.loads((root/folder/route/'shots.json').read_text())
             assert (shots['api'], shots['quality']) == (api, quality)
             assert shots['sha256'] == digest(base/f'frontend/public/models/trains/{asset}.glb')
+            if 'delivery' in shots:
+                sizes = downloads.setdefault(folder, {})
+                delivered = shots['delivery']
+                assert shots['sha256'] == delivered['hash']
+                sizes[asset+'.glb'] = delivered['line']
+                if delivered['common']:
+                    uri, length = delivered['uri'], delivered['common']
+                    assert sizes.setdefault(uri, length) == length
             frames = {p['file']: p for p in shots['photos']}
             keys = set(GAME)
             if folder == 'game-after':
@@ -94,6 +104,10 @@ def verify(root):
                 for key in ('phase', 'tod', 's', 'speed', 'fov', 'cars'):
                     assert p.get(key) == gold[name].get(key), (file, key)
             print(folder, route, shots['tris'], len(frames), 'hashes and positions matched')
+    for name in ['game-after','ultra','webgl2']:
+        assert downloads[name] == downloads['game-after']
+    for name, files in downloads.items():
+        print(name, len(files), 'files including shared payloads,', sum(files.values()), 'bytes')
 
 
 @lru_cache(None)
@@ -155,6 +169,7 @@ def game_sheet(root):
 def references(root):
     sources = {}
     rows, sides = [], []
+    sets = {route: [] for route in LINES}
     for key, text in CAMS.items():
         x, y, w, h = frame(key)
         meta = LEDGER[key.lstrip('s')]
@@ -169,7 +184,14 @@ def references(root):
         credit = meta['author']+'　'+meta['license']
         target_rows = sides if key.startswith('s') else rows
         target_rows.append((f'{text}　　　撮影　{credit}', [(f, None) for f in [*files, photo]]))
-        sources[key] = {**meta, 'image':'ref/'+meta['file']}
+        route = line(key)
+        sets[route].append(target_rows[-1])
+        sources[key] = {**meta, 'image':'ref/'+meta['file'], 'sheet': LINES[route][1]+'.jpg'}
+    for route, views in sets.items():
+        name, asset = LINES[route]
+        sheet(root/(asset+'.jpg'), name+'　／　先頭と側面の照合',
+              ['変更前　屋根改修済み', '改修案', '実車　比較専用'], views, 760, 910,
+              '各行は同じ画角で比較。撮影時の路線名、編成の向き、車号、塗装、乗務員、照明や背景は異なります。')
     sheet(root/'private.jpg', '前面の照合　／　5 編成、15 枚の写真',
           ['変更前　屋根改修済み', '改修案', '実車　比較専用'], rows, 520, 600,
           '写真から推定した画角で描画。撮影時の編成、表示、照明や背景は異なります。')
@@ -218,7 +240,7 @@ def pages(root, photos):
           [(asset+'/'+k, name+'　'+text, f'game-after/{route}/{k}.jpg',
             f'game-after/{route}/aligned-{k}.jpg')
            for route, (name, asset) in LINES.items() for k, text in ALIGNED.items()],
-          '同じ改修案で比較。右はブラウザの計測中だけ灯火の座標・寸法・形を合わせたもの。ゲーム側は未変更。')
+          '同じ改修案で比較。右はブラウザの計測中だけ灯具の位置・形と客室灯の高さを合わせたもの。ゲーム側は未変更。')
     group('pose', '後退', 'WebGPU', 'WebGL 2',
           [(asset+'-'+k, name+'　'+v, f'poses-webgpu/{asset}-{k}.jpg', f'poses-webgl2/{asset}-{k}.jpg')
            for name,asset in (LINES['3'], LINES['5']) for k,v in POSES.items()],
