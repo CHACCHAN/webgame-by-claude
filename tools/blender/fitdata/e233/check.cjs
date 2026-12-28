@@ -241,6 +241,47 @@ function frontEnd(car, rear) {
   return points;
 }
 
+// Shear the mesh along the viewing direction, then use the same
+// index as the frontal test. Sweep a 32 mm strip all around the nominal
+// seal. A ray reaching the inside of the cab has missed the closure.
+// Exclude the lamp panel, seating and dashboard from the candidate faces.
+function oblique(car) {
+  let rays = 0, holes = 0;
+  const skin = car.faces.filter(f =>
+    [GLASS,'e3_face','e3_roof','e3_black'].includes(f.mat)
+    && Math.max(f.p.z,f.q.z,f.r.z)>9.31 && Math.max(f.p.y,f.q.y,f.r.y)>1.90);
+  for (const [sx, sy] of [[1.25,0],[-1.25,0],[0,.65],[0,-.65]]) {
+    const shift = v => new Vector3(v.x-sx*(v.z-9.65), v.y-sy*(v.z-9.65), v.z);
+    const test = probe(skin.map(f=>({p:shift(f.p),q:shift(f.q),r:shift(f.r),mat:f.mat})),
+      'z',1,-1.93,1.93,1.65,3.90);
+    function across(x,y,dx,dy) {
+      const d = y-2.015;
+      const z = 9.830-d*(.139+.045*d)-.016*x*x-.002;
+      const p = shift({x,y,z});
+      for (let j=-64; j<=64; j++) {
+        const w = j*.00025+.000033;
+        const res = test(p.x+w*dx,p.y+w*dy);
+        if (res.depth<z-.035) {
+          if (holes<4) console.log('oblique gap',{sx,sy,x,y,z,w,hit:res.face?.mat,depth:res.depth});
+          holes++;
+        }
+        rays++;
+      }
+    }
+    for (let i=0; i<433; ++i) {
+      const t = (i+.37)/433, u = 2*t-1;
+      const y = 2.031+(3.29-2.031)*t;
+      const span = h => 1.121+.119*(h-1.42)-.016;
+      across(span(y), y, 1, 0);
+      across(-span(y), y, 1, 0);
+      across(u*span(2.031), 2.031, 0, 1);
+      across(u*span(3.306), 3.50-.175*u*u-.035*u**4, 0, 1);
+    }
+  }
+  console.log('oblique', {holes,rays});
+  if (holes) process.exitCode = 1;
+}
+
 function sideCheck(car, driving) {
   // The cab divider is close to the body. In the first trial it broke
   // through the curved sheet under the stripe at both sides.
@@ -321,6 +362,7 @@ async function compare(a, b, stock, out, filter) {
       assert(Math.abs(tip-before.cars[i].tip) < .002);
       sides += sideCheck(car, i !== 1);
       if (i === 1) continue;
+      oblique(car);
       ends[i] = { points:frontEnd(car, i===2), before:sections(before.cars[i]), after:sections(car) };
     }
     if (out) fs.writeFileSync(path.join(out,file+'.json'), JSON.stringify(ends));
