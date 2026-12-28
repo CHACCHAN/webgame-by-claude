@@ -67,8 +67,8 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 07:18 UTC 更新、作業中）
-- **いま／次の一手**: JR aa3b34fcのE233・同京浜・京葉で真上の裏面0を先に確認。E231・209の再出力と東武の編成検査を順に起動。新宿は公開写真7枚の寸法と塔の両端を実測。frontend/tools/city-look.cjsの試写をカメラ・画像のハッシュで結び、tools/city/tower-light.tsの計測を既知の画素で確認する。
+### Astra の欄（12-28 07:20 UTC 更新、作業中）
+- **いま／次の一手**: JR 17f583c8でE233出力済。残り7編成を再出力中。全3形式の改修後のBlender画像を現行版で再作成、比較ページ用のビルドへ。東武は検査・旧版復元、新宿は型・街の検査をCPUゲートで並行。Blender後に実GPUとメモリ余裕を確認しブラウザ。
 - **押さえているもの**: .claude/worktrees/{tobu-roofs,jr-roofs,shinjuku}の下記3枝と記載のファイル、各枝のdocs/PROGRESS.md・確認シート。mainは引継書だけ。旧fit-tools・r-trafficは触らない。未統合・未公開。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
 - **旧PC環境**: prepare=0、db/api/web healthy、直接・プロキシ・タイトル・DB確認。Blender 5.2.3。WSL 7895 MiBで共通1枠、WebGL 2 SwiftShader。実GPU未確認。東武最高の4編成は1920×1080、影4096、ピーク2943 MiB、空き最小1750 MiB、OOM増分0。
@@ -76,9 +76,9 @@ docker compose ps -a
 - **東武の確認** 7ae52fa7まで。1,182,161三角形・22,406,740 B、旧比で各編成最大1.481・1.413倍。屋根外差1.857 mm以内、電車46試験、取付部・配線652点、通風部の抜け0/50,422。Blender新旧56枚、中画質新旧56枚・最高16枚を照合。91003の屋根の相対RMSは2方向で2.63・1.93 px、絶対7.06・7.67 px。
 - **次の一手・東武** 最終形で走行と急曲線48枚、比較ページ実画像240通り、実機。fitdata/tobu/README.mdとref/list.jsonから比較を再現。手元だけの途中版ログを最終形の確認に数えない。中画質の80000の孔は実写より暗い。90000の細い桟のちらつきも見る。
 - **Opusへ** 霧降湖s620.916で内側車端が重なる。90000連結部・30000の輪は影由来（94777cee・dc31c64a）。30000最高の側面白飛びは旧版も同じ、reflections.share=0で解消。
-- **JR** astra/jr-roofs（3930c91b）。E231・E233・209の屋根とfitdata/{jr-roofs,roofs}。11編成のGLBはまだ旧版。次はfitdata/jr-roofs/README.md「配信用モデルの検査」から、生成・新旧比較・試験。E233採用時は街の電車も**要焼き直し**。E235は今回変更なし。両枝共通のfitdata/roofsはed1b40c8・7241ea15で一致。
-- **新宿** オーナー追加、astra/shinjuku（48d00b55）。frontend/src/game/city/、同__tests__、frontend/tools/city-look.cjs・tools/city/、docs/{SHINJUKU.md,realism/views/entrances.json}。東口駅舎・広場・地下階段、歌舞伎町4街路の門、映画館の塔と照明。3a72b443で型・関連44件・18視線。6区画の静的三角形は中+1.45%・最高+1.28%、衝突地形は同一。街578件と8走は途中版。
-- **次の一手・新宿** 塔の青い照明の明るさを実写と照合。試写は上限3000 MiBで保護停止、3120 MiB再試行を移行指示で手動停止。比較は未完。最終の街のテスト・ビルド・走行と夜／夜明け18視点を新旧で再撮影、tools/city/entrance-review.cjsで36組を照合。
+- **JR** astra/jr-roofs（17f583c8）。tools/blender/parts/{e231_roof,jr_roof_ac}.py・fitdata/{jr-roofs,roofs}、frontend/public/models/trains/{e231,e233,jr209}*.glb。通風部の裏板・碍子・機器箱を修正。E233の4編成は真上3456万本・斜め4944492本で抜け0、屋根外1.828 mm以内。採用時は街の電車も**要焼き直し**。E235変更なし。
+- **新宿** オーナー追加、astra/shinjuku（7cd05e63）。frontend/src/game/city/、同__tests__、frontend/tools/city-look.cjs・tools/city/、docs/{SHINJUKU.md,realism/views/entrances.json}。東口駅舎・広場・地下階段、歌舞伎町4街路の門、映画館の塔と照明。c1346803で3efc3496と8走と配布データ一致。7cd05e63で試験色とカメラの計測を検証。
+- **次の一手・新宿** 塔の青い照明をtools/city/tower-light.tsで実写と照合。最終の街のテスト・ビルド・走行と夜／夜明け18視点を新旧で撮影、tools/city/entrance-review.cjsで36組を照合。公開写真7枚はツリーの.devcontainer/data/review/にのみ。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
