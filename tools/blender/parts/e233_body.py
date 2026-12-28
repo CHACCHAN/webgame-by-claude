@@ -407,14 +407,19 @@ def paint_face(variant='chuo', w=2048, h=1440):
     # Centre of the top sun strip sampled by the internal visor.
     cv.paint(cv.cover(np.maximum(np.abs(X)-.45, np.abs(V-3.09)-.13), aa),
              (.070, .156, .293), .36, .0)
-    _paint_jr_mark(cv, X, V, .935, 1.835, .107, (.95, .96, .97), aa)
+    _paint_jr_mark(cv, X, V, .956, 1.833, .111, (.95, .96, .97), aa)
     cp = os.path.join(SIGNS, 'front_company.png')
     if os.path.exists(cp):
         cim = bpy.data.images.load(cp)
         cw, ch = cim.size[0], cim.size[1]
         arr = np.array(cim.pixels[:], dtype=np.float32).reshape(ch, cw, 4)
         bpy.data.images.remove(cim)
-        bx0, bx1, by0, by1 = .133, .899, 1.834, 1.899
+        # The source canvas is 1024 px wide, only 708 px of it are ink.
+        # Scale the ink to the 0.76 m read from the photographs.
+        rows, cols = np.where(arr[:, :, 3] > 0.)
+        arr = arr[rows.min():rows.max()+1, cols.min():cols.max()+1]
+        ch, cw = arr.shape[:2]
+        bx0, bx1, by0, by1 = .146, .908, 1.833, 1.871
         m_in = (X >= bx0) & (X <= bx1) & (V >= by0) & (V <= by1)
         if np.any(m_in):
             ix = np.clip(((X[m_in] - bx0) / (bx1 - bx0) * (cw - 1)).astype(np.int32), 0, cw - 1)

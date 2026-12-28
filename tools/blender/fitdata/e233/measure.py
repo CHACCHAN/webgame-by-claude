@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 
 from survey import cameras, clicks, np, OBS, CHECK, TRAIN, REAR
+from details import BLADES
 
 LINE = {'chuo': ('p00', 'p06', 'p08'), 'keihin': ('p01', 'p05', 'p09', 'p10'),
         'keiyo': ('p02', 'p07'), 'saikyo': ('p03', 'p04', 'p11')}
@@ -67,6 +68,18 @@ def report(folder):
             vals = [e for n, row in all_errors.items() if n.startswith(members) for e in row]
             if vals:
                 print(label, group, stats(vals))
+
+    # The blade on the right of the image is nearly vertical. Quantify
+    # its two ends separately from the diagonal arm in the first survey.
+    for label, keys in (('estimate', TRAIN), ('reserved', CHECK)):
+        errors = []
+        for k in keys:
+            if k in BLADES:
+                c, item = cameras[k], shapes[k]
+                for point, mark in zip(('bladeLow', 'bladeHigh'), BLADES[k]):
+                    d = c.project(item['points'][point])-clicks.native(k, mark)[:2]
+                    errors.append(np.linalg.norm(d)*c.mm()*.1)
+        print(label, 'right blade ends', stats(errors))
 
     # Features shared with the old mesh, evaluated without using landmarks
     # that are present only on the newer train. The closest point on the

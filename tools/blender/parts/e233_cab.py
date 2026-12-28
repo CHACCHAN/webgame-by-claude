@@ -255,10 +255,12 @@ def glazing(part):
 
     # Projection of the unglazed wiper drive fascia over the bottom seal.
     def rail(y, lift):
-        return [point(1.14*i/10, y, lift) for i in range(-10, 11)]
+        w = 1.14 if y <= 2.033 else span(y)-.011
+        return [point(w*i/8, y, lift) for i in range(-8, 9)]
     prev = rail(1.998, -.002)
     for y, lift, mat in [(2.004, .016, 'e3_black'), (2.026, .016, 'e3_black'),
-                         (2.033, .012, 'e3_frame'), (2.034, -.003, 'e3_black')]:
+                         (2.033, .006, 'e3_frame'), (2.094, .006, 'e3_black'),
+                         (2.117, .002, 'e3_frame'), (2.119, -.005, 'e3_frame')]:
         row = rail(y, lift)
         strip(part, prev, row, mat, (0, 0 if y < 2.03 else .5, 1))
         prev = row
@@ -418,7 +420,7 @@ def wipers(part):
     # RH corner. Each spine has four feet on a curved rubber strip.
     for px, a, b, t in ((.190, (-.733, 2.313), (-.179, 2.287), .57),
                         (.813, (-.116, 2.298), (.426, 2.291), .58),
-                        (.925, (.989, 2.209), (1.209, 2.558), .37)):
+                        (.925, (1.215, 2.447), (1.270, 2.904), .243)):
         def blade(k, lift):
             x, y = (aa+(bb-aa)*k for aa, bb in zip(a, b))
             return Vector(point(x, y, lift))
@@ -441,7 +443,7 @@ def wipers(part):
         part.beam('e3_frame', bend, end, .006, .014)
         part.cylinder('e3_frame', bend, .013, .020, 'z', 8)
         part.beam('e3_black', end, blade(.50, .028), .012, .012)
-        part.cylinder('e3_frame', blade(.50, .032), .011, .018, 'z', 10)
+        part.cylinder('e3_frame', end, .011, .018, 'z', 10)
 
 
 def fittings(part, boxes, variant, fleet):

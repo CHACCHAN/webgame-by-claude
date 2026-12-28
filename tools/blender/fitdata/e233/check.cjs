@@ -219,7 +219,7 @@ function frontEnd(car, rear) {
     find('step'+side, w, s*.703, .637, 9.802);
     find('bar'+side, w, s*.52, .451, 9.83);
     find('skirt'+side, w, s*.366, .305, 9.938);
-    find('heel'+side, w, s*.366, .157, 9.834);
+    find('heel'+side, w, s*.366, .157, 9.889);
     centre('tail'+side, 'e3_tail', p => s*p.x>0 && p.z>9.3);
     centre('beam'+side, 'e3_head', p => s*p.x>0 && p.z>9.3);
   }
@@ -235,9 +235,13 @@ function frontEnd(car, rear) {
     centre(key, 'e3_frame', p => Math.abs(p.x-x)<.015 && Math.abs(p.y-2.072)<.015 && p.z>9.84);
   }
   for (const [key,x,y] of [['rub1',-.733,2.313],['tip1',-.179,2.287],['rub2',-.116,2.298],
-                           ['tip2',.426,2.291],['tip3',1.209,2.558]]) {
-    centre(key, 'e3_black', p => Math.abs(p.x-x)<.007 && Math.abs(p.y-y)<.007 && p.z>9.69);
+                           ['tip2',.426,2.291],['bladeLow',1.215,2.447],['bladeHigh',1.270,2.904]]) {
+    centre(key, 'e3_black', p => Math.abs(p.x-x)<.007 && Math.abs(p.y-y)<.007 && p.z>9.61);
   }
+  // The diagonal terminates where the arm meets the almost
+  // vertical blade. The two other points mark the ends of the rubber.
+  centre('tip3', 'e3_frame', p=>Math.abs(p.x-1.228)<.013 && Math.abs(p.y-2.558)<.013 &&
+        Math.abs(p.z-9.749)<.013);
   return points;
 }
 
