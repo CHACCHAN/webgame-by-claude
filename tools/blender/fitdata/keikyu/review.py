@@ -1,5 +1,5 @@
 """Private Keikyu model comparison inside .devcontainer/data/review.
-Only game.jpg, made solely from validated in-game captures, may go in the repository.
+Only game.jpg and lamps.jpg (made solely from validated in-game captures) go in the repository.
 Use models and python3 -I. The preparation of image crops is for measurement and comparison only.
 """
 import hashlib
@@ -193,6 +193,16 @@ def game_sheet(root):
           'WebGPU　中画質　／　1920 × 1080　／　エドワーズ　　各組は同じカメラ、時刻、車両位置で撮影。')
 
 
+def lamp_sheet(root):
+    rows = []
+    for key in ('dawn-nose-lamp', 'dawn-red-lamp', 'night-head', 'night-red-lamp', 'night-tail', 'night-window'):
+        paths = [(root/d/'k'/(key+'.jpg'), None) for d in ('current', 'proposal')]
+        rows.append((LAMP_VIEWS[key], paths))
+    sheet(root/'lamps.jpg', '新1000形 1次車　／　灯火の位置と窓の範囲',
+          ['改修車　現行の発光設定', '改修車　計測位置での点灯試験'], rows, 832, 468,
+          '同じ車体で比較。右の設定は撮影用ページのみ。尾灯の発光は現行の仕様に従い片側1枚で表現。')
+
+
 def references(root):
     sources = {}
     rows, sides, profiles, hardware = [], [], [], []
@@ -286,4 +296,5 @@ if __name__ == '__main__':
         raise ValueError('Private sheets must stay in the ignored .devcontainer/data directory')
     verify(work)
     game_sheet(work)
+    lamp_sheet(work)
     pages(work, references(work))

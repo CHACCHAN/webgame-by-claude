@@ -35,7 +35,7 @@ async function main() {
       }
       await ready();
       const links = await page.locator('header a').evaluateAll(a => a.map(el => el.getAttribute('href')));
-      assert.deepEqual(links, ['game.jpg','private.jpg','side.jpg','hardware.jpg','profiles.jpg']);
+      assert.deepEqual(links, ['game.jpg','lamps.jpg','private.jpg','side.jpg','hardware.jpg','profiles.jpg']);
       await page.evaluate(list => Promise.all(list.map(url => {
         const img = new Image();
         img.src = url;

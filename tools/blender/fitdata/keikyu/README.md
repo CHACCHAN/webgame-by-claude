@@ -67,7 +67,7 @@ QUERY="?webgl=1" node tools/train-poses.cjs "$R/poses-webgl2"
 `shots.json` は描画方式、画質、配信GLB・画像のハッシュ、車体とカメラの行列、焦点、速度、時刻、灯火を記録する。
 
 最後に `models` の `frontend` で測点と画像を照合する。`review.html` と実写入りの比較用画像は手元のみ。
-リポジトリにはゲームだけの `game.jpg` を収録できる。
+リポジトリにはゲーム画面だけの `game.jpg` と、同じ車体で発光設定を変えた `lamps.jpg` を収録できる。
 
 ```bash
 python3 -I "$Q/review.py" "$R"
