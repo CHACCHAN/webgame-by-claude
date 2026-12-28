@@ -29,6 +29,7 @@ from mathutils import Vector
 import train_kit as K
 import body_n1000 as BD
 import e235_cab as cab
+import e235_side as trim
 
 UVPart = BD.UVPart
 _sd_rr = BD._sd_round_rect
@@ -226,8 +227,14 @@ class Nose(BD.Nose):
                 col.append((px, py, face_z(px, py) - r * (1 - math.sin(phi))))
             self.cols.append(col)
             self.radius.append(r)
+        # Stitch the shallow arch above the display to the actual lip vertices. A fan across
+        # its last 6 mm produced nearly zero-area triangles and an oblique line in the highlight.
+        self.crown = self.half - 9
         self.rows = []
         for i in range(self.half):
+            if i == self.crown:
+                self.rows.append([self.cols[k][-1] for k in range(i, n-i)])
+                continue
             a, b = self.cols[i][-1], self.cols[n - 1 - i][-1]
             if abs(a[0] - b[0]) < 1e-6:
                 self.rows.append([a])
@@ -273,16 +280,17 @@ class Nose(BD.Nose):
                 uvs = [(u_col[i][k], pts[0][1]), (u_col[i + 1][k], pts[1][1]), (u_col[i + 1][k + 1], pts[2][1]),
                        (u_col[i][k + 1], pts[3][1])]
                 yield pts, uvs, True
-        for i in range(self.half - 1):
+        for i in range(self.crown):
             ra, rb = self.rows[i], self.rows[i + 1]
             ua, ub = u_row[i], u_row[i + 1]
             for k in range(len(ra) - 1):
-                if len(rb) > 1:
-                    pts = [ra[k], ra[k + 1], rb[k + 1], rb[k]]
-                    uvs = [(ua[k], ra[k][1]), (ua[k + 1], ra[k + 1][1]), (ub[k + 1], rb[k + 1][1]), (ub[k], rb[k][1])]
-                else:
-                    pts = [ra[k], ra[k + 1], rb[0]]
-                    uvs = [(ua[k], ra[k][1]), (ua[k + 1], ra[k + 1][1]), (0.0, rb[0][1])]
+                j = round(k*(len(rb)-1)/(len(ra)-1))
+                q = round((k+1)*(len(rb)-1)/(len(ra)-1))
+                pts = [ra[k], ra[k+1]]
+                uvs = [(ua[k], ra[k][1]), (ua[k+1], ra[k+1][1])]
+                for t in range(q, j-1, -1):
+                    pts.append(rb[t])
+                    uvs.append((ub[t], rb[t][1]))
                 yield pts, uvs, False
 
 
@@ -391,12 +399,12 @@ class Body:
         part.face_uv([(-HW_BOT, BOTTOM, zs[0]), (HW_BOT, BOTTOM, zs[0]), (HW_BOT, BOTTOM, zs[-1]), (-HW_BOT, BOTTOM, zs[-1])],
                      'e_under', [(0, 0)] * 4, smooth=False, out=(0, -1, 0))
         self.gangway_end(part, -END, -1)
-        bellows(part, -END, -1)
+        trim.gangway(part, -END, -1)
         if self.cab:
             self.cab_end(part)
         else:
             self.gangway_end(part, END, 1)
-            bellows(part, END, 1)
+            trim.gangway(part, END, 1)
         for zd in self.doors:
             for s in (1, -1):
                 self.door(part, zd, s)
@@ -520,27 +528,6 @@ class Body:
                 part.face_uv(pts, 'e_bay', [self.bay_uv(p[2] - zd, p[1]) for p in pts], smooth=True, out=(sx, 0, 0))
 
 
-def bellows(part, z_end, sign, half_gap=0.25, w=1.10, y0=1.16, y1=3.15, folds=4, depth=0.035):
-    """the car's half of the gangway bellows: a folded rubber box from the end wall to the middle of the gap"""
-    zf = z_end + sign * 0.012
-    part.box('e_frame', -w / 2 - 0.05, w / 2 + 0.05, y0 - 0.05, y1 + 0.05, min(z_end, zf), max(z_end, zf))
-    n = folds * 2
-    zs = [z_end + sign * (0.012 + (half_gap - 0.012) * k / n) for k in range(n + 1)]
-    for k in range(n):
-        za, zb = zs[k], zs[k + 1]
-        ea = depth if k % 2 else 0.0
-        eb = depth if (k + 1) % 2 else 0.0
-        ra = [(-w / 2 - ea, y0 - ea), (w / 2 + ea, y0 - ea), (w / 2 + ea, y1 + ea), (-w / 2 - ea, y1 + ea)]
-        rb = [(-w / 2 - eb, y0 - eb), (w / 2 + eb, y0 - eb), (w / 2 + eb, y1 + eb), (-w / 2 - eb, y1 + eb)]
-        for i in range(4):
-            j = (i + 1) % 4
-            pts = [(ra[i][0], ra[i][1], za), (ra[j][0], ra[j][1], za), (rb[j][0], rb[j][1], zb), (rb[i][0], rb[i][1], zb)]
-            c = Vector([sum(p[q] for p in pts) / 4 for q in range(3)])
-            part.face_uv(pts, 'e_bellows', [(0, 0)] * 4, smooth=False, out=(c.x, c.y - (y0 + y1) / 2, 0))
-    zl = zs[-1]
-    part.box('e_frame', -w / 2 - depth, w / 2 + depth, y0 - depth, y1 + depth, min(zl, zl - sign * 0.02), max(zl, zl - sign * 0.02))
-
-
 def build(part, kind, name=None):
     body = Body(kind, name)
     body.build(part)
@@ -555,10 +542,10 @@ WINDOWS_CAB = ((-9.20, 0.71, None), (-4.93, 2.05, 0.36), (0.02, 2.07, 0.36), (4.
 DOORS_CAB = (-7.39, -2.46, 2.47, 6.08)
 DOORS_MID = (-7.395, -2.465, 2.465, 7.395)
 WIN_Y = (1.915, 2.865)          # glass of the side windows (the bright frame round it adds 0.025)
-WIN_R = 0.12
+WIN_R = 0.15
 CAB_WINDOW = (8.565, 9.375, 2.36, 2.95)   # z0, z1, y0, y1 (two panes)
 CREW_DOOR = (7.737, 8.374, 1.18, 2.96)
-CREW_WINDOW = (7.96, 8.30, 2.10, 2.95)
+CREW_WINDOW = (7.884, 8.23, 2.10, 2.88)
 SOBU_TOP_END = 8.22                        # E235-1000: the top band ends over the crew door (d689b5)
 WAIST = 1.83                    # the panel joint along the side at the windows' foot
 SIDE_SIGN = (0.0, 3.085, 0.54, 0.13)      # side destination display: z, y, width, height (centre of the car)
@@ -1075,7 +1062,14 @@ def side_fittings(part, boxes, kind):
     cab = kind == 'cab'
     windows = WINDOWS_CAB if cab else WINDOWS_MID
     for side in (-1, 1):
-        sz = -1 if side > 0 else 1         # point symmetry: the right side mirrors z
+        for z, width, mullion in windows:
+            trim.moulding(part, side, HW, z, width, *WIN_Y, WIN_R)
+            if mullion:
+                trim.upright(part, side, HW, z + side*(.5-mullion)*width, *WIN_Y)
+        for z in (DOORS_CAB if cab else DOORS_MID):
+            trim.doorway(part, side, side_x, z, DOOR_W/2, SILL, DOOR_TOP, DOOR_DEPTH)
+        if cab:
+            trim.crew(part, side, side_x, CREW_DOOR, CREW_WINDOW, CAB_WINDOW)
         zc, yc, w, h = SIDE_SIGN
         if 'led_side' in boxes:
             part.box('e_dark', *sorted((side * (HW - 0.01), side * (HW + 0.004))), yc - h / 2 - 0.018, yc + h / 2 + 0.018,
@@ -1089,21 +1083,5 @@ def side_fittings(part, boxes, kind):
         y, bw, bh = SPEAKERS
         for zw, ww, _ in windows:
             if ww > 1.0 and abs(zw) > 1.0 or (cab and ww < 1.0 and abs(zw) < 6.0):
-                zz = zw if side > 0 else (zw if not cab else zw)
                 part.box('e_speaker', *sorted((side * (HW - 0.005), side * (HW + 0.022))), y - bh / 2, y + bh / 2,
-                         zz - bw / 2, zz + bw / 2, bevel=0.01, segments=2)
-        del sz
-    if not cab:
-        return
-    z0, z1, y0, y1 = CREW_DOOR
-    for side in (-1, 1):
-        x = side * HW
-        for zr in (z0 - 0.045, z1 + 0.045):
-            part.cylinder('e_chrome', (x + side * 0.045, 1.80, zr), 0.0125, 1.10, axis='y', segments=10)
-            for yy in (1.27, 2.33):
-                part.cylinder('e_chrome', (x + side * 0.022, yy, zr), 0.009, 0.045, axis='x', segments=8)
-        part.box('e_frame', *sorted((x, x + side * 0.008)), 2.02, 2.16, z0 + 0.05, z0 + 0.10, bevel=0.003, segments=1)
-        # the step under the crew door
-        part.box('e_frame', *sorted((x - side * 0.22, x + side * 0.02)), 0.82, 0.85, z0 + 0.08, z1 - 0.08)
-        for zs in (z0 + 0.10, z1 - 0.10):
-            part.box('e_frame', *sorted((x - side * 0.02, x + side * 0.01)), 0.82, BOTTOM + 0.02, zs - 0.015, zs + 0.015)
+                         zw - bw / 2, zw + bw / 2, bevel=0.01, segments=2)

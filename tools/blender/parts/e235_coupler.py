@@ -258,4 +258,27 @@ def front_coupler(part, z_face=10.0, y_axis=0.88, horn=0.10, electric=False):
 
 
 def intercar_coupler(part, z_mid, y_axis=0.88):
-    return CP.intercar_coupler(part, z_mid, y_axis)
+    t0 = _tris(part)
+    CP.intercar_coupler(part, z_mid, y_axis)
+    # As for the existing drawbar, the car ahead carries each complete cable in the gap.
+    # Flares at the terminations hide the change of angle against the fixed sockets.
+    for side in (-1, 1):
+        pc = CP._Piece(angle=42)
+        for j, (dist, radius, bottom) in enumerate(((.574, .032, .338), (.707, .026, .454), (.857, .014, .527))):
+            path = []
+            for k in range(17):
+                t = k/8-1
+                h = (math.cosh(2.5*t)-1)/(math.cosh(2.5)-1)
+                path.append((side*(dist+.034*(1-t*t)), bottom+(.826-bottom)*h, z_mid+t*.391))
+            pc.tube('cp_rubber', path, radius, n=8)
+            for s in (-1,1):
+                z = z_mid+s*.407
+                x = side*dist
+                pc.box('cp_grime', x-.058, x+.058, .848, 1.037, z-.092, z+.092)
+                pc.cyl('cp_steel', (x,.792,z-s*.031), (x,.878,z), radius+.019, n=9)
+                pc.cyl('cp_grime', (x,.763,z-s*.043), (x,.807,z-s*.027), radius+.011, n=9)
+            if j == 2:
+                x = side*(dist+.034)
+                pc.cyl('cp_grime', (x,bottom,z_mid-.031), (x,bottom,z_mid+.031), radius+.008, n=8)
+        CP._emit(part, pc)
+    return _tris(part)-t0
