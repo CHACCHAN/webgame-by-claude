@@ -72,7 +72,7 @@ docker compose ps -a
 - **京急採用時** trains.ts head x1.100 y3.201 wh.100 丸、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。片方8388点で現行24点干渉、推奨0。橙の外側は通過標識灯。
 - **押さえているもの** : .claude/worktrees/keikyu-face。tools/blender/{keikyu1000*,parts/*n1000*,fitdata/keikyu/}、frontend/public/models/trains/keikyu1000.glb、枝のdocs/PROGRESS.mdと確認シート。mainは引継書のみ。fit-tools・r-trafficは触らない。未統合・未公開。
 - **Astra・JR顔** 14:51 UTC astra/jr-face 7d543165 WIP。E231・209専用本体・部品・テクスチャ・GLB・fitdata/jr-face・シートと枝のPROGRESS。parts/jr_cab.pyで車体に窓を抜き曲面複層、仕切り・表示札・運転台を実体化。次は4形態のBlender試写とカメラ追加、ワイパー・非常扉・灯具・排障器。採用時Opusは209のtrainInterior.tsのピッチ4.94、近郊先頭6.08に変更。
-- **Astra・東武旧型顔** 14:47 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。0384a44d。50000各派生の後部車番を自作。両系列の客扉・車間込みの側面は試算7292/5424三角形（先頭片車）、旧版30000を両派生25枚描画。次は前面・ガラスと灯具、連結器まで実装して新旧比較。
+- **Astra・東武旧型顔** 14:52 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。809ac04e。30000の6視点から貫通路・ガラスと運転台・灯具・ワイパー・スカート、伊勢崎の2段電連と後部ほろを実装。次は同じ視点で試写・断面と色の調整、並行して50000の測点。
 - **Astra・昆虫** 14:51 UTC astra/roach b0c00693。tools/blender/creatures/、frontend/public/models/roach/、確認シートと枝のdocs/PROGRESS.md。初稿7視点を見て翅の重なり・前胸前縁・複眼の丸み・触角・棘径を修正。次は試作2の5視点、配信GLBの翅間隔・眼の重心・全脚の接地、対照シート。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
 - **旧PC環境**: prepare=0、db/api/web healthy、直接・プロキシ・タイトル・DB確認。Blender 5.2.3。WSL 7895 MiBで共通1枠、WebGL 2 SwiftShader。実GPU未確認。東武最高の4編成は1920×1080、影4096、ピーク2943 MiB、空き最小1750 MiB、OOM増分0。
