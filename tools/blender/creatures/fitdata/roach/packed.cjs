@@ -186,13 +186,17 @@ async function load(file, tag, raw = false) {
       // stride means this joint made an entire revolution, even if the
       // endpoints would otherwise project to identical poses.
       let winding = sign;
-      for (let j = 0; j < last; j += n) {
-        if (dot(j, j+n) < 0) winding *= -1;
-        const cos = Math.abs(dot(j, j+n)) / Math.sqrt(dot(j, j) * dot(j+n, j+n));
-        const turn = 360 / Math.PI * Math.acos(Math.min(1, cos));
-        peakTurn = Math.max(peakTurn, turn);
-      }
+      for (let j = 0; j < last; j += n) if (dot(j, j+n) < 0) winding *= -1;
       if (winding < 0) spins.push(track.name);
+      // The packer can drop intermediate keys, so compare equal time intervals.
+      const lerp = track.createInterpolant();
+      const q = new THREE.Quaternion().fromArray(lerp.evaluate(0)).normalize();
+      const next = new THREE.Quaternion();
+      for (let j = 1; j <= 48; j++) {
+        next.fromArray(lerp.evaluate(animations[0].duration * j / 48)).normalize();
+        peakTurn = Math.max(peakTurn, q.angleTo(next) * 180 / Math.PI);
+        q.copy(next);
+      }
     }
   }
   console.log(tag, raw ? 'source' : 'delivered', { closure, peakTurn, spins });
