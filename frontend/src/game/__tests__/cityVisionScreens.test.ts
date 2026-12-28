@@ -4,6 +4,8 @@ import { Visions } from '../city/Visions';
 import { geometryOf } from '../city/CityStream';
 import { FILMS, landmarksOf } from '../city/landmarks';
 import { Solids } from '../city/mesh';
+import { Walls } from '../city/houses';
+import { FRONT } from '../city/fronts';
 import { screenFrame } from '../city/visionScreenFrame';
 import { RIBBON, extent, sections, skin } from '../city/visionScreens';
 
@@ -88,10 +90,33 @@ describe('the station screens and their cabinets', () => {
     map.dispose();
   });
 
+  it('puts one two-storey curtain wall on each glass floor with the rooms facing the street', () => {
+    for (const s of mounted) {
+      const windows = new Walls();
+      screenFrame(new Solids(), s, 0, 0, windows);
+      if (s.mount?.kind === 'bridge') {
+        expect(windows.count).toBe(0);
+        continue;
+      }
+      const { attributes: a } = windows.buffers();
+      const coords = a.wall.array, face = a.face.array, p = a.position.array;
+      expect(windows.count).toBeGreaterThanOrEqual(4);
+      for (let i = 0; i < windows.count; i += 4) {
+        expect(face[4 * i]).toBe(FRONT.curtain);
+        expect(face[4 * i + 3] % 128).toBe(2);
+        expect(p[3 * (i + 2) + 1]).toBeLessThan(s.y - s.h / 2);
+        const dx = p[3 * i + 3] - p[3 * i], dz = p[3 * i + 5] - p[3 * i + 2];
+        expect(-dz * s.nx + dx * s.nz).toBeGreaterThan(-1e-4);
+        expect(coords[i * 4 + 4] - coords[i * 4]).toBeCloseTo(Math.hypot(dx, dz), 3);
+        if (i) expect(coords[i * 4]).toBeCloseTo(coords[(i - 3) * 4], 4);
+      }
+    }
+  });
+
   it('keeps the trim and rail clear and the steel behind every luminous segment', () => {
-    const steel = new Solids(), map = new THREE.Texture(), mat = new THREE.MeshBasicMaterial();
+    const steel = new Solids(), windows = new Walls(), map = new THREE.Texture(), mat = new THREE.MeshBasicMaterial();
     const origin = new THREE.Vector3(-1024, 0, 640);
-    for (const s of structuredClone(mounted)) screenFrame(steel, s, origin.x, origin.z);
+    for (const s of structuredClone(mounted)) screenFrame(steel, s, origin.x, origin.z, windows);
     const backing = new THREE.Mesh(geometryOf(steel.buffers(), new THREE.Vector3()), mat);
     const signs = new Visions({ screens: mounted, gates: [] }, map);
     const g = signs.mesh!.geometry, { position, normal } = g.attributes;

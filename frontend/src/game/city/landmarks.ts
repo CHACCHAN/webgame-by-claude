@@ -62,7 +62,7 @@ export function addLandmarks(out: StreetOut, glows: number[], marks: Landmarks, 
     if (!here(s)) continue;
     // (along the wall, seen from before it to the right)
     const x = s.x - x0, z = s.z - z0, rx = s.nz, rz = -s.nx, at = (u: number, o: number): [number, number] => [x + rx * u + s.nx * o, z + rz * u + s.nz * o];
-    if (s.mount) screenFrame(out.tall, s, x0, z0);
+    if (s.mount) screenFrame(out.tall, s, x0, z0, out.faces);
     else {
       const box = (u: number, o0: number, o1: number, y0: number, y1: number, w: number, c: Paint, faces = 63) => {
         const [a, b] = at(u, (o0 + o1) / 2);

@@ -2,19 +2,36 @@
 // lights of their own. A rail or a speaker grille belongs under the active
 // area, not across it. u in metres from a film's left edge, v from mid-height,
 // d out of the cabinet with the luminous surface at 0.
+import { FRONT, HAS } from './fronts';
+import type { Face, Walls } from './houses';
 import { STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
 import { RIBBON, extent, sections, type Edge, type Screen } from './visionScreens';
 
 const STEEL = paint('#747b82', STUFF.metal), EDGE = paint('#acafb0', STUFF.metal);
 const CLOTH = paint('#17191e', STUFF.paint), CAP = paint('#30343a', STUFF.paint), GAP = paint('#0c0f15', STUFF.paint);
-const LIGHT = paint('#cfcec6', STUFF.siding), GREY = paint('#9b9fa1', STUFF.metal);
-const GLAZE = [paint('#364148', STUFF.glass), paint('#48525a', STUFF.glass), paint('#52606a', STUFF.glass)];
+const LIGHT = paint('#cfcec6', STUFF.paint), GREY = paint('#9b9fa1', STUFF.metal);
+const SILVER = paint('#bfc1bf', STUFF.metal), IVORY = paint('#717774', STUFF.board), AMBER = paint('#b07942', STUFF.board);
+
+// Rectangular strokes of our own channel numbers and the overhead name.
+// Bottom left, width and height in a five by seven unit field.
+const STROKES: Record<string, [number, number, number, number][]> = {
+  T: [[0, 6, 5, 1], [2, 0, 1, 6]],
+  O: [[0, 0, 1, 7], [4, 0, 1, 7], [1, 0, 3, 1], [1, 6, 3, 1]],
+  U: [[0, 0, 1, 7], [4, 0, 1, 7], [1, 0, 3, 1]],
+  G: [[0, 0, 1, 7], [1, 0, 4, 1], [1, 6, 4, 1], [4, 1, 1, 3], [2.5, 3, 1.5, 1]],
+  E: [[0, 0, 1, 7], [1, 0, 4, 1], [1, 6, 4, 1], [1, 3, 3, 1]],
+  A: [[0, 0, 1, 7], [4, 0, 1, 7], [1, 3, 3, 1], [1, 6, 3, 1]],
+  S: [[0, 6, 5, 1], [0, 4, 1, 2], [0, 3, 5, 1], [4, 1, 1, 2], [0, 0, 5, 1]],
+  1: [[1, 6, 1, 1], [2, 1, 1, 6], [0.5, 0, 4, 1]],
+  2: [[0, 6, 5, 1], [4, 4, 1, 2], [0, 3, 5, 1], [0, 1, 1, 2], [0, 0, 5, 1]],
+  3: [[4, 0, 1, 7], [0, 0, 4, 1], [0, 6, 4, 1], [1, 3, 3, 1]],
+};
 
 // Masks refer to the whole bent span, never to the internal chord ends.
 const END = 1, START = 2, REAR = 4, FACE = 8, TOP = 16, BASE = 32;
 const SIDES = END | START, SKIN = FACE | BASE | TOP, CLOSED = SKIN | REAR | SIDES;
 
-export function screenFrame(tall: Solids, s: Screen, x0: number, z0: number) {
+export function screenFrame(tall: Solids, s: Screen, x0: number, z0: number, windows: Walls) {
   const mount = s.mount!;
   const point = (e: Edge, v: number, d: number): V3 => [e.x - x0 + e.nx * d, s.y + v, e.z - z0 + e.nz * d];
   function strip(l: number, r: number, low: number, high: number, back: number, front: number, colour: Paint, faces = CLOSED) {
@@ -38,15 +55,47 @@ export function screenFrame(tall: Solids, s: Screen, x0: number, z0: number) {
     for (const bottom of [low - rim, high]) strip(a - rim, b + rim, bottom, bottom + rim, back, front, colour, SKIN | SIDES);
     for (const left of [a - rim, b]) strip(left, left + rim, low, high, back, front, colour, FACE | SIDES);
   }
-  function glazing(l: number, r: number, base: number, top: number, bars: number, rows: number, colour: Paint) {
-    for (let j = 0; j < rows; j++) {
-      const floor = base + (top - base) * j / rows;
-      strip(l, r, floor, floor + (top - base) / rows, 0, -0.225, GLAZE[(j + 1) % 3], FACE);
-      strip(l, r, floor - 0.035, floor + 0.035, -0.23, -0.154, colour, SKIN);
+  function channel(text: string, x: number, y: number, size: number, back: number, front: number, colour: Paint) {
+    for (const char of text) {
+      for (const [u, v, w, h] of STROKES[char === '0' ? 'O' : char]) {
+        strip(x + u * size, x + (u + w) * size, y + v * size, y + (v + h) * size, back, front, colour, SKIN | SIDES);
+      }
+      x += 7 * size;
     }
-    for (let i = mount.kind === 'avenue' && mount.slot > 0 ? 1 : 0; i <= bars; i++) {
+  }
+
+  // Carry the office's strip of rooms through the bend. At this offset
+  // the actual chords are shorter than their corresponding screen spans.
+  function glazing(l: number, r: number, base: number, top: number, bars: number, colour: Paint) {
+    const drum = mount.kind === 'avenue', square = mount.kind === 'square';
+    const floor = (top - base) / 2, unit = drum ? mount.slot : 0;
+    const chords: [V3, V3, number][] = [];
+    let width = 0;
+    sections(s, l, r, (a, b) => {
+      const p = point(a, base, -0.225), q = point(b, base, -0.225);
+      chords.push([p, q, width]);
+      width += Math.hypot(p[0] - q[0], p[2] - q[2]);
+    });
+    const face: Face = {
+      front: FRONT.curtain, seed: drum ? 1548 : square ? 367 : 812,
+      bays: bars * (drum ? 3 : 1), has: HAS.home | HAS.lively,
+      storeys: 2, storey: floor, ground: floor, gap: 7, age: 1, eaves: true,
+      colour: drum ? 0xad96 : 0x2946, // silver or graphite, RGB565
+    };
+    const y0 = s.y + base, y1 = s.y + top;
+    for (const [p, q, u] of chords) {
+      windows.add(q[0], q[2], p[0], p[2], y0, y1, y1, y0, unit * width + u, (drum ? 3 : 1) * width, face);
+    }
+    for (let i = unit > 0 ? 1 : 0; i <= bars; i++) {
       const u = l + (r - l) * i / bars;
       strip(u - 0.032, u + 0.032, base, top, -0.23, -0.11, colour, FACE | SIDES);
+    }
+    if (drum) {
+      for (const h of [base, base + floor]) {
+        strip(l, r, h, h + 0.68, -0.23, -0.155, SILVER, SKIN);
+        strip(l, r, h + floor - 0.32, h + floor, -0.23, -0.155, SILVER, SKIN);
+        strip(l, r, h + floor / 2, h + floor / 2 + 0.045, -0.23, -0.135, GREY, SKIN);
+      }
     }
   }
 
@@ -57,13 +106,13 @@ export function screenFrame(tall: Solids, s: Screen, x0: number, z0: number) {
     // three screens, a deep silver drum with three joints, then a dark cap.
     strip(a, b, -17.05, 25.14, -1.28, -0.38, GAP, SKIN | REAR);
     strip(a, b, -5.83, 7.13, -0.43, -0.094, CLOTH, SKIN);
-    strip(a, b, 7.27, 19.17, -0.44, -0.16, LIGHT, SKIN);
+    strip(a, b, 7.27, 19.17, -0.44, -0.16, SILVER, SKIN);
     for (const h of [10.27, 13.27, 16.27]) strip(a, b, h, h + 0.035, 0, -0.12, GREY, FACE);
     strip(a, b, 19.46, 24.94, -0.44, -0.17, CAP, SKIN);
     for (const h of [-5.92, 7.17, 19.29, 25.02]) strip(a, b, h, h + 0.065, -0.42, -0.04, STEEL, SKIN);
     for (const h of [19.38, 25.10]) strip(a, b, h, h + 0.068, -0.47, 0.015, EDGE, SKIN);
     // No mullion twice at a panel boundary.
-    glazing(l, r, -16.87, -5.98, 23, 6, GREY);
+    glazing(l, r, -16.87, -5.98, 23, GREY);
     if (left || right) {
       const outer = left ? a : r;
       strip(outer, outer + 0.64, -17.12, 25.22, -1.32, 0.048, CAP, SKIN | SIDES);
@@ -74,6 +123,8 @@ export function screenFrame(tall: Solids, s: Screen, x0: number, z0: number) {
       const h = -RIBBON.drop + edge * (RIBBON.height / 2 + 0.034);
       strip(l, r, h - 0.034, h + 0.034, -0.11, 0.035, STEEL, SKIN);
     }
+    channel('TOUGE', W / 2 - 3.42, 5.02, 0.135, -0.105, 0.022, IVORY);
+    channel('0' + (mount.slot + 1), W / 2 + 1.97, 5.02, 0.135, -0.105, 0.022, AMBER);
     // Shallow horizontal recesses in the dark piers between the screens.
     for (const x of [-0.95, W + 0.3]) for (const y of [-2.32, -0.4, 1.52]) {
       strip(x, x + 0.65, y, y + 0.036, 0, -0.056, STEEL, FACE);
@@ -88,7 +139,7 @@ export function screenFrame(tall: Solids, s: Screen, x0: number, z0: number) {
     surround(W, -H, H, 0.092, -0.07, 0.036, CAP);
     strip(-0.14, W + 0.14, H + 0.19, H + 0.25, -1.29, -0.01, STEEL, FACE | TOP | SIDES | REAR);
     strip(-0.06, W + 0.06, -13.79, -H - 0.31, -1.12, -0.36, GAP, SKIN | SIDES);
-    glazing(0, W, -13.76, -H - 0.36, 17, 2, CAP);
+    glazing(0, W, -13.76, -H - 0.36, 17, CAP);
     for (const y of [-13.6, -9.15, -4.76]) strip(-0.04, W + 0.04, y, y + 0.28, -0.36, -0.065, CLOTH, SKIN | SIDES);
     return;
   }
@@ -99,7 +150,7 @@ export function screenFrame(tall: Solids, s: Screen, x0: number, z0: number) {
     const a = W / 2 - 10.31, b = W - a, inner = W / 2 - 8.6;
     strip(a, b, -11.43, 15.26, -0.99, -0.44, LIGHT, SKIN | SIDES);
     strip(inner, W - inner, -11.23, 6.35, -0.46, -0.32, CLOTH, SKIN | SIDES);
-    glazing(inner + 0.22, W - inner - 0.22, -11.09, -5.36, 12, 2, STEEL);
+    glazing(inner + 0.22, W - inner - 0.22, -11.09, -5.36, 12, STEEL);
     strip(-0.81, W + 0.81, -5.32, 5.22, -0.37, -0.076, LIGHT, SKIN | SIDES);
     surround(W, -H, H, 0.081, -0.088, 0.032, STEEL);
     for (let i = 0; i < 10; i++) {
@@ -111,6 +162,7 @@ export function screenFrame(tall: Solids, s: Screen, x0: number, z0: number) {
       strip(u - 0.49, u + 0.49, y, y + 0.63, -0.47, -0.38, GREY, SKIN | SIDES);
       strip(u - 0.4, u + 0.4, y, y + 0.54, 0, -0.34, LIGHT, FACE);
     }
+    channel('EAST', W / 2 - 4.03, 11.56, 0.31, -0.46, -0.15, CAP);
     for (const y of [15.26, -5.35]) strip(a - 0.04, b + 0.04, y, y + 0.16, -0.8, 0.036, EDGE, SKIN | SIDES);
     return;
   }

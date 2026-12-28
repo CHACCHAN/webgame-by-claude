@@ -5,6 +5,7 @@ import { buildNear, type NearTile } from '../city/build';
 import { PER, SHEET, TILE, decodeSheet } from '../city/format';
 import { STUFF, Solids, type Buffers } from '../city/mesh';
 import { landmarksOf } from '../city/landmarks';
+import { Walls } from '../city/houses';
 import { screenFrame } from '../city/visionScreenFrame';
 import { MARK } from '../city/paving';
 
@@ -103,9 +104,9 @@ describe.skipIf(!existsSync(`${PACK}/index.json`))('two things of the town never
   });
 
   it('the station screens and their continuous band have no double skins', () => {
-    const frames = new Solids();
-    for (const s of landmarksOf('/city/shinjuku').screens) if (s.mount) screenFrame(frames, s, -1024, 640);
-    const boards = faces(frames.buffers());
+    const frames = new Solids(), windows = new Walls();
+    for (const s of landmarksOf('/city/shinjuku').screens) if (s.mount) screenFrame(frames, s, -1024, 640, windows);
+    const boards = faces(frames.buffers()).concat(faces(windows.buffers()));
     expect(boards.length).toBeGreaterThan(0);
     expect(shared(boards, boards, 0.005)).toBeLessThan(0.001);
   });

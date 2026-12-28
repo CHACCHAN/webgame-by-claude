@@ -37,7 +37,7 @@ describe('the great signs of the town', () => {
 
   it('build their steel in the tile they stand in, and nowhere twice', () => {
     const build = (x0: number, z0: number) => {
-      const out = { tall: new Solids(), posts: [] as number[] } as StreetOut, glows: number[] = [];
+      const out = { tall: new Solids(), faces: new Walls(), posts: [] as number[] } as StreetOut, glows: number[] = [];
       addLandmarks(out, glows, marks, x0, z0, TILE, () => 33);
       return { faces: out.tall.index.n / 3, posts: out.posts.length / 4, glows: glows.length / GLOW };
     };

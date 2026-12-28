@@ -63,11 +63,11 @@ export class Visions {
     for (const s of marks.screens) {
       if (s.mount?.kind === 'corner') {
         // The station corner has a 14.5 m programme area in an 18.96 m
-        // screen. Let the very edges of our originals run into the wings.
+        // screen. Spread the margins more gently than the central picture.
         const width = 14.5, edge = (s.w - width) / 2;
-        span(s, 0, edge, 0, 0.012, width);
-        span(s, edge, s.w - edge, 0.012, 0.988, width);
-        span(s, s.w - edge, s.w, 0.988, 1, width);
+        span(s, 0, edge, 0, 0.073, width);
+        span(s, edge, s.w - edge, 0.073, 0.927, width);
+        span(s, s.w - edge, s.w, 0.927, 1, width);
       } else span(s, 0, s.w, 0, 1, s.w);
       if (s.mount?.kind === 'avenue' && s.mount.slot === 0) {
         // One long strip under all three screens. Our street names come
