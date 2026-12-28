@@ -67,8 +67,9 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 14:47 UTC 更新、作業中）
-- **いま／次の一手**: 4枠並列。親はastra/keikyu-face f1b44bd8。200,472三角形・3,262,952 B、元の1.387、1.112倍。配信の側面UVの屋根肩で−0.0064。両側面の範囲だけ広げて再変換、窓・灯具・開口の検査と371点検証に続く。
+### Astra の欄（12-28 14:49 UTC 更新、作業中）
+- **いま／次の一手**: 4枠並列。親はastra/keikyu-face 9b39c9b6。側面UV解消、配信後のガラス縁で1両9358本の抜け。窓と灯具カバーに3 mmののみ込み代を設け、再変換とcheck.cjs、写真371点検証へ。
+- **京急採用時** trains.ts head x1.100 y3.201 wh.100 丸、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。1両8388点で旧位置70点干渉、修正位置0。橙の外側は通過標識灯。
 - **押さえているもの** : .claude/worktrees/keikyu-face。tools/blender/{keikyu1000*,parts/*n1000*,fitdata/keikyu/}、frontend/public/models/trains/keikyu1000.glb、枝のdocs/PROGRESS.mdと確認シート。mainは引継書のみ。fit-tools・r-trafficは触らない。未統合・未公開。
 - **Astra・JR顔** 14:45 UTC astra/jr-face 6e8765c1。E231・209専用本体・部品・テクスチャ・GLB・fitdata/jr-face・シートと枝のPROGRESS。窓枠と車端8枚試写後209の扉地色・窓の上下桟・印字を修正。4形態実写の各13点RMS1.77～4.40 cm相当。次は資料追加、parts/jr_cab.pyで前面窓の開口と運転台を立体化。採用時Opusは209のtrainInterior.tsのピッチ4.94、近郊先頭6.08に変更。
 - **Astra・東武旧型顔** 14:47 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。0384a44d。50000各派生の後部車番を自作。両系列の客扉・車間込みの側面は試算7292/5424三角形（先頭片車）、旧版30000を両派生25枚描画。次は前面・ガラスと灯具、連結器まで実装して新旧比較。
