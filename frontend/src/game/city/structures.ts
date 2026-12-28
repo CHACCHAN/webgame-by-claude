@@ -6,11 +6,13 @@ import { EDGE, FLOOR, KIND, PART, TILE, type Part } from './format';
 import { Floors, isDeck, type Storey } from './floors';
 import type { Mesh2 } from './ground';
 import { STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
+import { omeRibs } from './omeSteel';
 import { rims, runs, sweep, type Rim, type Section } from './rims';
 import { bar } from './street';
 import { CLEAR, COVER, lined, lining, roofUnder, waysOf } from './tunnels';
 
 export interface StructureOut {
+  corner?: readonly [number, number];
   solids: Solids;
   /** what only matters close by: rails, railings, nets */
   low: Solids;
@@ -132,18 +134,21 @@ const joint = (out: Solids, r: Rim, from: number, to: number) => sweep(out, r, f
  * The side of a railway bridge over a street: a girder of steel plate with its flanges and stiffeners, the cables along it, a rail for those who walk beside the tracks,
  * and under the deck behind it the lamps that light the street there, by day too.
  */
-function plated(o: StructureOut, r: Rim, from: number, to: number, c: Paint, far: boolean) {
+function plated(o: StructureOut, r: Rim, from: number, to: number, c: Paint, far: boolean, ome: boolean) {
   const { under, over, lip } = PLATE, out = o.solids;
   if (far) return sweep(out, r, from, to, (i) => [[-0.2, r.y[i] - under], [0.02, r.y[i] - under], [0.02, r.y[i] + over], [-BROAD, r.y[i] + over], [-BROAD, r.y[i]]], c);
   sweep(out, r, from, to, (i) => [[-0.2, r.y[i] - under - 0.03], [lip, r.y[i] - under - 0.03], [lip, r.y[i] - under], [0.012, r.y[i] - under], [0.012, r.y[i] + over], [lip, r.y[i] + over], [lip, r.y[i] + over + 0.03], [-BROAD, r.y[i] + over + 0.03], [-BROAD, r.y[i] - 0.05]], c);
   sweep(out, r, from, to, (i) => [[-0.2, r.y[i] - DECK[FLOOR.rail].thick], [-0.2, r.y[i] - under - 0.03]], c);
   const n = r.x.length, y = (i: number) => r.y[i];
-  for (const [x, z, b, dx, dz] of every(r, from, to, y, 1.45)) o.low.box(x - dz * 0.085, z + dx * 0.085, b - under, b + over, 0.024, 0.15, dx, dz, c, 0b001111);
-  for (let i = from; i <= to; i++) for (const [h, w] of [[-0.12, 0.05], [0.06, 0.032]]) {
-    const at = (k: number): V3 => [r.x[k % n] + r.nx[k % n] * (0.17 + w), r.y[k % n] + h, r.z[k % n] + r.nz[k % n] * (0.17 + w)];
-    bar(o.low, at(i), at(i + 1), w, w, 6, CABLE);
+  if (ome) omeRibs(o.low, r, from, to, under, over);
+  else {
+    for (const [x, z, b, dx, dz] of every(r, from, to, y, 1.45)) o.low.box(x - dz * 0.085, z + dx * 0.085, b - under, b + over, 0.024, 0.15, dx, dz, c, 0b001111);
+    for (let i = from; i <= to; i++) for (const [h, w] of [[-0.12, 0.05], [0.06, 0.032]]) {
+      const at = (k: number): V3 => [r.x[k % n] + r.nx[k % n] * (0.17 + w), r.y[k % n] + h, r.z[k % n] + r.nz[k % n] * (0.17 + w)];
+      bar(o.low, at(i), at(i + 1), w, w, 6, CABLE);
+    }
+    rail(o.low, r, from, to, (i) => r.y[i] + over, 0.62, -BROAD / 2);
   }
-  rail(o.low, r, from, to, (i) => r.y[i] + over, 0.62, -BROAD / 2);
   // (dx, dz) runs along the edge with the outside at (−dz, dx): the lamps hang on its other side
   for (const [x, z, b, dx, dz] of every(r, from, to, y, 7.5)) {
     const X = x + dz * 1.5, Z = z - dx * 1.5, Y = b - DECK[FLOOR.rail].thick;
@@ -217,7 +222,7 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
           continue;
         }
         if (what === 'plate') {
-          plated(o, r, from, to, plate, far);
+          plated(o, r, from, to, plate, far, id === 149 && o.corner?.[1] === 5 * TILE);
           for (let i = from; i <= to; i++) stop(o, r, i % r.x.length, -BROAD, r.y[i % r.x.length] - 0.4, r.y[i % r.x.length] + PLATE.over + 0.5);
           continue;
         }

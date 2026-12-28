@@ -1,8 +1,10 @@
 // The underside of 新宿大ガード. A pair of longitudinal girders per
 // track. Follow their actual survey polylines, including the slight
 // bends. Only the two tiles of this crossing get this steelwork.
+import { along } from './bridges';
 import { PART, type Part } from './format';
-import { paint, STUFF, type Solids, type V3 } from './mesh';
+import { paint, STUFF, type Paint, type Solids, type V3 } from './mesh';
+import { sweep, type Rim } from './rims';
 
 const GREEN = paint('#587768', STUFF.paint), SIDE = paint('#40594d', STUFF.paint);
 const JOINT = paint('#64826f', STUFF.paint), BOLT = paint('#37463d', STUFF.metal);
@@ -64,4 +66,30 @@ export function omeGirders(low: Solids, parts: readonly Part[], main: boolean): 
   // The shallowest generic webs were embedded in the slab. Keep their
   // upper edges and the surveyed railway above in place.
   return parts.map((q) => plate(q) ? { ...q, p: [1, q.p[1], DEPTH, q.p[3]] } : q);
+}
+
+// The outer girders have a horizontal angle and vertical ribs with a
+// broad toe. The posts of the top rail stand over the ribs. See the
+// oblique view towards 西新宿 in docs/SHINJUKU.md.
+const EDGE = paint('#549080', STUFF.paint), SHADE = paint('#2e574c', STUFF.paint);
+export function omeRibs(low: Solids, r: Rim, from: number, to: number, under: number, over: number) {
+  const beam = (a: number, b: number, lo: number, hi: number, c: Paint, back = false) =>
+    sweep(low, r, from, to, (i) => {
+      const h = r.y[i], s: [number, number][] = [[a, h + lo], [b, h + lo], [b, h + hi], [a, h + hi]];
+      if (back) s.push(s[0]);
+      return s;
+    }, c);
+  beam(0.01, 0.138, -0.145, -0.086, EDGE);
+  beam(0.01, 0.075, -0.20, -0.132, SHADE);
+  beam(0.01, 0.163, -under - 0.007, -under + 0.058, SHADE);
+  beam(-0.094, 0.046, over + 0.568, over + 0.65, EDGE, true);
+  for (const [x, z, y, dx, dz] of along(r, from, to, (i) => r.y[i], 1.56)) {
+    const box = (offset: number, lo: number, hi: number, width: number, thick: number, c: Paint, faces: number) =>
+      low.box(x - dz * offset, z + dx * offset, y + lo, y + hi, width, thick, dx, dz, c, faces);
+    box(-0.02, over + 0.02, over + 0.57, 0.083, 0.084, EDGE, 15);
+    box(0.079, -under, over, 0.045, 0.14, SHADE, 3);
+    box(0.159, -under - 0.014, over + 0.015, 0.108, 0.037, EDGE, 15);
+    if (low.sides(8) === 8) for (const h of [-under + 0.11, -0.27, 0.02, over - 0.10])
+      box(0.184, h - 0.018, h + 0.018, 0.036, 0.018, BOLT, 59);
+  }
 }
