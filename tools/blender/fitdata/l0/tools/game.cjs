@@ -102,6 +102,7 @@ const views = [
   ['vent', [4.8, 2.36, 11.62], [1.38, 1.64, 8.82], 56],
   ['top', [3.2, 6.55, 21.65], [0, 2.05, 10.66], 56],
   ['tail', [-3.4, 2.2, -27.1], [0, 1.17, -17.1], 48, 2],
+  ['saloon', [-5.8, 2.06, -1.22], [-1.44, 1.925, -1.22], 32],
   ['side', [-10, 2.8, 10.9], [0, 1.39, 11.82], 19],
 ];
 
@@ -190,7 +191,7 @@ async function shoot() {
     for (const tod of ['dawn', 'night']) {
       await take(tod+'-chase', { tod, steps:12, speed:0 });
       for (const [name, eye, at, focal, end=0] of views) {
-        if (tod === 'night' && !['head', 'lamps', 'tail', 'vent'].includes(name)) continue;
+        if (tod === 'night' && !['head', 'lamps', 'tail', 'vent', 'saloon'].includes(name)) continue;
         await take(tod+'-'+name, { eye, at, focal, end, tod, steps:0 });
       }
     }

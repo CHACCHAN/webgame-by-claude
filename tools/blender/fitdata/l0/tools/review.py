@@ -26,9 +26,9 @@ ANGLES = {'front34': '先頭の全景', 'lamps': '点灯した前照灯', 'siden
 ZEBRA = {'tip': '先端を正面から', 'turn': '頬の回り込み', 'shoulder': '肩の丸み', 'rise': '頂部の立ち上がり'}
 TRACK = {'head': '正面斜め', 'lamps': '灯具', 'hatch': '肩の点検ふた', 'lip': '台車カバー前端',
          'bay': '台車の切り欠き', 'vent': '通風口', 'top': '上面の青帯', 'side': '側面',
-         'tail': '反対側の先頭車', 'chase': '追走'}
+         'saloon': '先頭車の客室窓', 'tail': '反対側の先頭車', 'chase': '追走'}
 GAME = {**{'dawn-'+k: '朝　'+v for k, v in TRACK.items()},
-        **{'night-'+k: '夜　'+TRACK[k] for k in ('head', 'lamps', 'tail', 'vent', 'chase')},
+        **{'night-'+k: '夜　'+TRACK[k] for k in ('head', 'lamps', 'tail', 'vent', 'saloon', 'chase')},
         'garage': '車庫', **{'motion-'+str(i): '走行　'+str(i+1)+'/9' for i in range(9)}}
 POSES = {'race': '後退', 'replay': '録画の再生', 'loop': 'ループ'}
 RESAMPLE = Image.Resampling.LANCZOS
@@ -60,6 +60,17 @@ def verify(root):
             file = root/folder/name
             assert digest(file) == p['sha256'], file
             assert rgb(file).size == (1920, 1080), file
+            if name == 'night-saloon.jpg':
+                # 0.84 m pitch. Check the middle of all five panes, including the
+                # two furthest from the optical axis, and their four dark gaps.
+                light = rgb(file).convert('L')
+                def centre(x):
+                    box = light.crop((x-20, 520, x+20, 560))
+                    return sum(box.histogram()[90:])/1600
+                windows = [centre(x) for x in (300, 630, 960, 1290, 1620)]
+                gaps = [centre(x) for x in (465, 795, 1125, 1455)]
+                print(folder, 'lit areas in five windows and their gaps', windows, gaps)
+                assert min(windows) > .70 and max(gaps) < .01, file
             night = name.startswith('night-')
             assert p['tod'] == ('night' if night else 'dawn'), file
             assert p['lights'] == {
@@ -121,6 +132,7 @@ def game_sheet(root):
         ('dawn-lip', '肩から続く段と側板の切り欠き', (300, 254, 1580, 974)),
         ('dawn-vent', '通風口と側面の留め具', None),
         ('dawn-top', '頂部の立ち上がりと青帯', None),
+        ('night-saloon', '夜間の先頭車の窓　5か所', None),
     ]:
         rows.append((line, [(root/('game-'+side)/(name+'.jpg'), box) for side in ('before', 'after')]))
     sheet(root/'game.jpg', '先頭部　／　ゲーム内比較', ['変更前　v3.9.0', '改修案'], rows, 832, 468,
