@@ -59,7 +59,16 @@ async function read(io, file, current=false) {
         }
         for (let i = 0; i < ix.getCount(); i += 3) {
           const [p, q, r] = [0, 1, 2].map(k => points[ix.getScalar(i+k)]);
-          faces.push({ p, q, r, mat });
+          // Solid swatches in tobu35_paint, first UV of the face.
+          // The 50000 saves only the lower half. glTF v runs down.
+          let lining = false;
+          if (current && mat.endsWith('_face') && tex) {
+            const [u,v] = tex.getElement(ix.getScalar(i),[]);
+            const t = mat==='tb_face' ? 1 : 2;
+            lining = Math.abs(16*(1-v)-1.5*t)<.02 &&
+              [4.5,5.5,7.5].some(x=>Math.abs(16*u-x)<.02);
+          }
+          faces.push({ p, q, r, mat, lining });
         }
       }
       layout[name] = { parent: tag, materials: names.sort() };
@@ -280,7 +289,34 @@ function sideCheck(car, driving, config) {
   return total;
 }
 
+// A flat ceiling or floor spanning the full width is visible outside
+// the cab at the rolled corners. Test the wall, doors and desk from
+// both axes. Include edge samples so a long chord cannot cut the turn.
+function insideCab(car) {
+  const outside=car.faces.filter(f=>!f.lining);
+  const front=probe(outside,'z',1,-1.46,1.46,.99,3.49);
+  const sides=[-1,1].map(s=>probe(outside,'x',s,8.3,10.1,.99,3.49));
+  let n=0, minX=Infinity, minZ=Infinity, first;
+  function verify(p) {
+    const x=Math.abs(p.x);
+    if (x<1.15 || p.z<8.3 || p.y<1 || p.y>3.48) return;
+    const dx=sides[Number(p.x>0)](p.z,p.y).depth-x;
+    const dz=front(p.x,p.y).depth-p.z;
+    if (!first && Math.min(dx,dz)<.004) first={xyz:p.toArray(),dx,dz};
+    minX=Math.min(dx,minX);
+    minZ=Math.min(dz,minZ);
+    n++;
+  }
+  for (const f of car.faces) if (f.lining) {
+    for (const [a,b] of [[f.p,f.q],[f.q,f.r],[f.r,f.p]])
+      for (let i=0;i<8;++i) verify(a.clone().lerp(b,i/8));
+  }
+  console.log('cabin', {n, minX, minZ});
+  assert(n>150 && minX>.004 && minZ>.004, 'cabin outside '+JSON.stringify(first));
+}
+
 function frontEnd(car, config) {
+  insideCab(car);
   const test=probe(car.faces,'z',1,-1.44,1.44,.16,3.644);
   console.log('current lenses',lamps(test,config,false),'aligned lenses',lamps(test,config,true));
   glazings(car,config);
