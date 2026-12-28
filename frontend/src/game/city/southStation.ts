@@ -4,7 +4,7 @@
 // Camera fits, measurements and reference credits: docs/realism/koshu/.
 import { STATION_NAME, stationLetter } from './eastStation';
 import { PANE } from './glazing';
-import type { HouseOut } from './houses';
+import type { Face, HouseOut, Walls } from './houses';
 import { paint, STUFF, type Paint, type Solids } from './mesh';
 import { glow, Plane } from './shops';
 import { bar } from './shapes';
@@ -68,12 +68,79 @@ function room(out: HouseOut, f: Plane, a: number, b: number, y: number, top: num
     open ? PANE.open : PANE.hall, level, open ? [w / 2, w - 0.3, 1] : [0, 0, 0]);
 }
 
+// Only the visible wall is opened. Its UV origin, the entire lower
+// storey and the collision outline stay in their surveyed positions.
+const HALL_A = 11.10, HALL_B = HALL_A + (55.82 - HALL_A) * 4 / 7;
+const FOOT = 44.53, CEILING = 48.13;
+export function southOpening(walls: Walls, f: Plane, low: number, high: number, face: Face) {
+  const panel = (a: number, b: number, y: number, top: number) =>
+    walls.add(f.x(b), f.z(b), f.x(a), f.z(a), y, top, top, f.zero, a, f.L, face);
+  panel(0, f.L, low, FOOT - 0.08);
+  panel(0, f.L, CEILING + 0.03, high);
+  for (const [a, b] of [[0, HALL_A], [HALL_B, f.L]]) panel(a, b, FOOT - 0.08, CEILING + 0.03);
+}
+
+// Looking across the street one sees through four bays into one hall.
+// The surface under the station stays closed. The platforms behind this
+// point are suggested by signs, service rooms and two converging rows
+// of light, all contained by the first 13 m of the measured building.
+function concourse(out: HouseOut, f: Plane) {
+  const { solids, low } = out, lamps = lit(out), hang = hanging(out), far = -12.6;
+  const width = HALL_B - HALL_A, bay = width / 4, deck = paint('#857762', STUFF.board);
+  const concrete = paint('#796f61', STUFF.board), dim = paint('#625446', STUFF.board);
+  f.box(lamps, HALL_A, HALL_B, FOOT - 0.49, FOOT, far - 0.04, 1.50, deck, 27);
+  f.box(lamps, HALL_A, HALL_B, CEILING, CEILING + 0.18, far - 0.04, 0.38, concrete, 40);
+  f.box(solids, HALL_A - 0.22, HALL_A, FOOT, CEILING, far - 0.02, 0.38, PORCELAIN, 1);
+  f.box(solids, HALL_B, HALL_B + 0.22, FOOT, CEILING, far - 0.02, 0.38, PORCELAIN, 2);
+  front(lamps, f, HALL_A, HALL_B, FOOT, CEILING, far - 0.03, dim);
+  // The lintel behind the entrance, ticket gates then a second beam.
+  for (const z of [-1.18, -6.10, -11.02]) {
+    f.box(lamps, HALL_A, HALL_B, CEILING - 0.34, CEILING, z - 0.41, z, concrete, 44);
+    f.box(lamps, HALL_A, HALL_B, CEILING - 0.385, CEILING - 0.34, z - 0.24, z - 0.03, WARM, 40);
+    for (let j = 1; j < 4; j++) {
+      const x = HALL_A + bay * j;
+      f.box(lamps, x - 0.32, x + 0.32, FOOT, CEILING - 0.32, z - 0.57, z + 0.13, dim, 15);
+      f.box(solids, x - 0.34, x + 0.34, FOOT, FOOT + 0.34, z - 0.59, z + 0.15, SHADE, 31);
+      if (z < -10) continue;
+      f.box(lamps, x - 0.33, x + 0.33, FOOT + 1.94, FOOT + 2.08, z - 0.58, z + 0.14, GREEN, 15);
+      hang(f.p(x - 0.27, FOOT + 0.84, z + 0.15), f.p(x + 0.27, FOOT + 0.84, z + 0.15), 0.82, squareUv('map'), 0.82, 772 + j);
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    const x = HALL_A + bay * (i + 0.5), right = x + bay / 2, left = x - bay / 2;
+    const behind = [SHOP.bank, SHOP.reception, HALL.stair, SHOP.store][i];
+    room(out, f, left, right, FOOT + 0.05, CEILING - 0.15, far, behind, 797 + i, 0.86, true);
+    // Signs, counter window and illuminated route chart at the rear.
+    f.box(solids, left + 0.48, right - 0.48, FOOT + 2.28, FOOT + 3.04, -10.40, -10.13, DEEP);
+    for (const u of [x - 1.54, x, x + 1.54]) {
+      const k = i * 3 + Math.round(u - x) + 2;
+      hang(f.p(u - 0.66, FOOT + 2.37, -10.10), f.p(u + 0.66, FOOT + 2.37, -10.10), 0.57,
+        squareUv(i % 2 ? 'fares' : 'map'), 0.86, 1112 + k);
+      f.box(lamps, u - 0.71, u + 0.71, CEILING - 0.086, CEILING - 0.04, -5.36, -5.10, LIGHT, 40);
+    }
+    for (const u of [x - 1.2, x + 1.2]) {
+      f.box(low, u - 0.038, u + 0.038, FOOT + 3.02, CEILING, -10.31, -10.23, FRAME, 15);
+    }
+    f.box(lamps, left + 0.32, right - 0.32, FOOT, FOOT + 1.05, -11.91, -11.16, dim, 27);
+    f.box(lamps, left + 0.25, right - 0.25, FOOT + 1.05, FOOT + 1.13, -11.96, -11.09, concrete, 27);
+    // The gates are behind the first line of columns. The lit green
+    // readers and orange flaps remain visible obliquely through the gaps.
+    gates(out, f, x, bay - 0.76, FOOT, CEILING, true, i);
+    for (let j = 0; j < 3; j++) {
+      const u = x + (j - 1) * 1.75;
+      for (const z of [-4.57, -9.68]) {
+        f.box(lamps, u - 0.076, u + 0.076, CEILING - 0.07, CEILING, z, z + 2.48, WARM, 43);
+      }
+    }
+  }
+}
+
 // Shallow platforms behind the survey's deck edge. Each bank of gates
 // sits behind the curb line, with indicator bars, flaps, readers and
 // overhead wayfinding in front of the deep parallax hall.
 function gates(out: HouseOut, f: Plane, x: number, w: number, bottom: number, head: number, station: boolean, i: number) {
   const { low, solids } = out, hang = hanging(out), lamps = lit(out);
-  const d = station ? 1.12 : 0.29, reach = station ? 0.70 : 0.14;
+  const d = station ? -2.61 : 0.29, reach = station ? 1.61 : 0.14;
   const n = station ? 5 : 6, step = (w - 0.53) / n;
   for (let j = 0; j <= n; j++) {
     const u = x + (j - n / 2) * step;
@@ -90,6 +157,9 @@ function gates(out: HouseOut, f: Plane, x: number, w: number, bottom: number, he
   for (const side of [-1, 1]) {
     const u = x + side * w * 0.27;
     const plaque = squareUv(side > 0 ? 'fares' : 'map');
+    for (const h of [u - 0.42, u + 0.42]) {
+      f.box(low, h - 0.027, h + 0.027, head - 0.27, head, d + 0.04, d + 0.09, FRAME, 15);
+    }
     f.box(solids, u - 0.64, u + 0.64, head - 1.04, head - 0.27, d + 0.01, d + 0.12, DEEP, 59);
     hang(f.p(u - 0.57, head - 0.96, d + 0.14), f.p(u + 0.57, head - 0.96, d + 0.14), 0.61, plaque, 0.68, 563 + i);
   }
@@ -106,10 +176,10 @@ function halls(out: HouseOut, f: Plane, start: number, end: number, n: number, s
     if (i === n) break;
     const a = axis + half, b = axis + span - half, x = (a + b) / 2;
     const door = station ? i < 4 : i === 3 || i === 4;
-    const bottom = station ? 44.22 + i * 0.104 : 44.89 - Math.abs(i - 3) * 0.096;
-    const roomId = door ? [SHOP.lobby, SHOP.reception, HALL.stair, SHOP.lobby][i % 4]
+    const bottom = station ? (door ? FOOT : 44.22 + i * 0.104) : 44.89 - Math.abs(i - 3) * 0.096;
+    const roomId = door ? (i === 3 ? SHOP.reception : HALL.stair)
       : [HALL.stone, SHOP.cafe, HALL.late, SHOP.clothes, HALL.garden][i % 5];
-    room(out, f, a, b, bottom, head - 0.16, d, roomId, 3167 + i, door ? 1.16 : 0.78, door);
+    if (!(station && door)) room(out, f, a, b, bottom, head - 0.16, d, roomId, 3167 + i, door ? 1.16 : 0.78, door);
     front(solids, f, a, b, 43.52, bottom, d, REVEAL);
     // At the top: the ribbed ceiling over the entrance and the line
     // of lights just behind its front edge.
@@ -121,9 +191,10 @@ function halls(out: HouseOut, f: Plane, start: number, end: number, n: number, s
       front(lamps, f, a, b, head - 0.95, head - 0.84, d + 0.29, GREEN);
       for (const col of [-1, 1]) {
         const u = x + col * (b - a) * 0.4;
+        f.box(low, u - 0.034, u + 0.034, head - 0.32, head - 0.16, d + 0.12, d + 0.19, FRAME, 15);
         front(lamps, f, u - 0.28, u + 0.28, head - 0.74, head - 0.40, d + 0.29, col > 0 ? WARM : LIGHT);
       }
-      gates(out, f, x, b - a, bottom, head, station, i);
+      if (!station) gates(out, f, x, b - a, bottom, head, false, i);
     } else {
       for (const at of [0.25, 0.5, 0.75]) {
         const u = a + at * (b - a);
@@ -152,7 +223,7 @@ function gable(out: HouseOut, f: Plane, left: number, right: number) {
   f.box(solids, a - 0.13, b + 0.13, 46.37, 46.86, 0.29, 1.04, FRAME);
   // Windows on three levels, with a darker landing and a lit gable.
   for (const [i, y] of [46.86, 49.89, 52.99].entries()) {
-    room(out, f, a, b, y, y + 3.06, 0.37, i === 1 ? HALL.stair : HALL.stone, 3323 + i, i === 1 ? 1.11 : 0.8);
+    room(out, f, a, b, y, y + 3.06, 0.37, [HALL.stone, HALL.stair, SHOP.lobby][i], 3323 + i, [0.45, 0.59, 0.36][i]);
     f.box(solids, a, b, y - 0.04, y + 0.14, 0.31, 0.85, BRONZE, 56);
     f.box(lit(out), a + 0.09, b - 0.09, y + 0.16, y + 0.22, 0.36, 0.52, WARM, 40);
   }
@@ -220,7 +291,8 @@ function station(out: HouseOut, f: Plane) {
   // Granular seams run to either side of the posters, not across them.
   gable(out, f, 0.06, west);
   gable(out, f, east, 91);
-  halls(out, f, 11.10, 55.82, 7, true);
+  halls(out, f, HALL_A, 55.82, 7, true);
+  concourse(out, f);
   f.box(solids, 11.10, 77.15, 43.43, 44.11, 0, 1.52, REVEAL, 27);
   f.box(solids, 56.19, east, 43.38, 48.28, -0.1, 0.41, STONE, 11);
   for (let i = 0; i < 4; i++) {
@@ -388,7 +460,7 @@ function stair(out: HouseOut, f: Plane) {
       hang(f.p(x + 0.06, 45.35, 0.251), f.p(x + 2.12, 45.35, 0.251), 2.05, squareUv('map'), 0.72, 349);
     }
   }
-  room(out, f, 150.26, 157.71, 44.31, 48.8, 0.18, HALL.stair, 477, 1.08);
+  room(out, f, 150.26, 157.71, 44.31, 48.8, 0.18, HALL.stair, 477, 0.67);
   flight(out, f, 141.48, 148.67, 48.75, 44.93, 0.27, 23);
   for (const x of [149.21, 154.53, 156.39]) {
     f.box(solids, x - 0.39, x + 0.39, 43.54, 48.84, 0.18, 0.44, STONE, 11);
@@ -406,7 +478,8 @@ function stair(out: HouseOut, f: Plane) {
     const top = i ? 61.95 : 57.69;
     for (let j = 0; j < 5; j++) {
       const x = a + j * 2.6 * d;
-      room(out, f, x, x + 2.6 * d, base, top, 0.24, i ? SHOP.lobby : HALL.stair, 500 + 5 * i + j, i ? 1.25 : 0.82);
+      room(out, f, x, x + 2.6 * d, base, top, 0.24, [SHOP.reception, HALL.stone, HALL.stair, HALL.late, HALL.garden][i ? j : 4 - j],
+        500 + 5 * i + j, [0.51, 0.36, 0.68, 0.42, 0.33][(i * 3 + j) % 5]);
     }
     for (let j = 0; j < 10; j++) {
       const x = a + (j + 0.5) * 1.3 * d;

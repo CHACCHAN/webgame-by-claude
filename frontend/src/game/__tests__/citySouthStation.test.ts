@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { Triangle, Vector3 } from 'three';
+import { Mesh, MeshBasicMaterial, Raycaster, Triangle, Vector3 } from 'three';
+import { geometryOf } from '../city/CityStream';
 import { buildNear } from '../city/build';
 import { decodeSheet, EDGE, FLOOR, KIND, LEVEL, PART, type Sheet } from '../city/format';
 import { storeys } from '../city/floors';
@@ -110,6 +111,30 @@ describe('the two sides of 甲州街道', () => {
 const file = new URL('../../../public/city/shinjuku/-2_2.bin', import.meta.url);
 const sheet = (): Sheet => withStations(decodeSheet(gunzipSync(readFileSync(file))));
 describe.skipIf(!existsSync(file))('the delivered south bridge', () => {
+  it('sees past all four banks of gates to the common concourse while keeping the storey beneath', () => {
+    const { walls: skin, tall, solids, little } = buildNear(sheet(), 1, () => 0.68)!;
+    const material = new MeshBasicMaterial(), f = make(walls[0]).f;
+    const [wall, lit, metal, near] = [skin, tall, solids, little].map((m) => new Mesh(geometryOf(m, new Vector3()), material));
+    const hit = (u: number, y: number) => {
+      const origin = new Vector3(f.x(u, 2), y, f.z(u, 2));
+      return new Raycaster(origin, new Vector3(-f.nx, 0, -f.nz), 0, 15)
+        .intersectObjects([wall, lit, metal, near], false)[0];
+    };
+    for (let i = 0; i < 4; i++) {
+      const x = 11.10 + (i + 0.5) * (55.82 - 11.10) / 7;
+      const deep = hit(x, 46.17), below = hit(x, 43.02);
+      expect(deep.distance).toBeCloseTo(14.6, 2);
+      expect(deep.object).toBe(wall);
+      // The surveyed roof line from (-902.23,1192.28) to
+      // (-826.53,1177.32) sits 41 mm behind the main outline.
+      expect(below.object).toBe(wall);
+      expect(below.distance).toBeCloseTo(2.041, 2);
+      const reader = hit(x + 0.51, 45.17);
+      expect(reader.distance).toBeCloseTo(4.585, 2);
+      expect(reader.object).toBe(lit);
+      expect(tall.attributes.look.array[reader.face!.a * 4 + 3]).toBe(STUFF.board);
+    }
+  });
   it('limits the red resin to the two outside lanes, following the bend, with no invented crossing', () => {
     const t = sheet().tiles[5]!, list = storeys(t, [-896, 1152], 123), layer = list.find((q) => q.floor.id === 38)!.layer!;
     const area = [0, 0], bounds = [Infinity, -Infinity];
