@@ -75,12 +75,13 @@ def return_sheet(part, s, xs, side, base):
 
 
 def window(skin, rim, depth=.014):
-    # A single front pane; use opaque edges for the laminate and the
-    # light well. Making the back a second alpha pane doubles the tint.
+    # Laminate with outward-facing skins separated by the actual edge.
+    # Backface culling shows one tint in either direction.
     edge = [(x, y, z-depth) for x, y, z in rim]
     skin.link('grille', rim, edge, True)
     skin.link('seal', edge, [(x, y, z-.051) for x, y, z in edge], True)
     skin.cap('cab_glass', rim, smooth=True)
+    skin.cap('cab_glass', edge, smooth=True, flip=True)
 
 
 def text(skin, boxes, number, x0, y0, w, h):
@@ -174,11 +175,11 @@ def lamps(skin, bounds, rim, edge, kind):
     lens = skin.moulding((x-w, x+w, y-h, y+h), .014, (
         ('grille', 0., -.066), ('seal', .002, -.037), ('dim', .009, -.038)), n=2)
     skin.cap('tail', lens)
-    for j in range(-3, 4):
+    for j in (-2.5, -1.5, -.5, .5, 1.5, 2.5):
         z = x+j*.017
         skin.tile('dim', (z-.0015, z+.0015, y-h+.01, y+h-.01), -.035)
-    for j in (-1, 0, 1):
-        u = y+j*.022
+    for j in (-1.5, -.5, .5, 1.5):
+        u = y+j*.019
         skin.tile('dim', (x-w+.01, x+w-.01, u-.0015, u+.0015), -.034)
     # Clear outer cover is recessed under the bezel.
     skin.cap('cab_glass', outline(bounds, r, .004, count, skirt+.005, (3, 1)), True)
@@ -210,9 +211,9 @@ def interior(part, s):
             window_back.tile('blind', (h, h+.026, 2.024, 2.862), .028)
         desk = Skin(part, s, lambda x, y, d: (x*sign, y, z1+d), sign == 1)
         left = .443 if s.old else .217
-        desk.slab('desk', (left, 1.28, 1.246, 1.984), -.59, -.063, True)
-        desk.slab('wall', (left, 1.28, 1.98, 2.012), -.644, -.081, True)
-        desk.slab('dash', (left+.038, 1.16, 2.009, 2.18), -.567, -.302, True)
+        desk.slab('desk', (left, 1.28, 1.246, 1.984), -.59, -.17, True)
+        desk.slab('wall', (left, 1.28, 1.98, 2.012), -.644, -.135, True)
+        desk.slab('dash', (left+.038, 1.16, 2.009, 2.18), -.567, -.326, True)
         desk.slab('grille', (left+.017, 1.193, 2.176, 2.202), -.604, -.296, True)
         if sign == -1:
             desk.slab('dash', (.54, 1.018, 2.201, 2.242), -.534, -.324, True)

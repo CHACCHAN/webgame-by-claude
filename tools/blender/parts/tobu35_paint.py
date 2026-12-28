@@ -13,8 +13,8 @@ COATS = {
     # Body colours in sRGB. Metallic paint has much less metal in it
     # than the polished stainless sides of the 30000.
     'enamel': ('c7c7c6', .31, .28),
-    'front': ('b70731', .22, .06),
-    'claret': ('ac103b', .25, .09),
+    'front': ('a5072d', .22, .06),
+    'claret': ('9c1035', .25, .09),
     'warm': ('e1dfd5', .42, .20),
     'orange': ('ff760c', .26, .065),
     'indigo': ('2d3095', .235, .075),
@@ -25,10 +25,10 @@ COATS = {
     'ink': ('0b1013', .16, .06),
     'grille': ('222a2e', .39, .32),
     'rub': ('393735', .77, .02),
-    'wall': ('9a998d', .57, .02),
-    'door': ('706f67', .55, .04),
+    'wall': ('b8b9ad', .57, .02),
+    'door': ('929083', .55, .04),
     'blind': ('322e28', .74, .02),
-    'desk': ('364241', .49, .16),
+    'desk': ('515c59', .49, .16),
 
     'dash': ('181f23', .24, .18),
     'gauge': ('9eaa9c', .3, .2),
@@ -71,7 +71,7 @@ def panel(shape, cab):
         cv.paint(cv.cover(3.028-V)*.25, (.84, .84, .85), .27)
         for h in shape.beads:
             cv.paint(cv.cover(abs(V-(h-.008))-.002)*.55, (.44, .45, .46), .34)
-        cv.paint(cv.cover(abs(V-1.752)-.091), (.695, .064, .224), .32, .075)
+        cv.paint(cv.cover(abs(V-1.752)-.091), (.634, .056, .203), .32, .075)
     else:
         if shape.tj:
             cv.paint(cv.cover(abs(V-1.78)-.06), (.176, .188, .585), .26, .12)
@@ -96,7 +96,7 @@ def panel(shape, cab):
             patch.paint(patch.cover(outer-.036), (.80, .81, .823), .255, .85)
             patch.paint(patch.cover(outer), tuple(x+.027 for x in c), .294, .71)
             if shape.old:
-                patch.paint(patch.cover(np.maximum(outer, abs(Y-1.752)-.091)), (.695, .064, .224), .32, .075)
+                patch.paint(patch.cover(np.maximum(outer, abs(Y-1.752)-.091)), (.634, .056, .203), .32, .075)
             if shape.tj:
                 patch.paint(patch.cover(np.maximum(outer, abs(Y-1.78)-.06)), (.176, .188, .585), .26, .12)
             panes = list(shape.panes(centre)) if kind == 'door' else []
@@ -114,8 +114,8 @@ def panel(shape, cab):
 
 def maps(m, shape, directory):
     p = shape.p
-    glass = m.add(p+'cab_glass', '#173337' if shape.old else '#0f2527', roughness=.084)
-    glass.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .48 if shape.old else .59
+    glass = m.add(p+'cab_glass', '#192625' if shape.old else '#0f2527', roughness=.084)
+    glass.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .385 if shape.old else .59
     glass.surface_render_method = 'BLENDED'
     glass.use_backface_culling = True
     cab, mid = panel(shape, True), panel(shape, False)

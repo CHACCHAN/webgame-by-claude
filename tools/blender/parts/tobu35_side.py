@@ -117,7 +117,7 @@ class Side(Skin):
             self.slab('black', (mid-.026, mid+.026, lo+.028, hi-.028), -.027, -.015)
             self.slab('jamb' if s.old else 'frame', (mid-.021, mid+.021, lo+.023, hi-.023), -.0149, -.004)
             if s.old:
-                self.slab('jamb', (a+.027, mid-.021, hi-.149, hi-.124), -.026, -.009)
+                self.slab('jamb', (mid+.021, b-.027, hi-.149, hi-.124), -.026, -.009)
 
     def leaf(self, bounds, depth, opening, crew=False):
         s = self.shape
@@ -129,7 +129,9 @@ class Side(Skin):
         steps.append(('black', .046 if crew else .011, depth-.009))
         rim = self.moulding(pane, opening[4], steps, rim=outline(bounds, 0., depth, n), n=n)
         if crew:
-            self.link('rubber', rim, [(z, y, depth-.025) for z, y, _ in rim], True)
+            edge = [(z, y, depth-.023) for z, y, _ in rim]
+            self.link('rubber', rim, edge, True)
+            self.cap('cab_glass', edge, flip=True)
         self.cap('cab_glass' if crew else 'side', rim)
 
     def reveal(self, bounds, crew):
@@ -223,7 +225,7 @@ class Side(Skin):
         self.slab('frame', (-w-.022, w+.022, h-.101, h+.101), -.002, .007)
         self.slab('black', (-w-.007, w+.007, h-.089, h+.089), .006, .01)
         self.label('led', boxes['led_side'], (-w, w, h-.08, h+.08), .011, self.hand > 0)
-        z = self.hand*(3.607 if s.old else 1.112)
+        z = self.hand*(-3.607 if s.old else 1.112)
         self.slab('sill', (z-.053, z+.053, h-.069, h+.069), -.001, .019)
         self.boss('rubber', z, h, .048, .018, .023)
         self.boss('sidelamp', z, h, .036, .022, .039, 10, .024)

@@ -89,10 +89,16 @@ def through(c, s, bellows):
     bounds = (-DOOR, DOOR, 1.041, 3.168)
     fit = (-.433, .433, 1.079, 3.153)
     radii = (.212, .212, .145, .145)
-    rim = c.moulding(fit, radii, (
+    rim = outline(bounds, 0., n=6)
+    for key, inset, z in (
         ('enamel', 0., 0.), ('metal', .004, .002), ('chrome', .009, .021),
         ('metal', .079, .018), ('black', .087, .006), ('seal', .095, -.019),
-        ('seal', .119, -.022)), outline(bounds, 0., n=6), n=6)
+        ('seal', .119, -.022)):
+        # Low threshold under the actual leaf rather than a tall lip.
+        rec = (fit[0], fit[1], fit[2]-.55*inset, fit[3])
+        next_loop = outline(rec, radii, z, n=6, inset=inset)
+        c.link(key, rim, next_loop, True)
+        rim = next_loop
     if bellows:
         rev = None
         for j in range(7):
@@ -118,7 +124,7 @@ def through(c, s, bellows):
             c.boss('case', hand*.374, 1.868, .013, .016, .034, n=8)
     inner = (-.298, .298, 1.147, 3.018)
     c.link('black', rim, outline(inner, (.073, .073, .014, .014), -.024, 6))
-    c.link('metal', outline(inner, (.073, .073, .014, .014), -.024, 6), outline(inner, 0., -.021, 6))
+    c.link('metal', outline(inner, (.073, .073, .014, .014), -.024, 6), outline(inner, 0., -.021, 6), flip=True)
     for a, b, colour in ((inner[2], RED_LOW, 'enamel'), (RED_LOW, RED_HIGH, 'front')):
         c.tile(colour, (inner[0], inner[1], a, b), -.021)
     opening = (-.208, .208, 2.026, 2.92)
