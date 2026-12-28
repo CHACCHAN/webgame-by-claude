@@ -52,17 +52,16 @@ export function screenFrame(tall: Solids, s: Screen, x0: number, z0: number) {
 
   if (mount.kind === 'avenue') {
     const [l, r] = extent(s), left = mount.slot === 0, right = mount.slot === 2;
-    const ends = (left ? START : 0) | (right ? END : 0);
     const a = l - (left ? 0.64 : 0), b = r + (right ? 0.64 : 0);
     // The top and bottom turn without a break. Black porcelain above the
     // three screens, a deep silver drum with three joints, then a dark cap.
-    strip(a, b, -17.05, 25.14, -1.28, -0.38, GAP, SKIN | REAR | ends);
-    strip(a, b, -5.83, 7.13, -0.43, -0.094, CLOTH, SKIN | ends);
-    strip(a, b, 7.27, 19.17, -0.44, -0.16, LIGHT, SKIN | ends);
+    strip(a, b, -17.05, 25.14, -1.28, -0.38, GAP, SKIN | REAR);
+    strip(a, b, -5.83, 7.13, -0.43, -0.094, CLOTH, SKIN);
+    strip(a, b, 7.27, 19.17, -0.44, -0.16, LIGHT, SKIN);
     for (const h of [10.27, 13.27, 16.27]) strip(a, b, h, h + 0.035, 0, -0.12, GREY, FACE);
-    strip(a, b, 19.46, 24.94, -0.44, -0.17, CAP, SKIN | ends);
-    for (const h of [-5.92, 7.17, 19.29, 25.02]) strip(a, b, h, h + 0.065, -0.42, -0.04, STEEL, SKIN | ends);
-    for (const h of [19.38, 25.10]) strip(a, b, h, h + 0.068, -0.47, 0.015, EDGE, SKIN | ends);
+    strip(a, b, 19.46, 24.94, -0.44, -0.17, CAP, SKIN);
+    for (const h of [-5.92, 7.17, 19.29, 25.02]) strip(a, b, h, h + 0.065, -0.42, -0.04, STEEL, SKIN);
+    for (const h of [19.38, 25.10]) strip(a, b, h, h + 0.068, -0.47, 0.015, EDGE, SKIN);
     // No mullion twice at a panel boundary.
     glazing(l, r, -16.87, -5.98, 23, 6, GREY);
     if (left || right) {
@@ -71,8 +70,9 @@ export function screenFrame(tall: Solids, s: Screen, x0: number, z0: number) {
     }
     strip(-0.12, W + 0.12, -H - 0.1, H + 0.1, -0.125, -0.046, GAP, SKIN | SIDES);
     surround(W, -H, H, 0.08, -0.055, 0.024, CAP);
-    for (const h of [-RIBBON.drop - RIBBON.height / 2, -RIBBON.drop + RIBBON.height / 2]) {
-      strip(l, r, h - 0.034, h + 0.034, -0.11, 0.035, STEEL, SKIN | ends);
+    for (const edge of [-1, 1]) {
+      const h = -RIBBON.drop + edge * (RIBBON.height / 2 + 0.034);
+      strip(l, r, h - 0.034, h + 0.034, -0.11, 0.035, STEEL, SKIN);
     }
     // Shallow horizontal recesses in the dark piers between the screens.
     for (const x of [-0.95, W + 0.3]) for (const y of [-2.32, -0.4, 1.52]) {
@@ -111,7 +111,7 @@ export function screenFrame(tall: Solids, s: Screen, x0: number, z0: number) {
       strip(u - 0.49, u + 0.49, y, y + 0.63, -0.47, -0.38, GREY, SKIN | SIDES);
       strip(u - 0.4, u + 0.4, y, y + 0.54, 0, -0.34, LIGHT, FACE);
     }
-    for (const y of [15.29, -5.35]) strip(a, b, y, y + 0.16, -0.8, 0.036, EDGE, SKIN | SIDES);
+    for (const y of [15.26, -5.35]) strip(a - 0.04, b + 0.04, y, y + 0.16, -0.8, 0.036, EDGE, SKIN | SIDES);
     return;
   }
 
