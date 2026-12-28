@@ -225,7 +225,7 @@ describe.skipIf(!packed)('the squares before the stations', () => {
     const material = new MeshBasicMaterial({ side: DoubleSide });
     const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0), 0, 5);
     const check = (u: number, v: number, style?: number) => {
-      const [x, z] = placeOf(s, u, v), { ground, points } = tileAt(x, z);
+      const [x, z] = placeOf(s, u, v), { ground, points, solid } = tileAt(x, z);
       const at = new Vector3(x - Math.floor(x / TILE) * TILE, 39.6, z - Math.floor(z / TILE) * TILE);
       const mesh = new Mesh(geometryOf(ground, at), material);
       ray.ray.origin.copy(at);
@@ -238,9 +238,15 @@ describe.skipIf(!packed)('the squares before the stations', () => {
         expect(laid).toHaveLength(0);
       } else {
         expect(laid[0]).toBe(hits[0]);
-        const top = laid[0], under = hits.find((p) => p.face!.a < points)!;
+        // An edge clipped for the staircase can give a ground triangle
+        // new vertices. Trace the original contact surface separately.
+        const road = new Mesh(geometryOf({ attributes: ground.attributes, index: ground.index.slice(-solid) }, at), material);
+        const top = laid[0], under = ray.intersectObject(road)[0];
+        expect(under).toBeDefined();
+        expect(hits.some((p) => Math.abs(p.point.y - under.point.y) < 1e-5)).toBe(true);
         expect(uv.array[top.face!.a * 2 + 1]).toBe((style + 0.5) / 8);
         expect(top.point.y - under.point.y).toBeCloseTo(style ? 0.0018 : 0.0044, 4);
+        road.geometry.dispose();
       }
       mesh.geometry.dispose();
     };
