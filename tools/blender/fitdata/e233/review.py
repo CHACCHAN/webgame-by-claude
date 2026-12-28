@@ -72,6 +72,13 @@ def verify(root):
                 assert digest(file) == p['sha256'], file
                 with Image.open(file) as im:
                     assert im.size == (1920, 1080), file
+                night = name.startswith('night-')
+                assert p['tod'] == ('night' if night else 'dawn'), file
+                assert p['lights'] == {
+                    'head': 1 if night else .5 if name == 'garage.jpg' else .6,
+                    'tail': 3.4 if night else .9, 'rear': int(night),
+                    'glow': [1.5 if night else 0] * 3,
+                }, file
                 assert len(p['camera']) == 16 and len(p['cars']) == 3
                 assert all(len(m) == 16 for m in p['cars'])
                 # Stationary or moving, each pair must use the same world-space camera.
