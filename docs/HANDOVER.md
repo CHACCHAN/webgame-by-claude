@@ -67,9 +67,9 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 10:53 UTC 更新、作業中）
-- **いま／次の一手**: astra/e235-face。b630115bの肩 .414 m、乗務員の取っ手・縦枠・引き違い窓、排障器側面の切欠きと後退角を合わせた。次にCPU2枠で3編成の配信、Blender再撮影、再投影と46試験・ビルド。実機はBlender停止後。
-- **押さえているもの** : .claude/worktrees/{tobu-roofs,jr-roofs,shinjuku,l0-nose,e235-face}。astra/e235-face はtools/blender/{e235.py,parts/e235*,fitdata/e235/}・frontend/public/models/trains/e235*.glb、各枝のdocs/PROGRESS.md・確認シート。mainは引継書だけ。旧fit-tools・r-trafficは触らない。未統合・未公開。
+### Astra の欄（12-28 10:55 UTC 更新、作業中）
+- **いま／次の一手**: astra/e235-face（肩b630115b、乗務員扉・排障器6d93d00a）再出力・Blender撮影中。配信検査と実機は続ける。CPU枠待ちの間に #4 E233 の現状・資料調査も開始。新しい astra/e233-face は astra/jr-roofs の7afa63deから。
+- **押さえているもの** : .claude/worktrees/{tobu-roofs,jr-roofs,shinjuku,l0-nose,e235-face,e233-face}。正面2枝はtools/blender/{e23[35].py,parts/e23[35]*,fitdata/e23[35]/}・frontend/public/models/trains/e23[35]*.glb、各枝のdocs/PROGRESS.md・確認シート。mainは引継書だけ。旧fit-tools・r-trafficは触らない。未統合・未公開。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
 - **旧PC環境**: prepare=0、db/api/web healthy、直接・プロキシ・タイトル・DB確認。Blender 5.2.3。WSL 7895 MiBで共通1枠、WebGL 2 SwiftShader。実GPU未確認。東武最高の4編成は1920×1080、影4096、ピーク2943 MiB、空き最小1750 MiB、OOM増分0。
 - **東武** astra/tobu-roofs（ccfc99f6）。tools/blender/の東武屋根一式・fitdata/{tobu,roofs}、frontend/public/models/trains/tobu*.glb。4形式7編成21両の最終形0c15d913で実機中画質新旧28組・最高16枚・走行48枚。比較は同枝docs/visuals/trains/09-tobu-roofs.jpg。両社ともオーナーの画像確認前。取り込みと版はOpus。
