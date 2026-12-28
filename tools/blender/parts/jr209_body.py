@@ -21,6 +21,7 @@ import numpy as np
 from mathutils import Vector
 
 import train_kit as K
+import jr_cab_side as side_trim
 import body_n1000 as BD
 import tobu30000_body as T30
 import e235_body as E235
@@ -39,22 +40,22 @@ SILL = 1.14
 DOOR_TOP = 2.98
 DOOR_W = 1.30
 DOOR_DEPTH = 0.028
-DOORS = (-7.20, -2.40, 2.40, 7.20)
+DOORS = (-7.41, -2.47, 2.47, 7.41)
 WIN = (1.92, 2.86)
 WIN_DEPTH = 0.022
-BAYS = (-4.80, 0.0, 4.80)
-BAY_W = 2.08
-END_WIN = (8.52, 9.12)
+BAYS = (-4.94, 0.0, 4.94)
+BAY_W = 2.10
+END_WIN = (8.83, 9.60)
 TOP_BAND = (3.04, 3.20)
 WAIST_BAND = (1.48, 1.80)
 GUTTER = 0.012
 END = 9.75
 END_R = 0.05
 FACE_Z = 9.82
-CAB_JOIN = 9.34
+CAB_JOIN = 9.47
 CAB_BULGE = 0.035
 R_SIDE, R_TOP = 0.14, 0.24
-CREW_DOOR = (8.58, 9.18, 1.08, 2.94)
+CREW_DOOR = (8.87, 9.45, 1.14, 2.98)
 SIDE_SIGN = (0.25, 3.12, 0.64, 0.14)
 SIDE_LAMP = (-3.60, 3.12, 0.032)
 
@@ -306,6 +307,10 @@ class Body:
         for z0, z1, y0, y1, depth, kind in self.openings():
             for s in (1, -1):
                 self.opening(part, z0, z1, y0, y1, depth, kind, s)
+        windows = [(a, b, (a+b)/2 if b-a > 1.6 else None)
+                   for a, b, _, _, _, k in self.openings() if k == 'win']
+        side_trim.openings(part, self, 'j9_', lambda y: HW, DOORS, windows, WIN, (1.98, 2.84),
+                           WIN_DEPTH, SILL, DOOR_W, DOOR_TOP, DOOR_DEPTH, CREW_DOOR if self.cab else None)
 
     def gangway_end(self, part, z_end, sign):
         steps = 3
@@ -431,7 +436,7 @@ def paint_side(kind, variant='boso', w=4096, h=512):
         cv.paint(cv.cover(outer), DOOR_STEEL, 0.22, 0.92)
         for s in (-1, 1):
             zc = zd + s * DOOR_W / 4
-            sd = _rr(U, V, zc - 0.19, zc + 0.19, 1.98, 2.84, 0.042)
+            sd = _rr(U, V, zc - 0.19, zc + 0.19, 1.98, 2.84, 0.065)
             cv.paint(cv.cover(sd), RUBBER, 0.48, 0.0)
             T30._window_glass(cv, sd + 0.015, U, V, SIDE_GLASS)
         inside = np.maximum(np.maximum(z0 - U, U - z1), np.maximum(SILL - V, V - DOOR_TOP))
@@ -728,8 +733,6 @@ def side_fittings(part, boxes, kind):
         lz *= -side
         part.box('j9_steel', *sorted((x, x + side * 0.012)), ly - lr - 0.010, ly + lr + 0.010, lz - lr - 0.010, lz + lr + 0.010, bevel=0.005, segments=1)
         part.cylinder('j9_sidelamp', (x + side * 0.017, ly, lz), lr, 0.012, axis='x', segments=14)
-        for zd in DOORS:
-            part.box('j9_sill', *sorted((x - side * 0.025, x + side * 0.010)), BOTTOM - 0.02, SILL + 0.003, zd - DOOR_W / 2 - 0.025, zd + DOOR_W / 2 + 0.025)
     if cab:
         cz0, cz1, cy0, cy1 = CREW_DOOR
         for side in (-1, 1):

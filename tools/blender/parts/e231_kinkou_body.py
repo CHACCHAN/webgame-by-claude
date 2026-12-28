@@ -71,6 +71,7 @@ import numpy as np
 from mathutils import Vector
 
 import train_kit as K
+import jr_cab_side as side_trim
 import body_n1000 as BD
 
 P = 'kn_'
@@ -90,14 +91,13 @@ DOOR_TOP = 3.015
 DOOR_W = 1.30
 DOOR_DEPTH = 0.032      # the leaves sit this far into the side
 DOORS_MID = (-7.41, -2.47, 2.47, 7.41)
-DOORS_CAB = (-7.41, -2.47, 2.47, 6.00)
+DOORS_CAB = (-7.41, -2.47, 2.47, 6.08)
 WIN = (1.95, 2.90)      # side windows
 DWIN = (1.99, 2.90)     # door windows
 TOP_BAND = (3.05, 3.21)
-CREW_DOOR = (7.82, 8.36, 1.07, 2.98)       # z0, z1, y0, y1 (hinged, green down to the waist band's bottom)
+CREW_DOOR = (7.79, 8.38, 1.07, 2.98)       # z0, z1, y0, y1 (hinged, green down to the waist band's bottom)
 CREW_WIN = (2.06, 2.86)
 CAB_WIN = (8.65, 9.35, 2.44, 2.97)         # the cab's side window (two panes)
-SMALL_WIN = 0.76                           # the window between doors 1 and 2 of a cab car
 # side destination display and side lamp (right side, −x; the left side has them point-symmetric)
 SIDE_SIGN = (0.0, 3.13, 0.70, 0.19)        # centre z, centre y, frame width, frame height
 SIDE_LAMP = (0.62, 3.13, 0.035)
@@ -269,6 +269,7 @@ class Body:
         self.half = (self.n + 1) // 2
         self.nose = Nose() if self.cab else None
         self.doors = DOORS_CAB if self.cab else DOORS_MID
+        self.windows = list(side_trim.bays(self.doors, self.cab))
         self.side_mat = P + 'side_' + kind
 
     def side_uv(self, z, y):
@@ -292,6 +293,8 @@ class Body:
         for zd in self.doors:
             zs.add(zd - DOOR_W / 2)
             zs.add(zd + DOOR_W / 2)
+        for a, b, _ in self.windows:
+            zs.update((a, b))
         out = sorted(zs)
         fine = []
         for a, b in zip(out[:-1], out[1:]):
@@ -299,7 +302,10 @@ class Body:
             fine += [a + (b - a) * i / k for i in range(k)]
         return fine + [out[-1]]
 
-    def in_door(self, za, zb, ya, yb):
+    def in_opening(self, za, zb, ya, yb):
+        if ya >= WIN[0]-1e-6 and yb <= WIN[1]+1e-6:
+            if any(za >= a-1e-6 and zb <= b+1e-6 for a, b, _ in self.windows):
+                return True
         if ya < SILL - 1e-6 or yb > DOOR_TOP + 1e-6:
             return False
         return any(za >= zd - DOOR_W / 2 - 1e-6 and zb <= zd + DOOR_W / 2 + 1e-6 for zd in self.doors)
@@ -312,7 +318,7 @@ class Body:
                 (xa, ya, nxa, nya), (xb, yb, nxb, nyb) = ring[i], ring[i + 1]
                 nx = (nxa + nxb) / 2
                 ny = (nya + nyb) / 2
-                if abs(nx) > 0.9 and self.in_door(za, zb, min(ya, yb), max(ya, yb)):
+                if abs(nx) > 0.9 and self.in_opening(za, zb, min(ya, yb), max(ya, yb)):
                     continue
                 pts = [(xa, ya, za), (xb, yb, za), (xb, yb, zb), (xa, ya, zb)]
                 cy = (ya + yb) / 2
@@ -335,6 +341,8 @@ class Body:
             for s in (1, -1):
                 self.door(part, zd, s)
         self.gutters(part)
+        side_trim.openings(part, self, P, side_x, self.doors, self.windows, WIN, DWIN, .019,
+                           SILL, DOOR_W, DOOR_TOP, DOOR_DEPTH, CREW_DOOR if self.cab else None)
 
     def gangway_end(self, part, z_end, sign):
         steps = 2
@@ -625,15 +633,8 @@ def paint_side(kind, w=4096, h=512):
             cv.paint(cv.cover(sdt) * 0.9, (0.42, 0.43, 0.43), 0.3, 1.0)
 
     gaps = list(zip(doors[:-1], doors[1:]))
-    for a, b in gaps:
-        c = (a + b) / 2
-        if b - a > 4.5:
-            window(c - 0.93, c + 0.93, mullion=c)
-        else:      # the cab car's short bay between doors 1 and 2: one small fixed window
-            window(c - SMALL_WIN / 2, c + SMALL_WIN / 2)
-    window(-END + 0.20, -END + 0.98)
-    if not cab:
-        window(END - 0.98, END - 0.20)
+    for z0, z1, zm in side_trim.bays(doors, cab):
+        window(z0, z1, mullion=zm)
     # door openings: a raised frame round the leaves (bright edge, shadow line), rounded at the top
     for zd in doors:
         sd = SRR(U, V, zd, (SILL + DOOR_TOP) / 2 + 0.03, DOOR_W + 0.08, DOOR_TOP - SILL + 0.10, 0.07)
@@ -642,7 +643,7 @@ def paint_side(kind, w=4096, h=512):
         cv.paint(cv.cover(np.abs(sd + 0.002) - 0.003) * 0.7, (0.25, 0.25, 0.26), 0.5, 0.0)
         for s in (-1, 1):
             zc = zd + s * DOOR_W / 4
-            sd = SRR(U, V, zc, sum(DWIN) / 2, 0.36, DWIN[1] - DWIN[0], 0.11)
+            sd = SRR(U, V, zc, sum(DWIN) / 2, 0.38, DWIN[1] - DWIN[0], 0.065)
             inside = (np.abs(U - zd) < DOOR_W / 2) & (V > SILL) & (V < DOOR_TOP)
             cv.paint(cv.cover(sd + 0.004) * inside, (0.86, 0.86, 0.86), 0.22, 1.0)
             cv.paint(cv.cover(sd) * inside, GASKET, 0.45, 0.0)

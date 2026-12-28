@@ -1,0 +1,75 @@
+"""Calibrate the original views against the JR envelope, without photos.
+Project the held-out landmarks with the recovered camera. Report distances
+in equivalent face-plane centimetres. See README.md for limitations.
+"""
+import json
+import math
+import sys
+
+import numpy as np
+from scipy.optimize import least_squares
+
+from clicks import HERE, SOURCES, VIEWS, SIDE, HEADS
+
+sys.path.insert(0, str(HERE.parents[1]/'fit'))
+from camera import pinhole
+
+
+def observations(view):
+    shape = view['shape']
+    hw, roof, top, sill, doors = SIDE[shape]
+    h, y, z = HEADS[shape]
+    points = [(0, roof, 9.54), (0, 1.003, 10.02), (0, .754, 10.02), (-h, y, z), (h, y, z)]
+    pixels = [view['cap'], *view['ports'], *view['heads']]
+    weights = [1.6, 1., 1., 1., 1.]
+    for z, row in zip(doors, view['doors']):
+        inset = .044 if hw > 1.4 else -.009 if shape == 'tozai' else 0.
+        for x, y, px, py in ((hw, top, *row[:2]), (hw-inset, sill, *row[2:])):
+            points.append((view['sign']*x, y, z))
+            pixels.append((px, py))
+            weights.append(1.9)
+    keep = [i for i, v in enumerate(pixels) if v and v[0] is not None]
+    return np.array(points)[keep], np.array([pixels[i] for i in keep]), np.array(weights)[keep]
+
+
+def camera(key):
+    src, view = SOURCES[key], VIEWS[key]
+    size = src['size']
+    points, pixels, weights = observations(view)
+    f0 = math.hypot(*size) * src['equivalent_mm']/43.27 if src['equivalent_mm'] else view['f0']
+    focal_spread = .21 if src['equivalent_mm'] else .46
+    origin = np.array([0., 2., 9.74])
+    centre = pixels[:5].mean(axis=0)
+    scale = (np.max(pixels[:, 1])-np.min(pixels[:, 1]))/2.90
+    dist = f0/scale
+
+    def model(x):
+        t, p, range_, dx, dy, roll, f = x
+        eye = origin + range_*np.array([math.sin(t)*math.cos(p), math.sin(p), math.cos(t)*math.cos(p)])
+        return [*eye, math.pi+t+dx, -p+dy, roll, f]
+
+    def error(x):
+        cam = model(x)
+        err = (pinhole(cam, points, size) - pixels) / weights[:, None]
+        return np.r_[err.flatten()/max(2., .018*scale), (x[-1]/f0-1)/focal_spread, x[5]/.045]
+
+    start = np.r_[view['sign']*.27, 0., dist, (centre-np.array(size)*.5)/f0, 0., f0]
+    fit = least_squares(error, start, x_scale='jac', bounds=(
+        [-1.52, -.71, 3., -1.15, -1.15, -.29, .3*f0],
+        [1.52, .91, 650., 1.15, 1.15, .29, 3*f0]))
+    cam = model(fit.x)
+    offset = pinhole(cam, points, size) - pixels
+    scale = cam[-1] / np.linalg.norm(origin-cam[:3])
+    rms = np.sqrt((offset**2).sum()/len(offset))*100/scale
+    print(key, view['variant'], len(offset), 'RMS %.2f cm' % rms,
+          'eye', np.round(cam[:3], 3), 'f %.0f px' % cam[-1], 'distance %.1f m' % fit.x[2])
+    if '--detail' in sys.argv:
+        print(np.round(offset*100/scale, 2))
+    return dict(variant=view['variant'], crop=view['crop'], lamps=view['lamps'],
+                rear=view.get('rear', False), camera=[*cam, size])
+
+
+if __name__ == '__main__':
+    result = {key: camera(key) for key in VIEWS}
+    if '--keep' in sys.argv:
+        (HERE / 'cameras.json').write_text(json.dumps(result, indent=2)+'\n')

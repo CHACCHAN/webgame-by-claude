@@ -1,0 +1,42 @@
+"""Photo measurements. Pixel coordinates in the native frame. Front view
+left to right on screen, independent of the vehicle's orientation in game.
+Doors given in order away from the cab, at centre top and centre sill.
+Each view has a calibration set followed by a disjoint set of checks.
+"""
+import json
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SOURCES = {p['file'].split('.')[0]: p for p in json.loads((HERE/'ref/list.json').read_text())}
+
+# Half width, roof crown, side and sill heights, door stations. Dimensions in m.
+SIDE = {
+    'low': (1.475, 3.655, 3.015, 1.15, [6.96, 2.47, -2.47, -7.41]),
+    'tozai': (1.390, 3.655, 3.015, 1.15, [6.96, 2.47, -2.47, -7.41]),
+    'kinkou': (1.475, 3.655, 3.015, 1.15, [6.08, 2.47, -2.47, -7.41]),
+    '209': (1.40, 3.670, 2.98, 1.14, [7.41, 2.47, -2.47, -7.41]),
+}
+
+# Initial reference points for camera calibration. Lights and roof depth
+# from the previous photographic estimates. The two circular ports of
+# the tight lock are independent of the body shell and its trim.
+HEADS = {
+    'low': (.790, 1.367, 9.790),
+    'tozai': (.800, 1.439, 9.795),
+    'kinkou': (.920, 3.325, 9.755),
+    '209': (.695, 1.37, 9.815),
+}
+
+VIEWS = {
+    'j00': dict(variant='musashino', shape='low', lamps='head', crop=[963, 22, 2326, 2580],
+                cap=(2124, 136), ports=[(2219, 1921), (2224, 2090)],
+                heads=[(1656, 1688), (2675, 1664)], sign=-1,
+                doors=[(1037, 619, 1087, 1682), (871, 675, 924, 1514),
+                       (751, 718, 792, 1394), (668, 751, 702, 1306)],
+                check=dict(
+                    top=(2141, 202), bottom=(2188, 1298),
+                    pivot1=(2350, 1160), pivot2=(2817, 1152), arm1=(1990, 1040), arm2=(2469, 1031),
+                    blade1=(1786, 1006), blade2=(2247, 1017), run=(1589, 365), dest=(2165, 359),
+                    visor=(2158, 493), desk=(2160, 1097), notch1=(1839, 2247), notch2=(2548, 2223),
+                    tip1=(1494, 2479), tip2=(2869, 2425), fold=(2201, 2477))),
+}
