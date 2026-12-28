@@ -1,0 +1,137 @@
+"""Tobu pilots and fittings. The 30000 frame is open in three places.
+Left and right equipment swap ends. The long bellows and double deck
+coupling cover are specific to the older Isesaki operation.
+"""
+import math
+
+import coupler_n1000 as CN
+from tobu35_form import Skin, tube
+
+
+def old_frame(body, s, rear):
+    """Wrap the shoe under each side, with radiused returns around the
+    bottom of each slot, exposed edges and an inset stiffening plate."""
+    for hand in (-1, 1):
+        def point(x, y, d):
+            bend = max(0., (x-1.005)/.29)
+            fold = max(0., (x-1.018)/.213)
+            return (hand*(x+.096*fold*(y-.21)), y+.036*(x/1.23)**3,
+                    9.799-.018*x*x-.169*bend**1.34-.091*(y-.219)+d)
+        c = Skin(body, s, point, hand > 0)
+
+        def rib(a, b, mat='pilot'):
+            # pairs x, bottom, top, depth, along the continuous bent shell
+            def p(v, i, off):
+                return (v[0], v[i], v[3]+off)
+            for inds, colour, reverse in (
+                (((1, 0.), (2, 0.)), mat, False),
+                (((1, -.026), (2, -.026)), 'inner', True),
+                (((2, 0.), (2, -.026)), 'pilot', False),
+                (((1, 0.), (1, -.026)), 'inner', True)):
+                p0, p1 = inds
+                c.face(colour, [p(a, *p0), p(b, *p0), p(b, *p1), p(a, *p1)], flip=reverse)
+
+        stations = [(0., .142, .22, 0.), (.403, .142, .22, 0.), (.511, .142, .22, 0.),
+                    (.532, .142, .226, 0.), (.544, .142, .237, 0.), (.55, .142, .259, 0.),
+                    (.626, .142, .259, 0.), (.632, .142, .236, 0.), (.644, .142, .226, 0.),
+                    (.665, .142, .22, 0.), (.966, .142, .22, 0.), (.99, .142, .226, 0.),
+                    (1.004, .142, .24, 0.), (1.013, .142, .265, 0.)]
+        for a, b in zip(stations, stations[1:]):
+            rib(a, b)
+        c.slab('pilot', (.55, .626, .258, .948), -.026, 0., True)
+        # Outer cheek is swept back, then follows the side of the cab.
+        bands = [(1.013, .142, .925, 0.), (1.076, .142, .923, 0.),
+                 (1.184, .142, .922, 0.), (1.238, .142, .921, 0.),
+                 (1.253, .146, .92, -.031), (1.26, .157, .919, -.083),
+                 (1.262, .209, .918, -.248), (1.255, .354, .916, -.414)]
+        for a, b in zip(bands, bands[1:]):
+            rib(a, b)
+        c.face('pilot', [(1.013, .263, 0.), (1.013, .263, -.026),
+                         (1.013, .925, -.026), (1.013, .925, 0.)])
+        c.face('inner', [(1.255, .354, -.414), (1.255, .916, -.414),
+                         (1.255, .916, -.440), (1.255, .354, -.440)])
+        c.tile('pilot', (.008, .393, .143, .219), .003)
+        for y in (.163, .197):
+            c.boss('lock', .375, y, .011, .002, .008, 7, .009)
+        if (hand < 0) != rear:
+            c.moulding((1.016, 1.198, .228, .808), .006, (
+                ('seal', 0., .021), ('primer', .004, .023)), n=2, spans=(3, 1), fill='pilot')
+        c.rail('lock', [(1.037, .542, 0.), (1.037, .542, .048), (1.045, .542, .058),
+                        (1.145, .542, .058), (1.153, .542, .048), (1.153, .542, 0.)], .008, 7)
+
+
+def skirt_gear(part, s, rear):
+    z = s.end
+    part.box('cp_grime', -.526, .526, .616, .678, z-.59, z-.254)
+    part.box('cp_dark', -1.227, 1.227, .534, .976, z-1.18, z-.98)
+    part.box('cp_steel', -.259, .259, .688, .713, z-.371, z-.089)
+    part.box('cp_grime', -.35, .35, .675, .698, z-.444, z-.352)
+    for hand in (-1, 1):
+        equipment = (hand < 0) != rear
+
+        def box(mat, a, b, y0, y1, d0, d1):
+            part.box(mat, *sorted((hand*a, hand*b)), y0, y1, z+d0, z+d1)
+
+        if equipment:
+            box('tu_light', .651, 1.006, .372, .746, -.919, -.445)
+            box('cp_steel', .654, 1.011, .352, .376, -.918, -.419)
+            box('cp_dark', .744, .963, .795, .937, -.664, -.418)
+            box('tc_red', .762, .944, .754, .895, -.553, -.4)
+            for x in (.681, .966):
+                box('cp_grime', x-.018, x+.018, .703, .787, -.464, -.417)
+                box('cp_steel', x-.011, x+.011, .71, .781, -.418, -.408)
+            box('cp_grime', .782, .944, .526, .563, -.447, -.442)
+        else:
+            box('cp_dark', .68, 1.053, .491, .844, -.97, -.733)
+            box('tc_red', .833, .978, .773, .885, -.612, -.493)
+            for x in (.71, .795):
+                tube(part, 'cp_rubber', [(hand*x, y, z+d) for y, d in
+                     ((.571, -.836), (.587, -.66), (.635, -.529), (.69, -.493), (.912, -.484))], .022)
+                part.cylinder('cp_steel', (hand*x, .772, z-.481), .031, .104, axis='y', segments=8)
+        box('cp_steel', .269, .406, .735, .934, -.887, -.68)
+        part.cylinder('cp_rubber', (hand*.339, .827, z-.68), .052, .009, axis='z', segments=10)
+        for y in (.811, .826, .841):
+            box('cp_grime', .302, .375, y, y+.006, -.678, -.67)
+        box('cp_grime', .523, .607, .512, .948, -.772, -.405)
+        box('cp_steel', .41, .56, .433, .479, -.59, -.473)
+        box('cp_steel', .411, .439, .477, .644, -.548, -.474)
+        box('cp_dark', .251, .287, .701, .919, -.512, -.423)
+
+
+def double_deck(body, s):
+    # a18 and a08. Two separate hinged shutters with convex centres,
+    # an off-centre row of catches and a shallow common casting.
+    c = Skin(body, s, lambda x, y, d: (x, y, s.end+d))
+    c.moulding((-.271, .271, .29, .71), .063, (
+        ('case', 0., -.37), ('case', 0., -.082), ('pilot', .013, -.066)), n=4, fill='pilot')
+    for i, y in enumerate((.4, .597)):
+        w = .247 if i else .218
+        c.slab('inner', (-w, w, y-.086, y+.086), -.068, -.046)
+        c.slab('primer', (-w+.005, w-.005, y-.081, y+.081), -.047, -.041)
+        c.slab('saddle', (-w+.052, w-.02, y-.079, y+.079), -.043, -.039)
+        base = None
+        for k in range(9):
+            a = (k-4)*math.pi/10
+            height, depth = y+.076*math.sin(a), -.042+.039*math.cos(a)
+            next_line = [(-w+.069, height, depth), (w-.061, height, depth)]
+            if base:
+                c.link('metal', base, next_line, True, False)
+                for hand, j in ((-1, 0), (1, 1)):
+                    c.face('case', [base[j], next_line[j], (base[j][0], y, -.039)], flip=hand < 0)
+            base = next_line
+        for x in (-w+.045, w-.036):
+            c.boss('lock', x, y, .019, -.041, -.019, n=8)
+            c.boss('chrome', x, y, .012, -.019, -.015, n=6)
+        for h in (-1, 1):
+            for x in (-w+.019, w-.019):
+                c.boss('case', x, y+h*.068, .008, -.043, -.037, n=6)
+
+
+def build(body, gear, shape, rear):
+    CN._head(gear, shape.end, .88, .10)
+    CN._draft_gear(gear, shape.end, .88)
+    skirt_gear(gear, shape, rear)
+    if shape.old:
+        old_frame(body, shape, rear)
+        if shape.connect:
+            double_deck(body, shape)

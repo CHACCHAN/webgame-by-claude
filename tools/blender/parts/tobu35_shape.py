@@ -27,6 +27,7 @@ class Shape:
         self.crew = (8.59, 9.226) if self.old else (8.64+self.lengthen, 9.24+self.lengthen)
         self.beads = (1.203, 1.389, 1.572, 3.098, 3.246) if self.old else ()
         self.doors = [k*self.pitch for k in (-1.5, -.5, .5, 1.5)]
+        self.edge = 1.315 if self.old else self.hw-.065
         self.beam = (.824, 1.455) if self.old else (.80, 1.335)
         self.tail = (1.055, 1.455) if self.old else (1.02, 1.335)
 
@@ -47,6 +48,14 @@ class Shape:
         if self.old:
             return 9.789-.029*x*x-.003*max(0., y-2.9)
         return self.lengthen+9.742-.029*x*x-.016*max(0., y-2.)
+
+    def top_edge(self, x):
+        # The windscreen meets a narrower rolled edge at the brow than
+        # at the sides. The last 25 cm bend down over the shoulders.
+        u = abs(x)
+        if self.old:
+            return 3.568-.026*u*u-.109*max(0., (u-1.063)/.252)**2
+        return 3.559-.057*u*u-.141*max(0., (u-1.08)/.25)**2
 
     def openings(self, cab):
         for z in self.doors:
