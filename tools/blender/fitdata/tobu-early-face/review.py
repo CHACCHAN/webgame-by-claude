@@ -1,5 +1,5 @@
 """Private Tobu model comparison inside .devcontainer/data/review.
-Only game.jpg, made solely from validated in-game captures, may go in the repository.
+Only game.jpg and lamps.jpg, made solely from validated game captures, may go in the repository.
 Use models and python3 -I. The preparation of image crops is for measurement and comparison only.
 """
 import gzip
@@ -306,6 +306,23 @@ def game_sheet(root):
           'WebGPU　中画質　／　1920 × 1080　／　エドワーズ　　各組は同じカメラ、時刻、車両位置で撮影。')
 
 
+def lamps_sheet(root):
+    rows = []
+    for route, key, note in [
+            ('3', 'dawn-lamp', '30000系 東上線　角形の前照灯　　120 × 95 mm'),
+            ('3i', 'night-lamp', '30000系 伊勢崎線　丸形の前照灯　　直径 89 mm'),
+            ('3i', 'dawn-red', '30000系 伊勢崎線　尾灯　　130 × 87 mm'),
+            ('5', 'dawn-lamp', '50000型 東上線　丸形の前照灯　　直径 95 mm'),
+            ('5i', 'dawn-red', '50050型 伊勢崎線　尾灯　　128 × 71 mm'),
+            ('5t', 'night-tail', '50090型 TJライナー　後尾から見た左右の尾灯')]:
+        assert key in ALIGNED
+        rows.append((note, [(root/'game-after'/route/(prefix+key+'.jpg'), None)
+                            for prefix in ('', 'aligned-')]))
+    sheet(root/'lamps.jpg', '改修車の灯具　／　発光位置と形の比較',
+          ['現設定', '調整案　撮影時のみ適用'], rows, 768, 432,
+          'WebGPU　中画質　／　左右で同じ車体と視点。寸法は右の発光面の推定値。ゲームへの適用は未実施。')
+
+
 def references(root):
     sources = {}
     rows, sides = [], []
@@ -401,4 +418,5 @@ if __name__ == '__main__':
     glow_pixels(work)
     garage_trial(work)
     game_sheet(work)
+    lamps_sheet(work)
     pages(work, references(work))
