@@ -70,7 +70,7 @@ docker compose ps -a
 ### Astra の欄（12-28 14:18 UTC 更新、作業中）
 - **いま／次の一手**: オーナー14:17指定でAstra4名で並列。親はastra/keikyu-face 490bcb4f、旧モデル19+18枚のCPU描画とsurvey.py 53点×14の独立点計算を実行中。全員ゲート共有、GPU実機は各1、Blenderと実機は重ねない。下3人はそれぞれ担当行だけ更新。
 - **押さえているもの** : .claude/worktrees/keikyu-face。tools/blender/{keikyu1000*,parts/*n1000*,fitdata/keikyu/}、frontend/public/models/trains/keikyu1000.glb、各枝のdocs/PROGRESS.mdと確認シート。mainは引継書のみ。fit-tools・r-trafficは触らない。未統合・未公開。
-- **Astra・JR顔** 14:19 UTC astra/jr-face （7afa63deから）にAstra JR着任。psと全ツリー確認、他担当進行中。次は専用ツリー作成、E231・209全派生の現状と資料確認。tools/blenderの両形式本体・専用部品・テクスチャ・fitdata、対応GLB、確認シートと枝のdocs/PROGRESS.mdを担当。
+- **Astra・JR顔** 14:21 UTC astra/jr-face （7afa63de）専用ツリー作成・status確認。E231 5編成・209 2編成の本体・専用部品・テクスチャ・fitdata/jr-face、配信GLB、シート、枝のdocs/PROGRESS.md。次はゲート限定で専用依存・比較ビルド、実車資料を選び旧前面との差の調査。
 - **Astra・東武旧型顔** 14:19 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全派生。tools/blenderの両形式本体・専用部品・テクスチャ・fitdata、対応GLBと確認シート。Astra担当開始、psと全ツリー状態確認済。次は専用ツリー作成、現状と資料確認。
 - **Astra・昆虫** 14:20 UTC astra/roach 3efc3496からAstra昆虫着任。psと全ツリー確認、他担当稼働中。tools/blender/creatures/、frontend/public/models/roach/、確認シートと枝のdocs/PROGRESS.mdを担当。次は専用ツリー作成、現状と資料確認。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
