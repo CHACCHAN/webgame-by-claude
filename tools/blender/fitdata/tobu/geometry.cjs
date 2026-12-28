@@ -4,6 +4,7 @@ const { createRequire } = require('node:module');
 const { resolve } = require('node:path');
 const assert = require('node:assert/strict');
 const { match, roofScan } = require('../roofs/surface.cjs');
+const { skinAt, supports } = require('./supports.cjs');
 const fromClient = createRequire(resolve('package.json'));
 const { NodeIO } = fromClient('@gltf-transform/core');
 const { ALL_EXTENSIONS } = fromClient('@gltf-transform/extensions');
@@ -380,13 +381,13 @@ function profile(series, car, id) {
   const folds = [], latches = [];
   const rims = [], brace = [], lids = [], bars = [], lining = [];
   let scan;
-  const shoulder = [[], []], returns = [], mounts = [], body = [], aerials = [];
+  const shoulder = [[], []], returns = [], mounts = [], body = [], gear = [], aerials = [];
   return {
     centre,
-    surface(positions, indices, mat, colour) {
+    surface(positions, indices, mat, colour, node) {
+      if (node.endsWith('_body') && mat.endsWith('_roof')) body.push([positions, indices]);
       if (series === '80000' && mat === 'tmr_ac') punchedFinish(positions, indices, colour, fans);
       if (series === '90000' && car !== 1) {
-        if (mat === 't9_roof') body.push([positions, indices]);
         if (mat === 'tmr_ac') {
           // Inspect the encoded colour *after* occlusion and compression.
           // The same aluminium material is neutral on the white caps.
@@ -416,6 +417,7 @@ function profile(series, car, id) {
       for (const floor of floors) floor.add(positions, indices);
     },
     point(x, y, z, mat, shade) {
+      if (car === 1 && y < 3.84 && (mat.endsWith('_ac') || mat === 'rf_metal')) gear.push([x,y,z,mat]);
       if (mat.endsWith('_ac') && (Math.abs(x) < .012 || (series === '30000' && Math.abs(Math.abs(x)-.486) < .012) ||
           (Math.abs(x) > .7 && Math.abs(x) < .76) ||
           (series === '50000' && y > 3.86 && Math.abs(x) < .85)))
@@ -471,6 +473,7 @@ function profile(series, car, id) {
     },
     check(file) {
       const label = file + ' car' + car;
+      if (car === 1) supports(body, gear, series, label);
       checkLids(label, series, centres, half, lids);
       for (const floor of floors) floor.check(label);
       const dark = [...wells.values()];
@@ -607,16 +610,7 @@ function profile(series, car, id) {
           const ring = new Set();
           for (const [x,y,z] of mounts) {
             assert(Math.abs(Math.hypot(Math.abs(x)-.73,z-5.27)-.095) < .002, label+' mounting radius');
-            let top = -Infinity;
-            for (const [pts,ix] of body) for (let i=0; i<ix.length; i+=3) {
-              const a=3*ix[i], b=3*ix[i+1], c=3*ix[i+2];
-              const dx=pts[b]-pts[a], dz=pts[b+2]-pts[a+2], ex=pts[c]-pts[a], ez=pts[c+2]-pts[a+2];
-              const det=dx*ez-dz*ex;
-              if (Math.abs(det)<1e-9) continue;
-              const u=((x-pts[a])*ez-(z-pts[a+2])*ex)/det, v=((z-pts[a+2])*dx-(x-pts[a])*dz)/det;
-              if (u>=-1e-5 && v>=-1e-5 && u+v<=1.00001)
-                top=Math.max(top,(1-u-v)*pts[a+1]+u*pts[b+1]+v*pts[c+1]);
-            }
+            const top = skinAt(body, x, z);
             assert(top-y>.003 && top-y<.037, label+' flange depth '+[x,top-y,z]);
             ring.add([x,z].join(','));
           }
@@ -696,7 +690,7 @@ async function measure(path, id, candidate = false) {
           outside.get(id).push([side, up, station]);
         }
       }
-      if (candidate) profiles[i].surface(localPoints, part.getIndices().getArray(), material, colour);
+      if (candidate) profiles[i].surface(localPoints, part.getIndices().getArray(), material, colour, name);
     }
   }
   if (candidate) for (const p of profiles) p.check(path);

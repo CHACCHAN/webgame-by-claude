@@ -26,6 +26,8 @@ if series in ('80000', '90000') and Path(src).resolve() != kit:
     old_body.ROOF = old_body.CAB_ROOF = 3.68
     if series == '80000':
         old_body.Body.CANTRAIL = float('inf')
+    else:
+        old_body.crossfall = lambda x, y: y
 
 source = '50000' if ventilation else series
 train = runpy.run_path(str(Path(src) / f'tobu{source}.py'))
@@ -71,6 +73,11 @@ if series == '80000':
     cameras['80000-end'] = dict(camera, shift=[.5-(660-150)/625, (440-620-125)/625])
 if series == '90000':
     views.update(wide=None, narrow=None)
+if 'mounts' in opts[1:]:
+    # Optional low inspection of the motor car's conduit and junction
+    # box. This does not change the number of views in the owner sheet.
+    origin = train['CARS'][1][2] - (6.56 if series == '30000' else 5.57)
+    views['mounts'] = ((-2.75, 3.97, origin+.61), (-.76, 3.66, origin), 58)
 for key in opts[1:] or views:
     path = str(dest / (key + '.png'))
     sc.camera.data.shift_x = sc.camera.data.shift_y = 0

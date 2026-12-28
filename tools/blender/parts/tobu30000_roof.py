@@ -235,11 +235,11 @@ def roof(part, kind, number):
         RN.P_LOWERED = 4.080
         try:
             for zc, knee in ((PANTO_Z, 1), (-PANTO_Z, -1)):
-                RN.pantograph(part, zc, height=5.0, knee=knee)
+                RN.pantograph(part, zc, height=5.0, knee=knee, seated=True)
                 # The standard box would be inside the outer AC. Leave the
                 # existing conduit free on its outboard side. Station estimated.
                 RN.pantograph_gear(part, zc, knee=knee, side=-1, z_end=knee * 9.75,
-                                   junction=(-1.36, .45))
+                                   junction=(-1.36, .45), seated=True)
         finally:
             RN.P_SHAFT_Y, RN.P_LOWERED = save
     return _tris(part) - n

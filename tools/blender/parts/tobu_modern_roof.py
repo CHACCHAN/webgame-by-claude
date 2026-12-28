@@ -471,8 +471,12 @@ def roof(part, kind, style='50000', number=None):
         RN.P_SHAFT_Y = 3.895
         RN.P_LOWERED = 4.080
         try:
-            RN.pantograph(part, -7.60, height=5.0, knee=-1)
-            RN.pantograph_gear(part, -7.60, knee=-1, side=-1, z_end=-9.75, z_mid=0.0)
+            RN.pantograph(part, -7.60, height=5.0, knee=-1, seated=True)
+            # The 90000 casing projects to x=1.047 and its latch to
+            # 1.056. Clear both, including the conduit clamps. With a
+            # single collector there is no second pipe to meet at z=0.
+            RN.pantograph_gear(part, -7.60, knee=-1, side=-1, z_end=-9.75, seated=True,
+                               conduit_x=1.125 if style == '90000' else 1.07, turn_down=True)
         finally:
             RN.P_SHAFT_Y, RN.P_LOWERED = save
     return _tris(part) - n0
