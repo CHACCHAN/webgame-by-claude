@@ -5338,3 +5338,7 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 ## 2026-12-29　Astra　新宿駅西口ロータリーの計測と固定視点
 
 `astra/shinjuku-west` のベースは `491a1d0e`。地図パックの中央通り両坑口は (x, y, z) = (−1056.21, 32.45, 950.08) と (−1053.29, 32.58, 994.27)、開口の幅は各7.7 m。`docs/realism/views/west.json` に地上・地下の15視点を絶対標高と垂直画角で固定した。`bun tools/city/view-rays.ts ../docs/realism/views/west.json` では旧版の全視点で狙った点まで遮蔽なし。専用の旧版 `vite build` 成功。実機、写真の照合と変更はこれから。
+
+## 2026-12-29　Astra　新宿西口の吹き抜けと両坑口・試作
+
+`build.ts` の `walled` 後に `westRotary.ts` を追加。既存の擁壁上端と地下3本の灯柱の位置を配信データから確認し、2区画に天蓋、仮囲い、坑口の鼻桁と帯、上部の防護柵を試作。既存壁の衝突の上端を上げ、坑口では車道上方の柵分だけ2本追加。5区画の `weigh.ts --street --audit` で中2区画のみ三角形増 (3816 と2674)。旧版15視点×夜・夜明けのWebGPUを撮影し、上端に柵が無く、地下の一部に一般擁壁が見えるのを確認。新版の静的 `view-rays.ts` は地上の2視点で新しい柵が視線に掛かり、地下の全視点からは目標位置まで遮蔽なし。これから実機での照合、衝突・歩行・天井の検査と調整。

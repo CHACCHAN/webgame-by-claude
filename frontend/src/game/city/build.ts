@@ -3,6 +3,7 @@
 import { RELEASED } from '../release';
 import { bands, looksBy } from './bands';
 import { addBanks } from './banks';
+import { addWestRotary } from './westRotary';
 import { FLOOR, KIND, LATTICE, LEVEL, PER, POINTS, PROP, RUN, SHEET, TILE, TREE, type Border, type Prop, type Roads, type Run, type Sheet, type Tile, type Tops } from './format';
 import { addParts, addPartsFar, joints } from './bridges';
 import { feetOf } from './covers';
@@ -211,6 +212,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const under = feetOf(street.lamps, LAMP, aloft, lies);
   for (const [l, hall] of halls) under.get(l)!.hall = hall;
   walled(tile.borders, out.stops, lies);
+  addWestRotary(out, corner, tile.borders, fronts, tile.props);
   if (boards.marks) addLandmarks(street, out.glows, boards.marks, corner[0], corner[1], TILE, over), put(over);
   const mound = near && moundsOf(sheet, k);
   if (mound) tellYards(ground.buffers.attributes.area.array, ground.buffers.attributes.position.array, ground.buffers.index, g.kind.length, mound, spots);
