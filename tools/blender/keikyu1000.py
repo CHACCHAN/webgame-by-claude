@@ -9,6 +9,7 @@ pixels). Run with Blender 5.x:
 The parts live in tools/blender/parts/ (each module's docstring lists its figures and where they come from):
   body_n1000      body shell, doors and windows, painted side textures and destination displays
   cab_n1000, shape_n1000    cab, windscreen, wiper covers, optics and skirt
+  side_n1000      sliding crew windows, grab rails, saloon window frames and inter-car shields
   roof_n1000      air conditioners, PT7117-A pantographs and their gear, antennas, drip rails
   underfloor_n1000  traction container, SIV, CP, tanks, under frame
   bogie_th2100    TH-2100AM / AT bogies
@@ -92,7 +93,7 @@ def build_car(m, boxes, name, kind, z_offset, flip, number):
     if cab:
         BD.cab_fittings(body, boxes, number)
         BD.skirt(body)
-    BD.side_fittings(body, boxes, kind)
+    BD.side_fittings(body, boxes, kind, number)
     count['body'] = tris(body)
 
     gear = K.Part(f'{name}_gear')

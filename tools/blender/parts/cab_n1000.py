@@ -424,10 +424,11 @@ class Cab:
         box('kb_under', -1.39, 1.39, 1.13, 1.18, 6.69, 8.32)
         box('kb_under', -1.38, 1.38, 1.54, 1.66, 7.96, 8.42)
         for side in (-1, 1):
-            a, b = sorted((1.314*side, 1.381*side))
+            a, b = sorted((1.314*side, 1.361*side))
             box('kb_hinge', a, b, 1.17, 1.87, 6.73, 8.06)
             box('kb_hinge', a, b, 2.85, 3.205, 6.73, 8.06)
-            box('kb_hinge', a, b, 1.87, 2.85, 6.73, 7.412)
+            box('kb_hinge', a, b, 1.87, 2.85, 6.73, 6.780)
+            box('kb_hinge', a, b, 1.87, 2.85, 7.108, 7.412)
             box('kb_hinge', a, b, 1.87, 2.85, 7.936, 8.06)
             for z in (7.238, 7.414):
                 u = side*1.310

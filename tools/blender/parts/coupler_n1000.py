@@ -650,6 +650,23 @@ def intercar_coupler(part, z_mid, y_axis=0.88):
         pc = _Piece(angle=50)
         pc.tube('cp_rubber', _catmull(ctrl, 2), 0.02, n=8)
         _emit(part, pc)
+    # Lower jumper leads are outside the centre pair. Their droop and
+    # unequal spans are visible on c1017a/c1018a. Carry the loops on
+    # the same car as the coupler to keep the pair together on curves.
+    for side in (-1, 1):
+        for i in (0, 1):
+            x = side*(1.224-i*.099)
+            span, low = .307+i*.043, .604-i*.119
+            pc = _Piece(angle=48)
+            for direction in (-1, 1):
+                z = zm+span*direction
+                pc.box('cp_dark', x-.042, x+.042, .863, .964, z-.047, z+.047)
+                pc.cyl(st, (x, .824, z), (x, .864, z), .031, n=8)
+                pc.cyl('cp_rubber', (x, .801, z), (x, .837, z), .024, n=8)
+            pts = [(x+side*.026*math.cos(t), .808-(.808-low)*math.cos(t), zm+span*math.sin(t))
+                   for t in [math.pi*(j/13-.5) for j in range(14)]]
+            pc.tube('cp_rubber', pts, .018 if i else .014, n=7)
+            _emit(part, pc)
     return _tris(part) - t0
 
 

@@ -23,6 +23,7 @@ from mathutils import Vector, geometry
 import train_kit as K
 import shape_n1000 as S
 from cab_n1000 import Cab
+import side_n1000 as SD
 
 # ---------------------------------------------------------------- dimensions
 HW = 1.415              # half the body width
@@ -41,11 +42,11 @@ WIN = (1.944, 2.860)     # side windows (1st batch: 20 mm lower at the top than 
 DOORS = (-5.405, 0.0, 5.405)
 CAB_DOORS = (-5.405, 0.0, 5.405)
 # cab car, between door 1 and the cab (measured on photos 18, 09, 02: side-layout notes in the PROGRESS log)
-CREW_DOOR = (7.446, 7.962, 1.14, 2.96)      # z0, z1, y0, y1: hinged, red, two grab rails at its rear edge
+CREW_DOOR = (7.446, 7.962, 1.165, 2.93)      # z0, z1, y0, y1: inset, with a sliding sash and external grab rails
 SMALL_WINDOW = (6.77, 7.12)             # glass; behind the crew door, beside the end cross seats
-# side destination display and side lamp, right side (−x); the left side has them point-symmetric (z → −z)
-SIDE_SIGN = (-2.39, 3.13, 0.88, 0.14)     # centre z, centre y, width, height
-SIDE_LAMP = (-3.40, 3.14, 0.04)           # z, y, radius
+# The destination unit is over the same bay on both sides in c1401a/b.
+SIDE_SIGN = (-2.703, 3.102, 0.791, 0.115)     # centre z, centre y, width, height
+SIDE_LAMP = (1.789, 3.121, 0.034)           # z, y, radius
 
 # Legacy sweep for the Nose subclasses in the other commuter families.
 # The aluminium car itself uses shape_n1000 instead.
@@ -62,7 +63,7 @@ ROOF_GREY_END = 7.75    # on a cab car, the roof's grey stops here and the red f
 RED = (0.816, 0.063, 0.122)      # #d0101f
 CREAM = (0.930, 0.893, 0.812)    # #ede4cf: ivory, as the band reads on sunlit photos (#efdfcf, #dbc8b9)
 GLASS = (0.055, 0.075, 0.072)
-SIDE_GLASS = (0.115, 0.132, 0.140)   # the saloon seen dimly through the side windows
+SIDE_GLASS = (0.086, 0.148, 0.137)   # the saloon seen dimly through the side windows
 GASKET = (0.07, 0.07, 0.075)
 FRAME = (0.06, 0.06, 0.065)
 SEAM = (0.18, 0.04, 0.06)
@@ -287,6 +288,8 @@ class Body:
 
     def stations(self):
         zs = {-(END - END_R), (END - END_R) if not self.cab else CAB_JOIN}
+        if self.cab:
+            zs.add(SD.START)
         for zd in self.doors:
             zs.add(zd - DOOR_W / 2)
             zs.add(zd + DOOR_W / 2)
@@ -301,6 +304,8 @@ class Body:
     def in_door(self, za, zb, ya, yb, side):
         if ya < SILL - 1e-6 or yb > DOOR_TOP + 1e-6:
             return False
+        if self.cab and za >= SD.START-1e-6:
+            return True
         for zd in self.doors:
             if za >= zd - DOOR_W / 2 - 1e-6 and zb <= zd + DOOR_W / 2 + 1e-6:
                 return True
@@ -329,11 +334,15 @@ class Body:
                      'kb_under', [(0, 0)] * 4, smooth=False, out=(0, -1, 0))
         self.gangway_end(part, -END, -1)
         bellows(part, -END, -1)
+        SD.gangway(part, -1)
         if self.cab:
             self.cab_end(part)
+            for side in (-1, 1):
+                SD.Side(part, side).crew(self)
         else:
             self.gangway_end(part, END, 1)
             bellows(part, END, 1)
+            SD.gangway(part, 1)
         for zd in self.doors:
             for s in (1, -1):
                 self.door(part, zd, s)
@@ -503,9 +512,12 @@ def paint_side(kind, path, w=4096, h=552):
     cab = kind == 'cab'
     doors = CAB_DOORS if cab else DOORS
     z_band0 = -END + 0.06
-    z_band1 = CREW_DOOR[0] if cab else END - 0.06
-    band = (V >= BAND[0]) & (V < BAND[1]) & (U > z_band0) & (U < z_band1)
-    sd = np.maximum(np.maximum(BAND[0] - V, V - BAND[1]), np.maximum(z_band0 - U, U - z_band1))
+    z_band1 = SD.BAND_END if cab else END - 0.06
+    sd = np.maximum(np.maximum(BAND[0]-V, V-BAND[1]), np.maximum(z_band0-U, U-z_band1))
+    if cab:
+        # The ivory band ends short of the red doorway, with radiused corners.
+        rounded = _sd_round_rect(U, V, (z_band0+z_band1)/2, sum(BAND)/2, z_band1-z_band0, BAND[1]-BAND[0], .136)
+        sd = np.where(U > 6.8, rounded, sd)
     cv.paint(cv.cover(sd), CREAM, 0.30)
 
     def window(z0, z1, y0=WIN[0], y1=WIN[1], r=0.045):
@@ -514,30 +526,14 @@ def paint_side(kind, path, w=4096, h=552):
         cv.paint(cv.cover(sd), GASKET, 0.45)
         cv.paint(cv.cover(sd + 0.016), SIDE_GLASS, 0.05)
 
-    # windows between the doors: 2,325 mm, two panes and a 75 mm pillar
-    for a, b in zip(doors[:-1], doors[1:]):
-        c = (a + b) / 2
-        window(c - 1.1625, c - 0.0375)
-        window(c + 0.0375, c + 1.1625)
-    # the car-end windows (1,455 mm), centred between the end door's pocket and the end
-    w_end = 1.455
-    rear = -END + 0.62
-    window(rear, rear + w_end)
-    if not cab:
-        window(END - 0.62 - w_end, END - 0.62)
-    if cab:
-        # small window behind the crew door
-        z0, z1 = SMALL_WINDOW
-        window(z0, z1, r=0.03)
-        # the crew door's outline
-        cz0, cz1, cy0, cy1 = CREW_DOOR
-        sd = np.abs(_sd_round_rect(U, V, (cz0 + cz1) / 2, (cy0 + cy1) / 2, cz1 - cz0, cy1 - cy0, 0.03)) - 0.005
-        cv.paint(cv.cover(sd), GASKET, 0.6)
+    for a, b in SD.fixed_windows(cab):
+        window(a, b)
+    # The narrow end pane and crew glass are separate openings.
     # door leaves: windows, the centre seam, the rubber at the jambs
     for zd in doors:
         for s in (-1, 1):
             zc = zd + s * DOOR_W / 4
-            sd = _sd_round_rect(U, V, zc, (1.94 + 2.83) / 2, 0.30, 2.83 - 1.94, 0.05)
+            sd = _sd_round_rect(U, V, zc, 1.945+SD.DOOR_WIN[1]/2, *SD.DOOR_WIN, .064)
             cv.paint(cv.cover(sd), GASKET, 0.45)
             cv.paint(cv.cover(sd + 0.014), SIDE_GLASS, 0.05)
         for zl, wl in ((zd, 0.010), (zd - DOOR_W / 2 + 0.006, 0.012), (zd + DOOR_W / 2 - 0.006, 0.012)):
@@ -729,11 +725,10 @@ def add_materials(m, tex_dir, kinds=('cab', 'middle')):
     glass.use_backface_culling = True
     # Shared emissive atlas. Retain the original material name.
     side = 'led_side_wide'
-    pieces = [(k, _load('roll_'+k[4:]+'.png')) for k in [name for name, *_ in LEDS]+[side]]
+    pieces = [(k, _load('roll_'+k[4:]+'.png')) for k, *_ in (*LEDS, (side,))]
     if not all(img for _, img in pieces):
         raise ValueError('missing first-lot rolls: run keikyu1000_textures.py --rolls')
-    boxes = {}
-    img, b = _atlas('kb_led', pieces, os.path.join(tex_dir, 'led.png'))
+    img, boxes = _atlas('kb_led', pieces, os.path.join(tex_dir, 'led.png'))
     mat = textured_material('kb_led', img, img)
     p = mat.node_tree.nodes.get('Principled BSDF')
     tex = [n for n in mat.node_tree.nodes if n.type == 'TEX_IMAGE'][0]
@@ -744,7 +739,6 @@ def add_materials(m, tex_dir, kinds=('cab', 'middle')):
     p.inputs['Roughness'].default_value = .46
     p.inputs['Metallic'].default_value = 0.0
     m.mats['kb_led'] = mat
-    boxes.update(b)
     m.add('kb_letter', '#141416', roughness=0.35)
     return boxes
 
@@ -813,10 +807,10 @@ def _side_x(y):
 # metal block letters on the red, near the car's right-hand end as seen from either side (point symmetry). Measured on
 # photo 04 (Keikyu-N1000-ALcar, The RW place, CC BY-SA 3.0; a Tpu with its pantographs): the box ends 0.35 m short of
 # the end window's outer edge, 0.39 x 0.13 m, its centre 0.33 m above the body's lower edge; the letters fill ~92 % of
-# the box's width and ~2/3 of its height. Seen clearly only on that car; photos of the cab cars' lower sides are too
-# oblique to tell, so the logo goes on the cars listed here.
-SIDE_LOGO = (7.585, 1.317, 0.39, 0.13, 0.006)   # |z| of the centre, y of the centre, width, height, frame width
-SIDE_LOGO_CARS = ('middle',)
+# the box's width and ~2/3 of its height. c1017a and c1401a also show it near the gangway end
+# on the +x side of an early cab car.
+SIDE_LOGO = (7.958, 1.23, 0.39, 0.13, 0.006)   # |z| of the centre, y of the centre, width, height, frame width
+SIDE_LOGO_CARS = ('middle', 'cab')
 LOGO_CAP = 0.088                                 # letter height
 LOGO_STROKE = 0.17                               # stroke / letter height
 LOGO_GAP = 0.14                                  # letter gap / letter height
@@ -876,6 +870,8 @@ def side_logo(part, kind, lift=0.0015):
     zc_abs, yc, w, h, fw = SIDE_LOGO
     letters, width = _logo_letters()
     for side in (-1, 1):
+        if kind == 'cab' and side < 0:
+            continue
         x = side * (HW + lift)
         # the right-hand end as seen from outside: −z on the left side (+x), +z on the right side (−x); text runs
         # from the viewer's left to right, i.e. towards −z on the left side and +z on the right side
@@ -897,13 +893,14 @@ def side_logo(part, kind, lift=0.0015):
             quad([((pa - width / 2) * LOGO_CAP, (pb - 0.5) * LOGO_CAP) for pa, pb in p])
 
 
-def side_fittings(part, boxes, kind):
+def side_fittings(part, boxes, kind, number):
     """side destination displays, side lamps, the KEIKYU logotype, and on a cab car the crew doors' grab rails and handles"""
     side_logo(part, kind)
     for side in (-1, 1):
-        sz = 1 if side < 0 else -1          # point symmetry: the left side mirrors z
+        flank = SD.Side(part, side)
+        flank.fittings(kind == 'cab')
+        flank.serial('1'+(number or '002'))
         zc, yc, w, h = SIDE_SIGN
-        zc *= sz
         if 'led_side_wide' in boxes or 'led_side' in boxes:
             u0, v0, u1, v1 = boxes.get('led_side_wide', boxes.get('led_side'))
             nz, ny = 4, 2
@@ -923,22 +920,8 @@ def side_fittings(part, boxes, kind):
             part.box('kb_frame', *sorted((side * (HW - 0.01), side * (HW + 0.003))), yc - h / 2 - 0.02, yc + h / 2 + 0.02, zc - w / 2 - 0.02, zc + w / 2 + 0.02)
         # side lamp: a small dome
         lz, ly, lr = SIDE_LAMP
-        lz *= sz
         part.box('kb_frame', *sorted((side * (HW - 0.005), side * (HW + 0.012))), ly - lr - 0.012, ly + lr + 0.012, lz - lr - 0.012, lz + lr + 0.012, bevel=0.008, segments=2)
         part.cylinder('kb_sidelamp', (side * (HW + 0.016), ly, lz), lr, 0.012, axis='x', segments=16)
-    if kind != 'cab':
-        return
-    cz0, cz1, cy0, cy1 = CREW_DOOR
-    for side in (-1, 1):
-        x = side * HW
-        # grab rails at the door's rear edge: two vertical bars on stand-offs
-        zr = cz0 + 0.07
-        for ya, yb in ((1.84, 2.44), (1.24, 1.64)):
-            part.cylinder('kb_chrome', (x + side * 0.05, (ya + yb) / 2, zr), 0.0125, yb - ya, axis='y', segments=10)
-            for yy in (ya + 0.02, yb - 0.02):
-                part.cylinder('kb_chrome', (x + side * 0.025, yy, zr), 0.009, 0.05, axis='x', segments=8)
-        # door handle (recessed grip plate)
-        part.box('kb_frame', *sorted((x, x + side * 0.006)), 2.05, 2.21, cz1 - 0.12, cz1 - 0.06, bevel=0.003, segments=1)
 
 
 def skirt(part):
