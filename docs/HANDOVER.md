@@ -71,7 +71,7 @@ docker compose ps -a
 - **いま／次の一手**: 4枠並列。親はastra/keikyu-face f1b44bd8。200,472三角形・3,262,952 B、元の1.387、1.112倍。配信の側面UVの屋根肩で−0.0064。両側面の範囲だけ広げて再変換、窓・灯具・開口の検査と371点検証に続く。
 - **押さえているもの** : .claude/worktrees/keikyu-face。tools/blender/{keikyu1000*,parts/*n1000*,fitdata/keikyu/}、frontend/public/models/trains/keikyu1000.glb、枝のdocs/PROGRESS.mdと確認シート。mainは引継書のみ。fit-tools・r-trafficは触らない。未統合・未公開。
 - **Astra・JR顔** 14:45 UTC astra/jr-face 6e8765c1。E231・209専用本体・部品・テクスチャ・GLB・fitdata/jr-face・シートと枝のPROGRESS。窓枠と車端8枚試写後209の扉地色・窓の上下桟・印字を修正。4形態実写の各13点RMS1.77～4.40 cm相当。次は資料追加、parts/jr_cab.pyで前面窓の開口と運転台を立体化。採用時Opusは209のtrainInterior.tsのピッチ4.94、近郊先頭6.08に変更。
-- **Astra・東武旧型顔** 14:46 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。ca83109e。旧版30000両派生25視点を描画済み。次は新しい側面・客扉・車間の暫定三角形数と50000の原寸を確認、並行して30000の顔を組み付け。
+- **Astra・東武旧型顔** 14:47 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。0384a44d。50000各派生の後部車番を自作。両系列の客扉・車間込みの側面は試算7292/5424三角形（先頭片車）、旧版30000を両派生25枚描画。次は前面・ガラスと灯具、連結器まで実装して新旧比較。
 - **Astra・昆虫** 14:44 UTC astra/roach 3fea0845。tools/blender/creatures/、frontend/public/models/roach/、確認シートと枝のdocs/PROGRESS.md。脚・棘・爪・複眼・触角138鞭節・前胸・翅を造形、素体67,966三角形で背の隙間正。次は固定7視点の試焼き・実写採寸シート・配信GLBの関節確認。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
 - **旧PC環境**: prepare=0、db/api/web healthy、直接・プロキシ・タイトル・DB確認。Blender 5.2.3。WSL 7895 MiBで共通1枠、WebGL 2 SwiftShader。実GPU未確認。東武最高の4編成は1920×1080、影4096、ピーク2943 MiB、空き最小1750 MiB、OOM増分0。
