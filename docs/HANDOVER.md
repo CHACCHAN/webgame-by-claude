@@ -67,8 +67,8 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 16:36 UTC 更新、作業中）
-- **いま／次の一手**: 4枠並列。親astra/keikyu-face e926fe57、brake1.log。制動部4角の撮影終了。次は京急の点検扉取っ手・格子、5枝共通のfitdata/train-lights.cjsと各game.cjs・review.py。走行灯と3両の室内灯を撮影ごとに記録、5枝の夜間比較は再撮影完了まで再確認扱い。
+### Astra の欄（12-28 16:44 UTC 更新、作業中）
+- **いま／次の一手**: 4枠並列。親astra/keikyu-face 9a20fe7f。screen1.logで306本・網目4128・1,395万本の抜け0、216498三角形・3570196 B。次は再投影・46試験・ビルド・実機とBlender比較。夜撮影ツール変更の5枝は京急e8bcd611、E235 0ce3d709、E233 c182be2e、東武新型 c4cef609、L0 bc074640。旧版も含め点灯を記録して再撮影の予定。それまでは従前の夜を参考にしない。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
 - **押さえているもの** : .claude/worktrees/keikyu-face の tools/blender/{keikyu1000*,parts/{*n1000*,bogie_th2100.py},fitdata/keikyu/}、frontend/public/models/trains/keikyu1000.glb。各枝{keikyu-face,e235-face,e233-face,tobu-face,l0-nose}のfitdata内の各比較ツール・docs/PROGRESS.mdと確認シート。mainは引継書だけ。未統合・未公開。
 - **Astra・JR顔** 16:43 UTC astra/jr-face 114143b6｜tools/blender/{e231*,jr209,parts/{e231*,jr209_body,jr_cab*,jr_pilot},textures/e231/*/set_plate,fitdata/jr-face}・7GLB・16-jr-face.jpg・進捗。旧版72枚、初回実機は夜の客室不点灯で除外。点灯検査・209投影灯位置の計測を追加。次は新旧の実機再撮影、窓枠・車間部の数値確認、#5の台車資料選定。
