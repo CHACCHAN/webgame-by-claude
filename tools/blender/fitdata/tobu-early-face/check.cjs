@@ -312,7 +312,10 @@ async function compare(a,b,stock,out,filter) {
     if (out) fs.writeFileSync(path.join(out,file+'.json'),
       JSON.stringify([0,2].map(i=>({before:positions(before.cars[i]),after:positions(cars[i])}))));
     for (const [k,v] of Object.entries(after.uv)) {
-      if (/_(side|face|led|decal)$/.test(k)) assert(v[0]>=-.0001 && v[1]<=1.0001, 'atlas wrap '+k+' '+v);
+      if (/_(side|face|led|decal)$/.test(k) && (v[0]<-.0001 || v[1]>1.0001)) {
+        console.error('atlas wrap',k,v);
+        process.exitCode=1;
+      }
     }
     bytesSum+=bytes;
     trisSum+=tris;

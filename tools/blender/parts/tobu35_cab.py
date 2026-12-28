@@ -77,11 +77,18 @@ def return_sheet(part, s, xs, side, base, corner=()):
 def window(skin, rim, depth=.014):
     # Laminate with outward-facing skins separated by the actual edge.
     # Backface culling shows one tint in either direction.
-    edge = [(x, y, z-depth) for x, y, z in rim]
+    # The two materials have independent position quantizers in the
+    # shipped mesh. Set each pane 2 mm behind the lip and run it under
+    # the rubber by 4 mm. A butt joint lets daylight through after packing.
+    ax, ay, _ = zip(*rim)
+    x0, y0 = (min(ax)+max(ax))*.5, (min(ay)+max(ay))*.5
+    sx, sy = .008/(max(ax)-min(ax)), .008/(max(ay)-min(ay))
+    glass = [(x+sx*(x-x0), y+sy*(y-y0), d-.002) for x, y, d in rim]
+    edge = [(x, y, d-depth-.002) for x, y, d in rim]
     skin.link('grille', rim, edge, True)
-    skin.link('seal', edge, [(x, y, z-.051) for x, y, z in edge], True)
-    skin.cap('cab_glass', rim, smooth=True)
-    skin.cap('cab_glass', edge, smooth=True, flip=True)
+    skin.link('seal', edge, [(x, y, d-.051) for x, y, d in edge], True)
+    skin.cap('cab_glass', glass, smooth=True)
+    skin.cap('cab_glass', [(x, y, d-depth) for x, y, d in glass], smooth=True, flip=True)
 
 
 def text(skin, boxes, number, x0, y0, w, h):
