@@ -3,7 +3,7 @@
 // are documented in SHINJUKU.md. The existing canopy and gates stay put.
 import type { HouseOut } from './houses';
 import { PANE } from './glazing';
-import { paint, STUFF } from './mesh';
+import { paint, STUFF, type V3 } from './mesh';
 import { glow, type Plane } from './shops';
 import { HALL, plateUv, signCell, signUv, squareUv, SUBWAY } from './signs';
 import { EAST, openWell } from './eastSquare';
@@ -16,66 +16,75 @@ const MULLION = paint('#464e55', STUFF.metal), RECESS = paint('#2e353b', STUFF.p
 const BRIGHT = paint('#a9b3b8', STUFF.metal);
 const LIGHT = paint('#f5f5de', STUFF.board), GREEN = paint('#08663b', STUFF.board), EDGE = paint('#053421', STUFF.paint);
 
-// Short straight strokes in a 100-unit square, read from above. No logo.
+// Each stroke is one path in a 100-unit square, read from above. A
+// trailing odd value is a thinner stroke width. No brand lettering.
 const NAME = [
   [ // 新
     [25, 9, 25, 17], [7, 18, 42, 18], [14, 20, 19, 36], [37, 20, 31, 36],
     [5, 39, 42, 39], [9, 57, 43, 57], [25, 42, 25, 92],
     [21, 58, 6, 81], [28, 62, 38, 73],
-    [57, 17, 89, 9], [57, 18, 57, 54], [57, 53, 54, 73], [54, 73, 47, 90],
-    [56, 42, 94, 42], [77, 44, 77, 92],
+    [89, 9, 57, 17, 57, 53, 54, 73, 47, 90], [56, 42, 94, 42], [77, 44, 77, 92],
   ],
   [ // 宿
-    [50, 8, 50, 15], [8, 17, 92, 17], [8, 17, 8, 28], [92, 17, 92, 28],
-    [26, 31, 16, 47], [16, 47, 6, 56], [19, 46, 19, 92],
-    [37, 35, 94, 35], [65, 36, 59, 50],
-    [40, 52, 86, 52], [40, 52, 40, 92], [86, 52, 86, 92],
+    [50, 8, 50, 15], [8, 28, 8, 17, 92, 17, 92, 28],
+    [26, 31, 16, 47, 6, 56], [19, 46, 19, 92],
+    [37, 35, 94, 35], [65, 36, 59, 50], [40, 92, 40, 52, 86, 52, 86, 92],
     [41, 70, 85, 70], [41, 87, 85, 87],
   ],
   [ // 駅
-    [9, 11, 46, 11], [9, 11, 9, 54], [28, 13, 28, 53],
-    [10, 26, 43, 26], [10, 40, 43, 40], [10, 54, 45, 54],
-    [45, 55, 42, 83], [42, 83, 38, 90], [38, 91, 28, 91],
+    [46, 11, 9, 11, 9, 54, 45, 54, 42, 83, 38, 90, 28, 91], [28, 13, 28, 53],
+    [10, 26, 43, 26], [10, 40, 43, 40],
     [8, 65, 5, 83, 6], [17, 65, 18, 81, 5.6], [25, 65, 28, 78, 5.6], [33, 63, 35, 72, 5.6],
-    [58, 11, 89, 11], [89, 11, 89, 43], [58, 43, 89, 43],
-    [58, 11, 58, 56], [58, 56, 57, 76], [57, 76, 52, 91],
-    [71, 45, 77, 66], [77, 66, 84, 80], [84, 80, 94, 90],
+    [52, 91, 57, 76, 58, 56, 58, 11, 89, 11, 89, 43, 58, 43],
+    [71, 45, 77, 66, 84, 80, 94, 90],
   ],
 ];
 
 const BLUE = paint('#34559e', STUFF.paint), BLUE_EDGE = paint('#1b2c56', STUFF.metal);
 
-// Upper sign. A word of our own in narrow blue channel letters, mounted
-// to two rails on the fins. Coordinates in the same top-down grid as NAME.
-const E = [[0, 0, 0, 96], [0, 0, 59, 0], [0, 46, 49, 46], [0, 96, 59, 96]];
+// The made-up upper sign sits on two rails in front of the fins.
+const E = [[59, 0, 0, 0, 0, 96, 59, 96], [0, 46, 49, 46]];
 const A = [[0, 96, 32, 0], [32, 0, 64, 96], [12, 61, 52, 61]];
-const S = [
-  [60, 10, 46, 0], [46, 0, 17, 0], [17, 0, 2, 13], [2, 13, 2, 30], [2, 30, 14, 41],
-  [14, 41, 49, 52], [49, 52, 61, 64], [61, 64, 61, 82], [61, 82, 47, 96], [47, 96, 15, 96], [15, 96, 0, 85],
-];
+const S = [[60, 10, 46, 0, 17, 0, 2, 13, 2, 30, 14, 41, 49, 52, 61, 64, 61, 82, 47, 96, 15, 96, 0, 85]];
 const T = [[0, 0, 64, 0], [32, 0, 32, 96]];
 const H = [[0, 0, 0, 96], [0, 46, 60, 46], [60, 0, 60, 96]];
-const L = [[0, 0, 0, 96], [0, 96, 58, 96]];
+const L = [[0, 0, 0, 96, 58, 96]];
 const UPPER = [E, A, S, T, H, A, L, L];
 
-/** Raised strokes, with a different paint on the sides of each letter.
- * Only the green face belongs with the lamps. The upper sign is unlit. */
+/** Raised strokes. At a bend the two sections meet on the bisector
+ * and share one edge. Cap only the exposed ends of the path. */
 function stationName({ solids, street }: HouseOut, f: Plane) {
   const write = (letter: number[][], x: number, y: number, upper: boolean) => {
+    // Only the green face belongs with the lamps. The upper sign is unlit.
     const scale = upper ? 0.0196 : 0.0156, front = upper ? solids : street?.tall ?? solids;
-    const p = (u: number, v: number, d: number) => f.p(x + u * scale, y - v * scale, d);
-    for (const [ax, ay, bx, by, w = upper ? 7.2 : 9.1] of letter) {
-      const l = Math.hypot(bx - ax, by - ay);
-      const dx = w * (bx - ax) / (2 * l), dy = w * (by - ay) / (2 * l);
-      const points = (d: number) => [
-        p(ax - dx - dy, ay - dy + dx, d), p(bx + dx - dy, by + dy + dx, d),
-        p(bx + dx + dy, by + dy - dx, d), p(ax - dx + dy, ay - dy - dx, d),
-      ];
-      const a = points(upper ? 0.78 : 0.26), b = points(upper ? 0.945 : 0.49);
-      front.quad(b[0], b[1], b[2], b[3], upper ? BLUE : GREEN);
-      for (let j = 0; j < 4; j++) {
-        const k = (j + 1) % 4;
-        solids.quad(a[j], a[k], b[k], b[j], upper ? BLUE_EDGE : EDGE);
+    const ink = upper ? BLUE : GREEN, edge = upper ? BLUE_EDGE : EDGE;
+    const p = (u: number, v: number, back: boolean) =>
+      f.p(x + u * scale, y - v * scale, upper ? (back ? 0.78 : 0.945) : (back ? 0.26 : 0.49));
+    for (const path of letter) {
+      const end = path.length - path.length % 2 - 2;
+      const r = (path.length % 2 ? path[end + 2] : upper ? 7.2 : 9.1) / 2;
+      const direction = (i: number) => {
+        const dx = path[i + 2] - path[i], dy = path[i + 3] - path[i + 1], l = Math.hypot(dx, dy);
+        return [dx / l, dy / l];
+      };
+      let [dx, dy] = direction(0);
+      let previous: V3[] | undefined;
+      for (let i = 0; i <= end; i += 2) {
+        const [tx, ty] = i < end ? direction(i) : [dx, dy];
+        const d = r / (1 + dx * tx + dy * ty), cap = i === 0 ? -r : i === end ? r : 0;
+        const u = path[i] + dx * cap, v = path[i + 1] + dy * cap;
+        const ux = -(ty + dy) * d, uy = (tx + dx) * d;
+        const q = [p(u + ux, v + uy, false), p(u - ux, v - uy, false), p(u - ux, v - uy, true), p(u + ux, v + uy, true)];
+        if (previous) {
+          const a = previous;
+          front.quad(a[0], q[0], q[1], a[1], ink);
+          solids.quad(a[3], q[3], q[0], a[0], edge);
+          solids.quad(q[2], a[2], a[1], q[1], edge);
+        } else solids.quad(q[2], q[3], q[0], q[1], edge);
+        if (i === end) solids.quad(q[3], q[2], q[1], q[0], edge);
+        previous = q;
+        dx = tx;
+        dy = ty;
       }
     }
   };
@@ -97,15 +106,21 @@ function upperWindows({ solids, street }: HouseOut, f: Plane) {
 
 // The raised front of the surveyed roof is about 0.85 m deep. Its
 // equipment stands behind its coping, not on the louvres in front.
-function stationRoof({ solids }: HouseOut, f: Plane, h: number) {
+function stationRoof({ solids, street, relief }: HouseOut, f: Plane, h: number) {
   f.box(solids, 0.01, f.L - 0.01, h - 0.106, h + 0.022, -0.14, 0.157, BRIGHT, 59);
+  // At street level a 64 mm rail here is about one pixel wide at 720p.
+  // The wire batch covers fractions of a pixel as the eye moves. Where
+  // relief is enabled keep the square metal sections and their shading.
+  const rails = !relief && street?.wires;
   const railing = (x: number, end: number, height: number, spans: number) => {
     for (let i = 0; i <= spans; i++) {
       const u = x + (end - x) * i / spans;
-      f.box(solids, u - 0.036, u + 0.036, h - 0.49, h + height, -0.456, -0.38, BRIGHT, 15);
+      if (rails) rails.line([f.p(u, h - 0.49, -0.418), f.p(u, h + height, -0.418)], 0.036);
+      else f.box(solids, u - 0.036, u + 0.036, h - 0.49, h + height, -0.456, -0.38, BRIGHT, 15);
     }
     for (const y of height > 0.6 ? [height / 2, height] : [height]) {
-      f.box(solids, x - 0.04, end + 0.04, h + y - 0.032, h + y + 0.032, -0.46, -0.376, GRILLE, 63);
+      if (rails) rails.line([f.p(x - 0.04, h + y, -0.418), f.p(end + 0.04, h + y, -0.418)], 0.032);
+      else f.box(solids, x - 0.04, end + 0.04, h + y - 0.032, h + y + 0.032, -0.46, -0.376, GRILLE, 63);
     }
   };
   railing(2.44, 6.81, 0.44, 2);

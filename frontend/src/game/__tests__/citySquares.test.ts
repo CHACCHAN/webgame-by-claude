@@ -138,6 +138,38 @@ describe.skipIf(!packed)('the squares before the stations', () => {
     expect(span(1)).toBeCloseTo(10, 1);
   });
 
+  it('joins the strokes without folds and carries the fine roof rails in the line batch', () => {
+    const s = STATIONS.find((s) => s.name === 'east')!, { solids, tall, wires } = tileAt(s.x, s.z);
+    const x = Math.floor(s.x / TILE) * TILE, z = Math.floor(s.z / TILE) * TILE;
+    const rails = wires.attributes.position.array;
+    let posts = 0, runs = 0;
+    for (let i = 0; i < rails.length; i += 12) {
+      const v = (rails[i + 2] + z - s.z) * s.dx - (rails[i] + x - s.x) * s.dz;
+      if (rails[i + 1] < 70.90 || Math.abs(v + 0.43) > 0.06) continue;
+      if (rails[i + 1] === rails[i + 7]) runs++;
+      else posts++;
+    }
+    expect([posts, runs]).toEqual([10, 5]);
+
+    // At each bend, both triangles in the stroke must still point out
+    // towards the square, including the short bevels in 駅 and S.
+    for (const [batch, depth, base] of [[solids, 0.945, 65], [tall, 0.49, 45]] as const) {
+      const p = batch.attributes.position.array, ix = batch.index;
+      const v = (i: number) => (p[i + 2] + z - s.z) * s.dx - (p[i] + x - s.x) * s.dz;
+      let count = 0;
+      for (let i = 0; i < ix.length; i += 3) {
+        const a = ix[i] * 3;
+        if (p[a + 1] < base || p[a + 1] > base + 3.2 || Math.abs(v(a) - depth + 0.027) > 0.034) continue;
+        const b = ix[i + 1] * 3, c = ix[i + 2] * 3;
+        if (Math.abs(v(b) - v(a)) > 0.01 || Math.abs(v(c) - v(a)) > 0.01) continue;
+        const along = (i: number) => (p[i] - p[a]) * s.dx + (p[i + 2] - p[a + 2]) * s.dz;
+        expect(along(b) * (p[c + 1] - p[a + 1]) - along(c) * (p[b + 1] - p[a + 1])).toBeGreaterThan(0);
+        count++;
+      }
+      expect(count).toBeGreaterThan(50);
+    }
+  });
+
   it('shows the six lit panes through the fins, with the painted letters further out', () => {
     const s = STATIONS.find((s) => s.name === 'east')!, { solids, tall, walls } = tileAt(s.x, s.z);
     const corner = new Vector3(Math.floor(s.x / TILE) * TILE, 0, Math.floor(s.z / TILE) * TILE);
