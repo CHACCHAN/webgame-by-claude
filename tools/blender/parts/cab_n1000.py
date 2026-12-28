@@ -199,8 +199,11 @@ class Cab:
             self.rim(hole, .004, -.038, 'letter', True)
             front = -.009
             back = front-S.GLASS
-            self.rim(hole, front, back, 'cab_glass')
-            for tri in triangles(hole, spacing=.081):
+            # Seat 3 mm under the seal. The painted rim and the glass
+            # are quantized in different meshes at delivery.
+            sheet = pane(side, .009)
+            self.rim(sheet, front, back, 'cab_glass')
+            for tri in triangles(sheet, spacing=.081):
                 for depth, facing in ((front, FWD), (back, BACK)):
                     self.emit([at(x, y, depth) for x, y in tri], 'cab_glass', facing)
         # Reveal of the emergency door as it crosses the brow.
@@ -332,10 +335,11 @@ class Cab:
         self.shell(opening, 'letter', -.081, spacing=.057)
         # The clear fascia is separate from the fluted lens and the
         # vertically stacked red emitters visible in k05 and k08.
-        for tri in triangles(opening, spacing=.057):
+        sheet = [(p, q) for p, q, _ in ring(-.006, -.007)]
+        for tri in triangles(sheet, spacing=.057):
             for z, out in ((-.007, FWD), (-.013, BACK)):
                 self.emit([at(x, u, z) for x, u in tri], 'cab_glass', out)
-        self.rim(opening, -.007, -.013, 'cab_glass')
+        self.rim(sheet, -.007, -.013, 'cab_glass')
         x = side*S.TAIL[0]
         a = rect(x, y, .188, .128, .022, 4, 3)
         b = rect(x, y, .177, .116, .017, 4, 3)

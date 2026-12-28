@@ -65,10 +65,11 @@ class Side:
         self.trim(self.row(bead, lift+.003), self.row(inner, lift-.003), 'bellows')
         self.edge(inner, lift-.003, lift-.043, 'frame', True)
         f, b = lift-.010, lift-.020
-        for tri in triangles(inner, spacing=None):
+        sheet = frame(.021)  # 3 mm under the bead, as on the screen
+        for tri in triangles(sheet, spacing=None):
             self.face(self.row(tri, f), 'cab_glass')
             self.face(self.row(tri, b), 'cab_glass', (-self.s, 0., 0.))
-        self.edge(inner, f, b, 'cab_glass')
+        self.edge(sheet, f, b, 'cab_glass')
         return outer
 
     def grab(self, z, a, b, lift):
