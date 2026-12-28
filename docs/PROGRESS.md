@@ -5334,3 +5334,7 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 - `ee220708` と起点 `3efc3496` の配信用ビルド。実機WebGPU、中画質、1280×720、街の時刻1798099792を固定。`VIEWS=@../docs/realism/views/entrances.json ONLY=station,ichiban,tower TOD=night,dawn` で `perf-pair.cjs` を14往復×12フレーム。同版同士の6条件平均はGPU 2.61対2.60 ms、スクリプト4.53対4.57 ms。GPUは速い方の10%点、スクリプトは中央値。
 - 旧→新の平均はGPU 2.59→2.60 ms、スクリプト4.70→4.58 ms。新→旧はGPU 2.64→2.56 ms、スクリプト4.57→4.58 ms。各地点でのGPU差（新−旧、旧先 / 新先）は、夜の駅 −0.017 / +0.166、一番街 +0.045 / +0.055、塔 +0.005 / +0.033 ms。夜明けは順に +0.031 / +0.065、+0.044 / +0.047、−0.092 / +0.067 ms。駅の夜は同版でも0.121 ms差。高速化の断定はできない。走行中・最高画質の全区間の負荷はこの比較の対象外。
 - 2秒間隔でRAM空き最小12,013 MiB、VRAM使用最大2,572 MiB、OOM kill増加なし。統合・版変更・公開をせず、新宿の作業はこの枝で画像確認待ち。
+
+## 2026-12-29　Astra　新宿駅西口ロータリーの計測と固定視点
+
+`astra/shinjuku-west` のベースは `491a1d0e`。地図パックの中央通り両坑口は (x, y, z) = (−1056.21, 32.45, 950.08) と (−1053.29, 32.58, 994.27)、開口の幅は各7.7 m。`docs/realism/views/west.json` に地上・地下の15視点を絶対標高と垂直画角で固定した。`bun tools/city/view-rays.ts ../docs/realism/views/west.json` では旧版の全視点で狙った点まで遮蔽なし。専用の旧版 `vite build` 成功。実機、写真の照合と変更はこれから。
