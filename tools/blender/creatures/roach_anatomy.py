@@ -15,15 +15,15 @@ HEAD_FRONT = 0.0
 WING_TIP = -38.0
 
 # ---- pronotum: outline (projected), centre of the outline, dome
-PRONOTUM = dict(front=-1.9, rear=-9.28, zc=-6.08, half_w=4.8, rear_sq=2.18,
-                top=7.7, front_y=5.37, rear_y=7.55, side_drop=2.0, thick=0.22)
+PRONOTUM = dict(front=-1.9, rear=-9.28, zc=-6.08, half_w=4.8, rear_sq=2.18, front_taper=.061,
+                top=7.7, front_y=5.12, rear_y=7.55, side_drop=2.0, thick=0.22)
 
 # ---- tegmina: projected half-width of the pair by z (mm) and the dorsal envelope
 WING_BASE = -6.6
 # Projected half-width after removing the small outward offset of the rim, from Wild's
 # dorsal view (fitdata/roach/survey.py). The two distal ends round off separately.
-WING_OUTLINE = [(-6.6, 3.14), (-8.0, 4.39), (-9.7, 5.38), (-11.1, 5.84), (-14.8, 6.33),
-                (-18.4, 6.427), (-22.2, 6.19), (-26.0, 5.53), (-29.0, 4.88), (-31.9, 4.27), (-34.3, 3.67)]
+WING_OUTLINE = [(-6.6, 3.14), (-8.0, 4.39), (-9.7, 5.44), (-11.1, 5.91), (-14.8, 6.395),
+                (-18.4, 6.49), (-22.2, 6.25), (-26.0, 5.59), (-29.0, 4.925), (-31.9, 4.31), (-34.3, 3.65)]
 WING_ROUND = WING_OUTLINE[-1][0]
 # envelope: crest height and how far the sides fall at |x| = ENV_A
 ENV_TOP = [(-5.0, 5.9), (-7.0, 6.3), (-9.0, 6.8), (-11.5, 7.25), (-14.0, 7.45), (-17.0, 7.5), (-22.0, 7.2), (-27.0, 6.55),
@@ -102,17 +102,17 @@ HEAD = dict(vertex=(0.0, 5.2, -2.6), axis=(0.0, -1.0, 0.62), length=4.9,
             front=[(0.0, 0.5), (0.15, 0.9), (0.35, 1.45), (0.55, 1.45), (0.75, 1.15), (0.9, 0.75), (1.0, 0.4)],
             back=[(0.0, 1.3), (0.15, 1.6), (0.35, 1.55), (0.55, 1.2), (0.75, 0.8), (0.9, 0.5), (1.0, 0.3)])
 # compound eyes (kidney shaped) on the head's upper sides: t range along the head axis, lateral position
-EYE = dict(t0=0.08, t1=0.56, depth=0.28)
+EYE = dict(t0=0.08, t1=0.56, depth=0.301)
 # Angular limits on the capsule from vertex to lower lobe, estimated from the USGS frontal view.
-EYE_ANGLES = [(0, 124, 136), (.08, 97, 151), (.20, 80, 157), (.36, 74, 159),
-              (.43, 72, 156), (.48, 72, 148), (.53, 73, 130), (.62, 74, 120),
-              (.75, 80, 115), (.87, 86, 114), (.96, 94, 110), (1, 102, 102)]
+EYE_ANGLES = [(0, 109, 118), (.08, 93, 149), (.20, 81, 161), (.36, 78, 163),
+              (.43, 76, 159), (.48, 75, 149), (.53, 75, 134), (.62, 76, 121),
+              (.75, 80, 118), (.87, 86, 115), (.96, 94, 111), (1, 101, 101)]
 # antenna: socket in the eye's notch (t along the head, x), length, segment count
 # Okada, Cockroach antennae (doi:10.4249/scholarpedia.6842) gives ~140 segments including
 # the scape and pedicel. The taper and increasing pitch are estimates from Wild's dorsal and
 # anterior views (fitdata/roach/ref/list.json). The animated centreline and its length stay put.
 ANTENNA = dict(t=0.33, x=1.15, length=46.0, annuli=138, scape=(1.25, 0.28), pedicel=(0.5, 0.213),
-               r0=0.166, r1=0.036, pitch_ratio=3.5)
+               r0=0.192, r1=0.032, pitch_ratio=3.5)
 FLAG_START = ANTENNA['scape'][0] + ANTENNA['pedicel'][0]
 
 
@@ -135,17 +135,17 @@ CERCUS = dict(base=(1.3, 3.95, -32.4), dir=(0.62, -0.14, -0.78), rise=0.006, len
 # the tarsus' heading on the ground, knee pole, coxa swing
 LEGS = {
     1: dict(hip=(1.4, 4.0, -3.9), coxa_dir=(0.35, -0.55, -0.6), coxa=3.7, coxa_w=(1.15, 0.6), coxa_t=0.42,
-            femur=5.6, femur_r=(0.42, 0.68), tibia=5.0, tibia_r=(0.27, 0.34), tarsi=[1.85, 0.85, 0.65, 0.5, 1.05],
+            femur=5.6, femur_r=(0.42, 0.68), tibia=5.0, tibia_r=(0.292, 0.351), tarsi=[1.85, 0.85, 0.65, 0.5, 1.05],
             tarsus_r=0.21, foot=(9.0, 1.5), heading=(0.25, 1.0), pole=(0.8, 0.6, 0.2), swing=0.42, lift=1.8,
             ankle=28, femur_spines=(9, 3), tibia_rows=3, tibia_spines=3, spine_len=(0.9, 1.25)),
     2: dict(hip=(2.0, 3.75, -8.6), coxa_dir=(0.55, -0.35, -0.76), coxa=4.3, coxa_w=(1.35, 0.7), coxa_t=0.48,
-            femur=6.9, femur_r=(0.47, 0.76), tibia=7.8, tibia_r=(0.28, 0.37), tarsi=[2.4, 1.05, 0.8, 0.6, 1.15],
+            femur=6.9, femur_r=(0.47, 0.76), tibia=7.8, tibia_r=(0.31, 0.397), tarsi=[2.4, 1.05, 0.8, 0.6, 1.15],
             tarsus_r=0.22, foot=(17.8, -20.0), heading=(0.62, -0.78), pole=(1.0, 0.35, 0.0), swing=0.42, lift=2.0,
             ankle=26, femur_spines=(4, 3), tibia_rows=4, tibia_spines=5, spine_len=(1.1, 1.6)),
     3: dict(hip=(2.3, 3.6, -12.2), coxa_dir=(0.45, -0.25, -0.86), coxa=5.3, coxa_w=(1.6, 0.75), coxa_t=0.52,
-            femur=8.9, femur_r=(0.52, 0.86), tibia=11.6, tibia_r=(0.3, 0.42), tarsi=[3.9, 1.55, 1.1, 0.8, 1.75],
+            femur=8.9, femur_r=(0.52, 0.86), tibia=11.6, tibia_r=(0.35, 0.46), tarsi=[3.9, 1.55, 1.1, 0.8, 1.75],
             tarsus_r=0.24, foot=(12.2, -38.6), heading=(0.45, -0.9), pole=(1.0, 0.3, 0.15), swing=0.4, lift=2.2,
-            ankle=24, femur_spines=(4, 3), tibia_rows=4, tibia_spines=7, spine_len=(1.2, 1.9)),
+            ankle=24, femur_spines=(4, 3), tibia_rows=4, tibia_spines=7, spine_len=(1.31, 1.98)),
 }
 
 # ---- gait: one cycle covers STRIDE mm of ground (1.6 m at game scale), the alternating tripod
@@ -238,4 +238,4 @@ def wing_margins(side, z):
     x, tip = wing_apex(side)
     u = min(1, (WING_ROUND - z) / (WING_ROUND - tip))
     return (x + (inner - x) * math.sqrt(1 - u * u),
-            x + (outer - x) * math.sqrt((1 - u) * (1 + .32 * u)))
+            x + (outer - x) * math.sqrt((1 - u) * (1 + .17 * u)))

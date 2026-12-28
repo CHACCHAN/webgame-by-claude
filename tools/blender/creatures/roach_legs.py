@@ -20,7 +20,7 @@ def spine(part, base, d, length, radius, side_dir, region, weight):
     th = np.arange(7) * (2 * math.pi / 7)
     radial = np.outer(np.cos(th), X) + np.outer(np.sin(th), Z)
     # The first ring is buried. The next gives a small shoulder round the shaft at its emergence.
-    profile = [(0, 1.36), (0.09, 1.58), (0.145, 0.90), (0.55, 0.47)]
+    profile = [(0, 1.22), (0.09, 1.39), (0.145, 0.91), (0.55, 0.61)]
     curve = 0.16
     axis = lambda u: base + length * (Y * u + Z * (curve * u * u))
     rows = [axis(u) + radial * (radius * r) for u, r in profile]
@@ -134,6 +134,7 @@ def build_leg(k, fr):
     o, X, Y, Z = fr['tibia']
     Lt = p['tibia']
     r0, r1 = p['tibia_r']
+
     def thickness(s):
         # The broadened knee, a pinched shaft and a cuff over the ankle articulation.
         knee = 0.24 * math.exp(-((s - .046) / .039) ** 2)
@@ -157,7 +158,7 @@ def build_leg(k, fr):
             base = o + Y * (s * Lt) + radial * (r * 0.80)
             ln = (s0 + (s1 - s0) * s) * (0.84 + 0.14 * math.sin(7.3 * i + ri))
             d = unit(radial + Y * (0.25 + 0.19 * math.sin(2.9 * i + ri)))
-            spine(part, base, d, ln, 0.059, Y, sp_region, {bn('tibia'): 1.0})
+            spine(part, base, d, ln, 0.070, Y, sp_region, {bn('tibia'): 1.0})
     # the apical crown: a ring of long spurs at the end
     n_crown = 6 if k > 1 else 5
     for i in range(n_crown):

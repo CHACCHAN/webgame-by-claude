@@ -95,28 +95,40 @@ def build_tegmen(side):
     def uv(s, z):
         return (u0 + (u1 - u0) * (s - smin) / (smax - smin), v0 + (v1 - v0) * (z - zmin) / (zmax - zmin))
 
-    top, bot, uvs = [], [], []
+    top, bot, uvs, lower_uvs = [], [], [], []
     for i, z in enumerate(zs[:-1]):
         si, so = sig[i]
-        rt, rb, ru = [], [], []
+        tip = 1 - float(smoothstep(0, .77, z - shape.apex[1]))
+        rt, rb, ru, uvb = [], [], [], []
         for j in range(nc):
             a = j / (nc - 1)
+            a -= .52 * math.sin(a * 2 * math.pi) / (2 * math.pi)
             s = si + (so - si) * a
             x = ENV.x_of(s, z)
             lift = wing_lift(x, side)
-            # the margins droop a touch (the tegmen is a little convex)
+            # The upper wing must ride over the other even at its inner margin.
+            # Thin both leaves into a rolled edge. Ease the underside inward to give
+            # the rim its own nonzero UV area and let the highlight follow the curl.
             edge = min(a, 1 - a)
-            droop = -0.12 * (1 - float(smoothstep(0.0, 0.25, edge)))
-            rt.append(ENV.point(x, z, lift + A.WING_THICK + droop))
-            rb.append(ENV.point(x, z, lift + droop + 0.01))
+            droop = -.069 * (1 - float(smoothstep(0, .206, edge))) if side < 0 or a >= .5 else 0
+            droop = droop * (1 - tip) - .063 * tip
+            rolled = 1 - (1 - tip) * float(smoothstep(0, .113, edge))
+            h = lift + droop + .01
+            thickness = A.WING_THICK - .01 - .148 * rolled
+            inset = (1 - float(smoothstep(0, .113, edge))) * min(.038, abs(so - si) * .024)
+            sb = s + math.copysign(inset, (so - si) * (.5 - a))
+            rt.append(ENV.point(x, z, h + thickness))
+            rb.append(ENV.point(ENV.x_of(sb, z), z, h))
             ru.append(uv(s, z))
+            uvb.append(uv(sb, z))
         top.append(rt)
         bot.append(rb)
         uvs.append(ru)
+        lower_uvs.append(uvb)
     za = zs[-1]
     xa = shape.apex[0]
-    pole_t = ENV.point(xa, za, wing_lift(xa, side) + A.WING_THICK * 0.6 - 0.12)
-    pole_b = ENV.point(xa, za, wing_lift(xa, side) + A.WING_THICK * 0.2 - 0.12)
+    pole_t = ENV.point(xa, za, wing_lift(xa, side) - .011)
+    pole_b = ENV.point(xa, za, wing_lift(xa, side) - .053)
     sa = ENV.sigma(xa, za)[0]
     pole_uv = uv(sa, za)
     # the tegmen turns on its own bone (flight); at rest that bone sits still on the thorax
@@ -129,11 +141,12 @@ def build_tegmen(side):
         for j in range(nc - 1):
             q = (uvs[i][j], uvs[i][j + 1], uvs[i + 1][j + 1], uvs[i + 1][j])
             part.face((T[i][j], T[i][j + 1], T[i + 1][j + 1], T[i + 1][j]), q)
-            part.face((Bt[i][j], Bt[i + 1][j], Bt[i + 1][j + 1], Bt[i][j + 1]), (q[0], q[3], q[2], q[1]))
+            qu = (lower_uvs[i][j], lower_uvs[i + 1][j], lower_uvs[i + 1][j + 1], lower_uvs[i][j + 1])
+            part.face((Bt[i][j], Bt[i + 1][j], Bt[i + 1][j + 1], Bt[i][j + 1]), qu)
     i = nr - 1
     for j in range(nc - 1):
         part.face((T[i][j], T[i][j + 1], pt), (uvs[i][j], uvs[i][j + 1], pole_uv))
-        part.face((Bt[i][j + 1], Bt[i][j], pb), (uvs[i][j + 1], uvs[i][j], pole_uv))
+        part.face((Bt[i][j + 1], Bt[i][j], pb), (lower_uvs[i][j + 1], lower_uvs[i][j], pole_uv))
     # the rim: base row, outer margin, apex, inner margin
     loop = [(0, j) for j in range(nc)] + [(i, nc - 1) for i in range(1, nr)] + [('pole', 0)] + \
            [(i, 0) for i in range(nr - 1, 0, -1)]
@@ -141,13 +154,13 @@ def build_tegmen(side):
     def ids(k):
         a, b = loop[k]
         if a == 'pole':
-            return pt, pb, pole_uv
-        return T[a][b], Bt[a][b], uvs[a][b]
+            return pt, pb, pole_uv, pole_uv
+        return T[a][b], Bt[a][b], uvs[a][b], lower_uvs[a][b]
 
     for k in range(len(loop)):
-        t0, b0, uv0 = ids(k)
-        t1, b1, uv1 = ids((k + 1) % len(loop))
-        part.face((t0, b0, b1, t1), (uv0, uv0, uv1, uv1))
+        t0, b0, uv0, lb0 = ids(k)
+        t1, b1, uv1, lb1 = ids((k + 1) % len(loop))
+        part.face((t0, b0, b1, t1), (uv0, lb0, lb1, uv1))
     return part, shape
 
 
@@ -238,8 +251,9 @@ def pronotum_outline(th):
     rz = P['zc'] - P['rear']
     c, s = math.cos(th), math.sin(th)
     if s >= 0:
-        # front half: an ellipse
-        return hw * c, P['zc'] + fz * s
+        # Taper the front of the hood above the much narrower head.
+        taper = P['front_taper'] * float(smoothstep(.27, .54, s))
+        return hw * c * (1 - taper), P['zc'] + fz * s
     n = P['rear_sq']
     x = hw * math.copysign(abs(c) ** (2 / n), c)
     z = P['zc'] - rz * abs(s) ** (2 / n)
@@ -275,9 +289,11 @@ def build_pronotum():
     # One small outward roll around the edge, so the light turns continuously from the
     # top to the cuticle underneath. Project UVs over the lip as well as over the dome.
     rings = []
-    for r in (.13, .27, .41, .54, .66, .75, .84, .91, .955, .985, 1, .985, .944, .852, .714, .54, .34, .14):
+    top = (.13, .27, .41, .54, .66, .75, .84, .91, .955, .985)
+    base = (.985, .944, .852, .714, .54, .34, .14)
+    for i, r in enumerate((*top, 1, *base)):
         ring = []
-        bottom = len(rings) > 10
+        bottom = i > len(top)
         for ox, oz in outline:
             x, z = ox * r, P['zc'] + (oz - P['zc']) * r
             y = pronotum_y(x, z) + .092 * float(smoothstep(.85, .992, r))
@@ -484,11 +500,15 @@ def build_eye(side):
         t = E['t0'] + u * (E['t1'] - E['t0'])
         az0, az1 = A.interp(A.EYE_ANGLES, u)
         az = math.radians((az1 + az0) / 2 + math.cos(angle) * (az1 - az0) / 2) * side
-        rise = E['depth'] * math.sin(angle) * end_profile(u, .17, .18) * (1 - .42 * u)
-        return HF.surface(t, az, rise - .042)
+        # A low rounded cornea outside the capsule and a thin return immediately
+        # below the cuticle. The UV seam runs down its outer cheek edge.
+        curve = math.sin(angle)
+        depth = E['depth'] * (1 - .32 * u) if curve > 0 else .056
+        rise = depth * curve * end_profile(u, .17, .18)
+        return HF.surface(t, az, rise - .036)
 
     for u in ts:
-        rows.append(np.array([eye_point(u, math.pi * j / 9) for j in range(18)]))
+        rows.append(np.array([eye_point(u, math.pi * (1 + j / 10)) for j in range(20)]))
     part.loft(rows, LAYOUT['eye'], {'head': 1.0}, pole0=eye_point(0, math.pi / 2),
               pole1=eye_point(1, math.pi / 2), v_of=ts)
     return part
@@ -544,7 +564,7 @@ def antenna_radius(s):
     if s < A.FLAG_START:
         return r_pd * (.84 + .19 * math.sin(math.pi * (s - l_sc) / l_pd))
     u = (s - A.FLAG_START) / (a['length'] - A.FLAG_START)
-    return a['r0'] + (a['r1'] - a['r0']) * u ** .68
+    return a['r0'] + (a['r1'] - a['r0']) * u ** .76
 
 
 def chain_weight(s, bounds, names, blend=0.5):
@@ -582,14 +602,14 @@ def build_antenna(side):
     socket_rows = [origin + normal * h + rim * r for r, h in profile]
     part.loft(socket_rows, LAYOUT['socket'], {'head': 1.0}, pole0=origin - normal * .28, pole1=origin,
               v_of=[0, .23, .42, .54, .68, .87])
-    bend = np.array((.17 * side, -.16, 0))
+    bend = np.array((.205 * side, -.186, 0))
     pts += np.outer(1 - smoothstep(0, 3.0, s), origin - .13 * normal - pts[0])
     pts += np.outer(np.sin(np.clip(s / 1.28, 0, 1) * math.pi) ** 2, bend)
     tans = np.gradient(pts, axis=0)
     # Three sections per flagellomere, including a waist at its proximal joint.
     ss = [(v, 1.0) for v in (0, .14, .28, .52, .76, .97, 1.16, 1.22, 1.25, 1.31, 1.46, 1.65, 1.72)]
     for i in range(A.ANTENNA['annuli']):
-        for f, r in ((0, .88), (.22, 1.0), (.77, 1.04)):
+        for f, r in ((0, .90), (.22, 1.0), (.77, 1.025)):
             ss.append((A.flag_distance(i + f), r))
     n = 7
     rows, vv, ws = [], [], []

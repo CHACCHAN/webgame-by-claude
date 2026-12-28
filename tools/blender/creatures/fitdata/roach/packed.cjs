@@ -18,7 +18,36 @@ function widths(mesh, THREE) {
     const pos = mesh.getVertexPosition(j, new THREE.Vector3()).applyMatrix4(mesh.matrixWorld);
     return { p: pos.multiplyScalar(38 / 3.4), name: mesh.skeleton.bones[a.skinIndex.getX(j)].name };
   });
-  const result = {};
+  // Raster the two closed leaves at 0.05 mm pitch. The upper one's lowest
+  // surface must remain above the lower one's highest, including the curled edges.
+  const upper = new Map(), lower = new Map();
+  for (let i = 0; i < ix.count; i += 3) {
+    const {p: u, name} = vertices[ix.getX(i)];
+    if (!/^wing_[LR]$/.test(name)) continue;
+    const v = vertices[ix.getX(i+1)].p, w = vertices[ix.getX(i+2)].p;
+    const det = (v.x-u.x)*(w.z-u.z) - (w.x-u.x)*(v.z-u.z);
+    if (Math.abs(det) < 1e-8) continue;
+    const xmin = Math.ceil(Math.min(u.x, v.x, w.x)*20), xmax = Math.max(u.x, v.x, w.x)*20;
+    const zmin = Math.ceil(Math.min(u.z, v.z, w.z)*20), zmax = Math.max(u.z, v.z, w.z)*20;
+    for (let x = xmin; x <= xmax; x++) for (let z = zmin; z <= zmax; z++) {
+      const a = x/20 - u.x, b = z/20 - u.z;
+      const t = (a*(w.z-u.z) - b*(w.x-u.x)) / det;
+      const r = (b*(v.x-u.x) - a*(v.z-u.z)) / det;
+      if (t < 0 || r < 0 || t+r > 1) continue;
+      const y = u.y + t*(v.y-u.y) + r*(w.y-u.y), key = z*1024 + x;
+      if (name === 'wing_L') upper.set(key, Math.min(upper.get(key) ?? Infinity, y));
+      else lower.set(key, Math.max(lower.get(key) ?? -Infinity, y));
+    }
+  }
+  let sampleCount = 0, minGap = Infinity, seamHits = 0;
+  for (const [k,y] of lower) if (upper.has(k)) {
+    sampleCount++;
+    const gap = upper.get(k) - y;
+    minGap = Math.min(minGap, gap);
+    if (gap < 0) seamHits++;
+  }
+  assert(sampleCount > 10000);
+  const result = { sampleCount, minGap, seamHits };
   for (const [part, group] of [['pronotum', /^thorax$/], ['tegmina', /^wing_[LR]$/]]) {
     const points = vertices.filter(v => group.test(v.name));
     const limits = new THREE.Box3().setFromPoints(points.map(v => v.p));
@@ -84,7 +113,8 @@ async function load(file) {
     scene.updateMatrixWorld(true);
   };
   scene.updateMatrixWorld(true);
-  console.log('shell widths in mm', JSON.stringify(widths(meshes.roach_shell, THREE)));
+  const shell = widths(meshes.roach_shell, THREE);
+  console.log('shell widths in mm', JSON.stringify(shell));
   pose(0);
   const extent = new THREE.Box3().setFromObject(scene, true);
   const scale = 6.76 / (extent.max.z - extent.min.z);
@@ -104,7 +134,7 @@ async function load(file) {
       assert(Math.abs(len - 1) < .025, 'non-unit normal ' + len);
       assert(pt(i).toArray().every(Number.isFinite));
       if (mesh === meshes.roach_shell) body.expandByPoint(pos);
-      if (/^leg_.\d_tarsus2$/.test(n)) sample.push([i, n.slice(4,6)]);
+      if (mesh === meshes.roach_legs) sample.push([i, n]);
     }
     if (mesh !== meshes.roach_body) continue;
     // Same UV centroid rule and vertex average as lightEyes().
@@ -132,7 +162,7 @@ async function load(file) {
   const track = [];
   const legs = meshes.roach_legs;
   // Foot heights after RoachModel's ground offset. Also sample between the 48 source keys.
-  let deepest = Infinity, highest = -Infinity;
+  let deepest = Infinity, highest = -Infinity, legMin = Infinity, lowBone;
   const lifted = new Set();
   for (let i = 0; i <= 192; i++) {
     pose(i / 192);
@@ -140,7 +170,8 @@ async function load(file) {
     const feet = {};
     for (const [j, n] of sample) {
       const h = (legs.getVertexPosition(j, pos).applyMatrix4(legs.matrixWorld).y - extent.min.y) * scale;
-      feet[n] = Math.min(feet[n] ?? Infinity, h);
+      if (h < legMin) { legMin = h; lowBone = n; }
+      if (n.endsWith('_tarsus2')) feet[n] = Math.min(feet[n] ?? Infinity, h);
     }
     assert.equal(Object.keys(feet).length, 6);
     deepest = Math.min(deepest, ...Object.values(feet));
@@ -151,9 +182,9 @@ async function load(file) {
   const bytes = data.length;
   const stats = { file: path.basename(file), tris, bytes, bones: names.length, seconds: animations[0].duration,
     scale, body: body.getSize(pos).multiplyScalar(scale).toArray(), eyes: eyes.map(e => e.toArray()),
-    eyeVertices: count, feet: [deepest, highest] };
+    eyeVertices: count, feet: [deepest, highest], legMin, lowBone };
   console.log(JSON.stringify(stats));
-  return { names, eyes, tris, bytes, track, stats };
+  return { names, eyes, tris, bytes, track, stats, shell };
 }
 
 (async () => {
@@ -168,6 +199,8 @@ async function load(file) {
   assert(b.tris <= a.tris * 1.5 && b.bytes <= a.bytes * 1.5);
   assert(trackDelta < 1e-5);
   assert(Math.abs(b.stats.scale - a.stats.scale) < .005);
+  assert(b.shell.minGap > 0);
   assert(Math.max(...eyesDelta) < .015);
+  assert(b.stats.legMin >= -.002);
   assert(b.stats.feet[0] >= a.stats.feet[0] - .002 && b.stats.feet[1] <= a.stats.feet[1] + .002);
 })();

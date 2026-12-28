@@ -192,17 +192,17 @@ def paint_tegmen(U, V, shape):
     # margin, separated from the clavus by a narrow, deep maroon strip.
     shoulder = ss(3.91, 4.23, q + .096 * n1) * ss(12, 5.2, b)
     costal = ss(2.09, .24, edge_o) * ss(1.28, 2.52, q)
-    col = mix((.196, .060, .043), (.49, .193, .088), ss(.01, .89, ell + .12 * n1))
+    col = mix((.19, .061, .033), (.435, .157, .076), ss(.071, .94, ell + .14 * n1))
     col = mix(col, (.499, .146, .054), ss(-1.15, .56, d + .21 * n1))
     col = mix(col, (.126, .027, .016), np.exp(-((q - 3.74) / .29) ** 2) * ss(15, 7, b))
     col = mix(col, (.795, .368, .108), .76 * costal)
     col = mix(col, (.763, .294, .068), .89 * shoulder)
-    col = mix(col, (.934, .605, .221), ss(.712, 1, ell + .029 * n1))
+    col = mix(col, (.914, .609, .258), ss(.765, .998, ell + .034 * n1))
     col = mix(col, (.993, .749, .397), ss(.907, 1, ell) * ss(1.25, .03, edge_o))
-    col *= (.994 + .22 * n1 + .081 * n2 + .224 * main + .134 * fine - .229 * trough
+    col *= (.995 + .269 * n1 + .138 * n2 + .213 * main + .126 * fine - .221 * trough
             + .073 * cross - .088 * pits - .293 * furrow + .185 * crease + .128 * vR)[..., None]
     col *= (1 - .246 * rim - .219 * np.exp(-(edge_i / .271) ** 2) * ss(.94, .77, ell))[..., None]
-    rough = .241 + .092 * n2 + .034 * n1 + .093 * ss(.71, 1, ell) + .059 * cross - .047 * main + .055 * pits
+    rough = .273 + .093 * n2 + .043 * n1 + .079 * ss(.71, 1, ell) + .059 * cross - .047 * main + .055 * pits
     return col, h, rough
 
 
@@ -318,12 +318,12 @@ def paint_pronotum(U, V):
     # Golden rim, darker towards the front. A translucent crescent follows the
     # back edge of the blotches, a narrow pale lip folds over the rear margin.
     amber = (.782, .398, .102)
-    ochre = (.929, .639, .292)
+    ochre = (.941, .703, .396)
     dark = (.154, .046, .026)
     x0 = np.abs(x)
     mottled = z + .364 * (n1 - .5) + .261 * (n2 - .5)
     pale = ss(-4.98, -7.29, mottled) * ss(.08, 1.29, dist)
-    col = mix(amber, ochre, .36 * ss(1.29, .21, dist) + .57 * pale)
+    col = mix(amber, ochre, .31 * ss(1.31, .19, dist) + .782 * pale)
     # The paired patches flare back and out from the spine of the dome. Keep
     # a pale spear between them and carry a small spur down each outer edge.
     zc = -4.33
@@ -340,7 +340,7 @@ def paint_pronotum(U, V):
     # A curved depression and a thin dark line either side of the median axis.
     fold = np.exp(-((x0 - 1.98 - .942 * (z + 6.11)) / .078) ** 2)
     fold *= ss(-7.58, -6.57, z) * ss(-5.13, -6.01, z)
-    col = mix(col, (.516, .188, .062), fold * .56)
+    col = mix(col, (.516, .188, .062), fold * .38)
     rear = ss(-6.29, -7.84, z) * ss(1.746, .767, dist + .289 * (n1 - .5))
     col = mix(col, (.201, .058, .035), .946 * rear)
     lip = np.exp(-((dist - .066) / .091) ** 2)
@@ -372,16 +372,16 @@ def paint_head(U, V):
     col = mix(col, (.67, .36, .135), ss(.724, .789, y) * face)
     col = mix(col, (.83, .58, .305), ss(.89, .96, y) * face)
     # Pale fenestrae between the notches of the compound eyes and the scapes.
-    d = np.hypot((x - .29 + .45 * (t - .38)) * 2.44, (t - .365) * 3.67)
-    spot = ss(.213, .166, d)
+    d = np.hypot((x - .304 + .577 * (t - .38)) * 2.33, (t - .375) * 3.47)
+    spot = ss(.236, .161, d + .083 * (n1 - .5) + .061 * (n2 - .5))
     col = mix(col, (.98, .82, .577), spot)
     # Frontoclypeal and epicranial sutures. Shallow striae catch the light between the eyes.
     suture = np.exp(-((t - .726 + .035 * x) / .009) ** 2) * face
     ep = np.exp(-((x - 2.6 * np.maximum(0, t - .141)) / .020) ** 2) * ss(.287, .171, t)
     pits = ss(.62, .81, n2)
     striae = ridge((t - .12 * x * x) * 4.9, .087, .023) * ss(.341, .275, t) * ss(.012, .126, x) * face
-    col *= (.891 + .206 * n1 - .24 * suture - .109 * ep)[..., None]
-    h = .018 * spot - .016 * suture - .008 * ep - .003 * pits + .006 * (n1 - .5) - .004 * striae
+    col *= (.792 + .285 * n1 + .132 * n2 - .26 * suture - .147 * ep - .119 * striae)[..., None]
+    h = .016 * spot - .016 * suture - .008 * ep - .006 * pits + .011 * (n1 - .5) - .007 * striae
     rough = .256 + .065 * (n1 - .5) + .078 * ss(.53, .89, t) + .045 * pits
     return col, h, rough
 
@@ -407,7 +407,7 @@ def paint_eye(U, V, size_mm):
     n1 = fbm(U * 6, V * 6, 61)
     col = full(U.shape, (0.068, 0.040, 0.028))
     col = col * (0.85 + 0.30 * n1)[..., None] * (0.86 + 0.18 * dome - 0.25 * groove)[..., None]
-    h = .0039 * (dome ** .85) - .0009 * groove
+    h = .0021 * (dome ** .85) - .0006 * groove
     rough = (0.11 + 0.16 * groove + 0.03 * (n1 - 0.5)).astype(np.float32)
     return col, h, rough
 
@@ -592,9 +592,10 @@ def _annuli(s):
 def paint_socket(U, V):
     n = fbm(U * 24, V * 6, 88) - .5
     rim = np.exp(-((V - .54) / .071) ** 2)
-    col = mix((.265, .097, .046), (.803, .555, .319), ss(.575, .743, V))
-    col *= (1 + .183 * n - .184 * rim - .51 * ss(.85, 1, V))[..., None]
-    return col, .005 * n + .013 * rim, .366 - .108 * rim + .076 * n
+    col = mix((.265, .097, .046), (.747, .445, .228), ss(.546, .729, V + .069 * n))
+    col *= (1 + .314 * n - .117 * rim - .231 * ss(.84, 1, V))[..., None]
+    folds = ridge(U, .097, .013) * ss(.64, .85, V)
+    return col, .013 * n + .012 * rim - .007 * folds, .329 - .094 * rim + .076 * n
 
 
 def paint_antenna(U, V):
@@ -609,8 +610,8 @@ def paint_antenna(U, V):
     col = mix((.595, .215, .077), (.327, .134, .065), ss(scape, base + .51, s))
     col = mix(col, (.225, .115, .048), ss(5.0, 46.0, s))
     jb = np.exp(-((s - scape) / .058) ** 2) + np.exp(-((s - base) / .037) ** 2)
-    col = mix(col, (.882, .619, .332), .77 * jb + .43 * lip)
-    col *= (1 + .176 * n - .385 * joint)[..., None]
+    col = mix(col, (.882, .619, .332), .708 * jb + .316 * lip)
+    col *= (1 + .216 * n - .277 * joint)[..., None]
     h = .003 * lip - .004 * joint - .007 * jb + .002 * n
     rough = .235 + .132 * ss(scape, base, s) + .075 * joint + .052 * n
     return col, h, rough
