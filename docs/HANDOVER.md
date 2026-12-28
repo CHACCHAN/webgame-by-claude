@@ -71,7 +71,7 @@ docker compose ps -a
 - **いま／次の一手**: 4枠並列。親astra/keikyu-face 5b44ff30。実写の海側を基準に両端SL-22・中間SIVとBT、制御器箱を編成向きに再配置（山側推定）。PT7117-Aは78姿勢×60組の交差78→0、951段で主軸すきま18.686 mm以上。次はfitdata/keikyu/check-gear.pyで各車の配線・台車との干渉と部品数検査、bogie_th2100.pyに実写を反映。旧版57枚、GPUは追加画角を含めて取り直す。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙の外側は通過標識灯。
 - **押さえているもの** : .claude/worktrees/keikyu-face。tools/blender/{keikyu1000*,parts/{*n1000*,bogie_th2100.py},fitdata/keikyu/}、frontend/public/models/trains/keikyu1000.glb、枝のdocs/PROGRESS.mdと確認シート。mainは引継書のみ。fit-tools・r-trafficは触らない。未統合・未公開。
-- **Astra・JR顔** 15:46 UTC astra/jr-face a688e01d｜tools/blender/{e231,jr209,parts/{e231*,jr209_body,jr_cab*,jr_pilot},fitdata/jr-face}・7GLB・16-jr-face.jpg・進捗。旧版43/72、窓・排障器を再調整。pack2の前面下端の参照エラーを修復、次は再圧縮（pack3.log）とGLB・屋根・実写の再検査。
+- **Astra・JR顔** 15:56 UTC astra/jr-face a688e01d｜tools/blender/{e231*,jr209,parts/{e231*,jr209_body,jr_cab*,jr_pilot},textures/e231/*/set_plate,fitdata/jr-face}・7GLB・16-jr-face.jpg・進捗。7編成の再圧縮中（pack3.log）。総武・常磐の上下2枚の札と近郊形の白文字を実写で再確認、次は配信検査、札の再現と再試写。
 - **Astra・東武旧型顔** 15:55 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。fb5abaae。50000全3種の再生成済み、TJ 3,220,196B。次は5編成の配信GLB再検査と実写の再投影・両版61視点。
 - **Astra・昆虫** 15:55 UTC astra/roach 9a5ecf9c。tools/blender/creatures/、frontend/public/models/roach/、確認シートと枝のdocs/PROGRESS.md。比較9画角と実機20枚でカメラ・足位置を確認、全色とWG飛翔成功。次はGL2飛翔再撮影、描画検査、羽ばたき最下点での脚の重なりを確認。実写は枝の.devcontainer/data/review/roach-reference.jpg。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
