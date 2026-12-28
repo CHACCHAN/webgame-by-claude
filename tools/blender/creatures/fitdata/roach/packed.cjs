@@ -170,6 +170,34 @@ async function load(file, tag, raw = false) {
   const { scene, animations } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
     .parseAsync(data.buffer.slice(data.byteOffset, data.byteOffset + data.length), '');
   assert.equal(animations.length, 1);
+  // setTime(duration) loops to zero, hiding a mismatched closing key.
+  // Examine the actual track values. The sign of a quaternion is arbitrary.
+  let closure = 0, peakTurn = 0;
+  const spins = [];
+  for (const track of animations[0].tracks) {
+    const { values: v } = track;
+    const n = track.getValueSize(), last = v.length - n;
+    const dot = (a, b) => v[a]*v[b] + v[a+1]*v[b+1] + v[a+2]*v[b+2] + v[a+3]*v[b+3];
+    const rotating = track.name.endsWith('.quaternion');
+    const sign = rotating && dot(0, last) < 0 ? -1 : 1;
+    for (let j = 0; j < n; j++) closure = Math.max(closure, Math.abs(v[j] - v[last+j] * sign));
+    if (rotating) {
+      // Choose the shorter arc at each key. Returning to -q after one
+      // stride means this joint made an entire revolution, even if the
+      // endpoints would otherwise project to identical poses.
+      let winding = sign;
+      for (let j = 0; j < last; j += n) {
+        if (dot(j, j+n) < 0) winding *= -1;
+        const cos = Math.abs(dot(j, j+n)) / Math.sqrt(dot(j, j) * dot(j+n, j+n));
+        const turn = 360 / Math.PI * Math.acos(Math.min(1, cos));
+        peakTurn = Math.max(peakTurn, turn);
+      }
+      if (winding < 0) spins.push(track.name);
+    }
+  }
+  console.log(tag, raw ? 'source' : 'delivered', { closure, peakTurn, spins });
+  assert(closure < 1e-5 && peakTurn < 40);
+  assert.deepEqual(spins, []);
   const mixer = new THREE.AnimationMixer(scene);
   mixer.clipAction(animations[0]).play();
   const meshes = {};
@@ -275,14 +303,14 @@ async function load(file, tag, raw = false) {
 
 function motionDelta(a, b) {
   assert.deepEqual(b.names, a.names);
-  // The poles of the front and rear knees can move. Their foot targets cannot.
+  // The poles of all six knees can move. Their foot targets cannot.
   // Measure world transforms at authored keys and between keys separately.
   let fixedTrack = 0, footKeys = 0, footInterp = 0, footPlanted = 0;
   for (let phase = 0; phase <= 192; phase++) {
     for (const [j,name] of b.names.entries()) {
       const base = (phase * b.names.length + j) * 16;
       const diff = i => Math.abs(b.track[base+i] - a.track[base+i]);
-      if (!/^leg_[LR][13]_(femur|tibia|tarsus[12])$/.test(name)) {
+      if (!/^leg_[LR][123]_(femur|tibia|tarsus[12])$/.test(name)) {
         for (let i = 0; i < 16; i++) fixedTrack = Math.max(fixedTrack, diff(i));
       }
       if (name.endsWith('_tarsus2')) {

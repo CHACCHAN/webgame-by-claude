@@ -139,7 +139,7 @@ CERCUS = dict(base=(1.3, 3.95, -32.4), dir=(0.62, -0.14, -0.78), rise=0.006, len
 LEGS = {
     1: dict(hip=(1.4, 4.0, -3.9), coxa_dir=(0.35, -0.55, -0.6), coxa=3.7, coxa_w=(1.15, 0.6), coxa_t=0.42,
             femur=5.6, femur_r=(0.42, 0.68), tibia=5.0, tibia_r=(0.292, 0.351), tarsi=[1.85, 0.85, 0.65, 0.5, 1.05],
-            tarsus_r=0.21, foot=(9.0, 1.5), heading=(0.25, 1.0), pole=(0.8, 0.30, 0.59), swing=0.42, lift=1.8,
+            tarsus_r=0.21, foot=(9.0, 1.5), heading=(0.25, 1.0), pole=(0.8, 0.80, 1.20), swing=0.42, lift=1.8,
             ankle=28, femur_spines=(9, 3), tibia_rows=3, tibia_spines=3, spine_len=(0.9, 1.25)),
     2: dict(hip=(2.0, 3.75, -8.6), coxa_dir=(0.55, -0.35, -0.76), coxa=4.3, coxa_w=(1.35, 0.7), coxa_t=0.48,
             femur=6.9, femur_r=(0.47, 0.76), tibia=7.8, tibia_r=(0.31, 0.397), tarsi=[2.4, 1.05, 0.8, 0.6, 1.15],
@@ -147,7 +147,7 @@ LEGS = {
             ankle=26, femur_spines=(4, 3), tibia_rows=4, tibia_spines=5, spine_len=(1.1, 1.6)),
     3: dict(hip=(2.3, 3.6, -12.2), coxa_dir=(0.45, -0.25, -0.86), coxa=5.3, coxa_w=(1.6, 0.75), coxa_t=0.52,
             femur=8.9, femur_r=(0.52, 0.86), tibia=11.6, tibia_r=(0.35, 0.46), tarsi=[3.9, 1.55, 1.1, 0.8, 1.75],
-            tarsus_r=0.24, foot=(12.2, -38.6), heading=(0.45, -0.9), pole=(1.0, 0.445, -1.24), swing=0.4, lift=2.2,
+            tarsus_r=0.24, foot=(12.2, -38.6), heading=(0.45, -0.9), pole=(1.0, 0.48, -0.85), swing=0.4, lift=2.2,
             ankle=24, femur_spines=(4, 3), tibia_rows=4, tibia_spines=7, spine_len=(1.31, 1.98)),
 }
 

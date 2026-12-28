@@ -59,9 +59,12 @@ def check(path):
     n = int(round(fr[1] - fr[0]))
     sub = 4
     tracks = {f: [] for f in FEET}
+    ends = []
     for i in range(n * sub + 1):
         f = fr[0] + i / sub
         sc.frame_set(int(math.floor(f)), subframe=f - math.floor(f))
+        if i in (0, n * sub):
+            ends.append(np.array([np.asarray(pb.matrix) for pb in arm.pose.bones]))
         for name in FEET:
             pb = arm.pose.bones[name]
             p = arm.matrix_world @ pb.tail
@@ -92,7 +95,11 @@ def check(path):
             v = (pts[r[-1], 3] - pts[r[0], 3]) / (pts[r[-1], 0] - pts[r[0], 0])
             slip[name]['speed_check'] = round(float(v / -stride), 4)
     rep['slip'] = slip
-    # first / last key equal
+    # Keep the raw component diagnostic. Blender can import the closing q as
+    # -q to give a continuous quaternion curve. Both mean the same rotation.
+    rep['first_last_transform_max_diff'] = float(np.abs(ends[0] - ends[-1]).max())
+    if rep['first_last_transform_max_diff'] > 1e-5:
+        raise ValueError('The rig does not close after one stride')
     diffs = 0.0
     for fc in _fcurves(act):
         kp = fc.keyframe_points

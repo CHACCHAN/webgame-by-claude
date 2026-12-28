@@ -134,6 +134,30 @@ def sheet(before, after, references=False):
          cv2.resize(img, (width//3, height//3), interpolation=cv2.INTER_AREA), 96)
 
 
+def ledger(before, after):
+    """Compare by eye with the owner's three links, locally. No photo pixels leave this folder."""
+    rows = [
+        ('side', 'Jinaa ibraheem', '142644274', 'All rights reserved'),
+        ('front', 'NABU | naturgucker geG', '12537361983', 'All rights reserved'),
+        ('top', 'Len Worthington', '24516346287', 'CC BY-SA 2.0'),
+    ]
+    w, h = 1280, 720
+    img = np.full((2450, 3904, 3), BG, np.uint8)
+    label(img, (16, 40), 'PERIPLANETA AMERICANA     /     PHOTO LOG     /     PRIVATE REVIEW ONLY', .96, GOLD)
+    for c, title in enumerate(('BEFORE / 3efc3496', 'AFTER / MODEL', 'PHOTO / docs/realism/reference-photos.md')):
+        label(img, (16 + (w + 16) * c, 82), title)
+    for j, (name, author, photo_id, rights) in enumerate(rows):
+        y = 117 + (h + 55) * j
+        label(img, (16, y), 'roach-' + name, .78)
+        label(img, (2608, y), f'{author}   /   Flickr {photo_id}   /   {rights}', .67)
+        for c, folder in enumerate((before, after)):
+            fit(img, 16 + (w + 16) * c, y + 15, own(folder, 'ledger_' + name), w, h)
+        fit(img, 2608, y + 15, load(R / 'ref' / ('roach-' + name + '.jpg')), w, h)
+    label(img, (16, 2432), 'Direction estimated by eye   /   poses, lighting and specimen differ   /   no photographic textures', .65, GOLD)
+    save(R / 'roach-ledger.jpg', img, 94)
+    save(R / 'ledger-small.jpg', cv2.resize(img, (1301, 817), interpolation=cv2.INTER_AREA), 96)
+
+
 def game_check(before, after):
     for backend in ('webgpu', 'webgl2'):
         a, b = [R / folder / backend for folder in (before, after)]
@@ -163,10 +187,13 @@ if __name__ == '__main__':
     parser.add_argument('--after', default='after')
     parser.add_argument('--references', action='store_true')
     parser.add_argument('--pair', action='store_true')
+    parser.add_argument('--ledger', action='store_true')
     args = parser.parse_args()
     proofs(args.before, args.after)
     if args.references:
         sheet(args.before, args.after, references=True)
+    if args.ledger:
+        ledger(args.before, args.after)
     if args.pair:
         game_check(args.before, args.after)
         sheet(args.before, args.after)

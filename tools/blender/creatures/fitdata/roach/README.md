@@ -62,6 +62,14 @@ Blender は CPU ゲート経由の models、実 GPU のブラウザは GPU ゲ�
 比較用の後脚の写真は脚の方向に合わせて 25° と 29° 回転して切り出す。脚の姿勢や照明は標本と異なる。
 写真の入った比較画像は `.devcontainer/data/review/` だけに置く。
 
+[写真台帳](../../../../../docs/realism/reference-photos.md)で指定された
+[横](https://www.flickr.com/photos/jinaa/142644274)・[正面](https://www.flickr.com/photos/12639178@N07/12537361983)・
+[上](https://www.flickr.com/photos/lennyworthington/24516346287)の 3 枚も目視した。
+こちらは体色、関節、棘、翅の光沢を見るための補助資料。カメラの向きは目で合わせた推定で、寸法には使っていない。
+追加の比較は `$R/ref/roach-{side,front,top}.jpg` の各プレビューを置き、下記の views に
+`,ledger_side,ledger_front,ledger_top` を追加して両版を撮影した後に `review.py --ledger` を実行する。
+`roach-ledger.jpg` は目視確認専用で非公開。
+
 ```bash
 D=/webgame-by-claude/.devcontainer/data
 BASE="$D/base"

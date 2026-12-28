@@ -12,6 +12,9 @@ from mathutils import Matrix
 from mathutils.bvhtree import BVHTree
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from roach_rig import flight_angles
+
 
 def surface(points, faces):
     # Most parts don't even meet in projection. Construct BVHs only as needed.
@@ -29,9 +32,6 @@ def touch(a, b):
 def turns(rest, name, steps):
     # Same as findWings / poseWings in RoachModel.ts. Express the world rotation
     # at the resting hinge in its own frame, then let the animated parent carry it.
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from roach_rig import flight_angles
-
     local = np.array(rest[name]).reshape(4, 4).T[:3, :3]
     inv = np.linalg.inv(local)
     side = 1 if name.endswith('_L') else -1

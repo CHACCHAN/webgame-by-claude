@@ -17,5 +17,9 @@ roach_stage.VIEWS.update({
     'cover': ((-3, 66, -28), (0, 5, -19), 94),
     'knee': ((40, 7, -23), (10, 3, -24), 73),
     'feet': ((42, 10, -39), (12, 1, -38), 61),
+    # The three directions in the machine order. Estimated views, no camera solve.
+    'ledger_side': ((118, 8, 1), (0, 2.5, -16), 81),
+    'ledger_front': ((-19, 23, 45), (0, 3.7, -5), 63),
+    'ledger_top': ((-175, 240, -120), (0, 3, -19), 184),
     'lateral': ((175, 11, -18), (0, 4, -18), 108),
 })
