@@ -166,9 +166,40 @@ def crown_height(k, mesh, narrow):
     return abs(np.interp(x, xx, yy)-y)*S.cameras[k].mm()*.1
 
 
+def rolled_height(k, mesh):
+    # The top pick is also useful as a check on the roof behind it.
+    # Intersect its image column with the upper convex envelope of
+    # decoded vertices on the central rolled section. A positive value
+    # means that the rolled section rises above the mark.
+    camera = S.cameras[k]
+    x, y = S.OBS[k]['top']
+    p = mesh.points[mesh.p+'face']
+    pts = p[(abs(p[:, 0]) < 1.07) & (p[:, 1] > 3.36) &
+            (p[:, 2] >= mesh.offset(9.36)) & (p[:, 2] < mesh.offset(9.8))]
+    chain = []
+    for u, v in sorted(set(map(tuple, camera.project(pts)))):
+        while len(chain) >= 2:
+            (a, b), (c, d) = chain[-2:]
+            if (c-a)*(v-d) > (d-b)*(u-c):
+                break
+            chain.pop()
+        chain.append((u, v))
+    xx, yy = zip(*chain)
+    assert xx[0] < x < xx[-1]
+    # A second way to express the discrepancy: project the top mark
+    # back onto the nominal end of the flat roof at the vehicle centre.
+    # A silhouette can touch the rolled part before this tangent plane.
+    eye, ray = camera.ray((x, y))
+    plane = mesh.offset(9.68 if mesh.series == 3 else 9.685)
+    xyz = eye+ray*((plane-eye[2])/ray[2])
+    print('nominal tangent', k, 'x y z m', xyz.round(3))
+    return (y-np.interp(x, xx, yy))*camera.mm()*.1
+
+
 def report(directory, series):
     errors = {True: [], False: []}
     height = []
+    rolled = []
     lamps = {'before': [], 'after': []}
     for name, keys in TRAINS.items():
         if int(name[4]) != series:
@@ -186,6 +217,9 @@ def report(directory, series):
                 errors[k in S.TRAIN[series]].extend(d.values())
                 worst = max(d, key=d.get)
                 print(k, len(d), 'RMS cm', rms(list(d.values())), 'max', worst, round(d[worst], 2))
+                if 'top' in d:
+                    rolled.append(rolled_height(k, current))
+                    print('rolled', k, 'signed height cm', round(rolled[-1], 2))
                 if series == 5:
                     height.append(crown_height(k, current, name.endswith('isesaki')))
                     print('brow', k, 'height cm', round(height[-1], 2))
@@ -198,6 +232,7 @@ def report(directory, series):
                             lamps[tag].append(distance(k, v, xy[:2]))
     for train, errs in errors.items():
         print(series, 'measured' if train else 'other views', len(errs), 'RMS cm', rms(errs))
+    print(series, 'rolled vertical', len(rolled), 'RMS cm', rms(rolled))
     if height:
         print('brow vertical', len(height), 'RMS cm', rms(height))
     for tag, errs in lamps.items():

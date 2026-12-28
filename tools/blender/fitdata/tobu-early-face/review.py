@@ -68,6 +68,40 @@ def rgb(path):
         return im.convert('RGB')
 
 
+def glow_pixels(root):
+    """Diagnostic only. Pixel positions are for the locked medium shots.
+    JPEG, exposure, backend and the bloom kernel all affect these counts.
+    """
+    # Old 31612 emitted the saloon rendering through narrow seams in
+    # the opaque doors. Keep entirely clear of the nominal window area.
+    for folder in ('game-before', 'game-after', 'ultra', 'webgl2'):
+        path = root/folder/'3/night-door.jpg'
+        with Image.open(path) as original:
+            assert original.size == (1920, 1080)
+            luma = original.convert('L')
+            counts = []
+            for x0, x1 in ((724, 751), (975, 1002), (1233, 1260)):
+                bins = luma.crop((x0, 221, x1, 506)).histogram()
+                counts.append(sum(bins[128:]))
+            print('31612 night door bright pixels', folder, counts)
+    # Same new 51007, once with the preset and once with the proposed
+    # luminous disc. Report an image displacement, not a lens dimension.
+    for key in ('dawn-lamp', 'aligned-dawn-lamp'):
+        with Image.open(root/'game-after'/f'5/{key}.jpg') as original:
+            crop = original.crop((720, 480, 1350, 894)).convert('L')
+            count, x, y = 0, 0, 0
+            for i, val in enumerate(crop.tobytes()):
+                if val < 248:
+                    continue
+                count += 1
+                x += 720 + i % crop.width
+                y += 480 + i // crop.width
+            if count:
+                print('51007 lamp bright pixels', key, count, 'centre px', round(x/count, 1), round(y/count, 1))
+            else:
+                print('51007 lamp: no pixels reached threshold', key)
+
+
 def verify(root):
     downloads = {}
     for route, (_, asset) in LINES.items():
@@ -270,5 +304,6 @@ if __name__ == '__main__':
     if not work.is_relative_to(ROOT/'.devcontainer/data'):
         raise ValueError('Private sheets must stay in the ignored .devcontainer/data directory')
     verify(work)
+    glow_pixels(work)
     game_sheet(work)
     pages(work, references(work))
