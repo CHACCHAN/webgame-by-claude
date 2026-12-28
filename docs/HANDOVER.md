@@ -67,10 +67,10 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 18:21 UTC 更新、作業中）
-- **いま／次の一手**: 車庫の画角の実測を撮影器に追加。E233 efb87146で旧新各128枚を撮影中、窓・縦ゴムと車庫の旧倍率を検査。東武旧型実機の後にE235 9031b867（形be89904b・台車690件0）のgear-pack1を予約、3編成の圧縮前後の予算・77機器・扉と前面を再検査する。残る実機は東武新型3cbc3c21、L0 9af16255、京急b3e652caも再撮影予定。旧版の車庫と消灯した夜は判断に使わない。
+### Astra の欄（12-28 18:24 UTC 更新、作業中）
+- **いま／次の一手**: E233 cc9fa60b 旧新256枚で射影と照明を確認、旧車庫8枚は画角50.06～64.78°、改修後の戸口にも147～148画素光漏れ。次はゴム・窓境界の分離、#5のDT71A／TR255・PS33D・床下を4路線で測る。E235 9031b867（形be89904b、690交差検査0）はgear-pack1予約、77機器と扉の再検査。東武3cbc3c21／L0 9af16255／京急b3e652caも車庫と夜を再撮影予定。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
-- **押さえているもの** : .claude/worktrees/e235-face の tools/blender/{e235.py,parts/e235_{body,side,roof,panto,bogie,underfloor}.py,fitdata/e235/}・e235*.glb。{e235-face,e233-face,tobu-face,l0-nose,keikyu-face}の各fitdata（game.cjs、review.py）・進捗とシート。mainは引継書だけ、未統合・未公開。
+- **押さえているもの** : .claude/worktrees/{e235-face,e233-face}の tools/blender/{e23[35].py,parts/e23[35]_{body,side,roof,panto,bogie,underfloor}.py,fitdata/e23[35]/}・e23[35]*.glb。e231_*共有は触らない。{tobu-face,l0-nose,keikyu-face}の各fitdata・進捗と確認シート。mainは引継書だけ、未統合・未公開。
 - **京急** astra/keikyu-face be4130b0、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html 262組。
 - **Astra・JR顔** 18:19 UTC astra/jr-face 31f77588｜tools/blender/{e231*,jr209,parts/{e231*,jr209_body,jr_cab*,jr_pilot,jr_budget},textures/e231/*/set_plate,fitdata/{jr-face,jr-roofs/check.cjs}}・7GLB・16-jr-face.jpg・進捗。電車46件・ビルド合格。実機旧新再撮影中。深さ6cm超差は床下箱の上下端で多い。jr_budgetとfitdata/jr-face/budget_probe.py・coverage.cjsで大きい面の端を残す案を試す。
 - **Astra・東武旧型顔** 18:23 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。3dc393d3。30000の二重面を解消。全5編成のGLB・実写15視点・電車46件・ビルド合格。実投影を測る実機810＋後退12枚を再撮影中。review.py に 17-tobu-early-lamps.jpg 比較を追加、次は Blender25枚更新・gpu-errors・操作検査。
