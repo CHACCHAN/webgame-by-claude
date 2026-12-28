@@ -96,7 +96,7 @@ const coolers = {
   long: { length: 4.092, half: 1.07, top: 4.0165, drop: .259, low: .146, vents: 168, shoulder: 130 },
 };
 
-function profile(series, car, id) {
+function profile(series, car, id, useOblique = process.argv.includes('--oblique')) {
   const motor = car === 1, direction = motor ? 1 : -1;
   const old = series === 'jr209', wide = series === 'e233';
   const long = wide || /-(kinkou|tozai)$/.test(id);
@@ -119,7 +119,7 @@ function profile(series, car, id) {
   let beams = [];
   return {
     surface(positions, indices, mat) {
-      if (!scan && process.argv.includes('--oblique'))
+      if (!scan && useOblique)
         beams = [-1, 1].map(s => oblique(unit, centre, direction, window, s));
       scan ??= roofScan();
       scan.add(positions, indices, mat);
@@ -312,7 +312,9 @@ async function measure(path, id, candidate = false) {
   };
 }
 
-(async () => {
+module.exports = { profile };
+
+if (require.main === module) (async () => {
   await MeshoptDecoder.ready;
   const crowns = { e231: 4.0515, e233: 4.0165, jr209: 4.086 };
   const roof = { e231: 3.655, e233: 3.620, jr209: 3.670 };

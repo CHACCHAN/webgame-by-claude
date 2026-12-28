@@ -1,9 +1,11 @@
-// Run from frontend with node ../tools/blender/fitdata/jr-face/check.cjs before-dir after-dir measurements-dir [variant].
+// Run from frontend with node ../tools/blender/fitdata/jr-face/check.cjs release-dir before-dir after-dir measurements-dir [variant].
 // NodeIO reader and ray index shared with the E233 front-end review.
 // Exercise packed, meshopt-decoded triangles. All measurements are in the
 // local frame of the car, including the backward-facing cab.
 const path = require('node:path');
 const { match } = require('../roofs/surface.cjs');
+const { profile } = require('../jr-roofs/check.cjs');
+const { coverage } = require('./coverage.cjs');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const lib = require('node:module').createRequire(path.resolve(__dirname, '../../../../frontend/package.json'));
@@ -15,7 +17,7 @@ const { pathToFileURL } = require('node:url');
 let Vector3, Matrix3, Matrix4, Triangle, Ray;
 
 
-async function read(io, file) {
+async function read(io, file, checkRoof = false) {
   const doc = await io.read(file);
   await doc.transform(dequantize());
   const root = doc.getRoot(), layout = {}, shapes = new Set(), cars = [];
@@ -25,6 +27,8 @@ async function read(io, file) {
     const tag = parent.getName(), mats = new Set(), faces = [];
     layout[tag] = parent.getWorldMatrix();
     const equipment = new Map();
+    const id = path.basename(file,'.glb');
+    const roof = checkRoof && profile(id.split('-')[0], Number(tag[3]), id, true);
     let width = 0, height = 0, tip = 0;
     for (const node of parent.listChildren()) {
       const name = node.getName(), mesh = node.getMesh();
@@ -53,6 +57,15 @@ async function read(io, file) {
           tip = Math.max(tip, p.z);
           points.push(p);
         }
+        if (roof && points.some(p=>p.y>3.30)) {
+          const local = new Float32Array(points.length*3);
+          for (let k=0; k<points.length; k++) {
+            const p = points[k];
+            p.toArray(local, k*3);
+            if (p.y > 3.42) roof.point(p.x,p.y,p.z,mat);
+          }
+          roof.surface(local,ix.getArray(),mat);
+        }
         if (/^(er|eb|eu)_/.test(mat)) {
           const k = name + '/' + mat;
           if (!equipment.has(k)) equipment.set(k,[]);
@@ -70,6 +83,7 @@ async function read(io, file) {
       }
       layout[name] = { parent: tag, materials: names.sort() };
     }
+    if (roof) console.log(id,tag,'hood holes',roof.check(id));
     cars[Number(tag[3])] = { faces, slots: mats.size, equipment, width, height, tip };
   }
   assert.equal(cars.length, 3);
@@ -549,7 +563,23 @@ function roofDistance(source, target, joint) {
   return Math.sqrt(worst);
 }
 
-async function compare(a,b,out,filter) {
+// The picture pairs use the preceding roof build. For the cumulative size
+// limit measure the version that predates all train changes (3efc3496).
+function budget(file) {
+  const bytes = fs.readFileSync(file);
+  const model = JSON.parse(bytes.subarray(20,20+bytes.readUInt32LE(12)));
+  let triangles = 0;
+  for (const { mesh } of model.nodes) {
+    if (mesh == null) continue;
+    for (const prim of model.meshes[mesh].primitives) {
+      assert.equal(prim.mode ?? 4, 4);
+      triangles += model.accessors[prim.indices].count/3;
+    }
+  }
+  return [triangles, bytes.length];
+}
+
+async function compare(stock,a,b,out,filter) {
   const three = path.join(path.dirname(lib.resolve('three')), 'three.module.js');
   ({ Vector3, Matrix3, Matrix4, Triangle, Ray } = await import(pathToFileURL(three).href));
   await MeshoptDecoder.ready;
@@ -561,13 +591,17 @@ async function compare(a,b,out,filter) {
   for (const [id,[name,type]] of Object.entries(variants)) {
     if (filter && filter!==id) continue;
     const file = name+'.glb';
-    const before = await read(io, path.join(a,file)), after = await read(io, path.join(b,file));
+    const before = await read(io, path.join(a,file)), after = await read(io, path.join(b,file),true);
     const { bytes, tris, cars, sizes } = after;
-    const record = { id, before: [before.tris, before.bytes], after: [tris,bytes],
+    const release = budget(path.join(stock,file));
+    assert.deepEqual(budget(path.join(a,file)),[before.tris,before.bytes]);
+    assert.deepEqual(budget(path.join(b,file)),[tris,bytes]);
+    const record = { id, release, cumulative:[round(tris/release[0]),round(bytes/release[1])], before: [before.tris, before.bytes], after: [tris,bytes],
       ratios: [round(tris/before.tris), round(bytes/before.bytes)], slots: cars.map(c=>c.slots) };
     console.log(JSON.stringify(record));
     summary.push(record);
     assert(bytes<=1.5*before.bytes && tris<=1.5*before.tris);
+    assert(bytes<=1.5*release[1] && tris<=1.5*release[0], id+' above cumulative train budget');
     assert.deepEqual(Object.keys(before.layout).sort(),Object.keys(after.layout).sort());
     assert.deepEqual(sizes,before.sizes);
     joints(cars,type);
@@ -576,6 +610,7 @@ async function compare(a,b,out,filter) {
       const key = 'car'+i, prev = before.cars[i];
       assert.deepEqual(before.layout[key],after.layout[key]);
       // The other rooftop, bogie and underfloor parts retain their own vertices.
+      coverage(prev,car);
       const delta = Math.max(match(prev.equipment,car.equipment), match(car.equipment,prev.equipment));
       console.log('equipment mm',round(delta*1000));
       // Check through the old cab joint. The 209 joint now extends a further 130 mm.

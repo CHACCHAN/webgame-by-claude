@@ -1,6 +1,8 @@
 # E231系と209系の運転台まわり
 
-屋根の枝 `7afa63de` の7編成を比較元とする。座標は地面から上を y、
+姿かたちの比較元は屋根の枝 `7afa63de` の7編成。
+三角形数と容量は屋根改修の前の版 `3efc3496`（v3.9.0）からの累積で制限する。
+座標は地面から上を y、
 台車中心間の中点から運転台に向かう方向を z、正面から見て右を x、単位 m とする。
 画像は測定と見比べにのみ使う。配信物と Git には含めない。
 
@@ -96,7 +98,7 @@
 排障器を切欠きと折り目の対応点で比べた 86 点は 4.47、最大は `j24` の左の下端 16.49。
 `j19` は近郊形の右尾灯が 13.64 と大きく、旧版の同一点 13.21 より離れた。
 
-## 配信物の比較
+## 配信物の比較（軽量化前の試作 244ea4e9）
 
 各3両の合計。7afa63de と同じ手順で組み立て、圧縮済みの GLB を復号して測定した。
 
@@ -110,8 +112,8 @@
 |房総|174,368 → 222,792|3,281,704 → 4,146,368|30・23・30|
 |南武|174,368 → 218,360|3,212,316 → 3,992,548|30・23・30|
 
-- 7 編成の三角形数は最大 1.278 倍、容量は最大 1.319 倍。旧版比 1.5 倍まで
-  最も余裕の少ない東西線直通で、あと 37,951 三角形、580,768 B。
+- 直前の屋根版に比べて三角形数は最大 1.278 倍、容量は最大 1.319 倍。
+  改修を通算すると v3.9.0 の最大 1.848 倍、1.659 倍で試作のままでは配信基準外。
 - 前窓の厚みは 1,206,752 点で 11.493～12.256 mm。ガラス、ゴム、枠と車体の境を
   5 方向、12,218,880 点で調べ、手前のガラス面より 85 mm 以上深い穴は 0 件。
   排障器は南武線が 10.165～11.489 mm、他の 6 編成が 8.523～10.216 mm。
@@ -138,6 +140,14 @@
 実行は専用の作業ツリーに対応する Compose コンテナ内。Blender・テスト・計測は
 `tools/gate/run.sh cpu`、実機ブラウザは `tools/gate/run.sh gpu` をリポジトリ直下で通す。
 比較元を `git archive 7afa63de frontend tools/blender` から `.devcontainer/data/base` に展開する。
+さらにリポジトリの直下で下記を実行し、上限の計算に使う改修前の GLB を用意する。
+
+```sh
+mkdir -p .devcontainer/data/stock
+git archive 3efc3496 frontend/public/models/trains/{e231*,jr209*}.glb | \
+  tar -xC .devcontainer/data/stock --strip-components=4
+```
+
 コンテナ内の作業ディレクトリは `frontend`。以下の環境変数を各コンテナで設定する。
 
 ```sh
@@ -155,7 +165,7 @@ Q=../tools/blender/fitdata/jr-face
 "$PY" -B "$Q/survey.py" --plane
 # models
 node tools/blender-models.cjs trains jr209 e231
-node "$Q/check.cjs" "$BASE/frontend/public/models/trains" public/models/trains "$R/shapes"
+node "$Q/check.cjs" "$D/stock" "$BASE/frontend/public/models/trains" public/models/trains "$R/shapes"
 # fit
 "$PY" -B "$Q/measure.py" "$R/shapes" --detail --report
 ```

@@ -238,7 +238,7 @@ async function shoot() {
       async function shot(label, state) {
         const file = label+'.jpg';
         await frame(page);
-        const data = await page.screenshot({ path:path.join(out, file), type:'jpeg', quality:97 });
+        const data = await page.screenshot({ path:path.join(out, file), timeout:120000, type:'jpeg', quality:97 });
         console.log(label, state?.s?.toFixed(3) ?? 'garage', state?.speed?.toFixed(2) ?? '');
         photos.push({ file, sha256:hash(data), ...state });
       }
