@@ -5254,3 +5254,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - `50d2c904` の標準ビルド成功。v3.9.0と `dist/city`、`dist/models` の内容は同一。新しい夜の入口・駅舎・中央通り・塔をゲーム内で確認。通りから照明の間隔の違いが見える。東口は上端に汎用の窓が残る。
 - [昼](https://commons.wikimedia.org/wiki/File:Shinjuku-STA_East-entrance_2023.jpg)と[夜](https://commons.wikimedia.org/wiki/File:ShinjyukuSt_EastGate_at_night_in_2008.jpg)で共通の大判広告を使い、青い文字と室内灯の範囲を推定。`eastStation.ts` に自作看板「EAST HALL」と窓6枚、`citySquares.test.ts` に室内灯と格子が前後に重なることの試験を追加。写真はGit外。上階の追加分の試験と実機画像はこれから。
+
+## 2026-12-28　Astra　正面の屋根の高さに駅舎を合わせる
+
+- `after3.state` は1,313秒、ピーク3,200 MiB、WSL空き最小1,522 MiB、OOM増分0。6視点の駅舎上部に窓が2枚はみ出し、映画館のポスターはケヤキで隠れていた。`station-map.state` で配信データの屋根辺、手前の壁、街路樹の位置を確認。正面の建物高さ32.3 mは代表値、屋根面は33.6 mで立上がり0.5 m。窓の漏れはその差。樹木には手を加えず、映画館を見上げる撮影点を約34 m手前の車道に移した。
+- `houses.ts` で該当する屋根辺を取得して `eastStation.ts` で正面を再配置。外装、45段の格子（ピッチ0.50 m）、屋上の柵とマスト。検証の駅舎視点も上端に合わせた。`cap-test.state` は型・4ファイル43試験・18視線が合格。6窓と格子・英字、上端とマストにも光線を当てた。静的な三角形の増分は6区画合計で中1.49%、最高1.30%。駅の1区画で中5.78%、同じメッシュのバイト数は+5.89%。衝突用地形・壁の辺・柱脚の違いなし。撮り直し、実GPUでの時間の計測は未実施。

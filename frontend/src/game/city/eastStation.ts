@@ -79,9 +79,9 @@ function stationName({ solids, street }: HouseOut, f: Plane) {
       }
     }
   };
-  NAME.forEach((letter, i) => write(letter, 14.9 + (i - 1) * 1.96, 9.36, false));
-  for (const y of [27.065, 28.49]) f.box(solids, 2.99, 16.9, y - 0.04, y + 0.04, 0.64, 0.78, MULLION);
-  UPPER.forEach((letter, i) => write(letter, 3.17 + 0.0196 * (84 * i + (i >= 4 ? 37 : 0)), 28.82, true));
+  NAME.forEach((letter, i) => write(letter, 14.9 + (i - 1) * 1.96, 9.84, false));
+  for (const y of [28.55, 30.05]) f.box(solids, 2.99, 16.9, y - 0.04, y + 0.04, 0.64, 0.78, MULLION);
+  UPPER.forEach((letter, i) => write(letter, 3.17 + 0.0196 * (84 * i + (i >= 4 ? 37 : 0)), 30.44, true));
 }
 
 // One room behind the continuous slats. Its brightest strip is visible only through the gaps in the metal.
@@ -90,20 +90,44 @@ function upperWindows({ solids, street }: HouseOut, f: Plane) {
   const tints = ['#cbcdca', '#efe9da', '#fff9ef', '#adbcbd', '#7f898f', '#828e96'];
   for (let i = 0; i < tints.length; i++) {
     const u = 9.51 + 1.64 * i;
-    f.box(solids, u, u + 1.64, 24.2, 26.63, 0.18, 0.214, GLASS, 8);
-    f.box(panes, u + 0.046, u + 1.594, 25.11, 26.36, 0.215, 0.225, paint(tints[i], STUFF.board), 8);
+    f.box(solids, u, u + 1.64, 25.52, 28.14, 0.18, 0.214, GLASS, 8);
+    f.box(panes, u + 0.046, u + 1.594, 26.51, 27.83, 0.215, 0.225, paint(tints[i], STUFF.board), 8);
+  }
+}
+
+// The raised front of the surveyed roof is about 0.85 m deep. Its
+// equipment stands behind its coping, not on the louvres in front.
+function stationRoof({ solids }: HouseOut, f: Plane, h: number) {
+  f.box(solids, 0.01, f.L - 0.01, h - 0.106, h + 0.022, -0.14, 0.157, BRIGHT, 59);
+  const railing = (x: number, end: number, height: number, spans: number) => {
+    for (let i = 0; i <= spans; i++) {
+      const u = x + (end - x) * i / spans;
+      f.box(solids, u - 0.036, u + 0.036, h - 0.49, h + height, -0.456, -0.38, BRIGHT, 15);
+    }
+    for (const y of height > 0.6 ? [height / 2, height] : [height]) {
+      f.box(solids, x - 0.04, end + 0.04, h + y - 0.032, h + y + 0.032, -0.46, -0.376, GRILLE, 63);
+    }
+  };
+  railing(2.44, 6.81, 0.44, 2);
+  railing(15.34, 19.60, 1.18, 3);
+  railing(32.80, 36.40, 1.12, 2);
+  for (const [x, height] of [[4.12, 3.64], [16.55, 3.37], [22.69, 3.22]]) {
+    f.box(solids, x - 0.054, x + 0.054, h - 0.5, h + height, -0.64, -0.53, MULLION, 31);
+    f.box(solids, x - 0.091, x + 0.091, h + height - 0.82, h + height + 0.03, -0.665, -0.495, BRIGHT, 63);
   }
 }
 
 /** Test the length, height, bearing and position on the measured wall,
  * not a building index. If the survey changes, fall back to the usual shop. */
-export function eastFacade(out: HouseOut, f: Plane, h: number): boolean {
+export function eastFacade(out: HouseOut, f: Plane, roof: number): boolean {
   const corner = out.corner;
-  if (!corner || Math.abs(f.L - 36.48) > 0.12 || Math.abs(h - 32.3) > 0.35 ||
+  if (!corner || Math.abs(f.L - 36.48) > 0.12 || Math.abs(roof - 33.6) > 0.12 ||
     f.rx * EAST.dx + f.rz * EAST.dz < 0.999 || Math.hypot(f.x(13.47) + corner[0] - EAST.x, f.z(13.47) + corner[1] - EAST.z) > 0.24) return false;
-  const { solids, walls, low } = out, right = f.L - 0.04;
+  // pieces() adds 0.50 m above this roof to the visible face.
+  const { solids, walls, low } = out, right = f.L - 0.04, h = roof + 0.50;
+  stationRoof(out, f, h);
   // The deep reveal and the strip of windows immediately over the entrance.
-  f.box(solids, 0.04, right, 4.57, h - 0.02, 0.012, 0.10, TILE);
+  f.box(solids, 0.02, right, 4.57, h - 0.053, 0.012, 0.10, TILE);
   const band = (x: number, y: number, w: number, height: number, n: number) => {
     f.box(solids, x - 0.09, x + w + 0.09, y - 0.086, y + height + 0.086, 0.10, 0.17, MULLION);
     f.box(solids, x, x + w, y, y + height, 0.17, 0.20, GLASS, 8);
@@ -115,58 +139,58 @@ export function eastFacade(out: HouseOut, f: Plane, h: number): boolean {
     f.box(solids, x - 0.1, x + w + 0.1, y + height, y + height + 0.065, 0.18, 0.28, MULLION);
     f.box(solids, x - 0.12, x + w + 0.12, y - 0.10, y, 0.18, 0.375, PANEL);
   };
-  band(5.82, 4.72, 26.8, 2.63, 16);
+  band(5.82, 4.98, 26.8, 2.78, 16);
   for (let k = 0; k < 4; k++) {
-    const x = 5.83 + k * 6.70, y = 4.73, w = 6.68, height = 2.61, p = (u: number, v: number) => f.p(x + u, y + v, 0.211);
+    const x = 5.83 + k * 6.70, y = 4.99, w = 6.68, height = 2.76, p = (u: number, v: number) => f.p(x + u, y + v, 0.211);
     walls.pane(p(0, 0), p(w, 0), p(w, height), p(0, height), [0, 0, w, height], w, height, 993 + k, HALL.stone, PANE.hall, 0.53);
   }
   // Rectangular spandrels, a window set into the top band and its shorter companion.
-  f.box(solids, 0.1, right - 0.08, 9.57, 30.57, 0.105, 0.14, paint('#93989a', STUFF.paint));
+  f.box(solids, 0.1, right - 0.08, 10.1, 32.29, 0.105, 0.14, paint('#93989a', STUFF.paint));
   for (let k = 0; k < 6; k++) {
-    const y = 10.70 + k * 3.35;
+    const y = 11.30 + k * 3.54;
     f.box(solids, 0.13, right - 0.14, y, y + 1.75, 0.145, 0.18, RECESS, 8);
   }
   upperWindows(out, f);
-  band(24.37, 24.18, 8.03, 2.56, 6);
-  band(27.35, 28.12, 5.05, 1.83, 4);
+  band(24.37, 25.53, 8.03, 2.70, 6);
+  band(27.35, 29.69, 5.05, 1.93, 4);
   // At either end of the building the blades have exposed ends. On
   // either side of a window or the poster they slot into deep channels.
   const openings = [9.24, 22.12, 24.17, 27.18, 32.58];
   for (let k = 0; k < 45; k++) {
-    const y = 9.49 + 0.475 * k;
+    const y = 10.05 + 0.50 * k;
     const slat = (a: number, b: number) => {
       const faces = 56 | (a === 0 ? 2 : 0) | (b === right ? 1 : 0);
       f.box(solids, a, b, y - 0.053, y + 0.053, 0.345, 0.661, GRILLE, faces);
     };
-    if (y < 21.41) slat(0, openings[0]), slat(openings[1], right);
-    else if (y > 24 && y < 26.95) slat(0, openings[2]), slat(openings[4], right);
-    else if (y > 27.91 && y < 30.13) slat(0, openings[3]), slat(openings[4], right);
+    if (y < 22.66) slat(0, openings[0]), slat(openings[1], right);
+    else if (y > 25.34 && y < 28.45) slat(0, openings[2]), slat(openings[4], right);
+    else if (y > 29.47 && y < 31.88) slat(0, openings[3]), slat(openings[4], right);
     else slat(0, right);
   }
   for (const u of [0.27, 3.44, 6.41, 12.44, 15.67, 18.82, 35.98, ...openings]) {
-    const y = u > 9.3 && u < 22.07 ? 21.43 : 9.34;
-    f.box(solids, u - 0.049, u + 0.049, y, 30.51, 0.19, openings.includes(u) ? 0.68 : 0.348, MULLION);
-    if (u === 9.24 || u === 22.12 || u >= 32) f.box(solids, u - 0.043, u + 0.043, y - 0.25, 30.54, 0.653, 0.74, PANEL);
+    const y = u > 9.3 && u < 22.07 ? 22.62 : 9.86;
+    f.box(solids, u - 0.049, u + 0.049, y, 32.23, 0.19, openings.includes(u) ? 0.68 : 0.348, MULLION);
+    if (u === 9.24 || u === 22.12 || u >= 32) f.box(solids, u - 0.043, u + 0.043, y - 0.25, 32.26, 0.653, 0.74, PANEL);
   }
 
   // The white panels are separate from the fins. Keep the cut lines
   // behind the projecting lettering and the border of the poster.
-  f.box(solids, 9.29, 22.02, 7.53, 21.34, 0.16, 0.265, PANEL);
+  f.box(solids, 9.29, 22.02, 7.95, 22.56, 0.16, 0.265, PANEL);
   for (let i = 1; i < 9; i++) {
     const x = 9.29 + i * 12.73 / 9;
-    f.box(low, x - 0.009, x + 0.009, 7.55, 21.33, 0.265, 0.271, GRILLE, 8);
+    f.box(low, x - 0.009, x + 0.009, 7.97, 22.55, 0.265, 0.271, GRILLE, 8);
   }
   for (let i = 1; i < 11; i++) {
-    const y = 7.53 + i * 13.81 / 11;
+    const y = 7.95 + i * 14.61 / 11;
     f.box(low, 9.29, 22.02, y - 0.009, y + 0.009, 0.265, 0.272, GRILLE, 8);
   }
   stationName(out, f);
-  f.box(solids, 10.53, 20.82, 11.15, 21.44, 0.263, 0.533, MULLION);
+  f.box(solids, 10.53, 20.82, 11.79, 22.58, 0.263, 0.533, MULLION);
   const poster = signCell('O', 7);
-  f.board(walls, 'O', 7, 10.67, 20.68, 11.29, 21.30, 0.55, poster.lit);
-  glow(out.glows, f, 15.675, 5, 16.295, 0.55, poster.mean, 100 * poster.lit, 5, 2.2 * poster.lit);
+  f.board(walls, 'O', 7, 10.67, 20.68, 12.19, 22.20, 0.55, poster.lit);
+  glow(out.glows, f, 15.675, 5, 17.195, 0.55, poster.mean, 100 * poster.lit, 5, 2.2 * poster.lit);
   for (const side of [-1, 1]) for (let k = 0; k < 3; k++) {
-    const x = 15.675 + side * 5.73, y = 11.64 + k * 4.37;
+    const x = 15.675 + side * 5.73, y = 12.29 + k * 4.61;
     f.box(solids, x - 0.041, x + 0.041, y - 0.05, y + 0.05, 0.25, 0.88, MULLION);
     f.box(solids, x - 0.16, x + 0.16, y - 0.11, y + 0.11, 0.84, 1.03, GRILLE);
     f.box(low, x - 0.12, x + 0.12, y - 0.092, y + 0.092, 0.82, 0.84, LIGHT, 4);

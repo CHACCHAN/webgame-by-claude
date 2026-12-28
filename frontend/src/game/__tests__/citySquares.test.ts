@@ -121,7 +121,7 @@ describe.skipIf(!packed)('the squares before the stations', () => {
     expect(edges).toHaveLength(2 * 45);
     for (let i = 0; i < edges.length; i += 2) {
       expect(edges[i + 1] - edges[i]).toBeCloseTo(106, 0);
-      if (i) expect(edges[i] - edges[i - 2]).toBeCloseTo(475, 0);
+      if (i) expect(edges[i] - edges[i - 2]).toBeCloseTo(500, 0);
     }
     // The square advertisement sits in its own opening (no fin across it).
     const p = walls.attributes.position.array;
@@ -129,7 +129,7 @@ describe.skipIf(!packed)('the squares before the stations', () => {
     for (let k = 0; k < p.length; k += 3) {
       const a = p[k] + x - s.x, b = p[k + 2] + z - s.z;
       const u = a * s.dx + b * s.dz, v = b * s.dx - a * s.dz;
-      if (Math.abs(v - 0.52) < 0.06 && Math.abs(u - 2.2) < 5.1 && p[k + 1] > 48.4 && p[k + 1] < 58.8)
+      if (Math.abs(v - 0.52) < 0.06 && Math.abs(u - 2.2) < 5.1 && p[k + 1] > 49.4 && p[k + 1] < 59.6)
         corners.push([u, p[k + 1]]);
     }
     expect(corners).toHaveLength(4);
@@ -139,29 +139,38 @@ describe.skipIf(!packed)('the squares before the stations', () => {
   });
 
   it('shows the six lit panes through the fins, with the painted letters further out', () => {
-    const s = STATIONS.find((s) => s.name === 'east')!, { solids, tall } = tileAt(s.x, s.z);
+    const s = STATIONS.find((s) => s.name === 'east')!, { solids, tall, walls } = tileAt(s.x, s.z);
     const corner = new Vector3(Math.floor(s.x / TILE) * TILE, 0, Math.floor(s.z / TILE) * TILE);
     const material = new MeshBasicMaterial();
     const metal = new Mesh(geometryOf(solids, new Vector3()), material);
     const room = new Mesh(geometryOf(tall, new Vector3()), material);
+    const building = new Mesh(geometryOf(walls, new Vector3()), material);
     const ray = (u: number, y: number) => {
       const [x, z] = placeOf(s, u - 13.47, 1.2);
       const origin = new Vector3(x, 37.3 + y, z).sub(corner);
       return new Raycaster(origin, new Vector3(s.dz, 0, -s.dx).normalize(), 0, 2)
-        .intersectObjects([room, metal], false)[0];
+        .intersectObjects([room, metal, building], false)[0];
     };
     for (let i = 0; i < 6; i++) {
-      const u = 10.33 + 1.64 * i, gap = ray(u, 25.40), blade = ray(u, 25.64);
+      const u = 10.33 + 1.64 * i, gap = ray(u, 26.80), blade = ray(u, 27.05);
       expect(gap.object).toBe(room);
       expect(tall.attributes.look.array[gap.face!.a * 4 + 3]).toBe(STUFF.board);
       expect(blade.object).toBe(metal);
       expect(gap.distance - blade.distance).toBeCloseTo(0.436, 2);
     }
-    const first = ray(3.17, 27.8);
+    const first = ray(3.17, 29.4);
     expect(first.object).toBe(metal);
     expect(first.distance).toBeLessThan(0.32);
+    // The outer roof is 1.3 m above the height used for the building
+    // as a whole. Its parapet used to show generic windows at the top.
+    for (const u of [1, 14.5, 29.6, 34.9]) {
+      for (const y of [32.35, 33.55, 34.05]) expect(ray(u, y).object).toBe(metal);
+      expect(ray(u, 34.2)).toBeUndefined();
+    }
+    for (const u of [4.12, 16.55, 22.69]) expect(ray(u, 36.8).object).toBe(metal);
     metal.geometry.dispose();
     room.geometry.dispose();
+    building.geometry.dispose();
     material.dispose();
   });
 
@@ -174,7 +183,7 @@ describe.skipIf(!packed)('the squares before the stations', () => {
       if (look.array[4 * i + 3] !== STUFF.board) continue;
       const a = p[3 * i] + x - s.x, b = p[3 * i + 2] + z - s.z;
       const u = a * s.dx + b * s.dz, v = b * s.dx - a * s.dz;
-      if (Math.abs(v - 0.47) > 0.06 || Math.abs(p[3 * i + 1] - 45.88) > 0.9) continue;
+      if (Math.abs(v - 0.47) > 0.06 || Math.abs(p[3 * i + 1] - 46.36) > 0.9) continue;
       const letter = 1 + Math.round((u - 2.21) / 1.96);
       if (letter >= 0 && letter < 3) strokes[letter]++;
     }

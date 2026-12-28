@@ -421,10 +421,15 @@ The [east entrance in 2023](https://commons.wikimedia.org/wiki/File:Shinjuku-STA
 shows the horizontal fins, window bands and covered stair on the square. We estimated
 the front plane on a 910 × 607 px copy. Clockwise from upper left its corners are
 approximately (268,43), (736,125), (793,540), (220,533). The lower corners are
-extrapolated. A projective mapping of these four points to the packed 36.48 × 32.3 m
-wall puts the poster at 10.7–20.6 m from the left and 11.3–21.4 m above the foot.
-The dark bands at x ≈ 328 px have a pitch of about 0.48 m after rectification.
-`eastStation.ts` builds 45 courses at 0.475 m, a frame for our square poster O7,
+extrapolated. The building's representative height of 32.3 m leaves part of
+the top storey exposed. Its outer roof strip is 33.6 m above the foot.
+The front including the half metre parapet therefore measures 36.48 × 34.1 m.
+Mapping the four corners to this plane puts the poster at 10.7–20.6 m from
+the left and 11.9–22.5 m above the foot. We centre the square artwork in
+that opening. The dark bands at x ≈ 328 px have a pitch of about 0.50 m
+after rectification. The positions of the roof rails and three masts
+are inferred from the skyline. Their depth and heights are estimates.
+`eastStation.ts` builds 45 courses at 0.50 m, a frame for our square poster O7,
 and the name 新宿駅 in raised green strokes. We retain the game's canopy and gates
 at street level. The 5.94 × 6.46 m structure in front is interpreted as the covered
 stair. A landing, two pairs of rails and sixteen steps of 30.5 × 15.8 cm show
@@ -440,18 +445,18 @@ street batch, which draws a luminous `STUFF.board` at night.
 
 The painted upper sign and the light behind the slats are separate. In the
 daylight photo the letters span roughly 3.1 to 16.8 m from the left and
-26.8 to 28.9 m in height. The game spells EAST HALL in original raised
+28.3 to 30.5 m in height. The game spells EAST HALL in original raised
 letters held by a pair of rails. In the [night view from 2008](https://commons.wikimedia.org/wiki/File:ShinjyukuSt_EastGate_at_night_in_2008.jpg)
 there is a bright room behind the fins. On a 640 px wide crop from 40%
 to 97% across that frame the poster corners (198,178), (381,164),
 (386,352), (200,362) give a second mapping. If the poster is the same size,
 the visible light around (179,89) to (355,98) falls between heights
-25 and 26.4 m. The six panes and their different brightnesses are
+26.4 and 27.9 m. The six panes and their different brightnesses are
 estimates for this effect, with the visible portion set by the actual
 openings between the blades. The name 新宿駅 below the poster is green
 in both photographs.
 
-The photograph also shows a pink directory in four columns behind the stair.
+The 2023 photograph also shows a pink directory in four columns behind the stair.
 The numbers and names on ours come from sixteen of the game's tenant cards,
 sorted by the floor printed on each. In the forecourt the colour changes
 across the survey's hard surfaces. Two existing paving styles run across
