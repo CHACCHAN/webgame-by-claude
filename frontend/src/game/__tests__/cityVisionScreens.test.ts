@@ -90,7 +90,7 @@ describe('the station screens and their cabinets', () => {
     map.dispose();
   });
 
-  it('puts one two-storey curtain wall on each glass floor with the rooms facing the street', () => {
+  it('carries two storeys of glass around each corner without opening windows in the metal panels', () => {
     for (const s of mounted) {
       const windows = new Walls();
       screenFrame(new Solids(), s, 0, 0, windows);
@@ -101,15 +101,24 @@ describe('the station screens and their cabinets', () => {
       const { attributes: a } = windows.buffers();
       const coords = a.wall.array, face = a.face.array, p = a.position.array;
       expect(windows.count).toBeGreaterThanOrEqual(4);
+      let glazed = 0;
       for (let i = 0; i < windows.count; i += 4) {
+        if (face[4 * i] === FRONT.ribbon) {
+          expect(face[4 * i + 3] % 128).toBe(1);
+          expect(a.grid.array[4 * i + 2]).toBe(0);
+          expect(a.grid.array[4 * i]).toBeCloseTo(p[3 * (i + 2) + 1] - p[3 * i + 1], 4);
+          continue;
+        }
         expect(face[4 * i]).toBe(FRONT.curtain);
+        glazed++;
         expect(face[4 * i + 3] % 128).toBe(2);
         expect(p[3 * (i + 2) + 1]).toBeLessThan(s.y - s.h / 2);
         const dx = p[3 * i + 3] - p[3 * i], dz = p[3 * i + 5] - p[3 * i + 2];
         expect(-dz * s.nx + dx * s.nz).toBeGreaterThan(-1e-4);
         expect(coords[i * 4 + 4] - coords[i * 4]).toBeCloseTo(Math.hypot(dx, dz), 3);
-        if (i) expect(coords[i * 4]).toBeCloseTo(coords[(i - 3) * 4], 4);
+        if (glazed > 1) expect(coords[i * 4]).toBeCloseTo(coords[(i - 3) * 4], 4);
       }
+      expect(glazed).toBeGreaterThan(0);
     }
   });
 
@@ -117,7 +126,7 @@ describe('the station screens and their cabinets', () => {
     const steel = new Solids(), windows = new Walls(), map = new THREE.Texture(), mat = new THREE.MeshBasicMaterial();
     const origin = new THREE.Vector3(-1024, 0, 640);
     for (const s of structuredClone(mounted)) screenFrame(steel, s, origin.x, origin.z, windows);
-    const backing = new THREE.Mesh(geometryOf(steel.buffers(), new THREE.Vector3()), mat);
+    const backing = [steel, windows].map((batch) => new THREE.Mesh(geometryOf(batch.buffers(), new THREE.Vector3()), mat));
     const signs = new Visions({ screens: mounted, gates: [] }, map);
     const g = signs.mesh!.geometry, { position, normal } = g.attributes;
     const point = (i: number) => new THREE.Vector3().fromBufferAttribute(position, i).sub(origin);
@@ -126,13 +135,13 @@ describe('the station screens and their cabinets', () => {
       for (const u of [0.03, 0.5, 0.97]) for (const v of [0.01, 0.5, 0.99]) {
         const target = point(i).lerp(point(i + 1), u).lerp(point(i + 3).lerp(point(i + 2), u), v);
         const ray = new THREE.Raycaster(target.clone().addScaledVector(n, 1.5), n.clone().negate());
-        const depth = ray.intersectObject(backing)[0]?.distance;
+        const depth = ray.intersectObjects(backing)[0]?.distance;
         const where = target.add(origin).toArray().map(x => x.toFixed(3)).join(',');
         expect(depth, where).toBeGreaterThan(1.52);
         expect(depth, where).toBeLessThan(1.63);
       }
     }
-    backing.geometry.dispose();
+    for (const mesh of backing) mesh.geometry.dispose();
     signs.dispose();
     mat.dispose();
     map.dispose();

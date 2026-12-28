@@ -1,6 +1,5 @@
-// The worker's part of the station screens. One tile mesh, no objects or
-// lights of their own. A rail or a speaker grille belongs under the active
-// area, not across it. u in metres from a film's left edge, v from mid-height,
+// The worker's part of the station screens, in the tile's existing tall
+// and wall meshes. u in metres from a film's left edge, v from mid-height,
 // d out of the cabinet with the luminous surface at 0.
 import { FRONT, HAS } from './fronts';
 import type { Face, Walls } from './houses';
@@ -66,26 +65,41 @@ export function screenFrame(tall: Solids, s: Screen, x0: number, z0: number, win
 
   // Carry the office's strip of rooms through the bend. At this offset
   // the actual chords are shorter than their corresponding screen spans.
-  function glazing(l: number, r: number, base: number, top: number, bars: number, colour: Paint) {
-    const drum = mount.kind === 'avenue', square = mount.kind === 'square';
-    const floor = (top - base) / 2, unit = drum ? mount.slot : 0;
+  function facade(l: number, r: number, base: number, top: number, depth: number, face: Face) {
+    const drum = mount.kind === 'avenue', unit = drum ? mount.slot : 0;
     const chords: [V3, V3, number][] = [];
     let width = 0;
     sections(s, l, r, (a, b) => {
-      const p = point(a, base, -0.225), q = point(b, base, -0.225);
+      const p = point(a, base, depth), q = point(b, base, depth);
       chords.push([p, q, width]);
       width += Math.hypot(p[0] - q[0], p[2] - q[2]);
     });
-    const face: Face = {
-      front: FRONT.curtain, seed: drum ? 1548 : square ? 367 : 812,
-      bays: bars * (drum ? 3 : 1), has: HAS.home | HAS.lively,
-      storeys: 2, storey: floor, ground: floor, gap: 7, age: 1, eaves: true,
-      colour: drum ? 0xad96 : 0x2946, // silver or graphite, RGB565
-    };
     const y0 = s.y + base, y1 = s.y + top;
     for (const [p, q, u] of chords) {
       windows.add(q[0], q[2], p[0], p[2], y0, y1, y1, y0, unit * width + u, (drum ? 3 : 1) * width, face);
     }
+  }
+
+  // The pale panels have real joints and little weathering. Use the
+  // adjoining buildings' panel finish on one windowless storey.
+  function panel(l: number, r: number, base: number, top: number, depth: number, bays: number) {
+    const drum = mount.kind === 'avenue';
+    facade(l, r, base, top, depth, {
+      front: FRONT.ribbon, seed: drum ? 1685 : 395, bays: bays * (drum ? 3 : 1),
+      has: 0, storeys: 1, ground: top - base, storey: 3, gap: 7, age: 0, eaves: true,
+      colour: drum ? 0xce79 : 0xdefa, // silver or ivory, RGB565
+    });
+  }
+
+  function glazing(l: number, r: number, base: number, top: number, bars: number, colour: Paint) {
+    const drum = mount.kind === 'avenue', square = mount.kind === 'square';
+    const floor = (top - base) / 2, unit = drum ? mount.slot : 0;
+    facade(l, r, base, top, -0.225, {
+      front: FRONT.curtain, seed: drum ? 1548 : square ? 367 : 812,
+      bays: bars * (drum ? 3 : 1), has: HAS.home | HAS.lively,
+      storeys: 2, storey: floor, ground: floor, gap: 7, age: 1, eaves: true,
+      colour: drum ? 0xad96 : 0x2946, // silver or graphite, RGB565
+    });
     for (let i = unit > 0 ? 1 : 0; i <= bars; i++) {
       const u = l + (r - l) * i / bars;
       strip(u - 0.032, u + 0.032, base, top, -0.23, -0.11, colour, FACE | SIDES);
@@ -106,8 +120,16 @@ export function screenFrame(tall: Solids, s: Screen, x0: number, z0: number, win
     // three screens, a deep silver drum with three joints, then a dark cap.
     strip(a, b, -17.05, 25.14, -1.28, -0.38, GAP, SKIN | REAR);
     strip(a, b, -5.83, 7.13, -0.43, -0.094, CLOTH, SKIN);
-    strip(a, b, 7.27, 19.17, -0.44, -0.16, SILVER, SKIN);
+    strip(a, b, 7.27, 19.17, -0.44, -0.16, SILVER, BASE | TOP);
+    panel(l, r, 7.27, 19.17, -0.16, 9);
     for (const h of [10.27, 13.27, 16.27]) strip(a, b, h, h + 0.035, 0, -0.12, GREY, FACE);
+    // Two short names on the silver apron, readable from either approach.
+    if (left || right) {
+      const x = left ? l + 0.96 : r - 10.22;
+      strip(x - 0.32, x + 9.58, 7.48, 7.62, -0.18, 0.028, CAP, SKIN | SIDES);
+      channel('EAST', x, 7.81, 0.14, -0.18, 0.044, CLOTH);
+      channel('STAGE', x + 4.62, 7.81, 0.14, -0.18, 0.044, CLOTH);
+    }
     strip(a, b, 19.46, 24.94, -0.44, -0.17, CAP, SKIN);
     for (const h of [-5.92, 7.17, 19.29, 25.02]) strip(a, b, h, h + 0.065, -0.42, -0.04, STEEL, SKIN);
     for (const h of [19.38, 25.10]) strip(a, b, h, h + 0.068, -0.47, 0.015, EDGE, SKIN);
@@ -148,15 +170,13 @@ export function screenFrame(tall: Solids, s: Screen, x0: number, z0: number, win
     // A white surround inside a much deeper black reveal. The wall above
     // it has horizontal joints, a narrow head flashing and inspection ports.
     const a = W / 2 - 10.31, b = W - a, inner = W / 2 - 8.6;
-    strip(a, b, -11.43, 15.26, -0.99, -0.44, LIGHT, SKIN | SIDES);
+    strip(a, b, -11.43, 15.26, -0.99, -0.44, LIGHT, BASE | TOP | SIDES);
+    panel(a, b, -11.43, 15.26, -0.44, 15);
     strip(inner, W - inner, -11.23, 6.35, -0.46, -0.32, CLOTH, SKIN | SIDES);
     glazing(inner + 0.22, W - inner - 0.22, -11.09, -5.36, 12, STEEL);
-    strip(-0.81, W + 0.81, -5.32, 5.22, -0.37, -0.076, LIGHT, SKIN | SIDES);
+    strip(-0.81, W + 0.81, -5.32, 5.22, -0.37, -0.076, LIGHT, BASE | TOP | SIDES);
+    panel(-0.81, W + 0.81, -5.32, 5.22, -0.076, 11);
     surround(W, -H, H, 0.081, -0.088, 0.032, STEEL);
-    for (let i = 0; i < 10; i++) {
-      const y = 6.71 + i * 0.88;
-      strip(a, b, y, y + 0.025, 0, -0.407, GREY, FACE);
-    }
     for (const u of [-1.19, W + 1.19]) for (let i = 0; i < 3; i++) {
       const y = 7.28 + 2.28 * i;
       strip(u - 0.49, u + 0.49, y, y + 0.63, -0.47, -0.38, GREY, SKIN | SIDES);
