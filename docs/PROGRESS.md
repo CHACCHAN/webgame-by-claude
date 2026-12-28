@@ -5337,3 +5337,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - `gpu-check.log` と `.devcontainer/data/review/gpu-{1,2,3,gl}/`。配信9a20fe7fのビルドをネット送信を止めたプレビューで検査。1280×720で京急とハヤテの間を往復し、WebGPU 3回・WebGL 2 1回とも描画エラー・警告とカメラ逸脱は0件。4枚のrace.jpgで街灯の列と前方の走路を目視。計測中のVRAM最大1,669 MiB、空きメモリ最小5,584 MiB。
 - [車体](visuals/trains/15-keikyu-face.jpg)と[灯火位置案](visuals/trains/15-keikyu-lamps.jpg)に加え、写真を含む比較はこの枝の手元の `.devcontainer/data/review/review.html`。採用判断、光源設定と走行諸元の再検討は別途。ゲームコード、本番、版は変更していない。
+
+## 2026-12-29　Astra　京急の車庫でも実際の画角を検査する準備
+
+- 東武旧型の比較で見つかった問題を確認。撮影器が車庫の画角を38度にした直後、目標値に既に達したとゲームが判断すると投影行列を更新しない経路があった。カメラ位置と画角プロパティだけでは実際に使われた倍率を保証できない。旧画像の車庫を判断に使わない。
+- `game.cjs` で明示的に反映し、撮影直前に射影行列の横・縦の倍率を毎回検査して行列を保存。`review.py` で深さの規約が異なる2成分を除いて比較相手との一致を再確認する。再撮影・照合はこれから。
