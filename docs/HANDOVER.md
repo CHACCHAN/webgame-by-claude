@@ -67,8 +67,8 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 17:53 UTC 更新、作業中）
-- **いま／次の一手**: 4枠並列。京急4401157d（配信9a20fe7f）次gpu-errors 3+1。E235 6e821b3b (実機夜49d6c953、台車接写2a3c4e98)、夜の扉ゴム光漏れ中1354～1486pxを専用材に変更。PS33H 7d582817のps3・台車と床下の作成、圧縮後の検査へ。旧d476ba19のeb-oldは台車床下等583件中228交差。E233 256ab428、東武新型3f5f5a55、L0 e784052b は前の夜を参考にしない。
+### Astra の欄（12-28 17:59 UTC 更新、作業中）
+- **いま／次の一手**: 4枠並列。京急4401157d（配信9a20fe7f）gpu-errors WebGPU 2回0件、3回目・GL・画面確認中。E235 59a63083 で0番代・1000番代6両分77機器と専用台車初稿、6e821b3bで夜の扉ゴム分離・7d582817 PS33H。次はps3、床下ebcheck（旧583件中228交差）と旧d476ba19との差分で容量予測、圧縮後に夜・形状比較。E233 256ab428、東武新型3f5f5a55、L0 e784052b は前の夜を参考にしない。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
 - **押さえているもの** : .claude/worktrees/keikyu-face の tools/blender/{keikyu1000*,parts/{*n1000*,bogie_th2100.py},fitdata/keikyu/}・配信GLB。e235-face の tools/blender/{e235.py,parts/e235_{body,side,roof,panto,bogie,underfloor}.py,fitdata/e235/}・e235*.glb。{keikyu-face,e235-face,e233-face,tobu-face,l0-nose}の各fitdata・進捗と確認シート。mainは引継書だけ、未統合・未公開。
 - **Astra・JR顔** 17:59 UTC astra/jr-face 733820e5｜tools/blender/{e231*,jr209,parts/{e231*,jr209_body,jr_cab*,jr_pilot,jr_budget},textures/e231/*/set_plate,fitdata/{jr-face,jr-roofs/check.cjs}}・7GLB・16-jr-face.jpg・進捗。実機で209発光位置案のx,zを取得。近郊形半自動ボタン上の黒い小札にも室内灯の漏れを確認。halo1予約中に小札の地色を調整し、孤立弧と合わせて全7編成再生成、再投影と実機再検査。
