@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 03:31 UTC 更新）
+### Astra の欄（12-28 03:33 UTC 更新）
 - **担当**: Astra、main v3.9.0（3efc3496）。Opus欄は統合前。既存devcontainer.json差分を保持。枝はastra/tobu-roofs・astra/jr-roofs、各.claude/worktrees/の同名末尾。モデルは絵の承認待ち、mainには入れない。
 - **両枝**: tools/blender/{parts/roof_sheet.py,fitdata/roofs/}と各枝のdocs/PROGRESS.md。写真とログはmainの.devcontainer/data/review/{tobu,jr-roofs}/（Git外）。
 - **東武**: tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}・frontend/public/models/trains/tobu*.glb・docs/visuals/trains/09-tobu-roofs.jpg。
@@ -81,13 +81,13 @@ docker compose ps -a
 - **共通**: 東武ed1b40c8・JR7241ea15の12ファイル一致。game.cjsが画質・投影・読込GLBを記録、--chase-light追加（復元11件模擬確認）。比較ページの同時拡大は幅1366・390で合格。全画像確定後review-final.sh（東武240・JR226通り）。
 - **新宿**: オーナー12-28追加、v3.9.0（9da1f9f1）からastra/shinjuku、.claude/worktrees/shinjuku。frontend/tools/city-look.cjs、docs/realism/views/・docs/PROGRESS.md、検証は.devcontainer/data/review/shinjuku/。
 - **新宿の造形**: frontend/src/game/{city/{landmarks.ts,Visions.ts,entrances.ts,entranceSigns.ts},__tests__/cityLandmarks.test.ts}・frontend/tools/city/{drive,view-rays,weigh}.ts・frontend/tools/city/entrance-review.{cjs,html}・docs/SHINJUKU.md・docs/visuals/city/。追加はcity/{houses,eastStation,eastSquare,mesh,build,CityStream}.tsと__tests__/citySquares.test.ts。
-- **新宿の検査**: c0acd74fで街578件、r34・e231の2経路8走合格。50d2c904東口の刃を縦材に納めた。fascia-testで型・42試験・18視線合格、6区画衝突地形・辺・脚同一、静的三角形は中+1.40%（駅+4.59%）・最高+1.22%。実GPU未計測。
+- **新宿の検査**: c0acd74fで街578件、r34・e231の2経路8走。f39a93aeで東口上端・駅と映画館の視点を修正。cap-testで型・43試験・18視線合格、6区画衝突地形・辺・脚同一、静的三角形は中+1.49%（駅+5.78%）・最高+1.30%。実GPU未計測。
 - **配信**: tower-build.state 50d2c904、標準ビルド成功、v3.9.0とdist/{city,models}のファイル差なし。12秒ピーク2380 MiB、空き最小2069。
-- **写真**: 50d2c904 after3.state夜6視点1313秒、ピーク3200・空き最小1522 MiB、OOM増分0。17911c9c station-cap.logで面上端34.1m（屋根33.6＋縁0.5）、高さ32.3で壁が1.82m漏れていた。cinema-trees.logでケヤキ-733.48,590.71と-739.66,584.70。
-- **東口・歌舞伎町**: a9e758b9〜a2937dabで駅舎、階段、門4件。557ce657で案内4列、a7692755さくらの電球、c663cef0で舗装・カメラ。17911c9c上階の6窓・青い別名EAST HALL（east23.jpg・n08.jpg、まだ未検査）。
+- **写真**: 50d2c904 after3.state夜6視点1313秒、ピーク3200・空き最小1522 MiB、OOM増分0。station-cap.log駅の正面上端34.1m、cinema-trees.logでケヤキ位置を確認。残り塔の色・駅の面数・街全体の検査・新旧72枚。
+- **東口・歌舞伎町**: a9e758b9〜a2937dabで駅舎、階段、門4件。557ce657で案内4列、a7692755さくらの電球、c663cef0で舗装・カメラ。17911c9c上階の6窓・青い別名EAST HALL（east23.jpg・n08.jpg、試験済）。
 - **通りの奥**: 2f93b4d1実装、tower2-testで照明336本合格。tower-map.log -6/4、4,045㎡のb.height=65m、屋根37面最高130m。正面上部はy=130m、(-713.84,560.09)→(-725.26,556.65)。city/{houses,cladding,cinema}.ts・__tests__/cityLandmarks.test.ts。central.jpgの昼57帯・toho_Nacasa_7909.jpgの夜56本、下端の一致RMS0.803px。
 - **比較**: 3efe773a〜2f93b4d1で撮影位置・時計・歩行者等の照合、18視点×2、36組模擬合格・不一致14件検出。
-- **次の一手**: houses.tsのwallTopsで東口正面の高さを取り、eastStation.tsの配置を更新。駅の屋上と正面の測量の試験。駅・映画館のカメラ修正後に東武の旧版。塔の色の比較はその後。
+- **次の一手**: 東武tobu-baseを開始。v3.9.0旧7編成、事前ビルドの同じJSと1920×1080中、夜明けに各4視点（stock-bundle）。原寸・カメラ・表示の一致と明滅を確認し、新旧のBlender比較へ。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
