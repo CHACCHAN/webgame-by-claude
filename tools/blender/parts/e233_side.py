@@ -8,7 +8,7 @@ from coupler_n1000 import _Piece, _emit
 from tobu30000_body import _rr_outline
 
 
-def rim(part, side, rect, radius, outer, depth, steps=4, corners=True):
+def rim(part, side, rect, radius, outer, depth, steps=3, corners=True):
     """Roll the polished return down to the gasket. Cover the four square
     corners of the underlying rectangular aperture with the surrounding sheet.
     For a door window the trim sits entirely on the recessed door leaf.
@@ -43,10 +43,36 @@ def apertures(part, side, doors, windows, side_x, sill, width, depth, top, win, 
         part.box('e3_'+mat, *sorted((side*t0, side*t1)), y0, y1, z0, z1, bevel=bevel, segments=1)
 
     def stile(edge, low, hi, width, thickness, mat, setback):
-        heights = [low, 1.25, 1.42, 1.54, 1.68, hi]
-        for a, b in zip(heights, heights[1:]):
-            part.beam(mat, (side*(side_x(a)-setback), a, edge), (side*(side_x(b)-setback), b, edge),
-                      thickness, width)
+        # Continuous pressed U piece with the hidden back bonded to
+        # the door. Skip the two ends between every pair of stations.
+        a, b = edge-width/2, edge+width/2
+        prev = None
+        for y in (low, 1.25, 1.42, 1.54, 1.68, hi):
+            x = side*(side_x(y)-setback+thickness/2)
+            back = x-side*thickness
+            row = [(back, y, a), (x, y, a), (x, y, b), (back, y, b)]
+            if prev:
+                for i, out in enumerate(((0, 0, -1), (side, 0, 0), (0, 0, 1))):
+                    part.face_uv([prev[i], prev[i+1], row[i+1], row[i]], mat, [(0, 0)]*4, out=out)
+            else:
+                part.face_uv(row, mat, [(0, 0)]*4, out=(0, -1, 0))
+            prev = row
+        part.face_uv(prev, mat, [(0, 0)]*4, out=(0, 1, 0))
+
+    def sill_section(a, b, base):
+        # Two longitudinal stampings. The bright lip has two folded
+        # corners in section, the darker mounting flange is straight.
+        x = side_x(base)
+        box('jamb', x-.047, x+.008, base-.067, base-.003, a-.014, b+.014)
+        span = ((-.029, -.020), (.019, -.020), (.022, -.017),
+                (.022, .003), (.019, .006), (-.029, .006))
+        left, right = [[(side*(x+dx), base+dy, z) for dx, dy in span] for z in (a-.006, b+.006)]
+        for i, out in enumerate(((0, -1, 0), (side, -1, 0), (side, 0, 0),
+                                 (side, 1, 0), (0, 1, 0))):
+            part.face_uv([left[i], left[i+1], right[i+1], right[i]], 'e3_sill', [(0, 0)]*4,
+                         smooth=False, out=out)
+        for cap, sign in ((left, -1), (right, 1)):
+            part.face_uv(cap, 'e3_sill', [(0, 0)]*6, smooth=False, out=(0, 0, sign))
 
     hw = side_x(2.0)
     for a, b in windows:
@@ -61,14 +87,18 @@ def apertures(part, side, doors, windows, side_x, sill, width, depth, top, win, 
         a, b = z - width/2, z + width/2
         for centre in (z-width/4, z+width/4):
             rim(part, side, (centre-.19, centre+.19, 1.98, 2.86), .048,
-                hw-depth, 0, steps=3, corners=False)
+                hw-depth, 0, steps=2, corners=False)
         # Two meeting lips follow the bend below the stripe.
         stile(z, sill+.012, top-.012, .015, .010, 'e3_black', depth-.002)
         x = side_x(sill)
-        box('jamb', x-.047, x+.008, sill-.067, sill-.003, a-.014, b+.014, .004)
-        box('sill', x-.029, x+.022, sill-.020, sill+.006, a-.006, b+.006, .003)
+        sill_section(a, b, sill)
         for offset in (.002, .013):
-            box('frame', x+offset, x+offset+.004, sill+.004, sill+.008, a+.011, b-.011)
+            t = side*(x+offset)
+            row = [(t, sill+.008), (t+side*.004, sill+.008), (t+side*.004, sill+.004)]
+            for i, out in enumerate(((0, 1, 0), (side, 0, 0))):
+                part.face_uv([(*row[i], a+.011), (*row[i+1], a+.011),
+                              (*row[i+1], b-.011), (*row[i], b-.011)], 'e3_frame',
+                             [(0, 0)]*4, smooth=False, out=out)
         for edge in (a, b):
             stile(edge, sill+.005, top-.012, .008, .006, 'e3_chrome', 0)
     if not crew:
@@ -103,7 +133,7 @@ def end_fittings(part, end, sign):
         part.box(mat, *sorted((x0, x1)), y0, y1, start, stop, bevel=bevel, segments=1)
 
     for side in (-1, 1):
-        box('e3_frame', side*1.228, side*1.363, 1.27, 2.99, -.009, .041, .005)
+        box('e3_frame', side*1.228, side*1.363, 1.27, 2.99, -.009, .041)
         for a, b in ((1.28, 1.80), (2.38, 2.97)):
             box('e3_bellows', side*1.282, side*1.352, a, b, .025, .221, .022)
             box('e3_black', side*1.286, side*1.348, a+.018, b-.018, .202, .24, .012)
@@ -121,10 +151,10 @@ def leads(part, middle):
         for i in range(3):
             x = s*(.90 + i*.087)
             sag = .358 + .060*i
-            pts = [(x+s*.042*math.sin(math.pi*t/14), .86-sag*math.sin(math.pi*t/14),
-                    middle-.377*math.cos(math.pi*t/14)) for t in range(15)]
-            bundle.tube('e3_under', pts, .020, n=7)
+            pts = [(x+s*.042*math.sin(math.pi*t/10), .86-sag*math.sin(math.pi*t/10),
+                    middle-.377*math.cos(math.pi*t/10)) for t in range(11)]
+            bundle.tube('e3_under', pts, .020, n=6, cap=False)
             for z in (middle-.375, middle+.375):
                 part.box('e3_frame', x-.041, x+.041, .84, 1.0, z-.052, z+.052)
-                part.cylinder('e3_steel', (x, .853, z), .033, .051, 'y', 8)
+                part.cylinder('e3_steel', (x, .853, z), .033, .051, 'y', 6, cap=False)
     _emit(part, bundle)

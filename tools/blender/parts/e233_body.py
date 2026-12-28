@@ -117,10 +117,8 @@ def half_profile(amp=1.0):
     # a step runs through a whole row of the body sheet instead of a hole.
     for y in (BOTTOM, CREW_DOOR[2], SILL, 1.25, WAIST_BAND[0], 1.54, TUMBLE_Y):
         pts.append((side_x(y), y, 1.0, 0.0))
-    ys = {DOOR_TOP, *WIN, WAIST_BAND[1], *TOP_BAND, EAVE, CREW_DOOR[3], *CAB_SIDE_WIN[2:]}
-    for y in np.arange(TUMBLE_Y + 0.08, EAVE - 0.02, 0.12):
-        if all(abs(y - k) > 0.03 for k in ys):
-            ys.add(float(y))
+    # The sheet above the waist is straight. Its UVs are affine.
+    ys = {DOOR_TOP, *WIN, EAVE, CREW_DOOR[3], *CAB_SIDE_WIN[2:]}
     for y in sorted(ys):
         if y > TUMBLE_Y + 0.005:
             pts.append((HW, y, 1.0, 0.0))
@@ -210,12 +208,7 @@ class Body:
         for a, b, *_ in self.openings():
             zs.add(a)
             zs.add(b)
-        out = sorted(zs)
-        fine = []
-        for a, b in zip(out[:-1], out[1:]):
-            k = max(1, int(math.ceil((b - a) / 1.2)))
-            fine += [a + (b - a) * i / k for i in range(k)]
-        return fine + [out[-1]]
+        return sorted(zs)
 
     def amp(self, z):
         z0, z1 = -(END - END_R), self.z_end()
@@ -230,9 +223,19 @@ class Body:
     def build(self, part):
         zs = self.stations()
         rings = {z: ring(self.amp(z)) for z in zs}
-        for za, zb in zip(zs[:-1], zs[1:]):
-            ra, rb = rings[za], rings[zb]
-            for i in range(self.n - 1):
+        # Stop each longitudinal strip only where the actual profile or
+        # its UVs change. The straight roof between the gutters is one sweep.
+        for i in range(self.n - 1):
+            (_, h0, *_), (_, h1, *_) = rings[zs[0]][i:i+2]
+            if min(h0, h1) >= EAVE:
+                lines = [zs[0], zs[1], zs[-2], zs[-1]]
+            else:
+                lines = sorted({zs[0], zs[-1],
+                                *(z for a, b, low, high, *_ in self.openings()
+                                  if low <= min(h0, h1)+1e-6 and high >= max(h0, h1)-1e-6
+                                  for z in (a, b))})
+            for za, zb in zip(lines, lines[1:]):
+                ra, rb = rings[za], rings[zb]
                 (xa, ya, _, _), (xb, yb, _, _) = ra[i], ra[i + 1]
                 (xc, yc, _, _), (xd, yd, _, _) = rb[i + 1], rb[i]
                 if abs(xa) > side_x(ya) - 0.015 and abs(xb) > side_x(yb) - 0.015 and self.in_opening(za, zb, min(ya, yb), max(ya, yb)):
@@ -288,7 +291,7 @@ class Body:
 
     def opening(self, part, z0, z1, y0, y1, depth, kind, side):
         sweep = [y for x, y, _, _ in ring(1.0)[self.half - 1:] if abs(x - side_x(y)) < 0.01 and y0 - 1e-6 <= y <= y1 + 1e-6]
-        ys = sorted(set([y0, y1] + sweep))
+        ys = sorted({y0, y1, *(y for y in sweep if y <= TUMBLE_Y)})
         jamb = 'e3_jamb'
         for zj, facing in ((z0, 1), (z1, -1)):
             for ya, yb in zip(ys[:-1], ys[1:]):
@@ -301,7 +304,7 @@ class Body:
         part.face_uv([(xb0, y0, z0), (xb0, y0, z1), (xb1, y0, z1), (xb1, y0, z0)], 'e3_sill' if kind == 'door' else jamb, [(0, 0)] * 4,
                      smooth=False, out=(0, 1, 0))
         # The lower door leaf follows the folded belly, including its sill.
-        yl = sorted({y0, y1, *(y for y in sweep if y < TUMBLE_Y + .001)})
+        yl = ys
         zl = [z0, (z0 + z1) / 2, z1] if kind == 'door' else [z0, z1]
         for ya, yb in zip(yl[:-1], yl[1:]):
             xa1, xb1 = side * (side_x(ya) - depth), side * (side_x(yb) - depth)

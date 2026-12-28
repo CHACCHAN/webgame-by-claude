@@ -11,14 +11,15 @@ import e231_roof as RF
 from coupler_n1000 import _Piece, _emit
 from tobu30000_body import _rr_outline
 
-HALF = 18
-CORNER = 10
+HALF = 13
+CORNER = 8
+NECK = 4
 TOP = 3.306
 THROAT = 1.085
 GLASS = .013
-SCREEN = (2.015, 2.074, 2.127, 2.36, 2.57, 2.79, 2.983, 3.145)
-LOWER = (.924, .99, 1.045, 1.064, 1.078, THROAT, 1.11, 1.13,
-         1.143, 1.156, 1.165, 1.173, 1.19, 1.214, 1.25, 1.32, 1.42, 1.54, 1.68, 1.80, 1.93)
+SCREEN = (2.015, 2.127, 2.36, 2.57, 2.79, 2.983, 3.145)
+LOWER = (.924, .99, 1.045, 1.064, 1.078, THROAT, 1.13,
+         1.143, 1.156, 1.165, 1.173, 1.214, 1.25, 1.32, 1.42, 1.54, 1.68, 1.80)
 # Front edge of the folded valance. Its lip projects in front of the
 # nominal body end, but remains behind the air ports of the coupler.
 SECTION = (
@@ -124,7 +125,7 @@ def upper(part, bd, end_row, uv):
                     for (x, y, z), (xb, yb, zb) in zip(start, back)]
 
         top = start
-        for t in (.055, .12, .21, .32, .46, .61, .77, .91, 1.):
+        for t in (.081, .18, .31, .46, .61, .77, .91, 1.):
             nxt = row(t)
             for k in range(len(nxt)-1):
                 pts = [top[k], top[k+1], nxt[k+1], nxt[k]]
@@ -149,8 +150,8 @@ def outer(part, bd, variant):
         cut = interp([(.924, .402), (1.045, .369), (1.064, .361),
                       (1.078, .347), (THROAT, .323)], y)
         if y > THROAT:
-            cut = span(y)*5/HALF
-        return [point(i*cut/5 if i <= 5 else cut+(span(y)-cut)*(i-5)/(HALF-5), y)
+            cut = span(y)*NECK/HALF
+        return [point(i*cut/NECK if i <= NECK else cut+(span(y)-cut)*(i-NECK)/(HALF-NECK), y)
                 for i in range(HALF+1)]
 
     seam = {}
@@ -162,30 +163,30 @@ def outer(part, bd, variant):
             if y <= SCREEN[0]:
                 panel = [(s*x, yy, z) for x, yy, z in profile(y)]
                 if row is not None:
-                    first = 5 if y <= THROAT else 0
+                    first = NECK if y <= THROAT else 0
                     strip(part, row[first:], panel[first:], 'e3_face', uv=uv)
                     if first:
                         a, b = row[first], panel[first]
                         strip(part, [a, b], [(x, h, 9.428) for x, h, _ in (a, b)],
                               'e3_under', (-s, .15, 0), False)
                 else:
-                    bottom = panel[5:] + side[1:]
+                    bottom = panel[NECK:] + side[1:]
                 if y == THROAT:
-                    returns = [(x, h, 9.428) for x, h, _ in panel[:6]]
-                    strip(part, panel[:6], returns, 'e3_under', (0, -1, 0), False)
+                    returns = [(x, h, 9.428) for x, h, _ in panel[:NECK+1]]
+                    strip(part, panel[:NECK+1], returns, 'e3_under', (0, -1, 0), False)
                     strip(part, returns, [(x, .936, z) for x, h, z in returns],
                           'e3_under', (0, 0, 1), False)
                 row = panel
             if cheek is not None:
                 for k in range(CORNER):
-                    if variant != 'chuo' and 2 <= k < 5 and y <= 1.064:
+                    if variant != 'chuo' and 2 <= k < 4 and y <= 1.064:
                         continue
                     pts = [cheek[k], cheek[k+1], side[k+1], side[k]]
                     def pillar(x, h, z):
                         return uv(x if h <= 1.80 else s*1.55, h, z)
                     sheet(part, pts, 'e3_face', (s, 0, 1), True, pillar)
             if variant != 'chuo' and y <= 1.064:
-                back.append(side[2:6])
+                back.append(side[2:5])
             cheek = side
 
         seam[s] = cheek
@@ -244,7 +245,7 @@ def glazing(part):
 
     # Projection of the unglazed wiper drive fascia over the bottom seal.
     def rail(y, lift):
-        return [point(1.14*i/16, y, lift) for i in range(-16, 17)]
+        return [point(1.14*i/10, y, lift) for i in range(-10, 11)]
     prev = rail(1.998, -.002)
     for y, lift, mat in [(2.004, .016, 'e3_black'), (2.026, .016, 'e3_black'),
                          (2.033, .012, 'e3_frame'), (2.034, -.003, 'e3_black')]:
@@ -253,7 +254,7 @@ def glazing(part):
         prev = row
 
 
-def panel(part, rect, depth, mat, uv=None, steps=16):
+def panel(part, rect, depth, mat, uv=None, steps=10):
     x0, x1, y0, y1 = rect
     def layer(y):
         return [point(x0+(x1-x0)*i/steps, y, -depth) for i in range(steps+1)]
@@ -269,10 +270,10 @@ def lamp(part, s):
         return [point(cx+radius*math.cos(k*math.pi/12),
                       cy+radius*math.sin(k*math.pi/12), -depth) for k in range(24)]
     old = ring(.084, .127)
-    for r, d, mat in ((.084, .043, 'e3_frame'), (.082, .036, 'e3_black'),
+    for r, d, mat in ((.082, .036, 'e3_black'),
                       (.074, .034, 'e3_black'), (.069, .039, 'e3_steel'),
                       (.065, .048, 'e3_chrome'), (.051, .041, 'e3_head'),
-                      (.029, .035, 'e3_head'), (.012, .033, 'e3_head')):
+                      (.021, .033, 'e3_head')):
         row = ring(r, d)
         strip(part, old, row, mat, closed=True)
         old = row
@@ -281,7 +282,7 @@ def lamp(part, s):
     cx, cy = s*.697, 3.325
     def tail(w, h, r, d):
         return [point(x, y, -d) for x, y in
-                _rr_outline(cx-w, cx+w, cy-h, cy+h, r, seg=3)]
+                _rr_outline(cx-w, cx+w, cy-h, cy+h, r, seg=2)]
     old = tail(.063, .082, .011, .134)
     for w, h, r, d, mat in ((.063, .082, .011, .046, 'e3_frame'),
                             (.059, .078, .009, .039, 'e3_black'),
@@ -362,7 +363,10 @@ def card(part, fleet):
         for path in paths[char]:
             pts = [(-1.106+i*.073+.050*x, 2.382+.084*y, 9.661) for x, y in path]
             for a, b in zip(pts, pts[1:]):
-                part.beam('e3_skirt_white', a, b, .006, .006)
+                d = Vector(b)-Vector(a)
+                off = Vector((d.y, -d.x, 0.)).normalized()*.0035
+                sheet(part, [Vector(a)-off, Vector(b)-off, Vector(b)+off, Vector(a)+off],
+                      'e3_skirt_white')
 
 
 def desk(part):
@@ -370,7 +374,10 @@ def desk(part):
     # there is no fictitious luminous instrument panel facing out.
     def box(mat, x0, x1, y0, y1, z0, z1, bevel=0):
         part.box('e3_'+mat, x0, x1, y0, y1, z0, z1, bevel, 1)
-    box('frame', -1.47, 1.47, 1.22, 3.28, 7.124, 7.187)
+    # Follow the tumblehome below the line colour. A full-width lower
+    # partition would emerge through the stripe behind the crew door.
+    box('frame', -1.47, 1.47, 1.68, 3.28, 7.124, 7.187)
+    box('frame', -1.401, 1.401, 1.22, 1.68, 7.124, 7.187)
     box('desk', -.433, .433, 1.30, 3.098, 7.185, 7.227, .014)
     for x in (-.923, 0., .923):
         box('sill', x-.352, x+.352, 2.005, 2.897, 7.213, 7.238, .011)
@@ -406,8 +413,8 @@ def wipers(part):
             x, y = (aa+(bb-aa)*k for aa, bb in zip(a, b))
             return Vector(point(x, y, lift))
         blade_set = _Piece(angle=36)
-        blade_set.tube('e3_black', [blade(i/8, .002) for i in range(9)], .004, n=6)
-        blade_set.tube('e3_frame', [blade(i/8, .009) for i in range(9)], .0045, n=6)
+        blade_set.tube('e3_black', [blade(i/5, .002) for i in range(6)], .004, n=5)
+        blade_set.tube('e3_frame', [blade(i/5, .009) for i in range(6)], .0045, n=5)
         _emit(part, blade_set)
         for p, q in ((.07, .39), (.61, .93)):
             mid = blade((p+q)/2, .019)
