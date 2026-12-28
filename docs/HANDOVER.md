@@ -82,11 +82,12 @@ docker compose ps -a
 - **新宿**: オーナー12-28追加、v3.9.0（9da1f9f1）からastra/shinjuku、.claude/worktrees/shinjuku。frontend/tools/city-look.cjs、docs/realism/views/・docs/PROGRESS.md、検証は.devcontainer/data/review/shinjuku/。
 - **新宿の造形**: frontend/src/game/{city/{landmarks.ts,Visions.ts,entrances.ts,entranceSigns.ts},__tests__/cityLandmarks.test.ts}・frontend/tools/city/{drive,view-rays,weigh}.ts・frontend/tools/city/entrance-review.{cjs,html}・docs/SHINJUKU.md・docs/visuals/city/。追加はcity/{houses,eastStation,eastSquare,mesh,build,CityStream}.tsと__tests__/citySquares.test.ts。
 - **新宿の検査**: c0acd74fで街578件、r34・e231の2経路8走合格。50d2c904東口の刃を縦材に納めた。fascia-testで型・42試験・18視線合格、6区画衝突地形・辺・脚同一、静的三角形は中+1.40%（駅+4.59%）・最高+1.22%。実GPU未計測。
+- **配信**: tower-build.state 50d2c904、標準ビルド成功、v3.9.0とdist/{city,models}のファイル差なし。12秒ピーク2380 MiB、空き最小2069。
 - **夜景**: a2937dab/after/6視点撮影、after2.stateで1227秒ピーク3128 MiB、空き最小1699、OOM増分0。4門の文字・通行人を確認。
 - **東口・歌舞伎町**: a9e758b9〜a2937dabで駅舎、階段、門4件。557ce657で階段奥の案内4列、a7692755でさくらの柱頭電球追加（3,968三角形）。square-testで型・35試験合格。square-map.logで駅前の舗装の境11〜12m、木(-812.54,866.61)。c663cef0で舗装・カメラ変更、塔と合わせて42試験合格。
 - **通りの奥**: 2f93b4d1実装、tower2-testで照明336本合格。tower-map.log -6/4、4,045㎡のb.height=65m、屋根37面最高130m。正面上部はy=130m、(-713.84,560.09)→(-725.26,556.65)。city/{houses,cladding,cinema}.ts・__tests__/cityLandmarks.test.ts。central.jpgの昼57帯・toho_Nacasa_7909.jpgの夜56本、下端の一致RMS0.803px。
 - **比較**: 3efe773a〜2f93b4d1で撮影位置・時計・歩行者等の照合、18視点×2、36組模擬合格・不一致14件検出。
-- **次の一手**: 50d2c904で標準ビルド（tower-build）、配信する街・モデルの差分確認。駅舎・映画館などで夜の6視点を再撮影する。
+- **次の一手**: after3で駅舎・地下道・中央通り・塔・映画館・さくらの夜（1280×720中）。夜景確認後に東武7編成の旧版を同じJSで比較。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
