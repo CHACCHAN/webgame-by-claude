@@ -268,9 +268,13 @@ function exam(car, type, variant, rear, data) {
   }
   group('run','led',a=>type==='kinkou'? a.y<2.45 : a.x<-.56);
   group('dest','led',a=>a.x>-.54 && a.y>3.);
-  // Only the card uses the atlas inside the opening below the tint.
+  // Only the set numbers use the atlas below the sunband. The Sobu
+  // and Joban cabs also have a white number along the bottom edge.
   const [left,, lo, hi] = data.lights[type][0];
-  group('tag','face',a=>a.x<-.67 && a.x>left+.004 && a.y>lo+.004 && a.y<hi-.10);
+  const dual = variant==='sobu' || variant==='joban';
+  const card = a => a.x<-.67 && a.x>left+.004 && a.y>lo+.004 && a.y<hi-.10;
+  group('tag','face',a=>card(a) && (!dual || a.y>2.7));
+  if (dual) group('lowerTag','face',a=>card(a) && a.y<2.7);
   if (type==='tozai') {
     find('door','black',-.549,1.177);
     find('doorbar','frame',-.554,3.103);
@@ -371,8 +375,8 @@ async function compare(a,b,out,filter) {
       // The other rooftop, bogie and underfloor parts retain their own vertices.
       const delta = Math.max(match(prev.equipment,car.equipment), match(car.equipment,prev.equipment));
       console.log('equipment mm',round(delta*1000));
-      // The cab moulding ahead of CAB_JOIN was intentionally reshaped.
-      const joint = i===1 ? Infinity : type==='209' ? 9.47 : 9.30;
+      // Check through the old cab joint. The 209 joint now extends a further 130 mm.
+      const joint = i===1 ? Infinity : type==='209' ? 9.34 : 9.30;
       const skin = Math.max(roofDistance(prev,car,joint),roofDistance(car,prev,joint));
       console.log('roof mm',round(skin*1000));
       assert(car.slots<=30);

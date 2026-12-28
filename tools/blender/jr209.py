@@ -97,7 +97,9 @@ def build_car(m, boxes, name, kind, z_offset, flip):
 
     gear = K.Part(f'{name}_gear')
     n = tris(gear)
-    RF.roof_set(gear, cab, VARIANT, BD.END, BD.CAB_JOIN, PANTOGRAPH, flip)
+    # Roof panel datum retained from the roof photo fit. The visible
+    # cab door now ends at 9.45 m, a different station on the side.
+    RF.roof_set(gear, cab, VARIANT, BD.END, 9.34, PANTOGRAPH, flip)
     count['roof'] = tris(gear) - n
     n = tris(gear)
     if cab:

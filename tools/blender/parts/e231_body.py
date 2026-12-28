@@ -744,6 +744,9 @@ def paint_face(body, plate_img=None, w=2048, h=1600):
     jr_cab.mask(cv, X, V, aa, 'low')
     jr_cab.visor(cv)
     jr_cab.plate(cv, plate_img, BD._sample)
+    if LIVERY['signs'] in ('sobu', 'joban'):
+        letters = 'B11' if LIVERY['signs'] == 'sobu' else '111'
+        jr_cab.stencil(cv, jr_cab.LOWER, letters, (.045, .058, .057), (.93, .95, .92))
     # the lamp panel: black, rounded, slightly glossy, the two lamp units at its ends
     lw, ly0, ly1, lr = LAMP_PANEL
     sd = SRR(X, V, 0.0, (ly0 + ly1) / 2, 2 * lw, ly1 - ly0, lr)

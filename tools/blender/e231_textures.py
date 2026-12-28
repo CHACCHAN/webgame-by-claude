@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Signage textures for the E231-0 Blender model, two variants (e231.py --variant):
+"""Signage textures for the E231-0 Blender model, four variants (e231.py --variant):
   musashino  Musashino Line (MU sets): run 1304E, set plate "MU 2" white on red (photos p02, p03, p12, p17)
-  joban      Jōban rapid / Narita Line: run 1050H, 常磐線 / Joban Line, set plate 111 white on blue
+  joban      Jōban rapid / Narita Line: run 1050H, 常磐線 / Joban Line, dark 111 on the pale upper card, white 111 at the sill
   tozai      E231-800, Tōzai Line through service: run 03K, 地下鉄東西線直通 / Tozai Line, set K5
-  sobu       Chūō-Sōbu local (B sets, as built): run 1129B, set plate "B 11" dark on yellow (Commons "Kuha E230-11
+  sobu       Chūō-Sōbu local (B sets, as built): run 1129B, dark 11 on yellow above the white B11 (Commons "Kuha E230-11
              Mitaka Rolling Stock Center 20211101.jpg", Rsa, CC BY-SA 3.0)
 The displays show the line name (owner's call): 武蔵野線 / Musashino Line, 総武線各駅停車 / Chuo-Sobu Line.
 
-Host python3 + PIL only (no numpy). Deterministic: no random numbers, same bytes every run.
-    python3 frontend/tools/blender/e231_textures.py [outdir]
-Default output: frontend/tools/blender/textures/e231/ (Musashino) and textures/e231/sobu/ (Chūō-Sōbu).
+models container, python3 + PIL only (no numpy). Deterministic: no random numbers, same bytes every run.
+    python3 tools/blender/e231_textures.py [outdir]
+Default output: tools/blender/textures/e231/ and its line subdirectories.
 
   led_runno.png / _off   0.42 x 0.17 m   56 x 24 dots   3-colour LED: run number in orange
   led_dest.png  / _off   0.78 x 0.20 m  128 x 32 dots   3-colour LED: line name (orange) + English (green)
@@ -51,12 +51,12 @@ VARIANTS = {
                       plate=('MU', '2', (196, 30, 40), (250, 250, 250)),
                       numbers={'car0': 'クハE231-22', 'car1': '◆モハE231-85', 'car2': 'クハE230-22'}, sub=''),
     'sobu': dict(run='1129B', line='総武線各駅停車', line_en='Chuo-Sobu Line', side_colour=YELLOW,
-                 plate=('B', '11', (255, 212, 0), (30, 30, 30)),
+                 plate=('', '11', (255, 212, 0), (30, 30, 30)),
                  numbers={'car0': 'クハE231-11', 'car1': 'モハE231-21', 'car2': 'クハE230-11'}, sub='sobu'),
     # Jōban rapid / Narita Line (Matsudo, basic sets 101-): run numbers end in H ("JRE Series-E231-0 111.jpg");
-    # the set number plate is a small white number on blue; car numbers our own pick
+    # j05 and j06 in fitdata/jr-face show the two numbers in opposite colours. Car numbers our own pick.
     'joban': dict(run='1050H', line='常磐線', line_en='Joban Line', side_colour=(40, 215, 175),
-                  plate=('', '111', (30, 70, 160), (250, 250, 250)),
+                  plate=('', '111', (224, 237, 248), (18, 23, 31)),
                   numbers={'car0': 'クハE231-71', 'car1': 'モハE231-131', 'car2': 'クハE230-71'}, sub='joban'),
     # E231-800 (Tōzai Line through service, K sets): the line-name display shows 地下鉄東西線直通 front and side;
     # the front run-number box shows the Tōzai Line's duty number (03K); sizes measured on Commons
@@ -161,7 +161,10 @@ def set_plate(v):
     f_small = ImageFont.truetype(FONT_BOLD, 30 * S, index=0)
     f_big = ImageFont.truetype(FONT_MED, 92 * S, index=0)
     d.text((22 * S, 108 * S), letters, font=f_small, fill=fg, anchor='ls')
-    d.text((160 * S, 108 * S), num, font=f_big, fill=fg, anchor='ms')
+    if letters:
+        d.text((160 * S, 108 * S), num, font=f_big, fill=fg, anchor='ms')
+    else:
+        d.text((w // 2, 98 * S), num, font=f_big, fill=fg, anchor='ms')
     return im.resize((260, 120), Image.LANCZOS)
 
 

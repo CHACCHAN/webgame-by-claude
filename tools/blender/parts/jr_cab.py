@@ -172,6 +172,7 @@ def mask(cv, x, y, aa, shape):
 # plate atlas. This is artwork from our existing sign generator.
 CARD = (-.22, .22, 2.61, 2.81)
 TINT = (-.22, .22, 2.46, 2.55)
+LOWER = (.30, .74, 2.61, 2.81)
 
 
 def visor(cv):
@@ -186,7 +187,13 @@ def visor(cv):
 def number(cv, short):
     """Hand-constructed stencil on the cab side of the windscreen.
     The C619 and 52 cards refer to our survey views of the two 209s."""
+    bg, fg = ((.038, .31, .25), (.87, .95, .90)) if short else ((.79, .86, .76), (.042, .068, .048))
+    stencil(cv, CARD, '52' if short else 'C619', bg, fg)
+
+
+def stencil(cv, area, letters, bg, fg):
     pattern = {
+        'B': ('1110', '1001', '1001', '1110', '1001', '1001', '1110'),
         'C': ('0111', '1000', '1000', '1000', '1000', '1000', '0111'),
         '6': ('0111', '1000', '1000', '1110', '1001', '1001', '0110'),
         '1': ('0010', '0110', '1010', '0010', '0010', '0010', '0111'),
@@ -194,15 +201,13 @@ def number(cv, short):
         '5': ('1111', '1000', '1000', '1110', '0001', '0001', '1110'),
         '2': ('0110', '1001', '0001', '0010', '0100', '1000', '1111'),
     }
-    bg, fg = ((.038, .31, .25), (.87, .95, .90)) if short else ((.79, .86, .76), (.042, .068, .048))
     u, v = cv.U[0], cv.V[:, 0]
-    x0, x1, y0, y1 = CARD
+    x0, x1, y0, y1 = area
     x = np.where((u >= x0-.012) & (u < x1+.012))[0]
     y = np.where((v >= y0-.012) & (v < y1+.012))[0]
     rect = np.s_[y[0]:y[-1]+1, x[0]:x[-1]+1]
     cv.rough[rect], cv.metal[rect] = .39, 0.
-    letters = '52' if short else 'C619'
-    u = (u[x]/.021+len(letters)*2.5-.5).astype(np.float32)
+    u = ((u[x]-(x0+x1)/2)/.021+len(letters)*2.5-.5).astype(np.float32)
     v = ((y1-v[y])/.022-1.05).astype(np.float32)
     strokes = np.zeros((len(y), len(x)), dtype=bool)
     for i, letter in enumerate(letters):
@@ -439,6 +444,9 @@ class Cab:
         x, y, w, h = tag
         self.panel('black', in_box(x, y, w+.012, h+.016), -.056)
         self.insert(in_box(*tag), CARD, -.053)
+        if self.livery in ('sobu', 'joban'):
+            # j04 to j06 have white letters on the bottom left too.
+            self.insert(in_box(-1.119, 2.289, .210, .085), LOWER, -.024)
         if shape == 'tozai':
             x0, x1 = LIGHTS[shape][0][:2]
             box('cab_panel', x0-.006, x1+.015, 2.86, 3.037, 9.424, 9.435)

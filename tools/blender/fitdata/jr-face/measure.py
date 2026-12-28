@@ -101,7 +101,7 @@ def evaluate(folder, name):
             ('trim', ('top','bottom','band','door','foot')),
             ('lights', ('tail',)),
             ('cab', ('visor','desk','run','dest')),
-            ('set plate', ('tag',)),
+            ('set plate', ('tag','lowerTag')),
             ('wipers', ('pivot','blade','arm')),
             ('skirt', ('notch','shoulder','fold','tip'))):
         sample = {n:e for n,e in details.items() if n.split('/')[1].startswith(starts)}
