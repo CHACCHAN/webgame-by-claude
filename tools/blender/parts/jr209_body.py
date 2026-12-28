@@ -22,7 +22,6 @@ import jr_pilot
 import jr_cab_side as side_trim
 import body_n1000 as BD
 import tobu30000_body as T30
-import e235_body as E235
 
 UVPart = BD.UVPart
 Canvas = T30.Canvas
@@ -98,13 +97,12 @@ SIDE_ATLAS = {}   # kind -> (v_off, v_scale) in side.png
 JR_DECAL = {}     # kind -> ((u0, u1, v0, v1), (z0, z1, y0, y1))
 
 
-def _paint_jr_mark(cv, X, Y, x0, y0, h, col, aa, rough=0.30, metal=0.05):
-    """Draw official-proportion JR mark using Claude's e235_body.jr_mark_sd (pure math SDF, no photo pixels)."""
-    gx = (X - x0) / h
-    gy = (Y - y0) / h
-    near = (gx > -0.2) & (gx < 1.85) & (gy > -0.2) & (gy < 1.2)
-    sd = np.where(near, E235.jr_mark_sd(np.where(near, gx, 0.0), np.where(near, gy, 0.0)) * h, 1.0)
-    cv.paint(cv.cover(sd, aa), col, rough, metal)
+def _paint_jr_mark(cv, X, Y, x0, y0, w, h, col, rough=0.30, metal=0.05):
+    """Use the joined Noto letters drawn for the E231, sized on the 209."""
+    path = os.path.join(os.path.dirname(SIGNS), 'e231', 'jr_mark.png')
+    image = bpy.data.images.load(path, check_existing=True)
+    sample, inside = BD._sample(image, X, Y, x0, x0+w, y0, y0+h)
+    cv.paint(sample[..., 3] * inside, col, rough, metal)
 
 
 def _roof_geometry():
@@ -483,7 +481,7 @@ def paint_side(kind, variant='boso', w=4096, h=512):
 
 
 def _jr_decal_block(cv, zc, y0, hgt):
-    """Extract the underlying stainless side patch and paint official-proportion JR mark on it (e231_body pattern)."""
+    """Use the original side proportions measured between the door and window."""
     wid = 1.62 * hgt
     z0 = zc - wid / 2
     pad = 0.03
@@ -496,7 +494,7 @@ def _jr_decal_block(cv, zc, y0, hgt):
     sub.rgb = cv.rgb[sl].copy()
     sub.rough = cv.rough[sl].copy()
     sub.metal = cv.metal[sl].copy()
-    _paint_jr_mark(sub, sub.U, sub.V, z0, y0, hgt, (0.20, 0.21, 0.23), cv.px, rough=0.40, metal=0.10)
+    _paint_jr_mark(sub, sub.U, sub.V, z0, y0, wid, hgt, (0.20, 0.21, 0.23), rough=0.40, metal=0.10)
     du, dv = us[1] - us[0], vs[1] - vs[0]
     extent = (us[cols[0]] - du / 2, us[cols[-1]] + du / 2, vs[rows[0]] - dv / 2, vs[rows[-1]] + dv / 2)
     return sub.rgb, sub.rough, sub.metal, extent
@@ -542,8 +540,9 @@ def paint_face(body, variant='boso', w=2048, h=1440):
     in_band = np.abs(X) - 1.210
     for y0, y1, col in liv['front']:
         cv.paint(cv.cover(np.maximum(np.maximum(y0 - V, V - y1), in_band), aa), col, 0.28, 0.04)
-    # Official-proportion white JR mark on right side of the colour band
-    _paint_jr_mark(cv, X, V, .846, 1.655, .127, (0.95, 0.96, 0.97), aa)
+    # j24, j25, j28, j30. Upper part of the letters sits in the yellow
+    # stripe on both liveries. Keep about 0.12 m to the end of the band.
+    _paint_jr_mark(cv, X, V, .859, 1.703, .233, .126, (0.95, 0.96, 0.97))
 
     return cv
 

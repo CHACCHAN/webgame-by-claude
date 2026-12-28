@@ -205,9 +205,8 @@ def verify(root):
             base = root.parent/'base' if folder == 'game-before' else ROOT
             shots = json.loads((root/folder/route/'shots.json').read_text())
             assert (shots['api'], shots['quality']) == (api, quality)
-            if folder != 'game-before':
-                info = shots['adapter'].lower()
-                assert info and not any(s in info for s in ('llvmpipe','swiftshader','software'))
+            info = shots['adapter'].strip().lower()
+            assert info and not any(s in info for s in ('llvmpipe','swiftshader','software'))
             assert shots.get('plan',False) == (folder in PLANS)
             assert shots['sha256'] == digest(base/f'frontend/public/models/trains/{asset}.glb')
             frames = {p['file']: p for p in shots['photos']}
