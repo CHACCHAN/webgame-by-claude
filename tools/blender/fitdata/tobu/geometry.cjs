@@ -147,7 +147,17 @@ function punchedFinish(xyz, faces, colour, fans) {
         // One lip is on the deck, one 4 mm below. Each of the 156 slots
         // has two long sides and two short ends in the sheet finish.
         if (Math.abs(Math.min(...relief)+.004)<.002 && Math.abs(Math.max(...relief))<.002) {
-          if (width < .001 && length > .04) sides++;
+          if (width < .003 && length > .04) {
+            // The 1.3 mm inset at the back of the slot can take one
+            // or two positions after quantisation. It must be inward.
+            const top = Math.abs(xx[relief.indexOf(Math.max(...relief))]);
+            const lower = Math.abs(xx[relief.indexOf(Math.min(...relief))]);
+            const pitch = .3845/23;
+            const centre = .009 + (Math.floor((top-.009)/pitch)+.5)*pitch;
+            assert(width > .001 && Math.abs(lower-centre) < Math.abs(top-centre),
+              '80000 bevel '+[z, top, lower]);
+            sides++;
+          }
           if (length < .001 && Math.abs(width-.01172)<.002) ends++;
         }
         continue;

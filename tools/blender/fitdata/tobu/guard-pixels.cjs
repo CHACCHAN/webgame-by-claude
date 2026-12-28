@@ -59,7 +59,7 @@ async function guard(path, {centre, radius}) {
         }
         if (!radius && pts.every(v => Math.abs(v.y-4.056+.261*(v.x/.865)**2)<.006)) {
           if (range('z') < .001 && range('x') < .015) label += '/end';
-          if (range('x') < .001 && range('z') > .04) label += '/side';
+          if (range('x') < .003 && range('y') > .002 && range('z') > .04) label += '/side';
         }
         tris.push({pts, label});
       }

@@ -412,6 +412,11 @@ def _punched_cover(mm, ac, metal, y, xs, z, radius, style):
             bridge(last, previous, a, bands)
             last, previous = b, bands
             xx = [side*x for x in subspan(xs if style == '30000' else [], a, b)]
+            # The 83505 plate is seen at a grazing angle. A vertical
+            # 4 mm cut darkens individual pixels along the long edge.
+            # Estimate a shallow bevel. Keep the outline at the surface
+            # and close both short ends against the same lower corners.
+            lower = [xx[0]+side*.0013, xx[-1]-side*.0013] if style == '80000' else xx
             cross = bands[0][0]
             ribbon(mm, ac, y, xx, z-cross, z+cross, 0)
             for end in (-1, 1):
@@ -420,13 +425,13 @@ def _punched_cover(mm, ac, metal, y, xs, z, radius, style):
                     next_edge = bands[i+1][0] if i+1 < len(bands) else half
                     ribbon(mm, ac, y, xx, t1, z+end*next_edge, 0)
                     # Thin exposed edges of the punched skin above the open well.
-                    for x in (xx[0], xx[-1]):
+                    for x, u in ((xx[0], lower[0]), (xx[-1], lower[-1])):
                         strip(mm, metal, [(x, y(x), t) for t in (t0, t1)],
-                              [(x, y(x)-.004, t) for t in (t0, t1)],
+                              [(u, y(u)-.004, t) for t in (t0, t1)],
                               (2*x-side*(a+b)/2, y(x), z))
                     for t in (t0, t1):
                         strip(mm, metal, [(x, y(x), t) for x in xx],
-                              [(x, y(x)-.004, t) for x in xx],
+                              [(x, y(x)-.004, t) for x in lower],
                               (0, y(0), 2*t-(t0+t1)/2))
         bridge(last, previous, radius, ())
         ribbon(mm, ac, y, [side*x for x in subspan(xs, radius, half)], z-half, z+half, 0)
