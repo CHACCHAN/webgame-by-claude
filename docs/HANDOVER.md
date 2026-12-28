@@ -67,10 +67,10 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 20:02 UTC 更新、作業中）
-- **いま／次の一手**: astra/shinjuku 68d64f7a+作業中のomeSteel.ts ほか。2列の支えと9対の鋼桁の間の筋交い、18基の桁下灯を実装、型と専用2件通過。まず中・朝夜14視点で実機を撮影し、車線の上の実際の空きと橋脚の干渉を検査。
+### Astra の欄（12-28 20:05 UTC 更新、作業中）
+- **いま／次の一手**: astra/shinjuku 68d64f7a + omeGuard.ts・omeSteel.ts 等。ビルドと実GPU(WebGPU 中 1280×720)朝夜14×2、旧 st-guardtry と新 st-guard1 の28組のカメラ・時計一致、街エラーなし。橋脚と桁下灯は写るが夜遠景の発光は弱い。次に実三角形への射線で桁下の余裕、レンズ方向、継ぎ目を検査。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
-- **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/city/{structures,omeBridge*,signs,bridges,build} の鉄道149跨道橋・街路、同テスト、frontend/tools/city*・docs。西口・南口・大型映像は分担。車両はe235-face, e233-face, tobu-face, l0-nose保留。mainは引継書のみ、未統合・未公開。
+- **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/city/{structures,ome*,signs,bridges,build} の鉄道149跨道橋・街路、同試験、frontend/{tools/city*,public/textures/city/boards*}・docs。西口・南口・大型映像は分担。車両はe235-face, e233-face, tobu-face, l0-nose保留。mainは引継書のみ、未統合・未公開。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
 - **Astra・新宿西口** 20:04 UTC astra/shinjuku-west ae39c97b｜frontend/src/game/city/{west*,build,squares,tunnels,banks}、専用試験・tools/city/west*、docs/{realism,visuals/city,PROGRESS}。既存坑道の最寄り覆いの外縁34.37mを確認し、8面の雨覆いを採用。仮設鋼材・天井裏と構内灯、2階相当の視点を追加。次は型・ビルドと新版18視点×昼夜＋雨9枚。 保留JR顔09a49f22、46件・型・ビルド済、新75枚・実機は次、照明案はjr-face/README。
 - **Astra・新宿映像** 20:04 UTC astra/shinjuku-signs (491a1d0eから) 東口と西武新宿駅前の大型画面。frontend/src/game/city/{landmarks,Visions,visionScreen*}・試験(cityLandmarks/Planes/VisionScreens)・撮影ツール・docs/{realism,visuals/city,PROGRESS}。5b7dd57f。帯枠34mm修正、型・15件・build通過。中・最高各3街区で地面と衝突値一致。次 WebGPU中の17視点×2時刻、cityPlanes重複検査。 保留 astra/tobu-early-face 078efe3a（実機810枚、46件、GPU4回、tobu-early-face/.devcontainer/data/review/review.html）。Opusへ灯具変更案は同枝PROGRESS末尾。台車・屋根高・側灯は未着手。
