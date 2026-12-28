@@ -3,7 +3,7 @@
 // of the *opening in the ceiling* lies well inside it. See docs/realism/west-rotary.md.
 import { KIND, PROP, TILE, type Border, type Prop } from './format';
 import { RAISE } from './ground';
-import { paint, STUFF, type Solids, type V3, type Paint } from './mesh';
+import { paint, small, STUFF, type Buffers, type Solids, type V3, type Paint } from './mesh';
 import { MARK, type Layer } from './paving';
 import { CLEAR, lining, type Front } from './tunnels';
 
@@ -53,35 +53,47 @@ function rim(borders: readonly Border[], x: number, z: number) {
 // underside curve into the sky. The cap, drip groove and soffit share vertices
 // at every section. Angles on the map increase clockwise.
 const CX = -1034, CZ = 972, RX = 21, RZ = 14.25, CEILING = 37.94;
-type Section = { nose: V3[]; nx: number; nz: number };
+type Section = { nose: V3[]; bead: V3[]; nx: number; nz: number; shade: Paint };
 function section(p: Pick<End, 'x' | 'z' | 'high'>, X: number, Z: number): Section {
   const dx = X + p.x - CX, dz = Z + p.z - CZ, f = 1 / Math.hypot(dx / RX, dz / RZ);
   const x = CX - X + dx * f, z = CZ - Z + dz * f;
   const nx = -dx / (RX * RX), nz = -dz / (RZ * RZ), n = Math.hypot(nx, nz);
   const at = (t: number, y: number): V3 => [mix(x, p.x, t), y, mix(z, p.z, t)];
   const h = 1 / Math.hypot(x - p.x, z - p.z);
-  return { nx: nx / n, nz: nz / n, nose: [
+  const reach = Math.min(0.77, 1.45 * h), gap = 0.047 * h;
+  const bead = [at(reach + gap, CEILING + 0.01), at(reach + gap, CEILING - 0.06),
+    at(reach, CEILING - 0.06), at(reach, CEILING + 0.01)];
+  const shade = lining(0.16 + 0.27 * Math.min(1, h * 5), 5.55, true);
+  return { nx: nx / n, nz: nz / n, bead, shade, nose: [
     at(1 + 0.05 * h, CEILING), at(0.14 * h, CEILING), at(0.024 * h, CEILING + 0.04), at(0, CEILING + 0.12),
     at(0, 38.21), at(0.024 * h, 38.25), at(0, 38.28), at(0, 39.33), at(0.21 * h, 39.33), at(0.21 * h, 38.83),
     at(1, p.high - 0.08),
   ] };
 }
-const SKIN = [lining(0.27, 5.55, true), CAST, CONCRETE, CAST, JOINT, CAST, CONCRETE, IVORY, CAST, LID];
+const SKIN = [lining(0.74, 5.55, true), CAST, CONCRETE, CAST, JOINT, CAST, CONCRETE, IVORY, CAST, LID];
+const SLABS = ['#87847b', '#928f87', '#8c8a81', '#888780'].map((colour) => paint(colour, STUFF.worn));
 function roof(s: Solids, a: End, b: End, x: number, z: number) {
-  const n = Math.ceil((b.angle - a.angle) * 13);
+  const n = Math.ceil((b.angle - a.angle) * 15);
+  const plate = SLABS[Math.abs(Math.round(a.x * 113 + a.z * 17)) % SLABS.length];
   let prev = section(a, x, z);
   for (let i = 1; i <= n; i++) {
     const next = section(i === n ? b : point(a, b, i / n), x, z);
     for (let j = 0; j < SKIN.length; j++) {
-      const colour = SKIN[j];
-      if (j !== 6) s.quad(prev.nose[j], next.nose[j], next.nose[j + 1], prev.nose[j + 1], colour);
+      const colour = j === 9 ? plate : SKIN[j];
+      if (j !== 0 && j !== 6) s.quad(prev.nose[j], next.nose[j], next.nose[j + 1], prev.nose[j + 1], colour);
       else {
-        // Continuous inward normals around the lip, with sharp arrises above and below.
-        const at = (p: Section, k: number) => s.vertex(...p.nose[k], p.nx, 0, p.nz, colour);
+        // Continuous inward normals around the lip. Along the soffit, more
+        // daylight reaches the cantilever at the opening than at the wall.
+        const at = (p: Section, k: number) => j === 6 ? s.vertex(...p.nose[k], p.nx, 0, p.nz, colour)
+          : s.vertex(...p.nose[k], 0, -1, 0, k ? colour : p.shade);
         const u = at(prev, j), v = at(next, j), w = at(next, j + 1), t = at(prev, j + 1);
         s.index.push3(u, v, w), s.index.push3(u, w, t);
       }
     }
+    // A shallow return and a drip just inboard of the ring joint.
+    s.quad(prev.bead[0], next.bead[0], next.bead[1], prev.bead[1], EDGE);
+    s.quad(prev.bead[1], next.bead[1], next.bead[2], prev.bead[2], DARK);
+    s.quad(prev.bead[2], next.bead[2], next.bead[3], prev.bead[3], CAST);
     prev = next;
   }
 }
@@ -100,6 +112,9 @@ function rail({ solids: s, low }: Out, a: End, b: End, X: number, Z: number) {
   wall(0.1, 0.1, -0.15, 0.23, EDGE);
   wall(-0.035, -0.035, FENCE, 0.23, NET);
   wall(0.025, 0.025, 0.23, FENCE, NET);
+  // White guard strip on the road side of the mesh, with a folded edge.
+  wall(-0.104, -0.104, 0.55, 0.375, IVORY);
+  wall(-0.104, -0.027, 0.55, 0.55, STEEL);
   wall(-0.055, -0.055, FENCE, FENCE - 0.055, DARK);
   wall(-0.055, 0.05, FENCE, FENCE, STEEL);
   wall(0.05, 0.05, FENCE - 0.055, FENCE, EDGE);
@@ -134,6 +149,12 @@ function bays(o: Out, a: End, b: End, side: boolean) {
   face(0, d, foot + 0.41, foot + 0.57, 0.083, side ? EDGE : GREEN);
   face(0, d, eave - 0.08, eave + 0.08, 0.085, STEEL);
   face(0, d, eave + 0.4, CEILING, 0.11, side ? CAST : SOFFIT);
+  // Long runs of steel shutters meet under a reinforced edge.
+  face(0, d, eave + 0.37, eave + 0.43, 0.133, EDGE);
+  if (station) {
+    face(0, d, foot + 0.59, eave - 0.16, 0.096, GREEN);
+    for (const y of [foot + 0.62, foot + 1.47, eave - 0.29]) face(0, d, y, y + 0.12, 0.179, STEEL);
+  }
   if (d > 1) {
     // Columns and the beams over the gaps, turned with the shell at each bay.
     const n = Math.ceil(d / 5.2);
@@ -152,10 +173,12 @@ function bays(o: Out, a: End, b: End, side: boolean) {
           const edge = (k: number): V3 => [x + 0.255 * Math.cos(k * 2 * Math.PI / sides), y, z + 0.255 * Math.sin(k * 2 * Math.PI / sides)];
           for (let k = 0; k < sides; k++) o.low.tri([x, y, z], edge(k), edge(k + 1), TUBE);
           const half = (d / n) * 0.5 - 0.23;
+          const h = foot + 0.59, t = eave - 0.16;
+          o.low.quad(at(u - half, h, 0.186), at(u + half, h, 0.186), at(u + half, t, 0.186), at(u - half, t, 0.186), NET);
           for (const k of [-1, 1]) {
             const h = k > 0 ? foot + 0.59 : eave - 0.16, top = k > 0 ? eave - 0.16 : foot + 0.59;
-            const f = 0.135 + k * 0.016;
-            o.low.quad(at(u - half, h, f), at(u + half, top, f), at(u + half, top + 0.075, f), at(u - half, h + 0.075, f), GREEN);
+            const f = 0.21 + k * 0.012;
+            o.low.quad(at(u - half, h, f), at(u + half, top, f), at(u + half, top + 0.075, f), at(u - half, h + 0.075, f), STEEL);
           }
         }
       }
@@ -177,7 +200,7 @@ function collars({ low }: Out, props: readonly Prop[], X: number, Z: number) {
 }
 
 // A portal has its own bearing. All offsets are from its centre in the
-// packed survey, looking OUT of the tunnel. Preserve its full clear section.
+// packed survey; positive f points out of the tunnel. Preserve its full clear section.
 function mouth({ solids: s, low }: Out, { x, y, z, dx, dz, open }: Front) {
   const { from, to } = open[0], width = to - from, mid = (from + to) / 2, head = y + CLEAR;
   const at = (u: number, h: number, f: number): V3 => [x - dz * u - dx * f, h, z + dx * u - dz * f];
@@ -235,30 +258,30 @@ export function addWestRotary(o: Out, [x, z]: [number, number], borders: readonl
   }
 }
 
-
-
-// The two open steel girders across the southern part of the work site.
+// The two open steel girders across the southern chord of the work site.
 // They stop on the slab inside the fence at both ends. The joists have no
 // road on them, so there is neither a new floor nor an extra rain mask.
 function staging({ solids: steel, low }: Out, x: number, z: number) {
-  const dx = 41.3, dz = 9.1, span = Math.hypot(dx, dz), tx = dx / span, tz = dz / span;
-  const at = (u: number, h: number, v: number): V3 => [-1058 - x + tx * u - tz * v, h, 976 - z + tz * u + tx * v];
+  const dx = 45.1, dz = 13.4, span = Math.hypot(dx, dz), tx = dx / span, tz = dz / span;
+  const at = (u: number, h: number, v: number): V3 => [-1057.5 - x + tx * u - tz * v, h, 967.8 - z + tz * u + tx * v];
   const box = (out: Solids, u: number, v: number, y: number, a: number, b: number, h: number, c: Paint, cross = false) => {
     const [X, , Z] = at(u, y, v);
     out.box(X, Z, y, y + h, a, b, cross ? -tz : tx, cross ? tx : tz, c, 63);
   };
   const primed = paint('#646a70', STUFF.worn), flange = paint('#808791', STUFF.metal);
   for (const k of [0, span]) {
-    box(steel, k, 0, 38.46, 1.35, 4.26, 1.57, CAST);
-    box(steel, k, 0, 40.03, 1.46, 4.39, 0.2, DARK);
+    box(steel, k, 0, 38.46, 1.35, 5.99, 1.57, CAST);
+    box(steel, k, 0, 40.03, 1.46, 6.12, 0.2, DARK);
   }
   for (const s of [-1, 1]) {
-    const v = 1.65 * s;
+    const v = 2.52 * s;
     box(steel, span / 2, v, 40.23, span + 1.28, 0.42, 0.10, flange);
     box(steel, span / 2, v, 40.33, span + 1.26, 0.10, 0.83, primed);
-    box(steel, span / 2, v, 41.16, span + 1.30, 0.54, 0.09, flange);
+    box(steel, span / 2, v, 41.16, span + 1.30, 0.57, 0.09, flange);
     const u = v + s * 0.18;
     box(low, span / 2, u, 42.26, span + 1.1, 0.045, 0.044, STEEL);
+    // Cable along the top of the temporary fence.
+    box(low, span / 2, u, 42.59, span, 0.023, 0.016, DARK);
     for (const direction of [-1, 1]) {
       const h = direction > 0 ? 0 : span, w = u + direction * 0.009;
       low.quad(at(h, 41.25, w), at(span - h, 41.25, w), at(span - h, 42.26, w), at(h, 42.26, w), NET);
@@ -266,8 +289,9 @@ function staging({ solids: steel, low }: Out, x: number, z: number) {
     for (let j = 0; j <= 14; j++) {
       const k = (span * j) / 14;
       box(low, k, u, 41.25, 0.052, 0.059, 1.01, STEEL);
-      box(low, k, v + s * 0.12, 40.33, 0.043, 0.14, 0.83, flange);
-      if (s > 0) box(steel, k, 0, 40.65, 3.24, 0.16, 0.35, primed, true);
+      if (j % 7 === 0) box(low, k, u, 42.304, 0.035, 0.028, 0.288, STEEL);
+      box(low, k, v + s * 0.117, 40.33, 0.049, 0.134, 0.83, flange);
+      if (s > 0) box(steel, k, 0, 40.65, 4.98, 0.26, 0.41, primed, true);
     }
   }
 }
@@ -280,13 +304,78 @@ function canopy(roofs: number[], x: number, z: number) {
     const a = (i % 8) * Math.PI / 4, u = Math.cos(a), v = Math.sin(a);
     return {
       inner: [CX + RX * u - x, CZ + RZ * v - z],
-      outer: [CX + Math.max(-30, Math.min(30, 43 * u)) - x, CZ + (i % 4 ? Math.sign(v) * 38 : 0) - z],
+      outer: [CX + Math.max(-28.3, Math.min(28.3, 41 * u)) - x, CZ + (i % 4 ? Math.sign(v) * 38 : 0) - z],
     };
   };
   for (let i = 0; i < 8; i++) {
     const a = sector(i), b = sector(i + 1), mid = (a.outer[0] + b.outer[0] + b.inner[0] + a.inner[0]) / 4;
     if (mid >= 0 && mid < TILE) roofs.push(...a.outer, ...b.outer, ...b.inner, ...a.inner, CEILING);
   }
+}
+
+// The fourth component of the surface carries daylight and wetness. Sun and
+// rain fall through the aperture. The first four metres under the edge dry
+// gradually. Some triangles span 20 m across the boundary. Bisect their
+// edges in drawIndex only (as at the east stairwell, physics keeps index).
+export function westShelter(ground: Buffers, [x, z]: [number, number]) {
+  if (z !== 896 || (x !== -1152 && x !== -1024)) return;
+  const { attributes } = ground, index = ground.drawIndex ?? ground.index;
+  const p = attributes.position.array, area = attributes.area.array;
+  const first = p.length / 3, fields = Object.values(attributes), extra = fields.map(() => [] as number[]);
+  const dry = (u: number, v: number) => Math.round(192 * Math.min(1, Math.max(0, (Math.hypot((u + x - CX) / RX, (v + z - CZ) / RZ) - 1.02) * 4)));
+  type Point = { id: number; u: number; v: number; d: number };
+  const points = new Map<number, Point>(), cuts = new Map<number, Point>(), visible: number[] = [];
+  for (let i = 0; i < first; i++) {
+    // Lined tunnels have their own daylight. The upper streets are at 38 m.
+    if (p[3 * i + 1] < 31.9 || p[3 * i + 1] > 33.1 || area[4 * i + 3]) continue;
+    const u = p[3 * i], v = p[3 * i + 2];
+    if (x + u < -1062 || x + u > -1005 || z + v < 936 || z + v > 1004) continue;
+    const d = dry(u, v);
+    area[4 * i + 3] = d;
+    points.set(i, { id: i, u, v, d });
+  }
+  const cut = (a: Point, b: Point) => {
+    const key = Math.min(a.id, b.id) * 0x100000 + Math.max(a.id, b.id);
+    const known = cuts.get(key);
+    if (known) return known;
+    const u = (a.u + b.u) / 2, v = (a.v + b.v) / 2, d = dry(u, v);
+    const mid = { id: first + cuts.size, u, v, d };
+    fields.forEach(({ size, array }, k) => {
+      const channel = (i: number, j: number) => i < first ? array[i * size + j] : extra[k][(i - first) * size + j];
+      for (let j = 0; j < size; j++) extra[k].push(array === area && j === 3 ? d : (channel(a.id, j) + channel(b.id, j)) * 0.5);
+    });
+    cuts.set(key, mid);
+    return mid;
+  };
+  const span = (a: Point, b: Point) => (a.u - b.u) ** 2 + (a.v - b.v) ** 2;
+  const error = (a: Point, b: Point) => Math.abs(dry((a.u + b.u) / 2, (a.v + b.v) / 2) - (a.d + b.d) / 2);
+  function draw(a: Point, b: Point, c: Point) {
+    const ab = span(a, b), bc = span(b, c), ca = span(c, a);
+    if (Math.max(ab, bc, ca) < 2.7 ** 2 || Math.max(error(a, b), error(b, c), error(c, a)) <= 18) {
+      visible.push(a.id, b.id, c.id);
+      return;
+    }
+    // Always split the longest edge, even where the gradient is radial.
+    if (bc > ab && bc >= ca) [a, b, c] = [b, c, a];
+    else if (ca > ab) [a, b, c] = [c, a, b];
+    const mid = cut(a, b);
+    draw(a, mid, c);
+    draw(mid, b, c);
+  }
+  for (let k = 0; k < index.length; k += 3) {
+    const a = points.get(index[k]), b = points.get(index[k + 1]), c = points.get(index[k + 2]);
+    if (a && b && c) draw(a, b, c);
+    else visible.push(index[k], index[k + 1], index[k + 2]);
+  }
+  if (!cuts.size) return;
+  fields.forEach((field, k) => {
+    const data = field.array, n = data.length + extra[k].length;
+    const longer = data instanceof Uint8Array ? new Uint8Array(n) : new Float32Array(n);
+    longer.set(data);
+    longer.set(extra[k], data.length);
+    field.array = longer;
+  });
+  ground.drawIndex = small(Uint32Array.from(visible), first + cuts.size);
 }
 
 // B1 after the 2025 shortening. Draw on the existing asphalt only.
