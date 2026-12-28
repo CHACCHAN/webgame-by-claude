@@ -26,6 +26,54 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2
 "$PY" tools/blender/fitdata/keikyu/sides.py
 ```
 
+### 造形、ゲーム、実写を同じ画角で比較する
+
+`models` の `frontend` で上と同じ D・Q・R を用いる。実写は `$R/ref` のみ。
+前後を同じ `render.py` に渡す。撮影の途中から再開するときは必要な視点だけを `shots` に入れる。
+
+```bash
+shots=k00,k01,k03,k04,k05,k06,k07,k08,k09,k11,k12,k13,k14,k15,sk00,sk04,sk05,sk07,sk12,head,front34,screen,driver,pilot,cover,number,under,tail,lamp,step,windows,crew,gap,jumper,roof,flank,rear,c1017a,c1018a,c1401a,c1401b,c1404a,c1404b,battery,bracket,c1023a,c1024a,cu,equipment,guide,motor,pan,power,radio,springs,vent,wire,bg00,bg01,bg02,bg03
+for pass in before after; do
+  src=../tools/blender
+  if [ "$pass" = before ]; then src="$D/base/tools/blender"; fi
+  "$BLENDER" -t 4 -b --factory-startup --python-exit-code 1 -P "$Q/render.py" -- \
+    --samples 16 --size 1440x810 --dir "$R/$pass/k" --src "$src" --shots "$shots"
+done
+```
+
+`gpu` ではビルド済みの旧版・改修案をそれぞれ別のプレビューにする。
+`API_PROXY=http://127.0.0.1:9` を設定し、`bun run preview --host 127.0.0.1 --port <ポート> --strictPort`。
+ポート4173では `$D/base/frontend`、4182では作業ツリーの `frontend` を使う。
+次の撮影はすべて作業ツリーの `frontend` から。両プレビューを同時に立てる必要はない。
+
+```bash
+export URL=http://127.0.0.1:4173/ QUALITY=medium QUERY="" K_LIGHTS=""
+node "$Q/game.cjs" "$R/game-before" "$D/base/frontend/public/models/trains"
+export URL=http://127.0.0.1:4182/
+node "$Q/game.cjs" "$R/game-after"
+QUERY="?webgl=1" node "$Q/game.cjs" "$R/webgl2"
+QUALITY=ultra node "$Q/game.cjs" "$R/ultra"
+for mode in current proposal; do
+  K_LIGHTS="$mode" node "$Q/game.cjs" "$R/$mode"
+done
+export TRAINS=keikyu1000 W=1600 H=900
+node tools/train-poses.cjs "$R/poses-webgpu"
+QUERY="?webgl=1" node tools/train-poses.cjs "$R/poses-webgl2"
+```
+
+`K_LIGHTS=proposal` は検査中のページだけ、先頭・後尾の発光位置と窓の範囲を実車に合わせた模型の値に変える。
+通常のゲームには反映しない。`current` は同じ画角の現行設定。夜・朝の切替時に空と路面に加えて
+車両のスイッチを変え、`../train-lights.cjs` で3両の窓と前照灯、尾灯の値を読む。
+`shots.json` は描画方式、画質、配信GLB・画像のハッシュ、車体とカメラの行列、焦点、速度、時刻、灯火を記録する。
+
+最後に `models` の `frontend` で測点と画像を照合する。`review.html` と実写入りの比較用画像は手元のみ。
+リポジトリにはゲームだけの `game.jpg` を収録できる。
+
+```bash
+python3 -I "$Q/review.py" "$R"
+node "$Q/check-review.cjs" "$R"
+```
+
 - [デハ1017](https://railfile.jp/keikyu/car/2002/05/1017.html)・[サハ1018](https://railfile.jp/keikyu/car/2002/05/1018.html)、
   [デハ1401](https://railfile.jp/keikyu/car/2017/11/1401.html)・[1404](https://railfile.jp/keikyu/car/2017/11/1404.html)の海側と後2両の山側。
   [更新後の1001](https://railfile.jp/keikyu/car/2017/09/1001.html)は比較用。1200 px版の1 pxは約15 mm相当。
