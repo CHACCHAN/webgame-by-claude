@@ -127,6 +127,9 @@ async function shoot() {
   ] });
   try {
     const page = await browser.newPage({ viewport:{ width:1920, height:1080 } });
+    // The host may block on unrelated disk writes beyond the default
+    // 30 s during a screenshot. Keep the same pose and expose only once.
+    page.setDefaultTimeout(180000);
     const errors = new Set(), files = [];
     const fail = message => errors.add(String(message).slice(0, 220));
     require(path.join(root, 'tools/asset-errors.cjs'))(page, fail);

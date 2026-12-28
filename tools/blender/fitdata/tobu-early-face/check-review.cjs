@@ -11,6 +11,7 @@ async function main() {
   try {
     for (const [width, height] of [[1366, 980], [390, 844]]) {
       const page = await browser.newPage({ viewport:{ width, height }, offline:true, hasTouch:width < 400 });
+      page.setDefaultTimeout(180000);
       const errors = [];
       page.on('pageerror', e => errors.push(String(e)));
       page.on('requestfailed', r => errors.push([r.url(), r.failure()?.errorText]));

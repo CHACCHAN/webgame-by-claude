@@ -2,6 +2,7 @@
 Only game.jpg, made solely from validated in-game captures, may go in the repository.
 Use models and python3 -I. The preparation of image crops is for measurement and comparison only.
 """
+import gzip
 import hashlib
 import json
 import sys
@@ -114,7 +115,11 @@ def verify(root):
     for name in ['game-after','ultra','webgl2']:
         assert downloads[name] == downloads['game-after']
     for name, files in downloads.items():
-        print(name, len(files), 'files including shared payloads,', sum(files.values()), 'bytes')
+        base = root.parent/'base' if name == 'game-before' else ROOT
+        dist = base/'frontend/dist/models/trains'
+        packed = sum(len(gzip.compress((dist/path).read_bytes(), compresslevel=5, mtime=0)) for path in files)
+        print(name, len(files), 'files including shared payloads,', sum(files.values()),
+              'bytes, estimated gzip-5 bytes', packed)
 
 
 @lru_cache(None)
