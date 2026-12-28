@@ -73,7 +73,9 @@ def verify(root):
                     assert im.size == (1920, 1080), file
                 assert len(p['camera']) == 16 and len(p['cars']) == 3
                 assert all(len(m) == 16 for m in p['cars'])
-                for key in ('phase', 'tod', 's', 'speed', 'fov', 'camera', 'cars'):
+                # Backend-dependent rounding at world coordinates near 2 km (occasionally one ULP).
+                assert max(abs(a - b) for a, b in zip(p['camera'], gold[name]['camera'])) < 1e-12, file
+                for key in ('phase', 'tod', 's', 'speed', 'fov', 'cars'):
                     assert p.get(key) == gold[name].get(key), (file, key)
             print(folder, route, shots['tris'], len(frames), 'hashes and positions matched')
 
