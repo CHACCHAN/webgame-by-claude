@@ -17,6 +17,32 @@ const { pathToFileURL } = require('node:url');
 let Vector3, Matrix3, Matrix4, Triangle, Ray;
 
 
+// train_kit._auto_uv_box uses 1.8 repeats/m. meshopt leaves its UVs
+// floating-point. Out-of-range samples are acceptable here only on a
+// repeating tiling normal map. No sign or painted atlas may wrap.
+function checkUV(prim) {
+  const uv = prim.getAttribute('TEXCOORD_0');
+  const mat = prim.getMaterial();
+  if (!uv) {
+    assert(!mat.getBaseColorTexture() && !mat.getNormalTexture(), 'missing UV on '+mat.getName());
+    return false;
+  }
+  const a = uv.getArray();
+  let tiled = false;
+  for (let i=0; i<a.length; i++) {
+    assert(Number.isFinite(a[i]), 'non-finite UV');
+    if (a[i]<0 || a[i]>1) tiled = true;
+  }
+  if (!tiled) return false;
+  for (const map of [mat.getBaseColorTexture(), mat.getMetallicRoughnessTexture(),
+                     mat.getEmissiveTexture(), mat.getOcclusionTexture()])
+    assert(!map, 'atlas wraps on '+mat.getName());
+  const texture = mat.getNormalTexture(), sampler = mat.getNormalTextureInfo();
+  assert(/^tr_nrm_(brushed|cast|rubber)$/.test(texture?.getName()), 'unknown tile on '+mat.getName());
+  assert(sampler.getWrapS()===10497 && sampler.getWrapT()===10497);
+  return true;
+}
+
 async function read(io, file, checkRoof = false) {
   const doc = await io.read(file);
   await doc.transform(dequantize());
@@ -29,7 +55,7 @@ async function read(io, file, checkRoof = false) {
     const equipment = new Map();
     const id = path.basename(file,'.glb');
     const roof = checkRoof && profile(id.split('-')[0], Number(tag[3]), id, true);
-    let width = 0, height = 0, tip = 0;
+    let width = 0, height = 0, tip = 0, tiled = 0;
     for (const node of parent.listChildren()) {
       const name = node.getName(), mesh = node.getMesh();
       assert(name.startsWith(tag + '_') && mesh && !shapes.has(mesh), 'unique car mesh ' + name);
@@ -40,6 +66,7 @@ async function read(io, file, checkRoof = false) {
       for (const prim of mesh.listPrimitives()) {
         const mat = prim.getMaterial().getName(), pos = prim.getAttribute('POSITION');
         const ix = prim.getIndices(), points = [];
+        if (checkUV(prim)) tiled++;
         const normals = mat.includes('_skirt') && prim.getAttribute('NORMAL');
         if (/_(?:cab_glass|cover)$/.test(mat)) {
           assert.equal(prim.getMaterial().getAlphaMode(), 'BLEND');
@@ -83,6 +110,7 @@ async function read(io, file, checkRoof = false) {
       }
       layout[name] = { parent: tag, materials: names.sort() };
     }
+    console.log('tiled UV', id, tag, checkRoof ? 'after' : 'before', tiled);
     if (roof) console.log(id,tag,'hood holes',roof.check(id));
     cars[Number(tag[3])] = { faces, slots: mats.size, equipment, width, height, tip };
   }

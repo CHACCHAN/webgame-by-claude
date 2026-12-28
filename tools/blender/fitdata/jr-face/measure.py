@@ -9,7 +9,7 @@ import sys
 
 import numpy as np
 
-from clicks import HERE, SOURCES, VIEWS, CROPS
+from clicks import HERE, SOURCES, VIEWS, CROPS, HEADS
 from survey import observations, pinhole
 
 
@@ -42,6 +42,34 @@ def stats(seq):
 
 def project(cam, pts):
     return pinhole(cam[:-1], np.asarray(pts).reshape(-1, 3), cam[-1])
+
+
+def paired_error(key, view, marks, cam, cm, factor, points):
+    """Decompose a pair of tail lights without refitting the camera.
+    A common displacement in the image affects the midpoint but cancels
+    in the separation. The headlamp comparison is a scale diagnostic
+    only, since the headlamps have already been used for calibration.
+    """
+    if 'tail1' not in marks or 'tail2' not in marks:
+        return
+    def span(pair):
+        return np.linalg.norm(pair[1]-pair[0])
+
+    names = ('tail1', 'tail2')
+    seen = np.array([marks[name] for name in names])
+    made = project(cam, [points[name] for name in names])
+    centre = (made-seen).mean(axis=0)*cm
+    dx = (made[1]-seen[1] - (made[0]-seen[0]))*cm/2
+    # For equal weighting of left and right, the mean squared point
+    # error is exactly the sum of these two squared magnitudes.
+    assert np.isclose(centre@centre + dx@dx, np.square((made-seen)*cm).sum()/2)
+    x, y, z = HEADS[view['shape']]
+    lights = project(cam, [(-x, y, z), (x, y, z)])
+    observed = np.array(view['heads'])*factor
+    width = span(made)-span(seen)
+    adjusted = span(made)*span(observed)/span(lights) - span(seen)
+    print('pair', key, 'tail midpoint %+.2f %+.2f cm' % tuple(centre),
+          'width %+.2f cm' % (width*cm), 'at headlamp scale %+.2f cm' % (adjusted*cm))
 
 
 def evaluate(folder, name):
@@ -81,6 +109,7 @@ def evaluate(folder, name):
             if '--detail' in sys.argv:
                 print(key, n, 'x %.3f y %.3f z %.3f' % tuple(v),
                       'delta cm %+.1f %+.1f' % tuple(d*cm))
+        paired_error(key, view, marks, cam, cm, factor, item['points'])
         checked = stats(list(offsets.values()))
         observations_by_photo[key] = dict(controls=rms, checks=checked, worst=max(offsets, key=offsets.get))
         print(key, car, 'reserved' if hold else 'shape', 'controls', rms,
