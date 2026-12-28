@@ -5183,3 +5183,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 ## 2026-12-28　Astra　E235　電車の検査とビルド
 
 - 専用の固定環境で `train.test.ts`、`trainDelivery.test.ts`、`TrainPath.test.ts`、`garageTrain.test.ts`、`trainInterior.test.ts` 全 46 件と `bun run build` が完了。game.cjs と check-review.cjs の構文を確認。cgroup ピーク 2,625,343,488 B、OOM 0。全ゲームと街の簡略電車は対象外。`review.py` ほか比較用ツールは実画像による確認前。
+
+## 2026-12-28　Astra　E235 配信の輪郭と実車 8 枚での照合
+
+- de70032a を meshopt 復号して抽出した三角形を、写真ごとのカメラへ投影。端の包絡線と手で読んだ 232 点の距離を顔中央の倍率で換算した RMS は肩 4.26→2.34、裾 7.28→1.58、スカート上縁 7.08→1.34 cm。最大は p19 スカートの暗い左端 7.20 cm。写真の読み取りとカメラの不確かさも含む。部品の 12–14 点は 0.88–2.23 cm。
+- Blender 新旧 41 組がそろい、写真入りの私用表（正面 8、側面 6）を確認。旧側面 6 枚の処理は端末が切れたため終了コード不明、全ファイルの復号と寸法を確認。前面の角は改良の余地あり。GPU 未確認。

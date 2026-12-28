@@ -194,7 +194,14 @@ function cab(car, electric) {
   return fixed;
 }
 
-async function compare(a, b, out) {
+function sections(car) {
+  // Only the cap and pressed skirt. The 11-car photographs and the three-car game
+  // consist do not have comparable whole-train silhouettes.
+  return Object.fromEntries(['e_face','ec_skirt'].map(m => [m, car.faces.filter(f => f.mat === m)
+    .map(({p,q,r}) => [p.toArray(),q.toArray(),r.toArray()])]));
+}
+
+async function compare(a, b, out, contours) {
   const three = path.join(path.dirname(lib.resolve('three')), 'three.module.js');
   ({ Vector3, Matrix4, Triangle, Ray } = await import(pathToFileURL(three).href));
   await MeshoptDecoder.ready;
@@ -203,6 +210,11 @@ async function compare(a, b, out) {
   for (const file of ['e235.glb', 'e235-sobu.glb', 'e235-chuosobu.glb']) {
     const before = await read(io, path.join(a, file)), after = await read(io, path.join(b, file));
     const { bytes, tris, cars, sizes } = after;
+    if (contours && file !== 'e235-chuosobu.glb') {
+      const idx = file === 'e235.glb' ? 0 : 2;
+      const shape = { before:sections(before.cars[idx]), after:sections(after.cars[idx]) };
+      fs.writeFileSync(path.join(contours, file + '.json'), JSON.stringify(shape));
+    }
     console.log(file, 'bytes', bytes, 'ratio', bytes/before.bytes, 'triangles', tris, 'ratio', tris/before.tris);
     for (const [name, previous] of Object.entries(before.layout)) {
       const actual = after.layout[name];
