@@ -7,7 +7,8 @@ pixels). Run with Blender 5.x:
       [--render <dir> [--views hero,head,...] [--samples N] [--size WxH]] [--tex <dir>]
 
 The parts live in tools/blender/parts/ (each module's docstring lists its figures and where they come from):
-  body_n1000      body shell, cab face, doors, windows, painted side / face / skirt textures, LED displays, skirt
+  body_n1000      body shell, doors and windows, painted side textures and destination displays
+  cab_n1000, shape_n1000    cab, windscreen, wiper covers, optics and skirt
   roof_n1000      air conditioners, PT7117-A pantographs and their gear, antennas, drip rails
   underfloor_n1000  traction container, SIV, CP, tanks, under frame
   bogie_th2100    TH-2100AM / AT bogies
@@ -66,11 +67,11 @@ def tris(part):
 
 def share_cab_finishes(gear):
     """The two cabs used 35 finishes each. Let the dark equipment and the
-    coupler use the same five finishes. All original material names remain
+    coupler use the same seven finishes. All original material names remain
     on the train, with the trailer's independent palette untouched.
     """
-    same = {'cp_rubber': 'bg_rubber', 'uf_dark': 'bg_rubber', 'cp_dark': 'rf_dark',
-            'uf_steel': 'bg_dark', 'uf_body': 'cp_grime'}
+    same = {'cp_rubber': 'bg_rubber', 'uf_dark': 'bg_rubber', 'cp_dark': 'bg_rubber',
+            'uf_steel': 'bg_dark', 'uf_body': 'cp_grime', 'uf_lid': 'cp_grime', 'rf_dark': 'bg_rubber'}
     names = [same.get(key, key) for key in gear.slots]
     gear.slots = list(dict.fromkeys(names))
     indices = [gear.slots.index(key) for key in names]
