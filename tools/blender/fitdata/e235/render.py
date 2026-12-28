@@ -72,6 +72,16 @@ S.scene()
 E.narrow_gauge()
 sc = bpy.context.scene
 sc.render.threads = 4
+# Cycles ignores the material backface flag that glTF/three use. Honour it for these checks.
+if (glass := bpy.data.materials.get('e_cab_glass')) and glass.use_backface_culling:
+    nt = glass.node_tree
+    alpha = nt.nodes['Principled BSDF'].inputs['Alpha']
+    mask = nt.nodes.new('ShaderNodeMath')
+    mask.operation = 'SUBTRACT'
+    mask.inputs[0].default_value = alpha.default_value
+    nt.links.new(nt.nodes.new('ShaderNodeNewGeometry').outputs['Backfacing'], mask.inputs[1])
+    mask.use_clamp = True
+    nt.links.new(mask.outputs[0], alpha)
 solved = json.loads((here / 'solved/cams.json').read_text())['cams']
 out = Path(arg('--dir'))
 out.mkdir(parents=True, exist_ok=True)

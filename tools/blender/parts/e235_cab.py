@@ -14,11 +14,11 @@ GAUGE = .012
 
 
 def materials(m):
-    glass = m.add('e_cab_glass', '#183640', roughness=.102)
-    glass.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .49
+    glass = m.add('e_cab_glass', '#253539', roughness=.105)
+    glass.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .32
     glass.surface_render_method = 'BLENDED'
     glass.use_backface_culling = True
-    m.add('e_console', '#455860', metallic=.12, roughness=.41)
+    m.add('e_console', '#53636b', metallic=.12, roughness=.41)
     m.add('e_reflector', '#bbcaca', metallic=.69, roughness=.17)
 
 

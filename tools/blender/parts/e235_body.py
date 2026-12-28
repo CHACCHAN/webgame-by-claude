@@ -179,11 +179,11 @@ _STEP = BD._pchip([(-.035, 0.), (-.013, .001), (0., .008), (.013, .027), (.042, 
 def face_z(x, y):
     """unrolled face. The lateral radius starts just outside the windscreen"""
     z = FACE + _ZC(y) - .013 * (x / HW) ** 2
-    if y < 1.57:
-        edge = max(0., abs(x) - (PANEL_X - GROOVE_R))
-        s = GROOVE_R - math.hypot(edge, max(0., GROOVE_Y + GROOVE_R - y))
-        if -.035 < s < .166:
-            z -= _STEP(s) * (1.0 - K.smoothstep(1.21, 1.39, abs(x)))
+    s = y - GROOVE_Y
+    if -.035 < s < .166:
+        # The upper fold runs straight. The opening dies into the rounded cheek on either side.
+        edge = 1.26 + .08*K.smoothstep(.005, .155, s)
+        z -= _STEP(s) * (1.0 - K.smoothstep(1.05, edge, abs(x)))
     return z
 
 
@@ -208,7 +208,7 @@ def cap(i, n, x, y, nx, ny):
 class Nose(BD.Nose):
     """the Keikyu module's nose (columns through a quarter-round into a height-field face) on our section"""
 
-    def __init__(self, steps=9, across=34):
+    def __init__(self, steps=9, across=42):
         self.ring = ring(FACE_BOTTOM)
         n = len(self.ring)
         self.half = (n + 1) // 2
@@ -883,12 +883,6 @@ def _face_x(nose, cv):
     return hit, X
 
 
-def _roof_y(x):
-    """the roof arc's height over |x| (the head-on outline above the shoulders)"""
-    rr, _ = _roof_geometry()
-    return ROOF - rr + np.sqrt(np.maximum(rr * rr - np.asarray(x) ** 2, 0.0))
-
-
 HEADLAMP = (0.914, 3.37, 0.135, 0.12)     # |x|, y, width, height of the lamp unit
 TAILLAMP = (0.620, 3.35, 0.10, 0.16)
 LED_FRONT = (0.015, 3.33, 1.07, 0.16)     # centre x, y, width, height
@@ -972,7 +966,7 @@ PREFIX = ''             # 'sobu_' / 'chuosobu/' for the other lines' signs (e235
 
 def set_variant(name):
     """'yamanote' (0番台, the default), 'sobu' (1000番台) or 'chuosobu' (0番台 on the Chūō-Sōbu local, the Yamanote
-    pattern in yellow): colours and signs only, the geometry stays the same"""
+    pattern in yellow): body colours and signs. e235.py selects the coupler separately"""
     global VARIANT, LINE, PREFIX
     if name not in ('yamanote', 'sobu', 'chuosobu'):
         raise ValueError(f'unknown variant {name}')
