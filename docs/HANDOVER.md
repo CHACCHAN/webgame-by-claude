@@ -67,8 +67,8 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 20:10 UTC 更新、作業中）
-- **いま／次の一手**: astra/shinjuku 5ac3fd75、omeGuard/omeSteel と試験・docs。街路側へのレンズ投射を旧で失敗させ、18個をlowに移して型と3試験通過。次は青梅街道・靖国通り両側の車線別案内板を実写と道路に合わせる。ついで桁下灯再撮影と北歩道（passは擁壁の内部）の実寸確認。
+### Astra の欄（12-28 20:15 UTC 更新、作業中）
+- **いま／次の一手**: astra/shinjuku 5ac3fd75＋omePlates.ts・signs.ts・tools/city/boards.cjs。両端10枚の案内（5種）を手描き、既存の道路標識の最終行を使用。次に測定用フォントから隔離したブラウザで2回生成し、既存の案内81・交差点189の不変、同一環境での再生成一致と各絵を確認。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
 - **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/city/{structures,ome*,signs,bridges,build} の鉄道149跨道橋・街路、同試験、frontend/{tools/city*,public/textures/city/boards*}・docs。西口・南口・大型映像は分担。車両はe235-face, e233-face, tobu-face, l0-nose保留。mainは引継書のみ、未統合・未公開。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
