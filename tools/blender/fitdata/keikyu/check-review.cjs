@@ -61,13 +61,31 @@ async function main() {
       }
       await button('実車').click();
       await ready();
+      const points=page.locator('#marks'), dots=page.locator('#overlay circle');
+      await pick.selectOption('k04');
+      await ready();
+      await points.selectOption('max');
+      assert.equal(await dots.count(),3);
+      assert.match(await page.locator('#readout').innerText(),/44 点.*排障器の外角/);
+      await page.screenshot({path:path.join(dir,'residual-'+width+'.png'),fullPage:true});
+      await pick.selectOption('c1017a');
+      await ready();
+      assert.equal(await points.isVisible(),false);
+      assert.equal(await dots.count(),0);
       await pick.selectOption('k07');
       await ready();
+      await points.selectOption('all');
+      assert.equal(await dots.count(),3*51);
+      await points.selectOption('leafFoot');
+      assert.equal(await dots.count(),3);
       await button('造形').click();
       assert.equal(await pick.inputValue(), 'photo_k07');
+      assert.equal(await points.inputValue(),'leafFoot');
+      assert.equal(await dots.count(),4);
       await ready();
       await button('実車').click();
       assert.equal(await pick.inputValue(), 'k07');
+      assert.equal(await dots.count(),3);
       await ready();
       for (const [key,value] of [['Home','0'], ['End','100']]) {
         await split.press(key);
@@ -86,6 +104,10 @@ async function main() {
       await page.mouse.move(x+77,y+48);
       await page.mouse.up();
       assert.equal(await stage.evaluate(s=>s.style.getPropertyValue('--y')), '48px');
+      assert(await stage.evaluate(s=>getComputedStyle(s.querySelector('#overlay')).transform ===
+        getComputedStyle(s.querySelector('#a')).transform));
+      await points.selectOption('off');
+      assert.equal(await dots.count(),0);
       await page.locator('#zoom').selectOption('0');
       assert.equal(await stage.evaluate(s=>s.style.getPropertyValue('--x')), '0px');
       assert.deepEqual(errors, []);

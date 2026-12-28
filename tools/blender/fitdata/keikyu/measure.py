@@ -110,7 +110,43 @@ def details(p, keys):
               'RMS', round(rms(np.linalg.norm(d, axis=1)), 2))
 
 
+# All coordinates in this report are numbers. The viewer draws the
+# measurements in a separate layer over the aligned views, at any zoom.
+LABELS = [
+    '屋根中央', '赤と黒の境', '中央の上縁', '非常扉の上端', '非常扉の白帯上端',
+    '非常扉の白帯下端', '非常扉の下端', 'ヒンジ側の白帯上端', 'ヒンジ側の下端',
+    '非常扉の窓・上', '風防の扉寄り・上', '非常扉の窓・下', '風防の扉寄り・下',
+    '運行番号の左上', '運行番号の右下', '種別の左上', '種別の右下', '路線名の左上', '路線名の右下',
+    '数字1の上', '数字1の下', '最後の0の上', '最後の0の下',
+    *[f'{label}・画面{side}' for label in ('カバー下隅', '灯枠の外側', '通過標識灯', '尾灯',
+       '連結器上の切り欠き', '切り欠きの下端', '開口上端', '開口下端', '排障器下の継ぎ目',
+       '排障器の外角', '排障器の曲げ', '締め金の上', '締め金の下', '通風部') for side in '左右'],
+    '電気連結器カバー上端', '電気連結器カバー下端']
+assert len(LABELS) == len(Q.NAMES)
+REAR = {'k04', 'k05', 'k08', 'k09', 'k12', 'k13'}
+
+
+def layer(k, pts, old):
+    c = Q.cameras[k]
+    x, y, w, h = Q.clicks.frame(k)
+
+    def local(uv):
+        return [round((v+.5-start)/size, 7) for v, start, size in zip(uv, (x, y), (w, h))]
+
+    def model(key, point):
+        cm = np.linalg.norm(Q.bias(k, key, point))
+        return local(c.project(point))+[round(float(cm), 4)]
+
+    data = []
+    for n, title in zip(Q.NAMES, LABELS):
+        if n in Q.OBS[k]:
+            data.append(dict(name=n, label=title, photo=local(Q.OBS[k][n]),
+                             new=model(n, pts[n]), old=model(n, old[n]) if n in old else None))
+    return dict(training=k in Q.TRAIN, marks=data)
+
+
 def main(file):
+    overlays = {}
     for i, data in zip((0, 2), json.loads(Path(file).read_text())):
         print('car', i)
         p = Cab(data['after']).place()
@@ -119,10 +155,15 @@ def main(file):
         for label, pts in [('before', old), ('after', p)]:
             err = [np.linalg.norm(Q.bias(k, n, pts[n])) for k in Q.CHECK for n in old if n in Q.OBS[k]]
             print('common', label, len(err), 'RMS cm', round(rms(err), 2))
+        for key in Q.POINTS:
+            if (key in REAR) == (i == 2):
+                overlays[key] = layer(key, p, old)
         if i == 0:
             details(p, Q.CHECK)
         for keys in (Q.TRAIN, Q.CHECK):
             Q.report(p, keys)
+    assert sum(len(o['marks']) for o in overlays.values()) == 731
+    Path(file).with_name('measurements.json').write_text(json.dumps(overlays, ensure_ascii=False))
 
 
 if __name__ == '__main__':

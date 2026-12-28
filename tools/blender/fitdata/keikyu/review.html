@@ -26,8 +26,11 @@
   #view {flex:1; min-width:180px}
   #count {min-width:52px; text-align:center; color:var(--muted); font-size:14px; font-variant-numeric:tabular-nums}
   #stage {margin:auto; position:relative; overflow:hidden; isolation:isolate; background:#070e15; --cut:50%}
-  #stage img {width:100%; height:100%; object-fit:fill; display:block; transform:translate(var(--x,0px),var(--y,0px)) scale(var(--mag,1)); pointer-events:none; user-select:none}
-  #left, #right, input {position:absolute; inset:0}
+  #stage img, #overlay {width:100%; height:100%; object-fit:fill; display:block; transform:translate(var(--x,0px),var(--y,0px)) scale(var(--mag,1)); pointer-events:none; user-select:none}
+  #left, #right, #overlay, input {position:absolute; inset:0}
+  #details:not([hidden]) {display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin:12px 0}
+  #readout {font-size:14px; font-variant-numeric:tabular-nums}
+  #legend {color:#ffdd8c}
   #left {clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
   #stage::after {position:absolute; top:0; bottom:0; left:var(--cut); content:""; width:2px; pointer-events:none; background:white; box-shadow:0 0 4px #172031}
   #stage span {position:absolute; background:#0d1824e8; padding:3px 9px; top:8px; border-radius:4px; font-size:13px; pointer-events:none}
@@ -80,6 +83,7 @@
   <div id="stage" role="group" aria-label="同じ範囲を左右で比較" tabindex="-1">
     <div id="right"><img id="b" alt=""></div>
     <div id="left"><img id="a" alt=""></div>
+    <svg id="overlay" aria-hidden="true"></svg>
     <span id="aName"></span><span id="bName"></span>
     <input id="split" type="range" aria-label="左右の境界" min="0" max="100" step="0.5" value="50">
   </div>
@@ -88,6 +92,11 @@
     <a id="second" target="_blank" rel="noopener"></a>
     <a id="source" target="_blank" rel="noopener" hidden></a>
   </footer>
+  <div id="details" hidden>
+    <select id="marks" aria-label="測点の表示"></select>
+    <output id="readout" aria-live="polite"></output>
+  </div>
+  <p id="legend" hidden></p>
   <p id="how"></p>
   <p id="status" role="alert"></p>
   <p>写真とのずれは、旧版から共通の175点で二乗平均平方根が5.01 cmから1.30 cm相当になりました。カメラと奥行きの推定誤差を含みます。更新前の姿を基準にしました。車号、撮影年代、点灯状態、行先は実車写真と異なります。ゲーム内の発光位置は旧設定です。新しい位置は引継書をご覧ください。写真を含むページと比較シートは手元の確認専用です。</p>
@@ -114,6 +123,59 @@
       : '境界を左右に動かして比較できます。境界を選び Home で右の画像、End で左の画像だけを表示します。';
   }
 
+  const marks = el('marks'), overlay = el('overlay');
+  const metric = n => n.toFixed(2)+' cm';
+  function measure() {
+    const before = key === 'model';
+    overlay.replaceChildren();
+    el('legend').hidden = !frame.marks;
+    if (!frame.marks) return;
+    const all = frame.marks.marks;
+    const err = all.reduce((sum,m)=>sum+m.new[2]**2,0);
+    const worst = all.reduce((a,b)=>a.new[2]>b.new[2] ? a : b);
+    const selected = all.find(m=>m.name === marks.value);
+    const list = marks.value === 'all' ? all : selected ? [selected] : marks.value === 'max' ? [worst] : [];
+    overlay.setAttribute('viewBox','0 0 '+frame.w+' '+frame.h);
+    const location = a => [frame.w*a[0], frame.h*a[1]];
+    const draw = (shape, attributes) => {
+      const e = document.createElementNS('http://www.w3.org/2000/svg',shape);
+      for (const [k,v] of Object.entries(attributes)) e.setAttribute(k,v);
+      overlay.appendChild(e);
+    };
+    const single = list.length === 1;
+    const scale = Math.min(frame.w,frame.h)/810;
+    for (const m of list) {
+      const [x,y] = location(m.photo);
+      const line = (to,tone) => {
+        const [a,b] = location(to);
+        draw('line',{x1:x,y1:y,x2:a,y2:b,stroke:'#08151c','stroke-width':4*scale});
+        draw('line',{x1:x,y1:y,x2:a,y2:b,stroke:tone,'stroke-width':2*scale});
+        draw('circle',{cx:a,cy:b,r:(single?6:3.9)*scale,fill:tone,stroke:'#091623','stroke-width':1.7*scale});
+      };
+      if (before && m.old) line(m.old,'#80bdff');
+      line(m.new,'#55f7cf');
+      draw('circle',{cx:x,cy:y,r:(single?10:6.5)*scale,fill:'none',stroke:'#091623','stroke-width':4*scale});
+      draw('circle',{cx:x,cy:y,r:(single?10:6.5)*scale,fill:'none',stroke:'#ffd35b','stroke-width':2*scale});
+    }
+    el('legend').textContent = '黄の輪が写真、緑の点が改修案'+(before?'、青の点が旧版の対応箇所です。':'です。');
+    el('legend').hidden = list.length===0;
+    const m = single ? list[0] : worst;
+    const past = before && m.old ? ' ／ 旧版 '+metric(m.old[2]) : '';
+    el('readout').textContent = (frame.marks.training?'形状の調整':'照合')+' ・ '+all.length+' 点の RMS '+metric(Math.sqrt(err/all.length))
+      +' 相当　'+(selected?'選択箇所':'最大')+'　'+m.label+' '+metric(m.new[2])+past+' 相当';
+  }
+  function setupMarks() {
+    const choice = marks.value;
+    el('details').hidden = !frame.marks;
+    if (frame.marks) {
+      marks.replaceChildren(new Option('測点を隠す','off'),new Option('全測点','all'),new Option('最大のずれ','max'),
+        ...frame.marks.marks.map(m=>new Option(m.label,m.name)));
+      if ([...marks.options].some(o=>o.value===choice)) marks.value=choice;
+    }
+    measure();
+  }
+  marks.onchange = measure;
+
   function show(reset=true) {
     const index = view.selectedIndex;
     frame = active.frames[index];
@@ -135,6 +197,7 @@
       source.textContent = '撮影　'+frame.source.author+'　'+frame.source.licence+' ↗';
     }
     if (reset) dx = dy = 0;
+    setupMarks();
     resize();
   }
 

@@ -175,6 +175,8 @@ def references(root):
 
 def pages(root, photos):
     views = {}
+    overlays = json.loads((root/'check/measurements.json').read_text())
+    assert len(overlays) == 14
 
     def group(key, label, left, right, choices, headline):
         frames = []
@@ -183,7 +185,8 @@ def pages(root, photos):
                 assert a.size == b.size, (old, new)
                 w, h = a.size
             frames.append(dict(name=name, title=title, a=old, b=new, w=w, h=h,
-                               source=photos[name] if key == 'photo' else None))
+                               source=photos[name] if key == 'photo' else None,
+                               marks=overlays.get(name.removeprefix('photo_')) if key in ('photo','model') else None))
         views[key] = dict(label=label, left=left, right=right, frames=frames, note=headline)
 
     def real(a, b):
