@@ -147,7 +147,7 @@ function lamps(front, revised) {
     }
   }
   const report = {rays,clipped,mm:+(clearance*1000).toFixed(3)};
-  if (revised && clearance <= 0) process.exitCode=1;
+  if (clearance <= 0) process.exitCode=1;
   return report;
 }
 
@@ -264,6 +264,49 @@ function sideCheck(car, driving) {
   return total;
 }
 
+// The vent counters exist in the cover itself. Do not mistake the
+// black paint or the wiper gear seen behind them for a missing hole.
+function covers(car) {
+  const plate=probe(car.faces.filter(f=>f.mat==='kb_face'),'z',1,.09,1.26,1.69,2.035);
+  let samples=0;
+  for (const [dy,expected] of [[.128,4],[.0385,7],[-.0385,7],[-.128,4]]) {
+    for (const jitter of [-.005,-.002,0,.002,.005]) {
+      let width=0;
+      const spans=[];
+      for (let x=.101617;x<1.255;x+=.000417) {
+        const {depth}=plate(x,1.873+dy+jitter);
+        if (depth<8.35) width+=.000417;
+        else if (width) {
+          spans.push(width);
+          width=0;
+        }
+        ++samples;
+      }
+      assert.equal(width,0,'unclosed vent');
+      assert.equal(spans.length,expected,'moulded 1000 '+dy+' '+spans.join(' '));
+      assert(spans.every(w=>w>.04 && w<.202),'vent width '+spans.join(' '));
+    }
+  }
+  const skirt=probe(car.faces.filter(f=>f.mat==='kb_skirt'),'z',1,-1.3,1.3,.2,.96);
+  let low=Infinity,high=0,apron=0,open=0;
+  for (let u=-.93823;u<.94;u+=.0032) {
+    const x=Math.abs(u);
+    // Up the clear, rolled lower lip below each flush hatch.
+    const y=.238;
+    const h=skirt(u,y),inside=skirt(u,y,f=>normal(f).z>0);
+    assert(h.face && inside.face && normal(h.face).z>0,'skirt winding');
+    const mm=1000*(h.depth-inside.depth);
+    low=Math.min(low,mm); high=Math.max(high,mm);
+    apron++;
+    if (x<.619) for (let v=.456;v<.941;v+=.0043) {
+      assert(!skirt(u,v).face,'blocked tight-lock aperture');
+      open++;
+    }
+  }
+  console.log('vents and skirt',{samples,apron,low,high,open});
+  assert(low>8.1 && high<9.9);
+}
+
 function frontEnd(car) {
   const test=probe(car.faces,'z',1,-1.44,1.44,.16,3.644);
   console.log('current lenses',lamps(test,false),'aligned lenses',lamps(test,true));
@@ -277,6 +320,7 @@ function frontEnd(car) {
     rays++;
   }
   console.log('front',{rays,holes});
+  covers(car);
   panes(car);
   edgeCheck(car);
   if (holes) process.exitCode=1;

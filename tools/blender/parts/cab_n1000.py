@@ -324,8 +324,8 @@ class Cab:
             return [(x, u, lift) for x, u in rect(cx, y, w+2*delta, h+2*delta, .081+delta, 6, 5)]
 
         a = [(x, u, 0.) for x, u in hole]
-        for delta, lift, mat in ((.039, .006, 'red'), (.032, .009, 'red'),
-                                 (.006, .009, 'red'), (0., .004, 'red'),
+        for delta, lift, mat in ((.039, .0042, 'red'), (.032, .006, 'red'),
+                                 (.006, .006, 'red'), (0., .0026, 'red'),
                                  (-.005, 0., 'letter'), (-.009, -.005, 'bellows')):
             b = ring(delta, lift)
             self.wrap(a, b, mat)
