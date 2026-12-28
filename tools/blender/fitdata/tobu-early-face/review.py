@@ -43,11 +43,11 @@ DETAIL = {'head': '正面', 'front34': '前方斜め', 'lower': '排障器と胴
           'wings': '排障器の翼', 'interior': '計器覆い', 'flank': '中間車', 'prow': '先頭部の傾き', 'corner': '外板の折れ筋', 'roof': '屋根と風防の接続', 'cab': '先頭車の側面',
           'hatch': '貫通扉下部', 'screen': 'ガラスと仕切り', 'blade': 'ワイパー', 'lamp': '灯具', 'crew': '乗務員室',
           'step': '敷居', 'gap': 'ほろと転落防止板', 'jumper': 'ジャンパ線', 'windows': '窓枠と桟'}
-TRACK = {'head': '前面', 'screen': '運転台', 'lamp': '前照灯', 'beam': '正面', 'coupler': '連結器',
+TRACK = {'beam': '正面', 'head': '前面', 'screen': '運転台', 'lamp': '前照灯', 'coupler': '連結器',
          'corner': '側面と正面', 'gap': '車間', 'door': '客扉', 'tail': '後尾の全景', 'rear': '後尾の連結器',
          'crew': '乗務員扉', 'slots': '排障器の抜き', 'blade': 'ワイパー', 'upper': '屋根の手前', 'chase': '追走',
          'joint': '連結面', 'gangway': '渡り線', 'accessible': '後ろ寄りの客扉', 'red': '尾灯'}
-GAME = {'garage': '車庫', **{'dawn-'+k: '朝　'+v for k, v in TRACK.items()},
+GAME = {**{'dawn-'+k: '朝　'+v for k, v in TRACK.items()}, 'garage': '車庫',
         **{'night-'+k: '夜　'+TRACK[k] for k in ('head', 'screen', 'lamp', 'tail', 'door', 'gap', 'crew', 'chase', 'red')},
         **{'motion-'+str(i): '走行　'+str(i+1)+'/9' for i in range(9)}}
 ALIGNED = {t+'-'+k: ('朝　' if t=='dawn' else '夜　')+TRACK[k]
@@ -160,6 +160,17 @@ def glow_pixels(root):
                 print('51007 lamp: no pixels reached threshold', key)
 
 
+def garage_brightness(root, route):
+    # One car has a visible full-frame difference between backends.
+    # Separate the silver car side from the unobstructed pavement.
+    images = [rgb(root/mode/route/'garage.jpg').convert('L') for mode in ('game-after', 'webgl2')]
+    delta = ImageChops.difference(*images)
+    for name, rect in [('full', (0, 0, 1920, 1080)), ('sky', (0, 0, 1920, 155)),
+                       ('body', (0, 409, 1200, 600)), ('ground', (0, 730, 1920, 1080))]:
+        means = [round(ImageStat.Stat(im.crop(rect)).mean[0], 3) for im in [*images, delta]]
+        print('garage', route, name, 'mean WebGPU, WebGL 2, absolute difference', *means)
+
+
 def compare_pixels(images):
     # Preserve all originals. Compare the whole frame after a common
     # JPEG 1/8 decode to make a large difference easy to find for review.
@@ -239,6 +250,8 @@ def verify(root):
             print(folder, route, shots['tris'], len(frames), 'hashes and positions matched')
     assert len(images) == 810
     compare_pixels(images)
+    for route in LINES:
+        garage_brightness(root, route)
     for name in ['game-after','ultra','webgl2']:
         assert downloads[name] == downloads['game-after']
     for name, files in downloads.items():

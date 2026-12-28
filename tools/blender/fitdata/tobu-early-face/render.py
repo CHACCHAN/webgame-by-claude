@@ -65,6 +65,7 @@ def lights(active):
 
 def photo(key, path, samples, width):
     x, y, w, h = clicks.frame(key)
+    low_side = series == '5' and key.startswith('s')
     key = key.lstrip('s')
     a, b, z, yaw, pitch, roll, f, (W, H) = solved[key]
     rear = key in ('b21', 'a08', 'e52', 'e42', 't25', 't33')
@@ -81,13 +82,22 @@ def photo(key, path, samples, width):
     cam.data.lens = f * cam.data.sensor_width / w
     cam.data.shift_x = (x + w/2 - W/2) / w
     cam.data.shift_y = (H/2 - y - h/2) / w
-    S.light_from((a, b, z), Vector((a, b, z)) + d, 35)
+    # At grazing angles the bright horizon fills both the windows and
+    # painted metal in the 50000 side crops. Light the near side and
+    # reduce the sky fill equally in both renders. Keep the camera,
+    # exposure, materials and the grade fixed.
+    if low_side:
+        S.light_from((a, b, z), Vector((a, b, z)) + d, 50 if rear else -50)
+        sky.default_value = .015
+    else:
+        S.light_from((a, b, z), Vector((a, b, z)) + d, 35)
     lights('tail' if key == 'a21' else 'head')
     sc.cycles.samples = samples
     width = min(width, int(1410*w/h))
     sc.render.resolution_x, sc.render.resolution_y = width, round(width*h/w)
     sc.render.filepath = path
     bpy.ops.render.render(write_still=True)
+    sky.default_value = sky_fill
 
 S.scene(z0=-75., z1=45.)
 for name in ('rails', 'railheads'):
@@ -95,6 +105,8 @@ for name in ('rails', 'railheads'):
         for vertex in rail.data.vertices:
             vertex.co.x += -.184 if vertex.co.x > 0 else .184
 sc = bpy.context.scene
+sky = next(n for n in sc.world.node_tree.nodes if n.type == 'BACKGROUND').inputs['Strength']
+sky_fill = sky.default_value
 sc.render.threads_mode = 'FIXED'
 sc.render.threads = 4
 # Cycles ignores the material backface flag that glTF/three use. Honour it for these checks.

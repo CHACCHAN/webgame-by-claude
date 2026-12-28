@@ -7,6 +7,7 @@ const { chromium, executablePath } = require('../../../../frontend/tools/browser
 
 async function main() {
   const dir = path.resolve(process.argv[2]);
+  const changed = process.argv[3] === '--changed';
   const browser = await chromium.launch({ executablePath, headless:true, args:['--disable-gpu'] });
   try {
     for (const [width, height] of [[1366, 980], [390, 844]]) {
@@ -34,6 +35,7 @@ async function main() {
         });
       }
       await ready();
+      assert.equal(await pick.inputValue(), 'tobu30000/dawn-beam');
       const links = await page.locator('header a').evaluateAll(a => a.map(el => el.getAttribute('href')));
       assert.deepEqual(links, ['game.jpg','lamps.jpg','private.jpg','side.jpg']);
       await page.evaluate(list => Promise.all(list.map(url => {
@@ -47,8 +49,11 @@ async function main() {
       for (const [name, n] of [['実機',190], ['実車',19], ['造形',61], ['画質',190], ['描画方式',190], ['灯火',50], ['後退',6]]) {
         await button(name).click();
         await ready();
-        assert.equal(await pick.locator('option').count(), n);
+        const choices = await pick.evaluate(el => Array.from(el.options, x => x.value));
+        assert.equal(choices.length, n);
         for (let i=0; i<n; i++) {
+          if (changed && i !== 0 && i !== n-1 && name !== '実車' &&
+              !/^(?:photo_(?:sb26|se52|st35)|[^/]+\/dawn-beam)$/.test(choices[i])) continue;
           await pick.selectOption({ index:i });
           await ready();
           assert.equal(await page.locator('#source').isVisible(), name === '実車');
