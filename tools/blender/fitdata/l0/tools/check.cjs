@@ -180,7 +180,20 @@ function openings(car) {
   return leaks === 0 && elbows.every(n => n > 750 && n < 1800);
 }
 
-async function compare(a, b) {
+function writeCap(dir, name, car) {
+  // The current and old exports have different ring counts and corner
+  // diagonals. Give cap.py every edge of the delivered white shell.
+  const triangles = [];
+  for (const { p, q, r, mat } of car.faces) {
+    if (mat === 'l0_body' && Math.max(p.z, q.z, r.z) >= TIP-2.85)
+      triangles.push(p.toArray(), q.toArray(), r.toArray());
+  }
+  assert(triangles.length > 0);
+  fs.mkdirSync(dir, { recursive:true });
+  fs.writeFileSync(path.join(dir, name+'.json'), JSON.stringify(triangles));
+}
+
+async function compare(a, b, out) {
   const three = path.join(path.dirname(lib.resolve('three')), 'three.module.js');
   ({ Vector3, Matrix4, Triangle, Ray } = await import(pathToFileURL(three).href));
   await MeshoptDecoder.ready;
@@ -212,6 +225,10 @@ async function compare(a, b) {
   }
   if (bytes > before.bytes*1.5 || tris > before.tris*1.5) errors.push('delivery budget');
   assert.deepEqual(errors, []);
+  if (out) {
+    writeCap(out, 'before', before.cars[0]);
+    writeCap(out, 'after', after.cars[0]);
+  }
 }
 
 compare(...process.argv.slice(2)).catch(e => { console.error(e); process.exitCode = 1; });

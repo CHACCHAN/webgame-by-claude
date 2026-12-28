@@ -8,6 +8,7 @@ from inside the face in the image with the projected ring grid and take
 the last intersection. Distances here are radial in the working image.
 """
 import argparse
+import json
 from pathlib import Path
 
 import numpy as np
@@ -35,22 +36,43 @@ AT = {
 }
 
 
-def radial(xyz, marks, camera):
+def radial(xyz, marks, camera, *, triangles=False):
     *cam, size = CAMS[camera]
-    pixel = C.project(cam, xyz.reshape(-1, 3), *size)[:, :2].reshape(*xyz.shape[:-1], 2)
+    image = C.project(cam, xyz.reshape(-1, 3), *size).reshape(xyz.shape)
+    pixel = image[:, :, :2]
     centre, offset, raw_size = AT[camera]
     dst = (np.array(marks) + offset)*size/raw_size
     grid = pixel - centre
-    start = np.concatenate([grid[:-1].reshape(-1, 2), grid[:, :-1].reshape(-1, 2)])
-    end = np.concatenate([grid[1:].reshape(-1, 2), grid[:, 1:].reshape(-1, 2)])
+    if triangles:
+        start = grid.reshape(-1, 2)
+        end = np.roll(grid, -1, axis=1).reshape(-1, 2)
+        if np.any(image[:, :, 2] <= 0):
+            raise ValueError('tip behind camera')
+        inv = 1./image[:, :, 2]
+        z0, z1 = inv.ravel(), np.roll(inv, -1, axis=1).ravel()
+    else:
+        start = np.concatenate([grid[:-1].reshape(-1, 2), grid[:, :-1].reshape(-1, 2)])
+        end = np.concatenate([grid[1:].reshape(-1, 2), grid[:, 1:].reshape(-1, 2)])
     result = []
+    equiv = []
     for target in dst - centre:
         tangent = np.array([-target[1], target[0]])
         a, b = start @ tangent, end @ tangent
         ok = (a < 0) != (b < 0)
-        hit = start[ok] + ((a[ok] / (a[ok]-b[ok]))[:, None]) * (end[ok]-start[ok])
+        t = a[ok] / (a[ok]-b[ok])
+        hit = start[ok] + t[:, None] * (end[ok]-start[ok])
         radius = np.linalg.norm(target)
-        result.append(np.max(hit @ target)/radius - radius)
+        projection = hit @ target
+        i = projection.argmax()
+        result.append(projection[i]/radius - radius)
+        if triangles:
+            # Reciprocal depth is affine in screen space, even along
+            # edges oblique to the image. Equivalent distance in a plane
+            # facing the camera, not a measurement along the shell normal.
+            iz = (1-t[i])*z0[ok][i] + t[i]*z1[ok][i]
+            equiv.append(result[-1]*100./(cam[6]*iz))
+    if triangles:
+        return np.array(result), np.array(equiv)
     return np.array(result)
 
 
@@ -66,19 +88,32 @@ def prow():
     return np.array(out)
 
 
-def report(xyz):
+def report(xyz, *, triangles=False):
     for key, marks, camera in [('lip', LOW, 'c07'), ('shoulder', HIGH, 'c07'),
                                ('end', END, 'c12'), ('check', CHECK, 'c09')]:
-        r = radial(xyz, marks, camera)
-        print(f'{key} RMS {np.mean(r**2)**.5:.2f} max {max(abs(r)):.2f} px', r.round(1))
+        if triangles:
+            r, c = radial(xyz, marks, camera, triangles=True)
+            print(f'{camera} {key} n={len(r)} RMS {np.mean(r**2)**.5:.2f} px '
+                  f'({np.mean(c**2)**.5:.2f} cm) max {max(abs(r)):.2f} px ({max(abs(c)):.2f} cm)')
+        else:
+            r = radial(xyz, marks, camera)
+            print(f'{key} RMS {np.mean(r**2)**.5:.2f} max {max(abs(r)):.2f} px', r.round(1))
 
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--shape', type=Path)
+    source = p.add_mutually_exclusive_group()
+    source.add_argument('--shape', type=Path)
+    source.add_argument('--packed', type=Path, help='directory written by check.cjs')
     args = p.parse_args()
     if args.shape:
         if not args.shape.is_file():
             p.error(f'missing {args.shape}')
         sil.load_shape(args.shape)
-    report(prow())
+    if args.packed:
+        for name in ('before', 'after'):
+            xyz = np.array(json.loads((args.packed / (name+'.json')).read_text())).reshape(-1, 3, 3)
+            print(name, len(xyz), 'triangles at the tip')
+            report(xyz, triangles=True)
+    else:
+        report(prow())
