@@ -13,6 +13,7 @@ import { FRONT } from '../city/fronts';
 import { tileOf, triangulate } from '../city/ground';
 import { FILMS, GATE, addLandmarks, landmarksOf } from '../city/landmarks';
 import { area2, Solids } from '../city/mesh';
+import { extent, isBent, skin } from '../city/visionScreens';
 import { GLOW } from '../city/shops';
 import type { StreetOut } from '../city/street';
 
@@ -219,7 +220,7 @@ describe('the great signs of the town', () => {
   });
 
   it.runIf(there)('hang flat on a wall that is as wide and as high as they are', () => {
-    for (const s of marks.screens) {
+    for (const s of marks.screens.filter((s) => !isBent(s))) {
       const best = { off: Infinity, wide: 0, high: 0 }, near = new Set([-40, 40].flatMap((a) => [-40, 40].map((c) => place(s.x + a, s.z + c).sheet)));
       // (the house may belong to a tile or a sheet beside)
       for (const sheet of near) for (let k = 0; k < PER * PER; k++) {
@@ -235,6 +236,39 @@ describe('the great signs of the town', () => {
       expect(best.off, `${s.name}: metres from the wall`).toBeLessThan(0.5);
       expect(best.wide, `${s.name}: the wall's width`).toBeGreaterThan(s.w + 0.3);
       expect(best.high, `${s.name}: the wall's top`).toBeGreaterThan(s.y + s.h / 2 + 0.5);
+    }
+  });
+
+  it.runIf(there)('anchors the full bends and ribbon to the surveyed walls, even over the low parapet', () => {
+    for (const s of marks.screens.filter(isBent)) {
+      const [left, right] = extent(s), steps = Math.ceil((right - left) / 0.25);
+      const { sheet, k } = place(s.x, s.z), { tile } = tileOf(sheet, k);
+      const x0 = sheet.i * SHEET + k % PER * TILE, z0 = sheet.j * SHEET + Math.floor(k / PER) * TILE;
+      const walls = tile!.buildings.flatMap((b) => {
+        const top = (b.base + b.height) / 10;
+        return b.walls.map((_, i) => {
+          const a = 2 * i, c = (a + 2) % b.ring.length;
+          const ax = b.ring[a] / 100 + x0, az = b.ring[a + 1] / 100 + z0;
+          const dx = (b.ring[c] - b.ring[a]) / 100, dz = (b.ring[c + 1] - b.ring[a + 1]) / 100;
+          const size = Math.hypot(dx, dz);
+          return { ax, az, nx: dz / size, nz: -dx / size, size, top };
+        });
+      });
+      for (let i = 0; i <= steps; i++) {
+        const u = left + (right - left) * i / steps, p = skin(s, u);
+        const match = walls.find(({ ax, az, nx, nz, size }) => {
+          const dot = p.nx * nx + p.nz * nz;
+          if (dot < 0.82) return false;
+          const x = p.x - ax, z = p.z - az, t = (x * nx + z * nz) / dot;
+          const along = (z - t * p.nz) * nx - (x - t * p.nx) * nz;
+          return t > 0.4 && t < 1.24 && along >= 0 && along <= size;
+        });
+        const label = s.name + ' at ' + u.toFixed(3);
+        expect(match, label).toBeDefined();
+        // At the corner the cabinet continues above the parapet. Its
+        // lower section overlaps the surveyed façade by over two metres.
+        expect(match!.top, label).toBeGreaterThan(s.mount?.kind === 'corner' ? s.y - s.h / 2 + 2 : s.y + s.h / 2 + 0.5);
+      }
     }
   });
 

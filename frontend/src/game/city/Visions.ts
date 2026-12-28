@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { attribute, clamp, float, floor, fract, min, mix, mod, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { FACADE } from './facade';
-import { FILMS, FILM_CELL, SCREEN_OUT, SIGN_CELL, type Landmarks } from './landmarks';
+import { FILMS, FILM_CELL, SIGN_CELL, type Landmarks } from './landmarks';
 import { lettering, panelsOf, type Lettering } from './entranceSigns';
 import { linear } from './mesh';
+import { RIBBON, extent, sections, type Screen } from './visionScreens';
 import { COURSES, DISPLAY } from './cinema';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -28,26 +29,69 @@ export class Visions {
     if (!marks.screens.length && !marks.gates.length && !marks.cinema) return;
     const pos: number[] = [], nor: number[] = [], at: number[] = [], cell: number[] = [], paper: number[] = [], ink: number[] = [], index: number[] = [];
     /** a picture w × h round (x, y, z), looking along n; `c`: 0 a film / 1 a sign, which one, its width, its height */
-    const face = (x: number, y: number, z: number, nx: number, nz: number, w: number, h: number, c: [number, number, number, number], cut?: Lettering) => {
+    const face = (x: number, y: number, z: number, nx: number, nz: number, w: number, h: number, c: [number, number, number, number], cut?: Lettering, left = 0, right = 1) => {
       const o = pos.length / 3, rx = nz, rz = -nx;
       const [base, type, low, high] = cut?.paper ?? ['#000000', '#000000', 0, 1];
       const ground = linear(base), dye = linear(type);
       for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
         pos.push(x + rx * w * (u - 0.5), y + h * (v - 0.5), z + rz * w * (u - 0.5)), nor.push(nx, 0, nz), cell.push(...c);
         paper.push(...ground, low), ink.push(...dye, 1 / (high - low));
+        const along = u ? right : left;
         if (cut) {
-          const a = cut.turn ? 1 - v : u, b = cut.turn ? u : v;
+          const a = cut.turn ? 1 - v : along, b = cut.turn ? along : v;
           // Resolve the atlas cell before interpolation. E.g. a cell number
           // of 3 interpolated to 2.999999 puts a letter on a different row
           // and a discontinuity in the coordinates spoils the mip level.
           const s = THREE.MathUtils.clamp((cut.left + a * cut.widthPx) / 682, 0.004, 0.996);
           const t = THREE.MathUtils.clamp((cut.bottom + b * cut.heightPx) / 128, 0.02, 0.98);
           at.push((cut.cell % 3 + s) * SIGN_CELL.w, 1 - SIGN_CELL.top - (Math.floor(cut.cell / 3) + 1 - t) * SIGN_CELL.h);
-        } else at.push(u, v);
+        } else at.push(along, v);
       }
       index.push(o, o + 1, o + 2, o, o + 2, o + 3);
     };
-    for (const s of marks.screens) face(s.x + s.nx * (SCREEN_OUT + 0.01), s.y, s.z + s.nz * (SCREEN_OUT + 0.01), s.nx, s.nz, s.w, s.h, [0, s.film, s.w, s.h]);
+    // Draw each arc as upright chords. The UVs follow the full width of
+    // a film, so neither the image nor the wipe starts again at a seam.
+    const span = (s: Screen, start: number, end: number, left: number, right: number, width: number, cut?: Lettering) => {
+      const part = (u: number) => left + (right - left) * (u - start) / (end - start);
+      const y = s.y + (cut?.v ?? 0), h = cut?.height ?? s.h;
+      sections(s, start, end, (a, b, u, v) => {
+        const x = b.x - a.x, z = b.z - a.z, w = Math.hypot(x, z);
+        face((a.x + b.x) / 2, y, (a.z + b.z) / 2, -z / w, x / w, w, h,
+          [cut ? 1 : 0, cut?.cell ?? s.film, width, h], cut, part(u), part(v));
+      });
+    };
+    for (const s of marks.screens) {
+      if (s.mount?.kind === 'corner') {
+        // The station corner has a 14.5 m programme area in an 18.96 m
+        // screen. Let the very edges of our originals run into the wings.
+        const width = 14.5, edge = (s.w - width) / 2;
+        span(s, 0, edge, 0, 0.012, width);
+        span(s, edge, s.w - edge, 0.012, 0.988, width);
+        span(s, s.w - edge, s.w, 0.988, 1, width);
+      } else span(s, 0, s.w, 0, 1, s.w);
+      if (s.mount?.kind === 'avenue' && s.mount.slot === 0) {
+        // One long strip under all three screens. Our street names come
+        // from the four gate signs in the very same atlas.
+        const l = extent(s)[0], dark = '#0b1019';
+        const word = (i: number, colour: string, min: number, max: number, left: number, widthPx: number, bottom: number, heightPx: number) => {
+          const start = l + i * RIBBON.width / 4, width = RIBBON.width / 4;
+          const draw = (a: number, b: number, paper: Lettering['paper']) => span(s, start + a, start + b, 0, 1, b - a, {
+            cell: i, paper, turn: false, height: RIBBON.height, v: -RIBBON.drop, left, widthPx, bottom, heightPx,
+          });
+          draw(0, 0.65, [dark, dark, 0, 1]);
+          draw(0.65, 1.08, [colour, colour, 0, 1]);
+          draw(1.08, 1.27, [dark, dark, 0, 1]);
+          draw(1.27, 1.39, [colour, colour, 0, 1]);
+          draw(1.39, 2.02, [dark, dark, 0, 1]);
+          draw(2.02, 11.95, i === 2 ? [colour, dark, min, max] : [dark, colour, min, max]);
+          draw(11.95, width, [dark, dark, 0, 1]);
+        };
+        word(0, '#ffd88a', 0.015, 0.93, 25, 632, 10, 108);
+        word(1, '#ffadb7', 0.27, 0.91, 129, 418, 15, 98);
+        word(2, '#bcffdb', 0.14, 0.84, 42, 598, 11, 106);
+        word(3, '#8bdbf7', 0.15, 0.85, 25, 632, 21, 86);
+      }
+    }
     for (const g of marks.gates) for (const p of panelsOf(g)) for (const side of [-1, 1]) {
       const nx = g.nx * side, nz = g.nz * side;
       const x = g.x + g.nz * p.u + nx * p.d, z = g.z - g.nx * p.u + nz * p.d;
