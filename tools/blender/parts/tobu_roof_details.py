@@ -528,15 +528,17 @@ def fan(mm, mats, y, xs, z, radius, style):
     if style == '80000':
         # A bright lining all round shows as a white arc behind the
         # middle slots. Carry the matte collar to the floor across the
-        # upright middle third of each side. The four corners, folded
+        # upright middle half of each side. The four corners, folded
         # inwards to meet the round fan, keep the lighter lower finish.
         # The division and both finishes are estimates for 83505.
         middle = [tuple((p+q)*.5 for p, q in zip(a, b)) for a, b in zip(prev, bottom)]
         lining(prev, middle, 'tg_frame')
         side = len(quarter)
-        third = side//3
+        quarter_span = side//4
         for start in range(0, len(edge), side):
-            for a, b, mat in ((0, third, AC), (third, side-third, 'tg_frame'), (side-third, side, AC)):
+            for a, b, mat in ((0, quarter_span, AC),
+                              (quarter_span, side-quarter_span, 'tg_frame'),
+                              (side-quarter_span, side, AC)):
                 span = slice(start+a, start+b+1)
                 lining(middle[span], bottom[span], mat)
     else:
