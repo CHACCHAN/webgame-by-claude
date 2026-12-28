@@ -5,6 +5,7 @@ Use models and python3 -I. The preparation of image crops is for measurement and
 import gzip
 import hashlib
 import json
+import math
 import sys
 from functools import lru_cache
 from pathlib import Path
@@ -67,6 +68,51 @@ def digest(file):
 def rgb(path):
     with Image.open(path) as im:
         return im.convert('RGB')
+
+
+def garage_scale(ref, trial):
+    """Estimate focal ratio, same camera centre and orientation.
+    Fit image features within the central 60 percent of both axes.
+    This is a diagnostic for a stale projection in an earlier trial.
+    """
+    def gray(file):
+        with Image.open(file) as im:
+            im.draft('RGB', (480, 270))
+            return im.convert('L').resize((480, 270), Image.Resampling.BOX)
+
+    target = gray(ref).crop((96, 54, 384, 216))
+    source = gray(trial)
+
+    def cost(k):
+        affine = (k, 0, 240-144*k, 0, k, 135-81*k)
+        pic = source.transform((288, 162), Image.Transform.AFFINE, affine, Image.Resampling.BILINEAR)
+        return ImageStat.Stat(ImageChops.difference(pic, target)).mean[0]
+    ratio = min((i/100 for i in range(35, 160)), key=cost)
+    ratio = min((ratio+i/1000 for i in range(-10, 11)), key=cost)
+    return ratio, round(cost(1.), 3), round(cost(ratio), 3)
+
+
+def garage_trial(root):
+    # The earlier check saved the fov field and world transform. A
+    # stale projection can still draw a different field of view.
+    for folder in ('game-before', 'game-after', 'ultra', 'webgl2'):
+        for route in LINES:
+            ref = root/folder/route
+            trial = root.parent/'stripe-preview'/folder/route
+            if not (trial/'previous.json').exists():
+                continue
+
+            def garage(path):
+                frames = json.loads(path.read_text())['photos']
+                return next(f for f in frames if f['file']=='garage.jpg')
+            a, b = garage(ref/'shots.json'), garage(trial/'previous.json')
+            if max(abs(x-y) for x,y in zip(a['camera'], b['camera'])) > 1e-10 or a['cars'] != b['cars']:
+                print('different garage pose', folder, route)
+                continue
+            ratio, direct, fitted = garage_scale(ref/'garage.jpg', trial/'garage.jpg')
+            fov = math.degrees(2*math.atan(math.tan(math.radians(a['fov'])/2)/ratio))
+            print('garage previous', folder, route, 'field', b['fov'], 'estimated', round(fov, 2),
+                  'ratio', round(ratio, 3), 'MAE', direct, fitted)
 
 
 def glow_pixels(root):
@@ -173,6 +219,10 @@ def verify(root):
                     images[kind, route, name.removeprefix('aligned-')] = thumb
                 assert len(p['camera']) == 16 and len(p['cars']) == 3
                 assert all(len(m) == 16 for m in p['cars'])
+                scale = 1/math.tan(p['fov']*math.pi/360)
+                mat = p['projection']
+                assert len(mat)==16 and mat[8:10]==[0, 0]
+                assert abs(mat[5]-scale)<1e-12 and abs(mat[0]-scale*9/16)<1e-12, file
                 name = name.removeprefix('aligned-')
                 night = name.startswith('night-')
                 assert p['tod'] == ('night' if night else 'dawn')
@@ -180,6 +230,10 @@ def verify(root):
                 assert p['interiors'] == [1.5 if night else 0]*3
                 # Every paired frame uses the same world-space camera.
                 assert max(abs(a - b) for a, b in zip(p['camera'], gold[name]['camera'])) < 1e-12, file
+                # WebGPU and WebGL2 use different clip depths, so
+                # compare the complete two rows used for screen x/y.
+                assert max(abs(mat[i]-gold[name]['projection'][i])
+                           for i in range(16) if i%4<2)<1e-12, file
                 for key in ('phase', 'tod', 's', 'speed', 'fov', 'cars', 'lightLevel', 'interiors'):
                     assert p.get(key) == gold[name].get(key), (file, key)
             print(folder, route, shots['tris'], len(frames), 'hashes and positions matched')
@@ -345,5 +399,6 @@ if __name__ == '__main__':
         raise ValueError('Private sheets must stay in the ignored .devcontainer/data directory')
     verify(work)
     glow_pixels(work)
+    garage_trial(work)
     game_sheet(work)
     pages(work, references(work))

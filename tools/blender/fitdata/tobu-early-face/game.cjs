@@ -216,12 +216,24 @@ async function shoot() {
             if (levels.size !== 1) throw Error('ambiguous saloon lighting');
             return [...levels][0];
           });
-          return { lightLevel:visual.lightLevel, interiors };
+          return {
+            lightLevel:visual.lightLevel, interiors,
+            projection:g.camera.projectionMatrix.toArray(), view:g.camera.matrixWorld.toArray(),
+          };
         });
         const night = state.tod === 'night';
         assert.equal(lighting.lightLevel, night ? 1 : state.phase === 'garage' ? .5 : .6, label);
         assert.deepEqual(lighting.interiors, Array(3).fill(night ? 1.5 : 0), label);
-        const data = await page.screenshot({ path:path.join(out, file), type:'jpeg', quality:97 });
+        const { projection, view } = lighting;
+        assert(view.every((v,i)=>Math.abs(v-state.camera[i])<1e-12), 'camera moved before '+label);
+        // Check the live projection used by the renderer. Setting just
+        // the fov field does not refresh the lens on a Three camera.
+        const scale = 1/Math.tan(state.fov*Math.PI/360);
+        assert(Math.abs(projection[5]-scale)<1e-12 && Math.abs(projection[0]-scale*9/16)<1e-12,
+          'stale projection '+label+' at '+state.fov+' deg: '+projection);
+        assert(projection[8]===0 && projection[9]===0, 'off-centre projection '+label);
+        delete lighting.view;
+        const data = await page.screenshot({ path:path.join(out, file), type:'jpeg', quality:97, timeout:180000 });
         console.log(label, state?.s?.toFixed(3) ?? 'garage', state?.speed?.toFixed(2) ?? '');
         photos.push({ file, sha256:hash(data), ...state, ...lighting });
       }
@@ -251,6 +263,7 @@ async function shoot() {
         g.garageOrbit = { ...g.orbitFromSwing(), moved:true };
         g.garageFitFor.car = null;
         g.camera.fov = 38;
+        g.camera.updateProjectionMatrix();
         g.update(0);
         g.update = () => {};
         g.garageCar.root.updateMatrixWorld(true);
