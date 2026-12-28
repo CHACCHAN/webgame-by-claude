@@ -39,8 +39,27 @@ class Panels:
         self.white = shell.uv(S.NOSE_TIP-3., S.HALF_N-3)
 
     def face(self, pts, mat, out, smooth=True):
-        uv = self.white if mat == 'body' else (0., 0.)
-        self.part.face_uv(pts, 'l0_'+mat, [uv]*len(pts), smooth=smooth, out=out)
+        if mat == 'body':
+            uv = [self.white]*len(pts)
+        else:
+            # The normal-only finishes need local UVs too. World box
+            # projection would put the two cabs up to 140 tiles apart,
+            # preventing quantisation of *all* the fasteners' UVs.
+            # Use the same metal grain on both cabs. Keep each plane
+            # entirely within one tile so nothing wraps within a face.
+            axis = max(range(3), key=lambda k: abs(out[k]))
+            u, v = [k for k in range(3) if k != axis]
+            def coordinate(k):
+                a = [p[k] for p in pts]
+                lo, hi = min(a), max(a)
+                scale = .48 if k == 2 else .30
+                anchor = math.floor((hi+lo)*scale+.5)
+                if max(abs(lo*scale-anchor), abs(hi*scale-anchor)) > .5:
+                    anchor = (hi+lo)*scale/2
+                return [.5+x*scale-anchor for x in a]
+
+            uv = list(zip(coordinate(u), coordinate(v)))
+        self.part.face_uv(pts, 'l0_'+mat, uv, smooth=smooth, out=out)
 
     def cast(self, centre, out):
         n = Vector(out).normalized()
@@ -95,10 +114,14 @@ class Panels:
                 self.face([well[i-1], well[i], head[i], head[i-1]], 'reflector', n)
             self.face(head, 'end', n, False)
         else:
-            # Keep the many small fasteners cheap. A shallow countersink
-            # gives a light and a shaded side even on a white shell.
+            # Each head has the same brushed finish in its own plane.
+            # The shallow countersink shares the centre and the six
+            # corners. Box projection by face would split them at every
+            # change of axis, particularly along the shoulder.
+            uv = [(.5 + radius*1.8*math.cos(t), .5 + radius*1.8*math.sin(t)) for t in angles]
             for i in range(count):
-                self.face([rim[i-1], rim[i], c-.0013*n], 'reflector', n, False)
+                self.part.face_uv([rim[i-1], rim[i], c-.0013*n], 'l0_reflector',
+                                  [uv[i-1], uv[i], (.5, .5)], smooth=True, out=n)
 
     def window(self, cx, cy, w, h, r, mat):
         """Grid across the rounded glass. Long chords across a curved edge
@@ -315,7 +338,7 @@ class Panels:
         self.flank_line(sign, hatch, edge, 30, width=.0042)
         for t in steps(10):
             p = hatch.lerp(edge, .08+.84*t)
-            for y in (p.y-.034, 1.162+.114*t):
+            for y in (p.y-.060, 1.162+.114*t):
                 self.fastener(self.side(sign, S.NOSE_TIP-p.z, y), .0055)
         self.covers(sign)
 
