@@ -28,6 +28,34 @@
 "$PY" tools/blender/fit/subject.py e233 keep
 ```
 
+## ゲームでの確認
+
+gpu の手元プレビュー。比較元の frontend はこの枝と同じ依存で別にビルドする。
+比較元と変更側をそれぞれ `API_PROXY=http://127.0.0.1:9 bun run preview --host 127.0.0.1 --port 4173 --strictPort`
+で配信し、そのつど次の対応するコマンドを実行する。撮影側の作業場所は常にこの枝の frontend。
+
+```sh
+export URL=http://127.0.0.1:4173/
+# 比較元
+node "$Q/game.cjs" "$R/game-before" "$BASE/frontend/public/models/trains"
+# 変更側
+node "$Q/game.cjs" "$R/game-after"
+QUALITY=ultra node "$Q/game.cjs" "$R/ultra"
+QUERY='?webgl=1' node "$Q/game.cjs" "$R/webgl2"
+TRAINS=e233 QUALITY=medium W=1600 H=900 node tools/train-poses.cjs "$R/poses-webgpu"
+TRAINS=e233 QUALITY=medium W=1600 H=900 QUERY='?webgl=1' node tools/train-poses.cjs "$R/poses-webgl2"
+# models
+python3 -I "$Q/review.py" "$R"
+# ブラウザコンテナ内、ローカルファイルのみ
+node "$Q/check-review.cjs" "$R"
+```
+
+各路線について車庫1、朝15、夜7、走行9で32枚。WebGPU中画質の変更前後、最高画質の変更後、
+WebGL 2中画質の変更後。受信したモデルを路線別と共通部分から復元し、配信元のGLBとの
+ハッシュ比較、3両それぞれの三角形数、撮影条件、カメラ行列（1e−12 未満の丸め差を許容）を調べる。
+後退・再生の試験は別に実時間で行う。`review.html` の一覧から `private.jpg` と `side.jpg` に
+進める。これらは実写入りで手元専用。Gitにはゲームの絵だけを入れる。
+
 `clicks.py` に切抜きの倍率、測点、誤差幅。12 枚 184 点の対称解を `solved/` に記録。
 P07 のように縦長の写真も焦点距離は長辺を元に推定。p00 と p04 には焦点距離の換算値がなく、探索初期値は概算。
 一枚に二つの顔が写る p05 は左側だけをカメラの推定に使う。
