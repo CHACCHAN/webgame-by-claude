@@ -57,6 +57,10 @@ def _candidates(obj, bm):
                     ('_sill', '_chrome', '_steel', '_jamb', '_black', '_frame', '_end')):
                 yield face, p, False
         elif p.z<1.04:
+            # A shallow slot under the floor exposes the top of the
+            # cabinet behind its mountings, at a narrow range of angles.
+            if mat == 'eu_box' and p.z > .865:
+                continue
             # Keep the inter-car cable runs complete. The coupler is
             # allowed to lose its buried faces, but not the jumper rings.
             # The wheel treads, web and flanges are part of the low
@@ -66,6 +70,21 @@ def _candidates(obj, bm):
                 yield face, p, False
         elif mat in ('er_ac','er_light') and abs(p.y)<3 and p.z>3.77 and _return(face):
             yield face, p, True
+
+
+def _edge_visible(face, centre, bvh, directions):
+    # A lid or a row of braces can hide the middle of a large panel
+    # and each inset corner. A gap just beyond a lid still needs the
+    # backing sheet. Probe the perimeter to within 1 mm on these parts.
+    if face.calc_area() < .003:
+        return False
+    points = [v.co for v in face.verts]
+    points.extend(e.verts[0].co.lerp(e.verts[1].co,.5) for e in face.edges)
+    for v in points:
+        t = min(.12, .001 / max(.001, (centre-v).length))
+        if _exposed(v.lerp(centre,t), bvh, directions):
+            return True
+    return False
 
 
 def slim(root):
@@ -91,7 +110,8 @@ def slim(root):
         remove = []
         for f, p, thin in _candidates(obj, bm):
             if not thin and (_exposed(p, bvh, dirs)
-                             or any(_exposed(v.co.lerp(p,.12), bvh, dirs) for v in f.verts)):
+                             or any(_exposed(v.co.lerp(p,.12), bvh, dirs) for v in f.verts)
+                             or (p.z<1.04 and _edge_visible(f,p,bvh,dirs))):
                 continue
             remove.append(f)
             savings['thin' if thin else 'covered'] -= len(f.verts)-2

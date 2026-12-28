@@ -35,6 +35,10 @@
 `j00` の番号は撮影順ではなく台帳のキー。写真そのもの、実写との照合用画像は Git 管理外。
 台帳の原画を確認する場合は、同名で比較用ツリーの `.devcontainer/data/review/ref/` に置く。
 実車の銘板、ワイパー、灯具、側面のステンレスの明暗はすべてスクリプトで作った。
+E231 系の帯の JR は `j00`、`j19` の拡大で、二文字が離れず 1 本の縦画を共有し、
+全幅の左から約 39〜52 % のところに縦画、左の折返しと右の斜め線の始まりが上から約 41 % にあった。
+これに合わせ、従来の Noto Sans CJK Medium・Bold の J の下と R の上の曲線を使って文字を組み直した。
+写真の画素や社章の配布データは使用していない。
 総武線 B11 と常磐線 111 では `j04`〜`j06` で編成札の数字が上下にある。
 上は数字のみの色札、下は B11 と 111 の白文字とした。近郊形は `j16`、`j17`、`j19` の
 運転台手前にある濃色の地に白文字の札。架空の S-35 と車両番号はゲームの設定を引き継ぐ。
@@ -180,10 +184,14 @@
 - 配管、台車、窓枠と扉の部材で覆われる面を選ぶ。
   床下と側面金具の候補面の中心と各角から中心に 12 % 寄せた点で、
   水平と上下 9、24、48 度の各 12 方位と真上の最大 85 方向に光線を当てる。
+  床下機器でとくに奥まった面のうち面積 30 cm² 以上のものは、蓋の縁や支持脚の間から
+  見える部分を残すため、角と各辺の中点から中心に 1 mm 以内寄せた点でも同じ向きを検査する。
+  さらに機器箱のうち高さ 86.5 cm を超える部分は取付金具の間から斜めに見通せるので残す。
   ガラスと灯具のカバーは遮蔽物から除外し、車体の直下で地面に着く方向は省く。
   これは有限方向の検査で、任意の視点からの不可視性を保証しない。
   車輪とジャンパ線は保護する。ホースは実車の動きには連動しない。
 - 台車内側の細かな面取り、床下機器の小さい縁の丸みと空気ばね内側のひだを簡略化。
+  水平調整弁の取付板と車軸中央の制動装置は 3 mm、10 mm の面取りを省いている。
   `e231_bogie` と `e231_underfloor` は専用のキーワード引数で切り替える。
   既定値は E233 系に使う。`shared.py` は E233 系の呼び出しと同じ引数で新旧の部品を組み、
   面と辺の全頂点の座標、面ごとの材質、スムーズ指定を比較する。
@@ -245,6 +253,8 @@ node "$Q/check.cjs" "$D/stock" "$BASE/frontend/public/models/trains" public/mode
 配信版の検査では屋根機器のうちリブと碍子、車輪の頂点の位置を双方向に照合する。
 冷房装置は前述の省略があるため、残った全頂点を旧版の頂点と照合。
 開口数、真上と斜めから見た底板、継ぎ目、屋根断面とリブは [屋根の検査](../jr-roofs/check.cjs) を併用する。
+未圧縮時の遮蔽の影響を見るには `budget_probe.py` に `--coverage "$D/parts.json"` を付け、
+`JR_DEPTH=1 node "$Q/coverage.cjs" "$D/parts.json"` を続ける。
 台車と床下の検査は `coverage.cjs` で旧版と改修版の側面を左右各 7 方向から 4 mm 刻みで投影。
 新旧の片方でも当たった点を分母にする。各車の真横寄り 6 方向と斜め 8 方向の両方で
 片方だけに当たる点が 0.1 % 未満、両方に当たり奥行きが 4 mm 超変わる点が 4 % 未満かを調べる。
@@ -268,20 +278,20 @@ row() {
   blender -t 4 -b --factory-startup --python-exit-code 1 -P "$Q/render.py" -- \
     --dir "$R/after/$1" --variant "$1" --shots "$2" --samples 8 --size 1088x680
 }
-row musashino head,corner,roofbox,bogie,screen,skirt,gap,step,lamp,blade,jumper,windows,j00,j01,s00
+row musashino head,corner,roofbox,bogie,floor,inverter,screen,skirt,gap,step,lamp,blade,jumper,windows,j00,j01,s00
 row sobu head,corner,crew,gap,j04
 row joban head,corner,screen,skirt,rear,coupler,j06,j05
 row tozai head,corner,screen,skirt,cab,blade,step,j08,j09,j11,j12,s11
 row kinkou head,corner,screen,skirt,upper,lamp,windows,crew,j16,j17,j19,j21,s18
-row boso head,corner,roofbox,bogie,screen,skirt,gap,crew,lamp,blade,step,jumper,j28,j30
+row boso head,corner,roofbox,bogie,floor,inverter,screen,skirt,gap,crew,lamp,blade,step,jumper,j28,j30
 row nambu head,corner,screen,skirt,rear,cab,j24,j25,s25
 python3 -I "$Q/review.py" "$R" --photos
 ```
 
 `--report` で `shapes/checks.json` に出した前面の各写真の RMS を照合シートに載せる。
 「共通」は同じ写真で新旧両方にある表示器・ワイパー・尾灯だけ、「改修案全」は他の測点も含む。
-武蔵野線と房総色は同一の照明とカメラで冷房装置および台車側面の明暗差も比較する。
-台車は車体側面の影響を減らすため、縦 232～531 px に限る。
+武蔵野線と房総色は同一の照明とカメラで冷房装置、台車、先頭車と中間車の床下側面の明暗差も比較する。
+台車と床下は車体側面の影響を減らすため、縦 232～531 px に限る。
 8 サンプルによるレンダリングのばらつきを含むため、元の解像度と 4 × 4 画素を平均したものの両方で見る。
 7 本の `match-<路線>.jpg` で旧版、改修案と実車を比較できる。`private.jpg` は正面全体、
 `side.jpg` は側面の一覧。いずれも作業ツリーの外へ配布しない。

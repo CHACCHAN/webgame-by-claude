@@ -71,7 +71,13 @@ for (const line of lines) {
       console.log('course',line,stage,name,readings,'fixed min mm',Math.round(min*1000));
     }
     for (const key of ['floor','bogie','wheel','pilot']) assert(stats[key]?.count > 0,line+' '+stage+' '+key);
-    if (stage!=='before') assert(stats.jumper?.count > 0);
+    if (stage!=='before') {
+      assert(stats.jumper?.count > 0);
+      for (const [key, bucket] of Object.entries(stats)) {
+        assert.equal(bucket.outside, 0, line+' outside paved width at '+key);
+        if (key!=='wheel') assert(bucket.min>0, line+' below road '+key+' '+bucket.where);
+      }
+    }
     for (const b of Object.values(stats)) b.min=Number((b.min*1000).toFixed(3));
     console.log('clearance',line,stage,bogies,JSON.stringify(stats));
   }

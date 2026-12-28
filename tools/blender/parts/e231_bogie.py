@@ -174,7 +174,7 @@ def _air_spring(acc, compact=False):
     acc.put(_revolve(stack + bell[1:], (JX, 0, 0), 'y', segs=12 if compact else 16), 'rubber', sharp=60, copies='both')
 
 
-def _body_brackets(acc):
+def _body_brackets(acc, compact=False):
     """the dark brackets under the body beside each air spring (yaw damper seats, prepared), the levelling valve"""
     for zc in (-0.44, 0.44):
         acc.put(_box(JX - 0.05, JX + 0.06, 0.83, 0.99, zc - 0.045, zc + 0.045), 'dark', sharp=40, copies='both')
@@ -185,7 +185,7 @@ def _body_brackets(acc):
     plate = [(-0.43, 0.515), (-0.56, 0.515), (-0.56, 0.36), (-0.535, 0.30), (-0.455, 0.30), (-0.455, 0.36),
              (-0.43, 0.38)]
     plate.reverse()
-    acc.put(_slab(plate, xo, xo + 0.012, chamfer=0.003), 'frame', sharp=40, copies='both')
+    acc.put(_slab(plate, xo, xo + 0.012, chamfer=0 if compact else 0.003), 'frame', sharp=40, copies='both')
     acc.put(_box(xo - 0.02, xo + 0.012, 0.50, 0.53, -0.57, -0.42), 'frame', sharp=40, copies='both')
     acc.put(_tube((xo + 0.03, 0.31, -0.495), (xo + 0.03, 0.95, -0.495), 0.008, segs=6), 'frame', sharp=50,
             copies='both')
@@ -326,7 +326,7 @@ def _parking(acc):
     acc.put(_tube((xi, 0.885, 0.50), (xi - 0.02, 0.60, 0.45), 0.012, segs=6), 'dark', sharp=50, copies='both')
 
 
-def _disc(acc, za):
+def _disc(acc, za, compact=False):
     """one disc on the axle (x +0.18 for za > 0, point-symmetric) and its caliper on a bracket from the cross beam"""
     sx = 1 if za > 0 else -1
     s = -1 if za > 0 else 1
@@ -337,7 +337,7 @@ def _disc(acc, za):
                      (0, AXLE_Y, za), 'x', segs=12, closed=True), 'wheel', sharp=40)
     zc = za + s * 0.27
     acc.put(_box(xd - 0.10, xd + 0.10, AXLE_Y - 0.06, AXLE_Y + 0.07, min(zc, zc + s * 0.10), max(zc, zc + s * 0.10),
-                 bevel=0.01), 'dark', sharp=40)
+                 bevel=0 if compact else 0.01), 'dark', sharp=40)
     zb = 0.245 if za > 0 else -0.245
     acc.put(_box(xd - 0.03, xd + 0.03, AXLE_Y + 0.05, 0.62, min(zb, zc + s * 0.05), max(zb, zc + s * 0.05)),
             'frame', sharp=40)
@@ -441,7 +441,7 @@ def bogie(part, zc, kind, facing=1, *, compact=False):
     _cross_beams(acc, compact)
     _centre_pin(acc)
     _air_spring(acc, compact)
-    _body_brackets(acc)
+    _body_brackets(acc, compact)
     for za in (AXLE_Z, -AXLE_Z):
         _axle_box(acc, za, sensor=False)
         _wheelset(acc, za)
@@ -449,7 +449,7 @@ def bogie(part, zc, kind, facing=1, *, compact=False):
         if motor:
             _drive(acc, za)
         else:
-            _disc(acc, za)
+            _disc(acc, za, compact)
     if cab:
         _life_guards(acc)
         _sensor(acc, AXLE_Z)

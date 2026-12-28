@@ -42,6 +42,7 @@ DETAIL = {'head': '正面', 'corner': '前方斜め', 'skirt': '排障器と胴�
           'coupler': '電気連結器', 'upper': '上部前照灯', 'cab': '先頭車の側面',
           'screen': 'ガラスと仕切り', 'blade': 'ワイパー', 'lamp': '灯具', 'crew': '乗務員室',
           'roofbox': '冷房装置の開口', 'bogie': '前台車とばね',
+          'floor': '床下の機器箱と吊り金具', 'inverter': '中間車の床下と点検蓋',
           'step': '敷居', 'gap': 'ほろと配線', 'jumper': 'ジャンパ線', 'windows': '窓枠と桟'}
 TRACK = {'head': '前面', 'screen': '運転台', 'lamp': '前照灯', 'beam': '正面', 'coupler': '連結器',
          'corner': '側面と正面', 'gap': '車間', 'door': '客扉', 'tail': '後尾の全景', 'rear': '後尾の連結器',
@@ -290,11 +291,11 @@ def detail_difference(root):
     # Compare small patches as well as individual pixels. This includes
     # stochastic lighting, altered reflections and edge antialiasing.
     for route in ('musashino', 'boso'):
-        for stem in ('roofbox', 'bogie'):
+        for stem in ('roofbox', 'bogie', 'floor', 'inverter'):
             frames = [rgb(root/k/route/(stem+'.png')).convert('L') for k in ('before','after')]
             assert frames[0].size == frames[1].size == (1088,680)
-            if stem == 'bogie':
-                # The upper part of this view includes the changed body.
+            if stem in ('bogie','floor','inverter'):
+                # The upper part of these views includes the changed body.
                 frames = [f.crop((0, 232, 1088, 532)) for f in frames]
             for block in (1,4):
                 a,b = (f.reduce(block) for f in frames)
@@ -393,7 +394,7 @@ def pages(root, photos):
             file = f'{route}/{key}.png'
             if (root/'before'/file).is_file():
                 fits.append((file, name+'　'+title, 'before/'+file, 'after/'+file))
-    assert len(fits) == len(CAMS) + 55
+    assert len(fits) == len(CAMS) + 59
     group('model', '造形', '旧版', '改修案', fits, f'Blender 5.2.3 ／ 写真照合に使った {len(CAMS)} 方向に車間、乗務員室、灯具などを加えた {len(fits)} 組。')
     group('ultra', '画質', '中', '最高', real('game-after','ultra'),
           'どちらも改修案。WebGPU で描画し、影や映り込みの違いを比較。')

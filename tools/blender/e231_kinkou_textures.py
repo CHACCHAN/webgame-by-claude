@@ -111,20 +111,9 @@ def car_number(text, ppm=1000, cap=0.075):
 
 
 def jr_mark(h=240, ratio=1.75):
-    """the JR mark: the letters J R in Noto Sans CJK Bold, set close and stretched to the mark's proportions on the
-    E231-1000's face and side bands (w : h ≈ 1.75 on "JRE Series-E231-1000 S-13.jpg")"""
-    S = 4
-    f = ImageFont.truetype(FONT_BOLD, h * S, index=0)
-    tmp = Image.new('L', (h * S * 3, h * S * 2), 0)
-    d = ImageDraw.Draw(tmp)
-    d.text((h * S // 4, h * S // 4), 'J', font=f, fill=255)
-    jb = tmp.getbbox()
-    d.text((jb[2] + int(0.06 * h * S), h * S // 4), 'R', font=f, fill=255)
-    tmp = tmp.crop(tmp.getbbox())
-    tmp = tmp.resize((int(h * ratio), h), Image.LANCZOS)
-    out = Image.new('RGBA', tmp.size, (255, 255, 255, 0))
-    out.putalpha(tmp)
-    return out
+    """Joined Noto letters with the closer proportions and Bold face of the 1000 subseries."""
+    from e231_textures import jr_mark as joined
+    return joined(h=h, ratio=ratio, font=FONT_BOLD)
 
 
 def main():

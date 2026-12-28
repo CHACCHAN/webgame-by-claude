@@ -184,20 +184,64 @@ def car_number(text, ppm=1000, cap=0.075):
     return out
 
 
-def jr_mark(h=240, ratio=1.85):
-    """the JR mark as on the E231's bands: the letters J R, white on transparent, drawn with Noto Sans CJK Medium and
-    stretched to the mark's proportions measured on the photos (width : height ≈ 1.85 on p04, q42)"""
-    S = 4
-    f = ImageFont.truetype(FONT_MED, h * S, index=0)
-    tmp = Image.new('L', (h * S * 3, h * S * 2), 0)
-    d = ImageDraw.Draw(tmp)
-    d.text((h * S // 4, h * S // 4), 'J', font=f, fill=255)
-    jb = tmp.getbbox()
-    d.text((jb[2] + int(0.12 * h * S), h * S // 4), 'R', font=f, fill=255)
-    tmp = tmp.crop(tmp.getbbox())
-    tmp = tmp.resize((int(h * ratio), h), Image.LANCZOS)
-    out = Image.new('RGBA', tmp.size, (255, 255, 255, 0))
-    out.putalpha(tmp)
+def jr_mark(h=240, ratio=1.85, font=FONT_MED):
+    """Join our Noto J and R as on the E231 band, still drawn from the same type.
+    j00, j19: one shared downstroke at x ~0.39…0.52 of the width, the return
+    of J and the open waist of R both start about 0.41 of the height.
+    """
+    k = 4
+    w, height = int(h * ratio) * k, h * k
+    f = ImageFont.truetype(font, height, index=0)
+    stroke = round((.014 if font == FONT_MED else 0) * height)
+
+    def glyph(letter):
+        mask = Image.new('L', (height * 2, height * 2), 0)
+        ImageDraw.Draw(mask).text((height // 4, height // 4), letter, font=f,
+                                  fill=255, stroke_width=stroke)
+        return mask.crop(mask.getbbox())
+
+    alpha = Image.new('L', (w, height), 0)
+    # Use the bottom curve of the J for both ends of the hook. The short
+    # left-hand limb turns back up to the waist line and ends level.
+    j = glyph('J')
+    hook = w * 26 // 100
+    waist = height * 41 // 100
+    stem = w * 39 // 100
+    half = j.crop((round(j.width * .36), 0, j.width, j.height))
+    # On the bands the hook is more open and the base heavier.
+    half = half.resize((hook, height), Image.LANCZOS)
+    lower = round(height * .62)
+    half.paste(half.crop((0, round(height * .70), hook, height))
+               .resize((hook, height - lower), Image.LANCZOS), (0, lower))
+    # Flatten the middle where the two curves are running tangent.
+    mid = half.width // 6
+    half.paste(half.crop((mid, 0, mid + 1, height)).resize((mid, height)), (0, 0))
+    alpha.paste(half, (hook, 0))
+    alpha.paste(half.transpose(Image.Transpose.FLIP_LEFT_RIGHT).crop((0, waist, hook, height)), (0, waist))
+    # Share the long stem and reflect the cap around the middle of the
+    # counter. The open crossbar joins a new diagonal to the baseline.
+    r = glyph('R')
+    cap = r.crop((round(.35 * r.width), 0, r.width, round(.292 * r.height)))
+    corner = w * 68 // 100
+    middle = round(.31 * height)
+    cap = cap.resize((w - corner, middle), Image.LANCZOS)
+    # Keep a .20 h opening between two .21 h bars. The same font has
+    # different side bearings and weight in Medium and Bold.
+    cut = next(y for y in range(middle) if cap.getpixel((0, y)) < 128)
+    stroke_y = round(.21 * height)
+    arc = cap.crop((0, cut, cap.width, middle))
+    flat = cap.crop((0, 0, cap.width, cut))
+    cap.paste(arc.resize((cap.width, middle - stroke_y), Image.LANCZOS), (0, stroke_y))
+    cap.paste(flat.resize((cap.width, stroke_y), Image.LANCZOS), (0, 0))
+    draw = ImageDraw.Draw(alpha)
+    draw.rectangle((stem, 0, corner, stroke_y - 1), fill=255)
+    alpha.paste(cap, (corner, 0))
+    alpha.paste(cap.transpose(Image.Transpose.FLIP_TOP_BOTTOM), (corner, middle))
+    knee = middle * 2 - stroke_y
+    draw.polygon([(round(w * .59), knee), (round(w * .75), knee),
+                  (w - 1, height - 1), (round(w * .84), height - 1)], fill=255)
+    out = Image.new('RGBA', (w // k, h), (255, 255, 255, 0))
+    out.putalpha(alpha.resize(out.size, Image.LANCZOS))
     return out
 
 
