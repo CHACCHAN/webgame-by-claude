@@ -67,14 +67,14 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 03:53 UTC 更新）
+### Astra の欄（12-28 04:05 UTC 更新）
 - **担当**: Astra、main v3.9.0（3efc3496）。Opus欄は統合前。既存devcontainer.json差分を保持。枝はastra/tobu-roofs・astra/jr-roofs、各.claude/worktrees/の同名末尾。モデルは絵の承認待ち、mainには入れない。
 - **両枝**: tools/blender/{parts/roof_sheet.py,fitdata/roofs/}と各枝のdocs/PROGRESS.md。写真とログはmainの.devcontainer/data/review/{tobu,jr-roofs}/（Git外）。
 - **東武**: tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}・frontend/public/models/trains/tobu*.glb・docs/visuals/trains/09-tobu-roofs.jpg。
 - **環境**: prepare=0、db/api/web healthy、health直・プロキシ・タイトル200・DB ok・3.9.0。Blender5.2.3、Playwrightで90000。SwiftShader WebGL 2、実GPU未確認。
 - **今回のみ**: WSL 7895 MiBで/tmp/tobu-gate.sh（tools/gate/run.sh一時コピー）共通1枠。CPU 3000＋余白1300 MiB。事前ビルドの撮影はTOBU_STILL=3、上限3400＋余白1200、4コア・swapなし（tobu/measure-3400.yml）。空き4546では撮影を4（上限3200＋余白1200、measure-3200.yml）にする。各検証用readonly.ymlをComposeに追加、mainをro、作業枝・検証フォルダをrw。
 - **東武**: 97a582cc、7種21両計1,178,787三角形・22,344,760 B。屋根外差1.857 mm以下、継ぎ目114本、通風部の抜け0/50,422、電車46試験合格。実物との差・出典はfitdata/tobu/README.md。
-- **東武の撮影**: 97a582cc/の標準4形式中・最高各16枚（f9f23bbd）、中の全7編成28枚を照合。430e8236、tobu-final.stateで別塗装3は825秒ピーク2588 MiB、OOM増分0。残り旧7・Blender新旧・走行48枚。
+- **東武の撮影**: 97a582cc、標準4の中・最高各16枚（f9f23bbd）、中で新旧7編成×4視点の計56枚。GLB・画質・画像確認、行列差0。tobu-base.stateで旧7は1829秒ピーク2596 MiB、空き最小2617、OOM増分0。残りBlenderと走行48枚。
 - **Opusへ**: WebGL 2、90000連結部・30000の輪は影由来（94777cee・dc31c64a）。霧降湖s620.916で47.48°、内側車端の重なり。30000最高の側面白飛びは旧版も同じ、reflections.share=0で解消（probe-check.state）。
 - **JR**: tools/blender/{fitdata/jr-roofs/,e231.py,e233.py,jr209.py,parts/{e231_roof,e231*body,e231_kinkou_build,e233_body,jr209_body,jr_roof*}.py}・frontend/public/models/trains/{e231*,e233*,jr209*}.glb・docs/visuals/trains/10-jr-roofs.jpg。側面27両d8090e2b、6視点ca97ebea。
 - **JR**: a3149952〜1b7fa24dに装置3種・11仕様、車端の断面、209の千鳥穴、京葉線の5本3群のリブ。Blender・配信前。**Opusへ** E233は採用時に街の電車も**要焼き直し**（E235はv3.9.0のまま）。T37先頭客扉のzは約6.09 m（モデル6.96）、209の台車間隔は0番台13.3 m（モデル13.8）。屋根外は変更せず。
@@ -87,7 +87,7 @@ docker compose ps -a
 - **東口・歌舞伎町**: a9e758b9〜a2937dabで駅舎、階段、門4件。557ce657で案内4列、a7692755さくらの電球、c663cef0で舗装。17911c9cで6窓・青い自作EAST HALL。4d1c6eef文字の角と細い柵、162三角形の向きは計算上確認、実データ試験は未。
 - **通りの奥**: 2f93b4d1実装、tower2-testで照明336本合格。tower-map.log -6/4、4,045㎡のb.height=65m、屋根37面最高130m。正面上部はy=130m、(-713.84,560.09)→(-725.26,556.65)。city/{houses,cladding,cinema}.ts・__tests__/cityLandmarks.test.ts。central.jpgの昼57帯・toho_Nacasa_7909.jpgの夜56本、下端の一致RMS0.803px。
 - **比較**: 3efe773a〜2f93b4d1で撮影位置・時計・歩行者等の照合、18視点×2、36組模擬合格・不一致14件検出。
-- **次の一手**: tobu-baseは03:34開始、30000系2・50000型・50050型の4編成16視点で新旧の行列差0。5編成目の50090型を撮影中。全56枚の検査後、新宿4d1c6eefの試験、東武の32サンプルBlender比較。
+- **次の一手**: 東武の新旧56枚をoffset.pyで数値化、ゲーム・継ぎ目・80000内壁のシート再生成。次は新宿4d1c6eefの型・試験と東武Blenderの新旧。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
