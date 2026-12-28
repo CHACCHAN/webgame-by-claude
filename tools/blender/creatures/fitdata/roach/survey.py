@@ -77,16 +77,17 @@ def study(data):
             whole = rectify(im, (1160, 1500), 28, (0, 18))
             save('whole', whole)
             print(f'{PX:.4f} px/mm in the dorsal view')
+            marked = whole.copy()
             for k in ('shaft', 'spines'):
                 for line in OBS[k]:
                     profile(whole, line, k)
-                    cv2.line(whole, tuple(line[:2]), tuple(line[2:]), (190, 132, 0), 1)
+                    cv2.line(marked, tuple(line[:2]), tuple(line[2:]), (190, 132, 0), 1)
             for k in ('pronotum', 'tegmina'):
                 for y, left, right in OBS[k]:
-                    cv2.line(whole, (left, y), (right, y), (190, 132, 0), 1)
-                    cv2.putText(whole, f'{(right-left)/PX:.2f}', (right+5, y+3),
+                    cv2.line(marked, (left, y), (right, y), (190, 132, 0), 1)
+                    cv2.putText(marked, f'{(right-left)/PX:.2f}', (right+5, y+3),
                                 cv2.FONT_HERSHEY_SIMPLEX, .45, (75, 48, 0), 1, cv2.LINE_AA)
-            save('samples', whole)
+            save('samples', marked)
 
 
 if __name__ == '__main__':
