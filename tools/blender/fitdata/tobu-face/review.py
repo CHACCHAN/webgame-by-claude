@@ -74,6 +74,16 @@ def verify(root):
                 assert digest(file) == p['sha256'], file
                 with Image.open(file) as im:
                     assert im.size == (1920, 1080), file
+                if name == 'night-door.jpg':
+                    # Count bright pixels over the doorway, independently of the
+                    # lights recorded by the game. The unlit comparison is optional.
+                    def lit(path):
+                        band = rgb(path).crop((0, 120, 1920, 600)).convert('L')
+                        return sum(band.histogram()[90:]) / (1920 * 480)
+                    old = root.parent/'unlit'/folder/route/name
+                    share = lit(file)
+                    print(folder, route, 'lit door band', share, 'previous', lit(old) if old.exists() else '-')
+                    assert share > .01, file
                 night = name.startswith('night-')
                 assert p['tod'] == ('night' if night else 'dawn'), file
                 assert p['lights'] == {
@@ -139,6 +149,7 @@ def game_sheet(root):
             ('9', '90000系　逆勾配と前面の扉', 'dawn-head'),
             ('9', '左右が別の白い排障器と胴受', 'dawn-coupler'),
             ('9', '車端の窓、号車表示と客扉の縁', 'dawn-accessible'),
+            ('8', '夜の客扉と車内灯', 'night-door'),
             ('9', '夜の後尾　発光の位置はゲームの現行設定', 'night-tail')]:
         rows.append((title, [(root/d/name/(stem+'.jpg'), None) for d in ('game-before', 'game-after')]))
     sheet(root/'game.jpg', '先頭部と車間　／　ゲーム内比較', ['変更前　屋根改修済み', '改修案'], rows, 896, 504,
