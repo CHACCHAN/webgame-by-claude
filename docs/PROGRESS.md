@@ -5857,3 +5857,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - 0c15d913、`final7-colours.state` で伊勢崎線2編成とTJを再確認。845秒ピーク2177 MiB、空き最小2571 MiB、OOM増分0。新旧の28組56枚で行列差0、画面寸法・各車の三角形数と表示用の画像もGLBと照合。
 - `final7-set.state` で `game-comparison.jpg` と `seams.png` などを更新し、追走と斜め上、50050型の妻寄りのカバーを目視。継ぎ目の暗点1・0・0・0列。横35 mmの変化を再測定し、fitdata/tobu/README.mdの表を更新。90000の細い桟にはまだ点滅のおそれ。最高画質・連続走行は未確認。
+
+## 2026-12-28　Astra　0c15d913の最高画質とファン越しの検査
+
+- `final7-hi.state`。4形式×4視点は全て1920×1080、描画倍率1、最高・影4096。中画質と最高画質で三角形数・表示・視点・画角を照合し、カメラ行列差は最大9.1×10⁻¹³。全4形式の追走を目視。上限3000 MiB、4コア、swapなし。2071秒、ピーク2943 MiB、空き最小1750 MiB、OOM増分0。実GPUは未確認。
+- `final7-guard.state`、`fan-wall-check.log`。追走と横35 mmで50,422本の光線がすべて網・羽根・壁・底などに命中。各画質で同じ位置の輝度を比較し、`fans.png`・`seams.png`・READMEの表を更新。中の80000は写真より孔が暗く、最高の50000は明るいまま。走行確認待ち。
