@@ -49,7 +49,7 @@ TEX = opt('--tex')
 
 BOGIE_Z = 6.0           # bogie centres ±6.0 m (estimate, see bogie_th2100)
 COUPLER_FACE = 9.0      # the cab car's coupler face: cars 18.0 m over the couplers
-PANTOGRAPHS = ((7.1, 1), (-7.1, -1))   # Tpu: one near each end, knee towards the car end (roof_n1000)
+PANTOGRAPHS = ((RF.P_Z, 1), (-RF.P_Z, -1))   # Tpu: one near each end, knee towards the car end (roof_n1000)
 # name, kind, position along the train, turned round, car number on the face
 CARS = (('car0', 'cab', 0.0, False, '001'), ('car1', 'middle', -18.0, False, None), ('car2', 'cab', -36.0, True, '008'))
 
@@ -98,9 +98,9 @@ def build_car(m, boxes, name, kind, z_offset, flip, number):
 
     gear = K.Part(f'{name}_gear')
     n = tris(gear)
-    RF.air_conditioner(gear, 0.0)
+    RF.air_conditioner(gear, RF.AC_Z)
     if cab:
-        RF.cab_roof_details(gear, 8.4)
+        RF.cab_roof_details(gear)
         RF.roof_details(gear, -BD.END, 8.0)
     else:
         for zc, knee in PANTOGRAPHS:

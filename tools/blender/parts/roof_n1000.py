@@ -1,7 +1,7 @@
 """
 Roof equipment of the Keikyu New 1000 series, 1st batch (2002): the Mitsubishi CU-71H air conditioner, the Toyo Denki
 PT7117-A single-arm pantograph, the gear round a pantograph (lightning arrester, high-voltage conduits and cables,
-junction box), the cab roof's antennas and the drip rails along the roof.
+junction and fuse boxes), the two extract fans, the cab roof's loop aerials and the drip rails.
 
 Frame: the game's car frame of train_kit (metres; +x = the car's left, +y up from the rail top, +z forward).
 Every function adds faces to a K.Part and returns the number of triangles it added.
@@ -26,22 +26,22 @@ Figures and where they come from
     U-shaped hooks at the other end, a coil spring on the frame; head: two strips, curved horns with yellow tips.
   - Keikyu 1000 series (II) pantograph head PT7117 1082 (2026): two collector strips (one-piece carriers) on bellows
     springs, a horn at each end bent down and out, a thin balance rod under the upper arm to the head.
-  - Keikyu-Type1000-009.jpg, -1001F-Lot1.jpg, Keikyu-railway-1001F/1009F, Keikyun1000-kzb-kzh.jpg: AC ends (a lower
-    nose block, the hood sloping down to it, the plate row along the deck's edge), cab roof: two dark grey radio
-    antennas on bolted flanges with white brackets beside them, just behind the red cab top, right of the centre line
-    seen from ahead (−x).
-- Estimates (no figure found): AC 4.80 × 1.90 m (brief: 4.5–5 × 1.9–2.0), deck top 3.85 m, hood top 4.0265 m (the
-  height figure), hood over 2.4 m of it; pantograph arm lengths 0.90 (lower) and 1.40 m (upper) from the ALcar photo
-  proportions; base frame 1.35 × 0.60 m on insulators 1.0 m apart across, 1.1 m along; head: strips 1.10 m long,
-  0.22 m apart, horns to |x| = 0.95 m and 0.32 m below the strip; post insulators 0.15 m.
+  - Keikyu-Type1000-009.jpg, -1001F-Lot1.jpg, Keikyu-railway-1001F/1009F, Keikyun1000-kzb-kzh.jpg: AC's
+    arched end panel with three beads, grilles and latches along the lower edge.
+- See fitdata/keikyu/gear.py for measurements from the 2019 pre-rebuild lateral views of the 1017 set.
+  The overall length of the CU-71H is 227 pixels at 64.83 px/m; unlike the old estimate it is offset by 0.70 m.
+  The hood faces the cab on both end cars. Width 1.90 m, rail, deck and fan features are estimates from the
+  oblique views. The two white aerials lie in the centre plane. 2007-08 k05/k06/k08 show these with no grey
+  posts. k01/k03 are later cars or later fittings, with posts in place of the front exhaust and ahead of
+  the longer loop. The 2002 game train uses the earlier fittings.
+  The PT7117-A posts, shaft and knee use the c1018a and c1023a views. The head has to meet the wire at
+  5 m in the game. Its 1.10 m strips, 0.22 m apart and horns to |x| = 0.95 m are estimates as before.
 - The roof surface (`roof_profile_y`): the body's section as measured by the main author on the head-on photo (eave
   3.12 at ±1.415, shoulder r 0.45 centred at (±0.965, 3.12), roof arc r 9.79 through 3.62; red below 3.30). The
   assembly passes the built half profile to `set_roof_profile`, which then replaces the analytic one.
 
-Use on the 3-car game set (car1 = Tpu): air_conditioner(part, 0.0); pantograph(part, +7.1, knee=+1);
-pantograph(part, -7.1, knee=-1); pantograph_gear(part, +7.1); pantograph_gear(part, -7.1); roof_details(part, -8.75, 8.75).
-Cab cars: air_conditioner(part, 0.0); cab_roof_details(part, 8.4) (z of the face top on the centre line);
-roof_details(part, -8.75, ≈ 8.0) (the drip rail ends where the cab top's rounding begins).
+Use air_conditioner(part, AC_Z) and roof_details on every car. Build the trailer's pickups
+and pantograph_gear at ±P_Z; cab_roof_details on each of the end cars.
 
 Run directly for the test renders:
   blender -t 4 --background --factory-startup --python parts/roof_n1000.py -- --scene ac|panto|car|cab --out <dir>
@@ -324,11 +324,12 @@ def disc(mm, mat, centre, normal, r, seg=16):
 
 
 # ---------------------------------------------------------------- air conditioner (Mitsubishi CU-71H)
-AC_LEN = 4.80
+AC_LEN = 3.50
+AC_Z = -.70             # offset towards the rear in each cab's local frame
 AC_HW = 0.95
 AC_DECK = 3.85          # top of the low body (deck)
 AC_TOP = 4.0265         # hood top = the car's height with the AC
-AC_HOOD = (-0.10, AC_LEN / 2)
+AC_HOOD = (0., AC_LEN / 2)
 
 
 def _condenser(mm, fx, za, zb):
@@ -408,34 +409,49 @@ def air_conditioner(part, zc, deck_end=-1):
     S.end_beads(mm, AC, Z(zb), direction, [(3.746, .83), (3.827, .716), (3.912, .531)])
     for x, y in ((-.81, 3.686), (0, 3.78), (.81, 3.686)):
         cyl(mm, METAL, (x, y, Z(zb)), (x, y, Z(zb + .012)), .014, seg=8, caps=(False, True))
-    for z in (za + .054, 1.06, zb - .04):
+    for z in (za + .054, (za + zb) / 2, zb - .04):
         # A folded return below the crown, within the overall height.
         for a, b in zip(xs, xs[1:]):
             mm.face([mm.v((x, crown(x) - .0004 * abs(x) + .0018, Z(z + d)))
                      for x, d in ((a, 0), (b, 0), (b, .011), (a, .011))], METAL, ref=(0, 3.4, zc))
-    box(mm, DARK, -.875, .875, 3.55, 3.64, Z(0) - 2.34, Z(0) + 2.34, skip=('-y',))
+    # The sole follows the roof. Sink the return a few mm, keep the
+    # end bead above it and let the flange on either side cast a shadow.
+    S.band(mm, DARK, .891, roof_profile_y,
+           [(zc-hz+.035, -.011), (zc-hz+.035, .039),
+            (zc+hz-.035, .039), (zc+hz-.035, -.011)], steps=30)
+    box(mm, METAL, -.89, .89, 3.595, 3.659, zc-hz+.031, zc+hz-.031, skip=('-y',))
     for sx in (-1, 1):
         x = sx * AC_HW
         mm.face([mm.v((x, y, Z(z))) for z, y in
                  ((-hz, 3.64), (zb, 3.64), (zb, AC_DECK), (-hz, AC_DECK))], AC, ref=(0, 3.7, zc))
-        # Flanged rail carries the individual flow guides. Each guide has a raked leading edge.
-        xa, xb = sorted((sx * .786, sx * .912))
-        lo, hi = sorted((Z(-hz + .095), Z(za - .08)))
+        # Raised flow guides on either edge of the condenser, with
+        # daylight through the slots. Keep the blade roots out of the
+        # rotating sweep. Three rails carry the louvres (c1017a).
+        xa, xb = sorted((sx * .813, sx * .928))
+        lo, hi = sorted((Z(-hz + .036), Z(za - .036)))
         box(mm, AC, xa, xb, AC_DECK, AC_DECK + .014, lo, hi, skip=('-y',))
-        for j in range(9):
-            z = -hz + .19 + j * .243
-            profile = [(.80, .01), (.80, .043), (.833, .076), (.90, .076), (.90, .01)]
-            S.strip(mm, AC, [(sx * u, AC_DECK + v) for u, v in profile], Z(z) - .012, Z(z) + .012,
-                    (sx * .85, AC_DECK + .038), caps=True)
-        for j in range(7):
-            z = -2.13 + j * .69
-            # Quarter-turn latch and its recess, visible in the oblique 1001F view.
-            box(mm, DARK, *sorted((x, x + sx * .004)), 3.69, 3.754, Z(z) - .046, Z(z) + .046)
-            box(mm, AC, *sorted((x, x + sx * .014)), 3.705, 3.727, Z(z) - .035, Z(z) + .035)
-        for z in (-1.71, 1.78):
-            for j in range(3):
-                lo = 3.695 + .027 * j
-                box(mm, DARK, *sorted((x, x + sx * .004)), lo, lo + .016, Z(z) - .135, Z(z) + .135)
+        top = AC_DECK + .151
+        for j in range(10):
+            z = lo+.014+(hi-lo-.028)*j/9
+            profile = [(.818, .011), (.818, .086), (.848, .151), (.925, .151), (.925, .011)]
+            S.strip(mm, AC, [(sx * u, AC_DECK + v) for u, v in profile], z-.010, z+.010,
+                    (sx * .871, AC_DECK + .068), caps=True)
+        for y in (top, top-.049, top-.096):
+            box(mm, AC, *sorted((sx*.918, sx*.941)), y-.008, y+.007, lo, hi)
+        box(mm, AC, *sorted((sx*.848, sx*.918)), top-.011, top+.007, lo, hi)
+        # A continuous return and individual small latches, with a
+        # slotted intake and two staggered groups of punched holes.
+        box(mm, AC, *sorted((x, x+sx*.012)), 3.807, 3.828, zc-hz, zc+hz, skip=('-x' if sx > 0 else '+x',))
+        for z in (-1.34, -.61, -.13, .55, 1.29):
+            box(mm, DARK, *sorted((x, x + sx * .004)), 3.677, 3.736, Z(z) - .026, Z(z) + .026)
+            box(mm, AC, *sorted((x, x + sx * .014)), 3.689, 3.722, Z(z) - .015, Z(z) + .015)
+        for z, count in ((-1.15, 4), (-.82, 2), (.05, 3)):
+            for j in range(2):
+                y = 3.725+.033*j
+                for i in range(count):
+                    c = Z(z+(i-(count-1)/2)*.07)
+                    box(mm, DARK, *sorted((x, x+sx*.004)), y, y+.015, c-.026, c+.026,
+                        skip=('-x' if sx > 0 else '+x',))
     # Service panel on the deck end.
     z = Z(-hz)
     box(mm, DARK, -.415, .415, 3.703, 3.803, z - .004, z + .004)
@@ -446,10 +462,17 @@ def air_conditioner(part, zc, deck_end=-1):
 
 
 # ---------------------------------------------------------------- pantograph (Toyo Denki PT7117-A)
-P_L1, P_L2 = 0.90, 1.40         # lower and upper arm
-P_SHAFT_Y = 3.835               # main shaft centre
+# Station magnitudes 6.97/5.97 between the two insulator posts.
+# c1018a: wheelbase-scaled shaft at 6.29; the elbow at 7.19; shoe
+# centre 5.97. Hinge lengths from the arm, not the longer crank.
+P_Z = 6.285
+P_FEET = (-.315, .685)
+P_L1, P_L2 = 1.07, 1.30
+P_SHAFT_Y = 3.861
 P_HEAD = 0.16                   # strip top above the head pivot
 P_LOWERED = 4.050
+P_LUG = .060                    # pivot on the head carrier
+P_ARM = -.115                   # upper arm offset alongside the lower arm
 
 
 def _insulator(mm, x, z, rotate=False):
@@ -477,7 +500,19 @@ def _ik(head_u, head_y):
     return P_L1 * math.cos(k), P_SHAFT_Y + P_L1 * math.sin(k)
 
 
-def pantograph(part, zc, height=5.0, knee=1, lowered=False):
+def pivots(top):
+    """Pivot centres in the plane of motion. The hinged upper tube
+    lands on the head carrier above its lower cross member. This lets
+    it pass over the main shaft and beside the lower arm when folded.
+    """
+    hy = top-P_HEAD
+    rise = max(0., min(1., (top-P_LOWERED)/.95))
+    hu = -(.230 + .085*rise)
+    ku, ky = _ik(hu, hy+P_LUG)
+    return ku, ky, hu, hy
+
+
+def pantograph(part, zc, height=5.0, knee=1, lowered=False, groups=None):
     """
     PT7117-A with its main shaft at z = zc, the knee pointing to +z (knee=+1) or −z (−1), the strips' top at
     `height` (or folded: 4.050 m, the car's height with a lowered pantograph).
@@ -488,38 +523,49 @@ def pantograph(part, zc, height=5.0, knee=1, lowered=False):
     def P(x, y, u):
         return (x, y, zc + kz * u)
 
+    # Optional face offsets for the offline folding/clearance check.
+    def group(name):
+        if groups is not None:
+            groups[name] = len(mm.bm.faces)
+
+    group('base')
     top = P_LOWERED if lowered else max(height, P_LOWERED)
     # --- base: four post insulators on outriggers, frame of square tubes
     tops = []
     for x in (-0.50, 0.50):
-        for u in (-0.70, 0.40):
+        for u in P_FEET:
             tops.append(_insulator(mm, x, zc + kz * u))
     yf0 = max(tops)                  # frame members' underside
     yf1 = yf0 + 0.06
     for x in (-0.30, 0.30):          # side members
-        beam(mm, METAL, P(x, (yf0 + yf1) / 2, -0.88), P(x, (yf0 + yf1) / 2, 0.52), 0.06, 0.06)
-    for u in (-0.85, -0.42, 0.20, 0.49):   # cross members
+        beam(mm, METAL, P(x, (yf0 + yf1) / 2, -0.67), P(x, (yf0 + yf1) / 2, .774), 0.06, 0.06)
+    for u in (-.64, -.315, .235, .741):   # cross members
         beam(mm, METAL, P(-0.27, (yf0 + yf1) / 2, u), P(0.27, (yf0 + yf1) / 2, u), 0.05, 0.05, caps=False)
     for x in (-1, 1):                # outriggers to the insulators
-        for u in (-0.70, 0.40):
+        for u in P_FEET:
             beam(mm, METAL, P(x * 0.33, yf0 + 0.025, u), P(x * 0.52, yf0 + 0.025, u), 0.07, 0.05)
     # bearing blocks and main shaft
     for x in (-0.30, 0.30):
         box(mm, METAL, x - 0.045, x + 0.045, yf1, P_SHAFT_Y + 0.03, *sorted((zc - 0.065, zc + 0.065)), skip=('-y',))
+    group('shaft')
     cyl(mm, METAL, P(-0.36, P_SHAFT_Y, 0), P(0.36, P_SHAFT_Y, 0), 0.034, seg=12)
+    group('equipment')
     # spring box (raising springs) and the lowering cylinder on the knee side, the damper
-    box(mm, METAL, -0.26, -0.08, yf1, yf1 + 0.11, *sorted((zc + kz * 0.10, zc + kz * 0.50)), skip=('-y',))
+    box(mm, METAL, -.268, -.171, yf1, yf1 + 0.11, *sorted((zc + kz * 0.10, zc + kz * 0.50)), skip=('-y',))
     lathe(mm, METAL, P(0.15, P_SHAFT_Y - 0.005, 0.11), (0, 0, kz), [(0.05, 0.0), (0.058, 0.01), (0.058, 0.27), (0.05, 0.28)], seg=12)
     cyl(mm, METAL, P(0.15, P_SHAFT_Y - 0.005, 0.39), P(0.15, P_SHAFT_Y - 0.005, 0.47), 0.012, seg=6, caps=(False, True))
+    for x, u in ((-.19,.155), (-.19,.44), (.15,.126), (.15,.375)):
+        box(mm, METAL, *sorted((x, math.copysign(.28,x))), yf1-.025, yf1+.024,
+            *sorted((zc+kz*(u-.019), zc+kz*(u+.019))))
     # rubber stops for the folded head, hooks (U-bars) at the far end
     for x in (-0.30, 0.30):
-        cyl(mm, DARK, P(x, yf1, -0.50), P(x, P_LOWERED - P_HEAD - 0.024, -0.50), 0.024, seg=8, caps=(False, True))
+        cyl(mm, DARK, P(x, yf1, -.23), P(x, P_LOWERED - P_HEAD - .024, -.23), 0.024, seg=8, caps=(False, True))
     for x in (-0.18, 0.18):
-        pts = [P(x, yf1 - 0.01, -0.86)]
+        pts = [P(x+.035, yf1 - 0.01, -.64)]
         for k in range(7):
             a = math.pi * k / 6
-            pts.append(P(x + 0.035 * math.cos(a), yf1 + 0.09 + 0.035 * math.sin(a), -0.86))
-        pts.append(P(x - 0.035, yf1 - 0.01, -0.86))
+            pts.append(P(x + 0.035 * math.cos(a), yf1 + 0.09 + 0.035 * math.sin(a), -.64))
+        pts.append(P(x - 0.035, yf1 - 0.01, -.64))
         tube(mm, METAL, pts, 0.008, seg=6)
     # a coil spring along the frame (the head balance spring on the photo)
     coil = []
@@ -528,52 +574,66 @@ def pantograph(part, zc, height=5.0, knee=1, lowered=False):
         a = 2 * math.pi * i / per
         coil.append(P(0.16 + 0.028 * math.cos(a), yf1 + 0.035 + 0.028 * math.sin(a), -0.62 + 0.20 * i / (turns * per)))
     tube(mm, METAL, coil, 0.0055, seg=5)
+    box(mm, METAL, .127, .194, yf1-.05, yf1+.06, *sorted((zc-.44*kz, zc-.415*kz)))
+    box(mm, METAL, .182, .293, yf1-.035, yf1, *sorted((zc-.44*kz, zc-.415*kz)))
     # --- arms
-    hy = top - P_HEAD                                   # head pivot height
-    rise = max(0.0, min(1.0, (hy - (P_LOWERED - P_HEAD)) / 1.0))
-    hu = -(0.508 + 0.092 * rise)                        # head pivot: inward of the shaft (opposite the knee)
-    ku, ky = _ik(hu, hy)
+    ku, ky, hu, hy = pivots(top)
     shaft = Vector((0, P_SHAFT_Y, 0))
     kn = Vector((0, ky, ku))
-    hd = Vector((0, hy, hu))
+    hd = Vector((0, hy+P_LUG, hu))
 
     def G3(v, x=0.0):
         return P(x, v.y, v.z)
 
+    group('lower')
     # lower arm: tapered, flattened octagon; a hub on the shaft
     tube(mm, METAL, [G3(shaft), G3(shaft + (kn - shaft) * 0.5), G3(kn)], [0.052, 0.042, 0.03], seg=8,
          scale=(1.0, 0.75), n0=(1, 0, 0), phase=math.pi / 8)
+    group('pivots')
     cyl(mm, METAL, P(-0.07, P_SHAFT_Y, 0), P(0.07, P_SHAFT_Y, 0), 0.045, seg=12)
     # knee hinge and the lever beyond it
-    cyl(mm, METAL, G3(kn, -0.07), G3(kn, 0.07), 0.034, seg=10)
+    cyl(mm, METAL, G3(kn, P_ARM-.027), G3(kn, .082), 0.034, seg=10)
     dlev = (kn - hd).normalized()
     lev = kn + dlev * 0.12
     beam(mm, METAL, G3(kn, 0.065), G3(lev, 0.065), 0.025, 0.04, up=(1, 0, 0))
+    group('upper')
     # upper arm: round tube to the head
-    tube(mm, METAL, [G3(kn), G3(hd)], [0.028, 0.024], seg=10)
+    tube(mm, METAL, [G3(kn, P_ARM), G3(hd, P_ARM)], [.028, .024], seg=10)
+    group('headPin')
+    for side in (-1,1):
+        x = P_ARM+side*.036
+        box(mm, METAL, x-.008, x+.008, hy-.007, hy+P_LUG+.012,
+            zc+kz*hu-.024, zc+kz*hu+.024)
+    cyl(mm, METAL, G3(hd, P_ARM-.05), G3(hd, P_ARM+.05), .015, seg=8)
+    group('push')
     # push rod (lower link) from the frame to the lever, with a turnbuckle
-    base = Vector((0, yf1 + 0.02, -0.10))
-    box(mm, METAL, 0.045, 0.095, yf1, yf1 + 0.05, *sorted((zc + kz * -0.13, zc + kz * -0.07)), skip=('-y',))
+    base = Vector((0, yf1 + 0.02, .135))
+    box(mm, METAL, .057, .085, yf1-.03, yf1+.045, *sorted((zc+kz*.101, zc+kz*.235)))
     tube(mm, METAL, [G3(base, 0.07), G3(lev, 0.07)], 0.011, seg=6)
     tb = base + (lev - base) * 0.25
     tube(mm, METAL, [G3(tb, 0.07), G3(tb + (lev - base).normalized() * 0.09, 0.07)], 0.018, seg=6)
+    group('balance')
     # balance rod: lower arm near the knee to the underside of the head
-    b0 = shaft + (kn - shaft) * 0.86
-    b1 = hd + Vector((0, -0.05, -0.04 * 1))
-    tube(mm, METAL, [G3(b0, -0.055), G3(b1, -0.055)], 0.009, seg=6)
+    b0 = kn + Vector((0,-.013,-.012))
+    b1 = hd + Vector((0,-.033,-.037))
+    tube(mm, METAL, [G3(b0, -.066), G3(b1, -.066)], .009, seg=6)
+    beam(mm, METAL, G3(b1, -.066), P(-.066, hy, hu), .018, .015, up=(1,0,0))
+    group('damper')
     # damper: frame to the lower arm
-    d0 = Vector((0, yf1 + 0.02, -0.16))
+    d0 = Vector((0, yf1 + 0.02, .097))
     d1 = shaft + (kn - shaft) * 0.32
     dm = d0 + (d1 - d0) * 0.6
     tube(mm, METAL, [G3(d0, -0.10), G3(dm, -0.10)], 0.022, seg=8)
     tube(mm, METAL, [G3(dm, -0.10), G3(d1, -0.10)], 0.009, seg=6)
-    box(mm, METAL, -0.13, -0.07, yf1, yf1 + 0.04, *sorted((zc + kz * -0.19, zc + kz * -0.13)), skip=('-y',))
+    box(mm, METAL, -.132, -.076, yf1-.03, yf1+.038, *sorted((zc+kz*.068, zc+kz*.235)))
+    cyl(mm, METAL, G3(d1,-.119), G3(d1,-.032), .014, seg=8)
+    group('head')
     # --- head
     hz = hd.z
     cyl(mm, METAL, P(-0.47, hy, hz), P(0.47, hy, hz), 0.022, seg=10)
-    cyl(mm, METAL, P(-0.40, hy - 0.05, hz - 0.04), P(0.40, hy - 0.05, hz - 0.04), 0.013, seg=8)
+    cyl(mm, METAL, P(-.4, hy+.027, hz-.037), P(.4, hy+.027, hz-.037), .013, seg=8)
     for x in (-0.40, 0.40):
-        beam(mm, METAL, P(x, hy - 0.05, hz - 0.04), P(x, hy, hz), 0.02, 0.02, up=(1, 0, 0))
+        beam(mm, METAL, P(x, hy+.027, hz-.037), P(x, hy, hz), 0.02, 0.02, up=(1, 0, 0))
     for x in (-0.42, 0.42):
         box(mm, METAL, x - 0.03, x + 0.03, hy + 0.015, hy + 0.04, *sorted((zc + kz * (hz - 0.16), zc + kz * (hz + 0.16))))
         cyl(mm, METAL, P(x, hy, hz), P(x, hy + 0.015, hz), 0.026, seg=8, caps=(False, False))
@@ -592,6 +652,7 @@ def pantograph(part, zc, height=5.0, knee=1, lowered=False):
              scale=(hh / math.sqrt(2), ww / math.sqrt(2)), n0=(0, 1, 0))
         # carbon strip on top
         box(mm, DARK, -0.55, 0.55, y1, top, *sorted((zc + kz * (hz + w - 0.022), zc + kz * (hz + w + 0.022))), skip=('-y',))
+    group('horns')
     # cross plates joining the strips near the ends, the horns
     for sx in (-1, 1):
         box(mm, METAL, sx * 0.49 - 0.025, sx * 0.49 + 0.025, hy + 0.04, hy + 0.10, *sorted((zc + kz * (hz - 0.13), zc + kz * (hz + 0.13))))
@@ -611,7 +672,7 @@ def pantograph(part, zc, height=5.0, knee=1, lowered=False):
 
 # ---------------------------------------------------------------- the gear round a pantograph
 
-def pantograph_gear(part, zc, knee=None, side=-1, z_end=None, z_mid=0.0):
+def pantograph_gear(part, zc, knee=None, side=1, z_end=None, z_mid=0.0):
     """
     round the pantograph at zc (same zc / knee as `pantograph`): the lightning arrester (horizontal, exposed porcelain
     on the 1st batch) beside the base, the cables from the frame, the high-voltage conduit along the roof's `side`
@@ -628,44 +689,49 @@ def pantograph_gear(part, zc, knee=None, side=-1, z_end=None, z_mid=0.0):
 
     sd = 1 if side >= 0 else -1
     # --- lightning arrester: porcelain body along x with sheds, metal ends, on a pedestal (opposite side)
-    xa0, xa1 = -sd * 0.60, -sd * 0.86
-    ua = -0.40
-    ya = roof_profile_y(0.73) + 0.115
+    # Unlike the bus line, which must meet at the centre of the car,
+    # the lightning arresters face opposite ways in the two end views.
+    xa0, xa1 = -kz * 0.60, -kz * 0.86
+    ua = .275
+    ya = roof_profile_y(0.73) + 0.225
     yb = roof_profile_y(0.73) - 0.01
     box(mm, METAL, min(xa0, xa1) + 0.05, max(xa0, xa1) - 0.05, yb, ya - 0.05, *sorted((zc + kz * (ua - 0.05), zc + kz * (ua + 0.05))), skip=('-y',))
     prof = [(0.0, 0.0), (0.058, 0.0), (0.058, 0.03), (0.050, 0.03), (0.050, 0.045), (0.082, 0.06), (0.082, 0.07),
             (0.052, 0.085), (0.052, 0.105), (0.082, 0.12), (0.082, 0.13), (0.052, 0.145), (0.052, 0.165),
             (0.082, 0.18), (0.082, 0.19), (0.052, 0.205), (0.052, 0.22), (0.058, 0.22), (0.058, 0.25), (0.0, 0.25)]
     mats = [METAL, METAL, METAL] + [INSUL] * 15 + [METAL]
-    lathe(mm, None, P(xa0, ya, ua), (-sd, 0, 0), prof, seg=12, mats=mats)
+    lathe(mm, None, P(xa0, ya, ua), (-kz, 0, 0), prof, seg=12, mats=mats)
     # terminal stud and the cable to the frame
-    cyl(mm, METAL, P(xa0, ya, ua), P(xa0 + sd * 0.05, ya, ua), 0.012, seg=6)
-    cab = [P(xa0 + sd * 0.05, ya, ua), P(-sd * 0.48, ya + 0.04, ua + 0.02), P(-sd * 0.36, 3.80, ua + 0.05), P(-sd * 0.31, 3.80, ua + 0.05)]
+    cyl(mm, METAL, P(xa0, ya, ua), P(xa0 + kz * 0.05, ya, ua), 0.012, seg=6)
+    cab = [P(xa0 + kz * 0.05, ya, ua), P(-kz * 0.48, ya + 0.04, ua + 0.02), P(-kz * 0.36, 3.82, ua + 0.05), P(-kz * 0.31, 3.82, ua + 0.05)]
     tube(mm, DARK, cab, 0.011, seg=6)
     # --- cable from the frame down to the conduit's terminal box on the roof
     xt = sd * 0.68
     yt = roof_profile_y(0.68)
     box(mm, METAL, xt - 0.07, xt + 0.07, yt - 0.01, yt + 0.11, *sorted((zc + kz * -1.02, zc + kz * -0.88)), skip=('-y',))
-    cab = [P(sd * 0.31, 3.78, -0.75), P(sd * 0.45, 3.80, -0.80), P(sd * 0.62, yt + 0.16, -0.92), P(xt, yt + 0.11, -0.95)]
+    cab = [P(sd * 0.31, 3.79, -.605), P(sd * 0.45, 3.80, -0.80), P(sd * 0.62, yt + 0.16, -0.92), P(xt, yt + 0.11, -0.95)]
     tube(mm, DARK, cab, 0.014, seg=6)
     # --- conduit to the car centre: out to the roof's edge, along it past the AC
     rp = 0.024
     xe = sd * 1.07
     ye = roof_profile_y(1.07) + 0.045
     u_mid = (z_mid - zc) * kz
-    path = [P(xt, yt + 0.05, -1.02), P(xt, yt + 0.05, -1.12), P(sd * 0.86, roof_profile_y(0.86) + 0.05, -1.35),
-            P(xe, ye, -1.60)]
+    path = [P(xt, yt+.05, -1.), P(xt, yt+.05, -1.07), P(.742*sd, yt+.05, -1.115),
+            P(.892*sd, roof_profile_y(.892)+.05, -1.136), P(xe, ye, -1.27), P(xe, ye, -1.53)]
     path.append(P(xe, ye, u_mid))
     tube(mm, AC, path, rp, seg=8, caps=(False, False))
+    if kz > 0 and z_mid == 0:
+        # Both halves end inside the same crimp sleeve, at +x.
+        cyl(mm, METAL, (xe,ye,-.064), (xe,ye,.064), .031, seg=10)
     # saddles holding it every ~1.2 m
     u = -1.75
     while u > u_mid + 0.3:
         z = zc + kz * u
         nrm = Vector((sd * 0.35, 1, 0)).normalized()
-        obox(mm, METAL, (xe, ye - 0.005, z), nrm.cross(Vector((0, 0, 1))), nrm, (0, 0, 1), 0.04, 0.03, 0.02)
+        obox(mm, METAL, (xe, ye - .014, z), nrm.cross(Vector((0, 0, 1))), nrm, (0, 0, 1), .043, .043, .019)
         u -= 1.2
     # junction box on the run between the AC and the pantograph
-    ub = -2.30
+    ub = -1.472
     xj = sd * 0.62
     yj = roof_profile_y(0.62)
     box(mm, AC, min(xj - sd * 0.17, xj + sd * 0.17), max(xj - sd * 0.17, xj + sd * 0.17), yj - 0.01, yj + 0.13,
@@ -673,46 +739,117 @@ def pantograph_gear(part, zc, knee=None, side=-1, z_end=None, z_mid=0.0):
     tube(mm, DARK, [P(xj + sd * 0.17, yj + 0.07, ub), P(sd * 0.95, yj + 0.05, ub - 0.05), P(xe, ye + 0.02, ub - 0.25)], 0.011, seg=6)
     # --- conduit to the car end, down into the end wall (piping there is built into the body)
     u_end = (z_end - zc) * kz
-    ye2 = roof_profile_y(0.68) + 0.05
-    path = [P(xt, yt + 0.05, -0.88), P(xt, yt + 0.05, -0.78), P(sd * 0.74, ye2, -0.55), P(sd * 0.74, ye2, u_end - 0.42),
-            P(sd * 0.74, ye2 - 0.005, u_end - 0.30), P(sd * 0.74, ye2 - 0.04, u_end - 0.24), P(sd * 0.74, ye2 - 0.12, u_end - 0.22)]
+    # Clear both the ceramic feet and the +x-side arrester pedestal.
+    xrun = sd*.961
+    ye2 = roof_profile_y(xrun) + .051
+    path = [P(xt, yt+.05, -.895), P(xt, yt+.05, -.813), P(sd*.74, yt+.05, -.716),
+            P(xrun, ye2, -.52), P(xrun, ye2, u_end-.42),
+            P(xrun, ye2-.005, u_end-.30), P(xrun, ye2-.04, u_end-.24), P(xrun, ye2-.12, u_end-.22)]
     tube(mm, AC, path, rp, seg=8, caps=(False, False))
-    for uu in (0.1, 0.9):
+    for uu in (-.04, .99, 1.79):
         if uu < u_end - 0.5:
             z = zc + kz * uu
-            box(mm, METAL, sd * 0.74 - 0.04, sd * 0.74 + 0.04, roof_profile_y(0.74) - 0.01, ye2 - 0.01, z - 0.02, z + 0.02, skip=('-y',))
+            box(mm, METAL, xrun - 0.04, xrun + 0.04, roof_profile_y(xrun) - 0.01, ye2 - 0.01, z - 0.02, z + 0.02, skip=('-y',))
+    # Terminal box close to the end (c1018a 88/1113), two bolt-on
+    # covers and a looped tail to the bus. The short roof-return
+    # cable is visible from the shoulder on the seaward side.
+    u = 7.91 - abs(zc)
+    x = .355*sd
+    y = roof_profile_y(x)
+    centre = zc + kz*u
+    for s in (-1, 1):
+        box(mm, METAL, x+s*.083-.018, x+s*.083+.018, y-.022, y+.116,
+            centre-.105, centre+.105, skip=('-y',))
+    box(mm, METAL, x-.117, x+.117, y+.074, y+.252, centre-.126, centre+.126)
+    box(mm, AC, x-.135, x+.135, y+.245, y+.279, centre-.142, centre+.142)
+    for s in (-1, 1):
+        for e in (-1, 1):
+            cx, cz = x+.10*s, centre+.11*e
+            cyl(mm, METAL, (cx,y+.279,cz), (cx,y+.290,cz), .011, seg=6, caps=(False, True))
+    tube(mm, DARK, [P(x,y+.17,u-.12), P(x,y+.17,u-.215), P(sd*.411,y+.145,u-.324),
+                    P(sd*.431,y+.073,.98), P(sd*.406,3.805,.79), P(sd*.302,3.81,.74)], .013, seg=7)
+    tube(mm, AC, [P(x,y+.152,u+.12), P(x,y+.152,u+.36), P(x, y+.144,u+.51),
+                  P(x,y+.104,u+.57), P(x,y-.035,u+.588)], .019, seg=7, caps=(False,False))
+    tube(mm, DARK, [P(sd*.456,y+.17,u), P(sd*.566,y+.15,u), P(sd*.625,y+.082,u-.02),
+                    P(sd*.763,ye2+.038,u-.08), P(xrun,ye2,u-.084)], .014, seg=7)
     return mm.tris
 
 
 # ---------------------------------------------------------------- cab roof
 
-def cab_roof_details(part, z_front, dz=0.75):
+def _aerial(mm, z, half, large):
+    """White loop with a horizontal matching box and narrow supports.
+    The long and short loops are along the car. Their ends appear
+    beside one another only when seen obliquely (k05/k06/k08).
     """
-    on a cab car's roof, `dz` m behind the face's top on the centre line (z_front ≈ 8.4), i.e. just behind where the red
-    cab top meets the grey roof (z ≈ 7.75): two radio antennas (dark grey cylinders with domed tops on
-    bolted flanges) and the white bracket beside each, a cable from the left one into the roof
-    """
+    y0, y1, r = 3.726, 4.004, .051
+    path = []
+    for side, y, start in ((1, y0+r, -90), (1, y1-r, 0), (-1, y1-r, 90), (-1, y0+r, 180)):
+        for i in range(5):
+            a = math.radians(start+22.5*i)
+            path.append((0, y+r*math.sin(a), z+side*(half-r)+r*math.cos(a)))
+    tube(mm, INSUL, path, 1., seg=4, phase=math.pi/4, closed=True, smooth=False,
+         scale=(.046/math.sqrt(2), .042/math.sqrt(2)), n0=(1, 0, 0))
+    h = .199 if large else .098
+    # Gasket on the curved skin. The cup, white lid and lead
+    # connections are visible between the two feet in the scans.
+    box(mm, DARK, -.127, .127, 3.615, 3.663, z-h, z+h, skip=('-y',))
+    box(mm, METAL, -.105, .105, 3.66, 3.806, z-h, z+h)
+    box(mm, METAL, -.151, .151, 3.775, 3.840, z-h-.01, z+h+.01)
+    box(mm, INSUL, -.160, .160, 3.84, 3.867, z-h-.018, z+h+.018)
+    for side in (-1, 1):
+        u = z+side*(half-.115)
+        box(mm, METAL, -.054, .054, 3.622, 3.662, u-.055, u+.055, skip=('-y',))
+        box(mm, INSUL, -.038, .038, 3.66, y0, u-.019, u+.019)
+        if large:
+            zz = z+side*(h+.024)
+            box(mm, INSUL, -.019, .019, 3.663, y1-.014, zz-.013, zz+.013)
+            box(mm, METAL, -.034, .034, 3.653, 3.72, zz-.028, zz+.028)
+        for end in (-1, 1):
+            v = z+end*(h-.028)
+            cyl(mm, METAL, (side*.126, 3.866, v), (side*.126, 3.876, v), .009, seg=6, caps=(False, True))
+    # Two curved dark leads and weather boots to the side of the base.
+    for dz in (-.042,.042):
+        t = z+dz
+        cyl(mm, DARK, (-.140,3.817,t), (-.184,3.817,t), .025, seg=8)
+        tube(mm, DARK, [(-.176,3.817,t), (-.232,3.812,t), (-.270,3.791,t),
+                        (-.304,3.752,t), (-.323,3.695,t)], .012, seg=6, caps=(False,False))
+        cyl(mm, INSUL, (-.323,3.618,t), (-.323,3.704,t), .024, seg=8, caps=(False,True))
+
+
+def cab_roof_details(part):
     mm = _Mesh(part)
-    z = z_front - dz
-    for x in (-0.30, 0.02):
-        y = roof_profile_y(x) - 0.004
-        lathe(mm, METAL, (x, y, z), (0, 1, 0),
-              [(0.095, 0.0), (0.095, 0.018), (0.07, 0.018), (0.07, 0.03), (0.062, 0.035), (0.062, 0.27),
-               (0.055, 0.295), (0.04, 0.31), (0.02, 0.318), (0.0, 0.32)], seg=16, cap0=False)
-        for k in range(6):
-            a = 2 * math.pi * (k + 0.5) / 6
-            cyl(mm, METAL, (x + 0.082 * math.cos(a), y + 0.018, z + 0.082 * math.sin(a)),
-                (x + 0.082 * math.cos(a), y + 0.03, z + 0.082 * math.sin(a)), 0.009, seg=6, caps=(False, True))
-        # the white bracket: two posts and a bar, on the −x side and a little behind
-        xb = x - 0.15
-        yb = roof_profile_y(xb)
-        for zz in (z - 0.12, z + 0.06):
-            box(mm, INSUL, xb - 0.018, xb + 0.018, yb - 0.01, yb + 0.30, zz - 0.018, zz + 0.018, skip=('-y',))
-        box(mm, INSUL, xb - 0.022, xb + 0.022, yb + 0.28, yb + 0.32, z - 0.14, z + 0.08)
-        box(mm, INSUL, xb - 0.05, xb + 0.05, yb + 0.05, yb + 0.15, z - 0.10, z + 0.04)
-    y = roof_profile_y(-0.30)
-    tube(mm, DARK, [(-0.37, y + 0.12, z), (-0.45, y + 0.10, z - 0.02), (-0.50, y + 0.04, z - 0.10), (-0.50, y - 0.01, z - 0.18)], 0.011, seg=6, caps=(True, False))
+    _aerial(mm, 6.46, .72, True)
+    _aerial(mm, 3.063, .291, False)
     return mm.tris
+
+
+def _extractor(mm, z):
+    """Pre-rebuild roof exhaust. Wide black base and flared edge,
+    shallow taper with a rolled rectangular corner (k05, k06).
+    """
+    box(mm, DARK, -.302, .302, 3.594, 3.664, z-.364, z+.364, skip=('-y',))
+    box(mm, METAL, -.262, .262, 3.655, 3.702, z-.323, z+.323)
+    previous = None
+    for y, w, h, r in [(3.683,.289,.345,.047), (3.709,.289,.345,.047), (3.730,.286,.340,.046),
+                       (3.881,.239,.290,.044), (3.899,.229,.278,.038), (3.906,.214,.262,.031)]:
+        row = []
+        for side, end, start in [(1,1,0), (-1,1,90), (-1,-1,180), (1,-1,270)]:
+            for k in range(4):
+                a = math.radians(start+k*30)
+                row.append(mm.v((side*(w-r)+r*math.cos(a), y, z+end*(h-r)+r*math.sin(a))))
+        if previous:
+            for i in range(len(row)):
+                mm.face([previous[i-1], previous[i], row[i], row[i-1]], INSUL,
+                        ref=(0, 3.728, z), smooth=(i%4 != 0))
+        else:
+            mm.face(row, METAL, ref=(0,3.734,z))
+        previous = row
+    mm.face(row, INSUL, ref=(0,3.828,z))
+    for s in (-1, 1):
+        for t in (-1, 1):
+            zz = z+t*.282
+            box(mm, METAL, s*.292-.016, s*.292+.016, 3.646, 3.711, zz-.018, zz+.018)
 
 
 # ---------------------------------------------------------------- along the roof
@@ -753,6 +890,8 @@ def roof_details(part, z0, z1):
             mm.face([ra[k], ra[k + 1], rb[k + 1], rb[k]], AC, ref=(ref_x, ref_y, (z0 + z1) / 2))
         for r, zz, d in ((ra, z0, 1), (rb, z1, -1)):
             mm.face(list(r), AC, ref=(sx * base.x, base.y, zz + d * 0.01))
+    for z in (4.059, -3.855):
+        _extractor(mm, z)
     # The aluminium car has a smooth skin in both oblique views.
     # A return at the end of the roof panel, no guessed corrugations.
     for z in (z0 + .14, z1 - .14):
@@ -879,23 +1018,23 @@ def _main():
     counts = {}
     if scene_name == 'ac':
         ph = _placeholder(m, -4.0, 4.0)
-        counts['air_conditioner'] = air_conditioner(gear, 0.0)
+        counts['air_conditioner'] = air_conditioner(gear, AC_Z)
     elif scene_name in ('panto', 'panto_low'):
         ph = _placeholder(m, 4.0, 8.75)
-        counts['pantograph'] = pantograph(gear, 7.1, knee=1, lowered=scene_name == 'panto_low')
-        counts['pantograph_gear'] = pantograph_gear(gear, 7.1, z_mid=4.0)
+        counts['pantograph'] = pantograph(gear, P_Z, knee=1, lowered=scene_name == 'panto_low')
+        counts['pantograph_gear'] = pantograph_gear(gear, P_Z, z_mid=4.0)
     elif scene_name == 'cab':
-        ph = _placeholder(m, -2.0, 8.4)
-        counts['air_conditioner'] = air_conditioner(gear, 0.0, deck_end=-1)
-        counts['cab_roof_details'] = cab_roof_details(gear, 8.4)
-        counts['roof_details'] = roof_details(gear, -2.0, 7.9)
+        ph = _placeholder(m, -4.5, 8.4)
+        counts['air_conditioner'] = air_conditioner(gear, AC_Z, deck_end=-1)
+        counts['cab_roof_details'] = cab_roof_details(gear)
+        counts['roof_details'] = roof_details(gear, -4.5, 7.9)
     else:
         ph = _placeholder(m, -8.75, 8.75)
-        counts['air_conditioner'] = air_conditioner(gear, 0.0)
-        counts['pantograph+'] = pantograph(gear, 7.1, knee=1)
-        counts['pantograph-'] = pantograph(gear, -7.1, knee=-1, lowered=scene_name == 'car_low')
-        counts['pantograph_gear+'] = pantograph_gear(gear, 7.1)
-        counts['pantograph_gear-'] = pantograph_gear(gear, -7.1)
+        counts['air_conditioner'] = air_conditioner(gear, AC_Z)
+        counts['pantograph+'] = pantograph(gear, P_Z, knee=1)
+        counts['pantograph-'] = pantograph(gear, -P_Z, knee=-1, lowered=scene_name == 'car_low')
+        counts['pantograph_gear+'] = pantograph_gear(gear, P_Z)
+        counts['pantograph_gear-'] = pantograph_gear(gear, -P_Z)
         counts['roof_details'] = roof_details(gear, -8.75, 8.75)
     ph.build(root, m.mats)
     obj = gear.build(root, m.mats)
