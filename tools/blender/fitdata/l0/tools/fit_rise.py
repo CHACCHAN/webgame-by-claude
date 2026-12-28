@@ -86,7 +86,8 @@ def upper_deck():
     # fold a single projected polyline may cross the column more than once.
     xyz = []
     for d in np.linspace(1.2, 19., 90):
-        half = S.section(d)[S.J_WIDE::2]
+        # Use the untrimmed shell from before the bogie bay and vents.
+        half = S.half_section(S.NOSE.params(d))[S.J_WIDE::2]
         ring = np.vstack([half, half[-2::-1]*[-1., 1.]])
         xyz.append(np.column_stack([ring, np.full(len(ring), S.NOSE_TIP-d)]))
     return np.stack(xyz)

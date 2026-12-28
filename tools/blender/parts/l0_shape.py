@@ -270,10 +270,46 @@ def half_section(p):
     return np.array(pts)
 
 
+# Rows of fasteners over the running gear, read on c07 (rail, sill),
+# checked on c09 and c12. y interpolated between the visible sections.
+# Depth of the return behind the folded lip is an estimate.
+BAY = (5.935, 12.545)
+BAY_JOINTS = (6.84, 8.10, 9.36, 10.62, 11.88)
+BAY_TOP = _pchip_table([BAY[0], 6.84, 8.1, 10.62, BAY[1]], [1.46, 1.50, 1.48, 1.455, 1.411])
+BAY_LOW = _pchip_table([BAY[0], 6.84, 8.1, 10.62, BAY[1]], [1.278, 1.255, 1.23, 1.186, 1.127])
+
+
+def grille_d(y):
+    """Slant of the four inlets, measured near the top and bottom."""
+    return 11.795 - .696*(y-1.623)
+
+
+def reveal(pts, d):
+    """Recess the lower side of the moulding so the long sill and
+    the covers have real returns, leaving the belly and shoulder alone."""
+    def ease(t):
+        t = np.clip(t, 0., 1.)
+        return t*t*(3.-2.*t)
+
+    a, b = BAY
+    y = pts[:, 1]
+    w = ease((d-a+.48)/.56) * ease((b+.41-d)/.48)
+    h = ease((y-.645)/.32) * ease((BAY_TOP(d)+.127-y)/.285)
+    pts[:, 0] -= .104*w*h
+    # Leave the opening behind the sloping grille inset. The lip
+    # returns to the original surface, within the half width of 1.45 m.
+    if 11.1 < d < 12.25:
+        du = np.abs(d-grille_d(y))
+        pts[:, 0] -= .034*ease((.265-du)/.154)*ease((y-1.49)/.14)*ease((2.06-y)/.13)
+
+
 def section(d, kind='end'):
     """half section at distance d from the nose tip ('end' cars), or the body's ('mid')"""
     p = NOSE.params(d) if kind == 'end' else dict(BODY)
-    return half_section(p)
+    pts = half_section(p)
+    if kind == 'end' and BAY[0]-.48 < d < BAY[1]+.41:
+        reveal(pts, d)
+    return pts
 
 
 def top_y(d):

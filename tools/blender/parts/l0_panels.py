@@ -259,6 +259,225 @@ class Panels:
         # rounded corner, to avoid short breaks in the longitudinal joint.
         self.flank_line(sign, bonnet, skin(start+.013, .352)[0], 26, width=.0035)
 
+        self.ledge(sign, skin(stop-.013, .352)[0])
+
+    def ledge(self, sign, hatch):
+        """The white folded sill above the dark access panels on c07.
+        Returns turn into the recessed skin. The two lines of fasteners
+        follow the flats, not the surface behind them."""
+        start, stop = S.BAY
+        side = Vector((sign, 0., 0.))
+
+        def rib(d):
+            top, low = float(S.BAY_TOP(d)), float(S.BAY_LOW(d))
+            z = S.NOSE_TIP-d
+            a = self.side(sign, d, top+.033)[0] - .006*side
+            b = self.side(sign, d, low-.04)[0] - .006*side
+            # The crown of the folded panel stands proud of both flanges.
+            h = (top+low)/2
+            section = [(1.421, top+.030), (1.428, top+.022), (1.428, top-.022),
+                       (1.424, top-.026), (1.424, top-.032), (1.442, h+.016),
+                       (1.443, h-.008), (1.404, low+.028), (1.404, low+.022),
+                       (1.411, low+.017), (1.411, low-.020), (1.399, low-.034)]
+            return [a, *(Vector((sign*x, y, z)) for x, y in section), b]
+
+        def join(a, b, mat):
+            for p, q, u, v in zip(a, a[1:], b, b[1:]):
+                n = Vector((sign*(p.y-q.y), sign*(q.x-p.x), 0.))
+                self.face([p, q, v, u], mat, n)
+
+        def crosscut(d, forward):
+            p = rib(d)
+            self.face(p, 'end', (0., 0., 1. if forward else -1.), False)
+
+        borders = [start, *S.BAY_JOINTS, stop]
+        for a, b in zip(borders, borders[1:]):
+            prev = rib(a)
+            for i in range(1, 7):
+                row = rib(a + (b-a)*i/6)
+                join(prev, row, 'body')
+                prev = row
+            # c07: about 16 fasteners between two joints.
+            for t in steps(round((b-a-.065)/.078)):
+                d = a+.0325+(b-a-.065)*t
+                z = S.NOSE_TIP-d
+                for x, y in ((1.428, S.BAY_TOP(d)), (1.411, S.BAY_LOW(d))):
+                    self.fastener((Vector((sign*x, y, z)), side), .010)
+        crosscut(start, True)
+        crosscut(stop, False)
+        for d in S.BAY_JOINTS:
+            # A narrow recessed-looking seal over the fold.
+            x, y = rib(d-.003), rib(d+.003)
+            join([p+.003*side for p in x[2:-2]], [p+.003*side for p in y[2:-2]], 'end')
+
+        # Continuation from the back corner of the hatch.
+        edge = self.side(sign, start, float(S.BAY_TOP(start)))[0]
+        self.flank_line(sign, hatch, edge, 30, width=.0042)
+        for t in steps(10):
+            p = hatch.lerp(edge, .08+.84*t)
+            for y in (p.y-.034, 1.162+.114*t):
+                self.fastener(self.side(sign, S.NOSE_TIP-p.z, y), .0055)
+        self.covers(sign)
+
+    def covers(self, sign):
+        """A deeper inner skin remains visible through two openings.
+        Width of the aft cutout and everything near the belly are estimates."""
+        side = Vector((sign, 0., 0.))
+        def outer(d, v):
+            h = float(S.BAY_LOW(d))-.053
+            w = (d-S.BAY[0])/(S.BAY[1]-S.BAY[0])
+            x = 1.391 - .022*w - .049*v - .018*v*v
+            return Vector((x*sign, h-.296*v, S.NOSE_TIP-d))
+
+        def panel(a, b):
+            # Fold the sides back to the cab. The same flat is also the
+            # bearing surface for the exposed heads of the cover screws.
+            args = (0., .14, .82, 1.)
+            p, q = [[outer(d, v) for v in args] for d in (a, b)]
+            n = Vector((sign, -.20, 0.)).normalized()
+            for i, (u, v, x, y) in enumerate(zip(p, p[1:], q, q[1:])):
+                self.face([u, v, y, x], 'reflector' if i == 0 else 'end', n)
+            for d, section in ((a, p), (b, q)):
+                f = 1. if d == a else -1.
+                for u, v in zip(section, section[1:]):
+                    m = self.side(sign, d, u.y)[0]-.004*side
+                    k = self.side(sign, d, v.y)[0]-.004*side
+                    out = (0., 0., f)
+                    self.face([u, m, k, v], 'end', out, False)
+                if b-a > .11:
+                    self.fastener((outer(d+.042*f, .74), n), .012)
+            for i, out in ((0, 1.), (-1, -1.)):
+                u, v = p[i], q[i]
+                self.face([u, v, v-.119*side, u-.119*side], 'hood', (0., out, 0.), False)
+            if b-a > .11:
+                for t in steps(max(2, round((b-a-.106)/.238))):
+                    self.fastener((outer(a+.053+t*(b-a-.106), .14), n), .0095)
+            else:
+                self.fastener((outer((a+b)/2, .14), n), .0095)
+
+        def opening(a, b):
+            # Back plate follows the recessed shell. Its edges overlap
+            # the turned-in flanges, keeping out any sliver of white.
+            ds = [a-.015 + (b-a+.03)*t for t in steps(8)]
+            rows = []
+            for t in steps(6):
+                row = []
+                for d in ds:
+                    y = outer(d, t).y
+                    row.append(self.side(sign, d, y)[0] + .005*side)
+                rows.append(row)
+            for p, q in zip(rows, rows[1:]):
+                for u, v, x, y in zip(p, p[1:], q, q[1:]):
+                    self.face([u, v, y, x], 'camera', side)
+            for d, f in ((a, -1.), (b, 1.)):
+                self.seam(((outer(d+.014*f, t), side) for t in steps(5)),
+                          .026, mat='body', lift=.005)
+            # The top edge of the access opening is rolled inwards.
+            self.seam(((outer(d, 0.), side) for d in ds), .021, mat='reflector')
+            for z in (0., 1.):
+                p, q = outer(a, z), outer(b, z)
+                self.face([p, q, q-.132*side, p-.132*side], 'hood', (0., 2*z-1, 0.), False)
+
+        for a, b in ((6.19, 7.15), (7.80, 8.75), (8.76, 9.60), (9.61, 10.54),
+                     (10.55, 11.44), (11.45, 12.135), (12.442, 12.54)):
+            panel(a, b)
+        opening(7.15, 7.80)
+        opening(12.135, 12.442)
+
+    def grille(self, sign):
+        """Four slots, seen nearly edge-on in c07. The top and bottom
+        ones are shorter. A turned white lip frames the dark reveal."""
+        side = Vector((sign, 0., 0.))
+        def rim(u, y):
+            d = S.grille_d(y)+u
+            w = min(1.445, 1.453 - .290*(y-1.68)**2 - .052*max(0., y-1.79))
+            return Vector((sign*w, y, S.NOSE_TIP-d))
+
+        def back(u, y):
+            p = self.side(sign, S.grille_d(y)+u, y)[0]
+            return p+.006*side
+
+        slots = [(1.620, 1.672, .095), (1.693, 1.790, .113),
+                 (1.809, 1.903, .113), (1.923, 1.958, .091)]
+        y0, y1 = 1.577, 2.003
+        prev = y0
+        def flange(left, right, foot, head):
+            self.face([rim(left, foot), rim(right, foot),
+                       rim(right, head), rim(left, head)], 'body', side)
+
+        for a, b, width in slots:
+            flange(-.156, .156, prev, a)
+            for s in (-1, 1):
+                flange(s*width, s*.156, a, b)
+            # The inset varies across the vent. Following it with one
+            # quad leaves a small white island in the third slot.
+            xs = [width*(2*t-1) for t in steps(6)]
+            ys = [a+(b-a)*t for t in steps(3)]
+            rows = [[back(u*.91, y+.004*(1.-2.*(y-a)/(b-a))) for u in xs] for y in ys]
+            for p, q in zip(rows, rows[1:]):
+                for r, l, h, k in zip(p, p[1:], q, q[1:]):
+                    self.face([r, l, k, h], 'camera', side)
+            for j, y in ((0, a), (-1, b)):
+                for i, u in enumerate(xs[1:]):
+                    self.face([rim(xs[i], y), rim(u, y), rows[j][i+1], rows[j][i]],
+                              'body' if j == 0 else 'end', (0., 1 if j == 0 else -1, 0.), False)
+            for j in (0, -1):
+                for i, y in enumerate(ys[1:]):
+                    self.face([rim(xs[j], ys[i]), rim(xs[j], y), rows[i+1][j], rows[i][j]],
+                              'end', (0., 0., -1 if j == 0 else 1), False)
+            prev = b
+        flange(-.156, .156, prev, y1)
+        border = [(-.156, y0), (.156, y0), (.156, y1), (-.156, y1)]
+        path = list(outline(border, bend=.008, step=.048))
+        self.seam(((rim(u, y), side) for u, y in path), width=.0035, mat='reflector', closed=True)
+        for i, (u, y) in enumerate(path):
+            v, z = path[i-1]
+            outward = Vector((0., v-u, z-y))
+            self.face([rim(v, z), rim(u, y), back(u, y)-.008*side, back(v, z)-.008*side],
+                      'body', outward, False)
+        for y in (y0+.021, y1-.021):
+            for u in (-.127, -.042, .042, .127):
+                self.fastener((rim(u, y), side), .0065)
+
+    def ports(self, sign):
+        """Paired triangular mouths below the end of the stripe, c07.
+        Angle of the lips and the depth in the wall's shadow are estimates."""
+        side = Vector((sign, 0., 0.))
+        for a, b, c in (((15.59, 1.324), (16.002, 1.437), (16.263, 1.196)),
+                        ((16.638, 1.026), (15.933, 1.162), (16.422, .887))):
+            a, b, c = Vector(a), Vector(b), Vector(c)
+
+            def point(t, f, lift):
+                v = a.lerp(b.lerp(c, t), f)
+                return self.side(sign, *v)[0] + lift*side
+
+            tip = point(.5, 0., .004)
+            prev = None
+            for t in steps(10):
+                row = [tip] + [point(t, i/5, .0045) for i in range(1, 6)]
+                row.extend([point(t, .968, .024), point(t, 1.03, .031), point(t, 1.1, -.004)])
+                if prev:
+                    self.face([tip, prev[1], row[1]], 'camera', side)
+                    for i in range(1, len(row)-1):
+                        n = side if i != 5 else tip-row[5]
+                        self.face([prev[i], prev[i+1], row[i+1], row[i]],
+                                  'camera' if i < 5 else 'body', n)
+                else:
+                    self.face(row[5:], 'body', (0., 1., 0.), False)
+                prev = row
+            self.face(prev[5:], 'body', (0., -1., 0.), False)
+
+        # A small screwed inspection plate aft of the vent (c04).
+        front, rear = 13.18, 13.62
+        edge = [(front, 1.298), (front, 1.715), (rear, 1.715), (rear, 1.298)]
+        self.seam((self.side(sign, d, y) for d, y in outline(edge)), .0035, mat='reflector', closed=True)
+        for t in steps(5):
+            for y in (1.327, 1.69):
+                self.fastener(self.side(sign, front+.027+t*(rear-front-.054), y), .005)
+        for d in (front+.027, rear-.027):
+            for t in steps(3):
+                self.fastener(self.side(sign, d, 1.398+.220*t), .005)
+
     def ridge(self):
         """Transverse row across the blue stripes and a pair of
         longitudinal joints. Pitch and diameter estimated on c07."""
@@ -288,3 +507,6 @@ def build(part, shell):
     surface.faceplate()
     surface.bonnet()
     surface.ridge()
+    for s in (-1, 1):
+        surface.grille(s)
+        surface.ports(s)

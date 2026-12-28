@@ -21,8 +21,8 @@ Livery and fittings, measured on the photos of fitdata/l0/ref/list.json through 
 - lamp panel (snout): two dark lamp windows x ±0.21 … ±0.62, y 0.747–0.855 with two round head lamps each
   (x ±0.405, ±0.538, y 0.792) and a red tail lamp at the inner end; a camera window on the centre line y 0.80 and a
   second one below at y 0.54 (bundle adjustment on c07, c12, c09 and the lamps' outlines; ba.py).
-Not seen on any photo (the guideway's walls hide everything below ≈ 1.4 m): the lower body and its covers, which
-are drawn plain.
+The guideway hides much of the lower body. The visible side covers,
+vent and lamp fittings are modelled on the shell by l0_panels.py.
 """
 import math
 import os
@@ -69,7 +69,6 @@ DOOR_TOP = 2.18
 DOOR_BOTTOM = 0.62
 LOGO = (-5.28, -3.64, 1.46, 2.11)                      # z0, z1, y0, y1 (end cars)
 LOUVRE = (0.49, 1.44, 1.53, 2.46)                      # from the joint's centre: near, far; y0, y1 (c04: z −6.76 … −5.81)
-NOSE_VENT = (11.93, 12.24, 1.58, 1.95, 0.55)           # d0, d1 (at its foot), y0, y1, lean (d per m up)
 # lamp panel: l0_shape (shared with the fit tools)
 def _vk():
     """texture v of each ring point: the arc length round the body's half section, 0 … 1"""
@@ -329,20 +328,6 @@ def _louvre(pt, z0, z1, side):
     pt.paint(pt.cover(np.abs(sd) - 0.008, 0.005) * side, SEAM, 0.5)
 
 
-def _nose_vent(pt, side):
-    """the slanted vent on the nose's side (c04): four dark slots in a stack leaning forward"""
-    d0, d1, y0, y1, lean = NOSE_VENT
-    Dm = pt.D + (pt.Y - y0) * lean
-    sd = _sd_box(Dm, pt.Y, (d0 + d1) / 2, (y0 + y1) / 2, d1 - d0, y1 - y0, 0.02)
-    inside = pt.cover(sd, 0.005) * side
-    pt.paint(pt.cover(sd - 0.008, 0.005) * side, SEAM, 0.4)
-    pt.paint(inside, (0.86, 0.87, 0.88), 0.35)
-    for k in range(4):
-        yk = y0 + (y1 - y0) * (k + 0.5) / 4
-        sl = _sd_box(Dm, pt.Y, (d0 + d1) / 2, yk, d1 - d0 - 0.03, (y1 - y0) / 4 - 0.025, 0.005)
-        pt.paint(pt.cover(sl, 0.005) * inside, LOUVRE_DARK, 0.5)
-
-
 def paint_car(shell, columns=slice(None)):
     pt = Paint(shell, columns)
     side = (pt.X > 0.6) & (np.abs(pt.NX) > 0.5)
@@ -362,7 +347,6 @@ def paint_car(shell, columns=slice(None)):
         zc, w = DOOR['end']
         _door(pt, zc, w, side)
         _louvre(pt, S.JOINT_END + LOUVRE[0], S.JOINT_END + LOUVRE[1], side)
-        _nose_vent(pt, side)
     else:
         for zc in MID_WINDOWS:
             _window(pt, zc, side)
