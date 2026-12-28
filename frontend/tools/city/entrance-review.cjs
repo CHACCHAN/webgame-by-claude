@@ -30,11 +30,14 @@ function index(side) {
   const found = new Map();
   for (const log of fs.readdirSync(root)) {
     if (!log.startsWith(side) || !log.endsWith('.log')) continue;
+    let backend;
     for (const line of fs.readFileSync(path.join(root, log), 'utf8').split('\n')) {
+      const start = /^the town stands after .* s (webgpu|webgl2)$/.exec(line);
+      if (start) backend = start[1];
       const match = /^(night|dawn|rain) (\w+) (\{.*\})$/.exec(line);
       if (!match) continue;
       const m = JSON.parse(match[3]);
-      if (m.sha256) found.set(match[1] + '-' + match[2] + '-' + m.sha256, m);
+      if (m.sha256) found.set(match[1] + '-' + match[2] + '-' + m.sha256, { ...m, backend });
     }
   }
   return (key) => {
@@ -64,10 +67,12 @@ for (const label of only) {
       assert.deepEqual(m.streetErrors, [], key + ' traffic');
       assert.ok(m.cars > 0 && m.walkers > 0, key + ' empty streets');
     }
-    for (const field of ['hour', 'detail', 'size', 'at', 'view', 'fov', 'clock'])
+    assert.ok(a.backend, key + ' missing renderer in capture log');
+    for (const field of ['hour', 'detail', 'size', 'at', 'view', 'fov', 'clock', 'backend'])
       assert.deepEqual(a[field], b[field], key + ' ' + field);
     rows.push({
       key, title, label, time, hour: hours[time], fov: a.fov, at: a.at,
+      renderer: a.backend === 'webgpu' ? 'WebGPU' : 'WebGL 2',
       refs: refs.map((id) => id + '.jpg').filter((f) => fs.existsSync(path.join(root, f))),
     });
   }
@@ -83,7 +88,7 @@ async function verify() {
     const page = await browser.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    page.on('requestfailed', (r) => errors.push(r.url()));
+    page.on('requestfailed', (r) => errors.push([r.url(), r.failure()?.errorText]));
     for (const width of [1366, 390]) {
       await page.setViewportSize({ width, height: width > 400 ? 900 : 844 });
       await page.goto(pathToFileURL(html).href);
@@ -94,14 +99,33 @@ async function verify() {
           select.value = value;
           select.dispatchEvent(new Event('change'));
         };
+        // A place change also loads the current hour. Let it finish before
+        // asking for the next hour or Chromium cancels two requests.
+        const settle = () => Promise.all([find('before').decode(), find('after').decode()]);
+        const references = new Set();
+        await settle();
         for (const row of rows) {
-          change(find('place'), row.label);
-          find(row.time).click();
+          if (find('place').value !== row.label) {
+            change(find('place'), row.label);
+            await settle();
+          }
+          if (find(row.time).getAttribute('aria-pressed') !== 'true') find(row.time).click();
           for (const side of ['before', 'after']) {
             const img = find(side);
             await img.decode();
             check(img.src.endsWith('/' + side + '/' + row.key + '.jpg'));
             check(img.naturalWidth === 1280 && img.naturalHeight === 720);
+          }
+          check(find('renderer').textContent === row.renderer);
+          const links = [...find('refs').querySelectorAll('a')];
+          check(links.length === row.refs.length);
+          for (const [i, link] of links.entries()) {
+            check(link.getAttribute('href') === row.refs[i]);
+            if (references.has(link.href)) continue;
+            const ref = new Image();
+            ref.src = link.href;
+            await ref.decode();
+            references.add(link.href);
           }
           check(document.documentElement.scrollWidth <= innerWidth);
           check(find('before').width === find('after').width);
@@ -114,7 +138,7 @@ async function verify() {
         find('zoom').click();
         check(find('frame').scrollWidth >= 1280 && document.documentElement.scrollWidth <= innerWidth);
         find('zoom').click();
-        return rows.length;
+        return { pairs: rows.length, references: references.size };
       }, rows);
       console.log(width, count, 'PC/mobile comparisons checked');
       await page.reload();

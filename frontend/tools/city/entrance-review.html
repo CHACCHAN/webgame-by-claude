@@ -41,7 +41,7 @@
 </style>
 <header>
   <h1>新宿　駅から歌舞伎町へ</h1>
-  <small>WEBGL 2　中画質　1280 × 720</small>
+  <small><span id="renderer"></span>　中画質　1280 × 720</small>
 </header>
 <nav aria-label="場所と時間">
   <div class="choices">
@@ -85,6 +85,7 @@
   }
   function show() {
     const row = rows.find((r) => place.value === r.label && time === r.time);
+    el('renderer').textContent = row.renderer;
     for (const id of times.keys()) el(id).setAttribute('aria-pressed', String(id === time));
     for (const [side, link] of [['before', 'old'], ['after', 'new']]) {
       el(side).src = side + '/' + row.key + '.jpg';

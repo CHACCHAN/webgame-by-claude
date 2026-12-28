@@ -514,6 +514,15 @@ covered fraction of each photograph row at the game's pixel scale.
 These are display values in the finished JPEG. Exposure, foreground
 trees and the treatment of bright points differ between views.
 
+In the WebGPU build, at medium quality and 1280 × 720, the 90th
+percentiles for the upper, middle and lower sections of the tower
+are 97.7, 90.9 and 90.5. At the same scale the reference gives 96.7,
+88.0 and 90.8. The lower shadows remain darker in the game (10th
+percentile 10.1 against 16.0). See the comparisons of
+[Central Road](visuals/city/central-road.jpg),
+[the four entrances](visuals/city/entrances.jpg) and
+[the east station building](visuals/city/east-station.jpg).
+
 Both additions to the station depend on the measured positions and outlines,
 checked by `citySquares.test.ts`. If a new pack changes them, align them with the
 survey again. `cityLandmarks.test.ts` checks the entrance steel, clearance, and
@@ -538,9 +547,11 @@ node tools/city/entrance-review.cjs "$D" --sheets
 bun tools/city/weigh.ts -813,680 -694,715 -811,908 -811,886 -719,558 -978,715 --street --audit
 ```
 
-The first command matches the JPEGs to the logs, checks for identical projection,
-camera, time and detail, and tests `$D/review.html` at two widths. Open the file
-locally to compare the images. The second also writes three game-only sheets
+The first command matches the JPEGs to the logs, checks for identical renderer,
+projection, camera, time and detail, and tests `$D/review.html` at two widths.
+Keep the line with the renderer from the start of each capture in the log.
+The clock controls the display, but the street traffic can differ.
+Open the file locally to compare the images. The second also writes three game-only sheets
 under `docs/visuals/city/`. The last reports static mesh size and collision
 data per changed tile, with an unchanged tile to the west as a control. Use the
 same script on both source trees, with and without `--ultra`. Post height can
