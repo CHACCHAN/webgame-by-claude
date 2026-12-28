@@ -139,10 +139,11 @@ def game_check(before, after):
         old, new = poses(a), poses(b)
         for name in ('road', 'back', 'leg', 'head', 'wings'):
             delta = max(float(np.max(np.abs(np.array(new[name][k]) - old[name][k])))
-                        for k in ('s', 'fov', 'from', 'root'))
+                        for k in ('s', 'fov', 'from', 'rotation', 'root'))
             A, B = load(a / (name + '.png')), load(b / (name + '.png'))
             diff = (cv2.absdiff(A, B).max(axis=2) > 12).mean()
-            print(backend, name, 'pose delta', delta, 'changed share', round(diff, 4))
+            feet = np.linalg.norm(np.array(new[name]['foot']) - old[name]['foot'])
+            print(backend, name, 'camera delta', delta, 'foot delta', feet, 'changed share', round(diff, 4))
             assert delta < .01 and diff > .0003
         img = np.full((5 * 256, 920, 3), BG, np.uint8)
         for row, name in enumerate(('road', 'back', 'leg', 'head', 'wings')):

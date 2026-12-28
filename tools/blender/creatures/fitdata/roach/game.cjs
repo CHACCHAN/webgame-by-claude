@@ -14,7 +14,15 @@ function place(view) {
   if (view === 'road') {
     g.update = () => {};
     g.autoDrive = false;
+    // Clear the last substep and the previous camera's zoom. A wall-clock
+    // remainder of 1/120 s moves the visual up to 15 cm at this speed.
+    g.accumulator = 0;
     g.chase.mode = 'chase';
+    g.chase.shakeT = 0;
+    g.chase.impactShake = 0;
+    g.camera.fov = g.chase.fovBase;
+    g.camera.up.set(0, 1, 0);
+    g.camera.updateProjectionMatrix();
     sim.resetOnTrack(2270, 0, 18);
     g.player.proj.index = -1;
     g.chase.reset();
@@ -40,16 +48,18 @@ function place(view) {
     g.camera.updateProjectionMatrix();
     if (view === 'wings') rig.creature.poseWings(1, .17);
   }
-  const bones = [], groups = [];
+  const bones = [], groups = [], foot = new V();
   rig.root.traverse(o => {
     if (o.isBone) bones.push(o.name);
+    if (o.name === 'leg_L1_tarsus2') foot.setFromMatrixPosition(o.matrixWorld);
     if (o.isSkinnedMesh && Array.isArray(o.material) && o.material[0].name === 'roach_body') {
       groups.push(...o.geometry.groups.map(g => g.count / 3));
     }
   });
   return {
     model: rig.fromModel, boneCount: bones.length, groups, s: g.player.proj.s,
-    fov: g.camera.fov, from: g.camera.position.toArray(), root: new V().setFromMatrixPosition(matrix).toArray(),
+    fov: g.camera.fov, from: g.camera.position.toArray(), rotation: g.camera.quaternion.toArray(),
+    root: new V().setFromMatrixPosition(matrix).toArray(), foot: foot.toArray(),
   };
 }
 

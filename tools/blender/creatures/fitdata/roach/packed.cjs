@@ -20,10 +20,10 @@ function widths(mesh, THREE) {
   });
   // Raster the two closed leaves at 0.05 mm pitch. The upper one's lowest
   // surface must remain above the lower one's highest, including the curled edges.
-  const upper = new Map(), lower = new Map();
+  const upper = new Map(), lower = new Map(), underside = new Map();
   for (let i = 0; i < ix.count; i += 3) {
     const {p: u, name} = vertices[ix.getX(i)];
-    if (!/^wing_[LR]$/.test(name)) continue;
+    if (name !== 'thorax' && !/^wing_[LR]$/.test(name)) continue;
     const v = vertices[ix.getX(i+1)].p, w = vertices[ix.getX(i+2)].p;
     const det = (v.x-u.x)*(w.z-u.z) - (w.x-u.x)*(v.z-u.z);
     if (Math.abs(det) < 1e-8) continue;
@@ -35,8 +35,9 @@ function widths(mesh, THREE) {
       const r = (b*(v.x-u.x) - a*(v.z-u.z)) / det;
       if (t < 0 || r < 0 || t+r > 1) continue;
       const y = u.y + t*(v.y-u.y) + r*(w.y-u.y), key = z*1024 + x;
+      underside.set(key, Math.min(underside.get(key) ?? Infinity, y));
       if (name === 'wing_L') upper.set(key, Math.min(upper.get(key) ?? Infinity, y));
-      else lower.set(key, Math.max(lower.get(key) ?? -Infinity, y));
+      if (name === 'wing_R') lower.set(key, Math.max(lower.get(key) ?? -Infinity, y));
     }
   }
   let sampleCount = 0, minGap = Infinity, seamHits = 0;
@@ -71,7 +72,7 @@ function widths(mesh, THREE) {
       errors: errors.map(e => +e.toFixed(3)), rms: Math.sqrt(errors.reduce((s,d) => s + d*d, 0)/errors.length),
       peak: Math.max(...errors.map(Math.abs)) };
   }
-  return result;
+  return { result, underside };
 }
 
 async function load(file) {
@@ -127,7 +128,9 @@ async function load(file) {
     scene.updateMatrixWorld(true);
   };
   scene.updateMatrixWorld(true);
-  const shell = widths(meshes.roach_shell, THREE);
+  const { result: shell, underside } = widths(meshes.roach_shell, THREE);
+  const thorax = bones.find(b => b.name === 'thorax');
+  const thoraxRest = thorax.matrixWorld.clone();
   console.log('shell widths in mm', JSON.stringify(shell));
   pose(0);
   const extent = new THREE.Box3().setFromObject(scene, true);
@@ -148,7 +151,7 @@ async function load(file) {
       assert(Math.abs(len - 1) < .025, 'non-unit normal ' + len);
       assert(pt(i).toArray().every(Number.isFinite));
       if (mesh === meshes.roach_shell) body.expandByPoint(pos);
-      if (mesh === meshes.roach_legs) sample.push([i, n]);
+      if (mesh === meshes.roach_legs) sample.push([i, n, n.endsWith('_femur') || n.endsWith('_tibia')]);
     }
     if (mesh !== meshes.roach_body) continue;
     // Same UV centroid rule and vertex average as lightEyes().
@@ -177,26 +180,42 @@ async function load(file) {
   const legs = meshes.roach_legs;
   // Foot heights after RoachModel's ground offset. Also sample between the 48 source keys.
   let deepest = Infinity, highest = -Infinity, legMin = Infinity, lowBone;
-  const lifted = new Set();
+  const lifted = new Set(), clearances = {};
+  let hitFrames = 0;
   for (let i = 0; i <= 192; i++) {
     pose(i / 192);
     for (const b of bones) track.push(...b.matrixWorld.elements);
+    const toRest = thorax.matrixWorld.clone().invert().premultiply(thoraxRest);
     const feet = {};
-    for (const [j, n] of sample) {
+    let collision = false;
+    for (const [j, n, reachesShell] of sample) {
       const h = (legs.getVertexPosition(j, pos).applyMatrix4(legs.matrixWorld).y - extent.min.y) * scale;
       if (h < legMin) { legMin = h; lowBone = n; }
+      if (reachesShell) {
+        // Bring each point back into the thorax frame. A leg must pass below
+        // the shell where the two overlap in plan. This samples between keys too.
+        pos.applyMatrix4(toRest).multiplyScalar(38 / 3.4);
+        const y = underside.get(Math.round(pos.z*20)*1024 + Math.round(pos.x*20));
+        if (y !== undefined) {
+          const gap = y - pos.y;
+          clearances[n] = Math.min(clearances[n] ?? Infinity, gap);
+          if (gap < 0) collision = true;
+        }
+      }
       if (n.endsWith('_tarsus2')) feet[n] = Math.min(feet[n] ?? Infinity, h);
     }
+    if (collision) hitFrames++;
     assert.equal(Object.keys(feet).length, 6);
     deepest = Math.min(deepest, ...Object.values(feet));
     highest = Math.max(highest, Math.min(...Object.values(feet)));
     for (const [n, h] of Object.entries(feet)) if (h > .08) lifted.add(n);
   }
   assert.equal(lifted.size, 6);
+  console.log('legs below shell in mm', JSON.stringify({hitFrames, clearances}));
   const bytes = data.length;
   const stats = { file: path.basename(file), tris, bytes, bones: names.length, seconds: animations[0].duration,
     scale, body: body.getSize(pos).multiplyScalar(scale).toArray(), eyes: eyes.map(e => e.toArray()),
-    eyeVertices: count, feet: [deepest, highest], legMin, lowBone };
+    hitFrames, eyeVertices: count, feet: [deepest, highest], legMin, lowBone };
   console.log(JSON.stringify(stats));
   return { names, eyes, tris, bytes, track, stats, shell };
 }
@@ -207,11 +226,30 @@ async function load(file) {
   const b = await load(process.argv[3]);
   assert.deepEqual(b.names, a.names);
   assert.equal(b.stats.seconds, a.stats.seconds);
-  const trackDelta = b.track.reduce((m,v,i) => Math.max(m, Math.abs(v - a.track[i])), 0);
+  // The poles of the front and rear knees can move. Their foot targets cannot.
+  // Measure world transforms at authored keys and between keys separately.
+  let fixedTrack = 0, footKeys = 0, footInterp = 0, footPlanted = 0;
+  for (let phase = 0; phase <= 192; phase++) {
+    for (const [j,name] of b.names.entries()) {
+      const base = (phase * b.names.length + j) * 16;
+      const diff = i => Math.abs(b.track[base+i] - a.track[base+i]);
+      if (!/^leg_[LR][13]_(femur|tibia|tarsus[12])$/.test(name)) {
+        for (let i = 0; i < 16; i++) fixedTrack = Math.max(fixedTrack, diff(i));
+      }
+      if (name.endsWith('_tarsus2')) {
+        const delta = Math.hypot(diff(12), diff(13), diff(14));
+        if (phase % 4 === 0) footKeys = Math.max(footKeys, delta);
+        else footInterp = Math.max(footInterp, delta);
+        if (a.track[base+13] <= .047) footPlanted = Math.max(footPlanted, delta);
+      }
+    }
+  }
   const eyesDelta = b.eyes.map((p,i) => p.distanceTo(a.eyes[i]));
-  console.log({ triangleRatio: b.tris/a.tris, byteRatio: b.bytes/a.bytes, trackDelta, eyesDelta });
+  console.log({ triangleRatio: b.tris/a.tris, byteRatio: b.bytes/a.bytes, fixedTrack, footKeys, footInterp, footPlanted, eyesDelta });
   assert(b.tris <= a.tris * 1.5 && b.bytes <= a.bytes * 1.5);
-  assert(trackDelta < 1e-5);
+  assert(fixedTrack < 1e-5);
+  assert(footKeys < .0002 && footPlanted < .002);
+  assert.equal(b.stats.hitFrames, 0);
   assert(Math.abs(b.stats.scale - a.stats.scale) < .005);
   assert(b.shell.minGap > 0);
   assert(Math.max(...eyesDelta) < .015);
