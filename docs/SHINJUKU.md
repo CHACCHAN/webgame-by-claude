@@ -448,6 +448,32 @@ the square, the number of bays and their depth are estimates. Each piece
 follows the ground beneath, clipped to tiled or tarred ground only. The
 road, planters and building site have their own surfaces.
 
+### The end of the tower on セントラルロード
+
+The survey uses a middle height of 65 m for this 4,045 m² building. Its
+37 roof polygons include the real 130 m summit. `cinema.ts` locates the
+11.93 m edge shared by the summit and the 41.6 m terrace, where the street
+looks directly at the narrow end of the hotel. We leave the footprint and
+the heights in the pack alone. [The architect describes the floors and the facade](https://www.takenaka.co.jp/news/2015/04/02/index.html).
+The hotel name, theatre bills and colours in our scene are our own.
+
+The [lighting supplier](https://www.colorkinetics.co.jp/works/979) specifies
+99 light points on each of 57 rows. In the 1,280 × 1,920 night photograph,
+the mean green signal in columns 628 through 762 peaks on 56 lines at
+rows 74 through 1137. For comparison with the 2,586 × 4,200 daylight
+view above, let `t = (row - 74) / 1063` and use
+`y = 325 + 1778 * 1.042 * t / (1 + 0.042 * t)`. The lower edges of the
+visible lit courses line up to 0.81 px RMS after fitting. The remaining
+course around y = 487 appears dark. We estimate the panel heights from
+the span between the upper corners and the terrace, rows 291 to 2211.
+The metal returns, colours and mounting depth are estimates too.
+
+Each lit row is a tapered strip, with the colour changing from ice blue
+to pale blue down the wall. The 56 strips add 224 triangles at night to
+the existing sign mesh. Its daytime draw range ends before them. Tests
+check the backing at three points on each strip on both the tile and the
+far model. The game shows one lighting state. We do not animate the show.
+
 Both additions to the station depend on the measured positions and outlines,
 checked by `citySquares.test.ts`. If a new pack changes them, align them with the
 survey again. `cityLandmarks.test.ts` checks the entrance steel, clearance, and
@@ -469,12 +495,12 @@ following from `frontend/` in the modelling container.
 ```sh
 node tools/city/entrance-review.cjs "$D" --check
 node tools/city/entrance-review.cjs "$D" --sheets
-bun tools/city/weigh.ts -813,680 -694,715 -811,908 -811,886 -978,715 --street --audit
+bun tools/city/weigh.ts -813,680 -694,715 -811,908 -811,886 -719,558 -978,715 --street --audit
 ```
 
 The first command matches the JPEGs to the logs, checks for identical projection,
 camera, time and detail, and tests `$D/review.html` at two widths. Open the file
-locally to compare the images. The second also writes two game-only sheets
+locally to compare the images. The second also writes three game-only sheets
 under `docs/visuals/city/`. The last reports static mesh size and collision
 data per changed tile, with an unchanged tile to the west as a control. Use the
 same script on both source trees, with and without `--ultra`. Post height can

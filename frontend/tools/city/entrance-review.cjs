@@ -11,6 +11,7 @@ const names = {
   ichiban: ['一番街', 'ichi'], ichiclose: ['一番街の電球', 'ichi'], ichiback: ['一番街の裏から', 'ichi'],
   sakura: ['さくら通り', 'sakura'], sakuback: ['さくら通りの裏から', 'sakura'],
   central: ['セントラルロード', 'central'], azuma: ['東通り', 'azn', 'higashi'],
+  tower: ['通りの奥の高層棟', 'central', 'toho_Nacasa_7909'], cinema: ['映画館前', 'central', 'toho_Nacasa_7909'],
   over: ['靖国通りの上空'], ride: ['セントラルロードを北へ'], turn: ['一番街を南へ', 'ichi'],
   station: ['新宿駅の正面', 'east23'], east: ['駅名と出入口', 'east23'], canopy: ['庇の下', 'east23'],
   esquare: ['広場の上空', 'east23'], passage: ['地下への階段', 'east23'], plaza: ['広場から', 'east23'],
@@ -125,6 +126,7 @@ async function verify() {
     const out = path.resolve(__dirname, '../../../docs/visuals/city');
     for (const [name, ids] of Object.entries({
       entrances: ['night-ichiban', 'night-sakura', 'night-central', 'dawn-azuma', 'dawn-ichiclose'],
+      'central-road': ['night-tower', 'dawn-tower', 'night-cinema', 'dawn-ride'],
       'east-station': ['dawn-station', 'night-east', 'dawn-passage', 'night-esquare'],
     })) {
       const w = 848, h = w * 9 / 16, head = 44;

@@ -5,6 +5,7 @@ import { FACADE } from './facade';
 import { FILMS, FILM_CELL, SCREEN_OUT, SIGN_CELL, type Landmarks } from './landmarks';
 import { lettering, panelsOf, type Lettering } from './entranceSigns';
 import { linear } from './mesh';
+import { COURSES, DISPLAY } from './cinema';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -19,10 +20,12 @@ const EACH = 7, ROUND = EACH * FILMS * 100;
 export class Visions {
   readonly mesh: THREE.Mesh | null = null;
   private readonly clock = uniform(0);
+  private readonly dayEnd: number = 0;
+  private readonly nightEnd: number = 0;
   private readonly material: MeshStandardNodeMaterial | null = null;
 
   constructor(marks: Landmarks, map: THREE.Texture) {
-    if (!marks.screens.length && !marks.gates.length) return;
+    if (!marks.screens.length && !marks.gates.length && !marks.cinema) return;
     const pos: number[] = [], nor: number[] = [], at: number[] = [], cell: number[] = [], paper: number[] = [], ink: number[] = [], index: number[] = [];
     /** a picture w × h round (x, y, z), looking along n; `c`: 0 a film / 1 a sign, which one, its width, its height */
     const face = (x: number, y: number, z: number, nx: number, nz: number, w: number, h: number, c: [number, number, number, number], cut?: Lettering) => {
@@ -52,6 +55,29 @@ export class Visions {
         face(x, g.y + p.y + cut.v, z, nx, nz, p.w, cut.height, [1, cut.cell, p.w, cut.height], cut);
       });
     }
+    // The last strips light up after dusk. One row is a line at street
+    // distances. Give it a tapered cross section so a fractional pixel
+    // still receives part of its light. Ink and paper agree everywhere:
+    // the strips need no lettering or extra texture.
+    this.dayEnd = index.length;
+    if (marks.cinema) {
+      const { x, z, base, w, nx, nz } = DISPLAY;
+      for (const [i, [, bottom]] of COURSES.entries()) {
+        if (i === 5) continue;
+        const o = pos.length / 3, t = i / (COURSES.length - 1);
+        for (const v of [-1, 0, 1]) for (const u of [-0.5, 0.5]) {
+          const color = v ? [0.008, 0.014, 0.025] : [0.005 + t * t * 0.24, 0.46 - t * 0.11, 0.93 - t * 0.19];
+          pos.push(x + nz * u * w, base + bottom + v * 0.246, z - nx * u * w);
+          nor.push(nx, 0, nz);
+          at.push(0.5, 0.5);
+          cell.push(2, i, w, 0.492);
+          paper.push(...color, 0);
+          ink.push(...color, 1);
+        }
+        for (const k of [o, o + 2]) index.push(k, k + 1, k + 3, k, k + 3, k + 2);
+      }
+    }
+    this.nightEnd = index.length;
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
@@ -98,6 +124,8 @@ export class Visions {
   /** `time`: seconds, the same for everybody */
   update(time: number) {
     this.clock.value = time % ROUND;
+    const count = FACADE.day.value ? this.dayEnd : this.nightEnd;
+    if (this.mesh && this.mesh.geometry.drawRange.count !== count) this.mesh.geometry.setDrawRange(0, count);
   }
   dispose() {
     this.mesh?.geometry.dispose();

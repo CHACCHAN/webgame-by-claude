@@ -18,6 +18,7 @@ import { buried, dress, homely, machineAt, planHome, vending, type Land, type Si
 import { addMasts } from './redlamps';
 import { crown, glassStrip, seenFrom, sideBoard } from './bigBoards';
 import { eastFacade, eastStair } from './eastStation';
+import { cinemaFront, displayTower, hasDisplay, RECESS } from './cinema';
 import { addHut, hutOf } from './huts';
 import { boxOf, openRoof, roofPlan, type RoofPart } from './roofPlan';
 import { CASE, MAKE } from './signs';
@@ -382,6 +383,8 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   const alone = b.use !== USE.house && A < 90 && b.walls.every((w) => w.gap >= 5);
   const pitched = !alone && !b.roofs.length && l.storeys <= 3 && b.height < 115 && (l.front === FRONT.siding || l.front === FRONT.mortar);
   const parapet = pitched || b.roofs.length ? 0 : l.storeys <= 2 ? 0.35 : 0.9;
+  const cinema = l.high && hasDisplay(b, A);
+  if (cinema) displayTower(out, new Plane(RECESS.ax, RECESS.az, RECESS.bx, RECESS.bz, zero, RECESS.w));
   const faces: Face[] = [], len: number[] = [];
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, L = Math.hypot(P[2 * j] - P[2 * i], P[2 * j + 1] - P[2 * i + 1]);
@@ -399,7 +402,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   if (near) for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, f = new Plane(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero, Math.max(0.01, len[i]));
     planes.push(f);
-    const signed = i === station && eastFacade(out, f, top - zero);
+    const signed = (i === station && eastFacade(out, f, top - zero)) || (cinema && cinemaFront(out, f));
     // (a hall on a square: where the square is level with its floor)
     if (faces[i].has & HAS.lobby && !(b.walls[i].street && b.walls[i].set <= 2) && [0.1, 0.5, 0.9].some((k) => Math.abs(near.y(f.x(f.L * k, 0.4), f.z(f.L * k, 0.4)) - zero) > 1)) faces[i] = { ...faces[i], has: (faces[i].has & ~HAS.lobby) | HAS.home };
     if (!hasFront(b, l, i === station ? { ...b.walls[i], street: 6, set: 0 } : b.walls[i], len[i], faces[i])) continue;

@@ -2,13 +2,17 @@ import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { Visions } from '../city/Visions';
+import { geometryOf } from '../city/CityStream';
+import { COURSES, DISPLAY, hasDisplay } from '../city/cinema';
+import { FACADE } from '../city/facade';
+import { addBuilding, Walls } from '../city/houses';
 import { describe, expect, it } from 'vitest';
 import { RASTER, buildNear, rasterOf } from '../city/build';
 import { KIND, PER, SHEET, TILE, decodeSheet, type Sheet } from '../city/format';
 import { FRONT } from '../city/fronts';
 import { tileOf, triangulate } from '../city/ground';
 import { FILMS, GATE, addLandmarks, landmarksOf } from '../city/landmarks';
-import { Solids } from '../city/mesh';
+import { area2, Solids } from '../city/mesh';
 import { GLOW } from '../city/shops';
 import type { StreetOut } from '../city/street';
 
@@ -125,6 +129,68 @@ describe('the great signs of the town', () => {
     }
     mat.dispose();
     map.dispose();
+  });
+
+  it('turns the blue lines off by day without rebuilding any sign', () => {
+    const map = new THREE.Texture(), signs = new Visions(marks, map), g = signs.mesh!.geometry;
+    const daylight = FACADE.day.value;
+    try {
+      FACADE.day.value = 0;
+      signs.update(100);
+      const count = g.drawRange.count;
+      expect(count).toBe(g.index!.count);
+      FACADE.day.value = 1;
+      signs.update(101);
+      expect(count - g.drawRange.count).toBe(56 * 12);
+      expect(g.drawRange.count).toBeGreaterThan(0);
+      FACADE.day.value = 0;
+      signs.update(102);
+      expect(g.drawRange.count).toBe(count);
+      expect(signs.mesh!.geometry).toBe(g);
+    } finally {
+      FACADE.day.value = daylight;
+      signs.dispose();
+      map.dispose();
+    }
+  });
+
+  it.runIf(there)('backs the light strips with the surveyed upper wall at both distances', () => {
+    const { sheet, k } = place(DISPLAY.x, DISPLAY.z), { tile, h } = tileOf(sheet, k);
+    const found = tile!.buildings.filter((b) => hasDisplay(b, Math.abs(area2(b.ring)) / 20000));
+    expect(found).toHaveLength(1);
+    expect(hasDisplay({ ...found[0], roofs: [] }, 4045)).toBe(false);
+    expect(COURSES).toHaveLength(57);
+    const far = { solids: new Solids(), low: new Solids(), walls: new Walls(), glows: [], names: new Map(), stops: [] };
+    addBuilding(far, found[0], h, 0.6, null);
+    const near = buildNear(sheet, k, () => 0.6)!, map = new THREE.Texture();
+    const mat = new THREE.MeshBasicMaterial(), lights = new Visions({ screens: [], gates: [], cinema: true }, map);
+    const { position, normal, cell, ink } = lights.mesh!.geometry.attributes;
+    const origin = new THREE.Vector3(Math.floor(DISPLAY.x / TILE) * TILE, 0, Math.floor(DISPLAY.z / TILE) * TILE);
+    expect(position.count).toBe(56 * 6);
+    for (const mesh of [near.solids, far.solids.buffers()]) {
+      const backing = new THREE.Mesh(geometryOf(mesh, new THREE.Vector3()), mat);
+      const seen: number[] = [];
+      for (let i = 0; i < position.count; i += 6) {
+        const row = cell.getY(i), p = (d: number) => new THREE.Vector3().fromBufferAttribute(position, i + d).sub(origin);
+        const n = new THREE.Vector3().fromBufferAttribute(normal, i).normalize();
+        expect(p(1).sub(p(0)).cross(p(3).sub(p(0))).normalize().dot(n)).toBeGreaterThan(0.999);
+        expect(p(2).y - DISPLAY.base).toBeCloseTo(COURSES[row][1], 3);
+        expect(p(3).distanceTo(p(2))).toBeCloseTo(11.57, 1);
+        expect(ink.getZ(i + 2)).toBeGreaterThan(ink.getZ(i));
+        seen.push(row);
+        for (const t of [0.025, 0.5, 0.975]) {
+          const a = p(2).lerp(p(3), t);
+          a.y += 0.036;
+          const ray = new THREE.Raycaster(a, n.clone().negate(), 0, 0.45);
+          expect(ray.intersectObject(backing)[0]?.distance, 'panel ' + row).toBeCloseTo(0.146, 3);
+        }
+      }
+      expect(seen).toEqual(COURSES.map((_, i) => i).filter((i) => i !== 5));
+      backing.geometry.dispose();
+    }
+    lights.dispose();
+    map.dispose();
+    mat.dispose();
   });
 
   it.runIf(there)('hang flat on a wall that is as wide and as high as they are', () => {

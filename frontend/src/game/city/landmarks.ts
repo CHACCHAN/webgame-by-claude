@@ -33,9 +33,11 @@ export interface Gate {
 export interface Landmarks {
   screens: Screen[];
   gates: Gate[];
+  cinema?: boolean;
 }
 
 const SHINJUKU: Landmarks = {
+  cinema: true,
   screens: [
     // (the station's east side: over the square, over the tracks; 靖国通り's corner by 西武新宿駅, round two walls)
     { name: '東口', x: -801, y: 56.2, z: 828, w: 15.4, h: 8.7, nx: -0.254, nz: 0.967, film: 0 },
