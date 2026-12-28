@@ -59,7 +59,8 @@ def _base(a):
         for u in (.522,-.448):
             R._ubolt(mm,FRAME,sign*.311,3.712,z(u),.062,.098,.0055,along_z=True,seg=5)
     for u in (.421,-.501):
-        plate(FRAME,0,3.690,u,.606,.043,.095)
+        # The drawbar sweeps above the rear tie when lowering the pan.
+        plate(FRAME,0,3.664 if u < 0 else 3.690,u,.606,.043,.095)
     for sign in (-1,1):
         plate(FRAME,sign*.431,3.717,FAR,.322,.026,.112)
         R.beam(mm,FRAME,(sign*.447,3.716,z(FAR)),(sign*.291,3.703,z(-.449)),.067,.028)

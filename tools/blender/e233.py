@@ -18,7 +18,7 @@ import e233_panto as PS  # noqa: E402
 import e233_cab as CB  # noqa: E402
 import e233_skirt as SK  # noqa: E402
 import e233_side as SD  # noqa: E402
-import e231_bogie as BG  # noqa: E402
+import e233_bogie as BG  # noqa: E402
 import e231_coupler as CP  # noqa: E402
 import e231_roof as RF  # noqa: E402
 import e231_underfloor as UF  # noqa: E402
@@ -113,9 +113,9 @@ def build_car(m, boxes, name, kind, z_offset, flip):
     n = tris(gear)
     for zc, facing in ((BOGIE_Z, 1), (-BOGIE_Z, -1)):
         if cab:
-            BG.bogie(gear, zc, 'TR246M' if zc > 0 else 'TR246', facing=facing)
+            BG.bogie(gear, zc, 'TR255' if zc > 0 else 'TR255A', facing=facing)
         else:
-            BG.bogie(gear, zc, 'DT61G', facing=facing)
+            BG.bogie(gear, zc, 'DT71A', facing=facing)
     count['bogies'] = tris(gear) - n
     n = tris(gear)
     if cab:

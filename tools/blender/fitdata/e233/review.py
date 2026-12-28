@@ -16,6 +16,7 @@ ROOT = TOOLS.parents[3]
 sys.path.insert(0, str(TOOLS))
 sys.dont_write_bytecode = True
 from clicks import CROP, HEIGHT, SIDE_FRAME
+from doors import inspect, crew
 
 FONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc'
 RESAMPLE = Image.Resampling.LANCZOS
@@ -83,6 +84,17 @@ def verify(root):
                     share = lit(file)
                     print(folder, route, 'lit door band', share, 'previous', lit(old) if old.exists() else '-')
                     assert share > .01, file
+                    with Image.open(file) as im:
+                        seals,glass,extras,leaks = inspect(p,im,folder=='game-before')
+                    print('seals',seals,'lit',glass,'detached',extras,'outside',leaks)
+                    if folder!='game-before':
+                        assert seals==[0,0,0] and leaks==[0,0],file
+                if name=='night-crew.jpg':
+                    with Image.open(file) as im:
+                        leak = crew(p,im)
+                    print(folder,route,'lit strip at crew door',leak)
+                    if folder!='game-before':
+                        assert not leak,file
                 night = name.startswith('night-')
                 assert p['tod'] == ('night' if night else 'dawn'), file
                 assert p['lights'] == {
