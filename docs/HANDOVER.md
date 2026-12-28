@@ -68,9 +68,9 @@ docker compose ps -a
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
 ### Astra の欄（12-28 19:24 UTC 更新、作業中）
-- **いま／次の一手**: E235 7c8c55caの3編成11,433,144 Bを再圧縮し9両114点・床下77機器・開口等合格。次は46試験とビルド、実機新旧、UVの通知と台車の画像確認。E233 5f15f787 床下・ステップ・検査を組んだ。ecwheel1で制動器、台車旋回、面数を確認し、写真カメラを合わせる。東武3cbc3c21・L0 9af16255の旧車庫と消灯した夜は参考にしない。
+- **いま／次の一手**: オーナー「新宿の方メイン」19:23。astra/shinjuku 491a1d0e を基点に再開、駅の東・西・南と街路全体を調査。Astra 4枠で担当を分け、車両は着手済みの検査だけ見届けて保留。E235 a6bed94a（3編成、9両114点・床下77機器合格、gear-build1中）、E233 5f15f787（ecwheel1中、再圧縮前）。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
-- **押さえているもの** : .claude/worktrees/{e235-face,e233-face}の tools/blender/{e23[35].py,parts/e23[35]_{body,side,roof,panto,bogie,underfloor}.py,parts/jr_{axle,single_arm,lettering}.py,fitdata/e23[35]/}・e23[35]*.glb。e231_roof.pyのroof_setはJRと共有済。{tobu-face,l0-nose}の各fitdata・進捗と確認シート。mainは引継書だけ、未統合・未公開。
+- **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/city/・同テスト・frontend/tools/city*・docs。車両の続きは同 worktrees 内 e235-face, e233-face, tobu-face, l0-nose（旧車庫と消灯した夜の撮り直しを含む）。mainは引継書だけ、未統合・未公開。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
 - **Astra・JR顔** 19:24 UTC astra/jr-face 24ea66df｜tools/blender/{e231*,jr209,parts/{e231*,jr209_body,jr_cab*,jr_pilot,jr_budget},textures/e231/{jr_mark,*/set_plate,kinkou/jr_mark},fitdata/{jr-face,jr-roofs/check.cjs}}・7GLB・16-jr-face.jpg・進捗。オーナーの新宿優先でJRは保留へ。209の2種は0d26a9cfと24ea66dfで画像以外のシーンと圧縮形状が一致。実行中web4のみ見届けて進捗へ。新宿駅西側の既存実装を読み取り中。
 - **Astra・東武旧型顔** 19:24 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。a3e5c12e。実機810枚、gpu-errors 4回成功。側面追撮6枚完了、比較ページの再集計と確認、進捗コミットで区切る。新宿優先の指示を受け機器は未着手で保留。次に新宿専用ツリーの歌舞伎町・靖国通りほか東側を読むのみ。
@@ -87,7 +87,7 @@ docker compose ps -a
 - **E235** astra/e235-face（f4dac9f6、配信d476ba19）。3編成530,280三角形・11,233,560 B、最大1.329・1.296倍。写真8枚の上角1.56、裾1.58、スカート1.11、側面後縁2.72cm相当。電車46試験・ビルド、実機84組×4条件・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/12-e235-face.jpg と私用 .devcontainer/data/review/review.html 310組。B31の機器は推定。
 - **E233** astra/e233-face（41f39270、配信fbe44c8e）。4編成730,182三角形、15,232,164 B、30材質以内。電車46試験とビルド、前面19,519,688・側面11,179,680本で抜け0。検証201点RMS2.64、p07アーム19.06cm相当。実機128組×4条件・後退・再生・gpu-errors 3+1全0。docs/visuals/trains/13-e233-face.jpg と手元 .devcontainer/data/review/review.html 449組。朝の運転室が明るい。
 - **新宿** オーナー追加、astra/shinjuku（491a1d0e、形ee220708）。frontend/src/game/city/・同テスト・frontend/tools/city*・docs。東口・歌舞伎町4街路の門・映画館の塔と照明。型・ビルド・街586件・18視線・6区画・新旧8走、gpu-errors 3+1全0、走行画像確認。
-- **次の一手・新宿** オーナーの画像確認待ち。WebGPU新旧36組、WebGL 2も36枚、実写7枚との .devcontainer/data/review/ordered/review.html を2幅確認。docs/visuals/city/ の3枚。中1280×720の6条件平均でGPUは起点比+0.01 / +0.08 ms、同版同士で0.01 ms差。
+- **次の一手・新宿** 前回 WebGPU新旧36組、WebGL 2も36枚、実写7枚との .devcontainer/data/review/ordered/review.html を2幅確認。今回の調査はこの版から。版の採否・公開は未決。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
