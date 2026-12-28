@@ -60,6 +60,19 @@ class Shape:
         else:
             yield 8.704, 9.37, *self.windows, 'end'
 
+    def blocks(self, cab):
+        for z in self.doors:
+            for s in (-1, 1):
+                w, d = .34, .69
+                if abs(z) > 7:
+                    if (s < 0 and z > 0) or (cab and s > 0 and z < 0):
+                        w = .66
+                    if cab and s > 0 and z > 0:
+                        w = .58
+                    if z*s > 0 and not (cab and z > 0):
+                        d = .89
+                yield sorted((z+s*d, z+s*(d+w)))
+
     def panes(self, z):
         for sign in (-1, 1):
             centre = z+sign*.321
