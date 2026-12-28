@@ -67,11 +67,11 @@ def specimen(name):
     if name == 'cover':
         return ref('shell')[507:1100, 84:680]
     if name in ('leg', 'oblique'):
-        return ref('closeleg')
+        return ref('closeleg' if name == 'leg' else 'profile')
     if name == 'face':
         return ref('face')
     if name in ('head', 'anterior'):
-        return ref('closehead')
+        return ref('closehead' if name == 'anterior' else 'scapes')
     return ref('whole')
 
 
@@ -122,7 +122,7 @@ def sheet(before, after, references=False):
             label(img, (x, y + 32), credit)
             fit(img, x, y + 45, specimen(name), w, h)
     if references:
-        line = 'Reference crops only   /   projection, specimen pose and lighting differ   /   sources in fitdata/roach/ref/list.json'
+        line = 'Reference crops and in-plane rotations   /   projection, specimen pose and lighting differ   /   sources in fitdata/roach/ref/list.json'
         save_as = R / 'roach-reference.jpg'
     else:
         line = 'Matched cameras   /   Cycles PBR Neutral   /   Game captures at Kirifuri, dawn, high   /   1280 x 720'

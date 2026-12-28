@@ -60,6 +60,13 @@ def study(data):
     def save(key, image):
         assert cv2.imwrite(str(out / f'ref-{key}.jpg'), image, [cv2.IMWRITE_JPEG_QUALITY, 95])
 
+    def detail(image, centre, width, angle):
+        # A rigid crop at the angle of the body in the Blender view.
+        m = cv2.getRotationMatrix2D(centre, angle, 1280 / width)
+        m[:, 2] += (640 - centre[0], 360 - centre[1])
+        return cv2.warpAffine(image, m, (1280, 720), flags=cv2.INTER_AREA,
+                              borderMode=cv2.BORDER_CONSTANT, borderValue=(255, 255, 255))
+
     for item in json.loads((HERE / 'ref/list.json').read_text()):
         name = item['file']
         im = cv2.imread(str(data / 'fit/roach/ref' / name))
@@ -70,8 +77,10 @@ def study(data):
         save(Path(name).stem, cv2.resize(im, size, interpolation=cv2.INTER_AREA))
         if name == 'close.jpg':
             save('closehead', im[1160:1810, 1940:2720])
+            save('scapes', detail(im, (2380, 1450), 1490, 0))
         elif name == 'oblique.jpg':
-            save('closeleg', im[2240:3200, 2220:3300])
+            save('closeleg', detail(im, (2815, 2885), 1525, 25))
+            save('profile', detail(im, (2865, 2610), 2130, 29))
         elif name == OBS['image']:
             save('shell', rectify(im, (740, 1600), 39, (0, 19)))
             whole = rectify(im, (1160, 1500), 28, (0, 18))

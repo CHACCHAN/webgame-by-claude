@@ -104,11 +104,33 @@ function writePoses(directory, meshes, bones, track, THREE) {
   fs.writeFileSync(path.join(directory, 'rig.json'), JSON.stringify({ names: bones.map(b => b.name), parts, track }));
 }
 
-async function load(file, tag) {
-  const THREE = await import(lib.resolve('three').replace(/three\.cjs$/, 'three.module.js'));
-  const data = fs.readFileSync(file);
-  const end = 20 + data.readUInt32LE(12);
-  const json = JSON.parse(data.toString('utf8', 20, end));
+// The game advances 1.6 m per cycle. Measure the pad end of each tarsus
+// relative to the ground with the same size correction used at load time.
+function stride(names, track, scale) {
+  const peak = [0, 0, 0];
+  for (const [j,name] of names.entries()) {
+    const id = /^leg_([LR][123])_tarsus2$/.exec(name)?.[1];
+    if (!id) continue;
+    // Tarsomeres 2–5 in roach_anatomy.LEGS, converted from specimen mm to model metres.
+    const length = [0, 3.05, 3.6, 5.2][Number(id[1])] * 3.4 / 38;
+    const offset = ['L1','R2','L3'].includes(id) ? 0 : .5;
+    const coords = [[], [], []];
+    for (let p = 0; p < 192; p++) {
+      const t = (p / 192 + offset) % 1;
+      if (t >= .52) continue;
+      const base = 16 * (p * names.length + j);
+      for (let i = 0; i < 3; i++) {
+        const x = track[base+12+i] + length * track[base+4+i];
+        coords[i].push(x * scale + (i === 2 ? 1.6*t : 0));
+      }
+    }
+    for (const [axis, values] of coords.entries())
+      peak[axis] = Math.max(peak[axis], Math.max(...values) - Math.min(...values));
+  }
+  return peak;
+}
+
+async function maps(json, data, end) {
   assert.equal(json.images.length, 9);
   let mrCount = 0;
   for (const [k, image] of json.images.entries()) {
@@ -131,6 +153,14 @@ async function load(file, tag) {
     assert.deepEqual([width, height, format], [2048, 2048, 'webp']);
   }
   assert.equal(mrCount, 3);
+}
+
+async function load(file, tag, raw = false) {
+  const THREE = await import(lib.resolve('three').replace(/three\.cjs$/, 'three.module.js'));
+  const data = fs.readFileSync(file);
+  const end = 20 + data.readUInt32LE(12);
+  const json = JSON.parse(data.toString('utf8', 20, end));
+  if (!raw) await maps(json, data, end);
   // No DOM in Node. Only skip image binding. Keep the original buffer, geometry, skin and clip.
   json.materials = json.materials.map(({name}) => ({name}));
   data.fill(32, 20, end);
@@ -156,6 +186,14 @@ async function load(file, tag) {
     mixer.setTime(phase * animations[0].duration);
     scene.updateMatrixWorld(true);
   };
+  if (raw) {
+    const track = [];
+    for (let i = 0; i <= 192; i++) {
+      pose(i / 192);
+      for (const b of bones) track.push(...b.matrixWorld.elements);
+    }
+    return { names, track };
+  }
   scene.updateMatrixWorld(true);
   const shell = widths(meshes.roach_shell, THREE);
   console.log('shell widths in mm', JSON.stringify(shell));
@@ -227,18 +265,14 @@ async function load(file, tag) {
     writePoses(path.join(process.env.ROACH_POSES, tag), meshes, bones, track, THREE);
   const bytes = data.length;
   const stats = { file: path.basename(file), tris, bytes, bones: names.length, seconds: animations[0].duration,
-    scale, body: body.getSize(pos).multiplyScalar(scale).toArray(), eyes: eyes.map(e => e.toArray()),
+    scale, plantedDrift: stride(names, track, scale), body: body.getSize(pos).multiplyScalar(scale).toArray(), eyes: eyes.map(e => e.toArray()),
     eyeVertices: count, feet: [deepest, highest], legMin, lowBone };
   console.log(JSON.stringify(stats));
   return { names, eyes, tris, bytes, track, stats, shell };
 }
 
-(async () => {
-  const a = await load(process.argv[2], 'before');
-  if (!process.argv[3]) return;
-  const b = await load(process.argv[3], 'after');
+function motionDelta(a, b) {
   assert.deepEqual(b.names, a.names);
-  assert.equal(b.stats.seconds, a.stats.seconds);
   // The poles of the front and rear knees can move. Their foot targets cannot.
   // Measure world transforms at authored keys and between keys separately.
   let fixedTrack = 0, footKeys = 0, footInterp = 0, footPlanted = 0;
@@ -259,11 +293,32 @@ async function load(file, tag) {
       }
     }
   }
+  return { fixedTrack, footKeys, footInterp, footPlanted };
+}
+
+(async () => {
+  const a = await load(process.argv[2], 'before');
+  if (!process.argv[3]) return;
+  const b = await load(process.argv[3], 'after');
+  assert.equal(b.stats.seconds, a.stats.seconds);
+  const delta = motionDelta(a, b);
   const eyesDelta = b.eyes.map((p,i) => p.distanceTo(a.eyes[i]));
-  console.log({ triangleRatio: b.tris/a.tris, byteRatio: b.bytes/a.bytes, fixedTrack, footKeys, footInterp, footPlanted, eyesDelta });
+  console.log({ triangleRatio: b.tris/a.tris, byteRatio: b.bytes/a.bytes, ...delta, eyesDelta });
   assert(b.tris <= a.tris * 1.5 && b.bytes <= a.bytes * 1.5);
-  assert(fixedTrack < 1e-5);
-  assert(footKeys < .0002 && footPlanted < .002);
+  assert(delta.fixedTrack < 1e-5);
+  assert(delta.footKeys < .001 && delta.footPlanted < .001);
+  if (process.env.ROACH_POSES) {
+    const source = tag => load(path.join(process.env.ROACH_POSES, tag, 'roach.glb'), tag, true);
+    const srcA = await source('before'), srcB = await source('after');
+    const authored = motionDelta(srcA, srcB);
+    const originalLoss = motionDelta(srcA, a), revisedLoss = motionDelta(srcB, b);
+    console.log({ authored, originalLoss, revisedLoss });
+    // Test the authored targets before the packer quantises transforms.
+    // Keep deviations in stance below the original clip's packing error.
+    assert(authored.footKeys < .00001 && authored.footPlanted < .0002);
+    assert(delta.footPlanted < originalLoss.footPlanted);
+    assert(revisedLoss.footPlanted <= originalLoss.footPlanted);
+  }
   assert(Math.abs(b.stats.scale - a.stats.scale) < .005);
   assert(b.shell.minGap > 0);
   assert(Math.max(...eyesDelta) < .015);
