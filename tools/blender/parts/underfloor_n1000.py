@@ -180,7 +180,7 @@ def _pocket(p, s, xo, zc, yc, w=0.07, h=0.09):
         _box(p, 'uf_steel', xo, xo + s * 0.010, y0, y1, z0, z1)
 
 
-def _press(p, s, x, z, y, sections, cap):
+def _press(p, s, x, z, y, sections, cap, edges=range(4)):
     """Nested drawn rectangular sections against a solid backing.
     Each section gives the outward offset, width, height and material
     of the fold leading up to this section. No hidden backs or partitions.
@@ -190,7 +190,7 @@ def _press(p, s, x, z, y, sections, cap):
         row = [(x+s*offset, y+v*h, z+u*w*s)
                for u,v in ((.5,-.5),(-.5,-.5),(-.5,.5),(.5,.5))]
         if prev:
-            for i in range(4):
+            for i in edges:
                 p.face([prev[i-1],prev[i],row[i],row[i-1]],mat)
         prev = row
     if cap:
@@ -222,7 +222,7 @@ def _plate(p, s, xo, zc, yc, w=0.15, h=0.035, dark=False):
     _box(p, 'uf_dark' if dark else 'uf_hw', xo, xo + s * 0.003, yc - h / 2, yc + h / 2, zc - w / 2, zc + w / 2)
 
 
-def _lid(p, s, xf, z0, z1, y0, y1, mat='uf_lid', plates=0, pockets=None, levers=None, t=0.013, *, pressed=False):
+def _lid(p, s, xf, z0, z1, y0, y1, mat='uf_lid', plates=0, pockets=None, levers=None, t=0.013, *, pressed=False, hinge_inset=None):
     """a raised lid panel with hinges on top, lever latches and optional pocket handles / plates"""
     w, h = z1 - z0, y1 - y0
     xo = xf + s * t
@@ -247,6 +247,8 @@ def _lid(p, s, xf, z0, z1, y0, y1, mat='uf_lid', plates=0, pockets=None, levers=
     elif levers or not pressed:
         latch(p, s, xo, zc, top)
         latch(p, s, xo, zc, bot)
+    if hinge_inset is not None:
+        hinge = hinge_inset
     for zz in (z0 + hinge, z1 - hinge):      # two hinge brackets on the top edge
         _box(p, 'uf_steel', xf, xo + s * 0.006, y1 - 0.030, y1 + 0.012, zz - 0.025, zz + 0.025)
     if pockets is None:
@@ -256,6 +258,27 @@ def _lid(p, s, xf, z0, z1, y0, y1, mat='uf_lid', plates=0, pockets=None, levers=
             pocket(p, s, xo, zz, yc - 0.06 * h)
     for k in range(plates):
         _plate(p, s, xo, zc, yc + h * 0.22 - k * 0.055, dark=bool(k % 2))
+
+
+def _screen(p, s, xo, z0, z1, y0, y1, pitch, divider):
+    """Two layers of thin strips. Return each long edge towards the
+    backing plate. Their ends are buried in the frame, backs face the
+    inside of the cabinet. Avoid square bar caps and internal faces.
+    """
+    nz, ny = round((z1-z0)/pitch), round((y1-y0)/pitch)
+    wire = .004 if divider else .0035
+    for i in range(1, nz):
+        if divider and abs((i/nz-.5)*(z1-z0)) < .012:
+            continue
+        z = z0+(z1-z0)*i/nz
+        h = y1-y0+.002
+        _press(p, s, xo, z, (y1+y0)/2,
+               [(-.006,wire,h,None),(-.002,wire,h,'uf_steel')], 'uf_steel', (0,2))
+    for i in range(1, ny):
+        y = y0+(y1-y0)*i/ny
+        w = z1-z0+.002
+        _press(p, s, xo, (z1+z0)/2, y,
+               [(-.010,w,wire,None),(-.006,w,wire,'uf_steel')], 'uf_steel', (1,3))
 
 
 def _grille(p, s, xf, z0, z1, y0, y1, pitch=0.042, depth=0.05, bar=0.032, divider=False, *, pressed=False):
@@ -272,14 +295,17 @@ def _grille(p, s, xf, z0, z1, y0, y1, pitch=0.042, depth=0.05, bar=0.032, divide
         for a0, a1, b0, b1 in ((z0, z0 + bar, y0, y1), (z1 - bar, z1, y0, y1), (z0 + bar, z1 - bar, y1 - bar, y1), (z0 + bar, z1 - bar, y0, y0 + bar)):
             _box(p, 'uf_lid', xf, xo, b0, b1, a0, a1, c=0.004)
     iz0, iz1, iy0, iy1 = z0 + bar, z1 - bar, y0 + bar, y1 - bar
-    nz, ny = int((iz1 - iz0) / pitch), int((iy1 - iy0) / pitch)
-    wire = 0.004
-    for k in range(1, nz):
-        zz = iz0 + (iz1 - iz0) * k / nz
-        _box(p, 'uf_steel', xo - s * 0.010, xo - s * 0.002, iy0, iy1, zz - wire / 2, zz + wire / 2)
-    for k in range(1, ny):
-        yy = iy0 + (iy1 - iy0) * k / ny
-        _box(p, 'uf_steel', xo - s * 0.012, xo - s * 0.004, yy - wire / 2, yy + wire / 2, iz0, iz1)
+    if pressed:
+        _screen(p, s, xo, iz0, iz1, iy0, iy1, pitch, divider)
+    else:
+        nz, ny = int((iz1 - iz0) / pitch), int((iy1 - iy0) / pitch)
+        wire = 0.004
+        for k in range(1, nz):
+            zz = iz0 + (iz1 - iz0) * k / nz
+            _box(p, 'uf_steel', xo - s * 0.010, xo - s * 0.002, iy0, iy1, zz - wire / 2, zz + wire / 2)
+        for k in range(1, ny):
+            yy = iy0 + (iy1 - iy0) * k / ny
+            _box(p, 'uf_steel', xo - s * 0.012, xo - s * 0.004, yy - wire / 2, yy + wire / 2, iz0, iz1)
     if divider:       # photo 07: a fatter vertical bar in the middle of each grille
         zc = (z0 + z1) / 2
         _box(p, 'uf_lid', xf, xo, iy0, iy1, zc - 0.012, zc + 0.012, c=0.003)
@@ -309,10 +335,15 @@ def _hangers(p, s, xf, z0, z1, zs, *, pressed=False):
                  xf - s * 0.014, xf)
 
 
-def _bars(p, s, xf, zs, y0, y1, mat='uf_body'):
+def _bars(p, s, xf, zs, y0, y1, mat='uf_body', *, pressed=False):
     """vertical stiffener bars of a cabinet face, between the lids"""
     for z in zs:
-        _box(p, mat, xf, xf + s * 0.010, y0, y1, z - 0.02, z + 0.02, c=0.003)
+        if pressed:
+            h = y1-y0
+            _press(p,s,xf,z,(y0+y1)/2,
+                   [(-.001,.04,h,None),(.007,.04,h,mat),(.01,.034,h-.006,mat)],mat)
+        else:
+            _box(p, mat, xf, xf + s * 0.010, y0, y1, z - 0.02, z + 0.02, c=0.003)
 
 
 def _flange(p, x0, x1, z0, z1, mat='uf_steel'):
@@ -448,6 +479,28 @@ def _blade(p, z, bottom, w=.2):
         _box(p, 'uf_steel', 1.112, 1.241, y-.014, y+.014, a-.009, b+.009)
 
 
+def _container_lids(p, x):
+    """The four non-identical doors in the close-up of 1009. Locate
+    the latches by their centres, in metre stations on the complete box.
+    The two handles on a wide cover sit close to its ends.
+    """
+    xo = x-.013
+    for a, b, plates, locks, grips in [
+            (-.219, 1.009, 2, (-.174,.340,.969), (-.084,.877)),
+            (1.071, 1.647, 1, (1.101,1.613), (1.186,1.526)),
+            (1.680, 2.234, 0, (1.706,2.197), (1.784,2.113)),
+            (2.287, 2.523, 0, (2.324,2.495), ())]:
+        _lid(p,-1,x,a,b,.368,.805,plates=plates,levers=0,pockets=False,pressed=True,
+             hinge_inset=min(.092,(b-a)*.18))
+        for z in locks:
+            for y in ((.473,.688) if not grips else (.410,.758)):
+                _tongue(p,-1,xo,z,y,vertical=not grips)
+            if grips and z in (locks[0],locks[-1]):
+                _tongue(p,-1,xo,z,.572,vertical=True)
+        for z in grips:
+            _recess(p,-1,xo,z,.514,.066,.106)
+
+
 def _traction(p):
     """Grilles at the same end of the box in the *train* frame, different
     doors on the two sides. 1017 and 1024 for +x, close-up of 1009 for −x.
@@ -461,24 +514,21 @@ def _traction(p):
     for s in (-1, 1):
         x = s * xf
         # Mesh over dark vanes. Short plinth, visible strip of light above the box.
-        _grille(p, s, x, -.776, -.279, .392, .816, pitch=.034, depth=.043, bar=.023, pressed=True)
+        _grille(p, s, x, -.776, -.279, .392, .816, pitch=.016, depth=.043, bar=.023, pressed=True)
         _box(p, 'uf_lid', x, x+s*.044, .354, .392, -.776, -.279)
-        for z in (-.265, 1.048, 2.349):
+        divisions = (-.261,1.05,2.345) if s>0 else (-.261,1.037,2.262)
+        for z in divisions:
             _extrude(p, 'uf_steel', 'z', [(x,.798),(x-s*.118,.815),(x-s*.20,.951),(x,.951)], z-.023,z+.023)
         for z in (-.750, -.326):
             _box(p, 'uf_steel', x-.014, x+.014, .80, .959, z-.017,z+.017)
-        _bars(p, s, x, (-.261,1.05,2.345), .353, .81)
-        _lid(p, s, x, -.231, 1.020, .376, .790, plates=1 if s>0 else 2, pressed=True)
-        for z in (-.187, .975):
-            _tongue(p, s, x+s*.013, z, .566, vertical=True)
-        if s > 0:
-            _lid(p, s, x, 1.08, 2.314, .376, .790, plates=2, pressed=True)
-            for z in (1.126, 2.268):
-                _tongue(p, s, x+s*.013, z, .566, vertical=True)
+        _bars(p, s, x, divisions, .353, .81, pressed=True)
+        if s < 0:
+            _container_lids(p, x)
         else:
-            _lid(p, s, x, 1.08, 1.685, .376, .790, pockets=True, plates=1, pressed=True)
-            _lid(p, s, x, 1.701, 2.314, .376, .790, pockets=True, pressed=True)
-            _lid(p, s, x, 2.372, 2.527, .376, .790, levers=2, pressed=True)
+            for a,b,plates in [(-.231,1.020,1),(1.08,2.314,2)]:
+                _lid(p,s,x,a,b,.376,.79,plates=plates,pressed=True)
+                for z in (a+.045,b-.045):
+                    _tongue(p,s,x+s*.013,z,.566,vertical=True)
     # Service leads behind both ends, including the low loop on 1009.
     for x in (-1.083, -.96, .585, .737):
         _lead(p, [(x,.521,2.54),(x,.519,2.627),(x,.487,2.68),(x,.441,2.708),
@@ -512,8 +562,10 @@ def _compressor(p):
     for z in (-2.487,-2.18,-1.873):
         for y in (.425,.852):
             _extrude(p,'uf_steel','x',_ngon(z,y,.011,6),x-.018,x-.012)
-    for z in (-2.899,-2.173):
-        _plate(p,-1,x-.013,z,.654,w=.09,h=.069,dark=True)
+    for z in (-2.512,-1.854):
+        _extrude(p,'uf_steel','x',_ngon(z,.625,.010,6),x-.018,x-.012)
+    for z,w,h in [(-2.911,.081,.108),(-2.183,.096,.069)]:
+        _plate(p,-1,x-.013,z,.637,w=w,h=h,dark=True)
     # Air slots on the end, not on the access door.
     for i in range(13):
         y = .436 + i*.032
@@ -584,13 +636,15 @@ def _tpu(p):
         for y in (.451,.562,.685,.818):
             _extrude(p,'uf_steel','x',_ngon(z,y,.012,6),x-.022,x-.016)
     for a in (.373,1.087):
-        _grille(p,-1,x,a,a+.678,.482,.870,pitch=.032,divider=True,bar=.024, pressed=True)
+        _grille(p,-1,x,a,a+.678,.482,.870,pitch=.017,divider=True,bar=.024, pressed=True)
     for z in (.381,1.066,1.76):
         _box(p,'uf_steel',x-.008,-.17,.38,.487,z-.010,z+.010)
-    _lid(p,-1,x,1.813,2.624,.401,.878,plates=3,pockets=False, pressed=True)
+    _lid(p,-1,x,1.817,2.624,.401,.886,plates=3,pockets=False,levers=0,pressed=True,hinge_inset=.113)
+    for z in (1.936,2.126,2.452):
+        _tongue(p,-1,x-.013,z,.430)
     for z in (1.943,2.503):
         _handle(p,x-.013,z,.638)
-    _bars(p,-1,x,(.350,1.788),.422,.86)
+    _bars(p,-1,x,(.350,1.788),.422,.86,pressed=True)
     _hangers(p,-1,x,-.247,2.654,(-.179,.359,1.067,1.789,2.557))
     _box(p,'uf_body',-1.166,-.109,.422,TOP,-1.831,-.355,c=.009)
     _lid(p,-1,-1.166,-1.798,-.387,.456,.86,pockets=False,plates=1, pressed=True)

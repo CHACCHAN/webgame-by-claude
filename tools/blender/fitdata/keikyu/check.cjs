@@ -480,6 +480,39 @@ function runningGear(car, i) {
   console.log('brake gear',{brakes,relief,maxBrakeError});
   assert.equal(brakes,8);
   assert(relief>.006 && maxBrakeError<.0018);
+  // Count both layers of the screen over each inlet, with a separate
+  // ray through the centre of every aperture. The SIV has a divider.
+  let rods=0, cells=0;
+  function screen(s, z0, z1, y0, y1, cols, rows, bodyX, depth) {
+    const mesh=probe(candidates,'x',s,-2,2,y0,y1);
+    const dx=(z1-z0)/cols, dy=(y1-y0)/rows;
+    const wire=motor?'bg_dark':'uf_steel', back=motor?'bg_rubber':'uf_dark';
+    const hidden=z=>!motor && Math.abs(z-(z0+z1)/2)<.012;
+    function sample(z,y,offset,mat) {
+      const hit=mesh(sign*z,y);
+      assert.equal(hit.face?.mat,mat,'screen '+[i,s,z,y]);
+      assert(normal(hit.face).x*s>.99,'screen normal '+[i,s,z,y]);
+      assert(Math.abs(hit.depth-bodyX-offset)<.0015,'screen depth '+[hit.depth,bodyX,offset]);
+    }
+    for (let k=1; k<cols; k++) {
+      const z=z0+dx*k;
+      if (!hidden(z)) { sample(z,y0+dy*.5,depth-.002,wire); rods++; }
+    }
+    for (let k=1; k<rows; k++) {
+      sample(z0+dx*.5,y0+dy*k,depth-.006,wire);
+      rods++;
+    }
+    for (let j=0; j<cols; j++) {
+      const z=z0+dx*(j+.5);
+      if (!hidden(z)) for (let k=0; k<rows; k++) {
+        sample(z,y0+dy*(k+.5),.003,back);
+        cells++;
+      }
+    }
+  }
+  if (motor) for (const s of [-1,1]) screen(s,-.753,-.302,.415,.793,28,24,1.219,.043);
+  else for (const a of [.373,1.087]) screen(-1,a+.024,a+.654,.506,.846,37,20,1.218,.05);
+  console.log('inlet screens',{rods,cells});
   // Detect the outside face of each case halfway up the box. Exclude
   // small leads, apparatus further inboard and all roof and side parts.
   const side=probe(candidates,'x',sign,-4.4,4.4,.5,.7);

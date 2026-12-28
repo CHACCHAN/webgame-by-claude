@@ -102,3 +102,50 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2
 `check-shared.py` は比較対象の `tools/blender` と出力先JSONを引数に取る。別々のBlenderで
 起点と作業版を生成し、27個の頂点・辺・面数、材質名、平滑フラグ、面の向きと頂点座標（1 µm丸め）の比較に使う。
 車両ごとに違う屋根断面を渡す前の部品単位の検査。全編成の最終配信用ファイルの比較とは範囲が異なる。
+
+### 正面のカメラと配信後の測点
+
+- `clicks.py` の座標で `fit/ba.py keikyu` により14視点を推定した。写真を使う作業用のディレクトリは
+  `FIT_HOME`。共有の結果は `solved/cams.json`、`solved/pts.json`。車体の分割線などから視点を推定する。
+  `survey.py` の点はカメラの基準点と別に打った。更新前の風防、表示幕、カバーの形を重視し、
+  前照灯、腰の灯具、排障器、扉などの見える部分を測定。塗り分けの交点は線分を延ばした仮想点を含む。
+- 形を求めた7枚は k00・04・05・06・07・12・15の360点。ほかの7枚 k01・03・08・09・11・13・14の371点は
+  比較用に分けたが、比較の後にも調整している。旧形状と直接比較できるのは後者のうち各25点。
+  数値は画像のずれを被写体の奥行きと焦点距離から換算した長さで、奥行きそのものの測定精度ではない。
+  実車との差には撮影時期、装置交換、ワイパーの位置、圧縮やぼけによる読取誤差も入る。
+- `check.cjs` は圧縮後のモデルを読み直し `keikyu1000.glb.json` に旧版の25点と改修案の測定対象の頂点群を保存する。
+  `measure.py` はこれを読み `measurements.json` に測点、再投影座標、残差を書き出す。
+  配信用ファイルを再生成したときは両方を実行する。
+
+### 生成器の検査手順
+
+[開発用コンテナ](../../../../docs/wiki/blender-and-gpu.md)の対応するサービスをリポジトリのCPUゲートから呼び出す。
+ルートの下の `.devcontainer/data/base` は3efc3496、`.devcontainer/data/stock` は屋根改修前のf36028db。
+作業中のツリーには重ねない。次の変数は `models` の `frontend` から設定する。
+
+```bash
+D=/webgame-by-claude/.devcontainer/data
+Q=../tools/blender/fitdata/keikyu
+R="$D/review"
+mkdir -p "$R/check"
+for test in gear pt; do
+  "$BLENDER" -t 4 -b --factory-startup --python-exit-code 1 -P "$Q/check-$test.py"
+done
+for src in "$D/base/tools/blender" ../tools/blender; do
+  if [ "$src" = ../tools/blender ]; then label=now; else label=base; fi
+  "$BLENDER" -t 4 -b --factory-startup --python-exit-code 1 -P "$Q/check-shared.py" -- "$src" "$D/cross-$label.json"
+done
+diff -u "$D/cross-base.json" "$D/cross-now.json"
+node tools/blender-models.cjs trains keikyu1000
+node "$Q/check.cjs" "$D/base/frontend/public/models/trains" public/models/trains "$D/stock/frontend/public/models/trains" "$R/check"
+```
+
+`fit` ではルートから測点を再計算する。保存済みのカメラを使うと写真の再取得は不要。
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2
+Q=tools/blender/fitdata/keikyu
+"$PY" "$Q/gear.py"
+"$PY" "$Q/survey.py"
+"$PY" "$Q/measure.py" .devcontainer/data/review/check/keikyu1000.glb.json
+```
