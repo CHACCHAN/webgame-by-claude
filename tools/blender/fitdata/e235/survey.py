@@ -2,6 +2,7 @@
 RMS in cm at the centre of the face: plane equivalents, not metrology of the real vehicle.
 p01, p04, p05 are checks only. p19 is the second sighting of the F-series connector.
 """
+import json
 from pathlib import Path
 import sys
 
@@ -99,7 +100,18 @@ def report(pts, keys=CHECK):
               'max', max(d, key=d.get), round(max(d.values()), 2))
 
 
+def measure(file):
+    # Marks read from the uncompressed positions after meshopt decoding and dequantization.
+    data = json.loads(Path(file).read_text())
+    for key in (*TRAIN, *CHECK, 'p19'):
+        tag = 'e235-sobu.glb/2' if key in ('p13', 'p19') else 'e235-sobu.glb/0' if key == 'p15' else 'e235.glb/0'
+        report(data[tag], (key,))
+
+
 if __name__ == '__main__':
+    if len(sys.argv) == 2:
+        measure(sys.argv[1])
+        sys.exit()
     pts = fit()
     for n, pt in pts.items():
         if n.endswith('L'):

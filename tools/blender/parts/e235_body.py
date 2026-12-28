@@ -261,7 +261,9 @@ class Nose(BD.Nose):
         u_row = [None] * self.half
         for i in range(self.half):
             pts = self.full_row(i)
-            u = self.row_u(pts)
+            # On the roof return a column goes up and back at constant x. Its distance
+            # from the row centre is ambiguous at x=0, where both half rows coincide.
+            u = [p[0] for p in pts] if i >= self.crown else self.row_u(pts)
             k = self.steps + 1
             u_col[i] = list(u[:k])
             if i != n - 1 - i:
