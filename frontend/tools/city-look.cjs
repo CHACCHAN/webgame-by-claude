@@ -184,7 +184,21 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
           return r;
         }, js);
         if (said !== undefined && said !== null) console.log(` ${name}: ${JSON.stringify(said)}`);
-        await page.screenshot({ path: path.join(OUT, `${tod}-${label}-${name}.jpg`), type: 'jpeg', quality: 88 });
+        const trial = await page.screenshot({ path: path.join(OUT, `${tod}-${label}-${name}.jpg`), type: 'jpeg', quality: 88 });
+        // Compare lighting trials only if the view is still the same.
+        // Keep these records distinct from the unmodified game frames.
+        if (info.sha256) {
+          const camera = await page.evaluate(() => {
+            const g = window.__game;
+            return [g.camera.fov, g.renderer.domElement.width, g.renderer.domElement.height,
+              ...g.camera.matrixWorld.elements.map((n) => +n.toFixed(6))];
+          });
+          const expected = [info.fov, ...info.size, ...info.view];
+          if (camera.every((n, i) => n === expected[i])) {
+            const sha256 = require('node:crypto').createHash('sha256').update(trial).digest('hex');
+            console.log('TRIAL', tod, label, JSON.stringify({ ...info, name, sha256 }));
+          }
+        }
         if (PASSES) console.log(` ${name}`), await passes(page);
       }
     }
