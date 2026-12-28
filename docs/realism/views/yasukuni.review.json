@@ -1,0 +1,81 @@
+{
+  "title": "大ガードから靖国通りの北側へ",
+  "before": "d79a8dd9",
+  "views": "yasukuni.json",
+  "names": {
+    "bridgefit": [
+      "青梅街道から高架越しに東を見る",
+      "guard-day"
+    ],
+    "avenuefit": [
+      "西武新宿駅前の交差点から四隅を見上げる",
+      "guard-w"
+    ],
+    "bridge": [
+      "歩道と車線の上に浮かぶ屋上広告",
+      "guard-day"
+    ],
+    "oume": [
+      "西から青梅街道を東進",
+      "guard-day"
+    ],
+    "slope": [
+      "高架を出て一番街方向へ",
+      "guard-w"
+    ],
+    "avenue": [
+      "靖国通り東行きから左の商店を見る",
+      "guard-w"
+    ],
+    "corner": [
+      "折れた角に重なる壁面広告",
+      "guard-w"
+    ],
+    "red": [
+      "通りの向こうから赤の側面へ",
+      "guard-day"
+    ],
+    "approach": [
+      "出口付近から並びの奥行きを見る",
+      "guard-w"
+    ],
+    "gate": [
+      "一番街の入り口",
+      "guard-w"
+    ],
+    "green": [
+      "緑の下の外壁と屋上の灯",
+      "guard-w"
+    ],
+    "central": [
+      "セントラルロード脇の塔",
+      "guard-day"
+    ],
+    "westbound": [
+      "靖国通り西行きから看板の裏側へ"
+    ],
+    "steel": [
+      "南から見る支持架台の裏側"
+    ],
+    "path": [
+      "一番街の赤い門の足元",
+      "guard-w"
+    ],
+    "eastend": [
+      "向かいの曲がった大型映像"
+    ]
+  },
+  "sheets": {
+    "yasukuni-towers": [
+      "dawn-bridgefit",
+      "night-avenuefit",
+      "night-oume"
+    ],
+    "yasukuni-fronts": [
+      "night-corner",
+      "night-green",
+      "dawn-central",
+      "night-avenue"
+    ]
+  }
+}
