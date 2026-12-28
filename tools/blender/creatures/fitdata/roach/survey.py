@@ -34,13 +34,19 @@ def profile(image, xy, window):
     length = np.linalg.norm(b - a)
     axis = (b - a) / length
     c = a + np.arange(0, length, 1.5)[:, None] * axis
-    x = np.arange(-8, 8.01, .125)
+    span = 22 if window == 'tibia' else 8
+    x = np.arange(-span, span+.01, .125)
     points = c[:, None, :] + x[None, :, None] * np.array((-axis[1], axis[0]))
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     rows = cv2.remap(gray, points.astype(np.float32), None, cv2.INTER_LINEAR)
     diameters = []
     for row in rows:
-        j = np.argmin(row)
+        # Keep the minimum on the broad shin even where it carries black spurs.
+        if window == 'tibia':
+            mid = len(row) // 2
+            j = mid - 40 + np.argmin(row[mid-40:mid+41])
+        else:
+            j = np.argmin(row)
         ink = row < (244 + float(row[j])) / 2
         k, l = j, j
         while k > 0 and ink[k-1]:
@@ -87,7 +93,11 @@ def study(data):
             save('whole', whole)
             print(f'{PX:.4f} px/mm in the dorsal view')
             marked = whole.copy()
-            for k in ('shaft', 'spines'):
+            front, rear = OBS['pronotumY']
+            y, left, right = max(OBS['pronotum'], key=lambda row: row[2] - row[1])
+            print(f'pronotum {(rear-front)/PX:.2f} x {(right-left)/PX:.2f} mm, '
+                  f'widest sample {(y-front)/(rear-front):.1%} back')
+            for k in ('shaft', 'spines', 'tibia'):
                 for line in OBS[k]:
                     profile(whole, line, k)
                     cv2.line(marked, tuple(line[:2]), tuple(line[2:]), (190, 132, 0), 1)

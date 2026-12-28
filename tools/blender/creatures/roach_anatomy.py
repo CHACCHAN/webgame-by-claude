@@ -3,10 +3,10 @@ Proportions of the adult American cockroach (Periplaneta americana) in real mill
 left, +y up, +z forward, ground y = 0, z = 0 at the front of the head seen from above).
 
 Measured on the dorsal photo by Alex Wild (Insects Unlocked, CC0, Commons "Periplaneta americana - American cockroach
-(25859665686).jpg", scaled to a 38 mm body): pronotum 7.1 long × 9.6 wide, widest 62 % back; head 1.9 mm ahead of it,
+(25859665686).jpg", scaled to a 38 mm body): pronotum about 7.4 long × 9.6 wide, widest 55 % back. Head 1.9 mm ahead of it,
 4.9 wide; tegmina 13 mm across, tips 29 mm behind the pronotum; mid feet ±16 mm, hind tarsi reaching 6 mm behind the
 wing tips. Leg segment lengths: hind tibia 11.6, hind tarsus 9.5 (photo); the others scaled from the literature
-(hind leg ≈ coxa 5.4, femur 9, tibia 11.6, tarsus 9.5 mm). Heights from the side photos (Commons, see list.json).
+(hind leg ≈ coxa 5.4, femur 9, tibia 11.6, tarsus 9.5 mm). Heights are estimates. See fitdata/roach/ for the revised plan view.
 """
 import math
 

@@ -9,6 +9,7 @@
 の長軸を `observations.json` の `axis` に沿って回し、縦 1500 × 横 1160 px の測定画面に置いた。
 頭の前縁 y=239、翅端 y=1314 から 28.29 px/mm とした。脚や尾毛が外縁に重なる箇所を避け、
 高さ y と左右の縁 x を手で記録した。幅は (右端 − 左端) / 28.29 mm。
+前胸背板は前後縁を y=296 と 505 に置くと長さ 7.39 mm、最も幅の広い標本点は前から約 55 %。
 `packed.cjs` は配信 GLB の静止時に同じ高さを通る三角形の辺を補間し、前胸背板と左右の前翅の幅を求める。
 
 | 部位 | 断面数 | 幅の二乗平均平方根誤差 旧→新 | 新しい幅の最大絶対誤差 |
@@ -102,5 +103,8 @@ python3 -I "$SRC/review.py" --references
 でオフラインプレビューを起動し、起動した版ごとに `node "$SRC/game.cjs" "$R/before"` または
 `node "$SRC/game.cjs" "$R/after"`。新しい版では `node tools/roach-wings.cjs "$R/check"` と
 `OUT="$R/check" node tools/paint-drawn.cjs roach` も両描画方式で実行する。
+Linux では `gpu-errors.cjs` の `WEBGPU=1` と同じ `--enable-unsafe-webgpu --enable-features=Vulkan,WebGPU`
+を、テスト用 Chrome の起動時に指定。両ツールは `CHROME` に実行ファイルを渡せる。
+WebGL 2 の撮影だけ `QUERY=?webgl=1` を付け、出力の方式名と保存された画像を確認する。
 最後に models で `python3 -I "$SRC/review.py" --pair` を実行すると両版のカメラ位置を比較し、
 モデルとゲームの画面だけの[確認シート](../../../../../docs/visuals/roach/01-legs-shell.jpg)を作る。
