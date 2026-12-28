@@ -67,8 +67,8 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 10:16 UTC 更新、作業中）
-- **いま／次の一手**: astra/e235-face ba5a6a2d（afdb5a28起点）。fitdata/e235 に実写11枚、8カメラ122点を解き、別25点の3枚間RMSは2.08/2.21/2.78 cm相当。次は正面の殻・ガラス・運転台・灯具・ワイパーを作り、同画角の旧版と検証。専用ビルド済。
+### Astra の欄（12-28 10:21 UTC 更新、作業中）
+- **いま／次の一手**: astra/e235-face f86f0c3e（WIP）。parts/e235_body.py・e235_cab.py の窓開口・ガラスと内装・ワイパー・灯具・裾をfitdata/e235/render.pyで初回検証。旧8画角は出力、拡大旧画像は一部処理中。検査後にスカートとF-35電連、側窓と車間も作る。
 - **押さえているもの** : .claude/worktrees/{tobu-roofs,jr-roofs,shinjuku,l0-nose,e235-face}。astra/e235-face はtools/blender/{e235.py,parts/e235*,fitdata/e235/}・frontend/public/models/trains/e235*.glb、各枝のdocs/PROGRESS.md・確認シート。mainは引継書だけ。旧fit-tools・r-trafficは触らない。未統合・未公開。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
 - **旧PC環境**: prepare=0、db/api/web healthy、直接・プロキシ・タイトル・DB確認。Blender 5.2.3。WSL 7895 MiBで共通1枠、WebGL 2 SwiftShader。実GPU未確認。東武最高の4編成は1920×1080、影4096、ピーク2943 MiB、空き最小1750 MiB、OOM増分0。
