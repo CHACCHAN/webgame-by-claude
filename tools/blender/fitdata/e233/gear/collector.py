@@ -84,12 +84,25 @@ def residuals(x, zero_z, scan):
     return V(result)
 
 
+def stowed(x, knee_y=3.872):
+    # J-TREC technical report 2, p.102 gives the folded envelope.
+    # Allow the head to travel towards the end of the car on approach
+    # to stowage. Require the upper tube to clear the transverse shaft.
+    h = 3.945-x[7]
+    dz = math.sqrt(x[5]**2-(h-knee_y)**2)
+    k = -math.sqrt(x[4]**2-(knee_y-x[3])**2)
+    separation = ((knee_y-x[3])*dz-k*(h-knee_y))/x[5]
+    return k+dz,separation
+
+
 def fit(skip=None):
     centre = zero(skip)
     init = V([p[1] for p in PRIOR])
     sigma = V([p[2] for p in PRIOR])
     def error(x):
         data = [(x-init)/sigma,(projection(x)/V([e for _,uv,e in MARKS])[:,None]).flatten()]
+        dx,sep = stowed(x)
+        data.append(V([min(0.,sep-.061)/.001,min(0.,dx-.206)/.008]))
         for k,scan in SCAN.items():
             if k==skip:
                 continue
@@ -97,6 +110,10 @@ def fit(skip=None):
             data.append((residuals(x,centre,scan)/V([.038,.030,.028])[:,None]).flatten())
         return np.concatenate(data)
     bounds = [(-np.inf,np.inf)]*len(init)
+    bounds[4] = (.88,1.70)
+    bounds[5] = (1.02,1.94)
+    bounds[3] = (3.7,3.9)
+    bounds[7] = (.085,.18)
     bounds[11] = (3.95,5.65)
     bounds[-1] = (2.5,40.)
     result = least_squares(error,init,bounds=V(bounds).T,loss='soft_l1',max_nfev=300)
@@ -109,6 +126,7 @@ if __name__=='__main__':
     for (name,_,_),v in zip(PRIOR,x):
         print('%s %.5f'%(name,v))
     print('centre %.5f shaft %.5f head %.5f' % (zero(),zero()+x[2],zero()+x[6]))
+    print('stowed drift %.7f, shaft separation %.5f'%stowed(x))
     err = projection(x)
     print('RMS %.3f px (%.3f cm at centre)'%(np.sqrt(np.sum(err**2)/len(err)),100*np.sqrt(np.sum(err**2)/len(err))/x[-2]))
     for (k,_,_),p in zip(MARKS,err):

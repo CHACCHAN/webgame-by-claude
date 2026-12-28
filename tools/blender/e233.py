@@ -14,6 +14,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, 'parts'))
 import train_kit as K  # noqa: E402
 import e233_body as BD  # noqa: E402
+import e233_panto as PS  # noqa: E402
 import e233_cab as CB  # noqa: E402
 import e233_skirt as SK  # noqa: E402
 import e233_side as SD  # noqa: E402
@@ -41,7 +42,7 @@ assert VARIANT in ('chuo', 'keihin', 'keiyo', 'saikyo'), VARIANT
 CAR_LENGTH = 20.0
 BOGIE_Z = 6.90
 COUPLER_FACE = 10.04
-PANTOGRAPH = (-7.40, -1)
+PANTOGRAPH = PS.STATION
 
 CARS = (
     ('car0', 'cab', 0.0, False),
@@ -101,7 +102,7 @@ def build_car(m, boxes, name, kind, z_offset, flip):
 
     gear = K.Part(f'{name}_gear')
     n = tris(gear)
-    RF.roof_set(gear, cab, VARIANT, BD.END, BD.RIB_END, PANTOGRAPH, flip)
+    RF.roof_set(gear, cab, VARIANT, BD.END, BD.RIB_END, PANTOGRAPH, flip, collector=PS.pantograph)
     count['roof'] = tris(gear) - n
     n = tris(gear)
     if cab:
