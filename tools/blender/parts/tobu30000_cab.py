@@ -3,16 +3,14 @@ and windscreens, grilles, lighting clusters. Measurements in a47/a18,
 a35 and a21 (fitdata/tobu-early-face). a08 shows the long bellows at
 the joining cab of an Isesaki set; its mates carry the two-tier cover.
 """
-import math
-
 from tobu35_cab import grab, interior, lamps, return_sheet, text, window, wiper
-from tobu35_form import Skin, mix, outline, rect
+from tobu35_form import Skin, mix, outline
 
 DOOR = .438
 RED_LOW, RED_HIGH = 1.294, 1.641
 
 
-def arc(s, lo, hi, count):
+def arc(lo, hi, count):
     return [mix((lo,), (hi,), i/count)[0] for i in range(count+1)]
 
 
@@ -161,17 +159,14 @@ def build(part, s, boxes, number, rear):
     c.label('led', boxes['led_dest'], (-.345, .345, 3.25, 3.433), -.04, steps=5)
     text(c, boxes, number, -1.008, 1.665, .399, .105)
     interior(part, s)
-    xs = arc(s, 0., DOOR, 3)+arc(s, DOOR, s.edge, 6)[1:]
+    xs = arc(0., DOOR, 3)+arc(DOOR, s.edge, 6)[1:]
     side = [(s.top_edge(s.edge), 3.34, 'enamel'), (1.843, 1.843, 'enamel'),
             (1.661, 1.661, 'enamel'), (RED_HIGH, RED_HIGH, 'front'),
             (RED_LOW, RED_LOW, 'enamel'), (s.lo+.045, s.lo+.045, 'enamel'), (s.lo, s.lo, 'enamel')]
     base = [(0., 1.041), (.482, 1.041), (.497, 1.034), (.506, 1.017), (.506, s.lo), (s.edge, s.lo)]
-    return_sheet(part, s, xs, side, base)
-    # On a35 the waist stripe ends in a short wedge pointing toward
-    # the lower front band. This mask is on the straight side only.
-    for h in (-1, 1):
-        body = Skin(part, s, lambda z, y, d: (h*(s.hw+d), y, z), h < 0)
-        body.face('enamel', [(s.join-.002, RED_LOW, .0015), (s.join+.165, RED_LOW, .0015),
-                              (s.join+.012, RED_HIGH, .0015), (s.join-.002, RED_HIGH, .0015)])
-        body.face('claret', [(s.join, 1.661, .001), (s.join+.224, 1.661, .001),
-                             (s.join+.133, 1.843, .001), (s.join, 1.843, .001)])
+    # a35 shows a short wedge at the end of the side stripe and
+    # a second, opposite wedge on the lower fascia.
+    return_sheet(part, s, xs, side, base, wedges={
+        (1.843, 1.661): (.133, .224, 'claret'),
+        (RED_HIGH, RED_LOW): (.012, .165, 'enamel'),
+    })

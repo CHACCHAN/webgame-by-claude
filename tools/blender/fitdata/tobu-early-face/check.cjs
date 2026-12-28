@@ -61,14 +61,17 @@ async function read(io, file, current=false) {
           const [p, q, r] = [0, 1, 2].map(k => points[ix.getScalar(i+k)]);
           // Solid swatches in tobu35_paint, first UV of the face.
           // The 50000 saves only the lower half. glTF v runs down.
-          let lining = false;
+          let lining = false, stripe;
           if (current && mat.endsWith('_face') && tex) {
             const [u,v] = tex.getElement(ix.getScalar(i),[]);
+            if (mat==='tb_face' && Math.max(p.z,q.z,r.z)>9.39 && Math.min(p.y,q.y,r.y)<1.85) {
+              stripe=v<.5?'enamel':Math.abs(16*u-1.5)<.02?'front':Math.abs(16*u-2.5)<.02?'claret':'other';
+            }
             const t = mat==='tb_face' ? 1 : 2;
             lining = Math.abs(16*(1-v)-1.5*t)<.02 &&
               [4.5,5.5,7.5].some(x=>Math.abs(16*u-x)<.02);
           }
-          faces.push({ p, q, r, mat, lining });
+          faces.push({ p, q, r, mat, lining, stripe });
         }
       }
       layout[name] = { parent: tag, materials: names.sort() };
@@ -352,7 +355,43 @@ function partition(car, {old, extension}) {
   assert(!passage && controls>0, 'missing controls or blocked passage');
 }
 
+// The upper and lower 30000 bands change level near the cab. Count
+// layers on either side, then compare the colour against each sloping
+// boundary, leaving 1.5 mm tolerance for the quantized break line.
+function cabStripe(car) {
+  const ray=new Ray(), hit=new Vector3();
+  let n=0, missing=0, overlap=0, wrong=0, checked=0, min=Infinity;
+  for (const hand of [-1,1]) {
+    const faces=car.faces.filter(f=>f.stripe && [f.p,f.q,f.r].some(v=>v.x*hand>1.375));
+    ray.direction.set(-hand,0,0);
+    for (const [lo,hi,base,top,aft,fore] of [
+      [1.294,1.641,.165,.012,'enamel','front'], [1.661,1.843,.224,.133,'claret','enamel']
+    ]) {
+      for (let y=lo+.00167;y<hi-.001;y+=.002) for (let z=9.39143;z<9.629;z+=.002) {
+        ray.origin.set(3*hand,y,z);
+        const delta=z-9.39-base-(top-base)*(y-lo)/(hi-lo);
+        let count=0, first=0;
+        for (const f of faces) {
+          if (!ray.intersectTriangle(f.p,f.q,f.r,false,hit) || hand*hit.x<1.375) continue;
+          if (count++) min=Math.min(min,Math.abs(first-hit.x));
+          else first=hit.x;
+          if (Math.abs(delta)>.0015) {
+            checked++;
+            if (f.stripe!==(delta<0?aft:fore)) wrong++;
+          }
+        }
+        if (!count) missing++;
+        if (count>1) overlap++;
+        n++;
+      }
+    }
+  }
+  console.log('stripe', {n,missing,overlap,wrong,checked,min});
+  assert(checked>59000 && !missing && !overlap && !wrong,'cab stripe');
+}
+
 function frontEnd(car, config) {
+  if (config.old) cabStripe(car);
   insideCab(car);
   partition(car,config);
   const test=probe(car.faces,'z',1,-1.44,1.44,.16,3.644);

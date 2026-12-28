@@ -29,12 +29,13 @@ def patch(part, s, mat, pts, out, smooth=False):
     part.face_uv(pts, s.p+(mat if mat in ('under', 'roof') else 'face'), tex, smooth=smooth, out=out)
 
 
-def return_sheet(part, s, xs, side, base, corner=()):
+def return_sheet(part, s, xs, side, base, corner=(), *, wedges=None):
     """Use the measured roof section at the join and the new silhouette
     at the face. The return follows a quarter ellipse between them. The
     paint changes course on the short straight extension behind the turn.
     side: ordered triples of front y, back-edge y, material below.
     base: ordered pairs x, y from centre to the outside cheek.
+    wedges: (upper y, lower y) → distances from the join and rear paint.
     """
     rear = [(x, y) for x, y, _, _ in list(s.profile(0.))[::-1]]
     if side[0][0] < s.top_edge(s.edge):
@@ -64,6 +65,16 @@ def return_sheet(part, s, xs, side, base, corner=()):
                     poly = [prev[i], ring[i], ring[i+1], prev[i+1]]
                     yy = .5*(prev[i][1]+ring[i][1])
                     normal = (hand*min(1., x), max(0., yy-3.33)*9., .1+i*.13)
+                    # Partition the flat section. A second painted sheet
+                    # only 1 mm forward can share depth with the first
+                    # after quantization and projection into the game.
+                    if i == 0 and wedges and (prev[0][1], ry) in wedges:
+                        a, b, aft = wedges[prev[0][1], ry]
+                        top = (*prev[0][:2], s.join+a)
+                        bottom = (*ring[0][:2], s.join+b)
+                        assert s.join < top[2] < prev[1][2] and s.join < bottom[2] < ring[1][2]
+                        patch(part, s, aft, [prev[0], ring[0], bottom, top], normal, True)
+                        poly = [top, bottom, ring[1], prev[1]]
                     patch(part, s, paint, poly, normal, True)
             prev, paint = ring, mat
         # Close the cheek and notch, following the step over the coupler.

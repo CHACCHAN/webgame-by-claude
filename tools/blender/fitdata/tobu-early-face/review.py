@@ -85,6 +85,17 @@ def glow_pixels(root):
                 bins = luma.crop((x0, 221, x1, 506)).histogram()
                 counts.append(sum(bins[128:]))
             print('31612 night door bright pixels', folder, counts)
+    # 31612 upper waist band near the crew door. Silver paint chips
+    # in this solid claret region were visible at 1:1 in the first
+    # packed trial. The control images are not needed to check the fix.
+    for group in ('game-after', 'ultra', 'webgl2'):
+        for src in (root.parent/'stripe-preview', root):
+            path = src/group/'3/dawn-door.jpg'
+            if src!=root and not path.exists():
+                continue
+            with Image.open(path) as im:
+                green = im.crop((1880, 611, 1914, 655)).getchannel('G')
+                print('31612 waist green >=90 px', src.name, group, sum(green.histogram()[90:]))
     # Same new 51007, once with the preset and once with the proposed
     # luminous disc. Report an image displacement, not a lens dimension.
     for key in ('dawn-lamp', 'aligned-dawn-lamp'):
