@@ -67,8 +67,8 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 16:01 UTC 更新、作業中）
-- **いま／次の一手**: 4枠並列。親astra/keikyu-face 4e6fc3e7。床下は編成の向きをそろえ旧版51画面実機済み。check-gear.pyで車輪32相、首振り78姿勢は接触なし、ブレーキと歯車箱14組で交差。次はbogie_th2100.pyの干渉・コイル・軸受を修正し、fitdata/keikyu/{render.py,review*,check*}に機器の近接4視点と自己交差検査を追加。
+### Astra の欄（12-28 16:09 UTC 更新、作業中）
+- **いま／次の一手**: 4枠並列。親astra/keikyu-face 8e8826d3。歯車箱とブレーキは交差14面組→0、次に旧ばね1本で38組の交差を検出。軸箱・ばね・枕ばりを修正し山側4機器の近接画角と配信用の検査を追加。旧版4枚はhwstock.log、次にcheck-gear.pyの400検査を再確認し圧縮、check.cjsで床下の向きと装置寸法を調べる。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙の外側は通過標識灯。
 - **押さえているもの** : .claude/worktrees/keikyu-face。tools/blender/{keikyu1000*,parts/{*n1000*,bogie_th2100.py},fitdata/keikyu/}、frontend/public/models/trains/keikyu1000.glb、枝のdocs/PROGRESS.mdと確認シート。mainは引継書のみ。fit-tools・r-trafficは触らない。未統合・未公開。
 - **Astra・JR顔** 16:04 UTC astra/jr-face 357814eb｜tools/blender/{e231*,jr209,parts/{e231*,jr209_body,jr_cab*,jr_pilot},textures/e231/*/set_plate,fitdata/jr-face}・7GLB・16-jr-face.jpg・進捗。旧版WebGPU224枚完了。総武・常磐・近郊の札、乗務員扉で伸びていた209の屋根リブを修正。次は全7編成の再圧縮（pack4.log）、実測と写真の照合。
