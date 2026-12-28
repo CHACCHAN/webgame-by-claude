@@ -22,5 +22,41 @@
     ],
     "wall": "terminal",
     "note": "2020. Glass reflects lettering from across the road."
+  },
+  {
+    "file": "south-02.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Shinjuku_Station_south_exit,_Tokyo_-_Nov_18,_2024.jpg",
+    "by": "contri",
+    "license": "CC BY-SA 2.0",
+    "size": [
+      1440,
+      810
+    ],
+    "wall": "station",
+    "note": "2024-11-18, 06:20. Do not transfer advertising or corporate lettering."
+  },
+  {
+    "file": "south-03.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Shinjuku_south_and_kosyu_exit.JPG",
+    "by": "甲武",
+    "license": "CC BY-SA 3.0",
+    "size": [
+      1280,
+      960
+    ],
+    "wall": "both",
+    "note": "2017. Looking east from the footbridge. The railing separates the pavement from the road, not from the entrance."
+  },
+  {
+    "file": "south-04.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:BustaShinjuku-outside-Sept10-2016.jpg",
+    "by": "Nesnad",
+    "license": "CC BY-SA 4.0",
+    "size": [
+      1280,
+      960
+    ],
+    "wall": "terminal",
+    "note": "2016. Daylight reveals the step between the two circulation spaces."
   }
 ]
