@@ -80,13 +80,27 @@ async function load(file) {
   const end = 20 + data.readUInt32LE(12);
   const json = JSON.parse(data.toString('utf8', 20, end));
   assert.equal(json.images.length, 9);
-  for (const image of json.images) {
+  let mrCount = 0;
+  for (const [k, image] of json.images.entries()) {
     const v = json.bufferViews[image.bufferView];
     const start = end + 8 + (v.byteOffset || 0);
     const pixels = sharp(data.subarray(start, start + v.byteLength));
     const { width, height, format } = await pixels.metadata();
+    const isMr = json.materials.some(m => {
+      const i = m.pbrMetallicRoughness?.metallicRoughnessTexture?.index;
+      const t = json.textures?.[i];
+      return (t?.extensions?.EXT_texture_webp?.source ?? t?.source) === k;
+    });
+    if (isMr) {
+      mrCount++;
+      // B carries a constant one before WebP encoding. Inspect the decoded texture too.
+      const blue = (await pixels.stats()).channels[2];
+      console.log('metalness', image.name, 'blue min/mean', blue.min, +blue.mean.toFixed(2));
+      assert(blue.mean > 250, 'metalness channel lost in ' + image.name);
+    }
     assert.deepEqual([width, height, format], [2048, 2048, 'webp']);
   }
+  assert.equal(mrCount, 3);
   // No DOM in Node. Only skip image binding. Keep the original buffer, geometry, skin and clip.
   json.materials = json.materials.map(({name}) => ({name}));
   data.fill(32, 20, end);
