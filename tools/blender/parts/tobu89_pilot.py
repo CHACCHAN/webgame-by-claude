@@ -198,7 +198,6 @@ def equipment(part, art, s, red):
 
 def add_materials(m):
     m.add('tc_oxide', '#834626', metallic=.42, roughness=.56)
-    m.add('tc_port', '#c38c36', metallic=.75, roughness=.29)
 
 
 def build(body, gear, src, face, rear):
@@ -223,6 +222,11 @@ def build(body, gear, src, face, rear):
             continue
         if name == 'cp_grime':
             f.material_index = gear.slot('tc_oxide')
-        elif name == 'cp_worn':
-            f.material_index = gear.slot('tc_port')
+    for h in (.75, 1.01):
+        def ring(r, depth):
+            return [(r*math.cos(i*math.pi/10), h+r*math.sin(i*math.pi/10), face-depth)
+                    for i in range(21)]
+        c.strip(ring(.035, .012), ring(.03, .008), 'brass')
+        c.strip(ring(.03, .008), ring(.023, .008), 'brass', smooth=False)
+        c.strip(ring(.023, .008), ring(.021, .011), 'brass')
     CN._draft_gear(gear, face, .88)

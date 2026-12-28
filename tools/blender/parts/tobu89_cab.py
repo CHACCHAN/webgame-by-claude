@@ -47,7 +47,7 @@ class Cab:
             return
         if uv:
             tex = [uv(x, y, z) for x, y, z in poly]
-        elif mat in paint.COATS:
+        elif mat in paint.COATS and (self.art or mat != 'white'):
             tex = [paint.solid(mat)] * len(poly)
             mat = 'face'
         else:
@@ -131,7 +131,13 @@ class Cab:
                     a, b = edge(i, lo), edge(i, hi)
                     perimeter.append(b[-1])
                     for d, out in ((-.010, FWD), (-.023, (0., 0., -1.))):
-                        self.strip(edge(i, lo, d), edge(i, hi, d), 'cab_glass', out)
+                        # Give both surfaces of the warped pane the
+                        # same diagonal. Reversed winding alone lets the
+                        # exporter choose different ones near the bend.
+                        a, b = edge(i, lo, d), edge(i, hi, d)
+                        for k in range(1, len(a)):
+                            self.sheet([a[k-1], a[k], b[k]], 'cab_glass', out)
+                            self.sheet([a[k-1], b[k], b[k-1]], 'cab_glass', out)
                 else:
                     self.strip(edge(i, lo), edge(i, hi), 'enamel')
             if not limits:
@@ -305,14 +311,14 @@ class Cab:
         dx *= 1.-v
         b = self.point(s*(x+dx*.86), y+dy*.86, -.002)
         c = self.point(s*(x+dx), y+dy, -.009)
-        t1 = min(1., t/.48)
+        t1 = min(1., t/.326)
         theta = t1*math.pi*.5
         start = self.brow
-        drop = .047 if self.art else .065
+        drop = .091 if self.art else .096
         outer_x = 1.354 - .224*(1.-math.cos(theta))
         outer_y = start+(apex-drop-start)*math.sin(theta)
-        if t > .48:
-            outer_x = 1.13*(1-t)/.52
+        if t > .326:
+            outer_x = 1.13*(1-t)/.674
             outer_y = apex-drop*(outer_x/1.13)**2
         # The gentle shoulder starts straight, becomes progressively
         # rounder towards the crown, then runs back tangent to the roof.
@@ -325,6 +331,12 @@ class Cab:
              outer_y*.63+end[1]*.37, z_e)
         f = (s*((1-blend)*1.385+blend*(outer_x*.23+abs(end[0])*.77)),
              outer_y*.22+end[1]*.78, z_f)
+        if self.art:
+            # Outboard of the lit boxes a flat bevel dies out into
+            # the curved rail. Its upper surface is tangent to the roof.
+            weight = max(0., min(1., (u-.63)/.37))
+            c = between(c, between(a, d, .20), weight)
+            b = between(b, between(a, c, .21), weight)
         return [a, b, c, d, e, f, end]
 
     def line(self, mat, start, end, width, lift=.004, count=6):
@@ -377,9 +389,26 @@ class Cab:
             last = row
         self.sheet(last[:-1], mat, smooth=False)
 
+    def shield(self, sign, a, b, lo, hi):
+        # One smoke-tinted cover per light cluster. Behind it the cups
+        # have separate rims, but the glass sets the normal for the
+        # emissive lenses the game places over them. No flat backing
+        # across the optical axis of a lamp.
+        xs = across(sign*a, sign*b, 14)
+        for dz, out in ((.031, FWD), (.025, (0, 0, -1))):
+            self.strip([self.point(x, lo, dz) for x in xs], [self.point(x, hi, dz) for x in xs],
+                       'cab_glass', out)
+        for y, out in ((lo, DOWN), (hi, UP)):
+            self.strip([self.point(x, y, -.002) for x in xs], [self.point(x, y, .031) for x in xs],
+                       'black', out, False)
+        for x, out in ((xs[0], (-sign, 0., 0.)), (xs[-1], (sign, 0., 0.))):
+            self.sheet([self.point(x, y, d) for y, d in
+                       ((lo, -.002), (lo, .031), (hi, .031), (hi, -.002))], 'black', out, False)
+
     def lamps(self, boxes):
         if self.art:
             for sign in (-1, 1):
+                self.shield(sign, .655, 1.169, 3.174, 3.408)
                 self.optic(sign*1.035, 3.321, .054, .062, 'head', 20)
                 x = sign*.83
                 self.panel(x-.094, x+.094, 3.273, 3.365, 'black', .006, n=3)
@@ -391,6 +420,8 @@ class Cab:
             self.wrap((-.573, .573, 3.205, 3.425), 'led', boxes['led_front'], .010, 14)
         else:
             for sign in (-1, 1):
+                self.shield(sign, .057, .678, 3.294, 3.411)
+                self.shield(sign, .777, 1.085, 3.294, 3.411)
                 for first, count, step, r in ((.122, 10, .055, .024), (.852, 4, .056, .024)):
                     mid = sign*(first+.5*(count-1)*step)
                     a, b = mid-count*.5*step-.008, mid+count*.5*step+.008

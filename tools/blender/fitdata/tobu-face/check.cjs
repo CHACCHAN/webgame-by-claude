@@ -127,7 +127,12 @@ function lamps(front, art, revised) {
       const u = s*(x+i*gap);
       const { face, depth } = front(u,y);
       assert(depth > 9.49);
-      if (revised) assert(face.mat.endsWith(lamp ? '_tail' : '_head'), 'incorrect lamp target '+face.mat);
+      assert(face.mat.endsWith('_cab_glass'),'exposed lamp at '+[u,y,face.mat]);
+      if (revised) {
+        const h=front(u,y,f=>f.mat.endsWith('_cab_glass'));
+        assert(h.face.mat.endsWith(lamp ? '_tail' : '_head'), 'incorrect lamp target '+h.face.mat);
+        assert(depth-h.depth>.009 && depth-h.depth<.023,'lamp well depth');
+      }
       const n = normal(face);
       if (n.z < 0) n.negate();
       const c = new Vector3(u,y,depth).addScaledVector(n,.015);
@@ -144,7 +149,7 @@ function lamps(front, art, revised) {
     }
   }
   const report = {rays,clipped,mm:+(clearance*1000).toFixed(3)};
-  if (revised && clearance <= 0) process.exitCode=1;
+  if (clearance <= 0) process.exitCode=1;
   return report;
 }
 
@@ -339,7 +344,7 @@ async function compare(a,b,stock,out,filter) {
       console.log(i,slots,'materials',car.faces.length,'triangles',{width,height,tip});
       const widest=car.faces.find(f=>[f.p,f.q,f.r].some(v=>Math.abs(v.x)===width));
       console.log('outermost',widest.mat,widest.p.toArray(),'before',before.cars[i].width);
-      assert(slots<=30 && width<1.46); // body 1.385 + handles and tilted lens
+      assert(slots<=30 && width<1.45); // body 1.385 + handles and tilted lens
       assert(Math.abs(height-before.cars[i].height)<.002);
       if (i!==1) {
         assert(Math.abs(tip-10.575)<.002);

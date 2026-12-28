@@ -227,7 +227,7 @@ class Side:
         for z in (a-.034, b+.041):
             y0, y1 = (1.269, 2.516) if z < a else (1.36, 1.618)
             pts = [(self.s*(HW+u), y, z) for u, y in
-                   ((-.009, y0), (.034, y0), (.048, y0+.024), (.048, y1-.022), (.031, y1), (-.006, y1))]
+                   ((-.009, y0), (.034, y0), (.042, y0+.024), (.042, y1-.022), (.031, y1), (-.006, y1))]
             RN.tube(self.mm, self.p+'chrome', pts, .011, seg=7)
             for y in (y0, y1):
                 self.box('sill', -.004, .008, y-.026, y+.026, z-.024, z+.024)
@@ -286,14 +286,15 @@ class Side:
                 z = 9.128 if hand > 0 and self.cab else hand*9.51
                 for dx, radius, mat in ((.017, .079, 'jamb'), (.031, .061, 'frame'), (.045, .053, 'chrome')):
                     RN.cyl(self.mm, self.p+mat, (sign*(HW+dx-.019), 3.123, z),
-                           (sign*(HW+dx), 3.123, z-hand*.012), radius, seg=10, r2=radius*.91)
+                           (sign*(HW+dx), 3.123, z-hand*.004), radius, seg=10, r2=radius*.91)
         # On the bodyside the lettering reads left-to-right even on the
         # opposite side. On the cab it sits below the end display.
         if number:
             tris, size = T30.number_tris(boxes, number)
+            centre = 6.14 if art or self.cab else 8.297
             width = .397 if art else .472
             for tri in tris:
-                self.panel([(6.14 - sign*(u*width/size[0]-width*.5), 2.786+v*.835, .0027) for u, v in tri],
+                self.panel([(centre - sign*(u*width/size[0]-width*.5), 2.737+v*.835, .0027) for u, v in tri],
                            'badge' if art else 'orange')
         z = -8.31
         self.rect(z-.079, z+.079, 2.66, 2.82, .003, 'badge')
