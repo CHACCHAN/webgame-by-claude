@@ -67,13 +67,13 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 16:58 UTC 更新、作業中）
-- **いま／次の一手**: 4枠並列。京急 26ad8be4（配信9a20fe7f）比較手順を記録、Blender aft11a＝正面写真12視点を東武と同時実行、klit1は共有ロック待ち。夜検査は京急da60944a、E235 62e5b6c0、E233 cc7c7cd1、東武新型 ff071ea8、L0 c298254b。各枝で旧新を撮り直すまで既存の夜は参考にしない。待ち時間に次のE235台車・床下・集電装置（注文§2-5）の既存寸法・資料・通算枠を照合する。
+### Astra の欄（12-28 17:02 UTC 更新、作業中）
+- **いま／次の一手**: 4枠並列。京急373aa73e（配信9a20fe7f）aft11a 12/12成功、ピーク1,277,333,504 B。klit1旧版51枚が進行中。次はaft11b（k14,k15と側面・造形など12枚）をJRの短いバッチと同時に。夜検査は京急373aa73e、E235 adf0d73d、E233 256ab428、東武新型 3f5f5a55、L0 e784052b。各枝とも旧新を撮り直すまで従前の夜は参考にしない。E235の台車と機器はトウ30・F-01各3両×2面を比較用に同枝 .devcontainer/data/review/ref へ取得。次に寸法を読む。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
 - **押さえているもの** : .claude/worktrees/keikyu-face の tools/blender/{keikyu1000*,parts/{*n1000*,bogie_th2100.py},fitdata/keikyu/}・配信GLB。{keikyu-face,e235-face,e233-face,tobu-face,l0-nose}の各fitdata・進捗と確認シート。E235部品は読み取り・採寸から。mainは引継書だけ、未統合・未公開。
 - **Astra・JR顔** 16:59 UTC astra/jr-face fd313728｜tools/blender/{e231*,jr209,parts/{e231*,jr209_body,jr_cab*,jr_pilot,jr_budget},textures/e231/*/set_plate,fitdata/jr-face}・7GLB・16-jr-face.jpg・進捗。旧実機の室内灯設定を武蔵野・総武で確認、常磐でscreenshotの30秒制限、撮影上限120秒で残り5種。次に3efc3496比1.5倍へ軽量化のため配信版と生成時の面の分布・不可視面を計測。
 - **Astra・東武旧型顔** 17:01 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。5ea35f68。再出力5編成は仕切り15,960線不一致0、通路干渉0、電車46件・ビルド合格。配信共通部を1回ずつで11,908,192→14,787,716 B。次は再投影と旧新実機430枚、残る実機と旧新89画角。
-- **Astra・戦闘機** 16:58 UTC astra/f15-cockpit 3efc3496から。tools/blender/jets/{f15*.py,fitdata/f15-cockpit}、frontend/public/models/jets/f15*.glb、docs/visuals/edwards/30-cockpit.jpgと枝の進捗。次は旧版の試写とパネルの写真採寸。Opusへ採用時parked.glb要焼き直し。昆虫astra/roach 349203f9、147件・両方式4色と飛翔・GPU3+1通過、歩行交差115/193→0、飛翔時に後翅の接触が残る。実写は同枝.devcontainer/data/review/roach-reference.jpg。
+- **Astra・戦闘機** 17:02 UTC astra/f15-cockpit 17d3157a。tools/blender/jets/{f15*.py,fitdata/f15-cockpit}、frontend/public/models/jets/f15*.glb、docs/visuals/edwards/30-cockpit.jpgと枝の進捗。専用環境と写真10件・丸計器26＋24点を記録。次は旧配信ビルド（basef15.log）、写真との照合と旧GLBの同画角試写。Opusへ採用時parked.glb要焼き直し。昆虫astra/roach 349203f9、147件・両方式4色と飛翔・GPU3+1通過、歩行交差115/193→0、飛翔時に後翅の接触が残る。実写は同枝.devcontainer/data/review/roach-reference.jpg。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
 - **旧PC環境**: prepare=0、db/api/web healthy、直接・プロキシ・タイトル・DB確認。Blender 5.2.3。WSL 7895 MiBで共通1枠、WebGL 2 SwiftShader。実GPU未確認。東武最高の4編成は1920×1080、影4096、ピーク2943 MiB、空き最小1750 MiB、OOM増分0。
 - **東武** astra/tobu-roofs（ccfc99f6）。tools/blender/の東武屋根一式・fitdata/{tobu,roofs}、frontend/public/models/trains/tobu*.glb。4形式7編成21両の最終形0c15d913で実機中画質新旧28組・最高16枚・走行48枚。比較は同枝docs/visuals/trains/09-tobu-roofs.jpg。両社ともオーナーの画像確認前。取り込みと版はOpus。
