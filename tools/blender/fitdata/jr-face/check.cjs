@@ -189,6 +189,20 @@ function glazing(car, type, spec) {
   const panes = spec.lights[type];
   const frontFaces = car.faces.filter(f => xyz(f).some(p => p.z>9.37));
   const surface = probe(frontFaces, 'z', 1, -1.47, 1.47, .11, 3.63);
+  // The raked strip above the displays catches grazing sun. Probe its
+  // crown at submillimetre vertical intervals for missing triangles.
+  const [width,,height,,corner,fall] = spec.mask[type];
+  let cap = 0, nearest = Infinity;
+  for (let i=-288; i<=288; ++i) {
+    const x = i*(width-corner)/288, y = height-fall*(x/width)**2;
+    for (let j=-128; j<=48; ++j) {
+      const depth = surface(x,y+j*.00025).depth;
+      assert(depth>9.42, 'mask crown '+[x,y,j,depth]);
+      nearest = Math.min(nearest,depth);
+      ++cap;
+    }
+  }
+  console.log('crown',cap,'minimum z',round(nearest));
   lensClearance(surface,type);
   if (type==='209') lensClearance(surface,'old209');
   const window = probe(frontFaces.filter(f=>f.mat===glass), 'z', 1, -1.47, 1.47, 2, 3.38);
@@ -244,9 +258,114 @@ function glazing(car, type, spec) {
   if (gaps) process.exitCode=1;
 }
 
+// The three rigid bodies meet at 20 m intervals on the straight. Check
+// both gaps in car-local coordinates, before car2's half turn. The cable
+// loops of a pair belong to its leading car, as do the bar and air hoses.
+function joints(cars, type) {
+  const wall = halfWidth(type,2) - .131;
+  function end(car, sign) {
+    const fronts = car.faces.filter(f => xyz(f).some(p => sign*p.z > 9.73 && p.y>1.1));
+    const hit = probe(fronts,'z',sign,-1.5,1.5,1.2,3);
+    const plates = [], guards = [];
+    for (const s of [-1,1]) for (const y of [1.41,1.861,2.10,2.391,2.901]) {
+      const plate = hit(s*.51,y);
+      assert(plate.face.mat.endsWith('_frame') && Math.abs(plate.depth-10) < .001);
+      plates.push(plate.depth);
+      const outer = hit(s*wall,y);
+      if (y===2.10 && type!=='209') {
+        assert(outer.depth < 9.82, 'finger guard waist opening');
+      } else {
+        assert(outer.face.mat.endsWith('_black') && Math.abs(outer.depth-9.991) < .001,
+          'finger guard at '+[s*wall,y,outer.depth,outer.face.mat]);
+        guards.push(outer.depth);
+      }
+    }
+    return { plates, guards };
+  }
+  for (let k=0; k<2; k++) {
+    const leading = end(cars[k], -1), next = end(cars[k+1], k===0 ? 1 : -1);
+    const clearance = key => leading[key].map((z,i) => (20 - z - next[key][i])*1000);
+    const error = max(clearance('plates').map(Math.abs)), gap = clearance('guards');
+    assert(error<1.5 && min(gap)>16.5 && max(gap)<19.5);
+    const cable = cars[k].faces.filter(f => f.mat.endsWith('_under') &&
+      xyz(f).every(v => Math.abs(v.z+10)<.39 && v.y<.91 && Math.abs(v.x)>.78));
+    const points = [...new Set(cable.flatMap(xyz))];
+    let bottom = Infinity, radial = 0;
+    for (const s of [-1,1]) for (const i of [0,1,2]) {
+      // Seven sides per loop, 12 spans. Check every ring, including the
+      // ends at the sockets. Ignore coincident splits at shading seams.
+      const radius = .016 + .002*i;
+      const path = Array.from({length:13}, (_,j) => {
+        const t = Math.PI*j/12, h = Math.sin(t);
+        return new Vector3(s*(.812+.089*i+.049*h), .872-(.392+.043*i)*h, -10+.352*Math.cos(t));
+      });
+      const rings = new Map();
+      for (const [j,c] of path.entries()) {
+        const tang = path[Math.min(j+1,12)].clone().sub(path[Math.max(0,j-1)]).normalize();
+        const ring = new Set();
+        for (const v of points) {
+          const d = v.clone().sub(c), error = Math.abs(d.length()-radius);
+          if (error>.0015 || Math.abs(d.dot(tang))>.0015) continue;
+          ring.add(v.toArray().join('/'));
+          rings.set(v,j);
+          radial = Math.max(radial,error);
+          bottom = Math.min(bottom,v.y);
+        }
+        assert.equal(ring.size,7, 'jumper section '+[s,i,j]);
+      }
+      const counts = Array(12).fill(0);
+      for (const f of cable) {
+        const stations = xyz(f).map(p=>rings.get(p));
+        if (stations.includes(undefined)) continue;
+        assert.equal(max(stations)-min(stations),1);
+        counts[min(stations)]++;
+      }
+      assert(counts.every(n=>n===14),'jumper surface '+counts);
+    }
+    console.log('joint mm', round(error), round(min(gap)), round(max(gap)),
+      round(bottom*1000), 'radius error', round(radial*1000));
+  }
+}
+
+function halfWidth(type,y) {
+  if (type==='209') return 1.400;
+  if (type==='tozai') return 1.400 - .020*(y-1.12)/(3.31-1.12);
+  return y>=1.8 ? 1.475 : 1.475-.060*((1.8-y)/.80)**1.6;
+}
+
+function trimDepth(side, type, doors, driving, data) {
+  const is209 = type==='209';
+  for (const z of doors) {
+    const h = is209 ? 1.14 : 1.15;
+    const sill = side(z+.27, h-.01);
+    const height = 1000*(sill.depth-halfWidth(type,h));
+    assert(sill.face.mat.endsWith('_sill') && Math.abs(height-26)<1.5,
+      'sill extension '+[z,height,sill.face.mat]);
+    data.sills.push(height);
+  }
+  const openings = doors.slice(1).map((z,i) => {
+    const pitch = z-doors[i];
+    return [(z+doors[i])/2,is209 ? 1.05 : pitch>4.8 ? 1.04 : pitch<4 ? .38 : .815];
+  });
+  const start = is209 ? 8.83 : 8.82;
+  for (const s of driving ? [-1] : [-1,1]) openings.push([s*(start+9.6)/2,(9.6-start)/2]);
+  for (const [z,w] of openings) for (const y of [2.071,2.242,2.521,2.735]) {
+    const x = halfWidth(type,y), well = 1000*(x - side(z+.09,y).depth);
+    assert(Math.abs(well-(is209 ? 22 : 19))<1.5, 'window depth '+[z,y,well]);
+    data.glass.push(well);
+    for (const s of [-1,1]) {
+      const lip = side(z+s*(w-.010), y), rise = 1000*(lip.depth - x);
+      assert(lip.face.mat.endsWith('_chrome') && Math.abs(rise-6.5)<1.5,
+        'polished bead '+[z,s,y,rise,lip.face.mat]);
+      data.lips.push(rise);
+    }
+  }
+}
+
 function sides(car, type, driving) {
   const doors = [-7.41,-2.47,2.47, driving && type!=='209' ? (type==='kinkou'?6.08:6.96) : 7.41];
   const edge = type==='209' ? 1.40 : type==='tozai' ? 1.387 : 1.475;
+  const trim = {sills:[],glass:[],lips:[]};
   let tests=0;
   for (const sign of [-1,1]) {
     const side = probe(car.faces, 'x', sign, -9.6, 9.6, .98, 3.23);
@@ -256,11 +375,15 @@ function sides(car, type, driving) {
       assert(!h.face.mat.endsWith('_cab_panel'),'cab protrudes through body');
       tests++;
     }
+    trimDepth(side,type,doors,driving,trim);
     for (const z of doors) for (const step of [-1,1]) {
       const door = side(z+step*.312,2.50).depth;
       const post = side(z+step*.721,2.50).depth;
       assert(door<edge-.018 && Math.abs(post-edge)<.004,'bad door recess '+[sign,z,door,post,edge]);
     }
+  }
+  for (const [name,values] of Object.entries(trim)) {
+    console.log('trim mm', name,values.length,round(min(values)),round(max(values)));
   }
   return tests;
 }
@@ -447,6 +570,7 @@ async function compare(a,b,out,filter) {
     assert(bytes<=1.5*before.bytes && tris<=1.5*before.tris);
     assert.deepEqual(Object.keys(before.layout).sort(),Object.keys(after.layout).sort());
     assert.deepEqual(sizes,before.sizes);
+    joints(cars,type);
     const result = { record };
     for (const [i,car] of cars.entries()) {
       const key = 'car'+i, prev = before.cars[i];
