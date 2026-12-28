@@ -12,7 +12,7 @@ CUTS = {
     'joban': ((.342, .326), (.693, .675)),
     'low': ((.541, .513), (.694, .675)),
     'tozai': ((.559, .559), (.650, .697)),
-    'kinkou': ((.351, .312), (.373, .661)),
+    'kinkou': ((.351, .312), (.694, .661)),
     'boso': ((.394, .318), (.703, .596), (.816, .596), (.820, .759)),
     'nambu': ((1.027, .369),),
 }
@@ -40,7 +40,7 @@ def outline(kind, side):
     start = 1.059 if kind != 'tozai' else 1.076
     if kind == 'tozai' and side > 0:
         # Clearance for the outlet and hose to the right of the head.
-        for x, y in ((.985, edge), (.989, .630), (1.112, .630), (1.116, edge)):
+        for x, y in ((.985, edge), (.989, .630), (start, .630), (1.112, .630), (1.116, edge)):
             yield x, fold(x), bottom+max(0., x-start), y
     else:
         yield side*start, fold(start), bottom, edge
@@ -96,7 +96,6 @@ def lower_lip(cab):
     y = 1.131 if cab.shape == 'tozai' else 1.107
     width = 1.322 if cab.shape == 'tozai' else 1.269
     x0 = .326
-    part = cab.part
     # Use the cab finish taken from a clear piece of the same moulding,
     # between the front mask and the lower nose.
     a, b, c, d = cab.bd.Body.FACE_UV

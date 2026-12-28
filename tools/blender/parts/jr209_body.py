@@ -667,6 +667,6 @@ def side_fittings(part, boxes, kind):
                 part.cylinder('j9_chrome', (x+side*.039, 1.91, z), .011, 1.25, axis='y', segments=10)
                 for y in (1.285, 2.535):
                     part.box('j9_sill', *sorted((x, x+side*.051)), y-.02, y+.02, z-.016, z+.016)
-            part.cylinder('j9_chrome', (x+side*.04, 1.825, cz0+.077), .022, .060, axis='x', segments=10)
-            part.cylinder('j9_chrome', (x+side*.07, 1.825, cz0+.13), .012, .14, axis='z', segments=10)
+            part.cylinder('j9_chrome', (x+side*.021, 1.825, cz0+.077), .022, .045, axis='x', segments=10)
+            part.cylinder('j9_chrome', (x+side*.039, 1.825, cz0+.13), .012, .14, axis='z', segments=10)
             part.box('j9_sill', *sorted((x - side * 0.09, x + side * 0.025)), 0.70, 0.74, cz0 + 0.06, cz1 - 0.06, bevel=0.005, segments=1)

@@ -264,13 +264,18 @@ class Cab:
         The inner surface is culled when observed from trackside.
         """
         x0, x1, y0, y1 = rect
-        nx, ny = math.ceil((x1-x0)/.074), 7
+        nx, ny = 2*math.ceil((x1-x0)/.148), 7
+
+        def widths(a, b):
+            # Conserve the triangle count, concentrating the strips in
+            # the tight quarter rounds beside the corner posts.
+            return [(a+b)/2 + (b-a)/2*(.47*t+.53*math.sin(t*math.pi/2)) for t in seq(-1., 1., nx)]
 
         def border(o, d):
             a, b, c, e = x0-o, x1+o, y0-o, y1+o
-            return [[self.point(x, c, d) for x in seq(a, b, nx)],
+            return [[self.point(x, c, d) for x in widths(a, b)],
                     [self.point(b, y, d) for y in seq(c, e, ny)],
-                    [self.point(x, e, d) for x in seq(b, a, nx)],
+                    [self.point(x, e, d) for x in widths(b, a)],
                     [self.point(a, y, d) for y in seq(e, c, ny)]]
 
         prev = border(.020, -.008)
@@ -288,9 +293,15 @@ class Cab:
         for d, sign in ((.006, 1), (-.006, -1)):
             prev = None
             for y in seq(y0, y1, ny):
-                row = [self.point(x, y, d) for x in seq(x0, x1, nx)]
+                row = [self.point(x, y, d) for x in widths(x0, x1)]
                 if prev:
-                    joint(self.part, prev, row, self.p+'cab_glass', (0, 0, sign), closed=False)
+                    # Force the same diagonal on both sides. Reversing
+                    # the winding of a non-planar quad can flip its split
+                    # on export and the two surfaces cease to be parallel.
+                    for i in range(1, len(row)):
+                        a, b, c, e = prev[i-1], prev[i], row[i], row[i-1]
+                        sheet(self.part, [a, b, c], self.p+'cab_glass', (0, 0, sign))
+                        sheet(self.part, [a, c, e], self.p+'cab_glass', (0, 0, sign))
                 prev = row
         for i, (a, b) in enumerate(zip(border(0, .006), border(0, -.006))):
             facing = [(0, -1, 0), (1, 0, 0), (0, 1, 0), (-1, 0, 0)][i]

@@ -10,7 +10,7 @@ import sys
 import numpy as np
 from scipy.optimize import least_squares
 
-from clicks import HERE, SOURCES, VIEWS, SIDE, HEADS
+from clicks import HERE, SOURCES, VIEWS, SIDE, HEADS, CROPS, SIDE_VIEW
 
 sys.path.insert(0, str(HERE.parents[1]/'fit'))
 from camera import basis, pinhole
@@ -34,15 +34,18 @@ def observations(view):
 
 
 def camera(key):
-    src, view = SOURCES[key], VIEWS[key]
+    side_view = key == 's18'
+    src, view = (SOURCES['j18'], SIDE_VIEW) if side_view else (SOURCES[key], VIEWS[key])
     size = src['size']
     points, pixels, weights = observations(view)
     pixels = pixels * size[0]/view.get('width', size[0])
     f0 = math.hypot(*size) * src['equivalent_mm']/43.27 if src['equivalent_mm'] else view['f0']
     focal_spread = .21 if src['equivalent_mm'] else .46
-    origin = np.array([0., 2., 9.74])
-    centre = pixels[:5].mean(axis=0)
+    origin = np.array([-1.475, 2., 0.]) if side_view else np.array([0., 2., 9.74])
+    centre = pixels.mean(axis=0) if side_view else pixels[:5].mean(axis=0)
     scale = (np.max(pixels[:, 1])-np.min(pixels[:, 1]))/2.90
+    if side_view:
+        scale = (pixels[0, 0]-pixels[-1, 0]) / 13.49
     dist = f0/scale
 
     def model(x):
@@ -55,9 +58,9 @@ def camera(key):
         err = (pinhole(cam, points, size) - pixels) / weights[:, None]
         return np.r_[err.flatten()/max(2., .018*scale), (x[-1]/f0-1)/focal_spread, x[5]/.045]
 
-    start = np.r_[view['sign']*.27, 0., dist, (centre-np.array(size)*.5)/f0, 0., f0]
+    start = np.r_[-1.68 if side_view else view['sign']*.27, 0., dist, (centre-np.array(size)*.5)/f0, 0., f0]
     fit = least_squares(error, start, x_scale='jac', bounds=(
-        [-1.52, -.71, 3., -1.15, -1.15, -.29, .3*f0],
+        [-2.47 if side_view else -1.52, -.71, 3., -1.15, -1.15, -.29, .3*f0],
         [1.52, .91, 650., 1.15, 1.15, .29, 3*f0]))
     cam = model(fit.x)
     offset = pinhole(cam, points, size) - pixels
@@ -67,7 +70,7 @@ def camera(key):
           'eye', np.round(cam[:3], 3), 'f %.0f px' % cam[-1], 'distance %.1f m' % fit.x[2])
     if '--detail' in sys.argv:
         print(np.round(offset*100/scale, 2))
-    return dict(variant=view['variant'], crop=view['crop'], lamps=view['lamps'],
+    return dict(variant=view['variant'], crop=CROPS[key] if side_view else view['crop'], lamps=view['lamps'],
                 rear=view.get('rear', False), camera=[*cam, size])
 
 
@@ -90,6 +93,9 @@ if __name__ == '__main__':
     if '--plane' in sys.argv:
         for key, frame in result.items():
             on_plane(key, frame)
+    for side_key, rect in CROPS.items():
+        result[side_key] = (camera(side_key) if side_key == 's18' else
+                            dict(result['j'+side_key[1:]], crop=rect))
     if '--keep' in sys.argv:
         cad = runpy.run_path(str(HERE.parents[1]/'parts/jr_cab.py'))
         sections = {key.lower(): cad[key] for key in ('LIGHTS', 'MASK', 'WIPERS')}

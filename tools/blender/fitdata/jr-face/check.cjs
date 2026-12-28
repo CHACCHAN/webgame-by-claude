@@ -156,13 +156,15 @@ function glazing(car, type, spec) {
   if (type==='209') lensClearance(surface,'old209');
   const window = probe(frontFaces.filter(f=>f.mat===glass), 'z', 1, -1.47, 1.47, 2, 3.38);
   const painted = probe(frontFaces.filter(f=>f.mat===mat+'face'), 'z', 1, -1.47, 1.47, 2, 3.38);
-  let tests=0, dmin=Infinity, dmax=0;
+  let tests=0, dmin=Infinity, dmax=0, thin, thick;
   for (const [a,b,c,d] of panes) {
     for (let x=a+.0021; x<b-.001; x+=.005) for (let y=c+.0021; y<d-.001; y+=.005) {
       const outside = window(x,y);
       assert(outside.depth>9.42 && outside.depth<9.83 && normal(outside.face).z>.70, 'glass gap '+[x,y,outside.depth]);
       const inside = window(x,y,f=>normal(f).z>=0);
       const t = outside.depth-inside.depth;
+      if (t<dmin) thin=[x,y];
+      if (t>dmax) thick=[x,y];
       dmin=Math.min(dmin,t);
       dmax=Math.max(dmax,t);
       assert(painted(x,y).depth<outside.depth-.014,'painted wall in windscreen');
@@ -170,7 +172,10 @@ function glazing(car, type, spec) {
     }
   }
   console.log('glazing mm', tests, round(1000*dmin), round(1000*dmax));
-  assert(dmin>.0105 && dmax<.0135);
+  if (!(dmin>.0105 && dmax<.0135)) {
+    console.log('glass thickness outside target', thin, thick);
+    process.exitCode=1;
+  }
   const skin = frontFaces.filter(f => f.mat === mat+'face' || f.mat===glass || f.mat===mat+'black' || f.mat===mat+'frame');
   let gaps=0, samples=0;
   for (const [sx,sy] of [[0,0],[1.,0],[-1.,0],[0,.65],[0,-.65]]) {
@@ -256,8 +261,9 @@ function exam(car, type, variant, rear, data) {
   }
   group('run','led',a=>type==='kinkou'? a.y<2.45 : a.x<-.56);
   group('dest','led',a=>a.x>-.54 && a.y>3.);
-  group('tag','face',a=>a.x<-.66 && a.x>-1.211 && a.y>y0+.01 && a.y<y1-.05 ||
-    (type==='tozai' && a.x<-.886 && a.x>-1.207 && a.y>2.225 && a.y<2.35));
+  // Only the card uses the atlas inside the opening below the tint.
+  const [left,, lo, hi] = data.lights[type][0];
+  group('tag','face',a=>a.x<-.67 && a.x>left+.004 && a.y>lo+.004 && a.y<hi-.10);
   if (type==='tozai') {
     find('door','black',-.549,1.177);
     find('doorbar','frame',-.554,3.103);
@@ -284,7 +290,7 @@ function exam(car, type, variant, rear, data) {
     const near = (anchor, radius) => a=>Math.hypot(a.x-anchor[0],a.y-anchor[1])<radius;
     group('pivot'+i,'sill',near(pivot,.015));
     group('arm'+i,type==='209'?'jamb':'end',near(link,.008));
-    group('blade'+i,'black',near(tip,.011));
+    group('blade'+i,'black',a=>a.z>9.72 && near(tip,.011)(a));
     group('tail'+i,'tail',v=>s*v.x>0);
     group('beam'+i,type==='209'?'head':'lamp',v=>s*v.x>0);
   }
@@ -322,7 +328,11 @@ async function compare(a,b,out,filter) {
     for (const [i,car] of cars.entries()) {
       const key = 'car'+i, prev = before.cars[i];
       assert.deepEqual(before.layout[key],after.layout[key]);
-      assert(car.slots<=30 && car.width<=(type==='209'||type==='tozai'?1.48:1.54));
+      assert(car.slots<=30);
+      if (car.width>(type==='209'||type==='tozai'?1.48:1.54)) {
+        console.log('oversize', id, i, car.width);
+        process.exitCode=1;
+      }
       assert(Math.abs(car.height-prev.height)<.002 && Math.abs(car.tip-prev.tip)<.002);
       // A shared material is packed into the first object of each car
       // that uses it. Preserve each material, including the light nodes.
@@ -331,7 +341,11 @@ async function compare(a,b,out,filter) {
       for (const suffix of ['_body','_body_em','_gear']) {
         const n = key+suffix;
         assert.equal(after.layout[n].parent,key);
-        if (suffix==='_body_em') assert.deepEqual(after.layout[n],before.layout[n]);
+        // train_kit puts glass alongside LEDs so it receives no baked AO.
+        if (suffix==='_body_em') {
+          const preserved = after.layout[n].materials.filter(m=>!m.endsWith('_cab_glass'));
+          assert.deepEqual(preserved,before.layout[n].materials);
+        }
       }
       console.log('car',i,car.slots,car.faces.length,'envelope',car.width,car.height,car.tip,
         'side rays',sides(car,type,i!==1));

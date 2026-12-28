@@ -120,6 +120,21 @@
     "use": "東西線 K6 別角度の前面・排障器照合"
   },
   {
+    "file": "j12.jpg",
+    "title": "File:Series-E231-800-K5.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:Series-E231-800-K5.jpg",
+    "author": "MaedaAkihiko",
+    "licence": "CC BY-SA 4.0",
+    "size": [
+      3774,
+      2516
+    ],
+    "date": "2021-03-06",
+    "focal_mm": 146,
+    "equivalent_mm": 400,
+    "use": "東西線K5 望遠、非常扉とワイパーの独立照合"
+  },
+  {
     "file": "j16.jpg",
     "title": "File:JRE Series-E231-1000 S-13.jpg",
     "url": "https://commons.wikimedia.org/wiki/File:JRE_Series-E231-1000_S-13.jpg",
@@ -163,6 +178,36 @@
     "focal_mm": 7.9,
     "equivalent_mm": 44,
     "use": "近郊クハE231-8016 左側面の戸口と小窓の独立照合（正面は見えない）"
+  },
+  {
+    "file": "j19.jpg",
+    "title": "File:E231-1000 S-31 at Shinagawa (20230804203200).jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:E231-1000_S-31_at_Shinagawa_(20230804203200).jpg",
+    "author": "N509FZ",
+    "licence": "CC BY-SA 4.0",
+    "size": [
+      3827,
+      2551
+    ],
+    "date": "2023-08-04",
+    "focal_mm": 5.7,
+    "equivalent_mm": 26,
+    "use": "近郊形 付属S-31の夜景、前面形状の参照"
+  },
+  {
+    "file": "j21.jpg",
+    "title": "File:E231系1000番台.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:E231系1000番台.jpg",
+    "author": "Youcan80pedia",
+    "licence": "CC BY 4.0",
+    "size": [
+      4120,
+      2747
+    ],
+    "date": "2023-05-06",
+    "focal_mm": null,
+    "equivalent_mm": null,
+    "use": "近郊型 前面と排障器の独立照合"
   },
   {
     "file": "j24.jpg",
