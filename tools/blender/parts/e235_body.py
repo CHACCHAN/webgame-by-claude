@@ -30,6 +30,8 @@ import train_kit as K
 import body_n1000 as BD
 import e235_cab as cab
 import e235_side as trim
+import jr_lettering as lettering
+from jr_lettering import jr_mark_sd  # also used by the older shared side painters
 
 UVPart = BD.UVPart
 _sd_rr = BD._sd_round_rect
@@ -651,41 +653,8 @@ def _sample_text(path):
     return 1.0 - a
 
 
-JR_MARK = (3.055, 0.22, 0.08)     # the JR mark above the cab's side window: foot y, height, set back from the window's front edge
+JR_MARK = (3.065, 0.20, 0.08)     # the JR mark above the cab's side window: foot y, height, set back from the window's front edge
 JR_GREY = (0.34, 0.35, 0.37)      # dark grey on the stainless (photos 1d3bc9 / e63727 / d689b5)
-
-
-def _seg(px, py, ax, ay, bx, by):
-    """distance from (px, py) to the segment a–b"""
-    dx, dy = bx - ax, by - ay
-    t = np.clip(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0.0, 1.0)
-    return np.hypot(px - ax - t * dx, py - ay - t * dy)
-
-
-def jr_mark_sd(x, y):
-    """signed distance of our drawing of the JR mark (letter height 1, J from x = 0, the R ending at x ≈ 1.62):
-    bold strokes 0.2 thick with rounded inner bends, proportions measured on the cab car photos (about 1.65 : 1)"""
-    t = 0.20
-    h = t / 2
-    # J: the stem on its right, a round hook at the foot ending in a short upturn on the left
-    d = _seg(x, y, 0.62, 0.36, 0.62, 1.0 - h) - h
-    d = np.maximum(d, y - 1.0)
-    cx, cy, rm = 0.36, 0.36, 0.26          # the hook's centre line radius
-    ring = np.abs(np.hypot(x - cx, y - cy) - rm) - h
-    d = np.minimum(d, np.where(y < cy, ring, 1e3))
-    d = np.minimum(d, np.maximum(np.abs(x - (cx - rm)) - h, np.maximum(y - 0.44, cy - y)))
-    d = np.minimum(d, np.maximum(np.abs(x - 0.62) - h, np.maximum(y - 1.0, cy - y)))
-    # R: the stem, the bowl (two bars into a half ring), the leg running out to the right at the foot
-    d = np.minimum(d, np.maximum(np.abs(x - 0.92) - h, np.abs(y - 0.5) - 0.5))
-    bx, by, br = 1.22, 0.71, 0.19
-    bowl = np.abs(np.hypot(x - bx, y - by) - br) - h
-    d = np.minimum(d, np.where(x > bx, bowl, 1e3))
-    for yb in (by + br, by - br):
-        d = np.minimum(d, np.maximum(np.abs(y - yb) - h, np.maximum(0.92 - x, x - bx)))
-    leg = _seg(x, y, 1.20, by - br, 1.54, 0.08) - h
-    leg = np.maximum(leg, -y)
-    d = np.minimum(d, leg)
-    return np.maximum(d, np.maximum(-y, y - 1.0))
 
 
 def paint_side(kind, side, number_path=None, w=4096, h=560):
@@ -774,11 +743,12 @@ def paint_side(kind, side, number_path=None, w=4096, h=560):
         # from outside, so on the left side (+x, seen with +z to the left) it is drawn mirrored before the flip
         y0, hh, back = JR_MARK
         zf = CAB_WINDOW[1] + 0.015 - back
-        wid = 1.62 * hh
+        wid = lettering.WIDTH * hh
         gx = (U - (zf - wid)) / hh if side < 0 else (zf - U) / hh
         gy = (V - y0) / hh
-        near = (gx > -0.2) & (gx < 1.9) & (gy > -0.2) & (gy < 1.2)
-        sd = np.where(near, jr_mark_sd(np.where(near, gx, 0.0), np.where(near, gy, 0.0)) * hh, 1.0)
+        near = (gx > -0.2) & (gx < lettering.WIDTH+.2) & (gy > -0.2) & (gy < 1.2)
+        sd = np.ones_like(gx)
+        sd[near] = jr_mark_sd(gx[near], gy[near]) * hh
         cv.paint(cv.cover(sd), JR_GREY, 0.45, 0.0)
     # car number below the big window at the car's centre (z ≈ 0; on the left side it reads from +z to −z)
     if number_path:
