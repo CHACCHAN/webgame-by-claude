@@ -1,0 +1,26 @@
+[
+  {
+    "file": "south-00.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Shinjuku_Station_south_exit_at_night.jpg",
+    "by": "掬茶",
+    "license": "CC BY-SA 4.0",
+    "size": [
+      1280,
+      960
+    ],
+    "wall": "station",
+    "note": "2014, before the terminal opened. Ignore the construction on the opposite pavement."
+  },
+  {
+    "file": "south-01.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:BUSTA_Shinjuku_at_night_2020,7.jpg",
+    "by": "Rebirth10",
+    "license": "CC BY 3.0",
+    "size": [
+      1280,
+      960
+    ],
+    "wall": "terminal",
+    "note": "2020. Glass reflects lettering from across the road."
+  }
+]
