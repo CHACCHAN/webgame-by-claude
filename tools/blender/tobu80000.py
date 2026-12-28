@@ -16,8 +16,8 @@ import train_kit as K  # noqa: E402
 import tobu80000_body as BD  # noqa: E402
 import tobu30000_bogie as BG  # noqa: E402
 import tobu30000_coupler as CP  # noqa: E402
-import coupler_n1000 as CN  # noqa: E402
-import roof_n1000 as RN  # noqa: E402
+import tobu89_pilot as pilot  # noqa: E402
+import tobu89_side as side  # noqa: E402
 import tobu_modern_roof as RF  # noqa: E402
 import tobu30000_underfloor as UF  # noqa: E402
 
@@ -37,7 +37,7 @@ TEX = opt('--tex')
 
 CAR_LENGTH = 20.0
 BOGIE_Z = 6.90
-COUPLER_FACE = 10.02
+COUPLER_FACE = 10.47  # longer forward overhang, inter-car joint still at ±10
 
 CARS = (
     ('car0', 'cab', 0.0, False, '81501'),
@@ -77,61 +77,6 @@ def tris(part):
     return sum(len(f.verts) - 2 for f in part.bm.faces)
 
 
-def _face_out(part, pts, mat, out, smooth=False):
-    from mathutils import Vector
-    f = part.face(pts, mat, smooth=smooth)
-    f.normal_update()
-    if Vector(K.G(f.normal)).dot(Vector(out)) < 0:
-        f.normal_flip()
-    return f
-
-
-def tobu80000_skirt(part, z_face):
-    """Photo-matched Tobu 80000 solid continuous light-silver-grey sculpted wedge skirt (81502.jpg, 85501/02/03.jpg):
-    smooth solid continuous lower plate (y=0.22..0.66) tapering slightly inward at bottom with crisp wraparound
-    corners, recessed dark coupler bay (y=0.66..0.96), Shibata tight-lock coupler, and small red box on right."""
-    mm = RN._Mesh(part)
-    # Sculpted continuous solid lower skirt (sloped slightly inward from top y=0.66 down to bottom y=0.22)
-    xs = [-1.32, -1.04, -0.52, 0.0, 0.52, 1.04, 1.32]
-
-    def z_top(x):
-        ax = abs(x)
-        if ax <= 0.52:
-            return 9.72
-        if ax <= 1.04:
-            return 9.72 - 0.10 * (ax - 0.52) / 0.52
-        return 9.62 - 0.24 * (ax - 1.04) / 0.28
-
-    def z_bot(x):
-        return z_top(x) - 0.08
-
-    def y_bot(x):
-        ax = abs(x)
-        return 0.22 if ax <= 1.04 else 0.22 + 0.08 * (ax - 1.04) / 0.28
-
-    thick = 0.022
-    for xa, xb in zip(xs[:-1], xs[1:]):
-        zt_a, zt_b = z_top(xa), z_top(xb)
-        zb_a, zb_b = z_bot(xa), z_bot(xb)
-        ba, bb = y_bot(xa), y_bot(xb)
-        ya, yb = 0.66, 0.66
-        _face_out(part, [(xa, ba, zb_a), (xb, bb, zb_b), (xb, yb, zt_b), (xa, ya, zt_a)], 't8_skirt', (0, 0, 1))
-        _face_out(part, [(xb, bb, zb_b - thick), (xa, ba, zb_a - thick), (xa, ya, zt_a - thick), (xb, yb, zt_b - thick)], 't8_skirt', (0, 0, -1))
-        _face_out(part, [(xa, ya, zt_a), (xb, yb, zt_b), (xb, yb, zt_b - thick), (xa, ya, zt_a - thick)], 't8_skirt', (0, 1, 0))
-        _face_out(part, [(xb, bb, zb_b), (xa, ba, zb_a), (xa, ba, zb_a - thick), (xb, bb, zb_b - thick)], 't8_skirt', (0, -1, 0))
-    # Side skirt returns wrapping neatly back behind the cab cheek
-    for s in (-1, 1):
-        CP._panel(mm, 't8_skirt', (s * 1.32, 9.38), (s * 1.32, 8.95), 0.30, 0.68, t=0.018)
-        # Side corner struts connecting skirt to silver bumper
-        RN.box(mm, 't8_skirt', *sorted((s * 1.04, s * 1.32)), 0.64, 0.96, 9.34, 9.56)
-    # Recessed dark bay behind coupler (y=0.64..0.96) + small red box on viewer's right (visible in 85501/02/03!)
-    RN.box(mm, 't8_black', -1.24, 1.24, 0.56, 0.96, 9.10, 9.30)
-    RN.box(mm, 'tc_red', 0.68, 0.86, 0.70, 0.84, 9.42, 9.58)
-    RN.box(mm, 'tg_dark', -0.88, -0.64, 0.68, 0.86, 9.40, 9.56)
-    CN._head(part, z_face, 0.88, 0.10)
-    CN._draft_gear(part, z_face, 0.88)
-
-
 def build_car(m, boxes, name, kind, z_offset, flip, number):
     cab = kind == 'cab'
     root = K.car_empty(name, z_offset)
@@ -158,10 +103,11 @@ def build_car(m, boxes, name, kind, z_offset, flip, number):
     count['bogies'] = tris(gear) - n
     n = tris(gear)
     if cab:
-        tobu80000_skirt(gear, COUPLER_FACE)
+        pilot.build(body, gear, BD, COUPLER_FACE, flip)
     if name != 'car2':
         CP.intercar_coupler(gear, -CAR_LENGTH / 2)
-    count['couplers+skirt'] = tris(gear) - n
+        side.jumpers(gear)
+    count['couplers+skirt'] = tris(gear) - n + tris(body) - count['body']
 
     merge_slots(gear, GEAR_MERGE)
     body.build(root, m.mats)

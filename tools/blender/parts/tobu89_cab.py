@@ -143,13 +143,33 @@ class Cab:
                                              (inner, back, 'rubber', sideway)):
                 self.sheet([before[j-1], before[j], after[j], after[j-1]], mat, out, False)
 
+    @staticmethod
+    def beam8():
+        return [0., .20, .40, .496, .532, .582, .65, .76, .87, 1.002, 1.088]
+
+    def under_beam(self, x, y):
+        # r002: the centre of the buffer beam steps back relative to
+        # the corners and is relieved behind the drawbar.
+        t = max(0., min(1., (1.114-y)/.033))
+        notch = max(0., min(1., (.315-abs(x))/.075))
+        h = y+max(0., 1.011-y)*notch*.91
+        setback = t*.122*max(0., min(1., (.876-abs(x))/.054))
+        return self.point(x, h, -setback)
+
+    def under_row(self, y):
+        w = self.edge(y)
+        t = max(0., min(1., (1.096-y)/.178))
+        opening = 1.075 + .248*(1-math.sqrt(1-t*t))
+        half = [0., .12, .24, .315, .44, .565, .694, .82, .878, .97, 1.07, opening, w]
+        return [self.under_beam(x, y) for x in [-u for u in half[:0:-1]] + half]
+
     def chin(self):
         if self.art:
             # The two colours intersect just above the bottom corners.
             # Form the folds as separate paint panels, including the
             # change in the slope of the metal where the escape door ends.
-            xs = [-1.088, -.98, -.87, -.76, -.65, -.532, -.40, -.20, 0.,
-                  .20, .40, .532, .65, .76, .87, .98, 1.088]
+            half = self.beam8()
+            xs = [-x for x in half[:0:-1]] + half
             for x0, x1 in zip(xs, xs[1:]):
                 def line(x):
                     return [self.point(x, y) for y in (
@@ -170,17 +190,11 @@ class Cab:
         ys = (.918, .954, 1.016, 1.081, 1.114, 1.194, 1.348, 1.60, 1.821, 2.07)
         for lo, hi in zip(ys, ys[1:]):
             # Lower fillet of the blue overlaps the ends of the grey beam.
-            def row(y):
-                w = self.edge(y)
-                opening = 1.075 + .248*(1-math.sqrt(max(0., 1-min(1., (1.096-y)/.178)**2)))
-                if y >= 1.096:
-                    opening = 1.075
-                return [-w, -opening, *across(-1.07, 1.07, 20), opening, w]
-            a, b = row(lo), row(hi)
+            a, b = self.under_row(lo), self.under_row(hi)
             for i in range(1, len(a)):
                 metal = hi <= 1.081 and i not in (1, len(a)-1)
-                self.sheet([self.point(a[i-1], lo), self.point(a[i], lo), self.point(b[i], hi),
-                            self.point(b[i-1], hi)], 'skirt_bar' if metal else 'navy')
+                self.sheet([a[i-1], a[i], b[i], b[i-1]], 'skirt_bar' if metal else 'navy',
+                           smooth=hi > 1.114 or hi <= 1.081)
         return ys
 
     def cheek(self, sign, y):
@@ -376,14 +390,20 @@ class Cab:
         for a, b in grips:
             for x in (a+.04, b-.04):
                 RN.cyl(self.mm, self.p+'frame', self.point(x, y, -.006), self.point(x, y, .051), .011, seg=6)
-            for s in (-1, 1):
-                self.panel(a, b, y+s*.014-.003, y+s*.014+.003, 'black' if self.art else 'navy', .060)
-            self.panel(a, b, y-.015, y+.015, 'black' if self.art else 'navy', .059)
-            for lo, hi in ((y-.017, y-.014), (y+.014, y+.017)):
-                eye = UP if lo > y else DOWN
-                self.strip([self.point(x, lo, .042) for x in across(a, b, 5)],
-                           [self.point(x, hi, .059) for x in across(a, b, 5)],
-                           'rubber' if self.art else 'navy', eye, False)
+            # A bent box grip. The stand-offs reach its rear surface.
+            colour = 'black' if self.art else 'navy'
+            last = None
+            for x in across(a, b, 7):
+                t = min(1., (x-a)/.018, (b-x)/.018)
+                r = .009+.009*t
+                ring = [self.point(x, y+h, d) for h, d in
+                        ((-r, .043), (-r, .056), (-r*.65, .060), (r*.65, .060), (r, .056), (r, .043))]
+                if last:
+                    for i, out in enumerate(((0, 0, -1), DOWN, DOWN, FWD, UP, UP)):
+                        self.sheet([last[i-1], ring[i-1], ring[i], last[i]], colour, out)
+                if x == a or x == b:
+                    self.sheet(ring, colour, (-1 if x == a else 1, 0, 0), False)
+                last = ring
 
     def desk(self):
         # b09: large instrument binnacle and a smaller canted monitor.
