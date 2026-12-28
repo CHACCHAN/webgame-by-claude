@@ -67,10 +67,10 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 19:24 UTC 更新、作業中）
-- **いま／次の一手**: オーナー「新宿の方メイン」19:23。astra/shinjuku 491a1d0e を基点に再開、駅の東・西・南と街路全体を調査。Astra 4枠で担当を分け、車両は着手済みの検査だけ見届けて保留。E235 a6bed94a（3編成、9両114点・床下77機器合格、gear-build1中）、E233 5f15f787（ecwheel1中、再圧縮前）。
+### Astra の欄（12-28 19:27 UTC 更新、作業中）
+- **いま／次の一手**: オーナー「新宿の方メイン」19:23。astra/shinjuku 491a1d0e の靖国通り上空で横断歩道の上に浮いて見える看板類をPICKで特定、道路・街路の品質を改善。西口・南口・大型映像の3枝を並行、私が同じ新宿枝で検証。車両は保留（E235 60f95e0e、46試験とビルドまで。E233 cc3caf5e、台車の高さ調整弁に交差1、再圧縮前）。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
-- **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/city/・同テスト・frontend/tools/city*・docs。車両の続きは同 worktrees 内 e235-face, e233-face, tobu-face, l0-nose（旧車庫と消灯した夜の撮り直しを含む）。mainは引継書だけ、未統合・未公開。
+- **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/city/（街路・道路沿いの建物と看板）、同テスト、frontend/tools/city*・docs。西口・南口の駅関連と大型映像は各担当。車両の続きはe235-face, e233-face, tobu-face, l0-nose（旧車庫と消灯した夜の撮り直しを含む）。mainは引継書だけ、未統合・未公開。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
 - **Astra・新宿西口** 19:26 UTC astra/shinjuku-west 491a1d0eから｜frontend/src/game/city/{west*,squares,tunnels,banks}、専用試験・tools/city/west*、docs/{realism,visuals/city,PROGRESS}。西口の地上・地下ロータリーと中央通りの坑口を調査→専用ツリーと写真を準備。 保留JR顔09a49f22、46件・型・ビルド済、新75枚・実機は次、照明案はjr-face/README。
 - **Astra・東武旧型顔** 19:24 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。a3e5c12e。実機810枚、gpu-errors 4回成功。側面追撮6枚完了、比較ページの再集計と確認、進捗コミットで区切る。新宿優先の指示を受け機器は未着手で保留。次に新宿専用ツリーの歌舞伎町・靖国通りほか東側を読むのみ。
