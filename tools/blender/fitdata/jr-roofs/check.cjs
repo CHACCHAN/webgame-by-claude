@@ -1,6 +1,6 @@
 // Run from frontend with node ../tools/blender/fitdata/jr-roofs/check.cjs BASELINE_DIR.
 // Measure the actual decoded delivery geometry, including the node quantisation transform.
-const { statSync } = require('node:fs');
+const { realpathSync, statSync } = require('node:fs');
 const { createRequire } = require('node:module');
 const { resolve } = require('node:path');
 const assert = require('node:assert/strict');
@@ -322,8 +322,10 @@ async function measure(path, id, candidate = false) {
   const selected = process.argv.slice(3).filter(arg => arg !== '--oblique');
   for (const id of selected.length ? selected : ids) {
     const file = id + '.glb', series = id.split('-')[0];
-    const old = await measure(resolve(process.argv[2], file), id);
-    const next = await measure(resolve('public/models/trains', file), id, true);
+    const reference = resolve(process.argv[2], file), delivery = resolve('public/models/trains', file);
+    assert.notEqual(realpathSync(reference), realpathSync(delivery), 'Use the v3.9.0 baseline, not the output: ' + file);
+    const old = await measure(reference, id);
+    const next = await measure(delivery, id, true);
     const { peak, skin, contact, outside, triangles, bytes, materials, textures, holes } = next;
     console.log(file, 'mm', skin.map(mm), 'AC', peak.map(mm), 'contact', mm(contact), 'holes', holes);
     assert.deepEqual(next.nodes,old.nodes, file+' nodes');

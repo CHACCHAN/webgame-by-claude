@@ -198,10 +198,16 @@ C438の写真だけこの値を仮定した。ゲームと同じ13.8 mを仮定�
 圧縮済みのメッシュは展開せずそのまま残し、全画像を含めて後から照合する。
 
 ```bash
-BASE=/webgame-by-claude/frontend/public/models/trains
+# 出力前にエディタのツリー直下で、比較元を別の場所に用意する
+mkdir -p .devcontainer/data/base
+git archive 3efc3496 tools/blender frontend/public/models/trains | tar -xC .devcontainer/data/base
+
+# ここからは models の frontend ディレクトリで実行する
+BASE=/webgame-by-claude/.devcontainer/data/base/frontend/public/models/trains
 node tools/blender-models.cjs trains e231 jr209 e233
 python3 -B ../tools/blender/fitdata/roofs/keep_normals.py "$BASE" public/models/trains/{e231*,e233*,jr209*}.glb
-node ../tools/blender/fitdata/jr-roofs/check.cjs "$BASE"
+python3 -B ../tools/blender/fitdata/roofs/keep_normals.py --check "$BASE" public/models/trains/{e231*,e233*,jr209*}.glb
+node ../tools/blender/fitdata/jr-roofs/check.cjs "$BASE" --oblique
 ```
 
 以下は `check.cjs` の使い方。
@@ -212,6 +218,12 @@ node ../tools/blender/fitdata/jr-roofs/check.cjs "$BASE"
 距離をそれぞれ確認する。丸めと検査格子を見込み、谷の高さの差は2.5 mmまで、終端位置の差は17 mmまで。
 上面の通風孔は、外板の推定曲面から14 mm以上27 mm未満下がった点の連結領域。
 各穴の奥に別の面があることも調べる。B42中間の中央だけは網を抜けた先の羽根と底を別途確認する。裾の小窓や側壁・横からの隙間はこの計数から外れる。
+
+`--oblique` は真上の検査に加え、1 m下がる間に左右±0.70 m、装置の通風側へ1.25 m進む光線で裏板を調べる。
+推定の天板曲面から27 mm下に4 mm間隔で照準を置き、それより手前で何かに当たることを確認する。
+中央から通風側の端までの両端90 mmとB42の開口部は除く。初稿は列ごとの裏板の間から屋根が見えた。
+最終案は天板の約21 mm下で裏板をつなぎ、側板の裏も覆う。信号炎管・碍子・車端の箱の異材質の境目は
+圧縮後の座標が別々に丸まっても割れないよう約4 mm重ねた。裏板の奥行きと重なりは推定。
 
 v3.9.0 との比較は三角形数・容量各1.5倍まで、材質数は1両30まで。ノード名、車両ごとの材質名と
 画像のバイト列を照合。屋根帯（3.415〜4.10 m）外と灯具等は、旧版で同一ノード・同一材質に3 mm以内の
@@ -233,11 +245,12 @@ v3.9.0 との比較は三角形数・容量各1.5倍まで、材質数は1両30�
 
 ```bash
 P=../tools/blender/fitdata/jr-roofs
+BASE=/webgame-by-claude/.devcontainer/data/base/tools/blender
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=4
 for s in e231 jr209 e233
 do
-  "$BLENDER" -t 4 -b --factory-startup --python-exit-code 1 -P "$P/render.py" -- "$BASE" "$s" "$R/before" 8
-  "$BLENDER" -t 4 -b --factory-startup --python-exit-code 1 -P "$P/render.py" -- ../tools/blender "$s" "$R/after" 8
+  "$BLENDER" -t 4 -b --factory-startup --python-exit-code 1 -P "$P/render.py" -- "$BASE" "$s" "$R/before" 16
+  "$BLENDER" -t 4 -b --factory-startup --python-exit-code 1 -P "$P/render.py" -- ../tools/blender "$s" "$R/after" 16
 done
 python3 -B "$P/sheets.py" "$R" --overview ../docs/visuals/trains/10-jr-roofs.jpg
 ```
