@@ -10,7 +10,7 @@ const { ALL_EXTENSIONS } = lib('@gltf-transform/extensions');
 const { MeshoptDecoder } = lib('meshoptimizer');
 const { dequantize } = lib('@gltf-transform/functions');
 const { pathToFileURL } = require('node:url');
-let Vector3, Matrix4, Triangle, Ray;
+let Vector3, Matrix4, Triangle, Ray, Box3;
 
 
 async function read(io, file, current=false) {
@@ -323,21 +323,33 @@ function partition(car, {old, extension}) {
     [f.p,f.q,f.r].every(v=>v.z>=z-.003 && v.z<=z+.095));
   const ray=new Ray(new Vector3(),new Vector3(0,0,-1)), hit=new Vector3();
   let count=0, min=Infinity, bad=0;
-  for (const s of [-1,0,1]) for (let i=0; i<28; ++i) for (let j=0;j<19;++j) {
-    const x=s ? s*(i<14 ? .6113+i*.0091 : .832+(i-14)*.0157) : -.1151+i*.0075;
+  const door = old ? 0 : -.895;
+  const fixed = old ? -.848 : -.119;
+  for (const layers of [1,2,3]) for (let i=0; i<28; ++i) for (let j=0;j<19;++j) {
+    const sample=i<14 ? .6113+i*.0091 : .832+(i-14)*.0157;
+    const x=layers===3 ? door-.1151+i*.0075 : layers===2 ? fixed+.848-sample : sample;
     ray.origin.set(x,2.2487+j*.02183,z+.12);
     const at=[];
     for (const f of boards)
       if (ray.intersectTriangle(f.p,f.q,f.r,false,hit)) at.push(hit.z-z);
     at.sort((a,b)=>a-b);
     for (let k=1;k<at.length;++k) min=Math.min(min,at[k]-at[k-1]);
-    // One bulkhead and the panel behind the seal. The centre door also
-    // has its steel backing plate between these two surfaces.
-    if (at.length!==(s?2:3)) bad++;
+    // The driver sits against a solid wall. One extra finished panel
+    // behind the fixed window, plus a steel backing for the passage door.
+    if (at.length!==layers) bad++;
     count++;
   }
-  console.log('partition', {count,bad,min});
+  // Check the volume between the inner door and the escape hatch.
+  // The fixed controls and the seat must be clear of that corridor.
+  const volume = (x0,x1,y0,y1,d0,d1) => {
+    const box=new Box3(new Vector3(x0,y0,d0),new Vector3(x1,y1,d1));
+    return car.faces.filter(f=>box.intersectsTriangle(new Triangle(f.p,f.q,f.r))).length;
+  };
+  const passage = volume(old ? -.329 : -1.199, old ? .329 : -.671, 1.216,2.902,z+.097,9.443+extension);
+  const controls = volume(.646,.883,2.05,2.168,9.069+extension,9.185+extension);
+  console.log('partition', {count,bad,min,passage,controls});
   assert(!bad && min>.009, 'partition layers');
+  assert(!passage && controls>0, 'missing controls or blocked passage');
 }
 
 function frontEnd(car, config) {
@@ -373,7 +385,7 @@ function positions(car) {
 
 async function compare(a,b,stock,out,filter) {
   const three=path.join(path.dirname(lib.resolve('three')),'three.module.js');
-  ({ Vector3,Matrix4,Triangle,Ray }=await import(pathToFileURL(three).href));
+  ({ Vector3,Matrix4,Triangle,Ray,Box3 }=await import(pathToFileURL(three).href));
   await MeshoptDecoder.ready;
   const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
   let bytesSum=0,trisSum=0,sides=0;

@@ -77,15 +77,18 @@ def verify(root):
             shots = json.loads((root/folder/route/'shots.json').read_text())
             assert (shots['api'], shots['quality']) == (api, quality)
             assert shots['sha256'] == digest(base/f'frontend/public/models/trains/{asset}.glb')
-            if 'delivery' in shots:
-                sizes = downloads.setdefault(folder, {})
-                delivered = shots['delivery']
-                assert shots['sha256'] == delivered['hash']
-                sizes[asset+'.glb'] = delivered['line']
-                if delivered['common']:
-                    uri, length = delivered['uri'], delivered['common']
-                    assert sizes.setdefault(uri, length) == length
+            sizes = downloads.setdefault(folder, {})
+            delivered = shots['delivery']
+            assert shots['sha256'] == delivered['hash']
+            dist = base/'frontend/dist/models/trains'
+            assert delivered['line'] == (dist/(asset+'.glb')).stat().st_size
+            sizes[asset+'.glb'] = delivered['line']
+            if delivered['common']:
+                uri, length = delivered['uri'], delivered['common']
+                assert length == (dist/uri).stat().st_size
+                assert sizes.setdefault(uri, length) == length
             frames = {p['file']: p for p in shots['photos']}
+            assert len(frames) == len(shots['photos'])
             keys = set(GAME)
             if folder == 'game-after':
                 keys.update('aligned-'+k for k in ALIGNED)

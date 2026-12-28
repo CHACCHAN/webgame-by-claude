@@ -221,31 +221,45 @@ def interior(part, s):
     wall_x, wide_x = s.hw-.072, s.hw-.015
     post = s.front(wall_x, 3.34)-.039
     wall.tile('wall', (-wide_x, wide_x, s.sill, 3.34))
-    wall.slab('grille', (-.389, .389, s.sill, 3.065), 0., .019)
-    partition(wall, (-.36, .36, s.sill, 3.033), (-.255, .255, 2.004, 2.873),
+    # As viewed from outside: the driver and the solid wall behind
+    # the seat are on the right (+x). The passage lines up with the
+    # front hatch, central on the 30000 and on the left on the 50000.
+    door_x = 0. if s.old else -.895
+    door = Skin(part, s, lambda x, y, d: (x+door_x, y, z0+d))
+    door.slab('grille', (-.389, .389, s.sill, 3.065), 0., .019)
+    partition(door, (-.36, .36, s.sill, 3.033), (-.255, .255, 2.004, 2.873),
               (-.246, .246, 2.074, 2.865), (-.234, .234, 2.208, 2.825), .052, (-.172, .11))
-    wall.slab('seal', (-.239, .242, 2.677, 2.761), .062, .071)
+    door.slab('seal', (-.239, .242, 2.677, 2.761), .062, .071)
+    fixed_x = -.848 if s.old else -.119
+    fixed = Skin(part, s, lambda x, y, d: (fixed_x-x, y, z0+d), False)
+    partition(fixed, (-.355, .355, 1.9, 3.064), (-.318, .307, 1.985, 2.894),
+              (-.307, .305, 2.111, 2.889), (-.298, .294, 2.168, 2.801), .037, (-.278, -.074, .222))
+
+    desk = Skin(part, s, lambda x, y, d: (x, y, z1+d))
+    left = .443 if s.old else .147
+    desk.slab('desk', (left, 1.28, 1.246, 1.984), -.59, -.17, True)
+    desk.slab('wall', (left, 1.28, 1.98, 2.012), -.644, -.135, True)
+    desk.slab('dash', (left+.038, 1.16, 2.009, 2.18), -.567, -.326, True)
+    desk.slab('grille', (left+.017, 1.193, 2.176, 2.202), -.604, -.296, True)
+    desk.slab('dash', (.54, 1.018, 2.201, 2.242), -.534, -.324, True)
+    desk.slab('seal', (.736, .804, 2.008, 2.043), -.637, -.578, True)
+    # T handle and its pivot housing just behind the instrument hood.
+    desk.rail('chrome', [(.77, 2.018, -.61), (.76, 2.142, -.691)], .014)
+    part.cylinder(s.p+'rubber', (.76, 2.142, z1-.691), .019, .214, axis='x', segments=8)
+    desk.slab('desk', (.548, .804, s.sill-.004, 1.445), -.942, -.708, True)
+    desk.slab('seal', (.461, .891, 1.442, 1.549), -.966, -.673, True)
+    desk.slab('seal', (.493, .853, 1.531, 2.06), -.956, -.874, True)
+    if s.old:
+        for x in (.65, .962):
+            desk.slab('metal', (x-.013, x+.013, 2.027, 2.104), -.164, -.147, True)
+        desk.slab('metal', (.641, .977, 2.093, 2.112), -.164, -.147, True)
+        # The conductor's low cabinet leaves the central door clear.
+        desk.slab('desk', (-1.28, -.464, 1.246, 1.977), -.472, -.17, True)
+        desk.slab('wall', (-1.28, -.458, 1.973, 2.015), -.499, -.135, True)
+        desk.slab('dash', (-.904, -.54, 2.011, 2.059), -.303, -.181, True)
+        for y in (2.024, 2.041):
+            desk.slab('door', (-.89, -.554, y, y+.009), -.185, -.174, True)
     for sign in (-1, 1):
-        window_back = Skin(part, s, lambda x, y, d: (x*sign, y, z0+d), sign == 1)
-        partition(window_back, (.493, 1.203, 1.9, 3.064), (.53, 1.155, 1.985, 2.894),
-                  (.541, 1.153, 2.111, 2.889), (.55, 1.142, 2.168, 2.801), .037, (.57, .774, 1.07))
-        desk = Skin(part, s, lambda x, y, d: (x*sign, y, z1+d), sign == 1)
-        left = .443 if s.old else .217
-        desk.slab('desk', (left, 1.28, 1.246, 1.984), -.59, -.17, True)
-        desk.slab('wall', (left, 1.28, 1.98, 2.012), -.644, -.135, True)
-        desk.slab('dash', (left+.038, 1.16, 2.009, 2.18), -.567, -.326, True)
-        desk.slab('grille', (left+.017, 1.193, 2.176, 2.202), -.604, -.296, True)
-        if sign == -1:
-            desk.slab('dash', (.54, 1.018, 2.201, 2.242), -.534, -.324, True)
-            desk.rail('chrome', [(.77, 2.018, -.61), (.76, 2.142, -.691), (.655, 2.142, -.693)], .018)
-            desk.slab('seal', (.593, .753, 1.531, 2.06), -.956, -.874, True)
-            if s.old:
-                for x in (.65, .962):
-                    desk.slab('metal', (x-.013, x+.013, 2.027, 2.104), -.164, -.147, True)
-                desk.slab('metal', (.641, .977, 2.093, 2.112), -.164, -.147, True)
-        elif s.old:
-            for y in (2.044, 2.057):
-                desk.slab('door', (.554, .89, y, y+.009), -.298, -.174, True)
         # Side lining and the inner frame around the crew's window.
         side = Skin(part, s, lambda a, b, d: (sign*(wall_x+d), b, a), sign > 0)
         a, b = s.crew
