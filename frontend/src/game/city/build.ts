@@ -60,7 +60,7 @@ export interface NearTile {
   raise: Int16Array;
   /** the floors over and under the ground, as the wheels find them (`floors.ts`) */
   floors: FloorCells[];
-  /** the ceilings of its tunnels, which keep the rain off (`tunnels.ts` `roofsOf`) */
+  /** the ceilings of its tunnels and station square, which keep the rain off (`tunnels.ts` `roofsOf`) */
   roofs: number[];
   /** which quarter each piece of `QUARTERS` × `QUARTERS` belongs to: that of the house nearest to it (index into the city's names, 0: no house) */
   towns: Uint16Array;
@@ -213,7 +213,8 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const under = feetOf(street.lamps, LAMP, aloft, lies);
   for (const [l, hall] of halls) under.get(l)!.hall = hall;
   walled(tile.borders, out.stops, lies);
-  addWestRotary(out, corner, tile.borders, fronts, tile.props);
+  const roofs = roofsOf(tile.parts, roof);
+  addWestRotary(out, corner, tile.borders, fronts, tile.props, roofs);
   if (boards.marks) addLandmarks(street, out.glows, boards.marks, corner[0], corner[1], TILE, over), put(over);
   const mound = near && moundsOf(sheet, k);
   if (mound) tellYards(ground.buffers.attributes.area.array, ground.buffers.attributes.position.array, ground.buffers.index, g.kind.length, mound, spots);
@@ -238,7 +239,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   return {
     facts: lit.finer ? lightFacts(sheet, k, h, kinds, RASTER, out.glows, street.lamps.filter((_, i) => street.lamps[i - (i % LAMP) + 3] !== INDOORS), houses) : null, shine: lit.finer ? shineOf(out.glows) : null,
     light: tileLight(sheet, k, h, out.glows, lit.tops, lit.key), sights: lampSights(sheet, k, h, lit.tops, street.lamps, under), depths: lit.depths ? lampDepths(sheet, k, h, street.lamps, under) : null,
-    ground: ground.buffers, floors: floors.map((f) => f.cells), ...(near && { nearness: nearness(sheet, k, kinds, near.roads) }), roofs: roofsOf(tile.parts, roof),
+    ground: ground.buffers, floors: floors.map((f) => f.cells), ...(near && { nearness: nearness(sheet, k, kinds, near.roads) }), roofs,
     walls: out.walls.buffers(), solids: out.solids.buffers(), stops: Float32Array.from(out.stops), kinds, raise, towns: quartersOf(tile), tall: street.tall.buffers(), little: street.low.buffers(), wires: street.wires.buffers(), lamps: Float32Array.from(street.lamps), posts: Float32Array.from(street.posts), feet: Float32Array.from(feet), gates: Float32Array.from(street.gates ?? []), things: Float32Array.from(things), fronts: Float32Array.from(out.walls.fronts), solid: ground.solid, points: ground.points, low, high,
     ...(loose && { loose }), ...relief?.finish(),
   };

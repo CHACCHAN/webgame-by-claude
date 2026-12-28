@@ -5,12 +5,12 @@ import { KIND, PROP, TILE, type Border, type Prop } from './format';
 import { RAISE } from './ground';
 import { paint, STUFF, type Solids, type V3, type Paint } from './mesh';
 import { MARK, type Layer } from './paving';
-import { CLEAR, type Front } from './tunnels';
+import { CLEAR, lining, type Front } from './tunnels';
 
 type Out = { solids: Solids; low: Solids; stops: number[] };
 type End = { x: number; z: number; high: number; low: number; angle: number };
 const CONCRETE = paint('#c4c1b5', STUFF.concrete), CAST = paint('#a69f93', STUFF.concrete);
-const SOFFIT = paint('#999487', STUFF.concrete), LID = paint('#777975', STUFF.membrane);
+const SOFFIT = paint('#999487', STUFF.concrete), LID = paint('#898a81', STUFF.concrete);
 const STEEL = paint('#90968f', STUFF.galv), DARK = paint('#545553', STUFF.metal), JOINT = paint('#2b2b28', STUFF.worn);
 const IVORY = paint('#d1d1c6', STUFF.worn), EDGE = paint('#858987', STUFF.worn), ORANGE = paint('#ca6442', STUFF.paint);
 const TUBE = paint('#fff5dc', STUFF.tube), GREEN = paint('#356854', STUFF.paint), YELLOW = paint('#fab838', STUFF.paint);
@@ -66,7 +66,7 @@ function section(p: Pick<End, 'x' | 'z' | 'high'>, X: number, Z: number): Sectio
     at(1, p.high - 0.08),
   ] };
 }
-const SKIN = [SOFFIT, CAST, CONCRETE, CAST, JOINT, CAST, CONCRETE, IVORY, CAST, LID];
+const SKIN = [lining(0.27, 5.55, true), CAST, CONCRETE, CAST, JOINT, CAST, CONCRETE, IVORY, CAST, LID];
 function roof(s: Solids, a: End, b: End, x: number, z: number) {
   const n = Math.ceil((b.angle - a.angle) * 13);
   let prev = section(a, x, z);
@@ -106,7 +106,7 @@ function rail({ solids: s, low }: Out, a: End, b: End, X: number, Z: number) {
   const d = length(a, b), n = Math.ceil(d / 2.3);
   for (let j = 0; j < n; j++) {
     const p = point(a, b, j / n);
-    low.box(p.x, p.z, p.high + 0.22, p.high + FENCE - 0.055, 0.043, 0.086, (b.x - a.x) / d, (b.z - a.z) / d, STEEL, 15);
+    low.box(p.x, p.z, p.high + 0.22, p.high + FENCE - 0.057, 0.043, 0.086, (b.x - a.x) / d, (b.z - a.z) / d, STEEL, 15);
   }
 }
 
@@ -122,6 +122,7 @@ function bays(o: Out, a: End, b: End, side: boolean) {
     o.low.box(x, z, y, y + h, w, depth, tx, tz, c, 59);
   };
   const foot = (a.low + b.low) * 0.5, eave = foot + 3.14;
+  const station = side && tx < 0.4 && tz > 0.4;
   face(0, d, foot - 0.24, foot + 0.41, 0.035, DARK);
   face(0, d, foot + 0.4, eave, 0.058, side ? IVORY : EDGE);
   face(0, d, eave, CEILING, 0.058, JOINT);
@@ -142,6 +143,21 @@ function bays(o: Out, a: End, b: End, side: boolean) {
       if (d / n > 2.2) {
         box(u, eave + 0.21, 0.13, 1.41, 0.16, 0.32, DARK);
         box(u, eave + 0.168, 0.197, 1.21, 0.044, 0.13, TUBE);
+        if (station) {
+          // The concourse has a second line of round downlights over the
+          // kerb, and the temporary panels here are retained by cross braces.
+          const [x, , z] = at(u, CEILING, 2.35);
+          o.low.tube(x, z, CEILING - 0.08, CEILING + 0.04, 0.255, 0.25, 10, DARK, false);
+          const y = CEILING - 0.08, sides = o.low.sides(10);
+          const edge = (k: number): V3 => [x + 0.255 * Math.cos(k * 2 * Math.PI / sides), y, z + 0.255 * Math.sin(k * 2 * Math.PI / sides)];
+          for (let k = 0; k < sides; k++) o.low.tri([x, y, z], edge(k), edge(k + 1), TUBE);
+          const half = (d / n) * 0.5 - 0.23;
+          for (const k of [-1, 1]) {
+            const h = k > 0 ? foot + 0.59 : eave - 0.16, top = k > 0 ? eave - 0.16 : foot + 0.59;
+            const f = 0.135 + k * 0.016;
+            o.low.quad(at(u - half, h, f), at(u + half, top, f), at(u + half, top + 0.075, f), at(u - half, h + 0.075, f), GREEN);
+          }
+        }
       }
     }
   }
@@ -190,7 +206,7 @@ function mouth({ solids: s, low }: Out, { x, y, z, dx, dz, open }: Front) {
 /** Apply after walled in the near worker. The upper guard has the very
  * same footprint as that wall. Over each tunnel the headwalls and their
  * guards already stand in addStructures. Keep those untouched. */
-export function addWestRotary(o: Out, [x, z]: [number, number], borders: readonly Border[], fronts: readonly Front[], props: readonly Prop[]) {
+export function addWestRotary(o: Out, [x, z]: [number, number], borders: readonly Border[], fronts: readonly Front[], props: readonly Prop[], roofs: number[]) {
   if (z !== 896 || (x !== -1152 && x !== -1024)) return;
   const { loop, joins } = rim(borders, x, z);
   if (loop.length < 2 || loop.length - 1 - joins.size !== (x === -1152 ? 2 : 0)) return;
@@ -211,9 +227,65 @@ export function addWestRotary(o: Out, [x, z]: [number, number], borders: readonl
     }
     roof(o.solids, a, b, x, z);
   }
+  if (x === -1152) staging(o, x, z);
+  canopy(roofs, x, z);
   collars(o, props, x, z);
   for (const f of fronts) {
     if (f.x >= 0 && f.x < TILE && f.open.length === 1 && x + f.x > -1060 && x + f.x < -1050 && z + f.z > 947 && z + f.z < 997) mouth(o, f);
+  }
+}
+
+
+
+// The two open steel girders across the southern part of the work site.
+// They stop on the slab inside the fence at both ends. The joists have no
+// road on them, so there is neither a new floor nor an extra rain mask.
+function staging({ solids: steel, low }: Out, x: number, z: number) {
+  const dx = 41.3, dz = 9.1, span = Math.hypot(dx, dz), tx = dx / span, tz = dz / span;
+  const at = (u: number, h: number, v: number): V3 => [-1058 - x + tx * u - tz * v, h, 976 - z + tz * u + tx * v];
+  const box = (out: Solids, u: number, v: number, y: number, a: number, b: number, h: number, c: Paint, cross = false) => {
+    const [X, , Z] = at(u, y, v);
+    out.box(X, Z, y, y + h, a, b, cross ? -tz : tx, cross ? tx : tz, c, 63);
+  };
+  const primed = paint('#646a70', STUFF.worn), flange = paint('#808791', STUFF.metal);
+  for (const k of [0, span]) {
+    box(steel, k, 0, 38.46, 1.35, 4.26, 1.57, CAST);
+    box(steel, k, 0, 40.03, 1.46, 4.39, 0.2, DARK);
+  }
+  for (const s of [-1, 1]) {
+    const v = 1.65 * s;
+    box(steel, span / 2, v, 40.23, span + 1.28, 0.42, 0.10, flange);
+    box(steel, span / 2, v, 40.33, span + 1.26, 0.10, 0.83, primed);
+    box(steel, span / 2, v, 41.16, span + 1.30, 0.54, 0.09, flange);
+    const u = v + s * 0.18;
+    box(low, span / 2, u, 42.26, span + 1.1, 0.045, 0.044, STEEL);
+    for (const direction of [-1, 1]) {
+      const h = direction > 0 ? 0 : span, w = u + direction * 0.009;
+      low.quad(at(h, 41.25, w), at(span - h, 41.25, w), at(span - h, 42.26, w), at(h, 42.26, w), NET);
+    }
+    for (let j = 0; j <= 14; j++) {
+      const k = (span * j) / 14;
+      box(low, k, u, 41.25, 0.052, 0.059, 1.01, STEEL);
+      box(low, k, v + s * 0.12, 40.33, 0.043, 0.14, 0.83, flange);
+      if (s > 0) box(steel, k, 0, 40.65, 3.24, 0.16, 0.35, primed, true);
+    }
+  }
+}
+
+// The common rain pass takes convex quads and keeps 16 at most. Eight chords
+// follow the aperture to within 1.60 m. The outer ends extend into earth,
+// below street level, including over both tunnel heads.
+function canopy(roofs: number[], x: number, z: number) {
+  const sector = (i: number) => {
+    const a = (i % 8) * Math.PI / 4, u = Math.cos(a), v = Math.sin(a);
+    return {
+      inner: [CX + RX * u - x, CZ + RZ * v - z],
+      outer: [CX + Math.max(-30, Math.min(30, 43 * u)) - x, CZ + (i % 4 ? Math.sign(v) * 38 : 0) - z],
+    };
+  };
+  for (let i = 0; i < 8; i++) {
+    const a = sector(i), b = sector(i + 1), mid = (a.outer[0] + b.outer[0] + b.inner[0] + a.inner[0]) / 4;
+    if (mid >= 0 && mid < TILE) roofs.push(...a.outer, ...b.outer, ...b.inner, ...a.inner, CEILING);
   }
 }
 
