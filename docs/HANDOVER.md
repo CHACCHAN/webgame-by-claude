@@ -84,9 +84,9 @@ docker compose ps -a
 - **新宿の検査**: c0acd74fの街578件、r34・e231の2経路8走合格。a2937dabの型・35試験、stairs-auditで5区画の衝突地形一致、静的三角形+1.60%・最高+1.43%。標準ビルド済み、実GPU未計測。
 - **夜景**: a2937dab/after/6視点撮影、after2.stateで1227秒ピーク3128 MiB、空き最小1699、OOM増分0。4門の文字・通行人を確認。
 - **東口・歌舞伎町**: a9e758b9〜a2937dabで駅舎、階段、門4件。557ce657で階段奥の案内4列、a7692755でさくらの柱頭電球追加（3,968三角形）。square-testで型・35試験合格。square-map.logで駅前の舗装の境11〜12m、木(-812.54,866.61)。
-- **通りの奥**: セントラルロードから見えるビルを測量図・central.jpg・toho_Nacasa_7909.jpgと照合中。昼57帯、夜56本の下端をy=325+1778×1.042t/(1+0.042t)、t=(y夜−74)/1063で照合、RMS0.803px。候補city/{houses,cladding,cinema}.ts・__tests__/cityLandmarks.test.ts。
+- **通りの奥**: tower-map.log -6/4、4,045㎡のb.height=65m、屋根37面最高130m。正面上部はy=130m、(-713.84,560.09)→(-725.26,556.65)。city/{houses,cladding,cinema}.ts・__tests__/cityLandmarks.test.ts。central.jpgの昼57帯・toho_Nacasa_7909.jpgの夜56本、下端の一致RMS0.803px。
 - **比較**: 3efe773aで撮影位置・時計・歩行者等の照合、32組模擬合格・不一致14件検出。さくら通りの文字を確認。
-- **次の一手**: -6/4の4,045㎡は建物高さ65 m。tower-map.logで屋根別の高さを調べ測量との関係を確認。その後東武別塗装3種を撮影しつつ広場と塔を作る。
+- **次の一手**: 東武97a582ccの別塗装3編成を中画質で12枚撮影（tobu-final.state、TOBU_STILL=4）。並行する編集は新宿の駅前舗装・視点・タワー。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
