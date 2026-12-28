@@ -193,17 +193,25 @@ def corner_radius(y):
     return .109 + .101 * (1.0 - K.smoothstep(1.04, 1.74, y))
 
 
+# Radius estimated from four independent views of the upper shoulder, see
+# fitdata/e235/outline.py --tune. A single radius is close to the ellipse fit.
+CAP_R = .414
+CAP_HALF = HW - CAP_R
+
+
 def cap(i, n, x, y, nx, ny):
     """Flatten the lip over the sign. Transition from the crown of the roof over the last 15 cm."""
-    if y < EAVE + 1e-6:
-        return x, y, nx, ny
     k = 16 - abs(i - n // 2)            # 7 shoulder segments, 8 across the crown
+    if k < 1:
+        # Preserve the extra cross-section between the glass cut and the new tangent.
+        return x, (cab.TOP+.016 if k == 0 else y), nx, ny
     side = 1 if x >= 0 else -1
     if k <= 8:
         a = math.pi * (k - 1) / 14
-        return side * (1.12 + .355 * math.cos(a)), 3.259 + .355 * math.sin(a), side * math.cos(a), math.sin(a)
+        u, v = math.cos(a), math.sin(a)
+        return side * (CAP_HALF + CAP_R*u), ROOF - .006 + CAP_R*(v-1.), side*u, v
     t = (16 - k) / 8
-    return 1.12 * side * t, ROOF - .006 * t*t, 0., 1.
+    return CAP_HALF * side * t, ROOF - .006 * t*t, 0., 1.
 
 
 class Nose(BD.Nose):
@@ -913,7 +921,7 @@ def paint_face(body, w=2048, h=1456):
     # on all four sides: across the top a band TOP_BAND below the outline (parallel to the roof arc, measured in the
     # head-on view, v = y), its inner corners rounded TOP_R (photos 524875 / 61f8ab head-on)
     top, bot = ROOF - TOP_BAND, 1.351
-    Vf = V + .006 * (X / 1.12) ** 2
+    Vf = V + .006 * (X / CAP_HALF) ** 2
     sd_panel = _sd_rr(X, Vf, 0.0, (top + bot) / 2, 2 * PANEL_X, top - bot, TOP_R)
     sd_bottom = _sd_rr(X, V, 0.0, (top + bot) / 2, 2 * PANEL_X, top - bot, GROOVE_R)
     sd_panel = np.where(V < 2.4, sd_bottom, sd_panel)

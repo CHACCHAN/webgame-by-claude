@@ -96,8 +96,55 @@ def compare(directory):
 
 
 def rms(errors):
-    return np.sqrt(np.mean(np.square(errors), axis=1))
+    return np.sqrt(np.mean(np.square(errors), axis=-1))
+
+
+def trial(rx, ry, keys):
+    # The luminous green edge rolls away from us over a 109 mm radius.
+    # Search the projected arc for the nearest point, including the return.
+    angle = np.linspace(0., np.pi/2, 8)[:, None]
+    phi = np.linspace(0., np.pi/2, 10)[None, :]
+    c, s = np.cos(angle), np.sin(angle)
+    nx, ny = c/rx, s/ry
+    norm = np.hypot(nx, ny)
+    offset = .109*(1.-np.cos(phi))
+    x = 1.475 - rx + rx*c - nx/norm*offset
+    y = 3.614 - ry + ry*s - ny/norm*offset
+    z = 9.82 - .043 - .013*(x/1.475)**2 - .109*(1.-np.sin(phi))
+    pos = np.concatenate([np.stack([side*x,y,z], axis=2).reshape(-1,3) for side in (-1,1)])
+    u = np.linspace(rx-1.475, 1.475-rx, 17)
+    pos = np.vstack([pos, np.stack([u, 3.62-.006*(u/(1.475-rx))**2, 9.67+0*u], axis=1)])
+    # Signed distance to the supporting lines of the *outer* hull. Selecting
+    # the closest vertex of the rolled surface also counts the hidden edge.
+    t = np.linspace(-1.62, 1.62, 220)
+    normals = np.stack([np.sin(t), -np.cos(t)])
+    err = []
+    for k in keys:
+        camera = cameras[k]
+        uv = camera.project(pos)
+        pts = np.array([clicks.native(k,p)[:2] for p in EDGES[k][0]])
+        gap = (pts @ normals - (uv @ normals).max(axis=0)).max(axis=1)
+        err.extend(gap*camera.mm()*.1)
+    return np.array(err)
+
+
+def tune():
+    from survey import TRAIN, CHECK
+    from scipy.optimize import least_squares
+    # The top of the windscreen is at 3.168. Leave space for the top mullion.
+    def solve(a):
+        return least_squares(lambda b: trial(*b, TRAIN), a, bounds=((.29, .29), (.6, .424)),
+                             loss='soft_l1', f_scale=1.)
+    sols = [solve(a) for a in ((.35,.34), (.432,.41), (.50,.413), (.54,.33))]
+    params = min(sols, key=lambda sol: sol.cost)
+    print('rx, ry', params.x)
+    for radii in ((.355, .355), params.x, (.414, .414)):
+        print('radii', radii, 'cm fit/check/p19', [round(float(rms(trial(*radii, keys))),3)
+                                                  for keys in (TRAIN, CHECK, ['p19'])])
 
 
 if __name__ == '__main__':
-    compare(Path(sys.argv[1]))
+    if sys.argv[1] == '--tune':
+        tune()
+    else:
+        compare(Path(sys.argv[1]))
