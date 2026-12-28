@@ -7,6 +7,7 @@ import { RASTER, buildNear, latticeAt } from '../city/build';
 import { FORMAT, GLYPH_SIZE, KIND, PER, PROP, SHEET, TILE, USE, decodeRoads, decodeSheet, type Border, type Building, type Sheet } from '../city/format';
 import { heading } from '../city/people/ground';
 import { openRoof } from '../city/roofPlan';
+import { cellsOf, signCell, signUv } from '../city/signs';
 import { addHoardings, addNoses, hoarded } from '../city/squares';
 import { CROSSED, HEDGES, PAINTED, STATIONS, WAITING, WRITTEN, onSquare, placeOf, queueOf, postsOf, stationBodies, withStations } from '../city/stations';
 import { Walls, type HouseOut } from '../city/houses';
@@ -163,6 +164,21 @@ describe.skipIf(!packed)('the squares before the stations', () => {
     expect(out.stops).toHaveLength(24);
     expect(out.solids.count).toBeGreaterThan(100);
     const stairs = candidates[0], p = stairs.ring.map((u) => u / 100);
+    // Storeys in the painted directory must match the floors printed
+    // on its sixteen plates, even if the shop atlas is rearranged.
+    const wall = out.walls.wall.out, pos = out.walls.pos.out, tenants = [0, 0, 0, 0];
+    const ids = new Set<number>(), signs = Array.from({ length: cellsOf('N') }, (_, id) => signUv('N', id));
+    for (let v = 0; v < out.walls.count; v += 4) {
+      const i = 4 * v, tile = signs.findIndex(([u0, v0, u1, v1]) =>
+        wall[i] === u0 && wall[i + 1] === v0 && wall[i + 8] === u1 && wall[i + 9] === v1);
+      if (tile < 0) continue;
+      const y = pos[3 * v + 1] - stairs.base / 10, floor = 1 + Math.round(y / 0.523);
+      expect(signCell('N', tile).floor).toBe(floor);
+      ids.add(tile);
+      tenants[floor - 1]++;
+    }
+    expect(ids.size).toBe(16);
+    expect(tenants).toEqual([4, 4, 4, 4]);
     expect(eastStair(out, p.map((v, i) => i & 1 ? v : v + 1), stairs.base / 10, stairs.height / 10)).toBe(false);
     expect(eastStair(out, p, stairs.base / 10, 4)).toBe(false);
     const { stops } = tileAt(cx, cz);

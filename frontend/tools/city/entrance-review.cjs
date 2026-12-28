@@ -47,12 +47,22 @@ function index(side) {
 
 const before = index('before'), after = index('after');
 for (const label of only) {
-  const [title, ...refs] = names[label], opt = views.find(([id]) => id === label)[3];
+  const [title, ...refs] = names[label], [, from, aim, opt] = views.find(([id]) => id === label);
   for (const time of times) {
     const key = time + '-' + label, a = before(key), b = after(key);
     assert.ok(hours[time] && a.hour === time && a.detail === 1 && a.fov === opt.fov && a.clock === 1798099792, key);
     assert.deepEqual(a.size, [1280, 720], key);
-    assert.equal(a.view.length, 16, key);
+    for (const m of [a, b]) {
+      assert.ok(m.view.length === 16 && m.view.every(Number.isFinite), key);
+      // Two old frames can agree yet both miss a camera that was moved.
+      // Road shots may shift to the nearest clear point before aiming.
+      const x = m.view[12], z = m.view[14], dx = aim[0] - x, dz = aim[2] - z;
+      const dist = Math.hypot(dx, dz), yaw = Math.hypot(m.view[8], m.view[10]);
+      assert.ok(Math.hypot(x - from[0], z - from[2]) <= (opt.on ? 60 : 0.005), key + ' origin');
+      assert.ok(-(dx * m.view[8] + dz * m.view[10]) > 0.999999 * dist * yaw, key + ' direction');
+      assert.deepEqual(m.streetErrors, [], key + ' traffic');
+      assert.ok(m.cars > 0 && m.walkers > 0, key + ' empty streets');
+    }
     for (const field of ['hour', 'detail', 'size', 'at', 'view', 'fov', 'clock'])
       assert.deepEqual(a[field], b[field], key + ' ' + field);
     rows.push({
@@ -117,7 +127,7 @@ async function verify() {
       entrances: ['night-ichiban', 'night-sakura', 'night-central', 'dawn-azuma', 'dawn-ichiclose'],
       'east-station': ['dawn-station', 'night-east', 'dawn-passage', 'night-esquare'],
     })) {
-      const w = 840, h = w * 9 / 16, head = 44;
+      const w = 848, h = w * 9 / 16, head = 44;
       await page.setViewportSize({ width: 2 * w, height: Math.ceil((head + h) * ids.length) });
       // Have Chromium draw the game's frames at file: URLs. Reference images never enter the sheet.
       await page.evaluate(async ({ rows, ids, w, h, head }) => {
