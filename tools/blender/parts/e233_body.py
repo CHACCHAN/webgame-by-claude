@@ -16,7 +16,7 @@ from mathutils import Vector
 
 import body_n1000 as BD
 import tobu30000_body as T30
-import e235_body as E235
+import jr_lettering as lettering
 import e233_side as SD
 
 UVPart = BD.UVPart
@@ -97,8 +97,9 @@ def side_x(y):
 def _paint_jr_mark(cv, X, Y, x0, y0, h, col, aa, rough=0.30, metal=0.05):
     gx = (X - x0) / h
     gy = (Y - y0) / h
-    near = (gx > -0.2) & (gx < 1.85) & (gy > -0.2) & (gy < 1.2)
-    sd = np.where(near, E235.jr_mark_sd(np.where(near, gx, 0.0), np.where(near, gy, 0.0)) * h, 1.0)
+    near = (gx > -0.2) & (gx < lettering.WIDTH + .2) & (gy > -0.2) & (gy < 1.2)
+    sd = np.ones_like(gx)
+    sd[near] = lettering.jr_mark_sd(gx[near], gy[near]) * h
     cv.paint(cv.cover(sd, aa), col, rough, metal)
 
 
@@ -366,8 +367,8 @@ def paint_side(kind, variant='chuo', w=4096, h=512):
 
 def _jr_decal_block(cv, zc):
     """Extract waist-band side patch and paint crisp white JR mark on it (reading left-to-right on BOTH sides!)."""
-    hgt = 0.18
-    wid = 1.62 * hgt
+    hgt = 0.20
+    wid = lettering.WIDTH * hgt
     z0 = zc - wid / 2
     y0 = 0.5 * (WAIST_BAND[0] + WAIST_BAND[1]) - hgt / 2
     pad = 0.03
@@ -457,10 +458,9 @@ def add_materials(m, tex_dir, variant='chuo'):
     # Build side atlas with dedicated JR decal strip so side 'JR' reads left-to-right on BOTH sides!
     sides = {k: paint_side(k, variant) for k in ('cab', 'middle')}
     W, hs = sides['cab'].w, sides['cab'].h
-    blocks = {
-        'cab': _jr_decal_block(sides['cab'], -4.94),
-        'middle': _jr_decal_block(sides['middle'], -4.94),
-    }
+    # The scan of each KuHa has this patch. The corresponding MoHa
+    # stripes are uninterrupted (M437, M1403, M7410, M5401 and M5215).
+    blocks = {'cab': _jr_decal_block(sides['cab'], -4.94)}
     sh = max(64, max(b[0].shape[0] for b in blocks.values()) + 8)
     H = 2 * hs + sh
     strip_rgb = np.zeros((sh, W, 3), np.float32)
@@ -468,8 +468,7 @@ def add_materials(m, tex_dir, variant='chuo'):
     strip_metal = np.full((sh, W), 0.88, np.float32)
     JR_DECAL.clear()
     c0 = 16
-    for kind in ('cab', 'middle'):
-        rgb, rough, metal, ext = blocks[kind]
+    for kind, (rgb, rough, metal, ext) in blocks.items():
         rh, rw = rgb.shape[:2]
         strip_rgb[:rh, c0:c0 + rw] = rgb
         strip_rough[:rh, c0:c0 + rw] = rough
