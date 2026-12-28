@@ -289,7 +289,7 @@ function staging({ solids: steel, low }: Out, x: number, z: number) {
     for (let j = 0; j <= 14; j++) {
       const k = (span * j) / 14;
       box(low, k, u, 41.25, 0.052, 0.059, 1.01, STEEL);
-      if (j % 7 === 0) box(low, k, u, 42.304, 0.035, 0.028, 0.288, STEEL);
+      if (j % 7 === 0) box(low, k, u, 42.304, 0.035, 0.038, 0.286, STEEL);
       box(low, k, v + s * 0.117, 40.33, 0.049, 0.134, 0.83, flange);
       if (s > 0) box(steel, k, 0, 40.65, 4.98, 0.26, 0.41, primed, true);
     }
