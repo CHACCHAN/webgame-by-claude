@@ -48,6 +48,48 @@ function openings(scan, centre, direction, unit, x1, x2, low, high, sign) {
   return count;
 }
 
+// A vertical ray can only see the liner directly beneath a hole. Looking
+// down and across a row, it can pass beneath the web between two holes.
+// Shear the geometry into the frame of each parallel beam so we can reuse
+// the 4 mm rasteriser. Keep y unchanged for the depth comparison.
+function oblique(unit, centre, direction, window, side) {
+  const scan = roofScan(), crown = unit.top - .008;
+  const dx = side * .7, dz = direction * 1.25;
+  return {
+    add(points, indices) {
+      const projected = points.slice();
+      for (let k = 0; k < points.length; k += 3) {
+        const depth = crown - points[k+1];
+        projected[k] -= dx * depth;
+        projected[k+2] -= dz * depth;
+      }
+      // Longitudinal joins are checked in the original, unsheared frame.
+      scan.add(projected, indices, '');
+    },
+    check(label) {
+      let missed = 0, samples = 0, first;
+      // Aim 27 mm under the arched lid. The liner is 21 mm down.
+      // Allow for quantisation and rounding to the nearest raster cell.
+      // The open fan has its own, much deeper well.
+      for (let col = -220; col <= 220; col++) {
+        const x = col * scan.step;
+        if (window && Math.abs(x) < .45) continue;
+        const depth = unit.drop * (x / unit.half)**2 + .027;
+        for (let u = .09; u < unit.length/2 - .09; u += scan.step) {
+          const z = centre + direction * u;
+          samples++;
+          if (scan.heightAt(x - dx * depth, z - dz * depth) < crown - depth) {
+            first ??= [x, z].map(v => v.toFixed(3));
+            missed++;
+          }
+        }
+      }
+      assert.equal(missed, 0, label+' side '+side+': '+missed+'/'+samples+' rays through liner, first x,z '+first);
+      return samples;
+    },
+  };
+}
+
 const coolers = {
   short: { length: 3.30, half: 1.04, top: 4.0515, drop: .249, low: -.055, vents: 110, shoulder: 312 },
   old: { length: 3.34, half: 1.00, top: 4.086, drop: .267, low: .203, vents: 110, shoulder: 256 },
@@ -74,10 +116,15 @@ function profile(series, car, id) {
   const expected = motor ? [] : keiyo ? [8.86, 5.70] : id === 'e233-saikyo' ? [8.70, 5.63, 4.96, 3.60, ...(car===2?[-6.26]:[])] :
     wide ? [8.70, 5.63] : old ? [8.77] : id === 'e231-kinkou' ? [7.96] : id === 'e231-tozai' ? [4.94] : [8.36];
   let scan;
+  let beams = [];
   return {
     surface(positions, indices, mat) {
+      if (!scan && process.argv.includes('--oblique'))
+        beams = [-1, 1].map(s => oblique(unit, centre, direction, window, s));
       scan ??= roofScan();
       scan.add(positions, indices, mat);
+      // The dark liners share the underframe's material on each livery.
+      for (const beam of beams) beam.add(positions, indices);
     },
     point(x, y, z, mat) {
       if (old && mat === 'er_ac' && Math.abs(x) > .990 && y > 3.66 && y < 3.78)
@@ -94,6 +141,7 @@ function profile(series, car, id) {
         assert(aerials.some(u => Math.abs(u-z)<.003), label+' missing aerial '+z);
       for (const u of aerials)
         assert(expected.some(z => Math.abs(u-z)<.077), label+' unexpected aerial '+u);
+      if (beams.length) console.log(label, 'oblique samples', beams.reduce((n, b) => n+b.check(label), 0));
       scan.check(label);
       if (keiyo) {
         const box = scan.heightAt(0, motor ? 7.85 : -8.55);
@@ -263,7 +311,8 @@ async function measure(path, id, candidate = false) {
   const mm = h => (1000*h).toFixed(1);
   const ids = ['e231','e231-sobu','e231-joban','e231-kinkou','e231-tozai',
     'e233','e233-keihin','e233-keiyo','e233-saikyo','jr209','jr209-nambu'];
-  for (const id of process.argv.length > 3 ? process.argv.slice(3) : ids) {
+  const selected = process.argv.slice(3).filter(arg => arg !== '--oblique');
+  for (const id of selected.length ? selected : ids) {
     const file = id + '.glb', series = id.split('-')[0];
     const old = await measure(resolve(process.argv[2], file), id);
     const next = await measure(resolve('public/models/trains', file), id, true);
