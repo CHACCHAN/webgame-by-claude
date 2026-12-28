@@ -73,7 +73,10 @@ function section(p: Pick<End, 'x' | 'z' | 'high'>, X: number, Z: number): Sectio
 const SKIN = [lining(0.74, 5.55, true), CAST, CONCRETE, CAST, JOINT, CAST, CONCRETE, IVORY, CAST, LID];
 const SLABS = ['#87847b', '#928f87', '#8c8a81', '#888780'].map((colour) => paint(colour, STUFF.worn));
 function roof(s: Solids, a: End, b: End, x: number, z: number) {
-  const n = Math.ceil((b.angle - a.angle) * 15);
+  // More segments where curvature is high and the station side of the
+  // ring is directly above the eye of a pedestrian.
+  const east = Math.max(0, Math.cos((a.angle + b.angle) * 0.5));
+  const n = Math.ceil((b.angle - a.angle) * (15 + 26 * east ** 3));
   const plate = SLABS[Math.abs(Math.round(a.x * 113 + a.z * 17)) % SLABS.length];
   let prev = section(a, x, z);
   for (let i = 1; i <= n; i++) {
@@ -326,9 +329,16 @@ export function westShelter(ground: Buffers, [x, z]: [number, number]) {
   type Point = { id: number; u: number; v: number; d: number };
   const points = new Map<number, Point>(), cuts = new Map<number, Point>(), visible: number[] = [];
   for (let i = 0; i < first; i++) {
-    // Lined tunnels have their own daylight. The upper streets are at 38 m.
-    if (p[3 * i + 1] < 31.9 || p[3 * i + 1] > 33.1 || area[4 * i + 3]) continue;
+    // The upper streets are at 38 m.
+    if (p[3 * i + 1] < 31.9 || p[3 * i + 1] > 33.1) continue;
     const u = p[3 * i], v = p[3 * i + 2];
+    if (area[4 * i + 3]) {
+      // Each tunnel now opens under the cover. The last metres of its
+      // daylight gradient end at the value under the slab, not in full sun.
+      if (x + u >= -1072 && x + u <= -1048 && z + v >= 936 && z + v <= 1004)
+        area[4 * i + 3] = Math.max(area[4 * i + 3], dry(u, v));
+      continue;
+    }
     if (x + u < -1062 || x + u > -1005 || z + v < 936 || z + v > 1004) continue;
     const d = dry(u, v);
     area[4 * i + 3] = d;

@@ -57,7 +57,7 @@ describe.skipIf(!existsSync(`${pack}/index.json`))('Shinjuku west rotary, the tw
   });
 
   it('preserves the original clear section of both portals, including the shoulders', () => {
-    const { fronts, out } = sides[0];
+    const { fronts, out, near } = sides[0];
     const own = fronts.filter(({ x, z }) => x > 92 && x < 102 && z > 51 && z < 101);
     expect(own).toHaveLength(2);
     for (const { x, y, z, dx, dz, open } of own) {
@@ -75,6 +75,18 @@ describe.skipIf(!existsSync(`${pack}/index.json`))('Shinjuku west rotary, the tw
         }
       }
       expect(blocked, `portal z=${z}`).toBe(0);
+      // The entrance is under the concrete, on both sides of the joint.
+      const { position, area } = near.ground.attributes, p = position.array;
+      let beside = 0, least = 255;
+      for (let k = 0; k < p.length / 3; k++) {
+        const a = p[3 * k] - x, b = p[3 * k + 2] - z;
+        if (Math.abs(p[3 * k + 1] - y) < 0.35 && Math.abs(a * dx + b * dz) < 2 && Math.abs(b * dx - a * dz) < 4) {
+          least = Math.min(least, area.array[4 * k + 3]);
+          beside++;
+        }
+      }
+      expect(beside).toBeGreaterThan(10);
+      expect(least).toBeGreaterThan(150);
     }
   });
 
