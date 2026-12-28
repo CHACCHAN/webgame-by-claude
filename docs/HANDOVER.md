@@ -67,12 +67,12 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 14:37 UTC 更新、作業中）
-- **いま／次の一手**: 4枠並列。親はastra/keikyu-face e5cc6c7d。4c8e8db5の前面試写7枚後、肩との干渉・通風口と2002年の行先幕を修正。次はparts/side_n1000.pyで乗務員扉の透過窓、客室窓枠、敷居、車間を作り、試写と圧縮前予算確認。共通/tmp/astra-draw.lockで実機1枠、Blenderと排他。
+### Astra の欄（12-28 14:41 UTC 更新、作業中）
+- **いま／次の一手**: 4枠並列。親はastra/keikyu-face 00330221。窓・扉・敷居と車間、通風口、1次車の幕。旧版Blender37、改修途中7+10枚。次はCPUゲートで試写を再確認し配信GLBを生成、独立371点に見える位置と配信後の窓・開口の検査をfitdata/keikyuに作る。実機はBlenderと排他。
 - **押さえているもの** : .claude/worktrees/keikyu-face。tools/blender/{keikyu1000*,parts/*n1000*,fitdata/keikyu/}、frontend/public/models/trains/keikyu1000.glb、各枝のdocs/PROGRESS.mdと確認シート。mainは引継書のみ。fit-tools・r-trafficは触らない。未統合・未公開。
 - **Astra・JR顔** 14:39 UTC astra/jr-face 79c471fe。E231・209専用本体・部品・テクスチャ・GLB・fitdata/jr-face・シートと枝のPROGRESS。旧20枚試写・側面6枚採寸とMU2実写の13点RMS1.77 cm相当。次は4断面の窓枠・車端試写、非常扉などの写真と投影・運転台の立体化。採用時Opusは209のtrainInterior.tsのピッチ4.94、近郊先頭6.08に変更。
 - **Astra・東武旧型顔** 14:37 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。ef267086。30000の6視点をfit、別測点の保留2枚でRMS 1.41 cm相当。次は旧版30000の同一カメラ描画と側面・顔・連結器の実装。50000の写真も3分に1枚。
-- **Astra・昆虫** 14:33 UTC astra/roach 75d76799。tools/blender/creatures/、frontend/public/models/roach/、確認シートと枝のdocs/PROGRESS.md。旧版14枚と配信46,138三角形・3,678,020 B・61骨を確認。脚・棘・爪を作成、未焼成。次は写真の採寸と前胸・翅・触角・複眼の修正。
+- **Astra・昆虫** 14:41 UTC astra/roach 17d72971。tools/blender/creatures/、frontend/public/models/roach/、確認シートと枝のdocs/PROGRESS.md。未焼成の脚・棘・爪、腎形の複眼、触角138鞭節と関節窩。背面写真の38 mm換算と前後カメラを用意。次は前胸・翅の輪郭と脈を修正、試焼き。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
 - **旧PC環境**: prepare=0、db/api/web healthy、直接・プロキシ・タイトル・DB確認。Blender 5.2.3。WSL 7895 MiBで共通1枠、WebGL 2 SwiftShader。実GPU未確認。東武最高の4編成は1920×1080、影4096、ピーク2943 MiB、空き最小1750 MiB、OOM増分0。
 - **東武** astra/tobu-roofs（ccfc99f6）。tools/blender/の東武屋根一式・fitdata/{tobu,roofs}、frontend/public/models/trains/tobu*.glb。4形式7編成21両の最終形0c15d913で実機中画質新旧28組・最高16枚・走行48枚。比較は同枝docs/visuals/trains/09-tobu-roofs.jpg。両社ともオーナーの画像確認前。取り込みと版はOpus。
