@@ -26,6 +26,11 @@ BASE = np.array([
 ])
 
 
+# The subsequent fit_rise pass moves these sections. Hold their heights at
+# the values used for this solve, as the fairing filter looks past 3.2 m.
+ORIGINAL_RISE = {5.2: 1.657, 7.6: 1.807, 10.: 2.233, 12.4: 2.58, 14.2: 3.116}
+
+
 def candidate(x):
     t = BASE.copy()
     # At most two smooth controls for each dimension. A very flexible
@@ -38,7 +43,8 @@ def candidate(x):
     # station. No flat in the derivative of the undercut at d=.4.
     first = t[0].copy()
     first[0], first[3], first[4], first[6] = 0., first[3]-.021, first[4]+.044, 1.98
-    table = [first.tolist(), *t.tolist(), *[list(row) for row in S._NOSE if row[0] > 3.2]]
+    tail = [[d, ORIGINAL_RISE.get(d, top), *rest] for d, top, *rest in S._NOSE if d > 3.2]
+    table = [first.tolist(), *t.tolist(), *tail]
     return dict(nose=table, cap=dict(df=.4, yc=.62 + .055*x[0], m=2.43 + .16*x[1], fall=.175 + .022*x[2]))
 
 

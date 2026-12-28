@@ -3,13 +3,14 @@ L0 series: the shells (a loft of l0_shape's sections with texture coordinates), 
 doors, louvres, the roof panel), the logo plates and the hoods over the car joints.
 
 Livery and fittings, measured on the photos of fitdata/l0/ref/list.json through the solved cameras
-(fitdata/l0/tools/measure.py: pixel → the fitted shell), in the car frame of l0_shape (d = distance from the nose tip):
+(fitdata/l0/tools/measure.py: pixel → the fitted shell), in the car frame of l0_shape (d from REF_TIP unless given as physical):
 - side: a thick blue band y 2.40–2.63 and a thin line y 2.20–2.285 over the whole train (c04: 2.37–2.45 / 2.61–2.65
-  and 2.15–2.22 / 2.22–2.31 at two places); on the nose both run forward into one point at d 12.75, y 2.14 (c04),
-  the band's top edge 2.44 at d 14.4 and 2.56 at d 15.2, the line meeting the band at d ≈ 14.1 (y 2.27);
+  and 2.15–2.22 / 2.22–2.31 at two places); on the nose both run forward into one point (physical d 12.07, y 2.20), splitting
+  at physical d 13.51, y 2.28. See l0_shape.SIDE_INK and fitdata/l0/tools/side_ink.py;
 - nose top: seven stripes along the car, symmetric: |x| ≤ 0.22 (the wide centre one), 0.30–0.47, 0.61–0.69 and
   0.92–0.97 on the shoulders (c12 at d 11.7 and 12.9; c07 at d 8.7–11.7 after its lateral offset); their front ends
-  on a chevron d = 6.6 + 3.3 |x| (c07: tips at d 7.1, 8.1, 9.0, 9.8), their rear ends across at d 15.2 (c12);
+  on a slightly curved chevron starting 5.73 m behind the physical tip (fit_rise.py, seven stripe boundaries on
+  both sides). The rear ends cross at 15.2 m from REF_TIP (c12);
 - roof: a grey panel |x| ≤ 0.75, d 16.2–21.2 (c12);
 - end car: five small windows z 0.46 … −2.90 (0.84 m apart), y 1.75–2.10, 0.29 m wide (c04); the door just behind
   the nose, z 2.85–3.65 (front edge c04 3.54, c07 3.6–3.8), top y 2.18; the logo z −3.64 … −5.28, y 1.46–2.11; a
@@ -54,11 +55,8 @@ LOUVRE_DARK = (0.21, 0.22, 0.24)          # linear ≈ 0.037: above windowLum, s
 UNDER = (0.36, 0.37, 0.38)
 
 # livery (see the docstring)
-BAND = (2.40, 2.63)
-LINE = (2.20, 2.285)
-SWOOSH_TIP = (12.75, 2.14)
 STRIPES = ((0.0, 0.22), (0.30, 0.47), (0.61, 0.69), (0.92, 0.97))
-CHEVRON = (6.6, 3.3)
+CHEVRON = (5.7334, 4.0768, -0.2531)   # physical d, unlike D on the atlas
 STRIPE_REAR = 15.2
 ROOF_PANEL = (16.2, 21.2, 0.75)
 WIN_Y = (1.75, 2.10)
@@ -245,34 +243,19 @@ def _sd_box(px, py, cx, cy, w, h, r):
     return BD._sd_round_rect(px, py, cx, cy, w, h, r)
 
 
-def _curve(pts):
-    xs = [p[0] for p in pts]
-    ys = [p[1] for p in pts]
-    f = S.pchip(xs, ys)
-    return f
-
-
-# the side swoosh's edges along the nose (d → y); flat beyond the last point
-_BAND_TOP = _curve([(SWOOSH_TIP[0], SWOOSH_TIP[1]), (13.5, 2.30), (14.4, 2.44), (15.2, 2.56), (16.2, 2.625), (17.0, BAND[1])])
-_BAND_BOT = _curve([(SWOOSH_TIP[0], SWOOSH_TIP[1]), (14.1, 2.27), (15.0, 2.335), (16.0, 2.385), (17.0, BAND[0])])
-_LINE_TOP = _curve([(14.1, 2.27), (15.0, 2.284), (16.0, LINE[1])])
-_LINE_BOT = _curve([(SWOOSH_TIP[0], SWOOSH_TIP[1]), (13.4, 2.17), (14.1, 2.205), (15.0, LINE[0]), (16.0, LINE[0])])
-
-
 def _side_lines(pt, side):
     Y, D = pt.Y, pt.D[0]
     aa = 0.006
     if pt.shell.kind == 'end':
-        Dc = np.clip(D, SWOOSH_TIP[0], 40.0)
-        yt, yb = _BAND_TOP(np.minimum(Dc, 17.0)), _BAND_BOT(np.minimum(Dc, 17.0))
-        lt, lb = _LINE_TOP(np.clip(Dc, 14.1, 16.0)), _LINE_BOT(np.minimum(Dc, 16.0))
+        d = D - (S.REF_TIP - S.NOSE_TIP)
+        yt, yb, lt, lb = S.side_lines(d)
         blue = np.minimum(np.clip(0.5 + (yt - Y) / aa, 0, 1), np.clip(0.5 + (Y - lb) / aa, 0, 1))
         gap = np.minimum(np.clip(0.5 + (yb - Y) / aa, 0, 1), np.clip(0.5 + (Y - lt) / aa, 0, 1))
         gap = gap * (yb > lt)
-        blue = np.clip(blue - gap, 0, 1) * (D >= SWOOSH_TIP[0])
+        blue = np.clip(blue - gap, 0, 1) * (d >= S.SWOOSH_TIP[0])
     else:
-        band = np.minimum(np.clip(0.5 + (BAND[1] - Y) / aa, 0, 1), np.clip(0.5 + (Y - BAND[0]) / aa, 0, 1))
-        line = np.minimum(np.clip(0.5 + (LINE[1] - Y) / aa, 0, 1), np.clip(0.5 + (Y - LINE[0]) / aa, 0, 1))
+        band = np.minimum(np.clip(0.5 + (S.BAND[1] - Y) / aa, 0, 1), np.clip(0.5 + (Y - S.BAND[0]) / aa, 0, 1))
+        line = np.minimum(np.clip(0.5 + (S.LINE[1] - Y) / aa, 0, 1), np.clip(0.5 + (Y - S.LINE[0]) / aa, 0, 1))
         blue = np.maximum(band, line)
     pt.paint(blue * side, BLUE, 0.22)
 
@@ -282,11 +265,14 @@ def _nose_top(pt):
     up = np.clip((pt.NY - 0.15) / 0.2, 0, 1)
     aa = 0.008
     alpha = np.zeros_like(X)
+    # Project the antialiasing width onto the steeply swept edge at each x.
+    a0, a1, a2 = CHEVRON
+    front = S.REF_TIP - S.NOSE_TIP + a0 + (a1 + a2 * X) * X
+    ramp = aa * np.sqrt(1.0 + (a1 + 2 * a2 * X)**2)
     for x0, x1 in STRIPES:
         a = np.minimum(np.clip(0.5 + (x1 - X) / aa, 0, 1), np.clip(0.5 + (X - x0) / aa, 0, 1) if x0 > 0 else 1.0)
-        front = CHEVRON[0] + CHEVRON[1] * X
-        a = a * np.clip(0.5 + (D - front) / (aa * 2), 0, 1) * np.clip(0.5 + (STRIPE_REAR - D) / aa, 0, 1)
         alpha = np.maximum(alpha, a)
+    alpha *= np.clip(0.5 + (D - front) / ramp, 0, 1) * np.clip(0.5 + (STRIPE_REAR - D) / aa, 0, 1)
     pt.paint(alpha * up, BLUE, 0.22)
     # the roof panel
     d0, d1, hw = ROOF_PANEL

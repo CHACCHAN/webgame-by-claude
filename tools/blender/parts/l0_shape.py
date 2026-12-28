@@ -53,6 +53,8 @@ CAP = dict(df=0.40, yc=0.6126, m=2.5168, fall=0.1903)
 # tip gave c07 twice the residual): the model keeps the photos' tip (NOSE_TIP), the livery keeps REF_TIP's frame.
 # From 0 to 3.2 m, fit_cap.py refines the earlier solution against the exposed
 # lip and shoulder on c07/c12/c09. These are full sections before tapering.
+# fit_rise.py adjusts the heights at 5.2–14.2 m from the exposed
+# outline, the points of the chevron and the edges of the seven stripes.
 # The hidden underside remains an estimate.
 _NOSE = [
     # d    top     yw      hw      bot     nt      nb      lean    tuck
@@ -62,11 +64,11 @@ _NOSE = [
     (0.90, 1.4602, 0.9036, 1.3497, 0.2973, 1.8108, 4.8623, 0.0200, 0.0170),
     (1.80, 1.4782, 1.0028, 1.3567, 0.3411, 2.0568, 4.9916, 0.0400, 0.0410),
     (3.20, 1.5443, 1.2255, 1.3574, 0.3640, 2.4780, 3.3581, 0.0700, 0.0800),
-    (5.20, 1.6570, 1.4010, 1.4500, 0.3800, 2.6000, 3.1000, 0.0800, 0.0900),
-    (7.60, 1.807, 1.516, 1.450, 0.400, 2.800, 3.200, 0.070, 0.100),
-    (10.00, 2.233, 1.626, 1.450, 0.410, 3.000, 3.300, 0.060, 0.100),
-    (12.40, 2.580, 1.762, 1.450, 0.420, 3.300, 3.400, 0.045, 0.100),
-    (14.20, 3.116, 1.796, 1.450, 0.420, 3.500, 3.400, 0.038, 0.100),
+    (5.20, 1.6928, 1.4010, 1.4500, 0.3800, 2.6000, 3.1000, 0.0800, 0.0900),
+    (7.60, 1.8672, 1.516, 1.450, 0.400, 2.800, 3.200, 0.070, 0.100),
+    (10.00, 2.2241, 1.626, 1.450, 0.410, 3.000, 3.300, 0.060, 0.100),
+    (12.40, 2.6138, 1.762, 1.450, 0.420, 3.300, 3.400, 0.045, 0.100),
+    (14.20, 3.1000, 1.796, 1.450, 0.420, 3.500, 3.400, 0.038, 0.100),
     (16.00, 3.100, 1.800, 1.450, 0.420, 3.600, 3.400, 0.035, 0.100),
 ]
 
@@ -179,6 +181,33 @@ def load_shape(sh):
     if 'df' in sh.get('cap', {}) and 'fall' not in sh['cap']:
         CAP.pop('fall', None)  # reproduce a saved fit with the finite cap
     set_nose(sh.get('nose'), sh.get('body'), sh.get('cap'), sh.get('tip'))
+
+
+# Blue side bands in physical d. The tip and the fork are the
+# joint solution of the fixed camera rays constrained to this skin.
+# side_ink.py compares all four points of view. Preserve the heights
+# on the constant-section cars. The curves in between are estimates.
+BAND = (2.40, 2.63)
+LINE = (2.20, 2.285)
+SWOOSH_TIP = (12.069, 2.197)
+FORK = (13.506, 2.282)
+SIDE_INK = (
+    (SWOOSH_TIP, (13.25, 2.394), (14.45, 2.54), (15.65, 2.623), (16.4, BAND[1])),
+    (FORK, (14.50, 2.365), (15.65, BAND[0]), (16.4, BAND[0])),
+    (FORK, (14.50, 2.29), (15.65, LINE[1]), (16.4, LINE[1])),
+    (SWOOSH_TIP, (13.50, 2.231), (14.50, 2.220), (15.65, LINE[0]), (16.4, LINE[0])),
+)
+
+
+def side_ink(knots):
+    curves = []
+    for edge in knots:
+        x, y = zip(*edge)
+        curves.append((_pchip_table(x, y), x[0], x[-1]))
+    return lambda d: [f(np.clip(d, first, last)) for f, first, last in curves]
+
+
+side_lines = side_ink(SIDE_INK)
 
 
 # ---------------------------------------------------------------- the lamp panel on the snout's face
