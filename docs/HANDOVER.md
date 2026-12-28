@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: なし
 
-### Astra の欄（12-28 00:43 UTC 更新）
+### Astra の欄（12-28 00:44 UTC 更新）
 - **担当**: Astra、main v3.9.0（3efc3496）。Opus欄は統合前。既存devcontainer.json差分を保持。枝はastra/tobu-roofs（起点fcba702b）・astra/jr-roofs（428e5313）、各.claude/worktrees/の同名末尾。モデルは絵の承認待ち、mainには入れない。
 - **両枝**: tools/blender/{parts/roof_sheet.py,fitdata/roofs/}と各枝のdocs/PROGRESS.md。写真とログはmainの.devcontainer/data/review/{tobu,jr-roofs}/（Git外）。
 - **東武**: tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}・frontend/public/models/trains/tobu*.glb・docs/visuals/trains/09-tobu-roofs.jpg。
@@ -87,7 +87,7 @@ docker compose ps -a
 - **50000**: 863315e1〜5bc2ddb4で縦継ぎ目、留め具40個、ルーバー56枚。影の比は奥0.395・手前0.281（写真45は0.401・0.287）。77cc5be6〜8f75c8abで最高画質の内壁の白い反射（上113.7→49.0・下157.0→33.4）を抑えた。
 - **通風部**: c77c2710〜6bc093a2で底板を内壁に直接接続。45基2,496辺全周一致。c1b01376/cover*.logで4形式の開口を通る50,422本の抜けが2→0。80000の内壁は四隅の下側だけ明るくした。 corners.state、6bc093a2/の80000中・最高8枚。桟の右の比が最高1.128→0.741（写真0.730〜0.778）。中の長穴の暗点25/24、最高2/2。
 - **80000の長穴**: 5d30a125/で長辺を狭めると横35 mmでの差が4.39→8.14。cec4202d/で裏側を広げた。桟888本すべて1.242 mm以上、差3.00、長穴の中の暗点25/24→1/2、最高2/2→4/2。
-- **次の一手**: 切り口はcec4202dを採用。80000内壁の左右に光る2点を抑えるため、直立部のつや消しを各辺の中央1/3から1/2にした案を同じ条件で比較。
+- **次の一手**: 切り口はcec4202d採用（9e7d74c0）。974cf687の中央6区画の仕上げ（各辺の1/2）をhalf-bake.stateで変換。全編成検査と前案の中央4区画との比較。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
