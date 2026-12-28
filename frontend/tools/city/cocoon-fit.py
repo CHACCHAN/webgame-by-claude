@@ -215,7 +215,39 @@ def residual(x, report=False):
     return np.array(errors)
 
 
+def verify_mesh(path, solution):
+    # Use exactly the fitted cameras again. Do not refit a camera to
+    # the mesh under test. Use projected hulls of the actual panel vertices
+    # in place of tangents to the ellipsoid in the first fit.
+    import json
+    from scipy.spatial import ConvexHull
+    with open(path, encoding="utf-8") as src:
+        models = json.load(src)
+    missed = []
+    for lod in ("near", "far"):
+        m = models[lod]
+        shell = tuple(np.array(m[key]) for key in ("edges", "eyes", "hall", "cheeks"))
+        for i, info in enumerate(frames):
+            camera = solution[11+8*i:19+8*i]
+            groups = observations({**info, "hall": []}, camera, shell)
+            if info["hall"]:
+                q = projection(shell[2], [*camera,info["size"][0]])
+                outline = ConvexHull(q).vertices
+                groups["hall"] = distance(info["hall"], q[np.r_[outline,outline[:1]]])
+            errors = np.concatenate(list(groups.values())) * 1100 / info["size"][1]
+            rms = np.sqrt(np.mean(errors**2))
+            maximum = np.abs(errors).max()
+            print(lod, info["ref"], len(errors), "rms",round(float(rms),2), "max",round(float(maximum),2))
+            if not (rms < 6 and maximum < 17):
+                missed.append(lod+" "+info["ref"])
+                print({key: round(float(np.max(np.abs(v)))*1100/info["size"][1], 2)
+                       for key,v in groups.items()})
+    if missed:
+        raise ValueError("check the mesh at " + ", ".join(missed))
+
+
 if __name__ == "__main__":
+    import sys
     x0 = initial.tolist()
     for info in frames:
         d,a,f,x,y,p,h = info["camera"]
@@ -235,3 +267,5 @@ if __name__ == "__main__":
         print(info["ref"], "at 1100 px height", len(errors),
               "rms", round(float(np.mean(errors**2)**.5), 2),
               "max", round(float(np.abs(errors).max()), 2))
+    if len(sys.argv) == 2:
+        verify_mesh(sys.argv[1], result.x)
