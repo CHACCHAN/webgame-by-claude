@@ -141,33 +141,31 @@ export function eastFacade(out: HouseOut, f: Plane, roof: number): boolean {
   // pieces() adds 0.50 m above this roof to the visible face.
   const { solids, walls, low } = out, right = f.L - 0.04, h = roof + 0.50;
   stationRoof(out, f, h);
-  // The deep reveal and the strip of windows immediately over the entrance.
-  f.box(solids, 0.02, right, 4.57, h - 0.053, 0.012, 0.10, TILE);
-  const band = (x: number, y: number, w: number, height: number, n: number) => {
-    f.box(solids, x - 0.09, x + w + 0.09, y - 0.086, y + height + 0.086, 0.10, 0.17, MULLION);
-    f.box(solids, x, x + w, y, y + height, 0.17, 0.20, GLASS, 8);
-    // Window bars run into both rails, so only their three long faces show.
-    for (let i = 1; i < n; i++) {
-      const u = x + w * i / n;
-      f.box(solids, u - 0.026, u + 0.026, y, y + height, 0.20, 0.26, GRILLE, 11);
-    }
-    f.box(solids, x - 0.1, x + w + 0.1, y + height, y + height + 0.065, 0.18, 0.28, MULLION);
-    f.box(solids, x - 0.12, x + w + 0.12, y - 0.10, y, 0.18, 0.375, PANEL);
-  };
-  band(5.82, 4.98, 26.8, 2.78, 16);
-  for (let k = 0; k < 4; k++) {
-    const x = 5.83 + k * 6.70, y = 4.99, w = 6.68, height = 2.76, p = (u: number, v: number) => f.p(x + u, y + v, 0.211);
-    walls.pane(p(0, 0), p(w, 0), p(w, height), p(0, height), [0, 0, w, height], w, height, 993 + k, HALL.stone, PANE.hall, 0.53);
+  // The metalwork and tiles share a draw. Build from the square inwards
+  // so the slats and poster frame hide the wall before it is shaded.
+  stationName(out, f);
+  f.box(solids, 10.53, 20.82, 11.79, 22.58, 0.263, 0.533, MULLION);
+  const poster = signCell('O', 7);
+  f.board(walls, 'O', 7, 10.67, 20.68, 12.19, 22.20, 0.55, poster.lit);
+  glow(out.glows, f, 15.675, 5, 17.195, 0.55, poster.mean, 100 * poster.lit, 5, 2.2 * poster.lit);
+  for (const side of [-1, 1]) for (let k = 0; k < 3; k++) {
+    const x = 15.675 + side * 5.73, y = 12.29 + k * 4.61;
+    f.box(solids, x - 0.041, x + 0.041, y - 0.05, y + 0.05, 0.25, 0.88, MULLION);
+    f.box(solids, x - 0.16, x + 0.16, y - 0.11, y + 0.11, 0.84, 1.03, GRILLE);
+    f.box(low, x - 0.12, x + 0.12, y - 0.092, y + 0.092, 0.82, 0.84, LIGHT, 4);
   }
-  // Rectangular spandrels, a window set into the top band and its shorter companion.
-  f.box(solids, 0.1, right - 0.08, 10.1, 32.29, 0.105, 0.14, paint('#93989a', STUFF.paint));
-  for (let k = 0; k < 6; k++) {
-    const y = 11.30 + k * 3.54;
-    f.box(solids, 0.13, right - 0.14, y, y + 1.75, 0.145, 0.18, RECESS, 8);
+
+  // The white panels are separate from the fins. Keep the cut lines
+  // behind the projecting lettering and the border of the poster.
+  f.box(solids, 9.29, 22.02, 7.95, 22.56, 0.16, 0.265, PANEL);
+  for (let i = 1; i < 9; i++) {
+    const x = 9.29 + i * 12.73 / 9;
+    f.box(low, x - 0.009, x + 0.009, 7.97, 22.55, 0.265, 0.271, GRILLE, 8);
   }
-  upperWindows(out, f);
-  band(24.37, 25.53, 8.03, 2.70, 6);
-  band(27.35, 29.69, 5.05, 1.93, 4);
+  for (let i = 1; i < 11; i++) {
+    const y = 7.95 + i * 14.61 / 11;
+    f.box(low, 9.29, 22.02, y - 0.009, y + 0.009, 0.265, 0.272, GRILLE, 8);
+  }
   // At either end of the building the blades have exposed ends. On
   // either side of a window or the poster they slot into deep channels.
   const openings = [9.24, 22.12, 24.17, 27.18, 32.58];
@@ -188,28 +186,32 @@ export function eastFacade(out: HouseOut, f: Plane, roof: number): boolean {
     if (u === 9.24 || u === 22.12 || u >= 32) f.box(solids, u - 0.043, u + 0.043, y - 0.25, 32.26, 0.653, 0.74, PANEL);
   }
 
-  // The white panels are separate from the fins. Keep the cut lines
-  // behind the projecting lettering and the border of the poster.
-  f.box(solids, 9.29, 22.02, 7.95, 22.56, 0.16, 0.265, PANEL);
-  for (let i = 1; i < 9; i++) {
-    const x = 9.29 + i * 12.73 / 9;
-    f.box(low, x - 0.009, x + 0.009, 7.97, 22.55, 0.265, 0.271, GRILLE, 8);
+  const band = (x: number, y: number, w: number, height: number, n: number) => {
+    // Window bars run into both rails, so only their three long faces show.
+    for (let i = 1; i < n; i++) {
+      const u = x + w * i / n;
+      f.box(solids, u - 0.026, u + 0.026, y, y + height, 0.20, 0.26, GRILLE, 11);
+    }
+    f.box(solids, x - 0.1, x + w + 0.1, y + height, y + height + 0.065, 0.18, 0.28, MULLION);
+    f.box(solids, x - 0.12, x + w + 0.12, y - 0.10, y, 0.18, 0.375, PANEL);
+    f.box(solids, x, x + w, y, y + height, 0.17, 0.20, GLASS, 8);
+    f.box(solids, x - 0.09, x + w + 0.09, y - 0.086, y + height + 0.086, 0.10, 0.17, MULLION);
+  };
+  band(5.82, 4.98, 26.8, 2.78, 16);
+  for (let k = 0; k < 4; k++) {
+    const x = 5.83 + k * 6.70, y = 4.99, w = 6.68, height = 2.76, p = (u: number, v: number) => f.p(x + u, y + v, 0.211);
+    walls.pane(p(0, 0), p(w, 0), p(w, height), p(0, height), [0, 0, w, height], w, height, 993 + k, HALL.stone, PANE.hall, 0.53);
   }
-  for (let i = 1; i < 11; i++) {
-    const y = 7.95 + i * 14.61 / 11;
-    f.box(low, 9.29, 22.02, y - 0.009, y + 0.009, 0.265, 0.272, GRILLE, 8);
+  upperWindows(out, f);
+  band(24.37, 25.53, 8.03, 2.70, 6);
+  band(27.35, 29.69, 5.05, 1.93, 4);
+  // Dark recesses, then the spandrels behind them and the tiled backing.
+  for (let k = 0; k < 6; k++) {
+    const y = 11.30 + k * 3.54;
+    f.box(solids, 0.13, right - 0.14, y, y + 1.75, 0.145, 0.18, RECESS, 8);
   }
-  stationName(out, f);
-  f.box(solids, 10.53, 20.82, 11.79, 22.58, 0.263, 0.533, MULLION);
-  const poster = signCell('O', 7);
-  f.board(walls, 'O', 7, 10.67, 20.68, 12.19, 22.20, 0.55, poster.lit);
-  glow(out.glows, f, 15.675, 5, 17.195, 0.55, poster.mean, 100 * poster.lit, 5, 2.2 * poster.lit);
-  for (const side of [-1, 1]) for (let k = 0; k < 3; k++) {
-    const x = 15.675 + side * 5.73, y = 12.29 + k * 4.61;
-    f.box(solids, x - 0.041, x + 0.041, y - 0.05, y + 0.05, 0.25, 0.88, MULLION);
-    f.box(solids, x - 0.16, x + 0.16, y - 0.11, y + 0.11, 0.84, 1.03, GRILLE);
-    f.box(low, x - 0.12, x + 0.12, y - 0.092, y + 0.092, 0.82, 0.84, LIGHT, 4);
-  }
+  f.box(solids, 0.1, right - 0.08, 10.1, 32.29, 0.105, 0.14, paint('#93989a', STUFF.paint));
+  f.box(solids, 0.02, right, 4.57, h - 0.053, 0.012, 0.10, TILE);
   return true;
 }
 

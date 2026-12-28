@@ -430,8 +430,11 @@ that opening. The dark bands at x ≈ 328 px have a pitch of about 0.50 m
 after rectification. The positions of the roof rails and three masts
 are inferred from the skyline. Their depth and heights are estimates.
 `eastStation.ts` builds 45 courses at 0.50 m, a frame for our square poster O7,
-and the name 新宿駅 in raised green strokes. We retain the game's canopy and gates
-at street level. The 5.94 × 6.46 m structure in front is interpreted as the covered
+and the name 新宿駅 in raised green strokes. The layers of the facade share the
+tile's solids. Emit the large opaque pieces near the square first, then the
+backing behind the fins and window frames. This lets the depth test skip
+shading parts of the wall hidden from the square. We retain the game's canopy
+and gates at street level. The 5.94 × 6.46 m structure in front is interpreted as the covered
 stair. A landing, two pairs of rails and sixteen steps of 30.5 × 15.8 cm show
 one flight descending under the paving. These are estimates. The lower level
 has no route into it. The four collision edges follow the original survey.
